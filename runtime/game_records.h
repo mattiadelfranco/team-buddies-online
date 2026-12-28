@@ -381,6 +381,8 @@ inline constexpr u16 CELEBRATE = 0x0100, BRAKE = 0x0400, REPEATS = 0x0800, DEFEA
 namespace moveset {
 inline constexpr u32 SIZE = 140, CATEGORIES = 12;
 inline constexpr Field<u16> poses{0};             // the pose file of its moves, by its place among those in memory
+inline constexpr Field<u16> flags{2};             // the sort of body they are for, and
+inline constexpr u32 MOVES_OF_THE_FIRST = 8;      // it has no moves of its own but those of type 1
 inline constexpr Fields<u32> gaits{4, 2};         // -> the first gait of each of two sorts, 0 none
 inline constexpr Fields<u32> chain{20, CATEGORIES};      // -> the first clip of each category, 0 none
 inline constexpr Fields<u32> chain_end{68, CATEGORIES};  // -> the last one
@@ -437,7 +439,7 @@ inline constexpr Field<u16> swing_kept{30};       // how much of a swing up and 
 inline constexpr Field<u16> life{32};             // what it starts with
 inline constexpr Field<u16> blow_damage{34};      // of its bare hands; and what being thrown by it does to a unit, life or speed
 inline constexpr Field<u16> half_36{36};
-inline constexpr Field<u32> word_40{40};
+inline constexpr Field<u32> in_battle{40};       // not 0: its model and its mind are loaded with the battle
 inline constexpr Field<u32> sneaks{44};           // not 0: it can make itself invisible
 inline constexpr Field<s16> own_weapon{48};       // what each of its type comes with, a number of the tables of weapons
 inline constexpr Field<s16> own_vehicle{50};      // and of vehicles; NOTHING: without
@@ -459,7 +461,8 @@ inline constexpr Field<u16> struggle_presses{94}; // and one of this type is fre
 inline constexpr Field<u16> half_96{96};
 inline constexpr Field<u16> half_98{98};
 inline constexpr Field<u16> half_164{164};
-inline constexpr Field<u16> half_174{174};
+inline constexpr Fields<u16> groups{166, 4};      // the groups that the level's placed units of this type are in, and so those sent later
+inline constexpr Field<u16> group_count{174};
 inline constexpr Field<u16> half_176{176};
 inline constexpr Field<s16> model{178};           // which model it is drawn with, NOTHING: the one with its own number
 inline constexpr Field<u32> body_shape{180};      // the shape of its body (body::shape), NONE: no unit of it has been measured yet;
@@ -1124,6 +1127,7 @@ inline constexpr Field<u16> players{2};            // so many teams, the first o
 inline constexpr Field<u16> map{6};                // the number of the battle's map
 inline constexpr Field<u32> screens{8};             // how the screen is shared out; ONE_VIEW: it is not
 inline constexpr u32 ONE_VIEW = 0;
+inline constexpr Field<u16> mission{16};           // the number of its mission script
 inline constexpr Field<s16> battle_type{18};
 enum BattleType : s16 { STORY, DEATH_MATCH, CAPTURE, DOMINATION, BOMB_BALL };
 inline bool has(u32 setup, u32 trait) { return battle_type_has((u32)battle_type(setup), trait); } // battle_trait (rec.h)

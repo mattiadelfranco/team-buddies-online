@@ -75,6 +75,7 @@ void zones_own(bool own);                                     // this battle's l
 REC_API u32 zone_budget(u32 budget);                          // the most crates a stream drops
 REC_API u32 zone_wait(u32 zone, u32 stream, u32 ticks);       // ticks to its next crate, 0 now
 REC_API bool unit_pools_full(u32 type);   // ENG 8006D3C8: no place for one more placed unit of this type (it is left out, as when a pool is full)
+bool placed_units_full(u32 type);   // the same, for one that a rule sends
 
 // ------------------------------------------------------------------ the rewrite
 // Families of the game's routines the port has code of its own for (runtime/ours.cpp). A routine of ours stands behind
@@ -885,6 +886,7 @@ REC_API u32 mind_bytes(u32 size);
 REC_API bool group_full(u32 group);     // ENG 80078D34, a unit joins a group
 REC_API u32 group_count(u32 group);     // ENG 80078D8C, one has left it: how many are in its list
 bool animals_full(u32 type);   // is a placed unit of this type an animal, and no place left for one?
+bool can_be_placed(u32 type);  // does the game know how to make one of this type that comes from no crate? Not for a few
 // the computer's buddies that got stuck, after MORE_UNITS: 96 places of 32 bytes (ai_detour.cpp)
 const u32 AI_STUCK = PORT_RAM + 0x6B000;
 REC_API void ai_detour_reset();      // a battle is being laid out
@@ -1082,6 +1084,15 @@ REC_API bool big_pad_red(u32 order);
 REC_API bool big_pad_done(CPU* c);
 REC_API u32 big_pad_break(u32 unit, u32 crate);
 REC_API bool big_pad_put(CPU* c);
+// The types of unit that the rules send are got ready with those the level places (sent_units.cpp). The game lists the types
+// on its stack, where there is room for so many (recomp/region_pal.inc: GAME 800E2BB8)
+const u32 UNIT_TYPES_LISTED = 64;
+REC_API u32 sent_units_list(u32 list, u32 count);
+REC_API void sent_units_models();
+REC_API bool sent_unit_left_out(u32 type);
+REC_API u32 sent_unit_group(u32 type, u32 index);
+const u32 TYPES_WITH_MOVES = PORT_RAM + 0x71000;     // u32 each: up to 62, every type there is
+REC_API u32 types_with_moves_list(u32 stack_list);
 // a custom level's own toys in its hidden crates (hidden_toys.cpp): the battle's list of toys gets them; the place in
 // that list of the crate whose record is at rec (place: the one the game took)
 REC_API void hidden_toys();

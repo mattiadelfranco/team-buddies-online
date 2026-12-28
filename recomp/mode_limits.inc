@@ -38,3 +38,11 @@
     {"GAME", 0x800EF088u, "c->r[16] + c->r[2]", "counted_unit_place(c->r[16], c->r[2]) - 92u"},
     // a level's script is loaded: which of its records are parts of others
     {"ENG", 0x800701CCu, "c->r[17] + 26u", "script_loaded(c->r[17]) + 26u"},
+    // the units that a rule sends, anywhere and at a place: with no place for one more it is left out, and which
+    // group each one joins (runtime/sent_units.cpp)
+    {"GAME", 0x800EEC24u, "c->r[4] =", "if (sent_unit_left_out(mem_read16(c->r[19]))) goto L_800EEC8C; c->r[4] ="},
+    {"GAME", 0x800EEC58u, "(u32)mem_read16((c->r[2] + 166u))", "sent_unit_group(c->r[17], c->r[18])"},
+    {"GAME", 0x800EED98u, "c->r[4] =", "if (sent_unit_left_out(mem_read16(c->r[20]))) goto L_800EEE78; c->r[4] ="},
+    {"GAME", 0x800EEDD4u, "(u32)mem_read16((c->r[2] + 166u))", "sent_unit_group(c->r[17], c->r[18])"},
+    // the types of unit that get moves, listed on the stack with room for nine (runtime/sent_units.cpp)
+    {"ENG", 0x800958C4u, "c->r[29] + 16u", "types_with_moves_list(c->r[29] + 16u)"},

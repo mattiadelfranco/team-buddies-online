@@ -9,9 +9,9 @@
 #include "psx.h"
 #include "rec.h"
 #include "region.h"
+#include "script_file.h"
 
 const std::vector<int>* pack_hidden();   // cdrom.cpp: the picked level's, null when it has none
-std::vector<u8> pack_script(u32 mission);   // cdrom.cpp: a mission's script, the picked level's own or the disc's
 
 namespace {
 const u32 TOYS = ra(0x80117E94u), TOYS_PLACES = 18;      // a pointer to each toy's record, 0 none
@@ -36,43 +36,15 @@ int place_of(u32 toy) {
 }
 
 // Does a rule of the mission script drop a crate with one of the map's own two toys? The script is loaded after the
-// toys' models, so it is read here from the file: at +0x28 the number of records and of start actions (4 bytes each,
-// from +0x38), then the records. One that doesn't read as that counts as a yes: the toys stay.
-bool rules_pick_map_own(const std::vector<u8>& d) {
-    auto word = [&](size_t o) -> u32 { return o + 4 <= d.size() ? d[o] | d[o + 1] << 8 | d[o + 2] << 16 | (u32)d[o + 3] << 24 : 0; };
-    auto byte = [&](size_t o) -> u32 { return o < d.size() ? d[o] : 0; };
-    if (d.size() < 0x38) return true;
-    const u32 records = word(0x28) & 0xFFFFu;
-    size_t at = 0x38 + 4 * (size_t)(word(0x28) >> 16);
-    for (u32 r = 0; r < records; r++) {
-        if (at + 4 > d.size()) return true;
-        u64 words;   // the record's size
-        const auto list = [&](u32 off) -> u64 { const u32 n = word(at + off); return n == 0xFFFFFFFFu ? 0 : n; };   // -1: any
-        const auto few = [&](u32 off) -> u64 { const u32 n = byte(at + off); return n == 0xFFu ? 0 : n; };
-        switch (word(at)) {
-        case 1: {   // a rule: its lists one after the other, the crates (x, z, 0, pick) after seven others
-            const u64 before = 7 + 2 * few(8) + 2 * few(11) + 4 * few(10) + few(12) + 2 * few(13) + 2 * few(14);
-            for (u64 i = 0; i < few(15); i++) {
-                const u64 pick = at + 4 * (before + 4 * i + 3);
-                if (pick + 4 > d.size() || word((size_t)pick) < 2) return true;
-            }
-            words = before + 4 * few(15) + few(16) + few(17) + 2 * few(18) + few(19) + 4 * list(0x18);
-            break;
-        }
-        case 2: case 9: words = 4; break;
-        case 3: words = 12 + 2 * list(0x10) + 2 * list(0x14) + 4 * list(0x18) + 2 * list(0x24) + list(0x2c); break;
-        case 4: case 11: words = 5; break;
-        case 5: case 6: case 13: case 14: case 15: words = 4 + few(4) + few(5) + few(6) + list(0xc); break;
-        case 7: words = 2 + 4 * list(4); break;
-        case 8: words = 7 + list(4) + list(8); break;
-        case 10: words = 9; break;
-        case 12: words = 3 + 2 * (u64)(word(at + 4) >> 16) + list(8); break;
-        default: return true;
-        }
-        if (words * 4 > d.size() - at) return true;
-        at += (size_t)words * 4;
-    }
-    return false;
+// toys' models, so it is read here from the file. One that doesn't read as a script counts as a yes: the toys stay.
+bool rules_pick_map_own(const ScriptFile& script) {
+    const size_t CRATE = 16, PICK = 12;      // a crate's bytes, and where in them its pick is
+    bool map_own = false;
+    const bool readable = script.each_rule([&](size_t rule) {
+        const ScriptFile::List crates = script.crates(rule);
+        for (u32 i = 0; i < crates.count; i++) map_own |= script.word(crates.at + CRATE * i + PICK) < 2;
+    });
+    return map_own || !readable;
 }
 
 // The host can choose toys the level's maker did not count on: a placed vehicle of a kind there is no room for becomes
@@ -100,7 +72,7 @@ void hidden_toys() {
     const u32 at = block(), n = mem_read32(at);
     // the map's own two take a place each, and a vehicle's when they are one: only when a crate still picks them, a
     // hidden one or one that a rule drops
-    bool map_own = rules_pick_map_own(pack_script(mem_read16(MISSION)));
+    bool map_own = rules_pick_map_own(ScriptFile(pack_script(mem_read16(MISSION))));
     for (u32 i = 0; i < n && i < 255; i++)
         map_own |= (i >= own->size() || (*own)[i] < 0) && mem_read16(at + 4 + 8 * i + 6) < 2;
     if (!map_own)
