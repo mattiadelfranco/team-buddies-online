@@ -81,6 +81,8 @@ const SOCKET INVALID_SOCKET = -1;
 #include <thread>
 #include <vector>
 #include "game/console/psx.h"
+#include "game/battle/maths/random_numbers.h"
+#include "game/data/disc_files.h"
 #include "shared/tbmap.h"
 #include "game/battle/weapons/weapon_set.h"
 #include "game/battle/buddies/buddy_rules.h"
@@ -268,8 +270,11 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     (machine_memory.cpp); what a level's rules send into a battle is ready for it, a hangar works in every level, and the ROCKET,
 //     black crates, points and units taken away no longer go wrong
 // 120: the teams' counts, stacking pads and first units and the level's groups are in tables of the port's own, with room for twelve teams
-// 121: a session waits for its next battle frame by frame, not with the console's own wait (battle_start.cpp: next_frame)
-const u16 PROTO = 121; // 4: the frames of a load take no input (netplay_sync);
+// 121: the disc's files are the player's own copies of them, there at once, and a custom level's are files too (disc_files.cpp): a load
+//     takes fewer frames, and the game's index of the disc no longer changes; a battle reads the look of every vehicle it has a type of,
+//     so what a level with vehicles of its rules or an hangar loads and places changes (battle_models.cpp)
+// 122: a session waits for its next battle frame by frame, not with the console's own wait (battle_start.cpp: next_frame)
+const u16 PROTO = 122; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -282,7 +287,7 @@ const u16 PROTO = 121; // 4: the frames of a load take no input (netplay_sync);
                       // 15: a 48th map, Death Match with 2-6 players (cdrom.cpp: map48.inc, BATTLE SELECT file 47;
                       //     six.cpp MAPS: its bases 5 and 6)
                       // 22 (21 is the launcher's waiting room): main RAM 16 MB, the heap above 2 MB (rec.h, bios.cpp);
-                      //     custom levels (cdrom.cpp: maps/*.tbmap); the disc's levels in its fingerprint (cd_dat_hash);
+                      //     custom levels (cdrom.cpp: maps/*.tbmap); the disc's levels in its fingerprint (disc_id);
                       //     the host's custom level goes to every player before the start (Lobby / Ready / Start .pack,
                       //     P_PACKNEED, P_PACK), the session sees that one alone (cd_session_pack)
                       // 23: the game's loads read 8 times as fast (cdrom.cpp: FAST_READ): their frames are fewer
@@ -3727,12 +3732,12 @@ static void start_lobby(const Plan& p) {
     s_worker = std::thread(lobby_thread, p.mode, p.target, p.server, p.port, p.delay);
 }
 
-// the disc's fingerprint: its executable, Four Fords and the custom levels (cdrom.cpp), and BUDDIES.DAT's index and
-// level entries (cd_dat_hash: an edited disc image): only machines with the same levels play together
+// the disc's fingerprint: its executable, Four Fords and the custom levels (cdrom.cpp), and the files made from it
+// (disc_files.h: an edited disc image has others): only machines with the same levels play together
 static u64 disc_id(const std::vector<u8>& exe) {
     u64 d = fnv(exe.data(), exe.size());
     if (const u64 h = extra_level_hash()) d = fnv(&h, sizeof h, d);
-    const u64 dat = cd_dat_hash();
+    const u64 dat = disc_files_hash();
     return fnv(&dat, sizeof dat, d);
 }
 
@@ -4752,7 +4757,7 @@ void test_desync() {
     static u32 at = getenv("TB_NET_DESYNC") ? (u32)atoi(getenv("TB_NET_DESYNC")) : 0;
     if (!at || s_slot != 1 || s_frame < at) return;
     at = 0;
-    g_ram[ra(0x80013EE0u) & RAM_MASK] ^= 0x5A;
+    g_ram[maths::RANDOM_SEED & RAM_MASK] ^= 0x5A;
 }
 
 void steps_begin() {

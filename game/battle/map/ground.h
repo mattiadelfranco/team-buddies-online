@@ -2,13 +2,15 @@
 // squares 512 wide with a height at each corner (ground_square and ground_corner_point in game_records.h). How high it is under a
 // place is asked of view_ground.cpp.
 #pragma once
+#include "game/battle/maths/calculations.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 
 namespace terrain {
 
-using shots::random_number, shots::Vector, shots::vector_at, shots::write_vector;
+using maths::random_number, maths::Vector, shots::vector_at, shots::write_vector;
 
 constexpr s32 SQUARE = 512, HALF_SQUARE = 256;
 
@@ -31,9 +33,9 @@ Heights heights_of(Cell of);
 // it is folded from there, its corner far along z
 enum Triangle : u32 { FIRST, SECOND, TRIANGLES };
 Triangle triangle_under(u32 the_square, s32 x, s32 z);
-Vector square_to(CPU* c, u32 the_square, Triangle which);      // the direction square to it, upwards, 4096 long, as the square keeps it
+Vector square_to(u32 the_square, Triangle which);      // the direction square to it, upwards, 4096 long, as the square keeps it
 // Keeps it: how much of it is upwards, of 4096, and which way it leans
-void keep_direction(CPU* c, u32 the_square, Triangle which, s32 upwards, s32 x, s32 z);
+void keep_direction(u32 the_square, Triangle which, s32 upwards, s32 x, s32 z);
 // The direction square to each triangle of a square with such heights and such a shape, into the ground and of any length
 struct IntoGround { Vector of[TRIANGLES]; };
 IntoGround directions_into(const Heights& heights, u32 shape);

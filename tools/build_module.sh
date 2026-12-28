@@ -1,5 +1,5 @@
 #!/bin/sh
-# build_module.sh - makes the game's code library (<game>.code) from the disc: the recompiler's C++ compiled with LLVM's
+# build_module.sh - makes the game's data files (make_game_data.sh) and its code library (<game>.code) from the disc: the latter is the recompiler's C++ compiled with LLVM's
 # clang and lld alone, without Visual Studio, Xcode, a system SDK or any system header. The program that loads it is built once for
 # everybody with "build_mac.sh engine" or "build.sh engine" (game/recompiled/game_module.cpp).
 #   tools/build_module.sh <disc .cue> <the program's folder> <game: TeamBuddiesEU>
@@ -53,4 +53,5 @@ case $TARGET in
     "/implib:$WORK/module.lib" "$WORK/obj/"*.o "$DEST/$GAME.lib" ;;
 *) "${LLD:-$LLVM}/bin/ld.lld" -shared -Bsymbolic --eh-frame-hdr --build-id=none -soname "$GAME.code" -o "$DEST/$GAME.code" "$WORK/obj/"*.o ;;
 esac
+sh "$ROOT/tools/make_game_data.sh" "$DEST" "$CUE"
 echo "=== done: $DEST/$GAME.code"

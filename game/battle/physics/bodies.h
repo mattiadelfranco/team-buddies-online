@@ -16,13 +16,15 @@
 #include "game/battle/effects/effects.h"
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 
 namespace bodies {
 
-using shots::call_game, shots::call_method, shots::clear_flag, shots::copy_place, shots::kind_of_thing, shots::random_number,
-    shots::set_flag, shots::StackRoom, shots::Vector, shots::vector_at, shots::write_vector;
+using maths::random_number;
+using shots::call_game, shots::call_method, shots::clear_flag, shots::copy_place, shots::kind_of_thing, shots::set_flag,
+    shots::StackRoom, shots::Vector, shots::vector_at, shots::write_vector;
 
 // Routines of a thing's table beyond those of shots::Method
 constexpr shots::Method STANDS_ALONE = (shots::Method)5;      // 0: a vehicle carries it, and turns it
@@ -37,7 +39,6 @@ const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);    // (-> a place): the heigh
 const u32 ROUTINE_CHANGE_SECTOR = ra(0x80075994u);    // (a thing, 0): it is in the sector where it stands
 const u32 ROUTINE_BODY_FOLLOWS = ra(0x80081BE8u);     // (a thing): its body goes where it is
 const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u); // (-> three angles, -> the 3 x 3 matrix to make of them)
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);         // (along x, along z): the angle of that direction
 const u32 ROUTINE_SOUND = ra(0x800402E0u);            // (which, -> a place, how loud)
 const u32 ROUTINE_PUT_ITEM = ra(0x800729E0u);         // (toy, for which unit or 0, -> a place) -> item, 0: there was no room
 const u32 MISSION = ra(0x8004D8CEu);                  // u16: the number of its mission script; in a battle that of its map

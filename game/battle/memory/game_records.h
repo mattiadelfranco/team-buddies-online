@@ -1188,7 +1188,9 @@ inline u32 zone_rows(u32 file) { return toys(file) + toy_count(counts(file)) * 4
 
 // what lights the map: from where each of three lights comes, the light in the shade, then the three colours
 namespace lights {
+inline constexpr Fields<s16> towards{0, 9};       // where each light is, x, y and z
 inline constexpr Fields<u16> shade{18, 3};
+inline constexpr Fields<s16> colours{24, 9};      // red of each light, then green, then blue: shares of 4096
 }
 
 // ------------------------------------------------------------------ a toy
@@ -1580,7 +1582,7 @@ inline constexpr Fields<s16> pictures{200, 4};
 }
 // The same in the level's file
 namespace ground_animation_row {
-inline constexpr Field<u32> left{0}, near{4};     // its first column and row of the map, counted from the other end of z,
+inline constexpr Field<u32> left{0}, bottom{4};     // its first column and row of the map, counted from the other end of z,
 inline constexpr Field<u32> wide{8}, deep{12};    // and how many squares it is
 inline constexpr Fields<u32> pictures{16, 4};
 }

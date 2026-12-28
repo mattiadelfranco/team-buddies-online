@@ -2163,7 +2163,7 @@ REC_API u32 big_pad_reach(u32 crate, u32 axis);
 REC_API bool big_pad_apart(u32 a, u32 b, u32 side);
 REC_API bool big_pad_join(CPU* c, u32 crate);
 // ... the computer's teams build on them (big_pad_ai.cpp)
-REC_API u32 big_pad_order(CPU* c, u32 team, u32 order);
+REC_API u32 big_pad_order(u32 team, u32 order);
 REC_API u32 big_pad_known(u32 order);
 REC_API bool big_pad_shape(CPU* c);
 REC_API u32 big_pad_weapon(u32 weapon);
@@ -2185,7 +2185,6 @@ REC_API u32 hidden_toy_place(u32 rec, u32 place);
 inline u32 placed_base(u32 field) { return field <= 6u ? field : 0u; }
 REC_API u32 placed_team(u32 base, u32 nearest);
 REC_API bool team_ally(u32 team, u32 other);   // two teams' records: has team the other for an ally? (GAME 800FC968)
-REC_API u64 cd_dat_hash();  // BUDDIES.DAT's index and level entries as on the disc (an edited image differs)
 REC_API u32 extra_file(u32 file);
 u32 map_toys(u32 file, u32 toys);   // the TOYS row for a battle on this map (cdrom.cpp)
 REC_API u32 extra_rec(u32 file);   // the map whose battle records BATTLE SELECT reads for file (a custom level's own, in MAPS_TABLE)
@@ -2269,7 +2268,8 @@ REC_API void vehicle_engine(u32 type);               // GAME 800F737C, its engin
 REC_API void vehicle_engine_end(u32 type);
 REC_API u32 vehicle_toy(u32 number);                 // ... whose toy the type names: its own if it has one
 REC_API void vehicle_sounds(CPU* c);                 // SYS 8003F6BC
-REC_API void cd_dat_load(u32 n);   // SYS 8003C508: BUDDIES.DAT entry n is loaded (a custom level's loading picture)
+REC_API void game_file_load(CPU* c);                 // SYS 8003D234, 8003D0CC (disc_files.cpp)
+REC_API void game_file_size(CPU* c);                 // SYS 8003CFC0
 REC_API u32 extra_type(u32 file, u32 type);
 REC_API u32 extra_last(u32 type);
 REC_API u32 extra_last_menu();

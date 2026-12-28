@@ -95,8 +95,8 @@ u32 empty_animation(CPU* c) {
 void read_animation(CPU* c) {
     const u32 one = c->r[4], row = c->r[5];
     const u32 wide = ground_animation_row::wide(row), deep = ground_animation_row::deep(row);
-    const u32 near = MAP_H - deep - ground_animation_row::near(row);
-    ground_animation_row::near.set(row, near);     // from now on the file has it as the map does
+    const u32 near = MAP_H - deep - ground_animation_row::bottom(row);
+    ground_animation_row::bottom.set(row, near);     // from now on the file has it as the map does
     u32 count = ground_animation::square_count(one);
     for (u32 column = 0; column < wide; column++)
         for (u32 line = 0; line < deep; line++)

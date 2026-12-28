@@ -3,6 +3,7 @@
 #include "battle_start.h"
 #include "battle_list.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
 #include "shared/tbmap.h"
 #include "game/battle/buddies/units.h"
@@ -16,7 +17,6 @@ namespace {
 const u32 OPTIONS = ra(0x8004A9C4u);                 // namespace options
 const u32 TABLE_OF_MAPS = ra(0x800CDBB4u);           // -> the maps to choose from: +4 per map a u16 count and a u16 first
                                                      // record; a record is most players, battle type, u16 mission script
-const u32 RANDOM_NUMBER = ra(0x800209DCu);
 const u32 READ_MAPS = ra(0x800CE5B4u);               // (): the table of the maps to choose from, off the disc
 const u32 READ_TEXTS = ra(0x80043860u);              // (): the game's words
 const u32 HEAP_MARK = ra(0x8003D754u);               // (0 from below, 1 from above): what is taken from here on...
@@ -94,7 +94,7 @@ void battle_start(CPU* c) {
     platform_loading_reset();                        // the wait goes at normal pace: no picture tells that the reading is over
     if (netplay_active()) session_battle_start(c);
     else offline_battle_start(c);
-    call_game(c, RANDOM_NUMBER);                     // the menus take one: the battle's begin after it
+    maths::random_number();                          // the menus take one: the battle's begin after it
     for (u32 end : {1u, 0u}) call_game(c, HEAP_BACK, end);
     c->r[2] = A_BATTLE_FOLLOWS;
 }

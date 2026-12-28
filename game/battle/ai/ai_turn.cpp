@@ -36,14 +36,14 @@ void keep_push(u32 buddy) { unit::effect_flags.set(buddy, unit::effect_flags(bud
 void turn(const Job& job) {
     const u32 whose_friend = mind::friend_unit(job.of_mind);
     switch (job.sort()) {
-    case TO_FRIEND: return walk_to(job.c, job.buddy, whose_friend);
-    case FROM_FRIEND: return walk_to(job.c, job.buddy, whose_friend, AWAY);
+    case TO_FRIEND: return walk_to(job.buddy, whose_friend);
+    case FROM_FRIEND: return walk_to(job.buddy, whose_friend, AWAY);
     case TO_ENEMY:
-        walk_to(job.c, job.buddy, job.enemy);
+        walk_to(job.buddy, job.enemy);
         keep_push(job.buddy);
         return take_target(job.c, job.buddy, job.enemy);
     case FROM_ENEMY:
-        walk_to(job.c, job.buddy, job.enemy, AWAY);
+        walk_to(job.buddy, job.enemy, AWAY);
         return keep_push(job.buddy);
     case TO_PAD_SQUARE:
         walk_to_pad_square(job.c, job.of_goal, job.buddy);
@@ -221,7 +221,7 @@ bool use_skill(const Job& job) {
         if (every_other_thought) press(job.buddy, PUMP_BUTTON);
         return true;
     case CATCH:
-        walk_to(job.c, job.buddy, job.enemy);
+        walk_to(job.buddy, job.enemy);
         press(job.buddy, unit::FIRE_BUTTON);
         take_target(job.c, job.buddy, job.enemy);
         return true;
