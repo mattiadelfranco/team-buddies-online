@@ -49,7 +49,7 @@ LETTERS = {
     "d": [[(STEM, 0), (STEM, 1)], *oval(0, 0.32, STEM, 0.32)],
     "u": [[(-STEM, 0.66), *arc(0, 0.32, STEM, 0.32, 180, 360), (STEM, 0.66)], [(STEM, 0.4), (STEM, 0)]],
     "i": [[(0, 0), (0, 0.6)], [(0, 0.84), (0, 1)]],
-    "e": [[(-STEM, 0.33), (STEM, 0.33), *arc(0, 0.32, STEM, 0.32, 5, 315)[1:]]],
+    "e": [[(-STEM, 0.32), (STEM, 0.32)], arc(0, 0.32, STEM, 0.32, 0, 315)],
     "1": [[(-0.2, 0.78), (0.08, 1), (0.08, 0)]],
     "0": oval(0, 0.5, STEM, 0.5),
     "4": [[(0.18, 0), (0.18, 1), (-0.36, 0.3), (0.38, 0.3)]],
@@ -57,7 +57,7 @@ LETTERS = {
 
 
 def stroke(look, line, thick, d):
-    """A line of points, made so thick; its corners are mitred"""
+    """A line of points, made so thick: a piece for each step of it, as the line may cross itself; its corners are mitred"""
     sides = []
     for k, (u, v) in enumerate(line):
         before, after = line[max(k - 1, 0)], line[min(k + 1, len(line) - 1)]
@@ -65,9 +65,8 @@ def stroke(look, line, thick, d):
         turn = math.remainder(ways[-1] - ways[0], math.tau) / 2
         way, reach = ways[0] + turn + math.pi / 2, thick / 2 * min(1.6, 1 / math.cos(turn))
         sides.append((reach * math.cos(way), reach * math.sin(way)))
-    there = [(u + a, v + b) for (u, v), (a, b) in zip(line, sides)]
-    back = [(u - a, v - b) for (u, v), (a, b) in zip(line, sides)]
-    return slab(look, "z", there + back[::-1], *d)
+    edges = [((u + a, v + b), (u - a, v - b)) for (u, v), (a, b) in zip(line, sides)]
+    return [slab(look, "z", [here[0], here[1], there[1], there[0]], *d) for here, there in zip(edges, edges[1:])]
 
 
 def lettering(text, u, v, thick, d=(4, 8)):
@@ -77,5 +76,5 @@ def lettering(text, u, v, thick, d=(4, 8)):
     for n, letter in enumerate(text):
         middle, wide = u[0] + (n + 0.5) * room, min(room * 0.95, high * 2)
         for line in LETTERS[letter]:
-            out.append(stroke(flat(DARK), [(middle + a * wide, v[0] + thick / 2 + b * high) for a, b in line], thick, d))
+            out += stroke(flat(DARK), [(middle + a * wide, v[0] + thick / 2 + b * high) for a, b in line], thick, d)
     return out
