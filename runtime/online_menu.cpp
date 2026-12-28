@@ -21,6 +21,7 @@
 #include "platform_common.h"
 #include "settings.h"
 #include "tbmap.h"
+#include "units.h"
 #include "weapon_set.h"
 #include "../server/tbmatch_proto.h"
 #include <algorithm>
@@ -471,6 +472,12 @@ bool main_loop_flip(CPU* c) {
 const u32 MNU_RUN = ra(0x800CF3BCu);       // 1 = the menus run (0 start, 2 leaving)
 const u32 SETTINGS = ra(0x8004B394u);      // s8 +120.. pad of player 1..4 (8 and up: none); the battle at +76, +100..+108
 const u32 OPTIONS = ra(0x8004A9C4u);       // namespace options
+const u32 NEXT_PICTURE = ra(0x8001BC08u);  // (0): waits for the screen to be drawn
+const u32 RANDOM_NUMBER = ra(0x800209DCu);
+const u32 READ_MAPS = ra(0x800CE5B4u);     // (): the table of the maps to choose from, off the disc
+const u32 READ_TEXTS = ra(0x80043860u);    // (): the game's words
+const u32 HEAP_MARK = ra(0x8003D754u), HEAP_BACK = ra(0x8003D7B4u);   // (0 from below, 1 from above): what is taken from here on
+                                           // is given back all together
 const u32 TS_FN = ra(0x800C76A0u);         // TEAM SELECT (1 = open)
 const u32 TS_SLOTS = ra(0x800CF320u);      // 24 bytes a team: +0 x, +2 y, +4 row (1 colour), +12 colour, +14 0 off 1 CPU 2 player,
                                       // +18 strength, 0-5 stars: what hits the team's buddies is divided by the stars + 1
@@ -825,16 +832,14 @@ BattleRequest quick_battle() {
     return battle;
 }
 
-// Family OURS_START: from the main menu straight into the battle, without TEAM SELECT and BATTLE SELECT
+bool quick_waits() { return !q.done && !netplay_active() && netplay_lobby().stage == LOBBY_OFF; }
+
 void quick_start() {
-    constexpr u32 LEAVING = 2;                       // of MNU_RUN: the menus end, and a battle follows
     battle_setup_write(quick_battle());
     more_stars(g_quick.stars);
     battle_pick(q.map, g_quick.buddies, g_quick.more != 0);
-    w32(MNU_RUN, LEAVING);
     q.done = true;
     plog("quick battle: started by the port\n");
-    platform_restart_shown();                        // the unseen way here ends with it
 }
 
 bool quick_pre(CPU* c) {
@@ -848,14 +853,9 @@ bool quick_pre(CPU* c) {
             machine_request_reset();
         }
     }
-    if (q.done || !g_quick.on || netplay_active() || netplay_lobby().stage != LOBBY_OFF) return false;
+    if (!g_quick.on || !quick_waits()) return false;
     if (r32(HOME_FN) != HOME_SIG0 || r32(HOME_FN + 4) != HOME_SIG1 || r32(MNU_RUN) != 1) return false;
     if (!q.resolved) quick_resolve();
-    if (ours(OURS_START)) {
-        const bool reset_comes = six_mixed_teams() != q.six;   // quick_resolve asked for it: the battle starts after it
-        if (!reset_comes) quick_start();
-        return true;
-    }
     const int humans = g_quick.players;
     const int state = (int)r32(MNU_STATE);
     Keys out[FLOW_MAX] = {};
@@ -1319,6 +1319,26 @@ void flow_draw(CPU* c) {
 }
 
 } // namespace
+
+// SYS 8003A7E4 () -> what comes after the menus: a battle on this PC that was asked for begins without them. While the
+// launcher's players still make it up, and until the reset that a battle of five or six teams needs, pictures go by
+bool battle_start(CPU* c) {
+    constexpr u32 A_BATTLE_FOLLOWS = 1;
+    if (!(g_quick.on || launcher_solo()) || !quick_waits()) return false;
+    for (u32 end : {0u, 1u}) call_game(c, HEAP_MARK, end);
+    for (u32 read : {READ_TEXTS, READ_MAPS}) call_game(c, read);   // the launcher shows some of both while it waits
+    platform_restart_shown();                        // nothing to hide: no menu is drawn
+    for (;;) {
+        if (g_quick.on && !q.resolved) quick_resolve();
+        if (q.resolved && six_mixed_teams() == q.six) break;
+        call_game(c, NEXT_PICTURE);
+    }
+    quick_start();
+    call_game(c, RANDOM_NUMBER);                     // the menus take one: the battle's begin after it
+    for (u32 end : {1u, 0u}) call_game(c, HEAP_BACK, end);
+    c->r[2] = A_BATTLE_FOLLOWS;
+    return true;
+}
 
 void online_flow_pre(CPU* c) { flow_pre(c); }
 void online_flow_post(CPU*) { flow_post(); }
