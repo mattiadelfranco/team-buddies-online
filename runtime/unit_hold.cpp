@@ -303,6 +303,22 @@ void spin(CPU* c, u32 buddy) {
     set_flags(unit::body_flags, buddy, unit::SPUN);
 }
 
+// ---------------------------------------------------------------- pulled from afar
+// Its picture leans the way it is pulled, and a hard pull moves the unit too
+void pull(CPU* c, u32 buddy, u32 to, u32 strength) {
+    constexpr u32 MOVES_IT = 3801;
+    const auto apart = [](s32 from, s32 place) { return (s32)(s16)map_sub16((u32)from, (u32)place); };   // on a big map it could overflow
+    const s32 x = apart(unit::x(buddy), position::x(to)), y = apart(unit::y(buddy), position::y(to)), z = apart(unit::z(buddy), position::z(to));
+    const Flat away = direction_at(call_game(c, ROUTINE_ANGLE_OF, (u32)x, (u32)z));
+    const s16 lean_x = (s16)(product((s32)strength, away.x) >> 12), lean_z = (s16)(product((s32)strength, away.z) >> 12);
+    unit::lean.set(buddy, unit::LEAN_X, lean_x);
+    unit::lean.set(buddy, unit::LEAN_Z, lean_z);
+    if (strength < MOVES_IT) return;
+    unit::thrown_x.set(buddy, (u16)(unit::thrown_x(buddy) - lean_x));
+    unit::thrown_y.set(buddy, (u16)(unit::thrown_y(buddy) - y));
+    unit::thrown_z.set(buddy, (u16)(unit::thrown_z(buddy) - lean_z));
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------- the routines
@@ -354,5 +370,11 @@ bool unit_thrown_step(CPU* c) {
     case unit::THROWN_IN_SPARKS: suffer_sparks(c, buddy); break;
     case unit::THROWN_SPINNING: spin(c, buddy); break;
     }
+    return true;
+}
+
+// ENG 8005E780 (unit, -> to where, how hard): something pulls it
+bool unit_pull(CPU* c) {
+    pull(c, c->r[4], c->r[5], c->r[6]);
     return true;
 }

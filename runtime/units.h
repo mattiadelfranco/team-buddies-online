@@ -33,6 +33,7 @@ inline constexpr Field<u32> TAKE_ORDER{196};   // (who gives it, order, vote)
 inline constexpr Field<u32> PUT_DOWN{204}, HOP{244}, LIFT{252}; // a unit's only
 inline constexpr Field<u32> ARRIVE{284};       // a unit's only: a step of its way into the battle; -> 1: it is in it
 inline constexpr Field<u32> THROW{100};        // a crate's only: (the angle, how fast, how fast upwards)
+inline constexpr Field<u32> FIRE{116};         // a shot's only: (its type, who sends it)
 inline constexpr Field<u32> HARM{108}, IS_BLOW{132}, LAUNCH{164}; // a shot's only: the life it takes; whether it is a blow, not a shot;
                                                // (who strikes, the bone it strikes with, which part of its body moves)
 }
@@ -142,6 +143,12 @@ void let_target_go(CPU* c, u32 buddy);         // from its next aim on it turns 
 // ---------------------------------------------------------------- holding another unit (unit_hold.cpp)
 void grab(CPU* c, u32 buddy, u32 other);       // it catches the other, 0 none, and lets go the one it had
 
+// ---------------------------------------------------------------- a unit's moves (unit_moves.cpp)
+// The clip at a place of its category's chain (moveset). Where there is none the category's first, or else the first idle
+// move; only of the deaths there may be none, 0
+u32 find_clip(u32 moves, u32 place, u32 category);
+void play_whole_body(u32 buddy, u32 the_clip); // it makes this move from now on, with all of its body, and does nothing else meanwhile
+
 // ---------------------------------------------------------------- what is seen of a unit
 struct Cloud { u32 look, size, colour, last_colour; };   // from the first of these colours it goes to the last as it fades
 // -> what is drawn of it, 0 nothing. `speed`: -> where it drifts, 0 nowhere (unit_ground.cpp)
@@ -150,6 +157,7 @@ u32 show_cloud(CPU* c, u32 effect, u32 place, u32 speed, const Cloud& cloud);
 // drift; `last_colour`: from white it fades to that (unit_ground.cpp)
 void show_sign(CPU* c, u32 place, u32 icon, u32 movement, u32 last_colour);
 void follow_in_view(CPU* c, u32 view, u32 one); // a view follows this unit from now on, 0 no one, with all its panels (team_views.cpp)
+void show_burst_of_light(CPU* c, u32 place, u32 look, u32 size);   // (unit_dying.cpp)
 void free_picture(CPU* c, u32 picture);         // what a unit is drawn from (figure) is no more (unit_end.cpp)
 void give_view_back(CPU* c, u32 followed);     // the view of its team follows this unit again, with all its panels (unit_hit.cpp)
 

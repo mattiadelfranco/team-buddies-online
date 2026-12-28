@@ -38,8 +38,8 @@ constexpr u32 GAIT_BACKWARDS = 1, GAIT_LADEN = 2, GAIT_FLYING = 6, GAIT_FLYING_L
 constexpr s16 NO_FRAME = -1;
 
 // ---------------------------------------------------------------- finding a move
-// The clip at a place of its category's chain. Where there is none the category's first, or else the first idle move;
-// only of the deaths there may be none
+}  // namespace
+
 u32 find_clip(u32 moves, u32 place, u32 category) {
     u32 found = moveset::chain(moves, category);
     for (; found && place; place--) found = clip::next(found);
@@ -48,6 +48,8 @@ u32 find_clip(u32 moves, u32 place, u32 category) {
     const u32 first = moveset::chain(moves, category);
     return first ? first : moveset::chain(moves, moveset::IDLE);
 }
+
+namespace {
 
 u32 find_gait(u32 moves, u32 place, u32 sort) {
     u32 found = moveset::gaits(moves, sort);
@@ -87,8 +89,9 @@ void play_backwards(const Part& p, u32 the_clip) {
     unit::forwards.set(p.buddy, p.part, 0);
 }
 
-// An idle move or a lookout is the whole body's
-void idle_with_whole_body(u32 buddy, u32 the_clip) {
+}  // namespace
+
+void play_whole_body(u32 buddy, u32 the_clip) {
     for (u32 part = 0; part < unit::PARTS; part++) {
         unit::walk.set(buddy, part, 0);
         unit::clip.set(buddy, part, the_clip);
@@ -98,6 +101,8 @@ void idle_with_whole_body(u32 buddy, u32 the_clip) {
         unit::busy.set(buddy, part, activity::IDLE);
     }
 }
+
+namespace {
 
 // The same asked for its next step, `idle` 0: it has no such move and stands as it is
 void begin_idle(u32 buddy, u32 idle) {
@@ -364,7 +369,7 @@ void look_about(const Part& p) {
     const u32 now = unit::clip(p.buddy, p.part), looks = p.clip_at(LOOKOUT_LOOKS, moveset::LOOKOUT);
     unit::last_busy.set(p.buddy, mem_read32(STEPS_NOW));
     const bool has_looked = now == looks && unit::frame(p.buddy, p.part) == unit::frame_last(p.buddy, p.part);
-    if (looks && (!is_on_lookout(now) || has_looked)) idle_with_whole_body(p.buddy, looks);
+    if (looks && (!is_on_lookout(now) || has_looked)) play_whole_body(p.buddy, looks);
 }
 
 void choose_gait_number(CPU* c, u32 buddy) {
@@ -387,7 +392,7 @@ void choose_move(CPU* c, u32 buddy, u32 part) {
     }
     const u32 now = unit::clip(buddy, part);
     if (is_on_lookout(now) && now == p.clip_at(LOOKOUT_LOOKS, moveset::LOOKOUT)) {
-        idle_with_whole_body(buddy, p.clip_at(LOOKOUT_ENDS, moveset::LOOKOUT));
+        play_whole_body(buddy, p.clip_at(LOOKOUT_ENDS, moveset::LOOKOUT));
         return;
     }
     begin_activity(p, unit::busy_next(buddy, part));

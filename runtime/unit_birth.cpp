@@ -139,7 +139,7 @@ void clear_the_rest(u32 buddy) {
     ground_end::shape.set(buddy + unit::FOLLOWS, 0);
     ground_end::direction.set(buddy + unit::FOLLOWS, 0);
     unit::word_884.set(buddy, 0);
-    unit::word_896.set(buddy, 0);
+    unit::has_greeted.set(buddy, 0);
 }
 
 // The ground under a unit that is nowhere yet: how it takes its feet stays from here, the kind of ground does not. The game

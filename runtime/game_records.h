@@ -363,7 +363,7 @@ inline constexpr Field<u32> struck_by{856};       // -> the team of the last tha
 inline constexpr u32 FOLLOWS = 860;               // where the end of the ground begins that it walks along (ground_end)
 inline constexpr Field<u32> word_884{884};
 inline constexpr u32 CARRIED_AT = 888;            // over its team's pad: where what it carries is held, a position; all 0: in its hands
-inline constexpr Field<u32> word_896{896};
+inline constexpr Field<u32> has_greeted{896};      // 1: on its way into the battle it has called out as it dances
 inline constexpr Fields<u32> lost_hands{900, 2};  // dying: -> what each of its hands flies away with, a thing, 0 it has come down
 inline constexpr Field<u16> alive_steps{908};     // how long it has been in the battle, counted once in 32 steps
 inline constexpr Field<u16> scared_steps{910};    // for how many steps it still runs about in fright
@@ -543,6 +543,7 @@ inline constexpr Fields<u32> chain{20, CATEGORIES};      // -> the first clip of
 inline constexpr Fields<u32> chain_end{68, CATEGORIES};  // -> the last one
 inline constexpr Fields<u16> clips{116, CATEGORIES};     // and how many there are
 inline constexpr u32 LADEN = 0, JUMP = 1, KICK = 2, IDLE = 3, LOOKOUT = 4, VICTORY = 5, ORDER = 6, CELEBRATE = 7, BRAKE = 8, DEATH = 9;
+inline constexpr u32 DEFEAT = 11;
 }
 // where in the console's picture memory a table of 16 colours is
 namespace colour_table {
@@ -771,7 +772,7 @@ inline constexpr Field<u32> steered{28};          // -> the member its player st
 inline constexpr Field<u32> order_mark{32};       // -> the mark over what its player's last order is about, 0 none
 inline constexpr Field<u32> builder{48};          // -> the member that last put the crates of something together
 inline constexpr Field<s32> points{36};
-inline constexpr Field<s16> half_40{40};          // -4096 as a battle starts
+inline constexpr Field<s16> facing_at_first{40};  // the angle its unit that greets looks at as it arrives; below 0, as a battle starts: its own
 inline constexpr Field<s16> ghosts_left{42};      // Deathmatch: in place of the last member that dies a ghost comes, so often; below 0 always
 inline constexpr Field<s16> last_boast{44};        // when one of it last boasted of a blow, in steps of the rules / 32; 32000 at first
 inline constexpr Field<u16> number{52};
@@ -1311,6 +1312,7 @@ inline constexpr Field<u32> pain{16};             // how much, of late
 inline constexpr Field<u32> pad_square{20};       // the square of its team's pad it is to go to, ~0 none,
 inline constexpr Field<u32> pad_place{24};        // and the one its crate is to go on from there, as pad::places
 inline constexpr Field<u32> time_28{28};          // when it last carried out orders 6, 7 and 8, 0 never
+inline constexpr Field<u32> dances_until{28};     // the same place while its unit greets: the step up to which it dances at least
 inline constexpr Field<u32> time_32{32};
 inline constexpr Field<u32> time_36{36};
 inline constexpr Field<u32> attitude_given{40};   // the attitude it was given from outside, 0 none: a power-up gives ON_THE_ATTACK
@@ -1560,7 +1562,7 @@ inline constexpr Field<s16> speed{68};            // the length of its velocity
 inline constexpr Field<s16> number{74};           // its own place in the list of shots
 inline constexpr Field<u32> body_flags{80};       // FALLS: gravity pulls it (or the ground stopped it)
 inline constexpr u32 FALLS = 4;
-inline constexpr u32 UNKNOWN_10 = 0x10;           // cleared in each step of a ray
+inline constexpr u32 SHOWN = 0x10;                // it is drawn, the same bit for all things; a ray is not
 inline constexpr u32 ON_GROUND = 0x20;            // it is kept at the height of the ground
 inline constexpr u32 BOUNCED = 0x40;              // it has touched the ground and gone on
 inline constexpr u32 UNKNOWN_200 = 0x200;         // cleared as it does; nothing is known to set it
