@@ -1,6 +1,6 @@
 // ground_test.cpp - test harness: the cases on which the routines of ground_*.cpp are compared with the game's own
 // (routine_test.h). Each moves at random the corners of a few squares, and folds the squares, around a place on the map.
-#include "ground.h"
+#include "ground_load.h"
 #include "routine_test.h"
 #include "units.h"
 #include "view_frame.h"
@@ -92,7 +92,7 @@ void place_and_distances(RoutineCase& test) {
     if (test.skipped()) return;
     set_place(test, at, place_in(test, {(s32)test.random(MAP_W), (s32)test.random(MAP_H)}));
     const auto squared = [&] { const u32 distance = test.random(12000); return distance * distance; };
-    test.argument(0, at + thing::SPEED - thing::POSITION);
+    test.argument(0, thing::speed.at(at, 0) - thing::POSITION);
     test.argument(1, at);
     test.argument(2, test.chance(50) ? 0 : squared());
     test.argument(3, test.chance(30) ? 0 : squared());
@@ -119,7 +119,7 @@ void explosion(RoutineCase& test) {
     test.argument(3, test.chance(20) ? 0 : (u32)test.random_between(-900, 900));
 }
 
-const u32 MOVING_SQUARES = ra(0x800BB400u), MOVING_COUNT = ra(0x800BB404u);
+using terrain::MOVING_COUNT, terrain::MOVING_SQUARES;
 
 void moving_squares(RoutineCase& test) {
     const u32 count = mem_read32(MOVING_COUNT);
@@ -152,9 +152,8 @@ void pad_and_colour(RoutineCase& test) {
 
 // Most of the map becomes lava now and then, or there is hardly any in view
 void lava(RoutineCase& test) {
-    const u32 KINDS = ra(0x800BB3F8u);
     if (test.chance(20)) return;
-    const u32 bytes = MAP_W * MAP_H * 4, kinds = mem_read32(KINDS);
+    const u32 bytes = MAP_W * MAP_H * 4, kinds = mem_read32(terrain::KINDS);
     for (u32 i = 0; i < bytes; i += 4) test.set32(kinds + i, terrain::LAVA * 0x01010101u);
 }
 
@@ -168,6 +167,26 @@ void colour_and_place(RoutineCase& test) {
     if (test.chance(50)) test.set32(scenery::flags.at(one), scenery::GRAVESTONE);
     test.argument(0, test.chance(30) ? ~0u : test.random(7));
     test.argument(1, at);
+}
+
+// ---------------------------------------------------------------- the loading
+void some_hills(RoutineCase& test) {
+    for (u32 i = 0; i < 6; i++) hills(test);
+}
+
+void blocks(RoutineCase& test) {
+    some_hills(test);
+    test.argument(0, mem_read32(terrain::HIGHEST_OF_BLOCKS));
+    test.argument(1, mem_read32(terrain::LOWEST_OF_BLOCKS));
+    test.argument(2, mem_read32(terrain::CORNERS));
+}
+
+void hills_in_colours(RoutineCase& test) {
+    some_hills(test);
+    for (u32 i = 0; i < 200; i++) {
+        const u32 one = terrain::corner({test.random_between(0, (s32)MAP_W), test.random_between(0, (s32)MAP_H)});
+        test.set16(ground_corner_point::colour.at(one, 0), test.random(0x10000));   // red and green
+    }
 }
 
 // ---------------------------------------------------------------- angles
@@ -199,7 +218,7 @@ void two_vectors(RoutineCase& test) {
     set_place(test, things[0] + thing::ANGLES, {any(), any(), any()});
     test.argument(0, things[0] + thing::POSITION);
     test.argument(1, things[0] + thing::ANGLES);
-    test.argument(2, things[0] + thing::SPEED);
+    test.argument(2, thing::speed.at(things[0], 0));
 }
 
 const RoutineTests tests(OURS_GROUND, {
@@ -217,6 +236,10 @@ const RoutineTests tests(OURS_GROUND, {
     {"colour_pad", ra(0x800A7AB0u), NO_ANSWER, pad_and_colour},
     {"step_lava", ra(0x800A9034u), NO_ANSWER, lava},
     {"drop_gravestone", ra(0x800A7BA4u), NO_ANSWER, colour_and_place},
+    {"measure_blocks", ra(0x800A7FBCu), NO_ANSWER, blocks},
+    {"fold_squares", ra(0x800A96A0u), NO_ANSWER, some_hills},
+    {"direct_squares", ra(0x800A74C0u), NO_ANSWER, some_hills},
+    {"light_corners", ra(0x800A8BE0u), NO_ANSWER, hills_in_colours},
     {"matrix_of_angles", ra(0x800B1000u), ANSWERS, angles_and_room},
     {"matrix_of_angles_y_last", ra(0x800B1190u), ANSWERS, angles_and_room},
     {"stretch_matrix", ra(0x800B130Cu), NO_ANSWER, matrix_and_shares},

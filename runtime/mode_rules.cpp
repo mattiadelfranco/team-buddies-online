@@ -825,8 +825,8 @@ u32 list_zones_at(u32 place, u32 list) {
 // A sensor's record has room for 12 of the units it counted. The others have theirs here, a row for each sensor; the sensors
 // after the last row share it, so that one of them with more than 12 units may take one for another, and does no harm.
 u32 counted_unit_place(u32 some_sensor, u32 offset) {
-    const u32 MORE_COUNTED_UNITS = PORT_RAM + 0xEA000, ROWS = 200;
-    const u32 UNITS_MOST = MORE_UNIT_PLACES + NPC_PLACES + ANIMAL_PLACES;      // all there can be in a battle
+    const u32 MORE_COUNTED_UNITS = PORT_RAM + 0x124000, ROWS = 200;   // up to 160 KB
+    const u32 UNITS_MOST = TEAM_UNIT_PLACES + NPC_PLACES + ANIMAL_PLACES;      // all there can be in a battle
     const u32 in_record = sensor::UNIT_PLACES * 4, row_size = UNITS_MOST * 4 - in_record;
     if (offset < in_record) return sensor::units.at(some_sensor, 0) + offset;
     const u32 row = std::min((some_sensor - mem_read32(SENSORS)) / sensor::SIZE, ROWS - 1);

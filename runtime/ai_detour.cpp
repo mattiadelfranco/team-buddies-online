@@ -35,7 +35,7 @@ const u32 STANDING = 4;      // so many plans made on one spot and it only plans
 const u32 LONG = 25;         // thoughts of a buddy that walks, 4 seconds, and still within NO_WAY of one spot: it gets nowhere
 const s32 NO_WAY = 400;
 const s32 NEAR = 4 * CELL;   // a goal so near is not worth a search: two that wait for each other would circle for ever
-const u32 PLACES = 96;       // {buddy, goals left to look for here, where it last made a plan, how many it made there,
+const u32 PLACES = TEAM_UNIT_PLACES;   // {buddy, goals left to look for here, where it last made a plan, how many it made there,
 const u32 PLACE_SIZE = 32;   //  where it began to get nowhere, for how long; 8 bytes free} each
 
 const s32 WEDGED = 3;        // so many cells round it a thing is no wall: it is pressed into its corner and must get out

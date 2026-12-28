@@ -47,8 +47,11 @@ REC_API void rt_events(CPU* c);
 // The game finds its size at start (bios.cpp: the SN startup's RAM size word) and gives what is above its 2 MB to its
 // heap. 16 MB is the most the console's DMA can reach: its addresses, and the GPU's linked lists, are 24 bits.
 constexpr u32 RAM_BYTES = 0x01000000, RAM_MASK = RAM_BYTES - 1;
-// The top 1 MB is the port's: the game is told its RAM ends below it (bios.cpp), so its heap and stack never reach it.
-constexpr u32 PORT_RAM = 0x80000000u + RAM_BYTES - 0x100000;
+// The top 2 MB are the port's: the game is told its RAM ends below them (bios.cpp), so its heap and stack never reach them.
+constexpr u32 PORT_RAM = 0x80000000u + RAM_BYTES - 0x200000;
+// The units of the teams, Buddies and ghosts, a place of 932 bytes each (unit_places.h): twelve teams of twelve, and one more
+// for each team, whose ghost comes while the member it comes for still has its place
+const u32 TEAM_UNITS = PORT_RAM + 0x100000, TEAM_UNIT_PLACES = 12 * (12 + 1);
 // The units placed by a level (PLD block 6: farmers, legionnaires, yetis, mechs ...) live in a pool of 9 places
 // (GAME 800E0F5C); custom levels may place more: 24 places of 904 bytes at PORT_RAM (recomp.cpp patches, all builds).
 const u32 NPC_UNITS = PORT_RAM, NPC_PLACES = 24;
@@ -96,7 +99,8 @@ enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
     OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
-    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18
+    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18,
+    OURS_BODIES = 1 << 19
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
@@ -105,7 +109,7 @@ enum : u32 {
 constexpr u32 OURS_FOR_ALL =
     OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
     OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES | OURS_TYPES |
-    OURS_TURN | OURS_SCENERY;
+    OURS_TURN | OURS_SCENERY | OURS_BODIES;
 // The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
 // the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
 // compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
@@ -285,7 +289,7 @@ REC_API bool unit_footing_on_ground(CPU* c);
 REC_API bool unit_footing_in_air(CPU* c);
 REC_API bool unit_no_push(CPU* c);
 REC_API bool unit_jump(CPU* c);
-REC_API bool unit_swing_kept(CPU* c);
+REC_API bool unit_warmth_kept(CPU* c);
 REC_API bool unit_type_push(CPU* c);
 REC_API bool unit_steer(CPU* c);
 REC_API bool unit_sidestep(CPU* c);
@@ -985,6 +989,13 @@ REC_API u32 matrix_of_angles(CPU* c);
 REC_API u32 matrix_of_angles_y_last(CPU* c);
 REC_API void stretch_matrix(CPU* c);
 REC_API void take_away_along(CPU* c);
+REC_API void read_level(CPU* c);
+REC_API void read_terrain(CPU* c);
+REC_API void read_kinds(CPU* c);
+REC_API void measure_blocks(CPU* c);
+REC_API void fold_squares(CPU* c);
+REC_API void direct_squares(CPU* c);
+REC_API void light_corners(CPU* c);
 }
 
 // OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, runtime/tutorial_*.cpp)
@@ -1049,6 +1060,47 @@ REC_API void show_hit(CPU* c);
 REC_API void show_launch(CPU* c);
 REC_API void show_end(CPU* c);
 REC_API void show_smoke(CPU* c);
+}
+
+// OURS_BODIES: how things move, are hurt, warm up and flash, invisible units, tunnels (recomp/bodies.inc)
+namespace bodies {
+// bodies_life.cpp
+REC_API void heal(CPU* c);
+REC_API u32 lose_life(CPU* c);
+REC_API u32 share_of_life(CPU* c);
+REC_API u32 percent_of_life(CPU* c);
+REC_API void use_ammunition(CPU* c);
+REC_API void add_ammunition(CPU* c);
+REC_API void begin_flash(CPU* c);
+REC_API void point_out(CPU* c);
+REC_API u32 step_flash(CPU* c);
+REC_API void launch_over(CPU* c);
+REC_API void note_ending(CPU* c);
+REC_API void forget_touched(CPU* c);
+REC_API u32 always(CPU* c);
+REC_API void drop_bell(CPU* c);
+REC_API void end_armed_thing(CPU* c);
+// bodies_warmth.cpp
+REC_API void warmth_step(CPU* c);
+REC_API void take_heat(CPU* c);
+// bodies_move.cpp
+REC_API void body_step(CPU* c);
+REC_API u32 length_of_step(CPU* c);
+REC_API u32 is_beside(CPU* c);
+REC_API void run_over(CPU* c);
+// bodies_weapon.cpp
+REC_API u32 drop_weapon(CPU* c);
+REC_API void take_weapon(CPU* c);
+REC_API void fire(CPU* c);
+// bodies_unseen.cpp
+REC_API void show_again(CPU* c);
+REC_API u32 fade_away(CPU* c);
+REC_API u32 is_hidden_from(CPU* c);
+// bodies_tunnels.cpp
+REC_API void tunnel_step(CPU* c);
+REC_API void hole_step(CPU* c);
+REC_API u32 enter_tunnel_here(CPU* c);
+REC_API void whole_step(CPU* c);
 }
 
 // OURS_VIEW: what a view takes in, how its camera moves, and what its player's pad says
@@ -1596,7 +1648,7 @@ REC_API extern u32 g_map_w, g_map_h;           // tiles
 // word. On a map of another size than 64 x 64 the table of the sectors is here too, 108 bytes each, at the most 15 x 15.
 constexpr u32 VIEW_BLOCK_WORDS = 8;
 const u32 VIEW_BLOCKS = PORT_RAM + 0x40000, VIEW_BLOCKS_OF_ALL = VIEW_BLOCKS + VIEW_BLOCK_WORDS * 4, MAP_SECT_BIG = PORT_RAM + 0x41000;
-REC_API void map_size_level(CPU* c);
+REC_API void map_size_level(u32 terrain_file);
 REC_API void map_size_reset();
 REC_API void map_ray_reset();
 REC_API bool map_ray_seen(u32 sector);
@@ -1641,7 +1693,8 @@ REC_API void six_session(int players);
 REC_API bool six_hill_level();   // Battle Hill online with 3 or 4 teams (s_small): the added bases' hooks run with these too
 REC_API bool six_hill();
 REC_API void six_more_land(CPU* c);
-REC_API void six_objects(CPU* c);
+REC_API void six_objects(u32 names, u32 models);
+u32 six_added_scenery(u32 number);
 REC_API void six_record(CPU* c);
 REC_API void six_records_end(CPU* c);
 REC_API void six_ground();
@@ -1663,18 +1716,10 @@ REC_API u32 six_options(u32 player);
 REC_API void six_options_init();
 REC_API void six_camera_all(u32 mode);
 REC_API void six_motors_off();
-REC_API bool six_room(u32 team);
-// with g_six the units live at SIX_UNITS, SIX_UNIT_PLACES of them, 932 bytes each (six.cpp; recomp.cpp patches)
-const u32 SIX_UNITS = 0x80004000u, SIX_UNIT_PLACES = 24;
-// the most buddies a team can have in this battle, 4 as in the game to 6 (six.cpp). Past 4 the units live at MORE_UNITS, after
-// WATCHED_PLACES: six teams of six, and their ghosts
+// the most buddies a team can have in this battle, 4 as in the game to 6 (six.cpp)
 REC_API extern s32 g_team_max;
-const u32 MORE_UNITS = PORT_RAM + 0x60000, MORE_UNIT_PLACES = 48;
-inline bool units_moved() { return g_six || g_team_max > 4; }
-inline u32 units_at() { return g_team_max > 4 ? MORE_UNITS : SIX_UNITS; }
-inline u32 units_places() { return g_team_max > 4 ? MORE_UNIT_PLACES : SIX_UNIT_PLACES; }
 REC_API void team_max_battle(u32 begins);
-REC_API u32 team_room(u32 team, u32 have);   // may a team of so many have one more?
+inline bool team_has_room(u32 members) { return members < (u32)g_team_max; }
 // what the minds of a team's buddies (a computer's, and a player's own that build by themselves) are told of its size. The
 // game's weights are for 4: from 3 on building comes last, who guards in a vehicle never returns to it, and a weapon nobody
 // finishes stays ordered; at 4 it ends. So with a larger limit a team of 3 or more hears 1, the size that builds most, until it
@@ -1684,7 +1729,6 @@ REC_API u32 team_room(u32 team, u32 have);   // may a team of so many have one m
 REC_API extern u8 g_more_stars[2];
 inline u32 team_stars(u32 team, u32 own) { return team < 4 ? own : team < 6 ? g_more_stars[team - 4] : 0; }
 inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_team_max ? 1 : 4; }
-REC_API u32 six_fill(CPU* c);
 // the battle has the extended limits (BattleSetup.more): the lists below are the long ones on any map. Set in the menus on every
 // machine in the same frame, and by nothing until the next menus: never in the story
 REC_API extern s32 g_battle_more;
@@ -1757,8 +1801,8 @@ REC_API bool group_full(u32 group);     // ENG 80078D34, a unit joins a group
 REC_API u32 group_count(u32 group);     // ENG 80078D8C, one has left it: how many are in its list
 bool animals_full(u32 type);   // is a placed unit of this type an animal, and no place left for one?
 bool can_be_placed(u32 type);  // does the game know how to make one of this type that comes from no crate? Not for a few
-// the computer's buddies that got stuck, after MORE_UNITS: 96 places of 32 bytes (ai_detour.cpp)
-const u32 AI_STUCK = PORT_RAM + 0x6B000;
+// the computer's buddies that got stuck, after WATCHED_PLACES: 32 bytes for each unit of the teams (ai_detour.cpp)
+const u32 AI_STUCK = PORT_RAM + 0x60000;
 REC_API void ai_detour_reset();      // a battle is being laid out
 REC_API u32 ai_gave_up(u32 unit);    // GAME 800D0528: the steps aside did not free it. Always 0, the routine's answer
 // GAME 800D6F00: it is walking, with that count of being stuck. The count it is to have: 54 and it gives up
@@ -1768,12 +1812,10 @@ REC_API u32 ai_walks(u32 unit, u32 count);
 REC_API u32 ai_detour(u32 unit, u32 from, u32 to, u32 out);
 // how to walk to a place that is only passed: as to any other, not until a weapon reaches it
 inline u32 ai_passes(u32 walk) { return walk == 128 || walk == 210 ? 122 : walk; }
-REC_API bool six_full();
 REC_API u32 six_groups(u32 n);
 REC_API bool six_dropped(u32 group);
 REC_API u32 six_zone_team(u32 t);
 REC_API void six_menu_maps();
-REC_API void six_unit();
 REC_API bool six_not_over(CPU* c);
 // hud_source.cpp: the battle HUD's routines, hooked at entry (a0) and just before they return (recomp/region_*.inc),
 // and the text a number of it was formatted into
@@ -1870,6 +1912,13 @@ REC_API void hd_fx_shard(CPU* c); // a piece of what blew up, a needle, a flag's
 REC_API void hd_fx_dart(CPU* c);
 REC_API void hd_fx_banner(CPU* c);
 REC_API void hd_fx_piece_end(CPU* c);
+REC_API void hd_fx_rim_light(CPU* c);  // the game's wave of light at the rim, a crate missing on a pad, a shot drawn as a line
+REC_API void hd_fx_next_crate(CPU* c);
+REC_API void hd_fx_next_crate_end();
+REC_API void hd_fx_tracer(CPU* c);
+REC_API void hd_fx_tracer_end(CPU* c);
+REC_API void hd_fx_propeller(CPU* c);
+REC_API void hd_fx_propeller_end(CPU* c);
 REC_API void hd_fx_landed(u32 crate);
 // hd_over.cpp: a mark over a thing begins and ends: what a talking buddy says; a sprite of the game's list (the button over a
 // vehicle, an order, the item a pad makes); the binoculars' corners; the health of the one a medic or a mechanic aims at

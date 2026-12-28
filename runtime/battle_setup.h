@@ -19,4 +19,9 @@ struct BattleRequest {
     std::vector<BattleTeam> teams;                   // the players' first
 };
 
+// How long a battle can go on: the choices, in the order of BATTLE SELECT
+constexpr u32 BATTLE_LENGTHS = 5;
+u32 battle_length_seconds(u32 length);               // 0: no limit of time
+u16 battle_points_to_win(u32 type);                  // of the choice that is for points; 65535: the type is not played for them
+
 void battle_setup_write(const BattleRequest& battle);

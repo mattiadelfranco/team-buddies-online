@@ -104,7 +104,7 @@ void shot_that_hits(RoutineCase& test) {
 
 // a Buddy of the battle, or no one
 u32 any_shooter(RoutineCase& test) {
-    const u32 buddy = units_moved() ? units_at() : ra(0x80110058u);
+    const u32 buddy = TEAM_UNITS;
     return unit::type(buddy) && test.chance(70) ? buddy : 0;
 }
 
@@ -165,7 +165,7 @@ void shot_that_forgets(RoutineCase& test) {
 // one of those who walk in the battle, 0 when the ones tried are not there
 u32 any_walker(RoutineCase& test) {
     constexpr u32 PLACES = 16, TRIES = 20;
-    const u32 first = units_moved() ? units_at() : ra(0x80110058u);
+    const u32 first = TEAM_UNITS;
     for (u32 i = 0; i < TRIES; i++) {
         const u32 one = first + test.random(PLACES) * unit::SIZE;
         if (unit::type(one) && unit::skeleton(one) && !(unit::state_flags(one) & unit::GONE)) return one;
