@@ -24,7 +24,8 @@
   celebrate, for all kinds or some, seen with the **HD graphics** (`buddy_pack` in `teambuddies.ini`). They change the picture only, on
   your PC: battles play out the same, also online. No page in the launcher yet. A pack can also give a kind of Buddy a **look of its
   own**: a PNG for its clothes, which keep each team's colour where the picture says so, others for its expressions, and what it wears
-  (`tools/tbbuddy_pack.py --template` writes a picture to start from).
+  (`tools/tbbuddy_pack.py --template` writes a picture to start from). Online each player's team shows in that player's own pack, which
+  the waiting room passes round (up to 256 KB). Online: every player needs this version.
 
 - Online, a player whose **connection fails for less than two minutes** keeps the place in the match: the others play on, and
   once it is back that player's game catches up in a few seconds and plays again. Both sides are told on the screen. The game
