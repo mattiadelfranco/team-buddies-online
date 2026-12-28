@@ -77,7 +77,7 @@ int hd_model_stands(int which, u32 addr); // what that packet is of: 1 over or u
 const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn = HdPacket::WHOLE, int cut = -1); // its faces, and a line around it
 
 // hd_arms.cpp: weapons and other things as the port's own drawings (TB_HD_ARMS names their file)
-struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; };
+struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; bool cold; };
 HdArm hd_arm_when(int which);
 // GROUND: the hill in the middle of an island (hd_hill.h). WHOLE: with its side, FAR_SIDE: without; BED: what is under its water; MOUND + n: one of those on it
 bool hd_hill_own(int which, int u0, int v0, int u1, int v1); // faces with that piece of the picture are the ground's, drawn here
