@@ -386,6 +386,7 @@ enum HistoryEnd : uint8_t {      // why a room closed
     END_HOST_SILENT,             // before the start: the host's game went silent
     END_EXPIRED,                 // it never started in time
     END_SILENT,                  // started, then nothing came any more: with no referee, that says nothing of its length
+    END_ADDRESS,                 // started with players who joined the host by address: the server saw neither them nor the end
 };
 enum HistoryGone : uint8_t {     // why a player left; the referee's reason is GONE_REFEREE + RefOutWhy
     GONE_NO = 0,

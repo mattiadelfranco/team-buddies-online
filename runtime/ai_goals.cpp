@@ -180,6 +180,8 @@ bool too_tall_to_hop(u32 obstacle, u32 buddy) {
     return top_of(obstacle + thing::BODY) - unit::y(buddy) < -HIGHEST_HOP;
 }
 
+} // namespace
+
 // GAME 800D0528: its unit has pushed against something for so many thoughts; 0 when nothing helped. On a slope it waits
 // a moment. Against a thing it first hops, unless that is too tall, then it tries to one side and to
 // the other. The steps to a side are the game's own fault: the steps ahead that follow them undo them, except where the
@@ -187,7 +189,7 @@ bool too_tall_to_hop(u32 obstacle, u32 buddy) {
 //
 // The last two numbers are the port's (ai_detour.cpp): the game counted up to 66, where the count never got, and began
 // it again at a tall thing that had no box, so there it pushed for ever.
-u32 get_free(CPU* c, u32 one) {
+u32 goal_get_free(CPU* c, u32 one) {
     const u32 ON_A_SLOPE_FROM = 4, HOPS_FROM = 5, ASIDE_FROM = 30, OTHER_SIDE_FROM = 42, GIVES_UP_AT = 54;
     const u32 WAIT_A_MOMENT = 595; // an order
     const u32 of_mind = goal::mind(one);
@@ -214,6 +216,8 @@ u32 get_free(CPU* c, u32 one) {
     walk_ahead(buddy);
     return SUCCESS;
 }
+
+namespace {
 
 // ------------------------------------------------------------------ two sorts of goals with nothing else to them
 // GAME 800D1DF4: writes down when the order was carried out: a sense asks how long ago that was (ai_questions.cpp)
@@ -375,7 +379,7 @@ u32 ai_goal_says_yes(CPU*) { return 1; }
 // GAME 800CEF90: from now on it acts
 u32 ai_goal_begin_to_act(CPU* c) {
     const u32 one = c->r[4];
-    goal::flags.set(one, goal::flags(one) & ~goal::TO_START);
+    goal_started(one);
     return SUCCESS;
 }
 
@@ -389,7 +393,7 @@ u32 ai_goal_root_begin_to_act(CPU* c) {
 u32 ai_goal_start(CPU* c) { return start(c, c->r[4]); }
 u32 ai_goal_step(CPU* c) { return step(c, c->r[4]); }
 u32 ai_goal_make_parts(CPU* c) { return make_parts(c, c->r[4]); }
-u32 ai_goal_get_free(CPU* c) { return get_free(c, c->r[4]); }
+u32 ai_goal_get_free(CPU* c) { return goal_get_free(c, c->r[4]); }
 u32 ai_goal_to_start(CPU* c) { return goal_to_start(c->r[4]); }
 u32 ai_goal_acting(CPU* c) { return goal_acting(c->r[4]); }
 u32 ai_goal_note_the_time(CPU* c) { return note_the_time(c, c->r[4]); }
