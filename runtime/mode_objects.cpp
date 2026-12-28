@@ -27,7 +27,7 @@ void play_at(CPU* c, s16 sound, u32 object) {
 void turn_over(CPU* c, u32 object) {
     const u16 tilt = (u16)((scenery::tilt(object) + HALF_TURN) & ANGLE_MASK);
     scenery::tilt.set(object, tilt);
-    scenery::flags.set(object, scenery::flags(object) | scenery::SWITCHED_OFF);
+    scenery::flags.set(object, scenery::flags(object) | scenery::WRECKED);
     call_game(c, ROUTINE_MATRIX_OF_ANGLES, object + thing::ANGLES, object + thing::turned.offset);
     const s32 height = scenery::height_turned(object);
     thing::y.set(object, (s16)(thing::y(object) + (tilt ? -height : height)));
@@ -49,8 +49,8 @@ void switch_on(CPU* c, u32 some_rule) {
     const s16 sound = sound_number(SOUND_OFF);       // the game has the two the other way round
     for (u32 i = 0; i < rule::object_count(some_rule); i++) {
         const u32 object = rule::objects(some_rule, i);
-        if ((scenery::flags(object) & scenery::SWITCHED_OFF) || scenery::tilt(object)) announce(c, some_rule, object, sound);
-        scenery::flags.set(object, scenery::flags(object) & ~scenery::SWITCHED_OFF);
+        if ((scenery::flags(object) & scenery::WRECKED) || scenery::tilt(object)) announce(c, some_rule, object, sound);
+        scenery::flags.set(object, scenery::flags(object) & ~scenery::WRECKED);
     }
     rule::objects_off.set(some_rule, 0);
 }
@@ -60,8 +60,8 @@ void switch_off(CPU* c, u32 some_rule) {
     const s16 sound = sound_number(SOUND_ON);
     for (u32 i = 0; i < rule::object_count(some_rule); i++) {
         const u32 object = rule::objects(some_rule, i);
-        if (!(scenery::flags(object) & scenery::SWITCHED_OFF) || scenery::tilt(object)) announce(c, some_rule, object, sound);
-        scenery::flags.set(object, scenery::flags(object) | scenery::SWITCHED_OFF);
+        if (!(scenery::flags(object) & scenery::WRECKED) || scenery::tilt(object)) announce(c, some_rule, object, sound);
+        scenery::flags.set(object, scenery::flags(object) | scenery::WRECKED);
         if (setup::map(MATCH_SETUP) != MAP_WITH_PUFFS) continue;
         const u32 spark = call_game(c, ROUTINE_NEW_SPARK);
         c->r[6] = PUFF_WIDTH;

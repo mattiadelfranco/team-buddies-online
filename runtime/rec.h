@@ -96,7 +96,7 @@ enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
     OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
-    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17
+    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
@@ -105,7 +105,7 @@ enum : u32 {
 constexpr u32 OURS_FOR_ALL =
     OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
     OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES | OURS_TYPES |
-    OURS_TURN;
+    OURS_TURN | OURS_SCENERY;
 // The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
 // the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
 // compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
@@ -1106,6 +1106,62 @@ REC_API void toys_share_icons(CPU* c);
 REC_API void toys_read_names(CPU* c);
 REC_API void toy_tell_name(CPU* c);
 REC_API u32 toy_find(CPU* c);
+}
+
+// OURS_SCENERY: houses, trees and the teams' bases, and the marks that go with a thing, puffs, stars and glows
+// its routines (recomp/scenery.inc, runtime/scenery_*.cpp, runtime/marks.cpp):
+namespace marks {
+REC_API u32 begin_puff(CPU* c);
+REC_API void end_mark(CPU* c);
+REC_API u32 step_puff(CPU* c);
+REC_API void end_star(CPU* c);
+REC_API u32 begin_star(CPU* c);
+REC_API u32 step_star(CPU* c);
+REC_API u32 begin_star_round_head(CPU* c);
+REC_API u32 step_star_round_head(CPU* c);
+REC_API u32 begin_seat_mark(CPU* c);
+REC_API u32 step_seat_mark(CPU* c);
+REC_API u32 step_rising_mark(CPU* c);
+REC_API u32 make_glow(CPU* c);
+REC_API u32 step_glow(CPU* c);
+REC_API void step_nothing(CPU* c);
+}
+namespace scenery_ours {
+REC_API u32 make(CPU* c);
+REC_API void end(CPU* c);
+REC_API u32 tell_kind(CPU* c);
+REC_API u32 tell_sort(CPU* c);
+REC_API void leave(CPU* c);
+REC_API u32 tell_points(CPU* c);
+REC_API void forget(CPU* c);
+REC_API void is_ordered_about(CPU* c);
+REC_API void begin_level(CPU* c);
+REC_API void read_types(CPU* c);
+REC_API void set_type(CPU* c);
+REC_API void measure(CPU* c);
+REC_API void ruin_bases(CPU* c);
+REC_API void set_up_goals(CPU* c);
+REC_API void choose_gifts(CPU* c);
+REC_API void moves(CPU* c);
+REC_API void moves_no_more(CPU* c);
+REC_API void step_all(CPU* c);
+REC_API u32 step_one(CPU* c);
+REC_API void swing_one(CPU* c);
+REC_API u32 spring_one(CPU* c);
+REC_API void is_hit(CPU* c);
+REC_API void breaks(CPU* c);
+REC_API void lets_crates_out(CPU* c);
+REC_API void charger_gone(CPU* c);
+REC_API void chargers_warned(CPU* c);
+REC_API void becomes_hangar(CPU* c);
+REC_API void mount_turrets(CPU* c);
+REC_API void leave_hole(CPU* c);
+REC_API void hangar_steps(CPU* c);
+REC_API void holes_step(CPU* c);
+REC_API void bring_beside(CPU* c);
+REC_API u32 find_with(CPU* c);
+REC_API u32 first_met(CPU* c);
+REC_API void push_off(CPU* c);
 }
 
 // OURS_TYPES: the types of the vehicles, weapons and shots a battle needs, made ready as it is loaded

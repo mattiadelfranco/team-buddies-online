@@ -322,7 +322,7 @@ void mode_load_scenery_change(CPU* c) {
     if (object && colour >= 0) {
         scenery::own_colour.set(object, (s16)colour);
         scenery::shown_colour.set(object, (s16)colour);
-        scenery::flags.set(object, scenery::flags(object) | scenery::GIVEN_COLOUR);
+        scenery::flags.set(object, scenery::flags(object) | scenery::SHOWS_COLOUR);
     }
     if (object && life >= 0) call_game(c, ROUTINE_ADD_LIFE, object, (u32)(life - thing::life(object)));
     go_on_to(cursor, file + scenery_change_in_file::SIZE);

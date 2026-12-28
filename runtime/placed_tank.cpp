@@ -119,7 +119,7 @@ bool battle_place_vehicles(CPU* c) {
     if (map != MAP_OF_TURRETS_ON_SCENERY) return true;
     for (s32 i = 0; i < (s16)mem_read16(SCENERY_COUNT); i++) {
         const u32 one = mem_read32(SCENERY) + (u32)i * scenery::SIZE;
-        if (scenery::flags(one) & scenery::HAS_TURRETS) call_game(c, ROUTINE_TURRETS_ON, one);
+        if (scenery::flags(one) & scenery::HANGAR) call_game(c, ROUTINE_TURRETS_ON, one);
     }
     return true;
 }

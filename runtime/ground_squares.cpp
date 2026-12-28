@@ -168,7 +168,7 @@ u32 nearest_scenery(CPU* c) {
     u32 nearest = ~0u;
     u32 one = mem_read32(FIRST_SCENERY);
     for (u32 left = mem_read16(SCENERY_COUNT); left > 0; left--, one += scenery::SIZE) {
-        if (scenery::flags(one) & scenery::NO_TARGET || scenery::link(one) == scenery::GONE) continue;
+        if (scenery::flags(one) & scenery::NO_TARGET || watcher::number(one) == watcher::NO_NUMBER) continue;
         const Vector stands = vector_at(one + thing::POSITION);
         const s32 x = shots::apart(stands.x, place.x), y = shots::apart(stands.y, place.y), z = shots::apart(stands.z, place.z);
         const u32 distance = (u32)(x * x) + (u32)(y * y) + (u32)(z * z);
