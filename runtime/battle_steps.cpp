@@ -23,7 +23,6 @@ const u32 MAKE_GOALS_READY = ra(0x800CECBCu);        // of the computer's Buddie
 const u32 READ_AREAS = ra(0x80082AB4u);              // of the ground that the level names
 const u32 BELLS_HIDDEN = ra(0x800BE818u);            // how many bells the map hides (toy::BELL)
 const u32 EMPTY_PICTURE_TABLES = ra(0x800960ECu);    // two, of 250 and of 45 places
-const u32 PLACE_TIP = ra(0x800A71DCu);               // where on the screen a tip is shown, and that there is none
 constexpr u32 TEAMS_WITH_CHOSEN_COLOUR = 4;          // six.cpp gives the others theirs
 
 // ---------------------------------------------------------------- the round of a step
@@ -43,7 +42,6 @@ const u32 STEP_VEHICLES = ra(0x800F25ECu);
 const u32 STEP_EFFECTS = ra(0x800844B8u);
 const u32 STEP_SCENERY = ra(0x80091B0Cu);            // what of it falls or is falling to pieces
 const u32 STEP_SOURCES = ra(0x80083C40u);            // the level's places that make an effect every so often
-const u32 STEP_TIP = ra(0x800B0E0Cu);                // three seconds, then the one that waits
 
 // Where a team may be left without units it gets one again, looked for once a second. Only the teams that play
 void fill_empty_teams(CPU* c) {
@@ -130,6 +128,33 @@ void look_at_place(CPU* c, u32 a_camera, u32 place) {
 
 }  // namespace
 
+// ---------------------------------------------------------------- the text in the middle of the screen
+const u32 MESSAGE_SHOWN = ra(0x800C0498u), NEXT_MESSAGE = ra(0x800C049Cu);   // -> the texts, 0 none
+const u32 MESSAGE_SINCE = ra(0x800C045Cu);           // the battle's clock when the first was put there
+const u32 MESSAGE_BOX = ra(0x800C0454u), SCREEN = ra(0x8004905Cu);           // screen_box: where it is, and the whole screen
+
+// ENG 800A71DC (): where it is on the screen, and that there is none
+void message_begin(CPU*) {
+    constexpr s32 FROM_SIDE = 48, FROM_TOP = 192, NARROWER = 112, HIGH = 32;
+    mem_write32(MESSAGE_SHOWN, 0);
+    mem_write32(NEXT_MESSAGE, 0);
+    screen_box::left.set(MESSAGE_BOX, (s16)(screen_box::left(SCREEN) + FROM_SIDE));
+    screen_box::top.set(MESSAGE_BOX, (s16)(screen_box::top(SCREEN) + FROM_TOP));
+    screen_box::wide.set(MESSAGE_BOX, (s16)(screen_box::wide(SCREEN) - NARROWER));
+    screen_box::high.set(MESSAGE_BOX, HIGH);
+}
+
+// ENG 800B0E0C (): one stays for three seconds, then the next one comes or none
+void message_step(CPU*) {
+    constexpr u32 STAYS = 3 * STEPS_A_SECOND;
+    const u32 clock = mem_read32(BATTLE_CLOCK), next = mem_read32(NEXT_MESSAGE);
+    const bool changes = mem_read32(MESSAGE_SHOWN) ? clock - mem_read32(MESSAGE_SINCE) > STAYS : next != 0;
+    if (!changes) return;
+    mem_write32(MESSAGE_SHOWN, next);
+    mem_write32(NEXT_MESSAGE, 0);
+    mem_write32(MESSAGE_SINCE, clock);
+}
+
 // ENG 800A69D0 (): the teams take the colours chosen in the menus, and all that a battle holds is made ready for it
 bool battle_make_ready(CPU* c) {
     for (u32 i = 0; i < TEAMS_WITH_CHOSEN_COLOUR; i++) team::colour.set(team_at(i), setup::colours(MATCH_SETUP, i));
@@ -139,7 +164,7 @@ bool battle_make_ready(CPU* c) {
     mem_write32(BELLS_HIDDEN, 0);                    // ENG 80072ED8 hides them in the first of the story's missions only,
     setup::bells.set(MATCH_SETUP, 0);                // which the story's own game plays
     call_game(c, EMPTY_PICTURE_TABLES);
-    call_game(c, PLACE_TIP);
+    message_begin(c);
     return true;
 }
 
@@ -157,7 +182,7 @@ bool battle_step(CPU* c) {
                               STEP_VEHICLES, STEP_EFFECTS, STEP_SCENERY, STEP_SOURCES})
         call_game(c, routine);
     if (plays_on_without_members() && mem_read32(BATTLE_CLOCK) % STEPS_A_SECOND == 0) fill_empty_teams(c);
-    call_game(c, STEP_TIP);
+    message_step(c);
     return true;
 }
 
