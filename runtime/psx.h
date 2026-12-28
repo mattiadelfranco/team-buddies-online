@@ -494,7 +494,9 @@ inline int team_star(u32 stars, int team) { while (team-- > 0) stars /= 6; retur
 // Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-5 (0 only with
 // two players or more; no more than the map has bases for), -1 as many as the map holds; buddies, stars and more as in BattleSetup
 struct QuickBattle { bool on = false; int players = 1, map = 0, type = -1, cpus = -1, limit = 1, toys = TOYS_MAP, buddies = 0, stars = 0, more = 0,
-                     give = -1; std::string map_id; }; // give: the weapon player 1's Buddies have in hand from the start, -1 none
+                     give = -1,  // the weapon player 1's Buddies have in hand from the start, -1 none
+                     ride = -1; // the number of the vehicle they are put into, -1 none
+                     std::string map_id; };
 extern QuickBattle g_quick;
 extern int g_pad_first;    // the player of the first controller: 0 (with the keyboard), 1 when the battle has one player
                            // more than there are controllers, so the keyboard plays alone
