@@ -79,7 +79,7 @@ bool scenery_is_target(u32 one, bool bases_only, u32 spared_team) {
 
 bool crate_is_target(CPU* c, u32 one, u32 own_pad) {
     if (crate::on_pad(one) != crate::NO_PAD && call_game(c, ROUTINE_PAD_UNDER, one) == own_pad) return false;
-    return !crate::holder(one) && !(crate::state(one) & crate::GONE);
+    return !crate::holder(one) && !(crate::state(one) & crate::IN_VEHICLE);
 }
 
 bool is_target(CPU* c, u32 one, ThingKind kind, bool bases_only, const Search& search) {
