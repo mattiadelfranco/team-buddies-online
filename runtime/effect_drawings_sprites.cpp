@@ -230,7 +230,8 @@ void add_risen(Shapes& shapes, const Sprite& sprite, Power what) {   // the same
     const Rgb half = lit(sprite, .5f);
     const float size = sprite.size * .92f * smooth(0, .55f, half.g / 128 + half.r / 128);
     if (size < 3) return;
-    add_haze(shapes, sprite.at, size * 1.9f, hex(0xfff6d0), halo_of(what), .40f);
+    const V3 behind = sprite.at + unit(sprite.at - shapes.watcher.eye) * (size * 1.2f);
+    add_haze(shapes, behind, size * 1.9f, hex(0xfff6d0), halo_of(what), .40f);
     add_power_up(shapes, what, sprite.at, size, shapes.watcher.eye - sprite.at);
 }
 
