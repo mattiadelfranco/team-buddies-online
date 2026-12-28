@@ -1,6 +1,7 @@
 // unit_carry.cpp - the rewrite's units family: where what a unit carries is, where it would come down, and where the unit is
 // that it holds up.
 #include "game_records.h"
+#include "stack_room.h"
 #include "units.h"
 #include <algorithm>
 
@@ -15,45 +16,53 @@ const u32 ROUTINE_BODY_RADIUS = ra(0x80081428u);     // (a body)
 const u32 POSE_FILES = ra(0x800BFFECu);              // -> each pose file in memory
 
 constexpr s32 AHEAD = 170;                           // how far in front of it, besides where its hands are
-constexpr u32 FIRST_ARM_BONE = 5, BONES = 9;         // the arms and all that hangs from them
-
-struct Hands { Space first, second; };
+constexpr u32 FIRST_ARM_BONE = 5, SECOND_ARM_BONE = 7, BONES = 9;   // the arms and all that hangs from them
 
 Space place_at(u32 record) { return {position::x(record), position::y(record), position::z(record)}; }
 
-// Where the hands are in a frame of a file of poses, before the unit is turned; the console reads both from the file
-Hands hands_in_pose(CPU* c, u32 buddy, u32 file_number, u32 frame) {
+// Where a hand is in a frame of a file of poses, before the unit is turned; the console reads it from the file
+Space hand_in_pose(CPU* c, u32 buddy, u32 hand, u32 file_number, u32 frame) {
     constexpr u32 PLACE = 8, ANSWER = 16;            // of what ROUTINE_POSE_OF_BONE writes
-    const u32 file = mem_read32(POSE_FILES + 4 * file_number);
-    c->r[29] -= 2 * ANSWER;
-    const u32 answers = c->r[29];
-    for (u32 hand = 0; hand < 2; hand++) {
-        c->r[6] = answers + hand * ANSWER;
-        c->r[7] = unit::striking_bones(buddy, hand);
-        call_game(c, ROUTINE_POSE_OF_BONE, file, frame);
-    }
-    const Hands hands = {place_at(answers + PLACE), place_at(answers + ANSWER + PLACE)};
-    c->r[29] += 2 * ANSWER;
-    return hands;
+    const StackRoom answer(c, ANSWER);
+    c->r[6] = answer.address();
+    c->r[7] = unit::striking_bones(buddy, hand);
+    call_game(c, ROUTINE_POSE_OF_BONE, mem_read32(POSE_FILES + 4 * file_number), frame);
+    return place_at(answer.at(PLACE));
 }
 
 s32 half_way(s32 from, s32 to) { return (s16)(from + ((s16)(to - from) >> 1)); }
 
-Space middle_in_pose(const Hands& hands) {
-    return {half_way(hands.second.x, hands.first.x), half_way(hands.second.y, hands.first.y), half_way(hands.second.z, hands.first.z)};
+Space middle_in_pose(CPU* c, u32 buddy, u32 file_number, u32 frame) {
+    const Space first = hand_in_pose(c, buddy, 0, file_number, frame), second = hand_in_pose(c, buddy, 1, file_number, frame);
+    return {half_way(second.x, first.x), half_way(second.y, first.y), half_way(second.z, first.z)};
 }
 
+Space shown_hand(u32 buddy, u32 hand) { return place_at(unit::hands(buddy, hand) + unit::POSITION); }
+
 Space middle_of_shown_hands(u32 buddy) {
-    const Space first = place_at(unit::hands(buddy, 0) + unit::POSITION), second = place_at(unit::hands(buddy, 1) + unit::POSITION);
+    const Space first = shown_hand(buddy, 0), second = shown_hand(buddy, 1);
     const auto half = [](s32 from, s32 to) { return (s16)(from + ((s16)map_sub16((u32)to, (u32)from) >> 1)); };   // on a big map these could overflow
     return {half(second.x, first.x), half(second.y, first.y), half(second.z, first.z)};
 }
 
+bool is_in_a_move(u32 buddy) {
+    return unit::busy(buddy, unit::UPPER) && (unit::clip(buddy, unit::UPPER) || unit::walk(buddy, unit::UPPER));
+}
+
+u32 pose_file_of_move(u32 buddy) {
+    const u32 its_clip = unit::clip(buddy, unit::UPPER);
+    return its_clip ? clip::poses(its_clip) : gait::poses(unit::walk(buddy, unit::UPPER));
+}
+
+u32 frame_of_move(u32 buddy) { return (u16)unit::frame(buddy, unit::UPPER); }
+
 Space between_hands(CPU* c, u32 buddy) {
-    const u32 its_clip = unit::clip(buddy, unit::UPPER), its_gait = unit::walk(buddy, unit::UPPER);
-    if (!unit::busy(buddy, unit::UPPER) || (!its_clip && !its_gait)) return middle_of_shown_hands(buddy);
-    const u32 file = its_clip ? clip::poses(its_clip) : gait::poses(its_gait);
-    return middle_in_pose(hands_in_pose(c, buddy, file, (u16)unit::frame(buddy, unit::UPPER)));
+    return is_in_a_move(buddy) ? middle_in_pose(c, buddy, pose_file_of_move(buddy), frame_of_move(buddy)) : middle_of_shown_hands(buddy);
+}
+
+// Out of a move the game takes the other hand than in one
+Space in_one_hand(CPU* c, u32 buddy) {
+    return is_in_a_move(buddy) ? hand_in_pose(c, buddy, 0, pose_file_of_move(buddy), frame_of_move(buddy)) : shown_hand(buddy, 1);
 }
 
 void move_by(u32 thing, Space way) {
@@ -63,14 +72,14 @@ void move_by(u32 thing, Space way) {
 }
 
 // Over its team's pad its load is held where it would come down, and its arms are drawn that far away from where their pose has them
-void leave_behind(u32 buddy, u32 load) {
+void leave_behind(u32 buddy, u32 load, u32 first_arm_bone) {
     const Space before = place_at(buddy + unit::CARRIED_AT);
     const Space way = {(s16)(before.x - unit::x(load)), (s16)(before.y - unit::y(load)), (s16)(before.z - unit::z(load))};
     position::first_half.set(load + unit::POSITION, position::first_half(buddy + unit::CARRIED_AT));
     position::second_half.set(load + unit::POSITION, position::second_half(buddy + unit::CARRIED_AT));
     const Space own_way = turned(way, direction_at((u32)-unit::facing(buddy)));
     const s32 parts[] = {own_way.x, own_way.y, own_way.z};
-    for (u32 number = FIRST_ARM_BONE; number < BONES; number++) {
+    for (u32 number = first_arm_bone; number < BONES; number++) {
         const u32 its_bone = figure::bones(unit::skeleton(buddy)) + number * bone::SIZE;
         for (u32 i = 0; i < 3; i++) bone::place.set(its_bone, i, bone::place(its_bone, i) + parts[i]);
     }
@@ -84,7 +93,7 @@ Space middle_of_holding_hands(CPU* c, u32 buddy) {
     c->r[6] = moveset::LADEN;
     c->r[7] = 0;
     const u32 its_clip = call_game(c, ROUTINE_FIND_CLIP, unit_type::moves(unit::type(buddy)), LAST_LADEN);
-    return middle_in_pose(hands_in_pose(c, buddy, clip::poses(its_clip), (u16)clip::first(its_clip)));
+    return middle_in_pose(c, buddy, clip::poses(its_clip), (u16)clip::first(its_clip));
 }
 
 // Between its holder's hands, and as far ahead of them as that one is wide
@@ -118,15 +127,17 @@ bool keep_inside(u32 holder, u32 held, const Field<s16>& place, const Field<s16>
 
 }  // namespace
 
-// ---------------------------------------------------------------- the routines
-// ENG 80061BE8 (unit that carries something): puts that between its hands, turned as it is
-bool unit_place_load(CPU* c) {
-    const u32 buddy = c->r[4], load = unit::carries(buddy);
+void hide_load_while_looking(u32 buddy) {
+    const u32 load = unit::carries(buddy);
     const u32 flags = unit::body_flags(load);        // SHOWN is the same bit for all that can be carried
     unit::body_flags.set(load, unit::state_flags(buddy) & unit::LOOKS_ABOUT ? flags & ~weapon::SHOWN : flags | weapon::SHOWN);
+}
+
+void hold_load(CPU* c, u32 buddy, LoadGrip grip) {
+    const u32 load = unit::carries(buddy);
     call_game(c, ROUTINE_HANDS_OVERHEAD, buddy);
     const Flat facing = direction_at((u32)unit::facing(buddy));
-    const Space hands = turned(between_hands(c, buddy), facing);
+    const Space hands = turned(grip == IN_BOTH_HANDS ? between_hands(c, buddy) : in_one_hand(c, buddy), facing);
 
     position::first_half.set(load + unit::POSITION, position::first_half(buddy + unit::POSITION));
     position::second_half.set(load + unit::POSITION, position::second_half(buddy + unit::POSITION));
@@ -135,7 +146,14 @@ bool unit_place_load(CPU* c) {
     mem_write32(load + unit::ANGLES, mem_read32(buddy + unit::ANGLES));
     mem_write32(load + unit::ANGLES + 4, mem_read32(buddy + unit::ANGLES + 4));
     const u32 before = buddy + unit::CARRIED_AT;
-    if (position::first_half(before) || position::z(before)) leave_behind(buddy, load);
+    if (position::first_half(before) || position::z(before)) leave_behind(buddy, load, grip == IN_BOTH_HANDS ? FIRST_ARM_BONE : SECOND_ARM_BONE);
+}
+
+// ---------------------------------------------------------------- the routines
+// ENG 80061BE8 (unit that carries something): puts that between its hands, turned as it is
+bool unit_place_load(CPU* c) {
+    hide_load_while_looking(c->r[4]);
+    hold_load(c, c->r[4], IN_BOTH_HANDS);
     return true;
 }
 
