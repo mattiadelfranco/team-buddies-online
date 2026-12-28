@@ -123,4 +123,11 @@ Place UnitPose::of(u32 bone, u32 its_part) const {
 
 Place UnitPose::of_own(u32 part) const { return of(part, own_parts_ + part * mesh_part::SIZE); }
 
+// It goes by the bones as soon as the upper body makes a move, the legs' too
+Place UnitPose::of_second_model(u32 bone, u32 its_part) const {
+    const bool makes_a_move = bones_ && unit::frame(unit_, unit::UPPER) >= 0;
+    const Place stands = combined(moved(unit::x(unit_), unit::y(unit_), unit::z(unit_)), turned_by(unit::turned, unit_));
+    return combined(stands, place_at(makes_a_move ? bones_ + bone * bone::SIZE : its_part + mesh_part::AT_REST));
+}
+
 } // namespace scene

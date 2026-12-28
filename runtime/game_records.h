@@ -708,7 +708,7 @@ inline constexpr Field<u32> aim_freedom{60};      // are taken this many times
 inline constexpr Field<u32> moves{64};            // -> its moves (moveset)
 inline constexpr Field<u16> flags_68{68};
 inline constexpr u16 GREETS = 1;                  // the first of a player's team to arrive dances before it can be steered; then this is cleared
-inline constexpr Field<u32> word_72{72};
+inline constexpr Field<u32> second_figure{72};      // -> what is drawn over it by its bones, a ninja's sword (figure), 0 nothing
 inline constexpr Field<u16> stun_limit{76};       // so much of unit::dizzy stuns it,
 inline constexpr Field<u16> stun_steps{78};       // for so many steps;
 inline constexpr Field<u32> stun_recovery{80};    // so much of it wears off in a step

@@ -23,6 +23,8 @@ public:
     // another: where the unit has no bones it lies as it does at rest.
     Place of(u32 bone, u32 its_part) const;
     Place of_own(u32 part) const;              // a part of its own model
+    // A part of the second model that some types have: it goes with the bones, but not with what the picture adds to them
+    Place of_second_model(u32 bone, u32 its_part) const;
 private:
     bool has_bone(u32 bone) const;
     const Place& frame_of(u32 bone) const;     // from the unit's own axes, which are not the same for all of its bones
