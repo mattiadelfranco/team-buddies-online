@@ -1,18 +1,10 @@
-// ours_check.cpp - the rewrite's second proof, beside tools/same_run.py: each call of a routine of ours is compared with
-// the game's own (test harness; rec.h, ours_run). same_run.py says that a battle came out the same; this says which
-// routine did not, and tries the cases a battle seldom reaches.
+// ours_check.cpp - test harness of the rewrite, for the families whose hook is ours_run (rec.h): the calls a battle
+// makes, one by one. tools/same_run.py says that a battle came out the same; this says which routine did not.
+// tools/same_routines.py tries the cases that no battle at hand reaches.
 //
 // TB_OURS_CHECK=n: at the first n calls of each routine ours runs, everything is put back, the game's own runs, and what
 // the two leave is compared: RAM, the registers a routine must give back as they were, the result. The battle goes on
 // from what the game's own left. What differs goes to the log, and how much was checked when the game quits.
-//
-// TB_OURS_FUZZ="8010A050:4+52-70,4@184+5-24;80109938:5,6": at each of those calls both also run TB_OURS_FUZZ_N times (20)
-// from numbers changed at random, and then all is put back. What changes, by the number of a register:
-//   5           the register itself
-//   4+52-70     bytes 52 to 69 of what the register points at
-//   4@184+5-24  bytes 5 to 23 of what the word at the register's address + 184 points at
-// "8010A1D4>8010A8CC:..." changes the numbers at the calls of the first routine and runs the second one from them, for a
-// routine no battle at hand calls. It must take the same arguments; its result is not compared.
 //
 // TB_OURS_CLEAN=1, for both sides of same_run.py: after each of these routines, ours or the game's own, the stack it used
 // is set to zero. The game copies places and directions as two words with two bytes that mean nothing, and what an
@@ -49,72 +41,8 @@ struct Memory {
     }
 };
 
-// ---- numbers changed at random
-struct Change {
-    u32 reg;
-    long pointer_at;   // -1: the register itself points at the bytes
-    u32 from, to;      // both 0: the register's value changes, not what it points at
-};
-struct Fuzz {
-    u32 routine;       // the one that runs
-    std::vector<Change> changes;
-};
-typedef std::multimap<u32, Fuzz> FuzzList;   // by the routine at whose calls it runs
-
-FuzzList read_fuzz_list(const char* text) {
-    FuzzList list;
-    while (text && *text) {
-        char* end;
-        const u32 at_calls_of = (u32)strtoul(text, &end, 16);
-        Fuzz fuzz = {at_calls_of, {}};
-        if (*end == '>') fuzz.routine = (u32)strtoul(end + 1, &end, 16);
-        while (*end == ':' || *end == ',') {
-            Change change = {(u32)strtoul(end + 1, &end, 10) & 31, -1, 0, 0};
-            if (*end == '@') change.pointer_at = strtol(end + 1, &end, 10);
-            if (*end == '+') change.from = (u32)strtoul(end + 1, &end, 10);
-            if (*end == '-') change.to = (u32)strtoul(end + 1, &end, 10);
-            fuzz.changes.push_back(change);
-        }
-        list.insert({at_calls_of, fuzz});
-        text = *end == ';' ? end + 1 : nullptr;
-    }
-    return list;
-}
-
-u32 random_number() {
-    static u32 seed = 12345;
-    seed = seed * 1664525 + 1013904223;
-    return seed >> 12;
-}
-// often one of those that code decides by: nothing, next to nothing, a direction's; or left as it was
-u16 changed(u16 number) {
-    const u32 r = random_number();
-    switch (random_number() % 8) {
-    case 0: return 0;
-    case 1: return (u16)(r % 41 - 20);
-    case 2: return (u16)(r % 8193 - 4096);
-    case 3: case 4: return (u16)r;
-    default: return number;
-    }
-}
-void apply(CPU* c, const Change& change) {
-    u32& reg = c->r[change.reg];
-    if (change.from == change.to) {
-        const u32 low = changed((u16)reg), high = changed((u16)(reg >> 16));
-        reg = low | high << 16;
-        return;
-    }
-    const u32 record = change.pointer_at < 0 ? reg : mem_read32(reg + (u32)change.pointer_at);
-    for (u32 i = change.from; i < change.to;) {
-        const bool one_byte = (i & 1) || i + 1 == change.to;
-        if (one_byte) mem_write8(record + i, (u8)changed(mem_read8(record + i)));
-        else mem_write16(record + i, changed(mem_read16(record + i)));
-        i += one_byte ? 1 : 2;
-    }
-}
-
 // ---- the comparison
-struct Count { u32 calls = 0, changed = 0, different = 0; };
+struct Count { u32 calls = 0, different = 0; };
 std::map<u32, Count> s_counts;
 bool s_checking = false;   // a routine of ours called by one that is being checked just runs
 
@@ -172,33 +100,17 @@ void compare(CPU* c, u32 routine, const std::function<void()>& run_ours, bool ha
              start.cpu.r[4], start.cpu.r[5], start.cpu.r[6], start.cpu.r[7], ours_left.cpu.r[2], c->r[2]);
 }
 
-void compare_with_changes(CPU* c, const Fuzz& fuzz, const std::function<void()>& run_ours, bool has_result) {
-    static const u32 times = getenv("TB_OURS_FUZZ_N") ? (u32)atoi(getenv("TB_OURS_FUZZ_N")) : 20;
-    static Memory before;
-    before.take();
-    for (u32 i = 0; i < times; i++) {
-        for (const Change& change : fuzz.changes) apply(c, change);
-        compare(c, fuzz.routine, run_ours, has_result);
-        before.put_back();
-    }
-    s_counts[fuzz.routine].changed += times;
-}
-
 void check(CPU* c, u32 routine, const std::function<void()>& run_ours, bool has_result) {
-    static const FuzzList fuzz_list = read_fuzz_list(getenv("TB_OURS_FUZZ"));
     s_counts[routine].calls++;
     s_checking = true;
     const u64 next_event = g_next_event;
     const u64 cycles = g_cycles;
     g_next_event = ~0ull; // no interrupt comes in between
-    const auto mine = fuzz_list.equal_range(routine);
-    for (auto it = mine.first; it != mine.second; ++it) {
-        const Fuzz& fuzz = it->second;
-        if (fuzz.routine == routine) compare_with_changes(c, fuzz, run_ours, has_result);
-        else compare_with_changes(c, fuzz, [&] { rt_call(c, fuzz.routine); }, false);
-    }
-    g_cycles = cycles; // only the last run counts as time that went by
-    compare(c, routine, run_ours, has_result);
+    const auto ours_takes_no_time = [&] {
+        run_ours();
+        g_cycles = cycles;
+    };
+    compare(c, routine, ours_takes_no_time, has_result);
     g_next_event = next_event;
     s_checking = false;
 }
@@ -243,6 +155,5 @@ bool ours_run_or_test(CPU* c, u32 family, u32 routine, void (*mine)(CPU*)) {
 // platform_common.cpp, as the game quits
 void ours_report() {
     for (const auto& [routine, count] : s_counts)
-        plog("rewrite: %08X checked at %u calls and %u times with changed numbers, %u different\n", routine, count.calls,
-             count.changed, count.different);
+        plog("rewrite: %08X checked at %u calls, %u different\n", routine, count.calls, count.different);
 }

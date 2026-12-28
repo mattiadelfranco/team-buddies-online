@@ -84,21 +84,25 @@ REC_API bool unit_pools_full(u32 type);   // ENG 8006D3C8: no place for one more
 // is compiled with this header alone.
 // On: TB_OURS="crates,shots" or "all" (test harness). tools/same_run.py GAME GAME DISC --env-b TB_OURS=crates is the
 // proof that a family leaves the memory the game's own leaves.
+// tools/same_routines.py is the second, routine by routine on cases drawn at random: a family lists its routines and
+// how to draw their cases in its *_test.cpp (routine_test.h).
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8
 };
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
-// Another form of the hook, which can also be tested call by call: "if (ours_run(c, OURS_SHOTS, 0x8010A050u, mine)) return;"
+
+// Another form of the hook, whose calls in a battle can be compared one by one: "if (ours_run(c, OURS_SHOTS, 0x8010A050u, mine)) return;"
 // It runs `mine` in the place of the game's routine at that address when the family is on. `mine` gives back what the
-// routine leaves in v0, or nothing. The tests: ours_check.cpp
+// routine leaves in v0, or nothing. The comparison: ours_check.cpp
 REC_API extern bool g_ours_tests;
 REC_API bool ours_run_or_test(CPU* c, u32 family, u32 routine, u32 (*mine)(CPU*));
 REC_API bool ours_run_or_test(CPU* c, u32 family, u32 routine, void (*mine)(CPU*));
 template <class Result> static inline bool ours_run(CPU* c, u32 family, u32 routine, Result (*mine)(CPU*)) {
     return (ours(family) || g_ours_tests) && ours_run_or_test(c, family, routine, mine);
 }
+
 // OURS_SHOTS (recomp/shots.inc, runtime/shots_*.cpp): what flies out of a weapon
 namespace shots {
 REC_API u32 damage(CPU* c);
@@ -115,6 +119,19 @@ REC_API void bend_path(CPU* c);
 REC_API void send_off(CPU* c);
 REC_API void add_push(CPU* c);
 }
+
+// units: how a unit on foot moves (units.cpp, recomp/units.inc)
+REC_API bool unit_carries(CPU* c);
+REC_API bool unit_top_speed(CPU* c);
+REC_API bool unit_footing_on_ground(CPU* c);
+REC_API bool unit_footing_in_air(CPU* c);
+REC_API bool unit_no_push(CPU* c);
+REC_API bool unit_jump(CPU* c);
+REC_API bool unit_swing_kept(CPU* c);
+REC_API bool unit_type_push(CPU* c);
+REC_API bool unit_steer(CPU* c);
+REC_API bool unit_sidestep(CPU* c);
+
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
 

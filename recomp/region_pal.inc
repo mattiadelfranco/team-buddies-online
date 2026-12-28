@@ -543,6 +543,7 @@ static Hook k_entry_hooks[] = {
     // the boot's question about the language: the game asks (LNG) only when it has none yet, 5; a save made before has one,
     // and without a pad it takes English. With a language set (rt_language) it has that one, and does not ask
     {"SYS", 0x8003AD9Cu, "if (rt_language() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language());"},
+#include "units.inc"
 };
 static Hook k_call_hooks[] = {
     // a story's save is loaded, over the game's options: the first word is the language it was made in, and the one set
