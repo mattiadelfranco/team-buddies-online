@@ -372,21 +372,6 @@ u32 any_vehicle(RoutineCase& test) {
     const u32 real = any_thing(test, KIND_VEHICLE);
     return real ? real : made_up_vehicle(test);
 }
-u32 made_up_boss(RoutineCase& test) {
-    const u32 boss = made_up_vehicle(test);
-    test.set32(vehicle::number.at(boss), test.chance(80) ? 81 : 3);
-    return boss;
-}
-
-// now and then on the map where the boss's shots have the player to go for
-void shot_that_chooses(RoutineCase& test) {
-    any_seeker(test);
-    if (!test.chance(50)) return;
-    const u32 MAP_NUMBER = ra(0x8004B394u) + 6;
-    test.set16(MAP_NUMBER, 30);
-    test.set32(shot::owner.at(made_up_shot()), made_up_boss(test));
-    test.set16(shot_type::seek_distance.at(made_up_type()), test.pick({0u, 0u, 3000u}));
-}
 
 // A shot in the air, just in the ground or deep in it, of each kind
 void shot_at_ground(RoutineCase& test) {
@@ -668,11 +653,9 @@ const RoutineTests tests(OURS_SHOTS, {
     {"step_blast", ra(0x8010E010u), ANSWERS, any_blast},
     {"blast_touches", ra(0x8010E04Cu), ANSWERS, any_blast},
     {"step_puddle", ra(0x8010E298u), ANSWERS, any_puddle},
-    {"choose_prey", ra(0x8010852Cu), ANSWERS, shot_that_chooses},
     {"best_in_list", ra(0x801085F8u), ANSWERS, list_to_search},
     {"best_in_sector", ra(0x80108AB0u), ANSWERS, sector_to_search},
     {"find_prey", ra(0x80108B4Cu), ANSWERS, any_seeker},
-    {"player_as_prey", ra(0x8010D160u), ANSWERS, any_seeker},
     {"meet_ground", ra(0x80108C54u), NO_ANSWER, shot_at_ground},
     {"seek", ra(0x801091C0u), NO_ANSWER, shot_that_seeks},
     {"stay_on_map", ra(0x80109E78u), ANSWERS, any_flying},

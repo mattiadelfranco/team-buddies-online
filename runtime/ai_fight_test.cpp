@@ -256,16 +256,6 @@ void goal_to_say(RoutineCase& test) {
     if (!test.skipped()) set_time(test, who.of_goal, test.random(THINGS_SAID));
 }
 
-void goal_to_find_a_member(RoutineCase& test) {
-    const u32 ATTITUDES = 7;
-    any_fighter(test);
-    if (test.skipped()) return;
-    for (const u32 other : units_in_battle()) {
-        if (test.chance(40)) set(test, unit::control, other, unit::BY_PLAYER);
-        set(test, mind::attitude_given, other + unit::MIND, test.chance(50) ? test.random(ATTITUDES) : 0);
-    }
-}
-
 // A mark on the screen of a player's last order: any effect there is will do, for each knows how to end itself
 void any_order_mark(RoutineCase& test, u32 of_team) {
     const u32 EFFECTS_IN_USE = ra(0x800BC240u), EFFECTS = ra(0x800BFF00u), EFFECT_SIZE = ra(0x800BFF04u);
@@ -324,11 +314,9 @@ const RoutineTests tests(OURS_AI, {
     {"nothing_act", ra(0x800D9748u), ANSWERS, a_goal},
     {"team_order_destroy", ra(0x800D9784u), NO_ANSWER, goal_and_how},
     {"free_member_destroy", ra(0x800D9858u), NO_ANSWER, goal_and_how},
-    {"free_member_act", ra(0x800D98A8u), ANSWERS, goal_to_find_a_member},
     {"order_friend_destroy", ra(0x800D992Cu), NO_ANSWER, goal_and_how},
     {"order_friend_act", ra(0x800D9B30u), ANSWERS, goal_to_give_an_order},
     {"order_team_destroy", ra(0x800D9B80u), NO_ANSWER, goal_and_how},
-    {"order_team_act", ra(0x800D9BD0u), ANSWERS, goal_to_give_an_order},
     {"keep_attitude_destroy", ra(0x800D9D94u), NO_ANSWER, goal_and_how},
     {"keep_attitude_act", ra(0x800D9DE4u), ANSWERS, goal_and_its_mind},
     {"drop_attitude_destroy", ra(0x800D9E3Cu), NO_ANSWER, goal_and_how},

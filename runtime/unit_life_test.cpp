@@ -8,7 +8,7 @@ namespace {
 
 using ai_test::set;
 
-const u32 SPARE_MEMORY = PORT_RAM + 0xFC000;          // nothing is kept there
+const u32 SPARE_MEMORY = PORT_RAM + 0xFE000;          // nothing is kept there
 const u32 ROUNDS = ra(0x800BC130u);                   // the routes of the level's units
 constexpr s32 MAP_HALF = 64 * 512 / 2;                // map units from the middle of the smallest map to its edge
 

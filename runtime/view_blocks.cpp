@@ -5,6 +5,7 @@
 // They are kept in one way for every size of map: a bit for each block, as many whole rows of blocks as fit in a word.
 // The game had two words for the 64 blocks of its maps, in the scratchpad (1F8003F8) and at 800C0444; nothing looks at
 // those any more, its routines that did come here (recomp/map_size.inc).
+#include "big_word.h"
 #include "view_camera.h"
 #include "view_frame.h"
 #include "psx.h"
@@ -198,7 +199,8 @@ void view_blocks_only(CPU* c) {
 }
 
 // In place of ENG 800A2EF0, which draws a step of the battle and waits for the screen: every view's camera moves as it does
-// there, for the player's stick means what the camera makes of it, and it is found out which blocks are seen
+// there, for the player's stick means what the camera makes of it, it is found out which blocks are seen, and a word like
+// READY or YOU WIN has been there for a picture more: a turn that goes another way the second time can end with another word
 void picture_for_rules(CPU* c) {
     view_blocks::forget_all_views();
     for (u32 i = 0; i < setup::views(MATCH_SETUP); i++) {
@@ -206,6 +208,7 @@ void picture_for_rules(CPU* c) {
         view_ours::go_on(c, view_link::picture(link), view_link::camera(link), view_link::view(link), view_ours::NOT_DRAWN);
         c->r[6] = view_link::view(link);
         view_blocks_only(c);
+        big_word::go_on(view_link::view(link));
     }
     view_blocks::give_all_views();
 }

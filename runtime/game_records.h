@@ -781,7 +781,9 @@ inline constexpr Field<u32> value{92}, best_distance{96};
 
 // ------------------------------------------------------------------ a team
 namespace team {
-inline constexpr u32 SIZE = 228, UNIT_PLACES = 6, ALLY_PLACES = 8;
+inline constexpr u32 UNIT_PLACES = 6;              // the most members a team has
+inline constexpr u32 ALLY_PLACES = 8;              // the most teams it knows: every one of the table (team_table.h)
+// What single routines of the game's own still read is where the game had it
 inline constexpr Field<u32> colour{0};
 inline constexpr Field<u32> build_item{4};        // the item its build boxes have picked (build_hud.cpp)
 inline constexpr Field<u32> captain{8};           // -> the unit the team turns to
@@ -790,22 +792,26 @@ inline constexpr Field<u32> lost{16};             // not 0: it is out of the bat
 inline constexpr Field<u32> word_20{20}, word_24{24};   // cleared as a battle starts
 inline constexpr Field<u32> steered{28};          // -> the member its player steers, 0 none
 inline constexpr Field<u32> order_mark{32};       // -> the mark over what its player's last order is about, 0 none
-inline constexpr Field<u32> builder{48};          // -> the member that last put the crates of something together
 inline constexpr Field<s32> points{36};
 inline constexpr Field<s16> half_40{40};          // -4096 as a battle starts
 inline constexpr Field<s16> ghosts_left{42};      // Deathmatch: in place of the last member that dies a ghost comes, so often; below 0 always
 inline constexpr Field<s16> last_boast{44};        // when one of it last boasted of a blow, in steps of the rules / 32; 32000 at first
+inline constexpr Field<u32> builder{48};          // -> the member that last put the crates of something together
 inline constexpr Field<u16> number{52};
-inline constexpr Fields<u32> units{56, UNIT_PLACES};   // -> its members, 0 a free place
-inline constexpr Field<u32> members{80};          // the list (namespace game_list) of the places of `units` in use
-inline constexpr Field<u32> alive{84};            // how many members are alive
-inline constexpr u32 ENEMIES = 104, ENEMY_LIST = 136; // the teams against it, and the list of those places in use
-inline constexpr Fields<u32> enemies{ENEMIES, ALLY_PLACES};
-inline constexpr Fields<u32> allies{160, ALLY_PLACES}; // -> the teams on its side, 0 none
-inline constexpr u32 ALLY_LIST = 192;             // the list of those places in use
+// The lists (namespace game_list) of the places in use of the three rows further down: its members, the teams against it
+// and those on its side
+inline constexpr Field<u32> members{56};
+inline constexpr Field<u32> alive{members.offset + 4};  // how many members are alive: game_list::used of the first
+inline constexpr u32 ENEMY_LIST = 80, ALLY_LIST = 104;
+inline constexpr Fields<u32> units{128, UNIT_PLACES};   // -> its members, 0 a free place
 inline constexpr Field<u32> pad{216};             // -> its stacking pad
+static_assert(units.offset + 4 * units.count <= pad.offset, "a team's members reach what comes after them");
 inline constexpr Field<u32> free_build{220};      // not 0: it builds freely, no item picked
 inline constexpr Field<u32> routines{224};        // -> the table of the game's routines for a team
+inline constexpr u32 ENEMIES = 228;
+inline constexpr Fields<u32> enemies{ENEMIES, ALLY_PLACES};    // -> the teams against it, 0 none
+inline constexpr Fields<u32> allies{ENEMIES + 4 * ALLY_PLACES, ALLY_PLACES};   // -> the teams on its side, 0 none
+inline constexpr u32 SIZE = allies.offset + 4 * ALLY_PLACES;
 }
 
 // ------------------------------------------------------------------ what a battle counts
@@ -956,6 +962,7 @@ inline constexpr u32 POWERUP = 0, VEHICLE = 1, WEAPON = 2, BUDDY = 3;
 inline constexpr Field<u32> number{8};            // which one of that kind
 // the toys that are power-ups, by their number; the ones named here last for a while
 inline constexpr u32 FIRST_POWERUP = 62, LAST_POWERUP = 83;
+inline constexpr u32 HEART = 62, AMMUNITION = 63;
 inline constexpr u32 FAST_FEET = 64, GUN_FRENZY = 65, SHIELD = 68, JET_PACK = 69, ROCKET_BOOTS = 70, SUPER_VISION = 75;
 inline constexpr u32 BELL = 84;                    // what is to be fetched in some battles, of one of four colours
 inline constexpr u32 PHREAK = 79, FISHY = 80, HEAVY_BOOTS = 81;
@@ -1890,7 +1897,7 @@ inline constexpr Field<u32> place_count{16}, toy_count{24};
 }
 namespace powerup_row {                            // of POWERUP.BIN, the kinds of power-ups
 inline constexpr u32 SIZE = 8;
-inline constexpr Field<u32> word_0{0}, word_4{4};
+inline constexpr Field<u32> word_0{0}, amount{4};    // of life the heart gives
 }
 
 // ------------------------------------------------------------------ an item
@@ -1901,16 +1908,19 @@ inline constexpr u32 POSITION = 8;
 inline constexpr Field<s16> y{10};                // up is negative
 inline constexpr Field<s16> speed_y{54};
 inline constexpr Field<s16> push{68};
+inline constexpr Field<s16> list_place{74};       // its place in the list of items
 inline constexpr Field<u32> state{80};
-inline constexpr u32 IN_AIR = 0x4;
+inline constexpr u32 IN_AIR = 0x4, LANDED = 0x40;
 inline constexpr Field<u32> type{184};            // -> what it is, a toy (toy)
 inline constexpr Field<u16> flags{188};
+inline constexpr u16 WEARS_OFF = 0x2;             // a weapon that is gone in `steps_left`
 inline constexpr u16 USED = 0x4;                  // a weapon someone had before: it brings no ammunition
 inline constexpr u16 TAKEN = 0x8;                 // someone has had what is in it; it hops up and is gone in `steps_left`
 inline constexpr Field<u16> steps_left{190};
 inline constexpr u16 FOR_EVER = 0xFFFF;
 inline constexpr u16 BELL_COLOUR = 0x300;         // of the flags: which of the four a bell has
 inline constexpr u16 GIVES_WEAPON = 0x1;
+inline constexpr u16 BLINKS = 0x10;               // it is drawn in another way at this step
 }
 
 // ------------------------------------------------------------------ a sound that is being played
@@ -2073,6 +2083,7 @@ inline constexpr Fields<u16> colours{42, 4};      // the colour each of the firs
 inline constexpr Fields<u16> stars{50, 4};        // and how strong it is
 inline constexpr Field<u32> cheats{60};           // for the Buddies that players steer:
 inline constexpr u32 NO_SLIDING = 0x02000000, FULL_AMMUNITION = 0x20000000, ALWAYS_HEALTHY = 0x40000000, BASE_UNHURT = 0x80000000;
+inline constexpr Field<u32> bells{72};             // not 0: with `story`, bells may lie on the ground (toy::BELL)
 inline constexpr Field<u16> map_of_result{88};     // the results are about this map; and the texts they show:
 inline constexpr Field<u16> end_text{90};         // of the way it ended,
 inline constexpr Field<u16> prize_text{92};       // of what winning opened, and of what a bonus goal opened

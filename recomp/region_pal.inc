@@ -55,6 +55,8 @@ static Patch k_patches[] = {
     {"ENG", 0x80099F48u, nullptr, "hd_src_object(c->r[16]);"},
     {"ENG", 0x8009A654u, nullptr, "hd_src_object(c->r[16]);"},
     {"ENG", 0x8009AB4Cu, nullptr, "hd_src_object(c->r[16]);"},
+    // the pause menu's secret word that fulfils the goals gives points to the first team, which the port keeps elsewhere
+    {"ENG", 0x800AE3BCu, nullptr, "c->r[4] = team_first();"},
     // neutral teams start at 6 instead of 4
     {"ENG", 0x8006F634u, "+ 4u", "+ (g_six ? 6u : 4u)"},
     {"ENG", 0x8006F7BCu, "+ 4u", "+ (g_six ? 6u : 4u)"},

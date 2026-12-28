@@ -1,6 +1,6 @@
 // types_places.cpp - the rewrite, family OURS_TYPES: room for the weapons and the shots of a battle, laid out before it
-// starts. How many of each there may be battle_lists.cpp says. The vehicles' room is made in mode_lists.cpp; here is only
-// what the game does with their list as its code comes into memory and leaves it.
+// starts. How many of each there may be battle_lists.cpp says. The vehicles' room is made in mode_lists.cpp; here is
+// what the game does with the lists of all three as its code comes into memory and leaves it.
 //
 // Each routine here stands for one of the game's (recomp/types.inc) and leaves the same memory.
 #include "types.h"
@@ -36,11 +36,13 @@ void make_room(CPU* c, u32 records_at, u32 places, u32 size, u32 name, u32 make_
 
 } // namespace
 
-// GAME 800F2AA4 ()
+// GAME 800F2AA4 (), 80103D50 (), 801071CC ()
 void begin_vehicle_list(CPU* c) { call_game(c, ROUTINE_EMPTY_LIST, VEHICLE_LIST); }
+void begin_weapon_list(CPU* c) { call_game(c, ROUTINE_EMPTY_LIST, WEAPON_LIST); }
+void begin_shot_list(CPU* c) { call_game(c, ROUTINE_EMPTY_LIST, SHOT_LIST); }
 
-// GAME 800F2AC8 (): a list has nothing to give back
-void end_vehicle_list(CPU*) {}
+// GAME 800F2AC8 (), 80103D74 (), 801071F0 (): a list has nothing to give back
+void end_list(CPU*) {}
 
 // GAME 80102FD4 (), 80102FFC ()
 void weapons_list(CPU* c) { lay_out(c, WEAPON_LIST, gun_places()); }

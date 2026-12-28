@@ -202,6 +202,22 @@ void any_thing(RoutineCase& test) {
 // ---------------------------------------------------------------- toys
 u32 any_toy(RoutineCase& test) { return mem_read32(TOYS) + test.random(mem_read32(TOY_COUNT)) * toy::SIZE; }
 
+void file_of_toys(RoutineCase& test) {
+    constexpr u32 ROW_WORDS = 3, MOST_TOYS = 60, KINDS = 4, FEW_NUMBERS = 6, PLACES = 60;
+    const u32 GOALS = ra(0x80119AECu);               // -> the memory for goals, whose last places no battle comes to
+    const u32 file = mem_read32(GOALS) + (mind_places() - PLACES) * goal::SIZE, count = test.random(MOST_TOYS);
+    test.set32(file, count);
+    for (u32 i = 0; i < count; i++) {
+        const u32 row = file + 4 + i * ROW_WORDS * 4;
+        test.set32(row, test.random(KINDS));
+        test.set32(row + 4, test.random(FEW_NUMBERS));
+        test.set32(row + 8, test.random(1000));
+    }
+    test.argument(0, file);
+}
+
+void toy_number(RoutineCase& test) { test.argument(0, test.random(100) | test.random(2) << 16); }
+
 void toys_as_read(RoutineCase& test) {
     for (u32 i = 0; i < 20; i++) set(test, toy::picture, any_toy(test), test.chance(30) ? toy::NO_PICTURE : test.random(65536));
 }
@@ -275,6 +291,8 @@ const RoutineTests tests(OURS_LISTS, {
     {"thing_begin", ra(0x800757DCu), ANSWERS, thing_to_begin},
     {"thing_end", ra(0x800758DCu), NO_ANSWER, thing_to_end},
     {"thing_leaves", ra(0x80075964u), NO_ANSWER, any_thing},
+    {"toys_read", ra(0x80073FE4u), NO_ANSWER, file_of_toys},
+    {"toy_numbered", ra(0x8007409Cu), ANSWERS, toy_number},
     {"toys_choose_icons", ra(0x800740BCu), NO_ANSWER, toys_as_read},
     {"toys_share_icons", ra(0x800741A0u), NO_ANSWER, units_of_piles},
     {"toy_tell_name", ra(0x800744E8u), NO_ANSWER, toy_to_tell},
