@@ -1781,11 +1781,20 @@ static inline const PgxpFine* fine_at(u32 a, u32 v) {
     const PgxpFine* pg = g_fine_page[s >> 10];
     return pg && pg[s & 1023].gen && pg[s & 1023].value == v ? pg + (s & 1023) : nullptr;
 }
+// The note of a screen position, whatever is in the bits of its word that the console's GPU does not read: the routine that draws
+// a crate (ENG 8009B988) keeps there which sides of the picture a corner is beyond
+constexpr u32 FINE_SCREEN_BITS = 0x07FF07FF; // y, x
+static inline const PgxpFine* fine_screen_at(u32 a, u32 v) {
+    const u32 s = fine_slot(a);
+    if (s >= FINE_WORDS) return nullptr;
+    const PgxpFine* pg = g_fine_page[s >> 10];
+    return pg && pg[s & 1023].gen && !((pg[s & 1023].value ^ v) & FINE_SCREEN_BITS) ? pg + (s & 1023) : nullptr;
+}
 // the value v, which came from the address src, was stored at a
 static inline void fine_copy(u32 a, u32 src, u32 v) {
     const u32 d = fine_slot(a);
     if (d >= FINE_WORDS) return;
-    if (const PgxpFine* f = fine_at(src, v)) { fine_put(d, *f); return; }
+    if (const PgxpFine* f = fine_screen_at(src, v)) { fine_put(d, *f); return; }
     if (PgxpFine* pg = g_fine_page[d >> 10]) pg[d & 1023].gen = 0;
 }
 REC_API void rt_hook_frustum_planes(CPU* c); // after ENG 800AAA14 (the recompiler's return hooks): widescreen side planes
@@ -2045,7 +2054,9 @@ REC_API void hd_src_objects_end(CPU* c); // of some kinds
 REC_API void hd_src_part();
 REC_API void hd_src_part_end(CPU* c);
 REC_API void hd_src_mesh(CPU* c);
-REC_API void hd_src_rim();            // the rim's routine begins: the view's camera is set
+REC_API void hd_src_view_opens();     // the packet that gives a view its part of the screen comes next
+REC_API void hd_src_ground();         // the ground's routine begins: the view's camera is set
+REC_API void hd_src_ground_end(CPU* c);
 REC_API void hd_src_sky();            // the game's sky of shaded cells begins
 REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
 REC_API void hd_src_far_end(CPU* c);  // ...and ends
@@ -2056,6 +2067,8 @@ REC_API void hd_fx_item(u32 object);
 REC_API void hd_fx_item_end();
 REC_API void hd_fx_sprite(CPU* c);
 REC_API void hd_fx_sprite_end(CPU* c);
+REC_API void hd_fx_shade(CPU* c);
+REC_API void hd_fx_shade_end(CPU* c);
 REC_API void hd_fx_ring(CPU* c);
 REC_API void hd_fx_ring_end(CPU* c);
 REC_API void hd_fx_sight(CPU* c);

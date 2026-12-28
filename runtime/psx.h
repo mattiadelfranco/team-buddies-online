@@ -171,7 +171,8 @@ struct Vertex {
 // How a thing of the HD look minds the distance (the depth buffer, sdl/gpu_sdlgpu.cpp): not at all, drawn over what is there; seen
 // only where nothing nearer is; and hiding what is farther away as well
 enum HdDeep : u8 { DEEP_OFF, DEEP_SEEN, DEEP_SOLID };
-const int DEEP_GROUND = 1, DEEP_BUDDY = 0x20000; // GpuDrawState::hd_thing of the ground, of buddies: + its number
+// GpuDrawState::hd_thing of the ground, of what lies on it (pads, shades, marks) and may be behind a hill, of buddies: + its number
+const int DEEP_GROUND = 1, DEEP_ON_GROUND = 3, DEEP_BUDDY = 0x20000;
 
 struct GpuDrawState {
     u16 texpage;           // GP0(E1) style bits 0-11
@@ -239,6 +240,7 @@ struct Renderer {
     virtual bool interp_supported() const { return false; }
     virtual bool interp_ready(const DisplayInfo& d) { return false; } // target available for this display
     virtual bool interp_begin(const DisplayInfo& d) { return false; } // starts from the displayed buffer's pixels
+    virtual void hd_square(const VertexF* v, const GpuDrawState& st) {} // a triangle of the HD ground's square st.hd_tile, v[].u: the square's corners (hd_squares.cpp)
     virtual void interp_tri(const VertexF* v, int flags, const GpuDrawState& st) {}
     virtual void interp_rect(float x, float y, s32 w, s32 h, u8 r, u8 g, u8 b, u8 u, u8 v, int flags, const GpuDrawState& st, bool flipx, bool flipy) {}
     virtual void interp_line(const VertexF& a, const VertexF& b, int flags, const GpuDrawState& st) {}

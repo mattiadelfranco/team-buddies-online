@@ -116,6 +116,8 @@ inline int settings_aa(const Settings& s) {
 }
 // xBR and AI redraw pixel art: only what the game still draws itself is left for them
 inline int settings_tex_filter(const Settings& s) { return settings_hd(s) && s.texture_filter > TEX_BILINEAR ? (int)TEX_BILINEAR : s.texture_filter; }
+// the HD ground is drawn at once: what the game draws is told to be before a hill or behind it by its fine place alone
+inline bool settings_pgxp(const Settings& s) { return s.pgxp || settings_hd(s); }
 // 15-bit colour shows as bands in the HD shades, which have no dithering
 inline bool settings_true_color(const Settings& s) { return s.true_color || settings_hd(s); }
 // whole-number zoom keeps the original's pixels all one size
