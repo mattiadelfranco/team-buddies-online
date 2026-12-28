@@ -377,8 +377,8 @@ void release_pad(u32 of_mind) {
     unit::walk_z.set(buddy, 0);
     unit::pad_x.set(buddy, 0);
     unit::pad_z.set(buddy, 0);
-    unit::byte_598.set(buddy, 0);
-    unit::byte_599.set(buddy, 0);
+    unit::rumble.set(buddy, 0);
+    unit::rumble_steps.set(buddy, 0);
 }
 
 // GAME 800CD910: how much it was hurt of late: the pain halves for every second since. It is written back each time it
