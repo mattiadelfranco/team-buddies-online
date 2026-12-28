@@ -36,16 +36,13 @@ constexpr u32 BOX_AND_BOX = ra(0x8007E664u);
 
 constexpr u32 SINE_AND_COSINE = ra(0x80014E9Cu);    // for each angle two s16, 4096 = 1
 constexpr u32 FACED_FROM = ra(0x800153EEu);         // s16, a cosine: a thing is faced when it is no further off than that
-constexpr u32 LEDGE_CROSSED = ra(0x800BE7DCu);      // not 0: FIRST_IN_LINE met where the ground ends
 constexpr u32 GROUND_IN_THE_WAY = ra(0x80119AF0u);  // 1: it was the ground, in the last thing_at
 
-constexpr u32 GROUND_IS_A_WALL = 0x10;              // a flag of GROUND_KIND
 constexpr s16 FULL = 127;                           // a stick pushed as far as it goes
 
-constexpr u32 kind_bit(u32 kind) { return 1u << kind; }
+} // namespace
 
 // ------------------------------------------------------------------ on the ground
-struct Flat { s32 x, z; };
 
 // The console keeps the low 32 bits of a product
 s32 product(s32 a, s32 b) { return (s32)((u32)a * (u32)b); }
@@ -71,6 +68,15 @@ u32 place_of(u32 who) { return who + thing::POSITION; }
 
 s32 size_of(s32 a) { return a < 0 ? -a : a; }
 
+void copy_place(u32 to, u32 from) {
+    const u32 first_half = position::first_half(from);
+    const u32 second_half = position::second_half(from);
+    position::first_half.set(to, first_half);
+    position::second_half.set(to, second_half);
+}
+
+namespace {
+
 // The length of a way without a root, a few hundredths off
 s32 rough_length(Flat way) {
     const s32 x = size_of(way.x);
@@ -90,11 +96,15 @@ bool faces(u32 who, Flat way) {
     return (dot(facing_of(who), direction) >> 12) > (s16)mem_read16(FACED_FROM);
 }
 
+} // namespace
+
 // GAME 800D1784
 bool within(u32 radius_squared, u32 a, u32 b) {
     const Flat way = way_between(flat_at(b), flat_at(a));
     return (u32)dot(way, way) < radius_squared;
 }
+
+namespace {
 
 // GAME 800D1938: how many thoughts it is given to walk from one place to the other: one for each unit of the way, along x
 // and then along z
@@ -139,10 +149,14 @@ void walk_to(CPU* c, u32 buddy, u32 to, bool away) {
     if (!hangs_over(buddy, way, height)) walk_along(c, buddy, way);
 }
 
+} // namespace
+
 // GAME 800D1758: the middle of a square of its team's pad
 void pad_square_middle(CPU* c, u32 to, u32 buddy, u32 square) {
     call(c, routine::PAD_SQUARE_MIDDLE, team::pad(unit::team(buddy)), to, square);
 }
+
+namespace {
 
 // GAME 800D0C3C: walks to the square of the pad it has in mind
 void walk_to_pad_square(CPU* c, u32 of_goal, u32 buddy) {
@@ -162,6 +176,8 @@ void step_away_from(u32 of_goal, u32 other) {
 }
 
 // ------------------------------------------------------------------ what is around
+} // namespace
+
 // GAME 800D1558: the first thing of these kinds in the line between two places, 0 none. `ignored`: one that doesn't
 // count; when it is 0, the crate the mind keeps apart. Where the ground ends on the way the answer is 0 as well.
 u32 first_in_line(CPU* c, u32 of_goal, u32 from, u32 to, u32 kinds, u32 height, u32 ignored) {
@@ -203,6 +219,8 @@ u32 thing_at(CPU* c, u32 buddy, u32 place, u32 kinds, u32 ignored) {
     return 0;
 }
 
+namespace {
+
 // Whether a thing would be in something if it stood at this place
 bool would_touch(CPU* c, u32 who, u32 place) {
     const u32 SOLID = kind_bit(KIND_CRATE) | kind_bit(KIND_SCENERY);
@@ -221,22 +239,6 @@ bool would_touch(CPU* c, u32 who, u32 place) {
     return count != 0;
 }
 
-void copy_place(u32 to, u32 from) {
-    const u32 first_half = position::first_half(from);
-    const u32 second_half = position::second_half(from);
-    position::first_half.set(to, first_half);
-    position::second_half.set(to, second_half);
-}
-
-// What stand_beside looks for
-struct Beside {
-    u32 who;          // is to stand there
-    u32 target;       // -> the place of what it is to stand beside
-    s32 distance;     // from it
-    u32 ignored;      // -> a thing that may be in the way, 0 none
-    u32 half_size;    // -> how wide (x) and how deep (z) the target is, to keep that much further, 0: it has no size
-};
-
 // Whether that place will do: on the map, with nothing between it and the target, and room for the one to stand there
 bool can_stand_at(CPU* c, u32 of_goal, u32 place, const Beside& wanted) {
     const u32 THE_GROUND = 9;
@@ -252,6 +254,8 @@ bool can_stand_at(CPU* c, u32 of_goal, u32 place, const Beside& wanted) {
     if (thing_at(c, buddy, place, kind_bit(KIND_SCENERY), NONE_IGNORED)) return false;
     return !would_touch(c, wanted.who, place);
 }
+
+} // namespace
 
 // GAME 800D0F20: the best of the four places beside a target, one on each side, nearest first: writes it to `to`. When
 // none will do it is the last one tried and the answer is false. In any case it is brought onto the map.
@@ -300,6 +304,8 @@ bool stand_beside(CPU* c, u32 of_goal, u32 to, const Beside& wanted) {
     if (!call(c, routine::ON_THE_MAP, to)) call(c, routine::BRING_ONTO_THE_MAP, to);
     return found;
 }
+
+namespace {
 
 // GAME 800D1434: the nearest thing of these kinds to a unit, 0 none; `first` and `second` are for the game's search.
 // The game's fault: it does not keep how far a piece of scenery is, and takes it to be as far as the last crate or toy
