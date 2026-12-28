@@ -227,6 +227,8 @@ struct Renderer {
     virtual void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_ahead(size_t points, size_t corners) {} // a map with so much ground begins
     virtual bool hd_textured() { return false; }  // draws a solid with a picture of its own (hd_textured.h): it has a depth buffer
+    virtual u64 hd_memory() { return 0; } // so much of the graphics card's memory the HD look's ground and models may take together
+    virtual bool hd_painted() { return false; }   // draws a picture over the thing it is painted on (HdSolid::painted), with a depth buffer and without
     virtual void hd_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_back_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_veil(bool begin, const GpuDrawState& st) {} // what is drawn between the two calls is seen through, as one: half of it, half of what was there
@@ -602,6 +604,7 @@ void discord_tick();      // every vblank, on the game thread
 void netplay_sync();      // at every frame boundary, after local input was read into g_pads[0]
 void netplay_shutdown();  // tell the peer, restore local settings
 int netplay_local_slot(); // player index of this machine (0 when offline; a match whose session ended keeps it)
+void netplay_fixed_point(bool first_step); // the match loop is about to run a step (snapshot.h), the first of its battle or not
 u32 netplay_frame();      // the session's lockstep frame, the same on every machine at the same point of the game (0 offline)
 bool netplay_ghosts();    // a match whose session ended goes on, or is being loaded, with the other players' pads idle
 bool netplay_player_gone(int slot); // that player left the online session or lost the connection: its pad stays neutral

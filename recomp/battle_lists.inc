@@ -46,7 +46,7 @@
     {"ENG", 0x80070DD4u, "0x28u", "crates_dropped_most()"},
     {"ENG", 0x80091ED0u, "0x28u", "crates_dropped_most()"},
     {"GAME", 0x800E51A0u, "0x28u", "crates_dropped_most()"},
-    {"GAME", 0x800E8D84u, "0x28u", "crates_dropped_most()"},
+    {"GAME", 0x800E8D84u, "0x28u", "crates_dropped_most()"},   // also in runtime/crates_open.cpp, one_more_crate
     {"GAME", 0x800E9F20u, "0x28u", "crates_dropped_most()"},
     // --- vehicles, the guns mounted on them, shots, things on the ground and effects: more of each with the extended limits
     // how many places each list gets, and the memory for them

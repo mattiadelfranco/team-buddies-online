@@ -17,7 +17,8 @@ my-pack.tbbuddy                a zip archive (stored or deflated), at most 1 MB 
 ├── manifest.json              { "format": 1, "name": "Dancers", "author": "someone" }
 ├── animations.json            a list of 1 to 64 animations
 ├── skins.json                 a list of 1 to 32 skins
-└── *.png                      the skins' pictures
+├── *.png                      the skins' pictures
+└── *.tbht                     the skins' models
 ```
 
 A pack has animations, skins or both. Any other file is left alone. Whatever is wrong in these refuses the whole pack, with a
@@ -114,9 +115,10 @@ With `"rules": true` an animation takes the place of the game's own move. A step
 | `buddies` | the kinds of Buddy that have it, by the names above. A kind has one skin at most |
 | `picture` | what its body is painted with, over the port's own drawing |
 | `expressions` | pictures of eyes and mouths, over `picture`: `calm`, `smirk`, `happy`, `focus`, `angry`, `scream`, `pain`, `sad`, `worry`, `laugh`, `cold`, `effort`, `sleep`, `ko`, and with shut eyes `calm_blink`, `smirk_blink`, `happy_blink`, `focus_blink` |
+| `models` | 3D models in place of its body, hands or feet: see [Models](#models) |
 | `worn` | `false`: nothing on its head and back; another kind's name: what that one wears; `true` or left out: its own |
 
-All but `buddies` can be left out, though not all of them together. Hands and feet stay the port's.
+All but `buddies` can be left out, though not all of them together. Hands and feet without a model stay the port's.
 
 ### Pictures
 
@@ -129,16 +131,44 @@ front in the middle, the back at the two sides, the top of the head along the up
   all teams look the same.
 - Anything else is itself.
 
-A pack's pictures are 16 million pixels at most together (eight of 2048x1024).
+A pack's pictures, its models' too, are 16 million pixels at most together (eight of 2048x1024).
 
-The HD look paints flat areas, not textures, so a picture becomes areas of one colour, as small as 1/512 of its width.
-Drawings with plain colours stay as they are; one with many small colours (a photo) loses some of them, then its small shapes.
+The graphics card lays the picture on the body as it is, a photo or fine writing too, in the game's light. Smooth edges are fine,
+also between a team's colour and another. The larger the picture the closer one can look: on a screen of 1080 lines a Buddy is
+about 100 pixels wide and shows a third of the picture's width, so 1024x512 is enough. A PNG with a palette is far smaller,
+which counts online (256 KB for the whole pack).
+
+Where the card cannot (`TB_HD_CARD=0`), a picture becomes areas of one colour, as small as 1/512 of its width: one with many
+small colours loses some of them, then its small shapes.
 
 An expression without a picture shows as `calm`'s when there is one, and one with shut eyes as the same with open eyes;
 otherwise it is the port's. Where there is a picture the port's eyes and mouth are not drawn.
 
 `python3 tools/tbbuddy_pack.py --template trooper clothes.png` writes the port's own picture of a kind, ready to paint over;
 `--template trooper:angry angry.png` one of its expressions.
+
+### Models
+
+```json
+[ { "buddies": ["cyborg"], "worn": false,
+    "models": { "body": "robot.tbht", "right_hand": "claw.tbht", "left_hand": "claw.tbht", "right_foot": "boot.tbht", "left_foot": "boot.tbht" } } ]
+```
+
+A model takes the place of a part's drawing: `body`, `right_hand`, `left_hand`, `right_foot`, `left_foot`, all or some. The game
+moves each part as it moves its own, so there are no bones and no animation in a model. Magenta in its picture is the team's
+colour, as in a skin's.
+
+- A body's model has no `picture` or `expressions` on it: its face is what its own picture shows. It still wears the kind's hat
+  and things, unless `worn` says otherwise. In a vehicle what is below the opening is cut off.
+- A hand has its fingers up and its thumb to +x, a left one is the same hand turned round; in the game a hand at rest hangs down.
+- Up to 20000 triangles and a picture of up to 2048 pixels a side for each, and no point farther than 1000 from its middle (a Buddy
+  is 417 high). Up to 36 Buddies are on a map: a few thousand triangles are plenty.
+- A graphics card without a depth buffer for the HD look shows the skin's `picture`, or the port's drawing, instead.
+
+`python3 tools/tbbuddy_model.py robot.glb robot.tbht body` makes one from a GLB (Blender's export) or an OBJ with a PNG, as high as the
+port's own part (`--height`, `--scale`: another size). The bytes are those of a weapon's model, "A model with a picture on it" in
+`docs/TBWEAPONS_FORMAT.md`; x is to the right of who looks at the Buddy's face, y up, z towards them. 0, 0, 0 is on the ground between the
+feet for a body, on the ground under the ankle for a foot, in the middle of the palm for a hand.
 
 ## Using one
 

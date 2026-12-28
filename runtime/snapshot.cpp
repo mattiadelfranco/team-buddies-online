@@ -23,6 +23,7 @@ void all_modules(Snap& s) {
     cd_snap(s);
     mdec_snap(s);
     pad_tape_snap(s);
+    netplay_snap(s);
 }
 
 // No snapshot is longer: the memory is 16 MB, what is seen 1 MB, the sound's memory half of one, and the lists that

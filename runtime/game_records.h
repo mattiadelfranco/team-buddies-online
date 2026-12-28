@@ -56,6 +56,7 @@ enum Sort : u32 { UNIT = 1, CRATE = 2, VEHICLE = 3, GHOST = 7, ANIMAL = 8, BUILT
 inline constexpr Field<s16> x{8};               // where it stands, 512 to a square of ground
 inline constexpr Field<s16> y{10};              // up is negative
 inline constexpr Field<s16> z{12};
+inline constexpr Field<u16> heading{62};          // the angle it moves at
 inline constexpr Field<u32> next_in_sector{88};   // -> the next of its kind in the same sector, 0 none
 inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure), 0 none
 inline constexpr u32 BODY = 104;                  // where its body begins
@@ -81,9 +82,11 @@ inline constexpr Field<s16> y{6};
 inline constexpr Field<s16> z{8};
 inline constexpr Field<u32> shape{16};
 inline constexpr u32 BALL = 0, PILLAR = 1, BOX = 3, NONE = 4;   // NONE: everything goes through it
+inline constexpr u32 OFFSET = 20;                 // where the way from the thing's position to the middle of its shape begins
 inline constexpr Field<s16> middle_x{40};         // a pillar's or a box's middle, once more
 inline constexpr Field<s16> middle_y{42};
 inline constexpr Field<s16> middle_z{44};
+inline constexpr Field<u32> radius_squared{48};   // of a ball and of a pillar
 inline constexpr Field<u16> box_height{50};
 inline constexpr Field<u16> radius{52};           // a ball's or a pillar's
 inline constexpr Field<u16> pillar_height{54};
@@ -376,19 +379,30 @@ namespace crate {
 inline constexpr u32 SIZE = 240, PLACES = 45;      // the game's list; how many this battle has: crates_most (rec.h)
 inline constexpr u32 POSITION = 8;                // where its position begins
 inline constexpr Field<s16> x{8};
+inline constexpr Field<s16> y{10};
 inline constexpr Field<s16> z{12};
 inline constexpr Fields<s16> turn{24, 9};         // its rotation, a 3 x 3 matrix, 4096 = 1
 inline constexpr u32 SPEED = 52;                  // where its speed begins, three numbers like a position
+inline constexpr Field<s16> push{68};             // how fast it moves over the ground by itself
 inline constexpr Field<u32> state{80};
 inline constexpr u32 LOOSE = 0x4;                 // it falls or flies: no one can take it
 inline constexpr u32 CARRIED = 0x8;               // a unit holds it
+inline constexpr u32 THROWN = 0x80;
 inline constexpr u32 IN_VEHICLE = 0x1000;
 inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
 inline constexpr Field<u32> flags{184};
-inline constexpr u32 PUT_ON_PAD = 0x1, JOINED = 0x2;
+inline constexpr u32 PUT_ON_PAD = 0x1;            // it was just put there: is there a pile it can join?
+inline constexpr u32 REFUSED = 0x2;               // it came down on a full place of a pad, and slides off
 inline constexpr u32 OVER = 0x4;                  // the battle's next step removes it
-inline constexpr u32 MOVING = 0x8;                // not at rest yet
+inline constexpr u32 PARACHUTE = 0x8;             // it comes down slowly, under one
 inline constexpr u32 BLUE = 0x40, BLACK = 0x80;   // its colour, a red one has neither. BLUE is a mega crate, which slows
+inline constexpr u32 TUMBLES = 0x10;              // it turns over and over as it flies
+inline constexpr u32 WITH_A_BANG = 0x20;          // an explosion is seen where it was, when it goes
+inline constexpr u32 STAYS = 0x100;               // it is not looked at again after it was put down, and joins nothing
+inline constexpr u32 GIVES_NOTHING = 0x200;       // no toys come out for the crates of its pile there is no room for
+inline constexpr u32 UNKNOWN_400 = 0x400;         // cleared when something hits it
+inline constexpr u32 BLACK_GIVES = 0x1FF000;      // of a mission's black crate: a bit for each toy that may be inside, from
+inline constexpr u32 BLACK_GIVES_SHIFT = 12;      // this one on
 inline constexpr u32 COLOURS = BLUE | BLACK;      // its carrier more; no one can carry a BLACK one, a mission's
 inline constexpr Field<u32> zone{188};            // -> the drop zone it fell in, until someone takes it; 0 none
 inline constexpr Field<u16> sides{192};           // squares wide, high and deep, two bits each from the lowest; NO_CRATE
@@ -399,6 +413,9 @@ inline constexpr u32 NO_PAD = 0xFACEFACEu;
 inline constexpr Field<u8> pad_x{200};            // and the first square it covers there, y the layer
 inline constexpr Field<u8> pad_y{201};
 inline constexpr Field<u8> pad_z{202};
+inline constexpr Field<u32> pad_square{200};      // the three in one word, pad_x the lowest byte
+inline constexpr Field<s16> landing_x{204};       // where its parachute takes it
+inline constexpr Field<s16> landing_z{208};
 inline constexpr Field<u16> swing_angle{212};     // under its parachute it swings: where in the swing it is, 4096 to a round,
 inline constexpr Field<u16> swing{214};           // and how wide, less and less near the ground
 inline constexpr Field<s16> slope_x{216};         // the ground's normal under it, pointing down
@@ -417,8 +434,16 @@ inline constexpr Field<u32> vehicle{236};         // -> the vehicle that has it,
 namespace zone {
 inline constexpr u32 SIZE = 76, COLOURS = 2;
 inline constexpr u32 POSITION = 8;                // where the position of its middle begins
+inline constexpr Field<s16> reach{14};            // from its middle to its farther side
 inline constexpr Fields<u16> most{16, COLOURS};   // so many may lie there untouched
 inline constexpr Fields<u16> waiting{20, COLOURS};   // and so many do now
+inline constexpr Field<u32> squares{24};          // -> the squares crates fall on, u16 each, numbered along x and then z
+inline constexpr Field<u16> square_count{28};
+inline constexpr Fields<s16> supply{30, COLOURS}; // how many fall in the whole battle, negative: no end to them
+inline constexpr Fields<u16> fallen{34, COLOURS}; // of those, how many have
+inline constexpr Fields<u16> pause{38, COLOURS};  // the battle's steps from one crate to the next
+inline constexpr Fields<u16> steps_left{42, COLOURS};   // and what is left of them now
+inline constexpr Fields<u32> dropping{48, COLOURS};     // 1 while its crates fall
 inline constexpr Field<u32> closed{56};           // not 0: nothing falls there now
 inline constexpr Fields<s32> from{60, COLOURS};   // the battle's steps between which they fall
 inline constexpr Fields<s32> to{68, COLOURS};     // negative: to the end of the battle
@@ -435,6 +460,7 @@ inline constexpr Field<u32> number{8};            // which one of that kind
 inline constexpr u32 FIRST_POWERUP = 62, LAST_POWERUP = 83;
 inline constexpr u32 FAST_FEET = 64, GUN_FRENZY = 65, SHIELD = 68, JET_PACK = 69, ROCKET_BOOTS = 70, SUPER_VISION = 75;
 inline constexpr u32 PHREAK = 79, FISHY = 80, HEAVY_BOOTS = 81;
+inline constexpr Field<u16> icon{14};              // its picture over the pile that gives it
 }
 
 // ------------------------------------------------------------------ a weapon, and one in a Buddy's hands
@@ -457,11 +483,12 @@ inline constexpr Field<s16> z{186};
 inline constexpr Field<s16> width{188};
 inline constexpr Field<s16> depth{190};
 inline constexpr Fields<u32> places{192, SQUARES};   // -> the crate in each, 0 none: x + SIDE * z + LAYER * height
-inline constexpr Field<u32> hurt_at{300};         // when the base was last hit
+inline constexpr Field<u32> last_put{300};        // the battle's clock when a crate was last put on it
 inline constexpr Field<u16> half_304{304};
 inline constexpr Field<u32> off{308};             // not 0: nothing can be stacked on it now
 inline constexpr Field<u32> base_thing{312};      // -> what stands at the team's base and has the base's life
 inline constexpr Field<u32> event_at{320};        // when something last happened to it that its team should see, 0 never
+inline constexpr Field<u32> team{324};            // -> the team it is of
 }
 
 // The battle's special crate, the black one a mission sends. It is kept apart from the others, in a longer record.
@@ -474,6 +501,7 @@ inline constexpr Field<u32> steps_left{240};      // until it goes
 // ------------------------------------------------------------------ a vehicle
 // It starts as any thing does: unit::POSITION, unit::life, unit::in_hand.
 namespace vehicle {
+inline constexpr u32 SIZE = 1540;
 inline constexpr Field<u16> pace{68};             // how fast it goes, as a unit's
 inline constexpr Field<u32> number{352};          // its type's (vehicle_type::number)
 inline constexpr Field<u32> species{356};
@@ -482,6 +510,8 @@ inline constexpr Field<u16> damage{386};
 inline constexpr Field<u16> flags{422};           // TIMED: it does not last
 inline constexpr u16 TIMED = 2;
 inline constexpr Field<u32> type{424};            // -> its type (vehicle_type)
+inline constexpr Field<u32> ramming{428};         // whether it runs into things on purpose: RAMS, RAMS_HARD, 0 no
+inline constexpr u32 RAMS = 1, RAMS_HARD = 2;
 inline constexpr Field<u16> health{432};
 inline constexpr Field<u32> driver{436};          // -> units, 0 no one
 inline constexpr Field<u32> gunner{440};
@@ -601,6 +631,7 @@ inline constexpr Field<s16> engine_sound{256};    // -1 none
 inline constexpr Field<u32> species{296};         // what sort of vehicle it is, 1 to 12: vehicle::TURRET is one
 inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
 inline constexpr Field<s16> speed{312};           // a step
+inline constexpr Field<u16> ram_force{388};       // how hard it hits a crate it runs into
 inline constexpr Field<u16> life{392};            // 0: it can't be hurt
 }
 

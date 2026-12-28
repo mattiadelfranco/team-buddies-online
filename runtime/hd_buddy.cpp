@@ -9,6 +9,7 @@
 #include "buddy_pack.h"
 #include "game_records.h"
 #include "hd_buddy.h"
+#include "hd_textured.h"
 #include "hd_world.h"
 #include "region.h"
 #include <algorithm>
@@ -50,6 +51,7 @@ int hd_buddy_weapon(u32 object) {
     const u16 id = weapon::number(its_weapon);
     return id < 89 ? (int)id : -1;
 }
+int hd_shot_fired_by(u32 the_shot) { return shot::weapon(the_shot); }
 namespace {
 constexpr bool KNOWN = ROW == 0x4EC; // the fields and shapes below were read on SCES-02986, the one table with that row
 const int HELD = 12, PAIN = 30, RELIEF = 60, FIERCE = 40, SHUT = 8, LONG_IDLE = 720; // vblanks: a face at least, hit, healed, after a shot, eyes shut, nothing done
@@ -417,6 +419,14 @@ int pic_of(int pack, int look, int mood) {
     const bool has_look = buddy_pack(pack).skins.looks[look].on;
     return (has_look ? pack : (int)BUDDY_PACK_NONE) * PACK_BODIES + look * MOODS + mood;
 }
+// the picture for that face, by its number in the pack; -1: the port's own drawing. One with shut eyes shows as the same with
+// open eyes, and any as the calm one
+int face_picture(const BuddySkin& skin, int mood) {
+    if (!skin.on) return -1;
+    const int open_eyes = mood >= F_CALM_BLINK ? mood - F_CALM_BLINK : mood;
+    for (int m : {mood, open_eyes, (int)F_CALM}) if (skin.moods[m] >= 0) return skin.moods[m];
+    return -1;
+}
 // all that a body is painted with, in order. The first covers it all
 const std::vector<Paint>& paints(int number) {
     static std::map<int, std::vector<Paint>>& all = *new std::map<int, std::vector<Paint>>;
@@ -427,16 +437,73 @@ const std::vector<Paint>& paints(int number) {
     const int pack = number / PACK_BODIES, pic = number % PACK_BODIES;
     const BuddySkin& skin = buddy_pack(pack).skins.looks[pic / MOODS];
     auto picture = [pack](int k) { return k < 0 ? -1 : pack * PICTURES + k; };
-    const int mood = pic % MOODS;
-    int face = -1;
-    if (skin.on) for (int m : {mood, mood >= F_CALM_BLINK ? mood - F_CALM_BLINK : mood, (int)F_CALM}) if (face < 0) face = skin.moods[m];
+    const int face = face_picture(skin, pic % MOODS);
+    const bool flat = !g_renderer->hd_painted(); // else the pictures are laid on it (hd_buddy_draw)
     for (int k = 0; k < PICS[pic][1]; k++) {
         const int op = PIC_OPS[PICS[pic][0] + k];
-        if (face < 0 || in_every_face(pic / MOODS, op)) o.push_back({OPS[op].colour, &shown(op, skin.on ? picture(skin.picture) : -1)});
+        if (face < 0 || in_every_face(pic / MOODS, op)) o.push_back({OPS[op].colour, &shown(op, skin.on && flat ? picture(skin.picture) : -1)});
     }
-    if (skin.on) for (int p : {picture(skin.picture), picture(face)}) if (p >= 0) o.insert(o.end(), pack_paints(p).begin(), pack_paints(p).end());
+    if (skin.on && flat) for (int p : {picture(skin.picture), picture(face)}) if (p >= 0) o.insert(o.end(), pack_paints(p).begin(), pack_paints(p).end());
     return o;
 }
+// ---------------------------------------------------------------- a pack's pictures laid on the body by the graphics card
+// The body's surface with a picture of a pack on it, from the rim up. Each cell is cut finer than for flat areas: within a
+// triangle the card lays a picture evenly, while a cell is narrower at its top on the round parts
+const int FINER = 2;
+HdSolid paint_solid(const BuddyPicture& picture, int team, float rim) {
+    const float LEAST_LIGHT = .84f; // as for the flat areas
+    const Grid& g = grid();
+    HdSolid solid;
+    solid.picture = buddy_skin_painted(*picture.image, picture.in_team, TEAMS[team]);
+    solid.painted = true;
+    const auto add_point = [&](int row, int column, float right, float up) {
+        const int corner = row * LINE + column;
+        const float shares[4] = {(1 - right) * (1 - up), right * (1 - up), (1 - right) * up, right * up};
+        const int corners[4] = {corner, corner + 1, corner + LINE, corner + LINE + 1};
+        V3 at{0, 0, 0}, out{0, 0, 0};
+        for (int k = 0; k < 4; k++) {
+            at = at + g.p[corners[k]] * shares[k];
+            out = out + g.n[corners[k]] * shares[k];
+        }
+        out = unit(out);
+        const float across = ((float)column + right) / AROUND, down = (g.y[row] + (g.y[row + 1] - g.y[row]) * up) / BUDDY_PIC_H;
+        const s16 texture[2] = {(s16)std::lround(across * 32767), (s16)std::lround(down * 32767)};
+        solid.points.push_back(solid_textured_point({std::max(at.x, rim), at.y, at.z}, {out.x, out.y, out.z}, texture, (u8)std::lround(LEAST_LIGHT * 255), 1));
+    };
+    for (int cell = 0; cell < AROUND * ROWS; cell++) {
+        const u32 first = (u32)solid.points.size();
+        for (int up = 0; up <= FINER; up++)
+            for (int right = 0; right <= FINER; right++) add_point(cell / AROUND, cell % AROUND, (float)right / FINER, (float)up / FINER);
+        for (int up = 0; up < FINER; up++) {
+            for (int right = 0; right < FINER; right++) { // two triangles, which go around as their front side says
+                const u32 corner = first + (u32)(up * (FINER + 1) + right), above = corner + FINER + 1;
+                for (u32 k : {corner, corner + 1, above, corner + 1, above + 1, above}) solid.order.push_back(k);
+            }
+        }
+    }
+    solid.done();
+    return solid;
+}
+// ... made when it is first seen. A picture without the team's colours is one for all teams
+const HdSolid& painted(int pack, int picture, int team, float rim) {
+    static std::map<std::array<int, 4>, HdSolid>& all = *new std::map<std::array<int, 4>, HdSolid>; // never freed, as s_shapes
+    const BuddyPicture& of = buddy_pack(pack).skins.pictures[(size_t)picture];
+    const int in_team = of.in_team ? team : 0;
+    const auto [it, made] = all.try_emplace({pack, picture, in_team, (int)rim});
+    if (made) it->second = paint_solid(of, in_team, rim);
+    return it->second;
+}
+// What comes on a body that was just drawn: its skin's picture, then the face's. All white, nothing of them is seen
+void put_paint(const HdBuddy& b, HdShown& out) {
+    const BuddySkin& skin = buddy_pack(b.pack).skins.looks[b.look];
+    if (!skin.on || b.white || !g_renderer->hd_painted()) return;
+    for (int picture : {skin.picture, face_picture(skin, b.mood)}) {
+        if (picture < 0) continue;
+        const HdSolid& solid = painted(b.pack, picture, b.team, b.rim);
+        out.runs.push_back({&solid, 0, 0, (u32)solid.order.size(), true});
+    }
+}
+
 // the look whose hat and things it wears: its skin may ask for another kind's
 int worn_look(const HdBuddy& b) {
     const BuddySkin& skin = buddy_pack(b.pack).skins.looks[b.look];
@@ -491,40 +558,92 @@ const Things& worn(int look, float rim = 0) { // from the rim up
     finish(a, true);
     return a;
 }
+// A place in the drawing of a part, or in a pack's model of it, in the part's own axes. A drawing has x to the right of who looks
+// at the Buddy, y up and z towards them; 0, 0, 0 is on the ground between the feet for a body, on the ground under
+// the ankle for a foot, in the middle of the palm for a hand
+V3 laid(HdBuddy::Part part, V3 p) {
+    if (part == HdBuddy::BODY) return {FOOT + p.y, p.z, p.x};
+    if (part == HdBuddy::HAND || part == HdBuddy::HAND_LEFT) return {42 + p.y, -4 - p.x, (part == HdBuddy::HAND ? 16.f : -16.f) + p.z}; // its fingers towards x, its thumb towards -y
+    const bool left = part == HdBuddy::BOOT_LEFT || part == HdBuddy::BOOT_FAR_LEFT, far_ = part == HdBuddy::BOOT_FAR || part == HdBuddy::BOOT_FAR_LEFT;
+    const V3 q = {42 + p.z, 30 - p.y, (left ? -2.f : 2.f) + p.x};
+    if (!far_) return q;
+    // from where the toes are to where the heel is, standing
+    static const float TOES[2][3][3] = {{{-.17f, 0, -.985f}, {0, 1, 0}, {.985f, 0, -.17f}}, {{.2f, 0, -.98f}, {0, 1, 0}, {.98f, 0, .2f}}};
+    static const float HEEL[2][3][3] = {{{-.17f, .02f, -.98f}, {.23f, .97f, -.02f}, {.96f, -.23f, -.17f}}, {{.18f, -.05f, -.98f}, {.26f, .97f, 0}, {.95f, -.25f, .19f}}};
+    static const float OFF[2][3] = {{-11, 15, 62}, {11, 15, 62}};
+    const float v[3] = {q.x, q.y, q.z};
+    float w[3], o[3];
+    for (int r = 0; r < 3; r++) w[r] = TOES[left][r][0] * v[0] + TOES[left][r][1] * v[1] + TOES[left][r][2] * v[2] + OFF[left][r];
+    for (int c = 0; c < 3; c++) o[c] = HEEL[left][0][c] * w[0] + HEEL[left][1][c] * w[1] + HEEL[left][2][c] * w[2];
+    return {o[0], o[1], o[2]};
+}
 const Things& limb(HdBuddy::Part part) {
     static Things all[HdBuddy::HIDDEN];
     Things& o = all[part];
     std::vector<Thing>& a = o.all;
     if (o.solid.made) return o;
-    if (part == HdBuddy::HAND || part == HdBuddy::HAND_LEFT) { // its fingers towards x, its thumb towards -y
-        const float g = part == HdBuddy::HAND ? 16.f : -16.f;
-        a.push_back(thing(PALM, .80f, [g](const float* p) { return V3{42 + p[1] * UNIT, -4 - p[0] * UNIT, g + p[2] * UNIT}; }));
-        a.push_back(thing(THUMB, .80f, [g](const float* p) {
+    if (part == HdBuddy::HAND || part == HdBuddy::HAND_LEFT) {
+        a.push_back(thing(PALM, .80f, [part](const float* p) { return laid(part, {p[0] * UNIT, p[1] * UNIT, p[2] * UNIT}); }));
+        a.push_back(thing(THUMB, .80f, [part](const float* p) {
             const float c = std::cos(-.62f), s = std::sin(-.62f), x = p[0] * c - p[1] * s + .31f, y = p[0] * s + p[1] * c + .06f, z = p[2] + .08f;
-            return V3{42 + y * UNIT, -4 - x * UNIT, g + z * UNIT}; }));
+            return laid(part, {x * UNIT, y * UNIT, z * UNIT}); }));
         finish(o, false);
         return o;
     }
-    const bool left = part == HdBuddy::BOOT_LEFT || part == HdBuddy::BOOT_FAR_LEFT, far_ = part == HdBuddy::BOOT_FAR || part == HdBuddy::BOOT_FAR_LEFT;
-    auto place = [=](const float* p) {
-        V3 q = {42 + p[2] * UNIT, 30 - p[1] * UNIT, (left ? -2.f : 2.f) + p[0] * UNIT};
-        if (!far_) return q;
-        // from where the toes are to where the heel is, standing
-        static const float TOES[2][3][3] = {{{-.17f, 0, -.985f}, {0, 1, 0}, {.985f, 0, -.17f}}, {{.2f, 0, -.98f}, {0, 1, 0}, {.98f, 0, .2f}}};
-        static const float HEEL[2][3][3] = {{{-.17f, .02f, -.98f}, {.23f, .97f, -.02f}, {.96f, -.23f, -.17f}}, {{.18f, -.05f, -.98f}, {.26f, .97f, 0}, {.95f, -.25f, .19f}}};
-        static const float OFF[2][3] = {{-11, 15, 62}, {11, 15, 62}};
-        const float v[3] = {q.x, q.y, q.z};
-        float w[3], o[3];
-        for (int r = 0; r < 3; r++) w[r] = TOES[left][r][0] * v[0] + TOES[left][r][1] * v[1] + TOES[left][r][2] * v[2] + OFF[left][r];
-        for (int c = 0; c < 3; c++) o[c] = HEEL[left][0][c] * w[0] + HEEL[left][1][c] * w[1] + HEEL[left][2][c] * w[2];
-        return V3{o[0], o[1], o[2]};
-    };
+    const auto place = [part](const float* p) { return laid(part, {p[0] * UNIT, p[1] * UNIT, p[2] * UNIT}); };
     a.push_back(thing(SOLE, .45f, place));
     a.push_back(thing(BOOT, .45f, place));
     a.push_back(thing(GLINT, GLINT.low, place));
     a.back().on = true;
     finish(o, false);
     return o;
+}
+
+// ---------------------------------------------------------------- a pack's models in place of the drawings
+BuddyPartName name_of(HdBuddy::Part part) {
+    switch (part) {
+    case HdBuddy::HAND: return BUDDY_RIGHT_HAND;
+    case HdBuddy::HAND_LEFT: return BUDDY_LEFT_HAND;
+    case HdBuddy::BOOT: case HdBuddy::BOOT_FAR: return BUDDY_RIGHT_FOOT;
+    case HdBuddy::BOOT_LEFT: case HdBuddy::BOOT_FAR_LEFT: return BUDDY_LEFT_FOOT;
+    default: return BUDDY_BODY;
+    }
+}
+// The model as that part has it: in the part's axes, in the team's colours, from the rim up
+HdSolid model_solid(const BuddyModel& model, HdBuddy::Part part, int team, float rim) {
+    HdSolid solid = model.solid;
+    solid.id = 0; // another one for the card
+    solid.picture = buddy_skin_painted(*model.solid.picture, model.in_team, TEAMS[team]);
+    const V3 middle = laid(part, {0, 0, 0});
+    const auto turn = [&](s16 (&way)[4]) { // a direction; its fourth number is something else
+        const V3 turned = laid(part, {(float)way[0], (float)way[1], (float)way[2]}) - middle;
+        const float axes[3] = {turned.x, turned.y, turned.z};
+        for (int i = 0; i < 3; i++) way[i] = (s16)std::lround(std::clamp(axes[i], -32767.f, 32767.f));
+    };
+    for (HdBodyPoint& point : solid.points) {
+        const V3 at = laid(part, {point.at[0], point.at[1], point.at[2]});
+        point.at[0] = rim > 0 ? std::max(at.x, rim) : at.x;
+        point.at[1] = at.y;
+        point.at[2] = at.z;
+        turn(point.out);
+        turn(point.face);
+    }
+    solid.done();
+    return solid;
+}
+// The model its pack has for that part, made when it is first seen; null: none, or one this renderer cannot draw
+const HdSolid* own_model(const HdBuddy& b) {
+    static std::map<std::array<int, 5>, HdSolid>& all = *new std::map<std::array<int, 5>, HdSolid>; // never freed, as s_shapes
+    const BuddySkins& skins = buddy_pack(b.pack).skins;
+    const BuddySkin& skin = skins.looks[b.look];
+    const int number = skin.on ? skin.models[name_of(b.part)] : -1;
+    if (number < 0 || !g_renderer->hd_textured()) return nullptr;
+    const BuddyModel& model = skins.models[(size_t)number];
+    const int team = model.in_team ? b.team : 0;
+    const float rim = b.part == HdBuddy::BODY ? b.rim : 0;
+    const auto [it, made] = all.try_emplace({b.pack, number, b.part, team, (int)rim});
+    if (made) it->second = model_solid(model, b.part, team, rim);
+    return &it->second;
 }
 
 // ---------------------------------------------------------------- drawing
@@ -869,19 +988,23 @@ bool hd_buddy_draw(const HdBuddy& b, HdShown& out, HdBody* body) {
     View v;
     if (b.part == HdBuddy::NONE || b.part == HdBuddy::HIDDEN || !view_of(b, v)) return false;
     out.seen.push_back(things_seen(v, b));
+    const HdSolid* const model = own_model(b);
+    if (model && b.part != HdBuddy::BODY) { hd_textured_show(*model, HdBodySeen(out.seen[0]), out); return false; }
     std::vector<const Things*> things = {b.part == HdBuddy::BODY ? &worn(worn_look(b), b.rim) : &limb(b.part)};
     if (b.part == HdBuddy::BODY && b.frozen) things.push_back(&worn(ICE, b.rim));
     for (const Things* t : things) if (!t->all.empty() && !hd_solid_ahead(t->solid, out.seen[0])) return false;
     if (b.part != HdBuddy::BODY) { put_things(v, things, 0, out); return false; }
-    const bool lit = b.white && std::min({b.flash[0], b.flash[1], b.flash[2]}) < 255; // in a colour: on the processor, the card has only white
-    const bool card = body && !lit && b.rim <= 0 && body_seen(v, b, *body);
+    const bool lit = !model && b.white && std::min({b.flash[0], b.flash[1], b.flash[2]}) < 255; // in a colour: on the processor, the card has only white
+    const bool card = body && !model && !lit && b.rim <= 0 && body_seen(v, b, *body);
     put_things(v, things, -1, out);
-    if (card) body->at = out.runs.size();
+    if (model) hd_textured_show(*model, HdBodySeen(out.seen[0]), out);
+    else if (card) body->at = out.runs.size();
     else {
         out.begin(nullptr, 0);
         if (!put_body(v, b, out.v)) { out.clear(); return false; }
         out.end();
     }
+    if (!model) put_paint(b, out);
     put_things(v, things, 1, out);
     if (lit) {
         std::vector<HdVertex> all;

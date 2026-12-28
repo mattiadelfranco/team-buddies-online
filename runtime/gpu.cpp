@@ -1159,13 +1159,14 @@ static void draw_polygon() {
             if (h.ink == h.obj) hd_ink_model(h.obj, st);
             else hd_ink_model(h.ink, st, false, 1.4f); // a vehicle's part
             if (tex && (hd_src_plant(h.obj) || hd_src_park_now()) && hd_picture_open(hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false), box[3])) hd_line = 0; // as hd_hangs()
-            int p = h.look || !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
+            const HdPaint paint = hd_src_paint(h.obj);
+            int p = h.look || !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false, 0, 0, paint);
             if (p < 0 && !h.look && tex) for (int side = 0; side < 2; side++) { // up to the next picture's first texel: this one's last
                 int &from = box[side], &to = box[side + 2];
                 if ((to & 63) || to - from > 64 || to == from) continue;
                 for (int k = 0; k < n; k++) { u8& c = side ? v[k].v : v[k].u; if (c == to) c--; }
                 to--;
-                p = hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
+                p = hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false, 0, 0, paint);
             }
             if (p >= 0 && box[1] == box[3] && box[2] - box[0] > 8 && hd_picture_widens(p)) { // one row of it all across: two texels high, not into the next figure
                 const int to = (box[1] & 31) == 31 ? -1 : 1;
