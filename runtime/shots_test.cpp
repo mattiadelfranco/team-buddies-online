@@ -343,16 +343,33 @@ void sector_to_search(RoutineCase& test) {
     best_so_far(test, sector_at(test.random(SECTORS_TO_SIDE * SECTORS_TO_SIDE)));
 }
 
-// A vehicle for the shots of the mission's boss, whether the battle has one or not: all they ask of it is what it is
-u32 made_up_boss(RoutineCase& test) {
-    constexpr u32 PLACES = 3, TABLE = 200, KIND_ENTRY = 3 * 8;   // it is longer than a shot; its table lies within it
-    const u32 boss = place_in_list(shots_most() - 3 - PLACES);
+// A vehicle where the battle has none on the map: what the shots ask of one, and nothing else
+u32 made_up_vehicle(RoutineCase& test) {
+    constexpr u32 PLACES = 3, TABLE = 560, TYPE = 512;   // it is longer than a shot; its table and its type lie within it
+    const u32 vehicle_at = place_in_list(shots_most() - 3 - PLACES), table = vehicle_at + TABLE;
     const u32 ANSWERS_3 = ra(0x8010DF08u);         // sort_of_third_blow, and KIND_VEHICLE is 3
-    test.set32(thing::routines.at(boss), boss + TABLE);
-    test.set32(boss + TABLE + KIND_ENTRY, 0);
-    test.set32(boss + TABLE + KIND_ENTRY + 4, ANSWERS_3);
+    for (const u32 entry : {shots::KIND, shots::PERSON, shots::IS_HIT}) {
+        test.set32(table + entry * 8, 0);
+        test.set32(table + entry * 8 + 4, ANSWERS_3);
+    }
+    test.set32(thing::routines.at(vehicle_at), table);
+    test.set32(vehicle::type.at(vehicle_at), vehicle_at + TYPE);
+    test.set32(vehicle::gunner.at(vehicle_at), 0);
+    set_vector(test, vehicle_at + thing::BODY + body::POSITION, WHOLE_16_MAX);
+    for (u32 i = 0; i < 9; i++) {
+        test.set16(unit::aim_tilt.at(vehicle_at, i), (u32)any_number(test, ONE));
+        test.set16(unit::body_turn.at(vehicle_at, i), (u32)any_number(test, ONE));
+        test.set32(vehicle::seats.at(vehicle_at, i), 0);
+    }
+    return vehicle_at;
+}
+u32 any_vehicle(RoutineCase& test) {
+    const u32 real = any_thing(test, KIND_VEHICLE);
+    return real ? real : made_up_vehicle(test);
+}
+u32 made_up_boss(RoutineCase& test) {
+    const u32 boss = made_up_vehicle(test);
     test.set32(vehicle::number.at(boss), test.chance(80) ? 81 : 3);
-    test.set32(vehicle::gunner.at(boss), 0);
     return boss;
 }
 
@@ -482,7 +499,7 @@ void any_number_of_shot(RoutineCase& test, std::initializer_list<u32> special) {
 void shot_that_leaves(RoutineCase& test) {
     shot_that_seeks(test);
     const u32 the_shot = made_up_shot(), type = made_up_type();
-    const u32 held = any_held_weapon(test), walker = any_walker(test), ride = any_thing(test, KIND_VEHICLE);
+    const u32 held = any_held_weapon(test), walker = any_walker(test), ride = any_vehicle(test);
     if (!held || !walker) return test.skip();
     const bool by_vehicle = ride && test.chance(35);
     const u32 who = by_vehicle ? ride : walker;
@@ -555,7 +572,7 @@ void any_ray(RoutineCase& test) {
     if (test.chance(30)) test.set16(shot_type::seek_distance.at(type), 0);   // it finds nothing
     if (!shot::owner(ray)) test.set32(shot::owner.at(ray), any_walker(test));
     if (test.chance(20)) test.set16(shot::place.at(ray, test.pick({0u, 2u})), (u32)(test.chance(50) ? MAP_HX - 100 : 100 - MAP_HX));
-    const u32 rider = any_walker(test), ride = any_thing(test, KIND_VEHICLE);
+    const u32 rider = any_walker(test), ride = any_vehicle(test);
     if (rider && ride && test.chance(40)) test.set32(unit::vehicle.at(rider), ride);
 }
 
