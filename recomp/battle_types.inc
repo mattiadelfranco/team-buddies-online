@@ -1,5 +1,5 @@
-    // Where the game compares the number of the battle's type, the type's card is asked instead (runtime/battle_types.cpp):
-    // these read the number, and answer the one the code there looks for when the card has the trait (runtime/rec.h)
+    // Where the game compares the number of the battle's type, the type's card is asked instead (game/battle/rules/battle_types.cpp):
+    // these read the number, and answer the one the code there looks for when the card has the trait (game/recompiled/rec.h)
     // a mission: its people by name, no score, its own end, pause menu and counters
     {"ENG", 0x80063E74u, "mem_read16", "type_if_mission"},
     {"ENG", 0x80070BD0u, "mem_read16", "type_if_mission"},

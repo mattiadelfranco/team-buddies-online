@@ -509,7 +509,7 @@ static std::string addr_expr(u32 i) {
 
 static int g_hazards = 0;
 
-// PGXP by address (runtime/rec.h): what follows the statement of a 32-bit load, store or move so that the note on a
+// PGXP by address (game/recompiled/rec.h): what follows the statement of a 32-bit load, store or move so that the note on a
 // screen position goes where its word goes. first: it must come before the statement (the load changes its own base).
 static std::string fine_track(u32 i, bool& first) {
     const u32 rs = RS(i), rt = RT(i), rd = RD(i);
@@ -539,7 +539,7 @@ static bool g_patches = true;   // --no-patches: the game recompiles plain, with
 
 // A routine's place on the stack is all zeros when it starts. The game copies some words it never filled, positions' fourth
 // half-words mostly, and so what an earlier routine left there gets into the battle. Online that would be something else on
-// a machine that went back and played some steps again (runtime/battle_replay.h), and it would tell our code from the game's
+// a machine that went back and played some steps again (game/online/battle_replay.h), and it would tell our code from the game's
 // in the proofs of the rewrite (tools/same_run.py). It is one of the port's patches (g_patches): emit_simple does it.
 
 // straight-line instruction (no control flow)
@@ -635,7 +635,7 @@ static std::string branch_cond(u32 i) {
     return "false";
 }
 
-// The patch tables: hooks run when a game function returns (declared in runtime/rec.h), patches to the C emitted for
+// The patch tables: hooks run when a game function returns (declared in game/recompiled/rec.h), patches to the C emitted for
 // one instruction, hooks at a function's entry and after a call, tables moved to free RAM. They hold the addresses
 // of one build of the game, SCES-02986 (region_pal.inc); select_region refuses another.
 // --no-patches: no set at all: the game recompiles plain, without the port's additions.
@@ -645,7 +645,7 @@ struct RetHook { const char* img; u32 entry; const char* hook; };
 struct Patch { const char* img; u32 addr; const char* from; const char* to; int used; };
 // code run at a function's entry, and after the call (jal) at an address
 struct Hook { const char* img; u32 addr; const char* code; int used; };
-// Tables with room for four, moved to free RAM (layout: runtime/six.cpp): in every function that holds one of a
+// Tables with room for four, moved to free RAM (layout: game/battle/teams/six.cpp): in every function that holds one of a
 // Move's `at`, "register + imm" (the table's address, its upper half in the register) becomes `to`.
 struct MoveImm { int set; s32 imm; u32 to; };
 struct Move { const char* img; int set; std::vector<u32> at; std::vector<int> seen; };
