@@ -235,13 +235,9 @@ int main(int argc, char** argv) {
     netplay_start(argc, argv, exe); // --host / --join ...: the waiting room opens while the game boots
     discord_start(argc, argv);
 
-    // --battle-now: straight into a battle on this PC (battle_start.cpp), the intro unseen like skip_intro
-    // only the story has the intro, if the player wants it: a battle's game never does (from the launcher it runs unseen,
-    // where the title would wait for a START nobody can press)
     pad_tape_args(argc, argv);
-    const bool battle = quick_battle_args(argc, argv) || launcher_background() || netplay_lobby().stage != LOBBY_OFF;
-    if (battle || g_settings.skip_intro) platform_restart_hide(); // logos and movies run unseen
-    if (!battle) notice_show("This is the battles' game: open the launcher to play.\nYour story and its saves are in Story Mode there.", 15);
+    quick_battle_args(argc, argv); // --battle-now: a battle on this PC (battle_start.cpp)
+    platform_restart_hide();       // only the story shows the logos and the movies
     power_on(exe);
     plog("starting game\n");
     if (!ours_start()) return 2;
@@ -250,6 +246,7 @@ int main(int argc, char** argv) {
             cpu_run(g_cpu.pc);
             break;
         } catch (SoftReset&) {
+            platform_restart_hide();
             machine_reset(exe);
         }
     }

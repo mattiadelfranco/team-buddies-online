@@ -15,4 +15,6 @@ void write_next_battle(const BattleSetup& battle, const std::vector<BattleTeam>&
 // The teams of `players` players and of `computers`, each with a colour of its own. A player has the colour of the last time
 std::vector<BattleTeam> teams_of(int players, int computers, u32 stars);
 
+void next_frame(CPU* c);                             // the game stands still until the next vblank is over
+
 void session_battle_start(CPU* c);                   // in a session: waits for the battle of its host, then writes it

@@ -1,5 +1,5 @@
 // netplay_ui.cpp - the small native windows of online play: the "Online" dialog (F9) that opens the waiting room
-// as host or client (the room itself is drawn in the game: online_menu.cpp), and message boxes.
+// as host or client (the room itself is drawn in the game: waiting_screen.cpp), and message boxes.
 #define NOMINMAX
 #include <windows.h>
 #include <cstdlib>

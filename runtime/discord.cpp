@@ -1,10 +1,11 @@
-// discord.cpp - what the player's Discord status says while the game's window is up (discord_ipc.h): the menus, story
-// mode, a battle and of which kind. A game that waits unseen for the launcher shows nothing: the launcher does. Off
+// discord.cpp - what the player's Discord status says while the game's window is up (discord_ipc.h): waiting for
+// a battle, or in one and of which kind. A game that waits unseen for the launcher shows nothing: the launcher does. Off
 // with discord_presence = false; runs with TB_INI or TB_HIDDEN leave the real Discord alone.
 #include "psx.h"
 #include "discord_ipc.h"
 #include "platform_common.h"
 #include "tbmap.h"
+#include "waiting_screen.h"
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -12,7 +13,6 @@
 
 namespace {
 bool s_on;
-bool s_story; // the menus were left for story mode's map
 
 struct Place { std::string details, state; };
 
@@ -20,12 +20,8 @@ const char* battle_type(int t) {
     return t >= 0 && t < tbmap::BATTLE_TYPE_COUNT ? tbmap::BATTLE_TYPES[t].title : "";
 }
 
-// where the player is, from the overlay loaded at the shared address: MNU the menus (team and battle setup
-// included), ROT story mode's map and briefings, GAME every battle, MPLR the movie player. false while one
-// loads (the last place stays)
+// where the player is: a battle has the overlay GAME. false while something loads (the last place stays)
 bool where(const std::string& ov, Place& p) {
-    if (ov == "ROT") s_story = true;
-    if (ov == "MNU") s_story = false;
     if (netplay_active()) {
         const BattleSetup b = netplay_battle();
         if (session_between_battles()) p = {"Online", "Choosing a battle"};
@@ -35,10 +31,8 @@ bool where(const std::string& ov, Place& p) {
         if (n > 1) p.state += (p.state.empty() ? "" : ", ") + std::to_string(n) + " players";
         return true;
     }
-    if (ov == "GAME") p = s_story ? Place{"Story Mode", "On a mission"} : g_quick.on ? Place{"Offline Battle", battle_type(g_quick.type)} : Place{"In battle", ""};
-    else if (ov == "ROT") p = {"Story Mode", "Choosing a mission"};
-    else if (ov == "MNU") p = {"In the menus", ""};
-    else if (ov == "MPLR") p = {"Watching a movie", ""};
+    if (waiting_screen_shown()) p = netplay_lobby().stage != LOBBY_OFF ? Place{"Online", "In a waiting room"} : Place{"Choosing a battle", ""};
+    else if (ov == "GAME") p = g_quick.on ? Place{"Offline Battle", battle_type(g_quick.type)} : Place{"In battle", ""};
     else return false;
     return true;
 }

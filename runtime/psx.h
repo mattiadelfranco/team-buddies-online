@@ -327,8 +327,7 @@ extern AllPads g_pads;   // players 1-4: port 1 (a pad, or the multitap's slots)
 bool pads_multitap();            // the pads of players 1-4 are in a multitap in port 1 (sio.cpp)
 // more than four players (six.cpp): on in an online session of 5 or 6; port 2 then holds a second multitap
 extern bool g_six;
-void battle_pick(int map, int most, bool more); // the menus: a battle's most buddies a team (0 the map's own) and its limits (BattleSetup.more), until another map is picked
-void battle_menu(int map);
+void battle_pick(int most, bool more); // the next battle's most buddies a team (0 the map's own) and its limits (BattleSetup.more)
 void six_offline(int teams);     // before the machine reset of a battle on this PC with five or six teams (0: it is over)
 void six_online_teams(int teams); // online: the teams of the battle that begins, computer teams too (0: it is over)
 int six_mixed_teams();           // the teams of a battle with five or six and its players in the game's own record, 0 none
@@ -385,9 +384,8 @@ void platform_loading_sound(const s16* stereo, int frames); // fast loading: nev
 bool platform_loading_frame();        // the frame that begins now is part of a load (the same on every machine online)
 void platform_loading_reset();        // no load is under way: an online session begins, or the launcher is waited for
 bool platform_loading_hold();         // fast loading: this frame is not shown (the loading screen is, 30 times a second)
-void platform_restart_hide();         // the soft reset that ends a session, and with skip_intro the start of the
-                                      // program, run unseen, unpaced and silent...
-void platform_restart_shown();        // ...up to HOME (online_menu.cpp), then the game shows again
+void platform_restart_hide();         // the console starts, or starts again: run unseen, unpaced and silent...
+void platform_restart_shown();        // ...up to the wait for a battle (battle_start.cpp), then the game shows again
 bool platform_restart_hidden();       // this frame is on that way (gpu.cpp: the window keeps its last picture)
 u64 gpu_flips();                      // frames the game has shown so far (its display start moved)
 bool gpu_frame_flat();                // widescreen 2D: the frame shown has no 3D (shown at 4:3)
@@ -659,9 +657,6 @@ enum OnlineMode { ONLINE_QUICK, ONLINE_HOST, ONLINE_JOIN, ONLINE_LISTED }; // LI
 const char* online_start(OnlineMode mode, const std::string& address);
 // the arguments for that session (as on the command line); false: why not
 bool online_args(OnlineMode mode, const std::string& address, std::vector<std::string>& args, std::string& why);
-// the waiting room over the main menu (online_menu.cpp)
-void online_menu_frame(CPU* c);             // rt_call: DrawOTag of the flip (ra 0x8001C204), the frame's list linked
-void menus_frame();                         // battle_start.cpp, rt_call: before the menus' frame (f_MNU_800C35B4)
 BattleSetup battle_that_fits(int players);  // battle_start.cpp: for a session whose host picked none, or one too small
 // the battles of a session (session_battle.cpp)
 void session_battle_reset();                // the machine was reset
@@ -673,6 +668,3 @@ bool online_team_cpu(int team);             // the computer has it: one more, or
 int online_player_view(int player);         // the view of a session's player in this battle
 void online_series_menus();                 // online_view.cpp: a session is between battles (a battle's result is due)
 const int FLOW_PLAYERS = 6;                 // players of a session at most
-void online_menu_reopen(const char* note);  // after the coming soft reset, HOME shows this line
-                                            // (nullptr: there is no soft reset after all)
-bool online_menu_reopen_pending();          // it will

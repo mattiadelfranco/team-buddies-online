@@ -312,17 +312,10 @@ void launcher_solo_over() {
 }
 // one player: the battle goes on under the menu, as online; more: the game waits for everyone (online_pause.cpp)
 bool launcher_solo_battle() { return s_solo && s_solo_state == 2 && g_quick.players == 1; }
-// Before the battle the game waits unseen on HOME: nobody moves its menus from there, whoever tries a controller
-// meanwhile. From "start" on only the battle's players have a pad.
+// Only the battle's players have a pad
 void launcher_solo_pads() {
     if (!s_solo) return;
-    for (int p = 0; p < 8; p++) {
-        PadState& s = g_pads[p];
-        if (p >= (s_solo_state ? g_quick.players : 1)) s.connected = false;
-        else if (s_solo_state || rec_loaded_overlays().find("MNU") == std::string::npos) continue;
-        s.buttons = 0;
-        s.lx = s.ly = s.rx = s.ry = 0x80;
-    }
+    for (int p = s_solo_state ? g_quick.players : 1; p < 8; p++) g_pads[p].connected = false;
 }
 
 // every frame, on the game thread: the window once the match begins; the state out, the commands in
@@ -339,7 +332,7 @@ void launcher_link_tick() {
         plog("launcher: the match begins: the window shows\n");
         platform_show_window();
     }
-    // solo: the window when the battle has loaded; the game ends when the battle is over (back in the menus)
+    // solo: the window when the battle has loaded
     if (s_solo && s_solo_state) {
         const bool battle = rec_loaded_overlays().find("GAME") != std::string::npos;
         if (s_solo_state == 1 && battle) {
@@ -347,7 +340,7 @@ void launcher_link_tick() {
             s_background = false;
             plog("launcher: the solo battle begins: the window shows\n");
             platform_show_window();
-        } else if (!battle && rec_loaded_overlays().find("MNU") != std::string::npos) launcher_solo_over();
+        }
     }
     // between battles (the launcher's sessions only): the window goes, the launcher shows the room
     if (s_sock != NO_SOCK && !s_background && s_seen_battle && netplay_active() && session_between_battles()) {

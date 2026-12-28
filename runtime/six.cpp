@@ -71,7 +71,7 @@ const u32 OBJECTS = ra(0x800BB40Cu), OBJECT_COUNT = ra(0x800BE000u), OBJECT_SIZE
 const u32 BASE = ra(0x801166A0u), BASE_SIZE = 328;
 const u32 HEIGHTS = ra(0x800BB3E4u);   // the ground's vertices: 65 x 65, 8 bytes each, s16 +0 height
 const u32 UNITS = ra(0x8010C230u);   // the list of units (buddies and ghosts): u32 +4 in use
-int s_team_max = 0, s_team_max_map = -1;   // battle_pick: 0 none
+int s_team_max = 0;   // battle_pick: 0 none
 const u32 GHOSTS = ra(0x8004AA6Cu);  // the battle's GHOSTS (a Death Match's lives, 0 = OFF), as BATTLE SELECT's START set it
 // The step in which the tests' TB_SIX_BUDDIES and TB_SIX_KILL last did something: with the battle's memory, for the battle can
 // go back to an earlier step
@@ -370,21 +370,14 @@ void six_offline(int teams) {
 
 int six_mixed_teams() { return s_mixed; }
 
-// battle_start.cpp: the battle that begins on BATTLE SELECT's map `map` has at most `most` buddies a team
-// (0: the map's own), and the extended limits or not: more than six a team need them, for what so many build and carry. Both count while that map is picked: battle_menu, every frame of the menus (-1: not in BATTLE
-// SELECT but on the main menu, the way to a story mission). Online every machine does both on the same frame.
-void battle_pick(int map, int most, bool more) {
+// battle_start.cpp: the battle that begins has at most `most` buddies a team (0: the map's own), and the extended limits or
+// not: more than six a team need them, for what so many build and carry. Online every machine does it on the same frame.
+void battle_pick(int most, bool more) {
     s_team_max = tbmap::members_allowed(most) ? most : 0;
-    s_team_max_map = map;
     constexpr int MOST_WITHOUT_MORE = 6;
     more |= s_team_max > MOST_WITHOUT_MORE;
     if (more && !g_battle_more) plog("six: the next battle has the extended limits\n");
     g_battle_more = more;
-}
-void battle_menu(int map) {
-    if (map == s_team_max_map) return;
-    s_team_max = 0;
-    g_battle_more = 0;
 }
 // GAME 800E4230: the battle's lists of units are about to be made (1), or unmade (0) where they were made
 void team_max_battle(u32 begins) {

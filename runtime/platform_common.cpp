@@ -373,16 +373,13 @@ bool platform_loading_hold() {
     return false;
 }
 
-// ---------------------------------------------------------------- the way to the main menu, unseen
-// Leaving a session restarts the game (its memory, settings and cards were the session's) and HOME then says
-// why (online_menu_reopen). The way there (boot and title, about 1400 frames) runs like a
-// session's first frames: unpaced, silent and unseen. The window keeps its last picture for a moment and then shows
-// the main menu, so leaving looks like going back a screen. Meanwhile the pads are let go and the intro is
-// skipped (taps of Start, whatever the setting). RESTART_MOST frames at most: past them the game shows as it is.
-// With skip_intro the start of the program runs the same way (main.cpp), up to HOME: no logo or movie is seen, the
-// window is black for a moment and then shows the main menu. The European disc asks for the language on the way
-// (the LNG overlay) unless language picks one or a save has one (rt_language): that screen waits for the player, so it is shown, at
-// the game's pace and with the pads.
+// ---------------------------------------------------------------- the way to the first battle, unseen
+// As the console starts, or starts again (leaving a session does that: its memory, settings and cards were the session's), the
+// game shows logos, movies and its title, about 1400 frames, before it asks for a battle (battle_start.cpp). They run like a
+// session's first frames: unpaced, silent and unseen. The window is black, or keeps its last picture, for a moment. Meanwhile
+// the pads are let go and the movies are skipped (taps of Start). RESTART_MOST frames at most: past them the game shows as it is.
+// The European disc asks for the language on the way (the LNG overlay) unless language picks one or a save has one
+// (rt_language): that screen waits for the player, so it is shown, at the game's pace and with the pads.
 static const int RESTART_MOST = 3000;
 static int s_restart_left;     // frames still to run unseen (0: not hiding)
 static bool s_restart_wait;    // a screen that waits for the player is up: shown, the count stands still
@@ -394,7 +391,7 @@ void platform_restart_hide() {
 }
 void platform_restart_shown() {
     if (!s_restart_left) return;
-    plog("restart: the main menu after %d frames, %lld ms\n", RESTART_MOST - s_restart_left,
+    plog("restart: ready for a battle after %d frames, %lld ms\n", RESTART_MOST - s_restart_left,
          s_freq ? (plat_ticks() - s_restart_t0) * 1000 / s_freq : 0LL);
     s_restart_left = 0;
     s_restart_wait = false;
@@ -775,7 +772,7 @@ void poll_input() {
     if (s_restart_left > 0 && netplay_active()) s_restart_left = 0; // a session began on the way: its start is its own
     if (s_restart_left > 0) {
         s_restart_wait = rt_language() < 0 && rec_loaded_overlays() == "LNG";
-        if (!s_restart_wait && --s_restart_left == 0) plog("restart: shown before the main menu came\n");
+        if (!s_restart_wait && --s_restart_left == 0) plog("restart: shown before the game was ready for a battle\n");
     }
     s_fast = netplay_warping() || netplay_rushing() || platform_restart_hidden() || s_loading ||
              (!netplay_active() && (turbo || (focus && (bind_key_held(BA_FAST) || g_pad_fast))));
@@ -860,7 +857,7 @@ void poll_input() {
         g_pads[pad].rx = cur ? cur->st[2] : 0x80;
         g_pads[pad].ry = cur ? cur->st[3] : 0x80;
     }
-    if (platform_restart_hidden()) // the way to the main menu, unseen: nothing pressed
+    if (platform_restart_hidden()) // the way to the first battle, unseen: nothing pressed
         for (PadState& p : g_pads) { p.buttons = 0; p.lx = p.ly = p.rx = p.ry = 0x80; }
     // skip_intro: tap Start while the boot logos and intro movies (24-bit MDEC frames) play. Ends once a
     // non-movie screen has stayed up for 7 s after a movie (the title), or 60 s after boot. Online the taps
@@ -873,7 +870,7 @@ void poll_input() {
             intro_phase = 1;
             intro_quiet = 0;
             if (intro_tick++ % 16 < 6) g_pads[0].buttons |= PAD_START;
-        } else if (s_restart_left > 0) { // on the unseen way to the main menu: its movies are all tapped through
+        } else if (s_restart_left > 0) { // on the unseen way to the first battle: its movies are all tapped through
         } else if ((intro_phase == 1 && ++intro_quiet > 420) || frame > 3600) {
             intro_phase = 2;
         }

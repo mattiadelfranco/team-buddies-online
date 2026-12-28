@@ -50,7 +50,7 @@ def main():
     bad += [f"words.inc:{n}: no longer in the code: {english}" for english, (n, kind) in rows.items()
             if kind == "W" and english not in used]
     for n, line in enumerate((LAUNCHER.parent / "runtime/notice_words.inc").read_text(encoding="utf-8").splitlines(), 1):
-        words = re.fullmatch(r'\{"([^"]+)", "([^"]+)", "([^"]+)"\},', line)
+        words = re.fullmatch(r'\{"((?:[^"\\]|\\.)+)", "((?:[^"\\]|\\.)+)", "((?:[^"\\]|\\.)+)"\},', line)
         if not line.startswith("//") and (not words or len({w.count("{}") for w in words.groups()}) > 1):
             bad.append(f"notice_words.inc:{n}: not {{English, Italian, Spanish}} with as many {{}} in each")
     for line in bad:

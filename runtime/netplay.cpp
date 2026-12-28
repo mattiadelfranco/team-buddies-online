@@ -26,8 +26,8 @@
 // server in match_server (server/tbmatch, protocol in server/tbmatch_proto.h; --server overrides it) for a room. Its
 // member 0 then hosts as above and the others join it; the server passes on the packets of players who cannot
 // reach each other directly (see "matchmaking server" below).
-// The waiting room: steps 1-3 run on a thread of their own while the game keeps running (it shows s_lobby over the
-// main menu, see online_menu.cpp); that thread owns the socket until it ends. When the host starts,
+// The waiting room: steps 1-3 run on a thread of their own while the game keeps running (it shows s_lobby, see
+// waiting_screen.cpp); that thread owns the socket until it ends. When the host starts,
 // every machine restarts the emulated console in place (soft reset, main.cpp) and netplay_machine_reset() puts the
 // session's settings, cards and first inputs in, so every game begins at power-on. Leaving restarts it the same
 // way with this machine's own cards and settings.
@@ -94,6 +94,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include "online_battle.h"
 #include "pack_bytes.h"
 #include "snapshot.h"
+#include "waiting_screen.h"
 #include "../server/tbmatch_proto.h"
 
 extern bool g_gpu_widescreen_hack; // gte.cpp
@@ -266,7 +267,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 119: the fingerprint of a battle leaves out whether a part of a model was last drawn seen through, which each picture settles anew
 //     (machine_memory.cpp); what a level's rules send into a battle is ready for it, a hangar works in every level, and the ROCKET,
 //     black crates, points and units taken away no longer go wrong
-const u16 PROTO = 119; // 4: the frames of a load take no input (netplay_sync);
+// 120: a session waits for its next battle frame by frame, not with the console's own wait (battle_start.cpp: next_frame)
+const u16 PROTO = 120; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -2986,22 +2988,10 @@ void pass_pause(u32 out, u32 next) {
 
 // After a session ended by itself the game goes on offline. In a match the other players' pads stay plugged in with
 // nothing pressed: a pad that goes away stops the match (CONTROLLER REMOVED) until it is back, which it never is. This
-// machine's pad stays that of its own team. In the menus (not while they leave for a battle: BATTLE SELECT counts down
-// from START first) the others are unplugged, this machine is player 1, and a six-player game becomes a normal one
-// again. BATTLE SELECT starts no battle without the pads of its players: it goes back to TEAM SELECT, where they are not
-// players any more. It takes the pads from the last battle's players (not those of a six-player one, which are
-// elsewhere), so they are written there.
+// machine's pad stays that of its own team. Once that match is over the machine starts again (battle_start.cpp), with the
+// others unplugged and this machine as player 1.
 void keep_ghosts() {
-    const u32 MNU_RUN = ra(0x800CF3BCu), MNU_STATE = ra(0x800CF3C0u), BS_COUNTDOWN = ra(0x800CD558u);
     if (!s_ghosts) return;
-    const bool menus = rec_loaded_overlays().find("MNU") != std::string::npos;
-    const bool leaving = mem_read32(MNU_RUN) == 2 || (mem_read32(MNU_STATE) == 2 && (s16)mem_read16(BS_COUNTDOWN) >= 0);
-    if (s_warp || (menus && !leaving)) { // s_warp: the menus were not even there yet
-        for (u32 p = 0; menus && p < 4; p++) mem_write8(ra(0x800BA764u) + PLAYER_SIZE * p + 14, (u8)p);
-        s_ghosts = 0;
-        six_session(0);
-        return;
-    }
     for (int p = 1; p < s_ghosts; p++) g_pads[p].connected = true;
     if (s_slot >= 0 && s_slot < s_ghosts) pass_pause(~(1u << s_slot), (u32)s_slot);
     if (s_slot <= 0 || s_slot >= s_ghosts) return;
@@ -3018,9 +3008,9 @@ void end_session(const char* why, const char* peer_why, u8 kind = BYE_LEFT) {
     launcher_link_bye(why); // the launcher says it when it shows again
     if (peer_why) send_bye(peer_why, kind);
     else if (s_ref.on && s_active) ref_bye();   // no one left to tell but the server: it frees the room at once
-    // between battles nothing would go on offline: this machine leaves too, as a player who left (the game
-    // restarts with its own settings and cards, and HOME says why)
-    const bool party = s_active && session_between_battles();
+    // between battles nothing would go on offline: this machine leaves too, as a player who left (the game restarts with its
+    // own settings and cards). In mid-battle it does when that is over (battle_start.cpp). The waiting screen says why
+    const bool party = s_active && (session_arrives() || session_between_battles());
     if (s_active) s_ghosts = s_players;
     forget_saved_session();
     s_active = false;
@@ -3030,16 +3020,15 @@ void end_session(const char* why, const char* peer_why, u8 kind = BYE_LEFT) {
     set_title("Team Buddies - Offline (%s)", why);
     std::string msg = why; // over the picture: the game keeps running
     if (!msg.empty() && msg[0] >= 'a' && msg[0] <= 'z') msg[0] = (char)(msg[0] - 'a' + 'A');
+    waiting_screen_session_ended(msg);
     if (party) {
         s_party_over = true;
-        online_menu_reopen(msg.c_str());
-        msg += "\nThe party is over: back to the main menu.";
     } else {
         msg += s_exit_after ? "\nThe online session ended. Back to the launcher in a moment."
                             : "\nThe online session ended. The game continues offline.";
         if (s_exit_after) s_exit_at = now_ms() + 5000; // the note is read first
+        notice_show(msg.c_str(), 8);
     }
-    notice_show(msg.c_str(), 8);
 }
 
 // how far player j has come: the last frame its packet has a pad for
@@ -3905,7 +3894,6 @@ void netplay_machine_reset() {
         buddy_pack_session(nullptr, 0);
         cd_session_pack(0, {}, true); // every custom level of this machine again
         if (s_exit_after) { plog("netplay: the session is over: back to the launcher\n"); platform_request_quit(); }
-        if (online_menu_reopen_pending()) platform_restart_hide(); // back to the main menu, unseen
         restore_settings();
         six_session(0);
         if (s_foreign_cards) {
@@ -4841,7 +4829,7 @@ void netplay_sync() {
         plog("netplay: the session is over: back to the launcher\n");
         platform_request_quit();
     }
-    if (s_party_over) { if (!netplay_leave()) online_menu_reopen(nullptr); return; } // end_session between battles
+    if (s_party_over) { netplay_leave(); return; } // end_session between battles
     if (!s_active) { keep_ghosts(); return; }
     if (s_ref.host_out && session_between_battles()) { end_session(HOST_PLAYED_OUT, nullptr); return; }
     mm_tick(false); // the host's START to the server, the relay binding

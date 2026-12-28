@@ -500,9 +500,8 @@ void hd_front_frame() {
 void hd_front_button(HdMenuPic& q) {
     static const int icon[8] = {ICON_CROSS, ICON_CROSS, ICON_CROSS, ICON_TRIANGLE, ICON_SQUARE, ICON_CIRCLE, ICON_START, ICON_SELECT};
     const int id = q.n >= 280 ? (int)ICON_L1 + q.n - 280 : icon[q.n - 246]; // 280: L1 R1 L2 R2
-    float size;
     if (g_input_device == DEV_KEYBOARD) {
-        if (const char* t = icon_key_cap(id, ICON_CELL, size)) q.key = t;
+        if (const char* t = icon_key(id)) q.key = t;
         return;
     }
     const int slot = icon_slot(g_input_device, (IconId)id);
