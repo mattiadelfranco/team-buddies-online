@@ -3,6 +3,7 @@
 #pragma once
 #include "psx.h"
 #include "game_records.h"
+#include "stack_room.h"
 #include <initializer_list>
 
 namespace shots {
@@ -73,18 +74,7 @@ enum Method : u32 {
 u32 call_method(CPU* c, u32 routines, Method method, u32 record, u32 a1 = 0, u32 a2 = 0);
 inline u32 kind_of_thing(CPU* c, u32 one) { return call_method(c, thing::routines(one), KIND, one); }
 
-// Room on the game's stack for as long as this lives
-class StackRoom {
-public:
-    StackRoom(CPU* c, u32 bytes) : cpu_(c), before_(c->r[29]) { c->r[29] -= bytes; }
-    ~StackRoom() { cpu_->r[29] = before_; }
-    StackRoom(const StackRoom&) = delete;
-    u32 address() const { return cpu_->r[29]; }
-
-private:
-    CPU* cpu_;
-    u32 before_;
-};
+using ::StackRoom;
 
 // ---- how far an explosion reaches
 constexpr u32 SMALLEST_REACH = 64;         // none is smaller

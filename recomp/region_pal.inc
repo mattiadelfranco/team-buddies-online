@@ -451,6 +451,7 @@ static Hook k_entry_hooks[] = {
 #include "physics.inc"
 #include "tutorial.inc"
 #include "effects.inc"
+#include "lists.inc"
 #include "view.inc"
 #include "ai.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
