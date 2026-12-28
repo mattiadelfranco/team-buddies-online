@@ -176,11 +176,6 @@ void carry_out_order(CPU* c, u32 sound) {
 
 }  // namespace
 
-bool sounds_count_steps() {
-    static const bool asked = getenv("TB_SOUND_STEPS") && atoi(getenv("TB_SOUND_STEPS")) != 0;
-    return asked;
-}
-
 // ---------------------------------------------------------------- the step
 
 void sounds_count() {
@@ -260,19 +255,19 @@ void sounds_clear(CPU*) {
 // two call it here; there is no sound yet that could be over
 void sounds_prepare(CPU* c) { set_loudness_of_chip(c); }
 
-// SYS 8003F35C: a pause begins, nothing is heard. The sounds go on, so that those that end in the pause are over after it
-void sounds_mute(CPU* c) {
+// SYS 8003F35C: nothing is heard any more, from the turn's own step of the sounds on, which comes after it. A pause begins
+// with it, and the picture of a battle that has ended asks for it in every turn. The game made that step here as well: a
+// sound would then be counted twice in one turn
+void sounds_mute(CPU*) {
     for_each_place([](u32 sound) {
         played_sound::loudness_kept.set(sound, played_sound::loudness(sound));
         played_sound::loudness.set(sound, 0);
     });
-    sounds_step(c);
 }
 
-// SYS 8003F3B4: the pause is over
-void sounds_unmute(CPU* c) {
+// SYS 8003F3B4: the pause is over, and the next turn's step lets them be heard
+void sounds_unmute(CPU*) {
     for_each_place([](u32 sound) { played_sound::loudness.set(sound, played_sound::loudness_kept(sound)); });
-    sounds_step(c);
 }
 
 // ---------------------------------------------------------------- one sound
