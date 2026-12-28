@@ -13,6 +13,17 @@ void heal(CPU* c) {
     thing::hurt.set(one, (s16)(hurt < given ? 0 : hurt - given));
 }
 
+// ENG 80075FF4 (a thing, how much, may be below 0): it has that much more life when unhurt, up to MOST. One that has more than
+// MOST of its own gets no more, and comes down to MOST when it is to have less
+void change_whole_life(CPU* c) {
+    constexpr s32 MOST = 300;
+    const u32 one = c->r[4];
+    const s32 change = (s32)c->r[5], life = thing::life(one);
+    if (life >= MOST && change > 0) return;
+    const s16 changed = change < 0 && life < -change ? (s16)0 : (s16)(life + change);
+    thing::life.set(one, (s16)std::min<s32>(changed, MOST));
+}
+
 // ENG 80076068: a thing loses life. in: the thing, how much. out: 1 when it has lost all of it
 u32 lose_life(CPU* c) {
     const u32 one = c->r[4];
