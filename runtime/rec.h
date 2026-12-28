@@ -839,8 +839,10 @@ REC_API bool team_open(CPU* c);
 REC_API bool team_keep_result(CPU* c);
 REC_API bool team_no_player_left(CPU* c);
 
-// OURS_START: how a battle begins, without the game's menus (online_menu.cpp, recomp/battle_start.inc)
+// OURS_START: how a battle begins, without the game's menus (online_menu.cpp), and the loop that plays it until it is left
+// (match_turn.cpp); recomp/battle_start.inc
 REC_API bool battle_start(CPU* c);
+REC_API bool match_play(CPU* c);
 
 // OURS_BATTLE: what a battle holds is made ready, and the round of it all once a step
 // its routines (battle_steps.cpp, recomp/battle_steps.inc):

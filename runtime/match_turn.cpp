@@ -1,6 +1,6 @@
 // match_turn.cpp - a turn of the match: what the game does again and again from the moment a battle is loaded until it is
-// left. ENG 800A512C, hooked in recomp/mode_rules.inc. SYS 8003A89C calls it, or another routine for a battle that is
-// paused or left (MATCH_STATE).
+// left. ENG 800A512C, hooked in recomp/mode_rules.inc. The loop around it is at the end of this file: SYS 8003A89C, hooked in
+// recomp/battle_start.inc, loads the battle, takes a turn or waits (MATCH_STATE) until it is left, and clears up.
 //
 // In a turn the pads are read, the rules of the battle run one step, the picture is drawn, the sounds get their step, and
 // it is seen whether the battle is over.
@@ -19,7 +19,7 @@ const u32 MATCH_STATE = ra(0x800C0480u);             // what the match loop does
 enum State : u32 { LOADING, PLAYING, PAUSED, LEAVING };
 const u32 PAUSED_BY_PLAYER = ra(0x800C047Cu);        // 0: a pad is missing
 const u32 PAUSING_VIEW = ra(0x800C0494u);            // -> the view of who paused, 0 no one
-const u32 TURNS_PAUSED = ra(0x800C04ACu);            // the pause counts its own (ENG 800A5800), from 1024 back to 512
+const u32 TURNS_PAUSED = ra(0x800C04ACu);            // the pause counts its own (wait_while_paused)
 const u32 BATTLE_END = ra(0x800C0468u);              // namespace battle_end
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the level's rules decide nothing any more
 
@@ -168,6 +168,68 @@ void match_turn(CPU* c) {
     leave_when_over();
     hurry_music(c);
     c->r[2] = 0;
+}
+
+// ---------------------------------------------------------------- the loop: a battle from its loading until it is left
+
+namespace {
+
+const u32 ROUTINE_LOAD = ra(0x800A4568u);            // (): battle_load.cpp; the match is PLAYING then
+const u32 ROUTINE_TURN = ra(0x800A512Cu);            // (): match_turn
+const u32 ROUTINE_WAIT_DRAWN = ra(0x8001BC08u), ROUTINE_WAIT_VBLANK = ra(0x800205ACu);   // (0)
+const u32 VBLANKS_OF_PICTURE = ra(0x8004906Cu);      // u8: how many there have been since the last picture
+const u32 ROUTINE_END_SOUNDS = ra(0x8003E454u);      // (): every one that is heard
+const u32 ROUTINE_FREE_SOUNDS = ra(0x8003DB44u);     // (): the sound chip's memory of those the battle had
+const u32 ROUTINE_LET_GO_AGAIN = ra(0x8003D89Cu);    // (which end of the memory): what is there need not stay
+const u32 ROUTINE_GIVE_MEMORY = ra(0x8003D7B4u);     // (which end of the memory): all that was taken since it was marked
+constexpr u32 FIRST_END = 0, LAST_END = 1;
+
+// ENG 800A5800 (): one picture of a battle that is paused, with the game's menu or its word that a pad is missing
+void wait_while_paused(CPU* c) {
+    constexpr u32 COUNT_FROM = 512, COUNT_TO = 1024;
+    const bool one_is_gone = call_game(c, ROUTINE_READ_PADS) != 0;
+    if (one_is_gone) mem_write32(PAUSING_VIEW, 0);
+    call_game(c, ROUTINE_PICTURE);
+    call_game(c, ROUTINE_SOUNDS);
+    const u32 turns = mem_read32(TURNS_PAUSED) + 1;
+    mem_write32(TURNS_PAUSED, turns == COUNT_TO ? COUNT_FROM : turns);
+}
+
+// ENG 800A4F88 (): the battle's sounds, music and memory go. What that routine kept for the story, a battle has not
+void clear_up(CPU* c) {
+    motors_off();
+    call_game(c, ROUTINE_WAIT_DRAWN);
+    call_game(c, ROUTINE_WAIT_VBLANK);
+    mem_write8(VBLANKS_OF_PICTURE, 0);
+    call_game(c, ROUTINE_END_SOUNDS);
+    call_game(c, ROUTINE_STOP_MUSIC);
+    call_game(c, ROUTINE_FREE_SOUNDS);
+    setup::cheats.set(MATCH_SETUP, 0);
+    for (u32 end : {LAST_END, FIRST_END}) call_game(c, ROUTINE_LET_GO_AGAIN, end);
+    for (u32 end : {LAST_END, FIRST_END}) call_game(c, ROUTINE_GIVE_MEMORY, end);
+}
+
+}  // namespace
+
+// SYS 8003A89C () -> what comes after the battle: the menus. The story's missions and the tutorial keep the game's own code
+bool match_play(CPU* c) {
+    constexpr u32 MENUS_FOLLOW = 3;
+    if (is_tutorial() || !setup::versus(MATCH_SETUP)) return false;
+    setup::screens.set(MATCH_SETUP, setup::views(MATCH_SETUP) - 1);
+    go_to(LOADING);
+    for (;;) {
+        view_match_step();                           // a snapshot can be put back in there: the state is read after it
+        switch (mem_read32(MATCH_STATE)) {
+        case LOADING: call_game(c, ROUTINE_LOAD); break;
+        case PLAYING: call_game(c, ROUTINE_TURN); break;
+        case PAUSED: wait_while_paused(c); break;
+        default:
+            launcher_solo_over();
+            clear_up(c);
+            c->r[2] = MENUS_FOLLOW;
+            return true;
+        }
+    }
 }
 
 // ---------------------------------------------------------------- a turn played again (match_turn.h)
