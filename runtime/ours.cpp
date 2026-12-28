@@ -18,9 +18,23 @@ u32 ours_families(const char* list) {
     return on;
 }
 
-u32 g_ours = ours_families(getenv("TB_OURS"));
+// The families that run as the port's own code for everyone. A family comes here when all its routines are written and
+// whole battles, missions and a snapshot carried on leave the same memory with it on as with it off
+// (tools/same_run.py, a game built with RECOMP_FLAGS=--clear-frames).
+constexpr u32 OURS_FOR_ALL = OURS_SHOTS;
+
+// TB_OURS (test harness) adds the families it names to those: "crates,ai", or "all". A list that begins with "none"
+// starts from no family instead: "none" is the game's own routines everywhere, "none,crates" the crates alone.
+static u32 ours_at_start(const char* list) {
+    if (!list || !*list) return OURS_FOR_ALL;
+    constexpr size_t NONE = 4;
+    const bool from_none = strncmp(list, "none", NONE) == 0 && (list[NONE] == 0 || list[NONE] == ',');
+    return (from_none ? 0 : OURS_FOR_ALL) | ours_families(list);
+}
+
+u32 g_ours = ours_at_start(getenv("TB_OURS"));
 
 // main.cpp, before the game starts
 void ours_log() {
-    if (g_ours) plog("rewrite: families %03X run as the port's own code (TB_OURS)\n", g_ours);
+    plog("rewrite: families %03X run as the port's own code (%03X for everyone, the rest by TB_OURS)\n", g_ours, OURS_FOR_ALL);
 }
