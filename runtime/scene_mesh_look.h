@@ -11,6 +11,9 @@
 
 namespace scene {
 
+enum HdLook { LOOK_NONE, LOOK_CROWN, LOOK_TRUNK, LOOK_STUMP, LOOK_ROCK, LOOK_SNOW_ROCK };
+enum HdOnCrown { ON_CROWN_NOTHING, ON_CROWN_APPLES, ON_CROWN_LEMONS, ON_CROWN_FLOWERS, ON_CROWN_CAP };   // cap: a paler top, in petals
+
 // What the look of a part depends on besides its picture
 struct MeshStyle {
     HdLook plain = LOOK_NONE;                  // of a tree or a rock: in plain colours, whatever its picture

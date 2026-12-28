@@ -19,7 +19,7 @@ bool hd_env_toned() { return s_tone.colour < 1 || s_tone.light < 1; }
 
 void hd_env_tone_by(float share, float& colour, float& light) { colour = 1 - (1 - s_tone.colour) * share; light = 1 - (1 - s_tone.light) * share; }
 
-void hd_env_tone_of(const float (&c)[3], float share, float& keep, float& grey) {
+static void hd_env_tone_of(const float (&c)[3], float share, float& keep, float& grey) {
     float colour, light;
     hd_env_tone_by(share, colour, light);
     keep = colour;
