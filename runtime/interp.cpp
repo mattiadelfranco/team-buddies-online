@@ -68,7 +68,7 @@ struct Frame {
     void clear() { prims.clear(); extras.clear(); buddies.clear(); }
     int ox = 0, oy = 0, dw = 640, dh = 240; // display rectangle this frame was shown in
     long long c = 0;                        // vblank from which the original game shows it
-    float matched = 0;                      // share of its on-screen primitives found in the frame before it
+    float matched = 0;                      // share of its on-screen primitives, squares of the ground and parts of Buddies found in the frame before it
 };
 
 const size_t MAX_PRIMS = 60000;  // per frame; a runaway frame just stops being recorded
@@ -283,6 +283,14 @@ HdSeen seen_in(const Frame& frame, const Extra& view, const HdWorldPlace& place)
 struct Motion { float x, y, dx, dy; };   // where it is now, and how far it came since the frame before
 bool is_cut(float dx, float dy) { return std::fabs(dx) > MAX_MOVE || std::fabs(dy) > MAX_MOVE; }
 
+bool is_on_screen(const Frame& frame, const HdSeen& seen) { return seen.w > 0 && seen.x >= 0 && seen.y >= 0 && seen.x < frame.dw && seen.y < frame.dh; }
+
+size_t squares_on_screen(const Frame& frame, const Extra& view) {
+    if (!view.cam.ground) return 0;
+    const std::vector<HdSquare>& squares = view.cam.ground->all;
+    return (size_t)std::count_if(squares.begin(), squares.end(), [&](const HdSquare& square) { return is_on_screen(frame, seen_in(frame, view, hd_middle_of(square))); });
+}
+
 // How the squares of the ground that are seen in both frames moved
 std::vector<Motion> ground_motions(const Frame& A, const Frame& B, const Extra& a, const Extra& b) {
     std::vector<Motion> motions;
@@ -290,8 +298,7 @@ std::vector<Motion> ground_motions(const Frame& A, const Frame& B, const Extra& 
     for (const HdSquare& square : b.cam.ground->all) {
         const HdWorldPlace middle = hd_middle_of(square);
         const HdSeen then = seen_in(A, a, middle), now = seen_in(B, b, middle);
-        const bool is_seen = then.w > 0 && now.w > 0 && now.x >= 0 && now.y >= 0 && now.x < B.dw && now.y < B.dh;
-        if (is_seen) motions.push_back({(float)now.x, (float)now.y, (float)(now.x - then.x), (float)(now.y - then.y)});
+        if (then.w > 0 && is_on_screen(B, now)) motions.push_back({(float)now.x, (float)now.y, (float)(now.x - then.x), (float)(now.y - then.y)});
     }
     return motions;
 }
@@ -302,23 +309,53 @@ bool is_another_place(const std::vector<Motion>& motions) { // the camera did no
     return is_cut(median(dx), median(dy));
 }
 
-// The views of the previous frame, by their place on the screen. Returns how the ground moved in all of them
-std::vector<Motion> match_views(const Frame& A, Frame& B) {
-    std::vector<Motion> all;
+// The same part of the same Buddy, in the same view, in the frame before; null: it was not there
+const HdBuddy* buddy_before(const Frame& A, const Frame& B, const Prim& now) {
+    const HdBuddy& part = B.buddies[now.color];
+    for (const Prim& then : A.prims) {
+        if (then.kind != K_BUDDY || then.w - A.ox != now.w - B.ox || then.h - A.oy != now.h - B.oy) continue;
+        const HdBuddy& one = A.buddies[then.color];
+        if (one.unit == part.unit && one.part == part.part) return &one;
+    }
+    return nullptr;
+}
+
+// The parts of Buddies in all views, and those of them that were in the frame before
+struct BuddiesFound { size_t drawn = 0, found = 0; };
+BuddiesFound match_buddies(const Frame& A, const Frame& B) {
+    BuddiesFound buddies;
+    for (const Prim& one : B.prims) {
+        if (one.kind != K_BUDDY) continue;
+        buddies.drawn++;
+        if (buddy_before(A, B, one)) buddies.found++;
+    }
+    return buddies;
+}
+
+// The ground in all views: how many squares are on the screen, and how those moved that were found in the frame before
+struct GroundFound {
+    size_t on_screen = 0;
+    std::vector<Motion> motions;
+};
+
+// The views of the previous frame, by their place on the screen
+GroundFound match_views(const Frame& A, Frame& B) {
+    GroundFound ground;
     for (Extra& b : B.extras) {
         if (!b.back) continue;
         b.match = -1;
+        if (!b.cam.strip) ground.on_screen += squares_on_screen(B, b);
         for (size_t i = 0; i < A.extras.size(); i++) {
             const Extra& a = A.extras[i];
             if (!a.back || a.cam.strip != b.cam.strip || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
             const std::vector<Motion> motions = ground_motions(A, B, a, b);
             if (is_another_place(motions)) break;
             b.match = (int)i;
-            if (!b.cam.strip) all.insert(all.end(), motions.begin(), motions.end());
+            if (!b.cam.strip) ground.motions.insert(ground.motions.end(), motions.begin(), motions.end());
             break;
         }
     }
-    return all;
+    return ground;
 }
 
 // newest frame -> previous frame, in three passes:
@@ -393,8 +430,8 @@ void match() {
         ncand++;
         if (std::fabs(dx) < 0.5f && std::fabs(dy) < 0.5f) nstill++;
     }
-    const std::vector<Motion> ground = match_views(s_prev, s_cur);
-    for (const Motion& motion : ground) {
+    const GroundFound ground = match_views(s_prev, s_cur);
+    for (const Motion& motion : ground.motions) {
         ncand++;
         if (std::fabs(motion.dx) < 0.5f && std::fabs(motion.dy) < 0.5f) nstill++;
     }
@@ -415,8 +452,10 @@ void match() {
         all_dx.push_back(dx); all_dy.push_back(dy);
         anchors.push_back({rb, rank_a[i]});
     }
-    for (const Motion& motion : ground) {
+    size_t squares_found = 0;
+    for (const Motion& motion : ground.motions) {
         if (is_cut(motion.dx, motion.dy)) continue;
+        squares_found++;
         const int c = cell(motion.x, motion.y);
         fdx[c] += motion.dx; fdy[c] += motion.dy; fn[c] += 1;
         all_dx.push_back(motion.dx); all_dy.push_back(motion.dy);
@@ -691,7 +730,10 @@ void match() {
         b.inherit = true;
         b.how = 4;
     }
-    s_matched = ob.empty() ? 0 : (float)matched / ob.size();
+    // The ground is most of the picture: a frame whose few other things are new is still the same place
+    const BuddiesFound buddies = match_buddies(s_prev, s_cur);
+    const size_t on_screen = ob.size() + ground.on_screen + buddies.drawn;
+    s_matched = on_screen ? (float)((size_t)matched + squares_found + buddies.found) / (float)on_screen : 0;
     displacements(s_prev, s_cur);
     rigid_parts(B, ob); // 5.
 
@@ -913,14 +955,9 @@ void draw(const Frame& A, const Frame& B, float t) {
             }
         }
         switch (b.kind) {
-        case K_BUDDY: { // the same part of the same one, in the same view, then
+        case K_BUDDY: {
             const HdBuddy& now = B.buddies[b.color];
-            const HdBuddy* then = nullptr;
-            for (const Prim& q : A.prims) {
-                if (q.kind != K_BUDDY || q.w - A.ox != b.w - B.ox || q.h - A.oy != b.h - B.oy) continue;
-                const HdBuddy& o = A.buddies[q.color];
-                if (o.unit == now.unit && o.part == now.part) { then = &o; break; }
-            }
+            const HdBuddy* then = buddy_before(A, B, b);
             const HdBuddy mid = then ? hd_buddy_between(*then, now, t) : now;
             g_renderer->hd_buddy(mid, (float)(b.w + dx), (float)(b.h + dy), st);
             break;

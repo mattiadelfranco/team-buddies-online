@@ -21,7 +21,6 @@ const u32 ROUTINE_SHOOT = ra(0x80077E74u);        // (a thing): with the weapon 
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (a place): the ground's height there
 const u32 ROUTINE_MOVE_SOUND = ra(0x8003E494u);   // (a sound, a place): it is heard from there
 const u32 ROUTINE_STOP_SHOOTING = ra(0x800F4DDCu); // (a vehicle, its gunner): `stop_shooting`
-const u32 ROUTINE_CAUGHT = ra(0x80102EC8u);        // (the boss): -> whom it has caught, 0 no one
 
 constexpr s32 ROUND = 4096, HALF_ROUND = ROUND / 2;
 
@@ -52,7 +51,7 @@ void suck_in_sheep(CPU* c, u32 the_vehicle) {
 // The boss shoots with its third weapon whenever that is ready, and with the others too.
 // out: false when it does not shoot at all, with someone caught or after someone who is kept on their spot
 bool boss_shoots(CPU* c, u32 the_vehicle) {
-    if (call_game(c, ROUTINE_CAUGHT, the_vehicle)) return false;
+    if (boss::caught(the_vehicle)) return false;
     const u32 driver = vehicle::driver(the_vehicle), goal = driver ? unit::goal_unit(driver) : 0;
     if (goal && (unit::body_flags(goal) & unit::PLANTED)) return false;
     const u32 its_weapon = mem_read32(BOSS_WEAPON_AT);

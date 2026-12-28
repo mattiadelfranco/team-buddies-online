@@ -68,7 +68,7 @@ void throw_blow(CPU* c, u32 one, u32 bone, u32 its_part) {
 }
 
 // ENG 8005D0B0 (unit) -> which move it strikes with (activity), its two hands in turn
-bool unit_strike(CPU* c) {
+u32 unit_strike(CPU* c) {
     const u32 buddy = c->r[4];
     if (is_late_for_next_blow(buddy)) unit::next_blow.set(buddy, 0);
     if (moveset::clips(unit_type::moves(unit::type(buddy)), moveset::KICK) < 2) unit::next_blow.set(buddy, 0);
@@ -78,12 +78,11 @@ bool unit_strike(CPU* c) {
     say(c, buddy, STRIKING_VOICE);
     unit::next_blow.set(buddy, unit::next_blow(buddy) ^ 1);
     note_time_of_blow(buddy);
-    c->r[2] = move;
-    return true;
+    return move;
 }
 
 // ENG 800627E0 (a unit of the teams) -> which move it strikes with (activity): two blows with its hands, then a kick
-bool unit_strike_in_turn(CPU* c) {
+u32 unit_strike_in_turn(CPU* c) {
     const u32 buddy = c->r[4];
     if (begins_again(buddy)) unit::next_blow.set(buddy, 0);
     const Blow now = blow_of(unit::next_blow(buddy));
@@ -102,6 +101,5 @@ bool unit_strike_in_turn(CPU* c) {
     }
     unit::next_blow.set(buddy, (u16)(unit::next_blow(buddy) + 1));
     note_time_of_blow(buddy);
-    c->r[2] = now.move;
-    return true;
+    return now.move;
 }

@@ -19,7 +19,7 @@ so that it plays those steps a second time; they are compared with side a's, whi
 --snapshot-file tries it between two runs: side a writes its snapshot of STEP to a file and plays on, side b, another
 run of the same battle, puts that file back at its own step AT; b's steps from there are compared with a's from STEP.
 --rollback tries what an online battle does when the others' pads come late (runtime/battle_replay.h): before every step,
-side b goes back STEPS steps (8 at most) and plays their rules again unseen; side a never does.
+side b goes back STEPS steps (16 at most) and plays their rules again unseen; side a never does.
 A few places hold when something happened, not what the rules worked out (the libraries' counters and drawing lists in
 the main program, a few words of SYS, what old calls left under the stack pointer): they are left out, and --skip leaves out more (hex addresses, the end excluded).
 --no-drawing leaves out what only the game's drawing uses. The port's own code (runtime/ours.cpp) does not draw what the

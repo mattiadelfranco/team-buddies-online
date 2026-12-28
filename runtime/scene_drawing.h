@@ -44,7 +44,7 @@ struct Pictured {
     bool is_half_seen = false;                 // where a colour of the palette says so what is there shows, mixed as the page says
 };
 
-// One of the port's own models, by its number (hd_arm_of)
+// One of the port's own models
 struct PortModel { Who who; Place place; int number; Tint tint; };
 
 // A Buddy with what it holds and wears: they go into one another, so what is before what is worked out for all of them (hd_order.h)
@@ -62,7 +62,7 @@ public:
     // A model with a picture of its own (hd_textured.h), which hides what is behind it. It has to outlive the drawing.
     void solid(const Who& who, const Place& place, const HdSolid& model) { solids_.push_back({who, place, &model}); }
     // One of the port's own models, by its number (hd_arm_of); it hides what is behind it
-    void port_model(const PortModel& model) { port_models_.push_back(model); }
+    void port_model(const Who& who, const Place& place, int number, const Tint& tint) { port_models_.push_back({who, place, number, tint}); }
     // It hides what is behind it
     void buddy(Buddy buddy) { buddies_.push_back(std::move(buddy)); }
     // What lies on the ground, a shadow or a mark: over the ground and what was laid there before it, under all that stands

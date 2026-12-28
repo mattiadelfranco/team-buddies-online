@@ -64,7 +64,7 @@ void load_with_battle(u32 type) {
 }  // namespace
 
 // GAME 800E2BB8 (-> BUDDIES.BIN): before a battle, makes the numbers of the types of unit it can have
-bool unit_types_make(CPU* c) {
+void unit_types_make(CPU* c) {
     const u32 file = c->r[4], rows = file + 4;
     for (u32 type = 0; type < TYPE_COUNT; type++) mem_write32(UNIT_TYPES + 4 * type, 0);
     forget_placed_units(c);
@@ -75,19 +75,17 @@ bool unit_types_make(CPU* c) {
     for (u32 i = 0; i < count; i++) mem_write32(UNIT_TYPES + 4 * types[i], memory + i * unit_type::SIZE);
     mem_write32(ROWS_ON_DISC, mem_read32(file));
     for (u32 type : types) call_game(c, ROUTINE_NUMBERS_OF_TYPE, type, rows + type * unit_row::SIZE);
-    return true;
 }
 
 // GAME 800E3EE4 (): the models and the minds of these types are loaded with the battle
-bool unit_types_choose_models(CPU* c) {
+void unit_types_choose_models(CPU* c) {
     for (u32 type : types_of_battle(c)) load_with_battle(type);
-    return true;
 }
 
 // GAME 800E32D8 (unit_type, a unit of it): the first unit made of a type tells how big its body is
-bool unit_type_measure(CPU* c) {
+void unit_type_measure(CPU* c) {
     const u32 type = c->r[4], one = c->r[5], its_body = one + unit::BODY;
-    if (unit_type::body_shape(type) != body::NONE) return true;
+    if (unit_type::body_shape(type) != body::NONE) return;
     const u32 shape = body::shape(its_body);
     const s16 middle = position::y(its_body + body::OFFSET);
     unit_type::body_shape.set(type, shape);
@@ -101,5 +99,4 @@ bool unit_type_measure(CPU* c) {
     } else if (shape == body::NONE) {
         for (u32 i = 0; i < 4; i++) unit_type::body_size.set(type, i, 0);
     }
-    return true;
 }
