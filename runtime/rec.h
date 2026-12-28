@@ -426,7 +426,26 @@ REC_API u32 ai_go_finish(CPU* c);
 REC_API void ai_go_destroy(CPU* c);
 
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
-// its routines:
+// (recomp/weapons.inc, runtime/weapons_*.cpp)
+namespace weapons {
+REC_API u32 take_place(CPU* c);
+REC_API void give_place_back(CPU* c);
+REC_API u32 make_unused(CPU* c);
+REC_API u32 make(CPU* c);
+REC_API void end(CPU* c);
+REC_API void leave_battle(CPU* c);
+REC_API void set_owner(CPU* c);
+REC_API u32 number(CPU* c);
+REC_API u32 shot_speed(CPU* c);
+REC_API u32 become(CPU* c);
+REC_API void find_barrels(CPU* c);
+REC_API void find_barrels_of_boss(CPU* c);
+REC_API void find_palms(CPU* c);
+REC_API u32 safe_distance(CPU* c);
+REC_API void forget(CPU* c);
+REC_API void take_hold(CPU* c);
+REC_API u32 seconds_left(CPU* c);
+}
 
 // OURS_VEHICLES: what a vehicle does, driven or empty
 // its routines:

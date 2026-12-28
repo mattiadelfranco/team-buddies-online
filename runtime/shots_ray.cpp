@@ -40,9 +40,6 @@ u32 number_of(u32 the_shot) { return shot_type::number(shot::type(the_shot)) & 0
 void hit(CPU* c, u32 one, u32 the_shot) { call_method(c, thing::routines(one), IS_HIT, one, the_shot); }
 void show(CPU* c, u32 which, u32 place_at) { call_game(c, ROUTINE_SHOW, which, place_at, 0); }
 
-void copy_place(u32 to, u32 from) {
-    for (u32 word = 0; word < PLACE_BYTES; word += 4) mem_write32(to + word, mem_read32(from + word));
-}
 
 void show_bolt(CPU* c, u32 from, u32 to, u32 width, u32 look, u32 unknown = 0) {
     const u32 effect = call_game(c, ROUTINE_NEW_SPARK);
