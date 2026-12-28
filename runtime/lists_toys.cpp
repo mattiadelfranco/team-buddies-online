@@ -108,7 +108,45 @@ bool is_told(u32 the_toy) {
     return row != HEART && row != AMMUNITION;
 }
 
+// The file of toys: how many there are, then a row for each
+namespace toy_file {
+inline constexpr Field<u32> count{0};
+inline constexpr u32 ROWS = 4;
+}
+namespace toy_row {
+inline constexpr u32 SIZE = 12;
+inline constexpr Field<u32> kind{0}, number{4};    // as a toy's
+inline constexpr Field<u16> picture{8};
+}
+
+void toy_from_row(u32 the_toy, u32 number, u32 row) {
+    constexpr u32 NOT_ONE = 2;                     // what the file has where a power-up has no number
+    const u32 kind = toy_row::kind(row), of_kind = toy_row::number(row);
+    toy::row.set(the_toy, number);
+    toy::kind.set(the_toy, kind);
+    toy::number.set(the_toy, kind == toy::POWERUP && of_kind == NOT_ONE ? 0 : of_kind);
+    toy::picture.set(the_toy, toy_row::picture(row));
+    toy::name.set(the_toy, 0);
+    toy::name_shown.set(the_toy, 0);
+}
+
 } // namespace
+
+// ENG 80073FE4 (-> the file of toys): the table of toys is made from it, a weapon set's among them
+void toys_read(CPU* c) {
+    const u32 file = c->r[4];
+    weapon_set_toys(c);
+    const u32 count = toy_file::count(file);
+    c->r[6] = 0;                                   // the memory gets no name
+    const u32 toys = call_game(c, ROUTINE_TAKE_MEMORY, count * toy::SIZE, FIRST_END);
+    mem_write32(TOYS, toys);
+    for (u32 number = 0; number < count; number++)
+        toy_from_row(toys + number * toy::SIZE, number, file + toy_file::ROWS + number * toy_row::SIZE);
+    mem_write32(TOY_COUNT, count);
+}
+
+// ENG 8007409C (toy::row) -> the toy
+u32 toy_numbered(CPU* c) { return toy_at((u16)c->r[4]); }
 
 // ENG 800740BC (): the icons of the power-ups, whose pictures come after nine others
 void toys_choose_icons(CPU*) {

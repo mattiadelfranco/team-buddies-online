@@ -218,7 +218,7 @@ bool step(CPU* c, u32 one) {
         fall(c, one);
         if (has(one, scenery::FALLS)) at_rest = false;
     }
-    if (has(one, scenery::NOT_THERE)) return at_rest;
+    if (has(one, scenery::GRAVESTONE)) return at_rest;
 
     shots::call_game(c, ROUTINE_WARM_STEP, one);
     if (shots::call_game(c, ROUTINE_FLASH_STEP, one)) at_rest = false;
@@ -247,12 +247,12 @@ bool step(CPU* c, u32 one) {
     return at_rest && thing::warmth(one) == (s32)mem_read32(TEMPERATURE) * A_DEGREE;
 }
 
-// What hangs in the air, as the ground under it was dug away, begins to fall. A few things are looked at in each step
+// What hangs in the air, as the ground under it was dug away, begins to fall. A few things are looked at in each step;
+// the round goes over the places of the gravestones too, and passes over them
 void look_for_hanging(CPU* c) {
     constexpr u32 A_STEP = 4;
-    constexpr u32 SPARE_PLACES = 10;                 // after the last there are places never used, that the round goes over too
     for (u32 i = 0; i < A_STEP; i++) {
-        const u32 all = count(), next = mem_read32(LOOKED_AT) + 1, which = next < all + SPARE_PLACES ? next : 0;
+        const u32 all = count(), next = mem_read32(LOOKED_AT) + 1, which = next < all + scenery::GRAVESTONES ? next : 0;
         mem_write32(LOOKED_AT, which);
         if (which >= all) continue;
         const u32 one = at_place(which);

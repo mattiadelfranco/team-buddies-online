@@ -96,7 +96,7 @@ enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
     OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
-    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_SCENERY = 1 << 17
+    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
@@ -852,12 +852,25 @@ REC_API bool battle_step(CPU* c);
 REC_API bool battle_shuffle(CPU* c);
 REC_API bool battle_chatter(CPU* c);
 REC_API bool battle_last_meeting(CPU* c);
-REC_API bool battle_toy_out(CPU* c);         // battle_toy_out.cpp
+REC_API bool battle_toy_out(CPU* c);         // battle_toy_out.cpp, and the next
+REC_API void battle_hidden_toys_out(CPU* c);
 REC_API bool battle_load(CPU* c);            // battle_load.cpp
 REC_API bool battle_place_vehicles(CPU* c);  // placed_tank.cpp
 REC_API bool view_big_word(CPU* c);          // big_word.cpp
 REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
 REC_API bool battle_ball_in_goal(CPU* c);
+
+namespace items {                            // battle_items.cpp
+REC_API void prepare(CPU* c);
+REC_API u32 lay_out_list(CPU* c);
+REC_API void lay_down_the_levels(CPU* c);
+REC_API u32 put(CPU* c);
+REC_API void end(CPU* c);
+REC_API void hit(CPU* c);
+REC_API void step_all(CPU* c);
+REC_API u32 nearest_between(CPU* c);
+REC_API u32 nearest_of_sorts(CPU* c);
+}
 
 // OURS_PHYSICS: what moves and hits what, and how it bounces
 // its routines (recomp/physics.inc, runtime/physics_*.cpp):
@@ -917,6 +930,29 @@ REC_API u32 thing_on_line(CPU* c);
 REC_API u32 first_on_way(CPU* c);
 REC_API void ground_ends_on_way(CPU* c);
 REC_API u32 thing_in_sight(CPU* c);
+}
+
+// OURS_GROUND: the ground, a net of squares: how it leans, of what kind it is, what explosions do to it and what moves on it, and
+// the sums with angles that all the battle uses. Its routines (recomp/ground.inc, runtime/ground_*.cpp):
+namespace terrain {
+REC_API void direction_at(CPU* c);
+REC_API u32 is_too_steep(CPU* c);
+REC_API u32 kind_of_ground(CPU* c);
+REC_API void keep_on_map(CPU* c);
+REC_API void set_part_in_use(CPU* c);
+REC_API void place_beside(CPU* c);
+REC_API u32 part_of_level_at(CPU* c);
+REC_API u32 nearest_scenery(CPU* c);
+REC_API void keep_square(CPU* c);
+REC_API void make_crater(CPU* c);
+REC_API void step_moving_squares(CPU* c);
+REC_API void colour_pad(CPU* c);
+REC_API void step_lava(CPU* c);
+REC_API void drop_gravestone(CPU* c);
+REC_API u32 matrix_of_angles(CPU* c);
+REC_API u32 matrix_of_angles_y_last(CPU* c);
+REC_API void stretch_matrix(CPU* c);
+REC_API void take_away_along(CPU* c);
 }
 
 // OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, runtime/tutorial_*.cpp)
@@ -1039,6 +1075,8 @@ REC_API void set_touched(CPU* c);
 REC_API u32 thing_begin(CPU* c);
 REC_API void thing_end(CPU* c);
 REC_API void thing_leaves(CPU* c);
+REC_API void toys_read(CPU* c);
+REC_API u32 toy_numbered(CPU* c);
 REC_API void toys_choose_icons(CPU* c);
 REC_API void toys_share_icons(CPU* c);
 REC_API void toys_read_names(CPU* c);
@@ -1105,6 +1143,7 @@ REC_API void push_off(CPU* c);
 // OURS_TYPES: the types of the vehicles, weapons and shots a battle needs, made ready as it is loaded
 // its routines (recomp/types.inc, runtime/types_*.cpp):
 namespace types {
+REC_API u32 find_vehicle_type(CPU* c);
 REC_API void list_vehicles(CPU* c);
 REC_API void list_weapons(CPU* c);
 REC_API void list_shots(CPU* c);
@@ -1116,7 +1155,9 @@ REC_API void find_propellers(CPU* c);
 REC_API void set_weapon_colours(CPU* c);
 REC_API void set_weapon_moves(CPU* c);
 REC_API void begin_vehicle_list(CPU* c);
-REC_API void end_vehicle_list(CPU* c);
+REC_API void begin_weapon_list(CPU* c);
+REC_API void begin_shot_list(CPU* c);
+REC_API void end_list(CPU* c);
 REC_API void weapons_list(CPU* c);
 REC_API void weapons_memory(CPU* c);
 REC_API void shots_list(CPU* c);

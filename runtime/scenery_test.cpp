@@ -77,7 +77,7 @@ void a_siren(RoutineCase& test, u32 its_team) {
 // Any thing of the scenery that is there, in any state: hurt, bent, falling, in a colour, some of them a base, a beacon ...
 u32 a_thing(RoutineCase& test) {
     const u32 one = one_where(test, all_scenery(), [](u32 it) {
-        return scenery::type(it) && !has(it, scenery::NOT_THERE) && watcher::number(it) != watcher::NO_NUMBER;
+        return scenery::type(it) && !has(it, scenery::GRAVESTONE) && watcher::number(it) != watcher::NO_NUMBER;
     });
     if (!one) return 0;
     constexpr u32 ANY_OF_THESE[] = {scenery::LEANS_ALONG_X, scenery::LEANS_ALONG_Z, scenery::FALLS, scenery::STIFF, scenery::BLINKS,
@@ -213,7 +213,7 @@ void thing_to_measure(RoutineCase& test) {
     const u32 one = one_where(test, all_scenery(), [](u32 it) { return scenery::type(it) != 0; });
     if (!one) return;
     test.argument(0, one);
-    set(test, scenery::flags, one, scenery::flags(one) ^ (test.chance(30) ? test.pick({scenery::NOT_THERE, scenery::WRECKED, scenery::BODY_OF_PARTS}) : 0));
+    set(test, scenery::flags, one, scenery::flags(one) ^ (test.chance(30) ? test.pick({scenery::GRAVESTONE, scenery::WRECKED, scenery::BODY_OF_PARTS}) : 0));
     if (test.chance(20)) test.set32(setup::tutorial.at(MATCH_SETUP), 1);
 }
 
