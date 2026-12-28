@@ -26,7 +26,8 @@ using shots::write_vector;
 
 const u32 FIRST = ra(0x800BD900u);               // -> the first of the scenery; the others follow it
 const u32 COUNT = ra(0x800C04F4u);               // s16: how many there are
-const u32 HANGAR_AT = ra(0x800BCAD0u);           // -> the battle's hangar, 0 none
+const u32 HANGAR_AT = ra(0x800BCAD0u);           // -> the battle's hangar, 0 none; known once the ground is read
+u32 team_of_hangar(u32 from_the_end);            // -> the team of its units: one of the level's last groups
 const u32 HOLE_COUNT = ra(0x800BCAD4u);          // how many holes its wrecked turrets have left,
 const u32 HOLES = ra(0x800BFF8Cu);               // and where they are, a position each
 constexpr u32 MOST_HOLES = 4;                    // as many as it has turrets

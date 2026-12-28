@@ -20,8 +20,8 @@ namespace {
 const u32 TOYS = ra(0x80117E94u);         // per item a pointer to its record, 0 none: +4 class, +8 index in the class
 const u32 TOY_ITEMS = 18, CLASS_VEHICLE = 1, FIRST_TURRET = 30, TURRETS_END = 46;
 const u32 CRATE_TURN = 24, CRATE_FLAGS = 184;  // its rotation, a 3x3 matrix of s16, 4096 = 1
-const u32 BLACK = 0x80;                     // of the flags; bits 12-20: a hidden crate's item (never with a kit's bit)
-const u32 KIT = 0x200000, KIT_ITEM = 12, KIT_ITEM_BITS = 0x1Fu << KIT_ITEM;   // the item plus 1
+const u32 BLACK = 0x80;                     // of the flags; bits 12-21: a hidden crate's item (never with a kit's bit)
+const u32 KIT = 0x400000, KIT_ITEM = 12, KIT_ITEM_BITS = 0x1Fu << KIT_ITEM;   // the item plus 1
 const u32 UNIT_CONTROL = 768, BY_PLAYER = 1;
 const u32 VEHICLE_TYPE = 424, TYPE_KIND = 296, KIND_TURRET = 8, TURRET_TEAM = 568;
 const u32 UNIT_HOLDS = 572, UNIT_VEHICLE = 808;

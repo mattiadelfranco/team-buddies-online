@@ -57,6 +57,17 @@ void step_small_effects(CPU* c) {
 
 }  // namespace
 
+std::vector<u32> effects_there_are() {
+    std::vector<u32> all;
+    for_each_place(EFFECT_LIST, [&](u32 place) { all.push_back(effect_at(place)); });
+    return all;
+}
+std::vector<u32> small_effects_there_are() {
+    std::vector<u32> all;
+    for_each_place(SMALL_LIST, [&](u32 place) { all.push_back(small_effect_at(place)); });
+    return all;
+}
+
 u32 take_effect(CPU* c) {
     if (game_list::used(EFFECT_LIST) >= effects_most()) return 0;
     const u32 place = call_game(c, ROUTINE_TAKE_PLACE, EFFECT_LIST), effect = effect_at(place);

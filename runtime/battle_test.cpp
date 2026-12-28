@@ -13,6 +13,7 @@ namespace {
 const u32 BALLS = ra(0x80119590u), BALL_LIST = ra(0x80119574u), WAIT = ra(0x8011A374u);
 const u32 RULES = ra(0x8011A384u), RULE_COUNT = ra(0x8011A380u), SENSORS = ra(0x8011A37Cu), SENSOR_COUNT = ra(0x801197BCu);
 const u32 SOUND_ON = ra(0x8004A640u), SOUND_OFF = ra(0x8004A664u);
+const u32 BATTLE_CLOCK = ra(0x800C048Cu);
 constexpr u32 BATTLE_TYPES_BY_GAME = 5;
 
 void any_ball_battle(RoutineCase& test) {
@@ -67,9 +68,18 @@ void rule_with_objects(RoutineCase& test) {
     if (test.chance(30)) set(test, setup::map, MATCH_SETUP, 18);
 }
 
+void messages(RoutineCase& test) {
+    const u32 clock = mem_read32(BATTLE_CLOCK);
+    test.set32(ra(0x800C0498u), test.chance(40) ? 0 : ra(0x800C0454u));           // shown
+    test.set32(ra(0x800C049Cu), test.chance(40) ? 0 : ra(0x8004905Cu));           // and the next: the game only hands them on
+    test.set32(ra(0x800C045Cu), clock - (u32)test.pick({0, 1, 89, 90, 91, 500, -1}));
+}
+
 const RoutineTests battle_tests(OURS_BATTLE, {
     {"battle_ball_step", ra(0x800EAA9Cu), NO_ANSWER, ball_step},
     {"battle_ball_in_goal", ra(0x800ECD10u), NO_ANSWER, ball_in_goal},
+    {"message_begin", ra(0x800A71DCu), NO_ANSWER, messages},
+    {"message_step", ra(0x800B0E0Cu), NO_ANSWER, messages},
 });
 
 const RoutineTests rule_tests(OURS_RULES, {
