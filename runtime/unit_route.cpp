@@ -1,0 +1,87 @@
+// unit_route.cpp - the rewrite's units family: the way a level has laid out for a unit, a round of places it walks to one
+// after the other, and what lies ahead of it.
+#include "game_records.h"
+#include "level_parts.h"
+#include "units.h"
+
+namespace {
+
+const u32 ROUTINE_TUNNEL_BETWEEN = ra(0x80082C28u);  // (x and z of a half square, x and z of another) -> an open tunnel in the box
+                                                     // between them, 0 none
+
+constexpr s32 ONE_SQUARE = 512;                      // map units
+constexpr s32 HALF_SQUARE = ONE_SQUARE / 2;
+constexpr u32 LEFT_BEHIND = 768 * 768;               // the square of how far a first place must be: nearer than this it is passed over
+constexpr s32 ARRIVED = 1024 * 1024;                 // and of how near it must come to one to go on to the next,
+constexpr s32 ARRIVED_IN_VEHICLE = 1536 * 1536;      // which a vehicle cannot do as closely
+constexpr u32 NOTHING_NEARER = ~0u;
+constexpr u32 ROUTINE_ROW = 8;                       // of a table of routines: what is added to the record, then the routine
+
+u32 place_of_route(u32 its_route, u32 number) { return route::points(its_route) + number * route_point::SIZE; }
+
+// On the ground: a route does not say how high
+void put_on_point(CPU* c, u32 point, u32 where_to_write) {
+    position::x.set(where_to_write, (s16)route_point::x(point));
+    position::z.set(where_to_write, (s16)route_point::z(point));
+    position::y.set(where_to_write, (s16)ground_height(c, where_to_write));
+}
+
+bool is_near(u32 buddy, u32 point) {
+    // the port made only x ready for a larger map
+    const s32 off_x = (s16)map_sub16(route_point::x(point), (u32)unit::x(buddy));
+    const s32 off_z = (s16)(route_point::z(point) - unit::z(buddy));
+    return product(off_x, off_x) + product(off_z, off_z) <= (unit::vehicle(buddy) ? ARRIVED_IN_VEHICLE : ARRIVED);
+}
+
+// -> the point that comes after the one it goes to; the route notes in the unit which that is, and which way round it goes
+u32 go_on_to_next(CPU* c, u32 buddy) {
+    const u32 its_route = unit::route(buddy), row = route::routines(its_route) + route::STEP_ROUND * ROUTINE_ROW;
+    c->r[6] = unit::route_way.at(buddy);
+    return call_game(c, mem_read32(row + 4), its_route + (u32)(s16)mem_read16(row), unit::route_place.at(buddy));
+}
+
+// The half square a place is in, counted from the map's corner; towards 0 as the console divides
+u32 half_square(s32 place, s32 half_of_map) { return (u16)((place + half_of_map) / HALF_SQUARE); }
+
+}  // namespace
+
+// ---------------------------------------------------------------- the routines
+// ENG 8005DE30 (unit, -> where to write the place): the point of its route it begins with, the nearest that it is not at
+// already. When it is near to all of them there is none, the place is 0, and the unit notes the number its caller was
+// counting with: the game has set none.
+bool unit_nearest_stop(CPU* c) {
+    const u32 buddy = c->r[4], where_to_write = c->r[5], its_route = unit::route(buddy);
+    u32 chosen = c->r[23], least = NOTHING_NEARER;
+    clear_vector(where_to_write);
+    for (u32 number = 0; number < route::count(its_route); number++) {
+        const u32 point = place_of_route(its_route, number);
+        const s32 off_x = (s16)(unit::x(buddy) - route_point::x(point)), off_z = (s16)(unit::z(buddy) - route_point::z(point));
+        const u32 distance = (u32)(off_x * off_x) + (u32)(off_z * off_z);
+        if (distance >= least || distance <= LEFT_BEHIND) continue;
+        least = distance;
+        chosen = number;
+    }
+    if (least != NOTHING_NEARER) put_on_point(c, place_of_route(its_route, chosen), where_to_write);
+    unit::route_place.set(buddy, (u16)chosen);
+    return true;
+}
+
+// ENG 8005DF68 (unit, -> where to write the place): where its route takes it now: on to the next point once it is near
+bool unit_next_stop(CPU* c) {
+    const u32 buddy = c->r[4], where_to_write = c->r[5];
+    u32 point = place_of_route(unit::route(buddy), unit::route_place(buddy));
+    if (is_near(buddy, point)) point = go_on_to_next(c, buddy);
+    put_on_point(c, point, where_to_write);
+    return true;
+}
+
+// ENG 8005D96C (unit, how far) -> the open tunnel on the way it walks, no further than that, 0 none
+bool unit_tunnel_ahead(CPU* c) {
+    const u32 buddy = c->r[4];
+    const s32 how_far = (s32)c->r[5], x = unit::x(buddy), z = unit::z(buddy);
+    const Flat way = direction_at(unit::walk_angle(buddy));
+    c->r[6] = half_square(x + (product(way.x, how_far) >> 12), (s32)MAP_HX);
+    c->r[7] = half_square(z + (product(way.z, how_far) >> 12), (s32)MAP_HZ);
+    call_game(c, ROUTINE_TUNNEL_BETWEEN, half_square(x, (s32)MAP_HX), half_square(z, (s32)MAP_HZ));
+    return true;
+}
