@@ -24,7 +24,6 @@
     // the zones a unit, a vehicle or a shot is in: the third was written over the registers its caller had saved
     {"GAME", 0x800EC930u, "c->r[2] + c->r[5]", "zone_here_place(c->r[5], c->r[2])"},
     {"ENG", 0x80056934u, "c->r[19] + c->r[2]", "zone_here_place(c->r[19], c->r[2])"},
-    {"ENG", 0x800762A0u, "c->r[3] - 4u", "zone_here_place(c->r[29] + 48u, c->r[5] << 2)"},
     {"GAME", 0x800CBDF0u, "c->r[19] + c->r[2]", "zone_here_place(c->r[19], c->r[2])"},
     {"GAME", 0x800CC1B4u, "c->r[8] + c->r[3]", "zone_here_place(c->r[8], c->r[3])"},
     {"GAME", 0x800EB0ECu, "c->r[19] + c->r[2]", "zone_here_place(c->r[19], c->r[2])"},

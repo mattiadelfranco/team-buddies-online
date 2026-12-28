@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Trial of the HD look: adds what a buddy wears or carries besides weapons (the commando's binoculars, the medic's pump, the
-ninja's sword, the ball that is a bomb) to the file of drawings tools/hd_arms.py packs.
+ninja's sword, the ball that is a bomb, the jet pack, the goggles) to the file of drawings tools/hd_arms.py packs.
 
   hd_worn.py ARMS.bin OUT.bin
 
@@ -110,7 +110,38 @@ def ball():
     return d.parts
 
 
-THINGS = [("binoculars", "62F7DD62", binoculars), ("pump", "7F8DBB61", pump), ("sword", "9EC056F7", sword), ("ball", "995C0AB5", ball)]
+def jet_pack():
+    """Two tanks side by side on the back, up is x: a nozzle at both ends, a green lamp around the foot, a plate between them."""
+    d, up, foot, tall = Drawing(), [1, 0, 0], 114, 219
+    deep, wide, middle = 65, 59, -198
+    for z in (-61, 61):
+        at = [foot, middle, z]
+        tank = lambda rings, color, **how: d.tube(at, up, rings, color, 12, (deep, wide), [0, 1, 0], **how)
+        tank([(8, .86), (22, 1), (tall - 22, 1), (tall - 8, .86)], "#f2c21c")
+        tank([(34, 1.03), (58, 1.03)], BLACK)
+        tank([(40, 1.06), (52, 1.06)], "#58d060", low=.85, ink=False)
+        for end, rim in ((0, 8), (tall - 8, tall)):
+            tank([(end, .66), (rim, .66)], STEEL)
+        for end in (-.8, tall + .8):
+            d.disc(add(at, up, end), up, .5, BLACK, 12, (deep, wide), [0, 1, 0])
+    d.tube([foot + 40, middle + 20, 0], up, [(0, 30), (tall - 80, 30)], BLACK, 4)
+    return d.parts
+
+
+def goggles():
+    """In front of the eyes, up is x and ahead is y: a dark case with two short barrels, a pane in each."""
+    d, ahead, across, middle = Drawing(), [0, 1, 0], [0, 0, 1], [268, 110, 0]
+    d.tube(add(middle, across, -108), across, [(0, 60), (216, 60)], "#6e717c", 4, (1.1, .96), [1, 0, 0])
+    for z in (-55, 55):
+        at = [middle[0], 140, z]
+        d.tube(at, ahead, [(0, 44), (22, 44)], STEEL, 14)
+        d.disc(add(at, ahead, 23), ahead, 34, BLACK, 14)
+        d.disc(add(add(at, ahead, 24.6), [12, 0, -12]), ahead, 9, "#8fc6ee", 8)
+    return d.parts
+
+
+THINGS = [("binoculars", "62F7DD62", binoculars), ("pump", "7F8DBB61", pump), ("sword", "9EC056F7", sword), ("ball", "995C0AB5", ball),
+          ("jet pack", "B670AEDE", jet_pack), ("goggles", "582B0D76", goggles)]
 
 
 def main(arms, out):

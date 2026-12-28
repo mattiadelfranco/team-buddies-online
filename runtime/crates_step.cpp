@@ -30,8 +30,7 @@ const u32 ENG_EXPLOSION = ra(0x80084868u);        // (which one, place, 0)
 const u32 EXPLOSION_OF_CRATE = 10;
 const u32 ENG_BODY_MOVE = ra(0x80080EF4u);        // (body, position): its middle is there now
 const u32 ENG_FORGET_TOUCHED = ra(0x80076954u);   // (thing, other): the thing no longer notes that it touched the other
-const u32 GAME_ORDER_BOX = ra(0x800E4C50u);       // (order, three addresses): 0 when there is no such pile. Called by its
-                                                  // address: the pads of 3 x 3 squares answer for it first (big_pad_shape)
+const u32 GAME_ORDER_BOX = ra(0x800E4C50u);       // (order, three addresses): 0 when there is no such pile
 const u32 GAME_SPECIAL_CRATES_STEP = ra(0x800EAA9Cu);   // (): the step of the crates that carry a mission's thing
 
 const u32 FREED_WITH_THE_REST = 3;                // for METHOD_END, as the game always asks it

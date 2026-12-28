@@ -201,13 +201,9 @@
     {"ENG", 0x8005D9E4u, "16639u", "(MAP_HX + 255u)"},
     {"ENG", 0x8005D9FCu, "16384u", "MAP_HZ"},             // z ahead (z + cos * dist)
     {"ENG", 0x8005DA0Cu, "16639u", "(MAP_HZ + 255u)"},
-    // ENG 800782C4, is the object standing in a zone (80082B88): the same conversion
-    {"ENG", 0x8007835Cu, "16384u", "MAP_HX"},             // x
-    {"ENG", 0x80078368u, "16639u", "(MAP_HX + 255u)"},
-    {"ENG", 0x80078374u, "16384u", "MAP_HZ"},             // z
-    {"ENG", 0x80078380u, "16639u", "(MAP_HZ + 255u)"},
     // ENG 80068A24, a free spot beside an object, three directions: the spot counts only inside the map,
-    // abs(x) <= half the map and abs(z) <= half the map (x is tested first in each pair, z second)
+    // abs(x) <= half the map and abs(z) <= half the map (x is tested first in each pair, z second).
+    // Ours: is_free_of_edges, runtime/species_touch.cpp
     {"ENG", 0x80068E84u, "16385", "(s32)(MAP_HX + 1u)"},
     {"ENG", 0x80068EB0u, "16385", "(s32)(MAP_HZ + 1u)"},
     {"ENG", 0x80068F38u, "16385", "(s32)(MAP_HX + 1u)"},
@@ -244,25 +240,7 @@
     {"ENG", 0x800830D8u, "16256u", "(MAP_HX - 128u)"},   // centre x
     {"ENG", 0x800830F4u, "16256u", "(MAP_HZ - 128u)"},   // centre z
     // --- map size: p-game begin
-    // Crate zone cells (PLD s3, s13): a u16 index = hz*2W + hx; world = (h - W or H)*256 + 128.
-    {"GAME", 0x800E4ACCu, "& 0x7Fu", "% (MAP_W * 2u)"},   // special crate: hx = index % 2W, also in runtime/crates_zones.cpp, middle_of_map_square
-    {"GAME", 0x800E4AD0u, "64u", "MAP_W"},   // x = (hx - W)*256 + 128, also there
-    {"GAME", 0x800E4AE0u, ">> 7", "/ (MAP_W * 2u)"},   // hz = index / 2W, also there
-    {"GAME", 0x800E4AE4u, "64u", "MAP_H"},   // z = (hz - H)*256 + 128, also there
-    {"GAME", 0x800E9DA0u, "& 0x7Fu", "% (MAP_W * 2u)"},   // zone centre: hx = index % 2W
-    {"GAME", 0x800E9DA4u, "64u", "MAP_W"},   // x = (hx - W)*256 + 128
-    {"GAME", 0x800E9DD4u, ">> 7", "/ (MAP_W * 2u)"},   // hz = index / 2W
-    {"GAME", 0x800E9DD8u, "64u", "MAP_H"},   // z = (hz - H)*256 + 128
-    {"GAME", 0x800E9F50u, "& 0x7Fu", "% (MAP_W * 2u)"},   // crate dropped in a zone: hx = index % 2W
-    {"GAME", 0x800E9F54u, "64u", "MAP_W"},   // x = (hx - W)*256 + 128
-    {"GAME", 0x800E9F64u, ">> 7", "/ (MAP_W * 2u)"},   // hz = index / 2W
-    {"GAME", 0x800E9F68u, "64u", "MAP_H"},   // z = (hz - H)*256 + 128
     // World -> half-tile: (x + W*256) / 256, with the +255 of a negative sum.
-    // (the port has its own version of the next four: map_square in runtime/crates_open.cpp must follow a change here)
-    {"GAME", 0x800E6A18u, "16384u", "MAP_HX"},   // crate lands: hx
-    {"GAME", 0x800E6A24u, "16639u", "(MAP_HX + 255u)"},
-    {"GAME", 0x800E6A30u, "16384u", "MAP_HZ"},   // hz
-    {"GAME", 0x800E6A3Cu, "16639u", "(MAP_HZ + 255u)"},
     {"GAME", 0x800EC82Cu, "16384u", "MAP_HX"},   // sensor zones of a position: hx
     {"GAME", 0x800EC838u, "16639u", "(MAP_HX + 255u)"},
     {"GAME", 0x800EC844u, "16384u", "MAP_HZ"},   // hz
@@ -286,24 +264,6 @@
     {"GAME", 0x800EE528u, "16384u", "MAP_HX"},   // nearest crate zone to a half-tile: x
     {"GAME", 0x800EE530u, "0x7Fu", "(MAP_H * 2u - 1u)"},   // z = 256*(2H-1 - hz) - H*256
     {"GAME", 0x800EE53Cu, "16384u", "MAP_HZ"},
-    // Crates stay 256 units inside the map (tick 800E7008, thrown 800E7A4C).
-    // (the port has its own version of the next sixteen: keep_on_map in runtime/crates_move.cpp must follow a change here)
-    {"GAME", 0x800E753Cu, "-16128", "-(s32)(MAP_HX - 256u)"},   // crate x >= -(half - 256)
-    {"GAME", 0x800E7544u, "0xFFFFC100u", "(256u - MAP_HX)"},
-    {"GAME", 0x800E7548u, "16129", "(s32)(MAP_HX - 255u)"},   // crate x <= half - 256
-    {"GAME", 0x800E7550u, "0x3F00u", "(MAP_HX - 256u)"},
-    {"GAME", 0x800E7560u, "-16128", "-(s32)(MAP_HZ - 256u)"},   // crate z >= -(half - 256)
-    {"GAME", 0x800E7568u, "0xFFFFC100u", "(256u - MAP_HZ)"},
-    {"GAME", 0x800E756Cu, "16129", "(s32)(MAP_HZ - 255u)"},   // crate z <= half - 256
-    {"GAME", 0x800E7574u, "0x3F00u", "(MAP_HZ - 256u)"},
-    {"GAME", 0x800E8548u, "-16128", "-(s32)(MAP_HX - 256u)"},   // crate x >= -(half - 256)
-    {"GAME", 0x800E8550u, "0xFFFFC100u", "(256u - MAP_HX)"},
-    {"GAME", 0x800E8554u, "16129", "(s32)(MAP_HX - 255u)"},   // crate x <= half - 256
-    {"GAME", 0x800E855Cu, "0x3F00u", "(MAP_HX - 256u)"},
-    {"GAME", 0x800E856Cu, "-16128", "-(s32)(MAP_HZ - 256u)"},   // crate z >= -(half - 256)
-    {"GAME", 0x800E8574u, "0xFFFFC100u", "(256u - MAP_HZ)"},
-    {"GAME", 0x800E8578u, "16129", "(s32)(MAP_HZ - 255u)"},   // crate z <= half - 256
-    {"GAME", 0x800E8580u, "0x3F00u", "(MAP_HZ - 256u)"},
     // Weapons: a target and two projectiles kept inside the map.
     {"GAME", 0x8010B0E0u, "-16384", "-(s32)(MAP_HX)"},   // target x clamped to the map
     {"GAME", 0x8010B0E8u, "16385", "(s32)(MAP_HX + 1u)"},
@@ -604,14 +564,6 @@
     {"GAME", 0x800E4148u, "c->r[3] - c->r[2]", "map_sub16(c->r[3], c->r[2])"},
     {"GAME", 0x800E4160u, "c->r[2] - c->r[4]", "map_sub16(c->r[2], c->r[4])"},
     {"GAME", 0x800E4164u, "c->r[3] - c->r[5]", "map_sub16(c->r[3], c->r[5])"},
-    {"GAME", 0x800E4D04u, "c->r[8] - c->r[2]", "map_sub16(c->r[8], c->r[2])"},   // also in runtime/crates_step.cpp, distance_squared
-    {"GAME", 0x800E4D24u, "c->r[7] - c->r[2]", "map_sub16(c->r[7], c->r[2])"},   // also there
-    {"GAME", 0x800E4D44u, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},   // also there
-    {"GAME", 0x800E4E4Cu, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},   // also in runtime/crates_read.cpp, ground_distance_squared
-    {"GAME", 0x800E4E6Cu, "c->r[2] - c->r[3]", "map_sub16(c->r[2], c->r[3])"},   // also there
-    {"GAME", 0x800E4E80u, "c->r[5] - c->r[3]", "map_sub16(c->r[5], c->r[3])"},   // also there
-    {"GAME", 0x800E5680u, "c->r[3] - c->r[2]", "map_sub16(c->r[3], c->r[2])"},   // also in runtime/crates_setup.cpp, nearest_scenery
-    {"GAME", 0x800E56A0u, "c->r[5] - c->r[3]", "map_sub16(c->r[5], c->r[3])"},   // also there
     {"GAME", 0x800EE590u, "c->r[5] - c->r[2]", "map_sub16(c->r[5], c->r[2])"},
     {"GAME", 0x800F0424u, "c->r[3] - c->r[2]", "map_sub16(c->r[3], c->r[2])"},
     {"GAME", 0x800F0438u, "c->r[2] - c->r[3]", "map_sub16(c->r[2], c->r[3])"},
@@ -705,6 +657,7 @@
     {"ENG", 0x800650C8u, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},
     {"ENG", 0x800650E8u, "c->r[3] - c->r[2]", "map_sub16(c->r[3], c->r[2])"},
     {"ENG", 0x8006510Cu, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},
+    // ours of the next three: hold_load, runtime/unit_carry.cpp
     {"ENG", 0x8006A20Cu, "c->r[2] - c->r[3]", "map_sub16(c->r[2], c->r[3])"},
     {"ENG", 0x8006A220u, "c->r[3] - c->r[2]", "map_sub16(c->r[3], c->r[2])"},
     {"ENG", 0x8006A234u, "c->r[2] - c->r[3]", "map_sub16(c->r[2], c->r[3])"},
@@ -727,8 +680,6 @@
     {"ENG", 0x80072DB0u, "c->r[8] - c->r[2]", "map_sub16(c->r[8], c->r[2])"},
     {"ENG", 0x80072DD0u, "c->r[7] - c->r[2]", "map_sub16(c->r[7], c->r[2])"},
     {"ENG", 0x80072DF0u, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},
-    {"ENG", 0x800760F4u, "c->r[2] - c->r[3]", "map_sub16(c->r[2], c->r[3])"},
-    {"ENG", 0x8007610Cu, "c->r[2] - c->r[7]", "map_sub16(c->r[2], c->r[7])"},
     {"ENG", 0x8007A3B4u, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},
     {"ENG", 0x8007A3D8u, "c->r[2] - c->r[3]", "map_sub16(c->r[2], c->r[3])"},
     {"ENG", 0x8007A3ECu, "c->r[5] - c->r[3]", "map_sub16(c->r[5], c->r[3])"},
@@ -758,9 +709,6 @@
     {"ENG", 0x800827B4u, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},
     {"ENG", 0x800827C8u, "c->r[2] - c->r[3]", "map_sub16(c->r[2], c->r[3])"},
     {"ENG", 0x800827DCu, "c->r[5] - c->r[2]", "map_sub16(c->r[5], c->r[2])"},
-    {"ENG", 0x800848FCu, "c->r[3] - c->r[5]", "map_sub16(c->r[3], c->r[5])"},
-    {"ENG", 0x80084910u, "c->r[2] - c->r[6]", "map_sub16(c->r[2], c->r[6])"},
-    {"ENG", 0x80084914u, "c->r[3] - c->r[4]", "map_sub16(c->r[3], c->r[4])"},
     {"ENG", 0x8008B044u, "c->r[6] - c->r[2]", "map_sub16(c->r[6], c->r[2])"},
     {"ENG", 0x8008B060u, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},
     {"ENG", 0x80091D20u, "c->r[3] - c->r[2]", "map_sub16(c->r[3], c->r[2])"},

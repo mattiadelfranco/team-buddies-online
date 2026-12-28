@@ -499,8 +499,8 @@ void scenery_and_mesh(RoutineCase& test) {
         }
         if (test.chance(30))
             for (u32 along = 0; along < 3; along++) {
-                set(test, mesh_part::most, part, along, (u32)test.random_between(-3000, 3000));
-                set(test, mesh_part::least, part, along, (u32)test.random_between(-3000, 3000));
+                set(test, mesh_part::low_corner, part, along, (u32)test.random_between(-3000, 3000));
+                set(test, mesh_part::high_corner, part, along, (u32)test.random_between(-3000, 3000));
             }
     }
     test.argument(0, one);
