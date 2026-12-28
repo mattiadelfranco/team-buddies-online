@@ -703,7 +703,7 @@ inline constexpr u32 SIZE = 228, UNIT_PLACES = 6, ALLY_PLACES = 8;
 inline constexpr Field<u32> colour{0};
 inline constexpr Field<u32> build_item{4};        // the item its build boxes have picked (build_hud.cpp)
 inline constexpr Field<u32> captain{8};           // -> the unit the team turns to
-inline constexpr Field<u32> word_12{12};          // all set as a battle starts
+inline constexpr Field<u32> empty_square{12};     // of its pad, where the computer last found a crate missing, ~0 none (ai_pad.cpp)
 inline constexpr Field<u32> lost{16};             // not 0: it is out of the battle
 inline constexpr Field<u32> word_20{20}, word_24{24};   // cleared as a battle starts
 inline constexpr Field<u32> steered{28};          // -> the member its player steers, 0 none
@@ -1128,10 +1128,69 @@ inline constexpr Field<u32> goal{280};            // -> the goal made from it
 
 namespace mind_state { // a state: the ways out of it
 inline constexpr u32 SIZE = 16;
+inline constexpr Field<u16> number{0};
 inline constexpr Field<u16> ways{2};
 inline constexpr Field<u32> orders{4};            // -> u16 for each way
 inline constexpr Field<u32> senses{8};
 inline constexpr Field<u32> next_states{12};
+}
+
+// ------------------------------------------------------------------ the AI's tables as the disc has them
+// Four files, all of 32-bit numbers: how many rows, how much their lists hold together, then all the lists one after the
+// other, then the rows. ai_tables.cpp makes the battle's records from them.
+namespace attitude_file { // the states of one type of mind
+inline constexpr Field<u32> states{0};
+inline constexpr Field<u32> ways{4};              // of all its states together
+inline constexpr u32 LISTS = 8;                   // where the ways begin; the states come after them
+namespace way {
+inline constexpr u32 SIZE = 12;
+inline constexpr Field<u32> sense{0};
+inline constexpr Field<u32> order{4};
+inline constexpr Field<u32> next_state{8};
+}
+namespace state {
+inline constexpr u32 SIZE = 8;
+inline constexpr Field<u32> number{0};
+inline constexpr Field<u32> ways{4};
+}
+}
+namespace percept_file { // the senses, and those that take the place of four of them
+inline constexpr Field<u32> senses{0};
+inline constexpr Field<u32> points{4};            // of the lines of all its senses together
+inline constexpr Field<u32> parts{8};             // and the senses that others put together
+inline constexpr u32 LISTS = 12;
+namespace point { // a place a line goes through
+inline constexpr u32 SIZE = 8;
+inline constexpr Field<u32> answer{0};
+inline constexpr Field<u32> points{4};
+}
+namespace part {
+inline constexpr u32 SIZE = 4;
+inline constexpr Field<u32> sense{0};
+}
+namespace row {
+inline constexpr u32 SIZE = 12;
+inline constexpr Field<u32> question{4};          // the number of what it asks, FIRST_OF_PARTS or more: it puts others together
+inline constexpr u32 FIRST_OF_PARTS = 1000;
+inline constexpr Field<u32> count{8};             // of its points, or of its parts
+}
+}
+namespace action_file { // the orders
+inline constexpr Field<u32> orders{0};
+inline constexpr Field<u32> parts{4};             // of all its orders together
+inline constexpr u32 LISTS = 8;
+namespace part {
+inline constexpr u32 SIZE = 4;
+inline constexpr Field<u32> order{0};
+}
+namespace row {
+inline constexpr u32 SIZE = 24;
+inline constexpr Field<u32> number{0};
+inline constexpr Field<u32> sort{4};
+inline constexpr Field<u32> part_count{8};
+inline constexpr Field<u32> time{12};
+inline constexpr Field<u32> weight{20};
+}
 }
 
 // ------------------------------------------------------------------ a sense
@@ -1144,7 +1203,7 @@ inline constexpr Field<u16> point_count{8};       // the places its line goes th
 inline constexpr Field<u16> part_count{10};       // the senses it puts together
 inline constexpr Field<u32> answers{12};          // -> u32 for each place of the line: the answer...
 inline constexpr Field<u32> points{16};           // ... and what it is worth
-inline constexpr Field<u32> parts{20};            // -> 4 bytes for each part: u16 the number of a sense
+inline constexpr Field<u32> parts{20};            // -> u32 for each part: the number of a sense
 inline constexpr Field<u32> most{24};             // the most points it can give, NOT_KNOWN until they are worked out
 inline constexpr u32 NOT_KNOWN = ~0u;
 }
