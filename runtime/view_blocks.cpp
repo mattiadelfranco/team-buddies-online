@@ -3,6 +3,7 @@
 // that is not the game's own still owes the battle this answer, the same on every machine.
 #include "psx.h"
 #include "region.h"
+#include "teams.h"
 #include "units.h"
 
 namespace {
@@ -41,6 +42,17 @@ void add_to_every_view() {
     if (MAP_BIG) map_vis_union();
 }
 
+void forget_seen_blocks() {
+    for (u32 i = 0; i < WORDS_OF_BLOCKS; i++) mem_write32(word_of(SEEN_BY_ANY_VIEW, i), 0);
+    if (MAP_BIG) map_vis_clear();
+}
+
+// The rules ask for what any view sees where the last view left what it alone saw
+void give_seen_blocks_to_rules() {
+    for (u32 i = 0; i < WORDS_OF_BLOCKS; i++) mem_write32(word_of(SEEN_BY_THIS_VIEW, i), mem_read32(word_of(SEEN_BY_ANY_VIEW, i)));
+    if (MAP_BIG) map_vis_restore();
+}
+
 }  // namespace
 
 // In place of ENG 800A59B8 (where the view lies on the screen, its camera, the view), which draws a view's scene: only
@@ -52,4 +64,19 @@ void view_blocks_only(CPU* c) {
     // a camera that looks past the whole map sees nothing but sky
     if (!sees_any_block()) mem_write16(SKY_PARTS, EVERY_PART);
     add_to_every_view();
+}
+
+// In place of ENG 800A2EF0, which draws a step of the battle and waits for the screen: every view's camera moves as it does
+// there, for the player's stick means what the camera makes of it, and it is found out which blocks are seen
+void picture_for_rules(CPU* c) {
+    const u32 ROUTINE_MOVE_CAMERA = ra(0x800A3360u); // (the part of the screen, its camera, the view)
+    forget_seen_blocks();
+    for (u32 i = 0; i < setup::views(MATCH_SETUP); i++) {
+        const u32 link = view_link_at(i);
+        c->r[6] = view_link::view(link);
+        call_game(c, ROUTINE_MOVE_CAMERA, view_link::picture(link), view_link::camera(link));
+        c->r[6] = view_link::view(link);
+        view_blocks_only(c);
+    }
+    give_seen_blocks_to_rules();
 }

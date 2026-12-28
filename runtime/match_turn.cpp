@@ -4,6 +4,7 @@
 //
 // In a turn the pads are read, the rules of the battle run one step, the picture is drawn, the sounds get their step, and
 // it is seen whether the battle is over.
+#include "match_turn.h"
 #include "psx.h"
 #include "region.h"
 #include "shots.h"
@@ -228,15 +229,28 @@ void leave_when_over(CPU* c) {
     if (results_were_seen(turns)) go_to(LEAVING);
 }
 
+// Called from the match loop, rt_call (cpu.cpp) takes a routine for the loop's next step and has it begin: by the return
+// address, which as in the game is another one while the turn calls its own. As long as this lives
+class InsideTheTurn {
+public:
+    explicit InsideTheTurn(CPU* c) : cpu_(c), before_(c->r[31]) { c->r[31] = ra(0x800A5244u); }
+    ~InsideTheTurn() { cpu_->r[31] = before_; }
+    InsideTheTurn(const InsideTheTurn&) = delete;
+    InsideTheTurn& operator=(const InsideTheTurn&) = delete;
+
+private:
+    CPU* cpu_;
+    u32 before_;
+};
+
+void count_turn() { mem_write32(TURNS, mem_read32(TURNS) + 1); }
+
 }  // namespace
 
 // ENG 800A512C (): one turn -> 0
 void match_turn(CPU* c) {
-    // Called from the match loop, rt_call (cpu.cpp) takes a routine for the loop's next step and has it begin: by the return
-    // address, which as in the game is another one while the turn calls its own
-    const u32 INSIDE_THE_TURN = ra(0x800A5244u), match_loop = c->r[31];
-    c->r[31] = INSIDE_THE_TURN;
-    mem_write32(TURNS, mem_read32(TURNS) + 1);
+    const InsideTheTurn inside(c);
+    count_turn();
     read_pads(c);
     run_rules(c);
     call_game(c, ROUTINE_PICTURE);
@@ -244,6 +258,26 @@ void match_turn(CPU* c) {
     step_end_music(c);
     call_game(c, ROUTINE_SOUNDS);
     leave_when_over(c);
-    c->r[31] = match_loop;
     c->r[2] = 0;
+}
+
+// ---------------------------------------------------------------- a turn played again (match_turn.h)
+
+GamePads pads_of_turn() {
+    GamePads pads;
+    memcpy(pads.bytes, g_ram + (PAD_ROWS & RAM_MASK), sizeof pads.bytes);
+    return pads;
+}
+
+u32 turns_played() { return mem_read32(TURNS); }
+bool match_is_played() { return mem_read32(MATCH_STATE) == PLAYING && !has_ended(); }
+
+void match_turn_rules(CPU* c, const GamePads& pads) {
+    const InsideTheTurn inside(c);
+    count_turn();
+    memcpy(g_ram + (PAD_ROWS & RAM_MASK), pads.bytes, sizeof pads.bytes);
+    run_rules(c);
+    picture_for_rules(c);
+    sounds_count();
+    leave_when_over(c);
 }
