@@ -24,7 +24,7 @@ inline UnitPlaces placed_unit_places() { return {ra(0x8010E6DCu), NPC_UNITS, PLA
 inline UnitPlaces animal_unit_places() { return {ra(0x8010E6F4u), animals_at(), ANIMAL_BYTES, animals_now()}; }
 // The animals that are made with the battle's code; a battle with more of them has copies of the first (battle_lists.cpp)
 inline UnitPlaces animals_of_game() { return {ra(0x8010E6F4u), ra(0x8010E724u), ANIMAL_BYTES, 8}; }
-inline UnitPlaces return_places() { return {ra(0x8010E70Cu), unit_returns_at(), unit_return::SIZE, unit_return_places()}; }
+inline UnitPlaces return_places() { return {ra(0x8010E70Cu), unit_returns_at(), unit_return::SIZE, unit_returns_most()}; }
 
 // The first unit in use, 0 none
 inline u32 first_of(const UnitPlaces& places) {

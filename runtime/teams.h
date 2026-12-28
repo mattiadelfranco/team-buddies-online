@@ -67,6 +67,12 @@ inline void set_control(CPU* c, u32 one, u32 by) {
     call_game(c, ROUTINE_SET_CONTROL, one, by);
 }
 
+// Port change: the setup has colours for four teams, and the game would take the fifth's from what follows them, the first
+// one's stars. A team the menus did not set up has its colour in its own record (six.cpp)
+inline u32 colour_of_team(u32 number) {
+    return number < TEAMS_BY_GAME ? setup::colours(MATCH_SETUP, number) : team::colour(team_at(number));
+}
+
 // One of a team's lists: the row that holds the units or teams, and where in the record the list of its places is
 struct TeamList {
     Fields<u32> row;

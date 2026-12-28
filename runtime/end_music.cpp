@@ -51,14 +51,8 @@ u32 first_song_of_player() {
 // (a colour) -> the people that has it, 0 to 7, in the order of their voices and songs
 const u32 ROUTINE_PEOPLE_OF_COLOUR = ra(0x8003EBF0u);
 
-// Port change: the setup has colours for four teams, and the game would take the fifth's from what follows them, the first
-// one's stars. A team the menus did not set up has its colour in its own record (six.cpp)
-u32 colour_of(u32 number) {
-    return number < TEAMS_BY_GAME ? setup::colours(MATCH_SETUP, number) : team::colour(team_at(number));
-}
-
 u32 first_song_of_team(CPU* c, u32 number) {
-    return call_game(c, ROUTINE_PEOPLE_OF_COLOUR, colour_of(number)) * SONGS_OF_A_KIND;
+    return call_game(c, ROUTINE_PEOPLE_OF_COLOUR, colour_of_team(number)) * SONGS_OF_A_KIND;
 }
 
 struct Song { SongFileNumber file; u32 number; };
