@@ -776,7 +776,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_ED_OPEN = 880, ID_ED_STOP, ID_ED_UPDATE, ID_ED_BAR, ID_ED_NEW, ID_ED_EMPTY, ID_ED_AI,
     ID_MAPS_ROW = 2000, // + 4 * row: Remove, its confirmation, Play, Edit
     ID_MAPS_SHARE = 30000, // + row
-    ID_WPN_OPEN = 940, ID_WPN_ADD, ID_WPN_FOLDER, ID_WPN_TAB, ID_SET_NEW, ID_SET_CLOSE, ID_SET_SAVE, ID_SET_NAME, ID_SET_TOY_CLOSE,
+    ID_WPN_OPEN = 940, ID_WPN_ADD, ID_WPN_FOLDER, ID_WPN_TAB, ID_SET_NEW, ID_SET_CLOSE, ID_SET_SAVE, ID_SET_NAME, ID_SET_TOY_CLOSE, ID_SET_AS_MAP, ID_SET_PADS,
     ID_WPN_ROW = 40000, // + 4 * row: Edit, Remove, and Remove's two answers
     ID_SET_ROW = 50000, // + 4 * row: the same for the sets
     ID_SET_SLOT = 60000, // + slot: the set editor's twelve
@@ -2560,6 +2560,19 @@ static std::vector<int> set_toys(const ToySet& set) {
     for (const std::string& ref : set.toys) toys.push_back(toy_of_ref(ref));
     return toys;
 }
+// what the crates of this map build with a set: the bigger piles only where its pads hold them, and the map's own toy
+// where the set leaves it to the map
+static const std::vector<int>* big_pad_map(int map) {
+    const auto& maps = room_battles().map_toys;
+    return map >= 0 && map < (int)maps.size() && maps[(size_t)map].own.size() > kSmallToys ? &maps[(size_t)map].own : nullptr;
+}
+static std::vector<int> set_on_map(std::vector<int> toys, int map) {
+    const std::vector<int>* own = big_pad_map(map);
+    if (toys.size() < kSmallToys) return toys;
+    toys.resize(own ? own->size() : kSmallToys, -1);
+    for (size_t i = kSmallToys; i < toys.size(); i++) if (toys[i] < 0) toys[i] = (*own)[i];
+    return toys;
+}
 static const ToySet* set_of_file(const std::wstring& file) {
     for (const ToySet& set : s_sets) if (set.file == file) return &set;
     return nullptr;
@@ -2574,12 +2587,11 @@ static int toys_picked() {
     return s_pick.toys != kToysSet || (set_of_file(s_pick.set) && !map_armed(s_pick.map)) ? s_pick.toys : kToysMap;
 }
 // the set of the battle shown: this player's pick, or what the game says of the host's
-static const std::vector<int>& set_shown() {
-    static std::vector<int> mine;
+static const std::vector<int>& set_shown(int map) {
+    static std::vector<int> shown;
     const ToySet* set = room_picks(s_rv) ? set_of_file(s_pick.set) : nullptr;
-    if (!set) return room_battles().set_toys;
-    mine = set_toys(*set);
-    return mine;
+    shown = set_on_map(set ? set_toys(*set) : room_battles().set_toys, map);
+    return shown;
 }
 static std::wstring set_shown_name() {
     const ToySet* set = room_picks(s_rv) ? set_of_file(s_pick.set) : nullptr;
@@ -2631,7 +2643,7 @@ static void toys_known() {
 // the toys of a choice (kToysMap: the map's own), each pile's from normal crates, then from mega ones; empty: not told
 static const std::vector<int>& toys_of(int choice, int map) {
     static const std::vector<int> none;
-    if (choice == kToysSet) return set_shown();
+    if (choice == kToysSet) return set_shown(map);
     const BattleCatalog& c = room_battles();
     if (choice == kToysMap) {
         if (map < 0 || map >= (int)c.map_toys.size()) return none;
@@ -2713,14 +2725,18 @@ static ToySet s_set_edit;
 static float s_toys_scroll;
 static int s_set_slot = -1;      // the pile whose toy is being chosen: 2 * the pile, + 1 with a mega crate
 static float s_set_scroll;
+static int s_set_pads;            // the piles shown: 0 those of any pad, 1 those only a pad of 3 x 3 squares holds
 struct Pile { int wide, high, deep; const wchar_t* name; int only; };   // only: the kind of toy its red crates must build, 0 any
-static const Pile kPiles[6] = {
+static const Pile kPiles[12] = {
     {1, 1, 1, N_(L"1 crate"), 2}, {2, 1, 1, N_(L"2 side by side"), 0}, {1, 2, 1, N_(L"2 stacked"), 3},
-    {2, 1, 2, N_(L"4 in a square"), 0}, {2, 2, 1, N_(L"4 as a wall"), 3}, {2, 2, 2, N_(L"8, a full cube"), 0}};
+    {2, 1, 2, N_(L"4 in a square"), 0}, {2, 2, 1, N_(L"4 as a wall"), 3}, {2, 2, 2, N_(L"8, a full cube"), 0},
+    {3, 1, 1, N_(L"3 side by side"), 0}, {3, 2, 1, N_(L"6 as a wall"), 0}, {3, 1, 2, N_(L"6 flat"), 0},
+    {3, 2, 2, N_(L"12, two layers"), 0}, {3, 1, 3, N_(L"9 flat"), 0}, {3, 2, 3, N_(L"18, two layers"), 0}};
 
 static void set_open(const ToySet& set) {
     s_set_edit = set;
     s_set_slot = -1;
+    s_set_pads = 0;
     s_set_open = true;
     ui::in.pressed = ui::in.released = false;   // the click that opened it is not one on what is under it now
     ui::close_popup();
@@ -2730,7 +2746,7 @@ static void set_open_new(const std::vector<int>& from) {   // starting from what
     ToySet set;
     for (int n = 1; set.name.empty() || std::any_of(s_sets.begin(), s_sets.end(), [&](const ToySet& o) { return o.name == set.name; }); n++)
         set.name = plat::to_utf8(T(L"My set")) + (n > 1 ? " " + std::to_string(n) : "");
-    for (size_t i = 0; i < 12; i++) {
+    for (size_t i = 0; i < set.toys.size(); i++) {
         const int toy = i < from.size() ? from[i] : -1;
         set.toys[i] = toy >= kOwnToy && toy < kSetToy ? s_own_toys[(size_t)(toy - kOwnToy)].ref : std::to_string(toy);
     }
@@ -2750,7 +2766,7 @@ static int set_new_weapons(const ToySet& set) {
     return (int)fresh.size();
 }
 static void pile_draw(const Pile& p, Rc r) {   // its crates, the ones behind up and to the right
-    const float s = 15, back = 6;
+    const float s = p.wide == 3 ? 12 : 15, back = p.wide == 3 ? 5 : 6;
     const float w = p.wide * s + (p.deep - 1) * back, h = p.high * s + (p.deep - 1) * back;
     for (int z = p.deep - 1; z >= 0; z--)
         for (int y = 0; y < p.high; y++)
@@ -2789,12 +2805,25 @@ static void set_toy_draw(Rc p) {
     const float gap = 8, tw = (view.w - (across - 1) * gap) / across, th = 50;
     float total = 0;
     for (const Group& g : groups) if (!g.toys.empty()) total += 30 + (float)((g.toys.size() + across - 1) / across) * (th + gap) + 6;
+    if (s_set_slot >= (int)kSmallToys) total += th + 14;
     if (hovered(view)) s_set_scroll -= in.wheel * 60;
     s_set_scroll = std::clamp(s_set_scroll, 0.0f, std::max(0.0f, total - view.h));
     const int now = toy_of_ref(s_set_edit.toys[(size_t)s_set_slot]);
     float y = view.y - s_set_scroll;
     int chosen = -1;
+    const bool may_leave = s_set_slot >= (int)kSmallToys;   // to the map, which has toys of its own for these piles
     push_clip(view);
+    if (may_leave) {
+        const Rc t = {view.x, y, view.w, th};
+        const bool sel = s_set_edit.toys[(size_t)s_set_slot] == kAsTheMap;
+        fill(t, sel ? col::on : col::surface_high, 12);
+        state_layer(t, ID_SET_AS_MAP, col::on_surface, 12);
+        text(T(L"As on the map"), {t.x + 14, t.y, 160, t.h}, F_LABEL, sel ? col::on_secondary_container : col::on_surface);
+        text_fit(T(L"The pile builds what the map's author chose."), {t.x + 180, t.y + (th - 20) / 2, t.w - 194, 20}, F_BODY_SMALL, sel ? col::on_secondary_container : col::on_surface_variant);
+        if (view.in(in.mx, in.my) && clicked(ID_SET_AS_MAP, t)) { s_set_edit.toys[(size_t)s_set_slot] = kAsTheMap; s_set_slot = -1; request_frame(); }
+        y += th + 14;
+    }
+    if (s_set_slot < 0) { pop_clip(); return; }
     for (const Group& g : groups) {
         if (g.toys.empty()) continue;
         text(T(g.name), {view.x + 4, y, view.w, 24}, F_HEAD, col::on_surface);
@@ -2834,29 +2863,36 @@ static void set_draw() {
     const Rc field = {p.x + 88, p.y + 56, 300, 38};
     look::field(field, true);
     text(plat::from_utf8(s_set_edit.name) + L"|", {field.x + 12, field.y, field.w - 24, field.h}, F_BODY, col::on_surface);
-    const float left = p.x + 28, first = left + 172, half = (p.r() - 28 - first - 10) / 2, top = p.y + 106, rows = p.b() - 70 - (top + 24), rh = std::min(64.0f, rows / 6);
+    const std::vector<std::wstring> pads = {T(L"Every pad"), T(L"3 x 3 pads")};
+    const float pads_w = segmented_width(pads);
+    segmented(ID_SET_PADS, {p.r() - 28 - pads_w, p.y + 57, pads_w, 36}, pads, s_set_pads);
+    const float left = p.x + 28, first = left + 172, half = (p.r() - 28 - first - 10) / 2, top = p.y + 106, rows = p.b() - 92 - (top + 24), rh = std::min(64.0f, rows / 6);
     text(T(L"The pile"), {left, top, 160, 20}, F_LABEL_SMALL, col::on_surface_variant);
     text(T(L"With red crates"), {first, top, half, 20}, F_LABEL_SMALL, col::on_surface_variant);
     text(T(L"With a mega (blue) crate"), {first + half + 10, top, half, 20}, F_LABEL_SMALL, col::on_surface_variant);
     for (int i = 0; i < 6; i++) {
         const float y = top + 24 + i * rh, h = rh - 8;
-        pile_draw(kPiles[i], {left, y, 48, h});
-        text(T(kPiles[i].name), {left + 56, y, 112, h}, F_LABEL, col::on_surface);
+        const int pile = i + 6 * s_set_pads;
+        pile_draw(kPiles[pile], {left, y, 48, h});
+        text(T(kPiles[pile].name), {left + 56, y, 112, h}, F_LABEL, col::on_surface);
         for (int mega = 0; mega < 2; mega++) {
-            const int slot = 2 * i + mega, toy = toy_of_ref(s_set_edit.toys[(size_t)slot]);
+            const int slot = 2 * pile + mega, toy = toy_of_ref(s_set_edit.toys[(size_t)slot]);
+            const bool as_map = s_set_edit.toys[(size_t)slot] == kAsTheMap;
             const Rc b = {first + mega * (half + 10), y, half, h};
             look::field(b, false);
             state_layer(b, ID_SET_SLOT + slot, col::on_surface, 10);
             const Rc pic = {b.x + 6, b.y + 5, h - 10, h - 10};
             fill(pic, mega ? 0xFFB9D6F5 : 0xFFF6CFC4, 8);
             if (toy >= 0) toy_draw(toy, pic.inset(3, 3));
-            else icon(ic::warning, pic, col::error);
+            else icon(as_map ? ic::map : ic::warning, pic, as_map ? col::on_surface_variant : col::error);
             const Rc words = {pic.r() + 8, b.y + (h - 22) / 2, b.r() - pic.r() - 34, 22};
-            text_fit(toy >= 0 ? toy_name(toy) : T(L"Missing: choose another"), words, F_LABEL, toy >= 0 ? col::on_surface : col::error);
+            text_fit(toy >= 0 ? toy_name(toy) : as_map ? T(L"As on the map") : T(L"Missing: choose another"), words, F_LABEL, toy >= 0 ? col::on_surface : as_map ? col::on_surface_variant : col::error);
             icon(ic::chevron, {b.r() - 28, b.y, 20, h}, col::on_surface_variant);
             if (clicked(ID_SET_SLOT + slot, b)) { s_set_slot = slot; s_set_scroll = 0; request_frame(); }
         }
     }
+    text(s_set_pads ? T(L"These piles are only on maps with 3 x 3 pads, which the level editor makes.")
+                    : T(L"These piles are on every map."), {left, p.b() - 86, p.w - 56, 22}, F_BODY_SMALL, col::on_surface_variant);
     text(TF(L"New weapons: {0} of 4", {std::to_wstring(set_new_weapons(s_set_edit))}), {left, p.b() - 58, 260, 42}, F_BODY_SMALL, col::on_surface_variant);
     std::string name = s_set_edit.name;
     while (!name.empty() && name.back() == ' ') name.pop_back();
@@ -2924,7 +2960,7 @@ static void toys_draw() {
             const auto& m = room_battles().map_toys[s_pick.map];
             name += L"  \u00B7  " + (m.own.empty() ? toys_name(m.set) : T(L"this map's own"));
         }
-        const std::vector<int> toys = own ? set_toys(*set) : toys_of(choice, s_pick.map);
+        const std::vector<int> toys = own ? set_on_map(set_toys(*set), s_pick.map) : toys_of(choice, s_pick.map);
         // at its end: a set of the player's to change, one of the game's to make one from
         const std::wstring more = own ? T(L"Edit") : T(L"Copy");
         const float mw = make && !armed ? text_width(more, F_LABEL) + 24 : 0;
@@ -5696,6 +5732,11 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         ui::snapshot(dir + L"launcher_toys_set.png", draw, 2);
         s_set_slot = 2;
         ui::snapshot(dir + L"launcher_toys_set_choose.png", draw, 2);
+        s_set_slot = -1;
+        s_set_pads = 1;
+        ui::snapshot(dir + L"launcher_toys_set_big.png", draw, 2);
+        s_set_slot = 12;
+        ui::snapshot(dir + L"launcher_toys_set_big_choose.png", draw, 2);
         s_set_open = false;
         s_toys_open = false;
         s_page = 8;
