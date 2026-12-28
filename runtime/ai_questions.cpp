@@ -34,7 +34,6 @@ constexpr u32 SPECIAL_CRATE = ra(0x800EA8A8u);      // the battle's special crat
 constexpr u32 MISSING_CRATE = ra(0x80079260u);      // team: where on the pad the next crate goes, -1 no such place
 constexpr u32 BASE_PLACE = ra(0x800E939Cu);         // base, where to write it, which part of it
 constexpr u32 PAD_SPECIAL_CRATE = ra(0x800E9C14u);  // base: 1 if a special crate lies on its pad
-constexpr u32 SCENERY_LEFT = ra(0x80093158u);       // mark: how many things of the scenery with it still stand
 constexpr u32 RANDOM = ra(0x80020984u);             // one of the game's random numbers
 // team, thing: 1 if the thing is of one of the teams against it; for a vehicle its driver counts, for what was built its
 // builder
@@ -99,13 +98,6 @@ u32 health_percent(const Asker& me, u32 of_thing) { return call(me.c, routine::H
 // GAME 800E91B0: the base whose building pad a crate lies on, 0 none
 u32 base_under(const Asker& me, u32 crate) { return call(me.c, routine::BASE_UNDER_CRATE, crate); }
 
-// where a unit measures distances to an enemy or a friend from
-u32 middle_of(u32 buddy) {
-    const u32 its_body = buddy + unit::BODY;
-    const u32 shape = body::shape(its_body);
-    return its_body + (shape == body::BOX || shape == body::PILLAR ? body::FRONT : body::POSITION);
-}
-
 // how near a unit that sneaks is to being invisible, in hundredths of the 120 steps that takes
 u32 hidden_percent(u32 buddy) {
     const s32 LONGEST = 120;
@@ -116,16 +108,6 @@ u32 hidden_percent(u32 buddy) {
 
 const s32 COLDEST = -6400;
 const s32 HOTTEST = 3200;
-
-// how cold a unit is past the point where the cold slows it down, in hundredths; 0 for one that is not
-u32 frozen_percent(u32 buddy) {
-    const u32 slowed_below = mem_read32(COLD_LIMIT) << 6;
-    const u32 a_degree = mem_read32(COLD_SCALE); // how much each degree counts, in 4096ths of the whole
-    const s32 warmth = unit::warmth(buddy) < COLDEST ? COLDEST : unit::warmth(buddy);
-    const s32 past = (s32)((u32)warmth - slowed_below);
-    if (past >= 0) return 0;
-    return (u32)((s32)((u32)past * (a_degree * PERCENT)) >> 12);
-}
 
 // how warm a unit is, in hundredths of the way from the coldest to the hottest
 u32 warmth_percent(u32 buddy) {
@@ -431,7 +413,7 @@ Answer enemy_there(const Asker& me) {
 // GAME 800C9E60
 Answer enemy_distance(const Asker& me) {
     const u32 enemy = mind::enemy(me.mind);
-    return enemy ? distance_squared(middle_of(me.unit()), enemy + unit::POSITION) : Answer::nothing();
+    return enemy ? distance_squared(measured_from(me.unit()), enemy + unit::POSITION) : Answer::nothing();
 }
 
 // GAME 800CAA40
@@ -529,7 +511,7 @@ Answer nearest_enemy_distance(const Asker& me) {
     const u32 enemies = its_team + team::ENEMIES;
     const u32 in_use = its_team + team::ENEMY_LIST;
     const u32 nearest = call(me.c, routine::NEAREST_UNIT_OF, me.unit(), enemies, in_use, ANY_KIND);
-    return nearest ? distance_squared(middle_of(me.unit()), nearest + unit::POSITION) : 0;
+    return nearest ? distance_squared(measured_from(me.unit()), nearest + unit::POSITION) : 0;
 }
 
 // GAME 800CA188
@@ -557,7 +539,7 @@ Answer friend_there(const Asker& me) { return mind::friend_unit(me.mind) != 0; }
 // GAME 800CA970
 Answer friend_distance(const Asker& me) {
     const u32 its_friend = mind::friend_unit(me.mind);
-    return its_friend ? distance_squared(middle_of(me.unit()), its_friend + unit::POSITION) : 0;
+    return its_friend ? distance_squared(measured_from(me.unit()), its_friend + unit::POSITION) : 0;
 }
 
 // GAME 800CA89C
@@ -790,7 +772,7 @@ Answer word_80119C10(const Asker&) { return mem_read32(WORD_80119C10); }
 // GAME 800CC04C (ENG 80093158): how many things of the scenery with this mark still stand
 Answer marked_scenery_left(const Asker& me) {
     const u32 MARK = 0x2000;
-    return call(me.c, routine::SCENERY_LEFT, MARK);
+    return scenery_left(me.c, MARK);
 }
 
 // GAME 800CBA38 (EXE 800209DC): one of the game's random numbers, 0 to 255
@@ -924,6 +906,24 @@ private:
 const QuestionFinder g_questions;
 
 } // namespace
+
+// Where a unit measures distances to an enemy or a friend from: the front of its body when that has one, or else the middle
+u32 measured_from(u32 buddy) {
+    const u32 its_body = buddy + unit::BODY;
+    const u32 shape = body::shape(its_body);
+    const bool has_front = shape == body::BOX || shape == body::PILLAR;
+    return its_body + (has_front ? body::FRONT : body::POSITION);
+}
+
+// how cold a unit is past the point where the cold slows it down, in hundredths; 0 for one that is not
+u32 frozen_percent(u32 buddy) {
+    const u32 slowed_below = mem_read32(COLD_LIMIT) << 6;
+    const u32 a_degree = mem_read32(COLD_SCALE); // how much each degree counts, in 4096ths of the whole
+    const s32 warmth = unit::warmth(buddy) < COLDEST ? COLDEST : unit::warmth(buddy);
+    const s32 past = (s32)((u32)warmth - slowed_below);
+    if (past >= 0) return 0;
+    return (u32)((s32)((u32)past * (a_degree * PERCENT)) >> 12);
+}
 
 bool question_ask(CPU* c, u32 routine, u32 of_sense, u32 of_mind, u32& points) {
     const Question* question = g_questions.find(routine);
