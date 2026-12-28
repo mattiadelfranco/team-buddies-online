@@ -159,6 +159,15 @@ REC_API void crate_squares_taken(CPU* c);
 REC_API void crate_zone_open(CPU* c);
 REC_API void crate_toy(CPU* c);
 REC_API void crate_toy_place(CPU* c);
+REC_API void crate_begin(CPU* c);
+REC_API void crate_end(CPU* c);
+REC_API void crate_leave_all(CPU* c);
+REC_API void crate_set_holder(CPU* c);
+REC_API void crate_picked_up(CPU* c);
+REC_API void crate_into_vehicle(CPU* c);
+REC_API void crate_out_of_vehicle(CPU* c);
+REC_API void crate_make_black(CPU* c);
+REC_API void crate_make_blue(CPU* c);
 
 // units: how a unit on foot moves (units.cpp, unit_step.cpp, unit_list.cpp, recomp/units.inc)
 REC_API bool unit_carries(CPU* c);
