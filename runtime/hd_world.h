@@ -9,6 +9,8 @@
 // the loaded map's side in squares (64 on the game's own maps; hd_on() lets only square maps through) and its middle
 inline int hd_side() { return (int)MAP_W; }
 inline int hd_mid() { return (int)MAP_W / 2; }
+// That is where a record of the game can lie: past its kernel, a whole word. A big custom level's lie above the PlayStation's 2 MB
+inline bool hd_in_ram(u32 at) { return (at & 0x7FFFFFFF) >= 0x10000 && (at & 0x7FFFFFFF) < RAM_BYTES - 64 && !(at & 3); } // the game keeps some without the top bit
 bool hd_on();          // the HD look is on, and this map can take it (hd_source.cpp)
 std::string hd_file(const char* name); // where one of its files is
 float hd_ink();        // the ink's width around models, in lines of a 240 line picture (TB_HD_INK), 0 = none
@@ -86,12 +88,15 @@ struct HdArmDot { float at[3], n[3], area; };
 const std::vector<HdArmDot>& hd_arm_dots(int which); // spread over all its faces, each for as much of them
 
 // hd_back.cpp: what lies beyond the map's rim, in place of the game's own
+struct HdStanding { int model; double m[3][4]; }; // one of the level's own HD models (hd_scene.h), and where: from its own axes to the game's units
 struct HdView {
     double m[3][4];                            // the game's camera: rows x * w, y * w, w; columns x, y, z in the game's units, 1
     bool own = false;                          // no backdrop of ours: the game's own sky, `sky` in 8 x 8 cells of that size, 0: it draws none
     int cell[2] = {};
     u32 sky[81] = {};
     bool islands = false;                      // the story map's: its sky (hd_sky.cpp)
+    double middle[2] = {}, reach = 0, wide = 1; // the picture's middle, how far before the camera it lies, how much wider than the game's own
+    std::vector<HdStanding> standing;          // the level's own HD models, in place of objects the game draws in this view
     bool strip = false;                        // only the bushes below the rim, where the game draws its strip: over the ground's far side
 };
 const int HD_BACK_COLUMNS = 10;                // the picture is read in 10 x 2 cells (the shader's, made for the button prompts)
@@ -163,6 +168,7 @@ bool hd_picture_half(int n);
 void hd_picture_across(int n, int count, int* u, const int* v); // where in the picture a polygon's corners lie, across // it holds 128 x 128 texels, at half the size
 bool hd_picture_open(int n, int v);            // in this row it has nothing between its shapes, and lines of its own around them;
 const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]); // its points lie as in a square whose corners 0, 1 and 2 are the face's
+void hd_model_light(const double (&world)[3][4], float (&light)[3]); // where the light comes from, for a camera that turns the world so
 void hd_model_camera(const HdCamera& c);                   // the view drawn from here on
 float hd_picture_light(const HdVertex (&q)[3], int game);  // on a face by three of its corners; the game's light when they do not tell
 bool hd_model_glow(float x, float y, float size);
