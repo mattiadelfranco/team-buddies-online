@@ -243,9 +243,13 @@ void hd_left_polygon(const HdPacket& is, const HdLeftPacket& packet, const GpuDr
     else tell_packet(packet.textured ? MODEL_PICTURE : MODEL_COLOUR, packet, state);
 }
 
-void hd_left_square(const HdLeftBox& box, const GpuDrawState& state) {
+void hd_left_square(const HdTexels& texels, const GpuDrawState& state) {
     constexpr u32 NO_PACKET = 0;
-    if (hd_left_on()) tell(PAD, "square of the scene", {NO_PACKET, true, false, true, {box.left, box.top, box.right, box.bottom}}, state);
+    const int (&box)[4] = texels.box;
+    GpuDrawState with_picture = state;
+    with_picture.texpage = texels.page;
+    with_picture.clut = texels.palette;
+    tell(PAD, "square of the scene", {NO_PACKET, true, false, true, {box[0], box[1], box[2], box[3]}}, with_picture);
 }
 
 void hd_left_other(const HdLeftPacket& packet, const GpuDrawState& state, bool anew) {

@@ -332,11 +332,19 @@ void Drawing::pictured(const Who& who, const float (&middle)[3], Pictured pictur
     else solid_pictured_.push_back(std::move(pictured));
 }
 
+void Drawing::show_under_pads(const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const {
+    show_flat(under_pads_, before, ox, oy, state);
+}
+
 void Drawing::show_on_ground(const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const {
+    show_flat(on_ground_, before, ox, oy, state);
+}
+
+void Drawing::show_flat(const std::vector<Loose>& all, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const {
     GpuDrawState deep = state;
     deep.hd_deep = DEEP_SEEN;
     deep.hd_thing = DEEP_ON_GROUND;               // a hill before it hides it
-    for (const Loose& one : on_ground_) show_loose(one, before, ox, oy, deep);
+    for (const Loose& one : all) show_loose(one, before, ox, oy, deep);
 }
 
 void Drawing::show(float ox, float oy, const GpuDrawState& state) const {

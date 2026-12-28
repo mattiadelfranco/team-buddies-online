@@ -56,14 +56,18 @@ public:
     // Its triangles are cut along the squares and their folds (scene::Square): the ground hides what of them dips under it, as a hill
     // before them does
     void on_ground(const Who& who, Triangles triangles) { on_ground_.push_back({who, 0, std::move(triangles)}); }
+    // The same for what is left on the ground itself (what an explosion burns): the pads lie over it
+    void under_pads(const Who& who, Triangles triangles) { under_pads_.push_back({who, 0, std::move(triangles)}); }
     // What is seen through, or is only light: hidden by solid things, over all that is farther away. middle: how far it is taken to be
     void see_through(const Who& who, const float (&middle)[3], Triangles triangles);
 
     // The same with a picture; one that is not half seen hides what is behind it
     void pictured(const Who& who, const float (&middle)[3], Pictured pictured);
 
-    // ox, oy: the view's place in video memory. First what lies on the ground, once that is drawn; then all the rest
+    // ox, oy: the view's place in video memory. First what is under the pads, once the ground is drawn; what lies on it, once they
+    // are; then all the rest
     // before: this view's camera a frame before, null: not known. By it what lies on the ground moves with it in the frames in between
+    void show_under_pads(const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const;
     void show_on_ground(const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const;
     void show(float ox, float oy, const GpuDrawState& state) const;
     // For the frames in between: only what does not move, as a camera on its way to the view's sees it
@@ -80,6 +84,7 @@ private:
     void show_port_models(float ox, float oy, const GpuDrawState& state) const;
     void show_power_ups(float ox, float oy, const GpuDrawState& state) const;
     void show_loose(const Loose& one, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const;
+    void show_flat(const std::vector<Loose>& all, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const;
     void show_triangles(const Triangles& triangles, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const;
     void show_pictured(const Pictured& pictured, float ox, float oy, const GpuDrawState& state) const;
 
@@ -87,7 +92,7 @@ private:
     std::vector<Solid> solids_;
     std::vector<PortModel> port_models_;
     std::vector<PowerUp> power_ups_;
-    std::vector<Loose> on_ground_, see_through_;
+    std::vector<Loose> under_pads_, on_ground_, see_through_;
     std::vector<Pictured> solid_pictured_;
 };
 

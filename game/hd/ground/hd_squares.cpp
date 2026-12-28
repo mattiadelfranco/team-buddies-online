@@ -3,7 +3,6 @@
 #include "hd_squares.h"
 #include "game/battle/map/ground.h"
 #include "game/battle/map/ground_look.h"
-#include "game/tests/hd_left.h"
 #include "hd_world.h"
 #include "game/hd/scene/scene.h"
 #include <algorithm>
@@ -91,10 +90,17 @@ Towards light_in(const terrain::SquarePicture& picture) {
     return light;
 }
 
-HdLeftBox box_of(const terrain::SquarePicture& picture) {
+HdTexels texels_of(const terrain::SquarePicture& picture) {
     const auto across = std::minmax_element(picture.across.begin(), picture.across.end());
     const auto down = std::minmax_element(picture.down.begin(), picture.down.end());
-    return {*across.first, *down.first, *across.second, *down.second};
+    return {(u16)page_number(picture), (u16)palette_number(picture), {*across.first, *down.first, *across.second, *down.second}};
+}
+
+// The number of the port's drawing for it, below 0: there is none
+int own_picture_of(const HdSquare& square, const HdTexels& texels) {
+    const Towards light = light_in(square.picture);
+    const int (&box)[4] = texels.box;
+    return hd_picture_of(texels.page, texels.palette, box[0], box[1], box[2], box[3], true, light.across, light.down);
 }
 
 // The port's own drawing of a pad, with the ground under it
@@ -138,17 +144,12 @@ SquareDrawn square_drawn(const HdSquare& square, const HdSeenAt& seen_at, float 
         return drawn;
     }
     drawn.as = SquareDrawn::PICTURE;
-    drawn.state.texpage = (u16)page_number(square.picture);
-    drawn.state.clut = (u16)palette_number(square.picture);
-    const HdLeftBox box = box_of(square.picture);
-    const Towards light = light_in(square.picture);
-    const int own = hd_picture_of(drawn.state.texpage, drawn.state.clut, box.left, box.top, box.right, box.bottom, true, light.across, light.down);
-    if (own >= 0) {
-        show_own_picture(square, own, drawn);
-    } else {
-        show_game_picture(square, drawn);
-        hd_left_square(box, drawn.state);
-    }
+    const HdTexels texels = texels_of(square.picture);
+    drawn.state.texpage = texels.page;
+    drawn.state.clut = texels.palette;
+    const int own = own_picture_of(square, texels);
+    if (own >= 0) show_own_picture(square, own, drawn);
+    else show_game_picture(square, drawn);
     return drawn;
 }
 
@@ -200,6 +201,12 @@ float hd_ground_height(float x, float z) {
 HdWorldPlace hd_middle_of(const HdSquare& square) {
     const HdWorldPlace one = corner_of(square, 0), other = corner_of(square, LAST_CORNER);
     return {(one.x + other.x) / 2, (one.y + other.y) / 2, (one.z + other.z) / 2};
+}
+
+std::optional<HdTexels> hd_left_to_game(const HdSquare& square) {
+    if (hd_ground_has(square.number)) return std::nullopt;
+    const HdTexels texels = texels_of(square.picture);
+    return own_picture_of(square, texels) >= 0 ? std::nullopt : std::optional<HdTexels>(texels);
 }
 
 void hd_squares_draw(const HdSquares& squares, HdStretch stretch, const HdSeenAt& seen_at, float ox, float oy, const GpuDrawState& state) {

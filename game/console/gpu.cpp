@@ -923,6 +923,9 @@ static void hd_ground_stretch(const HdView& seen, HdStretch stretch, int thing) 
     const auto seen_at = [&](const HdWorldPlace& place) { return hd_seen_by(seen, place); };
     hd_squares_draw(*seen.ground, stretch, seen_at, (float)s_offx, (float)s_offy, state);
     if (g_interp_on) interp_rec_squares(stretch, (float)s_offx, (float)s_offy, state);
+    if (!hd_left_on()) return;
+    for (size_t i = stretch.from; i < stretch.until; i++)
+        if (const auto texels = hd_left_to_game(seen.ground->all[i])) hd_left_square(*texels, state);
 }
 
 // The marks on a square come right after it: the squares after it, which are nearer, cover them as they cover the ground
@@ -955,9 +958,11 @@ void gpu_hd_ground(const HdView& seen) {
     w2_flush(true);
     hd_model_camera(seen);
     hd_marked_squares(seen, {0, seen.ground->pads}, DEEP_GROUND);
-    if (seen.things) seen.things->show_on_ground(seen.before ? &*seen.before : nullptr, (float)s_offx, (float)s_offy, st);
+    const SceneCamera* const before = seen.before ? &*seen.before : nullptr;
+    if (seen.things) seen.things->show_under_pads(before, (float)s_offx, (float)s_offy, st);
     // a pad lies over what an explosion leaves on the ground, and a hill before it hides it
     hd_marked_squares(seen, {seen.ground->pads, seen.ground->all.size()}, DEEP_ON_GROUND);
+    if (seen.things) seen.things->show_on_ground(before, (float)s_offx, (float)s_offy, st);
     if (!seen.backdrop || seen.own) return;
     HdView strip = seen;
     strip.strip = true;

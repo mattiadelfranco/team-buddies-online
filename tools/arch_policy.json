@@ -102,7 +102,6 @@
       "game/console/cdrom.cpp: game/audio/menu_music.h",
       "game/console/gpu.cpp: game/tests/hd_left.h",
       "game/hd/effects/hd_effect.cpp: game/tests/scene_check.h",
-      "game/hd/ground/hd_squares.cpp: game/tests/hd_left.h",
       "game/hd/scene/hd_source.cpp: game/tests/hd_left.h",
       "game/hd/scene/hd_source.cpp: game/tests/scene_check.h",
       "game/platform/platform_common.cpp: game/tests/hd_left.h",

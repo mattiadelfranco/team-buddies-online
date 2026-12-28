@@ -1,5 +1,6 @@
 // hd_left.h - hd_left.cpp: test harness, what the HD look still draws with the disc's pictures or colours (TB_HD_LEFT=FILE)
 #pragma once
+#include "game/hd/ground/hd_squares.h"
 #include "game/hd/ground/hd_world.h"
 #include "game/console/psx.h"
 
@@ -21,9 +22,8 @@ struct HdLeftPacket {
 };
 // One polygon as it goes out; `anew`: with a picture or a colour of the port's own
 void hd_left_polygon(const HdPacket& is, const HdLeftPacket& packet, const GpuDrawState& state, bool anew);
-// A square of the ground of the view's scene (hd_squares.cpp) that is drawn with the game's picture; an in-between frame tells it again
-struct HdLeftBox { int left, top, right, bottom; }; // the last ones in it too
-void hd_left_square(const HdLeftBox& box, const GpuDrawState& state);
+// A square of the ground of the view's scene that is drawn with the game's picture (hd_left_to_game)
+void hd_left_square(const HdTexels& texels, const GpuDrawState& state);
 // A rectangle or a line; one of an effect does not come here
 void hd_left_other(const HdLeftPacket& packet, const GpuDrawState& state, bool anew);
 
