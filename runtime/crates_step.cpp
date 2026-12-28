@@ -1,4 +1,4 @@
-// crates_step.cpp - the rewrite of the crates (crates.h), sixth part: what is done with all the crates of a battle, and the
+// crates_step.cpp - the rewrite of the crates (crates.h), seventh part: what is done with all the crates of a battle, and the
 // places of their list.
 //
 // Each step of the battle moves every crate in its turn, takes away those that are over, and then sees to what falls from
@@ -21,7 +21,7 @@ const u32 BLACK_WAIT = ra(0x80119C0Cu);           // u16: the steps left before 
 const u32 BLACK_SQUARE_COUNT = ra(0x80119C18u);   // u16: how many squares it may fall on, 0 in a battle without one
 const u32 BLACK_SQUARES = ra(0x80119C1Cu);        // the address of those squares, u16 each
 const u32 BLACK_CRATE = ra(0x80119C20u);          // -> the one in the battle, 0 none
-const u32 BLACK_SHAPES = ra(0x80118B28u);         // the shapes (crate::sides) of two piles: an opened one gives the toy of either
+const u32 BLACK_SHAPES = ra(0x80118B28u);         // two shapes (crate::sides): an opened one gives that pile's toy
 
 // Routines of the game that are called from here.
 const u32 ENG_LIST_TAKE = ra(0x800749C4u);        // (list): the number of a free place, which is in use from now on
@@ -339,8 +339,8 @@ void crate_black_opened(CPU* c) {
     c->r[2] = mem_read32(BLACK_SHAPES + 4 * which);
 }
 
-// GAME 800E500C: drops the crates of a pile over a pad. Takes the pad, the order's number, and whether to drop only the first
-// crate there is a free square for. Gives that crate, 0 when it was not asked for or there is none.
+// GAME 800E500C: drops the crates of a pile over a pad. Takes the pad, the order's number, and whether to drop only the
+// first crate there is a free square for. Gives that crate, 0 when it was not asked for or there is none.
 // Port change inside: up to 195 crates with the extended limits (crates_dropped_most).
 void crate_drop_pile(CPU* c) {
     const u32 pad = c->r[4];

@@ -1,4 +1,4 @@
-// crates_setup.cpp - the rewrite of the crates (crates.h), seventh part: what is made ready before a battle's first step.
+// crates_setup.cpp - the rewrite of the crates (crates.h), eighth part: what is made ready before a battle's first step.
 //
 // First the records themselves, when the game's program is loaded. Then what the level says of them: its drop zones, the
 // squares a mission's black crate falls on, its teams' stacking pads, and the toys the piles give in this battle.
