@@ -24,7 +24,7 @@ u32 next_round(CPU* c, u32 one, u32 the_square, u32 now) {
     if (how & TURNS_ROUND) now = (now ^ BACKWARDS) - FRAME;
     now = (u16)(now + (frames(one) - 1) * FRAME);
     if (now & BACKWARDS) return now;
-    now += how & WAITS_BY_CHANCE ? wait(one) * (random_number(c) % 4096) >> 12 : wait(one);
+    now += how & WAITS_BY_CHANCE ? moving_square::wait(one) * (random_number(c) % 4096) >> 12 : moving_square::wait(one);
     if (how & GOES_ON) return now;
     ground_square::shape.set(the_square, (u16)(ground_square::shape(the_square) & ~ground_square::MOVES));
     return 0;
