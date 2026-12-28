@@ -80,6 +80,7 @@ struct Settings {
     bool launcher_maximized = false;
     bool launcher_music = true; // the launcher plays its song (its title bar's button)
     std::string weapon_set;    // a weapon set's file (.tbweapons, weapon_set.h) the battles off line are played with; empty: the game's own
+    std::string buddy_pack;    // a Buddy pack's file (.tbbuddy, buddy_pack.h): animations for the HD look; empty: the port's own Buddies
     std::string update_skip;   // a release's tag the launcher's update pop-up was told to skip ("v0.3.0")
     bool discord = true;       // Discord Rich Presence: what you're playing shows on your Discord profile
     int log_level = 1;

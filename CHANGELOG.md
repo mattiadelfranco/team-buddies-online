@@ -14,15 +14,24 @@
   (ammo, rate of fire, damage, blast, range), another weapon's sounds and another shot's effects; a toy can become another
   weapon with a name of its own, and a weapon can look like another one or like one the game never used. For Offline Battle
   (`weapon_set` in `teambuddies.ini`); a custom level can bring its own in its `.tbmap`; online the host's set is everyone's. A set can
-  also give a weapon **its own colours** and **its own 3D model** (`tools/hd_arm_obj.py` makes one from an OBJ file). Sets are played with the **HD graphics** only: the launcher asks to turn them
+  also give a weapon **its own colours** and **its own 3D model** (`tools/hd_arm_obj.py` makes one from an OBJ file), and add up to four
+  **new weapons** that replace none of the game's, for the crates of a custom level. Sets are played with the **HD graphics** only: the launcher asks to turn them
   on before such a battle (also when the game runs with the software renderer, without a restart), and an online room starts once every player has them on. No page in the launcher yet. Online: every player needs
   this version.
+- **Buddy packs** (`.tbbuddy`, docs/TBBUDDY_FORMAT.md): a file with animations of your own for how Buddies stand, walk, jump, kick or
+  celebrate, for all kinds or some, seen with the **HD graphics** (`buddy_pack` in `teambuddies.ini`). They change the picture only, on
+  your PC: battles play out the same, also online. No page in the launcher yet. A pack can also give a kind of Buddy a **look of its
+  own**: a PNG for its clothes, which keep each team's colour where the picture says so, others for its expressions, and what it wears
+  (`tools/tbbuddy_pack.py --template` writes a picture to start from).
 
 ### Changed
 - **Discord status**: it says *Team Buddies Online*, starts when the launcher opens and tells an online room, Offline Battle and Story
   Mode apart, with links to the website and the Discord server. The time goes on from the launcher to the game and back.
 
 ### Fixed
+- **Custom levels with many animals and units**: a Capture level with ten animals stayed black or stood still at the start, and with
+  more than 44 buddies, animals and other units together the game closed. A level can now have 32 animals; one more is left out. A
+  group of more than six units is whole again. Online: every player needs this version.
 - **Weapons do all their damage again** in Offline Battle and online: every team was given the game's five strength stars, which
   divide by six what hits its buddies, so most bullets took a single point. Teams 5 and 6 had no stars and fell six times as fast as
   the others. Online: every player needs this version.

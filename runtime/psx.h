@@ -313,8 +313,8 @@ extern PadOverride g_pad_override;
 bool pads_multitap();            // the pads of players 1-4 are in a multitap in port 1 (sio.cpp)
 // more than four players (six.cpp): on in an online session of 5 or 6; port 2 then holds a second multitap
 extern bool g_six;
-void team_max_pick(int map, int most); // the menus: a battle's most buddies a team (0 the map's own), while its map is picked
-void team_max_menu(int map);
+void battle_pick(int map, int most, bool more); // the menus: a battle's most buddies a team (0 the map's own) and its limits (BattleSetup.more), while its map is picked
+void battle_menu(int map);
 void six_offline(int teams);     // before the machine reset of a battle on this PC with five or six teams (0: it is over)
 void six_online_teams(int teams); // online: the teams of the battle the menus leave for, computer teams too (0: they are back)
 int six_mixed_teams();           // the teams of a battle with five or six and its players as the menus set them, 0 none
@@ -480,7 +480,7 @@ void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc, int& proto);
 // the battle a session starts with (the launcher's ONLINE page: the host picks it before START, every game gets it
 // with START): BATTLE SELECT's rows as the game keeps them (online_menu.cpp BS_*); on = 0: picked in BATTLE SELECT
 const int TOYS_MAP = 25;   // past the TOYS row's 25 choices: the map's own toys (cdrom.cpp map_toys)
-struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, cpus = 0, buddies = 0; u16 stars = 0; }; // cpus: computer teams beside the players; buddies: the most a team can have, 4 to 6, 0 the map's own; stars: team_star
+struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, cpus = 0, buddies = 0; u16 stars = 0; u8 more = 0; }; // cpus: computer teams beside the players; buddies: the most a team can have, 4 to 6, 0 the map's own; stars: team_star; more: 1 the extended limits (rec.h: g_battle_more), 0 the game's own
 // The strength stars of a battle's teams, 0 to 5 each, as one number: team 0's + 6 * team 1's + 36 * team 2's ... (below 6^6).
 // What hits a team's buddies does 1 / (stars + 1) of its damage, a point at least (ENG 8005B54C)
 const int STARS_END = 46656;
@@ -488,8 +488,9 @@ inline int team_star(u32 stars, int team) { while (team-- > 0) stars /= 6; retur
 // --battle-now (online_menu.cpp): from the start straight into a battle on this PC, as the launcher's Offline Battle
 // asks: players 1-4, each on a screen part of its own, and computer teams; map = BATTLE SELECT's map, or map_id a custom level's id (cdrom.cpp); type 0-3 (Death Match,
 // Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-5 (0 only with
-// two players or more; no more than the map has bases for), -1 as many as the map holds; buddies and stars as in BattleSetup
-struct QuickBattle { bool on = false; int players = 1, map = 0, type = -1, cpus = -1, limit = 1, toys = TOYS_MAP, buddies = 0, stars = 0; std::string map_id; };
+// two players or more; no more than the map has bases for), -1 as many as the map holds; buddies, stars and more as in BattleSetup
+struct QuickBattle { bool on = false; int players = 1, map = 0, type = -1, cpus = -1, limit = 1, toys = TOYS_MAP, buddies = 0, stars = 0, more = 0,
+                     give = -1; std::string map_id; }; // give: the weapon player 1's Buddies have in hand from the start, -1 none
 extern QuickBattle g_quick;
 extern int g_pad_first;    // the player of the first controller: 0 (with the keyboard), 1 when the battle has one player
                            // more than there are controllers, so the keyboard plays alone
@@ -608,6 +609,8 @@ extern bool g_gpu_skip_draw;     // GP0 commands keep setting state, but draw no
 extern bool g_gpu_flat2d;        // polygons being sent are the port's own 2D drawing: no PGXP, never the 3D world's,
                                  // still on in-between frames
 void view_match_step();          // rt_call: the match loop is about to run its next step
+void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
+void ours_log();                 // ours.cpp: the families of routines that TB_OURS turns to the port's own code
 void view_build_begin(u32 view); // rt_call: around the two functions that build a view's primitives
 void view_build_end();
 bool view_list_begin();          // dma_run, a GPU list: true = ask view_packet() for each packet
