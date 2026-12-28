@@ -1,11 +1,15 @@
-// scene_things.h - all that the port draws of a view from the battle's memory: a line for each family of things
+// scene_things.h - who draws what of a battle's view. The one place where each family of things puts its own in the view's drawing.
 #pragma once
-#include "scene.h"
-#include "scene_drawing.h"
 
 namespace scene {
 
-// To be asked while the battle's memory is the view's own
+struct Scene;
+struct Thing;
+class Drawing;
+
+// A view begins: the battle's memory is its own, and scene says what it shows. The drawing goes out with the view's list, up to a
+// picture later: a model given to it has to last until then.
 void add_things(const Scene& scene, Drawing& drawing);
+bool port_draws(const Thing& thing);           // it is among them: what the game itself draws of it is left out
 
 }

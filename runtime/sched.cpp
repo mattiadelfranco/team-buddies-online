@@ -364,6 +364,7 @@ static void dma_run(int n) {
         static std::vector<HdVertex> mark;
         gpu_hd_list();
         { const TimingScope timing(TIME_LIST); hd_src_list(addr); } // the HD look: what each packet is (hd_source.cpp)
+        const HdView* in_world = nullptr;      // the view that began and whose world has not all been drawn
         auto send = [&](u32 at) {
             const u32 cnt = r32(at) >> 24;
             buf.resize(cnt);
@@ -375,10 +376,9 @@ static void dma_run(int n) {
                 gpu_hd_model(mark);
                 g_gpu_skip_draw = true;
             }
-            if (cnt && !g_gpu_skip_draw) {
-                if (const HdView* back = hd_src_back(at)) gpu_hd_back(*back);
-                g_gpu_skip_draw = hd_src_hidden(at);
-            }
+            const HdView* const view = cnt && !g_gpu_skip_draw ? hd_src_view_at(at) : nullptr;
+            if (view && view->islands) gpu_hd_backdrop(*view); // the story map's first packet is one of its things
+            if (cnt && !g_gpu_skip_draw) g_gpu_skip_draw = hd_src_hidden(at);
             g_hud_mark = 0;
             g_hud_src = cnt ? hud_src_packet(at) : HUD_SRC_NONE;
             if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", at, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");
@@ -393,10 +393,24 @@ static void dma_run(int n) {
             if (hd_fx_due(at, false)) gpu_hd_fx(at, false);
             g_gpu_packet = 0;
         };
-        auto put = [&](u32 at, const auto& self) -> void { for (u32 b : hd_src_before(at)) self(b, self); send(at); for (u32 a : hd_src_after(at)) self(a, self); };
+        auto begin_world = [&](u32 at) { // after the packet that gives a battle's view its part of the screen
+            const HdView* const view = g_gpu_skip_draw ? nullptr : hd_src_view_at(at);
+            if (!view || view->islands) return;
+            in_world = view;
+            gpu_hd_backdrop(*view);
+            for (u32 behind : hd_src_behind(at)) send(behind);
+            gpu_hd_ground(*view);
+        };
+        auto put = [&](u32 at, const auto& self) -> void {
+            for (u32 b : hd_src_before(at)) self(b, self);
+            send(at);
+            begin_world(at);
+            for (u32 a : hd_src_after(at)) self(a, self);
+        };
         while (guard++ < 0x100000) {
             u32 hdr = r32(addr);
             if (!hd_src_held(addr)) put(addr, put);
+            if (in_world && hd_src_world_ends(addr)) { gpu_hd_things(*in_world); in_world = nullptr; }
             // the end: 0xFFFFFF (the console stops at bit 23, which is a RAM address here: 16 MB, rec.h)
             if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
             addr = hdr & RAM_MASK & ~3u;
