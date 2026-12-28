@@ -624,6 +624,7 @@ void view_match_step();          // rt_call: the match loop is about to run its 
 void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
 void draw_probe_step();          // draw_probe.cpp: the same moment (test harness: what the drawing of a view writes, a view left out)
 void draw_probe_call(CPU* c, u32 address, void (*routine)(CPU*));   // cpu.cpp: runs it, unless the harness leaves it out
+void view_blocks_only(CPU* c);   // view_blocks.cpp: in place of a view's scene, only which blocks of the map it sees
 bool bench_leaves_out(u32 where);   // TB_BENCH_SKIP names this place of RAM (an offset): it holds when something happened, not what came of it
 void ours_report();              // ours_check.cpp: the game quits, what TB_OURS_CHECK found goes to the log
 u32 ours_families(const char* list); // ours.cpp: the families named in a list like "crates,shots", as bits

@@ -570,7 +570,26 @@ REC_API bool team_keep_result(CPU* c);
 REC_API bool team_no_player_left(CPU* c);
 
 // OURS_PHYSICS: what moves and hits what, and how it bounces
-// its routines:
+// its routines (recomp/physics.inc, runtime/physics_*.cpp):
+namespace physics {
+REC_API u32 body_begin(CPU* c);
+REC_API void body_end(CPU* c);
+REC_API void direction(CPU* c);
+REC_API u32 body_holds(CPU* c);
+REC_API void body_move(CPU* c);
+REC_API void body_set_offset(CPU* c);
+REC_API u32 body_edge_at(CPU* c);
+REC_API u32 body_has_shape(CPU* c);
+REC_API void body_set_box(CPU* c);
+REC_API void body_set_line(CPU* c);
+REC_API void body_turn(CPU* c);
+REC_API u32 body_radius(CPU* c);
+REC_API u32 body_of_level(CPU* c);
+REC_API u32 name_within(CPU* c);
+REC_API void body_make_single(CPU* c);
+REC_API void bodies_follow(CPU* c);
+REC_API void bodies_follow_turned(CPU* c);
+}
 
 // OURS_RULES: the step of a battle's rules and who has won
 // its routines (mode_rules.cpp, recomp/mode_rules.inc):

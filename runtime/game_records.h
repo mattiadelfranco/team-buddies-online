@@ -57,7 +57,9 @@ inline constexpr Field<s16> x{8};               // where it stands, 512 to a squ
 inline constexpr Field<s16> y{10};              // up is negative
 inline constexpr Field<s16> z{12};
 inline constexpr u32 POSITION = 8;              // where those three begin
+inline constexpr u32 ANGLES = 16;                // where the three angles it is turned by begin, `facing` the second
 inline constexpr Field<u16> facing{18};         // the angle it looks at, 4096 to a turn
+inline constexpr Fields<s16> turned{24, 9};     // the same as a 3 x 3 matrix, 4096 = 1
 inline constexpr Field<u16> heading{62};          // the angle it moves at
 inline constexpr Field<u32> sector{84};           // -> the sector of the map it is in (sector), 0 none
 inline constexpr Field<u32> next_in_sector{88};   // -> the next of its kind in the same sector, 0 none
@@ -78,25 +80,35 @@ enum ThingKind : u32 {                         // what it says it is (its own ro
     KIND_PAD = 11                              // a stacking pad
 };
 
-// A thing's body: its shape for collisions. `body::x(thing + thing::BODY)`
+// A thing's body: its shape for collisions. `body::x(thing + thing::BODY)`. A big thing's body has several parts, each a body
+// of its own: the first is round all the others.
 namespace body {
+inline constexpr u32 SIZE = 64;
+inline constexpr Field<u32> next{0};              // -> its next part, 0 none
 inline constexpr u32 POSITION = 4;                // where the position of its middle begins: these three
 inline constexpr Field<s16> x{4};
 inline constexpr Field<s16> y{6};
 inline constexpr Field<s16> z{8};
 inline constexpr Field<u32> thing{12};            // -> whose body it is
 inline constexpr Field<u32> shape{16};
-inline constexpr u32 BALL = 0, PILLAR = 1, BOX = 3, NONE = 4;   // NONE: everything goes through it
+inline constexpr u32 BALL = 0, PILLAR = 1, LINE = 2, BOX = 3, NONE = 4;   // NONE: everything goes through it
 inline constexpr u32 OFFSET = 20;                 // where the way from the thing's position to the middle of its shape begins
-inline constexpr Field<s16> middle_x{40};         // a pillar's or a box's middle, once more
-inline constexpr Field<s16> middle_y{42};
-inline constexpr Field<s16> middle_z{44};
+inline constexpr Fields<s16> angles{28, 3};       // it is turned by, 4096 to a circle, less the turns that leave its shape as it is
+inline constexpr Field<u16> half_34{34};          // cleared along with the angles
+inline constexpr Field<s16> length{38};           // of a line
+inline constexpr u32 FRONT = 40;                  // where the point of a pillar's or a box's outline straight ahead of its middle begins:
+inline constexpr Field<s16> front_x{40};          // where it was before the thing's last step
+inline constexpr Field<s16> front_y{42};
+inline constexpr Field<s16> front_z{44};
+inline constexpr u32 LINE_FROM = 40, LINE_TO = 48;   // where a line's two ends begin, a position each
+inline constexpr u32 LINE_DIRECTION = 56;         // and its direction, 4096 long
 inline constexpr Field<u32> radius_squared{48};   // of a ball and of a pillar
 inline constexpr Field<u16> box_width{48};
 inline constexpr Field<u16> box_height{50};
 inline constexpr Field<u16> box_depth{52};
 inline constexpr Field<u16> radius{52};           // a ball's or a pillar's
 inline constexpr Field<u16> pillar_height{54};
+inline constexpr Field<u16> box_corner{54};       // the angle from straight ahead to a box's corner, seen from above
 }
 
 // A sector of the map: 8 x 8 squares of ground, with the things that stand there in a list for each kind
