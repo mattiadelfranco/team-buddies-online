@@ -293,8 +293,28 @@ Vector angles_set(const RoutineCase& test, u32 the_body) {
 }
 
 void ball_and_line(RoutineCase& test) { body_and_line(test, body::BALL); }
+// The line passes an upright pillar about as far from its middle as the pillar is wide, where rounding decides
+void graze_pillar(RoutineCase& test, u32 pillar, u32 line) {
+    constexpr s32 RADIUS = 300, LENGTH = 1000;
+    const s32 angle = (s32)test.random(FULL_TURN), aside = RADIUS + test.random_between(-2, 2);
+    const Vector along = {shots::sine(angle), test.pick({-60, 60}), shots::cosine(angle)};
+    const Vector middle = shots::vector_at(pillar + body::POSITION);
+    const s32 side = test.chance(50) ? aside : -aside;
+    const Vector from = {middle.x - along.x * LENGTH / 2 / (s32)ONE + along.z * side / (s32)ONE, middle.y,
+                         middle.z - along.z * LENGTH / 2 / (s32)ONE - along.x * side / (s32)ONE};
+    set_vector(test, pillar + body::POSITION, middle.x, middle.y, middle.z);
+    set_vector(test, body::angles.at(pillar, 0), 0, 0, 0);
+    set(test, body::radius, pillar, (u32)RADIUS);
+    set(test, body::pillar_height, pillar, 2 * (u32)RADIUS);
+    set_vector(test, line + body::LINE_FROM, from.x, from.y, from.z);
+    set_vector(test, line + body::LINE_TO, from.x + along.x * LENGTH / (s32)ONE, from.y + along.y * LENGTH / (s32)ONE, from.z + along.z * LENGTH / (s32)ONE);
+    set_vector(test, line + body::LINE_DIRECTION, along.x, along.y, along.z);
+    set(test, body::length, line, (u32)LENGTH);
+}
+
 void pillar_and_line(RoutineCase& test) {
     const std::vector<u32> things = body_and_line(test, body::PILLAR);
+    if (!test.skipped() && test.chance(20)) graze_pillar(test, things[0] + thing::BODY, things[1] + thing::BODY);
     if (!test.skipped()) load_matrix_of(angles_set(test, things[0] + thing::BODY));
 }
 void box_and_line(RoutineCase& test) { body_and_line(test, body::BOX); }
