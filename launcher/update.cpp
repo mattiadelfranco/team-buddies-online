@@ -420,7 +420,7 @@ bool update_install(const std::wstring& dir, const std::wstring& tag, UpdateProg
     if (!list_files(staging, L"", files)) { err = T(L"the package holds something other than files"); return false; }
     for (const std::wstring& rel : files)
         if (!allowed(rel)) { err = TF(L"the package holds an unexpected file: {0}", {rel}); return false; }
-    for (const wchar_t* need : {L"TeamBuddiesEU.exe", L"TeamBuddiesLauncher.exe", L"CHANGELOG.md", L"maker\\make_game.exe", L"maker\\id.txt"})
+    for (const wchar_t* need : {L"TeamBuddiesEU.exe", L"TeamBuddiesLauncher.exe", L"CHANGELOG.md", L"maker\\make_game.exe", L"maker\\id.txt", L"maker\\story.zip", L"maker\\story.id"})
         if (std::none_of(files.begin(), files.end(), [&](const std::wstring& r) { return _wcsicmp(r.c_str(), need) == 0; })) {
             err = TF(L"the package has no {0}", {need});
             return false;

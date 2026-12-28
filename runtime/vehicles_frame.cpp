@@ -303,9 +303,9 @@ void trail_of_wheels(CPU* c) {
 // in: the vehicle, where to count those of each of four marks, a byte each (the fourth address is on the stack)
 void count_steep_wheels(CPU* c) {
     const u32 the_vehicle = c->r[4], type = vehicle::type(the_vehicle);
-    const u32 front = c->r[5], back = c->r[6], one_side = c->r[7], other_side = mem_read32(c->r[29] + 16);
+    const u32 one_side = c->r[5], other_side = c->r[6], front = c->r[7], back = mem_read32(c->r[29] + 16);
     const auto count = [](u32 at) { mem_write8(at, (u8)(mem_read8(at) + 1)); };
-    for (const u32 at : {front, back, one_side, other_side}) mem_write8(at, 0);
+    for (const u32 at : {one_side, other_side, front, back}) mem_write8(at, 0);
     for (u32 wheel = 0; wheel < vehicle::wheels(the_vehicle); wheel++) {
         if (vehicle::wheel_flags(the_vehicle, wheel) != vehicle::ON_STEEP) continue;
         const u32 marks = vehicle_type::wheel_marks(type, wheel);

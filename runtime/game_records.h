@@ -367,7 +367,8 @@ inline constexpr Field<u32> word_896{896};
 inline constexpr Fields<u32> lost_hands{900, 2};  // dying: -> what each of its hands flies away with, a thing, 0 it has come down
 inline constexpr Field<u16> alive_steps{908};     // how long it has been in the battle, counted once in 32 steps
 inline constexpr Field<u16> scared_steps{910};    // for how many steps it still runs about in fright
-inline constexpr Field<u32> robs{912};            // -> the unit whose weapon it is about to strike out of its hands, 0 none
+inline constexpr Field<u32> robbed_by{912};       // -> the thief that has struck it and is about to have its weapon, 0 none,
+inline constexpr Field<u32> robbed_since{916};    // and since which step of the rules
 inline constexpr Field<u32> last_attacker{920};   // -> the unit that hit it last, 0 none or long ago
 inline constexpr Field<u8> attack_voice{924};     // what that one boasts with (shot_type::voice)
 inline constexpr Field<u8> attack_age{925};       // how many steps ago that was, 255 and more
@@ -531,6 +532,7 @@ inline constexpr u32 SIZE = 16;
 inline constexpr u16 JUMP = 0x0004, KICK = 0x0008, IDLE = 0x0010, LOOKOUT = 0x0020, VICTORY = 0x0040, ORDER = 0x0080;
 inline constexpr u16 CELEBRATE = 0x0100, BRAKE = 0x0400, REPEATS = 0x0800, DEFEAT = 0x4000;
 inline constexpr u16 SHOOT = 0x8008;              // both bits
+inline constexpr u16 WITH_WEAPON = 0x8000;        // as a weapon's own moves are
 }
 // all the moves of a kind of unit (ENG 800958A4 makes one for each). The game asks it for a clip by category and place in
 // the chain (ENG 80095F4C)
@@ -572,6 +574,7 @@ inline constexpr Field<s16> end{8};
 inline constexpr Field<u16> poses{10};            // the pose file, as in clip
 inline constexpr Field<u16> flags{12};
 inline constexpr u16 STEPS_OUT = 0x0001;          // stopped before its last frame, it plays its end
+inline constexpr u16 WITH_WEAPON = 0x8000;        // as in clip
 inline constexpr Field<u32> next{16};             // -> the next gait of the same sort, 0 none
 }
 // A row of the disc's BUDDIES.BIN, as the game keeps it: the numbers every unit of that type has (made from it by
@@ -773,6 +776,9 @@ inline constexpr Field<u16> waits{260};           // countdown and pause togethe
 // ------------------------------------------------------------------ a type of weapon
 // Made from a row of the disc's WEAPONS.BIN; the names in brackets are docs/TBWEAPONS_FORMAT.md's.
 namespace weapon_type {
+inline constexpr u32 SIZE = 92;
+inline constexpr Field<u16> half_0{0}, half_2{2}; // cleared as it is made; nothing is known to read them
+inline constexpr Field<u16> folder{4};            // the folder of the game's files with what it looks like
 inline constexpr Field<u16> reach{8};             // from how far the computer uses it, 0: as its shot says
 inline constexpr Field<u16> between_bursts{10};   // steps from the last shot of a burst, on top of those below
 inline constexpr Field<u16> between_shots{12};    // steps from any shot
@@ -783,6 +789,7 @@ inline constexpr Field<u16> ammunition{20};       // what it comes with, and wha
 inline constexpr Field<u16> shot_speed{22};       // how fast its shots leave
 inline constexpr Field<u32> tilt{24};             // the angle they leave at, up from where it looks
 inline constexpr Field<u32> shot{28};             // -> the type of its shots (shot_type)
+inline constexpr Field<u32> shot_number{32};      // and which one that is
 inline constexpr Field<u32> lock_least{36};       // so near, a target is in reach whatever its direction (lock_min_distance)
 inline constexpr Field<u32> lock_most{40};        // and so far it can be aimed at (lock_max_distance)
 inline constexpr Field<u32> aim_up{44};           // how far it can be tilted, as an angle
@@ -794,6 +801,7 @@ inline constexpr Field<u16> shots_at_once{62};    // that leave together, a shot
 inline constexpr Field<s16> recoil{64};           // how hard it pushes back who fires it, of 4096
 inline constexpr Field<u16> flags{66};
 inline constexpr u16 SPREADS = 0x01;
+inline constexpr u16 UNKNOWN_02 = 0x02;           // as its row says; nothing is known to look at it
 inline constexpr u16 FROM_THE_MUZZLE = 0x04;      // it is aimed along the line from its muzzle; the others straight ahead only
 inline constexpr u16 WAITS_FOR_MOVE = 0x08;       // its shot leaves at a certain frame of the move it is shot with
 inline constexpr u16 BETTER = 0x10;               // the better one of two (shot::BETTER_WEAPON)
@@ -801,8 +809,20 @@ inline constexpr u16 LONG_SOUND = 0x20;           // it makes one sound for as l
 inline constexpr Field<u32> walk{68};             // -> how a unit runs with it (gait), 0 as without
 inline constexpr Field<u32> shoot{72};            // -> how it shoots with it (clip); the next clip is how it holds it
 inline constexpr Field<s16> shot_frame{76};       // the frame of that move when the shot leaves
+inline constexpr Field<u16> hold{78};             // which way it is held, one of 14: each has moves of its own
 inline constexpr Field<u16> value{80};            // how much the computer likes it
 inline constexpr Field<u32> best_distance{84};    // from where the computer likes to use it
+inline constexpr Field<u32> model{88};            // -> its model, 0 until it is read
+}
+// A row of that file: 25 numbers of 32 bits. What has the name of a field of the type above goes there
+namespace weapon_row {
+inline constexpr u32 SIZE = 100;
+inline constexpr Field<u32> folder{0}, ammunition{4}, ammo_a_shot{8}, between_shots{12}, between_bursts{16}, spread{20};
+inline constexpr Field<u32> unknown_02{24}, burst{28}, reach{32}, shot_speed{36}, tilt{40}, shot_number{44};
+inline constexpr Field<u32> lock_least{56}, lock_most{60}, aim_up{64}, aim_round{68}, aim_step{72}, targets{76}, shots_at_once{80};
+inline constexpr Field<u32> waits_for_move{84};   // 1: weapon_type::WAITS_FOR_MOVE
+inline constexpr Field<u32> recoil{88};           // of 64
+inline constexpr Field<u32> value{92}, best_distance{96};
 }
 
 // ------------------------------------------------------------------ a team
@@ -820,7 +840,7 @@ inline constexpr Field<u32> builder{48};          // -> the member that last put
 inline constexpr Field<s32> points{36};
 inline constexpr Field<s16> half_40{40};          // -4096 as a battle starts
 inline constexpr Field<s16> ghosts_left{42};      // Deathmatch: in place of the last member that dies a ghost comes, so often; below 0 always
-inline constexpr Field<s16> half_44{44};          // 32000 when its record is made
+inline constexpr Field<s16> last_boast{44};        // when one of it last boasted of a blow, in steps of the rules / 32; 32000 at first
 inline constexpr Field<u16> number{52};
 inline constexpr Fields<u32> units{56, UNIT_PLACES};   // -> its members, 0 a free place
 inline constexpr Field<u32> members{80};          // the list (namespace game_list) of the places of `units` in use
@@ -1528,10 +1548,12 @@ inline constexpr u32 NOT_INTERRUPTED = 2000;      // a weight: no vote takes a m
 // ------------------------------------------------------------------ a type of vehicle
 // What all the vehicles of one kind in a battle have in common: made from a row of VEHICLES.BIN and from the model.
 namespace vehicle_type {
+inline constexpr u32 SIZE = 408;
 inline u32 wheel_at(u32 type, u32 wheel) { return type + 8 * wheel; }   // where its wheels are in its model, a position for each
+inline constexpr Field<u16> half_120{120};         // cleared with each model; nothing is known to read it
 inline constexpr Field<u16> wheels{122};
 inline u16 wheel_marks(u32 type, u32 wheel) { return mem_read16(wheel_at(type, wheel) + 6); }   // where each of them is:
-inline constexpr u16 IN_FRONT = 0x1, AT_BACK = 0x2, ON_ONE_SIDE = 0x4, ON_OTHER_SIDE = 0x8;
+inline constexpr u16 ON_ONE_SIDE = 0x1, ON_OTHER_SIDE = 0x2, IN_FRONT = 0x4, AT_BACK = 0x8;
 inline constexpr Field<u16> seats{124};
 inline constexpr Field<u32> weapon_turns{128};    // not 0: its weapon turns on its mount
 inline constexpr Field<u32> second_weapon_turns{132};
@@ -1540,19 +1562,33 @@ inline constexpr Field<s16> turn_radius{138};     // of one with wheels: goes to
 inline constexpr Fields<s16> box{140, 3};         // its shape for collisions: how wide, high and long
 inline constexpr Field<s16> length{144};
 inline constexpr u32 BOX_MIDDLE = 156;            // where the way to the middle of that shape begins, from its place
+inline constexpr Fields<s16> box_middle{BOX_MIDDLE, 3};
 inline constexpr u32 SEATS_AT = 48;               // where the seats are in its model, a position for each
 inline u32 seat_at(u32 type, u32 seat) { return type + SEATS_AT + 8 * seat; }
+inline constexpr Fields<s16> track_parts{180, 2};  // the parts of its model that are its tracks, -1 none
+inline constexpr Fields<s16> wheel_parts{184, 4};  // and its wheels
+inline constexpr Field<s16> handles_part{194};     // and what who drives it holds; set only if its model has one
+inline constexpr Fields<u16> track_palettes{196, 2};  // the colours its tracks have in its model (mesh_part::palette)
 inline constexpr Field<s16> gun_part{192};        // the part of its model that turns with who sits at the gun, -1 none does
 // Where who sits in a seat looks at rest, and where they cannot look: from one angle round to another. They are angles
 // from the vehicle's own; two alike leave the whole round free
 struct SeatLook { s16 closed_from, closed_to, rest; };
+inline constexpr u32 SEAT_LOOKS = 9;
+inline u32 seat_look_at(u32 type, u32 seat) { return type + 200 + 6 * seat; }
 inline SeatLook seat_look(u32 type, u32 seat) {
-    const u32 at = type + 200 + 6 * seat;
+    const u32 at = seat_look_at(type, seat);
     return {(s16)mem_read16(at), (s16)mem_read16(at + 2), (s16)mem_read16(at + 4)};
 }
+inline constexpr Fields<s16> gun_box{148, 3};      // the shape of its gun; nothing is known to read it, nor where its middle is
+inline constexpr Fields<s16> gun_middle{164, 3};
+inline constexpr Field<s16> half_172{172};        // 500, the length that `turn_radius` is worked out for
+inline constexpr Field<s16> half_176{176};        // 6000 of one that floats, 3000 of the others; nothing is known to read it
+inline constexpr Field<s16> run_up{178};          // of a plane, from its speed and acceleration; nothing is known to read it either
 inline constexpr Field<u16> turn_step{254};       // how far a player turns the gun in a step
 inline constexpr u32 GUN_AT = 258;                // where in its model the gun is fixed, a position
 inline constexpr Field<s16> engine_sound{256};    // -1 none
+inline constexpr Fields<s16> propeller{282, 3};   // where in its model its propeller turns,
+inline constexpr Field<s16> propeller_lies{288};  // and whether it lies flat, a helicopter's
 inline constexpr Field<u32> species{296};         // what sort of vehicle it is, 1 to 12: vehicle::TURRET is one
 inline constexpr u32 BOMBER = 74;                 // the number of the plane that flies low and drops black crates
 inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
@@ -1581,12 +1617,29 @@ inline constexpr Field<s16> base_turn_step{320};  // of a turret: the angle it t
 inline constexpr Field<u16> life{330};
 inline constexpr Field<s16> weapon{374};          // the number of the weapon it comes with; another in it is its second
 inline constexpr Field<s16> second_weapon{376};   // and of that second one; -1 it has none
+inline constexpr Field<s16> third_weapon{378};    // one more that the battle gets ready for it, -1 none
+inline constexpr Field<u16> half_326{326}, half_332{332}, half_380{380};   // as its row says, and nothing is known to read them
+inline constexpr Field<u32> model{384};           // -> its model, 0 until it is read
 inline constexpr Field<u16> ram_force{388};       // how hard it hits what it runs into: the life a unit loses
 inline constexpr Field<u16> blast_radius{390};    // how far the blast reaches when it blows up; that hits as hard as it rams
 inline constexpr Field<u16> most_crates{392};     // how many crates it can carry, 0 none
 inline constexpr Field<u16> friction{394};        // how much of its speed is left after a step on the ground, of 4096
 inline constexpr Field<u16> burns_from{396};      // so many degrees set it on fire
 inline constexpr Fields<s16> engine_pitch{398, 2}, engine_loudness{402, 2};   // of its sound: standing, and at its fastest
+}
+// A row of the disc's VEHICLES.BIN: 44 numbers of 32 bits. What has the name of a field of the type above goes there
+namespace vehicle_row {
+inline constexpr u32 SIZE = 176;
+inline constexpr Field<u32> species{0}, weapon{4}, second_weapon{8}, third_weapon{12};
+inline constexpr Field<u32> speed{16}, reverse_speed{20}, reverse_acceleration{24}, acceleration{28};   // 64ths of a step
+inline constexpr Field<u32> slowing{72}, hover_turning{80};
+inline constexpr Field<u32> braking{36};           // the same, below 0
+inline constexpr Field<u32> steering{32}, steering_back{40}, half_326{44}, hover_most_turn{84};         // 4096ths
+inline constexpr Field<u32> most_rolling{116}, most_pitching{120}, most_rolling_back{124}, most_pitching_back{128};
+inline constexpr Field<u32> most_steering{52}, life{56}, half_332{64}, climb{88}, drag{92}, roll{96}, pitch{100}, turns_by_roll{104};
+inline constexpr Field<u32> roll_sharply{108};     // how many times `roll`, of 4096
+inline constexpr Field<u32> highest{112}, rolling{132}, rolling_back{136}, pitching{140}, pitching_back{144}, sneaks{148}, friction{152};
+inline constexpr Field<u32> half_380{156}, ram_force{160}, blast_radius{164}, most_crates{168}, burns_from{172};
 }
 
 // ------------------------------------------------------------------ a shot
@@ -1794,7 +1847,7 @@ namespace shot_type {
 inline constexpr u32 SIZE = 80;
 inline constexpr Field<u32> number{0};            // which row
 inline constexpr Field<u8> kind{5};               // how it behaves: RAY and those after it
-inline constexpr u32 RAY = 1, STRAIGHT = 2, FUSED = 3, SEEKER = 4;
+inline constexpr u32 RAY = 1, STRAIGHT = 2, FUSED = 3, SEEKER = 4, FUSED_TOO = 5;   // no shot of the disc is of that last one
 inline constexpr u32 CLUSTER = 6, PUDDLE = 7;     // CLUSTER: it bursts as it comes down
 inline constexpr Field<u8> damage{6};
 inline constexpr Field<u16> top_speed{8};
@@ -1809,6 +1862,9 @@ inline constexpr Field<u16> reach{22};            // the radius of its explosion
 inline constexpr Field<u16> bounce{24};           // share of its speed downwards that it keeps, upwards, when it touches the ground; 0 it does not bounce
 inline constexpr Field<u16> fuse{26};             // steps before it explodes; for a puddle, that it lasts
 inline constexpr Field<u32> has_fuse{28};
+inline constexpr Field<u16> half_44{44}, half_60{60};   // as its row says, and nothing is known to read them
+inline constexpr Field<u32> word_76{76};
+inline constexpr Field<u16> half_46{46}, half_48{48};   // the debris' type alone sets them (types_needed.cpp)
 inline constexpr Field<u32> flags{32};            // what it does on its way:
 inline constexpr u32 ENDS_WITH_RANGE = 1;         // it explodes at the end of its range; without this it falls from there
 inline constexpr u32 BOUNCES_ASIDE = 2;           // it bounces a little to one side
@@ -1816,6 +1872,7 @@ inline constexpr u32 ENDS_ON_TOUCH = 4;           // it explodes where it touche
 inline constexpr u32 SLOWS_TO_TURN = 8;           // one that seeks: it gains speed only when it goes for its target straight
 inline constexpr u32 GLIDES_ALONE = 16;           // one that seeks: with nothing to go for it slows down and comes down
 inline constexpr u32 MAKES_CRATER = 32;
+inline constexpr u32 UNKNOWN_200 = 0x200;         // some shots have it by their number; what looks at it is not known
 inline constexpr u32 FRIGHTENS = 0x80;            // whom it hits lets go of everything and runs away
 inline constexpr u32 LEAVES_SMOKE = 0x200;        // it leaves two puffs behind in each step
 inline constexpr Field<u16> seek_distance{36};    // how far away it finds what it seeks; the computer also takes it for how far the shot is good for
@@ -1829,6 +1886,19 @@ inline constexpr Field<u32> keeps_level{64};      // 1: it does not turn around 
 inline constexpr Field<u16> push{68};             // how hard it throws what it hits
 inline constexpr Field<s16> child{70};            // the row of the shots it bursts into, below 0 it does not
 inline constexpr Field<s16> children{72};         // how many of them
+}
+// A row of PROJECTILES.BIN: 27 numbers of 32 bits, the last but one of them two halves. After all the rows there is the
+// kind of each shot, a word. What has the name of a field of the type above goes there
+namespace shot_row {
+inline constexpr u32 SIZE = 108;
+inline constexpr Field<u32> half_44{0}, speed_gain{4}, drag{8}, gravity{12}, speed_loss{16}, bend{20}, lightness{24}, bounce{28};
+inline constexpr Field<u32> damage{32};
+inline constexpr Field<s32> fuse{36};              // below 0 it has none
+inline constexpr Field<u32> reach{40}, range{44}, seek_distance{48}, seek_cone{52}, choose_every{56}, top_speed{68}, flags{72};
+inline constexpr Field<u32> beam{76}, seeks_aside{80}, half_60{84}, temperature{88}, keeps_level{92};
+inline constexpr Field<u32> push{96};              // of 64
+inline constexpr Field<s16> child{100}, children{102};
+inline constexpr Field<u32> word_76{104};
 }
 
 // ------------------------------------------------------------------ a list of places
@@ -2071,9 +2141,7 @@ namespace options {
 inline constexpr Field<u16> language{0};
 inline constexpr Field<s16> other_music{100};     // not 0: the battles' songs come from the second file of them
 inline constexpr Fields<u16> team_colours{102, 4}; // the teams as TEAM SELECT had them last: their colours,
-inline constexpr Fields<u8> team_names{110, 4, 13}; // the first letter of each name, which ends with a 0,
 inline constexpr Fields<u8> team_stars{162, 4};    // and how strong they are
-inline constexpr u32 NAME_BYTES = 13;
 }
 
 // Which teams the results show as winners, from the fifth on elsewhere (shown_winner_place, rec.h); then how it ended
@@ -2082,6 +2150,7 @@ inline constexpr Field<s16> winner{0};            // the first of them, the numb
 inline constexpr Field<u32> state{8};
 inline constexpr u32 WINNERS = 0x3F;              // how many they are
 inline constexpr u32 PLAYER_LOST = 0x40, NO_ENEMY_LEFT = 0x80;   // no one had any enemy left
+inline constexpr u32 BELLS = 0xF00, A_BELL = 0x100;   // how many bells players have fetched, up to 15
 inline constexpr u32 TIME_IS_UP = 0x1000, OVER = 0x2000, TUTORIAL_IS_DONE = 0x4000;
 inline constexpr Fields<s16> winners{0, 4};       // the first four of them
 inline constexpr Fields<s16> second_list{10, 4};  // emptied like the winners, and nothing read so far looks at it
