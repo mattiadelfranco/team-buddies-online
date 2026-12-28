@@ -26,9 +26,25 @@ inline u32 view_at(u32 number) { return (g_six ? 0x8000A400u : ra(0x800BA764u)) 
 
 inline u32 view_link_at(u32 number) { return (g_six ? 0x8000B000u : ra(0x800BB37Cu)) + number * view_link::SIZE; }
 
+constexpr u32 FREE_ITS_PLACE = 3;                    // own_routine::END's argument: end it and free its place
+
+void join_team(CPU* c, u32 a_team, u32 one);          // team_start.cpp: it is one of that team's from now on
+void show_colour_of(u32 one, u32 a_team);             // the same file
+
+// So many units at least for a team: those it lacks come (team_start.cpp). With `steered` its player steers one of them,
+// with `seen` its view follows one
+const u32 ROUTINE_FILL_TEAM = ra(0x80079F40u);
+inline void fill_team(CPU* c, u32 a_team, u32 least, bool steered, bool seen) {
+    c->r[6] = steered;
+    c->r[7] = seen;
+    call_game(c, ROUTINE_FILL_TEAM, a_team, least);
+}
+
 // What is counted for a team (namespace team_count), elsewhere too in a battle of more than four
 constexpr u32 TEAMS_BY_GAME = 4, MOST_TEAMS = 6;
 inline u32 counts_of(u32 number) { return (g_six ? 0x8000B080u : ra(0x800BC060u)) + number * team_count::SIZE; }
+
+bool is_shown_as_winner(u32 number);                 // team_end.cpp: the results name this team among the winners
 
 u32 kills_at(u32 team, u32 victim);                   // team_counts.cpp: where the kills of one of them among the other are counted
 

@@ -333,6 +333,7 @@ inline constexpr Field<u32> camera{4};            // -> its camera
 inline constexpr Field<u32> place{8};             // which of the views it is, as its panels need it
 inline constexpr u32 SIZE = 316;
 inline constexpr Field<u16> player{12};           // whose it is, the number of the team
+inline constexpr Field<u16> pad{14};              // which of the 8 pads its player has
 inline constexpr Field<u32> wants_next{16};       // 1: it is to follow the next unit of the team: its player asks, or its own is dying
 inline constexpr Field<u32> wait_steps{20};        // for how many steps it does not go on to another unit again
 inline constexpr u32 PANELS = 28, PANEL_BYTES = 64, PANEL_COUNT = 4;   // life and the like, one after the other,
@@ -348,8 +349,16 @@ inline constexpr Field<u32> picture{0}, camera{4}, view{8};   // -> its part of 
 // That part of the screen
 namespace view_picture {
 inline constexpr Field<s16> left{0}, top{2}, wide{4}, high{6};
+inline constexpr Field<s16> shown_left{8}, shown_top{10}, shown_wide{12}, shown_high{14};   // what of it is on the screen
+inline constexpr Field<u32> shown_size{12};       // the last two at once
+inline constexpr Field<s16> angle_across{16}, angle_down{18};   // how wide and how high the camera sees
+inline constexpr Field<u32> distance{20};         // from the eye to the picture, in pixels
+inline constexpr Field<u32> flags{24};
+inline constexpr u32 OFF_SCREEN = 0x1;            // nothing of it is on the screen
 }
 namespace camera {
+inline constexpr u32 POSITION = 0;                // where its eye is
+inline constexpr Fields<s16> angles{8, 3};
 inline constexpr Field<u32> word_8{8}, word_12{12}, word_20{20}, word_36{36};   // cleared when it is sent to look at a place
 inline constexpr Field<u32> angle{60};              // which of the VIEWS it is seen from, one after the other as its player asks
 inline constexpr u32 VIEWS = 8;
@@ -531,7 +540,9 @@ inline constexpr u32 SLOPING = 0x06;              // either: its top is a slope 
 inline constexpr u32 BASE_SIGN = 0x10;            // what stands by a base and shows its team's colour
 inline constexpr u32 NO_TEAM_COLOUR = 0x4400;     // either: a base that does not show it
 inline constexpr u32 NO_TARGET = 0xB0;            // any of these: nobody aims at it
-inline constexpr u32 UNKNOWN_20 = 0x20;           // of those: a blow that spares scenery spares it whatever its type says
+inline constexpr u32 SWITCHED_OFF = 0x20;         // of those: a rule of the level did it; a blow that spares scenery spares it too
+inline constexpr Field<u16> tilt{16};             // it is turned by about the axis along x: half a turn, it lies on its other side,
+inline constexpr Field<s16> height_turned{154};   // and then stands so much higher
 inline constexpr Field<u32> base{188};            // -> the base it is part of, 0 none
 inline constexpr Field<u32> type{224};            // -> its type (scenery_type)
 inline constexpr u32 SIZE = 244;
@@ -671,6 +682,20 @@ inline constexpr u16 NO_AWARD = 0xFFFF;
 inline constexpr Fields<u16> awards{38, AWARD_PLACES};   // what the results give it
 }
 
+// ------------------------------------------------------------------ what a camera sees with
+// How to turn and move a place, as the console's geometry unit takes it
+namespace matrix {
+inline constexpr u32 SIZE = 32;
+inline constexpr Fields<s16> turn{0, 9};          // row by row, 4096 is 1
+inline constexpr Fields<s32> move{20, 3};
+}
+// One side of what a view sees, as the direction square to it that points inside, 4096 long
+namespace view_side {
+inline constexpr u32 SIZE = 8;
+inline constexpr Field<s16> x{0}, y{2};
+inline constexpr Field<u32> z{4};                 // of which only the lower half counts
+}
+
 // ------------------------------------------------------------------ a position
 // A point in the world, wherever a record keeps one: a tile of ground is 512 long, a crate 256, up is negative.
 namespace position {
@@ -774,12 +799,14 @@ inline constexpr Fields<s32> to{68, COLOURS};     // negative: to the end of the
 // What a pile can turn into: a record of the game's table of toys, which it makes from the disc's TOYS.BIN (12 bytes each there).
 namespace toy {
 inline constexpr u32 SIZE = 24;
+inline constexpr Field<u32> row{0};               // which of all the toys there are
 inline constexpr Field<u32> kind{4};              // VEHICLE, WEAPON ...
 inline constexpr u32 POWERUP = 0, VEHICLE = 1, WEAPON = 2, BUDDY = 3;
 inline constexpr Field<u32> number{8};            // which one of that kind
 // the toys that are power-ups, by their number; the ones named here last for a while
 inline constexpr u32 FIRST_POWERUP = 62, LAST_POWERUP = 83;
 inline constexpr u32 FAST_FEET = 64, GUN_FRENZY = 65, SHIELD = 68, JET_PACK = 69, ROCKET_BOOTS = 70, SUPER_VISION = 75;
+inline constexpr u32 BELL = 84;                    // what is to be fetched in some battles, of one of four colours
 inline constexpr u32 PHREAK = 79, FISHY = 80, HEAVY_BOOTS = 81;
 inline constexpr Field<u16> icon{14};              // its picture over the pile that gives it
 inline constexpr Field<u32> name_shown{20};        // 1: a player has been told its name, which happens once in a mission
@@ -817,6 +844,7 @@ inline constexpr Field<u32> team{324};            // -> the team it is of
 
 // The battle's special crate, the black one a mission sends. It is kept apart from the others, in a longer record.
 namespace special_crate {
+inline constexpr u32 SIZE = 252;
 inline constexpr Field<u32> flags{184};           // TIMED: it goes away
 inline constexpr u32 TIMED = 0x800;
 inline constexpr Field<u32> steps_left{240};      // until it goes
@@ -1258,6 +1286,9 @@ inline constexpr Field<u16> flags{188};
 inline constexpr u16 USED = 0x4;                  // a weapon someone had before: it brings no ammunition
 inline constexpr u16 TAKEN = 0x8;                 // someone has had what is in it; it hops up and is gone in `steps_left`
 inline constexpr Field<u16> steps_left{190};
+inline constexpr u16 FOR_EVER = 0xFFFF;
+inline constexpr u16 BELL_COLOUR = 0x300;         // of the flags: which of the four a bell has
+inline constexpr u16 GIVES_WEAPON = 0x1;
 }
 
 // ------------------------------------------------------------------ a sound that is being played
@@ -1402,7 +1433,7 @@ inline constexpr Field<s16> winner{0};            // the first of them, the numb
 inline constexpr Field<u32> state{8};
 inline constexpr u32 WINNERS = 0x3F;              // how many they are
 inline constexpr u32 PLAYER_LOST = 0x40, NO_ENEMY_LEFT = 0x80;   // no one had any enemy left
-inline constexpr u32 OVER = 0x2000;
+inline constexpr u32 TIME_IS_UP = 0x1000, OVER = 0x2000, TUTORIAL_IS_DONE = 0x4000;
 }
 
 // What the player of the story has done so far; a save holds it
@@ -1525,6 +1556,7 @@ inline constexpr u8 DONE = 1, RUNNING = 2, READY_AGAIN = 4;   // bits of state
 inline constexpr Field<u16> animation_count{214};
 inline constexpr Field<u16> ready_count{216};
 inline constexpr Field<u16> strength_count{218};
+inline constexpr Field<u32> objects_off{220};     // 1: it has switched its objects off
 inline constexpr Field<u32> any_points{224};      // the two below at once: 0, it gives none
 inline constexpr Field<s16> owner_points{224};    // to the team the zone belongs to ...
 inline constexpr Field<s16> other_points{226};    // ... and to each of the others

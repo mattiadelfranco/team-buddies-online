@@ -24,7 +24,7 @@ public:
     void argument(u32 number, u32 value);         // 0-3 in registers, 4-9 on the stack
     void left_in_s3(u32 value);                   // what the caller had there: for the few routines that look at it by mistake
     void set16(u32 address, u32 value);
-    void set32(u32 address, u32 value);
+    void set32(u32 address, u32 value);         // both in RAM or in the scratchpad
     void skip() { skipped_ = true; }              // nothing in this battle to try the routine on
 
     struct Change { u32 address, bytes, value; };
@@ -40,11 +40,16 @@ private:
 
 enum RoutineAnswer { ANSWERS, NO_ANSWER };        // whether what the routine leaves in v0 is its answer, or what happened to be there
 
+// Whether the camera a routine leaves in the geometry unit's control registers is compared too, with what is noted of
+// its place's lost fractions (rec.h, "fine screen positions"): without those the 3D world trembles
+enum RoutineCamera { CAMERA_DOES_NOT_COUNT, LEAVES_CAMERA };
+
 struct RoutineTest {
     const char* name;                             // of our routine
     u32 routine;                                  // the game's
     RoutineAnswer answer;
     void (*prepare)(RoutineCase& test);
+    RoutineCamera camera = CAMERA_DOES_NOT_COUNT;
 };
 
 // A family's list; a static one puts itself among those that TB_ROUTINE_TEST can name

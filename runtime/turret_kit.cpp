@@ -252,8 +252,8 @@ bool turret_kit_draw(CPU* c) {
 }
 
 // a vehicle came out of a crate: v0 = it (0: none), s2 = who broke the crate (0: nobody)
-void turret_team(CPU* c) {
-    const u32 turret = c->r[2], who = c->r[18];
+void turret_team(CPU* c) { turret_joins(c->r[2], c->r[18]); }
+void turret_joins(u32 turret, u32 who) {
     if (!turret || !who || mem_read32(mem_read32(turret + VEHICLE_TYPE) + TYPE_KIND) != KIND_TURRET) return;
     mem_write16(turret + TURRET_TEAM, mem_read16(mem_read32(who + UNIT_TEAM) + TEAM_NUMBER));
 }
