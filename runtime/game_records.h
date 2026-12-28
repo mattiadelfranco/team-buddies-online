@@ -115,7 +115,7 @@ inline constexpr Field<s16> frame{708};           // the frame of its animation 
 inline constexpr Fields<u32> busy{736, 2};        // what it is in the middle of, a bit each: 0 nothing, IDLING one of its idle moves
 inline constexpr u32 IDLING = 0x10;
 inline constexpr Field<u32> clip{752};            // -> the move it makes now (clip), 0 none
-inline constexpr Field<u32> walk{760};            // -> the steps it walks with (walk), 0 it does not walk
+inline constexpr Field<u32> walk{760};            // -> the steps it walks with (gait), 0 it does not walk
 inline constexpr Field<u32> control{768};         // who steers it: BY_PLAYER or BY_COMPUTER
 inline constexpr u32 BY_PLAYER = 1, BY_COMPUTER = 2;
 inline constexpr Field<u32> grabbed{776};         // -> the unit it has caught and holds up, 0 none
@@ -147,7 +147,7 @@ inline constexpr u16 JUMP = 0x0004, KICK = 0x0008, IDLE = 0x0010, LOOKOUT = 0x00
 inline constexpr u16 CELEBRATE = 0x0100, BRAKE = 0x0400, DEFEAT = 0x4000;
 }
 // the steps of a unit that walks: the frames that come round again and again (ENG 80095C74 sets it up)
-namespace walk {
+namespace gait {
 inline constexpr Field<s16> first{4};             // frame
 inline constexpr Field<s16> last{6};
 }
@@ -212,7 +212,6 @@ inline constexpr Field<u32> state{80};
 inline constexpr u32 LOOSE = 0x4;                 // it falls or flies: no one can take it
 inline constexpr u32 CARRIED = 0x8;               // a unit holds it
 inline constexpr u32 IN_VEHICLE = 0x1000;
-inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure::bones)
 inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
 inline constexpr Field<u32> flags{184};
 inline constexpr u32 PUT_ON_PAD = 0x1, JOINED = 0x2;
