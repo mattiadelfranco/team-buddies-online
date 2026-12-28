@@ -83,9 +83,15 @@ bool battle_over();                                              // the battle h
 bool hud_mouse(int& x, int& y, bool& left);                      // plat_mouse, or the test harness's TB_MOUSE
 bool menu_button_under(int x, int y);                            // the MENU button is under window pixel x, y
 
+// What the pads of all players carry besides the game's own buttons, online the same on every machine: where each mouse
+// aims, a click on a Buddy's pod, an order in the build boxes. It is done for that player and taken off the pad, before the
+// game sees the pad. Every frame, after netplay_sync; in an online battle that guesses the others' pads (online_battle.h)
+// for every step instead, also when it is played again. frames: how many have passed since the last time.
+void player_commands_apply(AllPads& pads, int frames);
+
 // --- battle_mouse.cpp: what the mouse does in a battle besides the pad buttons it is bound to ---
 void battle_mouse_input();                                       // every frame, before netplay_sync: the local pad
-void battle_mouse_apply();                                       // every frame, after netplay_sync: the players' aims
+void battle_mouse_apply(AllPads& pads);                          // the players' aims (player_commands_apply)
 bool platform_pad_used();                                        // a controller was used last, not the keyboard
 bool hud_window(int& w, int& h);                                 // the window's size at the last draw
 
@@ -95,14 +101,14 @@ struct BuddyPods { // the pods as last drawn, in window pixels; place: the buddy
     int n = 0, x[MOST], y[MOST], w[MOST], h[MOST], place[MOST];
 };
 void buddy_pick_input();                                         // every frame, before netplay_sync: the local pad
-void buddy_pick_apply();                                         // every frame, after netplay_sync, before build_hud_apply
+void buddy_pick_apply(AllPads& pads, int frames);                // the players' picks (player_commands_apply)
 void buddy_pick_pods(const BuddyPods& pods);                     // from hud_views.cpp
 bool buddy_pick_under(int x, int y);                             // a pod is under window pixel x, y
 int buddy_pick_hot();                                            // the place of the one under the pointer, -1 none
 
 // --- build_hud.cpp: the build boxes at the top right of the battle's HUD (the L2 build instructions, by mouse) ---
 void build_hud_input();                                          // every frame, after online_pause_input: the local pad
-void build_hud_apply();                                          // every frame, after netplay_sync: the commands in it
+void build_hud_apply(AllPads& pads);                             // the players' orders (player_commands_apply)
 const FpsOverlay* build_hud_overlay(int window_w, int window_h); // nullptr: not shown
 u32 view_link_of_player(int p);                                  // its view's entry in the game's links (view, camera, player)
 u32 unit_of_player(int p);                                       // the unit player p steers (its address), 0 if none

@@ -52,8 +52,10 @@ public:
     // Puts right what was played on a wrong guess. Call it when the battle stands before step next().
     void settle(RollbackGame& game);
 
+    bool is_decided(uint32_t step) const { return decided_slot(step).known; }
+
     // Must the machine wait for the server before it plays on?
-    bool must_wait() const { return next_ - settled_ >= ROLLBACK_MOST_STEPS && !decided_slot(next_).known; }
+    bool must_wait() const { return next_ - settled_ >= ROLLBACK_MOST_STEPS && !is_decided(next_); }
 
     // The pads for step next(), which the game plays (and shows) now. own: what this machine's player does in it.
     StepPads play(RollbackGame& game, const RollbackPad& own);

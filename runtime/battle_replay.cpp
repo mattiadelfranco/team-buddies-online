@@ -4,15 +4,24 @@
 #include "psx.h"
 #include "snapshot.h"
 #include "teams.h"
+#include "view_frame.h"
 #include <cstdlib>
 
 namespace {
 
-// the modules whose state the rules read or change
-void rules_modules(Snap& snap) {
+// the modules that hold the battle
+void battle_modules(Snap& snap) {
     mem_snap(snap);
-    gte_snap(snap);
     buddy_pick_snap(snap);
+}
+
+// What routines that are over left behind is no one's: under the stack pointer, and in the scratchpad up to what it holds of
+// the last view, which the rules read (physics_sight.cpp, effects_small.cpp). A step that is played again draws nothing and
+// leaves something else there
+void clear_leftovers() {
+    const u32 stack = battle_memory().back().from, in_use = g_cpu.r[29] & RAM_MASK;
+    memset(g_ram + stack, 0, in_use - stack);
+    memset(g_scratch, 0, view_ours::DISTANCE_TO_PICTURE % sizeof g_scratch);
 }
 
 // Nothing the console does by itself comes in between while this lives, and its clock does not move
@@ -32,6 +41,18 @@ private:
 
 }  // namespace
 
+void battle_save(std::vector<u8>& bytes) {
+    clear_leftovers();
+    bytes.clear();
+    Snap snap(bytes, false, SNAP_RULES);
+    battle_modules(snap);
+}
+
+void battle_load(std::vector<u8>& bytes) {
+    Snap snap(bytes, true, SNAP_RULES);
+    battle_modules(snap);
+}
+
 void BattleReplay::forget() {
     for (Kept& kept : kept_) kept.used = false;
 }
@@ -40,9 +61,10 @@ void BattleReplay::keep(u32 step) {
     Kept& kept = kept_[step % PLACES];
     kept.used = true;
     kept.step = step;
-    kept.bytes.clear();
-    Snap snap(kept.bytes, false, SNAP_RULES);
-    rules_modules(snap);
+    battle_save(kept.bytes);
+    kept.coprocessor.clear();
+    Snap snap(kept.coprocessor, false);
+    gte_snap(snap);
 }
 
 bool BattleReplay::has(u32 step) const {
@@ -55,15 +77,31 @@ void BattleReplay::put_back(u32 step) {
         plog("battle replay: step %u is not kept\n", step);
         return;
     }
-    Snap snap(kept_[step % PLACES].bytes, true, SNAP_RULES);
-    rules_modules(snap);
+    Kept& kept = kept_[step % PLACES];
+    battle_load(kept.bytes);
+    Snap snap(kept.coprocessor, true);
+    gte_snap(snap);
 }
 
-void BattleReplay::play_again(CPU* c, const GamePads& pads) {
+void BattleReplay::play_again(CPU* c, const std::function<void()>& put_pads) {
     const TimeStandsStill no_time_passes;
     const CPU at_fixed_point = *c;
-    match_turn_rules(c, pads);
+    put_pads();
+    match_turn_rules(c);
     *c = at_fixed_point;
+}
+
+u64 BattleReplay::fingerprint(u32 step) const {
+    if (!has(step)) return 0;
+    constexpr u64 START = 1469598103934665603ull, FACTOR = 1099511628211ull;
+    const std::vector<u8>& bytes = kept_[step % PLACES].bytes;
+    u64 print = START;
+    for (size_t at = 0; at + sizeof(u64) <= bytes.size(); at += sizeof(u64)) {
+        u64 word;
+        memcpy(&word, &bytes[at], sizeof word);
+        print = (print ^ word) * FACTOR;
+    }
+    return print;
 }
 
 u32 BattleReplay::put_sounds_right(CPU* c) {
@@ -121,7 +159,7 @@ void battle_replay_test_step() {
         replay.put_back(turn - back);
         for (u32 again = turn - back; again != turn; again++) {
             if (again != turn - back) replay.keep(again);
-            replay.play_again(&g_cpu, played_with[again % TURNS_KEPT]);
+            replay.play_again(&g_cpu, [&] { put_pads_of_turn(played_with[again % TURNS_KEPT]); });
         }
         sounds_changed += replay.put_sounds_right(&g_cpu);
         constexpr u32 BETWEEN_REPORTS = 500;
