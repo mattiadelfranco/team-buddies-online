@@ -319,11 +319,11 @@ void build_hud_input() {
     publish(true, v);
 }
 
-// after netplay_sync: a command in any player's input is taken off that pad and done for that player's team
-void build_hud_apply() {
+// a command in any player's input is taken off that pad and done for that player's team
+void build_hud_apply(AllPads& pads) {
     const bool battle = mem_read32(BATTLE_STATE) == 1 && rec_loaded_overlays().find("GAME") != std::string::npos;
     for (int p = 0; p < 8; p++) {
-        PadState& pad = g_pads[p];
+        PadState& pad = pads[p];
         if ((pad.buttons & DPAD) != DPAD) continue;
         const int cmd = pad.buttons >> 12;
         pad.buttons &= (u16)~(DPAD | SHAPES);

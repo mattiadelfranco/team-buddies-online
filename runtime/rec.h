@@ -867,8 +867,10 @@ REC_API bool team_open(CPU* c);
 REC_API bool team_keep_result(CPU* c);
 REC_API bool team_no_player_left(CPU* c);
 
-// OURS_START: how a battle begins, without the game's menus (online_menu.cpp, recomp/battle_start.inc)
+// OURS_START: how a battle begins, without the game's menus (online_menu.cpp), and the loop that plays it until it is left
+// (match_turn.cpp); recomp/battle_start.inc
 REC_API bool battle_start(CPU* c);
+REC_API bool match_play(CPU* c);
 
 // OURS_BATTLE: what a battle holds is made ready, and the round of it all once a step
 // its routines (battle_steps.cpp, recomp/battle_steps.inc):
@@ -884,6 +886,11 @@ REC_API bool battle_place_vehicles(CPU* c);  // placed_tank.cpp
 REC_API bool view_big_word(CPU* c);          // big_word.cpp
 REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
 REC_API bool battle_ball_in_goal(CPU* c);
+
+REC_API void level_lay_out(CPU* c);          // level_layout.cpp, and the next three
+REC_API void crate_zone_rows_read(CPU* c);
+REC_API void level_hidden_toys_read(CPU* c);
+REC_API void level_places_choose(CPU* c);
 
 namespace items {                            // battle_items.cpp
 REC_API void prepare(CPU* c);
@@ -1269,6 +1276,17 @@ REC_API void mode_vehicles_list(CPU* c);
 REC_API void mode_vehicles_memory(CPU* c);
 REC_API void mode_sensor_read(CPU* c);        // mode_script.cpp, and the rest of these
 REC_API void mode_sensor_read_lists(CPU* c);
+REC_API void mode_script_load(CPU* c);       // mode_load.cpp, and the next ten
+REC_API void mode_load_rule(CPU* c);
+REC_API void mode_load_type_change(CPU* c);
+REC_API void mode_load_sensor(CPU* c);
+REC_API void mode_load_condition(CPU* c);
+REC_API void mode_load_ending(CPU* c);
+REC_API void mode_load_ground_animation(CPU* c);
+REC_API void mode_load_scenery_change(CPU* c);
+REC_API void mode_load_steam(CPU* c);
+REC_API void mode_condition_on_counter(CPU* c);
+REC_API void mode_condition_on_clock(CPU* c);
 REC_API void mode_zone_sensor_read(CPU* c);
 REC_API void mode_zone_sensor_read_lists(CPU* c);
 REC_API void mode_counter_new(CPU* c);
@@ -1813,13 +1831,14 @@ REC_API void hd_load_bar(int target);
 REC_API void hd_load_end(CPU* c, u32 vsync); // vsync: the game's VSync
 REC_API void hud_src_bar(CPU* c); // a mission's health bar
 // hd_source.cpp (trial, TB_HD): a view's drawing, a square of the ground written, the object whose parts come next, a part
-REC_API void hd_src_view();
+REC_API void hd_src_view(u32 part_of_screen, u32 view);
 REC_API void hd_src_view_end(CPU* c);
 REC_API void hd_src_park();
 REC_API void hd_src_park_end();
 REC_API void hd_src_prop();
 REC_API void hd_src_square(u32 entry, u32 packet);
 REC_API void hd_src_object(u32 object);
+REC_API void hd_src_objects_end(CPU* c); // of some kinds
 REC_API void hd_src_part();
 REC_API void hd_src_part_end(CPU* c);
 REC_API void hd_src_mesh(CPU* c);

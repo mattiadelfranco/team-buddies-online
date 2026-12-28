@@ -312,7 +312,8 @@ struct PadState {
 // between battles the host's next battle is a frame of its pad, told by its right stick (launcher_link_input); its
 // second byte is A5 and the buddies: 0 the map's own, else 4 to 6 less 3
 inline bool next_battle_pad(const PadState& p) { return p.rx == 0x5A && p.ry >= 0xA5 && p.ry <= 0xA9; } // 0xA9: its stars, a frame before it
-extern PadState g_pads[8];   // players 1-4: port 1 (a pad, or the multitap's slots); 5-8: a second multitap in port 2 (g_six)
+using AllPads = PadState[8];
+extern AllPads g_pads;   // players 1-4: port 1 (a pad, or the multitap's slots); 5-8: a second multitap in port 2 (g_six)
 // While the online screens steer the game's menus (online_menu.cpp), the game's pad reads get these buttons with
 // the sticks centred in place of g_pads; frames counts down once an online frame.
 struct PadOverride { int frames; u16 buttons[8]; };
@@ -368,6 +369,7 @@ bool launcher_background();
 void launcher_link_tick();            // every frame, game thread
 bool launcher_solo_battle();          // the launcher's battle of one player against the computer is on (--solo)
 bool launcher_solo();                 // the game runs for the launcher's Offline Battle (--solo)
+void launcher_solo_over();            // the battle is being left: with --solo the game ends with it
 void launcher_solo_pads();            // every frame, after the pads were read: only the battle's players have one
 void launcher_link_input();           // every frame, before netplay_sync: the host's next battle in its own input
 void launcher_link_bye(const char* why); // a session ended: why, for the launcher to say when it shows again
@@ -375,7 +377,7 @@ void platform_reshow(bool shot);      // the last picture again with the chips a
                                       // pacing, not counted); shot: saved as a screenshot (test harness)
 void platform_loading_sound(const s16* stereo, int frames); // fast loading: never through audible sound
 bool platform_loading_frame();        // the frame that begins now is part of a load (the same on every machine online)
-void platform_loading_reset();        // an online session begins: no load is under way
+void platform_loading_reset();        // no load is under way: an online session begins, or the launcher is waited for
 bool platform_loading_hold();         // fast loading: this frame is not shown (the loading screen is, 30 times a second)
 void platform_restart_hide();         // the soft reset that ends a session, and with skip_intro the start of the
                                       // program, run unseen, unpaced and silent...
@@ -610,6 +612,7 @@ void discord_start(int argc, char** argv); // once, after the settings are read
 void discord_tick();      // every vblank, on the game thread
 void netplay_sync();      // at every frame boundary, after local input was read into g_pads[0]
 void netplay_shutdown();  // tell the peer, restore local settings
+bool netplay_plays_by_steps(); // the battle does not wait for the others' pads: each turn takes its own, not each frame (online_battle.h)
 int netplay_local_slot(); // player index of this machine (0 when offline; a match whose session ended keeps it)
 void netplay_fixed_point(bool first_step); // the match loop is about to run a step (snapshot.h), the first of its battle or not
 u32 netplay_frame();      // the session's lockstep frame, the same on every machine at the same point of the game (0 offline)
