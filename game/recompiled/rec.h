@@ -55,10 +55,8 @@ const u32 TEAM_UNITS = PORT_RAM + 0x100000, TEAM_UNIT_PLACES = 12 * (12 + 1);
 // The units placed by a level (PLD block 6: farmers, legionnaires, yetis, mechs ...) live in a pool of 9 places
 // (GAME 800E0F5C); custom levels may place more: 24 places of 904 bytes at PORT_RAM (recomp.cpp patches, all builds).
 const u32 NPC_UNITS = PORT_RAM, NPC_PLACES = 24;
-// BATTLE SELECT's map table with the custom levels' own battles (cdrom.cpp maps_table): 16 KB after the units
-const u32 MAPS_TABLE = PORT_RAM + 0x10000, MAPS_TABLE_BYTES = 0x4000;
 // LEVELS.BIN (every map's settings, the crate zones' among them) with a custom level's own crate zone rows (cdrom.cpp
-// zones_levels): 64 KB after the map table
+// zones_levels): 64 KB
 const u32 LEVELS_COPY = PORT_RAM + 0x20000, LEVELS_COPY_BYTES = 0x10000;
 // the toys of the piles only a pad of 3 x 3 squares holds (big_pad.cpp): 13 words after LEVELS_COPY,
 // then 3 words per team from + 0x40 on (big_pad_ai.cpp)
@@ -1990,7 +1988,6 @@ REC_API u32 ai_walks(u32 unit, u32 count);
 REC_API u32 ai_detour(u32 unit, u32 from, u32 to, u32 out);
 // how to walk to a place that is only passed: as to any other, not until a weapon reaches it
 inline u32 ai_passes(u32 walk) { return walk == 128 || walk == 210 ? 122 : walk; }
-REC_API void six_menu_maps();
 REC_API bool six_not_over(CPU* c);
 // hud_source.cpp: the battle HUD's routines, hooked at entry (a0) and just before they return (recomp/region_*.inc),
 // and the text a number of it was formatted into
@@ -2187,8 +2184,6 @@ REC_API u32 placed_team(u32 base, u32 nearest);
 REC_API bool team_ally(u32 team, u32 other);   // two teams' records: has team the other for an ally? (GAME 800FC968)
 REC_API u32 extra_file(u32 file);
 u32 map_toys(u32 file, u32 toys);   // the TOYS row for a battle on this map (cdrom.cpp)
-REC_API u32 extra_rec(u32 file);   // the map whose battle records BATTLE SELECT reads for file (a custom level's own, in MAPS_TABLE)
-REC_API void maps_table();         // MNU 800CC0E4: the map table loaded; the copy with the custom levels' battles
 // a weapon's or a shot's record with a weapon set's numbers (weapon_set.cpp): the game reads one at a time
 const u32 WEAPON_SET_RECORD = PORT_RAM + 0x38000;
 REC_API void weapon_set_crates();          // ENG 800A4858, before anything reads the battle's toys
@@ -2270,12 +2265,7 @@ REC_API u32 vehicle_toy(u32 number);                 // ... whose toy the type n
 REC_API void vehicle_sounds(CPU* c);                 // SYS 8003F6BC
 REC_API void game_file_load(CPU* c);                 // SYS 8003D234, 8003D0CC (disc_files.cpp)
 REC_API void game_file_size(CPU* c);                 // SYS 8003CFC0
-REC_API u32 extra_type(u32 file, u32 type);
-REC_API u32 extra_last(u32 type);
-REC_API u32 extra_last_menu();
-REC_API void extra_pick(CPU* c);
 REC_API void extra_off();
-REC_API void extra_label(CPU* c);
 REC_API void bases_online(CPU* c);
 REC_API void bases_online_end(CPU* c);
 // the language set for the European disc, from the recompiler's hooks (recomp/region_pal.inc: SYS): 0 English, 1 Italian, 2 Spanish,

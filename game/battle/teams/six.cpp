@@ -1122,22 +1122,6 @@ void six_camera_all(u32 mode) { for (u32 p = 4; p < 6; p++) mem_write8(OPTIONS6 
 // GAME 800EE6E0, ENG 800A2658: the game stops the motors of pads 1 to 4
 void six_motors_off() { for (u32 p = 4; p < 6; p++) { mem_write8(PADS + p * 16 + 12, 0); mem_write8(PADS + p * 16 + 13, 0); } }
 
-// MNU 800CC0C0, BATTLE SELECT's list of maps is in (file 2): for each map from +4 a u16 count and a u16 first record,
-// records of 4 bytes (most players, battle type, u16 level). Battle Hill's death match (map 0: 2, 1, level 1) is for
-// two players, its bases; the test harness (TB_SIX) has it say four, as the other maps' do.
-void six_menu_maps() {
-    const u32 a = mem_read32(ra(0x800CDBB4u)) & RAM_MASK, t = 0x80000000u | a;
-    if (!a || a >= RAM_BYTES - 0x1000) return;
-    const bool open = s_env;
-    const u32 n = mem_read16(t + 4), first = mem_read16(t + 6), from = open ? 2 : 4, to = open ? 4 : 2;
-    for (u32 k = 0; k < n && k < 8; k++) {
-        const u32 r = t + (first + k) * 4;
-        if (r >= 0x80000000u + RAM_BYTES - 4 || mem_read8(r) != from || mem_read8(r + 1) != 1 || mem_read16(r + 2) != 1) continue;
-        mem_write8(r, to);
-        plog("six: Battle Hill is for %d players\n", to);
-    }
-}
-
 // ENG 8006D3C8, before a placed unit (PLD block 6) gets its place: is a pool full, the list of units or the placed
 // units' (NPC_UNITS, rec.h)? Each list: u32 places, u32 in use. Then the unit is left out, as the game does no check.
 bool unit_pools_full(u32 type) {

@@ -512,7 +512,9 @@ extern QuickBattle g_quick;
 extern int g_pad_first;    // the player of the first controller: 0 (with the keyboard), 1 when the battle has one player
                            // more than there are controllers, so the keyboard plays alone
 bool quick_battle_args(int argc, char** argv); // true when the command line asks for one (g_quick set)
-u32 map_pick(u32 row);                          // the next battle is on this one of the maps to choose from -> its number on the disc
+// the next battle is on this one of the maps to choose from, of the type with this mode, by this mission's rules -> its number
+// on the disc
+u32 map_pick(u32 row, u32 mode, u32 mission);
 int cd_pack_file_by_id(const std::string& id);   // BATTLE SELECT's file of the custom level with this id, -1 none
 int cd_most_teams();                           // the most teams any map here holds, the custom levels' too: 4 to 6
 std::string cd_toys_lines();                  // what each choice of toys makes, for the launcher (cdrom.cpp)
