@@ -611,6 +611,30 @@ inline constexpr Field<u32> free_build{220};      // not 0: it builds freely, no
 inline constexpr Field<u32> routines{224};        // -> the table of the game's routines for a team
 }
 
+// ------------------------------------------------------------------ what a battle counts
+// What is counted for each team, for the results; one record a team (counts_of, teams.h).
+namespace team_count {
+inline constexpr u32 SIZE = 44;
+inline constexpr Fields<u16> kills{0, 4};          // of the Buddies of each team; five teams and more: kills_at (team_counts.cpp)
+enum Counted : u32 {
+    HARM_DONE = 0,                                 // by its shots, to Buddies
+    CRATES_PUT_ON_PAD = 1, PILES_OPENED = 2, LOOSE_CRATES_OPENED = 3,
+    SCENERY_WRECKED = 4,                           // and not a base
+    TIMES_IN_VEHICLE = 5, TIMES_IN_THE_AIR = 6,    // every 32 steps a member is seen in one, on the ground or flying
+    OTHER_ORDERS = 7, ORDERS_TO_DEFEND = 8,        // its player's. That these defend is a guess from the award they count for
+    LOST = 9,
+    LONGEST_LIFE = 10,                             // of a member, in times 32 steps
+    BASES_WRECKED = 11, GHOSTS_KILLED = 12,
+    OTHERS_KILLED = 13,                            // neither Buddies nor ghosts
+    HARM_TO_OWN_SIDE = 14,
+    COUNTED_THINGS
+};
+inline constexpr Fields<u16> counted{8, COUNTED_THINGS};
+inline constexpr u32 AWARD_PLACES = 3;
+inline constexpr u16 NO_AWARD = 0xFFFF;
+inline constexpr Fields<u16> awards{38, AWARD_PLACES};   // what the results give it
+}
+
 // ------------------------------------------------------------------ a position
 // A point in the world, wherever a record keeps one: a tile of ground is 512 long, a crate 256, up is negative.
 namespace position {

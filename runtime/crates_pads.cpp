@@ -30,7 +30,6 @@ const u32 BLUE_KINDS = 7;                         // a pile with a blue crate in
 // Routines of the game that are called from here.
 const u32 ENG_GROUND_HEIGHT = ra(0x800A91BCu);    // (a place): the ground's height there
 const u32 ENG_COUNT_FOR_TEAM = ra(0x8007AA5Cu);   // (team, what, how many): for the numbers at the battle's end
-const u32 CRATES_PUT = 1;
 const u32 ENG_SET_FREE_BUILD = ra(0x8007772Cu);   // (team, does it build freely)
 const u32 ENG_BODY_SIZE = ra(0x8007EBD0u);        // (body, three sides): of a box
 const u32 ENG_BODY_OFFSET = ra(0x8007E978u);      // (body, vector): body::OFFSET
@@ -321,7 +320,7 @@ bool put_on_pad(CPU* c, u32 crate, u32& layer) {
     crate::pad_square.set(crate, square_x | layer << 8 | square_z << 16);
     look_for_piles(crate);
     crate::sides.set(crate, crate::SINGLE);
-    call_game(c, ENG_COUNT_FOR_TEAM, pad::team(pad), CRATES_PUT, 1);
+    call_game(c, ENG_COUNT_FOR_TEAM, pad::team(pad), team_count::CRATES_PUT_ON_PAD, 1);
     return true;
 }
 
