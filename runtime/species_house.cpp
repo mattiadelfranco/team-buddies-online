@@ -36,11 +36,13 @@ void jump(u32 one, u32 angle) {
 }
 
 // ---------------------------------------------------------------- the house shakes
+bool is_swinging(u32 house) { return scenery::bend(house, 0) || scenery::bend(house, 1); }
+
 // It leans away from who went in or came out, and splinters fly between the two
 void shake_house(CPU* c, u32 one, u32 house) {
     constexpr s32 LEANS = 20, LEANS_MOST = 2048;
     constexpr u32 SPLINTERS = 21, HOW_MANY = 6;
-    if (!can_be_lived_in(c, house) || scenery::word_208(house)) return;
+    if (!can_be_lived_in(c, house) || is_swinging(house)) return;
     const u32 angle = ask(c, ROUTINE_ANGLE_OF, (u32)(thing::x(house) - unit::x(one)), (u32)(thing::z(house) - unit::z(one)));
     const Flat to_house = direction_at(angle);
     const Vector back = {-to_house.x, 0, -to_house.z};
@@ -108,8 +110,8 @@ bool is_free_for(CPU* c, u32 house, u32 one) {
 }  // namespace
 
 bool can_be_lived_in(CPU* c, u32 thing) {
-    return kind_of(c, thing) == KIND_SCENERY && !(scenery::flags(thing) & scenery::SWITCHED_OFF) &&
-           scenery_type::flags(scenery::type(thing)) & scenery_type::UNKNOWN_08;
+    return kind_of(c, thing) == KIND_SCENERY && !(scenery::flags(thing) & scenery::WRECKED) &&
+           scenery_type::flags(scenery::type(thing)) & scenery_type::SHEDS_LEAVES;
 }
 
 // ENG 80069E60 (animal with a house): its step. Where its house is taken it stays outside, and that is all it does in that step

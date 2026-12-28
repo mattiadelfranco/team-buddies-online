@@ -239,6 +239,7 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // and every routine finds its place on the stack empty (recomp.cpp)
 // 101: the records of the teams are in memory of the port's own, in another shape (team_table.h): the memory the peers compare
 // 102: what lies on the ground to be taken runs through the port's own code too (battle_items.cpp)
+// 103: houses, trees, the bases and the marks round a thing run through the port's own code too (ours.cpp, OURS_FOR_ALL)
 // 104: Buddies of special types, the ghost and the animals run through the port's own code too (rec.h, OURS_FOR_ALL)
 const u16 PROTO = 104; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);

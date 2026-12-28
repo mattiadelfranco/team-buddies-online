@@ -370,7 +370,7 @@ void walks_into(RoutineCase& test) {
         if (test.chance(8)) set(test, its_own, one, (s32)met);
     if (kind == KIND_SCENERY) {
         const u32 type = scenery::type(met);
-        set(test, scenery_type::flags, type, (s32)with_some(test, scenery_type::flags(type), 50, {scenery_type::PRICKS, scenery_type::UNKNOWN_08}));
+        set(test, scenery_type::flags, type, (s32)with_some(test, scenery_type::flags(type), 50, {scenery_type::PRICKS, scenery_type::SHEDS_LEAVES}));
         set(test, scenery::flags, met, (s32)with_some(test, scenery::flags(met), 30, {2, 4}));
     }
 }
@@ -464,9 +464,9 @@ void one_with_house(RoutineCase& test) {
     set(test, unit::state_flags, one, (s32)(unit::ALL_SHOWN | (test.chance(60) ? unit::GOES_HOME : 0u)));
     set(test, biped::flags, one, (s32)(test.chance(60) ? biped::AT_HOUSE : 0));
     set(test, scenery::inhabitant, house, test.chance(60) ? 0 : test.chance(60) ? (s32)one : (s32)test.pick(things_of(KIND_UNIT)));
-    set(test, scenery::word_208, house, test.chance(20));
-    set(test, scenery_type::flags, type, (s32)(test.chance(80) ? scenery_type::flags(type) | scenery_type::UNKNOWN_08 : scenery_type::flags(type)));
-    if (test.chance(20)) set(test, scenery::flags, house, (s32)(scenery::flags(house) ^ scenery::SWITCHED_OFF));
+    test.set16(scenery::bend.at(house, test.random(2)), test.chance(20));
+    set(test, scenery_type::flags, type, (s32)(test.chance(80) ? scenery_type::flags(type) | scenery_type::SHEDS_LEAVES : scenery_type::flags(type)));
+    if (test.chance(20)) set(test, scenery::flags, house, (s32)(scenery::flags(house) ^ scenery::WRECKED));
     if (test.chance(50)) set(test, unit::body_flags, one, (s32)(unit::body_flags(one) | unit::SHOWN));
     if (test.chance(30)) load(test);
 }

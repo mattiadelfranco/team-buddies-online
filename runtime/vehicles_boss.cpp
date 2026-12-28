@@ -247,13 +247,13 @@ u32 healing_zone_here(CPU* c, u32 the_boss) {
 }
 
 // ---------------------------------------------------------------- the parts of step_boss()
-// Some of the mission's scenery is marked: a word is said about each that is lost
+// The chargers of the mission: a word is said about each that is lost
 void watch_scenery(CPU* c, u32 the_boss) {
     const s32 count = (s16)mem_read16(SCENERY_COUNT);
     s32 left = 0;
     for (s32 i = 0; i < count; i++) {
         const u32 one = mem_read32(SCENERY_LIST) + (u32)i * scenery::SIZE;
-        left += (scenery::flags(one) & scenery::BOSS_IS_AFTER_IT) && scenery::link(one) != scenery::GONE;
+        left += (scenery::flags(one) & scenery::CHARGER) && watcher::number(one) != watcher::NO_NUMBER;
     }
     if (left && left < (s16)mem_read16(SCENERY_LEFT)) tell(c, the_boss, SCENERY_IS_LOST);
     mem_write16(SCENERY_LEFT, (u16)left);

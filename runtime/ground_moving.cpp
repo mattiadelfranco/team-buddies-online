@@ -24,7 +24,7 @@ u32 next_round(CPU* c, u32 one, u32 the_square, u32 now) {
     if (how & TURNS_ROUND) now = (now ^ BACKWARDS) - FRAME;
     now = (u16)(now + (frames(one) - 1) * FRAME);
     if (now & BACKWARDS) return now;
-    now += how & WAITS_BY_CHANCE ? wait(one) * (random_number(c) % 4096) >> 12 : wait(one);
+    now += how & WAITS_BY_CHANCE ? moving_square::wait(one) * (random_number(c) % 4096) >> 12 : moving_square::wait(one);
     if (how & GOES_ON) return now;
     ground_square::shape.set(the_square, (u16)(ground_square::shape(the_square) & ~ground_square::MOVES));
     return 0;
@@ -105,13 +105,12 @@ void step_lava(CPU* c) {
 void drop_gravestone(CPU* c) {
     const u32 FIRST_SCENERY = ra(0x800BB40Cu), SCENERY_COUNT = ra(0x800BE000u);
     const u32 NEXT = ra(0x800C04C4u), MODEL = ra(0x800C04C0u);
-    constexpr u32 GRAVESTONES = 10;
     constexpr s32 ABOVE = 3600;                        // it falls from so high
     const s32 colour = (s32)c->r[4] == -1 ? 0 : (s32)c->r[4];
     const Vector place = vector_at(c->r[5]);
     const u32 number = mem_read32(NEXT);
     const u32 one = mem_read32(FIRST_SCENERY) + (number + (u32)(s32)(s16)mem_read16(SCENERY_COUNT)) * scenery::SIZE;
-    mem_write32(NEXT, (s32)number + 1 < (s32)GRAVESTONES ? number + 1 : 0);
+    mem_write32(NEXT, (s32)number + 1 < (s32)scenery::GRAVESTONES ? number + 1 : 0);
 
     if (scenery::flags(one) & scenery::GRAVESTONE) {
         const u32 ROUTINE_SHOW_FLASH = ra(0x80087178u);     // (an effect, -> a place, its size, how much smaller it gets)

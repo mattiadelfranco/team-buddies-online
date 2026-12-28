@@ -58,7 +58,7 @@ void measure_body(CPU* c, u32 one, u32 its_mesh) {
     body::shape.set(its_body, body::BOX);
     ask(c, ROUTINE_BODY_SIZE, its_body, room.address());
     ask(c, ROUTINE_MOVE_BODY, its_body, unit::x.at(one));
-    shots::write_vector(room.address(), {0, mesh::middle(its_mesh, HEIGHT), 0});
+    shots::write_vector(room.address(), {0, position::y(its_mesh + mesh::MIDDLE), 0});
     ask(c, ROUTINE_BODY_OFFSET, its_body, room.address());
 }
 
