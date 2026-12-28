@@ -1102,9 +1102,24 @@ struct HwRenderer : Renderer {
         return true;
     }
 
+    // A solid with a picture of its own: the card alone draws it, however near or large it is
+    void hd_textured_run(const HdShown& o, const HdShown::Run& r, float dx, float dy, const GpuDrawState& st) {
+        int box[4] = {st.clip_x1, st.clip_y1, st.clip_x2, st.clip_y2};
+        float seen[4];
+        if (hd_solid_box(*r.solid, o.seen[r.seen], seen)) {
+            box[0] = (int)std::floor(std::max(seen[0] + dx, (float)box[0]));
+            box[1] = (int)std::floor(std::max(seen[1] + dy, (float)box[1]));
+            box[2] = (int)std::ceil(std::min(seen[2] + dx, (float)box[2]));
+            box[3] = (int)std::ceil(std::min(seen[3] + dy, (float)box[3]));
+            if (box[0] > box[2] || box[1] > box[3]) return;
+        }
+        if (hd_card_run(o, r, box, dx, dy, st)) card.draws.back().own = r.first < r.solid->outline ? HdCard::Draw::OWN_OUTLINE : HdCard::Draw::OWN_FACES;
+    }
+
     void hd_shown_run(const HdShown& o, const HdShown::Run& r, float dx, float dy, const GpuDrawState& st) {
         static std::vector<HdVertex> v;
         if (!r.solid) { hd_model(o.v.data() + r.first, (int)r.n, dx, dy, st, false, 0); return; }
+        if (r.solid->picture) { hd_textured_run(o, r, dx, dy, st); return; }
         float f[4];
         if (hd_solid_box(*r.solid, o.seen[r.seen], f) && f[2] - f[0] <= 2048 && f[3] - f[1] <= 2048) { // as hd_model() does
             const int box[4] = {(int)std::floor(f[0] + dx), (int)std::floor(f[1] + dy), (int)std::ceil(f[2] + dx), (int)std::ceil(f[3] + dy)};
