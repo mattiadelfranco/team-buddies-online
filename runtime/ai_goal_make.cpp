@@ -139,8 +139,8 @@ WayMaker way_maker(u32 sort) {
 
 } // namespace
 
-// GAME 800CF094: makes a goal to go to `place`, below another. The place is marked with a number of the unit, when it is
-// `marked`. 0 when the order's sort is not one that goes anywhere.
+// GAME 800CF094: makes a goal to go to `place`, below another. When it is `marked` the place keeps which
+// point of a route along the ground's end it is. 0 when the order's sort is not one that goes anywhere.
 u32 make_on_the_way(CPU* c, u32 parent, u32 order, u32 place, bool marked) {
     const u32 IN_ONE_GO = 1;
     const u16 NO_MARK = 0xFFFF;

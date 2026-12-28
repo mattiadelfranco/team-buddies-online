@@ -37,7 +37,7 @@ constexpr u32 ORDER_AS_IT_IS = 98;                  // to a place, without looki
 constexpr u32 NO_THING = 0, NO_SIZE = 0;
 constexpr u32 ONE_SHIFT = 12;                       // a direction is 4096 long
 
-const bool POSSIBLE = true;
+constexpr bool POSSIBLE = true;
 
 // The goal at work, with whom and what it is about
 struct Trip {
@@ -102,8 +102,8 @@ bool go_within_reach(const Trip& trip, u32 place) {
     return find_way_to(trip, place);
 }
 
-// To a seat of its vehicle. With no vehicle the game goes to whatever is on its stack; it never comes to that
-// (is_possible).
+// To a seat of its vehicle. That it has one is_possible has made sure of; without one the game would go to whatever is on
+// its stack, here that is the middle of the map.
 bool go_to_seat(const Trip& trip, u32 place, bool gunners) {
     const u32 its_vehicle = mind::vehicle(trip.of_mind);
     if (its_vehicle) {

@@ -161,11 +161,7 @@ u32 goal_finish(CPU* c, u32 one, u32 well) {
     return SUCCESS;
 }
 
-namespace {
-
 // ------------------------------------------------------------------ getting free
-} // namespace
-
 // How high the top of a body is; up is negative. 0 for a body that has none.
 s16 top_of(u32 its_body) {
     const s16 middle = body::y(its_body);
