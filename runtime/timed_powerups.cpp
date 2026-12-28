@@ -29,6 +29,7 @@ void bring(CPU* c, u32 toy, u32 at, bool once) {
     position::x.set(place, powerup_place::x(at));
     position::z.set(place, powerup_place::z(at));
     position::y.set(place, ground_height(c, place));
+    position::half_6.set(place, 0);                  // no one reads it; the game copied along what lay there
     c->r[6] = 0;
     call_game(c, ROUTINE_EFFECT_AT, PUFF, place);
     c->r[6] = place;

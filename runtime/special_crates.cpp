@@ -192,6 +192,7 @@ void show_fuse(CPU* c, u32 ball) {
     const StackRoom room(c, position::SIZE);
     const u32 at = room.address();
     shots::write_vector(at, end_of_fuse(ball));
+    position::half_6.set(at, 0);                     // no one reads it; the game copied along what lay there
     const u32 its_team = special_crate::team(ball);
     if (its_team && setup::has(MATCH_SETUP, battle_trait::BALL)) {
         const u32 colour = mem_read32(TEAM_COLOURS + team::number(its_team) * 4) & COLOUR;
