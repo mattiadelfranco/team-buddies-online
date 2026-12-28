@@ -14,6 +14,7 @@
 #include "hd_front.h"
 #include "hd_buddy.h"
 #include "hd_card.h"
+#include "hd_scene.h"
 #include "hd_world.h"
 #include "region.h"
 #include <algorithm>
@@ -43,6 +44,8 @@ u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 struct Square { s16 tile; u8 order, age; int view; };
 int s_views; // views drawn so far
 std::map<int, HdView> s_rims;            // their cameras, by view
+std::map<int, std::vector<HdStanding>> s_standing; // the level's own models in place of objects, by view
+std::unordered_set<int> s_replaced;     // those objects, by their number: what the game draws of them is left out
 struct Far { u32 lo, hi; int view, age; bool strip, rim; };
 std::vector<Far> s_far;                  // the game's own backdrop, not drawn; the strip under the rim, drawn anew
 u32 s_far_open;
@@ -362,18 +365,26 @@ void hd_src_square(u32 entry, u32 packet) {
     s_built[at] = {(s16)n, (u8)((second ? 3 : 2) + way * 2), 0, s_views};
 }
 
-// what an object of the scenery is, by its model's name: the object's own address is at +116, its model at the start of
-// what +100 points to. A tree that burns down keeps its model and turns from type 3 into type 1.
+// An object of the scenery has its own address at +116, its model at the start of what +100 points to; 0: it is not one
+static u32 model_of(u32 object) {
+    if ((mem_read32(object + 116) ^ object) & 0x1FFFFFFF) return 0;
+    const u32 entry = mem_read32(object + 100);
+    if (!hd_in_ram(entry)) return 0;
+    const u32 model = mem_read32(entry);
+    return hd_in_ram(model) && mem_read32(model + 32) >> 24 == 0x80 ? model : 0;
+}
+using ModelName = char[33];
+static void name_of(u32 model, ModelName& name) {
+    for (u32 k = 0; k < 32; k++) name[k] = (char)mem_read8(model + k);
+    name[32] = 0;
+}
+// What it is, by its model's name. A tree that burns down keeps its model and turns from type 3 into type 1
 static int thing_of(u32 object) {
     s_plant = false;
-    auto ram = [](u32 a) { a &= 0x1FFFFFFF; return a >= 0x10000 && a < 0x200000 - 64 && !(a & 3); };
-    if ((mem_read32(object + 116) ^ object) & 0x1FFFFFFF) return THING_OTHER;
-    const u32 entry = mem_read32(object + 100);
-    if (!ram(entry)) return THING_OTHER;
-    const u32 model = mem_read32(entry);
-    if (!ram(model) || mem_read32(model + 32) >> 24 != 0x80) return THING_OTHER;
-    char name[21] = {};
-    for (u32 k = 0; k < 20; k++) name[k] = (char)mem_read8(model + k);
+    const u32 model = model_of(object);
+    if (!model) return THING_OTHER;
+    ModelName name;
+    name_of(model, name);
     auto is = [&](const char* s) { return !strncmp(name, s, strlen(s)); };
     if (is("INF_TREE_") || is("FRN_TREELONG_") || is("FRN_TREE_ROUND")) { // the others (palms, firs...) are not of this shape
         s_trunk_mesh = mem_read32(model + 36) + 0x12C;
@@ -429,7 +440,7 @@ void hd_src_find_trees(const std::function<void(float, float, float)>& found) {
     s_trees.clear();
     const u32 up = mem_read32(HEAP_UP) & 0x1FFFFFFF, down = mem_read32(HEAP_DOWN) & 0x1FFFFFFF;
     int n = 0, left = 0;
-    for (u32 at = 0x10000; at < 0x200000 - 256; at += 4) {
+    for (u32 at = 0x10000; at < (PORT_RAM & RAM_MASK) - 256; at += 4) {
         if (at >= up && at < down) at = down;
         const u32 own = mem_read32(0x80000000u | (at + 116));
         if ((own & 0x1FFFFFFF) != at) continue;
@@ -443,7 +454,23 @@ void hd_src_find_trees(const std::function<void(float, float, float)>& found) {
         found(t.x, t.z, t.size);
         n++;
     }
+    hd_scene_shades(found);
     plog("hd: %d trees on this map, %d passed over\n", n, left);
+}
+
+// The level's own model in place of that object. Of a tree only while it stands: what is left of a burnt one is the game's
+static void replace_object(u32 object) {
+    s_replaced.erase(s_obj);
+    const u32 model = s_obj && !s_park ? model_of(object) : 0;
+    const bool burnt = s_thing == THING_STUMP || (s_thing == THING_PLANT && mem_read32(object + 120) != 3);
+    if (!model || burnt) return;
+    ModelName name;
+    name_of(model, name);
+    HdStanding one;
+    if (!hd_scene_instead(name, object, one)) return;
+    s_replaced.insert(s_obj);
+    while (s_standing.size() > 16) s_standing.erase(s_standing.begin());
+    s_standing[s_views].push_back(one);
 }
 
 void hd_src_object(u32 object) {
@@ -460,6 +487,7 @@ void hd_src_object(u32 object) {
     s_thing = s_obj ? thing_of(object) : THING_OTHER;
     if (s_thing == THING_TREE || s_thing == THING_STUMP || s_thing == THING_PLANT) s_woods[s_obj] = s_wood;
     if (s_obj && (s_thing == THING_OTHER || s_thing == THING_PLANT) && s_plant) s_plants.insert(s_obj); else s_plants.erase(s_obj);
+    replace_object(object);
     if (s_thing == THING_TREE && s_fruit) s_fruits[s_obj] = s_fruit; else if (s_obj) s_fruits.erase(s_obj);
     if (s_thing == THING_TREE || s_thing == THING_STUMP)
         s_trees[object] = tree_of(object, s_thing);
@@ -511,6 +539,9 @@ static HdView& read_camera() {
     const double wide = g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.0 : 1;
     while (s_rims.size() > 16) s_rims.erase(s_rims.begin());
     HdView& v = s_rims[s_views];
+    for (int k = 0; k < 2; k++) v.middle[k] = mid[k];
+    v.reach = h;
+    v.wide = wide;
     for (int c = 0; c < 4; c++) {
         v.m[0][c] = (rot[0][c] * h * wide + rot[2][c] * mid[0]) / 4096;
         v.m[1][c] = (rot[1][c] * h + rot[2][c] * mid[1]) / 4096;
@@ -606,7 +637,9 @@ void hd_src_list(u32 addr) {
     std::unordered_set<int> begun; // views whose backdrop has its place
     auto begins = [&](int view, u32 at) {
         auto r = s_rims.find(view);
-        if (r != s_rims.end() && begun.insert(view).second) s_backs[at] = r->second;
+        if (r == s_rims.end() || !begun.insert(view).second) return;
+        HdView& back = s_backs[at] = r->second;
+        if (const auto s = s_standing.find(view); s != s_standing.end()) back.standing = s->second;
     };
     for (u32 guard = 0; guard < 0x100000; guard++) {
         const u32 hdr = mem_read32(0x80000000u | addr);
@@ -628,15 +661,18 @@ void hd_src_list(u32 addr) {
                 if (s != s_spans.begin() && addr < (--s)->hi) {
                     s->age = 100; // sent
                     begins(s->view, addr);
-                    s_list[addr] = {-1, 0, s->obj, s->look};
-                    s_models[s->obj].push_back(addr);
-                    s_list[addr].ink = s->ink;
-                    if (s->ink != s->obj) s_models[s->ink].push_back(addr);
-                    const int m = hd_model_of(addr);
-                    s_list[addr].model = m;
-                    if (m >= 0) faces[m].push_back({order.size(), addr});
-                    order.push_back({addr, s->obj});
-                    if (bool sunk; hd_model_hill(addr, sunk)) { if (sunk) sunk_ones.push_back(addr); else hill = addr; }
+                    if (s_replaced.count(s->obj)) s_hidden.insert(addr);
+                    else {
+                        s_list[addr] = {-1, 0, s->obj, s->look};
+                        s_models[s->obj].push_back(addr);
+                        s_list[addr].ink = s->ink;
+                        if (s->ink != s->obj) s_models[s->ink].push_back(addr);
+                        const int m = hd_model_of(addr);
+                        s_list[addr].model = m;
+                        if (m >= 0) faces[m].push_back({order.size(), addr});
+                        order.push_back({addr, s->obj});
+                        if (bool sunk; hd_model_hill(addr, sunk)) { if (sunk) sunk_ones.push_back(addr); else hill = addr; }
+                    }
                 } else {
                     auto f = std::upper_bound(s_far.begin(), s_far.end(), addr, [](u32 a, const Far& b) { return a < b.lo; });
                     if (f != s_far.begin() && addr < (--f)->hi) {

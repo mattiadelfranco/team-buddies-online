@@ -191,3 +191,11 @@ bool hd_textured_read(const std::vector<u8>& record, HdSolid& solid, std::string
     solid.done();
     return true;
 }
+
+void hd_textured_show(const HdSolid& solid, const HdBodySeen& seen, HdShown& out) {
+    const u32 how = (u32)out.seen.size(), corners = (u32)solid.order.size();
+    out.seen.push_back(seen);
+    const bool outlined = solid.outline && seen.row[3] > 0;
+    if (outlined) out.runs.push_back({&solid, how, 0, solid.outline, true});
+    out.runs.push_back({&solid, how, solid.outline, corners - solid.outline, true});
+}

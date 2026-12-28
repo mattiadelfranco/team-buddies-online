@@ -6,6 +6,7 @@
 // also safe online. Cost: the newest frame reaches the screen one vblank (16.7 ms) later.
 #include "psx.h"
 #include "hd_buddy.h"
+#include "hd_scene.h"
 #include "hd_world.h"
 #include <algorithm>
 #include <chrono>
@@ -719,6 +720,7 @@ void draw_extra(const Frame& A, const Frame& B, const Extra& b, float t, int dx,
         if (a) for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) cam.m[r][c] = a->cam.m[r][c] + (b.cam.m[r][c] - a->cam.m[r][c]) * t;
         if (!cam.strip) g_renderer->hd_view();
         hd_back_draw(cam, b.ox + dx, b.oy + dy, st);
+        hd_scene_draw(cam, b.ox + dx, b.oy + dy, st);
         return;
     }
     if (!b.shown.empty()) {

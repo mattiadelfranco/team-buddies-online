@@ -19,7 +19,8 @@ typedef int16_t s16;
 // The map is centred on the world's 0, 512 units a tile: 120 is the most the game's 16-bit places hold.
 const int GRID_MIN = 16, GRID_MAX = 120;
 bool grid_side(int v) { return v >= GRID_MIN && v <= GRID_MAX && v % 8 == 0; }
-const u32 UNIT_TYPES = 62, STATICS = 188, VEHICLES = 84, TOYS = 180;
+const u32 UNIT_TYPES = 62, STATICS = 188, TOYS = 180;
+const u32 VEHICLES = 84 + 64;   // the game's, then the most new ones of the level's weapon set (vehicle_set.h)
 const int MAX_TEAMS = 6;
 
 // a part of a file: reads outside it give 0 and set bad, so a walk can check once at its end
