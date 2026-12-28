@@ -1,4 +1,4 @@
-// units_test.cpp - test harness: the cases on which the routines of units.cpp are compared with the game's own
+// units_test.cpp - test harness: the cases on which the routines of units.cpp and unit_*.cpp are compared with the game's own
 // (routine_test.h). Each takes a unit of the battle and draws at random what the routine reads.
 #include "region.h"
 #include "routine_test.h"
@@ -138,6 +138,116 @@ void round_of_units(RoutineCase& test) {
     if (test.chance(20)) set_bits(test, unit::state_flags, buddy, {unit::DYING, unit::REMOVED});
 }
 
+// ---------------------------------------------------------------- targets and aim
+constexpr s32 NEAR_BY = 1500;                        // map units: within most weapons' range, and across a few sectors
+const u32 BATTLE_TYPE = ra(0x8004B394u) + 18, SECTORS_OF_GAME = ra(0x800B2A00u);
+constexpr u32 SECTOR_BYTES = 108, SECTORS = 64;      // on a map of 64 x 64 squares
+constexpr u32 KINDS_ASKED = 12;                      // the bits of a search
+
+// Whatever stands in a sector of the battle's map
+std::vector<u32> things_in_battle() {
+    std::vector<u32> things;
+    for (u32 i = 0; i < SECTORS; i++)
+        for (u32 kind = 0; kind < KINDS_ASKED; kind++)
+            for (u32 one = sector::first(SECTORS_OF_GAME + i * SECTOR_BYTES, kind); one; one = thing::next_in_sector(one)) things.push_back(one);
+    return things;
+}
+
+std::vector<u32> weapons_in_battle() {
+    std::vector<u32> weapons;
+    for (const u32 buddy : units_in_battle())
+        if (unit::in_hand(buddy)) weapons.push_back(unit::in_hand(buddy));
+    return weapons;
+}
+
+void place_near(RoutineCase& test, u32 one, u32 buddy) {
+    const s32 x = unit::x(buddy) + test.random_between(-NEAR_BY, NEAR_BY), z = unit::z(buddy) + test.random_between(-NEAR_BY, NEAR_BY);
+    const s32 y = unit::y(buddy) + test.random_between(-NEAR_BY / 2, NEAR_BY / 2);
+    const u32 its_body = one + thing::BODY;
+    set(test, thing::x, one, (u32)x);
+    set(test, thing::y, one, (u32)y);
+    set(test, thing::z, one, (u32)z);
+    set(test, body::x, its_body, (u32)x);
+    set(test, body::y, its_body, (u32)y);
+    set(test, body::z, its_body, (u32)z);
+}
+
+void arm(RoutineCase& test, u32 buddy) {
+    const std::vector<u32> weapons = weapons_in_battle();
+    const u32 weapon = weapons.empty() || test.chance(20) ? 0 : test.pick(weapons);
+    set(test, unit::in_hand, buddy, weapon);
+    if (!weapon) return;
+    const u32 type = weapon::type(weapon);
+    set(test, weapon_type::lock_least, type, test.random(1500));
+    set(test, weapon_type::lock_most, type, test.random(5000));
+    set(test, weapon_type::aim_up, type, test.chance(20) ? 0 : test.random(2000));
+    set(test, weapon_type::aim_round, type, test.random(1000));
+    set(test, weapon_type::aim_step, type, test.random(400));
+    set(test, weapon_type::targets, type, test.random(512));
+    if (test.chance(20)) set(test, weapon_type::flags, type, test.random(32));
+}
+
+// A unit somewhere in its fight: a few of the others near it, hurt, caught, hidden ...
+void armed_unit(RoutineCase& test) {
+    any_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4];
+    const std::vector<u32> things = things_in_battle(), units = units_in_battle();
+    arm(test, buddy);
+    set(test, unit::facing, buddy, test.random(4096));
+    set(test, unit::walk_angle, buddy, test.chance(20) ? (u32)unit::facing(buddy) : test.random(4096));
+    set_bits(test, unit::action, buddy, {test.pick({0x800u, 0x1000u, 0x2000u, 0x4000u})});
+    set_bits(test, unit::arms_action, buddy, {unit::ARMS_ATTACK});
+    set_bits(test, unit::state_flags, buddy, {unit::TARGET_STUNNED, unit::TARGET_IN_REACH, unit::AIM_ARRIVED, unit::AIM_POSSIBLE});
+    set(test, unit::goal_unit, buddy, test.chance(50) ? test.pick(units) : 0);
+    set(test, unit::vehicle, buddy, test.chance(10) ? test.pick(things) : 0);
+    set(test, unit::aim_returns, buddy, test.random(2));
+    set(test, unit::target, buddy, test.chance(30) ? 0 : test.pick(test.chance(50) ? units : things));
+    if (unit::target(buddy) && test.chance(80)) place_near(test, unit::target(buddy), buddy);
+    for (u32 i = 0; i < 6; i++) {
+        const u32 other = test.pick(test.chance(50) ? units : things);
+        if (other != buddy) place_near(test, other, buddy);
+    }
+    const u32 other = test.pick(units);
+    set_bits(test, unit::state_flags, other, {unit::STUNNED});
+    if (test.chance(20)) set_bits(test, unit::state_flags, other, {unit::DYING});
+    if (test.chance(20)) set(test, unit::held_by, other, buddy);
+    test.set16(BATTLE_TYPE, 1 + test.random(2));
+}
+
+void searching_unit(RoutineCase& test) {
+    armed_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4], on_stack = g_cpu.r[29] + 16, own_team = unit::team(buddy);
+    test.argument(1, test.random(5000));
+    test.argument(2, test.chance(30) ? 0 : test.random(1500));
+    test.argument(3, test.random(1000));
+    test.set32(on_stack, test.random(1u << KINDS_ASKED));
+    test.set32(on_stack + 4, test.chance(50) ? team::pad(own_team) : 0);
+    test.set32(on_stack + 8, test.chance(50) ? own_team : 0);
+}
+
+void unit_told_a_target(RoutineCase& test) {
+    armed_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4], target = test.pick(test.chance(50) ? units_in_battle() : things_in_battle());
+    if (test.chance(70) && target != buddy) place_near(test, target, buddy);
+    test.argument(1, test.chance(20) ? 0 : target);
+}
+
+void aiming_unit(RoutineCase& test) {
+    armed_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4];
+    test.argument(1, test.random(2));
+    const s32 tilt = test.random_between(-900, 900);
+    const u32 sine_and_cosine = mem_read32(ra(0x80014E9Cu) + ((u32)tilt & 4095) * 4);
+    test.set32(unit::tilt_sine.at(buddy), sine_and_cosine);
+    if (test.chance(10)) set_any(test, unit::tilt_sine, buddy, 4096);
+    set(test, unit_type::aim_quickness, unit::type(buddy), test.random(8192));
+    set(test, unit_type::aim_freedom, unit::type(buddy), test.random(8192));
+}
+
 const RoutineTests tests(OURS_UNITS, {
     {"unit_carries", ra(0x800546F8u), ANSWERS, any_unit},
     {"unit_top_speed", ra(0x80054704u), ANSWERS, steered_unit},
@@ -150,6 +260,11 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_jump", ra(0x8005AFB4u), ANSWERS, any_unit},
     {"unit_swing_kept", ra(0x8005B074u), ANSWERS, any_unit},
     {"unit_type_push", ra(0x8005B088u), ANSWERS, any_unit},
+    {"unit_pick_target", ra(0x8005A390u), ANSWERS, armed_unit},
+    {"unit_best_target", ra(0x8005A480u), ANSWERS, searching_unit},
+    {"unit_take_target", ra(0x800592ECu), ANSWERS, unit_told_a_target},
+    {"unit_face_target", ra(0x8005AA00u), ANSWERS, armed_unit},
+    {"unit_aim", ra(0x80058254u), NO_ANSWER, aiming_unit},
     {"units_first", ra(0x800E38E8u), ANSWERS, any_place_in_list},
     {"units_next", ra(0x800E3D7Cu), ANSWERS, any_place_in_list},
     {"units_round", ra(0x800E399Cu), NO_ANSWER, round_of_units},

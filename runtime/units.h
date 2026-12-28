@@ -1,6 +1,7 @@
-// units.h - shared by the files of the units family (units.cpp, unit_step.cpp, unit_list.cpp): calling a routine of
-// the game, the game's arithmetic on flat directions, and what a unit's step asks of its hands and feet.
+// units.h - shared by the files of the units family (units.cpp, unit_step.cpp, unit_list.cpp, unit_target.cpp,
+// unit_aim.cpp): calling a routine of the game, the game's arithmetic on directions, and what one file asks of another.
 #pragma once
+#include "game_records.h"
 #include "psx.h"
 #include "region.h"
 
@@ -15,6 +16,29 @@ inline u32 call_game(CPU* c, u32 routine, u32 first = 0, u32 second = 0) {
     c->r[29] += STACK_FOR_CALL;
     return c->r[2];
 }
+
+// Each type of thing has a table of its own routines (thing::routines), 8 bytes each: what is added to the thing's
+// address, then the routine. These are where some of them stand in it.
+namespace own_routine {
+inline constexpr Field<u32> END{12}, KIND{28}, HIDDEN_FROM{100}, DIE{108}, TURN{116};
+}
+
+inline u32 call_own(CPU* c, u32 one, const Field<u32>& routine, u32 argument = 0) {
+    const u32 routines = thing::routines(one);
+    const s32 adjust = (s16)mem_read16(routine.at(routines) - 4);
+    return call_game(c, routine(routines), one + adjust, argument);
+}
+
+enum ThingKind : u32 {                         // what KIND answers; a sector keeps a list of each (sector::first)
+    KIND_UNIT = 0,                             // a Buddy, a unit the level placed, an animal
+    KIND_CRATE = 1,
+    KIND_TOY = 2,                              // what came out of a pile and lies there
+    KIND_VEHICLE = 3, KIND_SHOT = 5,
+    KIND_SCENERY = 6,                          // houses, trees and the bases
+    KIND_SEVEN = 7, KIND_EIGHT = 8,            // the game asks for these two along with the units, but nothing answers so
+    KIND_PAD = 11                              // a stacking pad
+};
+inline ThingKind kind_of(CPU* c, u32 one) { return (ThingKind)call_own(c, one, own_routine::KIND); }
 
 // ---------------------------------------------------------------- angles and directions
 constexpr s32 ANGLE_MASK = 0xFFF, HALF_TURN = 2048;
@@ -31,6 +55,23 @@ inline Flat direction_at(u32 angle) {
     return {(s16)mem_read16(sine_and_cosine), (s16)mem_read16(sine_and_cosine + 2)};
 }
 
+struct Space { s32 x, y, z; };                 // the same with its height, up is negative
+
+// The console squares three numbers of 16 bits; what does not fit is cut off
+inline u32 length_squared(Space way) {
+    const s32 x = (s16)way.x, y = (s16)way.y, z = (s16)way.z;
+    return (u32)(x * x) + (u32)(y * y) + (u32)(z * z);
+}
+
+// 4096 / the root of a number, as factor >> shift: what a direction is multiplied by to get a length of 4096. Of 0
+// there is none, and the direction becomes 0 as well.
+struct InverseRoot {
+    s32 factor;
+    u32 shift;
+    s32 of(s32 part) const { return product(part, factor) >> shift; }
+};
+InverseRoot inverse_root(CPU* c, u32 number);  // units.cpp
+
 // One step of a turn towards an angle the short way round, `most` at a time. Near enough it is the wanted angle.
 inline s32 turn_towards(s32 angle, s32 wanted, s32 most) {
     const s32 difference = wanted - angle;
@@ -44,3 +85,13 @@ inline s32 turn_towards(s32 angle, s32 wanted, s32 most) {
 u32 top_speed_of(u32 buddy);                   // how fast it may run, before the ground has its say
 void find_footing_on_ground(CPU* c, u32 buddy); // notes how the ground takes a unit that stands on it, and what its power-up makes of that
 void find_footing_in_air(CPU* c, u32 buddy);   // the same for a unit in the air
+
+// ---------------------------------------------------------------- a unit's target (unit_target.cpp)
+constexpr s32 ARMS_LENGTH = 640;               // nearer than this is near enough for any weapon, and for none
+
+inline bool is_attacking(u32 buddy) {          // a blow or a shot under way is not taken back
+    return (unit::action(buddy) & unit::ATTACKS) || (unit::arms_action(buddy) & unit::ARMS_ATTACK);
+}
+void set_in_reach(u32 buddy, bool in_reach);
+s32 reach_of(u32 weapon);                      // how near its target must be for a unit with this weapon to use it
+void let_target_go(CPU* c, u32 buddy);         // from its next aim on it turns back to look ahead
