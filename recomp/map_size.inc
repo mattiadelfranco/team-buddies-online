@@ -258,6 +258,7 @@
     {"GAME", 0x800E9F64u, ">> 7", "/ (MAP_W * 2u)"},   // hz = index / 2W
     {"GAME", 0x800E9F68u, "64u", "MAP_H"},   // z = (hz - H)*256 + 128
     // World -> half-tile: (x + W*256) / 256, with the +255 of a negative sum.
+    // (the port has its own version of the next four: map_square in runtime/crates_open.cpp must follow a change here)
     {"GAME", 0x800E6A18u, "16384u", "MAP_HX"},   // crate lands: hx
     {"GAME", 0x800E6A24u, "16639u", "(MAP_HX + 255u)"},
     {"GAME", 0x800E6A30u, "16384u", "MAP_HZ"},   // hz

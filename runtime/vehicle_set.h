@@ -2,19 +2,26 @@
 // numbers of its own. They are in a weapon set (weapon_set.h), which also says whose set a battle is played with.
 // Format: docs/TBWEAPONS_FORMAT.md, "vehicles".
 #pragma once
+#include <map>
 #include <string>
 #include <vector>
 #include "psx.h"
-
-namespace tbmap { struct Json; }
+#include "weapon_set.h"
 
 struct VehicleChange {
     u32 word;    // which of the 44 numbers of the vehicle's row in VEHICLES.BIN
     u32 value;
 };
+// What the HD look makes of it: the vehicle it is like in other colours, or with models of the set's for its parts.
+struct VehicleLook {
+    int hull = -1, panel = -1;             // "hd_hull", "hd_panel": 0xRRGGBB; -1: as the vehicle it is like
+    std::map<u32, WeaponModel> textured;   // "hd_textured": by the hash of the mesh of a part, what is drawn in its place
+};
 struct NewVehicle {
     u32 like;                              // the disc's vehicle it starts as
+    int engine_like = -1;                  // the disc's vehicle whose engine it sounds as; -1: the one it is like
     std::vector<VehicleChange> changes;
+    VehicleLook look;
 };
 using NewVehicles = std::vector<NewVehicle>;   // the first one is number 84
 
@@ -22,3 +29,7 @@ using NewVehicles = std::vector<NewVehicle>;   // the first one is number 84
 bool vehicles_read(const tbmap::Json* list, NewVehicles& out, std::string& err);
 // Can a set's toy be this vehicle? One of the disc's that a new one can start as, or one of these new ones.
 bool vehicle_usable(double number, const NewVehicles& fresh);
+// The disc's number of the vehicle that this object of the game's is, for a new one that of the one it is like; -1: no vehicle.
+int vehicle_of_object(u32 object);
+// The HD look of the vehicle that this object of the game's is; null: it is none of the new ones.
+const VehicleLook* vehicle_look(u32 object);

@@ -10,7 +10,6 @@
 namespace shots {
 namespace {
 
-constexpr s32 ONE = 4096;                  // one, for a direction or a share
 constexpr s32 HALF_TURN = 2048;
 constexpr s32 QUARTER_TURN = 1024;
 constexpr u32 ANGLE_MASK = 4095;           // an angle within the full turn
@@ -29,14 +28,6 @@ s32 angle_of(CPU* c, s32 z, s32 x) {
     return (s32)call_game(c, ra(0x80022E5Cu), (u32)z, (u32)x);
 }
 
-// the game's table of all the 4096 angles: the sine and the cosine of each, two s16
-s32 sine(s32 angle) {
-    return (s16)mem_read16(ra(0x80014E9Cu) + ((u32)angle & ANGLE_MASK) * 4);
-}
-s32 cosine(s32 angle) {
-    return (s16)mem_read16(ra(0x80014E9Cu) + ((u32)angle & ANGLE_MASK) * 4 + 2);
-}
-
 bool is_zero(const Vector& v) {
     return !v.x && !v.y && !v.z;
 }
@@ -45,40 +36,9 @@ Vector scaled(const Vector& v, s32 share) {
     return {v.x * share >> 12, v.y * share >> 12, v.z * share >> 12};
 }
 
-// the length of v along a direction
-s32 along(const Vector& v, const Vector& direction) {
-    return (v.x * direction.x + v.y * direction.y + v.z * direction.z) >> 12;
-}
-
 // a vector passed in two registers: x and y in the first, z in the second
 Vector from_registers(u32 xy, u32 z) {
     return {(s16)xy, (s16)(xy >> 16), (s16)z};
-}
-
-// Writes the direction of v at `to`, or nothing when v is zero.
-// The game has no square root for this: it takes the angle on the ground, then the angle from straight down, and builds
-// the direction from their sines. The result is a few units off, and straight up or down is 4095 and not 4096.
-void write_direction(CPU* c, const Vector& v, u32 to) {
-    if (is_zero(v)) return;
-    if (!v.x && !v.z) {
-        write_vector(to, {0, v.y < 0 ? -(ONE - 1) : ONE - 1, 0});
-        return;
-    }
-    s32 around;
-    if (v.x) around = angle_of(c, v.z, v.x);
-    else around = v.z > 0 ? QUARTER_TURN : -QUARTER_TURN;
-    const s32 around_sine = sine(around);
-    const s32 around_cosine = cosine(around);
-
-    // the triangle of the tilt is seen from one side of the ground, x if there is one: the height shrinks with it
-    const s32 side = v.x ? abs(v.x) : abs(v.z);
-    const s32 side_share = v.x ? around_cosine : around_sine;
-    const s32 height = (abs(v.y * side_share) >> 12) & 0xFFFF;
-    s32 tilt = abs(angle_of(c, side, height));
-    if (v.y < 0) tilt = HALF_TURN - tilt;
-
-    const s32 on_the_ground = sine(tilt);
-    write_vector(to, {around_cosine * on_the_ground >> 12, cosine(tilt), around_sine * on_the_ground >> 12});
 }
 
 // a shot of a limited range that has some of it left
@@ -108,6 +68,50 @@ Vector bent(const Vector& h, s32 sine_of, s32 cosine_of) {
     return {side * cosine_of >> 12, 0, -side * sine_of >> 12};
 }
 
+}
+
+// the game's table of all the 4096 angles: the sine and the cosine of each, two s16
+s32 sine(s32 angle) {
+    return (s16)mem_read16(ra(0x80014E9Cu) + ((u32)angle & ANGLE_MASK) * 4);
+}
+s32 cosine(s32 angle) {
+    return (s16)mem_read16(ra(0x80014E9Cu) + ((u32)angle & ANGLE_MASK) * 4 + 2);
+}
+
+s32 along(const Vector& v, const Vector& direction) {
+    return (v.x * direction.x + v.y * direction.y + v.z * direction.z) >> 12;
+}
+
+// the console's own unit turns a vector: each number is kept within 16 bits
+Vector turned_around(const Vector& v, s32 angle) {
+    const s64 s = sine(angle), k = cosine(angle);
+    const auto kept = [](s64 number) { return (s32)std::clamp<s64>(number >> 12, -32768, 32767); };
+    return {kept(k * v.x + s * v.z), v.y, kept(k * v.z - s * v.x)};
+}
+
+// The game has no square root for this: it takes the angle on the ground, then the angle from straight down, and builds
+// the direction from their sines. The result is a few units off, and straight up or down is 4095 and not 4096.
+void write_direction(CPU* c, const Vector& v, u32 to) {
+    if (is_zero(v)) return;
+    if (!v.x && !v.z) {
+        write_vector(to, {0, v.y < 0 ? -(ONE - 1) : ONE - 1, 0});
+        return;
+    }
+    s32 around;
+    if (v.x) around = angle_of(c, v.z, v.x);
+    else around = v.z > 0 ? QUARTER_TURN : -QUARTER_TURN;
+    const s32 around_sine = sine(around);
+    const s32 around_cosine = cosine(around);
+
+    // the triangle of the tilt is seen from one side of the ground, x if there is one: the height shrinks with it
+    const s32 side = v.x ? abs(v.x) : abs(v.z);
+    const s32 side_share = v.x ? around_cosine : around_sine;
+    const s32 height = (abs(v.y * side_share) >> 12) & 0xFFFF;
+    s32 tilt = abs(angle_of(c, side, height));
+    if (v.y < 0) tilt = HALF_TURN - tilt;
+
+    const s32 on_the_ground = sine(tilt);
+    write_vector(to, {around_cosine * on_the_ground >> 12, cosine(tilt), around_sine * on_the_ground >> 12});
 }
 
 u32 call_game(CPU* c, u32 routine, u32 a0, u32 a1, u32 a2, u32 a3) {
