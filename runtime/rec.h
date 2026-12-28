@@ -158,6 +158,8 @@ REC_API void give_place_back(CPU* c);
 REC_API u32 make(CPU* c);
 REC_API u32 make_unused(CPU* c);
 REC_API void end(CPU* c);
+REC_API u32 tell_kind(CPU* c);
+REC_API u32 tell_sort(CPU* c);
 REC_API u32 launch(CPU* c);
 REC_API void forget(CPU* c);
 REC_API void leave_battle(CPU* c);
