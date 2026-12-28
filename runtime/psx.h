@@ -51,7 +51,7 @@ void sched_cancel(int id);
 bool sched_active(int id);
 u64 sched_remaining(int id);
 u64 cpu_now();             // current time in CPU cycles
-void sched_extended_limits(bool on); // a faster CPU for a battle with the extended limits
+void sched_battle_step();  // a step of a battle: with the extended limits the CPU is faster
 void sched_run();
 
 const u64 CPU_HZ = 33868800;

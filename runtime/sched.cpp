@@ -13,27 +13,39 @@ struct Ev {
 static Ev s_ev[EV_COUNT];
 
 // A battle with the extended limits can have so many crates and shots that the console's CPU needs three or four frames for a
-// step of the game instead of two, and all of it slows down. There an instruction takes at most this many cycles.
+// step of the game instead of two, and all of it slows down. There an instruction takes at most this many cycles, but only
+// while the steps follow each other: with so fast a CPU the loads take longer.
 const double EXTENDED_LIMITS_CPI = 0.25;
-static bool s_extended_limits = false;
+const u64 STEP_FRAMES_MOST = 20;   // more frames than this without a step: the battle is loading, paused or over
+static bool s_fast_cpu = false;
+static u64 s_step_frame = 0;       // the frame of the last step
 static double s_clock_ahead = 0;   // what the clock would lose or gain when an instruction starts to take another time
+
+extern u64 g_dbg_frames;
 
 static inline double cpi() {
     double cycles = g_settings.cpu_cpi > 0.1 ? g_settings.cpu_cpi : 2.0;
     if (six_mixed_teams()) cycles = std::min(cycles, 1.0);   // five and six teams: more to work out than the console's CPU could (as online, SIX_CPI)
-    if (s_extended_limits) cycles = std::min(cycles, EXTENDED_LIMITS_CPI);
+    if (s_fast_cpu) cycles = std::min(cycles, EXTENDED_LIMITS_CPI);
     return cycles;
 }
 
 u64 cpu_now() { return (u64)((double)g_cycles * cpi() + s_clock_ahead); }
 
-// six.cpp, in the menus: the next battle has the extended limits or not. The clock goes on from where it is: the disc drive
-// and the timers wait for times that they have worked out already.
-void sched_extended_limits(bool on) {
-    if (on == s_extended_limits) return;
+// The clock goes on from where it is: the disc drive and the timers wait for times that they have worked out already.
+static void set_fast_cpu(bool on) {
+    if (on == s_fast_cpu) return;
     const double before = (double)g_cycles * cpi();
-    s_extended_limits = on;
+    s_fast_cpu = on;
     s_clock_ahead += before - (double)g_cycles * cpi();
+}
+
+static bool steps_follow() { return g_dbg_frames - s_step_frame <= STEP_FRAMES_MOST; }
+
+// online_view.cpp, at each step of a battle
+void sched_battle_step() {
+    set_fast_cpu(g_battle_more && steps_follow());
+    s_step_frame = g_dbg_frames;
 }
 
 static void recompute_next() {
@@ -44,7 +56,6 @@ static void recompute_next() {
 }
 
 extern u32 g_istat, g_imask;
-extern u64 g_dbg_frames;
 
 // also the soft reset: no event pending, no interrupt raised or enabled, vblank count from 0 again
 void sched_init() {
@@ -53,6 +64,8 @@ void sched_init() {
     g_istat = g_imask = 0;
     g_dbg_frames = 0;
     s_clock_ahead = 0;
+    s_fast_cpu = false;
+    s_step_frame = 0;
 }
 
 void sched_set(int id, u64 cyc, EventFn fn) {
@@ -117,6 +130,7 @@ u32 g_dbg_last_bios;
 static u64 g_dbg_present_us;
 
 static void ev_vblank(int id) {
+    if (!steps_follow()) set_fast_cpu(false);
     sched_repeat(id, cycles_per_frame(), ev_vblank);
     if (++g_dbg_frames % 60 == 0 && g_settings.log_level >= 2) {
         DisplayInfo d = gpu_display();
