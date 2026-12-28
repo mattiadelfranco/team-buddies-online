@@ -20,9 +20,13 @@ inline u32 call_game(CPU* c, u32 routine, u32 first = 0, u32 second = 0) {
 // Each type of thing has a table of its own routines (thing::routines), 8 bytes each: what is added to the thing's
 // address, then the routine. These are where some of them stand in it.
 namespace own_routine {
-inline constexpr Field<u32> END{12}, KIND{28}, SORT{36}, LEAVE_CONTROL{52}, HIDDEN_FROM{100}, DIE{108}, TURN{116}, IDLE_MOVE{132};
+inline constexpr Field<u32> END{12}, KIND{28}, SORT{36}, LEAVE_CONTROL{52}, HIT{60}, TAKE_HARM{76}, HIDDEN_FROM{100}, DIE{108}, TURN{116};
+inline constexpr Field<u32> IDLE_MOVE{132}, NO_PUSH{236};
+inline constexpr Field<u32> SAY{164};          // (which sound, how loud, 0)
 inline constexpr Field<u32> PUT_DOWN{204}, HOP{244}, LIFT{252}; // a unit's only
 inline constexpr Field<u32> THROW{100};        // a crate's only: (the angle, how fast, how fast upwards)
+inline constexpr Field<u32> HARM{108}, IS_BLOW{132}, LAUNCH{164}; // a shot's only: the life it takes; whether it is a blow, not a shot;
+                                               // (who strikes, the bone it strikes with, which part of its body moves)
 }
 
 inline u32 call_own(CPU* c, u32 one, const Field<u32>& routine, u32 argument = 0) {
@@ -33,6 +37,27 @@ inline u32 call_own(CPU* c, u32 one, const Field<u32>& routine, u32 argument = 0
 
 inline ThingKind kind_of(CPU* c, u32 one) { return (ThingKind)call_own(c, one, own_routine::KIND); }
 constexpr u32 SORT_BUDDY = 1;                  // what SORT answers: a unit of the teams, not one the level placed
+
+constexpr u32 LOUDEST = 4095;
+// -> 0: it says something else already
+inline u32 say(CPU* c, u32 buddy, u32 sound) {
+    c->r[6] = LOUDEST;
+    c->r[7] = 0;
+    return call_own(c, buddy, own_routine::SAY, sound);
+}
+
+// The crate in its arms flies off the way the unit looks; the unit still points at it
+inline void fling_carried(CPU* c, u32 buddy, u32 speed, s32 upwards) {
+    c->r[6] = speed;
+    c->r[7] = (u32)upwards;
+    call_own(c, unit::carries(buddy), own_routine::THROW, (u16)unit::facing(buddy));
+}
+
+constexpr s16 SHIELD = 68;                     // a power-up, as a toy
+inline bool is_unharmed(u32 buddy) {
+    return (s16)powerup_slot(buddy, SHIELD) == SHIELD || unit::state_flags(buddy) & unit::UNHARMED ||
+           unit::effect_flags(buddy) & unit::TELEPORTS;
+}
 
 // ---------------------------------------------------------------- angles and directions
 constexpr s32 ANGLE_MASK = 0xFFF, HALF_TURN = 2048;
@@ -98,3 +123,6 @@ inline bool keeps_reach(u32 buddy) {
 void set_in_reach(u32 buddy, bool in_reach);
 s32 reach_of(u32 weapon);                      // how near its target must be for a unit with this weapon to use it
 void let_target_go(CPU* c, u32 buddy);         // from its next aim on it turns back to look ahead
+
+// ---------------------------------------------------------------- holding another unit (unit_hold.cpp)
+void grab(CPU* c, u32 buddy, u32 other);       // it catches the other, 0 none, and lets go the one it had

@@ -416,7 +416,7 @@ Answer wanted_vehicle_stands_still(const Asker& me) {
 bool enemy_lost(const Asker& me, u32 enemy) {
     const u32 kind = kind_of(me, enemy);
     if (kind != KIND_UNIT && kind != KIND_VEHICLE) return false;
-    if (kind == KIND_UNIT && unit::knocked_down(enemy) != 0) return true;
+    if (kind == KIND_UNIT && unit::swollen(enemy) != 0) return true;
     return !can_be_seen(me, enemy, me.unit());
 }
 

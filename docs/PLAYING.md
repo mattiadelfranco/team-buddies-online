@@ -174,7 +174,7 @@ can't be reached, a private room opens without a code and says why; friends then
 
 In the game F9 opens a window to join or make a room too (on Linux the address is asked by `zenity` or `kdialog`).
 Command line: `--quick [port]`, `--room [port]`, `--listed [port]`, `--code <CODE>`, `--host [port]`, `--join <address>[:port]`,
-`--server <host[:port]>` (overrides `match_server`), `--delay N` (input delay, up to 15 frames),
+`--rejoin` (back to the match the game was closed in), `--server <host[:port]>` (overrides `match_server`), `--delay N` (input delay, up to 15 frames),
 `--exit-after-session` (leaving the waiting room or the session closes the game instead of restarting it offline).
 
 The waiting room shows in the launcher (the game runs it unseen): the room code, the players, quick chat, and for
@@ -269,9 +269,11 @@ seconds.
 - If a player leaves or drops, a short message at the top says so ("Player 3 left", "Player 3 disconnected") and
   the others play on; that player's buddies stand still.
 - In a room made through the match server, a player whose **connection fails for less than two minutes** is not out: the
-  others play on, and once it is back that player's game runs quickly through what it missed and plays again. The game must
-  stay open. While two or more others play on, the place is kept for ten minutes: who was away for longer than two gets the
-  match as it is from one of the others, during a battle, and plays again. With the game closed, that player is out.
+  others play on, and once it is back that player's game runs quickly through what it missed and plays again. While two or more others play on, the place is kept for ten minutes: who was away for longer than two gets the
+  match as it is from one of the others, during a battle, and plays again.
+- The same goes for a player whose **game closed by itself** (a crash, the PC switched off): the launcher
+  asks whether to go back to the match, and the game (`--rejoin`) takes its place again and gets the match from one of the others. Who leaves the match or closes the
+  window is out, and so is who was in a battle picked in the game's own menus instead of the launcher.
 - The same happens when a player's **game falls out of step** with the others' in a battle: that player waits about ten
   seconds while the match comes from another player, the others play on. After the fourth time in five minutes, that player is
   out.
