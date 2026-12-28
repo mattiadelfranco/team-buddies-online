@@ -86,7 +86,7 @@ void show_pain(CPU* c, u32 buddy, s32 life_left) {
 
 // ---------------------------------------------------------------- the routines
 // ENG 8005B54C (unit, how much) -> 1: that was more than the life it had left. A strong team's units take less
-bool unit_take_harm(CPU* c) {
+u32 unit_take_harm(CPU* c) {
     const u32 buddy = c->r[4];
     u32 harm = powerup_damage(buddy, c->r[5]);
     if (call_own(c, buddy, own_routine::SORT) == SORT_BUDDY) {
@@ -97,22 +97,20 @@ bool unit_take_harm(CPU* c) {
     const s16 hurt = (s16)(unit::hurt(buddy) + harm), life = unit::life(buddy);
     unit::hurt.set(buddy, hurt > life ? life : hurt);
     unit::hurt_shown.set(buddy, HURT_SHOWN_STEPS);
-    c->r[2] = hurt > life;
-    return true;
+    return hurt > life;
 }
 
 // ENG 8005D1EC (unit): one step of being dizzy: too much of it stuns the unit, a little wears off
-bool unit_dizzy_step(CPU* c) {
+void unit_dizzy_step(CPU* c) {
     const u32 buddy = c->r[4], type = unit::type(buddy);
     if (unit::dizzy(buddy) >= unit_type::stun_limit(type) && !(unit::state_flags(buddy) & unit::STUNNED)) stun(c, buddy);
     if (unit::state_flags(buddy) & unit::STUNNED) stay_stunned(c, buddy);
     const u32 dizzy = unit::dizzy(buddy), recovery = unit_type::stun_recovery(type);
     unit::dizzy.set(buddy, (u16)(dizzy < recovery ? 0 : dizzy - recovery));
-    return true;
 }
 
 // ENG 8005DA30 (unit): one step of its life: what is on its way to it or from it arrives, a whole one at a time
-bool unit_life_step(CPU* c) {
+void unit_life_step(CPU* c) {
     const u32 buddy = c->r[4];
     const s32 recovery = own_recovery(unit_type::number(unit::type(buddy)));
     unit::life_to_come.set(buddy, (s16)(unit::life_to_come(buddy) + recovery));
@@ -124,21 +122,19 @@ bool unit_life_step(CPU* c) {
         call_own(c, buddy, own_routine::TAKE_HARM, 1);
         unit::life_to_come.set(buddy, (s16)(unit::life_to_come(buddy) + LIFE_UNIT));
     }
-    return true;
 }
 
 // ENG 80056978 (unit): one step of having little life left: now and then it moans, and marks of pain fly from its head
-bool unit_pain_step(CPU* c) {
+void unit_pain_step(CPU* c) {
     const u32 buddy = c->r[4];
     const s32 life_left = (s16)(unit::life(buddy) - unit::hurt(buddy));
     if (life_left >= LITTLE_LIFE || unit::state_flags(buddy) & unit::DYING || mem_read32(RULES_ARE_DONE)) {
         unit::hurt_shown.set(buddy, 0);
-        return true;
+        return;
     }
     unit::pain_steps.set(buddy, (u16)(unit::pain_steps(buddy) + 1));
-    if (unit::pain_steps(buddy) < PAIN_EVERY) return true;
+    if (unit::pain_steps(buddy) < PAIN_EVERY) return;
     show_pain(c, buddy, life_left);
     unit::pain_steps.set(buddy, 0);
     say(c, buddy, PAIN_VOICE);
-    return true;
 }

@@ -152,11 +152,10 @@ void arrive_at_once(CPU* c, u32 buddy) {
 }  // namespace
 
 // ENG 800636AC (unit, JUST_BORN): a step of its way into the battle -> 1: it is in it
-bool unit_arrive(CPU* c) {
+u32 unit_arrive(CPU* c) {
     const u32 buddy = c->r[4];
     call_out(c, buddy);
     const bool all_the_way = greets(buddy);
     if (!all_the_way) arrive_at_once(c, buddy);
-    c->r[2] = all_the_way ? greet(c, buddy) : 1;
-    return true;
+    return all_the_way ? greet(c, buddy) : 1;
 }
