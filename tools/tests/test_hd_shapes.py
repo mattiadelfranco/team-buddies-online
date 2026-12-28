@@ -1,15 +1,14 @@
-"""tools/hd_shapes.py and tools/shapes: the pieces are closed and look outwards, and the file holds what the models say."""
+"""tools/hd_shapes.py and tools/shapes: the pieces are closed and look outwards, and the files hold what the models say."""
 import os
-import struct
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import hd_shapes
-from shapes import palette, solid, vehicles
+from shapes import palette, solid
 
 
+HD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "hd")
 AS_IT_IS = {"at": (0, 0, 0), "turn": ((1, 0, 0), (0, 1, 0), (0, 0, 1))}
 
 
@@ -41,25 +40,19 @@ class Pieces(unittest.TestCase):
         self.assertAlmostEqual(volume(solid.slab(palette.HULL, "x", corner[::-1], 0, 10)), 5000, places=2)
 
 
-class File(unittest.TestCase):
-    def test_models_take_the_place_of_what_was_there(self):
-        place, pieces = vehicles.motorbike()["handlebar"]
-        other = solid.packed(pieces, dict(place, mesh=1))[0]
-        old = solid.packed(pieces[:1], place)[0]
-        with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "arms.dat")
-            with open(path, "wb") as f:
-                f.write(b"TBHA" + struct.pack("<I", 2) + old + other)
-            hd_shapes.main(path)
-            with open(path, "rb") as f:
-                first = f.read()
-            hd_shapes.main(path)
-            with open(path, "rb") as f:
-                self.assertEqual(first, f.read())                # the same file each time
-        found = hd_shapes.records(first)
-        self.assertEqual(found[0], (1, other))
-        self.assertEqual(len({mesh for mesh, _ in found}), len(found))
-        self.assertEqual(dict(found)[place["mesh"]], solid.packed(pieces, place)[0])
+class Files(unittest.TestCase):
+    def test_files_in_the_repository_are_what_the_models_say(self):
+        for group in hd_shapes.groups():
+            with open(hd_shapes.file_of(group), "rb") as f:
+                self.assertTrue(f.read() == hd_shapes.made(group)[0], "run tools/hd_shapes.py " + group)
+
+    def test_no_mesh_has_two_drawings(self):
+        had = {}
+        for name in ["hd_arms.dat"] + sorted(n for n in os.listdir(HD) if n.startswith("shapes_")):
+            with open(os.path.join(HD, name), "rb") as f:
+                for mesh in {mesh for mesh, _ in hd_shapes.records(f.read())}:
+                    self.assertNotIn(mesh, had, "%08X is in %s and in %s" % (mesh, had.get(mesh), name))
+                    had[mesh] = name
 
 
 if __name__ == "__main__":

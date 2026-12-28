@@ -33,33 +33,31 @@ void turn_view_back(u32 its_camera) {
 
 // ---------------------------------------------------------------- the routines
 // ENG 80054F40 (unit, its camera, buttons just pressed, buttons held): one step of looking about, or of not doing it
-bool unit_look_about(CPU* c) {
+void unit_look_about(CPU* c) {
     const u32 buddy = c->r[4], its_camera = c->r[5], pressed = c->r[6], held = c->r[7];
     if (pressed & unit::NEXT_VIEW) next_view(its_camera);
     const u32 state = unit::state_flags(buddy);
-    if (state & (unit::JUST_BORN | unit::GONE)) return true;
-    if (!(pressed & unit::LOOK_ABOUT) && !(state & unit::LOOKS_ABOUT)) return true;
+    if (state & (unit::JUST_BORN | unit::GONE)) return;
+    if (!(pressed & unit::LOOK_ABOUT) && !(state & unit::LOOKS_ABOUT)) return;
     unit::state_flags.set(buddy, state | unit::LOOKS_ABOUT);
     turn_view(c, buddy, its_camera);
-    if (held & unit::LOOK_ABOUT) return true;
+    if (held & unit::LOOK_ABOUT) return;
     unit::state_flags.set(buddy, unit::state_flags(buddy) & ~unit::LOOKS_ABOUT);
     turn_view_back(its_camera);
-    return true;
 }
 
 // ENG 800548AC (unit): the same while the battle waits. This is all a unit does then, and only a player's does it
-bool unit_look_while_waiting(CPU* c) {
+void unit_look_while_waiting(CPU* c) {
     const u32 buddy = c->r[4];
-    if (unit::control(buddy) != unit::BY_PLAYER || !unit::view(buddy)) return true;
+    if (unit::control(buddy) != unit::BY_PLAYER || !unit::view(buddy)) return;
     if (!(unit::state_flags(buddy) & unit::HELPLESS)) call_game(c, ROUTINE_THINK, buddy + unit::MIND, buddy + ORDERS);
     unit::buttons_pressed.set(buddy, (u16)~unit::buttons_held(buddy));   // those not held before, and below held now
     call_game(c, ROUTINE_READ_PAD, unit::view(buddy), buddy + ORDERS);
     const u16 held = unit::buttons_held(buddy), pressed = unit::buttons_pressed(buddy) & held;
     unit::buttons_pressed.set(buddy, pressed);
     const u32 its_camera = view::camera(unit::view(buddy));
-    if (!its_camera) return true;
+    if (!its_camera) return;
     if (pressed & unit::NEXT_VIEW) next_view(its_camera);
     if (held & unit::LOOK_ABOUT && !(unit::state_flags(buddy) & unit::GONE)) turn_view(c, buddy, its_camera);
     else turn_view_back(its_camera);
-    return true;
 }

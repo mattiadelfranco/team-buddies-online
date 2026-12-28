@@ -55,113 +55,96 @@ u32 way_squared(u32 from, u32 to) {
 // ---------------------------------------------------------------- the lists
 // GAME 800E4230 (1: make them, 0: end them, whose units): the program makes the units it keeps for good as the battle's
 // code is loaded. Their end leaves nothing to do
-bool units_make_all(CPU* c) {
+void units_make_all(CPU* c) {
     constexpr u32 MADE = 1, OF_THE_BATTLE = 0xFFFF;
-    if (c->r[4] != MADE || c->r[5] != OF_THE_BATTLE) return true;
+    if (c->r[4] != MADE || c->r[5] != OF_THE_BATTLE) return;
     const UnitPlaces buddies = buddy_places(), placed = placed_unit_places(), animals = animals_of_game();
     for (const UnitPlaces& places : {buddies, placed, animals, return_places()}) call_game(c, ROUTINE_FORGET_ROWS, places.list);
     for (u32 i = 0; i < animals.count; i++) call_game(c, ROUTINE_MAKE_ANIMAL, animals.at(i));
     for (u32 i = 0; i < placed.count; i++) call_game(c, ROUTINE_MAKE_PLACED_UNIT, placed.at(i));
     for (u32 i = 0; i < buddies.count; i++) call_game(c, ROUTINE_MAKE_BUDDY, buddies.at(i));
-    return true;
 }
 
 // GAME 800E3400 () -> 1: a battle starts, no place is taken
-bool units_begin_lists(CPU* c) {
+u32 units_begin_lists(CPU* c) {
     call_game(c, ROUTINE_LAY_OUT_LIST, buddy_places().list, buddy_places().count);
     call_game(c, ROUTINE_LAY_OUT_LIST, placed_unit_places().list, placed_unit_places().count);
     call_game(c, ROUTINE_LAY_OUT_LIST, animal_unit_places().list, animal_places());        // how many depends on the battle
     call_game(c, ROUTINE_LAY_OUT_LIST, return_places().list, unit_return_places());
-    c->r[2] = 1;
-    return true;
+    return 1;
 }
 
 // GAME 800E3EC0 (the least x and z a unit can be at, the most x and z)
-bool units_set_edges(CPU* c) {
+void units_set_edges(CPU* c) {
     position::x.set(MAP_LEAST, (s16)c->r[4]);
     position::z.set(MAP_LEAST, (s16)c->r[5]);
     position::x.set(MAP_MOST, (s16)c->r[6]);
     position::z.set(MAP_MOST, (s16)c->r[7]);
-    return true;
 }
 
 // ---------------------------------------------------------------- a place taken and given back
 // GAME 800E3650, 800E36A4, 800E36E8 () -> a place for a new Buddy, a new animal, a new unit the level places
-bool units_place_for_buddy(CPU* c) {
-    c->r[2] = take_place(c, buddy_places());
-    return true;
+u32 units_place_for_buddy(CPU* c) {
+    return take_place(c, buddy_places());
 }
-bool units_place_for_animal(CPU* c) {
-    c->r[2] = take_place(c, animal_unit_places());
-    return true;
+u32 units_place_for_animal(CPU* c) {
+    return take_place(c, animal_unit_places());
 }
-bool units_place_for_placed(CPU* c) {
-    c->r[2] = take_place(c, placed_unit_places());
-    return true;
+u32 units_place_for_placed(CPU* c) {
+    return take_place(c, placed_unit_places());
 }
 
 // GAME 800E3734 () -> a place for a unit that is to come back (unit_return)
-bool units_place_for_return(CPU* c) {
-    c->r[2] = take_return_place(c);
-    return true;
+u32 units_place_for_return(CPU* c) {
+    return take_return_place(c);
 }
 
 // GAME 800E3770, 800E3798, 800E382C (a Buddy, an animal, a unit the level placed): it is gone, its place is free
-bool units_buddy_is_gone(CPU* c) {
+void units_buddy_is_gone(CPU* c) {
     give_back_place(c, buddy_places(), c->r[4]);
-    return true;
 }
-bool units_animal_is_gone(CPU* c) {
+void units_animal_is_gone(CPU* c) {
     const u32 one = c->r[4];
     note_return(c, one);
     give_back_place(c, animal_unit_places(), one);
-    return true;
 }
-bool units_placed_is_gone(CPU* c) {
+void units_placed_is_gone(CPU* c) {
     const u32 one = c->r[4];
     note_return(c, one);
     give_back_place(c, placed_unit_places(), one);
-    return true;
 }
 
 // GAME 800E38C0 (a unit_return): the unit is back, no one waits there any more
-bool units_return_is_over(CPU* c) {
+void units_return_is_over(CPU* c) {
     free_place(c, return_places(), unit_return::place(c->r[4]));
-    return true;
 }
 
 // ---------------------------------------------------------------- the units one after the other
 // GAME 800E38E8, 800E392C, 800E3960 () -> the first Buddy, the first animal, the first unit the level placed, 0 none
-bool units_first(CPU* c) {
-    c->r[2] = first_of(buddy_places());
-    return true;
+u32 units_first(CPU* c) {
+    return first_of(buddy_places());
 }
-bool units_first_animal(CPU* c) {
-    c->r[2] = first_of(animal_unit_places());
-    return true;
+u32 units_first_animal(CPU* c) {
+    return first_of(animal_unit_places());
 }
-bool units_first_placed(CPU* c) {
-    c->r[2] = first_of(placed_unit_places());
-    return true;
+u32 units_first_placed(CPU* c) {
+    return first_of(placed_unit_places());
 }
 
 // GAME 800E3D7C, 800E3DF0, 800E3E54 (one, or 0) -> the next of its kind (next_of)
-bool units_next(CPU* c) {
-    c->r[2] = next_of(buddy_places(), c->r[4]);
-    return true;
+u32 units_next(CPU* c) {
+    return next_of(buddy_places(), c->r[4]);
 }
-bool units_next_animal(CPU* c) {
-    c->r[2] = next_of(animal_unit_places(), c->r[4]);
-    return true;
+u32 units_next_animal(CPU* c) {
+    return next_of(animal_unit_places(), c->r[4]);
 }
-bool units_next_placed(CPU* c) {
-    c->r[2] = next_of(placed_unit_places(), c->r[4]);
-    return true;
+u32 units_next_placed(CPU* c) {
+    return next_of(placed_unit_places(), c->r[4]);
 }
 
 // GAME 800E4060 (-> a place, unit::state_flags of which it must have one, 0 any, a unit that is left out, -> where the
 // square of the way is written, 0 nowhere) -> the Buddy nearest to that place, ghosts left out, 0 none
-bool units_nearest_buddy(CPU* c) {
+u32 units_nearest_buddy(CPU* c) {
     const u32 place = c->r[4], wanted = c->r[5], left_out = c->r[6], write_way_at = c->r[7];
     const UnitPlaces buddies = buddy_places();
     u32 nearest = 0, shortest = ~0u;
@@ -175,6 +158,5 @@ bool units_nearest_buddy(CPU* c) {
         nearest = one;
     }
     if (write_way_at) mem_write32(write_way_at, shortest);
-    c->r[2] = nearest;
-    return true;
+    return nearest;
 }

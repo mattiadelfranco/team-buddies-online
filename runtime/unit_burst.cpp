@@ -203,13 +203,11 @@ void fall_and_vanish(CPU* c, u32 buddy) {
 
 // ---------------------------------------------------------------- the routines
 // ENG 80064678 (unit): it bursts, in the way its effect_flags say (unit::ENDING)
-bool unit_burst(CPU* c) {
+void unit_burst(CPU* c) {
     burst(c, c->r[4]);
-    return true;
 }
 
 // ENG 8005CD88 (a unit that is dying, no Buddy): one step of it, until it lies there
-bool unit_fall_step(CPU* c) {
+void unit_fall_step(CPU* c) {
     fall_and_vanish(c, c->r[4]);
-    return true;
 }

@@ -273,7 +273,7 @@ u32 strength_of(u32 number) {
 
 // ---------------------------------------------------------------- the routines
 // ENG 80060760 (unit, an item that is a power-up) -> 1: it has taken it
-bool unit_take_powerup(CPU* c) {
+u32 unit_take_powerup(CPU* c) {
     const u32 buddy = c->r[4], lying = c->r[5];
     if (is_players(buddy)) count_for_rules(c, lying);
     u32 taken = item::type(lying), its_toy = toy::row(taken);
@@ -287,18 +287,15 @@ bool unit_take_powerup(CPU* c) {
     const bool has_it = powerup_take_of_set(c, buddy, its_toy) || take(c, buddy, its_toy, strength_of(number));
     if (has_it && its_toy == ALL_LIFE) show_three_hearts(c, buddy);
     else if (has_it) show_what_it_took(c, buddy, its_toy, lying);
-    c->r[2] = has_it;
-    return true;
+    return has_it;
 }
 
 // ENG 80060EF0 (unit, a toy, for how many steps): it has this power-up from now on, instead of the one it had
-bool unit_begin_powerup(CPU* c) {
+void unit_begin_powerup(CPU* c) {
     begin_powerup(c, c->r[4], c->r[5], (u16)c->r[6]);
-    return true;
 }
 
 // ENG 80061020 (unit): it has none any more
-bool unit_end_powerup(CPU* c) {
+void unit_end_powerup(CPU* c) {
     end_powerup(c, c->r[4]);
-    return true;
 }

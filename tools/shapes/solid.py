@@ -224,6 +224,15 @@ def along(line, count):
 
 
 # ---------------------------------------------------------------- to the game's file
+MIDDLE = (0, 0, 0)
+
+
+def part(mesh, at, pieces, **place):
+    """A part of a model: the hash of the disc's mesh that it stands for, where that mesh's middle lies in the model, its pieces.
+    `turn`, where it is given: how the mesh's axes lie in the model (in_mesh)."""
+    return {"mesh": mesh, "at": at, **place}, pieces
+
+
 LOOSE = 32  # the record's flag for faces in no order: the depth buffer sorts them
 
 

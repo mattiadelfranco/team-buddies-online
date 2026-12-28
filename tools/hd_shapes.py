@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""Puts the port's own models of the game's things in hd/hd_arms.dat, in place of the disc's shapes.
+"""Writes hd/shapes_<group>.dat, the port's own models of the game's things, drawn in place of the disc's shapes.
 
-  hd_shapes.py [FILE.dat]
+  hd_shapes.py [GROUP...]        without a name: all of them
 
-The models are Python (tools/shapes): vehicles.py says for each part which mesh of the disc's it stands for. A record that is
-already there for the same mesh is replaced, the others stay as they are. What has no record is drawn as before from the disc.
+Each group is a file of Python in tools/shapes/models, whose MODELS say for each part which mesh of the disc's it stands for. The
+format is that of hd_arms.dat (runtime/hd_arms.cpp). What has no model is drawn as before from the disc.
+
+The originals' shape is kept: the same outline, sizes and main parts, simple, with round edges and flat colours of our palette.
+Built from the pieces of tools/shapes/solid.py, never from the disc's points. What the rules measure stays the game's: where a
+Buddy sits, where a shot leaves, how big a thing is.
 """
-import os, struct, sys
+import importlib, os, pkgutil, struct, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from hd_arms import LAST
-from shapes import solid, vehicles
+from shapes import models, solid
 
 
 def records(data):
@@ -33,19 +37,33 @@ def records(data):
     return out
 
 
-def main(path=os.path.join(HERE, "..", "hd", "hd_arms.dat")):
-    with open(path, "rb") as f:
-        had = records(f.read())
-    made = {}
-    for model, make in vehicles.MODELS.items():
+def groups():
+    return sorted(m.name for m in pkgutil.iter_modules(models.__path__))
+
+
+def file_of(group):
+    return os.path.join(HERE, "..", "hd", "shapes_%s.dat" % group)
+
+
+def made(group):
+    """What the group's file holds, and a line of text for each of its parts"""
+    drawings, lines = {}, []
+    for model, make in importlib.import_module("shapes.models." + group).MODELS.items():
         for name, (place, pieces) in make().items():
-            assert place["mesh"] not in made, "two models for one mesh"
-            made[place["mesh"]], triangles = solid.packed(pieces, place)
-            print("%-28s %08X %5d triangles %7d bytes" % (model + ", " + name, place["mesh"], triangles, len(made[place["mesh"]])))
-    drawings = [r for mesh, r in had if mesh not in made] + list(made.values())
-    with open(path, "wb") as f:
-        f.write(b"TBHA" + struct.pack("<I", len(drawings)) + b"".join(drawings))
-    print(len(drawings), "drawings,", sum(map(len, drawings)) + 8, "bytes")
+            mesh = place["mesh"]
+            assert mesh not in drawings, "two models for the mesh %08X" % mesh
+            drawings[mesh], triangles = solid.packed(pieces, place)
+            lines.append("%-36s %08X %5d triangles %7d bytes" % (model + ", " + name, mesh, triangles, len(drawings[mesh])))
+    return b"TBHA" + struct.pack("<I", len(drawings)) + b"".join(drawings.values()), lines
+
+
+def main(*names):
+    for group in names or groups():
+        data, lines = made(group)
+        with open(file_of(group), "wb") as f:
+            f.write(data)
+        print("\n".join(lines))
+        print("%s: %d drawings, %d bytes" % (os.path.basename(file_of(group)), len(lines), len(data)))
 
 
 if __name__ == "__main__":
