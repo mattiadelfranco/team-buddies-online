@@ -221,9 +221,11 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 88: the lists of the battle, who watches whom and the table of toys run through the port's own code too (ours.cpp, OURS_FOR_ALL)
 // 89: a computer's buddy that asks for a square of a pad below the first gets the one the game gives it (crates_read.cpp)
 // 90: a battle is loaded, made ready and carried on step by step by the port's own code too (ours.cpp, OURS_FOR_ALL)
-// 91: the puffs, flashes, sparks and steam run through the port's own code too (ours.cpp, OURS_FOR_ALL): they draw from
+// 91: the splinters of a thing of the scenery without a picture have its model's colour, not the screen's (scenery_colours.cpp)
+// 92: the computer's Buddies think and act through the port's own code too (ours.cpp, OURS_FOR_ALL)
+// 93: the puffs, flashes, sparks and steam run through the port's own code too (ours.cpp, OURS_FOR_ALL): they draw from
 // the battle's chance
-const u16 PROTO = 91; // 4: the frames of a load take no input (netplay_sync);
+const u16 PROTO = 93; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
