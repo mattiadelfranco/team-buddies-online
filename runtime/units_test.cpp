@@ -659,6 +659,77 @@ void unit_that_strikes(RoutineCase& test) {
     if (test.chance(20)) test.set32(game_list::used.at(LIST_OF_SHOTS), shots_most());
 }
 
+// ---------------------------------------------------------------- small things
+void unit_on_any_ground(RoutineCase& test) {
+    unit_in_the_line(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4];
+    set(test, unit::ground, buddy, test.random(9));
+    if (test.chance(30)) set(test, unit::powerup, buddy, 80);
+    if (test.chance(70)) set(test, unit::body_flags, buddy, 0);
+    else set_bits(test, unit::body_flags, buddy, {unit::ON_THING});
+    if (test.chance(20)) for (const u32 i : {0, 2, 4}) test.set16(unit::speed_x.at(buddy) + i, 0);
+    if (test.chance(50)) set(test, unit::warmth, buddy, 3190 + test.random(4000));
+    if (test.chance(30)) set(test, unit::state_flags, buddy, unit::IN_LAVA);
+    test.set16(setup::map.at(SETUP_OF_MATCH), test.pick({6u, 7u, 8u, 11u, 12u, 17u, 36u}));
+    test.set32(unit::busy.at(buddy, unit::LEGS), test.pick({0u, activity::RUN, activity::SLOW_WALK, 0xFFFFu}));
+    test.set16(unit::frame.at(buddy, unit::LEGS), test.random(50));
+}
+
+void unit_and_step_sounds(RoutineCase& test) {
+    unit_on_any_ground(test);
+    test.argument(1, test.random(20));
+    test.argument(2, test.random(20));
+}
+
+void unit_that_looks(RoutineCase& test) {
+    std::vector<u32> viewed;
+    for (const u32 one : units_in_battle())
+        if (unit::view(one) && view::camera(unit::view(one))) viewed.push_back(one);
+    if (viewed.empty()) return test.skip();
+    const u32 buddy = test.pick(viewed), its_camera = view::camera(unit::view(buddy));
+    test.argument(0, buddy);
+    test.argument(1, its_camera);
+    test.argument(2, test.pick({0u, 0x10u, 0x100u, 0x110u, 0xFFFFu}));
+    test.argument(3, test.pick({0u, 0x100u, 0x100u, 0xFFFFu}));
+    u32 state = 0;
+    for (const u32 flag : {unit::LOOKS_ABOUT, unit::LOOKS_ABOUT, unit::JUST_BORN, unit::DYING, unit::HELPLESS})
+        if (test.chance(20)) state |= flag;
+    set(test, unit::state_flags, buddy, state);
+    set_any(test, unit::walk_x, buddy, 128);
+    set_any(test, unit::walk_z, buddy, 128);
+    set(test, unit::buttons_held, buddy, test.random(65536));
+    set(test, unit::control, buddy, test.chance(80) ? unit::BY_PLAYER : unit::BY_COMPUTER);
+    set_bits(test, camera::flags, its_camera, {camera::LOOKS_ABOUT});
+    test.set32(camera::angle.at(its_camera), test.random(camera::VIEWS));
+    test.set32(ra(0x8004CF44u), test.chance(50));
+    if (test.chance(30)) test.set32(setup::screens.at(SETUP_OF_MATCH), test.random(4));
+}
+
+void unit_with_load(RoutineCase& test) {
+    moving_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4];
+    set(test, unit::carries, buddy, crates_at() + test.random(crates_most()) * crate::SIZE);
+    set(test, unit::facing, buddy, test.random(4096));
+    set_bits(test, unit::state_flags, buddy, {unit::LOOKS_ABOUT});
+    const bool known = test.chance(60);
+    test.set32(buddy + unit::CARRIED_AT, known ? test.random(65536) << 16 | test.random(65536) : 0);
+    test.set32(buddy + unit::CARRIED_AT + 4, known || test.chance(20) ? test.random(65536) : 0);
+}
+
+void unit_and_square(RoutineCase& test) {
+    any_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4], pad = team::pad(unit::team(buddy)), square = test.random(27);
+    if (!pad) return test.skip();
+    test.argument(1, square);
+    if (test.chance(80)) {                           // near its pad: some of these are at the square
+        set(test, unit::x, buddy, mem_read16(pad + 184) + test.random(1000) - 100);
+        set(test, unit::z, buddy, mem_read16(pad + 186) + test.random(1000) - 100);
+    }
+}
+
 const RoutineTests tests(OURS_UNITS, {
     {"unit_carries", ra(0x800546F8u), ANSWERS, any_unit},
     {"unit_top_speed", ra(0x80054704u), ANSWERS, steered_unit},
@@ -702,6 +773,13 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_die", ra(0x80061440u), NO_ANSWER, unit_that_dies},
     {"unit_hit", ra(0x800620D8u), NO_ANSWER, unit_and_what_hits_it},
     {"unit_let_go_when_dizzy", ra(0x800625F4u), NO_ANSWER, unit_in_the_line},
+    {"unit_stand_idle", ra(0x800626C8u), NO_ANSWER, moving_unit},
+    {"unit_look_about", ra(0x80054F40u), NO_ANSWER, unit_that_looks},
+    {"unit_look_while_waiting", ra(0x800548ACu), NO_ANSWER, unit_that_looks},
+    {"unit_sound_steps", ra(0x800549FCu), NO_ANSWER, unit_and_step_sounds},
+    {"unit_feel_ground", ra(0x80054AECu), NO_ANSWER, unit_on_any_ground},
+    {"unit_place_load", ra(0x80061BE8u), NO_ANSWER, unit_with_load},
+    {"unit_is_at_square", ra(0x8005A31Cu), ANSWERS, unit_and_square},
     {"units_first", ra(0x800E38E8u), ANSWERS, any_place_in_list},
     {"units_next", ra(0x800E3D7Cu), ANSWERS, any_place_in_list},
     {"units_round", ra(0x800E399Cu), NO_ANSWER, round_of_units},
