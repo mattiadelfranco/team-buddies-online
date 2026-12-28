@@ -11,15 +11,32 @@ const u32 TEAM_COUNT = ra(0x800BDFBCu);              // how many teams this batt
 const u32 PADS = ra(0x801166A0u);
 const u32 MATCH_SETUP = ra(0x8004B394u);             // how the match was set up in the menus (namespace setup)
 
+inline u32 teams_in_battle() { return mem_read32(TEAM_COUNT); }
 inline u32 team_at(u32 number) { return TEAMS + number * team::SIZE; }
 inline u32 pad_at(u32 number) { return PADS + number * pad::SIZE; }
 
 // The views of the players, elsewhere in a battle of more than four teams (six.cpp)
 inline u32 view_at(u32 number) { return (g_six ? 0x8000A400u : ra(0x800BA764u)) + number * view::SIZE; }
 
+inline u32 view_link_at(u32 number) { return (g_six ? 0x8000B000u : ra(0x800BB37Cu)) + number * view_link::SIZE; }
+
 // What is counted for a team (namespace team_count), elsewhere too in a battle of more than four
 constexpr u32 TEAMS_BY_GAME = 4, MOST_TEAMS = 6;
 inline u32 counts_of(u32 number) { return (g_six ? 0x8000B080u : ra(0x800BC060u)) + number * team_count::SIZE; }
+
+// Room on the game's stack for as long as this lives
+class StackRoom {
+public:
+    StackRoom(CPU* c, u32 bytes) : cpu_(c), before_(c->r[29]) { c->r[29] -= bytes; }
+    ~StackRoom() { cpu_->r[29] = before_; }
+    StackRoom(const StackRoom&) = delete;
+    StackRoom& operator=(const StackRoom&) = delete;
+    u32 address() const { return cpu_->r[29]; }
+
+private:
+    CPU* cpu_;
+    u32 before_;
+};
 
 const u32 ROUTINE_SET_CONTROL = ra(0x80057FB4u);     // (a unit, unit::BY_PLAYER or BY_COMPUTER, 0)
 inline void set_control(CPU* c, u32 one, u32 by) {

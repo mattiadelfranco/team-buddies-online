@@ -114,6 +114,9 @@ bool question_ask(CPU* c, u32 routine, u32 sense, u32 of_mind, u32& points);
 // ai_mind.cpp
 u32 pain_now(u32 of_mind);
 void enemy_forget(CPU* c, u32 of_mind);
+void watch_crate(CPU* c, u32 of_mind, u32 what);        // the crate it is after, 0 none
+void watch_item(CPU* c, u32 of_mind, u32 what);
+void set_point(u32 of_mind, u32 at);                    // the place it has in mind
 void walk_past(CPU* c, u32 of_mind, u32 what);          // a thing that is not in its way: it is going there
 void release_pad(u32 of_mind);
 void path_clear(u32 of_mind);                   // the places to walk through:
@@ -122,6 +125,7 @@ bool path_add(u32 of_mind, u32 at);             // one to go through before the 
 void path_take(u32 of_mind, u32 to);            // the next one, off the path
 bool path_goes_through(u32 of_mind, u32 at);
 u32 attack_reach(u32 of_mind);                  // from how far it attacks
+u32 blast_radius(u32 of_mind);                  // how wide its shots burst
 u32 weapon_word_184(u32 of_mind);
 
 // ai_goals.cpp: a goal's life
@@ -136,6 +140,9 @@ s32 goals_depth(u32 from);                      // how many goals deep it goes
 void goals_let_go(CPU* c, u32 below);
 void goal_destroy(CPU* c, u32 gone, u32 how);
 u32 goal_finish(CPU* c, u32 one, u32 well);
+inline u32 goal_finish_well(CPU* c, u32 one) { return goal_method(c, one, goal::FINISH, 1); }   // through its own table
+u32 goal_get_free(CPU* c, u32 one);             // it is stuck; 0 when nothing helped
+inline void goal_started(u32 one) { goal::flags.set(one, goal::flags(one) & ~goal::TO_START); }
 s16 top_of(u32 its_body);                       // how high it is; up is negative
 
 // ai_goal_make.cpp: from an order to its goal
@@ -146,6 +153,8 @@ u32 make_on_the_way(CPU* c, u32 parent, u32 order, u32 place, bool marked = fals
 // ai_go.cpp: the goal to go somewhere (sort 19)
 void go_make(CPU* c, u32 memory, u32 order, u32 of_mind);
 void go_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place);
+u32 make_with_place(CPU* c, u32 memory, u32 methods, u32 order, u32 of_mind, u32 place, u32 least_time);
+void go_beside_pad(CPU* c, u32 of_goal, u32 buddy);      // makes the goal to step off its team's pad
 
 // ai_way.cpp: finds the way: makes the goals to walk it, below `of_goal`. False when there is none.
 bool find_way(CPU* c, u32 of_goal, u32 buddy, u32 from, u32 to);
@@ -187,6 +196,16 @@ struct Beside {
 
 bool stand_beside(CPU* c, u32 of_goal, u32 to, const Beside& wanted);
 
+u32 nearest_thing(CPU* c, u32 buddy, u32 kinds, u32 first, u32 second, u32 distance);
+bool next_step_within(u32 of_mind, u32 radius_squared);  // whether it has come to the next place of its path
+
+inline constexpr s16 FULL = 127;                         // a stick pushed as far as it goes
+inline constexpr s32 HARDLY_ANY_WAY = 42;                // less than that is not worth pushing it
+void push_stick(u32 buddy, Flat direction, s32 from);    // along each axis it goes further than `from`
+void walk_along(CPU* c, u32 buddy, Flat way);
+void walk_to(CPU* c, u32 buddy, u32 to, bool away = false);
+bool faces_thing(u32 who, u32 other, bool away = false);
+inline void press(u32 buddy, u32 buttons) { unit::buttons_held.set(buddy, unit::buttons_held(buddy) | buttons); }
 void walk_ahead(u32 buddy);
 void walk_aside(u32 buddy, s32 quarter_turn);
 

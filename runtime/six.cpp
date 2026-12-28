@@ -1234,17 +1234,22 @@ void six_menu_maps() {
 // ENG 8006D3C8, before a placed unit (PLD block 6) gets its place: is a pool full, the list of units or the placed
 // units' (NPC_UNITS, rec.h)? Each list: u32 places, u32 in use. Then the unit is left out, as the game does no check.
 bool unit_pools_full(u32 type) {
+    if (placed_units_full(type)) return true;
+    if (mem_read32(UNITS + 4) < mem_read32(UNITS)) return false;
+    plog("level: a placed unit is left out, the list of units is full (%u places)\n", mem_read32(UNITS));
+    return true;
+}
+
+// Is there no place for one more unit of this type among those that no team has made, placed or sent by a rule?
+bool placed_units_full(u32 type) {
+    const u32 PLACED_LIST = UNITS + 0x18;
     if (animals_full(type)) {
-        plog("level: a placed unit is left out, there is no place for another animal\n");
+        plog("level: a unit is left out, there is no place for another animal\n");
         return true;
     }
-    const u32 lists[2] = {UNITS, UNITS + 0x18};
-    for (u32 l : lists)
-        if (mem_read32(l + 4) >= mem_read32(l)) {
-            plog("level: a placed unit is left out, %s is full (%u places)\n", l == UNITS ? "the list of units" : "the placed units' pool", mem_read32(l));
-            return true;
-        }
-    return false;
+    if (mem_read32(PLACED_LIST + 4) < mem_read32(PLACED_LIST)) return false;
+    plog("level: a unit is left out, the placed units' pool is full (%u places)\n", mem_read32(PLACED_LIST));
+    return true;
 }
 
 // ENG 800713C4, a buddy from a crate: is there room for one more in team t? (If not the game does what it does for a team
