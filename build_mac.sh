@@ -10,6 +10,7 @@
 # The disc image is looked up next to this folder ("../Team Buddies.cue") unless DISC is set. SDL3 comes from
 # SDL3_DIR (an install prefix, default /opt/homebrew when it has SDL3); it and libMoltenVK.dylib are bundled next to the game.
 # MACOSX_DEPLOYMENT_TARGET (default 26.0) is the oldest macOS the programs run on, whatever the SDK.
+# BOT=1 (test only, never for players): the game can also play by itself, runtime/online_bot.h.
 set -eu
 ROOT=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$ROOT/build-macos}
@@ -37,6 +38,7 @@ CFLAGS="-std=c++17 -O2 -g0 -fwrapv -fno-strict-aliasing -ffp-contract=off -DNDEB
 -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-label -Wno-sign-compare -Wno-vexing-parse -Wno-deprecated-declarations"
 # the oldest macOS (also in both links below; without it clang targets the Mac it builds on)
 CFLAGS="$MINOS $CFLAGS"
+[ -z "${BOT:-}" ] || CFLAGS="$CFLAGS -DTB_BOT"
 mkdir -p "$OBJ" "$GENOBJ" "$GEN"
 
 # compile <folder> <extra flags> <files...>: one object each, in parallel; stops at the first error
@@ -51,6 +53,7 @@ compile() {
 
 ENGINE=""
 if [ "$MODE" = engine ]; then
+    [ -z "${BOT:-}" ] || { echo "BOT=1 is for tests: \"engine\" builds what players get"; exit 1; }
     ENGINE=-DTB_ENGINE OBJ=$OUT/engine-$GAME GENOBJ="" GEN=$OUT/engine-$GAME
     mkdir -p "$OBJ"
 fi

@@ -149,6 +149,11 @@ fast-forwards. On Windows `TB_GPU_API` (`d3d12`, `vulkan`, `plain`) picks what d
 names, or `renderer`) makes them fail, to see the game take the next one. With `log_level = 2` the log has a RAM fingerprint per second: emulation must stay deterministic,
 so the same input gives the same fingerprints whatever the graphics settings.
 
+**An online battle by yourself.** Build with `BOT=1` (`BOT=1 ./build_mac.sh`), open a room in that build's launcher and run
+`python3 tools/online_bot.py CODE --game <build folder>/TeamBuddiesEU --disc <disc.cue>`: a player called BOT joins and plays
+against you. It is the same game once more, unseen, with nobody at the pad (`runtime/online_bot.h`); `--lag` and `--loss` make its
+connection a bad one. Never package a build made with `BOT=1`: in a player's hands it is a way to cheat.
+
 ## Release package
 
 No package holds anything from the game. It has the game's program without the game's code (`engine` mode of the

@@ -10,7 +10,7 @@
 # The disc image is looked up next to this folder ("../Team Buddies.cue") unless DISC is set. SDL3 comes from
 # SDL3_DIR (an install prefix; its libSDL3.so.0 is copied next to the game) or else from pkg-config.
 # GEN (the recompiled code's folder), RECOMP_FLAGS (e.g. --no-patches) and SEEDS (the hand-written seeds file) can
-# be set.
+# be set. BOT=1 (test only, never for players): the game can also play by itself, runtime/online_bot.h.
 set -eu
 ROOT=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$ROOT/build-linux}
@@ -38,6 +38,7 @@ fi
 # through other types, as it does when MSVC builds it
 CFLAGS="-std=c++17 -O2 -g0 -fwrapv -fno-strict-aliasing -DNDEBUG -Wall -Wno-unknown-pragmas -Wno-unused-function \
 -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-label -Wno-sign-compare -Wno-format-truncation -Wno-vexing-parse"
+[ -z "${BOT:-}" ] || CFLAGS="$CFLAGS -DTB_BOT"
 mkdir -p "$OBJ" "$GENOBJ" "$GEN"
 
 # compile <folder> <extra flags> <files...>: one object each, in parallel; stops at the first error
@@ -53,6 +54,7 @@ compile() {
 MODE=${1:-all}
 ENGINE=""
 if [ "$MODE" = engine ]; then
+    [ -z "${BOT:-}" ] || { echo "BOT=1 is for tests: \"engine\" builds what players get"; exit 1; }
     ENGINE=-DTB_ENGINE OBJ=$OUT/engine-$GAME GENOBJ="" GEN=$OUT/engine-$GAME
     mkdir -p "$OBJ"
 fi

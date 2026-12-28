@@ -86,6 +86,7 @@ bool menu_button_under(int x, int y);                            // the MENU but
 // --- battle_mouse.cpp: what the mouse does in a battle besides the pad buttons it is bound to ---
 void battle_mouse_input();                                       // every frame, before netplay_sync: the local pad
 void battle_mouse_apply();                                       // every frame, after netplay_sync: the players' aims
+u16 mouse_aim_at(int angle);                                     // the word that says so in the pad's right stick (online_bot.cpp)
 bool platform_pad_used();                                        // a controller was used last, not the keyboard
 bool hud_window(int& w, int& h);                                 // the window's size at the last draw
 
