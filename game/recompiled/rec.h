@@ -1936,6 +1936,7 @@ REC_API u32 sound_of_voice(CPU* c);
 REC_API u32 sound_of_menu(CPU* c);
 REC_API u32 sound_people(CPU* c);
 REC_API u32 sound_voice_of_shot(CPU* c);
+REC_API void sounds_load(CPU* c);
 // What is to be heard after the end of the battle (game_records.h, end_music; end_music.cpp): 8 bytes
 const u32 END_MUSIC = PORT_RAM + 0x7F340;
 // the lists that then, or on a custom level, have more places (battle_lists.cpp). A figure for every unit there can be (156, 24 and 32)
@@ -2213,7 +2214,6 @@ u32 weapon_set_launch_effect_of(u32 number);    // for show_launch (effects_show
 REC_API void weapon_set_end_effect(CPU* c);     // GAME 8010C83C
 REC_API void weapon_set_toys(CPU* c);        // ENG 80073FE4
 REC_API void weapon_set_names_end(CPU* c);   // the end of ENG 800742E8
-REC_API void weapon_set_sound_load(CPU* c);   // SYS 8003F8A0
 // the animations of a Buddy pack that count in the rules (buddy_rules.cpp): their frames, then copies of the records of the moves
 const u32 BUDDY_RULES_STATE = PORT_RAM + 0xDA000, BUDDY_RULES_STATE_BYTES = 0x10000;
 REC_API void buddy_rules_battle();        // ENG 800A4568, a battle has been laid out
@@ -2285,7 +2285,6 @@ REC_API void vehicle_row_made(CPU* c);               // GAME 800F6E58
 REC_API void vehicle_engine(u32 type);               // GAME 800F737C, its engine's sound; and its end
 REC_API void vehicle_engine_end(u32 type);
 REC_API u32 vehicle_toy(u32 number);                 // ... whose toy the type names: its own if it has one
-REC_API void vehicle_sounds(CPU* c);                 // SYS 8003F6BC
 REC_API void game_file_load(CPU* c);                 // SYS 8003D234, 8003D0CC (disc_files.cpp)
 REC_API void game_file_size(CPU* c);                 // SYS 8003CFC0
 REC_API u32 extra_type(u32 file, u32 type);

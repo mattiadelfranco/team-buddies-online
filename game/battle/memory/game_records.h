@@ -2270,7 +2270,15 @@ inline constexpr Field<u16> file{4}, song{6};     // which song of which file (S
 namespace loaded_sound {
 inline constexpr u32 SIZE = 20;
 inline constexpr Field<u32> sample{0};            // where its sample begins in the sound chip's memory, 0 not loaded
+inline constexpr Field<u32> bytes{4};
 inline constexpr Field<s16> pitch{8};
+inline constexpr Field<u16> half_10{10};          // cleared before a battle's sounds are loaded; nothing is known to read it
+}
+// Weapons share groups of up to five sounds (sounds::WeaponSound). A battle loads those of its weapons only
+namespace weapon_sounds {
+inline constexpr u32 SIZE = 2;
+inline constexpr Field<u8> first{0};              // which loaded_sound the first of them is
+inline constexpr Field<u8> has{1};                // a bit for each of the five
 }
 // The things a unit says, 72 of them, once for each set of voices and once for all
 namespace voice_of_set {

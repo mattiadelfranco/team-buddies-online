@@ -972,10 +972,6 @@ u32 weapon_set_sounds_of(u32 weapon) {
     return weapon;
 }
 
-// SYS 8003F8A0: a battle loads the sounds of its weapons only. v1 is where the game reads which sounds weapon a1
-// needs, in the table at a3 of a byte a weapon: those of the weapon it sounds like.
-void weapon_set_sound_load(CPU* c) { c->r[3] = c->r[7] + weapon_set_sounds_of(c->r[5]); }
-
 // The weapon a mesh that is drawn belongs to, -1 none. The game keeps what it loaded of each folder of its files in one
 // piece, a model's meshes after the folder's record: the table at ENG 800C05D8 has the records, the one at 800C0A60 + 16
 // each weapon's place in it (ENG 800AD988 goes that way to give a weapon's model its palette). Two weapons with one
