@@ -88,7 +88,6 @@
       "game/battle/buddies/buddy_rules.cpp: game/platform/platform_common.h",
       "game/battle/buddies/buddy_rules.h: game/hd/buddies/buddy_pack.h",
       "game/battle/camera/view_blocks.cpp: game/hud/big_word.h",
-      "game/battle/crates/crates_move.cpp: game/hd/scene/scene_dust.h",
       "game/battle/input/battle_mouse.cpp: game/platform/platform_common.h",
       "game/battle/input/buddy_pick.cpp: game/platform/platform_common.h",
       "game/battle/input/buddy_pick.cpp: game/online/snapshot.h",

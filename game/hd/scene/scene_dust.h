@@ -5,7 +5,6 @@
 
 namespace scene {
 
-void note_landing(u32 the_crate);                  // by the rules, as it comes to rest
 void add_dust(const Scene& scene, Drawing& drawing);
 
 }
