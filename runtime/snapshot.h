@@ -69,6 +69,7 @@ void gpu_snap(Snap& s);
 void cd_snap(Snap& s);
 void mdec_snap(Snap& s);
 void pad_tape_snap(Snap& s); // test harness: where a played file of pads is
+void netplay_snap(Snap& s); // the session's frame, and who is out of it
 
 // True while the match is at its fixed point: only then do the two below work.
 bool snapshot_possible();

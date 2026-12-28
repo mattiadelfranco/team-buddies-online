@@ -20,6 +20,7 @@ void all_modules(Snap& s) {
     cd_snap(s);
     mdec_snap(s);
     pad_tape_snap(s);
+    netplay_snap(s);
 }
 
 // TB_SNAP_TEST="step,steps": 0 steps when it is not set
