@@ -45,15 +45,12 @@ const u32 STEP_EFFECTS = ra(0x800844B8u);
 const u32 STEP_SCENERY = ra(0x80091B0Cu);            // what of it falls or is falling to pieces
 const u32 STEP_SOURCES = ra(0x80083C40u);            // the level's places that make an effect every so often
 const u32 STEP_TIP = ra(0x800B0E0Cu);                // three seconds, then the one that waits
-const u32 ROUTINE_FILL_TEAM = ra(0x80079F40u);       // (a team, how many units, 1: a player steers one, 1: a view follows it)
 
 // Where a team may be left without units it gets one again, looked for once a second. Only the teams that play
 void fill_empty_teams(CPU* c) {
     for (u32 i = 0; i < mem_read32(PLAYING_TEAMS); i++) {
         const u32 a_team = team_at(i);
-        c->r[6] = i < setup::players(MATCH_SETUP);
-        c->r[7] = team::steered(a_team) == 0;
-        call_game(c, ROUTINE_FILL_TEAM, a_team, 1);
+        fill_team(c, a_team, 1, i < setup::players(MATCH_SETUP), team::steered(a_team) == 0);
     }
 }
 
@@ -125,7 +122,9 @@ void stand_beside(CPU* c, u32 one, u32 middle, s32 side) {
 
 void look_at_place(CPU* c, u32 a_camera, u32 place) {
     call_game(c, ROUTINE_SET_CAMERA_MODE, a_camera, camera::LOOKS_AT_PLACE);
-    for (const auto& word : {camera::word_8, camera::word_12, camera::word_20, camera::word_36}) word.set(a_camera, 0);
+    for (u32 i = 0; i < camera::angles_by_words.count; i++) camera::angles_by_words.set(a_camera, i, 0);
+    camera::turn.set(a_camera, 0);
+    camera::turn_wanted.set(a_camera, 0);
     call_game(c, ROUTINE_CAMERA_OPTION, camera::LOOKS_AT_PLACE, EVERY_PLAYER);
     camera::place.set(a_camera, place);
 }

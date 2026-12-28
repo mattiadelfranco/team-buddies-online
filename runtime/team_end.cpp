@@ -60,13 +60,6 @@ void show_winner(u32 number) {
     mem_write16(winner_shown_at(count), (u16)number);
 }
 
-bool is_shown_as_winner(u32 number) {
-    const s32 count = winners_shown();
-    for (s32 i = 0; i < count; i++)
-        if ((s16)mem_read16(winner_shown_at(i)) == (s32)number) return true;
-    return false;
-}
-
 bool is_playing(u32 number) { return team::alive(team_at(number)) && !team::lost(team_at(number)); }
 
 constexpr s32 NO_TEXT = -1;
@@ -201,6 +194,13 @@ void mark_mission(CPU* c, u32 its_progress, u32 how) {
 
 }  // namespace
 
+bool is_shown_as_winner(u32 number) {
+    const s32 count = winners_shown();
+    for (s32 i = 0; i < count; i++)
+        if ((s16)mem_read16(winner_shown_at(i)) == (s32)number) return true;
+    return false;
+}
+
 // ---------------------------------------------------------------- the routines
 
 // GAME 800F0114 (): the mission's bonus goals are looked at a last time
@@ -296,8 +296,8 @@ bool team_show_lost(CPU* c) {
 bool team_play_end_music(CPU* c) {
     const u32 named = c->r[5], players = players_in_battle();
     const bool a_player = players && named & (players < 32 ? (1u << players) - 1 : ~0u);
-    const u32 MUSIC_OF_END = ra(0x80049080u), MUSIC_NOW = ra(0x800BD8D4u), NAME_OF_FILE = ra(0x800C65E4u);
-    mem_write32(MUSIC_NOW, mem_read32(MUSIC_OF_END));
+    const u32 VBLANKS = ra(0x80049080u), MUSIC_BEGAN = ra(0x800BD8D4u), NAME_OF_FILE = ra(0x800C65E4u);
+    mem_write32(MUSIC_BEGAN, mem_read32(VBLANKS));
     call_game(c, ROUTINE_STOP_MUSIC);
     call_game(c, ROUTINE_LOAD_MUSIC, NAME_OF_FILE, 1);
     call_game(c, ROUTINE_PLAY_MUSIC, a_player ? 1 : 2);
