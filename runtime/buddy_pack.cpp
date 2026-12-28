@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include "buddy_rules.h"
 #include "buddy_share.h"
 #include "hd_buddy.h"
 #include "platform_common.h"
@@ -53,7 +54,8 @@ public:
     bool read(const Json& json) {
         if (json.kind != Json::OBJ) { err_ = name_ + " is not an object"; return false; }
         for (const auto& [field, value] : json.obj)
-            if (field != "buddies" && field != "for" && field != "length" && field != "loop" && field != "parts") return wrong("no field \"" + field + "\"");
+            if (field != "buddies" && field != "for" && field != "length" && field != "loop" && field != "rules" && field != "parts")
+                return wrong("no field \"" + field + "\"");
         if (!read_move(json.get("for")) || !read_looks(json.get("buddies"))) return false;
         if (!read_number(json.get("length"), 1, LONGEST, out_.length)) return wrong("\"length\" must be a number from 1 to 1500");
         out_.loop = out_.move == BUDDY_STILL || out_.move == BUDDY_WALK; // what goes on for as long as it takes
@@ -61,7 +63,7 @@ public:
             if (loop->kind != Json::BOOL) return wrong("\"loop\" must be true or false");
             out_.loop = loop->b;
         }
-        return read_parts(json.get("parts"));
+        return read_rules(json.get("rules")) && read_parts(json.get("parts"));
     }
 
 private:
@@ -75,6 +77,14 @@ private:
         if (move && move->kind == Json::STR)
             for (int i = 0; i < BUDDY_MOVES; i++) if (move->str == k_moves[i]) out_.move = i;
         return out_.move >= 0 || wrong("\"for\" must name one of the moves");
+    }
+
+    bool read_rules(const Json* rules) {
+        if (!rules) return true;
+        if (rules->kind != Json::BOOL) return wrong("\"rules\" must be true or false");
+        out_.counts = rules->b;
+        if (out_.counts && !buddy_rules_move(out_.move)) return wrong("\"rules\" is for jump, kick, idle, order, brake, celebrate and victory");
+        return !(out_.counts && out_.loop) || wrong("one with \"rules\" has no \"loop\": the move ends with it");
     }
 
     bool read_looks(const Json* buddies) {
@@ -171,10 +181,16 @@ bool read_animations(const std::string& text, std::vector<BuddyAnimation>& out, 
         err = "animations.json must have 1 to " + std::to_string(MAX_ANIMATIONS) + " animations";
         return false;
     }
+    int counting = 0; // ticks of those that count in the rules
     for (size_t i = 0; i < list.arr.size(); i++) {
         BuddyAnimation animation;
         if (!AnimationReader("animation " + std::to_string(i + 1), animation, err).read(list.arr[i])) return false;
+        if (animation.counts) counting += buddy_rules_frames(animation);
         out.push_back(std::move(animation));
+    }
+    if (counting > BUDDY_RULES_FRAMES) {
+        err = "the animations with \"rules\" are longer than " + std::to_string(BUDDY_RULES_FRAMES) + " ticks together";
+        return false;
     }
     return true;
 }
@@ -207,6 +223,7 @@ void buddy_pack_init() {
     s_pack = BuddyPack();
     s_file.clear();
     s_hash = 0;
+    buddy_rules_own(s_pack);
     const char* env = getenv("TB_BUDDY");
     const std::string path = env && *env ? env : g_settings.buddy_pack;
     if (path.empty()) return;
@@ -218,6 +235,7 @@ void buddy_pack_init() {
         return;
     }
     plog("buddies: pack \"%s\" (%s): %zu animations, %d skins\n", s_pack.name.c_str(), path.c_str(), s_pack.animations.size(), s_pack.skins.count);
+    buddy_rules_own(s_pack);
     if (bytes.size() > BUDDY_SHARE_MAX) {
         plog("buddies: the pack is larger than %zu KB: online the other players do not see it\n", BUDDY_SHARE_MAX / 1024);
         return;

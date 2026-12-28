@@ -228,6 +228,8 @@ u32 hd_buddy_look(const std::string& name) {
     return 0;
 }
 
+int hd_buddy_look_of(u32 kind) { return look_of(kind); }
+
 int hd_buddy_mood(const std::string& name) {
     static const char* const NAMES[MOODS] = {"calm", "smirk", "happy", "focus", "angry", "scream", "pain", "sad", "worry", "laugh", "cold", "effort", "sleep", "ko", "calm_blink", "smirk_blink", "happy_blink", "focus_blink"};
     for (int i = 0; i < MOODS; i++) if (name == NAMES[i]) return i;

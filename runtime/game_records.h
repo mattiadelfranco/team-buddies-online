@@ -141,9 +141,28 @@ inline constexpr Fields<s32> place{20, 3};        // in the unit's own axes
 namespace clip {
 inline constexpr Field<s16> first{2};             // frame
 inline constexpr Field<s16> last{4};
+inline constexpr Field<u16> poses{6};             // the pose file its frames are in, by its place among those in memory
 inline constexpr Field<u16> flags{8};             // what kind of move it is, a bit each
+inline constexpr Field<u32> next{12};             // -> the next clip of the same category, 0 none
+inline constexpr u32 SIZE = 16;
 inline constexpr u16 JUMP = 0x0004, KICK = 0x0008, IDLE = 0x0010, LOOKOUT = 0x0020, VICTORY = 0x0040, ORDER = 0x0080;
 inline constexpr u16 CELEBRATE = 0x0100, BRAKE = 0x0400, DEFEAT = 0x4000;
+}
+// all the moves of a kind of unit (ENG 800958A4 makes one for each). The game asks it for a clip by category and place in
+// the chain (ENG 80095F4C)
+namespace moveset {
+inline constexpr u32 SIZE = 140, CATEGORIES = 12;
+inline constexpr Fields<u32> chain{20, CATEGORIES};      // -> the first clip of each category, 0 none
+inline constexpr Fields<u32> chain_end{68, CATEGORIES};  // -> the last one
+inline constexpr u32 JUMP = 1, KICK = 2, IDLE = 3, VICTORY = 5, ORDER = 6, CELEBRATE = 7, BRAKE = 8;
+}
+// a file of poses (.PAD on the disc): after its head, for each bone its name and a pose for each frame (ENG 800ADD90)
+namespace pose_file {
+inline constexpr u32 MAGIC = 0x30444150;                 // "PAD0"
+inline constexpr Field<u16> frames{4};
+inline constexpr Field<u16> bones{6};
+inline constexpr u32 HEAD = 8, NAME = 32, FRAME = 8;     // bytes
+inline u32 frame_at(u32 file, u32 bone, u32 frame) { return file + HEAD + bone * (NAME + frames(file) * FRAME) + NAME + frame * FRAME; }
 }
 // the steps of a unit that walks: the frames that come round again and again (ENG 80095C74 sets it up)
 namespace gait {
@@ -151,6 +170,7 @@ inline constexpr Field<s16> first{4};             // frame
 inline constexpr Field<s16> last{6};
 }
 namespace unit_type {
+inline constexpr Field<u32> number{0};            // which kind of unit it is
 inline constexpr Field<u16> top_speed{8};         // with free hands
 inline constexpr Field<u16> top_speed_carrying{12}; // with a crate or a caught unit
 inline constexpr Field<u16> top_speed_heavy{16};  // with a heavy crate
@@ -159,6 +179,7 @@ inline constexpr Field<u16> push{24};             // how fast it gathers speed
 inline constexpr Field<u16> brake{26};            // how fast it loses it
 inline constexpr Field<u16> turn{28};             // the most it turns in a step
 inline constexpr Field<u16> swing_kept{30};       // how much of a swing up and down is left a step later, of 4096
+inline constexpr Field<u32> moves{64};            // -> its moves (moveset)
 }
 
 // ------------------------------------------------------------------ a team
