@@ -780,7 +780,7 @@ inline constexpr Field<u32> value{92}, best_distance{96};
 // ------------------------------------------------------------------ a team
 namespace team {
 inline constexpr u32 UNIT_PLACES = 6;              // the most members a team has
-inline constexpr u32 ALLY_PLACES = 8;              // the most teams it knows: every one of the table (team_table.h)
+inline constexpr u32 ALLY_PLACES = 14;             // the most teams it knows: every one of the table (team_table.h)
 // What single routines of the game's own still read is where the game had it
 inline constexpr Field<u32> colour{0};
 inline constexpr Field<u32> build_item{4};        // the item its build boxes have picked (build_hud.cpp)

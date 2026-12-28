@@ -239,7 +239,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // and every routine finds its place on the stack empty (recomp.cpp)
 // 101: the records of the teams are in memory of the port's own, in another shape (team_table.h): the memory the peers compare
 // 102: what lies on the ground to be taken runs through the port's own code too (battle_items.cpp)
-const u16 PROTO = 102; // 4: the frames of a load take no input (netplay_sync);
+// 103: a battle has a place for every group of units a level is let through with (team_table.h: a level with more than four
+// broke what comes after the teams), and a team the menus did not set up calls without shuffling the battle's clock
+const u16 PROTO = 103; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

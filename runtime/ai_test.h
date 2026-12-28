@@ -130,12 +130,12 @@ inline u32 any_special_crate(RoutineCase& test) {
 
 // A unit the team has to bring home, 0 none: ENG 8007A74C finds that among the groups of animals, which come after the teams
 inline u32 any_treasure(RoutineCase& test, u32 of_team, const std::vector<u32>& units) {
-    const u32 GROUP_COUNT = ra(0x800C04B8u), GROUPS_BY_GAME = 8, FIRST_PLACE = 0;
+    const u32 GROUP_COUNT = ra(0x800C04B8u), FIRST_PLACE = 0;
     if (team::number(of_team) >= TEAMS_BY_GAME) return 0;
     const u32 group = team_at(TEAMS_BY_GAME + team::number(of_team)), treasured = test.pick(units);
     const u32 its_members = team::members.at(group);
     if (!game_list::next_row(its_members)) return 0;
-    test.set32(GROUP_COUNT, GROUPS_BY_GAME);
+    test.set32(GROUP_COUNT, TEAM_PLACES);
     set(test, game_list::first, its_members, FIRST_PLACE);
     test.set16(game_list::next_row(its_members) + 2 * FIRST_PLACE, game_list::END);
     test.set32(team::units.at(group, FIRST_PLACE), treasured);
