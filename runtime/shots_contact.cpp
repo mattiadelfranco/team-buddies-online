@@ -202,7 +202,7 @@ s32 top_of(u32 the_body) {
 bool goes_through(CPU* c, u32 the_shot, u32 one) {
     constexpr u32 JUST_FIRED = 26;                 // steps
     const u32 who = shot::owner(the_shot);
-    if ((one == who || one == shot::locked(the_shot)) && shot::age(the_shot) < JUST_FIRED) return true;
+    if ((one == who || one == shot::spares(the_shot)) && shot::age(the_shot) < JUST_FIRED) return true;
     return who && kind_of_thing(c, who) == KIND_UNIT && kind_of_thing(c, one) == KIND_VEHICLE && unit::vehicle(who) == one;
 }
 
@@ -411,7 +411,7 @@ u32 blast_touches(CPU* c) {
     if (what_to_do != HIT_THEM) return 0;
     for (u32 i = 0; i < touched.count(); i++) {
         const u32 one = touched[i];
-        if (one != shot::locked(blast)) hit(c, one, blast);
+        if (one != shot::spares(blast)) hit(c, one, blast);
     }
     return 0;
 }

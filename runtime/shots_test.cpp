@@ -112,7 +112,7 @@ u32 any_shooter(RoutineCase& test) {
 void any_place(RoutineCase& test) {
     any_shot(test);
     const u32 record = made_up_shot();
-    for (const Field<u32>& field : {shot::model, shot::shape, shot::prey, shot::owner, shot::locked, shot::shooter, shot::trail})
+    for (const Field<u32>& field : {shot::model, shot::shape, shot::prey, shot::owner, shot::spares, shot::shooter, shot::trail})
         test.set32(field.at(record), test.random(65536));
     test.argument(1, test.random(2));
 }
@@ -155,7 +155,7 @@ void shot_to_end(RoutineCase& test) {
 void shot_that_forgets(RoutineCase& test) {
     any_shot(test);
     const u32 one = made_up_type(), another = made_up_vectors();
-    for (const Field<u32>& field : {shot::prey, shot::owner, shot::locked, shot::shooter})
+    for (const Field<u32>& field : {shot::prey, shot::owner, shot::spares, shot::shooter})
         test.set32(field.at(made_up_shot()), test.pick({one, another, 0u}));
     test.argument(1, one);
 }
@@ -263,7 +263,7 @@ void any_blast(RoutineCase& test) {
     test.set32(shot::routines.at(blast), ra(0x800C833Cu));
     test.set32(shot::owner.at(blast), any_shooter(test));
     test.set32(shot::shooter.at(blast), 0);
-    test.set32(shot::locked.at(blast), test.chance(30) ? any_walker(test) : 0);
+    test.set32(shot::spares.at(blast), test.chance(30) ? any_walker(test) : 0);
     test.set16(shot_type::temperature.at(made_up_type()), (u32)any_number(test, 100));
 }
 
@@ -439,7 +439,7 @@ void any_flying(RoutineCase& test) {
     test.set32(shot_type::keeps_level.at(type), test.chance(30));
     test.set16(shot_type::bounce.at(type), test.chance(50) ? 0 : test.random(ONE));
     test.set16(shot_type::choose_every.at(type), test.random(20));
-    test.set32(shot::locked.at(the_shot), 0);
+    test.set32(shot::spares.at(the_shot), 0);
 }
 
 // one with something to go for, near or far, ahead or behind, or with nothing
@@ -589,7 +589,7 @@ void any_beam(RoutineCase& test) {
     test.set32(shot::owner.at(beam), who);
     test.set32(unit::in_hand.at(who), held);
     test.set32(unit::target.at(who), test.chance(60) ? any_walker(test) : 0);
-    test.set32(shot::locked.at(beam), test.chance(30) ? any_walker(test) : 0);
+    test.set32(shot::spares.at(beam), test.chance(30) ? any_walker(test) : 0);
     test.set16(shot::weapon.at(beam), test.random(89));
     test.set16(shot_type::range.at(type), test.random(8000));
     test.set16(shot_type::damage.at(type), 10);
@@ -608,7 +608,7 @@ void shot_that_touches(RoutineCase& test) {
     test.set16(shot::last_place.at(the_shot, 1), (u32)test.random_between(-1500, 300));
     test.set16(shot::age.at(the_shot), test.random(60));
     test.set32(shot::owner.at(the_shot), test.pick({struck, walker, any_walker(test), 0u}));
-    test.set32(shot::locked.at(the_shot), test.chance(30) ? struck : 0);
+    test.set32(shot::spares.at(the_shot), test.chance(30) ? struck : 0);
     if (walker && other && test.chance(20)) test.set32(unit::vehicle.at(walker), other);
     test.set16(shot_type::reach.at(type), test.chance(50) ? test.random(65) : test.random(600));
     test.set16(shot_type::damage.at(type), 10);
