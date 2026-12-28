@@ -80,7 +80,7 @@ bool zones_are_lit() { return on_one_of({1, 19, 37, 45}); }
 
 int colour_of_lit(u32 object) {
     if (scenery::tilt(object)) return HD_GREY;       // it lies on its other side
-    return colour_of(team_at(scenery::flags(object) & scenery::SWITCHED_OFF ? 0 : 1));
+    return colour_of(team_at(scenery::flags(object) & scenery::WRECKED ? 0 : 1));
 }
 
 template <class Use> void for_first_objects(rule::Mode mode, Use use) {
@@ -196,7 +196,7 @@ std::vector<int> colours_of_zones() {
     // The sign of these two is a lantern, and with one view on the screen it tells whether it is lit, not for whom
     const bool lanterns = on_one_of({19, 37}) && setup::screens(MATCH_SETUP) == setup::ONE_VIEW;
     const auto colour_of_sign = [&](u32 object) {
-        return lanterns ? !(scenery::flags(object) & scenery::SWITCHED_OFF) : colour_of_lit(object);
+        return lanterns ? !(scenery::flags(object) & scenery::WRECKED) : colour_of_lit(object);
     };
     std::vector<int> colours;
     if (zones_are_lit()) for_first_objects(rule::OBJECTS_OFF, [&](u32 object) { colours.push_back(colour_of_sign(object)); });
