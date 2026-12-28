@@ -479,7 +479,7 @@ static void music_follow() {
 static long long s_since; // the launcher opened then; 0: no status in this run (test harness)
 static void discord_status(std::string& what, std::string& more) {
     const auto of = [](int n, int most) { return std::to_string(n) + " of " + std::to_string(most) + " players"; };
-    if (s_room && s_rv.solo) { what = "Offline Battle"; more = "Getting a battle ready"; }
+    if (s_room ? s_rv.solo : s_page == 5) { what = "Offline Battle"; more = "Getting a battle ready"; }
     else if (s_room) { // never the room's code: a private room stays private
         what = s_rv.quick ? "Online, Quick Match" : "In an online room";
         if (s_rv.between) more = "Between two battles, " + std::to_string(s_rv.players) + " players";
@@ -565,13 +565,10 @@ static void play_story() {
     run_game(story_game_program(), {"--story", dir}, true);
 }
 
+static bool s_no_hardware;  // a battle's game said that no hardware renderer starts on this PC: no HD graphics either
 static bool s_stopped;      // the room's game was ended from here: it did not answer
 static void back_ask_look();
-static bool s_solo_again;   // the solo room's battle ended (not left): its room opens again
-static void solo_go();
-static void ed_open_weapons(const std::string& id = "");
 static std::string s_ed_weapon;   // the weapon the workshop opens on
-static bool s_ed_after;           // it opens once the Offline Battle's waiting game has closed
 static std::string s_solo_want; // a custom level the solo room opens with (the Maps page's Play), by id
 static void game_exited(int code) {
     s_game = false;
@@ -579,15 +576,6 @@ static void game_exited(int code) {
     std::string bye; // an online session from here: why it ended, as the game said
     if (s_room) { room_link_poll(s_rv); bye = room_bye(); }
     room_ended();
-    if (s_solo_again && code == 0) { // the room's game runs unseen: the launcher shows the room again
-        s_solo_again = false;
-        // the settings stay as they are here
-        SDL_InitSubSystem(SDL_INIT_GAMEPAD);
-        plat::game_ended();
-        solo_go();
-        return;
-    }
-    s_solo_again = false;
     const bool hd = g_settings.hd_graphics, aa_chosen = g_settings.aa_chosen;
     const int aa = g_settings.anti_aliasing;
     const bool music = g_settings.launcher_music;
@@ -617,10 +605,6 @@ static void game_exited(int code) {
         snack(TF(L"The game quit with an error (code {0}). {1} has the details.",
                  {std::to_wstring((unsigned)code), (s_story_runs ? L"story" + std::wstring(1, plat::kSep) : L"") + L"teambuddies.log"}));
         back_ask_look();
-    }
-    if (s_ed_after) {
-        s_ed_after = false;
-        ed_open_weapons(s_ed_weapon);
     }
 }
 
@@ -804,7 +788,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_ONL_START = 830, ID_ONL_LEAVE, ID_ONL_EMOTE, // ID_ONL_EMOTE + 0..3: quick chat
     ID_ONL_CHAT = 836, ID_ONL_SEND, ID_ONL_COPY,                  // the room's typed chat
     ID_BT_TYPE = 840, ID_BT_MAP, ID_BT_LIMIT, ID_BT_TOYS, ID_BT_RADAR, ID_BT_STATS, ID_BT_REFEREE, ID_BT_BUDDIES, // the host's battle and rules
-    ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_MAPS_WHICH, ID_SITE_LINK, ID_GAME_REPO, ID_EDITOR_REPO, ID_SOLO, ID_ROOM_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE, ID_TOYS_CLOSE,
+    ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_MAPS_WHICH, ID_SITE_LINK, ID_GAME_REPO, ID_EDITOR_REPO, ID_ROOM_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE, ID_TOYS_CLOSE,
     ID_ED_OPEN = 880, ID_ED_STOP, ID_ED_UPDATE, ID_ED_BAR, ID_ED_NEW, ID_ED_EMPTY, ID_ED_AI,
     ID_MAPS_ROW = 2000, // + 4 * row: Remove, its confirmation, Play, Edit
     ID_MAPS_SHARE = 30000, // + row
@@ -1037,13 +1021,13 @@ static void hd_switch(Rc r) {
     // a waiting room with custom weapons, and this game without the look they need: it takes it at once (below)
     const bool now = !on && s_room && s_rv.heard && s_rv.custom && s_rv.can_hd && !s_rv.playing && !s_rv.hd;
     const bool has = on && s_room && s_rv.heard && s_rv.hd;
-    const bool later = (s_game || s_room) && !(s_room && s_rv.solo) && !has; // the Offline Battle's room starts again with it (room_tick)
+    const bool later = (s_game || s_room) && !has;
     text(now ? T(L"This room needs it: on at once") : later ? s_room ? T(L"Counts from your next room") : T(L"Counts from the next game you start") : on ? T(L"The new look is on") : T(L"Try the new look, still in the works"),
          {x, r.y + 27, r.w - 14 - 72, 20}, F_BODY_SMALL, col::on_surface_variant);
     if (!toggle(ID_HD, {r.r() - 12 - 54, r.y, 54, r.h}, on)) return;
     const bool renderer = on && s.renderer != 1;
     s.hd_graphics = on;
-    if (on) s.renderer = 1;
+    if (on) { s.renderer = 1; s_no_hardware = false; } // it may start now
     const bool smooth = on && !s.aa_chosen && s.anti_aliasing == AA_OFF;
     if (smooth) s.anti_aliasing = recommended_aa();
     if (on) s.aa_chosen = true;
@@ -1325,18 +1309,22 @@ static void page_story() {
     controls_legend({cx, 306, cw, 278});
 }
 
-// a battle on this PC, friends and computer teams: its room (no server needed), and before it what it is and the way in
-// the Offline Battle's game waits, unseen: another page can have it closed
-static bool solo_waits() { return s_room && s_rv.solo && !s_rv.playing; }
+// A battle on this PC, friends and computer teams. No game runs while it is being chosen: the page is the waiting room's,
+// of a room that is the launcher's own (solo_view), and Start battle opens the game on it (solo_start)
 static bool can_solo() { return !s_game && s_disc.state == 1 && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING; }
-static void solo_new() {
-    s_solo_want.clear();
-    solo_go();
+static bool solo_here() { return s_page == 5 && !s_room && can_solo(); }
+static bool room_shows() { return s_room || solo_here(); }
+static void weapons_scan();
+// the page, on a custom level if there is one to play
+static void solo_open(const std::string& level = "") {
+    s_solo_want = level;
+    s_page = 5;
+    weapons_scan();
 }
 static void page_solo() {
     using namespace ui;
     plat::text_input(false);
-    if (s_room && s_rv.solo) {
+    if (solo_here() || (s_room && s_rv.solo)) {
         page_room();
         return;
     }
@@ -1351,10 +1339,9 @@ static void page_solo() {
     const int ready = std::min(1 + (int)s_pads.size(), 4);
     const float bw = 62, pitch = 68, x0 = c.r() - 24 - (3 * pitch + bw);
     text(T(L"One battle, your rules"), {c.x + 20, c.y + 16, x0 - c.x - 40, 26}, F_HEAD, col::on_surface);
-    text_fit(ready == 1 ? T(L"Pick the map, the weapons and the computer teams. Plug in controllers to play with friends on a split screen.")
-                        : TF(L"Up to {0} of you can play right now: one on the keyboard, one on each controller.", {std::to_wstring(ready)}),
-             {c.x + 20, c.y + 44, x0 - c.x - 40, 66}, F_BODY, col::on_surface_variant);
-    if (button_hero(ID_SOLO, {c.x + 20, c.y + 112, 210, 48}, T(L"Set up battle"), ic::play, can_solo())) solo_new();
+    text(ready == 1 ? T(L"Pick the map, the weapons and the computer teams. Plug in controllers to play with friends on a split screen.")
+                    : TF(L"Up to {0} of you can play right now: one on the keyboard, one on each controller.", {std::to_wstring(ready)}),
+         {c.x + 20, c.y + 48, x0 - c.x - 40, 110}, F_BODY, col::on_surface_variant, A_LEFT, true);
     for (int i = 0; i < 4; i++) {
         const bool on = i < ready;
         const float sx = x0 + i * pitch, k = anim(ID_SEAT + i, on ? 1.0f : 0.0f, 14); // a new player hops in
@@ -2093,6 +2080,7 @@ static unsigned long long s_rules_at;
 
 static std::string s_chat;       // the room's chat line being typed (printable ASCII; room_chat_box)
 static bool s_chat_on = true;    // keys go to it
+static void battles_known();
 static void room_ended() {
     if (!s_room) return;
     s_chat.clear();
@@ -2103,34 +2091,31 @@ static void room_ended() {
     s_room_tab = 0;
     s_rv = RoomView();
     room_link_close();
+    battles_known(); // an online room's were its host's
     plat::kill_timer(TIMER_ROOM);
 }
 
 static unsigned long long s_room_at; // the room's game was started then
 static bool room_silent() { return s_room && !s_rv.heard && plat::ticks_ms() - s_room_at > 20000; } // it boots in a few seconds
 static void room_leave() {
-    s_solo_again = false;
     if (s_rv.heard) { room_link_send("leave"); return; }
     s_stopped = true; // it has not said where it listens: nothing sent would reach it
     plat::stop_game();
 }
 
 static std::string s_pass_sent;
+static void solo_tick();
 static void room_tick() {
     if (!s_room) return;
     online_tick();
-    if (s_hd_touched && s_rv.solo && s_rv.stage == 4 && !s_rv.playing) { // its game waits, with the old look: another one
-        s_hd_touched = false;
-        s_solo_again = true;
-        room_link_send("leave");
-    }
     if (!room_link_poll(s_rv)) {
         if (room_silent()) plat::redraw();
         if (room_chat_new()) plat::redraw(); // a chat line came on its own
         return;
     }
     room_chat_new();
-    if (!s_rv.solo) { // who plays here, for the match server; again now and then, a line may be lost
+    if (s_rv.solo) solo_tick();
+    else { // who plays here, for the match server; again now and then, a line may be lost
         static int turn;
         const std::string p = community::pass();
         if (p != s_pass_sent || turn++ % 20 == 0) room_link_send(("pass " + p).c_str());
@@ -2141,7 +2126,6 @@ static void room_tick() {
     music_follow();
     discord_follow();
     story_follow();
-    if (s_rv.solo && s_rv.playing) s_solo_again = true; // when the battle ends the game ends: the room comes back
     plat::redraw();
 }
 
@@ -2168,12 +2152,10 @@ static void online_go(std::vector<std::string> args) {
     plat::set_timer(TIMER_ROOM, 100);
 }
 
-// The Offline Battle's room: the game in the background as for a room online (--solo, runtime/launcher_link.cpp); the
-// page is the waiting room's, the battle the host's choice; Start plays it, and the room comes back when the battle ends
+// The Offline Battle's players and computer teams
 static const int SOLO_TEAMS = 6;  // the most in one battle, players and computer teams (runtime/six.cpp)
 static int s_solo_humans = 1;     // the players on this PC, 1-4, as picked; solo_humans() of them can sit down now
 static int s_solo_cpus = -1;      // the computer teams: -1 as many as the map holds, else 0-5 (0 with two players or more)
-static std::string s_solo_sent;
 static int solo_humans(const RoomView& v) { return std::clamp(s_solo_humans, 1, std::min(1 + v.pads, 4)); }
 static int most_teams();          // of a battle of the type picked, on any map here
 static int solo_cpus(const RoomView& v) {
@@ -2189,29 +2171,6 @@ static int solo_teams(const RoomView& v) {
 static int s_room_cpus = 0;
 static int room_players(const RoomView& v) { return std::max(2, v.between ? v.players : v.count); }
 static int room_cpus(const RoomView& v) { return std::clamp(s_room_cpus, 0, std::max(0, most_teams() - room_players(v))); }
-static void solo_send(const RoomView& v, bool now) {
-    const std::string h = "humans " + std::to_string(solo_humans(v)), n = "cpus " + std::to_string(solo_cpus(v));
-    if (!now && h + n == s_solo_sent) return;
-    room_link_send(h.c_str());
-    room_link_send(n.c_str());
-    s_solo_sent = h + n;
-}
-static void solo_go() {
-    if (s_game || s_room) return;
-    s_list_on = false;
-    const int port = room_link_open();
-    if (!port) { snack(T(L"The battle's room needs a local port, and none could be opened.")); return; }
-    s_room = true;
-    s_room_at = plat::ticks_ms();
-    s_rv = RoomView();
-    s_rv.solo = true; // no chat box before its first state line
-    s_solo_sent.clear();
-    weapons_scan();
-    s_page = 5;
-    start({"--solo", "--background", "--control", std::to_string(port)}, false);
-    if (!s_game) { room_ended(); return; }
-    plat::set_timer(TIMER_ROOM, 100);
-}
 
 // The battle the host picks here (BATTLE SELECT's rows: the game's START brings it to every player). The battle types
 // in BATTLE SELECT's order and the battle type their maps' records hold; a map fits a type with a record of it for at
@@ -2291,12 +2250,21 @@ static int solo_map_teams() {
 static bool read_all(const std::wstring& path, std::vector<unsigned char>& out, long long most);
 static std::map<std::string, ui::Picture> s_pics;   // by file name without .png
 static std::atomic<int> s_pics_state{0};             // 0 not asked, 1 being made, 2 made (to read)
-static std::string s_toys_lines;                     // toys.txt, made with them: the toys, as a room's game tells them
+static std::string s_battle_lines;                   // battles.txt, made with them: the battles, as a room's game tells them
 static std::wstring s_pics_exe, s_pics_dir;          // for the worker
 static std::wstring pics_dir() { return s_dir + L"mappics" + plat::kSep + kDiscCode + plat::kSep; }
 static void pics_worker() {
     plat::run_wait(s_pics_exe, s_dir, {"--map-pictures", plat::to_utf8(s_pics_dir)});
     s_pics_state = 2;
+}
+// the battles there are on this PC, from the run that made the pictures. A room online has those that its game tells
+static void battles_known() {
+    room_battles_reset();
+    for (size_t at = 0; at < s_battle_lines.size();) {
+        const size_t end = std::min(s_battle_lines.find('\n', at), s_battle_lines.size());
+        room_battles_feed(s_battle_lines.substr(at, end - at).c_str());
+        at = end + 1;
+    }
 }
 static const ui::Picture* map_picture(const std::string& key) {
     auto it = s_pics.find(key);
@@ -2338,8 +2306,9 @@ static void pics_tick(const std::vector<std::string>& want) {
         s_pics_state = 0;
         plat::kill_timer(TIMER_PICS);
         s_pics.clear();   // what the folder holds now (a removed level's pictures are gone)
-        std::vector<unsigned char> toys;
-        if (read_all(pics_dir() + L"toys.txt", toys, 65536)) s_toys_lines.assign(toys.begin(), toys.end());
+        std::vector<unsigned char> battles;
+        if (read_all(pics_dir() + L"battles.txt", battles, 65536)) s_battle_lines.assign(battles.begin(), battles.end());
+        if (!s_room) battles_known();
         for (const std::wstring& f : plat::list_files(pics_dir(), L".png")) {
             std::vector<unsigned char> b;
             FILE* fp = plat::open_file(pics_dir() + f, "rb");
@@ -2698,16 +2667,6 @@ static void toy_draw(int id, Rc r) {
     else if (id >= kOwnToy) look::art("weapons", r.inset(1, 3));
     else if (const ui::Picture* p = map_picture("toy_" + std::to_string(id))) ui::image(*p, r);
 }
-// what the game's crates can build is known from a room's game; before the first, from the run that made the pictures
-static void toys_known() {
-    if (!room_battles().toy_names.empty()) return;
-    for (size_t at = 0; at < s_toys_lines.size();) {
-        const size_t end = std::min(s_toys_lines.find('\n', at), s_toys_lines.size());
-        room_battles_feed(s_toys_lines.substr(at, end - at).c_str());
-        at = end + 1;
-    }
-}
-
 // the toys of a choice (kToysMap: the map's own), each pile's from normal crates, then from mega ones; empty: not told
 static const std::vector<int>& toys_of(int choice, int map) {
     static const std::vector<int> none;
@@ -3106,7 +3065,7 @@ static void stars_draw() {
     const Rc p = {kNavW + (W - kNavW - pw) / 2, std::max(48.0f, (H - ph) / 2), pw, ph};
     look::board(p, 20);
     text(T(L"Strength stars"), {p.x + 28, p.y + 16, pw - 110, 32}, F_TITLE_LARGE, col::on_surface);
-    if (icon_button(ID_STARS_CLOSE, {p.r() - 60, p.y + 16, 44, 44}, ic::close) || in.escape || !s_room || v.playing) { s_stars_open = false; request_frame(); return; }
+    if (icon_button(ID_STARS_CLOSE, {p.r() - 60, p.y + 16, 44, 44}, ic::close) || in.escape || !room_shows() || v.playing) { s_stars_open = false; request_frame(); return; }
     text(pick ? T(L"The more stars a team has, the less damage its buddies take. Their own shots stay just as strong. Give some to who is new to the game, or to the computer for a harder battle.")
               : T(L"The more stars a team has, the less damage its buddies take. Their own shots stay just as strong. The host gives them, to even out a match."),
          {p.x + 28, p.y + 54, pw - 56, 42}, F_BODY, col::on_surface_variant, A_LEFT, true);
@@ -3237,6 +3196,7 @@ static std::wstring host_name(const RoomView& v) { return v.name[0].empty() ? T(
 static std::wstring room_status(const RoomView& v) {
     if (v.between) return v.me == 0 ? T(L"Battle over. Pick the next one, or leave.") : TF(L"Battle over. {0} picks the next one.", {host_name(v)});
     if (room_goes_back(v) && v.stage != 7 && !room_silent()) return T(L"Taking your place again: the game shows in a moment.");
+    if (room_silent()) return T(L"The game doesn't answer. Go back and try again.");
     switch (v.stage) {
     case 1: return v.quick ? T(L"Looking for a room...") : T(L"Asking the server for a room...");
     case 2: return T(L"Connecting to the host...");
@@ -3257,7 +3217,6 @@ static std::wstring room_status(const RoomView& v) {
     case 6: return T(L"Leaving...");
     case 7: return v.error.empty() ? std::wstring(T(L"The room is gone.")) : said(v.error);
     }
-    if (!v.heard && room_silent()) return T(L"The game doesn't answer. Go back and try again.");
     return !v.heard ? T(L"Starting the game in the background...") : v.playing ? T(L"Match in progress.") : T(L"Starting the match...");
 }
 
@@ -3353,7 +3312,7 @@ static void battle_section(Rc r, const RoomView& v) {
         icon(ic::battle, {r.x, r.y + r.h / 2 - 34, r.w, 24}, col::on_surface_variant, F_ICON_LARGE);
         text(s, {r.x + 20, r.y + r.h / 2 - 4, r.w - 40, 24}, F_BODY, col::on_surface_variant, A_CENTER);
     };
-    if (!v.heard) { wait(room_silent() ? T(L"Still the same? Send us teambuddies.log on Discord.") : T(L"Waiting for the game...")); return; }
+    if (!v.heard && !v.solo) { wait(room_silent() ? T(L"Still the same? Send us teambuddies.log on Discord.") : T(L"Waiting for the game...")); return; }
     if (!room_picks(v)) { // the host's choice so far, as its game told the others'
         if (!v.pick[0] || v.pick[1] < 0 || v.pick[1] >= tbmap::BATTLE_TYPE_COUNT) { wait(TF(L"{0} is picking the battle.", {host_name(v)})); return; }
         battle_map(map, v.pick[2], false);
@@ -3367,8 +3326,10 @@ static void battle_section(Rc r, const RoomView& v) {
         choice_fixed(at(1, 3), ic::rules, T(L"Battle limits"), T(kBattleLimits[v.pick[8] == 1]));
         return;
     }
-    if (!c.have) { // its main menu has them, a few seconds after its first line
-        wait(plat::ticks_ms() - s_room_at > 40000 ? T(L"Still the same? Send us teambuddies.log on Discord.") : T(L"Reading the game's battles..."));
+    if (!c.have) { // online its game tells them; offline the run that reads the disc for the maps' pictures
+        if (v.solo && s_pics_state == 0) { wait(T(L"The battles on your disc couldn't be read. Send us teambuddies.log on Discord.")); return; }
+        const bool late = !v.solo && plat::ticks_ms() - s_room_at > 40000;
+        wait(late ? T(L"Still the same? Send us teambuddies.log on Discord.") : T(L"Reading the game's battles..."));
         return;
     }
     const bool live = room_live(v);
@@ -3610,13 +3571,12 @@ static void seats_strip(Rc r, const std::vector<Seat>& seats, u32 shadow) {
     }
 }
 
-static void room_start(const RoomView& v) {
-    // the battle for the room as it is now (someone may just have come)
+// the battle and the rules for the room as it is now (someone may just have come), said again whatever was said before
+static void room_tell(const RoomView& v) {
+    s_pick_sent.clear();
+    s_set_sent.clear();
     pick_send(room_battles(), v.solo ? solo_teams(v) : room_players(v) + room_cpus(v), v.solo ? 0 : room_cpus(v));
     rules_send(true);
-    if (v.solo) solo_send(v, true);
-    if (!s_pick_sent.empty()) room_link_send(s_pick_sent.c_str()); // the battle first: it goes with START
-    room_link_send("start");
 }
 
 // The pop-up that asks for the HD graphics: a battle with custom weapons is played with them alone, and they never come
@@ -3630,25 +3590,83 @@ static bool s_hd_yes;      // Yes was said in a room online: the game's word on 
 static bool s_hd_could;    // the game could turn them on, as far as it knew
 static bool s_hd_free;     // this room was seen without the need: from then on it is no longer the door
 static void hd_ask_open() { s_hd_ask = true; ui::close_popup(); ui::request_frame(); }
+static void hd_ask_failed() { // they were tried just now, and no hardware renderer starts here: say so
+    s_hd_yes = false;
+    s_hd_asked = true;
+    g_settings.hd_graphics = false; // the switch says what is so
+    s_hd_touched = s_game;          // also when the game has written the settings as it ends
+    save();
+    hd_ask_open();
+}
 static void hd_ask_tick(const RoomView& v) {
-    const bool need = s_room && hd_needed(v) && (v.stage == 4 || v.stage == 3);
+    const bool need = room_shows() && hd_needed(v) && (v.stage == 4 || v.stage == 3);
     if (!s_room) s_hd_yes = false;
     else if (s_hd_yes && v.hd) { s_hd_yes = false; snack(T(L"HD graphics are on.")); }
     if (!s_room) s_hd_free = false;
     else if (v.heard && v.stage == 4 && !hd_needed(v)) s_hd_free = true;
-    if (!need) { s_hd_asked = s_hd_could = false; if (!s_room || !hd_needed(v)) s_hd_ask = false; return; }
-    const bool failed = s_hd_could && !v.can_hd; // it tried just now, and no hardware renderer starts here: say so
+    if (!need) { s_hd_asked = s_hd_could = false; if (!room_shows() || !hd_needed(v)) s_hd_ask = false; return; }
+    const bool failed = s_hd_could && !v.can_hd;
     s_hd_could = v.can_hd;
-    if (failed) {
-        s_hd_yes = false;
-        s_hd_asked = true;
-        g_settings.hd_graphics = false; // the switch says what is so
-        save();
-        hd_ask_open();
-        return;
-    }
+    if (failed) { hd_ask_failed(); return; }
     if (!v.solo && !s_hd_asked) { s_hd_asked = true; s_hd_entry = !s_hd_free && !v.host; s_hd_free = true; hd_ask_open(); }
 }
+// ---------------------------------------------------------------- the Offline Battle's room and its game
+static bool set_has_weapons(const ToySet& set) { // of the player's own: "FILE#TOY" (toy_of_ref)
+    return std::any_of(set.toys.begin(), set.toys.end(), [](const std::string& toy) { return toy.find('#') != std::string::npos; });
+}
+// the room as long as no game runs for it
+static RoomView solo_view() {
+    RoomView v;
+    v.heard = v.host = v.solo = v.can_start = true;
+    v.stage = 4;
+    v.count = 1;
+    v.slot[0] = 3;
+    v.pads = (int)s_pads.size();
+    const ToySet* set = toys_picked() == kToysSet ? set_of_file(s_pick.set) : nullptr;
+    v.custom = map_armed(s_pick.map) || (set && set_has_weapons(*set));
+    v.can_hd = !s_no_hardware;
+    v.hd = v.can_hd && settings_hd(g_settings);
+    v.no_hd[0] = v.custom && !v.hd;
+    return v;
+}
+// Start battle: a game that runs unseen until the battle has loaded (--solo, runtime/launcher_link.cpp). It ends with it
+static void solo_start() {
+    if (!can_solo()) return;
+    s_list_on = false;
+    const int port = room_link_open();
+    if (!port) { snack(T(L"The battle's room needs a local port, and none could be opened.")); return; }
+    battles_known();
+    s_room = true;
+    s_room_at = plat::ticks_ms();
+    s_rv.heard = s_rv.can_start = false;
+    s_rv.stage = 5;
+    start({"--solo", "--background", "--control", std::to_string(port)}, false);
+    if (!s_game) { room_ended(); return; }
+    plat::set_timer(TIMER_ROOM, 100);
+}
+// the game says how it is: as long as it waits (stage 4) it is told the battle, a line may be lost
+static void solo_tick() {
+    if (s_rv.stage != 4) return;
+    if (hd_needed(s_rv)) { // it has not the HD graphics that the battle needs: no hardware renderer starts here
+        s_no_hardware = true;
+        room_leave();
+        hd_ask_failed();
+    } else {
+        room_tell(s_rv);
+        room_link_send(("humans " + std::to_string(solo_humans(s_rv))).c_str());
+        room_link_send(("cpus " + std::to_string(solo_cpus(s_rv))).c_str());
+        room_link_send("start");
+    }
+    s_rv.stage = 5;
+    s_rv.can_start = false;
+}
+
+static void room_start(const RoomView& v) {
+    if (v.solo) { solo_start(); return; }
+    room_tell(v);
+    room_link_send("start");
+}
+
 static void hd_ask_draw() {
     using namespace ui;
     const float t = anim(ID_HD_ASK, s_hd_ask ? 1.0f : 0.0f, s_hd_ask ? 14.0f : 1000.0f);
@@ -3764,7 +3782,8 @@ static void room_actions(float right, float y, const RoomView& v) {
         }
         right -= 168 + 12;
     }
-    if (button_outlined(ID_ONL_LEAVE, {right - 112, y + 3, 112, 42}, v.solo || v.stage == 7 ? T(L"Back") : T(L"Leave"), v.solo ? ic::back : ic::leave, v.stage != 6)) {
+    if (v.solo && v.stage == 4) return; // no game to leave
+    if (button_outlined(ID_ONL_LEAVE, {right - 112, y + 3, 112, 42}, v.solo ? T(L"Cancel") : v.stage == 7 ? T(L"Back") : T(L"Leave"), v.solo ? ic::close : ic::leave, v.stage != 6)) {
         room_leave();
     }
 }
@@ -3791,10 +3810,9 @@ static void page_room() {
     const float cx = content_x() - 8, cw = content_w() + 16;
     const std::wstring code = v.code.empty() ? L"" : plat::from_utf8(v.code);
     const bool bad = v.stage == 7 || room_no_server(v), picks = room_picks(v);
-    if (v.solo) { // a custom level asked for (the Maps page's Play): picked once the game has told its maps
+    if (v.solo) { // a custom level asked for (the Maps page's Play): picked once the maps are known
         for (const auto& c : room_battles().custom)
             if (!s_solo_want.empty() && c.id == s_solo_want) { s_pick.map = c.map; s_solo_want.clear(); }
-        if (v.heard) solo_send(v, false);
     }
     // what the room is; online, what everyone in here runs too: a friend who can't come in compares it with theirs
     look::use_ground();
@@ -4640,9 +4658,8 @@ static void ed_open(const std::vector<std::string>& args, const std::wstring& na
     ed_timer(true);
 }
 // the workshop, on this weapon of the player's (its id there), or on the last one
-static void ed_open_weapons(const std::string& id) {
+static void ed_open_weapons(const std::string& id = "") {
     s_ed_weapon = id;
-    if (s_game && solo_waits()) { s_ed_after = true; room_leave(); return; }
     ed_open({}, T(L"The weapon workshop"));
 }
 static void ed_edit_map(const MapRow& m) { ed_open({"--import", plat::to_utf8(maps_dir() + m.file)}, m.name); }
@@ -4908,7 +4925,7 @@ static void page_maps() {
             text_fit(m.host ? T(L"From a room you played in") : !share ? T(L"From the Community") : TF(L"Based on {0}", {m.made_from}), {tx, r.y + 48, tw, 19}, F_BODY_SMALL, col::on_surface_variant);
         } else text_fit(T(L"Can't be played: ") + m.err, {tx, r.y + 29, tw, 38}, F_BODY_SMALL, col::error);
         if (act == NOTHING) continue;
-        if (act == PLAY) { s_solo_want = id; solo_go(); } // the solo room, on this level
+        if (act == PLAY) solo_open(id);
         else if (act == SHARE) community_go(id);
         else if (act == EDIT) {
             if (open) { s_ed_open.clear(); ed_open_browser(); }
@@ -5021,11 +5038,10 @@ static void sets_list(Rc view) {
         } else {
             if (icon_button(id + 1, place(40), ic::remove)) { s_weapons_confirm = (int)i; done = true; }
             if (button_tonal(id, place(text_width(T(L"Edit"), F_BUTTON) + 58), T(L"Edit"), ic::edit, !room_battles().toy_names.empty())) { set_open(set); done = true; }
-            if (!done && button_filled(id + 2, place(text_width(T(L"Play"), F_BUTTON) + 58), T(L"Play"), ic::play, can_solo() || solo_waits())) {
+            if (!done && button_filled(id + 2, place(text_width(T(L"Play"), F_BUTTON) + 58), T(L"Play"), ic::play, can_solo())) {
                 s_pick.toys = kToysSet;
                 s_pick.set = set.file;
-                if (solo_waits()) s_page = 5;
-                else solo_go();
+                solo_open();
                 done = true;
             }
         }
@@ -5039,11 +5055,10 @@ static void sets_list(Rc view) {
 static void page_weapons() {
     using namespace ui;
     pics_tick({});
-    toys_known();
     page_header(T(L"Weapons"), T(L"Make your own weapons, and bring them into your battles."));
     const float x = content_x(), w = content_w();
     const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING, open_now = s_ed_weapons && s_ed == ED_RUNNING;
-    const bool can_edit = (ed_disc_ok() && (!s_game || solo_waits()) && !busy) || open_now;
+    const bool can_edit = (ed_disc_ok() && !s_game && !busy) || open_now;
     // the one way to make one: the workshop
     const Rc make = {x, 122, w, 112};
     look::board(make);
@@ -5289,7 +5304,7 @@ static CommunityApp community_app() {
         if (!id.empty() && map_pictures(r, "cover_custom_" + id, "custom_" + id, radius)) return true;
         return base >= 0 && map_pictures(r, "cover_" + std::to_string(base), "map_" + std::to_string(base), radius);
     };
-    a.play = [](const std::string& id) { s_solo_want = id; solo_go(); };
+    a.play = solo_open;
     a.make = [] { s_page = 4; community_leave(); ui::request_frame(); };
     a.remove = [](const std::wstring& file, const std::wstring& name) { map_remove(file, name); };
     return a;
@@ -5337,6 +5352,7 @@ static void draw() {
     if (draw_first_start()) return;
     pics_tick({});   // the maps' pictures, made once a launcher run
     const bool asks = s_page == 6 && community_modal();
+    if (!s_room) s_rv = solo_here() ? solo_view() : RoomView();
     hd_ask_tick(s_rv);
     ui::set_modal(s_dlg || s_hd_ask || back_ask_shows() || s_picker || s_toys_open || s_set_open || s_stars_open || asks || (s_page == 7 && account_modal()));
     if (s_page != 3 && !s_room) online_tick(); // the ONLINE page was left: its list and its typing stop
@@ -5734,6 +5750,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_rv.heard = s_rv.host = s_rv.can_start = s_rv.solo = true;
         s_rv.stage = 4;
         s_rv.count = 1;
+        s_pics_state = 1;
         ui::snapshot(dir + L"launcher_solo_reading.png", draw, 2);
         room_battles_feed("TBMAPS 1 0:0/2,1/2;6:0/4,1/4;8:0/4,1/4;11:0/4,1/4;17:0/4,1/4;21:0/3,1/3;25:0/4,1/4;31:0/4,1/4;"
                           "34:4/2;35:3/4;36:3/4;37:3/4;38:2/4;39:2/4;40:2/4;41:2/4;42:4/2;43:4/2;44:4/2;45:3/4;46:1/4;47:1/4;48:1/4;49:1/6;");
@@ -5783,11 +5800,11 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         ui::snapshot(dir + L"launcher_solo_hd_ask.png", draw, 12);
         s_hd_ask = false; s_rv.custom = false; s_rv.no_hd[0] = 0; s_rv.hd = true;
         const bool was_room = s_room;
+        const RoomView was_view = s_rv;
         s_room = false;
         s_back_ask = true;
         ui::snapshot(dir + L"launcher_go_back.png", draw, 12);
         s_back_ask = false;
-        const RoomView was_view = s_rv;
         const int was_page = s_page;
         s_page = 3;
         s_room = s_room_back = true;
@@ -6178,7 +6195,7 @@ void app_activated() {
     if (!s_room && !s_game) tell_first_start(false);
     community::files(community_files());
     if (s_page == 4 || s_page == 6) maps_scan(); // back from the level editor: its saves are there
-    if (s_page == 8 || (s_room && !s_rv.playing)) weapons_scan();   // and those of the workshop
+    if (s_page == 8 || s_page == 5 || (s_room && !s_rv.playing)) weapons_scan();   // and those of the workshop
     aicache_scan();
     plat::redraw();
 }
@@ -6200,7 +6217,6 @@ void app_key_enter() {
     if (s_page == 6) { community_enter(); return; }
     if (s_page == 7) { account_enter(account_app()); return; }
     if (s_page == 0 && !ui::popup_open() && (s_disc.state == 1 || s_disc.state == 2)) play_story(); // refuses during an update
-    if (s_page == 5 && !ui::popup_open() && can_solo()) solo_new();
 }
 
 // not while files are being swapped (a second or so). Closing claims the gate, so an install that reaches the
