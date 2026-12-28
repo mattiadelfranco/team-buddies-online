@@ -2087,7 +2087,6 @@ REC_API void hd_fx_effect(u32 effect);   // the game draws one of its effects (e
 REC_API void hd_fx_small_effect(u32 effect);
 REC_API void hd_fx_effect_end(CPU* c);
 REC_API void hd_fx_dart(CPU* c); // a needle, a flag's cloth
-REC_API void hd_fx_banner(CPU* c);
 REC_API void hd_fx_piece_end(CPU* c);
 REC_API void hd_fx_next_crate(CPU* c);   // a crate missing on a pad, a shot drawn as a line
 REC_API void hd_fx_next_crate_end();
