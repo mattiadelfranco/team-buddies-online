@@ -1,6 +1,7 @@
 // tutorial_text.cpp - the rewrite's tutorial family: the text of a lesson, in a dark box with a bright rim. While the battle
 // stands still the box is in the middle of the screen, with the button that goes on; otherwise it is at the foot, and the
 // panels of the player's Buddy stand above it.
+#include "picture_packets.h"
 #include "tutorial.h"
 
 namespace tutorial {
@@ -9,7 +10,6 @@ namespace {
 const u32 FONT = ra(0x800C0450u);                    // -> the letters
 const u32 TEXTS = ra(0x800C0488u);                   // -> where each text of the lessons begins
 const u32 GAME_TEXTS = ra(0x80046B14u);              // -> the game's own texts; the first says which button goes on
-const u32 PICTURE = ra(0x80042F50u);                 // -> the picture that is being put together (picture)
 const u32 PAD_1 = ra(0x8004CE38u);                   // its buttons that are down, and in the upper half those just pressed
 const u32 SCREEN_HEIGHT = 0x1F8003F6u;
 const u32 ROUTINE_COUNT_LINES = ra(0x800423ACu);     // (font, -> a text, how wide) -> how many ends of lines are in it
@@ -80,39 +80,18 @@ bool wait_for_button(CPU* c, s32 y) {
 
 // ---------------------------------------------------------------- the box: packets for the console's graphics chip
 
-// A packet of so many words after its first, which links it before the others of the front
-u32 begin_packet(u32 words) {
-    const u32 the_picture = mem_read32(PICTURE), packet = picture::next_packet(the_picture);
-    picture::packets.set(the_picture, picture::packets(the_picture) + 1);
-    picture::next_packet.set(the_picture, packet + (words + 1) * 4);
-    return packet;
-}
-
-void link_packet(u32 packet, u32 words) {
-    constexpr u32 ADDRESS = 0xFFFFFF;
-    const u32 front = picture::front(mem_read32(PICTURE)), first = mem_read32(front);
-    mem_write32(packet, (first & ADDRESS) | words << 24);
-    mem_write32(front, (first & ~ADDRESS) | packet);
-}
-
 struct Corner { s32 x, y; };
 u32 packed(Corner corner) { return (u32)corner.y << 16 | (u32)corner.x; }
 
 // One side of the rim, white outside and fading to black inside
 void draw_side(Corner outer_from, Corner outer_to, Corner inner_from, Corner inner_to) {
-    constexpr u32 WORDS = 8, SHADED_SEE_THROUGH = 0x3AFFFFFF, WHITE = 0xFFFFFF, BLACK = 0;
-    const u32 packet = begin_packet(WORDS);
-    const u32 content[WORDS] = {SHADED_SEE_THROUGH, packed(outer_from), WHITE, packed(outer_to), BLACK, packed(inner_from), BLACK, packed(inner_to)};
-    for (u32 i = 0; i < WORDS; i++) mem_write32(packet + 4 + i * 4, content[i]);
-    link_packet(packet, WORDS);
+    constexpr u32 SHADED_SEE_THROUGH = 0x3AFFFFFF, WHITE = 0xFFFFFF, BLACK = 0;
+    draw_in_front({SHADED_SEE_THROUGH, packed(outer_from), WHITE, packed(outer_to), BLACK, packed(inner_from), BLACK, packed(inner_to)});
 }
 
 void darken(Corner corner, s32 width, s32 height) {
-    constexpr u32 WORDS = 4, HALF_SEEN_THROUGH = 0xE1000200, BLACK_SEE_THROUGH = 0x62000000;
-    const u32 packet = begin_packet(WORDS);
-    const u32 content[WORDS] = {HALF_SEEN_THROUGH, BLACK_SEE_THROUGH, packed(corner), packed({width, height})};
-    for (u32 i = 0; i < WORDS; i++) mem_write32(packet + 4 + i * 4, content[i]);
-    link_packet(packet, WORDS);
+    constexpr u32 HALF_SEEN_THROUGH = 0xE1000200, BLACK_SEE_THROUGH = 0x62000000;
+    draw_in_front({HALF_SEEN_THROUGH, BLACK_SEE_THROUGH, packed(corner), packed({width, height})});
 }
 
 void draw_box(Box box) {

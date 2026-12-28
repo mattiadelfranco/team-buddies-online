@@ -1,10 +1,13 @@
 // hd_words.cpp - what a battle writes over the picture - READY, GO, YOU WIN and YOU LOSE, the
 // rows of kills, points and awards, PRESS X TO CONTINUE - in the port's letters.
 //
-// The game's routines (European build) are hooked (recomp/region_pal.inc): ENG 800A5EA4 draws a view's big word, one picture a
-// word (view +312: 2 READY, 3 GO, 4 won, 5 lost, 6 time is up, 7 a draw), and its rows; ENG 800A2EF0 PRESS X; both write with SYS 80042490
-// and ENG 80094480 (numbers). What they are asked for is kept with the span of RAM their packets went to; the packets are left
-// out of the list that holds them, and the same words are drawn over its picture. Everything here only reads the game's memory.
+// A view's big word (big_word.cpp) and the table of the results (hud_results.cpp) are read from the records as the view begins, and
+// drawn with the view. The rest, PRESS X (ENG 800A2EF0) and the like, is written by the game's routines, which are hooked
+// (recomp/region_pal.inc): a text with SYS 80042490, a number with ENG 80094480. What they are asked for is kept with the span
+// of RAM their packets went to; the packets are left out of the list that holds them, and the same words are drawn over its
+// picture. Everything here only reads the game's memory.
+#include "big_word.h"
+#include "game_records.h"
 #include "hd_front.h"
 #include "hud_hd.h"
 #include "hud_results.h"
@@ -37,7 +40,7 @@ const float TUTORIAL_SIZE = 0.74f, BUTTON_ROOM = 11; // of its letters, for air 
 const float PROMPT_FOOT = 228; // online, the middle of the results' button line
 
 struct Word {
-    int big = 0;              // the state of view +312, 0: a plain line
+    int big = 0;              // big_word::Word, 0: a plain line
     bool box = false;         // a night plate, h high
     float wide = 0;           // the plate
     bool world = false;       // over a thing of the world: x goes with the picture's width
@@ -51,15 +54,16 @@ struct Word {
     float at[4] = {0, 0, 1, 1};    // the view's part of the picture
 };
 struct Made { u32 lo, hi; std::vector<Word> words; int age = 0; };
+struct OfView { int number; std::vector<Word> words; };
 std::vector<Made> s_made;           // written, their list not sent yet
+std::deque<OfView> s_of_views;      // of the last views that began, those not sent yet
 std::vector<Word> s_next, s_shown;
 int s_at;                           // HD_AT_*: who writes now
 u32 s_view;                         // the view being drawn (s16 x, y, w, h on the screen), 0: the whole screen
 bool s_world;                       // a number over a thing of the world
 int s_lines;                        // calls left of a text drawn in three (chosen in a menu) or in one
 bool s_chosen;
-Made s_text, s_number, s_box, s_table; // being written: lo 0, none
-bool s_in_table;                    // the game writes the results, the port has read them already
+Made s_text, s_number, s_box; // being written: lo 0, none
 
 void keep(Made& m, u32 hi) {
     m.hi = hi;
@@ -74,11 +78,11 @@ void place(Word& w, u32 view) {
     if (w.at[2] <= 0 || w.at[3] <= 0) w.at[0] = w.at[1] = 0, w.at[2] = w.at[3] = 1;
 }
 
-bool writing() { return s_at != HD_AT_NONE && !hud_src_open() && !s_in_table; }
+bool writing() { return s_at != HD_AT_NONE && !hud_src_open(); }
 float fade(u32 rgb) { return std::min(1.f, (float)std::max({rgb & 255, rgb >> 8 & 255, rgb >> 16 & 255}) / 0x7F); }
 
 // the lines of one of the game's texts
-void add_text(std::vector<Word>& to, const HdTextAsked& asked, u32 pad, bool chosen) {
+void add_text(std::vector<Word>& to, const HdTextAsked& asked, u32 pad, bool chosen, u32 view) {
     std::vector<HdMenuText> texts;
     std::vector<HdMenuPic> pics;
     hd_text_read(asked, texts, pics, 0xFFFFFF, nullptr, pad);
@@ -106,13 +110,13 @@ void add_text(std::vector<Word>& to, const HdTextAsked& asked, u32 pad, bool cho
         // online each machine shows one view whole, and the results' PRESS X TO CONTINUE, on the split line, would lie on that
         // view's words: at the foot of the picture
         if (!w.pics.empty() && s_at == HD_AT_SCREEN && online_split_whole() && std::fabs(y - (float)(mem_read16(SCREEN_H) / 2 - 6)) < 1) w.y = PROMPT_FOOT;
-        place(w, s_view);
+        place(w, view);
         to.push_back(std::move(w));
     }
 }
 
 // a number of the game's: where it starts, its colour (the team's, or white: 0x80 is a texel's own)
-Word number_word(int value, int x, int y, u32 rgb) {
+Word number_word(int value, int x, int y, u32 rgb, u32 view) {
     Word w;
     w.s = std::to_string(value);
     const bool small = mem_read16(ra(0x8004B394u)) > 2; // the game's own two sizes
@@ -122,9 +126,33 @@ Word number_word(int value, int x, int y, u32 rgb) {
     w.h = high * 0.8f;
     auto twice = [&](int b) { return std::min(255u, (rgb >> b & 255) * 2); };
     w.colour = twice(0) << 16 | twice(8) << 8 | twice(16);
-    w.world = s_world;
-    place(w, s_view);
+    place(w, view);
     return w;
+}
+
+void add_big_word(std::vector<Word>& to, u32 a_view, u32 its_picture) {
+    static const char* const WORDS[8][3] = {{}, {}, {"READY...", "PRONTI...", "LISTO..."}, {"GO!!", "VIA!!", "\241YA!"}, {"YOU WIN", "HAI VINTO", "HAS GANADO"},
+                                            {"YOU LOSE", "HAI PERSO", "HAS PERDIDO"}, {}, {"DRAW", "DRAW", "DRAW"}};
+    constexpr float LETTERS = 22;
+    const u32 word = view::word(a_view);
+    if (word < big_word::READY || word > big_word::DRAW) return;
+    const big_word::Place stands = big_word::place_of(a_view, its_picture);
+    const bool clock = word == big_word::TIME_IS_UP; // a crossed clock, no word
+    Word w;
+    w.big = (int)word;
+    if (!clock) w.s = WORDS[word][hd_language()];
+    place(w, its_picture);
+    w.x = w.at[2] * (float)mem_read16(SCREEN_W) / 2;
+    w.y = (float)stands.middle;
+    w.h = clock ? (float)stands.high : LETTERS;
+    to.push_back(std::move(w));
+}
+
+void add_results(std::vector<Word>& to, u32 a_view, u32 its_picture) {
+    const ResultsTable table = results_table_of(a_view, its_picture);
+    const u32 grey = table.brightness * 0x010101;
+    for (const ResultsText& t : table.texts) add_text(to, {mem_read32(LINE_FONT), t.x, t.y, t.text, 0, table.high, grey}, 0, false, its_picture);
+    for (const ResultsNumber& n : table.numbers) to.push_back(number_word(n.value, n.x, n.y, n.colour, its_picture));
 }
 
 } // namespace
@@ -134,8 +162,7 @@ void hd_word_place(int at, u32 view) {
     s_view = at == HD_AT_VIEW ? view : 0;
     s_world = false;
     s_lines = 0;
-    s_text = s_number = s_box = s_table = Made{};
-    s_in_table = false;
+    s_text = s_number = s_box = Made{};
 }
 void hd_word_view_end(CPU*) { hd_word_place(s_at == HD_AT_NONE ? HD_AT_NONE : HD_AT_SCREEN, 0); }
 void hd_word_screen_end(CPU*) { hd_word_place(HD_AT_NONE, 0); }
@@ -170,7 +197,7 @@ void hd_word_text(CPU* c, u32 pad) { // pad: the player's choice of buttons
     s_text.lo = prim_pos();
     const bool chosen = s_lines > 0 && s_chosen;
     if (s_lines > 0 && --s_lines > 0) return; // left out, drawn with the last
-    add_text(s_text.words, hd_text_asked(c), pad, chosen);
+    add_text(s_text.words, hd_text_asked(c), pad, chosen, s_view);
 }
 
 void hd_word_text_end(u32 pos) { keep(s_text, pos); }
@@ -180,43 +207,27 @@ void hd_word_number(CPU* c) {
     s_number = Made{};
     if (!writing()) return;
     s_number.lo = prim_pos();
-    s_number.words.push_back(number_word((s32)c->r[4], (s16)c->r[5], (s16)c->r[6], mem_read32(c->r[29] + 16)));
+    s_number.words.push_back(number_word((s32)c->r[4], (s16)c->r[5], (s16)c->r[6], mem_read32(c->r[29] + 16), s_view));
+    s_number.words.back().world = s_world;
 }
 
 void hd_word_number_end() { keep(s_number, prim_pos()); }
 
-// The table of the results, from here to hd_word_table_end: what the game writes is left out, what the port shows is read
-// from the records
-void hd_word_table(u32 a_view) {
-    s_table = Made{};
-    if (!writing() || !s_view) return;
-    const ResultsTable table = results_table_of(a_view, s_view);
-    s_table.lo = prim_pos();
-    const u32 grey = table.brightness * 0x010101;
-    for (const ResultsText& t : table.texts) add_text(s_table.words, {mem_read32(LINE_FONT), t.x, t.y, t.text, 0, table.high, grey}, 0, false);
-    for (const ResultsNumber& n : table.numbers) s_table.words.push_back(number_word(n.value, n.x, n.y, n.colour));
-    s_in_table = true;
-}
-void hd_word_table_end() {
-    s_in_table = false;
-    keep(s_table, prim_pos());
+// ---------------------------------------------------------------- what a view says by itself
+void hd_words_view_begins(int number, u32 a_view, u32 its_picture) {
+    constexpr size_t KEPT = 32; // lists wait for the one before
+    OfView of{number, {}};
+    add_big_word(of.words, a_view, its_picture);
+    if (results_are_shown(a_view)) add_results(of.words, a_view, its_picture);
+    s_of_views.push_back(std::move(of));
+    if (s_of_views.size() > KEPT) s_of_views.pop_front();
 }
 
-void hd_word_big(u32 state, u32 packet, u32 height) {
-    Word w;
-    w.big = (int)(state & 0xFF);
-    static const char* const WORDS[8][3] = {{}, {}, {"READY...", "PRONTI...", "LISTO..."}, {"GO!!", "VIA!!", "\241YA!"}, {"YOU WIN", "HAI VINTO", "HAS GANADO"},
-                                            {"YOU LOSE", "HAI PERSO", "HAS PERDIDO"}, {}, {"DRAW", "DRAW", "DRAW"}};
-    const bool clock = w.big == 6; // time is up: a crossed clock, no word
-    if (w.big > 7 || (!WORDS[w.big][0] && !clock)) return;
-    if (!clock) w.s = WORDS[w.big][hd_language()];
-    place(w, s_view);
-    w.x = w.at[2] * (float)mem_read16(SCREEN_W) / 2;
-    w.y = (float)(s16)mem_read16(packet + 10) + (float)(height & 0xFF) / 2;
-    w.h = clock ? (float)(height & 0xFF) : 22.f;
-    Made m{packet & RAM_MASK, 0, {}, 0};
-    m.words.push_back(std::move(w));
-    keep(m, (packet & RAM_MASK) + 40);
+void hd_words_view_reaches_screen(int number) {
+    const auto of = std::find_if(s_of_views.begin(), s_of_views.end(), [&](const OfView& q) { return q.number == number; });
+    if (of == s_of_views.end()) return;
+    for (const Word& w : of->words) if (s_next.size() < HD_WORDS) s_next.push_back(w);
+    s_of_views.erase(of);
 }
 
 // ---------------------------------------------------------------- the lists (hud_source.cpp)
