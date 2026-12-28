@@ -397,8 +397,10 @@ static Patch k_patches[] = {
     {"GAME", 0x800E6DFCu, nullptr, "c->r[4] = big_pad_item(c->r[17], c->r[4]);"},
     {"GAME", 0x800E6EB4u, nullptr, "c->r[4] = big_pad_item(c->r[17], c->r[4]);"},
     // and their toys after the 18 places of the battle's list: read by number, found, loaded
+    // (the port has its own version of this routine: crate_toy in runtime/crates_read.cpp must follow a change here)
     {"GAME", 0x800EA498u, "0x13u", "0x13u + big_pad_more()"},
     {"GAME", 0x800EA4B4u, "c->r[3]", "big_pad_toy(c->r[3])"},
+    // (the port has its own version of this routine: crate_toy_place in runtime/crates_read.cpp must follow a change here)
     {"GAME", 0x800EA534u, "c->r[7]", "big_pad_toy(c->r[7])"},
     {"GAME", 0x800EA568u, "18", "(s32)(18u + big_pad_more())"},
     {"ENG", 0x80074200u, "c->r[2]", "big_pad_toy(c->r[2])"},
@@ -539,6 +541,7 @@ static Hook k_entry_hooks[] = {
     // the boot's question about the language: the game asks (LNG) only when it has none yet, 5; a save made before has one,
     // and without a pad it takes English. With a language set (rt_language) it has that one, and does not ask
     {"SYS", 0x8003AD9Cu, "if (rt_language() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language());"},
+#include "crates.inc"
 };
 static Hook k_call_hooks[] = {
     // a story's save is loaded, over the game's options: the first word is the language it was made in, and the one set

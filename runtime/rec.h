@@ -90,6 +90,23 @@ enum : u32 {
 };
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
+// OURS_CRATES: recomp/crates.inc, runtime/crates*.cpp
+REC_API void crate_order_box(CPU* c);
+REC_API void crate_zone_nearest(CPU* c);
+REC_API void crate_count_loose(CPU* c);
+REC_API void crate_pad_leave(CPU* c);
+REC_API void crate_pad_fill(CPU* c);
+REC_API void crate_size(CPU* c);
+REC_API void crate_pad_of(CPU* c);
+REC_API void crate_first_ahead(CPU* c);
+REC_API void crate_square_middle(CPU* c);
+REC_API void crate_on_square(CPU* c);
+REC_API void crate_top(CPU* c);
+REC_API void crate_blue_on_pad(CPU* c);
+REC_API void crate_squares_taken(CPU* c);
+REC_API void crate_zone_open(CPU* c);
+REC_API void crate_toy(CPU* c);
+REC_API void crate_toy_place(CPU* c);
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
 

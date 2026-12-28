@@ -179,3 +179,9 @@
     {0x80119B00u, 0x80119B00u},
     {0x801630D0u, 0x80165564u},
     {0x80163238u, 0x801656CCu},
+    // the rewrite of the crates (crates_read.cpp)
+    {0x8005A480u, 0x8005A480u},
+    {0x800808ACu, 0x800808ACu},
+    {0x8011603Cu, 0x8011603Cu},
+    {0x80118ADCu, 0x80118ADCu},
+    {0x8011A320u, 0x8011A320u},
