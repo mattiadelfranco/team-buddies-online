@@ -483,6 +483,27 @@ REC_API u32 crate_places();    // GAME 800E449C: how many crates this battle can
 REC_API u32 crates_at();       // where they are, 240 bytes each
 REC_API u32 crates_most();     // how many places there are
 REC_API u32 crates_dropped_most();   // with so many on the map none drops from the sky, 40 in the game
+// The other things of a battle, for the extended limits alone. X_places: how many a battle that starts gets; X_most: how many
+// this one has. The game takes the memory of the vehicles, their guns, the shots and the effects by those numbers; the
+// things on the ground and the small effects have a fixed address, and more of them are in PORT_RAM.
+const u32 ITEM_UNITS = PORT_RAM + 0xA2000, ITEM_COUNT = 192;
+const u32 SMALL_EFFECTS = PORT_RAM + 0xAC000, SMALL_EFFECT_COUNT = 200;
+REC_API u32 vehicle_places();        // 18 or 64
+REC_API u32 vehicles_most();
+REC_API bool vehicles_full();        // GAME 800F23F4, a vehicle is about to be made: there is no room for it and its guns
+REC_API u32 gun_places();            // the guns mounted on them, two on each at most: 28 or 128
+REC_API u32 guns_most();
+REC_API u32 shot_places();           // whatever flies or lies to explode: 70 or 256
+REC_API u32 shots_most();
+REC_API u32 item_places();           // weapons, hearts and the like that lie on the ground: 48 or ITEM_COUNT
+REC_API u32 items_most();
+REC_API u32 items_at();
+REC_API u32 effect_places();         // smoke, sparks, flashes: 120 or 512
+REC_API u32 effects_most();
+REC_API u32 small_effect_places();   // 50 or SMALL_EFFECT_COUNT
+REC_API u32 small_effects_most();
+REC_API u32 small_effects_at();
+REC_API u32 picture_bytes(u32 game_bytes); // the memory for one picture's drawing commands
 REC_API u32 unit_return_places();
 REC_API u32 unit_returns_at();
 REC_API void link_places();    // ENG 80074BC4: the game has just laid out its own
