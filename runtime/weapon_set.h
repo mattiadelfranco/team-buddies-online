@@ -13,6 +13,8 @@
 // line in the log says why), leaves the game's own weapons.
 void weapon_set_init();
 bool weapon_set_on();   // there is one
+// the place in the game's table of weapon number `weapon` of a set: a new one's (89 to 92), or the number itself
+int weapon_set_place(int weapon);
 // The custom level that is picked has this weapons.json (empty: none), or none is picked any more (cdrom.cpp)
 void weapon_set_level(const std::vector<u8>& numbers, const std::string& level);
 // A set from its bytes, for a check without the game: false with err set when it is not a usable set.
@@ -29,4 +31,4 @@ struct WeaponLook {
     std::vector<std::pair<u32, u32>> colors;   // "hd_colors": a colour of the port's drawing (0xRRGGBB), and what it becomes
     std::map<u32, std::vector<u8>> models;     // "hd_models": by the hash of a mesh, the set's own drawing in its place (a record of hd_arms.dat)
 };
-const WeaponLook* weapon_set_look(u32 mesh);
+const WeaponLook* weapon_set_look(u32 mesh, int held);

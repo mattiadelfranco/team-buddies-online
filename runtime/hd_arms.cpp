@@ -7,6 +7,7 @@
 // from where the camera is it gives the faces from far to near.
 #include "hd_kept.h"
 #include "hd_world.h"
+#include "hd_buddy.h"
 #include "weapon_set.h"
 #include <algorithm>
 #include <cmath>
@@ -318,9 +319,9 @@ int hd_arm_of(u32 hash, u32 mesh) {
 // The drawing as the battle's weapon set has it for the weapon this mesh is of (weapon_set_look): the set's own in its
 // place, where it brings one for this mesh, and in the set's colours. A copy, made once for each such look. A team's
 // colours stay the team's. A drawing of a set comes from another player's machine online: read() checks all of it.
-int hd_arm_painted(int which, u32 mesh) {
+int hd_arm_painted(int which, u32 mesh, u32 object) {
     static std::unordered_map<u64, int> s_painted;
-    const WeaponLook* look = which >= 0 && !s_arms[(size_t)which].world ? weapon_set_look(mesh) : nullptr;
+    const WeaponLook* look = which >= 0 && !s_arms[(size_t)which].world ? weapon_set_look(mesh, hd_buddy_weapon(object)) : nullptr;
     if (!look) return which;
     const auto own = look->models.find(s_arms[(size_t)which].hash);
     u64 key = 14695981039346656037ull ^ (u64)which;
