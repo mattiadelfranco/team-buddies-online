@@ -1,4 +1,4 @@
-The xBR texture filter in runtime/shaders/gpu.hlsl is a port of:
+The xBR texture filter in game/renderer/shaders/gpu.hlsl is a port of:
 
 Hyllian's xBR-lv2 Shader
 

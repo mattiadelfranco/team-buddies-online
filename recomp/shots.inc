@@ -1,5 +1,5 @@
     // shots.inc - the rewrite, family OURS_SHOTS: the routines of what flies out of a weapon that the port has its own code
-    // for (runtime/shots_*.cpp). Part of k_entry_hooks (region_pal.inc).
+    // for (game/battle/weapons/shots_*.cpp). Part of k_entry_hooks (region_pal.inc).
 #define SHOT(address, mine) {"GAME", address, "if (ours_run(c, OURS_SHOTS, " #address ", shots::" #mine ")) return;"}
     // how a shot moves (shots_motion.cpp)
     SHOT(0x80108500u, damage),
