@@ -23,8 +23,11 @@ std::string cd_custom_map_name(); // cdrom.cpp: BATTLE SELECT's map when it is n
 int cd_map_cover(u32 map, std::string& own);
 int hd_text_language();           // hd_text.cpp: the language shown while the game runs in English, 0 none
 
-// the lines and the buttons of a text SYS 80042490 is asked for; what is white there gets that colour
-void hd_text_read(CPU* c, std::vector<HdMenuText>& texts, std::vector<HdMenuPic>& pics, u32 white, const float* scroll_x, u32 pad = 0);
+// a text of the game's as SYS 80042490 is asked for it: where it starts, the lines between which it is seen, its colour
+struct HdTextAsked { u32 font; int x, y; u32 text; int top, bottom; u32 rgb; };
+HdTextAsked hd_text_asked(const CPU* c);
+// its lines and buttons; what is white there gets that colour
+void hd_text_read(const HdTextAsked& asked, std::vector<HdMenuText>& texts, std::vector<HdMenuPic>& pics, u32 white, const float* scroll_x, u32 pad = 0);
 void hd_front_button(HdMenuPic& q); // the button as the port shows it now: a key's name, another pad's picture
 int hd_language();                  // 0 English, 1 Italian, 2 Spanish, as shown
 // hd_words.cpp: a battle's words

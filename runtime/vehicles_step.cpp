@@ -371,7 +371,7 @@ void sound_of_engine(CPU* c) {
     const s32 pitch = between(vehicle_type::engine_pitch(type, 0), vehicle_type::engine_pitch(type, 1));
     call_game(c, ROUTINE_MOVE_SOUND, sound, the_vehicle + vehicle::POSITION);
     played_sound::loudness.set(sound, (s16)(loud * (s16)mem_read16(EFFECTS_VOLUME) << 4 >> 16));
-    call_game(c, ROUTINE_SET_PITCH, (u32)(s32)played_sound::voice(sound), (u16)pitch);
+    call_game(c, ROUTINE_SET_PITCH, (u32)(s32)played_sound::channel(sound), (u16)pitch);
 }
 
 }

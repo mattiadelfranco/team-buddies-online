@@ -388,6 +388,8 @@ bool gpu_frame_flat();                // widescreen 2D: the frame shown has no 3
 extern int g_hud_src, g_hud_src_kind; // g_hud_src_kind: a counter's, 0 health, 1 ammo, 3 a mission's
 extern int g_hud_mark; // the packet is part of a marker over a unit (the target ring): which one, 0 none. Drawn, as the world's
 bool hud_src_open(); // a piece of the HUD is being drawn
+void hud_src_view_opens(); // a view begins, the world and the HUD: its packets go from here
+void hud_src_view_end();   // to here
 int hud_src_packet(u32 addr);
 void hud_src_list_end();
 // hd_over.cpp: the marks over things. A packet of the list going out that is part of one is left out (true), and with the
@@ -619,6 +621,7 @@ void view_match_step();          // rt_call: the match loop is about to run its 
 void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
 void draw_probe_step();          // draw_probe.cpp: the same moment (test harness: what the drawing of a view writes, a view left out)
 void draw_probe_call(CPU* c, u32 address, void (*routine)(CPU*));   // cpu.cpp: runs it, unless the harness leaves it out
+void view_blocks_only(CPU* c);   // view_blocks.cpp: in place of a view's scene, only which blocks of the map it sees
 bool bench_leaves_out(u32 where);   // TB_BENCH_SKIP names this place of RAM (an offset): it holds when something happened, not what came of it
 void ours_report();              // ours_check.cpp: the game quits, what TB_OURS_CHECK found goes to the log
 u32 ours_families(const char* list); // ours.cpp: the families named in a list like "crates,shots", as bits

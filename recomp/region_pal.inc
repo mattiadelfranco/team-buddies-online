@@ -303,6 +303,8 @@ static Patch k_patches[] = {
     {"ENG", 0x800944DCu, nullptr, "hd_word_number_end();"},
     {"TUTO", 0x8011C828u, nullptr, "hd_word_box(24, (s16)c->r[18] - 8, 616, (int)c->r[20] + (mem_read32(c->r[29] + 120u) ? 32 : 16));"},
     {"TUTO", 0x8011CA14u, nullptr, "hd_word_box_end(c);"},
+    {"ENG", 0x800A6360u, nullptr, "hd_word_table(c->r[20]);"},
+    {"ENG", 0x800A6780u, nullptr, "hd_word_table_end();"},
     {"ENG", 0x800A6324u, nullptr, "if (mem_read32(c->r[20] + 304u)) hd_word_big(mem_read8(c->r[20] + 312u), c->r[16], c->r[18]);"},
     {"SYS", 0x8003B1BCu, nullptr, "hd_load_bar((s16)c->r[3]);"},
     // the battle HUD's routines just before they return, and the text a number was formatted into
@@ -447,10 +449,11 @@ static Hook k_entry_hooks[] = {
 #include "shots.inc"
 #include "weapons.inc"
 #include "vehicles_ours.inc"
+#include "physics.inc"
 #include "ai.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
     // over things (hd_over.cpp)
-    {"ENG", 0x800A59B8u, "hd_src_view(); hud_src_view(c->r[4]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
+    {"ENG", 0x800A59B8u, "hd_src_view(); hud_src_view(c->r[4], c->r[5], c->r[6]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
     {"ENG", 0x80096D90u, "hd_src_part();"},
     {"ENG", 0x8009B0F0u, "hd_src_part();"},
     {"ENG", 0x8009B988u, "hd_src_part();"},
@@ -526,9 +529,8 @@ static Hook k_entry_hooks[] = {
     // the battle HUD: the build icon and the pods, a counter (health or ammo) and its icon, a number or the timer
     // (hud_source.cpp: their primitives are found by these, the port draws its own)
     {"ENG", 0x8007BAA4u, "hud_src_enter(HUD_SRC_ICON, c->r[4]);"},
-    {"ENG", 0x8007BFA8u, "hud_src_enter(HUD_SRC_PODS, c->r[4]); hud_src_pod(c->r[4], c->r[5]);"},
-    // of every view (hud_views.cpp): the badge on a pod, the round radar, the map of 3 or 4 views, the teams' scores
-    {"ENG", 0x8007C5D8u, "hud_src_badge((int)c->r[7]);"},
+    {"ENG", 0x8007BFA8u, "hud_src_enter(HUD_SRC_PODS, c->r[4]);"},
+    // of every view (hud_views.cpp): the round radar, the map of 3 or 4 views, the teams' scores
     {"ENG", 0x8008B7E0u, "hud_src_enter(HUD_SRC_RADAR, c->r[4]);"},
     {"ENG", 0x8008C1F0u, "hud_src_map(); hud_src_enter(HUD_SRC_MAP, 0);"},
     {"ENG", 0x80094C28u, "hud_src_enter(HUD_SRC_SCORES, c->r[4]);"},
