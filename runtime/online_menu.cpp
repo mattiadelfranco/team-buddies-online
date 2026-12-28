@@ -659,6 +659,14 @@ bool flow_rows_are(const BattleSetup& battle) {
            r16(BS_TOYS) == map_toys(battle.map, battle.toys);
 }
 
+// The launcher's battle in BATTLE SELECT's rows
+void flow_rows_put(const BattleSetup& battle) {
+    w16(BS_TYPE, battle.type);
+    w16(BS_MAP, battle.map);
+    w16(BS_LIMIT, battle.limit);
+    w16(BS_TOYS, (u16)map_toys(battle.map, battle.toys));
+}
+
 // A line of the game's text reads something else (7 letters at most) until flow_post
 void flow_text(u32 off, const char* text) {
     const u32 t = r32(STRINGS);
@@ -1048,13 +1056,12 @@ void flow_pre(CPU* c) {
     // BATTLE SELECT
     if (f.phase == P_GO) { // the teams are ready: start, then nothing until the battle loads
         f.teams = n + f.cpus;
-        if (!flow_rows_are(f.current)) {
-            f.current = BattleSetup{};
-            weapon_set_crates_picked(false);   // the toys are what BATTLE SELECT's row says
-        }
         f.current.cpus = (u8)f.cpus;
         six_online_teams(f.teams);
-        if ((s16)r16(BS_COUNTDOWN) < 0) out[0] = press_start;
+        if ((s16)r16(BS_COUNTDOWN) < 0) {
+            if (f.current.on) flow_rows_put(f.current);   // the game opens the screen again with SHORT in place of INFINITE
+            out[0] = press_start;
+        }
         flow_apply(n, out);
         return;
     }
@@ -1066,10 +1073,7 @@ void flow_pre(CPU* c) {
         f.launcher = true;
         f.stars = bs.stars;
         f.cpus = bs.cpus; // no more than the map holds: at NEXT
-        w16(BS_TYPE, bs.type);
-        w16(BS_MAP, bs.map);
-        w16(BS_LIMIT, bs.limit);
-        w16(BS_TOYS, (u16)map_toys(bs.map, bs.toys));
+        flow_rows_put(bs);
         w16(BS_GHOSTS, 0);
         battle_pick(bs.map, bs.buddies, bs.more != 0);
         f.setup_done = true;
@@ -1090,6 +1094,10 @@ void flow_pre(CPU* c) {
             return;
         }
         f.cpus = std::min(f.cpus, flow_room(n));
+        if (!flow_rows_are(f.current)) {
+            f.current = BattleSetup{};
+            weapon_set_crates_picked(false);   // the toys are what BATTLE SELECT's row says
+        }
         flow_keep_battle();
         flow_apply(n, out);
         f.phase = P_TEAMS;
