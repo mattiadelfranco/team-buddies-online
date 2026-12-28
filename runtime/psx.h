@@ -401,7 +401,8 @@ void hd_over_list_begin();
 bool hd_over_packet(u32 addr, std::vector<HdVertex>& out);
 void hd_over_list_end();
 void gpu_hd_model(const std::vector<HdVertex>& v); // draws them where the list is now, in its drawing area
-bool online_radar_mark_hidden(); // the radar mark the game is about to draw is one online_radar_mark leaves out
+bool online_shows_radar();
+bool online_hides_on_radar(u32 unit); // the unit of another player, whose place the host's rules keep to that player
 bool online_split_whole();       // online: a match of several views, each machine showing its own whole
 // hud_modern.cpp: the text of a counter, or of the match timer, as the game formatted it
 void hud_modern_text(bool timer, const char* text);
