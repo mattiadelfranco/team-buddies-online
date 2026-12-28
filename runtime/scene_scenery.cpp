@@ -7,6 +7,7 @@
 #include "scene_face_look.h"
 #include "scene_mesh_look.h"
 #include "scene_model_drawing.h"
+#include "scene_scenery_effects.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -182,12 +183,14 @@ void add_scenery(const Scene& scene, Drawing& drawing) {
             drawing.solid({one.at}, instead.place, hd_scene_solid(instead));
             continue;
         }
-        for (const PlacedPart& part : parts_of(one.at)) {
+        const std::vector<PlacedPart> parts = parts_of(one.at);
+        for (const PlacedPart& part : parts) {
             if (add_base_or_pole(one.at, part, drawing)) continue;
             MeshStyle style = style_of(name, part.who.part, is_wrecked);
             style.up = axis_up(part.place);
             add_mesh(drawing, part, style);
         }
+        add_scenery_effects(one.at, parts, drawing);
     }
 }
 

@@ -3,12 +3,10 @@
 #include "effects.h"
 #include <algorithm>
 #include <cstdlib>
+#include <set>
 
 namespace effects {
 namespace {
-
-// ---- the kinds' tables; that of the marks and bursts is BURST_ROUTINES
-const u32 GLOW_ROUTINES = ra(0x80053C0Cu), PIECE_ROUTINES = ra(0x80053BECu), BOLT_ROUTINES = ra(0x80053BCCu);
 
 const u32 WEST = ra(0x800C04FCu), NORTH = ra(0x800C0504u), EAST = ra(0x800C0510u), SOUTH = ra(0x800C0518u);   // the edges of the map
 s32 edge(u32 which) { return (s16)mem_read16(which); }
@@ -45,7 +43,6 @@ u32 make_mark_at(CPU* c, u32 effect, u32 at, u32 size, s32 above) {
 }
 
 u32 make_burst_at(u32 effect, u32 look, u32 at, u32 size, s32 above) {
-    constexpr u32 FADING_STEPS = 24;
     if (!effect) return 0;
     copy_place(effect, at);
     small_effect::y.set(effect, (u16)(small_effect::y(effect) - above));
@@ -131,9 +128,26 @@ u32 step_burst(CPU* c) {
 // ---------------------------------------------------------------- the glow at the edge of the map
 
 namespace {
-enum GlowSide : u32 { ALONG_X = 0, ALONG_Z = 1 };  // which way the edge goes that it is on
 s32 nearer(s32 place, s32 low, s32 high) { return place < (low + high) >> 1 ? low : high; }
 }
+
+namespace {
+std::set<u32> s_beside_another;                    // the glows that began so
+
+void note_whether_beside(u32 glow) {
+    s_beside_another.erase(glow);
+    const Vector place = vector_at(glow);
+    const s64 near_by = (s64)small_effect::size(glow) * 2;
+    for (const u32 other : small_effects_there_are()) {
+        if (other == glow || small_effect::routines(other) != GLOW_ROUTINES || began_beside_another(other)) continue;
+        const Vector there = vector_at(other);
+        const s64 x = there.x - place.x, y = there.y - place.y, z = there.z - place.z;
+        if (x * x + y * y + z * z < near_by * near_by) { s_beside_another.insert(glow); return; }
+    }
+}
+}
+
+bool began_beside_another(u32 glow) { return s_beside_another.count(glow) != 0; }
 
 // It goes to the nearest edge
 u32 make_edge_glow_at(u32 effect, const Vector& place, u32 size) {
@@ -145,6 +159,7 @@ u32 make_edge_glow_at(u32 effect, const Vector& place, u32 size) {
     begin_small(effect, GLOW_ROUTINES, at_side ? ALONG_Z : ALONG_X, size);
     write_vector(effect, at_side ? Vector{nearer(place.x, west, east), place.y, place.z}
                                  : Vector{place.x, place.y, nearer(place.z, north, south)});
+    note_whether_beside(effect);
     return effect;
 }
 
@@ -162,6 +177,7 @@ u32 make_glow(CPU* c) {
     if (!effect) return 0;
     copy_place(effect, c->r[5]);
     begin_small(effect, GLOW_ROUTINES, c->r[7], c->r[6]);
+    note_whether_beside(effect);
     return effect;
 }
 
@@ -255,8 +271,7 @@ u32 make_bolt(CPU* c) {
 
 namespace {
 
-// How a bolt looks, by its number in the game, and how long it lasts. Two of them jump from one shape to another
-enum BoltLook : u32 { JUMPS_2 = 2, JUMPS_3 = 3, SMOKES = 4, BOLT_LOOKS = 9 };
+// How long a bolt lasts, by its look
 constexpr u32 BOLT_ENDS_AT[BOLT_LOOKS] = {5, 21, 9, 9, 8, 2, 5, 9, 16};
 constexpr u32 OTHERS_END_AT = 2;
 

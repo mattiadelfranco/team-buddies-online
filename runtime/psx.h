@@ -404,7 +404,7 @@ void hud_src_view_opens(); // a view begins, the world and the HUD: its packets 
 void hud_src_view_end();   // to here
 int hud_src_packet(u32 addr);
 void hud_src_list_end();
-// hd_over.cpp: the marks over things. A packet of the list going out that is part of one is left out (true), and with the
+// hd_over.cpp: the marks on the picture. A packet of the list going out that is part of one is left out (true), and with the
 // first of them out holds the port's drawing of it, for gpu_hd_model
 void hd_over_list_begin();
 bool hd_over_packet(u32 addr, std::vector<HdVertex>& out);

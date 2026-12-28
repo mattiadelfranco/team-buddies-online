@@ -185,7 +185,7 @@ void hold_rider(const std::vector<Entry>& order, int turret, const std::vector<D
         return;
     }
 }
-void hold_models(const std::vector<Entry>& order, const std::unordered_map<int, size_t>& in) { // in: an effect a unit stands in, where it lies in `order`
+void hold_models(const std::vector<Entry>& order) {
     std::unordered_map<int, std::pair<size_t, size_t>> range; // a model's first and last packet
     for (size_t i = 0; i < order.size(); i++)
         if (order[i].obj) { auto r = range.insert({order[i].obj, {i, i}}); r.first->second.second = i; }
@@ -202,10 +202,6 @@ void hold_models(const std::vector<Entry>& order, const std::unordered_map<int, 
             if (q.second) grow(q.first->second, order[i].addr);
             const Box& g = q.first->second;
             if (g.x0 <= b.x1 + 2 && g.x1 >= b.x0 - 2 && g.y0 <= b.y1 + 2 && g.y1 >= b.y0 - 2) last = i;
-        }
-        if (auto e = in.find(m.first); e != in.end()) {
-            const size_t i = std::min(e->second, order.size());
-            if (i > m.second.first) last = std::max(last, i - 1); // after the packet before it
         }
         waits.push_back({m.first, m.second.first, m.second.second, last, b, 0});
     }
@@ -338,6 +334,7 @@ void hd_src_view(u32 part_of_screen, u32 view) {
 }
 
 int hd_src_views() { return s_views; }
+bool hd_src_in_battle_view() { return s_view && !s_park; }
 void hd_src_view_end(CPU*) {
     hd_left_view_ends();
     scene_check_view_ends();
@@ -560,12 +557,6 @@ void hd_src_ground_end(CPU*) {
     far_ends();
     s_in_ground = false;
 }
-
-// Where a unit or a shot hits the map's rim the game draws rings on the plane of that side, taking colour away from what is
-// behind: made for its own dark backdrop. One light ring in their place (hd_effect.cpp). Kind 2 of the same drawing is a
-// wave elsewhere, and stays.
-void hd_src_rim_wave(CPU* c) { if (s_view && hd_back_on() && !hd_back_own() && mem_read16(c->r[4] + 14) < 2) hd_fx_edge(c->r[4]); }
-void hd_src_rim_wave_end(CPU*) { hd_fx_edge_end(); }
 
 void hd_src_sky() { // the game's sky of shaded cells: on a map that keeps it, its colours are noted and the port draws them
     if (s_park) { // the story map has nothing else behind it
@@ -829,9 +820,7 @@ void hd_src_list(u32 addr) {
             hd_ground_tree(t->second.x, t->second.z, t->second.size);
             t = t->second.size > 0 ? std::next(t) : s_trees.erase(t);
         }
-    std::unordered_map<int, size_t> in;
-    hd_fx_inside([&](u32 at, int obj) { size_t& i = in[obj]; i = std::max(i, effects[at]); });
-    if (hd_ink() > 0) hold_models(order, in);
+    if (hd_ink() > 0) hold_models(order);
     for (int obj : veils) { // all of one at a time, where its last face is: it is drawn whole, then what was there comes through
         const std::vector<u32>& p = s_models[obj];
         const u32 last = p.back();
@@ -867,19 +856,6 @@ void hd_src_list(u32 addr) {
                     until = h.until;
                 }
             return last;
-        },
-        [&](const std::vector<int>& objs) { // the first packet of the one of these drawn first
-            std::pair<size_t, size_t> best{~(size_t)0, 0};
-            u32 at = 0;
-            for (int o : objs) {
-                const auto m = s_models.find(o);
-                if (m == s_models.end() || m->second.empty()) continue;
-                std::pair<size_t, size_t> when{0, 0};
-                for (size_t i = 0; i < s_holds.size(); i++) if (s_holds[i].obj == o) when = {s_holds[i].until, i + 1};
-                if (!when.second) while (when.first < order.size() && order[when.first].obj != o) when.first++;
-                if (when < best) { best = when; at = m->second.front(); }
-            }
-            return at;
         });
     // what is left belongs to the next list, built meanwhile in the other buffer, or was never sent
     for (auto g = s_written.begin(); g != s_written.end();) g = ++g->second.age > 2 ? s_written.erase(g) : std::next(g);
@@ -957,5 +933,4 @@ const std::vector<u32>& hd_src_model(int obj) { return s_models[obj]; }
 
 // One return hook a routine: the ends of the HD look's and of the HUD's or the marks' (recomp/region_pal.inc)
 void hd_all_view_end(CPU* c) { hud_src_view_end(); hd_word_view_end(c); hd_src_view_end(c); }
-void hd_all_puff_end(CPU* c) { hd_over_puff_end(c); hd_fx_puff_end(c); }
 void hd_all_sight_end(CPU* c) { hd_over_sight_end(c); hd_fx_sight_end(c); }
