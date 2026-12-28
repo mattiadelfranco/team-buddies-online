@@ -6,6 +6,7 @@
 // A distance is always the distance on the ground, squared: that spares the game a root.
 // What a field means was read from who writes it. Where that is not clear its name says only where it is ("half_304").
 #include "ai.h"
+#include "game/battle/maths/random_numbers.h"
 #include <vector>
 
 namespace ai {
@@ -32,7 +33,6 @@ constexpr u32 SPECIAL_CRATE = ra(0x800EA8A8u);      // the battle's special crat
 constexpr u32 MISSING_CRATE = ra(0x80079260u);      // team: where on the pad the next crate goes, -1 no such place
 constexpr u32 BASE_PLACE = ra(0x800E939Cu);         // base, where to write it, which part of it
 constexpr u32 PAD_SPECIAL_CRATE = ra(0x800E9C14u);  // base: 1 if a special crate lies on its pad
-constexpr u32 RANDOM = ra(0x80020984u);             // one of the game's random numbers
 // team, thing: 1 if the thing is of one of the teams against it; for a vehicle its driver counts, for what was built its
 // builder
 constexpr u32 UNIT_OF_ENEMIES = ra(0x80079874u);
@@ -771,7 +771,7 @@ Answer marked_scenery_left(const Asker& me) {
 }
 
 // GAME 800CBA38 (EXE 800209DC): one of the game's random numbers, 0 to 255
-Answer luck(const Asker& me) { return call(me.c, routine::RANDOM) & 0xFF; }
+Answer luck(const Asker&) { return maths::random_number() & 0xFF; }
 
 // ------------------------------------------------------------------ which of the game's routines asks what
 struct Question {

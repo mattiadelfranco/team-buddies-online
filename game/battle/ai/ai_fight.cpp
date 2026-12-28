@@ -92,7 +92,7 @@ void fire_from_vehicle(const Job& job, u16 which) {
 // What it aims at is what it fights from now on, which need not be what it wanted to
 void go_up_and_aim(const Job& job) {
     release_pad(job.of_mind);
-    walk_to(job.c, job.buddy, job.enemy);
+    walk_to(job.buddy, job.enemy);
     take_target(job.c, job.buddy, job.enemy);
     fight(job, unit::target(job.buddy));
 }

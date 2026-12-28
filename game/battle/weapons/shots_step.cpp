@@ -68,8 +68,8 @@ void show_orb(CPU* c, u32 orb) {
         seen_effect::colour.set(glow, phase << 20 | green << 8 | LEAST);
         seen_effect::size.set(glow, (u16)((sine(spin * 2) >> 5) + 300));
     }
-    const u32 colour = (random_number(c) & 127) << 8 | BLUE;
-    const u32 size = (random_number(c) & 63) + 70;
+    const u32 colour = (random_number() & 127) << 8 | BLUE;
+    const u32 size = (random_number() & 63) + 70;
     show_flame(c, shot::place.at(orb, 0), FLAME_LOOK, size, colour, QUARTERED);
 }
 
@@ -135,9 +135,9 @@ void show_ball_of_fire(CPU* c, u32 place_at, u32 number) {
     constexpr u32 RED = 0x0000C0, BRIGHTER = 0x7F7F7F;
     const u32 end_mask = number == FIRE_23 ? QUARTERED : BRIGHTER;
     for (u32 i = 0; i < 4; i++) {
-        const u32 colour = (random_number(c) & 127) << 8 | RED;
+        const u32 colour = (random_number() & 127) << 8 | RED;
         for (const u32 look : {4u, 6u}) {
-            const u32 size = (random_number(c) & 127) + 120;
+            const u32 size = (random_number() & 127) + 120;
             show_flame(c, place_at, look, size, colour, end_mask);
         }
     }
