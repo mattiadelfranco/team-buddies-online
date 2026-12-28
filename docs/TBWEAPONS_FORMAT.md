@@ -250,6 +250,23 @@ Only a toy that is a weapon or a vehicle in the game can be changed, to another 
 | `name_en`, `name_it`, `name_es` | 1 to 28 plain letters, digits or signs | its name in the game's three languages; a language left out keeps the game's name |
 
 
+## The crates of a battle: `crates`
+
+`"crates"` in `weapons.json` says what each pile of crates builds, and `"name"` what the launcher calls the whole: six pairs,
+in this order: 1 crate, 2 side by side, 2 stacked, 4 in a square, 4 as a wall, 8 in a cube. The first of a pair is from red
+crates alone, the second with a mega crate among them: a toy, 0 to 183, or -1 for what the battle would build anyway. The game
+starts its teams with what the red piles 1, 3 and 5 build, so the first must be a weapon and the other two Buddies. The recipes
+are used only in a battle set to them (toys 26 on the launcher's link), and never in a level that has a set of its own.
+
+The launcher's **sets** are this on its own, a `.tbset` file in `weapons/` beside the `.tbweapons` it names:
+
+```json
+{"format": 1, "name": "My set", "crates": [["my-gatling-gun.tbweapons#180", 112], [39, 113], [28, 104], [40, 114], [30, 106], [2, 3]]}
+```
+
+`"file#toy"` is a toy of that file, by its number there; the game reads the files named, gives their new toys numbers that
+don't meet, and makes one `weapons.json` of it all. A toy of a file that is gone counts as -1.
+
 ## Using one
 
 - Several sets can be on at once: `weapon_set` in `teambuddies.ini` (and `TB_WEAPONS`) takes file names separated by
@@ -257,7 +274,7 @@ Only a toy that is a weapon or a vehicle in the game can be changed, to another 
   makes one set of them: the new weapons, shots, toys and vehicles of each file get the next free numbers in the order
   of the list (a battle has room for four new weapons in all: a file that needs more than are left is not used, with a
   line in the log), and a number of the game's that two files change has the later file's fields over the earlier one's.
-- In a battle with the player's set, or online the host's, the new weapons come from the battle's piles of crates that
+- When the set has no `crates` of its own: in a battle with the player's set, or online the host's, the new weapons come from the battle's piles of crates that
   build a weapon: the first from two crates side by side, the second from four in a square, the third and the fourth
   from those piles with a mega crate among them. One crate and the Buddies' piles stay the battle's. New
   vehicles come from the cube of eight crates: the first from the plain one, the second from the one with a mega crate
@@ -268,6 +285,8 @@ Only a toy that is a weapon or a vehicle in the game can be changed, to another 
   custom level's own), and the running game turns them on at once (`hd` on the launcher's link). Online a player who has
   them off stays in the room, marked for everyone, and the host cannot start until all have them on. A battle started
   by hand with a set and without them does not begin.
+- In a room of the launcher, `weapons <stamp> <files>` on its link puts other files (`.tbset` or `.tbweapons`) in place of
+  those, until the battle starts; online the players already there get them too.
 - `weapon_set = <path to the file>` in `teambuddies.ini`, or the `TB_WEAPONS` variable for one run.
 - To try a weapon at once: `--battle-now ... give=<weapon>` (0 to 92) starts a battle on this PC with that weapon in the
   hands of player 1's Buddies. A toy has to be that weapon, of the game's or the set's; it need not be in the crates.

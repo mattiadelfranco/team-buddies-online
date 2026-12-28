@@ -352,6 +352,30 @@ void take_toys(const std::string& body) { // "a,b,..|a,b,..;MAP:CHOICE;MAP:a,b,.
     }
 }
 
+std::string from_hex(const std::string& hex) {
+    std::string out;
+    for (size_t i = 0; i + 1 < hex.size(); i += 2) out += (char)strtol(hex.substr(i, 2).c_str(), nullptr, 16);
+    return out;
+}
+void take_armed(const std::string& body) { // "MAP,MAP"
+    s_cat.armed.clear();
+    if (!body.empty()) s_cat.armed = numbers(body, ',');
+}
+void take_set(const std::string& body) { // "NAME;a,b,..;TOY=NAME,TOY=NAME", the names in hex; empty: there is none
+    const std::vector<std::string> parts = split(body, ';');
+    s_cat.set_name.clear();
+    s_cat.set_toys.clear();
+    s_cat.set_names.clear();
+    if (parts.size() < 2) return;
+    const std::vector<int> toys = numbers(parts[1], ',');
+    if (toys.size() != 12) return;
+    s_cat.set_name = from_hex(parts[0]);
+    if (parts.size() > 2)
+        for (const std::string& toy : split(parts[2], ','))
+            if (const size_t eq = toy.find('='); eq != std::string::npos) s_cat.set_names[kSetToy + atoi(toy.c_str())] = from_hex(toy.substr(eq + 1));
+    for (const int toy : toys) s_cat.set_toys.push_back(s_cat.set_names.count(kSetToy + toy) ? kSetToy + toy : toy);
+}
+
 void take_names(const std::string& body) { // each toy's class, a digit, and its name in capitals: "Uzi 9mm" here
     s_cat.toy_names.clear();
     for (const std::string& e : split(body, '|')) {
@@ -401,6 +425,8 @@ void room_battles_feed(const char* line) { // test harness (the launcher's snaps
     else if (strncmp(line, "TBBUDDIES 1 ", 12) == 0) take_buddies(line + 12);
     else if (strncmp(line, "TBTOYS 1 ", 9) == 0) take_toys(line + 9);
     else if (strncmp(line, "TBNAMES 1 ", 10) == 0) take_names(line + 10);
+    else if (strncmp(line, "TBARMED 1 ", 10) == 0) take_armed(line + 10);
+    else if (strncmp(line, "TBSET 1 ", 8) == 0) take_set(line + 8);
 }
 std::string room_bye() { return s_bye; }
 const std::vector<RoomChat>& room_chat() { return s_chat; }
@@ -457,6 +483,8 @@ bool room_link_poll(RoomView& v) {
         if (strncmp(buf, "TBBUDDIES 1 ", 12) == 0) { take_buddies(buf + 12); continue; }
         if (strncmp(buf, "TBTOYS 1 ", 9) == 0) { take_toys(buf + 9); continue; }
         if (strncmp(buf, "TBNAMES 1 ", 10) == 0) { take_names(buf + 10); continue; }
+        if (strncmp(buf, "TBARMED 1 ", 10) == 0) { take_armed(buf + 10); continue; }
+        if (strncmp(buf, "TBSET 1 ", 8) == 0) { take_set(buf + 8); continue; }
         if (strncmp(buf, "TBBYE 1 ", 8) == 0) { s_bye = buf + 8; continue; }
         if (strncmp(buf, "TBCHAT 1 ", 9) == 0) { take_chat(buf + 9); s_chat_new = true; continue; }
         if (strncmp(buf, "TBROOM 1 ", 9) != 0) continue;
