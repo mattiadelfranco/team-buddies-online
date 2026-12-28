@@ -28,8 +28,8 @@ bool where(const std::string& ov, Place& p) {
     if (ov == "MNU") s_story = false;
     if (netplay_active()) {
         const BattleSetup b = netplay_battle();
-        if (ov == "GAME") p = {"Online battle", b.on ? battle_type(b.type) : ""};
-        else if (ov == "MNU") p = {"Online", "Choosing a battle"};
+        if (session_between_battles()) p = {"Online", "Choosing a battle"};
+        else if (ov == "GAME") p = {"Online battle", b.on ? battle_type(b.type) : ""};
         else return false;
         const int n = netplay_players().count;
         if (n > 1) p.state += (p.state.empty() ? "" : ", ") + std::to_string(n) + " players";

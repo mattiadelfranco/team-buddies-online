@@ -350,7 +350,6 @@ static bool card_delete(const std::string& path) {
 
 // ---------------------------------------------------------------- pads
 AllPads g_pads;
-PadOverride g_pad_override;
 
 static void write_pad(u8* d, const PadState& p) {
     u16 b = (u16)~p.buttons;
@@ -477,7 +476,6 @@ void bios_init() {
     s_find_slot = s_find_index = 0;
     s_find_pattern.clear();
     for (PadState& p : g_pads) p = PadState{};
-    g_pad_override = PadOverride{};
     // fake kernel function tables (same places as the real kernel): libraries that look up or
     // patch kernel functions get addresses that rt_call maps back to the HLE kernel
     for (u32 i = 0; i < 0xC0; i++) wr32(0x80000200 + i * 4, 0x80001000 + i * 4);

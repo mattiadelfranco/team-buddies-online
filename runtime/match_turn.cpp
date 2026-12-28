@@ -245,6 +245,7 @@ void put_pads_of_turn(const GamePads& pads) { memcpy(g_ram + (PAD_ROWS & RAM_MAS
 
 u32 turns_played() { return mem_read32(TURNS); }
 bool match_is_played() { return mem_read32(MATCH_STATE) == PLAYING; }
+bool match_is_on() { return match_is_played() || mem_read32(MATCH_STATE) == PAUSED; }
 bool match_is_left() { return mem_read32(MATCH_STATE) == LEAVING; }
 bool match_is_decided() { return has_ended() || is_over(); }
 
