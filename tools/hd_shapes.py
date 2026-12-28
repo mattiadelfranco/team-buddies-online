@@ -37,6 +37,11 @@ def records(data):
     return out
 
 
+def stands_for(record):
+    """The start of a record: its mesh, and the letters of the model's name where two models share that mesh"""
+    return record[:10]
+
+
 def groups():
     return sorted(m.name for m in pkgutil.iter_modules(models.__path__))
 
@@ -50,10 +55,10 @@ def made(group):
     drawings, lines = {}, []
     for model, make in importlib.import_module("shapes.models." + group).MODELS.items():
         for name, (place, pieces) in make().items():
-            mesh = place["mesh"]
-            assert mesh not in drawings, "two models for the mesh %08X" % mesh
-            drawings[mesh], triangles = solid.packed(pieces, place)
-            lines.append("%-36s %08X %5d triangles %7d bytes" % (model + ", " + name, mesh, triangles, len(drawings[mesh])))
+            drawing, triangles = solid.packed(pieces, place)
+            assert stands_for(drawing) not in drawings, "two models for the mesh %08X" % place["mesh"]
+            drawings[stands_for(drawing)] = drawing
+            lines.append("%-36s %08X %5d triangles %7d bytes" % (model + ", " + name, place["mesh"], triangles, len(drawing)))
     return b"TBHA" + struct.pack("<I", len(drawings)) + b"".join(drawings.values()), lines
 
 

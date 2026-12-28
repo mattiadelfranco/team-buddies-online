@@ -1,5 +1,5 @@
 """What drives on wheels or on snow. The motorbike and the jeep have a few small things that the originals do not have."""
-from shapes.palette import BLUE, BRASS, BUS_RED, DARK, HULL, LAMP, PALE, PANEL, RED, RUBBER, STEEL, TAIL_LAMP, TYRE, WHITE, YELLOW, flat
+from shapes.palette import BRASS, BRIGHT_YELLOW, BUS_RED, DARK, GLASS, HULL, LAMP, PALE, PANEL, RED, RUBBER, STEEL, TAIL_LAMP, TYRE, WHITE, flat
 from shapes.signs import lettering, on_side, window
 from shapes.solid import MIDDLE, block, both, part, rect, rod, slab, turned_on
 from shapes.vehicle_parts import opening, wheel
@@ -123,7 +123,7 @@ def cart_wheel(x, y, z, r, half):
 def golf_cart():
     roof = [(-146, 236), (-32, 553), (108, 553), (165, 492), (142, 478), (92, 516), (0, 516), (-100, 236)]
     lining = [(-112, 236), (-6, 528), (96, 528), (122, 500), (112, 484), (24, 484), (-70, 236)]
-    body = [*white_cart(252), opening((0, 252, 239), 126), slab(YELLOW, "x", roof, -213, 213, 10, 14), slab(WHITE, "x", lining, -204, 204, 8, 10)]
+    body = [*white_cart(252), opening((0, 252, 239), 126), slab(BRIGHT_YELLOW, "x", roof, -213, 213, 10, 14), slab(WHITE, "x", lining, -204, 204, 8, 10)]
     out = {"body": part(0xE7AF7639, MIDDLE, body, turn=ASKEW)}
     for name, mesh, x, z in (("front left", 0x2976A6EA, -291, 323), ("front right", 0xB322C7EC, 291, 323),
                              ("rear right", 0x7263D393, 291, 0), ("rear left", 0xD209B56C, -291, 0)):
@@ -146,7 +146,7 @@ def moon_buggy():
 
 
 def bulldozer():
-    hood = [block(YELLOW, (-182, 182), (62, 512), (80, 665), 24), block(YELLOW, (-192, 192), (62, 271), (-230, 110), 24), opening((0, 271, -85), 116)]
+    hood = [block(BRIGHT_YELLOW, (-182, 182), (62, 512), (80, 665), 24), block(BRIGHT_YELLOW, (-192, 192), (62, 271), (-230, 110), 24), opening((0, 271, -85), 116)]
 
     def over_edge(look, z, inner, low, out):
         """A stripe that goes over the hood's right edge and down its side; its lower end is round"""
@@ -156,7 +156,7 @@ def bulldozer():
     for k in range(3):
         z = 256 + 107 * k
         hood += both(*over_edge(DARK, (z, z + 107), 86, 92, 2), *over_edge(WHITE, (z + 12, z + 95), 100, 106, 5))
-    for look, half, back, low, out in ((DARK, 92, 392, 64, 2), (BLUE, 68, 416, 64, 5)):      # the windscreen, from the top down the front
+    for look, half, back, low, out in ((DARK, 92, 392, 64, 2), (GLASS, 68, 416, 64, 5)):      # the windscreen, from the top down the front
         bent = [(back, 500), (back, 512 + out), (665 + out, 512 + out), (665 + out, low + 10), (650, low + 10), (650, 500)]
         hood.append(slab(flat(look), "x", bent, -half, half, 0, 24))
     out = {"body": part(0xA096DD28, MIDDLE, hood)}
