@@ -940,6 +940,7 @@ inline constexpr Field<u16> teams_in{2};          // how many of its teams it me
 inline constexpr Field<u16> vehicles_in{4};       // how many of its vehicles there are, or their health
 inline constexpr Field<u16> teams_met{6};         // a bit for each team it met
 inline constexpr Field<u16> count{8};             // units by type, items, or the steps of a clock
+inline constexpr Field<u16> zone_count{10};
 inline constexpr Field<u16> types_listed{12};     // how many types of unit it looks for ...
 inline constexpr Field<s16> teams_listed{14};     // ... how many teams, -1 any ...
 inline constexpr Field<u32> any_units_listed{12}; // ... those two at once: 0, no units at all
@@ -947,6 +948,10 @@ inline constexpr Field<s16> vehicles_listed{16};
 inline constexpr Field<s16> items_listed{18};
 inline constexpr Field<s16> on{20};               // 0 off, below 0 always on, else a count that rules raise and lower
 inline constexpr Field<u16> units_in{22};         // how many of `units`
+inline constexpr Fields<s16> zone_left{24, 4, 8};   // its zones, in half-tiles, the sides included
+inline constexpr Fields<s16> zone_top{26, 4, 8};
+inline constexpr Fields<s16> zone_right{28, 4, 8};
+inline constexpr Fields<s16> zone_bottom{30, 4, 8};
 inline constexpr Fields<u16> types{60, 4};        // what it looks for. One script of the disc lists six teams, which
 inline constexpr Fields<u16> teams{68, 4};        // run on into the vehicles and the items
 inline constexpr Fields<u16> vehicles{76, 2};
