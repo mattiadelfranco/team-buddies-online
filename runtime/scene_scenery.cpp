@@ -1,8 +1,13 @@
 // scene_scenery.cpp - the scenery of a view (scene_scenery.h)
 #include "scene_scenery.h"
 #include "game_records.h"
+#include "hd_scene.h"
+#include "scene_mesh_look.h"
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <iterator>
+#include <string>
 
 namespace scene {
 namespace {
@@ -57,6 +62,61 @@ std::vector<PlacedPart> parts_of(u32 one) {
     return parts_at_rest(one, model::mesh_at(its_model, flags & scenery::WRECKED ? WRECKED : WHOLE), place_of(one), dress);
 }
 
+// ---------------------------------------------------------------- what it looks like
+// What a thing of the scenery is goes by its model's name
+std::string name_of(u32 one) {
+    constexpr u32 MOST_LETTERS = 32;
+    const u32 its_name = figure::model(thing::skeleton(one)) + model::NAME;
+    std::string name;
+    while (name.size() < MOST_LETTERS && mem_read8(its_name + (u32)name.size())) name += (char)mem_read8(its_name + (u32)name.size());
+    return name;
+}
+
+// A tree of two parts, trunk and crown, in plain colours. Its wood is the brown of the game's picture of it; the park's trees
+// are lighter the smaller they are
+struct Tree { const char* begins; const char* has; HdOnCrown on_crown; u32 wood; };
+constexpr Tree TREES[] = {
+    {"INF_TREE_APPLE", "", ON_CROWN_APPLES, 0xB57159}, {"INF_TREE_LEMON", "", ON_CROWN_LEMONS, 0xA86400},
+    {"INF_TREE_FLOWER", "", ON_CROWN_FLOWERS, 0xB07048}, {"INF_TREE_", "", ON_CROWN_NOTHING, 0xA86400},
+    {"FRN_TREELONG_", "LARGE", ON_CROWN_CAP, 0xB06818}, {"FRN_TREELONG_", "MEDIUM", ON_CROWN_CAP, 0xC88028}, {"FRN_TREELONG_", "", ON_CROWN_CAP, 0xE0A040},
+    {"FRN_TREE_ROUND", "LARGE", ON_CROWN_CAP, 0xB06818}, {"FRN_TREE_ROUND", "MEDIUM", ON_CROWN_CAP, 0xC88028}, {"FRN_TREE_ROUND", "", ON_CROWN_CAP, 0xE0A040}};
+// The others stand as their pictures have them, and burnt down leave a stump of this wood
+struct PicturedTree { const char* begins; u32 wood; };
+constexpr PicturedTree PICTURED_TREES[] = {{"FRN_TREE", 0xC88830}, {"FRN_FIRTREE", 0xC88830}, {"JAP_TREE", 0xA06800}, {"JAP_WILLOW", 0xA06800}};
+constexpr u32 TRUNK = 0;                       // which part of a tree that is; of what is left of it, the stump
+
+MeshStyle style_of(const std::string& name, u32 part, bool is_wrecked) {
+    const auto begins = [&](const char* with) { return name.rfind(with, 0) == 0; };
+    MeshStyle style;
+    style.is_of_the_map = true;
+    for (const Tree& tree : TREES) {
+        if (!begins(tree.begins) || name.find(tree.has) == std::string::npos) continue;
+        style.plain = is_wrecked ? LOOK_STUMP : part == TRUNK ? LOOK_TRUNK : LOOK_CROWN;
+        style.wood = tree.wood;
+        if (style.plain == LOOK_CROWN) style.on_crown = tree.on_crown;
+        return style;
+    }
+    for (const PicturedTree& tree : PICTURED_TREES) {
+        if (!is_wrecked || part != TRUNK || !begins(tree.begins)) continue;
+        style.plain = LOOK_STUMP;
+        style.wood = tree.wood;
+        return style;
+    }
+    if (begins("FRN_B_ROCK")) style.plain = LOOK_ROCK;
+    if (begins("FRN_SNOW_ROCK")) style.plain = LOOK_SNOW_ROCK;
+    return style;
+}
+
+// Which of the part's own axes stands upright; the wind bends it a little, that does not count. Above is less y
+std::array<float, 3> axis_up(const Place& place) {
+    const double (&down)[4] = place.m[1];
+    u32 most = 0;
+    for (u32 axis = 1; axis < 3; axis++) if (std::fabs(down[axis]) > std::fabs(down[most])) most = axis;
+    std::array<float, 3> up = {};
+    up[most] = down[most] > 0 ? -1.f : 1.f;
+    return up;
+}
+
 } // namespace
 
 std::vector<PlacedPart> scenery_of(const Scene& scene) {
@@ -67,6 +127,24 @@ std::vector<PlacedPart> scenery_of(const Scene& scene) {
         all.insert(all.end(), parts.begin(), parts.end());
     }
     return all;
+}
+
+void add_scenery(const Scene& scene, Drawing& drawing) {
+    for (const Thing& one : scene.things) {
+        if (one.kind != KIND_SCENERY) continue;
+        const std::string name = name_of(one.at);
+        const bool is_wrecked = scenery::flags(one.at) & scenery::WRECKED;
+        HdStanding instead;                    // the level's own model; of what is broken the game's stays
+        if (!is_wrecked && hd_scene_instead(name.c_str(), one.at, instead)) {
+            drawing.solid({one.at}, instead.place, hd_scene_solid(instead));
+            continue;
+        }
+        for (const PlacedPart& part : parts_of(one.at)) {
+            MeshStyle style = style_of(name, part.who.part, is_wrecked);
+            style.up = axis_up(part.place);
+            add_mesh(drawing, part, style);
+        }
+    }
 }
 
 } // namespace scene

@@ -903,7 +903,7 @@ struct SdlGpuRenderer : HwRenderer {
         const bool outline = d.own == HdCard::Draw::OWN_OUTLINE, paint = d.own == HdCard::Draw::OWN_PAINT;
         const Faces far_side = mirrored(seen) ? COUNTER_CLOCKWISE_FACES : CLOCKWISE_FACES;
         const Faces near_side = mirrored(seen) ? CLOCKWISE_FACES : COUNTER_CLOCKWISE_FACES;
-        const Faces faces = outline ? far_side : paint ? near_side : ALL_FACES;
+        const Faces faces = outline ? far_side : paint || d.own == HdCard::Draw::OWN_NEAR_FACES ? near_side : ALL_FACES;
         const Deep how = deep == DEPTH_TEST && d.deep && !paint ? DEPTH_BOTH : deep;
         SDL_GPUGraphicsPipeline* p = pipe((outline ? P_SOLID : P_TEXTURED) + per_sample, 0, RGBA8, MS, how, faces);
         if (!p || !target_view(rp, d.x0, d.y0, d.x1, d.y1, deep_from(d.deep), deep_to(d.deep, d.thing, how))) return;

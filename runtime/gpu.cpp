@@ -1,6 +1,7 @@
 // gpu.cpp - GPU command processor (GP0/GP1), VRAM transfers and display state.
 // Drawing is delegated to a Renderer (software reference or SDL GPU with upscaling).
 #include "psx.h"
+#include "scene_drawing.h"
 #include "snapshot.h"
 #include "hd_buddy.h"
 #include "hd_left.h"
@@ -926,6 +927,7 @@ void gpu_hd_back(const HdView& cam) {
     if (!cam.strip) s_deep = g_renderer->hd_view();
     hd_back_draw(cam, (float)s_offx, (float)s_offy, st);
     hd_scene_draw(cam, (float)s_offx, (float)s_offy, st);
+    if (cam.things) cam.things->show((float)s_offx, (float)s_offy, st);
     if (g_interp_on) interp_rec_back(cam, (float)s_offx, (float)s_offy, st);
 }
 

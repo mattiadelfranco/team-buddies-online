@@ -1499,6 +1499,16 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
     return n;
 }
 
+std::vector<std::vector<HdPoint>> hd_picture_shapes(int n) {
+    std::vector<std::vector<HdPoint>> shapes;
+    const auto whole = [](float colour) { return (u8)std::clamp(colour, 0.f, 255.f); };
+    for (const std::vector<Dot>& figure : s_pictures[(size_t)n].all) {
+        shapes.emplace_back();
+        for (const Dot& corner : figure) shapes.back().push_back({corner.p.x, corner.p.y, whole(corner.c.r), whole(corner.c.g), whole(corner.c.b)});
+    }
+    return shapes;
+}
+
 // the shapes within three points of the picture (texels, from its own corner)
 const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]) {
     static const HdPiece none;

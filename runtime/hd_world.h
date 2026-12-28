@@ -94,6 +94,7 @@ struct HdArmDot { float at[3], n[3], area; };
 const std::vector<HdArmDot>& hd_arm_dots(int which); // spread over all its faces, each for as much of them
 
 // hd_back.cpp: what lies beyond the map's rim, in place of the game's own
+namespace scene { class Drawing; }
 struct HdStanding { int model; scene::Place place; }; // one of the level's own HD models (hd_scene.h), and where
 struct HdView : SceneCamera {
     bool backdrop = false;                     // what lies beyond the rim is drawn by the port
@@ -101,7 +102,7 @@ struct HdView : SceneCamera {
     int cell[2] = {};
     u32 sky[81] = {};
     bool islands = false;                      // the story map's: its sky (hd_sky.cpp)
-    std::vector<HdStanding> standing;          // the level's own HD models, in place of objects the game draws in this view
+    std::shared_ptr<const scene::Drawing> things;   // what the port draws of it from the battle's memory (scene_things.h)
     bool strip = false;                        // only the bushes below the rim, where the game draws its strip: over the ground's far side
 };
 const int HD_BACK_COLUMNS = 10;                // the picture is read in 10 x 2 cells (the shader's, made for the button prompts)
@@ -175,6 +176,10 @@ bool hd_picture_scenery(int n);               // of the things on the maps: not 
 bool hd_picture_half(int n);
 void hd_picture_across(int n, int count, int* u, const int* v); // where in the picture a polygon's corners lie, across // it holds 128 x 128 texels, at half the size
 bool hd_picture_open(int n, int v);            // in this row it has nothing between its shapes, and lines of its own around them;
+// All it is made of, for who paints it whole (picture_sheet.h): shapes without dents, each over those before it, in texels of its
+// 64 x 64: a face's corner at texel t is at t * HD_PICTURE_TEXEL. One that hd_picture_half() names has twice as many a side
+constexpr float HD_PICTURE_TEXEL = 64 / 63.f;
+std::vector<std::vector<HdPoint>> hd_picture_shapes(int n);
 const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]); // its points lie as in a square whose corners 0, 1 and 2 are the face's
 void hd_model_light(const double (&world)[3][4], float (&light)[3]); // where the light comes from, for a camera that turns the world so
 void hd_model_camera(const HdView& c);                     // the view drawn from here on
