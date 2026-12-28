@@ -102,7 +102,7 @@ bool team_make_all(CPU* c) {
     constexpr u32 MADE = 1, OF_THE_BATTLE = 0xFFFF, VIEW_LINKS_BY_GAME = 5;
     if (c->r[4] != MADE || c->r[5] != OF_THE_BATTLE) return true;
     for (u32 number = 0; number < TEAM_PLACES; number++) call_game(c, ROUTINE_MAKE_TEAM, team_at(number));
-    for (u32 i = 0; i < (g_six ? MOST_TEAMS + 1 : VIEW_LINKS_BY_GAME); i++)
+    for (u32 i = 0; i < (g_six ? MOST_PLAYERS + 1 : VIEW_LINKS_BY_GAME); i++)
         for (const auto& word : {view_link::picture, view_link::camera, view_link::view}) word.set(view_link_at(i), 0);
     return true;
 }
