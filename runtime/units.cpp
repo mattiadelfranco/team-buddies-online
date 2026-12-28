@@ -9,6 +9,7 @@
 #include "psx.h"
 #include "region.h"
 #include "game_records.h"
+#include "units.h"
 
 namespace {
 
@@ -31,33 +32,8 @@ constexpr u32 FISHY_MOST_GRIP = 350;   // and on any other it slips
 constexpr s16 TOY_SPEED = 64, TOY_JET_PACK = 69, TOY_ROCKET_BOOTS = 70, TOY_PHREAK = 79, TOY_FISHY = 80, TOY_HEAVY_BOOTS = 81;
 
 // ---------------------------------------------------------------- the game's routines and tables used here
-const u32 SINE_AND_COSINE = ra(0x80014E9Cu);   // for each angle two 16-bit numbers, 4096 = 1
 const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);  // (x, z) -> the angle of that direction
 const u32 ROUTINE_GROUND_AT = ra(0x800AC6C4u); // (-> a place) -> the kind of ground there, with flags above it
-constexpr s32 ANGLE_MASK = 0xFFF, HALF_TURN = 2048;
-constexpr u32 STACK_FOR_CALL = 24;             // what a routine may use of its caller's stack, as the console's compiler left it
-
-u32 call_game(CPU* c, u32 routine, u32 first, u32 second = 0) {
-    c->r[4] = first;
-    c->r[5] = second;
-    c->r[29] -= STACK_FOR_CALL;
-    rt_call(c, routine);
-    c->r[29] += STACK_FOR_CALL;
-    return c->r[2];
-}
-
-// The console keeps the low 32 bits of a product, and some of these overflow on purpose or not: the same here.
-s32 product(s32 a, s32 b) { return (s32)((u32)a * (u32)b); }
-
-// ---------------------------------------------------------------- what the routines share
-// One step of a turn towards an angle the short way round, `most` at a time. Near enough it is the wanted angle.
-s32 turn_towards(s32 angle, s32 wanted, s32 most) {
-    const s32 difference = wanted - angle;
-    const s32 distance = difference < 0 ? -difference : difference;
-    if (distance <= most) return wanted;
-    const bool upwards = difference >= 0 ? difference < HALF_TURN : difference < -HALF_TURN;
-    return (angle + (upwards ? most : -most)) & ANGLE_MASK;
-}
 
 s32 steered_angle(CPU* c, u32 buddy) {
     const u32 angle = call_game(c, ROUTINE_ANGLE_OF, (u32)(s32)unit::walk_x(buddy), (u32)(s32)unit::walk_z(buddy));
@@ -67,9 +43,8 @@ s32 steered_angle(CPU* c, u32 buddy) {
 // A unit gets a push only the way it already moves, or from rest: one that still moves against the direction it is
 // steered in must brake first, which its step does.
 void set_push(u32 buddy) {
-    const u32 way = SINE_AND_COSINE + (unit::walk_angle(buddy) & ANGLE_MASK) * 4;
-    const s32 sine = (s16)mem_read16(way), cosine = (s16)mem_read16(way + 2);
-    const s32 along = product(unit::speed_x(buddy), sine) + product(unit::speed_z(buddy), cosine);
+    const Flat way = direction_at(unit::walk_angle(buddy));
+    const s32 along = dot({unit::speed_x(buddy), unit::speed_z(buddy)}, way);
     const bool against = (s32)((u32)along << 4) < 0;   // the game looks at the sign after this shift: great speeds overflow
     if (against) {
         unit::push.set(buddy, 0);
@@ -108,36 +83,24 @@ u32 speed_by_hands(u32 buddy) {
 
 }  // namespace
 
-// ---------------------------------------------------------------- the routines
-// ENG 800546F8 (unit) -> 1 if it carries a crate
-bool unit_carries(CPU* c) {
-    const u32 buddy = c->r[4];
-    c->r[2] = unit::carries(buddy) != 0;
-    return true;
-}
-
-// ENG 80054704 (unit) -> how fast it may run, before the ground has its say
-bool unit_top_speed(CPU* c) {
-    const u32 buddy = c->r[4];
+// ---------------------------------------------------------------- what the unit's step uses too (units.h)
+u32 top_speed_of(u32 buddy) {
     u32 speed = speed_by_hands(buddy);
     if (unit::buttons_held(buddy) & unit::WALK_SLOWLY) speed /= 2;
     const s16 toy = (s16)powerup_slot(buddy, TOY_SPEED, TOY_PHREAK);
     if (toy == TOY_SPEED) speed = (u16)(speed * 2);
     else if (toy == TOY_PHREAK) speed = (u16)(speed + speed / 2);
-    c->r[2] = powerup_speed(buddy, speed);
-    return true;
+    return powerup_speed(buddy, speed);
 }
 
-// ENG 800574C4 (unit): how the ground takes a unit that stands on it, and what its power-up makes of that
-bool unit_footing_on_ground(CPU* c) {
-    const u32 buddy = c->r[4];
+void find_footing_on_ground(CPU* c, u32 buddy) {
     const u32 kind = note_ground(c, buddy);
     const bool rocket_boots = (s16)powerup_slot(buddy, TOY_ROCKET_BOOTS) == TOY_ROCKET_BOOTS;
     take_footing(buddy, rocket_boots ? (u32)FOOTING_ROCKET_BOOTS : FOOTING_GROUND + kind);
 
     const u32 grip = unit::grip(buddy), top = unit::top_share(buddy);
     switch ((s16)powerup_slot(buddy, TOY_SPEED, TOY_FISHY, TOY_HEAVY_BOOTS)) {
-    case TOY_SPEED:          // twice as fast (unit_top_speed), so half the grip keeps it as nimble as before
+    case TOY_SPEED:          // twice as fast (top_speed_of), so half the grip keeps it as nimble as before
         unit::grip.set(buddy, grip / 2);
         break;
     case TOY_FISHY:
@@ -148,16 +111,41 @@ bool unit_footing_on_ground(CPU* c) {
         unit::top_share.set(buddy, top / 2);
         break;
     }
-    return true;
 }
 
-// ENG 800575D8 (unit): the same for a unit in the air
-bool unit_footing_in_air(CPU* c) {
-    const u32 buddy = c->r[4];
+void find_footing_in_air(CPU* c, u32 buddy) {
     note_ground(c, buddy);
     const s16 toy = (s16)powerup_slot(buddy, TOY_ROCKET_BOOTS, TOY_JET_PACK);
     const FootingRow row = toy == TOY_ROCKET_BOOTS ? FOOTING_ROCKET_BOOTS : toy == TOY_JET_PACK ? FOOTING_JET_PACK : FOOTING_AIR;
     take_footing(buddy, row);
+}
+
+// ---------------------------------------------------------------- the routines
+// ENG 800546F8 (unit) -> 1 if it carries a crate
+bool unit_carries(CPU* c) {
+    const u32 buddy = c->r[4];
+    c->r[2] = unit::carries(buddy) != 0;
+    return true;
+}
+
+// ENG 80054704 (unit) -> top_speed_of
+bool unit_top_speed(CPU* c) {
+    const u32 buddy = c->r[4];
+    c->r[2] = top_speed_of(buddy);
+    return true;
+}
+
+// ENG 800574C4 (unit)
+bool unit_footing_on_ground(CPU* c) {
+    const u32 buddy = c->r[4];
+    find_footing_on_ground(c, buddy);
+    return true;
+}
+
+// ENG 800575D8 (unit)
+bool unit_footing_in_air(CPU* c) {
+    const u32 buddy = c->r[4];
+    find_footing_in_air(c, buddy);
     return true;
 }
 
@@ -172,7 +160,7 @@ bool unit_no_push(CPU* c) {
 bool unit_jump(CPU* c) {
     const u32 buddy = c->r[4];
     const s32 jump = unit_type::jump(unit::type(buddy));
-    if (unit::state_flags(buddy) & unit::SLIDING) {   // the normal points down into the ground, hence the minus
+    if (unit::state_flags(buddy) & unit::SLIDING) {   // up is negative, a jump too: hence the minus
         unit::thrown_x.set(buddy, unit::thrown_x(buddy) - (u32)(product(unit::slope_x(buddy), jump) >> 6));
         unit::thrown_y.set(buddy, unit::thrown_y(buddy) - (u32)(product(unit::slope_y(buddy), jump) >> 8));
         unit::thrown_z.set(buddy, unit::thrown_z(buddy) - (u32)(product(unit::slope_z(buddy), jump) >> 6));
