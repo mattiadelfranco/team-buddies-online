@@ -509,6 +509,13 @@ REC_API void stop_shooting(CPU* c);
 REC_API void step_weapons(CPU* c);
 REC_API void step_sounds(CPU* c);
 REC_API void sound_of_turning(CPU* c);
+// vehicles_step.cpp
+REC_API u32 step(CPU* c);
+REC_API void blow_up(CPU* c);
+REC_API void set_length_to_one(CPU* c);
+REC_API void smoke(CPU* c);
+REC_API void is_hit(CPU* c);
+REC_API void sound_of_engine(CPU* c);
 }
 
 // OURS_TEAMS: a team's members, score and what the screen says of them

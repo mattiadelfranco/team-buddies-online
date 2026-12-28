@@ -80,6 +80,7 @@ enum ThingKind : u32 {                         // what it says it is (its own ro
 
 // A thing's body: its shape for collisions. `body::x(thing + thing::BODY)`
 namespace body {
+inline constexpr Field<u32> next{0};              // -> another body of the same thing, 0 none
 inline constexpr u32 POSITION = 4;                // where the position of its middle begins: these three
 inline constexpr Field<s16> x{4};
 inline constexpr Field<s16> y{6};
@@ -815,6 +816,7 @@ inline constexpr Field<u16> ammo{184};            // 100 in a new one; its weapo
 inline constexpr u32 SEAT_PLACES = 264;           // where the seats are in the world, a position for each
 inline u32 seat_place(u32 vehicle, u32 seat) { return vehicle + SEAT_PLACES + 8 * seat; }
 inline constexpr Field<u32> weapon_manned{188};   // -> the weapon someone sits at, 0 none
+inline constexpr Field<s32> warmth{168};          // in 64ths of a degree
 inline constexpr Field<u16> half_192{192};         // as a unit's, nothing is known to read it
 inline constexpr Field<u32> effect_flags{200};    // these too are as a unit's
 inline constexpr Field<u8> takes_nothing{204};
@@ -823,14 +825,16 @@ inline constexpr Fields<s16> body_turn{208, 9}, aim_tilt{228, 9};   // a vehicle
 inline constexpr Field<u32> word_248{248};
 inline constexpr Field<u32> facing_waves{256}, tilt_waves{260};     // a sine and a cosine each; a vehicle has none
 inline constexpr Fields<s16> stands_at{336, 3};   // the place its model is turned around
+inline constexpr Fields<s16> shaken{344, 3};      // how far from its place it is drawn: it shakes before it blows up
 inline constexpr Field<u32> number{352};          // which row of the game's table of vehicles
 inline constexpr u32 FLINGS_CRATES = 73;          // the number of the one that throws off a crate that comes down on it
 inline constexpr Field<u32> species{356};         // how it moves; TWO_WHEELS: its driver sits on it in full view
 inline constexpr u32 FOUR_WHEELS = 2, TWO_WHEELS = 3, TURRET = 8;
 inline constexpr Field<u32> off_map{360};         // not 0: beyond the edge of the map, 1 to 4 for the side; its riders do nothing then
+inline constexpr Field<s16> engine_effort{364};   // how hard its engine works, of 4096
 inline constexpr Field<u16> half_370{370}, half_372{372};   // of one that flies: how it leans
 inline constexpr Field<u32> engine_sound{376};    // the sound its engine makes, 0 none;
-inline constexpr Field<u16> engine_sound_which{384};   // and what tells that sound from a later one in the same place
+inline constexpr Field<u16> engine_pitch{384};    // and the pitch that sound began with
 inline constexpr Field<u32> turning_sound{380};   // the sound its gun makes as it turns, 0 none
 inline constexpr Field<u16> crates{386};          // how many crates it has picked up
 inline constexpr Fields<u32> crate_at{388, 8};    // -> each of them, the nearest first
@@ -867,6 +871,11 @@ inline constexpr u32 LEG_FRAMES = 924;            // of a walker: how each part 
 inline u32 leg_frame(u32 vehicle, u32 part) { return vehicle + LEG_FRAMES + 32 * part; }
 inline constexpr u32 LEG_PLACES = 1412;           // and three places on them in the world, a position each
 inline constexpr Field<u16> front_turned{1048};   // of one with four wheels: how far its front is turned from where it looks
+}
+// what only the story's boss, vehicle 81, has besides
+namespace boss {
+inline constexpr Field<u32> has_crew{932};        // 1 while units sit in it
+inline constexpr Field<u32> is_mended{936};       // 1 while it stands where it gets its life back
 }
 
 
@@ -1065,14 +1074,18 @@ inline constexpr u32 GUN_AT = 258;                // where in its model the gun 
 inline constexpr Field<s16> engine_sound{256};    // -1 none
 inline constexpr Field<u32> species{296};         // what sort of vehicle it is, 1 to 12: vehicle::TURRET is one
 inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
+inline constexpr Field<u32> sneaks{304};          // not 0: it can make itself invisible
 inline constexpr Field<u32> toy{308};             // -> the toy that gives it
 inline constexpr Field<s16> speed{312};           // a step
 inline constexpr Field<u16> life{330};
 inline constexpr Field<s16> weapon{374};          // the number of the weapon it comes with; another in it is its second
 inline constexpr Field<s16> second_weapon{376};   // and of that second one; -1 it has none
 inline constexpr Field<u16> ram_force{388};       // how hard it hits what it runs into: the life a unit loses
+inline constexpr Field<u16> blast_radius{390};    // how far the blast reaches when it blows up; that hits as hard as it rams
 inline constexpr Field<u16> most_crates{392};     // how many crates it can carry, 0 none
 inline constexpr Field<u16> friction{394};        // how much of its speed is left after a step on the ground, of 4096
+inline constexpr Field<u16> burns_from{396};      // so many degrees set it on fire
+inline constexpr Fields<s16> engine_pitch{398, 2}, engine_loudness{402, 2};   // of its sound: standing, and at its fastest
 }
 
 // ------------------------------------------------------------------ a shot
@@ -1234,7 +1247,8 @@ inline constexpr Field<u16> steps_left{190};
 
 // ------------------------------------------------------------------ a sound that is being played
 namespace played_sound {
-inline constexpr Field<u16> which{2};             // each new sound has another number, for its place in the list is used again
+inline constexpr Field<s16> voice{0};             // the voice of the sound chip it has
+inline constexpr Field<u16> pitch{2};             // how fast it is played, as that chip counts it
 inline constexpr Field<s16> loudness{10};
 }
 

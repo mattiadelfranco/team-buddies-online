@@ -60,10 +60,6 @@ constexpr s32 ONE = 4096;
 void set_straight(const Fields<s16>& matrix, u32 record) {
     for (u32 i = 0; i < 9; i++) matrix.set(record, i, i % 4 == 0 ? ONE : 0);
 }
-void clear_place(u32 at) {
-    mem_write32(at, 0);
-    mem_write32(at + 4, 0);
-}
 
 // ---- the parts of make()
 // what a vehicle has because the game keeps units and vehicles alike in part of their records
@@ -92,10 +88,10 @@ void begin_empty(u32 the_vehicle) {
 
 void stand_at(u32 the_vehicle, u32 place) {
     set_straight(vehicle::turn, the_vehicle);
-    clear_place(the_vehicle + vehicle::ANGLES);
+    clear_position(the_vehicle + vehicle::ANGLES);
     copy_place(the_vehicle + vehicle::POSITION, place);
     copy_place(the_vehicle + vehicle::LAST_PLACE, place);
-    clear_place(the_vehicle + vehicle::VELOCITY);
+    clear_position(the_vehicle + vehicle::VELOCITY);
     vehicle::facing_waves.set(the_vehicle, 0);
     vehicle::tilt_waves.set(the_vehicle, 0);
     vehicle::pace.set(the_vehicle, 0);
@@ -108,7 +104,7 @@ void start_engine(CPU* c, u32 the_vehicle) {
     const u32 sound = number < 0 ? 0 : call_game(c, ROUTINE_START_SOUND, (u32)number, the_vehicle + vehicle::POSITION, QUIET);
     vehicle::engine_sound.set(the_vehicle, sound);
     if (!sound) return;
-    vehicle::engine_sound_which.set(the_vehicle, played_sound::which(sound));
+    vehicle::engine_pitch.set(the_vehicle, played_sound::pitch(sound));
     played_sound::loudness.set(sound, 0);
 }
 

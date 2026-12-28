@@ -27,12 +27,19 @@ enum Method : u32 {
     USES_AMMO = 11,
     HIDDEN_FROM = 12,                            // (a unit, whether only its own looks count)
     STEP = 13,                                   // -> 0: it is no more
+    HARM_OF_SHOT = 13,                           // a shot's, in the same place: how much life it takes
     SOUND_OF_ENGINE = 15,
     SHOT_PUSHES = 17,                            // its own shot pushes it back
     BEFORE_STEPS = 18                            // the step before all of them take one
 };
 inline u32 call_method(CPU* c, u32 one, Method method, u32 a1 = 0, u32 a2 = 0) {
     return shots::call_method(c, thing::routines(one), (shots::Method)method, one, a1, a2);
+}
+
+// a position, a velocity: the two bytes after its three numbers go with them, as the game clears one
+inline void clear_position(u32 at) {
+    mem_write32(at, 0);
+    mem_write32(at + 4, 0);
 }
 
 inline u32 record_of(u32 place) { return mem_read32(RECORDS_AT) + place * vehicle::SIZE; }
@@ -48,6 +55,10 @@ template <class Do> void each(Do&& what) {
 
 const u32 BATTLE_CLOCK = ra(0x800C048Cu);        // in steps
 const u32 EFFECTS_VOLUME = ra(0x8004CF56u);      // s16, of 4096: how loud the settings want sounds
+
+const u32 TEXTS_AT = ra(0x80046B14u);            // -> the level's texts, the address of each
+const u32 HINT = ra(0x800C0498u), HINT_SINCE = ra(0x800C045Cu);   // the text at the foot of the screen, and the battle's step it came in
+inline u32 text_of_level(u32 which) { return mem_read32(mem_read32(TEXTS_AT) + which); }
 
 // ---- the game's routines that more than one file calls
 const u32 ROUTINE_STOP_SOUND = ra(0x8003E4B4u);

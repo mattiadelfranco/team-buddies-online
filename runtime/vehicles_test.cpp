@@ -347,6 +347,115 @@ void vehicle_that_sounds(RoutineCase& test) {
     if (test.chance(30)) set(test, vehicle::engine_sound, one, 0);
 }
 
+// ---- what is the same in every step, hits, and its end
+void any_life(RoutineCase& test, u32 one) {
+    constexpr u32 LIFE = 100;
+    set(test, vehicle::life, one, LIFE);
+    test.set16(thing::hurt.at(one), test.pick({LIFE, LIFE - 5, LIFE - 20, LIFE - 40, 0u}));
+}
+void any_driver(RoutineCase& test, u32 one) {
+    const u32 driver = test.chance(80) ? any_unit(test) : 0;
+    set(test, vehicle::driver, one, driver);
+    if (test.chance(40)) set(test, vehicle_type::sneaks, vehicle::type(one), 1);
+    if (test.chance(30)) set(test, vehicle::effect_flags, one, unit::OUT_OF_SIGHT);
+    set(test, vehicle::unseen_steps, one, test.pick({0u, 118u, 119u, 120u, 200u}));
+    if (!driver) return;
+    set(test, unit_type::sneaks, unit::type(driver), test.random(2));
+    if (test.chance(50)) set(test, unit::effect_flags, driver, unit::OUT_OF_SIGHT);
+}
+// One zone of the match's rules, over the whole map
+void a_zone_everywhere(RoutineCase& test) {
+    const u32 SENSORS = mem_read32(ra(0x8011A37Cu)), COUNT = ra(0x801197BCu);
+    constexpr u32 KIND = 84, AREAS = 10, FIRST_AREA = 24, STATE = 20;
+    if (!SENSORS || !(u16)mem_read32(COUNT)) return;
+    test.set32(SENSORS + KIND, 1 + test.random(9));
+    test.set16(SENSORS + AREAS, 1);
+    test.set16(SENSORS + STATE, 1);
+    for (u32 i = 0; i < 4; i++) test.set16(SENSORS + FIRST_AREA + 2 * i, i < 2 ? (u32)-1000 : 1000);
+}
+void vehicle_in_its_step(RoutineCase& test) {
+    const u32 one = a_vehicle_of_battle(test);
+    if (!one) return;
+    if (test.chance(40)) a_zone_everywhere(test);
+    any_life(test, one);
+    any_driver(test, one);
+    test.set32(vehicle::warmth.at(one), (u32)test.random_between(-5000, 9000));
+    if (test.chance(30)) set(test, vehicle_type::burns_from, vehicle::type(one), test.random(100));
+    set(test, vehicle::flags, one, test.pick({0u, 0u, (u32)vehicle::SHOOTS, (u32)vehicle::TIMED}));
+    set(test, vehicle::time_left, one, 1 + test.random(3));
+    if (test.chance(15)) set(test, vehicle::effect_flags, one, unit::TELEPORTS);
+    if (test.chance(20)) set(test, vehicle::number, one, vehicles_ours::BOSS);
+}
+void vehicle_to_blow_up(RoutineCase& test) {
+    const u32 SETUP = ra(0x8004B394u), one = a_vehicle_of_battle(test);
+    if (!one) return;
+    for (const u32 rider : ai_test::units_in_battle())
+        if (test.chance(30)) {
+            const u32 seat = test.random(vehicle::MOST_SEATS);
+            test.set32(vehicle::seats.at(one, seat), rider);
+            set(test, unit::vehicle, rider, one);
+        }
+    if (test.chance(70)) set(test, vehicle::number, one, test.pick({74u, 79u, 81u, 82u}));
+    if (test.chance(50)) set(test, setup::map, SETUP, 28);
+    test.set32(ra(0x800BCAD0u), any_crate(test));          // anything with room for what is written there
+    if (test.chance(20)) set(test, vehicle::off_map, one, 1);
+    if (test.chance(50)) set(test, vehicle_type::blast_radius, vehicle::type(one), test.random(3000));
+}
+void direction_of_words(RoutineCase& test) {
+    const u32 at = last_place() + vehicle::SIZE - 12;
+    const s32 most = test.pick({3, 5000, 40000});
+    for (u32 i = 0; i < 3; i++) test.set32(at + 4 * i, test.chance(20) ? 0 : (u32)test.random_between(-most, most));
+    test.argument(0, any_vehicle(test));
+    test.argument(1, at);
+}
+void vehicle_that_smokes(RoutineCase& test) {
+    const u32 one = a_vehicle_of_battle(test);
+    if (!one) return;
+    any_life(test, one);
+    if (test.chance(20)) test.set16(vehicle_type::box.at(vehicle::type(one), 0), 0);
+    if (test.chance(20)) set(test, vehicle_type::length, vehicle::type(one), 0);
+}
+// A shot that nobody fired in this battle, in the last place of the list of shots
+u32 made_up_shot(RoutineCase& test, u32 who_fired) {
+    const u32 RECORDS = mem_read32(ra(0x8011A690u)), SHOTS_ROUTINES = ra(0x800C7F44u), TEMPERATURE = ra(0x800B57C8u);
+    const u32 the_shot = RECORDS + (shots_most() - 1) * shot::SIZE, type = the_shot - shot::SIZE;
+    for (u32 at = type; at < the_shot + shot::SIZE; at += 4) test.set32(at, 0);
+    set(test, shot::routines, the_shot, SHOTS_ROUTINES);
+    set(test, shot::owner, the_shot, who_fired);
+    set(test, shot::type, the_shot, type);
+    set(test, shot_type::number, type, test.pick({1u, 71u, 72u, 75u, 76u}));
+    test.set16(type + shot_type::damage.offset, test.pick({0u, 20u, 49u, 50u, 120u}));
+    set(test, shot_type::temperature, type, test.chance(40) ? mem_read32(TEMPERATURE) : (u32)test.random_between(-200, 300));
+    return the_shot;
+}
+u32 any_ball(RoutineCase& test) {
+    const u32 crate = any_crate(test);
+    if (crate && test.chance(70)) set(test, crate::flags, crate, crate::BALL);
+    return crate;
+}
+void vehicle_and_what_hits(RoutineCase& test) {
+    const u32 SETUP = ra(0x8004B394u), one = a_vehicle_of_battle(test);
+    if (!one) return;
+    const u32 other = any_vehicle(test), walker = any_unit(test);
+    any_driver(test, one);
+    any_riders(test, one);
+    set(test, vehicle::ramming, other, test.random(3));
+    if (walker) set(test, mind::hurt_at, walker + unit::MIND, mem_read32(ra(0x800C0490u)) - test.random(2000));
+    if (test.chance(60)) set(test, vehicle::number, one, test.pick({8u, 74u, 80u, 81u, 81u, 81u}));
+    if (test.chance(40)) set(test, setup::map, SETUP, 4);
+    set(test, boss::has_crew, one, test.chance(70));
+    set(test, boss::is_mended, one, test.chance(30));
+    if (walker) test.set32(vehicles_ours::BOSS_WEAPON_AT, unit::in_hand(walker));
+    const u32 shot = made_up_shot(test, test.chance(90) ? walker : one), ball = any_ball(test);
+    test.argument(1, test.pick({shot, shot, shot, other, ball ? ball : other, walker ? walker : other}));
+}
+void vehicle_with_engine(RoutineCase& test) {
+    const u32 one = a_vehicle_of_battle(test);
+    if (!one) return;
+    set(test, vehicle::engine_effort, one, (u32)test.random_between(-4096, 4096));
+    if (test.chance(20)) set(test, vehicle::engine_sound, one, 0);
+}
+
 const RoutineTests tests(OURS_VEHICLES, {
     {"create", ra(0x800F23F4u), ANSWERS, vehicle_to_create},
     {"take_place", ra(0x800F2768u), ANSWERS, any_count},
@@ -379,6 +488,12 @@ const RoutineTests tests(OURS_VEHICLES, {
     {"step_weapons", ra(0x800F4E28u), NO_ANSWER, vehicle_to_shoot},
     {"step_sounds", ra(0x800F5880u), NO_ANSWER, vehicle_that_sounds},
     {"sound_of_turning", ra(0x800F59E4u), NO_ANSWER, vehicle_that_sounds},
+    {"step", ra(0x800F31C8u), ANSWERS, vehicle_in_its_step},
+    {"blow_up", ra(0x800F3440u), NO_ANSWER, vehicle_to_blow_up},
+    {"set_length_to_one", ra(0x800F3854u), NO_ANSWER, direction_of_words},
+    {"smoke", ra(0x800F50ECu), NO_ANSWER, vehicle_that_smokes},
+    {"is_hit", ra(0x800F5288u), NO_ANSWER, vehicle_and_what_hits},
+    {"sound_of_engine", ra(0x800F5908u), NO_ANSWER, vehicle_with_engine},
 });
 
 }
