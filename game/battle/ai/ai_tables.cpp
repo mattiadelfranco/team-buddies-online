@@ -37,6 +37,8 @@ constexpr u32 HALF_BYTES = 2, WORD_BYTES = 4;
 bool is_debug_file(CPU* c, u32 file) { return call(c, routine::COMPARE_TEXTS, file, DEBUG_FILE) == 0; }
 
 // ------------------------------------------------------------------ the states
+constexpr u32 TYPES_OF_MIND = 62;
+
 // The three lists of a state, one after the other: the order, the sense and the next state of each of its ways.
 // -> what comes after them in the file
 u32 fill_ways(u32 of_state, u32 way, u32 count, u32 lists) {
@@ -259,6 +261,14 @@ void load_orders(CPU* c, u32 file) {
 
 // ------------------------------------------------------------------ in the place of the game's routines
 using namespace ai;
+
+// GAME 800C8444 (): a battle is loaded, no type of mind has its states yet
+void ai_forget_states(CPU*) {
+    for (u32 type = 0; type < TYPES_OF_MIND; type++) {
+        mem_write16(STATE_COUNTS + HALF_BYTES * type, 0);
+        mem_write32(STATE_TABLES + WORD_BYTES * type, 0);
+    }
+}
 
 // GAME 800C84D8 (an ATTITUDE file, the type of mind it is for)
 void ai_load_states(CPU* c) { load_states(c, c->r[4], c->r[5]); }

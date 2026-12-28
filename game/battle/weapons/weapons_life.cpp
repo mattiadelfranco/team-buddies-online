@@ -120,6 +120,9 @@ u32 number(CPU* c) {
     return number_of(c->r[4]);
 }
 
+// GAME 80105C78 (KIND). out: what sort of record it is
+u32 tell_kind(CPU*) { return KIND_WEAPON; }
+
 // GAME 80105C48: how fast its shots leave. in: the weapon. out: the speed
 u32 shot_speed(CPU* c) {
     return weapon_type::shot_speed(weapon::type(c->r[4]));

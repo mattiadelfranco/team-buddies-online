@@ -84,11 +84,17 @@ void settings_of_the_levels(RoutineCase& test) {
     test.argument(1, file);
 }
 
+void a_world(RoutineCase& test) {
+    test.set32(setup::tutorial.at(MATCH_SETUP), test.random(2));
+    test.argument(0, test.random(9));
+}
+
 const RoutineTests tests(OURS_BATTLE, {
     {"level_lay_out", ra(0x800702F4u), NO_ANSWER, settings_of_the_levels},
     {"crate_zone_rows_read", ra(0x8007057Cu), NO_ANSWER, zones_of_a_map},
     {"level_hidden_toys_read", ra(0x800713B4u), NO_ANSWER, a_row_with_toys},
     {"level_places_choose", ra(0x800717A0u), NO_ANSWER, some_places},
+    {"level_backdrop_begin", ra(0x80097090u), NO_ANSWER, a_world},
 });
 
 }  // namespace

@@ -252,6 +252,7 @@ const RoutineTests tests(OURS_WEAPONS, {
     {"set_owner", ra(0x80105C20u), NO_ANSWER, weapon_and_owner},
     {"number", ra(0x80105BA4u), ANSWERS, a_weapon},
     {"shot_speed", ra(0x80105C48u), ANSWERS, a_weapon},
+    {"tell_kind", ra(0x80105C78u), ANSWERS, a_weapon},
     {"become", ra(0x80104A7Cu), ANSWERS, weapon_that_becomes},
     {"find_barrels", ra(0x80105DE4u), NO_ANSWER, weapon_with_parts},
     {"find_barrels_of_boss", ra(0x80105C88u), NO_ANSWER, weapon_with_parts},

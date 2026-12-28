@@ -112,6 +112,8 @@ void file_of_senses_of_time(RoutineCase& test) {
     test.argument(1, test.random(SETS));
 }
 
+void nothing_given(RoutineCase&) {}
+
 void sense_and_question(RoutineCase& test) {
     const u32 SOME_SENSES = 800;
     test.argument(0, mem_read32(SENSES) + sense::SIZE * test.random(SOME_SENSES));
@@ -223,6 +225,7 @@ void team_and_unit(RoutineCase& test) {
 }
 
 const RoutineTests tests(OURS_AI, {
+    {"forget_states", ra(0x800C8444u), NO_ANSWER, nothing_given},
     {"load_states", ra(0x800C84D8u), NO_ANSWER, file_of_states},
     {"load_senses", ra(0x800C868Cu), NO_ANSWER, file_of_senses},
     {"load_senses_of_time", ra(0x800C88FCu), ANSWERS, file_of_senses_of_time},

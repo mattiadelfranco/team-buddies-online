@@ -126,7 +126,7 @@ void clear_the_rest(u32 buddy) {
     unit::tunnel.set(buddy, 0);
     ground_end::shape.set(buddy + unit::FOLLOWS, 0);
     ground_end::direction.set(buddy + unit::FOLLOWS, 0);
-    unit::word_884.set(buddy, 0);
+    unit::bubble.set(buddy, 0);
 }
 
 // What only a Buddy has: an animal's record goes on in its own way

@@ -160,6 +160,7 @@ REC_API u32 make_unused(CPU* c);
 REC_API void end(CPU* c);
 REC_API u32 tell_kind(CPU* c);
 REC_API u32 tell_sort(CPU* c);
+REC_API u32 is_no_blow(CPU* c);
 REC_API u32 launch(CPU* c);
 REC_API void forget(CPU* c);
 REC_API void leave_battle(CPU* c);
@@ -595,6 +596,7 @@ REC_API u32 ai_others_take_item_act(CPU* c);
 REC_API u32 ai_others_take_vehicle_act(CPU* c);
 REC_API u32 ai_others_take_163_act(CPU* c);
 REC_API u32 ai_others_take_thing_248_act(CPU* c);
+REC_API void ai_forget_states(CPU* c);
 REC_API void ai_load_states(CPU* c);
 REC_API void ai_load_senses(CPU* c);
 REC_API u32 ai_load_senses_of_time(CPU* c);
@@ -646,6 +648,7 @@ REC_API u32 ai_plane_is_done(CPU* c);
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
 // (recomp/weapons.inc, game/battle/weapons/weapons_*.cpp)
 namespace weapons {
+REC_API u32 tell_kind(CPU* c);
 REC_API u32 take_place(CPU* c);
 REC_API void give_place_back(CPU* c);
 REC_API u32 make_unused(CPU* c);
@@ -693,6 +696,9 @@ REC_API u32 taken_seats(CPU* c);
 REC_API u32 empty_seats(CPU* c);
 REC_API u32 hidden_from(CPU* c);
 REC_API u32 friction(CPU* c);
+REC_API u32 tell_kind(CPU* c);
+REC_API u32 tell_sort(CPU* c);
+REC_API void does_nothing(CPU* c);
 // vehicles_seats.cpp
 REC_API void seat_taken(CPU* c);
 REC_API void seat_left(CPU* c);
@@ -725,6 +731,7 @@ REC_API u32 nearest_enemy(CPU* c);
 REC_API u32 step_turret(CPU* c);
 REC_API void steer_turret(CPU* c);
 // vehicles_wheels.cpp
+REC_API void before_steps(CPU* c);
 REC_API u32 make_moving(CPU* c);
 REC_API void end_moving(CPU* c);
 REC_API u32 step_moving(CPU* c);
@@ -905,10 +912,11 @@ REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
 REC_API bool battle_ball_in_goal(CPU* c);
 
 REC_API void words_make_ready(CPU* c);       // battle_load.cpp
-REC_API void level_lay_out(CPU* c);          // level_layout.cpp, and the next three
+REC_API void level_lay_out(CPU* c);          // level_layout.cpp, and the next four
 REC_API void crate_zone_rows_read(CPU* c);
 REC_API void level_hidden_toys_read(CPU* c);
 REC_API void level_places_choose(CPU* c);
+REC_API void level_backdrop_begin(CPU* c);
 
 namespace items {                            // battle_items.cpp
 REC_API void prepare(CPU* c);
@@ -1039,6 +1047,7 @@ REC_API void measure_blocks(CPU* c);
 REC_API void fold_squares(CPU* c);
 REC_API void direct_squares(CPU* c);
 REC_API void light_corners(CPU* c);
+REC_API u32 area_between(CPU* c);
 }
 
 // OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, game/battle/tutorial/tutorial_*.cpp)
@@ -1067,6 +1076,7 @@ REC_API void stop_steam_sounds(CPU* c);
 REC_API void begin_steam_sounds(CPU* c);
 // effects_steam.cpp
 REC_API void step_source(CPU* c);
+REC_API u32 read_source(CPU* c);
 REC_API void begin_steam_sound(CPU* c);
 REC_API void stop_steam_sound(CPU* c);
 // effects_kinds.cpp
@@ -1242,6 +1252,18 @@ REC_API void bones_make_ready(CPU* c);
 REC_API u32 bones_new(CPU* c);
 REC_API void bones_end(CPU* c);
 REC_API void bones_begin_program(CPU* c);
+// lists_program.cpp
+REC_API void sectors_begin_program(CPU* c);
+REC_API void rounds_begin_program(CPU* c);
+REC_API void teams_begin_program(CPU* c);
+REC_API void units_begin_program(CPU* c);
+REC_API void crates_begin_program(CPU* c);
+REC_API void pads_begin_program(CPU* c);
+REC_API void special_crates_begin_program(CPU* c);
+REC_API void conditions_begin_program(CPU* c);
+REC_API void sensors_begin_program(CPU* c);
+REC_API void rules_begin_program(CPU* c);
+REC_API void endings_begin_program(CPU* c);
 }
 
 // OURS_SPECIES: the units that are more than a plain Buddy: some of the Buddies, and the animals
@@ -1353,6 +1375,9 @@ REC_API u32 begin_star_round_head(CPU* c);
 REC_API u32 step_star_round_head(CPU* c);
 REC_API u32 begin_seat_mark(CPU* c);
 REC_API u32 step_seat_mark(CPU* c);
+REC_API u32 begin_over_head(CPU* c);
+REC_API void end_over_head(CPU* c);
+REC_API u32 step_over_head(CPU* c);
 REC_API u32 step_rising_mark(CPU* c);
 REC_API u32 make_glow(CPU* c);
 REC_API u32 step_glow(CPU* c);
@@ -1571,7 +1596,8 @@ const u32 SCRIPT_HAS_PARTS = PART_AFTER + 3 * SCRIPT_RECORDS_MOST * 2;     // u3
 const u32 FIRST_PART = SCRIPT_HAS_PARTS + 4;         // u32 for each kind: the number of its first part ...
 const u32 PART_COUNT = FIRST_PART + 3 * 4;           // ... and how many follow. After them come the records the game adds
 REC_API u32 script_loaded(u32 level_header);
-REC_API void mode_zones_at(CPU* c);
+REC_API u32 mode_zones_at(CPU* c);
+REC_API u32 mode_sensor_takes_type(CPU* c);
 REC_API u32 counted_unit_place(u32 some_sensor, u32 offset);   // where a sensor keeps a unit it counted (mode_rules.cpp)
 REC_API void mode_team_alone(CPU* c);
 

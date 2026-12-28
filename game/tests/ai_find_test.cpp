@@ -242,7 +242,7 @@ void goal_with_a_mark(RoutineCase& test) {
     const u32 one = any_goal(test);
     if (test.skipped() || !goal::order_row(one)) return test.skip();
     set(test, order_row::time, goal::order_row(one), test.random(SIGNS));
-    set(test, unit::word_884, mind::unit(goal::mind(one)), test.chance(20));
+    set(test, unit::bubble, mind::unit(goal::mind(one)), test.chance(20));
 }
 
 // ------------------------------------------------------------------ all of them

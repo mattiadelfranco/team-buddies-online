@@ -41,6 +41,44 @@ void light_the_map(CPU* c) {
     call_game(c, ROUTINE_LIGHT_GROUND);
 }
 
+// ---------------------------------------------------------------- the colours behind the map
+const u32 BACKDROP = ra(0x800C00E8u);                // nine rows of nine: blue, green and red, a byte each, from the third
+const u32 ROUTINE_SQUARE_ROOT = ra(0x80023180u);
+constexpr u32 SIDE = 9;
+constexpr u32 BLUE = 0xFF0000, WHITE = 0xFFFFFF;     // blue is the third byte
+
+// The colour of the horizon in each world; between them the backdrop goes from blue through white
+u32 horizon_of(u32 world) {
+    switch (world) {
+    case 0: return 0x5BFF67;
+    case 2: return 0x07B3FF;
+    case 4: return 0xFF80FF;
+    case 6: return 0x00A600;
+    default: return 0;
+    }
+}
+
+// `share` parts of `whole` on the way from a colour to another. The game adds the first one once more, which from blue and from white
+// makes it darker by one: kept
+u32 between(u32 from, u32 to, s32 share, s32 whole) {
+    u32 colour = 0;
+    for (u32 shift = 0; shift < 24; shift += 8) {
+        const s32 first = from >> shift & 0xFF, last = to >> shift & 0xFF;
+        colour |= (u32)((first + (last - first) * share / whole) & 0xFF) << shift;
+    }
+    return (colour + from) & 0xFFFFFF;
+}
+
+// It bulges: the middle columns get to the horizon's colour higher up than those at the sides
+u32 colour_at(CPU* c, u32 world, s32 column, s32 row) {
+    constexpr s32 COLUMN_WIDTH = 80, MIDDLE = 320, RADIUS = 420, ROW_HEIGHT = 32, WHITE_AT = 100, HORIZON_AT = 256;
+    const s32 aside = column * COLUMN_WIDTH - MIDDLE;
+    const s32 bulge = (s32)call_game(c, ROUTINE_SQUARE_ROOT, (u32)(RADIUS * RADIUS - aside * aside));
+    const s32 down = row * ROW_HEIGHT * bulge / RADIUS;
+    if (down < WHITE_AT) return between(BLUE, WHITE, down, WHITE_AT);
+    return between(WHITE, horizon_of(world), down - WHITE_AT, HORIZON_AT - WHITE_AT);
+}
+
 // ---------------------------------------------------------------- the temperatures
 // How much each degree below the limit counts, so that a hundred below zero count for the whole, 4096
 s32 cold_scale(s32 limit) {
@@ -125,6 +163,19 @@ void level_lay_out(CPU* c) {
     call_game(c, ROUTINE_FILL_SCENERY);
     call_game(c, ROUTINE_CHOOSE_PLACES);
     call_game(c, ROUTINE_BEGIN_BACKDROP, map >> WORLD_SHIFT);
+}
+
+// ENG 80097090 (the world): the colours behind the map. The tutorial, which is in no world, has any
+void level_backdrop_begin(CPU* c) {
+    const u32 world = c->r[4];
+    const bool any_colours = setup::tutorial(MATCH_SETUP) != 0;
+    for (u32 column = 0; column < SIDE; column++)
+        for (u32 row = 0; row < SIDE; row++) {
+            const u32 number = row * SIDE + column;
+            // the numbers are in a colour's fourth byte, which nothing is known to read
+            const u32 colour = any_colours ? number << 24 | (call_game(c, ROUTINE_RANDOM) & 0xFFFFFF) : colour_at(c, world, (s32)column, (s32)row);
+            mem_write32(BACKDROP + number * 4, colour);
+        }
 }
 
 // ENG 8007057C (how many zones the settings have for the map, the first one's row, -> all the rows). A battle of five or six

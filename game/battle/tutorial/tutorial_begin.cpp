@@ -64,7 +64,7 @@ void clear_map(CPU* c) {
 void forget_order(u32 a_team) {
     const u32 mark = team::order_mark(a_team);
     if (!mark) return;
-    order_mark::team.set(mark, 0);
+    over_head_mark::team.set(mark, 0);
     team::order_mark.set(a_team, 0);
 }
 
