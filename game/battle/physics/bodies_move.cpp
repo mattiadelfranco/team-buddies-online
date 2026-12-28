@@ -1,6 +1,7 @@
 // bodies_move.cpp - the rewrite, family OURS_BODIES (bodies.h): a body that slides over the ground, flies and falls; how far
 // it went; whether two touch; and a unit that something heavy runs over.
 #include "bodies.h"
+#include "game/battle/maths/calculations.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -157,8 +158,7 @@ void run_over(CPU* c) {
     case SUPERBUDDY: case OTHER_SUPERBUDDY: case CYBORG: case OTHER_CYBORG: return;
     }
     const u32 its_body = roller + thing::BODY, buddy_body = buddy + unit::BODY;
-    const Direction way = direction_at(call_game(c, ROUTINE_ANGLE_OF, (u32)(body::x(its_body) - body::x(buddy_body)),
-                                                 (u32)(body::z(its_body) - body::z(buddy_body))));      // from the unit to it
+    const Direction way = direction_at(maths::angle_of(body::x(its_body) - body::x(buddy_body), body::z(its_body) - body::z(buddy_body)));      // from the unit to it
     const auto along_way = [&](s32 x, s32 z) { return x * way.x + z * way.z; };
     const s32 speed_x = thing::speed(roller, 0), speed_z = thing::speed(roller, 2);
     const s32 towards_buddy = -along_way(speed_x, speed_z) >> 12;

@@ -8,6 +8,7 @@
 // The port's changes to the game's own routines that are part of these: maps larger than the game's (map_size.inc), and
 // on a custom level's pads of 3 x 3 squares, piles three squares wide, which a crate can come down on (big_pad.cpp).
 #include "crates.h"
+#include "game/battle/maths/calculations.h"
 #include "game/battle/physics/physics.h"
 #include "game/console/psx.h"
 #include "game/hd/scene/scene_dust.h"
@@ -36,7 +37,6 @@ const u32 ENG_THING_MOVES = ra(0x80075AC8u);      // (thing): its step by its ow
 const u32 ENG_ON_SQUARE = ra(0x80075994u);        // (thing, 0): notes which square of ground it is on now
 const u32 ENG_LAUNCH_ENDS = ra(0x80076970u);      // (thing): it is on its feet again after unit::LAUNCHED
 const u32 ENG_GROUND_HEIGHT = ra(0x800A91BCu);    // (a place): the ground's height there
-const u32 ENG_ANGLE_OF = ra(0x80022E5Cu);         // (along x, along z): the angle of that direction
 const u32 ENG_THINGS_MET = ra(0x8006CA58u);       // (kinds, body, where to write them): the things it touches: how many
 const u32 ENG_THINGS_AT = ra(0x8006DAACu);        // (kinds, place, where to write them, which not)
 const u32 ENG_BODY_MEETS = ra(0x8006D21Cu);       // (kinds, body, two rooms to work in, 3): what is in its way, 0 none
@@ -46,8 +46,6 @@ const u32 ENG_BODY_TURN = ra(0x80081318u);        // (body, angles)
 const u32 ENG_BODY_OFFSET = ra(0x8007E978u);      // (body, vector): body::OFFSET
 const u32 ENG_EFFECT_AT = ra(0x80084868u);        // (which, place, 0)
 const u32 EFFECT_LOOSE_CRATE_OPENS = 13;
-const u32 EXE_INVERSE_ROOT = ra(0x80022BACu);     // (number, where to write a factor, and a shift): 4096 / its square root
-const u32 EXE_ROOT = ra(0x80023180u);             // (number): its square root
 const u32 GAME_PLACE_AMONG_CRATES = ra(0x800F57C4u);   // (vehicle, crate): which of the crates it has taken along, -1 none
 const u32 SYS_SOUND = ra(0x800402E0u);            // (sound, place, loudness)
 const u32 SOUND_BOUNCES = 4;
@@ -137,25 +135,20 @@ s16 drawn_speed(s16 speed, s32 too_far, s32 direction) {
 }
 
 // The crate is drawn towards what is ahead of it in the row, to stay as far from it as crates in a row are.
-void draw_along(CPU* c, u32 crate, Vector ahead) {
+void draw_along(u32 crate, Vector ahead) {
     const s32 distance_in_row = 300;
     const s16 x = (s16)(crate::x(crate) - ahead.x);
     const s16 y = (s16)(crate::y(crate) - ahead.y);
     const s16 z = (s16)(crate::z(crate) - ahead.z);
     // z before x and the sign turned round: the angle from x on, not from z on, since its side goes ahead, not its front
-    crate::facing.set(crate, (s16)-(s32)call_game(c, ENG_ANGLE_OF, (u32)(s32)z, (u32)(s32)x));
+    crate::facing.set(crate, (s16)-maths::angle_of(z, x));
 
-    const StackRoom stack(c, 32);
-    const u32 factor_at = stack.at(16);
-    const u32 shift_at = stack.at(20);
     const u32 distance_squared = (u32)(x * x) + (u32)(y * y) + (u32)(z * z);
-    call_game(c, EXE_INVERSE_ROOT, distance_squared, factor_at, shift_at);
-    const s32 factor = (s32)mem_read32(factor_at);
-    const u32 shift = mem_read32(shift_at) % 32;
-    const s32 too_far = (s16)(call_game(c, EXE_ROOT, distance_squared) - distance_in_row);
-    crate::speed_x.set(crate, drawn_speed(crate::speed_x(crate), too_far, product(x, factor) >> shift));
-    crate::speed_y.set(crate, drawn_speed(crate::speed_y(crate), too_far, product(y, factor) >> shift));
-    crate::speed_z.set(crate, drawn_speed(crate::speed_z(crate), too_far, product(z, factor) >> shift));
+    const maths::InverseRoot to_direction = maths::inverse_root(distance_squared);
+    const s32 too_far = (s16)(maths::square_root(distance_squared) - distance_in_row);
+    crate::speed_x.set(crate, drawn_speed(crate::speed_x(crate), too_far, to_direction.of(x)));
+    crate::speed_y.set(crate, drawn_speed(crate::speed_y(crate), too_far, to_direction.of(y)));
+    crate::speed_z.set(crate, drawn_speed(crate::speed_z(crate), too_far, to_direction.of(z)));
     crate::x.set(crate, (s16)(crate::x(crate) + crate::speed_x(crate)));
     crate::y.set(crate, (s16)(crate::y(crate) + crate::speed_y(crate)));
     crate::z.set(crate, (s16)(crate::z(crate) + crate::speed_z(crate)));
@@ -187,7 +180,7 @@ void stop_at(CPU* c, u32 crate, u32 other) {
     const u32 other_body = other + crate::BODY;
     const s32 way_x = body::x(body) - body::x(other_body);
     const s32 way_z = body::z(body) - body::z(other_body);
-    const Direction away = direction_at(call_game(c, ENG_ANGLE_OF, (u32)way_x, (u32)way_z));
+    const Direction away = direction_at(maths::angle_of(way_x, way_z));
     const s32 speed_x = crate::speed_x(crate) - crate::speed_x(other);
     const s32 speed_z = crate::speed_z(crate) - crate::speed_z(other);
     const bool comes_nearer = (s32)((u32)product(speed_x, away.sine) + (u32)product(speed_z, away.cosine)) < 0;
@@ -214,7 +207,7 @@ void follow_vehicle(CPU* c, u32 crate) {
     const Vector hook = hook_of(vehicle);
     // a crate that is not in the row, place -1, follows what lies two words before the row, as in the game
     const Vector ahead = place ? read_vector(vehicle::crate_at(vehicle, place - 1) + crate::POSITION) : hook;
-    draw_along(c, crate, ahead);
+    draw_along(crate, ahead);
     stay_above_ground(c, crate);
     body::shape.set(crate + crate::BODY, body::PILLAR);
     stay_behind(crate, vehicle, hook);
@@ -290,7 +283,7 @@ void bounce_off_crate(CPU* c, u32 crate, u32 other) {
     sound_at(c, SOUND_BOUNCES, crate);
     if (!crate::push(crate)) {
         crate::push.set(crate, BOUNCE_PUSH);
-        thing::heading.set(crate, (u16)(random_number(c) % FULL_TURN));
+        thing::heading.set(crate, (u16)(random_number() % FULL_TURN));
     }
     fly_up_from(crate, other);
 }
@@ -322,7 +315,7 @@ void come_down_on_pads_crate(CPU* c, u32 crate, u32 other) {
 }
 
 // The angle and the speed it leaves with, off a unit, a vehicle or a piece of scenery.
-void turn_back_up(CPU* c, u32 crate, u32 other, u32 kind) {
+void turn_back_up(u32 crate, u32 other, u32 kind) {
     const s32 fastest_up = -9600;
     if (kind == KIND_VEHICLE && vehicle::number(other) == vehicle::FLINGS_CRATES) {
         const u32 quarter_turn = 1024;
@@ -336,11 +329,11 @@ void turn_back_up(CPU* c, u32 crate, u32 other, u32 kind) {
     if (crate::push(crate)) return;
     const u32 way_x = (u32)(crate::x(crate) - thing::x(other));
     const u32 way_z = (u32)(crate::z(crate) - thing::z(other));
-    thing::heading.set(crate, (u16)(call_game(c, ENG_ANGLE_OF, way_x, way_z) % FULL_TURN));
+    thing::heading.set(crate, (u16)(maths::angle_of(way_x, way_z) % FULL_TURN));
 }
 
 void bounce_off(CPU* c, u32 crate, u32 other, u32 kind) {
-    turn_back_up(c, crate, other, kind);
+    turn_back_up(crate, other, kind);
     crate::push.set(crate, BOUNCE_PUSH);
     set_state(crate, crate::LOOSE, 0);
     sound_at(c, SOUND_BOUNCES, crate);
@@ -366,7 +359,7 @@ void run_into(CPU* c, u32 crate, u32 other) {
     }
     const u32 way_x = (u32)(crate::x(crate) - thing::x(other));
     const u32 way_z = (u32)(crate::z(crate) - thing::z(other));
-    const Direction away = direction_at(call_game(c, ENG_ANGLE_OF, way_x, way_z));
+    const Direction away = direction_at(maths::angle_of(way_x, way_z));
     const s32 reach = (s32)(call_game(c, ENG_BODY_REACH, other_body, 0) + call_game(c, ENG_BODY_REACH, body, 0));
     crate::x.set(crate, (s16)(thing::x(other) + (product(away.sine, reach) >> 12)));
     crate::z.set(crate, (s16)(thing::z(other) + (product(away.cosine, reach) >> 12)));

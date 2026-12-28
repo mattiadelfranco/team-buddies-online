@@ -22,6 +22,7 @@
 #include "snapshot.h"
 #include "game/recompiled/region.h"
 #include "game/menus/hd_front.h"
+#include "game/menus/loading_screen.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
 #include "game/battle/teams/teams.h"
@@ -191,6 +192,7 @@ void view_match_step() {
     pad_tape_step();
     sched_battle_step();
     routine_test_step();
+    calculations_test_step();
     if (step_log()) log_step();
     if (netplay_active()) series_step();
     // six players without a session (six.cpp's test harness): one view on screen as online
@@ -295,6 +297,7 @@ bool online_split_whole() { return g_view_filter && rd16(CFG + 2) >= 2; }
 // soft reset (an online session starting or ending): the new run starts with nothing filtered
 void online_view_reset() {
     hd_front_reset();
+    loading_screen_reset();
     s_series = Series{};
     g_view_filter = false;
     g_gpu_skip_draw = false;

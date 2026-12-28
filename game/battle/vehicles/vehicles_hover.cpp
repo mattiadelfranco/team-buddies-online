@@ -81,7 +81,7 @@ void walker_stays_on_ground(CPU* c) { call_game(c, ROUTINE_STAY_ON_GROUND, c->r[
 // GAME 800FDDD0: what its wheels, all but the last in its middle, have of a turn around that middle is taken from them: how
 // fast it turns is up to its driver alone. in: the vehicle
 void stop_turning(CPU* c) {
-    take_turning(c, c->r[4], {{0, ONE, 0}});
+    take_turning(c->r[4], {{0, ONE, 0}});
 }
 
 // ------------------------------------------------------------------ a flying saucer
