@@ -27,6 +27,7 @@ u32 team_of_mind(u32 of_mind) { return unit::team(mind::unit(of_mind)); }
 // ------------------------------------------------------------------ senses put together
 // GAME 800CC398: the least of its parts, from 100 down. The first that gives nothing settles it.
 u32 least_of_parts(CPU* c, u32 of_sense, u32 of_mind) {
+    const LeftForAim left(c, LeftForAim::AN_ADDRESS);
     s32 least = FULL_POINTS;
     for (u32 i = 0; i < sense::part_count(of_sense) && least != 0; i++) {
         const s32 points = (s32)sense_ask(c, part_row(of_sense, i), of_mind);
@@ -37,6 +38,7 @@ u32 least_of_parts(CPU* c, u32 of_sense, u32 of_mind) {
 
 // GAME 800CC460: the most of its parts. One that gives all this sense can ever give settles it.
 u32 most_of_parts(CPU* c, u32 of_sense, u32 of_mind) {
+    const LeftForAim left(c, LeftForAim::AN_ADDRESS);
     s32 most = 0;
     for (u32 i = 0; i < sense::part_count(of_sense); i++) {
         const s32 points = (s32)sense_ask(c, part_row(of_sense, i), of_mind);
@@ -49,6 +51,7 @@ u32 most_of_parts(CPU* c, u32 of_sense, u32 of_mind) {
 
 // GAME 800CC52C: the mean of its parts.
 u32 mean_of_parts(CPU* c, u32 of_sense, u32 of_mind) {
+    const LeftForAim left(c, LeftForAim::AN_ADDRESS);
     const u32 count = sense::part_count(of_sense);
     if (count == 0) return DIVIDED_BY_ZERO;
     u32 sum = 0;
@@ -72,6 +75,7 @@ u32 lead_of_second(CPU* c, u32 of_sense, u32 of_mind) { return lead_of_part(c, o
 
 // GAME 800CC76C: its one part asked of everyone in the team, the least of the answers.
 u32 least_of_team(CPU* c, u32 of_sense, u32 of_mind) {
+    const LeftForAim left(c, LeftForAim::AN_ADDRESS);
     const u32 part = part_row(of_sense, 0);
     s32 least = FULL_POINTS;
     each_member(team_of_mind(of_mind), [&](u32 member) {
@@ -84,6 +88,7 @@ u32 least_of_team(CPU* c, u32 of_sense, u32 of_mind) {
 
 // GAME 800CC850: the same, the most of the answers.
 u32 most_of_team(CPU* c, u32 of_sense, u32 of_mind) {
+    const LeftForAim left(c, LeftForAim::AN_ADDRESS);
     const u32 part = part_row(of_sense, 0);
     s32 most = 0;
     each_member(team_of_mind(of_mind), [&](u32 member) {
@@ -99,6 +104,7 @@ u32 most_of_team(CPU* c, u32 of_sense, u32 of_mind) {
 // alone, puts this mind's own on top when that one is not 0, and divides by the number of members. Kept as it is, for a
 // battle has to go the same way with the game's code and with ours.
 u32 mean_of_team(CPU* c, u32 of_sense, u32 of_mind) {
+    const LeftForAim left(c, LeftForAim::AN_ADDRESS);
     const u32 part = part_row(of_sense, 0);
     const u32 of_team = team_of_mind(of_mind);
     u32 last = 0;
