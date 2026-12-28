@@ -638,6 +638,20 @@ inline u32 powerup_damage(u32 unit, u32 damage) { return g_powerups && damage ? 
 // vehicles beside the disc's 84 (vehicle_set.cpp): their types' addresses in the battle, and the row one is made from
 const u32 VEHICLES_DISC = 84, VEHICLES_NEW = 64;
 const u32 VEHICLE_TYPES = PORT_RAM + 0x72000, VEHICLE_ROW = VEHICLE_TYPES + 4 * VEHICLES_NEW;   // 64 words, then 44
+// a battle with more toys and vehicles than the game's lists hold (battle_toys.cpp): the places the list of toys can have,
+// 13 of them the pads' (BIG_PAD_TOYS); the count and the toys after those; and where the lists made from them are then
+const u32 BATTLE_TOYS = 64, BATTLE_VEHICLES = 32, BATTLE_WEAPONS = 32;
+const u32 MORE_TOYS = PORT_RAM + 0x75000, BATTLE_LIST = PORT_RAM + 0x75200;   // 47 words; 256 numbers of 16 bits
+const u32 MORE_BLOCKS = PORT_RAM + 0x75400, MEMORY_BLOCKS = 512;   // the blocks of the game's memory past its list of 150, 16 bytes each
+REC_API u32 battle_toys_more();        // how many places the list has after the game's 18
+REC_API u32 battle_toy(u32 address);        // where a place of the list is, from its address after the game's own ones
+REC_API void battle_toys_clear();      // the battle's toys were read: none of these yet
+bool battle_toys_add(u32 toy);         // one more place; false: there are 64
+void battle_toys_drop();               // ... and the last one added goes
+u32 battle_toys_of(u32 toy_class);          // how many toys of a class the game's loaders count, for vehicles the placed ones too
+REC_API u32 battle_picture(u32 found, u32 tim, u32 flags);   // SYS 80040BE4, a model's picture (tim), 0 not found loaded: another's record when there is no room
+REC_API u32 memory_block(u32 address);      // SYS 8003D4BC: where what is known of a block is, from its address after the game's own
+REC_API u32 battle_list(u32 frame);       // the frame a routine's list of kinds is in: its own, or for a long one the port's RAM
 REC_API u32 vehicle_count();                         // 84 and the new ones
 REC_API u32 vehicle_like(u32 number);                // the disc's vehicle it is made from; itself for the disc's
 REC_API u32 vehicle_folder(u32 folder);              // a model's folder in BUDDIES.DAT, for a new one that of the vehicle it is like
