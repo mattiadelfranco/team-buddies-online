@@ -128,6 +128,9 @@ u32 top_speed_of(u32 buddy);                   // how fast it may run, before th
 void find_footing_on_ground(CPU* c, u32 buddy); // notes how the ground takes a unit that stands on it, and what its power-up makes of that
 void find_footing_in_air(CPU* c, u32 buddy);   // the same for a unit in the air
 
+// ---------------------------------------------------------------- its moves (unit_moves.cpp)
+u32 find_clip(u32 moves, u32 place, u32 category);   // the clip at a place of its category's chain (moveset)
+
 // ---------------------------------------------------------------- a unit's target (unit_target.cpp)
 constexpr s32 ARMS_LENGTH = 640;               // nearer than this is near enough for any weapon, and for none
 

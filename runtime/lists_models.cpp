@@ -5,6 +5,7 @@
 //
 // Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
 #include "lists.h"
+#include "models.h"
 #include "region.h"
 #include <string>
 
@@ -65,50 +66,27 @@ s16 find_model(u32 name) {
 
 u32 model_numbered(s16 number) { return number == NO_MODEL ? 0 : mem_read32(MODELS + (u32)number * 4); }
 
-void copy_words(u32 to, u32 from, u32 bytes) {
-    for (u32 i = 0; i < bytes; i += 4) mem_write32(to + i, mem_read32(from + i));
-}
-
-// ---------------------------------------------------------------- the pictures on a model
-// Where a picture begins in its page, in its own dots
-u16 place_in_page(u32 picture) {
-    constexpr u32 PAGE_WORDS = 64;                 // a page is as wide
-    const u32 across = (u16)named_picture::x(picture), in_page = across % PAGE_WORDS;
-    switch (named_picture::depth(picture) & named_picture::DEPTH_BITS) {
-        case 0: return (u16)(in_page * 4);
-        case 1: return (u16)(in_page * 2);
-        case 2: return (u16)in_page;
-        default: return (u16)across;
-    }
-}
-
-void put_picture_on_part(u32 part, u32 picture, u32 colours) {
-    mesh_part::picture_palette.set(part, picture && colours ? colour_table::code(colours) : 0);
-    mesh_part::picture_page.set(part, picture ? named_picture::page(picture) : 0);
-    mesh_part::picture_place.set(part, picture ? (u16)((place_in_page(picture) & 0xFF) | (u32)named_picture::y(picture) << 8) : 0);
-}
-
 // ---------------------------------------------------------------- a copy of a model
 u32 bytes_of_parts(u32 a_mesh) { return (u32)(u16)mesh::part_count(a_mesh) * mesh_part::SIZE; }
 
 u32 bytes_of_model(u32 a_model) {
     const u32 meshes = model::mesh_count(a_model);
     u32 bytes = model::HEAD + meshes * 4;
-    for (u32 i = 0; i < meshes; i++) bytes += mesh::SIZE + bytes_of_parts(model::mesh_at(a_model, i));
+    for (u32 i = 0; i < meshes; i++) bytes += mesh::HEAD + bytes_of_parts(model::mesh_at(a_model, i));
     return bytes;
 }
 
 // The shapes of the parts stay those of the first; only what is said of each part is there twice
 void copy_model(u32 copy, u32 a_model) {
     const u32 meshes = model::mesh_count(a_model);
-    copy_words(copy, a_model, model::HEAD + meshes * 4);
+    models::copy_words(copy, a_model, model::HEAD + meshes * 4);
     u32 next = copy + model::HEAD + meshes * 4;
     for (u32 i = 0; i < meshes; i++) {
-        const u32 from = model::mesh_at(a_model, i), a_mesh = next, parts = a_mesh + mesh::SIZE;
+        const u32 from = model::mesh_at(a_model, i), a_mesh = next, parts = a_mesh + mesh::HEAD;
         mem_write32(model::mesh.at(copy) + i * 4, a_mesh);
-        copy_words(a_mesh, from, mesh::SIZE);
+        models::copy_words(a_mesh, from, mesh::HEAD);
         mesh::parts.set(a_mesh, parts);
-        copy_words(parts, mesh::parts(from), bytes_of_parts(from));
+        models::copy_words(parts, mesh::parts(from), bytes_of_parts(from));
         next = parts + bytes_of_parts(from);
     }
 }
@@ -117,7 +95,7 @@ void put_picture_on_model(CPU* c, u32 a_model, u32 picture) {
     for (u32 i = 0; i < model::mesh_count(a_model); i++) {
         const u32 a_mesh = model::mesh_at(a_model, i);
         for (u32 number = 0; number < (u16)mesh::part_count(a_mesh); number++)
-            put_picture_on_part(mesh::parts(a_mesh) + number * mesh_part::SIZE, picture, picture ? call_game(c, ROUTINE_COLOURS, picture) : 0);
+            models::put_picture(mesh::parts(a_mesh) + number * mesh_part::SIZE, picture, picture ? call_game(c, ROUTINE_COLOURS, picture) : 0);
     }
 }
 
@@ -159,8 +137,8 @@ u32 model_copy(CPU* c) {
     copy_model(copy, a_model);
     put_picture_on_model(c, copy, picture);
     if (picture) {
-        copy_words(copy + model::NAME, picture, named_picture::NAME_BYTES);
-        mem_write8(copy + model::NAME + named_picture::NAME_BYTES, 0);
+        models::copy_words(copy + model::NAME, picture, mesh_part_file::PICTURE_BYTES);
+        mem_write8(copy + model::NAME + mesh_part_file::PICTURE_BYTES, 0);
     }
     return (u32)(s32)add_model(copy);
 }

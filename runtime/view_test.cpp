@@ -374,7 +374,35 @@ void any_step_of_view(RoutineCase& test) {
     test.argument(2, of);
 }
 
+void nothing(RoutineCase&) {}
+
+void view_and_choice(RoutineCase& test) {
+    const u32 of = view_of_test(), player = view::player(of);
+    const u32 options = ra(0x8004A9C4u) + (g_six ? six_options(player) : 0);
+    any_followed(test, of);
+    test.argument(0, of);
+    const u32 even = player & ~1u;                 // the choices are a byte each, set two at a time
+    test.set16(options::behind_in_vehicle.at(options, even), test.random(2) | test.random(2) << 8);
+    test.set16(options::camera_mode.at(options, even), test.random(4) | test.random(4) << 8);
+}
+
+void any_push(RoutineCase& test) {
+    const u32 of = camera_of_test();
+    test.set16(camera::flags.at(of), test.random(0x10000));
+    test.set16(camera::about_x.at(of), (u32)test.random_between(-6000, 6000));
+    test.set16(camera::about_z.at(of), (u32)test.random_between(-6000, 6000));
+    test.argument(0, of);
+    test.argument(1, (u32)test.random_between(-4096, 4096));
+    test.argument(2, (u32)test.random_between(-4096, 4096));
+    test.argument(3, test.pick({1u, 512u, 2048u, 6000u}));
+}
+
 const RoutineTests tests(OURS_VIEW, {
+    {"clear_views", ra(0x800A0C18u), NO_ANSWER, nothing},
+    {"set_cameras_back", ra(0x800A1C48u), NO_ANSWER, nothing},
+    {"take_camera", ra(0x800A1CA8u), ANSWERS, nothing},
+    {"set_mode_of_player", ra(0x800A0AA0u), NO_ANSWER, view_and_choice},
+    {"look_about", ra(0x800A29B8u), NO_ANSWER, any_push},
     {"set_matrices", ra(0x800A1CDCu), NO_ANSWER, any_camera, LEAVES_CAMERA},
     {"share_out_screen", ra(0x800AD180u), NO_ANSWER, any_share_of_screen},
     {"set_picture", ra(0x800ACE5Cu), NO_ANSWER, any_part_of_screen, LEAVES_CAMERA},

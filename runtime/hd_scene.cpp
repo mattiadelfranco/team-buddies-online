@@ -4,6 +4,7 @@
 #include "hd_simpler.h"
 #include "hd_textured.h"
 #include "region.h"
+#include "scene_drawing.h"
 #include "tbmap.h"
 #include <algorithm>
 #include <cctype>
@@ -27,7 +28,6 @@ const double MOST_SHADOW = 1;              // a tree's
 const size_t SIMPLE_ENOUGH = 3 * 1000;    // corners: a model of no more is drawn as it is from any distance
 const double MODELS_SHARE = 0.75;          // of the card's memory for the HD look (Renderer::hd_memory); the ground needs the rest
 const int LEAST_PICTURE = 64;              // pixels: a model's picture is not made smaller than that
-const float NEAREST = 16;                  // the game's units before the camera where the picture begins
 const char* const LIST = "models.json";
 
 struct Vec { double x, y, z; };
@@ -235,104 +235,13 @@ HdStanding stand(const Pose& pose, double x, double z, const double (*turned)[3]
     HdStanding o;
     o.model = pose.model;
     for (int row = 0; row < 3; row++) for (int column = 0; column < 3; column++) {
-        o.m[row][column] = turned ? 0 : own[row][column];
-        for (int k = 0; turned && k < 3; k++) o.m[row][column] += turned[row][k] * own[k][column];
+        o.place.m[row][column] = turned ? 0 : own[row][column];
+        for (int k = 0; turned && k < 3; k++) o.place.m[row][column] += turned[row][k] * own[k][column];
     }
-    o.m[0][3] = (x - hd_mid()) * SQUARE;
-    o.m[1][3] = ground_at(x, z) - pose.up * SQUARE;
-    o.m[2][3] = (z - hd_mid()) * SQUARE;
+    o.place.m[0][3] = (x - hd_mid()) * SQUARE;
+    o.place.m[1][3] = ground_at(x, z) - pose.up * SQUARE;
+    o.place.m[2][3] = (z - hd_mid()) * SQUARE;
     return o;
-}
-
-// ---------------------------------------------------------------- how a view sees them
-// The view's camera taken apart: the game's own matrix, which turns the world before the camera, without the picture's size in it
-struct Camera { double m[3][4]; float light[3]; };
-Camera camera_of(const HdView& view) {
-    Camera o;
-    for (int column = 0; column < 4; column++) {
-        const double deep = view.m[2][column] * 4096;
-        o.m[0][column] = (view.m[0][column] * 4096 - deep * view.middle[0]) / (view.reach * view.wide);
-        o.m[1][column] = (view.m[1][column] * 4096 - deep * view.middle[1]) / view.reach;
-        o.m[2][column] = deep;
-    }
-    hd_model_light(o.m, o.light);
-    return o;
-}
-
-HdBodySeen seen_by(const Camera& camera, const HdView& view, const HdStanding& standing) {
-    HdBodySeen seen = {};
-    for (int row = 0; row < 3; row++) {
-        double length = 0;
-        for (int column = 0; column < 4; column++) {
-            double v = column == 3 ? camera.m[row][3] : 0;
-            for (int k = 0; k < 3; k++) v += camera.m[row][k] * standing.m[k][column];
-            seen.m[row][column] = (float)v;
-            if (column < 3) length += v * v;
-        }
-        seen.row[row] = (float)(1 / std::sqrt(std::max(length, 1e-12)));
-        seen.light[row] = camera.light[row];
-    }
-    const float line = hd_ink() * (float)gpu_display().h / 240; // as gpu.cpp gives it to the port's drawings
-    seen.row[3] = std::max(1.5f * line / (float)view.reach * seen.m[2][3] * seen.row[2], 0.f);
-    seen.screen[0] = (float)view.middle[0];
-    seen.screen[1] = (float)view.middle[1];
-    seen.screen[2] = (float)view.reach;
-    seen.screen[3] = (float)view.wide;
-    return seen;
-}
-
-// The planes along the picture's sides, and the one where it begins before the camera: what lies wholly behind one of them is
-// left out without a closer look, which is most of a map.
-class Sides {
-public:
-    Sides(const Camera& camera, const HdView& view, const float (&picture)[4]) {
-        const double across = view.reach * view.wide, down = view.reach;
-        const double seen[5][3] = {                 // how much of the camera's x, y and depth: more than nothing inside
-            {across, 0, view.middle[0] - picture[0]}, {-across, 0, picture[2] - view.middle[0]},
-            {0, down, view.middle[1] - picture[1]}, {0, -down, picture[3] - view.middle[1]}, {0, 0, 1}};
-        for (int side = 0; side < 5; side++) {
-            for (int column = 0; column < 4; column++) {
-                plane[side][column] = 0;
-                for (int row = 0; row < 3; row++) plane[side][column] += seen[side][row] * camera.m[row][column];
-            }
-            const double* p = plane[side];
-            const double length = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
-            for (double& v : plane[side]) v /= std::max(length, 1e-12);
-        }
-    }
-    bool out_of_sight(const HdSolid& solid, const HdStanding& standing) const {
-        const double (&m)[3][4] = standing.m;
-        double size = 0, reach = 0;                 // how large it is drawn, and how far it goes from where it stands
-        for (int row = 0; row < 3; row++) size += m[row][0] * m[row][0] + m[row][1] * m[row][1] + m[row][2] * m[row][2];
-        for (int axis = 0; axis < 3; axis++) {
-            const double far_corner = std::fabs(solid.mid[axis]) + solid.half[axis];
-            reach += far_corner * far_corner;
-        }
-        reach = std::sqrt(size * reach) + LINE;     // never less than it is: `size` is that of all three axes together
-        for (const double (&p)[4] : plane) if (p[0] * m[0][3] + p[1] * m[1][3] + p[2] * m[2][3] + p[3] < -reach) return true;
-        return false;
-    }
-
-private:
-    static constexpr double LINE = 64;              // the game's units its outline may add
-    double plane[5][4];
-};
-
-// All of its box lies beyond one side of the picture, or behind the camera
-bool out_of_sight(const HdSolid& solid, const HdBodySeen& seen, const float (&picture)[4]) {
-    enum { LEFT = 1, RIGHT = 2, ABOVE = 4, BELOW = 8, BEHIND = 16 };
-    int beyond = LEFT | RIGHT | ABOVE | BELOW | BEHIND;
-    for (int corner = 0; corner < 8; corner++) {
-        float c[3];
-        for (int row = 0; row < 3; row++) {
-            c[row] = seen.m[row][3];
-            for (int k = 0; k < 3; k++) c[row] += seen.m[row][k] * (solid.mid[k] + (corner >> k & 1 ? 1.f : -1.f) * (solid.half[k] + seen.row[3] * solid.out));
-        }
-        const float x = seen.screen[0] * c[2] + c[0] * seen.screen[2] * seen.screen[3], y = seen.screen[1] * c[2] + c[1] * seen.screen[2];
-        beyond &= (x < picture[0] * c[2] ? LEFT : 0) | (x > picture[2] * c[2] ? RIGHT : 0) | (y < picture[1] * c[2] ? ABOVE : 0) |
-                  (y > picture[3] * c[2] ? BELOW : 0) | (c[2] < NEAREST ? BEHIND : 0);
-    }
-    return beyond != 0;
 }
 
 } // namespace
@@ -362,25 +271,12 @@ void hd_scene_draw(const HdView& view, float ox, float oy, const GpuDrawState& s
     read_files();
     make_simpler();
     if (view.standing.empty() && s_placed.empty()) return;
-    const Camera camera = camera_of(view);
-    const float picture[4] = {(float)st.clip_x1 - ox, (float)st.clip_y1 - oy, (float)(st.clip_x2 + 1) - ox, (float)(st.clip_y2 + 1) - oy};
-    const Sides sides(camera, view, picture);
-    GpuDrawState deep = st;
-    deep.hd_deep = DEEP_SOLID;
-    deep.hd_thing = 0; // each is a thing of its own
-    static HdShown shown;
-    const auto draw = [&](const HdStanding& standing) {
-        const HdSolid& solid = s_models[(size_t)standing.model].solid;
-        if (solid.points.empty() || sides.out_of_sight(solid, standing)) return;
-        const HdBodySeen seen = seen_by(camera, view, standing);
-        if (out_of_sight(solid, seen, picture)) return;
-        shown.clear();
-        hd_textured_show(solid, seen, shown);
-        g_renderer->hd_shown(shown, ox, oy, deep);
-    };
-    for (const HdStanding& standing : view.standing) draw(standing);
+    scene::Drawing drawing(view);
+    const auto add = [&](const HdStanding& standing) { drawing.solid({}, standing.place, s_models[(size_t)standing.model].solid); };
+    for (const HdStanding& standing : view.standing) add(standing);
     for (const Placed& placed : s_placed)
-        if (placed.x <= hd_side() && placed.down <= hd_side()) draw(stand(placed.pose, placed.x, placed.z(), nullptr));
+        if (placed.x <= hd_side() && placed.down <= hd_side()) add(stand(placed.pose, placed.x, placed.z(), nullptr));
+    drawing.show(ox, oy, st);
 }
 
 void hd_scene_shades(const std::function<void(float x, float z, float size)>& found) {
