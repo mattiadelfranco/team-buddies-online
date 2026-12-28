@@ -11,6 +11,7 @@
 // map, and one without shoots at everybody, its builder first.
 // The kit is a crate of the game's pool; its flags (+184) hold what is in it, in bits a red crate leaves unused.
 #include "game_records.h"
+#include "pad_table.h"
 #include "psx.h"
 #include "rec.h"
 #include "region.h"
@@ -37,7 +38,7 @@ const u32 LAST = 0xFFFF;                                               // vehicl
 const u32 THINGS = ra(0x800BB40Cu), THING_COUNT = ra(0x800BE000u), THING_SIZE = 244;   // the map's houses, trees...
 const u32 X = 8, Z = 12;                       // of all of these, s16; their body:
 const u32 BODY_SHAPE = 120, BOX = 3, BODY_WIDTH = 152, BODY_DEPTH = 156;   // not a box: the radius at +156
-const u32 PADS = ra(0x801166A0u), PAD_COUNT = ra(0x8011669Cu), PAD_SIZE = 328, PAD_X = 184, PAD_WIDTH = 188;
+const u32 PAD_X = 184, PAD_WIDTH = 188;
 const u32 ZONE_MAP = ra(0x800BB3F8u);          // -> squares of 256 units, 2 x 2 a tile, a byte each: 0 to 2 plain
 const u32 PLAIN_END = 3;                      // ground, then water; 0x10: no unit goes there
 const int TURRET_HALF = 131, LEVEL = 128;      // half a turret's width; how much higher or lower than its centre a ring may be
@@ -142,7 +143,7 @@ bool ring(CPU* c, u32 at, u32 opens, int x, int z, int step) {
         bool good = true;
         for (int k = 1; good && k <= 16; k++) good = plain(x + r[0] * step * k / 16, z + r[1] * step * k / 16);
         for (int k = 0; good && k < 4; k++) good = plain(px + (k & 1 ? TURRET_HALF : -TURRET_HALF), pz + (k & 2 ? TURRET_HALF : -TURRET_HALF));
-        for (u32 k = 0, n = mem_read32(PAD_COUNT); good && k < n; k++) good = !on_pad(PADS + k * PAD_SIZE, px, pz, TURRET_HALF);
+        for (u32 k = 0, n = pads_in_battle(); good && k < n; k++) good = !on_pad(pad_at(k), px, pz, TURRET_HALF);
         if (good && is_clear(opens, px, pz) && far(ground(c, at, px, pz), y) <= LEVEL) return true;
     }
     return false;

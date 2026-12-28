@@ -9,6 +9,7 @@
 // who steps on the pad. An order that can't be finished (no crates, an enemy at the pad, squares out of reach) becomes the
 // best pile that is already there. Teams with a player in them, and the game's own pads, are left as they are.
 // What a team waits for is kept in the port's RAM, after the toys of the big piles.
+#include "pad_table.h"
 #include "psx.h"
 #include "random_numbers.h"
 #include "rec.h"
@@ -18,7 +19,6 @@ namespace {
 const u32 ORDER = 4, ASKED = 8, CELL = 12, NUMBER = 52, MEMBERS = 56, LIST = 80, COUNT = 84, PAD = 216;   // of a team
 const u32 X = 8, Z = 12, HELD = 572, CONTROL = 768, BY_PLAYER = 1, TEAM = 792, LAST = 0xFFFF;              // of a unit
 const u32 AGENT_FACE = 20, AGENT_FILLS = 24, AGENT_STAND = 236;   // of a buddy's mind: two squares of the pad, a place
-const u32 PADS = ra(0x801166A0u), PAD_COUNT = ra(0x8011669Cu), PAD_BYTES = 328;
 const u32 PAD_X = 184, PAD_Z = 186, GRID = 192, PAD_OFF = 308, PAD_TEAM = 324;
 const u32 CRATE_BYTES = 240;
 const u32 STATE = 80, NOT_FREE = 0x100C, FLAGS = 184, BLUE = 0x40, NOT_PLAIN = 0x88, SHAPE = 192, ONE_CRATE = 21;
@@ -81,8 +81,8 @@ u32 ai_pad(u32 team) {
 bool attacked(u32 team, u32 pad) {
     const int x = at16(pad + PAD_X) + 3 * HALF, z = at16(pad + PAD_Z) + 3 * HALF;
     bool near = false;
-    for (u32 i = 0, n = mem_read32(PAD_COUNT); i < n; i++) {
-        const u32 other = mem_read32(PADS + i * PAD_BYTES + PAD_TEAM);
+    for (u32 i = 0, n = pads_in_battle(); i < n; i++) {
+        const u32 other = mem_read32(pad_at(i) + PAD_TEAM);
         if (other && other != team)
             each_member(other, [&](u32 u) { near |= far(at16(u + X), x) < NEAR + 3 * HALF && far(at16(u + Z), z) < NEAR + 3 * HALF; });
     }
@@ -92,8 +92,8 @@ bool attacked(u32 team, u32 pad) {
 // single crates the team can count on: the free ones, those as near to other pads shared with them, and the ones in its hands
 int crates_around(u32 team, u32 pad) {
     int all = 0, own = 0, pads = 0, held = 0;
-    const u32 n = mem_read32(PAD_COUNT);
-    for (u32 i = 0; i < n; i++) pads += !mem_read32(PADS + i * PAD_BYTES + PAD_OFF);
+    const u32 n = pads_in_battle();
+    for (u32 i = 0; i < n; i++) pads += !mem_read32(pad_at(i) + PAD_OFF);
     const u32 crates = crates_at(), places = crates_most();
     for (u32 i = 0; i < places; i++) {
         const u32 e = crates + i * CRATE_BYTES;
@@ -103,7 +103,7 @@ int crates_around(u32 team, u32 pad) {
         const auto way = [&](u32 p) { return far(at16(p + PAD_X), x) + far(at16(p + PAD_Z), z); };
         bool mine = true;
         for (u32 k = 0; k < n; k++) {
-            const u32 p = PADS + k * PAD_BYTES;
+            const u32 p = pad_at(k);
             if (p != pad && !mem_read32(p + PAD_OFF) && way(p) < 2 * way(pad)) mine = false;
         }
         (mine ? own : all)++;

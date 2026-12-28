@@ -200,14 +200,14 @@ void read_map() {
 
 // The player's team first; the others below it, unless four play here
 void read_scores(u32 own_team) {
-    constexpr u32 NO_ROOM_FOR_OTHERS = 4, TEAMS_SHOWN = 8;
+    constexpr u32 NO_ROOM_FOR_OTHERS = 4;
     View* v = open();
     if (!v) return;
     v->comes_with |= 1u << HUD_SRC_SCORES;
     const auto add = [&](u32 a_team) { v->scores.push_back({(int)team::colour(a_team), (int)team::points(a_team), a_team == own_team}); };
     add(own_team);
     if (setup::players(MATCH_SETUP) == NO_ROOM_FOR_OTHERS) return;
-    for (u32 i = 0; i < std::min(mem_read32(PLAYING_TEAMS), TEAMS_SHOWN); i++)
+    for (u32 i = 0; i < mem_read32(PLAYING_TEAMS); i++)
         if (team_at(i) != own_team) add(team_at(i));
 }
 

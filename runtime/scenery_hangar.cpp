@@ -224,7 +224,7 @@ void put_wheels_under(u32 the_vehicle) {
 
 // The game took the level's last groups whether it has so many or not: with fewer it came to a team of the players
 u32 team_of_hangar(u32 from_the_end) {
-    return team_at(std::max(mem_read32(GROUP_COUNT) - from_the_end, first_group()));
+    return team_at(std::max(mem_read32(GROUP_COUNT) - from_the_end, FIRST_GROUP));
 }
 
 u32 new_guard(CPU* c, u32 type, u32 group) {

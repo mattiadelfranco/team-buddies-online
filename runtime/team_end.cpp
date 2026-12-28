@@ -49,8 +49,7 @@ void set_flag_before_the_end(u32 flags) {
 s32 winners_shown() { return (s32)(battle_end::state(BATTLE_END) << 26) >> 26; }   // six bits, with a sign
 u32 winner_shown_at(s32 place) { return shown_winner_place(BATTLE_END, (u32)place * 2); }
 
-constexpr u32 NO_TEAM = 9;                           // what the results take for a winner when nobody is
-void show_winner(u32 number) {
+void show_winner(s32 number) {
     set_flag_before_the_end(battle_end::OVER);
     const s32 count = winners_shown();
     battle_end::state.set(BATTLE_END, (battle_end::state(BATTLE_END) & ~battle_end::WINNERS) | ((u32)(count + 1) & battle_end::WINNERS));
@@ -217,7 +216,7 @@ bool team_gather_units(CPU* c) {
     const u32 units = game_list::used(LIST_OF_UNITS);
     if (!units) {
         if (players_in_battle() == 1) set_flag_before_the_end(battle_end::OVER | battle_end::PLAYER_LOST);
-        else show_winner(NO_TEAM);
+        else show_winner(battle_end::NO_TEAM);
         return true;
     }
     constexpr u32 ALL_ROUND = 4096;
