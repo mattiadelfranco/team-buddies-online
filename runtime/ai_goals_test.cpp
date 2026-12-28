@@ -40,8 +40,10 @@ void any_state_of_unit(RoutineCase& test, u32 of_mind) {
     if (test.chance(30)) set(test, unit::body_flags, buddy, unit::body_flags(buddy) ^ unit::IN_AIR);
 }
 
+} // namespace
+
 // A goal, in a0. 0 when there is none.
-u32 any_goal(RoutineCase& test) {
+u32 ai_test::any_goal(RoutineCase& test) {
     const std::vector<u32> goals = goals_in_battle();
     if (goals.empty()) {
         test.skip();
@@ -57,6 +59,8 @@ u32 any_goal(RoutineCase& test) {
     }
     return one;
 }
+
+namespace {
 
 void a_goal(RoutineCase& test) { any_goal(test); }
 
@@ -117,14 +121,16 @@ void goal_order_and_unit(RoutineCase& test) {
 }
 
 // ------------------------------------------------------------------ places and things
-std::vector<u32> things_in_battle() {
+} // namespace
+
+std::vector<u32> ai_test::things_in_battle() {
     std::vector<u32> things = units_in_battle();
     for (const std::vector<u32>& more : {vehicles_in_battle(), crates_in_battle()}) things.insert(things.end(), more.begin(), more.end());
     return things;
 }
 
 // Where the point of a mind is, moved to be near something of the battle, or on it
-u32 any_place(RoutineCase& test, u32 of_goal, s32 around) {
+u32 ai_test::any_place(RoutineCase& test, u32 of_goal, s32 around) {
     const u32 near = test.pick(things_in_battle()) + thing::POSITION;
     const u32 point = goal::mind(of_goal) + mind::POINT;
     set(test, position::x, point, position::x(near) + (u32)test.random_between(-around, around));
@@ -132,6 +138,8 @@ u32 any_place(RoutineCase& test, u32 of_goal, s32 around) {
     set(test, position::z, point, position::z(near) + (u32)test.random_between(-around, around));
     return point;
 }
+
+namespace {
 
 constexpr s32 A_FEW_SQUARES = 3000;
 
