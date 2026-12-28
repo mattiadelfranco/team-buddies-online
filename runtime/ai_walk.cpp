@@ -443,13 +443,13 @@ u32 ai_faces_thing(CPU* c) {
     return faces_thing(who, other, away);
 }
 
-// GAME 800D0AFC. The port made only x of this one ready for a larger map.
+// GAME 800D0AFC
 u32 ai_faces_place(CPU* c) {
     const u32 who = c->r[5];
     const u32 place = c->r[6];
     const Flat from = flat_at(place_of(who));
     const Flat to = flat_at(place);
-    return faces(who, {way_between(from, to).x, way_between_on_a_small_map(from, to).z});
+    return faces(who, way_between(from, to));
 }
 
 void ai_walk_to(CPU* c) {

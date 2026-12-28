@@ -232,6 +232,8 @@ void prepare_to_walk(RoutineCase& test, bool at_work) {
     if (aims.enemy && test.chance(40))
         put_near(test, buddy + unit::POSITION, aims.enemy + thing::POSITION, test.pick({AT_HAND, A_FEW_SQUARES}));
     if (test.chance(40)) put_unit_somewhere(test, buddy);
+    if (aims.friend_unit && aims.friend_unit != buddy && test.chance(30))
+        at_the_two_ends(test, buddy + unit::POSITION, aims.friend_unit + unit::POSITION);
     if (test.chance(20)) set(test, unit::touched, buddy, test.chance(50) ? aims.crate : aims.enemy);
     std::vector<u32> friends = {buddy};
     for (const u32 who : units_in_battle())
