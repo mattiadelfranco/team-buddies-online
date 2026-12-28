@@ -604,6 +604,7 @@ void discord_tick();      // every vblank, on the game thread
 void netplay_sync();      // at every frame boundary, after local input was read into g_pads[0]
 void netplay_shutdown();  // tell the peer, restore local settings
 int netplay_local_slot(); // player index of this machine (0 when offline; a match whose session ended keeps it)
+void netplay_fixed_point(bool first_step); // the match loop is about to run a step (snapshot.h), the first of its battle or not
 u32 netplay_frame();      // the session's lockstep frame, the same on every machine at the same point of the game (0 offline)
 bool netplay_ghosts();    // a match whose session ended goes on, or is being loaded, with the other players' pads idle
 bool netplay_player_gone(int slot); // that player left the online session or lost the connection: its pad stays neutral
