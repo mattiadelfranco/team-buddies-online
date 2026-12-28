@@ -99,7 +99,8 @@ bool touches(u32 e, int x, int z) {
 
 // no crate (but the one that opens and those in somebody's hands), vehicle or thing of the map at x, z
 bool is_clear(u32 opens, int x, int z) {
-    for (u32 i = 0, most = crates_most(), crates = crates_at(); i < most; i++) {
+    const u32 crates = crates_at(), places = crates_most();
+    for (u32 i = 0; i < places; i++) {
         const u32 e = crates + i * CRATE_SIZE;
         if (e != opens && mem_read16(e + CRATE_KIND) && !(mem_read32(e + CRATE_STATE) & CRATE_CARRIED) && touches(e, x, z)) return false;
     }

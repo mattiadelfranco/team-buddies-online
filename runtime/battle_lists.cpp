@@ -2,14 +2,19 @@
 // Past the last place the game writes over what comes after the list: a custom level with ten animals stayed black, and
 // with more than 44 units (buddies, animals, humans and mechs together) the game closed. On a custom level, and in a battle
 // with the extended limits (g_battle_more), these lists are longer, those at a fixed address in the port's own RAM; so are
-// the figures' when the buddies are more than the game's 16. In any other battle they stay as the game has them. The rest of the port's lists: model_places.cpp, NPC_UNITS (rec.h).
-#include "rec.h"
+// the figures' when the buddies are more than the game's 16. In any other battle they stay as the game has them. The rest of
+// the port's lists: model_places.cpp, NPC_UNITS (rec.h).
+#include "game_records.h"
 #include "region.h"
 
 namespace {
-// a list: how many places, how many in use, the first in use, then -> its next, previous and free ones (u16 a place)
-const u32 NEXT = 12, PREVIOUS = 16, FREE = 20;
-struct Moved { u32 list, game, here, places, size; };   // its data in the game, in PORT_RAM; how many there, bytes each
+struct Moved {
+    u32 list;     // the game's list (game_records.h, namespace list)
+    u32 game;     // where the game keeps the things that are in it
+    u32 here;     // where they are when the list is longer: in PORT_RAM
+    u32 places;   // how many there
+    u32 size;     // bytes of each
+};
 const Moved FIGURES = {ra(0x800BE72Cu), ra(0x800C0A84u), FIGURE_PLACES, FIGURE_COUNT, 324};   // a unit's pose, one each
 const Moved ANIMALS = {ra(0x8010E6F4u), ra(0x8010E724u), ANIMAL_UNITS, ANIMAL_PLACES, 960};
 const Moved RETURNS = {ra(0x8010E70Cu), ra(0x80115F2Cu), UNIT_RETURNS, UNIT_RETURN_COUNT, 16};   // placed units to come back
@@ -17,9 +22,7 @@ const Moved RETURNS = {ra(0x8010E70Cu), ra(0x80115F2Cu), UNIT_RETURNS, UNIT_RETU
 const Moved HEADS = {ra(0x800B7CBCu), ra(0x800BA254u), LINK_HEADS, LINK_HEAD_COUNT, 8};
 const Moved LINKS = {ra(0x800B7CA4u), ra(0x800B7CD4u), LINK_PLACES, LINK_COUNT, 20};
 // The crates on the map, for the extended limits alone: a full list drops no crate, so a custom level is safe with the 45.
-const u32 CRATE_SIZE = 240;
-const Moved CRATES = {ra(0x8011603Cu), ra(0x80113BC0u), CRATE_UNITS, CRATE_COUNT, CRATE_SIZE};
-const u32 GAME_CRATES = 45;
+const Moved CRATES = {ra(0x8011603Cu), ra(0x80113BC0u), CRATE_UNITS, CRATE_COUNT, crate::SIZE};
 // The crate zones, and a bigger crate that breaks into small ones, stop five short of a full list. Those places are for what
 // a team makes on its pad: with none left it could make nothing.
 const u32 PLACES_KEPT_FOR_PADS = 5;
@@ -28,24 +31,26 @@ const u32 MINDS = ra(0x8010E67Cu);   // what the units' minds have in hand: 960 
 const u32 MIND_PLACES = 960, MORE_MIND_PLACES = 3840;
 const u32 PLACED_MAKERS = ra(0x80053378u), MAKE_ANIMAL = ra(0x800714C0u), MAKE_OTHER = ra(0x80071500u);   // ENG 80071440
 const u32 UNIT_TYPES = ra(0x80119B00u);
-// a team, or a level's group of placed units: its six units, then the list of those places
-const u32 GROUP_UNITS = 56, GROUP_LIST = 80, NONE = 0xFFFF;
-const u32 UNIT_ROUTINES = 4, UNIT_GROUP = 792;   // in a unit: -> its table of routines, -> its group
 const u32 LEAVING = ra(0x80051C94u);   // the table of a unit that is being unmade
 
-bool moved(const Moved& m) { return mem_read32(m.list) == m.places; }
+bool moved(const Moved& m) { return list::places(m.list) == m.places; }
 u32 at(const Moved& m) { return moved(m) ? m.here : m.game; }
-void clear(u32 from, u32 bytes) { for (u32 a = from; a < from + bytes; a += 4) mem_write32(a, 0); }
+
+void clear(u32 from, u32 bytes) {
+    for (u32 address = from; address < from + bytes; address += 4) mem_write32(address, 0);
+}
 
 // an empty list with its three rows after its data (the game's rows are out of a store that has no room for so many)
 void lay_out(const Moved& m) {
-    const u32 rows = m.here + m.places * m.size, row = m.places * 2;
-    clear(m.here, m.places * m.size + 3 * row);
-    mem_write32(m.list, m.places);
-    mem_write32(m.list + NEXT, rows);
-    mem_write32(m.list + PREVIOUS, rows + row);
-    mem_write32(m.list + FREE, rows + 2 * row);
-    for (u32 i = 0; i < m.places; i++) mem_write16(rows + 2 * row + 2 * i, (u16)i);
+    const u32 rows = m.here + m.places * m.size;
+    const u32 row_bytes = m.places * 2;
+    const u32 free_row = rows + 2 * row_bytes;
+    clear(m.here, m.places * m.size + 3 * row_bytes);
+    list::places.set(m.list, m.places);
+    list::next_row.set(m.list, rows);
+    list::previous_row.set(m.list, rows + row_bytes);
+    list::free_row.set(m.list, free_row);
+    for (u32 place = 0; place < m.places; place++) mem_write16(free_row + 2 * place, (u16)place);
 }
 
 // The game's places of animals and crates are made when its code is loaded, with their tables of routines; the new ones are
@@ -61,18 +66,35 @@ void copy_first(const Moved& m) {
     }
 }
 
+// A level's group of placed units is a team to the game: the same record, with six places for its units.
 bool in_group(u32 group, u32 unit) {
-    for (u32 p = mem_read32(group + GROUP_LIST + 8); p != NONE; p = mem_read16(mem_read32(group + GROUP_LIST + NEXT) + p * 2))
-        if (mem_read32(group + GROUP_UNITS + p * 4) == unit) return true;
+    const u32 members = team::members.at(group);
+    for (u32 place = list::first(members); place != list::END; place = list::next(members, place))
+        if (team::units(group, place) == unit) return true;
     return false;
 }
-// the first unit of a pool that belongs to the group and is not in its list; 0: none
-u32 left_over(u32 group, u32 pool, u32 units, u32 size) {
-    for (u32 p = mem_read32(pool + 8); p != NONE; p = mem_read16(mem_read32(pool + NEXT) + p * 2)) {
-        const u32 u = units + p * size;
-        if (mem_read32(u + UNIT_GROUP) == group && mem_read32(u + UNIT_ROUTINES) != LEAVING && !in_group(group, u)) return u;
+
+// the first unit of a list that belongs to the group and is not among its members; 0: none
+u32 left_over(u32 group, u32 units_list, u32 units, u32 unit_size) {
+    for (u32 place = list::first(units_list); place != list::END; place = list::next(units_list, place)) {
+        const u32 candidate = units + place * unit_size;
+        if (unit::team(candidate) == group && unit::routines(candidate) != LEAVING && !in_group(group, candidate)) return candidate;
     }
     return 0;
+}
+
+// puts a unit in the group's list, at its head, as the game does; the list has a free place
+void add_to_group(u32 group, u32 unit) {
+    const u32 members = team::members.at(group);
+    const u32 used = list::used(members);
+    const u32 old_first = list::first(members);
+    const u32 place = mem_read16(list::free_row(members) + 2 * used);
+    mem_write16(list::next_row(members) + 2 * place, (u16)old_first);
+    mem_write16(list::previous_row(members) + 2 * place, (u16)list::END);
+    if (old_first != list::END) mem_write16(list::previous_row(members) + 2 * old_first, (u16)place);
+    list::first.set(members, place);
+    list::used.set(members, used + 1);
+    team::units.set(group, place, unit);
 }
 } // namespace
 
@@ -89,16 +111,16 @@ u32 animal_places() {
     return ANIMALS.places;
 }
 u32 animals_at() { return at(ANIMALS); }
-u32 animals_now() { return mem_read32(ANIMALS.list); }
+u32 animals_now() { return list::places(ANIMALS.list); }
 
 // GAME 800E449C, as a battle starts: how many places the list of crates gets
 u32 crate_places() {
-    if (!g_battle_more) return GAME_CRATES;
+    if (!g_battle_more) return crate::PLACES;
     copy_first(CRATES);
     return CRATES.places;
 }
 u32 crates_at() { return at(CRATES); }
-u32 crates_most() { return mem_read32(CRATES.list); }
+u32 crates_most() { return list::places(CRATES.list); }
 u32 crates_dropped_most() { return crates_most() - PLACES_KEPT_FOR_PADS; }
 
 u32 unit_return_places() {
@@ -119,7 +141,7 @@ u32 link_heads_at() { return at(HEADS); }
 u32 links_at() { return at(LINKS); }
 
 u32 mind_places() { return more_lists() ? MORE_MIND_PLACES : MIND_PLACES; }
-u32 mind_bytes(u32 size) { return mem_read32(MINDS) * size; }
+u32 mind_bytes(u32 size) { return list::places(MINDS) * size; }
 
 bool animals_full(u32 type) {
     const u32 maker = type - 7 < 51 ? mem_read32(PLACED_MAKERS + (type - 7) * 4) : MAKE_OTHER;
@@ -127,28 +149,19 @@ bool animals_full(u32 type) {
         const u32 kind = mem_read32(mem_read32(UNIT_TYPES + type * 4) + 64);
         if ((mem_read16(kind + 2) & 0xFFF7) != 1) return false;
     } else if (maker != MAKE_ANIMAL) return false;
-    return mem_read32(ANIMALS.list + 4) >= mem_read32(ANIMALS.list);
+    return list::full(ANIMALS.list);
 }
 
 // The list of a group has six places, and a level can put more units in one. The seventh and those after it took places
 // that are not there: the list lost its units, and from the tenth on it could go round for ever. They stay out of it...
-bool group_full(u32 group) { return mem_read32(group + GROUP_LIST + 4) >= mem_read32(group + GROUP_LIST); }
+bool group_full(u32 group) { return list::full(team::members.at(group)); }
 
 // ... until one that is in it goes: then the next comes in, so a group is empty only when all its units are gone
 u32 group_count(u32 group) {
-    const u32 list = group + GROUP_LIST;
     if (more_lists() && !group_full(group)) {
-        u32 u = left_over(group, ANIMALS.list, animals_at(), ANIMALS.size);
-        if (!u) u = left_over(group, NPC_LIST, NPC_UNITS, NPC_SIZE);
-        if (u) {
-            const u32 used = mem_read32(list + 4), first = mem_read32(list + 8), p = mem_read16(mem_read32(list + FREE) + used * 2);
-            mem_write16(mem_read32(list + NEXT) + p * 2, (u16)first);
-            mem_write16(mem_read32(list + PREVIOUS) + p * 2, (u16)NONE);
-            if (first != NONE) mem_write16(mem_read32(list + PREVIOUS) + first * 2, (u16)p);
-            mem_write32(list + 8, p);
-            mem_write32(list + 4, used + 1);
-            mem_write32(group + GROUP_UNITS + p * 4, u);
-        }
+        u32 waiting = left_over(group, ANIMALS.list, animals_at(), ANIMALS.size);
+        if (!waiting) waiting = left_over(group, NPC_LIST, NPC_UNITS, NPC_SIZE);
+        if (waiting) add_to_group(group, waiting);
     }
-    return mem_read32(list + 4);
+    return list::used(team::members.at(group));
 }
