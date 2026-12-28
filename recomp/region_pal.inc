@@ -55,6 +55,8 @@ static Patch k_patches[] = {
     {"ENG", 0x80099F48u, nullptr, "hd_src_object(c->r[16]);"},
     {"ENG", 0x8009A654u, nullptr, "hd_src_object(c->r[16]);"},
     {"ENG", 0x8009AB4Cu, nullptr, "hd_src_object(c->r[16]);"},
+    // the pause menu's secret word that fulfils the goals gives points to the first team, which the port keeps elsewhere
+    {"ENG", 0x800AE3BCu, nullptr, "c->r[4] = team_first();"},
     // neutral teams start at 6 instead of 4
     {"ENG", 0x8006F634u, "+ 4u", "+ (g_six ? 6u : 4u)"},
     {"ENG", 0x8006F7BCu, "+ 4u", "+ (g_six ? 6u : 4u)"},
@@ -349,23 +351,6 @@ static Patch k_patches[] = {
     // place), and a unit type's 9th spawn point is not written past its 8 (into the type's objective list)
     {"ENG", 0x8006F8F4u, "c->r[4] = c->r[6] + 0u;", "if (unit_pools_full(c->r[6])) { c->r[17] = c->r[17] + 8u; goto L_8006FA8C; } c->r[4] = c->r[6] + 0u;"},
     {"ENG", 0x8006F9E8u, "c->r[2] = (u32)mem_read16((c->r[18] + 98u));", "if (mem_read16(c->r[18] + 98u) >= 8u) goto L_8006FA20; c->r[2] = (u32)mem_read16((c->r[18] + 98u));"},
-    // GAME 800E06F4, the units a level needs, before it loads: a list of 20 on the stack, one entry per placed unit and
-    // no check. The frame is 88 bytes bigger, so the list holds 64 (the saved registers move up).
-    {"GAME", 0x800E2BB8u, "- 80u", "- 168u"},
-    {"GAME", 0x800E2EB8u, "+ 80u", "+ 168u"},
-    {"GAME", 0x800E2DCCu, "c->r[17]", "(c->r[17] = sent_units_list(c->r[18], c->r[17]))"},   // and those that its rules send
-    {"GAME", 0x800E2BBCu, "+ 72u", "+ 160u"},
-    {"GAME", 0x800E2BC4u, "+ 60u", "+ 148u"},
-    {"GAME", 0x800E2BCCu, "+ 64u", "+ 152u"},
-    {"GAME", 0x800E2BD4u, "+ 56u", "+ 144u"},
-    {"GAME", 0x800E2BE4u, "+ 76u", "+ 164u"},
-    {"GAME", 0x800E2BE8u, "+ 68u", "+ 156u"},
-    {"GAME", 0x800E2E9Cu, "+ 76u", "+ 164u"},
-    {"GAME", 0x800E2EA0u, "+ 72u", "+ 160u"},
-    {"GAME", 0x800E2EA4u, "+ 68u", "+ 156u"},
-    {"GAME", 0x800E2EA8u, "+ 64u", "+ 152u"},
-    {"GAME", 0x800E2EACu, "+ 60u", "+ 148u"},
-    {"GAME", 0x800E2EB0u, "+ 56u", "+ 144u"},
     // HOME, the main menu, without its box 1, MULTI: playing with others starts in the launcher (online_menu.cpp)
     {"MNU", 0x800C5F3Cu, "+ 1u", "+ (c->r[4] >> 1)"},   // right: OPTIONS to CONTROL alone
     {"MNU", 0x800C5FB0u, "(u16)c->r[3]", "0u"},   // up: to SINGLE from both
@@ -454,7 +439,9 @@ static Hook k_entry_hooks[] = {
 #include "physics.inc"
 #include "tutorial.inc"
 #include "effects.inc"
+#include "ground.inc"
 #include "lists.inc"
+#include "scenery.inc"
 #include "view.inc"
 #include "ai.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks

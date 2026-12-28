@@ -109,8 +109,8 @@ bool strike_unit(CPU* c, u32 striker, u32 struck) {
 }
 
 bool scenery_takes_blows(u32 one) {
-    if (scenery::flags(one) & scenery::SWITCHED_OFF) return false;
-    return scenery_type::flags(scenery::type(one)) & scenery_type::UNKNOWN_08;
+    if (scenery::flags(one) & scenery::WRECKED) return false;
+    return scenery_type::flags(scenery::type(one)) & scenery_type::SHEDS_LEAVES;
 }
 
 // a blow that missed may still grab a stunned unit right in front of who strikes

@@ -241,7 +241,7 @@ GamePads pads_of_turn() {
 }
 
 u32 turns_played() { return mem_read32(TURNS); }
-bool match_is_played() { return mem_read32(MATCH_STATE) == PLAYING && !has_ended(); }
+bool match_is_played() { return mem_read32(MATCH_STATE) == PLAYING; }
 
 void match_turn_rules(CPU* c, const GamePads& pads) {
     const InsideTheStep step(c, INSIDE_THE_TURN);
@@ -249,6 +249,7 @@ void match_turn_rules(CPU* c, const GamePads& pads) {
     memcpy(g_ram + (PAD_ROWS & RAM_MASK), pads.bytes, sizeof pads.bytes);
     run_rules(c);
     picture_for_rules(c);
+    if (has_ended()) sounds_mute(c);                 // as the picture does (ENG 800A33A4)
     end_music_step(c);
     sounds_count();
     leave_when_over();

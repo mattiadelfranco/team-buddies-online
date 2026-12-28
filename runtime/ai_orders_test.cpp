@@ -6,7 +6,6 @@ namespace {
 using namespace ai_test;
 
 constexpr s32 AT_HAND = 150, NEAR = 700, A_FEW_SQUARES = 3000;
-constexpr u32 SQUARES_OF_PAD = 9, NO_SQUARE = ~0u;
 
 // The numbers of the orders each does something of its own for, and one or two more
 const std::vector<u32> k_carry = {45, 46, 47, 48, 49, 50, 51, 55, 56, 58, 60, 78, 627, 636, 57, 700};

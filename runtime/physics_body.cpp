@@ -197,6 +197,26 @@ s32 radius_of(u32 the_body) {
     }
 }
 
+namespace {
+// How far a body's highest and lowest place are from its middle
+s32 half_height(u32 the_body) {
+    switch (body::shape(the_body)) {
+    case body::BALL: return body::radius(the_body);
+    case body::PILLAR: return body::pillar_height(the_body) / 2;
+    case body::BOX: return body::box_height(the_body) / 2;
+    default: return 0;
+    }
+}
+} // namespace
+
+// The game has these two in line wherever it asks
+s16 top_of(u32 the_body) {
+    const u32 shape = body::shape(the_body);
+    return shape == body::LINE || shape == body::NONE ? 0 : (s16)(body::y(the_body) - half_height(the_body));
+}
+
+s16 bottom_of(u32 the_body) { return body::shape(the_body) == body::LINE ? 0 : (s16)(body::y(the_body) + half_height(the_body)); }
+
 // Of a body with parts the first is only asked whether the place can be in any of them, and the answer is that of the first
 // other part it is over or under, or else of the last
 u32 what_holds(u32 whole, u32 place, bool look_at_parts, u32 answer_of_line) {
