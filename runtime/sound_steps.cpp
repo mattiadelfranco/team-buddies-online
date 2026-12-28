@@ -11,9 +11,10 @@
 // chip it reads only what the loading of the battle put there, the samples and the envelopes' settings, never what the
 // voices do now. sounds_play is the machine's: it reads what the first half left and changes nothing the rules read.
 // Steps that are played again need only the first; what they order is then not heard.
-#include "game_records.h"
+#include "sound_steps.h"
 #include "psx.h"
 #include "region.h"
+#include "rollback.h"
 #include "shots.h"
 #include <algorithm>
 #include <cstdlib>
@@ -53,7 +54,7 @@ u32 free_place() {
 
 // How many steps a sound that starts now lasts; a step that has begun counts. Its pitch stays the same while it is played
 u16 steps_of(u32 sound) {
-    const u32 loaded = loaded_sound_of((u32)played_sound::to_start(sound));
+    const u32 loaded = loaded_sound_of((u32)played_sound::number(sound));
     const u32 samples = spu_samples_until_silent(played_sound::voice(sound), loaded_sound::sample(loaded), (u16)played_sound::pitch(sound));
     if (samples == SPU_NEVER_SILENT) return played_sound::NEVER_ENDS;
     const u32 steps = samples / SAMPLES_A_STEP + (samples % SAMPLES_A_STEP != 0);
@@ -69,8 +70,12 @@ void count_step_of(u32 sound) {
 
 // What the rules asked of a sound since the last step becomes the order for the sound chip
 void take_order(u32 sound) {
-    if (is_to_start(sound)) played_sound::steps_left.set(sound, steps_of(sound));
-    else count_step_of(sound);
+    if (is_to_start(sound)) {
+        played_sound::number.set(sound, played_sound::to_start(sound));
+        played_sound::steps_left.set(sound, steps_of(sound));
+    } else {
+        count_step_of(sound);
+    }
     played_sound::order.set(sound, played_sound::to_start(sound));
     played_sound::to_start.set(sound, played_sound::NOTHING);
 }
@@ -155,12 +160,14 @@ void start_voice(CPU* c, u32 sound, const Ears& ears) {
     right.set(start, (s16)ears.right);
     loudness_kinds.set(start, 0);
     voice_order::pitch.set(start, played_sound::pitch(sound));
-    voice_order::sample.set(start, loaded_sound::sample(loaded_sound_of((u32)played_sound::order(sound))));
+    voice_order::sample.set(start, loaded_sound::sample(loaded_sound_of((u32)played_sound::number(sound))));
     call_game(c, LIBRARY_START_VOICE, start);
 }
 
+void silence_voice(CPU* c, u32 sound) { call_game(c, LIBRARY_SWITCH_VOICES, 0, 1u << played_sound::voice(sound)); }
+
 void carry_out_order(CPU* c, u32 sound) {
-    if (played_sound::order(sound) == played_sound::TO_STOP) call_game(c, LIBRARY_SWITCH_VOICES, 0, 1u << played_sound::voice(sound));
+    if (played_sound::order(sound) == played_sound::TO_STOP) silence_voice(c, sound);
     if (is_over(sound)) return;
     const Ears ears = loudness_of(c, sound);
     if (played_sound::order(sound) >= 0) start_voice(c, sound, ears);
@@ -193,6 +200,47 @@ void sounds_step(CPU* c) {
     sounds_play(c);
 }
 
+// ---------------------------------------------------------------- after steps were played again (sound_steps.h)
+
+namespace {
+
+// Two sounds that began in the same step have the same number of steps left
+bool is_same(const HeardSounds::Sound& before, const HeardSounds::Sound& now) {
+    if (!before.is_heard || !now.is_heard) return before.is_heard == now.is_heard;
+    return before.number == now.number && before.steps_left == now.steps_left && before.pitch == now.pitch;
+}
+
+HeardSounds::Sound heard_now(u32 sound) {
+    return {!is_over(sound), played_sound::number(sound), played_sound::pitch(sound), played_sound::steps_left(sound)};
+}
+
+// Whether its beginning is near enough to be heard now. One that repeats can begin at any time
+bool can_begin_late(u32 sound) {
+    const u16 left = played_sound::steps_left(sound);
+    return left == played_sound::NEVER_ENDS || steps_of(sound) - left <= (s32)ROLLBACK_MOST_STEPS;
+}
+
+}  // namespace
+
+HeardSounds sounds_heard() {
+    HeardSounds heard;
+    for (u32 number = 0; number < played_sound::COUNT; number++) heard.places[number] = heard_now(place_of(number));
+    return heard;
+}
+
+u32 sounds_put_right(CPU* c, const HeardSounds& before) {
+    u32 changed = 0;
+    for (u32 number = 0; number < played_sound::COUNT; number++) {
+        const u32 sound = place_of(number);
+        const HeardSounds::Sound now = heard_now(sound);
+        if (is_same(before.places[number], now)) continue;
+        changed++;
+        if (now.is_heard && can_begin_late(sound)) start_voice(c, sound, loudness_of(c, sound));
+        else if (before.places[number].is_heard) silence_voice(c, sound);
+    }
+    return changed;
+}
+
 // ---------------------------------------------------------------- the list as a whole
 
 // SYS 8003E204: nothing is played, as a battle or the menus are loaded and when a battle is left
@@ -204,6 +252,7 @@ void sounds_clear(CPU*) {
         played_sound::pitch.set(sound, played_sound::OVER);
         played_sound::to_start.set(sound, played_sound::NOTHING);
         played_sound::order.set(sound, played_sound::NOTHING);
+        played_sound::number.set(sound, played_sound::NOTHING);
     }
 }
 

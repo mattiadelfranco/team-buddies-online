@@ -484,10 +484,13 @@ inline u32 mesh_at(u32 a_model, u32 number) { return mem_read32(mesh.at(a_model)
 namespace mesh {
 inline constexpr Field<s16> part_count{2};
 inline constexpr Field<u32> parts{8};             // -> its parts, one for each bone
+inline constexpr Fields<s16> most{52, 3};         // the furthest the whole goes along x, y and z,
+inline constexpr Fields<s16> least{60, 3};        // and the least far
 }
 namespace mesh_part {
 inline constexpr u32 SIZE = 116;
 inline constexpr Fields<s16> middle{8, 3};        // in the bone's own axes
+inline constexpr Field<u16> half_50{50};          // 0 for a part that never stands for a shape of the body
 inline constexpr Fields<s16> most{52, 3};         // the furthest it goes along x, y and z,
 inline constexpr Fields<s16> least{60, 3};        // and the least far
 inline constexpr Field<u16> palette{68};          // its colours. The picture chooses them for a vehicle's tracks, which run
@@ -1739,6 +1742,15 @@ inline constexpr Field<u16> steps_left{16};       // of the battle, until it is 
 inline constexpr u16 NEVER_ENDS = 0xFFFF;         // in `steps_left`: its sample repeats, until the game stops it
 inline constexpr Field<s16> order{18};            // what `to_start` was in this step: what the sound chip is to be told
 inline constexpr Field<s16> loudness_kept{20};    // while the battle is paused, and nothing is heard
+inline constexpr Field<s16> number{22};           // which loaded_sound it is, once it was started
+}
+
+// The music after the end of the battle, as the rules order it (end_music.cpp)
+namespace end_music {
+inline constexpr Field<u16> what{0};
+enum What : u32 { JINGLE_FOR_PLAYER = 1, JINGLE_FOR_NO_PLAYER, SONG, NO_SONG, SILENCE };   // NO_SONG: the jingle goes on
+inline constexpr Field<u16> turns{2};             // of the match, since it was ordered
+inline constexpr Field<u16> file{4}, song{6};     // which song of which file (SONG)
 }
 
 // A sound that was loaded for the battle, in the list of them.
