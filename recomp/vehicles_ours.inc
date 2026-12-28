@@ -1,5 +1,5 @@
     // vehicles_ours.inc - the rewrite, family OURS_VEHICLES: the routines of vehicles and turrets that the port has its own
-    // code for (runtime/vehicles_*.cpp). Part of k_entry_hooks (region_pal.inc). The types of vehicles are vehicles.inc's.
+    // code for (game/battle/vehicles/vehicles_*.cpp). Part of k_entry_hooks (region_pal.inc). The types of vehicles are vehicles.inc's.
 #define VEHICLE(address, mine) {"GAME", address, "if (ours_run(c, OURS_VEHICLES, " #address ", vehicles_ours::" #mine ")) return;"}
     // how a vehicle begins and ends, and what the game asks about it (vehicles_life.cpp)
     VEHICLE(0x800F23F4u, create),

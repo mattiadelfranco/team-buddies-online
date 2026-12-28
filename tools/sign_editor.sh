@@ -1,10 +1,10 @@
 #!/bin/sh
 # sign_editor.sh - signs a level editor release (its own repo, upd::kEditorRepo) for the launcher's Editor page.
 #   tools/sign_editor.sh key  <private.pem>             new P-256 key in private.pem (kept offline, never committed),
-#                                                       and prints the bytes to put in launcher/editor_key.inc
+#                                                       and prints the bytes to put in launcher/services/editor_key.inc
 #   tools/sign_editor.sh sign <private.pem> <dir>       writes <dir>/SHA256SUMS.txt.sig: base64 of the 64-byte ECDSA
 #                                                       P-256 signature (r then s) of <dir>/SHA256SUMS.txt, then checks
-#                                                       it against launcher/editor_key.inc the way the launcher will
+#                                                       it against launcher/services/editor_key.inc the way the launcher will
 # Upload SHA256SUMS.txt.sig with the release's zips and SHA256SUMS.txt: the launcher installs no editor without it.
 set -eu
 die() { echo "sign_editor.sh: $*" >&2; exit 1; }

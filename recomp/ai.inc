@@ -1,15 +1,15 @@
 // ai.inc - the computer's Buddies: the game's routines that the port's own code stands in for
-// (runtime/ai.h). Included in k_entry_hooks (region_pal.inc). The questions of the senses have no hook: only the
+// (game/battle/ai/ai.h). Included in k_entry_hooks (region_pal.inc). The questions of the senses have no hook: only the
 // votes ask them. Nor have the routines that only a mind's own code calls: 800CD1CC, 800CD1F0, 800CD4A0, 800CD4B4,
 // 800CD50C, 800CD578, 800CD59C, 800CD5DC, 800CD878. The same for the goals: 800D0818, 800D0878, 800D09EC, 800D0E6C and
 // 800D1938, and for those with a vehicle 800DB580, 800DB5B8, 800DBC14, 800DBE48, 800DBEF0, 800DBFB0, 800DC1E4, 800DC254,
 // 800DC2F0, 800DC55C, 800DC674, 800DCF5C, 800DCFB4, 800DD084, 800DD50C, 800DDABC, 800DDCC8, 800DE0EC, 800DE7A8 and 800DEB98;
 // and 800CED7C and 800CEDE4, which end the list of goals with the program, do nothing.
-    // the votes (runtime/ai_senses.cpp)
+    // the votes (game/battle/ai/ai_senses.cpp)
     {"GAME", 0x800C8C50u, "if (ours_run(c, OURS_AI, 0x800C8C50u, ai_sense_vote)) return;"},
     {"GAME", 0x800C9950u, "if (ours_run(c, OURS_AI, 0x800C9950u, ai_sense_most)) return;"},
     {"GAME", 0x800C9A7Cu, "if (ours_run(c, OURS_AI, 0x800C9A7Cu, ai_senses_ready)) return;"},
-    // a mind (runtime/ai_mind.cpp)
+    // a mind (game/battle/ai/ai_mind.cpp)
     {"GAME", 0x800CCA4Cu, "if (ours_run(c, OURS_AI, 0x800CCA4Cu, ai_mind_construct_fresh)) return;"},
     {"GAME", 0x800CCA78u, "if (ours_run(c, OURS_AI, 0x800CCA78u, ai_mind_start)) return;"},
     {"GAME", 0x800CCACCu, "if (ours_run(c, OURS_AI, 0x800CCACCu, ai_mind_think)) return;"},
@@ -45,7 +45,7 @@
     {"GAME", 0x800CDAFCu, "if (ours_run(c, OURS_AI, 0x800CDAFCu, ai_mind_watch<AI_WATCH_OTHER_CRATE>)) return;"},
     {"GAME", 0x800CDB68u, "if (ours_run(c, OURS_AI, 0x800CDB68u, ai_mind_watch<AI_WATCH_THING_244>)) return;"},
     {"GAME", 0x800CD9ACu, "if (ours_run(c, OURS_AI, 0x800CD9ACu, ai_mind_watch<AI_WATCH_THING_248>)) return;"},
-    // the life of its goals (runtime/ai_goals.cpp)
+    // the life of its goals (game/battle/ai/ai_goals.cpp)
     {"GAME", 0x800CEC94u, "if (ours_run(c, OURS_AI, 0x800CEC94u, ai_goals_make_list)) return;"},
     {"GAME", 0x800CECBCu, "if (ours_run(c, OURS_AI, 0x800CECBCu, ai_goals_take_battle_memory)) return;"},
     {"GAME", 0x800CEDC0u, "if (ours_run(c, OURS_AI, 0x800CEDC0u, ai_goals_clear_list)) return;"},
@@ -71,12 +71,12 @@
     {"GAME", 0x800D0774u, "if (ours_run(c, OURS_AI, 0x800D0774u, ai_goal_acting)) return;"},
     {"GAME", 0x800D12D0u, "if (ours_run(c, OURS_AI, 0x800D12D0u, ai_goal_finish)) return;"},
     {"GAME", 0x800D1DF4u, "if (ours_run(c, OURS_AI, 0x800D1DF4u, ai_goal_note_the_time)) return;"},
-    // whether it can hit its enemy, and how it fires (runtime/ai_aim.cpp)
+    // whether it can hit its enemy, and how it fires (game/battle/ai/ai_aim.cpp)
     {"GAME", 0x800CDBE8u, "if (ours_run(c, OURS_AI, 0x800CDBE8u, ai_choose_firing)) return;"},
     {"GAME", 0x800CDD3Cu, "if (ours_run(c, OURS_AI, 0x800CDD3Cu, ai_press_to_fire)) return;"},
     {"GAME", 0x800CDF00u, "if (ours_run(c, OURS_AI, 0x800CDF00u, ai_hits_from)) return;"},
     {"GAME", 0x800CDF60u, "if (ours_run(c, OURS_AI, 0x800CDF60u, ai_can_hit)) return;"},
-    // the routes round things, along where the ground ends and of the level's units (runtime/ai_route.cpp)
+    // the routes round things, along where the ground ends and of the level's units (game/battle/ai/ai_route.cpp)
     {"GAME", 0x800CE1ACu, "if (ours_run(c, OURS_AI, 0x800CE1ACu, ai_route_join_round)) return;"},
     {"GAME", 0x800CE450u, "if (ours_run(c, OURS_AI, 0x800CE450u, ai_route_join_along)) return;"},
     {"GAME", 0x800CE64Cu, "if (ours_run(c, OURS_AI, 0x800CE64Cu, ai_route_step_round)) return;"},
@@ -84,11 +84,11 @@
     {"GAME", 0x800CE7A0u, "if (ours_run(c, OURS_AI, 0x800CE7A0u, ai_route_shorter_way)) return;"},
     {"GAME", 0x800CE910u, "if (ours_run(c, OURS_AI, 0x800CE910u, ai_route_place_of_point)) return;"},
     {"GAME", 0x800CE9B0u, "if (ours_run(c, OURS_AI, 0x800CE9B0u, ai_route_next_of_round)) return;"},
-    // from an order to its goal (runtime/ai_goal_make.cpp)
+    // from an order to its goal (game/battle/ai/ai_goal_make.cpp)
     {"GAME", 0x800CEFB0u, "if (ours_run(c, OURS_AI, 0x800CEFB0u, ai_goal_make_about)) return;"},
     {"GAME", 0x800CF094u, "if (ours_run(c, OURS_AI, 0x800CF094u, ai_goal_make_on_the_way)) return;"},
     {"GAME", 0x800CF2DCu, "if (ours_run(c, OURS_AI, 0x800CF2DCu, ai_goal_make)) return;"},
-    // what the goals share to get somewhere (runtime/ai_walk.cpp)
+    // what the goals share to get somewhere (game/battle/ai/ai_walk.cpp)
     {"GAME", 0x800D08D8u, "if (ours_run(c, OURS_AI, 0x800D08D8u, ai_walk_ahead)) return;"},
     {"GAME", 0x800D0950u, "if (ours_run(c, OURS_AI, 0x800D0950u, ai_faces_thing)) return;"},
     {"GAME", 0x800D0AFCu, "if (ours_run(c, OURS_AI, 0x800D0AFCu, ai_faces_place)) return;"},
@@ -110,14 +110,14 @@
     {"GAME", 0x800D1A2Cu, "if (ours_run(c, OURS_AI, 0x800D1A2Cu, ai_share_aside)) return;"},
     {"GAME", 0x800D1B08u, "if (ours_run(c, OURS_AI, 0x800D1B08u, ai_share_ahead)) return;"},
     {"GAME", 0x800D1BE0u, "if (ours_run(c, OURS_AI, 0x800D1BE0u, ai_would_touch_body)) return;"},
-    // from one place to another: what is in the way, and the legs round it (runtime/ai_way.cpp)
+    // from one place to another: what is in the way, and the legs round it (game/battle/ai/ai_way.cpp)
     {"GAME", 0x800D3624u, "if (ours_run(c, OURS_AI, 0x800D3624u, ai_way_find)) return;"},
     {"GAME", 0x800D3484u, "if (ours_run(c, OURS_AI, 0x800D3484u, ai_way_order_beside)) return;"},
     {"GAME", 0x800D354Cu, "if (ours_run(c, OURS_AI, 0x800D354Cu, ai_way_order_along)) return;"},
     {"GAME", 0x800D3B24u, "if (ours_run(c, OURS_AI, 0x800D3B24u, ai_way_go_straight)) return;"},
     {"GAME", 0x800D4018u, "if (ours_run(c, OURS_AI, 0x800D4018u, ai_way_free_side)) return;"},
     {"GAME", 0x800D427Cu, "if (ours_run(c, OURS_AI, 0x800D427Cu, ai_way_two_sides)) return;"},
-    // the goal to go somewhere (runtime/ai_go.cpp). The sorts that grow out of it, still the game's, ask for less than all of
+    // the goal to go somewhere (game/battle/ai/ai_go.cpp). The sorts that grow out of it, still the game's, ask for less than all of
     // it to be made or let go: those calls stay with the game's own.
     {"GAME", 0x800D2014u, "if (c->r[5] && ours_run(c, OURS_AI, 0x800D2014u, ai_go_make)) return;"},
     {"GAME", 0x800D4708u, "if (c->r[5] && ours_run(c, OURS_AI, 0x800D4708u, ai_go_make_to_place)) return;"},
@@ -128,7 +128,7 @@
     {"GAME", 0x800D2C0Cu, "if (ours_run(c, OURS_AI, 0x800D2C0Cu, ai_go_is_done)) return;"},
     {"GAME", 0x800D2E28u, "if (ours_run(c, OURS_AI, 0x800D2E28u, ai_go_is_possible)) return;"},
     {"GAME", 0x800D48C4u, "if (ours_run(c, OURS_AI, 0x800D48C4u, ai_go_finish)) return;"},
-    // what a Buddy has in its hands (runtime/ai_carry.cpp)
+    // what a Buddy has in its hands (game/battle/ai/ai_carry.cpp)
     {"GAME", 0x800D4A68u, "if (ours_run(c, OURS_AI, 0x800D4A68u, ai_carry_begin)) return;"},
     {"GAME", 0x800D4AFCu, "if (ours_run(c, OURS_AI, 0x800D4AFCu, ai_carry_begin_to_act)) return;"},
     {"GAME", 0x800D4E5Cu, "if (ours_run(c, OURS_AI, 0x800D4E5Cu, ai_carry_act)) return;"},
@@ -137,7 +137,7 @@
     {"GAME", 0x800D5304u, "if (ours_run(c, OURS_AI, 0x800D5304u, ai_carry_is_stuck)) return;"},
     {"GAME", 0x800D556Cu, "if (ours_run(c, OURS_AI, 0x800D556Cu, ai_carry_get_free)) return;"},
     {"GAME", 0x800D4A18u, "if (ours_run(c, OURS_AI, 0x800D4A18u, ai_goal_destroy)) return;"},
-    // what the team builds, and which crate to fetch for it (runtime/ai_build.cpp)
+    // what the team builds, and which crate to fetch for it (game/battle/ai/ai_build.cpp)
     {"GAME", 0x800D56FCu, "if (ours_run(c, OURS_AI, 0x800D56FCu, ai_goal_destroy)) return;"},
     {"GAME", 0x800D574Cu, "if (ours_run(c, OURS_AI, 0x800D574Cu, ai_build_act)) return;"},
     {"GAME", 0x800D58E4u, "if (ours_run(c, OURS_AI, 0x800D58E4u, ai_goal_destroy)) return;"},
@@ -145,7 +145,7 @@
     {"GAME", 0x800D594Cu, "if (ours_run(c, OURS_AI, 0x800D594Cu, ai_goal_says_no)) return;"},
     {"GAME", 0x800D5954u, "if (ours_run(c, OURS_AI, 0x800D5954u, ai_crate_act)) return;"},
     {"GAME", 0x800D5B18u, "if (ours_run(c, OURS_AI, 0x800D5B18u, ai_crate_is_possible)) return;"},
-    // the goal that does the walking (runtime/ai_step.cpp); as above, only when all of it is made or let go
+    // the goal that does the walking (game/battle/ai/ai_step.cpp); as above, only when all of it is made or let go
     {"GAME", 0x800D6464u, "if (ours_run(c, OURS_AI, 0x800D6464u, ai_step_begin)) return;"},
     {"GAME", 0x800D7750u, "if (c->r[5] && ours_run(c, OURS_AI, 0x800D7750u, ai_step_make_to_place)) return;"},
     {"GAME", 0x800D6158u, "if ((c->r[5] & 2u) && ours_run(c, OURS_AI, 0x800D6158u, ai_go_destroy)) return;"},
@@ -156,7 +156,7 @@
     {"GAME", 0x800D6FF8u, "if (ours_run(c, OURS_AI, 0x800D6FF8u, ai_step_is_possible)) return;"},
     {"GAME", 0x800D6F00u, "if (ours_run(c, OURS_AI, 0x800D6F00u, ai_step_is_stuck)) return;"},
     {"GAME", 0x800D7920u, "if (ours_run(c, OURS_AI, 0x800D7920u, ai_go_finish)) return;"},
-    // turning, a friend's intentions, what only some can (runtime/ai_turn.cpp)
+    // turning, a friend's intentions, what only some can (game/battle/ai/ai_turn.cpp)
     {"GAME", 0x800D7A74u, "if (ours_run(c, OURS_AI, 0x800D7A74u, ai_goal_destroy)) return;"},
     {"GAME", 0x800D7AC4u, "if (ours_run(c, OURS_AI, 0x800D7AC4u, ai_turn_begin)) return;"},
     {"GAME", 0x800D7B04u, "if (ours_run(c, OURS_AI, 0x800D7B04u, ai_turn_act)) return;"},
@@ -174,7 +174,7 @@
     {"GAME", 0x800D8314u, "if (ours_run(c, OURS_AI, 0x800D8314u, ai_skill_is_possible)) return;"},
     {"GAME", 0x800D8504u, "if (ours_run(c, OURS_AI, 0x800D8504u, ai_skill_is_done)) return;"},
     {"GAME", 0x800D8678u, "if (ours_run(c, OURS_AI, 0x800D8678u, ai_skill_act)) return;"},
-    // in a fight (runtime/ai_fight.cpp)
+    // in a fight (game/battle/ai/ai_fight.cpp)
     {"GAME", 0x800D87E4u, "if (ours_run(c, OURS_AI, 0x800D87E4u, ai_goal_destroy)) return;"},
     {"GAME", 0x800D8834u, "if (ours_run(c, OURS_AI, 0x800D8834u, ai_fight_begin)) return;"},
     {"GAME", 0x800D8900u, "if (ours_run(c, OURS_AI, 0x800D8900u, ai_fight_act)) return;"},
@@ -182,7 +182,7 @@
     {"GAME", 0x800D8EA8u, "if (ours_run(c, OURS_AI, 0x800D8EA8u, ai_fight_is_possible)) return;"},
     {"GAME", 0x800D9148u, "if (ours_run(c, OURS_AI, 0x800D9148u, ai_fight_is_stuck)) return;"},
     {"GAME", 0x800D91E4u, "if (ours_run(c, OURS_AI, 0x800D91E4u, ai_fight_get_free)) return;"},
-    // orders to itself and to its team (runtime/ai_team_orders.cpp)
+    // orders to itself and to its team (game/battle/ai/ai_team_orders.cpp)
     {"GAME", 0x800D947Cu, "if (ours_run(c, OURS_AI, 0x800D947Cu, ai_goal_destroy)) return;"},
     {"GAME", 0x800D94CCu, "if (ours_run(c, OURS_AI, 0x800D94CCu, ai_state_act)) return;"},
     {"GAME", 0x800D962Cu, "if (ours_run(c, OURS_AI, 0x800D962Cu, ai_goal_destroy)) return;"},
@@ -200,7 +200,7 @@
     {"GAME", 0x800D9DE4u, "if (ours_run(c, OURS_AI, 0x800D9DE4u, ai_keep_attitude_act)) return;"},
     {"GAME", 0x800D9E3Cu, "if (ours_run(c, OURS_AI, 0x800D9E3Cu, ai_goal_destroy)) return;"},
     {"GAME", 0x800D9E8Cu, "if (ours_run(c, OURS_AI, 0x800D9E8Cu, ai_drop_attitude_act)) return;"},
-    // a vehicle: into it, somewhere and out again, and turned where it is (runtime/ai_vehicle.cpp, ai_drive.cpp and
+    // a vehicle: into it, somewhere and out again, and turned where it is (game/battle/ai/ai_vehicle.cpp, ai_drive.cpp and
     // ai_vehicle_way.cpp). As above, all of it is let go only by the last to grow out of a sort
     {"GAME", 0x800DA018u, "if (ours_run(c, OURS_AI, 0x800DA018u, ai_vehicle_begin)) return;"},
     {"GAME", 0x800DD234u, "if (c->r[5] && ours_run(c, OURS_AI, 0x800DD234u, ai_vehicle_make_to_place)) return;"},
@@ -218,7 +218,7 @@
     {"GAME", 0x800DC8BCu, "if (ours_run(c, OURS_AI, 0x800DC8BCu, ai_vehicle_turn_act)) return;"},
     {"GAME", 0x800DCCE4u, "if (ours_run(c, OURS_AI, 0x800DCCE4u, ai_vehicle_turn_is_done)) return;"},
     {"GAME", 0x800DCBF8u, "if (ours_run(c, OURS_AI, 0x800DCBF8u, ai_vehicle_turn_is_possible)) return;"},
-    // flying (runtime/ai_vehicle.cpp and ai_fly.cpp)
+    // flying (game/battle/ai/ai_vehicle.cpp and ai_fly.cpp)
     {"GAME", 0x800DD730u, "if (ours_run(c, OURS_AI, 0x800DD730u, ai_fly_begin)) return;"},
     {"GAME", 0x800DE400u, "if (c->r[5] && ours_run(c, OURS_AI, 0x800DE400u, ai_fly_make_to_place)) return;"},
     {"GAME", 0x800DD5E0u, "if ((c->r[5] & 2u) && ours_run(c, OURS_AI, 0x800DD5E0u, ai_vehicle_destroy)) return;"},
@@ -232,7 +232,7 @@
     {"GAME", 0x800DD86Cu, "if (ours_run(c, OURS_AI, 0x800DD86Cu, ai_fly_is_possible)) return;"},
     {"GAME", 0x800DDAB4u, "if (ours_run(c, OURS_AI, 0x800DDAB4u, ai_goal_says_yes)) return;"},
     {"GAME", 0x800DE820u, "if (ours_run(c, OURS_AI, 0x800DE820u, ai_vehicle_finish)) return;"},
-    // what a Buddy shows of itself, and orders to take over what it has in mind (runtime/ai_team_orders.cpp)
+    // what a Buddy shows of itself, and orders to take over what it has in mind (game/battle/ai/ai_team_orders.cpp)
     {"GAME", 0x800DE878u, "if (ours_run(c, OURS_AI, 0x800DE878u, ai_goal_destroy)) return;"},
     {"GAME", 0x800DE8C8u, "if (ours_run(c, OURS_AI, 0x800DE8C8u, ai_sign_act)) return;"},
     {"GAME", 0x800DE944u, "if (ours_run(c, OURS_AI, 0x800DE944u, ai_goal_destroy)) return;"},
@@ -252,7 +252,7 @@
     {"GAME", 0x800DEF18u, "if (ours_run(c, OURS_AI, 0x800DEF18u, ai_others_take_163_act)) return;"},
     {"GAME", 0x800DEF60u, "if (ours_run(c, OURS_AI, 0x800DEF60u, ai_goal_destroy)) return;"},
     {"GAME", 0x800DEFB0u, "if (ours_run(c, OURS_AI, 0x800DEFB0u, ai_others_take_thing_248_act)) return;"},
-    // whom or what the next orders are about (runtime/ai_find.cpp)
+    // whom or what the next orders are about (game/battle/ai/ai_find.cpp)
     {"GAME", 0x800DF388u, "if (ours_run(c, OURS_AI, 0x800DF388u, ai_goal_destroy)) return;"},
     {"GAME", 0x800DF3D8u, "if (ours_run(c, OURS_AI, 0x800DF3D8u, ai_find_friend_act)) return;"},
     {"GAME", 0x800DF694u, "if (ours_run(c, OURS_AI, 0x800DF694u, ai_find_friend_is_possible)) return;"},
@@ -282,11 +282,11 @@
     {"GAME", 0x800E0F78u, "if (ours_run(c, OURS_AI, 0x800E0F78u, ai_goal_destroy)) return;"},
     {"GAME", 0x800E0FC8u, "if (ours_run(c, OURS_AI, 0x800E0FC8u, ai_find_vehicle_is_possible)) return;"},
     {"GAME", 0x800E1040u, "if (ours_run(c, OURS_AI, 0x800E1040u, ai_find_vehicle_act)) return;"},
-    // where they go (runtime/ai_place.cpp)
+    // where they go (game/battle/ai/ai_place.cpp)
     {"GAME", 0x800DFC24u, "if (ours_run(c, OURS_AI, 0x800DFC24u, ai_goal_destroy)) return;"},
     {"GAME", 0x800E0028u, "if (ours_run(c, OURS_AI, 0x800E0028u, ai_place_is_possible)) return;"},
     {"GAME", 0x800E01D4u, "if (ours_run(c, OURS_AI, 0x800E01D4u, ai_place_act)) return;"},
-    // how a unit looks (runtime/ai_pose.cpp)
+    // how a unit looks (game/battle/ai/ai_pose.cpp)
     {"GAME", 0x800E11B4u, "if (ours_run(c, OURS_AI, 0x800E11B4u, ai_goal_destroy)) return;"},
     {"GAME", 0x800E1204u, "if (ours_run(c, OURS_AI, 0x800E1204u, ai_play_begin)) return;"},
     {"GAME", 0x800E1230u, "if (ours_run(c, OURS_AI, 0x800E1230u, ai_play_act)) return;"},
@@ -299,24 +299,24 @@
     {"GAME", 0x800E2AB8u, "if (ours_run(c, OURS_AI, 0x800E2AB8u, ai_flags_is_possible)) return;"},
     {"GAME", 0x800E2ACCu, "if (ours_run(c, OURS_AI, 0x800E2ACCu, ai_goal_destroy)) return;"},
     {"GAME", 0x800E2B1Cu, "if (ours_run(c, OURS_AI, 0x800E2B1Cu, ai_mark_act)) return;"},
-    // the fight from a plane (runtime/ai_plane.cpp)
+    // the fight from a plane (game/battle/ai/ai_plane.cpp)
     {"GAME", 0x800E1D18u, "if (ours_run(c, OURS_AI, 0x800E1D18u, ai_plane_begin)) return;"},
     {"GAME", 0x800E1E78u, "if (ours_run(c, OURS_AI, 0x800E1E78u, ai_plane_begin_to_act)) return;"},
     {"GAME", 0x800E221Cu, "if (ours_run(c, OURS_AI, 0x800E221Cu, ai_plane_act)) return;"},
     {"GAME", 0x800E26D4u, "if (ours_run(c, OURS_AI, 0x800E26D4u, ai_plane_is_possible)) return;"},
     {"GAME", 0x800E27A0u, "if (ours_run(c, OURS_AI, 0x800E27A0u, ai_plane_is_done)) return;"},
     {"GAME", 0x800E1494u, "if ((c->r[5] & 2u) && ours_run(c, OURS_AI, 0x800E1494u, ai_vehicle_destroy)) return;"},
-    // the tables, as a battle is loaded (runtime/ai_tables.cpp)
+    // the tables, as a battle is loaded (game/battle/ai/ai_tables.cpp)
     {"GAME", 0x800C84D8u, "if (ours_run(c, OURS_AI, 0x800C84D8u, ai_load_states)) return;"},
     {"GAME", 0x800C868Cu, "if (ours_run(c, OURS_AI, 0x800C868Cu, ai_load_senses)) return;"},
     {"GAME", 0x800C88FCu, "if (ours_run(c, OURS_AI, 0x800C88FCu, ai_load_senses_of_time)) return;"},
     {"GAME", 0x800C8CC8u, "if (ours_run(c, OURS_AI, 0x800C8CC8u, ai_set_question)) return;"},
     {"GAME", 0x800CEB14u, "if (ours_run(c, OURS_AI, 0x800CEB14u, ai_load_orders)) return;"},
-    // the nearest unit (runtime/ai_nearest.cpp)
+    // the nearest unit (game/battle/ai/ai_nearest.cpp)
     {"ENG", 0x8007B834u, "if (ours_run(c, OURS_AI, 0x8007B834u, ai_make_whole)) return;"},
     {"ENG", 0x8007A280u, "if (ours_run(c, OURS_AI, 0x8007A280u, ai_nearest_of_all)) return;"},
     {"ENG", 0x8007A490u, "if (ours_run(c, OURS_AI, 0x8007A490u, ai_nearest_of_teams)) return;"},
     {"ENG", 0x8007A5C0u, "if (ours_run(c, OURS_AI, 0x8007A5C0u, ai_nearest_of_row)) return;"},
     {"ENG", 0x8007A7B8u, "if (ours_run(c, OURS_AI, 0x8007A7B8u, ai_nearest_treasured)) return;"},
-    // what to build next (runtime/ai_pad.cpp; 80079260 and 80079370 are in region_pal.inc, after the big pads' own)
+    // what to build next (game/battle/ai/ai_pad.cpp; 80079260 and 80079370 are in region_pal.inc, after the big pads' own)
     {"ENG", 0x80079BB8u, "if (ours_run(c, OURS_AI, 0x80079BB8u, ai_build_next_item)) return;"},

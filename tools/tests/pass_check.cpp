@@ -1,5 +1,5 @@
 // pass_check.cpp - server/pass.h against known answers. g++ -std=c++17 tools/tests/pass_check.cpp -o /tmp/pass_check && /tmp/pass_check
-#include "../../server/pass.h"
+#include "server/pass.h"
 #include <cstdio>
 #include <string>
 

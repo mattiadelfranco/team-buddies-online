@@ -1,5 +1,5 @@
     // effects.inc - the rewrite, family OURS_EFFECTS: the routines of what is seen of a battle that the port has its own of
-    // (runtime/effects_*.cpp). Part of k_entry_hooks (region_pal.inc).
+    // (game/battle/effects/effects_*.cpp). Part of k_entry_hooks (region_pal.inc).
     {"ENG", 0x80085E60u, "if (ours_run(c, OURS_EFFECTS, 0x80085E60u, effects::prepare)) return;"},
     {"ENG", 0x800841DCu, "if (ours_run(c, OURS_EFFECTS, 0x800841DCu, effects::lay_out_lists)) return;"},
     {"ENG", 0x80084214u, "if (ours_run(c, OURS_EFFECTS, 0x80084214u, effects::take_memory)) return;"},
