@@ -90,6 +90,31 @@ enum : u32 {
 };
 REC_API extern u32 g_ours;
 static inline bool ours(u32 family) { return (g_ours & family) != 0; }
+// Another form of the hook, which can also be tested call by call: "if (ours_run(c, OURS_SHOTS, 0x8010A050u, mine)) return;"
+// It runs `mine` in the place of the game's routine at that address when the family is on. `mine` gives back what the
+// routine leaves in v0, or nothing. The tests: ours_check.cpp
+REC_API extern bool g_ours_tests;
+REC_API bool ours_run_or_test(CPU* c, u32 family, u32 routine, u32 (*mine)(CPU*));
+REC_API bool ours_run_or_test(CPU* c, u32 family, u32 routine, void (*mine)(CPU*));
+template <class Result> static inline bool ours_run(CPU* c, u32 family, u32 routine, Result (*mine)(CPU*)) {
+    return (ours(family) || g_ours_tests) && ours_run_or_test(c, family, routine, mine);
+}
+// OURS_SHOTS (recomp/shots.inc, runtime/shots_*.cpp): what flies out of a weapon
+namespace shots {
+REC_API u32 damage(CPU* c);
+REC_API u32 grow_when_clear(CPU* c);
+REC_API u32 square_to_both(CPU* c);
+REC_API void gain_speed(CPU* c);
+REC_API void lose_speed(CPU* c);
+REC_API void direction(CPU* c);
+REC_API void follow_velocity(CPU* c);
+REC_API void slow_by_drag(CPU* c);
+REC_API void stop(CPU* c);
+REC_API void angles_to_look_along(CPU* c);
+REC_API void bend_path(CPU* c);
+REC_API void send_off(CPU* c);
+REC_API void add_push(CPU* c);
+}
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
 

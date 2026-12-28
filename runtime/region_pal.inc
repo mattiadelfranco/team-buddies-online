@@ -185,3 +185,5 @@
     {0x80119B00u, 0x80119B00u},
     {0x801630D0u, 0x80165564u},
     {0x80163238u, 0x801656CCu},
+    {0x80014E9Cu, 0x80014E9Cu},   // sines and cosines
+    {0x80022E5Cu, 0x80022E5Cu},   // the console's library: an angle from two sides
