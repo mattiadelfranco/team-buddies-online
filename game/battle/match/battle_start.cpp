@@ -1,5 +1,6 @@
 // battle_start.cpp - a battle begins without the game's menus: what the launcher, the command line or the host of a session
 // asked for is written where the menus leave it (battle_setup.cpp), and the game goes on as if they had been left.
+#include "game/battle/memory/battle_storage.h"
 #include "battle_start.h"
 #include "battle_list.h"
 #include "game/battle/memory/game_records.h"
@@ -20,8 +21,6 @@ const u32 TABLE_OF_MAPS = ra(0x800CDBB4u);           // -> the maps to choose fr
                                                      // record; a record is most players, battle type, u16 mission script
 const u32 READ_MAPS = ra(0x800CE5B4u);               // (): the table of the maps to choose from, off the disc
 const u32 READ_TEXTS = ra(0x80043860u);              // (): the game's words
-const u32 HEAP_MARK = ra(0x8003D754u);               // (0 from below, 1 from above): what is taken from here on...
-const u32 HEAP_BACK = ra(0x8003D7B4u);               // ... is given back all together
 
 constexpr int MAPS_TO_CHOOSE = 64;                   // the custom levels' too
 
@@ -89,13 +88,15 @@ void write_next_battle(const BattleSetup& battle, int players, const std::vector
 // SYS 8003A7E4 () -> what comes after the menus: here the next battle is waited for in their place
 void battle_start(CPU* c) {
     constexpr u32 A_BATTLE_FOLLOWS = 1;
-    for (u32 end : {0u, 1u}) call_game(c, HEAP_MARK, end);
+    battle_storage::mark(battle_storage::BELOW);
+    battle_storage::mark(battle_storage::ABOVE);
     for (u32 read : {READ_TEXTS, READ_MAPS}) call_game(c, read);   // the launcher shows some of both while it waits
     platform_restart_shown();
     platform_loading_reset();                        // the wait goes at normal pace: no picture tells that the reading is over
     if (netplay_active()) session_battle_start(c);
     else offline_battle_start(c);
     maths::random_number();                          // the menus take one: the battle's begin after it
-    for (u32 end : {1u, 0u}) call_game(c, HEAP_BACK, end);
+    battle_storage::back_to_mark(battle_storage::ABOVE);
+    battle_storage::back_to_mark(battle_storage::BELOW);
     c->r[2] = A_BATTLE_FOLLOWS;
 }

@@ -1,6 +1,7 @@
 // mode_deeds.cpp - the rewrite's rules family: what the rules of a level do to the battle (mode_rules.cpp decides when). They
 // send units, vehicles and black crates, take units away, start and stop the zones where crates fall, and hand over zones
 // that belong to a team. What they do to the scenery is in mode_objects.cpp.
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/map/level_parts.h"
 #include "game/battle/effects/puffs.h"
 #include "game/battle/weapons/shots.h"
@@ -32,7 +33,6 @@ const u32 ROUTINE_PLACE_FOR_CRATE = ra(0x800E4744u); // () -> a free place in th
 const u32 ROUTINE_NEW_CRATE = ra(0x800E6708u);       // (its place, 1) -> the crate
 const u32 ROUTINE_MAKE_BLACK = ra(0x800E9120u);      // (a crate)
 const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);       // (a body, where its middle comes)
-const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud)
 
 constexpr u32 MAP_OUT_OF_A_VEHICLE = 4;              // what the rules send there comes out of an enemy's vehicle
 constexpr u32 MAP_ONE_ROUND = 23;                    // and there it all goes the same round
@@ -223,8 +223,7 @@ void mode_switch_crate_zones(CPU* c) {
     for (u32 i = 0; i < rule::crate_zone_count(some_rule); i++) {
         const u32 a_zone = rule::crate_zones(some_rule, i);
         zone::closed.set(a_zone, stops);
-        c->r[6] = LOUDEST;
-        call_game(c, ROUTINE_SOUND, stops ? SOUND_STOPS : SOUND_STARTS, a_zone + zone::POSITION);
+        sounds::play(stops ? SOUND_STOPS : SOUND_STARTS, a_zone + zone::POSITION);
         for (u32 colour = 0; colour < zone::COLOURS; colour++) {
             zone::from.set(a_zone, colour, zone::from(a_zone, colour) + now);
             zone::to.set(a_zone, colour, zone::to(a_zone, colour) + now);

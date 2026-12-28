@@ -15,7 +15,6 @@ constexpr u32 ROUTE_PLACE = ra(0x800CE910u);        // route, which of its point
 constexpr u32 DROP_BLACK_CRATE = ra(0x800EA9A8u);   // place, steps until it goes: only when the last was a while ago
 }
 
-constexpr u32 SINE_AND_COSINE = ra(0x80014E9Cu);    // for each angle two s16, 4096 = 1
 constexpr u32 LOWEST_TO_SHOOT = ra(0x800C0514u);    // s16, a height, up is negative: a plane does not shoot from lower down
 constexpr u32 BATTLE_CLOCK = ra(0x800C048Cu);       // in steps
 constexpr u32 WAIT_FOR_CRATE = ra(0x8011A374u);     // s32: steps until the next black crate can fall
@@ -123,11 +122,11 @@ WayDown way_down_to(const Job& job, u32 place) {
 
 // GAME 800E196C: the line its gun points down along comes to the ground beyond the enemy, or little before it
 bool gun_reaches(const Job& job, u32 what) {
-    const u32 ANGLE_MASK = 4095, A_LITTLE = 512 * 512;
+    const u32 A_LITTLE = 512 * 512;
     const WayDown to = way_down_to(job, place_of(what));
     if (to.down < 0) return false;
-    const u32 angle = vehicle_type::pitch(vehicle::type(its_plane(job))) & ANGLE_MASK;
-    const s32 sine = (s16)half_at(SINE_AND_COSINE, 2 * angle), cosine = (s16)half_at(SINE_AND_COSINE, 2 * angle + 1);
+    const s32 angle = vehicle_type::pitch(vehicle::type(its_plane(job)));
+    const s32 sine = maths::sine(angle), cosine = maths::cosine(angle);
     if (!sine) return false;                        // the game would stop here: no plane has its gun level
     const s32 ahead = to.down * cosine / sine;
     return (u32)dot(to.way, to.way) < (u32)product(ahead, ahead) + A_LITTLE;

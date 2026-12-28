@@ -276,8 +276,11 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 122: a battle can have up to twelve teams, and its messages carry the stars of each; more than 36 Buddies in all bring the extended
 //     limits; a unit that is near to every point of its round begins it with the first, and an aim that goes ahead is as long as a
 //     direction: the game had set no number there and took whatever a register held (unit_route.cpp, unit_aim.cpp)
-// 123: a session waits for its next battle frame by frame, not with the console's own wait (battle_start.cpp: next_frame)
-const u16 PROTO = 123; // 4: the frames of a load take no input (netplay_sync);
+// 123: the units have fewer colour tables, each where one is free: they and the pictures loaded after them have other numbers;
+//     the memory for what is loaded is given by the port (battle_storage.cpp), which keeps its lists of blocks elsewhere and not
+//     the names and flags that nothing read
+// 124: a session waits for its next battle frame by frame, not with the console's own wait (battle_start.cpp: next_frame)
+const u16 PROTO = 124; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
