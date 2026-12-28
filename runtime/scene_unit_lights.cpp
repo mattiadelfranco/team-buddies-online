@@ -18,7 +18,7 @@ enum LightPart : u32 { SHIELD_LIGHT = 1200, BODY_LIGHT = 1300, HAND_LIGHT = 1400
 // The power-up works, and is not in a step in which it blinks: it does so when it is nearly over
 bool is_shown(u32 buddy, u32 powerup) {
     constexpr u16 BLINKS = 0x1E;                   // of the steps left: in the last ones only every other step has another bit
-    return has_powerup(buddy, powerup) && powerup_left(buddy, powerup) & ~BLINKS;
+    return weapons::has_powerup(buddy, powerup) && powerup_left(buddy, powerup) & ~BLINKS;
 }
 
 V3 upwards(double x, double y, double z) { return {(float)x, (float)-y, (float)z}; }   // up is more in the drawings
@@ -37,6 +37,14 @@ private:
     void add(u32 part, V3 middle, const Shapes& shapes) {
         for (const Triangles& triangles : shapes.all)
             if (!triangles.corners.empty()) drawing_.see_through({buddy_, part++}, {middle.x, -middle.y, middle.z}, triangles);
+    }
+
+    // A place that much farther away, seen where `at` is, and how much larger what is there has to be to look as large as at `at`
+    struct Behind { V3 at; float larger; };
+    Behind behind(V3 at, float by) const {
+        const V3 way = at - watcher_.eye;
+        const float larger = 1 + by / effect_shapes::len(way);
+        return {watcher_.eye + way * larger, larger};
     }
 
     const u32 buddy_;
@@ -60,8 +68,9 @@ void Lights::add_shield() {
     for (Triangles& triangles : ground.all) drawing_.on_ground({buddy_, part++}, std::move(triangles));
 }
 
+// The light shines past the body
 void Lights::add_mighty(const Place& body) {
-    constexpr float SIZE = 325;
+    constexpr float SIZE = 325, HALF_A_BODY = 130;
     constexpr Rgb COLOUR = {0x70, 0x50, 0x60};
     constexpr double PLACES[] = {80, 300};         // along its body, from its foot
     if (unit_type::model(unit::type(buddy_)) == unit_type::NOTHING) return;
@@ -69,7 +78,8 @@ void Lights::add_mighty(const Place& body) {
     for (const double along : PLACES) {
         const V3 at = at_in(body, along);
         const float away = effect_shapes::len(watcher_.eye - at);
-        effect_drawings::add_rays(shapes, at, SIZE * away / (away + SIZE), COLOUR);   // the game puts it so far behind the body
+        const Behind light = behind(at, HALF_A_BODY);
+        effect_drawings::add_rays(shapes, light.at, SIZE * away / (away + SIZE) * light.larger, COLOUR);   // so small does the game draw it
     }
     add(BODY_LIGHT, at_in(body, PLACES[0]), shapes);
 }
@@ -90,14 +100,14 @@ void Lights::add_ring(const Place& body) {
     add(BODY_LIGHT, ring.at, shapes);
 }
 
-// Before the hand, so that this does not hide its middle
+// The light shines past the hand
 void Lights::add_hand(const Place& hand, u32 number) {
-    constexpr float SIZE = 125, BEFORE = 60;
+    constexpr float SIZE = 125, HALF_A_HAND = 60;
     constexpr Rgb COLOUR = {0x40, 0x50, 0x60};
-    const V3 middle = at_in(hand, 0), at = middle + effect_shapes::unit(watcher_.eye - middle) * BEFORE;
+    const Behind light = behind(at_in(hand, 0), HALF_A_HAND);
     Shapes shapes(watcher_);
-    effect_drawings::add_glow(shapes, {at, SIZE, 0, COLOUR, effect_drawings::Sprite::ADDED, 0});
-    add(HAND_LIGHT + number, at, shapes);
+    effect_drawings::add_glow(shapes, {light.at, SIZE * light.larger, 0, COLOUR, effect_drawings::Sprite::ADDED, 0});
+    add(HAND_LIGHT + number, light.at, shapes);
 }
 
 } // namespace

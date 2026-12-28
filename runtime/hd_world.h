@@ -122,7 +122,6 @@ bool hd_back_on();                             // the picture is there and the r
 const HdView* hd_src_view_at(u32 addr);        // a view begins with this packet: what the port draws of it comes first
 const std::vector<u32>& hd_src_behind(u32 addr); // ... these packets, the game's own backdrop where it is kept, come before the ground of that view
 bool hd_src_hidden(u32 addr);                  // the game's own backdrop and ground: not drawn
-bool hd_src_shadow_by_port(u32 place);         // the port draws the shadow of the thing whose record has that place (scene_things.h)
 bool hd_src_world_ends(u32 addr);              // ... and this packet is the last of a battle's view that is in the world
 bool hd_src_in_battle_view();                  // the game draws a view of a battle now
 void gpu_hd_backdrop(const HdView& seen);      // gpu.cpp: what the port draws of it, first what lies beyond the map's rim

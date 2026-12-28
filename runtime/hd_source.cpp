@@ -12,7 +12,6 @@
 //   800947F4  draws one part of a model; 80098B58 and 800993F0 the crates
 //   80096C1C, 80097234, 800975DC, 800979B0, 800980BC, 800985B4  the heads of the loops over each kind of object: the
 //             object whose parts come next
-#include "game_records.h"
 #include "hd_front.h"
 #include "hd_buddy.h"
 #include "hd_card.h"
@@ -59,10 +58,8 @@ struct View {
 int s_views; // views drawn so far
 std::map<int, View> s_last_views;        // by number
 std::map<int, std::vector<HdStanding>> s_standing; // the level's own models in place of objects, by view
-// The things of this view that the port draws from the scene (scene_things.h), by where they lie; and those whose shadow it draws
-std::unordered_map<u32, scene::PortDraws> s_drawn_by_port;
-std::unordered_set<u32> s_shadow_by_port;
-std::unordered_set<int> s_replaced;     // those objects, by their number: what the game draws of them is left out
+std::unordered_map<u32, scene::PortDraws> s_port_draws; // what the port draws from the scene of the things of this view (scene_things.h), by where they lie
+std::unordered_set<int> s_replaced;     // those objects and things, by their number: what the game draws of them is left out
 enum FarKind { FAR_BACKDROP, FAR_KEPT, FAR_STRIP, FAR_GROUND };
 struct Far { u32 lo, hi; int view, age; FarKind kind; };
 std::vector<Far> s_far;                  // the game's own backdrop and ground, not drawn; the backdrop where it is kept, behind all; the strip under the rim, where it is drawn anew
@@ -318,16 +315,11 @@ static void note_battle_view(u32 part_of_screen, u32 view) {
     const auto things = std::make_shared<scene::Drawing>(scene.camera);
     scene::add_things(scene, *things);
     noted.seen.things = things;
-    s_drawn_by_port.clear();
-    s_shadow_by_port.clear();
-    for (const scene::Thing& one : scene.things) {
-        if (const scene::PortDraws draws = scene::port_draws(one); draws != scene::NOTHING) s_drawn_by_port[one.at & RAM_MASK] = draws;
-        if (scene::port_draws_shadow(one)) s_shadow_by_port.insert(one.at & RAM_MASK);
-    }
+    s_port_draws.clear();
+    for (const scene::Thing& one : scene.things) s_port_draws[one.at & RAM_MASK] = scene::port_draws(one);
 }
 
 static bool s_park_now;
-bool hd_src_shadow_by_port(u32 place) { return s_shadow_by_port.count((place - thing::POSITION) & RAM_MASK) != 0; }
 bool hd_src_park_now() { return s_park_now; }
 void hd_src_view(u32 part_of_screen, u32 view) {
     s_view = hd_on();
@@ -510,12 +502,14 @@ void hd_src_object(u32 object) {
     if (s_obj && (s_thing == THING_OTHER || s_thing == THING_PLANT) && s_plant) s_plants.insert(s_obj); else s_plants.erase(s_obj);
     note_paint(object);
     replace_object(object);
-    if (s_drawn_by_port.count(object & RAM_MASK)) s_replaced.insert(s_obj);
     if (s_thing == THING_TREE && s_fruit) s_fruits[s_obj] = s_fruit; else if (s_obj) s_fruits.erase(s_obj);
     if (s_thing == THING_TREE || s_thing == THING_STUMP)
         s_trees[object] = tree_of(object, s_thing);
     else if (object) { auto t = s_trees.find(object); if (t != s_trees.end()) t->second.size = 0; }
-    if (const auto drawn = s_drawn_by_port.find(object & RAM_MASK); drawn != s_drawn_by_port.end() && drawn->second == scene::ALL_OF_IT) {
+    const auto drawn = s_port_draws.find(object & RAM_MASK);
+    if (drawn == s_port_draws.end()) return;       // the scene has it not: what the game draws of it is shown
+    if (drawn->second == scene::PortDraws::ITS_MODEL) s_replaced.insert(s_obj);
+    if (drawn->second == scene::PortDraws::ALL_OF_IT) {
         s_obj = 0;
         hd_fx_leave_out_thing();
     }
@@ -556,7 +550,7 @@ void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routin
     }
     hd_left_mesh(c->r[4], s_obj_at);
     scene_check_mesh(c->r[4]);
-    if (s_view && s_obj && !s_drawn_by_port.count(s_obj_at & RAM_MASK)) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos(), s_obj_at); }
+    if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos(), s_obj_at); }
 
 static void far_begins(FarKind kind) {
     s_far_open = s_view ? prim_pos() : 0;

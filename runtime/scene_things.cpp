@@ -15,12 +15,11 @@
 namespace scene {
 
 PortDraws port_draws(const Thing& thing) {
-    if (thing.kind == KIND_UNIT) return is_buddy(thing.at) || is_figure(thing.at) ? ITS_MODEL : NOTHING;
-    return thing.kind == KIND_CRATE || thing.kind == KIND_TOY || thing.kind == KIND_SHOT ? ALL_OF_IT : NOTHING;
-}
-
-bool port_draws_shadow(const Thing& thing) {
-    return port_draws(thing) == ALL_OF_IT || (thing.kind == KIND_UNIT && is_buddy(thing.at));
+    switch (thing.kind) {
+    case KIND_CRATE: case KIND_TOY: case KIND_SHOT: return PortDraws::ALL_OF_IT;
+    case KIND_UNIT: return is_figure(thing.at) ? PortDraws::ITS_MODEL : PortDraws::ALL_OF_IT;
+    default: return PortDraws::NOTHING;
+    }
 }
 
 void add_things(const Scene& scene, Drawing& drawing) {
