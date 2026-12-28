@@ -21,11 +21,11 @@ GAMES="TeamBuddiesEU"
 for f in $GAMES TeamBuddiesLauncher $LIBS; do
     [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - build_mac.sh engine makes the game, build_mac.sh launcher the launcher"; exit 1; }; done
 for g in $GAMES; do
-    newer=$(find "$ROOT/runtime" -type f -newer "$OUT/$g" | head -n 1)
+    newer=$(find "$ROOT/game" "$ROOT/shared" -type f -newer "$OUT/$g" | head -n 1)
     [ -z "$newer" ] || { echo "$newer is newer than $g - build it again"; exit 1; }
     grep -aq "The game is not ready yet" "$OUT/$g" || { echo "$g holds the game's code - build it with the engine mode"; exit 1; }
 done
-newer=$(find "$ROOT/launcher" "$ROOT/CHANGELOG.md" -type f -newer "$OUT/TeamBuddiesLauncher" | head -n 1)
+newer=$(find "$ROOT/launcher" "$ROOT/shared" "$ROOT/CHANGELOG.md" -type f -newer "$OUT/TeamBuddiesLauncher" | head -n 1)
 [ -z "$newer" ] || { echo "$newer is newer than the launcher - run build_mac.sh launcher first"; exit 1; }
 # the programs must be arm64, linked to the bundled libraries only (nothing from /opt/homebrew) and signed
 for f in $GAMES TeamBuddiesLauncher; do

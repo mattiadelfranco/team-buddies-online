@@ -1,5 +1,5 @@
     // ground.inc - the rewrite, family OURS_GROUND: the routines of the ground, and of the sums with angles, that the port has its
-    // own code for (runtime/ground_*.cpp). Part of k_entry_hooks (region_pal.inc).
+    // own code for (game/battle/map/ground_*.cpp). Part of k_entry_hooks (region_pal.inc).
 #define GROUND(address, mine) {"ENG", address, "if (ours_run(c, OURS_GROUND, " #address ", terrain::" #mine ")) return;"}
     // what is asked of it (ground_squares.cpp). ENG 800A7478 and 800A7530 are parts of the first
     GROUND(0x800A9794u, direction_at),

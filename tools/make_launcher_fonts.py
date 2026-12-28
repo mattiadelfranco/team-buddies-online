@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# make_launcher_fonts.py - the fonts the launcher builds in (launcher/linux/fonts/), cut down from Google's
+# make_launcher_fonts.py - the fonts the launcher builds in (launcher/fonts/), cut down from Google's
 # variable fonts to the weights and characters it draws. Lilita One is there whole, as its author published it: its
 # licence reserves the name. Needs fontTools (pip install fonttools).
 #   python3 tools/make_launcher_fonts.py <Signika[GRAD,wght].ttf> <Roboto[wdth,wght].ttf> <MaterialSymbolsOutlined[FILL,GRAD,opsz,wght].ttf> <its .codepoints>
@@ -20,7 +20,7 @@ WEIGHTS = {"Regular": 400, "SemiBold": 600}
 # the characters: printable ASCII, Latin-1, the punctuation the launcher's text has (· × … – — ’ “ ” •)
 TEXT = list(range(0x20, 0x7F)) + list(range(0xA0, 0x100)) + list(range(0x2010, 0x2028)) + [0x2122]
 
-# icons by name, in the order of launcher/ui.cpp's table (icon_glyph)
+# icons by name, in the order of launcher/ui/ui.cpp's table (icon_glyph)
 ICONS = ["play_arrow", "settings", "article", "album", "sports_esports", "save", "expand_more", "expand_less", "check",
          "remove", "close", "restart_alt", "folder_open", "warning", "keyboard", "info", "download", "sync", "edit", "auto_awesome",
          "arrow_back", "arrow_upward", "arrow_forward", "arrow_downward",

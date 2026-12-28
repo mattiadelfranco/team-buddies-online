@@ -2,7 +2,7 @@
 // look for are this disc's. First made from the USA build's tables by matching the two builds' functions, now edited by
 // hand (recomp --dis shows the code). Lines marked CHECK were not confirmed instruction by instruction.
 
-// Runtime hooks called when a game function returns (declared in runtime/rec.h), for port options that change
+// Runtime hooks called when a game function returns (declared in game/recompiled/rec.h), for port options that change
 // what the game computes. ENG 800AAA14 builds the view frustum's planes; the widescreen hack opens the side ones.
 static const RetHook k_return_hooks[] = {
     {"ENG", 0x800ACF08u, "rt_hook_frustum_planes"},
@@ -46,7 +46,7 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x8009C3B8u, "hd_fx_propeller_end"},
 };
 
-// More than four players (runtime/six.cpp, switch g_six). The game's tables hold four, so its code is patched
+// More than four players (game/battle/teams/six.cpp, switch g_six). The game's tables hold four, so its code is patched
 // here: with g_six off every patched statement computes what the game's own code does (offline: also the two
 // bases_online lines, which act only online and on custom levels with fixed starts).
 // A patch changes the C emitted for one instruction: `from` (once in it) becomes `to`; without `from`, `to` runs
@@ -67,22 +67,6 @@ static Patch k_patches[] = {
     {"ENG", 0x8009C55Cu, nullptr, "hd_fx_propeller(c);"},
     {"ENG", 0x8009CB14u, nullptr, "hd_fx_next_crate(c);"},
     {"ENG", 0x8009CDECu, nullptr, "hd_fx_next_crate_end();"},
-    // neutral teams start at 6 instead of 4
-    {"ENG", 0x8006F634u, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006F7BCu, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006FA40u, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006FA80u, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006F7E8u, "- 11044u", "- (g_six ? 10588u : 11044u)"},
-    {"ENG", 0x8006F874u, "- 11044u", "- (g_six ? 10588u : 11044u)"},
-    {"ENG", 0x8006F7ECu, "- 912u", "- (g_six ? 1368u : 912u)"},
-    // CAPTURE: two neutral groups (six.cpp six_groups): the count the teams are set up with, the loop over the groups,
-    // the units of the level kept (groups below this number), and the other kinds' entries of the groups left out
-    {"ENG", 0x8006F62Cu, "(u32)mem_read16(c->r[22])", "(g_six ? six_groups(mem_read16(c->r[22])) : (u32)mem_read16(c->r[22]))"},
-    {"ENG", 0x8006F844u, "(u32)mem_read16(c->r[22])", "(g_six ? six_groups(mem_read16(c->r[22])) : (u32)mem_read16(c->r[22]))"},
-    {"ENG", 0x8006F8D4u, "mem_read32((c->r[2] - 6124u))", "(g_six ? six_groups(mem_read32((c->r[2] - 6124u))) : mem_read32((c->r[2] - 6124u)))"},
-    {"ENG", 0x8006FA2Cu, nullptr, "if (g_six && six_dropped(mem_read8(c->r[17] + 2u))) goto L_8006FA88;"},
-    // and the zones of the groups: the team a unit is checked with (s2, team +52), as with four players
-    {"GAME", 0x800EC9BCu, nullptr, "if (g_six) c->r[18] = six_zone_team(c->r[18]);"},
     // BATTLE SELECT's list of maps is in: online with 3-6 players Battle Hill too (six.cpp)
     {"MNU", 0x800CE5D8u, nullptr, "six_menu_maps(); maps_table();"},
     {"SYS", 0x8003D25Cu, nullptr, "cd_dat_load(c->r[16]);"},   // 8003C4E0 loads BUDDIES.DAT entry s0 (cdrom.cpp)
@@ -112,13 +96,6 @@ static Patch k_patches[] = {
     {"ENG", 0x800A7278u, "0x4u", "(g_six ? 0x6u : 0x4u)"},
     {"ENG", 0x8007A8F4u, "< 4)", "< (g_six ? 6 : 4))"},
     {"ENG", 0x8007A970u, "< 4)", "< (g_six ? 6 : 4))"},
-    {"ENG", 0x8007AA6Cu, "< 4)", "< (g_six ? 6 : 4))"},
-    {"ENG", 0x8007B348u, "< 4)", "< (g_six ? 6 : 4))"},
-    // a kill row holds four victims: teams 5 and 6 as victims have a table of their own
-    {"ENG", 0x8007A9A0u, "c->r[2] =", "if (g_six) six_kill(c); c->r[2] ="},
-    {"ENG", 0x800A6738u, "(u32)mem_read16(c->r[17])", "(g_six ? six_kills(c) : (u32)mem_read16(c->r[17]))"},
-    // the awards: the game's hold four teams, six.cpp's six
-    {"ENG", 0x8007AB94u, "c->r[29] = c->r[29] - 224u;", "if (g_six) { six_awards(c->r[4]); return; } c->r[29] = c->r[29] - 224u;"},
     // pads
     {"SYS", 0x800417A4u, "c->r[2] =", "if (g_six) six_pads(); c->r[2] ="},
     // the options of a player (button layout, vibration, cameras): players 5 and 6 have their own copy
@@ -147,7 +124,7 @@ static Patch k_patches[] = {
     {"ENG", 0x8005B5A0u, nullptr, "c->r[2] = team_stars(mem_read16(c->r[4] + 52u), c->r[2]);"},
     // how many buddies a team has, as each of them weighs what to do: at 4 they want no more
     {"GAME", 0x800CA498u, nullptr, "c->r[5] = team_known(c->r[5]);"},
-    // Four Fords, a 47th map (file 46) in BATTLE SELECT (runtime/cdrom.cpp: built at start from the disc): the map list
+    // Four Fords, a 47th map (file 46) in BATTLE SELECT (game/console/cdrom.cpp: built at start from the disc): the map list
     // wraps after it for death match (the other types' lists end at 45 as before), and wherever the menu looks a map
     // up (its levels, whether it is open, its name) file 46 is Quarry's (file 6), death match only; picking it stores
     // file 6 and has Quarry's level read from the built one
@@ -243,7 +220,7 @@ static Patch k_patches[] = {
     {"ROT", 0x800C4D20u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     {"ROT", 0x800CAD24u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     // the units (buddies and ghosts): the game has 16 places at 80110058 and no RAM after them. They are at TEAM_UNITS
-    // (runtime/rec.h). Every routine of the game's own that finds a unit from its place number (80110058 + place * 932) gets
+    // (game/recompiled/rec.h). Every routine of the game's own that finds a unit from its place number (80110058 + place * 932) gets
     // the new address, and the loops over all of them the new count.
     {"ENG", 0x8008BAF0u, "c->r[2] + 9452u", "TEAM_UNITS"},
     {"ENG", 0x8008C24Cu, "c->r[2] + 9452u", "TEAM_UNITS"},
@@ -367,7 +344,7 @@ static Patch k_patches[] = {
     {"GAME", 0x800CA688u, nullptr, "c->r[5] = big_pad_weapon(c->r[5]);"},
 #include "powerup.inc"
     {"ENG", 0x80055678u, "c->r[2]", "big_pad_toy(c->r[2])"},
-    // the map's size in the place of the game's 64 x 64 (runtime/map_size.cpp)
+    // the map's size in the place of the game's 64 x 64 (game/battle/map/map_size.cpp)
 #include "map_size.inc"
 #include "battle_lists.inc"
 #include "vehicles.inc"
@@ -422,12 +399,11 @@ static Hook k_entry_hooks[] = {
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
     {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},
     {"ENG", 0x80079370u, "if (big_pad_put(c)) return;"},
-    // ... and the same on the game's own pads (runtime/ai_pad.cpp)
+    // ... and the same on the game's own pads (game/battle/ai/ai_pad.cpp)
     {"ENG", 0x80079260u, "if (ours_run(c, OURS_AI, 0x80079260u, ai_empty_square)) return;"},
     {"ENG", 0x80079370u, "if (ours_run(c, OURS_AI, 0x80079370u, ai_choose_square)) return;"},
     {"ENG", 0x8007057Cu, "if (g_six) six_crates(c);"},
     {"ENG", 0x8007075Cu, "if (g_six) six_before_spawn(c);"},
-    {"ENG", 0x8007B2A0u, "if (g_six) six_kill_reset();"},
     {"ENG", 0x800A4568u, "if (g_six) six_humans(c);"},
     // the battle's code is in memory: the lists of units are made (a0 1) or unmade (0), here and nowhere else
     {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
@@ -521,14 +497,13 @@ static Hook k_call_hooks[] = {
     // the pile a computer's buddy goes to break (big_pad_ai.cpp)
     {"GAME", 0x800D5A5Cu, "c->r[2] = big_pad_break(mem_read32(mem_read32(c->r[16] + 36u) + 8u), c->r[2]);"},
 };
-// Tables with room for four, moved to free RAM (layout: runtime/six.cpp): in every function that holds one of `at`,
+// Tables with room for four, moved to free RAM (layout: game/battle/teams/six.cpp): in every function that holds one of `at`,
 // "register + imm" (the table's address, its upper half in the register) becomes the new address.
 static const MoveImm k_move_imm[] = {
     {0, -13224, 0x8000A400u}, {0, -13054, 0x8000A4AAu}, {0, -13204, 0x8000A414u},              // players
     {1, 576, 0x8000AC00u},                                                                    // cameras
     {2, 1308, 0x8000AF00u},                                                                    // views
     {3, -10128, 0x8000B000u}, {3, -10124, 0x8000B004u}, {3, -10120, 0x8000B008u},              // view, camera, player
-    {4, -16288, 0x8000B080u}, {4, -16280, 0x8000B088u}, {4, -16268, 0x8000B094u}, {4, -16250, 0x8000B0A6u}, // kill rows
 };
 static Move k_moves[] = {
     {"ENG", 0, {0x80070240u, 0x80070B2Cu, 0x8007A14Cu, 0x8009F640u, 0x800A014Cu, 0x800A0468u, 0x800A0B58u, 0x800A4DA0u, 0x800A5250u}},
@@ -540,9 +515,6 @@ static Move k_moves[] = {
     {"ENG", 3, {0x80063EF8u, 0x80064168u, 0x800723D0u, 0x800728C4u, 0x800A2F80u, 0x800A4B74u, 0x800A4D40u, 0x800A7274u}},
     {"GAME", 3, {0x800F0F94u, 0x800F1184u, 0x800F1580u, 0x800F162Cu}},
     {"SYS", 3, {0x80041C4Cu}},
-    {"ENG", 4, {0x8007A908u, 0x8007A97Cu, 0x8007AA84u, 0x8007AAC8u, 0x8007ABECu, 0x8007AC80u, 0x8007AE64u, 0x8007B148u,
-                0x8007B184u, 0x8007B2A8u, 0x800A60ECu, 0x800A63B0u, 0x800A6604u, 0x800A66C0u}},
-    {"GAME", 4, {0x800F20DCu, 0x800F20F0u, 0x800F2154u, 0x800F2194u}},
 };
 // ENG code with the same numbers for other tables: must not share a function with a moved one
 static const u32 k_move_keep[] = {0x8006F758u, 0x8006FAD0u, 0x8006FB64u, 0x8006FB90u, 0x8006FC04u, 0x80090F7Cu, 0x8009248Cu, 0x8009D08Cu};
