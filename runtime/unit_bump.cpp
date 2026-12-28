@@ -21,15 +21,11 @@ const u32 ROUTINE_PUT_DOWN_AT = ra(0x800ABA10u);     // (a unit, -> the place it
 const u32 ROUTINE_TOP_OF_PAD = ra(0x800E9AC8u);      // (a stacking pad, -> a place over it) -> how high what lies there reaches
 
 // ---------------------------------------------------------------- the game's numbers
-constexpr u32 PUMPED_FULL = 3072;                    // of unit::swollen: anything that pricks bursts it
 constexpr u32 DEADLY = 999;                          // more than any unit's life
 constexpr u32 ENDS_OPENED = 3;                       // how a crate goes
 constexpr u32 OPENED_VOICE = 34, SQUASHED_VOICE = 54;
 constexpr u32 ROLLER = 31;                           // a type of unit that rolls over the others
 constexpr u32 BULKY = 5, BULKY_PLACED = 39, OTHER_ROLLER = 38;   // types it does not
-constexpr s16 BOUNCE_UPWARDS = -8960;
-constexpr s32 BOUNCE_SPEED = 35;                     // in 64ths of a direction's 4096
-constexpr s32 GAP = 2;                               // left between two bodies
 constexpr u32 NEXT_TRY = 512;                        // an eighth of a turn
 constexpr u32 WHAT_STANDS = 1u << KIND_UNIT | 1u << KIND_CRATE | 1u << KIND_VEHICLE | 1u << KIND_SCENERY;
 
@@ -99,16 +95,6 @@ bool opens_black_crate(CPU* c, u32 buddy, u32 thing) {
 }
 
 // ---------------------------------------------------------------- on top of it
-s16 top_of(u32 of_body) {
-    const s32 middle = (u16)body::y(of_body);
-    switch (body::shape(of_body)) {
-    case body::BALL: return (s16)(middle - body::radius(of_body));
-    case body::PILLAR: return (s16)(middle - body::pillar_height(of_body) / 2);
-    case body::BOX: return (s16)(middle - body::box_height(of_body) / 2);
-    }
-    return 0;
-}
-
 bool is_squashed(u32 buddy, u32 other) {
     if (team::number(unit::team(other)) == team::number(unit::team(buddy))) return false;
     const u32 number = (u16)unit_type::number(unit::type(other));
@@ -130,14 +116,8 @@ void bounce_off(CPU* c, u32 buddy, u32 other) {
     unit::speed_z.set(buddy, (s16)(ahead.z * BOUNCE_SPEED >> 6));
 }
 
-void stand_on(CPU* c, u32 buddy, u32 thing) {
-    unit::body_flags.set(buddy, ((unit::body_flags(buddy) & ~unit::IN_AIR) | unit::ON_THING) & ~unit::SPUN);
-    call_game(c, ROUTINE_BACK_IN_PLACE, buddy);
-    const u32 before = unit::stands_on(buddy);
-    unit::speed_y.set(buddy, 0);
-    if (before) call_game(c, ROUTINE_UNTIE, buddy, before);
-    call_game(c, ROUTINE_TIE, buddy, thing);
-    unit::stands_on.set(buddy, thing);
+// A sloping top pushes off who stands on it
+void slide_off(CPU* c, u32 buddy, u32 thing) {
     if (kind_of(c, thing) != KIND_SCENERY || !(scenery::flags(thing) & scenery::SLOPING)) return;
     c->r[6] = unit::thrown_x.at(buddy);
     c->r[7] = unit::speed_x.at(buddy);
@@ -145,10 +125,6 @@ void stand_on(CPU* c, u32 buddy, u32 thing) {
 }
 
 // ---------------------------------------------------------------- beside it
-bool is_on_map(s16 x, s16 z) {
-    return position::x(MAP_LEAST) < x && x < position::x(MAP_MOST) && position::z(MAP_LEAST) < z && z < position::z(MAP_MOST);
-}
-
 // It comes to touch the thing from the side it is on; where that is off the map, from the next side that is not
 void put_beside(CPU* c, u32 buddy, u32 other_body) {
     clear_vector(unit::thrown_x.at(buddy));
@@ -169,8 +145,9 @@ void meet(CPU* c, u32 buddy, u32 other_body) {
     call_game(c, ROUTINE_SET_TOUCHED, buddy, thing);
     if (top_of(other_body) < position::y(buddy + unit::LAST_PLACE)) return put_beside(c, buddy, other_body);
     unit::y.set(buddy, top_of(other_body) - 1);
-    if (kind_of(c, thing) == KIND_UNIT) bounce_off(c, buddy, thing);
-    else stand_on(c, buddy, thing);
+    if (kind_of(c, thing) == KIND_UNIT) return bounce_off(c, buddy, thing);
+    stand_on(c, buddy, thing);
+    slide_off(c, buddy, thing);
 }
 
 // Where it has been put it may be in something else: then it does not go anywhere in this step
@@ -187,12 +164,40 @@ void stay_if_in_the_way(CPU* c, u32 buddy, Touched& touched, u32 met) {
 
 }  // namespace
 
+s16 top_of(u32 of_body) {
+    const s32 middle = (u16)body::y(of_body);
+    switch (body::shape(of_body)) {
+    case body::BALL: return (s16)(middle - body::radius(of_body));
+    case body::PILLAR: return (s16)(middle - body::pillar_height(of_body) / 2);
+    case body::BOX: return (s16)(middle - body::box_height(of_body) / 2);
+    }
+    return 0;
+}
+
+bool is_on_map(s16 x, s16 z) {
+    return position::x(MAP_LEAST) < x && x < position::x(MAP_MOST) && position::z(MAP_LEAST) < z && z < position::z(MAP_MOST);
+}
+
+void stand_on(CPU* c, u32 one, u32 thing) {
+    unit::body_flags.set(one, ((unit::body_flags(one) & ~unit::IN_AIR) | unit::ON_THING) & ~unit::SPUN);
+    call_game(c, ROUTINE_BACK_IN_PLACE, one);
+    const u32 before = unit::stands_on(one);
+    unit::speed_y.set(one, 0);
+    if (before) call_game(c, ROUTINE_UNTIE, one, before);
+    call_game(c, ROUTINE_TIE, one, thing);
+    unit::stands_on.set(one, thing);
+}
+
+void stand_on_nothing(CPU* c, u32 one) {
+    if (const u32 before = unit::stands_on(one)) call_game(c, ROUTINE_UNTIE, one, before);
+    unit::stands_on.set(one, 0);
+}
+
 // Part of the turn of a unit whose last step took it somewhere. True: it was pumped up and has burst
 bool bump_into_things(CPU* c, u32 buddy) {
     Touched touched(c, buddy);
     if (!touched.count()) {
-        if (const u32 before = unit::stands_on(buddy)) call_game(c, ROUTINE_UNTIE, buddy, before);
-        unit::stands_on.set(buddy, 0);
+        stand_on_nothing(c, buddy);
         return false;
     }
     const Bump bump = find_bump(c, buddy, touched);

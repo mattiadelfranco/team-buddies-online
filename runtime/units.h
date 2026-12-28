@@ -32,6 +32,7 @@ inline constexpr Field<u32> FIND_BONES{180};   // (): after a new picture
 inline constexpr Field<u32> TAKE_ORDER{196};   // (who gives it, order, vote)
 inline constexpr Field<u32> PUT_DOWN{204}, HOP{244}, LIFT{252}; // a unit's only
 inline constexpr Field<u32> ARRIVE{284};       // a unit's only: a step of its way into the battle; -> 1: it is in it
+inline constexpr Field<u32> OPEN_AS_ANIMAL{284}, TOSS_AS_ANIMAL{292}, SMASH_AS_ANIMAL{300};   // of an animal on two legs only: with a crate
 inline constexpr Field<u32> THROW{100};        // a crate's only: (the angle, how fast, how fast upwards)
 inline constexpr Field<u32> HARM{108}, IS_BLOW{132}, LAUNCH{164}; // a shot's only: the life it takes; whether it is a blow, not a shot;
                                                // (who strikes, the bone it strikes with, which part of its body moves)
@@ -128,6 +129,9 @@ u32 top_speed_of(u32 buddy);                   // how fast it may run, before th
 void find_footing_on_ground(CPU* c, u32 buddy); // notes how the ground takes a unit that stands on it, and what its power-up makes of that
 void find_footing_in_air(CPU* c, u32 buddy);   // the same for a unit in the air
 
+// ---------------------------------------------------------------- its moves (unit_moves.cpp)
+u32 find_clip(u32 moves, u32 place, u32 category);   // the clip at a place of its category's chain (moveset)
+
 // ---------------------------------------------------------------- a unit's target (unit_target.cpp)
 constexpr s32 ARMS_LENGTH = 640;               // nearer than this is near enough for any weapon, and for none
 
@@ -152,6 +156,27 @@ void show_sign(CPU* c, u32 place, u32 icon, u32 movement, u32 last_colour);
 void follow_in_view(CPU* c, u32 view, u32 one); // a view follows this unit from now on, 0 no one, with all its panels (team_views.cpp)
 void free_picture(CPU* c, u32 picture);         // what a unit is drawn from (figure) is no more (unit_end.cpp)
 void give_view_back(CPU* c, u32 followed);     // the view of its team follows this unit again, with all its panels (unit_hit.cpp)
+
+// ---------------------------------------------------------------- what units of other species do as well (species.h)
+void begin_any_unit(CPU* c, u32 one, u32 in_battle);   // all that Buddies and animals have, as in a new one (unit_birth.cpp)
+void give_body_size(u32 one);                  // a pillar, as thick and as high as a Buddy,
+void give_body(CPU* c, u32 one);               // with its middle that much over its feet (both the same file)
+bool is_late_for_next_blow(u32 one);           // its last one was so long ago that it begins with the first again (unit_strike.cpp)
+void note_time_of_blow(u32 one);
+void hide_weapon(u32 one);                     // what it has in its hands is not seen while it strikes
+void throw_blow(CPU* c, u32 one, u32 bone, u32 its_part);  // the blow is a shot, there is none when the battle has too many;
+                                               // `its_part` moves for it, unit::UPPER or LEGS (the same file)
+enum LoadGrip { IN_BOTH_HANDS, IN_ONE_HAND };
+void hold_load(CPU* c, u32 buddy, LoadGrip grip);      // puts what it carries where its hands are (unit_carry.cpp)
+void hide_load_while_looking(u32 buddy);       // while its player looks about, what it carries is not seen
+s16 top_of(u32 of_body);                       // the height of its highest point (unit_bump.cpp)
+bool is_on_map(s16 x, s16 z);                  // the same file, and so are these
+void stand_on(CPU* c, u32 one, u32 thing);     // it has come down on it
+void stand_on_nothing(CPU* c, u32 one);
+constexpr u32 PUMPED_FULL = 3072;              // of unit::swollen: it does not feel scenery, but bursts on what pricks
+constexpr s16 BOUNCE_UPWARDS = -8960;          // how it leaves the head of another it came down on,
+constexpr s32 BOUNCE_SPEED = 35;               // and how fast ahead, in 64ths of a direction's 4096
+constexpr s32 GAP = 2;                         // left between two bodies when one is put beside the other
 
 // ---------------------------------------------------------------- parts of a unit's turn
 bool bump_into_things(CPU* c, u32 buddy);      // what its body is in after its step; true: it burst (unit_bump.cpp)
