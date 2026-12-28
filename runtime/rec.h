@@ -707,6 +707,14 @@ REC_API void sector_remove(CPU* c);
 REC_API u32 sector_count(CPU* c);
 REC_API void thing_change_sector(CPU* c);
 REC_API void thing_change_to_nearest_sector(CPU* c);
+REC_API u32 things_touched(CPU* c);
+REC_API u32 bodies_touched(CPU* c);
+REC_API u32 pairs_touched(CPU* c);
+REC_API u32 things_at_place(CPU* c);
+REC_API u32 thing_on_line(CPU* c);
+REC_API u32 first_on_way(CPU* c);
+REC_API void ground_ends_on_way(CPU* c);
+REC_API u32 thing_in_sight(CPU* c);
 }
 
 // OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, runtime/tutorial_*.cpp)

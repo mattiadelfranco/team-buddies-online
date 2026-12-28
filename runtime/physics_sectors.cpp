@@ -21,7 +21,6 @@ constexpr u32 LINK_COUNT = 300;
 
 constexpr s32 SECTOR_SIDE = 4096;
 constexpr s32 NEAR = 256;                                        // half a square: what lies this near is at a place
-constexpr u32 LINES_ONLY = 9;                                    // the place of the lines among the kinds: no thing is of this kind
 
 // ---------------------------------------------------------------- where a sector is
 struct Block { s32 column, row; };
@@ -210,8 +209,26 @@ u32 next_sector_along(Vector& place, const Vector& way) {
     }
     const Block next = block_of(there);
     if (!is_on_map(next)) return 0;
-    place = there;
+    place = {(s16)there.x, place.y, (s16)there.z};
     return sector_of(next);
+}
+
+std::vector<u32> sectors_within(const Vector& place, s32 reach, s32 most) {
+    // of a side that is off the map the last sector on the map; here what is just beyond an edge is not inside
+    const auto within = [](s32 from_edge, s32 count, s32 otherwise) {
+        const s32 number = (s16)(from_edge >> 12);
+        return number >= 0 && number < count ? number : otherwise;
+    };
+    const s32 half_x = (s32)MAP_HX, half_z = (s32)MAP_HZ;
+    const s32 first_column = within(place.x - reach + half_x, columns(), 0);
+    const s32 last_column = within(place.x + reach + half_x, columns(), columns() - 1);
+    const s32 first_row = within(place.z - reach + half_z, rows(), 0);
+    const s32 last_row = within(place.z + reach + half_z, rows(), rows() - 1);
+    std::vector<u32> found;
+    for (s32 row = first_row; row <= last_row; row++)
+        for (s32 column = first_column; column <= last_column; column++)
+            if ((s32)found.size() < most) found.push_back(sector_of({column, row}));
+    return found;
 }
 
 // ---------------------------------------------------------------- the game's routines
@@ -250,33 +267,15 @@ void sector_ahead(CPU* c) {
     const u32 next = next_sector_along(place, vector_at(c->r[6]));
     mem_write32(write_at, next);
     if (!next) return;
-    position::x.set(place_at, (s16)place.x);
-    position::z.set(place_at, (s16)place.z);
+    shots::write_vector(place_at, place);
 }
 
 // ENG 8006E5E8 (-> a place, how far, -> where to list them, how many fit): -> how many sectors that near it put there
 u32 sector_list_within(CPU* c) {
-    const Vector place = vector_at(c->r[4]);
-    const s32 reach = (s32)c->r[5];
     const u32 list = c->r[6];
-    const s32 most = (s16)c->r[7];
-    // of a side that is off the map the last sector on the map; here what is just beyond an edge is not inside
-    const auto within = [](s32 from_edge, s32 count, s32 otherwise) {
-        const s32 number = (s16)(from_edge >> 12);
-        return number >= 0 && number < count ? number : otherwise;
-    };
-    const s32 half_x = (s32)MAP_HX, half_z = (s32)MAP_HZ;
-    const s32 first_column = within(place.x - reach + half_x, columns(), 0);
-    const s32 last_column = within(place.x + reach + half_x, columns(), columns() - 1);
-    const s32 first_row = within(place.z - reach + half_z, rows(), 0);
-    const s32 last_row = within(place.z + reach + half_z, rows(), rows() - 1);
-    s32 count = 0;
-    for (s32 row = first_row; row <= last_row; row++)
-        for (s32 column = first_column; column <= last_column; column++) {
-            if (count >= most) return (u32)count;
-            mem_write32(list + (u32)count++ * 4, sector_of({column, row}));
-        }
-    return (u32)count;
+    u32 count = 0;
+    for (const u32 one : sectors_within(vector_at(c->r[4]), (s32)c->r[5], (s16)c->r[7])) mem_write32(list + count++ * 4, one);
+    return count;
 }
 
 // ENG 8006E73C (sector): -> how much of the scenery in it and next to it the computer counts
