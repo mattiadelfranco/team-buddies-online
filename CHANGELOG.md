@@ -59,6 +59,7 @@
   lasts, for a list of the most played maps. It hears nothing else of the battle, and the game plays the same without it.
 
 ### Fixed
+- **A room without a time limit** (*Infinite*) got battles of five minutes, which also left out the host's own set of weapons.
 - **Trees, rocks and flying shots of large custom levels** are drawn in HD like those of the game's own maps: they had kept the game's
   look, and the trees no shadow.
 - **The HD ground's shapes are drawn whole** however many points they have: on some maps those of more than 32 lost a corner.

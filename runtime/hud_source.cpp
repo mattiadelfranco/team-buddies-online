@@ -137,7 +137,8 @@ int hud_src_packet(u32 addr) {
     g_hud_mark = src == HUD_SRC_MARK ? g_hud_src_kind : 0;
     if (g_hud_mark) return HUD_SRC_NONE;
     if (view < 0) return HUD_SRC_NONE; // drawn outside any view: not the battle's HUD
-    if (src != HUD_SRC_NONE && !g_gpu_skip_draw) hud_view_sent(view, src); // it goes to the screen: hud_views.cpp draws it
+    // it goes to the screen: hud_views.cpp draws it. The timer is no view's: the game writes it before the first one begins
+    if (src != HUD_SRC_NONE && src != HUD_SRC_TIMER && !g_gpu_skip_draw) hud_view_sent(view, src);
     return src;
 }
 

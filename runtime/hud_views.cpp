@@ -6,11 +6,10 @@
 // Everything here only reads the emulated memory: the simulation is the same with or without it.
 // The routines (USA addresses; docs of the unit's and the team's fields at their uses):
 //   800A3480  a view's HUD: a0 the view (+0 its s16 x, y, w, h on the screen)
-//   80089240  the round radar, around the unit the player steers; 80088A28 a mark on it
-//   80089C50  the map all players share with 3 or 4 views, in the middle; 80088F78 a mark on it
-//   ENG 800A6CB4 (Europe)  Domination's markers, one for each zone (800A6E60 in split screen)
-//   80091B3C  a counter, 8009200C its icon; 8009268C the teams' scores
+//   80091B3C  a counter, 8009200C its icon
 // The buddies' pods and what they build are read from the team's records as the view begins, not from the game's routine (hud_team.cpp).
+// So are the radar, the map that 3 or 4 views share, the scores and the signs of Domination's zones (hud_radar.cpp), each where
+// the game would draw its own (ENG 8008B7E0, 8008C1F0, 80094C28, 800A6CB4 and 800A6E60).
 // Eight missions have a third counter, what is done of what they ask for, with a picture of it: it goes above the two.
 // The base's health, below them, is the port's own: the game shows none (base_left).
 #include "hud_views.h"
@@ -18,7 +17,9 @@
 #include "rec.h"
 #include "game_records.h"
 #include "hud_hd.h"
+#include "hud_radar.h"
 #include "hud_team.h"
+#include "teams.h"
 #include "hd_front.h"
 #include "platform_common.h"
 #include <algorithm>
@@ -32,9 +33,7 @@ namespace {
 const u32 CFG = ra(0x8004B394u);        // u16 +0 views, +2 players, +18 battle type, u32 +8 split layout (0: one view)
 const u32 CLOCK = ra(0x800BDF9Cu);      // ticks of the battle
 const u32 SCREEN_W = ra(0x80046B2Cu), SCREEN_H = ra(0x80046B2Eu);
-const u32 TEAMS = ra(0x800BAC58u), TEAM_SIZE = 228;
-const u32 PLAYING_TEAMS = ra(0x800BE814u); // how many teams the game's own scores (80094C28) go through; 800C04B0 can be more: teams that are not in the battle
-const u32 UNIT_MARK = ra(0x8008960Cu), UNIT_MARK_MAP = ra(0x80089D0Cu); // where the unit loops' marks return to
+const u32 COUNTED_PICTURE = ra(0x800C04A4u); // -> the game's picture of what the map is about, its name first
 
 struct Bar { int h; float full; }; // h: the game's height of it
 const int BOSS_TALL = 42;          // the boss's own; those of the mechs with him are 24
@@ -44,6 +43,7 @@ struct View {
     float x = 0, y = 0, w = 1, h = 1;       // its part of the picture
     int layout = 0;                         // 0 one view, 1 two, 2 three, 3 four
     u32 sent = 0;                           // bits of HUD_SRC_*
+    u32 comes_with = 0;                     // the same bits: the pieces read from the records, shown when the view is
     std::vector<HdBlip> blips;
     bool alarm = false;
     TeamBox team;                           // the buddies' pods and what their team builds
@@ -61,6 +61,7 @@ View s_view[KEPT];
 int s_now = -1;
 std::vector<View> s_next, s_shown;
 std::vector<int> s_sent; // views of the list going out
+int s_newest_sent = -1;  // the last view that any list held
 
 View* open() { return s_now >= 0 ? &s_view[s_now % KEPT] : nullptr; }
 
@@ -80,6 +81,15 @@ HdIcon goal_icon(int icon) {
     return icon >= 2 && icon < 10 ? k[icon - 2] : HD_NONE;
 }
 
+// the sign of the map's zones, by the picture the game would take
+HdIcon icon_of_zones() {
+    constexpr u32 LONGEST_NAME = 8;
+    const u32 picture = mem_read32(COUNTED_PICTURE);
+    std::string name;
+    for (u32 i = 0; picture && i < LONGEST_NAME && mem_read8(picture + i); i++) name += (char)mem_read8(picture + i);
+    return name == "ANKH" ? HD_ANKH : name == "RUBBISH" ? HD_BIN : name == "LANT_ICO" ? HD_LANTERN : HD_KEY;
+}
+
 bool base_hit(u32 unit) { // the player's own base was hit less than 200 ticks ago (+320); never in the missions
     if (!unit || mem_read32(CFG + 20)) return false;
     const u32 team = mem_read32(unit + 792), base = team ? mem_read32(team + 216) : 0;
@@ -97,19 +107,6 @@ int base_left(u32 team) {
     return std::max(0, rs16(b + 176) - rs16(b + 178));
 }
 
-// a mark: shape 0 dot, 1 base, 2 base destroyed, 3 small square; colour: a team's, 3 also nobody's, 9 white
-HdBlip mark(int shape, int colour, bool unit) {
-    HdBlip b{HdBlip::BUDDY, 0, 0, colour};
-    if (shape == 1) b.kind = HdBlip::BASE;
-    else if (shape == 2) b.kind = HdBlip::BASE_LOST;
-    else if (shape == 3) { b.kind = HdBlip::SQUARE; if (colour == 3 || colour > 8) b.team = HD_GREY; }
-    else if (unit) b.kind = HdBlip::BUDDY;
-    else if (colour == 9 && battle_type_has(mem_read16(CFG + 18), battle_trait::BALL)) b.kind = HdBlip::BALL;
-    else if (colour == 9 || colour == 7) { b.kind = HdBlip::TARGET; b.team = colour == 9 ? HD_WHITE : HD_RED; }
-    else { b.kind = HdBlip::NEUTRAL; b.team = HD_GREY; }
-    return b;
-}
-
 } // namespace
 
 int hud_view_now() { return s_now; }
@@ -117,6 +114,7 @@ int hud_view_now() { return s_now; }
 void hud_src_view(u32 view, u32 its_camera, u32 player) {
     View& v = begin();
     v.team = team_box_of(player, its_camera);
+    if (!v.team.empty()) v.comes_with |= 1u << HUD_SRC_PODS;
     hud_src_view_opens();
     v.layout = (int)mem_read32(CFG + 8);
     const float w = (float)std::max<int>(1, mem_read16(SCREEN_W)), h = (float)std::max<int>(1, mem_read16(SCREEN_H));
@@ -126,19 +124,12 @@ void hud_src_view(u32 view, u32 its_camera, u32 player) {
 void hud_view_enter(int src, u32 a0) {
     View* v = open();
     if (!v) return;
-    if (src == HUD_SRC_RADAR) v->alarm = base_hit(mem_read32(a0));
     if (src == HUD_SRC_STATS) { // a0: the counter; its unit's team
         const u32 unit = mem_read32(a0), team = unit ? mem_read32(unit + 792) : 0;
         v->base = base_left(team);
         if (team) v->base_team = (int)mem_read32(team);
         // hit just now: as an icon of the game's that warns
         if (v->base > 0 && base_hit(unit)) v->base_pulse = 0.82f + 0.18f * std::fabs(std::sin((float)(mem_read32(CLOCK) % 1000) * 0.0628318f));
-    }
-    if (src == HUD_SRC_SCORES) { // a0: the player's team; the others below it, unless 4 play here
-        auto row = [&](u32 t, bool mine) { v->scores.push_back({(int)mem_read32(t), (int)mem_read32(t + 36), mine}); };
-        row(a0, true);
-        for (u32 i = 0; mem_read16(CFG + 2) != 4 && i < mem_read32(PLAYING_TEAMS) && i < 8; i++)
-            if (TEAMS + i * TEAM_SIZE != a0) row(TEAMS + i * TEAM_SIZE, false);
     }
 }
 
@@ -171,46 +162,91 @@ void hud_view_bar(int h, float full) {
     if (View* v = open(); v && v->bars.size() < 16) v->bars.push_back({h, full});
 }
 
-// a0 minus the camera's heading, a1 the middle, a3 the place (s16 x, +4 z), a2 the shape; on the stack the colour and
-// whether an arrow on the rim stands for it when it is outside
-void hud_src_radar_mark(CPU* c) {
+// ---------------------------------------------------------------- read from the records as the game comes to these pieces
+namespace {
+
+// The radar is a disc around `viewer` with the camera's way ahead at the top; what lies beyond its rim has an arrow there or nothing
+void read_radar(u32 a_view, s32 heading) {
+    constexpr float RADIUS = 8192, ANGLES = 4096, WHOLE_TURN = 6.2831853f;
     View* v = open();
-    if (!v || online_radar_mark_hidden() || v->blips.size() >= 256) return;
-    const float dx = (s16)(rs16(c->r[7]) - rs16(c->r[5])), dz = (s16)(rs16(c->r[7] + 4) - rs16(c->r[5] + 4));
-    const float a = (float)(c->r[4] & 0xFFF) * 6.2831853f / 4096, sn = std::sin(a), cs = std::cos(a);
-    HdBlip b = mark((int)c->r[6], (int)mem_read32(c->r[29] + 16), c->r[31] == UNIT_MARK);
-    b.x = (dx * cs + dz * sn) / 8192;
-    b.y = (dx * sn - dz * cs) / 8192;
-    if (b.x * b.x + b.y * b.y >= 1) {
-        if (!mem_read32(c->r[29] + 20)) return;
-        b.kind = HdBlip::ARROW;
+    const u32 viewer = view::unit(a_view);
+    if (!v || !viewer || !online_shows_radar()) return;
+    v->comes_with |= 1u << HUD_SRC_RADAR;
+    v->alarm = base_hit(viewer);
+    const float turn = (float)(-heading & ((s32)ANGLES - 1)) * WHOLE_TURN / ANGLES, sine = std::sin(turn), cosine = std::cos(turn);
+    for (const RadarMark& mark : marks_of_radar(viewer)) {
+        const float right = (s16)map_sub16((u16)mark.x, (u16)thing::x(viewer)), ahead = (s16)map_sub16((u16)mark.z, (u16)thing::z(viewer));
+        HdBlip blip{mark.kind, (right * cosine + ahead * sine) / RADIUS, (right * sine - ahead * cosine) / RADIUS, mark.team};
+        if (blip.x * blip.x + blip.y * blip.y >= 1) {
+            if (!mark.shown_outside) continue;
+            blip.kind = HdBlip::ARROW;
+        }
+        v->blips.push_back(blip);
     }
-    v->blips.push_back(b);
 }
 
-// a zone's marker: 0 to 8 a team's colour, 3 also nobody's; the map's sprite for them, its name first
-void hud_src_zone(u32 colour, u32 sprite) {
+// One map for three or four views
+void read_map() {
+    constexpr u32 VIEWS_WITHOUT_MAP = 2;
+    constexpr float HALF_A_MAP = 16384;
+    if (setup::views(MATCH_SETUP) <= VIEWS_WITHOUT_MAP || !online_shows_radar()) return;
+    View& v = begin();
+    v.map = true;
+    v.comes_with = 1u << HUD_SRC_MAP;
+    for (const RadarMark& mark : marks_of_map())
+        v.blips.push_back({mark.kind, std::clamp(mark.x / HALF_A_MAP, -1.f, 1.f), std::clamp(-mark.z / HALF_A_MAP, -1.f, 1.f), mark.team});
+}
+
+// The player's team first; the others below it, unless four play here
+void read_scores(u32 own_team) {
+    constexpr u32 NO_ROOM_FOR_OTHERS = 4, TEAMS_SHOWN = 8;
     View* v = open();
-    if (!v || v->zones.size() >= 16) return;
-    char name[9] = {};
-    for (int i = 0; i < 8 && (sprite & 0x7FFFFFFF) < RAM_BYTES; i++) name[i] = (char)mem_read8(sprite + i);
-    const std::string n = name;
-    v->zone_icon = n == "ANKH" ? HD_ANKH : n == "RUBBISH" ? HD_BIN : n == "LANT_ICO" ? HD_LANTERN : HD_KEY;
-    v->zones.push_back(colour == 3 || colour > 8 ? HD_GREY : (int)colour);
+    if (!v) return;
+    v->comes_with |= 1u << HUD_SRC_SCORES;
+    const auto add = [&](u32 a_team) { v->scores.push_back({(int)team::colour(a_team), (int)team::points(a_team), a_team == own_team}); };
+    add(own_team);
+    if (setup::players(MATCH_SETUP) == NO_ROOM_FOR_OTHERS) return;
+    for (u32 i = 0; i < std::min(mem_read32(PLAYING_TEAMS), TEAMS_SHOWN); i++)
+        if (team_at(i) != own_team) add(team_at(i));
 }
 
-void hud_src_map() {
-    begin().map = true;
-}
-
-// a0 the shape, a1 the place, a2 the colour
-void hud_src_map_mark(CPU* c) {
+void read_zones() {
     View* v = open();
-    if (!v || !v->map || online_radar_mark_hidden() || v->blips.size() >= 256) return;
-    HdBlip b = mark((int)c->r[4], (int)c->r[6], c->r[31] == UNIT_MARK_MAP);
-    b.x = std::clamp(rs16(c->r[5]) / 16384.f, -1.f, 1.f);
-    b.y = std::clamp(-rs16(c->r[5] + 4) / 16384.f, -1.f, 1.f);
-    v->blips.push_back(b);
+    if (!v) return;
+    v->comes_with |= 1u << HUD_SRC_ZONES;
+    v->zone_icon = icon_of_zones();
+    v->zones = colours_of_zones();
+}
+
+// The port shows these pieces whether the game draws its own or not; with this family it does not
+bool game_draws_nothing() { return ours(OURS_BATTLE); }
+
+}  // namespace
+
+// ENG 8008B7E0 (a view, the angle its camera looks at)
+bool hud_radar(CPU* c) {
+    read_radar(c->r[4], (s32)c->r[5]);
+    return game_draws_nothing();
+}
+// ENG 8008C1F0 ()
+bool hud_map(CPU*) {
+    read_map();
+    return game_draws_nothing();
+}
+// ENG 80094C28 (the team of the view's player)
+bool hud_scores(CPU* c) {
+    read_scores(c->r[4]);
+    return game_draws_nothing();
+}
+// ENG 800A6CB4 (), with one view on the screen
+bool hud_zones(CPU*) {
+    read_zones();
+    return game_draws_nothing();
+}
+// ENG 800A6E60 (a part of the screen, its view), with more
+bool hud_zones_of_view(CPU* c) {
+    if (view::unit(c->r[5])) read_zones();
+    return game_draws_nothing();
 }
 
 void hud_view_sent(int view, int src) {
@@ -220,8 +256,14 @@ void hud_view_sent(int view, int src) {
 }
 
 // anything of that view is in the list going out: what is read from the records goes with it
+static void show_all_of(int view) {
+    for (int piece = HUD_SRC_ICON; piece < HUD_SRC_PAGE; piece++)
+        if (s_view[view % KEPT].comes_with >> piece & 1) hud_view_sent(view, piece);
+}
 void hud_view_reaches_screen(int view) {
-    if (view > s_now - KEPT && !s_view[view % KEPT].team.empty()) hud_view_sent(view, HUD_SRC_PODS);
+    if (view <= s_now - KEPT) return;
+    show_all_of(view);
+    s_newest_sent = std::max(s_newest_sent, view);
 }
 
 void hud_view_list_end() {
@@ -230,7 +272,16 @@ void hud_view_list_end() {
     s_sent.clear();
 }
 
+// The map of three or four views is read before the first of them, and goes to the screen with them
+static void add_shared_map() {
+    if (s_next.empty()) return;
+    const int first = std::max({s_newest_sent - (int)setup::views(MATCH_SETUP), s_now - KEPT + 1, 0});
+    for (int view = first; view < s_newest_sent; view++)
+        if (s_view[view % KEPT].map) { show_all_of(view); hud_view_list_end(); return; }
+}
+
 void hud_view_frame() {
+    add_shared_map();
     s_shown.swap(s_next);
     s_next.clear();
 }
