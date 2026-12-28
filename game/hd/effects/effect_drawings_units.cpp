@@ -37,7 +37,8 @@ class Dome {
 public:
     explicit Dome(const Shield& shield) : shield_(shield) {
         constexpr int LOW_STEPS = 8, HIGH_STEPS = 26;
-        constexpr float LOW = .30f, WIDE = .88f, HIGH = 1.10f, LOW_ANGLE = .34f;   // of its size: up to where it grows wider, how wide and how high over that
+        constexpr float LOW = .30f, WIDE = .88f, HIGH = 1.10f, LOW_ANGLE = .34f;
+        // LOW, WIDE, HIGH: of its size, up to where it grows wider, how wide it is and how high over that
         const auto add = [&](float along, float up) { outline_.push_back({along * shield.size, up * shield.size}); };
         for (int i = 0; i <= LOW_STEPS; i++) {
             const float angle = -LOW_ANGLE * (1 - (float)i / LOW_STEPS);
@@ -51,7 +52,8 @@ public:
     void add_to(Shapes& shapes) {
         for (size_t level = 0; level + 1 < outline_.size(); level++)
             for (int side = 0; side < SIDES; side++) {
-                const Glass a = corner(shapes, level, side), b = corner(shapes, level, side + 1), c = corner(shapes, level + 1, side + 1), d = corner(shapes, level + 1, side);
+                const Glass a = corner(shapes, level, side), b = corner(shapes, level, side + 1);
+                const Glass c = corner(shapes, level + 1, side + 1), d = corner(shapes, level + 1, side);
                 sort({a, b, c});
                 sort({a, c, d});
             }
@@ -72,7 +74,8 @@ private:
 
     Glass corner(const Shapes& shapes, size_t level, int side) const {
         const float angle = TAU * (float)(side % SIDES) / SIDES, cosine = std::cos(angle), sine = std::sin(angle);
-        const Point here = outline_[level], before = outline_[level ? level - 1 : 0], after = outline_[std::min(level + 1, outline_.size() - 1)];
+        const Point here = outline_[level], before = outline_[level ? level - 1 : 0];
+        const Point after = outline_[std::min(level + 1, outline_.size() - 1)];
         const float rise = after.up - before.up, narrows = before.along - after.along + (level + 1 == outline_.size() ? 1.f : 0.f);
         const V3 at = shield_.at + V3{here.along * cosine, here.up, here.along * sine};
         return {at, dot(unit({rise * cosine, narrows, rise * sine}), unit(shapes.watcher.eye - at))};
@@ -122,12 +125,14 @@ void add_shield(Shapes& shapes, const Shield& shield) { Dome(shield).add_to(shap
 void add_shield_foot(Shapes& ground, const Shield& shield) {
     struct Band { float from, to; Rgb colour; float covers; };
     static const Band BANDS[] = {{.30f, .83f, hex(0x2f9df0), .22f}, {.83f, .90f, hex(0xa6e6ff), 1}, {.90f, .94f, hex(0x083a8c), 1}};
-    for (const Band& band : BANDS) add_ground_band(ground, shield.at, band.from * shield.size, band.to * shield.size, layer(band.colour, band.covers));
+    for (const Band& band : BANDS)
+        add_ground_band(ground, shield.at, band.from * shield.size, band.to * shield.size, layer(band.colour, band.covers));
 }
 
 // The game's picture is a square one: the port's is a round light with a ray up and one down
 void add_rays(Shapes& shapes, V3 at, float size, Rgb colour) {
-    static const std::vector<LightStep> STEPS = {{0, 31}, {.19f, 30}, {.25f, 28}, {.31f, 24}, {.375f, 18}, {.44f, 12}, {.53f, 6}, {.63f, 2}, {.72f, 0}};
+    static const std::vector<LightStep> STEPS = {{0, 31}, {.19f, 30}, {.25f, 28}, {.31f, 24}, {.375f, 18},
+                                                 {.44f, 12}, {.53f, 6}, {.63f, 2}, {.72f, 0}};
     constexpr float FULL = 16;                     // of the lights above: as bright as the game's
     constexpr int QUARTER = 8, SIDES = 4 * QUARTER;
     static const float FROM_RAY[QUARTER] = {0, 4, 9, 15, 23, 36, 53, 72};   // degrees: closer together where it is pointed
@@ -158,7 +163,10 @@ void add_rays(Shapes& shapes, V3 at, float size, Rgb colour) {
 void add_ring_of_light(Shapes& shapes, const LightRing& ring) {
     static const LightStep STEPS[] = {{.70f, 0}, {.80f, .22f}, {.92f, .50f}, {.97f, .42f}, {1.02f, 0}};
     constexpr int SIDES = 40;
-    const auto way = [&](int side) { const float angle = (float)(side % SIDES) * TAU / SIDES; return ring.one_way * std::cos(angle) + ring.other_way * std::sin(angle); };
+    const auto way = [&](int side) {
+        const float angle = (float)(side % SIDES) * TAU / SIDES;
+        return ring.one_way * std::cos(angle) + ring.other_way * std::sin(angle);
+    };
     shapes.begin(Blend::ADDED);
     for (int side = 0; side < SIDES; side++) for (size_t step = 0; step + 1 < std::size(STEPS); step++) {
         const LightStep &in = STEPS[step], &out = STEPS[step + 1];

@@ -22,8 +22,11 @@ bool is_shown(u32 buddy, u32 powerup) {
 }
 
 V3 upwards(double x, double y, double z) { return {(float)x, (float)-y, (float)z}; }   // up is more in the drawings
-V3 at_in(const Place& place, double along) { return upwards(place.m[0][0] * along + place.m[0][3], place.m[1][0] * along + place.m[1][3], place.m[2][0] * along + place.m[2][3]); }
 V3 axis_of(const Place& place, u32 axis) { return upwards(place.m[0][axis], place.m[1][axis], place.m[2][axis]); }
+V3 at_in(const Place& place, double along) {       // on its first axis, so far from its middle
+    constexpr u32 ALONG = 0, MIDDLE = 3;
+    return axis_of(place, MIDDLE) + axis_of(place, ALONG) * (float)along;
+}
 
 class Lights {
 public:
@@ -59,7 +62,8 @@ void Lights::add_shield() {
     if (!is_shown(buddy_, toy::SHIELD)) return;
     const u32 left = powerup_left(buddy_, toy::SHIELD), step = left % HALF_WAVE;
     const u32 swollen = left & HALF_WAVE ? step : HALF_WAVE - 1 - step;
-    const effect_drawings::Shield shield = {upwards(unit::x(buddy_), unit::y(buddy_), unit::z(buddy_)), SIZE + GROWS * (float)swollen, thing::flash(buddy_) == 1};
+    const V3 foot = upwards(unit::x(buddy_), unit::y(buddy_), unit::z(buddy_));
+    const effect_drawings::Shield shield = {foot, SIZE + GROWS * (float)swollen, thing::flash(buddy_) == 1};
     Shapes shapes(watcher_), ground(watcher_);
     effect_drawings::add_shield(shapes, shield);
     add(SHIELD_LIGHT, shield.at, shapes);
@@ -79,7 +83,8 @@ void Lights::add_mighty(const Place& body) {
         const V3 at = at_in(body, along);
         const float away = effect_shapes::len(watcher_.eye - at);
         const Behind light = behind(at, HALF_A_BODY);
-        effect_drawings::add_rays(shapes, light.at, SIZE * away / (away + SIZE) * light.larger, COLOUR);   // so small does the game draw it
+        const float size = SIZE * away / (away + SIZE);   // so small does the game draw it
+        effect_drawings::add_rays(shapes, light.at, size * light.larger, COLOUR);
     }
     add(BODY_LIGHT, at_in(body, PLACES[0]), shapes);
 }
@@ -125,7 +130,8 @@ void add_lights_of_buddy(u32 buddy, const std::vector<BuddyPiece>& pieces, const
     for (const BuddyPiece& piece : pieces) {
         if (piece.of != BuddyPiece::ITS_OWN) continue;
         if (piece.number == BODY_BONE) add_lights_of_body(buddy, piece.place, watcher, drawing);
-        if (hands_shine && (piece.number == RIGHT_FINGERS || piece.number == LEFT_FINGERS)) lights.add_hand(piece.place, piece.number);
+        const bool is_hand = piece.number == RIGHT_FINGERS || piece.number == LEFT_FINGERS;
+        if (hands_shine && is_hand) lights.add_hand(piece.place, piece.number);
     }
 }
 

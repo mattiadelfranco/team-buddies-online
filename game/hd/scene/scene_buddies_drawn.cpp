@@ -53,8 +53,8 @@ public:
     explicit OneBuddy(u32 buddy) : buddy_(buddy), look_(hd_buddy_of(buddy)) {}
 
     void add_to(const std::vector<BuddyPiece>& pieces, Drawing& drawing) {
-        const auto body = std::find_if(pieces.begin(), pieces.end(), [](const BuddyPiece& piece) { return own_part_of(piece) == HdBuddy::BODY; });
-        if (body != pieces.end()) note_body(body->place);
+        for (const BuddyPiece& piece : pieces)
+            if (own_part_of(piece) == HdBuddy::BODY) note_body(piece.place);
         for (const BuddyPiece& piece : pieces) add(piece, drawing);
         drawing.buddy(std::move(drawn_));
     }
