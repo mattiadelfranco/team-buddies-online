@@ -135,13 +135,14 @@ void place_unit(CPU* c, u32 row) {
     note_place(mem_read32(UNIT_TYPES + 4 * type), one);
 }
 
-// The type keeps which groups have units of it. There is room for four, and nobody looks whether they are more
+// The type keeps which groups have units of it: the first four, that is what it has room for
 void note_group(u32 numbers, u32 group) {
     const u32 count = unit_type::group_count(numbers);
     for (u32 i = 0; i < count; i++)
         if (unit_type::groups(numbers, i) == group) return;
+    if (count == unit_type::groups.count) return;
     unit_type::group_count.set(numbers, (u16)(count + 1));
-    unit_type::groups.set(numbers, count, (u16)group);       // a fifth goes over the count
+    unit_type::groups.set(numbers, count, (u16)group);
 }
 
 // A level lists units of these four types, but they come in another way: here they are only noted
@@ -447,7 +448,8 @@ bool team_fill(CPU* c) {
             team::steered.set(a_team, one);
             to_steer = false;
         }
-        if (to_show) show_in_view(c, one, view_at(team::number(a_team) & 0xFF));
+        const u32 number = team::number(a_team) & 0xFF;
+        if (to_show && number < MOST_PLAYERS) show_in_view(c, one, view_at(number));   // no team after those has a view
         to_show = false;
         if (!goes_unarmed(unit_type::number(unit::type(one)))) give_weapon(c, one, toy::number(toy_of_pile(FIRST_WEAPON)));
     }

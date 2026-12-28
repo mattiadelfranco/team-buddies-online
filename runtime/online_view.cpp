@@ -116,12 +116,12 @@ void log_step() {
 // time ran out) is no winner. The other battle types end on their goal or the time with teams still in, which
 // this RAM does not tell apart, so they are shown as not counted. The score starts again with the session and
 // when a player leaves.
-const u32 SERIES_TEAMS = 8, DEATH_MATCH = 1; // CFG + 18: the battle type
+const u32 DEATH_MATCH = 1; // CFG + 18: the battle type
 struct Series {
     bool battle = false;        // a battle of this session ran: its result is due when the menus come back
     u32 left = 0;               // as of its last step: the players' teams still in it (bits)
     u32 type = 0;               // and its battle type
-    s8 player[SERIES_TEAMS] = {}; // and each team's player (-1: none, e.g. Capture's neutral groups)
+    s8 player[MOST_TEAMS] = {}; // and each team's player (-1: a computer team, or none)
     int wins[FLOW_PLAYERS] = {};
     int battles = 0;
     u32 gone = 0;               // the players gone when this score started
@@ -136,7 +136,7 @@ int session_players() {
 void series_step() {
     const int n = session_players();
     u32 left = 0;
-    for (u32 i = 0; i < SERIES_TEAMS; i++) {
+    for (u32 i = 0; i < MOST_TEAMS; i++) {
         const int p = online_team_player((int)i, n);
         s_series.player[i] = (s8)p;
         const u32 t = team_at(i);
@@ -167,7 +167,7 @@ void online_series_menus() {
         return;
     }
     int winner = -1, teams = 0;
-    for (u32 i = 0; i < SERIES_TEAMS; i++)
+    for (u32 i = 0; i < MOST_TEAMS; i++)
         if (s_series.left >> i & 1) teams++, winner = s_series.player[i];
     s_series.battles++;
     char head[40], score[64];

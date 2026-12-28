@@ -1529,7 +1529,7 @@ REC_API void mode_count_not_of(CPU* c);
 // so that a match which needs no more is the same as ever; the others have their place here. offset: in bytes from the list
 const u32 MATCH_LIST_ROOM = 4;
 const u32 MORE_SHOWN_WINNERS = PORT_RAM + 0x70000;   // u16 each: up to 31 in all, the most their count holds
-const u32 MORE_WINNERS = PORT_RAM + 0x70040;         // u32 each: up to 8 in all, the most teams there are
+const u32 MORE_WINNERS = PORT_RAM + 0x70040;         // u32 each: up to 12 in all, the most teams there are (team_table.h)
 inline u32 match_list_place(u32 list, u32 offset, u32 entry_bytes, u32 more) {
     const u32 room = MATCH_LIST_ROOM * entry_bytes;
     return offset < room ? list + offset : more + (offset - room);
@@ -1906,9 +1906,9 @@ void sounds_count();                                 // the two halves of the st
 void sounds_play(CPU* c);                            // ... and what the sound chip and the CD are told
 // What is to be heard after the end of the battle (game_records.h, end_music; end_music.cpp): 8 bytes
 const u32 END_MUSIC = PORT_RAM + 0x7F340;
-// the lists that then, or on a custom level, have more places (battle_lists.cpp). Figures: every unit there can be (48, 24 and 32) and more
-const u32 FIGURE_PLACES = PORT_RAM + 0x8C000, FIGURE_COUNT = 160;
+// the lists that then, or on a custom level, have more places (battle_lists.cpp). A figure for every unit there can be (156, 24 and 32)
 const u32 ANIMAL_UNITS = PORT_RAM + 0x9A000, ANIMAL_PLACES = 32;
+const u32 FIGURE_PLACES = PORT_RAM + 0x14C000, FIGURE_COUNT = TEAM_UNIT_PLACES + NPC_PLACES + ANIMAL_PLACES;
 const u32 UNIT_RETURNS = PORT_RAM + 0xAB000, UNIT_RETURN_COUNT = NPC_PLACES + ANIMAL_PLACES;
 const u32 LINK_HEADS = PORT_RAM + 0xAE000, LINK_HEAD_COUNT = 2 * WATCHED_COUNT;
 const u32 LINK_PLACES = PORT_RAM + 0xC0000, LINK_COUNT = 4096;
