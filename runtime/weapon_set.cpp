@@ -988,15 +988,15 @@ void weapon_set_sound_load(CPU* c) { c->r[3] = c->r[7] + sounds_of(c->r[5]); }
 // them, and else none of them, the game's own look.
 static int weapon_of_mesh(u32 mesh, int held, const Colors& looks) {
     static const u32 RECORDS = MODEL_RECORDS, KINDS = MODEL_KINDS;
-    const u32 RAM = 0x1FFFFFu, places = (KINDS - RECORDS) / 4, of_weapons = mem_read32(KINDS + KIND_WEAPONS);
+    const u32 places = (KINDS - RECORDS) / 4, of_weapons = mem_read32(KINDS + KIND_WEAPONS);
     u32 best = 0;
-    mesh &= RAM;
+    mesh &= RAM_MASK;
     for (u32 i = 0; i < places; i++)
-        if (const u32 r = mem_read32(RECORDS + 4 * i) & RAM; r && r <= mesh && r > best) best = r;
+        if (const u32 r = mem_read32(RECORDS + 4 * i) & RAM_MASK; r && r <= mesh && r > best) best = r;
     if (!best || !of_weapons) return -1;
     int one = -1, many = 0;
     for (int id = 0; id < WEAPONS; id++)
-        if (const s16 at = (s16)mem_read16(of_weapons + 2 * (u32)id); at >= 0 && (u32)at < places && (mem_read32(RECORDS + 4 * (u32)at) & RAM) == best) {
+        if (const s16 at = (s16)mem_read16(of_weapons + 2 * (u32)id); at >= 0 && (u32)at < places && (mem_read32(RECORDS + 4 * (u32)at) & RAM_MASK) == best) {
             if (id == held) return id;
             one = id;
             many++;
@@ -1012,7 +1012,7 @@ static int weapon_of_mesh(u32 mesh, int held, const Colors& looks) {
             if (ch.word != 11 || ch.value < 0 || ch.value >= SHOTS) continue;
             const int model = model_of(ch.value), shot = model < 0 ? ch.value : model;
             const s16 at = (s16)mem_read16(of_shots + 2 * (u32)shot);
-            if (at > 0 && (u32)at < places && (mem_read32(RECORDS + 4 * (u32)at) & RAM) == best) one = weapon, many++;
+            if (at > 0 && (u32)at < places && (mem_read32(RECORDS + 4 * (u32)at) & RAM_MASK) == best) one = weapon, many++;
         }
     }
     return many == 1 ? one : -1;
