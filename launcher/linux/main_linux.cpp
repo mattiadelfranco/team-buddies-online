@@ -279,7 +279,7 @@ void choose_disc() {
 }
 void choose_map() {
     static std::string name;
-    static SDL_DialogFileFilter filters[] = {{"", "tbmap"}};
+    static SDL_DialogFileFilter filters[] = {{"", "tbmap;tbweapons"}};
     if (s_dialog_open.exchange(true)) return;
     s_dialog_kind = 1;
     name = to_utf8(T(L"Team Buddies custom level (*.tbmap)"));
