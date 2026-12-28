@@ -23,3 +23,21 @@ LAMP = paint(244, 240, 222, 0.92)
 PALE = paint(218, 216, 206, 0.72)
 DARK = paint(26, 27, 31, 0.9)    # openings
 TAIL_LAMP = paint(204, 62, 44, 0.8)
+
+# ---- animals
+WHITE = paint(250, 250, 246, 0.9)
+JAW = paint(214, 214, 210, 0.74)          # the pale jaw of those that smile
+LIP = paint(160, 160, 158, 0.74)          # the shade on it
+DOG = paint(238, 230, 36, 0.62)
+DOG_LINE = paint(120, 84, 16)
+CAT = paint(224, 112, 26, 0.62)
+CAT_LINE = paint(118, 52, 12)
+CREAM = paint(238, 226, 190, 0.66)        # the cat's one white paw
+BLACK_FUR = paint(40, 39, 42, 0.62)
+PIG = paint(232, 116, 118, 0.66)
+PIG_LINE = paint(158, 66, 70)
+SHEEP = paint(236, 234, 204, 0.68)
+SHEEP_LINE = paint(150, 148, 126)
+HOOF = paint(44, 43, 46, 0.62)
+HOOF_LIGHT = paint(222, 220, 214, 0.8)
+COLLAR = paint(28, 108, 200, 0.62)        # what is a team's: blue where there is no team
