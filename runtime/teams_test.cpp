@@ -213,7 +213,7 @@ void set_match(RoutineCase& test) {
     set(test, setup::players, MATCH_SETUP, test.random(3));
     set(test, setup::views, MATCH_SETUP, test.random(3));
     set(test, setup::word_12, MATCH_SETUP, test.chance(70) ? setup::NONE : 1);
-    set(test, setup::other_buddy, MATCH_SETUP, test.chance(30));
+    set(test, setup::story, MATCH_SETUP, test.chance(30));
     if (test.chance(30)) set(test, setup::map, MATCH_SETUP, test.pick({14, 22, 28, 30, 31, 32}));
 }
 
@@ -303,8 +303,15 @@ void first_unit_of_team(RoutineCase& test) {
         const u32 type = mem_read32(UNIT_TYPES + 4 * toy::number(buddy_toy));
         set(test, unit_type::flags_68, type, unit_type::flags_68(type) ^ unit_type::GREETS);
     }
-    if (setup::other_buddy(MATCH_SETUP) && !mem_read32(UNIT_TYPES + 4 * 52)) test.skip();
-    if (!mem_read32(UNIT_TYPES + 4 * 52)) set(test, setup::other_buddy, MATCH_SETUP, 0);
+    // The type that the enemies have on four maps of the story is not loaded in a battle: a Buddy's stands in for it
+    constexpr u32 STORY_ENEMY = UNIT_TYPES + 4 * 52;
+    if (!mem_read32(STORY_ENEMY)) test.set32(STORY_ENEMY, mem_read32(UNIT_TYPES + 4 * toy::number(buddy_toy)));
+    if (test.chance(30)) {
+        set(test, setup::story, MATCH_SETUP, 1);
+        set(test, setup::map, MATCH_SETUP, 26 + test.random(8));
+        set(test, setup::word_12, MATCH_SETUP, setup::NONE);
+        set(test, setup::players, MATCH_SETUP, 1);
+    }
 }
 
 void teams_without_pads(RoutineCase& test) {
@@ -417,6 +424,110 @@ void counts_for_awards(RoutineCase& test) {
 
 void counts_to_clear(RoutineCase& test) { any_counts(test, 0x10000); }
 
+// ---------------------------------------------------------------- the end of a battle
+
+constexpr u32 ENDING = SPARE + 0x200, WINNERS = SPARE + 0x300, OPENED = SPARE + 0x340;
+const u32 ENDINGS = ra(0x801197F0u), ENDING_LIST = ra(0x801197D8u), BATTLE_END = ra(0x800C0468u), LAST_PLACE = ra(0x800B5804u);
+const u32 UNITS_IN_USE = ra(0x8010C230u), LEVEL_PLACES = 4;
+
+// The end as it was so far: whom it shows as winners, whether it is over
+void any_end(RoutineCase& test) {
+    set_match(test);
+    set(test, setup::map, MATCH_SETUP, test.random(32));
+    set(test, setup::all_points, MATCH_SETUP, test.chance(30));
+    const u32 shown = test.chance(40) ? 0 : 1 + test.random(6);
+    for (u32 i = 0; i < 4; i++) test.set16(shown_winner_place(BATTLE_END, 2 * i), test.random(TEAMS_BY_GAME));
+    for (u32 i = 4; i < 7; i++) test.set16(shown_winner_place(BATTLE_END, 2 * i), test.random(TEAMS_BY_GAME));
+    set(test, battle_end::state, BATTLE_END, shown | (test.chance(30) ? battle_end::OVER : 0) | (test.chance(10) ? battle_end::PLAYER_LOST : 0));
+    for (u32 i = 0; i < TEAMS_BY_GAME; i++) {
+        if (test.chance(30)) set(test, team::lost, team_at(i), 1);
+        if (test.chance(40)) {
+            const u32 list = team::members.at(team_at(i));
+            set(test, game_list::used, list, 0);
+        }
+        if (test.chance(30)) set(test, game_list::used, team_at(i) + team::ENEMY_LIST, 0);
+    }
+}
+
+void fill_ending(RoutineCase& test, u32 some_ending, u32 type) {
+    for (u32 at = 0; at < ending::SIZE; at += 4) test.set32(some_ending + at, 0);
+    set(test, ending::type, some_ending, type);
+    const u32 named = test.random(5);
+    test.set16(ending::team_count.at(some_ending), test.chance(40) ? 0xFFFF : named);
+    for (u32 i = 0; i < 4; i++) test.set16(ending::teams.at(some_ending, i), (i + test.random(2)) % TEAMS_BY_GAME);
+    test.set16(ending::unlock_count.at(some_ending), test.random(5));
+    for (u32 i = 0; i < 4; i++) test.set16(ending::unlocks.at(some_ending, i), test.random(64));
+    const auto text = [&] { return test.chance(40) ? (u32)ending::NO_OPTION : test.random(30); };
+    test.set32(ending::unlock_count.at(some_ending), test.random(5) | text() << 16 | text() << 24);
+    test.set32(ending::unlock_options.at(some_ending, 2), text() | test.random(40) << 8 | test.random(32) << 16 | test.random(32) << 24);
+    set(test, ending::mission_count, some_ending, test.chance(50) ? 0 : test.random(4));
+}
+
+void won_or_lost(RoutineCase& test) {
+    any_end(test);
+    fill_ending(test, ENDING, test.chance(50) ? ending::WIN : ending::LOSE);
+    test.argument(0, ENDING);
+}
+
+void winners_to_show(RoutineCase& test) {
+    won_or_lost(test);
+    const u32 count = test.random(7);
+    for (u32 i = 0; i < 7; i++) test.set32(winner_place(WINNERS, 4 * i), test.random(TEAMS_BY_GAME));
+    test.argument(1, WINNERS);
+    test.argument(2, count);
+}
+
+void team_that_lost(RoutineCase& test) {
+    won_or_lost(test);
+    test.argument(1, test.random(TEAMS_BY_GAME));
+}
+
+void losers_to_show(RoutineCase& test) {
+    won_or_lost(test);
+    test.argument(1, test.random(64));
+    if (test.chance(30)) set(test, setup::map, MATCH_SETUP, 4);
+    if (test.chance(30)) set(test, game_list::used, team::members.at(team_at(1)), 1);
+}
+
+void units_to_gather(RoutineCase& test) {
+    any_end(test);
+    if (test.chance(20)) set(test, game_list::used, UNITS_IN_USE, 0);
+    else if (test.chance(20)) set(test, game_list::used, UNITS_IN_USE, 1);
+    const u32 places = mem_read32(mem_read32(LEVEL) + LEVEL_PLACES) + mem_read32(LEVEL);
+    if (!mem_read32(places)) test.skip();
+    test.set16(LAST_PLACE, test.random(mem_read32(places) ? mem_read32(places) : 1));
+    for (const u32 one : buddies_in_battle()) {
+        if (test.chance(20)) set(test, unit::state_flags, one, unit::state_flags(one) ^ unit::DYING);
+        if (test.chance(70)) continue;
+        set(test, unit::x, one, (u32)test.random_between(-16000, 16000));
+        set(test, unit::z, one, (u32)test.random_between(-16000, 16000));
+    }
+}
+
+// The level's own endings, made into bonus goals and spent ones
+void endings_of_level(RoutineCase& test) {
+    won_or_lost(test);
+    u32 place = game_list::first(ENDING_LIST);
+    for (u32 left = game_list::used(ENDING_LIST); left && place != game_list::END; left--) {
+        const u32 other = mem_read32(ENDINGS) + place * ending::SIZE;
+        const u32 next = game_list::next(ENDING_LIST, place);
+        if (test.chance(60)) fill_ending(test, other, test.chance(50) ? ending::BONUS : ending::SPENT);
+        place = next;
+    }
+}
+
+void ending_reached(RoutineCase& test) {
+    won_or_lost(test);
+    if (test.chance(50)) set(test, ending::type, ENDING, ending::SPENT);
+    test.argument(1, OPENED + 64);
+    test.argument(2, OPENED);
+}
+
+void result_to_keep(RoutineCase& test) {
+    any_end(test);
+    any_counts(test, test.chance(50) ? 40 : 0x10000);
+}
+
 const RoutineTests tests(OURS_TEAMS, {
     {"team_make", ra(0x80078BB8u), ANSWERS, team_alone},
     {"team_begin", ra(0x80078A7Cu), NO_ANSWER, team_and_number},
@@ -460,6 +571,17 @@ const RoutineTests tests(OURS_TEAMS, {
     {"team_counts_begin", ra(0x8007B2A0u), NO_ANSWER, counts_to_clear},
     {"team_views_leave", ra(0x800A0130u), NO_ANSWER, any_views_of_small_teams},
     {"team_views_step", ra(0x800A0454u), NO_ANSWER, any_views},
+    {"team_look_at_bonus_goals", ra(0x800F0114u), NO_ANSWER, endings_of_level},
+    {"team_gather_units", ra(0x800F02FCu), NO_ANSWER, units_to_gather},
+    {"team_end_battle", ra(0x800F0BA4u), NO_ANSWER, won_or_lost},
+    {"team_show_winners", ra(0x800F0F40u), NO_ANSWER, winners_to_show},
+    {"team_show_lost", ra(0x800F1148u), NO_ANSWER, team_that_lost},
+    {"team_play_end_music", ra(0x800F1460u), NO_ANSWER, losers_to_show},
+    {"team_see_the_winner", ra(0x800F1524u), NO_ANSWER, losers_to_show},
+    {"team_keep_progress", ra(0x800F1A50u), NO_ANSWER, endings_of_level},
+    {"team_open", ra(0x800F1C48u), NO_ANSWER, ending_reached},
+    {"team_keep_result", ra(0x800F2090u), NO_ANSWER, result_to_keep},
+    {"team_no_player_left", ra(0x800F2280u), ANSWERS, won_or_lost},
     {"team_in_the_lead", ra(0x800A6C58u), ANSWERS, no_argument},
 });
 
