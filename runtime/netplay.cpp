@@ -1847,9 +1847,10 @@ bool host_session(int port, int forced_delay, u64 disc) {
         if (!lobby_wait(10)) { bye_all(); return false; }
     }
     // a room made through the server: if the host chose it (MatchRules.referee, online_referee in the ini; on by
-    // default; with it every frame waits for the server, and a player about 300 ms from it is dropped) the server is asked to
-    // be the input referee (3 questions over 600 ms with REF_KEEP, then 3 without it for an older server; one without a
-    // referee does not answer: the lockstep as before).
+    // default) the server is asked to
+    // be the input referee (for 1.2 s with all that it is to do, then for 0.6 s without, for an older server; one without a
+    // referee does not answer: the lockstep as before). It is asked often: on a line that loses packets a server that could do
+    // it all would else be taken for an older one.
     // TB_NET_REF=1 / 0 (tests): always / never asked
     const char* ref_env = getenv("TB_NET_REF");
     bool ref_on;
@@ -1865,20 +1866,22 @@ bool host_session(int port, int forced_delay, u64 disc) {
         const u8 asked = (u8)(tbm::REF_KEEP | (wants_timed ? tbm::REF_TIMED_INPUTS : 0));
         const tbm::RefOpenEx keep = {tbm::REF_OPEN, (u8)s_players, asked}; // a server that cannot keep seats drops it
         const tbm::RefOpen open = {tbm::REF_OPEN, (u8)s_players};
-        for (int i = 0; i < 120 && !s_ref_ok; i++) {
-            if (i % 20 == 0) {
-                if (i < 60) mm_relay(tbm::REF_MEMBER, &keep, sizeof keep);
+        constexpr int A_LOOK_MS = 10, ASK_AGAIN_MS = 100, ASK_FOR_ALL_MS = 1200, GIVE_UP_MS = 1800;
+        for (int waited = 0; waited < GIVE_UP_MS && !s_ref_ok; waited += A_LOOK_MS) {
+            if (waited % ASK_AGAIN_MS == 0) {
+                if (waited < ASK_FOR_ALL_MS) mm_relay(tbm::REF_MEMBER, &keep, sizeof keep);
                 else mm_relay(tbm::REF_MEMBER, &open, sizeof open);
             }
             u8 rb[2048];
             sockaddr_in rf;
             while (recv_one(rb, sizeof rb, rf)) {} // the answer is taken on the way in (ref_packet)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            std::this_thread::sleep_for(std::chrono::milliseconds(A_LOOK_MS));
         }
         s_ref_want = s_ref_ok != REF_NONE;
         s_ref_timed = s_ref_want && wants_timed && s_ref_takes_timed;
-        plog("netplay: input referee: %s\n", s_ref_ok == REF_KEEPS ? "the match server, seats kept" :
-             s_ref_want ? "the match server" : "none (no answer): lockstep");
+        plog("netplay: input referee: %s%s\n", s_ref_ok == REF_KEEPS ? "the match server, seats kept" :
+             s_ref_want ? "the match server" : "none (no answer): lockstep",
+             !s_ref_want ? "" : s_ref_timed ? "; battles do not wait for the others' pads" : "; battles wait for the others' pads");
     } else if (s_mm.on) plog("netplay: input referee: off (the host's choice): lockstep\n");
     // matchmaking: the server closes the room (nobody else can join) and keeps relaying
     s_mm.start = s_mm.on;
