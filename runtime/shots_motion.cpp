@@ -31,12 +31,10 @@ s32 angle_of(CPU* c, s32 z, s32 x) {
 
 // the game's table of all the 4096 angles: the sine and the cosine of each, two s16
 s32 sine(s32 angle) {
-    const Field<s16> value{((u32)angle & ANGLE_MASK) * 4};
-    return value(ra(0x80014E9Cu));
+    return (s16)mem_read16(ra(0x80014E9Cu) + ((u32)angle & ANGLE_MASK) * 4);
 }
 s32 cosine(s32 angle) {
-    const Field<s16> value{((u32)angle & ANGLE_MASK) * 4 + 2};
-    return value(ra(0x80014E9Cu));
+    return (s16)mem_read16(ra(0x80014E9Cu) + ((u32)angle & ANGLE_MASK) * 4 + 2);
 }
 
 bool is_zero(const Vector& v) {
@@ -63,7 +61,7 @@ Vector from_registers(u32 xy, u32 z) {
 void write_direction(CPU* c, const Vector& v, u32 to) {
     if (is_zero(v)) return;
     if (!v.x && !v.z) {
-        vector_at.set(to, {0, v.y < 0 ? -(ONE - 1) : ONE - 1, 0});
+        write_vector(to, {0, v.y < 0 ? -(ONE - 1) : ONE - 1, 0});
         return;
     }
     s32 around;
@@ -80,7 +78,7 @@ void write_direction(CPU* c, const Vector& v, u32 to) {
     if (v.y < 0) tilt = HALF_TURN - tilt;
 
     const s32 on_the_ground = sine(tilt);
-    vector_at.set(to, {around_cosine * on_the_ground >> 12, cosine(tilt), around_sine * on_the_ground >> 12});
+    write_vector(to, {around_cosine * on_the_ground >> 12, cosine(tilt), around_sine * on_the_ground >> 12});
 }
 
 // a shot with a fuse that is still burning
@@ -91,7 +89,7 @@ bool fuse_burns(u32 the_shot) {
 // the shot goes on in its direction at this speed
 void set_speed(u32 the_shot, s32 speed) {
     shot::speed.set(the_shot, (s16)speed);
-    shot::velocity.set(the_shot, scaled(shot::heading(the_shot), shot::speed(the_shot)));
+    set(shot::velocity, the_shot, scaled(get(shot::heading, the_shot), shot::speed(the_shot)));
 }
 
 // A direction after the path has bent by an angle of this sine and cosine. Going along both sides of the ground it
@@ -156,7 +154,7 @@ void gain_speed(CPU* c) {
     const u32 type = shot::type(the_shot);
     const u32 kind = shot_type::kind(type);
     const bool fuse_is_out = (shot::state(the_shot) & shot::HAS_FUSE) && shot::fuse(the_shot) <= 0;
-    const bool falls = shot::body(the_shot) & shot::FALLS;
+    const bool falls = shot::body_flags(the_shot) & shot::FALLS;
     const bool pushes_itself = kind == shot_type::FUSED || kind == shot_type::SEEKER;
     if (fuse_is_out || (falls && !pushes_itself)) return;
 
@@ -170,7 +168,7 @@ void gain_speed(CPU* c) {
 // in: the shot
 void lose_speed(CPU* c) {
     const u32 the_shot = c->r[4];
-    if (shot::body(the_shot) & shot::FALLS) return;
+    if (shot::body_flags(the_shot) & shot::FALLS) return;
     const s32 speed = shot::speed(the_shot) - shot_type::speed_loss(shot::type(the_shot));
     set_speed(the_shot, std::max(speed, SLOWEST));
 }
@@ -187,7 +185,7 @@ void direction(CPU* c) {
 // in: the shot
 void follow_velocity(CPU* c) {
     const u32 the_shot = c->r[4];
-    write_direction(c, shot::velocity(the_shot), the_shot + shot::heading.offset);
+    write_direction(c, get(shot::velocity, the_shot), shot::heading.at(the_shot, 0));
 }
 
 // GAME 80109CC0: a step of the air's drag on a shot. One that the air has stopped no longer pushes itself: it falls.
@@ -199,12 +197,12 @@ void slow_by_drag(CPU* c) {
     const bool engine_on = fuse_burns(the_shot) && shot_type::speed_gain(type);
     if (!drag || engine_on) return;
 
-    const s32 climb_before = shot::velocity(the_shot).y;
-    shot::velocity.set(the_shot, scaled(shot::velocity(the_shot), ONE - drag));
-    const Vector velocity = shot::velocity(the_shot);
-    write_direction(c, velocity, the_shot + shot::heading.offset);
+    const s32 climb_before = get(shot::velocity, the_shot).y;
+    set(shot::velocity, the_shot, scaled(get(shot::velocity, the_shot), ONE - drag));
+    const Vector velocity = get(shot::velocity, the_shot);
+    write_direction(c, velocity, shot::heading.at(the_shot, 0));
 
-    const s32 speed = along(velocity, shot::heading(the_shot));
+    const s32 speed = along(velocity, get(shot::heading, the_shot));
     const bool top_of_its_climb = climb_before < 0 && velocity.y == 0;
     if (fuse_burns(the_shot) && !top_of_its_climb) {
         shot::thrust.set(the_shot, shot_type::top_speed(type));
@@ -213,10 +211,10 @@ void slow_by_drag(CPU* c) {
     } else {
         shot::thrust.set(the_shot, 0);
         shot::fuse.set(the_shot, 0);
-        shot::body.set_bits(the_shot, shot::FALLS);
+        set_flag(shot::body_flags, the_shot, shot::FALLS);
     }
     const bool hardly_moves_on = abs(velocity.x) < SPENT && abs(velocity.z) < SPENT;
-    if (hardly_moves_on) shot::body.set_bits(the_shot, shot::FALLS);
+    if (hardly_moves_on) set_flag(shot::body_flags, the_shot, shot::FALLS);
 }
 
 // GAME 8010A6D8: a shot stops where it is, and from there it falls.
@@ -224,8 +222,8 @@ void slow_by_drag(CPU* c) {
 // in: the shot
 void stop(CPU* c) {
     const u32 the_shot = c->r[4];
-    shot::velocity.set(the_shot, {0, 0, 0});
-    shot::body.set_bits(the_shot, shot::FALLS);
+    set(shot::velocity, the_shot, {0, 0, 0});
+    set_flag(shot::body_flags, the_shot, shot::FALLS);
 }
 
 // GAME 8010A73C: the two angles a model is turned by to look along a vector.
@@ -234,10 +232,8 @@ void stop(CPU* c) {
 void angles_to_look_along(CPU* c) {
     const Vector v = from_registers(c->r[5], c->r[6]);
     const u32 to = c->r[7];
-    const Field<s16> tilt_field{0};
-    const Field<s16> around_field{2};
     if (!v.x && !v.z) {
-        vector_at.set(to, {0, v.y < 0 ? HALF_TURN : 0, 0});
+        write_vector(to, {0, v.y < 0 ? HALF_TURN : 0, 0});
         return;
     }
     s32 around;
@@ -253,8 +249,8 @@ void angles_to_look_along(CPU* c) {
     s32 tilt = angle_of(c, side, height) & half_turn_mask;
     if (v.y < 0 && tilt < QUARTER_TURN) tilt = (HALF_TURN - tilt) & half_turn_mask;
 
-    around_field.set(to, (s16)around);
-    tilt_field.set(to, (s16)tilt);
+    mem_write16(to, (u16)tilt);
+    mem_write16(to + 2, (u16)around);
 }
 
 // GAME 8010A8CC: a step of a path that bends by itself, by the angle of the shot's type.
@@ -264,9 +260,9 @@ void angles_to_look_along(CPU* c) {
 void bend_path(CPU* c) {
     const u32 the_shot = c->r[4];
     const s32 angle = shot_type::bend(shot::type(the_shot));
-    const Vector heading = bent(shot::heading(the_shot), sine(angle), cosine(angle));
-    shot::heading.set(the_shot, heading);
-    shot::velocity.set(the_shot, scaled(heading, shot::speed(the_shot)));
+    const Vector heading = bent(get(shot::heading, the_shot), sine(angle), cosine(angle));
+    set(shot::heading, the_shot, heading);
+    set(shot::velocity, the_shot, scaled(heading, shot::speed(the_shot)));
 }
 
 // GAME 8010AB3C: the vector square to two directions, for a shot that seeks: it turns around it. The more the two
@@ -276,7 +272,7 @@ u32 square_to_both(CPU* c) {
     const Vector a = vector_at(c->r[5]);
     const Vector b = vector_at(c->r[6]);
     const u32 to = c->r[7];
-    vector_at.set(to, {(a.y * b.z - a.z * b.y) >> 12, (a.z * b.x - a.x * b.z) >> 12, (a.x * b.y - a.y * b.x) >> 12});
+    write_vector(to, {(a.y * b.z - a.z * b.y) >> 12, (a.z * b.x - a.x * b.z) >> 12, (a.x * b.y - a.y * b.x) >> 12});
     const Vector square = vector_at(to);
     if (is_zero(square)) return 0;
     const u32 unit = c->r[29] - SCRATCH;
@@ -291,11 +287,11 @@ void send_off(CPU* c) {
     const u32 direction_at = c->r[5];
     const s32 speed = (u16)c->r[6];
     // two words, so the two bytes after the direction are copied with it
-    const u32 heading_at = the_shot + shot::heading.offset;
+    const u32 heading_at = shot::heading.at(the_shot, 0);
     mem_write32(heading_at, mem_read32(direction_at));
     mem_write32(heading_at + 4, mem_read32(direction_at + 4));
     shot::speed.set(the_shot, (s16)speed);
-    shot::velocity.set(the_shot, scaled(shot::heading(the_shot), speed));
+    set(shot::velocity, the_shot, scaled(get(shot::heading, the_shot), speed));
 }
 
 // GAME 8010C194: adds what a shot gives to the push on something it hits: along its path, or away from the shot when
@@ -306,10 +302,10 @@ void add_push(CPU* c) {
     const u32 hit_place = c->r[5];
     const u32 push_at = c->r[6];
     const u32 type = shot::type(the_shot);
-    Vector way = shot::heading(the_shot);
+    Vector way = get(shot::heading, the_shot);
     if (shot_type::reach(type) > WIDE_REACH) {
         const Vector there = vector_at(hit_place);
-        const Vector here = shot::place(the_shot);
+        const Vector here = get(shot::place, the_shot);
         // map_sub16: a big map is wider than 16 bits
         const Vector apart = {(s16)map_sub16((u32)there.x, (u32)here.x), (s16)map_sub16((u32)there.y, (u32)here.y),
                               (s16)map_sub16((u32)there.z, (u32)here.z)};
@@ -321,7 +317,7 @@ void add_push(CPU* c) {
     }
     const Vector push = scaled(way, std::min<s32>(shot_type::push(type), STRONGEST_PUSH));
     const Vector before = vector_at(push_at);
-    vector_at.set(push_at, {before.x + push.x, before.y + push.y, before.z + push.z});
+    write_vector(push_at, {before.x + push.x, before.y + push.y, before.z + push.z});
 }
 
 }
