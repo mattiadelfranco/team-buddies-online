@@ -37,6 +37,9 @@
 // never reach each other directly: relayed), TB_NET_LOSS=percent, TB_NET_DESYNC=frame, TB_NET_RELAY=1 (matchmaking:
 // this client reaches the host only through the server's relay).
 #ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #ifndef SIO_UDP_CONNRESET
@@ -4225,8 +4228,8 @@ void give_match() {
     s_sync.packing = std::async(std::launch::async, [head, plain = std::move(match)] {
         std::vector<u8> block(sizeof head);
         memcpy(block.data(), &head, sizeof head);
-        const std::vector<u8> small = pack_bytes(plain);
-        block.insert(block.end(), small.begin(), small.end());
+        const std::vector<u8> packed = pack_bytes(plain);
+        block.insert(block.end(), packed.begin(), packed.end());
         return block;
     });
 }
@@ -4251,9 +4254,9 @@ bool put_match_in() {
         plog("netplay: sync %u: the others are in another battle\n", s_sync.id);
         return false;
     }
-    const std::vector<u8> small(block.begin() + sizeof head, block.end());
+    const std::vector<u8> packed(block.begin() + sizeof head, block.end());
     std::vector<u8> match;
-    if (!unpack_bytes(small, match, MATCH_BYTES_MOST)) return false;
+    if (!unpack_bytes(packed, match, MATCH_BYTES_MOST)) return false;
     if (!snapshot_load(match) || ram_hash() != head.ram) return false;
     forget_own_match();
     s_sync.battle = head.battle;
