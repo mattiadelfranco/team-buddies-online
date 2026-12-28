@@ -332,6 +332,7 @@ inline constexpr Field<u32> camera{4};            // -> its camera
 inline constexpr Field<u32> place{8};             // which of the views it is, as its panels need it
 inline constexpr u32 SIZE = 316;
 inline constexpr Field<u16> player{12};           // whose it is, the number of the team
+inline constexpr Field<u16> pad{14};              // which of the 8 pads its player has
 inline constexpr Field<u32> wants_next{16};       // 1: it is to follow the next unit of the team: its player asks, or its own is dying
 inline constexpr Field<u32> wait_steps{20};        // for how many steps it does not go on to another unit again
 inline constexpr u32 PANELS = 28, PANEL_BYTES = 64, PANEL_COUNT = 4;   // life and the like, one after the other,
@@ -1400,7 +1401,7 @@ inline constexpr Field<s16> winner{0};            // the first of them, the numb
 inline constexpr Field<u32> state{8};
 inline constexpr u32 WINNERS = 0x3F;              // how many they are
 inline constexpr u32 PLAYER_LOST = 0x40, NO_ENEMY_LEFT = 0x80;   // no one had any enemy left
-inline constexpr u32 OVER = 0x2000;
+inline constexpr u32 TIME_IS_UP = 0x1000, OVER = 0x2000, TUTORIAL_IS_DONE = 0x4000;
 }
 
 // What the player of the story has done so far; a save holds it

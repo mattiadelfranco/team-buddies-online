@@ -635,6 +635,7 @@ REC_API void mode_rules(CPU* c);
 REC_API void mode_run_rule(CPU* c);
 REC_API void mode_endings(CPU* c);
 REC_API void mode_ending(CPU* c);
+REC_API void match_turn(CPU* c);                     // match_turn.cpp: what the rules run in
 
 // Lists of a match's rules that the game has room for four in (recomp/mode_limits.inc). The first four stay where they were,
 // so that a match which needs no more is the same as ever; the others have their place here. offset: in bytes from the list
