@@ -234,7 +234,7 @@ void units_of_piles(RoutineCase& test) {
         const u32 given = test.pick(buddies);
         set(test, toy::icon, given, test.random(200));
         test.set32(TOYS_OF_BATTLE + pile * 4, test.chance(10) ? 0 : given);
-        set(test, unit_type::half_176, mem_read32(UNIT_TYPES + toy::number(given) * 4), test.chance(20) ? 0xFFFF : test.random(100));
+        set(test, unit_type::alike, mem_read32(UNIT_TYPES + toy::number(given) * 4), test.chance(20) ? 0xFFFF : test.random(100));
     }
 }
 

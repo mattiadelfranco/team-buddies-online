@@ -195,7 +195,7 @@ void add_endings(CPU* c, u32 head, u32 by_points) {
 
 // ---------------------------------------------------------------- what is done as the battle begins
 const u32 ROUTINE_DO_ACTION = ra(0x80072788u);       // (a condition that is an action)
-const u32 ROUTINE_WATCH_SENSOR = ra(0x80093C4Cu);    // (a panel, a sensor, view::place)
+const u32 ROUTINE_WATCH_SENSOR = ra(0x80093C4Cu);    // (a panel, a sensor, view::picture)
 constexpr u32 COUNTER_PANEL = 2;                     // which of the first view's panels shows how much a sensor counts
 
 void do_start_actions(CPU* c, u32 head) {
@@ -209,7 +209,7 @@ void show_counter(CPU* c, u32 head) {
     const s16 number = script_head::shown_sensor(head);
     if (number < 0) return;
     const u32 first_view = view_at(0), panel = first_view + view::PANELS + COUNTER_PANEL * view::PANEL_BYTES;
-    c->r[6] = view::place(first_view);
+    c->r[6] = view::picture(first_view);
     call_game(c, ROUTINE_WATCH_SENSOR, panel, mem_read32(SENSORS) + (u32)number * sensor::SIZE);
     view_panel::wanted.set(panel, script_head::shown_goal(head));
 }
