@@ -326,6 +326,152 @@ void two_names(RoutineCase& test) {
     test.argument(1, longer);
 }
 
+// ---------------------------------------------------------------- the sectors of the map
+constexpr s32 SECTOR_SIDE = 4096;
+
+// Along one side of the map: anywhere, about where two sectors meet, or beyond an edge
+s32 any_along(RoutineCase& test, u32 half) {
+    const s32 to_edge = (s32)half;
+    if (test.chance(10)) return (s32)any_16(test);
+    if (test.chance(50)) {
+        const s32 blocks = 2 * to_edge / SECTOR_SIDE;
+        return (s32)test.random((u32)blocks + 1) * SECTOR_SIDE - to_edge + test.random_between(-300, 300);
+    }
+    return test.random_between(-to_edge, to_edge);
+}
+void set_any_place(RoutineCase& test, u32 at) {
+    const s32 x = any_along(test, MAP_HX), z = any_along(test, MAP_HZ);
+    set_vector(test, at, x, test.random_between(-1000, 1000), z);
+}
+u32 any_sector(RoutineCase& test) { return physics::sector_numbered(test.random(MAP_NS)); }
+
+void any_place(RoutineCase& test) {
+    const std::vector<u32> things = different_things(test, 1);
+    if (test.skipped()) return;
+    set_any_place(test, things[0] + thing::POSITION);
+    test.argument(0, things[0] + thing::POSITION);
+    test.argument(1, 0);
+}
+
+void sector_and_list(RoutineCase& test) {
+    const std::vector<u32> things = different_things(test, 1);
+    if (test.skipped()) return;
+    test.argument(0, any_sector(test));
+    test.argument(1, things[0] + thing::POSITION);
+}
+
+void place_and_way(RoutineCase& test) {
+    const std::vector<u32> things = different_things(test, 3);
+    if (test.skipped()) return;
+    set_any_place(test, things[0] + thing::POSITION);
+    set_any_vector(test, things[1] + thing::POSITION, 6000);
+    test.argument(0, things[2] + thing::POSITION);
+    test.argument(1, things[0] + thing::POSITION);
+    test.argument(2, things[1] + thing::POSITION);
+}
+
+void place_and_reach(RoutineCase& test) {
+    any_place(test);
+    if (test.skipped()) return;
+    test.argument(1, test.pick({0u, 256u, 1024u, 5000u, 40000u}));
+    test.argument(2, different_things(test, 1)[0] + thing::POSITION);
+    test.argument(3, test.pick({0u, 1u, 4u, 4u, 9u, 16u}));
+}
+
+// One of the things of a kind that the battle has in a sector, or 0
+u32 any_of_kind(RoutineCase& test, u32 kind) {
+    std::vector<u32> found;
+    for (u32 i = 0; i < MAP_NS; i++)
+        for (u32 one = sector::first(physics::sector_numbered(i), kind); one; one = thing::next_in_sector(one)) found.push_back(one);
+    return found.empty() ? 0 : test.pick(found);
+}
+
+// A place about as near to a thing of this kind as counts. The thing itself often is moved near the side of its sector, so
+// that the place is in another one
+u32 place_near(RoutineCase& test, u32 kind) {
+    const u32 one = any_of_kind(test, kind);
+    const std::vector<u32> things = different_things(test, 2);
+    if (!one || test.skipped()) return test.skip(), 0;
+    const u32 place = (things[0] == one ? things[1] : things[0]) + thing::POSITION;
+    Vector at = shots::vector_at(one + thing::POSITION);
+    if (test.chance(60)) {
+        const auto to_side = [&](s32 along, u32 half) {
+            const s32 from_edge = along + (s32)half;
+            const s32 side = from_edge / SECTOR_SIDE * SECTOR_SIDE + (test.chance(50) ? SECTOR_SIDE - 1 : 0);
+            return side - (s32)half + (side ? test.random_between(-20, 20) : 0);
+        };
+        if (test.chance(60)) at.x = to_side(at.x, MAP_HX);
+        else at.z = to_side(at.z, MAP_HZ);
+        set_vector(test, one + thing::POSITION, at.x, at.y, at.z);
+        set_vector(test, one + thing::BODY + body::POSITION, at.x, at.y, at.z);
+    }
+    const auto near = [&](s32 middle) { return middle + (test.chance(30) ? 0 : test.random_between(-280, 280)); };
+    set_vector(test, place, near(at.x), near(at.y), near(at.z));
+    test.argument(0, place);
+    return one;
+}
+
+void place_near_crate(RoutineCase& test) {
+    const u32 one = place_near(test, KIND_CRATE);
+    if (test.skipped()) return;
+    set(test, crate::state, one, test.pick({0u, 0u, 0u, 0u, crate::CARRIED, crate::LOOSE}));
+    if (test.chance(10)) set(test, crate::flags, one, crate::PARACHUTE);
+}
+
+// The battle seldom has an item on the ground: a crate is put in the list of the items
+void place_near_item(RoutineCase& test) {
+    const u32 one = place_near(test, KIND_CRATE);
+    if (test.skipped()) return;
+    const u32 its_sector = thing::sector(one);
+    for (u32 i = 0; i < MAP_NS; i++)
+        if (its_sector == physics::sector_numbered(i)) set(test, sector::first, its_sector, KIND_TOY, one);
+}
+
+void sector_with_scenery(RoutineCase& test) {
+    const u32 one = any_of_kind(test, KIND_SCENERY);
+    if (!one) return test.skip();
+    test.argument(0, thing::sector(one));
+    if (test.chance(30)) set(test, scenery::flags, one, scenery::NO_TARGET);
+    if (test.chance(60)) set(test, scenery_type::flags, scenery::type(one), test.random(256));
+    if (test.chance(10)) test.set32(one, 0xFFFFFFFFu);
+}
+
+void sector_and_line(RoutineCase& test) {
+    test.argument(0, any_sector(test));
+    test.argument(1, 9);
+    test.argument(2, test.random(65536));                        // any number: the list only keeps it
+    const u32 first_free = list_ends::first(ra(0x800B4500u));
+    if (test.chance(10)) set(test, line_link::next, first_free, 0);   // it is the last that was left
+}
+
+void sector_and_kind(RoutineCase& test) {
+    test.argument(0, any_sector(test));
+    test.argument(1, test.random(sector::KINDS));
+}
+
+void sector_kind_and_thing(RoutineCase& test) {
+    sector_and_kind(test);
+    const std::vector<u32> things = different_things(test, 1);
+    if (!test.skipped()) test.argument(2, things[0]);
+}
+
+void its_sector_and_thing(RoutineCase& test) {
+    const std::vector<u32> things = different_things(test, 1);
+    if (test.skipped()) return;
+    test.argument(0, thing::sector(things[0]));
+    test.argument(1, things[0]);
+}
+
+// It has moved, or it is in no sector yet, or it goes
+void moved_thing(RoutineCase& test) {
+    const std::vector<u32> things = different_things(test, 1);
+    if (test.skipped()) return;
+    if (test.chance(80)) set_any_place(test, things[0] + thing::POSITION);
+    if (test.chance(20)) set(test, thing::sector, things[0], 0);
+    test.argument(0, things[0]);
+    test.argument(1, test.chance(20));
+}
+
 const RoutineTests tests(OURS_PHYSICS, {
     {"body_begin", ra(0x8007CBACu), ANSWERS, whole_body},
     {"body_end", ra(0x8007CBDCu), NO_ANSWER, body_and_bits},
@@ -354,6 +500,23 @@ const RoutineTests tests(OURS_PHYSICS, {
     {"line_and_box", ra(0x8007D318u), ANSWERS, box_and_line},
     {"box_and_box", ra(0x8007E664u), ANSWERS, two_boxes},
     {"line_meets_body", ra(0x80080DE0u), ANSWERS, body_and_two_places},
+    {"sector_of_place", ra(0x8006C3B8u), ANSWERS, any_place},
+    {"sector_nearest", ra(0x8006C434u), ANSWERS, any_place},
+    {"crate_at_place", ra(0x8006C4C8u), ANSWERS, place_near_crate},
+    {"item_at_place", ra(0x8006C708u), ANSWERS, place_near_item},
+    {"sector_list_around", ra(0x8006C948u), ANSWERS, sector_and_list},
+    {"sector_ahead", ra(0x8006DF48u), NO_ANSWER, place_and_way},
+    {"sector_list_within", ra(0x8006E5E8u), ANSWERS, place_and_reach},
+    {"scenery_around", ra(0x8006E73Cu), ANSWERS, sector_with_scenery},
+    {"sector_add_line", ra(0x8006E974u), NO_ANSWER, sector_and_line},
+    {"sector_add", ra(0x8006E9D4u), NO_ANSWER, sector_kind_and_thing},
+    {"sector_remove", ra(0x8006EA2Cu), NO_ANSWER, its_sector_and_thing},
+    {"sector_count", ra(0x8006EC58u), ANSWERS, sector_and_kind},
+    {"thing_change_sector", ra(0x80075994u), NO_ANSWER, moved_thing},
+    {"thing_change_to_nearest_sector", ra(0x80075A48u), NO_ANSWER, moved_thing},
+    // the last: with it a map larger than the game's stops being one until the next is loaded (map_size_reset). On such a map
+    // only one step can be tried
+    {"sectors_begin", ra(0x8006C32Cu), NO_ANSWER, nothing},
 });
 
 }  // namespace

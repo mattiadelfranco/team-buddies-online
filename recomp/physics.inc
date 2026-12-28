@@ -31,4 +31,21 @@
     PHYSICS(0x8007D318u, line_and_box),
     PHYSICS(0x8007E664u, box_and_box),
     PHYSICS(0x80080DE0u, line_meets_body),
+    // the sectors of the map and what is in each (physics_sectors.cpp). ENG 8006E944, 8006EAE4, 8006EB80 and 8006F568 are parts of
+    // these. ENG 8006E7A4 and what is between it and 8006E944 the compiler made: they empty the lists once, as the program starts
+    PHYSICS(0x8006C32Cu, sectors_begin),
+    PHYSICS(0x8006C3B8u, sector_of_place),
+    PHYSICS(0x8006C434u, sector_nearest),
+    PHYSICS(0x8006C4C8u, crate_at_place),
+    PHYSICS(0x8006C708u, item_at_place),
+    PHYSICS(0x8006C948u, sector_list_around),
+    PHYSICS(0x8006DF48u, sector_ahead),
+    PHYSICS(0x8006E5E8u, sector_list_within),
+    PHYSICS(0x8006E73Cu, scenery_around),
+    PHYSICS(0x8006E974u, sector_add_line),
+    PHYSICS(0x8006E9D4u, sector_add),
+    PHYSICS(0x8006EA2Cu, sector_remove),
+    PHYSICS(0x8006EC58u, sector_count),
+    PHYSICS(0x80075994u, thing_change_sector),
+    PHYSICS(0x80075A48u, thing_change_to_nearest_sector),
 #undef PHYSICS
