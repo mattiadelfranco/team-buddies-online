@@ -21,7 +21,6 @@ const size_t MAX_NAME = 64;            // letters of the pack's name
 const double LONGEST = 1500;           // an animation, in ticks: a minute
 const double FARTHEST = 1000;          // a part from where it is standing
 const double MOST_TURN = 720;          // degrees
-const char* const k_parts[BUDDY_PARTS] = {"body", "right_hand", "left_hand", "right_foot", "left_foot"};
 const char* const k_moves[BUDDY_MOVES] = {"still", "walk", "idle", "lookout", "jump", "kick", "order", "brake", "celebrate", "victory", "defeat"};
 const int SESSION_PLAYERS = 8;                            // room for more than a session has
 BuddyPack s_pack;                                         // this machine's own
@@ -102,8 +101,7 @@ private:
     bool read_parts(const Json* parts) {
         if (!parts || parts->kind != Json::OBJ || parts->obj.empty()) return wrong("no \"parts\"");
         for (const auto& [part_name, keys] : parts->obj) {
-            int part = -1;
-            for (int i = 0; i < BUDDY_PARTS; i++) if (part_name == k_parts[i]) part = i;
+            const int part = buddy_part(part_name);
             if (part < 0) return wrong("no part \"" + part_name + "\"");
             if (!read_keys(keys, name_ + " " + part_name, out_.parts[part])) return false;
         }
@@ -142,7 +140,7 @@ private:
 struct Contents {
     std::string manifest, animations, skins;
     bool has_animations = false, has_skins = false;
-    std::vector<BuddyFile> pictures;
+    std::vector<BuddyFile> looks; // the skins' pictures and models
 };
 
 bool ends_in(const std::string& name, const std::string& end) {
@@ -158,7 +156,7 @@ bool unpack(const std::vector<u8>& bytes, Contents& out, std::string& err) {
         } else if (name == "skins.json") {
             out.skins.assign(file.begin(), file.end());
             out.has_skins = true;
-        } else if (ends_in(name, ".png")) out.pictures.push_back({name, std::move(file)});
+        } else if (ends_in(name, ".png") || ends_in(name, ".tbht")) out.looks.push_back({name, std::move(file)});
         return true; // go on
     };
     return tbmap::unzip_each(bytes, MAX_FILES, MAX_BYTES, take, err);
@@ -215,7 +213,7 @@ bool buddy_pack_read(const std::vector<u8>& bytes, BuddyPack& out, std::string& 
     Contents contents;
     if (!unpack(bytes, contents, err) || !read_manifest(contents.manifest, out, err)) return false;
     if (!contents.has_animations && !contents.has_skins) { err = "no animations.json and no skins.json"; return false; }
-    if (contents.has_skins && !buddy_skins_read(contents.skins, contents.pictures, out.skins, err)) return false;
+    if (contents.has_skins && !buddy_skins_read(contents.skins, contents.looks, out.skins, err)) return false;
     return !contents.has_animations || read_animations(contents.animations, out.animations, err);
 }
 
