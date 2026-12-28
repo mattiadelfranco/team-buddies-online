@@ -39,6 +39,8 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x8008A570u, "hd_fx_piece_end"},
     {"ENG", 0x8009A238u, "hd_fx_piece_end"},
     {"ENG", 0x8009A820u, "hd_fx_piece_end"},
+    {"ENG", 0x8009C2B4u, "hd_fx_tracer_end"},
+    {"ENG", 0x8009C3B8u, "hd_fx_propeller_end"},
 };
 
 // More than four players (runtime/six.cpp, switch g_six). The game's tables hold four, so its code is patched
@@ -58,6 +60,10 @@ static Patch k_patches[] = {
     {"ENG", 0x8009AB4Cu, nullptr, "hd_src_object(c->r[16]);"},
     // the pause menu's secret word that fulfils the goals gives points to the first team, which the port keeps elsewhere
     {"ENG", 0x800AE3BCu, nullptr, "c->r[4] = team_first();"},
+    // the HD look's effects that begin or end within a routine: a vehicle's propeller, each crate missing on a pad (hd_effect.cpp)
+    {"ENG", 0x8009C55Cu, nullptr, "hd_fx_propeller(c);"},
+    {"ENG", 0x8009CB14u, nullptr, "hd_fx_next_crate(c);"},
+    {"ENG", 0x8009CDECu, nullptr, "hd_fx_next_crate_end();"},
     // neutral teams start at 6 instead of 4
     {"ENG", 0x8006F634u, "+ 4u", "+ (g_six ? 6u : 4u)"},
     {"ENG", 0x8006F7BCu, "+ 4u", "+ (g_six ? 6u : 4u)"},
@@ -458,7 +464,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800AA5D0u, "hd_src_far();"},
     {"ENG", 0x80097458u, "hd_src_sky();"},
     {"ENG", 0x8009725Cu, "hd_src_far();"},
-    {"ENG", 0x800891CCu, "hd_src_rim_wave(c);"},
+    {"ENG", 0x800891CCu, "hd_src_rim_wave(c); hd_fx_rim_light(c);"},
     {"ENG", 0x8008F188u, "hd_fx_sprite(c);"},
     {"ENG", 0x80088398u, "hd_fx_ring(c);"},
     {"ENG", 0x8009F798u, "hd_over_sight(c); hd_fx_sight(c);"},
@@ -468,6 +474,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800892E0u, "hd_fx_beam(c);"},
     {"ENG", 0x8008A570u, "hd_fx_shard(c);"},
     {"ENG", 0x8009A238u, "hd_fx_dart(c);"},
+    {"ENG", 0x8009C2B4u, "hd_fx_tracer(c);"},
     {"ENG", 0x8009A820u, "hd_fx_banner(c);"},
     {"GAME", 0x800E75A4u, "hd_fx_landed(c->r[4]);"},   // also called from runtime/crates_move.cpp, fall_or_fly
     // the terrain's parser (a0 = the .PND): the map's size, before anything is laid out by it (map_size.cpp)
