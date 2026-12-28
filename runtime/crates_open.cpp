@@ -32,7 +32,7 @@ const u32 ENG_BODY_MEETS = ra(0x8006D21Cu);       // (kinds of things, body, two
 const u32 ENG_EFFECT_AT = ra(0x80084868u);        // (which, place, box of three s16 or 0)
 const u32 ENG_TOY_COMES_OUT = ra(0x800704B4u);    // (toy, for which unit, place): the thing it made, 0 when there was no room
 const u32 ENG_HIDDEN_TOYS_OUT = ra(0x800731E8u);  // (for which unit, place, how many)
-const u32 ENG_COUNT_FOR_TEAM = ra(0x8007AA5Cu);   // (team, what, how many)
+const u32 ENG_COUNT_FOR_TEAM = ra(0x8007AA5Cu);   // (team, what: team_count::Counted, how many)
 const u32 ENG_SHOT_ENDS_ON = ra(0x8008591Cu);     // (kind of thing, shot): the sparks of a shot that hit one of that kind
 const u32 GAME_MISSION_ORDER = ra(0x800E4FA8u);   // (): the shape of the pile whose toy a mission's black crate gives
 const u32 SYS_SOUND = ra(0x800402E0u);            // (sound, place, loudness)
@@ -40,10 +40,6 @@ const u32 FULL_LOUDNESS = 4095;
 const u32 SOUND_PUT_DOWN = 5;
 const u32 SOUND_OPENED = 6;
 
-enum Counted : u32 {                              // for ENG_COUNT_FOR_TEAM
-    PILES_OPENED = 2,
-    LOOSE_CRATES_OPENED = 3
-};
 enum Effect : u32 {                               // for ENG_EFFECT_AT
     EFFECT_RED_PILE = 10,
     EFFECT_BLUE_PILE = 11,
@@ -102,7 +98,7 @@ struct Opening {
 void count_for_team(CPU* c, const Opening& opening) {
     if (!opening.who) return;
     const bool pile = crate::on_pad(opening.crate) != crate::NO_PAD;
-    call_game(c, ENG_COUNT_FOR_TEAM, unit::team(opening.who), pile ? PILES_OPENED : LOOSE_CRATES_OPENED, 1);
+    call_game(c, ENG_COUNT_FOR_TEAM, unit::team(opening.who), pile ? team_count::PILES_OPENED : team_count::LOOSE_CRATES_OPENED, 1);
 }
 
 void open_loose(CPU* c, const Opening& opening, Effect effect, u32 toys) {

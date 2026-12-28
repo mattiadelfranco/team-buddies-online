@@ -17,6 +17,10 @@ inline u32 pad_at(u32 number) { return PADS + number * pad::SIZE; }
 // The views of the players, elsewhere in a battle of more than four teams (six.cpp)
 inline u32 view_at(u32 number) { return (g_six ? 0x8000A400u : ra(0x800BA764u)) + number * view::SIZE; }
 
+// What is counted for a team (namespace team_count), elsewhere too in a battle of more than four
+constexpr u32 TEAMS_BY_GAME = 4, MOST_TEAMS = 6;
+inline u32 counts_of(u32 number) { return (g_six ? 0x8000B080u : ra(0x800BC060u)) + number * team_count::SIZE; }
+
 const u32 ROUTINE_SET_CONTROL = ra(0x80057FB4u);     // (a unit, unit::BY_PLAYER or BY_COMPUTER, 0)
 inline void set_control(CPU* c, u32 one, u32 by) {
     c->r[6] = 0;
