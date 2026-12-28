@@ -3,8 +3,7 @@
 ## Starting
 
 Run `TeamBuddiesLauncher.exe` (Linux and macOS: `./TeamBuddiesLauncher`) to change settings, choose the disc image
-and play; it hides while the game runs. `TeamBuddiesEU.exe` (`./TeamBuddiesEU`) also runs on its own: it finds
-the `.cue` next to it (or in parent folders) or asks for it, then remembers the path in `teambuddies.ini`. It takes
+and play; it hides while the game runs. The game takes
 the European disc SCES-02986. The USA disc (SLUS-00869) and the other European one (SCES-01923) worked up to version 0.17.0
 and are no longer supported: their saves stay in `savedata\`, in a folder with the disc's code.
 
@@ -12,11 +11,15 @@ The first time, the launcher asks for your disc (its `.cue`, or drop it on the w
 takes from half a minute to a few minutes, once for each disc; nothing is downloaded or installed, and you can close it
 and go on later. After some updates it does it again by itself.
 
+There are two games. **Online** and **Offline Battle** run in one, `TeamBuddiesEU`, which is ready first. **Story Mode** runs in another,
+in the folder `story\`: the game as it was in version 0.19. The launcher makes it in the background after the first, while no game is open; its
+page shows how far it is. They share the settings; only the story writes the saves.
+
 The Linux and macOS versions are experimental. On Linux without Vulkan drivers the game falls back to the software
 renderer. On macOS run `xattr -dr com.apple.quarantine .` once in Terminal in the game's folder after unpacking
 (the build isn't notarized).
 
-Everything the game writes stays in its folder: `teambuddies.ini`, `teambuddies.log`, `savedata\`,
+Everything the game writes stays in its folder: `teambuddies.ini`, `teambuddies.log` (the story's: `story\teambuddies.log`), `savedata\`,
 `screenshots\`, `aicache\`. The launcher offers new versions; you can also unpack one over the old one by hand.
 Settings and saves are kept.
 

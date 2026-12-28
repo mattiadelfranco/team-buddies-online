@@ -4,7 +4,7 @@
     // the battle's types: the table cleared, a type's address stored, a type made from its row
     {"GAME", 0x800F6B44u, nullptr, "vehicle_types_clear();"},
     {"GAME", 0x800F6DE0u, nullptr, "c->r[4] = vehicle_slot(c->r[4], c->r[8]);"},
-    {"GAME", 0x800F6E58u, nullptr, "vehicle_row(c);"},
+    {"GAME", 0x800F6E58u, nullptr, "vehicle_row_made(c);"},
     {"GAME", 0x800F6E84u, nullptr, "c->r[18] = vehicle_like(c->r[18]);"},   // s2: the number it keeps and decides by
     {"GAME", 0x800F6E94u, nullptr, "c->r[5] = vehicle_toy(c->r[5]);"},
     {"GAME", 0x800F737Cu, nullptr, "vehicle_engine(c->r[4]);"},

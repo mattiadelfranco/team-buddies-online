@@ -156,6 +156,15 @@ build scripts, no disc needed), and `maker/`: the recompiler and LLVM's clang an
 `<game>.code` from the player's own disc at the first start (`recomp/make_game.cpp`, `launcher/first_start.cpp`), and again
 after an update that changes it (`maker/id.txt`). Players download and install nothing else.
 
+**There are two games.** Online and Offline Battle run this branch's program. Story Mode runs the 0.19 game as it was, from the branch
+`stable-0.19`, which only gets corrections; `tools/package_story.sh` there makes its archive, one for each system. The package scripts
+take it in `STORY=<archive>` and put it whole in `maker/`, with its hash in `maker/story.id`. On the player's PC the launcher has
+`make_game` unpack it into `story/` and make its code in the background, once the battles' game is there (`launcher/story_game.cpp`), and
+starts it as `story/TeamBuddiesEU --story <the launcher's folder>`: the settings and the saves stay where they always were. The story's
+game alone writes the saves; the battles' game reads the player's options from them (`runtime/card.cpp`).
+In a build of one's own without `maker/`, Story Mode works once that branch is built into `story/` beside the launcher
+(`OUT=<build folder>/story` with `./build.sh` or `./build_mac.sh` there).
+
 For each system, build into one folder the game's program and the launcher, then package it:
 
 | | Program | Launcher | Package |

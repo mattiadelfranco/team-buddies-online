@@ -17,6 +17,7 @@
 #include "region.h"
 #include "settings.h"
 #include "tbmap.h"
+#include "types.h"
 #include "vehicle_set.h"
 
 namespace {
@@ -866,42 +867,39 @@ static void folder_from(u32 own, u32 other) {
     mem_write32(at + 4, size);
 }
 
-// GAME 801044B4 (a0 the weapon, a1 its record in WEAPONS.BIN): the record with the set's numbers
-void weapon_set_weapon(CPU* c) {
-    const std::vector<Change>* changes = changes_of(false, (int)c->r[4]);
-    if (!changes) return;
+// Weapon `number` is about to be made from this record of WEAPONS.BIN: the one to make it from, with the set's numbers
+u32 weapon_set_weapon_row(u32 number, u32 row) {
+    const std::vector<Change>* changes = changes_of(false, (int)number);
+    if (!changes) return row;
     // a new weapon: the record of the one it is like, whose folder of files it has too unless the set names another (the
     // game loads a folder once for all the weapons that have it); one of the game's: its own folder reads as the other
     const int like = like_of(changes);
-    const u32 record = like < 0 ? c->r[5] : c->r[5] + 4 * WEAPON_WORDS * (u32)(like - (int)c->r[4]);
+    const u32 record = like < 0 ? row : row + 4 * WEAPON_WORDS * (u32)(like - (int)number);
     changed(record, WEAPON_SET_RECORD, WEAPON_WORDS, *changes);
     for (const Change& ch : *changes) {
         if (ch.word != FOLDER) continue;
         if (like < 0) folder_from(mem_read32(record), (u32)ch.value);
         else mem_write32(WEAPON_SET_RECORD, (u32)ch.value);
     }
-    c->r[5] = WEAPON_SET_RECORD;
+    return WEAPON_SET_RECORD;
 }
+void weapon_set_weapon(CPU* c) { c->r[5] = weapon_set_weapon_row(c->r[4], c->r[5]); }   // GAME 801044B4
 
-// The end of GAME 801044B4 (a2 the weapon as the battle has it): two of its marks at +66 are the game's choice by the
-// weapon's number, 0x10 for a weapon that is an upgraded one (its shots are marked so) and 0x20 for a sound that lasts
-// while it fires. The set's word for them.
-void weapon_set_weapon_end(CPU* c) {
-    const u32 weapon = c->r[6];
-    const std::vector<Change>* changes = changes_of(false, (int)weapon::number(weapon));
-    if (!changes) return;
-    u16 marks = mem_read16(weapon + 66);
-    if (const int like = like_of(changes); like >= 0) {   // a new weapon: the marks the game gives the one it is like
-        static const u8 k_upgraded[] = {38, 50, 51, 52, 53, 54, 55, 57, 59, 60, 61, 63, 65, 66, 68, 69, 70, 72, 73, 74, 76, 77, 78, 79, 80};
-        static const u8 k_lasting[] = {8, 9, 10, 14, 19, 37, 42, 45, 46, 60, 66, 69, 77, 82, 87};
-        for (const u8 id : k_upgraded) if (id == like) marks |= 0x10;
-        for (const u8 id : k_lasting) if (id == like) marks |= 0x20;
-    }
+// Two of a weapon's marks (weapon_type::flags) are the game's choice by its number: BETTER, for one that is an upgraded
+// one (its shots are marked so), and LONG_SOUND, for a sound that lasts while it fires. The set's word for them.
+u16 weapon_set_marks(u32 number, u16 marks) {
+    const std::vector<Change>* changes = changes_of(false, (int)number);
+    if (!changes) return marks;
+    if (const int like = like_of(changes); like >= 0) marks |= types::weapon_marks_by_number((u32)like);   // a new weapon: those of the one it is like
     for (const Change& ch : *changes) {
-        const u16 bit = ch.word == UPGRADED ? 0x10 : ch.word == LASTING ? 0x20 : 0;
+        const u16 bit = ch.word == UPGRADED ? weapon_type::BETTER : ch.word == LASTING ? weapon_type::LONG_SOUND : 0;
         marks = ch.value ? marks | bit : marks & (u16)~bit;
     }
-    mem_write16(weapon + 66, marks);
+    return marks;
+}
+void weapon_set_weapon_end(CPU* c) {   // the end of GAME 801044B4 (a2 the weapon's type)
+    const u32 type = c->r[6];
+    weapon_type::flags.set(type, weapon_set_marks(weapon::number(type), weapon_type::flags(type)));
 }
 
 // GAME 8010BA54, where a shot leaves (s4 the weapon, v0 its number): the game throws the shots of some weapons, the
@@ -914,16 +912,20 @@ void weapon_set_thrown(CPU* c) {
     for (const Change& ch : *changes) if (ch.word == THROWN) c->r[2] = ch.value ? 2u : 0u;
 }
 
-// GAME 80107588 (a0 the shot, a1 its record in PROJECTILES.BIN, a2 its class word): the same for a shot
-void weapon_set_shot(CPU* c) {
-    const std::vector<Change>* changes = changes_of(true, (int)c->r[4]);
-    if (!changes) return;
-    const int like = like_of(changes), by = like < 0 ? 0 : like - (int)c->r[4];   // a new shot: the record and class of the one it is like
-    changed(c->r[5] + 4 * SHOT_WORDS * (u32)by, WEAPON_SET_RECORD, SHOT_WORDS, *changes);
-    mem_write32(WEAPON_SET_RECORD + 4 * CLASS, mem_read32(c->r[6] + 4 * (u32)by));
+// The same for a shot, from its record in PROJECTILES.BIN and its class word
+ShotRow weapon_set_shot_row(u32 number, const ShotRow& of_disc) {
+    const std::vector<Change>* changes = changes_of(true, (int)number);
+    if (!changes) return of_disc;
+    const int like = like_of(changes), by = like < 0 ? 0 : like - (int)number;   // a new shot: the record and class of the one it is like
+    changed(of_disc.row + 4 * SHOT_WORDS * (u32)by, WEAPON_SET_RECORD, SHOT_WORDS, *changes);
+    mem_write32(WEAPON_SET_RECORD + 4 * CLASS, mem_read32(of_disc.kind + 4 * (u32)by));
     for (const Change& ch : *changes) if (ch.word == CLASS) mem_write32(WEAPON_SET_RECORD + 4 * CLASS, (u32)ch.value);
-    c->r[5] = WEAPON_SET_RECORD;
-    c->r[6] = WEAPON_SET_RECORD + 4 * CLASS;
+    return {WEAPON_SET_RECORD, WEAPON_SET_RECORD + 4 * CLASS};
+}
+void weapon_set_shot(CPU* c) {   // GAME 80107588
+    const ShotRow of_set = weapon_set_shot_row(c->r[4], {c->r[5], c->r[6]});
+    c->r[5] = of_set.row;
+    c->r[6] = of_set.kind;
 }
 
 // The effects of a shot are the game's choice by the shot's number, in three places that have just read it: v1 at GAME

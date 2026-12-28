@@ -171,6 +171,13 @@ u32 show_cloud(CPU* c, u32 effect, u32 place, u32 speed, const Cloud& cloud) {
     return shown;
 }
 
+// To the game a sign is a cloud with an icon for its picture
+void show_sign(CPU* c, u32 place, u32 icon, u32 movement, u32 last_colour) {
+    constexpr u32 SIGN_SIZE = 256, WHITE = 0xFFFFFF;
+    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
+    show_cloud(c, effect, place, 0, {movement, SIGN_SIZE, WHITE, last_colour, icon});
+}
+
 // ---------------------------------------------------------------- the routines
 // ENG 800549FC (unit, the sound of one foot, of the other): its steps are heard
 bool unit_sound_steps(CPU* c) {
