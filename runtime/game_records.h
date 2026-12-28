@@ -881,7 +881,7 @@ inline constexpr Field<u32> team{244};            // -> the team it counts for, 
 // ------------------------------------------------------------------ a vehicle
 // It starts as any thing does: unit::POSITION, unit::life, unit::in_hand.
 namespace vehicle {
-inline constexpr u32 SIZE = 1540, MOST_SEATS = 9;
+inline constexpr u32 MOST_SEATS = 9;              // how long the record is: vehicle_size()
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its species
 inline constexpr u32 POSITION = 8, ANGLES = 16;   // where its position begins, and the three angles it is turned by
 inline constexpr u32 LAST_PLACE = 44, VELOCITY = 52;   // and where it was a step ago, and how far it goes in a step
