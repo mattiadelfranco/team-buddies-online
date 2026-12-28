@@ -18,7 +18,6 @@ const u32 ROUTINE_SHOW_MODEL = ra(0x800ADAD8u);      // (a figure, a group of mo
 const u32 ROUTINE_NEW_VEHICLE = ra(0x800F23F4u);     // (its number, -> a place) -> a vehicle that stands there
 const u32 ROUTINE_NEW_BUDDY = ra(0x80070E48u);       // (a type) -> a new unit of the teams
 const u32 ROUTINE_SET_CAMERA_MODE = ra(0x800A1F9Cu); // (a camera, camera::mode)
-constexpr u32 WEAPON_MODELS = 4;                     // a group of models
 constexpr u32 KEEPS_ITS_KIND = 52;                   // unit_type::number: a team of these gets more of them, whatever the toy
 
 const u32 VEHICLE_LIST = ra(0x8011736Cu);            // of the vehicles in the battle, and of the guns they have
@@ -74,7 +73,7 @@ void weapon_lies(CPU* c, const Toy& it) {
     figure::model.set(its_figure, 0);
     figure::bones.set(its_figure, 0);
     c->r[6] = toy::number(it.toy) & 0xFFFF;
-    call_game(c, ROUTINE_SHOW_MODEL, its_figure, WEAPON_MODELS);
+    call_game(c, ROUTINE_SHOW_MODEL, its_figure, model_kind::WEAPON);
     thing::skeleton.set(it.item, its_figure);
     item::flags.set(it.item, item::GIVES_WEAPON);
 }
