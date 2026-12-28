@@ -33,6 +33,9 @@ u32 toy_of_pile(u32 pile_kind, bool blue);         // the record of the toy it g
 u32 begin(CPU* c, u32 place, bool in_battle);      // makes a crate in a place of the list
 void make_blue(CPU* c, u32 crate);
 void fall_from_sky(CPU* c, u32 crate);             // it begins to, from where it is
+void pad_scatter_above(CPU* c, u32 pad, u32 pile);  // what stands on top of the pile flies off
+u32 pile_kind(u32 sides);                          // which toy a red pile of these sides gives, for toy_of_pile
+bool put_on_pad(CPU* c, u32 crate, u32& layer);    // false: it is over none, or its place there is full
 void leave_all(CPU* c, u32 crate);                 // no pad, no count of blue crates and no list of the game has it any more
 
 // Calls a routine of the game. What it answers, r2, comes back.
@@ -40,10 +43,19 @@ u32 call_game(CPU* c, u32 routine, u32 first, u32 second = 0, u32 third = 0, u32
 
 // Things have some routines each kind has its own version of: the thing's table says which. These are places in the table.
 enum Method : u32 {
+    METHOD_KIND = 24,                              // (): what it is (Kind)
     METHOD_SET_HOLDER = 88,                        // (holder): a unit takes it, 0 lets it go
-    METHOD_THROW = 96                              // (direction, speed, speed down): it flies off
+    METHOD_THROW = 96,                             // (direction, speed, speed down): it flies off
+    METHOD_FORCE = 104,                            // (): how hard it hits a crate
+    METHOD_SHOT_SORT = 128                         // (): of a shot, whether it was fired or is a blow or a blast
 };
-u32 call_method(CPU* c, u32 thing, Method method, u32 first, u32 second = 0, u32 third = 0);
+enum Kind : u32 {
+    KIND_UNIT = 0,
+    KIND_CRATE = 1,
+    KIND_VEHICLE = 3,
+    KIND_SHOT = 5
+};
+u32 call_method(CPU* c, u32 thing, Method method, u32 first = 0, u32 second = 0, u32 third = 0);
 
 // Room on the game's stack for what its routines read there, given back when this goes out of scope: their arguments
 // from the fifth on, 16 bytes up, and vectors after those.

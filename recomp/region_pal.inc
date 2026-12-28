@@ -374,9 +374,10 @@ static Patch k_patches[] = {
     // a turret built from crates (turret_kit.cpp), on this disc only so far: a broken kit opens as a black crate, with
     // its own item in it; a player's turret goes packed in his hands instead of standing on the pad; a kit is drawn as
     // the turret in small; no crate stacks with it. A turret stands on free ground, a computer's never on its pad
+    // (the rewrite has the next three and big_pad_item in runtime/crates_open.cpp, crate_open: change both)
     {"GAME", 0x800E6D38u, nullptr, "c->r[2] = turret_kit_open(c->r[17], c->r[2]);"},
     {"GAME", 0x800E6F94u, nullptr, "c->r[4] = turret_kit_item(c->r[17], c->r[4]);"},
-    {"GAME", 0x800E6FE0u, nullptr, "if (turret_kit_pack(c)) goto L_800E6FEC; if (!turret_place(c)) goto L_800E6E40;"},
+    {"GAME", 0x800E6FE0u, nullptr, "if (turret_kit_pack(c, c->r[17], c->r[18], c->r[19])) goto L_800E6FEC; if (!turret_place(c, c->r[17], c->r[18], c->r[19], c->r[16])) goto L_800E6E40;"},
     {"ENG", 0x800998E8u, nullptr, "if (turret_kit_draw(c)) goto L_80099974;"},
     // (the rewrite has the same in runtime/crates_pads.cpp, may_join, join_a_neighbour and toy_inside: change both)
     {"GAME", 0x800E6344u, nullptr, "if (turret_kit(c->r[5]) || turret_kit(c->r[6]) || big_pad_apart(c->r[5], c->r[6], c->r[7] & 255u)) c->r[3] = 0;"},

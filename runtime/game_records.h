@@ -51,6 +51,7 @@ inline constexpr Field<u32> routines{4};          // -> the table of the game's 
 inline constexpr Field<s16> x{8};               // where it stands, 512 to a square of ground
 inline constexpr Field<s16> y{10};              // up is negative
 inline constexpr Field<s16> z{12};
+inline constexpr Field<u16> heading{62};          // the angle it moves at
 inline constexpr Field<u32> next_in_sector{88};   // -> the next of its kind in the same sector, 0 none
 inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure), 0 none
 inline constexpr u32 BODY = 104;                  // where its body begins
@@ -249,6 +250,9 @@ inline constexpr Field<u32> moves{64};            // -> its moves (moveset)
 
 // ------------------------------------------------------------------ a vehicle
 namespace vehicle {
+inline constexpr Field<u32> type{424};            // -> its type (vehicle_type)
+inline constexpr Field<u32> ramming{428};         // whether it runs into things on purpose: RAMS, RAMS_HARD, 0 no
+inline constexpr u32 RAMS = 1, RAMS_HARD = 2;
 inline constexpr Field<u32> driver{436};          // -> the unit in it, 0 none
 }
 
@@ -328,6 +332,7 @@ inline constexpr Field<s16> push{68};             // how fast it moves over the 
 inline constexpr Field<u32> state{80};
 inline constexpr u32 LOOSE = 0x4;                 // it falls or flies: no one can take it
 inline constexpr u32 CARRIED = 0x8;               // a unit holds it
+inline constexpr u32 THROWN = 0x80;
 inline constexpr u32 IN_VEHICLE = 0x1000;
 inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
 inline constexpr Field<u32> flags{184};
@@ -336,6 +341,13 @@ inline constexpr u32 REFUSED = 0x2;               // it came down on a full plac
 inline constexpr u32 OVER = 0x4;                  // the battle's next step removes it
 inline constexpr u32 PARACHUTE = 0x8;             // it comes down slowly, under one
 inline constexpr u32 BLUE = 0x40, BLACK = 0x80;   // its colour, a red one has neither. BLUE is a mega crate, which slows
+inline constexpr u32 TUMBLES = 0x10;              // it turns over and over as it flies
+inline constexpr u32 WITH_A_BANG = 0x20;          // an explosion is seen where it was, when it goes
+inline constexpr u32 STAYS = 0x100;               // it is not looked at again after it was put down, and joins nothing
+inline constexpr u32 GIVES_NOTHING = 0x200;       // no toys come out for the crates of its pile there is no room for
+inline constexpr u32 UNKNOWN_400 = 0x400;         // cleared when something hits it
+inline constexpr u32 BLACK_GIVES = 0x1FF000;      // of a mission's black crate: a bit for each toy that may be inside, from
+inline constexpr u32 BLACK_GIVES_SHIFT = 12;      // this one on
 inline constexpr u32 COLOURS = BLUE | BLACK;      // its carrier more; no one can carry a BLACK one, a mission's
 inline constexpr Field<u32> zone{188};            // -> the drop zone it fell in, until someone takes it; 0 none
 inline constexpr Field<u16> sides{192};           // squares wide, high and deep, two bits each from the lowest; NO_CRATE
@@ -427,6 +439,7 @@ inline constexpr Field<u32> team{324};            // -> the team it is of
 namespace vehicle_type {
 inline constexpr Field<s16> shot_sound{192};      // the sound of its gun, -1 none
 inline constexpr Field<s16> engine_sound{256};    // -1 none
+inline constexpr Field<u16> ram_force{388};       // how hard it hits a crate it runs into
 inline constexpr Field<u32> number{300};          // the disc's number; a new vehicle's: that of the one it is like (vehicle_set.cpp)
 }
 

@@ -175,6 +175,11 @@ REC_API void crate_join_neighbours(CPU* c);
 REC_API void crate_join_two(CPU* c);
 REC_API void crate_scatter_above(CPU* c);
 REC_API void crate_pad_destroyed(CPU* c);
+REC_API void crate_put_down(CPU* c);
+REC_API void crate_open(CPU* c);
+REC_API void crate_throw(CPU* c);
+REC_API void crate_hit(CPU* c);
+REC_API void crate_break_up(CPU* c);
 REC_API void crate_make_blue(CPU* c);
 
 // units: how a unit on foot moves (units.cpp, unit_*.cpp, recomp/units.inc)
@@ -716,8 +721,8 @@ REC_API void placed_tanks();
 REC_API bool turret_kit(u32 crate);
 REC_API u32 turret_kit_open(u32 crate, u32 flags);
 REC_API u32 turret_kit_item(u32 crate, u32 item);
-REC_API bool turret_kit_pack(CPU* c);
-REC_API bool turret_place(CPU* c);
+REC_API bool turret_kit_pack(CPU* c, u32 crate, u32 toy, u32 who);
+REC_API bool turret_place(CPU* c, u32 crate, u32 toy, u32 who, u32& place);
 REC_API bool turret_kit_draw(CPU* c);
 REC_API void turret_team(CPU* c);
 REC_API bool turret_toy(u32 toy);     // a toy that is a turret; a computer's team may build one more (big_pad_ai.cpp)

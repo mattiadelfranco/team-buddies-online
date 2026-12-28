@@ -19,6 +19,10 @@ const u32 PILE_ORDERS = 18;
 const u32 PILE_KINDS = 20;                       // two more than there are: those are the hidden toys
 const u32 BATTLE_RULES = ra(0x8004D904u);
 const u32 ALL_CRATES_BLUE = 0x08000000;
+const u32 SMALL_PILES_OF_THEIR_OWN = 0x00800000;
+const u32 SHOT_ROUTINES = ra(0x800C7F44u);
+const u32 BLOW_ROUTINES = ra(0x800C81E4u);
+const u32 SECOND_BLOW_ROUTINES = ra(0x800C8134u);
 constexpr s32 MAP_SIDE = 64 * 512;
 const u32 SINE_AND_COSINE = ra(0x80014E9Cu);     // for each angle two s16
 constexpr u32 FULL_TURN = 4096;
@@ -408,6 +412,108 @@ void a_crate_coming_down(RoutineCase& test) {
     test.argument(1, test.chance(50) ? first_unit() + unit::x.offset : 0);
 }
 
+// A crate of the battle, on a pad among others or loose.
+u32 a_crate_somewhere(RoutineCase& test, u32 on_a_pad) {
+    std::vector<u32> crates = test.chance(on_a_pad) ? stack_crates(test, any_pad(test), 2) : crates_in_battle();
+    if (crates.empty()) crates = crates_in_battle();
+    if (crates.empty()) {
+        test.skip();
+        return 0;
+    }
+    return test.pick(crates);
+}
+
+void a_crate_to_open(RoutineCase& test) {
+    const u32 crate = a_crate_somewhere(test, 70);
+    if (!crate) return;
+    const u32 rules = mem_read32(BATTLE_RULES);
+    const u32 colour = test.pick({0u, crate::BLUE, crate::BLACK});
+    const u32 gives = test.chance(60) ? 1u << (crate::BLACK_GIVES_SHIFT + test.random(9)) : 0;
+    set(test, crate::flags, crate, colour | (colour == crate::BLACK ? gives : 0));
+    if (test.chance(20)) test.set32(BATTLE_RULES, rules ^ SMALL_PILES_OF_THEIR_OWN);
+    test.argument(0, crate);
+    test.argument(1, first_unit() + test.random(UNITS_ALWAYS_THERE) * unit::SIZE);
+}
+
+void a_crate_to_put_down(RoutineCase& test) {
+    const std::vector<u32> crates = crates_in_battle();
+    if (crates.empty()) {
+        test.skip();
+        return;
+    }
+    const u32 crate = test.pick(crates);
+    const u32 pad = any_pad(test);
+    const u32 place = first_unit() + unit::x.offset;
+    const s32 beside = 300;
+    if (test.chance(30)) {
+        set_any_place(test, place);
+    } else {
+        fill_squares(test, pad);
+        set(test, position::x, place, (u32)(pad::x(pad) + test.random_between(-beside, pad::width(pad) + beside)));
+        set(test, position::z, place, (u32)(pad::z(pad) + test.random_between(-beside, pad::depth(pad) + beside)));
+    }
+    set(test, crate::on_pad, crate, crate::NO_PAD);
+    set(test, crate::state, crate, crate::CARRIED);
+    test.argument(0, crate);
+    test.argument(1, place);
+}
+
+void a_crate_to_throw(RoutineCase& test) {
+    const u32 crate = a_crate_somewhere(test, 50);
+    if (!crate) return;
+    if (test.chance(10)) set(test, crate::state, crate, crate::IN_VEHICLE);
+    if (test.chance(30)) set(test, crate::holder, crate, first_unit() + test.random(UNITS_ALWAYS_THERE) * unit::SIZE);
+    test.argument(0, crate);
+    test.argument(1, test.random(65536));
+    test.argument(2, test.random(400));
+    test.argument(3, (u32)test.random_between(-400, 100));
+}
+
+// What hits it is another crate, or one that is made to look like a shot or a vehicle: only the table of its routines and
+// a few of its fields count.
+void a_crate_and_what_hits_it(RoutineCase& test) {
+    const u32 crate = a_crate_somewhere(test, 60);
+    const std::vector<u32> crates = crates_in_battle();
+    if (!crate || crates.size() < 2) {
+        test.skip();
+        return;
+    }
+    u32 hitter = test.pick(crates);
+    while (hitter == crate) hitter = test.pick(crates);
+    const u32 owner = first_unit() + test.random(UNITS_ALWAYS_THERE) * unit::SIZE;
+    const u32 kind = test.random(4);
+    const u32 made_up_type = crates_at() + (crates_most() - 1) * crate::SIZE;   // the last place of the list is free
+    const u32 kind_of_shot = test.pick({shot_type::RAY, shot_type::STRAIGHT});
+    if (kind == 0) {
+        set(test, crate::flags, hitter, test.pick({0u, crate::STAYS}));
+    } else {
+        set(test, shot::routines, hitter, test.pick({SHOT_ROUTINES, BLOW_ROUTINES, SECOND_BLOW_ROUTINES}));
+        set(test, shot::type, hitter, made_up_type);
+        test.set16(made_up_type + shot_type::kind.offset - 1, kind_of_shot << 8 | test.random(256));   // a byte, the second of two
+        test.set16(made_up_type + shot_type::damage.offset, test.random(65536));
+        set(test, shot_type::push, made_up_type, test.random(30));
+        set(test, shot_type::reach, made_up_type, test.random(200));
+        set(test, shot::owner, hitter, test.chance(70) ? owner : 0);
+        set(test, shot::state, hitter, test.random(32));
+    }
+    set(test, crate::x, hitter, (u32)(crate::x(crate) + test.random_between(-300, 300)));
+    set(test, crate::z, hitter, (u32)(crate::z(crate) + test.random_between(-300, 300)));
+    if (test.chance(5)) set(test, crate::state, crate, crate::CARRIED);
+    test.argument(0, crate);
+    test.argument(1, hitter);
+}
+
+void a_pile_to_break(RoutineCase& test) {
+    const std::vector<u32> crates = stack_crates(test, any_pad(test), 2);
+    if (crates.empty()) {
+        test.skip();
+        return;
+    }
+    const u32 pile = test.pick(crates);
+    set(test, crate::flags, pile, test.pick({0u, crate::GIVES_NOTHING}));
+    test.argument(0, pile);
+}
+
 const RoutineTests tests(OURS_CRATES, {
     {"crate_order_box", ra(0x800E4C50u), ANSWERS, an_order},
     {"crate_zone_nearest", ra(0x800E4DC8u), ANSWERS, a_place_among_zones},
@@ -441,6 +547,11 @@ const RoutineTests tests(OURS_CRATES, {
     {"crate_join_two", ra(0x800E62F4u), ANSWERS, two_piles},
     {"crate_scatter_above", ra(0x800E96E4u), NO_ANSWER, a_pile_and_its_pad},
     {"crate_pad_destroyed", ra(0x800E98ACu), NO_ANSWER, a_full_pad},
+    {"crate_put_down", ra(0x800E69D0u), ANSWERS, a_crate_to_put_down},
+    {"crate_open", ra(0x800E6CB4u), NO_ANSWER, a_crate_to_open},
+    {"crate_throw", ra(0x800E8694u), NO_ANSWER, a_crate_to_throw},
+    {"crate_hit", ra(0x800E8798u), NO_ANSWER, a_crate_and_what_hits_it},
+    {"crate_break_up", ra(0x800E8C24u), NO_ANSWER, a_pile_to_break},
     {"crate_make_blue", ra(0x800E6C94u), NO_ANSWER, a_crate_with_ties},
 });
 } // namespace

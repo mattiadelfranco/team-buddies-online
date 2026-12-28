@@ -80,6 +80,7 @@ u32 call_method(CPU* c, u32 thing, Method method, u32 first, u32 second, u32 thi
     const u32 entry = thing::routines(thing) + method;
     const u32 inside = (u32)(s32)(s16)mem_read16(entry);
     const u32 routine = mem_read32(entry + 4);
+    if (!routine) return 0;   // the thing is gone and its record empty: the original's call does nothing either
     return call_game(c, routine, thing + inside, first, second, third);
 }
 

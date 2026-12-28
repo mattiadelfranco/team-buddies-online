@@ -25,8 +25,6 @@ const u32 JOINS = ra(0x80119C2Cu);                // a byte for each two shapes:
 const u32 JOINS_ROW = 42;                         // shapes in a row of it, from SINGLE on
 
 const u32 LAYERS = 2;                             // how high crates are stacked by hand
-const u32 STAYS = 0x100;                          // of crate::flags: it is not looked at again after it was put down
-const u32 WITH_A_BANG = 0x20;                     // of crate::flags: an explosion is seen where it was, when it goes
 const u32 BLUE_KINDS = 7;                         // a pile with a blue crate in it is of a kind this much further on
 
 // Routines of the game that are called from here.
@@ -98,7 +96,7 @@ void refuse(u32 crate) {
 // At its next step the crate looks for piles to join.
 void look_for_piles(u32 crate) {
     const u32 flags = crate::flags(crate);
-    if (!(flags & STAYS)) crate::flags.set(crate, flags | crate::PUT_ON_PAD);
+    if (!(flags & crate::STAYS)) crate::flags.set(crate, flags | crate::PUT_ON_PAD);
 }
 
 // ------------------------------------------------------------------ two piles become one
@@ -195,8 +193,7 @@ bool join_a_neighbour(CPU* c, u32 pad, u32 crate) {
 // ------------------------------------------------------------------ a finished pile
 
 u32 toy_inside(u32 pile) {
-    const u32 kind_at = PILE_KINDS + 2 * (crate::sides(pile) - crate::SINGLE);
-    const u32 red_kind = big_pad_item(pile, (u32)(s32)(s16)mem_read16(kind_at));
+    const u32 red_kind = big_pad_item(pile, pile_kind(crate::sides(pile)));
     const u32 kind = crate::flags(pile) & crate::BLUE ? red_kind + BLUE_KINDS : red_kind;
     return toy_of_pile(kind, false);
 }
@@ -251,7 +248,7 @@ void scatter(CPU* c, u32 crate) {
         const u32 direction = random_number(c) % any_direction;
         call_method(c, crate, METHOD_THROW, direction, speed, speed_down);
     } else {
-        crate::flags.set(crate, crate::flags(crate) | crate::OVER | WITH_A_BANG);
+        crate::flags.set(crate, crate::flags(crate) | crate::OVER | crate::WITH_A_BANG);
     }
 }
 
@@ -292,27 +289,22 @@ void blow_up(CPU* c, u32 pad) {
 }
 } // namespace
 
-// GAME 800E5AD4: a crate comes down: if it is over a pad, it is put there. Takes the crate, and where to write the layer
-// it stands on (s16), or 0. Gives 1 when it was put on a pad; 0 when it is over none, or its square there is full.
-void crate_put_on_pad(CPU* c) {
-    const u32 crate = c->r[4];
-    const u32 layer_at = c->r[5];
+namespace crates {
+u32 pile_kind(u32 sides) { return (u32)(s32)(s16)mem_read16(PILE_KINDS + 2 * (sides - crate::SINGLE)); }
+
+bool put_on_pad(CPU* c, u32 crate, u32& layer) {
     const s32 x = crate::x(crate);
     const s32 z = crate::z(crate);
     const u32 number = pad_under(x, z);
-    if (number == crate::NO_PAD) {
-        c->r[2] = 0;
-        return;
-    }
+    if (number == crate::NO_PAD) return false;
     const u32 pad = pad_record(number);
     const u32 square_x = (u32)(x - pad::x(pad)) / SQUARE;
     const u32 square_z = (u32)(z - pad::z(pad)) / SQUARE;
-    u32 layer = 0;
+    layer = 0;
     while (layer < LAYERS && pad::places(pad, square_number(square_x, layer, square_z))) layer++;
     if (layer == LAYERS) {
         refuse(crate);
-        c->r[2] = 0;
-        return;
+        return false;
     }
     pad::places.set(pad, square_number(square_x, layer, square_z), crate);
     const u32 ground = call_game(c, ENG_GROUND_HEIGHT, crate + crate::POSITION);
@@ -324,9 +316,31 @@ void crate_put_on_pad(CPU* c) {
     crate::pad_square.set(crate, square_x | layer << 8 | square_z << 16);
     look_for_piles(crate);
     crate::sides.set(crate, crate::SINGLE);
-    if (layer_at) mem_write16(layer_at, (u16)layer);
     call_game(c, ENG_COUNT_FOR_TEAM, pad::team(pad), CRATES_PUT, 1);
-    c->r[2] = 1;
+    return true;
+}
+
+void pad_scatter_above(CPU* c, u32 pad, u32 pile) {
+    Box above = box_of(crate::sides(pile));
+    Square first;
+    first.x = crate::pad_x(pile);
+    first.y = crate::pad_y(pile) + above.high;
+    first.z = crate::pad_z(pile);
+    if (above.high >= pad::SIDE || first.y >= pad::SIDE) return;
+    above.high = pad::SIDE - first.y;
+    scatter_box(c, pad, first, above);
+}
+} // namespace crates
+
+// GAME 800E5AD4: a crate comes down: if it is over a pad, it is put there. Takes the crate, and where to write the layer
+// it stands on (s16), or 0. Gives 1 when it was put on a pad; 0 when it is over none, or its square there is full.
+void crate_put_on_pad(CPU* c) {
+    const u32 crate = c->r[4];
+    const u32 layer_at = c->r[5];
+    u32 layer = 0;
+    const bool put = put_on_pad(c, crate, layer);
+    if (put && layer_at) mem_write16(layer_at, (u16)layer);
+    c->r[2] = put;
 }
 
 // GAME 800E5EB4: a crate that was just put down, or a pile that just grew, joins what stands against it. If nothing does,
@@ -357,14 +371,7 @@ void crate_join_two(CPU* c) {
 void crate_scatter_above(CPU* c) {
     const u32 pad = c->r[4];
     const u32 pile = c->r[5];
-    Box above = box_of(crate::sides(pile));
-    Square first;
-    first.x = crate::pad_x(pile);
-    first.y = crate::pad_y(pile) + above.high;
-    first.z = crate::pad_z(pile);
-    if (above.high >= pad::SIDE || first.y >= pad::SIDE) return;
-    above.high = pad::SIDE - first.y;
-    scatter_box(c, pad, first, above);
+    pad_scatter_above(c, pad, pile);
 }
 
 // GAME 800E98AC: a team's base is lost: its pad blows up, and all that stands on it flies off. Takes the pad.
