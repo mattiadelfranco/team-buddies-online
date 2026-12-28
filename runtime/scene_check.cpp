@@ -2,7 +2,7 @@
 //
 // TB_SCENE_CHECK=FILE: with the HD look on, each view's squares and things are compared as its drawing ends. When the game
 // quits the file tells how many both have, how many only the game has (missing) and how many only the scene has (extra),
-// the first ones of each kind, and how long a scene takes. Nothing of it changes the game's memory or what is drawn.
+// and the first ones of each kind. Nothing of it changes the game's memory or what is drawn.
 #include "scene_check.h"
 #include "ground.h"
 #include "rec.h"
@@ -15,7 +15,6 @@
 #include "teams.h"
 #include "view_frame.h"
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <map>
@@ -35,23 +34,6 @@ bool is_on() { return report_path() && *report_path(); }
 u32 next_packet() {
     const u32 PACKET_BUFFER = ra(0x80042F50u);   // -> the frame buffer's record; its first word: where the next packet goes
     return mem_read32(mem_read32(PACKET_BUFFER)) & RAM_MASK;
-}
-
-// ---------------------------------------------------------------- what the game says of who is invisible
-// Its own routine, which only reads. The time it takes is given back, and no event of the console's can come up in it.
-bool is_invisible_to(u32 one, u32 who) {
-    const u32 ROUTINE_INVISIBLE_TO = ra(0x8007848Cu);
-    const CPU registers = g_cpu;
-    const u64 cycles = g_cycles, next_event = g_next_event;
-    g_next_event = ~0ull;
-    g_cpu.r[4] = one;
-    g_cpu.r[5] = who;
-    rt_call(&g_cpu, ROUTINE_INVISIBLE_TO);
-    const bool invisible = g_cpu.r[2] != 0;
-    g_cpu = registers;
-    g_cycles = cycles;
-    g_next_event = next_event;
-    return invisible;
 }
 
 // ---------------------------------------------------------------- the view being drawn
@@ -102,7 +84,6 @@ std::map<std::string, Count> s_counts;       // by what it is
 std::vector<std::string> s_first_ones;
 std::map<std::string, u32> s_examples;       // how many of those of each kind and outcome
 u64 s_scenes;
-double s_all_time, s_longest_time;           // in thousandths of a second
 double s_furthest_part;                      // of all parts of units, how far ours was from the game's, in its units
 
 void count(const std::string& what, Outcome outcome, const std::string& example) {
@@ -284,15 +265,10 @@ void compare_things() {
 } // namespace
 
 // ---------------------------------------------------------------- while the game draws
-void scene_check_view_begins(u32 part_of_screen, u32 view) {
+void scene_check_view_begins(const scene::Scene& scene) {
     if (!is_on()) return;
-    using Clock = std::chrono::steady_clock;
-    const Clock::time_point start = Clock::now();
     s_view = View();
-    s_view.scene = scene::of_view(part_of_screen, view, is_invisible_to);
-    const double time = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-    s_all_time += time;
-    s_longest_time = std::max(s_longest_time, time);
+    s_view.scene = scene;
     s_scenes++;
     s_in_view = true;
 }
@@ -332,8 +308,7 @@ void scene_check_report() {
         plog("scene check: can't write %s\n", report_path());
         return;
     }
-    fprintf(file, "map %u, %u views, %llu scenes, %.3f ms each, the longest %.3f ms\n", setup::map(MATCH_SETUP), setup::views(MATCH_SETUP),
-            (unsigned long long)s_scenes, s_scenes ? s_all_time / (double)s_scenes : 0, s_longest_time);
+    fprintf(file, "map %u, %u views, %llu scenes\n", setup::map(MATCH_SETUP), setup::views(MATCH_SETUP), (unsigned long long)s_scenes);
     fprintf(file, "parts of units: at most %.1f from where the game drew them\n", s_furthest_part);
     for (const auto& [what, counted] : s_counts) {
         fprintf(file, "%s:", what.c_str());
