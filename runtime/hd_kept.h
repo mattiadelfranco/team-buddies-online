@@ -27,6 +27,8 @@ struct HdSolid {
     std::vector<u32> order;                      // corners that are always drawn in the same order: for HdShown::Run::fixed
     std::shared_ptr<const HdPicture> picture;    // the one its SOLID_TEXTURED points show. Its faces come in no order: only the card draws it, by their distance
     u32 outline = 0;                             // with a picture: so many corners of `order` are its outline, the others its faces
+    struct Version { u32 outline, outline_n, faces, faces_n; float off; }; // its corners in `order`, and how far it is off the model
+    std::vector<Version> versions;               // with a picture: the model as it is, then simpler ones (hd_simpler.h), if it has them
     struct Part { u32 from, n; };
     mutable std::vector<Part> changed;           // points changed since the card had them; for the one who has them there to empty
     u32 id = 0, made = 0;                        // its number, and how often it was made anew

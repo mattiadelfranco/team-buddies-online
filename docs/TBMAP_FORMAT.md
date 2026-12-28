@@ -240,6 +240,9 @@ Limits: 256 files of at most 8 MB each (more: the package is not used); a pictur
 models' together 16 million pixels; 1024 decorations. The tool makes models of up to 100,000 triangles. A model or an entry the game
 cannot use is left out with a line in the log, and the level plays without it.
 
+The game makes simpler versions of a model of more than 1,000 triangles itself, and draws those where the model is seen so small that
+they differ by less than a pixel: there is no need to bring any.
+
 ## Format 2: the level's own settings
 
 `"format": 2` and any of these; whatever is left out stays the base map's.
