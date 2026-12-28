@@ -364,7 +364,6 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80094480u, "hd_word_number(c);"},
     {"ENG", 0x8008EF48u, "hd_page_medal(c);"},
     // LOADING; a level's picture (8004D8C8, the level: +6 its map, +28 0 a battle); the bar goes
-    {"SYS", 0x8003A6CCu, "loading_screen_begins(-1);"},
     {"SYS", 0x8003ABB8u, "loading_screen_begins((int)mem_read16(0x8004D8CEu), mem_read32(0x8004D8E4u) != 0);"},
     {"SYS", 0x8003B070u, "loading_screen_disc_done();"},
     // the battle HUD: the build icon and the pods, a counter (health or ammo) and its icon, a number or the timer
