@@ -126,7 +126,7 @@ emulation serves them from the package (`runtime/cdrom.cpp`, `cd_packs`), four t
 
 The emulated console has 16 MB of RAM (`runtime/rec.h`): the game is told so at start and its heap takes the room
 above the console's 2 MB, so a level can be many MB (a package at most 32 MB, its level 8 MB). 16 MB is the most the
-console's DMA reaches (24-bit addresses). The top 1 MB is the port's.
+console's DMA reaches (24-bit addresses). The top 2 MB are the port's.
 
 A level may place more units than the game had room for: 24 humans and mechs (PLD block 6; the game: 9) and a list of
 64 to load (the game: 20). Past that a unit is left out, where the game showed a black screen.
