@@ -60,29 +60,12 @@ Place pumped_up(u32 a_unit, u32 sort) {
 // Tilted round a point that stays where it is
 Place tilted_round(const Place& tilt, const Fields<s16>& point, u32 record) {
     const double x = point(record, 0), y = point(record, 1), z = point(record, 2);
-    return combined(moved(x, y, z), combined(tilt, moved(-x, -y, -z)));
+    return moved(x, y, z) * tilt * moved(-x, -y, -z);
 }
 
 bool is_leg(u32 bone) { return bone >= LEFT_HEEL && bone <= RIGHT_TOES; }
 
 } // namespace
-
-Place combined(const Place& outer, const Place& inner) {
-    Place both;
-    for (u32 row = 0; row < AXES; row++) {
-        for (u32 column = 0; column <= AXES; column++) {
-            both.m[row][column] = column == MOVE ? outer.m[row][MOVE] : 0;
-            for (u32 k = 0; k < AXES; k++) both.m[row][column] += outer.m[row][k] * inner.m[k][column];
-        }
-    }
-    return both;
-}
-
-Place place_at(u32 its_matrix) {
-    Place place = turned_by(matrix::turn, its_matrix);
-    for (u32 row = 0; row < AXES; row++) place.m[row][MOVE] = matrix::move(its_matrix, row);
-    return place;
-}
 
 UnitPose::UnitPose(u32 a_unit) : unit_(a_unit) {
     const u32 its_figure = unit::skeleton(a_unit);
@@ -92,15 +75,15 @@ UnitPose::UnitPose(u32 a_unit) : unit_(a_unit) {
     is_buddy_ = sort == moveset::BUDDY_BODY;
 
     const double height = is_buddy_ ? floats_at(a_unit) : 0;
-    const Place stands = combined(moved(unit::x(a_unit), unit::y(a_unit) + height, unit::z(a_unit)), pulled_up(a_unit));
-    const Place leans = combined(stands, pulled_over(a_unit));
-    legs_ = combined(is_buddy_ ? stands : leans, turned_by(unit::turned, a_unit));   // a Buddy's feet stay under it
-    chest_ = is_buddy_ ? combined(leans, turned_by(unit::body_turn, a_unit)) : legs_;
-    body_ = combined(chest_, pumped_up(a_unit, sort));
+    const Place stands = moved(unit::x(a_unit), unit::y(a_unit) + height, unit::z(a_unit)) * pulled_up(a_unit);
+    const Place leans = stands * pulled_over(a_unit);
+    legs_ = (is_buddy_ ? stands : leans) * turned_by(unit::turned, a_unit);   // a Buddy's feet stay under it
+    chest_ = is_buddy_ ? leans * turned_by(unit::body_turn, a_unit) : legs_;
+    body_ = chest_ * pumped_up(a_unit, sort);
     aiming_arm_ = chest_;
     if (is_buddy_) {
         const u32 its_palm = own_parts_ + RIGHT_PALM * mesh_part::SIZE;
-        aiming_arm_ = combined(chest_, tilted_round(turned_by(unit::aim_tilt, a_unit), mesh_part::middle, its_palm));
+        aiming_arm_ = chest_ * tilted_round(turned_by(unit::aim_tilt, a_unit), mesh_part::middle, its_palm);
     }
 }
 
@@ -118,7 +101,7 @@ const Place& UnitPose::frame_of(u32 bone) const {
 }
 
 Place UnitPose::of(u32 bone, u32 its_part) const {
-    return combined(frame_of(bone), place_at(has_bone(bone) ? bones_ + bone * bone::SIZE : its_part + mesh_part::AT_REST));
+    return frame_of(bone) * place_of_bone(has_bone(bone) ? bones_ + bone * bone::SIZE : its_part + mesh_part::AT_REST);
 }
 
 Place UnitPose::of_own(u32 part) const { return of(part, own_parts_ + part * mesh_part::SIZE); }
@@ -126,8 +109,8 @@ Place UnitPose::of_own(u32 part) const { return of(part, own_parts_ + part * mes
 // It goes by the bones as soon as the upper body makes a move, the legs' too
 Place UnitPose::of_second_model(u32 bone, u32 its_part) const {
     const bool makes_a_move = bones_ && unit::frame(unit_, unit::UPPER) >= 0;
-    const Place stands = combined(moved(unit::x(unit_), unit::y(unit_), unit::z(unit_)), turned_by(unit::turned, unit_));
-    return combined(stands, place_at(makes_a_move ? bones_ + bone * bone::SIZE : its_part + mesh_part::AT_REST));
+    const Place stands = moved(unit::x(unit_), unit::y(unit_), unit::z(unit_)) * turned_by(unit::turned, unit_);
+    return stands * place_of_bone(makes_a_move ? bones_ + bone * bone::SIZE : its_part + mesh_part::AT_REST);
 }
 
 } // namespace scene

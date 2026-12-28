@@ -10,6 +10,10 @@
 #include "region.h"
 #include "scene.h"
 #include "scene_buddies.h"
+#include "scene_check_packets.h"
+#include "scene_crates.h"
+#include "scene_pose.h"
+#include "scene_shots.h"
 #include "teams.h"
 #include "view_frame.h"
 #include <algorithm>
@@ -63,6 +67,7 @@ struct View {
     u32 thing = 0, first_packet = 0;         // the one being written, 0 none, and where its packets begin
     bool has_mesh = false;
     std::vector<PartDrawn> parts;            // of it, if it is a Buddy
+    std::vector<scene::PlacedMesh> meshes;   // what the port draws of it, asked for before the game does
 };
 View s_view;
 bool s_in_view;
@@ -74,6 +79,25 @@ u32 kind_now() {
         for (u32 one = sector::first(its_sector, kind); one; one = thing::next_in_sector(one))
             if (one == s_view.thing) return kind;
     return sector::KINDS;
+}
+
+// The kinds of things of which the port knows what it draws
+std::vector<scene::PlacedMesh> meshes_of(u32 kind, u32 one) {
+    if (kind == KIND_CRATE) return scene::meshes_of_crate(one);
+    if (kind == KIND_TOY) return scene::with_meshes(scene::parts_of_item(one, s_view.scene.camera));
+    if (kind == KIND_SHOT) return scene::with_meshes(scene::parts_of_shot(one));
+    return {};
+}
+
+void compare_faces();
+void compare_buddy();
+
+void thing_ends() {
+    if (!s_view.thing) return;
+    compare_faces();
+    compare_buddy();
+    if (next_packet() != s_view.first_packet) s_view.things[s_view.thing] = {kind_now(), s_view.has_mesh};
+    s_view.thing = 0;
 }
 
 // ---------------------------------------------------------------- the counts
@@ -161,6 +185,19 @@ struct Places {
     }
 };
 
+Places of_thing(u32 one);
+
+// The faces the game has written of the thing, and those the port has for it
+void compare_faces() {
+    const u32 kind = kind_now();
+    if (kind != KIND_CRATE && kind != KIND_TOY && kind != KIND_SHOT) return;
+    if (kind == KIND_TOY && s_view.meshes.empty()) return;   // it is seen as a picture
+    const std::string what = "face of a " + kind_name(kind);
+    const FacesCompared faces = compare_packets(s_view.first_packet, next_packet(), s_view.meshes, s_view.scene.camera);
+    s_counts[what].times[BOTH] += faces.alike;
+    for (const std::string& face : faces.missing) scene_check_count(what, MISSING, face + " of " + of_thing(s_view.thing).text);
+}
+
 Places of_square(u32 number) {
     Places places;
     places.text = "square " + std::to_string(number);
@@ -206,7 +243,7 @@ void compare_part(u32 one, u32 polygons) {
     const u32 its_mesh = model::mesh(figure::model(unit::skeleton(one)));
     const s32 part = own_part(its_mesh, polygons);
     if (part == NOT_OWN) return;
-    const scene::Place ours = combined(scene::place_at(view_ours::WORLD_TO_PICTURE), scene::UnitPose(one).of_own((u32)part));
+    const scene::Place ours = scene::place_of_bone(view_ours::WORLD_TO_PICTURE) * scene::UnitPose(one).of_own((u32)part);
     const double apart = scene_check_apart(ours, place_in_geometry_unit(), mesh::parts(its_mesh) + (u32)part * mesh_part::SIZE);
     s_furthest_part = std::max(s_furthest_part, apart);
     char text[128];
@@ -215,12 +252,9 @@ void compare_part(u32 one, u32 polygons) {
     scene_check_count(what, apart <= PART_ROUNDING ? BOTH : DIFFERENT, text);
 }
 
-void thing_ends() {
-    if (!s_view.thing) return;
-    if (next_packet() != s_view.first_packet) s_view.things[s_view.thing] = {kind_now(), s_view.has_mesh};
+void compare_buddy() {
     if (!s_view.parts.empty()) s_furthest_part = std::max(s_furthest_part, scene_check_buddy(s_view.thing, s_view.parts));
     s_view.parts.clear();
-    s_view.thing = 0;
 }
 
 void compare_squares() {
@@ -293,6 +327,7 @@ void scene_check_object(u32 object) {
     s_view.thing = object;
     s_view.first_packet = next_packet();
     s_view.has_mesh = false;
+    s_view.meshes = object ? meshes_of(kind_now(), object) : std::vector<scene::PlacedMesh>();
 }
 
 void scene_check_mesh(u32 polygons) {

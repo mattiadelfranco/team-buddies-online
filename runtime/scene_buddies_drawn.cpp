@@ -3,7 +3,6 @@
 #include "buddy_pose.h"
 #include "game_records.h"
 #include "hd_world.h"
-#include "region.h"
 #include "scene_buddies.h"
 #include "scene_port_model.h"
 #include "scene_shadow.h"
@@ -21,15 +20,6 @@ bool is_half_seen(u32 buddy) {
 
 HdBuddy::Part own_part_of(const BuddyPiece& piece) {
     return piece.of == BuddyPiece::ITS_OWN ? hd_buddy_part_of(hd_mesh_hash(mesh_part::polygons(piece.part))) : HdBuddy::NONE;
-}
-
-// The light on a part of it. Only its body flashes, all of it in one colour
-void light_part(HdBuddy& look, u32 buddy, u32 part) {
-    const u32 COLOURS_OF_FLASHES = ra(0x800BCB74u);   // one for each thing::flash but 0, as mesh_part::plain_colour
-    constexpr u32 ITS_COLOURS = 0xFFFFFF;
-    const u32 flash = look.part == HdBuddy::BODY ? unit::flashes(buddy) : 0;
-    const u32 light = flash ? mem_read32(COLOURS_OF_FLASHES + (flash - 1) * 4) : mesh_part::plain_colour(part);
-    hd_buddy_lit(look, light & ITS_COLOURS, flash != 0);
 }
 
 // Where a part is when an animation of the player's pack may move it
@@ -67,13 +57,15 @@ private:
         constexpr u32 PARTS_OF_A_MODEL = 32;     // at most, so that no two pieces have one number
         const HdBuddy::Part part = look_.unit ? own_part_of(piece) : HdBuddy::NONE;
         if (part == HdBuddy::HIDDEN) return;     // another part's drawing has it in it
+        Dress dress;
+        if (part == HdBuddy::BODY) dress.flash = unit::flashes(buddy_);
+        const PlacedPart placed = placed_part({buddy_, piece.of * PARTS_OF_A_MODEL + piece.number}, piece.part, piece.place, dress);
         if (part == HdBuddy::NONE) {
-            // What the port has no drawing of is not drawn yet
-            add_port_model(drawing_, {buddy_, piece.of * PARTS_OF_A_MODEL + piece.number}, piece.part, piece.place, buddy_);
+            add_port_model(drawing_, placed, buddy_);   // what the port has no drawing of is not drawn yet
             return;
         }
         look_.part = part;
-        light_part(look_, buddy_, piece.part);
+        hd_buddy_lit(look_, placed.look.plain_colour, dress.flash != 0);
         drawing_.buddy_part(part == HdBuddy::BODY ? *body_ : posed(look_, piece.place), body_, look_);
     }
 

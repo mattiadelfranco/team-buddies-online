@@ -27,7 +27,7 @@ std::string text_of(u32 buddy, u32 polygons, const char* what, double number) {
 } // namespace
 
 double scene_check_buddy(u32 buddy, const std::vector<PartDrawn>& drawn) {
-    const scene::Place camera = scene::place_at(view_ours::WORLD_TO_PICTURE);
+    const scene::Place camera = scene::place_of_bone(view_ours::WORLD_TO_PICTURE);
     std::vector<PartDrawn> left = drawn;
     double furthest = 0;
     for (const scene::BuddyPiece& piece : scene::pieces_of_buddy(buddy)) {
@@ -37,7 +37,7 @@ double scene_check_buddy(u32 buddy, const std::vector<PartDrawn>& drawn) {
             scene_check_count(name_of(piece), EXTRA_IN_PICTURE, text_of(buddy, polygons, "part", piece.number));
             continue;
         }
-        const double apart = scene_check_apart(combined(camera, piece.place), same->place, piece.part);
+        const double apart = scene_check_apart(camera * piece.place, same->place, piece.part);
         scene_check_count(name_of(piece), apart <= PART_ROUNDING ? BOTH : DIFFERENT, text_of(buddy, polygons, "apart", apart));
         furthest = std::max(furthest, apart);
         left.erase(same);
