@@ -514,8 +514,8 @@ void hd_src_rim() {
 // Where a unit or a shot hits the map's rim the game draws rings on the plane of that side, taking colour away from what is
 // behind: made for its own dark backdrop. One light ring in their place (hd_effect.cpp). Kind 2 of the same drawing is a
 // wave elsewhere, and stays.
-void hd_src_rim_wave(CPU* c) { if (s_view && hd_back_on() && !hd_back_own() && mem_read16(c->r[4] + 14) < 2) hd_fx_edge(c->r[4]); }
-void hd_src_rim_wave_end(CPU*) { hd_fx_edge_end(); }
+void hd_src_rim_wave(CPU* c) { scene_check_effect(c->r[4]); if (s_view && hd_back_on() && !hd_back_own() && mem_read16(c->r[4] + 14) < 2) hd_fx_edge(c->r[4]); }
+void hd_src_rim_wave_end(CPU*) { scene_check_effect_ends(); hd_fx_edge_end(); }
 
 static void far_begins() {
     s_far_open = s_view && hd_back_on() ? prim_pos() : 0;

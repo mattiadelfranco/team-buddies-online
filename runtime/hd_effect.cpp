@@ -15,6 +15,7 @@
 #include "keys.h"
 #include "platform_common.h"
 #include "region.h"
+#include "scene_check.h"
 #include <algorithm>
 #include <cstdlib>
 #include <functional>
@@ -1864,6 +1865,7 @@ void hd_fx_sight_end(CPU*) {
 }
 
 void hd_fx_wave(CPU* c) { // a wave of pressure: kinds 0 and 4 are explosions, the others see WAVES
+    scene_check_effect(c->r[4]);
     static const s8 WHICH[8] = {-1, ELECTRIC, TELEPORT, WHITE, -1, WHITE, POISON, COLD}, LIFE[8] = {25, 14, 25, 13, 25, 33, 16, 25};
     const u32 r = c->r[4], kind = mem_read16(r + 14);
     if (!s_view || s_open || kind > 7) return;
@@ -1889,7 +1891,7 @@ void hd_fx_wave(CPU* c) { // a wave of pressure: kinds 0 and 4 are explosions, t
         s_now.heat = !far_ ? .75f : kind == 4 ? .77f : .92f; // when it is gone
     } else { s_now.high = size * FAR_[kind]; s_now.to.x = s_now.high * lin(.185f, 1, ease(t)); }
 }
-void hd_fx_wave_end(CPU*) { if (s_open && (s_now.kind == BLAST || s_now.kind == WAVE)) close(); }
+void hd_fx_wave_end(CPU*) { scene_check_effect_ends(); if (s_open && (s_now.kind == BLAST || s_now.kind == WAVE)) close(); }
 
 static V3 flies(u32 object) { // its way
     const V3 v = at_pos(object + 60);
@@ -1897,6 +1899,7 @@ static V3 flies(u32 object) { // its way
 }
 void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictures of smoke
     const u32 r = c->r[4];
+    scene_check_effect(r);
     if (!s_view || s_open) return;
     // the flames, stars and sparks a unit has while it burns, is stunned or frozen are told by their class
     const u32 kind = mem_read32(r + 28), pic = mem_read8(r + 26);
@@ -1986,10 +1989,11 @@ void hd_fx_puff(CPU* c) { // a sprite of the game's list of them: the two pictur
     const int most = (int)std::max({col & 255, col >> 8 & 255, col >> 16 & 255}), least = (int)std::min({col & 255, col >> 8 & 255, col >> 16 & 255});
     if (s_now.heat == 0 && !s_now.what && most > 2 * least) s_now.to = V3{(float)(col & 255), (float)(col >> 8 & 255), (float)(col >> 16 & 255)} * (1 / (float)most); // poison
 }
-void hd_fx_puff_end(CPU*) { if (s_open && (s_now.obj == 0 || s_now.kind == FLAME)) close(); }
+void hd_fx_puff_end(CPU*) { scene_check_effect_ends(); if (s_open && (s_now.obj == 0 || s_now.kind == FLAME)) close(); }
 
 void hd_fx_shard(CPU* c) { // of a building, a tree, a vehicle that blew up
     const u32 r = c->r[4];
+    scene_check_effect(r);
     if (!s_view || s_open) return;
     open(SHARD, at_pos(r));
     s_now.to = at_pos(r + 20);
@@ -2017,7 +2021,7 @@ void hd_fx_banner(CPU* c) { // a flag's cloth: colour a0, how high on the pole a
     s_now.what = (int)(c->r[4] & 0xFFFFFF);
     s_now.seed = (int)(mem_read32(ra(0x800C0464u)) & 0xFFFF);
 }
-void hd_fx_piece_end(CPU*) { if (s_open && (s_now.kind == SHARD || s_now.kind == DART || s_now.kind == BANNER)) close(); }
+void hd_fx_piece_end(CPU*) { scene_check_effect_ends(); if (s_open && (s_now.kind == SHARD || s_now.kind == DART || s_now.kind == BANNER)) close(); }
 void hd_fx_chosen(u32 corners) { // ROT 800C6964, the frame round the chosen crate: the eight corners of the crate, in the world
     if (!s_view || s_open) return;
     const View v = view_now();
@@ -2037,6 +2041,7 @@ void hd_fx_chosen_end(CPU*) { if (s_open && s_now.kind == CHOSEN) close(); }
 void hd_fx_beam(CPU* c) { // from one place, or a thing that moves, to another
     static const s8 WHICH[9] = {LASER, FREEZE, LIGHTNING, GREEN, -1, FREEZE, STREAK, PULSE, FREEZE}, LIFE[9] = {6, 20, 8, 8, 1, 4, 5, 8, 14}; // 4: the flamethrower's, a drawing of its own
     const u32 r = c->r[4], kind = mem_read16(r + 14), n = mem_read16(r + 12);
+    scene_check_effect(r);
     if (!s_view || s_open || !n || kind > 8) return;
     const u32 follow = mem_read32(r + 8);
     open(kind == 4 ? THROWER : BEAM, at_pos(follow ? follow : r));
@@ -2049,7 +2054,7 @@ void hd_fx_beam(CPU* c) { // from one place, or a thing that moves, to another
     if (kind == 6) s_now.heat = std::max(0.f, 1 - (float)(n - 1) / 6);
     if (kind == 2 || kind == 3 || kind == 7) s_now.seed = (int)(r >> 5 & 63) + (int)n * 7 + 1;
 }
-void hd_fx_beam_end(CPU*) { if (s_open && (s_now.kind == BEAM || s_now.kind == THROWER)) close(); }
+void hd_fx_beam_end(CPU*) { scene_check_effect_ends(); if (s_open && (s_now.kind == BEAM || s_now.kind == THROWER)) close(); }
 void hd_fx_shots_end(CPU*) { if (s_open && s_now.kind == SHOT) close(); }
 
 void hd_fx_landed(u32 crate) { // a crate comes to rest on the ground

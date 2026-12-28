@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -58,6 +59,8 @@ struct View {
     std::map<u32, ThingDrawn> things;        // by address
     u32 thing = 0, first_packet = 0;         // the one being written, 0 none, and where its packets begin
     bool has_mesh = false;
+    std::set<u32> effects;                   // the effects and small effects, by address
+    u32 effect = 0, effect_packet = 0;       // as thing and first_packet
 };
 View s_view;
 bool s_in_view;
@@ -193,6 +196,27 @@ void compare_things() {
     for (const auto& [one, drawn] : left) count(kind_name(drawn.kind), MISSING, of_thing(one).text);
 }
 
+void compare_effects(const std::string& what, const std::vector<u32>& ours, std::set<u32>& left) {
+    for (const u32 one : ours) {
+        Places places;                       // where its middle is: one of which no more than the border is seen counts as beyond
+        char text[80];
+        const bool is_small = what == "small effect";
+        snprintf(text, sizeof text, "%08X, routines %08X, look %u", one, is_small ? small_effect::routines(one) : seen_effect::routines(one),
+                 is_small ? small_effect::look(one) : seen_effect::look(one));
+        places.text = text;
+        const shots::Vector at = shots::vector_at(one);
+        places.add(at.x, at.y, at.z);
+        count(what, left.erase(one) ? BOTH : places.extra(), places.text);
+    }
+}
+
+void compare_all_effects() {
+    std::set<u32> left = s_view.effects;
+    compare_effects("effect", s_view.scene.effects, left);
+    compare_effects("small effect", s_view.scene.small_effects, left);
+    for (const u32 one : left) count("effect of either kind", MISSING, std::to_string(one));
+}
+
 } // namespace
 
 // ---------------------------------------------------------------- while the game draws
@@ -214,6 +238,7 @@ void scene_check_view_ends() {
     thing_ends();
     compare_squares();
     compare_things();
+    compare_all_effects();
     s_in_view = false;
 }
 
@@ -227,6 +252,17 @@ void scene_check_object(u32 object) {
     s_view.thing = object;
     s_view.first_packet = next_packet();
     s_view.has_mesh = false;
+}
+
+void scene_check_effect(u32 record) {
+    if (!s_in_view) return;
+    s_view.effect = record;
+    s_view.effect_packet = next_packet();
+}
+
+void scene_check_effect_ends() {
+    if (s_in_view && s_view.effect && next_packet() != s_view.effect_packet) s_view.effects.insert(s_view.effect);
+    s_view.effect = 0;
 }
 
 void scene_check_mesh() { s_view.has_mesh = true; }

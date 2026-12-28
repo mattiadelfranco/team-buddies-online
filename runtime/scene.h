@@ -25,6 +25,9 @@ struct Scene {
     SceneCamera camera;
     std::vector<Square> squares;
     std::vector<Thing> things;
+    // Those of the whole map, for no block of it knows its own: the drawing leaves out what is beyond the picture
+    std::vector<u32> effects;                  // -> each seen_effect: smoke, light, sparks, marks over things
+    std::vector<u32> small_effects;            // -> each small_effect: waves of explosions, bolts, flying pieces, light at the map's edge
 };
 
 // Whether a thing is invisible to a unit, 0 for anyone. The game's own answer (ENG 8007848C) is not the port's yet, so who

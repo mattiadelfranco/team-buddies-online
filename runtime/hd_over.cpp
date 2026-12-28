@@ -7,6 +7,7 @@
 // out and the port's drawing (hd_say.cpp, hd_mark.cpp) is drawn at the first of them, so what is nearer covers it as it
 // covered the game's. A drawing is laid down as strips of plain colour, a row of its points at a time: triangles, so it
 // needs no texture. The software renderer has none of this: there the game's own marks stay.
+#include "scene_check.h"
 #include "hud_hd.h"
 #include "keys.h"
 #include "platform_common.h"
@@ -196,10 +197,11 @@ void place_flat(float x, float y, float high) { // on the picture itself: its mi
 // the bubble over a talking buddy: +8 its size, +20 +22 an offset, +46 the icon's cell (FFFF: another mark)
 void hd_over_say(CPU* c) {
     const u32 r = c->r[4], cell = mem_read16(r + 46);
+    scene_check_effect(r);
     if (!idle() || cell > 15 || !begin(SAY, say_mark((int)cell))) return;
     place(r, (float)(s16)mem_read16(r + 8), (float)(s16)mem_read16(r + 20), (float)(s16)mem_read16(r + 22), false);
 }
-void hd_over_say_end(CPU*) { end(SAY); }
+void hd_over_say_end(CPU*) { scene_check_effect_ends(); end(SAY); }
 
 // a sprite of the game's list: +0 its place, +8 its size, +26 the picture, +28 its class
 void hd_over_puff(CPU* c) {

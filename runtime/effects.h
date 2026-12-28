@@ -14,6 +14,7 @@
 #include "psx.h"
 #include "region.h"
 #include "shots.h"
+#include <vector>
 
 namespace effects {
 
@@ -47,6 +48,9 @@ void give_back_small_effect(CPU* c, u32 effect);
 
 // What a kind's routine that ends a record is given: with this its place in the list is free again
 constexpr u32 FREE_ITS_PLACE = 1;
+// The records in use, in the order in which the game steps and draws them. Only read
+std::vector<u32> effects_there_are();
+std::vector<u32> small_effects_there_are();
 void end_small_effect_of_any_kind(CPU* c, u32 effect, u32 flags);
 
 const u32 BURST_ROUTINES = ra(0x80053C2Cu);        // the table of the marks and bursts, which every small effect ends with
