@@ -120,6 +120,11 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
 // script's places are checked against them.
 bool check_level(const std::vector<u8>& level, std::string& err, int* w = nullptr, int* h = nullptr);
 bool check_script(const std::vector<u8>& bytes, const std::string& what, std::string& err, int w = 64, int h = 64);
+// A list of a script's rule, sensor or ending longer than the game has room for goes on in more records, the record's
+// parts, after all the others. Where the file says which goes on in which is in the header (+12, 0: nowhere): a count,
+// then for each part its kind (0 a rule, 1 a sensor, 2 an ending), the record before it and its own number in its kind.
+// Only for a script that passed check_script.
+void split_script(std::vector<u8>& script);
 
 // The .tbmap files in a folder, sorted by name.
 std::vector<std::string> list(const std::string& dir);

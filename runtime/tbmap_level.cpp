@@ -39,6 +39,80 @@ struct Span {
 
 struct Named { std::string name; Span data; };
 
+// ---------------------------------------------------------------- a mission script's lists
+// Rules, sensors and endings hold lists, one after the other behind the record's head. The game has room for a few items of
+// each; a longer list goes on in more records of the same kind, the record's parts, which split_script writes.
+struct ScriptList {
+    u32 count_at, count_bytes;     // where the record has the list's length
+    u32 item_bytes;
+    u32 room, room_in_part;        // items the game has room for, in the record and in each of its parts
+    u32 most;                      // items a script may ask for
+};
+const u32 LONG = 120;              // the most items of a list that can go on in parts: its length is one byte in the file
+const u32 RULE_HEAD = 0x1C, RULE_POINTS = 0x14, RULE_CONDITIONS = 3;
+const std::vector<ScriptList> RULE_LISTS = {
+    {8, 1, 8, 2, 2, LONG},         // crate zones
+    {11, 1, 8, 2, 2, LONG},        // units, anywhere
+    {10, 1, 16, 2, 2, LONG},       // units, at a place
+    {12, 1, 4, 6, 5, LONG},        // conditions: a part keeps one place for the zone that its objects are about
+    {13, 1, 8, 2, 2, LONG},        // objects
+    {14, 1, 8, 2, 2, LONG},        // vehicles
+    {15, 1, 16, 2, 2, LONG},       // black crates
+    {16, 1, 4, 4, 4, LONG},        // animations of the ground
+    {17, 1, 4, 4, 4, LONG},        // rules it makes ready
+    {18, 1, 8, 4, 4, LONG},        // strengths of sensors
+    {19, 1, 4, 0, 0, 0},           // not known, and in no script of the disc
+    {0x18, 4, 16, 2, 2, LONG},     // vehicles it brings
+};
+const u32 SENSOR_HEAD = 0x30, SENSOR_NUMBER = 4, SENSOR_TEAMS = 1;
+const std::vector<ScriptList> SENSOR_LISTS = {
+    {0x10, 4, 8, 4, 4, LONG},      // types of unit
+    {0x14, 4, 8, 6, 4, 16},        // teams: two more than there is room for, while nothing comes after them (sensor_room)
+    {0x24, 4, 8, 2, 2, LONG},      // vehicles
+    {0x2C, 4, 4, 2, 2, LONG},      // items
+    {0x18, 4, 16, 4, 4, LONG},     // zones
+};
+const u32 ENDING_HEAD = 0x10;
+const std::vector<ScriptList> ENDING_LISTS = {
+    {4, 1, 4, 10, 10, LONG},       // conditions
+    {5, 1, 4, 8, 8, 8},            // teams
+    {6, 1, 4, 4, 4, 4},            // what it unlocks, over the places of the last four teams
+    {12, 4, 4, 7, 7, 7},           // missions
+};
+
+bool is_ending(u32 type) { return type == 5 || type == 6 || (type >= 13 && type <= 15); }
+
+// the lists of a record of this type, null for one that has none that can go on
+const std::vector<ScriptList>* lists_of(u32 type) {
+    return type == 1 ? &RULE_LISTS : type == 3 ? &SENSOR_LISTS : is_ending(type) ? &ENDING_LISTS : nullptr;
+}
+u32 head_size(u32 type) { return type == 1 ? RULE_HEAD : type == 3 ? SENSOR_HEAD : ENDING_HEAD; }
+
+// how many items a list has; -1 where that means any team
+s32 list_length(const Span& record, const ScriptList& list) {
+    return list.count_bytes == 1 ? (int8_t)record.r8(list.count_at) : record.i32(list.count_at);
+}
+
+// how many of the list's items stay in the record itself
+u32 room_of(const Span& record, const ScriptList& list) {
+    const bool teams_of_sensor = &list == &SENSOR_LISTS[SENSOR_TEAMS];
+    if (!teams_of_sensor) return list.room;
+    const bool followed = list_length(record, SENSOR_LISTS[2]) > 0 || list_length(record, SENSOR_LISTS[3]) > 0;
+    return followed ? list.room_in_part : list.room;
+}
+
+// how many more records it takes to hold all the record's lists
+u32 parts_needed(const Span& record) {
+    const std::vector<ScriptList>* lists = lists_of(record.r32(0));
+    u32 parts = 0;
+    if (!lists) return 0;
+    for (const ScriptList& list : *lists) {
+        const s32 left = list_length(record, list) - (s32)room_of(record, list);
+        if (left > 0) parts = std::max(parts, ((u32)left + list.room_in_part - 1) / list.room_in_part);
+    }
+    return parts;
+}
+
 std::string num(s64 v) { return std::to_string(v); }
 
 // a name field: its text up to the NUL, which must be there
@@ -297,7 +371,7 @@ struct Check {
         const s32 count = s.i16(0x28), starts = s.i16(0x2A);
         if (s.bad || count < 0 || count > SCRIPT_RECORDS || starts < 0 || starts > SCRIPT_RECORDS) return no(what + ": bad counts");
         std::vector<std::pair<u32, Span>> recs;
-        u32 of[16] = {};
+        u32 of[16] = {}, parts = 0;
         size_t o = 0x38 + (size_t)starts * 4;
         for (s32 i = 0; i < count; i++) {
             const Span r = s.has(o, 0) ? s.sub(o, s.n - o) : Span{};
@@ -307,25 +381,18 @@ struct Check {
                 n += k >= 0 && k <= most ? (u64)k * bytes : (u64)1 << 40;
             };
             switch (t) {
-            case 1:
-                n = 0x1C;
-                list(r.r8(8), 8, 2); list(r.r8(11), 8, 2); list(r.r8(10), 16, 2); list(r.r8(12), 4, 6); list(r.r8(13), 8, 2);
-                list(r.r8(14), 8, 2); list(r.r8(15), 16, 2); list(r.r8(16), 4, 4); list(r.r8(17), 4, 4); list(r.r8(18), 8, 4);
-                list(r.r8(19), 4, 0); list(r.r32(0x18), 16, 2);
-                break;
-            case 2: case 9: n = 0x10; break;
-            case 3:
-                n = 0x30;
-                list(r.i32(0x10), 8, 4); list(std::max(r.i32(0x14), 0), 8, 6); list(r.i32(0x18), 16, 4); list(r.i32(0x24), 8, 2); list(r.i32(0x2C), 4, 2);
-                if (r.i32(0x14) < -1) n = (u64)1 << 40;
-                break;
-            case 4: case 11: n = 0x14; break;
-            case 5: case 6: case 13: case 14: case 15: {
-                const s32 teams = (int8_t)r.r8(5), unlocks = (int8_t)r.r8(6);
-                n = 0x10;
-                list((int8_t)r.r8(4), 4, 10); list(teams == -1 ? 0 : teams, 4, unlocks ? 4 : 8); list(unlocks, 4, 4); list(r.i32(12), 4, 7);
+            case 1: case 3: case 5: case 6: case 13: case 14: case 15: {
+                const bool any_team = t == 3 ? r.i32(0x14) == -1 : t != 1 && (int8_t)r.r8(5) == -1;
+                n = head_size(t);
+                for (const ScriptList& l : *lists_of(t)) {
+                    const bool teams = t != 1 && &l == &(*lists_of(t))[1];
+                    list(teams && any_team ? 0 : list_length(r, l), l.item_bytes, l.most);
+                }
+                if (is_ending(t) && (int8_t)r.r8(6) > 0 && (int8_t)r.r8(5) > 4) n = (u64)1 << 40;   // both in the same places
                 break;
             }
+            case 2: case 9: n = 0x10; break;
+            case 4: case 11: n = 0x14; break;
             case 7: n = 8; list(r.r32(4), 16, 256); break;
             case 8: n = 0x1C; list(r.r32(4), 4, 8); list(r.r32(8), 4, 8); break;
             case 10: n = 0x24; break;
@@ -335,8 +402,10 @@ struct Check {
             if (r.bad || !r.has(0, n)) return no(what + ": record " + num(i) + " is damaged or has more than the game has room for");
             recs.push_back({t, r.sub(0, (size_t)n)});
             of[t]++;
+            parts += parts_needed(recs.back().second);
             o += (size_t)n;
         }
+        if (count + parts > (u32)SCRIPT_RECORDS) return no(what + ": more records than the game has room for");
         // the header's counters: the game makes room for that many
         const u32 want[12] = {of[1], of[2], of[3], of[4], of[5] + of[13] + of[14] + of[15], of[6], of[7], of[8], of[9], of[10], of[11], of[12]};
         for (int i = 0; i < 12; i++)
@@ -416,7 +485,135 @@ struct Check {
     }
 };
 
+// ---------------------------------------------------------------- split_script
+
+typedef std::vector<u8> Bytes;
+
+void put16(Bytes& to, size_t at, u32 v) {
+    to[at] = (u8)v;
+    to[at + 1] = (u8)(v >> 8);
+}
+void put32(Bytes& to, size_t at, u32 v) {
+    put16(to, at, v);
+    put16(to, at + 2, v >> 16);
+}
+void add32(Bytes& to, u32 v) {
+    to.resize(to.size() + 4);
+    put32(to, to.size() - 4, v);
+}
+
+const u32 HEADER = 0x38, COUNTERS = 0x10, RECORD_COUNT = 0x28, START_COUNT = 0x2A, PARTS_AT = 0x0C;
+const u32 ZONE_JUST_TAKEN = 13;    // the operation of a condition that names the zone whose team a rule's objects are painted for
+
+size_t record_size(const Span& record) {
+    const u32 type = record.r32(0);
+    switch (type) {
+    case 2: case 9: return 0x10;
+    case 4: case 11: return 0x14;
+    case 7: return 8 + record.r32(4) * 16;
+    case 8: return 0x1C + (record.r32(4) + record.r32(8)) * 4;
+    case 10: return 0x24;
+    case 12: return 0xC + (size_t)record.i16(6) * 8 + (size_t)record.i32(8) * 4;
+    }
+    size_t size = head_size(type);
+    for (const ScriptList& list : *lists_of(type)) size += (size_t)std::max(list_length(record, list), 0) * list.item_bytes;
+    return size;
+}
+
+// a script that was checked, being given the records its long lists need
+struct Splitter {
+    std::vector<Span> records;
+    std::vector<Span> conditions;
+
+    explicit Splitter(const Bytes& script) {
+        const Span all{script.data(), script.size()};
+        size_t at = HEADER + (size_t)all.i16(START_COUNT) * 4;
+        for (s32 i = 0; i < all.i16(RECORD_COUNT); i++) {
+            const size_t size = record_size(all.sub(at, all.n - at));
+            records.push_back(all.sub(at, size));
+            if (records.back().r32(0) == 4) conditions.push_back(records.back());
+            at += size;
+        }
+    }
+
+    bool names_zone(const u8* item) const { return conditions[Span{item, 4}.r32(0)].r32(8) == ZONE_JUST_TAKEN; }
+
+    // The items of a list. The condition that names a zone comes first, so that the record itself always has it.
+    std::vector<const u8*> items(const Span& record, const ScriptList& list, size_t at) const {
+        std::vector<const u8*> found;
+        for (s32 i = 0; i < list_length(record, list); i++) found.push_back(record.p + at + (size_t)i * list.item_bytes);
+        if (&list == &RULE_LISTS[RULE_CONDITIONS])
+            std::stable_partition(found.begin(), found.end(), [&](const u8* item) { return names_zone(item); });
+        return found;
+    }
+
+    // Part 0 is the record itself with what there is room for; the others go on from there. In each, objects come with the
+    // condition that names their zone: the game looks for it in the record that has them.
+    Bytes part(const Span& record, u32 number) const {
+        const u32 type = record.r32(0);
+        Bytes made(record.p, record.p + head_size(type));
+        size_t at = head_size(type);
+        for (const ScriptList& list : *lists_of(type)) {
+            const std::vector<const u8*> all = items(record, list, at);
+            const u32 room = room_of(record, list);
+            const size_t from = std::min(all.size(), (size_t)(number ? room + (number - 1) * list.room_in_part : 0));
+            const size_t to = std::min(all.size(), from + (number ? list.room_in_part : room));
+            std::vector<const u8*> here(all.begin() + (long)from, all.begin() + (long)to);
+            const bool any_team = list_length(record, list) < 0;
+            const bool needs_zone = number && &list == &RULE_LISTS[RULE_CONDITIONS] && !all.empty() && names_zone(all[0]);
+            if (needs_zone) here.push_back(all[0]);
+            const u32 length = any_team && !number ? ~0u : (u32)here.size();
+            if (list.count_bytes == 1) made[list.count_at] = (u8)length;
+            else put32(made, list.count_at, length);
+            for (const u8* item : here) made.insert(made.end(), item, item + list.item_bytes);
+            at += all.size() * list.item_bytes;
+        }
+        if (type == 1 && number) put32(made, RULE_POINTS, 0);     // they are given once
+        return made;
+    }
+};
+
 }  // namespace
+
+void split_script(std::vector<u8>& script) {
+    enum { RULES, SENSORS, ENDINGS, KINDS };
+    static const u32 COUNTER[KINDS] = {COUNTERS, COUNTERS + 4, COUNTERS + 8};
+    const Splitter old(script);
+    const Span header{script.data(), script.size()};
+    Bytes made(script.begin(), script.begin() + HEADER + header.i16(START_COUNT) * 4);
+    Bytes parts, links;
+    u32 records = (u32)old.records.size(), number[KINDS] = {}, next[KINDS], link_count = 0;
+    for (int kind = 0; kind < KINDS; kind++) next[kind] = header.r16(COUNTER[kind]);
+    for (const Span& record : old.records) {
+        const u32 type = record.r32(0), needed = parts_needed(record);
+        const int kind = type == 1 ? RULES : type == 3 ? SENSORS : ENDINGS;
+        const Bytes itself = needed ? old.part(record, 0) : Bytes(record.p, record.p + record.n);
+        made.insert(made.end(), itself.begin(), itself.end());
+        u32 before = lists_of(type) ? number[kind]++ : 0;
+        for (u32 i = 1; i <= needed; i++) {
+            Bytes more = old.part(record, i);
+            if (kind == SENSORS) put32(more, SENSOR_NUMBER, next[kind]);
+            if (kind == ENDINGS) put32(more, 0, 5);               // the one kind that the game counts nowhere else
+            parts.insert(parts.end(), more.begin(), more.end());
+            for (const u32 word : {(u32)kind, before, next[kind]}) add32(links, word);
+            before = next[kind]++;
+            link_count++;
+            records++;
+        }
+    }
+    put32(made, PARTS_AT, 0);
+    if (link_count) {
+        made.insert(made.end(), parts.begin(), parts.end());
+        put32(made, PARTS_AT, (u32)made.size());
+        add32(made, link_count);
+        made.insert(made.end(), links.begin(), links.end());
+        put16(made, RECORD_COUNT, records);
+        for (int kind = 0; kind < KINDS; kind++) put16(made, COUNTER[kind], next[kind]);
+        script = made;
+    } else {
+        put32(script, PARTS_AT, 0);
+    }
+}
 
 bool check_script(const std::vector<u8>& bytes, const std::string& what, std::string& err, int w, int h) {
     if (!grid_side(w) || !grid_side(h)) { err = what + ": no map of that size"; return false; }

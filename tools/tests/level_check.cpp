@@ -13,9 +13,21 @@
 
 using namespace tbmap;
 
+// a script whose long lists went on in more records must pass as it did before, with nothing left to split
+static bool check_split(std::vector<u8> script, std::string& err) {
+    if (!check_script(script, "script", err)) return false;
+    split_script(script);
+    std::string wrong;
+    if (!check_script(script, "script", wrong)) { printf("a split script is refused: %s\n", wrong.c_str()); exit(2); }
+    const std::vector<u8> once = script;
+    split_script(script);
+    if (script.size() != once.size()) { printf("a split script was split again\n"); exit(2); }
+    return true;
+}
+
 static bool check(const std::string& name, const std::vector<u8>& b, std::string& err) {
     if (b.size() > 4 && !memcmp(b.data(), "BIND", 4)) return check_level(b, err);
-    if (name.size() > 7 && name.compare(name.size() - 7, 7, ".script") == 0) return check_script(b, "script", err);
+    if (name.size() > 7 && name.compare(name.size() - 7, 7, ".script") == 0) return check_split(b, err);
     Map m;
     return parse(b, name, m, err);
 }
