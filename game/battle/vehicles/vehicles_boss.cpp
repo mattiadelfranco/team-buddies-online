@@ -9,6 +9,7 @@
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "game/battle/sounds/battle_sounds.h"
 #include "vehicles.h"
+#include "game/battle/maths/calculations.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -73,8 +74,6 @@ const u32 ROUTINE_SENSES_TYPE = ra(0x800ECE48u);  // (a sensor, a type of unit):
 const u32 ROUTINE_ZONES_AT = ra(0x800EC824u);     // (a place, where to list them): how many of the rules' zones it is in
 const u32 ROUTINE_POSE = ra(0x800ADD90u);         // (a file of poses, a frame, where the parts are, which of them)
 const u32 ROUTINE_SCALE = ra(0x800B130Cu);        // (a 3 x 3 matrix, how much of each axis)
-const u32 ROUTINE_SQUARE_UP = ra(0x80022D6Cu);    // (a 3 x 3 matrix, where to): its axes square to each other, 4096 long
-const u32 ROUTINE_ROOT = ra(0x80023180u);         // (a number): its square root
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu); // (a place): the ground's height there
 
 constexpr u32 CREW = 52;                          // the type of unit its crew is of
@@ -194,6 +193,15 @@ void put_wheels(CPU* c, u32 the_boss, u32 place) {
     mem_write16(place + 2, (u16)highest);
 }
 
+// Its axes, turned a little in each step, become square to each other again
+void square_up_turn(u32 the_boss) {
+    constexpr u32 ROW_BYTES = 6;
+    const u32 its_turn = vehicle::turn.at(the_boss, 0);
+    const maths::Matrix turn = {{vector_at(its_turn), vector_at(its_turn + ROW_BYTES), vector_at(its_turn + 2 * ROW_BYTES)}};
+    const maths::Matrix squared = maths::squared_up(turn);
+    for (u32 i = 0; i < 3; i++) write_vector(its_turn + i * ROW_BYTES, squared.rows[i]);
+}
+
 void fly_on(CPU* c, u32 the_boss) {
     constexpr s32 LOWEST_LEAP = 4096, HIGHEST_LEAP = 8192, CEILING = -4480, OVER_GROUND = 64;
     const s32 done = std::min<s32>((s16)(boss::leap_done(the_boss) + boss::leap_step(the_boss)), WHOLE_LEAP);
@@ -202,13 +210,13 @@ void fly_on(CPU* c, u32 the_boss) {
     const s32 height = std::clamp(std::max(std::abs(from.x - to.x), std::abs(from.z - to.z)), LOWEST_LEAP, HIGHEST_LEAP);
     const u32 prey = boss::prey(the_boss);           // it lands where that one is by now
     const StackRoom room(c, position::SIZE);
-    const u32 place = room.address(), its_turn = vehicle::turn.at(the_boss, 0);
+    const u32 place = room.address();
     clear_position(place);
     write_vector(place, place_in_leap(from, prey ? vector_at(prey + unit::POSITION) : to, done, height));
     mem_write16(place + 2, (u16)std::max<s32>(vector_at(place).y, CEILING));
     if (vector_at(place).y >= (s32)call_game(c, ROUTINE_GROUND_HEIGHT, place))
         mem_write16(place + 2, (u16)(call_game(c, ROUTINE_GROUND_HEIGHT, place) - OVER_GROUND));
-    call_game(c, ROUTINE_SQUARE_UP, its_turn, its_turn);
+    square_up_turn(the_boss);
     put_wheels(c, the_boss, place);
     copy_place(the_boss + vehicle::POSITION, place);
     copy_place(vehicle::middle.at(the_boss, 0), place);
@@ -513,7 +521,7 @@ void leap(CPU* c) {
     if ((s32)call_game(c, ROUTINE_GROUND_HEIGHT, goal) < vector_at(to).y)
         mem_write16(goal + 2, (u16)call_game(c, ROUTINE_GROUND_HEIGHT, goal));
     const s32 x = (s16)(boss::leaps_to(the_boss, 0) - thing::x(the_boss)), z = (s16)(boss::leaps_to(the_boss, 2) - thing::z(the_boss));
-    if ((s32)call_game(c, ROUTINE_ROOT, (u32)(x * x + z * z)) < SHORTEST) {
+    if (maths::square_root(x * x + z * z) < SHORTEST) {
         boss::leaping.set(the_boss, HAS_LANDED);
         return;
     }

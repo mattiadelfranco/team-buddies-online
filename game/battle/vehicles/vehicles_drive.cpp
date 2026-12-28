@@ -3,6 +3,7 @@
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "vehicles.h"
+#include "game/battle/maths/calculations.h"
 
 namespace vehicles_ours {
 using shots::cosine;
@@ -19,7 +20,6 @@ const u32 ROUTINE_MAKE_MOVING = ra(0x800F75DCu);  // (a record, a number, a plac
 const u32 ROUTINE_END_MOVING = ra(0x800F77F8u);   // (a vehicle, 0): `end_moving`
 const u32 ROUTINE_MAKE_FOUR_WHEELS = ra(0x800FBA64u), ROUTINE_END_FOUR_WHEELS = ra(0x800FBAC8u); // (as these two)
 const u32 ROUTINE_STEER_FOUR_WHEELS = ra(0x800FBB1Cu); // (a vehicle): `steer_four_wheels`
-const u32 ROUTINE_ROOT = ra(0x80023180u);         // (a number): its square root
 
 // ---------------------------------------------------------------- the parts of steer_four_wheels()
 // Its engine and its brake. At its top speed neither does anything
@@ -104,7 +104,7 @@ void set_drive(u32 the_vehicle, s32 left, s32 right) {
     for (u32 wheel = 0; wheel < 4; wheel++) vehicle::wheel_drive.set(the_vehicle, wheel, (s16)(wheel % 2 ? right : left));
 }
 
-s32 chord_of(CPU* c, s32 angle) { return (s16)call_game(c, ROUTINE_ROOT, (u32)(2 * (ONE - cosine(angle)))); }
+s32 chord_of(s32 angle) { return (s16)maths::square_root(2 * (ONE - cosine(angle))); }
 
 void set_grip(u32 the_vehicle, const Grip& grip) {
     vehicle::grip.set(the_vehicle, grip.holds);
@@ -216,7 +216,7 @@ void steer_tracks(CPU* c) {
 // GAME 800FC520 (TURN_RADIUS): from how fast it goes and how far it turns in a step. in: the vehicle
 void turn_radius_of_tracks(CPU* c) {
     const u32 the_vehicle = c->r[4];
-    const s32 chord = chord_of(c, vehicle_type::steering(vehicle::type(the_vehicle)));
+    const s32 chord = chord_of(vehicle_type::steering(vehicle::type(the_vehicle)));
     vehicle::turning_radius.set(the_vehicle, chord > 0 ? (s16)(vehicle::driving_speed(the_vehicle) / chord) : 0);
 }
 

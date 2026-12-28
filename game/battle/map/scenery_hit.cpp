@@ -2,6 +2,7 @@
 // ball of a Bomb Ball battle.
 #include "game/battle/sounds/battle_sounds.h"
 #include "scenery.h"
+#include "game/battle/maths/calculations.h"
 
 namespace scenery_ours {
 namespace {
@@ -155,7 +156,7 @@ void is_hit(CPU* c) {
     if (life_left(one) <= 0) return break_down(c, one);
     if (harm <= 0 || has(one, scenery::STIFF)) return;
     const s32 way_x = thing::x(one) - thing::x(what), way_z = thing::z(one) - thing::z(what);
-    const s32 angle = (s32)shots::call_game(c, ROUTINE_ANGLE_OF, (u32)way_x, (u32)way_z);
+    const s32 angle = maths::angle_of(way_x, way_z);
     const Vector blow = {-shots::sine(angle), 0, -shots::cosine(angle)};
     set_swinging(one, blow, harm);
     if (!has(one, scenery::WRECKED) && is_of_type_with(one, scenery_type::SHEDS_LEAVES)) shed_leaves(c, one, blow, harm);

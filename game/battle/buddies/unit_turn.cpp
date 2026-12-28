@@ -3,13 +3,13 @@
 // power-up, and its ways into the battle and out of it.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_COUNT_FOR_TEAM = ra(0x8007AA5Cu);  // (a team, what, how many): for the numbers at the battle's end
-const u32 ROUTINE_RANDOM = ra(0x80020984u);          // ()
 const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it does so itself)
 const u32 ROUTINE_ROB = ra(0x80065088u);             // (a unit): unit::robbed_by gets its weapon, if it is near and looks at it
 const u32 ROUTINE_NEAREST_VEHICLE = ra(0x800F27D0u); // (-> a place, 0) -> the nearest vehicle
@@ -40,7 +40,6 @@ constexpr u32 INVISIBLE_FROM = 120;                  // of unit::unseen_steps
 
 bool on_foot(u32 buddy) { return !unit::vehicle(buddy); }
 void drop_flag(u32 buddy, u32 flags) { unit::state_flags.set(buddy, unit::state_flags(buddy) & ~flags); }
-u32 random(CPU* c) { return call_game(c, ROUTINE_RANDOM); }
 u32 type_number(u32 buddy) { return unit_type::number(unit::type(buddy)); }
 
 void count_for_team(CPU* c, u32 buddy, u32 what, u32 how_many) {
@@ -59,8 +58,8 @@ void count_time(CPU* c, u32 buddy) {
 }
 
 void chatter(CPU* c, u32 buddy) {
-    if (type_number(buddy) != CHATTERER || !on_foot(buddy) || (random(c) & 0xFFF) >= 3) return;
-    say(c, buddy, FIRST_CHATTER + ((random(c) & 0xFF) * CHATTERS >> 8));
+    if (type_number(buddy) != CHATTERER || !on_foot(buddy) || (maths::random_number() & 0xFFF) >= 3) return;
+    say(c, buddy, FIRST_CHATTER + ((maths::random_number() & 0xFF) * CHATTERS >> 8));
 }
 
 // The sound of its shield goes where it goes
@@ -128,7 +127,7 @@ void wear_powerup_off(CPU* c, u32 buddy) {
 void show_exhaust(CPU* c, u32 place, u32 speed, u32 least_size, u32 more_size) {
     constexpr u32 PUFF_OF_FIRE = 7, ORANGE = 0x004080, DARK_ORANGE = 0x000F1F;
     const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-    const u32 size = least_size + (random(c) & (more_size - 1));
+    const u32 size = least_size + (maths::random_number() & (more_size - 1));
     show_cloud(c, effect, place, speed, {PUFF_OF_FIRE, size, ORANGE, DARK_ORANGE});
 }
 

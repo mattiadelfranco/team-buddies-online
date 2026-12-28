@@ -1,6 +1,7 @@
 // unit_hit.cpp - the rewrite's units family: what a hit does to a unit: a shot, a blow, a thrown unit, a vehicle, a ball.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/calculations.h"
 #include "game/battle/teams/teams.h"
 #include "units.h"
 
@@ -14,7 +15,6 @@ const u32 ROUTINE_WARM = ra(0x80076714u);            // (a thing, degrees, 0): h
 const u32 ROUTINE_COUNT_FOR_TEAM = ra(0x8007AA5Cu);  // (a team, what, how many): for the numbers at the battle's end
 const u32 ROUTINE_SHOT_ENDS_ON = ra(0x8008591Cu);    // (a kind of thing, a shot): the sparks of a shot on one of that kind
 const u32 ROUTINE_PUSH_OF_SHOT = ra(0x8010C194u);    // (a shot, -> the body it hit, -> the speed to throw that at)
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);        // (x, z) -> the angle of that direction
 const u32 ROUTINE_FEEL_PAIN = ra(0x800CD96Cu);       // (a mind, how much)
 const u32 ROUTINE_BLAME = ra(0x800CDAA8u);           // (a mind, whom)
 const u32 ROUTINE_FEAR = ra(0x800CD8BCu);            // (a mind, whom)
@@ -206,7 +206,7 @@ void run_over(CPU* c, u32 buddy, u32 by_vehicle, u32 leftover, Outcome& outcome)
     unit::speed_y.set(buddy, (s16)RUN_OVER_UPWARDS);
     unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::SPUN | unit::IN_AIR);
     const s32 away_x = unit::x(buddy) - unit::x(by_vehicle), away_z = unit::z(buddy) - unit::z(by_vehicle);
-    const Flat away = direction_at(call_game(c, ROUTINE_ANGLE_OF, (u32)away_x, (u32)away_z));
+    const Flat away = direction_at(maths::angle_of(away_x, away_z));
     unit::speed_x.set(buddy, (s16)(away.x * RUN_OVER_SPEED >> 6));
     unit::speed_z.set(buddy, (s16)(away.z * RUN_OVER_SPEED >> 6));
 }

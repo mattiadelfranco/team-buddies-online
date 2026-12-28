@@ -2,6 +2,7 @@
 // (unit_dying.cpp has the steps before and after); whatever else walks falls down and is gone in a burst of debris.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/stack_room.h"
 #include "units.h"
 
@@ -15,7 +16,6 @@ const u32 ROUTINE_TIE = ra(0x80074B30u);             // (who points, at what): i
 const u32 ROUTINE_WARM_STEP = ra(0x80076214u);       // (a thing): its warmth goes on towards that of the place it is in
 const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
 const u32 ROUTINE_MAKE_SPARK = ra(0x80086F1Cu);      // (an effect, -> where, -> how it moves, its size) -> the same, 0 none
-const u32 ROUTINE_RANDOM = ra(0x80020984u);
 const u32 LIST_OF_SHOTS = ra(0x801198F8u);           // (game_list)
 const u32 TYPE_OF_FLYING_HAND = ra(0x80119918u);     // a shot_type that no file has
 const u32 TEAM_COLOURS = ra(0x800BCAA8u);            // a word for each colour of a team
@@ -30,7 +30,7 @@ constexpr u8 PIECE_OF_BODY = 87;                     // of seen_effect::look
 constexpr u32 SOUND_OF_END = 2;
 
 // A number by chance; `power_of_two` is how many there are
-s32 random_below(CPU* c, u32 power_of_two) { return (s32)(call_game(c, ROUTINE_RANDOM) & (power_of_two - 1)); }
+s32 random_below(u32 power_of_two) { return (s32)(maths::random_number() & (power_of_two - 1)); }
 
 u32 ending_of(u32 buddy) { return unit::effect_flags(buddy) & unit::ENDING; }
 
@@ -49,7 +49,7 @@ u32 throw_piece(CPU* c, Space from, Space speed) {
     write_place(place, from);
     write_place(way, speed);
     const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-    const s32 size = SMALLEST + random_below(c, 64);
+    const s32 size = SMALLEST + random_below(64);
     c->r[6] = way;
     c->r[7] = (u32)size;
     return call_game(c, ROUTINE_MAKE_SPARK, effect, place);
@@ -59,10 +59,10 @@ u32 throw_piece(CPU* c, Space from, Space speed) {
 // numbers it draws for each are of no use
 void throw_splinters(CPU* c, Space middle) {
     for (u32 i = 0; i < PIECES_OF_ICE; i++) {
-        const Flat way = direction_at((u32)random_below(c, ANGLE_MASK + 1));
-        call_game(c, ROUTINE_RANDOM);
-        call_game(c, ROUTINE_RANDOM);
-        const s32 speed = random_below(c, 64), upwards = 15 + random_below(c, 64);
+        const Flat way = direction_at((u32)random_below(ANGLE_MASK + 1));
+        maths::random_number();
+        maths::random_number();
+        const s32 speed = random_below(64), upwards = 15 + random_below(64);
         throw_piece(c, middle, {speed * way.x >> 12, -upwards, speed * way.z >> 12});
     }
 }
@@ -71,12 +71,12 @@ void throw_splinters(CPU* c, Space middle) {
 void throw_debris(CPU* c, Space lower_end, u32 colour) {
     constexpr u32 HALF_AS_BRIGHT = 0x7F7F7F;
     for (u32 i = 0; i < PIECES; i++) {
-        const Flat way = direction_at((u32)random_below(c, ANGLE_MASK + 1));
-        const s32 down = random_below(c, 4096) * WIDTH_OF_DEBRIS >> 12;
+        const Flat way = direction_at((u32)random_below(ANGLE_MASK + 1));
+        const s32 down = random_below(4096) * WIDTH_OF_DEBRIS >> 12;
         const Space from = {lower_end.x + (WIDTH_OF_DEBRIS * way.x >> 12), lower_end.y + down, lower_end.z + (WIDTH_OF_DEBRIS * way.z >> 12)};
-        s32 speed = random_below(c, 64);
-        speed += random_below(c, 64);
-        const s32 upwards = 15 + random_below(c, 128);
+        s32 speed = random_below(64);
+        speed += random_below(64);
+        const s32 upwards = 15 + random_below(128);
         const u32 piece = throw_piece(c, from, {speed * way.x >> 12, -upwards, speed * way.z >> 12});
         if (!piece) continue;
         seen_effect::primitive.set(piece, (u8)(seen_effect::primitive(piece) & ~seen_effect::SEE_THROUGH));

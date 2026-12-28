@@ -299,6 +299,8 @@ static void loading_tick() {
 bool platform_loading_frame() { return s_load_quiet < LOAD_HOLD; }
 
 // an online session begins (the machine was just reset, on every player's side): no load is under way
+void platform_file_loaded() { s_load_quiet = s_load_solo = 0; }
+
 void platform_loading_reset() {
     s_load_quiet = LOAD_HOLD;
     s_load_solo = LOAD_SOLO_MOST;

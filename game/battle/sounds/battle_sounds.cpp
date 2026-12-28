@@ -116,10 +116,10 @@ bool answers_a_player(u32 which, u32 speaker) {
 }
 
 // How many seconds have to pass before it is said again: the voice's own number, or up to a quarter more
-s32 pause_of(CPU* c, u32 which, u32 speaker) {
+s32 pause_of(u32 which, u32 speaker) {
     constexpr u32 QUARTER = 0x3FF;
     const s32 least = voice_habit::pause(VOICE_HABITS + which * voice_habit::SIZE);
-    const s32 more = (s32)(random_number(c) & QUARTER) * least >> 12;   // drawn for an answer too
+    const s32 more = (s32)(random_number() & QUARTER) * least >> 12;   // drawn for an answer too
     return answers_a_player(which, speaker) ? 0 : least + more;
 }
 
@@ -142,7 +142,7 @@ u32 sounds::play(u32 which, u32 position, s32 loudness) { return play_from(BATTL
 u32 sounds::play_of_vehicle(u32 which, u32 position, s32 loudness) { return play_from(VEHICLE_SOUNDS, which, position, loudness); }
 
 // The third of a group's loaded sounds is a little higher or lower each time
-u32 sounds::play_of_weapon(CPU* c, u32 which, u32 position, u32 weapon_number, s32 loudness) {
+u32 sounds::play_of_weapon(u32 which, u32 position, u32 weapon_number, s32 loudness) {
     constexpr u32 THIRD = 2;
     constexpr s32 MOST_LOWER = 128;                  // and one less of the same higher, of 4096
     if (is_decided()) return 0;
@@ -155,7 +155,7 @@ u32 sounds::play_of_weapon(CPU* c, u32 which, u32 position, u32 weapon_number, s
     if (share < FULL_SHARE) loud = (s16)((u16)loud * share / FULL_SHARE);
 
     const u32 place = bits_below(weapon_sounds::has(its_sounds), which);
-    const s32 higher = place == THIRD ? (s32)(random_number(c) & (2 * MOST_LOWER - 1)) - MOST_LOWER : 0;   // drawn even if it is not heard
+    const s32 higher = place == THIRD ? (s32)(random_number() & (2 * MOST_LOWER - 1)) - MOST_LOWER : 0;   // drawn even if it is not heard
     const u32 sound = play_loaded((s32)(weapon_sounds::first(its_sounds) + place), position, loud);
     if (sound && higher) played_sound::pitch.set(sound, (s16)(played_sound::pitch(sound) + higher));
     return sound;
@@ -169,7 +169,7 @@ u32 sounds::play_voice(CPU* c, u32 which, u32 position, s32 loudness, u32 speake
     const u32 number = voice_of_set::number(voice);
     const u32 said_at = SAID_AT + 2 * (number - mem_read16(FIRST_VOICE));
     const u16 now = mem_read16(SECONDS_NOW), passed = (u16)(now - mem_read16(said_at));
-    if (pause_of(c, which, speaker) >= passed) return 0;
+    if (pause_of(which, speaker) >= passed) return 0;
 
     mem_write16(said_at, now);
     mem_write16(ANYTHING_SAID_AT, now);
@@ -198,7 +198,7 @@ u32 sound_of_battle(CPU* c) { return sounds::play(c->r[4], c->r[5], (s32)c->r[6]
 // SYS 800401EC (the same)
 u32 sound_of_vehicle(CPU* c) { return sounds::play_of_vehicle(c->r[4], c->r[5], (s32)c->r[6]); }
 // SYS 8004033C (which, position, how loud, the weapon's number) -> the sound
-u32 sound_of_weapon(CPU* c) { return sounds::play_of_weapon(c, c->r[4], c->r[5], c->r[7] & 0xFFFF, (s16)c->r[6]); }
+u32 sound_of_weapon(CPU* c) { return sounds::play_of_weapon(c->r[4], c->r[5], c->r[7] & 0xFFFF, (s16)c->r[6]); }
 // SYS 8003FEF4 (which, position, how loud, who says it) -> the sound
 u32 sound_of_voice(CPU* c) { return sounds::play_voice(c, c->r[4] & 0xFFFF, c->r[5], (s16)c->r[6], c->r[7]); }
 // SYS 80040278 (a loaded sound, position, how loud) -> the sound. The menus' own sounds, whatever has become of a battle

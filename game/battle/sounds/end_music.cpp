@@ -4,6 +4,7 @@
 #include "battle_sounds.h"
 #include "game/battle/match/match_turn.h"
 #include "game/console/psx.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
@@ -11,7 +12,7 @@
 
 namespace {
 
-using shots::random_number;
+using maths::random_number;
 
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the battle is decided
 bool has_ended() { return mem_read32(RULES_ARE_DONE) != 0; }
@@ -70,7 +71,7 @@ Song choose_song(CPU* c) {
     constexpr u32 NOT_A_SONG = 31, QUARTER = 64;
     Song song = first_song();
     if (song.number == NO_SONG) return song;
-    song.number += (random_number(c) & 0xFF) / QUARTER;
+    song.number += (random_number() & 0xFF) / QUARTER;
     if (song.number == NOT_A_SONG) song.number--;
     return song;
 }

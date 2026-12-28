@@ -5,6 +5,7 @@
 // how far it has come.
 #include "game/battle/sounds/battle_sounds.h"
 #include "bodies.h"
+#include "game/battle/maths/calculations.h"
 #include "game/battle/effects/puffs.h"
 #include <algorithm>
 
@@ -15,7 +16,6 @@ enum TunnelKind : u32 { DOOR = 0, HOLE = 1, LIGHTNING = 2, BOLT_FROM_SKY = 3, TH
 
 const u32 ROUTINE_MIDDLE = ra(0x800830C4u);          // (a tunnel's end, -> where to write its middle)
 const u32 ROUTINE_MOUTH = ra(0x80082FB8u);           // (a tunnel's end, -> where to write the middle of its mouth)
-const u32 ROUTINE_SQUARE_ROOT = ra(0x80023180u);     // (a number)
 const u32 ROUTINE_BOLT = ra(0x80087574u);            // (a small effect, -> from where, -> to where, its width, how it looks, 0)
 const u32 ROUTINE_RING_OF_LIGHT = ra(0x80087474u);   // (a small effect, -> a place, its size, which)
 
@@ -59,7 +59,7 @@ constexpr u32 QUARTER = 0x3F3F3F;                    // of each part of a colour
 
 u32 show_puff(CPU* c, u32 one, s32 least_size, u32 colour, u32 colour_loss) {
     const u32 effect = effects::take_effect(c);
-    const s32 size = (s32)(random_number(c) & 63) + least_size;
+    const s32 size = (s32)(random_number() & 63) + least_size;
     return effects::make_cloud_at(effect, place_of(one), 0, {effects::SPLASH, size, PUFF_PICTURE, colour, colour_loss});
 }
 
@@ -68,16 +68,16 @@ void show_grey_puffs(CPU* c, u32 one) {
     constexpr u32 PUFFS = 10, GREY = 0xA0A0A0, GREY_LOSS = 0x282828, HIGHER = 511;
     for (u32 i = 0; i < PUFFS; i++)
         if (const u32 puff = show_puff(c, one, 120, GREY, GREY_LOSS))
-            seen_effect::y.set(puff, (u16)(seen_effect::y(puff) - (random_number(c) & HIGHER)));
+            seen_effect::y.set(puff, (u16)(seen_effect::y(puff) - (random_number() & HIGHER)));
 }
 
 // Blue or red, more or less
 void show_coloured_puffs(CPU* c, u32 one) {
     constexpr u32 PUFFS = 4, BLUE = 0xB00000, RED = 0x0000B0, UP_TO = 127;
     for (u32 i = 0; i < PUFFS; i++) {
-        random_number(c);                            // the game draws one it does not look at
-        const bool is_blue = random_number(c) & 1;
-        const u32 other_part = random_number(c) & UP_TO;
+        random_number();                            // the game draws one it does not look at
+        const bool is_blue = random_number() & 1;
+        const u32 other_part = random_number() & UP_TO;
         const u32 colour = is_blue ? BLUE | other_part : RED | other_part << 16;
         show_puff(c, one, 70, colour, colour >> 2 & QUARTER);
     }
@@ -104,7 +104,7 @@ void put_in_a_crate_zone(CPU* c, u32 one) {
     const u32 ZONE_COUNT = ra(0x80119C24u), ZONES = ra(0x80119C28u);
     constexpr s32 OVER_GROUND = 768;
     if (const u32 count = mem_read16(ZONE_COUNT))
-        copy_place(place_of(one), mem_read32(ZONES) + random_number(c) % count * zone::SIZE + zone::POSITION);
+        copy_place(place_of(one), mem_read32(ZONES) + random_number() % count * zone::SIZE + zone::POSITION);
     put_on_ground(c, one, -OVER_GROUND);
 }
 
@@ -144,10 +144,10 @@ void throw_off(CPU* c, u32 one, const Way& way, s32 length) {
     sounds::play(SOUND_OF_FLIGHT, place_of(one));
     stand_still(one);
     set_flag(thing::body_flags, one, unit::IN_AIR | unit::JUMPED);
-    const Direction there = direction_at(call_game(c, ROUTINE_ANGLE_OF, (u32)way.x, (u32)way.z));
+    const Direction there = direction_at(maths::angle_of(way.x, way.z));
     const s32 rise = (length + way.height) >> 4;
-    const s32 square = rise ? (way.length_squared >> 4) * 7 / rise : 0;
-    const s32 pace = (s32)call_game(c, ROUTINE_SQUARE_ROOT, (u32)square);
+    const s32 square = rise ? (way.length_squared >> 4) * 7 / rise : 0;   // below 0, the other end is too high: it stays where it is
+    const s32 pace = maths::square_root(square);
     thing::speed.set(one, 0, (s16)(there.x * pace >> SPEED_SHIFT));
     thing::speed.set(one, 1, (s16)(-pace << SPEED_SHIFT));
     thing::speed.set(one, 2, (s16)(there.z * pace >> SPEED_SHIFT));
@@ -178,7 +178,7 @@ bool step_thrown(CPU* c, u32 one, u32 end) {
     const Vector there = middle_of(c, other_end_of(end));
     Way way = {(s16)(there.x - thing::x(one)), (s16)(there.z - thing::z(one)), (s16)((there.y - thing::y(one)) * 2), 0};
     way.length_squared = way.x * way.x + way.z * way.z;
-    const s32 length = (s32)call_game(c, ROUTINE_SQUARE_ROOT, (u32)way.length_squared);
+    const s32 length = maths::square_root(way.length_squared);
     if (!(thing::body_flags(one) & unit::LAUNCHED)) throw_off(c, one, way, length);
     set_flag(thing::body_flags, one, unit::LAUNCHED);
     if (!is_heavy(one)) {

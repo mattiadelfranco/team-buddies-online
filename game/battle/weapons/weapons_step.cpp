@@ -36,7 +36,7 @@ void step_of_armageddon(CPU* c, u32 the_weapon) {
     set_flag(weapon::flags, the_weapon, weapon::SHOWN);
     if (weapon::pause(the_weapon)) return;
     if (weapon::fires(the_weapon)) {
-        weapon::long_sound.set(the_weapon, play_sound(c, sounds::SHOT, the_weapon));
+        weapon::long_sound.set(the_weapon, play_sound(sounds::SHOT, the_weapon));
         weapon::fires.set(the_weapon, 0);
         weapon::pause.set(the_weapon, 0);
         weapon::countdown.set(the_weapon, (u16)(weapon_type::between_bursts(type) + weapon_type::between_shots(type)));
@@ -77,7 +77,7 @@ void step_of_waits(CPU* c, u32 the_weapon) {
         return;
     }
     count_down(weapon::countdown, the_weapon);
-    if (weapon::pause(the_weapon) && !weapon::countdown(the_weapon)) play_sound(c, sounds::LOADING, the_weapon);
+    if (weapon::pause(the_weapon) && !weapon::countdown(the_weapon)) play_sound(sounds::LOADING, the_weapon);
 }
 
 bool waits_for_move(u32 the_weapon) { return weapon_type::flags(weapon::type(the_weapon)) & weapon_type::WAITS_FOR_MOVE; }

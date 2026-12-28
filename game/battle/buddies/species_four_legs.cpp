@@ -86,7 +86,7 @@ void show_blast(CPU* c, u32 place, u32 blast_type) {
     const u32 reach = shot_type::reach(blast_type);
     ask(c, ROUTINE_MAKE_CRATER, place, reach, CRATER_DEPTH, shot_type::damage(blast_type) * HURTS_A_DAMAGE);
     shots::call_game(c, ROUTINE_BURST_OF_LIGHT, {ask(c, ROUTINE_NEW_SPARK), LOOK, place, reach, 0});
-    sounds::play_of_weapon(c, sounds::HIT, place, NUMBER_OF_WEAPON);
+    sounds::play_of_weapon(sounds::HIT, place, NUMBER_OF_WEAPON);
 }
 
 // Steam comes out of the nose of one species while it stands in its idle move
@@ -122,7 +122,7 @@ void burn_fuse(CPU* c, u32 one) {
 // Its step, whatever it walks into
 void quadruped_round(CPU* c, u32 one) {
     constexpr u32 CRIES_BELOW = 10;                   // of 4096
-    if ((random_number(c) & 0xFFF) < CRIES_BELOW) say(c, one, ANIMAL_CRY);
+    if ((random_number() & 0xFFF) < CRIES_BELOW) say(c, one, ANIMAL_CRY);
     go_on_eating(c, one);
     if (quadruped::deeds(one) & quadruped::BLOWS_UP) burn_fuse(c, one);
     ask(c, ROUTINE_ROUND, one);

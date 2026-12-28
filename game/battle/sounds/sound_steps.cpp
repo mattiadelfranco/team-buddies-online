@@ -13,6 +13,7 @@
 // Steps that are played again need only the first; what they order is then not heard.
 #include "sound_steps.h"
 #include "battle_sounds.h"
+#include "game/battle/maths/calculations.h"
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
@@ -131,11 +132,11 @@ Place seen_from_camera(u32 position) {
 }
 
 // The nearer the louder, up to a distance under which it stays the same; the ear on the other side hears less
-Ears loudness_from(CPU* c, u32 position) {
+Ears loudness_from(u32 position) {
     constexpr s32 NEAR = 4096, DISTANCE_UNIT = 1 << 14, LOUDEST = 0x2FFF * ONE, ANGLES = 4096;
-    const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu), SINE_AND_COSINE = ra(0x80014E9Cu);
+    const u32 SINE_AND_COSINE = ra(0x80014E9Cu);
     const Place seen = seen_from_camera(position);
-    const u32 angle = call_game(c, ROUTINE_ANGLE_OF, (u32)seen.x, (u32)seen.z) % ANGLES;
+    const u32 angle = maths::angle_of(seen.x, seen.z) & (ANGLES - 1);
     const s32 to_the_right = (s16)mem_read16(SINE_AND_COSINE + angle * 4);
     const s32 squared = (s32)((u32)seen.x * (u32)seen.x + (u32)seen.y * (u32)seen.y + (u32)seen.z * (u32)seen.z);
     const s32 loud = LOUDEST / std::max(squared / DISTANCE_UNIT + ONE / 2, NEAR);
@@ -143,9 +144,9 @@ Ears loudness_from(CPU* c, u32 position) {
     return to_the_right < 0 ? Ears{loud, far_ear} : Ears{far_ear, loud};
 }
 
-Ears loudness_of(CPU* c, u32 sound) {
+Ears loudness_of(u32 sound) {
     Ears ears = {LOUDNESS_IN_BOTH, LOUDNESS_IN_BOTH};
-    if (!mem_read32(SAME_IN_BOTH_EARS)) ears = loudness_from(c, sound + played_sound::POSITION);
+    if (!mem_read32(SAME_IN_BOTH_EARS)) ears = loudness_from(sound + played_sound::POSITION);
     const s32 own = played_sound::loudness(sound);
     return {(s16)((ears.left * own) >> 12), (s16)((ears.right * own) >> 12)};
 }
@@ -169,7 +170,7 @@ void silence_voice(CPU* c, u32 sound) { call_game(c, LIBRARY_SWITCH_VOICES, 0, 1
 void carry_out_order(CPU* c, u32 sound) {
     if (played_sound::order(sound) == played_sound::TO_STOP) silence_voice(c, sound);
     if (is_over(sound)) return;
-    const Ears ears = loudness_of(c, sound);
+    const Ears ears = loudness_of(sound);
     if (played_sound::order(sound) >= 0) start_voice(c, sound, ears);
     call_game(c, LIBRARY_SET_LOUDNESS, (u32)played_sound::voice(sound), (u32)ears.left, (u32)ears.right);
 }
@@ -231,7 +232,7 @@ u32 sounds_put_right(CPU* c, const HeardSounds& before) {
         const HeardSounds::Sound now = heard_now(sound);
         if (is_same(before.places[number], now)) continue;
         changed++;
-        if (now.is_heard && can_begin_late(sound)) start_voice(c, sound, loudness_of(c, sound));
+        if (now.is_heard && can_begin_late(sound)) start_voice(c, sound, loudness_of(sound));
         else if (before.places[number].is_heard) silence_voice(c, sound);
     }
     return changed;

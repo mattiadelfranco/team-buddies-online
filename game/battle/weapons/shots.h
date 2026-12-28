@@ -2,14 +2,16 @@
 // type are in game_records.h.
 #pragma once
 #include "game/console/psx.h"
+#include "game/battle/maths/calculations.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/stack_room.h"
 #include <initializer_list>
 
 namespace shots {
 
-// a place, a velocity or a direction: the game keeps the three numbers one after the other, as s16
-struct Vector { s32 x, y, z; };
+using maths::random_number;
+using maths::Vector;                       // the game keeps the three numbers one after the other, as s16
 
 // How far one place is from another along a side of the map: a big map is wider than 16 bits
 inline s32 apart(s32 place, s32 from) { return (s16)map_sub16((u32)place, (u32)from); }
@@ -45,9 +47,9 @@ Vector scaled(const Vector& v, s32 share);
 // v turned by a 3 x 3 matrix of a record and then moved
 Vector turned(const Fields<s16>& matrix, u32 record, const Vector& v, const Vector& moved);
 Vector square(const Vector& a, const Vector& b);       // the vector square to two others; 0 for two alike
-Vector direction_of(CPU* c, const Vector& v);          // v itself when it is zero
+Vector direction_of(const Vector& v);          // v itself when it is zero
 // Writes the direction of v at `to`, or nothing when v is zero
-void write_direction(CPU* c, const Vector& v, u32 to);
+void write_direction(const Vector& v, u32 to);
 
 constexpr u32 SCRATCH = 24;                // so far under the stack of a routine of ours there is room for a vector of its own
 
@@ -86,14 +88,13 @@ inline void set_reach(u32 the_shot, u32 reach) {
 }
 
 // ---- what is seen (shots_motion.cpp)
-u32 random_number(CPU* c);                 // 0 to 32767
 // A flame at the place whose address is `at`. A colour is blue, green and red, a byte each, from the highest; at its end
 // it has a quarter of it, of which `end_mask` leaves some bits
 void show_flame(CPU* c, u32 at, u32 look, u32 size, u32 colour, u32 end_mask);
 constexpr u32 QUARTERED = 0x3F3F3F;        // for end_mask: all that is left of a quarter of a colour
 
 // one of the sounds of the weapon that fired a shot, where the shot is
-void play_sound(CPU* c, u32 which, u32 the_shot);
+void play_sound(u32 which, u32 the_shot);
 
 // what TOUCH is given to hit what it finds; with anything else it finds things and does nothing to them
 constexpr u32 HIT_THEM = 1;

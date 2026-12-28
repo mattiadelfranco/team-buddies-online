@@ -135,7 +135,7 @@ void drop_bell(CPU* c) {
     clear_flag(thing::body_flags, one, thing::HOLDS_BELL);
     const u32 bell = call_game(c, ROUTINE_PUT_ITEM, call_game(c, ROUTINE_TOY_NUMBERED, toy::BELL), 0, one + thing::POSITION);
     if (!bell) return;
-    thing::heading.set(bell, (u16)(random_number(c) & ANGLE_MASK));
+    thing::heading.set(bell, (u16)(random_number() & ANGLE_MASK));
     thing::pace.set(bell, PACE);
     item::speed_y.set(bell, UPWARDS);
 }

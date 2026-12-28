@@ -7,6 +7,7 @@
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
 #include "game/battle/sounds/battle_sounds.h"
 #include "shots.h"
+#include "game/battle/maths/calculations.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
 #include <cstdlib>
@@ -25,7 +26,6 @@ const u32 ROUTINE_NEW_DRAWN = ra(0x800ADA68u);     // (): the record of what is 
 const u32 ROUTINE_MAKE_DRAWN = ra(0x800ADAD8u);    // (what is drawn, what kind of thing it is for, which of that kind)
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (-> a place)
 const u32 ROUTINE_BODY_RADIUS = ra(0x80081428u);   // (a body)
-const u32 ROUTINE_ROOT = ra(0x80023488u);          // the square root of a number, both with 4096 for 1
 // ours, each of them a routine of the game's too
 const u32 ROUTINE_TAKE_PLACE = ra(0x80106E34u);
 const u32 ROUTINE_MAKE_SHOT = ra(0x8010779Cu);     // (where, whether the battle is to know of it)
@@ -172,10 +172,10 @@ bool give_glow(CPU* c, u32 the_shot) {
 
 // ---- bursting
 // So fast that what falls from this height comes down at the end of its range
-u32 speed_to_reach(CPU* c, s32 height, u32 range) {
+u32 speed_to_reach(s32 height, u32 range) {
     constexpr u32 USUAL_RANGE = 512, FALL = 0xA000;
     const u32 fall = std::max((u32)abs(height), 1u);
-    return (range ? range : USUAL_RANGE) * call_game(c, ROUTINE_ROOT, FALL / fall) >> 12;
+    return (range ? range : USUAL_RANGE) * maths::square_root_of_share(FALL / fall) >> 12;
 }
 
 // the angle between two of so many shots: 512, or less for them all to fit in half a turn
@@ -196,7 +196,7 @@ void send_child(CPU* c, u32 parent, u32 child_type, const Vector& ahead, u32 ang
     if (!child) return;
     call_method(c, shot::routines(child), LAUNCH, child, child_type, shot::owner(parent));
     give_model(c, child);
-    const u32 by_chance = between * (random_number(c) & (ONE - 1)) >> 12;
+    const u32 by_chance = between * (random_number() & (ONE - 1)) >> 12;
     set(shot::heading, child, turned_around(ahead, (s32)(angle - between / 2 + by_chance)));
     set(shot::velocity, child, scaled(get(shot::heading, child), (s32)speed));
     shot::speed.set(child, (s16)speed);
@@ -211,7 +211,7 @@ void show_burst(CPU* c, u32 child_type, u32 place_at) {
     constexpr u32 RED = 0x0000C0, BLUE = 0xC00000, SIZE = 400;
     for (u32 i = 0; i < 4; i++) {
         const u32 base = shot_type::temperature(child_type) > 0 ? RED : BLUE;
-        const u32 colour = base + ((random_number(c) & 127) << 8);
+        const u32 colour = base + ((random_number() & 127) << 8);
         for (const u32 look : {4u, 6u}) show_flame(c, place_at, look, SIZE, colour, QUARTERED);
     }
 }
@@ -251,7 +251,7 @@ void burst(CPU* c) {
     const u32 the_shot = c->r[4];
     const u32 type = shot::type(the_shot), place_at = shot::place.at(the_shot, 0);
     if (shot_type::child(type) < 0) return;
-    play_sound(c, sounds::BURST, the_shot);
+    play_sound(sounds::BURST, the_shot);
     const s32 facing = (s16)mem_read16(shot::angles.at(the_shot, 0) + 2);
     const Vector ahead = {sine(facing), 0, cosine(facing)};
     const s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, place_at);
@@ -262,7 +262,7 @@ void burst(CPU* c) {
     constexpr s32 CLEAR_OF_GROUND = 64;
     u32 speed = shot_type::top_speed(child_type);
     if (height + radius >= 0) shot::place.set(the_shot, 1, (s16)(ground - (radius + CLEAR_OF_GROUND)));
-    else if (!all_light && shot_type::kind(type) == shot_type::CLUSTER) speed = speed_to_reach(c, height, shot_type::range(child_type));
+    else if (!all_light && shot_type::kind(type) == shot_type::CLUSTER) speed = speed_to_reach(height, shot_type::range(child_type));
 
     const s32 count = shot_type::children(type);
     const u32 between = angle_between(count);

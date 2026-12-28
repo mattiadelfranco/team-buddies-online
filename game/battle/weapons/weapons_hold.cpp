@@ -178,7 +178,7 @@ void take_hold(CPU* c) {
     if (one && one != weapon::held_unit(the_weapon)) {
         call_game(c, ROUTINE_POINTS_AT, the_weapon, one);
         weapon::held_since.set(the_weapon, mem_read32(BATTLE_CLOCK));
-        weapon::long_sound.set(the_weapon, play_sound(c, sounds::SHOT, the_weapon));
+        weapon::long_sound.set(the_weapon, play_sound(sounds::SHOT, the_weapon));
     }
     weapon::held_unit.set(the_weapon, one);
 }

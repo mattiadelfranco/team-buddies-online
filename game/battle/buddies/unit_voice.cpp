@@ -1,6 +1,7 @@
 // unit_voice.cpp - the rewrite's units family: what a unit says, one thing at a time, and what it calls out to the others: a taunt, a boast.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
 #include "units.h"
 #include <iterator>
@@ -10,7 +11,6 @@ namespace {
 const u32 CLOCK = ra(0x800BDF9Cu);                   // the battle's, for when something happened
 const u32 LAST_CHEER = ra(0x800B29E8u);              // for each team, what that clock said when one of it last cheered
 
-const u32 ROUTINE_RANDOM = ra(0x800209DCu);
 const u32 ROUTINE_SHUFFLE = ra(0x8004054Cu);         // (-> a row of bytes, how many)
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
@@ -71,7 +71,7 @@ u32 draw_call(CPU* c, u32 number) {
     return kind;
 }
 
-u32 random_of(CPU* c, u32 count) { return (call_game(c, ROUTINE_RANDOM) & 0xFF) * count >> 8; }
+u32 random_of(u32 count) { return (maths::random_number() & 0xFF) * count >> 8; }
 
 u32 say_name(CPU* c, u32 buddy, u32 colour) {
     return say(c, buddy, sounds::people_of_colour(colour) + FIRST_NAME_VOICE);
@@ -81,15 +81,15 @@ u32 say_name(CPU* c, u32 buddy, u32 colour) {
 u32 call_without_name(CPU* c, u32 buddy, u32 kind) {
     while (kind > 0 && kind < NAMES_AN_ENEMY) {
         if (const u32 said = say(c, buddy, FIRST_CALL_VOICE + kind)) return said;
-        kind = kind > 1 ? random_of(c, kind) : 0;
+        kind = kind > 1 ? random_of(kind) : 0;
     }
     return say(c, buddy, FIRST_CALL_VOICE);
 }
 
 // Any team but its own, by chance: its own gives way to the next
-u32 colour_of_some_enemy(CPU* c, u32 own_number) {
+u32 colour_of_some_enemy(u32 own_number) {
     const u32 teams = setup::teams(SETUP);
-    u32 number = random_of(c, teams);
+    u32 number = random_of(teams);
     if (number == own_number) number = number == teams - 1 ? 0 : number + 1;
     return colour_of_team(number);
 }
@@ -102,8 +102,8 @@ void unit_taunt(CPU* c) {
     if (someone_calls()) return;
     u32 kind = draw_call(c, number), said = 0;
     if (kind == NAMES_AN_ENEMY) {
-        said = say_name(c, buddy, colour_of_some_enemy(c, number));
-        if (!said) kind = random_of(c, NAMES_AN_ENEMY);
+        said = say_name(c, buddy, colour_of_some_enemy(number));
+        if (!said) kind = random_of(NAMES_AN_ENEMY);
     }
     if (!said) said = call_without_name(c, buddy, kind);
     if (said) note_call(said);
@@ -116,12 +116,12 @@ void unit_boast(CPU* c) {
     if (someone_calls()) return;
     const u32 its_team = unit::team(buddy), now = (u16)(mem_read32(STEPS_NOW) >> STEPS_SHIFT);
     const u32 pause = (u16)(now - (u16)team::last_boast(its_team));
-    if ((call_game(c, ROUTINE_RANDOM) & MORE_AT_MOST) + LEAST_PAUSE >= pause) return;
+    if ((maths::random_number() & MORE_AT_MOST) + LEAST_PAUSE >= pause) return;
     team::last_boast.set(its_team, (s16)now);
     u32 kind = draw_call(c, team::number(its_team)), said = 0;
     if (kind == NAMES_AN_ENEMY) {
         said = say_name(c, buddy, colour);
-        if (!said) kind = random_of(c, NAMES_AN_ENEMY);
+        if (!said) kind = random_of(NAMES_AN_ENEMY);
     }
     note_call(said ? said : call_without_name(c, buddy, kind));
 }

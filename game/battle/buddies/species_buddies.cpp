@@ -24,8 +24,8 @@ void throw_own_blow(CPU* c, u32 one, u32 routine, u32 bone, u32 its_part) {
 }
 
 // Where a flash begins or ends: so far from a place, one random way along x, along z,
-Flat scattered(CPU* c) {
-    const Flat way = direction_at(random_number(c));
+Flat scattered() {
+    const Flat way = direction_at(random_number());
     return {(way.x >> 5) + (way.x >> 6), (way.z >> 5) + (way.z >> 6)};    // up to 192: more than a third of a square
 }
 
@@ -40,7 +40,7 @@ void flash_as_it_forms(CPU* c, u32 cyborg) {
     const u32 from = room.address(), to = room.at(position::SIZE);
     shots::copy_place(from, cyborg + unit::POSITION);
     shots::copy_place(to, cyborg + unit::POSITION);
-    const Flat aside = scattered(c);
+    const Flat aside = scattered();
     position::x.set(to, (s16)(position::x(to) + aside.x));
     position::z.set(to, (s16)(position::z(to) + aside.z));
     for (const u32 end : {from, to}) position::y.set(end, (s16)(position::y(end) - step * RISES));
@@ -102,10 +102,10 @@ void cyborg_hurt_step(CPU* c) {
     const StackRoom room(c, position::SIZE);
     const u32 to = room.address();
     shots::copy_place(to, cyborg + unit::POSITION);
-    const Flat aside = scattered(c);
+    const Flat aside = scattered();
     position::x.set(to, (s16)(unit::x(cyborg) + aside.x));
     position::z.set(to, (s16)(unit::z(cyborg) + aside.z));
-    position::y.set(to, (s16)(unit::y(cyborg) - (s32)(random_number(c) & HEIGHT_MASK)));
+    position::y.set(to, (s16)(unit::y(cyborg) - (s32)(random_number() & HEIGHT_MASK)));
     show_spark(c, body::x.at(cyborg + unit::BODY), to, (u16)((LARGEST - (left >> 2)) * 3), LASTS);
 }
 

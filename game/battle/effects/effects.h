@@ -12,13 +12,15 @@
 #pragma once
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 #include <vector>
 
 namespace effects {
 
-using shots::call_game, shots::cosine, shots::random_number, shots::sine, shots::StackRoom, shots::Vector, shots::vector_at,
+using maths::random_number;
+using shots::call_game, shots::cosine, shots::sine, shots::StackRoom, shots::Vector, shots::vector_at,
     shots::write_vector;
 
 constexpr u32 PLACE_BYTES = 8;                     // a place is three numbers of 16 bits, and two bytes that no one looks at
@@ -96,7 +98,7 @@ enum GlowSide : u32 { ALONG_X = 0, ALONG_Z = 1, FLAT = 2 };
 // How a bolt looks, by its number in the game. Two of them jump from one shape to another
 enum BoltLook : u32 { JUMPS_2 = 2, JUMPS_3 = 3, SMOKES = 4, BOLT_LOOKS = 9 };
 // `above`: how much higher than the place
-u32 make_mark_at(CPU* c, u32 effect, u32 at, u32 size, s32 above);
+u32 make_mark_at(u32 effect, u32 at, u32 size, s32 above);
 u32 make_burst_at(u32 effect, u32 look, u32 at, u32 size, s32 above);
 u32 make_edge_glow_at(u32 effect, const Vector& place, u32 size);
 // Who walks against the edge of the map makes a new glow every few steps. One that began beside another is not drawn, for as

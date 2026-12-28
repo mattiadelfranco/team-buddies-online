@@ -4,6 +4,7 @@
 // The routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "game/battle/sounds/battle_sounds.h"
 #include "vehicles.h"
+#include "game/battle/maths/calculations.h"
 
 namespace vehicles_ours {
 using shots::cosine;
@@ -21,7 +22,6 @@ const u32 BASES_ARE_SAFE = ra(0x8004D8DCu);       // not 0 in the battles where 
 const u32 ROUTINE_BODY_TURNS = ra(0x80081CDCu);   // (a thing, three angles): its body goes where it is, turned by those
 const u32 ROUTINE_SET_TOUCHED = ra(0x80075788u);  // (a thing, another or 0): what it touches now
 const u32 ROUTINE_TOUCHES = ra(0x8006D21Cu);      // (kinds of thing, a body, where to list its parts, where the others', which): how many
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);     // (x, z): the angle of that direction
 const u32 ROUTINE_PICK_UP = ra(0x800F56C0u);      // (a vehicle, a crate): `pick_up`, 1 it has it now
 const u32 ROUTINE_OPEN_CRATE = ra(0x800E6CB4u);   // (a crate, who opened it)
 const u32 ROUTINE_EFFECT_AT = ra(0x80084868u);    // (which, a place, 0): dust and the like
@@ -45,7 +45,7 @@ struct Touch {
 // All that a vehicle's body is in. The lists are on the game's stack while this lives
 class Touched {
 public:
-    Touched(CPU* c, u32 the_vehicle, u32 kinds) : cpu_(c), vehicle_(the_vehicle), room_(c, 2 * TOUCHES_MOST * 4) {
+    Touched(CPU* c, u32 the_vehicle, u32 kinds) : vehicle_(the_vehicle), room_(c, 2 * TOUCHES_MOST * 4) {
         constexpr u32 EACH_PART = 3;
         count_ = call_game(c, ROUTINE_TOUCHES, {kinds, the_vehicle + vehicle::BODY, own_parts(), its_parts(), EACH_PART});
     }
@@ -53,7 +53,7 @@ public:
     Touch operator[](u32 index) const {
         const u32 own = mem_read32(own_parts() + 4 * index), other = mem_read32(its_parts() + 4 * index), one = body::thing(other);
         const u32 way_x = (u32)(body::x(own) - body::x(other)), way_z = (u32)(body::z(own) - body::z(other));
-        const s32 angle = (s16)call_game(cpu_, ROUTINE_ANGLE_OF, way_x, way_z);
+        const s32 angle = (s16)maths::angle_of(way_x, way_z);
         const Vector ours = vector_at(vehicle_ + vehicle::VELOCITY), its = vector_at(one + vehicle::VELOCITY);
         return {own, other, one, angle, ((ours.x - its.x) * sine(angle) + (ours.z - its.z) * cosine(angle)) >> 12};
     }
@@ -62,7 +62,6 @@ private:
     u32 own_parts() const { return room_.address(); }
     u32 its_parts() const { return room_.address() + TOUCHES_MOST * 4; }
 
-    CPU* cpu_;
     u32 vehicle_;
     StackRoom room_;
     u32 count_;
@@ -92,7 +91,7 @@ bool is_loose(CPU* c, u32 the_vehicle, u32 the_crate) {
 
 void throw_aside(CPU* c, u32 the_vehicle, const Touch& touch) {
     const Vector from = vector_at(the_vehicle + vehicle::POSITION);
-    const u32 away = call_game(c, ROUTINE_ANGLE_OF, (u32)(body::x(touch.its_part) - from.x), (u32)(body::z(touch.its_part) - from.z));
+    const u32 away = maths::angle_of(body::x(touch.its_part) - from.x, body::z(touch.its_part) - from.z);
     const s32 pace = (s16)vehicle::pace(the_vehicle);
     call_method(c, touch.thing, THROW, away & 0xFFFF, (u16)pace, (u32)(s16)(-2 * pace));
 }
@@ -261,7 +260,7 @@ void meet_the_heavy(CPU* c, u32 the_vehicle) {
 // GAME 800F9F00 (STAY_OFF_THINGS): a vehicle against all it has run into in this step. in: the vehicle
 void stay_off_things(CPU* c) {
     const u32 the_vehicle = c->r[4], angles = the_vehicle + vehicle::ANGLES;
-    const s32 looks_at = (s16)call_game(c, ROUTINE_ANGLE_OF, (u32)vehicle::turn(the_vehicle, 6), (u32)vehicle::turn(the_vehicle, 8));
+    const s32 looks_at = (s16)maths::angle_of(vehicle::turn(the_vehicle, 6), vehicle::turn(the_vehicle, 8));
     write_vector(angles, {0, -looks_at, 0});     // its body stands upright, however it leans
     call_game(c, ROUTINE_BODY_TURNS, the_vehicle, angles);
     call_game(c, ROUTINE_SET_TOUCHED, the_vehicle, 0);

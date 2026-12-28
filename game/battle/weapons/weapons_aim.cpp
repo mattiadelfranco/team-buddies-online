@@ -28,12 +28,12 @@ constexpr u32 PLACE_BYTES = 8;                    // three numbers and two bytes
 constexpr u32 GREY = 0x808080;
 constexpr u32 SPARK_LOOK = 89;                    // the look after it is a second one
 
-s32 chance(CPU* c, u32 most) { return (s32)(random_number(c) & most); }   // `most` is a power of two less one
+s32 chance(u32 most) { return (s32)(random_number() & most); }   // `most` is a power of two less one
 
 // a way with something added to it by chance: to one side, upwards and ahead
-Vector scattered(CPU* c, const Vector& way) {
+Vector scattered(const Vector& way) {
     constexpr u32 MOST = 31;
-    const s32 aside = chance(c, MOST), up = chance(c, MOST), ahead = chance(c, MOST);
+    const s32 aside = chance(MOST), up = chance(MOST), ahead = chance(MOST);
     return {way.x + aside, way.y - up, way.z + ahead};
 }
 
@@ -44,7 +44,7 @@ u32 show_spark(CPU* c, u32 place_at, const Vector& way) {
     write_vector(room.address(), way);
     mem_write16(room.address() + 6, 0);
     const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-    const u32 size = SMALLEST + (u32)chance(c, MOST_MORE);
+    const u32 size = SMALLEST + (u32)chance(MOST_MORE);
     const u32 spark = call_game(c, ROUTINE_MAKE_SPARK, effect, place_at, room.address(), size);
     if (spark) seen_effect::primitive.set(spark, (u8)(seen_effect::primitive(spark) & ~seen_effect::SEE_THROUGH));
     return spark;
@@ -101,7 +101,7 @@ void pull_in(CPU* c) {
     }
     call_game(c, ROUTINE_SUCKED_IN, the_weapon);
     stop_sound(the_weapon);
-    play_sound(c, sounds::LOADING, the_weapon);
+    play_sound(sounds::LOADING, the_weapon);
     mem_write32(MESSAGE, mem_read32(mem_read32(TEXTS) + TEXT_SUCKED));
     call_game(c, ROUTINE_HEAL, weapon::owner(the_weapon), LIFE_BACK);
     weapon::pause.set(the_weapon, STEPS_OF_REST);
@@ -115,9 +115,9 @@ void show_sucked_in(CPU* c) {
     const Vector way = turned(unit::turned, weapon::owner(c->r[4]), vector_at(FROM_BOSS), {0, 0, 0});
     for (u32 picture = 0; picture < PICTURES; picture++) {
         for (u32 i = 0; i < SPARKS; i++) {
-            const u32 spark = show_spark(c, BOSS_PICTURES_AT + picture * position::SIZE, scattered(c, way));
+            const u32 spark = show_spark(c, BOSS_PICTURES_AT + picture * position::SIZE, scattered(way));
             if (!spark) continue;
-            seen_effect::look.set(spark, (u8)(SPARK_LOOK + chance(c, 1)));
+            seen_effect::look.set(spark, (u8)(SPARK_LOOK + chance(1)));
             seen_effect::colour.set(spark, GREY);
         }
     }
@@ -130,15 +130,15 @@ void show_ready(CPU* c) {
     constexpr u32 SPARKS = 4, ANY_ANGLE = 4095;
     const u32 the_weapon = c->r[4];
     const Vector muzzle = get(weapon::muzzle, the_weapon);
-    const bool now = random_number(c) & SPARKS;      // every second time
+    const bool now = random_number() & SPARKS;      // every second time
     const Vector way = turned(unit::turned, weapon::owner(the_weapon), vector_at(TO_BOSS), {0, 0, 0});
     if (!now) return;
     for (u32 i = 0; i < SPARKS; i++) {
-        const s32 angle = chance(c, ANY_ANGLE), up = chance(c, ANY_ANGLE) * RADIUS >> 12;
+        const s32 angle = chance(ANY_ANGLE), up = chance(ANY_ANGLE) * RADIUS >> 12;
         const StackRoom room(c, PLACE_BYTES);
         write_vector(room.address(), {muzzle.x + (RADIUS * sine(angle) >> 12), muzzle.y - up, muzzle.z + (RADIUS * cosine(angle) >> 12)});
         mem_write16(room.address() + 6, 0);
-        const u32 spark = show_spark(c, room.address(), scattered(c, way));
+        const u32 spark = show_spark(c, room.address(), scattered(way));
         if (!spark) continue;
         seen_effect::look.set(spark, SPARK_LOOK);
         seen_effect::colour.set(spark, GREY);

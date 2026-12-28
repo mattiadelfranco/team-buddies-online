@@ -6,10 +6,12 @@
 // moves, swings, burns or is hurt is in a chain and gets a step. Broken, it stays as a wreck if its model has a second mesh,
 // or it is gone.
 #pragma once
+#include "game/battle/maths/calculations.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/physics.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
@@ -17,11 +19,11 @@
 
 namespace scenery_ours {
 
+using maths::random_number;
+using maths::Vector;
 using shots::clear_flag;
 using shots::copy_place;
-using shots::random_number;
 using shots::set_flag;
-using shots::Vector;
 using shots::write_vector;
 
 const u32 FIRST = ra(0x800BD900u);               // -> the first of the scenery; the others follow it
@@ -50,7 +52,6 @@ const u32 ROUTINE_BODY_FOLLOWS = ra(0x80081BE8u);    // (a thing): its body goes
 const u32 ROUTINE_BODY_OFFSET = ra(0x8007E978u);     // (a body, -> the way from the thing's position to its middle)
 const u32 ROUTINE_TURN_BODY = ra(0x80081318u);       // (a body, -> three angles)
 const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u); // (-> three angles, -> the 3 x 3 matrix to make of them)
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);        // (x, z): the angle of that direction
 const u32 ROUTINE_SHOW = ra(0x80084868u);            // (which of the ready-made effects, -> a place, -> its speed or 0)
 const u32 ROUTINE_TOY_OF_ROW = ra(0x8007409Cu);      // (toy::row): the toy
 const u32 ROUTINE_NEW_VEHICLE = ra(0x800F23F4u);     // (its number, -> a place): a vehicle that stands there

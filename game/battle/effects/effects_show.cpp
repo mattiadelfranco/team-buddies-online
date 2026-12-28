@@ -51,22 +51,22 @@ void show_mark(CPU* c, u32 at) {
 
 // What comes out of a pile that opens stands on a grid, half a square from one to the next, and flies away from the middle
 constexpr s32 GRID = 128;
-s32 flies_aside(CPU* c, s32 distance) { return distance / 8 + (s32)(random_number(c) & 31) - 15; }
-Vector flies_from(CPU* c, u32 middle_at, u32 at) {
+s32 flies_aside(s32 distance) { return distance / 8 + (s32)(random_number() & 31) - 15; }
+Vector flies_from(u32 middle_at, u32 at) {
     const Vector middle = vector_at(middle_at), place = vector_at(at);
-    const s32 x = flies_aside(c, place.x - middle.x);
-    const s32 y = (place.y - middle.y) / 8 - ((s32)(random_number(c) & 15) + 15);
-    const s32 z = flies_aside(c, place.z - middle.z);
+    const s32 x = flies_aside(place.x - middle.x);
+    const s32 y = (place.y - middle.y) / 8 - ((s32)(random_number() & 15) + 15);
+    const s32 z = flies_aside(place.z - middle.z);
     return {x, y, z};
 }
 
 enum PileColour { RED, BLUE, OTHER };
 
-void colour_piece(CPU* c, u32 spark, PileColour pile) {
+void colour_piece(u32 spark, PileColour pile) {
     constexpr u8 PIECE_PICTURE = 5;
     constexpr u32 YELLOW_ONE = 0x00FFFF, RED_ONE = 0x0000FF, BLUE_ONE = 0xFF0000, GREY_ONE = 0xA0A0A0;
     seen_effect::look.set(spark, PIECE_PICTURE);
-    if (random_number(c) & 1) seen_effect::colour.set(spark, YELLOW_ONE);
+    if (random_number() & 1) seen_effect::colour.set(spark, YELLOW_ONE);
     else if (pile == RED) seen_effect::colour.set(spark, RED_ONE);
     else if (pile == BLUE) seen_effect::colour.set(spark, BLUE_ONE);
     else {
@@ -93,10 +93,10 @@ void show_pile(CPU* c, u32 at, u32 half_at, PileColour pile) {
                 const bool outside = x == low.x || x == high.x || y == low.y || z == low.z || z == high.z;
                 if (!(--left & 1) || !outside) continue;
                 put_place(point_at, {x, y, z});
-                const Vector speed = flies_from(c, at, point_at);
-                const u32 effect = take_effect(c), size = (random_number(c) & 7) * 16 + 150;
+                const Vector speed = flies_from(at, point_at);
+                const u32 effect = take_effect(c), size = (random_number() & 7) * 16 + 150;
                 const u32 spark = make_spark_at(c, effect, point_at, speed, size);
-                if (spark) colour_piece(c, spark, pile);
+                if (spark) colour_piece(spark, pile);
             }
 }
 
@@ -119,7 +119,7 @@ void show_crate(CPU* c, u32 at, u32 other_colour) {
                 put_place(point_at, {x, y, z});
                 const CloudLook look = {NARROW_FOUNTAIN, yellow ? 120 : 80, STAR, colour, sixteenth(colour)};
                 const u32 cloud = make_cloud_at(take_effect(c), point_at, 0, look);
-                if (cloud) write_vector(seen_effect::speed.at(cloud, 0), flies_from(c, at, point_at));
+                if (cloud) write_vector(seen_effect::speed.at(cloud, 0), flies_from(at, point_at));
             }
 }
 
@@ -131,7 +131,7 @@ void show_feathers(CPU* c, u32 at, u32 direction_at) {
     copy_place(room.address(), at);
     for (const Vector& aside : ASIDE) {
         write_vector(room.address(), sum(vector_at(at), aside));
-        const u32 effect = take_effect(c), size = (random_number(c) & 127) + 100;
+        const u32 effect = take_effect(c), size = (random_number() & 127) + 100;
         make_feather_at(c, effect, room.address(), direction, size);
     }
 }
@@ -254,7 +254,7 @@ void show_end(CPU* c) {
     case 83: return show_growing_flash(c, the_shot);
     }
     if (shot_type::flags(type) & shot_type::MAKES_CRATER)
-        make_mark_at(c, take_small_effect(c), shot::place.at(the_shot, 0), size, 0);
+        make_mark_at(take_small_effect(c), shot::place.at(the_shot, 0), size, 0);
 }
 
 // ENG 80085BF4: the two puffs that a shot of some types leaves behind in each step.

@@ -44,8 +44,8 @@ inline Parts parts_of(u32 drawn) {
 inline u32 part_at(const Parts& parts, u32 number) { return parts.first + number * mesh_part::SIZE; }
 
 // ---- its sounds. Each weapon has a few of its own; they are heard from where its owner is
-inline u32 play_sound(CPU* c, u32 which, u32 the_weapon) {
-    return sounds::play_of_weapon(c, which, weapon::owner(the_weapon) + unit::POSITION, number_of(the_weapon));
+inline u32 play_sound(u32 which, u32 the_weapon) {
+    return sounds::play_of_weapon(which, weapon::owner(the_weapon) + unit::POSITION, number_of(the_weapon));
 }
 // The one that goes on is over. The weapon still names it: whoever asks for this says what comes in its place
 inline void stop_sound(u32 the_weapon) {

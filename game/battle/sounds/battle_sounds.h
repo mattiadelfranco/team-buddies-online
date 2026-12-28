@@ -20,7 +20,7 @@ u32 play_of_vehicle(u32 which, u32 position, s32 loudness = LOUDEST);
 
 // One of the few sounds a weapon has of its own; not every weapon has them all
 enum WeaponSound : u32 { SHOT = 0, LOADING = 1, HIT = 2, BURST = 4 };
-u32 play_of_weapon(CPU* c, u32 which, u32 position, u32 weapon_number, s32 loudness = LOUDEST);
+u32 play_of_weapon(u32 which, u32 position, u32 weapon_number, s32 loudness = LOUDEST);
 
 // Something a unit says, in the voice of its people or of its type. Each voice has a pause of its own, longer or shorter by
 // chance, in which no one says the same again

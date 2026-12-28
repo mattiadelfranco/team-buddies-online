@@ -147,7 +147,7 @@ void sound_of_hit(CPU* c, u32 the_vehicle) {
     call_game(c, ROUTINE_SHOOT, the_vehicle);
     sounds::play_of_vehicle(THUD, place);
     const u32 number = weapon::number(weapon::type(vehicle::weapon(the_vehicle)));
-    sounds::play_of_weapon(c, sounds::HIT, place, number);
+    sounds::play_of_weapon(sounds::HIT, place, number);
 }
 
 }  // namespace

@@ -4,6 +4,7 @@
 // included: online play and the recorded results depend on every number.
 #include "game/battle/sounds/battle_sounds.h"
 #include "shots.h"
+#include "game/battle/maths/calculations.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
 #include <cstdlib>
@@ -22,11 +23,6 @@ constexpr s32 STRONGEST_PUSH = 7 * ONE;
 
 constexpr u32 FRAME = 96;                  // stack left between ours and a routine of the game's that we call: SCRATCH and
 constexpr u32 STACKED_ARGUMENTS = 16;      // from here up the arguments after the fourth
-
-// angle between the sides z and x of a right triangle, -2048 to 2048 (the console's library)
-s32 angle_of(CPU* c, s32 z, s32 x) {
-    return (s32)call_game(c, ra(0x80022E5Cu), (u32)z, (u32)x);
-}
 
 bool is_zero(const Vector& v) {
     return !v.x && !v.y && !v.z;
@@ -105,14 +101,11 @@ Vector square(const Vector& a, const Vector& b) {
 
 // The game has no square root for this: it takes the angle on the ground, then the angle from straight down, and builds
 // the direction from their sines. The result is a few units off, and straight up or down is 4095 and not 4096.
-void write_direction(CPU* c, const Vector& v, u32 to) {
-    if (is_zero(v)) return;
-    if (!v.x && !v.z) {
-        write_vector(to, {0, v.y < 0 ? -(ONE - 1) : ONE - 1, 0});
-        return;
-    }
+Vector direction_of(const Vector& v) {
+    if (is_zero(v)) return v;
+    if (!v.x && !v.z) return {0, v.y < 0 ? -(ONE - 1) : ONE - 1, 0};
     s32 around;
-    if (v.x) around = angle_of(c, v.z, v.x);
+    if (v.x) around = maths::angle_of(v.z, v.x);
     else around = v.z > 0 ? QUARTER_TURN : -QUARTER_TURN;
     const s32 around_sine = sine(around);
     const s32 around_cosine = cosine(around);
@@ -121,21 +114,16 @@ void write_direction(CPU* c, const Vector& v, u32 to) {
     const s32 side = v.x ? abs(v.x) : abs(v.z);
     const s32 side_share = v.x ? around_cosine : around_sine;
     const s32 height = (abs(v.y * side_share) >> 12) & 0xFFFF;
-    s32 tilt = abs(angle_of(c, side, height));
+    s32 tilt = abs(maths::angle_of(side, height));
     if (v.y < 0) tilt = HALF_TURN - tilt;
 
     const s32 on_the_ground = sine(tilt);
-    write_vector(to, {around_cosine * on_the_ground >> 12, cosine(tilt), around_sine * on_the_ground >> 12});
+    return {around_cosine * on_the_ground >> 12, cosine(tilt), around_sine * on_the_ground >> 12};
 }
 
-Vector direction_of(CPU* c, const Vector& v) {
-    if (is_zero(v)) return v;
-    const u32 written_at = c->r[29] - SCRATCH;
-    write_direction(c, v, written_at);
-    return vector_at(written_at);
+void write_direction(const Vector& v, u32 to) {
+    if (!is_zero(v)) write_vector(to, direction_of(v));
 }
-
-u32 random_number(CPU* c) { return call_game(c, ra(0x800209DCu)); }
 
 void show_flame(CPU* c, u32 at, u32 look, u32 size, u32 colour, u32 end_mask) {
     constexpr u32 UNKNOWN_3 = 3;
@@ -143,8 +131,8 @@ void show_flame(CPU* c, u32 at, u32 look, u32 size, u32 colour, u32 end_mask) {
     call_game(c, ra(0x80086228u), {effect, at, 0, look, size, UNKNOWN_3, colour, colour >> 2 & end_mask});
 }
 
-void play_sound(CPU* c, u32 which, u32 the_shot) {
-    sounds::play_of_weapon(c, which, shot::place.at(the_shot, 0), shot::weapon(the_shot));
+void play_sound(u32 which, u32 the_shot) {
+    sounds::play_of_weapon(which, shot::place.at(the_shot, 0), shot::weapon(the_shot));
 }
 
 u32 call_game(CPU* c, u32 routine, u32 a0, u32 a1, u32 a2, u32 a3) {
@@ -226,14 +214,14 @@ void lose_speed(CPU* c) {
 void direction(CPU* c) {
     const Vector v = from_registers(c->r[5], c->r[6]);
     const u32 to = c->r[7];
-    write_direction(c, v, to);
+    write_direction(v, to);
 }
 
 // GAME 8010A1D4: a shot's heading becomes the direction it moves in.
 // in: the shot
 void follow_velocity(CPU* c) {
     const u32 the_shot = c->r[4];
-    write_direction(c, get(shot::velocity, the_shot), shot::heading.at(the_shot, 0));
+    write_direction(get(shot::velocity, the_shot), shot::heading.at(the_shot, 0));
 }
 
 // GAME 80109CC0: a step of the air's drag on a shot. One that the air has stopped no longer pushes itself: it falls.
@@ -248,7 +236,7 @@ void slow_by_drag(CPU* c) {
     const s32 climb_before = get(shot::velocity, the_shot).y;
     set(shot::velocity, the_shot, scaled(get(shot::velocity, the_shot), ONE - drag));
     const Vector velocity = get(shot::velocity, the_shot);
-    write_direction(c, velocity, shot::heading.at(the_shot, 0));
+    write_direction(velocity, shot::heading.at(the_shot, 0));
 
     const s32 speed = along(velocity, get(shot::heading, the_shot));
     const bool top_of_its_climb = climb_before < 0 && velocity.y == 0;
@@ -285,7 +273,7 @@ void angles_to_look_along(CPU* c) {
         return;
     }
     s32 around;
-    if (v.x) around = angle_of(c, v.z, v.x) & (s32)ANGLE_MASK;
+    if (v.x) around = maths::angle_of(v.z, v.x) & (s32)ANGLE_MASK;
     else around = v.z > 0 ? QUARTER_TURN : 3 * QUARTER_TURN;
 
     // the tilt is seen from the longer side of the ground
@@ -294,7 +282,7 @@ void angles_to_look_along(CPU* c) {
     const s32 side_share = longer_along_x ? cosine(around) : sine(around);
     const s32 height = abs(v.y * side_share >> 12);
     const s32 half_turn_mask = HALF_TURN - 1;
-    s32 tilt = angle_of(c, side, height) & half_turn_mask;
+    s32 tilt = maths::angle_of(side, height) & half_turn_mask;
     if (v.y < 0 && tilt < QUARTER_TURN) tilt = (HALF_TURN - tilt) & half_turn_mask;
 
     mem_write16(to, (u16)tilt);
@@ -322,7 +310,7 @@ u32 square_to_both(CPU* c) {
     const u32 to = c->r[7];
     const Vector result = square(a, b);
     write_vector(to, result);
-    return (u32)along(result, direction_of(c, result));
+    return (u32)along(result, direction_of(result));
 }
 
 // GAME 8010C12C: a shot is sent off.
@@ -352,7 +340,7 @@ void add_push(CPU* c) {
         const Vector there = vector_at(hit_place);
         const Vector here = get(shot::place, the_shot);
         const Vector to_it = {apart(there.x, here.x), apart(there.y, here.y), apart(there.z, here.z)};
-        if (!is_zero(to_it)) way = direction_of(c, to_it);
+        if (!is_zero(to_it)) way = direction_of(to_it);
     }
     const Vector push = scaled(way, std::min<s32>(shot_type::push(type), STRONGEST_PUSH));
     const Vector before = vector_at(push_at);

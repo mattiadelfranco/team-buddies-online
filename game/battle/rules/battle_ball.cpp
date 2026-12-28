@@ -2,12 +2,12 @@
 // brings it into another team's goal gets points, and some seconds after its fuse has burnt down the next one comes. In the
 // game's memory it is one of the special crates; one of the missions has such crates too, from its script.
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
 
 namespace {
 
-const u32 ROUTINE_RANDOM = ra(0x800209DCu);
 const u32 ROUTINE_TAKE_PLACE = ra(0x800EA940u);      // () -> the record of a special crate that was free
 const u32 ROUTINE_BEGIN_BALL = ra(0x800EA6ACu);      // (that record, 1: it is one of the list) -> it, high over the middle
 const u32 ROUTINE_STEP_BALL = ra(0x800EAEA8u);       // (it) -> 0: it is over
@@ -49,8 +49,8 @@ void place_ball(CPU* c, u32 ball) {
     constexpr u32 NEAREST = 1024;                    // * 3 / 8: from 384 to 1919 away
     constexpr s16 HEIGHT = 1024;
     const u32 place = ball + crate::POSITION;
-    const Flat direction = direction_at(call_game(c, ROUTINE_RANDOM));
-    const s32 distance = (s32)(((call_game(c, ROUTINE_RANDOM) & ANGLE_MASK) + NEAREST) * 3 / 8);
+    const Flat direction = direction_at(maths::random_number());
+    const s32 distance = (s32)(((maths::random_number() & ANGLE_MASK) + NEAREST) * 3 / 8);
     crate::x.set(ball, (s16)(crate::x(ball) + (product(direction.x, distance) >> 12)));
     crate::z.set(ball, (s16)(crate::z(ball) + (product(direction.z, distance) >> 12)));
     crate::y.set(ball, (s16)(call_game(c, ROUTINE_GROUND_HEIGHT, place) - HEIGHT));
