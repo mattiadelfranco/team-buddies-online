@@ -1853,10 +1853,9 @@ bool host_session(int port, int forced_delay, u64 disc) {
         if (!lobby_wait(10)) { bye_all(); return false; }
     }
     // a room made through the server: if the host chose it (MatchRules.referee, online_referee in the ini; on by
-    // default) the server is asked to
-    // be the input referee (for 1.2 s with all that it is to do, then for 0.6 s without, for an older server; one without a
-    // referee does not answer: the lockstep as before). It is asked often: on a line that loses packets a server that could do
-    // it all would else be taken for an older one.
+    // default) the server is asked to be the input referee: for 1.2 s with all that it is to do, then for 0.6 s without, for an
+    // older server; one without a referee does not answer: the lockstep as before. It is asked often: on a line that loses
+    // packets a server that can do it all would else be taken for an older one.
     // TB_NET_REF=1 / 0 (tests): always / never asked
     const char* ref_env = getenv("TB_NET_REF");
     bool ref_on;
