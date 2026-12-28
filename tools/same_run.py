@@ -39,9 +39,11 @@ MAGIC = b"TBBENCH1"
 # The seed of the random numbers lies among the libraries' words and is the rules': it is compared.
 # 80043D04 is where a routine of SYS keeps a stack pointer: a routine of ours has no frame on the game's stack, so the
 # ones it calls stand higher on it than under the game's own.
+# 800BD8D4 is the vblank at which the music of a battle began again.
 RANDOM_SEED = 0x80013EE0
 SKIP = [(0x80010000, RANDOM_SEED), (RANDOM_SEED + 4, 0x80038F80), (0x80043D04, 0x80043D08), (0x80043D0C, 0x80043D10),
-        (0x80048A4C, 0x80048A54), (0x80048A80, 0x80048A84), (0x80049050, 0x80049084), (0x8004D950, 0x8004D954)]
+        (0x80048A4C, 0x80048A54), (0x80048A80, 0x80048A84), (0x80049050, 0x80049084), (0x8004D950, 0x8004D954),
+        (0x800BD8D4, 0x800BD8D8)]
 DEAD_STACK = 0x10000  # runtime/bench.cpp: so much under the stack pointer is no one's
 INI = ["renderer = software", "resolution_scale = 1", "anti_aliasing = off", "aspect = 4:3", "hd_graphics = false",
        "language = english", "window_width = 640", "window_height = 480", "frame_rate = original"]
