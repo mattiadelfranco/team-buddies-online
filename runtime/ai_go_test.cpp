@@ -1,6 +1,7 @@
 // ai_go_test.cpp - test harness: the cases on which the routines of ai_go.cpp and ai_way.cpp are compared with the game's
 // own (routine_test.h).
 #include "ai_test.h"
+#include <algorithm>
 
 namespace {
 using namespace ai_test;
@@ -30,7 +31,23 @@ void any_aims(RoutineCase& test, u32 of_mind, bool all_there) {
     const u32 buddy = mind::unit(of_mind);
     const u32 its_vehicle = all_there && !vehicles.empty() ? test.pick(vehicles) : one_or_none(test, vehicles);
     const bool a_unit = all_there || test.chance(70) || vehicles.empty();
-    set(test, mind::enemy, of_mind, all_there ? test.pick(units) : one_or_none(test, a_unit ? units : vehicles));
+    u32 enemy = all_there ? test.pick(units) : one_or_none(test, a_unit ? units : vehicles);
+    if (test.chance(20)) enemy = something_there(test);
+    const std::vector<u32> buildings = base_things_in_battle();
+    const bool at_a_building = !buildings.empty() && test.chance(20);   // near it with a short weapon is still inside it
+    if (at_a_building) enemy = test.pick(buildings);
+    set(test, mind::enemy, of_mind, enemy);
+    const u32 LONG_UNSEEN = 200;
+    if (std::find(units.begin(), units.end(), enemy) != units.end() && test.chance(30)) set(test, unit::unseen_steps, enemy, LONG_UNSEEN);
+    const u32 SHORT = at_a_building ? 100 : 600;
+    const u32 in_hand = unit::in_hand(buddy);
+    if (in_hand && (at_a_building || test.chance(30))) set(test, weapon_type::reach, weapon::type(in_hand), test.random(SHORT));
+    const u32 black_crate = test.chance(70) ? any_special_crate(test) : 0;
+    if (black_crate) {
+        const s32 AROUND = 5000;
+        set(test, position::x, black_crate + thing::POSITION, (u32)(unit::x(buddy) + test.random_between(-AROUND, AROUND)));
+        set(test, position::z, black_crate + thing::POSITION, (u32)(unit::z(buddy) + test.random_between(-AROUND, AROUND)));
+    }
     set(test, mind::friend_unit, of_mind, all_there ? test.pick(units) : one_or_none(test, units));
     set(test, mind::vehicle, of_mind, its_vehicle);
     set(test, mind::crate, of_mind, one_or_none(test, crates));
@@ -63,10 +80,13 @@ void now_and_then_stuck(RoutineCase& test, u32 buddy) {
 // The mind's path leads to a place near something
 void any_path(RoutineCase& test, u32 of_goal) {
     const u32 of_mind = goal::mind(of_goal);
-    const u32 near = any_place(test, of_goal, test.pick({300, A_FEW_SQUARES}));
+    const s32 around = test.pick({100, 300, A_FEW_SQUARES});
+    any_place(test, of_goal, around);
     const u32 on_path = of_mind + mind::PATH + position::SIZE * (u32)(mind::path_top(of_mind) > 0 ? mind::path_top(of_mind) : 0);
-    test.set32(on_path, position::first_half(near));
-    test.set32(on_path + 4, position::second_half(near));
+    const u32 near = something_there(test) + thing::POSITION;
+    set(test, position::x, on_path, (u32)(position::x(near) + test.random_between(-around, around)));
+    set(test, position::y, on_path, (u32)position::y(near));
+    set(test, position::z, on_path, (u32)(position::z(near) + test.random_between(-around, around)));
 }
 
 void prepare_to_go(RoutineCase& test, u32 number, bool all_there) {
@@ -115,6 +135,24 @@ void memory_order_and_mind(RoutineCase& test) {
 }
 
 // ------------------------------------------------------------------ the way
+// The unit on one side of some scenery, or in it, and the place on the other
+void with_scenery_between(RoutineCase& test, u32 buddy, u32 place) {
+    const std::vector<u32> scenery = some_scenery(test);
+    if (scenery.empty()) return;
+    const u32 between = test.pick(scenery);
+    const std::vector<u32> routes = routes_in_battle();
+    if (test.chance(50)) set(test, thing::outline, between, routes.empty() ? 0 : test.pick(routes));
+    const u32 middle = between + thing::POSITION, here = buddy + unit::POSITION;
+    const s32 FARTHEST = 2500;
+    const s32 across = test.random_between(-FARTHEST, FARTHEST), along = test.random_between(-FARTHEST, FARTHEST);
+    const s32 part = test.pick({1, 2, 20});
+    set(test, position::x, here, (u32)(position::x(middle) - across / part));
+    set(test, position::y, here, (u32)position::y(middle));
+    set(test, position::z, here, (u32)(position::z(middle) - along / part));
+    set(test, position::x, place, (u32)(position::x(middle) + across));
+    set(test, position::z, place, (u32)(position::z(middle) + along));
+}
+
 // a goal, its unit, from where, to where
 u32 goal_unit_and_two_places(RoutineCase& test) {
     const u32 one = goal_to_go_somewhere(test);
@@ -122,8 +160,9 @@ u32 goal_unit_and_two_places(RoutineCase& test) {
     const u32 buddy = mind::unit(goal::mind(one));
     now_and_then_stuck(test, buddy);
     test.argument(1, buddy);
-    test.argument(2, (test.chance(70) ? buddy : test.pick(things_in_battle())) + thing::POSITION);
+    test.argument(2, (test.chance(70) ? buddy : something_there(test)) + thing::POSITION);
     test.argument(3, any_place(test, one, test.pick({300, A_FEW_SQUARES, ACROSS_THE_MAP})));
+    if (test.chance(40)) with_scenery_between(test, buddy, goal::mind(one) + mind::POINT);
     return one;
 }
 
@@ -134,7 +173,7 @@ void goal_and_two_sides(RoutineCase& test) {
     const u32 one = goal_unit_and_two_places(test);
     if (test.skipped()) return;
     const u32 right = goal::mind(one) + mind::PATH + position::SIZE, chosen = right + position::SIZE;
-    const u32 near = test.pick(things_in_battle()) + thing::POSITION;
+    const u32 near = something_there(test) + thing::POSITION;
     set(test, position::x, right, position::x(near) + (u32)test.random_between(-A_FEW_SQUARES, A_FEW_SQUARES));
     set(test, position::y, right, (u32)position::y(near));
     set(test, position::z, right, position::z(near) + (u32)test.random_between(-A_FEW_SQUARES, A_FEW_SQUARES));
@@ -147,7 +186,7 @@ void goal_thing_and_direction(RoutineCase& test) {
     const s32 ONE = 4096;
     const u32 one = goal_to_go_somewhere(test);
     if (test.skipped()) return;
-    const u32 what = test.pick(things_in_battle());
+    const u32 what = something_there(test);
     const u32 left = goal::mind(one) + mind::PATH, right = left + position::SIZE, direction = right + position::SIZE;
     const u32 its_shape = what + thing::BODY + body::shape.offset;
     if (test.chance(60)) test.set32(its_shape, test.pick({body::BALL, body::PILLAR, body::BOX, 2u, body::NONE, ~0u}));
