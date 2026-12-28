@@ -3,7 +3,7 @@
 #define SHOT(address, mine) {"GAME", address, "if (ours_run(c, OURS_SHOTS, " #address ", shots::" #mine ")) return;"}
     // how a shot moves (shots_motion.cpp)
     SHOT(0x80108500u, damage),
-    SHOT(0x80108BE8u, grow_when_clear),
+    SHOT(0x80108BE8u, burn_fuse),
     SHOT(0x80109938u, direction),
     SHOT(0x80109CC0u, slow_by_drag),
     SHOT(0x8010A050u, gain_speed),
@@ -15,4 +15,23 @@
     SHOT(0x8010AB3Cu, square_to_both),
     SHOT(0x8010C12Cu, send_off),
     SHOT(0x8010C194u, add_push),
+    // how a shot begins and ends (shots_life.cpp)
+    SHOT(0x80106E34u, take_place),
+    SHOT(0x80106EA0u, make_and_launch),
+    SHOT(0x80106F58u, step_all),
+    SHOT(0x80107024u, give_place_back),
+    SHOT(0x8010779Cu, make),
+    SHOT(0x801077FCu, make_unused),
+    SHOT(0x80107868u, end),
+    SHOT(0x80107988u, launch),
+    SHOT(0x80109C40u, forget),
+    SHOT(0x8010A030u, leave_battle),
+    SHOT(0x8010D230u, end_blow),
+    SHOT(0x8010D284u, make_blow),
+    SHOT(0x8010DC90u, end_second_blow),
+    SHOT(0x8010DCE4u, make_second_blow),
+    SHOT(0x8010DD20u, end_third_blow),
+    SHOT(0x8010DD74u, make_third_blow),
+    SHOT(0x8010DF10u, end_blast),
+    SHOT(0x8010DF64u, make_blast),
 #undef SHOT

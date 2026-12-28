@@ -17,7 +17,7 @@ constexpr u32 ANGLE_MASK = 4095;           // an angle within the full turn
 
 constexpr s32 SLOWEST = 64;                // a shot that slows down keeps this speed
 constexpr s32 SPENT = 10;                  // at this speed the air has stopped a shot
-constexpr u32 SMALLEST_REACH = 64;         // no sphere is smaller once a shot has its own size
+constexpr u32 SMALLEST_REACH = 64;         // no explosion is smaller
 constexpr u32 WIDE_REACH = 256;            // beyond it a shot is an explosion: it throws things away from itself
 constexpr s32 STRONGEST_PUSH = 7 * ONE;
 
@@ -81,9 +81,9 @@ void write_direction(CPU* c, const Vector& v, u32 to) {
     write_vector(to, {around_cosine * on_the_ground >> 12, cosine(tilt), around_sine * on_the_ground >> 12});
 }
 
-// a shot with a fuse that is still burning
-bool fuse_burns(u32 the_shot) {
-    return (shot::state(the_shot) & shot::HAS_FUSE) && shot::fuse(the_shot) > 0;
+// a shot of a limited range that has some of it left
+bool in_range(u32 the_shot) {
+    return (shot::state(the_shot) & shot::HAS_RANGE) && shot::range_left(the_shot) > 0;
 }
 
 // the shot goes on in its direction at this speed
@@ -123,6 +123,12 @@ u32 call_game(CPU* c, u32 routine, u32 a0, u32 a1, u32 a2, u32 a3) {
     return result;
 }
 
+u32 call_method(CPU* c, u32 routines, Method method, u32 record, u32 a1, u32 a2) {
+    const u32 entry = routines + method * 8;
+    const s32 added = (s16)mem_read16(entry);
+    return call_game(c, mem_read32(entry + 4), record + added, a1, a2);
+}
+
 // GAME 80108500: the damage a shot does. An upgraded weapon's does half as much again.
 // in: the shot. out: the damage, 0 to 255
 u32 damage(CPU* c) {
@@ -132,31 +138,31 @@ u32 damage(CPU* c) {
     return (usual + usual / 2) & 0xFF;
 }
 
-// GAME 80108BE8: one step less for a shot to fly with a small sphere. A shot starts small so that it does not hit who
-// fired it; when the steps are over it takes its type's size.
-// in: the shot. out: 1 while it stays small, 0 when it has grown
-u32 grow_when_clear(CPU* c) {
+// GAME 80108BE8: a step of a burning fuse. When it is over the shot takes the size of its explosion, and its own step
+// (80107B3C) ends it there.
+// in: the shot. out: 1 while the fuse burns, 0 when it is over
+u32 burn_fuse(CPU* c) {
     const u32 the_shot = c->r[4];
-    shot::small_steps.set(the_shot, (s16)(shot::small_steps(the_shot) - 1));
-    if (shot::small_steps(the_shot) > 0) return 1;
+    shot::fuse_left.set(the_shot, (s16)(shot::fuse_left(the_shot) - 1));
+    if (shot::fuse_left(the_shot) > 0) return 1;
     const u32 reach = std::max<u32>(shot_type::reach(shot::type(the_shot)), SMALLEST_REACH);
     shot::reach.set(the_shot, (u16)reach);
     shot::reach_squared.set(the_shot, reach * reach);
-    shot::small_steps.set(the_shot, 0);
+    shot::fuse_left.set(the_shot, 0);
     return 0;
 }
 
-// GAME 8010A050: the speed a shot gains in a step, up to its type's top speed. One whose fuse is out gains no more, nor
+// GAME 8010A050: the speed a shot gains in a step, up to its type's top speed. One at the end of its range gains no more, nor
 // does one that falls, unless it is of a kind that pushes itself.
 // in: the shot
 void gain_speed(CPU* c) {
     const u32 the_shot = c->r[4];
     const u32 type = shot::type(the_shot);
     const u32 kind = shot_type::kind(type);
-    const bool fuse_is_out = (shot::state(the_shot) & shot::HAS_FUSE) && shot::fuse(the_shot) <= 0;
+    const bool range_is_over = (shot::state(the_shot) & shot::HAS_RANGE) && shot::range_left(the_shot) <= 0;
     const bool falls = shot::body_flags(the_shot) & shot::FALLS;
     const bool pushes_itself = kind == shot_type::FUSED || kind == shot_type::SEEKER;
-    if (fuse_is_out || (falls && !pushes_itself)) return;
+    if (range_is_over || (falls && !pushes_itself)) return;
 
     const s32 speed = shot::speed(the_shot);
     const s32 top_speed = shot_type::top_speed(type);
@@ -194,7 +200,7 @@ void slow_by_drag(CPU* c) {
     const u32 the_shot = c->r[4];
     const u32 type = shot::type(the_shot);
     const s32 drag = shot::drag(the_shot);
-    const bool engine_on = fuse_burns(the_shot) && shot_type::speed_gain(type);
+    const bool engine_on = in_range(the_shot) && shot_type::speed_gain(type);
     if (!drag || engine_on) return;
 
     const s32 climb_before = get(shot::velocity, the_shot).y;
@@ -204,13 +210,13 @@ void slow_by_drag(CPU* c) {
 
     const s32 speed = along(velocity, get(shot::heading, the_shot));
     const bool top_of_its_climb = climb_before < 0 && velocity.y == 0;
-    if (fuse_burns(the_shot) && !top_of_its_climb) {
+    if (in_range(the_shot) && !top_of_its_climb) {
         shot::thrust.set(the_shot, shot_type::top_speed(type));
     } else if (speed > SPENT) {
         shot::thrust.set(the_shot, (u16)speed);
     } else {
         shot::thrust.set(the_shot, 0);
-        shot::fuse.set(the_shot, 0);
+        shot::range_left.set(the_shot, 0);
         set_flag(shot::body_flags, the_shot, shot::FALLS);
     }
     const bool hardly_moves_on = abs(velocity.x) < SPENT && abs(velocity.z) < SPENT;

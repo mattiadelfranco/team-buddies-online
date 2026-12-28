@@ -88,6 +88,15 @@ class SameRun(unittest.TestCase):
                 f.write("TBPADS1\nbattle\n0 0 0 1 0000 80 80 80 80\n")
             self.assertIsNone(same_run.tape_battle(path))
 
+    def test_replayed(self):
+        a = steps([[k] for k in range(20)])
+        b = steps([[k] for k in range(12)] + [[k] for k in range(8, 16)])   # snapshot at 8, back 4 steps later
+        once, twice, from_a, from_b = same_run.replayed(a, b, 8, 4)
+        self.assertEqual((from_a, from_b), (8, 12))
+        self.assertEqual(same_run.compare(once, twice, 5)[:2], (8, None))
+        with self.assertRaises(RuntimeError):
+            same_run.replayed(a, b[:12], 8, 4)
+
     def test_parse_skip(self):
         self.assertEqual(same_run.parse_skip(["80012000-80013000"]), [(0x80012000, 0x80013000)])
 

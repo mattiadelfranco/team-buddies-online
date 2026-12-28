@@ -25,4 +25,14 @@ inline void set_flag(const Field<u32>& flags, u32 record, u32 flag) { flags.set(
 // Calls a routine of the game's own from one of ours and gives back its result. The registers stay as they were.
 u32 call_game(CPU* c, u32 routine, u32 a0 = 0, u32 a1 = 0, u32 a2 = 0, u32 a3 = 0);
 
+// The table of the game's routines that a record's kind has (shot::routines ...): 8 bytes each, what is to be added to the
+// record's address before the call and then the routine. These are the places in it.
+enum Method : u32 { END = 1, LAUNCH = 14, STEP = 15 };
+u32 call_method(CPU* c, u32 routines, Method method, u32 record, u32 a1 = 0, u32 a2 = 0);
+
+// the bit of an end's second argument that says to free the record's place too
+constexpr u32 FREE_ITS_PLACE = 1;
+// what the game itself passes to end a thing for good: that bit, and one that no shot looks at
+constexpr u32 END_FOR_GOOD = 3;
+
 }
