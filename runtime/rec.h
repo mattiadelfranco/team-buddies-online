@@ -545,6 +545,7 @@ REC_API u32 ai_gait_act(CPU* c);
 REC_API u32 ai_flags_act(CPU* c);
 REC_API u32 ai_flags_is_possible(CPU* c);
 REC_API u32 ai_mark_act(CPU* c);
+REC_API void ai_make_whole(CPU* c);
 REC_API void ai_plane_begin(CPU* c);
 REC_API u32 ai_plane_begin_to_act(CPU* c);
 REC_API u32 ai_plane_act(CPU* c);

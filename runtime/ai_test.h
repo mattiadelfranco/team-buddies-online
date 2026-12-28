@@ -10,6 +10,9 @@ inline constexpr u32 UNITS_OF_GAME = ra(0x80110058u), UNITS_BY_GAME = 16;
 inline constexpr u32 VEHICLES_IN_USE = ra(0x8011736Cu), VEHICLES = ra(0x80117EF4u);   // a list; -> the vehicles
 inline constexpr u32 TEAMS = ra(0x800BAC58u), TEAMS_BY_GAME = 4;
 
+// What s3 holds while a mind carries out an order: an address, any one (TooNear, ai.h)
+inline constexpr u32 NOT_IN_A_VOTE = 0x80000000u;
+
 template <class T> void set(RoutineCase& test, const Field<T>& field, u32 record, u32 value) {
     if constexpr (sizeof(T) == 2) test.set16(record + field.offset, value);
     else test.set32(record + field.offset, value);
