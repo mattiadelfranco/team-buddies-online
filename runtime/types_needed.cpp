@@ -10,6 +10,8 @@
 //
 // Four of the story's missions name vehicles, weapons and shots of their own in these routines of the game. They are not
 // here: the story is played by an engine of its own.
+#include "hangar.h"
+#include "sent_units.h"
 #include "types.h"
 #include <algorithm>
 #include <vector>
@@ -20,6 +22,7 @@ namespace {
 const u32 MATCH_SETUP = ra(0x8004B394u);
 const u32 UNIT_TYPES = ra(0x80119B00u);            // -> the type of each kind of unit (unit_type)
 const u32 TOYS = ra(0x80117E94u);                  // -> each toy the battle's crates can give, 0 none
+constexpr u32 KINDS_OF_UNIT = 62;
 constexpr u32 GAME_TOYS = 18;                      // and there may be more: battle_toys.cpp
 const u32 PLACED_VEHICLES = ra(0x800BB408u);       // how many the level has placed, u16
 const u32 PLACED_VEHICLES_AT = ra(0x800BB410u);    // -> them (placed_vehicle_row)
@@ -78,6 +81,13 @@ template <class Look> void each_placed_vehicle(Look look) {
     for (u32 i = 0; i < count; i++) look((u32)placed_vehicle_row::number(first + i * placed_vehicle_row::SIZE));
 }
 
+// Every type of unit the battle has got ready: also what its rules send and what a hangar makes, which no crate and no
+// place of the level names
+template <class Look> void each_ready_unit(Look look) {
+    for (u32 unit = 0; unit < KINDS_OF_UNIT; unit++)
+        if (const u32 type = mem_read32(UNIT_TYPES + 4 * unit)) look(type);
+}
+
 void add_guns(Needed& weapons, u32 vehicle) {
     const u32 type = vehicle_type_of(vehicle);
     weapons.add_once(vehicle_type::third_weapon(type));
@@ -95,6 +105,9 @@ Needed vehicles_needed() {
     std::vector<u32> placed;
     each_placed_vehicle([&](u32 number) { placed.push_back(number); });
     for (auto number = placed.rbegin(); number != placed.rend(); ++number) vehicles.add_once((s32)*number);
+    for (const u32 number : vehicles_brought_by_rules()) vehicles.add_once((s32)number);
+    for (const u32 number : vehicles_of_hangar()) vehicles.add_once((s32)number);
+    each_ready_unit([&](u32 type) { vehicles.add_once(unit_type::own_vehicle(type)); });
     return vehicles;
 }
 
@@ -113,6 +126,8 @@ Needed weapons_needed(CPU* c) {
     each_placed_vehicle([&](u32 number) { add_guns(weapons, number); });
     const u32 units = call_game(c, ROUTINE_LEVEL_PART, LEVEL_UNITS), first = units + placed_units::FIRST;
     for (u32 i = 0; i < placed_units::units(units); i++) add_own_weapon(weapons, placed_unit::type(first + i * placed_unit::SIZE));
+    for (const u32 number : vehicles_needed()) add_guns(weapons, number);
+    each_ready_unit([&](u32 type) { weapons.add_once(unit_type::own_weapon(type)); });
     return weapons;
 }
 

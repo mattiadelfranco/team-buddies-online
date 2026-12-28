@@ -9,10 +9,12 @@
 #include "rec.h"
 #include "region.h"
 #include "scene.h"
+#include "scene_check_effects.h"
 #include "scene_buddies.h"
 #include "scene_check_packets.h"
 #include "scene_check_vehicles.h"
 #include "scene_crates.h"
+#include "scene_figures.h"
 #include "scene_pose.h"
 #include "scene_shots.h"
 #include "teams.h"
@@ -49,6 +51,7 @@ struct View {
     std::map<u32, ThingDrawn> things;        // by address
     u32 thing = 0, first_packet = 0;         // the one being written, 0 none, and where its packets begin
     bool has_mesh = false;
+    EffectsWritten effects;
     std::vector<PartDrawn> parts;            // of it, if it is a Buddy
     std::vector<scene::PlacedMesh> meshes;   // what the port draws of it, asked for before the game does
 };
@@ -69,6 +72,7 @@ std::vector<scene::PlacedMesh> meshes_of(u32 kind, u32 one) {
     if (kind == KIND_CRATE) return scene::meshes_of_crate(one);
     if (kind == KIND_TOY) return scene::with_meshes(scene::parts_of_item(one, s_view.scene.camera));
     if (kind == KIND_SHOT) return scene::with_meshes(scene::parts_of_shot(one));
+    if (kind == KIND_UNIT && scene::is_figure(one)) return scene::with_meshes(scene::parts_of_figure(one));
     if (kind == KIND_VEHICLE) return meshes_of_vehicle(one);
     return {};
 }
@@ -173,9 +177,10 @@ Places of_thing(u32 one);
 // The faces the game has written of the thing, and those the port has for it
 void compare_faces() {
     const u32 kind = kind_now();
-    if (kind != KIND_CRATE && kind != KIND_TOY && kind != KIND_SHOT && kind != KIND_VEHICLE) return;
+    const bool is_figure = kind == KIND_UNIT && scene::is_figure(s_view.thing);
+    if (kind != KIND_CRATE && kind != KIND_TOY && kind != KIND_SHOT && kind != KIND_VEHICLE && !is_figure) return;
     if (kind == KIND_TOY && s_view.meshes.empty()) return;   // it is seen as a picture
-    const std::string what = "face of a " + kind_name(kind);
+    const std::string what = is_figure ? "face of a figure of type " + std::to_string(unit_type::number(unit::type(s_view.thing))) : "face of a " + kind_name(kind);
     const FacesCompared faces = compare_packets(s_view.first_packet, next_packet(), s_view.meshes, s_view.scene.camera);
     s_counts[what].times[BOTH] += faces.alike;
     for (const std::string& face : faces.missing) scene_check_count(what, MISSING, face + " of " + of_thing(s_view.thing).text);
@@ -276,6 +281,15 @@ void compare_things() {
     for (const auto& [one, drawn] : left) scene_check_count(kind_name(drawn.kind), MISSING, of_thing(one).text);
 }
 
+void compare_all_effects() {
+    for (const EffectCompared& one : compare_effects(s_view.scene, s_view.effects)) {
+        Places places;                       // one of which no more than the border is seen counts as beyond
+        places.text = one.text;
+        places.add(one.place[0], one.place[1], one.place[2]);
+        scene_check_count(one.what, !one.is_in_scene ? MISSING : one.is_written ? BOTH : places.extra(), places.text);
+    }
+}
+
 } // namespace
 
 // ---------------------------------------------------------------- while the game draws
@@ -292,6 +306,7 @@ void scene_check_view_ends() {
     thing_ends();
     compare_squares();
     compare_things();
+    compare_all_effects();
     s_in_view = false;
 }
 
@@ -306,6 +321,14 @@ void scene_check_object(u32 object) {
     s_view.first_packet = next_packet();
     s_view.has_mesh = false;
     s_view.meshes = object ? meshes_of(kind_now(), object) : std::vector<scene::PlacedMesh>();
+}
+
+void scene_check_effect(u32 record) {
+    if (s_in_view) s_view.effects.begins(record, next_packet());
+}
+
+void scene_check_effect_ends() {
+    if (s_in_view) s_view.effects.ends(next_packet());
 }
 
 void scene_check_mesh(u32 polygons) {

@@ -20,6 +20,7 @@ public:
     List units_anywhere(size_t record) const;   // 8 bytes each: the type, how many
     List units_at_place(size_t record) const;   // 16 bytes each: the type, how many, x, z
     List crates(size_t record) const;           // 16 bytes each: x, z, 0, the toy's pick
+    List vehicles_brought(size_t record) const; // 16 bytes each: the number, how many, x, z
 
 private:
     u32 short_count(size_t at) const;        // a list's length, in a byte or in a word: the highest number means none

@@ -66,10 +66,10 @@ void put_on_ground(CPU* c, u32 place, s16 x, s16 z) {
 // ---------------------------------------------------------------- the sensors
 constexpr u32 WORDS_OF_A_LISTED = 2;                 // a type of unit, a team or a vehicle; an item has one
 
-// The teams it looks for. A group of the level's units has the number after those of the four teams; a team that does not
-// play is left out
+// The teams it looks for, or groups of the level's units, which the script counts from 0 too. A team that does not play is
+// left out
 void read_teams(u32 some_sensor, Reader& script) {
-    constexpr u32 EVERY_TEAM = 0xFFFFFFFF, FIRST_GROUP = 4;
+    constexpr u32 EVERY_TEAM = 0xFFFFFFFF;
     const s32 listed = sensor::teams_listed(some_sensor);
     if ((u32)listed == EVERY_TEAM) return;
     u32 kept = 0;

@@ -9,9 +9,11 @@
 #include <cstring>
 #include <vector>
 #include "game_records.h"
+#include "pad_table.h"
 #include "psx.h"
 #include "rec.h"
 #include "region.h"
+#include "shots.h"
 
 const std::vector<std::pair<int, int>>* pack_big_pad();   // cdrom.cpp: the picked level's crates, null when its pads are the game's
 
@@ -24,7 +26,7 @@ const u32 MORE_PLACES = NEW_PILES + MEGA;
 const u32 BIGGEST_OLD = 10;                              // the place of the toy of 2 x 2 x 2 crates
 const u32 MAX_BUDDIES = 12;                              // the toys of buddies the game's list of what to load has room for
 
-const u32 PADS = ra(0x801166A0u), PAD_COUNT = ra(0x8011669Cu), PAD_BYTES = 328, NO_PAD = 0xFACEFACEu;
+const u32 NO_PAD = 0xFACEFACEu;
 const u32 PAD_X = 184, PAD_Z = 186, PAD_W = 188, PAD_D = 190, PAD_GRID = 192, PAD_OFF = 308;
 const int SQUARE = 256, BIG = 3 * SQUARE, HALF = 128;
 const u32 FACING = 18, X = 8, Z = 12;   // of a unit; X and Z of a crate too
@@ -86,8 +88,8 @@ int beside(int v, int from, int to) {
 // where a crate let go at x, z comes to stand: a pad's square, or the ground's, which never half covers a pad
 void settle(int& x, int& z) {
     const int gx = ground_grid(x), gz = ground_grid(z);
-    for (u32 i = 0, n = mem_read32(PAD_COUNT); i < n; i++) {
-        const u32 pad = PADS + i * PAD_BYTES;
+    for (u32 i = 0, n = pads_in_battle(); i < n; i++) {
+        const u32 pad = pad_at(i);
         const int px = at16(pad + PAD_X), pz = at16(pad + PAD_Z);
         if (mem_read32(pad + PAD_OFF)) continue;
         const bool in_x = x >= px && x < px + BIG, in_z = z >= pz && z < pz + BIG;
@@ -167,17 +169,16 @@ void big_pad_tiles(CPU* c, u32 pad, u32 on) {
 // the tiles that take the team's colour: a pad's first column or row of them and the next; here the third counts as that
 u32 big_pad_tile(u32 tile, u32 first) { return big_pad() && tile == first + 2 ? first + 1 : tile; }
 
-// Where a unit would put the crate it holds (ENG 800ABA10): s1 = the unit, s0 = room for the place, a1 = how far ahead,
-// t0 = the sines. On its own pad, the square ahead of it, a little closer than elsewhere as on the game's pads
-bool big_pad_aim(CPU* c) {
+// Where a unit would put the crate it holds, so far ahead (unit_carry.cpp): on its own pad, the square ahead of it, a little
+// closer than elsewhere as on the game's pads. `at` has the place as it is off the pads. false: the pads are the game's
+bool big_pad_put_down(u32 unit, s32 so_far, u32 at) {
     if (!big_pad()) return false;
-    const u32 unit = c->r[17], at = c->r[16], pad = team::pad(unit::team(unit));
+    const u32 pad = team::pad(unit::team(unit));
     if (!pad) return true;
     const int px = at16(pad + PAD_X), pz = at16(pad + PAD_Z), x = at16(at), z = at16(at + 4);
     if (x <= px - HALF || x >= px + BIG + HALF || z <= pz - HALF || z >= pz + BIG + HALF) return true;
-    const u32 sines = c->r[8] + 4 * (mem_read16(unit + FACING) & 0xFFF);
-    const int ahead = (s32)c->r[5] - 64;
-    const int nx = at16(unit + X) + (at16(sines) * ahead >> 12), nz = at16(unit + Z) + (at16(sines + 2) * ahead >> 12);
+    const s32 angle = mem_read16(unit + FACING), ahead = so_far - 64;
+    const int nx = at16(unit + X) + (shots::sine(angle) * ahead >> 12), nz = at16(unit + Z) + (shots::cosine(angle) * ahead >> 12);
     mem_write16(at, (u16)std::min(std::max(nx, px), px + BIG - 1));
     mem_write16(at + 4, (u16)std::min(std::max(nz, pz), pz + BIG - 1));
     return true;
@@ -206,7 +207,7 @@ bool big_pad_apart(u32 a, u32 b, u32 side) {
 // that go round a crate in the middle, say), they all become one: true, the pile is no more or has changed
 bool big_pad_join(CPU* c, u32 crate) {
     if (!big_pad() || (mem_read32(crate + FLAGS) & GOES)) return false;
-    const u32 pad = PADS + mem_read32(crate + ON_PAD) * PAD_BYTES;
+    const u32 pad = pad_at(mem_read32(crate + ON_PAD));
     const Pile p = pile_at(crate);
     std::vector<u32> crates, all;
     Pile b{};

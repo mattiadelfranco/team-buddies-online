@@ -10,13 +10,12 @@
 // long piles give toys of their own (big_pad.cpp).
 #include "battle_sounds.h"
 #include "crates.h"
+#include "pad_table.h"
 #include "psx.h"
 
 using namespace crates;
 
 namespace {
-const u32 PADS = ra(0x801166A0u);
-const u32 PAD_COUNT = ra(0x8011669Cu);
 const u32 CLOCK = ra(0x800BDF9Cu);                // the battle's, for when something happened
 const u32 PLAYER_TEAMS = ra(0x800BDFBCu);         // so many teams, the first ones, have a person playing
 const u32 RULES = ra(0x8004D904u);                // of this battle, a bit each
@@ -76,7 +75,7 @@ bool pad_holds(u32 pad, s32 x, s32 z) {
 
 // The number of the pad under a place, NO_PAD when there is none.
 u32 pad_under(s32 x, s32 z) {
-    const u32 count = mem_read32(PAD_COUNT);
+    const u32 count = pads_in_battle();
     for (u32 number = 0; number < count; number++)
         if (pad_holds(pad_record(number), x, z)) return number;
     return crate::NO_PAD;

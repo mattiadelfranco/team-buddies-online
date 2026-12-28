@@ -19,7 +19,6 @@ const u32 TOYS = ra(0x80117E94u);         // per item a pointer to its record, 0
 const u32 TOY_ITEMS = 18, CLASS_VEHICLE = 1;
 const u32 ITEM_VEHICLE = 10, ITEM_BIG_VEHICLE = 17;         // of the TOYS row's choices, a vehicle in every one
 const u32 ITEM_SPECIAL = 3, ITEM_SPECIAL_END = 5;           // the map's own two, which no crates build
-const u32 BASE = ra(0x801166A0u), BASE_SIZE = 328, BASE_TEAM = 324;   // the bases in the level's order, a pointer to the team of each
 const u32 FIRST_TURRET = 30, TURRETS_END = 46;
 const u32 SCENERY = ra(0x800BB40Cu), SCENERY_COUNT = ra(0x800BE000u);   // -> the level's first thing, and how many (s16)
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
@@ -60,7 +59,7 @@ void placed_tanks() {
 
 u32 placed_team(u32 base, u32 nearest) {
     if (!base) return nearest;
-    const u32 a_team = mem_read32(BASE + (base - 1) * BASE_SIZE + BASE_TEAM);
+    const u32 a_team = pad::team(pad_at(base - 1));   // the bases are in the level's order
     return is_a_team(a_team) ? team::number(a_team) : nearest;   // none: the level has fewer bases
 }
 
@@ -106,9 +105,10 @@ void set_up_vehicle(u32 a_vehicle, u32 placed) {
 }
 }  // namespace
 
-// ENG 800A8780: the vehicles and turrets that the level places come into the battle
+// ENG 800A8780: the vehicles and turrets that the level places come into the battle, and the turrets of a hangar. The game
+// looked for one on the disc's map alone that has it: elsewhere it had none, and nothing could ever hurt it
 bool battle_place_vehicles(CPU* c) {
-    constexpr u16 MAP_OF_SECOND_TEAM = 30, MAP_OF_TURRETS_ON_SCENERY = 22;
+    constexpr u16 MAP_OF_SECOND_TEAM = 30;
     const u16 map = setup::map(MATCH_SETUP);
     for (u32 i = 0; i < mem_read32(PLACED_COUNT); i++) {
         const u32 placed = mem_read32(PLACED_LIST) + i * placed_vehicle_row::SIZE, one = make_vehicle(c, placed);
@@ -116,7 +116,6 @@ bool battle_place_vehicles(CPU* c) {
         if (map == MAP_OF_SECOND_TEAM) turret::team.set(one, 1);
         else set_up_vehicle(one, placed);
     }
-    if (map != MAP_OF_TURRETS_ON_SCENERY) return true;
     for (s32 i = 0; i < (s16)mem_read16(SCENERY_COUNT); i++) {
         const u32 one = mem_read32(SCENERY) + (u32)i * scenery::SIZE;
         if (scenery::flags(one) & scenery::HANGAR) call_game(c, ROUTINE_TURRETS_ON, one);

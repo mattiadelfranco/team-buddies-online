@@ -18,10 +18,10 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x800AA5D0u, "hd_src_far_end"},
     {"ENG", 0x80097458u, "hd_src_far_end"},
     {"ENG", 0x8009725Cu, "hd_src_far_end"},
-    {"ENG", 0x800891CCu, "hd_src_rim_wave_end"},
-    {"ENG", 0x8008CC70u, "hd_over_say_end"},
+    {"ENG", 0x800891CCu, "hd_fx_effect_end"},
+    {"ENG", 0x8008CC70u, "hd_fx_effect_end"},
     {"ROT", 0x800C6964u, "hd_fx_chosen_end"},
-    {"ENG", 0x8008E858u, "hd_all_puff_end"},
+    {"ENG", 0x8008E858u, "hd_fx_effect_end"},
     {"ENG", 0x8009F798u, "hd_all_sight_end"},
     {"ENG", 0x80094E9Cu, "hd_over_bar_end"},
     // and the effects (hd_effect.cpp): sprite, ring, wave, beam, what flies
@@ -36,10 +36,10 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x8008EDC0u, "hd_fx_shade_end"},
     {"ENG", 0x8008EE84u, "hd_fx_shade_end"},
     {"ENG", 0x80088398u, "hd_fx_ring_end"},
-    {"ENG", 0x800889C4u, "hd_fx_wave_end"},
-    {"ENG", 0x800892E0u, "hd_fx_beam_end"},
+    {"ENG", 0x800889C4u, "hd_fx_effect_end"},
+    {"ENG", 0x800892E0u, "hd_fx_effect_end"},
     {"ENG", 0x8009A620u, "hd_fx_shots_end"},
-    {"ENG", 0x8008A570u, "hd_fx_piece_end"},
+    {"ENG", 0x8008A570u, "hd_fx_effect_end"},
     {"ENG", 0x8009A238u, "hd_fx_piece_end"},
     {"ENG", 0x8009A820u, "hd_fx_piece_end"},
     {"ENG", 0x8009C2B4u, "hd_fx_tracer_end"},
@@ -67,22 +67,6 @@ static Patch k_patches[] = {
     {"ENG", 0x8009C55Cu, nullptr, "hd_fx_propeller(c);"},
     {"ENG", 0x8009CB14u, nullptr, "hd_fx_next_crate(c);"},
     {"ENG", 0x8009CDECu, nullptr, "hd_fx_next_crate_end();"},
-    // neutral teams start at 6 instead of 4
-    {"ENG", 0x8006F634u, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006F7BCu, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006FA40u, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006FA80u, "+ 4u", "+ (g_six ? 6u : 4u)"},
-    {"ENG", 0x8006F7E8u, "- 11044u", "- (g_six ? 10588u : 11044u)"},
-    {"ENG", 0x8006F874u, "- 11044u", "- (g_six ? 10588u : 11044u)"},
-    {"ENG", 0x8006F7ECu, "- 912u", "- (g_six ? 1368u : 912u)"},
-    // CAPTURE: two neutral groups (six.cpp six_groups): the count the teams are set up with, the loop over the groups,
-    // the units of the level kept (groups below this number), and the other kinds' entries of the groups left out
-    {"ENG", 0x8006F62Cu, "(u32)mem_read16(c->r[22])", "(g_six ? six_groups(mem_read16(c->r[22])) : (u32)mem_read16(c->r[22]))"},
-    {"ENG", 0x8006F844u, "(u32)mem_read16(c->r[22])", "(g_six ? six_groups(mem_read16(c->r[22])) : (u32)mem_read16(c->r[22]))"},
-    {"ENG", 0x8006F8D4u, "mem_read32((c->r[2] - 6124u))", "(g_six ? six_groups(mem_read32((c->r[2] - 6124u))) : mem_read32((c->r[2] - 6124u)))"},
-    {"ENG", 0x8006FA2Cu, nullptr, "if (g_six && six_dropped(mem_read8(c->r[17] + 2u))) goto L_8006FA88;"},
-    // and the zones of the groups: the team a unit is checked with (s2, team +52), as with four players
-    {"GAME", 0x800EC9BCu, nullptr, "if (g_six) c->r[18] = six_zone_team(c->r[18]);"},
     // BATTLE SELECT's list of maps is in: online with 3-6 players Battle Hill too (six.cpp)
     {"MNU", 0x800CE5D8u, nullptr, "six_menu_maps(); maps_table();"},
     {"SYS", 0x8003D25Cu, nullptr, "cd_dat_load(c->r[16]);"},   // 8003C4E0 loads BUDDIES.DAT entry s0 (cdrom.cpp)
@@ -106,20 +90,11 @@ static Patch k_patches[] = {
     {"ENG", 0x800A49B8u, "0x2u", "(g_six ? 0x6u : 0x2u)"},
     {"ENG", 0x800A49D0u, "mem_write32(", "if (!g_six) mem_write32("},
     // loops over players, cameras, views and kill rows
-    {"ENG", 0x8009F690u, "0x4u", "(g_six ? 0x6u : 0x4u)"},
     {"ENG", 0x800A0B5Cu, "0x3u", "(g_six ? 0x5u : 0x3u)"},
     {"ENG", 0x800A1C90u, "0x4u", "(g_six ? 0x6u : 0x4u)"},
-    {"ENG", 0x800ACCD8u, "0x2Du", "(g_six ? 0x3Fu : 0x2Du)"},
     {"ENG", 0x800A7278u, "0x4u", "(g_six ? 0x6u : 0x4u)"},
     {"ENG", 0x8007A8F4u, "< 4)", "< (g_six ? 6 : 4))"},
     {"ENG", 0x8007A970u, "< 4)", "< (g_six ? 6 : 4))"},
-    {"ENG", 0x8007AA6Cu, "< 4)", "< (g_six ? 6 : 4))"},
-    {"ENG", 0x8007B348u, "< 4)", "< (g_six ? 6 : 4))"},
-    // a kill row holds four victims: teams 5 and 6 as victims have a table of their own
-    {"ENG", 0x8007A9A0u, "c->r[2] =", "if (g_six) six_kill(c); c->r[2] ="},
-    {"ENG", 0x800A6738u, "(u32)mem_read16(c->r[17])", "(g_six ? six_kills(c) : (u32)mem_read16(c->r[17]))"},
-    // the awards: the game's hold four teams, six.cpp's six
-    {"ENG", 0x8007AB94u, "c->r[29] = c->r[29] - 224u;", "if (g_six) { six_awards(c->r[4]); return; } c->r[29] = c->r[29] - 224u;"},
     // pads
     {"SYS", 0x800417A4u, "c->r[2] =", "if (g_six) six_pads(); c->r[2] ="},
     // the options of a player (button layout, vibration, cameras): players 5 and 6 have their own copy
@@ -345,16 +320,9 @@ static Patch k_patches[] = {
     {"MNU", 0x800C6160u, "+ 4u", "+ (c->r[18] == 2u ? 8u : 4u)"},
     // a turret built from crates (turret_kit.cpp): a kit is drawn as the turret in small
     {"ENG", 0x800998E8u, nullptr, "if (turret_kit_draw(c)) goto L_80099974;"},
-    // a custom level's pads of 3 x 3 squares (big_pad.cpp): a crate's square in the hands
-    {"ENG", 0x800ABAA4u, nullptr, "if (big_pad_aim(c)) goto L_800ABC00;"},
-    {"ENG", 0x800ABC90u, nullptr, "big_pad_settle(c->r[16], c->r[3], c->r[2]);"},
-    // and the toys after the 18 places of the battle's list, theirs and the hidden crates' (battle_toys.cpp): found, loaded
+    // and the toys after the 18 places of the battle's list, theirs and the hidden crates' (battle_toys.cpp): found, given a type
     {"ENG", 0x80074200u, "c->r[2]", "battle_toy(c->r[2])"},
     {"ENG", 0x800742ACu, "0x12u", "0x12u + battle_toys_more()"},
-    {"ENG", 0x800A41B8u, "c->r[2]", "battle_toy(c->r[2])"},
-    {"ENG", 0x800A41FCu, "0x12u", "0x12u + battle_toys_more()"},
-    {"ENG", 0x800A42FCu, "c->r[2]", "battle_toy(c->r[2])"},
-    {"ENG", 0x800A4350u, "0x12u", "0x12u + battle_toys_more()"},
     {"GAME", 0x800E2CECu, "0x11u", "0x11u + battle_toys_more()"},
     {"GAME", 0x800E2D18u, "c->r[2]", "battle_toy(c->r[2])"},
     {"GAME", 0x800E3F44u, "0x11u", "0x11u + battle_toys_more()"},
@@ -400,7 +368,7 @@ static Hook k_entry_hooks[] = {
 #include "view.inc"
 #include "ai.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
-    // over things (hd_over.cpp)
+    // on the picture (hd_over.cpp)
     {"ENG", 0x800A59B8u, "hd_src_view(c->r[4], c->r[6]); hud_src_view(c->r[4], c->r[5], c->r[6]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
     {"ENG", 0x80096D90u, "hd_src_part();"},
     {"ENG", 0x8009B0F0u, "hd_src_part();"},
@@ -412,17 +380,17 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800AA5D0u, "hd_src_far();"},
     {"ENG", 0x80097458u, "hd_src_sky();"},
     {"ENG", 0x8009725Cu, "hd_src_far();"},
-    {"ENG", 0x800891CCu, "hd_src_rim_wave(c); hd_fx_rim_light(c);"},
+    {"ENG", 0x800891CCu, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8008F188u, "hd_fx_sprite(c);"},
     {"ENG", 0x8008EDC0u, "hd_fx_shade(c);"},
     {"ENG", 0x8008EE84u, "hd_fx_shade(c);"},
     {"ENG", 0x80088398u, "hd_fx_ring(c);"},
     {"ENG", 0x8009F798u, "hd_over_sight(c); hd_fx_sight(c);"},
-    {"ENG", 0x800889C4u, "hd_fx_wave(c);"},
-    {"ENG", 0x8008E858u, "hd_over_puff(c); hd_fx_puff(c);"},
-    {"ENG", 0x8008CC70u, "hd_over_say(c);"},
-    {"ENG", 0x800892E0u, "hd_fx_beam(c);"},
-    {"ENG", 0x8008A570u, "hd_fx_shard(c);"},
+    {"ENG", 0x800889C4u, "hd_fx_small_effect(c->r[4]);"},
+    {"ENG", 0x8008E858u, "hd_fx_effect(c->r[4]);"},
+    {"ENG", 0x8008CC70u, "hd_fx_effect(c->r[4]);"},
+    {"ENG", 0x800892E0u, "hd_fx_small_effect(c->r[4]);"},
+    {"ENG", 0x8008A570u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8009A238u, "hd_fx_dart(c);"},
     {"ENG", 0x8009C2B4u, "hd_fx_tracer(c);"},
     {"ENG", 0x8009A820u, "hd_fx_banner(c);"},
@@ -435,9 +403,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80079370u, "if (ours_run(c, OURS_AI, 0x80079370u, ai_choose_square)) return;"},
     {"ENG", 0x8007057Cu, "if (g_six) six_crates(c);"},
     {"ENG", 0x8007075Cu, "if (g_six) six_before_spawn(c);"},
-    {"ENG", 0x8007B2A0u, "if (g_six) six_kill_reset();"},
     {"ENG", 0x800A4568u, "if (g_six) six_humans(c);"},
-    {"ENG", 0x800A4CECu, "if (g_six) six_pad_index(c);"},
     // the battle's code is in memory: the lists of units are made (a0 1) or unmade (0), here and nowhere else
     {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
     {"GAME", 0x800F09E0u, "if (g_six && six_not_over(c)) return;"}, // a Death Match ends with one team left
@@ -537,7 +503,6 @@ static const MoveImm k_move_imm[] = {
     {1, 576, 0x8000AC00u},                                                                    // cameras
     {2, 1308, 0x8000AF00u},                                                                    // views
     {3, -10128, 0x8000B000u}, {3, -10124, 0x8000B004u}, {3, -10120, 0x8000B008u},              // view, camera, player
-    {4, -16288, 0x8000B080u}, {4, -16280, 0x8000B088u}, {4, -16268, 0x8000B094u}, {4, -16250, 0x8000B0A6u}, // kill rows
 };
 static Move k_moves[] = {
     {"ENG", 0, {0x80070240u, 0x80070B2Cu, 0x8007A14Cu, 0x8009F640u, 0x800A014Cu, 0x800A0468u, 0x800A0B58u, 0x800A4DA0u, 0x800A5250u}},
@@ -549,9 +514,6 @@ static Move k_moves[] = {
     {"ENG", 3, {0x80063EF8u, 0x80064168u, 0x800723D0u, 0x800728C4u, 0x800A2F80u, 0x800A4B74u, 0x800A4D40u, 0x800A7274u}},
     {"GAME", 3, {0x800F0F94u, 0x800F1184u, 0x800F1580u, 0x800F162Cu}},
     {"SYS", 3, {0x80041C4Cu}},
-    {"ENG", 4, {0x8007A908u, 0x8007A97Cu, 0x8007AA84u, 0x8007AAC8u, 0x8007ABECu, 0x8007AC80u, 0x8007AE64u, 0x8007B148u,
-                0x8007B184u, 0x8007B2A8u, 0x800A60ECu, 0x800A63B0u, 0x800A6604u, 0x800A66C0u}},
-    {"GAME", 4, {0x800F20DCu, 0x800F20F0u, 0x800F2154u, 0x800F2194u}},
 };
 // ENG code with the same numbers for other tables: must not share a function with a moved one
 static const u32 k_move_keep[] = {0x8006F758u, 0x8006FAD0u, 0x8006FB64u, 0x8006FB90u, 0x8006FC04u, 0x80090F7Cu, 0x8009248Cu, 0x8009D08Cu};
