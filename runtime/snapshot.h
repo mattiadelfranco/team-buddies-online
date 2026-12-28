@@ -19,13 +19,19 @@
 #include <type_traits>
 #include <vector>
 
+// How much of a module's state goes in: all of it, or what the rules of a battle read and change (battle_replay.h, which
+// keeps a battle before every step and cannot copy 17 MB each time).
+enum SnapWhat { SNAP_ALL, SNAP_RULES };
+
 struct Snap {
     std::vector<u8>& bytes;
     const bool loading;
+    const SnapWhat what;
     size_t next = 0;    // loading: where the next value is read
     bool ok = true;     // loading: false once the bytes ran out or a section was not the one expected
 
-    Snap(std::vector<u8>& the_bytes, bool is_loading) : bytes(the_bytes), loading(is_loading) {}
+    Snap(std::vector<u8>& the_bytes, bool is_loading, SnapWhat how_much = SNAP_ALL)
+        : bytes(the_bytes), loading(is_loading), what(how_much) {}
 
     // size bytes at data: written to the snapshot, or read back from it
     void raw(void* data, size_t size);

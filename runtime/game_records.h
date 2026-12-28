@@ -474,7 +474,9 @@ inline constexpr Field<u32> bones{4};             // -> the first bone's matrix
 }
 // a model: the shape of what is drawn, before it is turned and put in its place
 namespace model {
-inline constexpr Field<u32> mesh{36};             // -> its mesh
+inline constexpr Field<u16> mesh_count{32};       // scenery has more than one: whole and wrecked
+inline constexpr Field<u32> mesh{36};             // -> its mesh, the first one,
+inline u32 mesh_at(u32 a_model, u32 number) { return mem_read32(mesh.at(a_model) + number * 4); }   // -> any of them
 }
 namespace mesh {
 inline constexpr Field<s16> part_count{2};
@@ -485,6 +487,8 @@ inline constexpr u32 SIZE = 116;
 inline constexpr Fields<s16> middle{8, 3};        // in the bone's own axes
 inline constexpr Fields<s16> most{52, 3};         // the furthest it goes along x, y and z,
 inline constexpr Fields<s16> least{60, 3};        // and the least far
+inline constexpr Field<u16> palette{68};          // its colours. The picture chooses them for a vehicle's tracks, which run
+inline constexpr Field<u16> tint{74};             // not 0: the next picture draws it in another tint, and clears this
 inline constexpr u32 NAME = 84;                   // where the name of its bone begins, letters up to a 0
 }
 namespace bone {
@@ -864,6 +868,7 @@ inline constexpr Field<u8> pad_y{201};
 inline constexpr Field<u8> pad_z{202};
 inline constexpr Field<u32> pad_square{200};      // the three in one word, pad_x the lowest byte
 inline constexpr Field<s16> landing_x{204};       // where its parachute takes it
+inline constexpr Field<s16> parachute_y{206};     // how high its parachute hangs: the picture works it out and only the picture asks
 inline constexpr Field<s16> landing_z{208};
 inline constexpr Field<u16> swing_angle{212};     // under its parachute it swings: where in the swing it is, 4096 to a round,
 inline constexpr Field<u16> swing{214};           // and how wide, less and less near the ground

@@ -16,6 +16,7 @@
 #include "game_records.h"
 #include "rec.h"
 #include "region.h"
+#include "stack_room.h"
 
 namespace ai {
 
@@ -87,18 +88,7 @@ inline u32 scenery_left(CPU* c, u32 mark) { return call(c, ra(0x80093158u), mark
 // Memory that is the battle's until it ends; the name is for the game's own lists of what it is for
 inline u32 take_battle_memory(CPU* c, u32 bytes, u32 name = 0) { return call(c, ra(0x8003D44Cu), bytes, 0, name); }
 
-// Room on the game's stack for what one of its routines writes, while this lives.
-class StackRoom {
-public:
-    StackRoom(CPU* cpu, u32 bytes) : c(cpu), size(bytes) { c->r[29] -= size; }
-    ~StackRoom() { c->r[29] += size; }
-    StackRoom(const StackRoom&) = delete;
-    StackRoom& operator=(const StackRoom&) = delete;
-    u32 address() const { return c->r[29]; }
-private:
-    CPU* const c;
-    const u32 size;
-};
+using ::StackRoom;
 
 // What one of the game's routines keeps in the register s3, while this lives. Only can_hit (ai_aim.cpp) looks at it, by
 // a fault of the game's, so only the routines that may ask that further down say what theirs would have there.

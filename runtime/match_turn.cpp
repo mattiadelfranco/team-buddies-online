@@ -4,6 +4,7 @@
 //
 // In a turn the pads are read, the rules of the battle run one step, the picture is drawn, the sounds get their step, and
 // it is seen whether the battle is over.
+#include "match_turn.h"
 #include "psx.h"
 #include "region.h"
 #include "shots.h"
@@ -40,11 +41,10 @@ const u32 ROUTINE_RULES = ra(0x800A6A8Cu);           // (): one step of them
 const u32 ROUTINE_PICTURE = ra(0x800A2EF0u);         // (): draws every view and waits for the screen
 const u32 ROUTINE_SOUNDS = ra(0x8003DEC4u);          // (): their step, sound_steps.cpp
 const u32 ROUTINE_MUTE_SOUNDS = ra(0x8003F35Cu);     // ()
-const u32 ROUTINE_TIME_LIMIT = ra(0x80043608u);      // () -> 1: the time is up. Near the end it makes the music hurry
 
 // ---- the music, from the disc
 const u32 ROUTINE_STOP_MUSIC = ra(0x8003E9CCu);      // ()
-const u32 ROUTINE_LOAD_MUSIC = ra(0x8003E7C0u);      // (its file's name, 0)
+const u32 ROUTINE_LOAD_MUSIC = ra(0x8003E7C0u);      // (its file's name, which of the lists of songs' lengths is this file's)
 const u32 ROUTINE_PLAY_MUSIC = ra(0x8003E838u);      // (which song of the file, 0)
 
 bool is_tutorial() { return setup::tutorial(MATCH_SETUP) != 0; }
@@ -97,6 +97,28 @@ void run_rules(CPU* c) {
     call_game(c, ROUTINE_MOVE_GROUND);
     if (is_map_with_lava()) call_game(c, ROUTINE_MAKE_BUBBLES);
     if (mem_read32(MATCH_STATE) != PAUSED) call_game(c, ROUTINE_RULES);
+}
+
+// ---------------------------------------------------------------- the time limit
+// SYS 80043608 did both at once. They are two here, for a turn that is played again counts and starts no music.
+
+// -> whether the time is up with this turn
+bool count_time() {
+    const s16 left = setup::steps_left(MATCH_SETUP);
+    if (left <= 0) return false;
+    setup::steps_left.set(MATCH_SETUP, (s16)(left - 1));
+    return left == 1;
+}
+
+// Shortly before the time is up the music is another one, which hurries
+void hurry_music(CPU* c) {
+    constexpr s16 TURNS_IT_LASTS = 400;
+    const u32 SONGS_OF_BATTLES = ra(0x8003A390u);    // the file's name
+    constexpr u32 LENGTHS_OF_BATTLES = 1, HURRIED_SONG = 3;
+    if (is_tutorial() || setup::steps_left(MATCH_SETUP) != TURNS_IT_LASTS) return;
+    call_game(c, ROUTINE_STOP_MUSIC);
+    call_game(c, ROUTINE_LOAD_MUSIC, SONGS_OF_BATTLES, LENGTHS_OF_BATTLES);
+    call_game(c, ROUTINE_PLAY_MUSIC, HURRIED_SONG);
 }
 
 // ---------------------------------------------------------------- the song after the end
@@ -214,12 +236,12 @@ bool results_were_seen(u32 turns) {
     return turns > RESULTS_MOST_TURNS || (turns > RESULTS_LEAST_TURNS && a_player_goes_on());
 }
 
-void leave_when_over(CPU* c) {
+void leave_when_over() {
     if (is_tutorial()) {
         if (battle_end::state(BATTLE_END) & battle_end::TUTORIAL_IS_DONE) go_to(LEAVING);
         return;
     }
-    const bool time_is_up = call_game(c, ROUTINE_TIME_LIMIT) == 1;
+    const bool time_is_up = count_time();
     if (time_is_up && !is_over()) set_end(battle_end::OVER | battle_end::TIME_IS_UP);
     if (!is_over()) return;
     const u16 turns = battle_end::turns(BATTLE_END) + 1;
@@ -227,18 +249,44 @@ void leave_when_over(CPU* c) {
     if (results_were_seen(turns)) go_to(LEAVING);
 }
 
+const u32 INSIDE_THE_TURN = ra(0x800A5244u);         // a return address of its own calls
+
+void count_turn() { mem_write32(TURNS, mem_read32(TURNS) + 1); }
+
 }  // namespace
 
 // ENG 800A512C (): one turn -> 0
 void match_turn(CPU* c) {
-    const InsideTheStep step(c, ra(0x800A5244u));
-    mem_write32(TURNS, mem_read32(TURNS) + 1);
+    const InsideTheStep step(c, INSIDE_THE_TURN);
+    count_turn();
     read_pads(c);
     run_rules(c);
     call_game(c, ROUTINE_PICTURE);
     pause_if_asked(c);
     step_end_music(c);
     call_game(c, ROUTINE_SOUNDS);
-    leave_when_over(c);
+    leave_when_over();
+    hurry_music(c);
     c->r[2] = 0;
+}
+
+// ---------------------------------------------------------------- a turn played again (match_turn.h)
+
+GamePads pads_of_turn() {
+    GamePads pads;
+    memcpy(pads.bytes, g_ram + (PAD_ROWS & RAM_MASK), sizeof pads.bytes);
+    return pads;
+}
+
+u32 turns_played() { return mem_read32(TURNS); }
+bool match_is_played() { return mem_read32(MATCH_STATE) == PLAYING && !has_ended(); }
+
+void match_turn_rules(CPU* c, const GamePads& pads) {
+    const InsideTheStep step(c, INSIDE_THE_TURN);
+    count_turn();
+    memcpy(g_ram + (PAD_ROWS & RAM_MASK), pads.bytes, sizeof pads.bytes);
+    run_rules(c);
+    picture_for_rules(c);
+    sounds_count();
+    leave_when_over();
 }
