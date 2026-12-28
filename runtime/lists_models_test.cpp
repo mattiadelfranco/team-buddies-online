@@ -67,7 +67,7 @@ void model_to_copy(RoutineCase& test) {
     const u32 count = mem_read8(PICTURE_COUNT);
     if (test.chance(20) || !count) return test.argument(1, 0);
     const u32 picture = PICTURES + test.random(count) * named_picture::SIZE;
-    if (test.chance(50)) set(test, named_picture::depth, picture, test.random(4));
+    if (test.chance(50)) set(test, named_picture::flags, picture, test.random(4));
     if (test.chance(50)) test.set16(named_picture::x.at(picture), test.random(1024));
     if (test.chance(50)) test.set16(named_picture::y.at(picture), test.random(512));
     test.argument(1, picture);

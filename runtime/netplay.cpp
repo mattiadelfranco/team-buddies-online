@@ -250,8 +250,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 108: a battle has a place for every group of units a level is let through with (team_table.h: a level with more than four
 // broke what comes after the teams), and a team the menus did not set up calls without shuffling the battle's clock;
 // and a level's unit that waits to come back is no longer forgotten at the next step (unit_places.h)
-// 109: the models, the figures and the bones of a battle run through the port's own code too (lists_models.cpp, lists_figures.cpp)
-const u16 PROTO = 109; // 4: the frames of a load take no input (netplay_sync);
+// 109: the models, the moves of the units and the animations of the ground are read by the port's own code too (rec.h, OURS_MODELS)
+// 110: the models, the figures and the bones of a battle run through the port's own code too (lists_models.cpp, lists_figures.cpp)
+const u16 PROTO = 110; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
