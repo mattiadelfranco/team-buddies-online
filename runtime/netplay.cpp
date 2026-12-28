@@ -2657,7 +2657,7 @@ tbm::BattleSeen battle_that_begins() {
     b.map = level.empty() ? (u8)map : tbm::MAP_CUSTOM;
     memcpy(b.level, level.data(), std::min(level.size(), sizeof b.level));
     for (int j = 0; j < s_players; j++) b.players += !gone(j);
-    b.computers = (u8)std::max(0, (int)teams_in_battle() - s_players);
+    b.computers = (u8)std::max(0, (int)setup::teams(MATCH_SETUP) - s_players);   // teams_in_battle counts the map's empty bases too
     return b;
 }
 void battle_look() { // where the battle is, from the game's own state
