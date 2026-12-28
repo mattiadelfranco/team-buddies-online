@@ -122,6 +122,7 @@ inline constexpr Field<u32> colour{0};
 inline constexpr Field<u32> build_item{4};        // the item its build boxes have picked (build_hud.cpp)
 inline constexpr Field<u16> number{52};
 inline constexpr Fields<u32> units{56, UNIT_PLACES};   // -> its members, 0 a free place
+inline constexpr Field<u32> members{80};          // the list (namespace list) of the places of `units` in use
 inline constexpr Fields<u32> allies{160, ALLY_PLACES}; // -> the teams on its side, 0 none
 inline constexpr Field<u32> pad{216};             // -> its stacking pad
 inline constexpr Field<u32> free_build{220};       // not 0: it builds freely, no item picked
@@ -130,7 +131,7 @@ inline constexpr Field<u32> free_build{220};       // not 0: it builds freely, n
 // ------------------------------------------------------------------ a crate
 // Also a megacrate and whatever a stack turned into before someone takes it. Places are 256 to a square of ground.
 namespace crate {
-inline constexpr u32 SIZE = 240, PLACES = 45;
+inline constexpr u32 SIZE = 240, PLACES = 45;      // the game's list; how many this battle has: crates_most (rec.h)
 inline constexpr Field<s16> x{8};
 inline constexpr Field<s16> z{12};
 inline constexpr Fields<s16> turn{24, 9};         // its rotation, a 3 x 3 matrix, 4096 = 1
@@ -156,4 +157,20 @@ inline constexpr Field<s16> depth{190};
 inline constexpr Fields<u32> places{192, 27};     // what lies in each place: x + 3 * z + 9 * height
 inline constexpr Field<u32> off{308};             // not 0: nothing can be stacked on it now
 inline constexpr Field<u32> base_thing{312};      // -> what stands at the team's base and has the base's life
+}
+
+// ------------------------------------------------------------------ a list of places
+// How the game keeps nearly everything that comes and goes in a battle: a fixed number of places, and three rows of u16
+// with one number for each place. The things themselves lie elsewhere, in the order of the places.
+namespace list {
+inline constexpr u32 SIZE = 24;
+inline constexpr u32 END = 0xFFFF;                // in `first` and in the rows: no place
+inline constexpr Field<u32> places{0};            // how many there are
+inline constexpr Field<u32> used{4};              // how many of them are in use
+inline constexpr Field<u32> first{8};             // the first place in use, END when none is
+inline constexpr Field<u32> next_row{12};         // -> for each place in use, the one after it
+inline constexpr Field<u32> previous_row{16};     // -> for each place in use, the one before it
+inline constexpr Field<u32> free_row{20};         // -> the places, those that are free from number `used` on
+inline u32 next(u32 list, u32 place) { return mem_read16(next_row(list) + 2 * place); }
+inline bool full(u32 list) { return used(list) >= places(list); }
 }

@@ -29,7 +29,7 @@ const u32 MODEL_RECORDS = ra(0x800BE0E4u), RECORD_MODEL = 36;
 const u32 MODEL_COUNT = 2, MODEL_PARTS = 8, PART_SIZE = 116;
 const int KIT_SCALE = 2458;                    // the turret's size as a kit, 4096 = its own: about a crate's
 
-const u32 CRATES = ra(0x80113BC0u), CRATE_PLACES = 45, CRATE_SIZE = 240, CRATE_KIND = 192;    // kind 0: a free place
+const u32 CRATE_SIZE = 240, CRATE_KIND = 192;    // kind 0: a free place
 const u32 CRATE_STATE = 80, CRATE_CARRIED = 8;
 const u32 VEHICLES = ra(0x8011736Cu), VEHICLE_POOL = ra(0x80117EF4u);  // +8 the first, +12 -> per vehicle the next; -> the
 const u32 VEHICLE_SIZE = 1540, LAST = 0xFFFF;                          // vehicles
@@ -42,7 +42,7 @@ const u32 PLAIN_END = 3;                      // ground, then water; 0x10: no un
 const int TURRET_HALF = 131, LEVEL = 128;      // half a turret's width; how much higher or lower than its centre a ring may be
 const u32 TEAM_TURRETS = 3;                    // a computer's team has at most these: a battle has room for 18 vehicles in all
 
-const u32 GAME_NEW_CRATE = ra(0x800E2280u);    // a place in the pool, 0: 45 crates already
+const u32 GAME_NEW_CRATE = ra(0x800E2280u);    // a place in the pool, 0: as many crates as there can be
 const u32 GAME_INIT_CRATE = ra(0x800E423Cu);   // a0 = the place
 const u32 GAME_CRATE_HELD = ra(0x800E4438u);   // a0 = a crate, a1 = the unit that takes it
 const u32 ENG_ATTACH = ra(0x800725A4u);        // a0 = a unit, a1 = what it holds
@@ -99,8 +99,9 @@ bool touches(u32 e, int x, int z) {
 
 // no crate (but the one that opens and those in somebody's hands), vehicle or thing of the map at x, z
 bool is_clear(u32 opens, int x, int z) {
-    for (u32 i = 0; i < CRATE_PLACES; i++) {
-        const u32 e = CRATES + i * CRATE_SIZE;
+    const u32 crates = crates_at(), places = crates_most();
+    for (u32 i = 0; i < places; i++) {
+        const u32 e = crates + i * CRATE_SIZE;
         if (e != opens && mem_read16(e + CRATE_KIND) && !(mem_read32(e + CRATE_STATE) & CRATE_CARRIED) && touches(e, x, z)) return false;
     }
     for (u32 i = mem_read32(VEHICLES + 8); i != LAST; i = mem_read16(mem_read32(VEHICLES + 12) + 2 * i))
