@@ -41,15 +41,20 @@ ScriptFile::List ScriptFile::crates(size_t record) const {
     return {before.at + 16 * before.count + 4 * conditions + 8 * (objects + vehicles), short_count(record + 15)};
 }
 
+ScriptFile::List ScriptFile::vehicles_brought(size_t record) const {
+    const List before = crates(record);
+    const u32 animations = short_count(record + 16), rules = short_count(record + 17), strengths = short_count(record + 18);
+    const u32 unknown = short_count(record + 19);
+    return {before.at + 16 * (size_t)before.count + 4 * (animations + rules + unknown) + 8 * strengths, long_count(record + 0x18)};
+}
+
 u64 ScriptFile::record_size(size_t record) const {
     const auto few = [&](size_t offset) -> u64 { return short_count(record + offset); };
     const auto many = [&](size_t offset) -> u64 { return long_count(record + offset); };
     switch (word(record)) {
     case RULE: {
-        const List last_known = crates(record);
-        const u64 animations = few(16), rules = few(17), strengths = few(18), unknown = few(19), vehicles = many(0x18);
-        return last_known.at - record + 16 * (u64)last_known.count + 4 * (animations + rules + unknown) + 8 * strengths +
-               16 * vehicles;
+        const List last = vehicles_brought(record);
+        return last.at - record + 16 * (u64)last.count;
     }
     case SENSOR: return 48 + 8 * (many(0x10) + many(0x14) + many(0x24)) + 16 * many(0x18) + 4 * many(0x2C);
     case 2: case 9: return 16;

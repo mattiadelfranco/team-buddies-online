@@ -106,9 +106,10 @@ void set_up_vehicle(u32 a_vehicle, u32 placed) {
 }
 }  // namespace
 
-// ENG 800A8780: the vehicles and turrets that the level places come into the battle
+// ENG 800A8780: the vehicles and turrets that the level places come into the battle, and the turrets of a hangar. The game
+// looked for one on the disc's map alone that has it: elsewhere it had none, and nothing could ever hurt it
 bool battle_place_vehicles(CPU* c) {
-    constexpr u16 MAP_OF_SECOND_TEAM = 30, MAP_OF_TURRETS_ON_SCENERY = 22;
+    constexpr u16 MAP_OF_SECOND_TEAM = 30;
     const u16 map = setup::map(MATCH_SETUP);
     for (u32 i = 0; i < mem_read32(PLACED_COUNT); i++) {
         const u32 placed = mem_read32(PLACED_LIST) + i * placed_vehicle_row::SIZE, one = make_vehicle(c, placed);
@@ -116,7 +117,6 @@ bool battle_place_vehicles(CPU* c) {
         if (map == MAP_OF_SECOND_TEAM) turret::team.set(one, 1);
         else set_up_vehicle(one, placed);
     }
-    if (map != MAP_OF_TURRETS_ON_SCENERY) return true;
     for (s32 i = 0; i < (s16)mem_read16(SCENERY_COUNT); i++) {
         const u32 one = mem_read32(SCENERY) + (u32)i * scenery::SIZE;
         if (scenery::flags(one) & scenery::HANGAR) call_game(c, ROUTINE_TURRETS_ON, one);

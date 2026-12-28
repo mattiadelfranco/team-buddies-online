@@ -83,10 +83,12 @@ void any_shot_row(RoutineCase& test) {
 }
 
 // ---------------------------------------------------------------- what a battle needs
-// So few that the game's lists on its stack have room for them all: with more, the port keeps those in memory of its own
-void any_toys(RoutineCase& test, MadeUp& memory) {
+// So few that the game's lists on its stack have room for them all: with more, the port keeps those in memory of its own.
+// -> the units that they give
+std::vector<u32> any_toys(RoutineCase& test, MadeUp& memory) {
     constexpr u32 MOST_VEHICLES = 5, MOST_WEAPONS = 9;
     u32 vehicles = 0, weapons = 0;
+    std::vector<u32> units;
     for (u32 place = 0; place < GAME_TOYS; place++) {
         const u32 one = memory.take(toy::SIZE), kind = test.random(toy::BUDDY + 1);
         u32 number = toy::FIRST_POWERUP;
@@ -96,7 +98,9 @@ void any_toys(RoutineCase& test, MadeUp& memory) {
         const bool too_many = (kind == toy::VEHICLE && ++vehicles > MOST_VEHICLES) || (kind == toy::WEAPON && ++weapons > MOST_WEAPONS);
         test.set32(toy::kind.at(one), kind);
         test.set32(toy::number.at(one), number);
-        test.set32(TOYS_OF_BATTLE + 4 * place, too_many || test.chance(20) ? 0 : one);
+        const bool in_battle = !too_many && !test.chance(20);
+        test.set32(TOYS_OF_BATTLE + 4 * place, in_battle ? one : 0);
+        if (in_battle && kind == toy::BUDDY) units.push_back(number);
     }
     constexpr u32 MOST_PLACED = 3;
     const u32 placed = memory.take(MOST_PLACED * placed_vehicle_row::SIZE);
@@ -104,6 +108,7 @@ void any_toys(RoutineCase& test, MadeUp& memory) {
     test.set32(PLACED_VEHICLES_AT, placed);
     test.set16(PLACED_VEHICLES, test.random(MOST_PLACED + 1));
     test.set16(setup::battle_type.at(MATCH_SETUP), test.random(setup::BOMB_BALL + 1));
+    return units;
 }
 
 // A file of rows: how many there are, then the rows
@@ -122,7 +127,7 @@ void vehicles_to_list(RoutineCase& test) {
 
 void weapons_to_list(RoutineCase& test) {
     MadeUp memory;
-    any_toys(test, memory);
+    const std::vector<u32> units = any_toys(test, memory);
     constexpr u32 KINDS = 6;                       // each vehicle is of one of these made up types
     u32 types_of_vehicles[KINDS], types_of_units[KINDS];
     const auto any_gun = [&] { return test.chance(40) ? ~0u : test.random(types::WEAPONS); };
@@ -133,9 +138,12 @@ void weapons_to_list(RoutineCase& test) {
     for (u32& type : types_of_units) {
         type = memory.take(unit_type::own_weapon.offset + 4);
         test.set16(unit_type::own_weapon.at(type), any_gun());
+        test.set16(unit_type::own_vehicle.at(type), ~0u);
     }
     for (u32 number = 0; number < VEHICLES_DISC; number++) test.set32(types::VEHICLE_TABLE + 4 * number, types_of_vehicles[test.random(KINDS)]);
-    for (u32 number = 0; number < UNIT_TYPE_COUNT; number++) test.set32(UNIT_TYPES + 4 * number, types_of_units[test.random(KINDS)]);
+    // only the units that a crate gives: the game left the weapon of any other that is ready out, and ours has it
+    for (u32 number = 0; number < UNIT_TYPE_COUNT; number++) test.set32(UNIT_TYPES + 4 * number, 0);
+    for (const u32 number : units) test.set32(UNIT_TYPES + 4 * number, types_of_units[test.random(KINDS)]);
     test.argument(0, file_of(test, memory, types::WEAPONS, weapon_row::SIZE, [](RoutineCase& of, u32 row) { fill_row(of, row, weapon_row::SIZE); }));
 }
 

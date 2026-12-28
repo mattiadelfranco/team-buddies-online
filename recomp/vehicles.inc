@@ -9,11 +9,6 @@
     {"GAME", 0x800F6E94u, nullptr, "c->r[5] = vehicle_toy(c->r[5]);"},
     {"GAME", 0x800F737Cu, nullptr, "vehicle_engine(c->r[4]);"},
     {"GAME", 0x800F724Cu, nullptr, "vehicle_engine_end(c->r[16]);"},
-    // the models: their list of places, the folder a battle loads, the place a type's model takes
-    {"ENG", 0x800A3750u, "0x54u", "vehicle_count()"},
-    {"ENG", 0x800A433Cu, nullptr, "c->r[4] = vehicle_folder(c->r[4]);"},
-    {"ENG", 0x800A4400u, nullptr, "c->r[4] = vehicle_folder(c->r[4]);"},
-    {"ENG", 0x800A3CE8u, nullptr, "c->r[5] = vehicle_number(c->r[30]);"},
     // what the models' parts say of each type (800F5D78): the loop, and a choice by its number
     {"GAME", 0x800F6834u, "0x54u", "vehicle_count()"},
     {"GAME", 0x800F5EA8u, nullptr, "c->r[4] = vehicle_like(c->r[30]) - 13u;"},

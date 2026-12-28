@@ -51,7 +51,6 @@ const u32 POWERUP_COUNT = ra(0x800BFEF0u), POWERUPS = ra(0x800BFEF4u);
 const u32 ROUTINE_FIND_MODEL = ra(0x800AD934u);      // (which kind of models, which of them, -> its name)
 const u32 ROUTINE_NEW_DRAWN = ra(0x800ADA68u);       // () -> the record of what is drawn for a thing (figure)
 const u32 ROUTINE_MAKE_DRAWN = ra(0x800ADAD8u);      // (that record, which kind of models, which of them)
-constexpr u32 WORN_MODELS = 1;                       // the kind of models that a unit wears
 const u32 WORN = ra(0x800BC228u);                    // -> a figure for each of them
 enum WornModel : u32 { JETPACK = 1, ROCKET_BOOTS, SKATES, GOGGLES, FAST_BOOTS };
 const struct { WornModel model; u32 name; } WORN_NAMES[] = {
@@ -65,7 +64,7 @@ u32 new_figure(CPU* c, WornModel model) {
     figure::model.set(a_figure, 0);
     figure::bones.set(a_figure, 0);
     c->r[6] = model;
-    call_game(c, ROUTINE_MAKE_DRAWN, a_figure, WORN_MODELS);
+    call_game(c, ROUTINE_MAKE_DRAWN, a_figure, model_kind::WORN);
     return a_figure;
 }
 
@@ -123,7 +122,7 @@ void level_powerups_read(CPU* c) {
 void level_worn_models_read(CPU* c) {
     for (const auto& worn : WORN_NAMES) {
         c->r[6] = worn.name;
-        call_game(c, ROUTINE_FIND_MODEL, WORN_MODELS, worn.model);
+        call_game(c, ROUTINE_FIND_MODEL, model_kind::WORN, worn.model);
     }
     u32 at = WORN;
     for (const WornModel model : WORN_IN_ORDER) {

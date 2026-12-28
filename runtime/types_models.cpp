@@ -169,11 +169,23 @@ void set_wheels(u32 type, u32 number) {
 }
 
 // ---------------------------------------------------------------- all of it
+// The part that is the vehicle's body: the first one with something to draw. The ROCKET's model begins with its seat, which
+// is only a place: its corners are still at the ends of what 16 bits hold. The game's own took that one all the same, and who
+// touched the rocket was looked a place for beside it without end.
+u32 body_part(u32 its_mesh) {
+    constexpr s32 NOWHERE = 32767;
+    const auto is_drawn = [](u32 part) { return std::abs(mesh_part::low_corner(part, 0)) < NOWHERE; };
+    const u32 first = mesh::parts(its_mesh), count = (u32)mesh::part_count(its_mesh);
+    for (u32 place = 0; place < count; place++)
+        if (const u32 part = first + place * mesh_part::SIZE; is_drawn(part)) return part;
+    return first;
+}
+
 void learn_from_model(u32 type, u32 number, u32 its_mesh) {
     Found found;
     const s32 count = mesh::part_count(its_mesh);
     vehicle_type::gunner_seat.set(type, -1);
-    found.body.take_in(mesh::parts(its_mesh));
+    found.body.take_in(body_part(its_mesh));
     for (s32 place = 0; place < count; place++) look_at_part(type, number, mesh::parts(its_mesh) + (u32)place * mesh_part::SIZE, (u32)place, found);
     vehicle_type::half_120.set(type, 0);
     vehicle_type::seats.set(type, (u16)found.seats);
