@@ -31,7 +31,6 @@ const u32 ROUTINE_SHOW = ra(0x80084868u);         // (which of the ready-made ef
 const u32 SINE_AND_COSINE = ra(0x80014E9Cu);      // for each of 4096 angles two s16, 4096 = 1
 
 constexpr u32 ONE_TURN_MASK = 4095;
-constexpr u32 MOST_TOUCHED = 256;                 // the game's own list has room for 32, and nothing checks it
 
 constexpr u32 kind_bit(ThingKind kind) { return 1u << kind; }
 constexpr u32 UNITS_AND_CRATES = kind_bit(KIND_UNIT) | kind_bit(KIND_CRATE);
@@ -41,7 +40,7 @@ constexpr u32 ALL_THINGS = UNITS_AND_CRATES | kind_bit(KIND_TOY) | kind_bit(KIND
 class Touched {
 public:
     Touched(CPU* c, u32 kinds, u32 the_shot) : cpu_(c), stack_(c->r[29]) {
-        c->r[29] -= MOST_TOUCHED * 4;
+        c->r[29] -= TOUCHES_MOST * 4;
         list_ = c->r[29];
         count_ = call_game(c, ROUTINE_FIND_TOUCHED, kinds, the_shot + thing::BODY, list_);
     }
