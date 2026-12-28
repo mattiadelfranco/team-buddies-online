@@ -595,6 +595,18 @@ inline u16 powerup_left(u32 unit, u32 toy) { return g_powerups ? (u16)powerup_ti
 inline u32 powerup_speed(u32 unit, u32 speed) { return g_powerups ? powerup_speed_of(unit, speed) : speed; }
 inline u16 powerup_reload(u32 unit, u32 ticks) { return (u16)(g_powerups && ticks ? powerup_reload_of(unit, ticks) : ticks); }
 inline u32 powerup_damage(u32 unit, u32 damage) { return g_powerups && damage ? powerup_damage_of(unit, damage) : damage; }
+// vehicles beside the disc's 84 (vehicle_set.cpp): their types' addresses in the battle, and the row one is made from
+const u32 VEHICLES_DISC = 84, VEHICLES_NEW = 64;
+const u32 VEHICLE_TYPES = PORT_RAM + 0x72000, VEHICLE_ROW = VEHICLE_TYPES + 4 * VEHICLES_NEW;   // 64 words, then 44
+REC_API u32 vehicle_count();                         // 84 and the new ones
+REC_API u32 vehicle_like(u32 number);                // the disc's vehicle it is made from; itself for the disc's
+REC_API u32 vehicle_folder(u32 folder);              // a model's folder in BUDDIES.DAT, for a new one that of the vehicle it is like
+REC_API u32 vehicle_slot(u32 slot, u32 table);       // where a type's address is, from its place in the game's table
+REC_API u32 vehicle_number(u32 type);                // a type's own number: its +300 is that of the vehicle it is like
+REC_API void vehicle_types_clear();                  // GAME 800F6B44
+REC_API void vehicle_row(CPU* c);                    // GAME 800F6E58
+REC_API u32 vehicle_toy(u32 number);                 // ... whose toy the type names: its own if it has one
+REC_API void vehicle_sounds(CPU* c);                 // SYS 8003F6BC
 REC_API void cd_dat_load(u32 n);   // SYS 8003C508: BUDDIES.DAT entry n is loaded (a custom level's loading picture)
 REC_API u32 extra_type(u32 file, u32 type);
 REC_API u32 extra_last(u32 type);
