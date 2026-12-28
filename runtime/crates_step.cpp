@@ -284,17 +284,17 @@ void crate_step_all(CPU* c) {
 }
 
 // GAME 800E490C: all crates leave the battle. Takes whether they do so at the next step, each with an explosion, or at once,
-// and whether a mission's black one goes too.
+// and whether a mission's black one stays.
 // Port change inside: the crates are elsewhere with the extended limits (crates_at).
 void crate_remove_all(CPU* c) {
     const bool with_a_bang = c->r[4] != 0;
-    const bool black_too = c->r[5] != 0;
+    const bool black_stays = c->r[5] != 0;
     u32 place = game_list::first(LIST);
     while (place != game_list::END) {
         const u32 crate = crate_at(place);
         const u32 flags = crate::flags(crate);
         place = game_list::next(LIST, place);
-        if ((flags & crate::BLACK) && !black_too) continue;
+        if ((flags & crate::BLACK) && black_stays) continue;
         if (with_a_bang) crate::flags.set(crate, flags | crate::OVER | crate::WITH_A_BANG);
         else give(c, crate);
     }
