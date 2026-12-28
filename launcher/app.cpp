@@ -1328,9 +1328,10 @@ static void page_solo() {
         page_room();
         return;
     }
-    std::wstring sub = T(L"Choose your Team Buddies disc first, down in the corner.");
+    std::wstring sub = T(L"Friends on this PC, computer teams, or both. No internet needed.");
     if (s_room) sub = T(L"An online room is open. Leave it first to play here.");
     else if (s_game) sub = T(L"Team Buddies is up and running. Have fun!");
+    else if (s_disc.state != 1) sub = T(L"Choose your Team Buddies disc first, down in the corner.");
     page_header(T(L"Offline Battle"), sub.c_str());
     const Rc c = {content_x(), 122, content_w(), 176};
     look::board(c);
