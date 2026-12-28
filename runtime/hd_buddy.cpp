@@ -50,6 +50,7 @@ int hd_buddy_weapon(u32 object) {
     const u16 id = weapon::number(its_weapon);
     return id < 89 ? (int)id : -1;
 }
+int hd_shot_fired_by(u32 the_shot) { return shot::weapon(the_shot); }
 namespace {
 constexpr bool KNOWN = ROW == 0x4EC; // the fields and shapes below were read on SCES-02986, the one table with that row
 const int HELD = 12, PAIN = 30, RELIEF = 60, FIERCE = 40, SHUT = 8, LONG_IDLE = 720; // vblanks: a face at least, hit, healed, after a shot, eyes shut, nothing done
