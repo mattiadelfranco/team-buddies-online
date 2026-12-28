@@ -117,8 +117,8 @@ V3 seen_at(const HdVertex& v) { return {(v.x - s_eye.ox) * v.w / s_eye.x, (v.y -
 
 } // namespace
 
-void hd_model_camera(const HdCamera& c) {
-    if (!c.known || s_eye.x <= 0) return;
+void hd_model_camera(const HdView& c) {
+    if (s_eye.x <= 0) return;
     auto axis = [&](int k) { const double* a[3] = {c.m[0], c.m[1], c.m[2]}; return unit({(float)((a[0][k] - s_eye.ox * a[2][k]) / s_eye.x), (float)((a[1][k] - s_eye.oy * a[2][k]) / s_eye.y), (float)a[2][k]}); };
     s_x = axis(0); s_z = axis(2); s_up = unit(cross(s_x, s_z));
     if (s_up.y > 0) s_up = s_up * -1;
