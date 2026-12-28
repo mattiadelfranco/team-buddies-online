@@ -1,6 +1,6 @@
 // battle_setup.cpp - what the game's menus would leave for a battle that is about to be loaded, written by the port: the
 // record the whole battle reads who plays, where and for how long from (SCES-02986 MNU 800CB964 to 800CBB90, START on
-// BATTLE SELECT), and what TEAM SELECT keeps of the teams. Offline Battle starts with it while family OURS_START is on.
+// BATTLE SELECT), and what TEAM SELECT keeps of the teams. Offline Battle starts with it.
 #include "battle_setup.h"
 #include "game_records.h"
 #include "psx.h"
