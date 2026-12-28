@@ -56,7 +56,7 @@
     {"ENG", 0x8005DA0Cu, "16639u", "(MAP_HZ + 255u)"},
     // ENG 80068A24, a free spot beside an object, three directions: the spot counts only inside the map,
     // abs(x) <= half the map and abs(z) <= half the map (x is tested first in each pair, z second).
-    // Ours: is_free_of_edges, runtime/species_touch.cpp
+    // Ours: is_free_of_edges, game/battle/buddies/species_touch.cpp
     {"ENG", 0x80068E84u, "16385", "(s32)(MAP_HX + 1u)"},
     {"ENG", 0x80068EB0u, "16385", "(s32)(MAP_HZ + 1u)"},
     {"ENG", 0x80068F38u, "16385", "(s32)(MAP_HX + 1u)"},
@@ -134,7 +134,7 @@
     // the objects' sectors of 8 x 8 tiles (physics_sectors.cpp): a table of (W/8) x (H/8) of them
     {"ENG", 0x8008225Cu, "+ 10752u", "+ (MAP_BIG ? MAP_SECT_BIG - 0x800B0000u : 10752u)"},
     {"ENG", 0x800990B0u, "+ 10752u", "+ (MAP_BIG ? MAP_SECT_BIG - 0x800B0000u : 10752u)"},
-    // the blocks in view (runtime/view_blocks.cpp)
+    // the blocks in view (game/battle/camera/view_blocks.cpp)
     {"ENG", 0x800A7664u, "c->r[2] + 84u", "VIEW_BLOCKS"},
     {"ENG", 0x800A7668u, "0x2u", "view_blocks::words()"},
     {"ENG", 0x800A7690u, "0x4u", "view_blocks::rows_from(mem_read32(c->r[29] + 24u))"},
@@ -397,7 +397,7 @@
     {"ENG", 0x800650C8u, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},
     {"ENG", 0x800650E8u, "c->r[3] - c->r[2]", "map_sub16(c->r[3], c->r[2])"},
     {"ENG", 0x8006510Cu, "c->r[4] - c->r[2]", "map_sub16(c->r[4], c->r[2])"},
-    // ours of the next three: hold_load, runtime/unit_carry.cpp
+    // ours of the next three: hold_load, game/battle/buddies/unit_carry.cpp
     {"ENG", 0x8006A20Cu, "c->r[2] - c->r[3]", "map_sub16(c->r[2], c->r[3])"},
     {"ENG", 0x8006A220u, "c->r[3] - c->r[2]", "map_sub16(c->r[3], c->r[2])"},
     {"ENG", 0x8006A234u, "c->r[2] - c->r[3]", "map_sub16(c->r[2], c->r[3])"},
