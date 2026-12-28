@@ -47,7 +47,7 @@ void note_bone(u32 one, u32 part, u16 number) {
     }
 }
 
-s32 extent(u32 its_mesh, u32 axis) { return mesh::most(its_mesh, axis) - mesh::least(its_mesh, axis); }
+s32 extent(u32 its_mesh, u32 axis) { return mesh::high_corner(its_mesh, axis) - mesh::low_corner(its_mesh, axis); }
 
 // A box as large as its picture, with its middle where the middle of that is
 void measure_body(CPU* c, u32 one, u32 its_mesh) {

@@ -56,11 +56,13 @@ bool has_within(u32 longer, u32 name) {
     return false;
 }
 
-// The two corners of something
+// How far something goes along x, y and z
 struct Bounds {
-    Vector least, most;
-    Vector size() const { return {abs(least.x - most.x), abs(least.y - most.y), abs(least.z - most.z)}; }
-    Vector middle() const { return {(most.x + least.x) / 2, (most.y + least.y) / 2, (most.z + least.z) / 2}; }
+    Vector low_corner, high_corner;
+    Vector size() const { return {abs(high_corner.x - low_corner.x), abs(high_corner.y - low_corner.y), abs(high_corner.z - low_corner.z)}; }
+    Vector middle() const {
+        return {(low_corner.x + high_corner.x) / 2, (low_corner.y + high_corner.y) / 2, (low_corner.z + high_corner.z) / 2};
+    }
 };
 
 void set_radius(u32 the_body, s32 radius) {
@@ -78,7 +80,7 @@ void set_shape(CPU* c, u32 the_body, u32 shape, const Bounds& bounds) {
         body::pillar_height.set(the_body, (u16)size.y);
     } else {
         // a mistake of the game's, kept: right only for a ball around the middle of the whole mesh
-        set_radius(the_body, std::min(abs(bounds.least.x), abs(bounds.least.z)));
+        set_radius(the_body, std::min(abs(bounds.low_corner.x), abs(bounds.low_corner.z)));
     }
     shots::write_vector(the_body + body::OFFSET, bounds.middle());
     mem_write16(the_body + body::OFFSET + position::half_6.offset, 0);   // the game copies two bytes there that it never filled
@@ -129,8 +131,8 @@ u32 body_of_mesh(CPU* c) {
     const u32 whole = one + thing::BODY;
     const u32 its_model = figure::model(thing::skeleton(one));
     const u32 its_mesh = model::mesh_at(its_model, which);
-    const auto bounds_at = [](const Fields<s16>& least, const Fields<s16>& most, u32 at) {
-        return Bounds{shots::get(least, at), shots::get(most, at)};
+    const auto bounds_at = [](const Fields<s16>& most, const Fields<s16>& least, u32 at) {
+        return Bounds{shots::get(most, at), shots::get(least, at)};
     };
 
     u32 made = 0, last = whole;
@@ -141,7 +143,7 @@ u32 body_of_mesh(CPU* c) {
         const u32 added = take_body();
         make_new(added);
         body::next.set(last, added);
-        set_shape(c, added, shape, bounds_at(mesh_part::least, mesh_part::most, part));
+        set_shape(c, added, shape, bounds_at(mesh_part::low_corner, mesh_part::high_corner, part));
         body::thing.set(added, one);
         last = added;
         made++;
@@ -153,7 +155,7 @@ u32 body_of_mesh(CPU* c) {
         give_back(last);
         return 1;
     }
-    set_shape(c, whole, body::BOX, bounds_at(mesh::least, mesh::most, its_mesh));
+    set_shape(c, whole, body::BOX, bounds_at(mesh::low_corner, mesh::high_corner, its_mesh));
     body::thing.set(whole, one);
     return 1;
 }

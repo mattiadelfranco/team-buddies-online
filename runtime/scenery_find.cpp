@@ -62,4 +62,12 @@ void push_off(CPU* c) {
     pushed(position::z, 1, going.z);
 }
 
+// ENG 80093158 (any of these flags) -> how many have one. The computer's units ask for beacons with it
+u32 count_with(CPU* c) {
+    const u32 flags = c->r[4] & 0xFFFF;
+    u32 number = 0;
+    for_each([&](u32 one) { number += watcher::number(one) != watcher::NO_NUMBER && has(one, flags); });
+    return number;
+}
+
 } // namespace scenery_ours
