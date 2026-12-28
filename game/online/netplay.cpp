@@ -270,7 +270,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     black crates, points and units taken away no longer go wrong
 // 120: the teams' counts, stacking pads and first units and the level's groups are in tables of the port's own, with room for twelve teams
 // 121: the disc's files are the player's own copies of them, there at once, and a custom level's are files too (disc_files.cpp): a load
-//     takes fewer frames, and the game's index of the disc no longer changes
+//     takes fewer frames, and the game's index of the disc no longer changes; a battle reads the look of every vehicle it has a type of,
+//     so what a level with vehicles of its rules or an hangar loads and places changes (battle_models.cpp)
 const u16 PROTO = 121; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
