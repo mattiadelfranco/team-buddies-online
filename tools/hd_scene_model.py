@@ -6,7 +6,7 @@
 
 --height: how high it is, in squares of the ground (a Buddy is a little under one). --scale: how many squares one of the model's own
 units is, where several models are to keep their sizes to each other. Its lowest point stands on the ground, the middle of its
-box at the place the level gives it; what looks at whoever made it (+z, Blender's -y) looks towards the map's near side.
+box at the place the level gives it; what looks at whoever made it (+z, Blender's -y) looks where the second number of its place grows.
 hd_model_files.py says what of a model is read. Its normals say how the light falls; without them faces that meet at less than
 40 degrees are smooth.
 """

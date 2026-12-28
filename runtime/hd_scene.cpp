@@ -30,7 +30,12 @@ struct Pose {
     int model = -1;                        // in s_models
     double size = 1, turn = 0, up = 0;     // times; degrees, seen from above against the clock; squares above the ground
 };
-struct Placed { Pose pose; double x = 0, z = 0; float shadow = 0; }; // x, z: squares from the map's corner
+struct Placed {
+    Pose pose;
+    double x = 0, down = 0;                // squares from the map's corner, as the level's terrain file counts them
+    float shadow = 0;
+    double z() const { return hd_side() - down; } // the game counts from the other side once it has read that file
+};
 
 std::map<std::string, std::vector<u8>> s_files;  // the picked level's, until its models are first needed
 std::string s_level;
@@ -95,7 +100,7 @@ bool read_placed(const tbmap::Json& entry, std::map<std::string, int>& known, Pl
     if (!at || at->kind != tbmap::Json::ARR || at->arr.size() != 2) return false;
     for (const tbmap::Json& v : at->arr) if (v.kind != tbmap::Json::NUM || !(v.num >= 0 && v.num <= MOST_SIDE)) return false;
     placed.x = at->arr[0].num;
-    placed.z = at->arr[1].num;
+    placed.down = at->arr[1].num;
     double shadow = 0;
     if (!number(entry, "shadow", 0, MOST_SHADOW, shadow)) return false;
     placed.shadow = (float)shadow;
@@ -264,11 +269,11 @@ void hd_scene_draw(const HdView& view, float ox, float oy, const GpuDrawState& s
     };
     for (const HdStanding& standing : view.standing) draw(standing);
     for (const Placed& placed : s_placed)
-        if (placed.x <= hd_side() && placed.z <= hd_side()) draw(stand(placed.pose, placed.x, placed.z, nullptr));
+        if (placed.x <= hd_side() && placed.down <= hd_side()) draw(stand(placed.pose, placed.x, placed.z(), nullptr));
 }
 
 void hd_scene_shades(const std::function<void(float x, float z, float size)>& found) {
     if (!g_renderer->hd_textured()) return;
     read_files();
-    for (const Placed& placed : s_placed) if (placed.shadow > 0) found((float)placed.x, (float)placed.z, placed.shadow);
+    for (const Placed& placed : s_placed) if (placed.shadow > 0) found((float)placed.x, (float)placed.z(), placed.shadow);
 }
