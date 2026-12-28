@@ -114,5 +114,38 @@ AMBER = paint(244, 176, 20)
 CONCRETE = paint(140, 140, 142)
 SLATE_JADE = paint(78, 112, 108)          # the pagoda's roofs
 
+# ---- furniture and small things
+POST_WHITE = paint(214, 214, 208, 0.66)
+PAPER = paint(236, 238, 240, 0.7)
+GREY = paint(100, 100, 102)
+COAL = paint(38, 38, 40, 0.75)
+IRON_SHEET = paint(62, 62, 66)            # the cage's sides
+BLACK = paint(14, 14, 16, 1)
+SIGN_RED = paint(206, 26, 20)
+SIGN_BLUE = paint(16, 20, 190)
+GOLD = paint(224, 168, 34)
+LIGHTNING = paint(236, 214, 16, 0.8)
+MACHINE_BLUE = paint(114, 134, 186)
+GLASS_BLUE = paint(178, 204, 220, 0.74)
+BIN_BLUE = paint(92, 130, 160)
+NIGHT_BLUE = paint(8, 44, 84)
+TIMBER = paint(184, 112, 72)              # benches
+TIMBER_DARK = paint(108, 56, 50)
+TIMBER_PALE = paint(222, 190, 122)
+POST_BROWN = paint(122, 62, 28)
+PLANK = paint(146, 66, 10)                # the trough
+PLANK_DARK = paint(40, 18, 4)
+PLANK_LIGHT = paint(178, 90, 24)
+CARROTS = paint(240, 122, 20)
+LEAF = paint(66, 142, 32)
+BONE = paint(198, 182, 156)               # the evil signpost
+SKULL = paint(160, 148, 128)
+SKULL_SHADE = paint(104, 92, 78)
+CLAMP = paint(244, 236, 16)
+FISH = paint(0, 128, 180)
+BOOT_BLUE = paint(48, 40, 214)
+SLATE_NIGHT = paint(72, 72, 84, 0.5)      # the magnetic boots
+
 # ---- whose it is
 TEAM = paint(28, 108, 200, 0.62)._replace(team=True)  # what is of a team's colour: blue where there is no team
+TEAM_DARK = TEAM._replace(rgb=(18, 69, 128), team=2)  # the darker one of the two

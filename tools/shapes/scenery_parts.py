@@ -1,6 +1,6 @@
 """What many things of the scenery have: blocks that get narrower, bars that show on opposite sides, long pieces that bend."""
 import math
-from shapes.solid import Piece, around, cross, norm, rect, rounded, slab, sub
+from shapes.solid import Piece, around, cross, norm, rect, rounded, slab, sub, turned_on
 
 # How the axes of a mesh of the scenery lie in most of its models (solid.in_mesh): up, to the left, back
 STANDING = ((0, 1, 0), (-1, 0, 0), (0, 0, -1))
@@ -45,6 +45,19 @@ def bent(piece, to):
     return Piece(piece.look, [([to(p) for p in corners], [way(p, n) for p, n in zip(corners, ways)]) for corners, ways in piece.faces])
 
 
+def swept(look, outline, profile, corner=0.2):
+    """A long thing along z whose width and height change: outline is that of its section, x from -1 to 1 and y from 0 to 1; profile
+    has [(z, half its width, its foot, its height)...] along it"""
+    def at(z):
+        a, b = next((a, b) for a, b in zip(profile, profile[1:]) if z <= b[0] or b is profile[-1])
+        return [p + (q - p) * (z - a[0]) / (b[0] - a[0]) for p, q in zip(a[1:], b[1:])]
+
+    def to(p):
+        w, low, high = at(p[2])
+        return p[0] * w, low + p[1] * high, p[2]
+    return bent(around(look, "z", rounded(outline, corner, 3), [((p[0], 0), (0, 1)) for p in profile]), to)
+
+
 def long_slab(look, axis, outline, stations, r, corner, steps=3):
     """A slab with corners at each of the stations along its axis too, so that it can be bent"""
     a, b = stations[0], stations[-1]
@@ -60,3 +73,19 @@ def raised(piece, height):
     xs = [p[0] for corners, _ in piece.faces for p in corners]
     lean = slope((min(xs) + max(xs)) / 2)
     return piece.each(lambda p: (p[0], p[1] + height(p[0]), p[2]), lambda n: norm((n[0] - lean * n[1], n[1], n[2])))
+
+
+def ball(look, at, r, sides=24):
+    return turned_on(look, "y", at, [(-r, r), (r, r)], r, sides, steps=8)
+
+
+def disc(u, v, w, h=None, n=16):
+    """The outline of a round or oval thing"""
+    h = w if h is None else h
+    return [(u + w * math.cos(math.tau * k / n), v + h * math.sin(math.tau * k / n)) for k in range(n)]
+
+
+def box(outline, half_section, r=6, corner=12, steps=2):
+    """The upright sides of a thing that is open at the top. outline: of its foot, (x, z); half_section: [(height, how far out from
+    there)...] along the outside from the foot to the rim, then along the inside back down"""
+    return lambda look: around(look, "y", rounded(outline, corner, steps), rounded(half_section, r, steps), loop=True)
