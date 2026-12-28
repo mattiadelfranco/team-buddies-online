@@ -388,6 +388,8 @@ bool gpu_frame_flat();                // widescreen 2D: the frame shown has no 3
 extern int g_hud_src, g_hud_src_kind; // g_hud_src_kind: a counter's, 0 health, 1 ammo, 3 a mission's
 extern int g_hud_mark; // the packet is part of a marker over a unit (the target ring): which one, 0 none. Drawn, as the world's
 bool hud_src_open(); // a piece of the HUD is being drawn
+void hud_src_view_opens(); // a view begins, the world and the HUD: its packets go from here
+void hud_src_view_end();   // to here
 int hud_src_packet(u32 addr);
 void hud_src_list_end();
 // hd_over.cpp: the marks over things. A packet of the list going out that is part of one is left out (true), and with the

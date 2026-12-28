@@ -450,7 +450,7 @@ static Hook k_entry_hooks[] = {
 #include "ai.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
     // over things (hd_over.cpp)
-    {"ENG", 0x800A59B8u, "hd_src_view(); hud_src_view(c->r[4]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
+    {"ENG", 0x800A59B8u, "hd_src_view(); hud_src_view(c->r[4], c->r[5], c->r[6]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
     {"ENG", 0x80096D90u, "hd_src_part();"},
     {"ENG", 0x8009B0F0u, "hd_src_part();"},
     {"ENG", 0x8009B988u, "hd_src_part();"},
@@ -526,9 +526,8 @@ static Hook k_entry_hooks[] = {
     // the battle HUD: the build icon and the pods, a counter (health or ammo) and its icon, a number or the timer
     // (hud_source.cpp: their primitives are found by these, the port draws its own)
     {"ENG", 0x8007BAA4u, "hud_src_enter(HUD_SRC_ICON, c->r[4]);"},
-    {"ENG", 0x8007BFA8u, "hud_src_enter(HUD_SRC_PODS, c->r[4]); hud_src_pod(c->r[4], c->r[5]);"},
-    // of every view (hud_views.cpp): the badge on a pod, the round radar, the map of 3 or 4 views, the teams' scores
-    {"ENG", 0x8007C5D8u, "hud_src_badge((int)c->r[7]);"},
+    {"ENG", 0x8007BFA8u, "hud_src_enter(HUD_SRC_PODS, c->r[4]);"},
+    // of every view (hud_views.cpp): the round radar, the map of 3 or 4 views, the teams' scores
     {"ENG", 0x8008B7E0u, "hud_src_enter(HUD_SRC_RADAR, c->r[4]);"},
     {"ENG", 0x8008C1F0u, "hud_src_map(); hud_src_enter(HUD_SRC_MAP, 0);"},
     {"ENG", 0x80094C28u, "hud_src_enter(HUD_SRC_SCORES, c->r[4]);"},
