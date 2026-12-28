@@ -17,13 +17,14 @@ namespace {
 
 // ---- everything a routine can change, kept and put back
 constexpr u32 GAME_BYTES = 0x400000;           // the RAM the game uses in a battle on a map of its own
-constexpr u32 PORT_OFFSET = PORT_RAM & RAM_MASK;
+constexpr u32 STACK_BYTES = 0x10000;           // the stack ends where the port's RAM begins: a caller may wait for an answer there
+constexpr u32 PORT_OFFSET = (PORT_RAM & RAM_MASK) - STACK_BYTES;
 constexpr u32 DEAD_STACK = 0x10000;            // so much under the stack pointer is no one's, as in bench.cpp
 constexpr u32 ARGUMENT_BYTES = 16;             // above it a routine may keep its arguments
 // Some of the game's routines move their stack to the scratchpad, which is faster, and note here where it was
 const u32 STACK_KEPT_AT = ra(0x80043D04u);
 struct Memory {
-    std::vector<u8> game, port;
+    std::vector<u8> game, port;               // `port`: with the stack before it
     u8 scratchpad[sizeof g_scratch];
     CPU cpu;
     void take() {

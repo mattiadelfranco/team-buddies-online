@@ -22,7 +22,7 @@ const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a ne
 const u32 ROUTINE_SHOW_ICON = ra(0x80086228u);       // (an effect, -> a place, 0, its kind, size, icon, colour, 0)
 const u32 TEAM_ROUTINES = ra(0x800536D8u);           // the game's table of a team's routines
 
-constexpr u32 WORD_12_AT_START = ~0u;
+constexpr u32 NO_SQUARE = ~0u;
 constexpr s16 HALF_40_AT_START = -4096;
 constexpr s16 GHOSTS_FOR_EVER = -1, HALF_44_AT_START = 32000;
 
@@ -100,7 +100,7 @@ bool team_begin(CPU* c) {
     call_game(c, ROUTINE_LAY_OUT_LIST, team::members.at(a_team), team::UNIT_PLACES);
     call_game(c, ROUTINE_LAY_OUT_LIST, a_team + team::ENEMY_LIST, team::ALLY_PLACES);
     call_game(c, ROUTINE_LAY_OUT_LIST, a_team + team::ALLY_LIST, team::ALLY_PLACES);
-    team::word_12.set(a_team, WORD_12_AT_START);
+    team::empty_square.set(a_team, NO_SQUARE);
     team::build_item.set(a_team, 0);
     team::captain.set(a_team, 0);
     team::lost.set(a_team, 0);

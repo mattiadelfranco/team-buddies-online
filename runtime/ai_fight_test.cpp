@@ -148,14 +148,6 @@ void any_type(RoutineCase& test, u32 buddy) {
     set(test, unit_type::number, its_type, number);
 }
 
-// One that sneaks can't be seen after a while, when it carries nothing
-void hide(RoutineCase& test, u32 buddy) {
-    const u32 LONG = 199;
-    set(test, unit::effect_flags, buddy, unit::effect_flags(buddy) | unit::OUT_OF_SIGHT);
-    set(test, unit::unseen_steps, buddy, LONG);
-    set(test, unit::carries, buddy, 0);
-}
-
 // Some of the scenery gets the mark of a mission's hiding places, of which no other map has any
 void any_hiding_places(RoutineCase& test) {
     const u32 HIDING_PLACE = 0x2000, MOST = 4;

@@ -108,6 +108,14 @@ inline void make_ghost(RoutineCase& test, u32 buddy) {
     set(test, unit::routines, buddy, ROUTINES_OF_GHOST);
 }
 
+// One that sneaks can't be seen after a while, when it carries nothing
+inline void hide(RoutineCase& test, u32 buddy) {
+    const u32 LONG = 199;
+    set(test, unit::effect_flags, buddy, unit::effect_flags(buddy) | unit::OUT_OF_SIGHT);
+    set(test, unit::unseen_steps, buddy, LONG);
+    set(test, unit::carries, buddy, 0);
+}
+
 // The crate of some missions that goes away after a time, which is the black one too, as if there were one here
 inline u32 any_special_crate(RoutineCase& test) {
     const u32 SPECIAL_IN_USE = ra(0x8011957Cu), SPECIAL_CRATES = ra(0x80119590u), LONGEST = 3000;

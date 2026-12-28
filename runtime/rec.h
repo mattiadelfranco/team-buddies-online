@@ -504,6 +504,18 @@ REC_API u32 ai_others_take_item_act(CPU* c);
 REC_API u32 ai_others_take_vehicle_act(CPU* c);
 REC_API u32 ai_others_take_163_act(CPU* c);
 REC_API u32 ai_others_take_thing_248_act(CPU* c);
+REC_API void ai_load_states(CPU* c);
+REC_API void ai_load_senses(CPU* c);
+REC_API u32 ai_load_senses_of_time(CPU* c);
+REC_API void ai_set_question(CPU* c);
+REC_API void ai_load_orders(CPU* c);
+REC_API u32 ai_nearest_of_all(CPU* c);
+REC_API u32 ai_nearest_of_teams(CPU* c);
+REC_API u32 ai_nearest_of_row(CPU* c);
+REC_API u32 ai_nearest_treasured(CPU* c);
+REC_API u32 ai_empty_square(CPU* c);
+REC_API void ai_choose_square(CPU* c);
+REC_API void ai_build_next_item(CPU* c);
 
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
 // (recomp/weapons.inc, runtime/weapons_*.cpp)

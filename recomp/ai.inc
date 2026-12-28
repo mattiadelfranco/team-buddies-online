@@ -252,3 +252,16 @@
     {"GAME", 0x800DEF18u, "if (ours_run(c, OURS_AI, 0x800DEF18u, ai_others_take_163_act)) return;"},
     {"GAME", 0x800DEF60u, "if (ours_run(c, OURS_AI, 0x800DEF60u, ai_goal_destroy)) return;"},
     {"GAME", 0x800DEFB0u, "if (ours_run(c, OURS_AI, 0x800DEFB0u, ai_others_take_thing_248_act)) return;"},
+    // the tables, as a battle is loaded (runtime/ai_tables.cpp)
+    {"GAME", 0x800C84D8u, "if (ours_run(c, OURS_AI, 0x800C84D8u, ai_load_states)) return;"},
+    {"GAME", 0x800C868Cu, "if (ours_run(c, OURS_AI, 0x800C868Cu, ai_load_senses)) return;"},
+    {"GAME", 0x800C88FCu, "if (ours_run(c, OURS_AI, 0x800C88FCu, ai_load_senses_of_time)) return;"},
+    {"GAME", 0x800C8CC8u, "if (ours_run(c, OURS_AI, 0x800C8CC8u, ai_set_question)) return;"},
+    {"GAME", 0x800CEB14u, "if (ours_run(c, OURS_AI, 0x800CEB14u, ai_load_orders)) return;"},
+    // the nearest unit (runtime/ai_nearest.cpp)
+    {"ENG", 0x8007A280u, "if (ours_run(c, OURS_AI, 0x8007A280u, ai_nearest_of_all)) return;"},
+    {"ENG", 0x8007A490u, "if (ours_run(c, OURS_AI, 0x8007A490u, ai_nearest_of_teams)) return;"},
+    {"ENG", 0x8007A5C0u, "if (ours_run(c, OURS_AI, 0x8007A5C0u, ai_nearest_of_row)) return;"},
+    {"ENG", 0x8007A7B8u, "if (ours_run(c, OURS_AI, 0x8007A7B8u, ai_nearest_treasured)) return;"},
+    // what to build next (runtime/ai_pad.cpp; 80079260 and 80079370 are in region_pal.inc, after the big pads' own)
+    {"ENG", 0x80079BB8u, "if (ours_run(c, OURS_AI, 0x80079BB8u, ai_build_next_item)) return;"},
