@@ -275,7 +275,7 @@ void vehicle_sounds(CPU* c) {
     for (u32 number = VEHICLES_DISC; number < vehicle_count(); number++) {
         const u32 type = mem_read32(type_place(number)), like = vehicle_like(number);
         if (!type) continue;
-        if (vehicle_type::shot_sound(type) >= 0) mem_write8(marks + 10, 1);
+        if (vehicle_type::gun_part(type) >= 0) mem_write8(marks + 10, 1);
         const s16 engine = vehicle_type::engine_sound(type);
         if (engine >= 0) mem_write8(marks + (u32)engine, 1);
         if (like == BUS) mem_write8(marks + 18, 1);
