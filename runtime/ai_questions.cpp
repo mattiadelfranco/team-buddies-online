@@ -59,6 +59,7 @@ constexpr u32 NO_POINT = ra(0x8010E674u);           // the place that means "no 
 struct Asker {
     CPU* const c;
     const u32 mind; // 0 while the tables are read, when no question looks at it
+    const TooNear too_near;
     u32 unit() const { return mind::unit(mind); }
     u32 team() const { return unit::team(unit()); }
     u32 base() const { return team::pad(team()); } // its team's base, known by the pad beside it; 0 none
@@ -439,7 +440,7 @@ Answer enemy_is_a_turret_564(const Asker& me) {
 // GAME 800CB378 (GAME 800CDF60): whether it could hit its enemy from where it is
 Answer enemy_can_be_hit(const Asker& me) {
     const u32 ALL_OF_ITS_REACH = 0;
-    return mind::enemy(me.mind) ? can_hit(me.c, me.mind, ALL_OF_ITS_REACH) : 0;
+    return mind::enemy(me.mind) ? can_hit(me.c, me.mind, ALL_OF_ITS_REACH, me.too_near) : 0;
 }
 
 // GAME 800CAEF8: how stunned its enemy is, once it is out of sight. A ghost does not care.
@@ -919,10 +920,10 @@ u32 frozen_percent(u32 buddy) {
     return (u32)((s32)((u32)past * (a_degree * PERCENT)) >> 12);
 }
 
-bool question_ask(CPU* c, u32 routine, u32 of_sense, u32 of_mind, u32& points) {
+bool question_ask(CPU* c, u32 routine, u32 of_sense, u32 of_mind, TooNear too_near, u32& points) {
     const Question* question = g_questions.find(routine);
     if (!question) return false;
-    const Answer answer = question->ask(Asker{c, of_mind});
+    const Answer answer = question->ask(Asker{c, of_mind, too_near});
     points = answer.given ? points_for(of_sense, answer.number) : 0;
     return true;
 }
