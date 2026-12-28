@@ -127,6 +127,7 @@ inline constexpr Field<s16> pace{68};             // how fast it really went alo
 inline constexpr Field<u16> own_colour{70};       // the colour of its team, set once
 inline constexpr Field<u16> colour{72};           // and the one its picture has: set again while it dies
 inline constexpr Field<u16> list_place{74};       // its place in the game's list of units
+inline constexpr Field<u8> flashes{77};            // 1: its capsule in the panels is white: it has just been hurt
 inline constexpr Field<u32> body_flags{80};       // how it stands and moves:
 inline constexpr u32 IN_AIR = 0x01, JUMPED = 0x04;
 inline constexpr u32 SHOWN = 0x10;                // it is drawn
@@ -174,6 +175,7 @@ inline constexpr u32 AIM_ARRIVED = 0x20;          // it aims where it wants to: 
 inline constexpr u32 AIM_POSSIBLE = 0x40;         // what it wants to aim at is not further round than it can turn its body
 inline constexpr u32 SLIDING = 0x80, GONE = 0x300;
 inline constexpr u32 DYING = 0x100, REMOVED = 0x200; // the two of GONE: it plays its end; its place in the list is to be freed
+inline constexpr u32 SAYS_HURT = 0x10000, SAYS_NO_AMMO = 0x40000;   // its capsule has that sign whatever it has left; nothing is known to set them
 inline constexpr u32 LEGS_SHOWN = 0x400, ARMS_SHOWN = 0x800, HEAD_SHOWN = 0x1000; // which parts of it are drawn: in most
 inline constexpr u32 ALL_SHOWN = 0x1C00;          // vehicles only its head. Without its arms it cannot use its weapon
 inline constexpr u32 CAUGHT = 0x2000;             // another unit holds it up
@@ -437,6 +439,7 @@ inline constexpr Field<u32> next{16};             // -> the next gait of the sam
 namespace unit_type {
 inline constexpr Field<u32> number{0};            // which row
 inline constexpr u32 BOSS = 35;                   // the story's big enemy
+inline constexpr u32 BUDDY_GHOST = 34;             // what comes in place of a team's last member
 inline constexpr Field<u32> never_grabs{4};      // not 0: it catches no other unit
 inline constexpr Field<u16> top_speed{8};         // with free hands
 inline constexpr Field<u16> half_10{10};
@@ -1218,6 +1221,8 @@ inline constexpr Field<u16> steps_left{190};
 namespace played_sound {
 inline constexpr Field<u16> which{2};             // each new sound has another number, for its place in the list is used again
 inline constexpr Field<s16> loudness{10};
+inline constexpr s16 OVER = -1;                   // in `which`: nothing is played there any more
+inline constexpr Field<s16> voice{14};            // the same for what units say (unit::said_which)
 }
 
 // ------------------------------------------------------------------ what a level says of units and teams
