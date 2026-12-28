@@ -76,6 +76,7 @@
     {"ENG", 0x80060EF0u, "if (ours(OURS_UNITS) && unit_begin_powerup(c)) return;"},
     {"ENG", 0x80061020u, "if (ours(OURS_UNITS) && unit_end_powerup(c)) return;"},
     {"ENG", 0x80061064u, "if (ours(OURS_UNITS) && unit_lift_crate(c)) return;"},
+    {"ENG", 0x800ABA10u, "if (ours(OURS_UNITS) && unit_place_to_put_down(c)) return;"},
     {"ENG", 0x800611FCu, "if (ours(OURS_UNITS) && unit_put_down(c)) return;"},
     {"ENG", 0x80061280u, "if (ours(OURS_UNITS) && unit_open_crate(c)) return;"},
     {"ENG", 0x80061440u, "if (ours(OURS_UNITS) && unit_die(c)) return;"},

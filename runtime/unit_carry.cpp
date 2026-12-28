@@ -1,6 +1,8 @@
 // unit_carry.cpp - the rewrite's units family: where what a unit carries is, where it would come down, and where the unit is
 // that it holds up.
 #include "game_records.h"
+#include "shots.h"
+#include "teams.h"
 #include "stack_room.h"
 #include "units.h"
 #include <algorithm>
@@ -125,6 +127,39 @@ bool keep_inside(u32 holder, u32 held, const Field<s16>& place, const Field<s16>
     return false;
 }
 
+// ---------------------------------------------------------------- where its load would come down
+const u32 ROUTINE_EDGE_AT = ra(0x80080F24u);         // (a body, an angle) -> how far its edge is from its middle that way
+const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
+const u32 WEST = ra(0x800C04FCu), NORTH = ra(0x800C0504u), EAST = ra(0x800C0510u), SOUTH = ra(0x800C0518u);   // the edges of the map
+constexpr s32 SQUARE = 256, HALF_SQUARE = SQUARE / 2, BY_PAD = SQUARE / 4, NEARER_ON_PAD = SQUARE / 4;
+constexpr s32 OVER_GROUND = 512;
+
+struct OnGround { s32 x, z; };
+OnGround place_on_ground(u32 place) { return {position::x(place), position::z(place)}; }
+void put_at(u32 place, OnGround at) {
+    position::x.set(place, (s16)at.x);
+    position::z.set(place, (s16)at.z);
+}
+s32 middle_of_square(s32 at) { return (at | HALF_SQUARE) & -HALF_SQUARE; }
+
+OnGround in_front_of(u32 buddy, s32 ahead) {
+    const s32 angle = unit::facing(buddy);
+    return {(s16)(unit::x(buddy) + (shots::sine(angle) * ahead >> 12)), (s16)(unit::z(buddy) + (shots::cosine(angle) * ahead >> 12))};
+}
+
+bool is_by_pad(OnGround at, u32 its_pad) {
+    const auto is_by = [](s32 place, s32 begins, s32 size) { return begins - BY_PAD < place && place < begins + size + BY_PAD; };
+    return is_by(at.x, pad::x(its_pad), (u16)pad::width(its_pad)) && is_by(at.z, pad::z(its_pad), (u16)pad::depth(its_pad));
+}
+
+// The game's own pads are two squares wide and deep
+OnGround square_of_pad(u32 its_pad, OnGround by) {
+    const auto middle_by = [](s32 place, s32 begins, s32 size) {
+        return begins + size / 2 < place ? begins + size - HALF_SQUARE : begins + HALF_SQUARE;
+    };
+    return {middle_by(by.x, pad::x(its_pad), (u16)pad::width(its_pad)), middle_by(by.z, pad::z(its_pad), (u16)pad::depth(its_pad))};
+}
+
 }  // namespace
 
 void hide_load_while_looking(u32 buddy) {
@@ -154,6 +189,29 @@ void hold_load(CPU* c, u32 buddy, LoadGrip grip) {
 bool unit_place_load(CPU* c) {
     hide_load_while_looking(c->r[4]);
     hold_load(c, c->r[4], IN_BOTH_HANDS);
+    return true;
+}
+
+// ENG 800ABA10 (unit, -> where to write it): the place where what it carries would come down if it put it down now. That is the
+// middle of a square of 256, in front of it or, by its team's pad, the pad's one that is nearest to there
+bool unit_place_to_put_down(CPU* c) {
+    const u32 buddy = c->r[4], answer = c->r[5];
+    const s32 ahead = (s16)(call_game(c, ROUTINE_EDGE_AT, buddy + thing::BODY, 0) + SQUARE);
+    put_at(answer, in_front_of(buddy, ahead));
+    if (!big_pad_put_down(buddy, ahead, answer))     // the port's: a pad of 3 x 3 squares
+        if (const u32 its_pad = team::pad(unit::team(buddy)); its_pad && is_by_pad(place_on_ground(answer), its_pad))
+            put_at(answer, square_of_pad(its_pad, in_front_of(buddy, ahead - NEARER_ON_PAD)));
+
+    const auto kept_between = [](s32 at, u32 least, u32 most) {
+        if (at <= (s16)mem_read16(least)) return (s16)mem_read16(least) + HALF_SQUARE;
+        return at < (s16)mem_read16(most) ? at : (s16)mem_read16(most) - HALF_SQUARE;
+    };
+    const OnGround at = place_on_ground(answer), on_map = {kept_between(at.x, WEST, EAST), kept_between(at.z, NORTH, SOUTH)};
+    put_at(answer, on_map);
+    u32 x = (u32)middle_of_square(on_map.x), z = (u32)middle_of_square(on_map.z);
+    big_pad_settle(answer, x, z);                    // the port's again
+    put_at(answer, {(s32)x, (s32)z});
+    position::y.set(answer, (s16)(call_game(c, ROUTINE_GROUND_HEIGHT, answer) - OVER_GROUND));
     return true;
 }
 
