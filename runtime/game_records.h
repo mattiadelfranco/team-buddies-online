@@ -306,7 +306,7 @@ inline constexpr Field<u16> grip{672};            // how that ground takes it: h
 inline constexpr Field<u16> push_share{674};      // and how much is left of its push, of its brakes
 inline constexpr Field<u16> brake_share{676};     // and of its top speed, of 4096
 inline constexpr Field<u16> top_share{678};
-inline constexpr Field<u16> half_680{680};
+inline constexpr Field<u16> pain_steps{680};      // for how many steps it has shown no pain, though it has little life left
 inline constexpr Field<u16> hurt_shown{682};      // for how many steps it still counts as just hurt
 inline constexpr Field<u16> ice_steps{684};       // in ice: steps since it last gave off cold
 inline constexpr Field<u16> not_hit_steps{686};    // the computer's: how long it has been after someone without hitting them
@@ -1670,6 +1670,16 @@ inline constexpr Field<u8> group{2};
 inline constexpr Field<u8> route{3};               // the way it goes, from 1 on, 0 none
 inline constexpr Field<u16> x{4};
 inline constexpr Field<u16> z{6};
+}
+
+// A unit the level placed that has died and is to come back: a place in the list of returns (unit_list.cpp)
+namespace unit_return {
+inline constexpr u32 SIZE = 16;
+inline constexpr Field<s16> place{0};              // in that list
+inline constexpr Field<u16> type{2};               // unit_type::number
+inline constexpr Field<s16> when{4};               // the battle's clock at which it comes
+inline constexpr Field<u16> team{6};               // the number of its team
+inline constexpr u32 POSITION = 8;                 // where the position begins that it comes back to
 }
 
 // The units each team begins with: how many rows, how many slots, then the rows (one for each number of teams, a run of
