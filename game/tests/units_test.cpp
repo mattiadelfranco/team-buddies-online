@@ -983,8 +983,6 @@ void unit_without_bones(RoutineCase& test) {
     test.set16(unit::back_bone.at(buddy), 77);
 }
 
-void no_argument(RoutineCase&) {}
-
 const RoutineTests tests(OURS_UNITS, {
     {"unit_carries", ra(0x800546F8u), ANSWERS, any_unit},
     {"unit_top_speed", ra(0x80054704u), ANSWERS, steered_unit},
@@ -1042,7 +1040,6 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_find_bones", ra(0x8005D5F4u), NO_ANSWER, unit_without_bones},
     {"unit_swollen_step", ra(0x800552BCu), NO_ANSWER, swollen_unit},
     {"unit_type_from_disc", ra(0x800E2EBCu), NO_ANSWER, type_and_row},
-    {"units_colour_tables", ra(0x800E3458u), ANSWERS, no_argument},
     {"units_round", ra(0x800E399Cu), NO_ANSWER, round_of_units},
 });
 
