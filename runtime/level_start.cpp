@@ -114,7 +114,7 @@ void level_powerups_read(CPU* c) {
     for (u32 i = 0; i < count; i++) {
         const u32 row = rows + i * powerup_row::SIZE;
         powerup_row::word_0.set(row, mem_read32(others + i * 4));
-        powerup_row::word_4.set(row, mem_read32(toys + i * 4));
+        powerup_row::amount.set(row, mem_read32(toys + i * 4));
     }
     mem_write32(POWERUP_COUNT, count);
 }

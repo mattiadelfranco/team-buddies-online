@@ -37,6 +37,9 @@
 // never reach each other directly: relayed), TB_NET_LOSS=percent, TB_NET_DESYNC=frame, TB_NET_RELAY=1 (matchmaking:
 // this client reaches the host only through the server's relay).
 #ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #ifndef SIO_UDP_CONNRESET
@@ -232,9 +235,13 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 97: vehicles and turrets run through the port's own code too (ours.cpp, OURS_FOR_ALL)
 // 98: a computer's buddy breaks the right pile on a pad of 3 x 3 squares again (ai_build.cpp)
 // 99: the types of vehicles, weapons and shots of a battle are made by the port's own code (rec.h, OURS_FOR_ALL)
-// 100: how things move, are hurt, warm up and go through tunnels runs through the port's own code too (rec.h,
+// 100: how long a sound lasts and when the music after the end comes are counted in steps of the battle (ours.cpp, OURS_TURN),
+// and every routine finds its place on the stack empty (recomp.cpp)
+// 101: the records of the teams are in memory of the port's own, in another shape (team_table.h): the memory the peers compare
+// 102: what lies on the ground to be taken runs through the port's own code too (battle_items.cpp)
+// 103: how things move, are hurt, warm up and go through tunnels runs through the port's own code too (rec.h,
 // OURS_FOR_ALL): it draws from the battle's chance
-const u16 PROTO = 100; // 4: the frames of a load take no input (netplay_sync);
+const u16 PROTO = 103; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -4228,8 +4235,8 @@ void give_match() {
     s_sync.packing = std::async(std::launch::async, [head, plain = std::move(match)] {
         std::vector<u8> block(sizeof head);
         memcpy(block.data(), &head, sizeof head);
-        const std::vector<u8> small = pack_bytes(plain);
-        block.insert(block.end(), small.begin(), small.end());
+        const std::vector<u8> packed = pack_bytes(plain);
+        block.insert(block.end(), packed.begin(), packed.end());
         return block;
     });
 }
@@ -4254,9 +4261,9 @@ bool put_match_in() {
         plog("netplay: sync %u: the others are in another battle\n", s_sync.id);
         return false;
     }
-    const std::vector<u8> small(block.begin() + sizeof head, block.end());
+    const std::vector<u8> packed(block.begin() + sizeof head, block.end());
     std::vector<u8> match;
-    if (!unpack_bytes(small, match, MATCH_BYTES_MOST)) return false;
+    if (!unpack_bytes(packed, match, MATCH_BYTES_MOST)) return false;
     if (!snapshot_load(match) || ram_hash() != head.ram) return false;
     forget_own_match();
     s_sync.battle = head.battle;

@@ -167,6 +167,9 @@ void make_debris() {
 
 } // namespace
 
+// GAME 800F5D58 (the number of a vehicle) -> its type, 0 the battle has none
+u32 find_vehicle_type(CPU* c) { return vehicle_type_of(c->r[4] & 0xFFFF); }
+
 // GAME 800F6B44 (the file of the rows)
 void list_vehicles(CPU* c) {
     const u32 rows = c->r[4] + ROWS;

@@ -9,7 +9,7 @@ namespace {
 
 using ai_test::set;
 
-const u32 SPARE_MEMORY = PORT_RAM + 0xFC000;          // nothing is kept there
+const u32 SPARE_MEMORY = PORT_RAM + 0xFE000;          // nothing is kept there
 const u32 ALL_TOYS = ra(0x800BE820u);                // -> the toys the game has (toy)
 const u32 STEPS_NOW = ra(0x800BDF98u);
 const u32 LIST_OF_SHOTS = ra(0x801198F8u);

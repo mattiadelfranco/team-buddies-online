@@ -91,8 +91,8 @@ bool snapshot_load(std::vector<u8>& bytes);
 // The same two with the bytes made small (pack_bytes.h), for a file or the network: a battle takes about 17 MB as it
 // is and about a tenth of that small. The small bytes may come from another machine: bytes that are damaged, cut short
 // or longer than a snapshot can be are refused before the battle is touched.
-bool snapshot_save_small(std::vector<u8>& small);
-bool snapshot_load_small(const std::vector<u8>& small);
+bool snapshot_save_small(std::vector<u8>& packed);
+bool snapshot_load_small(const std::vector<u8>& packed);
 // online_view.cpp, first thing in view_match_step: the fixed point lasts until that function returns.
 // The test harness, read by tools/same_run.py:
 // TB_SNAP_TEST="step,steps" takes a snapshot at that step and puts it back so many steps later: the battle then plays
