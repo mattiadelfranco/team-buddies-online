@@ -389,6 +389,7 @@ void vehicle_in_its_step(RoutineCase& test) {
 void vehicle_to_blow_up(RoutineCase& test) {
     const u32 SETUP = ra(0x8004B394u), one = a_vehicle_of_battle(test);
     if (!one) return;
+    for (u32 seat = 0; seat < vehicle::MOST_SEATS; seat++) test.set32(vehicle::seats.at(one, seat), 0);   // nobody has two seats
     for (const u32 rider : ai_test::units_in_battle())
         if (test.chance(30)) {
             const u32 seat = test.random(vehicle::MOST_SEATS);
@@ -439,7 +440,7 @@ void vehicle_and_what_hits(RoutineCase& test) {
     const u32 other = any_vehicle(test), walker = any_unit(test);
     any_driver(test, one);
     any_riders(test, one);
-    set(test, vehicle::ramming, other, test.random(3));
+    set(test, vehicle::ramming, other, test.pick({vehicle::RAMS, vehicle::RAMS_HARD}));
     if (walker) set(test, mind::hurt_at, walker + unit::MIND, mem_read32(ra(0x800C0490u)) - test.random(2000));
     if (test.chance(60)) set(test, vehicle::number, one, test.pick({8u, 74u, 80u, 81u, 81u, 81u}));
     if (test.chance(40)) set(test, setup::map, SETUP, 4);

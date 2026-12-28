@@ -61,21 +61,6 @@ void tell_name(CPU* c, u32 the_vehicle) {
     call_game(c, ROUTINE_TELL_NAME, toy, 0);
 }
 
-// ---- the parts of seat_left()
-// Whoever gets out flashes, and the game never says for how long: it takes what the last routine it called happened to leave
-// in the register a2. So that must stay there after seat_left() too.
-void call_and_keep_a2(CPU* c, u32 routine, u32 a0, u32 a1 = 0) {
-    constexpr u32 A2 = 6, FRAME = 32;                    // stack for what the routine keeps of its caller's
-    const CPU before = *c;
-    c->r[4] = a0;
-    c->r[5] = a1;
-    c->r[29] -= FRAME;
-    rt_call(c, routine);
-    const u32 left_behind = c->r[A2];
-    *c = before;
-    c->r[A2] = left_behind;
-}
-
 // ---- the parts of place_seats()
 Vector place_of(u32 the_vehicle) { return vector_at(the_vehicle + vehicle::POSITION); }
 
@@ -256,7 +241,7 @@ void seat_taken(CPU* c) {
 void seat_left(CPU* c) {
     const u32 the_vehicle = c->r[4], rider = c->r[5];
     const u32 seat = call_game(c, ROUTINE_WHICH_SEAT, the_vehicle, rider);
-    call_and_keep_a2(c, ROUTINE_NO_LONGER, the_vehicle, rider);
+    call_game(c, ROUTINE_NO_LONGER, the_vehicle, rider);
     const bool drove = vehicle::driver(the_vehicle) == rider;
     if (drove) {
         shots::clear_flag(unit::state_flags, rider, unit::DRIVES);
@@ -268,7 +253,7 @@ void seat_left(CPU* c) {
     }
     vehicle::riders.set(the_vehicle, vehicle::riders(the_vehicle) - 1);
     vehicle::seats.set(the_vehicle, seat, 0);
-    call_and_keep_a2(c, ROUTINE_SHOW_AGAIN, the_vehicle);
+    call_game(c, ROUTINE_SHOW_AGAIN, the_vehicle);
 }
 
 // ------------------------------------------------------------------ where they are

@@ -191,12 +191,10 @@ bool can_be_hurt(u32 the_vehicle) {
 
 void flash(CPU* c, u32 the_vehicle) { call_game(c, ROUTINE_FLASH, the_vehicle, 1, 1); }
 
-// A vehicle that does not ram on purpose takes as much life as `leftover`: the game has set no number for it, and uses
-// what its caller was counting with (unit_hit.cpp has the same)
-void rammed(CPU* c, u32 the_vehicle, u32 by, u32 leftover) {
+// A vehicle hits others only while it says how hard: when it blows up, and where a walker sets its foot down
+void rammed(CPU* c, u32 the_vehicle, u32 by) {
     constexpr u32 HARD = 40;
-    const u32 ramming = vehicle::ramming(by);
-    const u32 harm = ramming == vehicle::RAMS ? vehicle_type::ram_force(vehicle::type(by)) : ramming == vehicle::RAMS_HARD ? HARD : leftover;
+    const u32 harm = vehicle::ramming(by) == vehicle::RAMS_HARD ? HARD : vehicle_type::ram_force(vehicle::type(by));
     call_method(c, the_vehicle, LOSES_LIFE, harm);
     flash(c, the_vehicle);
 }
@@ -237,7 +235,8 @@ void struck_by_shot(CPU* c, u32 the_vehicle, u32 the_shot) {
     const u32 number = (u16)shot_type::number(type);
     if (number < WITHOUT_FLASH_FROM || number > WITHOUT_FLASH_TO) flash(c, the_vehicle);
     const s32 degrees = shot_type::temperature(type);
-    if (degrees != (s32)mem_read32(USUAL_TEMPERATURE) && can_be_hurt(the_vehicle)) call_game(c, ROUTINE_WARM, the_vehicle, (u32)degrees, 0);
+    if (type && degrees != (s32)mem_read32(USUAL_TEMPERATURE) && can_be_hurt(the_vehicle))
+        call_game(c, ROUTINE_WARM, the_vehicle, (u32)degrees, 0);
     riders_feel(c, the_vehicle, harm, who_fired);
     if (vehicle::number(the_vehicle) == BOSS && boss::has_crew(the_vehicle) && harm >= THROWS_CREW_OUT)
         call_game(c, ROUTINE_CREW_THROWN_OUT, the_vehicle);
@@ -343,7 +342,7 @@ void smoke(CPU* c) {
 // in: the vehicle, what hits it
 void is_hit(CPU* c) {
     constexpr u32 MISSION_MAP = 4;                       // where vehicle 8 cannot be hurt, nor 74 by the ball
-    const u32 the_vehicle = c->r[4], what = c->r[5], leftover = c->r[16];
+    const u32 the_vehicle = c->r[4], what = c->r[5];
     const u32 number = vehicle::number(the_vehicle), map = setup::map(SETUP);
     if (number == BOMBER) call_game(c, ROUTINE_LET_GO_AND_TAKE, mem_read32(BOSS_WEAPON_AT), 0);
     else if (map == MISSION_MAP && number == SHIELDED_IN_MISSION) return;
@@ -352,7 +351,7 @@ void is_hit(CPU* c) {
         if (const u32 driver = vehicle::driver(the_vehicle)) call_game(c, ROUTINE_SHOW_AGAIN, driver);
     }
     switch (shots::kind_of_thing(c, what)) {
-    case KIND_VEHICLE: rammed(c, the_vehicle, what, leftover); break;
+    case KIND_VEHICLE: rammed(c, the_vehicle, what); break;
     case KIND_SHOT: struck_by_shot(c, the_vehicle, what); break;
     case KIND_CRATE:
         if (number != TAKES_CREW_ALONG || map != MISSION_MAP) struck_by_ball(c, the_vehicle, what);
