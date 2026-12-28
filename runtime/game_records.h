@@ -1540,7 +1540,7 @@ inline constexpr Fields<u8> colour{4, 3};         // what it is lit with: red, g
 namespace ground_square {
 inline constexpr u32 SIZE = 16, CORNERS = 4;
 inline constexpr Field<u16> palette{2}, page{6};  // of its picture
-inline constexpr Fields<u16> picture_at{0, 4, 4}; // and where in it each of its corners is
+inline constexpr Fields<u16> picture_at{0, 4, 4}; // and where in it each of its corners is, the two far along z first
 inline constexpr Field<u16> shape{10};
 inline constexpr u32 FOLDED = 1;                  // it is two triangles, along the line from its first corner to its last,
 inline constexpr u32 OTHER_FOLD = 2;              // or with this too from the corner far along x to the one far along z

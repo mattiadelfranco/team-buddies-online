@@ -1,7 +1,9 @@
 // hd_squares.cpp - the HD ground of a view, drawn from its scene and not from what the game writes. The shapes of a square are
-// those of hd_ground.cpp; here is where its corners are and which square covers which.
+// those of hd_ground.cpp, those of a pad's picture hd_model.cpp's; here is where its corners are and which square covers which.
 #include "hd_squares.h"
 #include "ground.h"
+#include "ground_look.h"
+#include "hd_left.h"
 #include "hd_world.h"
 #include "scene.h"
 #include <algorithm>
@@ -51,12 +53,103 @@ HdWorldPlace corner_of(const HdSquare& square, int corner) {
 }
 
 HdSquare made_from(const scene::Square& square, const Eye& eye) {
-    HdSquare made = {(s16)square.number, far_corner(square, eye), {}};
+    const terrain::Cell cell = {(s32)(square.number % MAP_W), (s32)(square.number / MAP_W)};
+    HdSquare made = {(s16)square.number, far_corner(square, eye), {}, terrain::picture_of(cell), terrain::light_of(cell)};
     for (int corner = 0; corner <= LAST_CORNER; corner++) {
-        const terrain::Cell at = {(s32)(square.number % MAP_W) + (corner & 1), (s32)(square.number / MAP_W) + (corner >> 1)};
+        const terrain::Cell at = {cell.column + (corner & 1), cell.row + (corner >> 1)};
         made.height[corner] = (s16)ground_corner_point::height(terrain::corner(at));
     }
     return made;
+}
+
+// ---------------------------------------------------------------- a square as it is drawn
+struct SquareDrawn {
+    VertexF corners[CORNERS];
+    GpuDrawState state;
+    enum { GROUND, PICTURE } as;
+};
+
+constexpr u8 PAINTED_LIGHT = 240;              // a picture of the port's own as it was painted: Renderer::interp_tri() takes it for that
+
+// The console's own numbers for where a picture and its colours are
+u32 page_number(const terrain::SquarePicture& picture) { return picture.page_x / 64 | picture.page_y / 256 << 4; }
+u32 palette_number(const terrain::SquarePicture& picture) { return picture.palette_x / 16 | picture.palette_y << 6; }
+
+// Which way the light comes from, along the picture and down it: the square's sides from its first corner tell how it is turned
+struct Towards { float across, down; };
+Towards light_in(const terrain::SquarePicture& picture) {
+    float along_x, along_z;
+    hd_ground_glow(along_x, along_z);
+    Towards light = {0, 0};
+    const auto add_side = [&](int corner, float along) {
+        const int across = picture.across[corner] - picture.across[0], down = picture.down[corner] - picture.down[0];
+        if (across && !down) light.across = across > 0 ? along : -along;
+        if (down && !across) light.down = down > 0 ? along : -along;
+    };
+    add_side(1, along_x);
+    add_side(2, along_z);
+    return light;
+}
+
+HdLeftBox box_of(const terrain::SquarePicture& picture) {
+    const auto across = std::minmax_element(picture.across.begin(), picture.across.end());
+    const auto down = std::minmax_element(picture.down.begin(), picture.down.end());
+    return {*across.first, *down.first, *across.second, *down.second};
+}
+
+// The port's own drawing of a pad, with the ground under it
+void show_own_picture(const HdSquare& square, int own, SquareDrawn& drawn) {
+    constexpr u8 IN_PICTURE = 63;
+    drawn.state.hd_tile = (s16)(HD_PICTURE + own);
+    drawn.state.hd_under = square.number;
+    for (int corner = 0; corner <= LAST_CORNER; corner++) {
+        VertexF& at = drawn.corners[corner];
+        at.u = square.picture.across[corner] & IN_PICTURE;
+        at.v = square.picture.down[corner] & IN_PICTURE;
+        at.r = (u8)corner;                     // GpuDrawState::hd_under knows them by it
+        at.g = PAINTED_LIGHT;
+    }
+}
+
+// The game's picture in the game's light: there is no drawing of the port's for it
+void show_game_picture(const HdSquare& square, SquareDrawn& drawn) {
+    for (int corner = 0; corner <= LAST_CORNER; corner++) {
+        VertexF& at = drawn.corners[corner];
+        at.u = square.picture.across[corner];
+        at.v = square.picture.down[corner];
+        at.r = square.light[corner][0];
+        at.g = square.light[corner][1];
+        at.b = square.light[corner][2];
+    }
+}
+
+SquareDrawn square_drawn(const HdSquare& square, const HdSeenAt& seen_at, float ox, float oy, const GpuDrawState& state) {
+    SquareDrawn drawn = {{}, state, SquareDrawn::GROUND};
+    for (int corner = 0; corner <= LAST_CORNER; corner++) {
+        const HdSeen seen = seen_at(corner_of(square, corner));
+        VertexF& at = drawn.corners[corner];
+        at.x = (float)seen.x + ox;
+        at.y = (float)seen.y + oy;
+        at.w = (float)seen.w;
+        at.u = (u8)corner;                     // Renderer::hd_square() knows them by it
+    }
+    if (hd_ground_has(square.number)) {
+        drawn.state.hd_tile = square.number;
+        return drawn;
+    }
+    drawn.as = SquareDrawn::PICTURE;
+    drawn.state.texpage = (u16)page_number(square.picture);
+    drawn.state.clut = (u16)palette_number(square.picture);
+    const HdLeftBox box = box_of(square.picture);
+    const Towards light = light_in(square.picture);
+    const int own = hd_picture_of(drawn.state.texpage, drawn.state.clut, box.left, box.top, box.right, box.bottom, true, light.across, light.down);
+    if (own >= 0) {
+        show_own_picture(square, own, drawn);
+    } else {
+        show_game_picture(square, drawn);
+        hd_left_square(box, drawn.state);
+    }
+    return drawn;
 }
 
 } // namespace
@@ -81,6 +174,8 @@ std::shared_ptr<const HdSquares> hd_squares_of(const scene::Scene& scene) {
     made->all.reserve(scene.squares.size());
     for (const scene::Square& square : scene.squares) made->all.push_back(made_from(square, eye));
     std::stable_sort(made->all.begin(), made->all.end(), [&](const HdSquare& one, const HdSquare& other) { return squares_away(one) > squares_away(other); });
+    const auto is_ground = [](const HdSquare& square) { return hd_ground_has(square.number); };
+    made->pads = (size_t)(std::stable_partition(made->all.begin(), made->all.end(), is_ground) - made->all.begin());
     return made;
 }
 
@@ -108,24 +203,17 @@ HdWorldPlace hd_middle_of(const HdSquare& square) {
 }
 
 void hd_squares_draw(const HdSquares& squares, HdStretch stretch, const HdSeenAt& seen_at, float ox, float oy, const GpuDrawState& state) {
-    GpuDrawState square_state = state;
     for (size_t i = stretch.from; i < stretch.until; i++) {
         const HdSquare& square = squares.all[i];
-        if (!hd_ground_has(square.number)) continue; // a picture of its own: still drawn where the game writes it (hd_src_square)
-        square_state.hd_tile = square.number;
-        VertexF corners[CORNERS] = {};
-        for (int corner = 0; corner <= LAST_CORNER; corner++) {
-            const HdSeen seen = seen_at(corner_of(square, corner));
-            corners[corner].x = (float)seen.x + ox;
-            corners[corner].y = (float)seen.y + oy;
-            corners[corner].w = (float)seen.w;
-            corners[corner].u = (u8)corner;    // Renderer::hd_square() knows them by it
-        }
+        const SquareDrawn drawn = square_drawn(square, seen_at, ox, oy, state);
+        const VertexF (&corners)[CORNERS] = drawn.corners;
         for (const int own : {(int)square.far_corner, LAST_CORNER - square.far_corner}) {
             const int shared = own == 0 || own == LAST_CORNER ? 1 : 0;
             const VertexF triangle[3] = {corners[shared], corners[LAST_CORNER - shared], corners[own]};
             const bool is_behind = triangle[0].w <= 0 && triangle[1].w <= 0 && triangle[2].w <= 0;
-            if (!is_behind) g_renderer->hd_square(triangle, square_state);
+            if (is_behind) continue;
+            if (drawn.as == SquareDrawn::GROUND) g_renderer->hd_square(triangle, drawn.state);
+            else g_renderer->interp_tri(triangle, PF_TEXTURED | PF_GOURAUD, drawn.state);
         }
     }
 }

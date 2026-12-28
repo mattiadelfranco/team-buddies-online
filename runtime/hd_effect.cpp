@@ -896,8 +896,7 @@ void draw_propeller_fast(const Fx& f) {
 enum { WHOLE = 0, BEHIND = 1 };
 struct Due { int fx, how; };
 std::unordered_map<u32, std::vector<Due>> s_before, s_after;
-std::unordered_map<u32, std::vector<Flat>> s_pieces; // by the packet of their square...
-std::map<std::pair<int, int>, std::vector<Flat>> s_on_squares; // ...or, where the port draws the square, by its view and its number
+std::map<std::pair<int, int>, std::vector<Flat>> s_on_squares; // what lies on the ground, by the view and the number of the square
 
 // The shade under a unit, a crate or a shot, a little away from the light. It covers what the game's does, which lies flat on
 // the picture, half as high as it is wide: each point of it is put on the ground where it is seen
@@ -923,15 +922,14 @@ void lay(const Fx& f) { // the part of it on the ground
     default: break;
     }
 }
-void cut_squares(int views, const std::function<u32(int, int)>& square) {
+void cut_squares(int views) {
     struct C { V3 p; Rgb c; float a; };
     std::vector<C> p, q;
     for (const Flat& t : s_flat) {
         auto cell = [](float a, float b, float c, bool top) { return std::clamp((int)std::floor((top ? std::max({a, b, c}) : std::min({a, b, c})) / 512) + hd_mid(), 0, hd_side() - 1); };
         const int x0 = cell(t.p[0].x, t.p[1].x, t.p[2].x, false), x1 = cell(t.p[0].x, t.p[1].x, t.p[2].x, true), z0 = cell(t.p[0].z, t.p[1].z, t.p[2].z, false), z1 = cell(t.p[0].z, t.p[1].z, t.p[2].z, true);
         for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) {
-            const u32 at = square(views, z * hd_side() + x);
-            std::vector<Flat>& pieces = at ? s_pieces[at] : s_on_squares[{views, z * hd_side() + x}];
+            std::vector<Flat>& pieces = s_on_squares[{views, z * hd_side() + x}];
             if (x0 == x1 && z0 == z1) { pieces.push_back(t); continue; } // most are in one
             p.clear();
             for (int k = 0; k < 3; k++) p.push_back({t.p[k], t.c[k], t.al[k]});
@@ -1258,7 +1256,7 @@ void hd_fx_forget(u32 lo, u32 hi) { // the packets there are written over
     s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](const Fx& f) { return f.lo >= lo && f.lo < hi; }), s_built.end());
 }
 void hd_fx_list() {
-    s_sent.clear(); s_before.clear(); s_after.clear(); s_pieces.clear(); s_on_squares.clear();
+    s_sent.clear(); s_before.clear(); s_after.clear(); s_on_squares.clear();
     s_sent.swap(s_built);
     std::sort(s_sent.begin(), s_sent.end(), [](const Fx& a, const Fx& b) { return a.lo < b.lo; });
 }
@@ -1284,14 +1282,12 @@ float reach_of(const Fx& f) {
     return ASLANT * (f.kind == ITEM ? 150 : f.size);
 }
 
-// all packets are known: `first_last` gives those of a model; `square` that of a square of the ground in a view; `after` the
-// packet to draw an effect after that covers a box and has its last packet there: a model behind it may have to wait
-void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const std::function<u32(int, int)>& square, const std::function<u32(u32, const int (&)[4])>& after) {
+// all packets are known: `first_last` gives those of a model
+void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last) {
     auto due = [&](int i) { s_after[s_sent[(size_t)i].last].push_back({i, WHOLE}); };
     for (int i = 0; i < (int)s_sent.size(); i++) {
         Fx& f = s_sent[(size_t)i];
         if (f.kind == SHINE || f.kind == LEFT_OUT) continue;
-        const bool line = is_line(f.kind);
         f.reach = reach_of(f);
         if (f.obj && (f.kind == GLOW || f.kind == RING)) {
             if (const auto p = first_last(f.obj); p.first) {
@@ -1321,14 +1317,7 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
             continue;
         }
         if (f.age != 100) continue;
-        if (f.kind == NEXT_CRATE || f.kind == CHOSEN || (f.kind == SIGHT && f.what & 8)) { due(i); continue; } // units before it are drawn after it: it does not wait for those that wait
-        const float r = line ? len(f.to - f.at) * .5f : f.kind == BANNER ? 330 : f.kind == ITEM ? 150 : f.size * 1.1f;
-        const V3 mid = line ? (f.at + f.to) * .5f : f.kind == BANNER ? f.at + f.to * (f.size + 140) + f.up * 235 : f.kind == SIGHT ? V3{f.at.x, f.high + f.size * .5f, f.at.z} : f.at;
-        HdVertex o;
-        if (f.view.place(mid, o)) {
-            const float w = r / f.view.line(mid, 1) * (float)gpu_display().h / 240;
-            f.last = after(f.last, {(int)(o.x - w * f.view.wide), (int)(o.y - w), (int)(o.x + w * f.view.wide), (int)(o.y + w)});
-        }
+        if (f.kind == NEXT_CRATE || f.kind == CHOSEN || (f.kind == SIGHT && f.what & 8)) { due(i); continue; }
         if (f.kind != HALO && f.kind != SHADE && (f.kind != SIGHT || (f.what & 1))) due(i);
         s_flat.clear();
         s_lay = true;
@@ -1340,14 +1329,14 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last, const
                 t.was = &before->second;
                 if (f.kind == SHADE) t.came = f.to;
             }
-        cut_squares(f.views, square);
+        cut_squares(f.views);
     }
     for (Fx& f : s_sent) if (f.age != 100 && ++f.age <= 2) s_built.push_back(f); // of the next list, built meanwhile, or never sent
 }
 
 bool hd_fx_due(u32 addr, bool before) {
     if (before) return !s_before.empty() && s_before.count(addr);
-    return (!s_after.empty() && s_after.count(addr)) || (!s_pieces.empty() && s_pieces.count(addr));
+    return !s_after.empty() && s_after.count(addr);
 }
 
 const HdShown& hd_fx_solid(int which) { return s_solids[(size_t)which]; }
@@ -1398,7 +1387,6 @@ const std::vector<HdEffectPart>& hd_fx_on_square(int view, int square, const HdV
 
 const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVertex*& v, const HdVertex*& was) {
     parts_begin();
-    if (auto p = s_pieces.find(addr); !before && p != s_pieces.end()) draw_pieces(p->second);
     auto& m = before ? s_before : s_after;
     if (auto d = m.find(addr); d != m.end())
         for (const Due& k : d->second) {

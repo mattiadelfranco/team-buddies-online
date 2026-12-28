@@ -21,6 +21,9 @@ struct HdLeftPacket {
 };
 // One polygon as it goes out; `anew`: with a picture or a colour of the port's own
 void hd_left_polygon(const HdPacket& is, const HdLeftPacket& packet, const GpuDrawState& state, bool anew);
+// A square of the ground of the view's scene (hd_squares.cpp) that is drawn with the game's picture; an in-between frame tells it again
+struct HdLeftBox { int left, top, right, bottom; }; // the last ones in it too
+void hd_left_square(const HdLeftBox& box, const GpuDrawState& state);
 // A rectangle or a line; one of an effect does not come here
 void hd_left_other(const HdLeftPacket& packet, const GpuDrawState& state, bool anew);
 

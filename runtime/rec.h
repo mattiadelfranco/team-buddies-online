@@ -2053,7 +2053,7 @@ REC_API void hd_src_view_end(CPU* c);
 REC_API void hd_src_park();
 REC_API void hd_src_park_end();
 REC_API void hd_src_prop();
-REC_API void hd_src_square(u32 entry, u32 packet);
+REC_API void hd_src_square(u32 entry);
 REC_API void hd_src_object(u32 object);
 REC_API void hd_src_objects_end(CPU* c); // of some kinds
 REC_API void hd_src_part();
