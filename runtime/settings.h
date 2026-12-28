@@ -97,8 +97,7 @@ struct Settings {
     int online_radar = 1;
     bool online_stats = false;
     // a room this machine hosts through the match server: the server decides every frame's inputs (the input referee).
-    // On by default, as before this setting; off: no frame waits for the server, for players far from it (about 300 ms
-    // away they are dropped)
+    // On by default, and needed for battles that do not wait for the others' pads (online_battle.h)
     bool online_referee = true;
     // matchmaking server for Quick Match and room codes (host[:port], port 7847 by default; empty = none):
     // the project's public tbmatch (server/)
