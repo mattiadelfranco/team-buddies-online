@@ -791,6 +791,77 @@ void unit_at_its_round(RoutineCase& test) {
     if (test.chance(10) && unit::vehicle(buddy)) test.set32(vehicle::off_map.at(unit::vehicle(buddy)), 1);
 }
 
+// A place that is given to a new unit still has what the one before left there
+void place_for_unit(RoutineCase& test) {
+    any_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4];
+    for (u32 offset = thing::BODY; offset < unit::SIZE; offset += 4)
+        if (offset < 288 || offset >= 560) test.set32(buddy + offset, test.random(65536) << 16 | test.random(65536));
+    test.set16(unit::powerup.at(buddy), test.chance(50) ? NO_POWERUP : FIRST_POWERUP + test.random(POWERUPS));
+    test.argument(1, test.chance(80));
+}
+
+// Anywhere in how it goes, with each of the ways it can end
+void unit_that_goes(RoutineCase& test) {
+    if (units_in_battle().empty()) return test.skip();
+    const u32 buddy = test.pick(units_in_battle()), its_team = unit::team(buddy);
+    test.argument(0, buddy);
+    test.set32(unit::effect_flags.at(buddy), test.pick({0u, 0u, unit::BURNT, unit::IN_PIECES, unit::UNSEEN}));
+    test.set32(unit::state_flags.at(buddy), unit::state_flags(buddy) | unit::DYING);
+    test.set32(unit::warmth.at(buddy), (u32)(test.chance(70) ? 0 : test.random_between(-6500, -6300)));
+    set(test, unit::swollen, buddy, test.random(10001));
+    set(test, unit::blink_steps, buddy, test.chance(35) ? 124 + test.random(4) : test.random(127));
+    set(test, unit::control, buddy, test.chance(70) ? unit::BY_PLAYER : unit::BY_COMPUTER);
+    if (!unit::view(buddy)) set(test, unit::control, buddy, unit::BY_COMPUTER);
+    set(test, unit::facing, buddy, test.random(4096));
+    test.set16(unit::frame.at(buddy, unit::UPPER), test.random(24));
+    for (u32 hand = 0; hand < 2; hand++) test.set32(unit::lost_hands.at(buddy, hand), test.chance(30) ? 0 : test.pick(units_in_battle()));
+    test.set16(setup::battle_type.at(SETUP_OF_MATCH), test.chance(60) ? setup::DEATH_MATCH : setup::DOMINATION);
+    if (test.chance(70)) test.set32(team::alive.at(its_team), 1);
+    test.set16(team::ghosts_left.at(its_team), test.pick({0xFFFFu, 0u, 1u, 2u}));
+    if (test.chance(10)) set(test, unit_type::number, unit::type(buddy), 34);
+}
+
+void swollen_unit(RoutineCase& test) {
+    walking_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4], body = buddy + unit::BODY, type = unit::type(buddy);
+    set(test, unit::swollen, buddy, test.chance(20) ? test.random(30) : test.random(12000));
+    set(test, body::shape, body, test.pick({body::BALL, body::PILLAR, body::PILLAR, body::BOX, body::BOX, body::NONE}));
+    test.set16(unit_type::body_size.at(type, 0), test.random(600));
+    test.set16(unit_type::body_size.at(type, 1), test.random(900));
+    if (test.chance(50)) {                           // slow
+        set(test, unit::speed_x, buddy, (u32)test.random_between(-900, 900));
+        set(test, unit::speed_z, buddy, (u32)test.random_between(-900, 900));
+    }
+    if (test.chance(10)) set_bits(test, unit::state_flags, buddy, {unit::CAUGHT});
+}
+
+// A type of the battle, made again from any numbers, some of them left out on the disc
+void type_and_row(RoutineCase& test) {
+    std::vector<u32> numbers;
+    for (u32 number = 0; number < 62; number++)
+        if (mem_read32(ra(0x80119B00u) + 4 * number)) numbers.push_back(number);
+    const u32 row = PORT_RAM + 0xFC000;             // nothing is kept there
+    if (numbers.empty()) return test.skip();
+    test.argument(0, test.pick(numbers));
+    test.argument(1, row);
+    for (u32 word = 0; word < unit_row::SIZE; word += 4) test.set32(row + word, test.chance(25) ? 0 : 1 + test.random(5000));
+    test.set16(setup::battle_type.at(SETUP_OF_MATCH), test.chance(50) ? setup::CAPTURE : setup::DEATH_MATCH);
+    if (test.chance(50)) test.set16(setup::map.at(SETUP_OF_MATCH), 4);
+}
+
+void unit_without_bones(RoutineCase& test) {
+    if (units_in_battle().empty()) return test.skip();
+    const u32 buddy = test.pick(units_in_battle());
+    test.argument(0, buddy);
+    for (u32 offset = unit::hands.offset; offset < unit::holds_up.offset; offset += 4) test.set32(buddy + offset, test.random(65536));
+    test.set16(unit::back_bone.at(buddy), 77);
+}
+
+void no_argument(RoutineCase&) {}
+
 const RoutineTests tests(OURS_UNITS, {
     {"unit_carries", ra(0x800546F8u), ANSWERS, any_unit},
     {"unit_top_speed", ra(0x80054704u), ANSWERS, steered_unit},
@@ -842,6 +913,12 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_place_load", ra(0x80061BE8u), NO_ANSWER, unit_with_load},
     {"unit_is_at_square", ra(0x8005A31Cu), ANSWERS, unit_and_square},
     {"unit_round", ra(0x80055600u), NO_ANSWER, unit_at_its_round},
+    {"unit_begin", ra(0x8005EFA8u), ANSWERS, place_for_unit},
+    {"unit_find_bones", ra(0x8005D5F4u), NO_ANSWER, unit_without_bones},
+    {"unit_dying_step", ra(0x80062AE4u), NO_ANSWER, unit_that_goes},
+    {"unit_swollen_step", ra(0x800552BCu), NO_ANSWER, swollen_unit},
+    {"unit_type_from_disc", ra(0x800E2EBCu), NO_ANSWER, type_and_row},
+    {"units_colour_tables", ra(0x800E3458u), ANSWERS, no_argument},
     {"units_first", ra(0x800E38E8u), ANSWERS, any_place_in_list},
     {"units_next", ra(0x800E3D7Cu), ANSWERS, any_place_in_list},
     {"units_round", ra(0x800E399Cu), NO_ANSWER, round_of_units},

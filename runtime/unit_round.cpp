@@ -190,7 +190,7 @@ void end_look_ahead(u32 buddy, Buttons& buttons) {
 void look_around(CPU* c, u32 buddy, const Buttons& buttons) {
     const bool holds_on = buttons.held & unit::KEEP_FACING && unit::target(buddy) && !(unit::state(buddy) & unit::FACES_FREELY);
     if (!holds_on && unit::control(buddy) == unit::BY_PLAYER) call_game(c, ROUTINE_PICK_TARGET, buddy);
-    if (buttons.pressed & unit::PANEL_BUTTON) view::button_pressed.set(unit::view(buddy), 1);
+    if (buttons.pressed & unit::NEXT_BUDDY) view::wants_next.set(unit::view(buddy), 1);
     if (on_foot(buddy) && unit_type::number(unit::type(buddy)) != WALKER) call_game(c, ROUTINE_LOOK_FOR_SEAT, buddy);
     const u32 its_view = unit::view(buddy), its_camera = its_view ? view::camera(its_view) : 0;
     if (!its_camera) return;
@@ -446,15 +446,15 @@ void shape_picture(CPU* c, u32 buddy) {
     lean_with_step(buddy, 1);
 }
 
-// The zones of the match's rules it is in, the last first. After the second they are listed elsewhere
-// (zone_here_place)
+// The zones of the match's rules it is in, the last first. The game has room to list two; from the third on they are
+// listed in the port's own place
 void count_in_zones(CPU* c, u32 buddy) {
-    const u32 room = 8;                    // two words
-    c->r[29] -= room;
+    constexpr u32 ROOM = 2 * 4;
+    c->r[29] -= ROOM;
     const u32 zones = c->r[29];
     for (u32 left = call_game(c, ROUTINE_ZONES_AT, buddy + unit::POSITION, zones) & 0xFFFF; left; left--)
         call_game(c, ROUTINE_COUNT_IN_ZONE, mem_read32(zone_here_place(zones, (left - 1) * 4)), buddy);
-    c->r[29] += room;
+    c->r[29] += ROOM;
 }
 
 // ---------------------------------------------------------------- the whole of it

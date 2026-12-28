@@ -26,6 +26,7 @@ void all_modules(Snap& s) {
     platform_loading_snap(s);
     netplay_snap(s);
     online_series_snap(s);
+    buddy_pick_snap(s);
 }
 
 // No snapshot is longer: the memory is 16 MB, what is seen 1 MB, the sound's memory half of one, and the lists that
