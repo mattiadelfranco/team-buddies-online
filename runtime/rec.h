@@ -522,6 +522,17 @@ REC_API bool team_counts_begin(CPU* c);
 REC_API bool team_views_leave(CPU* c);
 REC_API bool team_views_step(CPU* c);
 REC_API bool team_in_the_lead(CPU* c);
+REC_API bool team_look_at_bonus_goals(CPU* c);
+REC_API bool team_gather_units(CPU* c);
+REC_API bool team_end_battle(CPU* c);
+REC_API bool team_show_winners(CPU* c);
+REC_API bool team_show_lost(CPU* c);
+REC_API bool team_play_end_music(CPU* c);
+REC_API bool team_see_the_winner(CPU* c);
+REC_API bool team_keep_progress(CPU* c);
+REC_API bool team_open(CPU* c);
+REC_API bool team_keep_result(CPU* c);
+REC_API bool team_no_player_left(CPU* c);
 
 // OURS_PHYSICS: what moves and hits what, and how it bounces
 // its routines:

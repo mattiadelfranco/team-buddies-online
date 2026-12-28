@@ -62,7 +62,6 @@ constexpr u32 FIRST_WEAPON = 0, BUDDY = 2, OTHER_BUDDY = 6, STRONG_BUDDY = 9, OT
 constexpr u32 MAP_OF_LONE_TEAM = 14, MAP_OF_THREE_TEAMS = 22, MAP_OF_VEHICLE = 30;
 
 u32 toy_of_pile(u32 pile) { return mem_read32(TOYS_OF_PILES + 4 * pile); }
-u32 teams_in_battle() { return mem_read32(TEAM_COUNT); }
 u32 all_groups() { return mem_read32(GROUP_COUNT); }
 u32 map_number() { return setup::map(MATCH_SETUP); }
 
@@ -235,12 +234,13 @@ void show_team_at_base(u32 a_pad, s16 colour) {
 
 // ---------------------------------------------------------------- the first units
 
-// A mission says of what type the units are. Everywhere else they are the Buddies that the battle's piles give
+// A mission says of what type the units are; on four maps of the story those of player 1's enemies are of another type.
+// Everywhere else they are the Buddies that the battle's piles give
 u32 type_of_first(u32 row, u32 team_number) {
     const bool as_level_says = setup::word_12(MATCH_SETUP) == setup::NONE && setup::players(MATCH_SETUP) < 2;
     if (!as_level_says) return (u16)toy::number(toy_of_pile(BUDDY));
     constexpr u32 FIRST_MAP = 28, MAPS = 4, ITS_TYPE = 52;
-    const bool another = setup::other_buddy(MATCH_SETUP) && map_number() - FIRST_MAP < MAPS && team_number == 0;
+    const bool another = setup::story(MATCH_SETUP) && map_number() - FIRST_MAP < MAPS && team_number != 0;
     return another ? ITS_TYPE : first_unit::type(row);
 }
 

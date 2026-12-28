@@ -320,11 +320,18 @@ inline constexpr Field<u32> wait_steps{20};        // for how many steps it does
 inline constexpr u32 PANELS = 28, PANEL_BYTES = 64, PANEL_COUNT = 4;   // life and the like, one after the other,
 inline constexpr u32 TEAM_PANEL = 284;            // and one of another kind
 }
+// What belongs to a player's part of the screen, a row for each player
+namespace view_link {
+inline constexpr u32 SIZE = 12;
+inline constexpr Field<u32> picture{0}, camera{4}, view{8};   // -> its part of the screen, its camera, its view (view)
+}
 namespace camera {
 inline constexpr Field<u32> angle{60};              // which of the VIEWS it is seen from, one after the other as its player asks
 inline constexpr u32 VIEWS = 8;
 inline constexpr Field<u32> mode{92};              // how far from its unit it stays, and how high;
 inline constexpr u32 STAYS_AS_IT_IS = 8;          // in this one its unit has no say in it
+inline constexpr u32 LOOKS_AT_PLACE = 7;          // and in this one it looks at `place`
+inline constexpr Field<u32> place{112};           // -> a position
 inline constexpr Field<u32> flags{100};
 inline constexpr u32 LOOKS_ABOUT = 0x2;            // it is turned away from its unit by its player
 inline constexpr Field<u16> shaking_steps{116};   // for how many steps the picture shakes,
@@ -1241,14 +1248,44 @@ enum BattleType : s16 { STORY, DEATH_MATCH, CAPTURE, DOMINATION, BOMB_BALL };
 inline constexpr u32 MAP_EMPTY_TEAM_STAYS = 7;      // on this map a team without members stays an enemy to the others
 inline bool has(u32 setup, u32 trait) { return battle_type_has((u32)battle_type(setup), trait); } // battle_trait (rec.h)
 inline constexpr Field<u32> tutorial{20};         // not 0: two pads without bases and no mission, as the tutorial has
-inline constexpr Field<u32> other_buddy{28};      // not 0: on four of the maps player 1 begins as a unit of another type
+inline constexpr Field<u32> story{28};            // not 0: the story is played: what is won is kept (progress), and on four of
+                                                   // the maps the enemies of player 1 begin as units of another type
 inline constexpr Field<u32> all_points{36};       // not 0: points count too that no rule of the level gave
 inline constexpr Field<s16> points_limit{40};     // the points that win, below 0 none
 inline constexpr Fields<u16> colours{42, 4};      // the colour each of the first four teams plays with
 inline constexpr Fields<u16> stars{50, 4};        // and how strong it is
 inline constexpr Field<u32> cheats{60};           // for the Buddies that players steer:
 inline constexpr u32 NO_SLIDING = 0x02000000, FULL_AMMUNITION = 0x20000000, ALWAYS_HEALTHY = 0x40000000, BASE_UNHURT = 0x80000000;
+inline constexpr Field<u16> map_of_result{88};     // the results are about this map; and the texts they show:
+inline constexpr Field<u16> end_text{90};         // of the way it ended,
+inline constexpr Field<u16> prize_text{92};       // of what winning opened, and of what a bonus goal opened
+inline constexpr Field<u16> bonus_prize_text{94};
 inline constexpr Field<u32> versus{108};          // not 0: teams that players set up; 0: a mission of the story
+}
+
+// ------------------------------------------------------------------ the end of a battle
+// Which teams the results show as winners, from the fifth on elsewhere (shown_winner_place, rec.h); then how it ended
+namespace battle_end {
+inline constexpr Field<u32> state{8};
+inline constexpr u32 WINNERS = 0x3F;              // how many they are
+inline constexpr u32 PLAYER_LOST = 0x40, NO_ENEMY_LEFT = 0x80;   // no one had any enemy left
+inline constexpr u32 OVER = 0x2000;
+}
+
+// What the player of the story has done so far; a save holds it
+namespace progress {
+inline constexpr Field<u32> won{0};               // a bit for each mission
+enum Mark : u32 { WON = 0, WON_WITH_BONUS = 1 };  // the second has a word like that of its own, after the first
+inline constexpr Fields<u32> opened{12, 2};       // a bit for each thing that missions open
+inline constexpr u32 MISSIONS = 44;               // where the best results begin, a mission_result for each map
+}
+namespace mission_result {
+inline constexpr u32 SIZE = 16;
+inline constexpr Field<u8> others_killed{0};      // ghosts, animals and the like, by whatever team
+inline constexpr Field<u8> enemies_killed{1}, own_killed{2};
+inline constexpr Field<u8> scenery_wrecked{3};    // by whatever team
+inline constexpr Field<u8> killed_by_enemies{5}, bases_wrecked{7};
+inline constexpr Field<u32> seconds{8}, best_seconds{12};
 }
 
 // ------------------------------------------------------------------ the rules of a match
@@ -1380,6 +1417,7 @@ inline constexpr Fields<u16> unlocks{60, 4};      // what winning opens
 inline constexpr Field<u16> unlock_count{68};
 inline constexpr Fields<u8> unlock_options{70, 3};     // three numbers that go with them, NO_OPTION none
 inline constexpr u8 NO_OPTION = 0xFF;
+enum Option : u32 { TEXT_WHEN_WON = 0, TEXT_OF_PRIZE = 1, TEXT_WHEN_LOST = 2 };   // each the number of a text
 inline constexpr Fields<u8> missions{73, 7};      // the missions that winning opens
 inline constexpr Field<u32> mission_count{80};
 }
