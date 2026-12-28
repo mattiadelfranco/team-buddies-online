@@ -6,6 +6,7 @@
 #include "scene_camera.h"
 #include "scene_place.h"
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace scene {
@@ -28,6 +29,18 @@ struct Triangles {
     float share = 1;                           // of COVERS
 };
 
+// ---- triangles with a picture out of video memory, for what the port has no drawing of: a level may bring its own
+struct PicturedCorner {
+    float at[3];                               // in the game's units, down is more
+    u8 rgb[3];                                 // times the picture: 128 leaves it as it is
+    u8 u, v;                                   // texels from the page's corner
+};
+struct Pictured {
+    std::vector<PicturedCorner> corners;
+    u16 page = 0, palette = 0;                 // where in video memory, as the game's packets say it (GpuDrawState::texpage, clut)
+    bool is_half_seen = false;                 // where a colour of the palette says so what is there shows, mixed as the page says
+};
+
 class Drawing {
 public:
     explicit Drawing(const SceneCamera& camera) : camera_(camera) {}
@@ -41,22 +54,30 @@ public:
     // What is seen through, or is only light: hidden by solid things, over all that is farther away. middle: how far it is taken to be
     void see_through(const Who& who, const float (&middle)[3], Triangles triangles);
 
+    // The same with a picture; one that is not half seen hides what is behind it
+    void pictured(const Who& who, const float (&middle)[3], Pictured pictured);
+
     // ox, oy: the view's place in video memory. First what lies on the ground, once that is drawn; then all the rest
     void show_on_ground(float ox, float oy, const GpuDrawState& state) const;
     void show(float ox, float oy, const GpuDrawState& state) const;
 private:
     struct Solid { Who who; Place place; const HdSolid* model; };
     struct PortModel { Who who; Place place; int number; Tint tint; };
-    struct Loose { Who who; double ahead; Triangles triangles; };   // ahead: how far before the camera
+    struct Loose { Who who; double ahead; std::variant<Triangles, Pictured> what; };   // ahead: how far before the camera
+
+    double ahead_of(const float (&middle)[3]) const;
 
     void show_solids(float ox, float oy, const GpuDrawState& state) const;
     void show_port_models(float ox, float oy, const GpuDrawState& state) const;
     void show_loose(const Loose& one, float ox, float oy, const GpuDrawState& state) const;
+    void show_triangles(const Triangles& triangles, float ox, float oy, const GpuDrawState& state) const;
+    void show_pictured(const Pictured& pictured, float ox, float oy, const GpuDrawState& state) const;
 
     SceneCamera camera_;
     std::vector<Solid> solids_;
     std::vector<PortModel> port_models_;
     std::vector<Loose> on_ground_, see_through_;
+    std::vector<Pictured> solid_pictured_;
 };
 
 }

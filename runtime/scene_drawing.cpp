@@ -4,6 +4,7 @@
 #include "hd_world.h"
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace scene {
 namespace {
@@ -69,40 +70,70 @@ bool camera_place(const HdBodySeen& seen, double (&place)[AXES]) {
 
 u32 number_of(const Who& who) { return who.at ? who.at ^ (who.part + 1) << 2 : 0; }
 
-// ---------------------------------------------------------------- triangles of plain colours
-// As the camera's matrix gives a corner: x and y times the distance, and the distance
-struct Seen { double x, y, ahead; double rgb[3]; };
+// ---------------------------------------------------------------- triangles
+// As the camera's matrix gives a corner: x and y times the distance, and the distance; and what goes along with it, colour first
+struct Seen { double x, y, ahead; double with[5]; };
+constexpr u32 U = 3, V = 4;                      // in `with`, behind the colour's three
 
-Seen seen_by(const SceneCamera& camera, const Corner& corner) {
+Seen seen_at(const SceneCamera& camera, const float (&place)[AXES]) {
     const auto along = [&](u32 row) {
         const double (&m)[AXES + 1] = camera.m[row];
-        return m[0] * corner.at[0] + m[1] * corner.at[1] + m[2] * corner.at[2] + m[MOVE];
+        return m[0] * place[0] + m[1] * place[1] + m[2] * place[2] + m[MOVE];
     };
-    return {along(0), along(1), along(2), {(double)corner.rgb[0], (double)corner.rgb[1], (double)corner.rgb[2]}};
+    return {along(0), along(1), along(2), {}};
+}
+Seen seen_by(const SceneCamera& camera, const Corner& corner) {
+    Seen seen = seen_at(camera, corner.at);
+    std::copy(std::begin(corner.rgb), std::end(corner.rgb), seen.with);
+    return seen;
+}
+Seen seen_by(const SceneCamera& camera, const PicturedCorner& corner) {
+    Seen seen = seen_at(camera, corner.at);
+    std::copy(std::begin(corner.rgb), std::end(corner.rgb), seen.with);
+    seen.with[U] = corner.u;
+    seen.with[V] = corner.v;
+    return seen;
 }
 
 Seen between(const Seen& a, const Seen& b, double share) {
     const auto mix = [&](double from, double to) { return from + (to - from) * share; };
-    return {mix(a.x, b.x), mix(a.y, b.y), mix(a.ahead, b.ahead), {mix(a.rgb[0], b.rgb[0]), mix(a.rgb[1], b.rgb[1]), mix(a.rgb[2], b.rgb[2])}};
+    Seen seen = {mix(a.x, b.x), mix(a.y, b.y), mix(a.ahead, b.ahead), {}};
+    for (u32 i = 0; i < std::size(seen.with); i++) seen.with[i] = mix(a.with[i], b.with[i]);
+    return seen;
 }
 
-HdVertex on_screen(const Seen& seen) {
-    const auto whole = [](double number) { return (u8)(number + 0.5); };
-    return {(float)(seen.x / seen.ahead), (float)(seen.y / seen.ahead), (float)seen.ahead, whole(seen.rgb[0]), whole(seen.rgb[1]), whole(seen.rgb[2])};
-}
-
-// Adds what of a triangle is far enough ahead to be in the picture: nothing, all of it, or it is cut there into one or two
-void add_seen(std::vector<HdVertex>& out, const Seen (&corners)[3]) {
+// Hands on what of the triangles is far enough ahead to be in the picture, three corners at a time: a triangle that begins
+// nearer is cut there, into one or two
+template <class AnyCorner, class Each> void each_seen(const SceneCamera& camera, const std::vector<AnyCorner>& corners, const Each& each) {
     constexpr double BEGINS = NEAREST / ONE;     // in the numbers of SceneCamera
-    Seen left[4];
-    u32 count = 0;
-    for (u32 i = 0; i < 3; i++) {
-        const Seen &here = corners[i], &next = corners[(i + 1) % 3];
-        const bool is_here = here.ahead >= BEGINS, is_next = next.ahead >= BEGINS;
-        if (is_here) left[count++] = here;
-        if (is_here != is_next) left[count++] = between(here, next, (BEGINS - here.ahead) / (next.ahead - here.ahead));
+    for (size_t first = 0; first + 2 < corners.size(); first += 3) {
+        const Seen whole[3] = {seen_by(camera, corners[first]), seen_by(camera, corners[first + 1]), seen_by(camera, corners[first + 2])};
+        Seen left[4];
+        u32 count = 0;
+        for (u32 i = 0; i < 3; i++) {
+            const Seen &here = whole[i], &next = whole[(i + 1) % 3];
+            const bool is_here = here.ahead >= BEGINS, is_next = next.ahead >= BEGINS;
+            if (is_here) left[count++] = here;
+            if (is_here != is_next) left[count++] = between(here, next, (BEGINS - here.ahead) / (next.ahead - here.ahead));
+        }
+        for (u32 i = 2; i < count; i++) each(left[0], left[i - 1], left[i]);
     }
-    for (u32 i = 2; i < count; i++) for (const u32 corner : {0u, i - 1, i}) out.push_back(on_screen(left[corner]));
+}
+
+u8 whole(double number) { return (u8)(number + 0.5); }
+
+HdVertex plain_vertex(const Seen& seen) {
+    return {(float)(seen.x / seen.ahead), (float)(seen.y / seen.ahead), (float)seen.ahead, whole(seen.with[0]), whole(seen.with[1]), whole(seen.with[2])};
+}
+
+Vertex pictured_vertex(const Seen& seen, float ox, float oy) {
+    const double x = seen.x / seen.ahead + ox, y = seen.y / seen.ahead + oy;
+    Vertex vertex = {(s32)std::floor(x), (s32)std::floor(y), whole(seen.with[0]), whole(seen.with[1]), whole(seen.with[2]), whole(seen.with[U]), whole(seen.with[V])};
+    vertex.px = (float)(x - vertex.x);
+    vertex.py = (float)(y - vertex.y);
+    vertex.pw = (float)seen.ahead;
+    vertex.gte = true;
+    return vertex;
 }
 
 // ---------------------------------------------------------------- what is out of the picture
@@ -214,26 +245,50 @@ void Drawing::show_port_models(float ox, float oy, const GpuDrawState& state) co
     }
 }
 
-void Drawing::show_loose(const Loose& one, float ox, float oy, const GpuDrawState& state) const {
-    const std::vector<Corner>& corners = one.triangles.corners;
+void Drawing::show_triangles(const Triangles& triangles, float ox, float oy, const GpuDrawState& state) const {
     static std::vector<HdVertex> shown;          // kept for its memory only
     shown.clear();
-    for (size_t i = 0; i + 2 < corners.size(); i += 3)
-        add_seen(shown, {seen_by(camera_, corners[i]), seen_by(camera_, corners[i + 1]), seen_by(camera_, corners[i + 2])});
+    each_seen(camera_, triangles.corners, [](const Seen& a, const Seen& b, const Seen& c) {
+        for (const Seen* corner : {&a, &b, &c}) shown.push_back(plain_vertex(*corner));
+    });
     if (shown.empty()) return;
-    const Blend blend = one.triangles.blend;
+    const Blend blend = triangles.blend;
     constexpr u32 MIXES = 0x60, ADDS = 1 << 5, TAKES_AWAY = 2 << 5;   // of a texture page: how what is half seen through is mixed
     GpuDrawState mixed = state;
     mixed.texpage = (u16)((state.texpage & ~MIXES) | (blend == Blend::ADDED ? ADDS : TAKES_AWAY));
     const bool is_mixed = blend == Blend::ADDED || blend == Blend::TAKEN_AWAY;
-    const float over = blend == Blend::COVERS ? one.triangles.share : blend == Blend::TIMES ? -1.f : 0;   // as Renderer::hd_model takes it
+    const float over = blend == Blend::COVERS ? triangles.share : blend == Blend::TIMES ? -1.f : 0;   // as Renderer::hd_model takes it
     g_renderer->hd_model(shown.data(), (int)shown.size(), ox, oy, mixed, is_mixed, over);
     if (g_interp_on) interp_rec_model(shown, ox, oy, mixed, is_mixed, over);
 }
 
+void Drawing::show_pictured(const Pictured& pictured, float ox, float oy, const GpuDrawState& state) const {
+    GpuDrawState with_picture = state;
+    with_picture.texpage = pictured.page;
+    with_picture.clut = pictured.palette;
+    with_picture.tex_mask_x = with_picture.tex_mask_y = with_picture.tex_off_x = with_picture.tex_off_y = 0;
+    const int flags = PF_TEXTURED | PF_GOURAUD | (pictured.is_half_seen ? PF_SEMI : 0);
+    each_seen(camera_, pictured.corners, [&](const Seen& a, const Seen& b, const Seen& c) {
+        const Vertex corners[3] = {pictured_vertex(a, ox, oy), pictured_vertex(b, ox, oy), pictured_vertex(c, ox, oy)};
+        g_renderer->triangle(corners, flags, with_picture);
+        if (g_interp_on) interp_rec_poly(corners, 3, flags, with_picture);
+    });
+}
+
+void Drawing::show_loose(const Loose& one, float ox, float oy, const GpuDrawState& state) const {
+    if (const Triangles* triangles = std::get_if<Triangles>(&one.what)) show_triangles(*triangles, ox, oy, state);
+    else show_pictured(std::get<Pictured>(one.what), ox, oy, state);
+}
+
+double Drawing::ahead_of(const float (&middle)[3]) const { return seen_at(camera_, middle).ahead; }
+
 void Drawing::see_through(const Who& who, const float (&middle)[3], Triangles triangles) {
-    const double ahead = seen_by(camera_, Corner{{middle[0], middle[1], middle[2]}, {}}).ahead;
-    see_through_.push_back({who, ahead, std::move(triangles)});
+    see_through_.push_back({who, ahead_of(middle), std::move(triangles)});
+}
+
+void Drawing::pictured(const Who& who, const float (&middle)[3], Pictured pictured) {
+    if (pictured.is_half_seen) see_through_.push_back({who, ahead_of(middle), std::move(pictured)});
+    else solid_pictured_.push_back(std::move(pictured));
 }
 
 void Drawing::show_on_ground(float ox, float oy, const GpuDrawState& state) const {
@@ -250,6 +305,7 @@ void Drawing::show(float ox, float oy, const GpuDrawState& state) const {
     deep.hd_thing = 0;                           // each is a thing of its own
     show_solids(ox, oy, deep);
     show_port_models(ox, oy, deep);
+    for (const Pictured& one : solid_pictured_) show_pictured(one, ox, oy, deep);
     deep.hd_deep = DEEP_SEEN;
     std::vector<const Loose*> far_first;
     for (const Loose& one : see_through_) far_first.push_back(&one);
