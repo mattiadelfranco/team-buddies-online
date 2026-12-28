@@ -84,6 +84,9 @@ inline u32 half_width(CPU* c, u32 what) { return call(c, ra(0x80080F24u), what +
 inline bool on_the_map(CPU* c, u32 place) { return call(c, ra(0x800ABCBCu), place) != 0; }
 inline u32 scenery_left(CPU* c, u32 mark) { return call(c, ra(0x80093158u), mark); }                         // how much with that mark still stands
 
+// Memory that is the battle's until it ends; the name is for the game's own lists of what it is for
+inline u32 take_battle_memory(CPU* c, u32 bytes, u32 name = 0) { return call(c, ra(0x8003D44Cu), bytes, 0, name); }
+
 // Room on the game's stack for what one of its routines writes, while this lives.
 class StackRoom {
 public:
@@ -145,6 +148,13 @@ bool path_goes_through(u32 of_mind, u32 at);
 u32 attack_reach(u32 of_mind);                  // from how far it attacks
 u32 blast_radius(u32 of_mind);                  // how wide its shots burst
 u32 weapon_word_184(u32 of_mind);
+
+// ai_nearest.cpp: the nearest unit of the teams in a row, whose places in use `list` has; 0 none
+inline constexpr u32 ANY_SORT = ~0u;
+u32 nearest_of_teams(CPU* c, u32 buddy, u32 row, u32 list, u32 sort);
+
+// ai_pad.cpp
+void build_next_item(CPU* c, u32 of_team, u32 buddy);   // what comes after the one its team builds; the buddy says it
 
 // ai_goals.cpp: a goal's life
 inline u32 goal_method(CPU* c, u32 of_goal, u32 number, u32 a1 = 0) { return method(c, of_goal, goal::ROUTINES, number, a1); }

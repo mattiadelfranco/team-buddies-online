@@ -13,7 +13,6 @@ namespace routine {
 constexpr u32 LIST_MAKE = ra(0x8007490Cu);          // list, how many places
 constexpr u32 LIST_TAKE = ra(0x800749C4u);          // list: a free place
 constexpr u32 LIST_GIVE_BACK = ra(0x80074A34u);     // list, place
-constexpr u32 TAKE_FROM_HEAP = ra(0x8003D44Cu);     // bytes, 0, the name of what they are for: where they are
 }
 
 // The memory for all the goals of a battle, as so many places of the same size, and the list of those in use
@@ -40,10 +39,9 @@ u32 make_list(CPU* c) {
 }
 
 // GAME 800CECBC: a battle begins. Every place is as large as the largest sort of goal.
-u32 take_battle_memory(CPU* c) {
+u32 take_memory_for_goals(CPU* c) {
     mem_write32(PLACE_BYTES, goal::SIZE);
-    const u32 NO_OPTION = 0;
-    const u32 memory = call(c, routine::TAKE_FROM_HEAP, mind_bytes(goal::SIZE), NO_OPTION, NAME_OF_MEMORY);
+    const u32 memory = take_battle_memory(c, mind_bytes(goal::SIZE), NAME_OF_MEMORY);
     mem_write32(PLACES, memory);
     return SUCCESS;
 }
@@ -350,7 +348,7 @@ void goals_let_go(CPU* c, u32 below) {
 using namespace ai;
 
 u32 ai_goals_make_list(CPU* c) { return make_list(c); }
-u32 ai_goals_take_battle_memory(CPU* c) { return take_battle_memory(c); }
+u32 ai_goals_take_battle_memory(CPU* c) { return take_memory_for_goals(c); }
 void ai_goals_clear_list(CPU*) { clear_list(); }
 u32 ai_goal_take_memory(CPU* c) { return goal_take_memory(c); }
 

@@ -25,7 +25,6 @@ constexpr u32 SEAT_OF = ra(0x800F3170u);            // vehicle, unit: the seat i
 constexpr u32 VEHICLE_CARRIES = ra(0x80102EC8u);    // vehicle: what it carries of its own, 0 nothing
 constexpr u32 EMPTY_SEATS = ra(0x800F5B70u);        // vehicle: how many
 constexpr u32 PAD_CRATES = ra(0x800E9CA0u);         // base: how many crates lie on its pad
-constexpr u32 NEAREST_UNIT_OF = ra(0x8007A490u);    // unit, teams, their list, kind: the nearest unit of those teams
 constexpr u32 FIRST_UNIT = ra(0x800E3960u);         // the first unit of the battle, 0 none
 constexpr u32 NEXT_UNIT = ra(0x800E3E54u);          // unit: the one after it, the first again after the last
 constexpr u32 FREE_CRATES = ra(0x800E4F14u);        // how many crates lie on no pad and in no hands
@@ -502,11 +501,10 @@ Answer enemy_of_own_team(const Asker& me) {
 
 // GAME 800C9F54 (ENG 8007A490): the nearest unit of the teams against its own
 Answer nearest_enemy_distance(const Asker& me) {
-    const u32 ANY_KIND = ~0u;
     const u32 its_team = me.team();
     const u32 enemies = its_team + team::ENEMIES;
     const u32 in_use = its_team + team::ENEMY_LIST;
-    const u32 nearest = call(me.c, routine::NEAREST_UNIT_OF, me.unit(), enemies, in_use, ANY_KIND);
+    const u32 nearest = nearest_of_teams(me.c, me.unit(), enemies, in_use, ANY_SORT);
     return nearest ? distance_squared(measured_from(me.unit()), nearest + unit::POSITION) : 0;
 }
 

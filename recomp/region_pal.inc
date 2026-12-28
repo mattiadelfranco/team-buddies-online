@@ -490,6 +490,9 @@ static Hook k_entry_hooks[] = {
     {"GAME", 0x800E4C50u, "if (big_pad_shape(c)) return;"},
     {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},
     {"ENG", 0x80079370u, "if (big_pad_put(c)) return;"},
+    // ... and the same on the game's own pads (runtime/ai_pad.cpp)
+    {"ENG", 0x80079260u, "if (ours_run(c, OURS_AI, 0x80079260u, ai_empty_square)) return;"},
+    {"ENG", 0x80079370u, "if (ours_run(c, OURS_AI, 0x80079370u, ai_choose_square)) return;"},
     {"ENG", 0x8007057Cu, "if (g_six) six_crates(c);"},
     {"ENG", 0x8007075Cu, "if (g_six) six_before_spawn(c);"},
     {"ENG", 0x8007B2A0u, "if (g_six) six_kill_reset();"},
