@@ -1,4 +1,4 @@
-// scene_check_parts.h - test harness (scene_check.h): each part of a model the port has for a view, beside the same part as the
+// scene_check_scenery.h - test harness (scene_check.h): each part of a model the port has for a view, beside the same part as the
 // game draws it: where it is, its palette, its page and its colour.
 #pragma once
 #include "scene_model.h"

@@ -1,5 +1,5 @@
-// scene_check_parts.cpp - test harness: the parts of the models of a view beside those the game draws (scene_check_parts.h)
-#include "scene_check_parts.h"
+// scene_check_scenery.cpp - test harness: the parts of the models of a view beside those the game draws (scene_check_scenery.h)
+#include "scene_check_scenery.h"
 #include "game_records.h"
 #include "rec.h"
 #include "view_frame.h"

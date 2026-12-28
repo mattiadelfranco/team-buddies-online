@@ -2,7 +2,7 @@
 //
 // TB_SCENE_CHECK=FILE: with the HD look on, each view's squares and things are compared as its drawing ends. When the game
 // quits the file tells how many both have, how many only the game has (missing) and how many only the scene has (extra),
-// and the first ones of each kind. The parts of the models are compared one by one (scene_check_parts.h). Nothing of it changes
+// and the first ones of each kind. The parts of the models are compared one by one (scene_check_scenery.h). Nothing of it changes
 // the game's memory or what is drawn.
 #include "scene_check.h"
 #include "ground.h"
@@ -11,7 +11,7 @@
 #include "scene.h"
 #include "scene_check_effects.h"
 #include "scene_check_packets.h"
-#include "scene_check_parts.h"
+#include "scene_check_scenery.h"
 #include "scene_crates.h"
 #include "scene_pose.h"
 #include "scene_scenery.h"
