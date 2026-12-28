@@ -9,6 +9,8 @@
     {"GAME", 0x800EC964u, "if (ours(OURS_RULES)) { mode_count_unit(c); return; }"},
     {"GAME", 0x800ECC2Cu, "if (ours(OURS_RULES)) { mode_count_vehicle(c); return; }"},
     {"GAME", 0x800ECCACu, "if (ours(OURS_RULES)) { mode_count_item(c); return; }"},
+    // always the port's own: the game's goes through the units counted without looking at their numbers (mode_limits.inc)
+    {"GAME", 0x800ECFB8u, "mode_team_alone(c); return;"},
     {"GAME", 0x800ED134u, "if (ours(OURS_RULES)) { mode_zone_sensor(c); return; }"},
     {"GAME", 0x800ED5D8u, "if (ours(OURS_RULES)) { mode_rules(c); return; }"},
     {"GAME", 0x800EE834u, "if (ours(OURS_RULES)) { mode_run_rule(c); return; }"},

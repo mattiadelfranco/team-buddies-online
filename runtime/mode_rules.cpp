@@ -4,7 +4,8 @@
 // compare them, a RULE whose conditions all hold brings crates or units and gives points, an ENDING whose conditions all
 // hold ends the match. Missions and battles alike are made of these. The records are in game_records.h.
 //
-// Every routine here does what the game's own at the address above it does and leaves the same RAM, its slips included.
+// Every routine here does what the game's own at the address above it does and leaves the same RAM, its slips included
+// (but for the units a sensor counts after its twelfth: counted_unit_place).
 // The game's own code still reads the script, and still does what a rule asks of the rest of the game: units, crates
 // and objects that come or go, the points on the screen, the end screen. Only whole numbers, only the game's RAM and
 // once per step of the rules: every player's game works out the same.
@@ -163,7 +164,7 @@ void do_action(u32 some_condition) {
 // GAME 800ECDF0: what being counted does to a unit: a zone heals it (or hurts it); one type of unit stands still
 void mark_counted(u32 some_sensor, u32 some_unit) {
     if (sensor::mode(some_sensor) == sensor::HEALTH_ZONE) {
-        add(unit::healing, some_unit, sensor::strength(some_sensor));
+        add(unit::life_to_come, some_unit, sensor::strength(some_sensor));
         return;
     }
     if (mem_read32(unit::type(some_unit)) != TYPE_THAT_STOPS) return;
@@ -231,12 +232,13 @@ bool count_by_team(CPU* c, u32 some_sensor, u32 some_unit) {
     return sensor::teams_in(some_sensor) != before;
 }
 
-// The sensor keeps which units it counted. As in the game nothing checks the room: a 13th unit is written over
-// sensor::strength, a 14th over sensor::taken.
+// the unit a sensor counted `index` others before
+u32 counted_unit(u32 some_sensor, u32 index) { return mem_read32(counted_unit_place(some_sensor, index * 4)); }
+
 void keep_unit(u32 some_sensor, u32 some_unit) {
-    const u32 place = sensor::units_in(some_sensor);
-    sensor::units_in.set(some_sensor, place + 1);
-    sensor::units.set(some_sensor, place, some_unit);
+    const u32 index = sensor::units_in(some_sensor);
+    sensor::units_in.set(some_sensor, index + 1);
+    mem_write32(counted_unit_place(some_sensor, index * 4), some_unit);
 }
 
 // GAME 800EC964: counts the unit if it is one the sensor looks for, by its type or else by its team
@@ -360,9 +362,9 @@ u32 team_alone_in_zone(u32 some_sensor) {
     if (const u32 teams_met = sensor::teams_met(some_sensor)) return only_team_met(teams_met);
     const u32 units = sensor::units_in(some_sensor);
     if (!units) return NOBODY;
-    const u32 number = team::number(unit::team(sensor::units(some_sensor, units - 1)));
+    const u32 number = team::number(unit::team(counted_unit(some_sensor, units - 1)));
     for (u32 i = 0; i + 1 < units; i++)
-        if (team::number(unit::team(sensor::units(some_sensor, i))) != number) return NOBODY;
+        if (team::number(unit::team(counted_unit(some_sensor, i))) != number) return NOBODY;
     return number;
 }
 
@@ -463,10 +465,10 @@ bool keeps_units(u32 some_sensor) {
 // next is one behind the count, so the first is asked twice and the last not until the others are gone.
 bool take_counted_units_away(CPU* c, u32 some_rule, u32 some_sensor) {
     bool all_gone = true;
-    u32 some_unit = sensor::units_in(some_sensor) ? sensor::units(some_sensor, 0) : 0;
+    u32 some_unit = sensor::units_in(some_sensor) ? counted_unit(some_sensor, 0) : 0;
     for (u32 asked = 0; some_unit && asked < (u32)total(some_sensor); asked = (asked + 1) & 0xFFFF) {
         if (!call_game(c, TAKE_UNIT_AWAY, some_rule, some_unit)) all_gone = false;
-        some_unit = asked < sensor::units_in(some_sensor) ? sensor::units(some_sensor, asked) : 0;
+        some_unit = asked < sensor::units_in(some_sensor) ? counted_unit(some_sensor, asked) : 0;
     }
     return all_gone;
 }
@@ -717,6 +719,22 @@ void step_ending(CPU* c, u32 some_ending) {
 // ---------------------------------------------------------------- in the place of the game's routines (recomp/mode_rules.inc)
 // The arguments are where the game's code leaves them: a0 in r[4], a1 in r[5]; what is returned goes in r[2].
 
+// A sensor's record has room for 12 of the units it counted. The others have theirs here, a row for each sensor; the sensors
+// after the last row share it, so that one of them with more than 12 units may take one for another, and does no harm.
+u32 counted_unit_place(u32 some_sensor, u32 offset) {
+    const u32 MORE_COUNTED_UNITS = PORT_RAM + 0xEA000, ROWS = 200;
+    const u32 UNITS_MOST = MORE_UNIT_PLACES + NPC_PLACES + ANIMAL_PLACES;      // all there can be in a battle
+    const u32 in_record = sensor::UNIT_PLACES * 4, row_size = UNITS_MOST * 4 - in_record;
+    if (offset < in_record) return sensor::units.at(some_sensor, 0) + offset;
+    const u32 row = std::min((some_sensor - mem_read32(SENSORS)) / sensor::SIZE, ROWS - 1);
+    return MORE_COUNTED_UNITS + row * row_size + std::min(offset - in_record, row_size - 4);
+}
+
+
+void mode_team_alone(CPU* c) {             // GAME 800ECFB8: a0 a sensor with zones; the team alone in it, or -1
+    const u32 some_sensor = c->r[4];
+    c->r[2] = team_alone_in_zone(some_sensor);
+}
 void mode_condition(CPU* c) {              // ENG 80072528: a0 a condition; 1 if it holds
     const u32 some_condition = c->r[4];
     c->r[2] = condition_holds(some_condition);

@@ -519,6 +519,8 @@ struct Flow {
     bool launcher = false;   // the session's battles come from the launcher: TEAM SELECT goes by itself
     u32 stars = 0;           // the teams' strength stars in the battle picked in the launcher (team_star)
     u16 next_stars = 0;      // those of the host's next battle: its input says them a frame before the rest
+    BattleSetup current;     // the battle the launcher picked last, which is the one that runs once the menus are left; on = 0: that
+                             // one was picked by hand
     BattleSetup next;        // between battles: the host's next battle, from its input (launcher_link_input)
     struct Swap { u32 at = 0, old = 0; u8 code[8] = {}; } swaps[2]; // lines that read something else until the menus' frame is over
     int nswaps = 0;
@@ -647,6 +649,12 @@ void flow_keep_battle() { // as the game keeps the battle when it starts one: BA
     w32(SETTINGS + 108, 1);
     // as the game's START (MNU 800C9540): else the BATTLE SELECT after TEAM SELECT opens with the GHOSTS from before
     w32(GHOSTS, r16(BS_TYPE) == 0 ? (u32)(s32)(s16)r16(BS_GHOSTS) : 0);
+}
+
+// BATTLE SELECT's rows still hold the battle the launcher picked: nobody changed them by hand
+bool flow_rows_are(const BattleSetup& battle) {
+    return battle.on && r16(BS_TYPE) == battle.type && r16(BS_MAP) == battle.map && r16(BS_LIMIT) == battle.limit &&
+           r16(BS_TOYS) == map_toys(battle.map, battle.toys);
 }
 
 // A line of the game's text reads something else (7 letters at most) until flow_post
@@ -1038,6 +1046,8 @@ void flow_pre(CPU* c) {
     // BATTLE SELECT
     if (f.phase == P_GO) { // the teams are ready: start, then nothing until the battle loads
         f.teams = n + f.cpus;
+        if (!flow_rows_are(f.current)) f.current = BattleSetup{};
+        f.current.cpus = (u8)f.cpus;
         six_online_teams(f.teams);
         if ((s16)r16(BS_COUNTDOWN) < 0) out[0] = press_start;
         flow_apply(n, out);
@@ -1047,6 +1057,7 @@ void flow_pre(CPU* c) {
     const BattleSetup bs = f.next.on ? f.next : f.setup_done ? BattleSetup{} : netplay_battle();
     if (bs.on && bs.type < 4 && bs.limit < 5 && bs.toys <= TOYS_MAP) { // the launcher's battle: in the rows, then NEXT as the host
         f.next = BattleSetup{};
+        f.current = bs;
         f.launcher = true;
         f.stars = bs.stars;
         f.cpus = bs.cpus; // no more than the map holds: at NEXT
@@ -1244,6 +1255,7 @@ void flow_draw(CPU* c) {
 void online_flow_pre(CPU* c) { flow_pre(c); }
 void online_flow_post(CPU*) { flow_post(); }
 void online_flow_reset() { flow_reset(); }
+BattleSetup online_flow_battle() { return f.current; }
 bool online_flow_idle() { return f.phase == P_NONE; }
 // The recompiler's entry hooks (recomp.cpp) on TEAM SELECT: in a session nobody picks a strength there (the host does, in the launcher), so
 // no stars; with 5 or 6 players the screen's panels and arrows (the calls from its team loop and its panel loop, by

@@ -10,6 +10,9 @@ namespace shots {
 // a place, a velocity or a direction: the game keeps the three numbers one after the other, as s16
 struct Vector { s32 x, y, z; };
 
+// How far one place is from another along a side of the map: a big map is wider than 16 bits
+inline s32 apart(s32 place, s32 from) { return (s16)map_sub16((u32)place, (u32)from); }
+
 inline Vector vector_at(u32 address) {
     return {(s16)mem_read16(address), (s16)mem_read16(address + 2), (s16)mem_read16(address + 4)};
 }
@@ -91,6 +94,10 @@ u32 random_number(CPU* c);                 // 0 to 32767
 // it has a quarter of it, of which `end_mask` leaves some bits
 void show_flame(CPU* c, u32 at, u32 look, u32 size, u32 colour, u32 end_mask);
 constexpr u32 QUARTERED = 0x3F3F3F;        // for end_mask: all that is left of a quarter of a colour
+
+// one of the sounds of the weapon that fired a shot, where the shot is
+constexpr u32 SOUND_OF_HIT = 2, SOUND_OF_BURST = 4;
+void play_sound(CPU* c, u32 which, u32 the_shot);
 
 // what TOUCH is given to hit what it finds; with anything else it finds things and does nothing to them
 constexpr u32 HIT_THEM = 1;

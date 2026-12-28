@@ -291,10 +291,11 @@ struct Check {
         return s.bad ? no(what + ": damaged") : true;
     }
 
+    static constexpr s32 SCRIPT_RECORDS = 2048;   // the most of a script, and the most of its records done at the start
     // a mission script: records of known kinds, one after the other, that name each other by number
     bool script(const Span& s, const std::string& what) {
         const s32 count = s.i16(0x28), starts = s.i16(0x2A);
-        if (s.bad || count < 0 || count > 2048 || starts < 0 || starts > 4) return no(what + ": bad counts");   // 4: the loader's room
+        if (s.bad || count < 0 || count > SCRIPT_RECORDS || starts < 0 || starts > SCRIPT_RECORDS) return no(what + ": bad counts");
         std::vector<std::pair<u32, Span>> recs;
         u32 of[16] = {};
         size_t o = 0x38 + (size_t)starts * 4;
