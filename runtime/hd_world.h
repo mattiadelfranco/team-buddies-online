@@ -2,6 +2,7 @@
 #pragma once
 #include "psx.h"
 #include "scene_camera.h"
+#include "scene_drawing.h"
 #include <functional>
 #include <string>
 #include <utility>
@@ -93,7 +94,7 @@ struct HdArmDot { float at[3], n[3], area; };
 const std::vector<HdArmDot>& hd_arm_dots(int which); // spread over all its faces, each for as much of them
 
 // hd_back.cpp: what lies beyond the map's rim, in place of the game's own
-struct HdStanding { int model; double m[3][4]; }; // one of the level's own HD models (hd_scene.h), and where: from its own axes to the game's units
+struct HdStanding { int model; scene::Place place; }; // one of the level's own HD models (hd_scene.h), and where
 struct HdView : SceneCamera {
     bool backdrop = false;                     // what lies beyond the rim is drawn by the port
     bool own = false;                          // no backdrop of ours: the game's own sky, `sky` in 8 x 8 cells of that size, 0: it draws none
