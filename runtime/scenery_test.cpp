@@ -76,7 +76,9 @@ void a_siren(RoutineCase& test, u32 its_team) {
 
 // Any thing of the scenery that is there, in any state: hurt, bent, falling, in a colour, some of them a base, a beacon ...
 u32 a_thing(RoutineCase& test) {
-    const u32 one = one_where(test, all_scenery(), [&](u32 it) { return scenery::type(it) && !has(it, scenery::NOT_THERE); });
+    const u32 one = one_where(test, all_scenery(), [](u32 it) {
+        return scenery::type(it) && !has(it, scenery::NOT_THERE) && watcher::number(it) != watcher::NO_NUMBER;
+    });
     if (!one) return 0;
     constexpr u32 ANY_OF_THESE[] = {scenery::LEANS_ALONG_X, scenery::LEANS_ALONG_Z, scenery::FALLS, scenery::STIFF, scenery::BLINKS,
                                     scenery::GENERATOR, scenery::SHOWS_COLOUR, scenery::SORT_13};
@@ -199,7 +201,7 @@ void no_argument(RoutineCase&) {}
 void thing_and_type(RoutineCase& test) {
     const u32 one = one_of(test, all_scenery());
     if (!one) return;
-    constexpr u32 NAMES[] = {0x80053DC4u, 0x80053DCCu, 0x80053DD8u, 0x80053DECu, 0x80053E00u, 0x80053E08u, 0x80053E18u};
+    const u32 NAMES[] = {ra(0x80053DC4u), ra(0x80053DCCu), ra(0x80053DD8u), ra(0x80053DECu), ra(0x80053E00u), ra(0x80053E08u), ra(0x80053E18u)};
     test.argument(0, one);
     test.argument(1, test.random(mem_read32(TYPE_COUNT)));
     if (test.chance(30)) return;
@@ -236,9 +238,10 @@ void gifts_of_types(RoutineCase& test) { set(test, setup::battle_type, MATCH_SET
 
 // ---------------------------------------------------------------- what is asked
 void a_charger_among_others(RoutineCase& test) {
-    test.argument(0, a_thing(test));
+    const u32 one = a_thing(test);
+    test.argument(0, one);
     for (const u32 other : all_scenery()) {
-        if (!test.chance(15) || !scenery::type(other)) continue;
+        if ((other != one && !test.chance(5)) || !scenery::type(other)) continue;
         set(test, scenery::flags, other, scenery::flags(other) | scenery::CHARGER | scenery::BASE);
         set(test, scenery::base, other, pad_at(team_number(test)));
     }
@@ -321,7 +324,7 @@ u32 a_hangar(RoutineCase& test) {
     for (u32 from_the_end = 1; from_the_end < 3; from_the_end++)
         set(test, team::alive, team_at(mem_read32(GROUP_COUNT) - from_the_end), test.random(6));
     const std::vector<u32> crates = things_of_kind(KIND_CRATE);
-    if (!crates.empty() && test.chance(50)) set(test, scenery::falling_pile, one, test.pick(crates));
+    set(test, scenery::falling_pile, one, crates.empty() || test.chance(50) ? 0 : test.pick(crates));
     if (const u32 its_pad = scenery::base(one); its_pad && test.chance(60))
         for (u32 square = 0; square < 8; square++)
             if (!crates.empty() && test.chance(98)) set(test, pad::places, its_pad, square, crates[0]);
@@ -345,7 +348,10 @@ void unit_and_beacon(RoutineCase& test) {
     const std::vector<u32> vehicles = things_of_kind(KIND_VEHICLE);
     if (!vehicles.empty() && test.chance(50)) set(test, unit::vehicle, buddy, test.pick(vehicles));
     for (const u32 other : vehicles)
-        if (test.chance(40)) set(test, vehicle_type::species, vehicle::type(other), vehicle::TRACKS);
+        if (test.chance(40)) {
+            set(test, vehicle_type::species, vehicle::type(other), vehicle::TRACKS);
+            set(test, vehicle_type::wheels, vehicle::type(other), test.random(5));
+        }
     set(test, unit::goal_unit, buddy, a_buddy(test));   // without one the game turned the wheels by a sine it had left over
     test.argument(0, one);
     test.argument(1, buddy);

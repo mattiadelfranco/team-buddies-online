@@ -12,8 +12,6 @@ const u32 ROUTINE_CHANGE_SECTOR = ra(0x80075994u); // (a thing, OUT_OF_ALL or 0)
 const u32 ROUTINE_MAKE_CRATER = ra(0x800AC1F0u); // (-> a place, how wide, how deep, how much it hurts)
 const u32 ROUTINE_DROP_PRIZE = ra(0x80076188u);  // (a thing that is gone): what it leaves behind, if it is one that does
 const u32 ROUTINE_PUT_ITEM = ra(0x800729E0u);    // (toy, for which unit or 0, -> a place) -> item, 0: there was no room
-const u32 ROUTINE_NO_NUMBER = ra(0x80074DBCu);   // (a thing): those that watch it are told that it is no more,
-const u32 ROUTINE_A_NUMBER = ra(0x80074B70u);    // (a thing): and it can be watched again
 const u32 ROUTINE_HEAL = ra(0x80075FD0u);        // (a thing, how much life it gets back)
 const u32 ROUTINE_OUT_OF_TOUCH = ra(0x80081BE0u); // (a thing): nothing can touch it any more
 const u32 ROUTINE_PLACE_FOR_CRATE = ra(0x800E4744u); // (): a free place in the list of crates
@@ -169,8 +167,8 @@ void charger_is_gone(CPU* c, u32 one) {
 void become_a_wreck(CPU* c, u32 one) {
     constexpr s16 LIFE = 100, SMOKES_FOR = 160;
     constexpr u32 ALL_OF_IT = 1000;
-    shots::call_game(c, ROUTINE_NO_NUMBER, one);
-    shots::call_game(c, ROUTINE_A_NUMBER, one);
+    lists::leave(c, one);
+    lists::join_anew(one);
     thing::life.set(one, LIFE);
     clear_flag(scenery::flags, one, scenery::BASE | scenery::BASE_SIGN);
     shots::call_game(c, ROUTINE_HEAL, one, ALL_OF_IT);

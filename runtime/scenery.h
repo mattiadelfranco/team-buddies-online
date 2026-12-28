@@ -8,6 +8,7 @@
 #pragma once
 #include "effects.h"
 #include "game_records.h"
+#include "lists.h"
 #include "physics.h"
 #include "region.h"
 #include "shots.h"
@@ -52,7 +53,6 @@ const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);        // (x, z): the angle of tha
 const u32 ROUTINE_SHOW = ra(0x80084868u);            // (which of the ready-made effects, -> a place, -> its speed or 0)
 const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud): the sound, 0 none
 const u32 ROUTINE_STOP_SOUND = ra(0x8003E4B4u);
-const u32 ROUTINE_POINTS_AT = ra(0x80074B30u);       // (a thing, another): the first is told when the second is no more
 const u32 ROUTINE_TOY_OF_ROW = ra(0x8007409Cu);      // (toy::row): the toy
 const u32 ROUTINE_NEW_VEHICLE = ra(0x800F23F4u);     // (its number, -> a place): a vehicle that stands there
 const u32 ROUTINE_CRATES_ON_PAD = ra(0x800E9CA0u);

@@ -10,7 +10,6 @@ namespace {
 
 const u32 NAME_SHUTTER = ra(0x80053E34u), NAME_DOOR = ra(0x80053E3Cu), NAME_ATTACH_TURRET = ra(0x80053E44u);   // on the disc
 
-const u32 ROUTINE_NO_LONGER = ra(0x80074B50u);   // (a thing, another): the first need not be told of the second any more
 const u32 ROUTINE_CRATE_ON_PAD = ra(0x800E942Cu); // (a pad, a square): the crate there, 0 none
 const u32 ROUTINE_NEW_PLACED_UNIT = ra(0x80071440u); // (a type) -> a new unit of the level's own
 const u32 ROUTINE_EQUIP = ra(0x8005B490u);       // (a unit): what its type comes with
@@ -60,7 +59,7 @@ void order_pile(CPU* c, u32 one) {
     if (has_pile(c, one) || !needs_units()) return;
     const u32 pile = shots::call_game(c, ROUTINE_DROP_PILE, scenery::base(one), RECIPE, 1);
     if (!pile) return;
-    shots::call_game(c, ROUTINE_POINTS_AT, one, pile);
+    lists::start_to_watch(one, pile);
     scenery::falling_pile.set(one, pile);
     crate::y.set(pile, HIGH_UP);
     crate::speed_y.set(pile, SPEED);
@@ -76,7 +75,7 @@ bool guide_pile(CPU* c, u32 one) {
     if (crate::speed_y(pile) > fastest) crate::speed_y.set(pile, (s16)fastest);
     const s32 above = thing::y(one) - crate::y(pile);
     if (above < IS_IN) {
-        shots::call_game(c, ROUTINE_NO_LONGER, one, pile);
+        lists::watch_once_less(one, pile);
         scenery::falling_pile.set(one, 0);
         scenery::last_pile.set(one, (u16)mem_read32(BATTLE_CLOCK));
     }
@@ -177,7 +176,7 @@ void spit_fire(CPU* c, u32 one, u32 hole) {
     shot::heading.set(puddle, 1, (s16)shots::ONE);
     shots::call_game(c, ROUTINE_MOVE_BODY, puddle + thing::BODY, puddle + thing::POSITION);
     shot::spares.set(puddle, one);
-    shots::call_game(c, ROUTINE_POINTS_AT, puddle, one);
+    lists::start_to_watch(puddle, one);
 }
 
 void step_holes(CPU* c, u32 one) {
