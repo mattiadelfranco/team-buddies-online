@@ -53,11 +53,11 @@ enum Method : u32 {
     KIND = 3,                              // what it is: a unit, a crate ... (ThingKind, units.h)
     PERSON = 4,                            // of a unit: 1 for all that walk
     IS_HIT = 7,                            // (what hits it)
+    TOUCHES = 11,                          // whether it touches anything where it is, which is hit then
     MOVE = 12,
     LAUNCH = 14,
     STEP = 15,
     FIRST_PLACE = 18,                      // of a blow: where it begins
-    TOUCHES = 11,                          // whether it touches anything where it is, which is hit then
     TOUCH = 19                             // (HIT_THEM): what a blow or an explosion touches is hit
 };
 u32 call_method(CPU* c, u32 routines, Method method, u32 record, u32 a1 = 0, u32 a2 = 0);
