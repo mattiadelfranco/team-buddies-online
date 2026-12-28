@@ -4,7 +4,8 @@
 // TB_HD_ARMS names the file of the drawings (tools/hd_arms.py packs it); without it the game's own stay. Each one stands for a mesh
 // of the game's, known by the hash of its data, and lies in that mesh's own axes: whatever the game does with the mesh, in a hand, on
 // a back or turning on the ground, the drawing does too. The renderers have no depth buffer, so a drawing is a tree of planes: walked
-// from where the camera is it gives the faces from far to near.
+// from where the camera is it gives the faces from far to near. The models of tools/hd_shapes.py have no tree: the graphics card's
+// depth buffer sorts their faces, as those of a model with a picture (hd_textured.h), and without one the game's mesh stays.
 #include "hd_kept.h"
 #include "hd_textured.h"
 #include "hd_world.h"
@@ -19,13 +20,15 @@
 #include <cstring>
 #include <deque>
 #include <functional>
+#include <map>
 #include <unordered_map>
 
 namespace {
 
 struct Rgb8 { u8 r, g, b; };
 enum { HILL_BED, HILL_SIDE, HILL_TOP, HILL_LAID, HILL_MOUND, HILL_MOUNDS = 4 };
-struct Look { u8 r, g, b, low, ink, team; }; // low: how light it is where it is turned away, of 255; team: 1 its cloth, 2 the darker one
+enum Paint : u8 { NOT_PAINTED, PAINT_HULL, PAINT_HULL_DARKER, PAINT_PANEL }; // which colour of a vehicle it is, for one in colours of its own (vehicle_set.h)
+struct Look { u8 r, g, b, low, ink, team; Paint paint; }; // low: how light it is where it is turned away, of 255; team: 1 its cloth, 2 the darker one
 struct Corner { float p[3], n[3], out[3]; }; // out: its way for the ink around the thing
 struct Face { u8 look; bool turned; u16 n; u32 first; u32 seen = 0, ink = 0, halo = 0; }; // turned: against its node's plane; seen, ink, halo: where its triangles begin in Arm::order, as it is, grown, and grown more
 struct Node { float n[3], d; int front, back; u32 first, faces; };
@@ -38,6 +41,7 @@ struct Arm {
     std::vector<Look> looks; std::vector<Corner> corners; std::vector<Face> faces; std::vector<Node> nodes; std::vector<u16> index;
     size_t laid = 0;                        // of a round one: from here on they lie on its top
     size_t collar = 0;                      // of a round one: the faces from here on go around what stands on it, the near half after that
+    bool loose = false;                     // its faces are in no order, all in one node, and go around as their normals say
     bool round = false;                     // nothing of it is in front of another part of it: no tree, its faces lie in `order` as they are drawn
     std::vector<u8> part;                   // of a hill (hd_hill.h): each face's
     std::vector<int> mounds;
@@ -59,10 +63,10 @@ bool read(Reader& r, Arm& a) {
     a.hash = r.get<u32>(); a.at = r.get<u16>();
     for (char& c : a.tag) c = r.get<char>();
     const u16 flags = r.get<u16>();
-    a.halo = flags & 1; a.world = flags & 16; a.when = flags & 2 ? HdArm::BELT : flags & 4 ? HdArm::LAST : flags & 8 ? HdArm::STUCK : HdArm::AMID;
+    a.halo = flags & 1; a.world = flags & 16; a.loose = flags & 32; a.when = flags & 2 ? HdArm::BELT : flags & 4 ? HdArm::LAST : flags & 8 ? HdArm::STUCK : HdArm::AMID;
     const int looks = r.get<u16>(), corners = r.get<u16>(), nodes = r.get<u16>();
     if (flags & 4) for (float (*p)[4] : {&a.under, &a.hood}) for (float& v : *p) v = r.get<float>();
-    for (int i = 0; i < looks; i++) { Look l; l.r = r.get<u8>(); l.g = r.get<u8>(); l.b = r.get<u8>(); l.low = r.get<u8>(); l.ink = r.get<u8>(); l.team = l.ink >> 1 & 3; l.ink &= 1; a.looks.push_back(l); }
+    for (int i = 0; i < looks; i++) { Look l; l.r = r.get<u8>(); l.g = r.get<u8>(); l.b = r.get<u8>(); l.low = r.get<u8>(); l.ink = r.get<u8>(); l.team = l.ink >> 1 & 3; l.paint = (Paint)(l.ink >> 3 & 3); l.ink &= 1; a.looks.push_back(l); }
     for (int i = 0; i < corners; i++) {
         Corner c;
         for (float& v : c.p) v = r.get<s16>() / 16.f;
@@ -234,6 +238,41 @@ void make_solid(Arm& a) {
     a.solid.done();
 }
 
+// The same of a loose one, as a model with a picture on it: a row of its colours, and every face lies on the dot of its own
+void make_loose_solid(Arm& a) {
+    auto colours = std::make_shared<HdPicture>();
+    colours->w = (int)a.looks.size();
+    colours->h = 1;
+    for (const Look& l : a.looks) colours->rgba.push_back(0xFF000000u | (u32)l.b << 16 | (u32)l.g << 8 | l.r);
+    const u8 BLACK[3] = {14, 13, 13};
+    const auto fans = [&](const std::function<u32(const Face&, u16)>& point) {
+        for (const Face& f : a.faces) {
+            if (point(f, a.index[f.first]) == ~0u) continue;
+            for (u32 k = 2; k < f.n; k++) for (u32 j : {0u, k - 1, k}) a.solid.order.push_back(point(f, a.index[f.first + j]));
+        }
+    };
+    std::vector<u32> line(a.corners.size(), ~0u);
+    fans([&](const Face& f, u16 c) {
+        if (!a.looks[f.look].ink) return ~0u;
+        if (line[c] == ~0u) {
+            line[c] = (u32)a.solid.points.size();
+            a.solid.points.push_back(solid_point(a.corners[c].p, a.corners[c].n, a.corners[c].out, BLACK, 1, SOLID_INK));
+        }
+        return line[c];
+    });
+    a.solid.outline = (u32)a.solid.order.size();
+    std::unordered_map<u32, u32> had;            // by the corner and the look
+    fans([&](const Face& f, u16 c) {
+        const auto [at, fresh] = had.insert({(u32)c << 8 | f.look, (u32)a.solid.points.size()});
+        const s16 dot[2] = {(s16)(32767 * (2 * f.look + 1) / (2 * colours->w)), 16383};
+        if (fresh) a.solid.points.push_back(solid_textured_point(a.corners[c].p, a.corners[c].n, dot, a.looks[f.look].low, 1));
+        return at->second;
+    });
+    a.solid.versions.push_back({0, a.solid.outline, a.solid.outline, (u32)a.solid.order.size() - a.solid.outline, 0});
+    a.solid.picture = std::move(colours);
+    a.solid.done();
+}
+
 // Convex pieces of another drawing, in this one's own axes: a tree's planes cut them.
 struct Bits {
     struct Dot { double p[3]; HdVertex v; };
@@ -310,6 +349,7 @@ int hd_arm_of(u32 hash, u32 mesh) {
     int first = -1, plain = -1;
     for (auto i = r.first; i != r.second; ++i) {
         const Arm& a = s_arms[(size_t)i->second];
+        if (a.loose && !g_renderer->hd_textured()) continue;
         if (!a.at) { plain = i->second; continue; }
         bool same = true;
         for (u32 k = 0; k < 4; k++) same = same && (char)mem_read8(mesh - a.at + 2 + k) == a.tag[k];
@@ -332,14 +372,33 @@ static bool hd_arm_textured_as(Arm& a, const WeaponModel& model) { // false: tha
     a.solid = std::move(solid);
     return true;
 }
-// A model of the set's for a part of a new vehicle. The port has no drawing of its own for most of those: this is all there is
-// of it, and where it cannot be drawn the part stays as the vehicle it is like has it.
+// The port's own model in the colours of a new vehicle; -1: it has none for that mesh, or it stays as it is
+static int hd_arm_in_colours(u32 hash, const VehicleLook& look) {
+    static std::map<std::array<int, 3>, int> s_made;   // by the model and the two colours
+    const int ports = look.hull < 0 && look.panel < 0 ? -1 : hd_arm_of(hash, 0);
+    if (ports < 0 || !s_arms[(size_t)ports].loose) return -1;
+    const auto [made, fresh] = s_made.insert({{ports, look.hull, look.panel}, -1});
+    if (!fresh) return made->second;
+    Arm a = s_arms[(size_t)ports];
+    a.solid = {};
+    for (Look& l : a.looks) {
+        const int to = l.paint == PAINT_PANEL ? look.panel : l.paint == NOT_PAINTED ? -1 : look.hull;
+        if (to < 0) continue;
+        const float share = l.paint == PAINT_HULL_DARKER ? 0.76f : 1.f;
+        l.r = (u8)((float)(to >> 16 & 255) * share); l.g = (u8)((float)(to >> 8 & 255) * share); l.b = (u8)((float)(to & 255) * share);
+    }
+    s_arms.push_back(std::move(a));
+    return made->second = (int)s_arms.size() - 1;
+}
+
+// What a new vehicle has for this mesh of its parts: a model of the set's, or else the port's in the vehicle's own colours. Where
+// it is neither, or cannot be drawn, the part stays as the vehicle it is like has it.
 int hd_arm_of_vehicle(u32 hash, u32 object) {
     static std::unordered_map<u64, int> s_made;   // by the model and the mesh; -1: it is not a model
     const VehicleLook* look = vehicle_look(object);
-    if (!look || look->textured.empty() || !g_renderer->hd_textured()) return -1;
+    if (!look || !g_renderer->hd_textured()) return -1;
     const auto own = look->textured.find(hash);
-    if (own == look->textured.end()) return -1;
+    if (own == look->textured.end()) return hd_arm_in_colours(hash, *look);
     const u64 key = (own->second.key ^ hash) * 1099511628211ull;
     if (const auto had = s_made.find(key); had != s_made.end()) return had->second;
     Arm part;
@@ -350,7 +409,7 @@ int hd_arm_of_vehicle(u32 hash, u32 object) {
     s_made[key] = which;
     return which;
 }
-bool hd_arm_textured(int which) { return s_arms[(size_t)which].solid.picture != nullptr; }
+bool hd_arm_textured(int which) { return s_arms[(size_t)which].loose || s_arms[(size_t)which].solid.picture; }
 
 int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by) {
     static std::unordered_map<u64, int> s_painted;
@@ -473,6 +532,7 @@ bool hd_arm_draw(int which, const HdArmView& v, HdShown& out, const std::vector<
     seen.eye[0] = halo ? seen.row[3] * 2.3f : 0;
     seen.light[3] = v.flash;
     seen.screen[0] = v.ox; seen.screen[1] = v.oy; seen.screen[2] = v.h; seen.screen[3] = v.wide;
+    if (a.loose && !a.solid.picture) make_loose_solid(a);
     if (a.solid.picture) {
         // of a belt, drawn in two halves with the body between them, the far one is all of it: the body hides behind what is nearer
         if (v.turn != HdPacket::NEAR_SIDE) hd_textured_show(a.solid, seen, out);
