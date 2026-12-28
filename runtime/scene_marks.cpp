@@ -73,7 +73,7 @@ void add_strips(u32 effect, const Mark& mark, const Watcher& watcher, Drawing& d
     // The game takes it to be nearer by half its size, so that who has it over the head does not cover it: there it is smaller by as much
     const V3 at = place + to_eye * nearer;
     const float scale = 1 - nearer, aside = seen_effect::drawn_aside(effect, 0), down = (float)seen_effect::drawn_aside(effect, 1) / 2 / A_ROW;
-    const Watcher::Card card = watcher.card_at(place);
+    const Watcher::Card card = watcher.card_along_picture();
     const auto corner = [&](float across, float below, const Strip& strip) {
         const V3 there = at + card.right * ((across * mark.size + aside) * scale) - card.up * (((below - mark.middle) * mark.size + down) * scale);
         return Corner{{there.x, -there.y, there.z}, {strip.r, strip.g, strip.b}};

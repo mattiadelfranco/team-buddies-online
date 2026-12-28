@@ -45,10 +45,13 @@ public:
     // How a picture there lies: to its right and upwards as it is seen, turned by an angle the other way round from a clock
     struct Card { V3 right, up; };
     Card card_at(V3 at, float turned = 0) const;
+    // The same of one that lies along the picture, as the game's pictures do: its sides stay level wherever it is
+    Card card_along_picture(float turned = 0) const;
 private:
     struct Seen { double x, y, ahead; };
     Seen seen(V3 at) const;
     SceneCamera camera_;
+    Card along_picture_{};
     double height_ = 1;                            // how long one upwards is in the camera's own matrix
 };
 

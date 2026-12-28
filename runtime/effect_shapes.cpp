@@ -48,9 +48,12 @@ Watcher::Watcher(const SceneCamera& camera) : eye{}, camera_(camera) {
         for (int axis = 0; axis < 3; axis++) for (int row = 0; row < 3; row++) at[axis] -= minor(row, axis) / volume * m[row][3];
         eye = {(float)at[0], (float)-at[1], (float)at[2]};
     }
-    double height = 0;
-    for (int axis = 0; axis < 3; axis++) { const double up = (m[1][axis] - m[2][axis] * camera.middle[1]) * ONE; height += up * up; }
-    height_ = std::sqrt(height);
+    const auto side = [&](int row) {               // what goes along the picture's width, or down it, up for down in the game's units
+        const auto of = [&](int axis) { return (float)((m[row][axis] - m[2][axis] * camera.middle[row]) * ONE); };
+        return V3{of(0), -of(1), of(2)};
+    };
+    along_picture_ = {unit(side(0)), unit(side(1)) * -1};
+    height_ = len(side(1));
 }
 
 Watcher::Seen Watcher::seen(V3 at) const {
@@ -81,6 +84,12 @@ bool Watcher::misses(V3 at, float reach) const {
     return beyond != 0;
 }
 
+namespace {
+Watcher::Card turned_card(const Watcher::Card& card, float turned) {
+    return {card.right * std::cos(turned) + card.up * std::sin(turned), card.up * std::cos(turned) - card.right * std::sin(turned)};
+}
+}
+
 Watcher::Card Watcher::card_at(V3 at, float turned) const {
     constexpr float A_LITTLE = 20;
     const V3 to_eye = unit(eye - at);
@@ -90,8 +99,10 @@ Watcher::Card Watcher::card_at(V3 at, float turned) const {
         if (beside.x / beside.ahead < here.x / here.ahead) right = right * -1;
         if (above.y / above.ahead > here.y / here.ahead) up = up * -1;
     }
-    return {right * std::cos(turned) + up * std::sin(turned), up * std::cos(turned) - right * std::sin(turned)};
+    return turned_card({right, up}, turned);
 }
+
+Watcher::Card Watcher::card_along_picture(float turned) const { return turned_card(along_picture_, turned); }
 
 // ---------------------------------------------------------------- triangles
 Soft layer(Rgb colour, float covers) { covers = std::clamp(covers, 0.f, 1.f); return {times(colour, covers), covers}; }

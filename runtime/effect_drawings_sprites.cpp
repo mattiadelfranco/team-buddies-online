@@ -82,9 +82,9 @@ void add_scrap(Shapes& shapes, const Sprite& sprite) {
 
 void add_leaf(Shapes& shapes, const Sprite& sprite) {   // two halves folded along the middle, from the tip at the lower left
     static const float HALF[][2] = {{-.5f, 0}, {-.12f, .24f}, {.22f, .20f}, {.5f, 0}};   // along the leaf, and out from the fold
-    constexpr float LENGTH = 34.f / 16, INK_LONGER = 1.14f, INK_WIDER = 1.30f;
-    if (shapes.watcher.misses(sprite.at, sprite.size * 1.2f)) return;
-    const Card card = card_of(shapes, sprite);
+    constexpr float LENGTH = 2.5f, INK_LONGER = 1.14f, INK_WIDER = 1.30f;
+    if (shapes.watcher.misses(sprite.at, sprite.size * 1.4f)) return;
+    const Card card = shapes.watcher.card_along_picture(sprite.turned);
     const auto half = [&](float side, float longer, float wider, Rgb colour) {
         const auto corner = [&](int i) {
             const float along = HALF[i][0] * longer * LENGTH, out = HALF[i][1] * wider * side * LENGTH;

@@ -178,7 +178,7 @@ void Effects::add_effect(u32 effect) {
 void Effects::add_with_its_picture(u32 effect, const Sprite& sprite) {
     const bool is_half_seen = seen_effect::primitive(effect) & seen_effect::SEE_THROUGH;
     const PictureOnCard picture = {seen_effect::look(effect), sprite.at, sprite.size, seen_effect::colour(effect), is_half_seen, seen_effect::blend(effect)};
-    drawing_.pictured({effect, 0}, {sprite.at.x, -sprite.at.y, sprite.at.z}, picture_on(watcher_.card_at(sprite.at, sprite.turned), picture));
+    drawing_.pictured({effect, 0}, {sprite.at.x, -sprite.at.y, sprite.at.z}, picture_on(watcher_.card_along_picture(sprite.turned), picture));
 }
 
 // One of the flames of who burns, or of a thing on fire
