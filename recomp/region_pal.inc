@@ -450,6 +450,7 @@ static Hook k_entry_hooks[] = {
 #include "shots.inc"
 #include "weapons.inc"
 #include "vehicles_ours.inc"
+#include "types.inc"
 #include "physics.inc"
 #include "tutorial.inc"
 #include "effects.inc"

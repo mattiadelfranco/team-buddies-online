@@ -46,10 +46,12 @@ MAGIC = b"TBBENCH1"
 # ones it calls stand higher on it than under the game's own.
 # 8000D000-80010000 is the stack of the interrupts (runtime/machine_memory.cpp): what they left there, no one reads.
 # 800BD8D4 is the vblank at which the music of a battle began again.
+# 80F75200 is BATTLE_LIST (runtime/rec.h), what the game's routines of a battle's types use when their stack is too short for
+# a list of kinds: no one reads it afterwards, and the port's own code (runtime/types_needed.cpp) does not need it.
 RANDOM_SEED = 0x80013EE0
 SKIP = [(0x8000D000, RANDOM_SEED), (RANDOM_SEED + 4, 0x80038F80), (0x80043D04, 0x80043D08), (0x80043D0C, 0x80043D10),
         (0x80048A4C, 0x80048A54), (0x80048A80, 0x80048A84), (0x80049050, 0x80049084), (0x80049190, 0x80049194),
-        (0x8004D950, 0x8004D954), (0x800BD8D4, 0x800BD8D8), (0x8000001C, 0x80000020)]
+        (0x8004D950, 0x8004D954), (0x800BD8D4, 0x800BD8D8), (0x8000001C, 0x80000020), (0x80F75200, 0x80F75400)]
 # --no-drawing: the lists of what to draw and the packets in them (the second place is theirs with the extended limits),
 # where the next packet goes, and in the record of each view what its panels remember of the last picture: the game's four
 # views, and the six of a battle of more teams, elsewhere (runtime/teams.h, view_at)

@@ -96,7 +96,7 @@ enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
     OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
-    OURS_TURN = 1 << 15
+    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
@@ -356,6 +356,21 @@ REC_API bool unit_sort(CPU* c);
 REC_API bool unit_leave(CPU* c);
 REC_API bool unit_forget(CPU* c);
 REC_API bool unit_end_common(CPU* c);
+REC_API bool unit_lift_crate(CPU* c);
+REC_API bool unit_put_down(CPU* c);
+REC_API bool unit_open_crate(CPU* c);
+REC_API bool unit_strike_in_turn(CPU* c);
+REC_API bool unit_hold_up(CPU* c);
+REC_API bool unit_hop(CPU* c);
+REC_API bool unit_begin_robbery(CPU* c);
+REC_API bool unit_rob(CPU* c);
+REC_API bool unit_robbery_step(CPU* c);
+REC_API bool unit_taunt(CPU* c);
+REC_API bool unit_boast(CPU* c);
+REC_API bool unit_boast_of_death(CPU* c);
+REC_API bool unit_take_powerup(CPU* c);
+REC_API bool unit_begin_powerup(CPU* c);
+REC_API bool unit_end_powerup(CPU* c);
 REC_API bool units_colour_tables(CPU* c);
 REC_API bool units_first(CPU* c);
 REC_API bool units_next(CPU* c);
@@ -1024,6 +1039,27 @@ REC_API void toys_share_icons(CPU* c);
 REC_API void toys_read_names(CPU* c);
 REC_API void toy_tell_name(CPU* c);
 REC_API u32 toy_find(CPU* c);
+}
+
+// OURS_TYPES: the types of the vehicles, weapons and shots a battle needs, made ready as it is loaded
+// its routines (recomp/types.inc, runtime/types_*.cpp):
+namespace types {
+REC_API void list_vehicles(CPU* c);
+REC_API void list_weapons(CPU* c);
+REC_API void list_shots(CPU* c);
+REC_API void vehicle_from_row(CPU* c);
+REC_API void weapon_from_row(CPU* c);
+REC_API void shot_from_row(CPU* c);
+REC_API void finish_vehicles(CPU* c);
+REC_API void find_propellers(CPU* c);
+REC_API void set_weapon_colours(CPU* c);
+REC_API void set_weapon_moves(CPU* c);
+REC_API void begin_vehicle_list(CPU* c);
+REC_API void end_vehicle_list(CPU* c);
+REC_API void weapons_list(CPU* c);
+REC_API void weapons_memory(CPU* c);
+REC_API void shots_list(CPU* c);
+REC_API void shots_memory(CPU* c);
 }
 
 // OURS_RULES: the step of a battle's rules and who has won
@@ -1871,7 +1907,7 @@ REC_API u32 vehicle_folder(u32 folder);              // a model's folder in BUDD
 REC_API u32 vehicle_slot(u32 slot, u32 table);       // where a type's address is, from its place in the game's table
 REC_API u32 vehicle_number(u32 type);                // a type's own number: its +300 is that of the vehicle it is like
 REC_API void vehicle_types_clear();                  // GAME 800F6B44
-REC_API void vehicle_row(CPU* c);                    // GAME 800F6E58
+REC_API void vehicle_row_made(CPU* c);               // GAME 800F6E58
 REC_API void vehicle_engine(u32 type);               // GAME 800F737C, its engine's sound; and its end
 REC_API void vehicle_engine_end(u32 type);
 REC_API u32 vehicle_toy(u32 number);                 // ... whose toy the type names: its own if it has one

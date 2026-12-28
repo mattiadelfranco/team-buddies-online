@@ -16,7 +16,7 @@ DIST=${DIST:-$ROOT/dist}
 LIBS="libSDL3.0.dylib libMoltenVK.dylib"
 # the binaries must exist and be newer than every runtime source. It does
 # not hold the game's code (build_mac.sh engine): the launcher makes that
-# from the player's disc with maker/ (tools/package_maker.sh, which takes LLVM, LLD and TOOL_LIBS)
+# from the player's disc with maker/ (tools/package_maker.sh, which takes LLVM, LLD, TOOL_LIBS and STORY)
 GAMES="TeamBuddiesEU"
 for f in $GAMES TeamBuddiesLauncher $LIBS; do
     [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - build_mac.sh engine makes the game, build_mac.sh launcher the launcher"; exit 1; }; done
