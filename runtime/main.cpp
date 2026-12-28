@@ -235,7 +235,7 @@ int main(int argc, char** argv) {
     netplay_start(argc, argv, exe); // --host / --join ...: the waiting room opens while the game boots
     discord_start(argc, argv);
 
-    // --battle-now: straight into a battle on this PC (online_menu.cpp), the intro unseen like skip_intro
+    // --battle-now: straight into a battle on this PC (battle_start.cpp), the intro unseen like skip_intro
     // only the story has the intro, if the player wants it: a battle's game never does (from the launcher it runs unseen,
     // where the title would wait for a START nobody can press)
     pad_tape_args(argc, argv);

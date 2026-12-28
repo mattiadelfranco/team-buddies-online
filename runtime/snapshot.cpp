@@ -26,6 +26,7 @@ void all_modules(Snap& s) {
     platform_loading_snap(s);
     netplay_snap(s);
     online_series_snap(s);
+    session_battle_snap(s);
     buddy_pick_snap(s);
 }
 

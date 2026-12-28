@@ -127,6 +127,7 @@ check() {
 }
 
 check recomp "" recomp/recomp.cpp recomp/make_game.cpp
+check converter "" converter/*.cpp
 check server "" server/tbmatch.cpp
 
 # the Windows-only parts (Win32) are replaced by runtime/sdl, as in build.sh and build_mac.sh
