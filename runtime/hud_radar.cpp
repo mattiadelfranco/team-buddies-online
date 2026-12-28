@@ -7,6 +7,7 @@
 #include "game_records.h"
 #include "rec.h"
 #include "teams.h"
+#include "unit_places.h"
 #include <initializer_list>
 
 namespace {
@@ -14,9 +15,6 @@ namespace {
 using Marks = std::vector<RadarMark>;
 
 // ---------------------------------------------------------------- the lists of the battle
-const u32 BUDDY_LIST = ra(0x8010C230u), PLACED_LIST = ra(0x8010E6DCu), ANIMAL_LIST = ra(0x8010E6F4u);
-const u32 BUDDIES_OF_GAME = ra(0x80110058u);         // where the Buddies are, unless the port has moved them
-constexpr u32 PLACED_BYTES = 904, ANIMAL_BYTES = 960;
 const u32 BALLS = ra(0x80119590u), BALL_LIST = ra(0x80119574u);   // special crates, the ball is one
 const u32 VEHICLES = ra(0x80117EF4u), VEHICLE_LIST = ra(0x8011736Cu), VEHICLE_BYTES = ra(0x8011A38Cu);
 const u32 RULES = ra(0x8011A384u), RULE_LIST = ra(0x801197C0u);
@@ -27,9 +25,10 @@ const u32 SCENERY_COUNT = ra(0x800C04F4u);           // s16: and how much there 
 template <class Use> void for_each(u32 list, u32 records, u32 record_bytes, Use use) {
     for (u32 place = game_list::first(list); place != game_list::END; place = game_list::next(list, place)) use(records + place * record_bytes);
 }
-template <class Use> void for_each_buddy(Use use) { for_each(BUDDY_LIST, units_moved() ? units_at() : BUDDIES_OF_GAME, unit::SIZE, use); }
-template <class Use> void for_each_placed(Use use) { for_each(PLACED_LIST, NPC_UNITS, PLACED_BYTES, use); }
-template <class Use> void for_each_animal(Use use) { for_each(ANIMAL_LIST, animals_at(), ANIMAL_BYTES, use); }
+template <class Use> void for_each(const UnitPlaces& units, Use use) { for_each(units.list, units.first, units.size, use); }
+template <class Use> void for_each_buddy(Use use) { for_each(buddy_places(), use); }
+template <class Use> void for_each_placed(Use use) { for_each(placed_unit_places(), use); }
+template <class Use> void for_each_animal(Use use) { for_each(animal_unit_places(), use); }
 
 bool on_one_of(std::initializer_list<u32> maps) {
     for (const u32 map : maps)
