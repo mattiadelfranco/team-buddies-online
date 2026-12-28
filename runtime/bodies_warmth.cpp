@@ -2,6 +2,8 @@
 // towards the temperature of the place it is in: that of the map, or of a zone of the rules that freezes or warms. Above 50
 // degrees a thing burns and loses life, and at 100 below 0 it is a block of ice.
 #include "bodies.h"
+#include "marks.h"
+#include "physics.h"
 #include <cstdlib>
 
 namespace bodies {
@@ -33,29 +35,13 @@ s32 warmth_after_step(CPU* c, u32 one, s32 around) {
     return (s32)((u32)(warmth - around) * kept) / 4096 + around;
 }
 
-// How high the top of its body is
-s32 top_of(u32 its_body) {
-    const s32 middle = body::y(its_body);
-    switch (body::shape(its_body)) {
-    case body::BALL: return middle - body::radius(its_body);
-    case body::PILLAR: return middle - body::pillar_height(its_body) / 2;
-    case body::BOX: return middle - body::box_height(its_body) / 2;
-    default: return 0;
-    }
-}
-
 // Smoke or a flame that stays with a thing for a while, so far from it
-struct Glow { u32 colour, size, steps; };
-void show_glow(CPU* c, u32 one, const Vector& aside, const Glow& glow) {
-    const u32 ROUTINE_MAKE_GLOW = ra(0x8008E3D8u);    // (an effect, the thing, its first picture, its colour, its size, how it
-                                                      // mixes, for how many steps, its last picture, steps for each, 1: it begins
-                                                      // at any of them, -> how far from the thing)
-    constexpr u32 FIRST_PICTURE = 33, LAST_PICTURE = 40, STEPS_FOR_EACH = 1, BEGINS_AT_ANY = 1;
+void show_flame(CPU* c, u32 one, const Vector& aside, u32 colour, u32 size, s32 steps) {
+    constexpr u32 FIRST_PICTURE = 33, LAST_PICTURE = 40;
     const StackRoom room(c, effects::PLACE_BYTES);
     write_vector(room.address(), aside);
-    const u32 effect = effects::take_effect(c);
-    call_game(c, ROUTINE_MAKE_GLOW, {effect, one, FIRST_PICTURE, glow.colour, glow.size, seen_effect::ADDED, glow.steps, LAST_PICTURE,
-                                     STEPS_FOR_EACH, BEGINS_AT_ANY, room.address()});
+    const u32 mark = effects::take_effect(c);
+    marks::begin_glow(c, mark, one, {FIRST_PICTURE, LAST_PICTURE, 1, colour, size, seen_effect::ADDED, steps, true}, room.address());
 }
 
 // It burns: the hotter, the sooner it loses the next point of its life, and then flames come out of it
@@ -70,15 +56,15 @@ void burn(CPU* c, u32 one) {
     const u32 its_body = one + thing::BODY;
     const s32 radius = (s16)(call_game(c, ra(0x80081428u), its_body) + OUT_OF_BODY);
     const Direction way = direction_at(random_number(c));
-    const s32 top = (s16)top_of(its_body);
+    const s32 top = physics::top_of(its_body);
     const s32 height = (s32)(random_number(c) & ANGLE_MASK);
     const Vector at_edge = {radius * way.x >> 12, (s16)((top - thing::y(one)) * height >> 12), radius * way.z >> 12};
 
     const u32 lost = thing::burnt(one) / A_POINT;
     if (!lost) return;
     thing::burnt.set(one, thing::burnt(one) % A_POINT);
-    show_glow(c, one, at_edge, {0x808080, (u32)(warmth / A_DEGREE + 64) & 0xFFFF, 20});
-    show_glow(c, one, {-at_edge.x / 2, top - thing::y(one) - OVER_TOP, -at_edge.z / 2}, {0x505050, 400, 10});
+    show_flame(c, one, at_edge, 0x808080, (u32)(warmth / A_DEGREE + 64) & 0xFFFF, 20);
+    show_glow(c, one, {-at_edge.x / 2, top - thing::y(one) - OVER_TOP, -at_edge.z / 2}, 0x505050, 400, 10);
     call_method(c, thing::routines(one), TAKE_HARM, one, lost);
     if (kind_of_thing(c, one) != KIND_UNIT) return;
     call_game(c, ROUTINE_FEEL_PAIN, one + unit::MIND, lost);
