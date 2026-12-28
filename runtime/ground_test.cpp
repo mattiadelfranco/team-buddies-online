@@ -150,13 +150,6 @@ void pad_and_colour(RoutineCase& test) {
     test.argument(1, test.random(8));
 }
 
-// Most of the map becomes lava now and then, or there is hardly any in view
-void lava(RoutineCase& test) {
-    if (test.chance(20)) return;
-    const u32 bytes = MAP_W * MAP_H * 4, kinds = mem_read32(terrain::KINDS);
-    for (u32 i = 0; i < bytes; i += 4) test.set32(kinds + i, terrain::LAVA * 0x01010101u);
-}
-
 void colour_and_place(RoutineCase& test) {
     const u32 at = room_for_place(test);
     if (test.skipped()) return;
@@ -221,6 +214,7 @@ void two_vectors(RoutineCase& test) {
     test.argument(2, thing::speed.at(things[0], 0));
 }
 
+// step_lava is not among them: which blocks are in view is the port's own (view_blocks.cpp), and the game's routine finds none
 const RoutineTests tests(OURS_GROUND, {
     {"direction_at", ra(0x800A9794u), NO_ANSWER, place_on_hills},
     {"is_too_steep", ra(0x800A9858u), ANSWERS, place_on_hills},
@@ -234,7 +228,6 @@ const RoutineTests tests(OURS_GROUND, {
     {"make_crater", ra(0x800AC1F0u), NO_ANSWER, explosion},
     {"step_moving_squares", ra(0x800A921Cu), NO_ANSWER, moving_squares},
     {"colour_pad", ra(0x800A7AB0u), NO_ANSWER, pad_and_colour},
-    {"step_lava", ra(0x800A9034u), NO_ANSWER, lava},
     {"drop_gravestone", ra(0x800A7BA4u), NO_ANSWER, colour_and_place},
     {"measure_blocks", ra(0x800A7FBCu), NO_ANSWER, blocks},
     {"fold_squares", ra(0x800A96A0u), NO_ANSWER, some_hills},
