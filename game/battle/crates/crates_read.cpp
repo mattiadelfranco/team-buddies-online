@@ -119,6 +119,11 @@ u32 toy_of_pile(u32 pile_kind, bool blue) {
     const bool is_pile = pile_kind + 1 <= pile_kinds();
     return is_pile ? pile_toy(pile_kind) : hidden_toy(blue);
 }
+
+Box box_of_order(u32 order) {
+    Box box;
+    return big_pad_sides(order, box.wide, box.high, box.deep) ? box : box_of(mem_read32(PILE_ORDERS + 4 * order));
+}
 } // namespace crates
 
 // GAME 800E4C50: the box of the pile a computer's team is told to build.
