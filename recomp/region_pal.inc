@@ -50,7 +50,7 @@ static const RetHook k_return_hooks[] = {
 // after the instruction.
 static Patch k_patches[] = {
     // the HD trial: a square of the ground written, the loops over each kind of object (hd_source.cpp)
-    {"ENG", 0x800B1F30u, nullptr, "hd_src_square(c->r[6], c->r[7]);"},
+    {"ENG", 0x800B1F30u, nullptr, "hd_src_square(c->r[6]);"},
     {"ENG", 0x800991B8u, nullptr, "hd_src_object(c->r[17]);"},
     {"ENG", 0x800997D0u, nullptr, "hd_src_object(c->r[17]);"},
     {"ENG", 0x80099B74u, nullptr, "hd_src_object(c->r[16]);"},
