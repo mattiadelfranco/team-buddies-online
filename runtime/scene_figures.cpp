@@ -1,6 +1,7 @@
 // scene_figures.cpp - the units that have no Buddy's body, as they are drawn (scene_figures.h). The game does it in
 // ENG 8009CFAC, called by ENG 8009916C.
 #include "scene_figures.h"
+#include "scene_buddies.h"
 #include "scene_pose.h"
 #include "teams.h"
 
@@ -40,7 +41,7 @@ PlacedPart back_of(u32 one, const Who& who, u32 part, const Place& place) {
 
 } // namespace
 
-bool is_figure(u32 one) { return moveset::body_sort(unit_type::moves(unit::type(one))) != moveset::BUDDY_BODY; }
+bool is_figure(u32 one) { return !is_buddy(one); }
 
 // Only its back, which is its body and mostly its head too, flashes and has a team's colours
 std::vector<PlacedPart> parts_of_figure(u32 one) {
