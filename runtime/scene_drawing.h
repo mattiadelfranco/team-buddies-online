@@ -63,7 +63,8 @@ public:
     void pictured(const Who& who, const float (&middle)[3], Pictured pictured);
 
     // ox, oy: the view's place in video memory. First what lies on the ground, once that is drawn; then all the rest
-    void show_on_ground(float ox, float oy, const GpuDrawState& state) const;
+    // before: this view's camera a frame before, null: not known. By it what lies on the ground moves with it in the frames in between
+    void show_on_ground(const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const;
     void show(float ox, float oy, const GpuDrawState& state) const;
     // For the frames in between: only what does not move, as a camera on its way to the view's sees it
     void show_still(const SceneCamera& between, float ox, float oy, const GpuDrawState& state) const;
@@ -78,8 +79,8 @@ private:
     void show_solids(const SceneCamera& camera, bool only_still, float ox, float oy, const GpuDrawState& state) const;
     void show_port_models(float ox, float oy, const GpuDrawState& state) const;
     void show_power_ups(float ox, float oy, const GpuDrawState& state) const;
-    void show_loose(const Loose& one, float ox, float oy, const GpuDrawState& state) const;
-    void show_triangles(const Triangles& triangles, float ox, float oy, const GpuDrawState& state) const;
+    void show_loose(const Loose& one, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const;
+    void show_triangles(const Triangles& triangles, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const;
     void show_pictured(const Pictured& pictured, float ox, float oy, const GpuDrawState& state) const;
 
     SceneCamera camera_;
