@@ -80,9 +80,9 @@ void let_player_only_watch(CPU* c, u32 a_team) {
 }
 
 // Its face is not for its player to see: whatever the camera was sent to, it goes back to the level's place for the end.
-// Not on the maps of the story, which have a type of battle of their own also when a battle is played there
+// Not on a map of the story: a battle there counts as a mission
 void keep_loser_watching(CPU* c, u32 a_team) {
-    if (setup::battle_type(MATCH_SETUP) == setup::STORY || !team::steered(a_team) || !place_of_the_end(c)) return;
+    if (setup::has(MATCH_SETUP, battle_trait::IS_MISSION) || !team::steered(a_team) || !place_of_the_end(c)) return;
     if (const u32 its_camera = view_link::camera(view_link_at(mem_read32(team::number.at(a_team))))) look_at_the_end(c, its_camera);
 }
 

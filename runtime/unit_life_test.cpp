@@ -229,6 +229,7 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_say", ra(0x8005D884u), ANSWERS, unit_that_speaks},
     {"unit_nearest_stop", ra(0x8005DE30u), NO_ANSWER, unit_on_round},
     {"unit_next_stop", ra(0x8005DF68u), NO_ANSWER, unit_on_round},
+    {"unit_any_stop", ra(0x8005E098u), NO_ANSWER, unit_on_round},
     {"unit_tunnel_ahead", ra(0x8005D96Cu), ANSWERS, unit_before_tunnel},
     {"unit_set_team", ra(0x8005469Cu), NO_ANSWER, unit_for_a_team},
     {"unit_new_picture", ra(0x8005AC4Cu), NO_ANSWER, unit_for_a_picture},

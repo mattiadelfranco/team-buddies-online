@@ -377,6 +377,7 @@ REC_API bool unit_show_outcome(CPU* c);
 REC_API bool unit_burst(CPU* c);
 REC_API bool unit_fall_step(CPU* c);
 REC_API bool unit_pull(CPU* c);
+REC_API bool unit_any_stop(CPU* c);
 REC_API bool units_colour_tables(CPU* c);
 REC_API bool units_first(CPU* c);
 REC_API bool units_next(CPU* c);

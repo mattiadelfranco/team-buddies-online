@@ -271,6 +271,8 @@ void unit_after_the_battle(RoutineCase& test) {
     const std::vector<u32> crates = ai_test::crates_in_battle();
     if (test.chance(30) && !crates.empty()) set(test, unit::carries, buddy, test.pick(crates));
     if (test.chance(20)) set(test, unit_type::sneaks, unit::type(buddy), 1);
+    const std::vector<u32> vehicles = ai_test::vehicles_in_battle();
+    if (test.chance(20) && !vehicles.empty()) set(test, unit::vehicle, buddy, test.pick(vehicles));
     const auto far_along = [&] { return (u32)(test.random_between(8000, 14000) * (test.chance(50) ? 1 : -1)); };
     // The next place of its path, if any, is one that a player sees: from any other the game goes on for ever, unless the
     // unit has the orders to go there. Whole battles that end show those.
@@ -313,7 +315,10 @@ void unit_that_falls(RoutineCase& test) {
     const u32 buddy = g_cpu.r[4];
     set(test, unit::state_flags, buddy, unit::state_flags(buddy) | unit::DYING);
     set(test, body::shape, buddy + unit::BODY, test.random(5));
-    in_a_move_of(test, buddy, moveset::DEATH, 85);
+    const u32 moves = unit_type::moves(unit::type(buddy));
+    if (test.chance(15)) return;
+    test.set32(moveset::chain.at(moves, moveset::DEATH), moveset::chain(moves, moveset::IDLE));   // a Buddy has no such move
+    in_a_move_of(test, buddy, moveset::IDLE, 85);
 }
 
 void unit_that_is_pulled(RoutineCase& test) {
