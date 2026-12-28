@@ -81,7 +81,9 @@ go to `savedata/SCES-02986/`) and runs at the PAL rate (the display mode the gam
 
 `GAME` names the game's file, `TeamBuddiesEU` unless set, and the folders of its objects (`obj-TeamBuddiesEU/`,
 `gen-TeamBuddiesEU/`). `extra_seeds_pal.txt` holds the code the recompiler misses. `RECOMP_FLAGS=--no-patches` recompiles a
-disc plain, without any patch table, to study it. The extra maps are built from the disc's archive (`cdrom.cpp`: the level
+disc plain, without any patch table, to study it. A game built whole like this keeps every routine of the game's; the
+players' game (`engine` and its `.code`) leaves out those that a family of the rewrite on for everyone replaces
+(`runtime/rec.h`, `OURS_FOR_ALL`), so the tests that run the game's own beside ours need a whole one. The extra maps are built from the disc's archive (`cdrom.cpp`: the level
 block starts at entry 513) but keep Quarry's loading picture.
 
 **Shaders:** `runtime/shaders/*.hlsl` are the one source of all the renderers. After editing them run
