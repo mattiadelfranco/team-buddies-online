@@ -3,6 +3,7 @@
 #define VIEW_OF(overlay, address, mine) {overlay, address, "if (ours_run(c, OURS_VIEW, " #address ", view_ours::" #mine ")) return;"}
 #define VIEW(address, mine) VIEW_OF("ENG", address, mine)
     VIEW(0x800A1CDCu, set_matrices),
+    VIEW(0x800AD180u, share_out_screen),
     VIEW(0x800ACE5Cu, set_picture),
     VIEW(0x800ACD2Cu, cut_to_screen),
     VIEW(0x800ACF08u, set_sides),
