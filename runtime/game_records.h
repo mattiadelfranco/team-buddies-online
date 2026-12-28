@@ -190,6 +190,7 @@ inline constexpr Field<u32> type{284};            // -> the numbers of its type 
 inline constexpr u32 MIND = 288;                  // where its mind begins, what the computer thinks for it (mind)
 inline constexpr Field<u32> goal_crate{492};      // -> the crate its mind (the computer's) is going for
 inline constexpr Field<u32> goal_unit{496};       // -> the unit its mind is going for
+inline constexpr u32 BOUND_FOR = 524;             // where the place its mind walks to begins (position)
 inline constexpr Field<u32> word_564{564};        // only vehicles are known to set it
 inline constexpr Field<u32> carries{572};         // -> what it carries, 0 nothing
 inline constexpr Field<u32> word_580{580};        // set to full when its mind walks it, nothing is known to read it
@@ -572,18 +573,26 @@ inline constexpr u32 SIZE = 228, UNIT_PLACES = 6, ALLY_PLACES = 8;
 inline constexpr Field<u32> colour{0};
 inline constexpr Field<u32> build_item{4};        // the item its build boxes have picked (build_hud.cpp)
 inline constexpr Field<u32> captain{8};           // -> the unit the team turns to
+inline constexpr Field<u32> word_12{12};          // all set as a battle starts
 inline constexpr Field<u32> lost{16};             // not 0: it is out of the battle
+inline constexpr Field<u32> word_20{20}, word_24{24}, word_32{32};   // cleared as a battle starts
+inline constexpr Field<u32> steered{28};          // -> the member its player steers, 0 none
 inline constexpr Field<u32> builder{48};          // -> the member that last put the crates of something together
 inline constexpr Field<s32> points{36};
+inline constexpr Field<s16> half_40{40};          // -4096 as a battle starts
 inline constexpr Field<s16> ghosts_left{42};      // Deathmatch: in place of the last member that dies a ghost comes, so often; below 0 always
+inline constexpr Field<s16> half_44{44};          // 32000 when its record is made
 inline constexpr Field<u16> number{52};
 inline constexpr Fields<u32> units{56, UNIT_PLACES};   // -> its members, 0 a free place
 inline constexpr Field<u32> members{80};          // the list (namespace game_list) of the places of `units` in use
 inline constexpr Field<u32> alive{84};            // how many members are alive
 inline constexpr u32 ENEMIES = 104, ENEMY_LIST = 136; // the teams against it, and the list of those places in use
+inline constexpr Fields<u32> enemies{ENEMIES, ALLY_PLACES};
 inline constexpr Fields<u32> allies{160, ALLY_PLACES}; // -> the teams on its side, 0 none
+inline constexpr u32 ALLY_LIST = 192;             // the list of those places in use
 inline constexpr Field<u32> pad{216};             // -> its stacking pad
 inline constexpr Field<u32> free_build{220};      // not 0: it builds freely, no item picked
+inline constexpr Field<u32> routines{224};        // -> the table of the game's routines for a team
 }
 
 // ------------------------------------------------------------------ a position
@@ -1126,8 +1135,10 @@ inline constexpr Field<u32> screens{8};             // how the screen is shared 
 inline constexpr u32 ONE_VIEW = 0;
 inline constexpr Field<s16> battle_type{18};
 enum BattleType : s16 { STORY, DEATH_MATCH, CAPTURE, DOMINATION, BOMB_BALL };
+inline constexpr u32 MAP_EMPTY_TEAM_STAYS = 7;      // on this map a team without members stays an enemy to the others
 inline bool has(u32 setup, u32 trait) { return battle_type_has((u32)battle_type(setup), trait); } // battle_trait (rec.h)
 inline constexpr Field<u32> tutorial{20};         // not 0: two pads without bases and no mission, as the tutorial has
+inline constexpr Field<u32> all_points{36};       // not 0: points count too that no rule of the level gave
 inline constexpr Field<s16> points_limit{40};     // the points that win, below 0 none
 inline constexpr Fields<u16> colours{42, 4};      // the colour each of the first four teams plays with
 inline constexpr Fields<u16> stars{50, 4};        // and how strong it is

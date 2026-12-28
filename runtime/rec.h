@@ -451,7 +451,36 @@ REC_API u32 seconds_left(CPU* c);
 // its routines:
 
 // OURS_TEAMS: a team's members, score and what the screen says of them
-// its routines:
+// its routines (team_*.cpp, recomp/teams.inc):
+REC_API bool team_begin(CPU* c);
+REC_API bool team_take_pad(CPU* c);
+REC_API bool team_set_pad(CPU* c);
+REC_API bool team_add_points(CPU* c);
+REC_API bool team_make(CPU* c);
+REC_API bool team_add_member(CPU* c);
+REC_API bool team_remove_member(CPU* c);
+REC_API bool team_add_enemy(CPU* c);
+REC_API bool team_remove_enemy(CPU* c);
+REC_API bool team_add_ally(CPU* c);
+REC_API bool team_first_member(CPU* c);
+REC_API bool team_next_member(CPU* c);
+REC_API bool team_member_place(CPU* c);
+REC_API bool team_unit_is_enemy(CPU* c);
+REC_API bool team_vehicle_is_enemy(CPU* c);
+REC_API bool team_base_is_enemy(CPU* c);
+REC_API bool team_unit_is_ally(CPU* c);
+REC_API bool team_vehicle_is_ally(CPU* c);
+REC_API bool team_base_is_ally(CPU* c);
+REC_API bool team_has_unit(CPU* c);
+REC_API bool team_has_vehicle(CPU* c);
+REC_API bool team_has_base(CPU* c);
+REC_API bool team_set_free_build(CPU* c);
+REC_API bool team_member_of_computer(CPU* c);
+REC_API bool team_member_of_player(CPU* c);
+REC_API bool team_member_in_view(CPU* c);
+REC_API bool team_member_bound_for(CPU* c);
+REC_API bool team_first_of_its_group(CPU* c);
+REC_API bool team_in_the_lead(CPU* c);
 
 // OURS_PHYSICS: what moves and hits what, and how it bounces
 // its routines:
