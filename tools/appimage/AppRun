@@ -32,7 +32,7 @@ copy() {
 }
 
 mkdir -p "$TO" || fail "The folder $TO can't be written."
-# the launcher's own lock (launcher/linux/main_linux.cpp): while one is open its files are left alone
+# the launcher's own lock (launcher/sdl/main_linux.cpp): while one is open its files are left alone
 LOCK=${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/TeamBuddiesLauncher}
 LOCK=${LOCK:-/tmp/TeamBuddiesLauncher-$(id -u)}.lock
 if wanted; then

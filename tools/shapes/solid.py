@@ -2,7 +2,7 @@
 
 A model is a list of pieces and lies as it stands in the world: x to its right, y up, z ahead, the ground at y = 0, 512 to a tile.
 A piece is one closed shape in one colour (a Look); it gets its own ink around it. Its faces are flat and convex, and `packed`
-makes of them the drawing that runtime/hd_arms.cpp reads.
+makes of them the drawing that game/hd/models/hd_arms.cpp reads.
 """
 import math, struct
 from collections import namedtuple
@@ -262,7 +262,7 @@ def in_mesh(piece, place):
 
 
 def packed(pieces, place):
-    """The drawing as runtime/hd_arms.cpp reads it (it says there what is what), and how many triangles it has"""
+    """The drawing as game/hd/models/hd_arms.cpp reads it (it says there what is what), and how many triangles it has"""
     small = lambda v, k, top: [max(-top, min(top, round(x * k))) for x in v]
     looks, points, faces, triangles = [], {}, b"", 0
     count = 0

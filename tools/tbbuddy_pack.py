@@ -6,7 +6,7 @@
   tbbuddy_pack.py --template KIND[:EXPRESSION] OUT.png   the port's own picture of a kind of Buddy, to paint over: its
                                          clothes, with a hole where the face shows through; or one of its expressions
 
-The checks are those of runtime/buddy_pack.cpp.
+The checks are those of game/hd/buddies/buddy_pack.cpp.
 """
 import json
 import os
@@ -20,7 +20,7 @@ MAX_BYTES, ANIMATIONS, KEYS, LENGTH, MOVE, TURN = 1 << 20, 64, 64, 1500, 1000, 7
 PARTS = ("body", "right_hand", "left_hand", "right_foot", "left_foot")
 MOVES = ("still", "walk", "idle", "lookout", "jump", "kick", "order", "brake", "celebrate", "victory", "defeat")
 RULES_MOVES = ("jump", "kick", "idle", "order", "brake", "celebrate", "victory")  # whose animations can count in the rules
-RULES_LENGTH = 700  # ticks, of all of those together (runtime/buddy_rules.h)
+RULES_LENGTH = 700  # ticks, of all of those together (game/battle/buddies/buddy_rules.h)
 BUDDIES = ("trooper", "commando", "ninja", "medic", "stealth", "super", "cyborg", "eskimo", "legionnaire", "farmer", "shepherd",
            "yeti", "lifeguard", "tarzan", "hiker", "hostage", "scientist", "alien")
 EXPRESSIONS = ("calm", "smirk", "happy", "focus", "angry", "scream", "pain", "sad", "worry", "laugh", "cold", "effort", "sleep", "ko",
@@ -85,7 +85,7 @@ def check_picture(name, pictures, of):
 
 
 LOOKS = (".png", ".tbht")  # a skin's pictures and models
-PIXELS = 16 << 20  # of all the pictures together (runtime/buddy_skin.cpp)
+PIXELS = 16 << 20  # of all the pictures together (game/hd/buddies/buddy_skin.cpp)
 
 
 def check_models(skin, files, of):
@@ -206,12 +206,12 @@ def read_folder(path):
     return have("manifest.json"), have("animations.json"), have("skins.json"), pictures
 
 
-# ---- templates: the port's own drawings, from runtime/hd_buddy_shapes.inc
+# ---- templates: the port's own drawings, from game/hd/buddies/hd_buddy_shapes.inc
 TEAM, TEAM_DARK, FACE = 0x1000000, 0x2000000, 0x4000000
 
 
 def shapes():
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "hd_buddy_shapes.inc"), encoding="utf-8") as f:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "game", "hd", "buddies", "hd_buddy_shapes.inc"), encoding="utf-8") as f:
         text = f.read()
     body = lambda name: re.search(re.escape(name) + r"\[[^=]*\] = \{(.*?)\};", text, re.S).group(1)
     numbers = lambda name: [int(v) for v in re.findall(r"\d+", body(name))]

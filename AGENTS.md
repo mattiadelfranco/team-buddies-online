@@ -23,10 +23,10 @@ Read `CONTEXT.md` next: where code goes and who owns what. Keep this file under 
 - Online play needs the same game build and the same float results on every platform: never feed `misses.txt` into
   a normal build (move a real find into `extra_seeds_pal.txt`), keep `-fwrapv -fno-strict-aliasing` and macOS's
   `-ffp-contract=off`.
-- A change that alters what the peers compute or send bumps `PROTO` in `runtime/netplay.cpp` with a comment line
+- A change that alters what the peers compute or send bumps `PROTO` in `game/online/netplay.cpp` with a comment line
   saying why, like the ones there; a change to the server's messages bumps `VERSION` in `server/tbmatch_proto.h`.
-- A runtime file that is Windows-only must be left out in `build.sh`, `build_mac.sh` and `build.bat` (`sdl`).
-- After editing `runtime/shaders/*.hlsl`, run `python tools/build_shaders.py` and commit its outputs.
+- A new file goes in the folder of what it is for (`CONTEXT.md`). The builds find it there by themselves.
+- After editing `game/renderer/shaders/*.hlsl`, run `python tools/build_shaders.py` and commit its outputs.
 - `.bat`, `.cmd`, `.ps1`, `.rc` stay CRLF; `.sh` and `.githooks/*` stay LF (`.gitattributes`).
 - Do not use `git stash`.
 
