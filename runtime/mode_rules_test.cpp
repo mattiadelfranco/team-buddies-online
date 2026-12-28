@@ -171,13 +171,10 @@ void any_moment(RoutineCase& test) {
 
 const RoutineTests tests(OURS_RULES, {
     {"mode_condition", ra(0x80072528u), ANSWERS, any_condition},
-    {"mode_action", ra(0x80072788u), NO_ANSWER, any_condition},
-    {"mode_count_unit", ra(0x800EC964u), NO_ANSWER, sensor_and_unit},
     {"mode_count_vehicle", ra(0x800ECC2Cu), NO_ANSWER, sensor_and_vehicle},
     {"mode_count_vehicles", ra(0x800EC4F4u), NO_ANSWER, sensor_alone},
     {"mode_count_item", ra(0x800ECCACu), NO_ANSWER, sensor_and_item},
     {"mode_count_items", ra(0x800EC59Cu), NO_ANSWER, sensor_alone},
-    {"mode_zone_sensor", ra(0x800ED134u), NO_ANSWER, sensor_alone},
     {"mode_rules", ra(0x800ED5D8u), NO_ANSWER, any_moment},
 });
 

@@ -5,6 +5,7 @@
 // for each routine of the game they replace: it takes its arguments from the registers r4 to r7 and gives its result in
 // r2, as the game's code expects.
 #include "crates.h"
+#include "pad_table.h"
 #include "psx.h"
 #include "region.h"
 
@@ -12,7 +13,6 @@ using namespace crates;
 
 namespace {
 const u32 LIST = ra(0x8011603Cu);                 // of the crates in the battle (namespace game_list); they are at crates_at()
-const u32 PADS = ra(0x801166A0u);
 const u32 ZONE_COUNT = ra(0x80117790u);           // u16
 const u32 ZONE_LIST = ra(0x80117794u);            // the address of the first zone
 const u32 STEP_NOW = ra(0x800BDF98u);             // the battle's steps so far
@@ -77,7 +77,7 @@ u32 square_number(u32 x, u32 y, u32 z) { return x + pad::SIDE * z + pad::LAYER *
 
 u32 pad_record(u32 number) {
     if (number == crate::NO_PAD) return 0;
-    return PADS + number * pad::SIZE;
+    return pad_at(number);
 }
 
 void pad_fill(u32 pad, u32 crate, u32 content) {
@@ -96,7 +96,7 @@ void pad_fill(u32 pad, u32 crate, u32 content) {
 }
 
 void pad_leave(u32 crate) {
-    pad_fill(PADS + crate::on_pad(crate) * pad::SIZE, crate, 0);
+    pad_fill(pad_at(crate::on_pad(crate)), crate, 0);
     crate::on_pad.set(crate, crate::NO_PAD);
     crate::flags.set(crate, crate::flags(crate) & ~(crate::PUT_ON_PAD | crate::REFUSED));
 }

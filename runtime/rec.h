@@ -367,6 +367,7 @@ REC_API void unit_forget(CPU* c);
 REC_API void unit_end_common(CPU* c);
 REC_API u32 unit_lift_crate(CPU* c);
 REC_API u32 unit_put_down(CPU* c);
+REC_API void unit_place_to_put_down(CPU* c);   // unit_carry.cpp
 REC_API u32 unit_open_crate(CPU* c);
 REC_API u32 unit_strike_in_turn(CPU* c);
 REC_API void unit_hold_up(CPU* c);
@@ -890,7 +891,14 @@ REC_API bool battle_chatter(CPU* c);
 REC_API bool battle_last_meeting(CPU* c);
 REC_API bool battle_toy_out(CPU* c);         // battle_toy_out.cpp, and the next
 REC_API void battle_hidden_toys_out(CPU* c);
-REC_API bool battle_load(CPU* c);            // battle_load.cpp
+REC_API bool battle_load(CPU* c);            // battle_load.cpp, and the next
+REC_API void battle_people(CPU* c);
+namespace battle_files {
+REC_API void read_pictures(CPU* c);          // battle_pictures.cpp
+REC_API void read_models(CPU* c);            // battle_models.cpp
+}
+REC_API void message_begin(CPU* c);          // battle_steps.cpp, and the next
+REC_API void message_step(CPU* c);
 REC_API bool battle_place_vehicles(CPU* c);  // placed_tank.cpp
 REC_API bool view_big_word(CPU* c);          // big_word.cpp
 REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
@@ -1020,6 +1028,8 @@ REC_API void step_lava(CPU* c);
 REC_API void drop_gravestone(CPU* c);
 REC_API u32 matrix_of_angles(CPU* c);
 REC_API u32 matrix_of_angles_y_last(CPU* c);
+REC_API u32 matrix_of_angles_z_last(CPU* c);
+REC_API void unpack_bone(CPU* c);
 REC_API void stretch_matrix(CPU* c);
 REC_API void take_away_along(CPU* c);
 REC_API void read_level(CPU* c);
@@ -1155,6 +1165,9 @@ REC_API u32 is_on_map(CPU* c);
 REC_API u32 is_ground_between(CPU* c);
 REC_API u32 is_in_ground(CPU* c);
 REC_API void step_view(CPU* c);
+REC_API void clear_parts_of_screen(CPU* c);
+REC_API u32 take_part_of_screen(CPU* c);
+REC_API void begin_first_view(CPU* c);
 REC_API void clear_views(CPU* c);
 REC_API void set_cameras_back(CPU* c);
 REC_API u32 take_camera(CPU* c);
@@ -1531,7 +1544,7 @@ REC_API void mode_count_not_of(CPU* c);
 // so that a match which needs no more is the same as ever; the others have their place here. offset: in bytes from the list
 const u32 MATCH_LIST_ROOM = 4;
 const u32 MORE_SHOWN_WINNERS = PORT_RAM + 0x70000;   // u16 each: up to 31 in all, the most their count holds
-const u32 MORE_WINNERS = PORT_RAM + 0x70040;         // u32 each: up to 8 in all, the most teams there are
+const u32 MORE_WINNERS = PORT_RAM + 0x70040;         // u32 each: up to 12 in all, the most teams there are (team_table.h)
 inline u32 match_list_place(u32 list, u32 offset, u32 entry_bytes, u32 more) {
     const u32 room = MATCH_LIST_ROOM * entry_bytes;
     return offset < room ? list + offset : more + (offset - room);
@@ -1876,10 +1889,6 @@ REC_API void six_perm(CPU* c);
 REC_API void six_humans(CPU* c);
 REC_API void six_pad_index(CPU* c);
 REC_API void six_pads();
-REC_API void six_kill(CPU* c);
-REC_API u32 six_kills(CPU* c);
-REC_API void six_kill_reset();
-REC_API void six_awards(u32 n);
 REC_API u32 six_options(u32 player);
 REC_API void six_options_init();
 REC_API void six_camera_all(u32 mode);
@@ -1917,9 +1926,9 @@ void sounds_count();                                 // the two halves of the st
 void sounds_play(CPU* c);                            // ... and what the sound chip and the CD are told
 // What is to be heard after the end of the battle (game_records.h, end_music; end_music.cpp): 8 bytes
 const u32 END_MUSIC = PORT_RAM + 0x7F340;
-// the lists that then, or on a custom level, have more places (battle_lists.cpp). Figures: every unit there can be (48, 24 and 32) and more
-const u32 FIGURE_PLACES = PORT_RAM + 0x8C000, FIGURE_COUNT = 160;
+// the lists that then, or on a custom level, have more places (battle_lists.cpp). A figure for every unit there can be (156, 24 and 32)
 const u32 ANIMAL_UNITS = PORT_RAM + 0x9A000, ANIMAL_PLACES = 32;
+const u32 FIGURE_PLACES = PORT_RAM + 0x14C000, FIGURE_COUNT = TEAM_UNIT_PLACES + NPC_PLACES + ANIMAL_PLACES;
 const u32 UNIT_RETURNS = PORT_RAM + 0xAB000, UNIT_RETURN_COUNT = NPC_PLACES + ANIMAL_PLACES;
 const u32 LINK_HEADS = PORT_RAM + 0xAE000, LINK_HEAD_COUNT = 2 * WATCHED_COUNT;
 const u32 LINK_PLACES = PORT_RAM + 0xC0000, LINK_COUNT = 4096;
@@ -1981,9 +1990,6 @@ REC_API u32 ai_walks(u32 unit, u32 count);
 REC_API u32 ai_detour(u32 unit, u32 from, u32 to, u32 out);
 // how to walk to a place that is only passed: as to any other, not until a weapon reaches it
 inline u32 ai_passes(u32 walk) { return walk == 128 || walk == 210 ? 122 : walk; }
-REC_API u32 six_groups(u32 n);
-REC_API bool six_dropped(u32 group);
-REC_API u32 six_zone_team(u32 t);
 REC_API void six_menu_maps();
 REC_API bool six_not_over(CPU* c);
 // hud_source.cpp: the battle HUD's routines, hooked at entry (a0) and just before they return (recomp/region_*.inc),
@@ -2059,8 +2065,6 @@ REC_API void hd_src_ground_end(CPU* c);
 REC_API void hd_src_sky();            // the game's sky of shaded cells begins
 REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
 REC_API void hd_src_far_end(CPU* c);  // ...and ends
-REC_API void hd_src_rim_wave(CPU* c); // the rings where something hits the rim begin
-REC_API void hd_src_rim_wave_end(CPU* c);
 // hd_effect.cpp (the same trial): a thing on the ground, a sprite at a place, the sight, a wave, a puff, a crate that has landed
 REC_API void hd_fx_item(u32 object);
 REC_API void hd_fx_item_end();
@@ -2072,40 +2076,29 @@ REC_API void hd_fx_ring(CPU* c);
 REC_API void hd_fx_ring_end(CPU* c);
 REC_API void hd_fx_sight(CPU* c);
 REC_API void hd_fx_sight_end(CPU* c);
-REC_API void hd_fx_wave(CPU* c);
-REC_API void hd_fx_wave_end(CPU* c);
-REC_API void hd_fx_puff(CPU* c);
 REC_API void hd_fx_chosen(u32 corners);
 REC_API void hd_fx_chosen_end(CPU*);
-REC_API void hd_fx_puff_end(CPU* c);
-REC_API void hd_fx_beam(CPU* c);
-REC_API void hd_fx_beam_end(CPU* c);
 REC_API void hd_fx_shots_end(CPU* c);
-REC_API void hd_fx_shard(CPU* c); // a piece of what blew up, a needle, a flag's cloth
-REC_API void hd_fx_dart(CPU* c);
+REC_API void hd_fx_effect(u32 effect);   // the game draws one of its effects (effects.h), which the port draws from the battle's memory
+REC_API void hd_fx_small_effect(u32 effect);
+REC_API void hd_fx_effect_end(CPU* c);
+REC_API void hd_fx_dart(CPU* c); // a needle, a flag's cloth
 REC_API void hd_fx_banner(CPU* c);
 REC_API void hd_fx_piece_end(CPU* c);
-REC_API void hd_fx_rim_light(CPU* c);  // the game's wave of light at the rim, a crate missing on a pad, a shot drawn as a line
-REC_API void hd_fx_next_crate(CPU* c);
+REC_API void hd_fx_next_crate(CPU* c);   // a crate missing on a pad, a shot drawn as a line
 REC_API void hd_fx_next_crate_end();
 REC_API void hd_fx_tracer(CPU* c);
 REC_API void hd_fx_tracer_end(CPU* c);
 REC_API void hd_fx_propeller(CPU* c);
 REC_API void hd_fx_propeller_end(CPU* c);
 REC_API void hd_fx_landed(u32 crate);
-// hd_over.cpp: a mark over a thing begins and ends: what a talking buddy says; a sprite of the game's list (the button over a
-// vehicle, an order, the item a pad makes); the binoculars' corners; the health of the one a medic or a mechanic aims at
-REC_API void hd_over_say(CPU* c);
-REC_API void hd_over_say_end(CPU* c);
-REC_API void hd_over_puff(CPU* c);
-REC_API void hd_over_puff_end(CPU* c);
+// hd_over.cpp: a mark on the picture begins and ends: the binoculars' corners; the health of the one a medic or a mechanic aims at
 REC_API void hd_over_sight(CPU* c);
 REC_API void hd_over_sight_end(CPU* c);
 REC_API void hd_over_bar(CPU* c, u32 colours);
 REC_API void hd_over_bar_end(CPU* c);
 // a routine that both the HD look and the marks hook has one return hook: the ends of both (hd_source.cpp)
 REC_API void hd_all_view_end(CPU* c);
-REC_API void hd_all_puff_end(CPU* c);
 REC_API void hd_all_sight_end(CPU* c);
 // battle_mouse.cpp: the mouse aims: a view's camera set; a unit with its pad read, before its pose and at the end of its
 // update; the target the game found for it; the way it walks from where it looks
@@ -2163,7 +2156,7 @@ REC_API void big_pad_fit();
 REC_API u32 big_pad_item(u32 crate, u32 place);
 REC_API void big_pad_tiles(CPU* c, u32 pad, u32 on);
 REC_API u32 big_pad_tile(u32 tile, u32 first);
-REC_API bool big_pad_aim(CPU* c);
+REC_API bool big_pad_put_down(u32 unit, s32 ahead, u32 at);
 REC_API void big_pad_settle(u32 at, u32& rx, u32& rz);
 REC_API u32 big_pad_reach(u32 crate, u32 axis);
 REC_API bool big_pad_apart(u32 a, u32 b, u32 side);

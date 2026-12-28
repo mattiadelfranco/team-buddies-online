@@ -274,8 +274,7 @@ bool is_wanted(CPU* c, u32 some_sensor, u32 some_unit) {
 bool count_by_team(CPU* c, u32 some_sensor, u32 some_unit) {
     const u32 before = sensor::teams_in(some_sensor);
     const s32 listed = sensor::teams_listed(some_sensor);
-    u32 team_number = team::number(unit::team(some_unit));
-    if (g_six) team_number = six_zone_team(team_number);
+    const u32 team_number = team::number(unit::team(some_unit));
     if (listed == -1) {
         if (is_wanted(c, some_sensor, some_unit)) count_for_team(some_sensor, some_unit, team_number);
     } else if (is_listed(some_sensor, sensor::teams_listed, sensor::teams, team_number)) {
@@ -504,15 +503,12 @@ bool keeps_units(u32 some_sensor) {
     return mode == sensor::IN_ZONES || mode == sensor::TEMPERATURE_ZONE || mode == sensor::GOAL;
 }
 
-// asks every unit the sensor counted to leave; false while one is still there. A slip of the game's: the unit asked
-// next is one behind the count, so the first is asked twice and the last not until the others are gone.
+// asks every unit the sensor counted to leave; false while one is still there. The game's own asked the first one twice and
+// the last one never, which so stayed on the map
 bool take_counted_units_away(CPU* c, u32 some_rule, u32 some_sensor) {
     bool all_gone = true;
-    u32 some_unit = sensor::units_in(some_sensor) ? counted_unit(some_sensor, 0) : 0;
-    for (u32 asked = 0; some_unit && asked < (u32)total(some_sensor); asked = (asked + 1) & 0xFFFF) {
-        if (!call_game(c, TAKE_UNIT_AWAY, some_rule, some_unit)) all_gone = false;
-        some_unit = asked < sensor::units_in(some_sensor) ? counted_unit(some_sensor, asked) : 0;
-    }
+    for (u32 i = 0; i < sensor::units_in(some_sensor); i++)
+        if (!call_game(c, TAKE_UNIT_AWAY, some_rule, counted_unit(some_sensor, i))) all_gone = false;
     return all_gone;
 }
 
@@ -736,7 +732,7 @@ void end_by_points(CPU* c, u32 some_ending) {
         const bool in_play = (s32)team::alive(some_team) > 0 && !team::lost(some_team);
         if (team::points(some_team) != best || !in_play) continue;
         ending::team_count.set(made, chosen + 1);
-        ending::teams.set(made, chosen++, i);      // a slip of the game's: its place in the list, not its number
+        ending::teams.set(made, chosen++, ending::teams(some_ending, i));
     }
     if (chosen) {
         copy_unlocks(some_ending, made);

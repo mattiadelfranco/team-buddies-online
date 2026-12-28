@@ -6,6 +6,7 @@
 #pragma once
 #include "hd_kept.h"
 #include "hd_simpler.h"
+#include <array>
 #include <string>
 
 // The picture on a solid (HdSolid::picture), as the graphics card takes it
@@ -17,6 +18,10 @@ struct HdPicture {
 
 // Makes `solid` of a record: its outline first (HdSolid::outline), then its faces. false: it is not one, `why` says what is wrong
 bool hd_textured_read(const std::vector<u8>& record, HdSolid& solid, std::string& why);
+// Puts a line around a solid that has no faces yet: its far side, grown. corners: three for each of its triangles, which go
+// around as HdSolid::one_sided says. Can be asked again, for another part of it with a line of another colour
+constexpr std::array<u8, 3> HD_BLACK_LINE = {14, 13, 13};
+void hd_textured_outline(HdSolid& solid, const std::vector<std::array<float, 3>>& corners, const std::array<u8, 3>& colour = HD_BLACK_LINE);
 // Gives such a solid, which has none yet, the simpler versions made from its faces: from its corners in `order` behind HdSolid::outline
 void hd_textured_add(HdSolid& solid, const std::vector<HdSimpler>& simpler);
 // What it takes of the graphics card's memory: its picture, with the smaller ones the card makes of it, and all else

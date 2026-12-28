@@ -5,7 +5,6 @@
 
 namespace {
 
-constexpr u32 TEAMS_WITH_GROUP = 4;                  // the game's own teams: each may have a group of units beside it
 
 bool is_member(u32 a_team, u32 unit) { return place_in(a_team, MEMBERS, unit) != game_list::END; }
 
@@ -151,10 +150,10 @@ bool team_member_bound_for(CPU* c) {
 
 // ---------------------------------------------------------------- between the teams
 
-// ENG 8007A74C (one of the first four teams) -> the first unit of the group that goes with it, 0 none
+// ENG 8007A74C (a team) -> the first unit of the group that goes with it, 0 none
 bool team_first_of_its_group(CPU* c) {
-    const u32 number = mem_read32(team::number.at(c->r[4])), group = number + TEAMS_WITH_GROUP;
-    const bool has_group = number < TEAMS_WITH_GROUP && group < mem_read32(GROUP_COUNT);
+    const u32 number = mem_read32(team::number.at(c->r[4])), group = number + FIRST_GROUP;
+    const bool has_group = number < MOST_TEAMS && group < mem_read32(GROUP_COUNT);
     c->r[2] = 0;
     if (!has_group) return true;
     const u32 its_group = team_at(group);

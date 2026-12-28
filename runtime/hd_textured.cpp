@@ -18,7 +18,6 @@ const u32 MOST_POINTS = 1u << 20;      // a record's size stops it long before; 
 const u32 MOST_PICTURE_SIDE = 2048;    // pixels
 const float MOST_REACH = 1e6f;         // a model's own units: far beyond the largest map
 const u32 POINTS_OF_SHORT_CORNERS = 65536; // up to so many points a corner names its point with two bytes, else with four
-const u8 OUTLINE_COLOUR[3] = {14, 13, 13};
 
 // The record as it lies in the file, little-endian, without gaps
 struct Header {
@@ -101,53 +100,6 @@ Vec place_of(const Header& h, const Point& p) {
 }
 Vec normal_of(const Point& p) { return unit({(float)p.normal[0], (float)p.normal[1], (float)p.normal[2]}); }
 
-// The outline is the model's far side, grown and black (hd_kept.h). All faces that meet at a place must move it the same way,
-// also where the picture or the light has a seam and the record has several points there: so the places are joined first.
-void add_outline(const Model& model, HdSolid& solid) {
-    std::map<std::array<u16, 3>, u32> joined;    // a place, and its number among the outline's points
-    std::vector<u32> number(model.points.size());
-    std::vector<Vec> places, way;
-    for (size_t i = 0; i < model.points.size(); i++) {
-        const Point& p = model.points[i];
-        const auto [found, fresh] = joined.insert({{p.at[0], p.at[1], p.at[2]}, (u32)places.size()});
-        if (fresh) places.push_back(place_of(model.header, p));
-        number[i] = found->second;
-    }
-    way.assign(places.size(), {0, 0, 0});
-
-    // each face counts by its angle there: a square of two triangles counts as one
-    std::vector<Vec> facing(model.corners.size() / 3);
-    std::vector<float> angle(model.corners.size(), 0), angles(places.size(), 0);
-    for (size_t face = 0; face < facing.size(); face++) {
-        const u32* c = &model.corners[face * 3];
-        const Vec at[3] = {places[number[c[0]]], places[number[c[1]]], places[number[c[2]]]};
-        facing[face] = unit(cross(at[1] - at[0], at[2] - at[0]));
-        for (int k = 0; k < 3; k++) {
-            const Vec one = unit(at[(k + 1) % 3] - at[k]), other = unit(at[(k + 2) % 3] - at[k]);
-            const float here = std::acos(std::clamp(dot(one, other), -1.f, 1.f));
-            angle[face * 3 + (size_t)k] = here;
-            angles[number[c[k]]] += here;
-            way[number[c[k]]] = way[number[c[k]]] + facing[face] * here;
-        }
-    }
-    for (Vec& w : way) w = unit(w);
-
-    // at an edge the way is longer, so that the line is as thick there as along a face
-    std::vector<float> straight(places.size(), 0);
-    for (size_t k = 0; k < model.corners.size(); k++) {
-        const u32 place = number[model.corners[k]];
-        straight[place] += angle[k] * dot(facing[k / 3], way[place]);
-    }
-    const u32 first = (u32)solid.points.size();
-    for (size_t i = 0; i < places.size(); i++) {
-        const float longer = 1 / std::max(angles[i] > 0 ? straight[i] / angles[i] : 1, 0.5f); // solid_point() takes a way of up to 2
-        const Vec grown = way[i] * longer;
-        solid.points.push_back(solid_point({places[i].x, places[i].y, places[i].z}, {0, 0, 0}, {grown.x, grown.y, grown.z}, OUTLINE_COLOUR, 1, SOLID_INK));
-    }
-    for (u32 corner : model.corners) solid.order.push_back(first + number[corner]);
-    solid.outline = (u32)solid.order.size();
-}
-
 void add_faces(const Model& model, HdSolid& solid) {
     const Header& h = model.header;
     const u32 first = (u32)solid.points.size();
@@ -173,6 +125,126 @@ void wind_by_normals(Model& model) {
 
 } // namespace
 
+// The line is the far side of the shape grown a little. Where the shape is open there is no far side, and `solid` needs more:
+struct Edge { u32 from, to; Vec facing; };      // of one face alone, which faces that way; it goes around it from there to there
+
+static std::vector<Edge> open_edges(const std::vector<Vec>& places, const std::vector<u32>& corners) {
+    std::map<std::pair<u32, u32>, Vec> edges;
+    for (size_t face = 0; face + 2 < corners.size(); face += 3) {
+        const u32* c = &corners[face];
+        const Vec facing = unit(cross(places[c[1]] - places[c[0]], places[c[2]] - places[c[0]]));
+        for (int k = 0; k < 3; k++) edges[{c[k], c[(k + 1) % 3]}] = facing;
+    }
+    std::vector<Edge> open;
+    for (const auto& [ends, facing] : edges)
+        if (ends.first != ends.second && !edges.count({ends.second, ends.first})) open.push_back({ends.first, ends.second, facing});
+    return open;
+}
+
+// a flat hole - a trunk has nothing under it - is closed: a face from its middle to each of its edges. Those edges are no longer
+// open; what is left are the edges of thin things, a leaf's
+static void close_flat_holes(std::vector<Vec>& places, std::vector<u32>& corners, std::vector<Edge>& open) {
+    constexpr float FLAT = 0.02f;                // so far from one plane at most, of how far its corners are from its middle
+    std::vector<Edge> thin, left = open;
+    while (!left.empty()) {
+        std::vector<Edge> rim = {left.back()};
+        left.pop_back();
+        while (rim.back().to != rim.front().from) {
+            const auto next = std::find_if(left.begin(), left.end(), [&](const Edge& edge) { return edge.from == rim.back().to; });
+            if (next == left.end()) break;
+            rim.push_back(*next);
+            left.erase(next);
+        }
+        Vec middle = {0, 0, 0}, across = {0, 0, 0};
+        for (const Edge& edge : rim) middle = middle + places[edge.from] * (1 / (float)rim.size());
+        for (const Edge& edge : rim) across = across + cross(places[edge.from] - middle, places[edge.to] - middle);
+        across = unit(across);
+        float off = 0, reach = 0;
+        for (const Edge& edge : rim) {
+            const Vec way = places[edge.from] - middle;
+            off = std::max(off, std::fabs(dot(way, across)));
+            reach = std::max(reach, std::sqrt(dot(way, way)));
+        }
+        if (rim.size() < 3 || rim.back().to != rim.front().from || off > FLAT * reach) {
+            thin.insert(thin.end(), rim.begin(), rim.end());
+            continue;
+        }
+        places.push_back(middle);
+        for (const Edge& edge : rim) corners.insert(corners.end(), {edge.to, edge.from, (u32)places.size() - 1});
+    }
+    open = thin;
+}
+
+// along the edges of a thin thing: a band that goes on from it outwards, as wide as the line
+static void add_bands(HdSolid& solid, const std::vector<Vec>& places, const std::vector<Edge>& edges, const std::array<u8, 3>& colour) {
+    const auto outwards = [&](const Edge& edge) { return unit(cross(places[edge.to] - places[edge.from], edge.facing)); };
+    std::map<u32, Vec> way;                      // of a corner, between those of its edges
+    for (const Edge& edge : edges) for (const u32 end : {edge.from, edge.to}) way[end] = way.insert({end, {0, 0, 0}}).first->second + outwards(edge);
+    const u8 rgb[3] = {colour[0], colour[1], colour[2]};
+    std::map<u32, u32> first;                    // of a corner's two points: where it is, and where the line ends
+    const auto add_point = [&](const Vec& at, const Vec& grown) {
+        solid.points.push_back(solid_point({at.x, at.y, at.z}, {0, 0, 0}, {grown.x, grown.y, grown.z}, rgb, 1, SOLID_INK));
+    };
+    for (const auto& [corner, sum] : way) {
+        const auto its_edge = std::find_if(edges.begin(), edges.end(), [&, one = corner](const Edge& edge) { return edge.from == one || edge.to == one; });
+        const Vec between = unit(sum);
+        first[corner] = (u32)solid.points.size();
+        add_point(places[corner], {0, 0, 0});
+        add_point(places[corner], between * (1 / std::max(dot(between, outwards(*its_edge)), 0.5f)));   // longer at a point
+    }
+    for (const Edge& edge : edges) {             // the line shows from behind: they go around the other way
+        const u32 from = first[edge.from], to = first[edge.to];
+        solid.order.insert(solid.order.end(), {from, to, to + 1, from, to + 1, from + 1});
+    }
+}
+
+// All faces that meet at a place must move it the same way, also where the picture or the light has a seam: so the places are
+// joined first
+void hd_textured_outline(HdSolid& solid, const std::vector<std::array<float, 3>>& corners, const std::array<u8, 3>& colour) {
+    std::map<std::array<float, 3>, u32> joined;  // a place, and its number among the outline's points
+    std::vector<u32> number;
+    std::vector<Vec> places;
+    for (const std::array<float, 3>& corner : corners) {
+        const auto [found, fresh] = joined.insert({corner, (u32)places.size()});
+        if (fresh) places.push_back({corner[0], corner[1], corner[2]});
+        number.push_back(found->second);
+    }
+    std::vector<Edge> open = open_edges(places, number);
+    close_flat_holes(places, number, open);
+    std::vector<Vec> way(places.size(), {0, 0, 0});
+
+    // each face counts by its angle there: a square of two triangles counts as one
+    std::vector<Vec> facing(number.size() / 3);
+    std::vector<float> angle(number.size(), 0), angles(places.size(), 0);
+    for (size_t face = 0; face < facing.size(); face++) {
+        const u32* c = &number[face * 3];
+        const Vec at[3] = {places[c[0]], places[c[1]], places[c[2]]};
+        facing[face] = unit(cross(at[1] - at[0], at[2] - at[0]));
+        for (int k = 0; k < 3; k++) {
+            const Vec one = unit(at[(k + 1) % 3] - at[k]), other = unit(at[(k + 2) % 3] - at[k]);
+            const float here = std::acos(std::clamp(dot(one, other), -1.f, 1.f));
+            angle[face * 3 + (size_t)k] = here;
+            angles[c[k]] += here;
+            way[c[k]] = way[c[k]] + facing[face] * here;
+        }
+    }
+    for (Vec& w : way) w = unit(w);
+
+    // at an edge the way is longer, so that the line is as thick there as along a face
+    std::vector<float> straight(places.size(), 0);
+    for (size_t k = 0; k < number.size(); k++) straight[number[k]] += angle[k] * dot(facing[k / 3], way[number[k]]);
+    const u32 before = (u32)solid.points.size();
+    const u8 rgb[3] = {colour[0], colour[1], colour[2]};
+    for (size_t i = 0; i < places.size(); i++) {
+        const float longer = 1 / std::max(angles[i] > 0 ? straight[i] / angles[i] : 1, 0.5f); // solid_point() takes a way of up to 2
+        const Vec grown = way[i] * longer;
+        solid.points.push_back(solid_point({places[i].x, places[i].y, places[i].z}, {0, 0, 0}, {grown.x, grown.y, grown.z}, rgb, 1, SOLID_INK));
+    }
+    for (const u32 place : number) solid.order.push_back(before + place);
+    add_bands(solid, places, open, colour);
+    solid.outline = (u32)solid.order.size();
+}
+
 bool hd_textured_read(const std::vector<u8>& record, HdSolid& solid, std::string& why) {
     Model model;
     if (!parse(record, model, why)) return false;
@@ -187,7 +259,14 @@ bool hd_textured_read(const std::vector<u8>& record, HdSolid& solid, std::string
     wind_by_normals(model);
     solid = {};
     solid.picture = picture;
-    if (model.header.flags & FLAG_OUTLINE) add_outline(model, solid);
+    if (model.header.flags & FLAG_OUTLINE) {
+        std::vector<std::array<float, 3>> corners;
+        for (u32 corner : model.corners) {
+            const Vec at = place_of(model.header, model.points[corner]);
+            corners.push_back({at.x, at.y, at.z});
+        }
+        hd_textured_outline(solid, corners);
+    }
     add_faces(model, solid);
     solid.versions.push_back({0, solid.outline, solid.outline, (u32)solid.order.size() - solid.outline, 0});
     solid.done();
