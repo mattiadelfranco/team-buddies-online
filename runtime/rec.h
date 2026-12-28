@@ -899,6 +899,9 @@ REC_API void lay_down_the_levels(CPU* c);
 REC_API u32 put(CPU* c);
 REC_API void end(CPU* c);
 REC_API void hit(CPU* c);
+REC_API u32 tell_kind(CPU* c);
+REC_API u32 tell_sort(CPU* c);
+REC_API u32 tell_warmth_kept(CPU* c);
 REC_API void step_all(CPU* c);
 REC_API u32 nearest_between(CPU* c);
 REC_API u32 nearest_of_sorts(CPU* c);
@@ -1196,6 +1199,8 @@ REC_API u32 toy_find(CPU* c);
 // OURS_SPECIES: the units that are more than a plain Buddy: some of the Buddies, and the animals
 // its routines (recomp/species.inc, runtime/species_*.cpp):
 namespace species {
+REC_API u32 new_buddy(CPU* c);
+REC_API u32 new_placed_unit(CPU* c);
 REC_API u32 commando_begin(CPU* c);
 REC_API void cyborg_end(CPU* c);
 REC_API u32 cyborg_begin(CPU* c);
