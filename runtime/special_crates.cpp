@@ -199,14 +199,14 @@ void show_fuse(CPU* c, u32 ball) {
         const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
         const u32 spark = shots::call_game(c, ROUTINE_SHOW_CLOUD, {effect, at, 0, LOOK, SIZE, 3, colour, 0});
         if (!spark) return;
-        seen_effect::byte_19.set(spark, 0);
-        seen_effect::half_48.set(spark, 12);
+        seen_effect::blend.set(spark, seen_effect::HALF_OF_EACH);
+        cloud_effect::lifetime.set(spark, 12);
     } else {
         const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
         const u32 spark = shots::call_game(c, ROUTINE_SHOW_CLOUD, {effect, at, 0, LOOK, SIZE, 4, YELLOW, FADES});
         if (!spark) return;
-        seen_effect::half_48.set(spark, 6);
-        seen_effect::half_34.set(spark, (s16)(seen_effect::half_34(spark) / 4));
+        cloud_effect::lifetime.set(spark, 6);
+        seen_effect::speed.set(spark, 1, (s16)(seen_effect::speed(spark, 1) / 4));
     }
 }
 
