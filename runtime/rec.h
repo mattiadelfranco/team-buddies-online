@@ -110,7 +110,7 @@ template <class Result> static inline bool ours_run(CPU* c, u32 family, u32 rout
 // OURS_SHOTS (recomp/shots.inc, runtime/shots_*.cpp): what flies out of a weapon
 namespace shots {
 REC_API u32 damage(CPU* c);
-REC_API u32 grow_when_clear(CPU* c);
+REC_API u32 burn_fuse(CPU* c);
 REC_API u32 square_to_both(CPU* c);
 REC_API void gain_speed(CPU* c);
 REC_API void lose_speed(CPU* c);
@@ -122,6 +122,24 @@ REC_API void angles_to_look_along(CPU* c);
 REC_API void bend_path(CPU* c);
 REC_API void send_off(CPU* c);
 REC_API void add_push(CPU* c);
+REC_API u32 take_place(CPU* c);
+REC_API u32 make_and_launch(CPU* c);
+REC_API void step_all(CPU* c);
+REC_API void give_place_back(CPU* c);
+REC_API u32 make(CPU* c);
+REC_API u32 make_unused(CPU* c);
+REC_API void end(CPU* c);
+REC_API u32 launch(CPU* c);
+REC_API void forget(CPU* c);
+REC_API void leave_battle(CPU* c);
+REC_API void end_blow(CPU* c);
+REC_API u32 make_blow(CPU* c);
+REC_API void end_second_blow(CPU* c);
+REC_API u32 make_second_blow(CPU* c);
+REC_API void end_third_blow(CPU* c);
+REC_API u32 make_third_blow(CPU* c);
+REC_API void end_blast(CPU* c);
+REC_API u32 make_blast(CPU* c);
 }
 
 // crates: what the crates do (crates.h, recomp/crates.inc)
@@ -141,6 +159,15 @@ REC_API void crate_squares_taken(CPU* c);
 REC_API void crate_zone_open(CPU* c);
 REC_API void crate_toy(CPU* c);
 REC_API void crate_toy_place(CPU* c);
+REC_API void crate_begin(CPU* c);
+REC_API void crate_end(CPU* c);
+REC_API void crate_leave_all(CPU* c);
+REC_API void crate_set_holder(CPU* c);
+REC_API void crate_picked_up(CPU* c);
+REC_API void crate_into_vehicle(CPU* c);
+REC_API void crate_out_of_vehicle(CPU* c);
+REC_API void crate_make_black(CPU* c);
+REC_API void crate_make_blue(CPU* c);
 
 // units: how a unit on foot moves (units.cpp, unit_step.cpp, unit_list.cpp, recomp/units.inc)
 REC_API bool unit_carries(CPU* c);

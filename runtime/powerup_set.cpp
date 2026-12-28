@@ -8,16 +8,13 @@
 // The other effects are numbers: speed, damage taken, time between shots, life each second.
 //
 // All that changes is in the game's memory and in whole numbers. Without such a power-up in the battle nothing is written.
+#include "powerup_set.h"
 #include <algorithm>
-#include <cstdio>
 #include <cstdlib>
-#include <map>
-#include <string>
-#include <vector>
 #include "psx.h"
 #include "rec.h"
 #include "region.h"
-#include "tbmap.h"
+#include "weapon_set.h"
 
 s32 g_powerups = 0;
 
@@ -50,13 +47,10 @@ const Name k_names[] = {
     {"fishy", 80, nullptr, 0, 0, true},                   {"heavy_boots", 81, nullptr, 0, 0, true},
 };
 
-struct Effect { int kind = 0, amount = 0; u32 ticks = 0; bool team = false; };
-using Powerup = std::vector<Effect>;
+using Effect = PowerupEffect;
 const int FIRST = 23, LAST = 255;   // the disc's power-ups are 0 to 22
-const int TOYS = 256;
 
-std::map<int, Powerup> s_powerups;  // by number
-std::map<int, int> s_toys;          // the toy that gives it
+std::map<int, PowerupToy> s_toys;   // the battle's, by the toy that gives one
 
 // A unit's record in POWERUP_STATE: u32 the unit, u32 free, then its effects: u8 kind (0 none), u8 the toy it came from, s16 the
 // strength, u16 the ticks left, u16 the ticks to the next second
@@ -98,42 +92,6 @@ bool number_of(const std::string& key, int low, int high, int& out) {
     const long n = strtol(key.c_str(), &end, 10);
     if (key.empty() || *end || n < low || n > high) return false;
     out = (int)n;
-    return true;
-}
-
-// "powerups": by number, each with its "effects"; "toys": the toys whose "powerup" is one of them
-bool read_powerups(const std::string& text, std::map<int, Powerup>& powerups, std::map<int, int>& toys, std::string& err) {
-    tbmap::Json j;
-    if (!tbmap::json_read(text, j) || j.kind != tbmap::Json::OBJ) { err = "not JSON"; return false; }
-    if (const tbmap::Json* list = j.get("powerups")) {
-        if (list->kind != tbmap::Json::OBJ) { err = "\"powerups\" is not an object"; return false; }
-        for (const auto& [key, rec] : list->obj) {
-            int id;
-            const std::string of = "powerups " + key;
-            if (!number_of(key, FIRST, LAST, id)) { err = "powerups: no number " + key; return false; }
-            const tbmap::Json* effects = rec.get("effects");
-            if (rec.kind != tbmap::Json::OBJ || rec.obj.size() != 1 || !effects || effects->kind != tbmap::Json::ARR || effects->arr.empty() ||
-                effects->arr.size() > EFFECTS) {
-                err = of + ": it must have \"effects\", a list of 1 to " + std::to_string(EFFECTS);
-                return false;
-            }
-            Powerup p;
-            for (const tbmap::Json& e : effects->arr) {
-                Effect effect;
-                if (!read_effect(e, of, effect, err)) return false;
-                p.push_back(effect);
-            }
-            powerups[id] = p;
-        }
-    }
-    if (const tbmap::Json* list = j.get("toys")) for (const auto& [key, rec] : list->obj) {
-        const tbmap::Json* p = rec.get("powerup");
-        if (!p) continue;   // a weapon toy (weapon_set.cpp)
-        int id;
-        if (!number_of(key, 0, TOYS - 1, id)) { err = "toys: no number " + key; return false; }
-        if (!whole(p, FIRST, LAST) || !powerups.count((int)p->num)) { err = "toys " + key + ": \"powerup\" is not one of \"powerups\""; return false; }
-        toys[id] = (int)p->num;
-    }
     return true;
 }
 
@@ -219,29 +177,39 @@ void apply(CPU* c, u32 unit, u32 toy, const Effect& effect) {
 
 } // namespace
 
-// ENG 80074C60: a battle is being laid out. For now the power-ups are those of the file TB_POWERUPS names, in the battles
-// off line that the launcher starts (as weapon_set.cpp: not in the story).
+// "powerups": by number, each with its "effects"
+bool powerups_read(const tbmap::Json* list, std::map<int, Powerup>& out, std::string& err) {
+    if (!list) return true;
+    if (list->kind != tbmap::Json::OBJ) { err = "\"powerups\" is not an object"; return false; }
+    for (const auto& [key, rec] : list->obj) {
+        int id;
+        const std::string of = "powerups " + key;
+        if (!number_of(key, FIRST, LAST, id)) { err = "powerups: no number " + key; return false; }
+        const tbmap::Json* effects = rec.get("effects");
+        if (rec.obj.size() != 1 || !effects || effects->kind != tbmap::Json::ARR || effects->arr.empty() || effects->arr.size() > EFFECTS) {
+            err = of + ": it must have \"effects\", a list of 1 to " + std::to_string(EFFECTS);
+            return false;
+        }
+        for (const tbmap::Json& e : effects->arr) {
+            Effect effect;
+            if (!read_effect(e, of, effect, err)) return false;
+            out[id].push_back(effect);
+        }
+    }
+    return true;
+}
+
+// ENG 80074C60: a battle is being laid out. Its power-ups are those of the weapon set it is played with.
 void powerup_battle() {
     if (g_powerups) clear(POWERUP_STATE, POWERUP_STATE_BYTES);
-    g_powerups = 0;
-    s_powerups.clear();
-    s_toys.clear();
-    const char* path = getenv("TB_POWERUPS");
-    if (!path || !*path || netplay_active() || !g_quick.on) return;
-    std::string text, err;
-    if (FILE* f = fopen(path, "rb")) {
-        char buf[4096];
-        size_t n;
-        while ((n = fread(buf, 1, sizeof buf, f)) > 0 && text.size() <= 1u << 20) text.append(buf, n);
-        fclose(f);
-    }
-    if (!read_powerups(text, s_powerups, s_toys, err)) {
-        s_toys.clear();
-        plog("powerups: %s not used: %s\n", path, err.c_str());
-        return;
-    }
+    s_toys = weapon_set_powerups();
     g_powerups = !s_toys.empty();
-    plog("powerups: %zu of its own, %zu toys give them\n", s_powerups.size(), s_toys.size());
+    if (g_powerups) plog("powerups: %zu toys give one of the set's\n", s_toys.size());
+}
+
+int powerup_look(int toy) {
+    const auto it = s_toys.find(toy);
+    return it == s_toys.end() ? toy : it->second.look;
 }
 
 // ENG 80060864: the unit (s1) takes a power-up, the toy s3. True: it is one of these and has done its work; what is left
@@ -252,7 +220,7 @@ bool powerup_take(CPU* c) {
     const auto it = s_toys.find((int)toy);
     if (it == s_toys.end()) return false;
     const u32 team = mem_read32(unit + UNIT_TEAM);
-    for (const Effect& effect : s_powerups[it->second]) {
+    for (const Effect& effect : it->second.effects) {
         apply(c, unit, toy, effect);
         if (effect.team && in_ram(team)) for (u32 i = 0; i < TEAM_PLACES; i++) {
             const u32 other = mem_read32(team + TEAM_UNITS + 4 * i);
@@ -260,7 +228,7 @@ bool powerup_take(CPU* c) {
         }
     }
     give(c, ra(0x800402E0u), 11, unit + 8, 4095);   // the sound of a power-up
-    plog("powerups: unit %08X takes toy %u, power-up %d\n", unit, toy, it->second);
+    plog("powerups: unit %08X takes toy %u\n", unit, toy);
     return true;
 }
 

@@ -1,6 +1,7 @@
 // cdrom.cpp - CD-ROM controller reading straight from the user's CUE/BIN image,
 // including XA-ADPCM streaming audio and CD-DA playback.
 #include "rec.h"
+#include "snapshot.h"
 #include "region.h"
 #include "psx.h"
 #include "hd_front.h"
@@ -2003,4 +2004,61 @@ u32 cd_dma_read() {
 
 void cd_dma_read_block(u8* dst, u32 bytes) {
     for (u32 i = 0; i < bytes; i++) dst[i] = s_fifo_pos < s_fifo.size() ? s_fifo[s_fifo_pos++] : 0;
+}
+
+// snapshot.h: the CD drive: where its head is, what it is reading or playing, the answers and interrupts it still
+// owes the game, and the music's decoder. What the sound device has not played yet is dropped when loading.
+void cd_snap(Snap& s) {
+    s.section("CD  ");
+    s.value(s_index);
+    s.queue(s_params);
+    s.queue(s_resp);
+    s.value(s_ienable);
+    s.value(s_iflag);
+    s.value(s_stat);
+    s.value(s_mode);
+    s.value(s_filter_file);
+    s.value(s_filter_chan);
+    s.value(s_setloc);
+    s.value(s_pos);
+    s.value(s_setloc_pending);
+    s.value(s_reading);
+    s.value(s_playing);
+    s.value(s_busy);
+    s.value(s_muted);
+    s.value(s_adpcm_mute);
+    s.value(s_vol_ll);
+    s.value(s_vol_lr);
+    s.value(s_vol_rl);
+    s.value(s_vol_rr);
+    s.value(s_pvol_ll);
+    s.value(s_pvol_lr);
+    s.value(s_pvol_rl);
+    s.value(s_pvol_rr);
+    s.value(s_last_header);
+    s.value(s_play_track);
+    s.value(s_sector);
+    s.value(s_sector_ready);
+    s.list(s_fifo);
+    u64 fifo_pos = s_fifo_pos;
+    s.value(fifo_pos);
+    s_fifo_pos = (size_t)fifo_pos;
+    // the interrupts owed: each has rows of its own
+    u32 owed = (u32)s_queue.size();
+    s.value(owed);
+    if (s.loading) s_queue.assign(s.ok ? owed : 0, PendingInt{});
+    for (PendingInt& interrupt : s_queue) {
+        s.value(interrupt.type);
+        s.list(interrupt.resp);
+        s.value(interrupt.due);
+        s.list(interrupt.sector);
+    }
+    s.value(s_xa_old);
+    s.value(s_xa_phase);
+    s.value(s_xa_prev);
+    s.value(s_read_n);
+    if (s.loading) {
+        std::lock_guard<std::mutex> lock(s_audio_mtx);
+        s_audio.clear();
+    }
 }

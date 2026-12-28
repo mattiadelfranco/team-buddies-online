@@ -175,7 +175,7 @@ new shots (82 to 85) and 4 new toys (180 to 183).
 | `like` (a new weapon) | 0 to 88 | the game's weapon it starts as: every number of its record, its folder of files (model in hand, poses, the model of its shot), its sounds, whether it is thrown, upgraded, and has a sound that lasts. Needed. The other fields change it from there |
 | `like` (a new shot) | 0 to 81 | the game's shot it starts as: every number of its record, its class, its three effects. Needed |
 
-- A new toy needs `weapon` and `name_en`; a language left out has the English name. A level gives it in its crates by
+- A new toy needs `weapon` (or `powerup`) and `name_en`; a language left out has the English name. A level gives it in its crates by
   its number (`crates` and `hidden` of [TBMAP_FORMAT.md](TBMAP_FORMAT.md)): the weapon is in the battle only when a
   toy of the battle is it.
 - `shot`, `child_shot` and a toy's `weapon` can name a new one. The game keeps the new ones at places its tables have
@@ -199,6 +199,8 @@ Only a toy that is a weapon in the game can be changed; the others are left as t
 | --- | --- | --- |
 | `weapon` | 0 to 92 | the weapon the toy is |
 | `icon` | 36 to 62 | its picture, among the game's pictures of weapon toys |
+| `icon_png` | base64 of a PNG, 64 x 64 pixels, at most 16 KB | its own picture, with its transparency: the HD look draws it wherever it draws the toy (what a pad is making, over the pad, a Buddy's stored toy). 8 bits a channel, or a palette; not interlaced |
+| `powerup`, `like` | see [POWERUPS.md](POWERUPS.md) | instead of a weapon, the toy gives one of the set's power-ups (`"powerups"`), with the picture of one of the game's |
 | `name_en`, `name_it`, `name_es` | 1 to 28 plain letters, digits or signs | its name in the game's three languages; a language left out keeps the game's name |
 
 

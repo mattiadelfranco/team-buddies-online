@@ -40,15 +40,14 @@ constexpr u32 UNITS = ra(0x80110058u), UNIT_SIZE = 0x3A4;
 constexpr u32 ROW = UNITS & 0xFFF;
 u32 units() { return units_moved() ? units_at() : UNITS; } // with more teams or buddies than the game has they are elsewhere (six.cpp)
 } // namespace
-// A unit has what is in its hands at +188; that thing has its weapon at +192, as the battle made it (GAME 801044B4),
-// with its number at +6
+// The number of the weapon a unit holds: what is in its hands, the weapon that thing is, its number (game_records.h)
 int hd_buddy_weapon(u32 object) {
     if (object < units() || (object - units()) / UNIT_SIZE >= 64 || (object - units()) % UNIT_SIZE) return -1;
     auto place = [](u32 a) { a &= 0x1FFFFFu; return a >= 0x10000u && a <= 0x1FFF00u && !(a & 3) ? 0x80000000u | a : 0u; };
-    const u32 held = place(mem_read32(object + 188));
-    const u32 weapon = held ? place(mem_read32(held + 192)) : 0;
-    if (!weapon) return -1;
-    const u16 id = mem_read16(weapon + 6);
+    const u32 thing = place(unit::in_hand(object));
+    const u32 its_weapon = thing ? place(held_thing::weapon(thing)) : 0;
+    if (!its_weapon) return -1;
+    const u16 id = weapon::number(its_weapon);
     return id < 89 ? (int)id : -1;
 }
 namespace {

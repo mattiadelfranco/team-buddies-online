@@ -9,7 +9,7 @@
 
 namespace {
 struct Moved {
-    u32 list;     // the game's list (game_records.h, namespace list)
+    u32 list;     // the game's list (game_records.h, namespace game_list)
     u32 game;     // where the game keeps the things that are in it
     u32 here;     // where they are when the list is longer: in PORT_RAM
     u32 places;   // how many there
@@ -51,7 +51,7 @@ const u32 PLACED_MAKERS = ra(0x80053378u), MAKE_ANIMAL = ra(0x800714C0u), MAKE_O
 const u32 UNIT_TYPES = ra(0x80119B00u);
 const u32 LEAVING = ra(0x80051C94u);   // the table of a unit that is being unmade
 
-bool moved(const Moved& m) { return list::places(m.list) == m.places; }
+bool moved(const Moved& m) { return game_list::places(m.list) == m.places; }
 u32 at(const Moved& m) { return moved(m) ? m.here : m.game; }
 
 void clear(u32 from, u32 bytes) {
@@ -66,10 +66,10 @@ void lay_out(const Moved& m) {
     const u32 row_bytes = m.places * 2;
     const u32 free_row = rows + 2 * row_bytes;
     clear(m.here, m.places * m.size + 3 * row_bytes);
-    list::places.set(m.list, m.places);
-    list::next_row.set(m.list, rows);
-    list::previous_row.set(m.list, rows + row_bytes);
-    list::free_row.set(m.list, free_row);
+    game_list::places.set(m.list, m.places);
+    game_list::next_row.set(m.list, rows);
+    game_list::previous_row.set(m.list, rows + row_bytes);
+    game_list::free_row.set(m.list, free_row);
     for (u32 place = 0; place < m.places; place++) mem_write16(free_row + 2 * place, (u16)place);
 }
 
@@ -89,14 +89,14 @@ void copy_first(const Moved& m) {
 // A level's group of placed units is a team to the game: the same record, with six places for its units.
 bool in_group(u32 group, u32 unit) {
     const u32 members = team::members.at(group);
-    for (u32 place = list::first(members); place != list::END; place = list::next(members, place))
+    for (u32 place = game_list::first(members); place != game_list::END; place = game_list::next(members, place))
         if (team::units(group, place) == unit) return true;
     return false;
 }
 
 // the first unit of a list that belongs to the group and is not among its members; 0: none
 u32 left_over(u32 group, u32 units_list, u32 units, u32 unit_size) {
-    for (u32 place = list::first(units_list); place != list::END; place = list::next(units_list, place)) {
+    for (u32 place = game_list::first(units_list); place != game_list::END; place = game_list::next(units_list, place)) {
         const u32 candidate = units + place * unit_size;
         if (unit::team(candidate) == group && unit::routines(candidate) != LEAVING && !in_group(group, candidate)) return candidate;
     }
@@ -106,14 +106,14 @@ u32 left_over(u32 group, u32 units_list, u32 units, u32 unit_size) {
 // puts a unit in the group's list, at its head, as the game does; the list has a free place
 void add_to_group(u32 group, u32 unit) {
     const u32 members = team::members.at(group);
-    const u32 used = list::used(members);
-    const u32 old_first = list::first(members);
-    const u32 place = mem_read16(list::free_row(members) + 2 * used);
-    mem_write16(list::next_row(members) + 2 * place, (u16)old_first);
-    mem_write16(list::previous_row(members) + 2 * place, (u16)list::END);
-    if (old_first != list::END) mem_write16(list::previous_row(members) + 2 * old_first, (u16)place);
-    list::first.set(members, place);
-    list::used.set(members, used + 1);
+    const u32 used = game_list::used(members);
+    const u32 old_first = game_list::first(members);
+    const u32 place = mem_read16(game_list::free_row(members) + 2 * used);
+    mem_write16(game_list::next_row(members) + 2 * place, (u16)old_first);
+    mem_write16(game_list::previous_row(members) + 2 * place, (u16)game_list::END);
+    if (old_first != game_list::END) mem_write16(game_list::previous_row(members) + 2 * old_first, (u16)place);
+    game_list::first.set(members, place);
+    game_list::used.set(members, used + 1);
     team::units.set(group, place, unit);
 }
 } // namespace
@@ -131,7 +131,7 @@ u32 animal_places() {
     return ANIMALS.places;
 }
 u32 animals_at() { return at(ANIMALS); }
-u32 animals_now() { return list::places(ANIMALS.list); }
+u32 animals_now() { return game_list::places(ANIMALS.list); }
 
 // GAME 800E449C, as a battle starts: how many places the list of crates gets
 u32 crate_places() {
@@ -140,25 +140,25 @@ u32 crate_places() {
     return CRATES.places;
 }
 u32 crates_at() { return at(CRATES); }
-u32 crates_most() { return list::places(CRATES.list); }
+u32 crates_most() { return game_list::places(CRATES.list); }
 u32 crates_dropped_most() { return crates_most() - PLACES_KEPT_FOR_PADS; }
 
 // The next ones answer as the game lays out a battle. All of it is after the menus, where g_battle_more is set.
 u32 vehicle_places() { return places_for_battle(LIVE_VEHICLES); }   // GAME 800F22FC, 800F2324
-u32 vehicles_most() { return list::places(LIVE_VEHICLES.list); }
+u32 vehicles_most() { return game_list::places(LIVE_VEHICLES.list); }
 
 u32 gun_places() { return places_for_battle(GUNS); }           // GAME 80102FD4, 80102FFC
-u32 guns_most() { return list::places(GUNS.list); }
+u32 guns_most() { return game_list::places(GUNS.list); }
 
 // The game asks this for what the crates give, not for the vehicles a level places, and takes a gun without looking whether
 // one is left. A vehicle has two guns at most.
-bool vehicles_full() { return list::full(LIVE_VEHICLES.list) || list::used(GUNS.list) + 2 > guns_most(); }
+bool vehicles_full() { return game_list::full(LIVE_VEHICLES.list) || game_list::used(GUNS.list) + 2 > guns_most(); }
 
 u32 shot_places() { return places_for_battle(SHOTS); }         // GAME 80106D84, 80106DAC
-u32 shots_most() { return list::places(SHOTS.list); }
+u32 shots_most() { return game_list::places(SHOTS.list); }
 
 u32 effect_places() { return places_for_battle(EFFECTS); }     // ENG 800841DC, 80084214
-u32 effects_most() { return list::places(EFFECTS.list); }
+u32 effects_most() { return game_list::places(EFFECTS.list); }
 
 // ENG 800A45C4: the bytes for one picture's drawing commands, which the game asks for twice and fills without looking at the
 // end. With every list full they are more than it asks for, and ran over the models that come after them.
@@ -170,7 +170,7 @@ u32 item_places() {   // ENG 800729B0
     return ITEMS.places;
 }
 u32 items_at() { return at(ITEMS); }
-u32 items_most() { return list::places(ITEMS.list); }
+u32 items_most() { return game_list::places(ITEMS.list); }
 
 u32 small_effect_places() {   // ENG 800841DC
     if (!g_battle_more) return GAME_SMALL_EFFECTS;
@@ -178,7 +178,7 @@ u32 small_effect_places() {   // ENG 800841DC
     return SMALL.places;
 }
 u32 small_effects_at() { return at(SMALL); }
-u32 small_effects_most() { return list::places(SMALL.list); }
+u32 small_effects_most() { return game_list::places(SMALL.list); }
 
 u32 unit_return_places() {
     if (!more_lists()) return 17;
@@ -198,7 +198,7 @@ u32 link_heads_at() { return at(HEADS); }
 u32 links_at() { return at(LINKS); }
 
 u32 mind_places() { return more_lists() ? MORE_MIND_PLACES : MIND_PLACES; }
-u32 mind_bytes(u32 size) { return list::places(MINDS) * size; }
+u32 mind_bytes(u32 size) { return game_list::places(MINDS) * size; }
 
 bool animals_full(u32 type) {
     const u32 maker = type - 7 < 51 ? mem_read32(PLACED_MAKERS + (type - 7) * 4) : MAKE_OTHER;
@@ -206,12 +206,12 @@ bool animals_full(u32 type) {
         const u32 kind = mem_read32(mem_read32(UNIT_TYPES + type * 4) + 64);
         if ((mem_read16(kind + 2) & 0xFFF7) != 1) return false;
     } else if (maker != MAKE_ANIMAL) return false;
-    return list::full(ANIMALS.list);
+    return game_list::full(ANIMALS.list);
 }
 
 // The list of a group has six places, and a level can put more units in one. The seventh and those after it took places
 // that are not there: the list lost its units, and from the tenth on it could go round for ever. They stay out of it...
-bool group_full(u32 group) { return list::full(team::members.at(group)); }
+bool group_full(u32 group) { return game_list::full(team::members.at(group)); }
 
 // ... until one that is in it goes: then the next comes in, so a group is empty only when all its units are gone
 u32 group_count(u32 group) {
@@ -220,5 +220,5 @@ u32 group_count(u32 group) {
         if (!waiting) waiting = left_over(group, NPC_LIST, NPC_UNITS, NPC_SIZE);
         if (waiting) add_to_group(group, waiting);
     }
-    return list::used(team::members.at(group));
+    return game_list::used(team::members.at(group));
 }

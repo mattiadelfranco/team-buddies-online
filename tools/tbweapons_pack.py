@@ -9,8 +9,10 @@ The checks are those of runtime/weapon_set.cpp: the same names and ranges.
 import base64
 import binascii
 import json
+import struct
 import sys
 import zipfile
+import zlib
 
 WEAPONS, SHOTS = 89, 82
 NEW = 4  # the new weapons, shots and toys a set has room for: their numbers follow the game's
@@ -36,7 +38,17 @@ SHOT_FIELDS = {
 COLORS = 32  # "hd_colors": the most colours of a weapon's HD drawing a set changes
 MODELS, MODEL_BYTES = 8, 192 * 1024  # "hd_models", "hd_textured": the most drawings of its own a weapon has, and a drawing's bytes
 TOYS = 180
-TOY_NUMBERS = {"weapon": (0, WEAPONS + NEW - 1), "icon": (36, 62)}
+TOY_NUMBERS = {"weapon": (0, WEAPONS + NEW - 1), "icon": (36, 62), "powerup": (23, 255), "like": (62, 83)}
+POWERUP_TOYS = set(range(62, 84)) - {82}  # the game's own power-ups; 82 is a weapon
+EFFECTS_MOST = 7
+# a power-up's effects: the field of the strength with its range (None: it has none), and whether it lasts
+EFFECTS = {
+    "speed": ("percent", -90, 200, True), "damage_taken": ("percent", -100, 400, True), "reload": ("percent", -90, 400, True),
+    "life_per_second": ("points", -1000, 1000, True), "heal": ("points", 1, 9999, False), "ammo": ("points", 1, 500, False),
+    "base_life": ("points", 1, 9999, False), "freeze": (None, 0, 0, False), "teleport": (None, 0, 0, False),
+}
+for _name in ("fast_feet", "frenzy", "shield", "jet_pack", "rocket_boots", "super_vision", "phreak", "fishy", "heavy_boots"):
+    EFFECTS[_name] = (None, 0, 0, True)
 MAX_BYTES = 1 << 20
 
 
@@ -81,6 +93,41 @@ def check_records(records, fields, count, what, colors=False):
                 raise ValueError('%s %s: "%s": no shot %d' % (what, key, name, value))
 
 
+def is_whole(value, low, high):
+    return not isinstance(value, bool) and isinstance(value, int) and low <= value <= high
+
+
+def check_powerups(powerups):
+    if not isinstance(powerups, dict):
+        raise ValueError('"powerups" is not an object')
+    for key, powerup in powerups.items():
+        if not key.isdigit() or not 23 <= int(key) <= 255:
+            raise ValueError("powerups: no number %s" % key)
+        effects = powerup.get("effects") if isinstance(powerup, dict) and len(powerup) == 1 else None
+        if not isinstance(effects, list) or not 1 <= len(effects) <= EFFECTS_MOST:
+            raise ValueError('powerups %s: it must have "effects", a list of 1 to %d' % (key, EFFECTS_MOST))
+        for effect in effects:
+            what = effect.get("effect") if isinstance(effect, dict) else None
+            if not isinstance(what, str) or what not in EFFECTS:
+                raise ValueError('powerups %s: an effect without an "effect" this version knows' % key)
+            amount, low, high, lasts = EFFECTS[what]
+            if amount and amount not in effect:
+                raise ValueError('powerups %s: %s needs "%s"' % (key, what, amount))
+            for name, value in effect.items():
+                if name == "effect":
+                    continue
+                if name == amount:
+                    good, must = is_whole(value, low, high), "a whole number from %d to %d" % (low, high)
+                elif name == "seconds" and lasts:
+                    good, must = is_whole(value, 1, 1000), "a whole number from 1 to 1000"
+                elif name == "for":
+                    good, must = value in ("self", "team"), '"self" or "team"'
+                else:
+                    raise ValueError('powerups %s: %s has no field "%s"' % (key, what, name))
+                if not good:
+                    raise ValueError('powerups %s: "%s" must be %s' % (key, name, must))
+
+
 def check(manifest, numbers):
     """Raises ValueError for a set the game would refuse."""
     if not isinstance(manifest, dict) or manifest.get("format") != 1:
@@ -97,6 +144,8 @@ def check(manifest, numbers):
             if at == first or steps > SHOTS:
                 raise ValueError("shots %d: its children come back to it" % first)
             at, steps = child[at], steps + 1
+    powerups = numbers.get("powerups", {})
+    check_powerups(powerups)
     toys = numbers.get("toys", {})
     if not isinstance(toys, dict):
         raise ValueError('"toys" is not an object')
@@ -105,8 +154,19 @@ def check(manifest, numbers):
             raise ValueError("toys: no number %s" % key)
         if not isinstance(toy, dict):
             raise ValueError("toys %s is not an object" % key)
-        if int(key) >= TOYS and not ("weapon" in toy and "name_en" in toy):
-            raise ValueError('toys %s: a new toy needs "weapon" and "name_en"' % key)
+        if int(key) >= TOYS and not (("weapon" in toy or "powerup" in toy) and "name_en" in toy):
+            raise ValueError('toys %s: a new toy needs "weapon" or "powerup", and "name_en"' % key)
+        if "powerup" in toy:
+            if str(toy["powerup"]) not in powerups:
+                raise ValueError('toys %s: "powerup" is not one of "powerups"' % key)
+            if "weapon" in toy or "icon" in toy:
+                raise ValueError('toys %s: with "powerup" it has no "weapon" and no "icon"' % key)
+            if "like" not in toy and int(key) not in POWERUP_TOYS:
+                raise ValueError('toys %s: with "powerup" it needs "like"' % key)
+        elif "like" in toy:
+            raise ValueError('toys %s: "like" goes with "powerup"' % key)
+        if toy.get("like", 62) not in POWERUP_TOYS:
+            raise ValueError('toys %s: "like" must be one of the game\'s power-up toys, 62 to 81 or 83' % key)
         if toy.get("weapon") in FREE["weapons"]:
             raise ValueError('toys %s: "weapon" must be a weapon\'s number, from 0 to 92' % key)
         for name, value in toy.items():
@@ -114,11 +174,48 @@ def check(manifest, numbers):
                 low, high = TOY_NUMBERS[name]
                 if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
                     raise ValueError('toys %s: "%s" must be a whole number from %d to %d' % (key, name, low, high))
+            elif name == "icon_png":
+                if not is_icon(value):
+                    raise ValueError('toys %s: "icon_png" must be a PNG of 64 x 64 pixels, at most 16 KB, as base64' % key)
             elif name in ("name_en", "name_it", "name_es"):
                 if not isinstance(value, str) or not 1 <= len(value) <= 28 or any(not 32 <= ord(ch) <= 126 for ch in value):
                     raise ValueError('toys %s: "%s" must be 1 to 28 plain letters, digits or signs' % (key, name))
             else:
                 raise ValueError('toys %s: no field "%s"' % (key, name))
+
+
+ICON_SIDE, ICON_BYTES = 64, 16 * 1024
+# colour type of a PNG: values in a pixel, and the bit depths the game reads it in
+PNG_KINDS = {0: (1, (8,)), 2: (3, (8,)), 3: (1, (1, 2, 4, 8)), 4: (2, (8,)), 6: (4, (8,))}
+
+
+def is_icon(text):
+    """A toy's own picture: base64 of a whole PNG the game reads, 64 x 64, not interlaced."""
+    try:
+        png = base64.b64decode(text, validate=True) if isinstance(text, str) else b""
+        if not 0 < len(png) <= ICON_BYTES or png[:8] != b"\x89PNG\r\n\x1a\n":
+            return False
+        at, header, data, ended = 8, None, b"", False
+        while at + 12 <= len(png) and not ended:
+            size, kind = struct.unpack(">I4s", png[at:at + 8])
+            body = png[at + 8:at + 8 + size]
+            if len(body) != size or zlib.crc32(kind + body) != struct.unpack(">I", png[at + 8 + size:at + 12 + size])[0]:
+                return False
+            if kind == b"IHDR":
+                header = struct.unpack(">IIBBBBB", body)
+            elif kind == b"IDAT":
+                data += body
+            ended = kind == b"IEND"
+            at += 12 + size
+        if not ended or header is None:
+            return False
+        width, height, depth, colour, _, _, interlaced = header
+        if (width, height) != (ICON_SIDE, ICON_SIDE) or interlaced or colour not in PNG_KINDS or depth not in PNG_KINDS[colour][1]:
+            return False
+        row = 1 + (width * PNG_KINDS[colour][0] * depth + 7) // 8
+        return len(zlib.decompress(data)) == row * height
+    except (binascii.Error, ValueError, struct.error, zlib.error):
+        return False
 
 
 def read(path):

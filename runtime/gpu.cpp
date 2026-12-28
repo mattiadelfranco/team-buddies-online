@@ -1,6 +1,7 @@
 // gpu.cpp - GPU command processor (GP0/GP1), VRAM transfers and display state.
 // Drawing is delegated to a Renderer (software reference or SDL GPU with upscaling).
 #include "psx.h"
+#include "snapshot.h"
 #include "hd_buddy.h"
 #include "hd_scene.h"
 #include "hd_world.h"
@@ -1586,4 +1587,63 @@ u32 gpu_read(u32 off) {
 void gpu_write(u32 off, u32 v) {
     if (off == 0) gpu_gp0(v);
     else gpu_gp1(v);
+}
+
+// snapshot.h: the picture memory and what the game last told the graphics chip. Saving first asks the renderer for
+// the picture memory as it is now (a hardware renderer keeps it on the video card); loading gives it all back to the
+// renderer, and drops the frames kept for the in-between pictures, which are of another moment.
+void gpu_snap(Snap& s) {
+    s.section("GPU ");
+    const int VRAM_WIDTH = 1024, VRAM_HEIGHT = 512;
+    if (!s.loading) {
+        g_renderer->flush();
+        g_renderer->vram_read(0, 0, VRAM_WIDTH, VRAM_HEIGHT);
+    }
+    s.raw(s_vram, (size_t)VRAM_WIDTH * VRAM_HEIGHT * sizeof(u16));
+    s.value(st);
+    s.value(s_e1);
+    s.value(s_offx);
+    s.value(s_offy);
+    s.value(s_tex_disable_allowed);
+    s.value(s_disp_x);
+    s.value(s_disp_y);
+    s.value(s_hrange);
+    s.value(s_vrange);
+    s.value(s_dmode);
+    s.value(g_cycles_per_line);
+    s.value(g_lines_per_frame);
+    s.value(s_disp_off);
+    s.value(s_flips);
+    s.value(s_dma_dir);
+    s.value(s_irq);
+    s.value(s_field);
+    s.value(s_cmd);
+    s.value(s_cmd_at);
+    s.value(s_cmd_len);
+    s.value(s_cmd_need);
+    s.value(s_polyline);
+    s.value(s_upload);
+    s.value(s_up_x);
+    s.value(s_up_y);
+    s.value(s_up_w);
+    s.value(s_up_h);
+    s.value(s_up_n);
+    s.value(s_up_total);
+    s.list(s_up_buf);
+    s.value(s_download);
+    s.value(s_dn_x);
+    s.value(s_dn_y);
+    s.value(s_dn_w);
+    s.value(s_dn_h);
+    s.value(s_dn_i);
+    s.value(s_dn_total);
+    s.value(s_gpuread);
+    if (s.loading && s.ok) {
+        GpuDrawState plain{};   // no mask bit set or checked: the words go in as they are
+        plain.clip_x2 = VRAM_WIDTH - 1;
+        plain.clip_y2 = VRAM_HEIGHT - 1;
+        g_renderer->vram_write(0, 0, VRAM_WIDTH, VRAM_HEIGHT, s_vram, plain);
+        gpu_vram_touch(0, 0, VRAM_WIDTH, VRAM_HEIGHT);
+        interp_reset();
+    }
 }
