@@ -29,6 +29,10 @@ InverseRoot inverse_root(s32 number);
 // The angle of a direction on the ground, -2048 to 2048: 0 along z, a quarter turn, 1024, along x. Of no direction, 0
 s32 angle_of(s32 x, s32 z);
 
+// The way back: how far along x and along z a direction ONE long goes, at any angle
+s32 sine(s32 angle);
+s32 cosine(s32 angle);
+
 // ---- directions
 // The same direction, ONE long. The sum of the squares of its sides has to fit in 31 bits
 Vector with_length_one(const Vector& direction);

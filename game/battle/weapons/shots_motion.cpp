@@ -61,14 +61,6 @@ Vector bent(const Vector& h, s32 sine_of, s32 cosine_of) {
 
 }
 
-// the game's table of all the 4096 angles: the sine and the cosine of each, two s16
-s32 sine(s32 angle) {
-    return (s16)mem_read16(ra(0x80014E9Cu) + ((u32)angle & ANGLE_MASK) * 4);
-}
-s32 cosine(s32 angle) {
-    return (s16)mem_read16(ra(0x80014E9Cu) + ((u32)angle & ANGLE_MASK) * 4 + 2);
-}
-
 s32 along(const Vector& v, const Vector& direction) {
     return (v.x * direction.x + v.y * direction.y + v.z * direction.z) >> 12;
 }
