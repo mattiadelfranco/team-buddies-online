@@ -445,6 +445,108 @@ void any_place_in_gaits(RoutineCase& test) {
     test.argument(2, test.random(2));
 }
 
+// ---------------------------------------------------------------- holding, throwing and harm
+constexpr u32 TYPES_OF_UNITS = 62;
+constexpr u32 STEPS_KEPT = 90;                       // as far back as these routines look
+const u32 STEPS_NOW = ra(0x800BDF98u);
+
+u32 some_steps_ago(RoutineCase& test) { return mem_read32(STEPS_NOW) - test.random(STEPS_KEPT); }
+
+u32 another_unit(RoutineCase& test, u32 buddy) {
+    std::vector<u32> others;
+    for (const u32 one : units_in_battle())
+        if (one != buddy) others.push_back(one);
+    return test.pick(others);
+}
+
+// Units that hold each other in all the ways they can. Never in a ring: the game would let go for ever
+void holding_unit(RoutineCase& test) {
+    any_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4], other = another_unit(test, buddy);
+    for (const u32 one : units_in_battle()) set(test, unit::grabbed, one, 0);
+    const u32 type = unit::type(buddy), its_type = unit::type(other);
+    const bool is_held = test.chance(50);
+    set(test, unit::held_by, buddy, is_held ? other : 0);
+    set(test, unit::grabbed, buddy, !is_held && test.chance(60) ? other : 0);
+    if (test.chance(70)) set(test, unit::carries, buddy, 0);
+    set(test, unit::state_flags, buddy, (is_held ? unit::CAUGHT | unit::HELPLESS : 0) | (test.chance(20) ? unit::STUNNED : 0) | (test.chance(15) ? unit::UNHARMED : 0));
+    set(test, unit::state_flags, other, test.chance(15) ? test.pick({unit::CAUGHT, unit::DYING, unit::REMOVED}) : 0);
+    set(test, unit_type::number, type, test.chance(70) ? test.pick({0u, 3u, 5u, 13u, 22u, 31u, 36u, 38u, 39u, 41u, 58u, 61u}) : test.random(TYPES_OF_UNITS));
+    if (its_type != type) set(test, unit_type::number, its_type, test.pick({0u, 1u, 3u, 5u, 31u, 36u, 38u, 39u, 41u}));
+    set(test, unit_type::never_grabs, type, test.chance(15));
+    set(test, unit_type::throw_strength, its_type, test.random(400));
+    set(test, unit_type::struggle_pause, its_type, test.random(30));
+    set(test, unit_type::struggle_presses, type, test.random(12));
+    set(test, unit::struggle, buddy, test.random(12));
+    set(test, unit::last_press, buddy, mem_read32(STEPS_NOW) - test.random(30));
+    set(test, unit::held_since, buddy, some_steps_ago(test));
+    set(test, unit::swollen, buddy, test.random(4097));
+    set(test, unit::control, buddy, test.random(3));
+    set(test, unit::facing, other, test.random(4096));
+    set_bits(test, unit::body_flags, other, {unit::IN_AIR});
+    if (test.chance(30)) test.set32(unit::busy.at(other, unit::UPPER), activity::BLOW_2);
+}
+
+void unit_told_another(RoutineCase& test) {
+    holding_unit(test);
+    test.argument(1, test.chance(35) ? 0 : another_unit(test, g_cpu.r[4]));
+}
+
+void unit_that_throws(RoutineCase& test) {
+    holding_unit(test);
+    test.argument(1, another_unit(test, g_cpu.r[4]));
+}
+
+void holding_unit_and_buttons(RoutineCase& test) {
+    holding_unit(test);
+    test.argument(1, test.chance(40) ? 0 : 1u << test.random(16));
+}
+
+void thrown_unit(RoutineCase& test) {
+    holding_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4];
+    set(test, unit::thrown_how, buddy, test.pick({0u, unit::THROWN_DOWN, unit::THROWN_IN_SPARKS, unit::THROWN_IN_SPARKS, unit::THROWN_SPINNING}));
+    set(test, unit::thrown_by_type, buddy, test.pick({0u, 5u, 31u, 36u, 38u, 39u}));
+    set(test, unit::thrown_since, buddy, some_steps_ago(test));
+    set_any(test, unit::life_to_come, buddy, 2000);
+    set_bits(test, unit::effect_flags, buddy, {unit::TELEPORTS});
+    if (test.chance(40)) set(test, unit::y, buddy, (u32)test.random_between(-2000, 100));
+}
+
+void unit_marked_thrown(RoutineCase& test) {
+    holding_unit(test);
+    test.argument(1, test.random(5));
+    test.argument(2, test.random(TYPES_OF_UNITS));
+}
+
+void unit_being_hurt(RoutineCase& test) {
+    holding_unit(test);
+    if (test.skipped()) return;
+    set_any(test, unit::hurt, g_cpu.r[4], 200);
+    test.argument(1, test.chance(20) ? test.random(3) : test.random(300));
+}
+
+void dizzy_unit(RoutineCase& test) {
+    holding_unit(test);
+    if (test.skipped()) return;
+    const u32 buddy = g_cpu.r[4], type = unit::type(buddy);
+    const u32 limit = test.random(400);
+    set(test, unit_type::stun_limit, type, limit);
+    set(test, unit_type::stun_steps, type, test.random(200));
+    set(test, unit_type::stun_recovery, type, test.random(20));
+    set(test, unit::dizzy, buddy, test.chance(50) ? limit + test.random(3) - 1 : test.random(600));
+    set(test, unit::stunned_steps, buddy, test.chance(40) ? 1 + test.random(2) : test.random(200));
+}
+
+void unit_with_life_to_come(RoutineCase& test) {
+    holding_unit(test);
+    if (test.skipped()) return;
+    set(test, unit::life_to_come, g_cpu.r[4], (u32)test.random_between(-500, 500));
+    set(test, unit::hurt, g_cpu.r[4], test.random(120));
+}
+
 const RoutineTests tests(OURS_UNITS, {
     {"unit_carries", ra(0x800546F8u), ANSWERS, any_unit},
     {"unit_top_speed", ra(0x80054704u), ANSWERS, steered_unit},
@@ -474,6 +576,15 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_animate", ra(0x8005C614u), NO_ANSWER, moving_unit},
     {"unit_ask_moves", ra(0x8005DB3Cu), NO_ANSWER, unit_asked_moves},
     {"unit_hands_overhead", ra(0x80059784u), NO_ANSWER, moving_unit},
+    {"unit_set_holder", ra(0x8005B09Cu), NO_ANSWER, unit_told_another},
+    {"unit_grab", ra(0x8005B35Cu), NO_ANSWER, unit_told_another},
+    {"unit_take_harm", ra(0x8005B54Cu), ANSWERS, unit_being_hurt},
+    {"unit_dizzy_step", ra(0x8005D1ECu), NO_ANSWER, dizzy_unit},
+    {"unit_hold_step", ra(0x8005D3F0u), NO_ANSWER, holding_unit_and_buttons},
+    {"unit_life_step", ra(0x8005DA30u), NO_ANSWER, unit_with_life_to_come},
+    {"unit_throw", ra(0x8005E174u), NO_ANSWER, unit_that_throws},
+    {"unit_thrown_step", ra(0x8005E2FCu), NO_ANSWER, thrown_unit},
+    {"unit_mark_thrown", ra(0x8005E71Cu), NO_ANSWER, unit_marked_thrown},
     {"units_first", ra(0x800E38E8u), ANSWERS, any_place_in_list},
     {"units_next", ra(0x800E3D7Cu), ANSWERS, any_place_in_list},
     {"units_round", ra(0x800E399Cu), NO_ANSWER, round_of_units},
