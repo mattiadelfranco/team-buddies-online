@@ -363,7 +363,8 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
         float edge = left ? X0 + 34 * u : X1 - 34 * u; // where the next piece beside the pods goes
         if (v.sent >> HUD_SRC_PODS & 1 && !v.team.pods.empty()) {
             Slot& s = s_slot[slot + 1];
-            const int hot = boxes ? buddy_pick_hot() : -1;
+            const int hot = boxes ? buddy_pick_hot() : -1, count = (int)v.team.pods.size();
+            const float pod_unit = hd_pods_unit(u, count);
             Key k;
             k << u << hot;
             for (const TeamPod& q : v.team.pods) {
@@ -385,19 +386,20 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
                     pods.back().sprite = pic.name;
                     pods.back().crc = pic.crc;
                 }
-                hd_pods(s.p, u, pods);
+                hd_pods(s.p, pod_unit, pods);
                 s.o.version++;
             }
             // a capsule's edge at the margin: 3 units inside the picture at the left, 9 at the right
-            const float x = left ? X0 + (34 - 3) * u : X1 - (34 - 9) * u - s.p.w;
+            const float x = left ? X0 + 34 * u - 3 * pod_unit : X1 - 34 * u + 9 * pod_unit - s.p.w;
             put(slot + 1, x, Y0 + 34 * u);
-            edge = left ? x + s.p.w - 9 * u : x + 3 * u;
+            edge = left ? x + s.p.w - 9 * pod_unit : x + 3 * pod_unit;
             if (boxes) { // below zero: at the pods' right
                 BuddyPods here;
                 for (const TeamPod& q : v.team.pods) {
-                    const float px = std::round(x) + (float)here.n * HD_POD_STEP * u;
-                    here.x[here.n] = (int)std::lround(px), here.w[here.n] = (int)std::lround(px + HD_POD_STEP * u) - here.x[here.n];
-                    here.y[here.n] = (int)std::lround(Y0 + 34 * u), here.h[here.n] = s.p.h;
+                    const HdPodPlace at = hd_pod_place(here.n, count);
+                    const float px = std::round(x) + at.x * pod_unit, py = Y0 + 34 * u + at.y * pod_unit;
+                    here.x[here.n] = (int)std::lround(px), here.w[here.n] = (int)std::lround(px + HD_POD_STEP * pod_unit) - here.x[here.n];
+                    here.y[here.n] = (int)std::lround(py), here.h[here.n] = (int)std::lround(py + HD_POD_ROW * pod_unit) - here.y[here.n];
                     here.place[here.n] = q.place;
                     if (++here.n == BuddyPods::MOST) break;
                 }
