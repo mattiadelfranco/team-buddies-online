@@ -359,6 +359,8 @@ inline constexpr Field<u32> buttons{24};           // -> which button of the pad
 inline constexpr Field<u16> panel_y{26};          // of one of its panels: how high it is on the screen
 inline constexpr u32 PANELS = 28, PANEL_BYTES = 64, PANEL_COUNT = 4;   // life and the like, one after the other,
 inline constexpr u32 TEAM_PANEL = 284;            // and one of another kind
+inline constexpr Field<u32> word_picture{304};    // -> the game's own picture of the big word, 0 none; the second is never there
+inline constexpr Field<u32> second_word_picture{308};
 inline constexpr Field<u8> word{312};             // the big word over it: READY 2, GO 3, won 4, lost 5, time is up 6, a draw 7
 inline constexpr Field<s8> word_steps{313};       // for how many pictures it has been there
 }
@@ -1682,6 +1684,11 @@ namespace picture {
 inline constexpr Field<u32> next_packet{0};       // -> where the next thing to draw is written
 inline constexpr Field<u32> packets{4};           // how many there are
 inline constexpr Field<u32> front{120};           // -> the list of those that are drawn over everything else
+}
+
+// One of the game's pictures, which it finds by their names
+namespace named_picture {
+inline constexpr Field<u8> high{14};              // in pixels; its name is at the start
 }
 
 // ------------------------------------------------------------------ the rules of a match

@@ -1,5 +1,6 @@
 // battle_load.cpp - the rewrite's battle family: a battle is loaded. All it needs is read from the disc, the level is laid
 // out, and everything that counts, moves or is drawn is set back to its start. The bar on the screen goes on meanwhile.
+#include "big_word.h"
 #include "game_records.h"
 #include "teams.h"
 #include "units.h"
@@ -287,14 +288,11 @@ void start_the_clock(CPU* c) {
     setup::steps_left.set(MATCH_SETUP, for_points ? NO_TIME_LIMIT : setup::time_limit(MATCH_SETUP));
 }
 
-const u32 ROUTINE_BIG_WORD = ra(0x800A5EA4u);        // (view::word, a view or 0): that word comes up over it
-
 void say_ready(CPU* c) {
-    constexpr u32 FIND_ITS_PICTURES = 1, READY = 2;
-    call_game(c, ROUTINE_BIG_WORD, FIND_ITS_PICTURES, 0);
+    big_word::find_pictures(c);
     buddy_rules_battle();                            // the battle has been laid out: a Buddy pack's animations that count
     if (setup::tutorial(MATCH_SETUP)) return;
-    for (u32 i = 0; i < setup::players(MATCH_SETUP); i++) call_game(c, ROUTINE_BIG_WORD, READY, view_link::view(view_link_at(i)));
+    for (u32 i = 0; i < setup::players(MATCH_SETUP); i++) big_word::say(big_word::READY, view_link::view(view_link_at(i)));
 }
 
 // ---------------------------------------------------------------- the scenery, and the picture of what a mission counts
