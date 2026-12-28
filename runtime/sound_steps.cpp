@@ -14,7 +14,6 @@
 #include "sound_steps.h"
 #include "psx.h"
 #include "region.h"
-#include "rollback.h"
 #include "shots.h"
 #include <algorithm>
 #include <cstdlib>
@@ -211,8 +210,9 @@ HeardSounds::Sound heard_now(u32 sound) {
 
 // Whether its beginning is near enough to be heard now. One that repeats can begin at any time
 bool can_begin_late(u32 sound) {
+    constexpr s32 LATEST = 8;                        // steps, about a quarter of a second
     const u16 left = played_sound::steps_left(sound);
-    return left == played_sound::NEVER_ENDS || steps_of(sound) - left <= (s32)ROLLBACK_MOST_STEPS;
+    return left == played_sound::NEVER_ENDS || steps_of(sound) - left <= LATEST;
 }
 
 }  // namespace

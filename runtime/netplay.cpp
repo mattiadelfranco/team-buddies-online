@@ -33,7 +33,7 @@
 // way with this machine's own cards and settings.
 // Windows: Winsock; elsewhere POSIX sockets. The F9 dialog and message boxes:
 // netplay_ui.cpp (Windows), sdl/netplay_ui_sdl.cpp (the SDL build).
-// Test harness: TB_NET_START=n (host starts once n players are ready; hidden runs: 2), TB_NET_BLOCK=2-3[,2-4] (those clients
+// Test harness: TB_NET_ROLLBACK=0 (the battles wait for the others' pads), TB_NET_START=n (host starts once n players are ready; hidden runs: 2), TB_NET_BLOCK=2-3[,2-4] (those clients
 // never reach each other directly: relayed), TB_NET_LOSS=percent, TB_NET_DESYNC=frame, TB_NET_RELAY=1 (matchmaking:
 // this client reaches the host only through the server's relay).
 #ifdef _WIN32
@@ -1854,9 +1854,9 @@ bool host_session(int port, int forced_delay, u64 disc) {
     bool ref_on;
     { std::lock_guard<std::mutex> lk(s_pick_mtx); ref_on = s_rules_picked ? s_rules_pick.referee != 0 : g_settings.online_referee; }
     if (ref_env) ref_on = atoi(ref_env) != 0;
-    // TB_NET_ROLLBACK=1 (tests, for now): the battles do not wait for the others' pads, with a server that can do that
+    // The battles do not wait for the others' pads, with a server that can do that. TB_NET_ROLLBACK=0: they do (test harness)
     const char* rollback_env = getenv("TB_NET_ROLLBACK");
-    const bool wants_timed = rollback_env && atoi(rollback_env) != 0;
+    const bool wants_timed = !rollback_env || atoi(rollback_env) != 0;
     s_ref_want = s_ref_timed = false;
     if (s_mm.on && s_mm.joined && s_mm.bound && ref_on) {
         s_ref_ok = REF_NONE;
@@ -4619,8 +4619,8 @@ static void ref_sync() {
 // the session (who is out, the fingerprints) never rests on a guess.
 namespace {
 const NetInput AT_REST = {0, 0x80, 0x80, 0x80, 0x80};
-const int STEPS_LEAD = 3;               // frames the server should hold of this machine's pads, for packets that are late
-const int STEPS_LEAD_SPARE = 3;         // so many more do no harm
+const int STEPS_LEAD = 2;               // frames the server should hold of this machine's pads, for packets that are late
+const int STEPS_LEAD_SPARE = 1;         // so many more are let be
 const u32 STEPS_A_LOOK = 8;             // the pace is set anew after so many steps, by the fewest frames the server held
 const s32 STEPS_BEHIND = 4;             // so many frames behind the server the machine catches up unpaced
 
