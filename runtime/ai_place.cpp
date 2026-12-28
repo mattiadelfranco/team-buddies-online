@@ -14,15 +14,15 @@ constexpr u32 NEAREST_ZONE = ra(0x800EBF5Cu);       // place, sensor::Mode, a te
 constexpr u32 ZONES_NOT_OF = ra(0x800EC094u);       // sensor::Mode, a team: how many there are that are not its own
 constexpr u32 GROUND_HEIGHT = ra(0x800AB6B0u);      // place
 constexpr u32 TEAM_IN_THE_LEAD = ra(0x800A6C58u);   // (): the team with the most points
-constexpr u32 NEAREST_AREA = ra(0x80083100u);       // place: the nearest area of the ground of a certain kind, 0 none
-constexpr u32 AREA_MIDDLE = ra(0x800830C4u);        // area, where to write it
+constexpr u32 NEAREST_AREA = ra(0x80083100u);       // place: the nearest open tunnel (level_ways.cpp), 0 none
+constexpr u32 AREA_MIDDLE = ra(0x800830C4u);        // tunnel, where to write it
 constexpr u32 NEAREST_STOP = ra(0x8005DE30u);       // unit, where to write it: the stops of the round it makes: the nearest,
 constexpr u32 NEXT_STOP = ra(0x8005DF68u);          // the next,
 constexpr u32 FIRST_STOP = ra(0x8005E128u);         // and the first
 }
 
 constexpr u32 NO_POINT = ra(0x8010E674u);           // a place, what a mind's point is when it has none
-constexpr u32 AREA_COUNT = ra(0x800BFEECu);         // how many areas of the ground the level has
+constexpr u32 AREA_COUNT = ra(0x800BFEECu);         // how many tunnels the level has
 constexpr u32 PLACE_IN_LIST = ra(0x800B5804u);      // s16: which of the places in LEVEL_PLACES counts now
 constexpr u32 ANY_TEAM = ~0u;
 

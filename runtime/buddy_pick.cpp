@@ -8,7 +8,7 @@
 // The pick goes out as this machine's own pad input of one frame, before netplay_sync, as the build boxes' (build_hud.cpp): all
 // four directions at once, which no pad can press, with SELECT to tell it from theirs (not START: netplay_sync takes that off
 // the pads in a battle), and the buddy's place in the team's list
-// (team +56, 8 of them) in the four shape buttons. After netplay_sync every machine takes it off that player's pad and
+// in the four shape buttons. After netplay_sync every machine takes it off that player's pad and
 // carries it out at the same frame. It waits up to a second for the game to allow the change (thrown about, the 6 ticks).
 #include "game_records.h"
 #include "platform_common.h"
@@ -26,9 +26,11 @@ const u32 UNIT_IN_HAND = 188, UNIT_FLAGS2 = 264, UNIT_HELD = 586, UNIT_PRESSED =
 const u32 GONE = 0x300;       // +264: dead or dying, passed over by the game too
 const u16 NEXT_BUDDY = 0x80;  // the game's bit in +586 and +588
 const u16 DPAD = PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT, SHAPES = PAD_TRIANGLE | PAD_CIRCLE | PAD_CROSS | PAD_SQUARE;
-const int PLACES = 8, WAIT_FRAMES = 60, PLAYERS = 8;
+const int PLACES = team::UNIT_PLACES, WAIT_FRAMES = 60, PLAYERS = 8;
 
 inline bool in_ram(u32 a) { return a >= 0x80000000u && a < 0x80000000u + RAM_BYTES; }
+
+static_assert(PLACES <= 16, "the four shape buttons hold no larger number");
 
 // every machine's, from the players' inputs: the unit a player asked for and for how many more frames
 struct Want { u32 unit = 0; int frames = 0; } s_want[PLAYERS];

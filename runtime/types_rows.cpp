@@ -255,7 +255,7 @@ void fill_shot(CPU* c, u32 number, u32 disc_row, u32 disc_kind) {
     t::children.set(type, r::children(row));
     t::looks.set(type, (s16)r::looks(row));
     t::half_60.set(type, (u16)r::half_60(row));
-    t::word_76.set(type, r::word_76(row));
+    t::palettes_on.set(type, (s32)r::word_76(row));
     const bool ends_on_touch = kind != t::FUSED && kind != t::FUSED_TOO;
     const u32 by_number = is_in(SHOTS_WITH_UNKNOWN_200, number) ? t::UNKNOWN_200 : 0;
     t::flags.set(type, r::flags(row) | (ends_on_touch ? t::ENDS_ON_TOUCH : 0) | by_number);

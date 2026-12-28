@@ -72,6 +72,12 @@ void life_and_how_much(RoutineCase& test) {
     set_between(test, thing::hurt, one, -20, 3000);
     test.argument(1, test.random(test.chance(20) ? 40000 : 600));
 }
+void life_and_change(RoutineCase& test) {
+    const u32 one = any_thing(test);
+    if (!one) return;
+    set_between(test, thing::life, one, 0, test.chance(20) ? 3000 : 400);
+    test.argument(1, (u32)test.random_between(-500, 500));
+}
 void ammunition_and_how_much(RoutineCase& test) {
     const u32 one = any_unit_or_vehicle(test);
     if (!one) return;
@@ -337,6 +343,7 @@ void a_whole_step(RoutineCase& test) {
 
 const RoutineTests tests(OURS_BODIES, {
     {"heal", ra(0x80075FD0u), NO_ANSWER, life_and_how_much},
+    {"change_whole_life", ra(0x80075FF4u), NO_ANSWER, life_and_change},
     {"lose_life", ra(0x80076068u), ANSWERS, life_and_how_much},
     {"share_of_life", ra(0x800768E4u), ANSWERS, life_and_how_much},
     {"percent_of_life", ra(0x80076914u), ANSWERS, life_and_how_much},
