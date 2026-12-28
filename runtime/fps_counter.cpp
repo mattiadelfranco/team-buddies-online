@@ -121,7 +121,7 @@ const FpsOverlay* fps_overlay(int window_w, int window_h) {
 // machine just waited for that player's input. Shown while the game plays, not in the party's menus.
 const FpsOverlay* ping_overlay(int window_w, int window_h) {
     if (!g_settings.show_ping || window_w <= 0 || window_h <= 0 || !netplay_active()) return nullptr;
-    if (online_flow_party()) return nullptr; // BATTLE SELECT / TEAM SELECT use that corner (six players: 5 lines)
+    if (session_between_battles()) return nullptr;
     if (hud_modern_panel()) return nullptr;  // the player list shows the pings
     const PingInfo pi = netplay_pings();
     std::vector<std::string> lines;
