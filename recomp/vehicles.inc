@@ -7,6 +7,8 @@
     {"GAME", 0x800F6E58u, nullptr, "vehicle_row(c);"},
     {"GAME", 0x800F6E84u, nullptr, "c->r[18] = vehicle_like(c->r[18]);"},   // s2: the number it keeps and decides by
     {"GAME", 0x800F6E94u, nullptr, "c->r[5] = vehicle_toy(c->r[5]);"},
+    {"GAME", 0x800F737Cu, nullptr, "vehicle_engine(c->r[4]);"},
+    {"GAME", 0x800F724Cu, nullptr, "vehicle_engine_end(c->r[16]);"},
     // the models: their list of places, the folder a battle loads, the place a type's model takes
     {"ENG", 0x800A3750u, "0x54u", "vehicle_count()"},
     {"ENG", 0x800A433Cu, nullptr, "c->r[4] = vehicle_folder(c->r[4]);"},

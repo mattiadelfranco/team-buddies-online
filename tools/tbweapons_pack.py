@@ -75,6 +75,11 @@ def is_model(hash_, text):
         return False
 
 
+def check_models(value, what, key, name):
+    if not isinstance(value, dict) or len(value) > MODELS or not all(is_model(a, b) for a, b in value.items()):
+        raise ValueError('%s %s: "%s" must be up to %d drawings of at most 192 KB, each "a mesh\'s hash": "base64"' % (what, key, name, MODELS))
+
+
 def check_records(records, fields, count, what, colors=False):
     if not isinstance(records, dict):
         raise ValueError('"%s" is not an object' % what)
@@ -91,8 +96,7 @@ def check_records(records, fields, count, what, colors=False):
                     raise ValueError('%s %s: "hd_colors" must be up to %d colours, each "RRGGBB": "RRGGBB"' % (what, key, COLORS))
                 continue
             if colors and name in ("hd_models", "hd_textured"):
-                if not isinstance(value, dict) or len(value) > MODELS or not all(is_model(a, b) for a, b in value.items()):
-                    raise ValueError('%s %s: "%s" must be up to %d drawings of at most 192 KB, each "a mesh\'s hash": "base64"' % (what, key, name, MODELS))
+                check_models(value, what, key, name)
                 continue
             if name not in fields:
                 raise ValueError('%s %s: no field "%s"' % (what, key, name))
@@ -107,6 +111,10 @@ def is_whole(value, low, high):
     return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
 
 
+def is_disc_vehicle(value):
+    return is_whole(value, 0, VEHICLES - 1) and value in LIKE_VEHICLES
+
+
 def check_vehicles(vehicles):
     if not isinstance(vehicles, dict):
         raise ValueError('"vehicles" is not an object')
@@ -115,10 +123,21 @@ def check_vehicles(vehicles):
             raise ValueError("vehicles: no number %s" % key)
         if not isinstance(vehicle, dict):
             raise ValueError("vehicles %s is not an object" % key)
-        if not is_whole(vehicle.get("like"), 0, VEHICLES - 1) or vehicle["like"] not in LIKE_VEHICLES:
+        if not is_disc_vehicle(vehicle.get("like")):
             raise ValueError('vehicles %s: needs "like", a vehicle of the game\'s from 0 to 77, or 83' % key)
         for name, value in vehicle.items():
             if name == "like":
+                continue
+            if name == "engine_like":
+                if not is_disc_vehicle(value):
+                    raise ValueError('vehicles %s: "engine_like" must be a vehicle of the game\'s from 0 to 77, or 83' % key)
+                continue
+            if name in ("hd_hull", "hd_panel"):
+                if not is_color(value):
+                    raise ValueError('vehicles %s: "%s" must be a colour, "RRGGBB"' % (key, name))
+                continue
+            if name == "hd_textured":
+                check_models(value, "vehicles", key, name)
                 continue
             if name not in VEHICLE_FIELDS:
                 raise ValueError('vehicles %s: no field "%s"' % (key, name))

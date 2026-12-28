@@ -177,7 +177,8 @@ static Patch k_patches[] = {
     {"MNU", 0x800CB938u, "(u32)mem_read16((c->r[30] + 6278u))", "extra_file((u32)mem_read16((c->r[30] + 6278u)))"},
     {"MNU", 0x800CB9E4u, "mem_write16(", "if (g_extra) extra_pick(c); mem_write16("},
     {"ENG", 0x800702FCu, "c->r[16] = c->r[5] + 0u;", "zones_levels(c); c->r[16] = c->r[5] + 0u;"},   // a custom level's crate zones
-    // those drop as often as they are set to (crate_zones.cpp): the most crates of a stream, the ticks to the next
+    // those drop as often as they are set to (crate_zones.cpp): the most crates of a stream, the ticks to the next. The port has
+    // its own version of 800EA0F0 (crates_zones.cpp), which asks zone_wait too
     {"ENG", 0x80070668u, nullptr, "c->r[2] = zone_budget(c->r[2]);"},
     {"GAME", 0x800EA1E0u, nullptr, "c->r[2] = zone_wait(c->r[18], c->r[20], c->r[2]);"},
     // a computer's buddy against something too tall to hop over. The steps aside (count 30 on) were only for a thing that has
@@ -373,10 +374,12 @@ static Patch k_patches[] = {
     // a turret built from crates (turret_kit.cpp), on this disc only so far: a broken kit opens as a black crate, with
     // its own item in it; a player's turret goes packed in his hands instead of standing on the pad; a kit is drawn as
     // the turret in small; no crate stacks with it. A turret stands on free ground, a computer's never on its pad
+    // (the rewrite has the next three and big_pad_item in runtime/crates_open.cpp, crate_open: change both)
     {"GAME", 0x800E6D38u, nullptr, "c->r[2] = turret_kit_open(c->r[17], c->r[2]);"},
     {"GAME", 0x800E6F94u, nullptr, "c->r[4] = turret_kit_item(c->r[17], c->r[4]);"},
-    {"GAME", 0x800E6FE0u, nullptr, "if (turret_kit_pack(c)) goto L_800E6FEC; if (!turret_place(c)) goto L_800E6E40;"},
+    {"GAME", 0x800E6FE0u, nullptr, "if (turret_kit_pack(c, c->r[17], c->r[18], c->r[19])) goto L_800E6FEC; if (!turret_place(c, c->r[17], c->r[18], c->r[19], c->r[16])) goto L_800E6E40;"},
     {"ENG", 0x800998E8u, nullptr, "if (turret_kit_draw(c)) goto L_80099974;"},
+    // (the rewrite has the same in runtime/crates_pads.cpp, may_join, join_a_neighbour and toy_inside: change both)
     {"GAME", 0x800E6344u, nullptr, "if (turret_kit(c->r[5]) || turret_kit(c->r[6]) || big_pad_apart(c->r[5], c->r[6], c->r[7] & 255u)) c->r[3] = 0;"},
     // a custom level's pads of 3 x 3 squares (big_pad.cpp): their size and the ground's tiles under them, a crate's square in
     // the hands, on landing and on another crate, the piles that join, what they build
@@ -394,7 +397,7 @@ static Patch k_patches[] = {
     {"GAME", 0x800E806Cu, "+ 256u", "+ big_pad_reach(c->r[18], 0u)"},
     {"GAME", 0x800E8084u, "- 256u", "- big_pad_reach(c->r[18], 1u)"},
     {"GAME", 0x800E8090u, "+ 256u", "+ big_pad_reach(c->r[18], 1u)"},
-    {"GAME", 0x800E6158u, nullptr, "if (big_pad_join(c)) { c->r[2] = 1u; goto L_800E62CC; }"},
+    {"GAME", 0x800E6158u, nullptr, "if (big_pad_join(c, c->r[18])) { c->r[2] = 1u; goto L_800E62CC; }"},
     {"GAME", 0x800E6208u, nullptr, "c->r[2] = big_pad_item(c->r[18], c->r[2]);"},
     {"GAME", 0x800E6DFCu, nullptr, "c->r[4] = big_pad_item(c->r[17], c->r[4]);"},
     {"GAME", 0x800E6EB4u, nullptr, "c->r[4] = big_pad_item(c->r[17], c->r[4]);"},
@@ -574,6 +577,7 @@ static Hook k_call_hooks[] = {
     // pads of 3 x 3 squares (big_pad.cpp): the battle's toys were read; a pad is set up, or destroyed
     {"ENG", 0x80083494u, "battle_toys_clear(); big_pad_toys();"},
     {"GAME", 0x800E5534u, "big_pad_tiles(c, c->r[16], 1u);"},
+    // (also in runtime/crates_pads.cpp, crate_pad_destroyed)
     {"GAME", 0x800E9940u, "big_pad_tiles(c, c->r[21], 0u);"},
     // the pile a computer's buddy goes to break (big_pad_ai.cpp)
     {"GAME", 0x800D5A5Cu, "c->r[2] = big_pad_break(mem_read32(mem_read32(c->r[16] + 36u) + 8u), c->r[2]);"},
