@@ -193,6 +193,14 @@ void angles_and_room(RoutineCase& test) {
     test.argument(1, thing::turned.at(things[0], 0));
 }
 
+void packed_bone(RoutineCase& test) {
+    const std::vector<u32> things = different_things(test, 1);
+    if (things.empty()) return;
+    for (u32 i = 0; i < 2; i++) test.argument(i, any_16(test) << 16 | any_16(test));
+    test.argument(2, things[0] + thing::ANGLES);
+    test.argument(3, things[0] + thing::POSITION);
+}
+
 void matrix_and_shares(RoutineCase& test) {
     const std::vector<u32> things = different_things(test, 1);
     if (things.empty()) return;
@@ -235,6 +243,8 @@ const RoutineTests tests(OURS_GROUND, {
     {"light_corners", ra(0x800A8BE0u), NO_ANSWER, hills_in_colours},
     {"matrix_of_angles", ra(0x800B1000u), ANSWERS, angles_and_room},
     {"matrix_of_angles_y_last", ra(0x800B1190u), ANSWERS, angles_and_room},
+    {"matrix_of_angles_z_last", ra(0x800B0E84u), ANSWERS, angles_and_room},
+    {"unpack_bone", ra(0x800B1778u), NO_ANSWER, packed_bone},
     {"stretch_matrix", ra(0x800B130Cu), NO_ANSWER, matrix_and_shares},
     {"take_away_along", ra(0x800B13D4u), NO_ANSWER, two_vectors},
 });

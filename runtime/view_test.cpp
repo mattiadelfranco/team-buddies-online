@@ -376,6 +376,12 @@ void any_step_of_view(RoutineCase& test) {
 
 void nothing(RoutineCase&) {}
 
+// Never the last of them: the game takes one for each view
+void some_parts_taken(RoutineCase& test) {
+    const u32 taken = ra(0x800C05D0u);
+    test.set16(taken, (mem_read16(taken) & 0xFF00u) | test.random(g_six ? 6 : 4));
+}
+
 void view_and_choice(RoutineCase& test) {
     const u32 of = view_of_test(), player = view::player(of);
     const u32 options = ra(0x8004A9C4u) + (g_six ? six_options(player) : 0);
@@ -399,6 +405,9 @@ void any_push(RoutineCase& test) {
 
 const RoutineTests tests(OURS_VIEW, {
     {"clear_views", ra(0x800A0C18u), NO_ANSWER, nothing},
+    {"clear_parts_of_screen", ra(0x800ACCC4u), NO_ANSWER, some_parts_taken},
+    {"take_part_of_screen", ra(0x800ACCF8u), ANSWERS, some_parts_taken},
+    {"begin_first_view", ra(0x8009F62Cu), NO_ANSWER, nothing},
     {"set_cameras_back", ra(0x800A1C48u), NO_ANSWER, nothing},
     {"take_camera", ra(0x800A1CA8u), ANSWERS, nothing},
     {"set_mode_of_player", ra(0x800A0AA0u), NO_ANSWER, view_and_choice},
