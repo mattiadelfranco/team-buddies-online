@@ -113,6 +113,8 @@ bool hd_back_on();                             // the picture is there and the r
 const HdView* hd_src_back(u32 addr);           // this packet is the first of a view: its backdrop comes before it
 bool hd_src_hidden(u32 addr);                  // the game's own backdrop: not drawn
 void gpu_hd_back(const HdView& cam);           // gpu.cpp
+int hd_src_view_ending(u32 addr);              // this packet is the last of a view: its number, else 0. What the port draws of it comes then
+void gpu_hd_scene(int view);                   // gpu.cpp
 bool hd_src_in_battle_view();                  // the game draws a view of a battle now
 void gpu_hd_list();                            // ... a drawing list begins: no view of the HD look yet
 void gpu_hd_veil(bool begin);                 // ... around a see-through model (hd_src_veil)

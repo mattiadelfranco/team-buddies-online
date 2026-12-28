@@ -364,11 +364,13 @@ static void dma_run(int n) {
         static std::vector<HdVertex> mark;
         gpu_hd_list();
         { const TimingScope timing(TIME_LIST); hd_src_list(addr); } // the HD look: what each packet is (hd_source.cpp)
+        bool is_of_another = false;            // the last packet sent: of another player's view, which is not shown here
         auto send = [&](u32 at) {
             const u32 cnt = r32(at) >> 24;
             buf.resize(cnt);
             for (u32 k = 0; k < cnt; k++) buf[k] = r32(at + 4 + k * 4);
-            g_gpu_skip_draw = views && cnt && view_packet(at, buf.data(), cnt);
+            is_of_another = views && cnt && view_packet(at, buf.data(), cnt);
+            g_gpu_skip_draw = is_of_another;
             // asked for the ones left out too: a mark that counts as not sent would take the next frame's packets
             if (cnt && hd_over_packet(at, mark) && !g_gpu_skip_draw) {
                 g_gpu_packet = at;
@@ -397,6 +399,7 @@ static void dma_run(int n) {
         while (guard++ < 0x100000) {
             u32 hdr = r32(addr);
             if (!hd_src_held(addr)) put(addr, put);
+            if (const int view = hd_src_view_ending(addr); view && !is_of_another) gpu_hd_scene(view);
             // the end: 0xFFFFFF (the console stops at bit 23, which is a RAM address here: 16 MB, rec.h)
             if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
             addr = hdr & RAM_MASK & ~3u;
