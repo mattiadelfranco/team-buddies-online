@@ -101,6 +101,7 @@ fi
 # the HD look's own files (the setting hd_graphics) beside the game
 mkdir -p "$OUT/hd"
 for f in "$ROOT"/hd/*; do case "$f" in *.md) ;; *) cp "$f" "$OUT/hd/" ;; esac; done
+[ "$MODE" = engine ] || CXX=$CXX sh "$ROOT/tools/make_game_data.sh" "$OUT" "$DISC"
 echo "=== done: $OUT/$GAME"
 fi
 

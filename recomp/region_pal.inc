@@ -85,7 +85,6 @@ static Patch k_patches[] = {
     {"GAME", 0x800EC9BCu, nullptr, "if (g_six) c->r[18] = six_zone_team(c->r[18]);"},
     // BATTLE SELECT's list of maps is in: online with 3-6 players Battle Hill too (six.cpp)
     {"MNU", 0x800CE5D8u, nullptr, "six_menu_maps(); maps_table();"},
-    {"SYS", 0x8003D25Cu, nullptr, "cd_dat_load(c->r[16]);"},   // 8003C4E0 loads BUDDIES.DAT entry s0 (cdrom.cpp)
     // a weapon set's numbers (weapon_set.cpp): the record a weapon (a0, a1) or a shot (a0, a1, a2) is made from
     {"GAME", 0x801044B4u, nullptr, "weapon_set_weapon(c);"},
     {"GAME", 0x80107588u, nullptr, "weapon_set_shot(c);"},
@@ -506,6 +505,7 @@ static Hook k_entry_hooks[] = {
 #include "battle_start.inc"
 #include "mode_rules.inc"
 #include "sound_steps.inc"
+#include "disc_files.inc"
 };
 static Hook k_call_hooks[] = {
     // a story's save is loaded, over the game's options: the first word is the language it was made in, and the one set

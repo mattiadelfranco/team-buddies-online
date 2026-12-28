@@ -5,6 +5,7 @@
 // shot) and turns the ones a battle needs into its own structures (GAME 801044B4, 80107588). The set names the numbers
 // it changes; the record the game reads is then a copy with them, in the port's memory. Nothing of the disc is in a set.
 #include "weapon_set.h"
+#include "disc_files.h"
 #include "game_records.h"
 #include <algorithm>
 #include <cstdio>
@@ -843,28 +844,21 @@ void weapon_set_names_end(CPU*) {
 
 // A weapon's model in hand, its Buddy's poses and its toy's files are a folder of BUDDIES.DAT, entry FOLDER_ENTRY + the
 // first number of the weapon's record. The game has more folders than weapons that use them. For a weapon the set gives
-// another folder, the entry of its own in the game's copy of the BUDDIES.DAT index (sector and size, 8 bytes an entry)
-// says where the other one is, until the next battle's toys are read (weapon_set_toys).
-static const u32 DAT_INDEX = ra(0x80043B60u), FOLDER_ENTRY = 1059;
-static std::map<u32, std::pair<u32, u32>> s_folder_was;   // the index entries changed, as the game had them
+// another folder, the game gets the other one's file for its own (disc_files.h), until the next battle's toys are read
+// (weapon_set_toys).
+static const u32 FOLDER_ENTRY = 1059;
+static std::vector<u32> s_folders_changed;   // the files that are another folder's
 
 static void folders_back() {
-    for (const auto& [entry, was] : s_folder_was) {
-        mem_write32(DAT_INDEX + 8 * entry, was.first);
-        mem_write32(DAT_INDEX + 8 * entry + 4, was.second);
-    }
-    s_folder_was.clear();
+    for (const u32 file : s_folders_changed) restore_disc_file(file);
+    s_folders_changed.clear();
 }
 
 static void folder_from(u32 own, u32 other) {
-    if (own >= (u32)FOLDERS || own == other) return;
-    const u32 at = DAT_INDEX + 8 * (FOLDER_ENTRY + own), from = DAT_INDEX + 8 * (FOLDER_ENTRY + other);
-    const auto was = s_folder_was.find(FOLDER_ENTRY + other);   // the other one's own place, if it was changed too
-    const u32 sector = was != s_folder_was.end() ? was->second.first : mem_read32(from);
-    const u32 size = was != s_folder_was.end() ? was->second.second : mem_read32(from + 4);
-    s_folder_was.emplace(FOLDER_ENTRY + own, std::make_pair(mem_read32(at), mem_read32(at + 4)));
-    mem_write32(at, sector);
-    mem_write32(at + 4, size);
+    std::vector<u8> bytes;
+    if (own >= (u32)FOLDERS || own == other || !disc_file(FOLDER_ENTRY + other, bytes)) return;
+    replace_disc_file(FOLDER_ENTRY + own, std::move(bytes));
+    s_folders_changed.push_back(FOLDER_ENTRY + own);
 }
 
 // Weapon `number` is about to be made from this record of WEAPONS.BIN: the one to make it from, with the set's numbers

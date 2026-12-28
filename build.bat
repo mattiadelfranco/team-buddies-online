@@ -56,6 +56,7 @@ cl %CFLAGS% /MP /c "%GEN%\*.cpp" /Fo"%GENOBJ%\\" || exit /b 1
 
 :runtime
 call :shaders || exit /b 1
+call :data || exit /b 1
 echo === compiling runtime
 rem with the SDL GPU renderer of Linux and macOS, which draws with Direct3D 12 here, or else Vulkan
 cl %CFLAGS% /I"%ROOT%third_party\SDL3\include" /MP /c "%ROOT%runtime\*.cpp" "%ROOT%runtime\sdl\gpu_sdlgpu.cpp" "%ROOT%runtime\sdl\sdl_present.cpp" "%ROOT%runtime\sdl\sdl_plain.cpp" /Fo"%OBJ%\\" || exit /b 1
@@ -87,6 +88,7 @@ echo === done: %ROOT%build\TeamBuddiesLauncher.exe
 exit /b 0
 
 :sdl
+call :data || exit /b 1
 echo === compiling runtime (SDL3 platform layer, SDL GPU renderer)
 if not exist "%ROOT%build\sdl" mkdir "%ROOT%build\sdl"
 del /q "%ROOT%build\sdl\*.obj" 2>nul
@@ -105,6 +107,15 @@ xcopy /d /y /q "%ROOT%hd\*.png" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\hd_arms.dat" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\*.mp3" "%ROOT%build\hd\" >nul || exit /b 1
 echo === done: %ROOT%build\TeamBuddiesSDL.exe
+exit /b 0
+
+rem the game's data files from the disc (converter\), build\game_data\, as the launcher has them made for a player
+:data
+if not exist "%DISC%" (echo note: no disc image "%DISC%": build\game_data is left as it is & exit /b 0)
+echo === making the game's data files from "%DISC%"
+if not exist "%ROOT%build\converter" mkdir "%ROOT%build\converter"
+cl %CFLAGS% "%ROOT%converter\*.cpp" /Fo"%ROOT%build\converter\\" /Fe"%ROOT%build\convert_disc.exe" || exit /b 1
+"%ROOT%build\convert_disc.exe" "%DISC%" "%ROOT%build." || exit /b 1
 exit /b 0
 
 rem the precompiled Direct3D 12 shaders must be made from the HLSL at hand (LF line ends, .gitattributes)

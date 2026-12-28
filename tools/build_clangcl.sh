@@ -139,6 +139,7 @@ if [ "$MODE" != launcher ]; then
         compile "$OUT/converter-obj" "$ROOT/converter/"*.cpp
         link "/OUT:$OUT/convert_disc.exe" /SUBSYSTEM:CONSOLE "$OUT/converter-obj/"*.obj
     fi
+    [ "$MODE" = engine ] || CXX=$CXX sh "$ROOT/tools/make_game_data.sh" "$OUT" "$DISC"
     echo "=== done: $OUT/$GAME.exe"
 fi
 

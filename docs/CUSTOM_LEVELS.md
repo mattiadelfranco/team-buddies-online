@@ -122,9 +122,9 @@ Make one from a folder with `python tools/tbmap_pack.py <folder> <file.tbmap>`; 
 
 ## How the game loads it
 
-The level is not copied into the disc image. While a package is picked, the base map's entry in the game's copy of
-the `BUDDIES.DAT` index (SYS, `0x800450E4` on SCES-02986) points at sectors past the end of the disc, and the CD
-emulation serves them from the package (`runtime/cdrom.cpp`, `cd_packs`), four times as fast as the disc.
+The game asks for its files by number, and gets them from `game_data/`, made from the disc once (`runtime/disc_files.cpp`). While a
+package is picked, its files take the place of the base map's (`replace_disc_file`, called by `pack_pick` in `runtime/cdrom.cpp`).
+Nothing is written to the disc image or to `game_data/`.
 
 The emulated console has 16 MB of RAM (`runtime/rec.h`): the game is told so at start and its heap takes the room
 above the console's 2 MB, so a level can be many MB (a package at most 32 MB, its level 8 MB). 16 MB is the most the
@@ -164,7 +164,7 @@ own (in the order of their file names' bytes, on every system), then the host co
 launcher's Maps page shows the other as left out. `maps/` keeps one host copy an id: when one is saved the other
 copies of that id from a host are deleted, except one the game has loaded, which goes at the next start, where a host
 copy whose id is taken is deleted. A package that cannot be parsed is left out and kept. Start waits until everyone has it. During the session
-BATTLE SELECT offers that level alone, at file 48 and at the same sectors on every machine, so every game computes
+BATTLE SELECT offers that level alone, at file 48 on every machine, so every game computes
 the same (`cd_session_pack`); after the session each machine has all its own levels again.
 
 ## Limits for now

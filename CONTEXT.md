@@ -15,6 +15,7 @@ How the build works: `docs/BUILDING.md`.
 - `runtime/` — the PlayStation's hardware and kernel in native code (`cpu`, `mem`, `gpu`, `gte`, `spu`, `cdrom`,
   `sio`, `sched`, `bios`), the renderers, input, saves, settings, online play (`netplay`, `rollback`, `battle_replay`, `online_*`, `six`).
   `rec.h` is the interface to the recompiled code; `psx.h` the one between runtime modules.
+- `runtime/disc_files.*` — the disc's data as the game gets it: the converter's files, or a custom level's or weapon set's in its place.
 - `runtime/sdl/` — the SDL3 platform of Linux and macOS: window, audio, input, Vulkan renderer, online dialogs.
   Its renderer (`gpu_sdlgpu.cpp`, `sdl_present.cpp`) is the Windows game's too, on Direct3D 12, or else Vulkan (`platform.cpp`).
 - `runtime/shaders/` — the renderers' HLSL, the one source of them all; the `.inc` files are made from it.
