@@ -13,6 +13,7 @@
 #include "hd_world.h"
 #include "region.h"
 #include "team_table.h"
+#include "unit_places.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -38,13 +39,11 @@ Rgb mix(Rgb a, Rgb b, float t) { return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g
 Rgb rgb(u32 c) { return {(float)(c >> 16 & 255), (float)(c >> 8 & 255), (float)(c & 255)}; }
 
 // ---------------------------------------------------------------- the unit
-constexpr u32 UNITS = ra(0x80110058u), UNIT_SIZE = 0x3A4;
-constexpr u32 ROW = UNITS & 0xFFF;
-u32 units() { return units_moved() ? units_at() : UNITS; } // with more teams or buddies than the game has they are elsewhere (six.cpp)
+const UnitPlaces UNITS = buddy_places();
 } // namespace
 // The number of the weapon a unit holds: what is in its hands, the weapon that thing is, its number (game_records.h)
 int hd_buddy_weapon(u32 object) {
-    if (object < units() || (object - units()) / UNIT_SIZE >= 64 || (object - units()) % UNIT_SIZE) return -1;
+    if (!UNITS.begins_at(object)) return -1;
     auto place = [](u32 a) { return hd_in_ram(a) ? 0x80000000u | a : 0u; };
     const u32 thing = place(unit::in_hand(object));
     const u32 its_weapon = thing ? place(held_thing::weapon(thing)) : 0;
@@ -54,7 +53,6 @@ int hd_buddy_weapon(u32 object) {
 }
 int hd_shot_fired_by(u32 the_shot) { return shot::weapon(the_shot); }
 namespace {
-constexpr bool KNOWN = ROW == 0x4EC; // the fields and shapes below were read on SCES-02986, the one table with that row
 const int HELD = 12, PAIN = 30, RELIEF = 60, FIERCE = 40, SHUT = 8, LONG_IDLE = 720; // vblanks: a face at least, hit, healed, after a shot, eyes shut, nothing done
 
 struct Mind { // what is remembered of a unit
@@ -129,7 +127,7 @@ u32 clip_flags(u32 at) { const u32 p = mem_read32(at); return p ? mem_read16(p +
 
 bool hd_buddies() {
     static const bool off = getenv("TB_HD_BUDDIES") && !atoi(getenv("TB_HD_BUDDIES")); // 0: the game's own, for comparing
-    const bool on = KNOWN && !off && hd_on();
+    const bool on = !off && hd_on();
     return on;
 }
 
@@ -145,14 +143,14 @@ void hd_buddy_unit(u32 u) {
     s_ridden = 0;
     if (!hd_buddies() || !u) return;
     // who is in a vehicle has its address, and it has theirs: at the wheel, at the gun and on its other seats
-    auto a_unit = [](u32 a) { return a >= units() && (a - units()) / UNIT_SIZE < 64 && (a - units()) % UNIT_SIZE == 0; };
+    auto a_unit = [](u32 a) { return UNITS.begins_at(a); };
     auto seated = [](u32 vehicle, u32 unit) { for (u32 k = 436; k <= 452; k += 4) if (((mem_read32(vehicle + k) ^ unit) & 0x1FFFFFFF) == 0) return true; return false; };
     if (a_unit(u)) {
         if (const u32 in = unit::vehicle(u) | 0x80000000u; hd_in_ram(in) && seated(in, u)) s_ridden = in;
     } else for (u32 k = 436; k <= 452; k += 4) if (const u32 rider = mem_read32(u + k) | 0x80000000u; a_unit(rider) && ((unit::vehicle(rider) ^ u) & 0x1FFFFFFF) == 0) { s_ridden = u | 0x80000000u; u = rider; break; } // a robot draws them as a part of it
     // the maps' and missions' characters are in tables of their own, whose records begin as these do; other objects have no such pointers, or none of the parts
-    const bool ours = u >= units() && (u - units()) / UNIT_SIZE < 64;
-    if (ours && (u - units()) % UNIT_SIZE) return;
+    const bool ours = UNITS.holds(u);
+    if (ours && !UNITS.begins_at(u)) return;
     auto known = [ours](u32 a) { return ours ? a != 0 : hd_in_ram(a); };
     const u32 kind_at = mem_read32(u + 284), its_team = unit::team(u);
     if (!known(kind_at) || !known(its_team)) return;
@@ -207,7 +205,7 @@ void hd_buddy_unit(u32 u) {
     b.unit = u; b.group = ++s_groups;
     b.look = (u8)look; b.team = (u8)team;
     b.pack = (u8)buddy_pack_of(ours ? player_of(its_team) : -1);
-    b.mood = m.mood == rest_of(look) && blinks((u - units()) / UNIT_SIZE, now) ? shut(m.mood) : m.mood;
+    b.mood = m.mood == rest_of(look) && blinks(UNITS.place_of(u), now) ? shut(m.mood) : m.mood;
     b.frozen = frozen || killed_cold;
     b.holds = mem_read32(u + 188) || carries;
     b.asleep = m.mood == F_SLEEP;
@@ -215,12 +213,12 @@ void hd_buddy_unit(u32 u) {
     b.heal = m.healed > now && !dying ? 1 - (float)(m.healed - now) / RELIEF : 0;
     for (int i = 0; i < 3; i++) b.lean[i] = m.lean[i];
     static const bool tell = getenv("TB_HD_DUMP") != nullptr;
-    if (tell && (fresh || m.since == now)) plog("buddy %d kind %u team %u mood %d at %llu health %d/%d idle %d speed %.1f\n", (int)((u - units()) / UNIT_SIZE), kind, team, m.mood, (unsigned long long)now, health, full, (int)(now - m.busy), m.speed);
+    if (tell && (fresh || m.since == now)) plog("buddy %d kind %u team %u mood %d at %llu health %d/%d idle %d speed %.1f\n", (int)UNITS.place_of(u), kind, team, m.mood, (unsigned long long)now, health, full, (int)(now - m.busy), m.speed);
 }
 
 u32 hd_buddy_ridden() { return s_ridden; }
 
-bool hd_buddy_in_battle(u32 u) { return u >= units() && (u - units()) / UNIT_SIZE < 64; }
+bool hd_buddy_in_battle(u32 u) { return UNITS.holds(u); }
 
 u32 hd_buddy_look(const std::string& name) {
     static const char* const NAMES[KIND_PICS] = {"trooper", "", "commando", "ninja", "medic", "stealth", "super", "cyborg", "eskimo", "legionnaire", "farmer", "shepherd", "yeti", "lifeguard", "tarzan", "hiker", "hostage", "scientist", "alien"};
@@ -240,7 +238,7 @@ const u8 (&hd_buddy_team(int colour))[2][3] { return TEAMS[colour]; }
 
 int hd_buddy_group() {
     const u32 u = s_unit.unit;
-    if (u >= units() && (u - units()) / UNIT_SIZE < 64) // in a vehicle or at a turret, which has its address on one of its seats
+    if (UNITS.holds(u)) // in a vehicle or at a turret, which has its address on one of its seats
         if (const u32 in = unit::vehicle(u); hd_in_ram(in)) for (u32 k = 436; k <= 452; k += 4) if (((mem_read32((in | 0x80000000u) + k) ^ u) & 0x1FFFFFFF) == 0) return 0;
     return u ? s_unit.group : 0;
 }

@@ -119,7 +119,9 @@ void add_to_group(u32 group, u32 unit) {
 } // namespace
 
 u32 figure_places() {
-    if (!more_lists() && !units_moved()) return 44;
+    constexpr s32 TEAMS_AND_MEMBERS_BY_GAME = 4;
+    const bool more_buddies = g_six || g_team_max > TEAMS_AND_MEMBERS_BY_GAME;
+    if (!more_lists() && !more_buddies) return 44;
     clear(FIGURES.here, FIGURES.places * FIGURES.size);
     return FIGURES.places;
 }
