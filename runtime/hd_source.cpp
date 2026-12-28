@@ -45,7 +45,7 @@ u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 
 struct Square { s16 tile; u8 order, age; int view; };
 int s_views; // views drawn so far
-std::map<int, HdView> s_rims;            // their cameras, by view
+std::map<int, HdView> s_cameras;         // the last views' cameras, and what lies beyond the rim there, by view
 std::map<int, std::vector<HdStanding>> s_standing; // the level's own models in place of objects, by view
 std::unordered_set<int> s_replaced;     // those objects, by their number: what the game draws of them is left out
 struct Far { u32 lo, hi; int view, age; bool strip, rim; };
@@ -198,100 +198,19 @@ void hold_models(const std::vector<Entry>& order, const std::unordered_map<int, 
     for (const Wait& w : waits) if (w.at) s_holds.push_back({w.first, w.last, w.at, w.box, w.obj});
 }
 
-// The camera of every view. Between the map and the screen lies one linear map: least squares over the corners seen
-// (each known as finely as RTPS / RTPT worked it out, PGXP by address), then again without any that does not fit; every
-// corner of the ground is placed by it, also those not seen or not known.
-std::vector<HdCamera> s_cameras(8);
-double height(int x, int z) { return (s16)mem_read16(mem_read32(VERTICES) + (u32)(z * (hd_side() + 1) + x) * 8) / 64.0; }
-struct Known { double at[4], to[3]; };
-bool solve(const std::vector<Known>& k, const HdCamera* near_to, double off, bool level, HdCamera& cam) {
-    double m[4][7] = {};
-    size_t used = 0;
-    for (const Known& p : k) {
-        if (near_to) {
-            double v[3];
-            for (int r = 0; r < 3; r++) v[r] = near_to->m[r][0] * p.at[0] + near_to->m[r][1] * p.at[1] + near_to->m[r][2] * p.at[2] + near_to->m[r][3];
-            if (v[2] <= 0 || std::fabs(v[2] - p.to[2]) > 0.01 * p.to[2] * off || std::hypot(v[0] / v[2] - p.to[0] / p.to[2], v[1] / v[2] - p.to[1] / p.to[2]) > off) continue;
-        }
-        used++;
-        for (int i = 0; i < 4; i++) {
-            for (int j = 0; j < 4; j++) m[i][j] += p.at[i] * p.at[j];
-            for (int j = 0; j < 3; j++) m[i][4 + j] += p.at[i] * p.to[j];
-        }
-    }
-    if (used < 8) return false;
-    if (level) { for (int i = 0; i < 4; i++) m[1][i] = m[i][1] = 0; m[1][1] = 1; m[1][4] = m[1][5] = m[1][6] = 0; } // all at one height: up is not known, nor needed
-    for (int i = 0; i < 4; i++) {
-        int best = i;
-        for (int r = i + 1; r < 4; r++) if (std::fabs(m[r][i]) > std::fabs(m[best][i])) best = r;
-        std::swap(m[i], m[best]);
-        if (std::fabs(m[i][i]) < 1e-3) return false;
-        const double p = m[i][i];
-        for (double& v : m[i]) v /= p;
-        for (int r = 0; r < 4; r++) if (r != i) { const double q = m[r][i]; for (int c = 0; c < 7; c++) m[r][c] -= q * m[i][c]; }
-    }
-    for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) cam.m[r][c] = m[c][4 + r];
-    return true;
-}
-
-void find_cameras(const std::map<int, std::vector<u32>>& seen) {
-    size_t view = 0;
-    for (const auto& s : seen) {
-        if (view >= s_cameras.size()) break;
-        double mid[2] = {}; // positions from the middle of what is seen: the sums keep their precision
-        for (u32 addr : s.second) { mid[0] += s_list[addr].tile % hd_side(); mid[1] += s_list[addr].tile / hd_side(); }
-        for (double& v : mid) v = std::floor(v / (double)s.second.size());
-        std::vector<Known> known;
-        std::unordered_set<int> corners;
-        bool level = true;
-        double first_high = 0;
-        for (u32 addr : s.second) {
-            const HdPacket& h = s_list[addr];
-            const u32 cmd = mem_read32(0x80000000u | (addr + 4)) >> 24;
-            if ((cmd & 0xE0) != 0x20) continue;
-            const u32 per = 1 + ((cmd >> 4) & 1) + ((cmd >> 2) & 1), n = cmd & 8 ? 4 : 3;
-            for (u32 k = 0; k < n; k++) {
-                const u32 xy = mem_read32(0x80000000u | (addr + 8 + k * per * 4)), key = (xy & 0x7FF) | ((xy >> 16) & 0x7FF) << 11;
-                const PgxpFine* f = pgxp_at(addr + 8 + k * per * 4, xy);
-                if (!f) continue;
-                const PgxpFine& p = *f;
-                const int c = k_hd_corners[h.order][k], x = h.tile % hd_side() + (c & 1), z = h.tile / hd_side() + (c >> 1);
-                if (!corners.insert(z * (hd_side() + 1) + x).second) continue;
-                const double y = height(x, z);
-                if (known.empty()) first_high = y; else level &= y == first_high;
-                known.push_back({{x - mid[0], y, z - mid[1], 1},
-                                 {((double)((s32)(xy << 21) >> 21) + p.dx) * p.w, ((double)((s32)(xy << 5) >> 21) + p.dy) * p.w, p.w}});
-            }
-        }
-        HdCamera a, b, cam;
-        cam.known = solve(known, nullptr, 0, level, a) && solve(known, &a, 8, level, b) && solve(known, &b, 1, level, a) && solve(known, &a, 0.1, level, cam);
-        cam.x = mid[0]; cam.z = mid[1];
-        s_cameras[view] = cam;
-        if (cam.known) for (u32 addr : s.second) s_list[addr].cam = &s_cameras[view];
-        static const bool measure = getenv("TB_HD_MEASURE") != nullptr;
-        if (measure) {
-            std::vector<double> off;
-            if (cam.known) for (const Known& p : known) {
-                double v[3];
-                for (int r = 0; r < 3; r++) v[r] = cam.m[r][0] * p.at[0] + cam.m[r][1] * p.at[1] + cam.m[r][2] * p.at[2] + cam.m[r][3];
-                if (v[2] > 0) off.push_back(std::hypot(v[0] / v[2] - p.to[0] / p.to[2], v[1] / v[2] - p.to[1] / p.to[2]));
-            }
-            std::sort(off.begin(), off.end());
-            const size_t n = off.size();
-            plog("cam view %d corners %d known %d fits %d off p50 %.3f p90 %.3f p99 %.3f max %.3f\n", (int)view, (int)corners.size(), (int)known.size(), (int)cam.known,
-                 n ? off[n / 2] : 0, n ? off[n * 9 / 10] : 0, n ? off[n * 99 / 100] : 0, n ? off[n - 1] : 0);
-        }
-        view++;
-    }
-}
+double height(int x, int z) { return (s16)mem_read16(mem_read32(VERTICES) + (u32)(z * (hd_side() + 1) + x) * 8); } // of a corner of the ground, up is negative
 
 } // namespace
 
 bool hd_src_place(const HdPacket& h, int k, double (&at)[3]) {
+    constexpr int SQUARE = 512;
     if (!h.cam) return false;
     const int c = k_hd_corners[h.order][k], x = h.tile % hd_side() + (c & 1), z = h.tile / hd_side() + (c >> 1);
-    const double p[4] = {x - h.cam->x, height(x, z), z - h.cam->z, 1};
-    for (int r = 0; r < 3; r++) at[r] = h.cam->m[r][0] * p[0] + h.cam->m[r][1] * p[1] + h.cam->m[r][2] * p[2] + h.cam->m[r][3];
+    const double corner[4] = {(double)(x - hd_mid()) * SQUARE, height(x, z), (double)(z - hd_mid()) * SQUARE, 1};
+    for (int row = 0; row < 3; row++) {
+        at[row] = 0;
+        for (int column = 0; column < 4; column++) at[row] += h.cam->m[row][column] * corner[column];
+    }
     if (at[2] <= 0) return false;
     at[0] /= at[2]; at[1] /= at[2];
     return true;
@@ -335,6 +254,30 @@ static void forget_old() {
     u = {at, at};
 }
 
+// The game's camera for the view: the matrix its routines load next (scratchpad), the screen's middle and distance in the
+// GTE. As rtp() of gte.cpp computes with it, before anything is rounded.
+static HdView& read_camera() {
+    const u32 at = 0x1F800384u;
+    double rot[3][4];
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) rot[r][c] = (s16)mem_read16(at + (u32)(r * 3 + c) * 2) / 4096.0;
+        rot[r][3] = pgxp_word(at + 20 + (u32)r * 4);
+    }
+    const double h = gte_read_ctrl(26) & 0xFFFF, mid[2] = {(s32)gte_read_ctrl(24) / 65536.0, (s32)gte_read_ctrl(25) / 65536.0};
+    const double wide = g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.0 : 1;
+    while (s_cameras.size() > 16) s_cameras.erase(s_cameras.begin());
+    HdView& v = s_cameras[s_views];
+    for (int k = 0; k < 2; k++) v.middle[k] = mid[k];
+    v.reach = h;
+    v.wide = wide;
+    for (int c = 0; c < 4; c++) {
+        v.m[0][c] = (rot[0][c] * h * wide + rot[2][c] * mid[0]) / 4096;
+        v.m[1][c] = (rot[1][c] * h + rot[2][c] * mid[1]) / 4096;
+        v.m[2][c] = rot[2][c] / 4096;
+    }
+    return v;
+}
+
 static bool s_park_now;
 bool hd_src_park_now() { return s_park_now; }
 void hd_src_view() {
@@ -343,6 +286,7 @@ void hd_src_view() {
     if (s_view) forget_old();
     hd_fx_view(true);
     s_views++;
+    if (s_view) read_camera();
     s_obj = s_depth = 0;
     hd_buddy_unit(0);
     if (s_view) hd_left_view_begins();
@@ -551,33 +495,12 @@ void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routin
     hd_left_mesh(c->r[4], s_obj_at);
     if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos(), s_obj_at); }
 
-// The game's camera for the view: the matrix its routines load next (scratchpad), the screen's middle and distance in the
-// GTE. As rtp() of gte.cpp computes with it, before anything is rounded.
-static HdView& read_camera() {
-    const u32 at = 0x1F800384u;
-    double rot[3][4];
-    for (int r = 0; r < 3; r++) {
-        for (int c = 0; c < 3; c++) rot[r][c] = (s16)mem_read16(at + (u32)(r * 3 + c) * 2) / 4096.0;
-        rot[r][3] = pgxp_word(at + 20 + (u32)r * 4);
-    }
-    const double h = gte_read_ctrl(26) & 0xFFFF, mid[2] = {(s32)gte_read_ctrl(24) / 65536.0, (s32)gte_read_ctrl(25) / 65536.0};
-    const double wide = g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.0 : 1;
-    while (s_rims.size() > 16) s_rims.erase(s_rims.begin());
-    HdView& v = s_rims[s_views];
-    for (int k = 0; k < 2; k++) v.middle[k] = mid[k];
-    v.reach = h;
-    v.wide = wide;
-    for (int c = 0; c < 4; c++) {
-        v.m[0][c] = (rot[0][c] * h * wide + rot[2][c] * mid[0]) / 4096;
-        v.m[1][c] = (rot[1][c] * h + rot[2][c] * mid[1]) / 4096;
-        v.m[2][c] = rot[2][c] / 4096;
-    }
-    return v;
-}
 void hd_src_rim() {
     if (!s_view || !hd_back_on()) return;
     hd_back_map();
-    read_camera().own = hd_back_own();
+    HdView& view = s_cameras[s_views];
+    view.backdrop = true;
+    view.own = hd_back_own();
 }
 
 // Where a unit or a shot hits the map's rim the game draws rings on the plane of that side, taking colour away from what is
@@ -593,11 +516,12 @@ static void far_begins() {
 void hd_src_sky() { // the game's sky of shaded cells: on a map that keeps it, its colours are noted and the port draws them
     if (s_park) { // the story map has nothing else behind it
         if (!s_view) return;
-        read_camera().islands = true;
+        HdView& view = read_camera();
+        view.backdrop = view.islands = true;
         s_far_open = prim_pos();
         return;
     }
-    if (auto v = s_rims.find(s_views); s_view && hd_back_on() && hd_back_own() && v != s_rims.end()) {
+    if (auto v = s_cameras.find(s_views); s_view && hd_back_on() && hd_back_own() && v != s_cameras.end() && v->second.backdrop) {
         const u32 at = 0x1F80037Cu, colours = ra(0x800C00E8u);
         for (u32 k = 0; k < 2; k++) v->second.cell[k] = ((s16)mem_read16(at + 120 + k * 2) + 6) / 8;
         for (u32 k = 0; k < 81; k++) v->second.sky[k] = mem_read32(colours + k * 4);
@@ -656,13 +580,16 @@ void hd_src_list(u32 addr) {
     u32 hill = 0; // the last one of the hill in the middle of the story map's island
     std::unordered_map<int, u32> tiles; // the packet of a square, by view
     std::unordered_map<u32, size_t> effects; // where in `order` an effect's packets lie
-    std::map<int, std::vector<u32>> seen; // the ground's packets by view
     std::sort(s_far.begin(), s_far.end(), [](const Far& a, const Far& b) { return a.lo < b.lo; });
     std::unordered_map<int, u32> strips; // a view's last packet of the strip under the rim: the nearest
     std::unordered_set<int> begun; // views whose backdrop has its place
+    const auto camera_of = [](int view) -> const HdView* { // of the ground, placed by it as finely as the models are
+        const auto camera = s_cameras.find(view);
+        return g_pgxp && camera != s_cameras.end() ? &camera->second : nullptr;
+    };
     auto begins = [&](int view, u32 at) {
-        auto r = s_rims.find(view);
-        if (r == s_rims.end() || !begun.insert(view).second) return;
+        auto r = s_cameras.find(view);
+        if (r == s_cameras.end() || !r->second.backdrop || !begun.insert(view).second) return;
         HdView& back = s_backs[at] = r->second;
         if (const auto s = s_standing.find(view); s != s_standing.end()) back.standing = s->second;
     };
@@ -672,7 +599,7 @@ void hd_src_list(u32 addr) {
             auto g = s_built.find(addr);
             if (g != s_built.end()) {
                 begins(g->second.view, addr);
-                if (ground) { HdPacket& h = s_list[addr]; h = {g->second.tile, g->second.order, 0}; h.pad = !hd_ground_has(g->second.tile); seen[g->second.view].push_back(addr); }
+                if (ground) { HdPacket& h = s_list[addr]; h = {g->second.tile, g->second.order, 0}; h.pad = !hd_ground_has(g->second.tile); h.cam = camera_of(g->second.view); }
                 tiles[g->second.view * 16384 + g->second.tile] = addr;
                 s_built.erase(g);
                 order.push_back({addr, 0});
@@ -811,7 +738,6 @@ void hd_src_list(u32 addr) {
             hd_ground_tree(t->second.x, t->second.z, t->second.size);
             t = t->second.size > 0 ? std::next(t) : s_trees.erase(t);
         }
-    if (g_pgxp && ground) find_cameras(seen);
     std::unordered_map<int, size_t> in;
     hd_fx_inside([&](u32 at, int obj) { size_t& i = in[obj]; i = std::max(i, effects[at]); });
     if (hd_ink() > 0) hold_models(order, in);
@@ -839,7 +765,7 @@ void hd_src_list(u32 addr) {
     }
     s_backs.swap(backs);
     for (const auto& r : strips)
-        if (const auto v = s_rims.find(r.first); v != s_rims.end() && !s_backs.count(r.second)) { HdView& b = s_backs[r.second] = v->second; b.strip = true; }
+        if (const auto v = s_cameras.find(r.first); v != s_cameras.end() && v->second.backdrop && !s_backs.count(r.second)) { HdView& b = s_backs[r.second] = v->second; b.strip = true; }
     auto of_model = [&](int obj) { auto m = s_models.find(obj); return m == s_models.end() || m->second.empty() ? std::pair<u32, u32>{0, 0} : std::pair<u32, u32>{m->second.front(), m->second.back()}; };
     hd_fx_sent(of_model, [&](int view, int tile) { auto q = tiles.find(view * 16384 + tile); return q == tiles.end() ? 0u : q->second; },
         [&](u32 at, const int (&b)[4]) { // a model held for later than that, and in the way

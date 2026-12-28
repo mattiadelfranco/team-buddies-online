@@ -8,14 +8,11 @@
 #include "teams.h"
 #include <algorithm>
 #include <cassert>
-#include <string>
 
 namespace {
 
 const u32 GHOSTS = ra(0x8004AA6Cu);                  // not 0: who has died comes back as a ghost
 const u32 OPTIONS = ra(0x8004A9C4u);                 // namespace options
-const u32 TEXTS = ra(0x80046B14u);                   // -> the game's texts, each by where its address stands
-constexpr u32 TEAM_AND_LINE_END = 504;               // of them: a team's name without its number
 constexpr u32 TEAMS_IN_RECORD = 4;                   // of the others each has its own record alone (six.cpp)
 constexpr s16 NONE = -1;                             // of a limit: there is none
 
@@ -51,16 +48,6 @@ u8 pad_of(u32 number, BattleTeam::By by) {
     return (u8)(pads_multitap() ? number : number * PLACES_A_PORT);
 }
 
-void write_name(u32 team) {
-    constexpr u32 LONGEST = options::NAME_BYTES - 1;
-    std::string name;
-    for (u32 text = mem_read32(mem_read32(TEXTS) + TEAM_AND_LINE_END); mem_read8(text); text++) name += (char)mem_read8(text);
-    name += ' ';
-    name += (char)('1' + team);
-    name.resize(LONGEST);
-    for (u32 i = 0; i <= LONGEST; i++) mem_write8(options::team_names.at(OPTIONS, team) + i, i < LONGEST ? (u8)name[i] : 0);
-}
-
 void write_teams(const BattleRequest& battle) {
     constexpr u16 COLOUR_OF_NO_TEAM = 3;
     const u16 players = how_many(battle, BattleTeam::PLAYER), computers = how_many(battle, BattleTeam::COMPUTER);
@@ -78,7 +65,6 @@ void write_teams(const BattleRequest& battle) {
         view::pad.set(view_at(i), pad);
         options::team_colours.set(OPTIONS, i, team.colour);
         options::team_stars.set(OPTIONS, i, (u8)team.stars);
-        write_name(i);
     }
 }
 
