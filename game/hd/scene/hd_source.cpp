@@ -57,7 +57,7 @@ struct View {
 };
 int s_views; // views drawn so far
 std::map<int, View> s_last_views;        // by number
-std::unordered_set<u32> s_drawn_by_port; // the things of this view that the port draws from the scene (scene_things.h), by where they lie
+std::unordered_map<u32, scene::PortDraws> s_port_draws; // what the port draws from the scene of the things of this view (scene_things.h), by where they lie
 std::unordered_set<int> s_replaced;     // the same by their number, of the last views: what the game draws of them is left out
 enum FarKind { FAR_BACKDROP, FAR_KEPT, FAR_STRIP, FAR_GROUND };
 struct Far { u32 lo, hi; int view, age; FarKind kind; };
@@ -303,9 +303,8 @@ static void note_battle_view(u32 part_of_screen, u32 view) {
     const auto things = std::make_shared<scene::Drawing>(scene.camera);
     scene::add_things(scene, *things);
     noted.seen.things = things;
-    s_drawn_by_port.clear();
-    for (const scene::Thing& one : scene.things)
-        if (scene::port_draws(one)) s_drawn_by_port.insert(one.at & RAM_MASK);
+    s_port_draws.clear();
+    for (const scene::Thing& one : scene.things) s_port_draws[one.at & RAM_MASK] = scene::port_draws(one);
 }
 
 static bool s_park_now;
@@ -452,6 +451,7 @@ void hd_src_object(u32 object) {
     scene_check_object(object);
     s_depth = 0;
     s_obj_at = object;
+    hd_fx_thing_ends();
     s_obj = object ? s_next_obj = s_next_obj % 0x7FFF + 1 : 0;
     if (object) hd_fx_object(object, s_obj);
     // an object of the scenery has its own address at +116; its kind is at +184: 0 a tree, 1 a tower, 16 a flag's pole
@@ -459,15 +459,20 @@ void hd_src_object(u32 object) {
     hd_buddy_unit(object);
     s_vehicle = s_obj && mem_read32(object + 120) == 3 && mem_read32(object + 184) == 100;
     note_paint(object);
-    if (s_drawn_by_port.count(object & RAM_MASK)) s_replaced.insert(s_obj); else s_replaced.erase(s_obj);
+    const auto by_port = s_port_draws.find(object & RAM_MASK);
+    const scene::PortDraws drawn = by_port == s_port_draws.end() ? scene::PortDraws::NOTHING : by_port->second;
+    if (drawn == scene::PortDraws::ITS_MODEL) s_replaced.insert(s_obj); else s_replaced.erase(s_obj);
     if (const float size = s_obj ? shade_of(object) : 0; size > 0) s_trees[object] = tree_of(object, size);
     else if (object) { auto t = s_trees.find(object); if (t != s_trees.end()) t->second.size = 0; }
+    if (drawn == scene::PortDraws::ALL_OF_IT) {
+        s_obj = 0;
+        hd_fx_leave_out_thing();
+    }
 }
 
-void hd_src_objects_end(CPU*) { scene_check_object(0); }
+void hd_src_objects_end(CPU*) { hd_fx_thing_ends(); scene_check_object(0); }
 
 void hd_src_part() {
-    hd_fx_item_part();
     if (!s_view || !s_obj) return;
     if (!s_depth++) s_open = prim_pos();
 }
