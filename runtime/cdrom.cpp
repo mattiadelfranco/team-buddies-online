@@ -1022,6 +1022,7 @@ static std::vector<u8> pack_bytes(const std::string& path) {
 }
 
 static void cd_packs() {
+    if (g_story_only) return; // battles alone play them
     const std::string dir = maps_dir();
     std::vector<std::string> files = tbmap::list(dir);
     if (files.empty()) return;

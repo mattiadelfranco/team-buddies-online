@@ -103,6 +103,7 @@ for f in "$ROOT"/hd/*; do case "$f" in *.md) ;; *) cp "$f" "$OUT/hd/" ;; esac; d
 echo "=== done: $OUT/$GAME"
 fi
 
+if [ -n "${SDL3_DIR:-}" ]; then cp -L "$SDL3_DIR/lib/libSDL3.so.0" "$OUT/"; fi
 [ "$MODE" != engine ] || exit 0
 echo "=== building launcher"
 # the shared launcher code (launcher/*.cpp but the Windows parts) with the SDL3 window and the software renderer
@@ -122,5 +123,4 @@ for p in $PIDS; do wait "$p" || FAILED=1; done
 [ "$FAILED" = 0 ] || exit 1
 $CXX -o "$OUT/TeamBuddiesLauncher" "$OUT/launcher/"*.o ${SDL3_DIR:+"-L$SDL3_DIR/lib"} ${SDL3_DIR:+-lSDL3} $SDL_LIBS \
     -Wl,-rpath,'$ORIGIN' -static-libstdc++ -static-libgcc -lpthread -ldl
-if [ -n "${SDL3_DIR:-}" ]; then cp -L "$SDL3_DIR/lib/libSDL3.so.0" "$OUT/"; fi
 echo "=== done: $OUT/TeamBuddiesLauncher"

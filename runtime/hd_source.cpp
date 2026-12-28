@@ -295,9 +295,9 @@ bool hd_src_place(const HdPacket& h, int k, double (&at)[3]) {
 // package with a folder they do not know.
 std::string hd_file(const char* name) {
     if (const char* dir = getenv("TB_HD"); dir && *dir) return std::string(dir) + PATH_SEP + name;
-    const std::string own = g_base_dir + PATH_SEP + "hd" + PATH_SEP + name;
+    const std::string own = g_program_dir + PATH_SEP + "hd" + PATH_SEP + name;
     if (FILE* f = fopen(own.c_str(), "rb")) { fclose(f); return own; }
-    return g_base_dir + PATH_SEP + "maker" + PATH_SEP + name;
+    return g_program_dir + PATH_SEP + "maker" + PATH_SEP + name;
 }
 
 // The setting hd_graphics, with the hardware renderer, which alone draws it. A map that is not square keeps the

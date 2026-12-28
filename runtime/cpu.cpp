@@ -114,7 +114,7 @@ static void note_miss(u32 pc) {
         }
     }
     plog("interpreter: entering %08X (%s)\n", pc, id);
-    FILE* f = fopen((g_base_dir + "misses.txt").c_str(), "a");
+    FILE* f = fopen((g_program_dir + "misses.txt").c_str(), "a");
     if (f) { fprintf(f, "%s %08X\n", id, pc); fclose(f); }
 }
 
