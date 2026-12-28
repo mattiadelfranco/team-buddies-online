@@ -130,7 +130,6 @@ inline constexpr Field<u16> list_place{74};       // its place in the game's lis
 inline constexpr Field<u32> body_flags{80};       // how it stands and moves:
 inline constexpr u32 IN_AIR = 0x01, JUMPED = 0x04;
 inline constexpr u32 SHOWN = 0x10;                // it is drawn
-inline constexpr u32 UNKNOWN_08 = 0x08;           // every new weapon has it
 inline constexpr u32 ON_FOOT = 0x20;              // not in a vehicle
 inline constexpr u32 ON_THING = 0x40;             // on a crate or a vehicle
 inline constexpr u32 MOVED = 0x80;                // its last step took it somewhere
@@ -547,7 +546,7 @@ inline constexpr Field<u16> between_shots{10};    // steps
 inline constexpr Field<u16> between_bursts{12};
 inline constexpr Field<u16> burst{16};            // shots in a burst
 inline constexpr Field<u16> ammo_a_shot{18};
-inline constexpr Field<u16> ammo{20};             // what it comes with (start_ammo)
+inline constexpr Field<u16> ammunition{20};       // what it comes with, and what one more brings to who has one already
 inline constexpr Field<u16> shot_speed{22};       // how fast its shots leave
 inline constexpr Field<u32> tilt{24};             // the angle they leave at, up from where it looks
 inline constexpr Field<u32> shot{28};             // -> the type of its shots (shot_type)

@@ -73,7 +73,7 @@ void weapon_that_becomes(RoutineCase& test) {
     const u32 type = weapon::type(other);
     if (test.chance(50)) test.set16(weapon::number.at(type), test.pick({37u, 40u, 86u, 87u, 85u, 82u}));
     if (test.chance(20)) test.set32(weapon::model.at(one), 0);
-    test.set16(weapon_type::ammo.at(type), test.random(300));
+    test.set16(weapon_type::ammunition.at(type), test.random(300));
     test.argument(1, test.chance(90) ? type : 0);
     test.argument(2, test.random(2));
 }

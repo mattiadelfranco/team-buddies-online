@@ -115,9 +115,9 @@ u32 become(CPU* c) {
 
     const u32 owner = weapon::owner(the_weapon);
     if (kind_of_thing(c, owner) != KIND_VEHICLE) call_game(c, ROUTINE_FIND_PALMS, the_weapon);
-    weapon::rounds.set(the_weapon, weapon_type::ammo(type));
+    weapon::rounds.set(the_weapon, weapon_type::ammunition(type));
     if (!owner) return 1;
-    if (!without_ammo) call_game(c, ROUTINE_GIVE_AMMO, owner, weapon_type::ammo(type));
+    if (!without_ammo) call_game(c, ROUTINE_GIVE_AMMO, owner, weapon_type::ammunition(type));
     weapon::rounds.set(the_weapon, 0);
     return 1;
 }
