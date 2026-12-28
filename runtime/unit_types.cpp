@@ -64,7 +64,7 @@ void set_struggle(u32 type, u32 row) {
 }
 
 void set_picture(u32 type, u32 row) {
-    unit_type::half_176.set(type, unit_row::half_176(row));
+    unit_type::alike.set(type, unit_row::alike(row));
     unit_type::model.set(type, (s16)unit_row::model(row));
     unit_type::body_shape.set(type, body::NONE);
 }
