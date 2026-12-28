@@ -99,7 +99,10 @@ void a_ball_in_play(RoutineCase& test) {
     test.set32(crate::flags.at(ball), crate::BALL | (test.chance(70) ? crate::LIT : 0) | (test.chance(20) ? crate::PARACHUTE : 0));
     test.set32(crate::state.at(ball), test.pick({0u, 0u, crate::LOOSE, crate::LOOSE}));
     test.set32(special_crate::steps_left.at(ball), test.chance(25) ? 1 : 1 + test.random(75));
-    test.set32(special_crate::team.at(ball), test.chance(25) ? 0 : team_at(test.random(teams_in_battle())));
+    constexpr u32 COLOURS = 8;
+    const u32 its_team = team_at(test.random(teams_in_battle()));
+    test.set32(team::colour.at(its_team), test.random(COLOURS));   // a mission's teams have their number's
+    test.set32(special_crate::team.at(ball), test.chance(25) ? 0 : its_team);
     if (test.chance(30)) test.set32(special_crate::last_goal.at(ball), 0);
     if (test.chance(20)) test.set16(MAP, SCRIPTED_MAP);
     if (test.chance(40)) put_in_a_goal(test, ball);

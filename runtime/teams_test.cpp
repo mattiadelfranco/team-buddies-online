@@ -84,6 +84,20 @@ void team_and_number(RoutineCase& test) {
     test.argument(1, test.random(8) + (test.chance(20) ? 0x10000 : 0));
 }
 
+void who_is_made(RoutineCase& test) {
+    test.argument(0, test.random(2));
+    test.argument(1, test.chance(80) ? 0xFFFF : 0);
+}
+
+// A unit that is told to be of a team; the round its type goes may be any, or none
+void unit_and_team_number(RoutineCase& test) {
+    const u32 one = any_buddy(test), number = place_of_team(any_team(test));
+    if (game_list::full(team::members.at(team_at(number)))) test.skip();
+    test.argument(0, one);
+    test.argument(1, number + (test.chance(20) ? 0x10000 : 0));
+    set(test, unit_type::route_and_next, unit::type(one), test.random(4));
+}
+
 void team_and_pad_number(RoutineCase& test) {
     test.argument(0, any_team(test));
     test.argument(1, test.random(PAD_COUNT));
@@ -530,6 +544,8 @@ void result_to_keep(RoutineCase& test) {
 
 const RoutineTests tests(OURS_TEAMS, {
     {"team_make", ra(0x80078BB8u), ANSWERS, team_alone},
+    {"team_make_all", ra(0x800A722Cu), NO_ANSWER, who_is_made},
+    {"team_give_unit", ra(0x800E31FCu), NO_ANSWER, unit_and_team_number},
     {"team_begin", ra(0x80078A7Cu), NO_ANSWER, team_and_number},
     {"team_take_pad", ra(0x80078AF8u), NO_ANSWER, team_and_pad_number},
     {"team_set_pad", ra(0x80078B4Cu), NO_ANSWER, team_and_pad},

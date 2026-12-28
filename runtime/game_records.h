@@ -616,7 +616,8 @@ inline constexpr Field<u16> struggle_presses{94}; // and one of this type is fre
 inline constexpr Field<u16> half_96{96};
 inline constexpr Field<u16> placed{98};             // how many units of it the level has placed,
 inline constexpr u32 PLACED_AT = 100, MOST_PLACED = 8;  // and where: a position each
-inline constexpr Field<u16> half_164{164};
+inline constexpr Field<u8> route{164};             // the number of the round its units go, 0 none; the byte after it is only cleared
+inline constexpr Field<u16> route_and_next{164};
 inline constexpr Fields<u16> groups{166, 4};       // the numbers of the groups that have units of it,
 inline constexpr Field<u16> group_count{174};      // and how many groups that are
 inline constexpr Field<s16> half_176{176};         // the toys with this number have the icon of the toy that gives this unit, -1 none

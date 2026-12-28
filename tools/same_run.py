@@ -43,17 +43,20 @@ MAGIC = b"TBBENCH1"
 # The seed of the random numbers lies among the libraries' words and is the rules': it is compared.
 # 80043D04 is where a routine of SYS keeps a stack pointer: a routine of ours has no frame on the game's stack, so the
 # ones it calls stand higher on it than under the game's own.
+# 8000D000-80010000 is the stack of the interrupts (runtime/machine_memory.cpp): what they left there, no one reads.
 # 800BD8D4 is the vblank at which the music of a battle began again.
 RANDOM_SEED = 0x80013EE0
-SKIP = [(0x80010000, RANDOM_SEED), (RANDOM_SEED + 4, 0x80038F80), (0x80043D04, 0x80043D08), (0x80043D0C, 0x80043D10),
+SKIP = [(0x8000D000, RANDOM_SEED), (RANDOM_SEED + 4, 0x80038F80), (0x80043D04, 0x80043D08), (0x80043D0C, 0x80043D10),
         (0x80048A4C, 0x80048A54), (0x80048A80, 0x80048A84), (0x80049050, 0x80049084), (0x80049190, 0x80049194),
         (0x8004D950, 0x8004D954), (0x800BD8D4, 0x800BD8D8)]
 # --no-drawing: the lists of what to draw and the packets in them (the second place is theirs with the extended limits),
-# where the next packet goes, and in the record of each of the four views what its panels remember of the last picture
-VIEWS, VIEW_SIZE, PANELS_BEGIN, PANELS_END = 0x800BCC58, 316, 28, 304
+# where the next packet goes, and in the record of each view what its panels remember of the last picture: the game's four
+# views, and the six of a battle of more teams, elsewhere (runtime/teams.h, view_at)
+VIEWS, VIEWS_OF_SIX, VIEW_SIZE, PANELS_BEGIN, PANELS_END = 0x800BCC58, 0x8000A400, 316, 28, 304
 DRAWING = [(0x80049050, 0x80049200), (0x8004D900, 0x8004FA00), (0x800514B4, 0x800514BC), (0x80051940, 0x80051960),
            (0x8011A7E4, 0x80161964), (0x8021A7E4, 0x80261964)]
-DRAWING += [(VIEWS + view * VIEW_SIZE + PANELS_BEGIN, VIEWS + view * VIEW_SIZE + PANELS_END) for view in range(4)]
+for first, count in ((VIEWS, 4), (VIEWS_OF_SIX, 6)):
+    DRAWING += [(view + PANELS_BEGIN, view + PANELS_END) for view in range(first, first + count * VIEW_SIZE, VIEW_SIZE)]
 DEAD_STACK = 0x10000  # runtime/bench.cpp: so much under the stack pointer is no one's
 INI = ["renderer = software", "resolution_scale = 1", "anti_aliasing = off", "aspect = 4:3", "hd_graphics = false",
        "language = english", "window_width = 640", "window_height = 480", "frame_rate = original"]
