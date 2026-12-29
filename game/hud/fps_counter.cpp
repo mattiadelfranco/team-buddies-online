@@ -98,7 +98,7 @@ const FpsOverlay* fps_overlay(int window_w, int window_h) {
     if (!g_settings.show_fps || window_h <= 0) return nullptr;
     static Chip chip;
     char b[96];
-    const char* backend = g_settings.renderer == 0 ? "SOFTWARE" : present_backend();
+    const char* backend = present_backend();
     int n;
     if (s_fps >= 0)
         n = snprintf(b, sizeof b, "%s %dFPS %d.%02dMS", backend, std::min(s_fps, 9999),

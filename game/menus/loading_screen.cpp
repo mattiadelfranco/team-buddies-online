@@ -123,9 +123,9 @@ void follow_the_load() {
 }  // namespace
 
 // ---------------------------------------------------------------- the frames
-void loading_screen_list() {
+void loading_screen_world_drawn() {
     follow_the_load();
-    if (s_stage == READ && hd_src_shows_battle()) s_world_in_list = true;
+    if (s_stage == READ) s_world_in_list = true;
 }
 
 void loading_screen_frame() {

@@ -308,7 +308,13 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 134: collisions and bodies call each other directly: what is left under the stack differs
 // 135: the numbers of the computer's Buddies, the crates, the round of a battle and the models' files come from files made from the
 //     disc (game data 3)
-const u16 PROTO = 135; // 4: the frames of a load take no input (netplay_sync);
+// 136: the game's own drawing of a view does not run (view_drawing.cpp): its packets, and what only they need, are not in the memory;
+//     the ground, the levels and the scenery call each other directly: what is left under the stack differs
+// 137: the teams that win a battle are no longer noted in the memory the games compare, from the fifth on (team_end.cpp); the
+//     splinters of a shaking house without a shape begin at the height that the game has; the numbers of the walker, the boss, the
+//     aeroplane and the mission's turret come from a file made from the disc (game data 4); the effects' routines are functions,
+//     called directly by crates and items: some words under the stack pointer are others
+const u16 PROTO = 137; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -1655,7 +1661,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     const std::vector<u8>& wset_file = set.numbers;
     u64 wset = 0;
     // the players' Buddy packs: each sends its own here, and gets the others' from here
-    BuddyShare looks(settings_hd(g_settings));
+    BuddyShare looks(g_renderer->hd());
     u64 look[MAX_PLAYERS] = {};       // those that are here, for the Lobby
     u32 look_bytes[MAX_PLAYERS] = {};
     // the host's animations that count in the rules
@@ -2122,7 +2128,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     u64 moves = 0;
     s_session_moves.clear();
     // the players' Buddy packs (Lobby.look), only when they can be seen here
-    const bool see = settings_hd(g_settings);
+    const bool see = g_renderer->hd();
     BuddyShare looks(see);
     u64 look[MAX_PLAYERS] = {};
     memset(have, 0, sizeof have);
