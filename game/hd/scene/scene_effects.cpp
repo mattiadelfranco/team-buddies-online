@@ -8,6 +8,7 @@
 #include "game/battle/effects/effects.h"
 #include "game/hd/ground/hd_paint.h"
 #include "game/battle/effects/marks.h"
+#include "game/battle/memory/things.h"
 #include "scene_marks.h"
 #include "scene_named_picture.h"
 #include <algorithm>
@@ -137,12 +138,13 @@ void Effects::add_effect(u32 effect) {
     if (look == SMOKE_1 || look == SMOKE_2) { add_smoke_of(effect); return; }
     if (look == SPARK && kind == effect_types::FLASH.mark) { add_flash(effect); return; }
 
-    const bool is_on_shot = goes_with_thing && kinds_.count(glow::whom(effect)) && kinds_[glow::whom(effect)] == KIND_SHOT;
+    // Asked of the thing itself: a shot that is only a light has no model, and is not among those of the view
+    const bool is_on_shot = goes_with_thing && kind_of(&g_cpu, glow::whom(effect)) == KIND_SHOT;
     const V3 way = is_on_shot ? way_of(glow::whom(effect)) : V3{0, -1, 0};
     const float size = (float)(s16)seen_effect::size(effect);
     const bool is_ball = look == SPIKED_BALL && is_on_shot;   // of a better weapon; as a sign it is that of who runs faster
     if (look == BULLET_PICTURE || is_ball) {
-        constexpr float OF_BULLET = .8f, OF_BALL = .5f;   // of its picture
+        constexpr float OF_BULLET = .8f, OF_BALL = .57f;   // of its picture
         add(effect, place, [&](Shapes& shapes) {
             effect_shapes::add_solid_along(shapes, is_ball ? hd::SPIKED_BULLET : hd::BULLET, place, size * (is_ball ? OF_BALL : OF_BULLET), way);
         });
