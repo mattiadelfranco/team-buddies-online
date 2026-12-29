@@ -38,14 +38,9 @@
 #include "game/battle/buddies/units.h"
 #include "game/battle/camera/view_camera.h"
 #include "game/battle/vehicles/vehicle_routines.h"
-#include <initializer_list>
 #include <iterator>
 
 namespace {
-
-void call_each(CPU* c, std::initializer_list<u32> routines) {
-    for (const u32 routine : routines) call_game(c, routine);
-}
 
 // ---------------------------------------------------------------- the screen
 const u32 MENUS_BAR_IS_SHOWN = ra(0x80043C60u);      // drawn over every picture by the game
@@ -159,15 +154,8 @@ void make_lists(CPU* c) {
 }
 
 // ---------------------------------------------------------------- the pictures every battle has
-const u32 FIND_DIGITS = ra(0x80094DECu), FIND_BUBBLES = ra(0x8007BA00u), FIND_TARGETS = ra(0x8009F6B4u);   // among those pictures
-const u32 FIND_RADAR = ra(0x8008C728u), FIND_DEMO_SIGN = ra(0x8008F7E0u);
-constexpr u32 VIEWS_WITH_RADAR = 2;                  // at most
-constexpr u32 FIRST_GROUND_FILE = 513;
-
 void read_pictures(CPU* c) {
     battle_files::read_pictures(c, options::language(OPTIONS));   // some have words in them
-    call_each(c, {FIND_DIGITS, FIND_BUBBLES, FIND_TARGETS});
-    if (setup::views(MATCH_SETUP) <= VIEWS_WITH_RADAR) call_game(c, FIND_RADAR);
 }
 
 // Until the battle is made ready, which gives them those chosen in the menus
@@ -177,11 +165,9 @@ void first_colours() {
 }
 
 void read_ground(CPU* c) {
-    {
-        const battle_storage::ForAWhile memory;
-        terrain::read_level(c, (s32)(FIRST_GROUND_FILE + setup::map(MATCH_SETUP)));
-    }
-    call_game(c, FIND_DEMO_SIGN);
+    constexpr u32 FIRST_GROUND_FILE = 513;
+    const battle_storage::ForAWhile memory;
+    terrain::read_level(c, (s32)(FIRST_GROUND_FILE + setup::map(MATCH_SETUP)));
 }
 
 // ---------------------------------------------------------------- the level
@@ -211,8 +197,10 @@ void read_minds() {
 }
 
 // ---------------------------------------------------------------- models and effects
-const u32 ROUTINE_FIND_CRATE_PICTURES = ra(0x8009AFB0u); // (how much further on their colours are)
-constexpr u32 FIRST_MAP_OF_OTHER_CRATES = 29, LAST_MAP_OF_OTHER_CRATES = 31, OTHER_CRATE_COLOURS = 3;
+bool has_other_crates(u32 map) {
+    constexpr u32 FIRST = 29, LAST = 31;
+    return map >= FIRST && map <= LAST;
+}
 
 void read_models(CPU* c) {
     sounds::load();
@@ -228,9 +216,7 @@ void read_models(CPU* c) {
     level::make_worn_models();
     loading::go_on(10);
     battle::read_words();
-    const u32 map = setup::map(MATCH_SETUP);
-    const bool others = map >= FIRST_MAP_OF_OTHER_CRATES && map <= LAST_MAP_OF_OTHER_CRATES;
-    call_game(c, ROUTINE_FIND_CRATE_PICTURES, others ? OTHER_CRATE_COLOURS : 0);
+    crates::find_looks(c, has_other_crates(setup::map(MATCH_SETUP)));
 }
 
 // ---------------------------------------------------------------- the teams, the views and the music
