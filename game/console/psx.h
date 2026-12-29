@@ -50,7 +50,7 @@ struct TimingScope { // from here to the end of the block
 #include "shared/tbmap.h"
 
 // ------------------------------------------------------------------ scheduler (CPU-cycle based)
-enum EventId { EV_VBLANK, EV_TIMER0, EV_TIMER1, EV_TIMER2, EV_CDROM_CMD, EV_CDROM_READ, EV_CDROM_SEEK, EV_SPU, EV_DMA, EV_CARD, EV_MDEC, EV_SIO, EV_COUNT };
+enum EventId { EV_VBLANK, EV_TIMER0, EV_TIMER1, EV_TIMER2, EV_SOUND, EV_CARD, EV_SIO, EV_COUNT };
 typedef void (*EventFn)(int id);
 void sched_init();
 void sched_start();
@@ -78,7 +78,7 @@ extern u32 g_cycles_per_line, g_lines_per_frame;
 inline u64 cycles_per_frame() { return (u64)g_cycles_per_line * g_lines_per_frame; }
 
 // ------------------------------------------------------------------ interrupts
-enum { IRQ_VBLANK, IRQ_GPU, IRQ_CDROM, IRQ_DMA, IRQ_TIMER0, IRQ_TIMER1, IRQ_TIMER2, IRQ_SIO0, IRQ_SIO1, IRQ_SPU, IRQ_PIO };
+enum { IRQ_VBLANK, IRQ_GPU, IRQ_DMA = 3, IRQ_TIMER0, IRQ_TIMER1, IRQ_TIMER2, IRQ_SIO0, IRQ_SIO1, IRQ_PIO = 10 };   // each is a bit of g_istat
 extern u32 g_istat, g_imask;
 void irq_raise(int n);
 void irq_update();       // re-evaluates whether an interrupt must be taken
@@ -109,7 +109,6 @@ void hw_write(u32 phys, u32 v, int size);
 void dma_init();
 u32 dma_read(u32 off);
 void dma_write(u32 off, u32 v);
-void dma_mdec_ready();
 bool dma_draws();                      // a picture from the disc is on its way to the graphics chip
 
 // ------------------------------------------------------------------ timers
@@ -284,31 +283,6 @@ bool interp_present(const DisplayInfo& d);  // at vblank: true if an in-between 
 Renderer* renderer_create_undrawn(u16* vram); // tests without a graphics card (undrawn.cpp)
 Renderer* renderer_create_sdlgpu(u16* vram);  // SDL3 GPU (gpu_sdlgpu.cpp)
 Renderer* renderer_create_hardware(u16* vram); // the platform's GPU renderer; nullptr: this PC has none
-
-// ------------------------------------------------------------------ cdrom
-void cd_init();
-u8 cd_read(u32 off);
-void cd_write(u32 off, u8 v);
-u32 cd_dma_read();
-void cd_dma_read_block(u8* dst, u32 bytes);
-void cd_get_audio(s16* out, int frames);   // CD-DA / XA output at 44.1 kHz, stereo
-
-// ------------------------------------------------------------------ spu
-void spu_init();
-u16 spu_read(u32 off);
-void spu_write(u32 off, u16 v);
-void spu_dma_write(const u8* src, u32 bytes);
-void spu_dma_read(u8* dst, u32 bytes);
-void spu_tick(int samples);
-constexpr u32 SPU_RATE = 44100;   // values a second for each ear
-
-// ------------------------------------------------------------------ mdec
-void mdec_init();
-u32 mdec_read(u32 off);
-void mdec_write(u32 off, u32 v);
-void mdec_dma_in(const u32* words, int n);
-void mdec_dma_out(u32* words, int n);
-bool mdec_out_ready();
 
 // ------------------------------------------------------------------ pads / memory cards
 enum PadButton {

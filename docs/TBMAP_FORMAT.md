@@ -300,13 +300,10 @@ How the port does it (`game/data/custom_levels.cpp`, `game/data/level_files.cpp`
 - **rules, units**: served in place of the battle's mission script and of the base map's unit stats BIND (file 959 is map 0's, map
   n's is n files after it).
 - **loading.png**: `game/menus/loading_screen.cpp` draws it over the window in place of its own picture, and the bar over it.
-- **music**: the CD emulation decodes the level's channel of `TEAMBUDG.XA` instead of the one the game asked for.
-- **music.mp3**: `shared/mp3.cpp` (dr_mp3) decodes it; each sector of `TEAMBUDG.XA` the game would have heard
-  plays as much of the song instead, so the song keeps the stream's pace and pauses with it. It starts again from
-  the beginning when the level is read (each battle on it). The drive reads the same sectors at the same times with
-  or without it: only the sound changes, so online play does not depend on it.
+- **music, music.mp3**: `game/audio/battle_music.cpp` plays them in place of the song that the rules ask for (`shared/mp3.cpp`,
+  dr_mp3, decodes the file). The rules count by themselves when a song ends, so online play does not depend on it.
 
-Like the level, all of it is served from sectors past the end of the disc while the level is picked; nothing else
+All of it is in place while the level is picked; nothing else
 of the game changes. Online every player has the same package (its hash), so the same settings.
 
 ## How the port uses a package

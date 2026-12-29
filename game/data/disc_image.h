@@ -11,11 +11,4 @@ bool open(const std::string& cue_path);
 std::vector<u8> read_file(const std::string& name);                    // one of the first folder; empty: it is not there
 bool copy_file(const std::string& name, const std::string& path);      // as it is, piece by piece: the archive is 190 MB
 
-constexpr size_t SECTOR_BYTES = 2352;
-bool read_sector(u32 number, u8 (&sector)[SECTOR_BYTES]);              // whole, with its head; zeros and false: there is none
-
-struct Track { bool audio; u32 start, length; };                      // in sectors
-const std::vector<Track>& tracks();
-u32 sectors();
-
 }  // namespace disc_image

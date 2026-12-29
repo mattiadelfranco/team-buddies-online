@@ -15,6 +15,7 @@
 #include "game/data/disc_files.h"
 #include "game/data/disc_image.h"
 #include "game/battle/match/battle_program.h"
+#include "game/audio/battle_sound.h"
 #include "game/battle/sounds/heard.h"
 #include "game/battle/weapons/weapon_set.h"
 #include "game/hd/buddies/buddy_pack.h"
@@ -99,16 +100,19 @@ void cards_open_own() {
     card_init(cd ? cd : g_base_dir + "savedata");
 }
 
-static void ev_spu(int id) {
-    sched_repeat(id, 768 * 32, ev_spu);
-    spu_tick(32);
+// The sound goes on with the console's clock, a few values at a time
+constexpr int SOUND_VALUES = 32;
+constexpr u64 SOUND_EVERY = CPU_HZ / SOUND_RATE * SOUND_VALUES;
+static void ev_sound(int id) {
+    sched_repeat(id, SOUND_EVERY, ev_sound);
+    battle_sound_play(SOUND_VALUES);
 }
 
 // the console switched on: the disc's executable loaded and the clock running
 static void power_on(const std::vector<u8>& exe) {
     bios_boot(exe);
     sched_start();
-    sched_set(EV_SPU, 768 * 32, ev_spu);
+    sched_set(EV_SOUND, SOUND_EVERY, ev_sound);
 }
 
 // soft reset (an online session starting or ending): everything as at power-on, in the order of a fresh boot,
@@ -121,11 +125,8 @@ static void machine_reset(const std::vector<u8>& exe) {
     dma_init();
     gte_init();
     gpu_power_on();
-    spu_init();
     sounds_silence();
     music::stop();
-    mdec_init();
-    cd_init();
     battle_maps::pick_none();   // a battle after it says its map again
     bios_init();
     sio_reset();
@@ -183,9 +184,6 @@ int main(int argc, char** argv) {
     dma_init();
     gte_init();
     gpu_init();
-    spu_init();
-    mdec_init();
-    cd_init();
     bios_init();
     cards_open_own();
     texpack::init(g_base_dir);   // texture pictures: textures/ next to the game

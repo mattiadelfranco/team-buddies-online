@@ -107,7 +107,7 @@ void go_on_by_one(Player& player) {
 void battle_music_add(s32* both, int count) {
     if (!s_player || !s_player->has_song()) return;
     Player& player = *s_player;
-    const double step = (double)player.rate() / SPU_RATE;
+    const double step = (double)player.rate() / SOUND_RATE;
     for (int i = 0; i < count; i++) {
         for (int ear = 0; ear < 2; ear++)
             both[2 * i + ear] += (s32)(player.before[ear] + (player.next[ear] - player.before[ear]) * player.part);

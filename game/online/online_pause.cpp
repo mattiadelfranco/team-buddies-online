@@ -21,7 +21,7 @@
 // Its words are in the game's language where the disc has more than one (SCES-02986: English, Italian, Spanish).
 // The game's SCREEN POSITION is not there: it moved the PlayStation's picture on a TV and does nothing in a window.
 // Online the game's options are the match's, the same on every machine, so they stay as they are; the menu holds the
-// sound this machine plays (effects_volume, music_volume: spu.cpp) and LEAVE MATCH, and the battle goes on under it:
+// sound this machine plays (effects_volume, music_volume: battle_sound.cpp) and LEAVE MATCH, and the battle goes on under it:
 // while it is open this machine's pad has nothing pressed (its buddies stand still). LEAVE MATCH asks first, then
 // leaves the session (netplay_leave): this game restarts offline and the others play on (when the host leaves the
 // session ends for everyone: the question says so). The launcher's battle against the computer goes on under the
