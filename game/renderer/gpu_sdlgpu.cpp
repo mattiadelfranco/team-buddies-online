@@ -12,7 +12,7 @@
 
 namespace {
 
-enum Prog { P_MAIN, P_UPLOAD, P_FILL, P_COPY, P_DOWN, P_GLYPH, P_FXAA, P_COPY_FULL, P_PICTURE,
+enum Prog { P_MAIN, P_UPLOAD, P_FILL, P_COPY, P_DOWN, P_FXAA, P_COPY_FULL, P_PICTURE,
             P_GROUND, P_MODEL, P_BODY, P_SOLID, // as HdCard::How
             P_DEEP_GROUND, P_DEEP_MODEL, P_DEEP_BODY, P_DEEP_SOLID, P_DEEP_WHOLE, P_TEXTURED, P_COUNT }; // pipe() has five bits for them
 static_assert(P_COUNT <= 32, "pipe()'s key");
@@ -23,7 +23,6 @@ const ProgDesc k_progs[P_COUNT] = {
     {"vs_rect", "ps_fill", SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP, false},
     {"vs_rect", "ps_copy", SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP, false},
     {"vs_rect", "ps_down", SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP, false},
-    {"vs_full", "ps_glyph", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, false},
     {"vs_full", "ps_fxaa", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, false},
     {"vs_full", "ps_copy", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, false},  // a whole target from copy (in-between frames)
     {"vs_main", "ps_picture", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, true}, // triangles with a picture (HdPictured)
@@ -76,9 +75,6 @@ struct SdlGpuRenderer : HwRenderer {
     SDL_GPUTexture* up = nullptr;        // native pixels on their way into rt (ps_upload)
     SDL_GPUTexture* down_rt = nullptr;   // rt downsampled to native size for readbacks (ps_down)
     SDL_GPUTexture* dummy = nullptr;     // for the texture slots a draw does not use
-    SDL_GPUTexture* icon = nullptr;      // button glyph atlas (icon_atlas.cpp), with a mip chain
-    SDL_GPUTexture* glyph_tex = nullptr; // HD letters: the atlas (mip chain) and one letter's texels (ps_glyph's input)
-    SDL_GPUTexture* glyph_src = nullptr;
     SDL_GPUTexture* cells_tex = nullptr; // the atlas of the texture pictures (gpu_hw.h)
     SDL_GPUTexture* back_tex = nullptr;  // the HD trial's backdrop, with a mip chain
     SDL_GPUSampler* back_smp = nullptr;  // it repeats sideways, seen at a slant
@@ -148,8 +144,6 @@ struct SdlGpuRenderer : HwRenderer {
         clear(dummy);
         // the pipelines of every frame now, so a driver that cannot make them is caught before the game starts
         if (!pipe(P_MAIN, 0, RGBA8, 1) || !pipe(P_UPLOAD, 0, RGBA8, 1) || !pipe(P_FILL, 0, RGBA8, 1) || !pipe(P_DOWN, 0, RGBA8, 1)) return;
-        create_icon_atlas();
-        create_glyph_atlas();
         create_targets(render_scale(), aa_samples(settings_aa(g_settings)));
         upload_rect(0, 0, 1024, 512);
         ok = true;
@@ -158,7 +152,7 @@ struct SdlGpuRenderer : HwRenderer {
     ~SdlGpuRenderer() override {
         for (auto& p : pipes) if (p.second) SDL_ReleaseGPUGraphicsPipeline(dev, p.second);
         for (auto& s : shaders) if (s.second) SDL_ReleaseGPUShader(dev, s.second);
-        for (SDL_GPUTexture* t : {rt, copy, up, down_rt, dummy, icon, glyph_tex, glyph_src, post, irt, irt_res, cells_tex, back_tex, depth[0], depth[1]})
+        for (SDL_GPUTexture* t : {rt, copy, up, down_rt, dummy, post, irt, irt_res, cells_tex, back_tex, depth[0], depth[1]})
             if (t) SDL_ReleaseGPUTexture(dev, t);
         for (u32 k = 0; k < HdCard::PAGES; k++) for (SDL_GPUBuffer* b : {card_points[k], card_corners[k]}) if (b) SDL_ReleaseGPUBuffer(dev, b);
         for (const auto& b : card_bodies) for (SDL_GPUBuffer* x : {b.second.points, b.second.corners}) if (x) SDL_ReleaseGPUBuffer(dev, x);
@@ -497,7 +491,6 @@ struct SdlGpuRenderer : HwRenderer {
             pipe(P_TEXTURED, 0, RGBA8, MS, DEPTH_BOTH);
             pipe(P_SOLID, 0, RGBA8, MS, DEPTH_BOTH, CLOCKWISE_FACES);
         }
-        pipe(P_GLYPH, 0, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, 1);
         if (settings_aa(g_settings) == AA_FXAA) pipe(P_FXAA, 0, RGBA8, 1);
         if (pipes.size() != had) plog("gpu: %d pipelines in %d ms\n", (int)(pipes.size() - had), (int)((SDL_GetTicksNS() - t0) / 1000000));
     }
@@ -525,19 +518,6 @@ struct SdlGpuRenderer : HwRenderer {
     }
 
     // ------------------------------------------------------------ atlases
-    // button glyph atlas with a mip chain, so the glyphs stay clean at every internal resolution
-    void create_icon_atlas() {
-        int aw, ah;
-        const u32* px = icon_atlas_pixels(aw, ah);
-        if (!px) return;
-        int levels = 1;
-        while ((std::max(aw, ah) >> levels) > 0) levels++;
-        icon = make_texture(aw, ah, SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM, 1, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, levels);
-        if (!icon) { plog("icons: cannot create glyph atlas\n"); return; }
-        upload(icon, 0, 0, aw, ah, px, aw, 4);
-        SDL_GenerateMipmapsForGPUTexture(sdl_cmd(), icon);
-    }
-
     bool hd_back_picture(const u32* rgba, int w, int h) override {
         static int had_w, had_h; // another map's picture goes into the same texture
         if (back_tex && (w != had_w || h != had_h)) { flush(); SDL_ReleaseGPUTexture(dev, back_tex); back_tex = nullptr; } // SDL keeps it as long as it is in use
@@ -599,83 +579,6 @@ struct SdlGpuRenderer : HwRenderer {
         forget_pictures();
     }
 
-    void create_glyph_atlas() {
-        const SDL_GPUTextureFormat f = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-        if (!SDL_GPUTextureSupportsFormat(dev, f, SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET)) {
-            plog("hd text: the GPU cannot draw into RGBA8 textures\n");
-            return;
-        }
-        int levels = 1;
-        while ((GLYPH_ATLAS >> levels) > 0) levels++;
-        const SDL_GPUTextureUsageFlags use = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
-        glyph_tex = make_texture(GLYPH_ATLAS, GLYPH_FIRST, f, 1, use, levels);
-        if (!glyph_tex) { plog("hd text: cannot create the glyph atlas\n"); return; }
-        glyph_h = GLYPH_FIRST;
-        glyph_src = make_texture(GLYPH_SRC_W, GLYPH_SRC_H, f, 1, SDL_GPU_TEXTUREUSAGE_SAMPLER);
-        if (!glyph_src) {
-            plog("hd text: cannot create the glyph source texture\n");
-            release(dev, glyph_tex); // glyph_place then always declines
-            return;
-        }
-        glyph_ok = true;
-        glyph_reset();
-    }
-
-    // reconstruct letter g into the atlas cell at x, y (w x h pixels) on the GPU
-    void glyph_draw(const HdGlyph& g, int x, int y, int w, int h) override {
-        static std::vector<u32> cell; // the port's font: the cell made on the CPU
-        cell.resize((size_t)w * h);
-        if (hd_text_letter(g, cell.data(), w, h)) {
-            const int rows = std::max(1, (int)(RING / 2 / ((Uint32)w * 4))); // in pieces that fit the upload ring
-            for (int r = 0; r < h; r += rows) upload(glyph_tex, x, y + r, w, std::min(rows, h - r), cell.data() + (size_t)r * w, w, 4);
-            return;
-        }
-        u8 src[GLYPH_SRC_W * GLYPH_SRC_H * 4];
-        int fw, fh;
-        hd_text_source(g, src, GLYPH_SRC_W, fw, fh);
-        if (fw > 0 && fh > 0) upload(glyph_src, 0, 0, fw, fh, src, GLYPH_SRC_W, 4);
-        SDL_GPUGraphicsPipeline* p = pipe(P_GLYPH, 0, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, 1);
-        SDL_GPURenderPass* rp = p ? begin(glyph_tex) : nullptr;
-        if (!rp) return;
-        const SDL_GPUViewport vp = {(float)x, (float)y, (float)w, (float)h, 0, 1};
-        SDL_SetGPUViewport(rp, &vp);
-        const SDL_Rect sc = {x, y, w, h};
-        SDL_SetGPUScissor(rp, &sc);
-        SDL_BindGPUGraphicsPipeline(rp, p);
-        const float r[4] = {(float)x, (float)y, (float)g.style, 0};
-        push(make_cb(0, 1.0f, r));
-        bind(rp, {{6, glyph_src}}); // slot 5 (the atlas) stays a dummy: it is the target
-        SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
-        SDL_EndGPURenderPass(rp);
-    }
-
-    void glyph_clear() override { if (glyph_tex) clear(glyph_tex); }
-
-    // a taller atlas: cleared, the old top level copied to the same place (the mip chain is made again)
-    bool glyph_grow(int h) override {
-        int levels = 1;
-        while ((GLYPH_ATLAS >> levels) > 0) levels++;
-        SDL_GPUTexture* t = make_texture(GLYPH_ATLAS, h, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, 1,
-                                         SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, levels);
-        if (!t) {
-            plog("hd text: no memory for a %dx%d glyph atlas, it stays %d high\n", GLYPH_ATLAS, h, glyph_h);
-            return false;
-        }
-        clear(t);
-        SDL_GPUCopyPass* cp = SDL_BeginGPUCopyPass(sdl_cmd());
-        SDL_GPUTextureLocation from = {}, to = {};
-        from.texture = glyph_tex;
-        to.texture = t;
-        SDL_CopyGPUTextureToTexture(cp, &from, &to, GLYPH_ATLAS, (Uint32)glyph_h, 1, false);
-        SDL_EndGPUCopyPass(cp);
-        release(dev, glyph_tex); // SDL frees it once the work queued with it is done
-        glyph_tex = t;
-        glyph_h = h;
-        glyph_mips = true;
-        plog("hd text: glyph atlas now %dx%d\n", GLYPH_ATLAS, h);
-        return true;
-    }
-
     void cells_upload(int x, int y, int w, int h, const u32* rgba) override {
         if (w <= 0) return;
         const int rows = std::max(1, (int)(RING / 2 / ((Uint32)w * 4))); // in pieces that fit the upload ring
@@ -705,7 +608,7 @@ struct SdlGpuRenderer : HwRenderer {
                 solid_smp = run.picture->repeats ? repeat_smp : edge_smp;
                 bind(rp, {{2, card_pictures[run.picture]}});
                 solid_smp = nullptr;
-            } else bind(rp, {{0, copy}, {2, batch_back ? back_tex : icon}, {5, glyph_tex}, {7, cells_tex}});
+            } else bind(rp, {{0, copy}, {2, batch_back ? back_tex : nullptr}, {7, cells_tex}});
             if (p == blend) SDL_SetGPUBlendConstants(rp, SDL_FColor{to, to, to, 1.0f});
             push(make_cb(pass, strength));
             SDL_DrawGPUPrimitives(rp, n, 1, from, 0);
@@ -1025,7 +928,6 @@ struct SdlGpuRenderer : HwRenderer {
     void flush() override {
         hd_wait(); // the ground's shapes still being worked out
         if (batch.empty() && card.draws.empty()) return;
-        if (glyph_mips && glyph_ok) { SDL_GenerateMipmapsForGPUTexture(sdl_cmd(), glyph_tex); glyph_mips = false; }
         if (batch.size() > run_from) runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor, batch_deep, batch_thing, batch_picture});
         const Sent sent = card_send();
         bool deep = false;

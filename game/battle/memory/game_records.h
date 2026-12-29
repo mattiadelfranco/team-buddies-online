@@ -460,19 +460,6 @@ inline constexpr Field<u32> picture{0}, camera{4}, view{8};   // -> its part of 
 namespace screen_box {
 inline constexpr Field<s16> left{0}, top{2}, wide{4}, high{6};
 }
-// One of the two pictures a battle is drawn in by turns
-namespace picture {
-inline constexpr u32 SIZE = 124;
-inline constexpr Field<u32> next_command{0};      // where the next command goes that draws something in it,
-inline constexpr Field<u32> commands_used{4};     // and set to 0 with it
-inline constexpr Field<s16> shown_x{8}, shown_y{10};      // which part of the picture memory is on the screen meanwhile:
-inline constexpr Field<s16> shown_wide{12}, shown_high{14};   // the other picture's
-inline constexpr Field<s16> drawn_x{28}, drawn_y{30};     // where in the picture memory it is drawn
-inline constexpr Field<s16> drawn_wide{32}, drawn_high{34};
-inline constexpr Field<u32> own_command{56};      // from here: the command that says where in the picture memory it is drawn,
-inline constexpr Fields<u32> own_words{60, 9};    // word by word
-inline constexpr Field<u32> list{120};            // -> its list of commands
-}
 // The part of the screen that a view has
 namespace view_picture {
 inline constexpr Field<s16> left{0}, top{2}, wide{4}, high{6};
@@ -2434,14 +2421,6 @@ inline constexpr Fields<s16> second_list{10, 4};  // emptied like the winners, a
 inline constexpr s16 NO_TEAM = -1;
 inline constexpr Field<u16> turns{18};            // for how many turns of the match the end has been shown
 }
-
-// ------------------------------------------------------------------ the picture that is being put together
-namespace picture {
-inline constexpr Field<u32> next_packet{0};       // -> where the next thing to draw is written
-inline constexpr Field<u32> packets{4};           // how many there are
-inline constexpr Field<u32> front{120};           // -> the list of those that are drawn over everything else
-}
-
 
 // ------------------------------------------------------------------ a level's files
 // The terrain's file: a piece of scenery, or a vehicle that the level wants

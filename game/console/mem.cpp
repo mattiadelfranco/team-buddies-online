@@ -1,6 +1,6 @@
 // mem.cpp - the memory of the game, as its own code addresses it.
 #include "psx.h"
-#include "game/battle/memory/machine_memory.h"
+#include "game/battle/memory/battle_memory.h"
 #include "game/online/snapshot.h"
 #include <cstdlib>
 

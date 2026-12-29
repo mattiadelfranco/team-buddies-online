@@ -82,23 +82,8 @@ void gte_init();
 
 // ------------------------------------------------------------------ gpu
 void gpu_init();
-void gpu_reset();
-void gpu_gp0(u32 v);
-void gpu_dma_write(const u32* words, int n);
-void gpu_vblank();
-// What the port's own code tells the screen, without the chip's registers
-enum ScreenWidth : u32 { SCREEN_256, SCREEN_320, SCREEN_512, SCREEN_640 };
-void gpu_set_screen(ScreenWidth wide, int high);
-void gpu_screen_on(bool on);
-void gpu_show(int x, int y);                          // the picture whose corner is there in VRAM comes on the screen
-void gpu_wipe(int x, int y, int w, int h);            // that part of VRAM is black; the width goes up to a multiple of 16, below 1024
-void gpu_draw_list(u32 first);                        // draws a list of packets in RAM, each of which says where the next is
-u16* gpu_vram();
-// when VRAM's own copy (gpu_vram) was last written: the renderer tells of every rectangle it changes; a stamp taken before a
-// rectangle was read is still at least gpu_vram_changed() of it for as long as its words are the same
-void gpu_vram_touch(int x, int y, int w, int h);
-u32 gpu_vram_now();
-u32 gpu_vram_changed(int x, int y, int w, int h);
+void gpu_vblank();                     // a frame of the game is over: the picture that is on the screen goes to the window
+u16* gpu_vram();                       // the renderer's copy of the picture memory
 struct DisplayInfo {
     int x, y, w, h;      // in VRAM pixels (w is in 24-bit pixels when depth24)
     bool depth24;
@@ -108,16 +93,8 @@ struct DisplayInfo {
 DisplayInfo gpu_display();
 extern bool g_gpu_widescreen_hack;
 extern int g_gpu_widescreen_q16;
-extern bool g_wide2d;                  // widescreen 2D (gpu.cpp): gte.cpp counts the screen positions it projects
-extern u32 g_gte_mark_n[2];            // how many: this frame's [g_gte_mark_cur], the last one's
-extern int g_gte_mark_cur;
-// PGXP (rec.h, gte.cpp, gpu.cpp): the sub-pixel part of the screen positions RTPS / RTPT produced, kept by the RAM
-// address their words are carried to, with the camera depth. Nothing emulated reads it.
-extern u32 g_gte_frame; // frames shown (gpu.cpp): a note from this frame or the last one is current
+// PGXP (rec.h, gte.cpp): what a number that the GTE worked with lost when it was made whole. Nothing emulated reads it
 double pgxp_word(u32 addr); // the whole number kept at addr with what it lost on the way there, when that is known
-double gte_fine_tr(int k); // the GTE's translation (k: 0 x, 1 y, 2 z) with what its whole number lost, when that is known
-const PgxpFine* pgxp_at(u32 addr, u32 value); // the fine place of the screen position stored at addr, if value is still it
-extern u32 g_gpu_word_at; // the RAM address of the next word the list sends to the GPU, 0 none
 int render_scale(); // the hardware renderer's multiple: resolution_scale, or what "screen" picks for the window
 
 // ------------------------------------------------------------------ renderer backend
@@ -125,8 +102,7 @@ struct Vertex {
     s32 x, y;
     u8 r, g, b;
     u8 u, v;
-    float px = 0, py = 0, pw = 1; // PGXP (gpu.cpp): sub-pixel offset of x and y, perspective w (1 = none)
-    bool gte = false;             // its position is one RTPS / RTPT produced: the 3D world's, not 2D drawing
+    float px = 0, py = 0, pw = 1; // sub-pixel offset of x and y, perspective w (1 = none)
 };
 // How a thing of the HD look minds the distance (the depth buffer, gpu_sdlgpu.cpp): not at all, drawn over what is there; seen
 // only where nothing nearer is; and hiding what is farther away as well
@@ -140,11 +116,8 @@ struct GpuDrawState {
     u8 tex_mask_x, tex_mask_y, tex_off_x, tex_off_y;
     s16 clip_x1, clip_y1, clip_x2, clip_y2;
     bool set_mask, check_mask;
-    s8 icon = -1;          // >= 0: draw from the button-glyph atlas slot instead of VRAM (icons.cpp)
-    u8 icon_u = 0, icon_v = 0, icon_w = 0, icon_h = 0; // texel rectangle the glyph replaces
-    s16 glyph = -1;        // >= 0: a letter of the game's fonts, drawn from its HD reconstruction (hd_text.cpp)
-    float w2k = 1.f, w2c = 0.f; // widescreen 2D (gpu.cpp): a HUD primitive's x drawn at w2c + (x - w2c) * w2k
-    float w2ky = 1.f, w2cy = 0.f; // and its y at w2cy + (y - w2cy) * w2ky (hud_scale: smaller, towards its corner)
+    s8 icon = -1;          // >= 0: a cell of the backdrop's picture instead of VRAM (HwRenderer::hd_back)
+    u8 icon_u = 0, icon_v = 0, icon_w = 0, icon_h = 0; // the texels it stands for
     s16 hd_under = -1;     // ... the square of the ground under a pad's picture, the vertices' r = their corners of it
     s16 hd_tile = -1;      // the HD trial (hd_world.h): a square of the ground, its vertices' u = their corners of it
     HdDeep hd_deep = DEEP_OFF;
@@ -192,7 +165,6 @@ struct Renderer {
     virtual void hd_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_back_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_veil(bool begin, const GpuDrawState& st) {} // what is drawn between the two calls is seen through, as one: half of it, half of what was there
-    virtual bool wide2d() const { return false; } // draws GpuDrawState::w2k (widescreen 2D)
     // frame interpolation (interp.cpp): redraw a recorded frame into a separate target and show that.
     // VRAM coordinates as usual; nothing here touches emulated VRAM.
     virtual bool interp_supported() const { return false; }
@@ -208,7 +180,6 @@ struct Renderer {
 
 // ------------------------------------------------------------------ frame interpolation (interp.cpp)
 extern bool g_interp_on;     // recording primitives (frame_rate above the game's own)
-extern u32 g_gpu_packet;     // RAM address of the DMA packet being drawn (0 = written directly)
 void interp_rec_poly(const Vertex* v, int n, int flags, const GpuDrawState& st);
 void interp_rec_rect(s32 x, s32 y, s32 w, s32 h, u32 color, u8 u, u8 v, int flags, const GpuDrawState& st, bool flipx, bool flipy);
 void interp_rec_line(const Vertex& a, const Vertex& b, int flags, const GpuDrawState& st);
@@ -313,9 +284,7 @@ void platform_loading_sound(const s16* stereo, int frames); // fast loading: nev
 bool platform_loading_hold();         // fast loading: this frame is not shown (the loading screen is, 30 times a second)
 void platform_restart_hide();         // the console starts, or starts again: run unseen, unpaced and silent...
 void platform_restart_shown();        // ...up to the wait for a battle (battle_start.cpp), then the game shows again
-bool platform_restart_hidden();       // this frame is on that way (gpu.cpp: the window keeps its last picture)
-bool gpu_frame_flat();                // widescreen 2D: the frame shown has no 3D (shown at 4:3)
-void gpu_frame_has_world();           // this frame has a view that the port draws by itself: it is 3D, whatever the game projected
+bool platform_restart_hidden();       // this frame is on that way (screen.cpp: the window keeps its last picture)
 bool online_shows_radar();
 bool online_hides_on_radar(u32 unit); // the unit of another player, whose place the host's rules keep to that player
 bool online_split_whole();       // online: a match of several views, each machine showing its own whole
@@ -326,66 +295,24 @@ void hud_modern_timer(const std::string& text);
 // top left is (below zero: their top right, the boxes go there), fractions of the picture
 bool build_hud_boxes_shown();
 void build_hud_anchor(float x0, float y0, float y1);
-// the margin the HUD keeps from the picture's edges, in VRAM pixels of a drawing area w x h (false: none yet);
-// gpu.cpp moves what the game still draws there itself to it
-bool hud_modern_margin(int area_w, int area_h, float& mx, float& my);
-// the last frame shown had the battle HUD (health or ammo): hud_scale and the margins apply only then, not to menus
-bool hud_battle();
 void hud_modern_frame();              // a frame was shown: what its HUD groups said becomes what is drawn
-void fps_game_frame();                // the game flipped to a new frame (FPS counter)
 extern Renderer* g_renderer;
 extern std::string g_base_dir;
 extern std::string g_log_path; // where plog writes: empty is teambuddies.log next to the game (TB_LOG: another)
 extern std::string g_ini_path; // teambuddies.ini, or TB_INI (test harness)
 
 // ------------------------------------------------------------------ icons (button prompts follow the input device)
-void icons_frame_start(u64 frame);
-bool gpu_tracing(); // inside a TB_GPU_TRACE frame
-void icons_trace(const char* kind, s32 x, s32 y, s32 w, s32 h, int u0, int v0, int u1, int v1, int flags, const GpuDrawState& st);
 enum InputDevice { DEV_PLAYSTATION, DEV_XBOX, DEV_KEYBOARD };
 extern InputDevice g_input_device;   // last device the player used (platform layer)
 enum IconId { ICON_NONE = -1, ICON_CROSS, ICON_CIRCLE, ICON_SQUARE, ICON_TRIANGLE, ICON_START, ICON_SELECT,
               ICON_L1, ICON_R1, ICON_L2, ICON_R2, ICON_COUNT };
-IconId icons_lookup(const GpuDrawState& st, int u0, int v0, int w, int h);
-void icons_vram_changed();
 void icon_atlas_build();
 const u32* icon_atlas_pixels(int& w, int& h); // premultiplied BGRA, nullptr if unavailable
 int icon_slot(InputDevice dev, IconId id);    // atlas slot, -1 = keep the game's own icon
-void icons_apply(GpuDrawState& ds, int u0, int v0, int w, int h); // sets ds.icon when the texels are a prompt
-// ------------------------------------------------------------------ HD text (hd_text.cpp)
-const int HD_TEXT_K = 12;   // reconstruction pixels per texel
-const int HD_TEXT_PAD = 1;  // texels of border around a letter's reconstruction
-const int HD_TEXT_MAX_W = 32, HD_TEXT_MAX_H = 24; // largest letter sprite, texels
-struct HdGlyph {
-    u8 w, h;                // texels
-    u8 lo, hi;              // palette entries of the dark rim (coverage 0) and of the letter (coverage 1)
-    u8 style;               // 0 anti-aliased letter (an even rim is drawn), 1 / 2 drawn outline 1 / 2 texels wide (kept)
-    u8 code = 0;            // the character (glyph_hashes.inc), 0: not known
-    u8 font = 0;            // the game's font, 0-6: A B C D E H I
-    // the letter is drawn in the port's font (hd_text_letter) in a sprite of its own, vw x vh texels (0: the font has
-    // no such letter, the game's is drawn), vem texels an em tall and vsq times as wide (vsq 2 in 640-wide modes, where
-    // a texel is half as wide as tall); its pen starts vleft texels and vphase quarters of one from the sprite's left
-    // edge and its baseline is vbase texels below the sprite's top
-    u8 vw = 0, vh = 0, vsq = 0, vleft = 0, vbase = 0, vphase = 0;
-    float vem = 0, vadv = 0; // vadv: the font's advance, texels
-    u8 fill, f0, f1;        // fill = 1: a gradient letter (font E) whose inside is drawn from palette entries f0..f1
-    std::vector<u8> idx;    // w*h palette indices
-    u16 pal[16];
-};
-void hd_text_apply(GpuDrawState& ds, int u0, int v0, int w, int h); // sets ds.glyph when the texels are a letter
-void hd_text_vram_changed();
-const HdGlyph* hd_text_glyph(int id);
-// input of the GPU reconstruction: fw x fh pairs (opacity, coverage 0 rim .. 255 letter), rows pitch pairs apart
-void hd_text_source(const HdGlyph& g, u8* rgba, int pitch, int& fw, int& fh);
-// the letter's atlas cell (cw x ch pixels, as ps_glyph writes it) in the port's font; false = no such letter
-bool hd_text_letter(const HdGlyph& g, u32* rgba, int cw, int ch);
-// letter code drawn like letter from (same font, size and colours; the game may never have drawn it), its pen `phase`
-// quarters of a texel further right; -1 none
-int hd_text_like(int from, u8 code, int phase);
+// ------------------------------------------------------------------ the language that is shown (hd_text.cpp)
 // the shown language (online on the European disc: the player's own while the match runs in English): a line of the
 // game's English text (its letters, no spaces) in that language, or nullptr (not a line of the text, or not on)
 const std::string* hd_text_translate(const std::string& letters);
-float hd_text_space(const HdGlyph& g); // the width of a space between letters like g, texels
 bool gamepad_init();
 void gamepad_shutdown();
 int gamepad_poll(int first_player); // returns the InputDevice family used this frame, or -1
@@ -510,9 +437,6 @@ bool netplay_ghosts();    // a match whose session ended goes on, or is being lo
 bool netplay_player_gone(int slot); // that player left the online session or lost the connection: its pad stays neutral
 // online: one full-screen view per machine (online_view.cpp)
 extern bool g_view_filter;       // this match runs with all views full screen: the other players' are left out
-extern bool g_gpu_skip_draw;     // GP0 commands keep setting state, but draw nothing
-extern bool g_gpu_flat2d;        // polygons being sent are the port's own 2D drawing: no PGXP, never the 3D world's,
-                                 // still on in-between frames
 void view_match_step();          // the match loop (match_turn.cpp) is about to run its next step
 void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
 void picture_for_rules(CPU* c);  // view_blocks.cpp: in place of the picture of a step, only what the rules need of it
@@ -526,15 +450,7 @@ bool ours_start();               // ours.cpp: logs the families that run as the 
 void pad_tape();                 // pad_tape.cpp: TB_REC keeps every change of a pad in a file, TB_PLAY plays one (test harness)
 void pad_tape_step();            //   the match is about to run its next step: a change is told by the step it came at
 void pad_tape_args(int argc, char** argv); // the battle the command line asks for, for the file's head
-// While a view is drawn: the packets written meanwhile are its own, and are left out where it is another player's
-struct OfOnlineView {
-    explicit OfOnlineView(u32 its_view);
-    ~OfOnlineView();
-    const u32 view, from;
-};
-bool view_list_begin();          // gpu_draw_list: true = ask view_packet() for each packet
-bool view_packet(u32 addr);      // true = another player's view, do not draw
-void view_list_end();
+bool online_shows_view(u32 number);   // or else it is another player's, and this machine does not draw it
 void platform_set_title(const char* text);
 bool platform_pump_messages(); // window messages only; false once the user closed the window
 void platform_watchdog_alive(); // the game thread waits on purpose (netplay's lockstep wait): the hang watchdog keeps quiet

@@ -12,7 +12,7 @@
 //
 // Not kept: a custom level's own song (it plays on from where it is),
 // what the sound device still has to play, the notes for fine screen positions (they are checked against the value
-// before use). What is seen comes back with the picture memory.
+// before use), and what is seen: the window keeps its picture until the next step draws one.
 #pragma once
 #include "game/console/psx.h"
 #include <deque>
@@ -69,7 +69,6 @@ void mem_snap(Snap& s);
 void gte_snap(Snap& s);             // the rules ask it what the last view sees (physics_sight.cpp)
 void battle_voices_snap(Snap& s);   // after the memory: the voices' sounds are known by it
 void battle_music_snap(Snap& s);
-void gpu_snap(Snap& s);
 void pad_tape_snap(Snap& s); // test harness: where a played file of pads is
 void netplay_snap(Snap& s); // the session's frame, and who is out of it
 void online_series_snap(Snap& s); // who won the session's battles so far
