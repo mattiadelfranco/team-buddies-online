@@ -10,6 +10,9 @@ namespace battle_storage {
 
 enum End : u32 { BELOW, ABOVE };
 
+void lay_out(u32 from, u32 to);                   // where the space is; begin() makes it ready
+void begin();                                     // nothing is taken any more. The console's fast memory is cleared with it
+
 // Memory for so many bytes, rounded up to whole words. 0: none was asked for, or there is no room
 u32 take(u32 bytes, End end = BELOW);
 u32 take_all_below();                             // for what is only as long as it turns out to be: keep_of_last ends it

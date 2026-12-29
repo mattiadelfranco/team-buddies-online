@@ -11,6 +11,7 @@
 #include "game/platform/platform_common.h"
 #include "game/console/psx.h"
 #include "game/data/disc_files.h"
+#include "game/battle/match/battle_program.h"
 #include "game/battle/sounds/heard.h"
 #include "game/battle/weapons/weapon_set.h"
 #include "game/hd/buddies/buddy_pack.h"
@@ -249,21 +250,16 @@ int main(int argc, char** argv) {
 
     pad_tape_args(argc, argv);
     quick_battle_args(argc, argv); // --battle-now: a battle on this PC (offline_battle.cpp)
-    platform_restart_hide();       // only the story shows the logos and the movies
+    platform_restart_hide();
     power_on(exe);
     plog("starting game\n");
     if (!ours_start()) return 2;
     for (;;) {
         try {
-            cpu_run(g_cpu.pc);
-            break;
+            battle_program(&g_cpu);
         } catch (SoftReset&) {
             platform_restart_hide();
             machine_reset(exe);
         }
     }
-    netplay_shutdown();
-    settings_save(ini);
-    platform_shutdown();
-    return 0;
 }

@@ -148,7 +148,7 @@ void give_rule_back(u32 one) { give_back(RULES, rule::place(one)); }
 
 void end_rule(CPU* c, u32 one, bool place_too) {
     rule::routines.set(one, RULE_ROUTINES);
-    lists::end_bare(c, one, false);
+    lists::end_bare(one);
     if (place_too) give_rule_back(one);
 }
 

@@ -1843,7 +1843,7 @@ static void page_settings() {
         Rc dr = row(0, T(L"Disc image"),
                     g_settings.disc.empty() ? T(L"Not picked yet") : plat::from_ini_path(g_settings.disc), 128);
         if (button_tonal(ID_DISC_ROW, {dr.x, dr.y + 4, dr.w, 40}, T(L"Choose"), ic::folder)) choose_disc();
-        { // the launcher's too; in the game it answers the disc's language screen before it shows (rt_language)
+        { // the launcher's too
             static const std::vector<std::wstring> langs = {L"English", L"Italiano", L"Espa\u00F1ol"};
             int v = std::clamp(s.language, 0, 2);
             if (dropdown(ID_LANGUAGE, row(1, T(L"Language"), T(L"The one of the game and of the launcher"), 200), langs, v)) {
@@ -4054,7 +4054,6 @@ static void maps_scan() {
 
 // the launcher in the settings' language from now on, with what it had already put in words made again
 static void use_language() {
-    if (g_settings.language < 0) g_settings.language = 0; // "ask": the game's own language screen, not among the launcher's choices
     words_language(g_settings.language);
     refresh_all();
     maps_scan();

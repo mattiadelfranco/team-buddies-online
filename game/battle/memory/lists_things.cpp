@@ -70,7 +70,7 @@ u32 begin_thing(CPU* c, u32 one, bool in_battle) {
     return one;
 }
 
-void end_thing(CPU* c, u32 one, bool free_memory) {
+void end_thing(CPU* c, u32 one) {
     thing::routines.set(one, THING_ROUTINES);
     if (const u32 drawn = thing::skeleton(one)) {
         figure::model.set(drawn, 0);
@@ -82,7 +82,7 @@ void end_thing(CPU* c, u32 one, bool free_memory) {
         thing::skeleton.set(one, 0);
     }
     call_game(c, ROUTINE_BODY_END, one + thing::BODY, NOT_OF_LEVEL);
-    end_bare(c, one, free_memory);
+    end_bare(one);
 }
 
 void take_out_of_battle(CPU* c, u32 one) {
@@ -98,7 +98,7 @@ void touch(u32 one, u32 other) {
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/lists.inc)
 u32 thing_begin(CPU* c) { return begin_thing(c, c->r[4], c->r[5] != 0); }   // ENG 800757DC
-void thing_end(CPU* c) { end_thing(c, c->r[4], frees_memory(c->r[5])); }   // ENG 800758DC
+void thing_end(CPU* c) { end_thing(c, c->r[4]); }                 // ENG 800758DC
 void thing_leaves(CPU* c) { take_out_of_battle(c, c->r[4]); }      // ENG 80075964
 void set_touched(CPU* c) { touch(c->r[4], c->r[5]); }              // ENG 80075788
 

@@ -121,16 +121,14 @@ void timers_hblank_reset();
 
 // ------------------------------------------------------------------ cpu / dispatch
 void cpu_init();
-void cpu_run(u32 pc);
 RecFn rec_lookup(u32 addr);
-std::string rec_loaded_overlays(); // the overlays loaded where they share memory (MNU, ROT, MPLR, GAME), space-separated
 void interp_call(CPU* c, u32 pc);
 void wait_for_event(CPU* c);           // the game has nothing to do until the console's next event, a vblank or another
 extern int g_exception_depth;
 
 // ------------------------------------------------------------------ bios (HLE kernel)
 void bios_init();
-void bios_boot(const std::vector<u8>& exe);
+void bios_boot(const std::vector<u8>& exe);   // the executable is put in the memory
 void bios_irq_exception(CPU* c);
 void bios_vblank();
 struct ExceptionReturn {};
@@ -351,6 +349,7 @@ void battle_pick(int teams, int most, bool more); // the next battle's teams, th
 void six_offline(int teams);     // before the machine reset of a battle on this PC with five or six teams (0: it is over)
 void six_online_teams(int teams); // online: the teams of the battle that begins, computer teams too (0: it is over)
 int six_mixed_teams();           // the teams of a battle with five or six and its players in the game's own record, 0 none
+void six_test_pads(AllPads& rows);   // the pads of the players that the tests add (TB_SIX), each in its row (battle_pads.h)
 void six_session(int players);   // at the machine reset that starts (its players) or ends (0) an online session
 int free_team_colour(u32 used, int want); // a colour for a team (team_colours.h) that is not in the mask, `want` if it can be; -1: none left
 extern int g_six_pick[2];        // the colours of players 5 and 6 in a session (-1: none yet)
@@ -363,7 +362,6 @@ bool card_present(int slot);
 
 // ------------------------------------------------------------------ platform
 bool platform_init();
-void platform_shutdown();
 bool platform_pump();                // false when the user closed the window
 int platform_refresh_hz();            // the monitor the window is on
 double platform_refresh_exact();    // the same, not rounded; 0 when the game has no window on a screen

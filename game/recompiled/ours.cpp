@@ -7,7 +7,7 @@ const struct { const char* name; u32 bit; } FAMILY_NAMES[] = {
     {"rules", OURS_RULES}, {"crates", OURS_CRATES}, {"shots", OURS_SHOTS}, {"weapons", OURS_WEAPONS},
     {"vehicles", OURS_VEHICLES}, {"units", OURS_UNITS}, {"teams", OURS_TEAMS}, {"ai", OURS_AI},
     {"physics", OURS_PHYSICS}, {"battle", OURS_BATTLE}, {"view", OURS_VIEW},
-    {"lists", OURS_LISTS}, {"effects", OURS_EFFECTS}, {"start", OURS_START}, {"types", OURS_TYPES},
+    {"lists", OURS_LISTS}, {"effects", OURS_EFFECTS}, {"types", OURS_TYPES},
     {"turn", OURS_TURN}, {"ground", OURS_GROUND}, {"scenery", OURS_SCENERY}, {"bodies", OURS_BODIES},
     {"models", OURS_MODELS}, {"species", OURS_SPECIES}, {"sounds", OURS_SOUNDS}, {"all", EVERY_FAMILY}};
 
