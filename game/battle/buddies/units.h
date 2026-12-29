@@ -132,6 +132,7 @@ constexpr s32 GAP = 2;                         // left between two bodies when o
 bool bump_into_things(CPU* c, u32 buddy);      // what its body is in after its step; true: it burst (unit_bump.cpp)
 void hold_load_over_pad(CPU* c, u32 buddy);    // the same file
 void show_edge_glow(s32 x, s32 y, s32 z);   // the edge of the battlefield glows at this place (unit_step.cpp)
+bool unit_changes_weapons(u32 buddy);          // or it keeps the one it came with (unit_pick_up.cpp)
 void pick_up_things(CPU* c, u32 buddy);        // the thing that lies where it stands (unit_pick_up.cpp)
 
 // ---------------------------------------------------------------- what happens to a unit, from its beginning to its end
