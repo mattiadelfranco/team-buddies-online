@@ -83,7 +83,7 @@ effetti/armi/sparo/079-fireball-sparo | 450/0 | sparo: fireball, thunderball
 effetti/armi/sparo/080-croce-ansata-sparo | 469/0 | sparo: croce ansata
 effetti/armi/sparo/081-razzo-tascabile-sparo | 483/0 491/0 | sparo: razzo tascabile, super razzo tascabile, razzo 4x1, super razzo 4x1
 effetti/armi/sparo/082-bomba-a-espansione-sparo | 498/0 | sparo: bomba ad espansione, super bomba a espansione
-effetti/armi/sparo/083-arma-81-sparo | 508/0 | sparo: arma 81 (senza nome sul disco)
+effetti/armi/sparo/083-arma-81-sparo | 508/0 | sparo: arma 81 (senza nome sul disco); solo nei livelli custom, mai sulle mappe del gioco
 effetti/armi/caricamento/084-uzi-caricamento | 428/1 | caricamento: uzi 9mm, uzi 12mm
 effetti/armi/caricamento/085-granate-caricamento | 429/1 466/1 485/1 489/1 494/1 502/1 | caricamento: granate, arma dei carri grandi (39), super granate, granata al napalm, super granata al napalm, granata a grappolo, super granata a grappolo, granata congelante, super granata congelante, granata fulminante, super granata fulminante, robot che cammina, robot che cammina potenziato
 effetti/armi/caricamento/086-missile-4x1-caricamento | 430/1 471/1 | caricamento: missile 4x1, torretta a quattro missili, super missile 4x1
@@ -106,7 +106,7 @@ effetti/armi/caricamento/102-croce-ansata-caricamento | 469/1 | caricamento: cro
 effetti/armi/caricamento/103-razzo-tascabile-caricamento | 483/1 | caricamento: razzo tascabile, super razzo tascabile
 effetti/armi/caricamento/104-razzo-4x1-caricamento | 491/1 | caricamento: razzo 4x1, super razzo 4x1
 effetti/armi/caricamento/105-bomba-a-espansione-caricamento | 498/1 | caricamento: bomba ad espansione, super bomba a espansione
-effetti/armi/caricamento/106-arma-81-caricamento | 508/1 | caricamento: arma 81 (senza nome sul disco)
+effetti/armi/caricamento/106-arma-81-caricamento | 508/1 | caricamento: arma 81 (senza nome sul disco); solo nei livelli custom, mai sulle mappe del gioco
 effetti/armi/colpo/107-uzi-colpo | 428/2 | colpo a segno o esplosione: uzi 9mm, uzi 12mm
 effetti/armi/colpo/108-granate-colpo | 429/2 432/2 447/2 459/0 466/2 489/2 498/2 | colpo a segno o esplosione: granate, arma dei carri grandi (39), super granate, bomba a orologeria, miglioramento bomba a orologeria, demolitore, super demolitore, arma del deltaplano a motore, granata a grappolo, super granata a grappolo, bomba ad espansione, super bomba a espansione
 effetti/armi/colpo/109-missile-4x1-colpo | 430/2 443/2 453/2 470/2 471/2 | colpo a segno o esplosione: missile 4x1, torretta a quattro missili, super missile 4x1, lanciamine, arco, missile tascabile, palla di neve, spruzzatore, missili del bombardiere stealth, missili dell'harrier, torretta a ricerca, miglioramento missile tascabile
@@ -127,7 +127,7 @@ effetti/armi/scoppio/123-spara-palle-scoppio | 446/4 | scoppio del proiettile: s
 effetti/armi/scoppio/124-granata-napalm-scoppio | 485/3 | scoppio del proiettile: granata al napalm, super granata al napalm
 effetti/armi/scoppio/125-granata-congelante-scoppio | 494/3 | scoppio del proiettile: granata congelante, super granata congelante
 effetti/armi/scoppio/126-bomba-a-espansione-scoppio | 498/3 | scoppio del proiettile: bomba ad espansione, super bomba a espansione
-effetti/armi/scoppio/127-arma-81-scoppio | 508/2 | scoppio del proiettile: arma 81 (senza nome sul disco)
+effetti/armi/scoppio/127-arma-81-scoppio | 508/2 | scoppio del proiettile: arma 81 (senza nome sul disco); solo nei livelli custom, mai sulle mappe del gioco
 effetti/armi/altro/128-spara-palle-altro | 446/3 | quarto suono, uso non trovato: spara palle, multi spara palle
 effetti/armi/altro/129-razzo-tascabile-altro | 483/3 491/3 | quarto suono, uso non trovato: razzo tascabile, super razzo tascabile, razzo 4x1, super razzo 4x1
 effetti/altro/130-zona-si-attiva | 424/1 424/13 | una zona della mappa si attiva (il gioco lo ha anche in un secondo posto, di cui non ho trovato l'uso)

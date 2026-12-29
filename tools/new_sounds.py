@@ -396,7 +396,7 @@ def try_in_game(game_data, folder, new, out):
     lines = files.read_text(encoding="utf-8").splitlines()
     lines = [changed.get(line.split(" ", 2)[-1], line) for line in lines]
     files.unlink()
-    files.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    files.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
     print(f"\n{len(good)} suoni nuovi in {out}, in {len(changed)} posti del gioco")
 
 
