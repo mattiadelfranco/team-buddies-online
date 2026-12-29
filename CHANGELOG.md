@@ -8,6 +8,8 @@
 - **Online and Offline Battle need no disc**: install the game and play. The maps, the rules, the look, the effects and the songs are ours.
   With your European disc the Buddies speak too: choose it on the *Story Mode* page, which is the only part that still needs it, and the
   launcher takes their voices from it in the background. Who has the disc and who has not play online together, in the same battle.
+- **With the CD or without?** The first time it opens, the launcher asks, and says what each way gives. It helps to find the CD's copy among
+  your files, and says what to do when the file isn't the right one. Whoever had chosen the CD already only reads that it is still in use.
 - **New 3D models of our own** for the HD look, as simple as the originals but with round edges: all the tanks, the motorbike, the jeep,
   the bicycle, the laser bike, the snowmobile, the golf cart, the moon buggy, the bulldozer, the bus,
   the hovers, the saucers, the walkers, the big boss, the planes, the microlite, the jump jets, the helicopter and both stealth bombers,
