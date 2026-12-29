@@ -7,11 +7,10 @@
 #include "snapshot.h"
 #include "shared/tbmap.h"
 #include "game/battle/buddies/units.h"
+#include "game/menus/waiting_screen.h"
 #include <algorithm>
 
 namespace {
-
-const u32 NEXT_VBLANK = ra(0x800205ACu);             // (0): waits for it
 
 enum Stage : u32 { ARRIVING, WAITING, PLAYING };
 
@@ -51,7 +50,8 @@ bool can_be_played(const BattleSetup& battle, int players) {
 // The host's next battle, a frame of its pad; the two frames before said the stars, if a team has any
 BattleSetup wait_for_host(CPU* c, int players) {
     tbmap::TeamStars stars = {};
-    for (;; call_game(c, NEXT_VBLANK)) {
+    for (;; next_frame(c)) {
+        waiting_screen_frame(THE_HOSTS_NEXT_BATTLE);
         const PadState& pad = g_pads[0];
         if (!next_battle_pad(pad)) continue;
         if (pad.ry == next_battle::STARS) { next_battle::read_stars(pad, stars, 0); continue; }
@@ -98,9 +98,10 @@ void session_battle_start(CPU* c) {
     s_now.stage = WAITING;
     six_online_teams(0);
     online_series_menus();
-    call_game(c, NEXT_VBLANK);                       // from here on the frames are the session's own, with everyone's pads
+    next_frame(c);                                   // from here on the frames are the session's own, with everyone's pads
     const int players = players_of_session();
     const BattleSetup battle = first ? netplay_battle() : wait_for_host(c, players);
+    waiting_screen_gone();
 
     s_now.players = players;
     s_now.battle = battle;
