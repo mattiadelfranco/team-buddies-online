@@ -2,7 +2,8 @@
 // palette, a solid of the port's with a sheet of our pictures on it, kept as long as it is seen (HdSolid).
 //
 // A face whose picture the port has a drawing of (hd_picture_of) shows that; one of a plain colour is plain; any other - a level
-// can bring its own scenery and vehicles - shows the picture that is there. All have the same light and the same black line.
+// can bring its own scenery and vehicles - shows the picture that is there. A picture that the level brings in place of the disc's
+// comes before all these. All have the same light and the same black line.
 #pragma once
 #include "game/hd/ground/hd_world.h"
 #include "scene_drawing.h"
@@ -10,6 +11,9 @@
 #include <array>
 
 namespace scene {
+
+enum HdLook { LOOK_NONE, LOOK_CROWN, LOOK_TRUNK, LOOK_STUMP, LOOK_ROCK, LOOK_SNOW_ROCK };
+enum HdOnCrown { ON_CROWN_NOTHING, ON_CROWN_APPLES, ON_CROWN_LEMONS, ON_CROWN_FLOWERS, ON_CROWN_CAP };   // cap: a paler top, in petals
 
 // What the look of a part depends on besides its picture
 struct MeshStyle {
@@ -19,7 +23,6 @@ struct MeshStyle {
     u32 wood = 0;                              // with LOOK_TRUNK and LOOK_STUMP: its colour, 0xRRGGBB
     bool is_of_the_map = false;                // its colours are as strong as those of the ground around it (hd_env_tone)
     HdPaint paint = {};                        // of a vehicle in colours of its own
-    bool has_edges = false;                    // the light on each face is even, so that its edges show: of something built of plates
 };
 
 // Adds the part to what is drawn. To be asked while the video memory has the part's picture

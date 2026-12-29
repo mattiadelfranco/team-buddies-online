@@ -239,8 +239,7 @@ u32 ai_sense_vote(CPU* c) {
     const u32 sense_number = c->r[4];
     const u32 of_mind = c->r[5];
     const u32 to_beat = c->r[6];
-    const u32 best_way = c->r[19];
-    return ai::sense_vote(c, sense_number, of_mind, to_beat, best_way == 0 ? ai::TooNear::ASKED : ai::TooNear::IGNORED);
+    return ai::sense_vote(c, sense_number, of_mind, to_beat, ai::TooNear::IGNORED);  // no way out has won yet
 }
 
 u32 ai_sense_most(CPU* c) {

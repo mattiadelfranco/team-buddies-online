@@ -17,7 +17,7 @@ namespace scene {
 // The colours of a thing that has its team's, 0 to 255 (hd_buddy_team), and whether it is all white, as what is hit is for a moment
 struct Tint {
     float cloth[3] = {255, 255, 255}, band[3] = {255, 255, 255};
-    bool is_white = false;
+    bool is_white = false, is_cold = false;
 };
 
 // ---- triangles of plain colours, three corners each, for what has no solid shape
@@ -58,6 +58,7 @@ struct Buddy {
 class Drawing {
 public:
     explicit Drawing(const SceneCamera& camera) : camera_(camera) {}
+    const SceneCamera& camera() const { return camera_; }
 
     // A model with a picture of its own (hd_textured.h), which hides what is behind it. It has to outlive the drawing.
     void solid(const Who& who, const Place& place, const HdSolid& model) { solids_.push_back({who, place, &model}); }

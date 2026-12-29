@@ -39,7 +39,6 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x800889C4u, "hd_fx_effect_end"},
     {"ENG", 0x800892E0u, "hd_fx_effect_end"},
     {"ENG", 0x8008A570u, "hd_fx_effect_end"},
-    {"ENG", 0x8009A820u, "hd_fx_piece_end"},
     {"ENG", 0x8009C6F4u, "hd_fx_next_crates_end"},
 };
 
@@ -61,7 +60,6 @@ static Patch k_patches[] = {
     {"ENG", 0x800AE3BCu, nullptr, "c->r[4] = team_first();"},
     // BATTLE SELECT's list of maps is in: online with 3-6 players Battle Hill too (six.cpp)
     {"MNU", 0x800CE5D8u, nullptr, "six_menu_maps(); maps_table();"},
-    {"SYS", 0x8003D25Cu, nullptr, "cd_dat_load(c->r[16]);"},   // 8003C4E0 loads BUDDIES.DAT entry s0 (cdrom.cpp)
     // a weapon set's numbers (weapon_set.cpp): the record a weapon (a0, a1) or a shot (a0, a1, a2) is made from
     {"GAME", 0x801044B4u, nullptr, "weapon_set_weapon(c);"},
     {"GAME", 0x80107588u, nullptr, "weapon_set_shot(c);"},
@@ -258,7 +256,7 @@ static Patch k_patches[] = {
     {"ENG", 0x800944DCu, nullptr, "hd_word_number_end();"},
     {"TUTO", 0x8011C828u, nullptr, "hd_word_box(24, (s16)c->r[18] - 8, 616, (int)c->r[20] + (mem_read32(c->r[29] + 120u) ? 32 : 16));"},
     {"TUTO", 0x8011CA14u, nullptr, "hd_word_box_end(c);"},
-    {"SYS", 0x8003B1BCu, nullptr, "hd_load_bar((s16)c->r[3]);"},
+    {"SYS", 0x8003B1BCu, nullptr, "loading_screen_bar((s16)c->r[3]);"},
     // the battle HUD's routines just before they return, and the text a number was formatted into
     // (hud_source.cpp; their entries are in k_entry_hooks)
     {"ENG", 0x8007BF9Cu, nullptr, "hud_src_leave(HUD_SRC_ICON);"},
@@ -330,7 +328,7 @@ static Patch k_patches[] = {
     {"ENG", 0x80090934u, nullptr, "splinter_colours_at(c->r[19], c->r[29] + 16u);"},
     // the computer's teams build the big piles (big_pad_ai.cpp): the order the table of states gives, or made blue; the
     // order and a buddy's weapon as its conditions read them; a buddy's joy at the toy
-    {"GAME", 0x800D58B4u, "c->r[2]", "big_pad_order(c, c->r[4], c->r[2])"},
+    {"GAME", 0x800D58B4u, "c->r[2]", "big_pad_order(c->r[4], c->r[2])"},
     {"GAME", 0x800D58A8u, nullptr, "if (big_pad_red(c->r[3])) c->r[5] = 0;"},
     {"GAME", 0x800CA464u, nullptr, "c->r[5] = big_pad_known(c->r[5]);"},
     {"GAME", 0x800CA688u, nullptr, "c->r[5] = big_pad_weapon(c->r[5]);"},
@@ -384,7 +382,6 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8008CC70u, "hd_fx_effect(c->r[4]);"},
     {"ENG", 0x800892E0u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8008A570u, "hd_fx_small_effect(c->r[4]);"},
-    {"ENG", 0x8009A820u, "hd_fx_banner(c);"},
     {"ENG", 0x8009C6F4u, "hd_fx_leave_out_thing();"},
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
@@ -422,9 +419,9 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80094480u, "hd_word_number(c);"},
     {"ENG", 0x8008EF48u, "hd_page_medal(c);"},
     // LOADING; a level's picture (8004D8C8, the level: +6 its map, +28 0 a battle); the bar goes
-    {"SYS", 0x8003A6CCu, "hd_load_begin(-1);"},
-    {"SYS", 0x8003ABB8u, "hd_load_begin((int)mem_read16(0x8004D8CEu), mem_read32(0x8004D8E4u) != 0);"},
-    {"SYS", 0x8003B070u, "hd_load_end(c, 0x800205ACu);"},
+    {"SYS", 0x8003A6CCu, "loading_screen_begins(-1);"},
+    {"SYS", 0x8003ABB8u, "loading_screen_begins((int)mem_read16(0x8004D8CEu), mem_read32(0x8004D8E4u) != 0);"},
+    {"SYS", 0x8003B070u, "loading_screen_disc_done();"},
     // the battle HUD: the build icon and the pods, a counter (health or ammo) and its icon, a number or the timer
     // (hud_source.cpp: their primitives are found by these, the port draws its own)
     {"ENG", 0x8007BAA4u, "if (ours(OURS_BATTLE)) return; hud_src_enter(HUD_SRC_ICON, c->r[4]);"}, // the port's own box: hud_team.cpp
@@ -463,6 +460,7 @@ static Hook k_entry_hooks[] = {
 #include "battle_start.inc"
 #include "mode_rules.inc"
 #include "sound_steps.inc"
+#include "disc_files.inc"
 };
 static Hook k_call_hooks[] = {
     // a story's save is loaded, over the game's options: the first word is the language it was made in, and the one set

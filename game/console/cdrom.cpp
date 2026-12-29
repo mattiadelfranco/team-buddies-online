@@ -4,6 +4,7 @@
 #include "game/online/snapshot.h"
 #include "game/recompiled/region.h"
 #include "game/battle/match/battle_list.h"
+#include "game/data/disc_files.h"
 #include "psx.h"
 #include "game/menus/hd_front.h"
 #include "game/hd/models/hd_scene.h"
@@ -40,7 +41,6 @@ static u32 msf_to_lba(int m, int s, int f) { return (u32)((m * 60 + s) * 75 + f)
 
 static void cd_extra_level();
 static void cd_packs();
-static void cd_dat_levels();
 
 bool cd_open(const std::string& cue_path) {
     std::string path = cue_path;
@@ -81,7 +81,6 @@ bool cd_open(const std::string& cue_path) {
     plog("cd: %zu tracks, %u sectors\n", s_tracks.size(), s_disc_sectors);
     if (!s_files.empty()) cd_extra_level();
     if (!s_files.empty()) cd_packs();
-    if (!s_files.empty()) cd_dat_levels();
     return !s_files.empty();
 }
 
@@ -89,9 +88,8 @@ bool cd_open(const std::string& cue_path) {
 // disc's own art (level_gen.cpp: BUDDIES.DAT entry 219, Quarrelsome Quarry's level, and the models of entry 251) to
 // fourfords.inc's design; g_extra only when it is built, else the list keeps the game's 46 maps. The map is Quarry's
 // death match for everything but its level data: the game is told file 6 (level id 8, Quarry's tables), and entry 219
-// is read from the built level while the 47th map is the one picked. The level fits Quarry's size word in the index
-// (the game reads that many bytes; the rest is zeros). Its MAP name is drawn from the letters of the game's own
-// labels into VRAM the menu leaves free, (832,400) and the CLUT at (832,448). The recompiled menu calls the extra_*
+// is the built level while the 47th map is the one picked, as many bytes as Quarry's (the rest is zeros). Its MAP name is
+// drawn from the letters of the game's own labels into VRAM the menu leaves free, (832,400) and the CLUT at (832,448). The recompiled menu calls the extra_*
 // functions below (recomp.cpp: k_patches); with g_extra off they change nothing. Online every machine builds the
 // same bytes (netplay.cpp: the level's hash is part of the disc check). TB_EXTRA_LEVEL=<level file> (for tests; the
 // part after a comma is ignored): that file instead of the built level.
@@ -102,8 +100,7 @@ bool g_extra;
 static const u32 EXTRAS = 2;                  // Four Fords, the 48th map
 static std::atomic<u32> s_extra_pick;         // 1 + the extra map that is picked (BATTLE SELECT, MNU 800C94F0), 0 none
 static u32 s_extras;                          // the extra maps built: Four Fords, then the 48th map
-static u32 s_extra_lba, s_extra_sectors;      // Quarry's level on the disc
-static std::vector<u8> s_extra_data[EXTRAS];  // the 2048 data bytes of those sectors, from each built level
+static std::vector<u8> s_extra_data[EXTRAS];  // each built level, as long as Quarry's
 static u64 s_extra_hash;                      // FNV-1a of the built levels one after the other, 0 without one
 static const u32 EXTRA_FILE = 46, EXTRA_AS = 6, EXTRA_TYPE = 1, EXTRA_SPRITE = 35;
 static const char* const EXTRA_NAME[EXTRAS] = {"Four Fords (the 47th map)", "the 48th map"};
@@ -115,32 +112,25 @@ static const u32 LABEL_FROM[3] = {21, 23, 29};   // the labels the letters come 
 // Custom levels (tbmap.h): the .tbmap packages in maps/ next to the game, read at start. Each is one more map in
 // BATTLE SELECT after the extra maps above, with the base map it names standing in for it: the game is told that map
 // (its world, rules and player count; its level records give the battle types, the package's modes pick among them),
-// and its level entry in the game's copy of the BUDDIES.DAT index (SYS: sector, size per entry) points while the
-// package is picked at sectors past the end of the disc, which cd_read_raw_sector serves from the package's level.
+// and while the package is picked its level is the file that the game gets for that map's (disc_files.h).
 // The level can be as big as the game's heap allows (16 MB of RAM, rec.h), not only as big as the base map's.
-struct Served {           // a BUDDIES.DAT entry served from a package while it is picked
-    u32 entry;            // 0: none yet (a loading picture, cd_dat_load; a mission script, maps_table)
+struct Served {           // a file of the game's that a package has its own of, while it is picked
+    u32 entry;            // its number (disc_files.h); 0: not known yet (a mission script, maps_table)
     std::vector<u8> data;
-    u32 at = 0;           // its first sector, from the package's first
-    u32 was[2] = {0, 0};  // the game's index entry (sector, size) while it points here
     u32 mode = 0;         // a mission script: the battle type (tbmap::Mode) it is for
 };
 struct Pack {
     tbmap::Map map;
-    u32 lba, sectors;     // where its entries are served: past the end of the disc, one after the other
     std::vector<Served> served;   // the base map's level first, then what format 2 replaces (pack_build)
+    std::vector<u8> loading;      // its loading picture, as the game's own are; empty none
     std::vector<u8> levels;       // format 2 "zones", "powerups": the game's LEVELS.BIN with them (zones_levels), empty none
 };
 static std::vector<Pack> s_packs;
 static std::vector<u32> s_view;               // the packages BATTLE SELECT offers, by index: all of them, or online the
                                               // session's one (cd_session_pack): every machine sees the same list
-static u32 s_dat, s_dat_size;                 // BUDDIES.DAT's first sector and size: no entry reaches past its end
 static std::atomic<u32> s_pack_pick;          // 1 + the package that is picked, 0 none
 static bool s_pack_toys = true;               // its own crate recipes are served (map_toys); false: the host chose others
-static u32 s_pack_lba;                        // the first sector past the disc that packages are served at
 static u32 s_music_lba, s_music_sectors;      // TEAMBUDG.XA: the battle music, 8 tracks interleaved (channels 0-7)
-static u8 s_pack_head[24];                    // a data sector's header (Mode 2 Form 1), for the packages' sectors
-static const u32 DAT_INDEX = ra(0x80043B60u);   // SYS: the game's copy of the BUDDIES.DAT index, sector + size per entry
 
 bool extra_on() { return s_extra_pick.load(std::memory_order_relaxed) != 0; }
 u32 extra_index() { return s_extra_pick.load(std::memory_order_relaxed); }
@@ -180,6 +170,15 @@ u32 extra_file(u32 file) {
     return is_extra(file) ? EXTRA_AS : file;
 }
 
+// The archive's layout. The level BINDs are one block (Quarry's at + EXTRA_AS, The Running
+// Lamb's, whose rocks and pines the extra maps import, 38 after it): from entry 513.
+static const u32 DAT_LEVELS = 513;
+// the mission scripts follow the game's 46 levels (559 + mission)
+static u32 mission_entry(u32 mission) { return DAT_LEVELS + 46 + mission; }
+static const u32 CONFIG_ENTRY = 954;   // the game's tables (a BIND, TOYS.BIN first, then the crate recipes)
+static const u32 LEVELS_ENTRY = 955;   // the settings of every BATTLE SELECT map, the crate zones' rows among them (a BIND, LEVELS.BIN first)
+static const u32 UNITS_ENTRY = 959;    // the unit stats of map 0 (a BIND of ST*.BIN); map m's are the entry m after it
+
 // BATTLE SELECT's map table (MNU file 2, loaded at MNU 800CC0C0; MAP_TABLE points at it): a u16 at +2 the number of
 // maps (46), then from +4 per map a u16 count and a u16 first record (in 4-byte units from the table's start); a
 // record is u8 most players, u8 battle type (1 death match, 2 capture, 3 domination, 4 bomb ball; 0 and 5 the game's
@@ -191,7 +190,6 @@ u32 extra_file(u32 file) {
 // (s_view), so the same copy.
 static const u32 MAP_TABLE = ra(0x800CDBB4u);
 static bool s_maps_copied;   // MAP_TABLE is the copy
-static u32 mission_entry(u32 mission);   // BUDDIES.DAT's entry of a battle's mission script
 void maps_table() {
     s_maps_copied = false;
     const u32 a = mem_read32(MAP_TABLE) & RAM_MASK;
@@ -306,30 +304,24 @@ u32 extra_last(u32 type) {
 // the same for the type on BATTLE SELECT's type row
 u32 extra_last_menu() { return extra_last(mem_read32(MENU_TYPES + 4 * (mem_read16(MENU_TYPE) & 3u))); }
 
-static u32 s_config_entry;   // the config bundle (TOYS.BIN first, then the crate recipes), 0 not found yet
-static bool pack_serves(const Served& e) { return e.entry && (s_pack_toys || e.entry != s_config_entry); }
+static bool pack_serves(const Served& e) { return e.entry && (s_pack_toys || e.entry != CONFIG_ENTRY); }
 
-static u32 s_loading_entry, s_loading_was[2];   // the picture entry pointing at the package's, 0 none
+static u32 s_loading_entry;                      // the loading picture the package has its own in the place of, 0 none
+static bool s_song_restart;                      // the level was read again (a battle starts): its own song from the start (song_for)
 static bool s_loading_due;                       // START was pressed: the next picture is the loading screen
 static void loading_restore() {
     if (!s_loading_entry) return;
-    mem_write32(DAT_INDEX + 8 * s_loading_entry, s_loading_was[0]);
-    mem_write32(DAT_INDEX + 8 * s_loading_entry + 4, s_loading_was[1]);
+    restore_disc_file(s_loading_entry);
     s_loading_entry = 0;
 }
-// a package picked (1 + its index) or none (0): the base map's index entry points at the package's sectors, or is
-// the game's own again
+// a package picked (1 + its index) or none (0): the game gets the package's files, or its own again
 static void pack_pick(u32 k) {
     const u32 was = s_pack_pick.exchange(k);
     if (was == k) return;
     if (was) {
         Pack& p = s_packs[was - 1];
         loading_restore();
-        for (size_t i = p.served.size(); i-- > 0;) {
-            if (!pack_serves(p.served[i])) continue;
-            mem_write32(DAT_INDEX + 8 * p.served[i].entry, p.served[i].was[0]);
-            mem_write32(DAT_INDEX + 8 * p.served[i].entry + 4, p.served[i].was[1]);
-        }
+        for (const Served& e : p.served) if (pack_serves(e)) restore_disc_file(e.entry);
         plog("cd: %s not picked\n", p.map.name.c_str());
         texpack::set_level({});
         weapon_set_level({}, "");
@@ -337,13 +329,7 @@ static void pack_pick(u32 k) {
     }
     if (k) {
         Pack& p = s_packs[k - 1];
-        for (Served& e : p.served) {
-            if (!pack_serves(e)) continue;
-            e.was[0] = mem_read32(DAT_INDEX + 8 * e.entry);
-            e.was[1] = mem_read32(DAT_INDEX + 8 * e.entry + 4);
-            mem_write32(DAT_INDEX + 8 * e.entry, p.lba + e.at - s_dat);
-            mem_write32(DAT_INDEX + 8 * e.entry + 4, (u32)e.data.size());
-        }
+        for (const Served& e : p.served) if (pack_serves(e)) replace_disc_file(e.entry, e.data);
         plog("cd: %s picked (%s, in place of map %d, %zu entries)\n", p.map.name.c_str(), p.map.file.c_str(), p.map.base, p.served.size());
         texpack::set_level(p.map.textures);
         weapon_set_level(p.map.weapons, p.map.name);
@@ -377,13 +363,22 @@ u32 map_toys(u32 file, u32 toys) {
     return toys >= (u32)TOYS_MAP ? world_toys(file) : toys;
 }
 
+// the extra map picked (1 + which) or none (0): its level is the file that the game gets for Quarry's -> what was picked
+static u32 extra_put(u32 k) {
+    const u32 was = s_extra_pick.exchange(k);
+    if (was && !k) restore_disc_file(DAT_LEVELS + EXTRA_AS);
+    if (k && k != was) replace_disc_file(DAT_LEVELS + EXTRA_AS, s_extra_data[k - 1]);
+    return was;
+}
+
 // The next battle is on this one of the maps to choose from -> its number on the disc, a custom level's base map
 u32 map_pick(u32 f) {
-    const u32 k = is_extra(f) ? f - EXTRA_FILE + 1 : 0, was = s_extra_pick.exchange(k);
+    const Pack* p = pack_of(f);
+    if (!p) pack_pick(0);   // first what is put back: a package may have Quarry for its base map too
+    const u32 k = is_extra(f) ? f - EXTRA_FILE + 1 : 0, was = extra_put(k);
     if (was && was != k) plog("cd: %s not picked\n", EXTRA_NAME[was - 1]);
     if (k && k != was) plog("cd: %s picked\n", EXTRA_NAME[k - 1]);
-    const Pack* p = pack_of(f);
-    pack_pick(p ? (u32)(p - s_packs.data()) + 1 : 0);
+    if (p) pack_pick((u32)(p - s_packs.data()) + 1);
     s_loading_due = p != nullptr;
     return extra_file(f);
 }
@@ -393,7 +388,7 @@ void extra_pick(CPU* c) { c->r[2] = map_pick(c->r[2] & 0xFFFFu); }
 
 // every other place that stores a map in the game's settings (story, demo, training, reset)
 void extra_off() {
-    if (const u32 k = s_extra_pick.exchange(0)) plog("cd: %s: another map is set\n", EXTRA_TAG[k - 1]);
+    if (const u32 k = extra_put(0)) plog("cd: %s: another map is set\n", EXTRA_TAG[k - 1]);
     pack_pick(0);
 }
 
@@ -472,7 +467,7 @@ void extra_label(CPU* c) {
     c->r[4] = EXTRA_SPRITE;
 }
 
-static bool read_disc_sector(u32 lba, u8* out) {
+bool cd_read_raw_sector(u32 lba, u8* out) {
     for (auto& tf : s_files) {
         if (lba >= tf.start_lba && lba < tf.start_lba + tf.sectors) {
             _fseeki64(tf.f, (long long)(lba - tf.start_lba) * 2352, SEEK_SET);
@@ -481,31 +476,6 @@ static bool read_disc_sector(u32 lba, u8* out) {
     }
     memset(out, 0, 2352);
     return false;
-}
-
-bool cd_read_raw_sector(u32 lba, u8* out) {
-    if (const u32 k = s_pack_pick.load(std::memory_order_relaxed); k && lba >= s_pack_lba) {
-        const Pack& p = s_packs[k - 1];
-        if (lba - p.lba < p.sectors) {   // a package's entry: a data sector made for it
-            memcpy(out, s_pack_head, 24);
-            const u32 at = lba + 150;
-            out[12] = (u8)((at / 4500 / 10) << 4 | (at / 4500 % 10));
-            out[13] = (u8)((at / 75 % 60 / 10) << 4 | (at / 75 % 60 % 10));
-            out[14] = (u8)((at % 75 / 10) << 4 | (at % 75 % 10));
-            const u32 s = lba - p.lba;
-            const Served* e = &p.served[0];
-            for (const Served& x : p.served) if (s >= x.at) e = &x;
-            const size_t o = (size_t)(s - e->at) * 2048, n = o < e->data.size() ? std::min<size_t>(2048, e->data.size() - o) : 0;
-            if (n) memcpy(out + 24, &e->data[o], n);
-            memset(out + 24 + n, 0, 2352 - 24 - n);
-            return true;
-        }
-    }
-    bool ok = read_disc_sector(lba, out);
-    const u32 k = s_extra_pick.load(std::memory_order_relaxed);
-    if (ok && k && lba - s_extra_lba < s_extra_sectors)
-        memcpy(out + 24, &s_extra_data[k - 1][(size_t)(lba - s_extra_lba) * 2048], 2048);
-    return ok;
 }
 
 bool cd_find_file(const char* name, u32& lba, u32& size) {
@@ -533,54 +503,15 @@ bool cd_find_file(const char* name, u32& lba, u32& size) {
     return false;
 }
 
-// BUDDIES.DAT's index ("BD", u16 entries: 1269; then u32 start sector and
-// u32 size per entry): its first 6 sectors
-// size (if given): BUDDIES.DAT's size in bytes
-static bool dat_index(const char* tag, u32& dat, std::vector<u8>& index, u32* size = nullptr) {
-    u32 dat_size;
-    if (!cd_find_file("BUDDIES.DAT", dat, dat_size)) { plog("cd: %s: no BUDDIES.DAT\n", tag); return false; }
-    u8 raw[2352];
-    index.assign(6 * 2048, 0);
-    for (u32 s = 0; s < 6; s++) {
-        if (!read_disc_sector(dat + s, raw)) { plog("cd: %s: BUDDIES.DAT index unreadable\n", tag); return false; }
-        memcpy(&index[s * 2048], raw + 24, 2048);
-    }
-    if (index[0] != 'B' || index[1] != 'D') { plog("cd: %s: BUDDIES.DAT index not found\n", tag); return false; }
-    if (index[4] != 6 || index[5] || index[6] || index[7]) { plog("cd: %s: BUDDIES.DAT index is not 6 sectors\n", tag); return false; }
-    if (size) *size = dat_size;
-    return true;
-}
-
 #include "game/battle/map/fourfords.inc"
 
-// The archive's layout. The level BINDs are one block (Quarry's at + EXTRA_AS, The Running
-// Lamb's, whose rocks and pines the extra maps import, 38 after it): from entry 513.
-static const u32 DAT_LEVELS = 513;
-// the mission scripts follow the game's 46 levels (559 + mission)
-static u32 mission_entry(u32 mission) { return DAT_LEVELS + 46 + mission; }
 static const u32 DESIGN_LEVELS = 213, LEVEL_BLOCK = 48;   // level_gen's designs count the block from 213 (the USA disc's)
-
-// BUDDIES.DAT entry n from the disc as it is (the level files of TB_LEVEL_FILE left out), for level_gen
-static std::vector<u8> s_dat_index;
-static bool dat_entry(u32 n, std::vector<u8>& out) {
-    if (s_dat_index.size() < 12 + 8 * ((size_t)n + 1)) return false;
-    auto word = [](size_t off) { u32 v; memcpy(&v, &s_dat_index[off], 4); return v; };
-    const u32 start = word(4 + 8 * (size_t)n), size = word(8 + 8 * (size_t)n), next = word(4 + 8 * ((size_t)n + 1));
-    if (next <= start || size > (u64)(next - start) * 2048 || (u64)start * 2048 + size > s_dat_size) return false;
-    out.assign(size, 0);
-    u8 raw[2352];
-    for (u32 o = 0; o < size; o += 2048) {
-        if (!read_disc_sector(s_dat + start + o / 2048, raw)) return false;
-        memcpy(&out[o], raw + 24, std::min<u32>(2048, size - o));
-    }
-    return true;
-}
 
 // what BATTLE SELECT loads its maps from (maps_table)
 std::vector<u8> cd_battle_table() {
     static const u32 BATTLE_TABLE_ENTRY = 4;
     std::vector<u8> table;
-    if (!dat_entry(BATTLE_TABLE_ENTRY, table)) table.clear();
+    if (!disc_file(BATTLE_TABLE_ENTRY, table)) table.clear();
     return table;
 }
 
@@ -592,17 +523,17 @@ std::vector<u8> pack_script(u32 mission) {
         for (const Served& e : s_packs[k - 1].served)
             if (e.mode && e.entry == n) return e.data;
     std::vector<u8> script;
-    if (!dat_entry(n, script)) script.clear();
+    if (!disc_file(n, script)) script.clear();
     return script;
 }
 
-// the European disc's text in language lang (0 English, 1 Italian, 2 Spanish): BUDDIES.DAT entry 13 + lang (dat_entry
-// numbering), lines of CR LF, '#' a comment; the game's own text table (STRINGS) takes the other lines in order, 281
+// the European disc's text in language lang (0 English, 1 Italian, 2 Spanish): the disc's file 13 + lang,
+// lines of CR LF, '#' a comment; the game's own text table (STRINGS) takes the other lines in order, 281
 // of them. Empty: the entry does not read as that.
 std::vector<std::string> cd_text_lines(int lang) {
     std::vector<std::string> lines;
     std::vector<u8> raw;
-    if (lang < 0 || lang > 2 || !dat_entry(13 + (u32)lang, raw)) return lines;
+    if (lang < 0 || lang > 2 || !disc_file(13 + (u32)lang, raw)) return lines;
     std::string all(raw.begin(), raw.end()), line;
     for (size_t p = 0; p < all.size();) {
         size_t e = all.find('\n', p);
@@ -620,14 +551,12 @@ std::vector<std::string> cd_text_lines(int lang) {
 }
 
 // a design's entry (DESIGN_LEVELS) on this disc
-static bool dat_entry_of_design(u32 n, std::vector<u8>& out) {
-    return dat_entry(n >= DESIGN_LEVELS && n < DESIGN_LEVELS + LEVEL_BLOCK ? n - DESIGN_LEVELS + DAT_LEVELS : n, out);
+static bool file_of_design(u32 n, std::vector<u8>& out) {
+    return disc_file(n >= DESIGN_LEVELS && n < DESIGN_LEVELS + LEVEL_BLOCK ? n - DESIGN_LEVELS + DAT_LEVELS : n, out);
 }
 
 static void cd_extra_level() {
-    if (!dat_index("Four Fords", s_dat, s_dat_index, &s_dat_size)) return;
-    auto word = [&](u32 off) { u32 v; memcpy(&v, &s_dat_index[off], 4); return v; };
-    const u32 e = DAT_LEVELS + EXTRA_AS, start = word(4 + 8 * e), size = word(8 + 8 * e), next = word(4 + 8 * (e + 1));
+    const u32 e = DAT_LEVELS + EXTRA_AS, size = disc_file_size(e);
     const std::string quarry_entry = std::to_string(e), lamb_entry = std::to_string(e - EXTRA_AS + 38);
     u64 all = 1469598103934665603ull;
     for (u32 m = 0; m < EXTRAS; m++) {   // Four Fords first: the 48th map only with it
@@ -642,14 +571,14 @@ static void cd_extra_level() {
         } else {
             try {   // a damaged disc image: no extra map, never a crash at start
                 std::vector<u8> donor;
-                if (!dat_entry(e, donor)) err = "no entry " + quarry_entry;
-                else level_gen(m ? k_map48_design : k_fourfords_design, donor, dat_entry_of_design, data, err);
+                if (!disc_file(e, donor)) err = "no entry " + quarry_entry;
+                else level_gen(m ? k_map48_design : k_fourfords_design, donor, file_of_design, data, err);
             } catch (const std::exception& x) {
                 err = std::string("disc data: ") + x.what();
                 data.clear();
             }
         }
-        if (err.empty() && (next <= start || data.empty() || data.size() > size || size > (u64)(next - start) * 2048))
+        if (err.empty() && (data.empty() || data.size() > size))
             err = std::to_string(data.size()) + " bytes, entry " + quarry_entry + " holds 1.." + std::to_string(size);
         if (!err.empty()) {
             if (m) plog("cd: the 48th map not built (%s): BATTLE SELECT has 47 maps\n", err.c_str());
@@ -663,7 +592,7 @@ static void cd_extra_level() {
         }
         const size_t bytes = data.size();
         const long long ms = (long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
-        data.resize((size_t)(next - start) * 2048, 0);
+        data.resize(size, 0);
         s_extra_data[m] = std::move(data);
         s_extras = m + 1;
         s_extra_hash = all;
@@ -672,33 +601,18 @@ static void cd_extra_level() {
     }
     if (!s_extras) return;
     if (s_extras == EXTRAS) plog("cd: the 48th map is in BATTLE SELECT\n");
-    s_extra_lba = s_dat + start;
-    s_extra_sectors = next - start;
     g_extra = true;
 }
 
-// The custom levels in maps/ (TB_MAPS: another folder): each one read, checked and given its sectors past the disc.
+// The custom levels in maps/ (TB_MAPS: another folder): each one read and checked.
 // Their hashes join the extra maps' (extra_level_hash): online, every machine has to have the same packages.
 static std::string maps_dir() {
     const char* env = getenv("TB_MAPS");
     return env && *env ? std::string(env) : g_base_dir + "maps";
 }
 
-// the BUDDIES.DAT entries a package serves: its level, then (format 2) the config bundle with its crates
-static bool config_entry() {
-    if (s_config_entry) return true;
-    const u32 n = s_dat_index.size() >= 8 ? (u32)(s_dat_index.size() / 8 - 2) : 0;
-    u8 raw[2352];
-    for (u32 e = DAT_LEVELS; e < n; e++) {
-        u32 start;
-        memcpy(&start, &s_dat_index[4 + 8 * (size_t)e], 4);
-        if (!read_disc_sector(s_dat + start, raw)) continue;
-        if (!memcmp(raw + 24, "BIND", 4) && !memcmp(raw + 24 + 8, "TOYS.BIN", 9)) { s_config_entry = e; return true; }
-    }
-    return false;
-}
-// a BIND's files by name, as they are
-static bool bind_files(const std::vector<u8>& bind, std::vector<std::pair<std::string, std::vector<u8>>>& files) {
+using Bundle = std::vector<std::pair<std::string, std::vector<u8>>>;   // a BIND's files by name, as they are, in its order
+static bool bind_files(const std::vector<u8>& bind, Bundle& files) {
     files.clear();
     if (bind.size() < 8 || memcmp(bind.data(), "BIND", 4)) return false;
     u32 count;
@@ -715,11 +629,18 @@ static bool bind_files(const std::vector<u8>& bind, std::vector<std::pair<std::s
     return true;
 }
 
+// the files of the disc's BIND `entry`, whose first one is `first`; false, with a line in the log: it is not as expected
+static bool bundle(u32 entry, const char* first, Bundle& files) {
+    std::vector<u8> bind;
+    if (disc_file(entry, bind) && bind_files(bind, files) && !files.empty() && files[0].first == first) return true;
+    plog("cd: file %u of the disc does not begin with %s\n", entry, first);
+    return false;
+}
+
 // A file of the disc's bundle of the game's tables (WEAPONS.BIN, TOYS.BIN, ...) as the disc has it; empty: none
 std::vector<u8> cd_config_file(const std::string& name) {
-    std::vector<u8> bind;
-    std::vector<std::pair<std::string, std::vector<u8>>> files;
-    if (!config_entry() || !dat_entry(s_config_entry, bind) || !bind_files(bind, files)) return {};
+    Bundle files;
+    if (!bundle(CONFIG_ENTRY, "TOYS.BIN", files)) return {};
     for (auto& f : files) if (f.first == name) return std::move(f.second);
     return {};
 }
@@ -734,9 +655,9 @@ std::string cd_toys_lines() {
     static bool s_read;
     if (!s_read) {
         s_read = true;
-        std::vector<u8> bind, text;
-        std::vector<std::pair<std::string, std::vector<u8>>> files;
-        if (!config_entry() || !dat_entry(s_config_entry, bind) || !bind_files(bind, files) || !dat_entry(NAMES_ENTRY, text)) return "";
+        std::vector<u8> text;
+        Bundle files;
+        if (!bundle(CONFIG_ENTRY, "TOYS.BIN", files) || !disc_file(NAMES_ENTRY, text)) return "";
         std::string sets;
         u32 n = 0;
         for (const auto& f : files) {   // in the row's order
@@ -777,8 +698,8 @@ std::string cd_toys_lines() {
 std::vector<std::string> cd_level_titles(int lang) {
     std::vector<std::string> out;
     std::vector<u8> bind;
-    std::vector<std::pair<std::string, std::vector<u8>>> files;
-    if (lang < 0 || !dat_entry(1261, bind) || !bind_files(bind, files) || (size_t)lang >= files.size()) return out;
+    Bundle files;
+    if (lang < 0 || !disc_file(1261, bind) || !bind_files(bind, files) || (size_t)lang >= files.size()) return out;
     const std::string all(files[lang].second.begin(), files[lang].second.end());
     for (size_t a = 0, e; (a = all.find('=', a)) != std::string::npos && (e = all.find('#', a)) != std::string::npos; a = e) {
         std::string s;
@@ -796,40 +717,6 @@ std::vector<std::string> cd_level_titles(int lang) {
     return out;
 }
 
-// the unit stats of map 0 (a BIND of ST*.BIN, STCOMMANDO.BIN first); map m's are the entry m after it
-static u32 s_units_entry;
-static bool units_entry() {
-    if (s_units_entry) return true;
-    const u32 n = s_dat_index.size() >= 8 ? (u32)(s_dat_index.size() / 8 - 2) : 0;
-    u8 raw[2352];
-    for (u32 e = DAT_LEVELS; e < n; e++) {
-        u32 start;
-        memcpy(&start, &s_dat_index[4 + 8 * (size_t)e], 4);
-        if (read_disc_sector(s_dat + start, raw) && !memcmp(raw + 24, "BIND", 4) && !memcmp(raw + 24 + 8, "STCOMMANDO.BIN", 15)) {
-            s_units_entry = e;
-            return true;
-        }
-    }
-    return false;
-}
-// the game's settings of every BATTLE SELECT map, the crate zones' rows among them (a BIND, LEVELS.BIN first). The
-// game reads it as a resource of its own (SYS 8003C378, resource 454), not through the BUDDIES.DAT index, so it is
-// handed to the reader of the zones' settings instead (zones_levels)
-static u32 s_levels_entry;
-static bool levels_entry() {
-    if (s_levels_entry) return true;
-    const u32 n = s_dat_index.size() >= 8 ? (u32)(s_dat_index.size() / 8 - 2) : 0;
-    u8 raw[2352];
-    for (u32 e = DAT_LEVELS; e < n; e++) {
-        u32 start;
-        memcpy(&start, &s_dat_index[4 + 8 * (size_t)e], 4);
-        if (read_disc_sector(s_dat + start, raw) && !memcmp(raw + 24, "BIND", 4) && !memcmp(raw + 24 + 8, "LEVELS.BIN", 11)) {
-            s_levels_entry = e;
-            return true;
-        }
-    }
-    return false;
-}
 // LEVELS.BIN with map m's crate zones given their own rows: u16 record count; 0x80 bytes a record (+0x74 the zones'
 // row count, +0x78 the first row); then two tables; then the 40-byte rows. The game's rows are shared between maps, so
 // the package's go after the last one, as the level editor writes them (editor_server.py apply_zonecfg)
@@ -927,52 +814,31 @@ void zones_levels(CPU* c) {
 static void pack_build(Pack& p) {
     p.served.clear();
     p.served.push_back({DAT_LEVELS + (u32)p.map.base, p.map.level});
-    if (!p.map.crates.empty() && config_entry()) {
+    Bundle files;
+    if (!p.map.crates.empty() && bundle(CONFIG_ENTRY, "TOYS.BIN", files)) {
         // every toys choice's recipe (the BIND's *_BT_*.BIN members: BATTLE SELECT's TOYS row picks one) becomes the
         // level's: u32 6, then 6 u16 pairs (normal toy, mega toy)
-        std::vector<u8> bind;
-        std::vector<std::pair<std::string, std::vector<u8>>> files;
-        if (dat_entry(s_config_entry, bind) && bind.size() >= 8 && !memcmp(bind.data(), "BIND", 4)) {
-            u32 count;
-            memcpy(&count, &bind[4], 4);
-            std::vector<u8> recipe(28, 0);
-            recipe[0] = 6;
-            for (size_t i = 0; i < 6; i++) {
-                const u16 a = (u16)p.map.crates[i].first, b = (u16)p.map.crates[i].second;
-                memcpy(&recipe[4 + 4 * i], &a, 2);
-                memcpy(&recipe[6 + 4 * i], &b, 2);
-            }
-            bool ok = count < 512 && bind.size() >= 8 + 40 * (size_t)count;
-            for (u32 i = 0; ok && i < count; i++) {
-                const char* nm = (const char*)&bind[8 + 40 * i];
-                u32 at, size;
-                memcpy(&at, &bind[8 + 40 * i + 32], 4);
-                memcpy(&size, &bind[8 + 40 * i + 36], 4);
-                ok = (u64)at + size <= bind.size();
-                const std::string name(nm, strnlen(nm, 32));
-                if (ok) files.emplace_back(name, name.find("_BT_") != std::string::npos ? recipe
-                                                                                       : std::vector<u8>(bind.begin() + at, bind.begin() + at + size));
-            }
-            if (ok) p.served.push_back({s_config_entry, tbmap::make_bind(files)});
+        std::vector<u8> recipe(28, 0);
+        recipe[0] = 6;
+        for (size_t i = 0; i < 6; i++) {
+            const u16 a = (u16)p.map.crates[i].first, b = (u16)p.map.crates[i].second;
+            memcpy(&recipe[4 + 4 * i], &a, 2);
+            memcpy(&recipe[6 + 4 * i], &b, 2);
         }
+        for (auto& f : files) if (f.first.find("_BT_") != std::string::npos) f.second = recipe;
+        p.served.push_back({CONFIG_ENTRY, tbmap::make_bind(files)});
     }
-    if (!p.map.units.empty() && units_entry()) {   // the base map's unit stats with the package's files in their place
-        std::vector<u8> bind;
-        std::vector<std::pair<std::string, std::vector<u8>>> files;
-        if (dat_entry(s_units_entry + (u32)p.map.base, bind) && bind_files(bind, files)) {
-            u32 used = 0;
-            for (auto& f : files)
-                for (const auto& u : p.map.units)
-                    if (f.first == u.first) { f.second = u.second; used++; }
-            if (used < p.map.units.size()) plog("cd: %s: %zu of units/ are not files of the game's unit stats\n", p.map.name.c_str(), p.map.units.size() - used);
-            p.served.push_back({s_units_entry + (u32)p.map.base, tbmap::make_bind(files)});
-        }
+    if (!p.map.units.empty() && bundle(UNITS_ENTRY + (u32)p.map.base, "STCOMMANDO.BIN", files)) {   // the base map's unit stats with the package's files in their place
+        u32 used = 0;
+        for (auto& f : files)
+            for (const auto& u : p.map.units)
+                if (f.first == u.first) { f.second = u.second; used++; }
+        if (used < p.map.units.size()) plog("cd: %s: %zu of units/ are not files of the game's unit stats\n", p.map.name.c_str(), p.map.units.size() - used);
+        p.served.push_back({UNITS_ENTRY + (u32)p.map.base, tbmap::make_bind(files)});
     }
     p.levels.clear();
-    if ((p.map.has_zones || p.map.has_powerups) && levels_entry()) {   // the crate zones' and power-ups' settings, given to the game where it reads them
-        std::vector<u8> bind;
-        std::vector<std::pair<std::string, std::vector<u8>>> files;
-        if (dat_entry(s_levels_entry, bind) && bind_files(bind, files) && !files.empty() && files[0].first == "LEVELS.BIN" &&
+    if (p.map.has_zones || p.map.has_powerups) {   // the crate zones' and power-ups' settings, given to the game where it reads them
+        if (bundle(LEVELS_ENTRY, "LEVELS.BIN", files) &&
             (!p.map.has_zones || levels_with_zones(files[0].second, p.map.base, p.map.zones)) &&
             (!p.map.has_powerups || levels_with_powerups(files[0].second, p.map.base, p.map.powerups)))
             p.levels = files[0].second;
@@ -984,33 +850,28 @@ static void pack_build(Pack& p) {
         e.mode = r.first;
         p.served.push_back(e);
     }
-    if (!p.map.loading.empty())   // entry 0: given when the game asks (cd_dat_load); the disc's size: 640 x 512
-        p.served.push_back({0, tbmap::make_tim(p.map.loading, p.map.loading_w, p.map.loading_h, 640, 512)});
-    u32 at = 0;
-    for (Served& e : p.served) { e.at = at; at += (u32)((e.data.size() + 2047) / 2048); }
-    p.sectors = at;
+    p.loading.clear();
+    if (!p.map.loading.empty()) p.loading = tbmap::make_tim(p.map.loading, p.map.loading_w, p.map.loading_h, 640, 512);   // the disc's size
 }
 
-// SYS 8003C508, the game loads BUDDIES.DAT entry n (8003C4E0, after it waited for the drive): the first loading
-// picture it asks for after BATTLE SELECT's START (640 x 512: 655380 bytes, a few more with
-// padding; the battle's loading screen) is the picked custom level's loading.png, while it is picked
-void cd_dat_load(u32 n) {
+// The game asks for a file (disc_files.cpp), before it gets it: the first loading picture after BATTLE SELECT's START
+// (640 x 512: 655380 bytes, a few more with padding; the battle's loading screen) is the picked custom level's
+// loading.png, and with a file of the level's a battle on it starts, its own music from the beginning
+void cd_file_asked(u32 number) {
     const u32 k = s_pack_pick.load(std::memory_order_relaxed);
-    if (!k || !s_loading_due || n == 0 || n == s_loading_entry) return;
-    const u32 size = mem_read32(DAT_INDEX + 8 * n + 4);
-    if (size != 655380 && size != 655384) return;   // 640 x 512, 15-bit
-    s_loading_due = false;
+    if (!k) return;
     const Pack& p = s_packs[k - 1];
-    for (const Served& e : p.served)
-        if (e.entry == 0) {
+    const u32 size = disc_file_size(number);
+    if (s_loading_due && (size == 655380 || size == 655384)) {   // 640 x 512, 15-bit
+        s_loading_due = false;
+        if (!p.loading.empty() && number != s_loading_entry) {
             loading_restore();
-            s_loading_entry = n;
-            s_loading_was[0] = mem_read32(DAT_INDEX + 8 * n);
-            s_loading_was[1] = size;
-            mem_write32(DAT_INDEX + 8 * n, p.lba + e.at - s_dat);
-            mem_write32(DAT_INDEX + 8 * n + 4, (u32)e.data.size());
-            plog("cd: %s: its loading picture in place of entry %u\n", p.map.name.c_str(), n);
+            s_loading_entry = number;
+            replace_disc_file(number, p.loading);
+            plog("cd: %s: its loading picture in place of file %u\n", p.map.name.c_str(), number);
         }
+    }
+    for (const Served& e : p.served) if (e.entry == number && pack_serves(e)) s_song_restart = true;
 }
 
 // A level that came from a host, as cd_session_pack writes it: <id>-<16 lower-case hex digits>.tbmap, the digits the
@@ -1048,6 +909,8 @@ static std::vector<u8> pack_bytes(const std::string& path) {
 }
 
 static void cd_packs() {
+    u32 music = 0;   // where a level's own music is heard; found also without a level here, as one can come from an online host
+    if (cd_find_file("TEAMBUDG.XA", s_music_lba, music)) s_music_sectors = (music + 2047) / 2048;
     const std::string dir = maps_dir();
     std::vector<std::string> files = tbmap::list(dir);
     if (files.empty()) return;
@@ -1067,12 +930,6 @@ static void cd_packs() {
     std::stable_sort(copies.begin(), copies.end(), [](const Copy& a, const Copy& b) { return a.time > b.time; });
     const size_t own = files.size();
     for (const Copy& c : copies) files.push_back(c.path);
-    if (!s_dat && !dat_index("custom levels", s_dat, s_dat_index, &s_dat_size)) return;
-    u8 raw[2352];
-    if (!read_disc_sector(s_dat, raw)) return;
-    memcpy(s_pack_head, raw, 24);
-    s_pack_lba = std::max<u32>(s_disc_sectors + 150, s_dat + (s_dat_size + 2047) / 2048 + 150);
-    u32 lba = s_pack_lba;
     for (size_t i = 0; i < files.size(); i++) {
         const std::string& path = files[i];
         const std::vector<u8> bytes = pack_bytes(path);
@@ -1093,16 +950,12 @@ static void cd_packs() {
         }
         if (!err.empty()) { plog("cd: custom level %s left out: %s\n", path.c_str(), err.c_str()); continue; }
         pack_build(p);
-        p.lba = lba;
-        lba += p.sectors;
         plog("cd: custom level %s: \"%s\" %s by %s, %zu bytes, %zu texture pictures, in place of map %d, BATTLE SELECT file %u\n",
              path.c_str(), p.map.name.c_str(), p.map.version.c_str(), p.map.author.c_str(), p.map.level.size(),
              p.map.textures.size(), p.map.base, EXTRA_FILE + s_extras + (u32)s_packs.size());
         s_packs.push_back(std::move(p));
     }
     if (s_packs.empty()) return;
-    u32 size = 0;
-    if (cd_find_file("TEAMBUDG.XA", s_music_lba, size)) s_music_sectors = (size + 2047) / 2048;
     for (u32 i = 0; i < s_packs.size(); i++) s_view.push_back(i);
     g_extra = true;
 }
@@ -1255,14 +1108,14 @@ int cd_map_pictures(const std::string& dir) {
         fclose(f);
     }
     std::vector<u8> e;
-    for (u32 f = 0; f < EXTRA_FILE; f++) n += dat_entry(DAT_LEVELS + f, e) && write(e, "map_" + std::to_string(f));
+    for (u32 f = 0; f < EXTRA_FILE; f++) n += disc_file(DAT_LEVELS + f, e) && write(e, "map_" + std::to_string(f));
     for (u32 m = 0; m < s_extras; m++) n += write(s_extra_data[m], "map_" + std::to_string(EXTRA_FILE + m));
     for (const Pack& p : s_packs) n += write(p.map.level, "custom_" + p.map.id);
     const int cw = 160, ch = 128;
     for (const auto& c : kCoverOf) {
         std::vector<u32> rgba;
         int w, h;
-        if (dat_entry(COVER_BASE + (u32)c[1], e) && tim15_rgba(e, rgba, w, h))
+        if (disc_file(COVER_BASE + (u32)c[1], e) && tim15_rgba(e, rgba, w, h))
             n += write_scaled(dir + PATH_SEP + "cover_" + std::to_string(c[0]) + ".png", rgba, w, h, cw, ch);
         else plog("map pictures: cover_%d: entry %u is not a loading picture\n", c[0], COVER_BASE + (u32)c[1]);
     }
@@ -1285,7 +1138,7 @@ static bool cd_copy_file(const char* name, const std::string& path) {
     u8 raw[2352];
     bool ok = true;
     for (u32 o = 0; o < size && ok; o += 2048) {
-        ok = read_disc_sector(lba + o / 2048, raw) && fwrite(raw + 24, 1, std::min<u32>(2048, size - o), f) == std::min<u32>(2048, size - o);
+        ok = cd_read_raw_sector(lba + o / 2048, raw) && fwrite(raw + 24, 1, std::min<u32>(2048, size - o), f) == std::min<u32>(2048, size - o);
     }
     fclose(f);
     return ok;
@@ -1335,7 +1188,7 @@ bool cd_pack_file(u64 hash, std::vector<u8>& out) {
 // host is kept in maps/ as <id>-<hash>.tbmap (the hash: of the whole file, tbmap::fnv), so it never takes the place
 // of this machine's own level of that id, written as <name>.part first and renamed once it is all on disk.
 void cd_session_pack(u64 hash, std::vector<u8>&& got, bool end) {
-    s_pack_pick = 0;   // the machine starts again: its RAM (the game's index) is new, nothing to put back
+    pack_pick(0);
     s_pack_toys = true;
     texpack::set_level({});
     weapon_set_level({}, "");
@@ -1376,16 +1229,7 @@ void cd_session_pack(u64 hash, std::vector<u8>&& got, bool end) {
                     plog("cd: %s removed: another copy of the host's level\n", f.c_str());
                 }
             }
-            u32 lba = s_pack_lba;
-            for (const Pack& q : s_packs) lba = std::max(lba, q.lba + q.sectors);
-            if (!lba) {   // the first package of this machine: the sectors past the disc and their header
-                u8 raw[2352];
-                if (!s_dat && !dat_index("custom levels", s_dat, s_dat_index, &s_dat_size)) return;
-                if (read_disc_sector(s_dat, raw)) memcpy(s_pack_head, raw, 24);
-                lba = s_pack_lba = std::max<u32>(s_disc_sectors + 150, s_dat + (s_dat_size + 2047) / 2048 + 150);
-            }
             pack_build(p);
-            p.lba = lba;
             plog("cd: custom level from the host: \"%s\" %s, kept as %s\n", p.map.name.c_str(), p.map.version.c_str(), p.map.file.c_str());
             s_packs.push_back(std::move(p));
             g_extra = true;
@@ -1400,24 +1244,6 @@ void cd_session_pack(u64 hash, std::vector<u8>&& got, bool end) {
         s_view.push_back((u32)(p - s_packs.data()));
         plog("cd: online: BATTLE SELECT offers \"%s\" alone, file %u\n", p->map.name.c_str(), cd_session_pack_file());
     }
-    // the offered packages' sectors one after the other from the first past the disc: the game's index (RAM) points
-    // there, so a session's level sits at the same sectors on every machine, whatever else each one has
-    u32 lba = s_pack_lba;
-    for (u32 i : s_view) { s_packs[i].lba = lba; lba += s_packs[i].sectors; }
-}
-
-// BUDDIES.DAT's index and the level entries (a block of 48, DAT_LEVELS), hashed at start: a disc image whose levels
-// were edited (the level editor's ISO) has another fingerprint, so it never plays online with the original
-static u64 s_dat_hash;
-u64 cd_dat_hash() { return s_dat_hash; }
-static void cd_dat_levels() {
-    if (!s_dat && !dat_index("the disc's levels", s_dat, s_dat_index, &s_dat_size)) return;
-    u64 h = tbmap::fnv(s_dat_index.data(), s_dat_index.size());
-    std::vector<u8> e;
-    for (u32 n = 0; n < LEVEL_BLOCK; n++)
-        if (dat_entry(DAT_LEVELS + n, e)) h = tbmap::fnv(e.data(), e.size(), h);
-    s_dat_hash = h;
-    plog("cd: the disc's levels: fnv %016llx\n", (unsigned long long)h);
 }
 
 std::vector<u8> cd_read_file(const char* name) {
@@ -1534,7 +1360,6 @@ static void xa_output(const s16* l, const s16* r, int n, int rate) {
 // reads what it reads with or without it: only the sound changes, never what the game or the other players compute.
 static Mp3 s_song;
 static u64 s_song_pack;          // the package s_song was opened for (its hash), 0 none
-static bool s_song_restart;      // the level was read again (a battle starts): the song from its start
 static double s_song_frac;       // the song's frames owed, below one
 
 // the song for the picked package k (1 + index): true when it has one and it plays
@@ -1652,13 +1477,12 @@ static u8 stat() {
 }
 
 // Sectors that only fill the game's memory come FAST_READ times as fast as the drive's speed: a ReadN (not ReadS, the
-// movies) with no XA sound in the stream (mode bit 0x40: the music plays at its own pace), and every sector of a custom
-// level (past the disc). The game's loads take a fraction of the time, in emulated frames too, so also without
-// fast_loading and online. The drive waits for the game when it has not taken them (ev_read): none is lost.
+// movies) with no XA sound in the stream (mode bit 0x40: the music plays at its own pace). What the game
+// still loads from the disc takes a fraction of the time, in emulated frames too, so also without fast_loading and online. The drive waits for the game when it has not taken them (ev_read): none is lost.
 static const u64 FAST_READ = 8;
 static bool s_read_n;   // the read under way is a ReadN
 static bool fast_sector() {
-    return (s_read_n && !(s_mode & 0x40)) || (s_pack_pick.load(std::memory_order_relaxed) && s_pos >= s_pack_lba);
+    return s_read_n && !(s_mode & 0x40);
 }
 static u64 sector_period() {
     const u64 p = (s_mode & 0x80) ? CPU_HZ / 150 : CPU_HZ / 75;
@@ -1736,8 +1560,6 @@ static void ev_read(int) {
         }
         return;
     }
-    // a sector of the picked package's level: a battle on it starts, its own music from the beginning
-    if (s_pack_pick.load(std::memory_order_relaxed) && lba >= s_pack_lba) s_song_restart = true;
     if ((s_mode & 0x08) && form2 && audio) return;
     // the drive buffers sectors until the host takes them; each INT1 hands over the next one
     int buffered = 0;
@@ -1893,7 +1715,7 @@ void cd_init() {
     s_busy = false;
     // a Four Fords pick of offline play is not the map of the session this reset may start (BATTLE SELECT picks
     // again): without this, this machine would read the built level where the others read Quarry's
-    if (const u32 k = s_extra_pick.exchange(0)) plog("cd: %s: not picked (reset)\n", EXTRA_TAG[k - 1]);
+    if (const u32 k = extra_put(0)) plog("cd: %s: not picked (reset)\n", EXTRA_TAG[k - 1]);
     s_muted = s_adpcm_mute = false;
     s_vol_ll = 0x80; s_vol_lr = 0; s_vol_rl = 0; s_vol_rr = 0x80;
     s_pvol_ll = 0x80; s_pvol_lr = 0; s_pvol_rl = 0; s_pvol_rr = 0x80;

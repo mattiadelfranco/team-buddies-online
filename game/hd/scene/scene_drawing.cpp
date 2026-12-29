@@ -82,6 +82,15 @@ bool camera_place(const HdBodySeen& seen, double (&place)[AXES]) {
 
 double length_of(const Place& place, u32 axis) { return std::hypot(place.m[0][axis], place.m[1][axis], place.m[2][axis]); }
 
+// How wide a line is in the world, at the distance of what is `seen`, to be on the picture as wide as those the game's models had
+// around them there. The camera squeezes the picture's height, and the line with it: it starts out wider by as much
+double line_in_world(const Eye& eye, const SceneCamera& camera, const HdBodySeen& seen) {
+    const double* down = eye.m[1];
+    const double squeezed = std::sqrt(down[0] * down[0] + down[1] * down[1] + down[2] * down[2]);
+    const double on_picture = hd_ink() * gpu_display().h / 240;
+    return on_picture * std::max((double)seen.m[2][MOVE], (double)NEAREST) / (camera.reach * squeezed);
+}
+
 u32 number_of(const Who& who) { return who.at ? who.at ^ (who.part + 1) << 2 : 0; }
 
 // ---------------------------------------------------------------- triangles
@@ -237,7 +246,8 @@ void Drawing::show_solids(const SceneCamera& camera, bool only_still, float ox, 
     for (const Solid& one : solids_) {
         if (only_still && one.who.at) continue;
         if (one.model->points.empty() || sides.leave_out(*one.model, one.place)) continue;
-        const HdBodySeen seen = seen_by(eye, camera, one.place);
+        HdBodySeen seen = seen_by(eye, camera, one.place);
+        seen.row[3] = (float)line_in_world(eye, camera, seen) * seen.row[2];
         if (is_out_of_sight(*one.model, seen, picture)) continue;
         shown.clear();
         hd_textured_show(*one.model, seen, shown);
@@ -263,7 +273,7 @@ bool port_model_shown(const Eye& eye, const SceneCamera& camera, const PlacedPor
     const float (&cloth)[3] = one.tint.cloth, (&band)[3] = one.tint.band;
     const HdArmView view = {turn, at, seen.screen[0], seen.screen[1], seen.screen[2], seen.screen[3], {from[0], from[1], from[2]},
                             {eye.light[0], eye.light[1], eye.light[2]}, line, one.tint.is_white, half,
-                            {{cloth[0], cloth[1], cloth[2]}, {band[0], band[1], band[2]}}};
+                            {{cloth[0], cloth[1], cloth[2]}, {band[0], band[1], band[2]}}, one.tint.is_cold};
     shown.clear();
     if (!hd_arm_draw(one.number, view, shown) || shown.empty()) return false;
     shown.who = number_of(one.who);
@@ -365,17 +375,12 @@ void Drawing::show_port_models(float ox, float oy, const GpuDrawState& state) co
 
 void Drawing::show_power_ups(float ox, float oy, const GpuDrawState& state) const {
     const Eye eye = eye_of(camera_);
-    const double* down = eye.m[1];
-    const double down_length = std::sqrt(down[0] * down[0] + down[1] * down[1] + down[2] * down[2]);
     static HdShown shown;                        // kept for its memory only
     for (const PowerUp& one : power_ups_) {
         HdBodySeen seen = seen_by(eye, camera_, one.place);
         double from[AXES];
         if (!camera_place(seen, from)) continue;
-        // Their line is as wide as those drawn on the picture, whose lines the camera squeezes
-        const float line = hd_ink() * (float)gpu_display().h / 240;
-        const double wide = line * std::max(seen.m[2][MOVE], NEAREST) / (camera_.reach * down_length), size = length_of(one.place, 0);
-        seen.row[3] = (float)(wide / size);
+        seen.row[3] = (float)(line_in_world(eye, camera_, seen) / length_of(one.place, 0));
         shown.clear();
         if (!hd::solid_show(hd::power_up(one.which), seen, {(float)from[0], (float)from[1], (float)from[2]}, shown)) continue;
         shown.who = number_of(one.who);

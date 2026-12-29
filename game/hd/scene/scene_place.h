@@ -1,9 +1,8 @@
 // scene_place.h - where a thing of the scene is, and whose it is. The numbers are never rounded, as the game's own are.
 #pragma once
+#include "game/battle/maths/calculations.h"
 #include "game/console/psx.h"
 #include "scene_camera.h"
-
-namespace shots { struct Vector; }          // a point of the game's, three whole numbers (shots.h)
 
 namespace scene {
 
@@ -19,11 +18,11 @@ struct Place { double m[3][4]; };
 // A way to go, along x, y and z
 struct Direction { double x, y, z; };
 
-Place place_at(const shots::Vector& position);                      // not turned
-Place place_turned(u32 its_turn, const shots::Vector& position);    // -> a 3 x 3 matrix of the game's, 4096 = 1
+Place place_at(const maths::Vector& position);                      // not turned
+Place place_turned(u32 its_turn, const maths::Vector& position);    // -> a 3 x 3 matrix of the game's, 4096 = 1
 Place place_of_bone(u32 bone);                                      // -> a bone, or a part of a model at rest (matrix)
 // Turned by three angles, a whole turn 4096: around z, then y, then x, as the game does it (ENG 800B1000)
-Place place_by_angles(const shots::Vector& angles, const shots::Vector& position);
+Place place_by_angles(const maths::Vector& angles, const maths::Vector& position);
 Place operator*(const Place& outer, const Place& inner);            // of what is at `inner` in something that is at `outer`
 // For what is made with up as more and its front ahead (hd_solid.h): turned round, seen from above, by an angle in radians
 Place place_upright(const Direction& position, double angle);

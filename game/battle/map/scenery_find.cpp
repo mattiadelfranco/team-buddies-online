@@ -37,7 +37,7 @@ u32 first_met(CPU* c) {
         const s16 level = (s16)((u32)thing::y(one) + height);
         position::y.set(line_from, level);
         position::y.set(line_to, level);
-        const physics::Line line = physics::line_between(c, shots::vector_at(line_from), shots::vector_at(line_to));
+        const physics::Line line = physics::line_between(shots::vector_at(line_from), shots::vector_at(line_to));
         if (!physics::line_touches(c, line, its_body)) continue;
         const u32 distance = physics::squared(physics::way_between(shots::vector_at(from), physics::middle_of(its_body)));
         if (distance >= mem_read32(distance_at)) continue;

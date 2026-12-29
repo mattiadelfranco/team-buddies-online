@@ -116,7 +116,6 @@ void add_propeller(Drawing& drawing, const Watcher& watcher, const Propeller& pr
 // A vehicle of a weapon set can have colours of its own
 MeshStyle style_of(u32 one) {
     MeshStyle style;
-    style.has_edges = true;
     if (const VehicleLook* its_own = vehicle_look(one)) style.paint = {its_own->hull, its_own->panel};
     return style;
 }

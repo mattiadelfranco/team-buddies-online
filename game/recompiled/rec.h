@@ -1902,9 +1902,12 @@ inline bool team_has_room(u32 members) { return members < (u32)g_team_max; }
 // finishes stays ordered; at 4 it ends. So with a larger limit a team of 3 or more hears 1, the size that builds most, until it
 // is full. With 4 it is the game's own number
 // ENG 8005B54C: the strength stars of the team whose buddy is hit. The game keeps those of four teams, with other things
-// after them (own: what it read there); teams 5 and 6 have theirs here (battle_start.cpp)
-REC_API extern u8 g_more_stars[2];
-inline u32 team_stars(u32 team, u32 own) { return team < 4 ? own : team < 6 ? g_more_stars[team - 4] : 0; }
+// after them (own: what it read there); the others have theirs here (battle_start.cpp)
+const u32 TEAMS_WITH_STARS = 4, TEAMS_BESIDE_THOSE = 8;   // in the battle's record, and after them (tbmap.h, MOST_TEAMS)
+REC_API extern u8 g_more_stars[TEAMS_BESIDE_THOSE];
+inline u32 team_stars(u32 team, u32 own) {
+    return team < TEAMS_WITH_STARS ? own : team < TEAMS_WITH_STARS + TEAMS_BESIDE_THOSE ? g_more_stars[team - TEAMS_WITH_STARS] : 0;
+}
 inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_team_max ? 1 : 4; }
 // the battle has the extended limits (BattleSetup.more): the lists below are the long ones on any map. Set in the menus on every
 // machine in the same frame, and by nothing until the next menus: never in the story
@@ -2030,7 +2033,7 @@ REC_API void hd_front_bar(CPU* c);
 REC_API void hd_front_text(CPU* c);
 // team_name.cpp: TEAM EDIT begins a frame
 REC_API void team_name_frame(CPU* c);
-// the same for a mission's words and the park (HD_BRIEFING, HD_PARK), and for the loading pictures
+// the same for a mission's words and the park (HD_BRIEFING, HD_PARK)
 REC_API void hd_page_title(u32 index);
 REC_API void hd_page_wrap(CPU* c);
 REC_API void hd_page_briefing(CPU* c);
@@ -2043,9 +2046,10 @@ REC_API void hd_page_prompt(CPU* c);
 REC_API void hd_page_turn(CPU* c, int part);
 REC_API void hd_page_medal(CPU* c);
 REC_API void hd_page_medal_end();
-REC_API void hd_load_begin(int map, bool mission = false);
-REC_API void hd_load_bar(int target);
-REC_API void hd_load_end(CPU* c, u32 vsync); // vsync: the game's VSync
+// loading_screen.cpp: a load begins, how long the game's bar is to be, the disc is done
+REC_API void loading_screen_begins(int map, bool mission = false);
+REC_API void loading_screen_bar(int target);
+REC_API void loading_screen_disc_done();
 REC_API void hud_src_bar(CPU* c); // a mission's health bar
 // hd_source.cpp (trial, TB_HD): a view's drawing, a square of the ground written, the object whose parts come next, a part
 REC_API void hd_src_view(u32 part_of_screen, u32 view);
@@ -2079,8 +2083,6 @@ REC_API void hd_fx_chosen_end(CPU*);
 REC_API void hd_fx_effect(u32 effect);   // the game draws one of its effects (effects.h), which the port draws from the battle's memory
 REC_API void hd_fx_small_effect(u32 effect);
 REC_API void hd_fx_effect_end(CPU* c);
-REC_API void hd_fx_banner(CPU* c);
-REC_API void hd_fx_piece_end(CPU* c);
 REC_API void hd_fx_leave_out_thing(); // the crates a pad waits for, which the port draws from the battle's memory
 REC_API void hd_fx_next_crates_end(CPU* c);
 // hd_over.cpp: a mark on the picture begins and ends: the binoculars' corners; the health of the one a medic or a mechanic aims at
@@ -2153,7 +2155,7 @@ REC_API u32 big_pad_reach(u32 crate, u32 axis);
 REC_API bool big_pad_apart(u32 a, u32 b, u32 side);
 REC_API bool big_pad_join(CPU* c, u32 crate);
 // ... the computer's teams build on them (big_pad_ai.cpp)
-REC_API u32 big_pad_order(CPU* c, u32 team, u32 order);
+REC_API u32 big_pad_order(u32 team, u32 order);
 REC_API u32 big_pad_known(u32 order);
 REC_API bool big_pad_sides(u32 order, u32& wide, u32& high, u32& deep);
 REC_API bool big_pad_shape(CPU* c);
@@ -2176,7 +2178,6 @@ REC_API u32 hidden_toy_place(u32 rec, u32 place);
 inline u32 placed_base(u32 field) { return field <= 6u ? field : 0u; }
 REC_API u32 placed_team(u32 base, u32 nearest);
 REC_API bool team_ally(u32 team, u32 other);   // two teams' records: has team the other for an ally? (GAME 800FC968)
-REC_API u64 cd_dat_hash();  // BUDDIES.DAT's index and level entries as on the disc (an edited image differs)
 REC_API u32 extra_file(u32 file);
 u32 map_toys(u32 file, u32 toys);   // the TOYS row for a battle on this map (cdrom.cpp)
 REC_API u32 extra_rec(u32 file);   // the map whose battle records BATTLE SELECT reads for file (a custom level's own, in MAPS_TABLE)
@@ -2260,7 +2261,8 @@ REC_API void vehicle_engine(u32 type);               // GAME 800F737C, its engin
 REC_API void vehicle_engine_end(u32 type);
 REC_API u32 vehicle_toy(u32 number);                 // ... whose toy the type names: its own if it has one
 REC_API void vehicle_sounds(CPU* c);                 // SYS 8003F6BC
-REC_API void cd_dat_load(u32 n);   // SYS 8003C508: BUDDIES.DAT entry n is loaded (a custom level's loading picture)
+REC_API void game_file_load(CPU* c);                 // SYS 8003D234, 8003D0CC (disc_files.cpp)
+REC_API void game_file_size(CPU* c);                 // SYS 8003CFC0
 REC_API u32 extra_type(u32 file, u32 type);
 REC_API u32 extra_last(u32 type);
 REC_API u32 extra_last_menu();

@@ -79,6 +79,8 @@ void put_drawing(PaintedFace& painted_face, const MeshFace& face, const Look& lo
     });
 }
 
+VideoPicture in_video(const Look& look, const Box& box) { return {look.picture_page, look.picture_palette, box.left, box.top, box.right, box.bottom}; }
+
 // The picture that is there, dot by dot
 void put_video_picture(PaintedFace& painted_face, const MeshFace& face, const Look& look, const Box& box, const MeshStyle& style, Paintings& paintings) {
     for (u32 i = 0; i < face.corner_count; i++) {
@@ -87,7 +89,7 @@ void put_video_picture(PaintedFace& painted_face, const MeshFace& face, const Lo
         painted_face.corners[i].on = {from_edge_to_edge(x, box.width()), from_edge_to_edge(y, box.height())};
     }
     painted_face.painting = paintings.named({Paintings::FROM_VIDEO, (u32)box.left, (u32)box.top, (u32)box.right, (u32)box.bottom}, [&] {
-        const auto picture = video_picture({look.picture_page, look.picture_palette, box.left, box.top, box.right, box.bottom});
+        const auto picture = video_picture(in_video(look, box));
         for (u32& dot : picture->rgba) {
             Rgb8 colour;
             for (u32 i = 0; i < 3; i++) colour[i] = (u8)((float)(dot >> 8 * i & 255) * FULL_LIGHT + 0.5f);
@@ -166,7 +168,7 @@ void Paintings::shown(PaintedFace& face) {
         return;
     }
     constexpr float FEWEST_DOTS = 4;           // of a painting, for a face that shows only a line or a point of it
-    one.dots_per_unit = std::max(one.dots_per_unit, units * DOTS_PER_UNIT);
+    one.dots_per_unit = std::max(one.dots_per_unit, std::min(units * DOTS_PER_UNIT, one.painting.enough_dots));
     const float least = one.dots_per_unit > 0 ? FEWEST_DOTS / one.dots_per_unit : 1;
     const auto at_least = [&](float& from, float& to) {
         if (to - from >= least) return;
@@ -196,29 +198,32 @@ std::shared_ptr<HdPicture> Paintings::paint() {
     return sheet_.paint();
 }
 
+// The way across a face, to the side it is seen from (TRIANGLES in scene_mesh_look.cpp)
+static std::array<float, 3> way_of_face(const Mesh& mesh, const MeshFace& face) {
+    const auto from_to = [&](u32 i, u32 k) {
+        const shots::Vector &from = mesh.corners[face.corners[i]].at, &to = mesh.corners[face.corners[k]].at;
+        return std::array<float, 3>{(float)(to.x - from.x), (float)(to.y - from.y), (float)(to.z - from.z)};
+    };
+    // from the first corner to the last, and between the other two: of four corners that are not quite in one plane it is between
+    const std::array<float, 3> a = from_to(0, face.corner_count - 1), b = from_to(2, 1);
+    std::array<float, 3> way = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+    const float long_ = std::max(std::hypot(way[0], way[1], way[2]), 1e-6f);
+    for (float& number : way) number /= long_;
+    return way;
+}
+
 PaintedFace bare_face(const Mesh& mesh, const MeshFace& face) {
     PaintedFace bare;
+    const std::array<float, 3> way = way_of_face(mesh, face);
     for (u32 i = 0; i < face.corner_count; i++) {
-        const MeshCorner& corner = mesh.corners[face.corners[i]];
-        PaintedFace::Corner one = {{(float)corner.at.x, (float)corner.at.y, (float)corner.at.z},
-                                   {(float)corner.normal.x, (float)corner.normal.y, (float)corner.normal.z}, {0.5f, 0.5f}};
-        const float long_ = std::max(std::hypot(one.normal[0], one.normal[1], one.normal[2]), 1e-6f);
-        for (float& number : one.normal) number /= long_;
-        bare.corners.push_back(one);
+        const shots::Vector& at = mesh.corners[face.corners[i]].at;
+        bare.corners.push_back({{(float)at.x, (float)at.y, (float)at.z}, way, {0.5f, 0.5f}});
     }
     return bare;
 }
 
-// Its corners' normals are the face's own, on the side it is seen from (TRIANGLES in scene_mesh_look.cpp)
-void light_evenly(PaintedFace& face) {
-    using Vector = std::array<float, 3>;
-    const auto way = [](const PaintedFace::Corner& from, const PaintedFace::Corner& to) { return Vector{to.at[0] - from.at[0], to.at[1] - from.at[1], to.at[2] - from.at[2]}; };
-    const Vector one = way(face.corners.front(), face.corners.back()), other = way(face.corners[2], face.corners[1]);
-    Vector out = {one[1] * other[2] - one[2] * other[1], one[2] * other[0] - one[0] * other[2], one[0] * other[1] - one[1] * other[0]};
-    const float long_ = std::hypot(out[0], out[1], out[2]);
-    if (long_ == 0) return;                    // it is a line
-    for (float& number : out) number /= long_;
-    for (PaintedFace::Corner& corner : face.corners) corner.normal = out;
+bool level_has_pictures_for(const Mesh& mesh, const Look& look) {
+    return std::any_of(mesh.faces.begin(), mesh.faces.end(), [&](const MeshFace& face) { return face.has_picture && has_picture_instead(in_video(look, box_of(face, look))); });
 }
 
 std::vector<PaintedFace> faces_as_drawn(const Mesh& mesh, const Look& look, const MeshStyle& style, Paintings& paintings) {
@@ -227,12 +232,11 @@ std::vector<PaintedFace> faces_as_drawn(const Mesh& mesh, const Look& look, cons
     std::vector<PaintedFace> faces;
     for (const MeshFace& face : mesh.faces) {
         PaintedFace one = bare_face(mesh, face);
-        if (style.has_edges) light_evenly(one);
         if (!face.has_picture || is_plain) {
             one.painting = paintings.plain(packed(face.has_picture ? plain_colour(look, PICTURE_AS_IT_IS) : own_colour(look, style)));
         } else {
             Box box = box_of(face, look);
-            const int drawing = drawing_for(face, look, style, box);
+            const int drawing = has_picture_instead(in_video(look, box)) ? -1 : drawing_for(face, look, style, box);
             if (drawing >= 0) {
                 put_drawing(one, face, look, drawing, paintings);
                 one.is_outlined = !hd_picture_open(drawing, box.bottom);   // that part has gaps, and a line of its own around its shapes

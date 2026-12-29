@@ -3,6 +3,7 @@
 //
 // Each routine here stands for one of the game's (recomp/weapons.inc) and leaves the same memory.
 #include "weapons.h"
+#include "game/battle/maths/calculations.h"
 #include <algorithm>
 
 namespace weapons {
@@ -27,8 +28,6 @@ const u32 ROUTINE_COUNT_FOR_TEAM = ra(0x8007AA5Cu); // (a team, what, how many):
 constexpr u32 AMMUNITION_USED = 0;                // what
 const u32 ROUTINE_END_POWERUP = ra(0x80061020u);  // (a unit)
 const u32 ROUTINE_SET_ENDING = ra(0x80078A50u);   // (a thing, how it would go if it died now)
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);     // (x, z): the angle of that direction
-const u32 ROUTINE_SQUARE_ROOT = ra(0x80023180u);  // (a number)
 
 // ---- places in the table of routines of a unit or a vehicle, beside those of shots.h
 constexpr Method LOSES_LIFE = (Method)9;          // (how much)
@@ -43,15 +42,13 @@ s32 divided(CPU* c, s32 number, s32 by) {
     return (s32)c->lo;
 }
 
-s32 square_root(CPU* c, s32 number) { return (s32)call_game(c, ROUTINE_SQUARE_ROOT, (u32)number); }
-
 // The angle aside at which a shot of one that spreads leaves: more often a small one than a large one
 s32 angle_aside(CPU* c, u32 the_weapon) {
     constexpr u32 ANY_SHARE = 4095;
     constexpr s32 QUARTER = 1024;
     const s32 spread = weapon_type::spread(weapon::type(the_weapon));
-    const s32 anywhere = (s16)(((s32)(random_number(c) & ANY_SHARE) * spread >> 12) - (spread >> 1));
-    return (s16)divided(c, anywhere * QUARTER, (s32)(random_number(c) & ANY_SHARE) + QUARTER);
+    const s32 anywhere = (s16)(((s32)(random_number() & ANY_SHARE) * spread >> 12) - (spread >> 1));
+    return (s16)divided(c, anywhere * QUARTER, (s32)(random_number() & ANY_SHARE) + QUARTER);
 }
 
 // It leaves through this one, and does not hit it
@@ -100,22 +97,22 @@ s32 speed_to_reach(CPU* c, u32 owner, u32 target, s32 tilt, s32 fastest) {
     const Vector from = vector_at(owner + unit::POSITION), to = vector_at(target + unit::POSITION);
     const s32 x = apart(to.x, from.x), z = apart(to.z, from.z);
     const s32 distance_squared = (s32)((u32)(x * x) + (u32)(z * z));
-    const s32 up_or_down = square_root(c, distance_squared) * sine(tilt) + (to.y - from.y) * cosine(tilt);
+    const s32 up_or_down = maths::square_root(distance_squared) * sine(tilt) + (to.y - from.y) * cosine(tilt);
     const s32 under_the_line = divided(c, up_or_down, cosine(tilt));
     if (under_the_line <= 0) return fastest;
-    const s32 needed = square_root(c, divided(c, (s32)((u32)distance_squared * PULL_OF_GROUND), under_the_line));
+    const s32 needed = maths::square_root(divided(c, (s32)((u32)distance_squared * PULL_OF_GROUND), under_the_line));
     return std::min(fastest, needed);
 }
 
-s32 angle_of_shot(CPU* c, u32 the_shot) {
+s32 angle_of_shot(u32 the_shot) {
     const Vector heading = get(shot::heading, the_shot);
-    return (s32)call_game(c, ROUTINE_ANGLE_OF, (u32)heading.x, (u32)heading.z);
+    return maths::angle_of(heading.x, heading.z);
 }
 
 void throw_at_target(CPU* c, u32 the_weapon, u32 the_shot) {
     const u32 owner = weapon::owner(the_weapon), target = unit::target(owner);
     const s32 tilt = (s32)weapon_type::tilt(weapon::type(the_weapon));
-    const s32 around = angle_of_shot(c, the_shot);
+    const s32 around = angle_of_shot(the_shot);
     s32 speed = weapon_type::shot_speed(weapon::type(the_weapon));
     if (target) speed = speed_to_reach(c, owner, target, tilt, speed);
     set(shot::velocity, the_shot, {(sine(around) * speed >> 12) * cosine(tilt) >> 12, -speed * sine(tilt) >> 12,
@@ -135,7 +132,7 @@ void push_back(CPU* c, u32 the_weapon, u32 last_made) {
         unit::thrown_x.set(owner, (u16)(unit::thrown_x(owner) - (unit::facing_sine(owner) * recoil >> 12)));
         unit::thrown_z.set(owner, (u16)(unit::thrown_z(owner) - (unit::facing_cosine(owner) * recoil >> 12)));
     } else if (kind == KIND_VEHICLE && vehicle::species(owner) != SPECIES_NOT_PUSHED) {
-        const s32 around = angle_of_shot(c, last_made);
+        const s32 around = angle_of_shot(last_made);
         call_method(c, thing::routines(owner), IS_PUSHED_BACK, owner, (u32)sine(around), (u32)cosine(around));
     }
 }
