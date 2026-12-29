@@ -45,6 +45,7 @@ BattleOptions battle_options_kept(BattleOptions options);
 
 struct Settings {
     std::string disc;          // path to the .cue (or .bin)
+    bool disc_asked = false;   // the launcher has asked whether to play with the disc or without
     // Story Mode's game (branch stable-0.19) reads the same file. How it draws, which only the launcher sets here
     int story_renderer = 1;    // renderer: 0 = software, 1 = hardware
     double story_cpi = 1.0;    // cpu_cycles_per_instruction: lower = faster CPU, 2.0 = the original

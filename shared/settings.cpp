@@ -157,6 +157,7 @@ void settings_load(const std::string& path) {
     auto I = [&](const char* k, int& v) { if (kv.count(k)) v = atoi(kv[k].c_str()); };
     auto B = [&](const char* k, bool& v) { if (kv.count(k)) v = kv[k] == "1" || kv[k] == "true" || kv[k] == "yes"; };
     if (kv.count("disc")) s.disc = kv["disc"];
+    B("disc_asked", s.disc_asked);
     if (kv.count("renderer")) s.story_renderer = kv["renderer"] == "software" ? 0 : 1;
     if (kv.count("resolution_scale")) s.scale = kv["resolution_scale"] == "screen" ? SCALE_SCREEN : std::clamp(atoi(kv["resolution_scale"].c_str()), 1, 8);
     I("window_width", s.window_w);
@@ -322,7 +323,9 @@ bool settings_save(const std::string& path) {
         f << "; Team Buddies native port settings (also edited by TeamBuddiesLauncher.exe)\n";
         f << "; ini_version: the format of this file (an older one gets a changed default once)\n";
         f << "ini_version = " << INI_VERSION << "\n";
-        f << "disc = " << s.disc << "\n\n";
+        f << "disc = " << s.disc << "\n";
+        f << "; the launcher has asked whether to play with the disc or without\n";
+        f << "disc_asked = " << b(s.disc_asked) << "\n\n";
         f << "; renderer, for Story Mode alone: hardware (upscaled) or software (original 1x)\n";
         f << "renderer = " << (s.story_renderer ? "hardware" : "software") << "\n";
         f << "; internal resolution multiplier for the hardware renderer (1-8), or screen: the smallest that fills the\n";
