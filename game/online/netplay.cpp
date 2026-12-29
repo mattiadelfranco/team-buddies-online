@@ -352,7 +352,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     the orders of the bases, the courses of puffs and flashes and the light of a map come from files made from the disc (game data 8)
 // 157: the crates and effects leave other values below the stack: they call the ground, the bodies and the teams by their functions
 //     the WELCOME no longer says the speed of the console's processor, and the computer's teams are no longer kept at four by it
-const u16 PROTO = 157; // 4: the frames of a load take no input (netplay_sync);
+// 158: how the game's maps are laid out comes from our texts, and the data's fingerprint has them in it
+//     the snapshot no longer has the sound chip, the CD drive and the film decoder, which the battles did not use
+const u16 PROTO = 158; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
