@@ -102,7 +102,7 @@ void aim_ahead(Aim& aim) {
 }
 
 // Where the unit wants to aim, before any limit. A weapon that is not aimed from its muzzle is held straight ahead.
-Aim wanted_aim(CPU* c, u32 buddy, u32 weapon, bool holds_on) {
+Aim wanted_aim(u32 buddy, u32 weapon, bool holds_on) {
     Aim aim;
     aim.facing = direction_at((u32)unit::facing(buddy));
     unit::facing_sine.set(buddy, (s16)aim.facing.x);
@@ -124,7 +124,7 @@ Aim wanted_aim(CPU* c, u32 buddy, u32 weapon, bool holds_on) {
     if (aim.distance_squared > (u32)square((s32)weapon_type::lock_most(type)) && !holds_on) {
         aim_ahead(aim);
         clear_state(buddy, unit::AIM_ARRIVED | unit::AIM_POSSIBLE);
-        let_target_go(c, buddy);
+        let_target_go(buddy);
         return aim;
     }
     aim.round = direction_of(over_ground);
@@ -160,7 +160,7 @@ bool hold_turn(Aim& aim, Flat limit) {
 
 // The weapon reaches only so far round. A target further round than that is let go, unless it is a good way off and
 // either in range or held on to.
-void hold_within_reach(CPU* c, u32 buddy, u32 weapon, Aim& aim, bool holds_on) {
+void hold_within_reach(u32 buddy, u32 weapon, Aim& aim, bool holds_on) {
     const u32 type = weapon::type(weapon), own_type = unit::type(buddy);
     if (!hold_turn(aim, limit_at(weapon_type::aim_round(type), unit_type::aim_freedom(own_type), MOST_ROUND))) return;
     clear_state(buddy, unit::AIM_ARRIVED | unit::AIM_POSSIBLE);
@@ -170,7 +170,7 @@ void hold_within_reach(CPU* c, u32 buddy, u32 weapon, Aim& aim, bool holds_on) {
         return;
     }
     aim_along_body(aim);
-    if (has_target(buddy)) let_target_go(c, buddy);
+    if (has_target(buddy)) let_target_go(buddy);
     unit::aim_returns.set(buddy, 1);
 }
 
@@ -237,14 +237,14 @@ void hold_still(CPU* c, u32 buddy, u32 weapon) {
     if (!has_target(buddy) && !unit::goal_unit(buddy)) set_in_reach(buddy, false);
 }
 
-void aim_weapon(CPU* c, u32 buddy, u32 weapon, bool holds_on) {
+void aim_weapon(u32 buddy, u32 weapon, bool holds_on) {
     const u32 type = weapon::type(weapon), own_type = unit::type(buddy);
-    Aim aim = wanted_aim(c, buddy, weapon, holds_on);
+    Aim aim = wanted_aim(buddy, weapon, holds_on);
     const bool out_of_reach = aim.distance_squared > (u32)square(reach_of(weapon)) && !(unit::busy(buddy, unit::UPPER) & activity::BLOWS);
     if (!has_target(buddy) || out_of_reach) set_in_reach(buddy, false);
 
     const Flat step = limit_at(weapon_type::aim_step(type), unit_type::aim_quickness(own_type), MOST_STEP);
-    hold_within_reach(c, buddy, weapon, aim, holds_on);
+    hold_within_reach(buddy, weapon, aim, holds_on);
     hold_to_step(buddy, weapon, aim, step);
     const Flat most_tilt = limit_at(weapon_type::aim_up(type), unit_type::aim_freedom(own_type), MOST_TILT);
     const Flat tilt = stepped_tilt(buddy, aim, wanted_tilt(buddy, aim, most_tilt), step);
@@ -254,14 +254,15 @@ void aim_weapon(CPU* c, u32 buddy, u32 weapon, bool holds_on) {
 
 }  // namespace
 
-// ENG 80058254 (unit, 1 if its player holds on to the target): the aim of a unit, once a step
-void unit_aim(CPU* c) {
-    const u32 buddy = c->r[4];
-    const bool holds_on = c->r[5] != 0;
+// The aim of a unit, once a step. holds_on: its player keeps it on the target
+void unit_aim(CPU* c, u32 buddy, bool holds_on) {
     const u32 weapon = unit::in_hand(buddy);
     const bool of_use_to_fists = unit::state_flags(buddy) & unit::TARGET_STUNNED;   // such a one it can catch
-    if (has_target(buddy) && !weapon && !of_use_to_fists) let_target_go(c, buddy);
+    if (has_target(buddy) && !weapon && !of_use_to_fists) let_target_go(buddy);
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::AIM_ARRIVED | unit::AIM_POSSIBLE);
-    if (weapon && (has_target(buddy) || returns(buddy))) aim_weapon(c, buddy, weapon, holds_on);
+    if (weapon && (has_target(buddy) || returns(buddy))) aim_weapon(buddy, weapon, holds_on);
     else hold_still(c, buddy, weapon);
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void unit_aim(CPU* c) { unit_aim(c, c->r[4], c->r[5] != 0); }   // ENG 80058254
