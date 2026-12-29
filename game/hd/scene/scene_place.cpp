@@ -47,6 +47,22 @@ Place place_by_angles(const shots::Vector& angles, const shots::Vector& position
     return around_x * around_y * around_z;
 }
 
+Place place_upright(const Direction& position, double angle) {
+    const double sine = std::sin(angle), cosine = std::cos(angle);
+    return {{{cosine, 0, sine, position.x}, {0, -1, 0, position.y}, {sine, 0, -cosine, position.z}}};
+}
+
+Place place_pointing(const Direction& position, const Direction& way) {
+    constexpr double NEARLY_UPRIGHT = 0.95;        // then the other axes are taken from the map's side, not from the height
+    const Direction beside = std::fabs(way.y) < NEARLY_UPRIGHT ? Direction{0, -1, 0} : Direction{1, 0, 0};
+    const auto across = [](const Direction& a, const Direction& b) { return Direction{b.y * a.z - b.z * a.y, b.z * a.x - b.x * a.z, b.x * a.y - b.y * a.x}; };
+    Direction right = across(way, beside);
+    const double length = std::sqrt(right.x * right.x + right.y * right.y + right.z * right.z);
+    right = {right.x / length, right.y / length, right.z / length};
+    const Direction front = across(way, right);
+    return {{{right.x, way.x, front.x, position.x}, {right.y, way.y, front.y, position.y}, {right.z, way.z, front.z, position.z}}};
+}
+
 Place enlarged(Place place, double times) {
     for (auto& row : place.m)
         for (u32 column = 0; column < AXES; column++) row[column] *= times;

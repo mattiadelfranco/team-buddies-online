@@ -217,13 +217,22 @@ u32 big_pad_weapon(u32 weapon) {
     return big_pad() && (weapon == 5 || weapon == 7 || (weapon >= 10 && weapon != 13)) ? 9 : weapon;
 }
 
-// ... its sides (GAME 800E4C50: a0 = the order, a1, a2, a3 = room for its width, height and depth). false: a game's order
+// ... its sides. false: a game's order
+bool big_pad_sides(u32 order, u32& wide, u32& high, u32& deep) {
+    const Pile* const pile = big_pad() && is_new(order) ? pile_of(order) : nullptr;
+    if (!pile) return false;
+    wide = (u32)pile->w;
+    high = (u32)pile->h;
+    deep = (u32)pile->d;
+    return true;
+}
+// ... for GAME 800E4C50: a0 = the order, a1, a2, a3 = room for them
 bool big_pad_shape(CPU* c) {
-    const Pile* p = big_pad() && is_new(c->r[4] & 0xFFFF) ? pile_of(c->r[4] & 0xFFFF) : nullptr;
-    if (!p) return false;
-    mem_write16(c->r[5], (u16)p->w);
-    mem_write16(c->r[6], (u16)p->h);
-    mem_write16(c->r[7], (u16)p->d);
+    u32 wide, high, deep;
+    if (!big_pad_sides(c->r[4] & 0xFFFF, wide, high, deep)) return false;
+    mem_write16(c->r[5], (u16)wide);
+    mem_write16(c->r[6], (u16)high);
+    mem_write16(c->r[7], (u16)deep);
     return true;
 }
 
