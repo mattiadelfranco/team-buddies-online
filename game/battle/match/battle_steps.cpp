@@ -1,4 +1,4 @@
-// battle_steps.cpp - the rewrite's battle family: how all that a battle holds is made ready, and the round of all of it
+// battle_steps.cpp - how all that a battle holds is made ready, and the round of all of it
 // once for every step of the rules; and with them the meeting that ends a mission.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
@@ -142,7 +142,7 @@ void last_meeting(CPU* c, u32 met) {
 
 }  // namespace battle
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void message_begin(CPU*) { messages::begin(); }                                            // ENG 800A71DC
 void message_step(CPU*) { messages::step(); }                                              // ENG 800B0E0C
 void battle_make_ready(CPU* c) { battle::make_ready(c); }                                     // ENG 800A69D0

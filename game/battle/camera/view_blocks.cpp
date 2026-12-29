@@ -1,10 +1,10 @@
-// view_blocks.cpp - the rewrite, family OURS_VIEW: which blocks of the map a view sees. A block is 8 x 8 squares of
+// view_blocks.cpp - which blocks of the map a view sees. A block is 8 x 8 squares of
 // ground. What is drawn goes by it, and so do the rules (ENG 8008E7E8: is this place in view): an effect nobody could
 // see is not made, and one that is made takes random numbers. So every machine must find the same blocks.
 //
 // They are kept in one way for every size of map: a bit for each block, as many whole rows of blocks as fit in a word.
 // The game had two words for the 64 blocks of its maps, in the scratchpad (1F8003F8) and at 800C0444; nothing looks at
-// those any more, its routines that did come here (recomp/map_size.inc).
+// those any more, its routines that did come here.
 #include "game/hud/big_word.h"
 #include "view_camera.h"
 #include "view_frame.h"
@@ -193,5 +193,5 @@ void picture_for_rules(CPU* c) {
     view_blocks::give_all_views();
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void view_ours::find_blocks_in_view(CPU* c) { find_blocks(c->r[4] ? AS_THINGS_OVER_IT : AS_ITS_GROUND); }      // ENG 800A75EC

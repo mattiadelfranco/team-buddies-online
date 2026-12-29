@@ -1,4 +1,4 @@
-// timed_powerups.cpp - the rewrite's rules family: the power-ups that come by themselves. A level lists places on its map;
+// timed_powerups.cpp - the power-ups that come by themselves. A level lists places on its map;
 // the settings of the battle say how many timers there are, what each may bring and in which of the places, and how often.
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/map/ground.h"
@@ -140,7 +140,7 @@ void step(CPU* c) {
 
 }  // namespace timed_powerups
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void timed_powerups_begin(CPU* c) { timed_powerups::begin(c); }                              // ENG 80083C14
 void timed_powerups_read(CPU* c) { timed_powerups::read_timers(c->r[4], c->r[5], c->r[6]); } // ENG 8008397C
 void timed_powerups_step(CPU* c) { timed_powerups::step(c); }                                // ENG 80083C40

@@ -1,4 +1,4 @@
-// team_views.cpp - the rewrite's teams family: whom each player's part of the screen follows, and with it whom the
+// team_views.cpp - whom each player's part of the screen follows, and with it whom the
 // player steers. When a unit is gone its view goes to another; when its player asks, to the next of the team.
 #include "game/battle/input/input_routines.h"
 #include "game/battle/memory/game_records.h"
@@ -113,6 +113,6 @@ void step_views(CPU* c) {
 
 }  // namespace teams
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/teams.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void team_views_leave(CPU* c) { teams::views_leave(c, c->r[4]); }   // ENG 800A0130
 void team_views_step(CPU* c) { teams::step_views(c); }              // ENG 800A0454

@@ -1,4 +1,4 @@
-// crates_life.cpp - the rewrite of the crates (crates.h), second part: how a crate comes into the battle, gets its colour,
+// crates_life.cpp - how a crate comes into the battle, gets its colour,
 // passes from hand to hand and goes.
 //
 // One place of the list of crates is made into a crate, red at first. Then it falls, lies about, stands on a pad, is
@@ -153,7 +153,7 @@ void into_vehicle(CPU* c, u32 crate, u32 vehicle) {
 }
 } // namespace crates
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 crate_begin(CPU* c) { return begin(c, c->r[4], c->r[5] != 0); }    // GAME 800E6708
 void crate_end(CPU* c) { end(c, c->r[4], c->r[5] & 1); }               // GAME 800E67A0
 void crate_leave_all(CPU* c) { leave_all(c, c->r[4]); }                // GAME 800E6838

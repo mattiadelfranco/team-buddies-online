@@ -2,7 +2,7 @@
 
 A power-up of the game is a piece of its code, and a unit has one place for a power-up that lasts: a second one ends the
 first. The port can also give a unit a **list of effects**, each with its own strength and time, up to 7 at once, beside
-the game's own power-up (`game/battle/items/powerup_set.cpp`, `recomp/powerup.inc`).
+the game's own power-up (`game/battle/items/powerup_set.cpp`).
 
 They come with a weapon set ([TBWEAPONS_FORMAT.md](TBWEAPONS_FORMAT.md)): a `.tbweapons` file, or a custom level's own
 `weapons.json`. The set of the battle counts, online too, with the same rules as its weapons. The story keeps its own.

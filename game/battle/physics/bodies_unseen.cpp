@@ -1,4 +1,4 @@
-// bodies_unseen.cpp - the rewrite, family OURS_BODIES (bodies.h): invisible units and vehicles. One of a type that sneaks fades
+// bodies_unseen.cpp - invisible units and vehicles. One of a type that sneaks fades
 // away while it does nothing (unit::unseen_steps), and from the 120th step on it is out of sight.
 #include "bodies.h"
 #include <algorithm>
@@ -44,7 +44,7 @@ bool is_invisible_to(u32 one, u32 who) {
     return unit::unseen_steps(one) * 100 / FADES_IN >= HIDDEN_FROM;
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/bodies.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void show_again(CPU* c) { come_in_sight(c, c->r[4]); }                                  // ENG 800779A8
 u32 fade_away(CPU* c) { return fade_away(c->r[4]); }                                    // ENG 80077AAC
 u32 is_hidden_from(CPU* c) { return is_invisible_to(c->r[4], c->r[5]); }                // ENG 8007848C

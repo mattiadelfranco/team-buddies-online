@@ -1,4 +1,4 @@
-// battle_ball.cpp - the rewrite's battle family: the ball of a Bomb Ball battle. It comes down from the sky, whoever
+// battle_ball.cpp - the ball of a Bomb Ball battle. It comes down from the sky, whoever
 // brings it into another team's goal gets points, and some seconds after its fuse has burnt down the next one comes. In the
 // game's memory it is one of the special crates; one of the missions has such crates too, from its script.
 #include "rules.h"
@@ -105,6 +105,6 @@ void ball_in_goal(CPU* c, u32 goal, u32 ball) {
 
 }  // namespace rules
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void battle_ball_step(CPU* c) { rules::step_ball(c); }                                        // GAME 800EAA9C
 void battle_ball_in_goal(CPU* c) { rules::ball_in_goal(c, c->r[4], c->r[5]); }                // GAME 800ECD10

@@ -1,5 +1,5 @@
-// game_call.h - the one way our code calls a routine of the game that is not written again yet: by its address. It goes away
-// with the last of those.
+// game_call.h - the one way our code calls the console's libraries, which are still the disc's: by a routine's address. The
+// battle's own routines are functions of ours, called by their names (tools/arch_policy.json, gone-routines).
 #pragma once
 #include "rec.h"
 #include <initializer_list>

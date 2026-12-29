@@ -1,5 +1,7 @@
 // timed_powerups_test.cpp - test harness: the cases on which the routines of timed_powerups.cpp and level_start.cpp are
 // compared with the game's own (routine_test.h). The places and the timers are made up, in records of the battle's things.
+#include "game/battle/items/powerup_routines.h"
+#include "game/battle/map/level_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
@@ -80,11 +82,11 @@ void any_powerups(RoutineCase& test) {
     for (u32 i = 0; i < 2 * count; i++) test.set32(things[0] + 4 + i * 4, test.random(200));
 }
 
-const RoutineTests tests(OURS_RULES, {
-    {"timed_powerups_begin", ra(0x80083C14u), NO_ANSWER, as_the_level_says},
-    {"timed_powerups_read", ra(0x8008397Cu), NO_ANSWER, any_settings},
-    {"timed_powerups_step", ra(0x80083C40u), NO_ANSWER, any_timers},
-    {"level_powerups_read", ra(0x800835C0u), NO_ANSWER, any_powerups},
+const RoutineTests tests("rules", {
+    {"timed_powerups_begin", ra(0x80083C14u), timed_powerups_begin, NO_ANSWER, as_the_level_says},
+    {"timed_powerups_read", ra(0x8008397Cu), timed_powerups_read, NO_ANSWER, any_settings},
+    {"timed_powerups_step", ra(0x80083C40u), timed_powerups_step, NO_ANSWER, any_timers},
+    {"level_powerups_read", ra(0x800835C0u), level_powerups_read, NO_ANSWER, any_powerups},
 });
 
 }

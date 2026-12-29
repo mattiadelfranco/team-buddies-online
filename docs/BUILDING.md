@@ -76,7 +76,7 @@ for updates it uses the system's libcurl, CommonCrypto and Security.framework.
 are copied next to the game and everything is signed ad hoc (not notarized). It builds with `-ffp-contract=off`
 so arm64 rounds floats like x86 and online play stays in step with Windows and Linux.
 
-**What belongs to the disc.** The port's patches and hooks (five and six players, the online menus, the extra maps) are in
+**What belongs to the disc.** The port's patches and hooks in the console's libraries are in
 `recomp/region_pal.inc`; the recompiler takes only the disc they are for. The runtime's RAM addresses are in
 `game/recompiled/region_pal.inc`. The port was born on the USA build (SLUS-00869), so the runtime still names a place by its address
 there and `ra(address)` (`game/recompiled/region.h`) gives SCES-02986's; the USA disc itself is no longer supported. The runtime takes the disc its recompiled code names (`game_exe()`, `game_code()` in `rec.h`: the saves
@@ -85,9 +85,8 @@ go to `savedata/SCES-02986/`) and runs at the PAL rate (the display mode the gam
 
 `GAME` names the game's file, `TeamBuddiesEU` unless set, and the folders of its objects (`obj-TeamBuddiesEU/`,
 `gen-TeamBuddiesEU/`). `extra_seeds_pal.txt` holds the code the recompiler misses. `RECOMP_FLAGS=--no-patches` recompiles a
-disc plain, without any patch table, to study it. A game built whole like this keeps every routine of the game's; the
-players' game (`engine` and its `.code`) leaves out those that a family of the rewrite on for everyone replaces
-(`game/recompiled/rec.h`, `OURS_FOR_ALL`), so the tests that run the game's own beside ours need a whole one. The extra maps are built from the disc's archive (`game/data/made_maps.cpp`: the level
+disc plain, without any patch table, to study it. The battles' two
+programs are not recompiled: they are code of ours, in `game/battle/`. The extra maps are built from the disc's archive (`game/data/made_maps.cpp`: the level
 block starts at entry 513) but keep Quarry's loading picture.
 
 **Shaders:** `game/renderer/shaders/*.hlsl` are the one source of all the renderers. After editing them run
@@ -109,7 +108,7 @@ Windows builds stop when the Direct3D 12 ones were not made from the HLSL at han
 | `game/online/` | Rooms, the match over the network, rollback, UPnP |
 | `game/platform/` | Window, audio, input: `windows/` (Win32) and `sdl/` (SDL3: Linux, macOS) |
 | `game/console/`, `game/recompiled/` | Native replacement of the PS1 hardware and kernel, and the bridge to the recompiled code |
-| `game/tests/` | The port beside the original game, routine by routine |
+| `game/tests/` | The routines of a battle, one by one, against what an earlier game did (`tools/same_routines.py`) |
 | `shared/` | What the game and the launcher both need |
 | `launcher/` | `TeamBuddiesLauncher`: settings, disc choice, patch notes and Play (Direct2D on Windows, SDL3 on Linux and macOS) |
 | `server/` | `tbmatch`, the matchmaking and relay server for online play (Linux: `g++ -std=c++17 -O2 -static -o tbmatch tbmatch.cpp`; `sudo sh server/install.sh` runs it as a systemd service) |
@@ -122,8 +121,9 @@ Windows builds stop when the Direct3D 12 ones were not made from the HLSL at han
 1. `recomp` parses `SYSTEM.CNF` and `OVERLAY.DAT` to find the main executable and its code overlays (SYS,
    ENG, GAME, MNU, ROT, MPLR, TUTO), discovers functions (call targets, function pointers in data, jump
    tables) and emits one C++ function per MIPS function.
-   The menus, the story's map and the tutorial (MNU, MPLR, ROT, TUTO) are left out: the port has its own way
-   into a battle, and the story runs on a game of its own.
+   The battles' programs (ENG, GAME) are left out, since their routines are functions of ours, and so are the menus,
+   the story's map and the tutorial (MNU, MPLR, ROT, TUTO): the port has its own way into a battle, and the story runs on
+   a game of its own.
 2. Overlays that share an address are told apart at run time by checking which one is
    currently in memory.
 3. Code the recompiler missed runs in a fallback interpreter and is logged to `misses.txt`. Every build feeds

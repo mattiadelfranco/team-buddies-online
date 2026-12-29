@@ -1,4 +1,4 @@
-// physics_touch_boxes.cpp - the rewrite, family OURS_PHYSICS: whether two boxes touch (ENG 8007E664, recomp/physics.inc). It
+// physics_touch_boxes.cpp - whether two boxes touch (ENG 8007E664). It
 // gives the same answer as the game's routine, the game's mistakes included.
 #include "physics.h"
 #include <algorithm>
@@ -97,7 +97,7 @@ bool box_touches_box(u32 one, u32 other) {
     return is_tilted(one) || is_tilted(other) ? tilted_boxes_touch(one, other) : upright_boxes_touch(one, other);
 }
 
-// ---------------------------------------------------------------- still called by its address (recomp/physics.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 box_and_box(CPU* c) { return box_touches_box(c->r[4], c->r[5]); }   // ENG 8007E664
 
 }  // namespace physics

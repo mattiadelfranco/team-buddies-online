@@ -1,4 +1,4 @@
-// species_house.cpp - the rewrite, family OURS_SPECIES: the animals that live in a house of the level. When the computer
+// species_house.cpp - the animals that live in a house of the level. When the computer
 // tells one to go home it jumps in and is not seen until it is told to come out; the house shakes each time.
 #include "species.h"
 #include "game/battle/camera/view_camera.h"
@@ -136,7 +136,7 @@ u32 house_animal_put_down(CPU* c, u32 one) {
     return answer;
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void house_animal_step(CPU* c) { house_animal_step(c, c->r[4]); }                  // ENG 80069E60
 void house_animal_hold_load(CPU* c) { hold_load(c, c->r[4], IN_BOTH_HANDS); }      // ENG 8006A180
 u32 house_animal_put_down(CPU* c) { return house_animal_put_down(c, c->r[4]); }    // ENG 8006A620

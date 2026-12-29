@@ -157,7 +157,7 @@ void sounds::stop(u32 sound) {
     played_sound::to_start.set(sound, played_sound::TO_STOP);
 }
 
-// ---- still called by their addresses (recomp/sound_steps.inc)
+// ---- as the game called them, with their arguments in the registers (game/tests)
 void sounds_step(CPU*) { sounds::step(); }           // SYS 8003DEC4
 void sounds_clear(CPU*) { sounds::clear(); }         // SYS 8003E204
 void sounds_end(CPU*) { sounds::end(); }             // SYS 8003E454

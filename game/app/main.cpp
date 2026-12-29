@@ -234,7 +234,6 @@ int main(int argc, char** argv) {
     quick_battle_args(argc, argv); // --battle-now: a battle on this PC (offline_battle.cpp)
     platform_restart_hide();
     plog("starting game\n");
-    if (!ours_start()) return 2;
     for (;;) {
         try {
             battle_program(&g_cpu, exe);

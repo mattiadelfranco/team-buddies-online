@@ -1,4 +1,4 @@
-// unit_burst.cpp - the rewrite's units family: the last moment of a unit. A Buddy bursts and its hands fly away
+// unit_burst.cpp - the last moment of a unit. A Buddy bursts and its hands fly away
 // (unit_dying.cpp has the steps before and after); whatever else walks falls down and is gone in a burst of debris.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
@@ -192,6 +192,6 @@ void unit_burst(CPU* c, u32 buddy) {
     throw_debris(c, middle, colour_of_debris(buddy, team_colours::as_in_game(team_colours::of((int)team::colour(unit::team(buddy))).plain)));
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_burst(CPU* c) { unit_burst(c, c->r[4]); }          // ENG 80064678
 void unit_fall_step(CPU* c) { unit_fall_and_vanish(c, c->r[4]); }  // ENG 8005CD88

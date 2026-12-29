@@ -90,5 +90,30 @@ class Addresses(unittest.TestCase):
                              ["game-addresses  baseline entry no longer found, remove it: game/gone.cpp: 0x80012345"])
 
 
+class GoneRoutines(unittest.TestCase):
+    TABLE = "    {0x80060000u, 0x80061000u},\n    {0x80020000u, 0x80021000u},\n    {0x80051000u, 0x80052000u},\n"
+
+    def failures(self, source, header=""):
+        with tree({"game/recompiled/region_pal.inc": self.TABLE, "game/battle/crates/crates.cpp": source,
+                   "game/battle/crates/crates.h": header}) as d:
+            return check_arch.run(d, policy("gone-routines"))[0]
+
+    def test_a_library_and_a_comment_pass(self):
+        self.assertEqual(self.failures("// call_game(c, ra(0x80060000u))\ncall_game(c, ra(0x80020000u), f(1, 2));\n"), [])
+
+    def test_an_address_of_the_battle_fails(self):
+        self.assertEqual(self.failures("call_game(c, ra(0x80060000u), 1);\nrt_call(&g_cpu, ra(0x80051000u));\n"),
+                         ["gone-routines  game/battle/crates/crates.cpp: 80052000",
+                          "gone-routines  game/battle/crates/crates.cpp: 80061000"])
+
+    def test_a_constant_is_followed_to_its_address(self):
+        self.assertEqual(self.failures("call_game(c, crates::OPEN, {one, 2});\n", "const u32 OPEN = ra(0x80060000u);\n"),
+                         ["gone-routines  game/battle/crates/crates.cpp: 80061000"])
+
+    def test_an_address_read_from_the_game_fails(self):
+        self.assertEqual(self.failures("call_game(c, mem_read32(table + 4), 1);\n"),
+                         ["gone-routines  game/battle/crates/crates.cpp: mem_read32(table + 4), an address from elsewhere"])
+
+
 if __name__ == "__main__":
     unittest.main()

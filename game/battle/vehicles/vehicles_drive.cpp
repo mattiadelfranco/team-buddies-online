@@ -1,7 +1,7 @@
-// vehicles_drive.cpp - the rewrite, family OURS_VEHICLES: the species that drive on the ground, on four wheels, on two and on
+// vehicles_drive.cpp - the species that drive on the ground, on four wheels, on two and on
 // tracks: how each begins and ends, and what its driver's wishes (vehicle::controls) do to its wheels.
 //
-// Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/maths/calculations.h"
 #include "vehicles.h"
 
@@ -201,7 +201,7 @@ void sound_of_tracks(u32 the_vehicle) {
     play_engine(the_vehicle, effort > ONE ? ONE : effort);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 make_four_wheels(CPU* c) { return make_four_wheels(c, c->r[4], c->r[5], c->r[6]); }     // GAME 800FBA64
 void end_four_wheels(CPU* c) { end(c, c->r[4], shots::frees_place(c->r[5])); }              // GAME 800FBAC8
 void steer_four_wheels(CPU* c) { steer_four_wheels(c->r[4]); }                              // GAME 800FBB1C

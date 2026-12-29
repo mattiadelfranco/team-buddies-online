@@ -21,12 +21,14 @@
 // which one is its own; every map loads its own pictures for the items. What is drawn is the port's picture for that toy (hd_items.cpp).
 // Shown in a running battle when the player has a team, not while the battle's menu is open nor once the battle has
 // ended (battle_over, online_pause.cpp).
+#include "game/battle/ai/ai.h"
 #include "game/battle/match/battle_program.h"
 #include "game/battle/crates/big_pad_routines.h"
 #include "game/data/mind_numbers.h"
 #include "game/menus/loading_screen.h"
 #include "game/platform/platform_common.h"
 #include "game/battle/memory/team_table.h"
+#include "game/battle/teams/teams.h"
 #include "game/battle/pictures/thing_pictures.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
@@ -65,20 +67,16 @@ u32 team_of_player(int p) {
     return is_a_team(t) ? t : 0;
 }
 
-// a function of the game's, called as the game would (a0, a1), with the CPU as it was kept around it: from the frame's
-// input (build_hud_apply), at the same point of every machine's game; false if it is not there
-bool game_call(u32 fn, u32 a0, u32 a1) {
-    const RecFn f = rec_lookup(fn);
-    if (!f) return false;
-    CPU* c = &g_cpu;
-    const CPU keep = *c;
-    c->r[4] = a0;
-    c->r[5] = a1;
-    c->r[29] -= 256; // below what the interrupted code keeps on its stack
-    f(c);
-    *c = keep;
-    return true;
-}
+// The game's CPU for the battle's code that the frame's input calls (build_hud_apply), at the same point of every
+// machine's game: the stack below what the interrupted code keeps on it, and everything as it was afterwards
+class BetweenSteps {
+public:
+    BetweenSteps() : before_(g_cpu) { g_cpu.r[29] -= 256; }
+    ~BetweenSteps() { g_cpu = before_; }
+    CPU* cpu() { return &g_cpu; }
+private:
+    const CPU before_;
+};
 
 // this machine's player's team
 u32 my_team() { return team_of_player(netplay_active() ? netplay_local_slot() : 0); }
@@ -267,7 +265,7 @@ void build_hud_apply(AllPads& pads) {
             team::free_build.set(team, 0); // a pick ends free build, as an L2 tap does
             if (from >= 0 && unit) {
                 team::build_item.set(team, (u32)from);
-                game_call(ra(0x80077624u), team, unit);
+                ai::build_next_item(BetweenSteps().cpu(), team, unit);
             }
             if ((int)team::build_item(team) != to) { // not the game's way: as the team messages 71-89
                 team::captain.set(team, unit);
@@ -276,7 +274,7 @@ void build_hud_apply(AllPads& pads) {
             plog("build hud: player %d's team builds item %d\n", p + 1, to);
         } else if (cmd == CMD_FREE_ON || cmd == CMD_FREE_OFF) {
             // as 397 / 398: ENG 8007772C sets +220 and, turning it on, floats the free build globe over the pad
-            if (!game_call(ra(0x8007772Cu), team, cmd == CMD_FREE_ON ? 1u : 0u)) team::free_build.set(team, cmd == CMD_FREE_ON ? 1 : 0);
+            teams::set_free_build(BetweenSteps().cpu(), team, cmd == CMD_FREE_ON);
             plog("build hud: player %d's team free build %s\n", p + 1, cmd == CMD_FREE_ON ? "on" : "off");
         }
     }

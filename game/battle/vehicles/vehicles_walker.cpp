@@ -1,10 +1,10 @@
-// vehicles_walker.cpp - the rewrite, family OURS_VEHICLES: the walker, a vehicle on two legs: how it begins and ends, what
+// vehicles_walker.cpp - the walker, a vehicle on two legs: how it begins and ends, what
 // its legs do, and its kick.
 //
 // To its driver it is a hovercraft (vehicles_hover.cpp). Its legs are only drawn: a move at a time from a file of poses, one
 // for the legs and one over it for the leg that kicks (vehicles_legs.cpp). What the kick hits is a ball that goes where that foot is.
 //
-// Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/memory/lists.h"
 #include "game/battle/models/figures.h"
 #include "game/battle/physics/physics.h"
@@ -207,7 +207,7 @@ void step_kick(CPU* c, u32 the_vehicle) {
     if (walker::has_hit(the_vehicle)) sound_of_hit(c, the_vehicle);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 make_walker(CPU* c) { return make_walker(c, c->r[4], c->r[5], c->r[6]); }                               // GAME 800FDFEC
 void end_walker(CPU* c) { end_walker(c, c->r[4], shots::frees_place(c->r[5])); }                            // GAME 800FE1AC
 void move_legs(CPU* c) { move_legs(c, c->r[4]); }                                                           // GAME 800FE49C

@@ -9,7 +9,7 @@ void zones_own(bool own);                                     // this battle's l
 REC_API u32 zone_budget(u32 budget);                          // the most crates a stream drops
 REC_API u32 zone_wait(u32 zone, u32 stream, u32 ticks);       // ticks to its next crate, 0 now
 
-// crates: what the crates do (crates.h, recomp/crates.inc)
+// crates: what the crates do (crates.h)
 REC_API u32 crate_order_box(CPU* c);
 REC_API u32 crate_zone_nearest(CPU* c);
 REC_API u32 crate_count_loose(CPU* c);

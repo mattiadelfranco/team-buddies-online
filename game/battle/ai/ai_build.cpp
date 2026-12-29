@@ -198,7 +198,7 @@ const Goal& CHOOSE_CRATE = ChooseCrate{ra(0x800C4EDCu)};
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 u32 ai_build_act(CPU* c) { return CHOOSE_WHAT_TO_BUILD.act({c, c->r[4]}); }          // GAME 800D574C

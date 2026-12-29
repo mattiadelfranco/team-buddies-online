@@ -1,4 +1,4 @@
-// unit_hold.cpp - the rewrite's units family: a unit that catches another and holds it up, how that one gets free, and what
+// unit_hold.cpp - a unit that catches another and holds it up, how that one gets free, and what
 // becomes of it when it is thrown.
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
@@ -338,7 +338,7 @@ void unit_pull(u32 buddy, u32 to, u32 strength) {
     unit::thrown_z.set(buddy, (u16)(unit::thrown_z(buddy) - lean_z));
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_hold_step(CPU* c) { unit_hold_step(c, c->r[4], c->r[5]); }   // ENG 8005D3F0
 void unit_thrown_step(CPU* c) { unit_thrown_step(c, c->r[4]); }   // ENG 8005E2FC
 void unit_set_holder(CPU* c) { set_holder(c, c->r[4], c->r[5]); }   // ENG 8005B09C

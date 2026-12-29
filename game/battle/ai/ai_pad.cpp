@@ -259,7 +259,7 @@ void build_next_item(CPU* c, u32 of_team, u32 buddy) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 u32 ai_empty_square(CPU* c) { return missing_square(c->r[4]); }              // ENG 80079260

@@ -1,4 +1,4 @@
-// marks.cpp - the rewrite, family OURS_SCENERY: what is seen around a thing and goes with it (marks.h).
+// marks.cpp - what is seen around a thing and goes with it (marks.h).
 // Each routine leaves the same memory as the game's own. They are part of the rules although they are only seen: some draw from
 // the battle's random numbers, and the list they are in is as long for everyone.
 //
@@ -355,7 +355,7 @@ bool step_glow(CPU* c, u32 mark) {
     return GOES_ON;
 }
 
-// ---- still called by their addresses (recomp/scenery.inc)
+// ---- as the game called them, with their arguments in the registers (game/tests)
 u32  begin_puff(CPU* c) { const u32 mark = c->r[4]; begin_puff(mark, c->r[5], c->r[6], (u16)c->r[7]); return mark; } // ENG 8008D1DC
 u32  step_puff(CPU* c) { return step_puff(c->r[4]); }                                                      // ENG 8008D374
 u32  begin_star(CPU* c) { const u32 mark = c->r[4]; begin_star(mark, c->r[5]); return mark; }              // ENG 8008D4AC

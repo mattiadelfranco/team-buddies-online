@@ -1,4 +1,4 @@
-// scenery_find.cpp - the rewrite, family OURS_SCENERY: what is asked about the scenery: which is nearest, what a line meets, and
+// scenery_find.cpp - what is asked about the scenery: which is nearest, what a line meets, and
 // how something that swings pushes off who stands on it.
 #include "scenery.h"
 
@@ -46,7 +46,7 @@ u32 count_with(u32 flags) {
     return number;
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/scenery.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 find_with(CPU* c) {                                                                                      // ENG 80093038
     return find(shots::vector_at(c->r[4]), c->r[5], c->r[6], c->r[7] ? Which::NEAREST : Which::FURTHEST);
 }

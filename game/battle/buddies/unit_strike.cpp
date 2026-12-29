@@ -1,4 +1,4 @@
-// unit_strike.cpp - the rewrite's units family: a blow with bare hands, as it begins.
+// unit_strike.cpp - a blow with bare hands, as it begins.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/weapons/shots.h"
@@ -98,6 +98,6 @@ u32 unit_strike_in_turn(CPU* c, u32 buddy) {
     return now.move;
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 unit_strike(CPU* c) { return unit_strike(c, c->r[4]); }   // ENG 8005D0B0
 u32 unit_strike_in_turn(CPU* c) { return unit_strike_in_turn(c, c->r[4]); }   // ENG 800627E0

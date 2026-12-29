@@ -1,4 +1,4 @@
-// bodies_move.cpp - the rewrite, family OURS_BODIES (bodies.h): a body that slides over the ground, flies and falls; how far
+// bodies_move.cpp - a body that slides over the ground, flies and falls; how far
 // it went; whether two touch; and a unit that something heavy runs over.
 #include "game/battle/sounds/battle_sounds.h"
 #include "bodies.h"
@@ -153,7 +153,7 @@ void run_over(CPU* c, u32 roller, u32 buddy) {
     if (nearing < 0) push_away(buddy, way, std::abs((s16)thing::pace(roller)));
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/bodies.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void body_step(CPU* c) { step_body(c, c->r[4]); }                                       // ENG 80075AC8
 u32 length_of_step(CPU* c) { return (u32)length_of_step(c->r[4]); }                     // ENG 80075F88
 u32 is_beside(CPU* c) { return is_beside(c->r[4], c->r[5]); }                           // ENG 800760A4

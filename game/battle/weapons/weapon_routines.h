@@ -3,8 +3,8 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
-// (recomp/weapons.inc, game/battle/weapons/weapons_*.cpp)
+// The weapon in a unit's hands, from picking it up to the shot leaving it
+// (game/battle/weapons/weapons_*.cpp)
 namespace weapons {
 REC_API u32 tell_kind(CPU* c);
 REC_API u32 take_place(CPU* c);

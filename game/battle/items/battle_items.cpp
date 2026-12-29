@@ -1,4 +1,4 @@
-// battle_items.cpp - the rewrite's battle family: the items, what lies on the ground to be taken (game_records.h, item). An
+// battle_items.cpp - the items, what lies on the ground to be taken (game_records.h, item). An
 // item comes from a toy, begins in a place of their list, lies there, blinks when its time is nearly up and is gone. Which
 // one is the nearest is asked by the computer's minds.
 //
@@ -255,7 +255,7 @@ u32 nearest_of_sorts(u32 place, u32 sorts) {
     return nearest(place, [&](u32 one, u32) { return (sort_of(one) & sorts) != 0; }).one;
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 lay_out_list(CPU* c) { begin_battle(); return 1; }                                      // ENG 800729B0
 u32 put(CPU* c) { return put(c, c->r[4], c->r[5], c->r[6]); }                               // ENG 800729E0
 void end(CPU* c) { end(c, c->r[4], c->r[5] & 1); }                                          // ENG 800735E4

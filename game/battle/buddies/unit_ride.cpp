@@ -1,4 +1,4 @@
-// unit_ride.cpp - the rewrite's units family: a unit and the vehicles. Which one it could get into from where it
+// unit_ride.cpp - a unit and the vehicles. Which one it could get into from where it
 // stands, getting in, getting out.
 //
 // A vehicle has up to nine seats, the first the driver's. A unit in one is no thing of its own any more: it has no
@@ -223,7 +223,7 @@ void unit_equip(CPU* c, u32 buddy) {
     give_own_vehicle(c, buddy);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_look_for_seat(CPU* c) { unit_look_for_seat(c, c->r[4]); }   // ENG 80057690
 void unit_equip(CPU* c) { unit_equip(c, c->r[4]); }   // ENG 8005B490
 void unit_get_in(CPU* c) { unit_get_in(c->r[4], c->r[5], c->r[6]); }   // ENG 80057CC0

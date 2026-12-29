@@ -1,4 +1,4 @@
-// physics_sight.cpp - the rewrite, family OURS_PHYSICS: what a player looks at, the thing nearest to the middle of the picture
+// physics_sight.cpp - what a player looks at, the thing nearest to the middle of the picture
 // among those near a place. The lessons of the tutorial ask for it, and so does the drawing of what binoculars show.
 #include "physics.h"
 #include "game/recompiled/region.h"
@@ -101,7 +101,7 @@ u32 thing_looked_at(CPU* c, u32 the_view, u32 kinds, u32 near_place) {
     return seen.distance < IN_THE_MIDDLE ? seen.what.thing : 0;
 }
 
-// ---------------------------------------------------------------- still called by its address (recomp/physics.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 thing_in_sight(CPU* c) { return thing_looked_at(c, c->r[4], c->r[5], c->r[6]); }   // ENG 8006DBBC
 
 }  // namespace physics

@@ -1,4 +1,4 @@
-// ground_squares.cpp - the rewrite, family OURS_GROUND: what is asked of the ground (ground.h): which way it leans, whether it is
+// ground_squares.cpp - what is asked of the ground (ground.h): which way it leans, whether it is
 // too steep to stand on, of what kind it is, and what stands nearest.
 #include "ground.h"
 #include "level_parts.h"
@@ -161,7 +161,7 @@ void keep_square(s32 x, s32 z, bool keeps) {
         }
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/ground.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void direction_at(CPU* c) { write_vector(c->r[6], direction_at((s32)c->r[4], (s32)c->r[5])); }               // ENG 800A9794
 u32 is_too_steep(CPU* c) { return is_too_steep((s32)c->r[4], (s32)c->r[5]); }                               // ENG 800A9858
 u32 kind_of_ground(CPU* c) { return kind_at(vector_at(c->r[4])); }                                          // ENG 800AC6C4

@@ -1,5 +1,6 @@
 // ai_tables_test.cpp - test harness: the cases on which the routines of ai_tables.cpp, ai_nearest.cpp and ai_pad.cpp are
 // compared with the game's own (routine_test.h). The disc's files are gone when a battle runs, so a small one is made up.
+#include "game/battle/ai/ai_routines.h"
 #include "ai_test.h"
 
 namespace {
@@ -213,17 +214,17 @@ void team_and_unit(RoutineCase& test) {
     test.argument(1, test.pick(units_in_battle()));
 }
 
-const RoutineTests tests(OURS_AI, {
-    {"forget_states", ra(0x800C8444u), NO_ANSWER, nothing_given},
-    {"load_states", ra(0x800C84D8u), NO_ANSWER, file_of_states},
-    {"load_senses", ra(0x800C868Cu), NO_ANSWER, file_of_senses},
-    {"load_senses_of_time", ra(0x800C88FCu), ANSWERS, file_of_senses_of_time},
-    {"set_question", ra(0x800C8CC8u), NO_ANSWER, sense_and_question},
-    {"load_orders", ra(0x800CEB14u), NO_ANSWER, file_of_orders},
-    {"nearest_of_row", ra(0x8007A5C0u), ANSWERS, unit_row_and_distance},
-    {"empty_square", ra(0x80079260u), ANSWERS, team_that_builds},
-    {"choose_square", ra(0x80079370u), NO_ANSWER, team_unit_and_mind},
-    {"build_next_item", ra(0x80079BB8u), NO_ANSWER, team_and_unit},
+const RoutineTests tests("ai", {
+    {"forget_states", ra(0x800C8444u), ai_forget_states, NO_ANSWER, nothing_given},
+    {"load_states", ra(0x800C84D8u), ai_load_states, NO_ANSWER, file_of_states},
+    {"load_senses", ra(0x800C868Cu), ai_load_senses, NO_ANSWER, file_of_senses},
+    {"load_senses_of_time", ra(0x800C88FCu), ai_load_senses_of_time, ANSWERS, file_of_senses_of_time},
+    {"set_question", ra(0x800C8CC8u), ai_set_question, NO_ANSWER, sense_and_question},
+    {"load_orders", ra(0x800CEB14u), ai_load_orders, NO_ANSWER, file_of_orders},
+    {"nearest_of_row", ra(0x8007A5C0u), ai_nearest_of_row, ANSWERS, unit_row_and_distance},
+    {"empty_square", ra(0x80079260u), ai_empty_square, ANSWERS, team_that_builds},
+    {"choose_square", ra(0x80079370u), ai_choose_square, NO_ANSWER, team_unit_and_mind},
+    {"build_next_item", ra(0x80079BB8u), ai_build_next_item, NO_ANSWER, team_and_unit},
 });
 
 }  // namespace

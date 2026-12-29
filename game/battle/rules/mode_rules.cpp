@@ -1,4 +1,4 @@
-// mode_rules.cpp - the engine of a match's rules, in the port's own code (rec.h, "the rewrite": OURS_RULES).
+// mode_rules.cpp - the engine of a match's rules.
 //
 // A level's mission script says how a match goes: SENSORS count things (units in a zone, animals left, time), CONDITIONS
 // compare them, a RULE whose conditions all hold brings crates or units and gives points, an ENDING whose conditions all
@@ -692,7 +692,7 @@ void copy_unlocks(u32 from, u32 to) {
 }
 
 // GAME 800F1E00: the time or the points are up. Who has the most points wins (or the fewest, loses): there is an ending made up
-// for that, with those teams alone. What the game does as a match ends takes it by its address, on its stack.
+// for that, with those teams alone. What is done as a match ends takes it by its address, on the stack.
 void end_by_points(CPU* c, u32 some_ending) {
     const StackRoom room(c, ending::SIZE);
     const u32 made = room.address();
@@ -870,7 +870,7 @@ void step_endings(CPU* c) {
 
 }  // namespace rules
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 namespace {
 
 // Where the caller wants them, the first two; the others where all find them (zone_here_place) -> how many

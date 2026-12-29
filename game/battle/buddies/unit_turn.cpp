@@ -1,4 +1,4 @@
-// unit_turn.cpp - the rewrite's units family: a unit's turn, all that comes to it in one step of the rules. Around what it
+// unit_turn.cpp - a unit's turn, all that comes to it in one step of the rules. Around what it
 // does itself (unit_round.cpp) stand what it bumps into (unit_bump.cpp), what it picks up (unit_pick_up.cpp), its
 // power-up, and its ways into the battle and out of it.
 #include "game/battle/sounds/battle_sounds.h"
@@ -227,5 +227,5 @@ void unit_turn(CPU* c, u32 buddy) {
     go_out_of_sight(buddy);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_turn(CPU* c) { unit_turn(c, c->r[4]); }   // ENG 8005F4E8
