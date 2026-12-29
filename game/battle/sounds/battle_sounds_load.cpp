@@ -396,7 +396,7 @@ void load_voices(SoundRoom& room, const Marks& needed) {
 
 }  // namespace
 
-void sounds::load(CPU* c) {
+void sounds::load() {
     forget_loaded_sounds();
     forget_what_was_said();
     const Present present = look_what_is_there();
@@ -408,11 +408,10 @@ void sounds::load(CPU* c) {
     load_of_weapons(room, present.weapons);
     load_voices(room, voices);
     clear();
-    sounds_set_loudness(c);
 }
 
 void sounds::unload() { forget_loaded_sounds(); }
 
 // ---- still called by their addresses (recomp/sound_steps.inc)
-void sounds_load(CPU* c) { sounds::load(c); }        // SYS 8003DA74
+void sounds_load(CPU*) { sounds::load(); }           // SYS 8003DA74
 void sounds_unload(CPU*) { sounds::unload(); }       // SYS 8003DB44

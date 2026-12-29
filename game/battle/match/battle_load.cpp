@@ -228,7 +228,7 @@ const u32 ROUTINE_FIND_CRATE_PICTURES = ra(0x8009AFB0u); // (how much further on
 constexpr u32 FIRST_MAP_OF_OTHER_CRATES = 29, LAST_MAP_OF_OTHER_CRATES = 31, OTHER_CRATE_COLOURS = 3;
 
 void read_models(CPU* c) {
-    sounds::load(c);
+    sounds::load();
     call_game(c, GIVE_TOYS_ICONS);
     loading::go_on(10);
     call_game(c, READ_MODELS);

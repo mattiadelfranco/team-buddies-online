@@ -1,6 +1,4 @@
 // battle_voices.cpp - see battle_voices.h.
-//
-// The music and the loudness of all together are still the console's sound chip's: it mixes these voices in (spu.cpp).
 #include "battle_voices.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/sounds/battle_sounds.h"
@@ -13,7 +11,6 @@
 #include <algorithm>
 #include <cstdlib>
 
-using shots::StackRoom;
 using sounds::is_over;
 
 namespace {
@@ -141,40 +138,9 @@ void sounds_silence() {
 
 // ---------------------------------------------------------------- the machine's half of the step of the sounds (sound_steps.cpp)
 
-namespace {
-
-const u32 LIBRARY_SET_CHIP = ra(0x80024788u);        // (sound_chip_order)
-const u32 ROUTINE_MUSIC_STEP = ra(0x8003E568u);      // the CD's: it looks whether the piece is over and begins it again
-const u32 EFFECTS_AND_MUSIC = ra(0x80047972u);       // s16: how loud the sound chip is as a whole
-const u32 MUSIC_LOUDNESS = ra(0x8004CF54u);          // s16: as the player set it
-constexpr s32 CD_LOUDNESS_UNIT = 8;                  // of the sound chip's, for one of the setting's
-
-}  // namespace
-
-void sounds_set_loudness(CPU* c) {
-    using namespace sound_chip_order;
-    const StackRoom room(c, SIZE);
-    const u32 chip = room.address();
-    const s16 whole = (s16)mem_read16(EFFECTS_AND_MUSIC), music = (s16)((s16)mem_read16(MUSIC_LOUDNESS) * CD_LOUDNESS_UNIT);
-    which.set(chip, LOUDNESS | LOUDNESS_KIND | CD_LOUDNESS | CD_REVERB | CD_HEARD);
-    left.set(chip, whole);
-    right.set(chip, whole);
-    loudness_kinds.set(chip, 0);
-    cd_left.set(chip, music);
-    cd_right.set(chip, music);
-    cd_reverb.set(chip, 0);
-    cd_heard.set(chip, 1);
-    call_game(c, LIBRARY_SET_CHIP, chip);
-}
-
-void sounds_play(CPU* c) {
-    sounds_set_loudness(c);
+void sounds_play() {
     for (u32 place = 0; place < played_sound::COUNT; place++) carry_out_order(sounds::played(place));
-    call_game(c, ROUTINE_MUSIC_STEP);
 }
-
-// ---- still called by its address (recomp/sound_steps.inc)
-void sounds_prepare(CPU* c) { sounds_set_loudness(c); }   // SYS 8003E238
 
 // ---------------------------------------------------------------- after steps were played again
 

@@ -9,7 +9,7 @@ void sounds_count();                                 // the rules' half of the s
 
 namespace sounds {
 
-void step(CPU* c);                                   // the last thing in each step of a battle: both halves
+void step();                                         // the last thing in each step of a battle: both halves
 void clear();                                        // nothing is played: a battle was loaded, or is left
 void end();                                          // a battle is left, and all of it is silent at once
 void mute();                                         // nothing is heard any more, from the next step on: a pause, or the battle has ended

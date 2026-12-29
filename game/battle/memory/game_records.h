@@ -2327,20 +2327,6 @@ inline constexpr Field<u8> pause{2};              // for how many seconds no one
 inline constexpr Field<s8> sign{3};               // below 0: the sign that is shown over who says it
 }
 
-// What the console's sound library is told of the sound chip as a whole. `which` says what of it counts.
-namespace sound_chip_order {
-inline constexpr u32 SIZE = 40;
-inline constexpr Field<u32> which{0};
-inline constexpr u32 LOUDNESS = 0x3, LOUDNESS_KIND = 0xC, CD_LOUDNESS = 0xC0, CD_REVERB = 0x100, CD_HEARD = 0x200;
-inline constexpr Field<s16> left{4};
-inline constexpr Field<s16> right{6};
-inline constexpr Field<u32> loudness_kinds{8};
-inline constexpr Field<s16> cd_left{16};
-inline constexpr Field<s16> cd_right{18};
-inline constexpr Field<u32> cd_reverb{20};
-inline constexpr Field<u32> cd_heard{24};
-}
-
 // ------------------------------------------------------------------ what a level says of units and teams
 // The units the level itself puts on its map: two numbers, then a placed_unit for each.
 namespace placed_units {

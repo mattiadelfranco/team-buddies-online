@@ -81,9 +81,9 @@ void sounds_count() {
     for_each_place(take_order);
 }
 
-void sounds::step(CPU* c) {
+void sounds::step() {
     sounds_count();
-    sounds_play(c);
+    sounds_play();
 }
 
 // ---------------------------------------------------------------- the list as a whole
@@ -156,7 +156,7 @@ void sounds::stop(u32 sound) {
 }
 
 // ---- still called by their addresses (recomp/sound_steps.inc)
-void sounds_step(CPU* c) { sounds::step(c); }        // SYS 8003DEC4
+void sounds_step(CPU*) { sounds::step(); }           // SYS 8003DEC4
 void sounds_clear(CPU*) { sounds::clear(); }         // SYS 8003E204
 void sounds_end(CPU*) { sounds::end(); }             // SYS 8003E454
 void sounds_mute(CPU*) { sounds::mute(); }           // SYS 8003F35C

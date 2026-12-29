@@ -17,7 +17,7 @@ struct HeardSounds {
     Sound places[played_sound::COUNT];
 };
 
-// What the voices give next is added to `both`, a value for the left ear and one for the right in turn (spu.cpp)
+// What the voices give next is added to `both`, a value for the left ear and one for the right in turn (battle_sound.cpp)
 void battle_voices_add(s32* both, int count);
 
 HeardSounds sounds_heard();
