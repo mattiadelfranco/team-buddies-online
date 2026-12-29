@@ -1,4 +1,4 @@
-// hd_sheet.cpp - drawing over the whole window in units, and what the menus and the loading screen both show
+// hd_sheet.cpp - drawing over the whole window in units, and what those screens show
 #include "hd_sheet.h"
 #include <algorithm>
 
