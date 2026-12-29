@@ -1,6 +1,7 @@
 // ai_place.cpp - the goal with which a mind picks the place its next orders take it to (sort 45, ai.h), by the number of the
 // order: a zone of the level, a stop of its round, or one of the places the level lists. Over with its first bit.
 #include "ai.h"
+#include "game/battle/memory/team_table.h"
 
 namespace ai {
 namespace {
@@ -124,11 +125,10 @@ void take_leaders_zone(const Job& job) {
     if (!take_zone(job, {sensor::ZONE_TO_TAKE, number_of_its_team(job), leader})) take_anothers_zone(job);
 }
 
-// Of the groups of units that come after the four teams, each goes to the goal of one of those
+// Of the groups of units that come after the teams, each goes to the goal of one of those
 void take_own_goal(const Job& job) {
-    const u32 TEAMS_WITH_GOAL = 4;
     const u32 number = number_of_its_team(job);
-    take_zone(job, {sensor::GOAL, ANY_TEAM, number < TEAMS_WITH_GOAL ? number : number - TEAMS_WITH_GOAL});
+    take_zone(job, {sensor::GOAL, ANY_TEAM, number < FIRST_GROUP ? number : number - FIRST_GROUP});
 }
 
 // ------------------------------------------------------------------ the goal

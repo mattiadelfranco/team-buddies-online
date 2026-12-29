@@ -1,6 +1,6 @@
 """What walks: the walkers and the big boss, put together from the same feet and hands; and the machine with two arms."""
 import math
-from shapes.palette import BLACK, BRASS, BRIGHT_YELLOW, DARK, GREEN, GREY, ORANGE, PALE, BRIGHT_RED, SKY, SLATE, ENAMEL, flat
+from shapes.palette import SOFT_BLACK, BRASS, BRIGHT_YELLOW, DARK, GREEN, WALKER_GREY, ORANGE, PALE, BRIGHT_RED, SKY, BOSS_METAL, ENAMEL, flat
 from shapes.signs import on_side
 from shapes.solid import MIDDLE, around, block, both, many_sided, part, rect, rod, rounded, slab, turned_on
 from shapes.vehicle_parts import opening
@@ -75,7 +75,7 @@ def walker(body, second, tool, right, left, letters=None, **behind):
 
 
 def grey_walker():
-    return walker(GREY, BRIGHT_YELLOW, BRIGHT_YELLOW, 0x4C12F1DA, 0x9CE54F84)
+    return walker(WALKER_GREY, BRIGHT_YELLOW, BRIGHT_YELLOW, 0x4C12F1DA, 0x9CE54F84)
 
 
 def blue_walker():
@@ -93,9 +93,9 @@ def rivet(axis, x, y, z, way=1):
 def boss_head():
     sides = lambda by=0: [(230 + by / 2, 664 - by), (353 + by, 786), (353 + by, 1080), (230 + by / 2, 1187 + by), (-230 - by / 2, 1187 + by), (-353 - by, 1080), (-353 - by, 786),
                           (-230 - by / 2, 664 - by)]
-    out = [slab(SLATE, "z", sides(), -238, -62, 22, 30), slab(DARK, "z", sides(-4), -74, -40, 4, 26), slab(BRIGHT_YELLOW, "z", sides(), -52, 80, 16, 30),
+    out = [slab(BOSS_METAL, "z", sides(), -238, -62, 22, 30), slab(DARK, "z", sides(-4), -74, -40, 4, 26), slab(BRIGHT_YELLOW, "z", sides(), -52, 80, 16, 30),
            slab(DARK, "x", [(40, 770), (222, 780), (72, 1090), (40, 1090)], -222, 222, 6),                                          # its face
-           block(SLATE, (-230, 230), (668, 794), (0, 233), 26, "x"), block(SLATE, (-230, 230), (1084, 1190), (-40, 228), 14, "x"),  # chin, brow
+           block(BOSS_METAL, (-230, 230), (668, 794), (0, 233), 26, "x"), block(BOSS_METAL, (-230, 230), (1084, 1190), (-40, 228), 14, "x"),  # chin, brow
            block(BRIGHT_YELLOW, (-138, 138), (1080, 1195), (-196, 233), 12, "x"), block(BRIGHT_YELLOW, (-126, 126), (660, 1150), (-245, -190), 12)]
     lean = math.degrees(math.atan2(150, 310))
     middle = (0, 935, 150)                                      # of the face, which leans back
@@ -104,12 +104,12 @@ def boss_head():
     out += both(*(turned_on(flat(DARK), "z", (292, y, 80), [(-6, 50), (3, 50)]) for y in (860, 1000)))
     out += both(*rivet("z", 186, 1138, 228), *rivet("x", 353, 1030, 16), *rivet("x", 353, 934, 16), *rivet("x", 353, 838, 16), *rivet("y", 186, 1190, 170))
     ball = [(1420 + 96 * math.sin(t), 96 * math.cos(t)) for t in (math.pi * k / 12 for k in range(-5, 6))]
-    return out + [rod(SLATE, (-4, 1180, -6), (-4, 1340, -6), 42, 6, 18), turned_on(SLATE, "y", (0, 0, -10), ball, 20, 24)]
+    return out + [rod(BOSS_METAL, (-4, 1180, -6), (-4, 1340, -6), 42, 6, 18), turned_on(BOSS_METAL, "y", (0, 0, -10), ball, 20, 24)]
 
 
 def boss_waist():
     box = lambda look, half, low, high, r=12: block(look, (-half, half), (low, high), (-half, half), r)
-    out = [box(BRIGHT_YELLOW, 134, 570, 757), box(BRIGHT_YELLOW, 304, 380, 456), box(DARK, 302, 440, 474, 4), box(SLATE, 308, 460, 585, 16),
+    out = [box(BRIGHT_YELLOW, 134, 570, 757), box(BRIGHT_YELLOW, 304, 380, 456), box(DARK, 302, 440, 474, 4), box(BOSS_METAL, 308, 460, 585, 16),
            box(flat(BRIGHT_YELLOW), 196, 576, 590, 4)]
     for x in (-222, 222):
         for way in (1, -1):
@@ -120,16 +120,16 @@ def boss_waist():
 def big_boss():
     return {"head": part(0x05CAE8B5, (0, 884, -32), boss_head(), turn=HEAD_UP),
             "waist": part(0x458508EC, (0, 883, -32), boss_waist(), turn=WAIST_DOWN),
-            **feet(0x894A0581, 0xE3AE7C3A, SLATE, BRIGHT_YELLOW, 1.2),
-            "left hand": part(0xBED7952C, (-635, 872, 0), [p.mirrored() for p in hand(SLATE, (566, 692, -15), 1.2, 110, BRIGHT_YELLOW)], turn=LEFT_HAND),
-            "right hand": part(0xF54B81FE, (717, 871, 0), hand(SLATE, (625, 696, 6), 1.2, 114, BRIGHT_YELLOW), turn=RIGHT_HAND)}
+            **feet(0x894A0581, 0xE3AE7C3A, BOSS_METAL, BRIGHT_YELLOW, 1.2),
+            "left hand": part(0xBED7952C, (-635, 872, 0), [p.mirrored() for p in hand(BOSS_METAL, (566, 692, -15), 1.2, 110, BRIGHT_YELLOW)], turn=LEFT_HAND),
+            "right hand": part(0xF54B81FE, (717, 871, 0), hand(BOSS_METAL, (625, 696, 6), 1.2, 114, BRIGHT_YELLOW), turn=RIGHT_HAND)}
 
 
 # ---------------------------------------------------------------- the machine with two arms, whose front looks back
 def cabinet():
     """Its front as it is read: a screen between lamps; below it four buttons on the desk"""
     frame = lambda look, u, low, high, out: slab(flat(look), "z", rect(-u, u, low, high), 0, out)
-    screen = [frame(ORANGE, 172, 288, 628, 3), frame(BLACK, 162, 298, 618, 5), frame(ORANGE, 98, 412, 548, 7), frame(GREEN, 88, 422, 538, 9),
+    screen = [frame(ORANGE, 172, 288, 628, 3), frame(SOFT_BLACK, 162, 298, 618, 5), frame(ORANGE, 98, 412, 548, 7), frame(GREEN, 88, 422, 538, 9),
               frame(DARK, 77, 433, 527, 11)]
     lamps = [(-132 + 44 * k, v) for v in (586, 374) for k in range(7)] + [(u, v) for u in (-132, 132) for v in (533, 480, 427)]
     for k, (u, v) in enumerate(lamps):
@@ -148,7 +148,7 @@ def cabinet():
     lean = math.degrees(math.atan2(123, 195))
     trim = [p.turned("x", -lean).moved(0, 2, 96) for p in trim]
     shoulder = [(-67, 160), (0, 129), (50, 183), (14, 249), (-60, 234)]
-    return {"cabinet": part(0x7FFEED59, MIDDLE, [block(BLACK, (-191, 191), (-2, 641), (-82, 104), 14, "x"), slab(BLACK, "x", desk, -190, 190, 12), *buttons,
+    return {"cabinet": part(0x7FFEED59, MIDDLE, [block(SOFT_BLACK, (-191, 191), (-2, 641), (-82, 104), 14, "x"), slab(SOFT_BLACK, "x", desk, -190, 190, 12), *buttons,
                                                  *on_side("back", 82, screen), *on_side("back", 0, trim),
                                                  *both(slab(BRIGHT_RED, "x", shoulder, 186, 277, 14, 18))], turn=BACKWARDS)}
 
