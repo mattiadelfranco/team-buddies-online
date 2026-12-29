@@ -31,23 +31,17 @@ using shots::set_flag;
 inline void end_for_good(CPU* c, u32 thing) { call_own(c, thing, own_routine::END, shots::END_FOR_GOOD); }
 
 // ---------------------------------------------------------------- the game's routines and places that several of them use
-const u32 ROUTINE_FREE_FIGURE = ra(0x800AE058u);      // (an animated figure)
-const u32 ROUTINE_FREE_DRAWN = ra(0x800ADAB0u);       // (what was drawn for a thing)
 const u32 ROUTINE_SET_CONTROL = ra(0x80057FB4u);      // (a unit, unit::BY_PLAYER or BY_COMPUTER, 0)
 const u32 ROUTINE_DIE = ra(0x80061440u);              // (a unit): as a Buddy does
 const u32 ROUTINE_ROUND = ra(0x80055600u);            // (a unit): its step, but for what only Buddies do
 const u32 ROUTINE_TURN = ra(0x8005F4E8u);             // (a unit): a Buddy's step
-const u32 ROUTINE_FIND_CLIP = ra(0x80095F4Cu);        // (moves, which of them, a category) -> the move (clip), 0 none
-const u32 ROUTINE_BACK_IN_PLACE = ra(0x80076970u);    // (a unit): if it was launched it is not any more
-const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);       // (a thing): it was invisible and comes in sight in a ring of puffs
 const u32 ROUTINE_WEAPON_READY = ra(0x80105A04u);     // (what is in a hand) -> not 0: it could shoot now
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);    // (-> a place) -> how high the ground is there
-const u32 ROUTINE_POSE_OF_BONE = ra(0x800ADED8u);     // (a pose file, a frame, -> its angles and its place, a bone)
 const u32 ROUTINE_EFFECT_AT = ra(0x80084868u);        // (which, -> where, -> which way, 0 none)
 const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);       // () -> a free place for an effect, 0 none
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);        // () -> a free place for a small one, 0 none
 const u32 ROUTINE_TAKE_PLACE = ra(0x80106E34u);       // () -> a free place of the list of shots, 0 none
-const u32 ROUTINE_TIE = ra(0x800725A4u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
+const u32 ROUTINE_TIE = ra(0x800725A4u);              // (who points, at what)
 const u32 POSE_FILES = ra(0x800BFFECu);               // -> each pose file in memory
 const u32 STEPS_NOW = ra(0x800BDF98u);                // the steps of the rules since the battle began
 
@@ -76,7 +70,7 @@ bool first_crate_ahead(CPU* c, u32 one, bool (*is_wanted)(u32 crate), u32& found
                                                       // one is wanted. `found`: the last that was looked at, 0 none
 void view_goes_back(CPU* c, u32 followed);            // from whom it showed arriving, to whom the player steers (species_buddies.cpp)
 void view_goes_back_from(CPU* c, u32 arrived, u32 followed);      // if it does show that one
-void put_load_away(CPU* c, u32 one);                  // it does not point at what it carries any more
+void put_load_away(u32 one);                          // it does not point at what it carries any more
 u32 pose_file_of(u32 one);                            // the file with all its poses
 void show_spark(CPU* c, u32 from, u32 to, u32 size, u32 steps);   // a flash between two places
 
@@ -101,6 +95,7 @@ bool is_placed_as_animal(u32 type);                   // does the level's unit o
 // The scenery an animal of the kinds that have one lives in, 0 none: the place where others keep whom they are after
 inline u32 house_of(u32 one) { return unit::goal_unit(one); }
 bool can_be_lived_in(CPU* c, u32 thing);
+void house_animal_comes_out(CPU* c, u32 one);         // it is told to, or has no house any more
 
 // ---------------------------------------------------------------- what stands in the tables of routines (own_routine, units.h)
 // ARRIVE, a step of its way into the battle: whether it is in it now

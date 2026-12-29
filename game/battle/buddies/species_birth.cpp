@@ -1,6 +1,7 @@
 // species_birth.cpp - the rewrite, family OURS_SPECIES: how units of each species are made and unmade, and those of their
 // answers that never change.
 #include "game/battle/memory/lists.h"
+#include "game/battle/models/figures.h"
 #include "species.h"
 
 namespace species {
@@ -8,10 +9,8 @@ namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_BEGIN_BUDDY = ra(0x8005EFA8u);      // (a record, is it in the battle): unit_begin
-const u32 ROUTINE_MAKE_BARE = ra(0x80074AB0u);        // (a record): one the battle does not know of
 const u32 ROUTINE_BEGIN_BODY = ra(0x8007CBACu);       // (a body)
 const u32 ROUTINE_MAKE_MIND = ra(0x800CCA4Cu);        // (a mind): without orders
-const u32 ROUTINE_THING_LEAVES = ra(0x80075964u);     // (a thing): off the ground's square, and no one points at it any more
 const u32 ROUTINE_END_BUDDY = ra(0x8005F368u);        // (a unit, 0): the rest of a Buddy's end
 const u32 ROUTINE_END_UNIT = ra(0x80054834u);         // (a unit, 0): the rest of any unit's end
 const u32 ROUTINE_FREE_BUDDY = ra(0x800E3770u);       // (a unit): its place in memory is free again, a Buddy's,
@@ -39,13 +38,13 @@ u32 begin_buddy(CPU* c, u32 buddy, bool in_battle, u32 table) {
     return buddy;
 }
 
-void end_picture(CPU* c, u32 one) {
+void end_picture(u32 one) {
     const u32 its_figure = unit::skeleton(one);
     if (!its_figure) return;
     figure::model.set(its_figure, 0);
-    if (const u32 its_bones = figure::bones(its_figure)) call_game(c, ROUTINE_FREE_FIGURE, its_bones);
+    if (const u32 its_bones = figure::bones(its_figure)) figures::give_back_bones(its_bones);
     figure::bones.set(its_figure, 0);
-    call_game(c, ROUTINE_FREE_DRAWN, its_figure);
+    figures::give_back_figure(its_figure);
     unit::skeleton.set(one, 0);
 }
 
@@ -53,15 +52,15 @@ void end_picture(CPU* c, u32 one) {
 // free_memory, here and in the ends of animals: its place in memory can be another's
 void end_buddy(CPU* c, u32 buddy, bool free_memory, u32 table) {
     become(buddy, table);
-    end_picture(c, buddy);
-    call_game(c, ROUTINE_THING_LEAVES, buddy);
+    end_picture(buddy);
+    lists::take_out_of_battle(c, buddy);
     call_game(c, ROUTINE_END_BUDDY, buddy);
     if (free_memory) call_game(c, ROUTINE_FREE_BUDDY, buddy);
 }
 
 // ---------------------------------------------------------------- animals
 u32 make_bare(CPU* c, u32 one, u32 table) {
-    call_game(c, ROUTINE_MAKE_BARE, one);
+    lists::make_bare(one);
     become(one, ROUTINES_OF_A_THING);
     call_game(c, ROUTINE_BEGIN_BODY, one + unit::BODY);
     become(one, ROUTINES_OF_A_UNIT);
@@ -82,18 +81,18 @@ void begin_animal(CPU* c, u32 one, bool in_battle, u32 table) {
 // The rest of the end of any animal, whatever it was
 void end_animal(CPU* c, u32 one, u32 table) {
     become(one, table);
-    call_game(c, ROUTINE_THING_LEAVES, one);
+    lists::take_out_of_battle(c, one);
     call_game(c, ROUTINE_END_UNIT, one);
 }
 
 void end_quadruped_with_picture(CPU* c, u32 one, bool free_memory) {
-    end_picture(c, one);
+    end_picture(one);
     end_animal(c, one, QUADRUPED);
     if (free_memory) call_game(c, ROUTINE_FREE_QUADRUPED, one);
 }
 
 void end_biped_with_picture(CPU* c, u32 one, bool free_memory) {
-    end_picture(c, one);
+    end_picture(one);
     end_animal(c, one, BIPED);
     if (free_memory) call_game(c, ROUTINE_FREE_BIPED, one);
 }
@@ -259,7 +258,7 @@ u32 quadruped_make_bare(CPU* c) { return make_bare(c, c->r[4], QUADRUPED); }    
 u32 biped_make_bare(CPU* c) { return make_bare(c, c->r[4], BIPED); }            // ENG 8006A6FC
 
 // An animal leaves the ground's square, and no one points at it any more
-void animal_leaves(CPU* c) { call_game(c, ROUTINE_THING_LEAVES, c->r[4]); }     // ENG 80067774, 8006AB1C
+void animal_leaves(CPU* c) { lists::take_out_of_battle(c, c->r[4]); }        // ENG 80067774, 8006AB1C
 
 // The answers that never change
 u32 answers_unit(CPU*) { return KIND_UNIT; }          // ENG 80067764, 8006AB0C: what it is

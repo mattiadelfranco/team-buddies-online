@@ -1,13 +1,14 @@
 // species_superbuddy.cpp - the rewrite, family OURS_SPECIES: the superbuddy, which rises out of its crates, flies up instead
 // of jumping and holds what it carries in one hand.
 #include "species.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/physics/bodies.h"
 
 namespace species {
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_UNIT_IN_VIEW = ra(0x80079E54u);     // (a team) -> its unit that a view follows, 0 none
-const u32 ROUTINE_SET_CAMERA_MODE = ra(0x800A1F9Cu);  // (a camera, camera::Mode)
 
 constexpr u32 TRAIL = 0;                              // an effect
 constexpr s32 FLIES_UP_TO = 768;                      // over the ground, as it arrives
@@ -23,7 +24,7 @@ void show_arrival(CPU* c, u32 superbuddy, u32 followed) {
     if (!(unit::state_flags(superbuddy) & unit::HELPLESS)) {
         unit::y.set(superbuddy, (s16)call_game(c, ROUTINE_GROUND_HEIGHT, unit::x.at(superbuddy)));
         set_flag(unit::state_flags, superbuddy, unit::HELPLESS);
-        call_game(c, ROUTINE_SET_CAMERA_MODE, view::camera(its_view), camera::LOOKS_AT_FACE);
+        view_ours::set_mode(view::camera(its_view), camera::LOOKS_AT_FACE);
         follow_in_view(c, its_view, superbuddy);
     } else if (unit::buttons_pressed(followed) & COUNTS || unit::walk_x(followed) || unit::walk_z(followed)) {
         view_goes_back(c, followed);
@@ -63,7 +64,7 @@ void shout_once(CPU* c, u32 superbuddy) {
 bool superbuddy_arrive(CPU* c, u32 superbuddy) {
     if (height_over_ground(c, superbuddy) > FLIES_UP_TO) {
         clear_flag(unit::body_flags, superbuddy, unit::SPUN);
-        call_game(c, ROUTINE_BACK_IN_PLACE, superbuddy);
+        bodies::end_launch(c, superbuddy);
         clear_flag(unit::state_flags, superbuddy, unit::JUST_BORN | unit::HELPLESS);
         set_flag(unit::body_flags, superbuddy, unit::JUMPED);
         const u32 followed = call_game(c, ROUTINE_UNIT_IN_VIEW, unit::team(superbuddy));

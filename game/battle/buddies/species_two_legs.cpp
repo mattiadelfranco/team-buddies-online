@@ -1,6 +1,7 @@
 // species_two_legs.cpp - the rewrite, family OURS_SPECIES: animals on two legs, and the people of the missions: their steps
 // and their blows. What they do as those on four legs do is in species_animals.cpp.
 #include "species.h"
+#include "game/battle/physics/bodies.h"
 
 namespace species {
 namespace {
@@ -36,7 +37,7 @@ void flicker(CPU* c, u32 one) {
     constexpr u32 HURT_BELOW = 90, DYING_BELOW = 11;
     if (unit::vehicle(one)) return;
     if (unit::ground(one) == SHOWS_ON) {
-        call_game(c, ROUTINE_SHOW_AGAIN, one);
+        bodies::come_in_sight(c, one);
         biped::flags.set(one, biped::flags(one) | biped::IN_SIGHT);
         return;
     }
@@ -47,7 +48,7 @@ void flicker(CPU* c, u32 one) {
     if ((u32)left < DYING_BELOW) unit_type::sneaks.set(type, 0);      // from now on none of its species hides
     if (mem_read32(STEPS_NOW) & flickers_once_in(left) || !is_in_the_dark(one)) return;
     biped::flags.set(one, biped::flags(one) | biped::IN_SIGHT);
-    call_game(c, ROUTINE_SHOW_AGAIN, one);
+    bodies::come_in_sight(c, one);
 }
 
 void meet_boss(CPU* c, u32 one) {

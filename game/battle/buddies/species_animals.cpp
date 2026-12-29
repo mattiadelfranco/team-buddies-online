@@ -1,6 +1,7 @@
 // species_animals.cpp - the rewrite, family OURS_SPECIES: what animals on four legs and on two do alike. The game has most of
 // it twice, once for each: here it is once, with what differs. And what more than one of the species_*.cpp needs.
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/memory/lists.h"
 #include "species.h"
 
 namespace species {
@@ -36,8 +37,8 @@ bool first_crate_ahead(CPU* c, u32 one, bool (*is_wanted)(u32 crate), u32& found
     return false;
 }
 
-void put_load_away(CPU* c, u32 one) {
-    call_game(c, ROUTINE_UNTIE, one, unit::carries(one));
+void put_load_away(u32 one) {
+    lists::watch_once_less(one, unit::carries(one));
     unit::carries.set(one, 0);
 }
 
@@ -89,15 +90,15 @@ void take(CPU* c, u32 one, u32 a_crate) {
     unit::carries.set(one, a_crate);
 }
 
-u32 clip_of(CPU* c, u32 one, u32 which, u32 category) {
-    return call_game(c, ROUTINE_FIND_CLIP, unit_type::moves(unit::type(one)), which, category);
+u32 clip_of(u32 one, u32 which, u32 category) {
+    return find_clip(unit_type::moves(unit::type(one)), which, category);
 }
 
 // It carries the crate as a small ball, and is helpless while it eats it
 void take_on_back(CPU* c, u32 one, u32 a_crate) {
     take(c, one, a_crate);
     body::shape.set(a_crate + crate::BODY, body::BALL);
-    quadruped::bite_frame.set(one, (u16)(clip::last(clip_of(c, one, 0, moveset::LADEN)) - 1));
+    quadruped::bite_frame.set(one, (u16)(clip::last(clip_of(one, 0, moveset::LADEN)) - 1));
     if (quadruped::deeds(one) & quadruped::EATS_CRATES) set_flag(unit::state_flags, one, unit::HELPLESS);
 }
 
@@ -133,7 +134,7 @@ void four_put_down(CPU* c, u32 one) {
     const StackRoom room(c, position::SIZE);
     place_ahead(c, one, room.address(), 0);
     position::y.set(room.address(), unit::y(load));
-    call_game(c, ROUTINE_UNTIE, one, load);
+    lists::watch_once_less(one, load);
     call_game(c, ROUTINE_PUT_CRATE, load, room.address());
     unit::carries.set(one, 0);
 }
@@ -144,7 +145,7 @@ u32 two_put_down(CPU* c, u32 one) {
     const StackRoom room(c, position::SIZE);
     call_game(c, ROUTINE_PUT_DOWN_AT, one, room.address());
     position::y.set(room.address(), unit::y(load));
-    call_game(c, ROUTINE_UNTIE, one, load);
+    lists::watch_once_less(one, load);
     const u32 answer = call_game(c, ROUTINE_PUT_CRATE, load, room.address());
     unit::carries.set(one, 0);
     unit::holds_up.set(one, 0);
@@ -224,7 +225,7 @@ void drop_load(CPU* c, u32 one) {
     constexpr u32 FLIES = 256;
     if (!unit::carries(one)) return;
     fling_carried(c, one, FLIES, -(s32)FLIES);
-    put_load_away(c, one);
+    put_load_away(one);
     unit::holds_up.set(one, 0);
 }
 
@@ -245,7 +246,7 @@ u32 begin_to_die(CPU* c, u32 one) {
     call_own(c, one, own_routine::NO_PUSH);
     clear_vector(unit::thrown_x.at(one));
     drop_load(c, one);
-    return clip_of(c, one, 0, moveset::DEATH);
+    return clip_of(one, 0, moveset::DEATH);
 }
 
 }  // namespace

@@ -1,6 +1,7 @@
 // species_four_legs.cpp - the rewrite, family OURS_SPECIES: animals on four legs: their body, their steps, their blows and
 // what they carry on their back. What they do as those on two legs do is in species_animals.cpp.
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/models/figures.h"
 #include "species.h"
 #include <cstdlib>
 #include <cstring>
@@ -69,7 +70,7 @@ void eat_crate(CPU* c, u32 one) {
     constexpr u32 CRUMBS = 9;                         // an effect
     const u32 load = unit::carries(one);
     call_game(c, ROUTINE_EFFECT_AT, CRUMBS, crate::x.at(load));
-    put_load_away(c, one);
+    put_load_away(one);
     end_for_good(c, load);
     for (u32 part = 0; part < unit::PARTS; part++) unit::busy_next.set(one, part, 0);
     clear_flag(unit::state_flags, one, unit::HELPLESS);
@@ -97,7 +98,7 @@ void puff(CPU* c, u32 one) {
     constexpr s16 OVER_ITS_FEET = -128;
     const u32 its_clip = unit::clip(one, unit::UPPER);
     if (type_number(one) != STEAMS || !its_clip) return;
-    if (its_clip != call_game(c, ROUTINE_FIND_CLIP, unit_type::moves(unit::type(one)), ITS_IDLE_MOVE, moveset::IDLE)) return;
+    if (its_clip != find_clip(unit_type::moves(unit::type(one)), ITS_IDLE_MOVE, moveset::IDLE)) return;
     const u32 step = (u32)(unit::frame(one, unit::UPPER) - clip::first(its_clip));
     if (step % STEPS_BETWEEN || step > LAST_PUFF) return;
     if (const u32 steam = call_game(c, ROUTINE_SHOW_STEAM, call_game(c, ROUTINE_NEW_EFFECT), one, 0, UNKNOWN_16))
@@ -187,12 +188,12 @@ u32 pack_animal_strike(CPU* c, u32 one) {
 
 // On its back, turned as that is in its move
 void pack_animal_hold_load(CPU* c, u32 one) {
-    constexpr u32 PLACE = 8, ANSWER = 16;             // of what ROUTINE_POSE_OF_BONE writes: angles, then a place
+    constexpr u32 PLACE = 8, ANSWER = 16;             // of what write_pose_of_bone writes: angles, then a place
     const u32 load = unit::carries(one), back = unit::striking_bones(one, BACK);
     const StackRoom answer(c, ANSWER);
     u32 place = answer.at(PLACE);
     if (unit::busy(one, unit::UPPER)) {
-        call_game(c, ROUTINE_POSE_OF_BONE, pose_file_of(one), (u16)unit::frame(one, unit::UPPER), answer.address(), back);
+        figures::write_pose_of_bone(c, pose_file_of(one), (u16)unit::frame(one, unit::UPPER), back, answer.address());
         shots::copy_place(load + unit::ANGLES, answer.address());
     } else {
         place = mesh_part::middle.at(mesh::parts(model::mesh(figure::model(unit::skeleton(one)))) + back * mesh_part::SIZE, 0);

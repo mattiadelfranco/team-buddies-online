@@ -1,6 +1,8 @@
 // species_buddies.cpp - the rewrite, family OURS_SPECIES: what cyborgs, ninjas, medics and the Buddies that sneak do in a way
 // of their own. All the rest they do as a plain Buddy.
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/physics/bodies.h"
 #include "species.h"
 
 namespace species {
@@ -149,7 +151,7 @@ u32 ninja_hop(CPU* c, u32 ninja) {
 
 // Its hands leave a trail where they went in the last step
 bool ninja_arrive(CPU* c, u32 ninja) {
-    constexpr u32 PLACE = 8, ANSWER = 16;             // of what ROUTINE_POSE_OF_BONE writes
+    constexpr u32 PLACE = 8, ANSWER = 16;             // of what write_pose_of_bone writes
     constexpr u32 SIZE = 150, LASTS = 6;
     if (call_game(c, ROUTINE_ARRIVE, ninja)) return true;
     const s32 frame = unit::frame(ninja, unit::UPPER);
@@ -159,8 +161,8 @@ bool ninja_arrive(CPU* c, u32 ninja) {
     const u32 before = room.address(), now = room.at(ANSWER);
     const u32 poses = pose_file_of(ninja);
     for (u32 hand = 0; hand < unit::hands.count; hand++) {
-        call_game(c, ROUTINE_POSE_OF_BONE, poses, (u16)(frame - 1), before, unit::striking_bones(ninja, hand));
-        call_game(c, ROUTINE_POSE_OF_BONE, poses, (u16)frame, now, unit::striking_bones(ninja, hand));
+        figures::write_pose_of_bone(c, poses, (u16)(frame - 1), unit::striking_bones(ninja, hand), before);
+        figures::write_pose_of_bone(c, poses, (u16)frame, unit::striking_bones(ninja, hand), now);
         for (const u32 place : {before + PLACE, now + PLACE})
             shots::write_vector(place, shots::turned(unit::turned, ninja, shots::vector_at(place), shots::vector_at(ninja + unit::POSITION)));
         show_spark(c, before + PLACE, now + PLACE, SIZE, LASTS);
@@ -224,7 +226,7 @@ bool sneak_arrive(CPU* c, u32 sneak) {
         set_flag(unit::effect_flags, sneak, unit::OUT_OF_SIGHT);
         return false;
     }
-    call_game(c, ROUTINE_SHOW_AGAIN, sneak);
+    bodies::come_in_sight(c, sneak);
     view_leaves_arrived(c, sneak);
     return true;
 }
