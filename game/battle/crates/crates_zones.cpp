@@ -6,6 +6,7 @@
 //
 // A custom level's zones may have settings of their own: crate_zones.cpp says how those differ, and zone_wait is its part here.
 #include "crates.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/console/psx.h"
 #include <algorithm>
 

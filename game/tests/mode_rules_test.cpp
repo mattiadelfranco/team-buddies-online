@@ -1,6 +1,7 @@
 // mode_rules_test.cpp - test harness: the cases on which the routines of mode_rules.cpp are compared with the game's own
 // (routine_test.h). They try what no level of the disc asks for: every operation on every sensor, every kind of sensor
 // on every unit. The records are the battle's own, with what the routine reads drawn at random.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"

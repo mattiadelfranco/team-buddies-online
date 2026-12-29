@@ -16,6 +16,7 @@
 #include "game/recompiled/region.h"
 #include "game/online/snapshot.h"
 #include "game/battle/weapons/weapon_set.h"
+#include "input_routines.h"
 #include <mutex>
 #include <map>
 

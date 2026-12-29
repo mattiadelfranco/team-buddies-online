@@ -6,6 +6,7 @@
 // game's own records and frames stay as they are, and its code then does all the rest: it plays the move to its last
 // frame, and reads the palms from it.
 #include "buddy_rules.h"
+#include "unit_routines.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>

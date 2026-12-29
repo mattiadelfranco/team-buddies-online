@@ -538,10 +538,6 @@ bool room_link_poll(RoomView& v) {
             for (size_t j = 0; j < p.size() && j < std::size(r.pick); j++) r.pick[j] = atoi(p[j].c_str());
         }
         else if (k == "stars") tbmap::stars_from_text(val, r.stars);
-        else if (k == "custom") r.custom = i != 0;
-        else if (k == "nohd") parse_list(val, r.no_hd);
-        else if (k == "hd") r.hd = i != 0;
-        else if (k == "canhd") r.can_hd = i != 0;
         else if (k == "slot") parse_list(val, r.slot);
         else if (k == "ping") parse_list(val, r.ping);
         else if (k == "regs") { // an older game does not say: guests

@@ -8,6 +8,7 @@
 // `position` is where in the game's memory the three coordinates of the place it is heard from stand; they are copied.
 #pragma once
 #include "game/console/psx.h"
+#include "sound_routines.h"
 
 namespace sounds {
 
@@ -27,6 +28,7 @@ u32 play_of_weapon(u32 which, u32 position, u32 weapon_number, s32 loudness = LO
 u32 play_voice(CPU* c, u32 which, u32 position, s32 loudness, u32 speaker);
 
 void move(u32 sound, u32 position);                  // it is heard from there now
+void tune(u32 sound, s16 pitch);                     // it is heard higher or lower now
 void stop(u32 sound);
 
 // The people whose colour this is, 0 to 7, in the order of their voices and songs

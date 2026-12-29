@@ -8,6 +8,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
+#include "model_routines.h"
 
 namespace models {
 

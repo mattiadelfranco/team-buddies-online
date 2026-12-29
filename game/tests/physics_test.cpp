@@ -278,7 +278,7 @@ void load_matrix_of(const Vector& angles) {
     const CPU before = g_cpu;
     const u32 matrix = g_cpu.r[29] - UNDER_THE_STACK, angles_at = matrix + MATRIX_BYTES;
     shots::write_vector(angles_at, angles);
-    shots::call_game(&g_cpu, ROUTINE_MATRIX_OF_ANGLES, angles_at, matrix);
+    call_game(&g_cpu, ROUTINE_MATRIX_OF_ANGLES, angles_at, matrix);
     for (u32 i = 0; i < MATRIX_WORDS; i++) gte_write_ctrl(i, mem_read32(matrix + i * 4));
     g_cpu = before;
 }
@@ -328,22 +328,6 @@ void body_and_two_places(RoutineCase& test) {
     test.argument(2, line + body::LINE_TO);
     test.argument(3, test.chance(30) ? 0 : things[2] + thing::POSITION);
     load_matrix_of(angles_set(test, things[0] + thing::BODY));
-}
-
-// Names of two letters, so that a short one is in a long one often enough
-void two_names(RoutineCase& test) {
-    const std::vector<u32> things = different_things(test, 2);
-    if (test.skipped()) return;
-    const auto write = [&](u32 at, u32 letters) {
-        u8 text[36] = {};
-        for (u32 i = 0; i < letters; i++) text[i] = test.chance(75) ? 'A' : 'B';
-        for (u32 i = 0; i < sizeof text; i += 4) test.set32(at + i, text[i] | text[i + 1] << 8 | text[i + 2] << 16 | (u32)text[i + 3] << 24);
-    };
-    const u32 name = things[0] + thing::POSITION, longer = things[1] + thing::POSITION;
-    write(name, test.random(6));
-    write(longer, test.random(36));
-    test.argument(0, name);
-    test.argument(1, longer);
 }
 
 // ---------------------------------------------------------------- the sectors of the map
@@ -557,7 +541,6 @@ const RoutineTests tests(OURS_PHYSICS, {
     {"body_turn", ra(0x80081318u), NO_ANSWER, body_and_angles},
     {"body_radius", ra(0x80081428u), ANSWERS, whole_body},
     {"body_of_level", ra(0x80081508u), ANSWERS, nothing},
-    {"name_within", ra(0x80081598u), ANSWERS, two_names},
     {"level_bodies_begin", ra(0x80081480u), ANSWERS, nothing},
     {"level_bodies_shrink", ra(0x8008152Cu), NO_ANSWER, nothing},
     {"body_of_mesh", ra(0x800815E8u), ANSWERS, scenery_and_mesh},

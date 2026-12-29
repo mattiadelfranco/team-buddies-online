@@ -1,6 +1,6 @@
     // the engine of a match's rules (game/battle/rules/mode_rules.cpp): conditions and actions, sensors, rules, endings. The other
     // routines of the engine are called by these alone, so they need no hook.
-    {"ENG", 0x80072528u, "if (rules_are_ours() || is_new_operation(c->r[4])) { mode_condition(c); return; }"},
+    {"ENG", 0x80072528u, "if (rules_are_ours() || is_new_operation(c->r[4])) { c->r[2] = mode_condition(c); return; }"},
     {"ENG", 0x80072788u, "if (rules_are_ours() || is_new_operation(c->r[4])) { mode_action(c); return; }"},
     {"GAME", 0x800EBEB0u, "if (rules_are_ours()) { mode_sensors(c); return; }"},
     {"GAME", 0x800EC2E0u, "if (rules_are_ours()) { mode_map_sensor(c); return; }"},
@@ -10,7 +10,7 @@
     {"GAME", 0x800ECC2Cu, "if (rules_are_ours()) { mode_count_vehicle(c); return; }"},
     {"GAME", 0x800ECCACu, "if (rules_are_ours()) { mode_count_item(c); return; }"},
     // always the port's own: the game's goes through the units counted without looking at their numbers (mode_limits.inc)
-    {"GAME", 0x800ECFB8u, "mode_team_alone(c); return;"},
+    {"GAME", 0x800ECFB8u, "c->r[2] = mode_team_alone(c); return;"},
     {"GAME", 0x800ED134u, "if (rules_are_ours()) { mode_zone_sensor(c); return; }"},
     {"GAME", 0x800ED5D8u, "if (rules_are_ours()) { mode_rules(c); return; }"},
     {"GAME", 0x800EE834u, "if (rules_are_ours()) { mode_run_rule(c); return; }"},
@@ -19,7 +19,7 @@
     {"GAME", 0x800F0038u, "if (rules_are_ours()) { mode_endings(c); return; }"},
     {"GAME", 0x800F09E0u, "if (rules_are_ours()) { mode_ending(c); return; }"},
     // a turn of the match, which the rules are a part of (game/battle/match/match_turn.cpp)
-    {"ENG", 0x800A512Cu, "if (ours(OURS_TURN)) { match_turn(c); return; }"},
+    {"ENG", 0x800A512Cu, "if (ours(OURS_TURN)) { c->r[2] = match_turn(c); return; }"},
     // what a level says of the ways on its map (game/battle/map/level_ways.cpp). ENG 800821A4 and 80082D08 are parts of these that nothing
     // else calls.
 #define RULES(module, address, mine) {module, address, "if (ours_run(c, OURS_RULES, " #address ", " #mine ")) return;"}

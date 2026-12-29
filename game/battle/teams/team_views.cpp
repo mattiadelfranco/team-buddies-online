@@ -1,5 +1,6 @@
 // team_views.cpp - the rewrite's teams family: whom each player's part of the screen follows, and with it whom the
 // player steers. When a unit is gone its view goes to another; when its player asks, to the next of the team.
+#include "game/battle/input/input_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "teams.h"
 #include "game/battle/buddies/units.h"
@@ -95,13 +96,10 @@ void follow_in_view(CPU* c, u32 a_view, u32 one) {
     view::unit.set(a_view, one);
     if (one && kind_of(c, one) != KIND_UNIT) return;
     const auto set_panel = [&](u32 which) {
-        c->r[6] = view::picture(a_view);
-        call_game(c, ROUTINE_PANEL_OF, a_view + view::PANELS + which * view::PANEL_BYTES, one);
+        call_game(c, ROUTINE_PANEL_OF, a_view + view::PANELS + which * view::PANEL_BYTES, one, view::picture(a_view));
     };
     for (u32 which = 0; which < view::PANEL_COUNT - 1; which++) set_panel(which);
-    c->r[6] = one;
-    c->r[7] = view::picture(a_view);
-    call_game(c, ROUTINE_TEAM_PANEL_OF, a_view + view::TEAM_PANEL, a_view);
+    call_game(c, ROUTINE_TEAM_PANEL_OF, a_view + view::TEAM_PANEL, a_view, one, view::picture(a_view));
     set_panel(view::PANEL_COUNT - 1);
 }
 

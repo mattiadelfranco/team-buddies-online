@@ -10,6 +10,7 @@
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/battle/memory/game_records.h"
+#include "crate_routines.h"
 
 namespace {
 const u32 CRATES_IN_USE = ra(0x80113BACu);

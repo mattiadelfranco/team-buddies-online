@@ -115,7 +115,6 @@ void shake_its_view(u32 buddy, const Shot& shot) {
 }
 
 void feel_temperature(CPU* c, u32 buddy, s32 temperature) {
-    c->r[6] = 0;
     call_game(c, ROUTINE_WARM, buddy, (u32)temperature);
     if (!(unit::body_flags(buddy) & unit::IN_ICE)) return;
     if (temperature < usual_warmth()) {              // degrees against 64ths, as the game has it: the usual is 0
@@ -152,8 +151,7 @@ void hurt_by_shot(CPU* c, u32 buddy, const Shot& shot, u32 owner_team, Outcome& 
     if (!harm) {
         outcome.in_pieces = false;
     } else if (owner_team == unit::team(buddy)) {
-        c->r[6] = 1;
-        call_game(c, ROUTINE_COUNT_FOR_TEAM, owner_team, team_count::HARM_TO_OWN_SIDE);
+        call_game(c, ROUTINE_COUNT_FOR_TEAM, owner_team, team_count::HARM_TO_OWN_SIDE, 1);
     }
     if (type && shot_type::temperature(type) != usual_temperature()) feel_temperature(c, buddy, shot_type::temperature(type));
     call_game(c, ROUTINE_FEEL_PAIN, its_mind, (u32)shot.harm);
@@ -164,8 +162,7 @@ void hurt_by_shot(CPU* c, u32 buddy, const Shot& shot, u32 owner_team, Outcome& 
     unit::dizzy.set(buddy, (u16)(unit::dizzy(buddy) + (u32)shot.harm * DIZZY_A_LIFE));
     if (!setup::has(SETUP, battle_trait::NO_STUNS) && shot.is_blow && shot.owner && is_medic(shot.owner)) stun_at_once(c, buddy);
     if (!(unit::state_flags(buddy) & unit::DYING) && !shot.is_blow) {
-        c->r[6] = unit::thrown_x.at(buddy);
-        call_game(c, ROUTINE_PUSH_OF_SHOT, shot.record, body::x.at(buddy + unit::BODY));
+        call_game(c, ROUTINE_PUSH_OF_SHOT, shot.record, body::x.at(buddy + unit::BODY), unit::thrown_x.at(buddy));
     }
 }
 
@@ -211,7 +208,6 @@ void run_over(CPU* c, u32 buddy, u32 by_vehicle, Outcome& outcome) {
 void struck_by_ball(CPU* c, u32 buddy, u32 ball) {
     if (!(crate::flags(ball) & crate::BALL) || is_unharmed(buddy)) return;
     take_harm(c, buddy, BALL_HARM);
-    c->r[6] = 0;
     call_game(c, ROUTINE_WARM, buddy, BALL_WARMS);
     credit(buddy, special_crate::team(ball));
 }
@@ -226,7 +222,6 @@ void shake_its_pad(u32 buddy, u32 felt) {
 // What anything that hits a unit does to its life, its speed and its mind
 void struck(CPU* c, u32 buddy, u32 what) {
     if (!(unit::state_flags(buddy) & unit::DYING) && unit::warmth(buddy) >= usual_warmth()) {
-        c->r[6] = 0;
         call_game(c, ROUTINE_FLASH, buddy, 1);
     }
     call_game(c, ROUTINE_SHOW_AGAIN, buddy);
@@ -256,8 +251,7 @@ void remember_attacker(CPU* c, u32 buddy, u32 attacker, u32 shot) {
 }
 
 void boast(CPU* c, u32 attacker, u32 buddy) {
-    c->r[6] = colour_of_team(team::number(unit::team(buddy)));
-    call_game(c, ROUTINE_BOAST, attacker, unit::attack_voice(buddy));
+    call_game(c, ROUTINE_BOAST, attacker, unit::attack_voice(buddy), colour_of_team(team::number(unit::team(buddy))));
 }
 
 void cry_out(CPU* c, u32 buddy) { call_game(c, ROUTINE_CRY_OUT, buddy, unit::attack_voice(buddy)); }
@@ -296,8 +290,7 @@ void hit_by_someone(CPU* c, u32 buddy, u32 owner, u32 shot) {
 // the game forgets those here, where in other places it does not.
 void frighten(CPU* c, u32 buddy, u32 owner) {
     const u32 its_mind = buddy + unit::MIND;
-    c->r[6] = SCARED_ATTITUDE_STEPS;
-    call_game(c, ROUTINE_SET_ATTITUDE, its_mind, SCARED_ATTITUDE);
+    call_game(c, ROUTINE_SET_ATTITUDE, its_mind, SCARED_ATTITUDE, SCARED_ATTITUDE_STEPS);
     call_game(c, ROUTINE_FEAR, its_mind, owner);
     unit::scared_steps.set(buddy, SCARED_STEPS);
     if (unit::carries(buddy)) {

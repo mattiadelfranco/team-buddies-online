@@ -82,7 +82,7 @@ void head() {
             s.scale == SCALE_SCREEN ? " (screen)" : "", k_aa_names[std::clamp(settings_aa(s), 0, AA_COUNT - 1)],
             k_tex_filter_names[std::clamp(settings_tex_filter(s), 0, TEX_COUNT - 1)],
             s.frame_rate == FRAME_RATE_MONITOR ? "monitor" : s.frame_rate >= 60 ? std::to_string(s.frame_rate).c_str() : "original",
-            s.frame_low_latency ? "on" : "off", s.hd_graphics ? "on" : "off");
+            s.frame_low_latency ? "on" : "off", settings_hd(s) ? "on" : "off");
     fprintf(s_file, "a line a second, times in milliseconds:\n"
                     "  shown     pictures shown\n"
                     "  between   of them, in-between pictures (frame rate above the game's own)\n"

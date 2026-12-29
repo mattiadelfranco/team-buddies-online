@@ -1,6 +1,7 @@
 // ai_fly.cpp - how the computer flies a plane or a helicopter (ai.h). The stick to the sides leans it into a turn, and back
 // takes it up. A plane never stops: a place inside the circle it turns in it has to leave behind first.
 #include "ai.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/maths/calculations.h"
 
 namespace ai {

@@ -1,8 +1,11 @@
 // battle_start.cpp - a battle begins without the game's menus: what the launcher, the command line or the host of a session
 // asked for is written where the menus leave it (battle_setup.cpp), and the game goes on as if they had been left.
+#include "battle.h"
+#include "battle_routines.h"
 #include "battle_start.h"
 #include "battle_list.h"
 #include "game/battle/memory/game_records.h"
+#include "game/console/custom_level_routines.h"
 #include "game/recompiled/region.h"
 #include "shared/tbmap.h"
 #include "game/battle/buddies/units.h"
@@ -49,7 +52,7 @@ std::vector<BattleTeam> teams_of(int players, int computers, const tbmap::TeamSt
     u32 taken = 0;
     for (int i = 0; i < std::min(players + computers, TEAMS_IN_RECORD); i++) {
         const bool player = i < players;
-        const int colour = six_colour(taken, player ? options::team_colours(OPTIONS, i) : i, 1);
+        const int colour = free_team_colour(taken, player ? options::team_colours(OPTIONS, i) : i);
         taken |= 1u << colour;
         teams.push_back({player ? BattleTeam::PLAYER : BattleTeam::COMPUTER, (u16)colour, stars[(size_t)i]});
     }
@@ -72,12 +75,11 @@ void write_next_battle(const BattleSetup& battle, int players, const std::vector
     battle_pick(players + battle.cpus, battle.buddies, battle.more != 0);
 }
 
-// SYS 8003A7E4 () -> what comes after the menus: here the next battle is waited for in their place
-void battle_start(CPU* c) {
-    constexpr u32 A_BATTLE_FOLLOWS = 1;
+void battle::wait_for_next(CPU* c) {
     platform_restart_shown();
-    platform_loading_reset();                        // the wait goes at normal pace: no picture tells that the reading is over
     if (netplay_active()) session_battle_start(c);
     else offline_battle_start(c);
-    c->r[2] = A_BATTLE_FOLLOWS;
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/battle_start.inc)
+u32 battle_start(CPU* c) { battle::wait_for_next(c); return game_program::PLAYS_BATTLE; }     // SYS 8003A7E4

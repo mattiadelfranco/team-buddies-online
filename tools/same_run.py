@@ -32,7 +32,7 @@ Ends with 0 when the battles are the same, 1 when they are not, 2 when a run fai
 battle or began it on another map (its log says "not started" or "no custom level"). The folder of the runs is kept
 with --keep, in a temporary place otherwise.
 """
-import argparse, os, random, shutil, struct, subprocess, sys, tempfile
+import argparse, filecmp, os, random, shutil, struct, subprocess, sys, tempfile
 
 MAGIC = b"TBBENCH1"
 # SCES-02986. The main program (libraries: vblank and line counters, the CD's and the sound's state, the lists of what
@@ -61,7 +61,8 @@ DRAWING = [(0x80049050, 0x80049200), (0x8004D900, 0x8004FA00), (0x800514B4, 0x80
 for first, count in ((VIEWS, 4), (VIEWS_OF_SIX, 6)):
     DRAWING += [(view + PANELS_BEGIN, view + PANELS_END) for view in range(first, first + count * VIEW_SIZE, VIEW_SIZE)]
 DEAD_STACK = 0x10000  # game/tests/bench.cpp: so much under the stack pointer is no one's
-INI = ["renderer = software", "resolution_scale = 1", "anti_aliasing = off", "aspect = 4:3", "hd_graphics = false",
+INI = ["resolution_scale = 1", "anti_aliasing = off", "aspect = 4:3",
+       "renderer = software", "hd_graphics = false",  # read by older builds; newer ones take TB_RENDERER (run)
        "language = english", "window_width = 640", "window_height = 480", "frame_rate = original"]
 
 
@@ -203,6 +204,7 @@ def run(game, disc, folder, battle, frames, ini, env, skip, dump=None):
         e.setdefault("SDL_VIDEODRIVER", "offscreen")
         e.setdefault("SDL_AUDIODRIVER", "dummy")
     bench = os.path.join(folder, "bench.bin")
+    e.setdefault("TB_RENDERER", "software")
     e.update({"TB_HIDDEN": "1", "TB_TURBO": "1", "TB_FRAMES": str(frames), "TB_BENCH": bench,
               "TB_BENCH_SKIP": ",".join("%08X-%08X" % s for s in skip),
               "TB_INI": os.path.join(folder, "teambuddies.ini"), "TB_CARD_DIR": folder,
@@ -247,9 +249,12 @@ def main(argv):
     snap.add_argument("--rollback", type=int, choices=range(1, 9))
     o = p.parse_args(argv)
     skip = SKIP + (DRAWING if o.no_drawing else []) + parse_skip(o.skip)
-    folder = os.path.abspath(o.keep) if o.keep else tempfile.mkdtemp(prefix="same_run_")  # each game runs in its own
     sides = [(o.game_a, [s.replace("=", " = ", 1) for s in o.set_a], o.env_a),
              (o.game_b, [s.replace("=", " = ", 1) for s in o.set_b], o.env_b)]
+    one_way = not (o.snapshot or o.snapshot_file or o.rollback)      # with these side b plays another way
+    if one_way and sides[0][1:] == sides[1][1:] and filecmp.cmp(o.game_a, o.game_b, shallow=False):
+        p.error("the two games are one and the same, and so are their settings: nothing to compare. Was the second one compiled again?")
+    folder = os.path.abspath(o.keep) if o.keep else tempfile.mkdtemp(prefix="same_run_")  # each game runs in its own
     try:
         play = os.path.abspath(o.tape) if o.tape else None
         if o.monkey is not None:

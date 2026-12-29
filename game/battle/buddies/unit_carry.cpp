@@ -1,5 +1,6 @@
 // unit_carry.cpp - the rewrite's units family: where what a unit carries is, where it would come down, and where the unit is
 // that it holds up.
+#include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
@@ -26,9 +27,7 @@ Space place_at(u32 record) { return {position::x(record), position::y(record), p
 Space hand_in_pose(CPU* c, u32 buddy, u32 hand, u32 file_number, u32 frame) {
     constexpr u32 PLACE = 8, ANSWER = 16;            // of what ROUTINE_POSE_OF_BONE writes
     const StackRoom answer(c, ANSWER);
-    c->r[6] = answer.address();
-    c->r[7] = unit::striking_bones(buddy, hand);
-    call_game(c, ROUTINE_POSE_OF_BONE, mem_read32(POSE_FILES + 4 * file_number), frame);
+    call_game(c, ROUTINE_POSE_OF_BONE, mem_read32(POSE_FILES + 4 * file_number), frame, answer.address(), unit::striking_bones(buddy, hand));
     return place_at(answer.at(PLACE));
 }
 
@@ -92,9 +91,7 @@ void leave_behind(u32 buddy, u32 load, u32 first_arm_bone) {
 Space middle_of_holding_hands(CPU* c, u32 buddy) {
     constexpr u32 LAST_LADEN = 7;                    // in the chain of those moves
     if (!unit::busy(buddy, unit::UPPER)) return middle_of_shown_hands(buddy);
-    c->r[6] = moveset::LADEN;
-    c->r[7] = 0;
-    const u32 its_clip = call_game(c, ROUTINE_FIND_CLIP, unit_type::moves(unit::type(buddy)), LAST_LADEN);
+    const u32 its_clip = call_game(c, ROUTINE_FIND_CLIP, unit_type::moves(unit::type(buddy)), LAST_LADEN, moveset::LADEN);
     return middle_in_pose(c, buddy, clip::poses(its_clip), (u16)clip::first(its_clip));
 }
 
@@ -219,8 +216,7 @@ u32 unit_is_at_square(CPU* c) {
     c->r[29] -= 2 * position::SIZE;
     const u32 down_at = c->r[29], middle = down_at + position::SIZE;
     call_game(c, ROUTINE_PUT_DOWN_AT, buddy, down_at);
-    c->r[6] = square;
-    call_game(c, ROUTINE_SQUARE_PLACE, team::pad(unit::team(buddy)), middle);
+    call_game(c, ROUTINE_SQUARE_PLACE, team::pad(unit::team(buddy)), middle, square);
     const bool is_there = position::x(down_at) == position::x(middle) && position::z(down_at) == position::z(middle);
     c->r[29] += 2 * position::SIZE;
     return is_there;

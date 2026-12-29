@@ -42,13 +42,11 @@ bool burns(u32 buddy) { return unit::warmth(buddy) > BURNS; }
 u32 random_below(u32 power_of_two) { return maths::random_number() & (power_of_two - 1); }
 
 void show_at_feet(CPU* c, u32 buddy, u32 effect) {
-    c->r[6] = 0;
     call_game(c, ROUTINE_SHOW, effect, unit::x.at(buddy));
 }
 
 void cool(CPU* c, u32 buddy, s32 by) {
-    c->r[6] = 1;
-    call_game(c, ROUTINE_WARM, buddy, (u32)by);
+    call_game(c, ROUTINE_WARM, buddy, (u32)by, 1);
 }
 
 // Each foot has its sound, in the frame it comes down in
@@ -117,7 +115,6 @@ bool walks_through_lava(u32 buddy) {
 
 void burn_feet(CPU* c, u32 buddy) {
     unit::struck_by.set(buddy, 0);
-    c->r[6] = 0;
     call_game(c, ROUTINE_WARM, buddy, mem_read32(LAVA_TEMPERATURE));
     if (unit::state_flags(buddy) & unit::IN_LAVA) return;
     sounds::play(LAVA_SOUND, unit::x.at(buddy), LAVA_LOUDNESS);
@@ -155,18 +152,7 @@ void in_lava(CPU* c, u32 buddy, bool is_poison) {
 }  // namespace
 
 u32 show_cloud(CPU* c, u32 effect, u32 place, u32 speed, const Cloud& cloud) {
-    constexpr u32 FIFTH = 16, SIXTH = 20, SEVENTH = 24, EIGHTH = 28, ROOM = 8;   // on the stack, the last two in room of our own
-    c->r[29] -= ROOM;
-    const u32 stack = c->r[29] - STACK_FOR_CALL;
-    mem_write32(stack + FIFTH, cloud.size);
-    mem_write32(stack + SIXTH, cloud.picture);
-    mem_write32(stack + SEVENTH, cloud.colour);
-    mem_write32(stack + EIGHTH, cloud.last_colour);
-    c->r[6] = speed;
-    c->r[7] = cloud.look;
-    const u32 shown = call_game(c, ROUTINE_SHOW_CLOUD, effect, place);
-    c->r[29] += ROOM;
-    return shown;
+    return call_game(c, ROUTINE_SHOW_CLOUD, {effect, place, speed, cloud.look, cloud.size, cloud.picture, cloud.colour, cloud.last_colour});
 }
 
 // To the game a sign is a cloud with an icon for its picture

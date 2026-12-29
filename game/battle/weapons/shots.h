@@ -1,13 +1,15 @@
 // shots.h - what the rewrite's shots_*.cpp share (family OURS_SHOTS, recomp/shots.inc). The fields of a shot and of its
 // type are in game_records.h.
 #pragma once
+#include "game/battle/map/map_size_routines.h"
 #include "game/console/psx.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/own_routines.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/stack_room.h"
 #include "game/battle/weapons/weapon_set.h"
-#include <initializer_list>
+#include "shot_routines.h"
 
 namespace shots {
 
@@ -58,11 +60,6 @@ inline u32 known_as(u32 type, ShotAspect aspect) { return weapon_set_shot_known_
 
 constexpr u32 SCRATCH = 24;                // so far under the stack of a routine of ours there is room for a vector of its own
 
-// Calls a routine of the game's own from one of ours and gives back its result. The registers stay as they were.
-u32 call_game(CPU* c, u32 routine, u32 a0 = 0, u32 a1 = 0, u32 a2 = 0, u32 a3 = 0);
-// the same for one that takes more than four numbers, twelve at most
-u32 call_game(CPU* c, u32 routine, std::initializer_list<u32> arguments);
-
 // The table of the game's routines that a record's kind has (shot::routines ...): 8 bytes each, what is to be added to the
 // record's address before the call and then the routine. These are the places in it.
 enum Method : u32 {
@@ -78,8 +75,7 @@ enum Method : u32 {
     FIRST_PLACE = 18,                      // of a blow: where it begins
     TOUCH = 19                             // (HIT_THEM): what a blow or an explosion touches is hit
 };
-u32 call_method(CPU* c, u32 routines, Method method, u32 record, u32 a1 = 0, u32 a2 = 0, u32 a3 = 0);
-inline u32 kind_of_thing(CPU* c, u32 one) { return call_method(c, thing::routines(one), KIND, one); }
+inline u32 kind_of_thing(CPU* c, u32 one) { return call_own(c, one, KIND); }
 
 using ::StackRoom;
 

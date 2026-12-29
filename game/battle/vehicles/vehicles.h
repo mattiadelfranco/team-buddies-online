@@ -1,13 +1,13 @@
 // vehicles.h - what the rewrite's vehicles_*.cpp share (family OURS_VEHICLES, recomp/vehicles_ours.inc): what a vehicle or
 // a turret does. Its fields and those of its type are in game_records.h (vehicle, vehicle_type). The unit's side of riding
-// is unit_ride.cpp; which types there are is vehicle_set.cpp; the ways to call the game's routines are those of shots.h.
+// is unit_ride.cpp; which types there are is vehicle_set.cpp.
 #pragma once
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
+#include "vehicle_routines.h"
 #include <algorithm>
 
 namespace vehicles_ours {
-using shots::call_game;
 using shots::copy_place;
 
 const u32 LIST = ra(0x8011736Cu);                // the vehicles of the battle (game_list)
@@ -45,9 +45,6 @@ enum Method : u32 {
     PLACE_PARTS = 25,                            // the parts of its model that move by themselves
     TURN_RADIUS = 26                             // vehicle::turning_radius, for the computer's driver
 };
-inline u32 call_method(CPU* c, u32 one, Method method, u32 a1 = 0, u32 a2 = 0, u32 a3 = 0) {
-    return shots::call_method(c, thing::routines(one), (shots::Method)method, one, a1, a2, a3);
-}
 
 // a position, a velocity: the two bytes after its three numbers go with them, as the game clears one
 inline void clear_position(u32 at) {
@@ -83,7 +80,7 @@ void end_as(CPU* c, u32 its_routines, u32 routine);
 // How much life a vehicle takes from what it runs into, while it says that it rams (vehicle::ramming): when it blows up, and
 // where a walker sets its foot down. It never hits anything else (vehicles_step.cpp)
 u32 harm_of_ramming(u32 the_vehicle);
-void play_engine(CPU* c, u32 the_vehicle, s32 effort);   // its engine is heard working so hard, of 4096 (vehicles_step.cpp)
+void play_engine(u32 the_vehicle, s32 effort);   // its engine is heard working so hard, of 4096 (vehicles_step.cpp)
 
 // ---- what the engine or the brake does to the wheels, from what the driver asks for and how fast it goes (vehicles_drive.cpp)
 constexpr u32 SPEED_SHIFT = 6;                   // a speed is in 64ths of what the types say

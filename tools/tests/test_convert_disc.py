@@ -11,7 +11,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CONVERTER = os.path.join(HERE, "..", "..", "converter")
 CXX = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
 SECTOR = 2048
-ENTRIES = [b"", b"first", bytes(range(256)) * 20, b"x" * SECTOR]
+ENTRIES = [b"", b"first", bytes(range(256)) * 20, b"x" * SECTOR] + [b""] * 1256
+BLOCK_THAT_ENDS, BLOCK_THAT_REPEATS = b"\x0c\x01" + b"\x21" * 14, b"\x0c\x07" + b"\x21" * 14
+VALUES = struct.pack("<28h", *[1, 2] * 14)          # of either block
+SOUND, SONG_SECTORS = 0x64, 3
 DISC_FAILED = 3
 
 
@@ -21,12 +24,44 @@ def sectors(data):
 
 def archive(entries):
     """BUDDIES.DAT: its index, then each entry from a sector of its own."""
-    index, body, at = b"BD" + struct.pack("<H", len(entries)), b"", 1
+    of_index = sectors(b"BD??" + bytes(8 * len(entries)))
+    index, body, at = b"BD" + struct.pack("<H", len(entries)), b"", of_index
     for entry in entries:
         index += struct.pack("<II", at, len(entry))
         body += entry.ljust(sectors(entry) * SECTOR, b"\xee")
         at += sectors(entry)
-    return index.ljust(SECTOR, b"\0") + body
+    return index.ljust(of_index * SECTOR, b"\0") + body
+
+
+def bank(samples):
+    """An entry with sounds: (how many values a second, blocks) of each."""
+    rows, body, at = struct.pack("<I", len(samples)), b"", 4 + 20 * len(samples)
+    for rate, blocks in samples:
+        rows += struct.pack("<IIHH8s", at + len(body), len(blocks), rate, 127, b"NAME")
+        body += blocks
+    return rows + body
+
+
+ENTRIES[424] = bank([(11025, BLOCK_THAT_ENDS), (8000, BLOCK_THAT_REPEATS)])
+
+
+def songs(channels, coding):
+    """A file of songs, a sector of each channel in turn; every value of channel n below 7 is n + 1."""
+    made = []
+    for _ in range(SONG_SECTORS):
+        for channel in channels:
+            group = b"\x0c" * 16 + bytes([(channel % 7 + 1) * 0x11]) * 112
+            made.append(b"H" * 16 + bytes([1, channel, SOUND, coding]) * 2 + group * 18 + b"E" * 24)
+    return made
+
+
+SUNG = [name + language for name in ("MPW", "SPL", "SPW") for language in ("", "_L1", "_L2")]
+MUSIC = {"TEAMBUDG.XA": songs(range(2), 1), "TEAMBUDM.XA": songs(range(3), 4), **{name + ".XA": songs((0, 30, 31), 4) for name in SUNG}}
+
+
+def wav(values, ears, rate, after=b""):
+    head = b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, ears, rate, rate * ears * 2, ears * 2, 16) + b"data" + struct.pack("<I", len(values))
+    return b"RIFF" + struct.pack("<I", len(head + values + after)) + head + values + after
 
 
 def record(name, sector, size):
@@ -40,18 +75,22 @@ def record(name, sector, size):
 
 
 def image(files):
-    """A disc's raw sectors, with these files in its root folder."""
-    folder, body, at = record(b"\0", 18, SECTOR), b"", 20
+    """A disc's raw sectors, with these files in its root folder. A list is a file of raw sectors, as music is."""
+    folder, body, at = record(b"\0", 18, SECTOR), [], 20
     for name, data in files.items():
-        folder += record(name.encode() + b";1", at, len(data))
-        body += data.ljust(sectors(data) * SECTOR, b"\0")
-        at += sectors(data)
+        raw = data if isinstance(data, list) else raw_sectors(data)
+        folder += record(name.encode() + b";1", at, len(raw) * SECTOR if isinstance(data, list) else len(data))
+        body += raw
+        at += len(raw)
     volume = bytearray(SECTOR)
     volume[1:6] = b"CD001"
     root = record(b"\0", 18, SECTOR)
     volume[156:156 + len(root)] = root
-    data = bytes(16 * SECTOR) + bytes(volume) + bytes(SECTOR) + folder.ljust(2 * SECTOR, b"\0") + body
-    return b"".join(b"H" * 24 + data[i:i + SECTOR] + b"E" * 280 for i in range(0, len(data), SECTOR))
+    return b"".join(raw_sectors(bytes(16 * SECTOR) + bytes(volume) + bytes(SECTOR) + folder.ljust(2 * SECTOR, b"\0")) + body)
+
+
+def raw_sectors(data):
+    return [b"H" * 24 + data[i:i + SECTOR].ljust(SECTOR, b"\0") + b"E" * 280 for i in range(0, len(data), SECTOR)]
 
 
 def fnv(data):
@@ -90,7 +129,7 @@ class ConvertDisc(unittest.TestCase):
         return done.returncode
 
     def disc(self, boot="SCES_029.86", dat=None):
-        return image({"SYSTEM.CNF": b"BOOT = cdrom:\\" + boot.encode() + b";1\r\n", "BUDDIES.DAT": archive(ENTRIES) if dat is None else dat})
+        return image({"SYSTEM.CNF": b"BOOT = cdrom:\\" + boot.encode() + b";1\r\n", "BUDDIES.DAT": archive(ENTRIES) if dat is None else dat, **MUSIC})
 
     def read(self, name):
         with open(os.path.join(self.data, name), "rb") as f:
@@ -98,12 +137,33 @@ class ConvertDisc(unittest.TestCase):
 
     def test_every_entry_as_it_is_and_the_list(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
-        lines = ["TBDATA 1"]
         for number, entry in enumerate(ENTRIES):
-            name = "entries/%04d.bin" % number
-            self.assertEqual(self.read(name), entry)
-            lines.append("%s %d %s" % (fnv(entry), len(entry), name))
-        self.assertEqual(self.read("files.txt").decode(), "\n".join(lines) + "\n")
+            self.assertEqual(self.read("entries/%04d.bin" % number), entry)
+        lines = self.read("files.txt").decode().splitlines()
+        self.assertEqual(lines[0], "TBDATA 2")
+        there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
+                       for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
+        self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])
+
+    def test_sounds(self):
+        self.assertEqual(self.convert(self.disc()), 0, self.said)
+        self.assertEqual(self.read("sounds/0424/000.wav"), wav(VALUES, 1, 11025))
+        # the second round is the first that has a round before it, and all go on from there
+        loop = b"smpl" + struct.pack("<I9I6I", 60, 0, 0, 125000, 60, 0, 0, 0, 1, 0, 0, 0, 28, 55, 0, 0)
+        self.assertEqual(self.read("sounds/0424/001.wav"), wav(VALUES * 2, 1, 8000, loop))
+        self.assertEqual(self.read("sounds/list.txt"), b"424 0 16\n424 1 16\n")
+
+    def test_music(self):
+        self.assertEqual(self.convert(self.disc()), 0, self.said)
+        values = 18 * 8 * 28 * SONG_SECTORS
+        self.assertEqual(sorted(os.listdir(os.path.join(self.data, "music"))), sorted(SUNG + ["TEAMBUDG", "TEAMBUDM"]))
+        for channel in range(2):
+            self.assertEqual(self.read("music/TEAMBUDG/%02d.wav" % channel), wav(struct.pack("<h", channel + 1) * values, 2, 37800))
+        for channel in (1, 2):
+            self.assertEqual(self.read("music/TEAMBUDM/%02d.wav" % channel), wav(struct.pack("<h", channel + 1) * values, 1, 18900))
+        self.assertEqual(sorted(os.listdir(os.path.join(self.data, "music", "TEAMBUDM"))), ["01.wav", "02.wav"])
+        for name in SUNG:
+            self.assertEqual(sorted(os.listdir(os.path.join(self.data, "music", name))), ["00.wav", "30.wav"])
 
     def test_again_over_old_data_and_what_a_stopped_run_left(self):
         for old in (self.data, self.data + ".new"):
@@ -111,7 +171,7 @@ class ConvertDisc(unittest.TestCase):
             with open(os.path.join(old, "old.bin"), "w"):
                 pass
         self.assertEqual(self.convert(self.disc()), 0, self.said)
-        self.assertEqual(sorted(os.listdir(self.data)), ["entries", "files.txt"])
+        self.assertEqual(sorted(os.listdir(self.data)), ["entries", "files.txt", "music", "sounds"])
         self.assertFalse(os.path.exists(self.data + ".new"))
 
     def test_a_disc_that_cannot_be_read_leaves_the_old_data(self):

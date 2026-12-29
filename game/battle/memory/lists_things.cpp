@@ -4,6 +4,7 @@
 //
 // Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
 #include "lists.h"
+#include "game/battle/models/figures.h"
 #include "game/recompiled/region.h"
 
 namespace lists {
@@ -14,8 +15,6 @@ const u32 ROUTINE_BODY_END = ra(0x8007CBDCu);      // (a body, flags)
 constexpr u32 NOT_OF_LEVEL = 2;                    // the flags of a body that is part of its thing's record
 const u32 ROUTINE_CHANGE_SECTOR = ra(0x80075994u); // (a thing, OUT_OF_ALL or 0): it is in the sector where it stands, or in none
 constexpr u32 OUT_OF_ALL = 1;
-const u32 ROUTINE_FREE_FIGURE = ra(0x800AE058u);   // (the bones of an animated figure)
-const u32 ROUTINE_FREE_DRAWN = ra(0x800ADAB0u);    // (what is drawn for a thing)
 
 const u32 THING_ROUTINES = ra(0x800535F0u);        // thing::routines of one that is of no type yet
 const u32 TEMPERATURE = ra(0x800B57C8u);           // of the map, in degrees
@@ -53,10 +52,7 @@ void nothing_known_of_it(u32 one) {
 
 } // namespace
 
-// ENG 800757DC (a record, whether it is in the battle) -> the same: a thing at the middle of the map, unhurt and at rest
-u32 thing_begin(CPU* c) {
-    const u32 one = c->r[4];
-    const bool in_battle = c->r[5] != 0;
+u32 begin_thing(CPU* c, u32 one, bool in_battle) {
     make_bare(one);
     thing::routines.set(one, THING_ROUTINES);
     call_game(c, ROUTINE_BODY_BEGIN, one + thing::BODY);
@@ -74,36 +70,36 @@ u32 thing_begin(CPU* c) {
     return one;
 }
 
-// ENG 800758DC (a thing, flags): it ends; with bit 0 of the flags its memory is free again
-void thing_end(CPU* c) {
-    const u32 one = c->r[4], flags = c->r[5];
+void end_thing(CPU* c, u32 one, bool free_memory) {
     thing::routines.set(one, THING_ROUTINES);
     if (const u32 drawn = thing::skeleton(one)) {
         figure::model.set(drawn, 0);
         if (const u32 bones = figure::bones(drawn)) {
-            call_game(c, ROUTINE_FREE_FIGURE, bones);
+            figures::give_back_bones(bones);
             figure::bones.set(drawn, 0);
         }
-        call_game(c, ROUTINE_FREE_DRAWN, drawn);
+        figures::give_back_figure(drawn);
         thing::skeleton.set(one, 0);
     }
     call_game(c, ROUTINE_BODY_END, one + thing::BODY, NOT_OF_LEVEL);
-    end_bare(c, one, flags);
+    end_bare(c, one, free_memory);
 }
 
-// ENG 80075964 (a thing): all that watch it forget it, and it is in no sector of the map
-void thing_leaves(CPU* c) {
-    const u32 one = c->r[4];
+void take_out_of_battle(CPU* c, u32 one) {
     leave(c, one);
     call_game(c, ROUTINE_CHANGE_SECTOR, one, OUT_OF_ALL);
 }
 
-// ENG 80075788 (a thing, another or 0): what the first bumps into, and so watches, instead of what it did before
-void set_touched(CPU* c) {
-    const u32 one = c->r[4], other = c->r[5];
+void touch(u32 one, u32 other) {
     if (const u32 before = thing::touched(one)) watch_once_less(one, before);
     if (other) start_to_watch(one, other);
     thing::touched.set(one, other);
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/lists.inc)
+u32 thing_begin(CPU* c) { return begin_thing(c, c->r[4], c->r[5] != 0); }   // ENG 800757DC
+void thing_end(CPU* c) { end_thing(c, c->r[4], frees_memory(c->r[5])); }   // ENG 800758DC
+void thing_leaves(CPU* c) { take_out_of_battle(c, c->r[4]); }      // ENG 80075964
+void set_touched(CPU* c) { touch(c->r[4], c->r[5]); }              // ENG 80075788
 
 } // namespace lists

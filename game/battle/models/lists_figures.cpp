@@ -5,9 +5,14 @@
 // Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/memory/stack_room.h"
+#include "figures.h"
 #include "game/recompiled/region.h"
 
-namespace lists {
+namespace figures {
+
+using lists::forget_rows_of, lists::lay_out_list, lists::take, lists::give_back;
+
 namespace {
 
 const u32 FIGURE_LIST = ra(0x800BD974u);           // game_list
@@ -41,8 +46,7 @@ void at_rest(u32 one_bone) {
 } // namespace
 
 // ---------------------------------------------------------------- the places
-// ENG 800ADBF4 (): the game's program begins, there is no figure
-void figures_begin_program(CPU*) {
+void begin_program_of_figures() {
     forget_rows_of(FIGURE_LIST);
     for (u32 i = 0; i < FIGURE_COUNT_OF_GAME; i++) {
         const u32 one = FIGURES_OF_GAME + i * figure::SIZE;
@@ -51,49 +55,36 @@ void figures_begin_program(CPU*) {
     }
 }
 
-// ENG 800AE0C4 (): the same for the bones
-void bones_begin_program(CPU*) { forget_rows_of(BONE_LIST); }
+void begin_program_of_bones() { forget_rows_of(BONE_LIST); }
 
-// ENG 800ADA40 (): a battle is being loaded, all places are free
-void figures_make_ready(CPU*) {
+void begin_battle_of_figures() {
     lay_out_list(FIGURE_LIST, FIGURE_COUNT_OF_GAME);
     model_places();
 }
 
-// ENG 800ADF6C (): the same for the bones
-void bones_make_ready(CPU*) { lay_out_list(BONE_LIST, figure_places()); }
+void begin_battle_of_bones() { lay_out_list(BONE_LIST, figure_places()); }
 
-// ENG 800ADA68 () -> a figure of nothing yet: what it had before is still there
-u32 figure_new(CPU*) {
+u32 take_figure() {
     const u32 place = take(FIGURE_LIST), one = mem_read32(FIGURES) + place * figure::SIZE;
     figure::place.set(one, (u16)place);
     return one;
 }
 
-// ENG 800ADAB0 (a figure): it is no more
-void figure_end(CPU* c) { give_back(FIGURE_LIST, figure::place(c->r[4])); }
+void give_back_figure(u32 one) { give_back(FIGURE_LIST, figure::place(one)); }
 
-// ENG 800ADF94 () -> a row of bones, all at rest; where they are is still what it was
-u32 bones_new(CPU*) {
+u32 take_bones() {
     const u32 place = take(BONE_LIST), row = figures_at() + place * bone_row::SIZE;
     bone_row::place.set(row, (u16)place);
     for (u32 number = 0; number < bone_row::BONES; number++) at_rest(row + number * bone::SIZE);
     return row;
 }
 
-// ENG 800AE058 (a row of bones): it is no more
-void bones_end(CPU* c) { give_back(BONE_LIST, bone_row::place(c->r[4])); }
+void give_back_bones(u32 row) { give_back(BONE_LIST, bone_row::place(row)); }
 
-// ENG 800ADAD8 (a figure, a kind of thing, which of them): it is drawn as that
-void figure_set_model(CPU* c) {
-    const u32 one = c->r[4], kind = c->r[5], which = (u16)c->r[6];
-    figure::model.set(one, model_of(kind, which));
-}
+void draw_as(u32 one, u32 kind, u16 which) { figure::model.set(one, model_of(kind, which)); }
 
 // ---------------------------------------------------------------- the poses
-// ENG 800ADC3C (a file as it was read, its bytes) -> where it is kept for the battle; 0: it is no file of poses
-u32 poses_keep(CPU* c) {
-    const u32 file = c->r[4], bytes = c->r[5];
+u32 keep_poses(u32 file, u32 bytes) {
     if (mem_read32(file) != pose_file::MAGIC) return 0;
     const u32 kept = battle_storage::take(bytes);
     for (u32 i = 0; i < bytes / 4; i++) mem_write32(kept + i * 4, mem_read32(file + i * 4));
@@ -101,11 +92,9 @@ u32 poses_keep(CPU* c) {
     return kept;
 }
 
-// ENG 800ADD90 (a file of poses, a frame, the first of a row of bones, which bones, a bit each): puts them as that frame has them
-void bones_take_pose(CPU* c) {
-    const u32 file = c->r[4], frame = (u16)c->r[5], first_bone = c->r[6];
-    const u32 which = c->r[7] & ((1u << pose_file::bones(file)) - 1);
-    const StackRoom room(c, 2 * POSITION_BYTES);
+void pose_bones(CPU* c, u32 file, u16 frame, u32 first_bone, u32 bones) {
+    const u32 which = bones & ((1u << pose_file::bones(file)) - 1);
+    const StackRoom room(c, 2 * POSITION_BYTES);   // the two routines below take where the numbers are, not the numbers
     const u32 angles = room.address(), place = room.at(POSITION_BYTES);
     for (u32 number = 0; which >> number; number++) {
         if (!(which >> number & 1)) continue;
@@ -116,10 +105,28 @@ void bones_take_pose(CPU* c) {
     }
 }
 
-// ENG 800ADED8 (a file of poses, a frame, where to write three angles and after them a position, a bone): how that frame has it
-void pose_of_bone(CPU* c) {
-    const u32 file = c->r[4], frame = (u16)c->r[5], answer = c->r[6], number = c->r[7];
-    read_pose(c, pose_file::frame_at(file, number, frame), answer, answer + POSITION_BYTES);
+void write_pose_of_bone(CPU* c, u32 file, u16 frame, u32 bone_number, u32 to) {
+    read_pose(c, pose_file::frame_at(file, bone_number, frame), to, to + POSITION_BYTES);
 }
+
+} // namespace figures
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/lists.inc)
+namespace lists {
+
+using namespace figures;
+
+void figures_begin_program(CPU*) { begin_program_of_figures(); }   // ENG 800ADBF4
+void bones_begin_program(CPU*) { begin_program_of_bones(); }       // ENG 800AE0C4
+void figures_make_ready(CPU*) { begin_battle_of_figures(); }       // ENG 800ADA40
+void bones_make_ready(CPU*) { begin_battle_of_bones(); }           // ENG 800ADF6C
+u32 figure_new(CPU*) { return take_figure(); }                     // ENG 800ADA68
+void figure_end(CPU* c) { give_back_figure(c->r[4]); }             // ENG 800ADAB0
+u32 bones_new(CPU*) { return take_bones(); }                       // ENG 800ADF94
+void bones_end(CPU* c) { give_back_bones(c->r[4]); }               // ENG 800AE058
+void figure_set_model(CPU* c) { draw_as(c->r[4], c->r[5], (u16)c->r[6]); }   // ENG 800ADAD8
+u32 poses_keep(CPU* c) { return keep_poses(c->r[4], c->r[5]); }    // ENG 800ADC3C
+void bones_take_pose(CPU* c) { pose_bones(c, c->r[4], (u16)c->r[5], c->r[6], c->r[7]); }   // ENG 800ADD90
+void pose_of_bone(CPU* c) { write_pose_of_bone(c, c->r[4], (u16)c->r[5], c->r[7], c->r[6]); }   // ENG 800ADED8
 
 } // namespace lists

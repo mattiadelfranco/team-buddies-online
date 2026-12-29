@@ -123,7 +123,7 @@ static int run(const Args& a, const fs::path& dir, const fs::path& log) {
 
 static const std::string GAME = "TeamBuddiesEU"; // the program's name, of either game: its library is GAME.code
 static const unsigned CODE_ROOM = 300;           // MB that making a game's code takes on the disk, most of them only meanwhile
-static const unsigned DATA_ROOM = 250;           // and its data files, which stay
+static const unsigned DATA_ROOM = 950;           // and its data files, which stay
 
 static void need_room(const fs::path& folder, unsigned megabytes) {
     std::error_code e;
@@ -169,7 +169,7 @@ static void make_code(const fs::path& tools, const fs::path& kit, const fs::path
 #endif
     const fs::path clang = tools / "bin" / ("clang" + exe), lld = tools / "bin" / linker, recomp = kit / ("recomp" + exe);
     std::error_code e;
-    for (const fs::path& p : {clang, lld, recomp, src / "rec.h", kit / "id.txt"})
+    for (const fs::path& p : {clang, lld, recomp, src / "routines.h", kit / "id.txt"})
         if (!fs::exists(p, e)) fail("TOOLS", "missing " + p.lexically_relative(tools.parent_path()).generic_string());
     const std::string id = read_all(kit / "id.txt");
 

@@ -114,23 +114,12 @@ long long now_ms() {
     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
-// Offline Battle: the battle picked so far has custom weapons, the set of the settings or the level's own
-bool solo_custom() {
-    const BattleSetup b = netplay_battle_pick();
-    return weapon_set_on() || (b.on && cd_pack_weapons(cd_pack_hash(b.map)));
-}
-
-// the HD graphics can come on as the game runs: with the software renderer too, unless the hardware one did not start
-bool can_hd() { return g_settings.renderer == 1 || !g_settings.no_hardware; }
-
 std::string state_line() {
     if (s_solo) {
         char line[260];
-        const bool custom = solo_custom();
         snprintf(line, sizeof line, "TBROOM 1 stage=%d host=1 quick=0 code=- count=1 me=0 slots=4 percent=0 start=%d playing=%d "
-                 "slot=3,0,0,0,0,0 ping=-1,-1,-1,-1,-1,-1 solo=1 pads=%d custom=%d nohd=%d,0,0,0,0,0 hd=%d canhd=%d error=", s_solo_state ? 5 : 4,
-                 s_solo_state ? 0 : 1, s_solo_state == 2 ? 1 : 0, gamepad_count(), custom, custom && !settings_hd(g_settings),
-                 settings_hd(g_settings), can_hd());
+                 "slot=3,0,0,0,0,0 ping=-1,-1,-1,-1,-1,-1 solo=1 pads=%d error=", s_solo_state ? 5 : 4,
+                 s_solo_state ? 0 : 1, s_solo_state == 2 ? 1 : 0, gamepad_count());
         return line;
     }
     const LobbyInfo L = netplay_lobby();
@@ -162,10 +151,6 @@ std::string state_line() {
         }
         if (k < 5) s += ",";
     }
-    // custom weapons are played with the HD graphics alone: who has them off, and this machine (canhd: it can turn them on, "hd")
-    s += std::string(" custom=") + (L.custom ? "1" : "0") + " nohd=";
-    for (int k = 0; k < 6; k++) s += std::string(L.no_hd[k] ? "1" : "0") + (k < 5 ? "," : "");
-    s += std::string(" hd=") + (settings_hd(g_settings) ? "1" : "0") + " canhd=" + (can_hd() ? "1" : "0");
     s += " regs=";
     for (int k = 0; k < 6; k++) s += std::string(L.reg[k] ? "1" : "0") + (k < 5 ? "," : "");
     std::string err = L.error.empty() ? L.note : L.error;
@@ -177,14 +162,8 @@ std::string state_line() {
 void command(const std::string& c) {
     if (c.compare(0, 5, "pass ") == 0) { netplay_pass(c.c_str() + 5); return; } // never in the log
     plog("launcher: %s\n", c.c_str());
-    if (c == "hd") {   // the player said yes to the HD graphics for a battle with custom weapons: on from the next picture
-        if (gpu_go_hardware()) g_settings.hd_graphics = true;
-        else plog("launcher: no hardware renderer here: the HD graphics stay off\n");
-        return;
-    }
     if (c == "start" && s_solo) {
         if (s_solo_state) return;
-        if (solo_custom() && !settings_hd(g_settings)) { plog("launcher: custom weapons need the HD graphics: not started\n"); return; }
         const BattleSetup b = netplay_battle_pick();
         if (!b.on) { plog("launcher: no battle picked yet: not started\n"); return; }
         g_quick = QuickBattle();
@@ -246,7 +225,7 @@ void go_on_without_launcher() {
 void launcher_link_start(int argc, char** argv) {
     int port = 0;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--background")) s_background = true;
+        if (!strcmp(argv[i], "--background") || !strcmp(argv[i], "--check-graphics")) s_background = true;
         else if (!strcmp(argv[i], "--control") && i + 1 < argc) port = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--launcher") && i + 1 < argc) launcher_is(atoi(argv[++i]));
         else if (!strcmp(argv[i], "--solo")) s_solo = true;

@@ -30,8 +30,10 @@ struct Bindings {
 
 struct Settings {
     std::string disc;          // path to the .cue (or .bin)
-    int renderer = 1;          // 0 = software, 1 = hardware
-    bool no_hardware = false;  // renderer is 0 only because the hardware one did not start: not saved
+    int renderer = 1;          // the battles' game: 1 = hardware; 0 = software, for tests alone (TB_RENDERER). Not in the file
+    // Story Mode's game (branch stable-0.19) reads the same file. How it draws, which only the launcher sets here
+    int story_renderer = 1;    // renderer: 0 = software, 1 = hardware
+    bool story_hd = false;     // hd_graphics: the new look (BETA), with the hardware renderer only
     int scale = SCALE_SCREEN;  // internal resolution multiplier for the hardware renderer (1-8), or SCALE_SCREEN:
                                // the smallest that fills the picture on screen (sharp HUD at any window size)
     int window_w = 1600, window_h = 900; // 16:9; a window larger than the screen opens smaller, same shape
@@ -45,10 +47,9 @@ struct Settings {
                                // FRAME_RATE_MONITOR = the monitor's refresh rate (hardware renderer)
     bool frame_low_latency = false; // with in-between frames: one vblank less behind (interp.cpp pick); ini only
     int anti_aliasing = AA_OFF;
-    bool aa_chosen = false;    // the player picked an anti-aliasing, or the launcher turned it on with HD: it does not do so again
+    bool aa_chosen = false;    // the player picked an anti-aliasing, or the launcher turned it on for the HD look: it does not do so again
     bool widescreen = true;    // GTE widescreen hack (16:9 out of the box; the HUD stays in the corners: widescreen_2d)
     bool widescreen_2d = true; // with it: frames without 3D at 4:3, the HUD at its proper width (gpu.cpp)
-    bool hd_graphics = false;  // the HD graphics (BETA): hardware renderer only, read when the game starts
     int hud_scale = 75;        // the HUD's size in percent (50-100), each piece shrunk towards its corner (gpu.cpp)
     bool pgxp = true;          // steadier 3D: sub-pixel vertices, perspective-correct textures (gte.cpp, gpu.cpp)
     int aspect = ASPECT_16_9;  // 16:9 stretches; wide fills the window's shape; pixels = whole-number scaling
@@ -105,9 +106,9 @@ struct Settings {
     Bindings bind;
 };
 extern Settings g_settings;
-// The HD graphics are shapes in plain colours, not textures, so with them on the options made for the original's pixels
-// do nothing or harm. These give what counts; the settings keep the player's choice for when HD is off again.
-inline bool settings_hd(const Settings& s) { return s.hd_graphics && s.renderer == 1; }
+// Battles are always drawn in the HD look: shapes in plain colours, not textures, where the options made for the original's
+// pixels do nothing or harm. These give what counts there; the settings keep the player's choice for the story.
+inline bool settings_hd(const Settings& s) { return s.renderer == 1; }
 // SSAA smooths textures too: over plain colours it is MSAA at a higher price
 inline int settings_aa(const Settings& s) {
     if (!settings_hd(s)) return s.anti_aliasing;

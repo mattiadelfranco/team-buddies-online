@@ -1,7 +1,7 @@
 // vehicles_life.cpp - the rewrite, family OURS_VEHICLES: how a vehicle begins and ends, the step of all of them, and what
 // the rest of the game asks about them.
 //
-// The list has a place for each vehicle and each turret, empty or manned; how many: vehicles_most() (rec.h). What a new
+// The list has a place for each vehicle and each turret, empty or manned; how many: vehicles_most() (places_routines.h). What a new
 // one is comes from its number, which names a type; the type's species says which of the game's routines it gets. Each
 // species begins with make() below and adds what only it has.
 //
@@ -175,7 +175,7 @@ void stop_drawing(CPU* c, u32 the_vehicle) {
     vehicle::model.set(the_vehicle, 0);
 }
 void end_weapon(CPU* c, u32 its_weapon) {
-    if (its_weapon) call_method(c, its_weapon, END, shots::END_FOR_GOOD);
+    if (its_weapon) call_own(c, its_weapon, END, shots::END_FOR_GOOD);
 }
 
 // How far a vehicle is from a place, squared, as seen from above. map_sub16: a large map is wider than 16 bits
@@ -224,7 +224,7 @@ u32 take_place(CPU* c) {
 }
 
 // GAME 800F23F4: a new vehicle in the battle. There is none when its model is not loaded, or when the port says that the
-// battle is full (vehicles_full, rec.h).
+// battle is full (vehicles_full, places_routines.h).
 // in: its number, -> a place. out: the vehicle, or 0
 u32 create(CPU* c) {
     const u32 number = c->r[4], place = c->r[5], models = mem_read32(MODEL_PLACES);
@@ -338,9 +338,9 @@ void does_nothing(CPU*) {}
 // ------------------------------------------------------------------ the step of all
 // GAME 800F25EC: a step of every vehicle in the battle. One that is no more frees its place.
 void step_all(CPU* c) {
-    each([&](u32 one) { call_method(c, one, BEFORE_STEPS); });
+    each([&](u32 one) { call_own(c, one, BEFORE_STEPS); });
     each([&](u32 one) {
-        if (!call_method(c, one, STEP) && one) call_method(c, one, END, shots::END_FOR_GOOD);
+        if (!call_own(c, one, STEP) && one) call_own(c, one, END, shots::END_FOR_GOOD);
     });
 }
 

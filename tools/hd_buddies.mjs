@@ -131,7 +131,6 @@ fs.writeFileSync(OUT, `// made by tools/hd_buddies.mjs from the drawings (buddy.
 enum { ${KINDS.map(k => 'K_' + k.toUpperCase()).join(', ')}, KIND_PICS, ICE = KIND_PICS }; // ICE: worn when frozen
 enum { ASLEEP = KIND_PICS * ${names.length}, HEALED };
 enum Mood : u8 { ${names.map(n => 'F_' + n.toUpperCase()).join(', ')}, MOODS };
-static const u8 TEAMS[10][2][3] = {${['blue', 'brown', 'green', 'grey', 'orange', 'pink', 'purple', 'red', 'yellow', 'white'].map(t => '{' + TEAM[t].map(c => '{' + [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) + '}') + '}')}};
 // what is painted: colour (a name above 0xFFFFFF), first point and count, first index and count
 struct PaintOp { u32 colour; u32 p, np, i, ni; };
 static const u16 OP_P[] = {\n${rows(P)}};

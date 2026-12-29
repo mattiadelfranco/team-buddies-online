@@ -1,0 +1,41 @@
+// figures.h - the models of a battle, and the figures: a record for each thing that is drawn as a model, with its bones when it moves
+// by itself (lists_models.cpp, lists_figures.cpp). The fields of the records are in game_records.h: model, figure, bone_row, pose_file.
+//
+// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+#pragma once
+#include "game/recompiled/rec.h"
+
+namespace figures {
+
+// ---- the models, each with a number and a name (lists_models.cpp)
+constexpr s16 NO_MODEL = -1;
+s16 add_model(u32 a_model);                             // -> its number from now on
+s16 read_models(CPU* c, s16 which_file);                // the model that is in a file of the disc, or all of them. -> the number of the last
+s16 add_copy(CPU* c, s16 number, u32 picture);          // of that model, with the picture (named_picture) on all its parts and called as it
+                                                        // is; 0: with none, called as the first. -> the number of the copy
+s16 find_model(u32 name);                               // NO_MODEL: none has that name
+u32 model_numbered(s16 number);                         // 0: NO_MODEL, or none
+
+// ---- which model each kind of thing (model_kind) is drawn as: the first of the kind, the second ...
+void make_row(u32 kind, u16 count);                     // so many of the kind, with no model for any of them yet
+void fill_row(u32 kind, s16 which, u32 name);           // that one is drawn as the model of that name
+u32 model_of(u32 kind, u32 which);                      // 0: none
+void change_colours_of(u32 kind, u16 which, s16 tables);   // its model has the colours so many colour tables further on
+
+// ---- the figures and the rows of bones (lists_figures.cpp)
+u32 take_figure();                                      // what it had before is still there
+void give_back_figure(u32 one);
+void draw_as(u32 one, u32 kind, u16 which);             // the figure is one of these
+u32 take_bones();                                       // all at rest, in the places they had
+void give_back_bones(u32 row);
+void begin_program_of_figures();                        // as the game's program starts: there are none
+void begin_program_of_bones();
+void begin_battle_of_figures();                         // as a battle is loaded: all are free
+void begin_battle_of_bones();
+
+// ---- the poses that bones take (pose_file)
+u32 keep_poses(u32 file, u32 bytes);                    // -> where the file is kept for the battle; 0: it is no file of poses
+void pose_bones(CPU* c, u32 file, u16 frame, u32 first_bone, u32 bones);   // bones: which of them, a bit each
+void write_pose_of_bone(CPU* c, u32 file, u16 frame, u32 bone_number, u32 to);   // three angles, 8 bytes on a position
+
+} // namespace figures
