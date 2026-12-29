@@ -1,11 +1,8 @@
-// game_text.cpp - where the parts of a text go, and the buttons that stand among its words, as the game's routine for one (SYS
-// 80042490) put them. Everything here only reads the game's memory: the widths of its letters.
+// game_text.cpp - where the parts of a text go, and the buttons that stand among its words. The letters are the port's own.
 #include "game_text.h"
 #include "hud_hd.h"
 #include "icon_atlas.h"
 #include "game/platform/platform_common.h"
-#include "game/recompiled/rec.h"
-#include "game/recompiled/region.h"
 #include "shared/settings.h"
 #include <algorithm>
 #include <map>
@@ -32,60 +29,84 @@ IconId hd_icon_of(u32 pad_button) {
     return ICON_NONE;
 }
 
-void hd_text_read(const HdTextAsked& asked, std::vector<HdTextPart>& texts, std::vector<HdTextButton>& buttons) {
-    constexpr char BUTTON = '_';                     // and a letter that names it
-    constexpr int BUTTON_WIDE = 24, FROM_BUTTON_TO_NEXT = 26, BUTTON_COUNTS = 16, SCREEN_WIDE = 640;
-    const u32 glyphs = mem_read32(asked.font), rgb = asked.rgb;
-    const int top = asked.top, bottom = asked.bottom;
-    const auto is_known = [&](char ch) { return (u8)ch >= ' ' && mem_read8(glyphs + (u8)ch); };
-    const auto glyph = [&](char ch) { return glyphs + 256 + 8u * mem_read8(glyphs + (u8)ch); };
-    const auto width_of = [&](char ch) { return (int)mem_read8(glyph(ch) + 2); };
-    const u32 a = glyph('A');
-    const int row = mem_read8(a + 3), under = (s8)mem_read8(a + 5), next = mem_read8(glyph(' ') + 4);
-    HdTextPart t;
-    t.h = (float)row;
+// How a text stands, in the game's pixels, of which the screen has 640 by 256 whatever its shape
+namespace {
+
+constexpr float SCREEN_WIDE = 640, SCREEN_HIGH = 256;
+constexpr float CAPITAL = 10, MIDDLE = 6, FROM_LINE_TO_NEXT = 12;   // of a line: how high a capital is, and how far below its top its middle is
+
+// As wide as they are drawn (hd_line)
+float width_of(const std::string& letters) {
+    constexpr float PICTURE_WIDE = 1440, PICTURE_HIGH = 1080, CAPITAL_OF_SIZE = 0.71f;
+    return vec_text_width(letters, CAPITAL * PICTURE_HIGH / SCREEN_HIGH / CAPITAL_OF_SIZE) * SCREEN_WIDE / PICTURE_WIDE;
+}
+
+// The game's colours: 0x80 is a letter's own
+u32 colour_of(u32 rgb) {
+    constexpr int WHITE_FROM = 0x70, COLOURED_FROM = 0x20;
+    constexpr u32 WHITE = 0xFFFFFF, GREY = 0x9AA29C;
     const int r = rgb & 255, g = rgb >> 8 & 255, b = rgb >> 16 & 255;
-    if (r > 0x70 && g > 0x70 && b > 0x70) t.colour = 0xFFFFFF;
-    else if (std::max({r, g, b}) - std::min({r, g, b}) > 0x20) t.colour = (u32)std::min(r * 2, 255) << 16 | (u32)std::min(g * 2, 255) << 8 | (u32)std::min(b * 2, 255);
-    else t.colour = 0x9AA29C;
-    t.align = asked.centred ? 0 : -1;
-    const auto width_of_line = [&](const std::string& line) {
-        int wide = 0;
-        for (size_t i = 0; i < line.size(); i++) {
-            if (line[i] == BUTTON) { wide += BUTTON_COUNTS; i++; } else if (is_known(line[i])) wide += width_of(line[i]);
+    if (std::min({r, g, b}) > WHITE_FROM) return WHITE;
+    if (std::max({r, g, b}) - std::min({r, g, b}) <= COLOURED_FROM) return GREY;
+    return (u32)std::min(r * 2, 255) << 16 | (u32)std::min(g * 2, 255) << 8 | (u32)std::min(b * 2, 255);
+}
+
+struct Line {
+    std::vector<HdTextPart> texts;
+    std::vector<HdTextButton> buttons;
+    float wide = 0;
+};
+
+// Its parts from the left, the first at 0
+Line line_of(const std::string& written) {
+    constexpr char BUTTON = '_';                     // and a letter that names it
+    constexpr float BUTTON_WIDE = 24, FROM_BUTTON_TO_NEXT = 26;
+    Line line;
+    std::string letters;
+    const auto put = [&] {
+        const size_t first = letters.find_first_not_of(' '), last = letters.find_last_not_of(' ');
+        if (first != std::string::npos) {
+            const std::string seen = letters.substr(first, last + 1 - first);
+            line.texts.push_back({seen, line.wide + width_of(letters.substr(0, first)), 0, width_of(seen), CAPITAL});
         }
-        return wide;
+        line.wide += width_of(letters);
+        letters.clear();
     };
-    std::istringstream lines(asked.text);
-    float y = (float)asked.y;
-    for (std::string line; std::getline(lines, line); y += next) {
-        const bool seen = y + under + row > top && y + under < bottom;
-        float pen = asked.centred ? (SCREEN_WIDE - width_of_line(line)) / 2.f : (float)asked.x;
-        t.y = y + under;
-        t.x = pen;
-        t.s.clear();
-        const auto put = [&] {
-            while (!t.s.empty() && t.s.back() == ' ') { t.s.pop_back(); pen -= width_of(' '); }
-            t.w = pen - t.x;
-            if (!t.s.empty() && seen) texts.push_back(t);
-            t.s.clear();
-        };
-        for (size_t i = 0; i < line.size(); i++) {
-            const char ch = line[i];
-            if (ch == BUTTON && i + 1 < line.size()) {
-                put();
-                const IconId button = button_of(line[++i]);
-                if (button != ICON_NONE && seen) buttons.push_back({button, pen, y, BUTTON_WIDE});
-                pen += FROM_BUTTON_TO_NEXT;
-                t.x = pen;
-                continue;
-            }
-            if (!is_known(ch)) continue;
-            pen += width_of(ch);
-            if (t.s.empty() && ch == ' ') t.x = pen;
-            else t.s += ch;
+    for (size_t i = 0; i < written.size(); i++) {
+        if (written[i] != BUTTON || i + 1 == written.size()) {
+            letters += written[i];
+            continue;
         }
         put();
+        const IconId button = button_of(written[++i]);
+        if (button != ICON_NONE) line.buttons.push_back({button, line.wide, 0, BUTTON_WIDE, {}});
+        line.wide += FROM_BUTTON_TO_NEXT;
+    }
+    put();
+    return line;
+}
+
+} // namespace
+
+void hd_text_read(const HdTextAsked& asked, std::vector<HdTextPart>& texts, std::vector<HdTextButton>& buttons) {
+    std::istringstream lines(asked.text);
+    float middle = (float)asked.y + MIDDLE;
+    for (std::string written; std::getline(lines, written); middle += FROM_LINE_TO_NEXT) {
+        if (middle + CAPITAL / 2 <= (float)asked.top || middle - CAPITAL / 2 >= (float)asked.bottom) continue;
+        Line line = line_of(written);
+        const float begins = asked.centred ? (SCREEN_WIDE - line.wide) / 2 : (float)asked.x;
+        for (HdTextPart& part : line.texts) {
+            part.x += begins;
+            part.y = middle;
+            part.colour = colour_of(asked.rgb);
+            part.align = asked.centred ? 0 : -1;
+            texts.push_back(std::move(part));
+        }
+        for (HdTextButton& button : line.buttons) {
+            button.x += begins;
+            button.y = middle;
+            buttons.push_back(std::move(button));
+        }
     }
 }
 

@@ -33,7 +33,6 @@ namespace {
 const u32 SCREEN_W = ra(0x80046B2Cu), SCREEN_H = ra(0x80046B2Eu);
 const float SX = 1440 / 640.f, SY = 1080 / 256.f; // units (1080: the picture's height) a pixel of the game's
 
-const u32 LINE_FONT = ra(0x800C0450u);                // -> the letters its lines are written in
 const u32 MESSAGE_BOX = ra(0x800C0454u);              // screen_box: where the text at the foot of the screen stands
 
 const float PROMPT_FOOT = 228; // online, the middle of the results' button line
@@ -78,11 +77,10 @@ void add_text(std::vector<Word>& to, const HdTextAsked& asked, u32 view) {
         for (const HdTextPart& t : texts)
             if (t.y == y) { w.parts.push_back(t); w.align = t.align; x0 = std::min(x0, t.x); x1 = std::max(x1, t.x + t.w); w.h = t.h; }
         for (const HdTextButton& q : buttons)
-            if (std::fabs(q.y - y) < 4) { w.buttons.push_back(q); x0 = std::min(x0, q.x); x1 = std::max(x1, q.x + q.w); }
+            if (q.y == y) { w.buttons.push_back(q); x0 = std::min(x0, q.x); x1 = std::max(x1, q.x + q.w); }
         if (w.buttons.empty() && w.parts.size() == 1) { w.s = w.parts[0].s; w.parts.clear(); }
         w.x = w.align < 0 ? x0 : w.align > 0 ? x1 : (x0 + x1) / 2;
-        w.y = y + w.h / 2;
-        w.h *= 0.84f; // without their outline
+        w.y = y;
         w.alpha = alpha;
         place(w, view);
         to.push_back(std::move(w));
@@ -124,7 +122,7 @@ void add_big_word(std::vector<Word>& to, u32 a_view, u32 its_picture) {
 void add_results(std::vector<Word>& to, u32 a_view, u32 its_picture) {
     const ResultsTable table = results_table_of(a_view, its_picture);
     const u32 grey = table.brightness * 0x010101;
-    for (const ResultsText& t : table.texts) add_text(to, {mem_read32(LINE_FONT), t.text, t.x, t.y, false, 0, table.high, grey}, its_picture);
+    for (const ResultsText& t : table.texts) add_text(to, {t.text, t.x, t.y, false, 0, table.high, grey}, its_picture);
     for (const ResultsNumber& n : table.numbers) to.push_back(number_word(n.value, n.x, n.y, n.colour, its_picture));
 }
 
@@ -135,7 +133,7 @@ void add_message(std::vector<Word>& to, u32 its_picture) {
     if (message == messages::NONE) return;
     const bool centred = message != messages::LAST_OF_LEVELS;    // a sentence longer than the screen is wide
     const int x = screen_box::left(MESSAGE_BOX) + FROM_LEFT, y = screen_box::top(MESSAGE_BOX) + FROM_TOP;
-    add_text(to, {mem_read32(LINE_FONT), words_of_message(message), x, y, centred, 0, LOWEST, ITS_OWN_COLOUR}, its_picture);
+    add_text(to, {words_of_message(message), x, y, centred, 0, LOWEST, ITS_OWN_COLOUR}, its_picture);
 }
 
 } // namespace
@@ -147,7 +145,7 @@ void hd_words_way_on() {
     constexpr u32 ITS_OWN_COLOUR = 0x808080;
     const int y = setup::views(MATCH_SETUP) < 2 ? AT_FOOT : BETWEEN_VIEWS;
     s_way_on.clear();
-    add_text(s_way_on, {mem_read32(LINE_FONT), in_players_language("PRESS _x TO CONTINUE"), 0, y, true, 0, LOWEST, ITS_OWN_COLOUR}, 0);
+    add_text(s_way_on, {in_players_language("PRESS _x TO CONTINUE"), 0, y, true, 0, LOWEST, ITS_OWN_COLOUR}, 0);
     if (online_split_whole())
         for (Word& line : s_way_on) line.y = PROMPT_FOOT;
 }
