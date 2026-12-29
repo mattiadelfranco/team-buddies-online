@@ -30,7 +30,7 @@ Box box_of(const MeshFace& face, const Look& look) {
 }
 
 int drawing_of(const Look& look, const Box& box, const MeshStyle& style) {
-    return hd_picture_of(look.picture_page, look.picture_palette, box.left, box.top, box.right, box.bottom, false, 0, 0, style.paint);
+    return hd_picture_of(look.picture_page, look.picture_palette, box.left, box.top, box.right, box.bottom, style.paint);
 }
 
 // Some faces go up to the first texel of the next picture: this one's last is meant
