@@ -3,8 +3,8 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// OURS_BATTLE: what a battle holds is made ready, and the round of it all once a step
-// its routines (battle_steps.cpp, recomp/battle_steps.inc):
+// What a battle holds is made ready, and the round of it all once a step
+// its routines (battle_steps.cpp):
 REC_API void battle_make_ready(CPU* c);
 REC_API void battle_step(CPU* c);
 REC_API void battle_shuffle(CPU* c);

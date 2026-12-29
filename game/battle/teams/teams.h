@@ -28,7 +28,7 @@ inline u32 view_link_at(u32 number) { return (g_six ? 0x8000B000u : ra(0x800BB37
 
 // ---------------------------------------------------------------- what a team is asked and told
 //
-// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+// The CPU* that some functions still take goes with the console's libraries.
 namespace teams {
 
 // ---- its record, who joins it and who leaves it (team_lists.cpp)

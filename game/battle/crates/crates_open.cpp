@@ -1,4 +1,4 @@
-// crates_open.cpp - the rewrite of the crates (crates.h), fifth part: a crate is put down, thrown, hit and opened.
+// crates_open.cpp - a crate is put down, thrown, hit and opened.
 //
 // Who carries a crate lets it go at a place: on a pad it takes its square, on plain ground it falls. A crate that is hit
 // rocks or is thrown, by how hard it was hit. A pile on its pad breaks up into single crates when a shot hits it.
@@ -356,7 +356,7 @@ void hit(CPU* c, u32 crate, u32 hitter) {
 }
 } // namespace crates
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 crate_put_down(CPU* c) { return put_down(c, c->r[4], c->r[5]); }                        // GAME 800E69D0
 void crate_open(CPU* c) { open(c, c->r[4], c->r[5]); }                                      // GAME 800E6CB4
 void crate_throw(CPU* c) { fly_off(c, c->r[4], (u16)c->r[5], (s16)c->r[6], (s16)c->r[7]); } // GAME 800E8694

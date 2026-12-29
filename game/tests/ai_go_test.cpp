@@ -1,5 +1,6 @@
 // ai_go_test.cpp - test harness: the cases on which the routines of ai_go.cpp and ai_way.cpp are compared with the game's
 // own (routine_test.h).
+#include "game/battle/ai/ai_routines.h"
 #include "ai_test.h"
 #include <algorithm>
 
@@ -201,22 +202,22 @@ void goal_thing_and_direction(RoutineCase& test) {
 
 void a_goal(RoutineCase& test) { goal_to_go_somewhere(test); }
 
-const RoutineTests tests(OURS_AI, {
-    {"go_make", ra(0x800D2014u), ANSWERS, memory_order_and_mind},
-    {"go_make_to_place", ra(0x800D4708u), ANSWERS, memory_order_and_mind},
-    {"go_destroy", ra(0x800D1F14u), NO_ANSWER, goal_to_let_go},
-    {"go_destroy_with_place", ra(0x800D45E8u), NO_ANSWER, goal_to_let_go},
-    {"go_begin_to_act", ra(0x800D2170u), ANSWERS, goal_that_begins},
-    {"go_act", ra(0x800D2B4Cu), ANSWERS, goal_that_begins},
-    {"go_is_done", ra(0x800D2C0Cu), ANSWERS, goal_to_go},
-    {"go_is_possible", ra(0x800D2E28u), ANSWERS, goal_to_go},
-    {"go_finish", ra(0x800D48C4u), ANSWERS, goal_and_well},
-    {"way_find", ra(0x800D3624u), ANSWERS, goal_and_two_places},
-    {"way_go_straight", ra(0x800D3B24u), ANSWERS, goal_and_two_places},
-    {"way_free_side", ra(0x800D4018u), ANSWERS, goal_and_two_sides},
-    {"way_two_sides", ra(0x800D427Cu), ANSWERS, goal_thing_and_direction},
-    {"way_order_beside", ra(0x800D3484u), ANSWERS, a_goal},
-    {"way_order_along", ra(0x800D354Cu), ANSWERS, a_goal},
+const RoutineTests tests("ai", {
+    {"go_make", ra(0x800D2014u), ai_go_make, ANSWERS, memory_order_and_mind},
+    {"go_make_to_place", ra(0x800D4708u), ai_go_make_to_place, ANSWERS, memory_order_and_mind},
+    {"go_destroy", ra(0x800D1F14u), ai_go_destroy, NO_ANSWER, goal_to_let_go},
+    {"go_destroy_with_place", ra(0x800D45E8u), ai_go_destroy, NO_ANSWER, goal_to_let_go},
+    {"go_begin_to_act", ra(0x800D2170u), ai_go_begin_to_act, ANSWERS, goal_that_begins},
+    {"go_act", ra(0x800D2B4Cu), ai_go_act, ANSWERS, goal_that_begins},
+    {"go_is_done", ra(0x800D2C0Cu), ai_go_is_done, ANSWERS, goal_to_go},
+    {"go_is_possible", ra(0x800D2E28u), ai_go_is_possible, ANSWERS, goal_to_go},
+    {"go_finish", ra(0x800D48C4u), ai_go_finish, ANSWERS, goal_and_well},
+    {"way_find", ra(0x800D3624u), ai_way_find, ANSWERS, goal_and_two_places},
+    {"way_go_straight", ra(0x800D3B24u), ai_way_go_straight, ANSWERS, goal_and_two_places},
+    {"way_free_side", ra(0x800D4018u), ai_way_free_side, ANSWERS, goal_and_two_sides},
+    {"way_two_sides", ra(0x800D427Cu), ai_way_two_sides, ANSWERS, goal_thing_and_direction},
+    {"way_order_beside", ra(0x800D3484u), ai_way_order_beside, ANSWERS, a_goal},
+    {"way_order_along", ra(0x800D354Cu), ai_way_order_along, ANSWERS, a_goal},
 });
 
 }  // namespace

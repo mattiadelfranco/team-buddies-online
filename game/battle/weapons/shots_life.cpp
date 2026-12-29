@@ -1,4 +1,4 @@
-// shots_life.cpp - the rewrite, family OURS_SHOTS: how a shot begins and ends. The list of the shots of a battle, taking
+// shots_life.cpp - how a shot begins and ends. The list of the shots of a battle, taking
 // a place in it and giving it back, the launch, and the round that gives each shot its step.
 //
 // The game keeps every shot in one list with a fixed number of places. Four kinds of record share it:
@@ -10,7 +10,7 @@
 // Each kind has a type (shot_types.h), and its record the mark of that. A record is made and launched by its kind's own
 // functions, stepped once for every step of the rules, and ended.
 //
-// Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/effects/effect_types.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/models/figures.h"
@@ -232,7 +232,7 @@ void forget_striker(u32 blow, u32 ended) {
     bodies::forget_touched(blow, ended);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/shots.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 take_place(CPU*) { return take_place(); }                                                   // GAME 80106E34
 u32 make_and_launch(CPU* c) { return make_and_launch(c, c->r[4], c->r[5]); }                    // GAME 80106EA0
 void step_all(CPU* c) { step_every_shot(c); }                                                   // GAME 80106F58

@@ -1,4 +1,4 @@
-// bodies_life.cpp - the rewrite, family OURS_BODIES (bodies.h): the life of a thing, the ammunition of a unit, how a thing
+// bodies_life.cpp - the life of a thing, the ammunition of a unit, how a thing
 // flashes, and how the record of a unit or a vehicle ends.
 #include "bodies.h"
 #include "game/battle/items/items.h"
@@ -125,7 +125,7 @@ void end_armed_thing(CPU* c, u32 one) {
     lists::end_thing(one);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/bodies.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void heal(CPU* c) { heal(c->r[4], (s32)c->r[5]); }                                      // ENG 80075FD0
 void change_whole_life(CPU* c) { change_whole_life(c->r[4], (s32)c->r[5]); }            // ENG 80075FF4
 u32 lose_life(CPU* c) { return lose_life(c->r[4], (s32)c->r[5]); }                      // ENG 80076068

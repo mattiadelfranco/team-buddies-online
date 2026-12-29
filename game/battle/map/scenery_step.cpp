@@ -1,4 +1,4 @@
-// scenery_step.cpp - the rewrite, family OURS_SCENERY: a step of the scenery, ENG 80091B0C once for each step of the battle.
+// scenery_step.cpp - a step of the scenery, ENG 80091B0C once for each step of the battle.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/effects/marks.h"
 #include "game/battle/maths/matrices.h"
@@ -290,7 +290,7 @@ void step_all(CPU* c) {                          // ENG 80091B0C
     look_for_hanging();
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/scenery.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void moves(CPU* c) { start_moving(c->r[4]); }                                                               // ENG 80091A50
 void moves_no_more(CPU* c) { stop_moving(c->r[4]); }                                                        // ENG 80091AA8
 u32 step_one(CPU* c) { return step(c, c->r[4]); }                                                           // ENG 8008FF44

@@ -1,4 +1,4 @@
-// view_ground.cpp - the rewrite, family OURS_VIEW: the ground as a camera has to do with it. How high it is under a place,
+// view_ground.cpp - the ground as a camera has to do with it. How high it is under a place,
 // whether a place is on the map at all, and whether the ground stands between two places.
 //
 // The ground is a net of squares 512 wide with a height at each corner, down is more. A square is flat, or folded along
@@ -115,7 +115,7 @@ std::optional<Vector> ground_between(const Vector& from, const Vector& to) {
 
 bool is_on_map(const Vector& place) { return abs(place.x) < (s32)MAP_HX && abs(place.z) < (s32)MAP_HZ; }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 ground_height(CPU* c) { return (u32)height_under(shots::vector_at(c->r[4])); }     // ENG 800AB6B0
 u32 is_on_map(CPU* c) { return is_on_map(shots::vector_at(c->r[4])); }                 // ENG 800ABCBC
 

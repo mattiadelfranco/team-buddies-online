@@ -3,8 +3,8 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// OURS_VIEW: what a view takes in, how its camera moves, and what its player's pad says
-// its routines (recomp/view.inc, game/battle/camera/view_*.cpp):
+// What a view takes in, how its camera moves, and what its player's pad says
+// its routines (game/battle/camera/view_*.cpp):
 namespace view_ours {
 REC_API void set_matrices(CPU* c);
 REC_API void share_out_screen(CPU* c);

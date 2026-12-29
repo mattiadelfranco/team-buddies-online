@@ -1,4 +1,4 @@
-// battle_toy_out.cpp - the rewrite's battle family: what becomes of a toy that comes out of a crate or that the level lays
+// battle_toy_out.cpp - what becomes of a toy that comes out of a crate or that the level lays
 // down. A weapon or a power-up lies on the ground as an item. A vehicle or a Buddy takes its place in the battle at once,
 // and when there is no room for it power-ups fly out instead. And which small power-ups a loose crate hides.
 #include "game/battle/memory/game_records.h"
@@ -207,6 +207,6 @@ bool toy_becomes_item(CPU* c, u32 one, u32 a_toy, u32 who, u32 place) { return c
 
 }  // namespace items
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void battle_hidden_toys_out(CPU* c) { items::hidden_toys_out(c, c->r[4], c->r[5], c->r[6]); } // ENG 800731E8
 u32 battle_toy_out(CPU* c) { return items::toy_becomes_item(c, c->r[4], c->r[5], c->r[6], c->r[7]); } // ENG 80073640

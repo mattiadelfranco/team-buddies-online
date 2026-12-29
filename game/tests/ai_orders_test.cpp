@@ -1,5 +1,6 @@
 // ai_orders_test.cpp - test harness: the cases on which the routines of ai_carry.cpp, ai_build.cpp and ai_step.cpp are
 // compared with the game's own (routine_test.h).
+#include "game/battle/ai/ai_routines.h"
 #include "ai_test.h"
 
 namespace {
@@ -188,7 +189,6 @@ void prepare_to_walk(RoutineCase& test, bool at_work) {
         test.set32(its_point + 4, position::second_half(point));
     }
     if (unit::in_hand(buddy)) any_distances_of_weapon(test, unit::in_hand(buddy));
-    test.left_by_caller(RoutineCase::S3, NOT_IN_A_VOTE);
 }
 
 void goal_to_walk(RoutineCase& test) { prepare_to_walk(test, false); }
@@ -227,32 +227,32 @@ void memory_order_mind_and_place(RoutineCase& test) {
     test.argument(4, any_place(test, one, A_FEW_SQUARES));
 }
 
-const RoutineTests tests(OURS_AI, {
-    {"carry_begin", ra(0x800D4A68u), NO_ANSWER, goal_order_and_mind},
-    {"carry_begin_to_act", ra(0x800D4AFCu), ANSWERS, goal_to_carry_at_work},
-    {"carry_act", ra(0x800D4E5Cu), ANSWERS, goal_to_carry_at_work},
-    {"carry_is_done", ra(0x800D5134u), ANSWERS, goal_to_carry_at_work},
-    {"carry_is_possible", ra(0x800D5408u), YES_OR_NO, goal_to_carry},
-    {"carry_is_stuck", ra(0x800D5304u), ANSWERS, goal_to_carry_at_work},
-    {"carry_get_free", ra(0x800D556Cu), ANSWERS, goal_to_carry_at_work},
-    {"carry_destroy", ra(0x800D4A18u), NO_ANSWER, goal_and_how},
-    {"build_destroy", ra(0x800D56FCu), NO_ANSWER, goal_and_how},
-    {"build_act", ra(0x800D574Cu), ANSWERS, goal_to_build},
-    {"crate_destroy", ra(0x800D58E4u), NO_ANSWER, goal_and_how},
-    {"crate_begin_to_act", ra(0x800D5934u), ANSWERS, a_goal},
-    {"crate_act", ra(0x800D5954u), ANSWERS, goal_that_chooses_a_crate},
-    {"crate_is_done", ra(0x800D594Cu), ANSWERS, a_goal},
-    {"crate_is_possible", ra(0x800D5B18u), ANSWERS, goal_to_choose_a_crate},
-    {"step_begin", ra(0x800D6464u), NO_ANSWER, goal_order_and_mind_to_walk},
-    {"step_make_to_place", ra(0x800D7750u), ANSWERS, memory_order_mind_and_place},
-    {"step_destroy", ra(0x800D6158u), NO_ANSWER, goal_to_let_go},
-    {"step_destroy_with_place", ra(0x800D7624u), NO_ANSWER, goal_to_let_go},
-    {"step_begin_to_act", ra(0x800D64CCu), ANSWERS, goal_to_walk},
-    {"step_act", ra(0x800D652Cu), ANSWERS, goal_that_walks},
-    {"step_is_done", ra(0x800D6A44u), YES_OR_NO, goal_that_walks},
-    {"step_is_possible", ra(0x800D6FF8u), ANSWERS, goal_to_walk},
-    {"step_is_stuck", ra(0x800D6F00u), ANSWERS, goal_to_walk},
-    {"step_finish", ra(0x800D7920u), ANSWERS, goal_to_walk_and_well},
+const RoutineTests tests("ai", {
+    {"carry_begin", ra(0x800D4A68u), ai_carry_begin, NO_ANSWER, goal_order_and_mind},
+    {"carry_begin_to_act", ra(0x800D4AFCu), ai_carry_begin_to_act, ANSWERS, goal_to_carry_at_work},
+    {"carry_act", ra(0x800D4E5Cu), ai_carry_act, ANSWERS, goal_to_carry_at_work},
+    {"carry_is_done", ra(0x800D5134u), ai_carry_is_done, ANSWERS, goal_to_carry_at_work},
+    {"carry_is_possible", ra(0x800D5408u), ai_carry_is_possible, YES_OR_NO, goal_to_carry},
+    {"carry_is_stuck", ra(0x800D5304u), ai_carry_is_stuck, ANSWERS, goal_to_carry_at_work},
+    {"carry_get_free", ra(0x800D556Cu), ai_carry_get_free, ANSWERS, goal_to_carry_at_work},
+    {"carry_destroy", ra(0x800D4A18u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"build_destroy", ra(0x800D56FCu), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"build_act", ra(0x800D574Cu), ai_build_act, ANSWERS, goal_to_build},
+    {"crate_destroy", ra(0x800D58E4u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"crate_begin_to_act", ra(0x800D5934u), ai_goal_begin_to_act, ANSWERS, a_goal},
+    {"crate_act", ra(0x800D5954u), ai_crate_act, ANSWERS, goal_that_chooses_a_crate},
+    {"crate_is_done", ra(0x800D594Cu), ai_goal_says_no, ANSWERS, a_goal},
+    {"crate_is_possible", ra(0x800D5B18u), ai_crate_is_possible, ANSWERS, goal_to_choose_a_crate},
+    {"step_begin", ra(0x800D6464u), ai_step_begin, NO_ANSWER, goal_order_and_mind_to_walk},
+    {"step_make_to_place", ra(0x800D7750u), ai_step_make_to_place, ANSWERS, memory_order_mind_and_place},
+    {"step_destroy", ra(0x800D6158u), ai_go_destroy, NO_ANSWER, goal_to_let_go},
+    {"step_destroy_with_place", ra(0x800D7624u), ai_go_destroy, NO_ANSWER, goal_to_let_go},
+    {"step_begin_to_act", ra(0x800D64CCu), ai_step_begin_to_act, ANSWERS, goal_to_walk},
+    {"step_act", ra(0x800D652Cu), ai_step_act, ANSWERS, goal_that_walks},
+    {"step_is_done", ra(0x800D6A44u), ai_step_is_done, YES_OR_NO, goal_that_walks},
+    {"step_is_possible", ra(0x800D6FF8u), ai_step_is_possible, ANSWERS, goal_to_walk},
+    {"step_is_stuck", ra(0x800D6F00u), ai_step_is_stuck, ANSWERS, goal_to_walk},
+    {"step_finish", ra(0x800D7920u), ai_go_finish, ANSWERS, goal_to_walk_and_well},
 });
 
 }  // namespace

@@ -236,7 +236,7 @@ void senses_ready(CPU* c) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 // 800C8C50: in a vote where no way out has won yet

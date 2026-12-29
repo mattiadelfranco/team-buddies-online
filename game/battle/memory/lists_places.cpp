@@ -1,4 +1,4 @@
-// lists_places.cpp - the rewrite, family OURS_LISTS: lists of numbered places. Whatever a battle has several of (units, crates,
+// lists_places.cpp - lists of numbered places. Whatever a battle has several of (units, crates,
 // shots, vehicles, effects ...) is kept in a row of records, and a list like these says which of the records are in use. It
 // has three rows of u16, a number for each place (game_records.h, game_list): two link the places in use to each other, the
 // third holds the free ones, the next to be taken at number `used`. So a place is taken or given back at once, however
@@ -6,7 +6,7 @@
 //
 // The rows of all lists are cut one after the other from one store, taken from the memory as the battle is loaded.
 //
-// Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "battle_storage.h"
 #include "lists.h"
 #include "game/recompiled/region.h"
@@ -81,7 +81,7 @@ void begin_store(u32 places) {
 
 void trim_store() { battle_storage::keep_of_last(mem_read32(STORE_USED) * ENTRIES); }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/lists.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void forget_rows(CPU* c) { forget_rows_of(c->r[4]); }              // ENG 80074834
 void store_begin(CPU* c) { begin_store(c->r[4]); }                 // ENG 80074870
 void store_trim(CPU*) { trim_store(); }                            // ENG 800748D4

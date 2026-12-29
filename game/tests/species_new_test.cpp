@@ -1,5 +1,6 @@
 // species_new_test.cpp - test harness: the cases on which the routines of species_new.cpp are compared with the game's own
 // (routine_test.h). A type is made only when its model and its moves are in the battle.
+#include "game/battle/buddies/species_routines.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
 #include "game/battle/buddies/species.h"
@@ -33,9 +34,9 @@ void type_that_is_placed(RoutineCase& test) {
     any_type(test, can_be_placed);
 }
 
-const RoutineTests tests(OURS_SPECIES, {
-    {"new_buddy", ra(0x80070E48u), ANSWERS, type_of_buddy},
-    {"new_placed_unit", ra(0x80071440u), ANSWERS, type_that_is_placed},
+const RoutineTests tests("species", {
+    {"new_buddy", ra(0x80070E48u), species::new_buddy, ANSWERS, type_of_buddy},
+    {"new_placed_unit", ra(0x80071440u), species::new_placed_unit, ANSWERS, type_that_is_placed},
 });
 
 }  // namespace

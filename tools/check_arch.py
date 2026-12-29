@@ -4,7 +4,7 @@
   python3 tools/check_arch.py            check the repository this script is in
   python3 tools/check_arch.py <root>     check another checkout
 
-Three kinds of rule:
+Four kinds of rule:
   includes        the files matched by "sources" may #include "..." only files under "allowed" (path prefixes);
                   a quoted include is looked up next to the file, then in "search" (the builds' -I folders); "exempt" files
                   are not looked at
@@ -12,6 +12,10 @@ Three kinds of rule:
                   whose condition names one of "guards" (and not in its #else)
   addresses       game RAM and code addresses (literals from "low" up to "high") in "sources" only as ra(literal),
                   except in "exempt" files; active only when "requires" exists (game/recompiled/region.h, the European build)
+  gone_routines   no call by address ("calls": functions whose second argument is a routine's address) to a routine from
+                  "low" up to "high" (European addresses): that program of the disc is not in the game any more, so the
+                  call has to be one of our own function. An address is a ra(literal), as "addresses_table" translates it,
+                  or a constant made from one; any other is reported too, because nothing here says where it leads
 A violation listed in the policy's "baseline" (rule id -> list of "file: what") is reported as known, not as a
 failure; a baseline entry no longer found fails, so the baseline only shrinks. Only the standard library is used.
 """
@@ -154,7 +158,67 @@ def check_addresses(root, rule):
     return sorted(set(found))
 
 
-CHECKS = {"includes": check_includes, "guarded_headers": check_guarded_headers, "addresses": check_addresses}
+def second_argument(code, at):
+    """the text of a call's second argument; at is just after its opening bracket. '' if it has only one"""
+    depth, start, number = 0, at, 0
+    for i in range(at, len(code)):
+        c = code[i]
+        if c in "([{":
+            depth += 1
+        elif c in ")]}" and depth:
+            depth -= 1
+        elif depth == 0 and c in ",)":
+            if number == 1:
+                return " ".join(code[start:i].split())
+            if c == ")":
+                return ""
+            number, start = number + 1, i + 1
+    return ""
+
+
+ROUTINE_RE = re.compile(r"\b(\w+)\s*=\s*ra\(\s*0x([0-9A-Fa-f]{8})[uU]?\s*\)")
+RA_RE = re.compile(r"^ra\(\s*0x([0-9A-Fa-f]{8})[uU]?\s*\)$")
+PAIR_RE = re.compile(r"\{\s*0x([0-9A-Fa-f]{8})u?\s*,\s*0x([0-9A-Fa-f]{8})u?\s*\}")
+
+
+def check_gone_routines(root, rule):
+    low, high = int(rule["low"], 16), int(rule["high"], 16)
+    european = {int(a, 16): int(b, 16) for a, b in PAIR_RE.findall(read(root, rule["addresses_table"]))}
+    codes = {rel: strip_comments_and_strings(read(root, rel)) for rel in files_matching(root, rule["sources"])
+             if rel.endswith((".cpp", ".h")) and not any(fnmatch.fnmatchcase(rel, p) for p in rule.get("exempt", []))}
+    constants = {}  # name -> [(file, address)]
+    for rel, code in codes.items():
+        for name, address in ROUTINE_RE.findall(code):
+            constants.setdefault(name, []).append((rel, int(address, 16)))
+
+    def addresses_of(rel, argument):
+        """what the argument can be: its own address, or those of the constants of that name, the nearest file's"""
+        literal = RA_RE.match(argument)
+        if literal:
+            return {int(literal.group(1), 16)}
+        known = constants.get(argument.split("::")[-1], [])
+        folder = os.path.dirname(rel)
+        return {a for f, a in known if f == rel} or {a for f, a in known if os.path.dirname(f) == folder} or {a for _, a in known}
+
+    call_re = re.compile(r"\b(?:%s)\(" % "|".join(rule["calls"]))
+    found = []
+    for rel, code in codes.items():
+        for call in call_re.finditer(code):
+            argument = second_argument(code, call.end())
+            if not argument or re.match(r"(const )?u32 \w+$", argument):
+                continue  # not a call: the function's own declaration
+            addresses = addresses_of(rel, argument)
+            if not addresses:
+                found.append("%s: %s, an address from elsewhere" % (rel, argument))
+            for address in addresses:
+                address = european.get(address, address)
+                if low <= address < high:
+                    found.append("%s: %08X" % (rel, address))
+    return sorted(set(found))
+
+
+CHECKS = {"gone_routines": check_gone_routines, "includes": check_includes, "guarded_headers": check_guarded_headers,
+          "addresses": check_addresses}
 
 
 def run(root, policy):

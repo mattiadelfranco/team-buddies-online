@@ -3,7 +3,7 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// OURS_VEHICLES (recomp/vehicles_ours.inc, game/battle/vehicles/vehicles_*.cpp): what a vehicle or a turret does, driven or empty
+// What a vehicle or a turret does, driven or empty
 namespace vehicles_ours {
 // vehicles_life.cpp
 REC_API u32 create(CPU* c);

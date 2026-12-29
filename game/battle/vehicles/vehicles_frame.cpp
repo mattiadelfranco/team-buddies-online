@@ -1,8 +1,8 @@
-// vehicles_frame.cpp - the rewrite, family OURS_VEHICLES: a vehicle found again from its wheels. Where it is, how it is turned
+// vehicles_frame.cpp - a vehicle found again from its wheels. Where it is, how it is turned
 // and how fast it goes; what keeps its wheels on the map and the right way round; what pushes all of them; and when it has
 // stood still for so long that it falls asleep.
 //
-// Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/maths/calculations.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/effects/effects.h"
@@ -306,7 +306,7 @@ void fall_asleep(u32 the_vehicle) {
     vehicle::moves.set(the_vehicle, AWAKE);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 // a direction in three s32
 constexpr Fields<s32> LONG_VECTOR{0, 3};
 void set_length_to_one(CPU* c) {                                                 // GAME 800F3854

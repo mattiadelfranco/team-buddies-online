@@ -1,11 +1,11 @@
-// weapons_hold.cpp - the rewrite, family OURS_WEAPONS: what a weapon is in the hands of its owner. It becomes a weapon of
+// weapons_hold.cpp - what a weapon is in the hands of its owner. It becomes a weapon of
 // some type: its model is drawn and the game looks in the model for the parts it needs by the names that who drew it gave
 // them: the barrels, where shots come out, and the two places where hands hold it.
 //
 // A weapon on foot has a model of its own. One on a vehicle is a part of the vehicle's model, and so are the boss's; a
 // few animals and monsters shoot out of their own bodies. Then the parts are looked for in the model of the owner.
 //
-// Each routine here stands for one of the game's (recomp/weapons.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/memory/lists.h"
 #include "game/battle/memory/names.h"
 #include "game/battle/models/figures.h"
@@ -170,7 +170,7 @@ u32 seconds_left(u32 the_weapon) {
     return weapon::countdown(the_weapon) / STEPS_A_SECOND;
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/weapons.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 become(CPU* c) { return become(c, c->r[4], c->r[5], c->r[6] != 0); }  // GAME 80104A7C
 void find_barrels(CPU* c) { find_barrels(c, c->r[4]); }                   // GAME 80105DE4
 void find_barrels_of_boss(CPU* c) { find_barrels_of_boss(c->r[4]); }      // GAME 80105C88

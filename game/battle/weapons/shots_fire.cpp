@@ -1,9 +1,9 @@
-// shots_fire.cpp - the rewrite, family OURS_SHOTS: a shot leaves the weapon that fires it, and a shot that bursts sends
+// shots_fire.cpp - a shot leaves the weapon that fires it, and a shot that bursts sends
 // out others.
 //
 // A weapon set (weapon_set.cpp) can change how a weapon's shots are thrown, and which of the game's shots one is taken for.
 //
-// Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/maths/calculations.h"
 #include "game/battle/models/figures.h"
 #include "game/battle/physics/physics.h"
@@ -241,7 +241,7 @@ void burst(CPU* c, u32 the_shot) {
     }
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/shots.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void leave_weapon(CPU* c) { leave_weapon(c, c->r[4], (s16)c->r[5]); }  // GAME 8010B81C
 void burst(CPU* c) { burst(c, c->r[4]); }                              // GAME 8010CBE8
 

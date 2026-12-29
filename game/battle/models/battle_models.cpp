@@ -1,4 +1,4 @@
-// battle_models.cpp - the rewrite's battle family: what the things of a battle look like is read from the disc. Each type of
+// battle_models.cpp - what the things of a battle look like is read from the disc. Each type of
 // unit, of weapon and of vehicle has a file of several parts, in this order:
 //   .TIM  pictures that the models after them have on
 //   .ICO  the picture that stands for it over a pile of crates

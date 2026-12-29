@@ -1,4 +1,4 @@
-// bodies_tunnels.cpp - the rewrite, family OURS_BODIES (bodies.h): a unit on its way from one end of a tunnel to the other.
+// bodies_tunnels.cpp - a unit on its way from one end of a tunnel to the other.
 // A level names its tunnels (tunnel, level_ways.cpp), and each kind takes a unit through in a way of its own: a door it
 // walks through, a hole it falls in, lightning that lifts it over, a pad that throws it. The teleport power-up is one more
 // way, with no tunnel. While it is on its way (unit::TELEPORTS) a unit takes no other step, and unit::leaving_steps says
@@ -413,7 +413,7 @@ void step_unit_or_vehicle(CPU* c, u32 one) {
     if (const u8 left = unit::takes_nothing(one)) unit::takes_nothing.set(one, (u8)(left - 1));
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/bodies.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void tunnel_step(CPU* c) { step_in_tunnel(c, c->r[4]); }                                // ENG 80076A60
 void hole_step(CPU* c) { step_in_hole(c, c->r[4], c->r[5] != 0); }                      // ENG 80078534
 u32 enter_tunnel_here(CPU* c) { return enter_tunnel(c, c->r[4]); }                      // ENG 800782C4

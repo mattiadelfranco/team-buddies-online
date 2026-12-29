@@ -1,4 +1,4 @@
-// ground_load.cpp - the rewrite, family OURS_GROUND: how a level's ground, and what stands on it, is read from its file when a battle
+// ground_load.cpp - how a level's ground, and what stands on it, is read from its file when a battle
 // is loaded (ground.h). The level editor's docs/FORMATS.md describes the files.
 #include "game/battle/memory/battle_storage.h"
 #include "ground_load.h"
@@ -262,7 +262,7 @@ u32 area_between(u32 from, u32 to) {
     return NO_AREA;
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/ground.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void read_terrain(CPU* c) { load_terrain(c, c->r[4]); }                                    // ENG 800A7FBC
 void read_kinds(CPU* c) { load_kinds(c->r[4], c->r[5]); }                                                   // ENG 800A8AB0
 u32 area_between(CPU* c) { return area_between(c->r[4] & 0xFF, c->r[5] & 0xFF); }                           // ENG 800A8B6C

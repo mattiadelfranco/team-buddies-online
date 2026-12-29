@@ -1,4 +1,4 @@
-// unit_command.cpp - the rewrite's units family: who steers a unit, and what its button for shots (square) does when it
+// unit_command.cpp - who steers a unit, and what its button for shots (square) does when it
 // does not shoot.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
@@ -134,6 +134,6 @@ void unit_set_control(CPU* c, u32 buddy, u32 by) {
     else if (by == unit::BY_COMPUTER) give_to_computer(c, buddy);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_press_fire(CPU* c) { unit_press_fire(c, c->r[4], c->r[5]); }   // ENG 8005504C
 void unit_set_control(CPU* c) { unit_set_control(c, c->r[4], c->r[5]); }   // ENG 80057FB4

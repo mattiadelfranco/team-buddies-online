@@ -1,11 +1,11 @@
-// vehicles_life.cpp - the rewrite, family OURS_VEHICLES: how a vehicle begins and ends, the step of all of them, and what
+// vehicles_life.cpp - how a vehicle begins and ends, the step of all of them, and what
 // the rest of the game asks about them.
 //
 // The list has a place for each vehicle and each turret, empty or manned; how many: vehicles_most() (places_routines.h). What a new
 // one is comes from its number, which names a type; the type's species says of which of our types it is (vehicle_types.h). Each
 // species begins with make() below and adds what only it has.
 //
-// Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/memory/lists.h"
 #include "game/battle/models/figures.h"
 #include "game/battle/models/types.h"
@@ -361,7 +361,7 @@ u32 new_weapon(CPU* c, u32 the_vehicle, u32 number) {
     return its_weapon;
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 create(CPU* c) { return create(c, c->r[4], c->r[5]); }                                              // GAME 800F23F4
 void step_all(CPU* c) { step_every_vehicle(c); }                                                        // GAME 800F25EC
 void give_place_back(CPU* c) { give_back_place(c->r[4]); }                                              // GAME 800F2740

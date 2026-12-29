@@ -1,4 +1,4 @@
-// unit_death.cpp - the rewrite's units family: a unit's death, and what falls from its hands.
+// unit_death.cpp - a unit's death, and what falls from its hands.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
@@ -103,5 +103,5 @@ void unit_die(CPU* c, u32 buddy) {
     unit_burst(c, buddy);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_die(CPU* c) { unit_die(c, c->r[4]); }   // ENG 80061440

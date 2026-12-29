@@ -1,4 +1,4 @@
-// unit_aim.cpp - the rewrite's units family: how a unit with a weapon aims it. Its feet stand as it faces; its body turns
+// unit_aim.cpp - how a unit with a weapon aims it. Its feet stand as it faces; its body turns
 // on them towards the target, and its arms tilt up or down with the weapon. Both go only so far, and a step at a time.
 //
 // The game keeps an aim as directions, never as angles: a pair of numbers, the sine and the cosine, or three with the
@@ -266,5 +266,5 @@ void unit_aim(u32 buddy, bool holds_on) {
     else hold_still(buddy, weapon);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_aim(CPU* c) { unit_aim(c->r[4], c->r[5] != 0); }   // ENG 80058254

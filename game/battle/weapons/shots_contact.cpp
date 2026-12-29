@@ -1,9 +1,9 @@
-// shots_contact.cpp - the rewrite, family OURS_SHOTS: what a shot touches as it flies, whom a blow, an explosion and a
+// shots_contact.cpp - what a shot touches as it flies, whom a blow, an explosion and a
 // puddle touch, and the steps of these three. None of the three flies: a blow goes with the hand or the foot that
 // strikes, an explosion lasts one step, and a puddle lies on the ground until it has burnt out (what each is:
 // shots_life.cpp).
 //
-// Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/buddies/units.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/lists.h"
@@ -357,7 +357,7 @@ bool step_puddle(CPU* c, u32 puddle) {
     return false;
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/shots.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 shot_touches(CPU* c) { return shot_touches(c, c->r[4]); }                                   // GAME 8010B484
 u32 blow_damage(CPU* c) { return blow_damage(c->r[4]); }                                        // GAME 8010D2F4
 void strike(CPU* c) { strike(c, c->r[4], c->r[5], c->r[6], (s16)c->r[7]); }                     // GAME 8010D334

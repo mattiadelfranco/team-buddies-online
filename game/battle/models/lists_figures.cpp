@@ -1,8 +1,8 @@
-// lists_figures.cpp - the rewrite, family OURS_LISTS: the figures of a battle, a record for each thing that is drawn as a model
+// lists_figures.cpp - the figures of a battle, a record for each thing that is drawn as a model
 // (game_records.h, figure): which model it is, and for one that moves by itself where its bones are. The places of both, of
 // the figures and of the rows of bones, are given out by lists (lists_places.cpp). And the files of poses that bones move by.
 //
-// Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/weapons/shots.h"
@@ -117,7 +117,7 @@ void write_pose_of_bone(u32 file, u16 frame, u32 bone_number, u32 to) {
 
 } // namespace figures
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/lists.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 namespace lists {
 
 using namespace figures;

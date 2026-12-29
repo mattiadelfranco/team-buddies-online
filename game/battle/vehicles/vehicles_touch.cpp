@@ -1,7 +1,7 @@
-// vehicles_touch.cpp - the rewrite, family OURS_VEHICLES: what a vehicle that moves does to what it runs into, and what that
+// vehicles_touch.cpp - what a vehicle that moves does to what it runs into, and what that
 // does to it. It rolls units over, throws crates aside, and is pushed out of all that is heavier.
 //
-// The routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+// The routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/map/scenery.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/lists.h"
@@ -255,7 +255,7 @@ void stay_off_things(CPU* c, u32 the_vehicle) {
     meet_the_heavy(c, the_vehicle);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void stay_off_things(CPU* c) { stay_off_things(c, c->r[4]); }  // GAME 800F9F00
 
 }  // namespace vehicles_ours

@@ -1,4 +1,4 @@
-// effects.h - shared by the files of the effects family (effects_*.cpp, recomp/effects.inc): what is seen of a battle
+// effects.h - shared by the files of the effects family (effects_*.cpp): what is seen of a battle
 // beside its things. Smoke, sparks, flashes, craters, bolts.
 //
 // There are two lists of them. An effect is one picture that always faces the camera and moves: a puff, a flash, a cloud,

@@ -1,4 +1,4 @@
-// lists_program.cpp - the rewrite, family OURS_LISTS: what the game's two programs of a battle do once as they come into memory,
+// lists_program.cpp - what the game's two programs of a battle do once as they come into memory,
 // before anything asks for them. Their lists have no rows yet and their records belong to nothing (ENG's in the order of its
 // table at 800543F4, GAME's at 800C83E8). The same for the things watched, the figures and the bones is beside what they are for
 // (lists_watch.cpp, lists_figures.cpp).

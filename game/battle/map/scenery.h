@@ -1,4 +1,4 @@
-// scenery.h - what the rewrite's scenery_*.cpp share (family OURS_SCENERY, recomp/scenery.inc): houses, trees, fences, the
+// scenery.h - what scenery_*.cpp share: houses, trees, fences, the
 // teams' bases and their signs. The fields are in game_records.h (scenery, scenery_type).
 //
 // How it works in the game. A level's scenery stands in one row of records, made as the level loads. What a thing is goes by

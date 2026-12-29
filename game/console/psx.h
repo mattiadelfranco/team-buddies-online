@@ -93,6 +93,7 @@ struct DisplayInfo {
 DisplayInfo gpu_display();
 extern bool g_gpu_widescreen_hack;
 extern int g_gpu_widescreen_q16;
+void widen_view_planes();             // gte.cpp: a wide picture shows more to the left and to the right, so the view's side planes lean out
 // PGXP (rec.h, gte.cpp): what a number that the GTE worked with lost when it was made whole. Nothing emulated reads it
 double pgxp_word(u32 addr); // the whole number kept at addr with what it lost on the way there, when that is known
 int render_scale(); // the hardware renderer's multiple: resolution_scale, or what "screen" picks for the window
@@ -438,11 +439,8 @@ void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at
 void picture_for_rules(CPU* c);  // view_blocks.cpp: in place of the picture of a step, only what the rules need of it
 bool bench_is_beside_effect(u32 where);   // two bytes of RAM (an offset) that the game fills by chance and nothing reads
 bool bench_leaves_out(u32 where);   // TB_BENCH_SKIP names this place of RAM (an offset): it holds when something happened, not what came of it
-void ours_report();              // ours_check.cpp: the game quits, what TB_OURS_CHECK found goes to the log
-u32 ours_families(const char* list); // ours.cpp: the families named in a list like "crates,shots", as bits
-void routine_test_step();        // routine_test.cpp: TB_ROUTINE_TEST compares each routine of ours with the game's (test harness)
+void routine_test_step();        // routine_test.cpp: TB_ROUTINE_TEST keeps what each routine of ours does, or compares it (test harness)
 void calculations_test_step();   // calculations_test.cpp: TB_CALCULATIONS_TEST compares maths:: with the console's library (test harness)
-bool ours_start();               // ours.cpp: logs the families that run as the port's own code; false when this game cannot run the test asked of it
 void pad_tape();                 // pad_tape.cpp: TB_REC keeps every change of a pad in a file, TB_PLAY plays one (test harness)
 void pad_tape_step();            //   the match is about to run its next step: a change is told by the step it came at
 void pad_tape_args(int argc, char** argv); // the battle the command line asks for, for the file's head

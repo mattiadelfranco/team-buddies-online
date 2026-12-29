@@ -292,7 +292,7 @@ const Goal& CARRY = Carry{ra(0x800C4F9Cu)};
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 void ai_carry_begin(CPU* c) { CARRY.begin(c, c->r[4], c->r[5], c->r[6]); }      // GAME 800D4A68

@@ -203,7 +203,7 @@ u32 next_of_round(u32 of_route, u32 number_at, u32 by_at) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 u32 ai_route_step_round(CPU* c) { return step_round(c->r[4], c->r[5], c->r[6]); }               // GAME 800CE64C

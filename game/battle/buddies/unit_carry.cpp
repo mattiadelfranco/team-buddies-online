@@ -1,4 +1,4 @@
-// unit_carry.cpp - the rewrite's units family: where what a unit carries is, where it would come down, and where the unit is
+// unit_carry.cpp - where what a unit carries is, where it would come down, and where the unit is
 // that it holds up.
 #include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/game_records.h"
@@ -230,7 +230,7 @@ void unit_hold_up(CPU* c, u32 buddy) {
     if (!inside_x || !inside_z) show_edge_glow(next_x, unit::y(buddy), next_z);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_place_load(CPU* c) { unit_place_load(c, c->r[4]); }   // ENG 80061BE8
 void unit_place_to_put_down(CPU* c) { unit_place_to_put_down(c->r[4], c->r[5]); }   // ENG 800ABA10
 void unit_hold_up(CPU* c) { unit_hold_up(c, c->r[4]); }   // ENG 8006319C

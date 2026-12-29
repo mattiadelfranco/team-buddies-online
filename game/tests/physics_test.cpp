@@ -1,5 +1,6 @@
 // physics_test.cpp - test harness: the cases on which the routines of physics_*.cpp are compared with the game's own
 // (routine_test.h). Each takes bodies of the battle's things and draws at random what the routine reads.
+#include "game/battle/physics/physics_routines.h"
 #include "game/battle/physics/physics.h"
 #include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
@@ -271,28 +272,6 @@ void ball_and_box(RoutineCase& test) { two_bodies(test, body::BALL, body::BOX); 
 void two_pillars(RoutineCase& test) { two_bodies(test, body::PILLAR, body::PILLAR); }
 void pillar_and_box(RoutineCase& test) { two_bodies(test, body::PILLAR, body::BOX); }
 void two_boxes(RoutineCase& test) { two_bodies(test, body::BOX, body::BOX); }
-// The console's coprocessor is left with the matrix of the pillar's angles, as the game's routine expects by mistake
-// (axis_of, physics_touch_line.cpp). It is worked out under the stack, where nothing is anyone's.
-void load_matrix_of(const Vector& angles) {
-    const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u);
-    constexpr u32 UNDER_THE_STACK = 0x400, MATRIX_BYTES = 24, MATRIX_WORDS = 5;
-    const CPU before = g_cpu;
-    const u32 matrix = g_cpu.r[29] - UNDER_THE_STACK, angles_at = matrix + MATRIX_BYTES;
-    shots::write_vector(angles_at, angles);
-    call_game(&g_cpu, ROUTINE_MATRIX_OF_ANGLES, angles_at, matrix);
-    for (u32 i = 0; i < MATRIX_WORDS; i++) gte_write_ctrl(i, mem_read32(matrix + i * 4));
-    g_cpu = before;
-}
-
-// The last angles that the case gives a body
-Vector angles_set(const RoutineCase& test, u32 the_body) {
-    s32 angles[3] = {};
-    for (const RoutineCase::Change& change : test.changes())
-        for (u32 i = 0; i < 3; i++)
-            if (change.address == body::angles.at(the_body, i)) angles[i] = (s16)change.value;
-    return {angles[0], angles[1], angles[2]};
-}
-
 void ball_and_line(RoutineCase& test) { body_and_line(test, body::BALL); }
 // The line passes an upright pillar about as far from its middle as the pillar is wide, where rounding decides
 void graze_pillar(RoutineCase& test, u32 pillar, u32 line) {
@@ -316,7 +295,6 @@ void graze_pillar(RoutineCase& test, u32 pillar, u32 line) {
 void pillar_and_line(RoutineCase& test) {
     const std::vector<u32> things = body_and_line(test, body::PILLAR);
     if (!test.skipped() && test.chance(20)) graze_pillar(test, things[0] + thing::BODY, things[1] + thing::BODY);
-    if (!test.skipped()) load_matrix_of(angles_set(test, things[0] + thing::BODY));
 }
 void box_and_line(RoutineCase& test) { body_and_line(test, body::BOX); }
 
@@ -328,7 +306,6 @@ void body_and_two_places(RoutineCase& test) {
     test.argument(1, line + body::LINE_FROM);
     test.argument(2, line + body::LINE_TO);
     test.argument(3, test.chance(30) ? 0 : things[2] + thing::POSITION);
-    load_matrix_of(angles_set(test, things[0] + thing::BODY));
 }
 
 // ---------------------------------------------------------------- the sectors of the map
@@ -528,55 +505,55 @@ void moved_thing(RoutineCase& test) {
     test.argument(1, test.chance(20));
 }
 
-const RoutineTests tests(OURS_PHYSICS, {
-    {"body_begin", ra(0x8007CBACu), ANSWERS, whole_body},
-    {"body_end", ra(0x8007CBDCu), NO_ANSWER, body_and_bits},
-    {"direction", ra(0x8007CDA4u), NO_ANSWER, any_way},
-    {"body_holds", ra(0x800808ACu), ANSWERS, body_and_place},
-    {"body_move", ra(0x80080EF4u), NO_ANSWER, body_and_ends},
-    {"body_set_offset", ra(0x8007E978u), NO_ANSWER, body_and_ends},
-    {"body_edge_at", ra(0x80080F24u), ANSWERS, body_and_angle},
-    {"body_has_shape", ra(0x80081124u), ANSWERS, body_and_shape},
-    {"body_set_box", ra(0x8007EBD0u), NO_ANSWER, body_and_sides},
-    {"body_set_line", ra(0x800811F4u), NO_ANSWER, body_and_ends},
-    {"body_turn", ra(0x80081318u), NO_ANSWER, body_and_angles},
-    {"body_radius", ra(0x80081428u), ANSWERS, whole_body},
-    {"body_of_level", ra(0x80081508u), ANSWERS, nothing},
-    {"level_bodies_begin", ra(0x80081480u), ANSWERS, nothing},
-    {"level_bodies_shrink", ra(0x8008152Cu), NO_ANSWER, nothing},
-    {"body_of_mesh", ra(0x800815E8u), ANSWERS, scenery_and_mesh},
-    {"body_make_single", ra(0x80081BE0u), NO_ANSWER, thing_with_body},
-    {"bodies_follow", ra(0x80081BE8u), NO_ANSWER, thing_with_body},
-    {"bodies_follow_turned", ra(0x80081CDCu), NO_ANSWER, thing_with_body},
-    {"ball_and_ball", ra(0x8007CC2Cu), ANSWERS, two_balls},
-    {"ball_and_pillar", ra(0x8007F7BCu), ANSWERS, ball_and_pillar},
-    {"ball_and_box", ra(0x8007FA10u), ANSWERS, ball_and_box},
-    {"ball_and_line", ra(0x8007D0C8u), ANSWERS, ball_and_line},
-    {"pillar_and_pillar", ra(0x8007CCD0u), ANSWERS, two_pillars},
-    {"pillar_and_box", ra(0x8007DFC0u), ANSWERS, pillar_and_box},
-    {"pillar_and_line", ra(0x8007FCB8u), ANSWERS, pillar_and_line},
-    {"line_and_box", ra(0x8007D318u), ANSWERS, box_and_line},
-    {"box_and_box", ra(0x8007E664u), ANSWERS, two_boxes},
-    {"line_meets_body", ra(0x80080DE0u), ANSWERS, body_and_two_places},
-    {"sector_of_place", ra(0x8006C3B8u), ANSWERS, any_place},
-    {"sector_nearest", ra(0x8006C434u), ANSWERS, any_place},
-    {"crate_at_place", ra(0x8006C4C8u), ANSWERS, place_near_crate},
-    {"item_at_place", ra(0x8006C708u), ANSWERS, place_near_item},
-    {"sector_list_around", ra(0x8006C948u), ANSWERS, sector_and_list},
-    {"sector_ahead", ra(0x8006DF48u), NO_ANSWER, place_and_way},
-    {"sector_list_within", ra(0x8006E5E8u), ANSWERS, place_and_reach},
-    {"scenery_around", ra(0x8006E73Cu), ANSWERS, sector_with_scenery},
-    {"sector_add_line", ra(0x8006E974u), NO_ANSWER, sector_and_line},
-    {"sector_add", ra(0x8006E9D4u), NO_ANSWER, sector_kind_and_thing},
-    {"sector_remove", ra(0x8006EA2Cu), NO_ANSWER, its_sector_and_thing},
-    {"sector_count", ra(0x8006EC58u), ANSWERS, sector_and_kind},
-    {"nearest_in_sector", ra(0x8006F38Cu), ANSWERS, sector_kinds_and_place},
-    {"nearest_scenery_in_sector", ra(0x8006F454u), ANSWERS, sector_scenery_and_place},
-    {"thing_change_sector", ra(0x80075994u), NO_ANSWER, moved_thing},
-    {"thing_change_to_nearest_sector", ra(0x80075A48u), NO_ANSWER, moved_thing},
+const RoutineTests tests("physics", {
+    {"body_begin", ra(0x8007CBACu), physics::body_begin, ANSWERS, whole_body},
+    {"body_end", ra(0x8007CBDCu), physics::body_end, NO_ANSWER, body_and_bits},
+    {"direction", ra(0x8007CDA4u), physics::direction, NO_ANSWER, any_way},
+    {"body_holds", ra(0x800808ACu), physics::body_holds, ANSWERS, body_and_place},
+    {"body_move", ra(0x80080EF4u), physics::body_move, NO_ANSWER, body_and_ends},
+    {"body_set_offset", ra(0x8007E978u), physics::body_set_offset, NO_ANSWER, body_and_ends},
+    {"body_edge_at", ra(0x80080F24u), physics::body_edge_at, ANSWERS, body_and_angle},
+    {"body_has_shape", ra(0x80081124u), physics::body_has_shape, ANSWERS, body_and_shape},
+    {"body_set_box", ra(0x8007EBD0u), physics::body_set_box, NO_ANSWER, body_and_sides},
+    {"body_set_line", ra(0x800811F4u), physics::body_set_line, NO_ANSWER, body_and_ends},
+    {"body_turn", ra(0x80081318u), physics::body_turn, NO_ANSWER, body_and_angles},
+    {"body_radius", ra(0x80081428u), physics::body_radius, ANSWERS, whole_body},
+    {"body_of_level", ra(0x80081508u), physics::body_of_level, ANSWERS, nothing},
+    {"level_bodies_begin", ra(0x80081480u), physics::level_bodies_begin, ANSWERS, nothing},
+    {"level_bodies_shrink", ra(0x8008152Cu), physics::level_bodies_shrink, NO_ANSWER, nothing},
+    {"body_of_mesh", ra(0x800815E8u), physics::body_of_mesh, ANSWERS, scenery_and_mesh},
+    {"body_make_single", ra(0x80081BE0u), physics::body_make_single, NO_ANSWER, thing_with_body},
+    {"bodies_follow", ra(0x80081BE8u), physics::bodies_follow, NO_ANSWER, thing_with_body},
+    {"bodies_follow_turned", ra(0x80081CDCu), physics::bodies_follow_turned, NO_ANSWER, thing_with_body},
+    {"ball_and_ball", ra(0x8007CC2Cu), physics::ball_and_ball, ANSWERS, two_balls},
+    {"ball_and_pillar", ra(0x8007F7BCu), physics::ball_and_pillar, ANSWERS, ball_and_pillar},
+    {"ball_and_box", ra(0x8007FA10u), physics::ball_and_box, ANSWERS, ball_and_box},
+    {"ball_and_line", ra(0x8007D0C8u), physics::ball_and_line, ANSWERS, ball_and_line},
+    {"pillar_and_pillar", ra(0x8007CCD0u), physics::pillar_and_pillar, ANSWERS, two_pillars},
+    {"pillar_and_box", ra(0x8007DFC0u), physics::pillar_and_box, ANSWERS, pillar_and_box},
+    {"pillar_and_line", ra(0x8007FCB8u), physics::pillar_and_line, ANSWERS, pillar_and_line},
+    {"line_and_box", ra(0x8007D318u), physics::line_and_box, ANSWERS, box_and_line},
+    {"box_and_box", ra(0x8007E664u), physics::box_and_box, ANSWERS, two_boxes},
+    {"line_meets_body", ra(0x80080DE0u), physics::line_meets_body, ANSWERS, body_and_two_places},
+    {"sector_of_place", ra(0x8006C3B8u), physics::sector_of_place, ANSWERS, any_place},
+    {"sector_nearest", ra(0x8006C434u), physics::sector_nearest, ANSWERS, any_place},
+    {"crate_at_place", ra(0x8006C4C8u), physics::crate_at_place, ANSWERS, place_near_crate},
+    {"item_at_place", ra(0x8006C708u), physics::item_at_place, ANSWERS, place_near_item},
+    {"sector_list_around", ra(0x8006C948u), physics::sector_list_around, ANSWERS, sector_and_list},
+    {"sector_ahead", ra(0x8006DF48u), physics::sector_ahead, NO_ANSWER, place_and_way},
+    {"sector_list_within", ra(0x8006E5E8u), physics::sector_list_within, ANSWERS, place_and_reach},
+    {"scenery_around", ra(0x8006E73Cu), physics::scenery_around, ANSWERS, sector_with_scenery},
+    {"sector_add_line", ra(0x8006E974u), physics::sector_add_line, NO_ANSWER, sector_and_line},
+    {"sector_add", ra(0x8006E9D4u), physics::sector_add, NO_ANSWER, sector_kind_and_thing},
+    {"sector_remove", ra(0x8006EA2Cu), physics::sector_remove, NO_ANSWER, its_sector_and_thing},
+    {"sector_count", ra(0x8006EC58u), physics::sector_count, ANSWERS, sector_and_kind},
+    {"nearest_in_sector", ra(0x8006F38Cu), physics::nearest_in_sector, ANSWERS, sector_kinds_and_place},
+    {"nearest_scenery_in_sector", ra(0x8006F454u), physics::nearest_scenery_in_sector, ANSWERS, sector_scenery_and_place},
+    {"thing_change_sector", ra(0x80075994u), physics::thing_change_sector, NO_ANSWER, moved_thing},
+    {"thing_change_to_nearest_sector", ra(0x80075A48u), physics::thing_change_to_nearest_sector, NO_ANSWER, moved_thing},
     // the last: with it a map larger than the game's stops being one until the next is loaded (map_size_reset). On such a map
     // only one step can be tried
-    {"sectors_begin", ra(0x8006C32Cu), NO_ANSWER, nothing},
+    {"sectors_begin", ra(0x8006C32Cu), physics::sectors_begin, NO_ANSWER, nothing},
 });
 
 }  // namespace

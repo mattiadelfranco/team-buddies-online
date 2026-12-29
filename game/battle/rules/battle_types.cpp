@@ -1,5 +1,5 @@
-// battle_types.cpp - the types of battle: for each a card that says what sets it apart. The game asks its cards
-// (recomp/battle_types.inc) where it used to compare the type's number, so one more type is one more card.
+// battle_types.cpp - the types of battle: for each a card that says what sets it apart. The rules ask it
+// where the game compared the type's number, so one more type is one more card.
 #include "game/battle/memory/game_records.h"
 #include "shared/tbmap.h"
 

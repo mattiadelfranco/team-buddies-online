@@ -410,6 +410,6 @@ void sounds::load() {
 
 void sounds::unload() { forget_loaded_sounds(); }
 
-// ---- still called by their addresses (recomp/sound_steps.inc)
+// ---- as the game called them, with their arguments in the registers (game/tests)
 void sounds_load(CPU*) { sounds::load(); }           // SYS 8003DA74
 void sounds_unload(CPU*) { sounds::unload(); }       // SYS 8003DB44

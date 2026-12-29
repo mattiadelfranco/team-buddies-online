@@ -1,10 +1,10 @@
-// types_poses.cpp - the rewrite, family OURS_TYPES: what a type of weapon gets once the models and the moves of a battle are
+// types_poses.cpp - what a type of weapon gets once the models and the moves of a battle are
 // loaded: the moves of a Buddy with it in hand, and the colours of its model.
 //
 // A weapon says one of 14 ways to hold it (weapon_type::hold), and each has a file of moves of its own: how a Buddy shoots,
 // holds still and runs with it. Which frames of the file are which move the game's authors wrote in the code.
 //
-// Each routine here stands for one of the game's (recomp/types.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "types.h"
 #include "figures.h"
 #include "models.h"
@@ -121,7 +121,7 @@ void set_weapon_colours() {
         for (const u16 weapon : same.weapons) figures::change_colours_of(model_kind::WEAPON, weapon, same.palette);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/types.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void set_weapon_moves(CPU*) { set_weapon_moves(); }         // GAME 8010341C
 void set_weapon_colours(CPU*) { set_weapon_colours(); }     // GAME 801031C4
 

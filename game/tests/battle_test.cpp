@@ -1,5 +1,7 @@
 // battle_test.cpp - test harness: the cases on which battle_ball.cpp and mode_objects.cpp are compared with the game's
 // own routines (routine_test.h).
+#include "game/battle/match/battle_routines.h"
+#include "game/battle/rules/rule_routines.h"
 #include "ai_test.h"
 #include "routine_test.h"
 #include "game/battle/teams/teams.h"
@@ -75,15 +77,15 @@ void messages(RoutineCase& test) {
     test.set32(ra(0x800C045Cu), clock - (u32)test.pick({0, 1, 89, 90, 91, 500, -1}));
 }
 
-const RoutineTests battle_tests(OURS_BATTLE, {
-    {"battle_ball_step", ra(0x800EAA9Cu), NO_ANSWER, ball_step},
-    {"battle_ball_in_goal", ra(0x800ECD10u), NO_ANSWER, ball_in_goal},
-    {"message_begin", ra(0x800A71DCu), NO_ANSWER, messages},
-    {"message_step", ra(0x800B0E0Cu), NO_ANSWER, messages},
+const RoutineTests battle_tests("battle", {
+    {"battle_ball_step", ra(0x800EAA9Cu), battle_ball_step, NO_ANSWER, ball_step},
+    {"battle_ball_in_goal", ra(0x800ECD10u), battle_ball_in_goal, NO_ANSWER, ball_in_goal},
+    {"message_begin", ra(0x800A71DCu), message_begin, NO_ANSWER, messages},
+    {"message_step", ra(0x800B0E0Cu), message_step, NO_ANSWER, messages},
 });
 
-const RoutineTests rule_tests(OURS_RULES, {
-    {"mode_turn_objects", ra(0x800EF848u), NO_ANSWER, rule_with_objects},
+const RoutineTests rule_tests("rules", {
+    {"mode_turn_objects", ra(0x800EF848u), mode_turn_objects, NO_ANSWER, rule_with_objects},
 });
 
 }  // namespace

@@ -1,4 +1,4 @@
-// species_superbuddy.cpp - the rewrite, family OURS_SPECIES: the superbuddy, which rises out of its crates, flies up instead
+// species_superbuddy.cpp - the superbuddy, which rises out of its crates, flies up instead
 // of jumping and holds what it carries in one hand.
 #include "species.h"
 #include "game/battle/camera/view_camera.h"
@@ -124,7 +124,7 @@ void die_with_weapon(CPU* c, u32 one) {
     unit_die(c, one);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void superbuddy_step(CPU* c) { superbuddy_step(c, c->r[4]); }              // ENG 80066498
 void die_with_weapon(CPU* c) { die_with_weapon(c, c->r[4]); }              // ENG 80066518, 80066FE4
 u32 superbuddy_arrive(CPU* c) { return superbuddy_arrive(c, c->r[4]); }    // ENG 80066578

@@ -1,6 +1,7 @@
 // special_crates_test.cpp - test harness: the cases on which the routines of special_crates.cpp are compared with the
 // game's own (routine_test.h). They need a battle with such a crate, Bomb Ball or the fourth mission, and are skipped
 // without one.
+#include "game/battle/crates/crate_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
@@ -109,22 +110,22 @@ void a_ball_in_play(RoutineCase& test) {
     if (test.chance(30)) test.set16(setup::battle_type.at(MATCH_SETUP), setup::BOMB_BALL);
 }
 
-const RoutineTests tests(OURS_RULES, {
-    {"special_crate_record", ra(0x800EA678u), ANSWERS, a_ball},
-    {"special_crate_begin", ra(0x800EA6ACu), ANSWERS, a_free_place},
-    {"special_crate_end", ra(0x800EA7A0u), NO_ANSWER, a_ball_and_whether_all},
-    {"special_crates_begin", ra(0x800EA830u), NO_ANSWER, nothing},
-    {"special_crates_wait", ra(0x800EA898u), NO_ANSWER, nothing},
-    {"special_crate_first", ra(0x800EA8A8u), ANSWERS, nothing},
-    {"special_crate_take", ra(0x800EA940u), ANSWERS, an_empty_list},
-    {"special_crate_free", ra(0x800EA980u), NO_ANSWER, a_ball},
-    {"special_crate_put", ra(0x800EA9A8u), NO_ANSWER, a_place_and_a_time},
-    {"special_crate_step", ra(0x800EAEA8u), ANSWERS, a_ball_in_play},
-    {"special_crate_time", ra(0x800EB270u), ANSWERS, nothing},
-    {"special_crate_team", ra(0x800EB2ACu), ANSWERS, a_ball},
-    {"special_crate_throw", ra(0x800EB2B8u), NO_ANSWER, a_ball_to_throw},
-    {"special_crate_set_holder", ra(0x800EB2E4u), NO_ANSWER, a_ball_and_a_holder},
-    {"special_crate_tell_minds", ra(0x800EB754u), NO_ANSWER, a_ball},
+const RoutineTests tests("rules", {
+    {"special_crate_record", ra(0x800EA678u), special_crate_record, ANSWERS, a_ball},
+    {"special_crate_begin", ra(0x800EA6ACu), special_crate_begin, ANSWERS, a_free_place},
+    {"special_crate_end", ra(0x800EA7A0u), special_crate_end, NO_ANSWER, a_ball_and_whether_all},
+    {"special_crates_begin", ra(0x800EA830u), special_crates_begin, NO_ANSWER, nothing},
+    {"special_crates_wait", ra(0x800EA898u), special_crates_wait, NO_ANSWER, nothing},
+    {"special_crate_first", ra(0x800EA8A8u), special_crate_first, ANSWERS, nothing},
+    {"special_crate_take", ra(0x800EA940u), special_crate_take, ANSWERS, an_empty_list},
+    {"special_crate_free", ra(0x800EA980u), special_crate_free, NO_ANSWER, a_ball},
+    {"special_crate_put", ra(0x800EA9A8u), special_crate_put, NO_ANSWER, a_place_and_a_time},
+    {"special_crate_step", ra(0x800EAEA8u), special_crate_step, ANSWERS, a_ball_in_play},
+    {"special_crate_time", ra(0x800EB270u), special_crate_time, ANSWERS, nothing},
+    {"special_crate_team", ra(0x800EB2ACu), special_crate_team, ANSWERS, a_ball},
+    {"special_crate_throw", ra(0x800EB2B8u), special_crate_throw, NO_ANSWER, a_ball_to_throw},
+    {"special_crate_set_holder", ra(0x800EB2E4u), special_crate_set_holder, NO_ANSWER, a_ball_and_a_holder},
+    {"special_crate_tell_minds", ra(0x800EB754u), special_crate_tell_minds, NO_ANSWER, a_ball},
 });
 
 }

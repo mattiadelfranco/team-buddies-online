@@ -1,4 +1,4 @@
-// unit_arrive.cpp - the rewrite's units family: a unit's way into the battle. Most are simply there. The first one of a
+// unit_arrive.cpp - a unit's way into the battle. Most are simply there. The first one of a
 // player's team may greet (unit_type::GREETS): it hops down onto the ground and dances, and its player steers it only then.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/physics/bodies.h"
@@ -158,5 +158,5 @@ bool unit_arrive(CPU* c, u32 buddy) {
     return all_the_way ? greet(c, buddy) : 1;
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 unit_arrive(CPU* c) { return unit_arrive(c, c->r[4]); }   // ENG 800636AC

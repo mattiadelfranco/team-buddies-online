@@ -1,7 +1,7 @@
-// weapons_fire.cpp - the rewrite, family OURS_WEAPONS: a weapon shoots. The shots it makes, each on its way (a shot's own
+// weapons_fire.cpp - a weapon shoots. The shots it makes, each on its way (a shot's own
 // life is another family, shots_*.cpp), the ammunition they take, the push backwards and the sound.
 //
-// Each routine here stands for one of the game's (recomp/weapons.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/buddies/units.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/lists.h"
@@ -204,7 +204,7 @@ bool fire(CPU* c, u32 the_weapon) {
     return true;
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/weapons.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 may_fire(CPU* c) { return may_fire(c, c->r[4]); }  // GAME 80105A04
 u32 fire(CPU* c) { return fire(c, c->r[4]); }          // GAME 80104C8C
 
