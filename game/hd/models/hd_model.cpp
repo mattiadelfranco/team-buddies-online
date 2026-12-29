@@ -39,7 +39,7 @@ Rgb deep(Rgb c, float k = 1) { auto f = [k](float v) { v /= 255; return 255 * k 
 
 // ---------------------------------------------------------------- one model as it was drawn
 struct Seen {
-    bool pole = false, near_ = false; int team = -1; int arm = -1; // hd_arms.cpp's
+    bool pole = false; int team = -1; int arm = -1; // hd_arms.cpp's
     int age = 0, drawn = 0; // where on the screen its view is, 0: not yet
     u32 lo = 0, hi = 0;
     u16 clut = 0, page = 0; int u = 0, v = 0;
@@ -47,9 +47,6 @@ struct Seen {
     float ox = 0, oy = 0, h = 0, wide = 1;
 };
 std::vector<Seen> s_built, s_sent;
-bool hd_model_disc(const Seen& s) { return s.arm >= 0 && hd_arm_when(s.arm) == HdArm::FIRST; }
-struct Limb { u32 lo, hi; double at[3]; int age; bool water = false, bowl = false; };
-std::vector<Limb> s_limbs; // every part of every model, for what stands around an island's hole
 Seen s_open;
 bool s_on;
 
@@ -137,15 +134,6 @@ static int team_of_base(u32 object) {
     return colour < 9 ? (int)colour : -1;
 }
 
-// The hills in the middle of the story map's islands: 256 high from the bottom of the hole they stand in, 16 sides
-static bool hill_of(u32 hash) {
-    static const u32 HILL[] = {0x12F3EC19, 0xC7AEB0BF, 0xEAC3C5EB, 0x3B2DF894, 0xA0B00B3C, 0xFF986A3A, 0xDA7D46B6, 0x68626BB2};
-    return std::find(std::begin(HILL), std::end(HILL), hash) != std::end(HILL);
-}
-struct Hill { u32 lo = 0, hi = 0; float at[2][16][2] = {}; int age = 0; double foot[3] = {}; }; // its foot on the screen: below, above; the middle of it
-static std::vector<Hill> s_hills;
-static bool s_hill_open;
-
 // For who makes a model for a vehicle (tools/hd_textured_obj.py): the hash of each of its meshes and the box it lies in
 static void tell_vehicle_part(int number, u32 mesh, u32 hash) {
     static std::set<std::pair<int, u32>> told;
@@ -184,47 +172,22 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 pos, u32 object) {
         const int ports = hd_arm_of(hash, model);
         s.arm = hd_arm_painted(ports, model, object, hash, -1);
     }
-    s.near_ = hash == 0xC26660ABu;
     s.pole = hash == 0x6F32AFB5u; // a base's flag
     if (s.arm >= 0 && hd_arm_world(s.arm)) s.team = team_of_base(object);
-    if (s_limbs.size() < 4096) s_limbs.push_back({pos, pos, {s.at[0], s.at[1], s.at[2]}, 0, hash == 0x6B7365CEu || hash == 0x3B5C3A05u || hash == 0xDF3DC8B5u, hash == 0x5618E8C5u});
-    s_hill_open = hill_of(hash);
-    if (s_hill_open) {
-        Hill h;
-        h.lo = pos;
-        const double foot = hash == 0x12F3EC19u ? -256 : 0;
-        for (int high = 0; high < 2; high++) for (int k = 0; k < 16; k++) {
-            const double a = 0.39269908 * k, p[3] = {foot + 256 * high, 767.5 * std::cos(a), 767.5 * std::sin(a)};
-            double c[3];
-            for (int r = 0; r < 3; r++) c[r] = s.m[r][0] * p[0] + s.m[r][1] * p[1] + s.m[r][2] * p[2] + s.at[r];
-            h.at[high][k][0] = c[2] > 0 ? (float)(s.ox + c[0] * s.h * s.wide / c[2]) : 1e6f;
-            h.at[high][k][1] = c[2] > 0 ? (float)(s.oy + c[1] * s.h / c[2]) : 1e6f;
-        }
-        for (int r = 0; r < 3; r++) h.foot[r] = s.m[r][0] * foot + s.at[r];
-        s_hills.push_back(h);
-    }
     if (s.arm < 0) return;
     s_open = s;
     s_on = true;
 }
 
 void hd_model_close(u32 pos) {
-    if (!s_limbs.empty() && s_limbs.back().hi == s_limbs.back().lo && pos > s_limbs.back().lo) s_limbs.back().hi = pos;
-    if (s_hill_open) { s_hills.back().hi = pos; s_hill_open = false; }
     if (!s_on) return;
     s_on = false;
     s_open.hi = pos;
     if (pos > s_open.lo && s_built.size() < 2048) s_built.push_back(s_open);
 }
 
-void hd_model_spot(u32 lo, u32 hi) {
-    for (auto l = s_limbs.rbegin(); l != s_limbs.rend() && !l->age; ++l) if (l->lo < hi && l->hi > lo) return;
-    if (s_limbs.size() < 4096) s_limbs.push_back({lo, hi, {gte_fine_tr(0), gte_fine_tr(1), gte_fine_tr(2)}, 0});
-}
-
 void hd_model_forget(u32 lo, u32 hi) { // the packets there are written over
     s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](const Seen& s) { return s.lo >= lo && s.lo < hi; }), s_built.end());
-    s_limbs.erase(std::remove_if(s_limbs.begin(), s_limbs.end(), [&](const Limb& l) { return l.lo >= lo && l.lo < hi; }), s_limbs.end());
 }
 void hd_model_list() { // a list goes out: which of the models noted are in it is asked packet by packet
     s_sent.clear();
@@ -241,52 +204,6 @@ int hd_model_of(u32 addr) {
     s->age = 100;
     return (int)(s - s_sent.begin());
 }
-bool hd_model_near(int which) { const Seen& s = s_sent[(size_t)which]; return hd_model_disc(s) && s.near_; }
-bool hd_model_hill(u32 addr, bool& sunk) {
-    sunk = false;
-    for (Hill& h : s_hills) {
-        if (addr < h.lo || addr >= h.hi) continue;
-        h.age = 100;
-        u32 at = 0x80000000u | (addr + 4);
-        while (mem_read32(at) >> 24 >= 0xE1) at += 4; // its settings come first
-        const u32 cmd = mem_read32(at) >> 24, per = 1 + (cmd >> 4 & 1) + (cmd >> 2 & 1);
-        int low = 0, on = 0;
-        for (u32 k = 0; k < 4 && (cmd & 0xE8) == 0x28; k++) {
-            const u32 xy = mem_read32(at + 4 + k * per * 4);
-            const float x = (float)((s32)(xy << 21) >> 21), y = (float)((s32)(xy << 5) >> 21);
-            for (int high = 0; high < 2; high++) if (std::any_of(std::begin(h.at[high]), std::end(h.at[high]), [&](const float (&p)[2]) { return std::fabs(p[0] - x) < 2 && std::fabs(p[1] - y) < 2; })) { on++; low += !high; break; }
-        }
-        sunk = on == 4 && low == 2;
-        return true;
-    }
-    return false;
-}
-int hd_model_hill_face(int which, u32 addr) {
-    const Seen& s = s_sent[(size_t)which];
-    u32 at = 0x80000000u | (addr + 4);
-    while (mem_read32(at) >> 24 >= 0xE1) at += 4;
-    const u32 cmd = mem_read32(at) >> 24, tex = cmd >> 2 & 1, per = 1 + (cmd >> 4 & 1) + tex, n = cmd & 8 ? 4 : 3;
-    if ((cmd & 0xE0) != 0x20) return HILL_KEPT;
-    if (tex) {
-        int b[4] = {255, 255, 0, 0};
-        for (u32 k = 0; k < n; k++) { const u32 t = mem_read32(at + 8 + k * per * 4); const int u = ((int)(t & 255) - s.u) & 255, v = ((int)(t >> 8 & 255) - s.v) & 255; /* one dune's face ends past the page and shows a crate in the game */ b[0] = std::min(b[0], u); b[1] = std::min(b[1], v); b[2] = std::max(b[2], u); b[3] = std::max(b[3], v); }
-        if (!hd_hill_own(s.arm, b[0], b[1], b[2], b[3])) return hd_hill_low(s.arm) ? HILL_UNDER : HILL_KEPT;
-    }
-    const int m = hd_hill_mounds(s.arm, [&](int corners, const std::array<std::array<float, 3>, 4>& p) {
-        if (corners != (int)n) return false;
-        for (int j = 0; j < corners; j++) {
-            double c[3];
-            for (int r = 0; r < 3; r++) c[r] = s.m[r][0] * p[(size_t)j][0] + s.m[r][1] * p[(size_t)j][1] + s.m[r][2] * p[(size_t)j][2] + s.at[r];
-            if (c[2] <= 0) return false;
-            const double x = s.ox + c[0] * s.h * s.wide / c[2], y = s.oy + c[1] * s.h / c[2];
-            bool found = false;
-            for (u32 k = 0; k < n && !found; k++) { const u32 xy = mem_read32(at + 4 + k * per * 4); found = std::fabs((float)((s32)(xy << 21) >> 21) - x) < 2 && std::fabs((float)((s32)(xy << 5) >> 21) - y) < 2; }
-            if (!found) return false;
-        }
-        return true;
-    });
-    return m < 0 ? HILL_GROUND : HILL_RAISED + m;
-}
 // Where the camera is, by the axes of what it sees; false: it sees that squeezed flat, and there is no such place
 bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3]) {
     const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
@@ -300,62 +217,10 @@ bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3])
     }
     return true;
 }
-namespace { bool eye_of(const Seen& s, double (&eye)[3]); }
-bool hd_model_hill_far(int which, int mound) {
-    const Seen& s = s_sent[(size_t)which];
-    double eye[3], sum[3] = {};
-    if (!eye_of(s, eye)) return false;
-    hd_hill_mounds(s.arm, [&](int, const std::array<std::array<float, 3>, 4>& p) { for (int k = 0; k < 3; k++) sum[k] += p[0][(size_t)k]; return false; }, mound);
-    return sum[1] * eye[1] + sum[2] * eye[2] < 0;
-}
-bool hd_model_hill_part(u32 addr) {
-    if (s_hills.empty()) return false;
-    for (const Seen& s : s_sent) if (s.arm >= 0 && hd_arm_when(s.arm) == HdArm::FIRST && s.near_) return hd_model_stands((int)(&s - &s_sent[0]), addr) == 1;
-    return false;
-}
-bool hd_model_bowl(u32 addr) {
-    for (const Limb& l : s_limbs) if (addr >= l.lo && addr < l.hi) return l.bowl;
-    return false;
-}
-bool hd_model_water(u32 addr) { // what lies in a hill's ponds
-    for (const Limb& l : s_limbs) if (addr >= l.lo && addr < l.hi) return l.water;
-    return false;
-}
-static void on_island(const Seen& s, const double (&at)[3], double (&p)[3]) { // a place of the camera's, by the island's own axes
-    p[0] = p[1] = p[2] = 0;
-    for (int r = 0; r < 3; r++) {
-        const double len = s.m[r][0] * s.m[r][0] + s.m[r][1] * s.m[r][1] + s.m[r][2] * s.m[r][2];
-        if (len > 0) for (int c = 0; c < 3; c++) p[c] += s.m[r][c] * (at[r] - s.at[r]) / len;
-    }
-}
-bool hd_model_flies(int which) {
-    for (const Hill& h : s_hills) {
-        if (h.age != 100) continue; // of another list
-        double p[3];
-        on_island(s_sent[(size_t)which], h.foot, p);
-        return std::fabs(p[0]) > 4;
-    }
-    return false;
-}
-int hd_model_stands(int which, u32 addr) {
-    const Seen& s = s_sent[(size_t)which];
-    for (const Limb& l : s_limbs) {
-        if (addr < l.lo || addr >= l.hi) continue;
-        double p[3], eye[3];
-        const double none[3] = {};
-        on_island(s, l.at, p);
-        on_island(s, none, eye);
-        const double far_ = std::hypot(p[1], p[2]);
-        return far_ < 790 ? 1 : far_ < 1700 && p[1] * eye[1] + p[2] * eye[2] > -250 * std::hypot(eye[1], eye[2]) ? 2 : 0;
-    }
-    return 0;
-}
 void hd_model_sent() {
-    s_hills.erase(std::remove_if(s_hills.begin(), s_hills.end(), [](Hill& h) { return ++h.age > 2; }), s_hills.end());
     std::unordered_map<u32, bool> gone;
     for (const Seen& s : s_sent) if (s.age == 100) gone[s.lo] = true;
     s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](Seen& s) { return gone.count(s.lo) || ++s.age > 2; }), s_built.end());
-    s_limbs.erase(std::remove_if(s_limbs.begin(), s_limbs.end(), [&](Limb& l) { return l.lo == l.hi || hd_src_packet(l.lo).obj || ++l.age > 2; }), s_limbs.end());
 }
 
 namespace {
@@ -406,12 +271,6 @@ void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out) {
     }
     // the rings of a flag's pole: the palette has their colour in its tenth place, and a yellow no team's is
     if (s.pole) cloth = band = colour_in(palette_at(s.clut), 9);
-    if (hd_model_disc(s)) { // the story map's eight, a palette each: the icing, and the patches on it
-        static const Rgb OF[8][2] = {{{240, 188, 74}, {214, 152, 48}}, {{98, 184, 74}, {60, 146, 62}}, {{244, 248, 253}, {204, 220, 238}}, {{66, 160, 88}, {36, 122, 72}},
-                                     {{132, 200, 74}, {82, 162, 58}}, {{178, 206, 70}, {138, 170, 46}}, {{92, 204, 130}, {48, 166, 102}}, {{236, 224, 190}, {206, 188, 148}}};
-        const Rgb* c = OF[std::clamp((s.clut >> 6) - (0x54BE >> 6), 0, 7)];
-        cloth = c[0]; band = c[1];
-    }
     const Rgb* two[2] = {&cloth, &band};
     for (int i = 0; i < 2; i++) { v.team[i][0] = two[i]->r; v.team[i][1] = two[i]->g; v.team[i][2] = two[i]->b; }
     if (!eye_of(s, v.eye)) return;
@@ -620,9 +479,7 @@ void paint_base(Canvas g, Rgb cloth, Rgb band) {
 enum Sheet { NO_SHEET, ROLL, HULL, GUN, LAMPS, FLIER, STEALTH, MECH, DOZER, GOLF, LEAF, SIGN, PALM, FIR, BLOSSOM, BLOSSOM_LONG, WILLOW, SKULL, HOUSE_1, HOUSE_2, HOUSE_3, HOUSE_8, CHURCH, POST_OFFICE, FARMHOUSE, SNOWMAN, TRUNK, FUNGUS, WINDMILL, TROUGH, DOGHOUSE, BUS_STOP, BENCH, PARK_BIN, BIN_OVER, TENT, SPADE, HANGAR, MECH_HALL, GINGER_HOUSE, POLE, SCIENTIST, BUS, BIPLANE, GOAL, OBELISK, SPHINX, ANKH, PAGODA, HUT, LANTERN, PLAQUE, TOTEM, MARBLE, STONE_BUDDY, PHOENIX, REACTOR, NUCLEAR, BEACON, BEACON_2, CAGE, ROBOT_EYES, ROBOT_LEFT, ROBOT_RIGHT, ROBOT_VENTS, CONSOLE, BASE, TOWER_TOP, TOWER_ROOF, TOWER_WALL, TOWER_DOOR, SAND_FORT, SNOW_FORT, GRASS_FORT, PAGODA_FORT, STATION,
              A_DOG, A_DOG_TEAM, A_DOG_TARGET, A_LION, A_PIG, A_PIG_TEAM, A_CAT, A_WOLF, A_RAM, A_SHEEP, A_SHEEP_TEAM, A_CAMEL, A_BULL, A_HORSE,
              A_LIZARD, A_SEAL, A_ELEPHANT, A_BEAR, A_MONKEY, A_PENGUIN, A_PENGUIN_TEAM, A_PUFFIN, A_HOOLEY, A_BARREL, A_GENERAL, A_GHOST, A_BADDIE,
-             /* hd_gear.h */ G_BOMBER, G_MISSILE, G_SPRING_BOOT, G_SLIPPER_EYE, G_HEAVY_BOOT, LANTERN_OUT, BRIDGE, DUMMY, ONE_TEXEL,
-             /* hd_park.h */ PARK_MEDAL, PARK_ROCKS = PARK_MEDAL + 7, PARK_COBBLES, PARK_DUNE, PARK_ICE, PARK_POST, PARK_PIG, PARK_PENGUIN, PARK_BEAR, PARK_SOLDIER, PARK_LEAF_DROP, PARK_PETALS, PARK_PIPES, PARK_BUBBLES, PARK_THATCH, PARK_TOPIARY, PARK_WHEEL,
-             PARK_CLOTH, PARK_IGLOO, PARK_NEON, PARK_STAND, PARK_ROCKET = PARK_STAND + 4, PARK_LEAVES };
+             /* hd_gear.h */ G_BOMBER, G_MISSILE, G_SPRING_BOOT, G_SLIPPER_EYE, G_HEAVY_BOOT, LANTERN_OUT, BRIDGE, DUMMY, ONE_TEXEL};
 struct Paints { Rgb hull, panel; }; // panel: the second colour
 const Rgb K_STEEL = {118, 124, 138}, K_STEEL_LIGHT = {178, 184, 198}, K_RUBBER = {54, 55, 62}, K_CREAM = {238, 236, 228};
 void arrow_down(Canvas g, float x, float y) { // its tip at x, y
@@ -743,17 +600,6 @@ void paint_sign(Canvas g) { // a white board, what it points to on it (a crate),
 #include "game/hd/ground/hd_sheets.h"
 #include "hd_animals.h"
 #include "hd_gear.h"
-#include "game/hd/ground/hd_park.h"
-const std::pair<u32, int> PARK[] = {
-    {0x9C61B8A1u, PARK_MEDAL}, {0xB1227886u, PARK_MEDAL + 1}, {0xEB50B1A9u, PARK_MEDAL + 2},
-    {0xB3EA3E09u, PARK_MEDAL + 3}, {0xD359D010u, PARK_MEDAL + 4}, {0x3022FF17u, PARK_MEDAL + 5}, {0x75F11345u, PARK_MEDAL + 6},
-    {0xA53E9928u, PARK_ROCKS}, {0xE4A56171u, PARK_ROCKS}, {0x6777E76Fu, PARK_COBBLES}, {0x4CD0B50Cu, PARK_DUNE},
-    {0x5011D4A3u, PARK_ICE}, {0x90369BA9u, PARK_POST}, {0x0FACBBCDu, PARK_PIG}, {0xE3E04DCDu, PARK_PENGUIN},
-    {0x15DC670Eu, PARK_BEAR}, {0xF5D7919Eu, PARK_SOLDIER}, {0x9174E00Bu, PARK_LEAF_DROP}, {0x7E5E5F81u, PARK_PETALS},
-    {0x74F238DDu, PARK_PIPES}, {0x11927259u, PARK_BUBBLES}, {0xEA1E6DA1u, PARK_BUBBLES}, {0xF46DDEDBu, PARK_THATCH},
-    {0x6834BD0Du, PARK_TOPIARY}, {0x7AF779C3u, PARK_WHEEL}, {0xA5EDF364u, PARK_CLOTH}, {0x6A7F1832u, PARK_IGLOO},
-    {0xDEF3E335u, PARK_NEON}, {0xE6208F23u, PARK_STAND}, {0x0F5C2D13u, PARK_ROCKET}, {0x423A38C7u, PARK_LEAVES},
-};
 // Things that have a quarter of a picture to themselves: the other three hold whatever else the level loaded, so they are known by
 // that quarter alone. Each is painted where its own quarter was when it was drawn (home), then moved to where the level has it.
 struct QuarterThing { u32 hash; Sheet sheet; int home_u, home_v; };
@@ -796,7 +642,6 @@ Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points o
                                                     {0xD5400023u, A_BARREL}, {0x92E3C30Eu, A_GENERAL}, {0xD119D482u, A_GHOST}, {0xE85AE115u, A_BADDIE},
                                                     {0x89D51607u, G_MISSILE}, {0x7B3C0A03u, G_BOMBER}};
     for (const auto& k : SCENERY) if (k.first == h) return k.second;
-    if (hd_src_park_now()) for (const auto& k : PARK) if (k.first == h) return (Sheet)k.second;
     return h == 0xFFA45EA9u ? ROLL : h == 0x684F947Eu ? HULL : h == 0x46BDD059u ? GUN : h == 0xD2527A9Cu ? LAMPS : NO_SHEET;
 }
 
@@ -830,7 +675,6 @@ std::unordered_set<int> s_one_colour; // pictures of one colour
 std::unordered_set<int> s_widens; // of the things on the maps but the trees and houses
 std::unordered_map<int, std::array<int, 2>> s_gaps; // those with nothing between their shapes: in which rows
 std::unordered_set<int> s_half; // four sheets in one
-std::unordered_set<int> s_ribbons; // the medals', whose corners hd_picture_across puts right
 std::unordered_set<int> s_scenery; // all that scenery_picture and robot_picture made
 // The great robot's four sheets make one picture, the towers' too, and some of their faces go across them.
 int robot_picture(Seen& s, int at, bool tower) { // at: where they are in the page
@@ -851,73 +695,6 @@ int robot_picture(Seen& s, int at, bool tower) { // at: where they are in the pa
     }
     return n;
 }
-// The same for the story map: four sheets side by side that some of its models' faces go across (the islands, the rocket's stand, the igloo, bushes)
-bool park_wide(Sheet s) { return (s >= PARK_STAND && s < PARK_ROCKET) || s == PARK_IGLOO || s == PARK_TOPIARY; }
-void park_paint(ParkSheets& q, int sheet, int part) {
-    if (sheet >= PARK_STAND && sheet < PARK_ROCKET) { static const int KIND[4] = {0, 2, 3, 1}; q.stand(KIND[part]); }
-    else if (sheet == PARK_IGLOO) { if (part < 2) q.igloo(part == 1); else q.igloo_door(); }
-    else if (sheet == PARK_TOPIARY) { if (part < 2) q.topiary(); }
-    else if (sheet >= PARK_MEDAL && sheet < PARK_ROCKS) q.medal(sheet - PARK_MEDAL);
-    else if (sheet == PARK_ROCKS) q.rocks();
-    else if (sheet == PARK_COBBLES) q.cobbles();
-    else if (sheet == PARK_DUNE) q.dune();
-    else if (sheet == PARK_ICE) q.ice_hills();
-    else if (sheet == PARK_POST) q.post();
-    else if (sheet == PARK_PIG) q.pig();
-    else if (sheet == PARK_PENGUIN) q.penguin();
-    else if (sheet == PARK_BEAR) q.bear();
-    else if (sheet == PARK_SOLDIER) q.soldier();
-    else if (sheet == PARK_LEAF_DROP) q.leaf_drop();
-    else if (sheet == PARK_PETALS) q.petals();
-    else if (sheet == PARK_PIPES) q.pipes();
-    else if (sheet == PARK_BUBBLES) q.bubbles();
-    else if (sheet == PARK_THATCH) q.thatch();
-    else if (sheet == PARK_WHEEL) q.wheel();
-    else if (sheet == PARK_CLOTH) q.cloth();
-    else if (sheet == PARK_NEON) q.neon_box();
-    else if (sheet == PARK_ROCKET) q.rocket();
-    else if (sheet == PARK_LEAVES) q.leaves();
-}
-int park_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
-    const u16* palette = gpu_vram() + (s.clut >> 6 & 511) * 1024 + (s.clut & 63) * 16;
-    u32 key = 2166136261u;
-    for (int k = 0; k < 16; k++) key = (key ^ palette[k]) * 16777619u;
-    const bool wide = park_wide(sheet), bright = (sheet >= PARK_MEDAL && sheet < PARK_ROCKS) || sheet == PARK_NEON;
-    const int w = u1 - u0, h = v1 - v0;
-    const bool stripes = bright && sheet != PARK_NEON && (u1 & 63) < 10 && (v1 & 63) < 10 && w > 1; // a medal's ribbon: its corners are at 0, 2, 4, 7 and 9 of ten texels, whole ones, where the model has them at a sixth, a half...
-    const bool metal = bright && sheet != PARK_NEON && !stripes && ((u0 & 63) > 9 || (v0 & 63) > 9);
-    const bool plain = !wide && !stripes && (!w || !h || (w <= 8 && h <= 8));
-    s.u = wide ? u0 & 128 : u0 & 192; s.v = wide ? v0 & 128 : v0 & 192;
-    const float glow = bright ? 1 : 0.94f;
-    const Rgb one = plain && metal ? (sheet == PARK_MEDAL ? Rgb{185, 191, 199} : Rgb{242, 185, 15}) : plain ? by(texel(s, (u0 & 63) + w / 2, (v0 & 63) + h / 2), glow) : Rgb{};
-    const size_t had = s_pictures.size();
-    const int n = plain ? number(392, 0, {std::round(one.r), std::round(one.g), std::round(one.b)}, {}) : number(400 + sheet, stripes, {(float)(key & 0xFFFF), (float)(key >> 16), 0}, {});
-    if (n < 0 || s_pictures.size() == had) return n;
-    s_scenery.insert(n);
-    auto paint = [&](Picture& to, int part) { ParkSheets q(Sheets{{to, 0, 0}, [&](float x, float y) { return by(texel(s, (int)x, (int)y), glow); }, K_INK}); park_paint(q, sheet, part); };
-    if (plain) { Canvas{s_pictures.back(), 0, 0}.rect(-1, -1, 66, 66, one); s_one_colour.insert(n); }
-    else if (stripes) { // five of them, as wide as the picture
-        s_ribbons.insert(n);
-        for (int k = 0; k < 5; k++) Canvas{s_pictures.back(), 0, 0}.rect(12.8f * (float)k, -1, 12.82f, 66, texel(s, 1 + 2 * k, 5));
-    }
-    else if (wide) {
-        s_half.insert(n);
-        const int u = s.u, v = s.v;
-        for (int k = 0; k < 4; k++) {
-            s.u = u + (k & 1) * 64; s.v = v + (k >> 1) * 64;
-            Picture part;
-            paint(part, k);
-            for (auto& figure : part.all) { for (Dot& d : figure) { d.p.x = (std::clamp(d.p.x, 0.f, 64.f) + (float)(k & 1) * 64) / 2; d.p.y = (std::clamp(d.p.y, 0.f, 64.f) + (float)(k >> 1) * 64) / 2; } s_pictures[(size_t)n].all.push_back(figure); }
-        }
-    } else paint(s_pictures.back(), 0);
-    if (!plain && (sheet == PARK_TOPIARY || sheet == PARK_LEAVES)) s_gaps[n] = {0, 63};
-    if (!bright) for (auto& figure : s_pictures[(size_t)n].all) for (Dot& d : figure) {
-        u8 c[3] = {(u8)std::clamp(d.c.r, 0.f, 255.f), (u8)std::clamp(d.c.g, 0.f, 255.f), (u8)std::clamp(d.c.b, 0.f, 255.f)};
-        hd_env_tone(c[0], c[1], c[2], 0.5f);
-        d.c = {(float)c[0], (float)c[1], (float)c[2]};
-    }
-    return n;
-}
 int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     const int x0 = u0 & 63, y0 = v0 & 63, x1 = u1 & 63, y1 = v1 & 63, w = x1 - x0, h = y1 - y0;
     if (sheet == LANTERN && x1 <= 31 && y0 >= 32) sheet = HUT; // side by side in one picture
@@ -935,7 +712,7 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     u32 key = 2166136261u;
     bool flash = true; // hit: all white for a moment
     for (int k = 0; k < 16; k++) { key = (key ^ palette[k]) * 16777619u; if (k & 1) flash = flash && (palette[k] & 0x6318) == 0x6318; }
-    const bool own = hd_ground_virtual() && !hd_src_park_now(), gear = sheet >= G_BOMBER && sheet <= G_HEAVY_BOOT, fine = gear || sheet == DUMMY || (sheet >= A_DOG && sheet <= A_BADDIE), plain = !w || !h || (w <= (fine ? 2 : 8) && h <= (fine ? 2 : 8) && !(sheet == BIPLANE && x0 >= 32 && y1 <= 32)) || (sheet == SKULL && h <= 2);
+    const bool own = hd_ground_virtual(), gear = sheet >= G_BOMBER && sheet <= G_HEAVY_BOOT, fine = gear || sheet == DUMMY || (sheet >= A_DOG && sheet <= A_BADDIE), plain = !w || !h || (w <= (fine ? 2 : 8) && h <= (fine ? 2 : 8) && !(sheet == BIPLANE && x0 >= 32 && y1 <= 32)) || (sheet == SKULL && h <= 2);
     const bool end = sheet == BENCH && x0 == 62;
     const float glow = sheet == FIR || sheet == SNOWMAN || flash ? 1 : sheet == TRUNK ? 0.46f : 0.88f; // the game's light on them is never full; snow stays white
     const Rgb one = plain ? by(texel(s, (x0 + x1) / 2 - moved_u, (y0 + y1) / 2 - moved_v), glow) : Rgb{};
@@ -1056,15 +833,6 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
 
 bool hd_picture_plain(int n) { return s_one_colour.count(n) != 0; }
 bool hd_picture_widens(int n) { return s_widens.count(n) != 0; }
-// Where in the picture a polygon's corners lie, across. A ribbon's are at a sixth, a third, a half of the model but in whole texels of
-// ten in the picture: the middle at 4 in some models and at 5 in others, and near ones the game cuts at the middle of their sides, in whole texels again.
-void hd_picture_across(int n, int count, int* u, const int* v) {
-    if (!s_ribbons.count(n)) return;
-    static const u8 HIGH[10] = {0, 5, 16, 21, 32, 37, 47, 47, 58, 63}, LOW[10] = {0, 5, 11, 21, 32, 32, 42, 53, 58, 63};
-    bool cut = false; // the middle at 4, so 5 is between it and the next corner
-    for (int k = 0; k < count; k++) cut |= u[k] == 8 || (u[k] == 4 && v[k] >= 7);
-    for (int k = 0; k < count; k++) u[k] = v[k] < 7 ? HIGH[std::min(u[k], 9)] : u[k] == 5 && cut ? 42 : LOW[std::min(u[k], 9)];
-}
 bool hd_picture_scenery(int n) { return s_scenery.count(n) != 0; }
 bool hd_picture_half(int n) { return s_half.count(n) != 0; }
 bool hd_picture_open(int n, int v) { const auto g = s_gaps.find(n); return g != s_gaps.end() && (v & 63) >= g->second[0] && (v & 63) <= g->second[1]; }
@@ -1076,13 +844,6 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, 
     auto is = [](Rgb c, int r, int g, int b) { return std::fabs(c.r - r) + std::fabs(c.g - g) + std::fabs(c.b - b) < 24; };
     int n = -1;
     const size_t had = s_pictures.size();
-    if (!pad && hd_src_park_now() && (page >> 7 & 3) == 0) {
-        if (clut == 0x59FE && (page & 15) == 13) { s.page = (u16)(page - 1); u0 = u1 = 64 + 30; v0 = v1 = 192 + 40; } // a face of the moon's dust that the game takes from another page: one colour of it
-        if (!((u0 ^ u1) & 128) && !((v0 ^ v1) & 128))
-            if (const Sheet wide = sheet_of(s, u0 & 128, v0 & 128); park_wide(wide) && !(wide == PARK_TOPIARY && (v1 & 64)) && !(wide == PARK_IGLOO && (u1 & v1 & 64))) return park_picture(s, wide, u0, v0, u1, v1);
-        if ((u0 ^ u1) < 64 && (v0 ^ v1) < 64)
-            if (const Sheet one = sheet_of(s, u0 & 192, v0 & 192); one >= PARK_MEDAL) return park_picture(s, one, u0, v0, u1, v1);
-    }
     if (pad) {
         if (u1 - u0 != 63 || v1 - v0 != 63) return -1;
         bool lit = false;
@@ -1231,7 +992,7 @@ const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]) {
 }
 
 float hd_picture_light(const HdVertex (&q)[3], int game) {
-    if (!s_world || hd_src_park_now() || q[0].w <= 0 || q[1].w <= 0 || q[2].w <= 0) return 0.62f + 0.41f * smooth(0.f, 0.75f, ((float)game / 128 - 0.35f) / 0.65f);
+    if (!s_world || q[0].w <= 0 || q[1].w <= 0 || q[2].w <= 0) return 0.62f + 0.41f * smooth(0.f, 0.75f, ((float)game / 128 - 0.35f) / 0.65f);
     const V3 a = seen_at(q[0]);
     V3 n = unit(cross(seen_at(q[1]) - a, seen_at(q[2]) - a));
     if (dot(n, a) > 0) n = n * -1; // it is seen, so it is turned here

@@ -206,7 +206,6 @@ struct GpuDrawState {
     s16 hd_under = -1;     // ... the square of the ground under a pad's picture, the vertices' r = their corners of it
     s16 hd_tile = -1;      // the HD trial (hd_world.h): a square of the ground, its vertices' u = their corners of it
     s16 hd_obj = 0;        // the model it is part of, 0 none
-    u32 hd_line = 0x0E0D0D; // the colour of the line around it, 0 none (in-between frames)
     HdDeep hd_deep = DEEP_OFF;
     int hd_thing = 0;      // what is part of one thing, drawn one after the other, lies as it was drawn, whatever the distances: its number
     float hd_net = 0;      // how far the moving light on the ground's liquids is (hd_net.cpp)
@@ -250,7 +249,7 @@ struct Renderer {
     virtual void hd_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_back_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_veil(bool begin, const GpuDrawState& st) {} // what is drawn between the two calls is seen through, as one: half of it, half of what was there
-    virtual void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st, u32 bgr = 0x0E0D0D) {}
+    virtual void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st) {}
     virtual bool wide2d() const { return false; } // draws GpuDrawState::w2k (widescreen 2D)
     // frame interpolation (interp.cpp): redraw a recorded frame into a separate target and show that.
     // VRAM coordinates as usual; nothing here touches emulated VRAM.
@@ -296,7 +295,6 @@ std::vector<u8> cd_read_file(const char* name);
 // CD-DA / XA output at 44.1 kHz, stereo: as the console has it, and as it is heard (menu_music.h's songs in it), which can pass 16 bits
 void cd_get_audio(s16* out, s32* heard, int frames);
 void cd_file_asked(u32 number);   // the game is about to get this file of the disc's (disc_files.h)
-void cd_story_map();   // the story's level selection is being drawn
 
 // ------------------------------------------------------------------ spu
 void spu_init();

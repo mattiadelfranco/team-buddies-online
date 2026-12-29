@@ -69,7 +69,6 @@ void put_drawing(PaintedFace& painted_face, const MeshFace& face, const Look& lo
         across[i] = (u8)(look.picture_x + face.picture[i].x) % texels;
         down[i] = (u8)(look.picture_y + face.picture[i].y) % texels;
     }
-    if (!is_double) hd_picture_across(drawing, (int)face.corner_count, across, down);
     const float size = HD_PICTURE_TEXEL / (is_double ? 2 : 1);
     // Of one colour all over: a point of it is enough. Some faces lay a single texel along a whole roof, and a painting so wide and
     // thin would be seen so small that the colours beside it on the sheet came through
