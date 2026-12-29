@@ -88,11 +88,6 @@ struct DisplayInfo {       // the part of what the renderer draws in that is on 
     bool enabled;
 };
 DisplayInfo gpu_display();
-extern bool g_gpu_widescreen_hack;
-extern int g_gpu_widescreen_q16;
-void widen_view_planes();             // gte.cpp: a wide picture shows more to the left and to the right, so the view's side planes lean out
-// PGXP (rec.h, gte.cpp): what a number that the GTE worked with lost when it was made whole. Nothing emulated reads it
-double pgxp_word(u32 addr); // the whole number kept at addr with what it lost on the way there, when that is known
 int render_scale(); // the hardware renderer's multiple: resolution_scale, or what "screen" picks for the window
 
 // ------------------------------------------------------------------ renderer backend
@@ -407,7 +402,7 @@ bool netplay_ghosts();    // a match whose session ended goes on, or is being lo
 bool netplay_player_gone(int slot); // that player left the online session or lost the connection: its pad stays neutral
 // online: one full-screen view per machine (online_view.cpp)
 extern bool g_view_filter;       // this match runs with all views full screen: the other players' are left out
-void view_match_step();          // rt_call: the match loop is about to run its next step
+void view_match_step();          // the match loop (match_turn.cpp) is about to run its next step
 void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
 void picture_for_rules(CPU* c);  // view_blocks.cpp: in place of the picture of a step, only what the rules need of it
 bool bench_is_beside_effect(u32 where);   // two bytes of RAM (an offset) that the game fills by chance and nothing reads

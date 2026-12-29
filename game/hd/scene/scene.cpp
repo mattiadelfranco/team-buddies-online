@@ -6,6 +6,7 @@
 #include "game/battle/physics/physics.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/camera/view_frame.h"
+#include "game/battle/camera/wide_picture.h"
 #include <algorithm>
 #include <initializer_list>
 
@@ -155,21 +156,22 @@ void add_things(std::vector<Thing>& things, const Viewer& viewer, const Blocks& 
 } // namespace
 
 // The matrix that what is drawn is turned by, and the picture's middle and distance as view_ours::make_ready() gives them
-// to the console's geometry unit; put together as that unit does (gte.cpp, rtp), before anything is rounded
-SceneCamera camera_of(u32 part_of_screen) {
+// for the rules; put together as they do (view_ours::Picture), before anything is rounded
+SceneCamera camera_of(u32 part_of_screen, u32 its_camera) {
     constexpr double ONE = view_ours::ONE;
     constexpr u32 AXES = 3, MOVE = 3;
+    const u32 eye = its_camera + camera::POSITION;
     double turn[AXES][AXES + 1];
     for (u32 row = 0; row < AXES; row++) {
         for (u32 column = 0; column < AXES; column++)
             turn[row][column] = matrix::turn(view_ours::WORLD_TO_PICTURE, row * AXES + column) / ONE;
-        turn[row][MOVE] = pgxp_word(matrix::move.at(view_ours::WORLD_TO_PICTURE, row));
+        turn[row][MOVE] = -(turn[row][0] * position::x(eye) + turn[row][1] * position::y(eye) + turn[row][2] * position::z(eye));
     }
     SceneCamera camera;
     camera.middle[0] = view_picture::wide(part_of_screen) / 2;
     camera.middle[1] = view_picture::high(part_of_screen) / 2;
     camera.reach = (u16)view_picture::distance(part_of_screen);
-    if (g_gpu_widescreen_hack) camera.wide = g_gpu_widescreen_q16 / 65536.0;
+    camera.wide = wide_picture::narrowed(1.0);
     for (u32 column = 0; column <= AXES; column++) {
         camera.m[0][column] = (turn[0][column] * camera.reach * camera.wide + turn[2][column] * camera.middle[0]) / ONE;
         camera.m[1][column] = (turn[1][column] * camera.reach + turn[2][column] * camera.middle[1]) / ONE;
@@ -180,7 +182,7 @@ SceneCamera camera_of(u32 part_of_screen) {
 
 Scene of_view(u32 part_of_screen, u32 view) {
     Scene scene;
-    scene.camera = camera_of(part_of_screen);
+    scene.camera = camera_of(part_of_screen, view::camera(view));
     scene.view = view;
     scene.unit = view::unit(view);
     const Blocks blocks = view_ours::blocks_seen(view_ours::AS_ITS_GROUND);
