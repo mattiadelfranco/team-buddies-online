@@ -25,7 +25,7 @@ class NewSounds(unittest.TestCase):
         self.addCleanup(self.room.cleanup)
         root = Path(self.room.name)
         self.game, self.given, self.new, self.out = root / "game", root / "given", root / "new", root / "out"
-        self.table = tool.read_table()
+        self.table = {name: (where, places) for name, where, places in tool.effects(None)}
         lines = ["TBDATA 7"]
         for at, (name, (_, places)) in enumerate(self.table.items()):
             data = tool.wav_bytes(tool.Sound([at + 1, -at - 1] * 500, RATE, 10 if "motore" in name else None))
@@ -35,7 +35,7 @@ class NewSounds(unittest.TestCase):
                 path.write_bytes(data)
                 lines.append(f"{tool.fnv(data):016x} {len(data)} {tool.file_of(place)}")
         (self.game / "files.txt").write_text("\n".join(lines) + "\n")
-        quiet(tool.give, self.game, self.given)
+        quiet(tool.give, self.game, self.given, "effetti")
         self.new.mkdir()
 
     def put(self, name, sound):
@@ -72,6 +72,20 @@ class NewSounds(unittest.TestCase):
         self.assertFalse(good)
         for text in ("dura 2.00 s", "NOME SCONOSCIUTO  nobody", "non è un file WAV"):
             self.assertIn(text, told)
+
+    def test_voices_go_on_in_the_next_file(self):
+        first = tool.LANGUAGES[0]
+        listed = bytearray(2 * tool.SPEAKERS + tool.SPEAKERS * tool.VOICES)
+        listed[2 * tool.SPEAKERS + tool.FIRST_PEOPLE * tool.VOICES] = 3       # the first people has three phrases of voice 0
+        (self.game / "entries").mkdir()
+        for language in tool.LANGUAGES:
+            silent = listed if language is first else bytes(len(listed))
+            (self.game / f"entries/{language.list_file:04}.bin").write_bytes(silent)
+        for place in ("23/0", "23/1", "24/0"):
+            path = self.game / tool.file_of(place)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"")
+        self.assertEqual([places for _, _, places in tool.voices(self.game)], [["23/0"], ["23/1"], ["24/0"]])
 
 
 if __name__ == "__main__":
