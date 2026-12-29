@@ -1,8 +1,6 @@
 // platform_common.cpp - the part of the platform layer that is the same on Windows and Linux (platform_common.h):
 // logging, screenshots, the picture's aspect, frame pacing, input and the hotkeys.
 #include "platform_common.h"
-#include "game/tests/hd_left.h"
-#include "game/tests/scene_check.h"
 #include "game/online/snapshot.h"
 #include "game/battle/match/loading_progress.h"
 #include "shared/files.h"
@@ -71,6 +69,10 @@ void log_once(const char* key, const char* fmt, ...) {
 bool hidden_run() {
     static const bool h = getenv("TB_HIDDEN") != nullptr;
     return h;
+}
+bool undrawn_run() {
+    static const bool undrawn = getenv("TB_RENDERER") && !strcmp(getenv("TB_RENDERER"), "software");
+    return undrawn;
 }
 
 void fatal(const char* fmt, ...) {
@@ -589,8 +591,6 @@ void platform_quit_if_requested() {
     settings_save(g_ini_path);
     gamepad_shutdown(); // stops rumble
     ours_report();
-    hd_left_report();
-    scene_check_report();
     plog("quit\n");
     plat_exit(0);
 }
@@ -866,11 +866,9 @@ void hotkey(int f, bool shift) {
         plog("anti-aliasing %s\n", k_aa_names[g_settings.anti_aliasing]);
         break;
     case 7:
-        g_settings.texture_filter = (settings_tex_filter(g_settings) + 1) % TEX_COUNT;
-        if (settings_tex_filter(g_settings) != g_settings.texture_filter) g_settings.texture_filter = TEX_NEAREST;
+        g_settings.texture_filter = settings_smooth_textures(g_settings) ? TEX_NEAREST : TEX_BILINEAR;
         plog("texture filtering %s\n", k_tex_filter_names[g_settings.texture_filter]);
         break;
-    case 8: if (!settings_hd(g_settings)) g_settings.true_color = !g_settings.true_color; break;
     case 10: { // original <-> the rate chosen in the ini (60 if none)
         static int last_on = 60;
         if (g_settings.frame_rate != 0) { last_on = g_settings.frame_rate; g_settings.frame_rate = 0; }

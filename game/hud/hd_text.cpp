@@ -156,7 +156,7 @@ static int find(u16 texpage, u16 clut, int u0, int v0, int w, int h) {
 
 void hd_text_apply(GpuDrawState& ds, int u0, int v0, int w, int h) {
     ds.glyph = -1;
-    if (g_settings.renderer != 1 || ds.icon >= 0 || w <= 0 || h <= 0) return;
+    if (!g_renderer->hd() || ds.icon >= 0 || w <= 0 || h <= 0) return;
     if (((ds.texpage >> 7) & 3) != 0 || ds.tex_mask_x || ds.tex_mask_y) return; // 4bpp, no texture window
     if (s_cache_gen != s_vram_gen) { s_cache.clear(); s_cache_gen = s_vram_gen; }
     if (s_cache.size() > 8192) s_cache.clear();

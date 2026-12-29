@@ -31,7 +31,7 @@ extern u64 g_dbg_frames; // sched.cpp: vblanks
 
 namespace {
 
-const u32 DRAW_BUF = ra(0x80042F50u); // hud_source.cpp's
+const u32 DRAW_BUF = ra(0x80042F50u);   // -> the picture being made; its first word: where the next packet goes
 const u32 SCREEN_W = ra(0x80046B2Cu), SCREEN_H = ra(0x80046B2Eu);
 const float SX = 1440 / 640.f, SY = 1080 / 256.f; // units (1080: the picture's height) a pixel of the game's
 
@@ -65,8 +65,7 @@ std::vector<Made> s_made;           // written, their list not sent yet
 std::vector<NumberOver> s_over_things; // of the view that begins next
 std::deque<OfView> s_of_views;      // of the last views that began, those not sent yet
 std::vector<Word> s_next, s_shown;
-int s_at;                           // HD_AT_*: who writes now
-u32 s_view;                         // the view being drawn (s16 x, y, w, h on the screen), 0: the whole screen
+bool s_writing;                     // the game writes over the whole screen of a battle
 int s_lines;                        // calls left of a text drawn in three (chosen in a menu) or in one
 bool s_chosen;
 Made s_text, s_number, s_box; // being written: lo 0, none
@@ -84,7 +83,6 @@ void place(Word& w, u32 view) {
     if (w.at[2] <= 0 || w.at[3] <= 0) w.at[0] = w.at[1] = 0, w.at[2] = w.at[3] = 1;
 }
 
-bool writing() { return s_at != HD_AT_NONE; }
 float fade(u32 rgb) { return std::min(1.f, (float)std::max({rgb & 255, rgb >> 8 & 255, rgb >> 16 & 255}) / 0x7F); }
 
 // the lines of one of the game's texts
@@ -115,7 +113,7 @@ void add_text(std::vector<Word>& to, const HdTextAsked& asked, u32 pad, bool cho
         if (chosen) w.colour = 0xFFD84A;
         // online each machine shows one view whole, and the results' PRESS X TO CONTINUE, on the split line, would lie on that
         // view's words: at the foot of the picture
-        if (!w.buttons.empty() && s_at == HD_AT_SCREEN && online_split_whole() && std::fabs(y - (float)(mem_read16(SCREEN_H) / 2 - 6)) < 1) w.y = PROMPT_FOOT;
+        if (!w.buttons.empty() && s_writing && online_split_whole() && std::fabs(y - (float)(mem_read16(SCREEN_H) / 2 - 6)) < 1) w.y = PROMPT_FOOT;
         place(w, view);
         to.push_back(std::move(w));
     }
@@ -172,14 +170,13 @@ void add_message(std::vector<Word>& to, u32 its_picture) {
 
 } // namespace
 
-void hd_word_place(int at, u32 view) {
-    s_at = at;
-    s_view = at == HD_AT_VIEW ? view : 0;
+static void write_from_here(bool writing) {
+    s_writing = writing;
     s_lines = 0;
     s_text = s_number = s_box = Made{};
 }
-void hd_word_view_end(CPU*) { hd_word_place(s_at == HD_AT_NONE ? HD_AT_NONE : HD_AT_SCREEN, 0); }
-void hd_word_screen_end(CPU*) { hd_word_place(HD_AT_NONE, 0); }
+void hd_word_screen_begins() { write_from_here(true); }
+void hd_word_screen_end(CPU*) { write_from_here(false); }
 
 // SYS 800422A4: a line of a menu; the chosen one is drawn a pixel up, a pixel down and in its place, on the stack whether it is
 void hd_word_line(CPU* c) {
@@ -190,7 +187,7 @@ void hd_word_line(CPU* c) {
 // the dark box of the pause menu, its frame included: the packets from here to hd_word_box_end
 void hd_word_box(int x, int y, int wide, int h) {
     s_box = Made{};
-    if (!writing()) return;
+    if (!s_writing) return;
     Word w;
     w.box = true;
     w.x = (float)x + (float)wide / 2;
@@ -204,11 +201,11 @@ void hd_word_box_end(CPU*) { keep(s_box, prim_pos()); }
 
 void hd_word_text(CPU* c, u32 pad) { // pad: the player's choice of buttons
     s_text = Made{};
-    if (!writing()) return;
+    if (!s_writing) return;
     s_text.lo = prim_pos();
     const bool chosen = s_lines > 0 && s_chosen;
     if (s_lines > 0 && --s_lines > 0) return; // left out, drawn with the last
-    add_text(s_text.words, hd_text_asked(c), pad, chosen, s_view);
+    add_text(s_text.words, hd_text_asked(c), pad, chosen, 0);
 }
 
 void hd_word_text_end(u32 pos) { keep(s_text, pos); }
@@ -216,9 +213,9 @@ void hd_word_text_end(u32 pos) { keep(s_text, pos); }
 // a number: a0 it, its place, on the stack the colour. Those over things of the world are not the game's (hd_words_over_things)
 void hd_word_number(CPU* c) {
     s_number = Made{};
-    if (!writing() || hd_fx_leaves_out()) return;
+    if (!s_writing) return;
     s_number.lo = prim_pos();
-    s_number.words.push_back(number_word((s32)c->r[4], (s16)c->r[5], (s16)c->r[6], mem_read32(c->r[29] + 16), s_view));
+    s_number.words.push_back(number_word((s32)c->r[4], (s16)c->r[5], (s16)c->r[6], mem_read32(c->r[29] + 16), 0));
 }
 
 void hd_word_number_end() { keep(s_number, prim_pos()); }
@@ -248,7 +245,7 @@ void hd_words_view_reaches_screen(int number) {
     s_of_views.erase(of);
 }
 
-// ---------------------------------------------------------------- the lists (hud_source.cpp)
+// ---------------------------------------------------------------- the lists (sched.cpp)
 bool hd_words_packet(u32 addr) {
     for (Made& m : s_made)
         if (addr >= m.lo && addr < m.hi) {

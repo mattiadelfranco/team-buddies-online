@@ -28,6 +28,7 @@ int convert(const std::filesystem::path& cue, const std::filesystem::path& folde
         copy_entries(archive, files);
         convert_sounds(archive, files);
         convert_music(disc, files);
+        convert_program_tables(disc, files);
         files.put_in_place();
         return DONE;
     } catch (const DiscError& error) {

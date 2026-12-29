@@ -734,7 +734,7 @@ float hd_tree_shade(float x, float z) { return tree_shade({x, z}); }
 bool hd_tree_near(int x, int z) { return tree_near(x, z); }
 void hd_trees_anew() {
     s_trees.clear();
-    hd_src_find_trees([](float x, float z, float size) { s_trees.push_back({x, z, size}); });
+    hd_find_trees([](float x, float z, float size) { s_trees.push_back({x, z, size}); });
 }
 
 void hd_ground_glow(float& x, float& z) { const V2 g = glow_from(); x = g.x; z = g.z; }

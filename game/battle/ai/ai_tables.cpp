@@ -4,6 +4,7 @@
 // each and, before the rows, the lists they have (game_records.h, attitude_file and those after it). In memory every record
 // points to its own part of one block with all the lists.
 #include "game/battle/memory/battle_storage.h"
+#include "game/data/mind_numbers.h"
 #include "ai.h"
 
 namespace ai {
@@ -13,8 +14,6 @@ constexpr u32 STATE_TABLES = ra(0x80119968u);           // for each type of mind
 constexpr u32 STATE_COUNTS = ra(0x80119A60u);           // and u16 how many it has
 constexpr u32 SENSES = ra(0x8010E65Cu);                 // -> the senses
 constexpr u32 SENSE_COUNT = ra(0x8010E660u);
-constexpr u32 SENSES_OF_TIME = ra(0x8010E664u);         // u16, the numbers of four that ask how long the battle has lasted
-constexpr u32 SENSES_OF_TIME_COUNT = 4;
 constexpr u32 ORDERS = ra(0x80119ADCu);                 // -> the orders
 constexpr u32 ORDER_COUNT = ra(0x80119AE0u);
 constexpr u32 MATCH_SETUP = ra(0x8004B394u);
@@ -227,22 +226,24 @@ void replace_sense(u32 one, u32 row, u32 round, ListCopy& lists, u32 seconds) {
     fill_parts(one, its_count, lists);
 }
 
+constexpr u32 SENSES_OF_TIME = sizeof MindNumbers::senses_of_time / sizeof(u16);
+
 // The file has a set of four for each level of difficulty
 void replace_senses_of_time(u32 file, u32 which_set) {
     ListCopy lists = {file + percept_file::LISTS, 0};
     u32 row = first_row(file);
-    for (u32 skipped = 0; skipped < which_set * SENSES_OF_TIME_COUNT; skipped++) {
+    for (u32 skipped = 0; skipped < which_set * SENSES_OF_TIME; skipped++) {
         lists.from += bytes_in_file(row);
         row += percept_file::row::SIZE;
     }
 
     u32 bytes = 0;
-    for (u32 i = 0; i < SENSES_OF_TIME_COUNT; i++) bytes += bytes_in_file(row + percept_file::row::SIZE * i);
+    for (u32 i = 0; i < SENSES_OF_TIME; i++) bytes += bytes_in_file(row + percept_file::row::SIZE * i);
     lists.to = battle_storage::take(bytes);
 
     const u32 seconds = seconds_of_battle();
-    for (u32 i = 0; i < SENSES_OF_TIME_COUNT; i++) {
-        const u32 one = mem_read32(SENSES) + sense::SIZE * half_at(SENSES_OF_TIME, i);
+    for (u32 i = 0; i < SENSES_OF_TIME; i++) {
+        const u32 one = mem_read32(SENSES) + sense::SIZE * mind_numbers().senses_of_time[i];
         replace_sense(one, row, i, lists, seconds);
         row += percept_file::row::SIZE;
     }

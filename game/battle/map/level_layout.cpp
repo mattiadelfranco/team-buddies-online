@@ -1,13 +1,19 @@
 // level_layout.cpp - the rewrite's battle family: the row that a battle's map has in the levels' settings (level_row). How
 // strongly things fall there, how warm it is, how often crates and power-ups come, what its hidden crates hold.
-#include "level_parts.h"
+#include "level.h"
+#include "ground_load.h"
+#include "scenery.h"
 #include "game/battle/crates/crate_routines.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
 #include "game/console/custom_level_routines.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/items/timed_powerups.h"
+#include "game/battle/items/toys.h"
 #include <algorithm>
 
+namespace level {
 namespace {
 
 // ---------------------------------------------------------------- where the battle keeps what the row says
@@ -20,19 +26,14 @@ const u32 HIDDEN_TOYS = ra(0x8011A334u);             // -> the toys that the map
 constexpr u32 HIDDEN_TOY_PLACES = 2;
 
 // ---------------------------------------------------------------- how a battle's settings become its map's
-const u32 ROUTINE_READ_TIMERS = ra(0x8008397Cu);     // (how many, -> timer_row for each, -> their toys): timed_powerups.cpp
-const u32 ROUTINE_READ_ZONES = ra(0x8007057Cu);      // (how many, the first one's row, -> zone_row): crate_zone_rows_read, below
-const u32 ROUTINE_READ_HIDDEN_TOYS = ra(0x800713B4u);    // (level_row): level_hidden_toys_read, below
-const u32 ROUTINE_CHOOSE_PLACES = ra(0x800717A0u);   // (): level_places_choose, below
-const u32 ROUTINE_TOY_NUMBERED = ra(0x8007409Cu);    // (toy::row) -> the toy
-const u32 ROUTINE_FILL_SCENERY = ra(0x800935D0u);    // (): what is hidden in the scenery becomes toys of this battle
-const u32 ROUTINE_BEGIN_BACKDROP = ra(0x80097090u);  // (the world): the colours behind the map
+// (how many, the first one's row, -> zone_row): read_crate_zones, below. By its address, for with more teams than the game has the
+// port puts the rows of their zones after the level's before it runs (six_crates, six.cpp), and only does so there
+const u32 ROUTINE_READ_ZONES = ra(0x8007057Cu);
 constexpr u32 WORLD_SHIFT = 2;                       // a world has four maps
 
 // ---------------------------------------------------------------- the light on the map
 const u32 ROUTINE_SET_LIGHT = ra(0x800B1A5Cu);       // (which of three, -> its colour, -> its direction)
 const u32 ROUTINE_USE_LIGHTS = ra(0x800B1AB4u);      // (): the geometry unit works with them from now on
-const u32 ROUTINE_LIGHT_GROUND = ra(0x800A8BE0u);    // (): how bright each corner of the ground is
 const u32 LIGHTS = ra(0x800BE7ACu);                  // namespace lights
 const u32 SUN_DIRECTION = ra(0x800B57D8u), SUN_COLOUR = ra(0x800B57D0u), SHADE = ra(0x800B57E0u);   // three s16 each
 
@@ -40,7 +41,7 @@ void light_the_map(CPU* c) {
     call_game(c, ROUTINE_SET_LIGHT, 0, SUN_DIRECTION, SUN_COLOUR);
     for (u32 i = 0; i < lights::shade.count; i++) lights::shade.set(LIGHTS, i, mem_read16(SHADE + i * 2));
     call_game(c, ROUTINE_USE_LIGHTS);
-    call_game(c, ROUTINE_LIGHT_GROUND);
+    terrain::light_corners();
 }
 
 // ---------------------------------------------------------------- the colours behind the map
@@ -91,7 +92,6 @@ s32 cold_scale(s32 limit) {
 // ---------------------------------------------------------------- the zones where crates fall
 const u32 ZONE_COUNT = ra(0x80117790u);              // u16
 const u32 ZONES = ra(0x80117794u);                   // -> the first zone
-const u32 ROUTINE_DROP = ra(0x800E9E58u);            // (a zone, how many crates, zone::RED or BLUE)
 
 // As long as the settings say nothing more of a zone, its crates come one after the other without an end
 void begin_zones(u32 pause) {
@@ -119,7 +119,7 @@ u32 supply_of(u32 row, u32 colour) {
 
 // The game asks for red crates both times, so a level's first blue ones come down red; they count as red ones too
 void drop_the_first(CPU* c, u32 one, u32 how_many) {
-    call_game(c, ROUTINE_DROP, one, how_many, zone::RED);
+    crates::zone_drop(c, one, how_many, zone::RED);
 }
 
 void read_zone(CPU* c, u32 one, u32 row) {
@@ -136,14 +136,12 @@ void read_zone(CPU* c, u32 one, u32 row) {
 
 }  // namespace
 
-// ENG 800702F4 (the map, the levels' settings): what they say of the map
-void level_lay_out(CPU* c) {
-    zones_levels(c);                                 // a custom level's own settings, in the place of the disc's
-    const u32 map = c->r[4] & 0xFFFF, file = c->r[5];
+void lay_out(CPU* c, u32 map, u32 settings) {
+    const u32 file = zones_levels(map, settings);    // a custom level has its own, in the place of the disc's
     const u32 row = level_settings::row(file, map), timers = level_settings::timers(file);
     const u32 rows = timers + level_row::first_timer(row) * timer_row::SIZE;
     const u32 zone_rows = level_settings::zone_rows(file);
-    call_game(c, ROUTINE_READ_TIMERS, level_row::timer_count(row), rows, level_settings::toys(file) + timer_row::first_toy(rows) * 4);
+    timed_powerups::read_timers(level_row::timer_count(row), rows, level_settings::toys(file) + timer_row::first_toy(rows) * 4);
 
     const s32 limit = level_row::cold_limit(row);
     mem_write32(COLD_LIMIT, (u32)limit);
@@ -157,46 +155,47 @@ void level_lay_out(CPU* c) {
     mem_write32(WORD_112, level_row::word_112(row));
     mem_write32(WORD_108, level_row::word_108(row));
     mem_write8(LEVEL_SONG, (u8)level_row::song(row));
-    call_game(c, ROUTINE_READ_HIDDEN_TOYS, row);
-    call_game(c, ROUTINE_FILL_SCENERY);
-    call_game(c, ROUTINE_CHOOSE_PLACES);
-    call_game(c, ROUTINE_BEGIN_BACKDROP, map >> WORLD_SHIFT);
+    read_hidden_toys(row);
+    scenery_ours::choose_gifts();
+    choose_places();
+    begin_backdrop(map >> WORLD_SHIFT);
 }
 
-// ENG 80097090 (the world): the colours behind the map
-void level_backdrop_begin(CPU* c) {
-    const u32 world = c->r[4];
+void begin_backdrop(u32 world) {
     for (u32 column = 0; column < SIDE; column++)
         for (u32 row = 0; row < SIDE; row++)
             mem_write32(BACKDROP + (row * SIDE + column) * 4, colour_at(world, (s32)column, (s32)row));
 }
 
-// ENG 8007057C (how many zones the settings have for the map, the first one's row, -> all the rows). A battle of five or six
-// teams has more zones, whose rows six_crates (six.cpp) has put after the level's before this runs
-void crate_zone_rows_read(CPU* c) {
-    const u32 rows = c->r[6] + c->r[5] * zone_row::SIZE;
-    const u32 count = std::min<u32>(c->r[4], mem_read16(ZONE_COUNT));
-    for (u32 i = 0; i < count; i++) read_zone(c, mem_read32(ZONES) + i * zone::SIZE, rows + i * zone_row::SIZE);
+void read_crate_zones(CPU* c, u32 count, u32 first, u32 rows) {
+    for (u32 i = 0; i < std::min<u32>(count, mem_read16(ZONE_COUNT)); i++)
+        read_zone(c, mem_read32(ZONES) + i * zone::SIZE, rows + (first + i) * zone_row::SIZE);
 }
 
-// ENG 800713B4 (level_row): the toys that the map itself hides. A map with one of them has it in the first place
-void level_hidden_toys_read(CPU* c) {
-    const u32 row = c->r[4];
+// A map with one of them has it in the first place
+void read_hidden_toys(u32 row) {
     u32 place = HIDDEN_TOYS;
     for (u32 i = 0; i < HIDDEN_TOY_PLACES; i++) {
         const s16 number = level_row::hidden_toys(row, i);
         if (number == level_row::NO_TOY) continue;
-        mem_write32(place, call_game(c, ROUTINE_TOY_NUMBERED, (u16)number));
+        mem_write32(place, toys::numbered((u16)number));
         place += 4;
     }
 }
 
-// ENG 800717A0 (): some of the places the level lists are drawn by lot. Only the first is ever used: the end of the battle
-// is seen from there
-void level_places_choose(CPU* c) {
+void choose_places() {
     const u32 CHOSEN = ra(0x800B5804u);              // u16 each
     constexpr u32 HOW_MANY = 4;
-    const u32 count = level_part::count(part_of_level(c, level_part::PLACES));
+    const u32 count = level_part::count(part_of_level(level_part::PLACES));
     if (!count) return;
     for (u32 i = 0; i < HOW_MANY; i++) mem_write16(CHOSEN + i * 2, (u16)(maths::random_number() % count));
 }
+
+} // namespace level
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
+void level_lay_out(CPU* c) { level::lay_out(c, c->r[4] & 0xFFFF, c->r[5]); }                                // ENG 800702F4
+void level_backdrop_begin(CPU* c) { level::begin_backdrop(c->r[4]); }                                       // ENG 80097090
+void crate_zone_rows_read(CPU* c) { level::read_crate_zones(c, c->r[4], c->r[5], c->r[6]); }                // ENG 8007057C
+void level_hidden_toys_read(CPU* c) { level::read_hidden_toys(c->r[4]); }                                   // ENG 800713B4
+void level_places_choose(CPU*) { level::choose_places(); }                                                  // ENG 800717A0
