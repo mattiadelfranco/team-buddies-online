@@ -74,14 +74,14 @@ private:
 // While there is little left the icon grows and shrinks, slowly at first
 class Warning {
 public:
-    float next(bool little_left, bool paused) {
+    float next(bool little_left) {
         if (!little_left) {
             *this = Warning{};
             return 1;
         }
         constexpr u32 ANGLES = 4096, FASTEST = 563, FASTER = 52, PICTURES = 512;
         if (speed_ < FASTEST) speed_ = pictures_ + FASTER;
-        if (!paused) pictures_ = (pictures_ + 1) % PICTURES;
+        pictures_ = (pictures_ + 1) % PICTURES;
         return swollen((float)(pictures_ * speed_ % ANGLES) * WHOLE_TURN / ANGLES);
     }
     static float swollen(float angle) {
@@ -112,11 +112,6 @@ Motion& motion_of(u32 a_view) {
 
 std::string words(int number) { return number < 0 ? "" : std::to_string(number); }
 
-bool is_paused() {
-    constexpr u32 PAUSED = 2;
-    return mem_read32(ra(0x800C0480u)) == PAUSED;
-}
-
 // ---------------------------------------------------------------- the counters one by one
 HdCounter count_life(u32 one, Motion& motion) {
     constexpr int LITTLE = 20;
@@ -125,7 +120,7 @@ HdCounter count_life(u32 one, Motion& motion) {
     counter.on = true;
     counter.icon = HD_HEART;
     counter.text = words(motion.life.next(left));
-    counter.pulse = motion.little_life.next(left >= 0 && left <= LITTLE, is_paused());
+    counter.pulse = motion.little_life.next(left >= 0 && left <= LITTLE);
     return counter;
 }
 
@@ -136,7 +131,7 @@ HdCounter count_ammunition(u32 one, Motion& motion) {
     counter.on = true;
     counter.icon = HD_SHELL;
     counter.text = words(motion.ammo.next(left));
-    counter.pulse = motion.little_ammo.next(left <= LITTLE, is_paused());
+    counter.pulse = motion.little_ammo.next(left <= LITTLE);
     return counter;
 }
 

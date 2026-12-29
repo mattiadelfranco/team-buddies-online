@@ -1,6 +1,6 @@
     // Where the game compares the number of the battle's type, the type's card is asked instead (game/battle/rules/battle_types.cpp):
     // these read the number, and answer the one the code there looks for when the card has the trait (rule_routines.h)
-    // a mission: its people by name, no score, its own end, pause menu and counters
+    // a mission: its people by name, no score, its own end and counters
     {"ENG", 0x80063E74u, "mem_read16", "type_if_mission"},
     {"ENG", 0x80070BD0u, "mem_read16", "type_if_mission"},
     {"ENG", 0x80073A5Cu, "mem_read16", "type_if_mission"},
@@ -9,9 +9,6 @@
     {"ENG", 0x800A5068u, "mem_read16", "type_if_mission"},
     {"ENG", 0x800A56F4u, "mem_read16", "type_if_mission"},
     {"ENG", 0x800A633Cu, "mem_read16", "type_if_mission"},
-    {"ENG", 0x800AEF44u, "mem_read16", "type_if_mission"},
-    {"ENG", 0x800AF018u, "mem_read16", "type_if_mission"},
-    {"ENG", 0x800AF084u, "mem_read16", "type_if_mission"},
     {"GAME", 0x800F01C4u, "mem_read16", "type_if_mission"},
     {"GAME", 0x800F08E8u, "mem_read16", "type_if_mission"},
     {"GAME", 0x800F11BCu, "mem_read16", "type_if_mission"},

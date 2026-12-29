@@ -1055,10 +1055,11 @@ void six_pad_index() {
 
 // The pads of players 3 to 6 of the test harness (battle_pads.cpp). Without TB_SIX_AUTO nothing is held on them; with it each
 // player walks its own way and presses its own buttons, the same in every run.
+bool six_tests_play() { return g_six && !s_session && !s_mixed; }   // else they have real pads
+
 void six_test_pads(AllPads& rows) {
     static const char* e = getenv("TB_SIX_AUTO");
     static const bool log = getenv("TB_SIX_LOG") != nullptr;
-    if (s_session || s_mixed) return;                // they have real pads
     const bool autop = e && (*e == '1' || *e == '2');
     const u32 n = mem_read32(MATCH_STEP);
     for (int i = e && *e == '2' ? 0 : 2; i < humans(); i++) {

@@ -336,7 +336,7 @@ void any_step_of_view(RoutineCase& test) {
     const u32 followed = any_followed(test, of);
     if (test.skipped()) return;
     any_motors(test, of, followed);
-    test.set32(MATCH_STATE, 1 + test.random(3));   // it goes on, it is paused, it is being left
+    test.set32(MATCH_STATE, test.pick({1u, 3u}));   // it goes on, it is being left
     const bool is_always_followed = camera::mode(camera_of_test()) == camera::LOOKS_AT_FACE;
     if (is_always_followed && !followed) return test.skip();
     if (followed) {
