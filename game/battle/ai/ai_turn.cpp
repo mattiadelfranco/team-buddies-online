@@ -110,11 +110,11 @@ void take_over(const Job& job) {
     const u32 whose_friend = mind::friend_unit(job.of_mind);
     const u32 its_mind = whose_friend + unit::MIND;
     switch (job.order()) {
-    case ITS_ENEMY: return watch(job.c, job.of_mind, mind::enemy, mind::enemy(its_mind));
-    case ITS_CRATE: return watch_crate(job.c, job.of_mind, mind::crate(its_mind));
-    case ITS_ITEM: return watch_item(job.c, job.of_mind, mind::item(its_mind));
-    case ITS_VEHICLE: return watch(job.c, job.of_mind, mind::vehicle, mind::vehicle(its_mind));
-    case ITS_THING_248: return watch(job.c, job.of_mind, mind::thing_248, mind::thing_248(its_mind));
+    case ITS_ENEMY: return watch(job.of_mind, mind::enemy, mind::enemy(its_mind));
+    case ITS_CRATE: return watch_crate(job.of_mind, mind::crate(its_mind));
+    case ITS_ITEM: return watch_item(job.of_mind, mind::item(its_mind));
+    case ITS_VEHICLE: return watch(job.of_mind, mind::vehicle, mind::vehicle(its_mind));
+    case ITS_THING_248: return watch(job.of_mind, mind::thing_248, mind::thing_248(its_mind));
     case WHERE_IT_GOES: return set_point(job.of_mind, whose_friend + unit::BOUND_FOR);
     }
 }
@@ -167,13 +167,13 @@ bool is_hidden(const Job& job) {
 bool hides_elsewhere(const Job& job) {
     const u32 HIDING_PLACE = 0x2000;                // a flag of that scenery
     const u32 ALL_COUNT = 0, FARTHEST = 0;
-    const u32 found = call(job.c, routine::FIND_MARKED, job.buddy + unit::POSITION, HIDING_PLACE, ALL_COUNT, FARTHEST);
+    const u32 found = call_game(job.c, routine::FIND_MARKED, job.buddy + unit::POSITION, HIDING_PLACE, ALL_COUNT, FARTHEST);
     const u32 standing = scenery_left(job.c, HIDING_PLACE);
     if (!found) return false;
     if (is_hidden(job)) {
         const bool is_last = standing < 2;
-        if (is_last) call(job.c, routine::BREAK_SCENERY, found);
-        else call(job.c, routine::SEND_INTO, found, job.buddy);
+        if (is_last) call_game(job.c, routine::BREAK_SCENERY, found);
+        else call_game(job.c, routine::SEND_INTO, found, job.buddy);
     }
     return is_hidden(job);
 }
@@ -226,10 +226,10 @@ bool use_skill(const Job& job) {
         take_target(job.c, job.buddy, job.enemy);
         return true;
     case FLY_TO_POINT:
-        call(job.c, routine::FLY_TO_PLACE, unit::vehicle(job.buddy), job.of_mind + mind::POINT);
+        call_game(job.c, routine::FLY_TO_PLACE, unit::vehicle(job.buddy), job.of_mind + mind::POINT);
         return true;
     case FLY_TO_ENEMY:
-        call(job.c, routine::FLY_TO_THING, unit::vehicle(job.buddy), job.enemy);
+        call_game(job.c, routine::FLY_TO_THING, unit::vehicle(job.buddy), job.enemy);
         return true;
     case HIDE_ELSEWHERE: return true;
     default: return false;
@@ -273,7 +273,7 @@ void ai_take_over_begin(CPU* c) {
     const u32 of_mind = c->r[6];
     const u32 about = c->r[7];
     goal_begin(of_goal, order, of_mind);
-    watch(c, goal::mind(of_goal), mind::friend_unit, about);
+    watch(goal::mind(of_goal), mind::friend_unit, about);
 }
 
 u32 ai_take_over_act(CPU* c) {
