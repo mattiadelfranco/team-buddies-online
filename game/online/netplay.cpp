@@ -289,7 +289,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     library's count of vblanks alone; the way to the first battle has no logos, no films and no menus, so a session's frames begin
 //     earlier and its first battle has one random number less behind it; the disc's table of battles is no longer read (battle_list.cpp
 //     has it), nor its picture for a loading battle, and the game's bar is not drawn over that: a load takes fewer frames
-const u16 PROTO = 127; // 4: the frames of a load take no input (netplay_sync);
+// 128: the teams from the ninth on have colours of their own (shared/team_colours.h), and what their palettes need of the memory;
+//     the frame round a pad's next crate has its team's own colour
+const u16 PROTO = 128; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

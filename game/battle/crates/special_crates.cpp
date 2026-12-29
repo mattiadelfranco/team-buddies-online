@@ -6,6 +6,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
+#include "shared/team_colours.h"
 
 namespace {
 
@@ -182,9 +183,7 @@ Vector end_of_fuse(u32 ball) {
 // The fuse sparks in the colour of the team it counts for, else in yellow
 void show_fuse(CPU* c, u32 ball) {
     constexpr u32 LOOK = 3, SIZE = 160;
-    constexpr u32 COLOUR = 0xFFFFFF;                 // a colour without its fourth byte
     constexpr u32 YELLOW = 0x205070, FADES = 0x101;
-    const u32 TEAM_COLOURS = ra(0x800BCAA8u);        // a word for each colour
     if (!is_lit(ball)) return;
     const StackRoom room(c, position::SIZE);
     const u32 at = room.address();
@@ -192,7 +191,7 @@ void show_fuse(CPU* c, u32 ball) {
     position::half_6.set(at, 0);                     // no one reads it; the game copied along what lay there
     const u32 its_team = special_crate::team(ball);
     if (its_team && setup::has(MATCH_SETUP, battle_trait::BALL)) {
-        const u32 colour = mem_read32(TEAM_COLOURS + team::colour(its_team) * 4) & COLOUR;
+        const u32 colour = team_colours::as_in_game(team_colours::of((int)team::colour(its_team)).plain);
         const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
         const u32 spark = shots::call_game(c, ROUTINE_SHOW_CLOUD, {effect, at, 0, LOOK, SIZE, 3, colour, 0});
         if (!spark) return;

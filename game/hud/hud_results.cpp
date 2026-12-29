@@ -10,6 +10,7 @@
 #include "game/console/picture_packets.h"
 #include "game/recompiled/rec.h"
 #include "game/battle/teams/teams.h"
+#include "shared/team_colours.h"
 #include <algorithm>
 
 namespace {
@@ -17,7 +18,6 @@ namespace {
 const u32 DRAW_BUFFER = ra(0x80042F50u);             // -> the one of the two that is drawn in now,
 const u32 SECOND_BUFFER = ra(0x80049088u);           // and the second of them
 const u32 GAME_TEXTS = ra(0x80046B14u);              // -> the game's words, the address of each
-const u32 TEAM_COLOURS = ra(0x800BCAA8u);            // a word for each colour
 const u32 BATTLE_END = ra(0x800C0468u);              // namespace battle_end
 
 // The words of the table, by their place among the game's
@@ -47,7 +47,7 @@ int column_x(const Columns& columns, int wide, int teams, int number) {
 
 // ---------------------------------------------------------------- the rows
 
-u32 colour_of(u32 number) { return mem_read32(TEAM_COLOURS + 4 * team::colour(team_at(number))) >> 1 & 0x7F7F7F; }
+u32 colour_of(u32 number) { return team_colours::as_in_game(team_colours::of((int)team::colour(team_at(number))).plain) >> 1 & 0x7F7F7F; }
 
 // The points of the only winner flash: white in every other picture
 bool flashes(u32 number) {

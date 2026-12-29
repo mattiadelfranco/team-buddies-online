@@ -44,6 +44,7 @@
 #include "game/platform/platform_common.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/battle/memory/team_table.h"
+#include "shared/team_colours.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -97,23 +98,21 @@ bool more_than_the_game_has(int teams) { return teams > (int)TEAMS_BY_GAME && te
 bool one_player() { return mem_read16(CFG + 2) < 2 && !s_mixed; }
 
 // the teams that are not in the battle's record (test harness: 3 and up; a session: 5 and up) get a colour no other team has:
-// in a session the one session_battle.cpp picked for its player, if it is still free. There are eight; once each has its
-// team, those after it begin with them again
+// in a session the one session_battle.cpp picked for its player, if it is still free
 void colours() {
     u32 used = 0;
     const int own = s_session || s_mixed || s_hill_teams ? 4 : 2;
-    for (int i = 0; i < own; i++) used |= 1u << (team::colour(team_at(i)) & 15);
+    for (int i = 0; i < own; i++) used |= 1u << team::colour(team_at(i));
     for (int i = own; i < teams(); i++) {
         const int picked = i < s_session && i - own < 2 ? g_six_pick[i - own] : -1;
-        int k = six_colour(used, picked, 1);
-        if (k < 0) k = six_colour(used = 0, picked, 1);
+        const int k = free_team_colour(used, picked);
         used |= 1u << k;
         team::colour.set(team_at(i), (u32)k);
     }
     if (s_session) {   // for the tests: the colours in the match against the ones picked
         char s[48];
         int n = 0;
-        for (int i = 0; i < teams() && n < 40; i++) n += snprintf(s + n, sizeof s - n, " %u", team::colour(team_at(i)) & 15);
+        for (int i = 0; i < teams() && n < 40; i++) n += snprintf(s + n, sizeof s - n, " %u", team::colour(team_at(i)));
         plog("six: team colours%s (picked %d, %d)\n", s, g_six_pick[0], g_six_pick[1]);
     }
 }
@@ -340,12 +339,17 @@ u32 chase(int i, u32 n, u32 other) {
 // whether the battle's type has this (battle_trait)
 } // namespace
 
-// The team colours are 0 to 8; TEAM SELECT never gives 3, the grey of a team that is off.
-int six_colour(u32 used, int want, int dir) {
-    int k = want < 0 || want > 8 ? 0 : want;
-    for (int i = 0; i < 9; i++, k = (k + (dir < 0 ? 8 : 1)) % 9)
-        if (k != 3 && !((used >> k) & 1)) return k;
-    return -1;
+static_assert(std::size(team_colours::OF_TEAMS) == MOST_TEAMS, "a colour for each");
+// The first colour from `want` on, in the order that teams get them, that is not among those used; past the last of the disc's
+// come its first ones, and the port's only when all of those are used
+int free_team_colour(u32 used, int want) {
+    using namespace team_colours;
+    const auto is_free = [used](int colour) { return !(used >> colour & 1); };
+    const auto of_port = std::find_if(std::begin(OF_TEAMS), std::end(OF_TEAMS), is_of_port);
+    const auto wanted = std::lower_bound(std::begin(OF_TEAMS), of_port, want);
+    auto found = std::find_if(wanted, of_port, is_free);
+    if (found == of_port) found = std::find_if(std::begin(OF_TEAMS), std::end(OF_TEAMS), is_free);
+    return found == std::end(OF_TEAMS) ? -1 : *found;
 }
 
 // netplay.cpp, at the machine reset that starts an online session (its players) or ends one (0). A session decides

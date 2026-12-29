@@ -833,6 +833,7 @@ REC_API void team_take_pad(CPU* c);
 REC_API void team_set_pad(CPU* c);
 REC_API void team_add_points(CPU* c);
 REC_API u32 team_first();                             // -> the record of the first team (team_table.h)
+REC_API u32 team_colour_in_game(u32 place);           // (where a colour is, or would be, in the game's table) -> it (shared/team_colours.h)
 REC_API u32 team_make(CPU* c);
 REC_API void team_make_all(CPU* c);
 REC_API void team_give_unit(CPU* c);
@@ -2086,7 +2087,7 @@ REC_API void hd_fx_next_crates_end(CPU* c);
 // hd_over.cpp: a mark on the picture begins and ends: the binoculars' corners; the health of the one a medic or a mechanic aims at
 REC_API void hd_over_sight(CPU* c);
 REC_API void hd_over_sight_end(CPU* c);
-REC_API void hd_over_bar(CPU* c, u32 colours);
+REC_API void hd_over_bar(CPU* c);
 REC_API void hd_over_bar_end(CPU* c);
 // a routine that both the HD look and the marks hook has one return hook: the ends of both (hd_source.cpp)
 REC_API void hd_all_view_end(CPU* c);
