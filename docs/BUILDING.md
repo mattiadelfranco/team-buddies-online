@@ -4,8 +4,8 @@ Building needs your own disc image of *Team Buddies* (Europe, SCES-02986): the r
 executables from it, and `converter/` makes `game_data/` of its data, beside the program, which reads only that
 (`runtime` makes it again too, when the disc image is there). Nothing from the game is in this repository.
 
-Stack: C++17, MSVC (Visual Studio 2022 Build Tools, C++ workload + Windows SDK), SDL3, Direct2D/DirectWrite
-(launcher), SDL3 3.4 for controllers and the renderer (`third_party/SDL3`, zlib
+Stack: C++17, MSVC (Visual Studio 2022 Build Tools, C++ workload + Windows SDK), Direct2D/DirectWrite
+(launcher), SDL3 3.4 for controllers, sound and the renderer (`third_party/SDL3`, zlib
 licence; `SDL3.dll` is copied next to the exe).
 
 ```
