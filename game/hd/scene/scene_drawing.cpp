@@ -261,7 +261,7 @@ void Drawing::show_solids(const SceneCamera& camera, bool only_still, float ox, 
 namespace {
 
 // The port's own model as it is seen; false: nothing of it is in the picture
-bool port_model_shown(const Eye& eye, const SceneCamera& camera, const PlacedPortModel& one, HdPacket::Turn half, HdShown& shown) {
+bool port_model_shown(const Eye& eye, const SceneCamera& camera, const PlacedPortModel& one, HdHalf half, HdShown& shown) {
     const HdBodySeen seen = seen_by(eye, camera, one.place);
     double turn[AXES][AXES], at[AXES], from[AXES];
     for (u32 row = 0; row < AXES; row++) {
@@ -305,19 +305,19 @@ HdBuddy part_seen(const Eye& eye, const SceneCamera& camera, const Buddy::Part& 
 // A Buddy's parts and what it has, as hd_order.h takes them. In its order the farthest come first, as in the game's
 class BuddySeen {
 public:
-    struct Thing { std::optional<HdBuddy> part; const PlacedPortModel* model; HdPacket::Turn half; double ahead; };
+    struct Thing { std::optional<HdBuddy> part; const PlacedPortModel* model; HdHalf half; double ahead; };
 
     BuddySeen(const Eye& eye, const SceneCamera& camera, const Buddy& buddy) : camera_(camera) {
         for (const Buddy::Part& part : buddy.parts) {
             const HdBuddy seen = part_seen(eye, camera, part, buddy.body);
-            things_.push_back({seen, nullptr, HdPacket::WHOLE, seen.at[2]});
+            things_.push_back({seen, nullptr, HdHalf::WHOLE, seen.at[2]});
         }
         for (const PlacedPortModel& model : buddy.things) {
             const double ahead = before(eye, model.place).m[2][MOVE];
             const bool goes_around_it = hd_arm_when(model.number) == HdArm::BELT;
-            if (!goes_around_it) { things_.push_back({{}, &model, HdPacket::WHOLE, ahead}); continue; }
-            things_.push_back({{}, &model, HdPacket::FAR_SIDE, ahead});
-            things_.push_back({{}, &model, HdPacket::NEAR_SIDE, ahead});
+            if (!goes_around_it) { things_.push_back({{}, &model, HdHalf::WHOLE, ahead}); continue; }
+            things_.push_back({{}, &model, HdHalf::FAR_SIDE, ahead});
+            things_.push_back({{}, &model, HdHalf::NEAR_SIDE, ahead});
         }
         std::stable_sort(things_.begin(), things_.end(), [](const Thing& one, const Thing& other) { return one.ahead > other.ahead; });
         for (const Thing& thing : things_) in_order_.push_back(to_order(eye, thing));
@@ -368,7 +368,7 @@ void Drawing::show_port_models(float ox, float oy, const GpuDrawState& state) co
     const Eye eye = eye_of(camera_);
     static HdShown shown;                        // kept for its memory only
     for (const PlacedPortModel& one : port_models_) {
-        if (!port_model_shown(eye, camera_, one, HdPacket::WHOLE, shown)) continue;
+        if (!port_model_shown(eye, camera_, one, HdHalf::WHOLE, shown)) continue;
         g_renderer->hd_shown(shown, ox, oy, state);
         if (g_interp_on) interp_rec_shown(shown, ox, oy, state);
     }

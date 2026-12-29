@@ -6,6 +6,7 @@
 #include "game/battle/camera/view_routines.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "bodies.h"
+#include "game/battle/map/level.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/effects/puffs.h"
 #include <algorithm>
@@ -15,8 +16,6 @@ namespace {
 
 enum TunnelKind : u32 { DOOR = 0, HOLE = 1, LIGHTNING = 2, BOLT_FROM_SKY = 3, THROWS = 4, LIFTS = 5, ONE_WAY_DOOR = 64 };
 
-const u32 ROUTINE_MIDDLE = ra(0x800830C4u);          // (a tunnel's end, -> where to write its middle)
-const u32 ROUTINE_MOUTH = ra(0x80082FB8u);           // (a tunnel's end, -> where to write the middle of its mouth)
 const u32 ROUTINE_BOLT = ra(0x80087574u);            // (a small effect, -> from where, -> to where, its width, how it looks, 0)
 const u32 ROUTINE_RING_OF_LIGHT = ra(0x80087474u);   // (a small effect, -> a place, its size, which)
 
@@ -24,7 +23,13 @@ constexpr u32 SOUND_OF_DOOR = 30, SOUND_OF_FLIGHT = 31;
 constexpr s32 SKY = 4096;                            // so high over a place
 
 u32 place_of(u32 one) { return one + thing::POSITION; }
-void put_on_ground(CPU* c, u32 one, s32 lower = 0) { thing::y.set(one, (s16)(ground_height(c, place_of(one)) + lower)); }
+void put_on_ground(u32 one, s32 lower = 0) { thing::y.set(one, (s16)(ground_under(one) + lower)); }
+
+// With the half after it, which no one reads: that is 0 then
+void put_at(u32 one, const Vector& place) {
+    write_vector(place_of(one), place);
+    position::half_6.set(place_of(one), 0);
+}
 
 u32 other_end_of(u32 end) { return mem_read32(ra(0x800BFEE8u)) + tunnel::other_end(end) * tunnel::SIZE; }
 
@@ -35,11 +40,6 @@ public:
     Vector get() const { return vector_at(address()); }
     void set(const Vector& place) { write_vector(address(), place); }
 };
-Vector middle_of(CPU* c, u32 end) {
-    const Place place(c);
-    call_game(c, ROUTINE_MIDDLE, end, place.address());
-    return place.get();
-}
 
 // It goes half of the way there in each step
 s16 half_way(s32 from, s32 to) { return (s16)((from + to) / 2); }
@@ -101,12 +101,12 @@ void appear(CPU* c, u32 one) {
 }
 
 // Anywhere among the zones where crates come down, a little over the ground
-void put_in_a_crate_zone(CPU* c, u32 one) {
+void put_in_a_crate_zone(u32 one) {
     const u32 ZONE_COUNT = ra(0x80119C24u), ZONES = ra(0x80119C28u);
     constexpr s32 OVER_GROUND = 768;
     if (const u32 count = mem_read16(ZONE_COUNT))
         copy_place(place_of(one), mem_read32(ZONES) + random_number() % count * zone::SIZE + zone::POSITION);
-    put_on_ground(c, one, -OVER_GROUND);
+    put_on_ground(one, -OVER_GROUND);
 }
 
 void step_by_powerup(CPU* c, u32 one, u32 step) {
@@ -118,7 +118,7 @@ void step_by_powerup(CPU* c, u32 one, u32 step) {
         clear_flag(unit::state_flags, one, unit::ALL_SHOWN);
         show_grey_puffs(c, one);
     } else if (step == IS_SENT) {
-        put_in_a_crate_zone(c, one);
+        put_in_a_crate_zone(one);
     } else if (step >= APPEARS) {
         appear(c, one);
         powerup_drop(one);                           // the port's own power-ups
@@ -159,7 +159,7 @@ void throw_off(CPU* c, u32 one, const Way& way, s32 length) {
 bool heavy_one_arrives(CPU* c, u32 one, u32 end, const Way& way) {
     constexpr s32 NEAR_SQUARED = 512 * 512;
     constexpr s16 DROPS = 1920, SINKS = -128;
-    const Vector start = middle_of(c, end);
+    const Vector start = level::middle_of_tunnel(end);
     const s32 back_x = (s16)(start.x - thing::x(one)), back_z = (s16)(start.z - thing::z(one));
     const bool is_past = back_x * way.x + back_z * way.z > 0;     // both ends lie on the same side of it
     if (way.length_squared < NEAR_SQUARED && is_past) {
@@ -176,7 +176,7 @@ bool heavy_one_arrives(CPU* c, u32 one, u32 end, const Way& way) {
 // out: false when it has taken its whole step already
 bool step_thrown(CPU* c, u32 one, u32 end) {
     const u32 ROUTINE_UNIT_STEP = ra(0x80056AB4u);   // (a unit)
-    const Vector there = middle_of(c, other_end_of(end));
+    const Vector there = level::middle_of_tunnel(other_end_of(end));
     Way way = {(s16)(there.x - thing::x(one)), (s16)(there.z - thing::z(one)), (s16)((there.y - thing::y(one)) * 2), 0};
     way.length_squared = way.x * way.x + way.z * way.z;
     const s32 length = maths::square_root(way.length_squared);
@@ -200,29 +200,29 @@ void step_lifted(CPU* c, u32 one, u32 end, u32 step) {
     const bool has_lightning = tunnel::kind(end) == LIGHTNING;
     Place start(c);
     if (step <= IS_UP) {
-        start.set(middle_of(c, end));
-        start.set({start.get().x, ground_height(c, start.address()), start.get().z});
+        const Vector middle = level::middle_of_tunnel(end);
+        start.set({middle.x, terrain::height_at(middle.x, middle.z), middle.z});
         draw_near(one, start.get());
-        put_on_ground(c, one, -(s32)(step * UP_A_STEP));
+        put_on_ground(one, -(s32)(step * UP_A_STEP));
         if (has_lightning) {
             call_game(c, ROUTINE_SHOW, SHOW_SPARKS, start.address());
             call_game(c, ROUTINE_SHOW, SHOW_SPARKS, place_of(one));
         }
     } else if (step < IS_OVER) {
-        const Vector from = middle_of(c, end), to = middle_of(c, other_end_of(end));
+        const Vector from = level::middle_of_tunnel(end), to = level::middle_of_tunnel(other_end_of(end));
         const s32 done = (s32)(step - IS_UP), left = (s32)(IS_OVER - step);
         thing::x.set(one, (s16)((from.x * left + to.x * done) >> 4));
         thing::z.set(one, (s16)((from.z * left + to.z * done) >> 4));
     } else if (step == IS_OVER) {
-        call_game(c, ROUTINE_MIDDLE, other_end_of(end), place_of(one));
+        write_vector(place_of(one), level::middle_of_tunnel(other_end_of(end)));
         stand_still(one);
         thing::speed.set(one, 1, DOWN);
-        put_on_ground(c, one, -SKY);
+        put_on_ground(one, -SKY);
     } else {
         const s32 speed = thing::speed(one, 1);
         add_to(thing::y, one, speed >> SPEED_SHIFT);
         thing::speed.set(one, 1, (s16)(speed + GRAVITY));
-        const s32 ground = ground_height(c, place_of(one));
+        const s32 ground = ground_under(one);
         if (thing::y(one) > ground) {
             thing::y.set(one, (s16)ground);
             thing::speed.set(one, 1, 0);
@@ -251,8 +251,8 @@ void step_struck(CPU* c, u32 one, u32 end, u32 step) {
         show_grey_puffs(c, one);
         break;
     case IS_SENT:
-        call_game(c, ROUTINE_MIDDLE, other_end_of(end), place_of(one));
-        put_on_ground(c, one);
+        write_vector(place_of(one), level::middle_of_tunnel(other_end_of(end)));
+        put_on_ground(one);
         break;
     case APPEARS:
         appear(c, one);
@@ -270,7 +270,7 @@ void show_sand(CPU* c, u32 one) {
     constexpr s32 OVER_GROUND = 100;
     Place at(c);
     copy_place(at.address(), place_of(one));
-    at.set({at.get().x, ground_height(c, at.address()) - OVER_GROUND, at.get().z});
+    at.set({at.get().x, ground_under(one) - OVER_GROUND, at.get().z});
     if ((mem_read16(MISSION) & WORLD) != SANDY_WORLD || !view_blocks::holds(place_of(one))) return;
     for (u32 i = 0; i < 2; i++) effects::make_cloud_at(effects::take_effect(c), at.address(), 0, {effects::HOPS, 280, 10, 0x60FFFF, 0});
 }
@@ -282,17 +282,15 @@ void step_through_hole(CPU* c, u32 one, u32 end, u32 step, bool only_sand) {
     if (step < IS_IN || step >= SAND_AGAIN) show_sand(c, one);
     if (only_sand) return;
     if (step < IS_IN) {
-        draw_near(one, middle_of(c, end));
-        put_on_ground(c, one, (s32)(step * step) * SINKS);
+        draw_near(one, level::middle_of_tunnel(end));
+        put_on_ground(one, (s32)(step * step) * SINKS);
     } else if (step == IS_IN) {
         clear_flag(thing::body_flags, one, unit::SHOWN);
-        const Place there(c);
-        call_game(c, ROUTINE_MIDDLE, other_end_of(end), there.address());
-        copy_place(place_of(one), there.address());
-        put_on_ground(c, one, DEEP);
+        put_at(one, level::middle_of_tunnel(other_end_of(end)));
+        put_on_ground(one, DEEP);
     } else if (step >= COMES_OUT) {
         set_flag(thing::body_flags, one, unit::SHOWN);
-        put_on_ground(c, one, DEEP - (s32)(step - COMES_OUT + 1) * RISES);
+        put_on_ground(one, DEEP - (s32)(step - COMES_OUT + 1) * RISES);
         if (step != IS_OUT) return;
         stand_still(one);
         thing::speed.set(one, 1, THROWN_OUT);
@@ -303,14 +301,12 @@ void step_through_hole(CPU* c, u32 one, u32 end, u32 step, bool only_sand) {
 }
 
 // ---------------------------------------------------------------- DOOR: it walks in at one and out at the other
-void step_through_door(CPU* c, u32 one, u32 end, u32 step) {
+void step_through_door(u32 one, u32 end, u32 step) {
     constexpr u32 AT_DOOR = 5, IS_IN = 8, COMES_OUT = 21, IS_OUT = 28;
     const u32 other_end = other_end_of(end);
     const Direction out_here = direction_at(tunnel::mouth(end)), out_there = direction_at(tunnel::mouth(other_end));
     if (step == 1) sounds::play(SOUND_OF_DOOR, place_of(one));
-    const Place mouth(c);
-    call_game(c, ROUTINE_MOUTH, step < IS_IN ? end : other_end, mouth.address());
-    Vector at = vector_at(mouth.address());
+    Vector at = level::mouth_of_tunnel(step < IS_IN ? end : other_end);
     if (step < IS_IN) {
         at.x = (s16)(at.x - (out_here.x * (s32)step >> 6));
         at.z = (s16)(at.z - (out_here.z * (s32)step >> 6));
@@ -338,8 +334,7 @@ void step_through_door(CPU* c, u32 one, u32 end, u32 step) {
         leave_tunnel(one);
         clear_flag(thing::body_flags, one, unit::IN_AIR | unit::JUMPED);
     }
-    write_vector(mouth.address(), at);
-    copy_place(place_of(one), mouth.address());
+    put_at(one, at);
 }
 }  // namespace
 
@@ -350,7 +345,7 @@ void step_in_tunnel(CPU* c, u32 one) {
         step_by_powerup(c, one, step);
     } else {
         switch (tunnel::kind(end)) {
-        case DOOR: step_through_door(c, one, end, step); break;
+        case DOOR: step_through_door(one, end, step); break;
         case HOLE: step_through_hole(c, one, end, step, false); break;
         case LIGHTNING: case LIFTS: step_lifted(c, one, end, step); break;
         case BOLT_FROM_SKY: step_struck(c, one, end, step); break;
@@ -378,7 +373,7 @@ u32 half_square(s32 place, u32 map_half) {
 // On the ground, on foot
 bool can_enter(CPU* c, u32 one) {
     constexpr s32 HARDLY_OVER = 50;
-    if (kind_of_thing(c, one) == KIND_UNIT) return !unit::vehicle(one) && thing::y(one) + HARDLY_OVER >= ground_height(c, place_of(one));
+    if (kind_of_thing(c, one) == KIND_UNIT) return !unit::vehicle(one) && thing::y(one) + HARDLY_OVER >= ground_under(one);
     const u32 flags = thing::body_flags(one);
     return !(flags & (unit::IN_AIR | unit::JUMPED)) || flags & unit::ON_THING;
 }
@@ -391,9 +386,8 @@ bool walks_into(u32 one, u32 door) {
 }  // namespace
 
 bool enter_tunnel(CPU* c, u32 one) {
-    const u32 ROUTINE_TUNNEL_AT = ra(0x80082B88u);   // (x, z in half squares, 0): the end of a tunnel there, 0 none
     if (!can_enter(c, one)) return false;
-    const u32 end = call_game(c, ROUTINE_TUNNEL_AT, half_square(thing::x(one), MAP_HX), half_square(thing::z(one), MAP_HZ), 0);
+    const u32 end = level::tunnel_at(half_square(thing::x(one), MAP_HX), half_square(thing::z(one), MAP_HZ));
     if (!end || kind_of_thing(c, one) != KIND_UNIT) {
         if (!(unit::effect_flags(one) & unit::MAY_GO_IN)) {
             set_flag(unit::effect_flags, one, unit::MAY_GO_IN);
