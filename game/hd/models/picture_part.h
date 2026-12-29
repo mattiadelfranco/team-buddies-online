@@ -20,5 +20,6 @@ std::shared_ptr<HdPicture> cut_out(const PicturePart& which, Dots dots = Dots::A
 // The same one each time, for what is drawn anew in every frame. It is kept as long as the pictures are the battle's
 std::shared_ptr<const HdPicture> kept_cut_out(const PicturePart& which, Dots dots = Dots::ALL);
 bool has_picture_instead(const PicturePart& which);   // the level, or that folder, has one
+bool blends_with_ground(const PicturePart& which);    // it has, and the level says that it blends with the ground beside
 // Of all that decides how it looks: another number for another battle, another picture, another part of it or other colours
 u64 hash_of_picture_part(const PicturePart& which);

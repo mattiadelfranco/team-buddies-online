@@ -42,8 +42,10 @@ using tbmap::png_write;
 
 // main thread, at start: the textures/ folder's pictures (names only; read when first used)
 void init(const std::string& base_dir);
-// the custom level's pictures (its .tbmap's textures/*.png, by hash), or none (empty)
-void set_level(std::vector<std::pair<u64, std::vector<u8>>> pngs);
+// the custom level's pictures (its .tbmap's textures/*.png, by hash), or none (empty); blended: which of them its manifest
+// says are to blend with the ground beside
+void set_level(std::vector<std::pair<u64, std::vector<u8>>> pngs, const std::vector<u64>& blended);
+bool is_blended(u64 hash);
 // anything to look up or dump? (false: the renderer does nothing more than before)
 bool active();
 // bumped whenever the pictures change (a custom level picked or left): the renderer's cells are drawn again

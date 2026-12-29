@@ -157,6 +157,7 @@ struct Map {
     std::vector<u8> song;      // music.mp3: the level's own battle music, in place of the track above; empty none
     std::vector<u8> level;     // the BIND
     std::vector<std::pair<u64, std::vector<u8>>> textures;   // textures/<16 hex digits>.png: texture pictures (texpack.h)
+    std::vector<u64> blended;  // "ground_pictures" with "edges": "soft": those of them that blend with the ground beside (hd_blended_edge.h)
     std::vector<std::pair<std::string, std::vector<u8>>> hd;   // hd/: the level's own HD models and the list of where they stand (hd_scene.h)
     u64 hash = 0;              // FNV-1a of the whole .tbmap file: the same package on every machine
 };
