@@ -4,6 +4,7 @@
 #include "game/battle/memory/game_records.h"
 #include "game/hd/ground/hd_world.h"
 #include "scene_buddies.h"
+#include "scene_face_look.h"
 #include "scene_mesh_look.h"
 #include "scene_model_drawing.h"
 #include "scene_shadow.h"
@@ -41,9 +42,10 @@ Place posed(const HdBuddy& look, const Place& place) {
     return moved;
 }
 
-Tint tint_of(const PlacedPart& part) {
+Tint tint_of(const PlacedPart& part, int port_model) {
     Tint tint;
-    hd_team_of_palette(part.look.picture_palette, tint.cloth, tint.band);
+    tint.is_white = is_of_one_colour(part.look);
+    hd_arm_colours(port_model, part.look.picture_palette, tint.cloth, tint.band);
     return tint;
 }
 
@@ -78,12 +80,12 @@ private:
         constexpr u32 PARTS_OF_A_MODEL = 32;     // at most, so that no two pieces have one number
         const HdBuddy::Part part = look_.unit ? own_part_of(piece) : HdBuddy::NONE;
         if (part == HdBuddy::HIDDEN) return;     // another part's drawing has it in it
-        Dress dress;
-        if (part == HdBuddy::BODY) dress.flash = unit::flashes(buddy_);
+        Dress dress;                             // its body flashes, a Buddy's own or another's such as a ghost's
+        if (piece.of == BuddyPiece::ITS_OWN && piece.number == BODY_BONE) dress.flash = unit::flashes(buddy_);
         const PlacedPart placed = placed_part({buddy_, piece.of * PARTS_OF_A_MODEL + piece.number}, piece.part, piece.place, dress);
         if (part != HdBuddy::NONE) return add_own(part, placed, dress.flash != 0);
         const PortModel model = port_model_of(placed, NO_WEAPON);
-        if (model.number != PortModel::NONE) drawn_.things.push_back({placed.who, placed.place, model.number, tint_of(placed)});
+        if (model.number != PortModel::NONE) drawn_.things.push_back({placed.who, placed.place, model.number, tint_of(placed, model.number)});
         else add_mesh(drawing, placed, {});
     }
 

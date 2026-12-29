@@ -194,6 +194,15 @@ u32 draw_order() {
     return ORDERS_OF_FOUR + 4 * (u32)((s32)drawn % 24);
 }
 
+// A battle with fewer than four pads draws for two teams, and the order says nothing of a third: it keeps the pad of its number.
+// The game read a 0 there, and the third team took the first pad from the one that had drawn it
+u32 number_of_pad(u32 order, u32 team_number) {
+    constexpr u32 ORDERS = 2, BYTES = 4, DRAWN = 2;
+    const bool is_of_two = order - ORDERS_OF_TWO < ORDERS * BYTES;
+    if (!order || (is_of_two && team_number >= DRAWN)) return team_number;
+    return mem_read8(order + team_number);
+}
+
 // six.cpp: with more than four teams none is drawn here, and online every machine draws the same one, or the level's own
 u32 order_of_pads(CPU* c) {
     const u32 S5 = 21, before = c->r[S5];                    // where those routines look for it, and leave it
@@ -319,7 +328,7 @@ void show_colour_of(u32 one, u32 a_team) {
 // ---------------------------------------------------------------- the routines
 
 // ENG 8006F5E4 (): the units the level places, each in its group, and the groups against every team
-bool team_place_level_units(CPU* c) {
+void team_place_level_units(CPU* c) {
     const u32 placed = call_game(c, ROUTINE_LEVEL_PART, LEVEL_UNITS), map = map_number();
     const u32 first_after = FIRST_GROUP + placed_units::groups(placed);
     mem_write32(GROUP_COUNT, first_after);
@@ -338,16 +347,15 @@ bool team_place_level_units(CPU* c) {
     for (u32 i = 0; i < units; i++) place_or_note_unit(c, placed + placed_units::FIRST + i * placed_unit::SIZE);
     if (map_number() == MAP_OF_THREE_TEAMS) end_three_teams(c);
     else if (map_number() == MAP_OF_LONE_TEAM) begin_lone_team(c);
-    return true;
 }
 
 // ENG 80071078 (): every team gets its pad, with the house and the sign beside it in its colour
-bool team_take_pads(CPU* c) {
+void team_take_pads(CPU* c) {
     const u32 order = order_of_pads(c);
     for (u32 i = 0; i < teams_in_battle(); i++) {
         const u32 a_team = team_at(i);
         set_number(a_team, i);
-        const u32 a_pad = pad_at(order ? mem_read8(order + i) : i), colour = team::colour(a_team);
+        const u32 a_pad = pad_at(number_of_pad(order, i)), colour = team::colour(a_team);
         call_game(c, ROUTINE_SET_PAD, a_team, a_pad);
         if (order) show_team_at_base(a_pad, (s16)colour);
         team::ghosts_left.set(a_team, (s16)mem_read16(GHOSTS_OF_BATTLE));
@@ -355,11 +363,10 @@ bool team_take_pads(CPU* c) {
         if (map_number() == MAP_OF_VEHICLE && i != 0) team::colour.set(a_team, COLOUR_OF_OTHERS);
     }
     if (netplay_active()) bases_online_end(c);
-    return true;
 }
 
 // ENG 8007075C (a row of the file of first units: how many teams the level is for, less one): the teams and their units
-bool team_begin_battle(CPU* c) {
+void team_begin_battle(CPU* c) {
     u32 row_number = c->r[4] & BY_THE_CONSOLE;
     if (g_six) six_before_spawn(c);
     const battle_storage::ForAWhile memory;
@@ -385,12 +392,11 @@ bool team_begin_battle(CPU* c) {
     const u32 playing = asked_for < first_run::count(row) ? asked_for : first_run::count(row) & BY_THE_CONSOLE;
     mem_write32(PLAYING_TEAMS, playing);
     for (u32 i = 0; i < playing; i++) begin_team(c, i, slots + (first_run::first(row) + i) * first_run::SIZE, units);
-    return true;
 }
 
 // GAME 800E31FC (a unit, the number of a team or group): it is one of them from now on, and gets what its type has: a
 // round, a weapon, a mind
-bool team_give_unit(CPU* c) {
+void team_give_unit(CPU* c) {
     const u32 one = c->r[4], a_team = team_at(c->r[5] & BY_THE_CONSOLE), numbers = unit::type(one);
     unit::route.set(one, call_game(c, ROUTINE_ROUTE_OF_NUMBER, unit_type::route(numbers)));
     call_game(c, ROUTINE_SET_PAD, a_team, 0);
@@ -398,11 +404,10 @@ bool team_give_unit(CPU* c) {
     call_own(c, one, own_routine::NEW_PICTURE);
     call_game(c, ROUTINE_EQUIP, one);
     begin_mind(one, unit_type::number(numbers));
-    return true;
 }
 
 // ENG 80070970 (a first_unit, the team's number, which of its units this is): the unit is made and stands at its pad
-bool team_add_first_unit(CPU* c) {
+void team_add_first_unit(CPU* c) {
     const u32 row = c->r[4], number = c->r[5] & BY_THE_CONSOLE, which = c->r[6] & BY_THE_CONSOLE, a_team = team_at(number);
     const u32 one = call_game(c, ROUTINE_NEW_BUDDY, type_of_first(row, number));
     join_team(c, a_team, one);
@@ -420,15 +425,14 @@ bool team_add_first_unit(CPU* c) {
         if (first_unit::vehicle(row) != first_unit::NONE) give_vehicle(c, one, first_unit::vehicle(row));
     }
     if (first_unit::has_crate(row)) give_crate(c, one);
-    return true;
 }
 
 // ENG 80079F40 (the team, how many units, 1: its player steers the first of the new ones, 1: a view follows that one):
 // the team gets units until it has so many, two of the usual Buddies first and then one of the other
-bool team_fill(CPU* c) {
+void team_fill(CPU* c) {
     const u32 a_team = c->r[4], wanted = c->r[5];
     bool to_steer = c->r[6] != 0, to_show = c->r[7] != 0;
-    if ((team::alive(a_team) & BY_THE_CONSOLE) >= wanted) return true;
+    if ((team::alive(a_team) & BY_THE_CONSOLE) >= wanted) return;
     Kinds kinds = kinds_of_members(a_team);
     u32 one = 0;
     while (kinds.usual + kinds.other < wanted) {
@@ -450,18 +454,16 @@ bool team_fill(CPU* c) {
         to_show = false;
         if (!goes_unarmed(unit_type::number(unit::type(one)))) give_weapon(c, one, toy::number(toy_of_pile(FIRST_WEAPON)));
     }
-    return true;
 }
 
 // ENG 800712A4 (): a team the level gave neither enemies nor allies is against all the others
-bool team_all_against_all(CPU* c) {
+void team_all_against_all(CPU* c) {
     for (u32 i = 0; i < teams_in_battle(); i++) {
         const u32 a_team = team_at(i);
         if (game_list::used(a_team + team::ENEMY_LIST) || game_list::used(a_team + team::ALLY_LIST)) continue;
         for (u32 other = 0; other < teams_in_battle(); other++)
             if (other != i) add_enemy(c, a_team, team_at(other));
     }
-    return true;
 }
 
 // A level's script counts the groups on from the game's four teams: its number 4 is the first group, or the fifth team where
@@ -473,7 +475,7 @@ static u32 team_of_script(u32 number, bool is_group) {
 
 // ENG 80071C8C (-> where the level's script is read, before a team_order): a team's enemies and allies, and for one that
 // plays its camera, what it builds first and the crates that come down over its pad. The script goes on after them
-bool team_carry_out_order(CPU* c) {
+void team_carry_out_order(CPU* c) {
     const u32 script = c->r[4], order = mem_read32(script) + 4;
     const u32 number = team_order::number(order);
     const s32 angle = team_order::angle(order);
@@ -490,7 +492,7 @@ bool team_carry_out_order(CPU* c) {
     };
     for (s32 i = 0; i < team_order::enemies(order); i++) add_enemy(c, a_team, next_team());
     for (s32 i = 0; i < team_order::allies(order); i++) call_game(c, ROUTINE_ADD_ALLY, a_team, next_team());
-    if (who >= teams_in_battle()) return true;
+    if (who >= teams_in_battle()) return;
     const u32 seen = call_game(c, ROUTINE_MEMBER_IN_VIEW, a_team);
     if (seen && angle != team_order::NO_ANGLE && angle != -team_order::NO_ANGLE)
         camera::angle.set(view::camera(unit::view(seen)), (u32)(angle >> 9) & (camera::VIEWS - 1));
@@ -502,5 +504,4 @@ bool team_carry_out_order(CPU* c) {
         c->r[6] = 0;
         call_game(c, ROUTINE_DROP_RECIPE, team::pad(a_team), recipe);
     }
-    return true;
 }

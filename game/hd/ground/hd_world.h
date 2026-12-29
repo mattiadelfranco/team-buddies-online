@@ -63,7 +63,8 @@ int hd_model_stands(int which, u32 addr); // what that packet is of: 1 over or u
 const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn = HdPacket::WHOLE); // its faces, and a line around it
 
 // hd_arms.cpp: weapons and other things as the port's own drawings (TB_HD_ARMS names their file)
-struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; bool cold; };
+struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; bool cold;
+                   double gone = 0; }; // gone: how far what goes round in it has run, the pads of a track, in the game's units
 bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3]); // where the camera is, by the axes of what it sees; false: none
 HdArm hd_arm_when(int which);
 // GROUND: the hill in the middle of an island (hd_hill.h). WHOLE: with its side, FAR_SIDE: without; BED: what is under its water; MOUND + n: one of those on it
@@ -72,7 +73,7 @@ bool hd_hill_low(int which);                                 // the others lie l
 int hd_hill_mounds(int which, const std::function<bool(int n, const std::array<std::array<float, 3>, 4>& at)>& is, int only = -1); // the mound with such a face; only: of that one
 bool hd_arm_loose(int which);                // a shape of tools/shapes: its faces are in no order
 bool hd_arm_world(int which);                // a base of one world
-void hd_team_of_palette(u16 palette, float (&cloth)[3], float (&band)[3]); // its team's colours, for a thing that has a palette for each (hd_model.cpp)
+void hd_arm_colours(int which, u16 palette, float (&cloth)[3], float (&band)[3]); // what that drawing wears for a thing with this palette: its team's colours, or its own (hd_model.cpp)
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
 int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by);   // that drawing in the colours of the battle's weapon set, or the set's own, or itself.
                                              // `which` -1, a mesh without a drawing (a shot in flight, fired by that weapon or -1): the set's own for it, or -1

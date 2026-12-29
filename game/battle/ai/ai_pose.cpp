@@ -107,6 +107,6 @@ u32 ai_flags_is_possible(CPU* c) { return Job{c, c->r[4]}.enemy != 0; }
 // GAME 800E2B1C
 u32 ai_mark_act(CPU* c) {
     const Job job = {c, c->r[4]};
-    if (!unit::word_884(job.buddy)) show_mark(job);
+    if (!unit::bubble(job.buddy)) show_mark(job);
     return goal_finish_well(c, job.of_goal);
 }

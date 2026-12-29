@@ -126,6 +126,27 @@ void hd_solid_run(const HdShown& s, const HdShown::Run& r, std::vector<HdVertex>
 }
 void hd_solid_all(const HdShown& s, std::vector<HdVertex>& out) { for (const HdShown::Run& r : s.runs) hd_solid_run(s, r, out); }
 
+HdFlash hd_flash_of(u32 light) {
+    const auto channel = [light](u32 shift) { return (u8)std::min((light >> shift & 255) * 255 / 128, 255u); };
+    return {channel(0), channel(8), channel(16)};
+}
+
+void hd_flash_in(HdShown& s, HdFlash colour) {
+    if (colour.is_white()) return;
+    // a thing with a picture is the card's alone (HdSolid::picture): it stays white
+    for (const HdShown::Run& r : s.runs) if (r.solid && r.solid->picture) return;
+    std::vector<HdVertex> all;
+    hd_solid_all(s, all);
+    for (HdVertex& q : all) { q.r = (u8)(q.r * colour.r / 255); q.g = (u8)(q.g * colour.g / 255); q.b = (u8)(q.b * colour.b / 255); }
+    s.runs.clear();
+    s.order.clear();
+    s.v.clear();
+    s.begin(nullptr, 0);
+    s.v = std::move(all);
+    s.end();
+    if (s.rides < 0 && !s.seen.empty()) s.rides = (int)s.seen.size() - 1;
+}
+
 HdBodySeen hd_seen_between(const HdBodySeen& a, const HdBodySeen& b, float t) {
     HdBodySeen o = b;
     auto to = [t](float& v, float p) { v = p + (v - p) * t; };

@@ -62,8 +62,16 @@ void sched_battle_step();  // a step of a battle: with the extended limits the C
 void sched_run();
 
 const u64 CPU_HZ = 33868800;
-// Video timing, set by the game's display mode (GP1(08h) bit 3, gpu.cpp): NTSC 263 lines of 2152 CPU cycles
-// (59.84 Hz, the USA disc), PAL 314 lines of 2168 (49.75 Hz, the European disc).
+// Video timing, set by the game's display mode (GP1(08h) bit 3, gpu.cpp). A console starts with NTSC's, and the game, which is
+// the European one, asks for PAL's.
+struct VideoTiming {
+    u32 cycles_per_line, lines_per_frame;
+    constexpr u64 cycles_per_frame() const { return (u64)cycles_per_line * lines_per_frame; }
+    constexpr u32 frame_us() const { return (u32)((cycles_per_frame() * 1000000 + CPU_HZ / 2) / CPU_HZ); }
+};
+constexpr VideoTiming NTSC_TIMING = {2152, 263};     // 59.84 Hz
+constexpr VideoTiming PAL_TIMING = {2168, 314};      // 49.75 Hz
+constexpr u32 GAME_FRAME_US = PAL_TIMING.frame_us(); // how long a frame of the game lasts, offline and online
 extern u32 g_cycles_per_line, g_lines_per_frame;
 inline u64 cycles_per_frame() { return (u64)g_cycles_per_line * g_lines_per_frame; }
 
@@ -248,6 +256,7 @@ struct Renderer {
     virtual bool interp_ready(const DisplayInfo& d) { return false; } // target available for this display
     virtual bool interp_begin(const DisplayInfo& d) { return false; } // starts from the displayed buffer's pixels
     virtual void hd_square(const VertexF* v, const GpuDrawState& st) {} // a triangle of the HD ground's square st.hd_tile, v[].u: the square's corners (hd_squares.cpp)
+    virtual bool has_texture_picture(u16 page, u16 palette, const int (&box)[4]) { return false; } // textures/ has one to show in place of those texels (texpack.h)
     virtual void interp_tri(const VertexF* v, int flags, const GpuDrawState& st) {}
     virtual void interp_rect(float x, float y, s32 w, s32 h, u8 r, u8 g, u8 b, u8 u, u8 v, int flags, const GpuDrawState& st, bool flipx, bool flipy) {}
     virtual void interp_line(const VertexF& a, const VertexF& b, int flags, const GpuDrawState& st) {}
@@ -585,7 +594,7 @@ NetPlayers netplay_players();
 std::string name_shown(const char* name, bool registered); // as the others see it: a guest's name after [GUEST]
 void netplay_pass(const char* hex); // a registered player's proof for the matchmaking server (server/pass.h), "" none
 bool netplay_rushing();       // a frame run to catch up with the input referee: unpaced
-double netplay_ref_hz();      // the input referee's clock in Hz (its tick), 0 without one: online pacing
+double netplay_ref_hz();      // the input referee's clock in Hz, 0 without one: online pacing
 bool online_battle_running(); // online_pause.cpp: an online battle runs (from the game's state: alike everywhere)
 bool netplay_warping();       // a session's first frames: run unseen, unpaced and silent up to its first battle
 void netplay_log_stats();     // log_level 2, with the speed line: the waits for the other players' inputs

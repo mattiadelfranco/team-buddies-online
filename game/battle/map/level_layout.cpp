@@ -1,6 +1,7 @@
 // level_layout.cpp - the rewrite's battle family: the row that a battle's map has in the levels' settings (level_row). How
 // strongly things fall there, how warm it is, how often crates and power-ups come, what its hidden crates hold.
 #include "level_parts.h"
+#include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
 #include <algorithm>
@@ -39,6 +40,43 @@ void light_the_map(CPU* c) {
     for (u32 i = 0; i < lights::shade.count; i++) lights::shade.set(LIGHTS, i, mem_read16(SHADE + i * 2));
     call_game(c, ROUTINE_USE_LIGHTS);
     call_game(c, ROUTINE_LIGHT_GROUND);
+}
+
+// ---------------------------------------------------------------- the colours behind the map
+const u32 BACKDROP = ra(0x800C00E8u);                // nine rows of nine: blue, green and red, a byte each, from the third
+constexpr u32 SIDE = 9;
+constexpr u32 BLUE = 0xFF0000, WHITE = 0xFFFFFF;     // blue is the third byte
+
+// The colour of the horizon in each world; between them the backdrop goes from blue through white
+u32 horizon_of(u32 world) {
+    switch (world) {
+    case 0: return 0x5BFF67;
+    case 2: return 0x07B3FF;
+    case 4: return 0xFF80FF;
+    case 6: return 0x00A600;
+    default: return 0;
+    }
+}
+
+// `share` parts of `whole` on the way from a colour to another. The game adds the first one once more, which from blue and from white
+// makes it darker by one: kept
+u32 between(u32 from, u32 to, s32 share, s32 whole) {
+    u32 colour = 0;
+    for (u32 shift = 0; shift < 24; shift += 8) {
+        const s32 first = from >> shift & 0xFF, last = to >> shift & 0xFF;
+        colour |= (u32)((first + (last - first) * share / whole) & 0xFF) << shift;
+    }
+    return (colour + from) & 0xFFFFFF;
+}
+
+// It bulges: the middle columns get to the horizon's colour higher up than those at the sides
+u32 colour_at(u32 world, s32 column, s32 row) {
+    constexpr s32 COLUMN_WIDTH = 80, MIDDLE = 320, RADIUS = 420, ROW_HEIGHT = 32, WHITE_AT = 100, HORIZON_AT = 256;
+    const s32 aside = column * COLUMN_WIDTH - MIDDLE;
+    const s32 bulge = maths::square_root(RADIUS * RADIUS - aside * aside);
+    const s32 down = row * ROW_HEIGHT * bulge / RADIUS;
+    if (down < WHITE_AT) return between(BLUE, WHITE, down, WHITE_AT);
+    return between(WHITE, horizon_of(world), down - WHITE_AT, HORIZON_AT - WHITE_AT);
 }
 
 // ---------------------------------------------------------------- the temperatures
@@ -125,6 +163,19 @@ void level_lay_out(CPU* c) {
     call_game(c, ROUTINE_FILL_SCENERY);
     call_game(c, ROUTINE_CHOOSE_PLACES);
     call_game(c, ROUTINE_BEGIN_BACKDROP, map >> WORLD_SHIFT);
+}
+
+// ENG 80097090 (the world): the colours behind the map. The tutorial, which is in no world, has any
+void level_backdrop_begin(CPU* c) {
+    const u32 world = c->r[4];
+    const bool any_colours = setup::tutorial(MATCH_SETUP) != 0;
+    for (u32 column = 0; column < SIDE; column++)
+        for (u32 row = 0; row < SIDE; row++) {
+            const u32 number = row * SIDE + column;
+            // the numbers are in a colour's fourth byte, which nothing is known to read
+            const u32 colour = any_colours ? number << 24 | (maths::random_number() & 0xFFFFFF) : colour_at(world, (s32)column, (s32)row);
+            mem_write32(BACKDROP + number * 4, colour);
+        }
 }
 
 // ENG 8007057C (how many zones the settings have for the map, the first one's row, -> all the rows). A battle of five or six
