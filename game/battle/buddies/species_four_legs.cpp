@@ -131,10 +131,9 @@ void quadruped_round(CPU* c, u32 one) {
 
 }  // namespace
 
-// ENG 8006834C (animal on four legs with a picture): finds its hooves, its back and the place for what it carries by their
-// names in its model, and gives it a body as large as that is. All its bones move together
-void four_find_bones(CPU* c) {
-    const u32 one = c->r[4];
+// Its hooves, its back and the place for what it carries are found by their names in its model, and it gets a body as large
+// as that is. All its bones move together
+void four_find_bones(CPU* c, u32 one) {
     const u32 its_mesh = model::mesh(figure::model(unit::skeleton(one))), first_part = mesh::parts(its_mesh);
     const u32 count = (u32)(s32)mesh::part_count(its_mesh);
     for (u32 number = 0; number < count; number++) note_bone(one, first_part + number * mesh_part::SIZE, (u16)number);
@@ -144,12 +143,7 @@ void four_find_bones(CPU* c) {
     for (u32 i = 0; i < unit::turned.count; i++) unit::turned.set(one, i, i % 4 == 0 ? shots::ONE : 0);
 }
 
-// ENG 80067794 (animal on four legs): its step without what it walks into
-void quadruped_step(CPU* c) { quadruped_round(c, c->r[4]); }
-
-// ENG 80068A24 (animal on four legs): its step
-void four_step(CPU* c) {
-    const u32 one = c->r[4];
+void four_step(CPU* c, u32 one) {
     const Vector ahead = {unit::turned(one, 2), unit::turned(one, 5), unit::turned(one, 8)};
     const Vector speed = {unit::speed_x(one), unit::speed_y(one), unit::speed_z(one)};
     quadruped::forward_speed.set(one, (s16)((product(speed.x, ahead.x) + product(speed.y, ahead.y) + product(speed.z, ahead.z)) >> 12));
@@ -158,23 +152,15 @@ void four_step(CPU* c) {
     meet_things_on_four_legs(c, one);
 }
 
-// ENG 80068724 (animal on four legs): steam from its nose
-void four_puff(CPU* c) { puff(c, c->r[4]); }
-
-// ENG 800687DC (animal on four legs that blows up): its fuse burns, and then it does
-void four_burn_fuse(CPU* c) { burn_fuse(c, c->r[4]); }
-
-// ENG 800686D8 (animal on four legs): one without a species is gone at once
-void quadruped_die(CPU* c) {
-    const u32 one = c->r[4];
+// One without a species is gone at once
+void quadruped_die(CPU* c, u32 one) {
     set_flag(unit::state_flags, one, unit::GONE);
     say(c, one, ANIMAL_DIES);
 }
 
-// ENG 80069128 (animal on four legs) -> which move it strikes with (activity). The game asks the wrong way round whether
-// it has a move for the next blow: one that has more than one always begins again with the first
-u32 four_strike(CPU* c) {
-    const u32 one = c->r[4];
+// The game asks the wrong way round whether it has a move for the next blow: one that has more than one always begins again
+// with the first
+u32 four_strike(CPU* c, u32 one) {
     const bool has_it = unit::next_blow(one) <= moveset::clips(unit_type::moves(unit::type(one)), moveset::KICK);
     if (is_late_for_next_blow(one) || has_it) unit::next_blow.set(one, 0);
     const u32 which = unit::next_blow(one);
@@ -185,11 +171,11 @@ u32 four_strike(CPU* c) {
     return which == 0 ? activity::BLOW_1 : which == 1 ? activity::BLOW_2 : 0;
 }
 
-// ENG 80069500 (pack animal) -> the same: once with its back, then with both front hooves, as many times as it has moves for
-u32 pack_animal_strike(CPU* c) {
+// Once with its back, then with both front hooves, as many times as it has moves for
+u32 pack_animal_strike(CPU* c, u32 one) {
     constexpr u32 BLOWS = 3;
     constexpr u32 MOVES[BLOWS] = {activity::BLOW_1, activity::BLOW_2, activity::KICK};
-    const u32 one = c->r[4], moves_it_has = moveset::clips(unit_type::moves(unit::type(one)), moveset::KICK);
+    const u32 moves_it_has = moveset::clips(unit_type::moves(unit::type(one)), moveset::KICK);
     if (is_late_for_next_blow(one) || unit::next_blow(one) >= moves_it_has) unit::next_blow.set(one, 0);
     const u32 which = unit::next_blow(one);
     if (which == 0) throw_blow(c, one, unit::striking_bones(one, BACK), unit::UPPER);
@@ -199,10 +185,10 @@ u32 pack_animal_strike(CPU* c) {
     return which < BLOWS ? MOVES[which] : 0;
 }
 
-// ENG 800697E4 (pack animal that carries something): puts that on its back, turned as that is in its move
-void pack_animal_hold_load(CPU* c) {
+// On its back, turned as that is in its move
+void pack_animal_hold_load(CPU* c, u32 one) {
     constexpr u32 PLACE = 8, ANSWER = 16;             // of what ROUTINE_POSE_OF_BONE writes: angles, then a place
-    const u32 one = c->r[4], load = unit::carries(one), back = unit::striking_bones(one, BACK);
+    const u32 load = unit::carries(one), back = unit::striking_bones(one, BACK);
     const StackRoom answer(c, ANSWER);
     u32 place = answer.at(PLACE);
     if (unit::busy(one, unit::UPPER)) {
@@ -213,5 +199,16 @@ void pack_animal_hold_load(CPU* c) {
     }
     shots::write_vector(load + unit::POSITION, shots::turned(unit::turned, one, shots::vector_at(place), shots::vector_at(one + unit::POSITION)));
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void quadruped_step(CPU* c) { quadruped_round(c, c->r[4]); }                 // ENG 80067794
+void four_find_bones(CPU* c) { four_find_bones(c, c->r[4]); }                // ENG 8006834C
+void quadruped_die(CPU* c) { quadruped_die(c, c->r[4]); }                    // ENG 800686D8
+void four_puff(CPU* c) { puff(c, c->r[4]); }                                 // ENG 80068724
+void four_burn_fuse(CPU* c) { burn_fuse(c, c->r[4]); }                       // ENG 800687DC
+void four_step(CPU* c) { four_step(c, c->r[4]); }                            // ENG 80068A24
+u32 four_strike(CPU* c) { return four_strike(c, c->r[4]); }                  // ENG 80069128
+u32 pack_animal_strike(CPU* c) { return pack_animal_strike(c, c->r[4]); }    // ENG 80069500
+void pack_animal_hold_load(CPU* c) { pack_animal_hold_load(c, c->r[4]); }    // ENG 800697E4
 
 }  // namespace species

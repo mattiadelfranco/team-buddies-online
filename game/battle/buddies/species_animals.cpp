@@ -108,20 +108,18 @@ void throw_ahead(CPU* c, u32 one, u32 a_crate) {
 
 }  // namespace
 
-// ENG 800678BC (animal on four legs) -> 1: it has taken the crate in front of it, or thrown it
-u32 four_lift(CPU* c) {
-    const u32 one = c->r[4];
-    if (!quadruped::can_carry(one)) return 0;
+// On four legs: whether it has taken the crate in front of it, or thrown it
+bool four_lift(CPU* c, u32 one) {
+    if (!quadruped::can_carry(one)) return false;
     const u32 found = find_crate_to_take(c, one).crate;
-    if (!found) return 0;
+    if (!found) return false;
     if (quadruped::deeds(one) & quadruped::THROWS_CRATES) throw_ahead(c, one, found);
     else take_on_back(c, one, found);
-    return 1;
+    return true;
 }
 
-// ENG 8006AB3C (animal on two legs) -> not 0: it has taken the crate in front of it, or found one it can't take (why_not)
-u32 two_lift(CPU* c) {
-    const u32 one = c->r[4];
+// On two legs -> not 0: it has taken the crate in front of it, or found one it can't take (why_not)
+u32 two_lift(CPU* c, u32 one) {
     if (!biped::can_carry(one)) return 0;
     const Find find = find_crate_to_take(c, one);
     if (!find.crate) return find.refusal;
@@ -129,21 +127,20 @@ u32 two_lift(CPU* c) {
     return 1;
 }
 
-// ENG 80067ABC (animal on four legs that carries a crate) -> 0: it puts it down in front of it, from as high as it has it
-u32 four_put_down(CPU* c) {
-    const u32 one = c->r[4], load = unit::carries(one);
+// On four legs: it puts the crate it carries down in front of it, from as high as it has it
+void four_put_down(CPU* c, u32 one) {
+    const u32 load = unit::carries(one);
     const StackRoom room(c, position::SIZE);
     place_ahead(c, one, room.address(), 0);
     position::y.set(room.address(), unit::y(load));
     call_game(c, ROUTINE_UNTIE, one, load);
     call_game(c, ROUTINE_PUT_CRATE, load, room.address());
     unit::carries.set(one, 0);
-    return 0;
 }
 
-// ENG 8006ACB4 (animal on two legs that carries a crate) -> how that went
-u32 two_put_down(CPU* c) {
-    const u32 one = c->r[4], load = unit::carries(one);
+// On two legs -> how that went
+u32 two_put_down(CPU* c, u32 one) {
+    const u32 load = unit::carries(one);
     const StackRoom room(c, position::SIZE);
     call_game(c, ROUTINE_PUT_DOWN_AT, one, room.address());
     position::y.set(room.address(), unit::y(load));
@@ -155,43 +152,42 @@ u32 two_put_down(CPU* c) {
 }
 
 // ---------------------------------------------------------------- what they do with the action button
-// ENG 80067B78 (animal) -> 1: there is a crate in front of it
-u32 sniff_crate(CPU* c) { return crate_ahead(c, c->r[4], 0) != 0; }
+// Whether there is a crate in front of it
+bool sniff_crate(CPU* c, u32 one) { return crate_ahead(c, one, 0) != 0; }
 
-// ENG 80067BA4 and 8006AF30 (animal) -> 1: it has tossed the crate in front of it up into the air. The game means the crate
-// to be off the ground too, and says so of the animal
-u32 toss_crate(CPU* c) {
+// Whether it has tossed the crate in front of it up into the air. The game means the crate to be off the ground too, and
+// says so of the animal
+bool toss_crate(CPU* c, u32 one) {
     constexpr s16 PUSH = 200, UPWARDS = -12800, LIFTED = 512;
-    const u32 one = c->r[4], found = crate_ahead(c, one, 0);
-    if (!found) return 0;
+    const u32 found = crate_ahead(c, one, 0);
+    if (!found) return false;
     crate::push.set(found, PUSH);
     thing::heading.set(found, 0);
     crate::speed_y.set(found, UPWARDS);
     crate::y.set(found, (s16)(crate::y(found) - LIFTED));
     set_flag(unit::body_flags, one, unit::JUMPED);
-    return 1;
+    return true;
 }
 
-// ENG 80067C18 and 8006AFA4 (animal) -> 1: it has smashed the crate in front of it, and nothing comes out
-u32 smash_crate(CPU* c) {
-    const u32 found = crate_ahead(c, c->r[4], 0);
-    if (!found) return 0;
+// Whether it has smashed the crate in front of it. Nothing comes out
+bool smash_crate(CPU* c, u32 one) {
+    const u32 found = crate_ahead(c, one, 0);
+    if (!found) return false;
     end_for_good(c, found);
-    return 1;
+    return true;
 }
 
-// ENG 80067B14 (animal on four legs) -> 1: it has done with the crate in front of it what its species does
-u32 four_use_crate(CPU* c) {
-    const u16 deeds = quadruped::deeds(c->r[4]);
-    if (deeds & quadruped::SNIFFS) return sniff_crate(c);
-    if (deeds & quadruped::TOSSES) return toss_crate(c);
-    if (deeds & quadruped::SMASHES) return smash_crate(c);
-    return 0;
+// On four legs: whether it has done with the crate in front of it what its species does
+bool four_use_crate(CPU* c, u32 one) {
+    const u16 deeds = quadruped::deeds(one);
+    if (deeds & quadruped::SNIFFS) return sniff_crate(c, one);
+    if (deeds & quadruped::TOSSES) return toss_crate(c, one);
+    if (deeds & quadruped::SMASHES) return smash_crate(c, one);
+    return false;
 }
 
-// ENG 8006AD08 (animal on two legs) -> the same
-u32 two_use_crate(CPU* c) {
-    const u32 one = c->r[4];
+// The same on two legs, by its own table of routines -> what that answers
+u32 two_use_crate(CPU* c, u32 one) {
     switch (biped::action(one)) {
     case biped::OPENS: return call_own(c, one, own_routine::OPEN_AS_ANIMAL);
     case biped::TOSSES: return call_own(c, one, own_routine::TOSS_AS_ANIMAL);
@@ -200,14 +196,13 @@ u32 two_use_crate(CPU* c) {
     return 0;
 }
 
-// ENG 8006ADC8 (animal on two legs) -> 1: it has opened the crate, or the pile, in front of it
-u32 two_open_crate(CPU* c) {
-    const u32 one = c->r[4];
+// On two legs: whether it has opened the crate, or the pile, in front of it
+bool two_open_crate(CPU* c, u32 one) {
     u32 found = 0;
-    if (!first_crate_ahead(c, one, [](u32 a_crate) { return !crate::holder(a_crate) && lies_still(a_crate); }, found)) return 0;
+    if (!first_crate_ahead(c, one, [](u32 a_crate) { return !crate::holder(a_crate) && lies_still(a_crate); }, found)) return false;
     call_game(c, ROUTINE_OPEN_CRATE, found, one);
     end_for_good(c, found);
-    return 1;
+    return true;
 }
 
 // ---------------------------------------------------------------- a step aside
@@ -221,11 +216,6 @@ constexpr s32 A_QUARTER = 1024;
 constexpr s16 PACE_ON_FOUR = 6, PACE_ON_TWO = 10;     // a Buddy's is 15
 
 }  // namespace
-
-void four_step_left(CPU* c) { sidestep(c->r[4], PACE_ON_FOUR, -A_QUARTER); }    // ENG 80067C78 (animal)
-void four_step_right(CPU* c) { sidestep(c->r[4], PACE_ON_FOUR, A_QUARTER); }    // ENG 80067C94 (animal)
-void two_step_left(CPU* c) { sidestep(c->r[4], PACE_ON_TWO, -A_QUARTER); }      // ENG 8006B004 (animal)
-void two_step_right(CPU* c) { sidestep(c->r[4], PACE_ON_TWO, A_QUARTER); }      // ENG 8006B020 (animal)
 
 // ---------------------------------------------------------------- dying
 namespace {
@@ -260,9 +250,8 @@ u32 begin_to_die(CPU* c, u32 one) {
 
 }  // namespace
 
-// ENG 80069264 (animal on four legs): it dies. Without a move for that it is gone at once
-void four_die(CPU* c) {
-    const u32 one = c->r[4];
+// On four legs: without a move for that it is gone at once
+void four_die(CPU* c, u32 one) {
     if (is_dying(one)) return;
     if (const u32 cry = unit::said(one)) sounds::stop(cry);
     const u32 its_clip = begin_to_die(c, one);
@@ -271,10 +260,9 @@ void four_die(CPU* c) {
     set_flag(unit::state_flags, one, unit::HELPLESS | unit::DYING | (its_clip ? 0 : unit::REMOVED));
 }
 
-// ENG 8006B71C (animal on two legs): it dies. Without a move for that it goes on as it went, and keeps its weapon
-void two_die(CPU* c) {
+// On two legs: without a move for that it goes on as it went, and keeps its weapon
+void two_die(CPU* c, u32 one) {
     constexpr u16 PART_OF_IT = 86, OTHER_PART_OF_IT = 87;    // weapons that no one else can have
-    const u32 one = c->r[4];
     if (is_dying(one)) return;
     const u32 its_clip = begin_to_die(c, one);
     set_flag(unit::state_flags, one, unit::HELPLESS | unit::DYING);
@@ -290,5 +278,23 @@ void two_die(CPU* c) {
     end_for_good(c, its_weapon);
     unit::in_hand.set(one, 0);
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+u32 four_lift(CPU* c) { return four_lift(c, c->r[4]); }                         // ENG 800678BC
+u32 four_put_down(CPU* c) { four_put_down(c, c->r[4]); return 0; }              // ENG 80067ABC
+u32 four_use_crate(CPU* c) { return four_use_crate(c, c->r[4]); }               // ENG 80067B14
+u32 sniff_crate(CPU* c) { return sniff_crate(c, c->r[4]); }                     // ENG 80067B78
+u32 toss_crate(CPU* c) { return toss_crate(c, c->r[4]); }                       // ENG 80067BA4, 8006AF30
+u32 smash_crate(CPU* c) { return smash_crate(c, c->r[4]); }                     // ENG 80067C18, 8006AFA4
+void four_step_left(CPU* c) { sidestep(c->r[4], PACE_ON_FOUR, -A_QUARTER); }    // ENG 80067C78
+void four_step_right(CPU* c) { sidestep(c->r[4], PACE_ON_FOUR, A_QUARTER); }    // ENG 80067C94
+void four_die(CPU* c) { four_die(c, c->r[4]); }                                 // ENG 80069264
+u32 two_lift(CPU* c) { return two_lift(c, c->r[4]); }                           // ENG 8006AB3C
+u32 two_put_down(CPU* c) { return two_put_down(c, c->r[4]); }                   // ENG 8006ACB4
+u32 two_use_crate(CPU* c) { return two_use_crate(c, c->r[4]); }                 // ENG 8006AD08
+u32 two_open_crate(CPU* c) { return two_open_crate(c, c->r[4]); }               // ENG 8006ADC8
+void two_step_left(CPU* c) { sidestep(c->r[4], PACE_ON_TWO, -A_QUARTER); }      // ENG 8006B004
+void two_step_right(CPU* c) { sidestep(c->r[4], PACE_ON_TWO, A_QUARTER); }      // ENG 8006B020
+void two_die(CPU* c) { two_die(c, c->r[4]); }                                   // ENG 8006B71C
 
 }  // namespace species

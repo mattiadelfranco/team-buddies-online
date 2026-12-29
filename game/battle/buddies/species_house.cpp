@@ -115,9 +115,9 @@ bool can_be_lived_in(CPU* c, u32 thing) {
            scenery_type::flags(scenery::type(thing)) & scenery_type::SHEDS_LEAVES;
 }
 
-// ENG 80069E60 (animal with a house): its step. Where its house is taken it stays outside, and that is all it does in that step
-void house_animal_step(CPU* c) {
-    const u32 one = c->r[4], house = house_of(one);
+// Where its house is taken it stays outside, and that is all it does in that step
+void house_animal_step(CPU* c, u32 one) {
+    const u32 house = house_of(one);
     if (!goes_home(one)) {
         if (is_at_house(one)) come_out(c, one);
     } else if (!is_free_for(c, house, one)) {
@@ -131,21 +131,19 @@ void house_animal_step(CPU* c) {
     step_on_two_legs(c, one);
 }
 
-// ENG 8006B910 (an animal, its house): the house shakes
-void house_shakes(CPU* c) { shake_house(c, c->r[4], c->r[5]); }
-
-// ENG 8006BCC0 (an animal in its house): it comes out
-void house_animal_comes_out(CPU* c) { come_out(c, c->r[4]); }
-
-// ENG 8006A620 (an animal with a house, that carries a crate) -> how putting it down went. At home the crate stays there for good
-u32 house_animal_put_down(CPU* c) {
-    const u32 one = c->r[4], load = unit::carries(one), answer = two_put_down(c);
+// At home the crate stays there for good
+u32 house_animal_put_down(CPU* c, u32 one) {
+    const u32 load = unit::carries(one), answer = two_put_down(c, one);
     const u32 house = house_of(one);
     if (is_at_house(one) && load && house && can_be_lived_in(c, house)) end_for_good(c, load);
     return answer;
 }
 
-// ENG 8006A180 (an animal with a house, that carries something): puts that between its hands
-void house_animal_hold_load(CPU* c) { hold_load(c, c->r[4], IN_BOTH_HANDS); }
+// ---------------------------------------------------------------- still called by their addresses
+void house_animal_step(CPU* c) { house_animal_step(c, c->r[4]); }                  // ENG 80069E60
+void house_animal_hold_load(CPU* c) { hold_load(c, c->r[4], IN_BOTH_HANDS); }      // ENG 8006A180
+u32 house_animal_put_down(CPU* c) { return house_animal_put_down(c, c->r[4]); }    // ENG 8006A620
+void house_shakes(CPU* c) { shake_house(c, c->r[4], c->r[5]); }                    // ENG 8006B910
+void house_animal_comes_out(CPU* c) { come_out(c, c->r[4]); }                      // ENG 8006BCC0
 
 }  // namespace species

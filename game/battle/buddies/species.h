@@ -102,4 +102,58 @@ bool is_placed_as_animal(u32 type);                   // does the level's unit o
 inline u32 house_of(u32 one) { return unit::goal_unit(one); }
 bool can_be_lived_in(CPU* c, u32 thing);
 
+// ---------------------------------------------------------------- what stands in the tables of routines (own_routine, units.h)
+// ARRIVE, a step of its way into the battle: whether it is in it now
+bool cyborg_arrive(CPU* c, u32 cyborg);
+bool ninja_arrive(CPU* c, u32 ninja);
+bool sneak_arrive(CPU* c, u32 sneak);
+bool superbuddy_arrive(CPU* c, u32 superbuddy);
+
+// TURN, its step
+void medic_step(CPU* c, u32 medic);
+void superbuddy_step(CPU* c, u32 superbuddy);
+void ghost_step(CPU* c, u32 ghost);
+void four_step(CPU* c, u32 one);
+void house_animal_step(CPU* c, u32 one);
+void cyborg_hurt_step(CPU* c, u32 cyborg);            // HURT_STEP, when it is hurt
+
+// BLOW -> which move it strikes with (activity), 0 none
+u32 ninja_strike(CPU* c, u32 ninja);
+u32 medic_strike(CPU* c, u32 medic);                  // or treats whom it holds with
+u32 four_strike(CPU* c, u32 one);
+u32 pack_animal_strike(CPU* c, u32 one);
+u32 two_strike(CPU* c, u32 one);
+u32 two_strike_loud(CPU* c, u32 one);
+u32 fighter_strike(CPU* c, u32 one);
+
+// HOP, it jumps -> which move its legs do (activity)
+u32 ninja_hop(CPU* c, u32 ninja);
+u32 superbuddy_hop(CPU* c, u32 superbuddy);           // it flies up; 1: with no move of its own
+
+// LIFT, PUT_DOWN and HOLD_LOAD, with a crate or whatever it carries
+bool ninja_lift(CPU* c, u32 ninja);
+bool four_lift(CPU* c, u32 one);
+u32 two_lift(CPU* c, u32 one);                        // -> not 0: it has it, or found one it can't take
+void four_put_down(CPU* c, u32 one);
+u32 two_put_down(CPU* c, u32 one);                    // -> how that went
+u32 house_animal_put_down(CPU* c, u32 one);           // -> the same
+void superbuddy_hold_load(CPU* c, u32 superbuddy);    // in its hand
+void pack_animal_hold_load(CPU* c, u32 one);          // on its back
+
+// OPEN_CRATE, and what an animal does with the one in front of it instead: whether it has
+bool four_use_crate(CPU* c, u32 one);
+u32 two_use_crate(CPU* c, u32 one);
+bool two_open_crate(CPU* c, u32 one);
+bool sniff_crate(CPU* c, u32 one);
+bool toss_crate(CPU* c, u32 one);
+bool smash_crate(CPU* c, u32 one);
+
+// DIE
+void die_with_weapon(CPU* c, u32 one);                // a superbuddy or a ghost: what it has in its hands is gone with it
+void quadruped_die(CPU* c, u32 one);
+void four_die(CPU* c, u32 one);
+void two_die(CPU* c, u32 one);
+
+void four_find_bones(CPU* c, u32 one);                // FIND_BONES, when it has a new picture
+
 }  // namespace species

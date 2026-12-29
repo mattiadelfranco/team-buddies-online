@@ -73,35 +73,25 @@ void step_on_two_legs(CPU* c, u32 one) {
     meet_things_on_two_legs(c, one);
 }
 
-// ENG 8006B03C (animal on two legs): its step
-void two_step(CPU* c) { step_on_two_legs(c, c->r[4]); }
-
-// ENG 8006BE58 (one of the species that hides): whether it is seen now
-void two_flicker(CPU* c) { flicker(c, c->r[4]); }
-
-// ENG 8006BF84 (one of the species of the last mission): it looks whether it has met the boss
-void two_meet_boss(CPU* c) { meet_boss(c, c->r[4]); }
-
-// ENG 80069A8C and 8006A090 (animal on two legs) -> the move it strikes with (activity): both hands at once
-u32 two_strike(CPU* c) {
-    throw_both(c, c->r[4], hands_of(c->r[4]), unit::UPPER);
+// Both hands at once
+u32 two_strike(CPU* c, u32 one) {
+    throw_both(c, one, hands_of(one), unit::UPPER);
     return activity::BLOW_1;
 }
 
-// ENG 80069C60 (animal on two legs) -> the same, and it is heard
-u32 two_strike_loud(CPU* c) {
-    const u32 one = c->r[4];
+// The same, and it is heard
+u32 two_strike_loud(CPU* c, u32 one) {
     throw_both(c, one, hands_of(one), unit::UPPER);
     say(c, one, STRIKES);
     return activity::BLOW_1;
 }
 
-// ENG 8006C100 (fighter) -> the same: both hands, both hands again, both feet, as far as it has moves for that. The game has
-// blows without bones for one that has more than three; none has
-u32 fighter_strike(CPU* c) {
+// Both hands, both hands again, both feet, as far as it has moves for that. The game has blows without bones for one that has
+// more than three; none has
+u32 fighter_strike(CPU* c, u32 one) {
     constexpr u32 BLOWS = 3, KICK = 2;
     constexpr u32 MOVES[BLOWS] = {activity::BLOW_1, activity::BLOW_2, activity::KICK};
-    const u32 one = c->r[4], moves_it_has = moveset::clips(unit_type::moves(unit::type(one)), moveset::KICK);
+    const u32 moves_it_has = moveset::clips(unit_type::moves(unit::type(one)), moveset::KICK);
     if (is_late_for_next_blow(one) || unit::next_blow(one) >= moves_it_has) unit::next_blow.set(one, 0);
     if (!moves_it_has) return 0;
     const u32 which = unit::next_blow(one);
@@ -110,5 +100,13 @@ u32 fighter_strike(CPU* c) {
     go_on_to_next_blow(one);
     return which < BLOWS ? MOVES[which] : 0;
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+u32 two_strike(CPU* c) { return two_strike(c, c->r[4]); }              // ENG 80069A8C, 8006A090
+u32 two_strike_loud(CPU* c) { return two_strike_loud(c, c->r[4]); }    // ENG 80069C60
+void two_step(CPU* c) { step_on_two_legs(c, c->r[4]); }                // ENG 8006B03C
+void two_flicker(CPU* c) { flicker(c, c->r[4]); }                      // ENG 8006BE58
+void two_meet_boss(CPU* c) { meet_boss(c, c->r[4]); }                  // ENG 8006BF84
+u32 fighter_strike(CPU* c) { return fighter_strike(c, c->r[4]); }      // ENG 8006C100
 
 }  // namespace species

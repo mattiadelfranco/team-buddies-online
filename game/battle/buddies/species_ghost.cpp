@@ -99,9 +99,7 @@ void come_back(CPU* c, u32 ghost) {
 
 }  // namespace
 
-// ENG 80067044 (ghost): its step
-void ghost_step(CPU* c) {
-    const u32 ghost = c->r[4];
+void ghost_step(CPU* c, u32 ghost) {
     if (!is_dying(ghost)) {
         arrive(c, ghost);
         fade(c, ghost);
@@ -118,5 +116,8 @@ void ghost_step(CPU* c) {
     call_game(c, ROUTINE_ROUND, ghost);
     come_back(c, ghost);
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void ghost_step(CPU* c) { ghost_step(c, c->r[4]); }    // ENG 80067044
 
 }  // namespace species
