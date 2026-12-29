@@ -231,10 +231,20 @@ void way_past_ground_end(RoutineCase& test) {
 }
 
 // ---------------------------------------------------------------- the picture
+// The game's routine finds how the last view was made ready in the console's geometry unit
+void make_ready_as_last(u32 the_view) {
+    constexpr u32 MIDDLE_X = 24, MIDDLE_Y = 25, DISTANCE = 26, A_DOT = 0x10000;
+    const u32 part = view::picture(the_view);
+    gte_write_ctrl(MIDDLE_X, (u32)(view_picture::wide(part) / 2) * A_DOT);
+    gte_write_ctrl(MIDDLE_Y, (u32)(view_picture::high(part) / 2) * A_DOT);
+    gte_write_ctrl(DISTANCE, view_picture::distance(part));
+}
+
 void view_kinds_and_place(RoutineCase& test) {
     const std::vector<u32> things = different_things(test, 2);
     if (test.skipped()) return;
     const u32 the_view = view_at(0), one = things[0], place = things[1] + thing::POSITION;
+    make_ready_as_last(the_view);
     const Vector middle = physics::middle_of(one + thing::BODY);
     set_vector(test, place, near(test, middle, 800, 100));
     if (test.chance(80)) {                                       // the camera sees it more or less ahead

@@ -66,7 +66,6 @@ struct Snap {
 
 // each module's values, in the order they are kept
 void mem_snap(Snap& s);
-void gte_snap(Snap& s);             // the rules ask it what the last view sees (physics_sight.cpp)
 void battle_voices_snap(Snap& s);   // after the memory: the voices' sounds are known by it
 void battle_music_snap(Snap& s);
 void pad_tape_snap(Snap& s); // test harness: where a played file of pads is

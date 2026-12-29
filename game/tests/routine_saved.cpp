@@ -64,8 +64,6 @@ template <class Case, class Do> void each_of_case(Case& one, Do part) {
     part(one.left_cpu);
     part(one.changes);
     part(one.left_words);
-    part(one.left_gte_control);
-    part(one.left_lost);
 }
 
 }  // namespace

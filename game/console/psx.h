@@ -91,10 +91,6 @@ struct DisplayInfo {
     bool interlaced;
 };
 DisplayInfo gpu_display();
-extern bool g_gpu_widescreen_hack;
-extern int g_gpu_widescreen_q16;
-// PGXP (rec.h, gte.cpp): what a number that the GTE worked with lost when it was made whole. Nothing emulated reads it
-double pgxp_word(u32 addr); // the whole number kept at addr with what it lost on the way there, when that is known
 int render_scale(); // the hardware renderer's multiple: resolution_scale, or what "screen" picks for the window
 
 // ------------------------------------------------------------------ renderer backend

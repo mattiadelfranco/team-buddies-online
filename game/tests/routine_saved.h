@@ -7,7 +7,7 @@
 #include "routine_test.h"
 #include <string>
 
-constexpr u32 GTE_NUMBERS = 32, CAMERA_NUMBERS = 9;
+constexpr u32 GTE_NUMBERS = 32;
 
 // The machine as every case of a step finds it
 struct SavedStart {
@@ -24,8 +24,6 @@ struct SavedCase {
     CPU called_with, left_cpu;
     std::vector<RoutineCase::Change> changes;  // what the case itself changed in the memory of the start
     std::vector<Word> left_words;              // of RAM and of the scratchpad, those the routine changed
-    u32 left_gte_control[GTE_NUMBERS];
-    float left_lost[CAMERA_NUMBERS];           // the notes of the camera's lost fractions (routine_test.cpp, CAMERA_PLACES)
 };
 
 // <folder>/step-<number>/: a file with the start and one for each routine. A file that can't be written or read, or is not

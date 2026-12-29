@@ -1,64 +1,12 @@
 // gte.cpp - Geometry Transformation Engine (COP2), bit-accurate fixed point implementation.
 #include "psx.h"
-#include "game/online/snapshot.h"
+#include "game/battle/camera/wide_picture.h"
 #include <algorithm>
 
 static u32 D[32]; // data registers
 static u32 C[32]; // control registers
 static u32 FLAG;
 static u8 s_unr[0x101];
-bool g_gpu_widescreen_hack = false;
-int g_gpu_widescreen_q16 = 49152; // horizontal squeeze of projected X: 3/4 = 16:9, smaller for wider windows
-// PGXP by address (rec.h): the notes, a page of 1024 words at a time, made when first needed.
-PgxpFine* g_fine_page[FINE_WORDS >> 10];
-u32 g_fine_src[32];
-static PgxpFine s_gte_notes[1024]; // the page of the scratchpad and the GTE's registers
-static PgxpFine* const s_dnote = s_gte_notes + (fine_slot(FINE_GTE) & 1023);       // of the data registers
-static PgxpFine* const s_cnote = s_gte_notes + (fine_slot(FINE_GTE + 128) & 1023); // of the control registers
-// what a register's value lost, when the note on it is of that value: its lower half's (or its own), its upper half's
-static double lost(const PgxpFine& f, u32 value, bool upper = false) { return f.gen && f.value == value ? (upper ? f.dy : f.dx) : 0; }
-double pgxp_word(u32 addr) {
-    const u32 v = mem_read32(addr);
-    const PgxpFine* f = fine_at(addr, v);
-    return (double)(s32)v + (f ? f->dx : 0);
-}
-void fine_put(u32 slot, const PgxpFine& f) {
-    PgxpFine*& pg = g_fine_page[slot >> 10];
-    if (!pg) pg = new PgxpFine[1024]();
-    pg[slot & 1023] = f;
-}
-// The game skips anything outside its view frustum. f_ENG_800AAA14 builds the four planes from the camera's field
-// of view into the scratchpad (x, y, z as s16, 8 bytes each): 0 and 1 are the left and right sides (y = 0), 2 and 3
-// top and bottom. The widescreen hack shows more to the sides, so the side planes open up by the same factor: the
-// slope x/z of each edge grows by 65536 / q16 and the normal keeps its length (the test adds a radius to it).
-// Integer maths only: every machine in an online session must cull the same way.
-static u32 isqrt64(u64 v) {
-    u64 r = 0, b = 1ull << 62;
-    while (b > v) b >>= 2;
-    while (b) {
-        if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1;
-        b >>= 2;
-    }
-    return (u32)r;
-}
-
-static void widen_side_plane(u32 off) {
-    s16 x, z;
-    memcpy(&x, g_scratch + off, 2);
-    memcpy(&z, g_scratch + off + 4, 2);
-    s64 wx = (s64)x * g_gpu_widescreen_q16 / 65536;
-    u32 len = isqrt64((u64)((s64)x * x + (s64)z * z)), wlen = isqrt64((u64)(wx * wx + (s64)z * z));
-    if (wlen == 0) return;
-    s16 nx = (s16)(wx * len / wlen), nz = (s16)((s64)z * len / wlen);
-    memcpy(g_scratch + off, &nx, 2);
-    memcpy(g_scratch + off + 4, &nz, 2);
-}
-
-void rt_hook_frustum_planes(CPU*) {
-    if (!g_gpu_widescreen_hack || g_gpu_widescreen_q16 >= 65536) return;
-    widen_side_plane(0x3C4);
-    widen_side_plane(0x3CC);
-}
 
 enum {
     F_MAC1P = 1u << 30, F_MAC2P = 1u << 29, F_MAC3P = 1u << 28,
@@ -70,7 +18,6 @@ enum {
 };
 
 void gte_init() {
-    g_fine_page[fine_slot(FINE_GTE) >> 10] = s_gte_notes;
     memset(D, 0, sizeof D);
     memset(C, 0, sizeof C);
     FLAG = 0;
@@ -194,8 +141,7 @@ static void rtp(int n, int shift, bool lm, bool last) {
     push_sz((s32)(r[2] >> 12));
     u32 q = unr_divide(C[26] & 0xFFFF, D[19] & 0xFFFF);
     s64 sx = (s64)q * IR(1);
-    if (g_gpu_widescreen_hack) sx = sx * g_gpu_widescreen_q16 / 65536;
-    sx = chkmac0(sx + (s32)C[24]);
+    sx = chkmac0(wide_picture::narrowed(sx) + (s32)C[24]);
     s64 sy = chkmac0((s64)q * IR(2) + (s32)C[25]);
     push_sxy((s32)(sx >> 16), (s32)(sy >> 16));
     if (last) {
@@ -234,38 +180,10 @@ static void dpcs_rgb(u32 rgb, int shift, bool lm) {
     push_rgb();
 }
 
-// MVMVA's result without the rounding: what MAC1-3 lose (the shift, and what the vector and the translation had lost
-// already), noted on MAC and IR. in: the fractions of the vector and of the translation, read before the command.
-static void fine_mvmva(u32 op, const double* in) {
-    const int shift = (op & (1 << 19)) ? 12 : 0, mx = (op >> 17) & 3, cv = (op >> 13) & 3;
-    if (mx == 3 || cv == 2) return;
-    const s32 v[3] = {(s32)in[6], (s32)in[7], (s32)in[8]};
-    for (int i = 0; i < 3; i++) {
-        double acc = cv == 3 ? 0 : ((double)(s32)C[(cv == 0 ? 5 : 13) + i] + in[3 + i]) * 4096.0;
-        for (int j = 0; j < 3; j++) acc += (double)M(mx * 8, i * 3 + j) * (v[j] + in[j]);
-        const double f = acc / (double)(1 << shift) - (double)MAC(i + 1);
-        if (!(f > -8.0 && f < 8.0)) continue; // overflowed: the whole number is all there is
-        s_dnote[25 + i] = PgxpFine{D[25 + i], 1, (float)f, 0};
-        if (IR(i + 1) == MAC(i + 1)) s_dnote[9 + i] = PgxpFine{D[9 + i], 1, (float)f, 0};
-    }
-}
-
 void gte_command(u32 op) {
     FLAG = 0;
     int shift = (op & (1 << 19)) ? 12 : 0;
     bool lm = (op & (1 << 10)) != 0;
-    const bool fine = (op & 0x3F) == 0x12;
-    double in[9] = {};
-    if (fine) {
-        const int vv = (op >> 15) & 3, cv = (op >> 13) & 3;
-        if (vv == 3) for (int j = 0; j < 3; j++) { in[j] = lost(s_dnote[9 + j], D[9 + j]); in[6 + j] = IR(j + 1); }
-        else {
-            in[0] = lost(s_dnote[vv * 2], D[vv * 2]); in[1] = lost(s_dnote[vv * 2], D[vv * 2], true); in[2] = lost(s_dnote[vv * 2 + 1], D[vv * 2 + 1]);
-            in[6] = VX(vv); in[7] = VY(vv); in[8] = VZ(vv);
-        }
-        if (cv == 0) for (int j = 0; j < 3; j++) in[3 + j] = lost(s_cnote[5 + j], C[5 + j]);
-    }
-    for (int k = 0; k < 4; k++) s_dnote[8 + k].gen = s_dnote[24 + k].gen = 0; // IR and MAC are worked out anew
     switch (op & 0x3F) {
     case 0x01: rtp(0, shift, lm, true); break;
     case 0x30: rtp(0, shift, lm, false); rtp(1, shift, lm, false); rtp(2, shift, lm, true); break;
@@ -379,7 +297,6 @@ void gte_command(u32 op) {
         log_once(("gte" + std::to_string(op & 0x3F)).c_str(), "unknown GTE command %02X\n", op & 0x3F);
         break;
     }
-    if (fine) fine_mvmva(op, in);
     if (FLAG & 0x7F87E000) FLAG |= 0x80000000u;
 }
 
@@ -400,7 +317,6 @@ u32 gte_read_data(u32 r) {
 }
 
 void gte_write_data(u32 r, u32 v) {
-    s_dnote[r & 31].gen = 0; // the game's own number: nothing lost is known (rec.h notes it after this, when it is)
     switch (r & 31) {
     case 1: case 3: case 5: case 8: case 9: case 10: case 11: D[r] = (u32)(s32)(s16)v; break;
     case 7: case 16: case 17: case 18: case 19: D[r] = v & 0xFFFF; break;
@@ -434,7 +350,6 @@ u32 gte_read_ctrl(u32 r) {
 }
 
 void gte_write_ctrl(u32 r, u32 v) {
-    s_cnote[r & 31].gen = 0;
     switch (r & 31) {
     case 4: case 12: case 20: case 26: case 27: case 29: case 30: C[r] = (u32)(s32)(s16)v; break;
     case 31:
@@ -443,12 +358,4 @@ void gte_write_ctrl(u32 r, u32 v) {
         break;
     default: C[r & 31] = v; break;
     }
-}
-
-// snapshot.h: the geometry coprocessor's registers
-void gte_snap(Snap& s) {
-    s.section("GTE ");
-    s.value(D);
-    s.value(C);
-    s.value(FLAG);
 }

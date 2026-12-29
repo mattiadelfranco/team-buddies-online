@@ -3,7 +3,7 @@
 // hand (recomp --dis shows the code). Lines marked CHECK were not confirmed instruction by instruction.
 
 // Runtime hooks called when a game function returns (declared in game/recompiled/routines.h's files), for port options that change
-// what the game computes. ENG 800AAA14 builds the view frustum's planes; the widescreen hack opens the side ones.
+// what the game computes. ENG 800AAA14 builds the view frustum's planes; a wide picture opens the side ones.
 static const RetHook k_return_hooks[] = {
     {"ENG", 0x800ACF08u, "rt_hook_frustum_planes"},
     {"ENG", 0x80055600u, "mouse_aim_unit_end"},   // a unit's update (battle_mouse.cpp)
