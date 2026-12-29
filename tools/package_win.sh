@@ -44,6 +44,7 @@ sh "$ROOT/tools/package_maker.sh" "$D" "$OUT"
 # maker/ like the TeamBuddies copy above is the launcher: the launchers up to 0.17.0 install no package with a folder
 # hd/. Newer ones take hd/<name> too: a later release can move them there. They are not in maker/id.txt.
 for f in "$ROOT"/hd/*; do case "$f" in *.md) ;; *) cp "$f" "$D/maker/" ;; esac; done
+cp "$ROOT"/levels/*.txt "$D/maker/"            # how the battles' maps are laid out, there for the same reason
 MAKER=$(cd "$D" && find maker -type f)
 # exactly these files, nothing else
 { printf '%s\n' $GAMES TeamBuddies.exe TeamBuddiesLauncher.exe SDL3.dll CHANGELOG.md LICENSE PLAYING.md README.txt $MAKER; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"

@@ -76,6 +76,8 @@ xcopy /d /y /q "%ROOT%hd\*.png" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\hd_arms.dat" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\shapes_*.dat" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\*.mp3" "%ROOT%build\hd\" >nul || exit /b 1
+rem how the battles' maps are laid out
+xcopy /d /y /q "%ROOT%levels\*.txt" "%ROOT%build\levels\" >nul || exit /b 1
 echo === done: %ROOT%build\%GAME%.exe
 
 :launcher
@@ -106,6 +108,8 @@ xcopy /d /y /q "%ROOT%hd\*.png" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\hd_arms.dat" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\shapes_*.dat" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\*.mp3" "%ROOT%build\hd\" >nul || exit /b 1
+rem how the battles' maps are laid out
+xcopy /d /y /q "%ROOT%levels\*.txt" "%ROOT%build\levels\" >nul || exit /b 1
 echo === done: %ROOT%build\TeamBuddiesSDL.exe
 exit /b 0
 

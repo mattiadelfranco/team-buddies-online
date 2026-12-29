@@ -417,27 +417,11 @@ static std::string maps_dir() {
 }
 
 using Bundle = std::vector<std::pair<std::string, std::vector<u8>>>;   // a BIND's files by name, as they are, in its order
-static bool bind_files(const std::vector<u8>& bind, Bundle& files) {
-    files.clear();
-    if (bind.size() < 8 || memcmp(bind.data(), "BIND", 4)) return false;
-    u32 count;
-    memcpy(&count, &bind[4], 4);
-    if (count >= 512 || bind.size() < 8 + 40 * (size_t)count) return false;
-    for (u32 i = 0; i < count; i++) {
-        const char* nm = (const char*)&bind[8 + 40 * i];
-        u32 at, size;
-        memcpy(&at, &bind[8 + 40 * i + 32], 4);
-        memcpy(&size, &bind[8 + 40 * i + 36], 4);
-        if ((u64)at + size > bind.size()) return false;
-        files.emplace_back(std::string(nm, strnlen(nm, 32)), std::vector<u8>(bind.begin() + at, bind.begin() + at + size));
-    }
-    return true;
-}
 
 // the files of the disc's BIND `entry`, whose first one is `first`; false, with a line in the log: it is not as expected
 static bool bundle(u32 entry, const char* first, Bundle& files) {
     std::vector<u8> bind;
-    if (disc_file(entry, bind) && bind_files(bind, files) && !files.empty() && files[0].first == first) return true;
+    if (disc_file(entry, bind) && tbmap::read_bind(bind, files) && !files.empty() && files[0].first == first) return true;
     plog("cd: file %u of the disc does not begin with %s\n", entry, first);
     return false;
 }
@@ -504,7 +488,7 @@ std::vector<std::string> cd_level_titles(int lang) {
     std::vector<std::string> out;
     std::vector<u8> bind;
     Bundle files;
-    if (lang < 0 || !disc_file(1261, bind) || !bind_files(bind, files) || (size_t)lang >= files.size()) return out;
+    if (lang < 0 || !disc_file(1261, bind) || !tbmap::read_bind(bind, files) || (size_t)lang >= files.size()) return out;
     const std::string all(files[lang].second.begin(), files[lang].second.end());
     for (size_t a = 0, e; (a = all.find('=', a)) != std::string::npos && (e = all.find('#', a)) != std::string::npos; a = e) {
         std::string s;
