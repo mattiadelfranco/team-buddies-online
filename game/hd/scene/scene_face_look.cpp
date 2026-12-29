@@ -96,18 +96,7 @@ void put_game_picture(PaintedFace& painted_face, const MeshFace& face, const Loo
         painted_face.corners[i].on = {from_edge_to_edge(x, box.width()), from_edge_to_edge(y, box.height())};
     }
     painted_face.painting = paintings.named({Paintings::OF_GAME, (u32)box.left, (u32)box.top, (u32)box.right, (u32)box.bottom}, [&] {
-        const auto picture = cut_out(part_of_picture(look, box));
-        for (u32& dot : picture->rgba) {
-            Rgb8 colour;
-            for (u32 i = 0; i < 3; i++) colour[i] = (u8)((float)(dot >> 8 * i & 255) * FULL_LIGHT + 0.5f);
-            colour = toned(colour, style);
-            dot = (dot & 0xFF000000u) | (u32)colour[2] << 16 | (u32)colour[1] << 8 | colour[0];
-        }
-        Painting painting;
-        painting.width = (float)(box.width() + 1);
-        painting.height = (float)(box.height() + 1);
-        painting.dots = picture;
-        return painting;
+        return painting_of_picture(cut_out(part_of_picture(look, box)), (float)(box.width() + 1), (float)(box.height() + 1), style);
     });
 }
 
@@ -127,6 +116,20 @@ static Rgb8 plain_colour(const Look& look, float times) {
     for (u32 i = 0; i < 3; i++) colour[i] = (u8)std::min((float)(look.plain_colour >> 8 * i & 255) * times + 0.5f, 255.f);
     return colour;
 }
+Painting painting_of_picture(std::shared_ptr<HdPicture> picture, float width, float height, const MeshStyle& style) {
+    for (u32& dot : picture->rgba) {
+        Rgb8 colour;
+        for (u32 i = 0; i < 3; i++) colour[i] = (u8)((float)(dot >> 8 * i & 255) * FULL_LIGHT + 0.5f);
+        colour = toned(colour, style);
+        dot = (dot & 0xFF000000u) | (u32)colour[2] << 16 | (u32)colour[1] << 8 | colour[0];
+    }
+    Painting painting;
+    painting.width = width;
+    painting.height = height;
+    painting.dots = std::move(picture);
+    return painting;
+}
+
 Rgb8 own_colour(const Look& look, const MeshStyle& style) { return toned(plain_colour(look, FULL_LIGHT), style); }
 
 u32 Paintings::plain(u32 rgb) {

@@ -44,8 +44,7 @@ struct PicturedCorner {
 struct Pictured {
     std::vector<PicturedCorner> corners;
     std::shared_ptr<const HdPicture> picture;  // null: all of it is half seen
-    std::shared_ptr<const HdPicture> half_seen;  // over the same corners: its dots are mixed with what is there. null: nothing is half seen
-    u32 how_mixed = 0;                         // in which of the console's four ways: 0 half and half, 1 added, 2 taken away, 3 a quarter of it added
+    std::shared_ptr<const HdPicture> half_seen;  // over the same corners: its dots are half mixed with what is there. null: nothing is half seen
 };
 
 // ---- triangles on the picture itself, over all that is in the world

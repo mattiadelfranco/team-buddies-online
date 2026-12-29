@@ -10,7 +10,6 @@
 #include "game/battle/effects/marks.h"
 #include "game/battle/memory/things.h"
 #include "scene_marks.h"
-#include "scene_named_picture.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -36,7 +35,8 @@ int seed_of(u32 record) { return (int)(record >> 2 & 255) + 3; }   // a drawing'
 enum Look : u8 {
     SMOKE_1 = 0, SMOKE_2 = 1, SOFT_LIGHT = 3, SPARK = 4, FIVE_POINTS = 5, POP = 6, TEAR = 9, SPRAY = 10,
     FLAME_OF_SUPER_VISION = 16, FIREBALL_FIRST = 24, FIREBALL_LAST = 31, LEAF = 32, FLAME_FIRST = 33, FLAME_LAST = 40, EARTH = 41, BONES = 42,
-    RISES_FIRST = 71, BULLET_PICTURE = 73, SPIKED_BALL = 80, RISES_LAST = 84, HEART_PICTURE = 85, BUDDY_BIT = 87, GROUND_BURST = 88, SHEEP_WOOL = 89, MEAT = 90
+    RISES_FIRST = 71, BULLET_PICTURE = 73, SPIKED_BALL = 80, RISES_LAST = 84, HEART_PICTURE = 85, BUDDY_BIT = 87, GROUND_BURST = 88, SHEEP_WOOL = 89, MEAT = 90,
+    RUBBISH_FIRST = 91, RUBBISH_LAST = 94           // one of the bells, which are rubbish on the map That's Rubbish
 };
 
 // ---------------------------------------------------------------- one view's effects
@@ -73,7 +73,6 @@ private:
 
     void add_effect(u32 effect);
     void add_flame_on(u32 effect, u32 whom);
-    void add_with_its_picture(u32 effect, const Sprite& sprite);
     void add_smoke_of(u32 effect);
     void add_flash(u32 effect);
     void add_small_effect(u32 effect);
@@ -116,6 +115,7 @@ Sprite sprite_of(u32 effect, const Watcher& watcher) {
 // The disc has no picture for super vision: its toy has the number of a flame's
 hd::Power risen(u8 look) {
     if (look == FLAME_OF_SUPER_VISION) return hd::SUPER_VISION;
+    if (look >= RUBBISH_FIRST && look <= RUBBISH_LAST) return (hd::Power)(hd::BANANA_SKIN + look - RUBBISH_FIRST);
     static const hd::Power WHAT[] = {hd::AMMO_CACHE, hd::BASE_REPAIR, hd::POWERS, hd::JET_PACK, hd::ROUND, hd::PUMPED_UP, hd::RANDOM, hd::ROCKET_BOOTS,
                                      hd::SHIELD, hd::SPEED_UP, hd::TELEPORTER, hd::SUPER_VISION, hd::GUN_FRENZY, hd::AMMO};
     return look >= RISES_FIRST && look <= RISES_LAST ? WHAT[look - RISES_FIRST] : hd::POWERS;
@@ -177,15 +177,8 @@ void Effects::add_effect(u32 effect) {
     case MEAT: draw_figure(CHOP); return;
     default: break;
     }
+    // the game gives its effects no other look
     if (const hd::Power what = risen(look); what != hd::POWERS) add(effect, sprite.at, [&](Shapes& shapes) { add_risen(shapes, sprite, what); });
-    else add_with_its_picture(effect, sprite);
-}
-
-// One the port has no drawing for keeps the picture it has (thing_pictures.h), as the game lays it on (ENG 8008E858)
-void Effects::add_with_its_picture(u32 effect, const Sprite& sprite) {
-    const bool is_half_seen = seen_effect::primitive(effect) & seen_effect::SEE_THROUGH;
-    const PictureOnCard picture = {seen_effect::look(effect), sprite.at, sprite.size, seen_effect::colour(effect), is_half_seen, seen_effect::blend(effect)};
-    drawing_.pictured({effect, 0}, {sprite.at.x, -sprite.at.y, sprite.at.z}, picture_on(watcher_.card_along_picture(sprite.turned), picture));
 }
 
 // One of the flames of who burns, or of a thing on fire

@@ -602,7 +602,7 @@ struct Flying : Brush {
 struct CratePaint {
     Rgb frame, dark, panel;
 };
-constexpr CratePaint CRATES[] = {   // by its picture's row of colours: red, black and blue, and the same three of the space stations
+constexpr CratePaint CRATES[] = {   // in the order of HdCrate
     {{206, 44, 34}, {120, 24, 24}, {238, 186, 30}}, {{74, 76, 84}, {30, 31, 36}, {238, 186, 30}},
     {{36, 96, 190}, {16, 46, 110}, {120, 190, 240}}, {{27, 50, 84}, {12, 23, 44}, {206, 44, 34}},
     {{27, 50, 84}, {12, 23, 44}, {74, 76, 84}}, {{27, 50, 84}, {12, 23, 44}, {36, 96, 190}}};
@@ -624,9 +624,8 @@ struct ThingDrawing {
     int plain_below;                                   // a face that shows no more units than that each way is of one colour
     bool is_of_the_map;                                // it takes the colours of the surroundings
 };
-constexpr int ANY_LINE = 0, FEW = 2, SOME = 8;
+constexpr int FEW = 2, SOME = 8;
 const ThingDrawing THINGS[] = {
-    {"UNICRATE", 64, [](Drawing& to, u32 row) { paint_crate({to, 0, 0}, CRATES[row]); }, (u32)std::size(CRATES), ANY_LINE, false},
     {"MUFFIN", 64, [](Drawing& to, u32) { Houses{{{to, 0, 0}}}.ginger_house(); }, 1, SOME, true},
     {"SCIENT", 64, [](Drawing& to, u32) { Houses{{{to, 0, 0}}}.scientist(); }, 1, SOME, true},
     {"HANGAR", 64, [](Drawing& to, u32) { Houses{{{to, 0, 0}}}.hangar(); }, 1, SOME, true},
@@ -688,6 +687,12 @@ int number_of_plain(Rgb colour) {
 }
 
 }   // namespace
+
+int hd_crate_picture(HdCrate which) {
+    const Numbered whole = drawing_named({OF_CRATE, (int)which});
+    if (whole.is_new) paint_crate({drawing(whole.number), 0, 0}, CRATES[(size_t)which]);
+    return whole.number;
+}
 
 int hd_picture_of(const PicturePart& shown) {
     constexpr float WITHIN = 0.25f, LAST = 63.5f;   // a dot begins at its number, and is one wide
