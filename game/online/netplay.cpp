@@ -310,7 +310,11 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     disc (game data 3)
 // 136: the game's own drawing of a view does not run (view_drawing.cpp): its packets, and what only they need, are not in the memory;
 //     the ground, the levels and the scenery call each other directly: what is left under the stack differs
-const u16 PROTO = 136; // 4: the frames of a load take no input (netplay_sync);
+// 137: the teams that win a battle are no longer noted in the memory the games compare, from the fifth on (team_end.cpp); the
+//     splinters of a shaking house without a shape begin at the height that the game has; the numbers of the walker, the boss, the
+//     aeroplane and the mission's turret come from a file made from the disc (game data 4); the effects' routines are functions,
+//     called directly by crates and items: some words under the stack pointer are others
+const u16 PROTO = 137; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
