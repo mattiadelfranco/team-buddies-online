@@ -4394,6 +4394,22 @@ bool learn_battle() {
     return true;
 }
 
+// A server that says nothing may not know where this machine is: its address changed, or the message that said so was lost when
+// it took its seat back. False: the room is gone, and the session is over with it
+bool bind_again_if_silent() {
+    constexpr u32 SILENT_MS = 1000;
+    const u32 now = now_ms();
+    if (now - s_ref.heard_at <= SILENT_MS || now - s_mm.last_bind <= SILENT_MS) return true;
+    if (s_ref.keep && s_mm.error == tbm::ERR_NOT_MEMBER) { // the answer to the last one
+        end_session("connection to the match server lost", nullptr, BYE_LOST);
+        return false;
+    }
+    s_mm.error = 0; // so that one seen above answers this message
+    mm_member(tbm::T_RELAY_BIND);
+    s_mm.last_bind = now;
+    return true;
+}
+
 // The machine that gets it, while it stands at its fixed point: one round of asking, taking and telling.
 // False: it cannot be put in.
 bool take_pieces() {
@@ -4420,6 +4436,7 @@ void take_match() {
         receive();
         if (!s_active) return;
         if (s_ref.out) { ref_dropped(); return; }
+        if (!bind_again_if_silent()) return;
         const bool silent = now_ms() - s_ref.heard_at > SEAT_KEPT_MS;
         if (silent || now_ms() - began > TAKE_MATCH_MS || !take_pieces()) {
             leave_lost_seat();
@@ -4453,6 +4470,7 @@ void lost_seat_frame() {
     receive();
     if (!s_active) return;
     if (s_ref.out) { ref_dropped(); return; }
+    if (!bind_again_if_silent()) return;
     const NetInput neutral = {0, 0x80, 0x80, 0x80, 0x80};
     for (int p = 0; p < s_players; p++) store(p, s_frame, neutral);
     frame_step();
@@ -4512,15 +4530,7 @@ template <class IsHere> static WaitEnd wait_for_server(IsHere is_here) {
         if (now - last > 1000) asked_from = now; // this machine stood still: it asks again from now
         last = now;
         if (now - s_ref.sent_at > 30) ref_send(false);
-        if (now - s_ref.heard_at > 1000 && now - s_mm.last_bind > 1000) { // this machine's address may have changed
-            if (s_ref.keep && s_mm.error == tbm::ERR_NOT_MEMBER) { // the answer to the last one: the room is gone
-                end_session("connection to the match server lost", nullptr, BYE_LOST);
-                return SESSION_ENDED;
-            }
-            s_mm.error = 0; // so that one seen above answers this message
-            mm_member(tbm::T_RELAY_BIND);
-            s_mm.last_bind = now;
-        }
+        if (!bind_again_if_silent()) return SESSION_ENDED;
         const u32 longest_wait = s_ref.keep ? seat_kept_ms() : PEER_TIMEOUT;
         const u32 silent = now - s_ref.heard_at;
         if (s_ref.keep) show_server_wait(silent);
