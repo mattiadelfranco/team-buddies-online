@@ -4,6 +4,8 @@
 //
 // `moves` is what it is asked to do in this step (activity, a bit each): it is gathered on the way and handed to its body
 // at the end.
+#include "game/battle/crates/big_pad_routines.h"
+#include "game/battle/input/input_routines.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "units.h"
@@ -128,8 +130,7 @@ bool stands_too_steep(CPU* c, u32 buddy) {
 
 // A slow unit whose player does not steer it stands, on each axis by itself; not one on a slope too steep
 void slide_or_stand(CPU* c, u32 buddy) {
-    c->r[6] = unit::slope_x.at(buddy);
-    call_game(c, ROUTINE_GROUND_NORMAL, (u32)(s32)unit::x(buddy), (u32)(s32)unit::z(buddy));
+    call_game(c, ROUTINE_GROUND_NORMAL, (u32)(s32)unit::x(buddy), (u32)(s32)unit::z(buddy), unit::slope_x.at(buddy));
     if (stands_too_steep(c, buddy)) {
         const bool spared = setup::cheats(SETUP) & setup::NO_SLIDING && unit::control(buddy) == unit::BY_PLAYER;
         if (spared) drop_flag(buddy, unit::SLIDING);
@@ -194,9 +195,7 @@ void look_around(CPU* c, u32 buddy, const Buttons& buttons) {
     if (on_foot(buddy) && unit_type::number(unit::type(buddy)) != WALKER) call_game(c, ROUTINE_LOOK_FOR_SEAT, buddy);
     const u32 its_view = unit::view(buddy), its_camera = its_view ? view::camera(its_view) : 0;
     if (!its_camera) return;
-    c->r[6] = buttons.pressed;
-    c->r[7] = buttons.held;
-    call_game(c, ROUTINE_LOOK_ABOUT, buddy, its_camera);
+    call_game(c, ROUTINE_LOOK_ABOUT, buddy, its_camera, buttons.pressed, buttons.held);
 }
 
 // ---------------------------------------------------------------- its buttons
@@ -279,8 +278,7 @@ u16 act_with_free_hands(CPU* c, u32 buddy) {
     }
     const u32 near = unit::near_vehicle(buddy);
     if (near && !(unit::body_flags(buddy) & OUT_OF_CONTROL)) {
-        c->r[6] = (u32)(s32)unit::near_seat(buddy);
-        call_game(c, ROUTINE_GET_IN, buddy, near);
+        call_game(c, ROUTINE_GET_IN, buddy, near, (u32)(s32)unit::near_seat(buddy));
     } else if (setup::versus(SETUP)) {
         call_game(c, ROUTINE_TAUNT, buddy);
     }

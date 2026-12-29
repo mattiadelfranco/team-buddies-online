@@ -13,7 +13,6 @@
 #include <algorithm>
 #include <cstdlib>
 
-using shots::call_game;
 using shots::StackRoom;
 using sounds::is_over;
 

@@ -9,7 +9,9 @@
 // The game's own code still reads the script, and still does what a rule asks of the rest of the game: units, crates
 // and objects that come or go, the points on the screen, the end screen. Only whole numbers, only the game's RAM and
 // once per step of the rules: every player's game works out the same.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/own_routines.h"
 #include "game/console/psx.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
@@ -57,27 +59,7 @@ const u32 END_MATCH = ra(0x800F0BA4u);             // the ending, for these thre
 const u32 SHOW_RESULT = ra(0x800F1A50u);
 const u32 LET_GO_OF_ENDING = ra(0x800F06C8u);
 
-// Calls a routine of the game as its own code does. A MIPS routine may keep its arguments in the caller's stack, so it
-// gets a few words there.
-u32 call_game(CPU* c, u32 routine, u32 a0 = 0, u32 a1 = 0, u32 a2 = 0) {
-    const u32 ROOM = 32;
-    c->r[4] = a0;
-    c->r[5] = a1;
-    c->r[6] = a2;
-    c->r[29] -= ROOM;
-    rt_call(c, routine);
-    c->r[29] += ROOM;
-    return c->r[2];
-}
-
-const u32 SENSOR_STEP = 16, IS_WHAT = 32;          // places in the tables of routines of sensors and units
-
-// A routine from the table of a sensor or a unit. An entry says how far into the object the part starts that the routine
-// works on (s16), then, 4 bytes on, where the routine is.
-u32 call_method(CPU* c, u32 object, u32 table, u32 which) {
-    const u32 entry = table + which;
-    return call_game(c, mem_read32(entry + 4), object + (s16)mem_read16(entry));
-}
+const u32 SENSOR_STEP = 2, IS_WHAT = 4;            // places in the tables of routines of sensors and units
 
 void add(const Field<u16>& field, u32 record, u32 more) { field.set(record, (u16)(field(record) + more)); }
 void add(const Field<s16>& field, u32 record, u32 more) { field.set(record, (s16)(field(record) + more)); }
@@ -85,7 +67,7 @@ void add(const Field<s16>& field, u32 record, u32 more) { field.set(record, (s16
 u32 rule_at(u32 place) { return mem_read32(RULES) + place * rule::SIZE; }
 
 // ---------------------------------------------------------------- parts
-// A record whose lists are too long for it goes on in others of its kind (rec.h, PART_AFTER). What it counts, whether it
+// A record whose lists are too long for it goes on in others of its kind (rule_routines.h, PART_AFTER). What it counts, whether it
 // runs or is done, whose a zone is: all that is the first one's; from the others only their lists are read.
 
 enum Kind : u32 { A_RULE, A_SENSOR, AN_ENDING };   // as split_script numbers them
@@ -266,7 +248,7 @@ bool count_by_type(u32 some_sensor, u32 some_unit) {
 bool is_wanted(CPU* c, u32 some_sensor, u32 some_unit) {
     const u32 A_BUDDY = 1;
     const u32 who = sensor::who(some_sensor);
-    const bool buddy = call_method(c, some_unit, unit::routines(some_unit), IS_WHAT) == A_BUDDY;
+    const bool buddy = call_own(c, some_unit, IS_WHAT) == A_BUDDY;
     return who == sensor::EVERYBODY || who == (buddy ? sensor::TEAMS : sensor::ANIMALS);
 }
 
@@ -916,7 +898,7 @@ void mode_sensors(CPU* c) {                // GAME 800EBEB0
         const u32 some_sensor = mem_read32(SENSORS) + place * sensor::SIZE;
         place = game_list::next(SENSOR_LIST, place);
         if (is_part(A_SENSOR, some_sensor)) continue;
-        call_method(c, some_sensor, sensor::routines(some_sensor), SENSOR_STEP);
+        call_method(c, sensor::routines(some_sensor), SENSOR_STEP, some_sensor);
     }
 }
 

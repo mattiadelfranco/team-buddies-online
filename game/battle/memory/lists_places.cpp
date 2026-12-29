@@ -14,7 +14,6 @@
 namespace lists {
 namespace {
 
-
 const u32 STORE = ra(0x800BE830u);                 // -> the store
 const u32 STORE_NEXT = ra(0x800BE828u);            // -> what of it is not given out yet
 const u32 STORE_LEFT = ra(0x800BE82Cu);            // for how many places there still is room; the game never looks
@@ -72,12 +71,7 @@ void give_back(u32 list, u32 place) {
     else game_list::first.set(list, next);
 }
 
-// ENG 80074834 (a list): forget_rows_of
-void forget_rows(CPU* c) { forget_rows_of(c->r[4]); }
-
-// ENG 80074870 (how many places): takes the store with room for the rows of so many
-void store_begin(CPU* c) {
-    const u32 places = c->r[4];
+void begin_store(u32 places) {
     const u32 store = battle_storage::take(places * ENTRIES);
     mem_write32(STORE, store);
     mem_write32(STORE_NEXT, store);
@@ -85,22 +79,14 @@ void store_begin(CPU* c) {
     mem_write32(STORE_USED, 0);
 }
 
-// ENG 800748D4 (): all lists are laid out; the memory goes back that none of them has asked for
-void store_trim(CPU* c) { battle_storage::keep_of_last(mem_read32(STORE_USED) * ENTRIES); }
+void trim_store() { battle_storage::keep_of_last(mem_read32(STORE_USED) * ENTRIES); }
 
-// ENG 8007490C (a list, how many places): lay_out_list
-void lay_out(CPU* c) {
-    const u32 list = c->r[4], places = c->r[5];
-    lay_out_list(list, places);
-}
-
-// ENG 800749C4 (a list) -> the place taken
-u32 take_place(CPU* c) { return take(c->r[4]); }
-
-// ENG 80074A34 (a list, a place in use)
-void give_back_place(CPU* c) {
-    const u32 list = c->r[4], place = c->r[5];
-    give_back(list, place);
-}
+// ---------------------------------------------------------------- still called by their addresses (recomp/lists.inc)
+void forget_rows(CPU* c) { forget_rows_of(c->r[4]); }              // ENG 80074834
+void store_begin(CPU* c) { begin_store(c->r[4]); }                 // ENG 80074870
+void store_trim(CPU*) { trim_store(); }                            // ENG 800748D4
+void lay_out(CPU* c) { lay_out_list(c->r[4], c->r[5]); }           // ENG 8007490C
+u32 take_place(CPU* c) { return take(c->r[4]); }                   // ENG 800749C4
+void give_back_place(CPU* c) { give_back(c->r[4], c->r[5]); }      // ENG 80074A34
 
 } // namespace lists

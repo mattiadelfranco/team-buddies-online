@@ -188,7 +188,7 @@ new shots (82 to 85) and 4 new toys (180 to 183).
   `launch_effect_like` and `end_effect_like` for what is seen of it.
 - A weapon's `hd_models` and `hd_textured` are for the model of its shot too, by that mesh's hash: a rocket, a grenade
   or a shell in flight is drawn as the set has it for the weapon that fired it, in place of the shape the HD look
-  draws for those (`game/hd/effects/hd_effect.cpp`). Without one the shot is that shape, whatever `hd_colors` says.
+  draws for those (`game/hd/scene/scene_shots.cpp`). Without one the shot is that shape, whatever `hd_colors` says.
 - Two weapons with one folder are told apart in a Buddy's hands, where each has its own HD look; on the ground they
   have the game's.
 

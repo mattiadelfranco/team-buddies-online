@@ -3,8 +3,11 @@
 //
 // A target is a pointer in the unit, and the game must know of it: when a thing goes, whoever points at it is told.
 // So every pointer is tied when it is set and untied when it is dropped.
+#include "game/battle/input/input_routines.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/calculations.h"
+#include "unit_sight.h"
 #include "units.h"
 #include <algorithm>
 
@@ -21,7 +24,6 @@ const u32 SETUP = ra(0x8004B394u);                   // how the match was set up
 constexpr u32 FISTS_REACH = 1024;                    // how far a unit with empty hands finds a target,
 constexpr s32 FISTS_ANGLE = 1000;                    // and how far to each side: nearly a quarter turn
 constexpr u32 NEVER_A_TARGET = 34;                   // the type of unit that no search finds
-constexpr u32 BEHIND_SHIFT = 5;                      // a search starts a 32nd of 4096 behind the unit, so that it finds what touches it
 constexpr s32 BASE_COMES_LATER = 1024;               // the handicap of a piece of scenery that is no base; next to nothing
 constexpr u32 MOST_SECTORS = 25;
 
@@ -50,8 +52,8 @@ u32 body_radius(CPU* c, u32 one) { return call_game(c, ROUTINE_BODY_RADIUS, one 
 
 // ---------------------------------------------------------------- what may be a target
 bool unit_is_target(CPU* c, u32 one, const Search& search) {
-    c->r[6] = 0;                                     // the routine's third argument: no exceptions
-    if (call_own(c, one, own_routine::HIDDEN_FROM, search.seeker)) return false;
+    constexpr u32 NO_EXCEPTIONS = 0;
+    if (call_own(c, one, own_routine::HIDDEN_FROM, search.seeker, NO_EXCEPTIONS)) return false;
     if (unit::state_flags(one) & unit::DYING) return false;
     if (unit_type::number(unit::type(one)) == NEVER_A_TARGET) return false;
     const u32 team = unit::team(one);
@@ -62,7 +64,6 @@ bool unit_is_target(CPU* c, u32 one, const Search& search) {
 
 // A hidden vehicle is one only for those who know who is in it
 bool vehicle_is_target(CPU* c, u32 one, u32 seeker) {
-    c->r[6] = 0;
     if (!call_own(c, one, own_routine::HIDDEN_FROM, seeker)) return true;
     const u32 driver = vehicle::driver(one);
     return driver && unit::team(driver) == unit::team(seeker);
@@ -93,43 +94,6 @@ bool is_target(CPU* c, u32 one, ThingKind kind, bool bases_only, const Search& s
 }
 
 // ---------------------------------------------------------------- which of them is the best
-// A search looks along the seeker's facing from a little behind it.
-struct Sight {
-    Flat from, way;                                  // where from, and the direction with a length of 4096
-    s32 side_for_ahead;                              // how far to the side a target may be for each step ahead, 4096 = 1
-    u32 most_squared, near_squared;
-};
-
-Sight sight_of(const Search& search) {
-    const u32 seeker_body = search.seeker + thing::BODY;
-    const Flat way = direction_at(unit::facing(search.seeker)), edge = direction_at(search.half_angle);
-    Sight sight;
-    sight.from = {(s16)(body::x(seeker_body) - (way.x >> BEHIND_SHIFT)), (s16)(body::z(seeker_body) - (way.z >> BEHIND_SHIFT))};
-    sight.way = way;
-    sight.side_for_ahead = edge.z ? (edge.x << 12) / edge.z : 0;   // a quarter turn has no such number; no search asks for one
-    sight.most_squared = search.most * search.most;
-    sight.near_squared = search.near ? search.near * search.near : 1;
-    return sight;
-}
-
-constexpr s32 OUT_OF_SIGHT = 0x7FFFFFFF;
-
-// How far off a thing is, the less the better: the way ahead to it, and the way to its side twice. 4096 to a map unit.
-s32 distance_in_sight(CPU* c, const Sight& sight, const Search& search, u32 one) {
-    const u32 its_body = one + thing::BODY;
-    const Flat to = {(s16)(body::x(its_body) - sight.from.x), (s16)(body::z(its_body) - sight.from.z)};
-    const u32 distance_squared = (u32)dot(to, to);
-    if (distance_squared > sight.most_squared) return OUT_OF_SIGHT;
-
-    s32 ahead = dot(to, sight.way);
-    if (kind_of(c, search.seeker) == KIND_UNIT) ahead -= (s32)(body_radius(c, search.seeker) << 12);
-    if (ahead < 0) return OUT_OF_SIGHT;
-    const s32 across = product(to.x, sight.way.z) - product(to.z, sight.way.x), aside = across < 0 ? -across : across;
-    const bool within_angle = product(ahead >> 12, sight.side_for_ahead) >= aside;
-    if (!within_angle && distance_squared > sight.near_squared) return OUT_OF_SIGHT;
-    return ahead + aside * 2;
-}
-
 // The best target, 0 none
 u32 best_target(CPU* c, Search search) {
     const bool bases_only = (search.kinds & (BASES_ONLY | kind_bit(KIND_SCENERY))) == BASES_ONLY;
@@ -138,13 +102,12 @@ u32 best_target(CPU* c, Search search) {
     constexpr u32 ROOM = MOST_SECTORS * 4 + 4;       // on the stack, for the list of sectors
     c->r[29] -= ROOM;
     const u32 sectors = c->r[29];
-    c->r[6] = sectors;
-    c->r[7] = MOST_SECTORS;
-    const s32 sector_count = (s16)call_game(c, ROUTINE_SECTORS_AROUND, thing::x.at(search.seeker), search.most);
+    const s32 sector_count = (s16)call_game(c, ROUTINE_SECTORS_AROUND, thing::x.at(search.seeker), search.most, sectors, MOST_SECTORS);
 
-    const Sight sight = sight_of(search);
+    const s32 seekers_radius = kind_of(c, search.seeker) == KIND_UNIT ? (s32)body_radius(c, search.seeker) : 0;
+    const unit_sight::Sight sight = unit_sight::sight_of(search.seeker, seekers_radius, search.most, search.near, search.half_angle);
     u32 best = 0;
-    s32 best_distance = OUT_OF_SIGHT;
+    s32 best_distance = unit_sight::OUT_OF_SIGHT;
     for (u32 list = 0; search.kinds >> list; list++) {
         if (!(search.kinds >> list & 1)) continue;
         for (s32 i = sector_count - 1; i >= 0; i--) {
@@ -153,8 +116,8 @@ u32 best_target(CPU* c, Search search) {
                 if (one == search.seeker) continue;
                 const ThingKind kind = kind_of(c, one);
                 if (!is_target(c, one, kind, bases_only, search)) continue;
-                s32 distance = distance_in_sight(c, sight, search, one);
-                if (distance == OUT_OF_SIGHT) continue;
+                s32 distance = unit_sight::distance_to(sight, one);
+                if (distance == unit_sight::OUT_OF_SIGHT) continue;
                 if (kind == KIND_SCENERY && !(scenery::flags(one) & scenery::BASE)) distance += BASE_COMES_LATER;
                 if (distance >= best_distance) continue;
                 best = one;
@@ -294,6 +257,41 @@ void face_ahead(u32 buddy) {
 }
 
 }  // namespace
+
+// ---------------------------------------------------------------- how a search looks (unit_sight.h)
+namespace unit_sight {
+
+Sight sight_of(u32 seeker, s32 its_radius, u32 most, u32 near, s32 half_angle) {
+    constexpr u32 BEHIND_SHIFT = 5;                  // it starts a 32nd of 4096 behind the unit, so that it finds what touches it
+    const u32 seeker_body = seeker + thing::BODY;
+    const Flat way = direction_at(unit::facing(seeker)), edge = direction_at(half_angle);
+    Sight sight;
+    sight.from_x = (s16)(body::x(seeker_body) - (way.x >> BEHIND_SHIFT));
+    sight.from_z = (s16)(body::z(seeker_body) - (way.z >> BEHIND_SHIFT));
+    sight.way_x = way.x;
+    sight.way_z = way.z;
+    sight.begins = its_radius;
+    sight.side_for_ahead = edge.z ? (edge.x << 12) / edge.z : 0;   // a quarter turn has no such number; no search asks for one
+    sight.most_squared = most * most;
+    sight.near_squared = near ? near * near : 1;
+    return sight;
+}
+
+s32 distance_to(const Sight& sight, u32 one) {
+    const u32 its_body = one + thing::BODY;
+    const Flat to = {(s16)(body::x(its_body) - sight.from_x), (s16)(body::z(its_body) - sight.from_z)}, way = {sight.way_x, sight.way_z};
+    const u32 distance_squared = (u32)dot(to, to);
+    if (distance_squared > sight.most_squared) return OUT_OF_SIGHT;
+
+    const s32 ahead = dot(to, way) - (s32)((u32)sight.begins << 12);
+    if (ahead < 0) return OUT_OF_SIGHT;
+    const s32 across = product(to.x, way.z) - product(to.z, way.x), aside = across < 0 ? -across : across;
+    const bool within_angle = product(ahead >> 12, sight.side_for_ahead) >= aside;
+    if (!within_angle && distance_squared > sight.near_squared) return OUT_OF_SIGHT;
+    return ahead + aside * 2;
+}
+
+}  // namespace unit_sight
 
 // ---------------------------------------------------------------- what the aim uses too (units.h)
 void set_in_reach(u32 buddy, bool in_reach) {

@@ -278,7 +278,7 @@ void load_matrix_of(const Vector& angles) {
     const CPU before = g_cpu;
     const u32 matrix = g_cpu.r[29] - UNDER_THE_STACK, angles_at = matrix + MATRIX_BYTES;
     shots::write_vector(angles_at, angles);
-    shots::call_game(&g_cpu, ROUTINE_MATRIX_OF_ANGLES, angles_at, matrix);
+    call_game(&g_cpu, ROUTINE_MATRIX_OF_ANGLES, angles_at, matrix);
     for (u32 i = 0; i < MATRIX_WORDS; i++) gte_write_ctrl(i, mem_read32(matrix + i * 4));
     g_cpu = before;
 }

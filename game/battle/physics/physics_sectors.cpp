@@ -2,8 +2,9 @@
 // of a battle to find what is near a place: each sector, 8 x 8 squares of ground, has a list for each kind of thing that
 // stands in it, and another of the lines at which the land ends.
 // Each routine here stands for one of the game's (recomp/physics.inc) and leaves the same memory, the game's mistakes
-// included: online play and the recorded results depend on every number. A map can have other sizes than the game's (rec.h, MAP_...).
+// included: online play and the recorded results depend on every number. A map can have other sizes than the game's (map_size_routines.h, MAP_...).
 #include "physics.h"
+#include "game/battle/camera/view_routines.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
 #include <cstdlib>

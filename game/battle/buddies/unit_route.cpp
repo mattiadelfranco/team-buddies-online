@@ -1,5 +1,6 @@
 // unit_route.cpp - the rewrite's units family: the way a level has laid out for a unit, a round of places it walks to one
 // after the other, and what lies ahead of it.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/map/level_parts.h"
 #include "game/battle/maths/random_numbers.h"
@@ -37,8 +38,7 @@ bool is_near(u32 buddy, u32 point) {
 // -> the point that comes after the one it goes to; the route notes in the unit which that is, and which way round it goes
 u32 go_on_to_next(CPU* c, u32 buddy) {
     const u32 its_route = unit::route(buddy), row = route::routines(its_route) + route::STEP_ROUND * ROUTINE_ROW;
-    c->r[6] = unit::route_way.at(buddy);
-    return call_game(c, mem_read32(row + 4), its_route + (u32)(s16)mem_read16(row), unit::route_place.at(buddy));
+    return call_game(c, mem_read32(row + 4), its_route + (u32)(s16)mem_read16(row), unit::route_place.at(buddy), unit::route_way.at(buddy));
 }
 
 // The half square a place is in, counted from the map's corner; towards 0 as the console divides
@@ -86,11 +86,11 @@ void unit_any_stop(CPU* c) {
 }
 
 // ENG 8005D96C (unit, how far) -> the open tunnel on the way it walks, no further than that, 0 none
-void unit_tunnel_ahead(CPU* c) {
+u32 unit_tunnel_ahead(CPU* c) {
     const u32 buddy = c->r[4];
     const s32 how_far = (s32)c->r[5], x = unit::x(buddy), z = unit::z(buddy);
     const Flat way = direction_at(unit::walk_angle(buddy));
-    c->r[6] = half_square(x + (product(way.x, how_far) >> 12), (s32)MAP_HX);
-    c->r[7] = half_square(z + (product(way.z, how_far) >> 12), (s32)MAP_HZ);
-    call_game(c, ROUTINE_TUNNEL_BETWEEN, half_square(x, (s32)MAP_HX), half_square(z, (s32)MAP_HZ));
+    const s32 to_x = x + (product(way.x, how_far) >> 12), to_z = z + (product(way.z, how_far) >> 12);
+    return call_game(c, ROUTINE_TUNNEL_BETWEEN, half_square(x, (s32)MAP_HX), half_square(z, (s32)MAP_HZ),
+                     half_square(to_x, (s32)MAP_HX), half_square(to_z, (s32)MAP_HZ));
 }

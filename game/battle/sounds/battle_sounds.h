@@ -8,6 +8,7 @@
 // `position` is where in the game's memory the three coordinates of the place it is heard from stand; they are copied.
 #pragma once
 #include "game/console/psx.h"
+#include "sound_routines.h"
 
 namespace sounds {
 

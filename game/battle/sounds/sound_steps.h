@@ -3,6 +3,7 @@
 #pragma once
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
+#include "sound_routines.h"
 
 void sounds_count();                                 // the rules' half of the step of the sounds; the machine's is sounds_play (heard.h)
 

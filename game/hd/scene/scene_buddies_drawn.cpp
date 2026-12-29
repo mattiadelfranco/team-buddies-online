@@ -104,7 +104,6 @@ void add_buddy(const Scene& scene, u32 buddy, const std::vector<BuddyPiece>& pie
 } // namespace
 
 void add_buddies(const Scene& scene, Drawing& drawing) {
-    constexpr float WIDTH_OF_UNSEEN = 250;
     constexpr u32 ITS_SHADOW = 900;                // a number that none of its parts has
     const effect_shapes::Watcher watcher(scene.camera);
     for (const Thing& thing : scene.things) {
@@ -112,7 +111,7 @@ void add_buddies(const Scene& scene, Drawing& drawing) {
         const shots::Vector at = shots::vector_at(thing.at + thing::POSITION);
         const Who shadow = {thing.at, ITS_SHADOW};
         if (thing.is_only_shadow) {
-            add_shadow(shadow, at, WIDTH_OF_UNSEEN, watcher, drawing, Shade::FAINT);
+            add_shadow(shadow, at, WIDTH_OF_UNSEEN_UNIT, watcher, drawing, Shade::FAINT);
             continue;
         }
         if (const float width = shadow_of_buddy(thing.at); width > 0) add_shadow(shadow, at, width, watcher, drawing);

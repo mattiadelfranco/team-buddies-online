@@ -3,6 +3,7 @@
 #include "game/battle/teams/teams.h"
 #include "game/battle/maths/calculations.h"
 #include "view_camera.h"
+#include "view_routines.h"
 
 namespace view_ours {
 namespace {
@@ -22,10 +23,10 @@ constexpr u32 PANEL_KINDS[view::PANEL_COUNT] = {1, 0, 3, 4};
 void clear_view(CPU* c, u32 a_view) {
     for (u32 i = 0; i < view::PANEL_COUNT; i++) {
         const u32 panel = a_view + view::PANELS + i * view::PANEL_BYTES;
-        shots::call_game(c, ROUTINE_CLEAR_PANEL, panel);
-        shots::call_game(c, ROUTINE_SET_PANEL_KIND, panel, PANEL_KINDS[i]);
+        call_game(c, ROUTINE_CLEAR_PANEL, panel);
+        call_game(c, ROUTINE_SET_PANEL_KIND, panel, PANEL_KINDS[i]);
     }
-    shots::call_game(c, ROUTINE_CLEAR_TEAM_PANEL, a_view + view::TEAM_PANEL);
+    call_game(c, ROUTINE_CLEAR_TEAM_PANEL, a_view + view::TEAM_PANEL);
     view::unit.set(a_view, 0);
     view::camera.set(a_view, 0);
     view::picture.set(a_view, 0);
@@ -76,8 +77,8 @@ void begin_first_view(CPU* c) {
     const u32 first = view_at(0);
     view::player.set(first, (u16)(view_count() - 1));
     for (u32 i = 0; i < view::PANEL_COUNT; i++)
-        shots::call_game(c, ROUTINE_SET_PANEL_KIND, first + view::PANELS + i * view::PANEL_BYTES, PANEL_KINDS[i]);
-    shots::call_game(c, ROUTINE_FILL_TEAM_PANEL, first + view::TEAM_PANEL, first, 0);
+        call_game(c, ROUTINE_SET_PANEL_KIND, first + view::PANELS + i * view::PANEL_BYTES, PANEL_KINDS[i]);
+    call_game(c, ROUTINE_FILL_TEAM_PANEL, first + view::TEAM_PANEL, first, 0);
     mem_write16(VIEWS_TAKEN, 0);
 }
 
@@ -93,13 +94,13 @@ void give_views(CPU* c) {
 
         clear_view(c, one);
         view::player.set(one, (u16)number);
-        shots::call_game(c, ROUTINE_SHARE_OUT, part, 1, number);
+        call_game(c, ROUTINE_SHARE_OUT, part, 1, number);
         view_picture::step.set(part, ROUTINE_STEP_VIEW);
         view_picture::draw.set(part, ROUTINE_DRAW_VIEW);
         begin_camera(its_camera, number);
         view::camera.set(one, its_camera);
         view::picture.set(one, part);
-        if (number < setup::players(MATCH_SETUP)) view::buttons.set(one, shots::call_game(c, ROUTINE_BUTTONS, number));
+        if (number < setup::players(MATCH_SETUP)) view::buttons.set(one, call_game(c, ROUTINE_BUTTONS, number));
     }
 }
 

@@ -4,6 +4,7 @@
 #include "ground_load.h"
 #include "scenery.h"
 #include "game/battle/buddies/units.h"
+#include "game/console/custom_level_routines.h"
 #include <algorithm>
 
 namespace terrain {
@@ -30,10 +31,10 @@ u32 angle_kept(u32 angle) { return angle & 0xFFF; }
 u32 figure_of(CPU* c, u32 name) {
     const u32 ROUTINE_NEW_FIGURE = ra(0x800ADA68u);    // () -> a figure
     const u32 ROUTINE_FIND_MODEL = ra(0x800AD874u);    // (-> its name) -> a model
-    const u32 the_figure = shots::call_game(c, ROUTINE_NEW_FIGURE);
+    const u32 the_figure = call_game(c, ROUTINE_NEW_FIGURE);
     figure::model.set(the_figure, 0);
     figure::bones.set(the_figure, 0);
-    figure::model.set(the_figure, shots::call_game(c, ROUTINE_FIND_MODEL, name));
+    figure::model.set(the_figure, call_game(c, ROUTINE_FIND_MODEL, name));
     return the_figure;
 }
 
@@ -42,8 +43,8 @@ void find_sediment(CPU* c) {
     const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu);  // (its name, 1: it may be lacking) -> it, 0 none
     const u32 ROUTINE_SET_PICTURE = ra(0x8009F4ECu);   // (where, a picture, its colours): that can be drawn from there
     const u32 NAME = ra(0x80054280u), SEDIMENT = ra(0x800C04C8u);
-    const u32 its_picture = shots::call_game(c, ROUTINE_FIND_PICTURE, NAME, 0);
-    if (its_picture) shots::call_game(c, ROUTINE_SET_PICTURE, SEDIMENT, its_picture, palette_of(c, its_picture));
+    const u32 its_picture = call_game(c, ROUTINE_FIND_PICTURE, NAME, 0);
+    if (its_picture) call_game(c, ROUTINE_SET_PICTURE, SEDIMENT, its_picture, palette_of(c, its_picture));
 }
 
 void empty_scenery(CPU* c) {
@@ -53,7 +54,7 @@ void empty_scenery(CPU* c) {
     mem_write32(FIRST_SCENERY, 0);
     const u32 room = battle_storage::take(places * scenery::SIZE + COUNT_BYTES);
     mem_write32(room, places);
-    for (u32 i = 0; i < places; i++) shots::call_game(c, ROUTINE_NEW_SCENERY, room + COUNT_BYTES + i * scenery::SIZE, 1);
+    for (u32 i = 0; i < places; i++) call_game(c, ROUTINE_NEW_SCENERY, room + COUNT_BYTES + i * scenery::SIZE, 1);
     mem_write32(FIRST_SCENERY, room + COUNT_BYTES);
     mem_write32(NEXT_GRAVESTONE, 0);
 }
@@ -70,11 +71,11 @@ void place_scenery(CPU* c, u32 one, u32 in_file, u32 names) {
     const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u);   // (-> three angles, -> the 3 x 3 matrix to make of them)
     const StackRoom angles(c, 8);
     write_vector(angles.address(), {0, (s32)turn, 0});
-    shots::call_game(c, ROUTINE_MATRIX_OF_ANGLES, angles.address(), scenery::turned.at(one, 0));
+    call_game(c, ROUTINE_MATRIX_OF_ANGLES, angles.address(), scenery::turned.at(one, 0));
 
     thing::skeleton.set(one, figure_of(c, names + piece::model(in_file) * piece::NAME_BYTES));
     const u32 ROUTINE_BECOME_TYPE = ra(0x8008FA7Cu);   // (a piece of scenery, the number of its type)
-    shots::call_game(c, ROUTINE_BECOME_TYPE, one, (u32)(s32)piece::type(in_file));
+    call_game(c, ROUTINE_BECOME_TYPE, one, (u32)(s32)piece::type(in_file));
 }
 
 // The models' names, then the pieces. On a map with more teams than its own the port adds some (six.cpp)
@@ -152,7 +153,7 @@ void read_heights(Reader& file, u32 count) {
 
 void read_squares(CPU* c, Reader& file, const Tiles& tiles) {
     const u32 ROUTINE_SET_LIGHTS = ra(0x800B1AB4u);    // (): the console's geometry unit gets the level's lights (light_corners)
-    shots::call_game(c, ROUTINE_SET_LIGHTS);
+    call_game(c, ROUTINE_SET_LIGHTS);
     const u32 squares = mem_read32(SQUARES);
     for (u32 i = 0; i < MAP_W * MAP_H; i++) {
         const u32 one = squares + i * ground_square::SIZE, in_file = file.pass(square_in_file::SIZE);
@@ -210,10 +211,10 @@ void read_net(CPU* c, Reader& file, u32 tiles_number) {
 void make_bodies(CPU* c) {
     const u32 ROUTINE_BEGIN = ra(0x80081480u), ROUTINE_SHRINK = ra(0x8008152Cu);   // (): their room is taken; what is left is given back
     const u32 ROUTINE_MEASURE_SCENERY = ra(0x8008FC98u);    // (one): its body is made from its model
-    shots::call_game(c, ROUTINE_BEGIN);
+    call_game(c, ROUTINE_BEGIN);
     if (g_six || six_hill()) six_ground();
-    scenery_ours::for_each([&](u32 one) { shots::call_game(c, ROUTINE_MEASURE_SCENERY, one); });
-    shots::call_game(c, ROUTINE_SHRINK);
+    scenery_ours::for_each([&](u32 one) { call_game(c, ROUTINE_MEASURE_SCENERY, one); });
+    call_game(c, ROUTINE_SHRINK);
 }
 
 // ENG 800A89C4: craters neither darken nor dig into lava and mud
@@ -236,7 +237,7 @@ void keep_lava_and_mud() {
 
 u32 palette_of(CPU* c, u32 its_picture) {
     const u32 ROUTINE_PALETTE = ra(0x800413A4u);       // (a picture) -> its colours
-    return shots::call_game(c, ROUTINE_PALETTE, its_picture);
+    return call_game(c, ROUTINE_PALETTE, its_picture);
 }
 
 void copy_words(u32 to, u32 from, u32 count) {
@@ -270,7 +271,7 @@ void load_terrain(CPU* c, u32 terrain_file, u32 tiles_number) {
     constexpr u32 LEVEL_FORMAT = 8;                    // the level's own file is read from after the name of its format on
     const u32 ROUTINE_READ_TIMED_POWERUPS = ra(0x80083C14u);   // (), timed_powerups.cpp
     mem_write32(LEVEL, mem_read32(LEVEL) + LEVEL_FORMAT);
-    shots::call_game(c, ROUTINE_READ_TIMED_POWERUPS);
+    call_game(c, ROUTINE_READ_TIMED_POWERUPS);
 }
 
 const u32 WAYS_OF_AREAS = ra(0x800C04D4u);             // for each of the areas -> its area_ways, 0 when it has none

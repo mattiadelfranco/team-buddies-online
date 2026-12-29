@@ -23,6 +23,7 @@ struct Thing {
 
 struct Scene {
     SceneCamera camera;
+    u32 view;                                  // -> its record (view)
     u32 unit;                                  // -> the one the view is of, 0 no one
     std::vector<Square> squares;
     std::vector<Thing> things;

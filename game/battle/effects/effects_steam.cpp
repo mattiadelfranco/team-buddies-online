@@ -1,5 +1,6 @@
 // effects_steam.cpp - the rewrite, family OURS_EFFECTS: the lines of a level that steam rises from (steam_source), as the
 // level's file has them: in each step two puffs from somewhere on the line, and a hiss in its middle.
+#include "game/battle/camera/view_routines.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "effects.h"
 

@@ -28,6 +28,7 @@
 #include "game/recompiled/region.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
+#include "hud_routines.h"
 #include "hud_views.h"
 #include "hd_words.h"
 #include "game/menus/loading_screen.h"

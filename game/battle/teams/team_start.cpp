@@ -1,6 +1,7 @@
 // team_start.cpp - the rewrite's teams family: who is in a battle as it begins. Each team gets its pad and its first
 // units, the groups of units a level places become teams of their own, and who is whose enemy is settled.
 #include "game/battle/memory/battle_storage.h"
+#include "game/console/custom_level_routines.h"
 #include "game/data/disc_files.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
@@ -65,9 +66,7 @@ void set_number(u32 a_team, u32 number) { mem_write32(team::number.at(a_team), n
 
 void give_weapon(CPU* c, u32 one, u32 number) {
     if (unit::in_hand(one)) call_own(c, unit::in_hand(one), own_routine::END, FREE_ITS_PLACE);
-    c->r[6] = 0;
-    c->r[7] = 1;
-    call_game(c, ROUTINE_GIVE_WEAPON, one, number & 0xFF);
+    call_game(c, ROUTINE_GIVE_WEAPON, one, number & 0xFF, 0, 1);
 }
 
 // ---------------------------------------------------------------- the units a level places
@@ -261,7 +260,6 @@ void give_vehicle(CPU* c, u32 one, u32 number) {
         call_own(c, old, own_routine::END, FREE_ITS_PLACE);
     }
     const u32 its_vehicle = call_game(c, ROUTINE_NEW_VEHICLE, number, one + thing::POSITION);
-    c->r[6] = 0;
     call_game(c, ROUTINE_GET_IN, one, its_vehicle);
 }
 
@@ -280,16 +278,14 @@ void begin_team(CPU* c, u32 number, u32 slot, u32 units) {
     constexpr u32 BALL_UNITS = 3, CAPTURE_UNITS = 2;
     const bool ball = setup::has(MATCH_SETUP, battle_trait::BALL), captives = setup::has(MATCH_SETUP, battle_trait::CAPTIVES);
     if (ball || captives) {
-        c->r[6] = number < setup::players(MATCH_SETUP);
-        c->r[7] = number < setup::views(MATCH_SETUP);
-        call_game(c, ROUTINE_FILL, team_at(number), ball ? BALL_UNITS : CAPTURE_UNITS);
+        call_game(c, ROUTINE_FILL, team_at(number), ball ? BALL_UNITS : CAPTURE_UNITS, number < setup::players(MATCH_SETUP),
+                  number < setup::views(MATCH_SETUP));
         return;
     }
     const u32 first = units + first_run::first(slot) * first_unit::SIZE;
     const u32 count = setup::players(MATCH_SETUP) == 1 ? first_run::count(slot) & BY_THE_CONSOLE : 1;
     for (u32 which = 0; which < count; which++) {
-        c->r[6] = which;
-        call_game(c, ROUTINE_ADD_FIRST_UNIT, first + which * first_unit::SIZE, number);
+        call_game(c, ROUTINE_ADD_FIRST_UNIT, first + which * first_unit::SIZE, number, which);
     }
 }
 
@@ -501,7 +497,6 @@ void team_carry_out_order(CPU* c) {
         team::captain.set(a_team, team::units(a_team, 0));
     }
     if (const u32 recipe = team_order::recipe(order)) {
-        c->r[6] = 0;
         call_game(c, ROUTINE_DROP_RECIPE, team::pad(a_team), recipe);
     }
 }

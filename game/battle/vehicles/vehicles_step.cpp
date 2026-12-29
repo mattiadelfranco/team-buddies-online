@@ -125,7 +125,7 @@ void throw_riders_out(CPU* c, u32 the_vehicle) {
         const u32 rider = vehicle::seats(the_vehicle, seat);
         if (!rider) continue;
         call_game(c, ROUTINE_GET_OUT, rider);
-        if (vehicle::number(the_vehicle) == TAKES_CREW_ALONG) call_method(c, rider, END, shots::END_FOR_GOOD);
+        if (vehicle::number(the_vehicle) == TAKES_CREW_ALONG) call_own(c, rider, END, shots::END_FOR_GOOD);
     }
 }
 
@@ -177,7 +177,7 @@ void hit_all_near(CPU* c, u32 the_vehicle) {
 
     const StackRoom list(c, TOUCHES_MOST * 4);
     const u32 count = call_game(c, ROUTINE_FIND_TOUCHED, KINDS, blast, list.address());
-    for (u32 i = 0; i < count; i++) call_method(c, mem_read32(list.address() + 4 * i), IS_HIT, the_vehicle);
+    for (u32 i = 0; i < count; i++) call_own(c, mem_read32(list.address() + 4 * i), IS_HIT, the_vehicle);
     call_game(c, ROUTINE_END_BODY, blast, shots::END_FOR_GOOD);
 }
 
@@ -190,7 +190,7 @@ bool can_be_hurt(u32 the_vehicle) {
 void flash(CPU* c, u32 the_vehicle) { call_game(c, ROUTINE_FLASH, the_vehicle, 1, 1); }
 
 void rammed(CPU* c, u32 the_vehicle, u32 by) {
-    call_method(c, the_vehicle, LOSES_LIFE, harm_of_ramming(by));
+    call_own(c, the_vehicle, LOSES_LIFE, harm_of_ramming(by));
     flash(c, the_vehicle);
 }
 
@@ -198,7 +198,7 @@ void rammed(CPU* c, u32 the_vehicle, u32 by) {
 void struck_by_ball(CPU* c, u32 the_vehicle, u32 ball) {
     constexpr u32 HARM = 30, DEGREES = 200;
     if (!(crate::flags(ball) & crate::BALL)) return;
-    call_method(c, the_vehicle, LOSES_LIFE, HARM);
+    call_own(c, the_vehicle, LOSES_LIFE, HARM);
     call_game(c, ROUTINE_WARM, the_vehicle, DEGREES, 0);
     flash(c, the_vehicle);
 }
@@ -224,9 +224,9 @@ void struck_by_shot(CPU* c, u32 the_vehicle, u32 the_shot) {
     constexpr u32 THROWS_CREW_OUT = 50;
     const u32 who_fired = shot::owner(the_shot), type = shot::type(the_shot);
     if (who_fired == the_vehicle) return;
-    const u32 harm = call_method(c, the_shot, HARM_OF_SHOT);
-    if (can_be_hurt(the_vehicle)) call_method(c, the_vehicle, LOSES_LIFE, harm);
-    call_game(c, ROUTINE_SPARKS_OF_SHOT, call_method(c, the_vehicle, KIND), the_shot);
+    const u32 harm = call_own(c, the_shot, HARM_OF_SHOT);
+    if (can_be_hurt(the_vehicle)) call_own(c, the_vehicle, LOSES_LIFE, harm);
+    call_game(c, ROUTINE_SPARKS_OF_SHOT, call_own(c, the_vehicle, KIND), the_shot);
     const u32 number = shots::known_as(type, ShotAspect::BEHAVIOUR);
     if (number < WITHOUT_FLASH_FROM || number > WITHOUT_FLASH_TO) flash(c, the_vehicle);
     const s32 degrees = shot_type::temperature(type);

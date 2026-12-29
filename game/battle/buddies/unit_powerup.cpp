@@ -52,8 +52,7 @@ bool is_players(u32 buddy) { return unit::control(buddy) == unit::BY_PLAYER; }
 u32 sound_at(u32 thing, u32 sound, s32 loudness = sounds::LOUDEST) { return sounds::play(sound, thing + unit::POSITION, loudness); }
 
 void set_attitude(CPU* c, u32 buddy, u32 attitude) {
-    c->r[6] = ATTITUDE_STEPS;
-    call_game(c, ROUTINE_SET_ATTITUDE, buddy + unit::MIND, attitude);
+    call_game(c, ROUTINE_SET_ATTITUDE, buddy + unit::MIND, attitude, ATTITUDE_STEPS);
 }
 
 // ---------------------------------------------------------------- one that lasts begins and ends
@@ -138,7 +137,6 @@ void freeze(CPU* c, u32 buddy) {
     unit::speed_x.set(buddy, 0);
     unit::speed_z.set(buddy, 0);
     for (u32 i = 0; i < 2; i++) {
-        c->r[6] = 0;
         call_game(c, ROUTINE_WARM, buddy, (u32)COLD);
     }
 }

@@ -3,6 +3,7 @@
 // walks through, a hole it falls in, lightning that lifts it over, a pad that throws it. The teleport power-up is one more
 // way, with no tunnel. While it is on its way (unit::TELEPORTS) a unit takes no other step, and unit::leaving_steps says
 // how far it has come.
+#include "game/battle/camera/view_routines.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "bodies.h"
 #include "game/battle/maths/calculations.h"

@@ -3,6 +3,8 @@
 #pragma once
 #include "game/battle/memory/game_records.h"
 #include "game/battle/weapons/shots.h"   // vectors, angles, and calling a routine of the game
+#include "physics_routines.h"
+#include <functional>
 #include <vector>
 
 namespace physics {
@@ -24,7 +26,7 @@ inline s32 dot(const Vector& a, const Vector& b) {
 inline u32 squared(const Vector& v) { return (u32)dot(v, v); }
 
 // From one place to another, in the 16 bits the game keeps. On a map larger than the game's own the first form stops at
-// their ends (map_sub16, rec.h); the port has that in most routines, not in all.
+// their ends (map_sub16, map_size_routines.h); the port has that in most routines, not in all.
 inline Vector way_between(const Vector& from, const Vector& to) {
     return {shots::apart(to.x, from.x), shots::apart(to.y, from.y), shots::apart(to.z, from.z)};
 }
@@ -89,5 +91,14 @@ template <class Look> void for_each_in(u32 the_sector, u32 kinds, Look look) {
         for (u32 one = sector::first(the_sector, kind); one; one = thing::next_in_sector(one)) look(one);
     }
 }
+
+// ---- what a player looks at (physics_sight.cpp), for who only asks: nothing is changed
+struct InSight { u32 thing = 0; ThingKind kind = KIND_UNIT; };     // 0: nothing is
+struct FromMiddle { s32 x, y; bool is_ahead; };                    // of the picture, in its dots; is_ahead: before the camera
+using SeenAt = std::function<FromMiddle(const Vector& place)>;
+// The thing of these kinds (a bit each) nearest to the middle of the picture, of those near the place
+InSight thing_in_middle(u32 kinds, const Vector& near_place, const SeenAt& seen_at);
+// Since the level began a player has looked at the zone of a rule, with nothing else in sight
+bool a_zone_was_in_sight();
 
 }

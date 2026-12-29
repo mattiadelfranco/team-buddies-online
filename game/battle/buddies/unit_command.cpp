@@ -98,8 +98,7 @@ u32 attitude_for(u32 buddy) {
 }
 
 void set_attitude(CPU* c, u32 its_mind, u32 attitude) {
-    c->r[6] = ATTITUDE_LASTS;
-    call_game(c, ROUTINE_SET_ATTITUDE, its_mind, attitude);
+    call_game(c, ROUTINE_SET_ATTITUDE, its_mind, attitude, ATTITUDE_LASTS);
 }
 
 void give_to_computer(CPU* c, u32 buddy) {

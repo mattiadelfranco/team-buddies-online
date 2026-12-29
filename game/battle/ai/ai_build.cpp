@@ -1,6 +1,7 @@
 // ai_build.cpp - two sorts of goals about building (ai.h): one chooses what the team builds (sort 4), the other which crate
 // to fetch for it (sort 238). Both are over with their first bit.
 #include "ai.h"
+#include "game/battle/map/map_size_routines.h"
 
 namespace ai {
 namespace {

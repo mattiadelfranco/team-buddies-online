@@ -17,6 +17,7 @@
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/battle/memory/stack_room.h"
+#include "ai_routines.h"
 
 namespace ai {
 
