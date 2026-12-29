@@ -10,7 +10,7 @@
 #include "game/battle/teams/teams.h"
 #include "game/battle/weapons/shots.h"   // call_game, kind_of_thing
 #include "game/console/picture_packets.h"
-#include "game/hd/ground/hd_world.h"     // hd_src_in_battle_view
+#include "game/hd/ground/hd_world.h"     // hd_on
 #include "game/hud/big_word.h"
 #include "game/hud/hud_results.h"
 #include "game/recompiled/rec.h"
@@ -80,7 +80,7 @@ void draw(CPU* c, u32 part_of_screen, u32 its_camera, u32 view) {
 // the original look is on, whose drawing is the game's
 bool draw_view(CPU* c) {
     const u32 view = c->r[6];
-    if (!hd_src_in_battle_view() || !view) return false;
+    if (!hd_on() || !view) return false;
     view_drawing::draw(c, c->r[4], c->r[5], view);
     hd_all_view_end(c);
     return true;

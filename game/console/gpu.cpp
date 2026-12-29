@@ -696,16 +696,6 @@ void gpu_hd_fx(u32 addr) {
 // The HD trial (hd_world.h): before the first face of a model, ink behind all of it: every face it has in this list grown
 // by the ink's width. The model covers the inside, so the ink shows around it only; what the game draws later, being
 // nearer, covers the ink as it covers the model.
-// the lower part of a Japanese tree: leaves and flowers with nothing between them, which a line around the face would fill
-template <class W> static bool hd_hangs(W word, u32 i, int n, u32 per) {
-    int box[4] = {255, 255, 0, 0};
-    for (int k = 0; k < n; k++) {
-        const int u = (int)(word(i + 2 + (u32)k * per) & 255), t = (int)(word(i + 2 + (u32)k * per) >> 8 & 255);
-        box[0] = std::min(box[0], u); box[1] = std::min(box[1], t); box[2] = std::max(box[2], u); box[3] = std::max(box[3], t);
-    }
-    return hd_picture_open(hd_picture_of(word(i + 2 + per) >> 16, word(i + 2) >> 16, box[0], box[1], box[2], box[3], false), box[3]);
-}
-
 static void hd_ink_model(int obj, const GpuDrawState& state) {
     const GpuDrawState ds = hd_deep(state, DEEP_SEEN, DEEP_MODEL + obj);
     if (!hd_src_ink_due(obj)) return;
@@ -743,7 +733,7 @@ static void hd_ink_model(int obj, const GpuDrawState& state) {
                     f[k] = VertexF{v[k].x + v[k].px, v[k].y + v[k].py, 0, 0, 0, 0, 0, v[k].pw};
                 }
                 if (x1 - x0 >= 1024 || y1 - y0 >= 512) { i += len; continue; }
-                if (!(hd_src_park_now() && (cmd & 4) && hd_hangs(word, i, n, per))) g_renderer->hd_ink(f, n, ix, iy, ds, 0x0E0D0D);
+                g_renderer->hd_ink(f, n, ix, iy, ds);
             }
             i += len;
         }
@@ -875,7 +865,6 @@ static void draw_polygon() {
     if (g_hud_src) return; // a piece of the battle HUD the port draws itself (hud_source.cpp)
     pgxp_apply(v, n, xy_at, xy_w, g_pgxp && !g_gpu_flat2d);
     s16 hd_tile = -1, hd_obj = 0;
-    u32 hd_line = 0x0E0D0D;
     int hd_thing = DEEP_LOOSE;
     if (g_gpu_packet && hd_on() && g_renderer->hd()) {
         const HdPacket h = hd_src_packet(g_gpu_packet);
@@ -907,16 +896,12 @@ static void draw_polygon() {
         } else if (h.obj && !semi) {
             hd_obj = (s16)h.obj;
             if (h.model >= 0) {
-                if (h.turn) {
-                    w2_flush(true);
-                    const std::vector<HdTurn>& own = hd_src_turns(g_gpu_packet);
-                    if (own.empty()) hd_shape(h.model, hd_view, st, h.turn);
-                    for (const HdTurn& t : own) hd_shape(t.which, hd_view, st, t.turn);
-                }
+                const std::vector<HdTurn>& own = hd_src_turns(g_gpu_packet);
+                if (!own.empty()) w2_flush(true);
+                for (const HdTurn& t : own) hd_shape(t.which, hd_view, st, t.turn);
                 return;
             }
             hd_ink_model(h.obj, st);
-            if (tex && hd_src_park_now() && hd_picture_open(hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false), box[3])) hd_line = 0; // as hd_hangs()
             int p = !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
             if (p < 0 && tex) for (int side = 0; side < 2; side++) { // up to the next picture's first texel: this one's last
                 int &from = box[side], &to = box[side + 2];
@@ -948,12 +933,12 @@ static void draw_polygon() {
                 HdVertex q[3];
                 for (int k = 0; k < 3; k++) q[k] = {v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw, 0, 0, 0};
                 const float l = hd_picture_light(q, v[0].g);
-                float each[4] = {l, l, l, l};
-                if (hd_src_park_now()) for (int k = 0; k < n; k++) each[k] = hd_picture_light(q, v[k].g); // the light is the game's there, corner by corner
-                int across[4], down[4];
-                for (int k = 0; k < n; k++) { across[k] = v[k].u & 63; down[k] = v[k].v & 63; }
-                hd_picture_across(p, n, across, down);
-                for (int k = 0; k < n; k++) { v[k].u = hd_picture_half(p) ? (v[k].u & 127) / 2 : across[k]; v[k].v = hd_picture_half(p) ? (v[k].v & 127) / 2 : v[k].v & 63; v[k].g = (u8)std::min(255.f, 240 * each[k] + 0.5f); } // 240: as painted
+                const bool half = hd_picture_half(p);
+                for (int k = 0; k < n; k++) {
+                    v[k].u = half ? (v[k].u & 127) / 2 : v[k].u & 63;
+                    v[k].v = half ? (v[k].v & 127) / 2 : v[k].v & 63;
+                    v[k].g = (u8)std::min(255.f, 240 * l + 0.5f); // 240: as painted
+                }
                 if (!hd_picture_plain(p) && hd_picture_scenery(p)) for (int t = 0; t < n - 2; t++) { // corners in one line of the picture: one of them a texel aside, or nothing is drawn there
                     int k = n == 4 ? 3 * t : 0, a = 1, b = 2; // the corner the other half does not share; of a triangle, the one across from the longest side
                     auto far = [&](int i, int j) { return std::abs(v[i].u - v[j].u) + std::abs(v[i].v - v[j].v); };
@@ -982,7 +967,6 @@ static void draw_polygon() {
     ds.hd_tile = hd_tile;
     if (hd_tile >= 0) ds.hd_net = hd_net_at();
     ds.hd_obj = hd_obj;
-    ds.hd_line = hd_line;
     ds.dither = (s_e1 & 0x200) && ((flags & PF_GOURAUD) || ((flags & PF_TEXTURED) && !(flags & PF_RAW)));
     if (tex) {
         int u0 = 255, v0 = 255, u1 = 0, v1 = 0, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20);

@@ -269,7 +269,7 @@ bool hd_scene_instead(const char* name, u32 object, HdStanding& standing) {
 const HdSolid& hd_scene_solid(const HdStanding& standing) { return s_models[(size_t)standing.model].solid; }
 
 void hd_scene_draw(const HdView& view, float ox, float oy, const GpuDrawState& st) {
-    if (view.islands || view.strip || view.reach <= 0 || !g_renderer->hd_textured()) return;
+    if (view.strip || view.reach <= 0 || !g_renderer->hd_textured()) return;
     read_files();
     make_simpler();
     if (s_placed.empty()) return;
