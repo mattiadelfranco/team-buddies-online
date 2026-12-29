@@ -440,7 +440,10 @@ inline constexpr Field<u8> word{312};             // the big word over it: READY
 inline constexpr Field<s8> word_steps{313};       // for how many pictures it has been there
 }
 namespace view_panel {                             // one of its panels
-inline constexpr Field<s16> wanted{14};           // of a counter: out of how many
+inline constexpr Field<u32> unit{0};              // -> whose life or ammunition it shows, 0 no one's
+inline constexpr Field<s16> wanted{14};           // of a counter: out of how many, below 0 it does not say
+inline constexpr Field<u32> sensor{16};           // -> the sensor whose count it shows, 0 none
+inline constexpr Field<u16> picture{50};          // of what is counted, by its number among the game's pictures of counters
 }
 // What a unit is told to do, by its player's pad or by its mind: a part of the unit (unit::buttons_held and the like), which
 // the game's routines take by itself

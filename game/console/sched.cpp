@@ -370,8 +370,8 @@ static void dma_run(int n) {
             for (u32 k = 0; k < cnt; k++) buf[k] = r32(at + 4 + k * 4);
             g_gpu_skip_draw = views && cnt && view_packet(at, buf.data(), cnt);
             if (cnt && !g_gpu_skip_draw) g_gpu_skip_draw = hd_src_hidden(at);
-            g_hud_mark = 0;
-            g_hud_src = cnt ? hud_src_packet(at) : HUD_SRC_NONE;
+            g_hud_mark = cnt ? hud_src_mark(at) : 0;
+            g_hud_src = cnt && hud_src_packet(at);
             if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", at, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");
             g_gpu_packet = at; // frame interpolation matches primitives by the order the game built them
             const u32* veil = hd_src_veil(at);
@@ -403,7 +403,7 @@ static void dma_run(int n) {
             addr = hdr & RAM_MASK & ~3u;
         }
         g_gpu_skip_draw = false;
-        g_hud_src = HUD_SRC_NONE;
+        g_hud_src = false;
         g_hud_mark = 0;
         hud_src_list_end();
         if (views) view_list_end();
