@@ -28,16 +28,6 @@ Vector turned_and_moved(const Vector& v, u32 angle, const Vector& by) {
     return {clamp_16(by.x + ((way.z * x + way.x * z) >> 12)), clamp_16(by.y + y), clamp_16(by.z + ((way.z * z - way.x * x) >> 12))};
 }
 
-// The same turn and move in the console's geometry unit, for the next thing that is drawn
-void load_turn_and_move(u32 angle, const Vector& by) {
-    constexpr u32 ONE_IN_MATRIX = 4096, LOW_HALF = 0xFFFF;
-    const Flat way = direction_at(angle);
-    const u32 rows[] = {(u32)way.z & LOW_HALF, (u32)way.x & LOW_HALF, ONE_IN_MATRIX, (u32)-way.x & LOW_HALF, (u32)way.z & LOW_HALF};
-    u32 control = 0;                              // its first five registers are the turn, two numbers each; then comes the move
-    for (const u32 numbers : rows) gte_write_ctrl(control++, numbers);
-    for (const s32 number : {by.x, by.y, by.z}) gte_write_ctrl(control++, (u32)number);
-}
-
 // On a big map a place can stand past the edge, at the one number of 16 bits that cannot be negated: one more, then
 Vector kept_negatable(const Vector& v) {
     if (!MAP_BIG) return v;
@@ -49,7 +39,7 @@ s32 bound(u32 of) { return (s16)mem_read16(of); }
 // ---------------------------------------------------------------- the modes
 // Where it looks at a unit's face, from in front of it. When the ground is in the way there, or the place is off the map,
 // it is the unit that turns.
-Vector look_at_face(CPU* c, u32 the_camera, u32 followed, Picture picture) {
+Vector look_at_face(u32 the_camera, u32 followed) {
     constexpr u32 TURN_OF_UNIT = 64;
     constexpr s32 HIGHEST = -5120, UP = 256;
     const auto turn_unit = [&] {
@@ -74,13 +64,7 @@ Vector look_at_face(CPU* c, u32 the_camera, u32 followed, Picture picture) {
     camera::turn_wanted.set(the_camera, (facing + HALF_TURN) & ANGLE_MASK);
     camera::flags.set(the_camera, camera::GOES_AT_ONCE);
 
-    if (const std::optional<Vector> ground = ground_between(shots::vector_at(the_camera + camera::POSITION), stands)) {
-        if (picture == IS_DRAWN) {
-            // The game shows it with the unit's turn and place still loaded and not the camera's, so on the screen it is
-            // anywhere but there
-            load_turn_and_move(facing, stands);
-            show_ground_in_way(c, *ground);
-        }
+    if (ground_between(shots::vector_at(the_camera + camera::POSITION), stands)) {
         if (camera::up_wanted(the_camera) < HIGHEST) turn_unit();
         else camera::up_wanted.set(the_camera, camera::up_wanted(the_camera) - UP);
     }
@@ -111,7 +95,7 @@ struct Aim {
     bool moves = true;          // whether it goes after that at all
 };
 
-Aim aim(CPU* c, u32 the_camera, u32 followed, Picture picture) {
+Aim aim(u32 the_camera, u32 followed) {
     // With nothing to follow it keeps the focus it has. With something, a mode without a word on it leaves none.
     Aim to = {followed ? NOWHERE : shots::vector_at(the_camera + camera::FOCUS)};
     const auto look_from_chosen_side = [&] { camera::turn_wanted.set(the_camera, camera::angle(the_camera) * VIEW_APART); };
@@ -149,7 +133,7 @@ Aim aim(CPU* c, u32 the_camera, u32 followed, Picture picture) {
         to.focus = shots::vector_at(camera::place(the_camera));
         break;
     case camera::LOOKS_AT_FACE:
-        to.focus = look_at_face(c, the_camera, followed, picture);
+        to.focus = look_at_face(the_camera, followed);
         break;
     default: break;
     }
@@ -228,8 +212,8 @@ struct Manner { s32 speed, back, up; };           // both speeds: 4096 is at onc
 
 } // namespace
 
-void move_camera(CPU* c, u32 the_camera, u32 followed, Picture picture) {
-    Aim to = aim(c, the_camera, followed, picture);
+void move_camera(CPU* c, u32 the_camera, u32 followed) {
+    Aim to = aim(the_camera, followed);
     const s32 least_x = bound(LEAST_X), end_x = bound(END_X), least_z = bound(LEAST_Z), end_z = bound(END_Z);
     if (camera::flags(the_camera) & camera::LOOKS_ABOUT) {
         to.focus.x = looked_about(to.focus.x, camera::about_x, the_camera, least_x, end_x);
@@ -276,10 +260,10 @@ void set_mode(u32 of, u32 mode) {
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
 void set_camera_mode(CPU* c) { set_mode(c->r[4], c->r[5]); }                    // ENG 800A1F9C
-void step_camera(CPU* c) { move_camera(c, c->r[4], c->r[5], IS_DRAWN); }        // ENG 800A2098
+void step_camera(CPU* c) { move_camera(c, c->r[4], c->r[5]); }                  // ENG 800A2098
 void aim_at_face(CPU* c) {                                                      // ENG 800A2AD8 (.., -> where to write what it looks at, ..)
     const u32 to = c->r[5];
-    shots::write_vector(to, look_at_face(c, c->r[4], c->r[6], IS_DRAWN));
+    shots::write_vector(to, look_at_face(c->r[4], c->r[6]));
 }
 
 } // namespace view_ours
