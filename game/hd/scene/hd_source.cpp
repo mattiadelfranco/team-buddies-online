@@ -13,7 +13,6 @@
 //   80096C1C, 80097234, 800975DC, 800979B0, 800980BC, 800985B4  the heads of the loops over each kind of object: the
 //             object whose parts come next
 #include "game/battle/memory/battle_storage.h"
-#include "game/menus/hd_front.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/hd/models/hd_card.h"
 #include "game/tests/hd_left.h"

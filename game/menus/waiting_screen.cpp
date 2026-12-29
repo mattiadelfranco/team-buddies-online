@@ -4,8 +4,8 @@
 // The room is this machine's own view of it (netplay_lobby): the game runs offline meanwhile, so nothing here has to match the
 // other machines. The words are English in the code; notice_words.inc has the other languages.
 #include "waiting_screen.h"
-#include "hd_front.h"
 #include "hd_sheet.h"
+#include "game/hud/game_text.h"
 #include "game/platform/platform_common.h"
 #include <algorithm>
 #include <cstdio>
@@ -262,35 +262,21 @@ float draw_progress(Sheet& s, int percent, float y) {
     return y + HIGH + 20;
 }
 
-// the game's number of a button's picture (hd_front_button)
-int picture_of(u16 button) {
-    switch (button) {
-    case PAD_CROSS: return 246;
-    case PAD_TRIANGLE: return 249;
-    case PAD_L1: return 280;
-    case PAD_R1: return 281;
-    case PAD_L2: return 282;
-    default: return 283;
-    }
-}
-
 // buttons with their words, side by side round the middle
 void draw_actions(Sheet& s, const std::vector<Action>& actions, float y, float size, u32 colour) {
     constexpr float NEAR = 12, APART = 56;
-    std::vector<float> buttons;
+    std::vector<HdTextButton> buttons;
+    const auto width_of = [&](const HdTextButton& button) { return hd_text_button_width(button, 1); };
     float wide = -APART;
     for (const Action& a : actions) {
-        HdMenuPic measure{picture_of(a.button), 0, 0, 0, 0};
-        hd_front_button(measure);
-        buttons.push_back(hd_button(s.p, s.u, measure, 0, 0) / s.u);
-        wide += buttons.back() + NEAR + vec_text_width(a.words, size) + APART;
+        buttons.push_back({hd_icon_of(a.button)});
+        hd_text_button_now(buttons.back());
+        wide += width_of(buttons.back()) + NEAR + vec_text_width(a.words, size) + APART;
     }
     float x = MIDDLE - wide / 2;
     for (size_t i = 0; i < actions.size(); i++) {
-        HdMenuPic button{picture_of(actions[i].button), 0, 0, 64, 64};
-        hd_front_button(button);
-        hd_button(s.p, s.u, button, s.X(x + buttons[i] / 2), y * s.u);
-        x += buttons[i] + NEAR;
+        hd_text_button(s.p, s.u, buttons[i], s.X(x + width_of(buttons[i]) / 2), y * s.u);
+        x += width_of(buttons[i]) + NEAR;
         const float width = vec_text_width(actions[i].words, size);
         s.text(actions[i].words, x + width / 2, y, size, width + 1, colour);
         x += width + APART;

@@ -21,10 +21,6 @@ bool plat_mouse(int& x, int& y, bool& left); // the pointer over the focused win
 u16 bind_bit(int a);                  // the pad button of BindAction a (0 for fast-forward)
 bool bind_key_held(int a);            // one of BindAction a's keys is held
 bool bind_mouse_held(int a);          // the same, of its mouse buttons alone (not the wheel)
-// team_name.cpp: TEAM EDIT's name is typed on the keyboard. The buttons its keys are for now (used: a key was pressed), once a
-// vblank; and whether key k is one of them, and so none of the pad's
-u16 team_name_poll(bool focus, bool& used);
-bool team_name_key(int k);
 extern bool g_pad_fast;               // a controller holds the fast-forward button (gamepad_poll)
 
 // ---------------------------------------------------------------- shared (platform_common.cpp)

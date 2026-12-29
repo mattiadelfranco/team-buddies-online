@@ -210,10 +210,8 @@ static Patch k_patches[] = {
     {"ENG", 0x8005629Cu, nullptr, "c->r[2] = mouse_aim_step(c->r[17], c->r[2]);"},
     // a player goes on to his next buddy (ENG 800A0454, s3 the player): the one whose pod was clicked (buddy_pick.cpp)
     {"ENG", 0x800A04E0u, nullptr, "c->r[16] = buddy_pick_next(c->r[19], c->r[16]);"},
-    // the menus the port draws (hd_front.cpp): their frame begins, and is built, before it is sent
-    // a mission's words and GET READY (the same routine in both overlays), the park; the loading pictures' bar
-    {"ENG", 0x8008F170u, nullptr, "hd_page_medal_end();"},
-    {"SYS", 0x80042BF8u, nullptr, "hd_page_text_end(c->r[9]);"},
+    // a battle's words (hd_words.cpp): a text and a number end; the loading picture's bar
+    {"SYS", 0x80042BF8u, nullptr, "hd_word_text_end(c->r[9]);"},
     {"ENG", 0x800944DCu, nullptr, "hd_word_number_end();"},
     {"SYS", 0x8003B1BCu, nullptr, "loading_screen_bar((s16)c->r[3]);"},
     // the battle HUD's routines just before they return, and the text a number was formatted into
@@ -348,19 +346,16 @@ static Hook k_entry_hooks[] = {
     // the battle's code is in memory: the lists of units are made (a0 1) or unmade (0), here and nowhere else
     {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
     {"GAME", 0x800F09E0u, "if (g_six && six_not_over(c)) return;"}, // a Death Match ends with one team left
-    // the menus the port draws (hd_front.cpp): what a frame of the front end draws (with the two above)
-    // TEAM EDIT: the name typed on the keyboard (team_name.cpp)
-    {"SYS", 0x80042490u, "hd_page_text(c); hd_word_text(c, mem_read32(0x800C04B4u));"},
-    // a battle's words (hd_words.cpp): who writes them, in a view or on the whole screen
+    // a battle's words (hd_words.cpp): a text; who writes them, in a view or on the whole screen
+    {"SYS", 0x80042490u, "hd_word_text(c, mem_read32(0x800C04B4u));"},
     {"SYS", 0x800422A4u, "hd_word_line(c);"},
     {"ENG", 0x800A2EF0u, "hd_word_place(HD_AT_SCREEN, 0);"},
     {"ENG", 0x800B04D0u, "{ const u32 q = c->r[4]; hd_word_box((s16)mem_read16(q) - 16, (s16)mem_read16(q + 2) - 8, (s16)mem_read16(q + 4) + 32, (s16)mem_read16(q + 6) + 16); }"},
     {"ENG", 0x80097690u, "hd_word_world(true);"},
     {"ENG", 0x80097720u, "hd_word_world(true);"},
     {"ENG", 0x80094480u, "hd_word_number(c);"},
-    {"ENG", 0x8008EF48u, "hd_page_medal(c);"},
-    // LOADING; a level's picture (8004D8C8, the level: +6 its map, +28 0 a battle); the bar goes
-    {"SYS", 0x8003ABB8u, "loading_screen_begins((int)mem_read16(0x8004D8CEu), mem_read32(0x8004D8E4u) != 0);"},
+    // LOADING; a level's picture (8004D8CE: its map); the bar goes
+    {"SYS", 0x8003ABB8u, "loading_screen_begins((int)mem_read16(0x8004D8CEu));"},
     {"SYS", 0x8003B070u, "loading_screen_disc_done();"},
     // the battle HUD: the build icon and the pods, a counter (health or ammo) and its icon, a number or the timer
     // (hud_source.cpp: their primitives are found by these, the port draws its own)

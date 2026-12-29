@@ -13,7 +13,7 @@
 // Gradient letters (font E, the park map's titles): an outline drawn like the others around a fill whose colour
 // runs through palette entries 1..7 with the row; the fill gets its own edge and a smooth position field.
 #include "game/console/psx.h"
-#include "game/menus/hd_front.h"
+#include "game_text.h"
 #include "vector_art.h"
 #include <algorithm>
 #include <cctype>

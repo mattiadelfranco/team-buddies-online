@@ -493,6 +493,8 @@ int hd_text_like(int from, u8 code, int phase);
 // game's English text (its letters, no spaces) in that language, or nullptr (not a line of the text, or not on)
 const std::string* hd_text_translate(const std::string& letters);
 std::vector<std::string> cd_level_titles(int lang); // cdrom.cpp: the names of its levels in that language, capitals; empty: not read
+// one of the maps added to the disc's is picked -> true, and its name, empty when it brings a loading picture of its author's
+bool cd_added_map_picked(std::string& name);
 std::vector<std::string> cd_text_lines(int lang); // cdrom.cpp: the European disc's text in that language, 281 lines
 float hd_text_space(const HdGlyph& g); // the width of a space between letters like g, texels
 bool gamepad_init();
