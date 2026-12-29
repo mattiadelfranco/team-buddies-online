@@ -9,6 +9,7 @@
 //
 // All of it works at the fixed point alone (snapshot.h): the match is about to run a step.
 #pragma once
+#include "game/battle/match/battle_routines.h"
 #include "game/battle/match/match_turn.h"
 #include "rollback.h"
 #include "game/battle/sounds/sound_steps.h"

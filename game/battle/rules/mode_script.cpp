@@ -2,6 +2,7 @@
 // endings (game_records.h; where they are: mode_lists.cpp, what they do: mode_rules.cpp). The script itself, record by record,
 // is described in the level editor's docs/FORMATS.md, "Mission script": here, what of it goes where.
 #include "game/battle/map/level_parts.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/teams/teams.h"
 
 namespace {

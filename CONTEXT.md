@@ -24,7 +24,7 @@ How the build works: `docs/BUILDING.md`.
   - `game/data/` — the disc's data as the game gets it: the converter's files, or a custom level's or weapon set's in their place.
   - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.
   - `game/platform/` — window, sound, pads: `game/platform/windows/`, and `game/platform/sdl/` for Linux and macOS.
-  - `game/console/` — the PlayStation in native code. `game/recompiled/` — the bridge to the game's own code (`rec.h`, `ra()`).
+  - `game/console/` — the PlayStation in native code. `game/recompiled/` — the bridge to the game's own code (`rec.h`, `routines.h`, `ra()`).
     `game/tests/` — the port beside the original game. These three go away with the recompiled code.
 - `shared/` — what the game and the launcher both need: settings, `.tbmap` packages, files, MP3, Discord.
 - `launcher/` — `TeamBuddiesLauncher`: settings, disc choice, patch notes, signed updates, the community's maps (`community*`). `launcher/pages/`,
@@ -49,6 +49,8 @@ How the build works: `docs/BUILDING.md`.
 - Windows-only code: a file of its own in `game/platform/windows/` with its SDL counterpart in `game/platform/sdl/`, or `#ifdef _WIN32`
   inside a shared file (`shared/files.h`, `game/online/netplay.cpp`).
 - Code the recompiler missed: a seed line in `extra_seeds_pal.txt`.
+- A routine of the port's that the recompiled code calls: declared in its family's `NAME_routines.h`, in the family's folder; a new one of these
+  files is named in `game/recompiled/routines.h`. `rec.h` keeps what every family needs: registers, memory, instructions.
 - A field of one of the game's records (unit, team, crate...): a line in `game/battle/memory/game_records.h`, read and written by
   its name there; no file keeps an offset of its own.
 - A root, an angle, a direction or a number by chance for the rules: `game/battle/maths/calculations.h` and `random_numbers.h` (`maths::`), called

@@ -1,6 +1,8 @@
 // disc_files.cpp - see disc_files.h. The two routines at the end take the place of the game's own, which read the disc.
 #include "disc_files.h"
+#include "file_routines.h"
 #include "converter/game_data.h"
+#include "game/battle/memory/storage_routines.h"
 #include "shared/files.h"
 #include "game/console/psx.h"
 #include <cinttypes>

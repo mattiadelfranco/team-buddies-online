@@ -1,7 +1,7 @@
 // vehicles_life.cpp - the rewrite, family OURS_VEHICLES: how a vehicle begins and ends, the step of all of them, and what
 // the rest of the game asks about them.
 //
-// The list has a place for each vehicle and each turret, empty or manned; how many: vehicles_most() (rec.h). What a new
+// The list has a place for each vehicle and each turret, empty or manned; how many: vehicles_most() (places_routines.h). What a new
 // one is comes from its number, which names a type; the type's species says which of the game's routines it gets. Each
 // species begins with make() below and adds what only it has.
 //
@@ -224,7 +224,7 @@ u32 take_place(CPU* c) {
 }
 
 // GAME 800F23F4: a new vehicle in the battle. There is none when its model is not loaded, or when the port says that the
-// battle is full (vehicles_full, rec.h).
+// battle is full (vehicles_full, places_routines.h).
 // in: its number, -> a place. out: the vehicle, or 0
 u32 create(CPU* c) {
     const u32 number = c->r[4], place = c->r[5], models = mem_read32(MODEL_PLACES);

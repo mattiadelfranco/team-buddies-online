@@ -10,6 +10,7 @@
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/battle/rules/script_file.h"
+#include "item_routines.h"
 
 const std::vector<int>* pack_hidden();   // cdrom.cpp: the picked level's, null when it has none
 

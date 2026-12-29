@@ -5,6 +5,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "teams.h"
 #include "game/battle/buddies/units.h"
+#include "game/console/custom_level_routines.h"
 
 namespace {
 

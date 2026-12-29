@@ -9,6 +9,7 @@
 // extended limits' crates (battle_lists.inc), turrets that are packed in a crate or need free ground (turret_kit.cpp),
 // and the long piles of a custom level's big pads (big_pad.cpp).
 #include "game/battle/sounds/battle_sounds.h"
+#include "big_pad_routines.h"
 #include "crates.h"
 #include "game/battle/maths/calculations.h"
 #include "game/console/psx.h"

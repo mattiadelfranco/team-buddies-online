@@ -27,7 +27,7 @@
 // a team each.
 // A battle's most buddies a team (g_team_max): 4 in the game, up to 12 here (tbmap.h, MOST_MEMBERS), the places a team has for its members. The
 // battle's own choice (battle_pick: the launcher's), else the custom level's ("buddies"), else 4. There are places for the
-// units of any number of teams (rec.h, TEAM_UNITS).
+// units of any number of teams (places_routines.h, TEAM_UNITS).
 //
 // A custom level made from a map for two teams, with 3 or 4 bases (six_hill_level, six_hill; g_six stays off): its teams 3
 // and 4 get first units; nothing else of the above.
@@ -38,6 +38,7 @@
 // work as the level's zone `like`, TB_SIX_SWAP=0 or 2: teams 1 and 2 (or 3 and 4) start at the added bases, TB_SIX_AUTO=1: players 3 to 6 walk and fight by themselves, 2: all six
 // chase each other, TB_SIX_VIEW=0..5 or "cycle": the view shown, TB_SIX_LOG=1: where the players are,
 // TB_SIX_BUDDIES=n: a crate with a buddy for a team every n steps, TB_SIX_KILL=n: a unit of teams 1 to 3 dies every n steps.
+#include "game/console/custom_level_routines.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/console/psx.h"
@@ -1145,7 +1146,7 @@ void six_menu_maps() {
 }
 
 // ENG 8006D3C8, before a placed unit (PLD block 6) gets its place: is a pool full, the list of units or the placed
-// units' (NPC_UNITS, rec.h)? Each list: u32 places, u32 in use. Then the unit is left out, as the game does no check.
+// units' (NPC_UNITS, places_routines.h)? Each list: u32 places, u32 in use. Then the unit is left out, as the game does no check.
 bool unit_pools_full(u32 type) {
     if (placed_units_full(type)) return true;
     if (mem_read32(UNITS + 4) < mem_read32(UNITS)) return false;

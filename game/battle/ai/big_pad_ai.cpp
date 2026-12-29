@@ -9,11 +9,13 @@
 // who steps on the pad. An order that can't be finished (no crates, an enemy at the pad, squares out of reach) becomes the
 // best pile that is already there. Teams with a player in them, and the game's own pads, are left as they are.
 // What a team waits for is kept in the port's RAM, after the toys of the big piles.
+#include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/console/psx.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
+#include "ai_routines.h"
 
 namespace {
 const u32 ORDER = 4, ASKED = 8, CELL = 12, NUMBER = 52, MEMBERS = 56, LIST = 80, COUNT = 84, PAD = 216;   // of a team

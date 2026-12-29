@@ -5,6 +5,7 @@
 // There are two of this sort: one works its place out, the other is given it when it is made and puts it on its mind's
 // path. They share all but how they are made and how they end.
 #include "ai.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/maths/calculations.h"
 
 namespace ai {

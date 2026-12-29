@@ -1,9 +1,11 @@
 // level_layout.cpp - the rewrite's battle family: the row that a battle's map has in the levels' settings (level_row). How
 // strongly things fall there, how warm it is, how often crates and power-ups come, what its hidden crates hold.
 #include "level_parts.h"
+#include "game/battle/crates/crate_routines.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
+#include "game/console/custom_level_routines.h"
 #include <algorithm>
 
 namespace {

@@ -1,5 +1,7 @@
 // crates_test.cpp - test harness: the cases on which the crates' routines (crates.h) are compared with the game's own
 // (routine_test.h). Each takes crates, pads and zones of the battle and draws at random what the routine reads.
+#include "game/battle/crates/big_pad_routines.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/crates/crates.h"
 #include "game/battle/memory/pad_table.h"

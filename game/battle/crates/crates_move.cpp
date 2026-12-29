@@ -8,6 +8,7 @@
 // The port's changes to the game's own routines that are part of these: maps larger than the game's (map_size.inc), and
 // on a custom level's pads of 3 x 3 squares, piles three squares wide, which a crate can come down on (big_pad.cpp).
 #include "game/battle/sounds/battle_sounds.h"
+#include "big_pad_routines.h"
 #include "crates.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/physics/physics.h"

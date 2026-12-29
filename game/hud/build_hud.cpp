@@ -24,6 +24,7 @@
 // (BUILDANY), the crate's face sprite 58 (UNICRATE); every map loads its own pictures for the items.
 // Shown in a running battle when the player has a team, not while the battle's menu is open nor once the battle has
 // ended (battle_over, online_pause.cpp).
+#include "game/battle/crates/big_pad_routines.h"
 #include "game/platform/platform_common.h"
 #include "game/battle/memory/team_table.h"
 #include "shared/tbmap.h"

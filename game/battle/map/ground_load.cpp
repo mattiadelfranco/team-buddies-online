@@ -4,6 +4,7 @@
 #include "ground_load.h"
 #include "scenery.h"
 #include "game/battle/buddies/units.h"
+#include "game/console/custom_level_routines.h"
 #include <algorithm>
 
 namespace terrain {

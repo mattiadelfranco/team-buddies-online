@@ -10,7 +10,9 @@
 // 800C4AA8, over its 3D scene): there the game's texts, buttons and turning arrows are left out of the list by the packets
 // their routines wrote (hud_source.cpp), and only when ours were ready as the list went out.
 #include "hd_front.h"
+#include "menu_routines.h"
 #include "game/hud/hud_hd.h"
+#include "game/hud/hud_routines.h"
 #include "game/hud/icon_atlas.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"

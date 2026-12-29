@@ -9,6 +9,7 @@
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
+#include "menu_routines.h"
 #include <string>
 
 namespace {

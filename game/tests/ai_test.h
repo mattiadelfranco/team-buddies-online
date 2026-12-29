@@ -3,6 +3,7 @@
 #pragma once
 #include "game/battle/ai/ai.h"
 #include "routine_test.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/team_table.h"
 
 namespace ai_test {

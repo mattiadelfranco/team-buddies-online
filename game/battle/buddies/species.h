@@ -18,6 +18,7 @@
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/memory/stack_room.h"
+#include "species_routines.h"
 #include "units.h"
 
 namespace species {

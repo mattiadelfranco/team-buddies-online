@@ -5,6 +5,7 @@
 // the sky: a mission's black crate first, the drop zones' crates after it. A mission may also have a whole pile dropped
 // over a pad, crate by crate, and the tutorial asks whether a pile grows as it told the player.
 #include "crates.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/console/psx.h"
 #include <algorithm>
 

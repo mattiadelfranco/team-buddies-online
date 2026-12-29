@@ -2,7 +2,7 @@
 // look for are this disc's. First made from the USA build's tables by matching the two builds' functions, now edited by
 // hand (recomp --dis shows the code). Lines marked CHECK were not confirmed instruction by instruction.
 
-// Runtime hooks called when a game function returns (declared in game/recompiled/rec.h), for port options that change
+// Runtime hooks called when a game function returns (declared in game/recompiled/routines.h's files), for port options that change
 // what the game computes. ENG 800AAA14 builds the view frustum's planes; the widescreen hack opens the side ones.
 static const RetHook k_return_hooks[] = {
     {"ENG", 0x800ACF08u, "rt_hook_frustum_planes"},
@@ -209,7 +209,7 @@ static Patch k_patches[] = {
     {"ROT", 0x800C4D20u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     {"ROT", 0x800CAD24u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     // the units (buddies and ghosts): the game has 16 places at 80110058 and no RAM after them. They are at TEAM_UNITS
-    // (game/recompiled/rec.h). Every routine of the game's own that finds a unit from its place number (80110058 + place * 932) gets
+    // (places_routines.h). Every routine of the game's own that finds a unit from its place number (80110058 + place * 932) gets
     // the new address, and the loops over all of them the new count.
     {"ENG", 0x8008BAF0u, "c->r[2] + 9452u", "TEAM_UNITS"},
     {"ENG", 0x8008C24Cu, "c->r[2] + 9452u", "TEAM_UNITS"},
@@ -280,7 +280,7 @@ static Patch k_patches[] = {
     {"ENG", 0x8009456Cu, nullptr, "hud_src_text(c->r[29] + 24u);"},
     {"ENG", 0x80094444u, nullptr, "hud_src_text(c->r[16] + 40u);"},
     // Placed units (PLD block 6): the pool of buddies, humans and mechs a level places (types 7, 8, 10, 13, 18, 35,
-    // 46-48, 51-53, 56, 57; GAME 800E0F5C: 9 places of 904 bytes at 8010E090) has NPC_PLACES at NPC_UNITS (rec.h), in
+    // 46-48, 51-53, 56, 57; GAME 800E0F5C: 9 places of 904 bytes at 8010E090) has NPC_PLACES at NPC_UNITS (places_routines.h), in
     // every build, for custom levels with many: its base in the 10 functions that find a unit from its place, the cap
     // the pool is made with, the two loops over every place and the end of a third. Its ids are in the block above.
     {"ENG", 0x8008BC88u, "c->r[2] + 1316u", "NPC_UNITS"},

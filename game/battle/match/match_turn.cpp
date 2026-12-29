@@ -5,8 +5,10 @@
 // In a turn the pads are read, the rules of the battle run one step, the picture is drawn, the sounds get their step, and
 // it is seen whether the battle is over.
 #include "game/battle/memory/battle_storage.h"
+#include "battle_routines.h"
 #include "match_turn.h"
 #include "game/battle/sounds/end_music.h"
+#include "game/battle/sounds/sound_routines.h"
 #include "game/online/match_pads.h"
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"

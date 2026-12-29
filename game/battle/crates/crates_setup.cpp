@@ -2,7 +2,9 @@
 //
 // First the records themselves, when the game's program is loaded. Then what the level says of them: its drop zones, the
 // squares a mission's black crate falls on, its teams' stacking pads, and the toys the piles give in this battle.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/battle_storage.h"
+#include "big_pad_routines.h"
 #include "crates.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/console/psx.h"

@@ -11,6 +11,7 @@
 #include "game/battle/teams/teams.h"
 #include "game/battle/memory/unit_places.h"
 #include "game/battle/buddies/units.h"
+#include "tutorial_routines.h"
 #include <initializer_list>
 
 namespace tutorial {

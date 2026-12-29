@@ -3,6 +3,7 @@
 #include "game/battle/teams/teams.h"
 #include "game/battle/maths/calculations.h"
 #include "view_camera.h"
+#include "view_routines.h"
 
 namespace view_ours {
 namespace {

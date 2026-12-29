@@ -1,5 +1,6 @@
 // level_start.cpp - the rewrite's rules family: what the levels' own files say, read as a battle is loaded. The toys and
 // the power-ups, how the computer decides, the scenery, and what the battle's own script asks for.
+#include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/battle_storage.h"
 #include "level_parts.h"
 #include "game/battle/teams/teams.h"

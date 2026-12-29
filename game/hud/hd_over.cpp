@@ -10,6 +10,7 @@
 #include "game/console/psx.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
+#include "hud_routines.h"
 #include <algorithm>
 #include <cmath>
 

@@ -6,6 +6,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
+#include "crate_routines.h"
 
 namespace {
 

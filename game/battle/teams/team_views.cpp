@@ -1,5 +1,6 @@
 // team_views.cpp - the rewrite's teams family: whom each player's part of the screen follows, and with it whom the
 // player steers. When a unit is gone its view goes to another; when its player asks, to the next of the team.
+#include "game/battle/input/input_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "teams.h"
 #include "game/battle/buddies/units.h"

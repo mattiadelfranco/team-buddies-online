@@ -1,10 +1,12 @@
 // units.h - shared by the files of the units family (units.cpp and unit_*.cpp): calling a routine of the game, the
 // game's arithmetic on directions, and what one file asks of another.
 #pragma once
+#include "game/battle/items/powerup_routines.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
+#include "unit_routines.h"
 
 // ---------------------------------------------------------------- calling the game's routines
 constexpr u32 STACK_FOR_CALL = 24;             // what a routine may use of its caller's stack, as the console's compiler left it

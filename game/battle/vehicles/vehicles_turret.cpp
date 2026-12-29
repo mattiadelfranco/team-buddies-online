@@ -11,6 +11,7 @@
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/team_table.h"
+#include "game/console/custom_level_routines.h"
 
 namespace vehicles_ours {
 using shots::ONE;

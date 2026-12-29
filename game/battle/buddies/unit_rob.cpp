@@ -1,5 +1,6 @@
 // unit_rob.cpp - the rewrite's units family: thieves. Some units take the weapon of whom they strike, a few steps after the
 // blow and only from in front of them; from who has a worse one than theirs they take ammunition instead.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/calculations.h"
 #include "units.h"

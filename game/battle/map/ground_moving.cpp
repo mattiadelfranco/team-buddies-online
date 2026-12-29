@@ -1,6 +1,8 @@
 // ground_moving.cpp - the rewrite, family OURS_GROUND: what moves on the ground by itself (ground.h): the squares that show one
 // picture after another, a crate pad's too, and the bubbles of lava.
 #include "ground.h"
+#include "game/battle/camera/view_routines.h"
+#include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/buddies/units.h"
 

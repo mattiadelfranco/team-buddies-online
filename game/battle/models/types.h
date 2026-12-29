@@ -8,6 +8,7 @@
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
+#include "type_routines.h"
 #include <algorithm>
 #include <initializer_list>
 #include <iterator>

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
+#include "scenery_routines.h"
 
 namespace {
 

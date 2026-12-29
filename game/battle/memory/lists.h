@@ -2,6 +2,7 @@
 // game_records.h: game_list, list_ends, watch_link, watcher, thing, toy.
 #pragma once
 #include "game_records.h"
+#include "lists_routines.h"
 #include "game/battle/weapons/shots.h"   // calling a routine of the game
 
 namespace lists {

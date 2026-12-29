@@ -13,6 +13,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
 #include "game/battle/memory/stack_room.h"
+#include "crate_routines.h"
 
 namespace crates {
 constexpr int SQUARE = 256;        // a crate's side, and a pad's square, in the world's units

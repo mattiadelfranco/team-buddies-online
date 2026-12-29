@@ -6,6 +6,8 @@
 #include "loading_screen.h"
 #include "hd_front.h"
 #include "hd_sheet.h"
+#include "menu_routines.h"
+#include "game/console/custom_level_routines.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
 #include <algorithm>

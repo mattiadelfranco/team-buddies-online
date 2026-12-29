@@ -1,11 +1,14 @@
 // battle_load.cpp - the rewrite's battle family: a battle is loaded. All it needs is read from the disc, the level is laid
 // out, and everything that counts, moves or is drawn is set back to its start. The bar on the screen goes on meanwhile.
+#include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/battle_storage.h"
+#include "game/battle/weapons/weapon_routines.h"
 #include "game/hud/big_word.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/camera/view_camera.h"
+#include "battle_routines.h"
 #include <initializer_list>
 #include <iterator>
 

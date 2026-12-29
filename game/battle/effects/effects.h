@@ -15,6 +15,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
+#include "effect_routines.h"
 #include <vector>
 
 namespace effects {

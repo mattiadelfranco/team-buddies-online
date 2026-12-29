@@ -4,6 +4,8 @@
 //
 // `moves` is what it is asked to do in this step (activity, a bit each): it is gathered on the way and handed to its body
 // at the end.
+#include "game/battle/crates/big_pad_routines.h"
+#include "game/battle/input/input_routines.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "units.h"

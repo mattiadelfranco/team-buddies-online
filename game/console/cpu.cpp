@@ -1,4 +1,5 @@
 // cpu.cpp - dispatch between recompiled functions, the fallback interpreter, COP0 and syscalls.
+#include "custom_level_routines.h"
 #include "psx.h"
 #include "game/online/snapshot.h"
 #include "game/recompiled/region.h"

@@ -14,7 +14,13 @@
 // file keeps an offset of its own: if the field is here, use it; if the name here is wrong, change it here.
 // Offsets are SCES-02986's. Addresses of tables (where the units are, how many) are not here: they go through ra().
 #pragma once
+#include "game/battle/items/item_routines.h"
+#include "game/battle/items/powerup_routines.h"
+#include "game/battle/rules/rule_routines.h"
+#include "game/battle/teams/six_routines.h"
+#include "game/battle/vehicles/vehicle_routines.h"
 #include "game/recompiled/rec.h"
+#include "places_routines.h"
 #include <type_traits>
 
 // one value of a record: T is how the game keeps it (u8, s8, u16, s16, u32, s32)
@@ -1071,9 +1077,9 @@ inline constexpr Field<u32> second_half{4};
 
 // ------------------------------------------------------------------ a crate
 // Also a pile, which is one crate several squares big: the crates it was made from are gone. Where the crates are:
-// crates_at (rec.h).
+// crates_at (places_routines.h).
 namespace crate {
-inline constexpr u32 SIZE = 240, PLACES = 45;      // the game's list; how many this battle has: crates_most (rec.h)
+inline constexpr u32 SIZE = 240, PLACES = 45;      // the game's list; how many this battle has: crates_most (places_routines.h)
 inline constexpr u32 POSITION = 8;                // where its position begins
 inline constexpr Field<s16> x{8};
 inline constexpr Field<s16> y{10};
@@ -1917,7 +1923,7 @@ inline constexpr Field<u32> half_380{156}, ram_force{160}, blast_radius{164}, mo
 // What a weapon sends out, from when it is fired until it hits: a bullet, a rocket, a grenade, the puddle it leaves.
 // A direction or a share of something is a whole number, 4096 standing for one; y grows downward.
 namespace shot {
-inline constexpr u32 SIZE = 236;                  // how many there may be: shots_most() (rec.h)
+inline constexpr u32 SIZE = 236;                  // how many there may be: shots_most() (places_routines.h)
 inline constexpr Field<u32> thing{0};             // its number among all the things of the battle, UNKNOWN for one the battle does not know of
 inline constexpr u32 UNKNOWN = 0xFFFFFFFFu;
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its kind: a shot, a blow, a blast
@@ -2250,7 +2256,7 @@ inline constexpr u16 BLINKS = 0x10;               // it is drawn in another way 
 // ------------------------------------------------------------------ a sound that is being played
 // There is a list of them with a place for each voice of the sound chip. Units, weapons and vehicles keep the address of
 // the sound they make and read its pitch, loudness and serial there. The game's own record ends after those; the rest is
-// the port's, in its own list (rec.h, PLAYED_SOUNDS).
+// the port's, in its own list (sound_routines.h, PLAYED_SOUNDS).
 namespace played_sound {
 inline constexpr u32 SIZE = 24;
 inline constexpr u32 COUNT = 24;
@@ -2424,7 +2430,7 @@ inline constexpr Field<u16> mission{16};           // the number of its mission 
 inline constexpr Field<s16> battle_type{18};
 enum BattleType : s16 { STORY, DEATH_MATCH, CAPTURE, DOMINATION, BOMB_BALL };
 inline constexpr u32 MAP_EMPTY_TEAM_STAYS = 7;      // on this map a team without members stays an enemy to the others
-inline bool has(u32 setup, u32 trait) { return battle_type_has((u32)battle_type(setup), trait); } // battle_trait (rec.h)
+inline bool has(u32 setup, u32 trait) { return battle_type_has((u32)battle_type(setup), trait); } // battle_trait (rule_routines.h)
 inline constexpr Field<u32> tutorial{20};         // not 0: two pads without bases and no mission, as the tutorial has
 inline constexpr Field<u32> story{28};            // not 0: the story is played: what is won is kept (progress), and on four of
                                                    // the maps the enemies of player 1 begin as units of another type
@@ -2463,7 +2469,7 @@ inline constexpr Fields<u8> camera_mode{84, 4};   // else it is in this one (cam
 inline constexpr Fields<u8> team_stars{162, 4};    // and how strong they are
 }
 
-// Which teams the results show as winners, from the fifth on elsewhere (shown_winner_place, rec.h); then how it ended
+// Which teams the results show as winners, from the fifth on elsewhere (shown_winner_place, rule_routines.h); then how it ended
 namespace battle_end {
 inline constexpr Field<s16> winner{0};            // the first of them, the number of the team
 inline constexpr Field<u32> state{8};
@@ -2646,7 +2652,7 @@ enum Operation : u32 {
     START_CLOCK_2, STOP_CLOCK_2,
     SET_PLAYER_NUMBER,                            // action: `value` into the player's record; what it is for is not known
     SHOW_MESSAGE,                                 // action: text number `value`
-    OPERATIONS,                                   // the port's own start at FIRST_NEW_OPERATION (rec.h)
+    OPERATIONS,                                   // the port's own start at FIRST_NEW_OPERATION (rule_routines.h)
     NONE = 0xFFFFFFFF
 };
 inline constexpr Field<s32> value{16};
