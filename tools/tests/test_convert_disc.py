@@ -77,7 +77,9 @@ TABLES = {                                          # of program_tables.cpp: fil
                ("sparks_to_boss", 0x800C7A60, "h", 3)],
     "buddies": [("middle_of_body", 0x80051DB4, "h", 3),
                ("feet_down", 0x8005196C, "H", 9),
-               ("colour_of_debris", 0x800B28F0, "I", 62)],
+               ("colour_of_debris", 0x800B28F0, "I", 62),
+               ("footings", 0x800BD918, "H", 44),
+               ("surprises", 0x800B29F8, "B", 8)],
     "map": [("sides_of_parted_body", 0x80053E24, "H", 3), ("middle_of_hidden_crate", 0x80053E2C, "h", 3)],
 }
 
@@ -186,7 +188,7 @@ class ConvertDisc(unittest.TestCase):
         for number, entry in enumerate(ENTRIES):
             self.assertEqual(self.read("entries/%04d.bin" % number), entry)
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 6")
+        self.assertEqual(lines[0], "TBDATA 7")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])
