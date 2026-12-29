@@ -34,8 +34,7 @@
   (`weapon_set` in `teambuddies.ini`); a custom level can bring its own in its `.tbmap`; online the host's set is everyone's. A set can
   also give a weapon **its own colours** and **its own 3D model** (`tools/hd_arm_obj.py` makes one from an OBJ file, `tools/hd_textured_obj.py` one with a **picture on it**, as round and detailed as you like), and add up to four
   **new weapons** that replace none of the game's, for the crates of a custom level; a weapon can fire a shot that is seen as another weapon's (a Gatling that throws grenades), and what it fires can have a look of its own in flight too. A new weapon can have a **picture of its own** in the HUD. Several sets can be on at once, and their new weapons come from the crates of any battle: two crates side by side, four in a square. A set can also have
-  **new power-ups** made of effects that combine (docs/POWERUPS.md). Sets are played with the **HD graphics** only: the launcher asks to turn them
-  on before such a battle (also when the game runs with the software renderer, without a restart), and an online room starts once every player has them on. The launcher has a **Weapons** page: every weapon you made or added (also by dropping a `.tbweapons` file on the window), with an *Edit* button that opens the weapon workshop of the level editor on it.
+  **new power-ups** made of effects that combine (docs/POWERUPS.md). The launcher has a **Weapons** page: every weapon you made or added (also by dropping a `.tbweapons` file on the window), with an *Edit* button that opens the weapon workshop of the level editor on it.
   You bring them into battles with **sets of your own**: a set says what each pile of crates builds, the bigger piles of the 3 x 3 pads too, from your weapons and the game's weapons, vehicles and Buddies, and starts from any of the game's sets. Yours are on top of the *Toys* of Offline Battle and of the rooms you host, where everyone plays with it. Online: every player needs
   this version.
 - **HD models in custom levels** (docs/TBMAP_FORMAT.md, `hd/`): a level can bring 3D models of its own with a picture on them, made in
@@ -65,6 +64,13 @@
   while two or more others play on. In a room made through the match server, with a battle picked in the launcher.
 
 ### Changed
+- **The sounds, voices and music of battles** are ordinary sound files now, which the launcher makes from your disc together with the game,
+  in every language. They take about 670 MB more on the disk. The songs of some maps no longer run on into a piece of another one at
+  their end, and a custom level's own music goes round without a gap.
+- **Online and Offline Battle are always in HD**, on a graphics card with Direct3D 12 or Vulkan. Where neither starts, the launcher says so
+  before you play and what to do about it; if the graphics card stops during a battle, the game closes and the launcher tells you
+  why. **Story Mode** keeps its choice between the original look and HD: the switch is on its page, and the renderer, the texture
+  filters and the rest of the original look are in Settings, *Story*. Online: every player needs this version.
 - **A battle loads sooner**, and the loading screen stays until the ground is there, with a bar that goes to its end. A custom level's own
   `loading.png` is shown as sharp as it was drawn, no longer cut down to the console's colours and size.
 - **Offline Battle** opens at once: the page shows the battles without the game waiting unseen behind it, and *Start battle* opens

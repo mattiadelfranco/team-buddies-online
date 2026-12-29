@@ -1,9 +1,11 @@
 // level_layout.cpp - the rewrite's battle family: the row that a battle's map has in the levels' settings (level_row). How
 // strongly things fall there, how warm it is, how often crates and power-ups come, what its hidden crates hold.
 #include "level_parts.h"
+#include "game/battle/crates/crate_routines.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
+#include "game/console/custom_level_routines.h"
 #include <algorithm>
 
 namespace {
@@ -35,8 +37,7 @@ const u32 LIGHTS = ra(0x800BE7ACu);                  // namespace lights
 const u32 SUN_DIRECTION = ra(0x800B57D8u), SUN_COLOUR = ra(0x800B57D0u), SHADE = ra(0x800B57E0u);   // three s16 each
 
 void light_the_map(CPU* c) {
-    c->r[6] = SUN_COLOUR;
-    call_game(c, ROUTINE_SET_LIGHT, 0, SUN_DIRECTION);
+    call_game(c, ROUTINE_SET_LIGHT, 0, SUN_DIRECTION, SUN_COLOUR);
     for (u32 i = 0; i < lights::shade.count; i++) lights::shade.set(LIGHTS, i, mem_read16(SHADE + i * 2));
     call_game(c, ROUTINE_USE_LIGHTS);
     call_game(c, ROUTINE_LIGHT_GROUND);
@@ -118,8 +119,7 @@ u32 supply_of(u32 row, u32 colour) {
 
 // The game asks for red crates both times, so a level's first blue ones come down red; they count as red ones too
 void drop_the_first(CPU* c, u32 one, u32 how_many) {
-    c->r[6] = zone::RED;
-    call_game(c, ROUTINE_DROP, one, how_many);
+    call_game(c, ROUTINE_DROP, one, how_many, zone::RED);
 }
 
 void read_zone(CPU* c, u32 one, u32 row) {
@@ -143,8 +143,7 @@ void level_lay_out(CPU* c) {
     const u32 row = level_settings::row(file, map), timers = level_settings::timers(file);
     const u32 rows = timers + level_row::first_timer(row) * timer_row::SIZE;
     const u32 zone_rows = level_settings::zone_rows(file);
-    c->r[6] = level_settings::toys(file) + timer_row::first_toy(rows) * 4;
-    call_game(c, ROUTINE_READ_TIMERS, level_row::timer_count(row), rows);
+    call_game(c, ROUTINE_READ_TIMERS, level_row::timer_count(row), rows, level_settings::toys(file) + timer_row::first_toy(rows) * 4);
 
     const s32 limit = level_row::cold_limit(row);
     mem_write32(COLD_LIMIT, (u32)limit);
@@ -153,8 +152,7 @@ void level_lay_out(CPU* c) {
     for (u32 i = 0; i < level_row::motion.count; i++) mem_write32(LEVEL_MOTION + i * 4, level_row::motion(row, i));
 
     begin_zones(level_row::pause(row));
-    c->r[6] = zone_rows;
-    call_game(c, ROUTINE_READ_ZONES, level_row::zone_count(row), level_row::first_zone(row));
+    call_game(c, ROUTINE_READ_ZONES, level_row::zone_count(row), level_row::first_zone(row), zone_rows);
     light_the_map(c);
     mem_write32(WORD_112, level_row::word_112(row));
     mem_write32(WORD_108, level_row::word_108(row));

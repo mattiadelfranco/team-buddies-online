@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hd_arms
 
 MAX_BYTES = 192 * 1024  # game/battle/weapons/weapon_set.cpp
+ROW = 64  # among a drawing's flags: tools/shapes/solid.py
 DRAWINGS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hd", "hd_arms.dat")
 
 
@@ -38,6 +39,9 @@ def boxes(dat):
             at += 24
             for _ in range(faces):
                 at += 2 + 2 * dat[at + 1]
+        if flags & ROW:  # a track's pieces or a wheel's turns, and where they are at each step: hd_arms.cpp's read_row()
+            _faces, times, steps = struct.unpack_from("<3H", dat, at)
+            at += 10 + 24 * times * steps
         if pts and mesh not in out:
             out[mesh] = ([min(p[k] for p in pts) / 16 for k in range(3)], [max(p[k] for p in pts) / 16 for k in range(3)])
     return out

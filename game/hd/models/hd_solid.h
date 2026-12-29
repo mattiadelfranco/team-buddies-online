@@ -1,4 +1,4 @@
-// hd_solid.h - trial of the HD look (TB_HD): vectors, and the power-ups as solids (hd_solid.cpp) for hd_effect.cpp
+// hd_solid.h - trial of the HD look (TB_HD): vectors, and the power-ups as solids (hd_solid.cpp)
 #pragma once
 #include "hd_kept.h"
 #include <array>

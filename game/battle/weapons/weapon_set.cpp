@@ -4,7 +4,9 @@
 // The game keeps both files as records of 32-bit numbers (25 a weapon, 27 a shot and a class word after the last
 // shot) and turns the ones a battle needs into its own structures (GAME 801044B4, 80107588). The set names the numbers
 // it changes; the record the game reads is then a copy with them, in the port's memory. Nothing of the disc is in a set.
+#include "weapon_routines.h"
 #include "weapon_set.h"
+#include "game/battle/crates/big_pad_routines.h"
 #include "game/data/disc_files.h"
 #include "game/battle/memory/game_records.h"
 #include <algorithm>
@@ -13,7 +15,6 @@
 #include <cstring>
 #include <map>
 #include <mutex>
-#include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "shared/settings.h"
@@ -524,7 +525,6 @@ static void host_set() {
     std::lock_guard<std::mutex> lock(s_host_mtx);
     s_host.change++;
     s_host.numbers = s_numbers;
-    s_host.custom = s_on;
 }
 static void set_read(const std::string& list);
 void weapon_set_init() {
@@ -788,13 +788,6 @@ static std::vector<int> vehicle_icons(u32 file) {
 // game's becomes the set's weapon, a vehicle's the set's vehicle, with its picture.
 void weapon_set_toys(CPU* c) {
     folders_back();   // a battle begins: the index as the game has it
-    // A set is played with the HD graphics alone: what it makes of a weapon's look is drawn there. The launcher asks
-    // for them before such a battle, and online no START comes while a player has them off (netplay.cpp). A battle
-    // started by hand without them does not begin.
-    if (!netplay_active() && (s_level || (g_quick.on && s_on)) && !settings_hd(g_settings)) {
-        plog("weapons: a battle with a weapon set needs the HD graphics, which are off: not started\n");
-        platform_request_quit();
-    }
     const Toys* toys = toys_now();
     if (!toys) return;
     const u32 file = c->r[4], count = mem_read32(file);

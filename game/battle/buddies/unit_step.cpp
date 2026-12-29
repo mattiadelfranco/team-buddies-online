@@ -202,11 +202,7 @@ void stay_on_map(CPU* c, u32 buddy) {
 
 void show_edge_glow(CPU* c, s32 x, s32 y, s32 z) {
     const u32 glow = call_game(c, ROUTINE_NEW_EDGE_GLOW);
-    constexpr u32 FIFTH_ARGUMENT = 16;                // on the stack, above the room of the first four
-    c->r[6] = (u32)y;
-    c->r[7] = (u32)z;
-    mem_write32(c->r[29] - STACK_FOR_CALL + FIFTH_ARGUMENT, EDGE_GLOW_SIZE);
-    call_game(c, ROUTINE_SHOW_EDGE_GLOW, glow, (u32)x);
+    call_game(c, ROUTINE_SHOW_EDGE_GLOW, {glow, (u32)x, (u32)y, (u32)z, EDGE_GLOW_SIZE});
 }
 
 // ENG 80056AB4 (unit): one step of a unit on foot

@@ -172,7 +172,7 @@ void make_explosion(CPU* c, u32 the_shot, u32 reach) {
     if (game_list::used(SHOTS_LIST) >= shots_most()) return;
     const u32 blast = call_game(c, ROUTINE_MAKE_BLAST, call_game(c, ROUTINE_TAKE_PLACE), 1);
     if (!blast) return;
-    call_method(c, shot::routines(blast), LAUNCH, blast, shot::type(the_shot), shot::owner(the_shot));
+    call_own(c, blast, LAUNCH, shot::type(the_shot), shot::owner(the_shot));
     call_game(c, ROUTINE_MOVE_BODY, blast + thing::BODY, shot::place.at(the_shot, 0));
     const bool upgraded = shot::state(the_shot) & shot::UPGRADED;
     set_reach(blast, upgraded ? upgraded_reach(reach) : reach);
@@ -235,9 +235,9 @@ u32 step(CPU* c) {
     else steer(c, the_shot, kind);
 
     const bool on_map = call_game(c, ROUTINE_STAY_ON_MAP, the_shot);
-    if (on_map) call_method(c, shot::routines(the_shot), MOVE, the_shot);
+    if (on_map) call_own(c, the_shot, MOVE);
     else call_game(c, ROUTINE_PLACE_BODY, the_shot);
-    const bool has_hit = call_method(c, shot::routines(the_shot), TOUCHES, the_shot);
+    const bool has_hit = call_own(c, the_shot, TOUCHES);
     if (fuse_is_over || !goes_on(the_shot)) over = true;
     if (has_hit ? has_type_flag(the_shot, shot_type::ENDS_ON_TOUCH) : !on_map) over = true;
 

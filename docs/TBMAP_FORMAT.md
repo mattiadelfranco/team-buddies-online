@@ -82,7 +82,7 @@ A UTF-8 JSON object (nesting at most 32 deep).
 | `description` | string | no | At most 512 characters. |
 | `base` | integer | yes | The game's BATTLE SELECT map (0 to 45) the level stands in for (below). |
 | `made_from` | integer | no | The game's level (0 to 47, numbered as `base`) the level was made from, when it is not `base`: a story level or the tutorial made a battle map. Only shown by the launcher ("Made from"); a value out of range is ignored. |
-| `graphics` | string | no | What the level was drawn for: `sd`, the game's own graphics, or `hd`. Missing: `sd`. A label, shown on the launcher's Community page: the level plays with the HD graphics on or off. The maps server refuses any other value. |
+| `graphics` | string | no | What the level was drawn for: `sd`, the game's own graphics, or `hd`. Missing: `sd`. A label, shown on the launcher's Community page: the level plays the same, always in the HD look. The maps server refuses any other value. |
 | `modes` | list of strings | no | The battle types offered: `deathmatch`, `bombball`, `domination`, `capture`. Only those the base map has count. Missing or empty: all of the base map's. An unknown name makes the package invalid. |
 
 Control characters in the texts become spaces; longer texts are cut.
@@ -195,11 +195,10 @@ Pictures change only what is drawn, never the game's memory.
 
 ## hd/
 
-Optional 3D models with a picture on them, as round and detailed as their maker likes, for the HD graphics (`game/hd/models/hd_scene.h`). A
+Optional 3D models with a picture on them, as round and detailed as their maker likes, for the HD look (`game/hd/models/hd_scene.h`). A
 model stands in place of one of the level's own objects, or decorates. **They change what is seen and nothing else**: an object
-is walked into, shot at and burnt as the original that is hidden there, and a decoration is walked through. Battles play out the
-same for who has the HD graphics on and who has not. Without them, or on a graphics card that cannot draw them, the level's own
-objects are seen and the decorations are not. Versions of the game that do not know this folder leave it alone.
+is walked into, shot at and burnt as the original that is hidden there, and a decoration is walked through. Where a model
+cannot be drawn, the level's own object is seen, and a decoration is not. Versions of the game that do not know this folder leave it alone.
 
 `hd/models.json`:
 

@@ -26,9 +26,9 @@ void puffs_at(CPU* c, u32 place) {
     constexpr u32 PUFFS = 8, LOOK = 6, LEAST_SIZE = 120, KIND = 3, QUARTER = 0x3F3F3F;
     for (u32 i = 0; i < PUFFS; i++) {
         const u32 colour = colour_of_puff();
-        const u32 effect = shots::call_game(c, ROUTINE_NEW_EFFECT);
+        const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
         const u32 size = (random_number() & 0x3F) + LEAST_SIZE;
-        const u32 puff = shots::call_game(c, ROUTINE_SHOW_CLOUD, {effect, place, 0, LOOK, size, KIND, colour, colour >> 2 & QUARTER});
+        const u32 puff = call_game(c, ROUTINE_SHOW_CLOUD, {effect, place, 0, LOOK, size, KIND, colour, colour >> 2 & QUARTER});
         if (puff) seen_effect::y.set(puff, (u16)(seen_effect::y(puff) - (random_number() & 0x1FF)));
     }
 }

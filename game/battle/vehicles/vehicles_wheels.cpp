@@ -188,7 +188,7 @@ void remember_last_step(u32 the_vehicle) {
 
 void move(CPU* c, u32 the_vehicle) {
     if (!vehicle::moves(the_vehicle)) return;
-    const auto do_its = [&](Method method) { call_method(c, the_vehicle, method); };
+    const auto do_its = [&](Method method) { call_own(c, the_vehicle, method); };
     const auto is_on_map = [the_vehicle] { return !vehicle::off_map(the_vehicle); };
     remember_last_step(the_vehicle);
     if (vehicle::flags(the_vehicle) & vehicle::TIMED) vehicle::controls.set(the_vehicle, 0);
@@ -366,9 +366,9 @@ u32 step_moving(CPU* c) {
     call_game(c, ROUTINE_UNTANGLE, the_vehicle);
     move(c, the_vehicle);
     call_game(c, ROUTINE_PLACE_SEATS, the_vehicle);
-    call_method(c, the_vehicle, PLACE_PARTS);
+    call_own(c, the_vehicle, PLACE_PARTS);
     call_game(c, ROUTINE_PLACE_RIDERS, the_vehicle);
-    call_method(c, the_vehicle, TURN_GUN);
+    call_own(c, the_vehicle, TURN_GUN);
     call_game(c, ROUTINE_STEP_GUN, the_vehicle);
     call_game(c, ROUTINE_STEP_SOUNDS, the_vehicle);
     note_its_square(c, the_vehicle);

@@ -13,7 +13,7 @@ START
      Battles can be played then. Story Mode is a game of its own, made in the background
      after that: its page shows how far it is.
   Needs Windows 10/11 64-bit and a graphics card with Direct3D 12 or Vulkan
-  (without one the game shows the original picture, no high resolution and no HD).
+  (without one only Story Mode runs, in its original look).
   The programs aren't code-signed, so Windows may show "Windows protected your PC":
   choose More info, then Run anyway.
 

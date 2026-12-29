@@ -49,7 +49,6 @@ const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);    // (a body, where its middle c
 const u32 ROUTINE_FIND_TOUCHED = ra(0x8006CA58u); // (kinds of thing, a body, where to list them): how many it touches
 const u32 ROUTINE_FEEL_PAIN = ra(0x800CD96Cu);    // (a mind, how much)
 const u32 ROUTINE_BLAME = ra(0x800CDAA8u);        // (a mind, whom)
-const u32 ROUTINE_SET_PITCH = ra(0x800232E8u);    // (a voice of the sound chip, a pitch)
 const u32 ROUTINE_SHOW = ra(0x80084868u);         // (which of the ready-made effects, a place, 0)
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);    // (): the record of a small effect, 0 when there are too many
 const u32 ROUTINE_BURST_OF_LIGHT = ra(0x800871F0u); // (a small effect, how it looks, a place, its size, 0)
@@ -126,7 +125,7 @@ void throw_riders_out(CPU* c, u32 the_vehicle) {
         const u32 rider = vehicle::seats(the_vehicle, seat);
         if (!rider) continue;
         call_game(c, ROUTINE_GET_OUT, rider);
-        if (vehicle::number(the_vehicle) == TAKES_CREW_ALONG) call_method(c, rider, END, shots::END_FOR_GOOD);
+        if (vehicle::number(the_vehicle) == TAKES_CREW_ALONG) call_own(c, rider, END, shots::END_FOR_GOOD);
     }
 }
 
@@ -178,7 +177,7 @@ void hit_all_near(CPU* c, u32 the_vehicle) {
 
     const StackRoom list(c, TOUCHES_MOST * 4);
     const u32 count = call_game(c, ROUTINE_FIND_TOUCHED, KINDS, blast, list.address());
-    for (u32 i = 0; i < count; i++) call_method(c, mem_read32(list.address() + 4 * i), IS_HIT, the_vehicle);
+    for (u32 i = 0; i < count; i++) call_own(c, mem_read32(list.address() + 4 * i), IS_HIT, the_vehicle);
     call_game(c, ROUTINE_END_BODY, blast, shots::END_FOR_GOOD);
 }
 
@@ -191,7 +190,7 @@ bool can_be_hurt(u32 the_vehicle) {
 void flash(CPU* c, u32 the_vehicle) { call_game(c, ROUTINE_FLASH, the_vehicle, 1, 1); }
 
 void rammed(CPU* c, u32 the_vehicle, u32 by) {
-    call_method(c, the_vehicle, LOSES_LIFE, harm_of_ramming(by));
+    call_own(c, the_vehicle, LOSES_LIFE, harm_of_ramming(by));
     flash(c, the_vehicle);
 }
 
@@ -199,7 +198,7 @@ void rammed(CPU* c, u32 the_vehicle, u32 by) {
 void struck_by_ball(CPU* c, u32 the_vehicle, u32 ball) {
     constexpr u32 HARM = 30, DEGREES = 200;
     if (!(crate::flags(ball) & crate::BALL)) return;
-    call_method(c, the_vehicle, LOSES_LIFE, HARM);
+    call_own(c, the_vehicle, LOSES_LIFE, HARM);
     call_game(c, ROUTINE_WARM, the_vehicle, DEGREES, 0);
     flash(c, the_vehicle);
 }
@@ -225,9 +224,9 @@ void struck_by_shot(CPU* c, u32 the_vehicle, u32 the_shot) {
     constexpr u32 THROWS_CREW_OUT = 50;
     const u32 who_fired = shot::owner(the_shot), type = shot::type(the_shot);
     if (who_fired == the_vehicle) return;
-    const u32 harm = call_method(c, the_shot, HARM_OF_SHOT);
-    if (can_be_hurt(the_vehicle)) call_method(c, the_vehicle, LOSES_LIFE, harm);
-    call_game(c, ROUTINE_SPARKS_OF_SHOT, call_method(c, the_vehicle, KIND), the_shot);
+    const u32 harm = call_own(c, the_shot, HARM_OF_SHOT);
+    if (can_be_hurt(the_vehicle)) call_own(c, the_vehicle, LOSES_LIFE, harm);
+    call_game(c, ROUTINE_SPARKS_OF_SHOT, call_own(c, the_vehicle, KIND), the_shot);
     const u32 number = shots::known_as(type, ShotAspect::BEHAVIOUR);
     if (number < WITHOUT_FLASH_FROM || number > WITHOUT_FLASH_TO) flash(c, the_vehicle);
     const s32 degrees = shot_type::temperature(type);
@@ -359,21 +358,21 @@ u32 harm_of_ramming(u32 the_vehicle) {
     return vehicle::ramming(the_vehicle) == vehicle::RAMS_HARD ? HARD : vehicle_type::ram_force(vehicle::type(the_vehicle));
 }
 
-void play_engine(CPU* c, u32 the_vehicle, s32 effort) {
+void play_engine(u32 the_vehicle, s32 effort) {
     const u32 sound = vehicle::engine_sound(the_vehicle), type = vehicle::type(the_vehicle);
     const auto between = [effort](s32 idle, s32 full) { return (s16)(idle + ((full - idle) * effort >> 12)); };
     const s32 loud = between(vehicle_type::engine_loudness(type, 0), vehicle_type::engine_loudness(type, 1));
     const s32 pitch = between(vehicle_type::engine_pitch(type, 0), vehicle_type::engine_pitch(type, 1));
     sounds::move(sound, the_vehicle + vehicle::POSITION);
     played_sound::loudness.set(sound, (s16)(loud * (s16)mem_read16(EFFECTS_VOLUME) << 4 >> 16));
-    call_game(c, ROUTINE_SET_PITCH, (u32)(s32)played_sound::voice(sound), (u16)pitch);
+    sounds::tune(sound, (s16)pitch);
 }
 
 // GAME 800F5908: the faster it goes, the higher and the louder its engine is.
 // in: the vehicle
 void sound_of_engine(CPU* c) {
     const u32 the_vehicle = c->r[4];
-    if (vehicle::engine_sound(the_vehicle)) play_engine(c, the_vehicle, vehicle::engine_effort(the_vehicle));
+    if (vehicle::engine_sound(the_vehicle)) play_engine(the_vehicle, vehicle::engine_effort(the_vehicle));
 }
 
 }

@@ -1,4 +1,4 @@
-# hd/ - the files of the HD look (the setting `hd_graphics`)
+# hd/ - the files of the HD look (battles always have it)
 
 The game reads them from `hd/` beside the program; a missing file leaves the game's own look for that part.
 Everything here is drawn by this project; no picture, model or code of the game is in here.
@@ -10,7 +10,6 @@ Everything here is drawn by this project; no picture, model or code of the game 
   `tools/hd_arms.py`, `tools/hd_bases.py`, `tools/hd_worn.py` and `tools/hd_editor_only.py`. Of the game it holds only a hash of each mesh a drawing replaces, and how the drawing sits on it.
 - `shapes_<group>.dat`: our own models of vehicles and other things, in the same format, written by `tools/hd_shapes.py` from
   `tools/shapes/models/<group>.py`.
-- `menu-*.png`: the pictures of three of the home screen's buttons, modelled and rendered by `tools/home_art.cpp`; used with the HD
-  graphics off too.
+- `menu-*.png`: the pictures of three of the home screen's buttons, modelled and rendered by `tools/home_art.cpp`; used in both looks.
 - `music-menu.mp3`, `music-worlds.mp3`: the songs of the menus (and the launcher, which has it built in) and of the story's level
-  selection, composed by mattiadelfranco; played with the HD graphics off too (`game/audio/menu_music.cpp`).
+  selection, composed by mattiadelfranco; played in both looks (`game/audio/menu_music.cpp`).

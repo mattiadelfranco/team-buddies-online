@@ -2,6 +2,7 @@
 #pragma once
 #include "game/recompiled/region.h"
 #include "game/battle/buddies/units.h"
+#include "level_routines.h"
 
 // The parts of a level's file: how many records there are, then the records, one after the other. "Mission script" and
 // "PLD sections" of the level editor's docs/FORMATS.md describe them

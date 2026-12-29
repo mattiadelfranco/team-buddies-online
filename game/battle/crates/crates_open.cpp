@@ -9,6 +9,7 @@
 // extended limits' crates (battle_lists.inc), turrets that are packed in a crate or need free ground (turret_kit.cpp),
 // and the long piles of a custom level's big pads (big_pad.cpp).
 #include "game/battle/sounds/battle_sounds.h"
+#include "big_pad_routines.h"
 #include "crates.h"
 #include "game/battle/maths/calculations.h"
 #include "game/console/psx.h"
@@ -72,9 +73,8 @@ bool hop_away(CPU* c, u32 crate) {
     const u32 square_x = map_square(crate::x(crate), (s32)MAP_HX);
     const u32 square_z = map_square(crate::z(crate), (s32)MAP_HZ);
     const u32 area = call_game(c, ENG_AREA_AT, square_x, square_z, 0);
-    mem_write32(stack.at(16), how);
-    if (call_game(c, ENG_BODY_MEETS, kinds_in_the_way, crate + crate::BODY, stack.at(152), stack.at(24))) {
-        call_method(c, crate, METHOD_THROW, 0, 0, speed_down_from_a_thing);
+    if (call_game(c, ENG_BODY_MEETS, {kinds_in_the_way, crate + crate::BODY, stack.at(152), stack.at(24), how})) {
+        call_own(c, crate, METHOD_THROW, 0, 0, speed_down_from_a_thing);
         return true;
     }
     if (!area) return false;
@@ -82,7 +82,7 @@ bool hop_away(CPU* c, u32 crate) {
     // the game means the direction away from the middle, but takes the way along z for both numbers
     const u32 along_z = (u32)(position::z(middle) - crate::z(crate));
     const u32 direction = maths::angle_of(along_z, along_z) & 0xFFFF;
-    call_method(c, crate, METHOD_THROW, direction, speed_out_of_an_area, speed_down_out_of_an_area);
+    call_own(c, crate, METHOD_THROW, direction, speed_out_of_an_area, speed_down_out_of_an_area);
     return true;
 }
 
@@ -186,12 +186,12 @@ void open_black(CPU* c, const Opening& opening) {
 
 // ------------------------------------------------------------------ hit
 
-u32 kind_of(CPU* c, u32 thing) { return call_method(c, thing, METHOD_KIND); }
+u32 kind_of(CPU* c, u32 thing) { return call_own(c, thing, METHOD_KIND); }
 
 // Only this sort of shot does anything to a pile.
 bool breaks_piles(CPU* c, u32 hitter) {
     const u32 second_blow = 2;                    // shots_life.cpp: SECOND_BLOW_ROUTINES
-    return kind_of(c, hitter) == KIND_SHOT && call_method(c, hitter, METHOD_SHOT_SORT) == second_blow;
+    return kind_of(c, hitter) == KIND_SHOT && call_own(c, hitter, METHOD_SHOT_SORT) == second_blow;
 }
 
 // When a unit of this one type breaks a pile up, no toys come out for the crates there is no room for.
@@ -209,7 +209,7 @@ u32 force_of(CPU* c, u32 hitter) {
         rely_on(crate::flags(hitter) & crate::BALL, "of the crates only the ball hits others");
         return most;
     }
-    return std::min(kind == KIND_VEHICLE ? vehicles_ours::harm_of_ramming(hitter) : call_method(c, hitter, METHOD_FORCE), most);
+    return std::min(kind == KIND_VEHICLE ? vehicles_ours::harm_of_ramming(hitter) : call_own(c, hitter, METHOD_FORCE), most);
 }
 
 // It rocks where it stands. The game adds the part along z to its height's number, not to z's: so does this.
@@ -223,7 +223,7 @@ void nudge(u32 crate, u32 direction, s32 force) {
 void throw_by(CPU* c, u32 crate, u32 direction, u32 force) {
     const u32 speed = 3 * force;
     const u32 speed_down = (u32)-6 * force;
-    call_method(c, crate, METHOD_THROW, direction, speed, speed_down);
+    call_own(c, crate, METHOD_THROW, direction, speed, speed_down);
     crate::flags.set(crate, crate::flags(crate) & ~crate::PUT_ON_PAD);
 }
 
@@ -265,7 +265,7 @@ void piece_out(CPU* c, u32 pile, u32 piece, u32 place) {
     if (piece) {
         copy_position(piece + crate::POSITION, place);
         const u32 direction = random_number() % FULL_TURN;
-        call_method(c, piece, METHOD_THROW, direction, speed, speed_down);
+        call_own(c, piece, METHOD_THROW, direction, speed, speed_down);
         crate::state.set(piece, crate::state(pile));
     } else if (!(crate::flags(pile) & crate::GIVES_NOTHING)) {
         hidden_toy_out(c, place);
@@ -302,7 +302,7 @@ void crate_put_down(CPU* c) {
     const u32 crate = c->r[4];
     const u32 place = c->r[5];
     const u32 heights[] = {256, 512, 1024};
-    call_method(c, crate, METHOD_SET_HOLDER, 0);
+    call_own(c, crate, METHOD_SET_HOLDER, 0);
     copy_position(crate + crate::POSITION, place);
     if (hop_away(c, crate)) {
         c->r[2] = heights[1];
@@ -357,7 +357,7 @@ void crate_throw(CPU* c) {
     body::radius_squared.set(body, radius * radius);
     crate::flags.set(crate, crate::flags(crate) | crate::TUMBLES);
     crate::state.set(crate, crate::state(crate) | crate::LOOSE);
-    call_method(c, crate, METHOD_SET_HOLDER, 0);
+    call_own(c, crate, METHOD_SET_HOLDER, 0);
     crate::state.set(crate, (crate::state(crate) | crate::MOVED) & ~crate::CARRIED);
     if (crate::on_pad(crate) != crate::NO_PAD) pad_leave(crate);
     position::y.set(crate + crate::SPEED, (s16)(speed_down * steps_of_speed));

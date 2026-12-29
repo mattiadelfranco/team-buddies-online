@@ -6,6 +6,8 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
+#include "shared/team_colours.h"
+#include "crate_routines.h"
 
 namespace {
 
@@ -106,16 +108,13 @@ void stop_at_edge(u32 ball, const Field<s16>& place, const Field<s16>& speed, s3
 }
 
 void stay_on_map(CPU* c, u32 ball) {
-    constexpr u32 GLOW = 500, FIFTH_ARGUMENT = 16;
+    constexpr u32 GLOW = 500;
     const s16 x = (s16)(crate::x(ball) + (crate::speed_x(ball) >> 6));
     const s16 y = (s16)(crate::y(ball) + (crate::speed_y(ball) >> 6));
     const s16 z = (s16)(crate::z(ball) + (crate::speed_z(ball) >> 6));
     if (x > edge(LEAST_X) && z > edge(LEAST_Z) && x < edge(MOST_X) && z < edge(MOST_Z)) return;
     const u32 glow = call_game(c, ROUTINE_NEW_SPARK);
-    c->r[6] = (u32)(s32)y;
-    c->r[7] = (u32)(s32)z;
-    mem_write32(c->r[29] - STACK_FOR_CALL + FIFTH_ARGUMENT, GLOW);
-    call_game(c, ROUTINE_SHOW_EDGE_GLOW, glow, (u32)(s32)x);
+    call_game(c, ROUTINE_SHOW_EDGE_GLOW, {glow, (u32)(s32)x, (u32)(s32)y, (u32)(s32)z, GLOW});
     stop_at_edge(ball, crate::x, crate::speed_x, x);
     stop_at_edge(ball, crate::z, crate::speed_z, z);
 }
@@ -156,17 +155,12 @@ void burst(CPU* c, u32 ball) {
     const u32 place = place_of(ball);
     sounds::play_of_vehicle(BANG, place);
     const u32 mark = call_game(c, ROUTINE_NEW_SPARK);
-    c->r[6] = MARK;
-    c->r[7] = 0;
-    call_game(c, ROUTINE_BLAST_MARK, mark, place);
-    c->r[6] = DEPTH;
-    c->r[7] = 0;
-    call_game(c, ROUTINE_MAKE_CRATER, place, CRATER);
+    call_game(c, ROUTINE_BLAST_MARK, mark, place, MARK);
+    call_game(c, ROUTINE_MAKE_CRATER, place, CRATER, DEPTH);
     set_ball_body(ball, REACH);      // it hits all that is within reach
     const StackRoom room(c, TOUCHES_MOST * 4);
     const u32 touched = room.address();
-    c->r[6] = touched;
-    const u32 count = call_game(c, ROUTINE_FIND_TOUCHED, REACHED, ball + crate::BODY);
+    const u32 count = call_game(c, ROUTINE_FIND_TOUCHED, REACHED, ball + crate::BODY, touched);
     for (u32 i = 0; i < count; i++) call_own(c, mem_read32(touched + i * 4), own_routine::HIT, ball);
 }
 
@@ -182,9 +176,7 @@ Vector end_of_fuse(u32 ball) {
 // The fuse sparks in the colour of the team it counts for, else in yellow
 void show_fuse(CPU* c, u32 ball) {
     constexpr u32 LOOK = 3, SIZE = 160;
-    constexpr u32 COLOUR = 0xFFFFFF;                 // a colour without its fourth byte
     constexpr u32 YELLOW = 0x205070, FADES = 0x101;
-    const u32 TEAM_COLOURS = ra(0x800BCAA8u);        // a word for each colour
     if (!is_lit(ball)) return;
     const StackRoom room(c, position::SIZE);
     const u32 at = room.address();
@@ -192,15 +184,15 @@ void show_fuse(CPU* c, u32 ball) {
     position::half_6.set(at, 0);                     // no one reads it; the game copied along what lay there
     const u32 its_team = special_crate::team(ball);
     if (its_team && setup::has(MATCH_SETUP, battle_trait::BALL)) {
-        const u32 colour = mem_read32(TEAM_COLOURS + team::colour(its_team) * 4) & COLOUR;
+        const u32 colour = team_colours::as_in_game(team_colours::of((int)team::colour(its_team)).plain);
         const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-        const u32 spark = shots::call_game(c, ROUTINE_SHOW_CLOUD, {effect, at, 0, LOOK, SIZE, 3, colour, 0});
+        const u32 spark = call_game(c, ROUTINE_SHOW_CLOUD, {effect, at, 0, LOOK, SIZE, 3, colour, 0});
         if (!spark) return;
         seen_effect::blend.set(spark, seen_effect::HALF_OF_EACH);
         cloud_effect::lifetime.set(spark, 12);
     } else {
         const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-        const u32 spark = shots::call_game(c, ROUTINE_SHOW_CLOUD, {effect, at, 0, LOOK, SIZE, 4, YELLOW, FADES});
+        const u32 spark = call_game(c, ROUTINE_SHOW_CLOUD, {effect, at, 0, LOOK, SIZE, 4, YELLOW, FADES});
         if (!spark) return;
         cloud_effect::lifetime.set(spark, 6);
         seen_effect::speed.set(spark, 1, (s16)(seen_effect::speed(spark, 1) / 4));
@@ -291,8 +283,7 @@ void special_crate_begin(CPU* c) {
     const u32 its_figure = call_game(c, ROUTINE_NEW_DRAWN);
     figure::model.set(its_figure, 0);
     figure::bones.set(its_figure, 0);
-    c->r[6] = BALL_MODEL;
-    call_game(c, ROUTINE_MAKE_DRAWN, its_figure, MODELS);
+    call_game(c, ROUTINE_MAKE_DRAWN, its_figure, MODELS, BALL_MODEL);
     thing::skeleton.set(ball, its_figure);
     if (in_list) crate::place.set(ball, (s16)mem_read32(LAST_TAKEN));
     c->r[2] = ball;
@@ -341,9 +332,7 @@ void special_crate_throw(CPU* c) {
     const u32 ball = c->r[4];
     const u16 angle = (u16)c->r[5], speed = (u16)c->r[6];
     const s16 upwards = (s16)c->r[7];
-    c->r[6] = speed;
-    c->r[7] = (u32)(s32)upwards;
-    call_game(c, ROUTINE_THROW, ball, angle);
+    call_game(c, ROUTINE_THROW, ball, angle, speed, (u32)(s32)upwards);
 }
 
 // GAME 800EB2E4 (it, who carries it or 0): from now on it counts for that one's team, or for the team of a vehicle's gunner

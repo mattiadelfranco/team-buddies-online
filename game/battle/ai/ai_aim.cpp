@@ -1,5 +1,6 @@
 // ai_aim.cpp - whether a mind can hit what it fights from where it is, and how its unit fires at it (ai.h).
 #include "ai.h"
+#include "game/battle/map/map_size_routines.h"
 
 namespace ai {
 namespace {
@@ -156,7 +157,7 @@ bool own_base_between(CPU* c, u32 buddy, u32 enemy) {
     const u32 base_thing = its_pad ? pad::base_thing(its_pad) : 0;
     if (!base_thing) return false;
     const u32 NO_PLACE_WANTED = 0;
-    return call(c, routine::LINE_MEETS_BODY, base_thing + thing::BODY, buddy + unit::POSITION, enemy + thing::POSITION, NO_PLACE_WANTED) != 0;
+    return call_game(c, routine::LINE_MEETS_BODY, base_thing + thing::BODY, buddy + unit::POSITION, enemy + thing::POSITION, NO_PLACE_WANTED) != 0;
 }
 
 } // namespace
@@ -183,7 +184,7 @@ u32 can_hit(CPU* c, u32 of_mind, u32 sixteenths, TooNear too_near) {
     const u32 held = unit::in_hand(buddy);
     if (held && too_near == TooNear::ASKED) {
         const u32 A_LITTLE_MORE = 64 * 64;
-        const u32 least = call(c, routine::LEAST_DISTANCE, held);
+        const u32 least = call_game(c, routine::LEAST_DISTANCE, held);
         if (distance < least * least + A_LITTLE_MORE) return TOO_NEAR;
     }
     return own_base_between(c, buddy, enemy) ? NO : YES;

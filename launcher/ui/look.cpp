@@ -2,9 +2,11 @@
 #include "look.h"
 #include "ui_backend.h"
 #include "shared/tbmap.h"
+#include "shared/team_colours.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <map>
 
 namespace col {
@@ -14,9 +16,17 @@ u32 primary, on_primary, primary_side, primary_container, on_primary_container, 
 }
 
 namespace look {
-static const char* const kBuddies[TEAMS] = {"buddy_yellow", "buddy_blue", "buddy_red", "buddy_green", "buddy_purple", "buddy_orange", "buddy_brown", "buddy_pink"};
-const u32 kTeam[TEAMS] = {0xFFEEBA1E, 0xFF386EB6, 0xFFDE3E20, 0xFF7FAE3E, 0xFF9238C0, 0xFFEE7F1C, 0xFFA8623C, 0xFFF4707A};
-const u32 kTeamInk[TEAMS] = {0xFF8A5F00, 0xFF2460BE, 0xFFB82A12, 0xFF3F7414, 0xFF7E2BA8, 0xFFB04F00, 0xFF6E3A24, 0xFFAE3A44};
+namespace {
+// A seat's buddy: its picture in launcher/art, and its colour's number in the table that the game reads too (team_colours.h)
+struct SeatsBuddy { const char* picture; int colour; };
+const SeatsBuddy kBuddies[] = {{"buddy_yellow", 8}, {"buddy_blue", 0}, {"buddy_red", 7}, {"buddy_green", 2}, {"buddy_purple", 6}, {"buddy_orange", 4},
+                               {"buddy_brown", 1}, {"buddy_pink", 5}, {"buddy_turquoise", 10}, {"buddy_magenta", 11}, {"buddy_burgundy", 12}, {"buddy_dark_green", 13}};
+static_assert(std::size(kBuddies) == tbmap::MOST_TEAMS, "every team of the largest battle has a colour of its own");
+const team_colours::TeamColour& colour_of_seat(int seat) { return team_colours::of(kBuddies[seat].colour); }
+constexpr u32 SOLID = 0xFF000000;
+} // namespace
+
+u32 seat_ink(int seat) { return SOLID | colour_of_seat(seat).ink; }
 
 namespace {
 const u32 kCream = 0xFFFFF9E8, kCreamSide = 0xFFCBB27A;
@@ -263,14 +273,14 @@ void seat(Rc r, int team, bool on) {
         return;
     }
     ui::fill(r, ui::kInk, 11);
-    ui::fill(r.inset(2, 2), kTeam[team % TEAMS], 9);
+    ui::fill(r.inset(2, 2), SOLID | colour_of_seat(team).cloth, 9);
     ui::fill({r.x + 10, r.y + 2, r.w - 12, r.h - 4}, 0xFFFFFFFF, 9);
 }
 
 // ---------------------------------------------------------------- pictures
 // Kept at three times the size they show at or more; each size drawn is made once, averaging, in the window's own pixels.
 void buddy(int s, Rc r, u32 empty) {
-    if (s >= 0) art(kBuddies[s % TEAMS], r);
+    if (s >= 0) art(kBuddies[s].picture, r);
     else art("buddy_none", r, 0.5f, empty ? empty : col::on_surface);
 }
 void art(const char* name, Rc r, float alpha, u32 tint) {

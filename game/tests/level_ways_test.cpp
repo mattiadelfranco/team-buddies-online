@@ -1,5 +1,7 @@
 // level_ways_test.cpp - test harness: the cases on which the routines of level_ways.cpp are compared with the game's own
 // (routine_test.h). What a level lacks is made up for the case, in the records of things that are in the battle.
+#include "game/battle/camera/view_routines.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"

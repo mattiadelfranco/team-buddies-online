@@ -37,7 +37,7 @@ s32 dot(Flat a, Flat b) { return (s32)((u32)product(a.x, b.x) + (u32)product(a.z
 Flat flat_at(u32 place) { return {position::x(place), position::z(place)}; }
 
 // From one place to another, in the 16 bits the game keeps. On a map larger than the game's own the first form stops at
-// their ends (map_sub16, rec.h); the port did not change every routine, so some have the second.
+// their ends (map_sub16, map_size_routines.h); the port did not change every routine, so some have the second.
 Flat way_between(Flat from, Flat to) {
     return {(s16)map_sub16((u32)to.x, (u32)from.x), (s16)map_sub16((u32)to.z, (u32)from.z)};
 }
@@ -135,7 +135,7 @@ void walk_to(u32 buddy, u32 to, bool away) {
 
 // GAME 800D1758: the middle of a square of its team's pad
 void pad_square_middle(CPU* c, u32 to, u32 buddy, u32 square) {
-    call(c, routine::PAD_SQUARE_MIDDLE, team::pad(unit::team(buddy)), to, square);
+    call_game(c, routine::PAD_SQUARE_MIDDLE, team::pad(unit::team(buddy)), to, square);
 }
 
 // GAME 800D0C3C: walks to the square of the pad it has in mind
@@ -160,9 +160,9 @@ void step_away_from(u32 of_goal, u32 other) {
 // count; when it is 0, the crate the mind keeps apart. Where the ground ends on the way the answer is 0 as well.
 u32 first_in_line(CPU* c, u32 of_goal, u32 from, u32 to, u32 kinds, u32 height, u32 ignored) {
     const u32 passed_over = ignored ? ignored : mind::other_crate(goal::mind(of_goal));
-    const u32 found = call_with_more(c, routine::FIRST_IN_LINE, kinds, from, to, passed_over, height, 0);
+    const u32 found = call_game(c, routine::FIRST_IN_LINE, {kinds, from, to, passed_over, height, 0});
     if (!mem_read32(LEDGE_CROSSED)) return found;
-    call(c, routine::LEDGE_IN_LINE, from, to);
+    call_game(c, routine::LEDGE_IN_LINE, from, to);
     return 0;
 }
 
@@ -174,22 +174,22 @@ u32 thing_at(CPU* c, u32 buddy, u32 place, u32 kinds, u32 ignored) {
     const u32 MOST_SECTORS = 10;
     const u32 EACH_PART_OF_IT = 1;
     mem_write32(GROUND_IN_THE_WAY, 0);
-    const u32 sector_there = call(c, routine::SECTOR_OF, place, 0);
+    const u32 sector_there = call_game(c, routine::SECTOR_OF, place, 0);
     if (!sector_there) return 0;
     const u32 its_vehicle = unit::vehicle(buddy);
     const StackRoom sectors(c, 4 * MOST_SECTORS);
-    for (u32 i = call(c, routine::SECTORS_AROUND, sector_there, sectors.address()); i > 0; i--) {
+    for (u32 i = call_game(c, routine::SECTORS_AROUND, sector_there, sectors.address()); i > 0; i--) {
         const u32 here = word_at(sectors.address(), i - 1);
         for (u32 kind = 0; kinds >> kind; kind++) {
             if (!(kinds & kind_bit(kind))) continue;
             if (kind == THE_GROUND) {
-                if (!(call(c, routine::GROUND_KIND, place) & GROUND_IS_A_WALL)) continue;
+                if (!(call_game(c, routine::GROUND_KIND, place) & GROUND_IS_A_WALL)) continue;
                 mem_write32(GROUND_IN_THE_WAY, 1);
                 return 0;
             }
             for (u32 one = sector::first(here, kind); one; one = thing::next_in_sector(one)) {
                 if (one == ignored || one == buddy || one == its_vehicle) continue;
-                const u32 within_it = call(c, routine::PLACE_IN_BODY, one + thing::BODY, place, EACH_PART_OF_IT);
+                const u32 within_it = call_game(c, routine::PLACE_IN_BODY, one + thing::BODY, place, EACH_PART_OF_IT);
                 if ((within_it & WITHIN_ON_THE_GROUND) == WITHIN_ON_THE_GROUND) return one;
             }
         }
@@ -211,7 +211,7 @@ bool would_touch(CPU* c, u32 who, u32 place) {
     position::first_half.set(its_place, position::first_half(place));
     position::second_half.set(its_place, position::second_half(place));
     const StackRoom touched(c, LIST_BYTES);
-    const u32 count = call(c, routine::BODIES_TOUCHED, SOLID, its_body, touched.address(), EACH_PART_OF_THEM);
+    const u32 count = call_game(c, routine::BODIES_TOUCHED, SOLID, its_body, touched.address(), EACH_PART_OF_THEM);
     position::first_half.set(its_place, first_half);
     position::second_half.set(its_place, second_half);
     return count != 0;
@@ -227,7 +227,7 @@ bool can_stand_at(CPU* c, u32 of_goal, u32 place, const Beside& wanted) {
     const u32 between = first_in_line(c, of_goal, place, wanted.target, IN_THE_WAY, EYES, wanted.ignored);
     if (between && between != wanted.ignored) return false;
     if (mem_read32(LEDGE_CROSSED)) return false;
-    if (call(c, routine::GROUND_KIND, place) & GROUND_IS_A_WALL) return false;
+    if (call_game(c, routine::GROUND_KIND, place) & GROUND_IS_A_WALL) return false;
     const u32 buddy = mind::unit(goal::mind(of_goal));
     if (thing_at(c, buddy, place, kind_bit(KIND_SCENERY), NONE_IGNORED)) return false;
     return !would_touch(c, wanted.who, place);
@@ -279,7 +279,7 @@ bool stand_beside(CPU* c, u32 of_goal, u32 to, const Beside& wanted) {
             way = {(s16)-way.x, (s16)-way.z};
         }
     }
-    if (!on_the_map(c, to)) call(c, routine::BRING_ONTO_THE_MAP, to);
+    if (!on_the_map(c, to)) call_game(c, routine::BRING_ONTO_THE_MAP, to);
     return found;
 }
 
@@ -294,9 +294,9 @@ u32 nearest_thing(CPU* c, u32 buddy, u32 kinds, u32 first, u32 second, u32 dista
     for (u32 kind = 0; kinds >> kind; kind++) {
         if (!(kinds & kind_bit(kind))) continue;
         mem_write32(found_at, 0);
-        if (kind == KIND_CRATE) distance = call(c, routine::NEAREST_CRATE, found_at, place_of(buddy), first, second);
-        if (kind == KIND_TOY) distance = call(c, routine::NEAREST_TOY, found_at, place_of(buddy), first, second);
-        if (kind == KIND_SCENERY) call(c, routine::NEAREST_SCENERY, found_at, place_of(buddy), first, second);
+        if (kind == KIND_CRATE) distance = call_game(c, routine::NEAREST_CRATE, found_at, place_of(buddy), first, second);
+        if (kind == KIND_TOY) distance = call_game(c, routine::NEAREST_TOY, found_at, place_of(buddy), first, second);
+        if (kind == KIND_SCENERY) call_game(c, routine::NEAREST_SCENERY, found_at, place_of(buddy), first, second);
         const u32 found = mem_read32(found_at);
         if (!found || distance >= least) continue;
         nearest = found;

@@ -14,9 +14,13 @@
 // game's memory in the game's own layout, so each routine here can stand in for the game's while others are still its.
 #pragma once
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/lists.h"
+#include "game/recompiled/game_call.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/battle/memory/stack_room.h"
+#include "ai_routines.h"
+#include "minds.h"
 
 namespace ai {
 
@@ -38,38 +42,10 @@ template <class Visit> void each_member(u32 of_team, Visit visit) {
         if (!visit(team::units(of_team, i))) return;
 }
 
-// ------------------------------------------------------------------ calling the game's routines
-// Calls one of the game's routines the way the game does and gives its answer. The stack pointer moves down first, so
-// that nothing the routine leaves on the stack falls on what its caller keeps there.
-inline u32 call(CPU* c, u32 routine, u32 a0 = 0, u32 a1 = 0, u32 a2 = 0, u32 a3 = 0) {
-    const u32 stack = c->r[29];
-    const u32 return_to = c->r[31];
-    const u32 ARGUMENTS_ROOM = 32;
-    c->r[4] = a0;
-    c->r[5] = a1;
-    c->r[6] = a2;
-    c->r[7] = a3;
-    c->r[29] = stack - ARGUMENTS_ROOM;
-    rt_call(c, routine);
-    c->r[29] = stack;
-    c->r[31] = return_to;
-    return c->r[2];
-}
-
-// The same for a routine with more than four arguments: the others go on the stack, each in its place after the first four.
-template <class... More> u32 call_with_more(CPU* c, u32 routine, u32 a0, u32 a1, u32 a2, u32 a3, More... more) {
-    const u32 STACK_FOR_CALL = 32; // the room ai::call leaves below the stack pointer
-    static_assert(4 * (4 + sizeof...(more)) <= STACK_FOR_CALL, "no room on the stack for so many");
-    u32 place = c->r[29] - STACK_FOR_CALL + 4 * 4;
-    ((mem_write32(place, more), place += 4), ...);
-    return call(c, routine, a0, a1, a2, a3);
-}
-
-// Calls a method of an object. Its table has 8 bytes for each: what to add to the object's address, and the routine.
+// ------------------------------------------------------------------ calling the game's routines (game_call.h)
+// Calls a method of an object, whose table of them it names at `methods_at`
 inline u32 method(CPU* c, u32 object, u32 methods_at, u32 number, u32 a1 = 0, u32 a2 = 0, u32 a3 = 0) {
-    const u32 entry = mem_read32(object + methods_at) + 8 * number;
-    const u32 adjusted = object + (u32)(s32)(s16)mem_read16(entry);
-    return call(c, mem_read32(entry + 4), adjusted, a1, a2, a3);
+    return call_method(c, mem_read32(object + methods_at), number, object, a1, a2, a3);
 }
 
 // What a thing answers through its own table: a ThingKind, and a thing::Sort
@@ -77,13 +53,13 @@ inline u32 kind_of(CPU* c, u32 what) { return method(c, what, thing::routines.of
 inline u32 sort_of(CPU* c, u32 what) { return method(c, what, thing::routines.offset, thing::SORT); }
 
 // Routines of the game's that more than one of the files asks
-inline u32 what_it_carries(CPU* c, u32 buddy) { return call(c, ra(0x800546F8u), buddy); }                    // 0 nothing
-inline void take_target(CPU* c, u32 buddy, u32 what) { call(c, ra(0x800592ECu), buddy, what); }              // aims at it from now on
-inline bool stands_at_square(CPU* c, u32 buddy, u32 square) { return call(c, ra(0x8005A31Cu), buddy, square) != 0; }   // of its pad, in front of it
-inline bool touches(CPU* c, u32 buddy, u32 what) { return call(c, ra(0x800760A4u), buddy, what) != 0; }      // stands so near that they touch
-inline u32 half_width(CPU* c, u32 what) { return call(c, ra(0x80080F24u), what + thing::BODY, 0) & 0xFFFF; }          // how far it reaches from its middle
-inline bool on_the_map(CPU* c, u32 place) { return call(c, ra(0x800ABCBCu), place) != 0; }
-inline u32 scenery_left(CPU* c, u32 mark) { return call(c, ra(0x80093158u), mark); }                         // how much with that mark still stands
+inline u32 what_it_carries(CPU* c, u32 buddy) { return call_game(c, ra(0x800546F8u), buddy); }                    // 0 nothing
+inline void take_target(CPU* c, u32 buddy, u32 what) { call_game(c, ra(0x800592ECu), buddy, what); }              // aims at it from now on
+inline bool stands_at_square(CPU* c, u32 buddy, u32 square) { return call_game(c, ra(0x8005A31Cu), buddy, square) != 0; }   // of its pad, in front of it
+inline bool touches(CPU* c, u32 buddy, u32 what) { return call_game(c, ra(0x800760A4u), buddy, what) != 0; }      // stands so near that they touch
+inline u32 half_width(CPU* c, u32 what) { return call_game(c, ra(0x80080F24u), what + thing::BODY, 0) & 0xFFFF; }          // how far it reaches from its middle
+inline bool on_the_map(CPU* c, u32 place) { return call_game(c, ra(0x800ABCBCu), place) != 0; }
+inline u32 scenery_left(CPU* c, u32 mark) { return call_game(c, ra(0x80093158u), mark); }                         // how much with that mark still stands
 
 using ::StackRoom;
 
@@ -97,7 +73,6 @@ enum class TooNear { ASKED, IGNORED };
 u32 sense_ask(CPU* c, u32 sense, u32 of_mind, TooNear too_near);        // the points of a sense's answer
 u32 sense_vote(CPU* c, u32 sense_number, u32 of_mind, u32 to_beat, TooNear too_near);   // ... 0 at once if not more than to_beat
 u32 sense_most(CPU* c, u32 sense);                                      // the most points it can ever give
-void senses_ready(CPU* c);                                              // works that out for all of them
 u32 points_for(u32 sense, u32 answer);                                  // what a number is worth on a sense's line
 u32 distance_squared(u32 from, u32 to);                                 // between two places, on the ground
 
@@ -106,21 +81,18 @@ bool question_ask(CPU* c, u32 routine, u32 sense, u32 of_mind, TooNear too_near,
 u32 measured_from(u32 buddy);                           // -> the place its distances are measured from
 u32 frozen_percent(u32 buddy);                          // how far the cold has got with it, 0 not at all
 
-// ai_mind.cpp
-u32 pain_now(u32 of_mind);
-void enter_state(u32 of_mind, u32 state, s32 vote);
-void watch(CPU* c, u32 of_mind, Field<u32> link, u32 what);  // puts a thing in one of the mind's links (mind::enemy...), 0 none
-void enemy_forget(CPU* c, u32 of_mind);
+// ai_mind.cpp; the rest of it is in minds.h
+void enemy_forget(u32 of_mind);
 bool enemy_in_sight(CPU* c, u32 of_mind);               // it has one; one that hides from it is forgotten
-void watch_crate(CPU* c, u32 of_mind, u32 what);        // the crate it is after, 0 none
-void watch_item(CPU* c, u32 of_mind, u32 what);
+void watch_crate(u32 of_mind, u32 what);                // the crate it is after, 0 none
+void watch_item(u32 of_mind, u32 what);
 void set_point(u32 of_mind, u32 at);                    // the place it has in mind
-void walk_past(CPU* c, u32 of_mind, u32 what);          // a thing that is not in its way: it is going there
+void walk_past(u32 of_mind, u32 what);                  // a thing that is not in its way: it is going there
 void release_pad(u32 of_mind);
 void path_clear(u32 of_mind);                   // the places to walk through:
 u32 path_next(u32 of_mind);
 bool path_add(u32 of_mind, u32 at);             // one to go through before the others
-void path_take(u32 of_mind, u32 to);            // the next one, off the path
+u32 path_take(u32 of_mind, u32 to);             // the next one, off the path and to `to`. -> the same
 bool path_goes_through(u32 of_mind, u32 at);
 u32 attack_reach(u32 of_mind);                  // from how far it attacks
 u32 blast_radius(u32 of_mind);                  // how wide its shots burst
@@ -138,8 +110,8 @@ void build_next_item(CPU* c, u32 of_team, u32 buddy);   // what comes after the 
 
 // ai_goals.cpp: a goal's life
 inline u32 goal_method(CPU* c, u32 of_goal, u32 number, u32 a1 = 0) { return method(c, of_goal, goal::ROUTINES, number, a1); }
-u32 goal_take_memory(CPU* c);
-void goal_construct(u32 made);
+u32 goal_take_memory();
+u32 goal_construct(u32 made);                   // -> the same
 void goal_begin(u32 made, u32 order, u32 of_mind);
 void goal_put_under(u32 parent, u32 made);
 void goal_put_before(u32 waiting, u32 made);    // beside another, to be carried out first
@@ -147,10 +119,10 @@ u32 goal_to_start(u32 from);                    // the one at or below a goal th
 u32 goal_acting(u32 from);                      // ... that does something by itself now
 s32 goals_depth(u32 from);                      // how many goals deep it goes
 void goals_let_go(CPU* c, u32 below);
-void goal_destroy(CPU* c, u32 gone, u32 how);
-u32 goal_finish(CPU* c, u32 one, u32 well);
+void goal_destroy(u32 gone, bool free_memory);
+bool goal_finish(CPU* c, u32 one, bool well);    // it is over, and what hangs together with it may be too
 inline u32 goal_finish_well(CPU* c, u32 one) { return goal_method(c, one, goal::FINISH, 1); }   // through its own table
-u32 goal_get_free(CPU* c, u32 one);             // it is stuck; 0 when nothing helped
+bool goal_get_free(CPU* c, u32 one);            // it is stuck; false when nothing helped
 
 // The goal at work, with whom it is about
 struct Job {
@@ -162,6 +134,13 @@ struct Job {
     u32 order() const { return order_row::number(goal::order_row(of_goal)); }
     u32 sort() const { return order_row::sort(goal::order_row(of_goal)); }
 };
+
+// For the orders that are over with their first bit: does it, and ends the goal
+template <class Deed> u32 over_at_once(const Job& job, Deed deed) {
+    deed(job);
+    return goal_finish_well(job.c, job.of_goal);
+}
+
 inline void goal_started(u32 one) { goal::flags.set(one, goal::flags(one) & ~goal::TO_START); }
 inline void goal_to_start_again(u32 one) { goal::flags.set(one, goal::flags(one) | goal::TO_START); }
 s16 top_of(u32 its_body);                       // how high it is; up is negative

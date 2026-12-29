@@ -1,6 +1,7 @@
 // scenery_load.cpp - the rewrite, family OURS_SCENERY: what is made ready as a battle's level loads. The types from the level's
 // file, what each thing is by the name of its model, its body, and whose a base is.
 #include "game/battle/memory/battle_storage.h"
+#include "game/battle/memory/names.h"
 #include "scenery.h"
 
 namespace scenery_ours {
@@ -14,33 +15,19 @@ const u32 ROUTINE_NEAREST_ZONE = ra(0x800EBF5Cu);   // (-> a place, sensor::Mode
 const u32 ROUTINE_PLACE_OF_TOY = ra(0x800EA4DCu); // (toy::kind, toy::number): which pile of the battle gives it, -1 none does
 const u32 ROUTINE_ANY_TOY = ra(0x800EA584u);     // (toy::kind): one of those the battle's piles give
 
-// The names of models that say what a thing is, on the disc
-struct Name { u32 at, letters; };
-const Name BASE = {ra(0x80053DC4u), 4}, GOAL = {ra(0x80053DCCu), 9}, SIGN = {ra(0x80053DD8u), 9}, HANGAR = {ra(0x80053DE4u), 6};
-const Name STATUE = {ra(0x80053DECu), 16}, BEACON = {ra(0x80053E00u), 6}, CHARGER = {ra(0x80053E08u), 12};
-const Name GENERATOR = {ra(0x80053E18u), 9};
+// The names of models that say what a thing is
+constexpr std::string_view BASE = "BSE_", GOAL = "FOOTBALL_", SIGN = "BASE_FLAG", HANGAR = "HANGAR";
+constexpr std::string_view STATUE = "FROZEN_SCIENTIST", BEACON = "BEACON", CHARGER = "MECH_CHARGER", GENERATOR = "GENERATOR";
 
 const u32 SIDES_OF_BODY_OF_PARTS = ra(0x80053E24u);  // a position: they hardly matter, its parts have their own
 
-// Whether the name of its model begins so
-bool is_called(u32 one, const Name& name) {
-    const u32 its_name = figure::model(thing::skeleton(one)) + model::NAME;
-    for (u32 i = 0; i < name.letters; i++) {
-        const u8 letter = mem_read8(its_name + i);
-        if (letter != mem_read8(name.at + i)) return false;
-        if (!letter) return true;                    // both end here
-    }
-    return true;
-}
-
-bool is_called_just(u32 one, const Name& name) {
-    return is_called(one, name) && !mem_read8(figure::model(thing::skeleton(one)) + model::NAME + name.letters);
-}
+u32 name_of_model(u32 one) { return figure::model(thing::skeleton(one)) + model::NAME; }
+bool is_called(u32 one, std::string_view beginning) { return name_begins(name_of_model(one), beginning); }
 
 void attach_body(CPU* c, u32 one, u32 shape) {
     const u32 its_body = one + thing::BODY;
     body::shape.set(its_body, shape);
-    shots::call_game(c, ROUTINE_BODY_OFFSET, its_body, mesh_of(one) + mesh::MIDDLE);
+    call_game(c, ROUTINE_BODY_OFFSET, its_body, mesh_of(one) + mesh::MIDDLE);
     body::thing.set(its_body, one);
 }
 
@@ -55,8 +42,8 @@ void make_body_of_parts(CPU* c, u32 one) {
     constexpr s16 HIGHER = 128;
     const u32 its_body = one + thing::BODY, its_mesh = mesh_of(one);
     attach_body(c, one, body::BOX);
-    shots::call_game(c, ROUTINE_BODY_BOX, its_body, SIDES_OF_BODY_OF_PARTS);
-    shots::call_game(c, ROUTINE_TURN_BODY, its_body, one + thing::ANGLES);
+    call_game(c, ROUTINE_BODY_BOX, its_body, SIDES_OF_BODY_OF_PARTS);
+    call_game(c, ROUTINE_TURN_BODY, its_body, one + thing::ANGLES);
     for (u32 i = 0; i < (u16)mesh::part_count(its_mesh); i++) {
         const u32 part = mesh::parts(its_mesh) + i * mesh_part::SIZE;
         mesh_part::middle.set(part, 1, (s16)(mesh_part::middle(part, 1) - HIGHER));
@@ -77,7 +64,7 @@ void read_gifts(CPU* c, u32 type, u32 row, u32 gifts) {
     for (u32 i = 0; i < scenery_file::gift_count(row); i++) {
         const u32 in_file = gifts + (scenery_file::first_gift(row) + i) * scenery_file::GIFT_BYTES;
         const u32 gift = scenery_type::gift(type, i);
-        scenery_gift::toy.set(gift, shots::call_game(c, ROUTINE_TOY_OF_ROW, scenery_file::toy_row(in_file)));
+        scenery_gift::toy.set(gift, call_game(c, ROUTINE_TOY_OF_ROW, scenery_file::toy_row(in_file)));
         scenery_gift::how_many.set(gift, scenery_file::how_many(in_file));
     }
 }
@@ -90,7 +77,7 @@ void show_colour(u32 one, u16 colour) {
 // A goal has the colour of the team whose zone is nearest
 void give_goal_its_team(CPU* c, u32 goal) {
     constexpr u32 ANY = ~0u;
-    const u32 zone = shots::call_game(c, ROUTINE_NEAREST_ZONE, {goal + thing::POSITION, sensor::GOAL, ANY, ANY});
+    const u32 zone = call_game(c, ROUTINE_NEAREST_ZONE, {goal + thing::POSITION, sensor::GOAL, ANY, ANY});
     const u32 number = (u32)sensor::owner(zone);
     show_colour(goal, (u16)colour_of_team(number));
     set_flag(scenery::flags, goal, scenery::SHOWS_COLOUR);
@@ -124,13 +111,13 @@ void give_base_a_colour(u32 the_base, u32 number) {
 // What the battle gives instead of a gift its piles do not have
 u32 gift_for_this_battle(CPU* c, u32 toy) {
     if (const u32 kind = toy::kind(toy)) {
-        const bool given = shots::call_game(c, ROUTINE_PLACE_OF_TOY, kind, toy::number(toy)) != ~0u;
-        return given ? toy : shots::call_game(c, ROUTINE_ANY_TOY, kind);
+        const bool given = call_game(c, ROUTINE_PLACE_OF_TOY, kind, toy::number(toy)) != ~0u;
+        return given ? toy : call_game(c, ROUTINE_ANY_TOY, kind);
     }
     // A power-up. Where players do not see which they get, any but the first two are one that is chosen by chance
     constexpr u32 FIRST_BY_CHANCE = 2, BY_CHANCE = 83;
     if (!setup::has(MATCH_SETUP, battle_trait::HIDDEN_POWERUPS) || toy::number(toy) < FIRST_BY_CHANCE) return toy;
-    return shots::call_game(c, ROUTINE_TOY_OF_ROW, BY_CHANCE);
+    return call_game(c, ROUTINE_TOY_OF_ROW, BY_CHANCE);
 }
 
 } // namespace
@@ -169,7 +156,7 @@ void set_type(CPU* c) {
     const u32 one = c->r[4], type = mem_read32(TYPES) + c->r[5] * scenery_type::SIZE;
     scenery::type.set(one, type);
     if (is_called(one, BASE) || is_called(one, GOAL)) set_flag(scenery::flags, one, scenery::BASE);
-    if (is_called_just(one, SIGN)) set_flag(scenery::flags, one, scenery::BASE_SIGN);
+    if (name_is(name_of_model(one), SIGN)) set_flag(scenery::flags, one, scenery::BASE_SIGN);
     if (is_called(one, HANGAR)) begin_hangar(one);
     if (is_called(one, STATUE)) set_flag(scenery::flags, one, scenery::STIFF | scenery::BODY_OF_PARTS);
     if (is_called(one, BEACON)) set_flag(scenery::flags, one, scenery::BLINKS);
@@ -184,14 +171,14 @@ void set_type(CPU* c) {
 void measure_body(CPU* c, u32 one) {
     if (has(one, scenery::GRAVESTONE)) make_untouchable(c, one);
     else if (has(one, scenery::BODY_OF_PARTS)) make_body_of_parts(c, one);
-    else if (!shots::call_game(c, ROUTINE_BODY_OF_MESH, one, has(one, scenery::WRECKED) ? RUIN : WHOLE)) make_pillar(c, one);
+    else if (!call_game(c, ROUTINE_BODY_OF_MESH, one, has(one, scenery::WRECKED) ? RUIN : WHOLE)) make_pillar(c, one);
 
     thing::warmth.set(one, (s16)(mem_read32(TEMPERATURE) * A_DEGREE));
-    shots::call_game(c, ROUTINE_JOIN_SECTOR, one);
+    call_game(c, ROUTINE_JOIN_SECTOR, one);
     const u32 its_body = one + thing::BODY;
     if (body::shape(its_body) == body::PILLAR) {
         const StackRoom upright(c, position::SIZE);
-        shots::call_game(c, ROUTINE_TURN_BODY, its_body, upright.address());
+        call_game(c, ROUTINE_TURN_BODY, its_body, upright.address());
     }
 }
 

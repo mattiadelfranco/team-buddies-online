@@ -1,10 +1,13 @@
 // cdrom.cpp - CD-ROM controller reading straight from the user's CUE/BIN image,
 // including XA-ADPCM streaming audio and CD-DA playback.
+#include "game/battle/crates/crate_routines.h"
+#include "game/battle/memory/places_routines.h"
 #include "game/recompiled/rec.h"
 #include "game/online/snapshot.h"
 #include "game/recompiled/region.h"
 #include "game/battle/match/battle_list.h"
 #include "game/data/disc_files.h"
+#include "custom_level_routines.h"
 #include "psx.h"
 #include "game/menus/map_names.h"
 #include "game/hd/models/hd_scene.h"
@@ -15,7 +18,6 @@
 #include "game/battle/weapons/weapon_set.h"
 #include "shared/files.h"
 #include "game/audio/menu_music.h"
-#include "shared/mp3.h"
 #include <atomic>
 #include <chrono>
 #include <deque>
@@ -126,7 +128,6 @@ static std::vector<u32> s_view;               // the packages BATTLE SELECT offe
                                               // session's one (cd_session_pack): every machine sees the same list
 static std::atomic<u32> s_pack_pick;          // 1 + the package that is picked, 0 none
 static bool s_pack_toys = true;               // its own crate recipes are served (map_toys); false: the host chose others
-static u32 s_music_lba, s_music_sectors;      // TEAMBUDG.XA: the battle music, 8 tracks interleaved (channels 0-7)
 
 bool extra_on() { return s_extra_pick.load(std::memory_order_relaxed) != 0; }
 u32 extra_index() { return s_extra_pick.load(std::memory_order_relaxed); }
@@ -177,7 +178,6 @@ static const u32 UNITS_ENTRY = 959;    // the unit stats of map 0 (a BIND of ST*
 
 static bool pack_serves(const Served& e) { return e.entry && (s_pack_toys || e.entry != CONFIG_ENTRY); }
 
-static bool s_song_restart;                      // the level was read again (a battle starts): its own song from the start (song_for)
 // a package picked (1 + its index) or none (0): the game gets the package's files, or its own again
 static void pack_pick(u32 k) {
     const u32 was = s_pack_pick.exchange(k);
@@ -658,15 +658,6 @@ static void pack_build(Pack& p) {
     }
 }
 
-// The game asks for a file (disc_files.cpp), before it gets it: with a file of the picked custom level's a battle on it
-// starts, its own music from the beginning
-void cd_file_asked(u32 number) {
-    const u32 k = s_pack_pick.load(std::memory_order_relaxed);
-    if (!k) return;
-    const Pack& p = s_packs[k - 1];
-    for (const Served& e : p.served) if (e.entry == number && pack_serves(e)) s_song_restart = true;
-}
-
 // A level that came from a host, as cd_session_pack writes it: <id>-<16 lower-case hex digits>.tbmap, the digits the
 // hash of the file's bytes (tbmap::fnv). A player's own file that only has such a name is not one, and is never
 // removed here.
@@ -702,8 +693,6 @@ static std::vector<u8> pack_bytes(const std::string& path) {
 }
 
 static void cd_packs() {
-    u32 music = 0;   // where a level's own music is heard; found also without a level here, as one can come from an online host
-    if (cd_find_file("TEAMBUDG.XA", s_music_lba, music)) s_music_sectors = (music + 2047) / 2048;
     const std::string dir = maps_dir();
     std::vector<std::string> files = tbmap::list(dir);
     if (files.empty()) return;
@@ -921,6 +910,10 @@ int cd_map_pictures(const std::string& dir) {
 
 int cd_made_from(u32 file) { return is_extra(file) ? (int)EXTRA_AS : -1; }
 const tbmap::Map* cd_custom_level(u32 file) { const Pack* p = pack_of(file); return p ? &p->map : nullptr; }
+const tbmap::Map* cd_level_picked() {
+    const u32 k = s_pack_pick.load(std::memory_order_relaxed);
+    return k ? &s_packs[k - 1].map : nullptr;
+}
 std::string cd_pack_id(u32 file) { const Pack* p = pack_of(file); return p ? p->map.id : ""; }
 // a file of the disc copied as it is to path (streamed: BUDDIES.DAT is ~190 MB); false if it is not there or cannot be
 // written
@@ -963,7 +956,6 @@ static const Pack* pack_by_hash(u64 hash) {
     return nullptr;
 }
 bool cd_has_pack(u64 hash) { return pack_by_hash(hash) != nullptr; }
-bool cd_pack_weapons(u64 hash) { const Pack* p = pack_by_hash(hash); return p && !p->map.weapons.empty(); }
 // the package's file as it is on disk (to send it), false if it is gone or changed since the start
 bool cd_pack_file(u64 hash, std::vector<u8>& out) {
     out.clear();
@@ -1095,15 +1087,13 @@ static void audio_push(s16 l, s16 r) {
 }
 
 // The song a sector of TEAMBUDM.XA belongs to: track 0 plays in the menus and over a mission's words, track 6 in the
-// story's level selection. A new story comes there from the words with track 0 still on: that is the selection's too.
-static bool s_song_park;        // the level selection was drawn since the game last chose a track
-void cd_story_map() { s_song_park = true; }
+// story's level selection
 static MenuSong menu_song(u32 lba, u8 chan) {
     static u32 at = 0, sectors = 0;
     static bool found = false;
     if (u32 size = 0; !found) { found = true; if (cd_find_file("TEAMBUDM.XA", at, size)) sectors = (size + 2047) / 2048; }
     if (lba < at || lba >= at + sectors || (chan != 0 && chan != 6)) return SONG_NONE;
-    return chan == 6 || s_song_park ? SONG_WORLDS : SONG_MENU;
+    return chan == 6 ? SONG_WORLDS : SONG_MENU;
 }
 
 void cd_get_audio(s16* out, s32* heard, int frames) {
@@ -1147,41 +1137,6 @@ static void xa_output(const s16* l, const s16* r, int n, int rate) {
     }
     if (n) { s_xa_prev[0] = l[n - 1]; s_xa_prev[1] = r[n - 1]; }
     for (int i = 0; i < n; i++) g_dbg_xa_peak = std::max({g_dbg_xa_peak, std::abs((int)l[i]), std::abs((int)r[i])});
-}
-
-// A custom level's own battle music (its music.mp3, tbmap.h): it plays in place of a sector of TEAMBUDG.XA, as much
-// of it as that sector would have played, so it keeps the pace of the game's stream (and pauses with it). The drive
-// reads what it reads with or without it: only the sound changes, never what the game or the other players compute.
-static Mp3 s_song;
-static u64 s_song_pack;          // the package s_song was opened for (its hash), 0 none
-static double s_song_frac;       // the song's frames owed, below one
-
-// the song for the picked package k (1 + index): true when it has one and it plays
-static bool song_for(u32 k) {
-    if (const u64 h = k ? s_packs[k - 1].map.hash : 0; s_song_pack != h) {
-        s_song_pack = h;
-        s_song.close();
-        s_song_frac = 0;
-        if (k && !s_packs[k - 1].map.song.empty()) {
-            if (s_song.open(s_packs[k - 1].map.song)) plog("cd: %s: its own music (%d Hz)\n", s_packs[k - 1].map.name.c_str(), s_song.rate());
-            else plog("cd: %s: music.mp3 can't be read, the game's track plays\n", s_packs[k - 1].map.name.c_str());
-        }
-    }
-    if (s_song.is_open() && s_song_restart) { s_song.rewind(); s_song_restart = false; s_song_frac = 0; }
-    return s_song.is_open();
-}
-
-static void song_decode(const u8* raw) {
-    const u8 ci = raw[16 + 3];
-    const bool stereo = (ci & 3) == 1, eight = ((ci >> 4) & 3) == 1;
-    const int rate = ((ci >> 2) & 3) == 1 ? 18900 : 37800;
-    const int n = 18 * (eight ? 4 : 8) * 28 / (stereo ? 2 : 1);   // what xa_decode makes of the sector, per side
-    s_song_frac += (double)n * s_song.rate() / rate;
-    const size_t frames = (size_t)s_song_frac;
-    s_song_frac -= (double)frames;
-    std::vector<s16> L(frames), R(frames);
-    s_song.read(L.data(), R.data(), frames);
-    if (!s_adpcm_mute) xa_output(L.data(), R.data(), (int)frames, s_song.rate());
 }
 
 static void xa_decode(const u8* raw) {
@@ -1335,22 +1290,10 @@ static void ev_read(int) {
     bool form2 = (sub[2] & 0x20) != 0, audio = (sub[2] & 0x04) != 0, rt = (sub[2] & 0x40) != 0;
     (void)rt;
     if ((s_mode & 0x40) && form2 && audio) {
-        u8 chan = s_filter_chan;
-        const u32 k = s_pack_pick.load(std::memory_order_relaxed);
-        const bool battle_music = k && lba >= s_music_lba && lba < s_music_lba + s_music_sectors;
-        // a custom level's music (format 2): its track of the battle music's 8 channels instead of the base map's
-        if (battle_music && s_packs[k - 1].map.music >= 0) {
-            chan = (u8)s_packs[k - 1].map.music;
-            static u32 s_told;
-            if (s_told != k) { s_told = k; plog("cd: %s: music track %u instead of %u\n", s_packs[k - 1].map.name.c_str(), chan, s_filter_chan); }
-        }
-        if (!(s_mode & 0x08) || (sub[0] == s_filter_file && sub[1] == chan)) {
-            if (battle_music && song_for(k)) song_decode(raw);   // its own music.mp3
-            else {
-                s_audio_song = menu_song(lba, chan);
-                xa_decode(raw);
-                s_audio_song = SONG_NONE;
-            }
+        if (!(s_mode & 0x08) || (sub[0] == s_filter_file && sub[1] == s_filter_chan)) {
+            s_audio_song = menu_song(lba, s_filter_chan);
+            xa_decode(raw);
+            s_audio_song = SONG_NONE;
         }
         return;
     }
@@ -1442,7 +1385,7 @@ static void command(u8 cmd) {
     case 0x0B: s_muted = true; push_int(3, {stat()}, ACK); break;
     case 0x0C: s_muted = false; push_int(3, {stat()}, ACK); break;
     case 0x0D:
-        if (p.size() >= 2) { s_filter_file = p[0]; s_filter_chan = p[1]; s_song_park = false; }
+        if (p.size() >= 2) { s_filter_file = p[0]; s_filter_chan = p[1]; }
         push_int(3, {stat()}, ACK);
         break;
     case 0x0E: if (!p.empty()) s_mode = p[0]; push_int(3, {stat()}, ACK); break;

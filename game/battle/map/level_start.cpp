@@ -1,6 +1,8 @@
 // level_start.cpp - the rewrite's rules family: what the levels' own files say, read as a battle is loaded. The toys and
 // the power-ups, how the computer decides, the scenery, and what the battle's own script asks for.
+#include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/battle_storage.h"
+#include "game/battle/memory/names.h"
 #include "game/data/disc_files.h"
 #include "level_parts.h"
 #include "game/battle/teams/teams.h"
@@ -8,35 +10,25 @@
 namespace {
 
 // ---------------------------------------------------------------- a file of several parts, found by their names
-bool same_name(u32 a, u32 b) {
-    for (;; a++, b++) {
-        if (mem_read8(a) != mem_read8(b)) return false;
-        if (!mem_read8(a)) return true;
-    }
-}
-
-u32 part_named(u32 file, u32 name) {                 // -> where it is, 0 the file has none of that name
+u32 part_named(u32 file, std::string_view name) {     // -> where it is, 0 the file has none of that name
     for (u32 number = 0; number < parted_file::count(file); number++)
-        if (same_name(parted_file::row(file, number), name)) return parted_file::part(file, number);
+        if (name_is(parted_file::row(file, number), name)) return parted_file::part(file, number);
     return 0;
 }
 
 // ---------------------------------------------------------------- the levels' common file
 constexpr u32 FILE_COMMON = 954;
 
-// the names of its parts, and who reads each
-const u32 NAME_TOYS = ra(0x80053738u), READ_TOYS = ra(0x80073FE4u);
-const u32 NAME_POWERUPS = ra(0x80053744u), READ_POWERUPS = ra(0x800835C0u);
-const u32 NAME_SENSES = ra(0x80053750u), READ_SENSES = ra(0x800C868Cu);
-const u32 NAME_ATTITUDES = ra(0x8005375Cu), READ_ATTITUDES = ra(0x800C88FCu);   // (part, for which map)
-const u32 NAME_ORDERS = ra(0x8005376Cu), READ_ORDERS = ra(0x800CEB14u);
-const u32 NAME_SCENERY = ra(0x80053778u), READ_SCENERY = ra(0x80093A44u);
+// who reads each of its parts
+const u32 READ_TOYS = ra(0x80073FE4u), READ_POWERUPS = ra(0x800835C0u), READ_SENSES = ra(0x800C868Cu);
+const u32 READ_ATTITUDES = ra(0x800C88FCu);          // (part, for which map)
+const u32 READ_ORDERS = ra(0x800CEB14u), READ_SCENERY = ra(0x80093A44u);
 const u32 READ_SCRIPT = ra(0x800EA2DCu);
 const u32 SENSES_ARE_READ = ra(0x800C9A7Cu);         // (): how the computer decides is complete but for its orders
 constexpr u32 FIRST_SCRIPT = 10;                     // the parts from here on are the maps' scripts
 constexpr u32 ATTITUDES_WITHOUT_PLAYERS = 25;        // the computer plays alone: it decides as on this map
 
-void read_part(CPU* c, u32 file, u32 name, u32 reader) {
+void read_part(CPU* c, u32 file, std::string_view name, u32 reader) {
     if (const u32 part = part_named(file, name)) call_game(c, reader, part);
 }
 
@@ -67,8 +59,7 @@ u32 new_figure(CPU* c, WornModel model) {
     const u32 a_figure = call_game(c, ROUTINE_NEW_DRAWN);
     figure::model.set(a_figure, 0);
     figure::bones.set(a_figure, 0);
-    c->r[6] = model;
-    call_game(c, ROUTINE_MAKE_DRAWN, a_figure, model_kind::WORN);
+    call_game(c, ROUTINE_MAKE_DRAWN, a_figure, model_kind::WORN, model);
     return a_figure;
 }
 
@@ -80,14 +71,14 @@ void level_common_read(CPU* c) {
     const battle_storage::ForAWhile memory;
     const u32 file = load_disc_file(FILE_COMMON, battle_storage::ABOVE);
     if (parted_file::mark(file) == parted_file::MARK) {
-        read_part(c, file, NAME_TOYS, READ_TOYS);
-        read_part(c, file, NAME_POWERUPS, READ_POWERUPS);
-        read_part(c, file, NAME_SENSES, READ_SENSES);
-        if (const u32 part = part_named(file, NAME_ATTITUDES))
+        read_part(c, file, "TOYS.BIN", READ_TOYS);
+        read_part(c, file, "POWERUP.BIN", READ_POWERUPS);
+        read_part(c, file, "PERCEPT.BIN", READ_SENSES);
+        if (const u32 part = part_named(file, "ATTITUDE.BIN"))
             call_game(c, READ_ATTITUDES, part, setup::players(MATCH_SETUP) ? map : ATTITUDES_WITHOUT_PLAYERS);
         call_game(c, SENSES_ARE_READ);
-        read_part(c, file, NAME_ORDERS, READ_ORDERS);
-        read_part(c, file, NAME_SCENERY, READ_SCENERY);
+        read_part(c, file, "ACTION.BIN", READ_ORDERS);
+        read_part(c, file, "STATICS.BIN", READ_SCENERY);
         const u32 other_script = setup::word_12(MATCH_SETUP);
         const u32 script = other_script == setup::NONE ? map : other_script;
         call_game(c, READ_SCRIPT, parted_file::part(file, FIRST_SCRIPT + script));
@@ -123,8 +114,7 @@ void level_powerups_read(CPU* c) {
 // ENG 8008364C (): the models of what a unit wears
 void level_worn_models_read(CPU* c) {
     for (const auto& worn : WORN_NAMES) {
-        c->r[6] = worn.name;
-        call_game(c, ROUTINE_FIND_MODEL, model_kind::WORN, worn.model);
+        call_game(c, ROUTINE_FIND_MODEL, model_kind::WORN, worn.model, worn.name);
     }
     u32 at = WORN;
     for (const WornModel model : WORN_IN_ORDER) {

@@ -28,12 +28,12 @@ const u32 PUNCHER = ra(0x80052C94u), CAREFUL_PUNCHER = ra(0x80052B5Cu), HOUSE_AN
 
 void become(u32 one, u32 table) { unit::routines.set(one, table); }
 
-void steered_by_computer(CPU* c, u32 one) { ask(c, ROUTINE_SET_CONTROL, one, unit::BY_COMPUTER); }
+void steered_by_computer(CPU* c, u32 one) { call_game(c, ROUTINE_SET_CONTROL, one, unit::BY_COMPUTER); }
 
 // ---------------------------------------------------------------- Buddies
 u32 begin_buddy(CPU* c, u32 table) {
     const u32 buddy = c->r[4], in_battle = c->r[5];
-    ask(c, ROUTINE_BEGIN_BUDDY, buddy, in_battle);
+    call_game(c, ROUTINE_BEGIN_BUDDY, buddy, in_battle);
     become(buddy, table);
     return buddy;
 }
@@ -42,9 +42,9 @@ void end_picture(CPU* c, u32 one) {
     const u32 its_figure = unit::skeleton(one);
     if (!its_figure) return;
     figure::model.set(its_figure, 0);
-    if (const u32 its_bones = figure::bones(its_figure)) ask(c, ROUTINE_FREE_FIGURE, its_bones);
+    if (const u32 its_bones = figure::bones(its_figure)) call_game(c, ROUTINE_FREE_FIGURE, its_bones);
     figure::bones.set(its_figure, 0);
-    ask(c, ROUTINE_FREE_DRAWN, its_figure);
+    call_game(c, ROUTINE_FREE_DRAWN, its_figure);
     unit::skeleton.set(one, 0);
 }
 
@@ -54,19 +54,19 @@ void end_buddy(CPU* c, u32 table) {
     const u32 buddy = c->r[4], how = c->r[5];
     become(buddy, table);
     end_picture(c, buddy);
-    ask(c, ROUTINE_THING_LEAVES, buddy);
-    ask(c, ROUTINE_END_BUDDY, buddy);
-    if (how & shots::FREE_ITS_PLACE) ask(c, ROUTINE_FREE_BUDDY, buddy);
+    call_game(c, ROUTINE_THING_LEAVES, buddy);
+    call_game(c, ROUTINE_END_BUDDY, buddy);
+    if (how & shots::FREE_ITS_PLACE) call_game(c, ROUTINE_FREE_BUDDY, buddy);
 }
 
 // ---------------------------------------------------------------- animals
 u32 make_bare(CPU* c, u32 table) {
     const u32 one = c->r[4];
-    ask(c, ROUTINE_MAKE_BARE, one);
+    call_game(c, ROUTINE_MAKE_BARE, one);
     become(one, ROUTINES_OF_A_THING);
-    ask(c, ROUTINE_BEGIN_BODY, one + unit::BODY);
+    call_game(c, ROUTINE_BEGIN_BODY, one + unit::BODY);
     become(one, ROUTINES_OF_A_UNIT);
-    ask(c, ROUTINE_MAKE_MIND, one + unit::MIND);
+    call_game(c, ROUTINE_MAKE_MIND, one + unit::MIND);
     become(one, table);
     return one;
 }
@@ -120,22 +120,22 @@ u32 begin_puncher(CPU* c) {
 // The rest of the end of any animal, whatever it was
 void end_animal(CPU* c, u32 one, u32 table) {
     become(one, table);
-    ask(c, ROUTINE_THING_LEAVES, one);
-    ask(c, ROUTINE_END_UNIT, one);
+    call_game(c, ROUTINE_THING_LEAVES, one);
+    call_game(c, ROUTINE_END_UNIT, one);
 }
 
 void end_quadruped_with_picture(CPU* c) {
     const u32 one = c->r[4], how = c->r[5];
     end_picture(c, one);
     end_animal(c, one, QUADRUPED);
-    if (how & shots::FREE_ITS_PLACE) ask(c, ROUTINE_FREE_QUADRUPED, one);
+    if (how & shots::FREE_ITS_PLACE) call_game(c, ROUTINE_FREE_QUADRUPED, one);
 }
 
 void end_biped_with_picture(CPU* c) {
     const u32 one = c->r[4], how = c->r[5];
     end_picture(c, one);
     end_animal(c, one, BIPED);
-    if (how & shots::FREE_ITS_PLACE) ask(c, ROUTINE_FREE_BIPED, one);
+    if (how & shots::FREE_ITS_PLACE) call_game(c, ROUTINE_FREE_BIPED, one);
 }
 
 }  // namespace
@@ -176,8 +176,8 @@ void superbuddy_end(CPU* c) { end_buddy(c, SUPERBUDDY); }              // ENG 80
 void ghost_end(CPU* c) {
     const u32 ghost = c->r[4], how = c->r[5];
     become(ghost, GHOST);
-    ask(c, ROUTINE_END_BUDDY, ghost);
-    if (how & shots::FREE_ITS_PLACE) ask(c, ROUTINE_FREE_BUDDY, ghost);
+    call_game(c, ROUTINE_END_BUDDY, ghost);
+    if (how & shots::FREE_ITS_PLACE) call_game(c, ROUTINE_FREE_BUDDY, ghost);
 }
 
 // ---------------------------------------------------------------- the animals' routines
@@ -239,7 +239,7 @@ u32 fighter_begin(CPU* c) {
 void quadruped_end(CPU* c) {
     const u32 one = c->r[4], how = c->r[5];
     end_animal(c, one, QUADRUPED);
-    if (how & shots::FREE_ITS_PLACE) ask(c, ROUTINE_FREE_QUADRUPED, one);
+    if (how & shots::FREE_ITS_PLACE) call_game(c, ROUTINE_FREE_QUADRUPED, one);
 }
 void kicker_end(CPU* c) { end_quadruped_with_picture(c); }             // ENG 80068924
 void pack_animal_end(CPU* c) { end_quadruped_with_picture(c); }        // ENG 80069420
@@ -256,7 +256,7 @@ void careful_puncher_end(CPU* c) {
 }
 
 // ENG 80067774 and 8006AB1C: an animal leaves the ground's square, and no one points at it any more
-void animal_leaves(CPU* c) { ask(c, ROUTINE_THING_LEAVES, c->r[4]); }
+void animal_leaves(CPU* c) { call_game(c, ROUTINE_THING_LEAVES, c->r[4]); }
 
 // ---------------------------------------------------------------- answers that never change
 u32 answers_unit(CPU*) { return KIND_UNIT; }          // ENG 80067764, 8006AB0C: what it is

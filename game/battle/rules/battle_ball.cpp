@@ -61,7 +61,6 @@ u32 new_ball(CPU* c) {
     const u32 ball = call_game(c, ROUTINE_BEGIN_BALL, call_game(c, ROUTINE_TAKE_PLACE), 1);
     place_ball(c, ball);
     for (const u32 effect : {RED_CRATE_OPENS, BLUE_CRATE_OPENS}) {
-        c->r[6] = 0;
         call_game(c, ROUTINE_EFFECT_AT, effect, ball + crate::POSITION);
     }
     crate::flags.set(ball, crate::flags(ball) & ~crate::PARACHUTE);
@@ -107,6 +106,5 @@ void battle_ball_in_goal(CPU* c) {
     // the game looks at the fuse of the first ball in the list, whichever came in
     const u32 first = game_list::first(BALL_LIST);
     const bool burning = first != game_list::END && (s32)special_crate::steps_left(ball_at(first)) > 0;
-    c->r[6] = 1;
-    call_game(c, ROUTINE_ADD_POINTS, a_team, burning ? POINTS : POINTS_AS_IT_BURSTS);
+    call_game(c, ROUTINE_ADD_POINTS, a_team, burning ? POINTS : POINTS_AS_IT_BURSTS, 1);
 }

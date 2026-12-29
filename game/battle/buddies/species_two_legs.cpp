@@ -19,7 +19,7 @@ void cry(CPU* c, u32 one) {
     if (species == unit_type::BOSS) cries.chance = 0;
     if (species == unit_type::BOSS && setup::map(SETUP) == BOSS_MISSION_MAP) cries = {500, 6500};
     if ((random_number() & 0xFFF) >= cries.chance) return;
-    ask_own(c, one, own_routine::SAY, ANIMAL_CRY, cries.loudness);
+    call_own(c, one, own_routine::SAY, ANIMAL_CRY, cries.loudness);
 }
 
 // In how many steps of the battle, one less than a power of 2, one that is hurt flickers once
@@ -36,7 +36,7 @@ void flicker(CPU* c, u32 one) {
     constexpr u32 HURT_BELOW = 90, DYING_BELOW = 11;
     if (unit::vehicle(one)) return;
     if (unit::ground(one) == SHOWS_ON) {
-        ask(c, ROUTINE_SHOW_AGAIN, one);
+        call_game(c, ROUTINE_SHOW_AGAIN, one);
         biped::flags.set(one, biped::flags(one) | biped::IN_SIGHT);
         return;
     }
@@ -47,18 +47,18 @@ void flicker(CPU* c, u32 one) {
     if ((u32)left < DYING_BELOW) unit_type::sneaks.set(type, 0);      // from now on none of its species hides
     if (mem_read32(STEPS_NOW) & flickers_once_in(left) || !is_in_the_dark(one)) return;
     biped::flags.set(one, biped::flags(one) | biped::IN_SIGHT);
-    ask(c, ROUTINE_SHOW_AGAIN, one);
+    call_game(c, ROUTINE_SHOW_AGAIN, one);
 }
 
 void meet_boss(CPU* c, u32 one) {
-    if (!unit::vehicle(one)) ask(c, ROUTINE_LAST_MEETING, one);
+    if (!unit::vehicle(one)) call_game(c, ROUTINE_LAST_MEETING, one);
 }
 
 // Without a weapon it is always ready to strike; with one, once that could shoot again
 void get_ready(CPU* c, u32 one) {
     const u32 its_weapon = unit::in_hand(one);
     if (!its_weapon) set_flag(unit::state_flags, one, unit::AIM_ARRIVED | unit::AIM_POSSIBLE);
-    else if (!ask(c, ROUTINE_WEAPON_READY, its_weapon)) return;
+    else if (!call_game(c, ROUTINE_WEAPON_READY, its_weapon)) return;
     unit::state.set(one, unit::state(one) & ~unit::PRESS_USED);
 }
 
@@ -69,7 +69,7 @@ void step_on_two_legs(CPU* c, u32 one) {
     if (type_number(one) == MEETS_BOSS) meet_boss(c, one);
     if (type_number(one) == FLICKERS) flicker(c, one);
     get_ready(c, one);
-    ask(c, ROUTINE_ROUND, one);
+    call_game(c, ROUTINE_ROUND, one);
     meet_things_on_two_legs(c, one);
 }
 

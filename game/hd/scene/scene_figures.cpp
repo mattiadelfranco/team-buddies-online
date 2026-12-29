@@ -6,6 +6,7 @@
 #include "scene_mesh_look.h"
 #include "scene_model_drawing.h"
 #include "scene_pose.h"
+#include "scene_shadow.h"
 #include "game/battle/teams/teams.h"
 
 namespace scene {
@@ -31,7 +32,7 @@ u32 colour_of_its_catcher(u32 one) { return colour_of_team(team::number(unit::te
 Dress dress_of_back(u32 one) {
     Dress dress;
     dress.flash = unit::flashes(one);
-    if (!is_cold(one) && can_be_captured(one)) dress.palettes_on = (s32)colour_of_its_catcher(one);
+    if (!is_cold(one) && can_be_captured(one)) dress.team_colour = colour_of_its_catcher(one);
     return dress;
 }
 
@@ -79,10 +80,16 @@ std::vector<PlacedPart> parts_of_figure(u32 one) {
     return parts;
 }
 
-// The shadow under each comes with the port's effects (hd_effect.cpp), whoever draws the figure
+// They have no shadow, but for the one that shows where an unseen one is
 void add_figures(const Scene& scene, Drawing& drawing) {
+    constexpr u32 ITS_SHADOW = 900;                // a number that none of its parts has
+    const effect_shapes::Watcher watcher(scene.camera);
     for (const Thing& one : scene.things) {
-        if (one.kind != KIND_UNIT || one.is_only_shadow || !is_figure(one.at)) continue;
+        if (one.kind != KIND_UNIT || !is_figure(one.at)) continue;
+        if (one.is_only_shadow) {
+            add_shadow({one.at, ITS_SHADOW}, shots::vector_at(one.at + thing::POSITION), WIDTH_OF_UNSEEN_UNIT, watcher, drawing, Shade::FAINT);
+            continue;
+        }
         for (const PlacedPart& part : parts_of_figure(one.at)) add_part_of_figure(one.at, part, drawing);
     }
 }

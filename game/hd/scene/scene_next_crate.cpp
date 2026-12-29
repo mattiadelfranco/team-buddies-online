@@ -4,6 +4,7 @@
 #include "game/hd/effects/effect_shapes.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
+#include "shared/team_colours.h"
 #include <algorithm>
 #include <array>
 
@@ -12,7 +13,6 @@ namespace {
 
 using effect_shapes::Rgb, effect_shapes::Shapes, effect_shapes::V3, effect_shapes::Watcher;
 
-const u32 TEAM_COLOURS = ra(0x80053F1Cu);      // a word for each colour a team plays with: red, green and blue, red lowest
 constexpr u32 AXES = 3;                        // along x, up and along z
 constexpr float SQUARE = crates::SQUARE;
 
@@ -75,12 +75,12 @@ void add_next_crates(const Scene& scene, Drawing& drawing) {
     const u32 its_team = scene.unit ? unit::team(scene.unit) : 0, its_pad = its_team ? team::pad(its_team) : 0;
     if (!its_pad || pad::off(its_pad)) return;
     const u32 builder = pad::team(its_pad);    // another team than its own where all share one pad
-    const u32 colour = mem_read32(TEAM_COLOURS + 4 * team::colour(builder));
+    const u32 colour = team_colours::of((int)team::colour(builder)).plain;
     const Watcher watcher(scene.camera);
     u32 part = 0;
     for (const Missing& one : missing_crates(its_pad, crates::box_of_order(team::build_item(builder)))) {
         Shapes shapes(watcher);
-        add_sides(shapes, one, {(float)(colour & 0xFF), (float)(colour >> 8 & 0xFF), (float)(colour >> 16 & 0xFF)});
+        add_sides(shapes, one, {(float)team_colours::red(colour), (float)team_colours::green(colour), (float)team_colours::blue(colour)});
         const V3 middle = one.corner + V3{SQUARE, SQUARE, SQUARE} * .5f;
         const float place[3] = {middle.x, -middle.y, middle.z};
         for (Triangles& triangles : shapes.all) drawing.see_through({its_pad, part++}, place, std::move(triangles));

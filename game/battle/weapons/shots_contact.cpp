@@ -52,9 +52,9 @@ private:
     u32 stack_, list_ = 0, count_ = 0;
 };
 
-void hit(CPU* c, u32 one, u32 the_shot) { call_method(c, thing::routines(one), IS_HIT, one, the_shot); }
-bool touch(CPU* c, u32 the_shot) { return call_method(c, shot::routines(the_shot), TOUCH, the_shot, HIT_THEM); }
-void move(CPU* c, u32 the_shot) { call_method(c, shot::routines(the_shot), MOVE, the_shot); }
+void hit(CPU* c, u32 one, u32 the_shot) { call_own(c, one, IS_HIT, the_shot); }
+bool touch(CPU* c, u32 the_shot) { return call_own(c, the_shot, TOUCH, HIT_THEM); }
+void move(CPU* c, u32 the_shot) { call_own(c, the_shot, MOVE); }
 bool stunned(u32 one) { return unit::state_flags(one) & unit::STUNNED; }
 
 // Two words, as the game copies a place: the two bytes after its three numbers go with it
@@ -263,7 +263,7 @@ void strike(CPU* c) {
     shot::owner.set(blow, striker);
     shot::striking_bone.set(blow, c->r[6] & 0xFFFF);
     shot::striking_move.set(blow, (s16)c->r[7]);
-    call_method(c, shot::routines(blow), FIRST_PLACE, blow);
+    call_own(c, blow, FIRST_PLACE);
     set_flag(shot::state, blow, shot::GOING);
     call_game(c, ROUTINE_POINTS_AT, blow, shot::owner(blow));
 }
@@ -321,7 +321,7 @@ u32 step_blow(CPU* c) {
     const u32 its_move = (u32)(s32)shot::striking_move(blow);
     if (has_hit || unit::frame(striker, its_move) == unit::frame_last(striker, its_move)) {
         clear_flag(shot::state, blow, shot::GOING);
-        const bool person = call_method(c, unit::routines(striker), PERSON, striker) == 1;
+        const bool person = call_own(c, striker, PERSON) == 1;
         if (person && !unit::grabbed(striker)) grab_in_front(c, striker);
     } else if (shot::state(blow) & shot::GOING) {
         move(c, blow);

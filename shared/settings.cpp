@@ -102,7 +102,7 @@ void settings_load(const std::string& path) {
     auto I = [&](const char* k, int& v) { if (kv.count(k)) v = atoi(kv[k].c_str()); };
     auto B = [&](const char* k, bool& v) { if (kv.count(k)) v = kv[k] == "1" || kv[k] == "true" || kv[k] == "yes"; };
     if (kv.count("disc")) s.disc = kv["disc"];
-    if (kv.count("renderer")) s.renderer = kv["renderer"] == "software" ? 0 : 1;
+    if (kv.count("renderer")) s.story_renderer = kv["renderer"] == "software" ? 0 : 1;
     if (kv.count("resolution_scale")) s.scale = kv["resolution_scale"] == "screen" ? SCALE_SCREEN : std::clamp(atoi(kv["resolution_scale"].c_str()), 1, 8);
     I("window_width", s.window_w);
     I("window_height", s.window_h);
@@ -138,7 +138,7 @@ void settings_load(const std::string& path) {
     }
     B("widescreen_hack", s.widescreen);
     B("widescreen_2d", s.widescreen_2d);
-    B("hd_graphics", s.hd_graphics);
+    B("hd_graphics", s.story_hd);
     B("anti_aliasing_chosen", s.aa_chosen);
     I("hud_scale", s.hud_scale);
     // versions with the original HUD wrote hud_style, and always the 100 that was their default: today's default instead, once
@@ -267,8 +267,8 @@ bool settings_save(const std::string& path) {
         f << "; ini_version: the format of this file (an older one gets a changed default once)\n";
         f << "ini_version = " << INI_VERSION << "\n";
         f << "disc = " << s.disc << "\n\n";
-        f << "; renderer: hardware (upscaled) or software (original 1x)\n";
-        f << "renderer = " << (s.renderer || s.no_hardware ? "hardware" : "software") << "\n";
+        f << "; renderer, for Story Mode alone: hardware (upscaled) or software (original 1x)\n";
+        f << "renderer = " << (s.story_renderer ? "hardware" : "software") << "\n";
         f << "; internal resolution multiplier for the hardware renderer (1-8), or screen: the smallest that fills the\n";
         f << "; picture on your screen (or in the window, as it resizes); F2/F3 in game\n";
         f << "resolution_scale = " << (s.scale == SCALE_SCREEN ? std::string("screen") : std::to_string(s.scale)) << "\n";
@@ -295,20 +295,20 @@ bool settings_save(const std::string& path) {
         f << "; sooner, and the frames between are drawn a little ahead of it, guessed from its motion\n";
         f << "frame_rate_low_latency = " << b(s.frame_low_latency) << "\n";
         f << "; anti_aliasing (hardware renderer, F1): off, fxaa, msaa2x/4x (polygon edges), ssaa2x/4x (edges and\n";
-        f << "; textures; with hd_graphics the same as msaa)\n";
+        f << "; textures; in battles, and with hd_graphics, the same as msaa)\n";
         f << "anti_aliasing = " << k_aa_names[std::clamp(s.anti_aliasing, 0, AA_COUNT - 1)] << "\n";
-        f << "; false: the first time HD graphics are turned on in the launcher, msaa comes on with them if it is off\n";
+        f << "; false: the launcher turns msaa on once, if it is off\n";
         f << "anti_aliasing_chosen = " << b(s.aa_chosen) << "\n";
         f << "; aspect: 4:3, 16:9, wide (fills the window's shape), stretch or pixels (whole-number scaling;\n";
-        f << "; 16:9 with hd_graphics) (F6)\n";
+        f << "; 16:9 in battles and with hd_graphics) (F6)\n";
         f << "aspect = " << k_aspect_names[std::clamp(s.aspect, 0, ASPECT_COUNT - 1)] << "\n";
         f << "; widen the 3D view for wide screens (F4)\n";
         f << "widescreen_hack = " << b(s.widescreen) << "\n";
         f << "; with the widescreen hack: menus, loading screens and movies at 4:3, the HUD at its proper width\n";
         f << "; near the screen's edges (hardware renderer)\n";
         f << "widescreen_2d = " << b(s.widescreen_2d) << "\n";
-        f << "; hd_graphics (BETA): the game drawn in the new HD look (hardware renderer)\n";
-        f << "hd_graphics = " << b(s.hd_graphics) << "\n";
+        f << "; hd_graphics (BETA), for Story Mode alone: drawn in the new HD look (hardware renderer). Battles always are\n";
+        f << "hd_graphics = " << b(s.story_hd) << "\n";
         f << "; hud_scale: the battle HUD's size in percent (50-100), each piece towards its own corner\n";
         f << "hud_scale = " << s.hud_scale << "\n";
         f << "; steadier 3D models: vertices placed between pixels, textures drawn with perspective (hardware renderer)\n";
@@ -318,7 +318,7 @@ bool settings_save(const std::string& path) {
         f << "; texture_filtering (F7): off (the original's sharp texels), bilinear (blended; small sprites such as\n";
         f << "; text stay sharp), xbr (pixel art redrawn with smooth edges at any size) or ai (xbr, and menus,\n";
         f << "; pictures and sprites redrawn by a small neural network on the CPU; xbr until each one is ready);\n";
-        f << "; with hd_graphics xbr and ai are drawn as bilinear\n";
+        f << "; in battles, and with hd_graphics, xbr and ai are drawn as bilinear\n";
         f << "texture_filtering = " << k_tex_filter_names[std::clamp(s.texture_filter, 0, TEX_COUNT - 1)] << "\n";
         f << "; MB of video memory for textures xbr (or ai) has redrawn, kept instead of redrawn every frame\n";
         f << "; (hardware renderer); 0 = off (ai then works as xbr)\n";
@@ -331,7 +331,7 @@ bool settings_save(const std::string& path) {
         f << "; movies (hardware renderer): sharp (block edges smoothed, scaled to the screen with sharp edges) or\n";
         f << "; off (as the original: scaled as they are)\n";
         f << "fmv_filter = " << (s.fmv_sharp ? "sharp" : "off") << "\n";
-        f << "; render without the PS1's 15-bit dithering (always so with hd_graphics)\n";
+        f << "; render without the PS1's 15-bit dithering (always so in battles and with hd_graphics)\n";
         f << "true_color = " << b(s.true_color) << "\n";
         f << "; emulated CPU speed: 1.0 = default (less slowdown), 2.0 = the original, lower = faster CPU\n";
         f << "cpu_cycles_per_instruction = " << s.cpu_cpi << "\n";

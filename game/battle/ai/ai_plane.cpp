@@ -3,6 +3,7 @@
 // One order, FIGHT_FROM_THE_AIR, only makes smaller ones by the plane it sits in: get away from the enemy, turn to it, dive at
 // it. The others carry those out, with the ways to fly of ai_fly.cpp; the plane with bombs drops them as it passes over.
 #include "ai.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/maths/calculations.h"
 #include <initializer_list>
 
@@ -72,7 +73,7 @@ void write_place_away_from(const Job& job, u32 to, u32 from) {
 // Near the end of the round its enemy makes; false when that makes none
 bool write_place_of_round(const Job& job, u32 to) {
     const u32 LAST_BUT_ONE = 0xFFFF;
-    return call(job.c, routine::ROUTE_PLACE, unit::route(job.enemy), LAST_BUT_ONE, to) != 0;
+    return call_game(job.c, routine::ROUTE_PLACE, unit::route(job.enemy), LAST_BUT_ONE, to) != 0;
 }
 
 // GAME 800E1E78, what each does before its first bit. False: it can't be done
@@ -152,7 +153,7 @@ bool is_over(const Job& job, u32 place) {
 // ------------------------------------------------------------------ it drops a crate
 void drop_at(const Job& job, u32 place, s16 height, u32 steps) {
     position::y.set(place, height);
-    call(job.c, routine::DROP_BLACK_CRATE, place, steps);
+    call_game(job.c, routine::DROP_BLACK_CRATE, place, steps);
 }
 
 // GAME 800E1BF8: from where its gun is, over a place. For the boss one more, two points before the last of its round
@@ -168,7 +169,7 @@ void drop_over(const Job& job, u32 target) {
     position::z.set(place, position::z(target));
     if (!enemy_is_the_boss(job)) return drop_at(job, place, height, OVER_OTHERS);
     const u32 its_round = unit::route(job.enemy);
-    call(job.c, routine::ROUTE_PLACE, its_round, (u16)(route::count(its_round) - FROM_THE_END), on_round);
+    call_game(job.c, routine::ROUTE_PLACE, its_round, (u16)(route::count(its_round) - FROM_THE_END), on_round);
     drop_at(job, on_round, height, ON_ITS_ROUND);
     mem_write32(WAIT_FOR_CRATE, 0);
     drop_at(job, place, height, OVER_THE_BOSS);

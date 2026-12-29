@@ -8,8 +8,6 @@
 #include "game/battle/items/powerup_set.h"
 #include "game/console/psx.h"
 
-// A set is played with the HD graphics alone (settings_hd): the launcher asks for them before a battle with one, and
-// online the host cannot start while a player has them off (netplay.cpp).
 // The set of g_settings.weapon_set (TB_WEAPONS: another file) is read and checked; none, or one that is refused (a
 // line in the log says why), leaves the game's own weapons.
 void weapon_set_init();
@@ -33,7 +31,6 @@ const u32 WEAPON_SET_MAX_NUMBERS = 1024 * 1024;
 struct HostSet {                               // for the waiting room's thread
     u32 change = ~0u;                          // the count of weapon_set_change this one is from
     std::vector<u8> numbers;
-    bool custom = false;                       // it changes the game: the HD graphics are needed
 };
 bool weapon_set_host(HostSet& set);            // false: the same as the last time
 bool weapon_set_numbers_ok(const std::vector<u8>& numbers, std::string& err);
@@ -66,7 +63,7 @@ const u32* weapon_set_toy_picture(int toy, int& side);
 // The weapon whose sounds a weapon has: another one when the set says so (battle_sounds.cpp)
 u32 weapon_set_sounds_of(u32 weapon);
 
-// The type of a weapon or of a shot is made from its record by the rewrite (types_rows.cpp) or by the game (rec.h, the
+// The type of a weapon or of a shot is made from its record by the rewrite (types_rows.cpp) or by the game (type_routines.h, the
 // hooks): the record to make it from, and a weapon's marks (weapon_type::flags), as the battle's set has them.
 u32 weapon_set_weapon_row(u32 number, u32 row);
 u16 weapon_set_marks(u32 number, u16 marks);
