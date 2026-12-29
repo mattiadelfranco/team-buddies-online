@@ -35,7 +35,6 @@ extern const Effect& PUFF_OF_THING;             // the marks
 extern const Effect& STAR;                      // over who is in ice
 extern const Effect& STAR_ROUND_HEAD;
 extern const Effect& SEAT_MARK;
-extern const Effect& RISING_MARK;
 extern const Effect& GLOW;
 extern const Effect& OVER_HEAD;                 // what a buddy says, or what an order is about
 } // namespace effect_types

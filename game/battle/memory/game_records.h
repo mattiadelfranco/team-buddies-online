@@ -1989,22 +1989,10 @@ inline constexpr Fields<s16> speed{32, 3};        // of a cloud, a spark, a feat
 inline constexpr Field<s16> turn_speed{38};       // of a spark, an eighth of its turn in a step
 inline constexpr Field<s16> gravity{46};          // of a cloud: what each step adds to its speed downwards
 }
-// A puff or a flash: it stays where it is, and grows and fades as a row of the game's says (puff_course, flash_course)
+// A puff or a flash: it stays where it is, and grows and fades as a row of EffectNumbers says (game/data/effect_numbers.h)
 namespace puff_effect {
 inline constexpr Field<u16> age{32};              // in steps
-inline constexpr Field<u32> course{36};           // -> the row
-}
-namespace puff_course {
-inline constexpr Field<u16> size{0};              // it begins with
-inline constexpr Field<u32> colour{4};
-inline constexpr Field<u16> rise{8};              // in a step
-inline constexpr Field<s32> last_size{12}, size_step{16}; // it grows until the one by the other in a step; below 0 it shrinks
-inline constexpr Field<u32> colour_loss{20};      // in a step; with no more colour than that it is over
-}
-namespace flash_course {
-inline constexpr Field<u32> brightens{0};         // so many steps,
-inline constexpr Field<u32> lasts{4};             // and so many in all
-inline constexpr Field<u32> gain{8}, loss{12};    // of colour, in a step
+inline constexpr Field<u32> course{36};           // which row, by its mark (effects_kinds.cpp)
 }
 namespace cloud_effect {
 inline constexpr Field<u32> colour_loss{40};      // in a step, once it fades
@@ -2043,13 +2031,6 @@ inline constexpr Field<s16> seat{40};
 inline constexpr Field<u16> height{42};           // it goes up and down,
 inline constexpr Field<u32> rises{44};            // 1: up now
 inline constexpr Field<u32> word_48{48};
-}
-// a mark that rises from a thing
-namespace rising_mark {
-inline constexpr Field<u16> steps{32};
-inline constexpr Field<u32> way{36};              // -> how it rises, grows and fades (puff_course)
-inline constexpr Field<u32> whom{40};             // -> a thing
-inline constexpr Field<s16> aside{44}, up{46}, ahead{48};   // how far from it
 }
 // a glow that stays with a thing
 namespace glow {

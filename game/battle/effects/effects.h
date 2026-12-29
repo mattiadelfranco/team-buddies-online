@@ -26,7 +26,6 @@ using shots::cosine, shots::sine, shots::StackRoom, shots::Vector, shots::vector
     shots::write_vector;
 
 constexpr u32 PLACE_BYTES = 8;                     // a place is three numbers of 16 bits, and two bytes that no one looks at
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (-> a place)
 const u32 VIEWS = ra(0x8004D8C8u);                 // u16: how many parts the screen has
 
 // What a routine is given beyond its fourth argument, from 0
@@ -83,9 +82,14 @@ constexpr s32 HIDES_WHAT_IS_BEHIND = -1;
 inline s32 blend_of_byte(u32 byte) { return (s8)byte < 0 ? HIDES_WHAT_IS_BEHIND : (s8)byte; }
 void begin_any(u32 effect, u32 at, s32 blend, const Effect& type);
 
-// `course`: -> how it grows and fades, puff_course; flash_course
-u32 make_puff_at(u32 effect, u32 at, s32 blend, u32 course);
-u32 make_flash_at(u32 effect, u32 at, s32 size, u8 look, u32 course);   // black at first
+// How a puff and a flash grow and fade: which of the rows of EffectNumbers
+enum PuffKind : u32 {
+    PUFF_OF_HIT = 0, PUFF_OF_MARK = 1, LIGHT_PUFF = 2, RED_PUFF = 3, SMALL_PUFF = 4, TRAIL_LIGHT = 5, TRAIL_RED = 6, THIN_SMOKE = 7,
+    DARK_SMOKE = 8, SMOKE = 9
+};
+enum FlashKind : u32 { SMALL_FLASH = 0, BIG_FLASH = 1, GROWING_FLASH = 2 };
+u32 make_puff_at(u32 effect, u32 at, s32 blend, PuffKind kind);
+u32 make_flash_at(u32 effect, u32 at, s32 size, u8 look, FlashKind kind);   // black at first
 bool step_puff(u32 puff);
 bool step_flash(u32 flash);
 
@@ -99,10 +103,10 @@ struct CloudLook { u32 kind; s32 size; u8 picture; u32 colour, colour_loss; };  
 u32 make_cloud_at(u32 cloud, u32 at, u32 speed, const CloudLook& look);
 bool step_cloud(u32 cloud);
 
-u32 make_spark_at(CPU* c, u32 effect, u32 at, const Vector& speed, u32 size);
+u32 make_spark_at(u32 effect, u32 at, const Vector& speed, u32 size);
 // `direction`: which way it is thrown, 4096 long
-u32 make_feather_at(CPU* c, u32 effect, u32 at, const Vector& direction, u32 size);
-bool step_spark(CPU* c, u32 spark);
+u32 make_feather_at(u32 effect, u32 at, const Vector& direction, u32 size);
+bool step_spark(u32 spark);
 bool step_feather(u32 feather);
 
 // ---------------------------------------------------------------- the small effects (effects_small.cpp)
@@ -123,7 +127,7 @@ u32 make_piece_at(u32 piece, u32 at, u32 colour);                        // a pi
 u32 make_bolt_at(u32 bolt, u32 begins_at, u32 ends_at, u16 width, u32 look, bool moves_along);
 bool step_burst(CPU* c, u32 burst);                // of a mark too
 bool step_glow(u32 glow);
-bool step_piece(CPU* c, u32 piece);
+bool step_piece(u32 piece);
 bool step_bolt(u32 bolt);
 // Who walks against the edge of the map makes a new glow every few steps. One that began beside another is not drawn, for as
 // long as it lasts: no rule asks, and nothing in the battle's memory tells

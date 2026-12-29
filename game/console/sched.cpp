@@ -23,12 +23,8 @@ static double s_clock_ahead = 0;   // what the clock would lose or gain when an 
 
 extern u64 g_dbg_frames;
 
-static inline double cpi() {
-    double cycles = g_settings.cpu_cpi > 0.1 ? g_settings.cpu_cpi : 2.0;
-    if (six_mixed_teams()) cycles = std::min(cycles, 1.0);   // five and six teams: more to work out than the console's CPU could (as online, SIX_CPI)
-    if (s_fast_cpu) cycles = std::min(cycles, EXTENDED_LIMITS_CPI);
-    return cycles;
-}
+// Cycles per instruction. The console's CPU took two and could not keep up with a crowded battle
+static inline double cpi() { return s_fast_cpu ? EXTENDED_LIMITS_CPI : 1.0; }
 
 u64 cpu_now() { return (u64)((double)g_cycles * cpi() + s_clock_ahead); }
 

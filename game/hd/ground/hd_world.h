@@ -37,8 +37,8 @@ bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3])
 HdArm hd_arm_when(int which);
 bool hd_arm_world(int which);                // a base of one world
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
-int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by);   // that drawing in the colours of the battle's weapon set, or the set's own, or itself.
-                                             // `which` -1, a mesh without a drawing (a shot in flight, fired by that weapon or -1): the set's own for it, or -1
+int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int of_weapon);   // that drawing in the colours of the battle's weapon set, or the set's own, or itself.
+                                             // `which` -1, a mesh without a drawing (a shot in flight): the set's own for it, or -1
 int hd_arm_of_vehicle(u32 hash, u32 object); // the weapon set's own model for that mesh of a new vehicle's, -1
 bool hd_arm_textured(int which);             // it has a picture on it: it cannot be cut, and needs not be
 bool hd_arm_draw(int which, const HdArmView& view, HdShown& out);
