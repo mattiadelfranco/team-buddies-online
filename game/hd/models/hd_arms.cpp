@@ -3,7 +3,7 @@
 //
 // The drawings are in hd_arms.dat (tools/hd_arms.py packs it; TB_HD_ARMS names another) and in the shapes_*.dat beside it, the models
 // of tools/shapes (tools/hd_shapes.py). Each one stands for a mesh
-// of the game's, known by the number of its shape (converter/measures.h), and lies in that mesh's own axes: whatever the game does with the mesh, in a hand, on
+// of the game's, known by the number of its shape (game/data/measures.h), and lies in that mesh's own axes: whatever the game does with the mesh, in a hand, on
 // a back or turning on the ground, the drawing does too. The renderers have no depth buffer, so a drawing is a tree of planes: walked
 // from where the camera is it gives the faces from far to near. The models of tools/hd_shapes.py have no tree: the graphics card's
 // depth buffer sorts their faces, as those of a model with a picture (hd_textured.h), and without one nothing is drawn.

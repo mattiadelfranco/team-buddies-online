@@ -20,7 +20,8 @@ Read `CONTEXT.md` next: where code goes and who owns what. Keep this file under 
 ## Rules for every change
 - Nothing from the game in the repository: no disc files, no code of its programs, no extracted data.
   The owner's exceptions: how the game's maps are laid out, and their rules (`levels/README.md`), the numbers of
-  things, the maps' settings and how the computer decides (`values/README.md`), and the poses and moves (`animations/README.md`).
+  things, the maps' settings and how the computer decides (`values/README.md`), the poses and moves (`animations/README.md`), and
+  the measures of the models and pictures (`models/README.md`).
 - Small diffs, no unrequested refactors, no new dependencies.
 - Online play needs the same game build and the same float results on every platform: keep
   `-fwrapv -fno-strict-aliasing` and macOS's `-ffp-contract=off`.
