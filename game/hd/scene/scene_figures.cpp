@@ -31,7 +31,7 @@ u32 colour_of_its_catcher(u32 one) { return colour_of_team(team::number(unit::te
 Dress dress_of_back(u32 one) {
     Dress dress;
     dress.flash = unit::flashes(one);
-    if (!is_cold(one) && can_be_captured(one)) dress.palettes_on = (s32)colour_of_its_catcher(one);
+    if (!is_cold(one) && can_be_captured(one)) dress.team_colour = colour_of_its_catcher(one);
     return dress;
 }
 

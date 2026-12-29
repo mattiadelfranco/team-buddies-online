@@ -5,6 +5,7 @@
 // Lengths are in units: 1080 are the picture's height with hud_scale = 100. Drawing only: nothing emulated is written.
 #include "hud_hd.h"
 #include "game/platform/platform_common.h"
+#include "shared/team_colours.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -17,14 +18,12 @@ namespace {
 const u32 INK = 0x0D0D0E, WHITE = 0xFFFFFF;
 
 struct Shades { u32 deep, base, light; };
-// a team's colour (team +0: 0 blue, 1 brown, 2 green, 3 grey, 4 orange, 5 pink, 6 purple, 7 red, 8 yellow; else none)
+// a team's colour, else nobody's
 Shades team_of(int t) {
-    static const Shades k[9] = {{0x1F55A8, 0x3A78CF, 0x8DBCF2}, {0x5E3410, 0xB0702A, 0xE8AB62}, {0x3E6A22, 0x78B03C, 0xC0E688},
-                                {0x43464E, 0x7C808C, 0xBCC0CA}, {0xA04A08, 0xF08018, 0xFFBE78}, {0xA03860, 0xF07AA0, 0xFFC0D4},
-                                {0x581A80, 0x963CC8, 0xD49AF0}, {0x96201C, 0xDE3E20, 0xFF9A76}, {0xA07810, 0xEECE1E, 0xFFF09A}};
     if (t == HD_WHITE) return {0x9AA0A8, 0xFFFFFF, 0xFFFFFF};
     if (t == HD_RED) return {0x8A100C, 0xFF2A1E, 0xFFB0A0};
-    return t >= 0 && t < 9 ? k[t] : Shades{0x4A4C52, 0x8A8C94, 0xC4C6CC};
+    const team_colours::TeamColour& its = team_colours::of(t);
+    return {its.deep, its.base, its.light};
 }
 
 struct Pen { // drawings in a square of 100

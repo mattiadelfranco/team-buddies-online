@@ -28,7 +28,7 @@ struct HdBuddy {
 
 bool hd_buddies();                               // they are asked for
 void hd_buddy_unit(u32 object);                  // the parts that follow are of this unit; 0 or no unit: none
-const u8 (&hd_buddy_team(int colour))[2][3];     // a team's cloth and the darker one: 0 blue, brown, green, grey, orange, pink, purple, red, 8 yellow
+const u8 (&hd_buddy_team(int colour))[2][3];     // a team's cloth and the darker one (team_colours.h)
 u32 hd_buddy_ridden();                           // the vehicle being drawn when somebody is in it, or that of the unit being drawn; 0: none
 int hd_buddy_weapon(u32 object);                 // the number of the weapon that unit holds, -1: not a unit, or none
 bool hd_buddy_in_battle(u32 object);              // it is one of the battle's units, not a character of a map or a mission

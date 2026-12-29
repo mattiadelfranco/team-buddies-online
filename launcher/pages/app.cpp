@@ -3439,7 +3439,7 @@ static void chat_section(Rc r, const RoomView& v) {
     for (int i = first; i < (int)lines.size(); i++) {
         const Line& l = lines[i];
         const float y = log.y + 7 + (i - first) * lh;
-        if (!l.who.empty()) text(l.who, {log.x + 12, y, w, lh}, F_LABEL, look::kTeamInk[l.player]);
+        if (!l.who.empty()) text(l.who, {log.x + 12, y, w, lh}, F_LABEL, look::seat_ink(l.player));
         text(l.said, {log.x + 12 + l.x, y, w - l.x + 2, lh}, F_BODY_SMALL, l.kind ? col::on_surface_variant : col::on_surface);
     }
     static const wchar_t* const kEmote[] = {L"GG", N_(L"Wait"), N_(L"Go!"), N_(L"Thanks")};

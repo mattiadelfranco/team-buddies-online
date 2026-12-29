@@ -58,6 +58,9 @@ static Patch k_patches[] = {
     {"ENG", 0x8009AB4Cu, nullptr, "hd_src_object(c->r[16]);"},
     // the pause menu's secret word that fulfils the goals gives points to the first team, which the port keeps elsewhere
     {"ENG", 0x800AE3BCu, nullptr, "c->r[4] = team_first();"},
+    // a team's colour, of the health a medic sees over another and of the smoke behind a flag: also one that the disc has none for
+    {"ENG", 0x800A0A6Cu, "mem_read32(c->r[19])", "team_colour_in_game(c->r[19])"},
+    {"GAME", 0x800EB67Cu, "mem_read32(c->r[2])", "team_colour_in_game(c->r[2])"},
     // BATTLE SELECT's list of maps is in: online with 3-6 players Battle Hill too (six.cpp)
     {"MNU", 0x800CE5D8u, nullptr, "six_menu_maps(); maps_table();"},
     // a weapon set's numbers (weapon_set.cpp): the record a weapon (a0, a1) or a shot (a0, a1, a2) is made from
@@ -374,7 +377,8 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8008F188u, "hd_fx_sprite(c);"},
     {"ENG", 0x8008EDC0u, "hd_fx_shade(c);"},
     {"ENG", 0x8008EE84u, "hd_fx_shade(c);"},
-    {"ENG", 0x80088398u, "hd_fx_ring(c);"},
+    // called at 8009AE48 it is the ring of light that rises from a piece of scenery: the port's is in scene_scenery_effects.cpp
+    {"ENG", 0x80088398u, "if (c->r[31] == 0x8009AE50u) hd_fx_leave_out_thing(); else hd_fx_ring(c);"},
     {"ENG", 0x8009F798u, "hd_over_sight(c); hd_fx_sight(c);"},
     {"ENG", 0x800889C4u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8008E858u, "hd_fx_effect(c->r[4]);"},
@@ -382,6 +386,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800892E0u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8008A570u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8009C6F4u, "hd_fx_leave_out_thing();"},
+    {"ENG", 0x8009A820u, "hd_fx_leave_out_thing();"},   // the cloth of a base's flag: the port's is in scene_scenery_effects.cpp
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
     {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},
@@ -438,7 +443,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80095534u, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095288u, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095740u, "hud_src_enter(HUD_SRC_BARS, 0);"},
-    {"ENG", 0x80094E9Cu, "hud_src_bar(c); if (c->r[31] == 0x800A0A7Cu) hd_over_bar(c, 0x800BCAA8u);"},
+    {"ENG", 0x80094E9Cu, "hud_src_bar(c); if (c->r[31] == 0x800A0A7Cu) hd_over_bar(c);"},
     {"ENG", 0x800940D8u, "hud_src_enter(HUD_SRC_STATS, c->r[4]);"},
     {"ENG", 0x800945A8u, "hud_src_enter(HUD_SRC_STATS_ICON, c->r[4]);"},
     {"ENG", 0x800944F4u, "hud_src_enter(HUD_SRC_TIMER, c->r[4]);"},

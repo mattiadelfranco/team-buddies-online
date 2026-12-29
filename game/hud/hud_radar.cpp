@@ -8,6 +8,7 @@
 #include "game/recompiled/rec.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/memory/unit_places.h"
+#include "shared/team_colours.h"
 #include <initializer_list>
 
 namespace {
@@ -45,8 +46,7 @@ int colour_of(u32 a_team) { return (int)team::colour(a_team); }
 
 // What shows a team's colour or, with one of the others, that it is nobody's
 int team_or_nobody(u32 colour) {
-    constexpr u32 NOBODY = 3, COLOURS = 9;
-    return colour == NOBODY || colour >= COLOURS ? HD_GREY : (int)colour;
+    return colour == team_colours::GREY || !team_colours::is_a_teams((int)colour) ? HD_GREY : (int)colour;
 }
 
 bool is_out_of_sight(u32 one) { return (unit::effect_flags(one) & unit::OUT_OF_SIGHT) != 0; }
