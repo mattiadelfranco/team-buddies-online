@@ -1266,7 +1266,8 @@ struct HwRenderer : Renderer {
     }
 
     // a face grown by an ellipse ix, iy (an octagon): the hull of the octagons around its corners
-    void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& state, u32 bgr) override {
+    void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& state) override {
+        const u32 INK = 0x0E0D0D; // nearly black, as blue, green, red
         GpuDrawState st = state;
         float w = v[0].w; // as near as the nearest of its corners
         for (int k = 1; k < n; k++) w = std::min(w, v[k].w);
@@ -1293,7 +1294,7 @@ struct HwRenderer : Renderer {
         GpuDrawState s = st;
         s.dither = false;
         HwVertex q[66];
-        for (int k = 0; k < t; k++) q[k] = hv(h[k].x, h[k].y, (u8)bgr, (u8)(bgr >> 8), (u8)(bgr >> 16), 0, 0, 0, s), q[k].w = w;
+        for (int k = 0; k < t; k++) q[k] = hv(h[k].x, h[k].y, (u8)INK, (u8)(INK >> 8), (u8)(INK >> 16), 0, 0, 0, s), q[k].w = w;
         hd_fan(q, t);
     }
 

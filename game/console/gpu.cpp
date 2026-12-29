@@ -723,7 +723,7 @@ static void hd_ink_model(int obj, const GpuDrawState& state) {
                     f[k] = VertexF{v[k].x + v[k].px, v[k].y + v[k].py, 0, 0, 0, 0, 0, v[k].pw};
                 }
                 if (x1 - x0 >= 1024 || y1 - y0 >= 512) { i += len; continue; }
-                g_renderer->hd_ink(f, n, ix, iy, ds, 0x0E0D0D);
+                g_renderer->hd_ink(f, n, ix, iy, ds);
             }
             i += len;
         }
@@ -855,7 +855,6 @@ static void draw_polygon() {
     if (g_hud_src) return; // a piece of the battle HUD the port draws itself (hud_source.cpp)
     pgxp_apply(v, n, xy_at, xy_w, g_pgxp && !g_gpu_flat2d);
     s16 hd_tile = -1, hd_obj = 0;
-    u32 hd_line = 0x0E0D0D;
     int hd_thing = DEEP_LOOSE;
     if (g_gpu_packet && hd_on() && g_renderer->hd()) {
         const HdPacket h = hd_src_packet(g_gpu_packet);
@@ -958,7 +957,6 @@ static void draw_polygon() {
     ds.hd_tile = hd_tile;
     if (hd_tile >= 0) ds.hd_net = hd_net_at();
     ds.hd_obj = hd_obj;
-    ds.hd_line = hd_line;
     ds.dither = (s_e1 & 0x200) && ((flags & PF_GOURAUD) || ((flags & PF_TEXTURED) && !(flags & PF_RAW)));
     if (tex) {
         int u0 = 255, v0 = 255, u1 = 0, v1 = 0, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20);
