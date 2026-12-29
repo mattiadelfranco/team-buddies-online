@@ -8,6 +8,9 @@
   read from the launcher's folder.
 
 ### Fixed
+- **Choosing the saved game** fits the window: the saved game, the new one and what can be done with it have a plate each, and the one in
+  use a gold frame. In a wide window every menu's name and buttons are at the window's edge, no longer some way in.
+- The questions about **saving and loading** are drawn like the menus, large and in the middle.
 - The game starts in the **language chosen in the launcher**, also with a story saved in another one: the save's language took its
   place.
 - HD graphics: a buddy in a vehicle or at a turret is in HD, on every seat, and comes out of the opening as far as its rim.

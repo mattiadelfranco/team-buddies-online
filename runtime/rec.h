@@ -405,6 +405,7 @@ REC_API void team_name_frame(CPU* c);
 REC_API void hd_page_title(u32 index);
 REC_API void hd_page_wrap(CPU* c);
 REC_API void hd_page_briefing(CPU* c);
+REC_API void hd_page_card();
 REC_API void hd_page_park(u32 names); // the font of the names
 REC_API void hd_page_end();
 REC_API void hd_page_text(CPU* c);
