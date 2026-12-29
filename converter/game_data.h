@@ -16,7 +16,7 @@ constexpr char FOLDER[] = "game_data";
 constexpr char LIST[] = "files.txt";
 
 // Goes up with every change to what the converter writes: the data made by another version is made again
-constexpr int VERSION = 12;
+constexpr int VERSION = 13;
 
 inline std::string first_line_of_list() { return "TBDATA " + std::to_string(VERSION) + "\n"; }
 
@@ -34,6 +34,10 @@ inline bool is_rules(uint32_t number) { return number >= FIRST_RULES && number -
 // puts zeros there in the rows of the maps with a text
 inline bool has_settings_of_maps(uint32_t number) { return number == 955 || number == 956; }
 
+// Its banks of sounds: the voices of three languages, then the effects of battles, vehicles and weapons
+constexpr uint32_t FIRST_VOICES = 23, FIRST_EFFECTS = 424, LAST_EFFECTS = 512;
+inline bool is_bank_of_sounds(uint32_t number) { return number >= FIRST_VOICES && number <= LAST_EFFECTS; }
+
 // A file of BUDDIES.DAT, the disc's archive, as the disc has it but for those: the game knows them by their numbers
 inline std::string entry_name(uint32_t number) {
     char name[32];
@@ -41,13 +45,13 @@ inline std::string entry_name(uint32_t number) {
     return name;
 }
 
-// A sound of the disc as a WAV file: which file of BUDDIES.DAT has it, and its place there
+// A voice of the disc as a WAV file: which file of BUDDIES.DAT has it, and its place there
 inline std::string sound_name(uint32_t entry, uint32_t number) {
     char name[40];
     std::snprintf(name, sizeof name, "sounds/%04u/%03u.wav", (unsigned)entry, (unsigned)number);
     return name;
 }
-// All of them, a line each: that entry, that place, how many bytes of the console's sound memory it took
+// All of them and the effects, which are ours (sounds/), a line each: that entry, that place, how many bytes of the console's sound memory it took
 constexpr char SOUND_LIST[] = "sounds/list.txt";
 
 // A song as a WAV file: the disc's file of songs, without its ending, and its place there
