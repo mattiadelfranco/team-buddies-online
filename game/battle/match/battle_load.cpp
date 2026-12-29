@@ -28,6 +28,7 @@
 #include "next_frame.h"
 #include "game/battle/weapons/weapon_routines.h"
 #include "game/data/disc_files.h"
+#include "game/data/own_sounds.h"
 #include "game/hud/big_word.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/sounds/battle_sounds.h"
@@ -236,11 +237,8 @@ const u32 SONG_OF_LEVEL = ra(0x800BE808u);           // u8
 struct Song { const char* file; u32 number; };
 
 Song song_of_battle() {
-    constexpr u32 FINALE = 32, FINALE_SONG = 5, BOSS_MAPS[] = {4, 14, 30}, BOSS_SONG = 7;
     const u32 map = setup::map(MATCH_SETUP);
-    if (map == FINALE) return {"TEAMBUDM", FINALE_SONG};
-    for (const u32 boss_map : BOSS_MAPS)
-        if (map == boss_map) return {"TEAMBUDM", BOSS_SONG};
+    if (own_sounds::has_song_of_map(map)) return {own_sounds::SONG_OF_MAP, map};
     return {"TEAMBUDG", mem_read8(SONG_OF_LEVEL)};
 }
 
