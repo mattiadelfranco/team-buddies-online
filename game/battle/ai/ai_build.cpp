@@ -195,12 +195,23 @@ bool can_choose_crate(const Job& job) {
     }
 }
 
+// When it is stuck it does as who carries a crate
+struct ChooseCrate : OneDeedWhenPossible<choose_which_crate, can_choose_crate> {
+    using OneDeedWhenPossible::OneDeedWhenPossible;
+    bool is_stuck(const Job& job) const override { return CARRY.is_stuck(job); }
+    bool get_free(const Job& job) const override { return CARRY.get_free(job); }
+};
+
 } // namespace
+
+const Goal& CHOOSE_WHAT_TO_BUILD = OneDeed<choose_what_to_build>{ra(0x800C4F3Cu)};
+const Goal& CHOOSE_CRATE = ChooseCrate{ra(0x800C4EDCu)};
+
 } // namespace ai
 
 // ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-u32 ai_build_act(CPU* c) { return over_at_once({c, c->r[4]}, choose_what_to_build); }  // GAME 800D574C
-u32 ai_crate_act(CPU* c) { return over_at_once({c, c->r[4]}, choose_which_crate); }    // GAME 800D5954
-u32 ai_crate_is_possible(CPU* c) { return can_choose_crate({c, c->r[4]}); }            // GAME 800D5B18
+u32 ai_build_act(CPU* c) { return CHOOSE_WHAT_TO_BUILD.act({c, c->r[4]}); }          // GAME 800D574C
+u32 ai_crate_act(CPU* c) { return CHOOSE_CRATE.act({c, c->r[4]}); }                  // GAME 800D5954
+u32 ai_crate_is_possible(CPU* c) { return CHOOSE_CRATE.is_possible({c, c->r[4]}); }  // GAME 800D5B18

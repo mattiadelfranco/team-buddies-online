@@ -30,7 +30,7 @@ class Paintings {
 public:
     // What tells one from another: what kind it is, and numbers with their meaning for that kind
     using Name = std::array<u32, 6>;
-    enum Kind : u32 { PLAIN, DRAWN, FROM_VIDEO, CROWN, BURNT, TRIMMED, FLOWER };
+    enum Kind : u32 { PLAIN, DRAWN, OF_GAME, CROWN, BURNT, TRIMMED, FLOWER };
 
     u32 plain(u32 rgb);                        // of one colour, 0xRRGGBB
     // `make` is asked for it when there is none of that name yet
@@ -53,7 +53,7 @@ private:
 
 Rgb8 toned(Rgb8 colour, const MeshStyle& style);
 Rgb8 own_colour(const Look& look, const MeshStyle& style);   // of the faces without a picture
-Rgb8 colour_of_palette(const Look& look, u32 number);
+Rgb8 colour_of_picture(const Look& look, u32 number);
 bool is_of_one_colour(const Look& look);       // what is hit is so for a moment: its palette has only white
 inline u32 packed(Rgb8 colour) { return (u32)colour[0] << 16 | (u32)colour[1] << 8 | colour[2]; }
 inline HdPoint painted(float x, float y, Rgb8 colour) { return {x, y, colour[0], colour[1], colour[2]}; }

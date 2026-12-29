@@ -4,6 +4,7 @@
 //
 // Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
 #include "lists.h"
+#include "game/battle/memory/things.h"
 #include "game/battle/models/figures.h"
 #include "game/recompiled/region.h"
 
@@ -16,7 +17,6 @@ constexpr u32 NOT_OF_LEVEL = 2;                    // the flags of a body that i
 const u32 ROUTINE_CHANGE_SECTOR = ra(0x80075994u); // (a thing, OUT_OF_ALL or 0): it is in the sector where it stands, or in none
 constexpr u32 OUT_OF_ALL = 1;
 
-const u32 THING_ROUTINES = ra(0x800535F0u);        // thing::routines of one that is of no type yet
 const u32 TEMPERATURE = ra(0x800B57C8u);           // of the map, in degrees
 constexpr u32 PARTS_OF_DEGREE = 64;
 constexpr s16 ONE = 4096;                          // in a matrix
@@ -54,7 +54,7 @@ void nothing_known_of_it(u32 one) {
 
 u32 begin_thing(CPU* c, u32 one, bool in_battle) {
     make_bare(one);
-    thing::routines.set(one, THING_ROUTINES);
+    thing::routines.set(one, ANY_THING.mark);
     call_game(c, ROUTINE_BODY_BEGIN, one + thing::BODY);
     if (!one) return one;
 
@@ -71,7 +71,7 @@ u32 begin_thing(CPU* c, u32 one, bool in_battle) {
 }
 
 void end_thing(CPU* c, u32 one) {
-    thing::routines.set(one, THING_ROUTINES);
+    thing::routines.set(one, ANY_THING.mark);
     if (const u32 drawn = thing::skeleton(one)) {
         figure::model.set(drawn, 0);
         if (const u32 bones = figure::bones(drawn)) {

@@ -187,8 +187,6 @@ static Patch k_patches[] = {
     {"ENG", 0x8006F8F4u, "c->r[4] = c->r[6] + 0u;", "if (unit_pools_full(c->r[6])) { c->r[17] = c->r[17] + 8u; goto L_8006FA8C; } c->r[4] = c->r[6] + 0u;"},
     {"ENG", 0x8006F9E8u, "c->r[2] = (u32)mem_read16((c->r[18] + 98u));", "if (mem_read16(c->r[18] + 98u) >= 8u) goto L_8006FA20; c->r[2] = (u32)mem_read16((c->r[18] + 98u));"},
     // HOME, the main menu, without its box 1, MULTI: playing with others starts in the launcher (online_menu.cpp)
-    // a turret built from crates (turret_kit.cpp): a kit is drawn as the turret in small
-    {"ENG", 0x800998E8u, nullptr, "if (turret_kit_draw(c)) goto L_80099974;"},
     // and the toys after the 18 places of the battle's list, theirs and the hidden crates' (battle_toys.cpp): found, given a type
     {"ENG", 0x80074200u, "c->r[2]", "battle_toy(c->r[2])"},
     {"ENG", 0x800742ACu, "0x12u", "0x12u + battle_toys_more()"},
@@ -295,7 +293,7 @@ static Hook k_call_hooks[] = {
     {"ENG", 0x80055BD8u, "buddy_pick_unit(c->r[17]); mouse_aim_unit(c->r[17]);"},
     {"ENG", 0x80056558u, "c->r[19] &= mouse_aim_pose(c->r[17]);"},
     {"ENG", 0x8005A45Cu, "c->r[2] = mouse_aim_target(c->r[16], c->r[2]);"},
-    // a vehicle came out of a crate: a turret gets the team of who broke it (turret_kit.cpp)
+    // a vehicle came out of a crate: a turret gets the team of who opened it (turret_kit.cpp)
     {"ENG", 0x800736FCu, "turret_team(c);"},
     // pads of 3 x 3 squares (big_pad.cpp): the battle's toys were read
     {"ENG", 0x80083494u, "battle_toys_clear(); big_pad_toys();"},

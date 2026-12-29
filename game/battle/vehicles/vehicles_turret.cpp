@@ -30,7 +30,6 @@ using shots::vector_at;
 
 namespace {
 
-const u32 TURRET_ROUTINES = ra(0x800C7274u);      // the table of its species
 const u32 MATCH_IS_OVER = ra(0x80117364u);        // not 0: no turret looks for anyone any more
 const u32 GUARDED = ra(0x800BCAD0u);              // -> what the four turrets of number 79 stand around, 0 none
 
@@ -58,9 +57,9 @@ struct Nearest {
     }
 };
 
-bool is_hidden(CPU* c, u32 one) {
+bool is_hidden(u32 one) {
     const u32 its_vehicle = unit::vehicle(one);
-    return call_own(c, its_vehicle ? its_vehicle : one, HIDDEN_FROM, 0, 0) != 0;
+    return its_vehicle ? hidden_from(its_vehicle, 0, false) : type_of_unit(one).hidden_from(one, 0, false);
 }
 bool is_gone(u32 one) { return unit::state_flags(one) & unit::GONE; }
 
@@ -122,7 +121,7 @@ void step_goal_of_mission(CPU* c, u32 the_turret) {
 
 // Its body and its base only turn round; the gun, and who sits at it, are tilted too
 void turn_and_place(CPU* c, u32 the_turret) {
-    call_own(c, the_turret, STEERS);
+    type_of_vehicle(the_turret).steer(c, the_turret);
     for (u32 i = 0; i < 9; i++) vehicle::aim_tilt.set(the_turret, i, i % 4 == 0 ? ONE : 0);
     maths::write_matrix(vehicle::body_turn.at(the_turret, 0), maths::turning_y_last(vector_at(vehicle::tilt.at(the_turret))));
     const Vector turned_round = {0, (s16)thing::heading(the_turret), 0};
@@ -251,7 +250,7 @@ u32 make_turret(CPU* c, u32 the_turret, u32 number, u32 place) {
     constexpr u16 NO_TEAM = 0xFFFF;
     make(c, the_turret, number, place);
     const u32 type = vehicle::type(the_turret), its_weapon = vehicle::weapon(the_turret);
-    vehicle::routines.set(the_turret, TURRET_ROUTINES);
+    vehicle::routines.set(the_turret, A_TURRET.mark);
     turret::target.set(the_turret, 0);
     turret::waits.set(the_turret, 0);
     turret::team.set(the_turret, (s16)NO_TEAM);
@@ -261,10 +260,7 @@ u32 make_turret(CPU* c, u32 the_turret, u32 number, u32 place) {
     return the_turret;
 }
 
-// END
-void end_turret(CPU* c, u32 the_turret, bool free_its_place) { end_as(c, the_turret, TURRET_ROUTINES, end, free_its_place); }
-
-// FORGET: when its target is no more it looks for another at once.
+// When its target is no more it looks for another at once.
 void turret_forgets(CPU* c, u32 the_turret, u32 gone) {
     if (gone != turret::target(the_turret)) {
         forget(c, the_turret, gone);
@@ -275,7 +271,7 @@ void turret_forgets(CPU* c, u32 the_turret, u32 gone) {
     bodies::forget_touched(the_turret, gone);
 }
 
-// IS_HIT: as any vehicle, but GOAL_OF_MISSION only without its shield.
+// As any vehicle, but GOAL_OF_MISSION only without its shield.
 void turret_is_hit(CPU* c, u32 the_turret, u32 what) {
     if (is_goal_of_mission(the_turret) && body::shape(the_turret + vehicle::BODY) == body::PILLAR) return;
     is_hit(c, the_turret, what);
@@ -288,7 +284,7 @@ u32 nearest_enemy(CPU* c, u32 the_turret, u32 its_team) {
     if (const u32 first = first_of(buddy_places())) {
         u32 one = first;
         do {
-            if (!on_its_side(its_team, one) && !is_hidden(c, one) && !is_spared(one) && !is_gone(one)) nearest.offer(one);
+            if (!on_its_side(its_team, one) && !is_hidden(one) && !is_spared(one) && !is_gone(one)) nearest.offer(one);
             one = next_of(buddy_places(), one);
         } while (one != first);
     }
@@ -296,14 +292,13 @@ u32 nearest_enemy(CPU* c, u32 the_turret, u32 its_team) {
         u32 one = first;
         do {
             const bool is_enemy = !its_team || teams::unit_is_enemy(its_team, one);
-            if (is_enemy && !is_hidden(c, one) && !is_gone(one)) nearest.offer(one);
+            if (is_enemy && !is_hidden(one) && !is_gone(one)) nearest.offer(one);
             one = next_of(placed_unit_places(), one);
         } while (one != first);
     }
     return nearest.unit;
 }
 
-// STEP
 bool step_turret(CPU* c, u32 the_turret) {
     if (!step(c, the_turret)) return false;
     if (is_goal_of_mission(the_turret)) {
@@ -317,7 +312,7 @@ bool step_turret(CPU* c, u32 the_turret) {
     return true;
 }
 
-// STEERS: turns it as its driver's pad says, or towards whom it is to shoot at.
+// Turns it as its driver's pad says, or towards whom it is to shoot at.
 void steer_turret(CPU* c, u32 the_turret) {
     const u32 goal = vehicle::unmanned(the_turret) ? goal_of_its_own(c, the_turret) : goal_of_driver(the_turret);
     if (goal) aim_at(the_turret, goal);
@@ -327,7 +322,7 @@ void steer_turret(CPU* c, u32 the_turret) {
 void turret_is_hit(CPU* c) { turret_is_hit(c, c->r[4], c->r[5]); }                // GAME 800FED48
 u32 nearest_enemy(CPU* c) { return nearest_enemy(c, c->r[4], c->r[5]); }          // GAME 800FED94
 u32 make_turret(CPU* c) { return make_turret(c, c->r[4], c->r[5], c->r[6]); }     // GAME 800FF084
-void end_turret(CPU* c) { end_turret(c, c->r[4], shots::frees_place(c->r[5])); }  // GAME 800FF130
+void end_turret(CPU* c) { end(c, c->r[4], shots::frees_place(c->r[5])); }         // GAME 800FF130
 u32 step_turret(CPU* c) { return step_turret(c, c->r[4]); }                       // GAME 800FF184
 void turret_forgets(CPU* c) { turret_forgets(c, c->r[4], c->r[5]); }              // GAME 800FF45C
 void steer_turret(CPU* c) { steer_turret(c, c->r[4]); }                           // GAME 800FF4A4

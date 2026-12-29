@@ -156,7 +156,7 @@ template <Legs LEGS> void place_for_new(RoutineCase& test) {
     for (const auto& field : {unit::half_706, unit::next_blow, unit::back_bone}) set(test, field, one, (s32)test.random(65536));
     for (u32 offset = quadruped::deeds.offset; LEGS == FOUR && offset < quadruped::bite_frame.offset; offset += 4) test.set32(one + offset, test.random(65536));
     for (u32 offset = biped::flags.offset; offset < biped::can_carry.offset + 4; offset += 4) test.set32(one + offset, test.random(65536) << 16 | test.random(65536));
-    test.argument(1, test.chance(80));
+    test.argument(1, true);                          // the game never makes one that is not in the battle: it would have no mind
 }
 
 template <Legs LEGS> void one_that_ends(RoutineCase& test) {

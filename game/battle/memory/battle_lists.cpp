@@ -49,7 +49,6 @@ const u32 MORE_PICTURE_BYTES = 1024 * 1024;   // the game's 145,600 were short o
 const u32 NPC_LIST = ra(0x8010E6DCu), NPC_SIZE = 904;   // the other placed units, at NPC_UNITS
 const u32 MINDS = ra(0x8010E67Cu);   // what the units' minds have in hand: 960 places the battle takes from the heap
 const u32 MIND_PLACES = 960, MORE_MIND_PLACES = 3840;
-const u32 LEAVING = ra(0x80051C94u);   // the table of a unit that is being unmade
 
 bool moved(const Moved& m) { return game_list::places(m.list) == m.places; }
 u32 at(const Moved& m) { return moved(m) ? m.here : m.game; }
@@ -98,7 +97,7 @@ bool in_group(u32 group, u32 unit) {
 u32 left_over(u32 group, u32 units_list, u32 units, u32 unit_size) {
     for (u32 place = game_list::first(units_list); place != game_list::END; place = game_list::next(units_list, place)) {
         const u32 candidate = units + place * unit_size;
-        if (unit::team(candidate) == group && unit::routines(candidate) != LEAVING && !in_group(group, candidate)) return candidate;
+        if (unit::team(candidate) == group && unit::routines(candidate) != species::ANY_UNIT.mark && !in_group(group, candidate)) return candidate;
     }
     return 0;
 }

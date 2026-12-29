@@ -1,263 +1,185 @@
-// turret_kit.cpp - a turret built from crates is carried and placed by hand.
+// turret_kit.cpp - a turret built from crates is carried and placed by hand (turret_kit.h).
 // A pile whose recipe gives a turret (a custom level's "crates"; none of the game's own recipes does) would leave it
-// standing on the pad. Built by a player it comes out packed instead: the kit, a crate drawn as the turret in small,
-// already in the hands of the buddy who broke the pile (hands that hold something break no pile). The game's own
-// controls carry it, put it down and lift it, and it stacks with no other crate. Broken anywhere, by anyone, it is the
-// turret. The computer's buddies build theirs in place, but take a kit they find as any crate: broken on their pad, it
-// is theirs. With no room for one more crate the turret stands on the pad.
-// Where a turret stands: on the ground, clear of crates, vehicles and the map's own things (turret_place). The
+// standing on the pad. Built by a player it comes out packed instead: the kit, a crate already in the hands of the Buddy who
+// broke the pile (hands that hold something break no pile). The game's own controls carry it, put it down and lift it, and it
+// stacks with no other crate. Broken anywhere, by anyone, it is the turret. The computer's Buddies build theirs in place, but
+// take a kit they find as any crate: broken on their pad, it is theirs. With no room for one more crate the turret stands on
+// the pad.
+// Where a turret stands: on the ground, clear of crates, vehicles and the map's own things (free_place). The
 // computer's go around the pad, never on it, so the pad stays free for its next piles.
 // A turret from a crate fights for the team that broke the crate: the game gives a team only to the ones placed on the
 // map, and one without shoots at everybody, its builder first.
-// The kit is a crate of the game's pool; its flags (+184) hold what is in it, in bits a red crate leaves unused.
-#include "game/battle/crates/big_pad_routines.h"
-#include "game/battle/map/map_size_routines.h"
-#include "game/battle/memory/game_records.h"
+// The kit is a crate of the game's list; its flags say what is in it (crate::HAS_TURRET).
+#include "turret_kit.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/map/scenery.h"
+#include "game/battle/memory/lists.h"
 #include "game/battle/memory/pad_table.h"
-#include "game/console/psx.h"
-#include "game/recompiled/rec.h"
-#include "game/recompiled/region.h"
-#include <cstring>
+#include "game/battle/memory/places_routines.h"
+#include "vehicles.h"
+#include <cstdlib>
+#include <initializer_list>
 
+namespace turret_kits {
 namespace {
-const u32 TOYS = ra(0x80117E94u);         // per item a pointer to its record, 0 none: +4 class, +8 index in the class
-const u32 TOY_ITEMS = 18, CLASS_VEHICLE = 1, FIRST_TURRET = 30, TURRETS_END = 46;
-const u32 CRATE_TURN = 24, CRATE_FLAGS = 184;  // its rotation, a 3x3 matrix of s16, 4096 = 1
-const u32 BLACK = 0x80;                     // of the flags; bits 12-21: a hidden crate's item (never with a kit's bit)
-const u32 KIT = 0x400000, KIT_ITEM = 12, KIT_ITEM_BITS = 0x1Fu << KIT_ITEM;   // the item plus 1
-const u32 UNIT_CONTROL = 768, BY_PLAYER = 1;
-const u32 VEHICLE_TYPE = 424, TYPE_KIND = 296, KIND_TURRET = 8, TURRET_TEAM = 568;
-const u32 UNIT_HOLDS = 572, UNIT_VEHICLE = 808;
-const u32 VEHICLE_MODELS = ra(0x800BE56Cu) + 4 * 3;  // -> per vehicle the s16 index of its record, -1 not loaded
-const u32 MODEL_RECORDS = ra(0x800BE0E4u), RECORD_MODEL = 36;
-const u32 MODEL_COUNT = 2, MODEL_PARTS = 8, PART_SIZE = 116;
-const int KIT_SCALE = 2458;                    // the turret's size as a kit, 4096 = its own: about a crate's
 
-const u32 CRATE_SIZE = 240, CRATE_KIND = 192;    // kind 0: a free place
-const u32 CRATE_STATE = 80, CRATE_CARRIED = 8;
-const u32 VEHICLES = ra(0x8011736Cu), VEHICLE_POOL = ra(0x80117EF4u);  // +8 the first, +12 -> per vehicle the next; -> the
-const u32 LAST = 0xFFFF;                                               // vehicles
-const u32 THINGS = ra(0x800BB40Cu), THING_COUNT = ra(0x800BE000u), THING_SIZE = 244;   // the map's houses, trees...
-const u32 X = 8, Z = 12;                       // of all of these, s16; their body:
-const u32 BODY_SHAPE = 120, BOX = 3, BODY_WIDTH = 152, BODY_DEPTH = 156;   // not a box: the radius at +156
-const u32 PAD_X = 184, PAD_WIDTH = 188;
-const u32 ZONE_MAP = ra(0x800BB3F8u);          // -> squares of 256 units, 2 x 2 a tile, a byte each: 0 to 2 plain
-const u32 PLAIN_END = 3;                      // ground, then water; 0x10: no unit goes there
-const int TURRET_HALF = 131, LEVEL = 128;      // half a turret's width; how much higher or lower than its centre a ring may be
-const u32 TEAM_TURRETS = 3;                    // a computer's team has at most these: with the original limits a battle has room for 18 vehicles in all
+using shots::Vector;
 
-const u32 GAME_NEW_CRATE = ra(0x800E2280u);    // a place in the pool, 0: as many crates as there can be
-const u32 GAME_INIT_CRATE = ra(0x800E423Cu);   // a0 = the place
-const u32 GAME_CRATE_HELD = ra(0x800E4438u);   // a0 = a crate, a1 = the unit that takes it
-const u32 ENG_ATTACH = ra(0x800725A4u);        // a0 = a unit, a1 = what it holds
-const u32 ENG_VIEW_MATRIX = ra(0x800AF148u);   // a0 = turn and place, a1 = room for them as the camera sees them, a2 = and the light
-const u32 ENG_DRAW_PART = ra(0x800947F4u);     // a0 = a model, a1 = its part, a2 = a pose (0: its own), a3 = 2, then those two
-const u32 ENG_GROUND = ra(0x800A91BCu);        // a0 = a place: the ground's height there
+constexpr s32 HALF_A_TURRET = 131;              // of its width
 
-bool is_turret(u32 toy) {
-    if (!toy || mem_read32(toy + 4) != CLASS_VEHICLE) return false;
-    const u32 v = mem_read32(toy + 8);
-    return v >= FIRST_TURRET && v < TURRETS_END;
-}
-
-u32 call(CPU* c, RecFn fn, u32 a0, u32 a1) {
-    c->r[4] = a0;
-    c->r[5] = a1;
-    c->r[31] = ra(0x800E4B20u);
-    fn(c);
-    return c->r[2];
-}
-
-// the model of the turret toy builds, 0: not loaded
-u32 turret_model(u32 toy) {
-    const u32 list = mem_read32(VEHICLE_MODELS);
-    const s16 at = list ? (s16)mem_read16(list + 2 * mem_read32(toy + 8)) : -1;
-    const u32 record = at < 0 ? 0 : mem_read32(MODEL_RECORDS + 4 * at);
-    return record ? mem_read32(record + RECORD_MODEL) : 0;
-}
-
-// the kit with item's turret, in the hands of who; false: they are not free, or no room for one more crate
-bool make_kit(CPU* c, u32 item, u32 who) {
-    if (mem_read32(who + UNIT_HOLDS) || mem_read32(who + UNIT_VEHICLE)) return false;
-    const RecFn create = rec_lookup(GAME_NEW_CRATE), init = rec_lookup(GAME_INIT_CRATE),
-                held = rec_lookup(GAME_CRATE_HELD), attach = rec_lookup(ENG_ATTACH);
-    if (!create || !init || !held || !attach) return false;
-    const u32 at = call(c, create, 0, 0), kit = at ? call(c, init, at, 1) : 0;
-    if (!kit) return false;
-    mem_write32(kit + CRATE_FLAGS, KIT | (item + 1) << KIT_ITEM);
-    mem_write32(who + UNIT_HOLDS, kit);           // from here as the game gives a new buddy its crate
-    call(c, held, kit, who);
-    call(c, attach, who, kit);
+// ---------------------------------------------------------------- the kit
+// In the hands of who built it. false: they are not free, or there is no room for one more crate
+bool make_kit(CPU* c, u32 pile_kind, u32 who) {
+    if (unit::carries(who) || unit::vehicle(who)) return false;
+    const u32 place = crates::take_place(c);
+    if (!place) return false;
+    const u32 kit = crates::begin(c, place, true);
+    crate::flags.set(kit, crate::HAS_TURRET | (pile_kind + 1) << crate::BLACK_GIVES_SHIFT);
+    unit::carries.set(who, kit);                // from here on as the game gives a new Buddy its crate
+    crates::picked_up(c, kit, who);
+    lists::start_to_watch(who, kit);
     return true;
 }
 
-int at16(u32 a) { return (s16)mem_read16(a); }
-int far(int a, int b) { return a < b ? b - a : a - b; }
+// ---------------------------------------------------------------- what is in the way of a turret
+s32 distance(s32 a, s32 b) { return std::abs(a - b); }
 
-// a turret at x, z would stand in e, a crate, a vehicle or a thing of the map
-bool touches(u32 e, int x, int z) {
-    const bool box = mem_read32(e + BODY_SHAPE) == BOX;
-    const int w = at16(e + (box ? BODY_WIDTH : BODY_DEPTH)), d = at16(e + BODY_DEPTH);
-    return far(at16(e + X), x) < TURRET_HALF + (box ? w / 2 : w) && far(at16(e + Z), z) < TURRET_HALF + (box ? d / 2 : d);
+// Would a turret at x, z stand in it? A thing that is no box is as wide as its radius says
+bool is_touched_by(u32 one, s32 x, s32 z) {
+    const u32 its_body = one + thing::BODY;
+    const bool is_box = body::shape(its_body) == body::BOX;
+    const s32 half_width = is_box ? body::box_width(its_body) / 2 : body::radius(its_body);
+    const s32 half_depth = is_box ? body::box_depth(its_body) / 2 : body::radius(its_body);
+    return distance(thing::x(one), x) < HALF_A_TURRET + half_width && distance(thing::z(one), z) < HALF_A_TURRET + half_depth;
 }
 
-// no crate (but the one that opens and those in somebody's hands), vehicle or thing of the map at x, z
-bool is_clear(u32 opens, int x, int z) {
-    const u32 crates = crates_at(), places = crates_most();
-    for (u32 i = 0; i < places; i++) {
-        const u32 e = crates + i * CRATE_SIZE;
-        if (e != opens && mem_read16(e + CRATE_KIND) && !(mem_read32(e + CRATE_STATE) & CRATE_CARRIED) && touches(e, x, z)) return false;
+bool lies_there(u32 a_crate) { return crate::sides(a_crate) != crate::NO_CRATE && !(crate::state(a_crate) & crate::CARRIED); }
+
+// No crate but the one that is opened, no vehicle and nothing of the scenery
+bool is_clear(u32 opened, s32 x, s32 z) {
+    bool clear = true;
+    const auto look_at = [&](u32 one) { clear = clear && !is_touched_by(one, x, z); };
+    for (u32 i = 0; i < crates_most(); i++) {
+        const u32 one = crates_at() + i * crate::SIZE;
+        if (one != opened && lies_there(one)) look_at(one);
     }
-    for (u32 i = mem_read32(VEHICLES + 8); i != LAST; i = mem_read16(mem_read32(VEHICLES + 12) + 2 * i))
-        if (touches(mem_read32(VEHICLE_POOL) + i * vehicle_size(), x, z)) return false;
-    for (u32 i = 0, n = mem_read16(THING_COUNT); i < n; i++)
-        if (touches(mem_read32(THINGS) + i * THING_SIZE, x, z)) return false;
-    return true;
+    vehicles_ours::each(look_at);
+    scenery_ours::for_each(look_at);
+    return clear;
 }
 
-bool on_pad(u32 pad, int x, int z, int margin) {
-    const int w = at16(pad + PAD_WIDTH) / 2, d = at16(pad + PAD_WIDTH + 2) / 2;
-    return far(at16(pad + PAD_X) + w, x) < w + margin && far(at16(pad + PAD_X + 2) + d, z) < d + margin;
+s32 middle_x(u32 a_pad) { return pad::x(a_pad) + pad::width(a_pad) / 2; }
+s32 middle_z(u32 a_pad) { return pad::z(a_pad) + pad::depth(a_pad) / 2; }
+
+bool is_on_pad(u32 a_pad, s32 x, s32 z) {
+    return distance(middle_x(a_pad), x) < pad::width(a_pad) / 2 + HALF_A_TURRET &&
+           distance(middle_z(a_pad), z) < pad::depth(a_pad) / 2 + HALF_A_TURRET;
 }
 
-bool plain(int x, int z) {
-    const int columns = (int)MAP_W * 2, rows = (int)MAP_H * 2;   // 128 x 128 on the game's own maps
-    const int column = (x + (int)MAP_HX) >> 8, row = (z + (int)MAP_HZ) >> 8;
-    return column >= 0 && column < columns && row >= 0 && row < rows &&
-           mem_read8(mem_read32(ZONE_MAP) + (u32)(row * columns + column)) < PLAIN_END;
-}
-
-int ground(CPU* c, u32 at, int x, int z) {     // at: room for a place, left with x, z and the height there
-    mem_write16(at, (u16)x);
-    mem_write16(at + 4, (u16)z);
-    const int y = (s16)call(c, rec_lookup(ENG_GROUND), at, 0);
-    mem_write16(at + 2, (u16)y);
-    return y;
-}
-
-// at becomes the first good place of a ring of eight around x, z: none lies straight or at 45 degrees from there, where
-// the ways to a base run. Good: plain ground all the way from x, z, level with it, clear and on no pad
-bool ring(CPU* c, u32 at, u32 opens, int x, int z, int step) {
-    static const int RING[8][2] = {{5, 2}, {-5, 2}, {-2, -5}, {2, 5}, {5, -2}, {-2, 5}, {-5, -2}, {2, -5}};
-    const int y = ground(c, at, x, z);
-    for (const int* r : RING) {
-        const int px = x + r[0] * step, pz = z + r[1] * step;
-        bool good = true;
-        for (int k = 1; good && k <= 16; k++) good = plain(x + r[0] * step * k / 16, z + r[1] * step * k / 16);
-        for (int k = 0; good && k < 4; k++) good = plain(px + (k & 1 ? TURRET_HALF : -TURRET_HALF), pz + (k & 2 ? TURRET_HALF : -TURRET_HALF));
-        for (u32 k = 0, n = pads_in_battle(); good && k < n; k++) good = !on_pad(pad_at(k), px, pz, TURRET_HALF);
-        if (good && is_clear(opens, px, pz) && far(ground(c, at, px, pz), y) <= LEVEL) return true;
-    }
+bool is_on_a_pad(s32 x, s32 z) {
+    for (u32 i = 0; i < pads_in_battle(); i++)
+        if (is_on_pad(pad_at(i), x, z)) return true;
     return false;
 }
 
-u32 turrets_of(u32 team) {
-    u32 n = 0;
-    for (u32 i = mem_read32(VEHICLES + 8); i != LAST; i = mem_read16(mem_read32(VEHICLES + 12) + 2 * i)) {
-        const u32 v = mem_read32(VEHICLE_POOL) + i * vehicle_size();
-        n += mem_read32(mem_read32(v + VEHICLE_TYPE) + TYPE_KIND) == KIND_TURRET && mem_read16(v + TURRET_TEAM) == team;
-    }
-    return n;
+// Ground or water where a unit can go
+bool is_plain(s32 x, s32 z) {
+    constexpr u32 PLAIN_KINDS = 3;              // the first ones
+    const s32 half_x = (s32)MAP_HX, half_z = (s32)MAP_HZ;
+    const bool is_on_map = x >= -half_x && x < half_x && z >= -half_z && z < half_z;
+    return is_on_map && terrain::kind_at({x, 0, z}) < PLAIN_KINDS;
 }
 
-// at: room for the place of the turret that comes out of crate, broken by who; false: a computer's, and there is none
-bool find_place(CPU* c, u32 at, u32 crate, u32 who) {
-    const int x = at16(crate + X), z = at16(crate + Z);
-    if (who && mem_read32(who + UNIT_CONTROL) != BY_PLAYER) {
-        const u32 its_team = unit::team(who), pad = team::pad(its_team);
-        if (!turret_room(its_team)) return false;
-        if (pad && on_pad(pad, x, z, TURRET_HALF)) {
-            const int px = at16(pad + PAD_X) + at16(pad + PAD_WIDTH) / 2, pz = at16(pad + PAD_X + 2) + at16(pad + PAD_WIDTH + 2) / 2;
-            return ring(c, at, crate, px, pz, 256) || ring(c, at, crate, px, pz, 352);
-        }
-    }
-    if (is_clear(crate, x, z)) ground(c, at, x, z);
-    else if (!ring(c, at, crate, x, z, 80) && !ring(c, at, crate, x, z, 128) && !ring(c, at, crate, x, z, 176))
-        for (u32 i = 0; i < 6; i += 2) mem_write16(at + i, mem_read16(crate + X + i));   // nowhere: up where it was
+bool are_corners_plain(s32 x, s32 z) {
+    return is_plain(x - HALF_A_TURRET, z - HALF_A_TURRET) && is_plain(x + HALF_A_TURRET, z - HALF_A_TURRET) &&
+           is_plain(x - HALF_A_TURRET, z + HALF_A_TURRET) && is_plain(x + HALF_A_TURRET, z + HALF_A_TURRET);
+}
+
+// All the way from x, z to a place so far from there
+bool is_way_plain(s32 x, s32 z, s32 far_x, s32 far_z) {
+    constexpr s32 LOOKS = 16;
+    for (s32 i = 1; i <= LOOKS; i++)
+        if (!is_plain(x + far_x * i / LOOKS, z + far_z * i / LOOKS)) return false;
     return true;
 }
+
+// ---------------------------------------------------------------- where it stands
+Vector on_ground(s32 x, s32 z) { return {x, terrain::height_at(x, z), z}; }
+
+// The first good place of eight around x, z. None lies straight or at 45 degrees from there, where the ways to a base run.
+// Good: plain ground all the way from x, z, about as high, clear and on no pad
+std::optional<Vector> place_around(u32 opened, s32 x, s32 z, s32 step) {
+    constexpr s32 MOST_UP_OR_DOWN = 128;
+    constexpr struct { s32 x, z; } STEPS_AWAY[] = {{5, 2}, {-5, 2}, {-2, -5}, {2, 5}, {5, -2}, {-2, 5}, {-5, -2}, {2, -5}};
+    const s32 height = terrain::height_at(x, z);
+    for (const auto& steps : STEPS_AWAY) {
+        const s32 far_x = steps.x * step, far_z = steps.z * step, there_x = x + far_x, there_z = z + far_z;
+        const bool is_free = is_way_plain(x, z, far_x, far_z) && are_corners_plain(there_x, there_z) &&
+                             !is_on_a_pad(there_x, there_z) && is_clear(opened, there_x, there_z);
+        if (!is_free) continue;
+        const Vector place = on_ground(there_x, there_z);
+        if (distance(place.y, height) <= MOST_UP_OR_DOWN) return place;
+    }
+    return std::nullopt;
+}
+
+std::optional<Vector> place_around(u32 opened, s32 x, s32 z, std::initializer_list<s32> steps) {
+    for (const s32 step : steps)
+        if (const std::optional<Vector> place = place_around(opened, x, z, step)) return place;
+    return std::nullopt;
+}
+
+u32 turrets_of(u32 team_number) {
+    u32 count = 0;
+    vehicles_ours::each([&](u32 one) {
+        if (vehicle_type::species(vehicle::type(one)) == vehicle::TURRET && (u16)turret::team(one) == team_number) count++;
+    });
+    return count;
+}
+
 } // namespace
 
-bool turret_toy(u32 toy) { return is_turret(toy); }
-bool turret_room(u32 a_team) { return turrets_of(team::number(a_team)) < TEAM_TURRETS; }
-bool turret_kit(u32 crate) { return (mem_read32(crate + CRATE_FLAGS) & KIT) != 0; }
-
-// a crate is broken, its flags read: a kit opens as the game's black crates do, wherever it is
-u32 turret_kit_open(u32 crate, u32 flags) {
-    if (!(flags & KIT)) return flags;
-    mem_write32(crate + CRATE_FLAGS, flags | BLACK);
-    return flags | BLACK;
+bool is_turret(u32 a_toy) {
+    constexpr u32 FIRST_TURRET = 30, LAST_TURRET = 45;       // of the vehicles
+    return a_toy && toy::kind(a_toy) == toy::VEHICLE && toy::number(a_toy) >= FIRST_TURRET && toy::number(a_toy) <= LAST_TURRET;
 }
 
-// ... the item a black crate holds
-u32 turret_kit_item(u32 crate, u32 item) {
-    const u32 flags = mem_read32(crate + CRATE_FLAGS);
-    return flags & KIT ? ((flags & KIT_ITEM_BITS) >> KIT_ITEM) - 1 : item;
+// With the original limits a battle has room for 18 vehicles in all
+bool has_room(u32 a_team) {
+    constexpr u32 MOST_OF_A_TEAM = 3;
+    return turrets_of(team::number(a_team)) < MOST_OF_A_TEAM;
 }
 
-// ... and its toy is about to come out; who broke it, 0 nobody. true: it was a player's turret, now packed
-bool turret_kit_pack(CPU* c, u32 crate, u32 toy, u32 who) {
-    if (!is_turret(toy) || !who || mem_read32(who + UNIT_CONTROL) != BY_PLAYER) return false;
-    if (mem_read32(crate + CRATE_FLAGS) & BLACK) return false;
-    u32 item = 0;
-    while (item < TOY_ITEMS + big_pad_more() && mem_read32(big_pad_toy(TOYS + 4 * item)) != toy) item++;
-    if (item == TOY_ITEMS + big_pad_more()) return false;
-    u32 r[32];
-    memcpy(r, c->r, sizeof r);
-    const u32 hi = c->hi, lo = c->lo;
-    const bool made = make_kit(c, item, who);
-    memcpy(c->r, r, sizeof r);
-    c->hi = hi;
-    c->lo = lo;
-    return made;
+bool is_kit(u32 a_crate) { return (crate::flags(a_crate) & crate::HAS_TURRET) != 0; }
+
+void open_as_black(u32 a_kit) { crate::flags.set(a_kit, crate::flags(a_kit) | crate::BLACK); }
+
+u32 pile_of(u32 a_kit) { return ((crate::flags(a_kit) & crate::BLACK_GIVES) >> crate::BLACK_GIVES_SHIFT) - 1; }
+
+bool pack(CPU* c, u32 a_crate, u32 pile_kind, u32 who) {
+    if (!who || unit::control(who) != unit::BY_PLAYER || crate::flags(a_crate) & crate::BLACK) return false;
+    return make_kit(c, pile_kind, who);
 }
 
-// ... or it stands: place, where the toy would come out, is changed to one on the ground with nothing in it, written at
-// sp + 16, free by now. false: a computer's turret with no place left; the crate gives what a loose one does
-bool turret_place(CPU* c, u32 crate, u32 toy, u32 who, u32& place) {
-    const u32 at = c->r[29] + 16;
-    if (!is_turret(toy) || !rec_lookup(ENG_GROUND)) return true;
-    u32 r[32];
-    memcpy(r, c->r, sizeof r);
-    const u32 hi = c->hi, lo = c->lo;
-    const bool found = find_place(c, at, crate, who);
-    memcpy(c->r, r, sizeof r);
-    c->hi = hi;
-    c->lo = lo;
-    if (found) place = at;
-    return found;
-}
-
-// a crate is drawn: s1 = it, a0 = its place. A kit is drawn as its turret, made smaller the way the game makes the
-// parachute of black crates bigger. true: done, s0 = what the game's drawing of a model leaves there
-bool turret_kit_draw(CPU* c) {
-    const u32 crate = c->r[17], pos = c->r[4];
-    if (!turret_kit(crate)) return false;
-    const u32 toy = mem_read32(big_pad_toy(TOYS + 4 * turret_kit_item(crate, 0))), model = is_turret(toy) ? turret_model(toy) : 0;
-    const RecFn view = rec_lookup(ENG_VIEW_MATRIX), draw = rec_lookup(ENG_DRAW_PART);
-    if (!model || !view || !draw) return false;
-    const u32 sp = c->r[29], seen = sp - 72, light = sp - 40;   // two matrices: 9 s16 of turn, the place at +20
-    c->r[29] = sp - 96;
-    for (u32 i = 0; i < 18; i += 2) mem_write16(seen + i, mem_read16(crate + CRATE_TURN + i));
-    for (u32 i = 0; i < 3; i++) mem_write32(seen + 20 + 4 * i, (u32)(s32)(s16)mem_read16(pos + 2 * i));
-    c->r[6] = light;
-    call(c, view, seen, seen);
-    for (u32 i = 0; i < 18; i += 2) mem_write16(seen + i, (u16)((s16)mem_read16(seen + i) * KIT_SCALE / 4096));
-    for (u32 i = 0, n = mem_read16(model + MODEL_COUNT); i < n; i++) {
-        c->r[6] = 0;
-        c->r[7] = 2;
-        mem_write32(sp - 96 + 16, seen);
-        mem_write32(sp - 96 + 20, light);
-        call(c, draw, model, mem_read32(model + MODEL_PARTS) + PART_SIZE * i);
+std::optional<Vector> free_place(u32 a_crate, u32 who) {
+    const s32 x = crate::x(a_crate), z = crate::z(a_crate);
+    if (who && unit::control(who) != unit::BY_PLAYER) {
+        if (!has_room(unit::team(who))) return std::nullopt;
+        const u32 its_pad = team::pad(unit::team(who));
+        if (its_pad && is_on_pad(its_pad, x, z)) return place_around(a_crate, middle_x(its_pad), middle_z(its_pad), {256, 352});
     }
-    c->r[29] = sp;
-    c->r[16] = 7;
-    return true;
+    if (is_clear(a_crate, x, z)) return on_ground(x, z);
+    const std::optional<Vector> place = place_around(a_crate, x, z, {80, 128, 176});
+    return place ? *place : shots::vector_at(a_crate + crate::POSITION);     // nowhere: up where the crate was
 }
 
-// a vehicle came out of a crate: v0 = it (0: none), s2 = who broke the crate (0: nobody)
-void turret_team(CPU* c) { turret_joins(c->r[2], c->r[18]); }
-void turret_joins(u32 turret, u32 who) {
-    if (!turret || !who || mem_read32(mem_read32(turret + VEHICLE_TYPE) + TYPE_KIND) != KIND_TURRET) return;
-    mem_write16(turret + TURRET_TEAM, team::number(unit::team(who)));
+void fights_for(u32 a_vehicle, u32 who) {
+    if (!a_vehicle || !who || vehicle_type::species(vehicle::type(a_vehicle)) != vehicle::TURRET) return;
+    turret::team.set(a_vehicle, (s16)team::number(unit::team(who)));
 }
+
+} // namespace turret_kits
+
+// ---------------------------------------------------------------- still called by its address
+void turret_team(CPU* c) { turret_kits::fights_for(c->r[2], c->r[18]); }     // inside ENG 80073640: the vehicle, who opened the crate

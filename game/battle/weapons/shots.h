@@ -10,6 +10,7 @@
 #include "game/battle/memory/own_routines.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/stack_room.h"
+#include "game/battle/memory/things.h"
 #include "game/battle/weapons/weapon_set.h"
 #include "shot_routines.h"
 
@@ -64,21 +65,15 @@ inline u32 known_as(u32 type, ShotAspect aspect) { return weapon_set_shot_known_
 constexpr u32 SCRATCH = 24;                // so far under the stack of a routine of ours there is room for a vector of its own
 
 // The table of the game's routines that a record's kind has (shot::routines ...): 8 bytes each, what is to be added to the
-// record's address before the call and then the routine. These are the places in it.
+// record's address before the call and then the routine. These are the places in it, for the families that still ask through it.
 enum Method : u32 {
     END = 1,
     KIND = 3,                              // what it is: a unit, a crate ... (ThingKind, units.h)
     PERSON = 4,                            // of a unit: 1 for all that walk
     IS_HIT = 7,                            // (what hits it)
-    TOUCHES = 11,                          // whether it touches anything where it is, which is hit then
-    MOVE = 12,
-    LAUNCH = 14,
-    STEP = 15,
     IS_BLOW = 16,                          // 1: a blow, and not a shot
-    FIRST_PLACE = 18,                      // of a blow: where it begins
-    TOUCH = 19                             // (HIT_THEM): what a blow or an explosion touches is hit
 };
-inline u32 kind_of_thing(CPU* c, u32 one) { return call_own(c, one, KIND); }
+inline u32 kind_of_thing(CPU* c, u32 one) { return type_of_thing(one).kind(c, one); }
 
 using ::StackRoom;
 
@@ -102,7 +97,7 @@ constexpr u32 QUARTERED = 0x3F3F3F;        // for loss_mask: all that is left of
 // one of the sounds of the weapon that fired a shot, where the shot is
 void play_sound(u32 which, u32 the_shot);
 
-// what TOUCH is given to hit what it finds; with anything else it finds things and does nothing to them
+// what the game gives its routines for touching, to hit what it finds; with anything else it finds things and does nothing to them
 constexpr u32 HIT_THEM = 1;
 
 // the bit of an end's second argument that says to free the record's place too
@@ -120,7 +115,7 @@ void step_every_shot(CPU* c);                           // once for every step o
 // Each makes its kind in a place of the list. -> the same. battle_knows: others may watch it
 u32 make(CPU* c, u32 the_shot, bool battle_knows);
 u32 make_unused(CPU* c, u32 the_shot);                  // puts in order a place that no shot has used yet, as the battle is loaded
-enum class BlowSort : u32 { FIRST = 1, SECOND = 2, THIRD = 3 };   // THIRD: what a unit does to a stunned one, to grab it
+enum class BlowSort : u32 { NONE = 0, FIRST = 1, SECOND = 2, THIRD = 3 };   // THIRD: what a unit does to a stunned one, to grab it
 u32 make_blow(CPU* c, u32 blow, bool battle_knows, BlowSort sort);
 u32 make_blast(CPU* c, u32 blast, bool battle_knows);
 u32 make_puddle(CPU* c, u32 puddle, bool battle_knows);

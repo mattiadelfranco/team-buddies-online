@@ -7,36 +7,21 @@
 #include "game/battle/memory/own_routines.h"
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
+#include "species_types.h"
 #include "unit_routines.h"
 
-// Each type of thing has a table of its own routines (own_routines.h). These are the numbers of some of them.
+// Some of the routines in the table a type of the game has (own_routines.h), for the families that have no types of ours yet
 namespace own_routine {
-inline constexpr u32 END = 1, KIND = 3, SORT = 4, LEAVE_CONTROL = 6, HIT = 7, TAKE_HARM = 9, HIDDEN_FROM = 12, DIE = 13, TURN = 14;
-inline constexpr u32 DYING_STEP = 15;
-inline constexpr u32 IDLE_MOVE = 16, NO_PUSH = 29;
-inline constexpr u32 NEW_PICTURE = 17;         // (): its picture is made anew, as its type now has it
-inline constexpr u32 SPEND_AMMUNITION = 11;       // (how much)
-inline constexpr u32 AIM = 18, BLOW = 19, HOLD_LOAD = 21, HURT_STEP = 26;          // (1: it keeps its facing); -> the move of the blow;
-inline constexpr u32 STEER = 27, SIDESTEP = 28, OPEN_CRATE = 32;                   // what it carries goes along with its hands
-inline constexpr u32 SAY = 20;                 // (which sound, how loud, 0)
-inline constexpr u32 FIND_BONES = 22;          // (): after a new picture
-inline constexpr u32 TAKE_ORDER = 24;          // (who gives it, order, vote)
-inline constexpr u32 PUT_DOWN = 25, HOP = 30, LIFT = 31;        // a unit's only
-inline constexpr u32 ARRIVE = 35;              // a unit's only: a step of its way into the battle; -> 1: it is in it
-inline constexpr u32 OPEN_AS_ANIMAL = 35, TOSS_AS_ANIMAL = 36, SMASH_AS_ANIMAL = 37;          // of an animal on two legs only: with a crate
+inline constexpr u32 KIND = 3;
 inline constexpr u32 THROW = 12;               // a crate's only: (the angle, how fast, how fast upwards)
-inline constexpr u32 FIRE = 14;                // a shot's only: (its type, who sends it)
-inline constexpr u32 HARM = 13, IS_BLOW = 16, LAUNCH = 20;        // a shot's only: the life it takes; whether it is a blow, not a shot;
-                                               // (who strikes, the bone it strikes with, which part of its body moves)
 }
 
-inline ThingKind kind_of(CPU* c, u32 one) { return (ThingKind)call_own(c, one, own_routine::KIND); }
-constexpr u32 SORT_BUDDY = 1;                  // what SORT answers: a unit of the teams, not one the level placed
+inline ThingKind kind_of(CPU* c, u32 one) { return type_of_thing(one).kind(c, one); }
 
 constexpr u32 LOUDEST = 4095;
 // -> 0: it says something else already
 inline u32 say(CPU* c, u32 buddy, u32 sound) {
-    return call_own(c, buddy, own_routine::SAY, sound, LOUDEST);
+    return type_of_unit(buddy).say(c, buddy, sound, LOUDEST);
 }
 
 // The crate in its arms flies off the way the unit looks; the unit still points at it
@@ -163,13 +148,15 @@ void pick_up_things(CPU* c, u32 buddy);        // the thing that lies where it s
 u32 unit_make_bare(u32 buddy);                 // a place in the list of units, nothing in it yet -> the same
 u32 unit_begin(CPU* c, u32 buddy, bool is_in_battle);  // a Buddy without type or team -> the same
 void unit_find_bones(u32 buddy);
-void unit_new_picture(CPU* c, u32 buddy);
+void unit_new_picture(u32 buddy);
 void unit_set_team(u32 buddy, u32 its_team);   // and it stands on that team's pad
 void unit_come_back(CPU* c, u32 waiting);              // a unit the level placed; waiting: its unit_return
 void unit_forget(CPU* c, u32 buddy, u32 gone);         // it points no more at a thing that is no more
 void unit_end(CPU* c, u32 buddy, bool free_place);     // free_place: its place in the list can be taken again
-void unit_end_common(CPU* c, u32 buddy, bool free_place);      // of a species that has nothing of its own,
-void unit_end_as_walker(CPU* c, u32 buddy);   // and of the part of a unit that walks and thinks
+// the same two for the part of a unit that walks and thinks, all there is of one that is no Buddy
+void unit_forget_as_walker(CPU* c, u32 buddy, u32 gone);
+void unit_end_as_walker(CPU* c, u32 buddy);
+void unit_end_picture(u32 buddy);              // it is not drawn any more
 
 // its way into the battle, who steers it, its weapon (unit_arrive.cpp, unit_command.cpp, unit_aim.cpp)
 bool unit_arrive(CPU* c, u32 buddy);                   // a step -> it is in the battle
@@ -195,12 +182,14 @@ void unit_pull(u32 buddy, u32 to, u32 strength);       // to: -> a position
 
 // how it is hurt and dies (unit_hit.cpp, unit_harm.cpp, unit_death.cpp, unit_dying.cpp, unit_burst.cpp)
 void unit_hit(CPU* c, u32 buddy, u32 what);
+void unit_struck(CPU* c, u32 buddy, u32 what);         // only what it does to its body: all there is of it for one that is no Buddy
 bool unit_take_harm(CPU* c, u32 buddy, u32 taken);     // -> that was more life than it had left
 void unit_dizzy_step(CPU* c, u32 buddy);
 void unit_life_step(CPU* c, u32 buddy);
 void unit_pain_step(CPU* c, u32 buddy);
 void unit_die(CPU* c, u32 buddy);
 void unit_dying_step(CPU* c, u32 buddy);
+void unit_fall_and_vanish(CPU* c, u32 buddy);          // a step of the same for one that is no Buddy
 void unit_burst(CPU* c, u32 buddy);
 
 // ---------------------------------------------------------------- what a unit does in its turn, and what others ask of it

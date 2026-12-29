@@ -34,27 +34,20 @@
 #include "game/battle/sounds/sound_steps.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/map/team_palettes.h"
+#include "game/battle/buddies/unit_routines.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/camera/view_camera.h"
 #include "game/battle/vehicles/vehicle_routines.h"
-#include <initializer_list>
 #include <iterator>
 
 namespace {
 
-void call_each(CPU* c, std::initializer_list<u32> routines) {
-    for (const u32 routine : routines) call_game(c, routine);
-}
-
 // ---------------------------------------------------------------- the screen
-const u32 ROUTINE_PICTURE_MEMORY = ra(0x8003C9CCu);  // (bytes): room for the drawing commands of a picture, twice
-const u32 ROUTINE_SET_SCREEN = ra(0x8003C6FCu);      // (which size): and it is wiped
 const u32 MENUS_BAR_IS_SHOWN = ra(0x80043C60u);      // drawn over every picture by the game
 constexpr u32 BATTLE_PICTURE_BYTES = 0x238C0;
-constexpr u32 BATTLE_SCREEN = 4;
 
 void wait_for_screen(CPU* c) {
-    pictures::wait_until_drawn(c);
+    pictures::wait_for_picture_memory(c);
     pictures::wait_for_vblank(c);
 }
 
@@ -63,7 +56,7 @@ void leave_the_menus(CPU* c) {
     mem_write32(MENUS_BAR_IS_SHOWN, 0);
     battle_storage::mark(battle_storage::BELOW);
     battle_storage::mark(battle_storage::ABOVE);
-    call_game(c, ROUTINE_PICTURE_MEMORY, picture_bytes(BATTLE_PICTURE_BYTES));
+    pictures::make_room_for_commands(picture_bytes(BATTLE_PICTURE_BYTES));
     wait_for_screen(c);
     pictures::count_from_here();
 }
@@ -161,15 +154,8 @@ void make_lists(CPU* c) {
 }
 
 // ---------------------------------------------------------------- the pictures every battle has
-const u32 FIND_DIGITS = ra(0x80094DECu), FIND_BUBBLES = ra(0x8007BA00u), FIND_TARGETS = ra(0x8009F6B4u);   // among those pictures
-const u32 FIND_RADAR = ra(0x8008C728u), FIND_DEMO_SIGN = ra(0x8008F7E0u);
-constexpr u32 VIEWS_WITH_RADAR = 2;                  // at most
-constexpr u32 FIRST_GROUND_FILE = 513;
-
 void read_pictures(CPU* c) {
     battle_files::read_pictures(c, options::language(OPTIONS));   // some have words in them
-    call_each(c, {FIND_DIGITS, FIND_BUBBLES, FIND_TARGETS});
-    if (setup::views(MATCH_SETUP) <= VIEWS_WITH_RADAR) call_game(c, FIND_RADAR);
 }
 
 // Until the battle is made ready, which gives them those chosen in the menus
@@ -179,16 +165,12 @@ void first_colours() {
 }
 
 void read_ground(CPU* c) {
-    {
-        const battle_storage::ForAWhile memory;
-        terrain::read_level(c, (s32)(FIRST_GROUND_FILE + setup::map(MATCH_SETUP)));
-    }
-    call_game(c, FIND_DEMO_SIGN);
+    constexpr u32 FIRST_GROUND_FILE = 513;
+    const battle_storage::ForAWhile memory;
+    terrain::read_level(c, (s32)(FIRST_GROUND_FILE + setup::map(MATCH_SETUP)));
 }
 
 // ---------------------------------------------------------------- the level
-const u32 LIST_UNIT_TYPES = ra(0x800E2BB8u);         // (their rows): the types the battle needs
-const u32 MARK_UNIT_TYPES = ra(0x800E3EE4u);         // (): those that need their model and their mind
 constexpr u32 FILE_LEVELS = 956, FILE_BALL_MINDS = 958, FIRST_MINDS_FILE = 959;
 
 void read_level(CPU* c) {
@@ -196,7 +178,7 @@ void read_level(CPU* c) {
     const battle_storage::ForAWhile memory;
     const u32 file = load_disc_file(FILE_LEVELS, battle_storage::ABOVE);
     level::lay_out(c, setup::map(MATCH_SETUP), parted_file::part(file, LEVELS));
-    call_game(c, LIST_UNIT_TYPES, parted_file::part(file, UNITS));
+    unit_types_make(c, parted_file::part(file, UNITS));
     weapon_set_crates();                             // the toys are known, the vehicles' models not loaded yet
     placed_tanks();
     hidden_toys();
@@ -205,7 +187,7 @@ void read_level(CPU* c) {
     types::list_vehicles(parted_file::part(file, VEHICLES));
     types::list_weapons(parted_file::part(file, WEAPONS));
     types::list_shots(parted_file::part(file, SHOTS));
-    call_game(c, MARK_UNIT_TYPES);
+    unit_types_choose_models(c);
     models::read_moves(parted_file::part(file, MOVES));
 }
 
@@ -215,8 +197,10 @@ void read_minds() {
 }
 
 // ---------------------------------------------------------------- models and effects
-const u32 ROUTINE_FIND_CRATE_PICTURES = ra(0x8009AFB0u); // (how much further on their colours are)
-constexpr u32 FIRST_MAP_OF_OTHER_CRATES = 29, LAST_MAP_OF_OTHER_CRATES = 31, OTHER_CRATE_COLOURS = 3;
+bool has_other_crates(u32 map) {
+    constexpr u32 FIRST = 29, LAST = 31;
+    return map >= FIRST && map <= LAST;
+}
 
 void read_models(CPU* c) {
     sounds::load();
@@ -232,9 +216,7 @@ void read_models(CPU* c) {
     level::make_worn_models();
     loading::go_on(10);
     battle::read_words();
-    const u32 map = setup::map(MATCH_SETUP);
-    const bool others = map >= FIRST_MAP_OF_OTHER_CRATES && map <= LAST_MAP_OF_OTHER_CRATES;
-    call_game(c, ROUTINE_FIND_CRATE_PICTURES, others ? OTHER_CRATE_COLOURS : 0);
+    crates::find_looks(c, has_other_crates(setup::map(MATCH_SETUP)));
 }
 
 // ---------------------------------------------------------------- the teams, the views and the music
@@ -249,7 +231,7 @@ void count_teams() {
 
 void battle::bring_people(CPU* c) {
     if (g_six) six_pad_index(c);                     // the port's: which pad each of six players has
-    view_ours::give_views(c);
+    view_ours::give_views();
     teams::begin_battle(c, setup::map(MATCH_SETUP));
     teams::place_level_units(c);
     items::lay_down_the_levels(c);
@@ -289,16 +271,14 @@ void start_the_clock(CPU* c) {
 }
 
 void say_ready(CPU* c) {
-    big_word::find_pictures(c);
+    big_word::find_pictures();
     buddy_rules_battle();                            // the battle has been laid out: a Buddy pack's animations that count
     for (u32 i = 0; i < setup::players(MATCH_SETUP); i++) big_word::say(big_word::READY, view_link::view(view_link_at(i)));
 }
 
 // ---------------------------------------------------------------- the scenery, and the picture of what a mission counts
-const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu);    // (its name, 1: it may be lacking) -> it, 0 none
 const u32 COUNTED_PICTURE = ra(0x800C04A4u);         // -> beside the counter of a mission
 const u32 SONG_IS_CHOSEN = ra(0x800C04A8u);
-const u32 PICTURE_OF_RUBBISH = ra(0x80054010u), PICTURE_OF_LANTERN = ra(0x80054018u), PICTURE_OF_ANKH = ra(0x80054024u);
 
 void set_up_scenery(CPU* c) {
     constexpr u32 MAPS_IN_RUINS[] = {4, 14, 22, 29, 30};
@@ -309,11 +289,11 @@ void set_up_scenery(CPU* c) {
 }
 
 // ---------------------------------------------------------------- what a mission counts
-u32 name_of_counted_picture() {
+const char* name_of_counted_picture() {
     switch (setup::map(MATCH_SETUP)) {
-    case 1: case 45: return PICTURE_OF_RUBBISH;
-    case 19: case 37: return PICTURE_OF_LANTERN;
-    default: return PICTURE_OF_ANKH;
+    case 1: case 45: return "RUBBISH";
+    case 19: case 37: return "LANT_ICO";
+    default: return "ANKH";
     }
 }
 
@@ -350,10 +330,10 @@ void battle::load(CPU* c) {
     read_models(c);
     battle_storage::back_to_mark(battle_storage::ABOVE);     // all that was taken there since the loading began
     count_teams();
-    call_game(c, ROUTINE_SET_SCREEN, BATTLE_SCREEN);
+    pictures::set_screen(c);
     view_ours::clear_parts_of_screen();
     view_ours::set_cameras_back();
-    view_ours::begin_first_view(c);
+    view_ours::begin_first_view();
     bring_people(c);
     play_music(c);
     start_the_clock(c);
@@ -361,7 +341,7 @@ void battle::load(CPU* c) {
     motors_off();
     for (u32 i = 0; i < BASE_SOUND_COUNT; i++) mem_write32(BASE_SOUNDS + 4 * i, 0);
     set_up_scenery(c);
-    mem_write32(COUNTED_PICTURE, call_game(c, ROUTINE_FIND_PICTURE, name_of_counted_picture(), 1));
+    mem_write32(COUNTED_PICTURE, thing_pictures::record_of(name_of_counted_picture()));
     mem_write32(SONG_IS_CHOSEN, 0);
     read_battle_pads();
 }

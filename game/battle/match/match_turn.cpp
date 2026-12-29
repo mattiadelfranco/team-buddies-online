@@ -131,7 +131,7 @@ namespace {
 // ENG 800A4F88 (): the battle's sounds, music and memory go. What that routine kept for the story, a battle has not
 void clear_up(CPU* c) {
     motors_off();
-    pictures::wait_until_drawn(c);
+    pictures::wait_for_picture_memory(c);
     pictures::wait_for_vblank(c);
     pictures::count_from_here();
     sounds::end();

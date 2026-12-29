@@ -32,7 +32,7 @@ u32 step_balls(CPU* c) {
         ball = ball_at(place);
         place = game_list::next(BALL_LIST, place);   // before it leaves the list
         if (special_crates::step(c, ball)) continue;
-        call_own(c, ball, own_routine::END, FREE_ITS_PLACE);
+        type_of_thing(ball).end(c, ball, true);
         if (!scripted()) set_wait(FIVE_SECONDS);
         ball = 0;
     }

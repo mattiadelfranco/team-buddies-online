@@ -126,7 +126,7 @@ void show_next_flame(u32 cloud) {
 
 u32 make_cloud_at(u32 cloud, u32 at, u32 speed, const CloudLook& look) {
     if (!cloud) return 0;
-    begin_any(cloud, at, seen_effect::ADDED, CLOUD_ROUTINES);
+    begin_any(cloud, at, seen_effect::ADDED, effect_types::CLOUD);
     seen_effect::size.set(cloud, (u16)look.size);
     seen_effect::colour.set(cloud, look.colour);
     seen_effect::turn.set(cloud, 0);

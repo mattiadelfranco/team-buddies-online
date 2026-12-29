@@ -37,7 +37,7 @@ bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3])
 HdArm hd_arm_when(int which);
 bool hd_arm_loose(int which);                // a shape of tools/shapes: its faces are in no order
 bool hd_arm_world(int which);                // a base of one world
-void hd_arm_colours(int which, u16 palette, float (&cloth)[3], float (&band)[3]); // what that drawing wears for a thing with this palette: its team's colours, or its own (hd_model.cpp)
+void hd_arm_colours(int which, u32 colours, float (&cloth)[3], float (&band)[3]); // what that drawing wears for a thing in this row of colours (thing_pictures.h): its team's colours, or its own (hd_model.cpp)
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
 int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by);   // that drawing in the colours of the battle's weapon set, or the set's own, or itself.
                                              // `which` -1, a mesh without a drawing (a shot in flight, fired by that weapon or -1): the set's own for it, or -1
@@ -76,6 +76,7 @@ void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st)
 void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& st);
 void interp_rec_squares(const HdStretch& stretch, float ox, float oy, const GpuDrawState& st); // of the ground of the last view that began
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over = 0, const HdVertex* was = nullptr); // was: where the same places were in the frame before
+void interp_rec_pictured(const std::vector<HdVertex>& v, const HdPictured& shown, float ox, float oy, const GpuDrawState& st, bool semi);
 void interp_rec_shown(const HdShown& s, float ox, float oy, const GpuDrawState& st);
 
 // hd_ground.cpp: the shapes of one triangle of a square, by its corners as above; positions within the square, 0..1
@@ -120,7 +121,8 @@ void hd_net_light(const HdPiece& piece, float at, const float* table, HdPoint* o
 // the vertices' u, v = the game's within the picture
 const int HD_PICTURE = 16384; // above the squares of the largest map (120 x 120)
 struct HdPaint { int hull = -1, panel = -1; }; // a vehicle's own colours, 0xRRGGBB; -1: those of the game's picture
-int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, HdPaint own = {}); // of a face of a thing
+struct PicturePart;                            // picture_part.h
+int hd_picture_of(const PicturePart& shown, HdPaint own = {}); // of a face of a thing that shows this; -1: the port has none, and the game's own stays
 int hd_pad_picture_of(const HdTile& tile, float lx, float ly); // of a pad's square; lx, ly: towards the light in it. -1: neither has one
 bool hd_picture_plain(int n);                  // one colour all over: any corners of it will do
 bool hd_picture_widens(int n);                 // plain because the face covers one line of its sheet, which may be drawn wider

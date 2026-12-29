@@ -15,6 +15,7 @@
 #include "game/data/crate_numbers.h"
 #include "game/console/psx.h"
 #include "game/battle/effects/effects.h"
+#include "game/battle/vehicles/turret_kit.h"
 
 using namespace crates;
 
@@ -131,7 +132,7 @@ namespace {
 // ------------------------------------------------------------------ two piles become one
 
 bool may_join(u32 first, u32 second, Side side) {
-    if (turret_kit(first) || turret_kit(second)) return false;
+    if (turret_kits::is_kit(first) || turret_kits::is_kit(second)) return false;
     if (big_pad_apart(first, second, side)) return false;
     const u32 row = crate::sides(first) - crate::SINGLE;
     const u32 column = crate::sides(second) - crate::SINGLE;
@@ -234,12 +235,12 @@ void show_what_it_gives(CPU* c, u32 pad, u32 pile) {
 // A single crate is thrown up in any direction; a pile goes with a bang.
 void scatter(CPU* c, u32 crate) {
     const u32 any_direction = 4096;
-    const u32 speed = 60;
-    const u32 speed_down = (u32)-150;
+    const s16 speed = 60;
+    const s16 speed_down = -150;
     if (!crate) return;
     if (crate::sides(crate) == crate::SINGLE) {
         const u32 direction = random_number() % any_direction;
-        call_own(c, crate, METHOD_THROW, direction, speed, speed_down);
+        fly_off(c, crate, (u16)direction, speed, speed_down);
     } else {
         crate::flags.set(crate, crate::flags(crate) | crate::OVER | crate::WITH_A_BANG);
     }

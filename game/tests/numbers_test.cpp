@@ -47,8 +47,6 @@ void numbers_test() {
     compare("sides_of_black", crates.sides_of_black, ra(0x80118B28u));
     compare("pile_of_black", crates.pile_of_black, ra(0x800B57F4u));
     const MatchNumbers& match = match_numbers();
-    compare("seconds_of_silence", match.seconds_of_silence, ra(0x8004788Cu));
-    compare("phrases", match.phrases, ra(0x800478ECu));
     compare("beside_meeting", match.beside_meeting, ra(0x80053470u));
     compare("folders_with_dress", model_numbers().folders_with_dress, ra(0x800BD8C0u));
     compare("colour_of_flash", model_numbers().colour_of_flash, ra(0x800BCB74u));
@@ -74,6 +72,8 @@ void numbers_test() {
     compare("middle_of_body", buddies.middle_of_body, ra(0x80051DB4u));
     compare("feet_down", buddies.feet_down, ra(0x8005196Cu));
     compare("colour_of_debris", buddies.colour_of_debris, ra(0x800B28F0u));
+    compare("footings", buddies.footings, ra(0x800BD918u));
+    compare("surprises", buddies.surprises, ra(0x800B29F8u));
     const MapNumbers& map = map_numbers();
     compare("sides_of_parted_body", map.sides_of_parted_body, ra(0x80053E24u));
     compare("middle_of_hidden_crate", map.middle_of_hidden_crate, ra(0x80053E2Cu));

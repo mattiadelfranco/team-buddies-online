@@ -110,7 +110,7 @@ void dma_init();
 u32 dma_read(u32 off);
 void dma_write(u32 off, u32 v);
 void dma_mdec_ready();
-bool dma_draws();                      // a list of drawing commands is on its way to the graphics chip
+bool dma_draws();                      // a picture from the disc is on its way to the graphics chip
 
 // ------------------------------------------------------------------ timers
 void timers_init();
@@ -146,6 +146,13 @@ void gpu_gp1(u32 v);
 u32 gpu_read_data();
 void gpu_dma_write(const u32* words, int n);
 void gpu_vblank();
+// What the port's own code tells the screen, without the chip's registers
+enum ScreenWidth : u32 { SCREEN_256, SCREEN_320, SCREEN_512, SCREEN_640 };
+void gpu_set_screen(ScreenWidth wide, int high, bool pal);   // and with pal how long a vblank is
+void gpu_screen_on(bool on);
+void gpu_show(int x, int y);                          // the picture whose corner is there in VRAM comes on the screen
+void gpu_wipe(int x, int y, int w, int h);            // that part of VRAM is black; the width goes up to a multiple of 16, below 1024
+void gpu_draw_list(u32 first);                        // draws a list of packets in RAM, each of which says where the next is
 u16* gpu_vram();
 // when VRAM's own copy (gpu_vram) was last written: the renderer tells of every rectangle it changes; a stamp taken before a
 // rectangle was read is still at least gpu_vram_changed() of it for as long as its words are the same
@@ -217,6 +224,7 @@ struct HdVertex { float x, y, w; u8 r, g, b; };  // the HD trial's own shapes: t
 struct HdBackVertex { float x, y, w, u, v; u8 rgb[3]; s8 cell; }; // the HD trial's backdrop: triangles, cell of its picture (-1 plain colours)
 struct HdBuddy; // hd_buddy.h
 struct HdShown; // hd_kept.h
+struct HdPictured; // hd_textured.h
 struct Renderer {
     virtual ~Renderer() {}
     virtual void triangle(const Vertex* v, int flags, const GpuDrawState& st) = 0;
@@ -234,6 +242,8 @@ struct Renderer {
     virtual void hd_wait() {}                     // until no ground piece is still being read for what was drawn so far
     // ink behind a model: a face of it (n 3 or 4) grown by ix, iy, black
     virtual void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi = false, float over = 0) {} // over: so much of them covers what is there
+    // the same with a picture, times their colours: 128 leaves it as it is. semi: mixed with what is there as the texture page says
+    virtual void hd_pictured(const HdVertex* v, const HdPictured& shown, float dx, float dy, const GpuDrawState& st, bool semi = false) {}
     virtual bool hd_buddy(const HdBuddy& b, float dx, float dy, const GpuDrawState& st) { return false; } // a part of one (hd_buddy.h); false: nothing of it is seen
     virtual bool hd_back_picture(const u32* rgba, int w, int h) { return false; } // the backdrop's picture; false: cannot draw it
     virtual void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st) {}
@@ -251,7 +261,6 @@ struct Renderer {
     virtual bool interp_ready(const DisplayInfo& d) { return false; } // target available for this display
     virtual bool interp_begin(const DisplayInfo& d) { return false; } // starts from the displayed buffer's pixels
     virtual void hd_square(const VertexF* v, const GpuDrawState& st) {} // a triangle of the HD ground's square st.hd_tile, v[].u: the square's corners (hd_squares.cpp)
-    virtual bool has_texture_picture(u16 page, u16 palette, const int (&box)[4]) { return false; } // textures/ has one to show in place of those texels (texpack.h)
     virtual void interp_tri(const VertexF* v, int flags, const GpuDrawState& st) {}
     virtual void interp_rect(float x, float y, s32 w, s32 h, u8 r, u8 g, u8 b, u8 u, u8 v, int flags, const GpuDrawState& st, bool flipx, bool flipy) {}
     virtual void interp_line(const VertexF& a, const VertexF& b, int flags, const GpuDrawState& st) {}
@@ -644,7 +653,7 @@ void pad_tape_step();            //   the match is about to run its next step: a
 void pad_tape_args(int argc, char** argv); // the battle the command line asks for, for the file's head
 void view_build_begin(u32 view); // rt_call: around the two functions that build a view's primitives
 void view_build_end();
-bool view_list_begin();          // dma_run, a GPU list: true = ask view_packet() for each packet
+bool view_list_begin();          // gpu_draw_list: true = ask view_packet() for each packet
 bool view_packet(u32 addr, u32* words, u32 n); // true = another player's view, do not draw; may move shared ones
 void view_list_end();
 void platform_set_title(const char* text);

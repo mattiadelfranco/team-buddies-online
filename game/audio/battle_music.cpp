@@ -1,6 +1,7 @@
 // battle_music.cpp - see battle_music.h.
 #include "battle_music.h"
 #include "game/battle/sounds/heard.h"
+#include "game/battle/sounds/sound_routines.h"
 #include "game/console/psx.h"
 #include "game/data/disc_songs.h"
 #include "game/online/snapshot.h"

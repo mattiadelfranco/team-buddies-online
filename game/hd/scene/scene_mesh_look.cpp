@@ -2,12 +2,13 @@
 #include "scene_mesh_look.h"
 #include "game/battle/memory/game_records.h"
 #include "scene_face_look.h"
-#include "game/hd/models/video_picture.h"
+#include "game/hd/models/picture_part.h"
 #include "game/renderer/texpack.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 
 namespace scene {
@@ -77,13 +78,26 @@ private:
     u64 hash_ = 1469598103934665603ull;
 };
 
-// The part of its page that the faces' pictures lie in
-VideoPicture picture_of(const Look& look, int left, int top, int right, int bottom) {
-    return {look.picture_page, look.picture_palette, look.picture_x + left, look.picture_y + top, look.picture_x + right, look.picture_y + bottom};
+// All that the faces show of their picture
+PicturePart picture_of(const Look& look, int left, int top, int right, int bottom) {
+    return {look.picture, look.picture_colours, look.picture_moved + left, top, look.picture_moved + right, bottom};
+}
+
+// The same for a whole mesh, none: it has no face with a picture
+std::optional<PicturePart> picture_of(const Look& look, const Mesh& mesh) {
+    int left = 255, top = 255, right = 0, bottom = 0;
+    for (const MeshFace& face : mesh.faces)
+        for (u32 i = 0; face.has_picture && i < face.corner_count; i++) {
+            const int x = face.picture[i].x, y = face.picture[i].y;
+            left = std::min(left, x), top = std::min(top, y), right = std::max(right, x), bottom = std::max(bottom, y);
+        }
+    if (right < left) return std::nullopt;
+    return picture_of(look, left, top, right, bottom);
 }
 
 void add_look(Hash& hash, const Look& look, const MeshStyle& style) {
-    hash.add((u64)look.picture_page << 48 | (u64)look.picture_palette << 32 | (u64)look.picture_x << 8 | look.picture_y);
+    hash.add((u64)look.picture << 32 | look.picture_colours);
+    hash.add((u32)look.picture_moved);
     hash.add(look.plain_colour);
     hash.add((u64)style.plain << 40 | (u64)style.on_crown << 32 | style.wood);
     for (const float along : style.up) hash.add((u64)(s64)along);
@@ -107,25 +121,20 @@ u64 hash_of(const PlacedPart& part, const MeshStyle& style) {
         }
         record += size;
     }
-    if (right >= left) hash.add(video_picture_hash(picture_of(part.look, left, top, right, bottom)));
+    if (right >= left) hash.add(hash_of_picture_part(picture_of(part.look, left, top, right, bottom)));
     add_look(hash, part.look, style);
     return hash.result();
 }
 
 u64 hash_of(const PlacedMesh& placed, const MeshStyle& style) {
     Hash hash;
-    int left = 255, top = 255, right = 0, bottom = 0;
     for (const MeshCorner& corner : placed.mesh.corners)
         for (const shots::Vector& vector : {corner.at, corner.normal}) hash.add((u64)(u16)vector.x << 32 | (u64)(u16)vector.y << 16 | (u16)vector.z);
     for (const MeshFace& face : placed.mesh.faces) {
         hash.add((u64)face.has_picture << 32 | face.corner_count);
-        for (u32 i = 0; i < face.corner_count; i++) {
-            const int x = face.picture[i].x, y = face.picture[i].y;
-            hash.add((u64)face.corners[i] << 32 | (u32)(x << 8 | y));
-            if (face.has_picture) left = std::min(left, x), top = std::min(top, y), right = std::max(right, x), bottom = std::max(bottom, y);
-        }
+        for (u32 i = 0; i < face.corner_count; i++) hash.add((u64)face.corners[i] << 32 | (u32)(face.picture[i].x << 8 | face.picture[i].y));
     }
-    if (right >= left) hash.add(video_picture_hash(picture_of(placed.look, left, top, right, bottom)));
+    if (const auto picture = picture_of(placed.look, placed.mesh)) hash.add(hash_of_picture_part(*picture));
     add_look(hash, placed.look, style);
     return hash.result();
 }
@@ -141,14 +150,18 @@ template <class MakeMesh> const HdSolid& kept_solid(u64 hash, const Look& look, 
 // Its light is even: it is glass, ice or a glow
 void add_half_seen(Drawing& drawing, const PlacedMesh& placed) {
     constexpr u8 AS_IT_IS = 128;               // of a picture's colours
-    constexpr u32 HOW_MIXED = 5;               // in the page's number: with what is behind it, 0 half and half, 1 added, 2 taken away
+    constexpr u32 HOW_MIXED = 5;               // in the number of the picture's page
     Pictured pictured;
-    pictured.page = placed.look.picture_page;
-    pictured.palette = placed.look.picture_palette;
-    pictured.is_half_seen = true;
+    const PicturePart picture = picture_of(placed.look, placed.mesh).value_or(PicturePart{});
+    pictured.picture = kept_cut_out(picture, Dots::WHOLLY_THERE);
+    pictured.half_seen = kept_cut_out(picture, Dots::HALF_SEEN);
+    const auto on_picture = [&](const MeshFace::PicturePoint& point) {
+        const float across = (float)(placed.look.picture_moved + point.x - picture.left), down = (float)(point.y - picture.top);
+        return HdPictured::Place{across / (float)(picture.right - picture.left + 1), down / (float)(picture.bottom - picture.top + 1)};
+    };
+    pictured.how_mixed = thing_pictures::picture(placed.look.picture).page >> HOW_MIXED & 3;
     Triangles plain;
-    const u32 how_mixed = placed.look.picture_page >> HOW_MIXED & 3;
-    plain.blend = how_mixed == 0 ? Blend::COVERS : how_mixed == 2 ? Blend::TAKEN_AWAY : Blend::ADDED;
+    plain.blend = pictured.how_mixed == 0 ? Blend::COVERS : pictured.how_mixed == 2 ? Blend::TAKEN_AWAY : Blend::ADDED;
     plain.share = 0.5f;
     const u32 colour = placed.look.plain_colour;
     float middle[3] = {};
@@ -164,8 +177,7 @@ void add_half_seen(Drawing& drawing, const PlacedMesh& placed) {
                     at[row] = (float)(m[0] * own[0] + m[1] * own[1] + m[2] * own[2] + m[3]);
                 }
                 if (face.has_picture) {
-                    const u8 u = (u8)(placed.look.picture_x + face.picture[corner].x), v = (u8)(placed.look.picture_y + face.picture[corner].y);
-                    pictured.corners.push_back({{at[0], at[1], at[2]}, {AS_IT_IS, AS_IT_IS, AS_IT_IS}, u, v});
+                    pictured.corners.push_back({{at[0], at[1], at[2]}, {AS_IT_IS, AS_IT_IS, AS_IT_IS}, on_picture(face.picture[corner])});
                 } else plain.corners.push_back({{at[0], at[1], at[2]}, {(u8)colour, (u8)(colour >> 8), (u8)(colour >> 16)}});
             }
         }

@@ -180,7 +180,7 @@ void unit_get_out(CPU* c, u32 buddy) {
     vehicles_ours::seat_left(c, unit::vehicle(buddy), buddy);
     unit::vehicle.set(buddy, 0);
     stand_up(buddy);
-    call_own(c, buddy, own_routine::HOP);
+    type_of_unit(buddy).hop(c, buddy);
     keep_on_map(buddy);
     const bool only_vehicle_hid_it = unit::effect_flags(buddy) & unit::OUT_OF_SIGHT && !unit_type::sneaks(unit::type(buddy));
     if (only_vehicle_hid_it) bodies::come_in_sight(c, buddy);
@@ -199,9 +199,8 @@ void give_own_weapon(CPU* c, u32 buddy) {
 void give_own_vehicle(CPU* c, u32 buddy) {
     if (unit_type::own_vehicle(unit::type(buddy)) == unit_type::NOTHING) return;
     if (const u32 before = unit::vehicle(buddy)) {
-        constexpr u32 AT_ONCE = 3;
         unit_get_out(c, buddy);
-        call_own(c, before, own_routine::END, AT_ONCE);
+        type_of_thing(before).end(c, before, true);
     }
     const s32 number = unit_type::own_vehicle(unit::type(buddy));
     unit_get_in(buddy, vehicles_ours::create(c, (u32)number, place_of(buddy)), 0);

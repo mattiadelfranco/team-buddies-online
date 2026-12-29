@@ -82,12 +82,12 @@ const u32 PERCENT = 100;
 
 // ------------------------------------------------------------------ what several questions need
 u32 time_since(u32 when) { return now() - when; }
-u32 sort_of(const Asker& me, u32 what) { return method(me.c, what, thing::routines.offset, thing::SORT); }
-u32 kind_of(const Asker& me, u32 what) { return method(me.c, what, thing::routines.offset, thing::KIND); }
+u32 sort_of(const Asker& me, u32 what) { return ai::sort_of(me.c, what); }
+u32 kind_of(const Asker& me, u32 what) { return ai::kind_of(me.c, what); }
 
-// whether a thing can be seen by a unit; by 0, by anyone at all
-bool can_be_seen(const Asker& me, u32 what, u32 by) {
-    return method(me.c, what, thing::routines.offset, thing::HIDDEN_FROM, by) == 0;
+// whether a unit or a vehicle can be seen by a unit; by 0, by anyone at all
+bool can_be_seen(u32 what, u32 by) {
+    return !type_of_armed(what).hidden_from(what, by, false);
 }
 
 // ENG 80076914: the health of a thing, in hundredths of all it can have
@@ -168,7 +168,7 @@ Answer word_564(const Asker& me) { return unit::word_564(me.unit()); }
 // GAME 800CB010: how stunned it is, once no one sees it
 Answer stunned_unseen(const Asker& me) {
     const u32 buddy = me.unit();
-    return can_be_seen(me, buddy, 0) ? 0 : hidden_percent(buddy);
+    return can_be_seen(buddy, 0) ? 0 : hidden_percent(buddy);
 }
 
 // GAME 800CB148
@@ -393,7 +393,7 @@ bool enemy_lost(const Asker& me, u32 enemy) {
     const u32 kind = kind_of(me, enemy);
     if (kind != KIND_UNIT && kind != KIND_VEHICLE) return false;
     if (kind == KIND_UNIT && unit::swollen(enemy) != 0) return true;
-    return !can_be_seen(me, enemy, me.unit());
+    return !can_be_seen(enemy, me.unit());
 }
 
 // GAME 800CA1C4: whether it has an enemy; one that can't be seen any more is forgotten here
@@ -448,7 +448,7 @@ Answer enemy_stunned_unseen(const Asker& me) {
     if (sort_of(me, me.unit()) == thing::GHOST || !enemy) return 0;
     const u32 kind = kind_of(me, enemy);
     if (kind != KIND_UNIT && kind != KIND_VEHICLE) return 0;
-    return can_be_seen(me, enemy, me.unit()) ? 0 : hidden_percent(enemy);
+    return can_be_seen(enemy, me.unit()) ? 0 : hidden_percent(enemy);
 }
 
 // GAME 800CB0B8

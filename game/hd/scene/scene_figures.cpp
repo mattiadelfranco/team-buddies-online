@@ -38,8 +38,8 @@ Dress dress_of_back(u32 one) {
 
 PlacedPart back_of(u32 one, const Who& who, u32 part, const Place& place) {
     PlacedPart back = placed_part(who, part, place, dress_of_back(one));
-    // In the cold the game takes the palette beside its own, as far to the right as its team's colour is
-    if (is_cold(one) && !unit::flashes(one)) back.look.picture_palette = (u16)(back.look.picture_palette + unit::own_colour(one));
+    // In the cold the game takes a row of colours after its own, as many on as its team's colour is
+    if (is_cold(one) && !unit::flashes(one)) back.look.picture_colours += unit::own_colour(one);
     return back;
 }
 

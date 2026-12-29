@@ -39,6 +39,6 @@ public:
     bool has(const RoutineTest& test) const;
     std::vector<SavedCase> load_cases(const RoutineTest& test) const;
 private:
-    std::string path_of(const RoutineTest& test) const { return folder_ + "/" + test.name + ".cases"; }
+    std::string path_of(const RoutineTest& test) const;
     std::string folder_;
 };

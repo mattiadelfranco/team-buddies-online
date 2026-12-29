@@ -1,9 +1,9 @@
 // battle_steps.cpp - the rewrite's battle family: how all that a battle holds is made ready, and the round of all of it
-// once for every step of the rules; and with them two things that belong to no one else, what the units say by
-// themselves and the meeting that ends a mission.
+// once for every step of the rules; and with them the meeting that ends a mission.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
+#include "game/battle/buddies/unit_routines.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/ai/minds.h"
 #include "game/battle/camera/view_camera.h"
@@ -27,7 +27,6 @@
 namespace {
 
 // ---------------------------------------------------------------- what is made ready for a battle
-const u32 MAKE_UNIT_COLOURS = ra(0x800E3458u);
 const u32 BELLS_HIDDEN = ra(0x800BE818u);            // how many bells the map hides (toy::BELL)
 constexpr u32 TEAMS_WITH_CHOSEN_COLOUR = 4;          // six.cpp gives the others theirs
 
@@ -36,7 +35,6 @@ const u32 BATTLE_WAITS = ra(0x800C0460u);            // not 0: while its only pl
 const u32 BATTLE_CLOCK = ra(0x800C048Cu);            // in steps
 const u32 MILLISECONDS = ra(0x800C0490u);            // how long the battle has lasted
 constexpr u32 MILLISECONDS_A_STEP = 40, STEPS_A_SECOND = 25;
-const u32 STEP_UNITS = ra(0x800E399Cu);
 
 // Where a team may be left without units it gets one again, looked for once a second. Only the teams that play
 void fill_empty_teams(CPU* c) {
@@ -44,36 +42,6 @@ void fill_empty_teams(CPU* c) {
         const u32 a_team = team_at(i);
         fill_team(c, a_team, 1, i < setup::players(MATCH_SETUP), team::steered(a_team) == 0);
     }
-}
-
-// ---------------------------------------------------------------- what the units say by themselves
-const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the battle is decided
-const u32 BATTLE_SECONDS = ra(0x8004A65Cu);          // u16
-const u32 SPOKEN_AT = ra(0x8004A668u);               // u16: the second in which a unit last said something
-const u32 LAST_SPEAKER = ra(0x8004A63Cu);            // u16: the type of the unit that spoke last
-const u32 PHRASE_ORDER = ra(0x800489B4u);            // u8 each: the order in which they are said, drawn anew after the last
-const u32 PHRASE_PLACE = ra(0x8004A660u);            // s16: where in that order they have come to
-constexpr u32 PHRASE_COUNT = sizeof MatchNumbers::phrases / sizeof(u16);
-
-u16 type_number_of(u32 one) { return (u16)unit_type::number(unit::type(one)); }
-
-// The first of a team that is not of the type that spoke last; when all are, simply the first. 0: no one
-u32 who_speaks(u32 a_team) {
-    const u32 last = mem_read16(LAST_SPEAKER);
-    const u32 place = place_where(a_team, MEMBERS, [last](u32 one) { return one && type_number_of(one) != last; });
-    if (place != game_list::END) return MEMBERS.row(a_team, place);
-    const u32 first = game_list::first(a_team + MEMBERS.places_in_use);
-    return first == game_list::END ? 0 : MEMBERS.row(a_team, first);
-}
-
-u32 next_phrase() {
-    u32 place = mem_read16(PHRASE_PLACE) + 1u;
-    if ((s16)place >= (s16)PHRASE_COUNT) {
-        place = 0;
-        battle::shuffle(PHRASE_ORDER, PHRASE_COUNT);
-    }
-    mem_write16(PHRASE_PLACE, (u16)place);
-    return match_numbers().phrases[mem_read8(PHRASE_ORDER + (s16)place)];
 }
 
 // ---------------------------------------------------------------- the meeting that ends a mission
@@ -130,7 +98,7 @@ void step_message() {
 void make_ready(CPU* c) {
     for (u32 i = 0; i < TEAMS_WITH_CHOSEN_COLOUR; i++) team::colour.set(team_at(i), setup::colours(MATCH_SETUP, i));
     effects::take_memory();
-    call_game(c, MAKE_UNIT_COLOURS);
+    units_colour_tables(c);
     crates::sky_begin(c);
     types::make_weapons(c);
     types::make_shots(c);
@@ -146,7 +114,7 @@ void make_ready(CPU* c) {
 
 void step(CPU* c) {
     if (mem_read32(BATTLE_WAITS)) {
-        call_game(c, STEP_UNITS);
+        units_round(c);
         effects::step_all(c);
         return;
     }
@@ -155,7 +123,7 @@ void step(CPU* c) {
     rules::step_endings(c);
     rules::step_rules(c);
     rules::step_sensors(c);
-    call_game(c, STEP_UNITS);
+    units_round(c);
     crates::step_all(c);
     items::step_all(c);
     weapons::step_every_weapon(c);
@@ -183,15 +151,6 @@ void shuffle(u32 row, u32 count) {
     mem_write8(row + count - 1, last_before);
 }
 
-void chatter(CPU* c) {
-    if (mem_read32(RULES_ARE_DONE)) return;
-    if ((u16)(mem_read16(BATTLE_SECONDS) - mem_read16(SPOKEN_AT)) <= match_numbers().seconds_of_silence) return;
-    const u32 speaker = who_speaks(team_at(0));
-    if (!speaker) return;
-    mem_write16(LAST_SPEAKER, type_number_of(speaker));
-    say(c, speaker, next_phrase());
-}
-
 void last_meeting(CPU* c, u32 met) {
     const u32 hero = MEMBERS.row(team_at(0), 0);
     const u32 place = part_of_level(level_part::PLACES) + 4 * (s16)mem_read16(MEETING_PLACE);
@@ -199,7 +158,7 @@ void last_meeting(CPU* c, u32 met) {
     stand_beside(hero, place, -1);
     unit::body_flags.set(hero, unit::body_flags(hero) | unit::SPUN);
     look_at_place(view_link::camera(view_link_at(0)), place);
-    call_own(c, met, own_routine::DIE);
+    type_of_unit(met).die(c, met);
     unit::body_flags.set(hero, unit::body_flags(hero) | unit::SPUN);
     unit::facing.set(met, FACES_LEFT);
     unit::facing.set(hero, FACES_RIGHT);
@@ -214,5 +173,3 @@ void message_step(CPU*) { battle::step_message(); }                             
 void battle_make_ready(CPU* c) { battle::make_ready(c); }                                     // ENG 800A69D0
 void battle_step(CPU* c) { battle::step(c); }                                                 // ENG 800A6A8C
 void battle_shuffle(CPU* c) { battle::shuffle(c->r[4], c->r[5]); }                            // SYS 8004054C
-void battle_chatter(CPU* c) { battle::chatter(c); }                                           // SYS 800406AC
-void battle_last_meeting(CPU* c) { battle::last_meeting(c, c->r[4]); }                        // ENG 800722A4

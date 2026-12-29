@@ -579,7 +579,6 @@ void unit_in_the_line(RoutineCase& test) {
     test.set16(unit::rumble.at(buddy), test.random(65536));       // and its steps
     const u32 its_mind = buddy + unit::MIND;
     test.set32(mind::hurt_at.at(its_mind), mem_read32(MIND_CLOCK) - test.random(2000));
-    test.set32(setup::versus.at(SETUP_OF_MATCH), test.chance(50));
     test.set16(setup::battle_type.at(SETUP_OF_MATCH), test.pick({0u, 1u, 3u, 4u}));
     if (test.chance(20)) test.set32(TEAMS_THAT_SCORE, test.random(4));
 }
@@ -943,7 +942,7 @@ void place_for_unit(RoutineCase& test) {
     for (u32 offset = thing::BODY; offset < unit::SIZE; offset += 4)
         if (offset < 288 || offset >= 560) test.set32(buddy + offset, test.random(65536) << 16 | test.random(65536));
     test.set16(unit::powerup.at(buddy), test.chance(50) ? NO_POWERUP : FIRST_POWERUP + test.random(POWERUPS));
-    test.argument(1, test.chance(80));
+    test.argument(1, true);                          // the game never makes one that is not in the battle: it would have no mind
 }
 
 void swollen_unit(RoutineCase& test) {

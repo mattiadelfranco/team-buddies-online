@@ -26,8 +26,6 @@ inline u32 view_at(u32 number) { return (g_six ? 0x8000A400u : ra(0x800BA764u)) 
 
 inline u32 view_link_at(u32 number) { return (g_six ? 0x8000B000u : ra(0x800BB37Cu)) + number * view_link::SIZE; }
 
-constexpr u32 FREE_ITS_PLACE = 3;                    // own_routine::END's argument: end it and free its place
-
 // ---------------------------------------------------------------- what a team is asked and told
 //
 // A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
@@ -124,11 +122,6 @@ private:
     CPU* cpu_;
     u32 match_loop_;
 };
-
-const u32 ROUTINE_SET_CONTROL = ra(0x80057FB4u);     // (a unit, unit::BY_PLAYER or BY_COMPUTER, 0)
-inline void set_control(CPU* c, u32 one, u32 by) {
-    call_game(c, ROUTINE_SET_CONTROL, one, by);
-}
 
 // Port change: the setup has colours for four teams, and the game would take the fifth's from what follows them, the first
 // one's stars. A team the menus did not set up has its colour in its own record (six.cpp)

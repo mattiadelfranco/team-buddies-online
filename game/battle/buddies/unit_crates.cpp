@@ -107,7 +107,7 @@ bool unit_open_crate(CPU* c, u32 buddy) {
     if (stays) kick_away(c, buddy, the_crate);
     if (opens) {
         crates::open(c, the_crate, buddy);
-        call_own(c, the_crate, own_routine::END, FREE_ITS_PLACE);
+        type_of_thing(the_crate).end(c, the_crate, true);
     }
     return opens;
 }

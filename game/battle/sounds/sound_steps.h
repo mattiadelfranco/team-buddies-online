@@ -18,6 +18,12 @@ void unmute();                                       // the pause is over, and t
 inline u32 played(u32 place) { return PLAYED_SOUNDS + place * played_sound::SIZE; }              // -> played_sound
 inline u32 loaded(u32 number) { return ra(0x80049E60u) + number * loaded_sound::SIZE; }          // -> loaded_sound
 
+// The sounds that found room as the battle was loaded have the numbers from 0 to one below this. One that found none has a
+// number as well, for whoever asks for it (battle_sounds_load.cpp): this one or a higher, where the list may be at its end
+const u32 LOADED_COUNT = ra(0x8004A630u);            // u16
+constexpr u32 LOADED_MOST = 100;
+inline u32 loaded_count() { return mem_read16(LOADED_COUNT); }
+
 inline bool is_over(u32 sound) { return played_sound::pitch(sound) == played_sound::OVER; }
 
 // How many steps a sound that starts now lasts; a step that has begun counts. NEVER_ENDS: it repeats

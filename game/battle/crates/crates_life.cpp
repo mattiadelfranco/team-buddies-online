@@ -5,32 +5,26 @@
 // carried by a unit or taken along by a vehicle; each of these ties it to something, which has to be undone when it
 // changes hands. At its end its place is free for the next one.
 #include "crates.h"
+#include "game/battle/buddies/units.h"
+#include "game/battle/map/ground_load.h"
 #include "game/battle/maths/calculations.h"
 #include "game/console/psx.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/models/figures.h"
+#include "game/battle/models/models.h"
 #include "game/battle/physics/physics.h"
+#include "game/recompiled/game_call.h"
+#include <iterator>
 
 using namespace crates;
 
 namespace {
-const u32 CRATE_ROUTINES = ra(0x800C63D0u);       // the table of a crate's own routines (Method)
 const u32 BLUE_CRATES = ra(0x80119C10u);          // how many blue crates the battle has, for the computer's teams
 
-// The looks of a crate, for the routine that tells where one is kept.
+// The looks of a crate: the same picture in other colours.
 const u32 LOOK_RED = 0;
 const u32 LOOK_BLUE = 1;
 const u32 LOOK_BLACK = 2;
-
-// Routines of the game that are called from here.
-const u32 ENG_THING_END = ra(0x800758DCu);        // (thing, free its memory too)
-const u32 ENG_ON_SQUARE = ra(0x80075994u);        // (thing, leave): which things are on a square of ground: this one no longer
-
-// The game writes these as two words: the unused two bytes after the third number are cleared as well.
-void clear_vector(u32 at) {
-    mem_write32(at, 0);
-    mem_write32(at + 4, 0);
-}
 
 const u32 LOOKS = ra(0x800C00C8u);                // where the pictures of the three colours are (picture_place)
 u32 look_at(u32 look) { return LOOKS + look * picture_place::SIZE; }
@@ -61,6 +55,21 @@ void leave_pad(u32 crate) {
 } // namespace
 
 namespace crates {
+// The picture has a row of colours for each look, and then the same three again for the last maps
+void find_looks(CPU* c, bool others) {
+    const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu), NAME = ra(0x80053ED8u);    // (its name, 1: it may be lacking) -> it, 0 none
+    constexpr u32 NEXT_ROW = 64;                  // in picture_place::palette
+    constexpr struct { u32 look, row; } LOOKS_IN_PICTURE[] = {{LOOK_RED, 0}, {LOOK_BLACK, 1}, {LOOK_BLUE, 2}};
+    const u32 picture = call_game(c, ROUTINE_FIND_PICTURE, NAME, 0);
+    if (!picture) return;
+    const u32 first_row = others ? (u32)std::size(LOOKS_IN_PICTURE) : 0;
+    for (const auto& one : LOOKS_IN_PICTURE) {
+        const u32 place = look_at(one.look);
+        models::set_picture_place(place, picture, terrain::palette_of(c, picture));
+        picture_place::palette.set(place, (u16)(picture_place::palette(place) + (first_row + one.row) * NEXT_ROW));
+    }
+}
+
 Direction direction_at(u32 angle) { return {maths::sine((s32)angle), maths::cosine((s32)angle)}; }
 
 void zone_forget(u32 crate) {
@@ -78,7 +87,7 @@ u32 begin(CPU* c, u32 place, bool in_battle) {
     const u16 swing_at_first = 128;
     const s16 one = 4096;
     lists::begin_thing(c, crate, in_battle != 0);
-    thing::routines.set(crate, CRATE_ROUTINES);
+    thing::routines.set(crate, CRATE.mark);
     thing::skeleton.set(crate, 0);
     body::shape.set(crate + crate::BODY, body::NONE);
     crate::flags.set(crate, 0);
@@ -138,23 +147,23 @@ void leave_all(CPU* c, u32 crate) {
 }
 
 void end(CPU* c, u32 crate, bool place_too) {
-    thing::routines.set(crate, CRATE_ROUTINES);
+    thing::routines.set(crate, CRATE.mark);
     end_figure(crate);
     leave_all(c, crate);
-    call_game(c, ENG_THING_END, crate, 0);
+    lists::end_thing(c, crate);
     if (place_too) give_back_place(crate);
 }
 
-void set_holder(CPU* c, u32 crate, u32 holder) {
+void set_holder(u32 crate, u32 holder) {
     const u32 before = crate::holder(crate);
     if (before) lists::watch_once_less(crate, before);
-    if (holder) call_game(c, ENG_LINK, crate, holder);
+    if (holder) lists::start_to_watch(crate, holder);
     crate::holder.set(crate, holder);
 }
 
 void picked_up(CPU* c, u32 crate, u32 unit) {
-    call_game(c, ENG_ON_SQUARE, crate, 1);
-    call_own(c, crate, METHOD_SET_HOLDER, unit);
+    physics::leave_sector(c, crate);
+    type_of_crate(crate).set_holder(c, crate, unit);
     zone_forget(crate);
     leave_pad(crate);
     crate::state.set(crate, (crate::state(crate) & ~crate::LOOSE) | crate::CARRIED);
@@ -163,10 +172,10 @@ void picked_up(CPU* c, u32 crate, u32 unit) {
 // A crate that is about to be removed stays as it is.
 void into_vehicle(CPU* c, u32 crate, u32 vehicle) {
     if (crate::flags(crate) & crate::OVER) return;
-    call_game(c, ENG_ON_SQUARE, crate, 1);
+    physics::leave_sector(c, crate);
     const u32 before = crate::vehicle(crate);
     if (before) lists::watch_once_less(crate, before);
-    if (vehicle) call_game(c, ENG_LINK, crate, vehicle);
+    if (vehicle) lists::start_to_watch(crate, vehicle);
     crate::vehicle.set(crate, vehicle);
     zone_forget(crate);
     leave_pad(crate);
@@ -179,7 +188,7 @@ void into_vehicle(CPU* c, u32 crate, u32 vehicle) {
 u32 crate_begin(CPU* c) { return begin(c, c->r[4], c->r[5] != 0); }    // GAME 800E6708
 void crate_end(CPU* c) { end(c, c->r[4], c->r[5] & 1); }               // GAME 800E67A0
 void crate_leave_all(CPU* c) { leave_all(c, c->r[4]); }                // GAME 800E6838
-void crate_set_holder(CPU* c) { set_holder(c, c->r[4], c->r[5]); }     // GAME 800E68A0, METHOD_SET_HOLDER of a crate
+void crate_set_holder(CPU* c) { set_holder(c->r[4], c->r[5]); }        // GAME 800E68A0
 void crate_picked_up(CPU* c) { picked_up(c, c->r[4], c->r[5]); }       // GAME 800E6904
 void crate_into_vehicle(CPU* c) { into_vehicle(c, c->r[4], c->r[5]); } // GAME 800E6B64
 void crate_out_of_vehicle(CPU* c) { out_of_vehicle(c->r[4]); }         // GAME 800E6C58

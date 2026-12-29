@@ -109,11 +109,11 @@ Place place_in_vehicle(u32 one, u32 part, u32 record) {
 }
 
 // The picture of a track runs with it, round and round over the same few dots
-u8 track_picture_x(u32 one, u32 track) {
+int track_picture_moved(u32 one, u32 track) {
     constexpr s32 SLOWER = 20;                   // the track's own count goes so much faster
     constexpr s32 DOTS = 8;
     const s32 run = tracked::at(one, track) / SLOWER;
-    return (u8)(vehicle_type::track_pictures(vehicle::type(one), track) + (DOTS - 1 - (run & (DOTS - 1))));
+    return DOTS - 1 - (run & (DOTS - 1));
 }
 
 // ---------------------------------------------------------------- how it looks
@@ -155,7 +155,7 @@ void add_most_species(Drawn& drawn) {
         if (species == FLAPPING && !vehicle::driver(one) && (part == LEFT_FLAP_MANNED || part == RIGHT_FLAP_MANNED)) continue;
         PlacedPart& added = drawn.add(part, place_in_vehicle(one, part, drawn.record(part)), hides || is_disc_of_blades(one, part), (s16)thing::colour(one));
         for (u32 track = 0; species == vehicle::TRACKS && track < vehicle_type::track_parts.count; track++)
-            if ((s32)part == vehicle_type::track_parts(vehicle::type(one), track)) added.look.picture_x = track_picture_x(one, track);
+            if ((s32)part == vehicle_type::track_parts(vehicle::type(one), track)) added.look.picture_moved = track_picture_moved(one, track);
     }
 }
 

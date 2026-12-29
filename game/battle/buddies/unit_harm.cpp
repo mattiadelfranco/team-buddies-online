@@ -45,9 +45,9 @@ void let_crate_fall(CPU* c, u32 buddy) {
 void stun(CPU* c, u32 buddy) {
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::STUNNED);
     unit::stunned_steps.set(buddy, unit_type::stun_steps(unit::type(buddy)));
-    call_own(c, buddy, own_routine::NO_PUSH);
+    type_of_unit(buddy).no_push(buddy);
     unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::IN_AIR | unit::JUMPED);
-    if (unit::carries(buddy) && call_own(c, buddy, own_routine::SORT) == SORT_BUDDY) let_crate_fall(c, buddy);
+    if (unit::carries(buddy) && is_teams_buddy(c, buddy)) let_crate_fall(c, buddy);
 }
 
 void come_round(CPU* c, u32 buddy) {
@@ -80,7 +80,7 @@ void show_pain(u32 buddy, s32 life_left) {
 // It loses this much life -> that was more than it had left. A strong team's units take less
 bool unit_take_harm(CPU* c, u32 buddy, u32 taken) {
     u32 harm = powerup_damage(buddy, taken);
-    if (call_own(c, buddy, own_routine::SORT) == SORT_BUDDY) {
+    if (is_teams_buddy(c, buddy)) {
         const u32 number = team::number(unit::team(buddy)), stars = team_stars(number, setup::stars(SETUP, number));
         if (stars) harm /= stars + 1;
         if (stars && !harm) harm = 1;
@@ -109,7 +109,7 @@ void unit_life_step(CPU* c, u32 buddy) {
         unit::life_to_come.set(buddy, (s16)(unit::life_to_come(buddy) - LIFE_UNIT));
     }
     while (unit::life_to_come(buddy) < -LIFE_UNIT) {
-        call_own(c, buddy, own_routine::TAKE_HARM, 1);
+        type_of_unit(buddy).lose_life(c, buddy, 1);
         unit::life_to_come.set(buddy, (s16)(unit::life_to_come(buddy) + LIFE_UNIT));
     }
 }

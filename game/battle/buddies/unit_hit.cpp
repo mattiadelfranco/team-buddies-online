@@ -4,6 +4,7 @@
 #include "game/battle/maths/calculations.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/effects/effects.h"
+#include "game/battle/weapons/shot_types.h"
 #include "units.h"
 #include "game/battle/vehicles/vehicles.h"
 #include "game/battle/memory/lists.h"
@@ -14,7 +15,6 @@
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_CRY_OUT = ra(0x800619ECu);         // (a unit, the voice of what hit it)
 const u32 USUAL_TEMPERATURE = ra(0x800B57C8u);       // in degrees
 const u32 MIND_CLOCK = ra(0x800BDF9Cu);              // the clock minds go by
 const u32 TEAMS_THAT_SCORE = ra(0x800BE814u);        // how many; the others are not played by anyone
@@ -25,7 +25,7 @@ constexpr s32 A_DEGREE = 64;                         // of unit::warmth
 constexpr s32 BRITTLE = -100 * A_DEGREE, HOT = 50 * A_DEGREE, THAWS_FROM = 101;
 constexpr u32 DEADLY = 999;                          // more than any unit's life
 constexpr u32 BLOW_SOUND = 26, BLOW_LOUDNESS = 2048;
-constexpr u32 STRANGER_HIT_VOICE = 57, OWN_SIDE_VOICE = 43, BRUISER_VOICE = 54, SPARKS_VOICE = 53;
+constexpr u32 STRANGER_HIT_VOICE = 57, OWN_SIDE_VOICE = 43;
 constexpr s32 HARD = 20;                             // life
 constexpr s32 BREAKS_ICE = 8;                        // a weaker blow does not
 constexpr u32 SHAKING_STEPS = 20, SHAKING_A_LIFE = 4;
@@ -50,14 +50,14 @@ bool is_bulky(u32 one) { return type_number(one) == BULKY || type_number(one) ==
 s32 usual_temperature() { return (s32)mem_read32(USUAL_TEMPERATURE); }
 s32 usual_warmth() { return usual_temperature() * A_DEGREE; }
 
-// Something that was shot or that strikes, and what the game's routines for its kind say of it
+// Something that was shot or that strikes, and what its type says of it
 struct Shot {
     u32 record, owner;
     s32 harm;                                        // how much life it takes
     bool is_blow;                                    // struck by hand or foot, not shot
-    Shot(CPU* c, u32 what)
-        : record(what), owner(shot::owner(what)), harm((s32)call_own(c, what, own_routine::HARM)),
-          is_blow(call_own(c, what, own_routine::IS_BLOW) != 0) {}
+    explicit Shot(u32 what)
+        : record(what), owner(shot::owner(what)), harm((s32)shots::type_of_shot(what).harm(what)),
+          is_blow(shots::type_of_shot(what).blow_sort() != shots::BlowSort::NONE) {}
 };
 
 // What has come of a hit when all is counted
@@ -66,7 +66,7 @@ struct Outcome {
     u32 felt;                                        // how much life it took, for its player's pad
 };
 
-void take_harm(CPU* c, u32 buddy, u32 harm) { call_own(c, buddy, own_routine::TAKE_HARM, harm); }
+void take_harm(CPU* c, u32 buddy, u32 harm) { type_of_unit(buddy).lose_life(c, buddy, harm); }
 
 // A hit this hard also makes it lose its aim
 void take_felt_harm(CPU* c, u32 buddy, s32 harm, Outcome& outcome) {
@@ -126,7 +126,7 @@ void stun_at_once(CPU* c, u32 buddy) {
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::STUNNED);
     unit::stunned_steps.set(buddy, unit_type::stun_steps(type));
     unit::dizzy.set(buddy, (u16)(unit_type::stun_limit(type) * DIZZY_A_LIFE));
-    call_own(c, buddy, own_routine::NO_PUSH);
+    type_of_unit(buddy).no_push(buddy);
     unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::IN_AIR | unit::JUMPED);
 }
 
@@ -165,7 +165,7 @@ void struck_by_shot(CPU* c, u32 buddy, const Shot& shot, Outcome& outcome) {
     if (!is_unharmed(buddy)) hurt_by_shot(c, buddy, shot, owner_team, outcome);
 
     effects::show_hit(c, shot.record);
-    if (shot.owner && call_own(c, shot.owner, own_routine::SORT) == SORT_BUDDY && unit::goal_unit(shot.owner) == buddy)
+    if (shot.owner && is_teams_buddy(c, shot.owner) && unit::goal_unit(shot.owner) == buddy)
         unit::not_hit_steps.set(shot.owner, 0);
 }
 
@@ -207,8 +207,10 @@ void shake_its_pad(u32 buddy, u32 felt) {
     if (unit::rumble(buddy) < strength) unit::rumble.set(buddy, (u8)strength);
 }
 
+}  // namespace
+
 // What anything that hits a unit does to its life, its speed and its mind
-void struck(CPU* c, u32 buddy, u32 what) {
+void unit_struck(CPU* c, u32 buddy, u32 what) {
     if (!(unit::state_flags(buddy) & unit::DYING) && unit::warmth(buddy) >= usual_warmth()) {
         bodies::begin_flash(buddy, 1, 0);
     }
@@ -216,7 +218,7 @@ void struck(CPU* c, u32 buddy, u32 what) {
     Outcome outcome{unit::warmth(buddy) < BRITTLE, 0};
     bodies::set_ending(buddy, outcome.in_pieces ? unit::IN_PIECES : 0);
     switch (kind_of(c, what)) {
-    case KIND_SHOT: struck_by_shot(c, buddy, Shot(c, what), outcome); break;
+    case KIND_SHOT: struck_by_shot(c, buddy, Shot(what), outcome); break;
     case KIND_UNIT: struck_by_unit(buddy, what, outcome); break;
     case KIND_VEHICLE: run_over(c, buddy, what, outcome); break;
     case KIND_CRATE: struck_by_ball(c, buddy, what); break;
@@ -228,6 +230,8 @@ void struck(CPU* c, u32 buddy, u32 what) {
     }
     if (outcome.felt) shake_its_pad(buddy, outcome.felt);
 }
+
+namespace {
 
 // ---------------------------------------------------------------- who hit it, and what both say of it
 void remember_attacker(u32 buddy, u32 attacker, u32 shot) {
@@ -242,35 +246,22 @@ void boast(CPU* c, u32 attacker, u32 buddy) {
     unit_boast(c, attacker, (u16)(colour_of_team(team::number(unit::team(buddy)))));
 }
 
-void cry_out(CPU* c, u32 buddy) { call_game(c, ROUTINE_CRY_OUT, buddy, unit::attack_voice(buddy)); }
-
-// In the story's missions some types have words of their own for a blow of theirs
-void enjoy_blow(CPU* c, u32 attacker) {
-    switch (type_number(attacker)) {
-    case 0: case 33: case 36: case 37: say(c, attacker, BRUISER_VOICE); break;
-    case 31: case 38: say(c, attacker, SPARKS_VOICE); break;
-    }
-}
-
 void hit_by_unit(CPU* c, u32 buddy, u32 attacker, u32 shot) {
     const bool is_own_side = unit::team(attacker) == unit::team(buddy);
     remember_attacker(buddy, attacker, shot);
     if (is_own_side) say(c, buddy, OWN_SIDE_VOICE);
-    else if (setup::versus(SETUP)) boast(c, attacker, buddy);
-    else if (call_own(c, shot, own_routine::IS_BLOW)) enjoy_blow(c, attacker);
-    else cry_out(c, buddy);
+    else boast(c, attacker, buddy);
 }
 
 void hit_from_vehicle(CPU* c, u32 buddy, u32 by_vehicle, u32 shot) {
     const u32 gunner = vehicle::gunner(by_vehicle);
-    if (!gunner || call_own(c, gunner, own_routine::SORT) != SORT_BUDDY || unit::team(gunner) == unit::team(buddy)) return;
+    if (!gunner || !is_teams_buddy(c, gunner) || unit::team(gunner) == unit::team(buddy)) return;
     remember_attacker(buddy, gunner, shot);
-    if (setup::versus(SETUP)) boast(c, gunner, buddy);
-    else cry_out(c, buddy);
+    boast(c, gunner, buddy);
 }
 
 void hit_by_someone(CPU* c, u32 buddy, u32 owner, u32 shot) {
-    if (owner != buddy && call_own(c, owner, own_routine::SORT) == SORT_BUDDY) hit_by_unit(c, buddy, owner, shot);
+    if (owner != buddy && is_teams_buddy(c, owner)) hit_by_unit(c, buddy, owner, shot);
     else if (kind_of(c, owner) == KIND_VEHICLE) hit_from_vehicle(c, buddy, owner, shot);
 }
 
@@ -300,9 +291,9 @@ void end_arrival(CPU* c, u32 buddy) {
 void hit_by_shot(CPU* c, u32 buddy, u32 shot) {
     const u32 owner = shot::owner(shot);
     if (owner) hit_by_someone(c, buddy, owner, shot);
-    const bool is_blow = call_own(c, shot, own_routine::IS_BLOW) != 0;
+    const bool is_blow = shots::type_of_shot(shot).blow_sort() != shots::BlowSort::NONE;
     if (!is_blow && shot_type::flags(shot::type(shot)) & shot_type::FRIGHTENS) frighten(c, buddy, owner);
-    else if (is_blow && owner && call_own(c, owner, own_routine::SORT) == SORT_BUDDY) unit_begin_robbery(buddy, owner);
+    else if (is_blow && owner && is_teams_buddy(c, owner)) unit_begin_robbery(buddy, owner);
     if (unit::state_flags(buddy) & unit::JUST_BORN) end_arrival(c, buddy);
 }
 
@@ -332,12 +323,12 @@ void give_view_back(CPU* c, u32 followed) {
 
 // All that a hit does to it; for a shot (what: that) also what is said of it, and what it lets go
 void unit_hit(CPU* c, u32 buddy, u32 what) {
-    struck(c, buddy, what);
+    unit_struck(c, buddy, what);
     if (kind_of(c, what) == KIND_SHOT) hit_by_shot(c, buddy, what);
     let_go_when_dizzy(c, buddy);
 }
 
 // ---------------------------------------------------------------- still called by their addresses
 void unit_hit(CPU* c) { unit_hit(c, c->r[4], c->r[5]); }   // ENG 800620D8
-void unit_struck(CPU* c) { struck(c, c->r[4], c->r[5]); }   // ENG 800598DC
+void unit_struck(CPU* c) { unit_struck(c, c->r[4], c->r[5]); }   // ENG 800598DC
 void unit_let_go_when_dizzy(CPU* c) { let_go_when_dizzy(c, c->r[4]); }   // ENG 800625F4

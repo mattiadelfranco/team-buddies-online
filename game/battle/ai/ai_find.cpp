@@ -4,6 +4,7 @@
 //
 // Each is over with its first bit, found or not: a link of the mind is 0 when there was nothing.
 #include "ai.h"
+#include "game/battle/buddies/species_types.h"
 
 namespace ai {
 namespace {
@@ -39,7 +40,7 @@ bool has_a_base(const Job& job) { return is_a_buddy(job.c, job.buddy) && team::p
 enum class Whose { ANYONES, OWN, OTHERS };
 
 bool can_be_seen(const Job& job, u32 other) {
-    if (method(job.c, other, unit::routines.offset, thing::HIDDEN_FROM, job.buddy)) return false;
+    if (type_of_unit(other).hidden_from(other, job.buddy, false)) return false;
     return (unit::state_flags(other) & unit::GONE) == 0;
 }
 
@@ -221,8 +222,6 @@ bool find_enemy(const Job& job) {
     return true;
 }
 
-bool find_enemy_or_go_on(const Job& job) { return find_enemy(job) && goal_finish_well(job.c, job.of_goal) != 0; }
-
 // GAME 800DFB74: whether its enemy's team has a base. By a fault of the game's this is never asked: 155 is the number of the
 // order for that, and its sort is another, BASE_OF_ITS_ENEMY.
 bool can_find_enemy(const Job& job) {
@@ -230,6 +229,12 @@ bool can_find_enemy(const Job& job) {
     if (job.sort() != NUMBER_NOT_SORT) return true;
     return job.enemy && is_a_buddy(job.c, job.enemy) && base_of(unit::team(job.enemy)) != 0;
 }
+
+struct FindEnemy final : Goal {
+    using Goal::Goal;
+    bool is_possible(const Job& job) const override { return can_find_enemy(job); }
+    bool act(const Job& job) const override { return find_enemy(job) && goal_finish_well(job.c, job.of_goal); }
+};
 
 // ------------------------------------------------------------------ what it looks at
 // GAME 800E0DF4, for the orders a player gives with the pad: they are about what the player's Buddy aims at, or what the
@@ -321,10 +326,24 @@ bool enemy_can_be_a_friend(const Job& job) {
     return sort == thing::UNIT || sort == thing::GHOST || sort == thing::ANIMAL;
 }
 
-u32 take_enemy_as(const Job& job, Field<u32> link) {
-    watch(job.of_mind, link, job.enemy);
-    return goal_finish_well(job.c, job.of_goal);
-}
+struct EnemyAsFriend final : Goal {
+    using Goal::Goal;
+    bool is_possible(const Job& job) const override { return enemy_can_be_a_friend(job); }
+    bool act(const Job& job) const override {
+        return over_at_once(job, [](const Job& at_work) { watch(at_work.of_mind, mind::friend_unit, at_work.enemy); });
+    }
+};
+
+// Its enemy, when that is of the kind the link is for, becomes that one too
+struct EnemyAs final : Goal {
+    ThingKind kind;
+    Field<u32> link;
+    constexpr EnemyAs(u32 its_mark, ThingKind its_kind, Field<u32> its_link) : Goal(its_mark), kind(its_kind), link(its_link) {}
+    bool is_possible(const Job& job) const override { return enemy_is(job, kind); }
+    bool act(const Job& job) const override {
+        return over_at_once(job, [this](const Job& at_work) { watch(at_work.of_mind, link, at_work.enemy); });
+    }
+};
 
 // ------------------------------------------------------------------ two more things a mind may keep: thing_244 and thing_248
 constexpr u32 ITEM_SPAWNERS = ra(0x800BC218u);      // how many places the level brings items at again and again
@@ -399,27 +418,39 @@ void find_thing(const Job& job) {
 }
 
 } // namespace
+
+const Goal& FIND_FRIEND = OneDeedWhenPossible<find_friend, can_find_friend>{ra(0x800C5EFCu)};
+const Goal& FIND_ENEMY = FindEnemy{ra(0x800C5E9Cu)};
+const Goal& FIND_ITEM = OneDeedWhenPossible<find_item, can_find_item>{ra(0x800C5DDCu)};
+const Goal& FIND_THING = OneDeedWhenPossible<find_thing, can_find_thing>{ra(0x800C5D7Cu)};
+const Goal& FIND_VEHICLE = OneDeedWhenPossible<find_vehicle, can_find_vehicle>{ra(0x800C5D1Cu)};
+const Goal& FIND_WHAT_IT_LOOKS_AT = OneDeed<find_what_it_looks_at>{ra(0x800C5CBCu)};
+const Goal& ENEMY_AS_FRIEND = EnemyAsFriend{ra(0x800C5C5Cu)};
+const Goal& ENEMY_AS_ITEM = EnemyAs{ra(0x800C5BFCu), KIND_TOY, mind::item};
+const Goal& ENEMY_AS_CRATE = EnemyAs{ra(0x800C5B9Cu), KIND_CRATE, mind::crate};
+const Goal& ENEMY_AS_VEHICLE = EnemyAs{ra(0x800C5B3Cu), KIND_VEHICLE, mind::vehicle};
+
 } // namespace ai
 
 // ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-u32 ai_find_friend_act(CPU* c) { return over_at_once({c, c->r[4]}, find_friend); }                               // GAME 800DF3D8
-u32 ai_find_friend_is_possible(CPU* c) { return can_find_friend({c, c->r[4]}); }                                 // GAME 800DF694
-u32 ai_find_enemy_act(CPU* c) { return find_enemy_or_go_on({c, c->r[4]}); }                                      // GAME 800DF784
-u32 ai_find_enemy_is_possible(CPU* c) { return can_find_enemy({c, c->r[4]}); }                                   // GAME 800DFB74
-u32 ai_find_item_act(CPU* c) { return over_at_once({c, c->r[4]}, find_item); }                                   // GAME 800E062C
-u32 ai_find_item_is_possible(CPU* c) { return can_find_item({c, c->r[4]}); }                                     // GAME 800E0600
-u32 ai_find_thing_act(CPU* c) { return over_at_once({c, c->r[4]}, find_thing); }                                 // GAME 800E0804
-u32 ai_find_thing_is_possible(CPU* c) { return can_find_thing({c, c->r[4]}); }                                   // GAME 800E06F0
-u32 ai_find_what_it_looks_at_act(CPU* c) { return over_at_once({c, c->r[4]}, find_what_it_looks_at); }           // GAME 800E0DF4
-u32 ai_find_vehicle_act(CPU* c) { return over_at_once({c, c->r[4]}, find_vehicle); }                             // GAME 800E1040
-u32 ai_find_vehicle_is_possible(CPU* c) { return can_find_vehicle({c, c->r[4]}); }                               // GAME 800E0FC8
-u32 ai_enemy_as_friend_act(CPU* c) { return take_enemy_as({c, c->r[4]}, mind::friend_unit); }                    // GAME 800E0A04
-u32 ai_enemy_as_friend_is_possible(CPU* c) { return enemy_can_be_a_friend({c, c->r[4]}); }                       // GAME 800E0A54
-u32 ai_enemy_as_item_act(CPU* c) { return take_enemy_as({c, c->r[4]}, mind::item); }                             // GAME 800E0B18
-u32 ai_enemy_as_item_is_possible(CPU* c) { return enemy_is({c, c->r[4]}, KIND_TOY); }                            // GAME 800E0B68
-u32 ai_enemy_as_crate_act(CPU* c) { return take_enemy_as({c, c->r[4]}, mind::crate); }                           // GAME 800E0C0C
-u32 ai_enemy_as_crate_is_possible(CPU* c) { return enemy_is({c, c->r[4]}, KIND_CRATE); }                         // GAME 800E0C5C
-u32 ai_enemy_as_vehicle_act(CPU* c) { return take_enemy_as({c, c->r[4]}, mind::vehicle); }                       // GAME 800E0D00
-u32 ai_enemy_as_vehicle_is_possible(CPU* c) { return enemy_is({c, c->r[4]}, KIND_VEHICLE); }                     // GAME 800E0D50
+u32 ai_find_friend_act(CPU* c) { return FIND_FRIEND.act({c, c->r[4]}); }                            // GAME 800DF3D8
+u32 ai_find_friend_is_possible(CPU* c) { return FIND_FRIEND.is_possible({c, c->r[4]}); }            // GAME 800DF694
+u32 ai_find_enemy_act(CPU* c) { return FIND_ENEMY.act({c, c->r[4]}); }                              // GAME 800DF784
+u32 ai_find_enemy_is_possible(CPU* c) { return FIND_ENEMY.is_possible({c, c->r[4]}); }              // GAME 800DFB74
+u32 ai_find_item_act(CPU* c) { return FIND_ITEM.act({c, c->r[4]}); }                                // GAME 800E062C
+u32 ai_find_item_is_possible(CPU* c) { return FIND_ITEM.is_possible({c, c->r[4]}); }                // GAME 800E0600
+u32 ai_find_thing_act(CPU* c) { return FIND_THING.act({c, c->r[4]}); }                              // GAME 800E0804
+u32 ai_find_thing_is_possible(CPU* c) { return FIND_THING.is_possible({c, c->r[4]}); }              // GAME 800E06F0
+u32 ai_find_what_it_looks_at_act(CPU* c) { return FIND_WHAT_IT_LOOKS_AT.act({c, c->r[4]}); }        // GAME 800E0DF4
+u32 ai_find_vehicle_act(CPU* c) { return FIND_VEHICLE.act({c, c->r[4]}); }                          // GAME 800E1040
+u32 ai_find_vehicle_is_possible(CPU* c) { return FIND_VEHICLE.is_possible({c, c->r[4]}); }          // GAME 800E0FC8
+u32 ai_enemy_as_friend_act(CPU* c) { return ENEMY_AS_FRIEND.act({c, c->r[4]}); }                    // GAME 800E0A04
+u32 ai_enemy_as_friend_is_possible(CPU* c) { return ENEMY_AS_FRIEND.is_possible({c, c->r[4]}); }    // GAME 800E0A54
+u32 ai_enemy_as_item_act(CPU* c) { return ENEMY_AS_ITEM.act({c, c->r[4]}); }                        // GAME 800E0B18
+u32 ai_enemy_as_item_is_possible(CPU* c) { return ENEMY_AS_ITEM.is_possible({c, c->r[4]}); }        // GAME 800E0B68
+u32 ai_enemy_as_crate_act(CPU* c) { return ENEMY_AS_CRATE.act({c, c->r[4]}); }                      // GAME 800E0C0C
+u32 ai_enemy_as_crate_is_possible(CPU* c) { return ENEMY_AS_CRATE.is_possible({c, c->r[4]}); }      // GAME 800E0C5C
+u32 ai_enemy_as_vehicle_act(CPU* c) { return ENEMY_AS_VEHICLE.act({c, c->r[4]}); }                  // GAME 800E0D00
+u32 ai_enemy_as_vehicle_is_possible(CPU* c) { return ENEMY_AS_VEHICLE.is_possible({c, c->r[4]}); }  // GAME 800E0D50

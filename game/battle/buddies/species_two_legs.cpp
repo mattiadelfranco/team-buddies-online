@@ -1,13 +1,14 @@
 // species_two_legs.cpp - the rewrite, family OURS_SPECIES: animals on two legs, and the people of the missions: their steps
 // and their blows. What they do as those on four legs do is in species_animals.cpp.
 #include "species.h"
+#include "game/battle/match/battle.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/weapons/weapons.h"
 
 namespace species {
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_LAST_MEETING = ra(0x800722A4u);     // (a unit): what one species does in its mission
 const u32 SETUP = ra(0x8004B394u);                    // how the match was set up (setup)
 
 constexpr u32 BOSS_MISSION_MAP = 4;
@@ -20,7 +21,7 @@ void cry(CPU* c, u32 one) {
     if (species == unit_type::BOSS) cries.chance = 0;
     if (species == unit_type::BOSS && setup::map(SETUP) == BOSS_MISSION_MAP) cries = {500, 6500};
     if ((random_number() & 0xFFF) >= cries.chance) return;
-    call_own(c, one, own_routine::SAY, ANIMAL_CRY, cries.loudness);
+    type_of_unit(one).say(c, one, ANIMAL_CRY, cries.loudness);
 }
 
 // In how many steps of the battle, one less than a power of 2, one that is hurt flickers once
@@ -52,14 +53,14 @@ void flicker(CPU* c, u32 one) {
 }
 
 void meet_boss(CPU* c, u32 one) {
-    if (!unit::vehicle(one)) call_game(c, ROUTINE_LAST_MEETING, one);
+    if (!unit::vehicle(one)) battle::last_meeting(c, one);
 }
 
 // Without a weapon it is always ready to strike; with one, once that could shoot again
 void get_ready(CPU* c, u32 one) {
     const u32 its_weapon = unit::in_hand(one);
     if (!its_weapon) set_flag(unit::state_flags, one, unit::AIM_ARRIVED | unit::AIM_POSSIBLE);
-    else if (!call_game(c, ROUTINE_WEAPON_READY, its_weapon)) return;
+    else if (!weapons::may_fire(c, its_weapon)) return;
     unit::state.set(one, unit::state(one) & ~unit::PRESS_USED);
 }
 
@@ -70,7 +71,7 @@ void step_on_two_legs(CPU* c, u32 one) {
     if (type_number(one) == MEETS_BOSS) meet_boss(c, one);
     if (type_number(one) == FLICKERS) flicker(c, one);
     get_ready(c, one);
-    call_game(c, ROUTINE_ROUND, one);
+    unit_round(c, one);
     meet_things_on_two_legs(c, one);
 }
 

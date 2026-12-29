@@ -44,6 +44,7 @@
 #include "game/recompiled/region.h"
 #include "game/console/psx.h"
 #include "game/platform/platform_common.h"
+#include "game/battle/map/ground_load.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/battle/memory/team_table.h"
 #include "shared/team_colours.h"
@@ -640,10 +641,6 @@ bool variant_ground() {
 }
 } // namespace
 
-// the level loader's own steps, run again on the new grids
-const u32 ENG_HEIGHT_BOUNDS = ra(0x800A7FBCu);   // the heights' bounds: a0, a1 = the 8 x 8 blocks' lowest and highest, a2 = the heights
-const u32 ENG_CELL_LIGHT = ra(0x800A74C0u);      // the light of the cells, from the heights and the tiles
-
 // ENG 800A5A88, loading a level: after the zone map (800A65BC). The heights, their bounds, the tiles, the animated cells
 // and the light (800A5AC8) are in already: change the grids, then work out the bounds and the light again.
 void six_more_land(CPU* c) {
@@ -651,8 +648,8 @@ void six_more_land(CPU* c) {
     if (more) ground_tiles();
     const bool var = variant_ground();   // after more land: the variant was laid out on the map with it
     if (!more && !var) return;
-    call_game(c, ENG_HEIGHT_BOUNDS, mem_read32(ra(0x800BB3ECu)), mem_read32(ra(0x800BB3E8u)), mem_read32(HEIGHTS));
-    call_game(c, ENG_CELL_LIGHT);
+    terrain::measure_all_blocks(mem_read32(ra(0x800BB3ECu)), mem_read32(ra(0x800BB3E8u)), mem_read32(HEIGHTS));
+    terrain::direct_squares();
 }
 
 // ENG 800A5BC0, the level's objects: their count has been stored; the names of the models (32 bytes each) and the

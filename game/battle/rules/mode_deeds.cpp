@@ -63,7 +63,7 @@ void come_out_of_vehicle(CPU* c, u32 one) {
     while (unit_type::number(unit::type(bringer)) != WHO_BRINGS_THEM) bringer = next_of(placed, bringer);
     const u32 its_vehicle = unit::vehicle(bringer);
     if (!its_vehicle) {
-        call_own(c, one, own_routine::END, FREE_ITS_PLACE);
+        type_of_thing(one).end(c, one, true);
         return;
     }
     const u32 place = one + unit::POSITION, box = its_vehicle + vehicle::BODY;
@@ -220,7 +220,7 @@ void take_unit_away(CPU* c, u32 one) {
     puffs_at(c, one + unit::POSITION);
     if (thing::link(one) != thing::NOT_LINKED) {
         say(c, one, SOUND_GOES);
-        call_own(c, one, own_routine::END, FREE_ITS_PLACE);
+        type_of_thing(one).end(c, one, true);
     }
 }
 

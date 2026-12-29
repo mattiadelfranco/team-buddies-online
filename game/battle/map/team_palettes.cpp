@@ -82,6 +82,18 @@ u32 take_rows(CPU* c, u32 count) {
     return (FIRST_ROW + number % ROWS) * NEXT_PALETTE + FIRST_COLUMN + number / ROWS;
 }
 
+inline u32 number_in(u32 made, u32 of_port) { return first_of_port(made) + of_port * NEXT_PALETTE; }
+
+// In the video memory too, for what the renderer still takes from there
+void make_rows(u32 made) {
+    for (u32 i = 0; i < OF_PORT; i++) {
+        const Palette palette = in_port_colour(first_of_disc(made), team_colours::of(team_colours::FIRST_OF_PORT + (int)i));
+        const u32 number = number_in(made, i);
+        thing_pictures::add_row(number, palette);
+        gpu_vram_write((int)(number % NEXT_PALETTE * IN_PALETTE), (int)(number / NEXT_PALETTE), IN_PALETTE, 1, palette.data());
+    }
+}
+
 void make_for_model(CPU* c, u32 a_model) {
     if (!a_model) return;
     const u32 its_mesh = model::mesh(a_model);
@@ -101,17 +113,15 @@ void forget_all() { mem_write32(MADE, 0); }
 
 void make_for(CPU* c, u32 first) {
     if (!first || made_for(first) || made_count() == MOST_MADE) return;
-    const u32 ours = take_rows(c, OF_PORT);
-    for (u32 i = 0; i < OF_PORT; i++) {
-        const Palette palette = in_port_colour(first, team_colours::of(team_colours::FIRST_OF_PORT + (int)i));
-        const u32 number = ours + i * NEXT_PALETTE;
-        thing_pictures::add_row(number, palette);
-        gpu_vram_write((int)(number % NEXT_PALETTE * IN_PALETTE), (int)(number / NEXT_PALETTE), IN_PALETTE, 1, palette.data());
-    }
     const u32 made = made_at(made_count());
     mem_write16(made, (u16)first);
-    mem_write16(made + 2, (u16)ours);
+    mem_write16(made + 2, (u16)take_rows(c, OF_PORT));
     mem_write32(MADE, made_count() + 1);
+    make_rows(made);
+}
+
+void make_again() {
+    for (u32 place = 0; place < made_count(); place++) make_rows(made_at(place));
 }
 
 void make_for_scenery(CPU* c) {
@@ -125,7 +135,7 @@ void make_for_scenery(CPU* c) {
 
 u32 in_colour(u32 first, u32 colour) {
     if (!team_colours::is_of_port((int)colour)) return first + colour * NEXT_PALETTE;
-    if (const u32 made = made_for(first)) return first_of_port(made) + (colour - team_colours::FIRST_OF_PORT) * NEXT_PALETTE;
+    if (const u32 made = made_for(first)) return number_in(made, colour - team_colours::FIRST_OF_PORT);
     return first + (u32)team_colours::of((int)colour).alike * NEXT_PALETTE;
 }
 

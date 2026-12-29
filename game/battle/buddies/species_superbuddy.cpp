@@ -2,18 +2,19 @@
 // of jumping and holds what it carries in one hand.
 #include "species.h"
 #include "game/battle/camera/view_camera.h"
+#include "game/battle/effects/effects.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/teams/teams.h"
 
 namespace species {
 namespace {
 
-// ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_UNIT_IN_VIEW = ra(0x80079E54u);     // (a team) -> its unit that a view follows, 0 none
 
 constexpr u32 TRAIL = 0;                              // an effect
 constexpr s32 FLIES_UP_TO = 768;                      // over the ground, as it arrives
 
-s32 height_over_ground(CPU* c, u32 one) { return (s32)call_game(c, ROUTINE_GROUND_HEIGHT, unit::x.at(one)) - unit::y(one); }
+s32 ground_under(u32 one) { return view_ours::height_under(shots::vector_at(unit::x.at(one))); }
+s32 height_over_ground(u32 one) { return ground_under(one) - unit::y(one); }
 
 // ---------------------------------------------------------------- its way into the battle
 // The view of its team shows it from the ground on, until its player does something: then that goes back to whom they steer
@@ -22,7 +23,7 @@ void show_arrival(CPU* c, u32 superbuddy, u32 followed) {
     constexpr u16 COUNTS = 0xDFFF;                    // all the buttons but one of unit::ACT_BUTTONS
     const u32 its_view = unit::view(followed);
     if (!(unit::state_flags(superbuddy) & unit::HELPLESS)) {
-        unit::y.set(superbuddy, (s16)call_game(c, ROUTINE_GROUND_HEIGHT, unit::x.at(superbuddy)));
+        unit::y.set(superbuddy, (s16)ground_under(superbuddy));
         set_flag(unit::state_flags, superbuddy, unit::HELPLESS);
         view_ours::set_mode(view::camera(its_view), camera::LOOKS_AT_FACE);
         follow_in_view(c, its_view, superbuddy);
@@ -46,7 +47,7 @@ void rise(CPU* c, u32 superbuddy) {
     const u32 place = at_its_feet.address();
     shots::copy_place(place, its_body + body::POSITION);
     position::y.set(place, (s16)(position::y(place) + body::pillar_height(its_body) / 2));
-    call_game(c, ROUTINE_EFFECT_AT, TRAIL, place);
+    effects::show_at(c, TRAIL, place, 0);
 }
 
 void shout_once(CPU* c, u32 superbuddy) {
@@ -62,17 +63,17 @@ void shout_once(CPU* c, u32 superbuddy) {
 // High enough it lets itself fall.
 // When its team has no unit in view the game does not say that it has arrived; it is in the battle all the same
 bool superbuddy_arrive(CPU* c, u32 superbuddy) {
-    if (height_over_ground(c, superbuddy) > FLIES_UP_TO) {
+    if (height_over_ground(superbuddy) > FLIES_UP_TO) {
         clear_flag(unit::body_flags, superbuddy, unit::SPUN);
         bodies::end_launch(c, superbuddy);
         clear_flag(unit::state_flags, superbuddy, unit::JUST_BORN | unit::HELPLESS);
         set_flag(unit::body_flags, superbuddy, unit::JUMPED);
-        const u32 followed = call_game(c, ROUTINE_UNIT_IN_VIEW, unit::team(superbuddy));
+        const u32 followed = teams::member_in_view(unit::team(superbuddy));
         if (!followed) return false;
         view_goes_back_from(c, superbuddy, followed);
         return true;
     }
-    if (const u32 followed = call_game(c, ROUTINE_UNIT_IN_VIEW, unit::team(superbuddy))) show_arrival(c, superbuddy, followed);
+    if (const u32 followed = teams::member_in_view(unit::team(superbuddy))) show_arrival(c, superbuddy, followed);
     rise(c, superbuddy);
     shout_once(c, superbuddy);
     return false;
@@ -84,7 +85,7 @@ void superbuddy_step(CPU* c, u32 superbuddy) {
     const bool flies = !unit::vehicle(superbuddy) && !(unit::effect_flags(superbuddy) & unit::TELEPORTS) &&
                        !(unit::state_flags(superbuddy) & unit::JUST_BORN);
     if (flies && unit::speed_y(superbuddy) > FALLS_AT_MOST) unit::speed_y.set(superbuddy, FALLS_AT_MOST);
-    call_game(c, ROUTINE_TURN, superbuddy);
+    unit_turn(c, superbuddy);
 }
 
 // Each push is as strong as a jump at the ground and less and less up to the height a jump reaches; higher than that it only
@@ -93,7 +94,7 @@ u32 superbuddy_hop(CPU* c, u32 superbuddy) {
     constexpr s32 STEPS_TOGETHER = 10, WHOLE = 128, SLOW_FALL = 63, PUSHED_UP = 632;
     constexpr u32 FLIES = 1;                          // no move of its own
     const s32 jump = unit_type::jump(unit::type(superbuddy)), jump_squared = jump * jump;
-    const s32 room_above = jump_squared / 2 - height_over_ground(c, superbuddy) * STEPS_TOGETHER;
+    const s32 room_above = jump_squared / 2 - height_over_ground(superbuddy) * STEPS_TOGETHER;
     const s32 share = jump_squared ? room_above * WHOLE / jump_squared : 0;
     const s32 speed = unit::speed_y(superbuddy);
     if (share > 0) unit::speed_y.set(superbuddy, (s16)(speed + share * jump));
@@ -105,7 +106,7 @@ u32 superbuddy_hop(CPU* c, u32 superbuddy) {
     u32 move = 0;
     if (unit::speed_x(superbuddy) || unit::speed_z(superbuddy)) move = FLIES;
     // the game means its height here, and takes how far it is from the middle of the map
-    else if (unit::x(superbuddy) >= (s32)call_game(c, ROUTINE_GROUND_HEIGHT, unit::x.at(superbuddy))) move = activity::JUMP;
+    else if (unit::x(superbuddy) >= ground_under(superbuddy)) move = activity::JUMP;
     say(c, superbuddy, EFFORT);
     return move;
 }
@@ -120,7 +121,7 @@ void die_with_weapon(CPU* c, u32 one) {
         end_for_good(c, its_weapon);
         unit::in_hand.set(one, 0);
     }
-    call_game(c, ROUTINE_DIE, one);
+    unit_die(c, one);
 }
 
 // ---------------------------------------------------------------- still called by their addresses

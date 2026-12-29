@@ -64,7 +64,7 @@ void show_ammunition_sign(CPU* c, u32 place) {
 void take_ammunition(CPU* c, u32 robbed, u32 thief) {
     const u32 taken = std::min<u32>(unit::ammo(robbed), MOST_AMMUNITION);
     bodies::add_ammunition(thief, taken);
-    call_own(c, robbed, own_routine::SPEND_AMMUNITION, taken);
+    type_of_unit(robbed).use_ammunition(robbed, taken);
     show_ammunition_sign(c, unit::x.at(robbed));
     say(c, thief, AMMUNITION_VOICE);
 }

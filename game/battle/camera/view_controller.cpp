@@ -49,7 +49,7 @@ Vector stick_of(u32 pad) {
 }
 
 bool is_scared(CPU* c, u32 followed) {
-    return call_own(c, followed, own_routine::SORT) == SORT_BUDDY && unit::scared_steps(followed) != 0;
+    return is_teams_buddy(c, followed) && unit::scared_steps(followed) != 0;
 }
 
 void read_stick(CPU* c, u32 view, u32 pad, u32 to) {

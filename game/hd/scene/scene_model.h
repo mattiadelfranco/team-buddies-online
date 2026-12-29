@@ -1,6 +1,7 @@
 // scene_model.h - what is drawn of a thing that has one of the disc's models: each part of the model, where it is and what
 // it looks like. All of it comes from the game's memory; nothing here writes, or asks the console's geometry unit.
 #pragma once
+#include "game/battle/pictures/thing_pictures.h"
 #include "scene_mesh.h"
 #include "scene_place.h"
 
@@ -8,8 +9,9 @@ namespace scene {
 
 // ---------------------------------------------------------------- one part
 struct Look {
-    u16 picture_page, picture_palette;         // where in the video memory its picture and the palette of that are
-    u8 picture_x, picture_y;                   // where in its page the picture begins
+    thing_pictures::Number picture;            // NONE: it has none, and its faces are all of the plain colour
+    u32 picture_colours;                       // the number of the row of colours that is seen in
+    int picture_moved;                         // so many dots further to the right in it than the faces say
     u32 plain_colour;                          // of the faces without a picture: red, green and blue, 8 bits each, red lowest
     bool is_see_through;
 };

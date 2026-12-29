@@ -327,7 +327,21 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 143: the rules of a battle call the other parts, the teams and the effects directly, which leaves other bytes under the stack
 // 144: the units' routines take their room on the stack in one way and call one another directly, which leaves other bytes under
 //     the stack pointer
-const u16 PROTO = 144; // 4: the frames of a load take no input (netplay_sync);
+// 145: the views no longer keep the console's panels, and the unit and the sensor they show count in the fingerprint; a battle no
+//     longer asks whether it is a mission of the story, and the files made from the disc are fewer (game data 6); the AI's goals, the
+//     shots, the weapons and the vehicles find what they do through types of ours; the two pictures of a battle are laid out by the
+//     port, and the loading is 3 or 4 vblanks shorter
+// 146: the game's own pause and what it kept in the memory are gone
+// 147: every part of a model has the number of its picture in the memory
+// 148: how the ground takes a unit and what a question mark can be come from a file made from the disc (game data 7); the teams
+//     call the units' routines directly (team_start.cpp, team_views.cpp)
+// 149: the last two records of a level's script are read by our functions
+// 150: units and animals of our own types leave other values below the stack, and a level's impossible units are not placed
+//     a packed turret that two piles give has another number in its crate's flags
+// 151: a sound past the end of a full list of loaded sounds is not played: it took a place of the list
+//     a battle's load no longer notes where the console's pictures are (battle_load.cpp)
+//     on a level whose third recipe gives no Buddy the teams begin with plain Buddies
+const u16 PROTO = 151; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
