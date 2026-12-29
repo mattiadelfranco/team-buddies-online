@@ -33,18 +33,9 @@ struct CPU {
 
 REC_API extern CPU g_cpu;
 
-// ------------------------------------------------------------------ timing
-// g_cycles counts executed guest instructions; the scheduler converts to CPU cycles.
-REC_API extern u64 g_cycles;
-REC_API extern u64 g_next_event;
-REC_API void rt_events(CPU* c);
-
-#define CYCLES(n) (g_cycles += (n))
-#define SAFEPOINT() do { if (g_cycles >= g_next_event) rt_events(c); } while (0)
-
 // ------------------------------------------------------------------ memory
 // Main RAM: 16 MB, eight times the PlayStation's 2 MB, for custom levels (maps/*.tbmap) bigger than the game's own.
-// What is above the game's 2 MB goes to the storage of a battle (battle_program.cpp). 16 MB is the most the console's DMA can reach: its addresses, and the GPU's linked lists, are 24 bits.
+// What is above the game's 2 MB goes to the storage of a battle (battle_program.cpp). 16 MB is the most a list of drawing commands can reach: its addresses are 24 bits.
 constexpr u32 RAM_BYTES = 0x01000000, RAM_MASK = RAM_BYTES - 1;
 // The top 2 MB are the port's: the game's stack begins below them (battle_program.cpp), so neither it nor the storage reaches them.
 constexpr u32 PORT_RAM = 0x80000000u + RAM_BYTES - 0x200000;
@@ -299,7 +290,7 @@ int rt_language();   // the one the game runs in: 0 English, 1 Italian, 2 Spanis
 // ------------------------------------------------------------------ control flow
 REC_API void rt_call(CPU* c, u32 addr);                 // indirect / cross-overlay call
 REC_API void rt_jump(CPU* c, u32 target, u32 ra_entry); // indirect jump that left the function
-REC_API void rt_bios(CPU* c, u32 vector);               // A0/B0/C0 kernel call (function number in t1)
+REC_API void rt_bios(CPU* c, u32 vector);               // a call into the console's own part of the memory
 REC_API void rt_syscall(CPU* c, u32 pc);
 REC_API void rt_break(CPU* c, u32 pc);
 REC_API void rt_invalid(CPU* c, u32 pc);

@@ -75,8 +75,8 @@ void write_next_battle(const BattleSetup& battle, int players, const std::vector
     battle_pick(players + battle.cpus, battle.buddies, battle.more != 0);
 }
 
-void battle::wait_for_next(CPU* c) {
+void battle::wait_for_next() {
     platform_restart_shown();
-    if (netplay_active()) session_battle_start(c);
-    else offline_battle_start(c);
+    if (netplay_active()) session_battle_start();
+    else offline_battle_start();
 }

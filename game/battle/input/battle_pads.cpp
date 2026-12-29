@@ -8,6 +8,9 @@
 #include "game/battle/teams/teams.h"
 #include "shared/settings.h"
 
+// The launcher's Offline Battle takes up to four players whatever the setting
+bool pads_multitap() { return g_settings.multitap || launcher_solo() || (g_quick.on && g_quick.players > 2); }
+
 namespace {
 
 constexpr u8 STICK_LEAST = 0, STICK_AT_REST = 0x80, STICK_MOST = 0xFF;

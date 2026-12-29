@@ -24,6 +24,7 @@
 #include "game/battle/physics/physics.h"
 #include "game/battle/pictures/thing_pictures.h"
 #include "game/battle/rules/rules.h"
+#include "next_frame.h"
 #include "pictures.h"
 #include "game/battle/weapons/weapon_routines.h"
 #include "game/data/disc_files.h"
@@ -45,19 +46,13 @@ namespace {
 const u32 MENUS_BAR_IS_SHOWN = ra(0x80043C60u);      // drawn over every picture by the game
 constexpr u32 BATTLE_PICTURE_BYTES = 0x238C0;
 
-void wait_for_screen(CPU* c) {
-    pictures::wait_for_picture_memory(c);
-    pictures::wait_for_vblank(c);
-}
-
 // What the menus showed is over, and there is room for the battle's pictures
-void leave_the_menus(CPU* c) {
+void leave_the_menus() {
     mem_write32(MENUS_BAR_IS_SHOWN, 0);
     battle_storage::mark(battle_storage::BELOW);
     battle_storage::mark(battle_storage::ABOVE);
     pictures::make_room_for_commands(picture_bytes(BATTLE_PICTURE_BYTES));
-    wait_for_screen(c);
-    pictures::count_from_here();
+    next_frame();
 }
 
 // ---------------------------------------------------------------- what starts anew with every battle
@@ -249,9 +244,8 @@ void play_music(CPU* c) {
     music::play(song.file, song.number, music::AGAIN_AND_AGAIN);
 }
 
-void start_the_clock(CPU* c) {
-    wait_for_screen(c);
-    pictures::begin_rhythm();
+void start_the_clock() {
+    next_frame();
     mem_write32(MATCH_STATE, PLAYING);
     mem_write32(TURNS, 0);
     constexpr s16 NO_TIME_LIMIT = -1;
@@ -280,7 +274,7 @@ void battle::load(CPU* c) {
     if (g_six) six_humans();                         // a battle of more than four: how many play
     const InsideTheStep step(c, ra(0x800A4594u));
     const loading::Load load(setup::map(MATCH_SETUP));
-    leave_the_menus(c);
+    leave_the_menus();
     begin_counting();
     loading::go_on(20);
     read_pictures();
@@ -307,13 +301,13 @@ void battle::load(CPU* c) {
     read_models(c);
     battle_storage::back_to_mark(battle_storage::ABOVE);     // all that was taken there since the loading began
     count_teams();
-    pictures::set_screen(c);
+    pictures::set_screen();
     view_ours::clear_parts_of_screen();
     view_ours::set_cameras_back();
     view_ours::begin_first_view();
     bring_people(c);
     play_music(c);
-    start_the_clock(c);
+    start_the_clock();
     say_ready();
     motors_off();
     for (u32 i = 0; i < BASE_SOUND_COUNT; i++) mem_write32(BASE_SOUNDS + 4 * i, 0);
