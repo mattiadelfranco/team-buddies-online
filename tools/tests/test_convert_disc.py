@@ -66,7 +66,7 @@ TABLES = {                                          # of program_tables.cpp: fil
     "crates": [("pile_of_sides", 0x80118A84, "h", 43), ("sides_of_item", 0x80118ADC, "I", 19), ("sides_of_black", 0x80118B28, "I", 2),
                ("pile_of_black", 0x800B57F4, "B", 10)],
     "match": [("seconds_of_silence", 0x8004788C, "H", 1), ("phrases", 0x800478EC, "H", 7), ("beside_meeting", 0x80053470, "h", 3)],
-    "models": [("folders_with_dress", 0x800BD8C0, "H", 7)],
+    "models": [("folders_with_dress", 0x800BD8C0, "H", 7), ("colour_of_flash", 0x800BCB74, "I", 5)],
     "vehicles": [("frames_of_move", 0x80119858, "H", 22), ("walker_parts", 0x80119884, "H", 11), ("boss_parts", 0x801198A0, "I", 11),
                  ("leg_points", 0x80119818, "h", 16), ("thrown_from", 0x800C7404, "h", 3), ("thrown_by", 0x800C740C, "h", 3),
                  ("middle_of_aeroplane", 0x800C6EC4, "h", 3), ("middle_of_walker", 0x800C717C, "h", 3), ("middle_of_boss", 0x800C73FC, "h", 3),
@@ -78,6 +78,7 @@ TABLES = {                                          # of program_tables.cpp: fil
     "buddies": [("middle_of_body", 0x80051DB4, "h", 3),
                ("feet_down", 0x8005196C, "H", 9),
                ("colour_of_debris", 0x800B28F0, "I", 62)],
+    "map": [("sides_of_parted_body", 0x80053E24, "H", 3), ("middle_of_hidden_crate", 0x80053E2C, "h", 3)],
 }
 
 

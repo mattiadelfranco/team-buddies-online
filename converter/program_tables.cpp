@@ -41,6 +41,7 @@ const std::vector<Subject> SUBJECTS = {
     }},
     {"models", {
         {"folders_with_dress", 0x800BD8C0, U16, 7},
+        {"colour_of_flash", 0x800BCB74, U32, 5},
     }},
     {"vehicles", {
         {"frames_of_move", 0x80119858, U16, 22},
@@ -67,6 +68,10 @@ const std::vector<Subject> SUBJECTS = {
         {"middle_of_body", 0x80051DB4, S16, 3},
         {"feet_down", 0x8005196C, U16, 9},
         {"colour_of_debris", 0x800B28F0, U32, 62},
+    }},
+    {"map", {
+        {"sides_of_parted_body", 0x80053E24, U16, 3},
+        {"middle_of_hidden_crate", 0x80053E2C, S16, 3},
     }},
 };
 

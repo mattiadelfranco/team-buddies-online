@@ -6,6 +6,7 @@
 #include "game/battle/crates/crates.h"
 #include "game/battle/items/toys.h"
 #include "game/battle/rules/rules.h"
+#include "game/data/map_numbers.h"
 #include "scenery.h"
 
 namespace scenery_ours {
@@ -17,7 +18,6 @@ constexpr u32 WHOLE = 0, RUIN = 1;               // the two shapes a model has, 
 constexpr std::string_view BASE = "BSE_", GOAL = "FOOTBALL_", SIGN = "BASE_FLAG", HANGAR = "HANGAR";
 constexpr std::string_view STATUE = "FROZEN_SCIENTIST", BEACON = "BEACON", CHARGER = "MECH_CHARGER", GENERATOR = "GENERATOR";
 
-const u32 SIDES_OF_BODY_OF_PARTS = ra(0x80053E24u);  // a position: they hardly matter, its parts have their own
 
 u32 name_of_model(u32 one) { return figure::model(thing::skeleton(one)) + model::NAME; }
 bool is_called(u32 one, std::string_view beginning) { return name_begins(name_of_model(one), beginning); }
@@ -40,8 +40,8 @@ void make_body_of_parts(u32 one) {
     constexpr s16 HIGHER = 128;
     const u32 its_body = one + thing::BODY, its_mesh = mesh_of(one);
     attach_body(one, body::BOX);
-    const Vector sides = shots::vector_at(SIDES_OF_BODY_OF_PARTS);
-    physics::set_box(its_body, (u32)sides.x, (u32)sides.y, (u32)sides.z);
+    const auto& sides = map_numbers().sides_of_parted_body;
+    physics::set_box(its_body, sides[0], sides[1], sides[2]);
     physics::turn_to(its_body, shots::vector_at(one + thing::ANGLES));
     for (u32 i = 0; i < (u16)mesh::part_count(its_mesh); i++) {
         const u32 part = mesh::parts(its_mesh) + i * mesh_part::SIZE;

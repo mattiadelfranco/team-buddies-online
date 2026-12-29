@@ -4,6 +4,7 @@
 #include "game/console/psx.h"
 #include "game/data/buddy_numbers.h"
 #include "game/data/crate_numbers.h"
+#include "game/data/map_numbers.h"
 #include "game/data/match_numbers.h"
 #include "game/data/mind_numbers.h"
 #include "game/data/model_numbers.h"
@@ -50,6 +51,7 @@ void numbers_test() {
     compare("phrases", match.phrases, ra(0x800478ECu));
     compare("beside_meeting", match.beside_meeting, ra(0x80053470u));
     compare("folders_with_dress", model_numbers().folders_with_dress, ra(0x800BD8C0u));
+    compare("colour_of_flash", model_numbers().colour_of_flash, ra(0x800BCB74u));
     const VehicleNumbers& vehicles = vehicle_numbers();
     compare("frames_of_move", vehicles.frames_of_move, ra(0x80119858u));
     compare("walker_parts", vehicles.walker_parts, ra(0x80119884u));
@@ -72,5 +74,8 @@ void numbers_test() {
     compare("middle_of_body", buddies.middle_of_body, ra(0x80051DB4u));
     compare("feet_down", buddies.feet_down, ra(0x8005196Cu));
     compare("colour_of_debris", buddies.colour_of_debris, ra(0x800B28F0u));
+    const MapNumbers& map = map_numbers();
+    compare("sides_of_parted_body", map.sides_of_parted_body, ra(0x80053E24u));
+    compare("middle_of_hidden_crate", map.middle_of_hidden_crate, ra(0x80053E2Cu));
     plog("numbers test: the files and the programs agree\n");
 }
