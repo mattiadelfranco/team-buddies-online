@@ -2,17 +2,14 @@
 // brings it into another team's goal gets points, and some seconds after its fuse has burnt down the next one comes. In the
 // game's memory it is one of the special crates; one of the missions has such crates too, from its script.
 #include "rules.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/crates/special_crates.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
 
 namespace {
 
-const u32 ROUTINE_TAKE_PLACE = ra(0x800EA940u);      // () -> the record of a special crate that was free
-const u32 ROUTINE_BEGIN_BALL = ra(0x800EA6ACu);      // (that record, 1: it is one of the list) -> it, high over the middle
-const u32 ROUTINE_STEP_BALL = ra(0x800EAEA8u);       // (it) -> 0: it is over
-const u32 ROUTINE_TELL_MINDS = ra(0x800EB754u);      // (it): the mind of every unit takes notice of it
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
 const u32 ROUTINE_EFFECT_AT = ra(0x80084868u);       // (which, -> a place, -> a box or 0)
 const u32 ROUTINE_ADD_POINTS = ra(0x80078B84u);      // (a team, points, 1: a rule of the level gives them)
 
@@ -36,7 +33,7 @@ u32 step_balls(CPU* c) {
     while (place != game_list::END) {
         ball = ball_at(place);
         place = game_list::next(BALL_LIST, place);   // before it leaves the list
-        if (call_game(c, ROUTINE_STEP_BALL, ball)) continue;
+        if (special_crates::step(c, ball)) continue;
         call_own(c, ball, own_routine::END, FREE_ITS_PLACE);
         if (!scripted()) set_wait(FIVE_SECONDS);
         ball = 0;
@@ -45,21 +42,21 @@ u32 step_balls(CPU* c) {
 }
 
 // Somewhere round the middle of the map, two squares over the ground
-void place_ball(CPU* c, u32 ball) {
+void place_ball(u32 ball) {
     constexpr u32 NEAREST = 1024;                    // * 3 / 8: from 384 to 1919 away
     constexpr s16 HEIGHT = 1024;
-    const u32 place = ball + crate::POSITION;
     const Flat direction = direction_at(maths::random_number());
     const s32 distance = (s32)(((maths::random_number() & ANGLE_MASK) + NEAREST) * 3 / 8);
     crate::x.set(ball, (s16)(crate::x(ball) + (product(direction.x, distance) >> 12)));
     crate::z.set(ball, (s16)(crate::z(ball) + (product(direction.z, distance) >> 12)));
-    crate::y.set(ball, (s16)(call_game(c, ROUTINE_GROUND_HEIGHT, place) - HEIGHT));
+    crate::y.set(ball, (s16)(view_ours::height_under(shots::vector_at(ball + crate::POSITION)) - HEIGHT));
 }
 
 u32 new_ball(CPU* c) {
     constexpr u32 RED_CRATE_OPENS = 13, BLUE_CRATE_OPENS = 14;   // two of the ready-made effects
-    const u32 ball = call_game(c, ROUTINE_BEGIN_BALL, call_game(c, ROUTINE_TAKE_PLACE), 1);
-    place_ball(c, ball);
+    const u32 ball = special_crates::take_place(c);
+    special_crates::begin(c, ball, true);
+    place_ball(ball);
     for (const u32 effect : {RED_CRATE_OPENS, BLUE_CRATE_OPENS}) {
         call_game(c, ROUTINE_EFFECT_AT, effect, ball + crate::POSITION);
     }
@@ -97,7 +94,7 @@ void step_ball(CPU* c) {
     if (wait() == 0) ball = new_ball(c);
     set_wait(-1);
     fill_teams(c);
-    if (ball) call_game(c, ROUTINE_TELL_MINDS, ball);
+    if (ball) special_crates::tell_minds(c, ball);
 }
 
 // It counts for the team that brought it, when the goal is not its own

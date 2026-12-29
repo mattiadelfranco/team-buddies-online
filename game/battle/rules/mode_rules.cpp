@@ -10,6 +10,7 @@
 // and objects that come or go, the points on the screen, the end screen. Only whole numbers, only the game's RAM and
 // once per step of the rules: every player's game works out the same.
 #include "rules.h"
+#include "game/battle/map/ground.h"
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/own_routines.h"
 #include "game/console/psx.h"
@@ -48,7 +49,6 @@ const u32 TYPE_NEVER_COUNTED = 0x22, TYPE_THAT_STOPS = 0x35;     // two types of
 
 // the game's own routines called from here
 const u32 ADD_POINTS = ra(0x80078B84u);            // team, points, 1: shown on the screen
-const u32 START_ANIMATION = ra(0x800969E8u);
 const u32 NO_HUMAN_TEAM_LEFT = ra(0x800F2280u);
 const u32 END_MATCH = ra(0x800F0BA4u);             // (the ending)
 
@@ -541,10 +541,10 @@ void do_main_effect(CPU* c, u32 some_rule) {
 }
 
 // GAME 800EF3F8
-void start_animations(CPU* c, u32 some_rule) {
+void start_animations(u32 some_rule) {
     if (rule::state(some_rule) != rule::DONE) return;
     each_part(A_RULE, some_rule, [&](u32 part) {
-        for (u32 i = 0; i < rule::animation_count(part); i++) call_game(c, START_ANIMATION, rule::animations(part, i));
+        for (u32 i = 0; i < rule::animation_count(part); i++) terrain::start_animation(rule::animations(part, i));
         return true;
     });
 }
@@ -586,7 +586,7 @@ void run_whole_rule(CPU* c, u32 some_rule) {
             return true;
         });
     with_parts(some_rule, [c](u32 part) { rules::drop_black_crates(c, part); });
-    start_animations(c, some_rule);
+    start_animations(some_rule);
     set_strengths(some_rule);
     if (!is_done(some_rule)) return;
     give_points(c, some_rule);
