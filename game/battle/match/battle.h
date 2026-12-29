@@ -8,7 +8,7 @@
 
 namespace battle {
 
-void wait_for_next(CPU* c);          // the next battle is asked for, by the launcher or by the session, and set up
+void wait_for_next();                // the next battle is asked for, by the launcher or by the session, and set up
 void play(CPU* c);                   // it is loaded and played until it is left
 
 // ---- loading

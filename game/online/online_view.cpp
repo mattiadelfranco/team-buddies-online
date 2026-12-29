@@ -156,7 +156,6 @@ void view_match_step() {
     battle_replay_test_step();
     bench_step();
     pad_tape_step();
-    sched_battle_step();
     routine_test_step();
     calculations_test_step();
     if (step_log()) log_step();

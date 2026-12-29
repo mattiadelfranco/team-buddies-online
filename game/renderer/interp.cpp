@@ -16,7 +16,7 @@
 
 bool g_interp_on = false;
 u32 g_gpu_packet = 0;
-extern u64 g_dbg_frames; // sched.cpp
+extern u64 g_dbg_frames; // next_frame.cpp
 
 namespace {
 enum Kind : u8 { K_POLY, K_RECT, K_LINE, K_FILL, K_BUDDY }; // K_BUDDY: w, h = the drawing offset, color = which of the frame's

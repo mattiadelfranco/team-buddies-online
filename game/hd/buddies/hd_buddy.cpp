@@ -23,7 +23,7 @@
 #include <map>
 #include <unordered_map>
 
-extern u64 g_dbg_frames; // sched.cpp: vblanks
+extern u64 g_dbg_frames; // next_frame.cpp: vblanks
 
 namespace {
 #include "hd_buddy_shapes.inc"
