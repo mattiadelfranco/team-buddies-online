@@ -16,7 +16,7 @@ constexpr char FOLDER[] = "game_data";
 constexpr char LIST[] = "files.txt";
 
 // Goes up with every change to what the converter writes: the data made by another version is made again
-constexpr int VERSION = 2;
+constexpr int VERSION = 3;
 
 inline std::string first_line_of_list() { return "TBDATA " + std::to_string(VERSION) + "\n"; }
 
@@ -42,5 +42,8 @@ inline std::string song_name(const std::string& file, uint32_t number) {
     std::snprintf(name, sizeof name, "/%02u.wav", (unsigned)number);
     return "music/" + file + name;
 }
+
+// Numbers that the disc has inside the game's programs, those of a subject: text, a line for each table, its name and its numbers
+inline std::string numbers_name(const std::string& subject) { return "numbers/" + subject + ".txt"; }
 
 } // namespace game_data

@@ -59,6 +59,24 @@ SUNG = [name + language for name in ("MPW", "SPL", "SPW") for language in ("", "
 MUSIC = {"TEAMBUDG.XA": songs(range(2), 1), "TEAMBUDM.XA": songs(range(3), 4), **{name + ".XA": songs((0, 30, 31), 4) for name in SUNG}}
 
 
+MAIN_AT, PROGRAMS = 0x80010000, {"SYS.BIN": (0x80038F80, 0x100), "MNU.BIN": (0x80051800, 0x100), "ENG.BIN": (0x80051800, 0x6EC00), "GAME.BIN": (0x800C4200, 0x57000)}
+NUMBERS = {0x8010E664: struct.pack("<4H", 1, 2, 3, 65535), 0x800BC054: struct.pack("<32b", -1, *range(31)), 0x8010E69C: struct.pack("<8H", *range(8))}
+NUMBERS_FILES = {"minds": "senses_of_time 1 2 3 65535\nitem_after -1 %s\nsounds_to_say 0 1 2 3 4 5 6 7\n" % " ".join(map(str, range(31)))}
+
+
+def programs():
+    """The game's programs, with NUMBERS in the ones of a battle, and their list."""
+    files, rows = {"SCES_029.86": bytes(24) + struct.pack("<I", MAIN_AT) + bytes(2020) + bytes(0x40000)}, b""
+    for name, (at, size) in PROGRAMS.items():
+        body = bytearray(b"\xaa" * size)
+        for address, data in NUMBERS.items():
+            if name != "MNU.BIN" and at <= address < at + size:
+                body[address - at:address - at + len(data)] = data
+        files[name] = bytes(body) + b"not loaded"
+        rows += struct.pack("<16s4x4x4x4xII8x", b"\\" + name.encode() + b";1", at, size)
+    return {**files, "OVERLAY.DAT": rows.ljust(0x400, b"\0")}
+
+
 def wav(values, ears, rate, after=b""):
     head = b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, ears, rate, rate * ears * 2, ears * 2, 16) + b"data" + struct.pack("<I", len(values))
     return b"RIFF" + struct.pack("<I", len(head + values + after)) + head + values + after
@@ -128,8 +146,8 @@ class ConvertDisc(unittest.TestCase):
         self.said = done.stdout
         return done.returncode
 
-    def disc(self, boot="SCES_029.86", dat=None):
-        return image({"SYSTEM.CNF": b"BOOT = cdrom:\\" + boot.encode() + b";1\r\n", "BUDDIES.DAT": archive(ENTRIES) if dat is None else dat, **MUSIC})
+    def disc(self, boot="SCES_029.86", dat=None, **others):
+        return image({"SYSTEM.CNF": b"BOOT = cdrom:\\" + boot.encode() + b";1\r\n", "BUDDIES.DAT": archive(ENTRIES) if dat is None else dat, **MUSIC, **programs(), **others})
 
     def read(self, name):
         with open(os.path.join(self.data, name), "rb") as f:
@@ -140,7 +158,7 @@ class ConvertDisc(unittest.TestCase):
         for number, entry in enumerate(ENTRIES):
             self.assertEqual(self.read("entries/%04d.bin" % number), entry)
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 2")
+        self.assertEqual(lines[0], "TBDATA 3")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])
@@ -165,13 +183,23 @@ class ConvertDisc(unittest.TestCase):
         for name in SUNG:
             self.assertEqual(sorted(os.listdir(os.path.join(self.data, "music", name))), ["00.wav", "30.wav"])
 
+    def test_numbers_of_the_programs(self):
+        self.assertEqual(self.convert(self.disc()), 0, self.said)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.data, "numbers"))), sorted(name + ".txt" for name in NUMBERS_FILES))
+        for name, text in NUMBERS_FILES.items():
+            self.assertEqual(self.read("numbers/%s.txt" % name).decode(), text)
+
+    def test_a_program_that_is_cut_short(self):
+        self.assertEqual(self.convert(self.disc(**{"GAME.BIN": b"short"})), DISC_FAILED, self.said)
+        self.assertEqual(self.convert(self.disc(**{"OVERLAY.DAT": bytes(0x400)})), DISC_FAILED, self.said)
+
     def test_again_over_old_data_and_what_a_stopped_run_left(self):
         for old in (self.data, self.data + ".new"):
             os.makedirs(old)
             with open(os.path.join(old, "old.bin"), "w"):
                 pass
         self.assertEqual(self.convert(self.disc()), 0, self.said)
-        self.assertEqual(sorted(os.listdir(self.data)), ["entries", "files.txt", "music", "sounds"])
+        self.assertEqual(sorted(os.listdir(self.data)), ["entries", "files.txt", "music", "numbers", "sounds"])
         self.assertFalse(os.path.exists(self.data + ".new"))
 
     def test_a_disc_that_cannot_be_read_leaves_the_old_data(self):
