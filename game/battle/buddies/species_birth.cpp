@@ -1,11 +1,13 @@
 // species_birth.cpp - the rewrite, family OURS_SPECIES: how units of each species are made and unmade, and those of their
 // answers that never change.
+#include "game/battle/memory/lists.h"
 #include "species.h"
 
 namespace species {
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
+const u32 ROUTINE_BEGIN_BUDDY = ra(0x8005EFA8u);      // (a record, is it in the battle): unit_begin
 const u32 ROUTINE_MAKE_BARE = ra(0x80074AB0u);        // (a record): one the battle does not know of
 const u32 ROUTINE_BEGIN_BODY = ra(0x8007CBACu);       // (a body)
 const u32 ROUTINE_MAKE_MIND = ra(0x800CCA4Cu);        // (a mind): without orders
@@ -31,9 +33,8 @@ void become(u32 one, u32 table) { unit::routines.set(one, table); }
 void steered_by_computer(CPU* c, u32 one) { call_game(c, ROUTINE_SET_CONTROL, one, unit::BY_COMPUTER); }
 
 // ---------------------------------------------------------------- Buddies
-u32 begin_buddy(CPU* c, u32 table) {
-    const u32 buddy = c->r[4], in_battle = c->r[5];
-    call_game(c, ROUTINE_BEGIN_BUDDY, buddy, in_battle);
+u32 begin_buddy(CPU* c, u32 buddy, bool in_battle, u32 table) {
+    plain_buddy_begin(c, buddy, in_battle);
     become(buddy, table);
     return buddy;
 }
@@ -48,20 +49,18 @@ void end_picture(CPU* c, u32 one) {
     unit::skeleton.set(one, 0);
 }
 
-// Every end of a unit takes it and what to do beside: FREE_ITS_PLACE. As it ends the unit goes back through the tables it
-// had while it was made, for what its last routines ask of it
-void end_buddy(CPU* c, u32 table) {
-    const u32 buddy = c->r[4], how = c->r[5];
+// As it ends a unit goes back through the tables it had while it was made, for what its last routines ask of it.
+// free_memory, here and in the ends of animals: its place in memory can be another's
+void end_buddy(CPU* c, u32 buddy, bool free_memory, u32 table) {
     become(buddy, table);
     end_picture(c, buddy);
     call_game(c, ROUTINE_THING_LEAVES, buddy);
     call_game(c, ROUTINE_END_BUDDY, buddy);
-    if (how & shots::FREE_ITS_PLACE) call_game(c, ROUTINE_FREE_BUDDY, buddy);
+    if (free_memory) call_game(c, ROUTINE_FREE_BUDDY, buddy);
 }
 
 // ---------------------------------------------------------------- animals
-u32 make_bare(CPU* c, u32 table) {
-    const u32 one = c->r[4];
+u32 make_bare(CPU* c, u32 one, u32 table) {
     call_game(c, ROUTINE_MAKE_BARE, one);
     become(one, ROUTINES_OF_A_THING);
     call_game(c, ROUTINE_BEGIN_BODY, one + unit::BODY);
@@ -72,49 +71,12 @@ u32 make_bare(CPU* c, u32 table) {
 }
 
 // It stands and is awake at once: animals do not arrive as Buddies do
-u32 begin_animal(CPU* c, u32 table) {
-    const u32 one = c->r[4], in_battle = c->r[5];
+void begin_animal(CPU* c, u32 one, bool in_battle, u32 table) {
     begin_any_unit(c, one, in_battle);
     become(one, table);
     set_flag(unit::body_flags, one, unit::ON_FOOT);
     clear_flag(unit::state_flags, one, unit::HELPLESS | unit::JUST_BORN | unit::GONE | unit::STUNNED);
     set_flag(unit::state_flags, one, unit::AIM_ARRIVED | unit::AIM_POSSIBLE);
-    return one;
-}
-
-u32 begin_quadruped(CPU* c) {
-    const u32 one = begin_animal(c, QUADRUPED);
-    quadruped::deeds.set(one, quadruped::SNIFFS);
-    quadruped::fuse.set(one, 0);
-    quadruped::can_carry.set(one, 0);
-    steered_by_computer(c, one);
-    return one;
-}
-
-u32 begin_biped(CPU* c) {
-    const u32 one = begin_animal(c, BIPED);
-    unit::half_706.set(one, 0);
-    biped::flags.set(one, 0);
-    biped::action.set(one, 0);
-    biped::can_carry.set(one, 0);
-    steered_by_computer(c, one);
-    give_body(c, one);
-    return one;
-}
-
-// Its body is not moved up to where its middle is until its picture is measured (four_find_bones)
-u32 begin_kicker(CPU* c) {
-    const u32 one = begin_quadruped(c);
-    become(one, KICKER);
-    steered_by_computer(c, one);
-    give_body_size(one);
-    return one;
-}
-
-u32 begin_puncher(CPU* c) {
-    const u32 one = begin_biped(c);
-    become(one, PUNCHER);
-    return one;
 }
 
 // The rest of the end of any animal, whatever it was
@@ -124,102 +86,120 @@ void end_animal(CPU* c, u32 one, u32 table) {
     call_game(c, ROUTINE_END_UNIT, one);
 }
 
-void end_quadruped_with_picture(CPU* c) {
-    const u32 one = c->r[4], how = c->r[5];
+void end_quadruped_with_picture(CPU* c, u32 one, bool free_memory) {
     end_picture(c, one);
     end_animal(c, one, QUADRUPED);
-    if (how & shots::FREE_ITS_PLACE) call_game(c, ROUTINE_FREE_QUADRUPED, one);
+    if (free_memory) call_game(c, ROUTINE_FREE_QUADRUPED, one);
 }
 
-void end_biped_with_picture(CPU* c) {
-    const u32 one = c->r[4], how = c->r[5];
+void end_biped_with_picture(CPU* c, u32 one, bool free_memory) {
     end_picture(c, one);
     end_animal(c, one, BIPED);
-    if (how & shots::FREE_ITS_PLACE) call_game(c, ROUTINE_FREE_BIPED, one);
+    if (free_memory) call_game(c, ROUTINE_FREE_BIPED, one);
 }
 
 }  // namespace
 
-// ---------------------------------------------------------------- the Buddies' routines
-// Each takes a record and whether it is in the battle, and gives the record back as a new unit
-u32 commando_begin(CPU* c) { return begin_buddy(c, COMMANDO); }        // ENG 80065250
-u32 cyborg_begin(CPU* c) { return begin_buddy(c, CYBORG); }            // ENG 80065324
-u32 ninja_begin(CPU* c) { return begin_buddy(c, NINJA); }              // ENG 8006585C
-u32 sneak_begin(CPU* c) { return begin_buddy(c, SNEAK); }              // ENG 80066234
-u32 superbuddy_begin(CPU* c) { return begin_buddy(c, SUPERBUDDY); }    // ENG 80066464
+// ---------------------------------------------------------------- Buddies: the beginning, and the ghost's own end
+u32 plain_buddy_begin(CPU* c, u32 buddy, bool in_battle) { return call_game(c, ROUTINE_BEGIN_BUDDY, buddy, in_battle); }
+u32 commando_begin(CPU* c, u32 buddy, bool in_battle) { return begin_buddy(c, buddy, in_battle, COMMANDO); }
+u32 cyborg_begin(CPU* c, u32 buddy, bool in_battle) { return begin_buddy(c, buddy, in_battle, CYBORG); }
+u32 ninja_begin(CPU* c, u32 buddy, bool in_battle) { return begin_buddy(c, buddy, in_battle, NINJA); }
+u32 sneak_begin(CPU* c, u32 buddy, bool in_battle) { return begin_buddy(c, buddy, in_battle, SNEAK); }
+u32 superbuddy_begin(CPU* c, u32 buddy, bool in_battle) { return begin_buddy(c, buddy, in_battle, SUPERBUDDY); }
 
-// ENG 80065EEC
-u32 medic_begin(CPU* c) {
+u32 medic_begin(CPU* c, u32 medic, bool in_battle) {
     constexpr u16 UNKNOWN_24 = 24;
-    const u32 medic = begin_buddy(c, MEDIC);
+    begin_buddy(c, medic, in_battle, MEDIC);
     unit::half_706.set(medic, UNKNOWN_24);
     return medic;
 }
 
-// ENG 80066F90: everything goes through a ghost, nothing hurts it and it floats without legs
-u32 ghost_begin(CPU* c) {
-    const u32 ghost = begin_buddy(c, GHOST);
+// Everything goes through a ghost, nothing hurts it and it floats without legs
+u32 ghost_begin(CPU* c, u32 ghost, bool in_battle) {
+    begin_buddy(c, ghost, in_battle, GHOST);
     body::shape.set(ghost + unit::BODY, body::NONE);
     set_flag(unit::state_flags, ghost, unit::UNHARMED);
     clear_flag(unit::state_flags, ghost, unit::LEGS_SHOWN);
     return ghost;
 }
 
-// Each takes the unit and how it ends (end_buddy)
-void cyborg_end(CPU* c) { end_buddy(c, CYBORG); }                      // ENG 80065284
-void ninja_end(CPU* c) { end_buddy(c, NINJA); }                        // ENG 800657BC
-void medic_end(CPU* c) { end_buddy(c, MEDIC); }                        // ENG 80065E4C
-void sneak_end(CPU* c) { end_buddy(c, SNEAK); }                        // ENG 80066194
-void superbuddy_end(CPU* c) { end_buddy(c, SUPERBUDDY); }              // ENG 800663C4
-
-// ENG 80066F3C: its picture is left to the rest of a Buddy's end
-void ghost_end(CPU* c) {
-    const u32 ghost = c->r[4], how = c->r[5];
+// Its picture is left to the rest of a Buddy's end
+void ghost_end(CPU* c, u32 ghost, bool free_memory) {
     become(ghost, GHOST);
     call_game(c, ROUTINE_END_BUDDY, ghost);
-    if (how & shots::FREE_ITS_PLACE) call_game(c, ROUTINE_FREE_BUDDY, ghost);
+    if (free_memory) call_game(c, ROUTINE_FREE_BUDDY, ghost);
 }
 
-// ---------------------------------------------------------------- the animals' routines
-// Each of these two takes a place in memory and gives it back as a record of an animal, not in the battle yet
-u32 quadruped_make_bare(CPU* c) { return make_bare(c, QUADRUPED); }    // ENG 800673E8
-u32 biped_make_bare(CPU* c) { return make_bare(c, BIPED); }            // ENG 8006A6FC
+// ---------------------------------------------------------------- animals on four legs
+u32 quadruped_begin(CPU* c, u32 one, bool in_battle) {
+    begin_animal(c, one, in_battle, QUADRUPED);
+    quadruped::deeds.set(one, quadruped::SNIFFS);
+    quadruped::fuse.set(one, 0);
+    quadruped::can_carry.set(one, 0);
+    steered_by_computer(c, one);
+    return one;
+}
 
-// As the Buddies': the record and whether it is in the battle -> the record
-u32 quadruped_begin(CPU* c) { return begin_quadruped(c); }             // ENG 80067444
-u32 kicker_begin(CPU* c) { return begin_kicker(c); }                   // ENG 800689BC
-u32 biped_begin(CPU* c) { return begin_biped(c); }                     // ENG 8006A758
-u32 puncher_begin(CPU* c) { return begin_puncher(c); }                 // ENG 80069C24
+// Its body is not moved up to where its middle is until its picture is measured (four_find_bones)
+u32 kicker_begin(CPU* c, u32 one, bool in_battle) {
+    quadruped_begin(c, one, in_battle);
+    become(one, KICKER);
+    steered_by_computer(c, one);
+    give_body_size(one);
+    return one;
+}
 
-// ENG 800694B8: it carries crates on its back, and eats them there
-u32 pack_animal_begin(CPU* c) {
-    const u32 one = begin_kicker(c);
+// It carries crates on its back, and eats them there
+u32 pack_animal_begin(CPU* c, u32 one, bool in_battle) {
+    kicker_begin(c, one, in_battle);
     become(one, PACK_ANIMAL);
     quadruped::can_carry.set(one, 1);
     quadruped::deeds.set(one, quadruped::deeds(one) | quadruped::EATS_CRATES);
     return one;
 }
 
-// ENG 80069A00
-u32 careful_puncher_begin(CPU* c) {
-    const u32 one = begin_puncher(c);
+// The end of one that has no picture
+void quadruped_end(CPU* c, u32 one, bool free_memory) {
+    end_animal(c, one, QUADRUPED);
+    if (free_memory) call_game(c, ROUTINE_FREE_QUADRUPED, one);
+}
+
+// ---------------------------------------------------------------- and on two
+u32 biped_begin(CPU* c, u32 one, bool in_battle) {
+    begin_animal(c, one, in_battle, BIPED);
+    unit::half_706.set(one, 0);
+    biped::flags.set(one, 0);
+    biped::action.set(one, 0);
+    biped::can_carry.set(one, 0);
+    steered_by_computer(c, one);
+    give_body(c, one);
+    return one;
+}
+
+u32 puncher_begin(CPU* c, u32 one, bool in_battle) {
+    biped_begin(c, one, in_battle);
+    become(one, PUNCHER);
+    return one;
+}
+
+u32 careful_puncher_begin(CPU* c, u32 one, bool in_battle) {
+    puncher_begin(c, one, in_battle);
     become(one, CAREFUL_PUNCHER);
     give_body(c, one);
     return one;
 }
 
-// ENG 80069D84
-u32 house_animal_begin(CPU* c) {
-    const u32 one = begin_biped(c);
+u32 house_animal_begin(CPU* c, u32 one, bool in_battle) {
+    biped_begin(c, one, in_battle);
     become(one, HOUSE_ANIMAL);
     biped::can_carry.set(one, 1);
     return one;
 }
 
-// ENG 8006BFE8
-u32 fighter_begin(CPU* c) {
+u32 fighter_begin(CPU* c, u32 one, bool in_battle) {
     constexpr s16 NONE = -1;
-    const u32 one = begin_biped(c);
+    biped_begin(c, one, in_battle);
     become(one, FIGHTER);
     steered_by_computer(c, one);
     biped::action.set(one, 0);
@@ -234,31 +214,54 @@ u32 fighter_begin(CPU* c) {
     return one;
 }
 
-// Each takes the animal and how it ends
-// ENG 80067708: the end of one that has no picture
-void quadruped_end(CPU* c) {
-    const u32 one = c->r[4], how = c->r[5];
-    end_animal(c, one, QUADRUPED);
-    if (how & shots::FREE_ITS_PLACE) call_game(c, ROUTINE_FREE_QUADRUPED, one);
-}
-void kicker_end(CPU* c) { end_quadruped_with_picture(c); }             // ENG 80068924
-void pack_animal_end(CPU* c) { end_quadruped_with_picture(c); }        // ENG 80069420
-void biped_end(CPU* c) { end_biped_with_picture(c); }                  // ENG 8006AA74
-void puncher_end(CPU* c) { end_biped_with_picture(c); }                // ENG 80069B8C
-void house_animal_end(CPU* c) { end_biped_with_picture(c); }           // ENG 80069DC0
-void fighter_end(CPU* c) { end_biped_with_picture(c); }                // ENG 8006C068
-
-// ENG 80069960
-void careful_puncher_end(CPU* c) {
+void careful_puncher_end(CPU* c, u32 one, bool free_memory) {
     constexpr u16 UNKNOWN_20 = 20;
-    unit::half_706.set(c->r[4], UNKNOWN_20);
-    end_biped_with_picture(c);
+    unit::half_706.set(one, UNKNOWN_20);
+    end_biped_with_picture(c, one, free_memory);
 }
 
-// ENG 80067774 and 8006AB1C: an animal leaves the ground's square, and no one points at it any more
-void animal_leaves(CPU* c) { call_game(c, ROUTINE_THING_LEAVES, c->r[4]); }
+// ---------------------------------------------------------------- still called by their addresses
+// The beginning of each species: a record, whether it is in the battle -> the record
+u32 commando_begin(CPU* c) { return commando_begin(c, c->r[4], c->r[5] != 0); }                 // ENG 80065250
+u32 cyborg_begin(CPU* c) { return cyborg_begin(c, c->r[4], c->r[5] != 0); }                     // ENG 80065324
+u32 ninja_begin(CPU* c) { return ninja_begin(c, c->r[4], c->r[5] != 0); }                       // ENG 8006585C
+u32 medic_begin(CPU* c) { return medic_begin(c, c->r[4], c->r[5] != 0); }                       // ENG 80065EEC
+u32 sneak_begin(CPU* c) { return sneak_begin(c, c->r[4], c->r[5] != 0); }                       // ENG 80066234
+u32 superbuddy_begin(CPU* c) { return superbuddy_begin(c, c->r[4], c->r[5] != 0); }             // ENG 80066464
+u32 ghost_begin(CPU* c) { return ghost_begin(c, c->r[4], c->r[5] != 0); }                       // ENG 80066F90
+u32 quadruped_begin(CPU* c) { return quadruped_begin(c, c->r[4], c->r[5] != 0); }               // ENG 80067444
+u32 kicker_begin(CPU* c) { return kicker_begin(c, c->r[4], c->r[5] != 0); }                     // ENG 800689BC
+u32 pack_animal_begin(CPU* c) { return pack_animal_begin(c, c->r[4], c->r[5] != 0); }           // ENG 800694B8
+u32 careful_puncher_begin(CPU* c) { return careful_puncher_begin(c, c->r[4], c->r[5] != 0); }   // ENG 80069A00
+u32 puncher_begin(CPU* c) { return puncher_begin(c, c->r[4], c->r[5] != 0); }                   // ENG 80069C24
+u32 house_animal_begin(CPU* c) { return house_animal_begin(c, c->r[4], c->r[5] != 0); }         // ENG 80069D84
+u32 biped_begin(CPU* c) { return biped_begin(c, c->r[4], c->r[5] != 0); }                       // ENG 8006A758
+u32 fighter_begin(CPU* c) { return fighter_begin(c, c->r[4], c->r[5] != 0); }                   // ENG 8006BFE8
 
-// ---------------------------------------------------------------- answers that never change
+// The end of each: the unit, whether its place in memory is free again
+void cyborg_end(CPU* c) { end_buddy(c, c->r[4], lists::frees_memory(c->r[5]), CYBORG); }        // ENG 80065284
+void ninja_end(CPU* c) { end_buddy(c, c->r[4], lists::frees_memory(c->r[5]), NINJA); }          // ENG 800657BC
+void medic_end(CPU* c) { end_buddy(c, c->r[4], lists::frees_memory(c->r[5]), MEDIC); }          // ENG 80065E4C
+void sneak_end(CPU* c) { end_buddy(c, c->r[4], lists::frees_memory(c->r[5]), SNEAK); }          // ENG 80066194
+void superbuddy_end(CPU* c) { end_buddy(c, c->r[4], lists::frees_memory(c->r[5]), SUPERBUDDY); }    // ENG 800663C4
+void ghost_end(CPU* c) { ghost_end(c, c->r[4], lists::frees_memory(c->r[5])); }                 // ENG 80066F3C
+void quadruped_end(CPU* c) { quadruped_end(c, c->r[4], lists::frees_memory(c->r[5])); }         // ENG 80067708
+void kicker_end(CPU* c) { end_quadruped_with_picture(c, c->r[4], lists::frees_memory(c->r[5])); }        // ENG 80068924
+void pack_animal_end(CPU* c) { end_quadruped_with_picture(c, c->r[4], lists::frees_memory(c->r[5])); }   // ENG 80069420
+void careful_puncher_end(CPU* c) { careful_puncher_end(c, c->r[4], lists::frees_memory(c->r[5])); }      // ENG 80069960
+void puncher_end(CPU* c) { end_biped_with_picture(c, c->r[4], lists::frees_memory(c->r[5])); }           // ENG 80069B8C
+void house_animal_end(CPU* c) { end_biped_with_picture(c, c->r[4], lists::frees_memory(c->r[5])); }      // ENG 80069DC0
+void biped_end(CPU* c) { end_biped_with_picture(c, c->r[4], lists::frees_memory(c->r[5])); }             // ENG 8006AA74
+void fighter_end(CPU* c) { end_biped_with_picture(c, c->r[4], lists::frees_memory(c->r[5])); }           // ENG 8006C068
+
+// Each of these two takes a place in memory and gives it back as a record of an animal, not in the battle yet
+u32 quadruped_make_bare(CPU* c) { return make_bare(c, c->r[4], QUADRUPED); }    // ENG 800673E8
+u32 biped_make_bare(CPU* c) { return make_bare(c, c->r[4], BIPED); }            // ENG 8006A6FC
+
+// An animal leaves the ground's square, and no one points at it any more
+void animal_leaves(CPU* c) { call_game(c, ROUTINE_THING_LEAVES, c->r[4]); }     // ENG 80067774, 8006AB1C
+
+// The answers that never change
 u32 answers_unit(CPU*) { return KIND_UNIT; }          // ENG 80067764, 8006AB0C: what it is
 u32 sorted_as_ghost(CPU*) { return thing::GHOST; }    // ENG 8006776C, 80069C58: what the computer takes it for. It lets those alone,
 u32 sorted_as_animal(CPU*) { return thing::ANIMAL; }  // ENG 80069E58, 8006AB14: and not these

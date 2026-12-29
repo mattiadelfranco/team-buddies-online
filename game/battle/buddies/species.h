@@ -31,7 +31,6 @@ using shots::set_flag;
 inline void end_for_good(CPU* c, u32 thing) { call_own(c, thing, own_routine::END, shots::END_FOR_GOOD); }
 
 // ---------------------------------------------------------------- the game's routines and places that several of them use
-const u32 ROUTINE_BEGIN_BUDDY = ra(0x8005EFA8u);      // (a record, is it in the battle): unit_begin
 const u32 ROUTINE_FREE_FIGURE = ra(0x800AE058u);      // (an animated figure)
 const u32 ROUTINE_FREE_DRAWN = ra(0x800ADAB0u);       // (what was drawn for a thing)
 const u32 ROUTINE_SET_CONTROL = ra(0x80057FB4u);      // (a unit, unit::BY_PLAYER or BY_COMPUTER, 0)
@@ -51,6 +50,17 @@ const u32 ROUTINE_TAKE_PLACE = ra(0x80106E34u);       // () -> a free place of t
 const u32 ROUTINE_TIE = ra(0x800725A4u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
 const u32 POSE_FILES = ra(0x800BFFECu);               // -> each pose file in memory
 const u32 STEPS_NOW = ra(0x800BDF98u);                // the steps of the rules since the battle began
+
+// ---------------------------------------------------------------- how they begin and end (species_birth.cpp)
+// A free record becomes a new unit of the species. in_battle: others may watch it. -> the same record
+using Begin = u32(CPU* c, u32 record, bool in_battle);
+Begin plain_buddy_begin, commando_begin, cyborg_begin, ninja_begin, medic_begin, sneak_begin, superbuddy_begin, ghost_begin;
+Begin quadruped_begin, kicker_begin, pack_animal_begin;
+Begin biped_begin, puncher_begin, careful_puncher_begin, house_animal_begin, fighter_begin;
+// It is no more. free_memory: its place in memory can be another's
+void ghost_end(CPU* c, u32 ghost, bool free_memory);
+void quadruped_end(CPU* c, u32 one, bool free_memory);
+void careful_puncher_end(CPU* c, u32 one, bool free_memory);
 
 // ---------------------------------------------------------------- what they say
 constexpr u32 HURTS_ANOTHER = 53, EFFORT = 54;        // sounds: Buddies strike a crate or pump up an enemy; heal, and fly up
@@ -82,7 +92,10 @@ void meet_things_on_four_legs(CPU* c, u32 one);
 void meet_things_on_two_legs(CPU* c, u32 one);
 void step_on_two_legs(CPU* c, u32 one);               // all of its step (species_two_legs.cpp)
 
-bool is_placed_as_animal(u32 type);                   // a new one that the level places (species_new.cpp)
+// ---------------------------------------------------------------- a new one of a type (species_new.cpp)
+u32 new_buddy(CPU* c, u32 type);                      // 0: no Buddy is of that type
+u32 new_placed_unit(CPU* c, u32 type);                // that the level places. 0: none can be made
+bool is_placed_as_animal(u32 type);                   // does the level's unit of this type take a place among the animals?
 
 // ---------------------------------------------------------------- its house (species_house.cpp)
 // The scenery an animal of the kinds that have one lives in, 0 none: the place where others keep whom they are after
