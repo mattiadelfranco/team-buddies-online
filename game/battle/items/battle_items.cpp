@@ -228,7 +228,7 @@ void hit(CPU* c, u32 one) {
     constexpr Cloud SMOKE = {3, 150, 0x808080, 0x060606, 0};
     const u16 left = item::steps_left(one);
     if (toy::kind(item::type(one)) != toy::POWERUP || left > SAFE_ABOVE) return;   // FOR_EVER is above it too
-    for (u32 i = 0; i < CLOUDS; i++) show_cloud(c, effects::take_effect(), one + item::POSITION, 0, SMOKE);
+    for (u32 i = 0; i < CLOUDS; i++) show_cloud(effects::take_effect(), one + item::POSITION, 0, SMOKE);
     call_own(c, one, own_routine::END, END_FOR_GOOD);
 }
 

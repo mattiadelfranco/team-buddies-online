@@ -76,7 +76,7 @@ void show_ring(CPU* c, u32 ghost) {
         shots::copy_place(place, ghost + unit::POSITION);
         position::x.set(place, (s16)(position::x(place) + drift.x));
         position::z.set(place, (s16)(position::z(place) + drift.z));
-        show_cloud(c, call_game(c, ROUTINE_NEW_EFFECT), place, speed, PUFF);
+        show_cloud(call_game(c, ROUTINE_NEW_EFFECT), place, speed, PUFF);
     }
 }
 

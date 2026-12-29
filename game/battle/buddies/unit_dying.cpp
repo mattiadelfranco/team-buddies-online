@@ -1,31 +1,27 @@
 // unit_dying.cpp - the rewrite's units family: how a unit that has died goes: it swells and bursts, and its hands fly away.
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/stack_room.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/models/figures.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/memory/unit_places.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/buddies/species.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_FLASH_STEP = ra(0x800768A0u);      // (thing): one step of its flash after a hit
-const u32 ROUTINE_FLASH = ra(0x80076790u);           // (a thing, which, 0): SOOT makes it black for good
-const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);       // (): the record of a small effect, 0 when there are too many
-const u32 ROUTINE_MAKE_BURST_OF_LIGHT = ra(0x800871F0u); // (a small effect, how it looks, -> its place, its size, 0)
-const u32 ROUTINE_SHOW = ra(0x80084868u);            // (which of the ready-made effects, -> a place, 0)
-const u32 ROUTINE_NEW_UNIT = ra(0x800E3650u);        // (): a free place in the list of units
-const u32 ROUTINE_BEGIN_UNIT = ra(0x80066F90u);      // (that place, 1: it is in the battle) -> the same, now a ghost
-const u32 ROUTINE_EQUIP = ra(0x8005B490u);           // (a unit): what its type comes with
-const u32 ROUTINE_JOIN_TEAM = ra(0x80078D34u);       // (a team, a unit): among its members
-const u32 ROUTINE_MARK_DEATH = ra(0x800A7BA4u);      // (the colour of a team, -> a place): what comes down where one of it died
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 const u32 POSE_FILES = ra(0x800BFFECu);              // -> each pose file in memory
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 GHOST = 34;                            // a type of unit
-constexpr u32 SOOT = 5;                              // of ROUTINE_FLASH
+constexpr u32 SOOT = 5;                              // of bodies::begin_flash
 constexpr s32 A_DEGREE = 64, COLD = -100 * A_DEGREE; // of unit::warmth
 constexpr u32 BURSTS_AT = 7000, SWELLS_IN_A_STEP = 1600, HAS_BURST = 10000;   // of unit::swollen
 constexpr u32 LAST_STEP = 125;                       // of unit::blink_steps, which counts the steps since it burst
@@ -37,14 +33,14 @@ void drop_flag(u32 buddy, u32 flag) { unit::state_flags.set(buddy, unit::state_f
 Space place_of(u32 one) { return {unit::x(one), unit::y(one), unit::z(one)}; }
 
 // ---------------------------------------------------------------- it bursts
-void light_up(CPU* c, u32 buddy, u32 look, u32 size) { show_burst_of_light(c, buddy + unit::BODY + body::POSITION, look, size); }
+void light_up(u32 buddy, u32 look, u32 size) { show_burst_of_light(buddy + unit::BODY + body::POSITION, look, size); }
 
 void burst(CPU* c, u32 buddy) {
     unit_burst(c, buddy);
     switch (ending_of(buddy)) {
-    case unit::BURNT: light_up(c, buddy, 4, 2000); break;
+    case unit::BURNT: light_up(buddy, 4, 2000); break;
     case unit::UNSEEN: break;
-    default: light_up(c, buddy, 3, 256); break;
+    default: light_up(buddy, 3, 256); break;
     }
     unit::swollen.set(buddy, HAS_BURST);
     drop_flag(buddy, unit::HEAD_SHOWN);
@@ -77,20 +73,26 @@ bool take_ghost(u32 its_team) {
 void send_ghost(CPU* c, u32 buddy) {
     const u32 its_team = unit::team(buddy);
     team::lost.set(its_team, 1);
-    const u32 ghost = call_game(c, ROUTINE_BEGIN_UNIT, call_game(c, ROUTINE_NEW_UNIT), 1);
+    const u32 ghost = species::ghost_begin(c, unit_places::take_for_buddy(), true);
     const u32 type = mem_read32(UNIT_TYPES + 4 * GHOST);
     unit::type.set(ghost, type);
     unit::life.set(ghost, (s16)unit_type::life(type));
-    unit_set_team(c, ghost, its_team);
+    unit_set_team(ghost, its_team);
     const u16 colour = (u16)team::colour(its_team);
     unit::colour.set(ghost, colour);
     unit::own_colour.set(ghost, colour);
     unit_set_control(c, ghost, unit::BY_COMPUTER);
     call_own(c, ghost, own_routine::NEW_PICTURE);
-    call_game(c, ROUTINE_EQUIP, ghost);
-    call_game(c, ROUTINE_JOIN_TEAM, its_team, ghost);
+    unit_equip(c, ghost);
+    teams::add_member(its_team, ghost);
     position::first_half.set(ghost + unit::POSITION, position::first_half(buddy + unit::POSITION));
     position::second_half.set(ghost + unit::POSITION, position::second_half(buddy + unit::POSITION));
+}
+
+void drop_gravestone(CPU* c, u32 buddy) {
+    constexpr s32 NO_TEAMS = -1;
+    const s32 colour = (s32)team::colour(unit::team(buddy));
+    terrain::drop_gravestone(c, colour == NO_TEAMS ? 0 : colour, shots::vector_at(buddy + unit::POSITION));
 }
 
 void leave_battle(CPU* c, u32 buddy) {
@@ -100,7 +102,7 @@ void leave_battle(CPU* c, u32 buddy) {
         return;
     }
     if (unit_type::number(unit::type(buddy)) != GHOST)
-        call_game(c, ROUTINE_MARK_DEATH, team::colour(unit::team(buddy)), buddy + unit::POSITION);
+        drop_gravestone(c, buddy);
 }
 
 // Its player goes on with the next Buddy, sooner when there was something to see
@@ -116,21 +118,20 @@ void smoke(CPU* c, u32 buddy, u32 steps) {
     constexpr s32 HIGHER = 70;
     if (steps != LAST_STEP && (steps < SMOKES_FROM || steps >= SMOKES_UNTIL)) return;
     const Flat facing = direction_at((u32)unit::facing(buddy));
-    c->r[29] -= position::SIZE;
-    const u32 place = c->r[29];
+    const StackRoom room(c, position::SIZE);
+    const u32 place = room.address();
     position::y.set(place, (s16)(unit::y(buddy) - HIGHER));
     position::second_half.set(place, position::second_half(buddy + unit::POSITION));
     for (const s32 side : {1, -1}) {
         position::x.set(place, (s16)(unit::x(buddy) + side * (facing.z >> 6)));
         position::z.set(place, (s16)(unit::z(buddy) + side * (facing.x >> 6)));
         if (steps != LAST_STEP && maths::random_number() % 8 != 0) continue;
-        call_game(c, ROUTINE_SHOW, steps == LAST_STEP ? SHOW_SMOKE : SHOW_PUFF, place);
+        effects::show_at(c, steps == LAST_STEP ? SHOW_SMOKE : SHOW_PUFF, place, 0);
     }
-    c->r[29] += position::SIZE;
 }
 
 // The first move of its type goes on by a frame, up to the fifteenth, where it stays
-void show_next_frame(CPU* c, u32 buddy) {
+void show_next_frame(u32 buddy) {
     constexpr s32 LAST_FRAME = 15, FIRST_STUCK = 5, NOT_REACHED = 20;
     constexpr u32 ALL_BUT_FIRST = 0x1FE;             // of its nine bones
     s32 frame = (s16)(unit::frame(buddy, unit::UPPER) + 1);
@@ -170,15 +171,14 @@ void move_hands(u32 buddy) {
 
 }  // namespace
 
-void show_burst_of_light(CPU* c, u32 place, u32 look, u32 size) {
-    const u32 effect = call_game(c, ROUTINE_NEW_SPARK);
-    call_game(c, ROUTINE_MAKE_BURST_OF_LIGHT, {effect, look, place, size, 0});
+void show_burst_of_light(u32 place, u32 look, u32 size) {
+    effects::make_burst_at(effects::take_small_effect(), (u16)look, place, (u16)size, 0);
 }
 
 // One step of a unit that is dying. After LAST_STEP of them its place in the list is free
 void unit_dying_step(CPU* c, u32 buddy) {
-    call_game(c, ROUTINE_FLASH_STEP, buddy);
-    if (ending_of(buddy) == unit::BURNT) call_game(c, ROUTINE_FLASH, buddy, SOOT);
+    bodies::step_flash(buddy);
+    if (ending_of(buddy) == unit::BURNT) bodies::begin_flash(buddy, SOOT, 0);
     if (unit::warmth(buddy) <= COLD) bodies::step_warmth(c, buddy);
     swell_until_it_bursts(c, buddy);
     if (unit::blink_steps(buddy) > LAST_STEP) leave_battle(c, buddy);
@@ -186,7 +186,7 @@ void unit_dying_step(CPU* c, u32 buddy) {
     let_player_go_on(buddy, steps);
     smoke(c, buddy, steps);
     unit::blink_steps.set(buddy, (u16)(steps + 1));
-    show_next_frame(c, buddy);
+    show_next_frame(buddy);
     move_hands(buddy);
     bodies::step_body(c, buddy);
 }

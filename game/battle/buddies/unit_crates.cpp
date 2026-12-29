@@ -4,17 +4,13 @@
 #include "game/battle/memory/stack_room.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/crates/crates.h"
 #include "units.h"
 #include <cstdlib>
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines used here
-const u32 ROUTINE_FIRST_AHEAD = ra(0x8005A480u);     // (a unit, how far, how near, to each side, kinds, one that does not count, 0): the thing, or 0
-const u32 ROUTINE_TAKE_CRATE = ra(0x800E6904u);      // (the crate, a unit)
-const u32 ROUTINE_CRATE_RESTS = ra(0x800E75A4u);     // (the crate, whether it slid): it has come down
-const u32 ROUTINE_LET_CRATE_GO = ra(0x800E69D0u);    // (the crate, -> where) -> how high it came to be
-const u32 ROUTINE_OPEN_CRATE = ra(0x800E6CB4u);      // (the crate, who opened it)
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr s32 AS_HIGH_AS_IT = 512;                   // a crate no further up or down than this can be lifted,
@@ -22,7 +18,7 @@ constexpr s32 AS_HIGH_AS_IT_FOR_STAYING = 256;       // and one that joins no pi
 
 u32 crate_ahead(CPU* c, u32 buddy) {
     constexpr u32 HOW_FAR = 640, TO_EACH_SIDE = 900, CRATES = 1u << KIND_CRATE;
-    return call_game(c, ROUTINE_FIRST_AHEAD, {buddy, HOW_FAR, 0, TO_EACH_SIDE, CRATES, 0, 0});
+    return unit_best_target(c, {buddy, HOW_FAR, 0, TO_EACH_SIDE, CRATES, 0, 0});
 }
 
 // Between the middles of their bodies
@@ -45,11 +41,11 @@ void stop_falling(CPU* c, u32 the_crate) {
     crate::state.set(the_crate, crate::state(the_crate) & ~crate::LOOSE);
     clear_vector(the_crate + crate::SPEED);
     crate::flags.set(the_crate, crate::flags(the_crate) & ~crate::PARACHUTE);
-    call_game(c, ROUTINE_CRATE_RESTS, the_crate, 0);
+    crates::come_to_rest(c, the_crate, false);
 }
 
 void take_in_arms(CPU* c, u32 buddy, u32 the_crate) {
-    call_game(c, ROUTINE_TAKE_CRATE, the_crate, buddy);
+    crates::picked_up(c, the_crate, buddy);
     lists::start_to_watch(buddy, the_crate);
     unit::carries.set(buddy, the_crate);
 }
@@ -90,13 +86,13 @@ bool unit_lift_crate(CPU* c, u32 buddy) {
 // It puts down what it carries -> how high that came to be, for the move its arms make
 u32 unit_put_down(CPU* c, u32 buddy) {
     StackRoom place(c, position::SIZE);
-    unit_place_to_put_down(c, buddy, place.address());
+    unit_place_to_put_down(buddy, place.address());
     const u32 load = unit::carries(buddy);
     position::y.set(place.address(), crate::y(load));
     unit::body_flags.set(load, unit::body_flags(load) | unit::SHOWN);
     lists::watch_once_less(buddy, load);
     unit::walk_angle.set(load, (u16)unit::facing(buddy));
-    const u32 height = call_game(c, ROUTINE_LET_CRATE_GO, load, place.address());
+    const u32 height = crates::put_down(c, load, place.address());
     unit::carries.set(buddy, 0);
     unit::holds_up.set(buddy, 0);
     clear_vector(buddy + unit::CARRIED_AT);
@@ -110,7 +106,7 @@ bool unit_open_crate(CPU* c, u32 buddy) {
     const bool stays = crate::flags(the_crate) & crate::STAYS, opens = !stays && may_open(buddy, the_crate);
     if (stays) kick_away(c, buddy, the_crate);
     if (opens) {
-        call_game(c, ROUTINE_OPEN_CRATE, the_crate, buddy);
+        crates::open(c, the_crate, buddy);
         call_own(c, the_crate, own_routine::END, FREE_ITS_PLACE);
     }
     return opens;
