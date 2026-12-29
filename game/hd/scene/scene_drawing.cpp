@@ -276,6 +276,7 @@ bool port_model_shown(const Eye& eye, const SceneCamera& camera, const PlacedPor
                             {{cloth[0], cloth[1], cloth[2]}, {band[0], band[1], band[2]}}, one.tint.is_cold, one.gone};
     shown.clear();
     if (!hd_arm_draw(one.number, view, shown) || shown.empty()) return false;
+    if (one.tint.is_white) hd_flash_in(shown, one.tint.flash);
     shown.who = number_of(one.who);
     return true;
 }

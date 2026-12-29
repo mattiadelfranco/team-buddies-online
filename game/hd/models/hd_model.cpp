@@ -570,6 +570,7 @@ const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn t
     const Seen& s = s_sent[(size_t)which];
     if (s.arm >= 0) {
         draw_arm(s, line_w, turn, out);
+        if (all_white(s.clut)) hd_flash_in(out, hd_flash_of(s.col));
         if (s.group && s.unit) out.who = s.unit ^ (u32)(s.arm + 1) << 2;
         return out;
     }

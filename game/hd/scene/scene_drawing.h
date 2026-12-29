@@ -14,10 +14,12 @@
 
 namespace scene {
 
-// The colours of a thing that has its team's, 0 to 255 (hd_buddy_team), and whether it is all white, as what is hit is for a moment
+// The colours of a thing that has its team's, 0 to 255 (hd_buddy_team), and whether it flashes: all of it in one
+// colour, white when it is hit, another when an order is about it
 struct Tint {
     float cloth[3] = {255, 255, 255}, band[3] = {255, 255, 255};
-    bool is_white = false, is_cold = false;
+    bool is_white = false, is_cold = false;    // is_white: it flashes
+    HdFlash flash;                             // in this colour
 };
 
 // ---- triangles of plain colours, three corners each, for what has no solid shape
