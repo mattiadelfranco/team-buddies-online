@@ -12,7 +12,7 @@
 
 // Some of the routines in the table a type of the game has (own_routines.h), for the families that have no types of ours yet
 namespace own_routine {
-inline constexpr u32 END = 1, KIND = 3, HIT = 7;
+inline constexpr u32 KIND = 3;
 inline constexpr u32 THROW = 12;               // a crate's only: (the angle, how fast, how fast upwards)
 }
 

@@ -18,12 +18,8 @@
 
 namespace {
 
-// ---------------------------------------------------------------- the game's routines and places used here
+// ---------------------------------------------------------------- the game's places used here
 const u32 FILE_FIRST_UNITS = 957;                    // namespace first_units
-const u32 ROUTINE_SET_TEAM = ra(0x8005469Cu);        // (a unit, a team): it is that team's, and stands on its pad
-const u32 ROUTINE_EQUIP = ra(0x8005B490u);           // (a unit): what its type comes with
-const u32 ROUTINE_GET_IN = ra(0x80057CC0u);          // (a unit, a vehicle, a seat)
-const u32 ROUTINE_GET_OUT = ra(0x80057D94u);         // (a unit)
 const u32 LIST_OF_CRATES = ra(0x8011603Cu);          // namespace game_list
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 STATE_TABLES = ra(0x80119968u);            // for each type of mind, -> its states
@@ -108,7 +104,7 @@ void place_unit(CPU* c, u32 row) {
     join_team(c, group, one);
     put_at_its_place(c, one, row);
     type_of_unit(one).new_picture(one);
-    call_game(c, ROUTINE_EQUIP, one);
+    unit_equip(c, one);
     begin_mind(one, type);
     note_place(mem_read32(UNIT_TYPES + 4 * type), one);
 }
@@ -154,12 +150,12 @@ void begin_lone_team(CPU* c) {
     teams::set_pad(c, lone, pad_at(1));
     team::colour.set(lone, setup::colours(MATCH_SETUP, 1));
     const u32 one = species::new_placed_unit(c, ITS_TYPE);
-    call_game(c, ROUTINE_SET_TEAM, one, lone);
+    unit_set_team(one, lone);
     const u32 place = one + thing::POSITION, middle = team::pad(lone) + pad::POSITION;
     position::first_half.set(place, position::first_half(middle));
     position::second_half.set(place, position::second_half(middle));
     type_of_unit(one).new_picture(one);
-    call_game(c, ROUTINE_EQUIP, one);
+    unit_equip(c, one);
     begin_mind(one, ITS_TYPE);
     go_round(one, level::nearest_round(shots::vector_at(place)));
     teams::add_member(lone, one);
@@ -228,12 +224,13 @@ void look_at_who_greets(CPU* c, u32 one) {
 }
 
 void give_vehicle(CPU* c, u32 one, u32 number) {
+    constexpr u32 DRIVERS_SEAT = 0;
     if (const u32 old = unit::vehicle(one)) {
-        call_game(c, ROUTINE_GET_OUT, one);
+        unit_get_out(c, one);
         type_of_thing(old).end(c, old, true);
     }
     const u32 its_vehicle = vehicles_ours::create(c, number, one + thing::POSITION);
-    call_game(c, ROUTINE_GET_IN, one, its_vehicle);
+    unit_get_in(one, its_vehicle, DRIVERS_SEAT);
 }
 
 void give_crate(CPU* c, u32 one) {
@@ -293,7 +290,7 @@ u32 team_of_script(u32 number, bool is_group) {
 
 void join_team(CPU* c, u32 a_team, u32 one) {
     teams::add_member(a_team, one);
-    call_game(c, ROUTINE_SET_TEAM, one, a_team);
+    unit_set_team(one, a_team);
 }
 
 void show_colour_of(u32 one, u32 a_team) {
@@ -366,7 +363,7 @@ void give_unit(CPU* c, u32 one, u32 number) {
     set_pad(c, a_team, 0);
     join_team(c, a_team, one);
     type_of_unit(one).new_picture(one);
-    call_game(c, ROUTINE_EQUIP, one);
+    unit_equip(c, one);
     begin_mind(one, unit_type::number(numbers));
 }
 
@@ -381,7 +378,7 @@ void add_first_unit(CPU* c, u32 row, u32 number, u32 which) {
         look_at_who_greets(c, one);
     }
     const bool steered = which == 0 && number < setup::players(MATCH_SETUP);
-    set_control(c, one, steered ? unit::BY_PLAYER : unit::BY_COMPUTER);
+    unit_set_control(c, one, steered ? unit::BY_PLAYER : unit::BY_COMPUTER);
     if (steered) team::steered.set(a_team, one);
     if (setup::word_12(MATCH_SETUP) == setup::NONE && setup::players(MATCH_SETUP) == 1) {
         if (first_unit::weapon(row) != first_unit::NONE) give_weapon(c, one, first_unit::weapon(row));
@@ -404,7 +401,7 @@ void fill(CPU* c, u32 a_team, u32 wanted, bool to_steer, bool to_show) {
         join_team(c, a_team, one);
         show_colour_of(one, a_team);
         const bool steered = to_steer && !team::steered(a_team);
-        set_control(c, one, steered ? unit::BY_PLAYER : unit::BY_COMPUTER);
+        unit_set_control(c, one, steered ? unit::BY_PLAYER : unit::BY_COMPUTER);
         if (steered) {
             team::steered.set(a_team, one);
             to_steer = false;

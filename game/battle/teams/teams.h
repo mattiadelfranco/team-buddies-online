@@ -123,11 +123,6 @@ private:
     u32 match_loop_;
 };
 
-const u32 ROUTINE_SET_CONTROL = ra(0x80057FB4u);     // (a unit, unit::BY_PLAYER or BY_COMPUTER, 0)
-inline void set_control(CPU* c, u32 one, u32 by) {
-    call_game(c, ROUTINE_SET_CONTROL, one, by);
-}
-
 // Port change: the setup has colours for four teams, and the game would take the fifth's from what follows them, the first
 // one's stars. A team the menus did not set up has its colour in its own record (six.cpp)
 inline u32 colour_of_team(u32 number) {

@@ -7,8 +7,6 @@
 namespace effects {
 namespace {
 
-const u32 ANY_ROUTINES = ra(0x80053D9Cu);          // the table of what all kinds have in common; a record that is over has this one
-
 const u32 CHANCE = ra(0x800BC8C8u);                // the last number drawn
 const u32 GROWING_FLASH = ra(0x800BC8ECu);         // the only row whose flash grows, flash_course
 
@@ -26,7 +24,7 @@ u32 seen_chance() {
     return next;
 }
 
-void begin_any(u32 effect, u32 at, s32 blend, u32 routines) {
+void begin_any(u32 effect, u32 at, s32 blend, const Effect& type) {
     const bool mixes = blend != HIDES_WHAT_IS_BEHIND;
     copy_place(effect, at);
     seen_effect::drawn_aside.set(effect, 0, 0);
@@ -34,11 +32,11 @@ void begin_any(u32 effect, u32 at, s32 blend, u32 routines) {
     seen_effect::primitive.set(effect, mixes ? seen_effect::PICTURE | seen_effect::SEE_THROUGH : seen_effect::PICTURE);
     seen_effect::blend.set(effect, mixes ? (u8)blend : 0);
     seen_effect::flags.set(effect, seen_effect::UNKNOWN_01);
-    seen_effect::routines.set(effect, routines);
+    seen_effect::routines.set(effect, type.mark);
 }
 
 void end_effect(u32 effect, bool frees_place) {
-    seen_effect::routines.set(effect, ANY_ROUTINES);
+    seen_effect::routines.set(effect, effect_types::IS_OVER.mark);
     if (frees_place) give_back_effect(effect);
 }
 
@@ -46,7 +44,7 @@ void end_effect(u32 effect, bool frees_place) {
 
 u32 make_puff_at(u32 effect, u32 at, s32 blend, u32 course) {
     if (!effect) return 0;
-    begin_any(effect, at, blend, PUFF_ROUTINES);
+    begin_any(effect, at, blend, effect_types::PUFF);
     puff_effect::age.set(effect, 0);
     puff_effect::course.set(effect, course);
     seen_effect::size.set(effect, puff_course::size(course));
@@ -75,7 +73,7 @@ bool step_puff(u32 puff) {
 
 u32 make_flash_at(u32 effect, u32 at, s32 size, u8 look, u32 course) {
     if (!effect) return 0;
-    begin_any(effect, at, seen_effect::ADDED, FLASH_ROUTINES);
+    begin_any(effect, at, seen_effect::ADDED, effect_types::FLASH);
     seen_effect::size.set(effect, (u16)size);
     seen_effect::colour.set(effect, 0);
     seen_effect::turn.set(effect, 0);
@@ -103,7 +101,7 @@ bool step_flash(u32 flash) {
 u32 make_feather_at(CPU* c, u32 effect, u32 at, const Vector& direction, u32 size) {
     constexpr u8 PICTURE_OF_IT = 32;
     if (!effect) return 0;
-    begin_any(effect, at, HIDES_WHAT_IS_BEHIND, FEATHER_ROUTINES);
+    begin_any(effect, at, HIDES_WHAT_IS_BEHIND, effect_types::FEATHER);
     feather_effect::swing.set(effect, random_number() & (shots::ONE - 1));
     seen_effect::size.set(effect, (u16)size);
     seen_effect::colour.set(effect, GREY);
@@ -163,7 +161,7 @@ u32 make_spark_at(CPU* c, u32 effect, u32 at, const Vector& speed, u32 size) {
     constexpr u32 COLOUR_OF_IT = 0xC08860;
     constexpr s32 HIGHEST_GROUND = 4096;           // so far above the ground it does not look yet whether it lands
     if (!effect) return 0;
-    begin_any(effect, at, seen_effect::ADDED, SPARK_ROUTINES);
+    begin_any(effect, at, seen_effect::ADDED, effect_types::SPARK);
     spark_effect::landed.set(effect, 0);
     seen_effect::size.set(effect, (u16)size);
     seen_effect::colour.set(effect, COLOUR_OF_IT);

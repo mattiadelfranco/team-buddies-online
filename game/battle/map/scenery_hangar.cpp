@@ -226,7 +226,7 @@ u32 new_guard(CPU* c, u32 type, u32 group) {
 
 void join_group(CPU* c, u32 guard, u32 group) {
     call_game(c, ROUTINE_ADD_MEMBER, group, guard);
-    set_control(c, guard, unit::BY_COMPUTER);
+    unit_set_control(c, guard, unit::BY_COMPUTER);
     unit::colour.set(guard, 0);
 }
 

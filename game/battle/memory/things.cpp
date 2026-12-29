@@ -1,7 +1,9 @@
 // things.cpp - from a thing to its type (things.h).
 #include "game/battle/memory/things.h"
 #include "game/battle/buddies/species_types.h"
+#include "game/battle/crates/crate_types.h"
 #include "game/battle/effects/effects.h"
+#include "game/battle/items/items.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/vehicles/vehicle_types.h"
@@ -74,7 +76,9 @@ std::vector<const ArmedThing*> armed_types() {
 
 // The types of the families that have theirs
 std::vector<const Thing*> all_types() {
-    std::vector<const Thing*> all = shots::types();
+    std::vector<const Thing*> all = crates::types();
+    all.insert(all.end(), shots::types().begin(), shots::types().end());
+    all.push_back(&items::ITEM);
     all.push_back(&weapons::WEAPON);
     all.push_back(&ANY_THING);
     for (const ArmedThing* type : armed_types()) all.push_back(type);
@@ -87,13 +91,23 @@ const Thing& type_with(u32 mark) {
     return its ? *its : BY_TABLE;
 }
 
+// Those that watch and are no things
+const Observer* watcher_with(u32 mark) {
+    static const Behaviours<Observer> k_types("observer", {&crates::DROP_ZONE}, BY_TABLE);
+    return k_types.find(mark);
+}
+
 } // namespace
 
 const Thing& ANY_THING = Unmade<Thing>{ra(0x800535F0u)};
 const ArmedThing& ANY_ARMED = Unmade<ArmedThing>{ra(0x80053668u)};
 
 const Thing& type_of_thing(u32 one) { return type_with(thing::routines(one)); }
-const Observer& type_of_observer(u32 one) { return type_with(watcher::routines(one)); }
+const Observer& type_of_observer(u32 one) {
+    const u32 mark = watcher::routines(one);
+    const Observer* its = watcher_with(mark);
+    return its ? *its : type_with(mark);
+}
 
 const ArmedThing& type_of_armed(u32 one) {
     static const Behaviours<ArmedThing> k_types("armed thing", armed_types(), ANY_ARMED);
