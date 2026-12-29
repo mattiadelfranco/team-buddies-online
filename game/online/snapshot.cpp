@@ -12,7 +12,6 @@ bool s_at_fixed_point = false;
 
 // every module, in a fixed order
 void all_modules(Snap& s) {
-    cpu_snap(s);
     mem_snap(s);
     gte_snap(s);
     battle_voices_snap(s);
