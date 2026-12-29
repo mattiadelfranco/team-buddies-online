@@ -2,13 +2,22 @@
 #include "picture_part.h"
 #include "game/renderer/texpack.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <optional>
+#include <unordered_map>
 #include <vector>
 
 namespace {
 
-u32 rgba_at(const PicturePart& which, int across, int down) {
-    return texpack::rgba_of_texel(thing_pictures::row(which.colours)[thing_pictures::dot(which.picture, across, down)]);
+u16 colour_at(const PicturePart& which, int across, int down) {
+    return thing_pictures::row(which.colours)[thing_pictures::dot(which.picture, across, down)];
+}
+u32 rgba_at(const PicturePart& which, int across, int down) { return texpack::rgba_of_texel(colour_at(which, across, down)); }
+
+bool is_among(Dots dots, u16 colour) {
+    constexpr u16 SEEN_THROUGH = 0x8000;
+    return dots == Dots::ALL || (dots == Dots::HALF_SEEN) == ((colour & SEEN_THROUGH) != 0);
 }
 
 // The square of 64 dots of its sheet that it lies in, by which a picture in its place is found (texpack.h), or itself if it lies in
@@ -46,11 +55,15 @@ const texpack::Image* instead_of(const PicturePart& square) {
     return nullptr;
 }
 
-} // namespace
+// Where a dot of the disc's is not among those, there is none
+void leave_only(Dots dots, const PicturePart& which, HdPicture& picture) {
+    const int wide = which.right - which.left + 1, high = which.bottom - which.top + 1;
+    for (int y = 0; y < picture.h; y++)
+        for (int x = 0; x < picture.w; x++)
+            if (!is_among(dots, colour_at(which, which.left + x * wide / picture.w, which.top + y * high / picture.h))) picture.rgba[(size_t)y * picture.w + x] = 0;
+}
 
-bool has_picture_instead(const PicturePart& which) { return instead_of(square_of(which)) != nullptr; }
-
-std::shared_ptr<HdPicture> cut_out(const PicturePart& which) {
+std::shared_ptr<HdPicture> whole_cut_out(const PicturePart& which) {
     const PicturePart square = square_of(which);
     auto picture = std::make_shared<HdPicture>();
     if (const texpack::Image* instead = instead_of(square)) {
@@ -67,6 +80,45 @@ std::shared_ptr<HdPicture> cut_out(const PicturePart& which) {
     picture->h = which.bottom - which.top + 1;
     picture->rgba = dots_of(which, 0);
     return picture;
+}
+
+// ---------------------------------------------------------------- what is kept, by the hash of all that decides how a part looks
+struct Kept {
+    std::optional<bool> has_instead;
+    std::array<std::optional<std::shared_ptr<const HdPicture>>, 3> cut_outs;   // by which dots (Dots)
+};
+Kept& kept(const PicturePart& which) {
+    static std::unordered_map<u64, Kept> s_kept;
+    static u32 s_battle = 0, s_generation = 0;
+    if (s_battle != thing_pictures::battle() || s_generation != texpack::generation()) {
+        s_battle = thing_pictures::battle();
+        s_generation = texpack::generation();
+        s_kept.clear();
+    }
+    return s_kept[hash_of_picture_part(which)];
+}
+
+} // namespace
+
+bool has_picture_instead(const PicturePart& which) {
+    if (!texpack::active()) return false;
+    std::optional<bool>& answer = kept(which).has_instead;
+    if (!answer) answer = instead_of(square_of(which)) != nullptr;
+    return *answer;
+}
+
+std::shared_ptr<HdPicture> cut_out(const PicturePart& which, Dots dots) {
+    const std::shared_ptr<HdPicture> picture = whole_cut_out(which);
+    if (dots == Dots::ALL) return picture;
+    leave_only(dots, which, *picture);
+    const bool is_empty = std::all_of(picture->rgba.begin(), picture->rgba.end(), [](u32 rgba) { return !rgba; });
+    return is_empty ? nullptr : picture;
+}
+
+std::shared_ptr<const HdPicture> kept_cut_out(const PicturePart& which, Dots dots) {
+    std::optional<std::shared_ptr<const HdPicture>>& cut = kept(which).cut_outs[(size_t)dots];
+    if (!cut) cut = cut_out(which, dots);
+    return *cut;
 }
 
 u64 hash_of_picture_part(const PicturePart& which) {
