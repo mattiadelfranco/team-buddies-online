@@ -59,6 +59,8 @@ public:
     std::vector<uint8_t>& block() { return block_; }
 
 private:
+    bool first_piece_due(MissingPacket& report, uint32_t now_ms);
+
     uint32_t id_ = 0;
     std::vector<uint8_t> block_;
     std::vector<uint8_t> here_;             // 1: that piece has come

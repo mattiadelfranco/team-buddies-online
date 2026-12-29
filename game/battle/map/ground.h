@@ -45,6 +45,7 @@ const u32 MOVING_SQUARES = ra(0x800BB400u), MOVING_COUNT = ra(0x800BB404u);   //
 const u32 FRAMES_OF_ALL = ra(0x800BB3FCu);                                    // -> the first (ground_square)
 inline u32 frame_numbered(u32 number) { return mem_read32(FRAMES_OF_ALL) + number * ground_square::SIZE; }
 const u32 FIRST_PALETTE = ra(0x800C04BCu);     // the number of the colours of a pad that is team 0's
+const u32 GRAVESTONE_MODEL = ra(0x800C04C0u);  // -> what all the gravestones are drawn from (figure)
 
 // The part of the map that is in use from now on, in blocks of 8 squares
 void use_part(CPU* c, s32 column, s32 row, s32 end_column, s32 end_row);

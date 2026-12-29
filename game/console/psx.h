@@ -206,7 +206,6 @@ struct GpuDrawState {
     s16 hd_under = -1;     // ... the square of the ground under a pad's picture, the vertices' r = their corners of it
     s16 hd_tile = -1;      // the HD trial (hd_world.h): a square of the ground, its vertices' u = their corners of it
     s16 hd_obj = 0;        // the model it is part of, 0 none
-    u32 hd_line = 0x0E0D0D; // the colour of the line around it, 0 none (in-between frames)
     HdDeep hd_deep = DEEP_OFF;
     int hd_thing = 0;      // what is part of one thing, drawn one after the other, lies as it was drawn, whatever the distances: its number
     float hd_net = 0;      // how far the moving light on the ground's liquids is (hd_net.cpp)
@@ -250,7 +249,7 @@ struct Renderer {
     virtual void hd_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_back_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_veil(bool begin, const GpuDrawState& st) {} // what is drawn between the two calls is seen through, as one: half of it, half of what was there
-    virtual void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st, u32 bgr = 0x0E0D0D) {}
+    virtual void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st) {}
     virtual bool wide2d() const { return false; } // draws GpuDrawState::w2k (widescreen 2D)
     // frame interpolation (interp.cpp): redraw a recorded frame into a separate target and show that.
     // VRAM coordinates as usual; nothing here touches emulated VRAM.
@@ -295,7 +294,6 @@ bool cd_find_file(const char* name, u32& lba, u32& size);
 std::vector<u8> cd_read_file(const char* name);
 // CD-DA / XA output at 44.1 kHz, stereo: as the console has it, and as it is heard (menu_music.h's songs in it), which can pass 16 bits
 void cd_get_audio(s16* out, s32* heard, int frames);
-void cd_story_map();   // the story's level selection is being drawn
 
 // ------------------------------------------------------------------ spu
 void spu_init();
@@ -358,8 +356,7 @@ void six_offline(int teams);     // before the machine reset of a battle on this
 void six_online_teams(int teams); // online: the teams of the battle that begins, computer teams too (0: it is over)
 int six_mixed_teams();           // the teams of a battle with five or six and its players in the game's own record, 0 none
 void six_session(int players);   // at the machine reset that starts (its players) or ends (0) an online session
-int six_colour(u32 used, int want, int dir); // the team colour nearest to want, going dir (1, -1), that is not in the
-                                 // mask: one TEAM SELECT offers (0 to 8 without 3); -1: none left
+int free_team_colour(u32 used, int want); // a colour for a team (team_colours.h) that is not in the mask, `want` if it can be; -1: none left
 extern int g_six_pick[2];        // the colours of players 5 and 6 in a session (-1: none yet)
 u32 sio_read(u32 off);
 void sio_write(u32 off, u32 v);

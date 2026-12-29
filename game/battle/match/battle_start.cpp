@@ -49,7 +49,7 @@ std::vector<BattleTeam> teams_of(int players, int computers, const tbmap::TeamSt
     u32 taken = 0;
     for (int i = 0; i < std::min(players + computers, TEAMS_IN_RECORD); i++) {
         const bool player = i < players;
-        const int colour = six_colour(taken, player ? options::team_colours(OPTIONS, i) : i, 1);
+        const int colour = free_team_colour(taken, player ? options::team_colours(OPTIONS, i) : i);
         taken |= 1u << colour;
         teams.push_back({player ? BattleTeam::PLAYER : BattleTeam::COMPUTER, (u16)colour, stars[(size_t)i]});
     }

@@ -233,9 +233,8 @@ int main(int argc, char** argv) {
     icon_atlas_build(); // keyboard / Xbox button glyphs
     g_renderer = renderer_create_hardware(gpu_vram());
     if (!g_renderer) {
-        g_settings.no_hardware = g_settings.renderer == 1; // also what the HD look asks
-        g_settings.renderer = 0;
-        g_renderer = renderer_create_software(gpu_vram());
+        if (g_settings.renderer == 1) graphics_end(EXIT_NO_GRAPHICS, "no hardware renderer starts");
+        g_renderer = renderer_create_software(gpu_vram()); // renderer = software: the test runs of machines without a card
     } else if (settings_hd(g_settings)) hd_buddy_ahead();
     netplay_start(argc, argv, exe); // --host / --join ...: the waiting room opens while the game boots
     discord_start(argc, argv);

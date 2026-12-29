@@ -194,7 +194,7 @@ void platform_reshow(bool shot) { sdl_reshow(shot); }
 Renderer* renderer_create_hardware(u16* vram) {
     if (g_settings.renderer != 1) return nullptr;
     Renderer* r = renderer_create_sdlgpu(vram);
-    if (!r) plog("gpu: using the software renderer\n");
+    if (!r) plog("gpu: no hardware renderer\n");
     return r;
 }
 // SDL GPU does not report video memory: the FPS counter leaves it out

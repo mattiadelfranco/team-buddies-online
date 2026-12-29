@@ -126,7 +126,6 @@ std::string writer_name(u32 return_address) {
 enum Kind { PAD, MODEL_PICTURE, MODEL_COLOUR, MODEL_SEE_THROUGH, MARK, LOOSE };
 constexpr const char* KIND_NAMES[] = {"pad", "model, picture", "model, colour", "model, see-through", "mark over a unit", "no model"};
 constexpr u32 NO_PICTURE = 0;
-constexpr int PARK = -1;                     // in the place of a map: the story map
 
 struct Thing {
     int map;
@@ -173,7 +172,7 @@ void tell(Kind kind, const std::string& what, const HdLeftPacket& packet, const 
     std::copy(std::begin(packet.box), std::end(packet.box), box);
     if (of_model(kind)) widen_to_square(box);
     Thing thing;
-    thing.map = hd_src_park_now() ? PARK : setup::map(MATCH_SETUP);
+    thing.map = setup::map(MATCH_SETUP);
     thing.mission = setup::mission(MATCH_SETUP);
     thing.kind = kind;
     thing.in_world = packet.in_world;
@@ -261,7 +260,7 @@ void hd_left_report() {
     if (!hd_left_on()) return;
     FILE* const file = fopen(report_path(), "w");
     if (!file) { plog("hd left: can't write %s\n", report_path()); return; }
-    fprintf(file, "# map (%d the story map) | mission | kind | mesh and whose, or the routine > the one it called last | picture | page, palette, part | where | times | first frame\n", PARK);
+    fprintf(file, "# map | mission | kind | mesh and whose, or the routine > the one it called last | picture | page, palette, part | where | times | first frame\n");
     for (const auto& [thing, told] : s_told) {
         fprintf(file, "%d|%u|%s|%s|", thing.map, thing.mission, KIND_NAMES[thing.kind], thing.what.c_str());
         if (thing.picture == NO_PICTURE) fprintf(file, "colour only||");

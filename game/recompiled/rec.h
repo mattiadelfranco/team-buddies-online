@@ -833,6 +833,7 @@ REC_API void team_take_pad(CPU* c);
 REC_API void team_set_pad(CPU* c);
 REC_API void team_add_points(CPU* c);
 REC_API u32 team_first();                             // -> the record of the first team (team_table.h)
+REC_API u32 team_colour_in_game(u32 place);           // (where a colour is, or would be, in the game's table) -> it (shared/team_colours.h)
 REC_API u32 team_make(CPU* c);
 REC_API void team_make_all(CPU* c);
 REC_API void team_give_unit(CPU* c);
@@ -2063,9 +2064,6 @@ REC_API void hud_src_bar(CPU* c); // a mission's health bar
 // hd_source.cpp (trial, TB_HD): a view's drawing, a square of the ground written, the object whose parts come next, a part
 REC_API void hd_src_view(u32 part_of_screen, u32 view);
 REC_API void hd_src_view_end(CPU* c);
-REC_API void hd_src_park();
-REC_API void hd_src_park_end();
-REC_API void hd_src_prop();
 REC_API void hd_src_square(u32 entry);
 REC_API void hd_src_object(u32 object);
 REC_API void hd_src_objects_end(CPU* c); // of some kinds
@@ -2078,13 +2076,11 @@ REC_API void hd_src_ground_end(CPU* c);
 REC_API void hd_src_sky();            // the game's sky of shaded cells begins
 REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
 REC_API void hd_src_far_end(CPU* c);  // ...and ends
-// hd_effect.cpp (the same trial): the shade of a thing on the ground, the sight, the frame round a chosen crate, what the port draws
+// hd_effect.cpp (the same trial): the shade of a thing on the ground, the sight, what the port draws
 REC_API void hd_fx_shade(CPU* c);
 REC_API void hd_fx_shade_end(CPU* c);
 REC_API void hd_fx_sight(CPU* c);
 REC_API void hd_fx_sight_end(CPU* c);
-REC_API void hd_fx_chosen(u32 corners);
-REC_API void hd_fx_chosen_end(CPU*);
 REC_API void hd_fx_effect(u32 effect);   // the game draws one of its effects (effects.h), which the port draws from the battle's memory
 REC_API void hd_fx_small_effect(u32 effect);
 REC_API void hd_fx_effect_end(CPU* c);
@@ -2093,7 +2089,7 @@ REC_API void hd_fx_next_crates_end(CPU* c);
 // hd_over.cpp: a mark on the picture begins and ends: the binoculars' corners; the health of the one a medic or a mechanic aims at
 REC_API void hd_over_sight(CPU* c);
 REC_API void hd_over_sight_end(CPU* c);
-REC_API void hd_over_bar(CPU* c, u32 colours);
+REC_API void hd_over_bar(CPU* c);
 REC_API void hd_over_bar_end(CPU* c);
 // a routine that both the HD look and the marks hook has one return hook: the ends of both (hd_source.cpp)
 REC_API void hd_all_view_end(CPU* c);
