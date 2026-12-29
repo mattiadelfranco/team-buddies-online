@@ -2072,16 +2072,13 @@ REC_API void hd_src_ground_end(CPU* c);
 REC_API void hd_src_sky();            // the game's sky of shaded cells begins
 REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
 REC_API void hd_src_far_end(CPU* c);  // ...and ends
-// hd_effect.cpp (the same trial): the shade of a thing on the ground, what the port draws
-REC_API void hd_fx_shade(CPU* c);
-REC_API void hd_fx_shade_end(CPU* c);
-REC_API void hd_fx_mark();            // the game marks something over a view, which the port draws from the battle's memory
-REC_API void hd_fx_mark_end(CPU* c);
-REC_API void hd_fx_effect(u32 effect);   // the game draws one of its effects (effects.h), which the port draws from the battle's memory
-REC_API void hd_fx_small_effect(u32 effect);
-REC_API void hd_fx_effect_end(CPU* c);
-REC_API void hd_fx_leave_out_thing(); // the crates a pad waits for, which the port draws from the battle's memory
-REC_API void hd_fx_next_crates_end(CPU* c);
+// hd_effect.cpp: what of the game's drawing is left out, because the port draws it from the battle's memory
+REC_API void hd_fx_mark();            // the game marks something over a view...
+REC_API void hd_fx_mark_end(CPU* c);  // ...until here
+REC_API void hd_fx_effect(u32 effect);  // it draws one of its effects (effects.h)...
+REC_API void hd_fx_effect_end(CPU* c); // ...until here
+REC_API void hd_fx_leave_out_thing(); // it draws a thing, or the crates a pad waits for...
+REC_API void hd_fx_next_crates_end(CPU* c); // ...until here
 // a routine that both the HD look and the marks hook has one return hook: the ends of both (hd_source.cpp)
 REC_API void hd_all_view_end(CPU* c);
 // battle_mouse.cpp: the mouse aims: a view's camera set; a unit with its pad read, before its pose and at the end of its

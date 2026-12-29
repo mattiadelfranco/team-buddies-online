@@ -20,8 +20,7 @@ namespace scene {
 PortDraws port_draws(const Thing& thing) {
     switch (thing.kind) {
     case KIND_SCENERY: return PortDraws::ITS_MODEL;
-    case KIND_CRATE: case KIND_TOY: case KIND_SHOT: case KIND_VEHICLE: return PortDraws::ALL_OF_IT;
-    case KIND_UNIT: return is_figure(thing.at) ? PortDraws::ITS_MODEL : PortDraws::ALL_OF_IT;
+    case KIND_UNIT: case KIND_CRATE: case KIND_TOY: case KIND_SHOT: case KIND_VEHICLE: return PortDraws::ALL_OF_IT;
     default: return PortDraws::NOTHING;
     }
 }

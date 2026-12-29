@@ -660,25 +660,6 @@ void gpu_hd_veil(bool begin) {
     if (g_interp_on) interp_rec_veil(begin, st);
 }
 
-// The HD trial's effects that lie on a square of the ground (hd_effect.cpp)
-static void hd_effect_parts(const std::vector<HdEffectPart>& parts, const HdVertex* v, const HdVertex* was, int thing) {
-    if (parts.empty()) return;
-    w2_flush(true);
-    GpuDrawState ds = hd_deep(st, DEEP_SEEN, thing);
-    for (const HdEffectPart& p : parts) {
-        ds.texpage = (u16)((st.texpage & ~0x60) | (p.how == 1 ? 1 : 2) << 5);
-        const bool semi = p.how == 1 || p.how == 2;
-        const float over = p.how == 3 ? p.a : p.how == 4 ? -1.f : 0;
-        if (p.solid >= 0) {
-            g_renderer->hd_shown(hd_fx_solid(p.solid), (float)s_offx, (float)s_offy, ds);
-            if (g_interp_on) interp_rec_shown(hd_fx_solid(p.solid), (float)s_offx, (float)s_offy, ds);
-            continue;
-        }
-        g_renderer->hd_model(v + p.from, p.n, (float)s_offx, (float)s_offy, ds, semi, over);
-        if (g_interp_on) interp_rec_model({v + p.from, v + p.from + p.n}, (float)s_offx, (float)s_offy, ds, semi, over, p.ground ? was + p.from : nullptr);
-    }
-}
-
 // The HD trial (hd_world.h): before the first face of a model, ink behind all of it: every face it has in this list grown
 // by the ink's width. The model covers the inside, so the ink shows around it only; what the game draws later, being
 // nearer, covers the ink as it covers the model.
@@ -745,22 +726,6 @@ static void hd_ground_stretch(const HdView& seen, HdStretch stretch, int thing) 
         if (const auto texels = hd_left_to_game(seen.ground->all[i])) hd_left_square(*texels, state);
 }
 
-// The marks on a square come right after it: the squares after it, which are nearer, cover them as they cover the ground
-static void hd_marked_squares(const HdView& seen, HdStretch of_them, int thing) { // with what lies on each
-    const std::vector<HdSquare>& squares = seen.ground->all;
-    HdStretch stretch = {of_them.from, of_them.from};
-    while (stretch.until < of_them.until) {
-        const int number = squares[stretch.until++].number;
-        if (!hd_fx_lies_on(seen.number, number)) continue;
-        hd_ground_stretch(seen, stretch, thing);
-        const HdVertex *v, *was;
-        const std::vector<HdEffectPart>& marks = hd_fx_on_square(seen.number, number, v, was);
-        hd_effect_parts(marks, v, was, thing);
-        stretch.from = stretch.until;
-    }
-    hd_ground_stretch(seen, stretch, thing);
-}
-
 void gpu_hd_backdrop(const HdView& seen) {
     if (!g_renderer->hd()) return;
     text_flush();
@@ -774,11 +739,11 @@ void gpu_hd_ground(const HdView& seen) {
     text_flush();
     w2_flush(true);
     hd_model_camera(seen);
-    hd_marked_squares(seen, {0, seen.ground->pads}, DEEP_GROUND);
+    hd_ground_stretch(seen, {0, seen.ground->pads}, DEEP_GROUND);
     const SceneCamera* const before = seen.before ? &*seen.before : nullptr;
     if (seen.things) seen.things->show_under_pads(before, (float)s_offx, (float)s_offy, st);
     // a pad lies over what an explosion leaves on the ground, and a hill before it hides it
-    hd_marked_squares(seen, {seen.ground->pads, seen.ground->all.size()}, DEEP_ON_GROUND);
+    hd_ground_stretch(seen, {seen.ground->pads, seen.ground->all.size()}, DEEP_ON_GROUND);
     if (seen.things) seen.things->show_on_ground(before, (float)s_offx, (float)s_offy, st);
     if (!seen.backdrop || seen.own) return;
     HdView strip = seen;

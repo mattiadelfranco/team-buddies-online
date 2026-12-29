@@ -197,16 +197,6 @@ HdSeen hd_seen_by(const SceneCamera& camera, const HdWorldPlace& place) {
     return {row[0] / w, row[1] / w, w};
 }
 
-float hd_ground_height(float x, float z) {
-    const float column = std::clamp(hd_mid() + x / (float)SQUARE, 0.f, hd_side() - 0.01f), row = std::clamp(hd_mid() + z / (float)SQUARE, 0.f, hd_side() - 0.01f);
-    const int first_column = (int)column, first_row = (int)row;
-    const terrain::Heights of = terrain::heights_of({first_column, first_row});
-    const float along_x = column - (float)first_column, along_z = row - (float)first_row;
-    const float at_first_row = (float)of.first * (1 - along_x) + (float)of.far_x * along_x;
-    const float at_far_row = (float)of.far_z * (1 - along_x) + (float)of.last * along_x;
-    return at_first_row * (1 - along_z) + at_far_row * along_z;
-}
-
 HdWorldPlace hd_middle_of(const HdSquare& square) {
     const HdWorldPlace one = corner_of(square, 0), other = corner_of(square, LAST_CORNER);
     return {(one.x + other.x) / 2, (one.y + other.y) / 2, (one.z + other.z) / 2};

@@ -27,7 +27,6 @@ struct HdView;                 // below: a view's camera
 struct HdPacket { int obj = 0; int model = -1; bool strip = false; enum Turn : u8 { WHOLE, FAR_SIDE, NEAR_SIDE }; bool fx = false, veil = false; }; // obj: the number of the model it is of, 0 none
 HdPacket hd_src_packet(u32 addr);
 int hd_src_views();           // views drawn so far, the one being drawn among them
-int hd_src_views_of_a_frame(); // a view has the number it had a frame before and these
 std::string hd_src_name(u32 object); // of the model it has, or its sort and kind
 const std::vector<struct HdTurn>& hd_src_turns(u32 addr); // what the port draws where that packet is
 bool hd_src_ink_due(int obj);  // true once per model and list
@@ -164,9 +163,7 @@ const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4]);
 std::vector<int> hd_model_over(const HdVertex (&q)[4], int view);
 void hd_ground_glow(float& x, float& z); // hd_ground.cpp: towards the light on borders
 
-// hd_effect.cpp: the shadows of figures, in place of the game's packets for them (HdPacket::fx)
-struct HdEffectPart { int from, n, how; float a; bool ground; int solid = -1; }; // vertices; 0 plain, 1 added, 2 taken away, 3 see-through, `a` of it covers, 4 what is there times it; solid: not vertices but hd_fx_solid()'s
-const HdShown& hd_fx_solid(int which);       // one of those hd_fx_on_square() just gave
+// hd_effect.cpp: what of the game's drawing is left out, because the port draws it from the battle's memory (HdPacket::fx)
 void hd_fx_view(bool on);
 void hd_fx_leave_out_thing();                  // what the game draws from here on is a thing that the port draws from the battle's memory...
 void hd_fx_thing_ends();                       // ...until here
@@ -175,6 +172,3 @@ void hd_fx_forget(u32 lo, u32 hi);
 void hd_fx_list();                             // a list goes out...
 int hd_fx_packet(u32 addr);                    // ...with these packets (the view's number, 0: none of them)...
 void hd_fx_sent();                             // ...and no more
-// What lies on a square of a view; was: for the parts on the `ground`, which move with it
-const std::vector<HdEffectPart>& hd_fx_on_square(int view, int square, const HdVertex*& v, const HdVertex*& was);
-bool hd_fx_lies_on(int view, int square);
