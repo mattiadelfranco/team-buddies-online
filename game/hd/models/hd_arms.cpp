@@ -368,7 +368,7 @@ struct Bits {
 // Whether the model this mesh is of has the drawing's four letters in its name. They stand `at` - 2 bytes before the mesh
 // in the model the game loaded; in the disc's file, which the level editor reads, some words nearer.
 bool is_of_name(u32 mesh, const Arm& a) {
-    for (int back = a.at - 2; back >= 4; back -= 4) {
+    for (int back = (int)a.at - 2; back >= 4; back -= 4) {
         u32 k = 0;
         while (k < 4 && (char)mem_read8(mesh - (u32)back + k) == a.tag[k]) k++;
         if (k == 4) return true;

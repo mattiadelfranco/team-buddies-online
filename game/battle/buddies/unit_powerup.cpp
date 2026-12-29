@@ -1,6 +1,7 @@
 // unit_powerup.cpp - the rewrite's units family: what a power-up does to the unit that takes it. The strength of most is in
 // the disc's table of power-ups: seconds for those that last (unit::powerup), points or rounds for the others. A weapon
 // set's own power-ups are in powerup_set.cpp.
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/items/powerup_set.h"
 #include "game/battle/maths/random_numbers.h"
@@ -19,8 +20,6 @@ const u32 ROUTINE_ADD_LIFE = ra(0x80075FD0u);        // (a thing, how much)
 const u32 ROUTINE_ADD_AMMUNITION = ra(0x80077BD4u);  // (a unit, how much)
 const u32 ROUTINE_WARM = ra(0x80076714u);            // (a thing, degrees, 0): halfway from its warmth to that; a cold one becomes a block of ice
 const u32 ROUTINE_SET_ATTITUDE = ra(0x800CCD58u);    // (a mind, an attitude, for how many steps)
-const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud) -> it (played_sound)
-const u32 ROUTINE_STOP_SOUND = ra(0x8003E4B4u);
 const u32 ROUTINE_IS_IN_VIEW = ra(0x8008E7E8u);      // (-> a place) -> whether a player sees it
 const u32 ROUTINE_UNTIE = ra(0x80074B50u);           // (who points, at what)
 const u32 POWERUP_COUNT = ra(0x800BFEF0u), POWERUPS = ra(0x800BFEF4u);   // the disc's table: -> its rows (powerup_row)
@@ -38,7 +37,8 @@ constexpr u32 LIFE = 62, AMMUNITION = 63, ALL_LIFE = 66, ALL_AMMUNITION = 67, OT
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 LIFE_SOUND = 10, AMMUNITION_SOUND = 9, POWERUP_SOUND = 11, BELL_SOUND = 38;
-constexpr u32 SHIELD_SOUND = 22, ENGINE_SOUND = 21, SOUND_THAT_LASTS_LOUDNESS = 2048;
+constexpr u32 SHIELD_SOUND = 22, ENGINE_SOUND = 21;
+constexpr s32 SOUND_THAT_LASTS_LOUDNESS = 2048;
 constexpr u32 GLAD_VOICE = 50, SURPRISED_VOICE = 51;
 constexpr u32 STEPS_A_SECOND = 25, STEPS_OF_SIGN = 75;   // what does its work at once is still seen over the unit for so long
 constexpr u32 AS_MUCH_AS_FITS = 9999;
@@ -49,10 +49,7 @@ constexpr u16 NO_POWERUP = 0xFFFF;
 
 bool is_players(u32 buddy) { return unit::control(buddy) == unit::BY_PLAYER; }
 
-u32 sound_at(CPU* c, u32 thing, u32 sound, u32 loudness = LOUDEST) {
-    c->r[6] = loudness;
-    return call_game(c, ROUTINE_SOUND, sound, thing + unit::POSITION);
-}
+u32 sound_at(u32 thing, u32 sound, s32 loudness = sounds::LOUDEST) { return sounds::play(sound, thing + unit::POSITION, loudness); }
 
 void set_attitude(CPU* c, u32 buddy, u32 attitude) {
     c->r[6] = ATTITUDE_STEPS;
@@ -60,12 +57,12 @@ void set_attitude(CPU* c, u32 buddy, u32 attitude) {
 }
 
 // ---------------------------------------------------------------- one that lasts begins and ends
-void stop_its_sound(CPU* c, u32 buddy) {
-    if (unit::shield_sound(buddy)) call_game(c, ROUTINE_STOP_SOUND, unit::shield_sound(buddy));
+void stop_its_sound(u32 buddy) {
+    if (unit::shield_sound(buddy)) sounds::stop(unit::shield_sound(buddy));
 }
 
-void end_powerup(CPU* c, u32 buddy) {
-    stop_its_sound(c, buddy);
+void end_powerup(u32 buddy) {
+    stop_its_sound(buddy);
     unit::shield_sound.set(buddy, 0);
     unit::powerup.set(buddy, (s16)NO_POWERUP);
 }
@@ -79,21 +76,21 @@ void feel_strong(CPU* c, u32 buddy) {
 
 void begin_powerup(CPU* c, u32 buddy, u32 its_toy, u16 steps) {
     const s16 before = unit::powerup(buddy);
-    if (before >= 0 && (u32)before != its_toy) end_powerup(c, buddy);
+    if (before >= 0 && (u32)before != its_toy) end_powerup(buddy);
     unit::powerup.set(buddy, (s16)its_toy);
     unit::powerup_ticks.set(buddy, steps);
     switch ((s16)its_toy) {
     case toy::SHIELD:
-        stop_its_sound(c, buddy);
-        unit::shield_sound.set(buddy, sound_at(c, buddy, SHIELD_SOUND, SOUND_THAT_LASTS_LOUDNESS));
+        stop_its_sound(buddy);
+        unit::shield_sound.set(buddy, sound_at(buddy, SHIELD_SOUND, SOUND_THAT_LASTS_LOUDNESS));
         feel_strong(c, buddy);
         break;
     case toy::GUN_FRENZY:
         feel_strong(c, buddy);
         break;
     case toy::JET_PACK: case toy::ROCKET_BOOTS: {    // silent until it flies
-        stop_its_sound(c, buddy);
-        const u32 engine = sound_at(c, buddy, ENGINE_SOUND, SOUND_THAT_LASTS_LOUDNESS);
+        stop_its_sound(buddy);
+        const u32 engine = sound_at(buddy, ENGINE_SOUND, SOUND_THAT_LASTS_LOUDNESS);
         unit::shield_sound.set(buddy, engine);
         played_sound::loudness.set(engine, 0);
         break;
@@ -132,8 +129,8 @@ void heal_base(CPU* c, u32 buddy, u32 points) {
     const u32 its_pad = team::pad(unit::team(buddy)), base = its_pad ? pad::base_thing(its_pad) : 0;
     if (!base) return;
     call_game(c, ROUTINE_ADD_LIFE, base, points);
-    sound_at(c, buddy, POWERUP_SOUND);
-    sound_at(c, base, POWERUP_SOUND);
+    sound_at(buddy, POWERUP_SOUND);
+    sound_at(base, POWERUP_SOUND);
     say(c, buddy, GLAD_VOICE);
 }
 
@@ -168,9 +165,9 @@ void blow_up(CPU* c, u32 buddy) {
 }
 
 // Only players fetch bells -> false: it stays where it is
-bool fetch_bell(CPU* c, u32 buddy) {
+bool fetch_bell(u32 buddy) {
     if (!is_players(buddy)) return false;
-    sound_at(c, buddy, BELL_SOUND);
+    sound_at(buddy, BELL_SOUND);
     const u32 state = battle_end::state(BATTLE_END);
     battle_end::state.set(BATTLE_END, (state & ~battle_end::BELLS) | ((state + battle_end::A_BELL) & battle_end::BELLS));
     return true;
@@ -178,7 +175,7 @@ bool fetch_bell(CPU* c, u32 buddy) {
 
 // Those that last as long as the disc says; which sound and which voice go with them
 void take_lasting(CPU* c, u32 buddy, u32 its_toy, u32 seconds, u32 sound, u32 voice) {
-    if (sound) sound_at(c, buddy, sound);
+    if (sound) sound_at(buddy, sound);
     if (voice) say(c, buddy, voice);
     begin_powerup(c, buddy, its_toy, (u16)(seconds * STEPS_A_SECOND));
 }
@@ -188,22 +185,22 @@ bool take(CPU* c, u32 buddy, u32 its_toy, u32 strength) {
     switch (its_toy) {
     case LIFE:
         call_game(c, ROUTINE_ADD_LIFE, buddy, strength);
-        sound_at(c, buddy, LIFE_SOUND);
+        sound_at(buddy, LIFE_SOUND);
         break;
     case AMMUNITION:
         call_game(c, ROUTINE_ADD_AMMUNITION, buddy, (u16)strength);
-        sound_at(c, buddy, AMMUNITION_SOUND);
+        sound_at(buddy, AMMUNITION_SOUND);
         break;
     case ALL_LIFE:
         begin_powerup(c, buddy, its_toy, STEPS_OF_SIGN);
         call_game(c, ROUTINE_ADD_LIFE, buddy, AS_MUCH_AS_FITS);
-        sound_at(c, buddy, LIFE_SOUND);
+        sound_at(buddy, LIFE_SOUND);
         say(c, buddy, GLAD_VOICE);
         break;
     case ALL_AMMUNITION:
         begin_powerup(c, buddy, its_toy, STEPS_OF_SIGN);
         call_game(c, ROUTINE_ADD_AMMUNITION, buddy, AS_MUCH_AS_FITS);
-        sound_at(c, buddy, AMMUNITION_SOUND);
+        sound_at(buddy, AMMUNITION_SOUND);
         say(c, buddy, GLAD_VOICE);
         break;
     case BASE_LIFE:
@@ -245,7 +242,7 @@ bool take(CPU* c, u32 buddy, u32 its_toy, u32 strength) {
         take_lasting(c, buddy, its_toy, strength, 0, SURPRISED_VOICE);
         break;
     case toy::BELL:
-        return fetch_bell(c, buddy);
+        return fetch_bell(buddy);
     }
     return true;                                     // the others only show their sign
 }
@@ -297,5 +294,5 @@ void unit_begin_powerup(CPU* c) {
 
 // ENG 80061020 (unit): it has none any more
 void unit_end_powerup(CPU* c) {
-    end_powerup(c, c->r[4]);
+    end_powerup(c->r[4]);
 }

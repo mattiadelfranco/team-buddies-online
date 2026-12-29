@@ -1,5 +1,6 @@
 // species_buddies.cpp - the rewrite, family OURS_SPECIES: what cyborgs, ninjas, medics and the Buddies that sneak do in a way
 // of their own. All the rest they do as a plain Buddy.
+#include "game/battle/sounds/battle_sounds.h"
 #include "species.h"
 
 namespace species {
@@ -133,7 +134,7 @@ u32 ninja_strike(CPU* c) {
     const u32 which = unit::next_blow(ninja);
     const Bones bones = which == KICK ? feet_of(ninja) : hands_of(ninja);
     const u32 its_part = which == KICK ? unit::LEGS : unit::UPPER;
-    ask(c, ROUTINE_SOUND, SWISH, unit::x.at(ninja), LOUDEST);
+    sounds::play(SWISH, unit::x.at(ninja));
     hide_weapon(ninja);
     unit::not_hit_steps.set(ninja, unit::not_hit_steps(ninja) + 1);
     if (which != KICK) throw_own_blow(c, ninja, ROUTINE_MAKE_BLOW_OF_NINJA, bones.first, its_part);
@@ -193,11 +194,12 @@ void treat(CPU* c, u32 medic, u32 held) {
 
 // ENG 80065F28 (medic) -> which move it does (activity): it strikes with both hands, or treats whom it holds
 u32 medic_strike(CPU* c) {
-    constexpr u32 PUMPING = 40, PUMPING_LOUDNESS = 3400;
+    constexpr u32 PUMPING = 40;
+    constexpr s32 PUMPING_LOUDNESS = 3400;
     const u32 medic = c->r[4], held = unit::grabbed(medic);
     if (held) {
         treat(c, medic, held);
-        if (!unit::long_sound(medic)) unit::long_sound.set(medic, ask(c, ROUTINE_SOUND, PUMPING, unit::x.at(medic), PUMPING_LOUDNESS));
+        if (!unit::long_sound(medic)) unit::long_sound.set(medic, sounds::play(PUMPING, unit::x.at(medic), PUMPING_LOUDNESS));
     } else {
         const Bones hands = hands_of(medic);
         for (const u32 hand : {hands.first, hands.second}) throw_own_blow(c, medic, ROUTINE_MAKE_BLOW_OF_MEDIC, hand, unit::UPPER);
@@ -216,7 +218,7 @@ void medic_step(CPU* c) {
     ask(c, ROUTINE_TURN, medic);
     if (unit::grabbed(medic) || !unit::long_sound(medic)) return;
     unit::long_sound.set(medic, 0);
-    ask(c, ROUTINE_STOP_SOUND, NO_SOUND);
+    sounds::stop(NO_SOUND);
 }
 
 // ---------------------------------------------------------------- one that sneaks

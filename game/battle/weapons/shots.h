@@ -39,8 +39,8 @@ inline void clear_flag(const Field<u32>& flags, u32 record, u32 flag) { flags.se
 
 // ---- directions and angles (shots_motion.cpp). A direction is 4096 long, a turn is 4096 to a round
 constexpr s32 ONE = 4096;
-s32 sine(s32 angle);
-s32 cosine(s32 angle);
+using maths::cosine;
+using maths::sine;
 s32 along(const Vector& v, const Vector& direction);   // the length of v along a direction
 Vector turned_around(const Vector& v, s32 angle);      // as seen from above
 Vector scaled(const Vector& v, s32 share);
@@ -94,8 +94,7 @@ void show_flame(CPU* c, u32 at, u32 look, u32 size, u32 colour, u32 end_mask);
 constexpr u32 QUARTERED = 0x3F3F3F;        // for end_mask: all that is left of a quarter of a colour
 
 // one of the sounds of the weapon that fired a shot, where the shot is
-constexpr u32 SOUND_OF_HIT = 2, SOUND_OF_BURST = 4;
-void play_sound(CPU* c, u32 which, u32 the_shot);
+void play_sound(u32 which, u32 the_shot);
 
 // what TOUCH is given to hit what it finds; with anything else it finds things and does nothing to them
 constexpr u32 HIT_THEM = 1;

@@ -1,6 +1,7 @@
 // units.h - shared by the files of the units family (units.cpp and unit_*.cpp): calling a routine of the game, the
 // game's arithmetic on directions, and what one file asks of another.
 #pragma once
+#include "game/battle/maths/calculations.h"
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
@@ -71,7 +72,6 @@ inline bool is_unharmed(u32 buddy) {
 
 // ---------------------------------------------------------------- angles and directions
 constexpr s32 ANGLE_MASK = 0xFFF, HALF_TURN = 2048;
-const u32 SINE_AND_COSINE = ra(0x80014E9Cu);   // for each angle two 16-bit numbers, 4096 = 1
 
 struct Flat { s32 x, z; };                     // a direction, a speed or a push over the ground, without its height
 
@@ -79,10 +79,7 @@ struct Flat { s32 x, z; };                     // a direction, a speed or a push
 inline s32 product(s32 a, s32 b) { return (s32)((u32)a * (u32)b); }
 inline s32 dot(Flat a, Flat b) { return product(a.x, b.x) + product(a.z, b.z); }
 
-inline Flat direction_at(u32 angle) {
-    const u32 sine_and_cosine = SINE_AND_COSINE + (angle & ANGLE_MASK) * 4;
-    return {(s16)mem_read16(sine_and_cosine), (s16)mem_read16(sine_and_cosine + 2)};
-}
+inline Flat direction_at(u32 angle) { return {maths::sine((s32)angle), maths::cosine((s32)angle)}; }
 
 struct Space { s32 x, y, z; };                 // the same with its height, up is negative
 

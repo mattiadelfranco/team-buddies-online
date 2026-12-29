@@ -2,6 +2,7 @@
 // someone's hands or on a vehicle; its fields and those of its type are in game_records.h (weapon, weapon_type). What
 // flies out of it is another family, OURS_SHOTS: the ways to call the game's routines are the same, from shots.h.
 #pragma once
+#include "game/battle/sounds/battle_sounds.h"
 #include "shots.h"
 #include "game/recompiled/region.h"
 
@@ -43,14 +44,12 @@ inline Parts parts_of(u32 drawn) {
 inline u32 part_at(const Parts& parts, u32 number) { return parts.first + number * mesh_part::SIZE; }
 
 // ---- its sounds. Each weapon has a few of its own; they are heard from where its owner is
-constexpr u32 SOUND_OF_SHOT = 0, SOUND_OF_LOADING = 1;
-inline u32 play_sound(CPU* c, u32 which, u32 the_weapon) {
-    constexpr u32 LOUDEST = 4095;
-    return call_game(c, ra(0x8004033Cu), which, weapon::owner(the_weapon) + unit::POSITION, LOUDEST, number_of(the_weapon));
+inline u32 play_sound(u32 which, u32 the_weapon) {
+    return sounds::play_of_weapon(which, weapon::owner(the_weapon) + unit::POSITION, number_of(the_weapon));
 }
 // The one that goes on is over. The weapon still names it: whoever asks for this says what comes in its place
-inline void stop_sound(CPU* c, u32 the_weapon) {
-    if (const u32 sound = weapon::long_sound(the_weapon)) call_game(c, ra(0x8003E4B4u), sound);
+inline void stop_sound(u32 the_weapon) {
+    if (const u32 sound = weapon::long_sound(the_weapon)) sounds::stop(sound);
 }
 
 // ---- what its owner is

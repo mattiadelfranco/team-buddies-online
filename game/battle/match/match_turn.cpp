@@ -4,6 +4,7 @@
 //
 // In a turn the pads are read, the rules of the battle run one step, the picture is drawn, the sounds get their step, and
 // it is seen whether the battle is over.
+#include "game/battle/memory/battle_storage.h"
 #include "match_turn.h"
 #include "game/battle/sounds/end_music.h"
 #include "game/online/match_pads.h"
@@ -181,9 +182,6 @@ const u32 ROUTINE_WAIT_DRAWN = ra(0x8001BC08u), ROUTINE_WAIT_VBLANK = ra(0x80020
 const u32 VBLANKS_OF_PICTURE = ra(0x8004906Cu);      // u8: how many there have been since the last picture
 const u32 ROUTINE_END_SOUNDS = ra(0x8003E454u);      // (): every one that is heard
 const u32 ROUTINE_FREE_SOUNDS = ra(0x8003DB44u);     // (): the sound chip's memory of those the battle had
-const u32 ROUTINE_LET_GO_AGAIN = ra(0x8003D89Cu);    // (which end of the memory): what is there need not stay
-const u32 ROUTINE_GIVE_MEMORY = ra(0x8003D7B4u);     // (which end of the memory): all that was taken since it was marked
-constexpr u32 FIRST_END = 0, LAST_END = 1;
 
 // ENG 800A5800 (): one picture of a battle that is paused, with the game's menu or its word that a pad is missing
 void wait_while_paused(CPU* c) {
@@ -206,8 +204,8 @@ void clear_up(CPU* c) {
     call_game(c, ROUTINE_STOP_MUSIC);
     call_game(c, ROUTINE_FREE_SOUNDS);
     setup::cheats.set(MATCH_SETUP, 0);
-    for (u32 end : {LAST_END, FIRST_END}) call_game(c, ROUTINE_LET_GO_AGAIN, end);
-    for (u32 end : {LAST_END, FIRST_END}) call_game(c, ROUTINE_GIVE_MEMORY, end);
+    battle_storage::back_to_mark(battle_storage::ABOVE);
+    battle_storage::back_to_mark(battle_storage::BELOW);
 }
 
 }  // namespace
