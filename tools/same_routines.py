@@ -73,6 +73,7 @@ def main(argv):
     if o.against:
         env.append("TB_ROUTINE_AGAINST=" + os.path.abspath(o.against))
     skip = same_run.SKIP + (same_run.DRAWING if o.no_drawing else [])
+    failed = True                                   # then the folder stays, with the game's log and the routines compared so far
     try:
         last = max(int(s) for s in o.steps.split(","))
         same_run.run(o.game, o.disc, folder, o.battle, VBLANKS_BEFORE_BATTLE + VBLANKS_IN_A_STEP * last, o.set, env, skip)
@@ -88,12 +89,14 @@ def main(argv):
         if not compared:
             raise RuntimeError("no routine to compare: is the family's name right?")
         print("%d comparisons, %d different" % (compared, different))
+        failed = False
         return 1 if different else 0
     except (RuntimeError, ValueError, OSError) as e:
-        print("same_routines: %s" % e, file=sys.stderr)
+        print("same_routines: %s (what there is of it: %s)" % (e, folder), file=sys.stderr)
         return 2
     finally:
-        shutil.rmtree(folder, ignore_errors=True)
+        if not failed:
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 if __name__ == "__main__":
