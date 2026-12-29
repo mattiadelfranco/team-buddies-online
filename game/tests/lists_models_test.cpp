@@ -2,6 +2,7 @@
 // the game's own (routine_test.h). The models are those of the battle; files, names and bones are made up in memory that is
 // not in use. What reads the disc is not here: a battle that begins runs it.
 #include "game/battle/memory/game_records.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
 #include <string>
@@ -62,15 +63,29 @@ void name_and_answer(RoutineCase& test) {
 
 void model_to_add(RoutineCase& test) { test.argument(0, any_model(test)); }
 
+// The game's own knows nothing of the number that the port keeps in every part (mesh_part::picture), and leaves the copy with the
+// one of the model: that is made the right one beforehand
+void with_picture_already(RoutineCase& test, u32 number, u32 picture) {
+    const u32 a_model = mem_read32(MODELS + number * 4);
+    for (u32 i = 0; i < model::mesh_count(a_model); i++) {
+        const u32 its_mesh = model::mesh_at(a_model, i);
+        for (u32 part = 0; part < (u32)mesh::part_count(its_mesh); part++)
+            set(test, mesh_part::picture, mesh::parts(its_mesh) + part * mesh_part::SIZE, thing_pictures::number_of(picture));
+    }
+    test.argument(1, picture);
+}
+
 void model_to_copy(RoutineCase& test) {
-    test.argument(0, any_model_number(test));
+    const u32 a_model = any_model_number(test);
+    if (test.skipped()) return;
+    test.argument(0, a_model);
     const u32 count = mem_read8(PICTURE_COUNT);
-    if (test.chance(20) || !count) return test.argument(1, 0);
+    if (test.chance(20) || !count) return with_picture_already(test, a_model, 0);
     const u32 picture = PICTURES + test.random(count) * named_picture::SIZE;
     if (test.chance(50)) set(test, named_picture::flags, picture, test.random(4));
     if (test.chance(50)) test.set16(named_picture::x.at(picture), test.random(1024));
     if (test.chance(50)) test.set16(named_picture::y.at(picture), test.random(512));
-    test.argument(1, picture);
+    with_picture_already(test, a_model, picture);
 }
 
 void row_to_make(RoutineCase& test) {
