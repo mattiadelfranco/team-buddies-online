@@ -46,7 +46,6 @@ u32 bytes_of_model(u32 a_model) {
     return bytes;
 }
 
-// The shapes of the parts stay those of the first; only what is said of each part is there twice
 void copy_model(u32 copy, u32 a_model) {
     const u32 meshes = model::mesh_count(a_model);
     models::copy_words(copy, a_model, model::HEAD + meshes * 4);

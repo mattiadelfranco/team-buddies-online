@@ -1,5 +1,6 @@
 // hud_hd.h - the battle HUD's pieces (hud_hd.cpp); hud_modern.cpp places them
 #pragma once
+#include "toy_picture.h"
 #include "vector_art.h"
 
 float hud_hd_unit(double picture_h); // window pixels a unit of the drawings: 1080 units are the picture's height at hud_scale 100
@@ -36,12 +37,8 @@ struct HdPod {
     bool hit = false;         // the white flash
     float puff = -1;          // gone up in a puff: 0 just now to 1 over; the capsule is not drawn
     HdIcon badge = HD_NONE;
-    HdIcon item = HD_NONE;    // what it carries: one of the port's icons, or the game's picture
-    const u32* item_px = nullptr;
-    int item_w = 0, item_h = 0;
-    int toy = -1;             // or its toy id, tried first, with the sprite's name and CRC (hd_item)
-    const char* sprite = nullptr;
-    u32 crc = 0;
+    HdIcon item = HD_NONE;    // what it carries: one of the port's icons,
+    ToyPicture toy;           // or a toy (hd_item), tried first
 };
 // A row holds six capsules; a larger team has two rows of smaller ones, the last six on top. All in units of hd_pods_unit
 const int HD_PODS_IN_ROW = 6;
@@ -65,9 +62,8 @@ struct HdBlip {
 // radius: half its width; square: the whole map for 3 or 4 players on one screen; alarm: this player's base is hit
 void hd_radar(VecPic& p, float u, float radius, const std::vector<HdBlip>& blips, bool alarm = false, bool square = false);
 
-// hd_items.cpp: a toy's picture by its id; false: not known. For the ids with more than one: the name of its sprite and
-// the CRC-32 (zlib) of the sprite's words in VRAM, row by row, low byte first (0: not known)
-bool hd_item(VecPic& p, int toy, const char* sprite, u32 crc, float x, float y, float size, int team = 0);
+// hd_items.cpp: a toy's picture; false: there is no such toy
+bool hd_item(VecPic& p, const ToyPicture& its, float x, float y, float size, int team = 0);
 bool hd_picture(VecPic& p, const char* name, float x, float y, float size, bool mega = false); // by the port's own name for it
 void hd_buddy(VecPic& p, float x, float y, float k, int team, bool dim = false); // the whole of one, 140 x 190, its feet at the bottom
 

@@ -2,16 +2,17 @@
 // game's few textured faces.
 //
 // The drawings are in hd_arms.dat (tools/hd_arms.py packs it; TB_HD_ARMS names another) and in the shapes_*.dat beside it, the models
-// of tools/shapes (tools/hd_shapes.py). Without them the game's own stay. Each one stands for a mesh
-// of the game's, known by the hash of its data, and lies in that mesh's own axes: whatever the game does with the mesh, in a hand, on
+// of tools/shapes (tools/hd_shapes.py). Each one stands for a mesh
+// of the game's, known by the number of its shape (converter/measures.h), and lies in that mesh's own axes: whatever the game does with the mesh, in a hand, on
 // a back or turning on the ground, the drawing does too. The renderers have no depth buffer, so a drawing is a tree of planes: walked
 // from where the camera is it gives the faces from far to near. The models of tools/hd_shapes.py have no tree: the graphics card's
-// depth buffer sorts their faces, as those of a model with a picture (hd_textured.h), and without one the game's mesh stays.
+// depth buffer sorts their faces, as those of a model with a picture (hd_textured.h), and without one nothing is drawn.
 #include "shared/files.h"
 #include "hd_kept.h"
 #include "hd_textured.h"
 #include "game/hd/ground/hd_world.h"
 #include "game/hd/buddies/hd_buddy.h"
+#include "game/battle/memory/game_records.h"
 #include "game/battle/vehicles/vehicle_set.h"
 #include "game/battle/weapons/weapon_set.h"
 #include <algorithm>
@@ -23,6 +24,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <set>
 #include <unordered_map>
 
 namespace {
@@ -47,7 +49,7 @@ struct Row {
     }
 };
 struct Arm {
-    u32 hash = 0, at = 0; char tag[4] = {}; // of two things with one mesh: four letters of the name the loaded model keeps (is_of_name)
+    u32 hash = 0, at = 0; char tag[4] = {}; // of two things with one mesh: four letters of the model's name (is_of_name)
     bool halo = false;                      // a white line around the black one
     bool world = false;                     // a base of one world: a team's look has how much of its colour in `r`, the others take the surroundings' tone
     HdArm when = HdArm::AMID;
@@ -253,29 +255,25 @@ const HdSolid& loose_solid_of_team(Arm& a, const float (&team)[3], double gone) 
     return made->second;
 }
 
-// Whether the model this mesh is of has the drawing's four letters in its name. They stand `at` - 2 bytes before the mesh
-// in the model the game loaded; in the disc's file, which the level editor reads, some words nearer.
-bool is_of_name(u32 mesh, const Arm& a) {
-    for (int back = (int)a.at - 2; back >= 4; back -= 4) {
-        u32 k = 0;
-        while (k < 4 && (char)mem_read8(mesh - (u32)back + k) == a.tag[k]) k++;
-        if (k == 4) return true;
-    }
-    return false;
+// Whether the mesh, which is called as its model, has the drawing's four letters in its name
+bool is_of_name(u32 its_mesh, const Arm& a) {
+    std::string name;
+    for (u32 at = its_mesh + mesh::NAME; its_mesh && name.size() < mesh::NAME_BYTES && mem_read8(at); at++) name += (char)mem_read8(at);
+    return name.find(std::string(a.tag, sizeof a.tag)) != std::string::npos;
 }
 
 } // namespace
 
-int hd_arm_of(u32 hash, u32 mesh) {
+int hd_arm_of(u32 shape, u32 its_mesh) {
     static const bool once = (load(), true);
     (void)once;
-    const auto r = s_by_hash.equal_range(hash);
+    const auto r = s_by_hash.equal_range(shape);
     int first = -1, plain = -1;
     for (auto i = r.first; i != r.second; ++i) {
         const Arm& a = s_arms[(size_t)i->second];
         if (a.loose && !g_renderer->hd_textured()) continue;
         if (!a.at) { plain = i->second; continue; }
-        if (is_of_name(mesh, a)) return i->second;
+        if (is_of_name(its_mesh, a)) return i->second;
         if (!a.loose) first = i->second;           // a loose one is for the model it names, and for no other
     }
     return plain >= 0 ? plain : first;
@@ -383,6 +381,21 @@ int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int of_weapon) {
     if (any) s_arms.push_back(std::move(a));
     s_painted.insert({key, painted});
     return painted;
+}
+
+// The number of each of its shapes and the box that the drawing of it lies in
+void hd_arm_tell_of_vehicle(int which, u32 shape, u32 vehicle) {
+    static const bool tell = getenv("TB_HD_DUMP") != nullptr;
+    static std::set<std::pair<int, u32>> told;
+    const int number = tell ? vehicle_of_object(vehicle) : 0;
+    if (!tell || which < 0 || !told.insert({number, shape}).second) return;
+    float lowest[3] = {32767, 32767, 32767}, highest[3] = {-32768, -32768, -32768};
+    for (const Corner& corner : s_arms[(size_t)which].corners)
+        for (int k = 0; k < 3; k++) {
+            lowest[k] = std::min(lowest[k], corner.p[k]);
+            highest[k] = std::max(highest[k], corner.p[k]);
+        }
+    plog("hd: vehicle %d mesh %08X box %.0f,%.0f,%.0f,%.0f,%.0f,%.0f\n", number, shape, lowest[0], lowest[1], lowest[2], highest[0], highest[1], highest[2]);
 }
 
 bool hd_arm_world(int which) { return s_arms[(size_t)which].world; }

@@ -144,9 +144,9 @@ const Picture k_pics[] = {
 #undef DARK_SKI
 #undef HALF_TRACK
 
-// toy ids of each picture; mega: in the white rim. crc: only when the toy's sprite is this one (hd_item in hud_hd.h);
+// toy ids of each picture; mega: in the white rim. number: only when the toy's picture is this one (ToyPicture);
 // the line without it, after those, is the one for a map of the players' own
-struct Toy { s16 id; const char* pic; bool mega; u32 crc; };
+struct Toy { s16 id; const char* pic; bool mega; u32 number; };
 const Toy k_toys[] = {
     {62, "heart", false, 0}, {63, "shell", false, 0}, {64, "starball", false, 0}, {65, "arrows", false, 0}, {74, "arrows", false, 0},
     {66, "balloon", false, 0}, {67, "shells", false, 0}, {68, "shield", false, 0}, {69, "jetpack", false, 0}, {70, "springs", false, 0},
@@ -216,20 +216,20 @@ bool hd_picture(VecPic& p, const char* name, float x, float y, float size, bool 
     return true;
 }
 
-bool hd_item(VecPic& p, int toy, const char* sprite, u32 crc, float x, float y, float size, int team) {
+bool hd_item(VecPic& p, const ToyPicture& its, float x, float y, float size, int team) {
     int side = 0;
-    if (const u32* own = weapon_set_toy_picture(toy, side)) {   // the picture a weapon set gives this toy
+    if (const u32* own = weapon_set_toy_picture(its.toy, side)) {   // the picture a weapon set gives this toy
         vec_image(p, own, side, side, x, y, size, size);
         return true;
     }
-    toy = powerup_look(toy);
+    const int toy = powerup_look(its.toy);
     if (toy == 91) { // two pictures, two names
-        if (sprite && !strncmp(sprite, "ANKH", 4)) return hd_picture(p, "ankh", x, y, size);
+        if (its.name.rfind("ANKH", 0) == 0) return hd_picture(p, "ankh", x, y, size);
         hd_icon(p, HD_BUDDY, x, y, size, team);
         return true;
     }
     for (const Toy& t : k_toys) {
-        if (t.id != toy || (t.crc && t.crc != crc)) continue;
+        if (t.id != toy || (t.number && t.number != its.number)) continue;
         if (t.pic[0] != '@') return hd_picture(p, t.pic, x, y, size, t.mega);
         hd_icon(p, HD_BUDDY, x, y, size, t.pic[1] == 'g' ? 7 : team);
         const VecAt at{x, y, size / 100}; // the emblem on the helmet: a white diamond with a black heart, or a gold ring

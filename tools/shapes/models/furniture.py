@@ -1,5 +1,5 @@
 """Furniture and small things: the original's simple shape and parts, with round edges. What has a drawing that a shape of plain
-colours would lose (the scientist, the generator, the charger) is not here: it keeps the disc's shape and our picture on it."""
+colours would lose (the generator, the charger, the scientist) is not here: machines.py and characters.py have those."""
 import math
 from shapes.palette import (BIN_BLUE, BLACK, BONE, BOOT_BLUE, CARROTS, CLAMP, COAL, CONCRETE, FISH, GLASS_BLUE, GOLD, GREY, HULL, LINE,
                             IRON_SHEET, LEAF, LIGHTNING, MACHINE_BLUE, NIGHT_BLUE, PALE, PANEL, PAPER_WHITE, TROUGH_PLANK, PLANK_DARK, PLANK_LIGHT,
