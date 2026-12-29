@@ -23,16 +23,7 @@ constexpr s32 AS_HIGH_AS_IT_FOR_STAYING = 256;       // and one that joins no pi
 
 u32 crate_ahead(CPU* c, u32 buddy) {
     constexpr u32 HOW_FAR = 640, TO_EACH_SIDE = 900, CRATES = 1u << KIND_CRATE;
-    StackRoom room(c, 8 * 4);                        // three of its seven arguments go there
-    c->r[6] = 0;
-    c->r[7] = TO_EACH_SIDE;
-    mem_write32(room.at(16), CRATES);
-    mem_write32(room.at(20), 0);
-    mem_write32(room.at(24), 0);
-    c->r[4] = buddy;
-    c->r[5] = HOW_FAR;
-    rt_call(c, ROUTINE_FIRST_AHEAD);
-    return c->r[2];
+    return call_game(c, ROUTINE_FIRST_AHEAD, {buddy, HOW_FAR, 0, TO_EACH_SIDE, CRATES, 0, 0});
 }
 
 // Between the middles of their bodies
@@ -81,9 +72,7 @@ void kick_away(CPU* c, u32 buddy, u32 the_crate) {
     constexpr u32 MOST = 63, LEAST_UPWARDS = 3;
     const u32 speed = maths::random_number() & MOST;
     const s32 upwards = -(s32)((maths::random_number() + LEAST_UPWARDS) & MOST);   // which can still be none
-    c->r[6] = speed;
-    c->r[7] = (u32)upwards;
-    call_own(c, the_crate, own_routine::THROW, (u16)unit::facing(buddy));
+    call_own(c, the_crate, own_routine::THROW, (u16)unit::facing(buddy), speed, (u32)upwards);
     crate::flags.set(the_crate, crate::flags(the_crate) | crate::LIT);
 }
 

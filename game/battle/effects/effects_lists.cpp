@@ -22,7 +22,7 @@ const u32 ROUTINE_TAKE_PLACE = ra(0x800749C4u);    // (a list) -> the number of 
 const u32 ROUTINE_FREE_PLACE = ra(0x80074A34u);    // (a list, the number of a place)
 
 // Where the routines stand in a kind's table, which the two lists do not have alike
-constexpr shots::Method EFFECT_STEP = (shots::Method)3, SMALL_EFFECT_STEP = (shots::Method)1;
+constexpr u32 EFFECT_STEP = 3, SMALL_EFFECT_STEP = 1;
 
 u32 effect_at(u32 number) { return mem_read32(EFFECTS_AT) + number * mem_read32(EFFECT_BYTES); }
 u32 small_effect_at(u32 number) { return small_effects_at() + number * small_effect::SIZE; }
@@ -41,15 +41,15 @@ void step_effects(CPU* c, bool battle_waits) {
     for_each_place(EFFECT_LIST, [&](u32 place) {
         const u32 effect = effect_at(place);
         if (battle_waits && !(seen_effect::flags(effect) & seen_effect::GOES_ON)) return;
-        const u32 goes_on = shots::call_method(c, seen_effect::routines(effect), EFFECT_STEP, effect);
-        if (!goes_on) shots::call_method(c, seen_effect::routines(effect), shots::END, effect, shots::END_FOR_GOOD);
+        const u32 goes_on = call_method(c, seen_effect::routines(effect), EFFECT_STEP, effect);
+        if (!goes_on) call_method(c, seen_effect::routines(effect), shots::END, effect, shots::END_FOR_GOOD);
     });
 }
 
 void step_small_effects(CPU* c) {
     for_each_place(SMALL_LIST, [&](u32 place) {
         const u32 effect = small_effect_at(place);
-        const u32 goes_on = shots::call_method(c, small_effect::routines(effect), SMALL_EFFECT_STEP, effect);
+        const u32 goes_on = call_method(c, small_effect::routines(effect), SMALL_EFFECT_STEP, effect);
         if (!goes_on) end_small_effect_of_any_kind(c, effect, shots::END_FOR_GOOD);
     });
 }

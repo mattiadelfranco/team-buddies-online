@@ -157,8 +157,7 @@ void begin_on_no_ground(CPU* c, u32 buddy) {
 void give_picture(CPU* c, u32 buddy) {
     const u32 picture = call_game(c, ROUTINE_NEW_DRAWN);
     figure::model.set(picture, 0);
-    c->r[6] = FIRST_TYPE;
-    call_game(c, ROUTINE_MAKE_DRAWN, picture, KIND_UNIT);
+    call_game(c, ROUTINE_MAKE_DRAWN, picture, KIND_UNIT, FIRST_TYPE);
     figure::bones.set(picture, 0);
     unit::skeleton.set(buddy, picture);
 }
@@ -270,12 +269,10 @@ u32 unit_begin(CPU* c) {
     powerup_drop(buddy);                             // the port's own power-ups
     unit::routines.set(buddy, ROUTINES_OF_A_BUDDY);
     unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::ON_FOOT);
-    c->r[6] = 0;
     call_game(c, ROUTINE_SET_CONTROL, buddy, unit::BY_PLAYER);
     give_picture(c, buddy);
     give_body(c, buddy);
-    c->r[6] = 0;
-    call_game(c, ROUTINE_FLASH, buddy, 0);
+    call_game(c, ROUTINE_FLASH, buddy);
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::JUST_BORN);
     return buddy;
 }
@@ -303,8 +300,7 @@ void unit_new_picture(CPU* c) {
     figure::model.set(picture, 0);
     figure::bones.set(picture, 0);
     const bool has_own_number = unit_type::model(type) == unit_type::NOTHING;
-    c->r[6] = has_own_number ? (u16)unit_type::number(type) : (u16)unit_type::model(type);
-    call_game(c, ROUTINE_MAKE_DRAWN, picture, kind);
+    call_game(c, ROUTINE_MAKE_DRAWN, picture, kind, has_own_number ? (u16)unit_type::number(type) : (u16)unit_type::model(type));
     unit::skeleton.set(buddy, picture);
     figure::bones.set(picture, call_game(c, ROUTINE_NEW_BONES));
     for (u32 part = 0; part < unit::PARTS; part++) {
@@ -322,8 +318,7 @@ void unit_set_team(CPU* c) {
     const u32 buddy = c->r[4], its_team = c->r[5], its_pad = team::pad(its_team);
     unit::team.set(buddy, its_team);
     clear_vector(buddy + unit::POSITION);
-    c->r[6] = MIDDLE_SQUARE;
-    if (its_pad) call_game(c, ROUTINE_SQUARE_PLACE, its_pad, buddy + unit::POSITION);
+    if (its_pad) call_game(c, ROUTINE_SQUARE_PLACE, its_pad, buddy + unit::POSITION, MIDDLE_SQUARE);
 }
 
 // ENG 8005EDA0 (unit_return): a unit the level placed is back where it was, on the round that begins nearest to there. If

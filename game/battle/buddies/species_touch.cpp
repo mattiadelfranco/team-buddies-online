@@ -21,7 +21,7 @@ constexpr u32 DEADLY = 999;                           // more than any unit's li
 class Found {
 public:
     Found(CPU* c, u32 one, u32 routine) : cpu_(c), one_(one), routine_(routine), list_(c, TOUCHES_MOST * 4) { look(); }
-    void look() { count_ = ask(cpu_, routine_, WHAT_STANDS, one_ + unit::BODY, list_.address(), 1); }     // once more, from where it is now
+    void look() { count_ = call_game(cpu_, routine_, WHAT_STANDS, one_ + unit::BODY, list_.address(), 1); }     // once more, from where it is now
     u32 count() const { return count_; }
     u32 operator[](u32 index) const { return mem_read32(list_.at(index * 4)); }
 
@@ -54,7 +54,7 @@ bool was_over(u32 one, u32 other_body) { return top_of(other_body) >= position::
 
 // The next place beside a thing, that many units away from it when both just do not touch
 s32 room_between(CPU* c, u32 one, u32 other_body, u32 angle) {
-    return (s32)(ask(c, ROUTINE_EDGE_AT, other_body, angle) + ask(c, ROUTINE_EDGE_AT, one + unit::BODY, angle)) + GAP;
+    return (s32)(call_game(c, ROUTINE_EDGE_AT, other_body, angle) + call_game(c, ROUTINE_EDGE_AT, one + unit::BODY, angle)) + GAP;
 }
 s16 so_far_from(s16 place, s32 way, s32 distance) { return (s16)(place + (product(way, distance) >> 12)); }
 
@@ -85,16 +85,16 @@ void go_beside(CPU* c, u32 one, u32 thing, Found& found) {
     clear_vector(unit::thrown_x.at(one));
     Spot spot;
     const bool there_is_one = find_side(c, one, thing, spot);
-    ask(c, ROUTINE_SET_TOUCHED, one, thing);
+    call_game(c, ROUTINE_SET_TOUCHED, one, thing);
     if (!there_is_one) return;
     unit::x.set(one, spot.x);
     unit::z.set(one, spot.z);
-    ask(c, ROUTINE_BODY_FOLLOWS, one);
+    call_game(c, ROUTINE_BODY_FOLLOWS, one);
     found.look();
     for (u32 i = 0; i < found.count(); i++) {
         if (found[i] == unit::carries(one) || found[i] == unit::touched(one)) continue;
         go_back(one);
-        ask(c, ROUTINE_BODY_FOLLOWS, one);
+        call_game(c, ROUTINE_BODY_FOLLOWS, one);
         return;
     }
 }
@@ -107,7 +107,7 @@ void go_beside_body(CPU* c, u32 one, u32 other_body) {
     const Flat way = direction_at(angle);
     unit::x.set(one, so_far_from(body::x(other_body), way.x, distance));
     unit::z.set(one, so_far_from(body::z(other_body), way.z, distance));
-    ask(c, ROUTINE_SET_TOUCHED, one, body::thing(other_body));
+    call_game(c, ROUTINE_SET_TOUCHED, one, body::thing(other_body));
     if (!is_on_map(unit::x(one), unit::z(one))) go_back(one);
 }
 
@@ -124,7 +124,7 @@ bool is_its_own(u32 one, u32 thing) { return thing == unit::carries(one) || thin
 
 // Where it is now it may be in something else that reaches higher than it was: then it does not go anywhere in this step
 void stay_if_in_the_way(CPU* c, u32 one, Found& bodies, u32 met) {
-    ask(c, ROUTINE_BODY_FOLLOWS, one);
+    call_game(c, ROUTINE_BODY_FOLLOWS, one);
     bodies.look();
     for (u32 i = 0; i < bodies.count(); i++) {
         if (body::thing(bodies[i]) != unit::carries(one) && bodies[i] != met && !was_over(one, bodies[i])) return go_back(one);
@@ -135,7 +135,7 @@ void stay_if_in_the_way(CPU* c, u32 one, Found& bodies, u32 met) {
 
 // The end of a step of an animal on four legs. The last thing it is in counts
 void meet_things_on_four_legs(CPU* c, u32 one) {
-    ask(c, ROUTINE_SET_TOUCHED, one, 0);
+    call_game(c, ROUTINE_SET_TOUCHED, one, 0);
     if (!(unit::body_flags(one) & unit::MOVED)) return;
     Found things(c, one, ROUTINE_TOUCHED_THINGS);
     if (!things.count()) return stand_on_nothing(c, one);
@@ -143,7 +143,7 @@ void meet_things_on_four_legs(CPU* c, u32 one) {
     for (u32 i = 0; i < things.count(); i++) {
         const Feels how = feels(c, one, things[i]);
         if (how == BURSTS) {
-            ask_own(c, one, own_routine::TAKE_HARM, DEADLY);
+            call_own(c, one, own_routine::TAKE_HARM, DEADLY);
             return;
         }
         if (how == FEELS_IT && things[i] != unit::carries(one)) met = things[i];
@@ -157,7 +157,7 @@ void meet_things_on_four_legs(CPU* c, u32 one) {
 
 // The same for one on two legs, body by body
 void meet_things_on_two_legs(CPU* c, u32 one) {
-    ask(c, ROUTINE_SET_TOUCHED, one, 0);
+    call_game(c, ROUTINE_SET_TOUCHED, one, 0);
     if (!(unit::body_flags(one) & unit::MOVED)) return;
     Found bodies(c, one, ROUTINE_TOUCHED_BODIES);
     if (!bodies.count()) return stand_on_nothing(c, one);
@@ -166,7 +166,7 @@ void meet_things_on_two_legs(CPU* c, u32 one) {
         const u32 thing = body::thing(bodies[i]);
         const Feels how = feels(c, one, thing);
         if (how == BURSTS) {
-            ask_own(c, one, own_routine::TAKE_HARM, DEADLY);
+            call_own(c, one, own_routine::TAKE_HARM, DEADLY);
             return;
         }
         if (how == FEELS_IT && !is_its_own(one, thing)) met = bodies[i];

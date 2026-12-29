@@ -76,22 +76,22 @@ PicturePlace place_of(u32 picture, u32 palette) {
 void set_picture(CPU* c, u32 part) {
     const u32 name = part + mesh_part::NAME;       // the name of its bone comes there afterwards
     mem_write8(name + mesh_part_file::PICTURE_BYTES, 0);
-    const u32 picture = shots::call_game(c, ROUTINE_FIND_PICTURE, name);
-    const u32 palette = picture ? shots::call_game(c, ROUTINE_PALETTE, picture) : 0;
+    const u32 picture = call_game(c, ROUTINE_FIND_PICTURE, name);
+    const u32 palette = picture ? call_game(c, ROUTINE_PALETTE, picture) : 0;
     put_picture(part, palette ? picture : 0, palette);
 }
 
 void set_place_at_rest(CPU* c, u32 part, u32 data) {
     using mesh_part_file::packed_place;
     const u32 at_rest = part + mesh_part::AT_REST;
-    shots::call_game(c, ROUTINE_UNPACK_PLACE, packed_place(data, 0), packed_place(data, 1), mesh_part::angles.at(part, 0),
+    call_game(c, ROUTINE_UNPACK_PLACE, packed_place(data, 0), packed_place(data, 1), mesh_part::angles.at(part, 0),
               mesh_part::middle.at(part, 0));
     constexpr s32 FULL_TURN = 4096;
     for (u32 i = 0; i < 3; i++)                    // the file has them the other way round
         mesh_part::angles.set(part, i, (s16)(-mesh_part::angles(part, i) & (FULL_TURN - 1)));
     mesh_part::angles.set(part, 3, 0);
     mesh_part::middle.set(part, 3, 0);
-    shots::call_game(c, ROUTINE_BONE_OF_ANGLES, mesh_part::angles.at(part, 0), at_rest);
+    call_game(c, ROUTINE_BONE_OF_ANGLES, mesh_part::angles.at(part, 0), at_rest);
     for (u32 i = 0; i < 3; i++) bone::place.set(at_rest, i, mesh_part::middle(part, i));
 }
 

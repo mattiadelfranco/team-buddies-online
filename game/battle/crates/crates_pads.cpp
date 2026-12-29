@@ -217,17 +217,13 @@ void show_icon(CPU* c, u32 pile, u32 toy) {
     const u32 size = 512;
     const u32 plain_colour = 0x808080;
     const u32 body = pile + crate::BODY;
-    const StackRoom stack(c, 48);
-    const u32 place = stack.at(32);
+    const StackRoom room(c, position::SIZE);
+    const u32 place = room.address();
     const u32 effect = call_game(c, ENG_EFFECT, 0);
     mem_write32(place, mem_read32(body + body::POSITION));
     mem_write32(place + 4, mem_read32(body + body::POSITION + 4));
     position::y.set(place, top_of(body));
-    mem_write32(stack.at(16), size);
-    mem_write32(stack.at(20), toy::icon(toy));
-    mem_write32(stack.at(24), plain_colour);
-    mem_write32(stack.at(28), 0);
-    call_game(c, ENG_SHOW_ICON, effect, place, 0, kind);
+    call_game(c, ENG_SHOW_ICON, {effect, place, 0, kind, size, toy::icon(toy), plain_colour, 0});
 }
 
 // The picture is only for the teams someone plays, the sound for everyone.
@@ -248,7 +244,7 @@ void scatter(CPU* c, u32 crate) {
     if (!crate) return;
     if (crate::sides(crate) == crate::SINGLE) {
         const u32 direction = random_number() % any_direction;
-        call_method(c, crate, METHOD_THROW, direction, speed, speed_down);
+        call_own(c, crate, METHOD_THROW, direction, speed, speed_down);
     } else {
         crate::flags.set(crate, crate::flags(crate) | crate::OVER | crate::WITH_A_BANG);
     }

@@ -147,7 +147,7 @@ void set_axes(u32 the_vehicle, const Vector& across, const Vector& down, const V
 // GAME 800F92C8 (FIND_TURN): its middle, its velocity and its turn, from those of its wheels. in: the vehicle
 void find_turn(CPU* c) {
     const u32 the_vehicle = c->r[4];
-    call_method(c, the_vehicle, FIND_AXES);
+    call_own(c, the_vehicle, FIND_AXES);
     const s32 share = vehicle::share_of_wheel(the_vehicle);
     Vector sum = {0, 0, 0}, velocity = {0, 0, 0};
     for (u32 wheel = 0; wheel < vehicle::wheels(the_vehicle); wheel++) {

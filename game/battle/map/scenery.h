@@ -59,7 +59,7 @@ const u32 ROUTINE_PAD_DESTROYED = ra(0x800E98ACu);   // (a pad): its base is gon
 const u32 ROUTINE_DROP_PILE = ra(0x800E500Cu);       // (a pad, a recipe, 1): the crates for it come down there
 constexpr u32 LEAVES = 21, SMOKE = 20;               // two of the ready-made effects
 
-inline s16 ground_height(CPU* c, u32 place) { return (s16)shots::call_game(c, ROUTINE_GROUND_HEIGHT, place); }
+inline s16 ground_height(CPU* c, u32 place) { return (s16)call_game(c, ROUTINE_GROUND_HEIGHT, place); }
 
 inline u32 count() { return (u32)(s16)mem_read16(COUNT); }
 inline u32 at_place(u32 number) { return mem_read32(FIRST) + number * scenery::SIZE; }

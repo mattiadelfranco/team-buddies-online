@@ -29,7 +29,6 @@ struct HdWorldPlace { double x, y, z; };            // in the game's units
 struct HdSeen { double x, y, w; };             // in the view's own dots; w: how far ahead, not above 0: beside the camera or behind it
 HdSeen hd_seen_by(const SceneCamera& camera, const HdWorldPlace& place);
 HdWorldPlace hd_eye_of(const SceneCamera& camera); // where it is
-float hd_ground_height(float x, float z);      // up is negative
 HdWorldPlace hd_middle_of(const HdSquare& square);
 
 using HdSeenAt = std::function<HdSeen(const HdWorldPlace&)>;

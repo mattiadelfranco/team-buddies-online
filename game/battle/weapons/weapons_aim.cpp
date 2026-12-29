@@ -105,7 +105,7 @@ void pull_in(CPU* c) {
     mem_write32(MESSAGE, mem_read32(mem_read32(TEXTS) + TEXT_SUCKED));
     call_game(c, ROUTINE_HEAL, weapon::owner(the_weapon), LIFE_BACK);
     weapon::pause.set(the_weapon, STEPS_OF_REST);
-    call_method(c, unit::routines(held), END, held, END_FOR_GOOD);
+    call_own(c, held, END, END_FOR_GOOD);
 }
 
 // GAME 80106984: a unit was sucked in: sparks come out at the two places of the boss where its pictures are.

@@ -52,9 +52,7 @@ bool takes_weapon(u32 robbed, u32 thief) {
 void take_weapon(CPU* c, u32 robbed, u32 thief) {
     constexpr u32 OWN_JUST_GOES = 1;
     const u32 number = (u8)call_game(c, ROUTINE_WEAPON_NUMBER, unit::in_hand(robbed));
-    c->r[6] = 0;
-    c->r[7] = OWN_JUST_GOES;
-    call_game(c, ROUTINE_GIVE_WEAPON, thief, number);
+    call_game(c, ROUTINE_GIVE_WEAPON, thief, number, 0, OWN_JUST_GOES);
     if (const u32 lying = call_game(c, ROUTINE_LET_WEAPON_GO, robbed, 0)) item::flags.set(lying, item::flags(lying) | item::TAKEN);
     say(c, thief, WEAPON_VOICE);
 }

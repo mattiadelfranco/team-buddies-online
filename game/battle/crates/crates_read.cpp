@@ -221,18 +221,12 @@ void crate_pad_of(CPU* c) {
 void crate_first_ahead(CPU* c) {
     const u32 crate = c->r[4];
     const u32 buddy = c->r[5];
-    const u32 stack = c->r[29];
     const u32 HOW_FAR = 640;
     const u32 HOW_WIDE = 900;
     const u32 LOOK_FOR = 2;                          // the kinds of things that count
     const u32 OVER_IT = 1 | 4;                       // within the body along x, and along z (2 would be its height)
 
-    // The routine that looks ahead takes seven arguments: from the fifth on they are on the stack, 16 bytes up.
-    c->r[29] = stack - 48;
-    mem_write32(c->r[29] + 16, LOOK_FOR);
-    mem_write32(c->r[29] + 20, 0);
-    mem_write32(c->r[29] + 24, 0);
-    const u32 first = call_game(c, ENG_FIRST_AHEAD, buddy, HOW_FAR, 0, HOW_WIDE);
+    const u32 first = call_game(c, ENG_FIRST_AHEAD, {buddy, HOW_FAR, 0, HOW_WIDE, LOOK_FOR, 0, 0});
 
     bool meets_it = false;
     if (first == crate) {
@@ -241,7 +235,6 @@ void crate_first_ahead(CPU* c) {
         const u32 bits = call_game(c, ENG_PLACE_IN_BODY, crate + crate::BODY, first + crate::POSITION, 1);
         meets_it = (bits & OVER_IT) == OVER_IT;
     }
-    c->r[29] = stack;
     c->r[2] = meets_it;
 }
 

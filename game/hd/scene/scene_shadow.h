@@ -11,6 +11,8 @@ enum class Shade {
     FAINT                                          // of a unit that the one the view is of cannot see: its shadow is all there is of it
 };
 
+constexpr float WIDTH_OF_UNSEEN_UNIT = 250;        // the size of the faint one of a unit, whichever it is (ENG 8009916C)
+
 // size: of the game's own picture of a shadow for it (ENG 8008EDC0), in its units. Nothing is drawn of one that is too high up
 void add_shadow(const Who& who, const maths::Vector& place, float size, const effect_shapes::Watcher& watcher, Drawing& drawing,
                 Shade shade = Shade::FULL);

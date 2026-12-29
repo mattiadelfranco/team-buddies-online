@@ -5,12 +5,13 @@
 // Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/memory/stack_room.h"
 #include "figures.h"
 #include "game/recompiled/region.h"
 
 namespace figures {
 
-using lists::call_game, lists::forget_rows_of, lists::lay_out_list, lists::take, lists::give_back;
+using lists::forget_rows_of, lists::lay_out_list, lists::take, lists::give_back;
 
 namespace {
 

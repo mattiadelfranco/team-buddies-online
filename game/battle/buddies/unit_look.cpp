@@ -16,9 +16,8 @@ constexpr u32 ORDERS = 576;                          // where in a unit what it 
 void next_view(u32 its_camera) { camera::angle.set(its_camera, (camera::angle(its_camera) + 1) % camera::VIEWS); }
 
 void turn_view(CPU* c, u32 buddy, u32 its_camera) {
-    c->r[6] = (u32)(s32)unit::walk_z(buddy);
-    c->r[7] = unit_type::look_distance(unit::type(buddy));
-    call_game(c, ROUTINE_TURN_VIEW, its_camera, (u32)(s32)unit::walk_x(buddy));
+    call_game(c, ROUTINE_TURN_VIEW, its_camera, (u32)(s32)unit::walk_x(buddy), (u32)(s32)unit::walk_z(buddy),
+              unit_type::look_distance(unit::type(buddy)));
     unit::walk_z.set(buddy, 0);
     unit::walk_x.set(buddy, 0);
     if (mem_read32(STANDS_STILL_TO_LOOK) && setup::screens(SETUP) == setup::ONE_VIEW) mem_write32(BATTLE_WAITS, 1);

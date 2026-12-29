@@ -30,9 +30,9 @@ const u32 ROUTINE_END_POWERUP = ra(0x80061020u);  // (a unit)
 const u32 ROUTINE_SET_ENDING = ra(0x80078A50u);   // (a thing, how it would go if it died now)
 
 // ---- places in the table of routines of a unit or a vehicle, beside those of shots.h
-constexpr Method LOSES_LIFE = (Method)9;          // (how much)
-constexpr Method USES_AMMO = (Method)11;          // (how much)
-constexpr Method IS_PUSHED_BACK = (Method)16;     // of a vehicle: (the sine and the cosine of the angle it shot at)
+constexpr u32 LOSES_LIFE = 9;                     // (how much)
+constexpr u32 USES_AMMO = 11;                     // (how much)
+constexpr u32 IS_PUSHED_BACK = 16;                // of a vehicle: (the sine and the cosine of the angle it shot at)
 
 bool has_type_flag(u32 the_weapon, u32 flag) { return weapon_type::flags(weapon::type(the_weapon)) & flag; }
 
@@ -77,7 +77,7 @@ void pay_for_shot(CPU* c, u32 the_weapon, u32 the_shot) {
             return;
         }
     }
-    call_method(c, thing::routines(owner), USES_AMMO, owner, cost);
+    call_own(c, owner, USES_AMMO, cost);
 }
 
 // The Armageddon barrel goes off where its owner is, and no one lives through that
@@ -87,7 +87,7 @@ void die_of_armageddon(CPU* c, u32 owner, u32 the_shot) {
     powerup_drop(owner);                             // the port's own power-ups
     call_game(c, ROUTINE_END_POWERUP, owner);
     call_game(c, ROUTINE_SET_ENDING, owner, ENDING);
-    call_method(c, thing::routines(owner), LOSES_LIFE, owner, ALL_LIFE);
+    call_own(c, owner, LOSES_LIFE, ALL_LIFE);
 }
 
 // The speed at which a shot thrown at this tilt comes down at the target: what the way there and its height ask for, and
@@ -133,7 +133,7 @@ void push_back(CPU* c, u32 the_weapon, u32 last_made) {
         unit::thrown_z.set(owner, (u16)(unit::thrown_z(owner) - (unit::facing_cosine(owner) * recoil >> 12)));
     } else if (kind == KIND_VEHICLE && vehicle::species(owner) != SPECIES_NOT_PUSHED) {
         const s32 around = angle_of_shot(last_made);
-        call_method(c, thing::routines(owner), IS_PUSHED_BACK, owner, (u32)sine(around), (u32)cosine(around));
+        call_own(c, owner, IS_PUSHED_BACK, (u32)sine(around), (u32)cosine(around));
     }
 }
 
