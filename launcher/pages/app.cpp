@@ -779,7 +779,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_ONL_CHAT = 836, ID_ONL_SEND, ID_ONL_COPY,                  // the room's typed chat
     ID_BT_TYPE = 840, ID_BT_MAP, ID_BT_LIMIT, ID_BT_TOYS, ID_BT_RADAR, ID_BT_STATS, ID_BT_REFEREE, ID_BT_BUDDIES, // the host's battle and rules
     ID_MAPS = 860, ID_MAPS_ADD, ID_MAPS_FOLDER, ID_MAPS_LIST, ID_MAPS_WHICH, ID_SITE_LINK, ID_GAME_REPO, ID_EDITOR_REPO, ID_ROOM_CPUS, ID_SOLO_HUMANS, ID_PICK_CLOSE, ID_BT_TILE, ID_TOYS_CLOSE,
-    ID_ED_OPEN = 880, ID_ED_STOP, ID_ED_UPDATE, ID_ED_BAR, ID_ED_NEW, ID_ED_EMPTY, ID_ED_AI,
+    ID_ED_OPEN = 880, ID_ED_STOP, ID_ED_UPDATE, ID_ED_BAR, ID_ED_NEW, ID_ED_EMPTY, ID_ED_RANDOM, ID_ED_AI,
     ID_MAPS_ROW = 2000, // + 4 * row: Remove, its confirmation, Play, Edit
     ID_MAPS_SHARE = 30000, // + row
     ID_WPN_OPEN = 940, ID_WPN_ADD, ID_WPN_FOLDER, ID_WPN_TAB, ID_SET_NEW, ID_SET_CLOSE, ID_SET_SAVE, ID_SET_NAME, ID_SET_TOY_CLOSE, ID_SET_AS_MAP, ID_SET_PADS,
@@ -1679,7 +1679,7 @@ static void tab_story() {
     static const wchar_t* const filter_sub[] = {N_(L"Chunky pixels, just like the original (F7)"),
                                                 N_(L"Softens the pixels, text and small sprites stay sharp (F7)"),
                                                 N_(L"Redraws pixel art with clean edges. Heavy above 4x (F7)"),
-                                                N_(L"A neural network repaints units and the ground (F7)")};
+                                                N_(L"A small neural network on this PC repaints units and the ground. Nothing is sent (F7)")};
     int filter = std::clamp(s.texture_filter, 0, TEX_COUNT - 1);
     if (segmented(ID_TEXFILTER, row(3, T(L"Texture filtering"), hw ? std::wstring(T(filter_sub[filter])) : why, segmented_width(filters), hw), filters, filter, hw)) {
         s.texture_filter = filter;
@@ -4164,10 +4164,12 @@ static std::wstring ed_work() { return ed_root() + L"work"; }   // the open cust
 // are played with, which the editor draws in HD only. Whoever once had them from the disc keeps them
 static std::wstring ed_data_of_disc() { return ed_root() + L"data" + plat::kSep + kDiscCode; }
 static bool ed_has_disc_files() { return plat::file_info(ed_data_of_disc() + plat::kSep + L"estratto" + plat::kSep + L"BUDDIES.DAT.orig").exists; }
+// Ours are there even beside a disc's: a random map is made from them, for the same seed to give the same map on every PC
+static std::wstring ed_data_of_game() { return ed_root() + L"data" + plat::kSep + L"game"; }
 static std::wstring s_ed_data;               // the one in use, since the last time that the editor was made ready
 static const std::wstring& ed_data() { return s_ed_data; }
 static void ed_choose_data() {
-    const std::wstring data = ed_has_disc_files() || s_disc.state == 1 ? ed_data_of_disc() : ed_root() + L"data" + plat::kSep + L"game";
+    const std::wstring data = ed_has_disc_files() || s_disc.state == 1 ? ed_data_of_disc() : ed_data_of_game();
     if (data != s_ed_data) s_ed_ready = false;
     s_ed_data = data;
 }
@@ -4296,21 +4298,27 @@ static bool ed_unpack(const std::wstring& zip, const std::wstring& root, std::ws
     return true;
 }
 
-// The game's files for the editor (ed_data), when they are not there. Those of the disc never change; ours can with every game
-static bool ed_get_files(std::wstring& err) {
-    const std::wstring data = ed_data(), game = s_dir + game_name(), made_by = data + plat::kSep + L"made_by.txt";
-    const bool of_disc = data == ed_data_of_disc();
-    const std::string its = plat::to_utf8(s_version) + " " + std::to_string(plat::file_info(game).mtime) + "\n";
-    if (of_disc ? ed_has_disc_files() : read_text(made_by, 256) == its) return true;
+// The game writes into data the files that what asks for (--editor-data, --editor-data-ours)
+static bool ed_ask_game(const char* what, const std::wstring& data, const std::wstring& step, std::wstring& err) {
+    const std::wstring game = s_dir + game_name();
     if (!exists(game)) { err = game_missing(); return false; } // what Play says: only this step needs the game
-    ed_set_step(of_disc ? T(L"Copying the disc's levels for the editor") : T(L"Getting the game's maps for the editor"));
+    ed_set_step(step);
     s_ed_progress.phase = UPH_REPLACE;
-    std::error_code ec;
-    if (!of_disc) std::filesystem::remove_all(fs_path(data), ec);
     plat::make_dirs(data + plat::kSep);
-    const int rc = plat::run_wait(game, s_dir, {"--editor-data", plat::to_utf8(data)});
-    if (rc != 0) { err = TF(L"the game couldn't give the editor its files (exit code {0})", {std::to_wstring(rc)}); return false; }
-    if (of_disc) return true;
+    const int rc = plat::run_wait(game, s_dir, {what, plat::to_utf8(data)});
+    if (rc != 0) err = TF(L"the game couldn't give the editor its files (exit code {0})", {std::to_wstring(rc)});
+    return rc == 0;
+}
+// The game's files for the editor, when they are not there. Those of the disc never change; ours can with every game
+static bool ed_get_files(std::wstring& err) {
+    if (ed_data() == ed_data_of_disc() && !ed_has_disc_files() &&
+        !ed_ask_game("--editor-data", ed_data(), T(L"Copying the disc's levels for the editor"), err)) return false;
+    const std::wstring data = ed_data_of_game(), made_by = data + plat::kSep + L"made_by.txt";
+    const std::string its = plat::to_utf8(s_version) + " " + std::to_string(plat::file_info(s_dir + game_name()).mtime) + "\n";
+    if (read_text(made_by, 256) == its) return true;
+    std::error_code ec;
+    std::filesystem::remove_all(fs_path(data), ec);
+    if (!ed_ask_game("--editor-data-ours", data, T(L"Getting the game's maps for the editor"), err)) return false;
     FILE* const f = plat::open_file(made_by, "wb");
     const bool written = f && fputs(its.c_str(), f) >= 0;
     if ((f && fclose(f) != 0) || !written) { err = T(L"couldn't write in the editor's folder"); return false; }
@@ -4436,8 +4444,8 @@ static void ed_start_server() {
     FILE* kf = ed_keys_open(true);
     if (!kf || fclose(kf) != 0) { ed_fail(T(L"couldn't write the editor's key file")); return; }
     s_ed_server = plat::bg_start(ed_python(), ed_root(), {plat::to_utf8(ed_tool(L"editor_server.py")), std::to_string(s_ed_port)},
-                                 {"TB_EDITOR_DATA=" + plat::to_utf8(ed_data()), "TB_PORT_MAPS=" + plat::to_utf8(maps_dir()),
-                                  "TB_EDITOR_WORK=" + plat::to_utf8(ed_work()), "TB_EDIT_LEVEL=" + s_ed_entry,
+                                 {"TB_EDITOR_DATA=" + plat::to_utf8(ed_data()), "TB_GAME_DATA=" + plat::to_utf8(ed_data_of_game()),
+                                  "TB_PORT_MAPS=" + plat::to_utf8(maps_dir()), "TB_EDITOR_WORK=" + plat::to_utf8(ed_work()), "TB_EDIT_LEVEL=" + s_ed_entry,
                                   "TB_EDITOR_TOKEN=" + s_ed_token, "TB_EDITOR_KEYS_FILE=" + plat::to_utf8(ed_keys_file()),
                                   "TB_EDITOR_WEAPONS=" + std::string(s_ed_weapons ? "1" : ""), "TB_GAME_RUN=" + ed_game_run()},
                                  ed_root() + L"server.log");
@@ -4617,21 +4625,18 @@ static std::wstring ed_new_name(const std::wstring& name) {
     for (int i = 2; taken(n); i++) n = name + L" " + std::to_wstring(i);
     return n;
 }
-static void ed_new_empty() { // a flat, bare map with 4 pads, to make from nothing (tb_tbmap.py --new-empty)
-    const std::wstring name = ed_new_name(L"Empty map");
+// A flat, bare map with 4 pads (tb_tbmap.py --new-empty). section: the editor's that it opens on, whose map takes this one's place, and its name
+static void ed_new_empty(const wchar_t* called = L"Empty map", const char* section = nullptr) {
+    const std::wstring name = ed_new_name(called);
     std::vector<std::string> args = {"--new-empty", "--name", plat::to_utf8(name)};
     const std::string nick = settings_nickname(g_settings.nickname);
     if (!nick.empty()) { args.push_back("--author"); args.push_back(nick); }
     ed_open(args, name);
+    if (section) s_ed_open = std::string("?go=") + section;
 }
-static void ed_new_ai() { // an empty map with the editor open on its AI section: what the AI makes takes the map's place, and its name
-    const std::wstring name = ed_new_name(L"AI map"); // the editor knows this name for one to replace (its tb_aidesk.py: UNNAMED)
-    std::vector<std::string> args = {"--new-empty", "--name", plat::to_utf8(name)};
-    const std::string nick = settings_nickname(g_settings.nickname);
-    if (!nick.empty()) { args.push_back("--author"); args.push_back(nick); }
-    ed_open(args, name);
-    s_ed_open = "?go=ai";
-}
+// the editor knows these names for ones to replace (its tb_mapdesk.py: UNNAMED)
+static void ed_new_random() { ed_new_empty(L"Random map", "random"); }
+static void ed_new_ai() { ed_new_empty(L"AI map", "ai"); }
 static void ed_new_map(int base) { // named after the game's map
     const std::wstring name = ed_new_name(map_name(base) + L" custom");
     std::vector<std::string> args = {"--new", std::to_string(512 + base), "--name", plat::to_utf8(name)};
@@ -4776,7 +4781,7 @@ static void page_maps() {
     const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING;
     const bool can_edit = !s_game && !busy;
     const bool can_play = !s_game;
-    // the ways to make one, all in the level editor
+    // the ways to make one, all in the level editor: those without AI first, and the AI on a board of its own that says what it takes
     const Rc make = {x, 122, w, 142};
     look::board(make);
     section_head({x + 16, 134, 200, 24}, ic::edit, T(L"Make a map"));
@@ -4789,8 +4794,16 @@ static void page_maps() {
         picker_open(maps, &s_ed_new);
     }
     if (map_card(ID_ED_EMPTY, {x + 16 + tw + 10, 168, tw, 76}, T(L"From scratch"), T(L"Flat ground and four bases."), "empty", can_edit)) ed_new_empty();
-    if (map_card(ID_ED_AI, {x + 16 + 2 * (tw + 10), 168, tw, 76}, T(L"With AI"), T(L"Say what you want, an AI makes it."), "ai", can_edit)) ed_new_ai();
-    float y = 276; // under the board
+    if (map_card(ID_ED_RANDOM, {x + 16 + 2 * (tw + 10), 168, tw, 76}, T(L"Random map"), T(L"Calm or crazy, from a seed. No AI."), "random", can_edit)) ed_new_random();
+    const Rc with_ai = {x, 272, w, 60};
+    look::board(with_ai);
+    look::art("ai", {x + 18, 281, 36, 36}, can_edit ? 1.0f : 0.5f);
+    const std::wstring ask = T(L"Make with AI");
+    const float bw = std::ceil(text_width(ask, F_BUTTON)) + 48, sw = w - 66 - bw - 28;
+    text(T(L"Or have an AI make it"), {x + 66, 278, sw, 22}, F_BUTTON, col::on_surface);
+    text(T(L"You say what you want. It takes an AI app of yours or a paid key."), {x + 66, 299, sw, 20}, F_BODY_SMALL, col::on_surface_variant);
+    if (button_tonal(ID_ED_AI, {x + w - 14 - bw, 281, bw, 38}, ask, 0, can_edit)) ed_new_ai();
+    float y = 344; // under the boards
     if (editor_strip({x, y, w, 56})) y += 66;
     look::use_ground();
     std::vector<int> shown[2]; // where each is in s_maps
@@ -6103,7 +6116,7 @@ void app_start() {
     }
     plat::set_timer(TIMER_MUSIC, 300);
     plat::set_timer(TIMER_POLL, 1500); // controllers and memory cards (and the files an update left)
-    // test harness: TB_EDITOR_TEST=new:<map> (the Maps page's From a game map on one of the game's maps), empty (Empty map), ai (Create with AI) or a .tbmap
+    // test harness: TB_EDITOR_TEST=new:<map> (the Maps page's From a game map on one of the game's maps), empty (From scratch), random (Random map), ai (Make with AI) or a .tbmap
     // (Edit on it)
     if (const char* t = getenv("TB_EDITOR_TEST")) {
         s_ed_test = true;
@@ -6111,6 +6124,7 @@ void app_start() {
         const std::string a = t;
         if (a.compare(0, 4, "new:") == 0) ed_new_map(atoi(a.c_str() + 4));
         else if (a == "empty") ed_new_empty();
+        else if (a == "random") ed_new_random();
         else if (a == "ai") ed_new_ai();
         else ed_open({"--import", a}, plat::from_utf8(a));
     }
