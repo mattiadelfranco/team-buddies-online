@@ -389,7 +389,7 @@ int hd_arm_of(u32 hash, u32 mesh) {
         if (a.loose && !g_renderer->hd_textured()) continue;
         if (!a.at) { plain = i->second; continue; }
         if (is_of_name(mesh, a)) return i->second;
-        first = i->second;
+        if (!a.loose) first = i->second;           // a loose one is for the model it names, and for no other
     }
     return plain >= 0 ? plain : first;
 }
