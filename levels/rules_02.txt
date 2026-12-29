@@ -1,0 +1,122 @@
+TBRULES 1
+time 420000
+
+# Done as the battle begins
+[start]
+mark 2
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 taken of teams teams 0 1 zone 58 25 4 3
+1 taken of teams teams 0 1 zone 100 57 3 4
+2 taken of teams teams 0 1 zone 67 98 4 3
+3 taken of teams teams 0 1 zone 25 66 3 4
+4 taken of teams teams 0 1 zone 104 21 2 3
+5 taken of teams teams 0 1 zone 9 110 2 3
+6 counter
+7 alive teams 0 1
+8 items items 84
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0 switch off
+  when 0 just taken
+  when 0 belongs to 0
+  do add 1 to 6
+  object 59 27
+  ready 1
+
+rule 1 switch on
+  when 0 just taken
+  when 0 belongs to 1
+  do take 1 from 6
+  object 59 27
+  ready 0
+
+rule 2 switch off
+  when 1 just taken
+  when 1 belongs to 0
+  do add 1 to 6
+  object 101 59
+  ready 3
+
+rule 3 switch on
+  when 1 just taken
+  when 1 belongs to 1
+  do take 1 from 6
+  object 101 59
+  ready 2
+
+rule 4 switch off
+  when 2 just taken
+  when 2 belongs to 0
+  do add 1 to 6
+  object 69 101
+  ready 5
+
+rule 5 switch on
+  when 2 just taken
+  when 2 belongs to 1
+  do take 1 from 6
+  object 69 101
+  ready 4
+
+rule 6 switch off
+  when 3 just taken
+  when 3 belongs to 0
+  do add 1 to 6
+  object 27 69
+  ready 7
+
+rule 7 switch on
+  when 3 just taken
+  when 3 belongs to 1
+  do take 1 from 6
+  object 27 69
+  ready 6
+
+rule 8 switch off
+  when 4 just taken
+  when 4 belongs to 0
+  do add 1 to 6
+  object 105 23
+  ready 9
+
+rule 9 switch on
+  when 4 just taken
+  when 4 belongs to 1
+  do take 1 from 6
+  object 105 23
+  ready 8
+
+rule 10 switch off
+  when 5 just taken
+  when 5 belongs to 0
+  do add 1 to 6
+  object 10 113
+  ready 11
+
+rule 11 switch on
+  when 5 just taken
+  when 5 belongs to 1
+  do take 1 from 6
+  object 10 113
+  ready 10
+
+rule 12
+  do message 20
+  object 23 105
+  black crate 0 at 23 105
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+won
+  when 7 is 1
+  when 6 is 6
+  teams 0
+  opens 1
+  missions 27
+  text of the prize 0
+
+bonus
+  when 8 is 0

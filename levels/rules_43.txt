@@ -1,0 +1,75 @@
+TBRULES 1
+time 600000
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 taken of teams teams 0 3 2 1 zone 52 73 4 4
+1 taken of teams teams 0 3 2 1 zone 70 69 4 4
+2 taken of teams teams 0 3 2 1 zone 74 51 4 4
+3 taken of teams teams 0 3 2 1 zone 58 57 4 4
+4 clock
+5 clock
+6 clock
+7 clock
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0 paint
+  when 0 just taken
+  do start 4
+  object 54 76
+  ready 0
+
+rule 1 paint
+  when 1 just taken
+  do start 5
+  object 71 71
+  ready 1
+
+rule 2 paint
+  when 2 just taken
+  do start 6
+  object 76 54
+  ready 2
+
+rule 3 paint
+  when 3 just taken
+  do start 7
+  object 59 59
+  ready 3
+
+rule 4
+  when 4 is 5000
+  do start 4
+  ready 4
+  points 1 others 0
+
+rule 5
+  when 5 is 5000
+  do start 5
+  ready 5
+  points 1 others 0
+
+rule 6
+  when 6 is 5000
+  do start 6
+  ready 6
+  points 1 others 0
+
+rule 7
+  when 7 is 5000
+  do start 7
+  ready 7
+  points 1 others 0
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+most points
+  teams 0 1 2 3
+
+# What stands at a place is of a team's colour (9 nobody's) or has another life, -1 as it is: colour, life, x, z
+[scenery]
+9 -1 54 76
+9 -1 71 71
+9 -1 76 54
+9 -1 59 59
