@@ -71,6 +71,11 @@ void unit_next_stop(CPU* c, u32 buddy, u32 where_to_write) {
     put_on_point(c, point, where_to_write);
 }
 
+// The same: the first point of its route. It goes on being on its way to the one it had
+void unit_first_stop(CPU* c, u32 buddy, u32 where_to_write) {
+    put_on_point(c, place_of_route(unit::route(buddy), 0), where_to_write);
+}
+
 // The same: any point of its route. A mistake of the game's, kept: it writes the
 // point's x as its z too, and no height
 void unit_any_stop(u32 buddy, u32 where_to_write) {
@@ -94,5 +99,6 @@ u32 unit_tunnel_ahead(u32 buddy, s32 how_far) {
 // ---------------------------------------------------------------- still called by their addresses
 void unit_nearest_stop(CPU* c) { unit_nearest_stop(c, c->r[4], c->r[5]); }   // ENG 8005DE30
 void unit_next_stop(CPU* c) { unit_next_stop(c, c->r[4], c->r[5]); }   // ENG 8005DF68
+void unit_first_stop(CPU* c) { unit_first_stop(c, c->r[4], c->r[5]); }   // ENG 8005E128
 void unit_any_stop(CPU* c) { unit_any_stop(c->r[4], c->r[5]); }   // ENG 8005E098
 u32 unit_tunnel_ahead(CPU* c) { return unit_tunnel_ahead(c->r[4], (s32)c->r[5]); }   // ENG 8005D96C

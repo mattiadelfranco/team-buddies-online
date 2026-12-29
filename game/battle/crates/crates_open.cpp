@@ -185,8 +185,6 @@ void open_black(CPU* c, const Opening& opening) {
 
 // ------------------------------------------------------------------ hit
 
-ThingKind kind_of(CPU* c, u32 thing) { return type_of_thing(thing).kind(c, thing); }
-
 // Only this sort of shot does anything to a pile.
 bool breaks_piles(CPU* c, u32 hitter) {
     return kind_of(c, hitter) == KIND_SHOT && shots::type_of_shot(hitter).blow_sort() == shots::BlowSort::SECOND;
