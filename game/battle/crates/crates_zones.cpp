@@ -8,6 +8,7 @@
 #include "crates.h"
 #include "game/battle/map/map_size_routines.h"
 #include "game/console/psx.h"
+#include "game/battle/memory/lists.h"
 #include <algorithm>
 
 using namespace crates;
@@ -61,7 +62,7 @@ void drop_one(CPU* c, u32 zone, u32 colour) {
     crate::zone.set(crate, zone);
     fall_from_sky(crate);
     if (colour == 1) make_blue(crate);
-    call_game(c, ENG_LINK, zone, crate);
+    lists::start_to_watch(zone, crate);
     zone::waiting.set(zone, colour, (u16)(zone::waiting(zone, colour) + 1));
     slow_down_at_the_end(zone, colour);
 }

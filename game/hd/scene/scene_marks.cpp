@@ -95,8 +95,8 @@ Mark mark_of(u32 effect) {
     const u32 kind = seen_effect::routines(effect);
     const u8 look = seen_effect::look(effect);
     const float size = (float)(s16)seen_effect::size(effect);
-    if (kind == marks::SEAT_MARK) return {&seat_mark_of(effect), size * FILLS_THE_PICTURE, MIDDLE};
-    if (kind == effects::CLOUD_ROUTINES && cloud_effect::kind(effect) == effects::DARK_RING) {   // over a pad: the thing just chosen, or all things
+    if (kind == effect_types::SEAT_MARK.mark) return {&seat_mark_of(effect), size * FILLS_THE_PICTURE, MIDDLE};
+    if (kind == effect_types::CLOUD.mark && cloud_effect::kind(effect) == effects::DARK_RING) {   // over a pad: the thing just chosen, or all things
         constexpr float GLOBE_IS_LARGER = 1.14f, THING_IS_SMALLER = .74f;   // the game's pictures leave a border, more or less of it
         if (look == GLOBE) {
             const auto draw = [](VecPic& picture, float x, float y) { hd_icon(picture, HD_GLOBE, x - mark_drawings::POINTS / 2.f, y - mark_drawings::POINTS / 2.f, mark_drawings::POINTS); };
@@ -104,7 +104,7 @@ Mark mark_of(u32 effect) {
         }
         return {mark_drawings::made_thing(look, seen_effect::place(effect, 0), seen_effect::place(effect, 2)), size * THING_IS_SMALLER * FILLS_THE_PICTURE, MIDDLE};
     }
-    if (kind == marks::OVER_HEAD) {
+    if (kind == effect_types::OVER_HEAD.mark) {
         constexpr float ABOVE_ITS_POINT = .657f;   // the bubble's: its place is just over the head
         if (const u16 icon = over_head_mark::says(effect); icon != over_head_mark::SAYS_NOTHING) return {mark_drawings::bubble_with(icon), size, ABOVE_ITS_POINT};
         if (look == marks::ATTACK || look == marks::BUILD || look == marks::DEFEND)

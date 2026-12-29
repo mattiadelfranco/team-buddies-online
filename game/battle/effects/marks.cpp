@@ -44,7 +44,7 @@ void begin_puff(u32 mark, u32 whom, u32 way, u16 grows) {
     if (!mark) return;
     constexpr u32 COLOUR = 0x805030;
     constexpr u8 LOOK = 9;
-    effects::begin_any(mark, whom + thing::POSITION, seen_effect::ADDED, PUFF);
+    effects::begin_any(mark, whom + thing::POSITION, seen_effect::ADDED, effect_types::PUFF_OF_THING);
     seen_effect::colour.set(mark, COLOUR);
     seen_effect::look.set(mark, LOOK);
     seen_effect::size.set(mark, 0);
@@ -88,9 +88,9 @@ namespace {
 s32 height_of(u32 whom) { return abs(physics::top_of(whom + thing::BODY) - thing::y(whom)); }
 s32 half_height(u32 whom) { return abs(physics::top_of(whom + thing::BODY) - body::y(whom + thing::BODY)); }
 
-void begin_star_of(u32 mark, u32 whom, u32 kind, u32 colour, u8 look) {
+void begin_star_of(u32 mark, u32 whom, const effects::Effect& type, u32 colour, u8 look) {
     constexpr u16 SMALL = 4;
-    effects::begin_any(mark, whom + thing::BODY + body::POSITION, seen_effect::ADDED, kind);
+    effects::begin_any(mark, whom + thing::BODY + body::POSITION, seen_effect::ADDED, type);
     seen_effect::colour.set(mark, colour);
     seen_effect::look.set(mark, look);
     seen_effect::size.set(mark, SMALL);
@@ -130,7 +130,7 @@ bool step_star(u32 mark) {
 void begin_star(u32 mark, u32 whom) {
     if (!mark) return;
     constexpr u8 LOOK = 4;
-    begin_star_of(mark, whom, STAR, GREY, LOOK);
+    begin_star_of(mark, whom, effect_types::STAR, GREY, LOOK);
     seen_random();                                  // the first is not used
     const u32 further = seen_random();              // up to twice as far from it as it is wide
     star::away.set(mark, (s16)((ONE + further) * (u32)physics::radius_of(whom + thing::BODY) >> 12));
@@ -143,7 +143,7 @@ void begin_star_round_head(u32 mark, u32 whom, s16 angle) {
     constexpr u32 YELLOW = 0x408080;
     constexpr u8 LOOK = 5;
     begin_star(mark, whom);                         // the game made any star of it first, which draws random numbers
-    begin_star_of(mark, whom, STAR_ROUND_HEAD, YELLOW, LOOK);
+    begin_star_of(mark, whom, effect_types::STAR_ROUND_HEAD, YELLOW, LOOK);
     star::away.set(mark, (s16)(physics::radius_of(whom + thing::BODY) * 3 / 2));
     star::angle.set(mark, angle);
     put_round_head(mark);
@@ -163,7 +163,7 @@ void begin_seat_mark(u32 mark, u32 the_vehicle, u32 buddy, s16 seat) {
     constexpr u16 CIRCLE = 0x2000;
     constexpr u8 CIRCLE_LOOK = 8, OTHER_LOOK = 98;
     constexpr u32 WORD_48 = 30;                     // nothing is known to read it
-    effects::begin_any(mark, mark, effects::HIDES_WHAT_IS_BEHIND, SEAT_MARK);
+    effects::begin_any(mark, mark, effects::HIDES_WHAT_IS_BEHIND, effect_types::SEAT_MARK);
     effects::put_place(mark, {0, 0, 0});            // its first step puts it over the seat
     seat_mark::vehicle.set(mark, the_vehicle);
     seat_mark::unit.set(mark, buddy);
@@ -249,7 +249,7 @@ void swing(u32 mark) {
 void begin_over_head(CPU* c, u32 mark, const OverHead& says) {
     if (!mark) return;
     constexpr u16 WHOLE = 256;
-    effects::begin_any(mark, says.at, says.blend, OVER_HEAD);
+    effects::begin_any(mark, says.at, says.blend, effect_types::OVER_HEAD);
     seen_effect::colour.set(mark, GREY);
     seen_effect::size.set(mark, WHOLE);
     seen_effect::turn.set(mark, 0);
@@ -333,7 +333,7 @@ void show_next_picture(u32 mark) {
 
 void begin_glow(CPU* c, u32 mark, u32 whom, const Glow& glow, u32 offset_at) {
     if (!mark) return;
-    effects::begin_any(mark, whom ? whom + thing::POSITION : offset_at, glow.blend, GLOW);
+    effects::begin_any(mark, whom ? whom + thing::POSITION : offset_at, glow.blend, effect_types::GLOW);
     glow::whom.set(mark, whom);
     seen_effect::look.set(mark, (u8)glow.first_look);
     glow::first_look.set(mark, (u16)(glow.first_look & 0xFF));

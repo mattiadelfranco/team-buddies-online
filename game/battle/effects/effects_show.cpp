@@ -2,6 +2,7 @@
 // by number (what a pile looks like as it opens, the smoke behind a shot, ...), and which of them goes with a shot as it
 // leaves its weapon, hits and ends.
 #include "effects.h"
+#include "game/battle/weapons/shot_types.h"
 #include "game/battle/camera/view_routines.h"
 
 namespace effects {
@@ -213,7 +214,7 @@ void show_growing_flash(CPU* c, u32 the_shot) {
 void show_hit(CPU* c, u32 the_shot) {
     const u32 type = shot::type(the_shot);
     if (shot_type::beam(type)) return;
-    const bool is_blow = call_own(c, the_shot, shots::IS_BLOW) != 0;
+    const bool is_blow = shots::type_of_shot(the_shot).blow_sort() != shots::BlowSort::NONE;
     if (is_blow || shot_type::reach(type) <= shots::SMALLEST_REACH) show_at(c, HIT, shot::place.at(the_shot, 0), 0);
 }
 
