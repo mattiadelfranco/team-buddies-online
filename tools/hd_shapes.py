@@ -14,7 +14,6 @@ import importlib, os, pkgutil, struct, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from hd_arms import LAST
 from shapes import models, solid
 
 
@@ -25,8 +24,8 @@ def records(data):
     out, at = [], 8
     for _ in range(count):
         first = at
-        mesh, _, _, flags, looks, corners, nodes = struct.unpack_from("<IH4s4H", data, at)
-        at += 18 + (32 if flags & LAST else 0) + 5 * looks + 12 * corners
+        mesh, _, _, _, looks, corners, nodes = struct.unpack_from("<IH4s4H", data, at)
+        at += 18 + 5 * looks + 12 * corners
         for _ in range(nodes):
             faces, = struct.unpack_from("<H", data, at + 20)
             at += 24
