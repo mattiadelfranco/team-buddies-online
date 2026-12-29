@@ -74,6 +74,8 @@ void numbers_test() {
     compare("middle_of_body", buddies.middle_of_body, ra(0x80051DB4u));
     compare("feet_down", buddies.feet_down, ra(0x8005196Cu));
     compare("colour_of_debris", buddies.colour_of_debris, ra(0x800B28F0u));
+    compare("footings", buddies.footings, ra(0x800BD918u));
+    compare("surprises", buddies.surprises, ra(0x800B29F8u));
     const MapNumbers& map = map_numbers();
     compare("sides_of_parted_body", map.sides_of_parted_body, ra(0x80053E24u));
     compare("middle_of_hidden_crate", map.middle_of_hidden_crate, ra(0x80053E2Cu));

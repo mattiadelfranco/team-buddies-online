@@ -10,6 +10,7 @@
 #include "game/battle/items/toys.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/rules/rules.h"
+#include "game/data/buddy_numbers.h"
 #include "units.h"
 #include <algorithm>
 
@@ -18,7 +19,6 @@ namespace {
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_IS_IN_VIEW = ra(0x8008E7E8u);      // (-> a place) -> whether a player sees it
 const u32 POWERUP_COUNT = ra(0x800BFEF0u), POWERUPS = ra(0x800BFEF4u);   // the disc's table: -> its rows (powerup_row)
-const u32 SURPRISES = ra(0x800B29F8u);               // eight toys, a byte each: what a question mark can turn out to be
 const u32 BATTLE_END = ra(0x800C0468u);              // (battle_end)
 
 namespace powerup_row {
@@ -249,8 +249,7 @@ void count_for_rules(u32 lying) {
 }
 
 u32 toy_of_surprise() {
-    constexpr u32 SURPRISES_BY_GAME = 8;
-    return mem_read8(SURPRISES + (maths::random_number() & (SURPRISES_BY_GAME - 1)));
+    return buddy_numbers().surprises[maths::random_number() & (BuddyNumbers::SURPRISES - 1)];
 }
 
 u32 strength_of(u32 number) {
