@@ -4087,12 +4087,11 @@ void app_file_dropped(const std::wstring& path) {
 // ---------------------------------------------------------------- the level editor
 // The level editor (upd::kEditorRepo) runs in the browser from a small Python server. Its release for this system
 // (editor_download, update.cpp) holds the editor and a Python of its own with numpy and Pillow, so nothing is to be
-// installed: the launcher unpacks it into leveleditor/ (editor/, python/), has the game copy the disc's files the
-// editor reads (--editor-data, game/app/launcher_files.h) into leveleditor/data/<disc code>/, runs the editor's prepare.py
+// installed: the launcher unpacks it into leveleditor/ (editor/, python/), has the game give the files that the editor
+// reads (--editor-data, game/app/launcher_files.h) into leveleditor/data/, the disc's or without one its own (ed_choose_data), runs the editor's prepare.py
 // (once it unpacks the levels and draws their terrain; then it only looks), and starts editor_server.py on a local
 // port with TB_EDITOR_DATA (that folder) and TB_PORT_MAPS (the maps folder: Export .tbmap lands there), then opens
 // the browser. The Maps page's Edit puts a custom level back into the editor (tb_tbmap.py --import) and opens it.
-// The editor knows the European disc's numbering: SCES-02986 only, for now.
 enum EdState { ED_IDLE, ED_INSTALLING, ED_PREPARING, ED_STARTING, ED_RUNNING, ED_FAILED };
 static int s_ed = ED_IDLE;
 static bool level_editor_open() { return s_ed == ED_RUNNING && s_page == 4; } // its page has been opened, and the player has not gone on to another here
@@ -4102,6 +4101,7 @@ static std::wstring s_ed_step, s_ed_err;
 static bool s_ed_need_install;               // for the worker: download and unpack first
 static UpdateProgress s_ed_progress;
 static float s_ed_share = -1;                // prepare.py's share done, -1 none
+static bool s_ed_ready;                      // prepare.py done in this run of the launcher: opening a map needs only the map
 static long long s_ed_server, s_ed_job;      // editor_server.py; prepare.py or an import
 static int s_ed_port, s_ed_tries;
 static std::string s_ed_token;               // editor_server.py's token for this start (TB_EDITOR_TOKEN): no other page
@@ -4120,13 +4120,23 @@ static std::wstring s_ed_latest;
 static const int kEdPort = 8790;             // the first port tried
 // The oldest editor this launcher runs: older ones had no token (v0.1.2, anyone could post to it), let a request
 // name a level outside the data folder (v0.1.3) or another level than the open map (v0.1.4, which also has no keys
-// file), or opened a black page on Windows (v0.1.5). An older one installed is replaced before a map opens.
-static const wchar_t* const kEditorMin = L"v0.4.0";
+// file), or opened a black page on Windows (v0.1.5), or needed the disc (v0.4.3). An older one installed is replaced before a map opens.
+static const wchar_t* const kEditorMin = L"v0.5.0";
 
 static std::wstring ed_root() { return s_dir + L"leveleditor" + plat::kSep; }
 static std::wstring ed_keys_file() { return ed_root() + L"keys.txt"; }
 static std::wstring ed_work() { return ed_root() + L"work"; }   // the open custom map's edit: made again at each open
-static std::wstring ed_data() { return ed_root() + L"data" + plat::kSep + kDiscCode; }
+// The game's maps, models and tables, which the game itself gives the editor: the disc's, as they are, or without one those that battles
+// are played with, which the editor draws in HD only. Whoever once had them from the disc keeps them
+static std::wstring ed_data_of_disc() { return ed_root() + L"data" + plat::kSep + kDiscCode; }
+static bool ed_has_disc_files() { return plat::file_info(ed_data_of_disc() + plat::kSep + L"estratto" + plat::kSep + L"BUDDIES.DAT.orig").exists; }
+static std::wstring s_ed_data;               // the one in use, since the last time that the editor was made ready
+static const std::wstring& ed_data() { return s_ed_data; }
+static void ed_choose_data() {
+    const std::wstring data = ed_has_disc_files() || s_disc.state == 1 ? ed_data_of_disc() : ed_root() + L"data" + plat::kSep + L"game";
+    if (data != s_ed_data) s_ed_ready = false;
+    s_ed_data = data;
+}
 static std::wstring ed_tool(const wchar_t* name) {
     return ed_root() + L"editor" + plat::kSep + L"tools" + plat::kSep + name;
 }
@@ -4137,7 +4147,6 @@ static std::wstring ed_python() {
     return ed_root() + L"python/bin/python3";
 #endif
 }
-static bool ed_disc_ok() { return s_disc.state == 1; }
 static std::filesystem::path fs_path(const std::wstring& p) {
 #ifdef _WIN32
     return std::filesystem::path(p);
@@ -4253,7 +4262,28 @@ static bool ed_unpack(const std::wstring& zip, const std::wstring& root, std::ws
     return true;
 }
 
-// the worker: the editor downloaded and unpacked (s_ed_need_install), then the disc's files for it when not there
+// The game's files for the editor (ed_data), when they are not there. Those of the disc never change; ours can with every game
+static bool ed_get_files(std::wstring& err) {
+    const std::wstring data = ed_data(), game = s_dir + game_name(), made_by = data + plat::kSep + L"made_by.txt";
+    const bool of_disc = data == ed_data_of_disc();
+    const std::string its = plat::to_utf8(s_version) + " " + std::to_string(plat::file_info(game).mtime) + "\n";
+    if (of_disc ? ed_has_disc_files() : read_text(made_by, 256) == its) return true;
+    if (!exists(game)) { err = game_missing(); return false; } // what Play says: only this step needs the game
+    ed_set_step(of_disc ? T(L"Copying the disc's levels for the editor") : T(L"Getting the game's maps for the editor"));
+    s_ed_progress.phase = UPH_REPLACE;
+    std::error_code ec;
+    if (!of_disc) std::filesystem::remove_all(fs_path(data), ec);
+    plat::make_dirs(data + plat::kSep);
+    const int rc = plat::run_wait(game, s_dir, {"--editor-data", plat::to_utf8(data)});
+    if (rc != 0) { err = TF(L"the game couldn't give the editor its files (exit code {0})", {std::to_wstring(rc)}); return false; }
+    if (of_disc) return true;
+    FILE* const f = plat::open_file(made_by, "wb");
+    const bool written = f && fputs(its.c_str(), f) >= 0;
+    if ((f && fclose(f) != 0) || !written) { err = T(L"couldn't write in the editor's folder"); return false; }
+    return true;
+}
+
+// the worker: the editor downloaded and unpacked (s_ed_need_install), then the game's files for it
 static void ed_worker() {
     auto fail = [](const std::wstring& e) { { std::lock_guard<std::mutex> l(s_ed_mutex); s_ed_err = e; } s_ed_work = 3; };
     const std::wstring root = ed_root();
@@ -4275,16 +4305,8 @@ static void ed_worker() {
         { std::lock_guard<std::mutex> l(s_ed_mutex); s_ed_latest = tag; }
         s_ed_latest_state = 2;
     }
-    const std::wstring data = ed_data();
-    if (!plat::file_info(data + plat::kSep + L"estratto" + plat::kSep + L"BUDDIES.DAT.orig").exists) {
-        // the game copies them: without it, what Play says (only this step needs it)
-        if (!exists(s_dir + game_name())) return fail(game_missing());
-        ed_set_step(T(L"Copying the disc's levels for the editor"));
-        s_ed_progress.phase = UPH_REPLACE;
-        plat::make_dirs(data + plat::kSep);
-        const int rc = plat::run_wait(s_dir + game_name(), s_dir, {"--editor-data", plat::to_utf8(data)});
-        if (rc != 0) return fail(TF(L"the game couldn't copy the disc's files (exit code {0})", {std::to_wstring(rc)}));
-    }
+    std::wstring err;
+    if (!ed_get_files(err)) return fail(err);
     s_ed_work = 2;
 }
 
@@ -4319,7 +4341,6 @@ static std::wstring ed_log_tail(const std::wstring& log, float* share = nullptr)
     }
     return plat::from_utf8(last.substr(0, 200));
 }
-static bool s_ed_ready; // prepare.py done in this run of the launcher: opening a map needs only the map
 static bool s_ed_test; // test harness (TB_EDITOR_TEST): the address goes to the update log, not to a browser
 static std::string ed_new_token();
 // the keys file, opened to add a key. fresh: a new, empty file. POSIX: the old one (or a link in its place) is removed
@@ -4365,15 +4386,14 @@ static std::string ed_new_token() {
 }
 // the server, for the one custom map in the work folder: TB_EDIT_LEVEL is the only level it lets the page change
 static bool s_ed_weapons;   // the editor is open on the weapon workshop alone, with no map (the Weapons page)
-// what the workshop's "Try it in the game" starts: this game, with this disc and these settings (JSON: args, ini, cwd)
+// what the workshop's "Try it in the game" starts: this game, with these settings (JSON: args, ini, cwd)
 static std::string ed_game_run() {
     const auto quoted = [](const std::string& s) {
         std::string o = "\"";
         for (const char c : s) { if (c == '"' || c == '\\') o += '\\'; o += c; }
         return o + "\"";
     };
-    return "{\"args\":[" + quoted(plat::to_utf8(s_dir + game_name())) + "," + quoted(plat::to_utf8(plat::from_ini_path(g_settings.disc))) +
-           "],\"ini\":" + quoted(s_ini) + ",\"cwd\":" + quoted(plat::to_utf8(s_dir)) + "}";
+    return "{\"args\":[" + quoted(plat::to_utf8(s_dir + game_name())) + "],\"ini\":" + quoted(s_ini) + ",\"cwd\":" + quoted(plat::to_utf8(s_dir)) + "}";
 }
 static void ed_start_server() {
     s_ed = ED_STARTING;
@@ -4515,9 +4535,9 @@ static std::string workshop_address() { return s_ed_weapon.empty() ? "?go=weapon
 // one from one of the game's maps). The editor installed the first time and its levels made ready, then the map put in
 // an empty work folder and the server started on it alone (a map open before is closed: one at a time).
 static void ed_open(const std::vector<std::string>& args, const std::wstring& name) {
-    if (!ed_disc_ok()) { snack(T(L"The level editor needs the European disc (SCES-02986) for now")); return; }
     if (s_game) return;
     if (s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING) return;
+    ed_choose_data();
     const bool workshop = args.empty();   // no map: the weapon workshop alone
     if (workshop && s_ed_weapons && s_ed == ED_RUNNING) { s_ed_open = workshop_address(); ed_open_browser(); return; }   // it is open already
     s_ed_weapons = workshop;
@@ -4588,6 +4608,7 @@ static void ed_new_map(int base) { // named after the game's map
 }
 static void ed_update() { // a newer release: the running editor stops, the new one goes in its place
     ed_stop();
+    ed_choose_data();
     s_ed_weapons = false;
     s_ed = ED_INSTALLING;
     s_ed_need_install = true;
@@ -4684,7 +4705,7 @@ static bool editor_strip(Rc r) {
     }
     // idle: a newer version (asked once a launcher run, when the editor is here)
     const std::wstring ver = ed_version();
-    if (ver.empty() || !ed_disc_ok()) return false;
+    if (ver.empty()) return false;
     if (s_ed_latest_state == 0) {
         s_ed_latest_state = 1;
         if (!plat::run_thread(ed_latest_worker)) s_ed_latest_state = 2;
@@ -4720,7 +4741,7 @@ static void page_maps() {
     const float x = content_x(), w = content_w();
     if (s_ed_new >= 0) { const int m = s_ed_new; s_ed_new = -1; ed_new_map(m); } // picked in the map picker
     const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING;
-    const bool can_edit = ed_disc_ok() && !s_game && !busy;
+    const bool can_edit = !s_game && !busy;
     const bool can_play = !s_game;
     // the ways to make one, all in the level editor
     const Rc make = {x, 122, w, 142};
@@ -4737,14 +4758,6 @@ static void page_maps() {
     if (map_card(ID_ED_EMPTY, {x + 16 + tw + 10, 168, tw, 76}, T(L"From scratch"), T(L"Flat ground and four bases."), "empty", can_edit)) ed_new_empty();
     if (map_card(ID_ED_AI, {x + 16 + 2 * (tw + 10), 168, tw, 76}, T(L"With AI"), T(L"Say what you want, an AI makes it."), "ai", can_edit)) ed_new_ai();
     float y = 276; // under the board
-    if (!ed_disc_ok()) { // why the cards are off
-        const std::wstring why = T(L"The level editor still needs your disc: choose it on the Story Mode page. Playing maps doesn't.");
-        const Rc r = {x, y, w, 44};
-        look::board(r, 12);
-        icon(ic::info, {r.x + 16, r.y, 20, r.h - 5}, col::tertiary);
-        text(why, {r.x + 48, r.y, r.w - 60, r.h - 5}, F_BODY_SMALL, col::on_surface);
-        y += 56;
-    }
     if (editor_strip({x, y, w, 56})) y += 66;
     look::use_ground();
     std::vector<int> shown[2]; // where each is in s_maps
@@ -4952,7 +4965,7 @@ static void page_weapons() {
     page_header(T(L"Weapons"), T(L"Make your own weapons, and bring them into your battles."));
     const float x = content_x(), w = content_w();
     const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING, open_now = s_ed_weapons && s_ed == ED_RUNNING;
-    const bool can_edit = (ed_disc_ok() && !s_game && !busy) || open_now;
+    const bool can_edit = (!s_game && !busy) || open_now;
     // the one way to make one: the workshop
     const Rc make = {x, 122, w, 112};
     look::board(make);
@@ -4965,13 +4978,6 @@ static void page_weapons() {
     const float ow = text_width(open, F_BUTTON) + 66;
     if (!open_now && button_filled(ID_WPN_OPEN, {x + w - 16 - ow, 154, ow, 44}, open, ic::edit, can_edit || s_ed == ED_RUNNING)) ed_open_weapons();
     float y = 246;
-    if (!ed_disc_ok()) { // why the button is off
-        const Rc r = {x, y, w, 44};
-        look::board(r, 12);
-        icon(ic::info, {r.x + 16, r.y, 20, r.h - 5}, col::tertiary);
-        text(T(L"The workshop still needs your disc: choose it on the Story Mode page. Playing with weapons doesn't."), {r.x + 48, r.y, r.w - 60, r.h - 5}, F_BODY_SMALL, col::on_surface);
-        y += 56;
-    }
     if (editor_strip({x, y, w, 56})) y += 66;
     look::use_ground();
     const std::vector<std::wstring> tabs = {T(L"Your weapons"), T(L"Your sets")};
