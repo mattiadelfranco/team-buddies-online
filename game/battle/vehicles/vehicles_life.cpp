@@ -225,7 +225,7 @@ u32 create(CPU* c, u32 number, u32 place) {
 // What every vehicle begins with, of whatever species.
 u32 make(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     const u32 short_number = number & 0xFFFF;
-    lists::begin_thing(c, the_vehicle, true);
+    lists::begin_thing(the_vehicle, true);
     begin_as_a_unit(the_vehicle);
     vehicle::routines.set(the_vehicle, ANY_VEHICLE.mark);
 
@@ -278,6 +278,7 @@ void end(CPU* c, u32 the_vehicle, bool free_its_place) {
         end_weapon(c, mem_read32(BOSS_WEAPON_AT));
         mem_write32(BOSS_WEAPON_AT, 0);
     }
+    vehicle::weapon_manned.set(the_vehicle, 0);          // it was one of these
     if (const u32 sound = vehicle::engine_sound(the_vehicle)) sounds::stop(sound);
     if (const u32 sound = vehicle::turning_sound(the_vehicle)) sounds::stop(sound);
     physics::make_single(the_vehicle);

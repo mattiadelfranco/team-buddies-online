@@ -20,7 +20,6 @@
     SCENERY(0x8008DF68u, marks::begin_seat_mark),
     SCENERY(0x8008E040u, marks::step_seat_mark),
     SCENERY(0x8008E25Cu, marks::end_mark),
-    SCENERY(0x8008E2B0u, marks::step_rising_mark),
     SCENERY(0x8008E384u, marks::end_mark),
     SCENERY(0x8008E3D8u, marks::make_glow),
     SCENERY(0x8008E604u, marks::step_glow),
@@ -32,7 +31,7 @@
     SCENERY(0x8008F9A0u, scenery_ours::tell_kind),
     SCENERY(0x8008F9A8u, scenery_ours::tell_sort),
     SCENERY(0x8008F9DCu, scenery_ours::leave),
-    SCENERY(0x80091DDCu, scenery_ours::tell_points),
+    SCENERY(0x80091DDCu, scenery_ours::tell_warmth_kept),
     SCENERY(0x80091DF0u, scenery_ours::forget),
     SCENERY(0x80092030u, scenery_ours::is_ordered_about),
     // what is made ready as a level loads (scenery_load.cpp)

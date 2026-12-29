@@ -9,17 +9,16 @@ namespace terrain {
 // A square's corners, everywhere here: the first, the one far along x, far along z, far along both
 constexpr u32 SQUARE_CORNERS = 4;
 
-// The part of the console's video memory that a square shows, whose places are 1024 by 512 words of 16 bits
+// The part that a square shows of the picture with all that lies on the ground (TILES)
 struct SquarePicture {
-    u32 page_x, page_y;                                // where its page begins, whose pixels are 4 to a word,
-    u32 palette_x, palette_y;                          // and its 16 colours
-    std::array<u8, SQUARE_CORNERS> across, down;       // where each corner is in the page, in pixels: that is how it is turned
+    u32 sheet;                                         // which 256 x 256 dots of it, from the left
+    u32 colours;                                       // the number of the row of sixteen, 0 it shows nothing
+    std::array<u8, SQUARE_CORNERS> across, down;       // where each corner is on the sheet, in dots: that is how it is turned
 };
 using SquareLight = std::array<std::array<u8, 3>, SQUARE_CORNERS>;   // red, green and blue at each corner; an explosion darkens it
 
 inline bool operator==(const SquarePicture& a, const SquarePicture& b) {
-    return a.page_x == b.page_x && a.page_y == b.page_y && a.palette_x == b.palette_x && a.palette_y == b.palette_y && a.across == b.across &&
-           a.down == b.down;
+    return a.sheet == b.sheet && a.colours == b.colours && a.across == b.across && a.down == b.down;
 }
 
 } // namespace terrain

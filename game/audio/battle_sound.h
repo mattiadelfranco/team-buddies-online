@@ -3,5 +3,5 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// What a battle gives next is added to `both`, a value for the left ear and one for the right in turn (spu.cpp)
-void battle_sound_add(s32* both, int count);
+// The next `count` values for each ear go to this machine's sound (platform_audio_push), at SOUND_RATE a second
+void battle_sound_play(int count);

@@ -5,6 +5,8 @@
 // Each routine here stands for one of the game's (recomp/types.inc) and leaves the same memory.
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/weapons/shots.h"
+#include "game/battle/weapons/weapons.h"
 #include "types.h"
 
 namespace types {
@@ -15,14 +17,12 @@ const u32 WEAPON_LIST = ra(0x801198D8u), WEAPON_RECORDS = ra(0x8011A520u);
 const u32 SHOT_LIST = ra(0x801198F8u), SHOT_RECORDS = ra(0x8011A690u);   // -> the first
 const u32 WORD_A68C = ra(0x8011A68Cu);             // cleared with the weapons
 
-const u32 MAKE_UNUSED_WEAPON = ra(0x801046ECu), MAKE_UNUSED_SHOT = ra(0x801077FCu);   // (a place)
-
 // Memory for so many records, how many they are in front of it
-void make_room(CPU* c, u32 records_at, u32 places, u32 size, u32 make_unused) {
+void make_room(CPU* c, u32 records_at, u32 places, u32 size, u32 (*make_unused)(CPU*, u32)) {
     constexpr u32 COUNT_BYTES = 8;
     const u32 memory = battle_storage::take(COUNT_BYTES + places * size), first = memory + COUNT_BYTES;
     mem_write32(memory, places);
-    for (u32 place = 0; place < places; place++) call_game(c, make_unused, first + place * size);
+    for (u32 place = 0; place < places; place++) make_unused(c, first + place * size);
     mem_write32(records_at, first);
 }
 
@@ -32,11 +32,11 @@ void lay_out_weapons() { lists::lay_out_list(WEAPON_LIST, gun_places()); }
 void lay_out_shots() { lists::lay_out_list(SHOT_LIST, shot_places()); }
 
 void make_weapons(CPU* c) {
-    make_room(c, WEAPON_RECORDS, gun_places(), weapon::SIZE, MAKE_UNUSED_WEAPON);
+    make_room(c, WEAPON_RECORDS, gun_places(), weapon::SIZE, weapons::make_unused);
     mem_write32(WORD_A68C, 0);
 }
 
-void make_shots(CPU* c) { make_room(c, SHOT_RECORDS, shot_places(), shot::SIZE, MAKE_UNUSED_SHOT); }
+void make_shots(CPU* c) { make_room(c, SHOT_RECORDS, shot_places(), shot::SIZE, shots::make_unused); }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/types.inc)
 void begin_vehicle_list(CPU*) { lists::forget_rows_of(VEHICLE_LIST); }   // GAME 800F2AA4: the game's code comes into memory

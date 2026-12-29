@@ -17,11 +17,8 @@
 // (GAME 800D3274: 71-89 set +8 the unit that asked and +4 the item; 397 and 398 set +220 free build, through ENG
 // 8007772C): the same item and free build as after L2, without the taps between, their sound or the picture of each
 // item on the way. Free build on loses the globe the game floats over the stacking pad when L2 is held.
-// The pictures are the game's own, read from VRAM where it keeps them for the battle: each item's record (a table of
-// pointers at 80117E94, item - 1) names its sprite at +14 (u16), the sprite table at 80049964 (24 bytes a sprite:
-// name, VRAM x, y in 16-bit words, width in words, height, texture page, CLUT index at +18) places it, and the CLUT
-// table at 8004815C (12 bytes, the CLUT's id at +8) colours it (ENG 8008C9A8, 80040604). The globe is sprite 41
-// (BUILDANY), the crate's face sprite 58 (UNICRATE); every map loads its own pictures for the items.
+// The pictures are the battle's (thing_pictures.h): each item's record (a table of pointers at 80117E94, item - 1) says at +14 (u16)
+// which one is its own, and the globe and the crate's face are found by their names; every map loads its own pictures for the items.
 // Shown in a running battle when the player has a team, not while the battle's menu is open nor once the battle has
 // ended (battle_over, online_pause.cpp).
 #include "game/battle/match/battle_program.h"
@@ -41,9 +38,9 @@
 namespace {
 
 const u32 BATTLE_STATE = ra(0x800BDF8Cu);
-const u32 SPRITES = ra(0x80049964u);             // the game's table of pictures (named_picture)
 const int ITEMS[BUILD_ROWS] = {0, 1, 2, 3, 6, 7, 11}; // the chain's order from NONE
-const int SPRITE_GLOBE = 41, SPRITE_CRATE = 58;
+const char* const GLOBE = "BUILDANY";
+const char* const CRATE = "UNICRATE";
 // a command in a pad's bits: all four directions, the command in the shape buttons
 const u16 DPAD = PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT, SHAPES = PAD_TRIANGLE | PAD_CIRCLE | PAD_CROSS | PAD_SQUARE;
 enum { CMD_ITEM = 1, CMD_FREE_ON = 8, CMD_FREE_OFF = 9 }; // CMD_ITEM + row
@@ -95,13 +92,14 @@ int row_of(int item) {
 }
 
 // ---------------------------------------------------------------- the game's pictures
-// Picture i of the game's table, if it is a small one with colours of its own; else nullptr
-const thing_pictures::Picture* sprite(int i) {
+// If it is a small one with colours of its own; else nullptr
+const thing_pictures::Picture* small_picture(thing_pictures::Number number) {
     constexpr u32 LARGEST = 64;
-    if (i < 0) return nullptr;
-    const thing_pictures::Picture& its = thing_pictures::picture(thing_pictures::number_of(SPRITES + named_picture::SIZE * (u32)i));
-    return its.colours_in_row == thing_pictures::IN_ROW && its.width <= LARGEST && its.height <= LARGEST ? &its : nullptr;
+    const thing_pictures::Picture& its = thing_pictures::picture(number);
+    return its.first_row && its.width <= LARGEST && its.height <= LARGEST ? &its : nullptr;
 }
+// The one with that place among the battle's (thing_pictures::at_place), below 0 none
+const thing_pictures::Picture* sprite(int place) { return place < 0 ? nullptr : small_picture(thing_pictures::at_place((u32)place)); }
 
 // 1 to 11, and 19 to 31 on pads of 3 x 3 squares: what the piles only they hold make (big_pad.cpp)
 bool item_known(int item) { return (item >= 1 && item <= 11) || (item >= 19 && item < 19 + (int)big_pad_more()); }
@@ -170,10 +168,11 @@ void read_icons() {
     s_refresh = 30;
     BuildIcons ic;
     for (int i = 0; i < BUILD_ICONS; i++) {
-        const thing_pictures::Picture* const its = sprite(i == 0 ? SPRITE_CRATE : i < BUILD_ROWS ? item_sprite(ITEMS[i]) : SPRITE_GLOBE);
-        if (!its || (i == 0 && its->name != "UNICRATE")) continue;
+        const bool is_item = i > 0 && i < BUILD_ROWS;
+        const thing_pictures::Picture* const its = is_item ? sprite(item_sprite(ITEMS[i])) : small_picture(thing_pictures::find(i == 0 ? CRATE : GLOBE));
+        if (!its) continue;
         decode(*its, ic.icon[i]);
-        if (i > 0 && i < BUILD_ROWS) identify(*its, item_toy(ITEMS[i]), ic.icon[i]);
+        if (is_item) identify(*its, item_toy(ITEMS[i]), ic.icon[i]);
     }
     std::lock_guard<std::mutex> g(s_mx);
     bool same = true;

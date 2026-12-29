@@ -1,7 +1,6 @@
 // snapshot.cpp - taking a battle's snapshot and putting it back (snapshot.h).
 #include "snapshot.h"
 #include "pack_bytes.h"
-#include "game/battle/map/team_palettes.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -19,12 +18,9 @@ void all_modules(Snap& s) {
     gte_snap(s);
     sio_snap(s);
     bios_snap(s);
-    spu_snap(s);
     battle_voices_snap(s);
     battle_music_snap(s);
     gpu_snap(s);
-    cd_snap(s);
-    mdec_snap(s);
     pad_tape_snap(s);
     netplay_snap(s);
     online_series_snap(s);
@@ -32,8 +28,8 @@ void all_modules(Snap& s) {
     buddy_pick_snap(s);
 }
 
-// No snapshot is longer: the memory is 16 MB, what is seen 1 MB, the sound's memory half of one, and the lists that
-// grow (a picture on its way, the disc's sectors read ahead) stay far below the rest of it.
+// No snapshot is longer: the memory is 16 MB, what is seen 1 MB, and the lists that grow (a picture on its way) stay far
+// below the rest of it.
 const size_t LONGEST_SNAPSHOT = 24u * 1024 * 1024;
 
 // TB_SNAP_TEST="step,steps": 0 steps when it is not set
@@ -114,8 +110,7 @@ bool snapshot_load(std::vector<u8>& bytes) {
     Snap snap(bytes, true);
     snap.next = sizeof HEAD;
     all_modules(snap);
-    if (snap.ok) team_palettes::make_again();
-    else plog("snapshot: the bytes ended early or are another program's, the battle is no longer whole\n");
+    if (!snap.ok) plog("snapshot: the bytes ended early or are another program's, the battle is no longer whole\n");
     return snap.ok && snap.next == bytes.size();
 }
 

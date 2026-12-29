@@ -8,6 +8,7 @@
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
+#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include <iterator>
 
@@ -174,6 +175,14 @@ void pictures::begin_list() {
     for (u32 entry = 1; entry < LIST_ENTRIES; entry++) mem_write32(list + entry * 4, (list + (entry - 1) * 4) & NEXT);
 }
 
+// Each view has the commands and the list of its own, by turns the one and the other
+void pictures::go_to_next_view(u32 what) {
+    show_and_draw(what);
+    mem_write8(NUMBER_MADE, mem_read8(NUMBER_MADE) ^ 1);
+    begin_list();
+    begin_commands();
+}
+
 void pictures::go_to_next(CPU* c, u32 what) {
     wait_for_vblanks(c);
     show_and_draw(what);
@@ -181,9 +190,3 @@ void pictures::go_to_next(CPU* c, u32 what) {
     begin_list();
     begin_commands();
 }
-
-// ---------------------------------------------------------------- still called by their addresses (recomp/pictures.inc)
-void picture_next(CPU* c) { pictures::go_to_next(c, c->r[4]); }                               // SYS 8003CC50
-void picture_show(CPU* c) { pictures::show_and_draw(c->r[4]); }                               // SYS 8003CB10
-void picture_begin_list(CPU*) { pictures::begin_list(); }                                     // SYS 8003CC00
-void picture_begin_commands(CPU*) { pictures::begin_commands(); }                             // SYS 8003CBC8

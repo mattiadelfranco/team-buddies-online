@@ -50,7 +50,7 @@ struct TimingScope { // from here to the end of the block
 #include "shared/tbmap.h"
 
 // ------------------------------------------------------------------ scheduler (CPU-cycle based)
-enum EventId { EV_VBLANK, EV_TIMER0, EV_TIMER1, EV_TIMER2, EV_CDROM_CMD, EV_CDROM_READ, EV_CDROM_SEEK, EV_SPU, EV_DMA, EV_CARD, EV_MDEC, EV_SIO, EV_COUNT };
+enum EventId { EV_VBLANK, EV_TIMER0, EV_TIMER1, EV_TIMER2, EV_SOUND, EV_SIO, EV_COUNT };
 typedef void (*EventFn)(int id);
 void sched_init();
 void sched_start();
@@ -78,7 +78,7 @@ extern u32 g_cycles_per_line, g_lines_per_frame;
 inline u64 cycles_per_frame() { return (u64)g_cycles_per_line * g_lines_per_frame; }
 
 // ------------------------------------------------------------------ interrupts
-enum { IRQ_VBLANK, IRQ_GPU, IRQ_CDROM, IRQ_DMA, IRQ_TIMER0, IRQ_TIMER1, IRQ_TIMER2, IRQ_SIO0, IRQ_SIO1, IRQ_SPU, IRQ_PIO };
+enum { IRQ_VBLANK, IRQ_GPU, IRQ_DMA = 3, IRQ_TIMER0, IRQ_TIMER1, IRQ_TIMER2, IRQ_SIO0, IRQ_SIO1, IRQ_PIO = 10 };   // each is a bit of g_istat
 extern u32 g_istat, g_imask;
 void irq_raise(int n);
 void irq_update();       // re-evaluates whether an interrupt must be taken
@@ -109,7 +109,6 @@ void hw_write(u32 phys, u32 v, int size);
 void dma_init();
 u32 dma_read(u32 off);
 void dma_write(u32 off, u32 v);
-void dma_mdec_ready();
 bool dma_draws();                      // a picture from the disc is on its way to the graphics chip
 
 // ------------------------------------------------------------------ timers
@@ -159,8 +158,6 @@ u16* gpu_vram();
 void gpu_vram_touch(int x, int y, int w, int h);
 u32 gpu_vram_now();
 u32 gpu_vram_changed(int x, int y, int w, int h);
-const u16* gpu_vram_shared(); // VRAM from uploads, fills and copies only: the same on every machine of a session
-void gpu_vram_write(int x, int y, int w, int h, const u16* data); // outside the GP0 stream, as an upload
 struct DisplayInfo {
     int x, y, w, h;      // in VRAM pixels (w is in 24-bit pixels when depth24)
     bool depth24;
@@ -285,36 +282,7 @@ Renderer* renderer_create_undrawn(u16* vram); // tests without a graphics card (
 Renderer* renderer_create_sdlgpu(u16* vram);  // SDL3 GPU (gpu_sdlgpu.cpp)
 Renderer* renderer_create_hardware(u16* vram); // the platform's GPU renderer; nullptr: this PC has none
 
-// ------------------------------------------------------------------ cdrom
-bool cd_open(const std::string& cue);
-void cd_init();
-u8 cd_read(u32 off);
-void cd_write(u32 off, u8 v);
-u32 cd_dma_read();
-void cd_dma_read_block(u8* dst, u32 bytes);
-bool cd_read_raw_sector(u32 lba, u8* out2352);
-bool cd_find_file(const char* name, u32& lba, u32& size);
-std::vector<u8> cd_read_file(const char* name);
-void cd_get_audio(s16* out, int frames);   // CD-DA / XA output at 44.1 kHz, stereo
-
-// ------------------------------------------------------------------ spu
-void spu_init();
-u16 spu_read(u32 off);
-void spu_write(u32 off, u16 v);
-void spu_dma_write(const u8* src, u32 bytes);
-void spu_dma_read(u8* dst, u32 bytes);
-void spu_tick(int samples);
-constexpr u32 SPU_RATE = 44100;   // values a second for each ear
-
-// ------------------------------------------------------------------ mdec
-void mdec_init();
-u32 mdec_read(u32 off);
-void mdec_write(u32 off, u32 v);
-void mdec_dma_in(const u32* words, int n);
-void mdec_dma_out(u32* words, int n);
-bool mdec_out_ready();
-
-// ------------------------------------------------------------------ pads / memory cards
+// ------------------------------------------------------------------ pads
 enum PadButton {
     PAD_SELECT = 0x0001, PAD_L3 = 0x0002, PAD_R3 = 0x0004, PAD_START = 0x0008,
     PAD_UP = 0x0010, PAD_RIGHT = 0x0020, PAD_DOWN = 0x0040, PAD_LEFT = 0x0080,
@@ -364,10 +332,6 @@ int free_team_colour(u32 used, int want); // a colour for a team (team_colours.h
 extern int g_six_pick[2];        // the colours of players 5 and 6 in a session (-1: none yet)
 u32 sio_read(u32 off);
 void sio_write(u32 off, u32 v);
-void card_init(const std::string& root); // the savedata folder: its saves are read, never written
-bool card_read_frame(int slot, int frame, u8* out128);
-bool card_write_frame(int slot, int frame, const u8* in128);
-bool card_present(int slot);
 
 // ------------------------------------------------------------------ platform
 bool platform_init();
@@ -482,11 +446,6 @@ int hd_text_like(int from, u8 code, int phase);
 // the shown language (online on the European disc: the player's own while the match runs in English): a line of the
 // game's English text (its letters, no spaces) in that language, or nullptr (not a line of the text, or not on)
 const std::string* hd_text_translate(const std::string& letters);
-std::vector<std::string> cd_level_titles(int lang); // cdrom.cpp: the names of its levels in that language, capitals; empty: not read
-// one of the maps added to the disc's is picked -> true, and its name
-bool cd_added_map_picked(std::string& name);
-std::shared_ptr<const tbmap::Image> cd_map_loading_picture(); // cdrom.cpp: the picked custom level's loading.png; nullptr: none
-std::vector<std::string> cd_text_lines(int lang); // cdrom.cpp: the European disc's text in that language, 281 lines
 float hd_text_space(const HdGlyph& g); // the width of a space between letters like g, texels
 bool gamepad_init();
 void gamepad_shutdown();
@@ -495,19 +454,17 @@ int gamepad_first_family();
 int gamepad_family_of(int player, int first); // the InputDevice family of that player's controller, or -1 (first: as for gamepad_poll)
 int gamepad_count();               // the controllers plugged in
 void gamepad_close_ranks();        // the players of the controllers from the first on, none left out for one unplugged
-const std::vector<u8>& card_image(int slot);
-void card_replace(int slot, const u8* data128k);
 
 // ------------------------------------------------------------------ online play (netplay.cpp)
 bool netplay_start(int argc, char** argv, const std::vector<u8>& exe); // --host / --join ...: opens the waiting room (true)
 void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc, int& proto); // what the server's room list matches (--online-ids)
 // the battle a session starts with (the launcher's ONLINE page: the host picks it before START, every game gets it
 // with START): BATTLE SELECT's rows as the game keeps them; on = 0: none picked (battle_that_fits)
-const int TOYS_MAP = 25;   // past the TOYS row's 25 choices: the map's own toys (cdrom.cpp map_toys)
+const int TOYS_MAP = 25;   // past the TOYS row's 25 choices: the map's own toys (battle_maps::toys_of)
 const int TOYS_SET = 26;   // and past it: those of the set the battle is played with ("crates", weapon_set.cpp)
 struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, cpus = 0, buddies = 0; tbmap::TeamStars stars = {}; u8 more = 0; }; // cpus: computer teams beside the players; buddies: the most a team can have, 4 to 12, 0 the map's own; stars: of each team; more: 1 the extended limits (rec.h: g_battle_more), 0 the game's own
 // --battle-now (offline_battle.cpp): from the start straight into a battle on this PC, as the launcher's Offline Battle
-// asks: players 1-4, each on a screen part of its own, and computer teams; map = BATTLE SELECT's map, or map_id a custom level's id (cdrom.cpp); type 0-3 (Death Match,
+// asks: players 1-4, each on a screen part of its own, and computer teams; map = BATTLE SELECT's map, or map_id a custom level's id; type 0-3 (Death Match,
 // Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-11 (0 only with
 // two players or more; no more than the map has bases for), -1 as many as the map holds; buddies, stars and more as in BattleSetup
 struct QuickBattle { bool on = false; int players = 1, map = 0, type = -1, cpus = -1, limit = 1, toys = TOYS_MAP, buddies = 0, more = 0,
@@ -519,20 +476,6 @@ extern QuickBattle g_quick;
 extern int g_pad_first;    // the player of the first controller: 0 (with the keyboard), 1 when the battle has one player
                            // more than there are controllers, so the keyboard plays alone
 bool quick_battle_args(int argc, char** argv); // true when the command line asks for one (g_quick set)
-// the next battle is on this one of the maps to choose from, of the type with this mode, by this mission's rules -> its number
-// on the disc
-u32 map_pick(u32 row, u32 mode, u32 mission);
-int cd_pack_file_by_id(const std::string& id);   // BATTLE SELECT's file of the custom level with this id, -1 none
-int cd_most_teams();                           // the most teams any map here holds, the custom levels' too: 4 to 6
-std::string cd_toys_lines();                  // what each choice of toys makes, for the launcher (cdrom.cpp)
-namespace tbmap { struct Map; }
-int cd_made_from(u32 file);                      // the disc's map that one of the port's own two is made from, -1: it is none of them
-const tbmap::Map* cd_custom_level(u32 file);    // the custom level at a BATTLE SELECT file, null none
-const tbmap::Map* cd_level_picked();            // the custom level the next battle is on, null none
-std::vector<u8> cd_battle_table();              // the battles of the disc's maps, as it has them (battle_list.cpp)
-std::string cd_pack_id(u32 file);              // the custom level's id at a BATTLE SELECT file, "" none
-int cd_map_pictures(const std::string& dir);    // --map-pictures: each map from above, as PNGs
-int cd_editor_data(const std::string& dir);     // --editor-data: the disc's files the level editor reads
 void netplay_set_battle(const BattleSetup& b); // this machine's choice for a room it hosts (before START)
 BattleSetup netplay_battle();                  // the session's
 // the host's rules for an online match, the same on every machine (they come with START): radar 0 = none, 1 = the map
@@ -584,17 +527,11 @@ double netplay_ref_hz();      // the input referee's clock in Hz, 0 without one:
 bool online_battle_running(); // online_pause.cpp: an online battle runs (from the game's state: alike everywhere)
 bool netplay_warping();       // a session's first frames: run unseen, unpaced and silent up to its first battle
 void netplay_log_stats();     // log_level 2, with the speed line: the waits for the other players' inputs
-void netplay_machine_reset(); // during the soft reset: a session starting gets its settings, cards and inputs
+void netplay_machine_reset(); // during the soft reset: a session starting gets its settings and inputs
 // the waiting room (the game keeps running; everyone in: the game restarts into the session)
-// online custom levels (cdrom.cpp): the package at a BATTLE SELECT file (0 none), whether this machine has one, its
-// file, and the session's (or, end, all of them again) at the machine reset; the session's at this file
-u64 cd_pack_hash(u32 file);
-bool cd_has_pack(u64 hash);
-bool cd_pack_file(u64 hash, std::vector<u8>& out);
-void cd_session_pack(u64 hash, std::vector<u8>&& got, bool end);
-u32 cd_session_pack_file();
 
-enum LobbyStage { LOBBY_OFF, LOBBY_SEARCHING, LOBBY_CONNECTING, LOBBY_CARDS, LOBBY_WAITING, LOBBY_STARTING, LOBBY_LEAVING, LOBBY_FAILED,
+// the launcher knows them by their numbers (TBROOM, launcher_link.cpp)
+enum LobbyStage { LOBBY_OFF, LOBBY_SEARCHING, LOBBY_CONNECTING, LOBBY_WAITING = 4, LOBBY_STARTING, LOBBY_LEAVING, LOBBY_FAILED,
                   LOBBY_MAP };   // LOBBY_MAP: a client gets the host's custom level (percent)
 enum LobbySlot { LOBBY_SLOT_EMPTY, LOBBY_SLOT_JOINING, LOBBY_SLOT_IN, LOBBY_SLOT_READY };
 struct LobbyInfo {
@@ -602,7 +539,7 @@ struct LobbyInfo {
     bool host = false, quick = false; // this machine hosts; Quick Match
     std::string code, address, error; // room code; the host's address; why it failed
     std::string note;                   // a private room without the matchmaking server: why there is no room code
-    int count = 0, me = 0, percent = 0; // players in; this machine's slot (-1 not yet); the host's cards received
+    int count = 0, me = 0, percent = 0; // players in; this machine's slot (-1 not yet); how much of the host's level is here
     int slots = 4;                      // how many players the room takes
     int ping[6] = {-1, -1, -1, -1, -1, -1}; // ms, -1 unknown
     int slot[6] = {};                   // LobbySlot
@@ -640,7 +577,6 @@ extern bool g_gpu_flat2d;        // polygons being sent are the port's own 2D dr
 void view_match_step();          // rt_call: the match loop is about to run its next step
 void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
 void picture_for_rules(CPU* c);  // view_blocks.cpp: in place of the picture of a step, only what the rules need of it
-void view_blocks_only(CPU* c);   // view_blocks.cpp: in place of a view's scene, only which blocks of the map it sees
 bool bench_is_beside_effect(u32 where);   // two bytes of RAM (an offset) that the game fills by chance and nothing reads
 bool bench_leaves_out(u32 where);   // TB_BENCH_SKIP names this place of RAM (an offset): it holds when something happened, not what came of it
 void ours_report();              // ours_check.cpp: the game quits, what TB_OURS_CHECK found goes to the log
@@ -651,10 +587,14 @@ bool ours_start();               // ours.cpp: logs the families that run as the 
 void pad_tape();                 // pad_tape.cpp: TB_REC keeps every change of a pad in a file, TB_PLAY plays one (test harness)
 void pad_tape_step();            //   the match is about to run its next step: a change is told by the step it came at
 void pad_tape_args(int argc, char** argv); // the battle the command line asks for, for the file's head
-void view_build_begin(u32 view); // rt_call: around the two functions that build a view's primitives
-void view_build_end();
+// While a view is drawn: the packets written meanwhile are its own, and are left out where it is another player's
+struct OfOnlineView {
+    explicit OfOnlineView(u32 its_view);
+    ~OfOnlineView();
+    const u32 view, from;
+};
 bool view_list_begin();          // gpu_draw_list: true = ask view_packet() for each packet
-bool view_packet(u32 addr, u32* words, u32 n); // true = another player's view, do not draw; may move shared ones
+bool view_packet(u32 addr);      // true = another player's view, do not draw
 void view_list_end();
 void platform_set_title(const char* text);
 bool platform_pump_messages(); // window messages only; false once the user closed the window

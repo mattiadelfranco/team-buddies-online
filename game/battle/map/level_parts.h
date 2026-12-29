@@ -1,8 +1,11 @@
 // level_parts.h - shared by the files of the rules family that read what a level says (level_ways.cpp, timed_powerups.cpp ...).
 #pragma once
+#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include "game/battle/buddies/units.h"
+#include "ground.h"
 #include "level_routines.h"
+#include "ground.h"
 
 // The parts of a level's file: how many records there are, then the records, one after the other. "Mission script" and
 // "PLD sections" of the level editor's docs/FORMATS.md describe them
@@ -25,5 +28,5 @@ inline u32 part_of_level(u32 part) {
 }
 inline u32 part_of_level(CPU*, level_part::Part part) { return part_of_level(part); }   // as the other families' files still ask for it
 
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place): the height of the ground there, up is negative
-inline s32 ground_height(CPU* c, u32 place) { return (s32)call_game(c, ROUTINE_GROUND_HEIGHT, place); }
+// The height of the ground there, up is negative. New code asks terrain::height_at
+inline s32 ground_height(CPU*, u32 place) { return terrain::height_at(position::x(place), position::z(place)); }

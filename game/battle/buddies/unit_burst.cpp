@@ -44,7 +44,7 @@ u32 throw_piece(CPU* c, Space from, Space speed) {
     write_place(place.address(), from);
     const u32 effect = effects::take_effect();
     const s32 size = SMALLEST + random_below(64);
-    return effects::make_spark_at(c, effect, place.address(), {(s16)speed.x, (s16)speed.y, (s16)speed.z}, (u32)size);
+    return effects::make_spark_at(effect, place.address(), {(s16)speed.x, (s16)speed.y, (s16)speed.z}, (u32)size);
 }
 
 // Splinters fly every way. The game wants them to begin anywhere within the body, but that has no size any more: two of the

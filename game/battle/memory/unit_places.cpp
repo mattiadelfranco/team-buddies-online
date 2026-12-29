@@ -51,7 +51,7 @@ u32 way_squared(u32 from, u32 to) {
 // ---------------------------------------------------------------- the lists
 namespace unit_places {
 
-void make_units(CPU* c) {
+void make_units() {
     const UnitPlaces buddies = buddy_places(), placed = placed_unit_places(), animals = animals_of_game();
     for (const UnitPlaces& places : {buddies, placed, animals, return_places()}) lists::forget_rows_of(places.list);
     for (u32 i = 0; i < animals.count; i++) species::quadruped_make_bare(animals.at(i));
@@ -108,7 +108,7 @@ Nearest nearest_buddy(u32 place, u32 wanted_flags, u32 left_out) {
 // ---------------------------------------------------------------- still called by their addresses (recomp/units.inc)
 void units_make_all(CPU* c) {                                                                   // GAME 800E4230
     constexpr u32 MADE = 1, OF_THE_BATTLE = 0xFFFF;      // or ended, which leaves nothing to do; and whose units
-    if (c->r[4] == MADE && c->r[5] == OF_THE_BATTLE) unit_places::make_units(c);
+    if (c->r[4] == MADE && c->r[5] == OF_THE_BATTLE) unit_places::make_units();
 }
 u32 units_begin_lists(CPU*) { unit_places::begin_lists(); return 1; }                           // GAME 800E3400
 void units_set_edges(CPU* c) { unit_places::set_edges((s16)c->r[4], (s16)c->r[5], (s16)c->r[6], (s16)c->r[7]); }   // GAME 800E3EC0

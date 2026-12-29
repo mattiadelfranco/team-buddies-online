@@ -115,7 +115,6 @@ u32 gpu_vram_changed(int x, int y, int w, int h) {
         for (int i = x >> 6; i <= (x + w - 1) >> 6; i++) at = std::max(at, s_touch[j & 7][i & 15]);
     return at;
 }
-const u16* gpu_vram_shared() { return s_vram_shared; }
 
 void gpu_init() {
     s_vram = new u16[1024 * 512];
@@ -857,16 +856,6 @@ static void finish_upload() {
     hd_text_vram_changed();
 }
 
-// A rectangle of VRAM written from outside the GP0 stream (cdrom.cpp: the Four Fords label): what a finished upload
-// does, without touching a command or an upload the game has under way
-void gpu_vram_write(int x, int y, int w, int h, const u16* data) {
-    w2_flush();
-    shared_write(x, y, w, h, data);
-    g_renderer->vram_write(x, y, w, h, data, st);
-    icons_vram_changed();
-    hd_text_vram_changed();
-}
-
 void gpu_gp0(u32 w) {
     if (s_upload) {
         for (int k = 0; k < 2 && s_up_n < s_up_total; k++) s_up_buf[s_up_n++] = (u16)(w >> (16 * k));
@@ -1021,8 +1010,7 @@ void gpu_draw_list(u32 addr) {
         const u32 cnt = mem_read32(at) >> 24;
         buf.resize(cnt);
         for (u32 k = 0; k < cnt; k++) buf[k] = mem_read32(at + 4 + k * 4);
-        g_gpu_skip_draw = views && cnt && view_packet(at, buf.data(), cnt);
-        if (cnt && hd_words_packet(at)) g_gpu_skip_draw = true;   // the port writes it (hd_words.cpp)
+        g_gpu_skip_draw = views && cnt && view_packet(at);
         if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", at, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");
         g_gpu_packet = at; // frame interpolation matches primitives by the order the game built them
         g_gpu_word_at = at + 4;

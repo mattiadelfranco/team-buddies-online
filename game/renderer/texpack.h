@@ -6,7 +6,7 @@
 // named after that hash (16 hex digits, "0123456789abcdef.png") is drawn instead, at any size: it covers the same
 // square, scaled to the internal resolution.
 // Pictures come from the textures/ folder next to the game (TB_TEXTURES: another folder) and, while a custom level
-// is picked, from the textures/ folder in its .tbmap (cdrom.cpp); the level's win. TB_TEXTURE_DUMP=<folder> writes
+// is picked, from the textures/ folder in its .tbmap (custom_levels.cpp); the level's win. TB_TEXTURE_DUMP=<folder> writes
 // every square the renderer meets as such a PNG (once per hash): the pictures to redraw.
 // Presentation only: nothing here touches the emulated machine, so online play does not depend on it.
 #pragma once

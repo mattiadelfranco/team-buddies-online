@@ -1,6 +1,7 @@
 // effects_small.cpp - the rewrite, family OURS_EFFECTS: the small effects (effects.h): marks on the ground and bursts of
 // light, the glow where something meets the edge of the map, pieces that fly off, and bolts from one place to another.
 #include "effects.h"
+#include "game/battle/map/ground.h"
 #include <algorithm>
 #include <cstdlib>
 #include <set>
@@ -89,7 +90,7 @@ void throw_sparks(CPU* c, u32 burst) {
         random_number();                          // the game draws one only to see that it is not below 0
         const s32 upwards = -((s32)(random_number() & 63) / 4);
         const u32 effect = take_effect(), size = (u32)(reach / 4 > SMALLEST ? reach / 4 : SMALLEST);
-        if (!make_spark_at(c, effect, at, {0, upwards, 0}, size)) continue;
+        if (!make_spark_at(effect, at, {0, upwards, 0}, size)) continue;
         seen_effect::colour.set(effect, SPARK_COLOUR);
         seen_effect::look.set(effect, SPARK_PICTURE);
     }
@@ -202,7 +203,7 @@ bool bounce(u32 piece, s32 ground) {
 
 }  // namespace
 
-bool step_piece(CPU* c, u32 piece) {
+bool step_piece(u32 piece) {
     constexpr s32 GRAVITY = 16;
     constexpr u32 GLOW_SIZE = 512;
     const Vector speed = vector_at(small_effect::speed.at(piece, 0));
@@ -214,7 +215,7 @@ bool step_piece(CPU* c, u32 piece) {
         make_edge_glow_at(take_small_effect(), place, GLOW_SIZE);
         return false;
     }
-    const s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, piece);
+    const s32 ground = terrain::height_at(place.x, place.z);
     if (ground < place.y && !bounce(piece, ground)) return false;
     small_effect::age.set(piece, (u16)(small_effect::age(piece) + 1));
     return true;
@@ -278,7 +279,7 @@ u32 make_edge_glow(CPU* c) {                                                    
 u32 make_glow(CPU* c) { return make_glow_at(c->r[4], c->r[5], c->r[6], c->r[7]); }                         // ENG 80087474
 u32 step_glow(CPU* c) { return step_glow(c->r[4]); }                                                       // ENG 80087B0C
 u32 make_piece(CPU* c) { return make_piece_at(c->r[4], c->r[5], c->r[6]); }                                // ENG 800874C0
-u32 step_piece(CPU* c) { return step_piece(c, c->r[4]); }                                                  // ENG 80087B34
+u32 step_piece(CPU* c) { return step_piece(c->r[4]); }                                                     // ENG 80087B34
 u32 make_bolt(CPU* c) {                                                                                    // ENG 80087574
     return make_bolt_at(c->r[4], c->r[5], c->r[6], (u16)c->r[7], stacked_argument(c, 0), stacked_argument(c, 1) != 0);
 }

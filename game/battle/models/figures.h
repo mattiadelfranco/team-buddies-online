@@ -4,6 +4,7 @@
 // A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
 #pragma once
 #include "game/battle/maths/matrices.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include <string>
 
 namespace figures {
@@ -12,7 +13,7 @@ namespace figures {
 constexpr s16 NO_MODEL = -1;
 s16 add_model(u32 a_model);                             // -> its number from now on
 s16 read_models(CPU* c, s16 which_file);                // the model that is in a file of the disc, or all of them. -> the number of the last
-s16 add_copy(CPU* c, s16 number, u32 picture);          // of that model, with the picture (named_picture) on all its parts and called as it
+s16 add_copy(s16 number, thing_pictures::Number picture);   // of that model, with the picture on all its parts and called as it
                                                         // is; 0: with none, called as the first. -> the number of the copy
 std::string name_at(u32 address);                       // a name in the game's memory -> in capitals, as the models have theirs
 s16 find_model(const std::string& name);                // in capitals. NO_MODEL: none has that name
@@ -22,7 +23,7 @@ u32 model_numbered(s16 number);                         // 0: NO_MODEL, or none
 void make_row(u32 kind, u16 count);                     // so many of the kind, with no model for any of them yet
 void fill_row(u32 kind, s16 which, const std::string& name);   // that one is drawn as the model of that name
 u32 model_of(u32 kind, u32 which);                      // 0: none
-void change_colours_of(u32 kind, u16 which, s16 tables);   // its model has the colours so many colour tables further on
+void change_colours_of(u32 kind, u16 which, s16 rows);  // its model has the colours so many rows further on
 
 // ---- the figures and the rows of bones (lists_figures.cpp)
 u32 take_figure();                                      // what it had before is still there

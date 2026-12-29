@@ -95,6 +95,61 @@ static std::string settings_of_others(const std::string& path, const std::string
     return lines;
 }
 
+BattleOptions battle_options_kept(BattleOptions options) {
+    for (BattleOptions::Player& player : options.player) {
+        if (player.controls >= BattleOptions::CONTROL_TYPES) player.controls = 0;
+        player.vibration = player.vibration != 0;
+        player.autoswitch = player.autoswitch != 0;
+    }
+    for (uint8_t* level : {&options.music, &options.effects, &options.speech}) *level = std::min<uint8_t>(*level, 100);
+    return options;
+}
+
+// ---------------------------------------------------------------- the battles' options: a line for each, a value for each player
+static const char* const k_control_types[BattleOptions::CONTROL_TYPES] = {"a", "b", "c"};
+static const char* const k_off_on[2] = {"off", "on"};
+
+template <size_t COUNT>
+static void parse_players(const std::string& line, const char* const (&names)[COUNT], BattleOptions& options, uint8_t BattleOptions::Player::*what) {
+    std::istringstream values(line);
+    std::string value;
+    for (BattleOptions::Player& player : options.player) {
+        if (!std::getline(values, value, ',')) return;
+        for (size_t i = 0; i < COUNT; i++) if (trim(value) == names[i]) player.*what = (uint8_t)i;
+    }
+}
+
+template <size_t COUNT>
+static std::string players_line(const char* const (&names)[COUNT], const BattleOptions& options, uint8_t BattleOptions::Player::*what) {
+    std::string line;
+    for (const BattleOptions::Player& player : options.player) line += (line.empty() ? "" : ", ") + std::string(names[player.*what]);
+    return line;
+}
+
+static void parse_battle_options(const std::map<std::string, std::string>& values, BattleOptions& options) {
+    const auto line = [&](const char* name) { const auto its = values.find(name); return its == values.end() ? std::string() : its->second; };
+    const auto level = [&](const char* name, uint8_t& to) { if (values.count(name)) to = (uint8_t)std::clamp(atoi(line(name).c_str()), 0, 100); };
+    parse_players(line("battle_controls"), k_control_types, options, &BattleOptions::Player::controls);
+    parse_players(line("battle_vibration"), k_off_on, options, &BattleOptions::Player::vibration);
+    parse_players(line("battle_autoswitch"), k_off_on, options, &BattleOptions::Player::autoswitch);
+    level("battle_music", options.music);
+    level("battle_effects", options.effects);
+    level("battle_speech", options.speech);
+}
+
+static std::string battle_options_lines(const BattleOptions& options) {
+    std::ostringstream f;
+    f << "; battles, as their menu sets them. For players 1 to 6: the type of controls (a, b or c), vibration, and whether the\n";
+    f << "; camera goes behind a vehicle by itself; then the sound levels in percent, 0-100. Online the host's count for everybody\n";
+    f << "battle_controls = " << players_line(k_control_types, options, &BattleOptions::Player::controls) << "\n";
+    f << "battle_vibration = " << players_line(k_off_on, options, &BattleOptions::Player::vibration) << "\n";
+    f << "battle_autoswitch = " << players_line(k_off_on, options, &BattleOptions::Player::autoswitch) << "\n";
+    f << "battle_music = " << (int)options.music << "\n";
+    f << "battle_effects = " << (int)options.effects << "\n";
+    f << "battle_speech = " << (int)options.speech << "\n";
+    return f.str();
+}
+
 void settings_load(const std::string& path) {
     std::ifstream f(path);
     std::map<std::string, std::string> kv = read_values(f);
@@ -159,7 +214,7 @@ void settings_load(const std::string& path) {
     I("ai_disk_cache_mb", s.ai_disk_cache_mb);
     B("ai_disk_cache_clear", s.ai_disk_cache_clear);
     B("true_color", s.true_color);
-    if (kv.count("cpu_cycles_per_instruction")) s.cpu_cpi = atof(kv["cpu_cycles_per_instruction"].c_str());
+    if (kv.count("cpu_cycles_per_instruction")) s.story_cpi = atof(kv["cpu_cycles_per_instruction"].c_str());
     I("volume", s.volume);
     I("music_volume", s.music_volume);
     I("effects_volume", s.effects_volume);
@@ -170,9 +225,11 @@ void settings_load(const std::string& path) {
     // 3: the picture cache has no limit by default; an ini that holds the old default gets the new one once
     if (ini_version < 3 && s.ai_disk_cache_mb == 256) s.ai_disk_cache_mb = -1;
     // 4: the CPU is twice as fast by default (less slowdown); the 2 every older version wrote gets it once
-    if (ini_version < 4 && s.cpu_cpi == 2.0) s.cpu_cpi = 1.0;
+    if (ini_version < 4 && s.story_cpi == 2.0) s.story_cpi = 1.0;
     B("multitap", s.multitap);
     B("vibration", s.vibration);
+    s.battle_chosen = kv.count("battle_controls") != 0;
+    parse_battle_options(kv, s.battle);
     B("analog_stick", s.analog_stick);
     B("mouse_aim", s.mouse_aim);
     if (ini_version < 7) s.mouse_aim = false; // 7: off by default; only builds before a release had written it, as on
@@ -247,7 +304,7 @@ void settings_load(const std::string& path) {
     s.hud_scale = std::clamp(s.hud_scale, 50, 100);
     s.xbr_cache_mb = std::clamp(s.xbr_cache_mb, 0, 1024);
     s.ai_disk_cache_mb = std::clamp(s.ai_disk_cache_mb, -1, 1 << 20);   // -1: no limit
-    if (!(s.cpu_cpi >= 0.25 && s.cpu_cpi <= 8.0)) s.cpu_cpi = 1.0;
+    if (!(s.story_cpi >= 0.25 && s.story_cpi <= 8.0)) s.story_cpi = 1.0;
     if (s.online_port < 1 || s.online_port > 65535) s.online_port = 7845;
     // a host name or IP, optionally with :port (it ends up on a command line)
     if (s.match_server.size() > 255 ||
@@ -332,8 +389,8 @@ bool settings_save(const std::string& path) {
         f << "fmv_filter = " << (s.fmv_sharp ? "sharp" : "off") << "\n";
         f << "; render without the PS1's 15-bit dithering (always so in battles and with hd_graphics)\n";
         f << "true_color = " << b(s.true_color) << "\n";
-        f << "; emulated CPU speed: 1.0 = default (less slowdown), 2.0 = the original, lower = faster CPU\n";
-        f << "cpu_cycles_per_instruction = " << s.cpu_cpi << "\n";
+        f << "; emulated CPU speed, for Story Mode alone: 1.0 = default (less slowdown), 2.0 = the original, lower = faster CPU\n";
+        f << "cpu_cycles_per_instruction = " << s.story_cpi << "\n";
         f << "; volume in percent, 0-200: above 100 is louder than the original\n";
         f << "volume = " << s.volume << "\n";
         f << "; online: the music and the sound effects, in percent of volume, 0-100 (also in the battle's menu)\n";
@@ -345,6 +402,7 @@ bool settings_save(const std::string& path) {
         f << "multitap = " << b(s.multitap) << "\n";
         f << "; controller rumble\n";
         f << "vibration = " << b(s.vibration) << "\n";
+        if (s.battle_chosen) f << battle_options_lines(battle_options_kept(s.battle));
         f << "; the controller's left stick steers in any direction (off: like the d-pad, 8 directions)\n";
         f << "analog_stick = " << b(s.analog_stick) << "\n";
         f << "; battle, keyboard and mouse: the buddy looks where the mouse points; aim_assist = false: he does not look for a\n";

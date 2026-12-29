@@ -5,6 +5,8 @@
 // the answer in r2.
 #include "crates.h"
 #include "game/battle/ai/ai_routines.h"
+#include "game/battle/buddies/units.h"
+#include "game/battle/map/ground.h"
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/data/crate_numbers.h"
@@ -24,10 +26,6 @@ const u32 PILE_TOYS = ra(0x80117E94u);            // the toy of each kind of pil
 const u32 GAME_PILE_KINDS = 18;
 const u32 HIDDEN_TOYS = ra(0x8011A320u);          // the two toys a map hides, which no pile gives
 const u32 HIDDEN_TOY_COUNT = 2;
-
-// Routines of the game that are called from here.
-const u32 ENG_GROUND_HEIGHT = ra(0x800A91BCu);    // (a place): the ground's height there
-const u32 ENG_FIRST_AHEAD = ra(0x8005A480u);      // (who looks, how far ...): the first thing in front of it, 0 none
 
 // The game numbers a pad's squares along x, then z, then up. A mistake of the game's, kept: a computer's buddy may ask for a
 // number below 0. What the game works out then does not fit the byte it has for each of the three, and they run into each
@@ -183,11 +181,11 @@ void write_size(u32 crate, u32 size_at, bool half) {
 // Also when what is first stands over the crate, seen from above.
 bool is_first_ahead(CPU* c, u32 crate, u32 buddy) {
     const u32 HOW_FAR = 640;
-    const u32 HOW_WIDE = 900;
+    const s16 HOW_WIDE = 900;
     const u32 LOOK_FOR = 2;                          // the kinds of things that count
     const u32 OVER_IT = 1 | 4;                       // within the body along x, and along z (2 would be its height)
 
-    const u32 first = call_game(c, ENG_FIRST_AHEAD, {buddy, HOW_FAR, 0, HOW_WIDE, LOOK_FOR, 0, 0});
+    const u32 first = unit_best_target(c, {buddy, HOW_FAR, 0, HOW_WIDE, LOOK_FOR, 0, 0});
 
     bool meets_it = false;
     if (first == crate) {
@@ -211,14 +209,14 @@ u32 on_square(u32 pad, u32 number) {
     return pad::places(pad, square_number(square.x, square.y, square.z));
 }
 
-s16 top_of_pad(CPU* c, u32 pad, u32 at_place) {
+s16 top_of_pad(u32 pad, u32 at_place) {
     const u32 x = (u16)((position::x(at_place) - pad::x(pad)) / SQUARE);
     const u32 z = (u16)((position::z(at_place) - pad::z(pad)) / SQUARE);
     // the lowest crate is taken for granted: the count begins at one even where the ground is bare
     u32 crates_high = 1;
     while (crates_high < pad::SIDE && pad::places(pad, square_number(x, crates_high, z))) crates_high++;
-    const u32 ground = call_game(c, ENG_GROUND_HEIGHT, at_place);
-    return (s16)(ground - crates_high * SQUARE);
+    const s32 ground = terrain::height_at(position::x(at_place), position::z(at_place));
+    return (s16)(ground - (s32)crates_high * SQUARE);
 }
 
 bool blue_on_pad(u32 pad) {
@@ -251,13 +249,13 @@ u32 toy_place(u32 kind, u32 number) {
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
 // GAME 800E4C50 (an order's number, where to write the width, the height and the depth): it answers in three places
-u32 crate_order_box(CPU* c) {
-    const Box box = box_of_order(c->r[4] & 0xFFFF);
-    mem_write16(c->r[5], (u16)box.wide);
-    mem_write16(c->r[6], (u16)box.high);
-    mem_write16(c->r[7], (u16)box.deep);
+static u32 write_box(Box box, u32 wide_at, u32 high_at, u32 deep_at) {
+    mem_write16(wide_at, (u16)box.wide);
+    mem_write16(high_at, (u16)box.high);
+    mem_write16(deep_at, (u16)box.deep);
     return sides_of(box);
 }
+u32 crate_order_box(CPU* c) { return write_box(box_of_order(c->r[4] & 0xFFFF), c->r[5], c->r[6], c->r[7]); }
 u32 crate_zone_nearest(CPU* c) { return nearest_zone(c->r[4], c->r[5]); }      // GAME 800E4DC8
 u32 crate_count_loose(CPU*) { return count_loose(); }                          // GAME 800E4F14
 void crate_pad_leave(CPU* c) { pad_leave(c->r[4]); }                           // GAME 800E5D60
@@ -267,7 +265,7 @@ u32 crate_pad_of(CPU* c) { return pad_of(c->r[4]); }                           /
 u32 crate_first_ahead(CPU* c) { return is_first_ahead(c, c->r[4], c->r[5]); }  // GAME 800E91EC
 void crate_square_middle(CPU* c) { square_middle(c->r[4], c->r[5], c->r[6]); } // GAME 800E939C
 u32 crate_on_square(CPU* c) { return on_square(c->r[4], c->r[5]); }            // GAME 800E942C
-u32 crate_top(CPU* c) { return (u32)(s32)top_of_pad(c, c->r[4], c->r[5]); }    // GAME 800E9AC8
+u32 crate_top(CPU* c) { return (u32)(s32)top_of_pad(c->r[4], c->r[5]); }       // GAME 800E9AC8
 u32 crate_blue_on_pad(CPU* c) { return blue_on_pad(c->r[4]); }                 // GAME 800E9C14
 u32 crate_squares_taken(CPU* c) { return squares_taken(c->r[4]); }             // GAME 800E9CA0
 u32 crate_zone_open(CPU* c) { return zone_open(c->r[4]); }                     // GAME 800EA254

@@ -4,32 +4,28 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <vector>
 
 namespace scene {
 namespace {
 
-using effect_shapes::Rgb, effect_shapes::Shapes, effect_shapes::V3, effect_shapes::Watcher;
+using effect_shapes::Rgb, effect_shapes::Shapes, effect_shapes::SoftCorner, effect_shapes::SoftNet, effect_shapes::V3, effect_shapes::Watcher;
 
-// A disc whose every corner lies on the ground. `spot`: where the corner is that far from the middle, 1 at the edge, on one of
-// its rays. darkest: of all a shadow can be
+// A disc that lies on the ground, however that bends under it. `spot`: where a place of it is that far from the middle, 1 at the
+// edge, on one of its rays. darkest: of all a shadow can be
 void add_disc(Shapes& shapes, float darkest, const std::function<V3(float far_, float angle)>& spot) {
     constexpr Rgb TAKEN_AWAY = {52, 58, 40};       // of what is there, where it is darkest
-    constexpr float ABOVE = 3;                     // it lies that high over the ground
     constexpr int SIDES = 24;
     constexpr struct { float far_, dark; } RINGS[] = {{0, 1}, {.16f, 1}, {.62f, .655f}, {1, 0}};
-    const auto corner = [&](size_t ring, int side) {
-        const V3 at = spot(RINGS[ring].far_, (float)(side % SIDES) * effect_shapes::TAU / SIDES);
-        return V3{at.x, effect_shapes::ground_under(at.x, at.z) + ABOVE, at.z};
-    };
-    const auto colour = [&](size_t ring) { const float dark = darkest * RINGS[ring].dark; return Rgb{TAKEN_AWAY.r * dark, TAKEN_AWAY.g * dark, TAKEN_AWAY.b * dark}; };
-    shapes.begin(Blend::TAKEN_AWAY);
-    for (size_t ring = 0; ring + 1 < std::size(RINGS); ring++) {
-        for (int side = 0; side < SIDES; side++) {
-            const V3 in = corner(ring, side), in_next = corner(ring, side + 1), out = corner(ring + 1, side), out_next = corner(ring + 1, side + 1);
-            shapes.add(in, colour(ring), out, colour(ring + 1), out_next, colour(ring + 1));
-            if (ring) shapes.add(in, colour(ring), out_next, colour(ring + 1), in_next, colour(ring));
-        }
+    SoftNet net(std::size(RINGS), SIDES + 1);
+    for (size_t ring = 0; ring < std::size(RINGS); ring++) for (int side = 0; side <= SIDES; side++) {
+        const float angle = (float)(side % SIDES) * effect_shapes::TAU / SIDES, dark = darkest * RINGS[ring].dark;
+        net.at(ring, (size_t)side) = {spot(RINGS[ring].far_, angle), {{TAKEN_AWAY.r * dark, TAKEN_AWAY.g * dark, TAKEN_AWAY.b * dark}, dark}};
     }
+    const std::vector<SoftCorner> corners = effect_shapes::laid_on_ground(net.triangles());
+    shapes.begin(Blend::TAKEN_AWAY);
+    for (size_t i = 0; i + 2 < corners.size(); i += 3)
+        shapes.add(corners[i].at, corners[i].look.colour, corners[i + 1].at, corners[i + 1].look.colour, corners[i + 2].at, corners[i + 2].look.colour);
 }
 
 constexpr float DARKEST = 40, FAINT = 12;          // what the game takes from the ground under a shadow (ENG 8008EDC0), of 255

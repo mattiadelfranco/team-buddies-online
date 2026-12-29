@@ -280,7 +280,7 @@ static void loading_tick() {
              s_freq ? plat_ticks() * 1000 / s_freq : 0LL);
 }
 
-// the sound of this frame, as the game made it (spu.cpp)
+// the sound of this frame, as the battle gives it (battle_sound.cpp)
 void platform_loading_sound(const s16* stereo, int frames) {
     for (int i = 0; i < frames * 2 && !s_load_sound; i++) s_load_sound = stereo[i] > LOAD_SILENT || stereo[i] < -LOAD_SILENT;
 }

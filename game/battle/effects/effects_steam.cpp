@@ -1,6 +1,7 @@
 // effects_steam.cpp - the rewrite, family OURS_EFFECTS: the lines of a level that steam rises from (steam_source), as the
 // level's file has them: in each step two puffs from somewhere on the line, and a hiss in its middle.
 #include "game/battle/camera/view_routines.h"
+#include "game/battle/map/ground.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "effects.h"
 
@@ -59,7 +60,7 @@ void stop_hissing(u32 source) { sounds::stop(steam_source::sound(source)); }
 void read_source(CPU* c, u32 source, u32 line) {
     steam_source::one_end.set(source, 0, (s16)steam_in_file::one_x(line));
     steam_source::one_end.set(source, 2, (s16)steam_in_file::one_z(line));
-    const s16 ground = (s16)call_game(c, ROUTINE_GROUND_HEIGHT, steam_source::one_end.at(source, 0));
+    const s16 ground = (s16)terrain::height_at(steam_source::one_end(source, 0), steam_source::one_end(source, 2));
     steam_source::one_end.set(source, 1, ground);
     steam_source::other_end.set(source, 0, (s16)steam_in_file::other_x(line));
     steam_source::other_end.set(source, 1, ground);

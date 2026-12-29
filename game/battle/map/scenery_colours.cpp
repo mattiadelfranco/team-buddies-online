@@ -5,7 +5,7 @@
 // burst into the colours of whatever was drawn there, other ones on each player's machine. Such a part has one plain colour, and
 // that is taken here.
 #include "scenery.h"
-#include "team_palettes.h"
+#include "game/battle/pictures/team_colour_rows.h"
 
 namespace {
 
@@ -26,9 +26,9 @@ thing_pictures::Row scenery_ours::splinter_colours(u32 thing) {
     thing_pictures::Row colours = {};
     for (u32 i = 0; i < count; i++) {
         const u32 part = parts + i * mesh_part::SIZE;
-        if (const u32 palette = mesh_part::picture_palette(part)) {
+        if (const u32 colours_of_it = mesh_part::picture_colours(part)) {
             const u32 its_teams = scenery::flags(thing) & scenery::BASE ? (u32)scenery::own_colour(thing) : 0;
-            return thing_pictures::row(team_palettes::in_colour(palette, its_teams));
+            return thing_pictures::row(team_colour_rows::in_colour(mesh_part::picture(part), colours_of_it, its_teams));
         }
         if (const u32 colour = mesh_part::plain_colour(part) & 0xFFFFFF) {
             colours.fill(as_in_palette(colour));

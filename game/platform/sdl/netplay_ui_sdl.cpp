@@ -109,7 +109,7 @@ void netplay_dialog() {
     if (netplay_needs_leave()) {
         if (choose("Team Buddies online",
                    netplay_active() ? "You are playing online. Leave the session? The game restarts offline."
-                                    : "The online session is over. Restart the game offline, with your own settings and memory cards?",
+                                    : "The online session is over. Restart the game offline, with your own settings?",
                    {"Leave", "Keep playing"}) == 0)
             netplay_leave();
         return;

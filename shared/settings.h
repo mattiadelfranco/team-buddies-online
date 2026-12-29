@@ -1,6 +1,7 @@
 // settings.h - teambuddies.ini, shared by the game and the launcher (no other runtime dependencies).
 #pragma once
 #include "keys.h"
+#include <cstdint>
 #include <string>
 
 enum DisplayMode { DISPLAY_WINDOW = 0, DISPLAY_BORDERLESS, DISPLAY_FULLSCREEN };
@@ -28,10 +29,25 @@ struct Bindings {
     Bindings() { bind_defaults(key, pad); }
 };
 
+// How battles are played, as the battle's menu sets it. Online the host's are everybody's, and go to them as they are here:
+// bytes alone, the same in every build
+struct BattleOptions {
+    static constexpr int PLAYERS = 6, CONTROL_TYPES = 3;
+    struct Player {
+        uint8_t controls = 0;       // CONTROLS: 0 type A, 1 B, 2 C
+        uint8_t vibration = 1;      // the pads shake; with Settings::vibration, which is this PC's
+        uint8_t autoswitch = 1;     // in a vehicle the camera follows from behind
+    } player[PLAYERS];
+    uint8_t music = 50, effects = 100, speech = 100;   // percent
+};
+// the same with what is out of range brought back into it: they come from a file or from another PC
+BattleOptions battle_options_kept(BattleOptions options);
+
 struct Settings {
     std::string disc;          // path to the .cue (or .bin)
     // Story Mode's game (branch stable-0.19) reads the same file. How it draws, which only the launcher sets here
     int story_renderer = 1;    // renderer: 0 = software, 1 = hardware
+    double story_cpi = 1.0;    // cpu_cycles_per_instruction: lower = faster CPU, 2.0 = the original
     bool story_hd = false;     // hd_graphics: the new look (BETA), with the hardware renderer only
     int scale = SCALE_SCREEN;  // internal resolution multiplier for the hardware renderer (1-8), or SCALE_SCREEN:
                                // the smallest that fills the picture on screen (sharp HUD at any window size)
@@ -60,13 +76,15 @@ struct Settings {
                                       // -1 = no limit, 0 = off
     bool ai_disk_cache_clear = false; // true: aicache/ emptied once at start (then saved as false)
     bool true_color = true;    // skip 15-bit dithering in the hardware renderer
-    double cpu_cpi = 1.0;      // emulated CPU cycles per instruction (lower = faster CPU; 2.0 = the original)
     int volume = 100;          // percent, up to 200: above 100 is louder than the original (peaks softened)
-    int music_volume = 100;    // online, percent, 0-100: the music (the disc's streamed sound) under volume (battle menu)
-    int effects_volume = 100;  // online, percent, 0-100: the sound effects (the sound chip's voices) under volume
-    bool smooth_sound = true;  // cubic instead of linear sample interpolation, for the speakers only (spu.cpp)
+    int music_volume = 100;    // online, percent, 0-100: the music under volume (battle menu)
+    int effects_volume = 100;  // online, percent, 0-100: the sound effects under volume
+    bool smooth_sound = true;  // cubic instead of linear sample interpolation, for the speakers only (battle_voices.cpp)
     bool multitap = false;     // emulate a multitap in port 1 (4 players)
     bool vibration = true;     // controller rumble
+    BattleOptions battle;
+    bool battle_chosen = false; // `battle` is this player's: false until the game has looked for the story's save, whose options
+                               // it takes over once (game/app/story_options.h); not in the ini until then
     bool analog_stick = true;  // the pad is a DualShock in analog mode: the left stick steers in any direction
     bool mouse_aim = false;    // battle: player 1's buddy looks where the mouse points (battle_mouse.cpp); once it is moved
     bool aim_assist = true;    // the buddy finds a target by himself, as in the original; false: he fires where he looks

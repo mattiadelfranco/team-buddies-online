@@ -477,19 +477,6 @@ void mark_over_head_to_step(RoutineCase& test) {
     set(test, over_head_mark::rises, A_MARK, test.random(2));
 }
 
-void rising_to_step(RoutineCase& test) {
-    whole_mark(test);
-    test.argument(0, A_MARK);
-    set(test, rising_mark::whom, A_MARK, followed(test));
-    set(test, rising_mark::way, A_MARK, A_WAY);
-    set(test, puff_course::rise, A_WAY, test.random(40));
-    set(test, puff_course::last_size, A_WAY, test.random(600));
-    set(test, puff_course::size_step, A_WAY, test.random(40));
-    set(test, puff_course::colour_loss, A_WAY, test.random(0x40404));
-    set(test, seen_effect::size, A_MARK, test.random(600));
-    set(test, seen_effect::colour, A_MARK, test.random(0x808080));
-}
-
 void glow_to_begin(RoutineCase& test) {
     whole_mark(test);
     const u32 whom = test.chance(80) ? followed(test) : 0, first = test.random(60);
@@ -553,14 +540,13 @@ const RoutineTests tests(OURS_SCENERY, {
     {"begin_over_head", ra(0x8008C87Cu), ANSWERS, mark_over_head_to_begin},
     {"end_over_head", ra(0x8008C7B4u), NO_ANSWER, mark_over_head},
     {"step_over_head", ra(0x8008CAC0u), ANSWERS, mark_over_head_to_step},
-    {"step_rising_mark", ra(0x8008E2B0u), ANSWERS, rising_to_step},
     {"make_glow", ra(0x8008E3D8u), ANSWERS, glow_to_begin},
     {"step_glow", ra(0x8008E604u), ANSWERS, glow_to_step},
     {"make", ra(0x8008F8A8u), ANSWERS, new_record},
     {"end", ra(0x8008F954u), NO_ANSWER, one_thing},
     {"tell_sort", ra(0x8008F9A8u), ANSWERS, one_thing},
     {"leave", ra(0x8008F9DCu), NO_ANSWER, one_thing},
-    {"tell_points", ra(0x80091DDCu), ANSWERS, one_thing},
+    {"tell_warmth_kept", ra(0x80091DDCu), ANSWERS, one_thing},
     {"forget", ra(0x80091DF0u), NO_ANSWER, thing_and_gone},
     {"is_ordered_about", ra(0x80092030u), NO_ANSWER, thing_and_order},
     {"begin_level", ra(0x800907FCu), NO_ANSWER, no_argument},

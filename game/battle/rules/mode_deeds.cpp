@@ -194,13 +194,6 @@ void switch_crate_zones(u32 some_rule) {
 }
 
 // ---------------------------------------------------------------- what comes and what goes
-void forget_thing(u32 some_rule, u32 gone) {
-    for (u32 i = 0; i < rule::object_count(some_rule); i++)
-        if (rule::objects(some_rule, i) == gone) rule::objects.set(some_rule, i, 0);
-    for (u32 i = 0; i < rule::vehicle_count(some_rule); i++)
-        if (rule::vehicles(some_rule, i) == gone) rule::vehicles.set(some_rule, i, 0);
-}
-
 void send_units(CPU* c, u32 some_rule) {
     for (u32 i = 0; i < rule::unit_count(some_rule); i++)
         send_anywhere(c, rule::unit_types(some_rule, i), rule::unit_counts(some_rule, i));
@@ -308,7 +301,7 @@ u32 count_not_of(u32 mode, s32 not_of) {
 // ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
 u32 mode_nearest_crate_zone(CPU* c) { return rules::nearest_crate_zone(c->r[4], c->r[5], c->r[6]); }                    // GAME 800EE510
 void mode_switch_crate_zones(CPU* c) { rules::switch_crate_zones(c->r[4]); }                  // GAME 800EEA04
-void mode_rule_forget(CPU* c) { rules::forget_thing(c->r[4], c->r[5]); }                      // GAME 800EE648
+void mode_rule_forget(CPU* c) { rules::RULE.forget(c, c->r[4], c->r[5]); }                   // GAME 800EE648
 void mode_send_units(CPU* c) { rules::send_units(c, c->r[4]); }                               // GAME 800EEB08
 void mode_bring_vehicles(CPU* c) { rules::bring_vehicles(c, c->r[4]); }                       // GAME 800EEEC0
 u32 mode_take_unit_away(CPU* c) { rules::take_unit_away(c, c->r[5]); return 1; }              // GAME 800EF110 (a rule, a unit) -> 1: it is gone

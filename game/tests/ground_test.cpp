@@ -135,20 +135,6 @@ void moving_squares(RoutineCase& test) {
     }
 }
 
-void pad_and_colour(RoutineCase& test) {
-    const u32 count = mem_read32(MOVING_COUNT);
-    const u32 the_pad = room_for_place(test);
-    if (test.skipped() || !count) return test.skip();
-    // where a moving square is, or next to it
-    const u32 number = moving_square::square(mem_read32(MOVING_SQUARES) + test.random(count) * moving_square::SIZE);
-    const s32 column = (s32)(number % MAP_W) - (s32)test.random(3), row = (s32)(number / MAP_W) - (s32)test.random(3);
-    const u32 record = the_pad - thing::POSITION;
-    test.set16(pad::x.at(record), (u32)(column * SQUARE - (s32)MAP_HX));
-    test.set16(pad::z.at(record), (u32)(row * SQUARE - (s32)MAP_HZ));
-    test.argument(0, record);
-    test.argument(1, test.random(8));
-}
-
 void colour_and_place(RoutineCase& test) {
     const u32 at = room_for_place(test);
     if (test.skipped()) return;
@@ -251,7 +237,6 @@ const RoutineTests tests(OURS_GROUND, {
     {"keep_square", ra(0x800A79F4u), NO_ANSWER, place_and_whether},
     {"make_crater", ra(0x800AC1F0u), NO_ANSWER, explosion},
     {"step_moving_squares", ra(0x800A921Cu), NO_ANSWER, moving_squares},
-    {"colour_pad", ra(0x800A7AB0u), NO_ANSWER, pad_and_colour},
     {"drop_gravestone", ra(0x800A7BA4u), NO_ANSWER, colour_and_place},
     {"measure_blocks", ra(0x800A7FBCu), NO_ANSWER, blocks},
     {"fold_squares", ra(0x800A96A0u), NO_ANSWER, some_hills},

@@ -19,7 +19,6 @@ REC_API u32 step_seat_mark(CPU* c);
 REC_API u32 begin_over_head(CPU* c);
 REC_API void end_over_head(CPU* c);
 REC_API u32 step_over_head(CPU* c);
-REC_API u32 step_rising_mark(CPU* c);
 REC_API u32 make_glow(CPU* c);
 REC_API u32 step_glow(CPU* c);
 REC_API void step_nothing(CPU* c);

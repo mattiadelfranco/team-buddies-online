@@ -4,11 +4,13 @@
 #include "game/console/psx.h"
 #include "game/data/buddy_numbers.h"
 #include "game/data/crate_numbers.h"
+#include "game/data/effect_numbers.h"
 #include "game/data/map_numbers.h"
 #include "game/data/match_numbers.h"
 #include "game/data/mind_numbers.h"
 #include "game/data/model_numbers.h"
 #include "game/data/sound_numbers.h"
+#include "game/data/team_numbers.h"
 #include "game/data/vehicle_numbers.h"
 #include "game/data/weapon_numbers.h"
 #include "game/recompiled/region.h"
@@ -77,5 +79,25 @@ void numbers_test() {
     const MapNumbers& map = map_numbers();
     compare("sides_of_parted_body", map.sides_of_parted_body, ra(0x80053E24u));
     compare("middle_of_hidden_crate", map.middle_of_hidden_crate, ra(0x80053E2Cu));
+    compare("sun_towards", map.sun_towards, ra(0x800B57D8u));
+    compare("sun_colour", map.sun_colour, ra(0x800B57D0u));
+    compare("shade", map.shade, ra(0x800B57E0u));
+    compare("orders_of_four", team_numbers().orders_of_four, ra(0x800B580Cu));
+    compare("orders_of_two", team_numbers().orders_of_two, ra(0x800B586Cu));
+    for (u32 i = 0; i < EffectNumbers::PUFFS; i++) {
+        const PuffCourse& puff = effect_numbers().puffs[i];
+        const u32 row = ra(0x800BC90Cu) + 24 * i;
+        compare("puffs, size", (u16)puff.size, row);
+        compare("puffs, colour", puff.colour, row + 4);
+        compare("puffs, rise", (u16)puff.rise, row + 8);
+        const s32 grows[] = {puff.last_size, puff.size_step};
+        compare("puffs, growth", grows, row + 12);
+        compare("puffs, colour_loss", puff.colour_loss, row + 20);
+    }
+    for (u32 i = 0; i < EffectNumbers::FLASHES; i++) {
+        const FlashCourse& flash = effect_numbers().flashes[i];
+        const u32 numbers[] = {flash.brightens, flash.lasts, flash.gain, flash.loss};
+        compare("flashes", numbers, ra(0x800BC8CCu) + 16 * i);
+    }
     plog("numbers test: the files and the programs agree\n");
 }

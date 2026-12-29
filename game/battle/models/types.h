@@ -43,7 +43,6 @@ void list_shots(u32 file);
 
 // ---- once the models and the moves are read
 void finish_vehicles();                            // what each vehicle's model says of it (types_models.cpp)
-void find_propellers(CPU* c);                      // and the pictures of the propellers that turn
 void set_weapon_moves();                           // the moves of a Buddy with each weapon in hand (types_poses.cpp),
 void set_weapon_colours();                         // and the colours of its model
 

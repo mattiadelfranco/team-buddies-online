@@ -29,7 +29,7 @@
 </p>
 
 > [!IMPORTANT]
-> **You bring the disc.** Nothing from the game is included: you need an image (`.cue` and `.bin`) of your own copy of the
+> **You bring the disc.** The game's code, pictures, models and sounds are not included: you need an image (`.cue` and `.bin`) of your own copy of the
 > European disc **SCES-02986**, the one in English, Spanish and Italian. No other disc works.
 
 ## See it move

@@ -72,6 +72,17 @@ const std::vector<Subject> SUBJECTS = {
     {"map", {
         {"sides_of_parted_body", 0x80053E24, U16, 3},
         {"middle_of_hidden_crate", 0x80053E2C, S16, 3},
+        {"sun_towards", 0x800B57D8, S16, 3},
+        {"sun_colour", 0x800B57D0, S16, 3},
+        {"shade", 0x800B57E0, S16, 3},
+    }},
+    {"teams", {
+        {"orders_of_four", 0x800B580C, U8, 96},
+        {"orders_of_two", 0x800B586C, U8, 8},
+    }},
+    {"effects", {
+        {"puffs", 0x800BC90C, U32, 60},
+        {"flashes", 0x800BC8CC, U32, 12},
     }},
 };
 

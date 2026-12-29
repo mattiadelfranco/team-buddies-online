@@ -16,6 +16,10 @@ def flat(look):
 HULL = paint(170, 174, 38, paint=1)       # the vehicles' olive
 PANEL = paint(86, 98, 46, paint=3)        # their second colour
 STEALTH = paint(70, 70, 65, paint=1)       # the hull of the stealth tanks
+NIGHT = paint(40, 40, 62, paint=1)         # the hull of the second stealth bomber,
+METAL = paint(74, 98, 116, paint=3)       # its bands and the light on it,
+DIM_METAL = paint(54, 66, 90, paint=1)
+BRIGHT_METAL = paint(136, 180, 188)        # and where that is brightest
 YELLOW = paint(232, 176, 30)
 BLUE = paint(66, 128, 214)
 DARK_BLUE = paint(24, 48, 86)
@@ -39,6 +43,10 @@ BOSS_METAL = paint(112, 112, 124)
 ORANGE = paint(226, 158, 22)
 GREEN = paint(22, 142, 42)
 SOFT_BLACK = paint(40, 40, 46, 0.7)   # a black thing, where DARK is a hole in one
+SHOT_PAINT = paint(84, 22, 132)._replace(team=True)   # missiles and bombs: the colour of who fires them (scene_shots.cpp)
+SHOT_METAL = paint(196, 198, 204, 0.5)
+GREY_FIN = paint(112, 114, 122)
+BLAZE = paint(236, 150, 24, 0.9)          # around the fire at a missile's back
 LEAD = paint(152, 152, 154)           # bare metal on what flies
 
 # ---- animals

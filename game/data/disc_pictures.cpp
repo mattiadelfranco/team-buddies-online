@@ -7,25 +7,27 @@ namespace {
 
 constexpr u32 MARK = 0x10;                           // the first word of every .TIM
 constexpr u32 KIND = 7, SIXTEEN_COLOURS = 0, MANY_COLOURS = 1, HAS_COLOURS = 8;     // in the second one
-constexpr size_t HEADER_BYTES = 8, BLOCK_HEADER_BYTES = 12, WIDTH_AT = 8, HEIGHT_AT = 10;
+constexpr size_t HEADER_BYTES = 8, BLOCK_HEADER_BYTES = 12, LEFT_AT = 4, TOP_AT = 6, WIDTH_AT = 8, HEIGHT_AT = 10;
 
 u32 half(const u8* at) { return at[0] | (u32)at[1] << 8; }
 u32 word(const u8* at) { return half(at) | half(at + 2) << 16; }
 
-// A rectangle of the video memory, whose width is counted in its places of two bytes
+// A rectangle of the video memory. What goes along it is counted in its places of two bytes
 struct Block {
-    u32 width = 0, height = 0;
+    u32 left = 0, top = 0, width = 0, height = 0;
     const u8* content = nullptr;
     size_t bytes = 0;                                // with its own header
 
-    // false: it does not end inside the `left` bytes of the file
-    bool read(const u8* at, size_t left) {
-        if (left < BLOCK_HEADER_BYTES) return false;
+    // false: it does not end inside the `rest` of the file, so many bytes
+    bool read(const u8* at, size_t rest) {
+        if (rest < BLOCK_HEADER_BYTES) return false;
         bytes = word(at);
+        left = half(at + LEFT_AT);
+        top = half(at + TOP_AT);
         width = half(at + WIDTH_AT);
         height = half(at + HEIGHT_AT);
         content = at + BLOCK_HEADER_BYTES;
-        return bytes <= left && bytes >= BLOCK_HEADER_BYTES && (u64)width * height * 2 <= bytes - BLOCK_HEADER_BYTES;
+        return bytes <= rest && bytes >= BLOCK_HEADER_BYTES && (u64)width * height * 2 <= bytes - BLOCK_HEADER_BYTES;
     }
 };
 
@@ -63,7 +65,9 @@ bool read(const u8* file, size_t bytes, Picture& out) {
     }
     if (!dots.read(file + at, bytes - at)) return false;
 
-    out.width = dots.width * (kind == SIXTEEN_COLOURS ? 4 : 2);
+    const u32 dots_in_place = kind == SIXTEEN_COLOURS ? 4 : 2;
+    out.place = {dots.left * dots_in_place, dots.top};
+    out.width = dots.width * dots_in_place;
     out.height = dots.height;
     if (kind == SIXTEEN_COLOURS) out.dots = dots_of_sixteen_colours(dots);
     else out.dots.assign(dots.content, dots.content + (size_t)dots.width * dots.height * 2);

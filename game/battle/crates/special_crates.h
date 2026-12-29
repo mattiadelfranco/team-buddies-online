@@ -1,7 +1,7 @@
 // special_crates.h - the crates that are out of the ordinary: the ball of a Bomb Ball battle, and those a mission's script brings
 // (special_crates.cpp). Each is a crate with a fuse. The fields of the records are in game_records.h: special_crate, crate.
 //
-// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+// A function keeps a CPU* only for as long as one that it calls takes it.
 #pragma once
 #include "game/battle/memory/game_records.h"
 
@@ -22,6 +22,6 @@ void end(CPU* c, u32 ball, bool place_too);             // place_too: its place 
 void put(CPU* c, u32 at, u32 burns_for);                // a level's script puts one at that place, with a fuse of so many steps
 void set_holder(CPU* c, u32 ball, u32 holder);          // who carries it, 0 no one
 bool step(CPU* c, u32 ball);                            // false: it has burst
-void tell_minds(CPU* c, u32 ball);                      // the mind of every unit takes notice of it
+void tell_minds(u32 ball);                              // the mind of every unit takes notice of it
 
 } // namespace special_crates

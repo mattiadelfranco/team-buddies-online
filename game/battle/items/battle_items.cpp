@@ -33,7 +33,7 @@ u32 take_item() {
 }
 
 void begin_item(CPU* c, u32 one) {
-    lists::begin_thing(c, one, true);
+    lists::begin_thing(one, true);
     thing::routines.set(one, ITEM.mark);
     item::flags.set(one, 0);
     thing::body_flags.set(one, thing::body_flags(one) | thing::IN_BATTLE);
@@ -100,20 +100,20 @@ bool weapon_step(CPU* c, u32 one) {
 }
 
 // The power-ups with a picture of their own float over the ground: they are drawn towards that height
-void float_up_and_down(CPU* c, u32 one) {
+void float_up_and_down(u32 one) {
     constexpr s32 OVER_GROUND = 64, SPEED_SHIFT = 3;
-    const s32 height = ground_height(c, one + item::POSITION);
+    const s32 height = terrain::ground_under(one);
     item::speed_y.set(one, (s16)(item::speed_y(one) + height - (item::y(one) + OVER_GROUND)));
     item::y.set(one, (s16)(item::y(one) + (item::speed_y(one) >> SPEED_SHIFT)));
 }
 
-bool powerup_step(CPU* c, u32 one) {
+bool powerup_step(u32 one) {
     if (item::state(one) & item::LANDED) item::push.set(one, 0);
     if (item::steps_left(one) != item::FOR_EVER) one_step_less(one);
     const bool is_over = blinks_out(one);
     const u32 row = toy::row(item::type(one));
     const bool floats = row != toy::HEART && row != toy::AMMUNITION && row != toy::BELL;
-    if (floats && !(item::state(one) & item::IN_AIR)) float_up_and_down(c, one);
+    if (floats && !(item::state(one) & item::IN_AIR)) float_up_and_down(one);
     return is_over;
 }
 
@@ -122,7 +122,7 @@ bool step(CPU* c, u32 one) {
     bool is_over = false;
     const u32 kind = toy::kind(item::type(one));
     if (kind == toy::WEAPON) is_over = weapon_step(c, one);
-    if (kind == toy::POWERUP) is_over = powerup_step(c, one);
+    if (kind == toy::POWERUP) is_over = powerup_step(one);
     bodies::step_body(c, one);
     return is_over;
 }
@@ -208,7 +208,7 @@ void lay_down_the_levels(CPU* c) {
         position::first_half.set(place, position::first_half(record));
         position::second_half.set(place, position::second_half(record));
         const u32 pile = crates::pile_of_black((u32)(s32)lying_toy::which(record));
-        position::y.set(place, (s16)ground_height(c, place));
+        position::y.set(place, (s16)terrain::height_at(position::x(place), position::z(place)));
         lay_down(c, mem_read32(battle_toy(TOYS_OF_PILES + 4 * hidden_toy_place(record, pile))), place);
     }
 }
@@ -221,7 +221,7 @@ u32 put(CPU* c, u32 a_toy, u32 who, u32 place) {
 void end(CPU* c, u32 one, bool place_too) {
     thing::routines.set(one, ITEM.mark);
     lists::take_out_of_battle(c, one);
-    lists::end_thing(c, one);
+    lists::end_thing(one);
     if (place_too) lists::give_back(LIST, (u32)(s32)item::list_place(one));
 }
 
