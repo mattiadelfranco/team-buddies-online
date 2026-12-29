@@ -162,7 +162,7 @@ void set_propeller(u32 type, u32 number) {
 // ---------------------------------------------------------------- weapons and shots
 const u32 LONG_SOUNDS[] = {8, 9, 10, 14, 19, 37, 42, 45, 46, 60, 66, 69, 77, 82, 87};
 const u32 BETTER_WEAPONS[] = {38, 50, 51, 52, 53, 54, 55, 57, 59, 60, 61, 63, 65, 66, 68, 69, 70, 72, 73, 74, 76, 77, 78, 79, 80};
-const u32 SHOTS_WITH_UNKNOWN_200[] = {4, 8, 9, 13, 24, 25, 28, 29, 31, 34, 38, 43, 45, 46, 69, 71};
+const u32 SHOTS_WITH_SMOKE[] = {4, 8, 9, 13, 24, 25, 28, 29, 31, 34, 38, 43, 45, 46, 69, 71};
 
 constexpr u32 PUSH_UNIT = 64;                      // recoil and push are in 64ths of what they are in a type
 
@@ -257,8 +257,8 @@ void fill_shot(u32 number, u32 disc_row, u32 disc_kind) {
     t::half_60.set(type, (u16)r::half_60(row));
     t::palettes_on.set(type, (s32)r::word_76(row));
     const bool ends_on_touch = kind != t::FUSED && kind != t::FUSED_TOO;
-    const u32 by_number = is_in(SHOTS_WITH_UNKNOWN_200, number) ? t::UNKNOWN_200 : 0;
-    t::flags.set(type, r::flags(row) | (ends_on_touch ? t::ENDS_ON_TOUCH : 0) | by_number);
+    const u32 smoke = is_in(SHOTS_WITH_SMOKE, weapon_set_shot_known_as(number, ShotAspect::TRAIL)) ? t::LEAVES_SMOKE : 0;
+    t::flags.set(type, r::flags(row) | (ends_on_touch ? t::ENDS_ON_TOUCH : 0) | smoke);
     t::voice.set(type, (u16)sounds::voice_of_shot(type));
 }
 

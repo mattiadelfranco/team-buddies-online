@@ -10,5 +10,3 @@ enum MenuSong : u8 { SONG_NONE, SONG_MENU, SONG_WORLDS };
 // (SONG_NONE another sound); given false when the drive had nothing to play (l, r 0): of is then the song whose track
 // it is still on. A song whose file is missing leaves the disc's.
 void menu_music_frame(MenuSong of, bool given, s32& l, s32& r);
-
-void menu_music_silence();   // none of them is heard any more, and none fades away: a battle begins

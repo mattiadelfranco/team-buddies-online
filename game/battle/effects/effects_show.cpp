@@ -228,8 +228,7 @@ void show_hit(CPU* c) {
 // in: the shot
 void show_launch(CPU* c) {
     const u32 the_shot = c->r[4], at = shot::place.at(the_shot, 0);
-    // a set of weapons can give it the look of another shot
-    switch (weapon_set_launch_effect_of(shot_type::number(shot::type(the_shot)) & 0xFFFF)) {
+    switch (shots::known_as(shot::type(the_shot), ShotAspect::LAUNCH_EFFECT)) {
     case 0: case 1: case 14: case 15: case 16: case 17: case 56:
         show_at(c, SMALL_FLASH_SEEN, at, 0);
         break;
@@ -245,7 +244,7 @@ void show_launch(CPU* c) {
 void show_end(CPU* c) {
     const u32 the_shot = c->r[4], type = shot::type(the_shot), usual = shot_type::reach(type);
     const u32 size = shot::state(the_shot) & shot::UPGRADED ? shots::upgraded_reach(usual) : usual;
-    switch (shot_type::number(type) & 0xFFFF) {
+    switch (shots::known_as(type, ShotAspect::END_EFFECT)) {
     case 2: return show_burst(c, the_shot, BURST_4, size);
     case 7: return show_burst(c, the_shot, LASTING, size);
     case 19: case 42: return show_burst(c, the_shot, BURST_1, size);

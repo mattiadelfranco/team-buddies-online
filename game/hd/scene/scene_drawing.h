@@ -14,10 +14,12 @@
 
 namespace scene {
 
-// The colours of a thing that has its team's, 0 to 255 (hd_buddy_team), and whether it is all white, as what is hit is for a moment
+// The colours of a thing that has its team's, 0 to 255 (hd_buddy_team), and whether it flashes: all of it in one
+// colour, white when it is hit, another when an order is about it
 struct Tint {
     float cloth[3] = {255, 255, 255}, band[3] = {255, 255, 255};
-    bool is_white = false, is_cold = false;
+    bool is_white = false, is_cold = false;    // is_white: it flashes
+    HdFlash flash;                             // in this colour
 };
 
 // ---- triangles of plain colours, three corners each, for what has no solid shape
@@ -45,7 +47,7 @@ struct Pictured {
 };
 
 // One of the port's own models
-struct PlacedPortModel { Who who; Place place; int number; Tint tint; };
+struct PlacedPortModel { Who who; Place place; int number; Tint tint; double gone = 0; };
 
 // A Buddy with what it holds and wears: they go into one another, so what is before what is worked out for all of them (hd_order.h)
 struct Buddy {
@@ -63,7 +65,10 @@ public:
     // A model with a picture of its own (hd_textured.h), which hides what is behind it. It has to outlive the drawing.
     void solid(const Who& who, const Place& place, const HdSolid& model) { solids_.push_back({who, place, &model}); }
     // One of the port's own models, by its number (hd_arm_of); it hides what is behind it
-    void port_model(const Who& who, const Place& place, int number, const Tint& tint) { port_models_.push_back({who, place, number, tint}); }
+    // gone: how far what goes round in it has run, the pads of a track
+    void port_model(const Who& who, const Place& place, int number, const Tint& tint, double gone = 0) {
+        port_models_.push_back({who, place, number, tint, gone});
+    }
     // It hides what is behind it
     void buddy(Buddy buddy) { buddies_.push_back(std::move(buddy)); }
     // One of the solids of the power-ups and of what flies (hd_solid.h: power_up): its place takes it from its own axes, where it is 2

@@ -118,7 +118,9 @@ Windows builds stop when the Direct3D 12 ones were not made from the HLSL at han
 1. `recomp` parses `SYSTEM.CNF` and `OVERLAY.DAT` to find the main executable and its code overlays (SYS,
    ENG, GAME, MNU, ROT, MPLR, TUTO), discovers functions (call targets, function pointers in data, jump
    tables) and emits one C++ function per MIPS function.
-2. Overlays that share an address (GAME/MNU/ROT/MPLR) are told apart at run time by checking which one is
+   The menus, the story's map and the tutorial (MNU, MPLR, ROT, TUTO) are left out: the port has its own way
+   into a battle, and the story runs on a game of its own.
+2. Overlays that share an address are told apart at run time by checking which one is
    currently in memory.
 3. Code the recompiler missed runs in a fallback interpreter and is logged to `misses.txt`. Every build feeds
    the hand-written `extra_seeds_pal.txt` back into the recompiler; `build.bat misses` (`./build.sh misses`,

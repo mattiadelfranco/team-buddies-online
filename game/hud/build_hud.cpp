@@ -24,6 +24,7 @@
 // (BUILDANY), the crate's face sprite 58 (UNICRATE); every map loads its own pictures for the items.
 // Shown in a running battle when the player has a team, not while the battle's menu is open nor once the battle has
 // ended (battle_over, online_pause.cpp).
+#include "game/menus/loading_screen.h"
 #include "game/platform/platform_common.h"
 #include "game/battle/memory/team_table.h"
 #include "shared/tbmap.h"
@@ -378,7 +379,7 @@ const FpsOverlay* build_hud_overlay(int window_w, int window_h) {
     // the game's icon, where gpu.cpp saw it lately; else where the game puts it (left of the pods, at the top right)
     const bool seen = s_anchor_age < 30;
     const float a[3] = {seen ? s_anchor[0] : 513.f / 640, seen ? s_anchor[1] : 17.f / 240, seen ? s_anchor[2] : 33.f / 240};
-    const FpsOverlay* o = s_shown ? hud_modern_build_box(window_w, window_h, s_view, s_icons, a, s_rects) : nullptr;
+    const FpsOverlay* o = s_shown && !loading_screen_is_on() ? hud_modern_build_box(window_w, window_h, s_view, s_icons, a, s_rects) : nullptr;
     if (!o) s_rects = BuildBoxRects{};
     return o;
 }

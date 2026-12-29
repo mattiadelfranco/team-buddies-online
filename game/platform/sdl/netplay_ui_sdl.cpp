@@ -1,5 +1,5 @@
 // netplay_ui_sdl.cpp - online play's dialogs in the SDL build (netplay_ui.cpp is Windows'): F9 asks to host or
-// join and opens the waiting room (drawn in the game: online_menu.cpp); message boxes.
+// join and opens the waiting room (drawn in the game: waiting_screen.cpp); message boxes.
 #include "game/platform/sdl_platform.h"
 #include "game/platform/platform_common.h"
 #include "shared/platform_compat.h"

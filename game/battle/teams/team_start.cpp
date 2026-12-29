@@ -1,6 +1,7 @@
 // team_start.cpp - the rewrite's teams family: who is in a battle as it begins. Each team gets its pad and its first
 // units, the groups of units a level places become teams of their own, and who is whose enemy is settled.
 #include "game/battle/memory/battle_storage.h"
+#include "game/data/disc_files.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
 #include "teams.h"
@@ -11,8 +12,6 @@ namespace {
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_LEVEL_PART = ra(0x800ABD04u);      // (part) -> what the level says there
 const u32 LEVEL_UNITS = 24;                          // the number of the part with the units it places (placed_units)
-const u32 ROUTINE_LOAD_FILE = ra(0x8003D234u);       // (which of the disc's files, at which end of the memory) -> where it will be
-const u32 ROUTINE_END_LOADING = ra(0x8003D084u);     // (): waits until it is there
 const u32 FILE_FIRST_UNITS = 957;                    // namespace first_units
 const u32 ROUTINE_ADD_ENEMY = ra(0x80078F20u), ROUTINE_ADD_ALLY = ra(0x80079004u);   // (a team, another)
 const u32 ROUTINE_REMOVE_ENEMY = ra(0x80078F7Cu);
@@ -194,6 +193,15 @@ u32 draw_order() {
     return ORDERS_OF_FOUR + 4 * (u32)((s32)drawn % 24);
 }
 
+// A battle with fewer than four pads draws for two teams, and the order says nothing of a third: it keeps the pad of its number.
+// The game read a 0 there, and the third team took the first pad from the one that had drawn it
+u32 number_of_pad(u32 order, u32 team_number) {
+    constexpr u32 ORDERS = 2, BYTES = 4, DRAWN = 2;
+    const bool is_of_two = order - ORDERS_OF_TWO < ORDERS * BYTES;
+    if (!order || (is_of_two && team_number >= DRAWN)) return team_number;
+    return mem_read8(order + team_number);
+}
+
 // six.cpp: with more than four teams none is drawn here, and online every machine draws the same one, or the level's own
 u32 order_of_pads(CPU* c) {
     const u32 S5 = 21, before = c->r[S5];                    // where those routines look for it, and leave it
@@ -346,7 +354,7 @@ void team_take_pads(CPU* c) {
     for (u32 i = 0; i < teams_in_battle(); i++) {
         const u32 a_team = team_at(i);
         set_number(a_team, i);
-        const u32 a_pad = pad_at(order ? mem_read8(order + i) : i), colour = team::colour(a_team);
+        const u32 a_pad = pad_at(number_of_pad(order, i)), colour = team::colour(a_team);
         call_game(c, ROUTINE_SET_PAD, a_team, a_pad);
         if (order) show_team_at_base(a_pad, (s16)colour);
         team::ghosts_left.set(a_team, (s16)mem_read16(GHOSTS_OF_BATTLE));
@@ -361,8 +369,7 @@ void team_begin_battle(CPU* c) {
     u32 row_number = c->r[4] & BY_THE_CONSOLE;
     if (g_six) six_before_spawn(c);
     const battle_storage::ForAWhile memory;
-    u32 file = call_game(c, ROUTINE_LOAD_FILE, FILE_FIRST_UNITS, battle_storage::ABOVE);
-    call_game(c, ROUTINE_END_LOADING);
+    u32 file = load_disc_file(FILE_FIRST_UNITS, battle_storage::ABOVE);
     if (g_six || six_hill()) {                               // it puts rows of its own in the place of the file's
         const u32 S0 = 16, S1 = 17, s0_before = c->r[S0], s1_before = c->r[S1];
         c->r[S0] = row_number;

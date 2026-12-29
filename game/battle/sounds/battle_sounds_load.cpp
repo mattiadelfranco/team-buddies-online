@@ -412,15 +412,5 @@ void sounds_load(CPU* c) {
     sounds_prepare(c);
 }
 
-// SYS 8003DC24 (which menus): the sounds of the choice of a level, or with -1 those of the menus before it
-void sounds_load_menus(CPU* c) {
-    constexpr u32 OF_FIRST_MENUS = 803, OF_LEVEL_CHOICE = 1259;   // files
-    forget_loaded_sounds();
-    SoundRoom room;
-    room.load_all((s32)c->r[4] == -1 ? OF_FIRST_MENUS : OF_LEVEL_CHOICE);
-    sounds_clear(c);
-    sounds_prepare(c);
-}
-
 // SYS 8003DB44 (): a battle is left, and its sounds are not needed any more
 void sounds_unload(CPU*) { forget_loaded_sounds(); }

@@ -6,6 +6,7 @@
 // it is seen whether the battle is over.
 #include "game/battle/memory/battle_storage.h"
 #include "match_turn.h"
+#include "pictures.h"
 #include "game/battle/sounds/end_music.h"
 #include "game/battle/sounds/heard.h"
 #include "game/battle/sounds/sound_steps.h"
@@ -35,7 +36,6 @@ constexpr u16 START_BUTTON = 0x0008, CROSS_BUTTON = 0x4000;
 // ---- the routines a turn is made of
 const u32 ROUTINE_READ_PADS = ra(0x80041614u);       // () -> 1: one that is played with is gone
 const u32 ROUTINE_COUNT_PADS = ra(0x80041B3Cu);      // (how many are needed, 0) -> how many there are
-const u32 ROUTINE_TUTORIAL = ra(0x8011C468u);        // (0)
 const u32 ROUTINE_MOVE_GROUND = ra(0x800A921Cu);     // (): the pictures of the ground that move, water and the like
 const u32 ROUTINE_MAKE_BUBBLES = ra(0x800A9034u);    // (): over the lava, on a block that some view sees
 const u32 ROUTINE_RULES = ra(0x800A6A8Cu);           // (): one step of them
@@ -43,7 +43,6 @@ const u32 ROUTINE_PICTURE = ra(0x800A2EF0u);         // (): draws every view and
 const u32 ROUTINE_SOUNDS = ra(0x8003DEC4u);          // (): their step, sound_steps.cpp
 const u32 ROUTINE_MUTE_SOUNDS = ra(0x8003F35Cu);     // ()
 
-bool is_tutorial() { return setup::tutorial(MATCH_SETUP) != 0; }
 bool has_ended() { return mem_read32(RULES_ARE_DONE) != 0; }
 
 void go_to(State state) {
@@ -58,7 +57,7 @@ void pause(CPU* c, u32 a_view) {
     go_to(PAUSED);
     mem_write32(PAUSED_BY_PLAYER, a_view != 0);
     mem_write32(PAUSING_VIEW, a_view);
-    if (!is_tutorial()) music::pause();              // the pause's menu lets it go on (music_goes_on)
+    music::pause();                                  // the pause's menu lets it go on (music_goes_on)
     call_game(c, ROUTINE_MUTE_SOUNDS);
 }
 
@@ -87,10 +86,6 @@ bool is_map_with_lava() {
 }
 
 void run_rules(CPU* c) {
-    if (is_tutorial()) {
-        mem_write32(PAUSED_BY_PLAYER, 0);
-        call_game(c, ROUTINE_TUTORIAL);
-    }
     call_game(c, ROUTINE_MOVE_GROUND);
     if (is_map_with_lava()) call_game(c, ROUTINE_MAKE_BUBBLES);
     if (mem_read32(MATCH_STATE) != PAUSED) call_game(c, ROUTINE_RULES);
@@ -111,7 +106,7 @@ bool count_time() {
 void hurry_music() {
     constexpr s16 TURNS_IT_LASTS = 400;
     constexpr u32 HURRIED_SONG = 3;
-    if (is_tutorial() || setup::steps_left(MATCH_SETUP) != TURNS_IT_LASTS) return;
+    if (setup::steps_left(MATCH_SETUP) != TURNS_IT_LASTS) return;
     music::play("TEAMBUDM", HURRIED_SONG, music::ONCE);
 }
 
@@ -134,10 +129,6 @@ bool results_were_seen(u32 turns) {
 }
 
 void leave_when_over() {
-    if (is_tutorial()) {
-        if (battle_end::state(BATTLE_END) & battle_end::TUTORIAL_IS_DONE) go_to(LEAVING);
-        return;
-    }
     const bool time_is_up = count_time();
     if (time_is_up && !is_over()) set_end(battle_end::OVER | battle_end::TIME_IS_UP);
     if (!is_over()) return;
@@ -172,8 +163,6 @@ namespace {
 
 const u32 ROUTINE_LOAD = ra(0x800A4568u);            // (): battle_load.cpp; the match is PLAYING then
 const u32 ROUTINE_TURN = ra(0x800A512Cu);            // (): match_turn
-const u32 ROUTINE_WAIT_DRAWN = ra(0x8001BC08u), ROUTINE_WAIT_VBLANK = ra(0x800205ACu);   // (0)
-const u32 VBLANKS_OF_PICTURE = ra(0x8004906Cu);      // u8: how many there have been since the last picture
 
 // ENG 800A5800 (): one picture of a battle that is paused, with the game's menu or its word that a pad is missing
 void wait_while_paused(CPU* c) {
@@ -189,9 +178,9 @@ void wait_while_paused(CPU* c) {
 // ENG 800A4F88 (): the battle's sounds, music and memory go. What that routine kept for the story, a battle has not
 void clear_up(CPU* c) {
     motors_off();
-    call_game(c, ROUTINE_WAIT_DRAWN);
-    call_game(c, ROUTINE_WAIT_VBLANK);
-    mem_write8(VBLANKS_OF_PICTURE, 0);
+    pictures::wait_until_drawn(c);
+    pictures::wait_for_vblank(c);
+    pictures::count_from_here();
     sounds_end(c);
     music::stop();
     sounds_unload(c);
@@ -202,10 +191,9 @@ void clear_up(CPU* c) {
 
 }  // namespace
 
-// SYS 8003A89C () -> what comes after the battle: the menus. The story's missions and the tutorial keep the game's own code
-bool match_play(CPU* c) {
+// SYS 8003A89C () -> what comes after the battle: where the menus were (battle_start.cpp)
+void match_play(CPU* c) {
     constexpr u32 MENUS_FOLLOW = 3;
-    if (is_tutorial() || !setup::versus(MATCH_SETUP)) return false;
     setup::screens.set(MATCH_SETUP, setup::views(MATCH_SETUP) - 1);
     go_to(LOADING);
     for (;;) {
@@ -218,7 +206,7 @@ bool match_play(CPU* c) {
             launcher_solo_over();
             clear_up(c);
             c->r[2] = MENUS_FOLLOW;
-            return true;
+            return;
         }
     }
 }

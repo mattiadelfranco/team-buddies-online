@@ -2,6 +2,7 @@
 // what a part is for is said by the last letters of its name, like PARTS.LOD (battle_models.cpp, battle_pictures.cpp).
 #pragma once
 #include "game/battle/memory/battle_storage.h"
+#include "game/data/disc_files.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
@@ -26,11 +27,8 @@ inline FilePart part_of_file(u32 file, u32 number) {
 }
 
 // Reads one of the disc's files, gives each of its parts to `look`, one after the other, and forgets the file
-template <class Look> void each_part_on_disc(CPU* c, u32 file_number, Look look) {
-    const u32 ROUTINE_READ_FILE = ra(0x8003D0CCu);   // (which of the disc's files, at which end of the memory) -> where it is
-    const u32 ROUTINE_END_LOADING = ra(0x8003D084u); // (): waits until it is there
-    const u32 file = call_game(c, ROUTINE_READ_FILE, file_number, battle_storage::ABOVE);
-    call_game(c, ROUTINE_END_LOADING);
+template <class Look> void each_part_on_disc(u32 file_number, Look look) {
+    const u32 file = load_disc_file(file_number, battle_storage::ABOVE);
     for (u32 number = 0; number < parted_file::count(file); number++) look(part_of_file(file, number));
     battle_storage::give_back(file, battle_storage::ABOVE);
 }

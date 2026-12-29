@@ -133,14 +133,9 @@ void write_png(const std::string& path, const u8* rgba, int w, int h, int pitch)
 static bool s_shot_request;
 static int s_shot_counter;
 // counted from boot (the soft reset that starts or ends an online session counts from 0 again, so test scripts
-// and the intro skip line up with a fresh boot)
+// line up with a fresh boot)
 static int s_shot_frame = 0, s_input_frame = 0;
-static int s_intro_phase = -1, s_intro_quiet = 0, s_intro_tick = 0; // -1 = not set up yet
-void platform_common_reset() {
-    s_shot_frame = s_input_frame = 0;
-    s_intro_phase = -1;
-    s_intro_quiet = s_intro_tick = 0;
-}
+void platform_common_reset() { s_shot_frame = s_input_frame = 0; }
 
 // test harness: TB_SHOT_VBLANK="7000:16" saves the first 16 presents from vblank 7000 on (in-between frames
 // included); "7000:16,8000:16" several such bursts, in order
@@ -375,16 +370,13 @@ bool platform_loading_hold() {
     return false;
 }
 
-// ---------------------------------------------------------------- the way to the main menu, unseen
-// Leaving a session restarts the game (its memory, settings and cards were the session's) and HOME then says
-// why (online_menu_reopen). The way there (boot and title, about 1400 frames) runs like a
-// session's first frames: unpaced, silent and unseen. The window keeps its last picture for a moment and then shows
-// the main menu, so leaving looks like going back a screen. Meanwhile the pads are let go and the intro is
-// skipped (taps of Start, whatever the setting). RESTART_MOST frames at most: past them the game shows as it is.
-// With skip_intro the start of the program runs the same way (main.cpp), up to HOME: no logo or movie is seen, the
-// window is black for a moment and then shows the main menu. The European disc asks for the language on the way
-// (the LNG overlay) unless language picks one or a save has one (rt_language): that screen waits for the player, so it is shown, at
-// the game's pace and with the pads.
+// ---------------------------------------------------------------- the way to the first battle, unseen
+// As the console starts, or starts again (leaving a session does that: its memory, settings and cards were the session's), the
+// game takes some 300 frames before it asks for a battle (battle_start.cpp). They run like a session's first frames: unpaced,
+// silent and unseen. The window is black, or keeps its last picture, for a moment. Meanwhile the pads are let go. RESTART_MOST
+// frames at most: past them the game shows as it is.
+// The European disc asks for the language on the way (the LNG overlay) unless language picks one or a save has one
+// (rt_language): that screen waits for the player, so it is shown, at the game's pace and with the pads.
 static const int RESTART_MOST = 3000;
 static int s_restart_left;     // frames still to run unseen (0: not hiding)
 static bool s_restart_wait;    // a screen that waits for the player is up: shown, the count stands still
@@ -396,7 +388,7 @@ void platform_restart_hide() {
 }
 void platform_restart_shown() {
     if (!s_restart_left) return;
-    plog("restart: the main menu after %d frames, %lld ms\n", RESTART_MOST - s_restart_left,
+    plog("restart: ready for a battle after %d frames, %lld ms\n", RESTART_MOST - s_restart_left,
          s_freq ? (plat_ticks() - s_restart_t0) * 1000 / s_freq : 0LL);
     s_restart_left = 0;
     s_restart_wait = false;
@@ -462,11 +454,11 @@ static void wait_until(long long t) {
     }
 }
 
-// The game's vblank rate (59.84 Hz) is a little off a 60 Hz screen's (or 120, 240): by its own clock one frame in
-// about 380 stays up for two refreshes. With vsync, offline, the game follows the screen instead (0.27% faster
-// on a 60.00 Hz screen) and the sound is played that much faster with it (platform_pace_ratio). Online every
-// machine runs at the same rate: the input referee's clock (59.94 Hz, its tick) when the session has one, so
-// that no machine falls a frame behind it every ~600 (a frame caught up: a picture not shown), else the game's
+// The game's vblank rate (49.75 Hz) is a little off a 50 Hz screen's (or 100, 150): by its own clock one frame in
+// about 200 stays up for two refreshes. With vsync, offline, the game follows such a screen instead (0.5% faster
+// on a 50.00 Hz one) and the sound is played that much faster with it (platform_pace_ratio). Online every
+// machine runs at the same rate: the input referee's clock when the session has one, so that no machine falls
+// behind it (the host asked for the game's own, GAME_FRAME_US; an older server keeps to 59.94 Hz), else the game's
 // own rate. TB_PACE_LOCK=0 (test harness): the screen is never followed.
 static bool s_follow; // pace_hz follows the screen
 static double pace_hz() {
@@ -696,7 +688,6 @@ static void mouse_hud_tick() {
 // ("Wheel" is also the wheel's click, unless that has an action of its own)
 bool bind_key_held(int a) {
     for (int k : g_settings.bind.key[a]) {
-        if (team_name_key(k)) continue;
         const int m = key_mouse(k);
         if (m >= 1 && m <= 5 && s_mouse_on_hud[m]) continue;
         if (m == 6 ? wheel_held(0) || wheel_held(1) || (s_wheel_click && !s_mouse_on_hud[2]) : m == 7 ? wheel_held(0) : m == 8 ? wheel_held(1) : k >= 0 && plat_key(k))
@@ -743,15 +734,13 @@ void poll_input() {
     const bool focus = plat_focused();
     wheel_tick();
     mouse_hud_tick();
-    bool typed;
-    g_pads[0].buttons |= team_name_poll(focus, typed);
     if (focus) {
         for (int a = 0; a < BA_FAST; a++) if (bind_key_held(a)) g_pads[0].buttons |= bind_bit(a);
     }
     // button prompts follow whichever device was used last (or the ini choice)
     static u16 prev_kb = 0;
     const u16 kb = g_pads[0].buttons; // keyboard only, controllers are added below
-    const bool kb_used = mouse_moved() || typed || (kb & ~prev_kb) != 0;
+    const bool kb_used = mouse_moved() || (kb & ~prev_kb) != 0;
     prev_kb = kb;
     // controllers (SDL3); the first one shares player 1 with the keyboard (or is player 2: g_pad_first)
     int pad_family = gamepad_poll(g_pad_first);
@@ -777,7 +766,7 @@ void poll_input() {
     if (s_restart_left > 0 && netplay_active()) s_restart_left = 0; // a session began on the way: its start is its own
     if (s_restart_left > 0) {
         s_restart_wait = rt_language() < 0 && rec_loaded_overlays() == "LNG";
-        if (!s_restart_wait && --s_restart_left == 0) plog("restart: shown before the main menu came\n");
+        if (!s_restart_wait && --s_restart_left == 0) plog("restart: shown before the game was ready for a battle\n");
     }
     s_fast = netplay_warping() || netplay_rushing() || platform_restart_hidden() || s_loading ||
              (!netplay_active() && (turbo || (focus && (bind_key_held(BA_FAST) || g_pad_fast))));
@@ -862,24 +851,8 @@ void poll_input() {
         g_pads[pad].rx = cur ? cur->st[2] : 0x80;
         g_pads[pad].ry = cur ? cur->st[3] : 0x80;
     }
-    if (platform_restart_hidden()) // the way to the main menu, unseen: nothing pressed
+    if (platform_restart_hidden()) // the way to the first battle, unseen: nothing pressed
         for (PadState& p : g_pads) { p.buttons = 0; p.lx = p.ly = p.rx = p.ry = 0x80; }
-    // skip_intro: tap Start while the boot logos and intro movies (24-bit MDEC frames) play. Ends once a
-    // non-movie screen has stayed up for 7 s after a movie (the title), or 60 s after boot. Online the taps
-    // are this player's own input, so both games see them.
-    int &intro_phase = s_intro_phase, &intro_quiet = s_intro_quiet, &intro_tick = s_intro_tick; // 0 before, 1 in movies, 2 done
-    if (intro_phase < 0) intro_phase = g_settings.skip_intro || s_restart_left > 0 ? 0 : 2;
-    if (intro_phase < 2) {
-        DisplayInfo d = gpu_display();
-        if (d.depth24 && d.enabled) {
-            intro_phase = 1;
-            intro_quiet = 0;
-            if (intro_tick++ % 16 < 6) g_pads[0].buttons |= PAD_START;
-        } else if (s_restart_left > 0) { // on the unseen way to the main menu: its movies are all tapped through
-        } else if ((intro_phase == 1 && ++intro_quiet > 420) || frame > 3600) {
-            intro_phase = 2;
-        }
-    }
     launcher_solo_pads(); // the launcher's Offline Battle: its players' pads alone
     online_pause_input(); // online battle: START opens this machine's own menu, the game never pauses
     battle_mouse_input(); // a double click on a crate breaks it; where the mouse aims goes out in the right stick

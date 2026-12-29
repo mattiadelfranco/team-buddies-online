@@ -1,6 +1,5 @@
 // battle_music.cpp - see battle_music.h. How loud the music is, the sound chip still decides (spu.cpp).
 #include "battle_music.h"
-#include "menu_music.h"
 #include "game/battle/sounds/heard.h"
 #include "game/console/psx.h"
 #include "game/data/disc_songs.h"
@@ -128,22 +127,18 @@ void music::play(const char* file, u32 number, Times times) {
 
 void music::stop() { s_player.reset(); }
 
-void music::silence_menus() { menu_music_silence(); }
-
 void music::pause() {
     if (s_player) s_player->is_paused = true;
 }
 
-bool music::go_on() {
-    if (!s_player || !s_player->is_paused) return false;
-    s_player->is_paused = false;
-    return true;
+void music::go_on() {
+    if (s_player) s_player->is_paused = false;
 }
 
-// SYS 8003EA50 (): the pause's menu lets the music go on. The menus' own is still the CD's -> whether it was a battle's
-bool music_goes_on(CPU*) { return music::go_on(); }
+// SYS 8003EA50 (): the pause's menu lets the music go on
+void music_goes_on(CPU*) { music::go_on(); }
 
-// SYS 8003E9CC (): the game stops the music, that of the CD and a battle's
+// SYS 8003E9CC ()
 void music_stops(CPU*) { music::stop(); }
 
 // ---------------------------------------------------------------- the snapshot (snapshot.h)

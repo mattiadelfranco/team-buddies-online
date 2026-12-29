@@ -31,8 +31,7 @@ void call_out(CPU* c, u32 buddy) {
 }
 
 bool greets(u32 buddy) {
-    return !unit::vehicle(buddy) && unit_type::flags_68(unit::type(buddy)) & unit_type::GREETS && !setup::tutorial(SETUP) &&
-           setup::players(SETUP) != 0;
+    return !unit::vehicle(buddy) && unit_type::flags_68(unit::type(buddy)) & unit_type::GREETS && setup::players(SETUP) != 0;
 }
 
 // ---------------------------------------------------------------- the camera meanwhile

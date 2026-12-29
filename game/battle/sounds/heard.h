@@ -13,8 +13,7 @@ enum Times { ONCE, AGAIN_AND_AGAIN };
 // Songs are known by the disc's file of them, without its ending, and by their number in it. One that is played already stops
 void play(const char* file, u32 number, Times times);
 void pause();
-bool go_on();                                        // from where it was paused; false: a battle's song was not
+void go_on();                                        // from where it was paused
 void stop();
-void silence_menus();                                // their song fades away by itself, and a battle does not wait for it
 
 }

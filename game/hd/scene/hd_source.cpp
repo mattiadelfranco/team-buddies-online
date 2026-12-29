@@ -12,7 +12,6 @@
 //   80096C1C, 80097234, 800975DC, 800979B0, 800980BC, 800985B4  the heads of the loops over each kind of object: the
 //             object whose parts come next
 #include "game/battle/memory/battle_storage.h"
-#include "game/menus/hd_front.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/hd/models/hd_card.h"
 #include "game/tests/hd_left.h"
@@ -431,6 +430,8 @@ const HdView* hd_src_view_at(u32 addr) {
     const auto view = s_begins.find(addr);
     return view == s_begins.end() ? nullptr : &view->second;
 }
+
+bool hd_src_shows_battle() { return !hd_on() || !s_begins.empty(); }
 
 bool hd_src_hidden(u32 addr) { return !s_hidden.empty() && s_hidden.count(addr); }
 

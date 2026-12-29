@@ -41,7 +41,7 @@ std::string in_capitals(std::string letters) {
 void read_pictures(CPU* c) {
     for (const auto& one : FONTS) mem_write32(one.font, 0);
     mem_write32(DIGITS, 0);
-    each_part_on_disc(c, (u32)(s16)c->r[4], [c](const FilePart& part) {
+    each_part_on_disc((u32)(s16)c->r[4], [c](const FilePart& part) {
         const std::string sort = in_capitals(part.sort());
         if (sort == "TIM") add_picture(c, part);
         else if (sort == "LOD") add_model(c, part);

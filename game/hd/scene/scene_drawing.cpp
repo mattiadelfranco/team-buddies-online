@@ -273,9 +273,10 @@ bool port_model_shown(const Eye& eye, const SceneCamera& camera, const PlacedPor
     const float (&cloth)[3] = one.tint.cloth, (&band)[3] = one.tint.band;
     const HdArmView view = {turn, at, seen.screen[0], seen.screen[1], seen.screen[2], seen.screen[3], {from[0], from[1], from[2]},
                             {eye.light[0], eye.light[1], eye.light[2]}, line, one.tint.is_white, half,
-                            {{cloth[0], cloth[1], cloth[2]}, {band[0], band[1], band[2]}}, one.tint.is_cold};
+                            {{cloth[0], cloth[1], cloth[2]}, {band[0], band[1], band[2]}}, one.tint.is_cold, one.gone};
     shown.clear();
     if (!hd_arm_draw(one.number, view, shown) || shown.empty()) return false;
+    if (one.tint.is_white) hd_flash_in(shown, one.tint.flash);
     shown.who = number_of(one.who);
     return true;
 }

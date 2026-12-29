@@ -77,8 +77,3 @@ void menu_music_frame(MenuSong of, bool given, s32& l, s32& r) {
     }
     if (s_on != SONG_NONE) s_songs[s_on - 1].next(s_level, l, r);
 }
-
-void menu_music_silence() {
-    s_on = s_want = SONG_NONE;
-    s_level = 0;
-}

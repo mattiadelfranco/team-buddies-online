@@ -16,7 +16,7 @@ How the build works: `docs/BUILDING.md`.
   - `game/battle/` — the rules, the same on every PC of a match. A folder for each subject: `ai`, `buddies`, `crates`, `items` (toys,
     power-ups, what lies on the ground), `weapons` (and their shots), `vehicles` (and turrets), `teams`, `rules` (types of battle, mission
     scripts), `map` (ground, scenery, a level's file), `physics`, `effects`, `camera`, `sounds` (which are heard), `models` (what is read from the disc of how things look
-    and move), `match` (a battle is loaded, played and ended), `input` (mouse), `tutorial`, `maths` (angles, directions, chance), `memory`
+    and move), `match` (a battle is loaded, played and ended), `input` (mouse), `maths` (angles, directions, chance), `memory`
     (the records of all of them: `game_records.h`, the lists, the places).
   - `game/hd/` — how a battle looks: `scene` (what a view shows), `ground`, `models`, `buddies`, `effects`. `game/hud/` — what is read over it.
     `game/menus/` — the game's menus drawn again. `game/audio/` — sounds and music as they are heard.
