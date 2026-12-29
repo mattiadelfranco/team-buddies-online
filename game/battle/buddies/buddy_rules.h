@@ -7,6 +7,7 @@
 #pragma once
 #include <string>
 #include <vector>
+#include "game/battle/maths/matrices.h"
 #include "game/hd/buddies/buddy_pack.h"
 
 const int BUDDY_RULES_FRAMES = 700;             // the most in a pack, and in a battle: one is a step of the rules, 25 a second
@@ -19,3 +20,7 @@ const std::vector<u8>& buddy_rules_file();      // they, to send; empty: the pac
 bool buddy_rules_ok(const std::vector<u8>& file, std::string& err);   // one from another machine: can it be used?
 // An online session has those of this file (empty: none); null: no session, this machine's own count
 void buddy_rules_session(const std::vector<u8>* file);
+
+// The animation made of them in a battle (figures::animation_at), and how a bone lies in a frame of it
+const u32 BUDDY_RULES_ANIMATION = 0xFFFF, BUDDY_RULES_BONES = 10;
+maths::BoneRest buddy_rules_pose(u32 bone, u32 frame);

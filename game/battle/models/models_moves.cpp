@@ -1,10 +1,11 @@
-// models_moves.cpp - the moves of the kinds of unit, from the disc's file of them
-// (moves_file), and what the game takes from them for the weapons nobody holds in a hand: fists, a ghost's blow, a boss's kick.
+// models_moves.cpp - the moves of the kinds of unit, from our texts of them (animations::moves_of, game/data/animations.h),
+// and what the game takes from them for the weapons nobody holds in a hand: fists, a ghost's blow, a boss's kick.
 //
-// A clip says a pose file by its place among those in memory. As the moves are read no pose file is there yet, so they count
-// from 0; once the files are read their first one's place is added to each.
+// A clip says an animation by its place among those of the battle. As the moves are read there is none yet, so they count
+// from 0; once they are there the first one's place is added to each.
 #include "game/battle/memory/battle_storage.h"
 #include "models.h"
+#include "game/data/animations.h"
 #include "game/battle/buddies/units.h"
 #include <vector>
 
@@ -18,9 +19,9 @@ const u32 WEAPON_TYPES = ra(0x8011A528u);          // -> the type (weapon_type) 
 // The category of a clip by the flags that say what kind of move it is
 struct CategoryFlag { u16 flag; u32 category; };
 constexpr CategoryFlag CATEGORY_FLAGS[] = {
-    {0x0002, moveset::LADEN}, {clip::JUMP, moveset::JUMP}, {clip::KICK, moveset::KICK}, {clip::IDLE, moveset::IDLE},
+    {clip::LADEN, moveset::LADEN}, {clip::JUMP, moveset::JUMP}, {clip::KICK, moveset::KICK}, {clip::IDLE, moveset::IDLE},
     {clip::LOOKOUT, moveset::LOOKOUT}, {clip::VICTORY, moveset::VICTORY}, {clip::ORDER, moveset::ORDER},
-    {clip::CELEBRATE, moveset::CELEBRATE}, {clip::BRAKE, moveset::BRAKE}, {0x1000, moveset::DEATH}, {0x2000, 10}, {clip::DEFEAT, 11},
+    {clip::CELEBRATE, moveset::CELEBRATE}, {clip::BRAKE, moveset::BRAKE}, {clip::DEATH, moveset::DEATH}, {clip::SORT_10, 10}, {clip::DEFEAT, 11},
 };
 constexpr u32 NO_CATEGORY = moveset::CATEGORIES;
 
@@ -29,39 +30,37 @@ u32 category_of(u16 flags) {
     for (const CategoryFlag& known : CATEGORY_FLAGS) all |= known.flag;
     for (const CategoryFlag& known : CATEGORY_FLAGS)
         if ((flags & all) == known.flag) return known.category;
-    return NO_CATEGORY;                            // the file has none like that
+    return NO_CATEGORY;                            // the text has none like that
 }
 
-// A moveset's own pose file, or that of the Buddies
+// A moveset's own animation, or that of the Buddies
 u16 poses_for(u32 moves, u32 buddy_moves, bool of_buddy) { return moveset::poses(of_buddy ? buddy_moves : moves); }
 
-void add_gait(u32 moves, u32 row, u32 buddy_moves) {
-    const u16 flags = gait_row::flags(row);
-    const u32 sort = !(flags & gait_row::FIRST_SORT) && flags & gait_row::SECOND_SORT ? 1 : 0, added = take_gait();
+void add_gait(u32 moves, const animations::Gait& gait, u32 buddy_moves) {
+    const u32 sort = !(gait.flags & gait.FIRST_SORT) && gait.flags & gait.SECOND_SORT ? 1 : 0, added = take_gait();
     if (!moveset::gaits(moves, sort)) moveset::gaits.set(moves, sort, added);
     if (const u32 last = moveset::last_gait(moves, sort)) gait::next.set(last, added);
     moveset::last_gait.set(moves, sort, added);
 
-    gait::begin.set(added, (s16)gait_row::frames(row, 0));
-    gait::first.set(added, (s16)gait_row::frames(row, 1));
-    gait::last.set(added, (s16)gait_row::frames(row, 2));
-    gait::end.set(added, (s16)gait_row::frames(row, 3));
-    gait::poses.set(added, poses_for(moves, buddy_moves, flags & gait_row::POSES_OF_BUDDY));
+    gait::begin.set(added, (s16)gait.begin);
+    gait::first.set(added, (s16)gait.first);
+    gait::last.set(added, (s16)gait.last);
+    gait::end.set(added, (s16)gait.end);
+    gait::poses.set(added, poses_for(moves, buddy_moves, gait.of_buddy));
 }
 
-void add_clip(u32 moves, u32 row, u32 buddy_moves) {
-    const u16 flags = clip_row::flags(row);
-    const u32 category = category_of(flags);
+void add_clip(u32 moves, const animations::Clip& clip, u32 buddy_moves) {
+    const u32 category = category_of(clip.flags);
     if (category == NO_CATEGORY) return;
     const u32 added = take_clip();
     if (!moveset::chain(moves, category)) moveset::chain.set(moves, category, added);
     if (const u32 last = moveset::chain_end(moves, category)) clip::next.set(last, added);
     moveset::chain_end.set(moves, category, added);
 
-    clip::first.set(added, (s16)clip_row::frames(row, 0));
-    clip::last.set(added, (s16)clip_row::frames(row, 1));
-    clip::poses.set(added, poses_for(moves, buddy_moves, flags & clip_row::POSES_OF_BUDDY));
-    clip::flags.set(added, flags);
+    clip::first.set(added, (s16)clip.first);
+    clip::last.set(added, (s16)clip.last);
+    clip::poses.set(added, poses_for(moves, buddy_moves, clip.flags & clip::POSES_OF_BUDDY));
+    clip::flags.set(added, clip.flags);
     moveset::clips.set(moves, category, (u16)(moveset::clips(moves, category) + 1));
 }
 
@@ -87,18 +86,14 @@ void give_moves_of_others() {
     }
 }
 
-void read_moveset(u32 moves, u32 file, u32 row, u32 buddy_moves) {
-    const u32 gaits = file + moves_file::HEAD + moves_file::kinds(file) * moveset_row::SIZE;
-    const u32 clips = gaits + moves_file::gaits(file) * gait_row::SIZE;
-    moveset::poses.set(moves, moveset_row::poses(row));
-    moveset::flags.set(moves, moveset_row::flags(row));
-    for (u32 i = 0; i < moveset_row::gait_count(row); i++)
-        add_gait(moves, gaits + (moveset_row::first_gait(row) + i) * gait_row::SIZE, buddy_moves);
-    for (u32 i = 0; i < moveset_row::clip_count(row); i++)
-        add_clip(moves, clips + (moveset_row::first_clip(row) + i) * clip_row::SIZE, buddy_moves);
+void read_moveset(u32 moves, const animations::UnitMoves& unit, u32 buddy_moves) {
+    moveset::poses.set(moves, unit.poses);
+    moveset::flags.set(moves, unit.body);
+    for (const animations::Gait& gait : unit.gaits) add_gait(moves, gait, buddy_moves);
+    for (const animations::Clip& clip : unit.clips) add_clip(moves, clip, buddy_moves);
 }
 
-// ---------------------------------------------------------------- once the pose files are there
+// ---------------------------------------------------------------- once the animations are there
 void take_frames_of(u32 taker, u32 giver) {
     clip::first.set(taker, clip::first(giver));
     clip::last.set(taker, clip::last(giver));
@@ -137,7 +132,7 @@ void count_poses_from(u32 first, u32 buddy_moves) {
 
 } // namespace
 
-void read_moves(u32 file) {
+void read_moves() {
     const std::vector<u32> types = types_with_moves();
     const u32 movesets = battle_storage::take((u32)types.size() * moveset::SIZE);
     for (u32 at = movesets; at < movesets + types.size() * moveset::SIZE; at += 4) mem_write32(at, 0);
@@ -149,9 +144,9 @@ void read_moves(u32 file) {
         if (unit_type::number(types[i]) == unit_type::BUDDY) buddy_moves = unit_type::moves(types[i]);
     }
     for (const u32 type : types) {
-        const u32 row = file + moves_file::HEAD + unit_type::number(type) * moveset_row::SIZE;
-        if (moveset_row::flags(row) & moveset::MOVES_OF_THE_FIRST) unit_type::moves.set(type, buddy_moves);
-        else read_moveset(unit_type::moves(type), file, row, buddy_moves);
+        const animations::UnitMoves& unit = animations::moves_of(unit_type::number(type));
+        if (unit.like_buddy) unit_type::moves.set(type, buddy_moves);
+        else read_moveset(unit_type::moves(type), unit, buddy_moves);
     }
     give_moves_of_others();
 }
@@ -196,7 +191,6 @@ void show_order(u32 order, u32 one) {
 }
 
 // ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
-void read_moves(CPU* c) { read_moves(c->r[4]); }               // ENG 800958A4
 void finish_moves(CPU*) { finish_moves(); }                    // ENG 800962AC
 void show_order(CPU* c) { show_order(c->r[4], c->r[5]); }      // ENG 80096638
 

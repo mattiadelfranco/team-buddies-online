@@ -55,7 +55,6 @@ REC_API u32 figure_new(CPU* c);
 REC_API void figure_end(CPU* c);
 REC_API void figure_set_model(CPU* c);
 REC_API void figures_begin_program(CPU* c);
-REC_API u32 poses_keep(CPU* c);
 REC_API void bones_take_pose(CPU* c);
 REC_API void pose_of_bone(CPU* c);
 REC_API void bones_make_ready(CPU* c);

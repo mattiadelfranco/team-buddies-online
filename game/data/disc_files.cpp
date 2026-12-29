@@ -1,5 +1,6 @@
 // disc_files.cpp - see disc_files.h. The two routines at the end take the place of the game's own, which read the disc.
 #include "disc_files.h"
+#include "animations.h"
 #include "battle_values.h"
 #include "file_routines.h"
 #include "level_shapes.h"
@@ -78,7 +79,7 @@ bool disc_files_open() {
     return !s_files.empty();
 }
 
-u64 disc_files_hash() { return s_hash ^ level_texts::hash() ^ battle_values::hash() ^ own_sounds::hash(); }
+u64 disc_files_hash() { return s_hash ^ level_texts::hash() ^ battle_values::hash() ^ own_sounds::hash() ^ animations::hash(); }
 
 bool disc_file(u32 number, std::vector<u8>& bytes) {
     if (number >= s_files.size()) return false;

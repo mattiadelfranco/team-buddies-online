@@ -191,7 +191,7 @@ void pack_animal_hold_load(CPU* c, u32 one) {
     const StackRoom answer(c, ANSWER);
     u32 place = answer.at(PLACE);
     if (unit::busy(one, unit::UPPER)) {
-        figures::write_pose_of_bone(pose_file_of(one), (u16)unit::frame(one, unit::UPPER), back, answer.address());
+        figures::write_pose_of_bone(animation_of(one), (u16)unit::frame(one, unit::UPPER), back, answer.address());
         shots::copy_place(load + unit::ANGLES, answer.address());
     } else {
         place = mesh_part::middle.at(mesh::parts(model::mesh(figure::model(unit::skeleton(one)))) + back * mesh_part::SIZE, 0);
