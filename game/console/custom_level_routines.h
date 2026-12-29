@@ -8,7 +8,8 @@
 // zones_levels): 64 KB
 const u32 LEVELS_COPY = PORT_RAM + 0x20000, LEVELS_COPY_BYTES = 0x10000;
 
-REC_API void zones_levels(CPU* c);   // USA ENG 8006DDC8 (a0 the map's record, a1 LEVELS.BIN): a custom level's own crate zones
+// A custom level's own crate zones: LEVELS.BIN with them for the map with this record, or as it is (at)
+REC_API u32 zones_levels(u32 record, u32 at);
 
 // Four Fords, a 47th map in BATTLE SELECT (cdrom.cpp: built at start from the disc); called from the recompiler's
 // patches (recomp.cpp: k_patches), the ones that change something only with g_extra on. extra_on: it is the map
