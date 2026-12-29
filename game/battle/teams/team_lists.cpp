@@ -7,6 +7,7 @@
 #include "game/battle/memory/game_records.h"
 #include "teams.h"
 #include "game/battle/buddies/units.h"
+#include "shared/team_colours.h"
 
 namespace {
 
@@ -85,30 +86,34 @@ void show_free_build(CPU* c, u32 a_pad) {
 
 u32 team_first() { return team_at(0); }
 
+u32 team_colour_in_game(u32 place) {
+    const u32 DISC_TABLE = ra(0x800BCAA8u);        // a word for each colour of the disc
+    const int colour = (int)((place - DISC_TABLE) / 4);
+    return team_colours::is_of_port(colour) ? team_colours::as_in_game(team_colours::of(colour).plain) : mem_read32(place);
+}
+
 // ENG 80078BB8 (the record) -> the record: it is made, when the battle's code is loaded
-bool team_make(CPU* c) {
+u32 team_make(CPU* c) {
     const u32 a_team = c->r[4];
     team::routines.set(a_team, TEAM_ROUTINES);
     for (const u32 list : {team::members.offset, team::ENEMY_LIST, team::ALLY_LIST}) call_game(c, ROUTINE_FORGET_ROWS, a_team + list);
     team::ghosts_left.set(a_team, GHOSTS_FOR_EVER);
     team::last_boast.set(a_team, LAST_BOAST_AT_START);
-    c->r[2] = a_team;
-    return true;
+    return a_team;
 }
 
 // ENG 800A722C (1: made, 0: ended, whose records): what the program keeps for good is made as the battle's code is
 // loaded: the records of the teams, and the links of the views, which show nothing yet. Its end leaves nothing to do
-bool team_make_all(CPU* c) {
+void team_make_all(CPU* c) {
     constexpr u32 MADE = 1, OF_THE_BATTLE = 0xFFFF, VIEW_LINKS_BY_GAME = 5;
-    if (c->r[4] != MADE || c->r[5] != OF_THE_BATTLE) return true;
+    if (c->r[4] != MADE || c->r[5] != OF_THE_BATTLE) return;
     for (u32 number = 0; number < TEAM_PLACES; number++) call_game(c, ROUTINE_MAKE_TEAM, team_at(number));
     for (u32 i = 0; i < (g_six ? MOST_PLAYERS + 1 : VIEW_LINKS_BY_GAME); i++)
         for (const auto& word : {view_link::picture, view_link::camera, view_link::view}) word.set(view_link_at(i), 0);
-    return true;
 }
 
 // ENG 80078A7C (the team, its number): a battle starts, it is empty and without points
-bool team_begin(CPU* c) {
+void team_begin(CPU* c) {
     const u32 a_team = c->r[4], number = c->r[5];
     mem_write32(team::number.at(a_team), number);            // the game writes the two bytes after it as well
     call_game(c, ROUTINE_LAY_OUT_LIST, team::members.at(a_team), team::UNIT_PLACES);
@@ -122,64 +127,56 @@ bool team_begin(CPU* c) {
     team::points.set(a_team, 0);
     team::facing_at_first.set(a_team, NO_FACING);
     team::free_build.set(a_team, 0);
-    return true;
 }
 
 // ENG 80078AF8 (the team, the number of a pad): the pad becomes the team's
-bool team_take_pad(CPU* c) {
+void team_take_pad(CPU* c) {
     const u32 a_team = c->r[4], a_pad = pad_at(c->r[5]);
     team::pad.set(a_team, a_pad);
     give_pad(c, a_team, a_pad);
-    return true;
 }
 
 // ENG 80078B4C (the team, a pad): the same with the pad itself, 0 for a team that has none
-bool team_set_pad(CPU* c) {
+void team_set_pad(CPU* c) {
     const u32 a_team = c->r[4], a_pad = c->r[5];
     team::pad.set(a_team, a_pad);
     if (a_pad) give_pad(c, a_team, a_pad);
-    return true;
 }
 
 // ENG 80078B84 (the team, points, whether a rule of the level gives them)
-bool team_add_points(CPU* c) {
+void team_add_points(CPU* c) {
     const u32 a_team = c->r[4], points = c->r[5], by_rule = c->r[6];
     if (by_rule || setup::all_points(MATCH_SETUP)) team::points.set(a_team, (s32)((u32)team::points(a_team) + points));
-    return true;
 }
 
 // ENG 80079CC0 (the team, 1 or 0): from now on it builds freely, or no more. An icon over its pad says that it does
-bool team_set_free_build(CPU* c) {
+void team_set_free_build(CPU* c) {
     const u32 a_team = c->r[4], wanted = c->r[5];
-    if (team::free_build(a_team) == wanted) return true;
+    if (team::free_build(a_team) == wanted) return;
     team::free_build.set(a_team, wanted);
     if (wanted && !pad::off(team::pad(a_team))) show_free_build(c, team::pad(a_team));
-    return true;
 }
 
 // ---------------------------------------------------------------- who joins and who leaves
 
 // ENG 80078D34 (the team, a unit) -> 1, or 0 when the team is full. The new member comes first in the list
-bool team_add_member(CPU* c) {
+u32 team_add_member(CPU* c) {
     const u32 a_team = c->r[4], unit = c->r[5];
-    c->r[2] = 0;
-    if (group_full(a_team)) return true;                     // battle_lists.cpp: the game itself did not look
+    if (group_full(a_team)) return 0;                        // battle_lists.cpp: the game itself did not look
     const u32 place = call_game(c, ROUTINE_TAKE_PLACE, team::members.at(a_team));
     const bool joined = place != game_list::END;
     if (joined) team::units.set(a_team, place, unit);
-    c->r[2] = joined;
-    return true;
+    return joined;
 }
 
 // ENG 80078D8C (the team, a unit) -> 0: it was no member. With its last member a team stops being an enemy to the others,
 // unless it plays on without; so does one that is out of the battle at any member it loses
-bool team_remove_member(CPU* c) {
+u32 team_remove_member(CPU* c) {
     const u32 a_team = c->r[4], unit = c->r[5];
     if (team::captain(a_team) == unit) team::captain.set(a_team, 0);
     const u32 place = place_in(a_team, MEMBERS, unit);
     if (place == game_list::END) {
-        c->r[2] = 0;
-        return true;
+        return 0;
     }
     team::units.set(a_team, place, 0);
     call_game(c, ROUTINE_FREE_PLACE, team::members.at(a_team), place);
@@ -188,25 +185,21 @@ bool team_remove_member(CPU* c) {
         if (!plays_on_without_members()) nobodys_enemy_any_more(c, a_team);
         if (!team::lost(a_team)) team::steered.set(a_team, 0);
     }
-    c->r[2] = 1;
-    return true;
+    return 1;
 }
 
 // ENG 80078F20 (the team, another) -> 1: they are enemies now, for this team; 0: no place, or it is the same team
-bool team_add_enemy(CPU* c) {
+u32 team_add_enemy(CPU* c) {
     const u32 a_team = c->r[4], other = c->r[5];
-    c->r[2] = other == a_team ? 0 : add_team(c, a_team, ENEMIES, other);
-    return true;
+    return other == a_team ? 0 : add_team(c, a_team, ENEMIES, other);
 }
 
 // ENG 80078F7C (the team, another) -> 1: the other is no enemy any more, 0: it was none
-bool team_remove_enemy(CPU* c) {
-    c->r[2] = remove_enemy(c, c->r[4], c->r[5]);
-    return true;
+u32 team_remove_enemy(CPU* c) {
+    return remove_enemy(c, c->r[4], c->r[5]);
 }
 
 // ENG 80079004 (the team, another) -> 1: the other is on its side now, 0: no place
-bool team_add_ally(CPU* c) {
-    c->r[2] = add_team(c, c->r[4], ALLIES, c->r[5]);
-    return true;
+u32 team_add_ally(CPU* c) {
+    return add_team(c, c->r[4], ALLIES, c->r[5]);
 }

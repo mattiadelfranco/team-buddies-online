@@ -8,6 +8,7 @@
 
 namespace {
 
+const u32 A_LIST = PORT_RAM + 0x7A000;                // nothing uses it
 const u32 SENSORS = ra(0x8011A37Cu), SENSOR_COUNT = ra(0x801197BCu);
 const u32 RULES = ra(0x8011A384u), RULE_COUNT = ra(0x8011A380u);
 const u32 ENDINGS = ra(0x801197F0u), ENDING_COUNT = ra(0x801197F4u);
@@ -161,6 +162,36 @@ void sensor_alone(RoutineCase& test) {
     any_sensor(test, type);
 }
 
+// A sensor and a type it may look for
+void sensor_and_type(RoutineCase& test) {
+    const u32 type = mem_read16(unit::type(test.pick(units())));
+    any_sensor(test, type);
+    test.argument(1, type);
+}
+
+// A unit's place, with some zones laid round it.
+void place_in_zones(RoutineCase& test) {
+    const u32 some_unit = test.pick(units());
+    const s32 x = (thing::x(some_unit) + MAP_HX) / 256, z = (thing::z(some_unit) + MAP_HZ) / 256;
+    u32 room = 2;                                  // zones it is in at most: the game's has no place of its own for a third
+    for (const u32 some_sensor : sensors()) {
+        const bool around = room && test.chance(40);
+        set(test, sensor::on, some_sensor, test.chance(30) ? 0 : (u32)test.random_between(-1, 2));
+        set(test, sensor::mode, some_sensor, test.random(3));
+        if (!around) continue;
+        room--;
+        set(test, sensor::zone_count, some_sensor, test.random(5));
+        for (u32 i = 0; i < 4; i++) {
+            test.set16(sensor::zone_left.at(some_sensor, i), (u32)(x - test.random_between(-1, 3)));
+            test.set16(sensor::zone_right.at(some_sensor, i), (u32)(x + test.random_between(-1, 3)));
+            test.set16(sensor::zone_top.at(some_sensor, i), (u32)(z - test.random_between(-1, 3)));
+            test.set16(sensor::zone_bottom.at(some_sensor, i), (u32)(z + test.random_between(-1, 3)));
+        }
+    }
+    test.argument(0, some_unit + thing::POSITION);
+    test.argument(1, A_LIST);
+}
+
 // Some of the sensors as they never were, so that rules start and endings hold
 void any_moment(RoutineCase& test) {
     for (const u32 some_sensor : sensors())
@@ -175,6 +206,8 @@ const RoutineTests tests(OURS_RULES, {
     {"mode_count_vehicles", ra(0x800EC4F4u), NO_ANSWER, sensor_alone},
     {"mode_count_item", ra(0x800ECCACu), NO_ANSWER, sensor_and_item},
     {"mode_count_items", ra(0x800EC59Cu), NO_ANSWER, sensor_alone},
+    {"mode_zones_at", ra(0x800EC824u), ANSWERS, place_in_zones},
+    {"mode_sensor_takes_type", ra(0x800ECE48u), ANSWERS, sensor_and_type},
     {"mode_rules", ra(0x800ED5D8u), NO_ANSWER, any_moment},
 });
 

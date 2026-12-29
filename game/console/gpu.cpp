@@ -7,6 +7,7 @@
 #include "game/tests/hd_left.h"
 #include "game/hd/models/hd_scene.h"
 #include "game/hd/ground/hd_world.h"
+#include "game/menus/loading_screen.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -24,7 +25,7 @@ static bool s_tex_disable_allowed;
 
 // display
 static u32 s_disp_x, s_disp_y, s_hrange = 0xC60260, s_vrange = 0x3FC10, s_dmode;
-u32 g_cycles_per_line = 2152, g_lines_per_frame = 263;   // NTSC until the game says otherwise (GP1(08h))
+u32 g_cycles_per_line = NTSC_TIMING.cycles_per_line, g_lines_per_frame = NTSC_TIMING.lines_per_frame;   // until the game says otherwise (GP1(08h))
 
 // GP1(08h), and 0 at a reset: the display mode, and with its bit 3 the video timing (PAL 50 Hz / NTSC 60 Hz).
 // The timing is part of what the game computes (cycles a frame), so a reset puts it back to NTSC like the
@@ -32,11 +33,11 @@ u32 g_cycles_per_line = 2152, g_lines_per_frame = 263;   // NTSC until the game 
 static void set_display_mode(u32 mode) {
     s_dmode = mode;
     const bool pal = (s_dmode & 0x08) != 0;
-    const u32 cpl = pal ? 2168 : 2152, lpf = pal ? 314 : 263;
-    if (cpl != g_cycles_per_line || lpf != g_lines_per_frame) {
-        g_cycles_per_line = cpl;
-        g_lines_per_frame = lpf;
-        plog("gpu: %s video mode, %u lines a frame (%.2f Hz)\n", pal ? "PAL" : "NTSC", lpf, (double)CPU_HZ / (double)cycles_per_frame());
+    const VideoTiming timing = pal ? PAL_TIMING : NTSC_TIMING;
+    if (timing.cycles_per_frame() != cycles_per_frame()) {
+        g_cycles_per_line = timing.cycles_per_line;
+        g_lines_per_frame = timing.lines_per_frame;
+        plog("gpu: %s video mode, %u lines a frame (%.2f Hz)\n", pal ? "PAL" : "NTSC", timing.lines_per_frame, (double)CPU_HZ / (double)cycles_per_frame());
     }
 }
 static bool s_disp_off = true;
@@ -236,8 +237,9 @@ void gpu_vblank() {
         // an online session starting: the game runs ahead, the window keeps its picture (so does the restart after
         // a session, up to the wait for a battle; a fast load: most frames)
         // a frame run to catch up with the input referee: not shown either (a PC too slow to draw every
-        // frame shows fewer pictures and stays with the others)
-        if (netplay_warping() || netplay_rushing() || platform_restart_hidden() || platform_loading_hold() || launcher_background()) {
+        // frame shows fewer pictures and stays with the others). The loading screen is seen all the same, twice at least
+        const bool unseen = netplay_warping() || netplay_rushing() || platform_restart_hidden() || platform_loading_hold();
+        if (launcher_background() || (unseen && !loading_screen_due())) {
             g_renderer->flush();
             platform_hold_frame();
             held = true;
@@ -658,7 +660,7 @@ void gpu_hd_veil(bool begin) {
     if (g_interp_on) interp_rec_veil(begin, st);
 }
 
-// The HD trial's effects that are drawn after a packet (hd_effect.cpp)
+// The HD trial's effects that lie on a square of the ground (hd_effect.cpp)
 static void hd_effect_parts(const std::vector<HdEffectPart>& parts, const HdVertex* v, const HdVertex* was, int thing) {
     if (parts.empty()) return;
     w2_flush(true);
@@ -675,12 +677,6 @@ static void hd_effect_parts(const std::vector<HdEffectPart>& parts, const HdVert
         g_renderer->hd_model(v + p.from, p.n, (float)s_offx, (float)s_offy, ds, semi, over);
         if (g_interp_on) interp_rec_model({v + p.from, v + p.from + p.n}, (float)s_offx, (float)s_offy, ds, semi, over, p.ground ? was + p.from : nullptr);
     }
-}
-void gpu_hd_fx(u32 addr) {
-    if (g_gpu_skip_draw || !g_renderer->hd()) return;
-    const HdVertex *v, *was;
-    const std::vector<HdEffectPart>& parts = hd_fx_draw(addr, v, was);
-    hd_effect_parts(parts, v, was, DEEP_ON_GROUND);
 }
 
 // The HD trial (hd_world.h): before the first face of a model, ink behind all of it: every face it has in this list grown
@@ -723,7 +719,7 @@ static void hd_ink_model(int obj, const GpuDrawState& state) {
                     f[k] = VertexF{v[k].x + v[k].px, v[k].y + v[k].py, 0, 0, 0, 0, 0, v[k].pw};
                 }
                 if (x1 - x0 >= 1024 || y1 - y0 >= 512) { i += len; continue; }
-                g_renderer->hd_ink(f, n, ix, iy, ds, 0x0E0D0D);
+                g_renderer->hd_ink(f, n, ix, iy, ds);
             }
             i += len;
         }
@@ -855,11 +851,10 @@ static void draw_polygon() {
     if (g_hud_src) return; // a piece of the battle HUD the port draws itself (hud_source.cpp)
     pgxp_apply(v, n, xy_at, xy_w, g_pgxp && !g_gpu_flat2d);
     s16 hd_tile = -1, hd_obj = 0;
-    u32 hd_line = 0x0E0D0D;
     int hd_thing = DEEP_LOOSE;
     if (g_gpu_packet && hd_on() && g_renderer->hd()) {
         const HdPacket h = hd_src_packet(g_gpu_packet);
-        if (h.fx) return; // an effect the port draws (gpu_hd_fx)
+        if (h.fx) return; // the port draws it
         if (h.obj) hd_thing = DEEP_MODEL + h.obj;
         if (h.veil) semi = false; // between gpu_hd_veil()'s two calls
         const int hd_view = 1 + (s_offy & 1023) * 1024 + (s_offx & 1023);
@@ -957,7 +952,6 @@ static void draw_polygon() {
     ds.hd_tile = hd_tile;
     if (hd_tile >= 0) ds.hd_net = hd_net_at();
     ds.hd_obj = hd_obj;
-    ds.hd_line = hd_line;
     ds.dither = (s_e1 & 0x200) && ((flags & PF_GOURAUD) || ((flags & PF_TEXTURED) && !(flags & PF_RAW)));
     if (tex) {
         int u0 = 255, v0 = 255, u1 = 0, v1 = 0, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20);
@@ -972,15 +966,6 @@ static void draw_polygon() {
     w2_submit(W2Prim{W2_POLY, (u8)n, false, false, flags, {v[0], v[1], v[2], v[3]}, 0, 0, 0, ds});
 }
 
-void gpu_hd_model(const std::vector<HdVertex>& v) {
-    if (v.empty()) return;
-    text_flush();
-    w2_flush(true);
-    const GpuDrawState seen = hd_deep(st, DEEP_SEEN, DEEP_LOOSE);
-    g_renderer->hd_model(v.data(), (int)v.size(), (float)s_offx, (float)s_offy, seen);
-    if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, seen);
-}
-
 static void draw_rect() {
     u32 cmd = s_cmd[0] >> 24;
     bool tex = cmd & 0x04, semi = cmd & 0x02, raw = cmd & 0x01;
@@ -991,7 +976,7 @@ static void draw_rect() {
     u8 u = 0, vv = 0;
     if (tex) { u32 uv = s_cmd[i++]; u = (u8)uv; vv = (u8)(uv >> 8); st.clut = (u16)(uv >> 16); }
     if (g_gpu_skip_draw || g_hud_src) return;
-    if (g_gpu_packet && hd_on() && g_renderer->hd() && hd_src_packet(g_gpu_packet).fx) return; // of a mark the port draws (gpu_hd_fx)
+    if (g_gpu_packet && hd_on() && g_renderer->hd() && hd_src_packet(g_gpu_packet).fx) return; // the port draws it
     s32 w, h;
     switch (size) {
     case 0: { u32 wh = s_cmd[i++]; w = wh & 0x3FF; h = (wh >> 16) & 0x1FF; break; }
@@ -1018,7 +1003,7 @@ static void draw_rect() {
 static void draw_line_seg(u32 c0, u32 xy0, u32 c1, u32 xy1, bool semi, bool gouraud, u32 at0, u32 at1) {
     text_flush();
     if (g_gpu_skip_draw || g_hud_src) return;
-    if (g_gpu_packet && hd_on() && g_renderer->hd() && hd_src_packet(g_gpu_packet).fx) return; // of a shot the port draws (gpu_hd_fx)
+    if (g_gpu_packet && hd_on() && g_renderer->hd() && hd_src_packet(g_gpu_packet).fx) return; // the port draws it
     Vertex a, b;
     a.x = sx11(xy0) + s_offx; a.y = sx11(xy0 >> 16) + s_offy;
     b.x = sx11(xy1) + s_offx; b.y = sx11(xy1 >> 16) + s_offy;

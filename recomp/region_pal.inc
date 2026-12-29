@@ -8,7 +8,7 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x800ACF08u, "rt_hook_frustum_planes"},
     {"ENG", 0x80055600u, "mouse_aim_unit_end"},   // a unit's update (battle_mouse.cpp)
     // the HD look: a view, a part of a model, what lies beyond the rim (hd_source.cpp); the HUD, the words and the marks the
-    // port draws (hd_words.cpp, hd_over.cpp). A routine has one hook: hd_all_* run the ends of both
+    // port draws (hd_words.cpp). A routine has one hook: hd_all_* run the ends of both
     {"ENG", 0x800A59B8u, "hd_all_view_end"},
     {"ENG", 0x80098F30u, "hd_src_objects_end"},
     {"ENG", 0x80096D90u, "hd_src_part_end"},
@@ -19,15 +19,16 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x800891CCu, "hd_fx_effect_end"},
     {"ENG", 0x8008CC70u, "hd_fx_effect_end"},
     {"ENG", 0x8008E858u, "hd_fx_effect_end"},
-    {"ENG", 0x8009F798u, "hd_all_sight_end"},
-    {"ENG", 0x80094E9Cu, "hd_over_bar_end"},
+    {"ENG", 0x8009F798u, "hd_fx_mark_end"},
+    {"ENG", 0x800A069Cu, "hd_fx_mark_end"},
+    {"ENG", 0x8009CE94u, "hd_fx_mark_end"},
     // and the effects (hd_effect.cpp): sprite, ring, wave, beam, what flies
     {"GAME", 0x801044B4u, "weapon_set_weapon_end"},
     {"ENG", 0x800742E8u, "weapon_set_names_end"},   // the toys' names: a weapon set's   // a weapon made for a battle: the marks a weapon set gives it
     {"ENG", 0x800A2EF0u, "hd_word_screen_end"},
     {"ENG", 0x800B04D0u, "hd_word_box_end"},
-    {"ENG", 0x80097690u, "hd_word_world_end"},
-    {"ENG", 0x80097720u, "hd_word_world_end"},
+    {"ENG", 0x80097690u, "hd_fx_mark_end"},
+    {"ENG", 0x80097720u, "hd_fx_mark_end"},
     {"ENG", 0x8008EDC0u, "hd_fx_shade_end"},
     {"ENG", 0x8008EE84u, "hd_fx_shade_end"},
     {"ENG", 0x800889C4u, "hd_fx_effect_end"},
@@ -52,6 +53,9 @@ static Patch k_patches[] = {
     {"ENG", 0x8009AB4Cu, nullptr, "hd_src_object(c->r[16]);"},
     // the pause menu's secret word that fulfils the goals gives points to the first team, which the port keeps elsewhere
     {"ENG", 0x800AE3BCu, nullptr, "c->r[4] = team_first();"},
+    // a team's colour, of the health a medic sees over another and of the smoke behind a flag: also one that the disc has none for
+    {"ENG", 0x800A0A6Cu, "mem_read32(c->r[19])", "team_colour_in_game(c->r[19])"},
+    {"GAME", 0x800EB67Cu, "mem_read32(c->r[2])", "team_colour_in_game(c->r[2])"},
     // BATTLE SELECT's list of maps is in: online with 3-6 players Battle Hill too (six.cpp)
     // a weapon set's numbers (weapon_set.cpp): the record a weapon (a0, a1) or a shot (a0, a1, a2) is made from
     {"GAME", 0x801044B4u, nullptr, "weapon_set_weapon(c);"},
@@ -61,7 +65,6 @@ static Patch k_patches[] = {
     {"GAME", 0x8010BE04u, nullptr, "weapon_set_trail(c);"},
     {"GAME", 0x8010C83Cu, nullptr, "weapon_set_end_effect(c);"},
     {"ENG", 0x80073FE4u, nullptr, "weapon_set_toys(c);"},   // TOYS.BIN (a0) with a weapon set's toys
-    {"SYS", 0x8003F8A0u, "c->r[2] =", "weapon_set_sound_load(c); c->r[2] ="},   // and loaded for the battle (v1)
     // the teams' first units: a copy with a row for every team, which has a base for each (also on Battle Hill
     // online with 3 or 4 teams: six_hill, set at the level's objects by six_hill_level)
     {"ENG", 0x8007113Cu, nullptr, "if (g_six) six_perm(c);"},
@@ -198,10 +201,9 @@ static Patch k_patches[] = {
     {"ENG", 0x8005629Cu, nullptr, "c->r[2] = mouse_aim_step(c->r[17], c->r[2]);"},
     // a player goes on to his next buddy (ENG 800A0454, s3 the player): the one whose pod was clicked (buddy_pick.cpp)
     {"ENG", 0x800A04E0u, nullptr, "c->r[16] = buddy_pick_next(c->r[19], c->r[16]);"},
-    // a battle's words (hd_words.cpp): a text and a number end; the loading picture's bar
+    // a battle's words (hd_words.cpp): a text and a number end
     {"SYS", 0x80042BF8u, nullptr, "hd_word_text_end(c->r[9]);"},
     {"ENG", 0x800944DCu, nullptr, "hd_word_number_end();"},
-    {"SYS", 0x8003B1BCu, nullptr, "loading_screen_bar((s16)c->r[3]);"},
     // the battle HUD's routines just before they return, and the text a number was formatted into
     // (hud_source.cpp; their entries are in k_entry_hooks)
     {"ENG", 0x8007BF9Cu, nullptr, "hud_src_leave(HUD_SRC_ICON);"},
@@ -260,8 +262,6 @@ static Patch k_patches[] = {
     {"GAME", 0x800F6BB0u, "c->r[2]", "battle_toy(c->r[2])"},
     {"GAME", 0x80103F88u, nullptr, "c->r[16] += battle_toys_more();"},
     {"GAME", 0x80103FC0u, "c->r[2]", "battle_toy(c->r[2])"},
-    {"SYS", 0x8003ED9Cu, "0x11u", "0x11u + battle_toys_more()"},
-    {"SYS", 0x8003EDBCu, "c->r[2]", "battle_toy(c->r[2])"},
     // a thing of the scenery breaks: its splinters' colours come from its model, not from what is on the screen (scenery_colours.cpp)
     {"ENG", 0x80090934u, nullptr, "splinter_colours_at(c->r[19], c->r[29] + 16u);"},
     // the computer's teams build the big piles (big_pad_ai.cpp): the order the table of states gives, or made blue; the
@@ -295,8 +295,7 @@ static Hook k_entry_hooks[] = {
 #include "models.inc"
 #include "view.inc"
 #include "ai.inc"
-    // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
-    // on the picture (hd_over.cpp)
+    // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp) and the words of a battle (hd_words.cpp)
     {"ENG", 0x800A59B8u, "hd_src_view(c->r[4], c->r[6]); hud_src_view(c->r[4], c->r[5], c->r[6]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
     {"ENG", 0x80096D90u, "hd_src_part();"},
     {"ENG", 0x8009B0F0u, "hd_src_part();"},
@@ -309,13 +308,21 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800891CCu, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8008EDC0u, "hd_fx_shade(c);"},
     {"ENG", 0x8008EE84u, "hd_fx_shade(c);"},
-    {"ENG", 0x8009F798u, "hd_over_sight(c); hd_fx_sight(c);"},
+    // called at 8009AE48 it is the ring of light that rises from a piece of scenery: the port's is in scene_scenery_effects.cpp
+    {"ENG", 0x80088398u, "if (c->r[31] == 0x8009AE50u) hd_fx_leave_out_thing();"},
+    // what the game marks over a view (scene_aim.h, scene_numbers.h): the sight, the life of whom one can heal, the black bands, seconds
+    {"ENG", 0x8009F798u, "hd_fx_mark();"},
+    {"ENG", 0x800A069Cu, "hd_fx_mark();"},
+    {"ENG", 0x8009CE94u, "hd_fx_mark();"},
+    {"ENG", 0x80097690u, "hd_fx_mark();"},
+    {"ENG", 0x80097720u, "hd_fx_mark();"},
     {"ENG", 0x800889C4u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8008E858u, "hd_fx_effect(c->r[4]);"},
     {"ENG", 0x8008CC70u, "hd_fx_effect(c->r[4]);"},
     {"ENG", 0x800892E0u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8008A570u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8009C6F4u, "hd_fx_leave_out_thing();"},
+    {"ENG", 0x8009A820u, "hd_fx_leave_out_thing();"},   // the cloth of a base's flag: the port's is in scene_scenery_effects.cpp
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
     {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},
@@ -334,12 +341,7 @@ static Hook k_entry_hooks[] = {
     {"SYS", 0x800422A4u, "hd_word_line(c);"},
     {"ENG", 0x800A2EF0u, "hd_word_place(HD_AT_SCREEN, 0);"},
     {"ENG", 0x800B04D0u, "{ const u32 q = c->r[4]; hd_word_box((s16)mem_read16(q) - 16, (s16)mem_read16(q + 2) - 8, (s16)mem_read16(q + 4) + 32, (s16)mem_read16(q + 6) + 16); }"},
-    {"ENG", 0x80097690u, "hd_word_world(true);"},
-    {"ENG", 0x80097720u, "hd_word_world(true);"},
     {"ENG", 0x80094480u, "hd_word_number(c);"},
-    // LOADING; a level's picture (8004D8CE: its map); the bar goes
-    {"SYS", 0x8003ABB8u, "loading_screen_begins((int)mem_read16(0x8004D8CEu));"},
-    {"SYS", 0x8003B070u, "loading_screen_disc_done();"},
     // the battle HUD: the build icon and the pods, a counter (health or ammo) and its icon, a number or the timer
     // (hud_source.cpp: their primitives are found by these, the port draws its own)
     {"ENG", 0x8007BAA4u, "if (ours(OURS_BATTLE)) return; hud_src_enter(HUD_SRC_ICON, c->r[4]);"}, // the port's own box: hud_team.cpp
@@ -352,12 +354,12 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800A6CB4u, "if (hud_zones(c)) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
     {"ENG", 0x800A6E60u, "if (hud_zones_of_view(c)) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
     // the upright health bars of missions 4, 14, 22 and 30, in the pods' place, and the routine that draws one
-    {"ENG", 0x800A5EA4u, "if (ours(OURS_BATTLE) && view_big_word(c)) return; hud_src_enter(HUD_SRC_WORD, 0);"},
+    {"ENG", 0x800A5EA4u, "if (ours_run(c, OURS_BATTLE, 0x800A5EA4u, view_big_word)) return; hud_src_enter(HUD_SRC_WORD, 0);"},
     {"ENG", 0x8009542Cu, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095534u, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095288u, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095740u, "hud_src_enter(HUD_SRC_BARS, 0);"},
-    {"ENG", 0x80094E9Cu, "hud_src_bar(c); if (c->r[31] == 0x800A0A7Cu) hd_over_bar(c, 0x800BCAA8u);"},
+    {"ENG", 0x80094E9Cu, "hud_src_bar(c);"},
     {"ENG", 0x800940D8u, "hud_src_enter(HUD_SRC_STATS, c->r[4]);"},
     {"ENG", 0x800945A8u, "hud_src_enter(HUD_SRC_STATS_ICON, c->r[4]);"},
     {"ENG", 0x800944F4u, "hud_src_enter(HUD_SRC_TIMER, c->r[4]);"},
@@ -376,6 +378,7 @@ static Hook k_entry_hooks[] = {
 #include "mode_rules.inc"
 #include "sound_steps.inc"
 #include "disc_files.inc"
+#include "pictures.inc"
 };
 static Hook k_call_hooks[] = {
     // a story's save is loaded, over the game's options: the first word is the language it was made in, and the one set

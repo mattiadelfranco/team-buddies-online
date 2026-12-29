@@ -5,6 +5,7 @@
 #include "game/battle/map/ground_look.h"
 #include "hd_world.h"
 #include "game/hd/scene/scene.h"
+#include "game/renderer/texpack.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -103,6 +104,13 @@ int own_picture_of(const HdSquare& square, const HdTexels& texels) {
     return hd_picture_of(texels.page, texels.palette, box[0], box[1], box[2], box[3], true, light.across, light.down);
 }
 
+// The player's folder textures/, or the level's, has a picture for what the game shows there: it wins over the port's drawing
+bool is_replaced(const HdSquare& square) {
+    if (!texpack::active()) return false;
+    const HdTexels texels = texels_of(square.picture);
+    return g_renderer->has_texture_picture(texels.page, texels.palette, texels.box);
+}
+
 // The port's own drawing of a pad, with the ground under it
 void show_own_picture(const HdSquare& square, int own, SquareDrawn& drawn) {
     constexpr u8 IN_PICTURE = 63;
@@ -117,7 +125,7 @@ void show_own_picture(const HdSquare& square, int own, SquareDrawn& drawn) {
     }
 }
 
-// The game's picture in the game's light: there is no drawing of the port's for it
+// The game's picture in the game's light: there is no drawing of the port's for it, or the renderer has another to show in its place
 void show_game_picture(const HdSquare& square, SquareDrawn& drawn) {
     for (int corner = 0; corner <= LAST_CORNER; corner++) {
         VertexF& at = drawn.corners[corner];
@@ -139,7 +147,8 @@ SquareDrawn square_drawn(const HdSquare& square, const HdSeenAt& seen_at, float 
         at.w = (float)seen.w;
         at.u = (u8)corner;                     // Renderer::hd_square() knows them by it
     }
-    if (hd_ground_has(square.number)) {
+    const bool replaced = is_replaced(square);
+    if (!replaced && hd_ground_has(square.number)) {
         drawn.state.hd_tile = square.number;
         return drawn;
     }
@@ -147,7 +156,7 @@ SquareDrawn square_drawn(const HdSquare& square, const HdSeenAt& seen_at, float 
     const HdTexels texels = texels_of(square.picture);
     drawn.state.texpage = texels.page;
     drawn.state.clut = texels.palette;
-    const int own = own_picture_of(square, texels);
+    const int own = replaced ? -1 : own_picture_of(square, texels);
     if (own >= 0) show_own_picture(square, own, drawn);
     else show_game_picture(square, drawn);
     return drawn;
@@ -204,7 +213,7 @@ HdWorldPlace hd_middle_of(const HdSquare& square) {
 }
 
 std::optional<HdTexels> hd_left_to_game(const HdSquare& square) {
-    if (hd_ground_has(square.number)) return std::nullopt;
+    if (hd_ground_has(square.number) || is_replaced(square)) return std::nullopt;
     const HdTexels texels = texels_of(square.picture);
     return own_picture_of(square, texels) >= 0 ? std::nullopt : std::optional<HdTexels>(texels);
 }

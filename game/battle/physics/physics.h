@@ -3,6 +3,7 @@
 #pragma once
 #include "game/battle/memory/game_records.h"
 #include "game/battle/weapons/shots.h"   // vectors, angles, and calling a routine of the game
+#include <functional>
 #include <vector>
 
 namespace physics {
@@ -89,5 +90,14 @@ template <class Look> void for_each_in(u32 the_sector, u32 kinds, Look look) {
         for (u32 one = sector::first(the_sector, kind); one; one = thing::next_in_sector(one)) look(one);
     }
 }
+
+// ---- what a player looks at (physics_sight.cpp), for who only asks: nothing is changed
+struct InSight { u32 thing = 0; ThingKind kind = KIND_UNIT; };     // 0: nothing is
+struct FromMiddle { s32 x, y; bool is_ahead; };                    // of the picture, in its dots; is_ahead: before the camera
+using SeenAt = std::function<FromMiddle(const Vector& place)>;
+// The thing of these kinds (a bit each) nearest to the middle of the picture, of those near the place
+InSight thing_in_middle(u32 kinds, const Vector& near_place, const SeenAt& seen_at);
+// Since the level began a player has looked at the zone of a rule, with nothing else in sight
+bool a_zone_was_in_sight();
 
 }

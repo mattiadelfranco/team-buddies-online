@@ -8,6 +8,7 @@
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/weapons/weapon_set.h"
+#include "shared/team_colours.h"
 #include <algorithm>
 #include <iterator>
 
@@ -41,12 +42,6 @@ u32 play_from(u32 list, u32 which, u32 position, s32 loudness) {
 
 // ---------------------------------------------------------------- the sounds of weapons
 // Weapons share groups of up to five sounds. A battle loads only those that its weapons have, one after the other
-
-namespace weapon_sounds {                            // a group
-constexpr u32 SIZE = 2;
-constexpr Field<u8> first{0};                        // which loaded sound the first of them is
-constexpr Field<u8> has{1};                          // a bit for each of the five
-}
 const u32 GROUP_OF_WEAPON = ra(0x80047890u);         // a byte for each weapon
 const u32 WEAPON_SOUNDS = ra(0x80047A14u);           // (weapon_sounds)
 const u32 WEAPON_LOUDNESS = ra(0x80047AC8u);         // five bytes for each group, of 128
@@ -60,7 +55,6 @@ u32 bits_below(u32 mask, u32 bit) {
 
 // ---------------------------------------------------------------- the voices of units
 
-const u32 VERSUS = ra(0x8004D934u);                  // not 0: teams that players set up; 0: the tutorial
 const u32 VOICE_SET_OF = ra(0x8004880Cu);            // s16 for each speaker: which set of voices it has, below 0 none
 const u32 VOICES = ra(0x80047CCCu);                  // for each set all the voices (voice_of_set)
 const u32 VOICE_HABITS = ra(0x80048898u);            // for each voice (voice_habit)
@@ -68,42 +62,19 @@ const u32 FIRST_VOICE = ra(0x8004A674u);             // u16: the number of the f
 const u32 SECONDS_NOW = ra(0x8004A65Cu);             // u16: since the battle began
 const u32 SAID_AT = ra(0x80047988u);                 // u16 for each loaded voice: the second in which it was last said,
 const u32 ANYTHING_SAID_AT = ra(0x8004A668u);        // and any of them
-const u32 PEOPLES = ra(0x80047978u);                 // a byte for each colour of a team: its people
+const u32 PEOPLES = ra(0x80047978u);                 // a byte for each of the disc's colours of a team: its people
 
 // What a unit is called up with to fight, and may always say
 constexpr u32 FIRST_ANSWER = 37, LAST_ANSWER = 39;
 
-u32 type_of(u32 unit) { return unit_type::number(unit::type(unit)); }
-
-// The ghost of a species speaks as the species does
-u32 type_in_life(u32 type) {
-    constexpr u32 FIRST_GHOST = 36, LIVING[] = {0, 33, 31, 5, 4, 3, 1, 2};
-    const u32 ghost = type - FIRST_GHOST;
-    return ghost < std::size(LIVING) ? LIVING[ghost] : type;
-}
-
-// In the tutorial the teams that play against the player's, the first, have no more to say than this
-bool may_say_in_tutorial(u32 which, u32 speaker) {
-    constexpr u32 ONE_THAT_TALKS = 52;               // a type of unit
-    constexpr u32 PLAYERS_TEAM = 0;
-    constexpr u32 ALWAYS_SAID[] = {32, 44, 45, 46}, FIRST_OF_LESSONS = 61;
-    const u32 its_team = unit::team(speaker);
-    if (!its_team || type_of(speaker) == ONE_THAT_TALKS) return true;
-    const u32 number = team::number(its_team);
-    if (number == PLAYERS_TEAM || number >= mem_read32(PLAYING_TEAMS)) return true;
-    return which >= FIRST_OF_LESSONS || std::find(std::begin(ALWAYS_SAID), std::end(ALWAYS_SAID), which) != std::end(ALWAYS_SAID);
-}
-
-// -> its row of VOICE_SET_OF: in teams that players set up the people counts, not the type
+// -> its row of VOICE_SET_OF: in a battle the people counts, not the type
 u32 row_of_speaker(u32 speaker) {
     constexpr u32 FIRST_PEOPLE = 62;
-    if (mem_read32(VERSUS)) return FIRST_PEOPLE + sounds::people_of_colour((u16)team::colour(unit::team(speaker)));
-    return type_in_life(type_of(speaker));
+    return FIRST_PEOPLE + sounds::people_of_colour((u16)team::colour(unit::team(speaker)));
 }
 
 // -> the voice (voice_of_set), 0: this unit has none for it
 u32 voice_of(u32 which, u32 speaker) {
-    if (!mem_read32(VERSUS) && !may_say_in_tutorial(which, speaker)) return 0;
     const s32 set = (s16)mem_read16(VOICE_SET_OF + 2 * row_of_speaker(speaker));
     if (set < 0) return 0;
     const u32 voice = VOICES + ((u32)set * voice_of_set::COUNT + which) * voice_of_set::SIZE;
@@ -178,7 +149,9 @@ u32 sounds::play_voice(CPU* c, u32 which, u32 position, s32 loudness, u32 speake
     return sound;
 }
 
-u32 sounds::people_of_colour(u32 colour) { return mem_read8(PEOPLES + colour); }
+u32 sounds::people_of_colour(u32 colour) {
+    return mem_read8(PEOPLES + (team_colours::is_of_port((int)colour) ? team_colours::of((int)colour).alike : (int)colour));
+}
 
 u32 sounds::voice_of_shot(u32 type) {
     enum Boast : u32 { OF_FIRE, OF_ICE, OF_ONE_THAT_SEEKS, OF_SMALL_BLAST, OF_BIG_BLAST, OF_FUSE };

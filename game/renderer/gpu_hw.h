@@ -301,6 +301,7 @@ struct HwRenderer : Renderer {
 
     void xc_clear() {
         tp_none.clear();
+        tp_asked.clear();
         xc_map.clear();
         xc_entries.clear();
         xc_buckets.clear();
@@ -329,6 +330,11 @@ struct HwRenderer : Renderer {
         xc_mb = mb;
         xc_scale = S;
         xc_budget = 512LL * 512 * S * S;
+    }
+
+    bool xc_ready() { // the atlas is as the settings want it; false: there is none
+        if (xc_mb != g_settings.xbr_cache_mb || xc_scale != S) xc_setup(g_settings.xbr_cache_mb);
+        return xc_side != 0;
     }
 
     bool xc_shelf(int w, int h, int& x, int& y) {
@@ -405,8 +411,7 @@ struct HwRenderer : Renderer {
     // rectangles) get a cell only once their AI picture is in
     bool xc_cell(const GpuDrawState& st, u32 box, u32& cell, bool rect) {
         xc_rep = false;
-        if (xc_mb != g_settings.xbr_cache_mb || xc_scale != S) xc_setup(g_settings.xbr_cache_mb);
-        if (!xc_side) return false;
+        if (!xc_ready()) return false;
         const bool filt = settings_tex_filter(g_settings) == TEX_XBR || settings_tex_filter(g_settings) == TEX_AI;
         const int pw = ((int)((box >> 16) & 255) - (int)(box & 255) + 1) * S, ph = ((int)(box >> 24) - (int)((box >> 8) & 255) + 1) * S;
         // too big: over a quarter of the atlas side; a rectangle texture_filtering = ai redraws (a picture, at most
@@ -535,6 +540,24 @@ struct HwRenderer : Renderer {
         return nullptr;
     }
 
+    // The HD look draws a square of the ground with its picture if it has one, and with shapes of its own if not. So it asks for every
+    // square in sight, and the answer is kept until something is written to those texels
+    struct Asked { u32 serial; bool has; };
+    std::unordered_map<XcKey, Asked, XcHash> tp_asked;
+    bool has_texture_picture(u16 page, u16 palette, const int (&box)[4]) override {
+        if (!texpack::active() || !xc_ready()) return false; // pictures are shown through the cache's cells
+        const XcKey key = {(u32)(page & 0x19F) | (u32)palette << 16, 0, (u32)(box[0] | box[1] << 8 | box[2] << 16) | (u32)box[3] << 24};
+        const auto known = tp_asked.find(key);
+        if (known != tp_asked.end() && xc_source(key) <= known->second.serial) return known->second.has;
+        GpuDrawState texels = {};
+        texels.texpage = page;
+        texels.clut = palette;
+        u32 square;
+        const bool has = tp_find(texels, key.box, square) != nullptr;
+        tp_asked[key] = {xc_serial, has};
+        return has;
+    }
+
     // the cell (pw x ph atlas pixels for the box's texels) from e's picture, which covers e.rbox: bilinear,
     // premultiplied as the atlas holds it
     void tp_upload(XcEntry& e, u32 box, int pw, int ph) {
@@ -623,7 +646,7 @@ struct HwRenderer : Renderer {
                 if (depth == 0) p = shadow[cy * 1024 + ((cx + ((row[(tpx + (u >> 2)) & 1023] >> ((u & 3) * 4)) & 15)) & 1023)];
                 else if (depth == 1) p = shadow[cy * 1024 + ((cx + ((row[(tpx + (u >> 1)) & 1023] >> ((u & 1) * 8)) & 255)) & 1023)];
                 else p = row[(tpx + u) & 1023];
-                ai_px[(size_t)y * W + x] = p ? rgb555_to_rgba(p) | 0xFF000000u : 0u;
+                ai_px[(size_t)y * W + x] = texpack::rgba_of_texel(p);
                 any |= p != 0;
             }
         }
@@ -680,6 +703,7 @@ struct HwRenderer : Renderer {
             if (xc_side) { flush(); xc_clear(); }
         }
         if (tp_none.size() > 65536) tp_none.clear();
+        if (tp_asked.size() > 65536) tp_asked.clear();
         if (!xc_side) return;
         if (xc_starved == xc_frame - 1 && xc_frame - xc_cleared > 600) {
             flush();
@@ -1224,7 +1248,8 @@ struct HwRenderer : Renderer {
     }
 
     // a face grown by an ellipse ix, iy (an octagon): the hull of the octagons around its corners
-    void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& state, u32 bgr) override {
+    void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& state) override {
+        const u32 INK = 0x0E0D0D; // nearly black, as blue, green, red
         GpuDrawState st = state;
         float w = v[0].w; // as near as the nearest of its corners
         for (int k = 1; k < n; k++) w = std::min(w, v[k].w);
@@ -1251,7 +1276,7 @@ struct HwRenderer : Renderer {
         GpuDrawState s = st;
         s.dither = false;
         HwVertex q[66];
-        for (int k = 0; k < t; k++) q[k] = hv(h[k].x, h[k].y, (u8)bgr, (u8)(bgr >> 8), (u8)(bgr >> 16), 0, 0, 0, s), q[k].w = w;
+        for (int k = 0; k < t; k++) q[k] = hv(h[k].x, h[k].y, (u8)INK, (u8)(INK >> 8), (u8)(INK >> 16), 0, 0, 0, s), q[k].w = w;
         hd_fan(q, t);
     }
 

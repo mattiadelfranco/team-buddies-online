@@ -7,7 +7,8 @@ namespace scene {
 
 constexpr int NO_WEAPON = -1;
 
-// The port's own model for a part, in the colours of the battle's set of weapons, or the one that set brings for it
+// The port's own model for a part, in the colours of the battle's set of weapons, or the one that set brings for it. None where
+// the level has pictures of its own for the part: those are shown on the disc's shape
 struct PortModel {
     static constexpr int NONE = -1;
     int number;                                // of the drawing (hd_arms.cpp), NONE

@@ -601,10 +601,7 @@ static void bios_b0(CPU* c, u32 fn) {
     case 0x09: s_events[a0 & 31].status = EvStUNUSED; v0 = 1; break;
     case 0x0A: {
         Event& e = s_events[a0 & 31];
-        for (int guard = 0; e.status == EvStACTIVE && guard < 100000; guard++) {
-            if (g_next_event > g_cycles) g_cycles = g_next_event;
-            rt_events(c);
-        }
+        for (int guard = 0; e.status == EvStACTIVE && guard < 100000; guard++) wait_for_event(c);
         if (e.status == EvStALREADY) { e.status = EvStACTIVE; v0 = 1; } else v0 = 0;
         break;
     }

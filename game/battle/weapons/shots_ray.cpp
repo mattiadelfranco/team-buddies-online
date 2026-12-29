@@ -37,7 +37,7 @@ constexpr u32 STRUCK_BY_RAYS = 1 << KIND_UNIT | 1 << KIND_CRATE | 1 << KIND_VEHI
 // the rays with something of their own, by their row in PROJECTILES.BIN
 constexpr u32 FIRE_11 = 11, VIOLET = 40, WIDE_68 = 68, DOWNWARDS = 76;
 
-u32 number_of(u32 the_shot) { return shot_type::number(shot::type(the_shot)) & 0xFFFF; }
+u32 number_of(u32 the_shot) { return known_as(shot::type(the_shot), ShotAspect::BEHAVIOUR); }
 void hit(CPU* c, u32 one, u32 the_shot) { call_method(c, thing::routines(one), IS_HIT, one, the_shot); }
 void show(CPU* c, u32 which, u32 place_at) { call_game(c, ROUTINE_SHOW, which, place_at, 0); }
 
@@ -262,15 +262,8 @@ void show_twin_bolts(CPU* c, u32 beam, u32 start_at) {
 
 // What is seen from the weapon to where the beam ends. `start_at`: where it left; `struck`: whether it hit a thing
 void show_beam(CPU* c, u32 beam, u32 start_at, bool struck) {
-    constexpr u32 V1 = 3;                          // where weapon_set_end_effect finds the shot's number
-    const CPU before = *c;
-    c->r[V1] = number_of(beam);
-    weapon_set_end_effect(c);
-    const u32 number = c->r[V1];
-    *c = before;
-
     const u32 end_at = shot::place.at(beam, 0), muzzle_at = weapon::muzzle.at(unit::in_hand(shot::owner(beam)), 0);
-    switch (number) {
+    switch (known_as(shot::type(beam), ShotAspect::END_EFFECT)) {
     case 5: case 62:
         show_bolt(c, muzzle_at, end_at, 150, 4, 1);
         break;

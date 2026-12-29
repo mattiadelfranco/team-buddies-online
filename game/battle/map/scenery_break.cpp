@@ -2,6 +2,9 @@
 // team's pad and sign along, what it hides and holds comes out, and a wreck of it stays, or nothing.
 #include "game/battle/sounds/battle_sounds.h"
 #include "scenery.h"
+#include "shared/team_colours.h"
+#include <cctype>
+#include <string>
 
 namespace scenery_ours {
 namespace {
@@ -25,6 +28,7 @@ constexpr u32 OUT_OF_ALL = 1;
 constexpr u32 BASE_BREAKS = 20;             // a sound
 
 const u32 TEXTS_AT = ra(0x80046B14u);            // -> the level's texts, the address of each
+const u32 OPTIONS = ra(0x8004A9C4u);             // namespace options
 const u32 HINT = ra(0x800C0498u), HINT_SINCE = ra(0x800C045Cu);   // the text at the foot of the screen, and the step it came in
 const u32 MESSAGE = ra(0x800C049Cu);             // the text in the middle of it
 void show_message(u32 which) { mem_write32(MESSAGE, mem_read32(mem_read32(TEXTS_AT) + 4 * which)); }
@@ -100,7 +104,7 @@ void leave_gifts(CPU* c, u32 one) {
     constexpr u16 PACE = 30;
     const u32 type = scenery::type(one);
     if (!scenery_type::gift_count(type)) return;
-    if ((random_number() & 0xFFF) >= scenery_type::gives_chance(type) || setup::tutorial(MATCH_SETUP)) return;
+    if ((random_number() & 0xFFF) >= scenery_type::gives_chance(type)) return;
     for (u32 i = 0; i < scenery_type::gift_count(type); i++) {
         const u32 gift = scenery_type::gift(type, i), from_angle = random_number(), many = scenery_gift::how_many(gift);
         for (u32 which = 0; which < many; which++) {
@@ -117,6 +121,19 @@ void leave_gifts(CPU* c, u32 one) {
 constexpr u32 PLAYER_LOST = 253, PLAYER_LOST_HINT = 254;   // among the level's texts
 constexpr u32 LAST_BASE = 233, BASE_OF_COLOUR = 244, BEACON_GONE = 229;
 
+// The disc names its own colours only. A text begins with how it lies on the screen and ends with its line
+void tell_base_of(u32 colour) {
+    if (!team_colours::is_of_port((int)colour)) return show_message(BASE_OF_COLOUR + colour);
+    const u32 WRITTEN = PORT_RAM + 0x61480;
+    constexpr const char *BEFORE[] = {"_C", "_CBASE ", "_CBASE "}, *AFTER[] = {" BASE DESTROYED\r", " DISTRUTTA\r", " DESTRUIDA\r"};
+    const u32 language = std::min<u32>(options::language(OPTIONS), 2);
+    std::string name = team_colours::of((int)colour).names[language];
+    for (char& letter : name) letter = (char)toupper(letter);
+    const std::string text = BEFORE[language] + name + AFTER[language];
+    for (u32 i = 0; i <= text.size(); i++) mem_write8(WRITTEN + i, (u8)text.c_str()[i]);
+    mem_write32(MESSAGE, WRITTEN);
+}
+
 // Alone against the computer the player is told whose base it was
 void tell_lone_player(u32 its_team) {
     constexpr u32 MAP_OF_LAST_BASE = 30;
@@ -125,7 +142,8 @@ void tell_lone_player(u32 its_team) {
         mem_write32(HINT_SINCE, mem_read32(BATTLE_CLOCK));
         show_message(PLAYER_LOST_HINT);
     } else {
-        show_message(setup::map(MATCH_SETUP) == MAP_OF_LAST_BASE ? LAST_BASE : BASE_OF_COLOUR + team::colour(its_team));
+        if (setup::map(MATCH_SETUP) == MAP_OF_LAST_BASE) show_message(LAST_BASE);
+        else tell_base_of(team::colour(its_team));
     }
 }
 
@@ -135,7 +153,7 @@ void make_crater(CPU* c, u32 one, u32 width, u32 depth, u32 harm) {
 
 void break_base_of(CPU* c, u32 one, u32 its_team) {
     play(BASE_BREAKS, one);
-    if (setup::players(MATCH_SETUP) == 1 && !setup::tutorial(MATCH_SETUP) && !has(one, scenery::CHARGER)) tell_lone_player(its_team);
+    if (setup::players(MATCH_SETUP) == 1 && !has(one, scenery::CHARGER)) tell_lone_player(its_team);
     make_crater(c, one, 1000, 3000, 0);
     make_crater(c, one, 500, 0, 400);
     const u32 its_pad = scenery::base(one), sign = pad::base_sign(its_pad);

@@ -83,6 +83,16 @@ void fatal(const char* fmt, ...) {
     plat_exit(1);
 }
 
+void graphics_end(GameExit code, const char* fmt, ...) {
+    char why[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(why, sizeof why, fmt, ap);
+    va_end(ap);
+    plog("gpu: the game ends, it can't be drawn: %s (exit code %d)\n", why, code);
+    plat_exit(code);
+}
+
 // ---------------------------------------------------------------- screenshots (uncompressed PNG)
 static u32 crc32_png(const u8* d, size_t n, u32 c = 0xFFFFFFFF) {
     static u32 t[256];
@@ -454,11 +464,11 @@ static void wait_until(long long t) {
     }
 }
 
-// The game's vblank rate (59.84 Hz) is a little off a 60 Hz screen's (or 120, 240): by its own clock one frame in
-// about 380 stays up for two refreshes. With vsync, offline, the game follows the screen instead (0.27% faster
-// on a 60.00 Hz screen) and the sound is played that much faster with it (platform_pace_ratio). Online every
-// machine runs at the same rate: the input referee's clock (59.94 Hz, its tick) when the session has one, so
-// that no machine falls a frame behind it every ~600 (a frame caught up: a picture not shown), else the game's
+// The game's vblank rate (49.75 Hz) is a little off a 50 Hz screen's (or 100, 150): by its own clock one frame in
+// about 200 stays up for two refreshes. With vsync, offline, the game follows such a screen instead (0.5% faster
+// on a 50.00 Hz one) and the sound is played that much faster with it (platform_pace_ratio). Online every
+// machine runs at the same rate: the input referee's clock when the session has one, so that no machine falls
+// behind it (the host asked for the game's own, GAME_FRAME_US; an older server keeps to 59.94 Hz), else the game's
 // own rate. TB_PACE_LOCK=0 (test harness): the screen is never followed.
 static bool s_follow; // pace_hz follows the screen
 static double pace_hz() {

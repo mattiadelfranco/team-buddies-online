@@ -241,7 +241,6 @@ void units_of_piles(RoutineCase& test) {
 void toy_to_tell(RoutineCase& test) {
     const u32 one = any_toy(test);
     set(test, setup::story, MATCH_SETUP, !test.chance(10));
-    set(test, setup::tutorial, MATCH_SETUP, test.chance(10));
     set(test, toy::name_shown, one, test.random(2));
     set(test, toy::name, one, test.random(0x10000));
     if (test.chance(20)) set(test, toy::row, one, toy::FIRST_POWERUP + test.random(3));
@@ -287,6 +286,17 @@ const RoutineTests tests(OURS_LISTS, {
     {"unwatch_wholly", ra(0x800753B4u), NO_ANSWER, who_and_what_or_none},
     {"watch_make_ready", ra(0x80074BC4u), ANSWERS, no_argument},
     {"watch_begin_program", ra(0x80075740u), NO_ANSWER, no_argument},
+    {"sectors_begin_program", ra(0x8006E8FCu), NO_ANSWER, no_argument},
+    {"rounds_begin_program", ra(0x80082180u), NO_ANSWER, no_argument},
+    {"teams_begin_program", ra(0x800A730Cu), NO_ANSWER, no_argument},
+    {"units_begin_program", ra(0x800E4454u), NO_ANSWER, no_argument},
+    {"crates_begin_program", ra(0x800E53A8u), NO_ANSWER, no_argument},
+    {"pads_begin_program", ra(0x800E6678u), NO_ANSWER, no_argument},
+    {"special_crates_begin_program", ra(0x800EB878u), NO_ANSWER, no_argument},
+    {"conditions_begin_program", ra(0x800EBB78u), NO_ANSWER, no_argument},
+    {"sensors_begin_program", ra(0x800EC17Cu), NO_ANSWER, no_argument},
+    {"rules_begin_program", ra(0x800EDC9Cu), NO_ANSWER, no_argument},
+    {"endings_begin_program", ra(0x800F0650u), NO_ANSWER, no_argument},
     {"set_touched", ra(0x80075788u), NO_ANSWER, thing_and_touched},
     {"thing_begin", ra(0x800757DCu), ANSWERS, thing_to_begin},
     {"thing_end", ra(0x800758DCu), NO_ANSWER, thing_to_end},

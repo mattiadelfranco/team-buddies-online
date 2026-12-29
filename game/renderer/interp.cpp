@@ -913,14 +913,13 @@ void draw(const Frame& A, const Frame& B, float t) {
     const float iy = hd_ink() * dd.h / 240.f;
     const float ix = iy * dd.w * 3 / (dd.h * 4.f) * (g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.f : 1.f);
     auto ink = [&](const Prim& b, const GpuDrawState& st) {
-        if (!b.st.hd_line) return;
         VertexF v[4];
         for (int k = 0; k < b.n; k++) {
             float mx, my;
             move(b.dx[k], b.dy[k], mx, my);
             v[k] = VertexF{b.v[k].x + b.v[k].px + mx + dx, b.v[k].y + b.v[k].py + my + dy, 0, 0, 0, 0, 0, b.v[k].pw};
         }
-        if (!too_big(b.v[0], b.v[1], b.v[2])) g_renderer->hd_ink(v, b.n, ix, iy, st, b.st.hd_line);
+        if (!too_big(b.v[0], b.v[1], b.v[2])) g_renderer->hd_ink(v, b.n, ix, iy, st);
     };
     size_t extra = 0;
     for (const Prim& b : B.prims) {
@@ -1096,8 +1095,8 @@ int target_fps() {
 }
 
 // One picture per vblank only fits the screen when the game follows it. When it does not (online, or a screen the
-// game cannot follow), 59.84 vblanks/s (online 59.94) against 60 refreshes shows one picture in ~375 (~1000) for
-// two refreshes: a hitch every ~6 s (~17 s). With V-Sync at the screen's own rate each refresh then gets the
+// game cannot follow), 49.75 vblanks/s against 50 refreshes shows one picture in ~200 for two refreshes: a hitch
+// every ~4 s. With V-Sync at the screen's own rate each refresh then gets the
 // moment it is shown instead (the unlocked path at the refresh rate). TB_DRIFT_BLEND=0: the old way (test harness).
 static bool drift_blend(int fps) {
     static const bool off = getenv("TB_DRIFT_BLEND") && !atoi(getenv("TB_DRIFT_BLEND"));
@@ -1105,7 +1104,7 @@ static bool drift_blend(int fps) {
            !platform_follows_screen();
 }
 
-// The European disc has 49.75 vblanks a second offline: one picture for each is not the 60 asked for, and comes unevenly on
+// The game has 49.75 vblanks a second: one picture for each is not the 60 asked for, and comes unevenly on
 // any faster screen (120, 144, 165 Hz). Not where the screen itself shows fewer than that with V-Sync.
 static bool above_vblanks(int fps) {
     return fps > platform_vblank_hz() * 1.05 && (!settings_vsync(g_settings) || platform_refresh_hz() >= fps);

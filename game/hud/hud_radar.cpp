@@ -8,6 +8,7 @@
 #include "game/recompiled/rec.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/memory/unit_places.h"
+#include "shared/team_colours.h"
 #include <initializer_list>
 
 namespace {
@@ -45,8 +46,7 @@ int colour_of(u32 a_team) { return (int)team::colour(a_team); }
 
 // What shows a team's colour or, with one of the others, that it is nobody's
 int team_or_nobody(u32 colour) {
-    constexpr u32 NOBODY = 3, COLOURS = 9;
-    return colour == NOBODY || colour >= COLOURS ? HD_GREY : (int)colour;
+    return colour == team_colours::GREY || !team_colours::is_a_teams((int)colour) ? HD_GREY : (int)colour;
 }
 
 bool is_out_of_sight(u32 one) { return (unit::effect_flags(one) & unit::OUT_OF_SIGHT) != 0; }
@@ -138,17 +138,10 @@ void add_enemies(Marks& marks) {
 // ---------------------------------------------------------------- the bases
 bool is_a_teams(u32 a_pad) { return pad::team(a_pad) && team::pad(pad::team(a_pad)) == a_pad; }
 
-// The tutorial goes on in one part of its map at a time
-bool is_in_tutorials_part(u32 a_pad) {
-    const s16 x = pad::x(a_pad), z = pad::z(a_pad);
-    return x > (s16)mem_read16(ra(0x800C04FCu)) && z > (s16)mem_read16(ra(0x800C0504u)) &&
-           x < (s16)mem_read16(ra(0x800C0510u)) && z < (s16)mem_read16(ra(0x800C0518u));
-}
-
 void add_bases(Marks& marks) {
     for (u32 i = 0; i < pads_in_battle(); i++) {
         const u32 a_pad = pad_at(i);
-        if (!is_a_teams(a_pad) || (setup::tutorial(MATCH_SETUP) && !is_in_tutorials_part(a_pad))) continue;
+        if (!is_a_teams(a_pad)) continue;
         const HdBlip::Kind kind = pad::off(a_pad) ? HdBlip::BASE_LOST : HdBlip::BASE;
         marks.push_back({kind, colour_of(pad::team(a_pad)), pad::x(a_pad), pad::z(a_pad), SHOWN_OUTSIDE});
     }

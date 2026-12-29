@@ -13,7 +13,7 @@ struct HdBuddy {
     u8 look = 0, mood = 0, team = 0;       // hd_buddy_shapes.inc
     u8 pack = 0;                           // whose animations and looks it has: buddy_pack()'s
     bool white = false, frozen = false, holds = false, asleep = false;
-    u8 flash[3] = {255, 255, 255};         // white: the light on it, which is a colour when it gives an order
+    HdFlash flash;                         // white: in which colour, one of its own when an order is about it
     u32 unit = 0;
     int group = 0;                         // of the parts drawn together
     float lean[3] = {0, 0, 1};             // forwards, to its right, stretch: radians, radians, times
@@ -25,7 +25,7 @@ struct HdBuddy {
     float light[3] = {0, -1, 0};           // towards it, in the view
 };
 
-const u8 (&hd_buddy_team(int colour))[2][3];     // a team's cloth and the darker one: 0 blue, brown, green, grey, orange, pink, purple, red, 8 yellow
+const u8 (&hd_buddy_team(int colour))[2][3];     // a team's cloth and the darker one (team_colours.h)
 int hd_buddy_weapon(u32 object);                 // the number of the weapon that unit holds, -1: not a unit, or none
 bool hd_buddy_in_battle(u32 object);              // it is one of the battle's units, not a character of a map or a mission
 u32 hd_buddy_look(const std::string& name);      // a kind of Buddy by its name in docs/TBBUDDY_FORMAT.md: a bit for each HdBuddy::look it has, 0: none

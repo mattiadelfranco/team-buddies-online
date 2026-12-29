@@ -147,7 +147,7 @@ void Effects::add_effect(u32 effect) {
     if (look >= FIREBALL_FIRST && look <= FIREBALL_LAST) { add(effect, place, [&](Shapes& shapes) { add_fireball(shapes, place, way, size * .42f); }); return; }
     if (look == SOFT_LIGHT && is_on_shot) {
         constexpr u32 THROWN[] = {19, 42};         // the types of shot that are thrown and shine; of the others a ball of fire has its light already
-        const u32 type = shot_type::number(shot::type(glow::whom(effect)));
+        const u32 type = shots::known_as(shot::type(glow::whom(effect)), ShotAspect::TRAIL);
         if (std::find(std::begin(THROWN), std::end(THROWN), type) == std::end(THROWN)) return;
     }
 

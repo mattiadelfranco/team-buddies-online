@@ -15,7 +15,5 @@ void write_next_battle(const BattleSetup& battle, int players, const std::vector
 // The teams of `players` players and of `computers`, each with a colour of its own. A player has the colour of the last time
 std::vector<BattleTeam> teams_of(int players, int computers, const tbmap::TeamStars& stars);
 
-void next_frame(CPU* c);                             // the game stands still until the next vblank is over
-
 void session_battle_start(CPU* c);                   // in a session: waits for the battle of its host, then writes it
 void offline_battle_start(CPU* c);                   // on this PC: waits for the battle asked for (game/app/offline_battle.cpp)

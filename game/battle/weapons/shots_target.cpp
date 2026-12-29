@@ -51,7 +51,7 @@ bool is_spared(CPU* c, u32 the_shot, u32 one, u32 kind) {
     const u32 owner = shot::owner(the_shot);
     if (kind == KIND_UNIT && owner && !shot_type::beam(type) && on_side_of(c, owner, one)) return true;
     if (one == owner || one == shot::shooter(the_shot)) return true;
-    return (shot_type::number(type) & 0xFFFF) == SPARING_SHOT && kind == KIND_UNIT &&
+    return known_as(type, ShotAspect::BEHAVIOUR) == SPARING_SHOT && kind == KIND_UNIT &&
            unit_type::number(unit::type(one)) == SPARED_UNIT;
 }
 

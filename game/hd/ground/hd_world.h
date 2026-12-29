@@ -23,6 +23,7 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
+bool hd_src_shows_battle();    // the world of a battle is in that list; so it is said of every list when the look is not HD
 struct HdView;                 // below: a view's camera
 struct HdPacket { int obj = 0; int model = -1; enum Turn : u8 { WHOLE, FAR_SIDE, NEAR_SIDE }; bool fx = false, veil = false; }; // obj: the number of the model it is of, 0 none
 HdPacket hd_src_packet(u32 addr);
@@ -31,7 +32,7 @@ int hd_src_views_of_a_frame(); // a view has the number it had a frame before an
 std::string hd_src_name(u32 object); // of the model it has, or its sort and kind
 const std::vector<struct HdTurn>& hd_src_turns(u32 addr); // what the port draws where that packet is
 bool hd_src_ink_due(int obj);  // true once per model and list
-bool hd_src_held(u32 addr);    // this packet is drawn later: with those of hd_src_before() or hd_src_behind() of another one
+bool hd_src_held(u32 addr);    // this packet is drawn later: with those of hd_src_before() of another one
 const std::vector<u32>& hd_src_before(u32 addr); // a see-through model's last packet: all its others, which it waits for...
 const u32* hd_src_veil(u32 addr);                 // ...its first and last one, for each of them; null: not of such a model
 bool hd_src_veiled(int which);                    // hd_model_of() of one
@@ -51,7 +52,8 @@ struct HdTurn { int which; size_t at; HdPacket::Turn turn; }; // a model and wha
 const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn = HdPacket::WHOLE); // its faces, and a line around it
 
 // hd_arms.cpp: weapons and other things as the port's own drawings (TB_HD_ARMS names their file)
-struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; bool cold; };
+struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; bool cold;
+                   double gone = 0; }; // gone: how far what goes round in it has run, the pads of a track, in the game's units
 bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3]); // where the camera is, by the axes of what it sees; false: none
 HdArm hd_arm_when(int which);
 bool hd_arm_loose(int which);                // a shape of tools/shapes: its faces are in no order
@@ -164,18 +166,17 @@ const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4]);
 std::vector<int> hd_model_over(const HdVertex (&q)[4], int view);
 void hd_ground_glow(float& x, float& z); // hd_ground.cpp: towards the light on borders
 
-// hd_effect.cpp: the sight, the frame round a chosen crate, the shadows of figures, in place of the game's packets for them (HdPacket::fx)
+// hd_effect.cpp: the shadows of figures, in place of the game's packets for them (HdPacket::fx)
 struct HdEffectPart { int from, n, how; float a; bool ground; int solid = -1; }; // vertices; 0 plain, 1 added, 2 taken away, 3 see-through, `a` of it covers, 4 what is there times it; solid: not vertices but hd_fx_solid()'s
-const HdShown& hd_fx_solid(int which);       // one of those hd_fx_draw() just gave
+const HdShown& hd_fx_solid(int which);       // one of those hd_fx_on_square() just gave
 void hd_fx_view(bool on);
 void hd_fx_leave_out_thing();                  // what the game draws from here on is a thing that the port draws from the battle's memory...
 void hd_fx_thing_ends();                       // ...until here
+bool hd_fx_leaves_out();                       // what the game draws now is something that the port draws from the battle's memory
 void hd_fx_forget(u32 lo, u32 hi);
 void hd_fx_list();                             // a list goes out...
 int hd_fx_packet(u32 addr);                    // ...with these packets (the view's number, 0: none of them)...
 void hd_fx_sent();                             // ...and no more
-bool hd_fx_due(u32 addr);                      // something is drawn after that packet
-const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, const HdVertex*& v, const HdVertex*& was); // was: for the parts on the `ground`, which move with it
-const std::vector<HdEffectPart>& hd_fx_on_square(int view, int square, const HdVertex*& v, const HdVertex*& was); // what lies on a square of a view
+// What lies on a square of a view; was: for the parts on the `ground`, which move with it
+const std::vector<HdEffectPart>& hd_fx_on_square(int view, int square, const HdVertex*& v, const HdVertex*& was);
 bool hd_fx_lies_on(int view, int square);
-void gpu_hd_fx(u32 addr);                      // gpu.cpp

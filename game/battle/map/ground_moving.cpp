@@ -1,6 +1,8 @@
 // ground_moving.cpp - the rewrite, family OURS_GROUND: what moves on the ground by itself (ground.h): the squares that show one
 // picture after another, a crate pad's too, and the bubbles of lava.
 #include "ground.h"
+#include "team_palettes.h"
+#include "shared/team_colours.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/buddies/units.h"
 
@@ -54,8 +56,9 @@ void step_moving_squares(CPU*) {
 // them move; a wide pad of the port's has three by three (big_pad.cpp)
 void colour_pad(CPU* c) {
     const u32 pad = c->r[4], colour = c->r[5];
-    constexpr u32 PALETTES_APART = 64;
-    const u32 palette = mem_read16(FIRST_PALETTE) + colour * PALETTES_APART;
+    const u32 first_palette = mem_read16(FIRST_PALETTE);
+    if (team_colours::is_of_port((int)colour)) team_palettes::make_for(c, first_palette);
+    const u32 palette = team_palettes::in_colour(first_palette, colour);
     const Cell first = square_with(pad::x(pad), pad::z(pad));
     const auto is_in = [](u32 place, u32 first_place) {
         const u32 of_two = big_pad_tile(place, first_place);
@@ -99,7 +102,7 @@ void step_lava(CPU* c) {
 // are ten, kept after the level's own scenery; the eleventh takes the place of the first
 void drop_gravestone(CPU* c) {
     const u32 FIRST_SCENERY = ra(0x800BB40Cu), SCENERY_COUNT = ra(0x800BE000u);
-    const u32 NEXT = ra(0x800C04C4u), MODEL = ra(0x800C04C0u);
+    const u32 NEXT = ra(0x800C04C4u);
     constexpr s32 ABOVE = 3600;                        // it falls from so high
     const s32 colour = (s32)c->r[4] == -1 ? 0 : (s32)c->r[4];
     const Vector place = vector_at(c->r[5]);
@@ -118,7 +121,7 @@ void drop_gravestone(CPU* c) {
     write_vector(one + thing::ANGLES, {0, (s32)(random_number() % 4096), 0});
     const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u);   // (-> three angles, -> the 3 x 3 matrix to make of them)
     shots::call_game(c, ROUTINE_MATRIX_OF_ANGLES, one + thing::ANGLES, scenery::turned.at(one, 0));
-    thing::skeleton.set(one, mem_read32(MODEL));
+    thing::skeleton.set(one, mem_read32(GRAVESTONE_MODEL));
     const u32 ROUTINE_MEASURE_SCENERY = ra(0x8008FC98u);    // (one): its body is made from its model
     shots::call_game(c, ROUTINE_MEASURE_SCENERY, one);
     scenery::shown_colour.set(one, (s16)colour);

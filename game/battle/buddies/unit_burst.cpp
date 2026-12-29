@@ -5,6 +5,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/stack_room.h"
 #include "units.h"
+#include "shared/team_colours.h"
 
 namespace {
 
@@ -18,7 +19,6 @@ const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a ne
 const u32 ROUTINE_MAKE_SPARK = ra(0x80086F1Cu);      // (an effect, -> where, -> how it moves, its size) -> the same, 0 none
 const u32 LIST_OF_SHOTS = ra(0x801198F8u);           // (game_list)
 const u32 TYPE_OF_FLYING_HAND = ra(0x80119918u);     // a shot_type that no file has
-const u32 TEAM_COLOURS = ra(0x800BCAA8u);            // a word for each colour of a team
 const u32 COLOURS_OF_TYPES = ra(0x800B28F0u);        // and for each type of unit
 
 // ---------------------------------------------------------------- the game's numbers
@@ -174,7 +174,7 @@ void burst(CPU* c, u32 buddy) {
     case unit::UNSEEN: return;
     case unit::IN_PIECES: return throw_splinters(c, middle);
     }
-    throw_debris(c, middle, colour_of_debris(buddy, mem_read32(TEAM_COLOURS + 4 * team::colour(unit::team(buddy)))));
+    throw_debris(c, middle, colour_of_debris(buddy, team_colours::as_in_game(team_colours::of((int)team::colour(unit::team(buddy))).plain)));
 }
 
 // ---------------------------------------------------------------- what else walks

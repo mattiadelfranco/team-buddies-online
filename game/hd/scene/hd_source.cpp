@@ -20,6 +20,7 @@
 #include "game/recompiled/region.h"
 #include "scene.h"
 #include "game/tests/scene_check.h"
+#include "scene_numbers.h"
 #include "scene_things.h"
 #include <algorithm>
 #include <array>
@@ -182,6 +183,7 @@ static void note_battle_view(u32 part_of_screen, u32 view) {
     hd_back_note(part_of_screen, noted.seen);
     const auto things = std::make_shared<scene::Drawing>(scene.camera);
     scene::add_things(scene, *things);
+    hd_words_over_things(scene::numbers_over_things(scene));
     noted.seen.things = things;
     s_port_draws.clear();
     for (const scene::Thing& one : scene.things) s_port_draws[one.at & RAM_MASK] = scene::port_draws(one);
@@ -342,6 +344,8 @@ const HdView* hd_src_view_at(u32 addr) {
     return view == s_begins.end() ? nullptr : &view->second;
 }
 
+bool hd_src_shows_battle() { return !hd_on() || !s_begins.empty(); }
+
 bool hd_src_hidden(u32 addr) { return !s_hidden.empty() && s_hidden.count(addr); }
 
 void hd_src_list(u32 addr) {
@@ -490,6 +494,5 @@ bool hd_src_veiled(int which) { return s_veiled.count(which) != 0; }
 
 const std::vector<u32>& hd_src_model(int obj) { return s_models[obj]; }
 
-// One return hook a routine: the ends of the HD look's and of the HUD's or the marks' (recomp/region_pal.inc)
+// One return hook a routine: the ends of the HD look's, of the HUD's and of the words' (recomp/region_pal.inc)
 void hd_all_view_end(CPU* c) { hud_src_view_end(); hd_word_view_end(c); hd_src_view_end(c); }
-void hd_all_sight_end(CPU* c) { hd_over_sight_end(c); hd_fx_sight_end(c); }

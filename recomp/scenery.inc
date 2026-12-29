@@ -4,6 +4,9 @@
     // 80093C4C, 80093C90).
 #define SCENERY(address, mine) {"ENG", address, "if (ours_run(c, OURS_SCENERY, " #address ", " #mine ")) return;"}
     // puffs, stars, the mark over a free seat and glows, which go with a thing (marks.cpp)
+    SCENERY(0x8008C87Cu, marks::begin_over_head),
+    SCENERY(0x8008C7B4u, marks::end_over_head),
+    SCENERY(0x8008CAC0u, marks::step_over_head),
     SCENERY(0x8008D1DCu, marks::begin_puff),
     SCENERY(0x8008D320u, marks::end_mark),
     SCENERY(0x8008D374u, marks::step_puff),
