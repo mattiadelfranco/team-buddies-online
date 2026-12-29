@@ -1,6 +1,6 @@
 #!/bin/sh
 # make_game_data.sh - the game's data files (converter/) for a build of one's own, <folder>/game_data/: what the launcher has
-# made for a player when it prepares the game; and beside it levels/, how the game's maps are laid out. build.sh, build_mac.sh,
+# made for a player when it prepares the game; and beside it levels/, how the game's maps are laid out and their rules. build.sh, build_mac.sh,
 # build_clangcl.sh and build_module.sh call it.
 #   tools/make_game_data.sh <the game's folder> <disc image .cue>
 # CXX: the compiler for this machine.

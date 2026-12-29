@@ -1,0 +1,109 @@
+TBRULES 1
+shown 2 of 6
+
+# Done as the battle begins
+[start]
+mark 4
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 alive switch 0 types 35
+1 alive teams 0 3 2 1
+2 inside types 35 zone 58 110 10 10
+3 counter
+4 health by 5 teams 0 2a 1a 0a 2 1 zone 62 5 2 4
+5 counter
+6 alive teams 0
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0 send units
+  do raise 0 by 1
+  object 5 5
+  units 1 of 35 at 5 4
+
+rule 1 send units
+  do raise 0 by 1
+  object 11 7
+  units 1 of 35 at 11 6
+
+rule 2 send units
+  do raise 0 by 1
+  object 7 11
+  units 1 of 35 at 7 11
+
+rule 3 send units
+  do raise 0 by 1
+  object 117 7
+  units 1 of 35 at 117 6
+
+rule 4 send units
+  do raise 0 by 1
+  object 125 5
+  units 1 of 35 at 125 4
+
+rule 5 send units
+  do raise 0 by 1
+  object 121 11
+  units 1 of 35 at 121 10
+
+rule 6
+  do add 1 to 5
+  object 52 14
+
+rule 7
+  do add 1 to 5
+  object 76 14
+
+rule 8
+  when 2 above sensor 3
+  do message 8
+  do add 1 to 3
+  ready 8
+
+rule 9
+  when 2 is 3
+  do message 20
+  black crate 0 at 64 63
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+won
+  when 2 is 6
+  teams 0
+  opens 18
+  missions 25
+
+lost
+  when 0 below switch 0
+  teams 0
+  text when lost 49
+
+lost
+  when 6 is 0
+  teams 0
+
+bonus
+  when 5 is 2
+  when 2 is 6
+  text of the prize 33
+
+# Of a team, or from 4 on of a team's animals: whose enemies and allies they are from the beginning
+[teams]
+0 enemies 1 2 allies 5 6
+1 enemies 0 allies 2
+2 enemies 0 allies 1
+4 enemies 5 6 0
+5 enemies 1 2 4 allies 0 6
+6 enemies 1 2 4 allies 0 5
+
+# In Capture, how long after it died a unit is back: its type, steps of 25 a second
+[units back]
+15 900
+
+# Where steam comes out, along a line: x, z of one end and of the other, where it drifts to (4096 all round), a number
+# of unknown meaning
+[steam]
+62 7 64 7 2048 8
+12 87 14 87 2048 8
+114 87 116 87 2048 8

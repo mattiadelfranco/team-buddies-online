@@ -1,0 +1,86 @@
+TBRULES 1
+shown 2 of 4
+
+# Done as the battle begins
+[start]
+mark 8
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 alive teams 0 1
+1 alive types 45
+2 inside of animals types 45 zone 26 107 12 12
+3 inside of animals switch 1 types 45 zone 83 101 2 6
+4 inside of animals switch 1 types 45 zone 50 46 28 2
+5 inside of animals switch 1 types 45 zone 42 0 2 22
+6 counter
+7 alive teams 0
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0
+  do message 20
+  object 100 36
+  black crate 1 at 100 36
+
+rule 1 start crates
+  do message 19
+  when 3 is 1
+  do lower 3 by 1
+  crate zone 69 115
+
+rule 2 start crates
+  do message 19
+  when 4 is 1
+  do lower 4 by 1
+  crate zone 72 38
+
+rule 3 start crates
+  do message 20
+  when 5 is 1
+  do lower 5 by 1
+  crate zone 26 6
+  black crate 0 at 36 11
+
+rule 4
+  when 2 above sensor 6
+  do message 14
+  do add 1 to 6
+  ready 4
+
+rule 5
+  when 1 below 4
+  do message 3
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+lost
+  when 1 below 4
+  teams 0
+  text when lost 43
+
+lost
+  when 7 is 0
+  teams 0
+
+won
+  when 2 is 4
+  teams 0
+  opens 7
+  missions 8
+
+bonus
+  when 2 is 4
+  when 0 is 1
+  teams 0
+  text of the prize 28
+
+# Of a team, or from 4 on of a team's animals: whose enemies and allies they are from the beginning
+[teams]
+0 enemies 1 allies 4
+4 enemies 1 5 allies 0
+1 enemies 0 4
+
+# In Capture, how long after it died a unit is back: its type, steps of 25 a second
+[units back]
+23 300

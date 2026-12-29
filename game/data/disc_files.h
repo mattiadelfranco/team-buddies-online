@@ -1,6 +1,6 @@
 // disc_files.h - the files of the game's archive (BUDDIES.DAT on the disc), by their number there: levels, models, moves,
 // scripts, texts. They are read from game_data/, which converter/ made from the player's disc as the game was prepared,
-// and how a level's map is laid out from our own texts (level_layouts.h).
+// and how a level's map is laid out, its rules and when crates fall there from our own texts (level_texts.h).
 // A custom level or a weapon set puts files of its own in the place of some: the game asks for them by the same numbers.
 #pragma once
 #include "game/battle/memory/battle_storage.h"

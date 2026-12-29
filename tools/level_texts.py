@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Writes levels/map_NN.txt, how the game's maps are laid out, from the disc (levels/README.md says what the files hold).
+"""Writes levels/map_NN.txt, how the game's maps are laid out, and levels/rules_NN.txt, the rules of the battles and missions, from the
+disc (levels/README.md says what the files hold).
 
   level_texts.py DISC.cue FOLDER
 
@@ -12,8 +13,11 @@ import re
 import struct
 import sys
 
+import rule_texts
+
 SECTOR, RAW_SECTOR, RAW_HEAD = 2048, 2352, 24
 FIRST_ENTRY = 513
+SETTINGS_ENTRY = 955                             # of all the maps: its first part is LEVELS.BIN
 MAPS = [number for number in range(46) if number != 33]   # that one is the lobby, which nothing opens
 NO_WAY_ON = 46340                                # the distance after the last point of a line that ends
 
@@ -246,13 +250,36 @@ def edges(text, data):
                  "map of 8 x 8 squares: its number, then theirs", lines)
 
 
-def level_text(bind):
+def times(text, settings, number):
+    """When crates and power-ups fall on a map: of its record in the settings, which rows of the tables behind the records are its own"""
+    maps = Reader(settings).number()
+    counts = 4 + maps * 128
+    powerups, toys = struct.unpack_from("<2I", settings, counts)
+    first_powerup, first_toy = counts + 8, counts + 8 + powerups * 28
+    first_crates = first_toy + toys * 4 + 4
+    record = 4 + number * 128
+
+    def rows(place, first_row, width):
+        count, first = struct.unpack_from("<2I", settings, record + place)
+        return [struct.unpack_from("<%di" % width, settings, first_row + (first + i) * width * 4) for i in range(count)]
+
+    text.section("powerup times", "When they come, a line for each place: once or again and again, every so many seconds, from and to when (0: without an\n"
+                 "end), the toys, one of them by chance",
+                 [spaced(("once" if once else "again", every, start, end, *struct.unpack_from("<%dI" % count, settings, first_toy + first * 4)))
+                  for once, every, start, end, _, first, count in rows(100, first_powerup, 7)])
+    text.section("crate times", "When crates fall, a line for each crate zone, normal and mega ones: how many as the battle begins, then from and to\n"
+                 "when (steps of 25 a second; to: 0 none at all, below 0 without an end), a crate every so many steps, the most in the zone",
+                 [spaced(("normal", *row[0::2], "mega", *row[1::2])) for row in rows(116, first_crates, 10)])
+
+
+def level_text(bind, settings, number):
     parts = list(parts_of(bind))
     text = Text()
     text.lines += ["TBLEVEL 1", "name " + parts[3][0].rsplit(".", 1)[0]]
     wide, deep = terrain(text, parts[4][1])
     kinds(text, parts[6][1], wide, deep)
     placements(text, parts[3][1], wide)
+    times(text, settings, number)
     edges(text, parts[5][1])
     return "\n".join(text.lines) + "\n"
 
@@ -261,9 +288,12 @@ def main():
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
     disc = Disc(sys.argv[1])
-    for number in MAPS:
-        with open(os.path.join(sys.argv[2], "map_%02d.txt" % number), "w", encoding="ascii", newline="\n") as out:
-            out.write(level_text(disc.entry(FIRST_ENTRY + number)))
+    settings = dict(parts_of(disc.entry(SETTINGS_ENTRY)))["LEVELS.BIN"]
+    files = {"map_%02d.txt" % number: level_text(disc.entry(FIRST_ENTRY + number), settings, number) for number in MAPS}
+    files.update(("rules_%02d.txt" % number, rule_texts.rules_text(disc.entry(rule_texts.FIRST_ENTRY + number))) for number in range(rule_texts.SCRIPTS))
+    for name, text in files.items():
+        with open(os.path.join(sys.argv[2], name), "w", encoding="ascii", newline="\n") as out:
+            out.write(text)
 
 
 if __name__ == "__main__":
