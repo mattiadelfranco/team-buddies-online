@@ -24,7 +24,6 @@ const u32 LIST = ra(0x8011603Cu);                 // of the crates in the battle
 const u32 RULES = ra(0x8004D904u);                // of this battle, a bit each
 const u32 SMALL_PILES_OF_THEIR_OWN = 0x00800000;  // one crate on a pad, and two on top of each other, give other toys
 const u32 LAYER_PUT_AT = ra(0x8011A310u);         // u16: the layer of the crate put down last
-const u32 BLACK_KINDS = ra(0x800B57F4u);          // u8: what a black crate gives, by crate::BLACK_GIVES
 const u32 FULL_TURN = 4096;
 const u32 BLUE_KINDS = 7;                         // a pile with a blue crate in it is of a kind this much further on
 const u32 HIDDEN_TOY = (u32)-2;                   // for toy_of_pile: no pile
@@ -167,7 +166,7 @@ u32 kind_in_black(u32 crate) {
         choices >>= 1;
         choice++;
     }
-    return mem_read8(BLACK_KINDS + choice);
+    return pile_of_black(choice);
 }
 
 void open_black(CPU* c, const Opening& opening) {
