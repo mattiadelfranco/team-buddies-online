@@ -22,7 +22,6 @@ constexpr s16 HOPS_UP = -8960;
 constexpr s32 ABOVE_UNIT = 350;
 constexpr u32 ENDS_TAKEN = 3;                        // how an item goes
 
-
 bool take_powerup(CPU* c, u32 buddy, u32 lying) {
     if (setup::map(SETUP) == MAP_WITHOUT_POWERUPS && team::number(unit::team(buddy)) != 0) return false;
     return unit_take_powerup(c, buddy, lying);
