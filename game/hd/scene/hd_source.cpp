@@ -195,7 +195,6 @@ void hd_src_view(u32 part_of_screen, u32 view) {
     s_views++;
     if (s_view) note_battle_view(part_of_screen, view);
     s_obj = s_depth = 0;
-    hd_buddy_unit(0);
     if (s_view) hd_left_view_begins();
 }
 
@@ -286,9 +285,7 @@ void hd_src_object(u32 object) {
     s_obj_at = object;
     hd_fx_thing_ends();
     s_obj = object ? s_next_obj = s_next_obj % 0x7FFF + 1 : 0;
-    if (object) hd_fx_object(object, s_obj);
     // an object of the scenery has its own address at +116; its kind is at +184: 0 a tree, 1 a tower, 16 a flag's pole
-    hd_buddy_unit(object);
     const auto by_port = s_port_draws.find(object & RAM_MASK);
     const scene::PortDraws drawn = by_port == s_port_draws.end() ? scene::PortDraws::NOTHING : by_port->second;
     if (drawn == scene::PortDraws::ITS_MODEL) s_replaced.insert(s_obj); else s_replaced.erase(s_obj);
@@ -322,7 +319,7 @@ void hd_src_mesh(CPU* c) { // its end: the part's, or the next one (these routin
     hd_left_mesh_ends();
     hd_left_mesh(c->r[4], s_obj_at);
     scene_check_mesh(c);
-    if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, c->r[7], prim_pos(), s_obj_at); }
+    if (s_view && s_obj) hd_model_open(c->r[4], c->r[5], c->r[6] & 0xFFFF, prim_pos(), s_obj_at); }
 
 static void far_begins(FarKind kind) {
     s_far_open = s_view ? prim_pos() : 0;
@@ -479,10 +476,7 @@ void hd_src_list(u32 addr) {
         }
     for (auto m = faces.begin(); m != faces.end();) { // else the see-through ones do not count
         std::vector<Drawn>& f = m->second;
-        const bool buddys_part = hd_model_group(m->first) && hd_model_arm(m->first) == HdArm::NO;
-        if (buddys_part) { // it is the port's as a whole: the disc has one heel of a Stealth Buddy see-through while the rest is solid
-            for (const Drawn& d : f) s_list[d.addr].veil = true; // drawn as if solid
-        } else if (!s_veiled.count(m->first)) f.erase(std::remove_if(f.begin(), f.end(), [](const Drawn& d) { return mem_read32(0x80000000u | (d.addr + 4)) >> 24 & 2; }), f.end());
+        if (!s_veiled.count(m->first)) f.erase(std::remove_if(f.begin(), f.end(), [](const Drawn& d) { return mem_read32(0x80000000u | (d.addr + 4)) >> 24 & 2; }), f.end());
         m = f.empty() ? faces.erase(m) : std::next(m);
     }
     // the port's drawing goes where the model's last face went; a weapon's, which lies between a head and a hand, in the middle
@@ -496,7 +490,6 @@ void hd_src_list(u32 addr) {
             turns.push_back({m.first, f.back().order, HdPacket::NEAR_SIDE});
         } else turns.push_back({m.first, (arm != HdArm::NO ? f[f.size() / 2] : f.back()).order, HdPacket::WHOLE});
     }
-    hd_model_order(turns);
     for (const HdTurn& t : turns) s_turns[order[t.at].addr].push_back(t);
     hd_model_sent();
     if (ground)
@@ -514,8 +507,7 @@ void hd_src_list(u32 addr) {
             s_before[last].push_back(a);
         }
     }
-    auto of_model = [&](int obj) { auto m = s_models.find(obj); return m == s_models.end() || m->second.empty() ? std::pair<u32, u32>{0, 0} : std::pair<u32, u32>{m->second.front(), m->second.back()}; };
-    hd_fx_sent(of_model);
+    hd_fx_sent();
     // what is left belongs to the next list, built meanwhile in the other buffer, or was never sent
     s_spans.erase(std::remove_if(s_spans.begin(), s_spans.end(), [](Span& s) { return ++s.age > 2; }), s_spans.end());
     s_far.erase(std::remove_if(s_far.begin(), s_far.end(), [](Far& s) { return ++s.age > 2; }), s_far.end());
