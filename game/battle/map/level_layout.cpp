@@ -32,15 +32,17 @@ const u32 ROUTINE_READ_ZONES = ra(0x8007057Cu);
 constexpr u32 WORLD_SHIFT = 2;                       // a world has four maps
 
 // ---------------------------------------------------------------- the light on the map
-const u32 ROUTINE_SET_LIGHT = ra(0x800B1A5Cu);       // (which of three, -> its colour, -> its direction)
-const u32 ROUTINE_USE_LIGHTS = ra(0x800B1AB4u);      // (): the geometry unit works with them from now on
 const u32 LIGHTS = ra(0x800BE7ACu);                  // namespace lights
 const u32 SUN_DIRECTION = ra(0x800B57D8u), SUN_COLOUR = ra(0x800B57D0u), SHADE = ra(0x800B57E0u);   // three s16 each
 
-void light_the_map(CPU* c) {
-    call_game(c, ROUTINE_SET_LIGHT, 0, SUN_DIRECTION, SUN_COLOUR);
-    for (u32 i = 0; i < lights::shade.count; i++) lights::shade.set(LIGHTS, i, mem_read16(SHADE + i * 2));
-    call_game(c, ROUTINE_USE_LIGHTS);
+// Of a level's three lights only the first, the sun, is given a place and a colour
+void light_the_map() {
+    constexpr u32 COUNT = 3;                         // of lights, of colours, and of numbers in a direction
+    for (u32 i = 0; i < COUNT; i++) {
+        lights::towards.set(LIGHTS, i, (s16)mem_read16(SUN_DIRECTION + i * 2));
+        lights::colours.set(LIGHTS, i * COUNT, (s16)mem_read16(SUN_COLOUR + i * 2));
+        lights::shade.set(LIGHTS, i, mem_read16(SHADE + i * 2));
+    }
     terrain::light_corners();
 }
 
@@ -151,7 +153,7 @@ void lay_out(CPU* c, u32 map, u32 settings) {
 
     begin_zones(level_row::pause(row));
     call_game(c, ROUTINE_READ_ZONES, level_row::zone_count(row), level_row::first_zone(row), zone_rows);
-    light_the_map(c);
+    light_the_map();
     mem_write32(WORD_112, level_row::word_112(row));
     mem_write32(WORD_108, level_row::word_108(row));
     mem_write8(LEVEL_SONG, (u8)level_row::song(row));

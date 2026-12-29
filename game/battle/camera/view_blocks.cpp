@@ -186,7 +186,7 @@ void picture_for_rules(CPU* c) {
     view_blocks::forget_all_views();
     for (u32 i = 0; i < setup::views(MATCH_SETUP); i++) {
         const u32 link = view_link_at(i);
-        view_ours::go_on(c, view_link::picture(link), view_link::camera(link), view_link::view(link), view_ours::NOT_DRAWN);
+        view_ours::go_on(c, view_link::picture(link), view_link::camera(link), view_link::view(link));
         see_without_drawing(view_link::view(link));
         big_word::go_on(view_link::view(link));
     }
