@@ -22,6 +22,7 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
+bool hd_src_shows_battle();    // the world of a battle is in that list; so it is said of every list when the look is not HD
 struct HdView;                 // below: a view's camera
 struct HdPacket { int obj = 0; int model = -1; bool strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE, NEAR_OPEN, COLLAR, BED, APRON, MOUND } turn = NONE; bool fx = false, veil = false; }; // obj: the number of the model it is of, 0 none
 HdPacket hd_src_packet(u32 addr);

@@ -2,6 +2,7 @@
 // follow (script_head); then they come one after the other, each behind the number of its sort. What becomes of a sensor, a
 // rule or an ending is in mode_script.cpp; the level editor's docs/FORMATS.md, "Mission script", describes the file.
 #include "game/battle/memory/battle_storage.h"
+#include "game/data/disc_files.h"
 #include "game/battle/map/level_parts.h"
 #include "game/battle/teams/teams.h"
 #include <algorithm>
@@ -216,8 +217,6 @@ void show_counter(CPU* c, u32 head) {
 }
 
 // ---------------------------------------------------------------- the file
-const u32 ROUTINE_READ_FILE = ra(0x8003D234u);       // (which of the disc's files, at which end of the memory) -> where it is
-const u32 ROUTINE_END_LOADING = ra(0x8003D084u);     // (): waits until it is there
 constexpr u32 FIRST_SCRIPT_FILE = 559;
 
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the battle is decided. No one wins or loses the tutorial
@@ -235,9 +234,8 @@ constexpr u32 MAP_OF_SPECIAL_CRATES = 4, MAP_OF_GIVEN_ZONES = 37;
 void mode_script_load(CPU* c) {
     mem_write32(RULES_ARE_DONE, setup::tutorial(MATCH_SETUP));
     const battle_storage::ForAWhile memory;
-    const u32 file = call_game(c, ROUTINE_READ_FILE, (u32)(s16)(FIRST_SCRIPT_FILE + setup::mission(MATCH_SETUP)), battle_storage::ABOVE);
+    const u32 file = load_disc_file(FIRST_SCRIPT_FILE + setup::mission(MATCH_SETUP), battle_storage::ABOVE);
     const u32 head = file + script_head::BEGINS;
-    call_game(c, ROUTINE_END_LOADING);
     const u32 map = setup::map(MATCH_SETUP);
     if (setup::has(MATCH_SETUP, battle_trait::BALL) || map == MAP_OF_SPECIAL_CRATES) call_game(c, ROUTINE_SPECIAL_CRATES_WAIT);
 

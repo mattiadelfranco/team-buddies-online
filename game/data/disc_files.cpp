@@ -86,11 +86,7 @@ u32 disc_file_size(u32 number) {
 // SYS 8003CFC0 (a0: a file's number) -> its bytes
 void game_file_size(CPU* c) { c->r[2] = disc_file_size((u32)(s32)(s16)c->r[4]); }
 
-// SYS 8003D234 and 8003D0CC (a0: a file's number, a1: which end of the memory it goes to) -> where it is. The game's own came back
-// while the drive was still reading, and another routine (8003D084) waited for the end: here the file is there at once, so
-// that one finds nothing to wait for.
-void game_file_load(CPU* c) {
-    const u32 number = (u32)(s32)(s16)c->r[4];
+u32 load_disc_file(u32 number, battle_storage::End end) {
     cd_file_asked(number);                       // a custom level may have one of its own for it
 
     std::vector<u8> bytes;
@@ -98,14 +94,21 @@ void game_file_load(CPU* c) {
     if (own == s_replaced.end() && !disc_file(number, bytes)) damaged(number);   // the list was cut short
     const std::vector<u8>& file = own != s_replaced.end() ? own->second : bytes;
 
-    const u32 room = ((u32)file.size() + 3) & ~3u;
-    c->r[4] = room;
-    storage_take(c);                             // battle_storage.h; which end is still in a1
-    const u32 at = c->r[2] & RAM_MASK;
+    const u32 room = ((u32)file.size() + 3) & ~3u, address = battle_storage::take(room, end), at = address & RAM_MASK;
     if (!file.empty()) {
         if (!at || at + room > RAM_BYTES) fatal("There is no room in the game's memory for its file %u (%u bytes).", number, room);
         memcpy(g_ram + at, file.data(), file.size());
         memset(g_ram + at + file.size(), 0, room - file.size());
     }
     platform_file_loaded();
+    return address;
+}
+
+// SYS 8003D234 and 8003D0CC (a0: a file's number, a1: which end of the memory it goes to, and whether the answer has the highest bit
+// of a game's address) -> where it is. The game's own came back while the drive was still reading, and another routine (8003D084)
+// waited for the end: here the file is there at once, so that one finds nothing to wait for.
+void game_file_load(CPU* c) {
+    constexpr u32 FROM_ABOVE = 1, WHOLE_ADDRESS = 2;
+    const u32 how = c->r[5], address = load_disc_file((u32)(s32)(s16)c->r[4], how & FROM_ABOVE ? battle_storage::ABOVE : battle_storage::BELOW);
+    c->r[2] = address && how & WHOLE_ADDRESS ? address | 0x80000000u : address;
 }
