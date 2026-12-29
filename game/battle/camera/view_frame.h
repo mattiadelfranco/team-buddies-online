@@ -4,6 +4,7 @@
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"   // Vector
+#include "view_routines.h"
 
 namespace view_ours {
 

@@ -1,5 +1,6 @@
 // unit_hold.cpp - the rewrite's units family: a unit that catches another and holds it up, how that one gets free, and what
 // becomes of it when it is thrown.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/stack_room.h"
 #include "game/battle/maths/calculations.h"

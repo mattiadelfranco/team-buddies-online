@@ -1,5 +1,6 @@
 // sched.cpp - event scheduler, interrupt controller, root counters and DMA.
 #include "psx.h"
+#include "game/hud/hud_routines.h"
 #include "game/online/snapshot.h"
 #include "game/hd/ground/hd_world.h"
 #include <algorithm>

@@ -3,6 +3,8 @@
 //
 // A target is a pointer in the unit, and the game must know of it: when a thing goes, whoever points at it is told.
 // So every pointer is tied when it is set and untied when it is dropped.
+#include "game/battle/input/input_routines.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/calculations.h"
 #include "unit_sight.h"

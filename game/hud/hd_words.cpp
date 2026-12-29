@@ -13,6 +13,7 @@
 #include "game/hd/ground/hd_world.h"
 #include "hud_hd.h"
 #include "hud_results.h"
+#include "hud_routines.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"

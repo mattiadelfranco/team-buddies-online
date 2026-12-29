@@ -7,6 +7,7 @@
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
 #include "shared/team_colours.h"
+#include "crate_routines.h"
 
 namespace {
 

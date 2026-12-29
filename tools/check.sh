@@ -137,10 +137,14 @@ TWICE=$(sh tools/sources.sh game sdl | sed 's|.*/||' | sort | uniq -d)
 check game "-Ithird_party/SDL3/include -I." $(sh tools/sources.sh game sdl)
 
 mkdir "$TMP/module"
-printf '#pragma once\n#include "rec.h"\n' > "$TMP/module/rec_funcs.h"
+printf '#pragma once\n#include "routines.h"\n' > "$TMP/module/rec_funcs.h"
 check "the game without the recompiled code" "-DTB_ENGINE -Ithird_party/SDL3/include -I. -Igame/recompiled -I$TMP/module" \
     game/recompiled/game_module.cpp game/console/cpu.cpp game/app/main.cpp game/online/netplay.cpp
-check "the game's code library" "-ffreestanding -nostdinc -Irecomp/module/include -Igame/recompiled -I$TMP/module" recomp/module/module.cpp
+# with what the players' kit has: no folder of the repository's but recomp/module
+mkdir "$TMP/kit"
+cp "$TMP/module/rec_funcs.h" "$TMP/kit/"
+"$PYTHON" -B tools/one_header.py game/recompiled/routines.h > "$TMP/kit/routines.h" || fail "tools/one_header.py"
+check "the game's code library" "-ffreestanding -nostdinc -Irecomp/module/include -I$TMP/kit" recomp/module/module.cpp
 
 check launcher "-Ithird_party/SDL3/include -I. -Ithird_party/stb -DTB_FONT_DIR=\"fonts\" -DTB_CHANGELOG=\"CHANGELOG.md\"" \
     $(sh tools/sources.sh launcher sdl)

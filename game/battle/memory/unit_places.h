@@ -4,6 +4,7 @@
 // A fourth list holds the units that died and are to come back (unit_return).
 #pragma once
 #include "game_records.h"
+#include "places_routines.h"
 #include "game/recompiled/region.h"
 
 struct UnitPlaces {

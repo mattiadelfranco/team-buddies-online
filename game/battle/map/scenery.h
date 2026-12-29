@@ -15,6 +15,7 @@
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
+#include "scenery_routines.h"
 #include <algorithm>
 
 namespace scenery_ours {

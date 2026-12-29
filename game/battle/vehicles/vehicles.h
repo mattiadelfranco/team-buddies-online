@@ -4,6 +4,7 @@
 #pragma once
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
+#include "vehicle_routines.h"
 #include <algorithm>
 
 namespace vehicles_ours {

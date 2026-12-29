@@ -2,6 +2,7 @@
 // on the screen for its two vblanks, and changes places with it.
 // The console's clock still runs below: a vblank is one of its events (sched.cpp), and at each the game's own code counts
 // one more in VBLANKS_OF_PICTURE (SYS 8003CA8C).
+#include "battle_routines.h"
 #include "pictures.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/memory/game_records.h"

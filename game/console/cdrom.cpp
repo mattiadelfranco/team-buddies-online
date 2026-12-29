@@ -1,10 +1,13 @@
 // cdrom.cpp - CD-ROM controller reading straight from the user's CUE/BIN image,
 // including XA-ADPCM streaming audio and CD-DA playback.
+#include "game/battle/crates/crate_routines.h"
+#include "game/battle/memory/places_routines.h"
 #include "game/recompiled/rec.h"
 #include "game/online/snapshot.h"
 #include "game/recompiled/region.h"
 #include "game/battle/match/battle_list.h"
 #include "game/data/disc_files.h"
+#include "custom_level_routines.h"
 #include "psx.h"
 #include "game/menus/map_names.h"
 #include "game/hd/models/hd_scene.h"

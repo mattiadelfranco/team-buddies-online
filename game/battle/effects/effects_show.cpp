@@ -2,6 +2,7 @@
 // by number (what a pile looks like as it opens, the smoke behind a shot, ...), and which of them goes with a shot as it
 // leaves its weapon, hits and ends.
 #include "effects.h"
+#include "game/battle/camera/view_routines.h"
 
 namespace effects {
 namespace {

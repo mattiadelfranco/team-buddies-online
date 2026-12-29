@@ -1,5 +1,6 @@
 // unit_carry.cpp - the rewrite's units family: where what a unit carries is, where it would come down, and where the unit is
 // that it holds up.
+#include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"

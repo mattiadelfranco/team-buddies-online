@@ -1,8 +1,10 @@
 // battle_start.cpp - a battle begins without the game's menus: what the launcher, the command line or the host of a session
 // asked for is written where the menus leave it (battle_setup.cpp), and the game goes on as if they had been left.
+#include "battle_routines.h"
 #include "battle_start.h"
 #include "battle_list.h"
 #include "game/battle/memory/game_records.h"
+#include "game/console/custom_level_routines.h"
 #include "game/recompiled/region.h"
 #include "shared/tbmap.h"
 #include "game/battle/buddies/units.h"

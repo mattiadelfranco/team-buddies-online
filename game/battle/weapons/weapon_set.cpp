@@ -4,7 +4,9 @@
 // The game keeps both files as records of 32-bit numbers (25 a weapon, 27 a shot and a class word after the last
 // shot) and turns the ones a battle needs into its own structures (GAME 801044B4, 80107588). The set names the numbers
 // it changes; the record the game reads is then a copy with them, in the port's memory. Nothing of the disc is in a set.
+#include "weapon_routines.h"
 #include "weapon_set.h"
+#include "game/battle/crates/big_pad_routines.h"
 #include "game/data/disc_files.h"
 #include "game/battle/memory/game_records.h"
 #include <algorithm>

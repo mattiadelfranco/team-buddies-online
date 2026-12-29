@@ -37,7 +37,7 @@ s32 dot(Flat a, Flat b) { return (s32)((u32)product(a.x, b.x) + (u32)product(a.z
 Flat flat_at(u32 place) { return {position::x(place), position::z(place)}; }
 
 // From one place to another, in the 16 bits the game keeps. On a map larger than the game's own the first form stops at
-// their ends (map_sub16, rec.h); the port did not change every routine, so some have the second.
+// their ends (map_sub16, map_size_routines.h); the port did not change every routine, so some have the second.
 Flat way_between(Flat from, Flat to) {
     return {(s16)map_sub16((u32)to.x, (u32)from.x), (s16)map_sub16((u32)to.z, (u32)from.z)};
 }
