@@ -3,8 +3,8 @@
 //
 // The world is in the scene (scene.h), which is noted as the view begins (hd_src_view) and drawn where the view's first packet is
 // (hd_src_view_opens). The panels, the big word and the table of the results are read from the records in the same way.
-// What the port still learns while the game's routines run is not seen with this family on: the counters and the pictures beside
-// them. So it is not on for everyone.
+// It is not on for everyone while the original look is still there: that one is the game's own drawing, and online the memory of
+// one who has it on and one who has not would differ.
 #include "view_drawing.h"
 #include "hd_scene_routines.h"
 #include "game/battle/input/input_routines.h"

@@ -419,20 +419,21 @@ bool platform_restart_hidden();       // this frame is on that way (gpu.cpp: the
 u64 gpu_flips();                      // frames the game has shown so far (its display start moved)
 bool gpu_frame_flat();                // widescreen 2D: the frame shown has no 3D (shown at 4:3)
 void gpu_frame_has_world();           // this frame has a view that the port draws by itself: it is 3D, whatever the game projected
-// hud_source.cpp: which of the battle HUD's pieces the packet going to the GPU is (HUD_SRC_*, hud_routines.h),
-// set by sched.cpp around each packet of a list; gpu.cpp leaves such a primitive out
-extern int g_hud_src, g_hud_src_kind; // g_hud_src_kind: a counter's, 0 health, 1 ammo, 3 a mission's
+// hud_source.cpp: the port draws something of its own in the place of the packet going to the GPU, set by sched.cpp around each
+// packet of a list; gpu.cpp leaves such a primitive out
+extern bool g_hud_src;
 extern int g_hud_mark; // the packet is part of a marker over a unit (the target ring): which one, 0 none. Drawn, as the world's
-bool hud_src_open(); // a piece of the HUD is being drawn
 void hud_src_view_opens(); // a view begins, the world and the HUD: its packets go from here
 void hud_src_view_end();   // to here
-int hud_src_packet(u32 addr);
+bool hud_src_packet(u32 addr);
+int hud_src_mark(u32 addr); // the packet's g_hud_mark
 void hud_src_list_end();
 bool online_shows_radar();
 bool online_hides_on_radar(u32 unit); // the unit of another player, whose place the host's rules keep to that player
 bool online_split_whole();       // online: a match of several views, each machine showing its own whole
-// hud_modern.cpp: the text of a counter, or of the match timer, as the game formatted it
-void hud_modern_text(bool timer, const char* text);
+// hud_modern.cpp: a view of the frame being built has counters; the text of the match timer
+void hud_modern_counters();
+void hud_modern_timer(const std::string& text);
 // build_hud.cpp: its boxes are shown (hud_views.cpp then does not draw what the team builds); where the pods'
 // top left is (below zero: their top right, the boxes go there), fractions of the picture
 bool build_hud_boxes_shown();

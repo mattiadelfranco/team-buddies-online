@@ -1,22 +1,19 @@
-// hud_views.cpp - the battle HUD: the radar, the buddies' pods, health, ammo and the
-// scores, read from the game's memory by its own routines' hooks (recomp/region_pal.inc) while they draw them.
+// hud_views.cpp - the battle HUD: the radar, the buddies' pods, what is counted (health, ammunition, a mission's goal, the base) and the
+// scores, read from the battle's records as each view begins or as the game comes to where it would draw its own.
 //
-// The routines run once a view (split screen: up to 4), and which of a frame's views reach the screen is known only
+// The game draws a view at a time (split screen: up to 4), and which of a frame's views reach the screen is known only
 // when its list goes out (online the other players' are left out), so what a view shows is kept as a record until then.
 // Everything here only reads the emulated memory: the simulation is the same with or without it.
-// The routines (USA addresses; docs of the unit's and the team's fields at their uses):
-//   800A3480  a view's HUD: a0 the view (+0 its s16 x, y, w, h on the screen)
-//   80091B3C  a counter, 8009200C its icon
-// The buddies' pods and what they build are read from the team's records as the view begins, not from the game's routine (hud_team.cpp).
-// So are the radar, the map that 3 or 4 views share, the scores and the signs of Domination's zones (hud_radar.cpp), each where
-// the game would draw its own (ENG 8008B7E0, 8008C1F0, 80094C28, 800A6CB4 and 800A6E60).
-// Eight missions have a third counter, what is done of what they ask for, with a picture of it: it goes above the two.
-// The base's health, below them, is the port's own: the game shows none (base_left).
+// As the view begins (ENG 800A59B8: the view, +0 its s16 x, y, w, h on the screen): the buddies' pods and what they build
+// (hud_team.cpp), the counters and the big enemies of four missions (hud_counters.cpp). In the places of the game's own (ENG 8008B7E0,
+// 8008C1F0, 80094C28, 800A6CB4 and 800A6E60): the radar, the map that 3 or 4 views share, the scores and the signs of
+// Domination's zones (hud_radar.cpp); and at ENG 800944F4 the match timer.
 #include "hud_routines.h"
 #include "hud_views.h"
-#include "game/battle/map/map_size_routines.h"
+#include "hud_counters.h"
 #include "game/recompiled/region.h"
 #include "game/recompiled/rec.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "hud_hd.h"
 #include "hud_radar.h"
@@ -38,25 +35,20 @@ const u32 CLOCK = ra(0x800BDF9Cu);      // ticks of the battle
 const u32 SCREEN_W = ra(0x80046B2Cu), SCREEN_H = ra(0x80046B2Eu);
 const u32 COUNTED_PICTURE = ra(0x800C04A4u); // -> the game's picture of what the map is about, its name first
 
-struct Bar { int h; float full; }; // h: the game's height of it
-const int BOSS_TALL = 42;          // the boss's own; those of the mechs with him are 24
-struct Counter { bool on = false; std::string text; int icon = 0; float pulse = 1; };
 struct View {
     bool map = false;                       // the shared map: only blips and alarm
     float x = 0, y = 0, w = 1, h = 1;       // its part of the picture
     int layout = 0;                         // 0 one view, 1 two, 2 three, 3 four
-    u32 sent = 0;                           // bits of HUD_SRC_*
-    u32 comes_with = 0;                     // the same bits: the pieces read from the records, shown when the view is
+    bool radar = false;                     // its radar or, of the shared map, its picture
     std::vector<HdBlip> blips;
     bool alarm = false;
     TeamBox team;                           // the buddies' pods and what their team builds
-    std::vector<Bar> bars;                  // four missions' health bars, where the pods would be
-    Counter count[2], goal;                 // health, ammo; what a mission counts
-    int base = -1, base_team = 0;           // what is left of the player's base, -1 none; its colour
-    float base_pulse = 1;
+    BigEnemies enemies;                     // of four missions, where the pods would be
+    ViewCounters counters;
     std::vector<HdScore> scores;
     HdIcon zone_icon = HD_KEY;
     std::vector<int> zones;                 // Domination's, from the top: their owner's colour
+    bool shows_something() const { return radar || !team.empty() || !enemies.empty() || counters.any() || !scores.empty() || !zones.empty(); }
 };
 // lists wait for the one before: some frames' views, and the one being built
 const int KEPT = 32;
@@ -75,15 +67,6 @@ View& begin() {
 
 s16 rs16(u32 a) { return (s16)mem_read16(a); }
 
-Counter* counter_of(View& v, u32 kind) { return kind < 2 ? &v.count[kind] : kind == 3 ? &v.goal : nullptr; }
-int rows_of(const View& v) { return 2 + v.goal.on + (v.base >= 0); } // the counters', one above the other
-
-// the pictures of the missions' counters, by their number in the game's sheet (0 the heart, 1 the shell)
-HdIcon goal_icon(int icon) {
-    static const HdIcon k[] = {HD_RUBBISH, HD_MEDAL, HD_SHIRT, HD_PIG, HD_ALIEN, HD_PENGUIN, HD_ORANGE_FACE, HD_WHITE_FACE};
-    return icon >= 2 && icon < 10 ? k[icon - 2] : HD_NONE;
-}
-
 // the sign of the map's zones, by the picture the game would take
 HdIcon icon_of_zones() {
     constexpr u32 LONGEST_NAME = 8;
@@ -93,23 +76,6 @@ HdIcon icon_of_zones() {
     return name == "ANKH" ? HD_ANKH : name == "RUBBISH" ? HD_BIN : name == "LANT_ICO" ? HD_LANTERN : HD_KEY;
 }
 
-bool base_hit(u32 unit) { // the player's own base was hit less than 200 ticks ago (+320); never in the missions
-    if (!unit || mem_read32(CFG + 20)) return false;
-    const u32 its_team = unit::team(unit), base = its_team ? team::pad(its_team) : 0;
-    return base && mem_read32(CLOCK) - mem_read32(base + 320) < 200;
-}
-
-// what is left of a team's base, as the game counts it (GAME 800E5564 finds the building of each pad, ENG 80091130 hits it):
-// the pad (team +216) has the building at +312 and at +308 whether it is lost; the building's health is +176 less +178, as
-// a unit's. -1: no base (the missions), or one nothing can hurt (+184: the bits that ENG 80091174 leaves alone)
-int base_left(u32 team) {
-    const u32 pad = team ? team::pad(team) : 0, b = pad ? mem_read32(pad + 312) : 0;
-    if (!b) return -1;
-    if (mem_read32(pad + 308)) return 0;
-    if (mem_read32(b + 184) & 0x100B0) return -1;
-    return std::max(0, rs16(b + 176) - rs16(b + 178));
-}
-
 } // namespace
 
 int hud_view_now() { return s_now; }
@@ -117,53 +83,14 @@ int hud_view_now() { return s_now; }
 void hud_src_view(u32 view, u32 its_camera, u32 player) {
     View& v = begin();
     v.team = team_box_of(player, its_camera);
-    if (!v.team.empty()) v.comes_with |= 1u << HUD_SRC_PODS;
+    v.enemies = big_enemies_of(player, its_camera);
+    v.counters = counters_of(player, its_camera);
+    if (v.counters.any()) hud_modern_counters();
     if (player) hd_words_view_begins(s_now, player, view);
     hud_src_view_opens();
     v.layout = (int)mem_read32(CFG + 8);
     const float w = (float)std::max<int>(1, mem_read16(SCREEN_W)), h = (float)std::max<int>(1, mem_read16(SCREEN_H));
     if (v.layout) v.x = rs16(view) / w, v.y = rs16(view + 2) / h, v.w = rs16(view + 4) / w, v.h = rs16(view + 6) / h;
-}
-
-void hud_view_enter(int src, u32 a0) {
-    View* v = open();
-    if (!v) return;
-    if (src == HUD_SRC_STATS) { // a0: the counter; its unit's team
-        const u32 unit = mem_read32(a0), its_team = unit ? unit::team(unit) : 0;
-        v->base = base_left(its_team);
-        if (its_team) v->base_team = (int)team::colour(its_team);
-        // hit just now: as an icon of the game's that warns
-        if (v->base > 0 && base_hit(unit)) v->base_pulse = 0.82f + 0.18f * std::fabs(std::sin((float)(mem_read32(CLOCK) % 1000) * 0.0628318f));
-    }
-}
-
-void hud_view_leave(int src, u32 a0) {
-    View* v = open();
-    if (!v) return;
-    if (src == HUD_SRC_STATS_ICON) { // a0: the counter (+0 the unit, +32 its kind; +50 the icon, +58 +60 its pulse)
-        const u32 unit = mem_read32(a0), kind = mem_read32(a0 + 32);
-        Counter* const to = unit ? counter_of(*v, kind) : nullptr;
-        if (!to) return;
-        Counter& c = *to;
-        c.on = true;
-        c.icon = mem_read16(a0 + 50);
-        if (kind > 1) return;
-        // little health or ammo: the game's icon grows and shrinks (the ammo's goes round) by its table of sines
-        const int left = kind ? mem_read16(unit + 184) : (u16)(mem_read16(unit + 176) - mem_read16(unit + 178));
-        if (left <= (kind ? 10 : 20)) {
-            const float a = (float)((mem_read16(a0 + 58) * mem_read16(a0 + 60)) & 0xFFF) * 6.2831853f / 4096;
-            c.pulse = 0.82f + 0.18f * std::fabs(std::sin(a));
-        }
-    }
-}
-
-void hud_view_text(int counter, const char* text) {
-    View* v = open();
-    if (Counter* c = v && counter >= 0 ? counter_of(*v, (u32)counter) : nullptr) c->text = text;
-}
-
-void hud_view_bar(int h, float full) {
-    if (View* v = open(); v && v->bars.size() < 16) v->bars.push_back({h, full});
 }
 
 // ---------------------------------------------------------------- read from the records as the game comes to these pieces
@@ -175,8 +102,8 @@ void read_radar(u32 a_view, s32 heading) {
     View* v = open();
     const u32 viewer = view::unit(a_view);
     if (!v || !viewer || !online_shows_radar()) return;
-    v->comes_with |= 1u << HUD_SRC_RADAR;
-    v->alarm = base_hit(viewer);
+    v->radar = true;
+    v->alarm = is_base_alarmed(viewer);
     const float turn = (float)(-heading & ((s32)ANGLES - 1)) * WHOLE_TURN / ANGLES, sine = std::sin(turn), cosine = std::cos(turn);
     for (const RadarMark& mark : marks_of_radar(viewer)) {
         const float right = (s16)map_sub16((u16)mark.x, (u16)thing::x(viewer)), ahead = (s16)map_sub16((u16)mark.z, (u16)thing::z(viewer));
@@ -195,8 +122,7 @@ void read_map() {
     constexpr float HALF_A_MAP = 16384;
     if (setup::views(MATCH_SETUP) <= VIEWS_WITHOUT_MAP || !online_shows_radar()) return;
     View& v = begin();
-    v.map = true;
-    v.comes_with = 1u << HUD_SRC_MAP;
+    v.map = v.radar = true;
     for (const RadarMark& mark : marks_of_map())
         v.blips.push_back({mark.kind, std::clamp(mark.x / HALF_A_MAP, -1.f, 1.f), std::clamp(-mark.z / HALF_A_MAP, -1.f, 1.f), mark.team});
 }
@@ -206,7 +132,6 @@ void read_scores(u32 own_team) {
     constexpr u32 NO_ROOM_FOR_OTHERS = 4;
     View* v = open();
     if (!v) return;
-    v->comes_with |= 1u << HUD_SRC_SCORES;
     const auto add = [&](u32 a_team) { v->scores.push_back({(int)team::colour(a_team), (int)team::points(a_team), a_team == own_team}); };
     add(own_team);
     if (setup::players(MATCH_SETUP) == NO_ROOM_FOR_OTHERS) return;
@@ -217,56 +142,45 @@ void read_scores(u32 own_team) {
 void read_zones() {
     View* v = open();
     if (!v) return;
-    v->comes_with |= 1u << HUD_SRC_ZONES;
     v->zone_icon = icon_of_zones();
     v->zones = colours_of_zones();
 }
 
-// The port shows these pieces whether the game draws its own or not; with this family it does not
-bool game_draws_nothing() { return ours(OURS_BATTLE); }
-
 }  // namespace
 
 // ENG 8008B7E0 (a view, the angle its camera looks at)
-bool hud_radar(u32 a_view, s32 heading) {
+void hud_radar(u32 a_view, s32 heading) {
     read_radar(a_view, heading);
-    return game_draws_nothing();
 }
 // ENG 8008C1F0 ()
-bool hud_map(CPU*) {
+void hud_map(CPU*) {
     read_map();
-    return game_draws_nothing();
 }
 // ENG 80094C28 (the team of the view's player)
-bool hud_scores(u32 own_team) {
+void hud_scores(u32 own_team) {
     read_scores(own_team);
-    return game_draws_nothing();
 }
 // ENG 800A6CB4 (), with one view on the screen
-bool hud_zones() {
+void hud_zones() {
     read_zones();
-    return game_draws_nothing();
 }
 // ENG 800A6E60 (a part of the screen, its view), with more
-bool hud_zones_of_view(u32 a_view) {
+void hud_zones_of_view(u32 a_view) {
     if (view::unit(a_view)) read_zones();
-    return game_draws_nothing();
+}
+// ENG 800944F4 (minutes, seconds, where): the match timer
+void hud_timer(CPU* c) {
+    const int minutes = (s32)c->r[4], seconds = (s32)c->r[5];
+    hud_modern_timer(std::to_string(minutes) + (seconds < 10 ? ":0" : ":") + std::to_string(seconds));
 }
 
-void hud_view_sent(int view, int src) {
-    if (view < 0 || view <= s_now - KEPT) return;
-    if (std::find(s_sent.begin(), s_sent.end(), view) == s_sent.end()) s_sent.push_back(view);
-    s_view[view % KEPT].sent |= 1u << src;
-}
-
-// anything of that view is in the list going out: what is read from the records goes with it
-static void show_all_of(int view) {
-    for (int piece = HUD_SRC_ICON; piece < HUD_SRC_PAGE; piece++)
-        if (s_view[view % KEPT].comes_with >> piece & 1) hud_view_sent(view, piece);
+// the list going out has something of that view: what was read of it from the records goes with it
+static void show(int view) {
+    if (s_view[view % KEPT].shows_something() && std::find(s_sent.begin(), s_sent.end(), view) == s_sent.end()) s_sent.push_back(view);
 }
 void hud_view_reaches_screen(int view) {
     if (view <= s_now - KEPT) return;
-    show_all_of(view);
+    show(view);
     hd_words_view_reaches_screen(view);
     s_newest_sent = std::max(s_newest_sent, view);
 }
@@ -282,7 +196,7 @@ static void add_shared_map() {
     if (s_next.empty()) return;
     const int first = std::max({s_newest_sent - (int)setup::views(MATCH_SETUP), s_now - KEPT + 1, 0});
     for (int view = first; view < s_newest_sent; view++)
-        if (s_view[view % KEPT].map) { show_all_of(view); hud_view_list_end(); return; }
+        if (s_view[view % KEPT].map) { show(view); hud_view_list_end(); return; }
 }
 
 void hud_view_frame() {
@@ -357,14 +271,14 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
         const float X0 = px0 + v.x * (float)vw, Y0 = py0 + v.y * (float)vh, X1 = X0 + v.w * (float)vw, Y1 = Y0 + v.h * (float)vh;
         const bool left = v.w < 0.9f && v.x < 0.25f; // of 3 or 4: the pods at the outer edge, clear of the map
         const bool right = v.w < 0.9f && !left;      // and the counters too
-        if (v.sent >> HUD_SRC_RADAR & 1) {
+        if (v.radar) {
             Slot& s = s_slot[slot];
             hd_radar(s.p, u, 122, v.blips, v.alarm);
             s.o.version++;
             put(slot, X0 + (28 - 12) * u, Y0 + (28 - 12) * u); // the ring's edge is 12 units inside its picture
         }
         float edge = left ? X0 + 34 * u : X1 - 34 * u; // where the next piece beside the pods goes
-        if (v.sent >> HUD_SRC_PODS & 1 && !v.team.pods.empty()) {
+        if (!v.team.pods.empty()) {
             Slot& s = s_slot[slot + 1];
             const int hot = boxes ? buddy_pick_hot() : -1, count = (int)v.team.pods.size();
             const float pod_unit = hd_pods_unit(u, count);
@@ -411,16 +325,15 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
                 build_hud_anchor(left ? -at : at, top, top);
             }
         }
-        if (v.sent >> HUD_SRC_BARS & 1 && !v.bars.empty()) { // these missions have no pods
+        if (!v.enemies.empty()) { // these missions have no pods
             Slot& s = s_slot[slot + 1];
             Key k;
-            k << u << hd_language();
-            for (const Bar& b : v.bars) k << b.h << b.full;
+            k << u << hd_language() << v.enemies.bosses.size();
+            for (float full : v.enemies.bosses) k << full;
+            for (float full : v.enemies.others) k << full;
             if (changed(s, k)) {
                 static const char* const BOSS[3] = {"BOSS", "BOSS", "JEFE"};
-                std::vector<float> bosses, others;
-                for (const Bar& b : v.bars) (b.h >= BOSS_TALL ? bosses : others).push_back(b.full);
-                hd_boss(s.p, u, BOSS[hd_language()], bosses, others);
+                hd_boss(s.p, u, BOSS[hd_language()], v.enemies.bosses, v.enemies.others);
                 s.o.version++;
             }
             edge = X1 - 34 * u - s.p.w;
@@ -429,7 +342,7 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
         }
         // what the team builds, unless the build boxes show it
         const int building = v.team.building, its_team = v.team.pods.empty() ? 0 : v.team.pods[0].picture.team;
-        if (v.sent >> HUD_SRC_PODS & 1 && !boxes && (building > 0 || v.team.free_build)) {
+        if (!boxes && (building > 0 || v.team.free_build)) {
             Slot& s = s_slot[slot + 2];
             Key k;
             k << u << building << v.team.free_build << its_team;
@@ -451,31 +364,19 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
             }
             put(slot + 2, left ? edge + 16 * u : edge - 16 * u - s.p.w, Y0 + 34 * u);
         }
-        if ((v.sent >> HUD_SRC_STATS | v.sent >> HUD_SRC_STATS_ICON) & 1) {
+        if (v.counters.any()) {
             Slot& s = s_slot[slot + 3];
             Key k;
             k << u;
-            HdCounter c[4]; // from the top
-            for (int i = 0; i < 3; i++) {
-                const Counter& q = i ? v.count[i - 1] : v.goal;
-                c[i].on = q.on;
-                c[i].text = q.text;
-                c[i].icon = !i ? goal_icon(q.icon) : q.icon ? HD_SHELL : HD_HEART;
-                c[i].pulse = q.pulse;
-                k << c[i].on << c[i].icon << c[i].pulse;
-                k.text(c[i].text);
+            for (const HdCounter& c : v.counters.counters) {
+                k << c.on << c.icon << c.pulse << c.team;
+                k.text(c.text);
             }
-            c[3].on = v.base >= 0;
-            c[3].text = std::to_string(v.base);
-            c[3].icon = HD_BASE;
-            c[3].pulse = v.base_pulse;
-            c[3].team = v.base_team;
-            k << v.base << c[3].pulse << c[3].team;
-            if (views == 1) s_rows = rows_of(v);
-            if (changed(s, k)) { hd_counters(s.p, u, c, 4); s.o.version++; }
+            if (views == 1) s_rows = v.counters.rows();
+            if (changed(s, k)) { hd_counters(s.p, u, v.counters.counters, ViewCounters::COUNT); s.o.version++; }
             put(slot + 3, right ? X1 - 34 * u - s.p.w : X0 + 34 * u, Y1 - 34 * u - s.p.h);
         }
-        if (v.sent >> HUD_SRC_SCORES & 1) {
+        if (!v.scores.empty()) {
             Slot& s = s_slot[slot + 4];
             Key k;
             k << u;
@@ -483,9 +384,9 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
             if (changed(s, k)) { hd_scores(s.p, u, v.scores); s.o.version++; }
             put(slot + 4, left ? X0 + 34 * u : X1 - 34 * u - s.p.w, Y0 + (34 + 168 + 14) * u);
         }
-        if (v.sent >> HUD_SRC_ZONES & 1 && !v.zones.empty()) { // below the radar; in two views, too low for that, beside it; without one, below the scores
+        if (!v.zones.empty()) { // below the radar; in two views, too low for that, beside it; without one, below the scores
             Slot& s = s_slot[slot + 5];
-            const int rows = rows_of(v);
+            const int rows = v.counters.rows();
             const bool below = left || right, beside = layout == 1;
             const float top = beside ? 34 * u : below ? (34 + 168 + 14 + 14) * u + (out[slot + 4] ? out[slot + 4]->h : 0) : (28 + 2 * 122 + 26) * u;
             const float side = layout ? 64 : 60; // as long as they stay above the counters, and at the left above the MENU button, in the picture's units
@@ -504,7 +405,7 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
     }
     float timer_y = (float)py0 + 30 * u0;
     float ut = u0;
-    if (map && map->sent >> HUD_SRC_MAP & 1) {
+    if (map) {
         ut = unit(0.5f);
         Slot& s = s_slot[24];
         hd_radar(s.p, ut, 122, map->blips, map->alarm, true);
