@@ -104,7 +104,7 @@ u32 new_member(CPU* c, const Toy& it, u32 a_team) {
     copy_position(one + thing::POSITION, it.place);
     join_team(c, a_team, one);
     show_colour_of(one, a_team);
-    set_control(c, one, unit::BY_COMPUTER);
+    unit_set_control(c, one, unit::BY_COMPUTER);
     return one;
 }
 
