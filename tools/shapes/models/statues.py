@@ -1,6 +1,6 @@
 """Statues, temples and what is Japanese: the original's simple shape and parts, with round edges."""
 import math
-from shapes.palette import (AMBER, CLAY, CLAY_INSIDE, CONCRETE, DARK, GLASS, INK, JADE, JADE_DARK, JADE_NIGHT, JADE_PALE, LACQUER,
+from shapes.palette import (AMBER, CLAY, CLAY_INSIDE, CONCRETE, DARK, GLASS_DULL, INK, JADE, JADE_DARK, JADE_NIGHT, JADE_PALE, LACQUER,
                             LACQUER_DARK, MARBLE, MARBLE_SHADE, OCHRE, PALE, ROOF_GREEN, SAND, SAND_LIGHT, SAND_SHADE, SAND_WORN, SLATE,
                             SLATE_DARK, SLATE_JADE, SLATE_WARM, STEEL, STONE_WHITE, TEAM, TOTEM, TOTEM_DARK, TOTEM_STONE, WOOD_PALE,
                             flat)
@@ -287,7 +287,7 @@ def teeth(columns, w, low, high):
 def square_eyes(half, y):
     """Two square eyes, a wide mouth with two rows of teeth"""
     eyes = [q for x in (-66, 66) for q in ((INK, rect(x - 56, x + 56, 232, 344), 16, 1), (flat(SAND_SHADE), rect(x - 46, x + 46, 244, 332), 12, 3),
-                                           (flat(GLASS), rect(x - 30, x + 30, 262, 314), 6, 5))]
+                                           (flat(GLASS_DULL), rect(x - 30, x + 30, 262, 314), 6, 5))]
     mouth = [(-166, 34), (166, 34), (166, 92), (112, 194), (-112, 194), (-166, 92)]
     return features(half, y, *eyes, (INK, [(u * 1.05, 114 + (v - 114) * 1.1) for u, v in mouth], 8, 1), (flat(TOTEM_DARK), mouth, 6, 3),
                     *teeth((-108, -36, 36, 108), 30, 48, 100), *teeth((-72, 0, 72), 30, 116, 172))
@@ -345,7 +345,7 @@ def totem_3():
 
 
 def totem_5():
-    return whole(0x54713E18, carved(214, (0, 370), round_eyes, look=GLASS) + carved(243, (364, 772), round_eyes, -5, **BIG_NOSE)
+    return whole(0x54713E18, carved(214, (0, 370), round_eyes, look=GLASS_DULL) + carved(243, (364, 772), round_eyes, -5, **BIG_NOSE)
                  + carved(212, (766, 1116), round_eyes, 3) + carved(220, (1110, 1488), square_eyes, -1))
 
 

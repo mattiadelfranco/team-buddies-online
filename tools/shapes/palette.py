@@ -27,6 +27,12 @@ LAMP = paint(244, 240, 222, 0.92)
 PALE = paint(218, 216, 206, 0.72)
 DARK = paint(26, 27, 31, 0.9)    # openings
 TAIL_LAMP = paint(204, 62, 44, 0.8)
+ENAMEL = paint(242, 240, 232, 0.72)    # white paint
+BRIGHT_YELLOW = paint(234, 218, 32)
+BRIGHT_RED = paint(222, 28, 20)
+BUS_RED = paint(214, 58, 18)
+GLASS = paint(76, 158, 212, 0.72)     # a windscreen
+BRASS = paint(214, 196, 100, 0.72)    # window frames
 
 # ---- animals
 WHITE = paint(250, 250, 246, 0.9)
@@ -109,7 +115,7 @@ TOTEM = paint(194, 182, 118)
 TOTEM_DARK = paint(66, 58, 32)
 TOTEM_STONE = paint(108, 110, 104)
 OCHRE = paint(178, 166, 60)
-GLASS = paint(122, 128, 126, 0.8)
+GLASS_DULL = paint(122, 128, 126, 0.8)
 AMBER = paint(244, 176, 20)
 CONCRETE = paint(140, 140, 142)
 SLATE_JADE = paint(78, 112, 108)          # the pagoda's roofs
