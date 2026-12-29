@@ -83,6 +83,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include "game/data/custom_levels.h"
 #include "game/data/made_maps.h"
 #include "game/console/psx.h"
+#include "game/battle/camera/wide_picture.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/data/disc_files.h"
 #include "shared/tbmap.h"
@@ -102,7 +103,6 @@ const SOCKET INVALID_SOCKET = -1;
 #include "game/menus/waiting_screen.h"
 #include "server/tbmatch_proto.h"
 
-extern bool g_gpu_widescreen_hack; // gte.cpp
 extern u64 g_dbg_frames;           // next_frame.cpp
 void np_message(const char* text, bool warning); // a message box (any thread)
 std::string port_forward(int port, bool add, const std::string& local_ip, int* renew_s, int owner,
@@ -1566,7 +1566,7 @@ SessionSettings settings_in_use() {
 }
 void use_settings(const SessionSettings& settings) {
     g_settings.widescreen = settings.widescreen;
-    g_gpu_widescreen_hack = settings.widescreen;
+    wide_picture::is_on = settings.widescreen;
     g_settings.multitap = settings.multitap; // 2 players: one per port; 3-4: all in a multitap in port 1
     g_settings.analog_stick = settings.analog; // every machine emulates the same pad (digital or analog)
     g_settings.battle = settings.battle;

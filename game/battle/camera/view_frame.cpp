@@ -6,6 +6,7 @@
 #include "game/battle/maths/matrices.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
+#include "wide_picture.h"
 #include <algorithm>
 
 namespace view_ours {
@@ -18,43 +19,14 @@ constexpr s32 PICTURE_WIDE = 640, PICTURE_HIGH = 480;     // the dots of a scree
 constexpr u32 SIZE_PLUS_ONE = 0x1F8003F4u;                // of the view on the screen, two u16: what is drawn is cut there
 constexpr u32 ONE_IN_EACH_HALF = 0x00010001u;
 constexpr s32 QUARTER_TURN = 1024;
-
-// ---------------------------------------------------------------- the console's geometry unit
-// What is drawn next finds the camera in its registers. It also works out the matrices' last part: it notes what each
-// number loses as it is made whole (rec.h, "fine screen positions"), without which the 3D world trembles.
-constexpr u32 CONTROL_TURN = 0, CONTROL_MOVE = 5, CONTROL_MIDDLE_X = 24, CONTROL_MIDDLE_Y = 25, CONTROL_DISTANCE = 26;
-constexpr u32 WORDS_OF_TURN = 5;                          // nine numbers of 16 bits
-constexpr u32 DATA_VECTOR = 9, DATA_RESULT = 25;
-constexpr u32 COMMAND_TURN_VECTOR = 0x049E012u;
-constexpr u32 NOTES_OF_DATA = FINE_GTE, NOTES_OF_CONTROL = FINE_GTE + 128;
-constexpr u32 WORD_BYTES = 4;
 constexpr u32 AXES = 3;
 
-void load_turn(u32 the_matrix) {
-    for (u32 i = 0; i < WORDS_OF_TURN; i++) gte_write_ctrl(CONTROL_TURN + i, mem_read32(the_matrix + i * WORD_BYTES));
-}
-
-void load_move(u32 the_matrix) {
-    for (u32 axis = 0; axis < AXES; axis++) {
-        const u32 from = matrix::move.at(the_matrix, axis);
-        const u32 value = mem_read32(from);
-        gte_write_ctrl(CONTROL_MOVE + axis, value);
-        fine_copy(NOTES_OF_CONTROL + (CONTROL_MOVE + axis) * WORD_BYTES, from, value);
-    }
-}
-
-// Moves the world so that the eye comes to its middle. The turn stays loaded.
+// Moves the world so that the eye comes to its middle, once it is turned
 void set_move(u32 the_matrix, const Vector& to_eye) {
-    load_turn(the_matrix);
-    gte_write_data(DATA_VECTOR, (u32)to_eye.x);
-    gte_write_data(DATA_VECTOR + 1, (u32)to_eye.y);
-    gte_write_data(DATA_VECTOR + 2, (u32)to_eye.z);
-    gte_command(COMMAND_TURN_VECTOR);
     for (u32 axis = 0; axis < AXES; axis++) {
-        const u32 to = matrix::move.at(the_matrix, axis);
-        const u32 value = gte_read_data(DATA_RESULT + axis);
-        mem_write32(to, value);
-        fine_copy(to, NOTES_OF_DATA + (DATA_RESULT + axis) * WORD_BYTES, value);
+        const auto turned = [&](u32 column) { return matrix::turn(the_matrix, axis * AXES + column); };
+        const s64 moved = (s64)turned(0) * to_eye.x + (s64)turned(1) * to_eye.y + (s64)turned(2) * to_eye.z;
+        matrix::move.set(the_matrix, axis, (s32)(moved >> 12));
     }
 }
 
@@ -79,11 +51,10 @@ void find_matrices(u32 the_camera) {
         matrix::turn.set(WORLD_TO_PICTURE, i, (s16)within_16_bits((row * matrix::turn(WORLD_TO_CAMERA, i)) >> 12));
     }
     const u32 eye = the_camera + camera::POSITION;
-    const Vector to_eye = {-position::x(eye), -position::y(eye), -position::z(eye)};
+    const auto back = [](s16 from_middle) { return (s16)-from_middle; };   // in 16 bits, as a place is kept
+    const Vector to_eye = {back(position::x(eye)), back(position::y(eye)), back(position::z(eye))};
     set_move(WORLD_TO_CAMERA, to_eye);
     set_move(WORLD_TO_PICTURE, to_eye);
-    // The game leaves the squeezed turn with the move that is not: whoever draws loads both anew
-    load_move(WORLD_TO_CAMERA);
 }
 
 // Cuts a part of the screen to the screen. Once it was off the screen it stays so, until someone else puts the flag out.
@@ -125,18 +96,14 @@ static void set_sides_of(u32 part) {
     set_side(BOTTOM, 0, -shots::sine(half_down - QUARTER_TURN), shots::cosine(half_down - QUARTER_TURN));
     set_side(BEHIND, 0, 0, -ONE);
     set_side(AHEAD, 0, 0, ONE);
-    widen_view_planes();
+    wide_picture::open_sides();   // the port's: a wide picture shows more to the left and to the right
 }
 
-void make_ready(CPU* c, u32 part) {
+void make_ready(u32 part) {
     cut_part(part);
     if (view_picture::flags(part) & view_picture::OFF_SCREEN) return;
-    const u32 distance = view_picture::distance(part);
     mem_write32(SIZE_PLUS_ONE, view_picture::shown_size(part) + ONE_IN_EACH_HALF);
-    mem_write16(DISTANCE_TO_PICTURE, (u16)distance);
-    gte_write_ctrl(CONTROL_DISTANCE, distance);
-    gte_write_ctrl(CONTROL_MIDDLE_X, (u32)(view_picture::wide(part) / 2) << 16);
-    gte_write_ctrl(CONTROL_MIDDLE_Y, (u32)(view_picture::high(part) / 2) << 16);
+    mem_write16(DISTANCE_TO_PICTURE, (u16)view_picture::distance(part));
     set_sides_of(part);
 }
 
@@ -184,6 +151,24 @@ Vector Eye::sees(const Vector& place) const {
     return {along(0), along(1), along(2)};
 }
 
+Picture::Picture(u32 part_of_screen)
+    : eye_(WORLD_TO_PICTURE), distance_((u16)view_picture::distance(part_of_screen)),
+      middle_x_(view_picture::wide(part_of_screen) / 2), middle_y_(view_picture::high(part_of_screen) / 2) {}
+
+Dot Picture::shows(const Vector& place) const {
+    constexpr s64 A_DOT = 0x10000;                            // what a dot is divided in,
+    constexpr s64 MOST_DOTS_A_UNIT = 2 * A_DOT - 1;           // and how large what is near is seen at the most
+    constexpr s32 FARTHEST_SEEN = 65535;
+    constexpr s64 LEAST_DOT = -1024, MOST_DOT = 1023;
+    const Vector seen = eye_.sees(place), aside = within_16_bits(seen);
+    const s64 ahead = std::clamp(seen.z, 0, FARTHEST_SEEN);
+    const s64 dots_a_unit = distance_ < 2 * ahead ? std::min((distance_ * 2 * A_DOT / ahead + 1) / 2, MOST_DOTS_A_UNIT) : MOST_DOTS_A_UNIT;
+    const auto dot = [&](s64 from_middle, s64 middle) {
+        return (s32)std::clamp((from_middle + middle * A_DOT) >> 16, LEAST_DOT, MOST_DOT);
+    };
+    return {dot(wide_picture::narrowed(dots_a_unit * aside.x), middle_x_), dot(dots_a_unit * aside.y, middle_y_)};
+}
+
 Vector within_16_bits(const Vector& v) { return {within_16_bits(v.x), within_16_bits(v.y), within_16_bits(v.z)}; }
 
 u32 sides_outside(const Vector& middle, s32 radius) {
@@ -200,9 +185,9 @@ u32 sides_outside(const Vector& middle, s32 radius) {
 // ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void set_matrices(CPU* c) { find_matrices(c->r[4]); }                                            // ENG 800A1CDC
 void share_out_screen(CPU* c) { share_out_screen(c->r[4], c->r[5] != 0, (u8)c->r[6]); }          // ENG 800AD180
-void set_picture(CPU* c) { make_ready(c, c->r[4]); }                                             // ENG 800ACE5C
+void set_picture(CPU* c) { make_ready(c->r[4]); }                                                // ENG 800ACE5C
 void cut_to_screen(CPU* c) { cut_part(c->r[4]); }                                                // ENG 800ACD2C
-void set_sides(CPU* c) { set_sides_of(c->r[4]); }                                             // ENG 800ACF08
+void set_sides(CPU* c) { set_sides_of(c->r[4]); }                                                // ENG 800ACF08
 u32 ball_outside(CPU* c) { return sides_outside(shots::vector_at(c->r[4]), (s32)c->r[5]); }      // ENG 800B17E8
 
 } // namespace view_ours
