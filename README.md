@@ -50,7 +50,7 @@ teams' doors.
 
 | | What you need |
 |---|---|
-| **Windows** | Windows 10 or 11, 64-bit. A graphics card with Direct3D 12 or Vulkan; without one you get the original picture, with no HD |
+| **Windows** | Windows 10 or 11, 64-bit. A graphics card with Direct3D 12 or Vulkan; without one only Story Mode runs, in its original look |
 | **Mac** (experimental) | Apple Silicon (M1 or later), macOS 26 or newer |
 | **Linux** (experimental) | 64-bit PC, Ubuntu 22.04, Debian 12 or newer, X11 or Wayland, Vulkan drivers. Allow the file to run as a program first |
 
@@ -93,10 +93,10 @@ its own, which gets ready in the background the first time.
   <img src="https://www.tbonline.it/img/forum/02-boss-hd.jpg" width="49%" alt="A boss mission with the HD graphics on, the boss's health at the top right">
 </p>
 
-**HD graphics (BETA)** redraw the ground, scenery, buddies, vehicles, weapons and effects. They are off until you turn on
-the switch at the bottom of the launcher. They only change the picture, so players with and without them share the same rooms.
+**HD graphics (BETA)** redraw the ground, scenery, buddies, vehicles, weapons and effects. Online and Offline Battle are always
+in HD. Story Mode keeps the original look until you turn on the switch on its page.
 
-With HD on or off, the menus, the letters and the battle display are drawn at your screen's own resolution.
+In either look, the menus, the letters and the battle display are drawn at your screen's own resolution.
 
 | | In 2000 | Here |
 |---|---|---|

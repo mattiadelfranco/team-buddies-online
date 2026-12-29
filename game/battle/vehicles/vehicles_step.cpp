@@ -49,7 +49,6 @@ const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);    // (a body, where its middle c
 const u32 ROUTINE_FIND_TOUCHED = ra(0x8006CA58u); // (kinds of thing, a body, where to list them): how many it touches
 const u32 ROUTINE_FEEL_PAIN = ra(0x800CD96Cu);    // (a mind, how much)
 const u32 ROUTINE_BLAME = ra(0x800CDAA8u);        // (a mind, whom)
-const u32 ROUTINE_SET_PITCH = ra(0x800232E8u);    // (a voice of the sound chip, a pitch)
 const u32 ROUTINE_SHOW = ra(0x80084868u);         // (which of the ready-made effects, a place, 0)
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);    // (): the record of a small effect, 0 when there are too many
 const u32 ROUTINE_BURST_OF_LIGHT = ra(0x800871F0u); // (a small effect, how it looks, a place, its size, 0)
@@ -359,21 +358,21 @@ u32 harm_of_ramming(u32 the_vehicle) {
     return vehicle::ramming(the_vehicle) == vehicle::RAMS_HARD ? HARD : vehicle_type::ram_force(vehicle::type(the_vehicle));
 }
 
-void play_engine(CPU* c, u32 the_vehicle, s32 effort) {
+void play_engine(u32 the_vehicle, s32 effort) {
     const u32 sound = vehicle::engine_sound(the_vehicle), type = vehicle::type(the_vehicle);
     const auto between = [effort](s32 idle, s32 full) { return (s16)(idle + ((full - idle) * effort >> 12)); };
     const s32 loud = between(vehicle_type::engine_loudness(type, 0), vehicle_type::engine_loudness(type, 1));
     const s32 pitch = between(vehicle_type::engine_pitch(type, 0), vehicle_type::engine_pitch(type, 1));
     sounds::move(sound, the_vehicle + vehicle::POSITION);
     played_sound::loudness.set(sound, (s16)(loud * (s16)mem_read16(EFFECTS_VOLUME) << 4 >> 16));
-    call_game(c, ROUTINE_SET_PITCH, (u32)(s32)played_sound::voice(sound), (u16)pitch);
+    sounds::tune(sound, (s16)pitch);
 }
 
 // GAME 800F5908: the faster it goes, the higher and the louder its engine is.
 // in: the vehicle
 void sound_of_engine(CPU* c) {
     const u32 the_vehicle = c->r[4];
-    if (vehicle::engine_sound(the_vehicle)) play_engine(c, the_vehicle, vehicle::engine_effort(the_vehicle));
+    if (vehicle::engine_sound(the_vehicle)) play_engine(the_vehicle, vehicle::engine_effort(the_vehicle));
 }
 
 }

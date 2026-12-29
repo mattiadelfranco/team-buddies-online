@@ -24,7 +24,6 @@ REC_API u32 level_bodies_begin(CPU* c);
 REC_API void level_bodies_shrink(CPU* c);
 REC_API u32 body_of_level(CPU* c);
 REC_API void body_end(CPU* c);
-REC_API u32 name_within(CPU* c);
 REC_API u32 body_of_mesh(CPU* c);
 REC_API u32 ball_and_ball(CPU* c);
 REC_API u32 ball_and_pillar(CPU* c);

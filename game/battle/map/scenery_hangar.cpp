@@ -4,13 +4,15 @@
 // puddles of fire. And at a beacon a unit comes back into the battle.
 #include "hangar.h"
 #include "scenery.h"
+#include "game/battle/memory/names.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/vehicles/vehicles.h"
 
 namespace scenery_ours {
 namespace {
 
-const u32 NAME_SHUTTER = ra(0x80053E34u), NAME_DOOR = ra(0x80053E3Cu), NAME_ATTACH_TURRET = ra(0x80053E44u);   // on the disc
+// What the names of its parts begin with
+constexpr std::string_view SHUTTER = "shutter", DOOR = "door", PLACE_OF_TURRET = "attach_turret";
 
 const u32 ROUTINE_CRATE_ON_PAD = ra(0x800E942Cu); // (a pad, a square): the crate there, 0 none
 const u32 ROUTINE_NEW_PLACED_UNIT = ra(0x80071440u); // (a type) -> a new unit of the level's own
@@ -31,19 +33,17 @@ constexpr s32 NEARLY_BROKEN = 50;                // life left: then it works fas
 
 // ---------------------------------------------------------------- the parts of its model
 // Calls `what` with each part whose name begins so, its number and the letter that follows
-template <class Do> void for_each_part_called(u32 one, u32 name, u32 letters, Do what) {
+template <class Do> void for_each_part_called(u32 one, std::string_view beginning, Do what) {
     const u32 its_mesh = mesh_of(one), first = mesh::parts(its_mesh);
     for (u32 number = 0; number < (u16)mesh::part_count(its_mesh); number++) {
-        const u32 part = first + number * mesh_part::SIZE, its_name = part + mesh_part::NAME;
-        u32 same = 0;
-        while (same < letters && mem_read8(its_name + same) == mem_read8(name + same)) same++;
-        if (same == letters) what(part, number);
+        const u32 part = first + number * mesh_part::SIZE;
+        if (name_begins(part + mesh_part::NAME, beginning)) what(part, number);
     }
 }
 
-// The name ends in 1 or 2: which of the two it is
-void note_part(const Fields<u8>& which, u32 one, u32 digit_at, u32 number) {
-    const u32 index = mem_read8(digit_at) - '1';
+// After the beginning of its name come one letter more and a 1 or a 2: which of the two it is
+void note_part(const Fields<u8>& which, u32 one, u32 part, std::string_view beginning, u32 number) {
+    const u32 index = mem_read8(part + mesh_part::NAME + (u32)beginning.size() + 1) - '1';
     if (index < which.count) which.set(one, index, (u8)number);
 }
 
@@ -246,16 +246,15 @@ void join_group(CPU* c, u32 guard, u32 group) {
 
 // ENG 80092150 (it)
 void begin_hangar(u32 one) {
-    constexpr u32 SHUTTER_LETTERS = 7, DOOR_LETTERS = 4;   // of a name, then comes one more and the digit
     mem_write32(HOLE_COUNT, 0);
     mem_write32(HANGAR_AT, one);
     set_flag(scenery::flags, one, scenery::BASE | scenery::HANGAR | scenery::STIFF);
     set_flag(scenery_type::flags, scenery::type(one), scenery_type::UNHARMED);
-    for_each_part_called(one, NAME_SHUTTER, SHUTTER_LETTERS, [&](u32 part, u32 number) {
-        note_part(scenery::shutter_parts, one, part + mesh_part::NAME + SHUTTER_LETTERS + 1, number);
+    for_each_part_called(one, SHUTTER, [&](u32 part, u32 number) {
+        note_part(scenery::shutter_parts, one, part, SHUTTER, number);
     });
-    for_each_part_called(one, NAME_DOOR, DOOR_LETTERS, [&](u32 part, u32 number) {
-        note_part(scenery::door_parts, one, part + mesh_part::NAME + DOOR_LETTERS + 1, number);
+    for_each_part_called(one, DOOR, [&](u32 part, u32 number) {
+        note_part(scenery::door_parts, one, part, DOOR, number);
     });
     start_moving(one);
 }
@@ -264,10 +263,9 @@ void becomes_hangar(CPU* c) { begin_hangar(c->r[4]); }
 
 // ENG 8009226C (it): turrets come where its model has places for them, each looking outwards
 void mount_turrets(CPU* c) {
-    constexpr u32 LETTERS = 13;                  // of the parts' name
     const u32 one = c->r[4];
     const s32 facing = thing::facing(one);
-    for_each_part_called(one, NAME_ATTACH_TURRET, LETTERS, [&](u32 part, u32) {
+    for_each_part_called(one, PLACE_OF_TURRET, [&](u32 part, u32) {
         const u32 its_turret = call_game(c, ROUTINE_NEW_VEHICLE, TURRET, one + thing::POSITION);
         if (!its_turret) return;
         turret::team.set(its_turret, (s16)place_of_team(team_of_hangar(1)));

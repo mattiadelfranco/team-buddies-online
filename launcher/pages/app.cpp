@@ -15,9 +15,12 @@
 #include "community_page.h"
 #include "account_page.h"
 #include "first_start.h"
+#include "graphics_notice.h"
+#include "launcher/services/graphics_check.h"
 #include "launcher/services/story_game.h"
 #include "launcher/ui/music.h"
 #include "shared/discord_ipc.h"
+#include "shared/game_exit.h"
 #include "shared/tbmap.h"
 #include "launcher/services/toy_sets.h"
 #include "launcher/ui/window_size.h"
@@ -96,7 +99,8 @@ static std::string s_ini;          // teambuddies.ini (TB_INI overrides, like th
 static std::wstring s_saves;       // savedata/SCES-02986 (TB_CARD_DIR overrides the savedata root, like the game)
 static std::wstring s_legacy;      // folder of old cardN.mcd images
 static int s_page = 3;             // 0 story mode, 1 settings, 2 patch notes, 3 online (the first shown), 4 maps, 5 offline battle, 6 community
-static int s_tab = 0;              // settings: graphics, display, game, controls
+static int s_tab = 0;              // settings: graphics, display, game, controls, buttons, story
+static const int TAB_STORY = 5;
 static bool s_game;                // the game is running
 static bool s_dlg;                 // the update pop-up is open
 static std::wstring s_snack;       // M3 snackbar message
@@ -325,7 +329,6 @@ static void refresh_all() {
 }
 
 static bool s_room;              // the ONLINE page's game in the background (page_room)
-static bool s_hd_touched;        // the HD switch was used after the game now running read its settings
 static std::wstring game_name();
 static std::wstring game_base() { // the game's name without .exe
     const std::wstring n = game_name();
@@ -511,6 +514,11 @@ static void story_follow() {
                       s_disc.state == 1 && first_start_over() && !game && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING);
 }
 
+// whether battles can be drawn here is asked as soon as their game is made, while no game shows
+static void graphics_follow() {
+    graphics_check_follow(s_dir + game_name(), s_dir, first_start_over() && !s_game && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING);
+}
+
 // what either game needs before it can start; says so, or asks for the disc, when something is missing
 static bool may_start() {
     if (s_game) return false;
@@ -523,7 +531,6 @@ static bool may_start() {
 static bool s_story_runs; // the game running is Story Mode's
 static void run_game(const std::wstring& exe, const std::vector<std::string>& args, bool hide) {
     save();
-    s_hd_touched = false;
     // let the game own the controllers while it runs
     if (SDL_WasInit(SDL_INIT_GAMEPAD)) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
     std::wstring err;
@@ -546,6 +553,7 @@ static void start(const std::vector<std::string>& args, bool hide) {
     if (!may_start()) return;
     const std::wstring exe = s_dir + game_name();
     if (!exists(exe)) { snack(game_missing()); return; }
+    if (graphics_notice_stops_battle()) return;
     std::vector<std::string> all = args; // online, the game's room says which version it is
     if (!s_version.empty()) { all.push_back("--version"); all.push_back(plat::to_utf8(s_version)); }
     if (s_since) { all.push_back("--since"); all.push_back(std::to_string(s_since)); }
@@ -565,7 +573,6 @@ static void play_story() {
     run_game(story_game_program(), {"--story", dir}, true);
 }
 
-static bool s_no_hardware;  // a battle's game said that no hardware renderer starts on this PC: no HD graphics either
 static bool s_stopped;      // the room's game was ended from here: it did not answer
 static void back_ask_look();
 static std::string s_ed_weapon;   // the weapon the workshop opens on
@@ -576,21 +583,17 @@ static void game_exited(int code) {
     std::string bye; // an online session from here: why it ended, as the game said
     if (s_room) { room_link_poll(s_rv); bye = room_bye(); }
     room_ended();
-    const bool hd = g_settings.hd_graphics, aa_chosen = g_settings.aa_chosen;
-    const int aa = g_settings.anti_aliasing;
+    const bool story_hd = g_settings.story_hd;
+    const int story_renderer = g_settings.story_renderer;
     const bool music = g_settings.launcher_music;
     const int language = g_settings.language;
     settings_load(s_ini); // the game saves hotkey changes (F2-F11) on exit
-    if (g_settings.launcher_music != music || g_settings.language != language) { // switched while the game was open: it wrote them as they were
+    if (g_settings.launcher_music != music || g_settings.language != language || g_settings.story_hd != story_hd ||
+        g_settings.story_renderer != story_renderer) { // switched while the game was open: it wrote them as they were
         g_settings.launcher_music = music;
         g_settings.language = language;
-        save();
-    }
-    if (s_hd_touched) { // and the HD graphics as it had them when it started
-        g_settings.hd_graphics = hd;
-        if (hd) g_settings.renderer = 1;
-        if (hd && aa_chosen && !g_settings.aa_chosen) { g_settings.anti_aliasing = aa; g_settings.aa_chosen = true; } // MSAA that came on with them
-        s_hd_touched = false;
+        g_settings.story_hd = story_hd;
+        g_settings.story_renderer = story_renderer;
         save();
     }
     SDL_InitSubSystem(SDL_INIT_GAMEPAD);
@@ -601,7 +604,8 @@ static void game_exited(int code) {
         if (!w.empty()) w[0] = (wchar_t)towupper(w[0]);
         snack(T(L"The online session ended: ") + w + L".");
     }
-    if (code != 0) {
+    if (graphics_notice_game_ended(code)) back_ask_look();
+    else if (code != 0) {
         snack(TF(L"The game quit with an error (code {0}). {1} has the details.",
                  {std::to_wstring((unsigned)code), (s_story_runs ? L"story" + std::wstring(1, plat::kSep) : L"") + L"teambuddies.log"}));
         back_ask_look();
@@ -775,10 +779,10 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_MIN = 1, ID_CLOSE, ID_SAVES, ID_SEAT, // ID_SEAT + 0..3: the Offline Battle page's four players
     ID_NAV = 10, ID_TABS = 20, ID_RESET = 30, ID_CHOOSE, ID_PLAY, ID_DISC_ROW,
     ID_RENDERER = 40, ID_SCALE, ID_TRUECOLOR, ID_TEXFILTER, ID_VSYNC, ID_FRAMERATE, ID_AA, ID_RECOMMEND,
-    ID_AICLEAR = 49,
+    ID_STORY_HD = 48, ID_AICLEAR,
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE,
     ID_INTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
-    ID_STORY_BAR = 66, ID_STORY_RETRY, ID_STORY_COPY,
+    ID_STORY_BAR = 66, ID_STORY_RETRY, ID_STORY_COPY, ID_SSAA,
     ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
     ID_DISCORD_LINK = 86, ID_FACEBOOK_LINK,
@@ -803,9 +807,9 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_STARS_ROW = 1210, // + 6 * the team + the stars, 0 to 5: 72 of them
     ID_TOYS_TILE = 1100, // + choice: the toys picker's tiles
     ID_DLG = 900, ID_DLG_SKIP, ID_DLG_LATER, ID_DLG_UPDATE, ID_DLG_NOTES, // the update pop-up
-    ID_HD_ASK = 920, ID_HD_ASK_YES, ID_HD_ASK_NO, // the pop-up that asks for the HD graphics (custom weapons)
+    // 920 to 923: graphics_notice.cpp
     ID_BACK_ASK = 924, ID_BACK_ASK_YES, ID_BACK_ASK_NO, // the pop-up that asks whether to go back to the match
-    ID_HD = 910, ID_ROOM_TAB = 912, ID_MAX = 916, ID_MUSIC,                                                          // the footer's HD switch
+    ID_HD = 910, ID_ROOM_TAB = 912, ID_MAX = 916, ID_MUSIC,                                                          // the footer's HD switch, the story's
 };
 
 static float content_w() { return std::min(ui::W - kNavW - 80, 980.0f); } // on a large window: a column in the middle
@@ -1003,43 +1007,31 @@ static void title_bar() {
     if (icon_button(ID_CLOSE, {W - 48, 0, 48, 40}, ic::close, 0xFFC42B1C)) plat::close();
 }
 
-// The HD graphics' switch, on every page: whoever is about to play sees it. The game reads hd_graphics when it starts
-// and draws them only with the hardware renderer, so turning them on picks that too.
-// The first time they come on, so does MSAA where anti-aliasing is off: their shapes are all edges.
-static int recommended_aa(); // below
-static void hd_switch(Rc r) {
+// How Story Mode is drawn: battles are always in the HD look. The story's game reads it when it starts, and draws that look only
+// with the hardware renderer. Here, and in the settings' Story tab
+static void story_look_changed() {
+    if (g_settings.story_hd) g_settings.story_renderer = 1;
+    save();
+}
+static bool story_hd() { return g_settings.story_hd && g_settings.story_renderer == 1; }
+static void story_hd_switch(Rc r) {
     using namespace ui;
-    Settings& s = g_settings;
     fill(r, 0x26FFFFFF, 12);
-    bool on = s.hd_graphics && s.renderer == 1;
-    const std::wstring name = T(L"HD graphics"), beta = L"BETA";
+    bool on = story_hd();
+    const std::wstring name = T(L"Story in HD"), beta = L"BETA";
     const float x = r.x + 14, nw = text_width(name, F_TITLE);
     text(name, {x, r.y + 5, nw + 2, 22}, F_TITLE, col::on_surface);
     const Rc b = {x + nw + 8, r.y + 7, text_width(beta, F_LABEL_SMALL) + 14, 18};
     fill(b, col::primary, 6);
     text(beta, b, F_LABEL_SMALL, col::on_primary, A_CENTER);
-    // a waiting room with custom weapons, and this game without the look they need: it takes it at once (below)
-    const bool now = !on && s_room && s_rv.heard && s_rv.custom && s_rv.can_hd && !s_rv.playing && !s_rv.hd;
-    const bool has = on && s_room && s_rv.heard && s_rv.hd;
-    const bool later = (s_game || s_room) && !has;
-    text(now ? T(L"This room needs it: on at once") : later ? s_room ? T(L"Counts from your next room") : T(L"Counts from the next game you start") : on ? T(L"The new look is on") : T(L"Try the new look, still in the works"),
+    text(s_game && s_story_runs ? T(L"Counts from the next game you start") : on ? T(L"The new look, still in the works") : T(L"Off: as on the PlayStation"),
          {x, r.y + 27, r.w - 14 - 72, 20}, F_BODY_SMALL, col::on_surface_variant);
     if (!toggle(ID_HD, {r.r() - 12 - 54, r.y, 54, r.h}, on)) return;
-    const bool renderer = on && s.renderer != 1;
-    s.hd_graphics = on;
-    if (on) { s.renderer = 1; s_no_hardware = false; } // it may start now
-    const bool smooth = on && !s.aa_chosen && s.anti_aliasing == AA_OFF;
-    if (smooth) s.anti_aliasing = recommended_aa();
-    if (on) s.aa_chosen = true;
-    s_hd_touched = s_game;
-    if (on && s_room && s_rv.heard && s_rv.custom && s_rv.can_hd && !s_rv.playing) { room_link_send("hd"); s_hd_touched = false; } // the waiting game takes them at once
-    save();
-    const std::wstring msaa = L"MSAA " + std::to_wstring(aa_samples(s.anti_aliasing)) + L"x";
-    if (renderer) snack(smooth ? TF(L"HD graphics need the hardware renderer: it's on too, with {0}.", {msaa}) : T(L"HD graphics need the hardware renderer: it's on too."));
-    else if (smooth) snack(TF(L"{0} is on too, for smooth edges. You can change it in Settings.", {msaa}));
+    g_settings.story_hd = on;
+    story_look_changed();
 }
 
-// the disc and the HD switch, on every page; what plays the disc is on the pages
+// the disc, on every page, and on Story Mode's its look; what plays the disc is on the pages
 static void footer() {
     using namespace ui;
     Rc f = {0, H - kFooterH, W, kFooterH};
@@ -1052,10 +1044,12 @@ static void footer() {
     const std::wstring label = have ? T(L"Change disc") : T(L"Choose disc");
     const float cw = text_width(label, F_LABEL) + 18 + 8 + 48;
     const Rc b = {W - 28 - cw, f.y + 18, cw, 44};
+    const bool story = s_page == 0;
     const Rc hd = {W - 28 - 170 - 312, f.y + 13, 312, 52}; // in one place, whatever the button says
-    text(t, {52, f.y + 20, hd.x - 52 - 20, 22}, F_TITLE, col::on_surface);
-    text(d, {52, f.y + 42, hd.x - 52 - 20, 20}, F_BODY_SMALL, col::on_surface_variant);
-    hd_switch(hd);
+    const float room = (story ? hd.x : b.x) - 52 - 20;
+    text(t, {52, f.y + 20, room, 22}, F_TITLE, col::on_surface);
+    text(d, {52, f.y + 42, room, 20}, F_BODY_SMALL, col::on_surface_variant);
+    if (story) story_hd_switch(hd);
     if (have ? button_outlined(ID_CHOOSE, b, label, ic::disc) : button_filled(ID_CHOOSE, b, label, ic::disc)) choose_disc();
 }
 
@@ -1381,11 +1375,12 @@ static const ScreenModes& screen_modes() {
     return m;
 }
 
+static int recommended_aa(); // below
 static void reset_tab() {
     Settings d;
     Settings& s = g_settings;
     switch (s_tab) {
-    case 0: s.renderer = d.renderer; s.scale = d.scale; s.anti_aliasing = d.anti_aliasing; s.frame_rate = d.frame_rate; s.true_color = d.true_color; s.texture_filter = d.texture_filter; break;
+    case 0: s.scale = d.scale; s.anti_aliasing = recommended_aa(); s.frame_rate = d.frame_rate; break;
     case 1: s.display = d.display; s.window_w = d.window_w; s.window_h = d.window_h; s.fullscreen_w = d.fullscreen_w; s.fullscreen_h = d.fullscreen_h; s.aspect = d.aspect; s.bilinear = d.bilinear; s.widescreen = d.widescreen; s.vsync = d.vsync; s.show_fps = d.show_fps; s.hud_scale = d.hud_scale; break;
     case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them; and the language is the player's, not a setting gone wrong
         s.volume = d.volume;
@@ -1393,9 +1388,10 @@ static void reset_tab() {
     case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.analog_stick = d.analog_stick;
             s.mouse_aim = d.mouse_aim; s.aim_assist = d.aim_assist; s.move_to_aim = d.move_to_aim; break;
     case 4: s.bind = d.bind; break;
+    case TAB_STORY: s.story_hd = d.story_hd; s.story_renderer = d.story_renderer; s.true_color = d.true_color; s.texture_filter = d.texture_filter; s.anti_aliasing = settings_aa(s); break;
     }
     save();
-    static const wchar_t* names[] = {N_(L"Graphics"), N_(L"Display"), N_(L"Game"), N_(L"Controls"), N_(L"Buttons")};
+    static const wchar_t* names[] = {N_(L"Graphics"), N_(L"Display"), N_(L"Game"), N_(L"Controls"), N_(L"Buttons"), N_(L"Story")};
     snack(TF(L"{0}: the settings are back to their defaults.", {T(names[s_tab])}));
 }
 
@@ -1425,24 +1421,20 @@ static int recommended_aa() {
     return screen_scale(g_settings, ow, oh, false) <= 6 ? AA_MSAA4 : AA_MSAA2;
 }
 
-// "Recommended": a good picture at a fair price in one click. The hardware renderer at the resolution that fills the
-// window or screen, MSAA, Smooth textures, true color and V-Sync. The frame rate is what costs the most, as every
-// in-between picture draws the scene again: up to 165 in the original look, 60 to 90 in HD, which draws far more.
+// "Recommended": a good picture at a fair price in one click. The resolution that fills the window or screen, MSAA and V-Sync.
+// The frame rate is what costs the most, as every in-between picture draws the scene again, and the HD look is a lot: 60 to 90.
 static void recommend() {
     Settings& s = g_settings;
     int ow, oh;
     picture_size(s, ow, oh);
     const int fill = screen_scale(s, ow, oh, false);
-    s.renderer = 1;
     s.scale = SCALE_SCREEN;
     s.anti_aliasing = recommended_aa();
     s.aa_chosen = true;
-    s.texture_filter = TEX_BILINEAR;
-    s.frame_rate = part_of_monitor(settings_hd(s) ? 90 : 165);
+    s.frame_rate = part_of_monitor(90);
     s.vsync = true;
-    s.true_color = true;
     save();
-    snack(TF(L"Recommended: {0}x, MSAA {1}x, Smooth textures, {2} fps with V-Sync.", {std::to_wstring(fill), std::to_wstring(aa_samples(s.anti_aliasing)),
+    snack(TF(L"Recommended: {0}x, MSAA {1}x, {2} fps with V-Sync.", {std::to_wstring(fill), std::to_wstring(aa_samples(s.anti_aliasing)),
           std::to_wstring(s.frame_rate == FRAME_RATE_MONITOR ? monitor_hz() : s.frame_rate)}));
 }
 
@@ -1642,6 +1634,49 @@ static void tab_buttons() {
     if (in.released && !hit && s_cap_action >= 0) s_cap_action = -1; // a click anywhere else: never mind
 }
 
+// The Story tab: how Story Mode is drawn, and what is for its original look alone. Its game reads the same settings file
+static void tab_story() {
+    using namespace ui;
+    Settings& s = g_settings;
+    bool hd = story_hd();
+    if (toggle(ID_STORY_HD, row(0, T(L"HD graphics (BETA)"), hd ? T(L"The new look, still in the works. Battles always have it") : T(L"Off: as on the PlayStation. Battles are always in HD"), 52), hd)) {
+        s.story_hd = hd;
+        story_look_changed();
+    }
+    // the rest is for the original look, and most of it for the hardware renderer
+    const bool original = !story_hd(), hw = original && s.story_renderer == 1;
+    const std::wstring why = original ? T(L"Needs the hardware renderer") : T(L"For the original look: HD does without");
+    const std::vector<std::wstring> renderers = {T(L"Hardware"), T(L"Software")};
+    int renderer = s.story_renderer ? 0 : 1;
+    if (segmented(ID_RENDERER, row(1, T(L"Renderer"), original ? std::wstring(T(L"Hardware looks sharper (uses your GPU). Software is the plain original.")) : why,
+                                   segmented_width(renderers), original), renderers, renderer, original)) {
+        s.story_renderer = renderer == 0;
+        save();
+    }
+    bool super = aa_per_sample(s.anti_aliasing);   // SSAA, where battles have MSAA of as many samples (settings_aa)
+    if (toggle(ID_SSAA, row(2, T(L"Supersampling"), hw ? std::wstring(T(L"Anti-aliasing on textures too, not only on edges. The heavy one")) : why, 52, hw), super, hw)) {
+        s.anti_aliasing = !super ? settings_aa(s) : settings_aa(s) == AA_MSAA4 ? (int)AA_SSAA4 : (int)AA_SSAA2;
+        s.aa_chosen = true;
+        save();
+    }
+    const std::vector<std::wstring> filters = {T(L"Off"), T(L"Smooth"), L"xBR", L"AI"};
+    static const wchar_t* const filter_sub[] = {N_(L"Chunky pixels, just like the original (F7)"),
+                                                N_(L"Softens the pixels, text and small sprites stay sharp (F7)"),
+                                                N_(L"Redraws pixel art with clean edges. Heavy above 4x (F7)"),
+                                                N_(L"A neural network repaints units and the ground (F7)")};
+    int filter = std::clamp(s.texture_filter, 0, TEX_COUNT - 1);
+    if (segmented(ID_TEXFILTER, row(3, T(L"Texture filtering"), hw ? std::wstring(T(filter_sub[filter])) : why, segmented_width(filters), hw), filters, filter, hw)) {
+        s.texture_filter = filter;
+        save();
+    }
+    if (toggle(ID_TRUECOLOR, row(4, T(L"True color"), hw ? std::wstring(T(L"Smoother shading, without the PlayStation's dotted pattern")) : why, 52, hw), s.true_color, hw))
+        save();
+    // the cache: pictures the AI texture filter drew, kept on disk (aicache/)
+    const std::wstring kept = s_aic_bytes > 0 ? T(L"Pictures saved so they show up right away: ") + mb_text(s_aic_bytes)
+                                              : T(L"Empty for now. Pictures land here once they're drawn.");
+    if (button_outlined(ID_AICLEAR, row(5, T(L"Cache"), kept, std::ceil(text_width(T(L"Clear cache"), F_LABEL)) + 48), T(L"Clear cache"), 0, s_aic_bytes > 0 && !s_game)) aicache_clear();
+}
+
 static void page_settings() {
     using namespace ui;
     Settings& s = g_settings;
@@ -1652,11 +1687,12 @@ static void page_settings() {
         if (button_tonal(ID_RECOMMEND, {content_x() + content_w() - 128 - w, 40, w, 40}, T(L"Recommended"), ic::check)) recommend();
     }
     // the tabs, on the board's edge: the chosen one is part of it
-    const wchar_t* tabs[] = {T(L"Graphics"), T(L"Display"), T(L"Game"), T(L"Controls"), T(L"Buttons")};
+    const wchar_t* tabs[] = {T(L"Graphics"), T(L"Display"), T(L"Game"), T(L"Controls"), T(L"Buttons"), T(L"Story")};
+    const int count = sizeof tabs / sizeof *tabs;
     const Rc b = {content_x() - 20, kSetTop, content_w() + 40, H - kFooterH - 16 - kSetTop};
-    Rc rs[5];
+    Rc rs[count];
     float tx = content_x();
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < count; i++) {
         rs[i] = {tx, kSetTop - 42, text_width(tabs[i], F_BUTTON) + 36, 42};
         tx += rs[i].w + 4;
         if (s_tab != i) {
@@ -1671,21 +1707,9 @@ static void page_settings() {
     fill({t.x + 2, t.y + 2, t.w - 4, 58}, col::surface, 10);
     text(tabs[s_tab], t, F_BUTTON, col::on_surface, A_CENTER);
 
-    bool hw = s.renderer == 1;
-    const bool hd = settings_hd(s); // what was made for the original's pixels is not offered then (settings_aa and the like)
-    const bool ai_row = !hd || s_aic_bytes > 0;
-    s_rows = s_tab == 0 ? (hd ? 5 + ai_row : 7) : s_tab == 1 ? 8 : s_tab == 2 ? 5 : 6; // Graphics has 7 rows (HD: 5 or 6), Display 8, Game 5
+    s_rows = s_tab == 1 ? 8 : s_tab == 2 ? 5 : 6; // Display has 8 rows, Game 5
     switch (s_tab) {
     case 0: {
-        std::vector<std::wstring> ren = {T(L"Hardware"), T(L"Software")};
-        int v = hw ? 0 : 1;
-        if (segmented(ID_RENDERER,
-                      row(0, T(L"Renderer"), T(L"Hardware looks sharper (uses your GPU). Software is the plain original."),
-                          segmented_width(ren)),
-                      ren, v)) {
-            s.renderer = v == 0;
-            save();
-        }
         // first "screen": the multiple that fills what the picture is shown on
         const bool win = s.display == DISPLAY_WINDOW;
         int ow, oh;
@@ -1697,16 +1721,13 @@ static void page_settings() {
         std::wstring scsub = s.scale != SCALE_SCREEN ? T(L"Higher is sharper, and heavier to run (F2/F3 in game)")
                            : TF(win ? N_(L"Just enough to fill the window: {0}x (F2/F3 in game)") : N_(L"Just enough to fill your screen: {0}x (F2/F3 in game)"),
                                  {std::to_wstring(fill)});
-        if (dropdown(ID_SCALE, row(1, T(L"Resolution"), scsub, 240, hw), sc, sv, hw)) { s.scale = sv == 0 ? SCALE_SCREEN : sv; save(); }
+        if (dropdown(ID_SCALE, row(0, T(L"Resolution"), scsub, 240), sc, sv)) { s.scale = sv == 0 ? SCALE_SCREEN : sv; save(); }
         std::vector<std::wstring> aa = {T(L"Off"), L"FXAA", L"MSAA 2x", L"MSAA 4x"};
-        if (!hd) aa.insert(aa.end(), {L"SSAA 2x", L"SSAA 4x"});
         int aav = std::clamp(settings_aa(s), 0, AA_COUNT - 1);
-        std::wstring aasub = !hw ? T(L"Needs the hardware renderer")
-                           : aav == AA_OFF ? T(L"Takes the jaggies off edges (F1 in game)")
+        std::wstring aasub = aav == AA_OFF ? T(L"Takes the jaggies off edges (F1 in game)")
                            : aav == AA_FXAA ? T(L"A light blur over the whole picture. Text goes a bit soft.")
-                           : aa_per_sample(aav) ? T(L"Smooths edges and textures, the heavy one")
                            : T(L"Smooths 3D edges, text stays sharp");
-        if (dropdown(ID_AA, row(2, T(L"Anti-aliasing"), aasub, 240, hw), aa, aav, hw)) { s.anti_aliasing = aav; s.aa_chosen = true; save(); }
+        if (dropdown(ID_AA, row(1, T(L"Anti-aliasing"), aasub, 240), aa, aav)) { s.anti_aliasing = aav; s.aa_chosen = true; save(); }
         // frame rate: the game's own, fixed rates or the monitor's; a rate typed into the ini keeps an entry
         const int mhz = monitor_hz();
         std::vector<int> rv = {0, 60, 120, 144, 165, 240};
@@ -1715,35 +1736,11 @@ static void page_settings() {
         std::vector<std::wstring> fr;
         for (int r : rv) fr.push_back(r == 0 ? T(L"Original") : r == FRAME_RATE_MONITOR ? T(L"Monitor · ") + std::to_wstring(mhz) + L" Hz" : std::to_wstring(r) + L" fps");
         int fv = (int)(std::find(rv.begin(), rv.end(), s.frame_rate) - rv.begin());
-        std::wstring fsub = !hw ? T(L"Above Original needs the hardware renderer")
-                          : s.frame_rate == 0 ? T(L"Just as the game shipped: 30 fps in battle")
+        std::wstring fsub = s.frame_rate == 0 ? T(L"Just as the game shipped: 30 fps in battle")
                           : settings_vsync(s) && s.frame_rate > mhz
                                 ? TF(L"V-Sync caps it at your monitor's {0} Hz", {std::to_wstring(mhz)})
                           : T(L"Adds in-between frames, the game itself runs no faster (F10)");
-        if (dropdown(ID_FRAMERATE, row(3, T(L"Frame rate"), fsub, 240, hw), fr, fv, hw)) { s.frame_rate = rv[fv]; save(); }
-        std::vector<std::wstring> tf = {T(L"Off"), T(L"Smooth")};
-        if (!hd) tf.insert(tf.end(), {L"xBR", L"AI"});
-        int tv = std::clamp(settings_tex_filter(s), 0, TEX_COUNT - 1);
-        static const wchar_t* tf_sub[] = {N_(L"Chunky pixels, just like the original (F7)"),
-                                          N_(L"Softens the pixels, text and small sprites stay sharp (F7)"),
-                                          N_(L"Redraws pixel art with clean edges. Heavy above 4x (F7)"),
-                                          N_(L"A neural network repaints units and the ground (F7)")};
-        const wchar_t* const tf_text = hd ? T(L"HD needs none. For the few things still in the original look (F7)") : T(tf_sub[tv]);
-        if (segmented(ID_TEXFILTER, row(4, T(L"Texture filtering"), hw ? tf_text : T(L"Needs the hardware renderer"), segmented_width(tf), hw), tf, tv, hw)) {
-            s.texture_filter = tv;
-            save();
-        }
-        if (!hd && toggle(ID_TRUECOLOR,
-                   row(5, T(L"True color"), T(L"Smoother shading, without the PlayStation's dotted pattern"), 52, hw),
-                   s.true_color, hw))
-            save();
-        // the cache: pictures the AI texture filter drew, kept on disk (aicache/)
-        const bool aic = s_aic_bytes > 0 && !s_game;
-        const std::wstring aisub = s_aic_bytes > 0
-                                       ? T(L"Pictures saved so they show up right away: ") + mb_text(s_aic_bytes)
-                                       : T(L"Empty for now. Pictures land here once they're drawn.");
-        const float aiw = std::ceil(text_width(T(L"Clear cache"), F_LABEL)) + 48;
-        if (ai_row && button_outlined(ID_AICLEAR, row(hd ? 5 : 6, T(L"Cache"), aisub, aiw), T(L"Clear cache"), 0, aic)) aicache_clear();
+        if (dropdown(ID_FRAMERATE, row(2, T(L"Frame rate"), fsub, 240), fr, fv)) { s.frame_rate = rv[fv]; save(); }
         break;
     }
     case 1: {
@@ -1793,14 +1790,12 @@ static void page_settings() {
                 save();
             }
         }
-        std::vector<std::wstring> asp = {L"4:3", L"16:9", T(L"Wide"), T(L"Stretch"), T(L"Pixels")};
+        std::vector<std::wstring> asp = {L"4:3", L"16:9", T(L"Wide"), T(L"Stretch")};
         static const wchar_t* asp_sub[] = {N_(L"The original shape (F6 cycles in game)"), N_(L"Always 16:9"),
                                            N_(L"Your screen's shape (with Widescreen)"),
-                                           N_(L"Fills the window, whatever its shape"),
-                                           N_(L"Whole-number zoom, pixels all one size")};
-        if (hd) asp.pop_back(); // Pixels
+                                           N_(L"Fills the window, whatever its shape")};
         // the buttons' order is not the setting's: Wide and Stretch swap places
-        static const int asp_mode[] = {ASPECT_4_3, ASPECT_16_9, ASPECT_WIDE, ASPECT_STRETCH, ASPECT_PIXELS};
+        static const int asp_mode[] = {ASPECT_4_3, ASPECT_16_9, ASPECT_WIDE, ASPECT_STRETCH};
         int av = 0;
         for (int i = 0; i < (int)asp.size(); i++) if (asp_mode[i] == settings_aspect(s)) av = i;
         if (segmented(ID_ASPECT, row(2, T(L"Aspect"), T(asp_sub[av]), segmented_width(asp)), asp, av)) { s.aspect = asp_mode[av]; save(); }
@@ -1901,6 +1896,7 @@ static void page_settings() {
         break;
     }
     case 4: tab_buttons(); break;
+    case TAB_STORY: tab_story(); break;
     }
 }
 
@@ -3188,8 +3184,6 @@ static bool room_live(const RoomView& v) { return v.solo ? v.stage == 4 : (v.sta
 static bool room_no_server(const RoomView& v) {
     return v.host && !v.solo && !v.quick && v.stage == 4 && v.count <= 1 && v.code.empty() && !v.error.empty();
 }
-// Custom weapons (a weapon set, or a level's own) are played with the HD graphics alone, and this game has them off
-static bool hd_needed(const RoomView& v) { return v.heard && v.custom && !v.playing && v.me >= 0 && v.me < 6 && v.no_hd[v.me]; }
 static std::wstring host_name(const RoomView& v) { return v.name[0].empty() ? T(L"the host") : plat::from_utf8(v.name[0]); }
 static std::wstring room_status(const RoomView& v) {
     if (v.between) return v.me == 0 ? T(L"Battle over. Pick the next one, or leave.") : TF(L"Battle over. {0} picks the next one.", {host_name(v)});
@@ -3201,10 +3195,7 @@ static std::wstring room_status(const RoomView& v) {
     case 3: return T(L"Getting the host's memory cards: ") + std::to_wstring(v.percent) + L"%";
     case 8: return T(L"Getting the host's map: ") + std::to_wstring(v.percent) + L"%";
     case 4:
-        if (hd_needed(v)) return T(L"Custom weapons: HD graphics needed to play.");
-        if (v.custom && v.host && !v.solo) for (int k = 1; k < 6; k++) if (v.slot[k] && v.no_hd[k])
-            return TF(L"{0} needs to turn on HD graphics.", {v.name[k].empty() ? TF(L"Player {0}", {std::to_wstring(k + 1)}) : plat::from_utf8(v.name[k])});
-        if (v.solo) return T(L"Pick who plays and the battle, then start.");
+        if (v.solo) return graphics_notice_line().empty() ? T(L"Pick who plays and the battle, then start.") : graphics_notice_line();
         if (!v.host) return TF(L"Waiting for {0} to start.", {host_name(v)});
         if (v.can_start) return T(L"Everyone's ready. Start when you like.");
         if (room_no_server(v)) return TF(L"Nobody can join: {0}. Leave, and try again later.", {said(v.error)});
@@ -3538,8 +3529,7 @@ static std::vector<Seat> room_seats(const RoomView& v) {
         s.tag_ink = v.reg[k] ? col::success : col::on_surface_variant;
         s.good = k == 0 || st == 3;
         s.glyph = k == 0 ? ic::star : st == 3 ? ic::check : st == 2 ? ic::person : ic::sync;
-        if (v.custom && !v.between && st > 1 && v.no_hd[k]) { s.good = false; s.glyph = ic::warning; }
-        s.state = v.custom && !v.between && st > 1 && v.no_hd[k] ? T(L"Needs HD") : st == 1 ? T(L"Joining...") : k == v.me ? k ? T(L"You") : T(L"You, host") : k == 0 ? T(L"Host") : v.ping[k] >= 0 ? std::to_wstring(v.ping[k]) + L" ms" : st == 3 ? T(L"Ready") : T(L"In");
+        s.state = st == 1 ? T(L"Joining...") : k == v.me ? k ? T(L"You") : T(L"You, host") : k == 0 ? T(L"Host") : v.ping[k] >= 0 ? std::to_wstring(v.ping[k]) + L" ms" : st == 3 ? T(L"Ready") : T(L"In");
         all.push_back(s);
     }
     return all;
@@ -3591,41 +3581,7 @@ static void room_tell(const RoomView& v) {
     rules_send(true);
 }
 
-// The pop-up that asks for the HD graphics: a battle with custom weapons is played with them alone, and they never come
-// on by themselves. In Offline Battle it opens at Start battle; in a room online when this player is the one without
-// them, once each time that begins (coming in, or the host picking such weapons). Yes turns them on in the settings
-// and in the game as it runs ("hd" on the room's link).
-static bool s_hd_ask;      // it is open
-static bool s_hd_asked;    // it was shown for the room as it is: not again until the weapons or the HD graphics change
-static bool s_hd_entry;    // it asks at the door: the room had such weapons when this player came (No leaves it)
-static bool s_hd_yes;      // Yes was said in a room online: the game's word on it is awaited
-static bool s_hd_could;    // the game could turn them on, as far as it knew
-static bool s_hd_free;     // this room was seen without the need: from then on it is no longer the door
-static void hd_ask_open() { s_hd_ask = true; ui::close_popup(); ui::request_frame(); }
-static void hd_ask_failed() { // they were tried just now, and no hardware renderer starts here: say so
-    s_hd_yes = false;
-    s_hd_asked = true;
-    g_settings.hd_graphics = false; // the switch says what is so
-    s_hd_touched = s_game;          // also when the game has written the settings as it ends
-    save();
-    hd_ask_open();
-}
-static void hd_ask_tick(const RoomView& v) {
-    const bool need = room_shows() && hd_needed(v) && (v.stage == 4 || v.stage == 3);
-    if (!s_room) s_hd_yes = false;
-    else if (s_hd_yes && v.hd) { s_hd_yes = false; snack(T(L"HD graphics are on.")); }
-    if (!s_room) s_hd_free = false;
-    else if (v.heard && v.stage == 4 && !hd_needed(v)) s_hd_free = true;
-    if (!need) { s_hd_asked = s_hd_could = false; if (!room_shows() || !hd_needed(v)) s_hd_ask = false; return; }
-    const bool failed = s_hd_could && !v.can_hd;
-    s_hd_could = v.can_hd;
-    if (failed) { hd_ask_failed(); return; }
-    if (!v.solo && !s_hd_asked) { s_hd_asked = true; s_hd_entry = !s_hd_free && !v.host; s_hd_free = true; hd_ask_open(); }
-}
 // ---------------------------------------------------------------- the Offline Battle's room and its game
-static bool set_has_weapons(const ToySet& set) { // of the player's own: "FILE#TOY" (toy_of_ref)
-    return std::any_of(set.toys.begin(), set.toys.end(), [](const std::string& toy) { return toy.find('#') != std::string::npos; });
-}
 // the room as long as no game runs for it
 static RoomView solo_view() {
     RoomView v;
@@ -3634,11 +3590,6 @@ static RoomView solo_view() {
     v.count = 1;
     v.slot[0] = 3;
     v.pads = (int)s_pads.size();
-    const ToySet* set = toys_picked() == kToysSet ? set_of_file(s_pick.set) : nullptr;
-    v.custom = map_armed(s_pick.map) || (set && set_has_weapons(*set));
-    v.can_hd = !s_no_hardware;
-    v.hd = v.can_hd && settings_hd(g_settings);
-    v.no_hd[0] = v.custom && !v.hd;
     return v;
 }
 // Start battle: a game that runs unseen until the battle has loaded (--solo, game/app/launcher_link.cpp). It ends with it
@@ -3661,16 +3612,10 @@ static void solo_start() {
 // the game says how it is: as long as it waits (stage 4) it is told the battle, a line may be lost
 static void solo_tick() {
     if (s_rv.stage != 4) return;
-    if (hd_needed(s_rv)) { // it has not the HD graphics that the battle needs: no hardware renderer starts here
-        s_no_hardware = true;
-        room_leave();
-        hd_ask_failed();
-    } else {
-        room_tell(s_rv);
-        room_link_send(("humans " + std::to_string(solo_humans(s_rv))).c_str());
-        room_link_send(("cpus " + std::to_string(solo_cpus(s_rv))).c_str());
-        room_link_send("start");
-    }
+    room_tell(s_rv);
+    room_link_send(("humans " + std::to_string(solo_humans(s_rv))).c_str());
+    room_link_send(("cpus " + std::to_string(solo_cpus(s_rv))).c_str());
+    room_link_send("start");
     s_rv.stage = 5;
     s_rv.can_start = false;
 }
@@ -3681,54 +3626,14 @@ static void room_start(const RoomView& v) {
     room_link_send("start");
 }
 
-static void hd_ask_draw() {
-    using namespace ui;
-    const float t = anim(ID_HD_ASK, s_hd_ask ? 1.0f : 0.0f, s_hd_ask ? 14.0f : 1000.0f);
-    if (!s_hd_ask) return;
-    const RoomView& v = s_rv;
-    const bool door = s_hd_entry && !v.solo;
-    const std::wstring title = T(L"HD graphics needed");
-    const std::wstring body = !v.can_hd ? T(L"This battle has custom weapons, drawn only in the HD look, and this PC's graphics can't draw it. A newer graphics driver may help. Battles with the game's own weapons work as always.")
-                            : v.solo ? T(L"This battle has custom weapons, with their own shapes and colours. They are drawn only in the HD look (BETA), so the battle starts once it is on.")
-                            : v.host ? T(L"The battle you picked has custom weapons, drawn only in the HD look (BETA). The match can start once everyone has it on.")
-                                     : TF(L"{0} picked custom weapons, drawn only in the HD look (BETA). The match can start once everyone has it on.", {host_name(v)});
-    const bool go = !v.can_hd && !v.solo && !v.host; // a guest who can't have them holds the room up: the way out first
-    const std::wstring yes = go ? T(L"Leave the room") : !v.can_hd ? T(L"OK") : v.solo ? T(L"Turn on HD and play") : door ? T(L"Turn on HD and join") : T(L"Turn on HD and stay");
-    const std::wstring no = v.solo ? T(L"Cancel") : door && !go ? T(L"Leave the room") : T(L"Stay without HD");
-    const float pad = 24, dw = std::min(520.0f, W - 48), nw = dw - 2 * pad, bh = text_height(body, F_BODY, nw);
-    const float dh = pad + 24 + 16 + 30 + 12 + bh + 24 + 40 + pad;
-    const Rc d = {std::round((W - dw) / 2), std::round((H - dh) / 2 + (1 - t) * 24), dw, dh};
-    look::scrim(t);
-    modal_drawing(true);
-    look::board(d, 20);
-    float y = d.y + pad;
-    icon(ic::info, {d.x, y, d.w, 24}, col::tertiary, F_ICON_LARGE);
-    y += 24 + 16;
-    text(title, {d.x + pad, y, nw, 30}, F_TITLE_LARGE, col::on_surface, A_CENTER);
-    y += 30 + 12;
-    text(body, {d.x + pad, y, nw, bh}, F_BODY, col::on_surface_variant, A_LEFT, true);
-    y += bh + 24;
-    const Rc ry = {d.r() - pad - (text_width(yes, F_LABEL) + 48), y, text_width(yes, F_LABEL) + 48, 40};
-    const Rc rn = {ry.x - 8 - (text_width(no, F_LABEL) + 24), y, text_width(no, F_LABEL) + 24, 40};
-    const bool said_no = (v.can_hd || go) && button_text(ID_HD_ASK_NO, rn, no);
-    const bool said_yes = button_filled(ID_HD_ASK_YES, ry, yes);
-    modal_drawing(false);
-    if (said_no || in.escape || (said_yes && !v.can_hd)) {
-        s_hd_ask = false;
-        if (go ? said_yes : said_no && door) room_leave(); // at the door, No is not coming in
-        request_frame();
-        return;
+// Why battles can't be drawn here, and where the player goes from there
+static void graphics_notice() {
+    switch (graphics_notice_draw()) {
+    case NOTICE_STORY: s_page = 0; break;
+    case NOTICE_SETTINGS: s_page = 1; s_tab = 0; break;
+    case NOTICE_FINE: snack(T(L"All good: battles can start now.")); break;
+    case NOTICE_NONE: break;
     }
-    if (!said_yes) return;
-    s_hd_ask = false;
-    g_settings.hd_graphics = true;
-    g_settings.renderer = 1;
-    s_hd_touched = false; // the game has them too, from now: nothing to put back when it ends
-    save();
-    room_link_send("hd");
-    if (v.solo) room_start(v);
-    else s_hd_yes = true;
-    request_frame();
 }
 
 // The pop-up that asks whether to go back to the online match that the game closed in. The game keeps a file of it
@@ -3791,8 +3696,7 @@ static void room_actions(float right, float y, const RoomView& v) {
         } else if (button_hero(ID_ONL_START, b, v.solo ? T(L"Start battle") : T(L"Start match"), ic::play,
                                v.can_start && v.stage == 4 && room_battles().have && // not before the battle can be picked: the game would take one of its own
                                    (!v.solo || map_fits(room_battles(), s_pick.map, s_pick.type, solo_teams(v))))) {
-            if (hd_needed(v)) hd_ask_open(); // Offline Battle: its start asks for them first (online the game allows no start)
-            else room_start(v);
+            room_start(v);
         }
         right -= 168 + 12;
     }
@@ -3984,7 +3888,8 @@ static void page_online() {
     const AccountKind who = account_kind();
     if (who != ACC_GUEST && who != ACC_PLAYER) { account_ask(account_app()); return; }
     if (who == ACC_PLAYER) community::pass(); // here by the time a room opens
-    page_header(T(L"Online"), T(L"Up to four players over the internet, up to six on custom maps with enough bases."));
+    const std::wstring cannot = graphics_notice_line();
+    page_header(T(L"Online"), cannot.empty() ? T(L"Up to four players over the internet, up to six on custom maps with enough bases.") : cannot.c_str());
 
     online_ways(cx - 8, cw + 16, 122, ready && server);
     // the server's listed rooms
@@ -5361,14 +5266,14 @@ static bool draw_first_start() {
 static void draw() {
     music_follow();
     discord_follow();
-    if (!s_shooting) story_follow();
+    if (!s_shooting) { story_follow(); graphics_follow(); }
     if (!ui::begin_frame()) return;
     if (draw_first_start()) return;
     pics_tick({});   // the maps' pictures, made once a launcher run
     const bool asks = s_page == 6 && community_modal();
     if (!s_room) s_rv = solo_here() ? solo_view() : RoomView();
-    hd_ask_tick(s_rv);
-    ui::set_modal(s_dlg || s_hd_ask || back_ask_shows() || s_picker || s_toys_open || s_set_open || s_stars_open || asks || (s_page == 7 && account_modal()));
+    if ((s_page == 3 || s_page == 5) && !s_game && !s_dlg) graphics_notice_battles();
+    ui::set_modal(s_dlg || graphics_notice_shows() || back_ask_shows() || s_picker || s_toys_open || s_set_open || s_stars_open || asks || (s_page == 7 && account_modal()));
     if (s_page != 3 && !s_room) online_tick(); // the ONLINE page was left: its list and its typing stop
     if (s_page != 1 || s_tab != 4) s_cap_action = -1; // the Buttons tab was left while a key slot waited
     look::set_ground(page_ground());
@@ -5395,8 +5300,8 @@ static void draw() {
     if (asks && !s_dlg) community_dialog(community_app());
     if (s_page == 7 && account_modal() && !s_dlg) account_dialog(account_app());
     ui::modal_drawing(false);
-    if (!s_dlg) hd_ask_draw();
-    back_ask_draw();
+    if (!s_dlg) graphics_notice();
+    if (!graphics_notice_shows()) back_ask_draw();
     update_dialog();
     ui::modal_drawing(true); // the title bar's minimize and close work under the pop-up too
     title_bar();
@@ -5523,7 +5428,7 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     int w = 0, h = 0; // TB_LAUNCHER_SHOTS_SIZE=1600x1000: in a window of that size
     if (const char* z = getenv("TB_LAUNCHER_SHOTS_SIZE"); z && sscanf(z, "%dx%d", &w, &h) == 2) { ui::W = std::max(kWinW, (float)w); ui::H = std::max(kWinH, (float)h); }
     struct S { int page, tab; const wchar_t* name; } list[] = {
-        {0, 0, L"story"}, {1, 0, L"settings_graphics"}, {1, 1, L"settings_display"}, {1, 2, L"settings_game"}, {1, 3, L"settings_controls"}, {1, 4, L"settings_buttons"},
+        {0, 0, L"story"}, {1, 0, L"settings_graphics"}, {1, 1, L"settings_display"}, {1, 2, L"settings_game"}, {1, 3, L"settings_controls"}, {1, 4, L"settings_buttons"}, {1, TAB_STORY, L"settings_story"},
         {2, 0, L"patch_notes"}, {3, 0, L"online"}, {4, 0, L"maps"}, {5, 0, L"vs_computer"}, {8, 0, L"weapons"}};
     for (auto& s : list) {
         s_page = s.page;
@@ -5646,22 +5551,6 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_rv.can_start = false;
         s_rv.slot[1] = s_rv.slot[2] = 0;
         ui::snapshot(dir + L"launcher_online_room_no_server.png", draw, 2);
-        // custom weapons, and a player without the HD graphics: the host's room, then that player's with the pop-up
-        s_rv.error.clear();
-        s_rv.code = "XNBH7";
-        s_rv.count = 3;
-        s_rv.slot[1] = s_rv.slot[2] = 3;
-        s_rv.name[0] = "Mattia"; s_rv.name[1] = "Marco"; s_rv.name[2] = "Giulia";
-        s_rv.custom = true;
-        s_rv.no_hd[1] = 1;
-        ui::snapshot(dir + L"launcher_online_room_needs_hd.png", draw, 2);
-        s_rv.host = false;
-        s_rv.me = 1;
-        s_rv.hd = false;
-        ui::snapshot(dir + L"launcher_online_room_hd_ask.png", draw, 12);
-        s_hd_entry = true; // the same at the door
-        ui::snapshot(dir + L"launcher_online_room_hd_door.png", draw, 12);
-        s_hd_ask = s_hd_asked = s_hd_entry = s_hd_free = false;
         s_room = false;
         s_rv = RoomView();
     }
@@ -5820,11 +5709,6 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_solo_humans = 3;
         s_solo_cpus = -1;
         ui::snapshot(dir + L"launcher_solo_three.png", draw, 2);
-        s_rv.custom = true; s_rv.no_hd[0] = 1; s_rv.hd = false; // custom weapons and no HD graphics: Start battle asks
-        ui::snapshot(dir + L"launcher_solo_needs_hd.png", draw, 2);
-        hd_ask_open();
-        ui::snapshot(dir + L"launcher_solo_hd_ask.png", draw, 12);
-        s_hd_ask = false; s_rv.custom = false; s_rv.no_hd[0] = 0; s_rv.hd = true;
         const bool was_room = s_room;
         const RoomView was_view = s_rv;
         s_room = false;
@@ -5941,14 +5825,33 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         ui::snapshot(dir + L"launcher_story_disc.png", draw, 2);
         s_page = 5;
         ui::snapshot(dir + L"launcher_vs_computer_disc.png", draw, 2);
-        { // the HD switch on
+        { // a PC that can't draw the battles: said on their page, after another try, then in the page's head; and a card that stopped
+            graphics_check_set(GRAPHICS_MISSING);
+            ui::snapshot(dir + L"launcher_no_graphics.png", draw, 12);
+            graphics_notice_close();
+            ui::snapshot(dir + L"launcher_no_graphics_offline.png", draw, 2);
             const Settings had = g_settings;
-            g_settings.hd_graphics = true;
-            g_settings.renderer = 1;
-            ui::snapshot(dir + L"launcher_hd_on.png", draw, 60);
-            s_page = 1; // the tabs without what HD has no use for
+            const int page = s_page;
+            g_settings.guest = true;
+            g_settings.nickname = "Marco";
+            s_page = 3;
+            ui::snapshot(dir + L"launcher_no_graphics_online.png", draw, 2);
+            s_page = page;
+            g_settings = had;
+            graphics_check_set(GRAPHICS_FINE);
+            graphics_notice_game_ended(EXIT_GRAPHICS_LOST);
+            ui::snapshot(dir + L"launcher_graphics_lost.png", draw, 12);
+            graphics_notice_close();
+        }
+        { // the story in HD: its page, and its tab without what is for the original look
+            const Settings had = g_settings;
             const int tab = s_tab;
-            for (s_tab = 0; s_tab < 2; s_tab++) ui::snapshot(dir + (s_tab ? L"launcher_settings_display_hd.png" : L"launcher_settings_graphics_hd.png"), draw, 2);
+            g_settings.story_hd = true;
+            s_page = 0;
+            ui::snapshot(dir + L"launcher_story_hd.png", draw, 60);
+            s_page = 1;
+            s_tab = TAB_STORY;
+            ui::snapshot(dir + L"launcher_settings_story_hd.png", draw, 60);
             s_tab = tab;
             g_settings = had;
         }
@@ -6129,6 +6032,10 @@ void app_init(const AppStart& st) {
     s_legacy = st.card_dir.empty() ? s_dir + L"memcards" + plat::kSep : folder(st.card_dir);
     s_cleanup_tries = st.updated ? 8 : 0;
     settings_load(s_ini);
+    if (!g_settings.aa_chosen) { // once: the HD look's shapes are all edges
+        if (g_settings.anti_aliasing == AA_OFF) g_settings.anti_aliasing = recommended_aa();
+        g_settings.aa_chosen = true;
+    }
     load_notes();
     // test harness: pretend to be another version; install what the check finds, then close
     if (const char* v = getenv("TB_UPDATE_VERSION")) s_version = plat::from_utf8(v);
@@ -6148,6 +6055,7 @@ void app_init(const AppStart& st) {
     SDL_InitSubSystem(SDL_INIT_GAMEPAD);
     first_start_init(s_dir);
     story_game_init(s_dir);
+    graphics_check_init(online_changed);
     use_language();
     community::init(community_files(), [] { plat::post(MSG_ONLINE, 0); });
 }

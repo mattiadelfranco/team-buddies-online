@@ -7,13 +7,14 @@
 // of the battle, for the rules ask whether a sound is still being played, and the sound chip's answer is another one on each
 // machine and when a step is played again
 const u32 PLAYED_SOUNDS = PORT_RAM + 0x7F100;        // the list of them (game_records.h, played_sound): 24 of 24 bytes
-REC_API void sounds_clear(CPU* c);                   // the game's routines; what each is for is in sound_steps.cpp
+REC_API void sounds_clear(CPU* c);                   // the game's routines; what each is for is in sound_steps.cpp and battle_voices.cpp
+REC_API void sounds_end(CPU* c);
 REC_API void sounds_prepare(CPU* c);
 REC_API void sounds_step(CPU* c);
 REC_API void sounds_mute(CPU* c);
 REC_API void sounds_unmute(CPU* c);
-void sounds_count();                                 // the two halves of the step: what the rules see of it ...
-void sounds_play(CPU* c);                            // ... and what the sound chip and the CD are told
+REC_API void music_goes_on(CPU* c);                  // (game/audio/battle_music.cpp)
+REC_API void music_stops(CPU* c);
 // OURS_SOUNDS: which sound is meant by what is asked for (battle_sounds.h). The port's own code calls it as C++; these are for
 // the game's own routines that still ask
 REC_API void sound_start(CPU* c);
@@ -27,5 +28,6 @@ REC_API u32 sound_of_menu(CPU* c);
 REC_API u32 sound_people(CPU* c);
 REC_API u32 sound_voice_of_shot(CPU* c);
 REC_API void sounds_load(CPU* c);
+REC_API void sounds_unload(CPU* c);
 // What is to be heard after the end of the battle (game_records.h, end_music; end_music.cpp): 8 bytes
 const u32 END_MUSIC = PORT_RAM + 0x7F340;

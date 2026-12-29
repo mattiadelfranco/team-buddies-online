@@ -25,7 +25,6 @@ constexpr Range MACHINE[] = {
     {ra(0x800478FCu), ra(0x80047900u)},              // the music: how long the songs of its file are,
     {ra(0x80047960u), ra(0x80047972u)},              // what the CD was asked for, and what it answered
     {ra(0x80048A48u), ra(0x80048A84u)},
-    {ra(0x8004A658u), ra(0x8004A65Au)},              // how long the song is when its file does not say
     {ra(0x80049050u), ra(0x80049198u)},              // the two pictures: their state, where the next command goes, the vblanks
     {ra(0x8004CCD8u), ra(0x8004CD2Cu)},              // the pads as they answer, and what their motors are told
     {ra(0x8004CEB8u), ra(0x8004CED8u)},              // which pads there are

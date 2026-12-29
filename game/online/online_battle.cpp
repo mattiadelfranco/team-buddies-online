@@ -48,7 +48,7 @@ void OnlineBattle::settle() {
     went_back_ = false;
     replay_.remember_sounds();
     rollback_.settle(*this);
-    if (went_back_) replay_.put_sounds_right(&g_cpu);
+    if (went_back_) replay_.put_sounds_right();
 }
 
 // The first step waits for its pads, so that the battle begins on every machine at the same time and not on each as soon as

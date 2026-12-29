@@ -1,6 +1,7 @@
 // scenery_load.cpp - the rewrite, family OURS_SCENERY: what is made ready as a battle's level loads. The types from the level's
 // file, what each thing is by the name of its model, its body, and whose a base is.
 #include "game/battle/memory/battle_storage.h"
+#include "game/battle/memory/names.h"
 #include "scenery.h"
 
 namespace scenery_ours {
@@ -14,28 +15,14 @@ const u32 ROUTINE_NEAREST_ZONE = ra(0x800EBF5Cu);   // (-> a place, sensor::Mode
 const u32 ROUTINE_PLACE_OF_TOY = ra(0x800EA4DCu); // (toy::kind, toy::number): which pile of the battle gives it, -1 none does
 const u32 ROUTINE_ANY_TOY = ra(0x800EA584u);     // (toy::kind): one of those the battle's piles give
 
-// The names of models that say what a thing is, on the disc
-struct Name { u32 at, letters; };
-const Name BASE = {ra(0x80053DC4u), 4}, GOAL = {ra(0x80053DCCu), 9}, SIGN = {ra(0x80053DD8u), 9}, HANGAR = {ra(0x80053DE4u), 6};
-const Name STATUE = {ra(0x80053DECu), 16}, BEACON = {ra(0x80053E00u), 6}, CHARGER = {ra(0x80053E08u), 12};
-const Name GENERATOR = {ra(0x80053E18u), 9};
+// The names of models that say what a thing is
+constexpr std::string_view BASE = "BSE_", GOAL = "FOOTBALL_", SIGN = "BASE_FLAG", HANGAR = "HANGAR";
+constexpr std::string_view STATUE = "FROZEN_SCIENTIST", BEACON = "BEACON", CHARGER = "MECH_CHARGER", GENERATOR = "GENERATOR";
 
 const u32 SIDES_OF_BODY_OF_PARTS = ra(0x80053E24u);  // a position: they hardly matter, its parts have their own
 
-// Whether the name of its model begins so
-bool is_called(u32 one, const Name& name) {
-    const u32 its_name = figure::model(thing::skeleton(one)) + model::NAME;
-    for (u32 i = 0; i < name.letters; i++) {
-        const u8 letter = mem_read8(its_name + i);
-        if (letter != mem_read8(name.at + i)) return false;
-        if (!letter) return true;                    // both end here
-    }
-    return true;
-}
-
-bool is_called_just(u32 one, const Name& name) {
-    return is_called(one, name) && !mem_read8(figure::model(thing::skeleton(one)) + model::NAME + name.letters);
-}
+u32 name_of_model(u32 one) { return figure::model(thing::skeleton(one)) + model::NAME; }
+bool is_called(u32 one, std::string_view beginning) { return name_begins(name_of_model(one), beginning); }
 
 void attach_body(CPU* c, u32 one, u32 shape) {
     const u32 its_body = one + thing::BODY;
@@ -169,7 +156,7 @@ void set_type(CPU* c) {
     const u32 one = c->r[4], type = mem_read32(TYPES) + c->r[5] * scenery_type::SIZE;
     scenery::type.set(one, type);
     if (is_called(one, BASE) || is_called(one, GOAL)) set_flag(scenery::flags, one, scenery::BASE);
-    if (is_called_just(one, SIGN)) set_flag(scenery::flags, one, scenery::BASE_SIGN);
+    if (name_is(name_of_model(one), SIGN)) set_flag(scenery::flags, one, scenery::BASE_SIGN);
     if (is_called(one, HANGAR)) begin_hangar(one);
     if (is_called(one, STATUE)) set_flag(scenery::flags, one, scenery::STIFF | scenery::BODY_OF_PARTS);
     if (is_called(one, BEACON)) set_flag(scenery::flags, one, scenery::BLINKS);
