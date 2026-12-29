@@ -70,132 +70,132 @@ squares 64 64
 40 40 36 36 32 16 16 0 0 4 4 4 12 12 40 44 44 40 40 40 40 40 40 40 44 44 40 40 44 44 40 48 48 48 40 44 44 40 40 44 44 40 40 40 40 40 44 44 40 40 40 40 40 20 20 40 40 40 40 40 40 40 32 32 40
 40 40 40 40 40 20 20 4 4 4 4 4 12 12 40 44 44 40 40 40 40 40 40 40 44 44 40 40 44 44 40 48 48 48 40 44 44 40 40 44 44 40 40 40 40 40 44 44 40 40 40 40 40 40 40 40 40 40 40 40 40 40 40 40 40
 
-# The parts of the level's big picture on the ground, numbered from 0: column, row (64 pixels each), palette
+# The pictures of the ground on this map, numbered from 0, by their names (shared/ground/known_tiles.inc)
 [pictures]
-2 3 33
-16 2 42
-15 3 109
-16 2 103
-15 3 4
-16 1 120
-15 3 104
-3 2 38
-2 1 31
-15 3 95
-15 2 58
-7 0 3
-15 2 117
-16 2 121
-15 2 2
-16 2 94
-15 2 112
-12 2 97
-3 3 41
-8 3 76
-15 3 47
-9 2 1
-7 0 15
-15 2 100
-16 2 88
-16 2 18
-13 1 101
-9 1 78
-15 2 34
-14 3 113
-0 1 9
-14 2 111
-15 0 0
-13 2 102
-11 2 89
-17 0 115
-15 3 26
-11 2 49
-15 0 51
-5 2 23
-5 1 55
-15 1 116
-11 2 14
-17 0 123
-12 3 98
-9 0 77
-10 3 85
-9 2 79
-17 0 63
-14 1 110
-5 2 39
-6 2 64
-0 0 8
-11 1 29
-15 0 114
-8 0 56
-8 1 73
-16 0 119
-7 0 27
-11 0 86
-16 3 122
-11 1 6
-15 2 5
-15 3 118
-16 2 108
-8 0 22
-14 0 107
-9 2 19
-16 3 52
-4 2 48
-5 2 57
-11 1 87
-16 3 53
-7 0 67
-11 2 7
-11 2 66
-10 1 82
-8 0 72
-14 0 35
-5 3 60
-7 1 69
-8 2 75
-10 2 84
-12 1 90
-13 0 96
-13 3 106
-1 2 21
-2 0 28
-3 1 37
-4 0 44
-5 0 54
-6 0 61
-7 2 70
-5 3 10
-7 1 12
-8 2 17
-10 2 25
-12 1 30
-13 0 40
-13 3 46
-5 3 59
-7 1 68
-8 2 74
-10 2 83
-12 1 93
-13 0 99
-13 3 105
-0 2 11
-1 0 16
-1 3 24
-9 3 80
-11 3 91
-0 3 13
-1 1 20
-2 2 32
-3 0 36
-12 0 43
-4 1 45
-4 3 50
-6 1 62
-6 3 65
-7 3 71
-10 0 81
-12 0 92
+plain_07.1
+rock_28.14
+rock_15.7
+rock_28.7
+rock_15.1
+plain_04.2
+rock_15.6
+mud_09.2
+mud_02.2
+rock_15.9
+rock_27.16
+small_things_04.5
+rock_27.9
+rock_28.1
+rock_27.3
+rock_28.6
+rock_27.8
+mud_10.2
+light_15.5
+liquid_02.1
+rock_15.14
+small_things_16.5
+small_things_04.1
+rock_27.11
+rock_28.9
+rock_28.8
+metal_12.1
+stairs_01.1
+rock_27.10
+metal_03.2
+metal_18.1
+small_things_18.1
+metal_02.2
+small_things_17.1
+metal_21.3
+metal_20.2
+rock_15.8
+metal_21.6
+metal_02.3
+metal_11.3
+metal_01.1
+plain_02.1
+metal_21.8
+metal_20.4
+metal_19.4
+gravel_05.1
+gravel_04.1
+small_things_16.6
+metal_20.3
+metal_04.1
+metal_11.4
+metal_08.1
+gravel_06.1
+metal_07.3
+metal_02.4
+metal_13.8
+plate_26.1
+metal_16.1
+small_things_04.6
+stairs_06.1
+pad_04.4
+metal_07.4
+rock_27.15
+rock_15.13
+rock_28.13
+metal_13.11
+metal_06.4
+small_things_16.1
+pad_04.2
+metal_05.1
+metal_11.2
+metal_07.2
+pad_04.3
+small_things_04.7
+metal_21.4
+metal_21.5
+metal_14.3
+metal_13.7
+metal_06.3
+pad_06.3
+pad_02.3
+pad_07.3
+pad_01.3
+pad_09.3
+pad_08.3
+pad_05.3
+mixed_06.2
+mixed_21.2
+mixed_49.2
+mixed_50.2
+mixed_51.2
+mixed_59.2
+mixed_44.2
+pad_06.4
+pad_02.4
+pad_07.4
+pad_01.4
+pad_09.4
+pad_08.4
+pad_05.4
+pad_06.2
+pad_02.2
+pad_07.2
+pad_01.2
+pad_09.2
+pad_08.2
+pad_05.2
+plate_07.1
+plate_22.1
+plate_31.1
+liquid_01.1
+mixed_26.1
+mixed_40.1
+mixed_54.1
+mixed_28.1
+mixed_29.1
+mixed_35.5
+mixed_05.5
+mixed_34.5
+mixed_55.5
+mixed_19.5
+liquid_03.5
+mixed_32.5
+mixed_35.5
 
 # What each square shows: a picture's number, and which way it lies (a to h)
 [squares]

@@ -70,86 +70,86 @@ squares 64 64
 32 32 28 28 28 28 28 28 32 32 28 28 28 28 4 4 0 0 0 0 0 0 0 0 0 4 4 16 16 16 16 32 36 36 36 36 32 32 36 36 32 16 16 36 40 40 36 36 16 36 36 16 16 16 16 32 36 36 36 36 36 32 32 32 32
 32 32 28 28 32 32 28 28 32 32 28 32 32 28 4 4 0 0 0 0 0 0 0 0 0 4 4 16 16 16 16 32 36 36 36 36 32 32 36 36 32 16 16 36 40 40 36 36 36 40 40 36 16 16 16 32 36 36 36 36 36 32 32 32 32
 
-# The parts of the level's big picture on the ground, numbered from 0: column, row (64 pixels each), palette
+# The pictures of the ground on this map, numbered from 0, by their names (shared/ground/known_tiles.inc)
 [pictures]
-9 1 62
-10 0 67
-9 1 58
-3 3 5
-9 1 37
-10 3 71
-8 3 60
-11 3 75
-6 3 50
-11 2 74
-6 0 45
-11 1 73
-11 3 28
-3 3 33
-0 3 16
-9 2 64
-6 3 39
-7 3 54
-11 0 72
-10 2 70
-5 0 0
-8 2 49
-1 1 18
-0 0 2
-4 2 3
-3 0 30
-2 0 25
-1 0 17
-12 1 69
-11 2 11
-6 0 4
-11 1 1
-4 2 36
-12 1 77
-5 0 40
-6 3 24
-3 3 21
-9 3 66
-9 0 61
-11 3 14
-0 2 15
-10 1 68
-1 3 22
-11 0 65
-2 3 29
-8 2 59
-10 2 63
-6 1 46
-8 3 55
-10 0 44
-10 3 48
-2 1 26
-3 1 31
-4 3 38
-5 1 41
-7 0 51
-8 0 56
-7 1 9
-8 1 12
-1 2 19
-2 2 27
-3 2 32
-4 0 34
-5 2 42
-4 1 35
-5 3 43
-6 2 47
-7 2 53
-12 0 76
-0 1 7
-8 0 8
-7 1 52
-8 1 57
-1 2 6
-2 2 10
-3 2 13
-4 0 20
-5 2 23
+plain_05.12
+cliff_07.1
+plain_05.8
+rock_24.1
+plain_05.6
+cliff_04.1
+cliff_03.1
+rock_34.1
+rock_23.5
+gravel_05.11
+gravel_03.8
+gravel_04.11
+rock_34.3
+rock_24.3
+stone_32.2
+stone_22.1
+rock_23.4
+stone_25.2
+mud_04.10
+mud_01.10
+small_things_18.9
+mud_07.10
+light_15.2
+gravel_02.3
+small_things_17.10
+gravel_06.2
+pebbles_11.2
+pebbles_14.2
+stone_13.1
+gravel_05.6
+gravel_03.5
+gravel_04.6
+small_things_17.6
+stone_13.3
+small_things_18.5
+rock_23.1
+rock_24.2
+wood_15.1
+wood_18.1
+rock_34.2
+wood_21.1
+wood_17.1
+wood_16.1
+mud_04.2
+liquid_02.4
+mud_07.2
+mud_01.2
+liquid_03.2
+cliff_03.5
+cliff_07.5
+cliff_04.2
+mixed_05.2
+mixed_34.2
+mixed_55.2
+mixed_19.2
+mixed_32.2
+mixed_35.2
+mixed_13.2
+mixed_09.2
+mixed_25.2
+mixed_42.2
+mixed_30.2
+mixed_37.2
+mixed_41.2
+liquid_01.4
+mixed_26.4
+mixed_40.4
+mixed_54.4
+mixed_28.4
+mixed_29.4
+mixed_35.10
+mixed_13.10
+mixed_09.10
+mixed_25.10
+mixed_42.10
+mixed_30.10
+mixed_37.10
+mixed_41.10
 
 # What each square shows: a picture's number, and which way it lies (a to h)
 [squares]

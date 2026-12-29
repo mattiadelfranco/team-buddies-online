@@ -24,6 +24,6 @@ struct NeonLook {
 
 char neon_kind(uint64_t hash);
 NeonLook measured_neon_look_of(const Tile& tile);      // in the picture's own colours
-NeonLook neon_look_of(const Tile& tile);       // in ours (tints.h)
+NeonLook neon_look_of(const Tile& tile);       // in ours (known_tiles.h)
 
 } // namespace ground
