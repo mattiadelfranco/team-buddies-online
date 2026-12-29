@@ -250,7 +250,7 @@ void count_teams() {
 
 void battle::bring_people(CPU* c) {
     if (g_six) six_pad_index(c);                     // the port's: which pad each of six players has
-    view_ours::give_views(c);
+    view_ours::give_views();
     teams::begin_battle(c, setup::map(MATCH_SETUP));
     teams::place_level_units(c);
     items::lay_down_the_levels(c);
@@ -355,7 +355,7 @@ void battle::load(CPU* c) {
     call_game(c, ROUTINE_SET_SCREEN, BATTLE_SCREEN);
     view_ours::clear_parts_of_screen();
     view_ours::set_cameras_back();
-    view_ours::begin_first_view(c);
+    view_ours::begin_first_view();
     bring_people(c);
     play_music(c);
     start_the_clock(c);
