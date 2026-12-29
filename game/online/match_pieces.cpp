@@ -96,8 +96,19 @@ void PieceReceiver::piece(const uint8_t* packet, size_t size, uint32_t now_ms) {
     while (first_missing_ < here_.size() && here_[first_missing_]) first_missing_++;
 }
 
+// Nothing has come at all: the sender may still be making the block, or its only piece was lost
+bool PieceReceiver::first_piece_due(MissingPacket& report, uint32_t now_ms) {
+    if (now_ms - reported_at_ < SILENCE_MS) return false;
+    report = MissingPacket{};
+    report.id = id_;
+    report.missing[0] = 1;
+    reported_at_ = now_ms;
+    return true;
+}
+
 bool PieceReceiver::report_due(MissingPacket& report, uint32_t now_ms) {
-    if (here_.empty() || complete() || now_ms - reported_at_ < REPORT_MS) return false;
+    if (here_.empty()) return first_piece_due(report, now_ms);
+    if (complete() || now_ms - reported_at_ < REPORT_MS) return false;
     // Pieces come in order, so one that is not here while a later one is has been lost. Those after the newest are
     // most likely still to come, unless nothing has come for a while.
     const uint32_t end = now_ms - heard_at_ > SILENCE_MS ? (uint32_t)here_.size() : past_newest_;
