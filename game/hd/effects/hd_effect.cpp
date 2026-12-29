@@ -1,5 +1,5 @@
-// hd_effect.cpp - trial of the HD look (TB_HD): power-ups, shield, explosions, smoke and dust drawn as shapes of the
-// port's own, in the place, size and time the game gives them.
+// hd_effect.cpp - trial of the HD look (TB_HD): the frame round a chosen crate and the shadows of figures drawn as
+// shapes of the port's own, in the place, size and time the game gives them.
 //
 // As hd_source.cpp does for the models: the game's routines that draw them are hooked (recomp/region_pal.inc), what they
 // draw and where they write it is noted, nothing is written into the game's memory. When the list goes out the game's
@@ -80,7 +80,7 @@ View view_now() {
 V3 at_pos(u32 a) { return {(float)(s16)mem_read16(a), (float)-(s16)mem_read16(a + 2), (float)(s16)mem_read16(a + 4)}; }
 float ground(float x, float z) { return -hd_ground_height(x, z); } // up is more
 
-enum Kind { AURA, RING, CHOSEN, SHADE, SHINE, LEFT_OUT, LEFT_OUT_THING };   // SHINE: a spot of light the port's buddies do not have
+enum Kind { CHOSEN, SHADE, LEFT_OUT, LEFT_OUT_THING };
 struct Fx {
     Kind kind;
     View view;
@@ -90,12 +90,10 @@ struct Fx {
     int what = 0;            // which power-up; smoke: 1 dark
     float high = 0;
     V3 to{};                 // where it flies; a beam: its end
-    V3 up{};                 // a ring: its other way out
     V3 over{};               // a flag: across it
     int step = 0;            // a shard: how long it has flown
     int seed = 0;            // smoke: its own shape, the same as long as it lives
     u32 lo = 0, hi = 0;
-    int obj = 0;             // drawn round that model: its number (hd_source.cpp)
     float reach = 0;         // how far from its place it goes: it is drawn flat, but nothing within that is before it
     int age = 0;             // 100: in the list going out
     u32 last = 0;            // its last packet there
@@ -104,8 +102,6 @@ std::vector<Fx> s_built, s_sent; // noted; in the list going out
 bool s_view, s_open;
 int s_views;
 Fx s_now;
-int s_unit = 0; // the model being drawn: its number
-V3 s_unit_mid{};
 std::map<int, View> s_cameras; // of the last views
 
 void open(Kind k, V3 at) {
@@ -392,29 +388,6 @@ void draw_mark(const View& v, V3 p, const Mark& m) {
 }
 
 // ---------------------------------------------------------------- the effects
-void draw_aura(const Fx& f) { // the light behind a Mega buddy: the shape of the game's SPARK, a round glow with a ray up and one down, without its square
-    static const float TURN[8] = {0, 4, 9, 15, 23, 36, 53, 72}; // from the ray, degrees
-    static const float FAR_[9] = {0, .19f, .25f, .31f, .375f, .44f, .53f, .63f, .72f}, LIT[9] = {31, 30, 28, 24, 18, 12, 6, 2, 0};
-    const V3 e = unit(f.view.eye - f.at), u = unit(cross(e, {0, 1, 0.01f})), w = cross(u, e);
-    if (off_screen(f.view, f.at + (u + w) * f.size) & off_screen(f.view, f.at + (u - w) * f.size) & off_screen(f.view, f.at - (u + w) * f.size) & off_screen(f.view, f.at + (w - u) * f.size)) return;
-    const float col[3] = {(float)(f.what & 255), (float)(f.what >> 8 & 255), (float)(f.what >> 16 & 255)};
-    V3 way[32];
-    for (int k = 0; k < 32; k++) {
-        const int q = k / 8, i = k % 8;
-        const float a = q % 2 ? (i ? TURN[8 - i] : 90) : TURN[i], r = (float)q * 90 + (q % 2 ? 90 - a : a), g = a / 9, b = (90 - a) / 9;
-        way[k] = (u * std::sin(r * PI / 180) + w * std::cos(r * PI / 180)) * (f.size * (1 + .36f * std::exp(-g * g) + .06f * std::exp(-b * b)));
-    }
-    part(1);
-    auto light = [&](int r) { return Rgb{LIT[r] * col[0] / 16, LIT[r] * col[1] / 16, LIT[r] * col[2] / 16}; };
-    for (int r = 0; r < 8; r++) for (int k = 0; k < 32; k++) {
-        const V3 &a = way[k], &b = way[(k + 1) % 32];
-        tri(f.view, f.at + a * FAR_[r], light(r), f.at + a * FAR_[r + 1], light(r + 1), f.at + b * FAR_[r + 1], light(r + 1));
-        if (r) tri(f.view, f.at + a * FAR_[r], light(r), f.at + b * FAR_[r + 1], light(r + 1), f.at + b * FAR_[r], light(r));
-    }
-}
-
-// ---- lights: what = the game's colour (blue high)
-Rgb lit(const Fx& f, float k) { k *= 2; return {std::min(255.f, (float)(f.what & 255) * k), std::min(255.f, (float)(f.what >> 8 & 255) * k), std::min(255.f, (float)(f.what >> 16 & 255) * k)}; }
 void draw_chosen(const Fx& f) { // round the story map's chosen crate, on the picture itself: four round corners
     const float px = (float)gpu_display().w / 1440 * f.view.wide, py = (float)gpu_display().h / 1080; // drawn as 1440 x 1080
     const float w = (f.to.x - f.at.x) / px, h = (f.to.y - f.at.y) / py, r = std::min({34.f, w * .25f, h * .25f}), arm = std::max(r, std::min({92.f, w * .3f, h * .3f}));
@@ -450,26 +423,7 @@ void draw_chosen(const Fx& f) { // round the story map's chosen crate, on the pi
     line(17, hex(0xffd84a), -1.5f);
     line(4, hex(0xfff3b0), -5);
 }
-void draw_ring(const Fx& f, bool front) { // round a body, across it: the half behind it, or before it
-    const int n = 40;
-    const V3 e = f.view.eye - f.at;
-    const int near_ = (int)std::lround(std::atan2(dot(f.up, e), dot(f.to, e)) * n / TAU), from = near_ + (front ? -n / 4 : n / 4); // always as many pieces
-    static const float R[5] = {.70f, .80f, .92f, .97f, 1.02f}, LIT[5] = {0, .22f, .50f, .42f, 0}; // the game's: 180 dim to 240 bright
-    part(1);
-    for (int i = from; i < from + n / 2; i++) {
-        auto way = [&](int q) { const float g = (float)q * TAU / n; return f.to * std::cos(g) + f.up * std::sin(g); };
-        for (int r = 0; r < 4; r++) {
-            const V3 a = f.at + way(i) * R[r], b = f.at + way(i) * R[r + 1], c = f.at + way(i + 1) * R[r + 1], d = f.at + way(i + 1) * R[r];
-            tri(f.view, a, lit(f, LIT[r]), b, lit(f, LIT[r + 1]), c, lit(f, LIT[r + 1]));
-            tri(f.view, a, lit(f, LIT[r]), c, lit(f, LIT[r + 1]), d, lit(f, LIT[r]));
-        }
-    }
-}
-
-// what is drawn after a packet: the effect itself, or what of it lies on the ground
-enum { WHOLE = 0, BEHIND = 1 };
-struct Due { int fx, how; };
-std::unordered_map<u32, std::vector<Due>> s_before, s_after;
+std::unordered_map<u32, std::vector<int>> s_after; // which effects are drawn after a packet
 std::map<std::pair<int, int>, std::vector<Flat>> s_on_squares; // what lies on the ground, by the view and the number of the square
 
 // The shade under a unit, a crate or a shot, a little away from the light. It covers what the game's does, which lies flat on
@@ -522,45 +476,11 @@ void hd_fx_view(bool on) {
     s_open = false;
     if (on) {
         s_views++;
-        s_unit = 0;
         s_cameras[s_views] = view_now();
         while (s_cameras.size() > 16) s_cameras.erase(s_cameras.begin());
     }
 }
 
-static V3 of_part(const View& v, V3 p) { // a place in the part being drawn, whose matrix the GTE holds, as one in the world
-    double c[3], o[3];
-    auto turn = [](int k) { return (double)(s16)(gte_read_ctrl(k / 2) >> (k % 2 * 16)) / 4096; };
-    for (int r = 0; r < 3; r++) c[r] = turn(r * 3) * p.x + turn(r * 3 + 1) * p.y + turn(r * 3 + 2) * p.z + gte_fine_tr(r) - v.t[r];
-    const double (&m)[3][3] = v.m;
-    const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    if (std::fabs(det) < 1e-9) return {0, 0, 0};
-    for (int r = 0; r < 3; r++) {
-        o[r] = 0;
-        for (int k = 0; k < 3; k++) { const int a = (k + 1) % 3, b = (k + 2) % 3, d = (r + 1) % 3, g = (r + 2) % 3; o[r] += (m[a][d] * m[b][g] - m[a][g] * m[b][d]) / det * c[k]; }
-    }
-    return {(float)o[0], (float)-o[1], (float)o[2]};
-}
-static V3 way_in_part(const View& v, V3 p) { return of_part(v, p) - of_part(v, {0, 0, 0}); } // a way in the part being drawn
-
-void hd_fx_sprite(CPU* c) { // a sprite at a place: told by the picture, the way it is laid on and its size (below 0: put behind its place)
-    if (s_view && !s_open && s_unit && (c->r[6] & 0xFFFF) == 4 && c->r[7] == 1 && (s32)c->r[5] == -650) { // a Mega buddy's light, or a Gun Frenzy's or Big Slap's
-        const View v = view_now();
-        const V3 p = at_pos(c->r[4]);
-        open(AURA, of_part(v, {p.x, -p.y, p.z}));
-        const float away = std::max(1.f, len(v.eye - s_now.at));
-        s_now.size = 325 * away / (away + 325);
-        s_now.what = (int)(mem_read32(c->r[29] + 16) & 0xFFFFFF);
-        s_now.obj = s_unit;
-        return;
-    }
-    const u32 SHINE_SIZE = 75, PUFF_PICTURE = 3; // ENG 80097814: a spot of light on a buddy's body, which the port's buddies do not have
-    if (s_view && !s_open && s_unit && c->r[6] == PUFF_PICTURE && c->r[7] == 1 && c->r[5] == SHINE_SIZE) {
-        open(SHINE, {0, 0, 0});
-        return;
-    }
-}
-void hd_fx_sprite_end(CPU*) { if (s_open && (s_now.kind == AURA || s_now.kind == SHINE)) close(); } // not what is around it
 // The shade under the thing at a0, a1 wide: on the ground, so it is drawn with the squares and before all that stands on them
 void hd_fx_shade(CPU* c) {
     if (!s_view || s_open || hd_src_park_now()) return;
@@ -576,19 +496,6 @@ void hd_fx_shade(CPU* c) {
 }
 void hd_fx_shade_end(CPU*) { if (s_open && s_now.kind == SHADE) close(); }
 
-void hd_fx_ring(CPU* c) { // from radius a0 to a1, colours a2 and a3: the one that runs along a Gun Frenzy's or a Big Slap's body
-    if (!s_view || s_open || !s_unit || c->r[4] != 180 || c->r[5] != 240 || mem_read32(c->r[29] + 16) != 1) return;
-    const View v = view_now();
-    const u32 at = mem_read32(c->r[29] + 24);
-    const V3 p = {(float)(s16)mem_read16(at), (float)(s16)mem_read16(at + 2), (float)(s16)mem_read16(at + 4)};
-    open(RING, of_part(v, p));
-    s_now.to = of_part(v, p + V3{0, 240, 0}) - s_now.at;
-    s_now.up = of_part(v, p + V3{0, 0, 240}) - s_now.at;
-    s_now.size = 240;
-    s_now.what = (int)(c->r[7] & 0xFFFFFF);
-    s_now.obj = s_unit;
-}
-void hd_fx_ring_end(CPU*) { if (s_open && s_now.kind == RING) close(); }
 
 // The game draws one of its effects: the port draws those from the battle's memory (scene_effects.h), so the packets are left out.
 // The story map, which is no battle's view, keeps the game's
@@ -634,18 +541,12 @@ void hd_fx_leave_out_thing() {
 void hd_fx_thing_ends() { if (s_open && s_now.kind == LEFT_OUT_THING) close(); }
 bool hd_fx_leaves_out() { return s_open && (s_now.kind == LEFT_OUT || s_now.kind == LEFT_OUT_THING); }
 void hd_fx_next_crates_end(CPU*) { hd_fx_thing_ends(); }
-void hd_fx_object(u32 object, int number) { // that crate drawn, as model `number`
-    if (!s_view) return;
-    s_unit = number;
-    s_unit_mid = at_pos(object + 8) + V3{0, 250, 0};
-}
-
 // ---------------------------------------------------------------- the list goes out
 void hd_fx_forget(u32 lo, u32 hi) { // the packets there are written over
     s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](const Fx& f) { return f.lo >= lo && f.lo < hi; }), s_built.end());
 }
 void hd_fx_list() {
-    s_sent.clear(); s_before.clear(); s_after.clear(); s_on_squares.clear();
+    s_sent.clear(); s_after.clear(); s_on_squares.clear();
     s_sent.swap(s_built);
     std::sort(s_sent.begin(), s_sent.end(), [](const Fx& a, const Fx& b) { return a.lo < b.lo; });
 }
@@ -663,28 +564,13 @@ float reach_of(const Fx& f) {
     return ASLANT * f.size;
 }
 
-// all packets are known: `first_last` gives those of a model
-void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last) {
-    auto due = [&](int i) { s_after[s_sent[(size_t)i].last].push_back({i, WHOLE}); };
+void hd_fx_sent() { // all packets are known
     for (int i = 0; i < (int)s_sent.size(); i++) {
         Fx& f = s_sent[(size_t)i];
-        if (f.kind == SHINE || f.kind == LEFT_OUT || f.kind == LEFT_OUT_THING) continue;
+        if (f.kind == LEFT_OUT || f.kind == LEFT_OUT_THING) continue;
         f.reach = reach_of(f);
-        if (f.obj && f.kind == RING) {
-            if (const auto p = first_last(f.obj); p.first) {
-                f.age = 100;
-                s_before[p.first].push_back({i, BEHIND});
-                s_after[p.second].push_back({i, WHOLE});
-            } else if (f.age == 100) s_after[f.last].push_back({i, WHOLE});
-            continue;
-        }
-        if (f.kind == AURA) {
-            if (const auto p = first_last(f.obj); p.first) { f.age = 100; s_before[p.first].push_back({i, BEHIND}); }
-            else if (f.age == 100) s_after[f.last].push_back({i, WHOLE});
-            continue;
-        }
         if (f.age != 100) continue;
-        if (f.kind == CHOSEN) { due(i); continue; }
+        if (f.kind == CHOSEN) { s_after[f.last].push_back(i); continue; }
         s_flat.clear();
         s_lay = true;
         draw_shade(f);
@@ -700,10 +586,7 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last) {
     for (Fx& f : s_sent) if (f.age != 100 && ++f.age <= 2) s_built.push_back(f); // of the next list, built meanwhile, or never sent
 }
 
-bool hd_fx_due(u32 addr, bool before) {
-    if (before) return !s_before.empty() && s_before.count(addr);
-    return !s_after.empty() && s_after.count(addr);
-}
+bool hd_fx_due(u32 addr) { return !s_after.empty() && s_after.count(addr); }
 
 const HdShown& hd_fx_solid(int which) { return s_solids[(size_t)which]; }
 
@@ -751,18 +634,15 @@ const std::vector<HdEffectPart>& hd_fx_on_square(int view, int square, const HdV
     return parts_made(v, was);
 }
 
-const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVertex*& v, const HdVertex*& was) {
+const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, const HdVertex*& v, const HdVertex*& was) {
     parts_begin();
-    auto& m = before ? s_before : s_after;
-    if (auto d = m.find(addr); d != m.end())
-        for (const Due& k : d->second) {
-            const Fx& f = s_sent[(size_t)k.fx];
+    if (const auto due = s_after.find(addr); due != s_after.end())
+        for (int which : due->second) {
+            const Fx& f = s_sent[(size_t)which];
             const size_t drawn = s_out.size();
             switch (f.kind) {
-            case AURA: draw_aura(f); break;
             case CHOSEN: draw_chosen(f); break;
-            case RING: draw_ring(f, k.how != BEHIND); break;
-            case SHADE: case SHINE: case LEFT_OUT: case LEFT_OUT_THING: break;
+            case SHADE: case LEFT_OUT: case LEFT_OUT_THING: break;
             }
             for (size_t i = drawn; i < s_out.size(); i++) s_out[i].w = std::max(s_out[i].w - f.reach / 4096, s_out[i].w / 4);
         }

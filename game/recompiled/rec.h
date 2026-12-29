@@ -55,10 +55,8 @@ const u32 TEAM_UNITS = PORT_RAM + 0x100000, TEAM_UNIT_PLACES = 12 * (12 + 1);
 // The units placed by a level (PLD block 6: farmers, legionnaires, yetis, mechs ...) live in a pool of 9 places
 // (GAME 800E0F5C); custom levels may place more: 24 places of 904 bytes at PORT_RAM (recomp.cpp patches, all builds).
 const u32 NPC_UNITS = PORT_RAM, NPC_PLACES = 24;
-// BATTLE SELECT's map table with the custom levels' own battles (cdrom.cpp maps_table): 16 KB after the units
-const u32 MAPS_TABLE = PORT_RAM + 0x10000, MAPS_TABLE_BYTES = 0x4000;
 // LEVELS.BIN (every map's settings, the crate zones' among them) with a custom level's own crate zone rows (cdrom.cpp
-// zones_levels): 64 KB after the map table
+// zones_levels): 64 KB
 const u32 LEVELS_COPY = PORT_RAM + 0x20000, LEVELS_COPY_BYTES = 0x10000;
 // the toys of the piles only a pad of 3 x 3 squares holds (big_pad.cpp): 13 words after LEVELS_COPY,
 // then 3 words per team from + 0x40 on (big_pad_ai.cpp)
@@ -86,9 +84,9 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 // arguments from the registers and RAM as the game's does and leaves the same RAM, in the same layout; the game's own
 // runs while its family is off. Declare such a routine here, below, under its family's name: the game's code library
 // is compiled with this header alone.
-// A family that is finished and proven is on for everyone (OURS_FOR_ALL, below), and never off again. TB_OURS="tutorial"
-// or "all" turns more of them on (test harness).
-// tools/same_run.py GAME GAME DISC --env-b TB_OURS=tutorial is the proof that a family not yet on for everyone leaves
+// A family that is finished and proven is on for everyone (OURS_FOR_ALL, below), and never off again. TB_OURS, a
+// list of families or "all", turns more of them on (test harness).
+// tools/same_run.py GAME GAME DISC --env-b TB_OURS=FAMILY is the proof that a family not yet on for everyone leaves
 // the memory the game's own leaves; for a change to one that is on for everyone, the game built before it:
 // tools/same_run.py BEFORE AFTER DISC. A game does not start with a word in TB_OURS that changes nothing (ours.cpp).
 // tools/same_routines.py is the second, routine by routine on cases drawn at random: a family lists its routines and
@@ -99,7 +97,7 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
-    OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
+    OURS_BATTLE = 1 << 10, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
     OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18,
     OURS_BODIES = 1 << 19, OURS_MODELS = 1 << 20,
     OURS_SPECIES = 1 << 21, OURS_SOUNDS = 1 << 22
@@ -277,7 +275,6 @@ REC_API void crate_thing_gone(CPU* c);
 REC_API void crate_says_no(CPU* c);
 REC_API void crate_pad_record_begin(CPU* c);
 REC_API void crate_pad_end(CPU* c);
-REC_API void crate_pad_follows_order(CPU* c);
 REC_API void crate_pad_kind(CPU* c);
 REC_API void crate_pad_sort(CPU* c);
 REC_API void crate_pad_says_no(CPU* c);
@@ -886,8 +883,8 @@ REC_API u32 team_no_player_left(CPU* c);
 
 // OURS_START: how a battle begins, without the game's menus (battle_start.cpp), and the loop that plays it until it is left
 // (match_turn.cpp); recomp/battle_start.inc
-REC_API bool battle_start(CPU* c);
-REC_API bool match_play(CPU* c);
+REC_API void battle_start(CPU* c);
+REC_API void match_play(CPU* c);
 
 // OURS_BATTLE: what a battle holds is made ready, and the round of it all once a step
 // its routines (battle_steps.cpp, recomp/battle_steps.inc):
@@ -1050,14 +1047,6 @@ REC_API void light_corners(CPU* c);
 REC_API u32 area_between(CPU* c);
 }
 
-// OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, game/battle/tutorial/tutorial_*.cpp)
-namespace tutorial {
-REC_API void begin_lesson(CPU* c);
-REC_API u32 ask(CPU* c);
-REC_API void step(CPU* c);
-REC_API void use_pads(CPU* c);
-}
-
 // OURS_EFFECTS: what is seen of a battle beside its things: smoke, sparks, flashes, craters, bolts (recomp/effects.inc)
 namespace effects {
 // effects_lists.cpp
@@ -1185,7 +1174,6 @@ REC_API void set_mode_of_player(CPU* c);
 REC_API void look_about(CPU* c);
 REC_API void read_controller(CPU* c);
 REC_API void step_motors(CPU* c);
-REC_API u32 keep_to_lesson(CPU* c);
 }
 
 // OURS_LISTS: the lists the things of a battle are kept in, who watches whom, what all things have, the toys,
@@ -1944,6 +1932,11 @@ inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_
 // machine in the same frame, and by nothing until the next menus: never in the story
 REC_API extern s32 g_battle_more;
 // OURS_TURN: a turn of the match (match_turn.cpp), and the sounds and the music in it, in the battle's own time.
+// The two pictures it is drawn in, and how long each is on the screen (pictures.cpp, recomp/pictures.inc)
+REC_API void picture_next(CPU* c);
+REC_API void picture_show(CPU* c);
+REC_API void picture_begin_list(CPU* c);
+REC_API void picture_begin_commands(CPU* c);
 // The sounds being played, kept by the port (sound_steps.cpp, recomp/sound_steps.inc): how long each lasts is counted in steps
 // of the battle, for the rules ask whether a sound is still being played, and the sound chip's answer is another one on each
 // machine and when a step is played again
@@ -1967,6 +1960,7 @@ REC_API u32 sound_of_voice(CPU* c);
 REC_API u32 sound_of_menu(CPU* c);
 REC_API u32 sound_people(CPU* c);
 REC_API u32 sound_voice_of_shot(CPU* c);
+REC_API void sounds_load(CPU* c);
 // What is to be heard after the end of the battle (game_records.h, end_music; end_music.cpp): 8 bytes
 const u32 END_MUSIC = PORT_RAM + 0x7F340;
 // the lists that then, or on a custom level, have more places (battle_lists.cpp). A figure for every unit there can be (156, 24 and 32)
@@ -2033,7 +2027,6 @@ REC_API u32 ai_walks(u32 unit, u32 count);
 REC_API u32 ai_detour(u32 unit, u32 from, u32 to, u32 out);
 // how to walk to a place that is only passed: as to any other, not until a weapon reaches it
 inline u32 ai_passes(u32 walk) { return walk == 128 || walk == 210 ? 122 : walk; }
-REC_API void six_menu_maps();
 REC_API bool six_not_over(CPU* c);
 // hud_source.cpp: the battle HUD's routines, hooked at entry (a0) and just before they return (recomp/region_*.inc),
 // and the text a number of it was formatted into
@@ -2062,32 +2055,6 @@ REC_API void hd_word_text(CPU* c, u32 pad);
 REC_API void hd_word_text_end(u32 pos);
 REC_API void hd_word_number(CPU* c);
 REC_API void hd_word_number_end();
-// hd_front.cpp: a frame of the menus begins and ends; a picture, a wide one, a bar, a line of text
-REC_API void hd_front_begin();
-REC_API void hd_front_end();
-REC_API void hd_front_picture(CPU* c);
-REC_API void hd_front_wide(CPU* c);
-REC_API void hd_front_bar(CPU* c);
-REC_API void hd_front_text(CPU* c);
-// team_name.cpp: TEAM EDIT begins a frame
-REC_API void team_name_frame(CPU* c);
-// the same for a mission's words and the park (HD_BRIEFING, HD_PARK)
-REC_API void hd_page_title(u32 index);
-REC_API void hd_page_wrap(CPU* c);
-REC_API void hd_page_briefing(CPU* c);
-REC_API void hd_page_park(u32 names); // the font of the names
-REC_API void hd_page_end();
-REC_API void hd_page_text(CPU* c);
-REC_API void hd_page_text_end(u32 pos);
-REC_API void hd_page_picture(CPU* c, u32 records);
-REC_API void hd_page_prompt(CPU* c);
-REC_API void hd_page_turn(CPU* c, int part);
-REC_API void hd_page_medal(CPU* c);
-REC_API void hd_page_medal_end();
-// loading_screen.cpp: a load begins, how long the game's bar is to be, the disc is done
-REC_API void loading_screen_begins(int map, bool mission = false);
-REC_API void loading_screen_bar(int target);
-REC_API void loading_screen_disc_done();
 REC_API void hud_src_bar(CPU* c); // a mission's health bar
 // hd_source.cpp (trial, TB_HD): a view's drawing, a square of the ground written, the object whose parts come next, a part
 REC_API void hd_src_view(u32 part_of_screen, u32 view);
@@ -2107,13 +2074,9 @@ REC_API void hd_src_ground_end(CPU* c);
 REC_API void hd_src_sky();            // the game's sky of shaded cells begins
 REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
 REC_API void hd_src_far_end(CPU* c);  // ...and ends
-// hd_effect.cpp (the same trial): a thing on the ground, a sprite at a place, a wave, a puff, a crate that has landed
-REC_API void hd_fx_sprite(CPU* c);
-REC_API void hd_fx_sprite_end(CPU* c);
+// hd_effect.cpp (the same trial): the shade of a thing on the ground, the frame round a chosen crate, what the port draws
 REC_API void hd_fx_shade(CPU* c);
 REC_API void hd_fx_shade_end(CPU* c);
-REC_API void hd_fx_ring(CPU* c);
-REC_API void hd_fx_ring_end(CPU* c);
 REC_API void hd_fx_mark();            // the game marks something over a view, which the port draws from the battle's memory
 REC_API void hd_fx_mark_end(CPU* c);
 REC_API void hd_fx_chosen(u32 corners);
@@ -2212,8 +2175,6 @@ REC_API u32 placed_team(u32 base, u32 nearest);
 REC_API bool team_ally(u32 team, u32 other);   // two teams' records: has team the other for an ally? (GAME 800FC968)
 REC_API u32 extra_file(u32 file);
 u32 map_toys(u32 file, u32 toys);   // the TOYS row for a battle on this map (cdrom.cpp)
-REC_API u32 extra_rec(u32 file);   // the map whose battle records BATTLE SELECT reads for file (a custom level's own, in MAPS_TABLE)
-REC_API void maps_table();         // MNU 800CC0E4: the map table loaded; the copy with the custom levels' battles
 // a weapon's or a shot's record with a weapon set's numbers (weapon_set.cpp): the game reads one at a time
 const u32 WEAPON_SET_RECORD = PORT_RAM + 0x38000;
 REC_API void weapon_set_crates();          // ENG 800A4858, before anything reads the battle's toys
@@ -2226,7 +2187,6 @@ REC_API void weapon_set_trail(CPU* c);          // GAME 8010BE04
 REC_API void weapon_set_end_effect(CPU* c);     // GAME 8010C83C
 REC_API void weapon_set_toys(CPU* c);        // ENG 80073FE4
 REC_API void weapon_set_names_end(CPU* c);   // the end of ENG 800742E8
-REC_API void weapon_set_sound_load(CPU* c);   // SYS 8003F8A0
 // the animations of a Buddy pack that count in the rules (buddy_rules.cpp): their frames, then copies of the records of the moves
 const u32 BUDDY_RULES_STATE = PORT_RAM + 0xDA000, BUDDY_RULES_STATE_BYTES = 0x10000;
 REC_API void buddy_rules_battle();        // ENG 800A4568, a battle has been laid out
@@ -2298,15 +2258,9 @@ REC_API void vehicle_row_made(CPU* c);               // GAME 800F6E58
 REC_API void vehicle_engine(u32 type);               // GAME 800F737C, its engine's sound; and its end
 REC_API void vehicle_engine_end(u32 type);
 REC_API u32 vehicle_toy(u32 number);                 // ... whose toy the type names: its own if it has one
-REC_API void vehicle_sounds(CPU* c);                 // SYS 8003F6BC
 REC_API void game_file_load(CPU* c);                 // SYS 8003D234, 8003D0CC (disc_files.cpp)
 REC_API void game_file_size(CPU* c);                 // SYS 8003CFC0
-REC_API u32 extra_type(u32 file, u32 type);
-REC_API u32 extra_last(u32 type);
-REC_API u32 extra_last_menu();
-REC_API void extra_pick(CPU* c);
 REC_API void extra_off();
-REC_API void extra_label(CPU* c);
 REC_API void bases_online(CPU* c);
 REC_API void bases_online_end(CPU* c);
 // the language set for the European disc, from the recompiler's hooks (recomp/region_pal.inc: SYS): 0 English, 1 Italian, 2 Spanish,

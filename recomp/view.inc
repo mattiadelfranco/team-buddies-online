@@ -27,6 +27,5 @@
     VIEW(0x800A5898u, step_view),
     VIEW(0x8009FDC8u, read_controller),
     VIEW(0x800A0078u, step_motors),
-    VIEW_OF("TUTO", 0x8011ABACu, keep_to_lesson),
 #undef VIEW
 #undef VIEW_OF

@@ -137,7 +137,7 @@ void record(const char* path) {
 void pad_tape_args(int argc, char** argv) {
     int word = 1;
     while (word < argc && strcmp(argv[word], "--battle-now") != 0) word++;
-    // its words are the "key=value" ones that follow it (battle_start.cpp, quick_battle_args)
+    // its words are the "key=value" ones that follow it (offline_battle.cpp, quick_battle_args)
     for (word++; word < argc && strchr(argv[word], '=') && argv[word][0] != '-'; word++) {
         s_battle += " ";
         s_battle += argv[word];

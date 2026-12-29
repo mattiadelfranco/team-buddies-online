@@ -90,7 +90,7 @@ void row_and_animation(RoutineCase& test) {
     set(test, ground_animation::is_back, AN_ANIMATION, 0);
     set(test, ground_animation::square_count, AN_ANIMATION, 0);
     set(test, ground_animation_row::left, ITS_ROW, test.random(MAP_W - wide));
-    set(test, ground_animation_row::near, ITS_ROW, test.random(MAP_H - deep));
+    set(test, ground_animation_row::bottom, ITS_ROW, test.random(MAP_H - deep));
     set(test, ground_animation_row::wide, ITS_ROW, wide);
     set(test, ground_animation_row::deep, ITS_ROW, deep);
     for (u32 i = 0; i < 4; i++) test.set32(ground_animation_row::pictures.at(ITS_ROW, i), test.random(12));

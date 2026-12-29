@@ -6,10 +6,11 @@
 // (recomp/region_pal.inc): a text with SYS 80042490, a number with ENG 80094480. What they are asked for is kept with the span
 // of RAM their packets went to; the packets are left out of the list that holds them, and the same words are drawn over its
 // picture. Everything here only reads the game's memory.
+#include "hd_words.h"
 #include "big_word.h"
+#include "game_text.h"
 #include "game/battle/memory/game_records.h"
 #include "game/hd/ground/hd_world.h"
-#include "game/menus/hd_front.h"
 #include "hud_hd.h"
 #include "hud_results.h"
 #include "game/platform/platform_common.h"
@@ -36,8 +37,6 @@ u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 
 const u32 LINE_FONT = ra(0x800C0450u);                // -> the letters its lines are written in
 
-const int TUTORIAL_WIDE = 616;                        // the tutorial's box: its rows are only 12 pixels apart
-const float TUTORIAL_SIZE = 0.74f, BUTTON_ROOM = 11; // of its letters, for air between those rows; from a button's middle to the box's foot
 const float PROMPT_FOOT = 228; // online, the middle of the results' button line
 
 struct Word {
@@ -46,8 +45,8 @@ struct Word {
     float wide = 0;           // the plate
     bool world = false;       // over a thing of the world: x goes with the picture's width
     std::string s;
-    std::vector<HdMenuText> parts; // a line with buttons: its texts and them, from the left
-    std::vector<HdMenuPic> pics;
+    std::vector<HdTextPart> parts; // a line with buttons: its texts and them, from the left
+    std::vector<HdTextButton> buttons;
     float x = 0, y = 0, h = 0;     // the game's pixels in its view: where it starts, its middle or its end; its middle; a capital's height
     int align = 0;
     u32 colour = 0xFFFFFF;
@@ -84,25 +83,25 @@ float fade(u32 rgb) { return std::min(1.f, (float)std::max({rgb & 255, rgb >> 8 
 
 // the lines of one of the game's texts
 void add_text(std::vector<Word>& to, const HdTextAsked& asked, u32 pad, bool chosen, u32 view) {
-    std::vector<HdMenuText> texts;
-    std::vector<HdMenuPic> pics;
-    hd_text_read(asked, texts, pics, 0xFFFFFF, nullptr, pad);
-    for (HdMenuText& t : texts) { // online: the player's own language
+    std::vector<HdTextPart> texts;
+    std::vector<HdTextButton> buttons;
+    hd_text_read(asked, texts, buttons, pad);
+    for (HdTextPart& t : texts) { // online: the player's own language
         std::string k;
         for (char q : t.s) if (q != ' ') k += q;
         if (const std::string* own = hd_text_translate(k)) t.s = *own;
     }
     const float alpha = fade(asked.rgb);
     std::vector<float> rows;
-    for (const HdMenuText& t : texts) if (std::find(rows.begin(), rows.end(), t.y) == rows.end()) rows.push_back(t.y);
+    for (const HdTextPart& t : texts) if (std::find(rows.begin(), rows.end(), t.y) == rows.end()) rows.push_back(t.y);
     for (float y : rows) {
         Word w;
         float x0 = 1e9f, x1 = -1e9f;
-        for (const HdMenuText& t : texts)
+        for (const HdTextPart& t : texts)
             if (t.y == y) { w.parts.push_back(t); w.align = t.align; x0 = std::min(x0, t.x); x1 = std::max(x1, t.x + t.w); w.h = t.h; }
-        for (const HdMenuPic& q : pics)
-            if (std::fabs(q.y - y) < 4) { w.pics.push_back(q); x0 = std::min(x0, q.x); x1 = std::max(x1, q.x + q.w); }
-        if (w.pics.empty() && w.parts.size() == 1) { w.s = w.parts[0].s; w.parts.clear(); }
+        for (const HdTextButton& q : buttons)
+            if (std::fabs(q.y - y) < 4) { w.buttons.push_back(q); x0 = std::min(x0, q.x); x1 = std::max(x1, q.x + q.w); }
+        if (w.buttons.empty() && w.parts.size() == 1) { w.s = w.parts[0].s; w.parts.clear(); }
         w.x = w.align < 0 ? x0 : w.align > 0 ? x1 : (x0 + x1) / 2;
         w.y = y + w.h / 2;
         w.h *= 0.84f; // without their outline
@@ -110,7 +109,7 @@ void add_text(std::vector<Word>& to, const HdTextAsked& asked, u32 pad, bool cho
         if (chosen) w.colour = 0xFFD84A;
         // online each machine shows one view whole, and the results' PRESS X TO CONTINUE, on the split line, would lie on that
         // view's words: at the foot of the picture
-        if (!w.pics.empty() && s_at == HD_AT_SCREEN && online_split_whole() && std::fabs(y - (float)(mem_read16(SCREEN_H) / 2 - 6)) < 1) w.y = PROMPT_FOOT;
+        if (!w.buttons.empty() && s_at == HD_AT_SCREEN && online_split_whole() && std::fabs(y - (float)(mem_read16(SCREEN_H) / 2 - 6)) < 1) w.y = PROMPT_FOOT;
         place(w, view);
         to.push_back(std::move(w));
     }
@@ -173,7 +172,7 @@ void hd_word_line(CPU* c) {
     s_lines = s_chosen ? 3 : 1;
 }
 
-// a dark box of the tutorial or the pause menu, its frame included: the packets from here to hd_word_box_end
+// the dark box of the pause menu, its frame included: the packets from here to hd_word_box_end
 void hd_word_box(int x, int y, int wide, int h) {
     s_box = Made{};
     if (!writing()) return;
@@ -253,14 +252,6 @@ void hd_words_list_end() {
 void hd_words_frame() {
     s_shown.swap(s_next);
     s_next.clear();
-    for (const Word& b : s_shown) {
-        if (!b.box || b.wide != TUTORIAL_WIDE) continue;
-        for (Word& w : s_shown) {
-            if (w.box || w.big || w.world || std::fabs(w.y - b.y) > b.h / 2) continue;
-            w.h *= TUTORIAL_SIZE;
-            if (!w.pics.empty()) w.y = std::min(w.y, b.y + b.h / 2 - BUTTON_ROOM);
-        }
-    }
 }
 
 // ---------------------------------------------------------------- over the picture
@@ -305,12 +296,11 @@ void paint(Drawn& t, const Word& w, float u, float h, float room) {
         return;
     }
     // texts and buttons, one after the other as the game has them
-    struct Part { float x; const HdMenuText* t; const HdMenuPic* q; float w; };
+    struct Part { float x; const HdTextPart* t; const HdTextButton* q; float w; };
     std::vector<Part> v;
-    std::vector<HdMenuPic> pics = w.pics; // hd_front_button()'s
     float total = 0, gap = 12 * u;
-    for (const HdMenuText& q : w.parts) v.push_back({q.x, &q, nullptr, vec_text_width(q.s, h / 0.71f)});
-    for (HdMenuPic& q : pics) { q.h = 0; v.push_back({q.x, nullptr, &q, hd_button(t.p, u, q, 0, 0)}); q.h = 1; }
+    for (const HdTextPart& q : w.parts) v.push_back({q.x, &q, nullptr, vec_text_width(q.s, h / 0.71f)});
+    for (const HdTextButton& q : w.buttons) v.push_back({q.x, nullptr, &q, hd_text_button_width(q, u)});
     std::sort(v.begin(), v.end(), [](const Part& a, const Part& b) { return a.x < b.x; });
     for (const Part& q : v) total += q.w;
     total += gap * (float)(v.size() - 1);
@@ -321,12 +311,12 @@ void paint(Drawn& t, const Word& w, float u, float h, float room) {
     float at = m;
     for (const Part& q : v) {
         if (q.t) hd_line(t.p, q.t->s, at, -t.dy, h, q.w + 1, -1, w.colour);
-        else hd_button(t.p, u, *q.q, at + q.w / 2, -t.dy);
+        else hd_text_button(t.p, u, *q.q, at + q.w / 2, -t.dy);
         at += q.w + gap;
     }
 }
 
-// A large word takes up to 14 ms: a thread of its own paints them (the menus' does the same, hd_front.cpp)
+// A large word takes up to 14 ms: a thread of its own paints them
 struct Painter {
     struct Job { std::shared_ptr<Drawn> d; Word w; float u, h, room; };
     std::mutex mx;
@@ -366,8 +356,8 @@ void hd_words_overlays(int px0, int py0, double vw, double vh, const FpsOverlay*
         auto put = [&](const auto& v) { key.append((const char*)&v, sizeof v); };
         put(w.big); put(w.box); put(w.wide); put(h); put(w.align); put(w.colour); put((int)room);
         key += w.s;
-        for (const HdMenuText& q : w.parts) { key += q.s; put(q.x); }
-        for (const HdMenuPic& q : w.pics) { put(q.n); put(q.x); put(g_input_device); }
+        for (const HdTextPart& q : w.parts) { key += q.s; put(q.x); }
+        for (const HdTextButton& q : w.buttons) { put(q.icon); put(q.x); put(g_input_device); }
         std::string place;
         for (const float v : {w.x, w.y, w.at[0], w.at[1]}) place.append((const char*)&v, sizeof v);
         Slot* t = nullptr;
@@ -383,7 +373,7 @@ void hd_words_overlays(int px0, int py0, double vw, double vh, const FpsOverlay*
             else {
                 t->d = std::make_shared<Drawn>();
                 Word o = w;
-                for (HdMenuPic& q : o.pics) hd_front_button(q);
+                for (HdTextButton& q : o.buttons) hd_text_button_now(q);
                 if (w.world) { paint(*t->d, o, u, h, room); t->d->ready = true; } // a small number, which goes with its thing
                 else {
                     static Painter* const painter = new Painter; // never freed: its thread runs until the program ends

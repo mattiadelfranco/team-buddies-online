@@ -470,7 +470,7 @@ bool make(const std::vector<u8>& package, const Source& disc, Made& out, std::st
         out.media.emplace_back(what, std::move(d));
         return true;
     };
-    if (!m.loading.empty() && !add(0, 0, named(k_loading))) return false;
+    if (m.loading && !add(0, 0, named(k_loading))) return false;
     if (!m.song.empty() && !add(1, 0, m.song)) return false;
     std::sort(m.textures.begin(), m.textures.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
     for (size_t i = 0; i < m.textures.size(); i++)

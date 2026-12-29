@@ -85,7 +85,6 @@ void settings_of_the_levels(RoutineCase& test) {
 }
 
 void a_world(RoutineCase& test) {
-    test.set32(setup::tutorial.at(MATCH_SETUP), test.random(2));
     test.argument(0, test.random(9));
 }
 

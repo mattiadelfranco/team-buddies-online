@@ -65,6 +65,8 @@
   while two or more others play on. In a room made through the match server, with a battle picked in the launcher.
 
 ### Changed
+- **A battle loads sooner**, and the loading screen stays until the ground is there, with a bar that goes to its end. A custom level's own
+  `loading.png` is shown as sharp as it was drawn, no longer cut down to the console's colours and size.
 - **Offline Battle** opens at once: the page shows the battles without the game waiting unseen behind it, and *Start battle* opens
   the game straight on the one you picked. *Set up battle* is gone: the choices are there as soon as you open the page.
 - **HD graphics know how far away things are**: what is nearer hides what is behind it, also when the game draws them the other way
