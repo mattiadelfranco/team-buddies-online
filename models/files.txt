@@ -102,10 +102,6 @@ model SKATES
 model GOGGLES
 model FBOOTS
 model TOY_BINOS
-converted \FONT2.FNT
-converted \NUMBERS.FNT
-converted \NUM_SML.FNT
-converted \DEBUG.FNT
 picture ANKH
 picture RUBBISH
 picture PROJECT
@@ -217,10 +213,6 @@ model SKATES
 model GOGGLES
 model FBOOTS
 model TOY_BINOS
-converted \FONT2.FNT
-converted \NUMBERS.FNT
-converted \NUM_SML.FNT
-converted \DEBUG.FNT
 picture ANKH
 picture RUBBISH
 picture PROJECT
@@ -332,10 +324,6 @@ model SKATES
 model GOGGLES
 model FBOOTS
 model TOY_BINOS
-converted \FONT2.FNT
-converted \NUMBERS.FNT
-converted \NUM_SML.FNT
-converted \DEBUG.FNT
 picture ANKH
 picture RUBBISH
 picture PROJECT

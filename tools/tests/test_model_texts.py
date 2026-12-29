@@ -88,12 +88,12 @@ class ModelTexts(unittest.TestCase):
         self.assertEqual(self.read(UNIT)[::2], (True, bind(OF_UNIT)))
 
     def test_what_is_converted_still(self):
-        self.converted = bind([("\\LETTERS.FNT", b"letters")])
-        whole = bind([OF_UNIT[0], ("\\LETTERS.FNT", b"letters"), OF_UNIT[3]])
+        self.converted = bind([("\\COLOURS.BIN", b"colours")])
+        whole = bind([OF_UNIT[0], ("\\COLOURS.BIN", b"colours"), OF_UNIT[3]])
         self.texts.file(0, "screen", whole)
         self.assertEqual(self.read(0)[::2], (True, whole))
         self.converted = b""
-        self.assertIn("lack \\LETTERS.FNT", self.read(0)[1])
+        self.assertIn("lack \\COLOURS.BIN", self.read(0)[1])
 
     def test_a_level_has_its_pictures_and_its_models_apart(self):
         self.texts.file(LEVEL, "scenery", bind(OF_UNIT[:1] + OF_UNIT[3:4]))
