@@ -9,7 +9,8 @@
 namespace {
 
 struct File { u64 hash, bytes; };
-std::vector<File> s_files;                       // by number
+std::map<std::string, File> s_listed;            // all of them, by name
+std::vector<File> s_files;                       // the archive's, by number
 std::map<u32, std::vector<u8>> s_replaced;       // what the game is given instead, by number
 u64 s_hash;
 
@@ -33,9 +34,16 @@ bool read_whole(const std::string& path, std::vector<u8>& bytes) {
     return whole;
 }
 
-[[noreturn]] void damaged(u32 number) {
+[[noreturn]] void damaged(const std::string& name) {
     fatal("A file of the game is missing or damaged:\n%s\nDelete the folder %s next to the game and open the launcher: it makes it again from your disc.",
-          path_of(game_data::entry_name(number)).c_str(), game_data::FOLDER);
+          path_of(name).c_str(), game_data::FOLDER);
+}
+
+// One that is not as the list says would be a battle that goes its own way, alone among the players'
+std::vector<u8> read_checked(const std::string& name, const File& file) {
+    std::vector<u8> bytes;
+    if (!read_whole(path_of(name), bytes) || bytes.size() != file.bytes || hash_of(bytes.data(), bytes.size()) != file.hash) damaged(name);
+    return bytes;
 }
 
 } // namespace
@@ -57,6 +65,7 @@ bool disc_files_open() {
     s_files.clear();
     for (auto found = listed.find(game_data::entry_name(0)); found != listed.end(); found = listed.find(game_data::entry_name((unsigned)s_files.size())))
         s_files.push_back(found->second);
+    s_listed = std::move(listed);
     s_hash = hash_of(bytes.data(), bytes.size());
     plog("game data: %zu files, fnv %016llx\n", s_files.size(), (unsigned long long)s_hash);
     return !s_files.empty();
@@ -66,11 +75,14 @@ u64 disc_files_hash() { return s_hash; }
 
 bool disc_file(u32 number, std::vector<u8>& bytes) {
     if (number >= s_files.size()) return false;
-    const std::string name = game_data::entry_name(number);
-    // a damaged file would be a battle that goes its own way, alone among the players'
-    if (!read_whole(path_of(name), bytes) || bytes.size() != s_files[number].bytes || hash_of(bytes.data(), bytes.size()) != s_files[number].hash)
-        damaged(number);
+    bytes = read_checked(game_data::entry_name(number), s_files[number]);
     return true;
+}
+
+std::vector<u8> converted_file(const std::string& name) {
+    const auto file = s_listed.find(name);
+    if (file == s_listed.end()) damaged(name);
+    return read_checked(name, file->second);
 }
 
 void replace_disc_file(u32 number, std::vector<u8> bytes) { s_replaced[number] = std::move(bytes); }
@@ -79,6 +91,13 @@ void restore_disc_file(u32 number) { s_replaced.erase(number); }
 u32 disc_file_size(u32 number) {
     if (const auto own = s_replaced.find(number); own != s_replaced.end()) return (u32)own->second.size();
     return number < s_files.size() ? (u32)s_files[number].bytes : 0;
+}
+
+std::vector<u8> game_file(u32 number) {
+    if (const auto own = s_replaced.find(number); own != s_replaced.end()) return own->second;
+    std::vector<u8> bytes;
+    if (!disc_file(number, bytes)) damaged(game_data::entry_name(number));   // the list was cut short
+    return bytes;
 }
 
 // ---------------------------------------------------------------- the game asks
@@ -93,11 +112,7 @@ void game_file_load(CPU* c) {
     const u32 number = (u32)(s32)(s16)c->r[4];
     cd_file_asked(number);                       // a custom level may have one of its own for it
 
-    std::vector<u8> bytes;
-    const auto own = s_replaced.find(number);
-    if (own == s_replaced.end() && !disc_file(number, bytes)) damaged(number);   // the list was cut short
-    const std::vector<u8>& file = own != s_replaced.end() ? own->second : bytes;
-
+    const std::vector<u8> file = game_file(number);
     const u32 room = ((u32)file.size() + 3) & ~3u;
     c->r[4] = room;
     storage_take(c);                             // battle_storage.h; which end is still in a1

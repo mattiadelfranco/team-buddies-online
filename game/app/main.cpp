@@ -118,6 +118,7 @@ static void machine_reset(const std::vector<u8>& exe) {
     gte_init();
     gpu_power_on();
     spu_init();
+    sounds_silence();
     mdec_init();
     cd_init();
     bios_init();

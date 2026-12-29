@@ -294,9 +294,7 @@ void spu_write(u32 off, u16 v);
 void spu_dma_write(const u8* src, u32 bytes);
 void spu_dma_read(u8* dst, u32 bytes);
 void spu_tick(int samples);
-// how many samples (SPU_RATE a second) pass until a voice started now with the sample at `address` is silent
-constexpr u32 SPU_RATE = 44100, SPU_NEVER_SILENT = 0xFFFFFFFFu;
-u32 spu_samples_until_silent(int voice, u32 address, u32 pitch);
+constexpr u32 SPU_RATE = 44100;   // values a second for each ear
 
 // ------------------------------------------------------------------ mdec
 void mdec_init();

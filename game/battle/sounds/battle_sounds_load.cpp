@@ -8,9 +8,11 @@
 // Which voices found room is part of the rules: one that is not there draws no random number and shows no sign. That is why
 // the order, the draws and the limit are the console's, on every machine.
 #include "battle_sounds.h"
+#include "sound_steps.h"
 #include "game/battle/maths/random_numbers.h"
-#include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/game_records.h"
+#include "game/data/disc_files.h"
+#include "game/data/disc_sounds.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
@@ -22,60 +24,82 @@
 
 namespace {
 
-using battle_storage::ForAWhile;
 using maths::random_number;
 
 // ---------------------------------------------------------------- what is marked, and the sounds that are loaded
 
-// A byte for each thing of a sort, not 0: the battle has it, or needs it
+// For each thing of a sort: the battle has it, or needs it
 class Marks {
 public:
-    Marks(u32 address, u32 count) : address_(address), count_(count) {}
-    void clear() const { for (u32 which = 0; which < count_; which++) put(which, false); }
-    void put(u32 which, bool wanted) const { mem_write8(address_ + which, wanted); }
-    void add(u32 which) const { put(which, true); }
-    void add(std::initializer_list<u32> list) const { for (const u32 which : list) add(which); }
-    void add_from_to(u32 first, u32 last) const { for (u32 which = first; which <= last; which++) add(which); }
-    void remove(std::initializer_list<u32> list) const { for (const u32 which : list) put(which, false); }
-    bool has(u32 which) const { return mem_read8(address_ + which) != 0; }
-    u32 count() const { return count_; }
-    u32 at(u32 which) const { return address_ + which; }
+    explicit Marks(u32 count) : marked_(count) {}
+    void put(u32 which, bool wanted) { marked_[which] = wanted; }
+    void add(u32 which) { put(which, true); }
+    void add(std::initializer_list<u32> list) { for (const u32 which : list) add(which); }
+    void add_from_to(u32 first, u32 last) { for (u32 which = first; which <= last; which++) add(which); }
+    void remove(std::initializer_list<u32> list) { for (const u32 which : list) put(which, false); }
+    bool has(u32 which) const { return which < count() && marked_[which]; }
+    u32 count() const { return (u32)marked_.size(); }
     // How many are marked before this one: only those are loaded, so it is also how far on in the list this one is
-    u32 before(u32 which) const {
-        u32 marked = 0;
-        for (u32 lower = 0; lower < which; lower++) marked += has(lower);
-        return marked;
-    }
+    u32 before(u32 which) const { return (u32)std::count(marked_.begin(), marked_.begin() + which, true); }
 
 private:
-    u32 address_, count_;
+    std::vector<bool> marked_;
 };
 
-const u32 LOADED_COUNT = ra(0x8004A630u);            // how many sounds have been loaded: the number of the next one
-const u32 LAST_ADDRESS = ra(0x80047984u);            // where the last one that was tried came to in the sound chip's memory
-constexpr u32 ROOM_ENDS = 0x78D98;                   // it found no room beyond this
+const u32 LOADED_COUNT = ra(0x8004A630u);            // u16: how many sounds have been loaded, the number of the next one
+constexpr u32 LOADED_MOST = 100;
 
 u32 loaded_count() { return mem_read16(LOADED_COUNT); }
-bool room_is_used_up() { return mem_read32(LAST_ADDRESS) > ROOM_ENDS; }
-
-// -> one of the disc's files, by its number
-u32 read_file(CPU* c, u32 number) { return shots::call_game(c, ra(0x8003D234u), number, battle_storage::ABOVE); }
-
-// Loads a file of sounds: those that are marked, a byte each from `marks` on, 0: all of them -> how many the file has
-constexpr u32 ALL = 0;
-u32 load(CPU* c, u32 file, u32 marks) { return shots::call_game(c, ra(0x8003DC8Cu), file, marks); }
 
 void forget_loaded_sounds() {
-    const u32 LOADED_SOUNDS = ra(0x80049E60u);       // (loaded_sound)
-    constexpr u32 PLACES = 100;
-    for (u32 number = 0; number < PLACES; number++) {
-        const u32 sound = LOADED_SOUNDS + number * loaded_sound::SIZE;
-        loaded_sound::sample.set(sound, 0);
-        loaded_sound::bytes.set(sound, 0);
-        loaded_sound::pitch.set(sound, 0);
-        loaded_sound::half_10.set(sound, 0);
-    }
+    sounds_silence();
+    forget_disc_sounds();
+    mem_write16(LOADED_COUNT, 0);
+    for (u32 number = 0; number < LOADED_MOST; number++)
+        for (u32 at = 0; at < loaded_sound::SIZE; at += sizeof(u32)) mem_write32(sounds::loaded(number) + at, 0);
 }
+
+// The console's sound chip had 512 KB for samples. This is how that room was given out, so that the same sounds find some
+class SoundRoom {
+public:
+    // Loads the sounds of a file that are marked, its first one by the mark `first`, until one finds no room
+    // -> how many the file has
+    u32 load(u32 file, const Marks& wanted, u32 first = 0) {
+        return load_if(file, [&](u32 place) { return wanted.has(first + place); });
+    }
+    u32 load_all(u32 file) { return load_if(file, [](u32) { return true; }); }
+    bool is_used_up() const { return used_up_; }     // the last sound found none
+
+private:
+    static constexpr u32 BEGINS = 0x1010, LAST_TO_BEGIN = 0x78D98, ENDS = 0x7B7C0, UNIT = 8;
+
+    template <class IsWanted> u32 load_if(u32 file, IsWanted is_wanted) {
+        const std::vector<u32>& sizes = console_bytes_of_sounds(file);
+        for (u32 place = 0; place < sizes.size(); place++)
+            if (is_wanted(place) && !add(file, place, sizes[place])) break;
+        return (u32)sizes.size();
+    }
+
+    bool add(u32 file, u32 place, u32 bytes) {
+        const u32 room = (bytes + UNIT - 1) / UNIT * UNIT, number = loaded_count();
+        used_up_ = next_ > LAST_TO_BEGIN || next_ + room > ENDS || number == LOADED_MOST;
+        if (used_up_) return false;
+        const std::shared_ptr<const DiscSound> its = disc_sound(file, place);
+        const u32 sound = sounds::loaded(number);
+        loaded_sound::sample.set(sound, next_);
+        loaded_sound::bytes.set(sound, bytes);
+        loaded_sound::pitch.set(sound, (s16)(its->rate * played_sound::USUAL_PITCH / SPU_RATE));
+        loaded_sound::file.set(sound, (u16)file);
+        loaded_sound::place.set(sound, (u16)place);
+        loaded_sound::length.set(sound, its->repeats() ? loaded_sound::ENDLESS : (u32)its->values.size());
+        mem_write16(LOADED_COUNT, (u16)(number + 1));
+        next_ += room;
+        return true;
+    }
+
+    u32 next_ = BEGINS;
+    bool used_up_ = false;
+};
 
 // No one has said anything yet
 void forget_what_was_said() {
@@ -95,23 +119,8 @@ void forget_what_was_said() {
 constexpr u32 UNIT_TYPES = 62, VOICES_OF_SET = 71;
 
 struct Present {
-    Marks weapons, vehicles, voices, units;          // voices: those that the battle needs
+    Marks weapons{types::WEAPONS}, vehicles{VEHICLES_DISC}, units{UNIT_TYPES};
 };
-
-// The lists are memory of the game that goes back when all is loaded; where they are stays written
-Marks list_in_memory(u32 pointer, u32 count) {
-    const u32 list = battle_storage::take(count, battle_storage::ABOVE);
-    mem_write32(pointer, list);
-    return Marks(list, count);
-}
-
-Present make_lists() {
-    const Marks weapons = list_in_memory(ra(0x80049E50u), types::WEAPONS);
-    const Marks vehicles = list_in_memory(ra(0x80049E54u), VEHICLES_DISC);
-    const Marks voices = list_in_memory(ra(0x80049E5Cu), VOICES_OF_SET);
-    const Marks units = list_in_memory(ra(0x80049E58u), UNIT_TYPES);
-    return {weapons, vehicles, voices, units};
-}
 
 // The crates of this battle can give a Buddy
 bool crates_give_buddies() {
@@ -124,12 +133,14 @@ bool crates_give_buddies() {
     return false;
 }
 
-void mark_what_is_there(const Present& present) {
+Present look_what_is_there() {
+    Present present;
     const u32 UNIT_TABLE = ra(0x80119B00u);          // -> each type (unit_type), 0: not in this battle
     for (u32 type = 0; type < UNIT_TYPES; type++) present.units.put(type, mem_read32(UNIT_TABLE + 4 * type) != 0);
     for (u32 number = 0; number < VEHICLES_DISC; number++) present.vehicles.put(number, types::vehicle_type_of(number) != 0);
     for (u32 number = 0; number < types::WEAPONS; number++) present.weapons.put(number, types::weapon_type_of(number) != 0);
     if (!crates_give_buddies()) present.units.put(unit_type::BUDDY, false);
+    return present;
 }
 
 // ---------------------------------------------------------------- the sounds of every battle
@@ -140,7 +151,7 @@ struct SoundsOfMap { u32 map; s16 on, off; bool third; };            // third: a
 constexpr SoundsOfMap SOUNDS_OF_MAPS[] = {
     {1, 36, 37, true}, {45, 36, 37, true}, {19, 34, 34, false}, {29, 34, 34, false}, {37, 34, 34, false}, {7, 32, 33, false}, {36, 32, 33, false}};
 
-void mark_sounds_of_map(const Marks& wanted) {
+void mark_sounds_of_map(Marks& wanted) {
     s16 on = -1, off = -1;
     for (const SoundsOfMap& its : SOUNDS_OF_MAPS) {
         if (its.map != setup::map(MATCH_SETUP)) continue;
@@ -153,27 +164,24 @@ void mark_sounds_of_map(const Marks& wanted) {
     mem_write16(SOUND_OFF, (u16)off);
 }
 
-void load_general(CPU* c, const Present& present) {
+void load_general(SoundRoom& room, const Present& present) {
     const u32 PLACE_OF_SOUND = ra(0x80047C88u);      // a byte for each: which loaded sound it is
     constexpr u32 SOUNDS = 42, IN_EVERY_BATTLE = 32, FILE = 424, SECOND_FILE = 425, FIRST_OF_SECOND = 27;
     constexpr u32 LESSON_MAP = 32, UNIT_WITH_SOUND = 3, VEHICLE_WITH_SOUND = 81;
-    constexpr u32 STACK_BYTES = 48;                   // whole words
-    const StackRoom room(c, STACK_BYTES);
-    const Marks wanted(room.address(), SOUNDS);
-    wanted.clear();
+    Marks wanted(SOUNDS);
     wanted.add_from_to(0, IN_EVERY_BATTLE - 1);
     mark_sounds_of_map(wanted);
     if (present.vehicles.has(VEHICLE_WITH_SOUND)) wanted.add(39);
     if (present.units.has(UNIT_WITH_SOUND)) wanted.add(40);
     if (setup::map(MATCH_SETUP) == LESSON_MAP) wanted.add(41);
     for (u32 which = 0; which < SOUNDS; which++) mem_write8(PLACE_OF_SOUND + which, (u8)wanted.before(which));
-    load(c, FILE, wanted.at(0));
-    load(c, SECOND_FILE, wanted.at(FIRST_OF_SECOND));
+    room.load(FILE, wanted);
+    room.load(SECOND_FILE, wanted, FIRST_OF_SECOND);
 }
 
 // ---------------------------------------------------------------- the sounds of vehicles
 
-void mark_sounds_of_vehicle(const Marks& wanted, u32 number) {
+void mark_sounds_of_vehicle(Marks& wanted, u32 number) {
     enum : u32 { BUS = 73, TANDEM_PLANE = 74, MECH_WALKER = 26, SECOND_WALKER = 81, THIRD_WALKER = 83 };
     enum : u32 { GUN = 10, FIRST_STEP = 12, LAST_STEP = 14, OF_BUS = 18, OF_PLANE = 19, SECOND_OF_PLANE = 20 };
     const u32 type = types::vehicle_type_of(number);
@@ -187,23 +195,16 @@ void mark_sounds_of_vehicle(const Marks& wanted, u32 number) {
     }
 }
 
-void load_of_vehicles(CPU* c) {
+void load_of_vehicles(SoundRoom& room) {
+    const u32 PLACE_OF_SOUND = ra(0x80047CB4u);      // a byte for each: which loaded sound it is
     constexpr u32 SOUNDS = 22, IN_EVERY_BATTLE = 10, OF_BALL = 20, FILE = 426;
-    const Marks wanted(ra(0x80047CB4u), SOUNDS);
-    wanted.clear();
+    Marks wanted(SOUNDS);
     wanted.add(IN_EVERY_BATTLE);
     for (u32 number = 0; number < vehicle_count(); number++) mark_sounds_of_vehicle(wanted, number);
     if (setup::has(MATCH_SETUP, battle_trait::BALL)) wanted.add(OF_BALL);
     const u32 first = loaded_count();
-    load(c, FILE, wanted.at(0));
-
-    // From now on the same bytes say which loaded sound each of them is
-    u32 number = first;
-    for (u32 which = 0; which < SOUNDS; which++) {
-        const bool is_loaded = wanted.has(which);
-        mem_write8(wanted.at(which), (u8)number);
-        number += is_loaded;
-    }
+    for (u32 which = 0; which < SOUNDS; which++) mem_write8(PLACE_OF_SOUND + which, (u8)(first + wanted.before(which)));
+    room.load(FILE, wanted);
 }
 
 // ---------------------------------------------------------------- the sounds of weapons
@@ -222,22 +223,19 @@ void set_loudness_of_weapons() {
     for (const Quieter& its : OTHERS) mem_write8(WEAPON_LOUDNESS + its.group * SOUNDS + its.sound, its.share);
 }
 
-void load_of_weapons(CPU* c, const Marks& weapons) {
+void load_of_weapons(SoundRoom& room, Marks weapons) {
     const u32 GROUP_OF_WEAPON = ra(0x80047890u);     // a byte for each weapon: whose sounds it has
     const u32 WEAPON_SOUNDS = ra(0x80047A14u);       // (weapon_sounds)
     constexpr u32 FILE_OF_GROUPS = 22, FIRST_FILE = 427;
     for (u32 number = 0; number < weapons.count(); number++)
         if (weapons.has(number)) weapons.add(mem_read8(GROUP_OF_WEAPON + weapon_set_sounds_of(number)));
 
-    {
-        const ForAWhile while_loading;
-        const u32 has_sounds = read_file(c, FILE_OF_GROUPS);   // a byte for each group
-        for (u32 group = 0; group < weapons.count(); group++) {
-            const u32 its_sounds = WEAPON_SOUNDS + group * weapon_sounds::SIZE;
-            weapon_sounds::first.set(its_sounds, (u8)loaded_count());
-            weapon_sounds::has.set(its_sounds, mem_read8(has_sounds + group));
-            if (weapons.has(group) && weapon_sounds::has(its_sounds)) load(c, FIRST_FILE + group, ALL);
-        }
+    const std::vector<u8> has_sounds = game_file(FILE_OF_GROUPS);   // a byte for each group
+    for (u32 group = 0; group < weapons.count(); group++) {
+        const u32 its_sounds = WEAPON_SOUNDS + group * weapon_sounds::SIZE;
+        weapon_sounds::first.set(its_sounds, (u8)loaded_count());
+        weapon_sounds::has.set(its_sounds, has_sounds.at(group));
+        if (weapons.has(group) && weapon_sounds::has(its_sounds)) room.load_all(FIRST_FILE + group);
     }
     set_loudness_of_weapons();
 }
@@ -273,19 +271,20 @@ void choose_speakers(const Marks& units) {
     if (setup::versus(MATCH_SETUP)) each_team([&](u32 people) { give_set(FIRST_PEOPLE + people, sets++); });
 }
 
-void mark_voices(const Present& present) {
+Marks voices_needed(const Present& present) {
     constexpr u32 BOAST_OF[] = {14, 16, 17, 18, 19, 15};   // by voice_of_shot: what is said of a hit
     constexpr u32 FIRST_NAME = 6;                          // the peoples' names
     constexpr u32 QUIET_MAP = 30;
-    present.voices.clear();
+    Marks voices(VOICES_OF_SET);
     for (u32 number = 0; number < types::WEAPONS; number++)
-        if (present.weapons.has(number)) present.voices.add(BOAST_OF[sounds::voice_of_shot(weapon_type::shot(types::weapon_type_of(number)))]);
-    present.voices.add_from_to(0, 4);
-    present.voices.add_from_to(21, 25);
-    present.voices.add_from_to(31, 47);
-    present.voices.add_from_to(49, 70);
-    each_team([&](u32 people) { present.voices.add(FIRST_NAME + people); });
-    if (setup::map(MATCH_SETUP) == QUIET_MAP) present.voices.remove({22, 23, 33, 35, 36, 37, 38, 39, 55});
+        if (present.weapons.has(number)) voices.add(BOAST_OF[sounds::voice_of_shot(weapon_type::shot(types::weapon_type_of(number)))]);
+    voices.add_from_to(0, 4);
+    voices.add_from_to(21, 25);
+    voices.add_from_to(31, 47);
+    voices.add_from_to(49, 70);
+    each_team([&](u32 people) { voices.add(FIRST_NAME + people); });
+    if (setup::map(MATCH_SETUP) == QUIET_MAP) voices.remove({22, 23, 33, 35, 36, 37, 38, 39, 55});
+    return voices;
 }
 
 // Two teams of one people have one set, and the number of the other is not used: the sets are numbered again
@@ -298,18 +297,28 @@ void number_sets_again() {
 // Each voice is on the disc in several variants. The files of a set have them all, voice after voice
 struct VoiceSet {
     u32 file;                                        // the next file to load
-    u32 marks;                                       // where the marks of its variants begin, a byte each
-    std::vector<u32> voice_of;                       // for each variant: of which voice it is one
+    std::vector<u32> voice_of;                       // for each variant: of which voice it is one,
+    Marks wanted;                                    // and whether it is the one of its voice for this battle
     u32 done = 0;                                    // so many variants were in the files before
     bool is_complete() const { return done >= voice_of.size(); }
 };
 
-// The disc's list of the voices in a language
-namespace voice_list {
-constexpr Fields<u16> first_file{0, SPEAKERS};
-constexpr u32 VARIANTS = 140, HABITS = 5110, HABIT_BYTES = 284;      // where they begin: how many variants each voice has; voice_habit
-u32 variants(u32 list, u32 speaker, u32 voice) { return mem_read8(list + VARIANTS + speaker * VOICES_OF_SET + voice); }
-}
+// The disc's list of the voices in a language: for each speaker the first of its files, and how many variants each of its
+// voices has; then the pauses and signs of the voices (voice_habit)
+class VoiceList {
+public:
+    explicit VoiceList(u32 file) : bytes_(game_file(file)) {}
+    u32 first_file(u32 speaker) const { return bytes_.at(2 * speaker) | (u32)bytes_.at(2 * speaker + 1) << 8; }
+    u32 variants(u32 speaker, u32 voice) const { return bytes_.at(VARIANTS + speaker * VOICES_OF_SET + voice); }
+    void keep_habits() const {
+        const u32 VOICE_HABITS = ra(0x80048898u);
+        for (u32 at = 0; at < VOICES_OF_SET * voice_habit::SIZE; at++) mem_write8(VOICE_HABITS + at, bytes_.at(HABITS + at));
+    }
+
+private:
+    static constexpr u32 VARIANTS = 2 * SPEAKERS, HABITS = 5110;     // where they begin
+    std::vector<u8> bytes_;
+};
 
 struct Language { u32 list, first_file; };
 constexpr Language LANGUAGES[] = {{19, 23}, {20, 136}, {21, 282}};
@@ -318,50 +327,36 @@ Language spoken_language() {
     return LANGUAGES[std::min<u32>(options::language(OPTIONS), (u32)std::size(LANGUAGES) - 1)];
 }
 
-void keep_list(u32 list) {
-    const u32 FIRST_FILES = ra(0x800489BCu), VOICE_HABITS = ra(0x80048898u);
-    for (u32 at = 0; at < voice_list::HABIT_BYTES; at++) mem_write8(VOICE_HABITS + at, mem_read8(list + voice_list::HABITS + at));
-    for (u32 speaker = 0; speaker < SPEAKERS; speaker++) mem_write16(FIRST_FILES + 2 * speaker, voice_list::first_file(list, speaker));
-}
-
-std::vector<VoiceSet> list_sets(u32 list, u32 first_file) {
+std::vector<VoiceSet> list_sets(const VoiceList& list, u32 first_file) {
     std::vector<VoiceSet> sets;
     for (u32 speaker = 0; speaker < SPEAKERS; speaker++) {
         if (set_of(speaker) == NO_VOICE) continue;
-        VoiceSet set{first_file + voice_list::first_file(list, speaker), 0, {}};
-        for (u32 voice = 0; voice < VOICES_OF_SET; voice++)
-            set.voice_of.insert(set.voice_of.end(), voice_list::variants(list, speaker, voice), voice);
-        sets.push_back(std::move(set));
+        std::vector<u32> voice_of;
+        for (u32 voice = 0; voice < VOICES_OF_SET; voice++) voice_of.insert(voice_of.end(), list.variants(speaker, voice), voice);
+        const u32 variants = (u32)voice_of.size();
+        sets.push_back({first_file + list.first_file(speaker), std::move(voice_of), Marks(variants)});
     }
     return sets;
 }
 
 // One variant of each voice for the whole battle. It is drawn for a voice that the battle does not need too
-void choose_variants(std::vector<VoiceSet>& sets, const Marks& wanted) {
+void choose_variants(std::vector<VoiceSet>& sets, const Marks& needed) {
     constexpr u32 PART = 0x3FF, PARTS_SHIFT = 10;
-    u32 count = 0;
-    for (const VoiceSet& set : sets) count += (u32)set.voice_of.size();
-    u32 marks = battle_storage::take(count, battle_storage::ABOVE);
-    Marks(marks, count).clear();
-    for (VoiceSet& set : sets) {
-        set.marks = marks;
-        for (u32 first = 0; first < set.voice_of.size();) {
+    for (VoiceSet& set : sets)
+        for (u32 first = 0, variants; first < set.voice_of.size(); first += variants) {
             const u32 voice = set.voice_of[first];
-            const u32 variants = (u32)std::count(set.voice_of.begin() + first, set.voice_of.end(), voice);
+            variants = (u32)std::count(set.voice_of.begin() + first, set.voice_of.end(), voice);
             const u32 chosen = (random_number() & PART) * variants >> PARTS_SHIFT;
-            mem_write8(marks + first + chosen, wanted.has(voice));
-            first += variants;
+            set.wanted.put(first + chosen, needed.has(voice));
         }
-        marks += (u32)set.voice_of.size();
-    }
 }
 
 // The next file of a set. The voices in it are numbered whether they found room or not (voice_of_set::is_loaded)
-void load_next_file(CPU* c, VoiceSet& set, u32 voices, u32& number) {
-    const u32 variants = load(c, set.file++, set.marks + set.done);
+void load_next_file(SoundRoom& room, VoiceSet& set, u32 voices, u32& number) {
+    const u32 variants = room.load(set.file++, set.wanted, set.done);
     const u32 end = std::min(set.done + variants, (u32)set.voice_of.size());
     for (u32 variant = set.done; variant < end; variant++) {
-        if (!mem_read8(set.marks + variant)) continue;
+        if (!set.wanted.has(variant)) continue;
         const u32 voice = voices + set.voice_of[variant] * voice_of_set::SIZE;
         voice_of_set::number.set(voice, (u16)number++);
         voice_of_set::is_loaded.set(voice, 1);
@@ -370,7 +365,7 @@ void load_next_file(CPU* c, VoiceSet& set, u32 voices, u32& number) {
 }
 
 // A file of each set in turn, so that all of them have some voices when the room is used up
-void load_files(CPU* c, std::vector<VoiceSet>& sets) {
+void load_files(SoundRoom& room, std::vector<VoiceSet>& sets) {
     const u32 VOICES = ra(0x80047CCCu);              // for each set all the voices (voice_of_set)
     constexpr u32 BYTES_OF_SET = voice_of_set::COUNT * voice_of_set::SIZE;
     for (u32 at = 0; at < SETS_AT_ONCE * BYTES_OF_SET; at += sizeof(u32)) mem_write32(VOICES + at, 0);
@@ -380,40 +375,51 @@ void load_files(CPU* c, std::vector<VoiceSet>& sets) {
         for (u32 set = 0; set < sets.size(); set++) {
             if (sets[set].is_complete()) continue;
             any = true;
-            load_next_file(c, sets[set], VOICES + set * BYTES_OF_SET, number);
-            if (room_is_used_up()) return;
+            load_next_file(room, sets[set], VOICES + set * BYTES_OF_SET, number);
+            if (room.is_used_up()) return;
         }
     }
 }
 
-void load_voices(CPU* c, const Marks& wanted) {
+void load_voices(SoundRoom& room, const Marks& needed) {
     const u32 FIRST_VOICE = ra(0x8004A674u);         // u16: the number of the first loaded sound that is a voice
-    const ForAWhile while_loading;
     number_sets_again();
     mem_write16(FIRST_VOICE, (u16)loaded_count());
     const Language language = spoken_language();
-    const u32 list = read_file(c, language.list);
-    keep_list(list);
+    const VoiceList list(language.list);
+    list.keep_habits();
     std::vector<VoiceSet> sets = list_sets(list, language.first_file);
-    choose_variants(sets, wanted);
-    load_files(c, sets);
+    choose_variants(sets, needed);
+    load_files(room, sets);
 }
 
 }  // namespace
 
 // SYS 8003DA74 (): a battle's sounds are loaded, and none is being played yet
 void sounds_load(CPU* c) {
-    const ForAWhile while_loading;
-    const Present present = make_lists();
     forget_loaded_sounds();
     forget_what_was_said();
-    mark_what_is_there(present);
+    const Present present = look_what_is_there();
     choose_speakers(present.units);
-    mark_voices(present);
-    load_general(c, present);
-    load_of_vehicles(c);
-    load_of_weapons(c, present.weapons);
-    load_voices(c, present.voices);
+    const Marks voices = voices_needed(present);
+    SoundRoom room;
+    load_general(room, present);
+    load_of_vehicles(room);
+    load_of_weapons(room, present.weapons);
+    load_voices(room, voices);
     sounds_clear(c);
     sounds_prepare(c);
 }
+
+// SYS 8003DC24 (which menus): the sounds of the choice of a level, or with -1 those of the menus before it
+void sounds_load_menus(CPU* c) {
+    constexpr u32 OF_FIRST_MENUS = 803, OF_LEVEL_CHOICE = 1259;   // files
+    forget_loaded_sounds();
+    SoundRoom room;
+    room.load_all((s32)c->r[4] == -1 ? OF_FIRST_MENUS : OF_LEVEL_CHOICE);
+    sounds_clear(c);
+    sounds_prepare(c);
+}
+
+// SYS 8003DB44 (): a battle is left, and its sounds are not needed any more
+void sounds_unload(CPU*) { forget_loaded_sounds(); }

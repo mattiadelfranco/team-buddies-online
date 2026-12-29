@@ -11,7 +11,7 @@
 #pragma once
 #include "game/battle/match/match_turn.h"
 #include "rollback.h"
-#include "game/battle/sounds/sound_steps.h"
+#include "game/audio/battle_voices.h"
 #include <functional>
 #include <vector>
 
@@ -26,7 +26,7 @@ public:
 
     // Around all that: before the battle is put back, and once it stands again where it stood
     void remember_sounds() { heard_ = sounds_heard(); }
-    u32 put_sounds_right(CPU* c);               // -> how many had to change
+    u32 put_sounds_right() { return sounds_put_right(heard_); }   // -> how many had to change
 
 private:
     static const u32 PLACES = ROLLBACK_MOST_STEPS + 1;

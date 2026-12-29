@@ -19,6 +19,7 @@ void all_modules(Snap& s) {
     sio_snap(s);
     bios_snap(s);
     spu_snap(s);
+    battle_voices_snap(s);
     gpu_snap(s);
     cd_snap(s);
     mdec_snap(s);

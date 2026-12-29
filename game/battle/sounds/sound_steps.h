@@ -1,20 +1,17 @@
-// sound_steps.h - the sounds of a battle after some of its steps were played again (battle_replay.h).
-//
-// Steps played again tell the sound chip nothing. Where they went another way than the first time, the list of the sounds is
-// not what the chip plays any more. So: sounds_heard before the battle is put back, sounds_put_right once it stands again
-// where it stood. A sound that is the same goes on as it is, one that should not be there falls silent, one that was missing
-// begins now.
+// sound_steps.h - the list of the sounds of a battle as the step of the sounds leaves it (sound_steps.cpp), for whoever makes
+// them heard (game/audio/battle_voices.h).
 #pragma once
 #include "game/battle/memory/game_records.h"
+#include "game/recompiled/region.h"
 
-struct HeardSounds {
-    struct Sound {
-        bool is_heard;
-        s16 number, pitch;                          // as in played_sound
-        u16 steps_left;
-    };
-    Sound places[played_sound::COUNT];
-};
+namespace sounds {
 
-HeardSounds sounds_heard();
-u32 sounds_put_right(CPU* c, const HeardSounds& before);    // -> how many were not the same
+inline u32 played(u32 place) { return PLAYED_SOUNDS + place * played_sound::SIZE; }              // -> played_sound
+inline u32 loaded(u32 number) { return ra(0x80049E60u) + number * loaded_sound::SIZE; }          // -> loaded_sound
+
+inline bool is_over(u32 sound) { return played_sound::pitch(sound) == played_sound::OVER; }
+
+// How many steps a sound that starts now lasts; a step that has begun counts. NEVER_ENDS: it repeats
+u16 steps_of(u32 sound);
+
+}

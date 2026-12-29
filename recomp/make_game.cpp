@@ -123,7 +123,7 @@ static int run(const Args& a, const fs::path& dir, const fs::path& log) {
 
 static const std::string GAME = "TeamBuddiesEU"; // the program's name, of either game: its library is GAME.code
 static const unsigned CODE_ROOM = 300;           // MB that making a game's code takes on the disk, most of them only meanwhile
-static const unsigned DATA_ROOM = 250;           // and its data files, which stay
+static const unsigned DATA_ROOM = 400;           // and its data files, which stay
 
 static void need_room(const fs::path& folder, unsigned megabytes) {
     std::error_code e;
