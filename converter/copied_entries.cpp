@@ -24,11 +24,11 @@ constexpr Files OF_MENUS[] = {{LOBBY, LOBBY}, {10, 10}, {12, 12}, {613, 663}, {6
 constexpr Files OF_THINGS[] = {{3, 3}, {1005, 1253}};
 constexpr Files OF_SCREEN[] = {{0, 2}};                // what every battle has on its screen, a file for each language
 
-// The letters, and the colours that a crate pad's squares take from their team. The port draws the pads without them, but a level's own
-// picture for one has its name from the colours it takes the place of (game/renderer/texpack.h)
+// The colours that a crate pad's squares take from their team. The port draws the pads without them, but a level's own picture for one has
+// its name from the colours it takes the place of (game/renderer/texpack.h)
 bool is_kept_of_screen(const std::string& name) {
-    const auto ends_with = [&](const std::string& ending) { return name.size() >= ending.size() && name.compare(name.size() - ending.size(), ending.size(), ending) == 0; };
-    return ends_with(".FNT") || ends_with("PADCLUTS.TIM");
+    const std::string kept = "PADCLUTS.TIM";
+    return name.size() >= kept.size() && name.compare(name.size() - kept.size(), kept.size(), kept) == 0;
 }
 
 // What the battles have of one

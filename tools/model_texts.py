@@ -99,7 +99,7 @@ class Texts:
 
     # ---------------------------------------------------------------- a file
     def look(self, group, part, data):
-        """The line for a part of a file"""
+        """The line for a part of a file; None: the battles do without it"""
         ending = part.rsplit(".", 1)[-1]
         if ending != ending.upper():
             self.odd["an ending in small letters, in %s" % group] += 1
@@ -107,6 +107,8 @@ class Texts:
             return "%s %s" % ("icon" if ending.upper() == "ICO" else "picture", self.picture(part, data))
         if ending.upper() == "LOD":
             return "model " + self.model(group, data)
+        if ending.upper() == "FNT":
+            return None                          # letters: the port has its own
         if ending.upper() == "PAD":
             return "moves " + part.lstrip("\\").rsplit(".", 1)[0]
         self.odd["left as it is in %s: %s, %d bytes" % (group, part, len(data))] += 1
@@ -116,7 +118,7 @@ class Texts:
         lines = [self.look(group, part, data[at:at + size]) for part, at, size in parts_of(data)]
         if not lines:
             self.odd["file %d has no parts, but %d bytes" % (number, len(data))] += 1
-        self.files.append((number, lines))
+        self.files.append((number, [line for line in lines if line]))
 
 
 def packed(pose):
