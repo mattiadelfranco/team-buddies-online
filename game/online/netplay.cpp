@@ -320,7 +320,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     main program left
 // 140: a battle's sounds no longer call the console's sound libraries: what is left under the stack differs; the numbers of the
 //     sounds, the boss's weapon, new and bursting units and the things of a map come from files made from the disc (game data 5)
-const u16 PROTO = 140; // 4: the frames of a load take no input (netplay_sync);
+// 141: the share of life of a thing without one is what the console answers, where the game stopped (bodies_life.cpp); the models
+//     and the cameras call their matrices directly: the dead part of the stack is not what it was
+const u16 PROTO = 141; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
