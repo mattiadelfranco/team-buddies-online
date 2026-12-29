@@ -2,7 +2,7 @@
 import math
 
 from shapes.animal_parts import Barrel, Body, Box, FOOT, Upright, across, oval, part, smooth, tube
-from shapes.palette import (BOOT, COAT, DARK, GENERAL, GLOVE, GOLD, HELMET, HOOD, HOOLEY, HOOLEY_FOOT, MECH, MECH_GLASS, MECH_LOW, PALE, SHEET_WHITE, STEEL, WHITE)
+from shapes.palette import (BOOT, BUCKLE, COAT, DARK, GENERAL, GLOVE, HELMET, HOOD, HOOLEY, HOOLEY_FOOT, MECH, MECH_GLASS, MECH_LOW, PALE, SHEET_WHITE, STEEL, WHITE)
 from shapes.solid import MIDDLE, block, both, slab, turned_on
 
 AHEAD = ((0, 0, 1), (0, 1, 0), (1, 0, 0))      # a mesh whose first axis is ahead
@@ -71,8 +71,8 @@ def baddie():
     plate = [(-46, 192), (46, 192), (46, 244), (-46, 244)]
     pieces = [body.body(), body.band(HOOD, 338, 480, axis="y"), body.band(DARK, 326, 340, 2, axis="y"), body.band(DARK, 206, 252, axis="y"),
               body.painted(DARK, mask, layer=3), body.painted(DARK, [(-24, 112), (24, 112), (24, 340), (-24, 340)]),
-              body.painted(GOLD, eye, across(eye), layer=4), body.painted(WHITE, spark, across(spark), layer=5),
-              body.painted(DARK, plate, layer=2), body.painted(GOLD, [(x * 0.78, 218 + (y - 218) * 0.62) for x, y in plate], layer=3)]
+              body.painted(BUCKLE, eye, across(eye), layer=4), body.painted(WHITE, spark, across(spark), layer=5),
+              body.painted(DARK, plate, layer=2), body.painted(BUCKLE, [(x * 0.78, 218 + (y - 218) * 0.62) for x, y in plate], layer=3)]
     heel, toe = [(-48, 33), (70, 43), (86, -22), (-27, -51)], [(0, -27), (145, -27), (145, 76), (0, 60)]
     return {"body": part(0xA2BA069D, (0, 83, 1), pieces, turn=UP),
             "left heel": boot(0xCA4F1728, heel, 54, 9), "left boot": boot(0x4D166337, toe, 71, 12),
@@ -118,13 +118,13 @@ def general():
     grin = [(-112, 229), (-104, 240), (-94, 280), (-80, 256), (-56, 234), (0, 250), (56, 234), (80, 256), (94, 280), (104, 240), (112, 229)]
     eye, pupil = oval(38, 268, 17, 17), oval(35, 266, 6, 7, 12)
     plate = [(-50, 82), (50, 82), (50, 134), (-50, 134)]
-    pieces = [body.body(), body.band(HELMET, 222, 410, axis="y"), body.band(DARK, 104, 226, axis="y"), body.band(GOLD, 162, 216, 2, axis="y"),
+    pieces = [body.body(), body.band(HELMET, 222, 410, axis="y"), body.band(DARK, 104, 226, axis="y"), body.band(BUCKLE, 162, 216, 2, axis="y"),
               *body.edged(COAT, chest, 6, 3), body.painted(COAT, visor, layer=2), body.painted(DARK, glass, layer=3), body.painted(WHITE, grin, layer=4),
               body.painted(WHITE, eye, across(eye), layer=5), body.painted(DARK, pupil, across(pupil), layer=6),
-              body.painted(DARK, plate, layer=3), body.painted(GOLD, [(x * 0.78, 108 + (y - 108) * 0.62) for x, y in plate], layer=4),
+              body.painted(DARK, plate, layer=3), body.painted(BUCKLE, [(x * 0.78, 108 + (y - 108) * 0.62) for x, y in plate], layer=4),
               *(body.lines(PALE, [(x, 26), (x, 98)], [(-x, 26), (-x, 98)], width=11, layer=1, on=body.on_rear) for x in (78, 104)),
-              turned_on(GOLD, "y", (0, 0, 0), [(386, 44), (410, 32), (440, 20), (462, 18)], 6, 20),
-              slab(GOLD, "z", [(-20, 452), (20, 452), (60, 482), (0, 604), (-60, 482)], -15, 15, 9)]
+              turned_on(BUCKLE, "y", (0, 0, 0), [(386, 44), (410, 32), (440, 20), (462, 18)], 6, 20),
+              slab(BUCKLE, "z", [(-20, 452), (20, 452), (60, 482), (0, 604), (-60, 482)], -15, 15, 9)]
     heel, toe = [(-22, -49), (80, -27), (108, 20), (58, 46), (-36, 55)], [(0, -28), (153, -28), (122, 76), (50, 104), (0, 50)]
     return {"body": part(0xAE40C1EA, (0, 83, 1), [p.moved(0, 83, 1) for p in pieces], turn=UP),
             "left heel": boot(0x164A6411, heel, 68, 18), "left boot": boot(0xB58C8530, toe, 76, 26),
