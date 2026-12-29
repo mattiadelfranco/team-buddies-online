@@ -10,6 +10,7 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/physics.h"
 #include "game/battle/crates/crates.h"
+#include "game/battle/vehicles/vehicles.h"
 #include "unit_sight.h"
 #include "units.h"
 #include <algorithm>
@@ -41,8 +42,7 @@ u32 body_radius(u32 one) { return physics::radius_of(one + thing::BODY); }
 
 // ---------------------------------------------------------------- what may be a target
 bool unit_is_target(CPU* c, u32 one, const TargetSearch& search) {
-    constexpr u32 NO_EXCEPTIONS = 0;
-    if (call_own(c, one, own_routine::HIDDEN_FROM, search.seeker, NO_EXCEPTIONS)) return false;
+    if (type_of_unit(one).hidden_from(one, search.seeker, false)) return false;
     if (unit::state_flags(one) & unit::DYING) return false;
     if (unit_type::number(unit::type(one)) == NEVER_A_TARGET) return false;
     const u32 team = unit::team(one);
@@ -53,7 +53,7 @@ bool unit_is_target(CPU* c, u32 one, const TargetSearch& search) {
 
 // A hidden vehicle is one only for those who know who is in it
 bool vehicle_is_target(CPU* c, u32 one, u32 seeker) {
-    if (!call_own(c, one, own_routine::HIDDEN_FROM, seeker)) return true;
+    if (!vehicles_ours::hidden_from(one, seeker, false)) return true;
     const u32 driver = vehicle::driver(one);
     return driver && unit::team(driver) == unit::team(seeker);
 }

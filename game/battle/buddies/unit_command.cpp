@@ -41,7 +41,7 @@ u16 put_down_carried(CPU* c, u32 buddy) {
     clear_vector(unit::carries(buddy) + unit::ANGLES);
     const u32 carried = unit::carries(buddy);
     physics::turn_to(carried + thing::BODY, shots::vector_at(carried + unit::ANGLES));
-    return (u16)call_own(c, buddy, own_routine::PUT_DOWN);
+    return (u16)type_of_unit(buddy).put_down(c, buddy);
 }
 
 // ---------------------------------------------------------------- with its hands free
@@ -61,7 +61,7 @@ bool lacks_ammunition(u32 buddy) {
 
 // It looks for a crate to pick up, unless its aim has just come back from a target: then the press is for a shot
 u16 press_with_free_hands(CPU* c, u32 buddy) {
-    if (!unit::grabbed(buddy) && !(unit::state(buddy) & unit::LOOKS_AHEAD) && call_own(c, buddy, own_routine::LIFT)) {
+    if (!unit::grabbed(buddy) && !(unit::state(buddy) & unit::LOOKS_AHEAD) && type_of_unit(buddy).lift(c, buddy)) {
         use_up_press(buddy);
         return unit::carries(buddy) ? activity::LIFT : activity::BLOW_2;   // a placed unit strikes instead
     }
@@ -76,7 +76,7 @@ u16 press_with_free_hands(CPU* c, u32 buddy) {
 // In the air a Buddy throws what it carries, on the ground it puts it down
 u16 press_with_full_hands(CPU* c, u32 buddy) {
     use_up_press(buddy);
-    if (unit::body_flags(buddy) & unit::IN_AIR && call_own(c, buddy, own_routine::SORT) == SORT_BUDDY) {
+    if (unit::body_flags(buddy) & unit::IN_AIR && is_teams_buddy(c, buddy)) {
         throw_carried(c, buddy);
         return 0;
     }
@@ -126,7 +126,7 @@ void unit_press_fire(CPU* c, u32 buddy, u32 moves) {
 // by: unit::BY_PLAYER, unit::BY_COMPUTER or 0, who steers it from now on
 void unit_set_control(CPU* c, u32 buddy, u32 by) {
     if (unit::control(buddy) && !by) {
-        call_own(c, buddy, own_routine::LEAVE_CONTROL);
+        type_of_thing(buddy).leave_battle(c, buddy);
         return;
     }
     unit::control.set(buddy, by);

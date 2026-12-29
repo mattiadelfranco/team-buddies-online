@@ -82,7 +82,7 @@ void step_body(CPU* c, u32 one) {
     }
     if (thing::speed(one, 0) || thing::speed(one, 1) || thing::speed(one, 2)) set_flag(thing::body_flags, one, unit::MOVED);
 
-    if (kind_of_thing(c, one) != KIND_WEAPON && call_own(c, one, STANDS_ALONE))
+    if (kind_of_thing(c, one) != KIND_WEAPON && type_of_thing(one).stands_alone(c, one))
         maths::write_matrix(thing::turned.at(one, 0), turning_of(one));
     physics::change_sector(c, one);
     physics::body_follows(one);
@@ -111,7 +111,6 @@ constexpr u32 SUPERBUDDY = 5, OTHER_SUPERBUDDY = 39, CYBORG = 31, OTHER_CYBORG =
 
 // Flat on the ground, and planted there, until it springs up again. What it carries or holds up it loses
 void flatten(CPU* c, u32 buddy, s32 ground) {
-    const u32 ROUTINE_CARRIES = ra(0x800546F8u);     // (a unit): 1 if it carries a crate
     constexpr s16 NEARLY_FLAT = -3840;               // of unit::lean
     constexpr u32 SOUND = 3;
     constexpr s32 HOW_LOUD = 3000;
@@ -125,7 +124,7 @@ void flatten(CPU* c, u32 buddy, s32 ground) {
         sounds::play(SOUND, buddy + unit::POSITION, HOW_LOUD);
     }
     unit::lean_speed.set(buddy, unit::LEAN_UP, 0);
-    if (call_game(c, ROUTINE_CARRIES, buddy)) call_own(c, buddy, PUT_DOWN);
+    if (unit_carries(buddy)) type_of_unit(buddy).put_down(c, buddy);
     if (unit::grabbed(buddy)) grab(c, buddy, 0);
     if (unit::held_by(buddy)) grab(c, unit::held_by(buddy), 0);
 }

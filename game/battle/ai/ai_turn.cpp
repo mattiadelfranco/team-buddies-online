@@ -2,6 +2,7 @@
 // 226, 245 and 246), takes over what a friend has in mind (sort 7), and does what only some of them can (sort 237): a medic
 // that pumps up its enemy, a ninja's blow, the ship of a mission.
 #include "ai.h"
+#include "game/battle/buddies/species_types.h"
 
 namespace ai {
 namespace {
@@ -188,7 +189,7 @@ bool UseSkill::begin_to_act(const Job& job) const {
 // Asked about no one in particular: whether nobody sees it
 bool is_hidden(const Job& job) {
     const u32 ANYONE = 0;
-    return method(job.c, job.buddy, unit::routines.offset, thing::HIDDEN_FROM, ANYONE) != 0;
+    return type_of_unit(job.buddy).hidden_from(job.buddy, ANYONE, false);
 }
 
 // One that hides in the scenery of a mission goes over to the piece of it farthest away; the last one breaks. The game

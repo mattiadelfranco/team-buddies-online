@@ -167,7 +167,7 @@ void clear_line_of_sight(CPU* c, u32 buddy) {
     const u32 what = 1u << KIND_SCENERY | physics::AS_HIGH_AS_IT_IS;
     if (const u32 between = physics::first_thing_on_way(what, shots::vector_at(buddy + unit::POSITION),
                                                         shots::vector_at(its_camera + camera::POSITION), buddy, std::nullopt))
-        call_own(c, between, own_routine::END, FREE_ITS_PLACE);
+        type_of_thing(between).end(c, between, true);
 }
 
 // On this map the second team shows nothing. It is a mission where that team is a vehicle; the game asks for the map alone

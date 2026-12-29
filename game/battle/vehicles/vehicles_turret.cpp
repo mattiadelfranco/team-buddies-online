@@ -57,9 +57,9 @@ struct Nearest {
     }
 };
 
-bool is_hidden(CPU* c, u32 one) {
+bool is_hidden(u32 one) {
     const u32 its_vehicle = unit::vehicle(one);
-    return its_vehicle ? hidden_from(its_vehicle, 0, false) : call_own(c, one, HIDDEN_FROM, 0, 0) != 0;
+    return its_vehicle ? hidden_from(its_vehicle, 0, false) : type_of_unit(one).hidden_from(one, 0, false);
 }
 bool is_gone(u32 one) { return unit::state_flags(one) & unit::GONE; }
 
@@ -284,7 +284,7 @@ u32 nearest_enemy(CPU* c, u32 the_turret, u32 its_team) {
     if (const u32 first = first_of(buddy_places())) {
         u32 one = first;
         do {
-            if (!on_its_side(its_team, one) && !is_hidden(c, one) && !is_spared(one) && !is_gone(one)) nearest.offer(one);
+            if (!on_its_side(its_team, one) && !is_hidden(one) && !is_spared(one) && !is_gone(one)) nearest.offer(one);
             one = next_of(buddy_places(), one);
         } while (one != first);
     }
@@ -292,7 +292,7 @@ u32 nearest_enemy(CPU* c, u32 the_turret, u32 its_team) {
         u32 one = first;
         do {
             const bool is_enemy = !its_team || teams::unit_is_enemy(its_team, one);
-            if (is_enemy && !is_hidden(c, one) && !is_gone(one)) nearest.offer(one);
+            if (is_enemy && !is_hidden(one) && !is_gone(one)) nearest.offer(one);
             one = next_of(placed_unit_places(), one);
         } while (one != first);
     }

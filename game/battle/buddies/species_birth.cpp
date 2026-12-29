@@ -1,109 +1,57 @@
 // species_birth.cpp - the rewrite, family OURS_SPECIES: how units of each species are made and unmade, and those of their
 // answers that never change.
+#include "game/battle/ai/minds.h"
 #include "game/battle/memory/lists.h"
-#include "game/battle/models/figures.h"
+#include "game/battle/memory/unit_places.h"
+#include "game/battle/physics/physics.h"
 #include "species.h"
 
 namespace species {
 namespace {
 
-// ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_BEGIN_BUDDY = ra(0x8005EFA8u);      // (a record, is it in the battle): unit_begin
-const u32 ROUTINE_BEGIN_BODY = ra(0x8007CBACu);       // (a body)
-const u32 ROUTINE_MAKE_MIND = ra(0x800CCA4Cu);        // (a mind): without orders
-const u32 ROUTINE_END_BUDDY = ra(0x8005F368u);        // (a unit, 0): the rest of a Buddy's end
-const u32 ROUTINE_END_UNIT = ra(0x80054834u);         // (a unit, 0): the rest of any unit's end
-const u32 ROUTINE_FREE_BUDDY = ra(0x800E3770u);       // (a unit): its place in memory is free again, a Buddy's,
-const u32 ROUTINE_FREE_QUADRUPED = ra(0x800E3798u);   // that of an animal on four legs,
-const u32 ROUTINE_FREE_BIPED = ra(0x800E382Cu);       // or of one on two
+void become(u32 one, const Unit& species) { unit::routines.set(one, species.mark); }
 
-const u32 ROUTINES_OF_A_THING = ra(0x800535F0u);      // tables of routines (own_routine): of a thing of no kind yet,
-const u32 ROUTINES_OF_A_UNIT = ra(0x80051C94u);       // of a unit of no species yet,
-const u32 COMMANDO = ra(0x80051F5Cu);                 // of the Buddies that do all as a plain one does,
-const u32 CYBORG = ra(0x80052084u), NINJA = ra(0x800521ACu), MEDIC = ra(0x800522D4u);
-const u32 SNEAK = ra(0x800523FCu), SUPERBUDDY = ra(0x80052524u), GHOST = ra(0x8005264Cu);
-const u32 QUADRUPED = ra(0x800527F4u);                // of any animal on four legs, before it is one of these two:
-const u32 KICKER = ra(0x80052914u), PACK_ANIMAL = ra(0x80052A34u);
-const u32 BIPED = ra(0x80052F0Cu);                    // of any on two legs, and of the kinds of those
-const u32 PUNCHER = ra(0x80052C94u), CAREFUL_PUNCHER = ra(0x80052B5Cu), HOUSE_ANIMAL = ra(0x80052DCCu), FIGHTER = ra(0x80053044u);
-
-void become(u32 one, u32 table) { unit::routines.set(one, table); }
-
-void steered_by_computer(CPU* c, u32 one) { call_game(c, ROUTINE_SET_CONTROL, one, unit::BY_COMPUTER); }
+void steered_by_computer(CPU* c, u32 one) { unit_set_control(c, one, unit::BY_COMPUTER); }
 
 // ---------------------------------------------------------------- Buddies
-u32 begin_buddy(CPU* c, u32 buddy, bool in_battle, u32 table) {
-    plain_buddy_begin(c, buddy, in_battle);
-    become(buddy, table);
+u32 begin_buddy(CPU* c, u32 buddy, bool in_battle, const Unit& species) {
+    unit_begin(c, buddy, in_battle);
+    become(buddy, species);
     return buddy;
 }
 
-void end_picture(u32 one) {
-    const u32 its_figure = unit::skeleton(one);
-    if (!its_figure) return;
-    figure::model.set(its_figure, 0);
-    if (const u32 its_bones = figure::bones(its_figure)) figures::give_back_bones(its_bones);
-    figure::bones.set(its_figure, 0);
-    figures::give_back_figure(its_figure);
-    unit::skeleton.set(one, 0);
-}
-
-// As it ends a unit goes back through the tables it had while it was made, for what its last routines ask of it.
-// free_memory, here and in the ends of animals: its place in memory can be another's
-void end_buddy(CPU* c, u32 buddy, bool free_memory, u32 table) {
-    become(buddy, table);
-    end_picture(buddy);
-    lists::take_out_of_battle(c, buddy);
-    call_game(c, ROUTINE_END_BUDDY, buddy);
-    if (free_memory) call_game(c, ROUTINE_FREE_BUDDY, buddy);
-}
-
 // ---------------------------------------------------------------- animals
-u32 make_bare(CPU* c, u32 one, u32 table) {
+u32 make_bare(u32 one, const Unit& species) {
     lists::make_bare(one);
-    become(one, ROUTINES_OF_A_THING);
-    call_game(c, ROUTINE_BEGIN_BODY, one + unit::BODY);
-    become(one, ROUTINES_OF_A_UNIT);
-    call_game(c, ROUTINE_MAKE_MIND, one + unit::MIND);
-    become(one, table);
+    physics::make_new(one + unit::BODY);
+    ai::mind_make(one + unit::MIND);
+    become(one, species);
     return one;
 }
 
 // It stands and is awake at once: animals do not arrive as Buddies do
-void begin_animal(CPU* c, u32 one, bool in_battle, u32 table) {
+void begin_animal(CPU* c, u32 one, bool in_battle, const Unit& species) {
     begin_any_unit(c, one, in_battle);
-    become(one, table);
+    become(one, species);
     set_flag(unit::body_flags, one, unit::ON_FOOT);
     clear_flag(unit::state_flags, one, unit::HELPLESS | unit::JUST_BORN | unit::GONE | unit::STUNNED);
     set_flag(unit::state_flags, one, unit::AIM_ARRIVED | unit::AIM_POSSIBLE);
 }
 
 // The rest of the end of any animal, whatever it was
-void end_animal(CPU* c, u32 one, u32 table) {
-    become(one, table);
+void end_animal(CPU* c, u32 one, const Unit& species) {
+    become(one, species);
     lists::take_out_of_battle(c, one);
-    call_game(c, ROUTINE_END_UNIT, one);
-}
-
-void end_quadruped_with_picture(CPU* c, u32 one, bool free_memory) {
-    end_picture(one);
-    end_animal(c, one, QUADRUPED);
-    if (free_memory) call_game(c, ROUTINE_FREE_QUADRUPED, one);
-}
-
-void end_biped_with_picture(CPU* c, u32 one, bool free_memory) {
-    end_picture(one);
-    end_animal(c, one, BIPED);
-    if (free_memory) call_game(c, ROUTINE_FREE_BIPED, one);
+    unit_end_as_walker(c, one);
 }
 
 }  // namespace
 
-u32 quadruped_make_bare(CPU* c, u32 one) { return make_bare(c, one, QUADRUPED); }
-u32 biped_make_bare(CPU* c, u32 one) { return make_bare(c, one, BIPED); }
+u32 quadruped_make_bare(u32 one) { return make_bare(one, QUADRUPED); }
+u32 biped_make_bare(u32 one) { return make_bare(one, BIPED); }
 
-// ---------------------------------------------------------------- Buddies: the beginning, and the ghost's own end
-u32 plain_buddy_begin(CPU* c, u32 buddy, bool in_battle) { return call_game(c, ROUTINE_BEGIN_BUDDY, buddy, in_battle); }
+// ---------------------------------------------------------------- Buddies: the beginning and the end
+u32 plain_buddy_begin(CPU* c, u32 buddy, bool in_battle) { return unit_begin(c, buddy, in_battle); }
 u32 commando_begin(CPU* c, u32 buddy, bool in_battle) { return begin_buddy(c, buddy, in_battle, COMMANDO); }
 u32 cyborg_begin(CPU* c, u32 buddy, bool in_battle) { return begin_buddy(c, buddy, in_battle, CYBORG); }
 u32 ninja_begin(CPU* c, u32 buddy, bool in_battle) { return begin_buddy(c, buddy, in_battle, NINJA); }
@@ -126,11 +74,19 @@ u32 ghost_begin(CPU* c, u32 ghost, bool in_battle) {
     return ghost;
 }
 
+// As it ends a unit goes back through the types it had while it was made, for what the last parts of its end ask of it.
+// free_memory, here and in the ends of animals: its place in memory can be another's
+void end_buddy(CPU* c, u32 buddy, bool free_memory, const Unit& species) {
+    become(buddy, species);
+    unit_end_picture(buddy);
+    lists::take_out_of_battle(c, buddy);
+    unit_end(c, buddy, free_memory);
+}
+
 // Its picture is left to the rest of a Buddy's end
 void ghost_end(CPU* c, u32 ghost, bool free_memory) {
     become(ghost, GHOST);
-    call_game(c, ROUTINE_END_BUDDY, ghost);
-    if (free_memory) call_game(c, ROUTINE_FREE_BUDDY, ghost);
+    unit_end(c, ghost, free_memory);
 }
 
 // ---------------------------------------------------------------- animals on four legs
@@ -164,7 +120,12 @@ u32 pack_animal_begin(CPU* c, u32 one, bool in_battle) {
 // The end of one that has no picture
 void quadruped_end(CPU* c, u32 one, bool free_memory) {
     end_animal(c, one, QUADRUPED);
-    if (free_memory) call_game(c, ROUTINE_FREE_QUADRUPED, one);
+    if (free_memory) unit_places::animal_is_gone(one);
+}
+
+void four_end(CPU* c, u32 one, bool free_memory) {
+    unit_end_picture(one);
+    quadruped_end(c, one, free_memory);
 }
 
 // ---------------------------------------------------------------- and on two
@@ -216,10 +177,16 @@ u32 fighter_begin(CPU* c, u32 one, bool in_battle) {
     return one;
 }
 
+void two_end(CPU* c, u32 one, bool free_memory) {
+    unit_end_picture(one);
+    end_animal(c, one, BIPED);
+    if (free_memory) unit_places::placed_is_gone(one);
+}
+
 void careful_puncher_end(CPU* c, u32 one, bool free_memory) {
     constexpr u16 UNKNOWN_20 = 20;
     unit::half_706.set(one, UNKNOWN_20);
-    end_biped_with_picture(c, one, free_memory);
+    two_end(c, one, free_memory);
 }
 
 // ---------------------------------------------------------------- still called by their addresses
@@ -248,16 +215,16 @@ void sneak_end(CPU* c) { end_buddy(c, c->r[4], lists::frees_memory(c->r[5]), SNE
 void superbuddy_end(CPU* c) { end_buddy(c, c->r[4], lists::frees_memory(c->r[5]), SUPERBUDDY); }    // ENG 800663C4
 void ghost_end(CPU* c) { ghost_end(c, c->r[4], lists::frees_memory(c->r[5])); }                 // ENG 80066F3C
 void quadruped_end(CPU* c) { quadruped_end(c, c->r[4], lists::frees_memory(c->r[5])); }         // ENG 80067708
-void kicker_end(CPU* c) { end_quadruped_with_picture(c, c->r[4], lists::frees_memory(c->r[5])); }        // ENG 80068924
-void pack_animal_end(CPU* c) { end_quadruped_with_picture(c, c->r[4], lists::frees_memory(c->r[5])); }   // ENG 80069420
+void kicker_end(CPU* c) { four_end(c, c->r[4], lists::frees_memory(c->r[5])); }        // ENG 80068924
+void pack_animal_end(CPU* c) { four_end(c, c->r[4], lists::frees_memory(c->r[5])); }   // ENG 80069420
 void careful_puncher_end(CPU* c) { careful_puncher_end(c, c->r[4], lists::frees_memory(c->r[5])); }      // ENG 80069960
-void puncher_end(CPU* c) { end_biped_with_picture(c, c->r[4], lists::frees_memory(c->r[5])); }           // ENG 80069B8C
-void house_animal_end(CPU* c) { end_biped_with_picture(c, c->r[4], lists::frees_memory(c->r[5])); }      // ENG 80069DC0
-void biped_end(CPU* c) { end_biped_with_picture(c, c->r[4], lists::frees_memory(c->r[5])); }             // ENG 8006AA74
-void fighter_end(CPU* c) { end_biped_with_picture(c, c->r[4], lists::frees_memory(c->r[5])); }           // ENG 8006C068
+void puncher_end(CPU* c) { two_end(c, c->r[4], lists::frees_memory(c->r[5])); }           // ENG 80069B8C
+void house_animal_end(CPU* c) { two_end(c, c->r[4], lists::frees_memory(c->r[5])); }      // ENG 80069DC0
+void biped_end(CPU* c) { two_end(c, c->r[4], lists::frees_memory(c->r[5])); }             // ENG 8006AA74
+void fighter_end(CPU* c) { two_end(c, c->r[4], lists::frees_memory(c->r[5])); }           // ENG 8006C068
 
-u32 quadruped_make_bare(CPU* c) { return quadruped_make_bare(c, c->r[4]); }    // ENG 800673E8
-u32 biped_make_bare(CPU* c) { return biped_make_bare(c, c->r[4]); }            // ENG 8006A6FC
+u32 quadruped_make_bare(CPU* c) { return quadruped_make_bare(c->r[4]); }    // ENG 800673E8
+u32 biped_make_bare(CPU* c) { return biped_make_bare(c->r[4]); }            // ENG 8006A6FC
 
 // An animal leaves the ground's square, and no one points at it any more
 void animal_leaves(CPU* c) { lists::take_out_of_battle(c, c->r[4]); }        // ENG 80067774, 8006AB1C

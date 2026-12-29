@@ -73,11 +73,11 @@ void count_death(CPU* c, u32 dead, u32 killer) {
         counted.set(counts, LOST, (u16)(counted(counts, LOST) + 1));
     }
     if (!killer) return;
-    if (call_own(c, dead, own_routine::SORT) == SORT_BUDDY) {
+    if (is_teams_buddy(c, dead)) {
         const u32 by = team::number(killer);
         if (by < TEAMS && victim < TEAMS) kills.set(counts_of(by), victim, (u16)(kills(counts_of(by), victim) + 1));
     } else {
-        const bool ghost = call_own(c, dead, own_routine::SORT) == thing::GHOST;
+        const bool ghost = type_of_thing(dead).sort(c, dead) == thing::GHOST;
         count_up(killer, ghost ? GHOSTS_KILLED : OTHERS_KILLED, 1);
     }
 }

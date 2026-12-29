@@ -85,7 +85,7 @@ void take_along_sound_and_camera(u32 buddy) {
 
 void die_a_step(CPU* c, u32 buddy) {
     if (!(unit::state_flags(buddy) & unit::DYING) || unit::effect_flags(buddy) & unit::TELEPORTS) return;
-    call_own(c, buddy, own_routine::DYING_STEP);
+    type_of_unit(buddy).dying_step(c, buddy);
     unit::colour.set(buddy, (u16)team::colour(unit::team(buddy)));
     if (unit::state_flags(buddy) & unit::REMOVED) bodies::drop_bell(c, buddy);
 }
@@ -94,7 +94,7 @@ void die_a_step(CPU* c, u32 buddy) {
 void teleport_a_step(CPU* c, u32 buddy) {
     unit::body_flags.set(buddy, unit::body_flags(buddy) & ~(unit::MOVED | unit::TURNED | unit::ON_THING));
     bodies::step_unit_or_vehicle(c, buddy);
-    if (unit_carries(buddy)) call_own(c, buddy, own_routine::HOLD_LOAD);
+    if (unit_carries(buddy)) type_of_unit(buddy).hold_load(c, buddy);
 }
 
 bool stands_too_steep(u32 buddy) {
@@ -119,7 +119,7 @@ void slide_or_stand(u32 buddy) {
 void suffer_a_step(CPU* c, u32 buddy) {
     if (const u16 steps = unit::hurt_shown(buddy)) {
         unit::hurt_shown.set(buddy, steps - 1);
-        call_own(c, buddy, own_routine::HURT_STEP);
+        type_of_unit(buddy).hurt_step(c, buddy);
     }
     bodies::step_flash(buddy);
     if (!(unit::body_flags(buddy) & unit::IN_ICE)) return;
@@ -178,7 +178,7 @@ u16 jump(CPU* c, u32 buddy, const Buttons& buttons) {
     if (unit::body_flags(buddy) & OUT_OF_CONTROL || unit::state_flags(buddy) & unit::STUNNED) return 0;
     if (powerup_slot(buddy, toy::HEAVY_BOOTS) == toy::HEAVY_BOOTS) return 0;   // the port keeps more than one (powerup_set.cpp)
     if (unit::body_flags(buddy) & unit::IN_AIR && unit_type::number(unit::type(buddy)) != JUMPS_IN_AIR) return 0;
-    return (u16)call_own(c, buddy, own_routine::HOP);
+    return (u16)type_of_unit(buddy).hop(c, buddy);
 }
 
 // The routine adds to moves in memory
@@ -214,7 +214,7 @@ u16 shoot(CPU* c, u32 buddy) {
 
 u16 strike(CPU* c, u32 buddy) {
     if (unit::busy(buddy, unit::UPPER) & activity::ATTACKS_ABOVE || unit::busy(buddy, unit::LEGS) & activity::KICK) return 0;
-    return on_foot(buddy) ? (u16)call_own(c, buddy, own_routine::BLOW) : 0;
+    return on_foot(buddy) ? (u16)type_of_unit(buddy).strike(c, buddy) : 0;
 }
 
 // As long as the button is held: a shot, or a blow with a target in reach or without a weapon that could be used
@@ -242,7 +242,7 @@ void let_go_of_fire(u32 buddy) {
 }
 
 u16 act_with_free_hands(CPU* c, u32 buddy) {
-    if (call_own(c, buddy, own_routine::OPEN_CRATE)) {
+    if (type_of_unit(buddy).open_crate(c, buddy)) {
         add_state(buddy, unit::PRESS_USED);
         return 0;
     }
@@ -263,7 +263,7 @@ u16 act(CPU* c, u32 buddy, const Buttons& buttons) {
         return 0;
     }
     const bool carries = unit_carries(buddy);
-    if (unit::grabbed(buddy)) return (u16)call_own(c, buddy, own_routine::BLOW);
+    if (unit::grabbed(buddy)) return (u16)type_of_unit(buddy).strike(c, buddy);
     if (!carries) return act_with_free_hands(c, buddy);
     const u32 carried = unit::carries(buddy);
     if (crate::flags(carried) & crate::BALL) crate::flags.set(carried, crate::flags(carried) | crate::LIT);
@@ -281,7 +281,7 @@ bool is_steered(u32 buddy) { return unit::walk_x(buddy) || unit::walk_z(buddy); 
 // It goes on looking where it looks: which of its four ways of walking that is
 u16 walk_aside(CPU* c, u32 buddy) {
     constexpr u32 ASIDE = 412, ASIDE_ENDS = 1637;    // 36 and 144 degrees away from where it looks
-    call_own(c, buddy, own_routine::SIDESTEP);
+    type_of_unit(buddy).sidestep(buddy);
     const u32 to_left = ((u32)unit::facing(buddy) - unit::walk_angle(buddy)) & ANGLE_MASK;
     if (to_left >= ASIDE && to_left < ASIDE_ENDS) return activity::TO_LEFT;
     if (to_left >= HALF_TURN + ASIDE && to_left < HALF_TURN + ASIDE_ENDS) return activity::TO_RIGHT;
@@ -295,7 +295,7 @@ u16 walk_aside(CPU* c, u32 buddy) {
 u16 walk_ahead(CPU* c, u32 buddy) {
     u16 move = 0;
     if (!(unit::effect_flags(buddy) & unit::KEEP_PUSH)) move = unit_carries(buddy) ? activity::RUN_LADEN : activity::RUN;
-    call_own(c, buddy, own_routine::STEER);
+    type_of_unit(buddy).steer(buddy);
     return move;
 }
 
@@ -305,7 +305,7 @@ u16 walk(CPU* c, u32 buddy, const Buttons& buttons, u16 moves) {
     const bool keeps_facing = buttons.held & unit::KEEP_FACING;
     if (keeps_facing && !(unit::state(buddy) & unit::FACES_FREELY)) unit_face_target(buddy);
     if (is_steered(buddy)) return keeps_facing ? walk_aside(c, buddy) : walk_ahead(c, buddy);
-    call_own(c, buddy, own_routine::NO_PUSH);
+    type_of_unit(buddy).no_push(buddy);
     const bool shows_load = !moves || (keeps_facing && unit::grabbed(buddy));
     return unit_carries(buddy) && shows_load ? activity::STAND_LADEN : 0;
 }
@@ -343,14 +343,14 @@ void move_body(CPU* c, u32 buddy, u16 moves, u16 held) {
     unit_animate(c, buddy);
     held &= (u16)mouse_aim_pose(buddy);
     if (unit_carries(buddy)) {
-        call_own(c, buddy, own_routine::HOLD_LOAD);
+        type_of_unit(buddy).hold_load(c, buddy);
         if (const u32 target = unit::target(buddy)) {
             lists::watch_once_less(buddy, target);
             unit::target.set(buddy, 0);
             unit::aim_returns.set(buddy, 1);
         }
     }
-    if (!(unit::state(buddy) & unit::FACES_FREELY)) call_own(c, buddy, own_routine::AIM, held & unit::KEEP_FACING ? 1 : 0);
+    if (!(unit::state(buddy) & unit::FACES_FREELY)) type_of_unit(buddy).aim(buddy, held & unit::KEEP_FACING);
 }
 
 void copy_turn(u32 from, u32 to) {

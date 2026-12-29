@@ -117,10 +117,9 @@ void drop_bell(CPU* c, u32 one) {
 }
 
 void end_armed_thing(CPU* c, u32 one) {
-    const u32 ROUTINES = ra(0x80053668u);   // the table of one that is no more than that
-    thing::routines.set(one, ROUTINES);
+    thing::routines.set(one, ANY_ARMED.mark);
     if (const u32 its_weapon = unit::in_hand(one)) {
-        call_method(c, weapon::routines(its_weapon), shots::END, its_weapon, shots::END_FOR_GOOD);
+        type_of_thing(its_weapon).end(c, its_weapon, true);
         unit::in_hand.set(one, 0);
     }
     lists::end_thing(c, one);

@@ -117,7 +117,7 @@ void let_hand_fly(CPU* c, u32 buddy, u32 hand, Space direction) {
     const u32 flying = has_room ? shots::make(c, shots::take_place(), true) : 0;
     unit::lost_hands.set(buddy, hand, flying);
     if (!flying) return;
-    call_own(c, flying, own_routine::FIRE, TYPE_OF_FLYING_HAND, buddy);
+    shots::launch(flying, TYPE_OF_FLYING_HAND, buddy);
     const StackRoom way(c, position::SIZE);
     write_place(way.address(), direction);
     shots::send_off(flying, way.address(), HAND_SPEED);
@@ -156,10 +156,12 @@ bool still_falls(u32 buddy, u32 its_fall) {
     return its_fall && unit::clip(buddy, unit::UPPER) == its_fall && unit::frame(buddy, unit::UPPER) < (u16)clip::last(its_fall);
 }
 
+}  // namespace
+
 // One step of a unit that is dying and is no Buddy, until it lies there
-void fall_and_vanish(CPU* c, u32 buddy) {
+void unit_fall_and_vanish(CPU* c, u32 buddy) {
     constexpr u32 LIGHT = 3, SIZE_OF_LIGHT = 256;
-    call_own(c, buddy, own_routine::NO_PUSH);
+    type_of_unit(buddy).no_push(buddy);
     unit::speed_z.set(buddy, 0);
     unit::speed_x.set(buddy, 0);
     unit::pace.set(buddy, 0);
@@ -172,8 +174,6 @@ void fall_and_vanish(CPU* c, u32 buddy) {
     const u32 its_colour = buddy_numbers().colour_of_debris[unit_type::number(unit::type(buddy))];
     throw_debris(c, lower_end_of(buddy + unit::BODY), colour_of_debris(buddy, its_colour));
 }
-
-}  // namespace
 
 // It bursts, in the way its effect_flags say (unit::ENDING)
 void unit_burst(CPU* c, u32 buddy) {
@@ -194,4 +194,4 @@ void unit_burst(CPU* c, u32 buddy) {
 
 // ---------------------------------------------------------------- still called by their addresses
 void unit_burst(CPU* c) { unit_burst(c, c->r[4]); }          // ENG 80064678
-void unit_fall_step(CPU* c) { fall_and_vanish(c, c->r[4]); }  // ENG 8005CD88
+void unit_fall_step(CPU* c) { unit_fall_and_vanish(c, c->r[4]); }  // ENG 8005CD88
