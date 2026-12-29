@@ -6,7 +6,7 @@ FILEVERSION {NUMBERS},0
 PRODUCTVERSION {NUMBERS},0
 BEGIN
  BLOCK "StringFileInfo" BEGIN BLOCK "040904b0" BEGIN
-  VALUE "FileDescription", "Team Buddies"
+  VALUE "FileDescription", "{TITLE}"
   VALUE "ProductName", "Team Buddies Online"
   VALUE "FileVersion", "{VERSION}"
  END END

@@ -8,7 +8,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${OUT:-$ROOT/build-clangcl}
 VERSION=${1:?usage: package_win.sh <version> <source url>}
 SOURCE=${2:?usage: package_win.sh <version> <source url>}
-echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.]+)?$' || { echo "bad version: $VERSION"; exit 1; }
+echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-beta[1-9][0-9]*)?$' || { echo "bad version: $VERSION"; exit 1; }
 echo "$SOURCE" | grep -Eq '^https://[^[:space:]|&]+$' || { echo "bad source url (GPL: where the source is): $SOURCE"; exit 1; }
 NAME=TeamBuddies-$VERSION-win
 DIST=${DIST:-$ROOT/dist}

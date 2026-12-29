@@ -1,5 +1,6 @@
 // main_linux.cpp - TeamBuddiesLauncher on Linux and macOS: an SDL3 window with the launcher's own title bar (drawn by
 // ui_soft.cpp), and the system calls of plat.h on POSIX; the launcher itself is app.cpp, shared with Windows.
+#include "launcher/boot/install.h"
 #include "launcher/ui/plat.h"
 #include "launcher/ui/words.h"
 #include "shared/keys.h"
@@ -585,7 +586,7 @@ static void run_timers() {
 static std::string lock_path() {
     const char* rt = getenv("XDG_RUNTIME_DIR");
     std::string path = rt && *rt ? std::string(rt) : std::string("/tmp");
-    path += getenv("TB_UPDATE_SERVER") ? "/TeamBuddiesLauncherTest" : "/TeamBuddiesLauncher";
+    path += getenv("TB_UPDATE_SERVER") ? "/TeamBuddiesLauncherTest" : "/" INSTALL_LAUNCHER;
     if (!(rt && *rt)) path += "-" + std::to_string(getuid());
     return path;
 }

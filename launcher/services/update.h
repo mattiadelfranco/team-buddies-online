@@ -4,13 +4,14 @@
 #include <atomic>
 #include <string>
 
-// the latest release's tag ("v0.3.0"; "" if nothing is released yet); false with the reason in err if GitHub
-// could not be asked. notes: what changed, as plain text for the launcher's pop-up (UTF-8, at most 8 KB): for a tag
+// the tag of the newest release for this build ("v0.3.0"; "" if nothing is released yet), whatever GitHub calls the latest: a
+// beta (installed is "0.20.0-beta1") is offered the pre-releases too, the definitive ones are not; false with the reason in err if
+// GitHub could not be asked. notes: what changed, as plain text for the launcher's pop-up (UTF-8, at most 8 KB): for a tag
 // newer than installed (this build's version), the CHANGELOG.md sections since installed at that tag
 // (upd::changelog_notes); else, or if that is not there, the release's notes (upd::release_notes); "" if none
 bool update_latest(std::wstring& tag, std::wstring& err, std::string* notes = nullptr,
                    const std::wstring& installed = L"");
-// version a newer than b? ("v0.12.3" vs "0.12.2"; numbers only, a suffix such as "-rc1" is ignored)
+// version a newer than b? "v0.12.3" is newer than "0.12.2", and than "0.12.3-beta2". What is no version is older than any
 bool update_newer(const std::wstring& a, const std::wstring& b);
 
 // what an install is doing (UpdatePhase), and the download's bytes
@@ -29,8 +30,8 @@ bool update_install(const std::wstring& dir, const std::wstring& tag, UpdateProg
 // at start: deletes what an install left behind (the .old files, the update folder); false while some of it
 // is still in use (the old launcher still closing)
 bool update_cleanup(const std::wstring& dir);
-// the release page, for installing by hand
-std::wstring update_release_page();
+// a release's page, for installing by hand
+std::wstring update_release_page(const std::wstring& tag);
 
 // The level editor (the launcher's Editor page), from its own releases (upd::kEditorRepo): one zip per system,
 // teambuddies-editor-<version>-<system>.zip, with the editor and a Python of its own, and SHA256SUMS.txt.

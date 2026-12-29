@@ -6,7 +6,7 @@
 set -u
 HERE=$(dirname "$(readlink -f "$0")")
 FROM=$HERE/files
-TO="${XDG_DATA_HOME:-$HOME/.local/share}/Team Buddies Online"
+TO="${XDG_DATA_HOME:-$HOME/.local/share}/Team Buddies Online 0.20" # INSTALL_FOLDER, launcher/boot/install.h
 
 fail() {
     echo "Team Buddies: $1" >&2
@@ -15,7 +15,8 @@ fail() {
     done
     exit 1
 }
-version() { sed -n 's/^## \([0-9][0-9.]*\).*/\1/p' "$1/CHANGELOG.md" 2>/dev/null | head -n 1; }
+# "0.20.0~beta1" for 0.20.0-beta1: sort -V puts it before 0.20.0
+version() { sed -n 's/^## \([0-9][0-9.]*\(-beta[0-9]*\)\{0,1\}\).*/\1/p' "$1/CHANGELOG.md" 2>/dev/null | head -n 1 | tr - '~'; }
 wanted() {
     [ -x "$TO/TeamBuddiesLauncher" ] && [ ! -e "$TO/.copying" ] || return 0
     [ "$(version "$FROM")" != "$(version "$TO")" ] &&
@@ -33,8 +34,9 @@ copy() {
 
 mkdir -p "$TO" || fail "The folder $TO can't be written."
 # the launcher's own lock (launcher/sdl/main_linux.cpp): while one is open its files are left alone
-LOCK=${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/TeamBuddiesLauncher}
-LOCK=${LOCK:-/tmp/TeamBuddiesLauncher-$(id -u)}.lock
+LAUNCHER=TeamBuddiesLauncher-0.20 # INSTALL_LAUNCHER, launcher/boot/install.h
+LOCK=${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/$LAUNCHER}
+LOCK=${LOCK:-/tmp/$LAUNCHER-$(id -u)}.lock
 if wanted; then
     (
         flock -n 9 || exit 0

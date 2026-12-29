@@ -182,13 +182,26 @@ Then the file that players download, one to open on each system, from the archiv
 
 | | Package | Holds the archive's files and puts them in |
 |---|---|---|
-| Windows | `tools/package_app_win.sh 0.2.0` (`LLVM` and `XWIN` as for the build) | `%LOCALAPPDATA%\Team Buddies Online` |
-| Linux | `tools/package_app_linux.sh 0.2.0` (needs `mksquashfs` with zstd) | `~/.local/share/Team Buddies Online` |
-| macOS | `tools/package_app_mac.sh 0.2.0` (on a Mac) | `~/Library/Application Support/Team Buddies Online` |
+| Windows | `tools/package_app_win.sh 0.2.0` (`LLVM` and `XWIN` as for the build) | `%LOCALAPPDATA%\Team Buddies Online 0.20` |
+| Linux | `tools/package_app_linux.sh 0.2.0` (needs `mksquashfs` with zstd) | `~/.local/share/Team Buddies Online 0.20` |
+| macOS | `tools/package_app_mac.sh 0.2.0` (on a Mac) | `~/Library/Application Support/Team Buddies Online 0.20` |
 
 Their start programs (`launcher/boot/`, `tools/appimage/AppRun`) write the files only when that folder has none, when a copy was cut
 short, or when theirs are newer by `CHANGELOG.md`, then start the launcher there. The launcher updates that folder from the
 archives, so a release needs both.
+
+That folder's name (`launcher/boot/install.h`) is the line between the versions up to 0.19, in `Team Buddies Online`, and those from 0.20
+on: both can be installed and open together. The first time, the launcher copies what is the player's from the folder of the older one,
+which it only reads (`launcher/services/earlier_install.cpp`). Betas and definitive versions share the folder, so nothing is lost between them.
+
+### Betas
+
+A beta's version is `0.20.0-beta1`, in `CHANGELOG.md`'s heading, in the tag (`v0.20.0-beta1`) and for the package scripts, which give its
+files to open a name of their own (`Team-Buddies-Online-Beta-...`). Publish it as a **pre-release** (`gh release create --prerelease`):
+GitHub never calls one the latest, which is all that the launchers up to 0.19 look at. The launchers from 0.20 on read the list of
+releases (`newest_release`): a beta is offered the newest of all, betas and definitive ones; a definitive version only the definitive ones.
+The definitive 0.20.0 reaches who has a beta in any case; who has 0.19 is offered it only if it is marked as the latest. Then the
+launcher of 0.19 installs it in its own folder, with the saves that are there.
 
 The scripts write `dist/TeamBuddies-<version>-<system>` and its line in `dist/SHA256SUMS.txt`. They copy an explicit list of
 files, so settings, logs, saves and anything from the disc never end up in it, and stop when a program is older than its

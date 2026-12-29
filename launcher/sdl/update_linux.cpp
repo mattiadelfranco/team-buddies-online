@@ -560,26 +560,30 @@ bool swap_in(const std::string& dir, const std::string& staging, std::vector<std
 } // namespace
 
 // ---------------------------------------------------------------- the interface
-bool update_latest(std::wstring& tag, std::wstring& err, std::string* notes, const std::wstring& installed) {
-    tag.clear();
-    if (notes) notes->clear();
+// a repository's releases, as GitHub lists them
+static bool release_list(const wchar_t* repo, std::vector<Release>& list, std::wstring& err) {
     if (!libs(err)) return false;
     std::string body;
     long status = 0;
-    if (!http_get(api_base() + "/repos/" + to_utf8(kRepo) + "/releases/latest", API_JSON, 1 << 20, status, &body)) {
+    if (!http_get(api_base() + to_utf8(releases_path(repo)), API_JSON, kReleasesBytes, status, &body)) {
         err = T(L"couldn't reach GitHub");
         return false;
     }
-    if (status == 404) return true; // nothing released yet
     if (status != 200) {
         err = status == 403 || status == 429 ? T(L"GitHub is limiting requests, try again later") : TF(L"GitHub answered {0}", {std::to_wstring(status)});
         return false;
     }
-    const std::wstring t = from_utf8(json_field(body, "tag_name"));
-    if (!valid_tag(t)) {
-        err = T(L"GitHub's answer named no version");
-        return false;
-    }
+    if (!read_releases(body, list)) { err = T(L"GitHub's answer named no version"); return false; }
+    return true;
+}
+
+bool update_latest(std::wstring& tag, std::wstring& err, std::string* notes, const std::wstring& installed) {
+    tag.clear();
+    if (notes) notes->clear();
+    std::vector<Release> list;
+    if (!release_list(kRepo, list, err)) return false;
+    const std::wstring t = newest_release(list, L"", is_beta(installed));
+    if (t.empty()) return true; // nothing released yet
     if (notes) { // what changed since this build: the CHANGELOG at that tag, as the Patch notes page shows it
         std::string md;
         long st = 0;
@@ -588,7 +592,8 @@ bool update_latest(std::wstring& tag, std::wstring& err, std::string* notes, con
             *notes = changelog_notes(md, installed, t, kChangelogBytes);
         update_log(L"notes: %ls (CHANGELOG.md: status %d, %d bytes)",
                    notes->empty() ? L"the release's" : L"the CHANGELOG's", (int)st, (int)md.size());
-        if (notes->empty()) *notes = release_notes(body, 4096); // none for this tag: the release's own
+        for (const Release& r : list) // none for this tag: the release's own
+            if (notes->empty() && r.tag == t) *notes = release_notes(r.notes, 4096);
     }
     tag = t;
     return true;
@@ -666,23 +671,6 @@ bool update_install(const std::wstring& wdir, const std::wstring& wtag, UpdatePr
     progress.gate = UPG_IDLE;
     if (!swapped) return false;
     update_log(L"installed %ls (%d files)", from_utf8(ver).c_str(), (int)files.size());
-    return true;
-}
-
-// a repository's releases, as GitHub lists them
-static bool release_list(const wchar_t* repo, std::vector<Release>& list, std::wstring& err) {
-    if (!libs(err)) return false;
-    std::string body;
-    long status = 0;
-    if (!http_get(api_base() + to_utf8(releases_path(repo)), API_JSON, kReleasesBytes, status, &body)) {
-        err = T(L"couldn't reach GitHub");
-        return false;
-    }
-    if (status != 200) {
-        err = status == 403 || status == 429 ? T(L"GitHub is limiting requests, try again later") : TF(L"GitHub answered {0}", {std::to_wstring(status)});
-        return false;
-    }
-    if (!read_releases(body, list)) { err = T(L"GitHub's answer named no version"); return false; }
     return true;
 }
 
