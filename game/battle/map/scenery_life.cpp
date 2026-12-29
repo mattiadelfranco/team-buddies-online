@@ -8,7 +8,7 @@ namespace scenery_ours {
 
 void make(CPU* c, u32 one, bool in_battle) {
     constexpr u32 RADIUS = 256, HEIGHT = 512;
-    lists::begin_thing(c, one, in_battle);
+    lists::begin_thing(one, in_battle);
     thing::routines.set(one, SCENERY.mark);
     set_flag(thing::body_flags, one, thing::IN_BATTLE);
 
@@ -55,7 +55,7 @@ void Scenery::end(CPU* c, u32 one, bool) const {
     clear_flag(thing::body_flags, one, thing::IN_BATTLE);
     thing::routines.set(one, mark);
     leave_battle(c, one);
-    lists::end_thing(c, one);
+    lists::end_thing(one);
 }
 
 // Something it may point at is no more

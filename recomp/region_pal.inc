@@ -233,10 +233,7 @@ static Hook k_entry_hooks[] = {
     // ... and the same on the game's own pads (game/battle/ai/ai_pad.cpp)
     {"ENG", 0x80079260u, "if (ours_run(c, OURS_AI, 0x80079260u, ai_empty_square)) return;"},
     {"ENG", 0x80079370u, "if (ours_run(c, OURS_AI, 0x80079370u, ai_choose_square)) return;"},
-    {"ENG", 0x8007057Cu, "if (g_six) six_crates(c);"},
     {"ENG", 0x8007075Cu, "if (g_six) six_before_spawn();"},
-    // the battle's code is in memory: the lists of units are made (a0 1) or unmade (0), here and nowhere else
-    {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
     {"ENG", 0x800A5EA4u, "if (ours_run(c, OURS_BATTLE, 0x800A5EA4u, view_big_word)) return;"},
 #include "crates.inc"
 #include "units.inc"
