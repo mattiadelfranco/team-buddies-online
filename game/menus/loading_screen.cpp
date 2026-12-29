@@ -5,6 +5,8 @@
 #include "hd_sheet.h"
 #include "map_names.h"
 #include "game/battle/match/loading_progress.h"
+#include "game/data/battle_maps.h"
+#include "game/data/custom_levels.h"
 #include "game/hud/game_text.h"
 #include "game/hd/ground/hd_world.h"
 #include "game/platform/platform_common.h"
@@ -104,8 +106,9 @@ void begin(int map) {
     static const char* const LOADING[] = {"LOADING", "CARICAMENTO", "CARGANDO"};   // by hd_language()
     const int language = hd_language();
     s_shown.title = LOADING[language];
-    if (!cd_added_map_picked(s_shown.map)) s_shown.map = name_of_disc_map(map, language);
-    s_shown.authors = cd_map_loading_picture();
+    if (!battle_maps::added_map_picked(s_shown.map)) s_shown.map = name_of_disc_map(map, language);
+    const tbmap::Map* const level = custom_levels::picked();
+    s_shown.authors = level ? level->loading : nullptr;
     s_stage = READING;
     s_seen = OFF;
     s_world_in_list = false;

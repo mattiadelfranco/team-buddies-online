@@ -17,7 +17,7 @@ u32 units_alive(u32 group) { return team::alive(team_at(group)); }
 
 std::set<u32> types_sent_by_rules() {
     std::set<u32> types;
-    const ScriptFile script(pack_script(setup::mission(SETUP)));
+    const ScriptFile script = ScriptFile::of_mission(setup::mission(SETUP));
     const auto add = [&](ScriptFile::List units, u32 item_bytes) {
         for (u32 i = 0; i < units.count; i++) {
             const u32 type = script.word(units.at + item_bytes * i);
@@ -33,7 +33,7 @@ std::set<u32> types_sent_by_rules() {
 
 std::set<u32> vehicles_brought_by_rules() {
     std::set<u32> numbers;
-    const ScriptFile script(pack_script(setup::mission(SETUP)));
+    const ScriptFile script = ScriptFile::of_mission(setup::mission(SETUP));
     script.each_rule([&](size_t rule) {
         const ScriptFile::List vehicles = script.vehicles_brought(rule);
         for (u32 i = 0; i < vehicles.count; i++) {
