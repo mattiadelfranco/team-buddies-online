@@ -564,11 +564,11 @@ inline constexpr Field<u16> picture_colours{70};  // the number of the row of co
 inline constexpr Field<u16> tint{74};             // not 0: the next picture draws it in another tint, and clears this
 inline constexpr Field<u32> plain_colour{76};     // its colour without a picture: red, green and blue, 8 bits each, red lowest
 inline constexpr Field<u8> plain_command{79};     // and above them bits of the command that draws it so: drawing sets there whether it is seen through
-inline constexpr Field<u32> shape{80};            // the number of what is drawn of it (game/data/measures.h), 0 nothing
+inline constexpr Field<u32> shape{80};            // the number of what is drawn of it (shared/measures.h), 0 nothing
 inline constexpr u32 NAME = 84, NAME_BYTES = 32;  // where the name of its bone begins, letters up to a 0
 inline u32 of(u32 its_mesh, u32 number) { return mesh::parts(its_mesh) + number * SIZE; }
 }
-// A file with the measures of a model (game/data/measures.h): the model's own record, but in place of each mesh its data, one after
+// A file with the measures of a model (shared/measures.h): the model's own record, but in place of each mesh its data, one after
 // the other. A length has a mark in its lowest bit, which is not part of it
 namespace mesh_file {
 inline constexpr Field<u16> mark{34};              // measures::model::MEASURED, or else nothing of it can be read

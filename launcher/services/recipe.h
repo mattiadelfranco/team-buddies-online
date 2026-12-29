@@ -1,7 +1,10 @@
-// recipe.h - a custom level as a recipe (docs/RECIPE_FORMAT.md): what its author made, and where the rest is on the disc.
-// A .tbmap is almost all data of the game's disc, so it is never published: the launcher publishes the recipe, and the one
-// that downloads it puts the level together from its own disc, byte for byte the same on every machine (online play knows a
-// level by its bytes). Nothing here runs anything: a recipe is copies and bytes, and what it makes passes tbmap::parse.
+// recipe.h - a custom level as players share it (docs/RECIPE_FORMAT.md): the files that its author made, with nothing of the game's disc
+// in them (shared/level_of_ours.h), and the names of the pictures and the music beside it. It is put together again byte for byte the
+// same on every machine: online play knows a level by its bytes. Nothing here runs anything: a recipe is bytes, and what it makes
+// passes tbmap::parse.
+//
+// The first version, which launchers up to 0.19 made, said instead where a level's files are on the disc. Those are still read, by who
+// has the disc.
 #pragma once
 #include "shared/tbmap.h"
 
@@ -19,16 +22,17 @@ typedef tbmap::u32 u32;
 typedef tbmap::u64 u64;
 typedef std::array<u8, 32> Sha;
 
-const u32 VERSION = 1;
-const u32 MAX_RECIPE_BYTES = 256u << 10;   // the file, at most
-const u32 MAX_OWN_BYTES = 512u << 10;      // the author's own bytes in it, unpacked: the maps measured have up to 43 KB
-const u32 MAX_BODY_BYTES = 2u << 20;       // all of it unpacked
+const u32 VERSION = 2;                     // what make() writes
+const u32 VERSION_OF_DISC = 1;
+const u32 MAX_RECIPE_BYTES = 4u << 20;     // the file, at most
+const u32 MAX_BODY_BYTES = 16u << 20;      // all of it unpacked
+const u32 MAX_FILES = 512;                 // in it
 const u32 MAX_MEDIA = 1024;                // pictures and music of one level, at most
 
-// The disc's files that a recipe may copy from, by number: file f (0-6, in a level's order) of level m (0-45) is 7 m + f,
-// the script of mission n (0-53) is SCRIPTS + n. The same numbers on every edition of the disc.
+// The disc's files that a recipe of the first version copies from, by number: file f (0-6, in a level's order) of level m (0-45) is
+// 7 m + f, the script of mission n (0-53) is SCRIPTS + n
 const u32 SCRIPTS = 7 * 46, SOURCES = SCRIPTS + 54;
-typedef std::function<bool(u32 source, std::vector<u8>& out)> Source;
+typedef std::function<bool(u32 source, std::vector<u8>& out)> Source;     // false: no disc, or not in it
 
 // The disc image (its data track, raw sectors), read as a Source. It does not close f.
 class Disc {
@@ -61,11 +65,13 @@ struct Made {
     std::vector<u8> recipe;
     Sha sha{};                                                  // of the package build() will make
     std::vector<std::pair<Media, std::vector<u8>>> media;       // the files beside the recipe
-    std::vector<std::string> left_out;                          // the package's files that are not shared (units/): the caller says so
+    int left_out = 0;                                           // the package's files that are not shared: the caller says so
 };
 
 // A package's recipe. False with err set when it can't be made.
-bool make(const std::vector<u8>& package, const Source& disc, Made& out, std::string& err);
+bool make(const std::vector<u8>& package, Made& out, std::string& err);
+
+bool needs_disc(const std::vector<u8>& recipe);                 // it is of the first version
 
 // The files a recipe needs beside it. False for a damaged recipe.
 bool media_of(const std::vector<u8>& recipe, std::vector<Media>& out, std::string& err);
@@ -73,9 +79,9 @@ bool media_of(const std::vector<u8>& recipe, std::vector<Media>& out, std::strin
 // The package of a recipe, checked: its SHA-256 is the recipe's, and tbmap::parse takes it.
 bool build(const std::vector<u8>& recipe, const Source& disc, const Fetch& fetch, std::vector<u8>& package, std::string& err);
 
-// Whether the recipe is what make() writes for its own level: no byte of the disc's levels and scripts goes as the author's
-// (who approves a level runs it; the server has no disc to do it with). Pictures and music are for people to judge.
-bool is_clean(const std::vector<u8>& recipe, const Source& disc, const Fetch& fetch, std::string& err);
+// Whether the recipe is what make() writes for its own level, so that nothing of the disc is in it (who approves a level runs it; the
+// server can't). Pictures, music and models are for people to judge.
+bool is_clean(const std::vector<u8>& recipe, const Fetch& fetch, std::string& err);
 
 Sha sha256(const u8* p, size_t n);
 

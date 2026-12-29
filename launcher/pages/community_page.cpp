@@ -85,6 +85,7 @@ void act(const CommunityApp& a, const Entry& e, Act what) {
     if (what == A_PLAY) a.play(e.key);
     else community::get(e, L"");
 }
+bool can_get(const CommunityApp& a, const Entry& e) { return a.has_disc || !e.needs_disc; }
 void bar(Rc r, const View& v) {
     using namespace ui;
     const float share = v.total > 0 ? (float)std::min(1.0, (double)v.done / (double)v.total) : 0;
@@ -105,7 +106,7 @@ float act_button(const CommunityApp& a, const View& v, const Entry& e, int id, R
     const wchar_t glyph = what == A_PLAY ? ic::play : ic::download;
     const float w = text_width(label, F_LABEL) + 26 + 48;
     const Rc b = {big ? r.x : r.r() - w, r.y, w, r.h};
-    const bool on = what == A_PLAY ? a.can_play : a.can_make && v.job == community::NONE;
+    const bool on = what == A_PLAY ? a.can_play : can_get(a, e) && v.job == community::NONE;
     if (what == A_UPDATE || big ? button_filled(id, b, label, glyph, on) : button_tonal(id, b, label, glyph, on)) act(a, e, what);
     return w;
 }
@@ -180,10 +181,6 @@ void explore(const CommunityApp& a, const View& v) {
     if (dropdown(ID_CM_SORT, {box.r() + 36 + mode_w + graphics_w, y, sort_w, 44}, TV(kSorts), sort)) again();
     y += 58;
     look::use_ground();
-    if (!a.can_make) {
-        note({x, y, w, 44}, T(L"Choose your Team Buddies disc, down in the corner, to get maps: each one is put together from it."));
-        y += 56;
-    }
     if (v.maps.empty()) {
         const Rc r = {x, y, w, 110};
         if (!v.error.empty()) {
@@ -213,7 +210,8 @@ void explore(const CommunityApp& a, const View& v) {
         picture(a, {r.x + 12, r.y + 10, ph * 4 / 3, ph}, e.base, here ? e.key : "", e.name);
         a.fit(e.name, {tx, r.y + 5, tw, 24}, F_TITLE, col::on_surface);
         a.fit(modes(a, e) + T(L"  \u00B7  by ") + e.author, {tx, r.y + 29, tw, 19}, F_BODY_SMALL, col::on_surface_variant);
-        a.fit((e.base >= 0 ? TF(L"Based on {0}", {a.map_name(e.base)}) + L"  \u00B7  " : L"") + count(e.downloads, T(L" download"), T(L" downloads")),
+        const std::wstring disc = can_get(a, e) ? L"" : T(L"  \u00B7  still needs the disc");
+        a.fit((e.base >= 0 ? TF(L"Based on {0}", {a.map_name(e.base)}) + L"  \u00B7  " : L"") + count(e.downloads, T(L" download"), T(L" downloads")) + disc,
               {tx, r.y + 48, tw, 19}, F_BODY_SMALL, col::on_surface_variant);
         if (hovered(view) && clicked(id + 2, open)) { s_open = e.id; s_typing = false; request_frame(); }
     }
@@ -267,7 +265,7 @@ void map_page(const CommunityApp& a, const View& v, const Entry& e) {
         s_about_name = e.name;
     }
     y = 344;
-    if (!a.can_make) { note({x, y, w, 44}, T(L"Choose your Team Buddies disc, down in the corner, to get this map: it is put together from it.")); y += 56; }
+    if (!can_get(a, e)) { note({x, y, w, 44}, T(L"This map was shared before the maps could do without the disc. Until it's made anew, choose yours down in the corner to get it.")); y += 56; }
     else if (here && community::got(e.key).empty() && !here->host) {
         note({x, y, w, 44}, T(L"You have a map of your own with this id. Play starts yours."));
         if (button_text(ID_CM_ROW - 1, {x + w - 170, y + 4, 160, 36}, T(L"Get this one"), 0, v.job == community::NONE)) { s_dialog = D_REPLACE; s_about = e.id; s_about_name = e.name; }
@@ -354,7 +352,7 @@ void my_maps(const CommunityApp& a, const View& v) {
     if (!s_share.empty() && !v.mine_loading) { // signed in, and what was sent is known: as its button would do
         const bool waits = std::any_of(v.mine.begin(), v.mine.end(), [](const Mine& m) { return m.key == s_share && !m.withdrawn && m.state == "pending"; });
         const CommunityMap* m = local(a, s_share);
-        if (m && !waits && idle && a.can_make && v.mine_error.empty()) community::share_make(m->file, m->name);
+        if (m && !waits && idle && v.mine_error.empty()) community::share_make(m->file, m->name);
         s_share.clear();
     }
     if (!v.mine_error.empty()) {
@@ -420,7 +418,7 @@ void my_maps(const CommunityApp& a, const View& v) {
                 const float bw = text_width(label, F_BUTTON) + 66;
                 right -= bw;
                 const Rc b = {right, mid - 20, bw, 40};
-                const bool on = idle && a.can_make && state != "pending";
+                const bool on = idle && state != "pending";
                 if (o.mine ? button_tonal(id, b, label, ic::upload, on) : button_filled(id, b, label, ic::upload, on)) community::share_make(o.map->file, o.map->name);
                 right -= 10;
             }
@@ -511,8 +509,9 @@ void community_dialog(const CommunityApp& a) {
     if (v.review_ready) { // who approves dropped a file from the panel on the window
         const community::Review& r = v.review;
         const std::wstring what = r.name.empty() ? L"" : r.name + T(L" by ") + r.author + L"\n\n";
-        const int say = question(r.problem.empty() ? T(L"Nothing wrong found") : T(L"Don't approve this map"),
-                                 what + (r.problem.empty() ? T(L"It holds no data of the game's disc, only what its author made. Play it, and look at its pictures and listen to its music "
+        const std::wstring anew = TF(L"It still needs the disc. The same map without it is in {0}: add that file to it in the panel.", {r.made_anew});
+        const int say = question(!r.made_anew.empty() ? T(L"Made anew without the disc") : r.problem.empty() ? T(L"Nothing wrong found") : T(L"Don't approve this map"),
+                                 what + (!r.made_anew.empty() ? anew : r.problem.empty() ? T(L"It holds no data of the game's disc, only what its author made. Play it, and look at its pictures and listen to its music "
                                                              L"in the panel, before you approve it.") : r.problem),
                                  r.playable ? T(L"Put it in Maps") : L"", T(L"Close"));
         const CommunityMap* here = local(a, r.key);
@@ -526,7 +525,7 @@ void community_dialog(const CommunityApp& a) {
         if (s.pictures) b += L", " + count(s.pictures, T(L" picture"), T(L" pictures"));
         if (s.song) b += T(L", your music");
         b += T(L". Nothing of the game's disc goes with it.");
-        if (s.left_out) b += T(L" Its own unit files (units/) are not shared yet: others play it with the game's.");
+        if (s.left_out) b += T(L" Pictures of yours drawn over the game's old models stay out: others see our models there.");
         b += T(L"\n\nShare only pictures and music that you made or may give away. Someone checks the map before others see it.");
         const int say = question(TF(L"Share {0}?", {s.name}), b, T(L"Send it"), T(L"Cancel"));
         if (say > 0) community::share_send();
@@ -653,7 +652,8 @@ void community_shots(const std::wstring& dir, void (*frame)()) {
     v.share_ready = true;
     v.share.name = L"Snow Fort";
     v.share.pictures = 75;
-    v.share.song = v.share.left_out = true;
+    v.share.song = true;
+    v.share.left_out = 1;
     v.share.bytes = 3300000;
     shot(L"share");
     v.share_ready = false;

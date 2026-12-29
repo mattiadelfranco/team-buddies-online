@@ -22,7 +22,7 @@ bool grid_side(int v) { return v >= GRID_MIN && v <= GRID_MAX && v % 8 == 0; }
 const u32 UNIT_TYPES = 62, STATICS = 188, TOYS = 180;
 const u32 VEHICLES = 84 + 64;   // the game's, then the most new ones of the level's weapon set (vehicle_set.h)
 const int MAX_TEAMS = 6;
-// The marks of a model and of a picture that are their measures alone, and the words of such a picture (game/data/measures.h)
+// The marks of a model and of a picture that are their measures alone, and the words of such a picture (shared/measures.h)
 const u32 MODEL_OF_DISC = 0x8000, MEASURED_MODEL = 0x8001, MEASURED_PICTURE = 0x53414D50, PICTURE_WORDS = 8, ROWS_OF_COLOURS = 6;
 
 // a part of a file: reads outside it give 0 and set bad, so a walk can check once at its end
@@ -161,7 +161,7 @@ struct Check {
     }
 
     // a PlayStation picture: its palette and its pixels, each as long as its rectangle says and inside video memory; or what it measures
-    // alone (game/data/measures.h), as a level made without a disc has it
+    // alone (shared/measures.h), as a level made without a disc has it
     bool tim(const Span& s, const std::string& what, u32& cluts, u32& width) {
         if (s.r32(0) == MEASURED_PICTURE) {
             const u32 rows = s.r32(4 * ROWS_OF_COLOURS);

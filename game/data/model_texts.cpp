@@ -1,6 +1,6 @@
 // model_texts.cpp - see model_texts.h. What the texts look like: models/README.md
 #include "model_texts.h"
-#include "measures.h"
+#include "shared/measures.h"
 #include "text_file.h"
 #include "converter/game_data.h"
 #include "game/console/psx.h"

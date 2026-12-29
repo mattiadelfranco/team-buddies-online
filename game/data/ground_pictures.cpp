@@ -1,7 +1,7 @@
-// ground_pictures.cpp - see ground_pictures.h. The file is the measures of a picture (game/data/measures.h), of no size, and then two
+// ground_pictures.cpp - see ground_pictures.h. The file is the measures of a picture (shared/measures.h), of no size, and then two
 // numbers of 64 bits for each: the hash of its dots and that of its colours. The lowest byte comes first.
 #include "ground_pictures.h"
-#include "measures.h"
+#include "shared/measures.h"
 
 namespace ground_pictures {
 namespace {
