@@ -10,6 +10,7 @@
 #include "game/data/crate_numbers.h"
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
+#include "game/battle/physics/physics.h"
 #include <iterator>
 
 using namespace crates;
@@ -27,7 +28,6 @@ const u32 HIDDEN_TOY_COUNT = 2;
 // Routines of the game that are called from here.
 const u32 ENG_GROUND_HEIGHT = ra(0x800A91BCu);    // (a place): the ground's height there
 const u32 ENG_FIRST_AHEAD = ra(0x8005A480u);      // (who looks, how far ...): the first thing in front of it, 0 none
-const u32 ENG_PLACE_IN_BODY = ra(0x800808ACu);    // (a body, a place, 1): a bit for each axis along which the place is within the body
 
 // The game numbers a pad's squares along x, then z, then up. A mistake of the game's, kept: a computer's buddy may ask for a
 // number below 0. What the game works out then does not fit the byte it has for each of the three, and they run into each
@@ -193,7 +193,7 @@ bool is_first_ahead(CPU* c, u32 crate, u32 buddy) {
     if (first == crate) {
         meets_it = first && unit::touched(buddy) == crate;
     } else if (first) {
-        const u32 bits = call_game(c, ENG_PLACE_IN_BODY, crate + crate::BODY, first + crate::POSITION, 1);
+        const u32 bits = physics::what_holds(crate + crate::BODY, first + crate::POSITION, true, 0);
         meets_it = (bits & OVER_IT) == OVER_IT;
     }
     return meets_it;

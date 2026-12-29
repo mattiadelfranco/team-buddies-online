@@ -8,6 +8,7 @@
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
+#include "game/data/vehicle_numbers.h"
 #include "vehicles.h"
 #include <algorithm>
 
@@ -23,7 +24,6 @@ namespace {
 
 const u32 SETUP = ra(0x8004B394u);                // how the match was set up (setup)
 const u32 MESSAGE = ra(0x800C049Cu);              // the text on the screen
-const u32 LEG_POINTS = ra(0x80119818u);           // of a walker: a place in each of four parts of its legs
 const u32 PICTURE_POINTS = ra(0x8011A390u);       // where on the bomber its two flat pictures are, a position each
 const u32 PICTURES_AT = ra(0x8011A3A0u);          // and where in the world
 constexpr u32 WALKER = 4;                         // its species
@@ -70,7 +70,8 @@ void place_on_leg(u32 the_vehicle, u32 part, u32 point, u32 to) {
     constexpr Fields<s32> PART_PLACE{20, 3};
     const u32 frame = vehicle::leg_frame(the_vehicle, part);
     const Vector moved = {PART_PLACE(frame, 0), PART_PLACE(frame, 1), PART_PLACE(frame, 2)};
-    const Vector in_model = turned(PART_TURN, frame, vector_at(LEG_POINTS + point * position::SIZE), moved);
+    const s16* const on_part = vehicle_numbers().leg_points + 4 * point;
+    const Vector in_model = turned(PART_TURN, frame, {on_part[0], on_part[1], on_part[2]}, moved);
     const Vector way = turned(vehicle::turn, the_vehicle, in_model, {0, 0, 0}), at = place_of(the_vehicle);
     write_vector(to, {way.x + at.x, way.y + at.y, way.z + at.z});
 }

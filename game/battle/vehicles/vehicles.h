@@ -51,6 +51,9 @@ inline void clear_position(u32 at) {
     mem_write32(at + 4, 0);
 }
 
+// Three of the numbers of vehicle_numbers.h: a way or a speed
+inline shots::Vector vector_of(const s16 (&numbers)[3]) { return {numbers[0], numbers[1], numbers[2]}; }
+
 inline u32 record_of(u32 place) { return mem_read32(RECORDS_AT) + place * vehicle_size(); }
 
 // The vehicles of the battle, one after the other. The next one is looked up first: this one may end meanwhile

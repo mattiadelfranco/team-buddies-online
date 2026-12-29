@@ -15,6 +15,7 @@
 #include "game/battle/maths/calculations.h"
 #include "game/console/psx.h"
 #include "game/battle/vehicles/vehicles.h"
+#include "game/battle/effects/effects.h"
 #include <algorithm>
 
 using namespace crates;
@@ -32,19 +33,10 @@ const u32 HIDDEN_TOY = (u32)-2;                   // for toy_of_pile: no pile
 const u32 ENG_AREA_AT = ra(0x80082B88u);          // (x, z in squares of 256, 0): the closed area of the map there, 0 none
 const u32 ENG_AREA_MIDDLE = ra(0x800830C4u);      // (area, where to write its middle)
 const u32 ENG_BODY_MEETS = ra(0x8006D21Cu);       // (kinds of things, body, two rooms to work in, 3): what is in its way, 0 none
-const u32 ENG_EFFECT_AT = ra(0x80084868u);        // (which, place, box of three s16 or 0)
 const u32 ENG_COUNT_FOR_TEAM = ra(0x8007AA5Cu);   // (team, what: team_count::Counted, how many)
-const u32 ENG_SHOT_ENDS_ON = ra(0x8008591Cu);     // (kind of thing, shot): the sparks of a shot that hit one of that kind
 const u32 SOUND_PUT_DOWN = 5;
 const u32 SOUND_OPENED = 6;
 
-enum Effect : u32 {                               // for ENG_EFFECT_AT
-    EFFECT_RED_PILE = 10,
-    EFFECT_BLUE_PILE = 11,
-    EFFECT_BLACK = 12,
-    EFFECT_RED_LOOSE = 13,
-    EFFECT_BLUE_LOOSE = 14
-};
 
 void sound_at(u32 sound, u32 crate) { sounds::play(sound, crate + crate::POSITION); }
 
@@ -98,8 +90,8 @@ void count_for_team(CPU* c, const Opening& opening) {
     call_game(c, ENG_COUNT_FOR_TEAM, unit::team(opening.who), pile ? team_count::PILES_OPENED : team_count::LOOSE_CRATES_OPENED, 1);
 }
 
-void open_loose(CPU* c, const Opening& opening, Effect effect, u32 toys) {
-    call_game(c, ENG_EFFECT_AT, effect, opening.place, 0);
+void open_loose(CPU* c, const Opening& opening, effects::Show effect, u32 toys) {
+    effects::show_at(c, effect, opening.place, 0);
     items::hidden_toys_out(c, opening.who, opening.place, toys);
 }
 
@@ -108,7 +100,7 @@ void open_loose(CPU* c, const Opening& opening, Effect effect, u32 toys) {
 void let_out(CPU* c, Opening opening, u32 toy) {
     if (turret_kit_pack(c, opening.crate, toy, opening.who)) return;
     if (!turret_place(c, opening.crate, toy, opening.who, opening.place)) {
-        open_loose(c, opening, EFFECT_RED_LOOSE, 1);
+        open_loose(c, opening, effects::RED_CRATE, 1);
         return;
     }
     items::put(c, toy, opening.who, opening.place);
@@ -127,22 +119,22 @@ u32 kind_of_red_pile(u32 pile) {
 }
 
 // The team has built what it wanted: its pick is cleared, and what stood on the pile flies off.
-void open_pile(CPU* c, const Opening& opening, u32 kind, Effect effect) {
+void open_pile(CPU* c, const Opening& opening, u32 kind, effects::Show effect) {
     const u32 pile = opening.crate;
     const u32 team = unit::team(opening.who);
     team::captain.set(team, 0);
     team::build_item.set(team, 0);
     const u32 toy = toy_of_pile(kind, false);
     pad_scatter_above(c, pad_record(crate::on_pad(pile)), pile);
-    call_game(c, ENG_EFFECT_AT, effect, opening.place, opening.box);
+    effects::show_at(c, effect, opening.place, opening.box);
     let_out(c, opening, toy);
 }
 
 void open_red(CPU* c, const Opening& opening) {
     const bool loose = crate::on_pad(opening.crate) == crate::NO_PAD;
     sound_at(SOUND_OPENED, opening.crate);
-    if (loose) open_loose(c, opening, EFFECT_RED_LOOSE, 1);
-    else open_pile(c, opening, kind_of_red_pile(opening.crate), EFFECT_RED_PILE);
+    if (loose) open_loose(c, opening, effects::RED_CRATE, 1);
+    else open_pile(c, opening, kind_of_red_pile(opening.crate), effects::RED_PILE);
 }
 
 void open_blue(CPU* c, const Opening& opening) {
@@ -150,11 +142,11 @@ void open_blue(CPU* c, const Opening& opening) {
     const bool loose = crate::on_pad(opening.crate) == crate::NO_PAD;
     sound_at(SOUND_OPENED, opening.crate);
     if (loose) {
-        open_loose(c, opening, EFFECT_BLUE_LOOSE, toys_when_loose);
+        open_loose(c, opening, effects::BLUE_CRATE, toys_when_loose);
         return;
     }
     const u32 red_kind = big_pad_item(opening.crate, pile_kind(crate::sides(opening.crate)));
-    open_pile(c, opening, red_kind + BLUE_KINDS, EFFECT_BLUE_PILE);
+    open_pile(c, opening, red_kind + BLUE_KINDS, effects::BLUE_PILE);
 }
 
 // The mission's own choice is a bit among those of BLACK_GIVES, the lowest one that is set.
@@ -177,7 +169,7 @@ void open_black(CPU* c, const Opening& opening) {
     sound_at(SOUND_OPENED, opening.crate);
     const u32 kind = turret_kit_item(opening.crate, kind_in_black(opening.crate));
     const u32 toy = toy_of_pile(kind, false);
-    call_game(c, ENG_EFFECT_AT, EFFECT_BLACK, opening.place, opening.box);
+    effects::show_at(c, effects::OTHER_PILE, opening.place, opening.box);
     let_out(c, opening, toy);
 }
 
@@ -351,7 +343,7 @@ void hit(CPU* c, u32 crate, u32 hitter) {
     if (crate::sides(crate) != crate::SINGLE && !breaks_piles(c, hitter)) return;
     crate::flags.set(crate, crate::flags(crate) & ~crate::MEETS_ONLY_CRATES);
     if (crate::state(crate) & crate::CARRIED) return;
-    zone_forget(c, crate);
+    zone_forget(crate);
     const bool by_shot = kind_of(c, hitter) == KIND_SHOT;
     if (by_shot && crate::on_pad(crate) != crate::NO_PAD) {
         if (lets_nothing_out(c, hitter)) crate::flags.set(crate, crate::flags(crate) | crate::GIVES_NOTHING);
@@ -359,7 +351,7 @@ void hit(CPU* c, u32 crate, u32 hitter) {
         return;
     }
     push_away(c, crate, hitter);
-    if (by_shot) call_game(c, ENG_SHOT_ENDS_ON, kind_of(c, crate), hitter);
+    if (by_shot) effects::show_hit(c, hitter);
 }
 } // namespace crates
 
