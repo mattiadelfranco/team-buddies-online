@@ -1,5 +1,5 @@
 // make_game.cpp - makes a game ready on the player's own PC, from the player's own disc. The launcher runs it the first time
-// (launcher/pages/first_start.cpp); it comes in the package with all it needs, in one folder:
+// (launcher/services/buddy_voices.cpp); it comes in the package with all it needs, in one folder:
 //   maker/make_game                       this program
 //   maker/bin/                            convert_disc; and, for the story, LLVM's clang and lld (nothing of the system's: no SDK, no compiler)
 //   maker/story.tar.xz or .zip            Story Mode's game, for the system

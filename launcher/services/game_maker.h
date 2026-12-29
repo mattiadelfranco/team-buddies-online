@@ -1,6 +1,6 @@
-// game_maker.h - a run of maker/make_game, the program in every package that makes a game from the player's disc: how far
-// it is, how long it still takes and, when it fails, what to tell the player. There are two games, each with its run: the
-// battles' (first_start.cpp) and Story Mode's (story_game.cpp).
+// game_maker.h - a run of maker/make_game, the program in every package that makes what the player's disc gives: how far
+// it is, how long it still takes and, when it fails, what to tell the player. There are two runs: the battles' voices
+// (buddy_voices.cpp) and Story Mode's game (story_game.cpp).
 #pragma once
 #include <string>
 #include <vector>

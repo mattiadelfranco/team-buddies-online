@@ -145,14 +145,14 @@ so the same input gives the same fingerprints whatever the graphics settings.
 ## Release package
 
 No package holds anything from the game. It has the game's program (`engine` mode of the build scripts) and `maker/`: the converter of
-the disc's data, with which the launcher makes `game_data/` from the player's own disc at the first start
-(`converter/make_game/make_game.cpp`, `launcher/pages/first_start.cpp`), and again after an update that changes it (`VERSION` in
+the disc's data, with which the launcher makes `game_data/` in the background once the player has chosen a disc
+(`converter/make_game/make_game.cpp`, `launcher/services/buddy_voices.cpp`), and again after an update that changes it (`VERSION` in
 `converter/game_data.h`); and LLVM's clang and lld, for Story Mode alone. Players download and install nothing else.
 
 **There are two games.** Online and Offline Battle run this branch's program. Story Mode runs the 0.19 game as it was, from the branch
 `stable-0.19`, which only gets corrections and still translates the code of the disc on the player's PC; `tools/package_story.sh` there makes its archive, one for each system. The package scripts
 take it in `STORY=<archive>` and put it whole in `maker/`, with its hash in `maker/story.id`. On the player's PC the launcher has
-`make_game` unpack it into `story/` and make its code in the background, once the battles' game is there (`launcher/services/story_game.cpp`), and
+`make_game` unpack it into `story/` and make its code in the background, after `game_data/` (`launcher/services/story_game.cpp`), and
 starts it as `story/TeamBuddiesEU --story <the launcher's folder>`: the settings and the saves stay where they always were. The story's
 game alone writes the saves; the battles' game reads the player's options from them once, the first time (`game/app/story_options.cpp`).
 From then on they are the `battle_*` lines of `teambuddies.ini`.

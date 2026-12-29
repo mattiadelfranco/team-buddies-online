@@ -234,13 +234,6 @@ void land(Rc tab, float menu_w, float bar_h) {
     land_with(k, p);
 }
 
-void land_full(float low) {
-    const float W = ui::W, H = ui::H, out = 40;
-    const LandKey k = {s_ground, W, H, ui::pixel_scale(), low, -1, 0};
-    land_with(k, {{-out, low + 22}, {W * 0.13f, low + 22}, {W * 0.13f + 22, low}, {W * 0.36f, low}, {W * 0.36f + 22, low + 22}, {W * 0.72f, low + 22},
-                  {W * 0.72f + 22, low}, {W * 0.9f, low}, {W * 0.9f + 22, low + 22}, {W + out, low + 22}, {W + out, H + out}, {-out, H + out}});
-}
-
 // ---------------------------------------------------------------- boards, plates, fields
 void plate(Rc r, u32 face, u32 side, float radius, float down, float depth) {
     const float d = depth * down;
