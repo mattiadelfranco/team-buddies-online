@@ -37,6 +37,5 @@
 #include "game/battle/weapons/weapon_routines.h"
 #include "game/console/custom_level_routines.h"
 #include "game/data/file_routines.h"
-#include "game/hd/effects/hd_effect_routines.h"
 #include "game/hd/scene/hd_scene_routines.h"
 #include "game/hud/hud_routines.h"

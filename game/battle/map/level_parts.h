@@ -18,8 +18,12 @@ inline constexpr u32 SIZE = 8;
 inline constexpr Field<s16> which{6};                // of the toys a level may name
 }
 
-const u32 ROUTINE_LEVEL_PART = ra(0x800ABD04u);      // (part) -> what the level says there; it stays in memory
-inline u32 part_of_level(CPU* c, level_part::Part part) { return call_game(c, ROUTINE_LEVEL_PART, part); }
+// What the level says there; it stays in memory. Its file begins with how far each part is into it
+inline u32 part_of_level(u32 part) {
+    const u32 file = mem_read32(ra(0x800BE004u));
+    return file + mem_read32(file + part);
+}
+inline u32 part_of_level(CPU*, level_part::Part part) { return part_of_level(part); }   // as the other families' files still ask for it
 
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place): the height of the ground there, up is negative
 inline s32 ground_height(CPU* c, u32 place) { return (s32)call_game(c, ROUTINE_GROUND_HEIGHT, place); }

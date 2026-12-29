@@ -1,5 +1,4 @@
-// icon_atlas_common.cpp - the button glyph atlas (icon_atlas.h) once painted: where its cells are and what the
-// software renderer samples from them.
+// icon_atlas_common.cpp - the button glyph atlas (icon_atlas.h) once painted: where its cells are.
 #include "icon_atlas.h"
 #include <cstring>
 
@@ -33,21 +32,4 @@ int icon_slot(InputDevice dev, IconId id) {
     int row = dev == DEV_XBOX ? 0 : dev == DEV_KEYBOARD ? 1 : -1;
     if (row < 0 || !s_has[row][id]) return -1;
     return row * ICON_COUNT + id;
-}
-
-// software renderer: box-filtered texel (u, v) of a w x h sprite mapped onto the slot's cell, as 15-bit color
-u16 icon_sample_555(int slot, int u, int v, int w, int h) {
-    int W = ICON_COUNT * ICON_CELL;
-    int cx = (slot % ICON_COUNT) * ICON_CELL, cy = (slot / ICON_COUNT) * ICON_CELL;
-    int x0 = cx + u * ICON_CELL / w, x1 = cx + (u + 1) * ICON_CELL / w, y0 = cy + v * ICON_CELL / h, y1 = cy + (v + 1) * ICON_CELL / h;
-    u32 sa = 0, sr = 0, sg = 0, sb = 0, n = 0;
-    for (int y = y0; y < y1; y += 2)
-        for (int x = x0; x < x1; x += 2) {
-            u32 p = s_atlas[(size_t)y * W + x];
-            sb += p & 0xFF; sg += (p >> 8) & 0xFF; sr += (p >> 16) & 0xFF; sa += p >> 24; n++;
-        }
-    if (!n || sa < n * 128) return 0; // transparent
-    u32 r = sr * 255 / sa, g = sg * 255 / sa, b = sb * 255 / sa;
-    u16 c = (u16)((r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10));
-    return c ? c : 0x0421; // black would read as "transparent" on the PS1
 }

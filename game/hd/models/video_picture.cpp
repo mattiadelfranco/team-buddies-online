@@ -1,6 +1,5 @@
 // video_picture.cpp - a part of a picture in the console's video memory (video_picture.h)
 #include "video_picture.h"
-#include "game/renderer/ai_upscale.h"
 #include "game/renderer/texpack.h"
 #include <algorithm>
 #include <cmath>
@@ -56,7 +55,7 @@ std::vector<u32> dots_of(const Reader& reader, const VideoPicture& square, int m
 const texpack::Image* instead_of(const Reader& reader, const VideoPicture& square) {
     if (!texpack::active()) return nullptr;
     const int wide = square.right - square.left + 1, high = square.bottom - square.top + 1;
-    const u64 hash = ai_up::hash(dots_of(reader, square, ai_up::PAD).data(), wide + 2 * ai_up::PAD, high + 2 * ai_up::PAD);
+    const u64 hash = texpack::hash(dots_of(reader, square, texpack::PAD).data(), wide + 2 * texpack::PAD, high + 2 * texpack::PAD);
     if (const texpack::Image* found = texpack::find(hash)) return found;
     texpack::dump(hash, dots_of(reader, square, 0).data(), wide, high);
     return nullptr;
