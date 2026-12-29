@@ -3,6 +3,10 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
+// It has just been loaded: how its ground is drawn is worked out while it is as the level has it. Explosions change it later,
+// and a player who comes back to an online battle gets it as they left it, before the first picture
+void look_at_new_ground();
+
 void begin_with_dark_screen();       // of a battle: nothing is on it until the first picture is drawn
 void turn_pictures_over(bool begins_black);   // the one that was drawn comes on the screen, and the other is drawn from now on
 
