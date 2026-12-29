@@ -7,6 +7,7 @@
 #include "game/battle/buddies/units.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/effects/effects.h"
+#include "game/battle/match/messages.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -15,9 +16,6 @@ using namespace shots;
 
 namespace {
 
-const u32 TEXTS = ra(0x80046B14u);                // -> the level's texts, the address of each
-constexpr u32 TEXT_SUCKED = 912;                  // in there: "SHEEP SUCKED"
-const u32 MESSAGE = ra(0x800C049Cu);              // the text on the screen
 const u32 BOSS_PICTURES_AT = ra(0x8011A3A0u);     // where in the world the boss's two flat pictures are, a position each
 
 constexpr u32 PLACE_BYTES = 8;                    // three numbers and two bytes that the game copies along
@@ -93,7 +91,7 @@ void pull_in(CPU* c, u32 the_weapon) {
     show_sucked_in(c, the_weapon);
     stop_sound(the_weapon);
     play_sound(sounds::LOADING, the_weapon);
-    mem_write32(MESSAGE, mem_read32(mem_read32(TEXTS) + TEXT_SUCKED));
+    messages::tell(messages::SHEEP_SUCKED);
     bodies::heal(weapon::owner(the_weapon), LIFE_BACK);
     weapon::pause.set(the_weapon, STEPS_OF_REST);
     type_of_thing(held).end(c, held, true);

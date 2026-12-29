@@ -35,9 +35,7 @@ struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; dou
                    double gone = 0; }; // gone: how far what goes round in it has run, the pads of a track, in the game's units
 bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3]); // where the camera is, by the axes of what it sees; false: none
 HdArm hd_arm_when(int which);
-bool hd_arm_loose(int which);                // a shape of tools/shapes: its faces are in no order
 bool hd_arm_world(int which);                // a base of one world
-void hd_arm_colours(int which, u32 colours, float (&cloth)[3], float (&band)[3]); // what that drawing wears for a thing in this row of colours (thing_pictures.h): its team's colours, or its own (hd_model.cpp)
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
 int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int of_weapon);   // that drawing in the colours of the battle's weapon set, or the set's own, or itself.
                                              // `which` -1, a mesh without a drawing (a shot in flight): the set's own for it, or -1
@@ -116,21 +114,16 @@ void hd_net_points(const HdPiece& piece);  // once for a piece as painted: which
 const float* hd_net_table(float at);       // the net of light as it is then, for hd_net_light(); good until another one is asked for
 void hd_net_light(const HdPiece& piece, float at, const float* table, HdPoint* out); // all of a piece's points as they are then; reads only, so several threads may
 
-// hd_model.cpp: flat faces with the port's own pictures: crates, pads, bases. GpuDrawState::hd_tile = HD_PICTURE + number,
+// hd_canvas.cpp: flat faces with the port's own pictures: crates and a few things (thing_drawings.cpp), pads (pad_pictures.cpp). GpuDrawState::hd_tile = HD_PICTURE + number,
 // the vertices' u, v = the game's within the picture
 const int HD_PICTURE = 16384; // above the squares of the largest map (120 x 120)
-struct HdPaint { int hull = -1, panel = -1; }; // a vehicle's own colours, 0xRRGGBB; -1: those of the game's picture
 struct PicturePart;                            // picture_part.h
-int hd_picture_of(const PicturePart& shown, HdPaint own = {}); // of a face of a thing that shows this; -1: the port has none, and the game's own stays
+int hd_picture_of(const PicturePart& shown);   // of a face of a thing that shows this; -1: the port has none, and the disc's stays
 int hd_pad_picture_of(const HdTile& tile, float lx, float ly); // of a pad's square; lx, ly: towards the light in it. -1: neither has one
-bool hd_picture_plain(int n);                  // one colour all over: any corners of it will do
-bool hd_picture_widens(int n);                 // plain because the face covers one line of its sheet, which may be drawn wider
-bool hd_picture_half(int n);                   // it holds 128 x 128 texels, at half the size
-bool hd_picture_open(int n, int v);            // in this row it has nothing between its shapes, and lines of its own around them;
-// All it is made of, for who paints it whole (picture_sheet.h): shapes without dents, each over those before it, in texels of its
-// 64 x 64: a face's corner at texel t is at t * HD_PICTURE_TEXEL. One that hd_picture_half() names has twice as many a side
-constexpr float HD_PICTURE_TEXEL = 64 / 63.f;
+bool hd_picture_plain(int n);                  // one colour all over, for the face covers a dot or a line of the picture, which may be drawn wider
+// All it is made of, for who paints it whole (picture_sheet.h): shapes without dents, each over those before it, 64 units to a side
 std::vector<std::vector<HdPoint>> hd_picture_shapes(int n);
+float hd_picture_place(int n, float texel);    // how far across or down it a texel of the disc's picture is
 const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]); // its points lie as in a square whose corners 0, 1 and 2 are the face's
 void hd_model_light(const double (&world)[3][4], float (&light)[3]); // where the light comes from, for a camera that turns the world so
 void hd_ground_glow(float& x, float& z); // hd_ground.cpp: towards the light on borders

@@ -1,0 +1,22 @@
+TBRULES 1
+
+# Done as the battle begins
+[start]
+start 1
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 alive teams 0 3 2 1
+1 clock
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0
+  when 1 is 180000
+  do stop 1
+  black crate 0 at 39 64
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+won
+  when 0 is 1

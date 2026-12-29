@@ -207,7 +207,6 @@ void read_models(CPU* c) {
     types::finish_vehicles();
     level::make_worn_models();
     loading::go_on(10);
-    battle::read_words();
 }
 
 // ---------------------------------------------------------------- the teams, the views and the music
@@ -327,4 +326,3 @@ void battle::load(CPU* c) {
 // ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
 u32 battle_load(CPU* c) { battle::load(c); return 0; }                                        // ENG 800A4568
 void battle_people(CPU* c) { battle::bring_people(c); }                                       // ENG 800A4CEC
-void words_make_ready(CPU*) { battle::read_words(); }                                         // ENG 800AE10C

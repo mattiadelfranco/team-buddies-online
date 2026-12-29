@@ -42,10 +42,9 @@ Place posed(const HdBuddy& look, const Place& place) {
     return moved;
 }
 
-Tint tint_of(const PlacedPart& part, int port_model) {
+Tint tint_of(const PlacedPart& part) {
     Tint tint;
-    tint.is_white = is_of_one_colour(part.look);
-    hd_arm_colours(port_model, part.look.picture_colours, tint.cloth, tint.band);
+    tint.is_white = part.look.is_hit;
     return tint;
 }
 
@@ -85,7 +84,7 @@ private:
         const PlacedPart placed = placed_part({buddy_, piece.of * PARTS_OF_A_MODEL + piece.number}, piece.part, piece.place, dress);
         if (part != HdBuddy::NONE) return add_own(part, placed, dress.flash != 0);
         const PortModel model = port_model_of(placed, NO_WEAPON);
-        if (model.number != PortModel::NONE) drawn_.things.push_back({placed.who, placed.place, model.number, tint_of(placed, model.number)});
+        if (model.number != PortModel::NONE) drawn_.things.push_back({placed.who, placed.place, model.number, tint_of(placed)});
         else add_mesh(drawing, placed, {});
     }
 

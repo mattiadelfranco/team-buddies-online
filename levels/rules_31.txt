@@ -1,0 +1,98 @@
+TBRULES 1
+time 360000
+
+# Done as the battle begins
+[start]
+start 11
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 inside of teams switch 1 teams 0 3 2 1 zone 32 114 2 2
+1 inside of teams switch 1 teams 0 3 2 1 zone 94 11 2 2
+2 counter
+3 inside of teams switch 1 teams 0 3 2 1 zone 32 11 2 2
+4 inside of teams switch 1 teams 0 3 2 1 zone 94 113 2 2
+5 counter
+6 health by 5 teams 0 3 2 1 zone 62 120 3 3
+7 health by 5 teams 0 3 2 1 zone 121 61 3 3
+8 health by 5 teams 0 3 2 1 zone 62 4 3 3
+9 health by 5 teams 0 3 2 1 zone 4 61 3 3
+10 alive teams 0 3 2 1
+11 clock
+12 alive teams 0
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0
+  when 0 is 1
+  do add 1 to 2
+  animation 0
+
+rule 1
+  when 1 is 1
+  do add 1 to 2
+  animation 1
+
+rule 2
+  when 2 is 2
+  do lower 0 by 1
+  do lower 1 by 1
+  black crate 1 at 46 33
+
+rule 3
+  when 3 is 1
+  do add 1 to 5
+  animation 2
+
+rule 4
+  when 4 is 1
+  do add 1 to 5
+  animation 3
+
+rule 5
+  when 5 is 2
+  do lower 3 by 1
+  do lower 4 by 1
+  black crate 0 at 102 56
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+won
+  when 10 is 1
+  opens 18
+  missions 23
+  text of the prize 31
+
+lost
+  when 11 is 359999
+  when 10 above 1
+  teams 0
+
+lost
+  when 12 is 0
+  teams 0
+
+# Of a team, or from 4 on of a team's animals: whose enemies and allies they are from the beginning
+[teams]
+1 enemies 0 allies 2 3
+2 enemies 0 allies 1 3
+3 enemies 0 allies 1 2
+
+# In Capture, how long after it died a unit is back: its type, steps of 25 a second
+[units back]
+15 90
+
+# Ground that a rule changes, numbered from 0: x, z, wide, deep in squares, then the first and last picture before and after
+[animations]
+16 57 1 1 0 0 1 1
+47 6 1 1 0 0 1 1
+16 6 1 1 0 0 1 1
+47 57 1 1 0 0 1 1
+
+# Where steam comes out, along a line: x, z of one end and of the other, where it drifts to (4096 all round), a number
+# of unknown meaning
+[steam]
+62 121 66 121 2048 4
+122 62 122 66 3072 4
+62 5 66 5 2048 4
+6 61 6 66 1024 3

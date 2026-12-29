@@ -21,6 +21,7 @@
 #include "game/battle/vehicles/vehicle_routines.h"
 #include "game/recompiled/rec.h"
 #include "places_routines.h"
+#include "shared/tbmap.h"
 #include <type_traits>
 
 // one value of a record: T is how the game keeps it (u8, s8, u16, s16, u32, s32)
@@ -2589,7 +2590,7 @@ inline constexpr Field<s16> pick{6};              // what is in it
 
 // An ending: when all its conditions hold the match is over, for the teams it lists.
 namespace ending {
-inline constexpr u32 SIZE = 84;
+inline constexpr u32 SIZE = 100;                 // the game's has 84: room for four teams
 inline constexpr Field<s16> place{0};             // its place in the list of endings
 inline constexpr Field<u32> type{4};
 enum Type : u32 {
@@ -2603,14 +2604,15 @@ inline constexpr Field<u16> condition_count{8};
 inline constexpr Field<s16> team_count{10};
 inline constexpr s16 EVERY_TEAM = -1;
 inline constexpr Fields<u32> conditions{12, 10};  // -> its conditions
-inline constexpr Fields<u16> teams{52, 4};
-inline constexpr Fields<u16> unlocks{60, 4};      // what winning opens
-inline constexpr Field<u16> unlock_count{68};
-inline constexpr Fields<u8> unlock_options{70, 3};     // three numbers that go with them, NO_OPTION none
+inline constexpr Fields<u16> teams{52, tbmap::MOST_TEAMS}; // the numbers of those it is about
+inline constexpr Fields<u16> unlocks{76, 4};      // what winning opens
+inline constexpr Field<u16> unlock_count{84};
+inline constexpr Fields<u8> unlock_options{86, 3};     // three numbers that go with them, NO_OPTION none
 inline constexpr u8 NO_OPTION = 0xFF;
 enum Option : u32 { TEXT_WHEN_WON = 0, TEXT_OF_PRIZE = 1, TEXT_WHEN_LOST = 2 };   // each the number of a text
-inline constexpr Fields<u8> missions{73, 7};      // the missions that winning opens
-inline constexpr Field<u32> mission_count{80};
+inline constexpr Fields<u8> missions{89, 7};      // the missions that winning opens
+inline constexpr Field<u32> mission_count{96};
+static_assert(teams.at(0, tbmap::MOST_TEAMS) == unlocks.at(0, 0) && mission_count.at(0) + sizeof(u32) == SIZE);
 }
 
 // The script itself, as the file has it: its head, and those of its records. A record's lists stand behind its head, one after

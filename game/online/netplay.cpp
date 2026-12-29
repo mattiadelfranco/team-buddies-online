@@ -352,7 +352,14 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     the orders of the bases, the courses of puffs and flashes and the light of a map come from files made from the disc (game data 8)
 // 157: the crates and effects leave other values below the stack: they call the ground, the bodies and the teams by their functions
 //     the WELCOME no longer says the speed of the console's processor, and the computer's teams are no longer kept at four by it
-const u16 PROTO = 157; // 4: the frames of a load take no input (netplay_sync);
+// 158: how the game's maps are laid out comes from our texts, and the data's fingerprint has them in it
+//     the snapshot no longer has the sound chip, the CD drive and the film decoder, which the battles did not use
+// 159: the endings of a battle have a place for each of the twelve teams
+//     the texts and their row of addresses are no longer in the battle's memory, so what is loaded after them stands elsewhere
+//     a frame is the port's own: a session's snapshot no longer has the console's clock, pads' driver and kernel
+// 160: the rules of the battles and when crates fall come from our texts, which count in the data's fingerprint
+//     the console's rooms for drawing commands are no longer taken from a battle's memory, and a snapshot has no picture memory
+const u16 PROTO = 160; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -1111,13 +1118,15 @@ void seat_changed(int player, u8 before, u8 now_is) {
         snprintf(text, sizeof text, "Player %d is back", player + 1);
         notice_show(text);
     } else if (now_is == tbm::SEAT_LOST && before != now_is) {
+        // Its game differed, or it was closed and is back before the server missed it: the seat does not say which
+        const bool differed = s_ref.desync_at != 0;
         s_peer_hash_frame[player] = 0;  // its fingerprints so far are of a match it is about to give up
         s_ref.desync_at = 0;
         if (was_told) return;
-        s_ref.out_of_step |= (u8)(1 << player); // it was here all along, so it is the server's desync vote
+        if (differed) s_ref.out_of_step |= (u8)(1 << player);
         s_ref.away_at[player] = std::max<u32>(now_ms(), 1);
-        plog("netplay: player %d fell out of step: it gets the match again\n", player + 1);
-        snprintf(text, sizeof text, "Player %d fell out of step\nIt gets the match again", player + 1);
+        plog("netplay: player %d %sgets the match again\n", player + 1, differed ? "fell out of step: it " : "");
+        snprintf(text, sizeof text, differed ? "Player %d fell out of step\nIt gets the match again" : "Player %d gets the match again", player + 1);
         notice_show(text);
     }
 }

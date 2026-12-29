@@ -1,0 +1,140 @@
+TBRULES 1
+time 150000
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 taken of teams teams 0 1 zone 58 25 4 3
+1 clock
+2 clock
+3 taken of teams teams 0 1 zone 100 57 3 4
+4 clock
+5 clock
+6 taken of teams teams 0 1 zone 67 98 4 3
+7 clock
+8 clock
+9 taken of teams teams 0 1 zone 25 66 3 4
+10 clock
+11 clock
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0 switch off
+  when 0 just taken
+  when 0 belongs to 0
+  do start 1
+  do stop 2
+  object 59 27
+  ready 1
+
+rule 1 switch on
+  when 0 just taken
+  when 0 belongs to 1
+  do start 2
+  do stop 1
+  object 59 27
+  ready 0
+
+rule 2
+  when 1 is 5000
+  do start 1
+  ready 2
+  points 1 others 0
+
+rule 3
+  when 2 is 5000
+  do start 2
+  ready 3
+  points 1 others 0
+
+rule 4 switch off
+  when 3 just taken
+  when 3 belongs to 0
+  do start 4
+  do stop 5
+  object 101 59
+  ready 4
+
+rule 5 switch on
+  when 3 just taken
+  when 3 belongs to 1
+  do start 5
+  do stop 4
+  object 101 59
+  ready 5
+
+rule 6
+  when 4 is 5000
+  do start 4
+  ready 6
+  points 1 others 0
+
+rule 7
+  when 5 is 5000
+  do start 5
+  ready 7
+  points 1 others 0
+
+rule 8 switch off
+  when 6 just taken
+  when 6 belongs to 0
+  do start 7
+  do stop 8
+  object 69 101
+  ready 8
+
+rule 9 switch on
+  when 6 just taken
+  when 6 belongs to 1
+  do start 8
+  do stop 7
+  object 69 101
+  ready 9
+
+rule 10
+  when 7 is 5000
+  do start 7
+  ready 10
+  points 1 others 0
+
+rule 11
+  when 8 is 5000
+  do start 8
+  ready 11
+  points 1 others 0
+
+rule 12 switch off
+  when 9 just taken
+  when 9 belongs to 0
+  do start 10
+  do stop 11
+  object 27 69
+  ready 12
+
+rule 13 switch on
+  when 9 just taken
+  when 9 belongs to 1
+  do start 11
+  do stop 10
+  object 27 69
+  ready 13
+
+rule 14
+  when 10 is 5000
+  do start 10
+  ready 14
+  points 1 others 0
+
+rule 15
+  when 11 is 5000
+  do start 11
+  ready 15
+  points 1 others 0
+
+rule 16
+  object 23 105
+  black crate 0 at 23 105
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+most points
+  teams 0 1

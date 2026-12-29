@@ -9,7 +9,6 @@
 #include "scene_shadow.h"
 #include "scene_vehicles.h"
 #include "scene_vehicles_rolling.h"
-#include "game/battle/vehicles/vehicle_set.h"
 #include <cmath>
 #include <iterator>
 
@@ -114,46 +113,37 @@ void add_propeller(Drawing& drawing, const Watcher& watcher, const Propeller& pr
 }
 
 // ---------------------------------------------------------------- the model
-// A vehicle of a weapon set can have colours of its own
-MeshStyle style_of(u32 one) {
-    MeshStyle style;
-    if (const VehicleLook* its_own = vehicle_look(one)) style.paint = {its_own->hull, its_own->panel};
-    return style;
-}
-
-Tint tint_of(const Look& look, int port_model) {
+Tint tint_of(const Look& look) {
     Tint tint;
-    hd_arm_colours(port_model, look.picture_colours, tint.cloth, tint.band);
-    tint.is_white = is_of_one_colour(look);      // it is hit, or an order is about it
+    tint.is_white = look.is_hit;                 // or an order is about it
     if (tint.is_white) tint.flash = hd_flash_of(look.plain_colour);
     return tint;
 }
 
 // The model its weapon set brings for the part, or the port's own, or else the disc's shape
-void add_solid_part(Drawing& drawing, const PlacedPart& part, const MeshStyle& style) {
+void add_solid_part(Drawing& drawing, const PlacedPart& part) {
     hd_tell_vehicle_part(part.who.at, part.polygons);
     const int of_its_set = hd_arm_of_vehicle(hd_mesh_hash(part.polygons), part.who.at);
     const int port_model = of_its_set != PortModel::NONE ? of_its_set : port_model_of(part, NO_WEAPON).number;
-    if (port_model != PortModel::NONE) drawing.port_model(part.who, rolled(part), port_model, tint_of(part.look, port_model), track_gone(part));
-    else add_mesh(drawing, part, style);
+    if (port_model != PortModel::NONE) drawing.port_model(part.who, rolled(part), port_model, tint_of(part.look), track_gone(part));
+    else add_mesh(drawing, part, {});
 }
 
 // One that is half seen is so as a whole: nothing within it shows
-void add_part(const Scene& scene, Drawing& drawing, PlacedPart part, const MeshStyle& style) {
-    if (!part.look.is_see_through) return add_solid_part(drawing, part, style);
+void add_part(const Scene& scene, Drawing& drawing, PlacedPart part) {
+    if (!part.look.is_see_through) return add_solid_part(drawing, part);
     part.look.is_see_through = false;
     Drawing whole(scene.camera);
-    add_solid_part(whole, part, style);
+    add_solid_part(whole, part);
     const auto middle = [&](u32 row) { return (float)part.place.m[row][3]; };
     drawing.half_seen({middle(0), middle(1), middle(2)}, std::move(whole));
 }
 
 void add_vehicle(const Scene& scene, Drawing& drawing, u32 one) {
-    const MeshStyle style = style_of(one);
     for (const PlacedPart& part : parts_of_vehicle(one)) {
         const bool is_rider = part.who.at != one;
         if (is_rider) add_body_of(scene, part.who.at, part, drawing);
-        else add_part(scene, drawing, part, style);
+        else add_part(scene, drawing, part);
     }
 }
 

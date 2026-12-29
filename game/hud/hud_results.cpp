@@ -4,8 +4,10 @@
 // the player's team, else the points of every team, and below the Buddies that the player's team has killed of each. What
 // stands here is what that routine decides, for as many teams as the battle has; hd_words.cpp draws it. The world is darker behind it.
 #include "hud_results.h"
+#include "battle_words.h"
 #include "big_word.h"
 #include "game/battle/memory/game_records.h"
+#include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
 #include "game/battle/teams/teams.h"
 #include "shared/team_colours.h"
@@ -13,12 +15,7 @@
 
 namespace {
 
-const u32 GAME_TEXTS = ra(0x80046B14u);              // -> the game's words, the address of each
 const u32 BATTLE_END = ra(0x800C0468u);              // namespace battle_end
-
-// The words of the table, by their place among the game's
-constexpr u32 TEXT_KILLS = 11, TEXT_POINTS = 12, TEXT_FIRST_AWARD = 14;
-u32 game_text(u32 number) { return mem_read32(mem_read32(GAME_TEXTS) + 4 * number); }
 
 // ---------------------------------------------------------------- where things go
 
@@ -53,9 +50,9 @@ bool flashes(u32 number) {
 }
 
 // A row with a number for each team; its words stand two pixels higher than the numbers
-template <class Number> void add_row(ResultsTable& table, u32 words, int wide, int y, Number number_of) {
+template <class Number> void add_row(ResultsTable& table, const char* words, int wide, int y, Number number_of) {
     constexpr int WORDS_UP = 2;
-    table.texts.push_back({game_text(words), wide / 16, y - WORDS_UP});
+    table.texts.push_back({in_players_language(words), wide / 16, y - WORDS_UP});
     const int teams = setup::teams(MATCH_SETUP);
     const Columns columns = columns_of(teams);
     for (int number = 0; number < teams; number++) {
@@ -71,13 +68,13 @@ void add_awards(ResultsTable& table, u32 counts, int wide) {
     for (u32 place = 0; place < team_count::AWARD_PLACES; place++) {
         const u16 award = team_count::awards(counts, place);
         if (award == team_count::NO_AWARD) continue;
-        table.texts.push_back({game_text(TEXT_FIRST_AWARD + award), wide / 2 - LEFT_OF_MIDDLE, (FIRST_ROW + ROW * (int)place) * table.high / 256});
+        table.texts.push_back({words_of_award(award), wide / 2 - LEFT_OF_MIDDLE, (FIRST_ROW + ROW * (int)place) * table.high / 256});
     }
 }
 
 void add_points(ResultsTable& table, int wide) {
     constexpr u32 WHITE = 0xFFFFFF;
-    add_row(table, TEXT_POINTS, wide, 35 * table.high / 64, [](u32 number) {
+    add_row(table, "POINTS:", wide, 35 * table.high / 64, [](u32 number) {
         return ResultsNumber{(int)team::points(team_at(number)), 0, 0, flashes(number) ? WHITE : colour_of(number)};
     });
 }
@@ -85,7 +82,7 @@ void add_points(ResultsTable& table, int wide) {
 // Close under the big word when awards follow it, else further down, below the points
 void add_kills(ResultsTable& table, u32 by, bool above_awards, int wide) {
     const int y = above_awards ? 25 * table.high / 64 : 95 * table.high / 128;
-    add_row(table, TEXT_KILLS, wide, y, [by](u32 victim) {
+    add_row(table, "KILLS:", wide, y, [by](u32 victim) {
         return ResultsNumber{(int)team_count::kills(counts_of(by), victim), 0, 0, colour_of(victim)};
     });
 }

@@ -421,6 +421,23 @@ std::vector<u8> make_bind(const std::vector<std::pair<std::string, std::vector<u
     return out;
 }
 
+bool read_bind(const std::vector<u8>& bind, std::vector<std::pair<std::string, std::vector<u8>>>& files) {
+    files.clear();
+    if (bind.size() < 8 || memcmp(bind.data(), "BIND", 4)) return false;
+    u32 count;
+    memcpy(&count, &bind[4], 4);
+    if (count >= 512 || bind.size() < 8 + 40 * (size_t)count) return false;
+    for (u32 i = 0; i < count; i++) {
+        const char* name = (const char*)&bind[8 + 40 * i];
+        u32 at, size;
+        memcpy(&at, &bind[8 + 40 * i + 32], 4);
+        memcpy(&size, &bind[8 + 40 * i + 36], 4);
+        if ((u64)at + size > bind.size()) return false;
+        files.emplace_back(std::string(name, strnlen(name, 32)), std::vector<u8>(bind.begin() + at, bind.begin() + at + size));
+    }
+    return true;
+}
+
 // a whole number from lo to hi: the range is checked on the double first, so a later cast to an integer is defined
 // (NaN and the infinities fail the comparisons)
 static bool whole_in(const Json& v, double lo, double hi) {

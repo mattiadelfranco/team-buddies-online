@@ -14,6 +14,7 @@ struct Look {
     int picture_moved;                         // so many dots further to the right in it than the faces say
     u32 plain_colour;                          // of the faces without a picture: red, green and blue, 8 bits each, red lowest
     bool is_see_through;
+    bool is_hit = false;                       // for a moment all of it is in the plain colour, its picture too
 };
 
 struct PlacedPart {

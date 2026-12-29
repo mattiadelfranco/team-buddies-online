@@ -1,8 +1,11 @@
 """What flies: the plane and the biplane, the microlite, the helicopter and the two jump jets, and the two stealth bombers,
 which share their shape and their wheels."""
 import math
-from shapes.palette import BRIGHT_METAL, DARK, DIM_METAL, ENAMEL, HULL, LEAD, METAL, NIGHT, PALE, PANEL, STEALTH, YELLOW, flat
-from shapes.solid import MIDDLE, block, both, lofted, part, rod, slab, turned_on
+from shapes.animal_parts import Upright, oval
+from shapes.palette import (BRIGHT_METAL, BRIGHT_RED, DARK, DIM_METAL, ENAMEL, HAT_BLACK, HAT_SHEEN, HULL, JACKET, JACKET_DARK, LEAD, METAL, NIGHT, PALE, PANEL,
+                            SCARF, SCARF_EDGE, STEALTH, WHITE, YELLOW, flat)
+from shapes.scenery_parts import patch
+from shapes.solid import MIDDLE, block, both, lofted, part, rect, rod, slab, turned_on
 from shapes.tank_parts import TILTED
 from shapes.vehicle_parts import lying_on, opening, wheel
 
@@ -28,7 +31,7 @@ def leaning(piece, degrees, y, z):
     return piece.turned("x", degrees).moved(0, y, z)
 
 
-# ---------------------------------------------------------------- the plane, the biplane
+# ---------------------------------------------------------------- the plane, the biplane and its crew
 def nose(z, y, r):
     """The dark ring at the front with the hub that the propeller sits on"""
     return [turned_on(flat(DARK), "z", (0, y, z), [(-14, r), (4, r)], 3), turned_on(HULL, "z", (0, y, z), [(-10, r * 0.72), (16, r * 0.6)], 6)]
@@ -64,8 +67,49 @@ def biplane():
     lower = wing(HULL, (549, 140, 312, -38, -8), (435, 64, 390, -54, 6), (80, 44, 392, -84, 92))
     upper = wing(HULL, (549, -92, 82, -22, 12), (435, -168, 162, -36, 26), (170, -172, 164, -40, 62))
     post = block(HULL, (-88, 88), (200, 350), (20, 290), 16)
-    return {"body": part(0x8BD4E2CB, MIDDLE, [body, cowl, *nose(472, 172, 66), leaning(opening(MIDDLE, 112), 14, 146, -190), leaning(lower.moved(0, 0, -216), 8, 0, 216),
-                                             leaning(upper, 13, 362, 140), post, *tail(-898, -560, 142, fin)], turn=ASKEW)}
+    return {"body": part(0x8BD4E2CB, MIDDLE,
+                         [body, cowl, *nose(472, 172, 66), leaning(opening(MIDDLE, 112), 14, 146, -190), leaning(lower.moved(0, 0, -216), 8, 0, 216),
+                          leaning(upper, 13, 362, 140), post, *tail(-898, -560, 142, fin)], turn=ASKEW), "crew": crew()}
+
+
+def flier(hat):
+    """One of the two brothers in the biplane, as far as one sees him: a black mask, a scarf with two ends over a green jacket"""
+    body = Upright(JACKET, 96, -6, 236)
+    mask = [(0, 200), (18, 193), (44, 204), (92, 186), (92, 150), (74, 136), (58, 160), (38, 140), (18, 160), (0, 150)]
+    ends = [[(28, 112), (54, 112), (54, 6), (28, 6)], [(58, 106), (82, 106), (82, 0), (58, 0)]]
+
+    def end(edge):
+        """An end of the scarf: rust around, yellow, two red stripes"""
+        x, y = (edge[0][0], edge[1][0]), (edge[2][1], edge[0][1])
+        return [body.painted(SCARF_EDGE, edge, layer=4), body.painted(SCARF, rect(x[0] + 4, x[1] - 4, y[0] + 4, y[1] - 4), layer=5),
+                body.painted(BRIGHT_RED, *(rect(x[0] + 4, x[1] - 4, y[0] + v, y[0] + v + 13) for v in (14, 38)), layer=6)]
+    return [body.body(), body.band(DARK, -10, 34, axis="y"), body.band(JACKET_DARK, 34, 42, axis="y"), body.band(DARK, 124, 240, axis="y"),
+            body.painted(WHITE, rect(-93, 93, 126, 216), layer=2), body.painted(DARK, [*mask, *((-x, y) for x, y in mask[-2:0:-1])], layer=3),
+            body.painted(WHITE, oval(30, 178, 6, 5, 10), oval(-30, 178, 6, 5, 10), layer=4), body.band(SCARF_EDGE, 98, 128, 2, "y"),
+            body.band(SCARF, 103, 124, 3, "y"), *(q for edge in ends for q in end(edge)), *hat]
+
+
+def crew():
+    """Two brothers, one behind the other: a top hat, and a helmet in black and white squares"""
+    on_hat = lambda turn, y: ((math.sin(turn), 0, math.cos(turn)), 77 + (y - 226) * 0.13, y)
+
+    def sheen(turn, y):
+        way, r, y = on_hat(turn, y)
+        return (way[0] * (r + 2), y, way[2] * (r + 2)), way
+    top_hat = [turned_on(HAT_BLACK, "y", (0, 0, 0), [(214, 124), (227, 124)], 5, 28), turned_on(HAT_BLACK, "y", (0, 0, 0), [(222, 77), (354, 94)], 6, 28),
+               *(patch(flat(HAT_SHEEN), sheen, turn, (238, 340)) for turn in ((0.5, 0.75), (0.85, 0.93)))]
+
+    def dome(turn, up, lift=0.0):
+        way = (math.sin(turn) * math.cos(up), math.sin(up), math.cos(turn) * math.cos(up))
+        return (way[0] * (124 + lift), 172 + way[1] * (112 + lift), way[2] * (124 + lift)), way
+    ROWS = (0, 0.42, 0.84, 1.28)
+    squares = [patch(flat(DARK), lambda t, u: dome(t, u, 2), (math.tau * k / 8, math.tau * (k + 1) / 8), up) for row, up in enumerate(zip(ROWS, ROWS[1:]))
+               for k in range(row % 2, 8, 2)]
+    helmet = [turned_on(WHITE, "y", (0, 0, 0),
+                        [(160, 120), (172, 124), *((172 + 112 * math.sin(a), 124 * math.cos(a)) for a in (math.pi / 2 * n / 8 for n in range(1, 8))), (284, 6)],
+                        0, 32), *squares]
+    seated = lambda pieces, back: [leaning(p.moved(0, 0, -back), 12.65, 162, -115) for p in pieces]
+    return part(0x0B7A2B3F, (0, 162, -115), seated(flier(top_hat), 57) + seated(flier(helmet), 304), turn=LEANING)
 
 
 # ---------------------------------------------------------------- the microlite

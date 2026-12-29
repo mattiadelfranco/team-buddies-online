@@ -309,10 +309,6 @@ enum IconId { ICON_NONE = -1, ICON_CROSS, ICON_CIRCLE, ICON_SQUARE, ICON_TRIANGL
 void icon_atlas_build();
 const u32* icon_atlas_pixels(int& w, int& h); // premultiplied BGRA, nullptr if unavailable
 int icon_slot(InputDevice dev, IconId id);    // atlas slot, -1 = keep the game's own icon
-// ------------------------------------------------------------------ the language that is shown (hd_text.cpp)
-// the shown language (online on the European disc: the player's own while the match runs in English): a line of the
-// game's English text (its letters, no spaces) in that language, or nullptr (not a line of the text, or not on)
-const std::string* hd_text_translate(const std::string& letters);
 bool gamepad_init();
 void gamepad_shutdown();
 int gamepad_poll(int first_player); // returns the InputDevice family used this frame, or -1
