@@ -50,7 +50,6 @@ std::string room_text(const LobbyInfo& room) {
     switch (room.stage) {
     case LOBBY_SEARCHING: return room.quick ? "Looking for players..." : room.host ? "Opening the room..." : "Looking for the room...";
     case LOBBY_CONNECTING: return room.host ? "Opening the room..." : "Connecting to the host...";
-    case LOBBY_CARDS: return "Getting the host's data...";
     case LOBBY_MAP: return "Getting the host's level...";
     case LOBBY_WAITING:
         if (!room.host) return "Waiting for the host to start";
@@ -110,7 +109,7 @@ Screen room_screen(const LobbyInfo& room) {
     s.code = room.code;
     s.players = players_of(room);
     s.text = words(room_text(room));
-    if (room.stage == LOBBY_CARDS || room.stage == LOBBY_MAP) s.percent = std::clamp(room.percent, 0, 100);
+    if (room.stage == LOBBY_MAP) s.percent = std::clamp(room.percent, 0, 100);
     if (room.stage == LOBBY_WAITING) {
         s.detail = room_detail(room);
         if (room.host && room.can_start) s.actions.push_back({YES, words("Start the match")});

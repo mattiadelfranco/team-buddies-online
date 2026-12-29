@@ -2,6 +2,7 @@
 // battle follows the other. The game's own start (EXE 8001AB6C) went through its logos, films, menus and the story's park.
 #include "battle_program.h"
 #include "battle.h"
+#include "battle_options.h"
 #include "game/battle/memory/battle_storage.h"
 #include "game/console/psx.h"
 #include "game/recompiled/game_call.h"
@@ -65,7 +66,6 @@ const u32 PICTURES_READY = ra(0x8003C608u);          // (): the graphics chip, t
 const u32 GEOMETRY_READY = ra(0x80023C20u);          // (): the chip that turns and projects points
 const u32 PADS_READY = ra(0x80041528u);              // ()
 const u32 USUAL_OPTIONS = ra(0x80043238u);           // (): the options and the next battle, as a new game has them
-const u32 SAVED_OPTIONS = ra(0x8003BF4Cu);           // (a slot): and as they are on the memory card in it, if there is one
 const u32 LANGUAGE = ra(0x8004CEF8u);                // of the texts and the pictures with words
 
 // From here on the console's events, a vblank or another, call what the game has for them. call_game puts the processor
@@ -76,12 +76,11 @@ void answer_interrupts(CPU* c) {
 }
 
 void make_machine_ready(CPU* c) {
-    constexpr u32 FIRST_SLOT = 0;
     call_game(c, INTERRUPTS_READY);
     answer_interrupts(c);
     for (const u32 routine : {PICTURES_READY, GEOMETRY_READY, PADS_READY, USUAL_OPTIONS})
         call_game(c, routine);
-    call_game(c, SAVED_OPTIONS, FIRST_SLOT);
+    put_options_in_memory(g_settings.battle);
     mem_write32(LANGUAGE, (u32)rt_language());
 }
 

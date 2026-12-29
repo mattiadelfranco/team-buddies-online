@@ -3164,7 +3164,7 @@ static void rules_send(bool now = false) {
 
 static const size_t kChatMost = 80;
 // the game passes chat on from the waiting room (its stages 3, 4 and 8) and between battles
-static bool chat_live(const RoomView& v) { return !v.solo && (v.stage == 3 || v.stage == 4 || v.stage == 8 || v.between); }
+static bool chat_live(const RoomView& v) { return !v.solo && (v.stage == 4 || v.stage == 8 || v.between); }
 static void chat_send() {
     if (s_chat.empty() || !chat_live(s_rv)) return; // not now: the line stays in the box
     room_link_send(("chat " + s_chat).c_str());
@@ -3192,7 +3192,6 @@ static std::wstring room_status(const RoomView& v) {
     switch (v.stage) {
     case 1: return v.quick ? T(L"Looking for a room...") : T(L"Asking the server for a room...");
     case 2: return T(L"Connecting to the host...");
-    case 3: return T(L"Getting the host's memory cards: ") + std::to_wstring(v.percent) + L"%";
     case 8: return T(L"Getting the host's map: ") + std::to_wstring(v.percent) + L"%";
     case 4:
         if (v.solo) return graphics_notice_line().empty() ? T(L"Pick who plays and the battle, then start.") : graphics_notice_line();
@@ -3439,7 +3438,7 @@ static void chat_section(Rc r, const RoomView& v) {
     const float extra = std::max(0.0f, (r.w - 3 * 6 - sum) / 4);
     float x = r.x;
     for (int i = 0; i < 4; i++) {
-        if (button_tonal(ID_ONL_EMOTE + i, {x, log.b() + 8, ws[i] + extra, qh}, T(kEmote[i]), 0, v.stage == 4 || v.stage == 3)) room_link_send(("emote " + std::to_string(i + 1)).c_str());
+        if (button_tonal(ID_ONL_EMOTE + i, {x, log.b() + 8, ws[i] + extra, qh}, T(kEmote[i]), 0, v.stage == 4)) room_link_send(("emote " + std::to_string(i + 1)).c_str());
         x += ws[i] + extra + 6;
     }
     if (clicked(ID_ONL_CHAT, in)) s_chat_on = true;

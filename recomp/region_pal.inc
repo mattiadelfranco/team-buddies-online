@@ -49,7 +49,6 @@ static Patch k_patches[] = {
     // pads
     // the options of a player (button layout, vibration, cameras): players 5 and 6 have their own copy
     {"SYS", 0x80043708u, "c->r[2] + 12u", "c->r[2] + 12u + (g_six ? six_options(c->r[4]) : 0u)"},
-    {"SYS", 0x80043568u, nullptr, "if (g_six) six_options_init();"},
     {"SYS", 0x80043AA0u, "< 0x4u", "< (g_six ? 6u : 4u)"},
     {"SYS", 0x80043AB4u, "c->r[2] + c->r[5]", "c->r[2] + c->r[5] + (g_six ? six_options(c->r[5]) : 0u)"},
     {"SYS", 0x80043AC0u, nullptr, "if (g_six) six_camera_all(c->r[4]);"},
