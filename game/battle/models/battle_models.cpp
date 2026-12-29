@@ -23,12 +23,12 @@ using types::shot_type_of, types::weapon_type_of;
 // ---------------------------------------------------------------- the rows of the models
 const u32 PICTURES = ra(0x80049964u);                // the battle's pictures (named_picture)
 
-void draw_as(u32 kind, u32 which, s16 model) { figures::fill_row(kind, (s16)which, figures::model_numbered(model) + model::NAME); }
+void draw_as(u32 kind, u32 which, s16 model) { figures::fill_row(kind, (s16)which, figures::name_at(figures::model_numbered(model) + model::NAME)); }
 
 // ---------------------------------------------------------------- what is held in some moves
 // What units hold only while they move in a certain way: the binoculars of who looks about, and one thing at most of each type
 const u32 HELD_COUNT = ra(0x800C044Eu);              // u16
-const u32 BINOCULARS = ra(0x80119AFCu), NAME_OF_BINOCULARS = ra(0x80053FD4u);   // -> a figure; TOY_BINOS
+const u32 BINOCULARS = ra(0x80119AFCu);               // -> a figure
 
 u32 figure_of_held(u32 which) {
     const u32 made = figures::take_figure();
@@ -275,7 +275,7 @@ void begin_rows() {
     figures::make_row(model_kind::SHOT, SHOT_LOOKS);
     figures::make_row(model_kind::VEHICLE, (u16)vehicle_count());
     figures::make_row(model_kind::HELD_IN_MOVES, HELD);
-    figures::fill_row(model_kind::HELD_IN_MOVES, (s16)mem_read16(HELD_COUNT), NAME_OF_BINOCULARS);
+    figures::fill_row(model_kind::HELD_IN_MOVES, (s16)mem_read16(HELD_COUNT), "TOY_BINOS");
     mem_write32(BINOCULARS, figure_of_held(mem_read16(HELD_COUNT)));
     mem_write16(HELD_COUNT, (u16)(mem_read16(HELD_COUNT) + 1));
     mem_write16(COMMON_BODY, (u16)figures::NO_MODEL);

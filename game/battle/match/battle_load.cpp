@@ -285,16 +285,14 @@ void start_the_clock(CPU* c) {
 }
 
 void say_ready(CPU* c) {
-    big_word::find_pictures(c);
+    big_word::find_pictures();
     buddy_rules_battle();                            // the battle has been laid out: a Buddy pack's animations that count
     for (u32 i = 0; i < setup::players(MATCH_SETUP); i++) big_word::say(big_word::READY, view_link::view(view_link_at(i)));
 }
 
 // ---------------------------------------------------------------- the scenery, and the picture of what a mission counts
-const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu);    // (its name, 1: it may be lacking) -> it, 0 none
 const u32 COUNTED_PICTURE = ra(0x800C04A4u);         // -> beside the counter of a mission
 const u32 SONG_IS_CHOSEN = ra(0x800C04A8u);
-const u32 PICTURE_OF_RUBBISH = ra(0x80054010u), PICTURE_OF_LANTERN = ra(0x80054018u), PICTURE_OF_ANKH = ra(0x80054024u);
 
 void set_up_scenery(CPU* c) {
     constexpr u32 MAPS_IN_RUINS[] = {4, 14, 22, 29, 30};
@@ -305,11 +303,11 @@ void set_up_scenery(CPU* c) {
 }
 
 // ---------------------------------------------------------------- what a mission counts
-u32 name_of_counted_picture() {
+const char* name_of_counted_picture() {
     switch (setup::map(MATCH_SETUP)) {
-    case 1: case 45: return PICTURE_OF_RUBBISH;
-    case 19: case 37: return PICTURE_OF_LANTERN;
-    default: return PICTURE_OF_ANKH;
+    case 1: case 45: return "RUBBISH";
+    case 19: case 37: return "LANT_ICO";
+    default: return "ANKH";
     }
 }
 
@@ -357,7 +355,7 @@ void battle::load(CPU* c) {
     motors_off();
     for (u32 i = 0; i < BASE_SOUND_COUNT; i++) mem_write32(BASE_SOUNDS + 4 * i, 0);
     set_up_scenery(c);
-    mem_write32(COUNTED_PICTURE, call_game(c, ROUTINE_FIND_PICTURE, name_of_counted_picture(), 1));
+    mem_write32(COUNTED_PICTURE, thing_pictures::record_of(name_of_counted_picture()));
     mem_write32(SONG_IS_CHOSEN, 0);
     read_battle_pads();
 }
