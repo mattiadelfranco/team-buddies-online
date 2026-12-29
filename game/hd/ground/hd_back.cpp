@@ -117,7 +117,7 @@ bool show(int world) {
 bool hd_back_on() {
     static int on = -1;
     if (on < 0) {
-        on = hd_on() && g_renderer->hd() && show(HD_GREEN);
+        on = hd_on() && show(HD_GREEN);
         if (hd_on() && !on) plog("hd backdrop: no picture, or not with this renderer\n");
     }
     return on != 0;

@@ -38,8 +38,6 @@
 {"The host disbanded the party", "Chi ospita ha sciolto il gruppo", "El anfitrión ha disuelto el grupo"},
 {"Could not save to the memory card.", "Non è stato possibile salvare sulla memory card.", "No se pudo guardar en la memory card."},
 {"The log says which file.", "Il log dice quale file.", "El log dice qué archivo."},
-{"Simple graphics", "Grafica semplice", "Gráficos simples"},
-{"Neither Direct3D 12 nor Vulkan starts on this PC. A newer graphics driver may help.", "Su questo PC non partono né Direct3D 12 né Vulkan. Un driver grafico più nuovo può aiutare.", "En este PC no arrancan ni Direct3D 12 ni Vulkan. Un controlador gráfico más nuevo puede ayudar."},
 {"PLAYER {} WINS", "VINCE IL GIOCATORE {}", "GANA EL JUGADOR {}"},
 {"A COMPUTER TEAM WINS", "VINCE UNA SQUADRA DEL COMPUTER", "GANA UN EQUIPO DEL ORDENADOR"},
 {"NO WINNER", "NESSUN VINCITORE", "SIN GANADOR"},

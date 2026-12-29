@@ -70,6 +70,10 @@ bool hidden_run() {
     static const bool h = getenv("TB_HIDDEN") != nullptr;
     return h;
 }
+bool undrawn_run() {
+    static const bool undrawn = getenv("TB_RENDERER") && !strcmp(getenv("TB_RENDERER"), "software");
+    return undrawn;
+}
 
 void fatal(const char* fmt, ...) {
     char buf[4096];
@@ -862,11 +866,9 @@ void hotkey(int f, bool shift) {
         plog("anti-aliasing %s\n", k_aa_names[g_settings.anti_aliasing]);
         break;
     case 7:
-        g_settings.texture_filter = (settings_tex_filter(g_settings) + 1) % TEX_COUNT;
-        if (settings_tex_filter(g_settings) != g_settings.texture_filter) g_settings.texture_filter = TEX_NEAREST;
+        g_settings.texture_filter = settings_smooth_textures(g_settings) ? TEX_NEAREST : TEX_BILINEAR;
         plog("texture filtering %s\n", k_tex_filter_names[g_settings.texture_filter]);
         break;
-    case 8: if (!settings_hd(g_settings)) g_settings.true_color = !g_settings.true_color; break;
     case 10: { // original <-> the rate chosen in the ini (60 if none)
         static int last_on = 60;
         if (g_settings.frame_rate != 0) { last_on = g_settings.frame_rate; g_settings.frame_rate = 0; }

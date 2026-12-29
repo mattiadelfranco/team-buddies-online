@@ -1,5 +1,5 @@
 // gpu.cpp - GPU command processor (GP0/GP1), VRAM transfers and display state.
-// Drawing is delegated to a Renderer (software reference or SDL GPU with upscaling).
+// Drawing is delegated to a Renderer (gpu_sdlgpu.cpp, or in tests one that draws nothing).
 #include "psx.h"
 #include "game/hd/scene/scene_drawing.h"
 #include "game/online/snapshot.h"
@@ -225,7 +225,7 @@ void gpu_vblank() {
             if (held) interp_reset(); // nothing of the frames nobody saw is blended in
             held = false;
             DisplayInfo d = gpu_display();
-            g_renderer->next_frame(); // xBR cache / AI upkeep, however the picture is shown
+            g_renderer->next_frame(); // the texture pictures' upkeep, however the picture is shown
             if (!interp_present(d)) g_renderer->present(d); // frame_rate 60: an in-between frame instead
         }
     }
@@ -469,7 +469,6 @@ static void w2_vblank() {
         s_w2_flat_run = 0;
         s_w2_flat = false;
     }
-    g_pgxp = settings_pgxp(g_settings);
     if (++s_w2_vbl >= 4) w2_flip();
 }
 
@@ -644,7 +643,6 @@ void gpu_hd_view(const HdView& seen) {
         if (stretch.from == stretch.until) return;
         GpuDrawState state = deep(DEEP_SOLID, thing);
         state.hd_net = hd_net_at();
-        state.dither = s_e1 & 0x200;           // as the game's own pictures are drawn
         hd_squares_draw(*seen.ground, stretch, [&](const HdWorldPlace& place) { return hd_seen_by(seen, place); }, ox, oy, state);
         if (g_interp_on) interp_rec_squares(stretch, ox, oy, state);
     };
@@ -691,11 +689,10 @@ static void draw_polygon() {
         set_texpage(uvw[1] >> 16);
     }
     if (g_gpu_skip_draw) return; // online: another player's view; a word that the port writes (the state above is still set, as the game expects)
-    pgxp_apply(v, n, xy_at, xy_w, g_pgxp && !g_gpu_flat2d);
+    pgxp_apply(v, n, xy_at, xy_w, !g_gpu_flat2d);
     int flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0) | (gouraud ? PF_GOURAUD : 0);
     if (tex && (s_e1 & 0x800) && s_tex_disable_allowed) flags &= ~PF_TEXTURED;
     GpuDrawState ds = st;
-    ds.dither = (s_e1 & 0x200) && ((flags & PF_GOURAUD) || ((flags & PF_TEXTURED) && !(flags & PF_RAW)));
     if (tex) {
         int u0 = 255, v0 = 255, u1 = 0, v1 = 0, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20);
         for (int k = 0; k < n; k++) {
@@ -729,7 +726,6 @@ static void draw_rect() {
     u32 col = s_cmd[0] & 0xFFFFFF;
     int flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0);
     GpuDrawState ds = st;
-    ds.dither = false;
     if (tex && !(s_e1 & 0x3000)) {
         icons_apply(ds, u, vv, w, h);   // button prompts follow the input device
         hd_text_apply(ds, u, vv, w, h); // letters drawn from their HD reconstruction
@@ -753,7 +749,6 @@ static void draw_line_seg(u32 c0, u32 xy0, u32 c1, u32 xy1, bool semi, bool gour
     a.gte = at0 && pgxp_at(at0, xy0); b.gte = at1 && pgxp_at(at1, xy1);
     if (std::abs(a.x - b.x) >= 1024 || std::abs(a.y - b.y) >= 512) return;
     GpuDrawState ds = st;
-    ds.dither = (s_e1 & 0x200) && gouraud;
     int flags = (semi ? PF_SEMI : 0) | (gouraud ? PF_GOURAUD : 0);
     w2_submit(W2Prim{W2_LINE, 2, false, false, flags, {a, b}, 0, 0, 0, ds});
 }

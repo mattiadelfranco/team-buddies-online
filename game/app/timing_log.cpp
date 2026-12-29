@@ -76,13 +76,13 @@ void head() {
 #endif
     fprintf(s_file, "Team Buddies timing log\n");
     fprintf(s_file, "system: %s, processor: %s, %u threads\n", system, processor().c_str(), std::thread::hardware_concurrency());
-    fprintf(s_file, "graphics card: %s (%s)\n", s_gpu.c_str(), s.renderer == 0 ? "software renderer" : present_backend());
+    fprintf(s_file, "graphics card: %s (%s)\n", s_gpu.c_str(), present_backend());
     fprintf(s_file, "window: %d x %d, screen %d Hz, vsync %s\n", w, h, platform_refresh_hz(), settings_vsync(s) ? "on" : "off");
-    fprintf(s_file, "settings: resolution %dx%s, anti-aliasing %s, texture filtering %s, frame rate %s, low latency %s, HD %s\n", render_scale(),
+    fprintf(s_file, "settings: resolution %dx%s, anti-aliasing %s, texture filtering %s, frame rate %s, low latency %s\n", render_scale(),
             s.scale == SCALE_SCREEN ? " (screen)" : "", k_aa_names[std::clamp(settings_aa(s), 0, AA_COUNT - 1)],
-            k_tex_filter_names[std::clamp(settings_tex_filter(s), 0, TEX_COUNT - 1)],
+            k_tex_filter_names[settings_smooth_textures(s) ? TEX_BILINEAR : TEX_NEAREST],
             s.frame_rate == FRAME_RATE_MONITOR ? "monitor" : s.frame_rate >= 60 ? std::to_string(s.frame_rate).c_str() : "original",
-            s.frame_low_latency ? "on" : "off", settings_hd(s) ? "on" : "off");
+            s.frame_low_latency ? "on" : "off");
     fprintf(s_file, "a line a second, times in milliseconds:\n"
                     "  shown     pictures shown\n"
                     "  between   of them, in-between pictures (frame rate above the game's own)\n"

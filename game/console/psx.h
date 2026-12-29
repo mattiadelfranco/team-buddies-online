@@ -170,7 +170,6 @@ extern u32 g_gte_mark_n[2];            // how many: this frame's [g_gte_mark_cur
 extern int g_gte_mark_cur;
 // PGXP (rec.h, gte.cpp, gpu.cpp): the sub-pixel part of the screen positions RTPS / RTPT produced, kept by the RAM
 // address their words are carried to, with the camera depth. Nothing emulated reads it.
-extern bool g_pgxp;     // the setting: the fine places are drawn
 extern u32 g_gte_frame; // frames shown (gpu.cpp): a note from this frame or the last one is current
 double pgxp_word(u32 addr); // the whole number kept at addr with what it lost on the way there, when that is known
 double gte_fine_tr(int k); // the GTE's translation (k: 0 x, 1 y, 2 z) with what its whole number lost, when that is known
@@ -198,7 +197,6 @@ struct GpuDrawState {
     u8 tex_mask_x, tex_mask_y, tex_off_x, tex_off_y;
     s16 clip_x1, clip_y1, clip_x2, clip_y2;
     bool set_mask, check_mask;
-    bool dither;
     s8 icon = -1;          // >= 0: draw from the button-glyph atlas slot instead of VRAM (icons.cpp)
     u8 icon_u = 0, icon_v = 0, icon_w = 0, icon_h = 0; // texel rectangle the glyph replaces
     s16 glyph = -1;        // >= 0: a letter of the game's fonts, drawn from its HD reconstruction (hd_text.cpp)
@@ -276,9 +274,9 @@ void interp_rec_veil(bool begin, const GpuDrawState& st);
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st); // hd_model's, moved by ox, oy
 void interp_flip(const DisplayInfo& d);    // the game showed a new frame (display start changed)
 bool interp_present(const DisplayInfo& d);  // at vblank: true if an in-between frame was shown
-Renderer* renderer_create_software(u16* vram);
+Renderer* renderer_create_undrawn(u16* vram); // tests without a graphics card (undrawn.cpp)
 Renderer* renderer_create_sdlgpu(u16* vram);  // SDL3 GPU (gpu_sdlgpu.cpp)
-Renderer* renderer_create_hardware(u16* vram); // the platform's GPU renderer when renderer = hardware, else nullptr
+Renderer* renderer_create_hardware(u16* vram); // the platform's GPU renderer; nullptr: this PC has none
 
 // ------------------------------------------------------------------ cdrom
 bool cd_open(const std::string& cue);
@@ -381,7 +379,7 @@ int platform_audio_queued();         // frames waiting to be played
 void* platform_hwnd();
 void platform_get_window_size(int& w, int& h);
 void platform_toggle_fullscreen();
-void platform_present_image(const u32* rgba, int w, int h, int stride, bool enabled); // a CPU-made picture (software renderer, 24-bit movies)
+void platform_present_image(const u32* rgba, int w, int h, int stride, bool enabled); // a CPU-made picture (24-bit movies)
 // a 24-bit movie frame from the hardware renderer: platform_present_image, or with fmv_filter = sharp deblocked,
 // scaled and sharpened on the GPU to its size in the window (present.hlsl)
 void platform_present_movie(const u32* rgba, int w, int h, int stride, bool enabled);
@@ -443,7 +441,6 @@ void icons_vram_changed();
 void icon_atlas_build();
 const u32* icon_atlas_pixels(int& w, int& h); // premultiplied BGRA, nullptr if unavailable
 int icon_slot(InputDevice dev, IconId id);    // atlas slot, -1 = keep the game's own icon
-u16 icon_sample_555(int slot, int u, int v, int w, int h);
 void icons_apply(GpuDrawState& ds, int u0, int v0, int w, int h); // sets ds.icon when the texels are a prompt
 // ------------------------------------------------------------------ HD text (hd_text.cpp)
 const int HD_TEXT_K = 12;   // reconstruction pixels per texel
