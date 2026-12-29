@@ -7,12 +7,6 @@ using namespace team_count;
 
 namespace {
 
-const u32 ROUTINE_ADD = ra(0x8007AA5Cu);             // team_count_up, below
-
-void count_up(CPU* c, u32 team, u32 what) {
-    call_game(c, ROUTINE_ADD, team, what, 1);
-}
-
 // The awards of the results, in the order of the game's pictures for them
 enum Award : u32 {
     HARMS_ITS_OWN, LIVES_LONG, KILLS_AND_LIVES, COLLECTS, DOES_IT_ALL, HUNTS_GHOSTS,
@@ -69,10 +63,9 @@ void give_best_award(Scores& scores, u32 teams) {
 
 }
 
-// ENG 8007A8C4 (a dead unit, the team that hit it last or 0): the death is counted for its own team, and for the other what
-// it has killed
-void team_count_death(CPU* c) {
-    const u32 dead = c->r[4], killer = c->r[5];
+namespace teams {
+
+void count_death(CPU* c, u32 dead, u32 killer) {
     if (!dead) return;
     const u32 victim = team::number(unit::team(dead));
     if (victim < TEAMS) {
@@ -85,38 +78,32 @@ void team_count_death(CPU* c) {
         if (by < TEAMS && victim < TEAMS) kills.set(counts_of(by), victim, (u16)(kills(counts_of(by), victim) + 1));
     } else {
         const bool ghost = call_own(c, dead, own_routine::SORT) == thing::GHOST;
-        count_up(c, killer, ghost ? GHOSTS_KILLED : OTHERS_KILLED);
+        count_up(killer, ghost ? GHOSTS_KILLED : OTHERS_KILLED, 1);
     }
 }
 
-// ENG 8007AA14 (the team that wrecked it, a piece of scenery)
-void team_count_wreck(CPU* c) {
-    count_up(c, c->r[4], scenery::flags(c->r[5]) & scenery::BASE ? BASES_WRECKED : SCENERY_WRECKED);
+void count_wreck(u32 a_team, u32 wrecked) {
+    count_up(a_team, scenery::flags(wrecked) & scenery::BASE ? BASES_WRECKED : SCENERY_WRECKED, 1);
 }
 
-// ENG 8007AA5C (a team or 0, what, how many): added to what the team has of it; how long a member has lived is not added,
-// the longest counts
-void team_count_up(CPU* c) {
-    const u32 a_team = c->r[4], what = c->r[5], how_many = c->r[6];
+void count_up(u32 a_team, u32 what, u32 how_many) {
     if (!a_team || team::number(a_team) >= TEAMS) return;
     const u32 counts = counts_of(team::number(a_team)), before = counted(counts, what);
     const u32 longest = (s32)how_many < (s32)before ? before : how_many;
     counted.set(counts, what, (u16)(what == LONGEST_LIFE ? longest : before + how_many));
 }
 
-// ENG 8007AB04 (a team, the sound of an order its player gave)
-void team_count_order(CPU* c) {
-    switch (c->r[5]) {
+void count_order(u32 a_team, u32 its_sound) {
+    switch (its_sound) {
     case 261: case 263: break;                       // neither
-    case 267: case 269: case 271: case 573: count_up(c, c->r[4], ORDERS_TO_DEFEND); break;
-    default: count_up(c, c->r[4], OTHER_ORDERS);
+    case 267: case 269: case 271: case 573: count_up(a_team, ORDERS_TO_DEFEND, 1); break;
+    default: count_up(a_team, OTHER_ORDERS, 1);
     }
 }
 
-// ENG 8007AB94 (how many teams), as the battle is over: each team's awards for the results. Three are given, each to the
-// highest score that is left; a mission has none
-void team_give_awards(CPU* c) {
-    const u32 teams = std::min(c->r[4], TEAMS);
+// Three are given, each to the highest score that is left
+void give_awards(u32 how_many_teams) {
+    const u32 teams = std::min(how_many_teams, TEAMS);
     if (teams < 2 || setup::has(MATCH_SETUP, battle_trait::IS_MISSION)) return;
     Scores scores = {};
     for (u32 team = 0; team < teams; team++) {
@@ -127,8 +114,7 @@ void team_give_awards(CPU* c) {
     for (u32 given = 0; given < AWARD_PLACES; given++) give_best_award(scores, teams);
 }
 
-// ENG 8007B2A0: nothing counted and no awards, as a battle starts
-void team_counts_begin(CPU*) {
+void begin_counts() {
     for (u32 team = 0; team < TEAMS; team++) {
         const u32 counts = counts_of(team);
         for (u32 what = 0; what < COUNTED_THINGS; what++) counted.set(counts, what, 0);
@@ -136,3 +122,13 @@ void team_counts_begin(CPU*) {
         for (u32 place = 0; place < AWARD_PLACES; place++) awards.set(counts, place, NO_AWARD);
     }
 }
+
+}  // namespace teams
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/teams.inc)
+void team_count_death(CPU* c) { teams::count_death(c, c->r[4], c->r[5]); }        // ENG 8007A8C4
+void team_count_wreck(CPU* c) { teams::count_wreck(c->r[4], c->r[5]); }           // ENG 8007AA14
+void team_count_up(CPU* c) { teams::count_up(c->r[4], c->r[5], c->r[6]); }        // ENG 8007AA5C
+void team_count_order(CPU* c) { teams::count_order(c->r[4], c->r[5]); }           // ENG 8007AB04
+void team_give_awards(CPU* c) { teams::give_awards(c->r[4]); }                    // ENG 8007AB94
+void team_counts_begin(CPU*) { teams::begin_counts(); }                           // ENG 8007B2A0

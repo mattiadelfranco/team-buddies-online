@@ -18,6 +18,8 @@
 #include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/weapon_set.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/physics/bodies.h"
 
 s32 g_powerups = 0;
 
@@ -222,7 +224,7 @@ u32 place_for(u32 unit_record, u32 toy, u32 kind) {
 }
 
 // an effect that lasts begins on a unit
-void begin_effect(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
+void begin_effect(u32 unit, u32 toy, const PowerupEffect& given) {
     u32 unit_record = record_of(unit);
     if (!unit_record) unit_record = record_of(0);
     if (!unit_record) return;
@@ -240,17 +242,17 @@ void begin_effect(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
     const bool strong = kind == toy::SHIELD || kind == toy::GUN_FRENZY;
     if (strong && unit::control(unit) == unit::BY_COMPUTER) {
         const u32 its_mind = unit + unit::MIND;
-        call_game(c, SET_ATTITUDE, its_mind, mind::ON_THE_ATTACK, POWERUP_ATTITUDE_STRENGTH);
+        ai::enter_state(its_mind, mind::ON_THE_ATTACK, POWERUP_ATTITUDE_STRENGTH);
         mind::attitude_given.set(its_mind, mind::ON_THE_ATTACK);
     }
 }
 
 // as the game's own (heal_base, unit_powerup.cpp): what stands at the team's base has the base's life
-void heal_base(CPU* c, u32 unit, u32 points) {
+void heal_base(u32 unit, u32 points) {
     const u32 team = unit::team(unit);
     const u32 pad = in_ram(team) ? team::pad(team) : 0;
     const u32 base_thing = in_ram(pad) ? pad::base_thing(pad) : 0;
-    if (in_ram(base_thing)) call_game(c, GIVE_LIFE, base_thing, points, 0);
+    if (in_ram(base_thing)) bodies::heal(base_thing, points);
 }
 
 void give_effect(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
@@ -263,7 +265,7 @@ void give_effect(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
         call_game(c, GIVE_AMMO, unit, amount, 0);
         break;
     case BASE_LIFE:
-        heal_base(c, unit, amount);
+        heal_base(unit, amount);
         break;
     case FREEZE:     // twice, as the game's own (freeze, unit_powerup.cpp)
         call_game(c, CHILL, unit, (u32)POWERUP_CHILL, 0);
@@ -274,7 +276,7 @@ void give_effect(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
         unit::effect_flags.set(unit, unit::effect_flags(unit) | unit::TELEPORTS);
         break;
     default:
-        begin_effect(c, unit, toy, given);
+        begin_effect(unit, toy, given);
     }
 }
 

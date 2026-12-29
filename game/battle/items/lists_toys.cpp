@@ -10,6 +10,7 @@
 #include "game/data/disc_files.h"
 #include "game/battle/memory/lists.h"
 #include "game/recompiled/region.h"
+#include "game/battle/models/types.h"
 
 namespace toys {
 namespace {
@@ -22,7 +23,6 @@ const u32 MATCH_SETUP = ra(0x8004B394u);           // namespace setup
 const u32 OPTIONS = ra(0x8004A9C4u);               // namespace options
 
 // ---------------------------------------------------------------- the names
-const u32 ROUTINE_VEHICLE_TYPE = ra(0x800F5D58u);  // (a vehicle's number) -> its type, 0: no vehicle of the battle is one
 const u32 PLACED_VEHICLES = ra(0x800BB408u);       // how many vehicles the level has placed
 constexpr u32 NAME_BYTES = 32;
 constexpr u32 NAMES_AT_LEAST = 36 * 4, NAMES_A_VEHICLE = 4;   // so much room is taken for them
@@ -63,13 +63,13 @@ void copy_text(u32 to, u32 from) {
 }
 
 // Power-ups can come in any battle, the others only from its crates or, vehicles, with the level
-bool can_come(CPU* c, u32 the_toy) {
+bool can_come(u32 the_toy) {
     const u32 kind = toy::kind(the_toy), number = toy::number(the_toy);
-    if (kind == toy::VEHICLE && call_game(c, ROUTINE_VEHICLE_TYPE, number)) return true;
+    if (kind == toy::VEHICLE && types::vehicle_type_of(number & 0xFFFF)) return true;
     return kind == toy::POWERUP || crates::toy_place(kind, number) != crates::NOT_IN_BATTLE;
 }
 
-void names_from_disc(CPU* c) {
+void names_from_disc() {
     const u32 name_room = (NAMES_AT_LEAST + mem_read32(PLACED_VEHICLES) * NAMES_A_VEHICLE) * NAME_BYTES;
     u32 name = battle_storage::take(name_room);
     const battle_storage::ForAWhile memory;
@@ -79,7 +79,7 @@ void names_from_disc(CPU* c) {
     for (u32 number = 0; number < mem_read32(TOY_COUNT); number++) {
         text = after_text(text);
         const u32 the_toy = numbered(number);
-        if (!can_come(c, the_toy)) continue;
+        if (!can_come(the_toy)) continue;
         toy::name.set(the_toy, name);
         copy_text(name, text);
         name += NAME_BYTES;
@@ -170,7 +170,7 @@ void share_icons() {
 }
 
 void read_names(CPU* c) {
-    if (setup::story(MATCH_SETUP)) names_from_disc(c);
+    if (setup::story(MATCH_SETUP)) names_from_disc();
     weapon_set_names_end(c);
 }
 

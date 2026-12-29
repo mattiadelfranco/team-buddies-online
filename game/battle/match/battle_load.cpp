@@ -156,16 +156,16 @@ void make_lists(CPU* c) {
     figures::begin_battle_of_figures();
     lists::begin_battle_of_watchers();
     unit_places::begin_lists();
-    crates::list_begin(c);
+    crates::list_begin();
     models::lay_out_lists();
     types::lay_out_weapons();
     types::lay_out_shots();
     ai::goals_make_list();
     rules::list_vehicles();
     call_game(c, LIST_EFFECTS);
-    special_crates::begin_battle(c);
+    special_crates::begin_battle();
     for (u32 number = 0; number < TEAM_PLACES; number++) call_game(c, ROUTINE_BEGIN_TEAM, team_at(number), number);
-    items::begin_battle(c);
+    items::begin_battle();
     call_game(c, BEGIN_COUNTS);
     lists::trim_store();
     physics::begin_sectors();
@@ -356,7 +356,7 @@ u32 name_of_counted_picture() {
 }  // namespace
 
 void battle::load(CPU* c) {
-    if (g_six) six_humans(c);                        // a battle of more than four: how many play
+    if (g_six) six_humans();                         // a battle of more than four: how many play
     const InsideTheStep step(c, ra(0x800A4594u));
     const loading::Load load(setup::map(MATCH_SETUP));
     leave_the_menus(c);

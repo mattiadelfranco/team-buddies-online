@@ -14,6 +14,7 @@
 #include "game/battle/memory/pad_table.h"
 #include "game/data/crate_numbers.h"
 #include "game/console/psx.h"
+#include "game/battle/effects/effects.h"
 
 using namespace crates;
 
@@ -35,11 +36,7 @@ const u32 ENG_SET_FREE_BUILD = ra(0x8007772Cu);   // (team, does it build freely
 const u32 ENG_BODY_SIZE = ra(0x8007EBD0u);        // (body, three sides): of a box
 const u32 ENG_BODY_OFFSET = ra(0x8007E978u);      // (body, vector): body::OFFSET
 const u32 ENG_MARK_TILE = ra(0x800A5500u);        // (x, z, on): the ground's tile there is a pad's
-const u32 ENG_SMALL_EFFECT = ra(0x800843E4u);     // (): room for one, 0 when there is none
-const u32 ENG_BLAST_MARK = ra(0x80087178u);       // (small effect, place, size, how much higher)
 const u32 ENG_CRATER = ra(0x800AC1F0u);           // (place, reach, how dark, how deep): the ground is burnt and dug out
-const u32 ENG_EFFECT = ra(0x80084314u);           // (): room for one, 0 when there is none
-const u32 ENG_SHOW_ICON  = ra(0x80086228u);       // (effect, place, 0, kind, size, icon, colour, 0)
 const u32 SOUND_PILE = 7;
 const u32 SOUND_BLUE_PILE = 8;
 
@@ -212,17 +209,16 @@ u32 toy_inside(u32 pile) {
 
 // The toy's picture is seen over the pile.
 void show_icon(CPU* c, u32 pile, u32 toy) {
-    const u32 kind = 11;
-    const u32 size = 512;
+    const s32 size = 512;
     const u32 plain_colour = 0x808080;
     const u32 body = pile + crate::BODY;
     const StackRoom room(c, position::SIZE);
     const u32 place = room.address();
-    const u32 effect = call_game(c, ENG_EFFECT, 0);
+    const u32 effect = effects::take_effect();
     mem_write32(place, mem_read32(body + body::POSITION));
     mem_write32(place + 4, mem_read32(body + body::POSITION + 4));
     position::y.set(place, top_of(body));
-    call_game(c, ENG_SHOW_ICON, {effect, place, 0, kind, size, toy::icon(toy), plain_colour, 0});
+    effects::make_cloud_at(effect, place, 0, {effects::DARK_RING, size, (u8)toy::icon(toy), plain_colour, 0});
 }
 
 // The picture is only for the teams someone plays, the sound for everyone.
@@ -280,8 +276,8 @@ void blow_up(CPU* c, u32 pad) {
     position::x.set(middle, (s16)(pad::x(pad) + to_middle));
     position::z.set(middle, (s16)(pad::z(pad) + to_middle));
     position::y.set(middle, (s16)call_game(c, ENG_GROUND_HEIGHT, middle));
-    const u32 mark = call_game(c, ENG_SMALL_EFFECT, 0);
-    call_game(c, ENG_BLAST_MARK, mark, middle, mark_size, 0);
+    const u32 mark = effects::take_small_effect();
+    effects::make_mark_at(mark, middle, mark_size, 0);
     call_game(c, ENG_CRATER, middle, reach, how_dark, how_deep);
 }
 } // namespace

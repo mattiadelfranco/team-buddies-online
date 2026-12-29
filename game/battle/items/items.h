@@ -9,7 +9,7 @@
 namespace items {
 
 // ---- all of them (prepare, lay_down_the_levels and step_all are in item_routines.h: they take nothing)
-void begin_battle(CPU* c);                              // as a battle is made ready: none lies there
+void begin_battle();                                    // as a battle is made ready: none lies there
 
 // ---- one of them
 // The toy comes out at that place, for that unit or 0. -> the item; 0: there was no room, or it became something else

@@ -1,14 +1,8 @@
 // puffs.cpp - see puffs.h
 #include "puffs.h"
-#include "game/battle/memory/game_records.h"
-#include "game/battle/maths/random_numbers.h"
-#include "game/recompiled/region.h"
-#include "game/battle/weapons/shots.h"
+#include "effects.h"
 
 namespace {
-
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
-const u32 ROUTINE_SHOW_CLOUD = ra(0x80086228u);      // (an effect, -> where, 0, which look, size, 3, colour, colour at its end)
 
 using maths::random_number;
 
@@ -22,13 +16,14 @@ u32 colour_of_puff() {
 
 }  // namespace
 
-void puffs_at(CPU* c, u32 place) {
-    constexpr u32 PUFFS = 8, LOOK = 6, LEAST_SIZE = 120, KIND = 3, QUARTER = 0x3F3F3F;
+void puffs_at(CPU*, u32 place) {
+    constexpr u32 PUFFS = 8, LEAST_SIZE = 120, QUARTER = 0x3F3F3F;
+    constexpr u8 PICTURE = 3;
     for (u32 i = 0; i < PUFFS; i++) {
         const u32 colour = colour_of_puff();
-        const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
+        const u32 effect = effects::take_effect();
         const u32 size = (random_number() & 0x3F) + LEAST_SIZE;
-        const u32 puff = call_game(c, ROUTINE_SHOW_CLOUD, {effect, place, 0, LOOK, size, KIND, colour, colour >> 2 & QUARTER});
+        const u32 puff = effects::make_cloud_at(effect, place, 0, {effects::SPLASH, (s32)size, PICTURE, colour, colour >> 2 & QUARTER});
         if (puff) seen_effect::y.set(puff, (u16)(seen_effect::y(puff) - (random_number() & 0x1FF)));
     }
 }
