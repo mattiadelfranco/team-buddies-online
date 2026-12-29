@@ -51,7 +51,7 @@ void bring_vehicles(CPU* c, u32 some_rule);
 void take_unit_away(CPU* c, u32 one);      // it goes up in smoke
 void drop_black_crates(CPU* c, u32 some_rule);         // as many as there is room for, when the rule is done
 void switch_objects(CPU* c, u32 some_rule);            // mode_objects.cpp: on, off, or in the colour of who has the zone
-void turn_objects(CPU* c, u32 some_rule);  // the same: each on its other side
+void turn_objects(u32 some_rule);          // the same: each on its other side
 void paint_for_nobody(u32 some_rule);      // its objects show the colour of a team, no team's to begin with
 void forget_thing(u32 some_rule, u32 gone);            // an object or a vehicle of its that is no more
 u32 nearest_crate_zone(u32 some_rule, u32 across, u32 along);   // in half-tiles -> the nearest that the rule has not yet, 0 none

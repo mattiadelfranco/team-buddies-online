@@ -3,7 +3,6 @@
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/crates/crates.h"
-#include "game/battle/items/toys.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/physics/physics.h"
 #include "units.h"
@@ -23,7 +22,6 @@ constexpr s16 HOPS_UP = -8960;
 constexpr s32 ABOVE_UNIT = 350;
 constexpr u32 ENDS_TAKEN = 3;                        // how an item goes
 
-bool is_players(u32 buddy) { return unit::control(buddy) == unit::BY_PLAYER; }
 
 bool take_powerup(CPU* c, u32 buddy, u32 lying) {
     if (setup::map(SETUP) == MAP_WITHOUT_POWERUPS && team::number(unit::team(buddy)) != 0) return false;
@@ -70,7 +68,6 @@ bool take_weapon(CPU* c, u32 buddy, u32 lying) {
     const bool takes = !its_weapon || is_better(its_weapon, item::type(lying));
     if (takes) arm_with(c, buddy, lying);
     else take_ammunition(buddy, lying);
-    if (is_players(buddy)) toys::tell_name(item::type(lying), false);
     return takes;
 }
 

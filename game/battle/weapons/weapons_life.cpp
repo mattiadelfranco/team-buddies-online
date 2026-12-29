@@ -7,15 +7,13 @@
 // Each routine here stands for one of the game's (recomp/weapons.inc) and leaves the same memory.
 #include "game/battle/memory/lists.h"
 #include "game/battle/models/figures.h"
+#include "game/battle/physics/physics.h"
 #include "weapons.h"
 
 namespace weapons {
 namespace {
 
 const u32 WEAPON_ROUTINES = ra(0x800C7A6Cu);
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_MAKE_SPHERE = ra(0x8007CBACu);  // (the body of a record)
 
 void clear_weapon(u32 the_weapon) {
     weapon::type.set(the_weapon, 0);
@@ -53,7 +51,7 @@ void give_back_place(u32 the_weapon) { lists::give_back(LIST, (u32)(s32)weapon::
 // Puts in order a place that no weapon has used yet, as the battle is loaded (80102FFC, for each place).
 u32 make_unused(CPU* c, u32 the_weapon) {
     lists::make_bare(the_weapon);
-    call_game(c, ROUTINE_MAKE_SPHERE, the_weapon + thing::BODY);
+    physics::make_new(the_weapon + thing::BODY);
     weapon::routines.set(the_weapon, WEAPON_ROUTINES);
     clear_weapon(the_weapon);
     return the_weapon;

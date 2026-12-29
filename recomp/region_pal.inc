@@ -7,8 +7,7 @@
 static const RetHook k_return_hooks[] = {
     {"ENG", 0x800ACF08u, "rt_hook_frustum_planes"},
     {"ENG", 0x80055600u, "mouse_aim_unit_end"},   // a unit's update (battle_mouse.cpp)
-    {"GAME", 0x801044B4u, "weapon_set_weapon_end"},
-    {"ENG", 0x800742E8u, "weapon_set_names_end"},   // the toys' names: a weapon set's   // a weapon made for a battle: the marks a weapon set gives it
+    {"GAME", 0x801044B4u, "weapon_set_weapon_end"},   // a weapon made for a battle: the marks a weapon set gives it
     {"ENG", 0x800A2EF0u, "hd_word_screen_end"},     // a battle's words (hd_words.cpp)
     {"ENG", 0x800B04D0u, "hd_word_box_end"},
 };

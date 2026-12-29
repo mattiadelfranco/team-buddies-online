@@ -119,13 +119,13 @@ void take_seat_wanted(u32 buddy, u32 the_vehicle) {
 // ---------------------------------------------------------------- getting in
 }  // namespace
 
-void unit_get_in(CPU* c, u32 buddy, u32 the_vehicle, u32 seat) {
+void unit_get_in(u32 buddy, u32 the_vehicle, u32 seat) {
     const u32 type = unit_type::number(unit::type(buddy)) & 0xFFFF;
     if (type == SUPERBUDDY || type == OTHER_SUPERBUDDY) return;
 
     clear_vector(unit::speed_x.at(buddy));
     clear_vector(unit::thrown_x.at(buddy));
-    vehicles_ours::seat_taken(c, the_vehicle, buddy, seat);
+    vehicles_ours::seat_taken(the_vehicle, buddy, seat);
     unit::body_flags.set(buddy, unit::body_flags(buddy) & ~(unit::ON_FOOT | unit::IN_AIR));
 
     u32 hidden = 0;
@@ -172,7 +172,7 @@ void keep_on_map(u32 buddy) {
 void unit_get_out(CPU* c, u32 buddy) {
     const u32 the_vehicle = unit::vehicle(buddy);
     if (vehicle::driver(the_vehicle) == buddy && vehicle::crates(the_vehicle)) {
-        vehicles_ours::drop_crates(c, the_vehicle);
+        vehicles_ours::drop_crates(the_vehicle);
         return;
     }
     unit::y.set(buddy, (s16)(top_of(the_vehicle + thing::BODY) - ABOVE_VEHICLE));
@@ -204,7 +204,7 @@ void give_own_vehicle(CPU* c, u32 buddy) {
         call_own(c, before, own_routine::END, AT_ONCE);
     }
     const s32 number = unit_type::own_vehicle(unit::type(buddy));
-    unit_get_in(c, buddy, vehicles_ours::create(c, (u32)number, place_of(buddy)), 0);
+    unit_get_in(buddy, vehicles_ours::create(c, (u32)number, place_of(buddy)), 0);
 }
 
 }  // namespace
@@ -227,5 +227,5 @@ void unit_equip(CPU* c, u32 buddy) {
 // ---------------------------------------------------------------- still called by their addresses
 void unit_look_for_seat(CPU* c) { unit_look_for_seat(c, c->r[4]); }   // ENG 80057690
 void unit_equip(CPU* c) { unit_equip(c, c->r[4]); }   // ENG 8005B490
-void unit_get_in(CPU* c) { unit_get_in(c, c->r[4], c->r[5], c->r[6]); }   // ENG 80057CC0
+void unit_get_in(CPU* c) { unit_get_in(c->r[4], c->r[5], c->r[6]); }   // ENG 80057CC0
 void unit_get_out(CPU* c) { unit_get_out(c, c->r[4]); }   // ENG 80057D94

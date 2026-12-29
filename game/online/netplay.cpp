@@ -322,7 +322,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     sounds, the boss's weapon, new and bursting units and the things of a map come from files made from the disc (game data 5)
 // 141: the share of life of a thing without one is what the console answers, where the game stopped (bodies_life.cpp); the models
 //     and the cameras call their matrices directly: the dead part of the stack is not what it was
-const u16 PROTO = 141; // 4: the frames of a load take no input (netplay_sync);
+// 142: weapons, shots and vehicles call the other parts directly: other leftovers stay in the dead part of the stack; every vehicle's
+//     record has room for the boss's, so what the memory has after the vehicles lies further on
+// 143: the rules of a battle call the other parts, the teams and the effects directly, which leaves other bytes under the stack
+const u16 PROTO = 143; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

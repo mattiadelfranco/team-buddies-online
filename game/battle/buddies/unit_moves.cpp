@@ -459,7 +459,7 @@ void begin_what_cannot_wait(CPU* c, u32 buddy) {
 }
 
 // ---------------------------------------------------------------- one frame
-void take_pose(CPU* c, u32 buddy, u32 part) {
+void take_pose(u32 buddy, u32 part) {
     const u32 its_clip = unit::clip(buddy, part), its_gait = unit::walk(buddy, part);
     if (!unit::bones(buddy, part) || (!its_clip && !its_gait)) return;
     const u32 file = its_clip ? clip::poses(its_clip) : gait::poses(its_gait);
@@ -476,7 +476,7 @@ bool frame_goes_on(u32 buddy, u32 part) {
 }
 
 void move_part(CPU* c, u32 buddy, u32 part) {
-    take_pose(c, buddy, part);
+    take_pose(buddy, part);
     if (!frame_goes_on(buddy, part)) go_to_next(c, buddy, part);
     if ((s16)powerup_slot(buddy, TOY_PHREAK) == TOY_PHREAK) frame_goes_on(buddy, part);
 }
@@ -580,7 +580,7 @@ void unit_idle_move(u32 buddy) {
 }
 
 // With its load up over its head, its hands are there at once
-void unit_hands_overhead(CPU* c, u32 buddy) {
+void unit_hands_overhead(u32 buddy) {
     constexpr u32 UP = 1;
     if (unit::holds_up(buddy) != UP) return;
     const u32 the_clip = find_clip(unit_type::moves(unit::type(buddy)), LADEN_OVERHEAD, moveset::LADEN);
@@ -599,7 +599,7 @@ void unit_animate(CPU* c) { unit_animate(c, c->r[4]); }   // ENG 8005C614
 void unit_ask_moves(CPU* c) { unit_ask_moves(c->r[4], (u16)c->r[5]); }   // ENG 8005DB3C
 void unit_stand_idle(CPU* c) { unit_stand_idle(c->r[4]); }   // ENG 800626C8
 void unit_idle_move(CPU* c) { unit_idle_move(c->r[4]); }   // ENG 8005CB50
-void unit_hands_overhead(CPU* c) { unit_hands_overhead(c, c->r[4]); }   // ENG 80059784
+void unit_hands_overhead(CPU* c) { unit_hands_overhead(c->r[4]); }   // ENG 80059784
 u32 unit_find_clip(CPU* c) { return find_clip(c->r[4], c->r[5] & 0xFFFF, c->r[6] & 0xFFFF); }   // ENG 80095F4C
 u32 unit_find_gait(CPU* c) { return find_gait(c->r[4], c->r[5] & 0xFFFF, c->r[6] & 0xFFFF); }   // ENG 80095FC8
 void unit_choose_move(CPU* c) { unit_choose_move(c, c->r[4], c->r[5] & 0xFF); }   // ENG 8005B5FC

@@ -231,7 +231,7 @@ void unit_choose_move(CPU* c, u32 buddy, u32 part);
 void unit_animate(CPU* c, u32 buddy);
 void unit_stand_idle(u32 buddy);
 void unit_idle_move(u32 buddy);
-void unit_hands_overhead(CPU* c, u32 buddy);
+void unit_hands_overhead(u32 buddy);
 
 // its target and its blows (unit_target.cpp, unit_strike.cpp)
 // What is looked for as a target, and where
@@ -258,7 +258,7 @@ bool unit_carries(u32 buddy);                          // a crate (units.cpp)
 
 // vehicles and what it comes with, power-ups, thieves (unit_ride.cpp, unit_powerup.cpp, unit_rob.cpp)
 void unit_look_for_seat(CPU* c, u32 buddy);
-void unit_get_in(CPU* c, u32 buddy, u32 the_vehicle, u32 seat);
+void unit_get_in(u32 buddy, u32 the_vehicle, u32 seat);
 void unit_get_out(CPU* c, u32 buddy);
 void unit_equip(CPU* c, u32 buddy);
 bool unit_take_powerup(CPU* c, u32 buddy, u32 lying);  // -> it has taken it

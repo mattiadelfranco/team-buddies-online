@@ -6,6 +6,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/camera/view_camera.h"
+#include "game/battle/match/battle.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/ai/minds.h"
 #include "game/battle/map/level_parts.h"
@@ -18,12 +19,10 @@ namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_IS_IN_VIEW = ra(0x8008E7E8u);      // (-> a place) -> whether a player sees it
-const u32 ROUTINE_CAMERA_OPTION = ra(0x80043A94u);   // (camera::mode, a player or -1 for all): as if chosen in the options
 const u32 LAST_PLACE = ra(0x800B5804u);              // s16: which of the places in LEVEL_PLACES the end is seen at
 constexpr u32 LEVEL_PLACES = 4;                      // a part of the level: how many, then a position each
 
 // ---------------------------------------------------------------- the game's numbers
-constexpr u32 EVERYONE = ~0u;                        // of ROUTINE_CAMERA_OPTION
 constexpr u32 GOES_INTO_SIGHT = 4, IS_IN_SIGHT = 1;  // of mind::attitude_given, once the battle is over
 constexpr u32 ATTITUDE_STEPS = 75;
 
@@ -31,9 +30,9 @@ struct Outcome { u32 category; u16 kind; };          // of its move: moveset, an
 constexpr Outcome GLAD = {moveset::VICTORY, clip::VICTORY}, SAD = {moveset::DEFEAT, clip::DEFEAT};
 bool has_won(u32 a_team) { return is_shown_as_winner(mem_read32(team::number.at(a_team))); }
 
-void set_camera_mode(CPU* c, u32 its_camera, u32 mode) {
+void set_camera_mode(u32 its_camera, u32 mode) {
     view_ours::set_mode(its_camera, mode);
-    call_game(c, ROUTINE_CAMERA_OPTION, mode, EVERYONE);
+    battle::look_with_every_camera(mode);
 }
 
 // ---------------------------------------------------------------- it lets go of everything
@@ -59,9 +58,9 @@ u32 place_of_the_end() {
     return mem_read32(places) ? places + 4 + (u32)(s16)mem_read16(LAST_PLACE) * position::SIZE : 0;
 }
 
-void look_at_the_end(CPU* c, u32 its_camera) {
+void look_at_the_end(u32 its_camera) {
     if (camera::mode(its_camera) == camera::LOOKS_AT_PLACE) return;
-    set_camera_mode(c, its_camera, camera::LOOKS_AT_PLACE);
+    set_camera_mode(its_camera, camera::LOOKS_AT_PLACE);
     camera::place.set(its_camera, place_of_the_end());
 }
 
@@ -70,20 +69,20 @@ void let_player_only_watch(CPU* c, u32 a_team) {
     const u32 steered = teams::member_of_player(a_team);
     const u32 its_camera = number < setup::players(MATCH_SETUP) ? view::camera(view_link::view(view_link_at(number))) : 0;
     if (steered) set_control(c, steered, unit::BY_COMPUTER);
-    if (its_camera) look_at_the_end(c, its_camera);
+    if (its_camera) look_at_the_end(its_camera);
 }
 
 // Its face is not for its player to see: whatever the camera was sent to, it goes back to the level's place for the end.
 // Not on a map of the story: a battle there counts as a mission
-void keep_loser_watching(CPU* c, u32 a_team) {
+void keep_loser_watching(u32 a_team) {
     if (setup::has(MATCH_SETUP, battle_trait::IS_MISSION) || !team::steered(a_team) || !place_of_the_end()) return;
-    if (const u32 its_camera = view_link::camera(view_link_at(mem_read32(team::number.at(a_team))))) look_at_the_end(c, its_camera);
+    if (const u32 its_camera = view_link::camera(view_link_at(mem_read32(team::number.at(a_team))))) look_at_the_end(its_camera);
 }
 
 void stop_fighting(CPU* c, u32 buddy) {
     unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::SHOWN);
     if (const u32 its_vehicle = unit::vehicle(buddy)) {
-        vehicles_ours::drop_crates(c, its_vehicle);
+        vehicles_ours::drop_crates(its_vehicle);
         unit_get_out(c, buddy);
     }
     empty_its_hands(c, buddy);
@@ -139,7 +138,7 @@ bool is_the_star(u32 buddy) {
 void show_face(CPU* c, u32 buddy) {
     const u32 its_view = unit::view(buddy);
     if (!view::camera(its_view)) return;
-    set_camera_mode(c, view::camera(its_view), camera::LOOKS_AT_FACE);
+    set_camera_mode(view::camera(its_view), camera::LOOKS_AT_FACE);
     follow_in_view(c, its_view, buddy);
 }
 
@@ -183,7 +182,7 @@ bool shows_nothing(u32 buddy) {
 void unit_show_outcome(CPU* c, u32 buddy) {
     const u32 attitude = mind::attitude_given(buddy + unit::MIND);
     const bool is_glad = has_won(unit::team(buddy));
-    if (!is_glad) keep_loser_watching(c, unit::team(buddy));
+    if (!is_glad) keep_loser_watching(unit::team(buddy));
     if (attitude != GOES_INTO_SIGHT && attitude != IS_IN_SIGHT) {
         unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::UNHARMED);
         if (!shows_nothing(buddy)) stop_fighting(c, buddy);

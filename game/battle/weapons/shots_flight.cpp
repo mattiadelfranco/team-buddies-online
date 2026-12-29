@@ -3,23 +3,16 @@
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
 #include "game/recompiled/region.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/maths/matrices.h"
 #include "shots.h"
 #include <algorithm>
 #include <cstdlib>
 
 namespace shots {
 namespace {
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (-> a place)
-const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);     // (a body, where its middle comes)
-const u32 ROUTINE_TURN_OF_ANGLES = ra(0x800B1000u); // (-> three angles, -> the 3 x 3 matrix to make of them)
-const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);     // (): the record of a small effect, 0 when there are too many
-const u32 ROUTINE_MAKE_RIM_SPARK = ra(0x80087264u); // (a small effect, x, y, z, its size): it lights the edge of the map
-const u32 ROUTINE_SHOW = ra(0x80084868u);          // (which of the ready-made effects, -> a place, -> a direction or 0)
-// ours, each of them a routine of the game's too
-const u32 ROUTINE_GAIN_SPEED = ra(0x8010A050u);
-const u32 ROUTINE_LOSE_SPEED = ra(0x8010A140u);
 
 // the edges of the map, 16 bits each, in what a place is measured in
 const u32 MAP_LEAST_X = ra(0x800BE008u), MAP_LEAST_Z = ra(0x800BE010u);
@@ -72,16 +65,12 @@ void look_ahead(u32 the_shot) {
 }
 
 // and is turned around it by the shot's spin
-void roll(CPU* c, u32 the_shot) {
-    constexpr u32 ANGLES_BYTES = 8, MATRIX_BYTES = 24;
-    const StackRoom room(c, ANGLES_BYTES + MATRIX_BYTES);
-    const u32 angles = room.address(), matrix = angles + ANGLES_BYTES;
-    write_vector(angles, {0, 0, shot::spin(the_shot)});
-    call_game(c, ROUTINE_TURN_OF_ANGLES, angles, matrix);
-    constexpr Fields<s16> made(0, 9);
+void roll(u32 the_shot) {
+    const maths::Matrix spun = maths::turning({0, 0, (s16)shot::spin(the_shot)});
+    const Vector columns[3] = {{spun.rows[0].x, spun.rows[1].x, spun.rows[2].x}, {spun.rows[0].y, spun.rows[1].y, spun.rows[2].y},
+                               {spun.rows[0].z, spun.rows[1].z, spun.rows[2].z}};
     Vector rolled[3];
-    for (u32 i = 0; i < 3; i++)
-        rolled[i] = turned(shot::turned, the_shot, {made(matrix, i), made(matrix, 3 + i), made(matrix, 6 + i)}, {0, 0, 0});
+    for (u32 i = 0; i < 3; i++) rolled[i] = turned(shot::turned, the_shot, columns[i], {0, 0, 0});
     for (u32 i = 0; i < 3; i++) set_column(the_shot, i, rolled[i]);
 }
 
@@ -114,13 +103,13 @@ void go_along(u32 the_shot, const Vector& heading) {
 }
 
 // With nothing to go for. A kind that glides slows down, and once high above the ground turns towards it
-void seek_nothing(CPU* c, u32 the_shot) {
+void seek_nothing(u32 the_shot) {
     constexpr s32 SLOWEST = 128, HIGH = 256, LEAST_DOWN = 32;
     Vector heading = get(shot::heading, the_shot);
     if (has_type_flag(the_shot, shot_type::GLIDES_ALONE)) {
         const s32 speed = shot::speed(the_shot) - shot_type::speed_loss(shot::type(the_shot));
         shot::speed.set(the_shot, (s16)std::max(speed, SLOWEST));
-        const s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, shot::place.at(the_shot, 0));
+        const s32 ground = terrain::ground_under(the_shot);
         const bool is_high = shot::place(the_shot, 1) < ground - HIGH;   // up is negative
         if (is_high && heading.y <= 0 && !falls(the_shot)) {
             heading.y = (s16)std::max(-heading.y, LEAST_DOWN);
@@ -134,7 +123,7 @@ void seek_nothing(CPU* c, u32 the_shot) {
 }
 
 // Turns a shot towards its target, by no more than its type can turn in a step
-void turn_to(CPU* c, u32 the_shot, u32 prey) {
+void turn_to(u32 the_shot, u32 prey) {
     constexpr s32 STRAIGHT_AHEAD = 4000, HARDLY_TURNS = 1000;
     const u32 type = shot::type(the_shot);
     const bool slows_to_turn = has_type_flag(the_shot, shot_type::SLOWS_TO_TURN);
@@ -163,15 +152,16 @@ void turn_to(CPU* c, u32 the_shot, u32 prey) {
     const Vector side = direction_of(square(axis, heading));   // square to the heading, on the target's side
     go_along(the_shot, {(turn_cosine * heading.x + turn_sine * side.x) >> 12, (turn_cosine * heading.y + turn_sine * side.y) >> 12,
                         (turn_cosine * heading.z + turn_sine * side.z) >> 12});
-    call_game(c, slows_to_turn && too_far_round ? ROUTINE_LOSE_SPEED : ROUTINE_GAIN_SPEED, the_shot);
+    if (slows_to_turn && too_far_round) lose_speed(the_shot);
+    else gain_speed(the_shot);
 }
 
 }
 
 // What a shot hits with comes to where the shot is. A ray's stays where it left the weapon.
-void place_body(CPU* c, u32 the_shot) {
+void place_body(u32 the_shot) {
     if (shot_type::kind(shot::type(the_shot)) == shot_type::RAY) return;
-    call_game(c, ROUTINE_MOVE_BODY, the_shot + thing::BODY, shot::place.at(the_shot, 0));
+    physics::put_middle_at(the_shot + thing::BODY, shot::place.at(the_shot, 0));
 }
 
 // A shot goes on by one step: its velocity, gravity, the air's drag, and how its model is turned then.
@@ -191,13 +181,13 @@ void move(CPU* c, u32 the_shot) {
     if (falls(the_shot) || (goes_down && !in_range(the_shot)))
         fall_faster(the_shot);
     else if (shot::body_flags(the_shot) & shot::ON_GROUND)
-        shot::place.set(the_shot, 1, (s16)call_game(c, ROUTINE_GROUND_HEIGHT, place_at));
+        shot::place.set(the_shot, 1, (s16)terrain::ground_under(the_shot));
     slow_by_drag(the_shot);
-    place_body(c, the_shot);
+    place_body(the_shot);
 
     if (shot::speed(the_shot) > TOO_SLOW_TO_TURN) look_ahead(the_shot);
     shot::spin.set(the_shot, (s16)((shot::spin(the_shot) + ROLL) & (ONE - 1)));
-    if (!shot_type::keeps_level(shot::type(the_shot))) roll(c, the_shot);
+    if (!shot_type::keeps_level(shot::type(the_shot))) roll(the_shot);
 }
 
 // A shot whose next step leads off the map stops at its edge, which lights up there.
@@ -210,8 +200,7 @@ bool stay_on_map(CPU* c, u32 the_shot) {
     const s32 x = (s16)next_x, z = (s16)next_z;
     if (least_x < x && x < most_x && least_z < z && z < most_z) return true;
 
-    const u32 light = call_game(c, ROUTINE_NEW_SPARK);
-    call_game(c, ROUTINE_MAKE_RIM_SPARK, {light, (u32)x, (u32)place.y, (u32)z, LIGHT_SIZE});
+    effects::make_edge_glow_at(effects::take_small_effect(), {x, place.y, z}, LIGHT_SIZE);
     const auto stop_along = [&](u32 axis, s32 next, s32 least, s32 most) {
         if (least < next && next < most) return;
         shot::velocity.set(the_shot, axis, 0);
@@ -245,26 +234,26 @@ void seek(CPU* c, u32 the_shot) {
         shot::choose_again.set(the_shot, (s16)shot_type::choose_every(shot::type(the_shot)));
     }
     const u32 prey = shot::prey(the_shot);
-    if (!prey) seek_nothing(c, the_shot);
-    else if (!reaches(the_shot, prey)) turn_to(c, the_shot, prey);
+    if (!prey) seek_nothing(the_shot);
+    else if (!reaches(the_shot, prey)) turn_to(the_shot, prey);
 }
 
 // What the two shots of fire (23, a ball of it, and 61) leave behind in each step: a flame, or smoke.
 void leave_fire(CPU* c, u32 the_shot) {
     constexpr u32 SMOKE_INSTEAD = 128, SHOW_SMOKE = 20;
-    constexpr u32 LOOK = 6, RED = 0x0000C0, END_MASK = 0x3F30;
+    constexpr u32 RED = 0x0000C0, LOSS_MASK = 0x3F30;
     const u32 place_at = shot::place.at(the_shot, 0);
     if (random_number() & SMOKE_INSTEAD) {
-        call_game(c, ROUTINE_SHOW, SHOW_SMOKE, place_at, 0);
+        effects::show_at(c, SHOW_SMOKE, place_at, 0);
         return;
     }
     const u32 colour = (random_number() & 127) << 8 | RED;
     const u32 size = (random_number() & 63) + 70;
-    show_flame(c, place_at, LOOK, size, colour, END_MASK);
+    show_flame(place_at, effects::SPLASH, size, colour, LOSS_MASK);
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/shots.inc)
-void place_body(CPU* c) { place_body(c, c->r[4]); }          // GAME 8010B7E0
+void place_body(CPU* c) { place_body(c->r[4]); }             // GAME 8010B7E0
 void move(CPU* c) { move(c, c->r[4]); }                      // GAME 8010A264
 u32 stay_on_map(CPU* c) { return stay_on_map(c, c->r[4]); }  // GAME 80109E78
 void seek(CPU* c) { seek(c, c->r[4]); }                      // GAME 801091C0

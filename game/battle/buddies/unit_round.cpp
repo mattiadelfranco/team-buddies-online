@@ -248,7 +248,7 @@ u16 act_with_free_hands(CPU* c, u32 buddy) {
     }
     const u32 near = unit::near_vehicle(buddy);
     if (near && !(unit::body_flags(buddy) & OUT_OF_CONTROL)) {
-        unit_get_in(c, buddy, near, (u32)(s32)unit::near_seat(buddy));
+        unit_get_in(buddy, near, (u32)(s32)unit::near_seat(buddy));
     } else if (setup::versus(SETUP)) {
         unit_taunt(c, buddy);
     }

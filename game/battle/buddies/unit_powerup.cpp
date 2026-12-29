@@ -269,7 +269,6 @@ bool unit_take_powerup(CPU* c, u32 buddy, u32 lying) {
         taken = toys::numbered((u16)its_toy);
     }
     const u32 number = toy::number(taken);
-    if (is_players(buddy)) toys::tell_name(toys::numbered((u16)its_toy), false);
 
     const bool has_it = powerup_take_of_set(c, buddy, its_toy) || take(c, buddy, its_toy, strength_of(number));
     if (has_it && its_toy == ALL_LIFE) show_three_hearts(c, buddy);

@@ -10,6 +10,7 @@
 #include "match_turn.h"
 #include "pictures.h"
 #include "game/battle/sounds/end_music.h"
+#include "game/battle/map/ground.h"
 #include "game/battle/sounds/heard.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/sounds/sound_steps.h"
@@ -35,8 +36,6 @@ const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the level's rules
 constexpr u16 START_BUTTON = 0x0008, CROSS_BUTTON = 0x4000;
 
 // ---- the routines a turn is made of
-const u32 ROUTINE_MOVE_GROUND = ra(0x800A921Cu);     // (): the pictures of the ground that move, water and the like
-const u32 ROUTINE_MAKE_BUBBLES = ra(0x800A9034u);    // (): over the lava, on a block that some view sees
 const u32 ROUTINE_PICTURE = ra(0x800A2EF0u);         // (): draws every view and waits for the screen
 
 bool has_ended() { return mem_read32(RULES_ARE_DONE) != 0; }
@@ -80,8 +79,8 @@ bool is_map_with_lava() {
 }
 
 void run_rules(CPU* c) {
-    call_game(c, ROUTINE_MOVE_GROUND);
-    if (is_map_with_lava()) call_game(c, ROUTINE_MAKE_BUBBLES);
+    terrain::step_moving_squares();
+    if (is_map_with_lava()) terrain::step_lava(c);
     if (mem_read32(MATCH_STATE) != PAUSED) battle::step(c);
 }
 

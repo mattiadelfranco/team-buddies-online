@@ -163,7 +163,7 @@ void hide_load_while_looking(u32 buddy) {
 
 void hold_load(CPU* c, u32 buddy, LoadGrip grip) {
     const u32 load = unit::carries(buddy);
-    unit_hands_overhead(c, buddy);
+    unit_hands_overhead(buddy);
     const Flat facing = direction_at((u32)unit::facing(buddy));
     const Space hands = turned(grip == IN_BOTH_HANDS ? between_hands(c, buddy) : in_one_hand(c, buddy), facing);
 

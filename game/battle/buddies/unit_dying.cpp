@@ -131,7 +131,7 @@ void smoke(CPU* c, u32 buddy, u32 steps) {
 }
 
 // The first move of its type goes on by a frame, up to the fifteenth, where it stays
-void show_next_frame(CPU* c, u32 buddy) {
+void show_next_frame(u32 buddy) {
     constexpr s32 LAST_FRAME = 15, FIRST_STUCK = 5, NOT_REACHED = 20;
     constexpr u32 ALL_BUT_FIRST = 0x1FE;             // of its nine bones
     s32 frame = (s16)(unit::frame(buddy, unit::UPPER) + 1);
@@ -186,7 +186,7 @@ void unit_dying_step(CPU* c, u32 buddy) {
     let_player_go_on(buddy, steps);
     smoke(c, buddy, steps);
     unit::blink_steps.set(buddy, (u16)(steps + 1));
-    show_next_frame(c, buddy);
+    show_next_frame(buddy);
     move_hands(buddy);
     bodies::step_body(c, buddy);
 }

@@ -13,6 +13,8 @@
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/battle/teams/teams.h"
+#include "game/battle/map/scenery.h"
+#include "game/battle/map/ground.h"
 #include "vehicles.h"
 
 namespace {
@@ -24,8 +26,6 @@ const u32 ITEM_VEHICLE = 10, ITEM_BIG_VEHICLE = 17;         // of the TOYS row's
 const u32 ITEM_SPECIAL = 3, ITEM_SPECIAL_END = 5;           // the map's own two, which no crates build
 const u32 FIRST_TURRET = 30, TURRETS_END = 46;
 const u32 SCENERY = ra(0x800BB40Cu), SCENERY_COUNT = ra(0x800BE000u);   // -> the level's first thing, and how many (s16)
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
-const u32 ROUTINE_TURRETS_ON = ra(0x8009226Cu);      // (one of the scenery): turrets where its model has a place for one
 
 // the vehicle item i builds, -1 when it is none or a turret
 int vehicle_of(u32 i) {
@@ -90,7 +90,7 @@ u32 make_vehicle(CPU* c, u32 placed) {
     const u32 place = stack.address();
     position::x.set(place, placed_vehicle_row::x(placed));
     position::z.set(place, placed_vehicle_row::z(placed));
-    position::y.set(place, (s16)call_game(c, ROUTINE_GROUND_HEIGHT, place));
+    position::y.set(place, (s16)terrain::height_at(position::x(place), position::z(place)));
     return vehicles_ours::create(c, (u32)(s32)placed_vehicle_row::number(placed), place);
 }
 
@@ -120,7 +120,7 @@ void battle_place_vehicles(CPU* c) {
     }
     for (s32 i = 0; i < (s16)mem_read16(SCENERY_COUNT); i++) {
         const u32 one = mem_read32(SCENERY) + (u32)i * scenery::SIZE;
-        if (scenery::flags(one) & scenery::HANGAR) call_game(c, ROUTINE_TURRETS_ON, one);
+        if (scenery::flags(one) & scenery::HANGAR) scenery_ours::mount_turrets(c, one);
     }
 }
 
