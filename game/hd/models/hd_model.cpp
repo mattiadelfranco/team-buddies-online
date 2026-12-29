@@ -54,9 +54,8 @@ struct Seen {
 };
 std::vector<Seen> s_built, s_sent;
 bool hd_model_disc(const Seen& s) { return s.arm >= 0 && hd_arm_when(s.arm) == HdArm::FIRST; }
-struct Limb { u32 lo, hi; double at[3]; bool trunk; int age; bool water = false, bowl = false; };
-std::unordered_map<int, HdShown> s_turrets; // those of this list, drawn
-std::vector<Limb> s_limbs; // every part of every model, for who sits in a turret
+struct Limb { u32 lo, hi; double at[3]; int age; bool water = false, bowl = false; };
+std::vector<Limb> s_limbs; // every part of every model, for what stands around an island's hole
 struct Hull { u32 model, ridden; int view, age; double m[3][3], at[3]; };
 std::vector<Hull> s_hulls; // the parts of vehicles that somebody is in
 Seen s_open;
@@ -199,7 +198,7 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) 
     s.near_ = hash == 0xC26660ABu;
     s.pole = hash == 0x6F32AFB5u; // a base's flag
     if (s.arm >= 0 && hd_arm_world(s.arm)) { s.object = object; s.team = team_of_base(object); }
-    if (s_limbs.size() < 4096) s_limbs.push_back({pos, pos, {s.at[0], s.at[1], s.at[2]}, buddy.part == HdBuddy::BODY, 0, hash == 0x6B7365CEu || hash == 0x3B5C3A05u || hash == 0xDF3DC8B5u, hash == 0x5618E8C5u});
+    if (s_limbs.size() < 4096) s_limbs.push_back({pos, pos, {s.at[0], s.at[1], s.at[2]}, 0, hash == 0x6B7365CEu || hash == 0x3B5C3A05u || hash == 0xDF3DC8B5u, hash == 0x5618E8C5u});
     s.view = hd_src_views();
     s.ridden = hd_buddy_ridden();
     if (s.ridden && !buddy.part && s_hulls.size() < 1024) {
@@ -238,7 +237,7 @@ void hd_model_close(u32 pos) {
 
 void hd_model_spot(u32 lo, u32 hi) {
     for (auto l = s_limbs.rbegin(); l != s_limbs.rend() && !l->age; ++l) if (l->lo < hi && l->hi > lo) return;
-    if (s_limbs.size() < 4096) s_limbs.push_back({lo, hi, {gte_fine_tr(0), gte_fine_tr(1), gte_fine_tr(2)}, false, 0});
+    if (s_limbs.size() < 4096) s_limbs.push_back({lo, hi, {gte_fine_tr(0), gte_fine_tr(1), gte_fine_tr(2)}, 0});
 }
 
 void hd_model_forget(u32 lo, u32 hi) { // the packets there are written over
@@ -297,7 +296,6 @@ static float rim_of(const Seen& body) {
 
 void hd_model_list() { // a list goes out: which of the models noted are in it is asked packet by packet
     s_sent.clear();
-    s_turrets.clear();
     for (Seen& s : s_built) if (s.age < 100) s_sent.push_back(s);
     std::sort(s_sent.begin(), s_sent.end(), [](const Seen& a, const Seen& b) { return a.lo < b.lo; });
     std::unordered_map<int, const Seen*> bodies; // hands move with theirs
@@ -457,9 +455,7 @@ Rgb team_in(const u16* p) { // the team with a colour of its own in the palette
     }
     return team;
 }
-// A turret: the barrel comes out of the body, and one that points down goes through the base too. Of the three parts none is before
-// another as a whole, so the barrel is cut by the planes of the other two.
-void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out, const std::vector<HdVertex>* stuck = nullptr, const Seen* barrel = nullptr, const Seen* base = nullptr) {
+void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out) {
     HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {s_light.x, s_light.y, s_light.z}, 1.5f * line_w / s.h * (float)s.at[2], all_white(s.clut), turn, {}};
     const u16* p = palette_at(s.clut);
     Rgb cloth, band;
@@ -480,17 +476,7 @@ void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out, co
     const Rgb* two[2] = {&cloth, &band};
     for (int i = 0; i < 2; i++) { v.team[i][0] = two[i]->r; v.team[i][1] = two[i]->g; v.team[i][2] = two[i]->b; }
     if (!eye_of(s, v.eye)) return;
-    std::vector<HdVertex> tris, under;
-    if (barrel) {
-        HdShown alone;
-        draw_arm(*barrel, line_w, HdPacket::WHOLE, alone);
-        hd_solid_all(alone, tris);
-        if (!alone.seen.empty()) { out.rides = (int)out.seen.size(); out.seen.push_back(alone.seen[0]); }
-        if (base) hd_arm_under(s.arm, v, tris, under);
-        if (!under.empty()) draw_arm(*base, line_w, HdPacket::WHOLE, out, &under); // it lies under the body, and the camera is above
-        stuck = &tris;
-    }
-    hd_arm_draw(s.arm, v, out, stuck);
+    hd_arm_draw(s.arm, v, out);
 }
 } // namespace
 
@@ -500,22 +486,6 @@ void hd_team_of_palette(u16 palette, float (&cloth)[3], float (&band)[3]) {
     cloth[0] = of_cloth.r; cloth[1] = of_cloth.g; cloth[2] = of_cloth.b;
     band[0] = of_band.r; band[1] = of_band.g; band[2] = of_band.b;
 }
-
-std::vector<HdLimb> hd_model_limbs(int turret) {
-    const Seen& s = s_sent[(size_t)turret];
-    std::vector<HdLimb> o;
-    double here[3], eye[3];
-    if (!eye_of(s, eye)) return o;
-    for (const Limb& l : s_limbs) {
-        Seen moved = s;
-        for (int k = 0; k < 3; k++) moved.at[k] = s.at[k] - l.at[k];
-        if (std::fabs(moved.at[2]) > 700 || !eye_of(moved, here)) continue; // the limb's place in the turret's body
-        const double up = hd_arm_up(s.arm, here), away = here[0] * here[0] + here[1] * here[1] + here[2] * here[2] - up * up;
-        o.push_back({l.lo, l.hi, up, l.trunk && up > 0 && up < 300 && away < 150 * 150});
-    }
-    return o;
-}
-bool hd_model_joined(int which) { return which > 0 && hd_model_arm(which) == HdArm::STUCK && hd_model_arm(which - 1) == HdArm::LAST; }
 
 // ---------------------------------------------------------------- what is before what of a buddy and the things it has
 static void place_of(Seen& s) {
@@ -580,22 +550,8 @@ const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn t
     s_sent[(size_t)which].drawn = view;
     const Seen& s = s_sent[(size_t)which];
     if (s.arm >= 0) {
-        const bool turret = which + 1 < (int)s_sent.size() && hd_model_joined(which + 1);
-        if (turret) s_sent[(size_t)which + 1].drawn = view;
-        const bool hood = turn == HdPacket::NEAR_SIDE && hd_model_arm(which) == HdArm::LAST;
-        HdShown* kept = turret && !hood ? &s_turrets[which] : nullptr; // the shades around it draw it again
-        if (kept && !kept->empty()) return *kept;
-        draw_arm(s, line_w, hood ? HdPacket::WHOLE : turn, out, nullptr, turret ? &s_sent[(size_t)which + 1] : nullptr, turret && which > 0 && hd_model_arm(which - 1) == HdArm::AMID ? &s_sent[(size_t)which - 1] : nullptr);
-        if (hood) { // cut: worked out here
-            HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {}, 0, false, HdPacket::WHOLE, {}};
-            std::vector<HdVertex> all;
-            hd_solid_all(out, all);
-            out.runs.clear(); out.order.clear(); out.v.clear();
-            if (eye_of(s, v.eye) && hd_arm_hood(s.arm, v, all)) { out.begin(nullptr, 0); out.v.swap(all); out.end(); }
-            out.rides = out.empty() ? -1 : (int)out.seen.size() - 1; // its body came last
-        }
+        draw_arm(s, line_w, turn, out);
         if (s.group && s.unit) out.who = s.unit ^ (u32)(s.arm + 1) << 2;
-        if (kept) *kept = out;
         return out;
     }
     return out;
@@ -1440,8 +1396,7 @@ std::vector<HdTurn> hd_model_over(const HdVertex (&q)[4], int view) {
         if (s.drawn != view || s.at[2] < 16) continue;
         const float x = (float)(s.ox + s.at[0] * s.h / s.at[2] * s.wide), y = (float)(s.oy + s.at[1] * s.h / s.at[2]);
         if (!(x > x0 - w * 0.3f && x < x1 + w * 0.3f && y > y0 - h && y < y1 + h * 0.3f)) continue;
-        const int one = (int)i - hd_model_joined((int)i);
-        if (o.empty() || o.back() != one) o.push_back(one);
+        o.push_back((int)i);
     }
     std::stable_sort(o.begin(), o.end(), [](int a, int b) { return s_sent[(size_t)a].at[2] > s_sent[(size_t)b].at[2]; });
     std::vector<HdTurn> turns;
