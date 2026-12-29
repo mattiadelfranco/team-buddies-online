@@ -156,6 +156,11 @@ world it is from), *Max buddies* (the most a team can have: 4 as in the original
 map says) and *Start battle*: the game opens
 straight in it, the screen split between the players, and the page comes back when the battle ends.
 
+The list in the bottom-right corner (with four players, in the middle below the map) has a row for each team: its colour, who
+plays it and how many buddies it has now. The players at this PC are in yellow on a lighter band, the first with the nickname of
+the launcher; a computer team is *CPU*; a team that is out of the battle is grey with crossed eyes. Where many teams leave no room
+for the scores above it, the points are a column of the list.
+
 ## Online play (2-6 players)
 
 Online play is still experimental: if a match stops with a connection problem or "the games diverged", please
@@ -247,8 +252,8 @@ seconds.
 - Each PC shows only its own player, full screen. The radar map is round and turns red while your base is under
   attack. The host picks what it shows in the launcher's waiting room (`online_radar`): the map and every team's
   base with your own buddies, not the other players' (default), everything, or no radar at all.
-- A player list in the bottom-right corner shows every player's team colour, nickname and ping,
-  and your own health and buddies; the others' too if the host allows it (`online_stats`).
+- The list of who plays, in the bottom-right corner (below), also shows every player's ping, and the health of your own buddy;
+  the others' health and buddies too if the host allows it (`online_stats`).
 - European disc: the match runs in English on every PC, so all the games stay the same; each PC shows the game's
   text in its own `language` (hardware renderer). The spoken lines and the titles drawn as
   pictures (map and battle type names) stay English, and a long translation can be cut where the game's box ends.

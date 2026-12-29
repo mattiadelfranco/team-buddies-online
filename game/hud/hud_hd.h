@@ -26,8 +26,16 @@ void hd_menu_button(VecPic& p, float u, bool hot);
 void hd_name(VecPic& p, float u, const std::string& name, u32 colour);
 std::string latin1(const char* utf8); // hud_modern.cpp: a nickname as the letters of the port's font
 
-struct HdRow { std::string name, ping; u32 name_rgb, ping_rgb; int team, health, buddies; bool out; }; // health < 0: not shown
-void hd_players(VecPic& p, float u, const std::vector<HdRow>& rows);
+struct HdRow { // of the list of who plays (hud_players.cpp)
+    std::string name, ping;                    // no ping: there is no session
+    u32 name_rgb = 0, ping_rgb = 0;
+    int team = 0;
+    int health = -1, buddies = -1, points = 0; // health and buddies below 0: not told
+    bool mine = false;                         // of a player at this machine: on a lighter band
+    bool out = false, beaten = false;          // the player left; the team is out of the battle
+};
+void hd_players(VecPic& p, float u, const std::vector<HdRow>& rows, bool points); // points: a column of theirs too
+float hd_players_high(int rows);               // in units of the drawings
 
 struct HdPod {
     int team = 0;
@@ -46,10 +54,12 @@ const float HD_POD_STEP = 84, HD_POD_ROW = 168;   // from a capsule to the next,
 struct HdPodPlace { float x, y; };                // from the picture's top left corner
 HdPodPlace hd_pod_place(int pod, int pods);
 float hd_pods_unit(float u, int pods);            // u: the HUD's unit
+float hd_pods_high(float u, int pods);            // in window pixels, u: the HUD's unit
 void hd_pods(VecPic& p, float u, const std::vector<HdPod>& pods); // the first at the left; the last capsule's right edge is 9 units from the picture's
 
 struct HdScore { int team, score; bool mine; };
 void hd_scores(VecPic& p, float u, const std::vector<HdScore>& rows);
+float hd_scores_high(int rows);                   // in units of the drawings
 
 // the radar: the disc, what is on it (x, y from the middle, 1 = the rim) and the arrows on the rim. A team of
 // HD_GREY is nobody's, HD_WHITE and HD_RED are the missions' targets

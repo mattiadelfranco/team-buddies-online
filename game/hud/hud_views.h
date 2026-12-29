@@ -22,4 +22,13 @@ int hud_views_count();                               // how many views that fram
 bool hud_views_shown();                              // the frame shown has a battle HUD drawn here
 // into slots out[0] to out[HUD_VIEW_OVERLAYS - 1] (nullptr: nothing), over a picture of vw x vh at px0, py0
 const int HUD_VIEW_OVERLAYS = 26;
-void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer, const FpsOverlay** out);
+// Where the list of who plays goes, in the same picture: at the right edge below what the last view has there; in the free quarter of
+// three views; of four, whose corners are all taken, in the middle below the map
+struct ListPlace {
+    float unit = 1;                                   // the list's, smaller where there is no room for the whole HUD's
+    float x = 0, bottom = 0;
+    bool centred = false;                             // x is its middle, else its right edge
+    bool with_points = false;                         // no room for the scores beside it: they are a column of the list
+};
+ListPlace hud_view_list_place(int px0, int py0, double vw, double vh, int rows);
+void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer, bool scores_in_list, const FpsOverlay** out);
