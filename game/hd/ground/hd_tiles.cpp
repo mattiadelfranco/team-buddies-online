@@ -30,10 +30,10 @@ HdTileShown hd_tile_shown(u32 squares, u32 number) {
 HdTile hd_tile(const HdTileNumber& number) {
     HdTile tile;
     tile.colours = thing_pictures::row(number.colours);
-    const thing_pictures::Picture* const tiles = thing_pictures::find("TILES");
+    const thing_pictures::Picture& tiles = thing_pictures::picture(thing_pictures::find("TILES"));
     const u32 left = (u32)number.across * HD_TILE, top = number.down * HD_TILE;
-    if (!tiles || number.across < 0 || left + HD_TILE > tiles->width || top + HD_TILE > tiles->height) return tile;
-    for (u32 y = 0; y < HD_TILE; y++) std::copy_n(tiles->dots.begin() + (top + y) * tiles->width + left, HD_TILE, tile.dots[y].begin());
+    if (number.across < 0 || left + HD_TILE > tiles.width || top + HD_TILE > tiles.height) return tile;
+    for (u32 y = 0; y < HD_TILE; y++) std::copy_n(tiles.dots.begin() + (top + y) * tiles.width + left, HD_TILE, tile.dots[y].begin());
     return tile;
 }
 
