@@ -49,7 +49,7 @@ void forget_all() {
 
 Number add(const InFile& file, SeeThrough see_through, const std::optional<disc_pictures::Place>& place) {
     Picture added;
-    added.name = name_at(file.name_at);
+    added.name = file.name;
     if (const Number there = find(added.name)) return there;
     const u32 at = file.at & RAM_MASK, bytes = std::min(file.bytes, RAM_BYTES - at);    // a level somebody made can say any length
     if (!disc_pictures::read(g_ram + at, bytes, added)) plog("thing_pictures: %s cannot be read\n", added.name.c_str());

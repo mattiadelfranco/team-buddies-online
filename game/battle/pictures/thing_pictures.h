@@ -26,7 +26,8 @@ enum class SeeThrough { AS_IN_FILE, EVERY_COLOUR, ALL_BUT_BLACK };
 
 // Where a picture is in the game's memory while a file is read: itself, how long it is, and its name
 struct InFile {
-    u32 at, bytes, name_at;
+    u32 at, bytes;
+    std::string name;
 };
 
 void forget_all();

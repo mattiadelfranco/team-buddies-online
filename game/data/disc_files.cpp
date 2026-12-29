@@ -51,6 +51,18 @@ std::vector<u8> read_checked(const std::string& name, const File& file) {
     return bytes;
 }
 
+// Of the list's names, sizes and hashes, but for what is only heard: who has the disc's voices plays with who has not
+u64 hash_of_listed() {
+    std::string lines;
+    for (const auto& [name, file] : s_listed) {
+        if (game_data::is_only_heard(name)) continue;
+        char numbers[48];
+        snprintf(numbers, sizeof numbers, "%016" PRIx64 " %" PRIu64 " ", file.hash, file.bytes);
+        lines += numbers + name + "\n";
+    }
+    return hash_of((const u8*)lines.data(), lines.size());
+}
+
 } // namespace
 
 bool disc_files_open() {
@@ -74,7 +86,7 @@ bool disc_files_open() {
     level_texts::open();
     own_sounds::open();
     sound_texts::open();
-    s_hash = hash_of(bytes.data(), bytes.size());
+    s_hash = hash_of_listed();
     plog("game data: %zu files, fnv %016llx\n", s_files.size(), (unsigned long long)s_hash);
     return !s_files.empty();
 }

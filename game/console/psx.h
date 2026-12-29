@@ -279,8 +279,8 @@ int gamepad_count();               // the controllers plugged in
 void gamepad_close_ranks();        // the players of the controllers from the first on, none left out for one unplugged
 
 // ------------------------------------------------------------------ online play (netplay.cpp)
-bool netplay_start(int argc, char** argv, const std::vector<u8>& exe); // --host / --join ...: opens the waiting room (true)
-void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc, int& proto); // what the server's room list matches (--online-ids)
+bool netplay_start(int argc, char** argv); // --host / --join ...: opens the waiting room (true)
+void netplay_ids(u64& build, u64& data, int& proto); // what the server's room list matches (--online-ids)
 // the battle a session starts with (the launcher's ONLINE page: the host picks it before START, every game gets it
 // with START): BATTLE SELECT's rows as the game keeps them; on = 0: none picked (battle_that_fits)
 const int TOYS_MAP = 25;   // past the TOYS row's 25 choices: the map's own toys (battle_maps::toys_of)

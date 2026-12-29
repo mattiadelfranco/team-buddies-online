@@ -9,7 +9,7 @@
 #include <vector>
 
 bool disc_files_open();                               // finds what is in game_data/; false when it is not there or another version's
-u64 disc_files_hash();                                // of all of them, the texts and our sounds together: online, every player has to have the same
+u64 disc_files_hash();                                // of those the rules read, the texts and our sounds together: online, every player has to have the same
 
 std::vector<u8> converted_file(const std::string& name);   // what the converter made, by its name there (converter/game_data.h)
 std::string path_of_converted(const std::string& name);    // where that is, for what reads it piece by piece; "" when it is not there

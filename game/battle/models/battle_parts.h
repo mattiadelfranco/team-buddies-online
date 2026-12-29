@@ -39,7 +39,7 @@ template <class Look> void each_part_on_disc(u32 file_number, Look look) {
 
 // A picture as the disc has it becomes one of the battle's
 inline thing_pictures::Number add_picture(const FilePart& part) {
-    return thing_pictures::add({part.at, part.bytes, part.name_at}, thing_pictures::SeeThrough::ALL_BUT_BLACK);
+    return thing_pictures::add({part.at, part.bytes, thing_pictures::name_at(part.name_at)}, thing_pictures::SeeThrough::ALL_BUT_BLACK);
 }
 // The one that stands for a toy (toy::icon)
 inline void add_icon(u32 the_toy, const FilePart& part) { toy::icon.set(the_toy, (u16)thing_pictures::place_of(add_picture(part))); }

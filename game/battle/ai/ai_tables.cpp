@@ -20,19 +20,15 @@ constexpr u32 MATCH_SETUP = ra(0x8004B394u);
 constexpr u32 QUESTIONS = ra(0x800C427Cu);              // for each question 8 bytes: what a sense keeps in `adjust` and `routine`
 constexpr u32 QUESTION_SIZE = 8;
 
-// texts
-constexpr u32 DEBUG_FILE = ra(0x800C424Cu);             // how the files begin that the developers' tools left unfinished
-
 constexpr u32 HALF_BYTES = 2, WORD_BYTES = 4;
 
-bool same_text(u32 one, u32 other) {
-    while (mem_read8(one) == mem_read8(other)) {
-        if (mem_read8(one) == 0) return true;
-        one++, other++;
-    }
-    return false;
+// The developers' tools left some files unfinished, which begin with that word
+bool is_debug_file(u32 file) {
+    constexpr char WORD[] = "DEBUG";
+    for (u32 i = 0; i < sizeof WORD; i++)
+        if (mem_read8(file + i) != (u8)WORD[i]) return false;
+    return true;
 }
-bool is_debug_file(u32 file) { return same_text(file, DEBUG_FILE); }
 
 // ------------------------------------------------------------------ the states
 constexpr u32 TYPES_OF_MIND = 62;

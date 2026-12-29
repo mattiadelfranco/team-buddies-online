@@ -14,7 +14,6 @@ void team_take_pad(CPU* c);
 void team_set_pad(CPU* c);
 void team_add_points(CPU* c);
 u32 team_first();                             // -> the record of the first team (team_table.h)
-u32 team_colour_in_game(u32 place);           // (where a colour is, or would be, in the game's table) -> it (shared/team_colours.h)
 u32 team_make(CPU* c);
 void team_make_all(CPU* c);
 void team_give_unit(CPU* c);

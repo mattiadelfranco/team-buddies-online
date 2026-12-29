@@ -57,6 +57,14 @@ inline std::string song_name(const std::string& file, uint32_t number) {
     return "music/" + file + name;
 }
 
+// Is it one of those that are only heard, the Buddies' voices and the songs they sing? Battles go the same way without them
+inline bool is_only_heard(const std::string& name) {
+    constexpr uint32_t FIRST_VOICES = 19, LAST_VOICES = 21;    // what the disc's voices are like
+    for (uint32_t number = FIRST_VOICES; number <= LAST_VOICES; number++)
+        if (name == entry_name(number)) return true;
+    return name.rfind("sounds/", 0) == 0 || name.rfind("music/", 0) == 0;
+}
+
 // Numbers that the disc has inside the game's programs, those of a subject: text, a line for each table, its name and its numbers
 inline std::string numbers_name(const std::string& subject) { return "numbers/" + subject + ".txt"; }
 

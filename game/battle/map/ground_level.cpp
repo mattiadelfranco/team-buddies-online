@@ -17,7 +17,7 @@ enum Part : u32 { TILES, PICTURES, MODELS, LEVEL, TERRAIN, OUTLINES, KINDS_OF_GR
 // That of a row of a file of several parts (parted_file)
 thing_pictures::InFile picture_in(u32 file, u32 number) {
     const u32 row = parted_file::row(file, number);
-    return {parted_file::part(file, number), parted_file::bytes(row), row};
+    return {parted_file::part(file, number), parted_file::bytes(row), thing_pictures::name_at(row)};
 }
 
 void add_pictures(u32 file) {
@@ -28,9 +28,8 @@ void add_pictures(u32 file) {
 // The big picture that the squares of the ground take theirs from. It has a name and a place of its own
 void add_tiles(u32 file) {
     constexpr disc_pictures::Place BELOW_THE_OTHERS = {2560, 256};
-    const u32 NAME = ra(0x80054204u);
     thing_pictures::InFile tiles = picture_in(file, TILES);
-    tiles.name_at = NAME;
+    tiles.name = "TILES";
     thing_pictures::add(tiles, thing_pictures::SeeThrough::EVERY_COLOUR, BELOW_THE_OTHERS);
 }
 
