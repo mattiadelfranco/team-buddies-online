@@ -370,14 +370,16 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 165: the pictures of the disc's menus and story are no longer among the game's files, whose fingerprint the players compare
 //     a square of the ground has its picture's place among the map's own, no longer among the disc's (game data 14)
 // 166: nothing of the disc's code is recompiled any more: two games are the same build when they have the same PROTO
-// 167: what the Buddies say no longer depends on the disc: how long and how often is a number of ours (values/voices.txt), any of them may
+// 167: the data has none of the disc's effects and banks of sounds (game data 15), so it has another fingerprint
+//     units, weapons and walking vehicles move by texts of ours: no poses in the battle's memory, and a move that goes past its last pose stays in it
+// 168: the measures of the models and pictures, which bodies, hands and muzzles go by, come from models/ (game data 16)
+// 169: the disc's letters are no longer in the battle's memory, so what is loaded after them stands elsewhere (game data 17)
+// 170: nothing that the rules read comes from the disc any more (game data 18): the fingerprint is of our texts and sounds alone, whatever disc
+//     the player has. How the computer decides, who begins where, the maps' settings and the memory a battle begins with are of values/
+//     what the Buddies say no longer depends on the disc: how long and how often is a number of ours (values/voices.txt), any of them may
 //     be said in every battle, and which recording is heard, if any, is each machine's own; no sound is left out for want of room
-//     the memory a battle begins with is of numbers of ours, not the disc's programs, and the fingerprint is of what the rules read alone
-//     how the computer decides, who begins where and the maps' settings are texts of ours (values/), and so are the poses and moves (animations/)
-//     and so are the measures of the models and pictures, which bodies, hands and muzzles go by (models/)
-//     the disc's letters are no longer in the battle's memory: where the words stand is worked out with the port's own
-//     nothing that the rules read comes from the disc any more: the fingerprint is of our texts and sounds alone, whatever the player has
-const u16 PROTO = 167; // 4: the frames of a load take no input (netplay_sync);
+//     a crate pad has rows of colours of our own
+const u16 PROTO = 170; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

@@ -145,7 +145,7 @@ class ConvertDisc(unittest.TestCase):
             self.assertEqual(self.read("entries/%04d.bin" % number), ENTRIES[number])
         self.assertEqual(sorted(os.listdir(os.path.join(self.data, "sounds"))), ["0023", "list.txt"])
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 17")
+        self.assertEqual(lines[0], "TBDATA 18")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])
