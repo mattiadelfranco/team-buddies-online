@@ -154,7 +154,7 @@ random numbers, so a set with other sounds may play a battle out differently, th
 | `knockback` | 0 to 511 | how hard it pushes what it hits |
 | `child_shot`, `child_count` | 0 to 85, 0 to 8 | the shots it frees when it goes off, and how many |
 | `model_like` | 0 to 81 | the game's shot whose model it is drawn as while it flies. A new shot without it has the model of the shot it is `like`. When no weapon of the battle has that model in its folder, the game adds to the battle a weapon of its own that fires that shot, which no crate gives |
-| `trail_like`, `launch_effect_like`, `end_effect_like` | 0 to 81 | the shot whose effect it has: what it leaves behind as it flies, what shows where it leaves the weapon, what shows where it ends. The game picks the three by the shot's number |
+| `trail_like`, `launch_effect_like`, `end_effect_like` | 0 to 81 | the shot whose effect it has: what it leaves behind as it flies, what shows where it leaves the weapon, what shows where it ends. The game picks the three by the shot's number. Without `trail_like` a shot with a `model_like` flies with the trail of that one: some of the game's shots have no model and are nothing but their light |
 
 A shot whose children lead back to it refuses the set.
 
@@ -183,8 +183,9 @@ new shots (82 to 85) and 4 new toys (180 to 183).
   and no battle of the disc uses (weapons 29, 34, 35, 47; shots 35, 44, 45, 71; toys 36, 45, 49, 55): those numbers
   themselves are refused in a set.
 - A new weapon that fires the game's own shot of the weapon it is like looks and sounds as that one in every way.
-  With a new shot, what the game's code ties to a shot's number and is not a field of this page (the smoke a rocket
-  leaves, for one) is missing.
+  A new shot does too: what the game's code ties to a shot's number (the smoke of a rocket, the line of light of a pulse
+  rifle, whom a shot spares) follows the shot it is `like`, or the shot of `model_like`, `trail_like`,
+  `launch_effect_like` and `end_effect_like` for what is seen of it.
 - A weapon's `hd_models` and `hd_textured` are for the model of its shot too, by that mesh's hash: a rocket, a grenade
   or a shell in flight is drawn as the set has it for the weapon that fired it, in place of the shape the HD look
   draws for those (`game/hd/effects/hd_effect.cpp`). Without one the shot is that shape, whatever `hd_colors` says.
