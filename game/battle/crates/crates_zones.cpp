@@ -59,7 +59,7 @@ void drop_one(CPU* c, u32 zone, u32 colour) {
     crate::z.set(crate, (s16)middle.z);
     choose_the_way_down(zone, crate);
     crate::zone.set(crate, zone);
-    fall_from_sky(c, crate);
+    fall_from_sky(crate);
     if (colour == 1) make_blue(crate);
     call_game(c, ENG_LINK, zone, crate);
     zone::waiting.set(zone, colour, (u16)(zone::waiting(zone, colour) + 1));

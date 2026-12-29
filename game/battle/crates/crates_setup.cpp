@@ -10,6 +10,9 @@
 #include "game/battle/memory/pad_table.h"
 #include "game/console/psx.h"
 #include "game/battle/memory/team_table.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/physics/physics.h"
 
 using namespace crates;
 
@@ -47,22 +50,12 @@ const u32 LEVEL_BLACK_SQUARES = 52;
 
 // Routines of the game that are called from here.
 const u32 ENG_LEVEL_PART = ra(0x800ABD04u);       // (part): the address of what the level says there
-const u32 ENG_LIST_BEGIN = ra(0x8007490Cu);       // (list, how many places)
-const u32 ENG_LINKED_BEGIN = ra(0x80074AB0u);     // (thing): what all have that can be linked to others, linked to none
-const u32 ENG_LINKED_NUMBER = ra(0x80074B0Cu);    // (thing): gives it its number among them
 const u32 ENG_LINKED_END = ra(0x80074AD0u);       // (thing, free its memory too)
-const u32 ENG_THING_BEGIN = ra(0x800757DCu);      // (thing, is it in the battle): what all things have, at rest
 const u32 ENG_THING_END = ra(0x800758DCu);        // (thing, free its memory too)
 const u32 ENG_ON_SQUARE = ra(0x80075994u);        // (thing, leave): which things are on a square of ground: this one is
-const u32 ENG_BODY_BEGIN = ra(0x8007CBACu);       // (body)
-const u32 ENG_BODY_MOVE = ra(0x80080EF4u);        // (body, position): its middle is there now
 const u32 ENG_BODY_SIZE = ra(0x8007EBD0u);        // (body, three sides): of a box
 const u32 ENG_GROUND_HEIGHT = ra(0x800A91BCu);    // (a place): the ground's height there
 const u32 ENG_MARK_TILE = ra(0x800A5500u);        // (x, z, on): the ground's tile there is a pad's
-const u32 ENG_MODELS_ROOM = ra(0x800AD8B8u);      // (group, how many): room for the numbers of so many models
-const u32 ENG_MODEL_FIND = ra(0x800AD934u);       // (group, place in it, its name)
-const u32 ENG_FIGURE_TAKE = ra(0x800ADA68u);      // (): a free place among the figures
-const u32 ENG_FIGURE_MODEL = ra(0x800ADAD8u);     // (figure, group, place in it): it draws that model
 const u32 PARACHUTE_NAME = ra(0x800C6320u);
 
 constexpr u32 THE_PROGRAM = 0xFFFF;               // who asks for the records; for anyone else nothing is done
@@ -98,7 +91,7 @@ void lay_out_pad(CPU* c, u32 pad, u32 base_thing, u32 base_sign) {
     position::z.set(place, (s16)(pad::z(pad) + depth / 2));
     position::y.set(place, (s16)(call_game(c, ENG_GROUND_HEIGHT, place) - over_ground));
     body::shape.set(body, body::BOX);
-    call_game(c, ENG_BODY_MOVE, body, place);
+    physics::put_middle_at(body, place);
 
     const StackRoom room(c, 24);                  // 16 bytes for the routine, then the three sides
     const u32 sides = room.at(16);
@@ -264,13 +257,13 @@ void joins_begin() {
 
 // --------------------------------------------------------------- the drop zones and the black crate
 
-void zone_record_begin(CPU* c, u32 zone) {
+void zone_record_begin(u32 zone) {
     const s16 supply = 40;
     const u16 pause = 60;
     const s32 whole_battle = -1;
-    call_game(c, ENG_LINKED_BEGIN, zone);
+    lists::make_bare(zone);
     thing::routines.set(zone, ZONE_ROUTINES);
-    call_game(c, ENG_LINKED_NUMBER, zone);
+    lists::join_anew(zone);
     for (u32 colour = 0; colour < zone::COLOURS; colour++) {
         zone::dropping.set(zone, colour, 1);
         zone::supply.set(zone, colour, supply);
@@ -284,12 +277,12 @@ void zone_record_begin(CPU* c, u32 zone) {
 }
 
 // Memory for the zones, with their number before them. Gives where the first one is.
-u32 zone_records(CPU* c, u32 count) {
+u32 zone_records(u32 count) {
     const u32 before_them = 8;
     const u32 memory = battle_storage::take(count * zone::SIZE + before_them);
     const u32 first = memory + before_them;
     mem_write32(memory, count);
-    for (u32 i = 0; i < count; i++) zone_record_begin(c, first + i * zone::SIZE);
+    for (u32 i = 0; i < count; i++) zone_record_begin(first + i * zone::SIZE);
     return first;
 }
 
@@ -299,7 +292,7 @@ void zones_begin(CPU* c) {
     if (g_six) in_level = six_zones(in_level);
     const u32 count = mem_read16(in_level);
     mem_write16(ZONE_COUNT, (u16)count);
-    mem_write32(ZONE_LIST, count ? zone_records(c, count) : 0);
+    mem_write32(ZONE_LIST, count ? zone_records(count) : 0);
 
     u32 at = in_level + 4;
     for (u32 i = 0; i < count; i++) {
@@ -310,16 +303,16 @@ void zones_begin(CPU* c) {
     }
 }
 
-void parachute_begin(CPU* c) {
+void parachute_begin() {
     const u32 group = 1;
     const u32 models = 7;
     const u32 parachute = 0;
-    call_game(c, ENG_MODELS_ROOM, group, models);
-    call_game(c, ENG_MODEL_FIND, group, parachute, PARACHUTE_NAME);
-    const u32 figure = call_game(c, ENG_FIGURE_TAKE, 0);
+    figures::make_row(group, models);
+    figures::fill_row(group, parachute, PARACHUTE_NAME);
+    const u32 figure = figures::take_figure();
     figure::model.set(figure, 0);
     figure::bones.set(figure, 0);
-    call_game(c, ENG_FIGURE_MODEL, figure, group, parachute);
+    figures::draw_as(figure, group, parachute);
     mem_write32(PARACHUTE, figure);
 }
 
@@ -336,12 +329,12 @@ void black_crate_begin(CPU* c) {
 
 namespace crates {
 // Port change inside: up to 200 crates with the extended limits (crate_places).
-void list_begin(CPU* c) { call_game(c, ENG_LIST_BEGIN, LIST, crate_places()); }
+void list_begin() { lists::lay_out_list(LIST, crate_places()); }
 
 // Port change inside: battles of five and six teams have more zones than the level (six_zones).
 void sky_begin(CPU* c) {
     zones_begin(c);
-    parachute_begin(c);
+    parachute_begin();
     black_crate_begin(c);
     mem_write32(BLUE_CRATES, 0);
 }
@@ -359,9 +352,9 @@ void pads_begin(CPU* c) {
 }
 
 void record_begin(CPU* c, u32 crate) {
-    call_game(c, ENG_LINKED_BEGIN, crate);
+    lists::make_bare(crate);
     thing::routines.set(crate, THING_ROUTINES);
-    call_game(c, ENG_BODY_BEGIN, crate + crate::BODY);
+    physics::make_new(crate + crate::BODY);
     thing::routines.set(crate, CRATE_ROUTINES);
 }
 
@@ -378,7 +371,7 @@ void records(CPU* c, bool begin_them, u32 who_asks) {
 }
 
 void pad_record_begin(CPU* c, u32 pad) {
-    call_game(c, ENG_THING_BEGIN, pad, 0);
+    lists::begin_thing(c, pad, false);
     thing::routines.set(pad, PAD_ROUTINES);
     lay_out_pad(c, pad, 0, 0);
 }
@@ -433,7 +426,7 @@ u32 any_toy(u32 kind) {
 } // namespace crates
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
-void crate_list_begin(CPU* c) { list_begin(c); }                                     // GAME 800E449C
+void crate_list_begin(CPU* c) { list_begin(); }                                      // GAME 800E449C
 void crate_sky_begin(CPU* c) { sky_begin(c); }                                       // GAME 800E44C4
 void crate_records(CPU* c) { records(c, c->r[4] != 0, c->r[5]); }                    // GAME 800E52E8
 void crate_pads_begin(CPU* c) { pads_begin(c); }                                     // GAME 800E53F0

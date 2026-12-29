@@ -34,7 +34,7 @@ Box box_of_order(u32 order);       // of the pile a team is to build, one of the
 // ---- all of them (crates_step.cpp, crates_setup.cpp)
 void records(CPU* c, bool begin_them, u32 who_asks);      // the crates' records are made as the program is loaded, or ended as it is left
 void record_begin(CPU* c, u32 crate);                     // of a crate that is in no battle yet
-void list_begin(CPU* c);                                  // as a battle is made ready: there is none yet
+void list_begin();                                         // as a battle is made ready: there is none yet
 void sky_begin(CPU* c);                                   // ... and what falls from the sky
 void step_all(CPU* c);                                    // a step of the battle
 void remove_all(CPU* c, bool with_a_bang, bool black_stays);   // with a bang at the next step, or at once. black_stays: a mission's does
@@ -47,7 +47,7 @@ u32 black_opened();
 
 // ---- one crate, from its beginning to its end (crates_life.cpp)
 u32 take_place(CPU* c);                            // a free place of the list, for begin; 0 when it is full
-void give_back_place(CPU* c, u32 crate);
+void give_back_place(u32 crate);
 u32 begin(CPU* c, u32 place, bool in_battle);      // makes a crate in a place of the list
 void end(CPU* c, u32 crate, bool place_too);       // place_too: its place in the list is free again
 void make_blue(u32 crate);
@@ -55,13 +55,13 @@ void make_black(u32 crate);                        // a mission's
 void set_holder(CPU* c, u32 crate, u32 holder);    // who holds it, 0 no one
 void picked_up(CPU* c, u32 crate, u32 unit);
 void into_vehicle(CPU* c, u32 crate, u32 vehicle);
-void out_of_vehicle(CPU* c, u32 crate);
+void out_of_vehicle(u32 crate);
 void leave_all(CPU* c, u32 crate);                 // no pad, no count of blue crates and no list of the game has it any more
 void thing_gone(CPU* c, u32 crate, u32 gone);      // a thing of the battle that the crate is linked to is gone
 
 // ---- how it moves (crates_move.cpp)
 void move(CPU* c, u32 crate);                      // its step
-void fall_from_sky(CPU* c, u32 crate);             // it begins to, from where it is
+void fall_from_sky(u32 crate);             // it begins to, from where it is
 void come_to_rest(CPU* c, u32 crate, bool slid);   // where it is. slid: it did as it came down
 u64 vblanks_since_landing(u32 crate);              // since it last came to rest on the ground; more than any wait when it never did
 
@@ -117,7 +117,7 @@ void zone_end(CPU* c, u32 zone, bool free_memory);
 void zone_step(CPU* c, u32 zone, u32 at_a_time);   // at_a_time: how many crates fall
 void zone_drop(CPU* c, u32 zone, u32 how_many, u32 colour);   // while there is room. colour: 0 red, 1 blue
 bool zone_open(u32 zone);                          // may crates still fall there?
-void zone_forget(CPU* c, u32 crate);               // the crate no longer lies in the drop zone it fell in
+void zone_forget(u32 crate);                       // the crate no longer lies in the drop zone it fell in
 void zone_lost_one(u32 zone, u32 crate);           // a crate that lay there is gone
 // The nearest that is still open and has a crate lying in it; its middle is written at found_place. 0: none, and nothing is written
 u32 nearest_zone(u32 found_place, u32 from_place);
@@ -150,5 +150,4 @@ Ground middle_of_map_square(u32 number);
 
 // Two things linked in the game's list of links know of each other: when one goes, the other's pointers to it are cleared.
 const u32 ENG_LINK = ra(0x800725A4u);              // (one, other)
-const u32 ENG_UNLINK = ra(0x80074B50u);            // (one, other)
 } // namespace crates
