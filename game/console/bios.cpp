@@ -95,25 +95,6 @@ static bool s_clear_pad = true;
 static u32 s_pad_buf[2], s_pad_len[2];
 static bool s_pad_started = false;
 static u32 s_old_pad_buf = 0;
-static bool s_card_started = false;
-
-// card events are delivered a little later, like the real hardware does
-struct PendingEv { u32 cls, spec; };
-static std::deque<PendingEv> s_card_events;
-static void ev_card(int) {
-    while (!s_card_events.empty()) {
-        PendingEv p = s_card_events.front();
-        s_card_events.pop_front();
-        deliver_event(&g_cpu, p.cls, p.spec);
-    }
-}
-static void queue_card_event(u32 spec) {
-    s_card_events.push_back({0xF4000001, spec}); // SwCARD
-    s_card_events.push_back({0xF0000011, spec}); // HwCARD
-    if (!sched_active(EV_CARD)) sched_set(EV_CARD, 20000, ev_card);
-}
-enum { EvSpIOE = 0x0004, EvSpERROR = 0x8000, EvSpTIMOUT = 0x0100, EvSpNEW = 0x2000, EvSpINT = 0x0002 };
-
 // ---------------------------------------------------------------- heap (A0:33..39)
 static u32 s_heap_base = 0, s_heap_end = 0;
 // block header: size (bytes incl. header) | 1 if used
@@ -184,170 +165,6 @@ static std::string guest_format(CPU* c, u32 fmt, int first_arg) {
     return out;
 }
 
-// ---------------------------------------------------------------- memory card file system
-struct CardFile { bool open; int slot; int first_block; u32 pos, size; u32 mode; };
-static CardFile s_fd[16];
-static u32 s_find_slot, s_find_index;
-static std::string s_find_pattern;
-
-static u8 dir_frame(int slot, int n, u8* f) { card_read_frame(slot, n, f); return f[0]; }
-
-static void dir_write(int slot, int n, u8* f) {
-    u8 x = 0;
-    for (int i = 0; i < 127; i++) x ^= f[i];
-    f[127] = x;
-    card_write_frame(slot, n, f);
-}
-
-static bool name_match(const std::string& pat, const char* name) {
-    size_t i = 0;
-    for (; i < pat.size(); i++) {
-        if (pat[i] == '*') return true;
-        if (!name[i]) return false;
-        if (pat[i] != '?' && toupper((u8)pat[i]) != toupper((u8)name[i])) return false;
-    }
-    return name[i] == 0;
-}
-
-static bool parse_card_path(const std::string& path, int& slot, std::string& name) {
-    if (path.size() < 5 || tolower(path[0]) != 'b' || tolower(path[1]) != 'u') return false;
-    slot = path[2] - '0';
-    if (slot < 0 || slot > 1) return false;
-    size_t c = path.find(':');
-    name = c == std::string::npos ? "" : path.substr(c + 1);
-    return true;
-}
-
-static int find_file_block(int slot, const std::string& name) {
-    u8 f[128];
-    for (int n = 1; n < 16; n++) {
-        if (dir_frame(slot, n, f) != 0x51) continue;
-        if (_stricmp((const char*)f + 10, name.c_str()) == 0) return n;
-    }
-    return -1;
-}
-
-static int next_block(int slot, int b) {
-    u8 f[128];
-    dir_frame(slot, b, f);
-    u16 nx = f[8] | (f[9] << 8);
-    return nx == 0xFFFF ? -1 : nx + 1;
-}
-
-static int card_open(const std::string& path, u32 mode) {
-    int slot;
-    std::string name;
-    if (!parse_card_path(path, slot, name) || !card_present(slot)) return -1;
-    int fdn = -1;
-    for (int i = 2; i < 16; i++) if (!s_fd[i].open) { fdn = i; break; }
-    if (fdn < 0) return -1;
-    int blk = find_file_block(slot, name);
-    if (mode & 0x200) {
-        if (blk >= 0) return -1; // already exists
-        int nblocks = (int)(mode >> 16);
-        if (nblocks < 1) nblocks = 1;
-        std::vector<int> freeb;
-        u8 f[128];
-        for (int n = 1; n < 16 && (int)freeb.size() < nblocks; n++) {
-            u8 st = dir_frame(slot, n, f);
-            if (st == 0xA0 || st == 0xA1 || st == 0xA2 || st == 0xA3 || st == 0x00) freeb.push_back(n);
-        }
-        if ((int)freeb.size() < nblocks) return -1;
-        for (int k = 0; k < nblocks; k++) {
-            memset(f, 0, 128);
-            f[0] = k == 0 ? 0x51 : (k == nblocks - 1 ? 0x53 : 0x52);
-            if (nblocks == 1) f[0] = 0x51;
-            u32 sz = k == 0 ? nblocks * 8192 : 0;
-            memcpy(f + 4, &sz, 4);
-            u16 nx = k == nblocks - 1 ? 0xFFFF : (u16)(freeb[k + 1] - 1);
-            f[8] = nx & 0xFF; f[9] = nx >> 8;
-            if (k == 0) strncpy((char*)f + 10, name.c_str(), 20);
-            dir_write(slot, freeb[k], f);
-        }
-        blk = freeb[0];
-        plog("memcard: created %s (%d blocks) in slot %d\n", name.c_str(), nblocks, slot + 1);
-    }
-    if (blk < 0) return -1;
-    u8 f[128];
-    dir_frame(slot, blk, f);
-    u32 size;
-    memcpy(&size, f + 4, 4);
-    s_fd[fdn] = {true, slot, blk, 0, size, mode};
-    return fdn;
-}
-
-static u32 card_frame_of(const CardFile& cf, u32 pos) {
-    int b = cf.first_block;
-    for (u32 k = 0; k < pos / 8192 && b >= 0; k++) b = next_block(cf.slot, b);
-    if (b < 0) return 0xFFFFFFFF;
-    return (u32)b * 64 + (pos % 8192) / 128;
-}
-
-static s32 card_rw(int fdn, u32 buf, u32 len, bool write) {
-    if (fdn < 2 || fdn >= 16 || !s_fd[fdn].open) return -1;
-    CardFile& cf = s_fd[fdn];
-    u32 done = 0;
-    while (done + 128 <= len && cf.pos < cf.size) {
-        u32 fr = card_frame_of(cf, cf.pos);
-        if (fr == 0xFFFFFFFF) break;
-        u8 f[128];
-        if (write) {
-            ram_get(f, buf + done, 128);
-            card_write_frame(cf.slot, fr, f);
-        } else if (card_read_frame(cf.slot, fr, f)) {
-            ram_put(buf + done, f, 128);
-        }
-        done += 128;
-        cf.pos += 128;
-    }
-    queue_card_event(EvSpIOE);
-    // files opened non-blocking (mode bit 15) return 0 = "request accepted"; completion is the event.
-    // Team Buddies loops on read() until it returns 0.
-    return (cf.mode & 0x8000) ? 0 : (s32)done;
-}
-
-static u32 fill_dirent(int slot, int n, u32 de) {
-    u8 f[128];
-    dir_frame(slot, n, f);
-    ram_fill(de, 0, 40);
-    ram_put(de, f + 10, 20);
-    u32 sz;
-    memcpy(&sz, f + 4, 4);
-    wr32(de + 0x14, 0x50);
-    wr32(de + 0x18, sz);
-    wr32(de + 0x20, n);
-    return de;
-}
-
-static u32 card_find(u32 de) {
-    u8 f[128];
-    for (; s_find_index < 16; s_find_index++) {
-        if (dir_frame(s_find_slot, s_find_index, f) != 0x51) continue;
-        if (!name_match(s_find_pattern, (const char*)f + 10)) continue;
-        u32 r = fill_dirent(s_find_slot, s_find_index, de);
-        s_find_index++;
-        return r;
-    }
-    return 0;
-}
-
-static bool card_delete(const std::string& path) {
-    int slot;
-    std::string name;
-    if (!parse_card_path(path, slot, name)) return false;
-    int b = find_file_block(slot, name);
-    if (b < 0) return false;
-    while (b >= 0) {
-        u8 f[128];
-        dir_frame(slot, b, f);
-        int nx = next_block(slot, b);
-        f[0] = (u8)(0xA0 | (f[0] & 0x0F));
-        dir_write(slot, b, f);
-        b = nx;
-    }
-    return true;
-}
-
 // ---------------------------------------------------------------- pads
 AllPads g_pads;
 
@@ -415,7 +232,8 @@ void bios_irq_exception(CPU* c) {
         for (int n = 0; n < 4; n++) {
             u32 bit = 1u << rc_irq[n];
             if (!(g_istat & g_imask & bit)) continue;
-            deliver_event(c, 0xF2000000u + n, EvSpINT);
+            constexpr u32 INTERRUPTED = 2;
+            deliver_event(c, 0xF2000000u + n, INTERRUPTED);
             if (s_clear_rcnt[n]) g_istat &= ~bit;
         }
         // handlers registered with SysEnqIntRP
@@ -461,7 +279,6 @@ void bios_irq_exception(CPU* c) {
 void bios_init() {
     memset(s_events, 0, sizeof s_events);
     memset(s_chains, 0, sizeof s_chains);
-    memset(s_fd, 0, sizeof s_fd);
     s_custom_exit = 0;
     // the rest of the kernel state as at power-on too: bios_init is also the soft reset that starts an online session
     for (bool& b : s_clear_rcnt) b = true;
@@ -470,11 +287,7 @@ void bios_init() {
     memset(s_pad_len, 0, sizeof s_pad_len);
     s_pad_started = false;
     s_old_pad_buf = 0;
-    s_card_started = false;
-    s_card_events.clear();
     s_heap_base = s_heap_end = 0;
-    s_find_slot = s_find_index = 0;
-    s_find_pattern.clear();
     for (PadState& p : g_pads) p = PadState{};
     // fake kernel function tables (same places as the real kernel): libraries that look up or
     // patch kernel functions get addresses that rt_call maps back to the HLE kernel
@@ -496,9 +309,7 @@ static void bios_a0(CPU* c, u32 fn) {
     u32 a0 = c->r[4], a1 = c->r[5], a2 = c->r[6];
     u32& v0 = c->r[2];
     switch (fn) {
-    case 0x00: v0 = (u32)card_open(rdstr(a0), a1); break;
-    case 0x03: if (a0 == 1) { print_ram(a1, a2); v0 = a2; } else v0 = (u32)card_rw((int)a0, a1, a2, true); break;
-    case 0x04: if (a0 < 16) s_fd[a0].open = false; v0 = a0; break;
+    case 0x03: if (a0 == 1) { print_ram(a1, a2); v0 = a2; } break; // stdout
     case 0x0E: v0 = (u32)abs((s32)a0); break;
     case 0x10: v0 = (u32)atoi(rdstr(a0).c_str()); break;
     case 0x15: {
@@ -553,14 +364,6 @@ static void bios_a0(CPU* c, u32 fn) {
     case 0x4D: v0 = gpu_read(4); break;
     case 0x55: case 0x70: v0 = 1; break; // _bu_init
     case 0x56: case 0x72: break;         // CdRemove
-    case 0xAB: // _card_info
-        v0 = 1;
-        queue_card_event(card_present((a0 >> 4) & 1) ? EvSpIOE : EvSpTIMOUT);
-        break;
-    case 0xAC: // _card_load
-        v0 = 1;
-        queue_card_event(card_present((a0 >> 4) & 1) ? EvSpIOE : EvSpTIMOUT);
-        break;
     case 0xAD: v0 = 0; break;
     default:
         log_once(("A0" + std::to_string(fn)).c_str(), "unimplemented BIOS A0:%02X\n", fn);
@@ -627,85 +430,12 @@ static void bios_b0(CPU* c, u32 fn) {
     case 0x18: s_custom_exit = 0; break;
     case 0x19: s_custom_exit = a0; break;
     case 0x20: for (auto& e : s_events) if (e.cls == a0 && e.spec == a1 && e.status == EvStALREADY) e.status = EvStACTIVE; break;
-    case 0x32: v0 = (u32)card_open(rdstr(a0), a1); break;
-    case 0x33: {
-        if (a0 >= 16 || !s_fd[a0].open) { v0 = 0xFFFFFFFF; break; }
-        if (a2 == 0) s_fd[a0].pos = a1; else if (a2 == 1) s_fd[a0].pos += a1;
-        v0 = s_fd[a0].pos;
-        break;
-    }
-    case 0x34: v0 = (u32)card_rw((int)a0, a1, a2, false); break;
     case 0x35:
-        if (a0 == 1) { print_ram(a1, a2); v0 = a2; break; } // stdout
-        v0 = (u32)card_rw((int)a0, a1, a2, true);
+        if (a0 == 1) { print_ram(a1, a2); v0 = a2; } // stdout
         break;
-    case 0x36: if (a0 < 16) s_fd[a0].open = false; v0 = a0; break;
     case 0x3D: plog("%c", (char)a0); break;
     case 0x3F: plog("%s\n", rdstr(a0).c_str()); break;
-    case 0x41: { // FormatDevice
-        int slot;
-        std::string n;
-        v0 = 0;
-        if (parse_card_path(rdstr(a0), slot, n)) {
-            u8 f[128];
-            for (int b = 1; b < 16; b++) { memset(f, 0, 128); f[0] = 0xA0; f[8] = f[9] = 0xFF; dir_write(slot, b, f); }
-            v0 = 1;
-        }
-        break;
-    }
-    case 0x42: {
-        int slot;
-        std::string pat;
-        v0 = 0;
-        if (parse_card_path(rdstr(a0), slot, pat) && card_present(slot)) {
-            s_find_slot = slot;
-            s_find_pattern = pat.empty() ? "*" : pat;
-            s_find_index = 1;
-            v0 = card_find(a1);
-        }
-        break;
-    }
-    case 0x43: v0 = card_find(a0); break;
-    case 0x44: { // FileRename
-        int s1, s2;
-        std::string n1, n2;
-        v0 = 0;
-        if (parse_card_path(rdstr(a0), s1, n1) && parse_card_path(rdstr(a1), s2, n2) && s1 == s2) {
-            int b = find_file_block(s1, n1);
-            if (b >= 0 && find_file_block(s1, n2) < 0) {
-                u8 f[128];
-                dir_frame(s1, b, f);
-                memset(f + 10, 0, 21);
-                strncpy((char*)f + 10, n2.c_str(), 20);
-                dir_write(s1, b, f);
-                v0 = 1;
-            }
-        }
-        break;
-    }
-    case 0x45: v0 = card_delete(rdstr(a0)) ? 1 : 0; break;
-    case 0x4A: s_card_started = false; v0 = 1; break; // InitCARD
-    case 0x4B: s_card_started = true; v0 = 1; break;  // StartCARD
-    case 0x4C: s_card_started = false; v0 = 1; break; // StopCARD
-    case 0x4E: { // write_card_sector(port, sector, src)
-        int slot = (a0 >> 4) & 1;
-        u8 f[128];
-        ram_get(f, a2, 128);
-        v0 = card_present(slot) && card_write_frame(slot, (int)a1, f) ? 1 : 0;
-        queue_card_event(v0 ? EvSpIOE : EvSpTIMOUT);
-        v0 = 1;
-        break;
-    }
-    case 0x4F: { // read_card_sector(port, sector, dst)
-        int slot = (a0 >> 4) & 1;
-        u8 f[128];
-        v0 = card_present(slot) && card_read_frame(slot, (int)a1, f) ? 1 : 0;
-        if (v0) ram_put(a2, f, 128);
-        queue_card_event(v0 ? EvSpIOE : EvSpTIMOUT);
-        v0 = 1;
-        break;
-    }
-    case 0x50: v0 = 1; break; // allow_new_card
+    case 0x4A: case 0x4B: v0 = 1; break; // InitCARD, StartCARD: the game readies the memory card with the pads; there is none
     case 0x54: case 0x55: v0 = 0; break;
     case 0x56: v0 = 0x80000674; break; // GetC0Table
     case 0x57: v0 = 0x80000874; break; // GetB0Table
@@ -763,23 +493,15 @@ void rt_bios(CPU* c, u32 vec) {
     g_dbg_bios++;
     g_dbg_last_bios = ((vec >> 4) << 8) | fn;
     if (g_settings.log_level >= 3) plog("bios %02X:%02X a0=%08X a1=%08X\n", vec, fn, c->r[4], c->r[5]);
-    const u32 a0 = c->r[4], a1 = c->r[5], a2 = c->r[6];
     switch (vec) {
     case 0xA0: bios_a0(c, fn); break;
     case 0xB0: bios_b0(c, fn); break;
     case 0xC0: bios_c0(c, fn); break;
     }
-    // memory card traffic (log_level 2)
-    bool card = (vec == 0xA0 && (fn == 0xAB || fn == 0xAC || fn == 0x55 || fn == 0x70 || fn == 0x71)) ||
-                (vec == 0xB0 && ((fn >= 0x32 && fn <= 0x36 && !(fn == 0x35 && a0 == 1)) || (fn >= 0x41 && fn <= 0x45) || (fn >= 0x4A && fn <= 0x50)));
-    if (card && g_settings.log_level >= 2) {
-        std::string s = (fn == 0x32 || fn == 0x41 || fn == 0x42 || fn == 0x45) && vec == 0xB0 ? " \"" + rdstr(a0) + "\"" : "";
-        plog("card: %02X:%02X(%08X, %08X, %08X)%s -> %08X ra=%08X\n", vec, fn, a0, a1, a2, s.c_str(), c->r[2], c->r[31]);
-    }
 }
 
-// snapshot.h: what the kernel keeps for the game: its events, the interrupt chains, the pad buffers it fills, the
-// heap's bounds and the memory card files it has open (none in a battle; a search under way is not kept)
+// snapshot.h: what the kernel keeps for the game: its events, the interrupt chains, the pad buffers it fills and
+// the heap's bounds
 void bios_snap(Snap& s) {
     s.section("BIOS");
     s.value(s_events);
@@ -791,11 +513,6 @@ void bios_snap(Snap& s) {
     s.value(s_pad_len);
     s.value(s_pad_started);
     s.value(s_old_pad_buf);
-    s.value(s_card_started);
-    s.queue(s_card_events);
     s.value(s_heap_base);
     s.value(s_heap_end);
-    s.value(s_fd);
-    s.value(s_find_slot);
-    s.value(s_find_index);
 }

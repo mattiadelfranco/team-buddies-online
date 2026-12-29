@@ -45,6 +45,7 @@
 #include "game/console/psx.h"
 #include "game/platform/platform_common.h"
 #include "game/battle/map/ground_load.h"
+#include "game/battle/match/battle_options.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/battle/memory/team_table.h"
 #include "shared/team_colours.h"
@@ -408,7 +409,7 @@ void six_online_teams(int teams) {
     s_mixed = want;
     s_hill_teams = 0;
     g_six = want != 0;
-    if (want) six_options_init();
+    if (want) put_options_in_memory(g_settings.battle);   // the fifth and sixth player's too
     plog("six: online, %d teams in the next battle%s\n", want, want ? "" : ": the game's own again");
 }
 
@@ -1080,15 +1081,6 @@ void six_test_pads(AllPads& rows) {
 // The options have room for four players. Rows 5 and 6 at the same offsets in the copy at OPTIONS6 do not overlap;
 // this is what to add to the address of a row.
 u32 six_options(u32 player) { return player - 4 < 2 ? OPTIONS6 - OPTIONS : 0; }
-// SYS 800427C8, where the game sets its four up: standard buttons, no vibration, the cameras as it has them
-void six_options_init() {
-    for (u32 p = 4; p < 6; p++) {
-        mem_write32(OPTIONS6 + 12 + p * 4, 0);
-        mem_write32(OPTIONS6 + 28 + p * 4, 0);
-        mem_write8(OPTIONS6 + 80 + p, 1);
-        mem_write8(OPTIONS6 + 84 + p, 0);
-    }
-}
 // SYS 80042CE8 without a player: the camera of all (the end of a battle)
 void six_camera_all(u32 mode) { for (u32 p = 4; p < 6; p++) mem_write8(OPTIONS6 + 84 + p, (u8)mode); }
 // GAME 800EE6E0, ENG 800A2658: the game stops the motors of pads 1 to 4

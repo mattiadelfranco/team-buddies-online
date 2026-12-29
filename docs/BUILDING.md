@@ -172,7 +172,8 @@ after an update that changes them (`VERSION` in `converter/game_data.h`, `maker/
 take it in `STORY=<archive>` and put it whole in `maker/`, with its hash in `maker/story.id`. On the player's PC the launcher has
 `make_game` unpack it into `story/` and make its code in the background, once the battles' game is there (`launcher/services/story_game.cpp`), and
 starts it as `story/TeamBuddiesEU --story <the launcher's folder>`: the settings and the saves stay where they always were. The story's
-game alone writes the saves; the battles' game reads the player's options from them (`game/console/card.cpp`).
+game alone writes the saves; the battles' game reads the player's options from them once, the first time (`game/app/story_options.cpp`).
+From then on they are the `battle_*` lines of `teambuddies.ini`.
 In a build of one's own without `maker/`, Story Mode works once that branch is built into `story/` beside the launcher
 (`OUT=<build folder>/story` with `./build.sh` or `./build_mac.sh` there).
 
