@@ -1,6 +1,7 @@
 // mode_deeds.cpp - the rewrite's rules family: what the rules of a level do to the battle (mode_rules.cpp decides when). They
 // send units, vehicles and black crates, take units away, start and stop the zones where crates fall, and hand over zones
 // that belong to a team. What they do to the scenery is in mode_objects.cpp.
+#include "rules.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/map/level_parts.h"
 #include "game/battle/effects/puffs.h"
@@ -16,10 +17,6 @@ const u32 BLACK_KINDS = ra(0x800B57F4u);             // u8 for each toy a rule m
 const u32 TOYS_OF_PILES = ra(0x8011A328u);           // -> the toy each pile gives, 0 when this battle does not have its model
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 BATTLE_CLOCK = ra(0x800C048Cu);            // in steps
-
-const u32 ROUTINE_FIRST_RULE = ra(0x800ED448u), ROUTINE_RULE_AFTER = ra(0x800ED494u);   // the one after the last is the first
-const u32 ROUTINE_RUN_RULE = ra(0x800EE834u);        // (it)
-const u32 ROUTINE_FIRST_SENSOR_OF = ra(0x800EBC84u), ROUTINE_NEXT_SENSOR_OF = ra(0x800EBCE8u);   // (-> its place, a sensor::Mode)
 
 const u32 ROUTINE_NEW_PLACED_UNIT = ra(0x80071440u); // (a type) -> a new unit of the level's own
 const u32 ROUTINE_JOIN_GROUP = ra(0x800E31FCu);      // (it, a group's number): it is one of them, and gets what its type has
@@ -130,17 +127,6 @@ void drop_black_crate(CPU* c, u32 one, u32 falls) {
 }
 
 // ---------------------------------------------------------------- the zones that belong to a team
-// The rules one after the other, once round
-template <class Do> void each_rule(CPU* c, Do what) {
-    const u32 first = call_game(c, ROUTINE_FIRST_RULE);
-    u32 one = first;
-    while (one) {
-        what(one);
-        one = call_game(c, ROUTINE_RULE_AFTER, one);
-        if (one == first) return;
-    }
-}
-
 bool asks_sensor(u32 some_rule, u32 some_sensor) {
     for (u32 i = 0; i < rule::condition_count(some_rule); i++)
         if (condition::sensor_a(rule::conditions(some_rule, i)) == some_sensor) return true;
@@ -159,28 +145,11 @@ bool shows_owner(u32 some_rule, u32 a_zone) {
     return rule::mode(some_rule) == (sensor::owner(a_zone) == 0 ? rule::OBJECTS_OFF : rule::OBJECTS_ON);
 }
 
-void show_owner(CPU* c, u32 a_zone, u32 but_not_by) {
-    each_rule(c, [&](u32 one) {
-        if (one != but_not_by && shows_owner(one, a_zone)) call_game(c, ROUTINE_RUN_RULE, one);
-    });
-}
-
 // The first condition that a zone belongs to someone. Such a rule has one: the game looks for it without an end
 u32 condition_about_owner(u32 some_rule) {
     u32 index = 0;
     while (condition::operation(rule::conditions(some_rule, index)) != condition::ZONE_BELONGS_TO) index++;
     return rule::conditions(some_rule, index);
-}
-
-// ---------------------------------------------------------------- the sensors
-// Those that measure one thing, one after the other
-template <class Do> void each_sensor_of(CPU* c, u32 mode, Do what) {
-    const StackRoom place(c, 8);
-    u32 one = call_game(c, ROUTINE_FIRST_SENSOR_OF, place.address(), mode);
-    while (one) {
-        what(one);
-        one = call_game(c, ROUTINE_NEXT_SENSOR_OF, place.address(), mode);
-    }
 }
 
 // The game keeps 16 bits of each way
@@ -191,11 +160,11 @@ u32 distance_squared(s32 along_x, s32 along_z) {
 
 }  // namespace
 
+namespace rules {
+
 // ---------------------------------------------------------------- the zones where crates fall
-// GAME 800EE510 (a rule, x, z, in half-tiles) -> the zone nearest to that place which the rule does not have yet, 0 none
-void mode_nearest_crate_zone(CPU* c) {
+u32 nearest_crate_zone(u32 some_rule, u32 across, u32 along) {
     constexpr u32 HALF_TILE_SHIFT = 8;
-    const u32 some_rule = c->r[4], across = c->r[5], along = c->r[6];
     const s32 x = (s32)((across << HALF_TILE_SHIFT) - MAP_HX);
     const s32 z = (s32)(((MAP_H * 2 - 1 - along) << HALF_TILE_SHIFT) - MAP_HZ);
     const auto has_already = [&](u32 a_zone) {
@@ -211,13 +180,11 @@ void mode_nearest_crate_zone(CPU* c) {
         nearest = a_zone;
         least = distance;
     }
-    c->r[2] = nearest;
+    return nearest;
 }
 
-// GAME 800EEA04 (a rule): its zones start or stop, and their times count from now
-void mode_switch_crate_zones(CPU* c) {
+void switch_crate_zones(u32 some_rule) {
     constexpr u32 SOUND_STARTS = 13, SOUND_STOPS = 14;
-    const u32 some_rule = c->r[4];
     const bool stops = rule::mode(some_rule) != rule::START_CRATE_ZONE;
     const s32 now = (s32)mem_read32(BATTLE_CLOCK);
     for (u32 i = 0; i < rule::crate_zone_count(some_rule); i++) {
@@ -232,26 +199,20 @@ void mode_switch_crate_zones(CPU* c) {
 }
 
 // ---------------------------------------------------------------- what comes and what goes
-// GAME 800EE648 (a rule, a thing): that is no more
-void mode_rule_forget(CPU* c) {
-    const u32 some_rule = c->r[4], gone = c->r[5];
+void forget_thing(u32 some_rule, u32 gone) {
     for (u32 i = 0; i < rule::object_count(some_rule); i++)
         if (rule::objects(some_rule, i) == gone) rule::objects.set(some_rule, i, 0);
     for (u32 i = 0; i < rule::vehicle_count(some_rule); i++)
         if (rule::vehicles(some_rule, i) == gone) rule::vehicles.set(some_rule, i, 0);
 }
 
-// GAME 800EEB08 (a rule): its units come
-void mode_send_units(CPU* c) {
-    const u32 some_rule = c->r[4];
+void send_units(CPU* c, u32 some_rule) {
     for (u32 i = 0; i < rule::unit_count(some_rule); i++)
         send_anywhere(c, rule::unit_types(some_rule, i), rule::unit_counts(some_rule, i));
     for (u32 i = 0; i < rule::place_unit_count(some_rule); i++) send_to_place(c, rule::units_sent(some_rule, i));
 }
 
-// GAME 800EEEC0 (a rule): its vehicles come
-void mode_bring_vehicles(CPU* c) {
-    const u32 some_rule = c->r[4];
+void bring_vehicles(CPU* c, u32 some_rule) {
     for (u32 i = 0; i < rule::sent_vehicle_count(some_rule); i++) {
         const u32 sent = rule::vehicles_sent(some_rule, i);
         for (u32 come = 0; come < rule_sends::count(sent); come++)
@@ -259,21 +220,16 @@ void mode_bring_vehicles(CPU* c) {
     }
 }
 
-// GAME 800EF110 (a rule, a unit): it goes up in smoke. -> 1: it is gone
-void mode_take_unit_away(CPU* c) {
+void take_unit_away(CPU* c, u32 one) {
     constexpr u32 SOUND_GOES = 60;
-    const u32 one = c->r[5];
     puffs_at(c, one + unit::POSITION);
     if (thing::link(one) != thing::NOT_LINKED) {
         say(c, one, SOUND_GOES);
         call_own(c, one, own_routine::END, FREE_ITS_PLACE);
     }
-    c->r[2] = 1;
 }
 
-// GAME 800EF270 (a rule): its black crates fall, as many as there is room for. Only once
-void mode_drop_black_crates(CPU* c) {
-    const u32 some_rule = c->r[4];
+void drop_black_crates(CPU* c, u32 some_rule) {
     if (rule::state(some_rule) != rule::DONE) return;
     for (u32 i = 0; i < rule::black_crate_count(some_rule); i++) {
         if (game_list::used(CRATE_LIST) >= crates_most()) return;
@@ -283,11 +239,9 @@ void mode_drop_black_crates(CPU* c) {
     }
 }
 
-// GAME 800EF93C (a rule): its objects show the colour of a team, no team's to begin with
-void mode_paint_for_nobody(CPU* c) {
+void paint_for_nobody(u32 some_rule) {
     constexpr s16 NO_TEAMS_COLOUR = 9;
     constexpr u32 SHOWS_COLOUR = 0x200;
-    const u32 some_rule = c->r[4];
     for (u32 i = 0; i < rule::object_count(some_rule); i++) {
         const u32 object = rule::objects(some_rule, i);
         scenery::own_colour.set(object, NO_TEAMS_COLOUR);
@@ -297,51 +251,44 @@ void mode_paint_for_nobody(CPU* c) {
 }
 
 // ---------------------------------------------------------------- the zones that belong to a team
-// GAME 800ED928 (a rule, a zone's sensor): the other rules show whose it is now
-void mode_show_owner(CPU* c) {
-    const u32 but_not_by = c->r[4], a_zone = c->r[5];
-    show_owner(c, a_zone, but_not_by);
+void show_owner(CPU* c, u32 a_zone, u32 but_not_by) {
+    each_rule([&](u32 one) {
+        if (one != but_not_by && shows_owner(one, a_zone)) run_rule(c, one);
+    });
 }
 
-// GAME 800EDA7C (a team's number, another's or rule::NO_OWNER): what zones the first has are the other's
-void mode_hand_zones_over(CPU* c) {
-    const s32 from = (s32)c->r[4], to = (s32)c->r[5];
-    each_rule(c, [&](u32 one) {
+void hand_zones_over(CPU* c, s32 from, s32 to) {
+    each_rule([&](u32 one) {
         const u32 a_zone = rule::points_zone(one);
         if (!a_zone || sensor::owner(a_zone) != from) return;
         sensor::owner.set(a_zone, (s16)to);
         if (to == rule::NO_OWNER) rule::points_zone.set(one, 0);
-        else call_game(c, ROUTINE_RUN_RULE, one);
+        else run_rule(c, one);
         show_owner(c, a_zone, one);
     });
 }
 
-// GAME 800EDB50 (): as the battle begins each team gets the zone the script gives it, a zone for each
-void mode_give_first_zones(CPU* c) {
+void give_first_zones(CPU* c) {
     constexpr s32 NOBODY = -1;
     u32 given = 0;                                   // a bit for each of them
     s32 last = NOBODY;                               // who got the one before
-    each_rule(c, [&](u32 one) {
+    each_rule([&](u32 one) {
         if (!switches_objects(one)) return;
         const u32 whose = condition_about_owner(one), a_zone = condition::sensor_a(whose);
         const u32 its_bit = 1u << (sensor::place(a_zone) & 31);
         if ((given & its_bit) || condition::value(whose) == last) return;
         given |= its_bit;
-        call_game(c, ROUTINE_RUN_RULE, one);
+        run_rule(c, one);
         last = (s16)condition::value(whose);
         sensor::owner.set(a_zone, (s16)last);
     });
 }
 
 // ---------------------------------------------------------------- what the computers ask about the sensors
-// GAME 800EBF5C (-> a place, a sensor::Mode, a team, another): the nearest zone that measures that, of the second team when
-// that is one, else of anyone but the first, below 0 of anyone. 0 none
-void mode_nearest_zone_of(CPU* c) {
+u32 nearest_zone_of(u32 place, u32 mode, s32 not_of, s32 only_of) {
     constexpr s32 ANY_TEAM = -1;
-    const u32 place = c->r[4], mode = c->r[5];
-    const s32 not_of = (s32)c->r[6], only_of = (s32)c->r[7];
     u32 nearest = 0, least = 0xFFFFFFFF;
-    each_sensor_of(c, mode, [&](u32 one) {
+    each_sensor_of(mode, [&](u32 one) {
         const s32 owner = sensor::owner(one);
         const bool counts = only_of != ANY_TEAM ? owner == only_of : not_of < 0 || owner != not_of;
         if (!sensor::zone_count(one) || !counts) return;
@@ -350,16 +297,30 @@ void mode_nearest_zone_of(CPU* c) {
         nearest = one;
         least = distance;
     });
-    c->r[2] = nearest;
+    return nearest;
 }
 
-// GAME 800EC094 (a sensor::Mode, a team): how many measure that and are not that team's, below 0 all of them
-void mode_count_not_of(CPU* c) {
-    const u32 mode = c->r[4];
-    const s32 not_of = (s32)c->r[5];
+u32 count_not_of(u32 mode, s32 not_of) {
     u32 count = 0;
-    each_sensor_of(c, mode, [&](u32 one) {
+    each_sensor_of(mode, [&](u32 one) {
         if (not_of < 0 || sensor::owner(one) != not_of) count++;
     });
-    c->r[2] = count;
+    return count;
 }
+
+}  // namespace rules
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+u32 mode_nearest_crate_zone(CPU* c) { return rules::nearest_crate_zone(c->r[4], c->r[5], c->r[6]); }                    // GAME 800EE510
+void mode_switch_crate_zones(CPU* c) { rules::switch_crate_zones(c->r[4]); }                  // GAME 800EEA04
+void mode_rule_forget(CPU* c) { rules::forget_thing(c->r[4], c->r[5]); }                      // GAME 800EE648
+void mode_send_units(CPU* c) { rules::send_units(c, c->r[4]); }                               // GAME 800EEB08
+void mode_bring_vehicles(CPU* c) { rules::bring_vehicles(c, c->r[4]); }                       // GAME 800EEEC0
+u32 mode_take_unit_away(CPU* c) { rules::take_unit_away(c, c->r[5]); return 1; }              // GAME 800EF110 (a rule, a unit) -> 1: it is gone
+void mode_drop_black_crates(CPU* c) { rules::drop_black_crates(c, c->r[4]); }                 // GAME 800EF270
+void mode_paint_for_nobody(CPU* c) { rules::paint_for_nobody(c->r[4]); }                      // GAME 800EF93C
+void mode_show_owner(CPU* c) { rules::show_owner(c, c->r[5], c->r[4]); }                      // GAME 800ED928
+void mode_hand_zones_over(CPU* c) { rules::hand_zones_over(c, (s32)c->r[4], (s32)c->r[5]); }  // GAME 800EDA7C
+void mode_give_first_zones(CPU* c) { rules::give_first_zones(c); }                            // GAME 800EDB50
+u32 mode_nearest_zone_of(CPU* c) { return rules::nearest_zone_of(c->r[4], c->r[5], (s32)c->r[6], (s32)c->r[7]); }       // GAME 800EBF5C
+u32 mode_count_not_of(CPU* c) { return rules::count_not_of(c->r[4], (s32)c->r[5]); }          // GAME 800EC094

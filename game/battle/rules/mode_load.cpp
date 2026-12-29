@@ -1,10 +1,12 @@
 // mode_load.cpp - the rewrite's rules family: a level's mission script is loaded. Its head says how many records of each sort
 // follow (script_head); then they come one after the other, each behind the number of its sort. What becomes of a sensor, a
 // rule or an ending is in mode_script.cpp; the level editor's docs/FORMATS.md, "Mission script", describes the file.
+#include "rules.h"
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/battle_storage.h"
 #include "game/data/disc_files.h"
 #include "game/battle/map/level_parts.h"
+#include "game/battle/memory/lists.h"
 #include "game/battle/teams/teams.h"
 #include <algorithm>
 
@@ -13,11 +15,8 @@ namespace {
 const u32 CONDITIONS = ra(0x8011A378u), SENSORS = ra(0x8011A37Cu);   // -> the first record
 
 // ---------------------------------------------------------------- the record that is read
-// Who reads one is given where the game keeps its place in the script, and leaves it behind the record
+// Who reads one is given where it stands, behind the number of its sort, and answers where the next begins
 constexpr u32 WORD = 4, HALF_TILE_SHIFT = 8;
-
-u32 record_at(CPU* c) { return mem_read32(c->r[4]) + WORD; }         // behind the number of its sort
-void go_on_to(u32 cursor, u32 next) { mem_write32(cursor, next); }
 
 // Places are in half-tiles from the left and from the far end or the near one
 s16 across(u32 x) { return (s16)((x << HALF_TILE_SHIFT) - MAP_HX); }
@@ -83,18 +82,13 @@ void read_condition(u32 one, u32 file) {
     condition::always_true.set(one, 0);
 }
 
-const u32 ROUTINE_TAKE_CONDITION = ra(0x800EB8C0u);  // () -> it
-
-// A condition that no script has, about a sensor that `new_sensor` makes for it. -> it
-u32 new_condition(CPU* c, u32 new_sensor) {
-    const u32 operation = c->r[4], value = c->r[5];
-    const u32 one = call_game(c, ROUTINE_TAKE_CONDITION);
-    condition::sensor_a.set(one, 0);
+// A condition that no script has; the sensor it is about is still to come
+u32 new_condition(u32 operation, u32 value) {
+    const u32 one = rules::take_condition();
     condition::sensor_b.set(one, 0);
     condition::always_true.set(one, 0);
     condition::value.set(one, (s32)value);
     condition::operation.set(one, operation);
-    condition::sensor_a.set(one, call_game(c, new_sensor));
     return one;
 }
 
@@ -104,49 +98,133 @@ enum Sort : u32 {
     SCENERY_CHANGE, STEAM, BONUS, MOST_POINTS, FEWEST_POINTS                // from WON on where the numbers are those of ending::Type
 };
 
-u32 reader_of(u32 sort) {
-    switch (sort) {
-    case RULE: return ra(0x80071830u);               // the routines below
-    case TYPE_CHANGE: return ra(0x80071920u);
-    case SENSOR: return ra(0x80071984u);
-    case CONDITION: return ra(0x80071A94u);
-    case WON: case LOST: case BONUS: case MOST_POINTS: case FEWEST_POINTS: return ra(0x80071C04u);
-    case SORT_7: return ra(0x80071AECu);             // only the story's missions have these: the game's own code
-    case TEAM_ORDER: return ra(0x80071C8Cu);         // team_orders.cpp
-    case VEHICLE_TURNED: return ra(0x80071EFCu);     // and these
-    case GROUND_ANIMATION: return ra(0x8007206Cu);
-    case SCENERY_CHANGE: return ra(0x800720B8u);
-    case STEAM: return ra(0x800721ECu);
-    default: return 0;                               // left where it is, and with it all that follows
+// ---------------------------------------------------------------- each sort of record
+u32 load_rule(CPU* c, u32 file) {
+    const u32 one = rules::take_rule();
+    rules::read_rule(one, file);
+    rules::read_rule_lists(c, one, file);
+    return file + rule_in_file::LISTS + words_of_rule(file) * WORD;
+}
+
+// The units of a type are back sooner or later than usual after they died
+u32 load_type_change(u32 file) {
+    const u32 UNIT_TYPES = ra(0x80119B00u);          // -> each type (unit_type)
+    if (setup::has(MATCH_SETUP, battle_trait::SENDS_UNITS)) {
+        const u32 type = mem_read32(UNIT_TYPES + type_change_in_file::type(file) * WORD);
+        unit_type::comes_back_after.set(type, type_change_in_file::comes_back_after(file));
+    }
+    return file + type_change_in_file::SIZE;
+}
+
+u32 load_sensor(u32 file) {
+    const u32 mode = sensor_in_file::mode(file);
+    const bool with_zones = (mode >= sensor::IN_ZONES && mode <= sensor::ZONE_TO_TAKE) || mode == sensor::GOAL;
+    const u32 one = rules::take_sensor();
+    if (with_zones) {
+        rules::read_zone_sensor(one, file);
+        rules::read_zone_sensor_lists(one, file);
+    } else {
+        rules::read_sensor(one, file);
+        rules::read_sensor_lists(one, file);
+    }
+    return file + sensor_in_file::LISTS + words_of_sensor(file) * WORD;
+}
+
+u32 load_condition(u32 file) {
+    read_condition(rules::take_condition(), file);
+    return file + condition_in_file::SIZE;
+}
+
+// The number of its sort is a part of it, how the battle ends, and it stands there
+u32 load_ending(CPU* c, u32 file) {
+    rules::read_ending(c, rules::take_ending(), file);
+    return file + ending_in_file::LISTS + words_of_ending(file) * WORD;
+}
+
+// A part of the ground whose picture changes
+u32 load_ground_animation(CPU* c, u32 file) {
+    const u32 ROUTINE_TAKE = ra(0x80096AC8u), ROUTINE_CLEAR = ra(0x8009679Cu), ROUTINE_READ = ra(0x800967D4u);
+    constexpr u32 WORDS = 8;
+    call_game(c, ROUTINE_READ, call_game(c, ROUTINE_CLEAR, call_game(c, ROUTINE_TAKE)), file);
+    return file + WORDS * WORD;
+}
+
+// Something of the scenery has the colour of a team, or more life or less than others of its type. When nothing stands there the
+// game changes the console's own memory instead; we change nothing
+u32 load_scenery_change(CPU* c, u32 file) {
+    const u32 ROUTINE_ADD_LIFE = ra(0x80075FF4u);    // (a thing, how much more it has when unhurt)
+    const u32 object = scenery_at(c, across(scenery_change_in_file::x(file)), from_far_end(scenery_change_in_file::z(file)));
+    const s32 colour = scenery_change_in_file::colour(file), life = scenery_change_in_file::life(file);
+    if (object && colour >= 0) {
+        scenery::own_colour.set(object, (s16)colour);
+        scenery::shown_colour.set(object, (s16)colour);
+        scenery::flags.set(object, scenery::flags(object) | scenery::SHOWS_COLOUR);
+    }
+    if (object && life >= 0) call_game(c, ROUTINE_ADD_LIFE, object, (u32)(life - thing::life(object)));
+    return file + scenery_change_in_file::SIZE;
+}
+
+// A line on the ground where steam comes out
+u32 load_steam(CPU* c, u32 file) {
+    const u32 ROUTINE_NEW_SOURCE = ra(0x8008437Cu), ROUTINE_READ = ra(0x80083D5Cu);
+    const u32 line = file + steam_in_file::LINE;
+    // its ends become places of the world where they stand in the file
+    steam_in_file::one_x.set(line, across(steam_in_file::one_x(line)));
+    steam_in_file::one_z.set(line, row_from_near_end(steam_in_file::one_z(line)));
+    steam_in_file::other_x.set(line, across(steam_in_file::other_x(line)));
+    steam_in_file::other_z.set(line, row_from_near_end(steam_in_file::other_z(line)));
+    call_game(c, ROUTINE_READ, call_game(c, ROUTINE_NEW_SOURCE), line);
+    return line + (2 * steam_in_file::pairs(file) + steam_in_file::words(file)) * WORD;
+}
+
+// The sorts that only the story's missions have are read by the game's own code, and the teams' orders by team_orders.cpp. They take
+// the place in the script from a word of the memory, and leave there where the next record begins
+u32 load_by_address(CPU* c, u32 routine, u32 record) {
+    const StackRoom room(c, 8);
+    mem_write32(room.address(), record);
+    call_game(c, routine, room.address());
+    return mem_read32(room.address());
+}
+
+// -> where the next record begins
+u32 load_record(CPU* c, u32 record) {
+    const u32 READ_SORT_7 = ra(0x80071AECu), READ_TEAM_ORDER = ra(0x80071C8Cu), READ_VEHICLE_TURNED = ra(0x80071EFCu);
+    const u32 file = record + WORD;
+    switch (mem_read32(record)) {
+    case RULE: return load_rule(c, file);
+    case TYPE_CHANGE: return load_type_change(file);
+    case SENSOR: return load_sensor(file);
+    case CONDITION: return load_condition(file);
+    case WON: case LOST: case BONUS: case MOST_POINTS: case FEWEST_POINTS: return load_ending(c, record);
+    case SORT_7: return load_by_address(c, READ_SORT_7, record);
+    case TEAM_ORDER: return load_by_address(c, READ_TEAM_ORDER, record);
+    case VEHICLE_TURNED: return load_by_address(c, READ_VEHICLE_TURNED, record);
+    case GROUND_ANIMATION: return load_ground_animation(c, file);
+    case SCENERY_CHANGE: return load_scenery_change(c, file);
+    case STEAM: return load_steam(c, file);
+    default: return record;                          // left where it is, and with it all that follows
     }
 }
 
 // -> how many endings by points it has
 u32 read_records(CPU* c, u32 head) {
-    const StackRoom room(c, 8);
-    const u32 cursor = room.address();
-    mem_write32(cursor, script_head::start_actions(head) + std::max<s32>(script_head::start_action_count(head), 0) * WORD);
+    u32 record = script_head::start_actions(head) + std::max<s32>(script_head::start_action_count(head), 0) * WORD;
     u32 by_points = 0;
     for (s32 left = script_head::record_count(head); left > 0; left--) {
-        const u32 sort = mem_read32(mem_read32(cursor));
+        const u32 sort = mem_read32(record);
         if (sort == MOST_POINTS || sort == FEWEST_POINTS) by_points++;
-        if (const u32 reader = reader_of(sort)) call_game(c, reader, cursor);
+        record = load_record(c, record);
     }
     return by_points;
 }
 
 // ---------------------------------------------------------------- room for them
-const u32 ROUTINE_BEGIN_STORE = ra(0x80074870u);     // (how many): the store the places of every list come from
-const u32 LIST_SENSORS = ra(0x800EBE88u), MAKE_SENSORS = ra(0x800EBDE8u);         // (how many): their list, their memory
-const u32 LIST_CONDITIONS = ra(0x800EBA50u), MAKE_CONDITIONS = ra(0x800EB9C8u);
-const u32 LIST_RULES = ra(0x800ED5A0u), MAKE_RULES = ra(0x800ED500u);
-const u32 LIST_ENDINGS = ra(0x800F0000u), MAKE_ENDINGS = ra(0x800EFF40u);
-const u32 LIST_GROUND_ANIMATIONS = ra(0x80096C94u), MAKE_GROUND_ANIMATIONS = ra(0x80096BE8u);
+const u32 LIST_GROUND_ANIMATIONS = ra(0x80096C94u), MAKE_GROUND_ANIMATIONS = ra(0x80096BE8u);   // (how many): their list, their memory
 const u32 MAKE_STEAM_SOURCES = ra(0x800842B8u);      // (how many): both
 
-void make_room(CPU* c, u32 list, u32 make, u32 count) {
-    call_game(c, list, count & 0xFFFF);
-    if (count & 0xFFFF) call_game(c, make, count & 0xFFFF);
+template <class List, class Make> void make_room(List list, Make make, u32 count) {
+    list(count & 0xFFFF);
+    if (count & 0xFFFF) make(count & 0xFFFF);
 }
 
 // A battle against people is lost by who has no units left, also when its script does not say so
@@ -170,25 +248,23 @@ void make_lists(CPU* c, u32 head) {
         add_one(script_head::sensor_count, head);
         add_one(script_head::condition_count, head);
     }
-    call_game(c, ROUTINE_BEGIN_STORE, places);
-    make_room(c, LIST_SENSORS, MAKE_SENSORS, script_head::sensor_count(head));
-    make_room(c, LIST_CONDITIONS, MAKE_CONDITIONS, script_head::condition_count(head));
-    make_room(c, LIST_RULES, MAKE_RULES, script_head::rule_count(head));
-    make_room(c, LIST_ENDINGS, MAKE_ENDINGS, endings);
-    make_room(c, LIST_GROUND_ANIMATIONS, MAKE_GROUND_ANIMATIONS, script_head::ground_animation_count(head));
+    lists::begin_store(places);
+    make_room(rules::list_sensors, rules::make_sensors, script_head::sensor_count(head));
+    make_room(rules::list_conditions, rules::make_conditions, script_head::condition_count(head));
+    make_room(rules::list_rules, rules::make_rules, script_head::rule_count(head));
+    make_room(rules::list_endings, rules::make_endings, endings);
+    make_room([c](u32 count) { call_game(c, LIST_GROUND_ANIMATIONS, count); }, [c](u32 count) { call_game(c, MAKE_GROUND_ANIMATIONS, count); },
+              script_head::ground_animation_count(head));
     call_game(c, MAKE_STEAM_SOURCES, (u32)script_head::steam_count(head));
 }
 
 // ---------------------------------------------------------------- the endings that the script leaves to the game
-const u32 ROUTINE_LOSE_WITHOUT_UNITS = ra(0x800F1838u);      // (): an ending more
-const u32 ROUTINE_END_BY_TIME = ra(0x800F18F4u);     // (script_head, how many endings by points): the same
-
-void add_endings(CPU* c, u32 head, u32 by_points) {
+void add_endings(u32 head, u32 by_points) {
     constexpr s16 NEVER = -1;
     setup::all_points.set(MATCH_SETUP, by_points != 0);
-    if (!by_points && needs_a_way_to_lose(head)) call_game(c, ROUTINE_LOSE_WITHOUT_UNITS);
+    if (!by_points && needs_a_way_to_lose(head)) rules::add_loss_without_units();
     if (has_a_time_limit(head)) {
-        call_game(c, ROUTINE_END_BY_TIME, head, by_points);
+        rules::add_end_of_time(head, by_points);
     } else {
         setup::steps_left.set(MATCH_SETUP, NEVER);
         setup::time_limit.set(MATCH_SETUP, NEVER);
@@ -196,14 +272,13 @@ void add_endings(CPU* c, u32 head, u32 by_points) {
 }
 
 // ---------------------------------------------------------------- what is done as the battle begins
-const u32 ROUTINE_DO_ACTION = ra(0x80072788u);       // (a condition that is an action)
 const u32 ROUTINE_WATCH_SENSOR = ra(0x80093C4Cu);    // (a panel, a sensor, view::picture)
 constexpr u32 COUNTER_PANEL = 2;                     // which of the first view's panels shows how much a sensor counts
 
-void do_start_actions(CPU* c, u32 head) {
+void do_start_actions(u32 head) {
     for (s32 i = 0; i < script_head::start_action_count(head); i++) {
         const u32 number = mem_read16(script_head::start_actions(head) + (u32)i * WORD);
-        call_game(c, ROUTINE_DO_ACTION, mem_read32(CONDITIONS) + number * condition::SIZE);
+        rules::do_action(mem_read32(CONDITIONS) + number * condition::SIZE);
     }
 }
 
@@ -222,15 +297,15 @@ const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the battle is dec
 const u32 POWERUPS_STOPPED = ra(0x800BC23Cu);        // not 0: none comes by itself (timed_powerups.cpp)
 const u32 ROUTINE_SPECIAL_CRATES_WAIT = ra(0x800EA898u);     // ()
 const u32 ROUTINE_ALL_AGAINST_ALL = ra(0x800712A4u); // (): every team not told otherwise is the others' enemy
-const u32 ROUTINE_CLOCKS_IN_STEPS = ra(0x800EBA78u); // ()
-const u32 ROUTINE_GIVE_FIRST_ZONES = ra(0x800EDB50u);    // (): each team begins with a zone to take of its own
 constexpr u32 MAP_OF_SPECIAL_CRATES = 4, MAP_OF_GIVEN_ZONES = 37;
 
 }  // namespace
 
-// ENG 8006FDA8 (): the script of the battle's map. Of the counter it shows, the game has another way for the bells of the story's
-// first mission (toy::BELL), which the story's own game plays
-void mode_script_load(CPU* c) {
+namespace rules {
+
+// Of the counter it shows, the game has another way for the bells of the story's first mission (toy::BELL), which the story's own
+// game plays
+void load_script(CPU* c) {
     mem_write32(RULES_ARE_DONE, 0);
     const battle_storage::ForAWhile memory;
     const u32 file = load_disc_file(FIRST_SCRIPT_FILE + setup::mission(MATCH_SETUP), battle_storage::ABOVE);
@@ -241,104 +316,47 @@ void mode_script_load(CPU* c) {
     make_lists(c, head);
     const u32 by_points = read_records(c, head);
     call_game(c, ROUTINE_ALL_AGAINST_ALL);
-    add_endings(c, head, by_points);
+    add_endings(head, by_points);
     script_loaded(head);
-    do_start_actions(c, head);
-    call_game(c, ROUTINE_CLOCKS_IN_STEPS);
+    do_start_actions(head);
+    clocks_in_steps();
     show_counter(c, head);
     mem_write32(POWERUPS_STOPPED, script_head::powerups_come(head) == 0);
-    if (map == MAP_OF_GIVEN_ZONES) call_game(c, ROUTINE_GIVE_FIRST_ZONES);
-}
-
-// ---------------------------------------------------------------- each sort of record
-// ENG 80071830 (-> where in the script)
-void mode_load_rule(CPU* c) {
-    const u32 ROUTINE_TAKE = ra(0x800ED3D0u), ROUTINE_READ = ra(0x800EDD6Cu), ROUTINE_READ_LISTS = ra(0x800EDE64u);
-    const u32 cursor = c->r[4], file = record_at(c);
-    const u32 one = call_game(c, ROUTINE_READ, call_game(c, ROUTINE_TAKE), file);
-    call_game(c, ROUTINE_READ_LISTS, one, file);
-    go_on_to(cursor, file + rule_in_file::LISTS + words_of_rule(file) * WORD);
-}
-
-// ENG 80071920 (-> where in the script): the units of a type are back sooner or later than usual after they died
-void mode_load_type_change(CPU* c) {
-    const u32 UNIT_TYPES = ra(0x80119B00u);          // -> each type (unit_type)
-    const u32 cursor = c->r[4], file = record_at(c);
-    if (setup::has(MATCH_SETUP, battle_trait::SENDS_UNITS)) {
-        const u32 type = mem_read32(UNIT_TYPES + type_change_in_file::type(file) * WORD);
-        unit_type::comes_back_after.set(type, type_change_in_file::comes_back_after(file));
-    }
-    go_on_to(cursor, file + type_change_in_file::SIZE);
-}
-
-// ENG 80071984 (-> where in the script)
-void mode_load_sensor(CPU* c) {
-    const u32 ROUTINE_TAKE = ra(0x800EBBC0u);
-    const u32 READ_PLAIN = ra(0x800EC1C4u), READ_PLAIN_LISTS = ra(0x800EC638u);
-    const u32 READ_WITH_ZONES = ra(0x800ED098u), READ_ZONE_LISTS = ra(0x800ED204u);
-    const u32 cursor = c->r[4], file = record_at(c), mode = sensor_in_file::mode(file);
-    const bool with_zones = (mode >= sensor::IN_ZONES && mode <= sensor::ZONE_TO_TAKE) || mode == sensor::GOAL;
-    const u32 one = call_game(c, with_zones ? READ_WITH_ZONES : READ_PLAIN, call_game(c, ROUTINE_TAKE), file);
-    call_game(c, with_zones ? READ_ZONE_LISTS : READ_PLAIN_LISTS, one, file);
-    go_on_to(cursor, file + sensor_in_file::LISTS + words_of_sensor(file) * WORD);
-}
-
-// ENG 80071A94 (-> where in the script)
-void mode_load_condition(CPU* c) {
-    const u32 cursor = c->r[4], file = record_at(c);
-    read_condition(call_game(c, ROUTINE_TAKE_CONDITION), file);
-    go_on_to(cursor, file + condition_in_file::SIZE);
-}
-
-// ENG 80071C04 (-> where in the script). The number of its sort is a part of it: how the battle ends
-void mode_load_ending(CPU* c) {
-    const u32 ROUTINE_TAKE = ra(0x800EFE20u), ROUTINE_READ = ra(0x800F06F0u);
-    const u32 cursor = c->r[4], file = mem_read32(cursor);
-    call_game(c, ROUTINE_READ, call_game(c, ROUTINE_TAKE), file);
-    go_on_to(cursor, file + ending_in_file::LISTS + words_of_ending(file) * WORD);
-}
-
-// ENG 8007206C (-> where in the script): a part of the ground whose picture changes
-void mode_load_ground_animation(CPU* c) {
-    const u32 ROUTINE_TAKE = ra(0x80096AC8u), ROUTINE_CLEAR = ra(0x8009679Cu), ROUTINE_READ = ra(0x800967D4u);
-    constexpr u32 WORDS = 8;
-    const u32 cursor = c->r[4], file = record_at(c);
-    call_game(c, ROUTINE_READ, call_game(c, ROUTINE_CLEAR, call_game(c, ROUTINE_TAKE)), file);
-    go_on_to(cursor, file + WORDS * WORD);
-}
-
-// ENG 800720B8 (-> where in the script): something of the scenery has the colour of a team, or more life or less than others
-// of its type. When nothing stands there the game changes the console's own memory instead; we change nothing
-void mode_load_scenery_change(CPU* c) {
-    const u32 ROUTINE_ADD_LIFE = ra(0x80075FF4u);    // (a thing, how much more it has when unhurt)
-    const u32 cursor = c->r[4], file = record_at(c);
-    const u32 object = scenery_at(c, across(scenery_change_in_file::x(file)), from_far_end(scenery_change_in_file::z(file)));
-    const s32 colour = scenery_change_in_file::colour(file), life = scenery_change_in_file::life(file);
-    if (object && colour >= 0) {
-        scenery::own_colour.set(object, (s16)colour);
-        scenery::shown_colour.set(object, (s16)colour);
-        scenery::flags.set(object, scenery::flags(object) | scenery::SHOWS_COLOUR);
-    }
-    if (object && life >= 0) call_game(c, ROUTINE_ADD_LIFE, object, (u32)(life - thing::life(object)));
-    go_on_to(cursor, file + scenery_change_in_file::SIZE);
-}
-
-// ENG 800721EC (-> where in the script): a line on the ground where steam comes out
-void mode_load_steam(CPU* c) {
-    const u32 ROUTINE_NEW_SOURCE = ra(0x8008437Cu), ROUTINE_READ = ra(0x80083D5Cu);
-    const u32 cursor = c->r[4], file = record_at(c), line = file + steam_in_file::LINE;
-    // its ends become places of the world where they stand in the file
-    steam_in_file::one_x.set(line, across(steam_in_file::one_x(line)));
-    steam_in_file::one_z.set(line, row_from_near_end(steam_in_file::one_z(line)));
-    steam_in_file::other_x.set(line, across(steam_in_file::other_x(line)));
-    steam_in_file::other_z.set(line, row_from_near_end(steam_in_file::other_z(line)));
-    call_game(c, ROUTINE_READ, call_game(c, ROUTINE_NEW_SOURCE), line);
-    go_on_to(cursor, line + (2 * steam_in_file::pairs(file) + steam_in_file::words(file)) * WORD);
+    if (map == MAP_OF_GIVEN_ZONES) give_first_zones(c);
 }
 
 // ---------------------------------------------------------------- conditions that no script has
-// ENG 800728F8 (an operation, a value) -> it, about a new counter of the players' units
-void mode_condition_on_counter(CPU* c) { c->r[2] = new_condition(c, ra(0x800ECEA0u)); }
+u32 condition_on_counter(u32 operation, u32 value) {
+    const u32 one = new_condition(operation, value);
+    condition::sensor_a.set(one, new_counter());
+    return one;
+}
 
-// ENG 80072954 (an operation, a value) -> it, about a new clock
-void mode_condition_on_clock(CPU* c) { c->r[2] = new_condition(c, ra(0x800ECF50u)); }
+u32 condition_on_clock(u32 operation, u32 value) {
+    const u32 one = new_condition(operation, value);
+    condition::sensor_a.set(one, new_clock());
+    return one;
+}
+
+}  // namespace rules
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+namespace {
+
+// The game's loop over the records keeps in a word of the memory where it is
+u32 file_at(u32 cursor) { return mem_read32(cursor) + WORD; }
+void go_on_to(u32 cursor, u32 next) { mem_write32(cursor, next); }
+
+}  // namespace
+
+void mode_script_load(CPU* c) { rules::load_script(c); }                                      // ENG 8006FDA8
+void mode_load_rule(CPU* c) { go_on_to(c->r[4], load_rule(c, file_at(c->r[4]))); }            // ENG 80071830
+void mode_load_type_change(CPU* c) { go_on_to(c->r[4], load_type_change(file_at(c->r[4]))); } // ENG 80071920
+void mode_load_sensor(CPU* c) { go_on_to(c->r[4], load_sensor(file_at(c->r[4]))); }           // ENG 80071984
+void mode_load_condition(CPU* c) { go_on_to(c->r[4], load_condition(file_at(c->r[4]))); }     // ENG 80071A94
+void mode_load_ending(CPU* c) { go_on_to(c->r[4], load_ending(c, mem_read32(c->r[4]))); }     // ENG 80071C04
+void mode_load_ground_animation(CPU* c) { go_on_to(c->r[4], load_ground_animation(c, file_at(c->r[4]))); }   // ENG 8007206C
+void mode_load_scenery_change(CPU* c) { go_on_to(c->r[4], load_scenery_change(c, file_at(c->r[4]))); }       // ENG 800720B8
+void mode_load_steam(CPU* c) { go_on_to(c->r[4], load_steam(c, file_at(c->r[4]))); }          // ENG 800721EC
+u32 mode_condition_on_counter(CPU* c) { return rules::condition_on_counter(c->r[4], c->r[5]); }   // ENG 800728F8
+u32 mode_condition_on_clock(CPU* c) { return rules::condition_on_clock(c->r[4], c->r[5]); }   // ENG 80072954
