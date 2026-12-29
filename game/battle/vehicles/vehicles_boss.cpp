@@ -32,7 +32,6 @@ using shots::write_vector;
 namespace {
 
 const u32 BOSS_ROUTINES = ra(0x800C7414u);
-const u32 MIDDLE_OF_BODY = ra(0x800C73FCu);       // the way from its place to there, a position
 const u32 POSES_AT = ra(0x8011A51Cu);             // -> the file of its poses
 const u32 UNIT_TYPES = ra(0x80119B00u);           // -> the numbers of each type of unit (unit_type)
 const u32 CLOCK = ra(0x800BDF9Cu);                // milliseconds
@@ -45,7 +44,6 @@ const u32 HAS_GREETED = ra(0x801198D0u);          // 1: the first words were sai
 const u32 QUIET_STEPS = ra(0x801198D4u);          // so many steps from now nothing is said of the crew getting in
 
 // ---- the game's routines used here, with what they take
-const u32 ROUTINE_BODY_MIDDLE = ra(0x8007E978u);  // (a body, the way from its thing's place to its middle)
 const u32 ROUTINE_FIRST_UNIT = ra(0x800E38E8u), ROUTINE_NEXT_UNIT = ra(0x800E3D7Cu);       // of all Buddies, round and round
 const u32 ROUTINE_CARRIES = ra(0x800546F8u);      // (a unit): 1 if it carries a crate
 const u32 ROUTINE_PULL = ra(0x8005E780u);         // (a unit, to where, how hard)
@@ -338,7 +336,7 @@ u32 make_boss(CPU* c, u32 the_boss, u32 number, u32 place) {
     for (const walker::Part part : {walker::LEGS, walker::KICKING_LEG}) LEGS_OF_BOSS.moves.set(the_boss, part, walker::STANDS);
     make_round(its_body, body::PILLAR, RADIUS);
     body::pillar_height.set(its_body, HEIGHT);
-    call_game(c, ROUTINE_BODY_MIDDLE, its_body, MIDDLE_OF_BODY);
+    physics::set_offset(its_body, vector_of(vehicle_numbers().middle_of_boss));
     LEGS_OF_BOSS.begin(the_boss, walker::LEGS, walker::CROUCHES, GOES_ON, FORWARDS);
     set_grip(the_boss, {ONE, ONE, NEVER_SLIDES, NEVER_SLIDES});
     boss::flung_steps.set(the_boss, -1);
@@ -543,16 +541,14 @@ void throw_caught(CPU* c, u32 the_boss) {
     shots::set_flag(unit::body_flags, caught, unit::IN_AIR);
     copy_place(caught + unit::POSITION, the_boss + vehicle::POSITION);
     if (boss::leaping(the_boss) != ON_GROUND || !throws(the_boss) || !LEGS_OF_BOSS.is_at_end(the_boss, walker::KICKING_LEG)) return;
-    const auto in_world = [the_boss](const s16 (&way)[3], const Vector& from) {
-        return shots::turned(vehicle::turn, the_boss, {way[0], way[1], way[2]}, from);
-    };
-    write_vector(caught + unit::POSITION, in_world(vehicle_numbers().thrown_from, vector_at(the_boss + vehicle::POSITION)));
+    const auto in_world = [the_boss](const Vector& way, const Vector& from) { return shots::turned(vehicle::turn, the_boss, way, from); };
+    write_vector(caught + unit::POSITION, in_world(vector_of(vehicle_numbers().thrown_from), vector_at(the_boss + vehicle::POSITION)));
     shots::clear_flag(unit::body_flags, caught, unit::SPUN);
     bodies::end_launch(c, caught);
     shots::set_flag(unit::body_flags, caught, unit::SHOWN);
     shots::clear_flag(unit::body_flags, caught, unit::IN_AIR);
     call_game(c, ROUTINE_ROLL_OVER, the_boss, caught);
-    write_vector(unit::thrown_x.at(caught), in_world(vehicle_numbers().thrown_by, {0, 0, 0}));
+    write_vector(unit::thrown_x.at(caught), in_world(vector_of(vehicle_numbers().thrown_by), {0, 0, 0}));
     call_game(c, ROUTINE_UNIT_STEP, caught);
     lists::watch_once_less(the_boss, caught);
     boss::caught.set(the_boss, 0);

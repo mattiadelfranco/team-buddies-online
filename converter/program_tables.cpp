@@ -49,6 +49,11 @@ const std::vector<Subject> SUBJECTS = {
         {"leg_points", 0x80119818, S16, 16},
         {"thrown_from", 0x800C7404, S16, 3},
         {"thrown_by", 0x800C740C, S16, 3},
+        {"middle_of_aeroplane", 0x800C6EC4, S16, 3},
+        {"middle_of_walker", 0x800C717C, S16, 3},
+        {"middle_of_boss", 0x800C73FC, S16, 3},
+        {"unshielded_sides", 0x800C7264, U16, 3},
+        {"unshielded_middle", 0x800C726C, S16, 3},
     }},
 };
 

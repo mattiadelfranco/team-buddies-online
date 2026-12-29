@@ -12,6 +12,11 @@ VehicleNumbers read() {
     file.read("leg_points", all.leg_points);
     file.read("thrown_from", all.thrown_from);
     file.read("thrown_by", all.thrown_by);
+    file.read("middle_of_aeroplane", all.middle_of_aeroplane);
+    file.read("middle_of_walker", all.middle_of_walker);
+    file.read("middle_of_boss", all.middle_of_boss);
+    file.read("unshielded_sides", all.unshielded_sides);
+    file.read("unshielded_middle", all.unshielded_middle);
     return all;
 }
 

@@ -54,5 +54,10 @@ void numbers_test() {
     compare("leg_points", vehicles.leg_points, ra(0x80119818u));
     compare("thrown_from", vehicles.thrown_from, ra(0x800C7404u));
     compare("thrown_by", vehicles.thrown_by, ra(0x800C740Cu));
+    compare("middle_of_aeroplane", vehicles.middle_of_aeroplane, ra(0x800C6EC4u));
+    compare("middle_of_walker", vehicles.middle_of_walker, ra(0x800C717Cu));
+    compare("middle_of_boss", vehicles.middle_of_boss, ra(0x800C73FCu));
+    compare("unshielded_sides", vehicles.unshielded_sides, ra(0x800C7264u));
+    compare("unshielded_middle", vehicles.unshielded_middle, ra(0x800C726Cu));
     plog("numbers test: the files and the programs agree\n");
 }
