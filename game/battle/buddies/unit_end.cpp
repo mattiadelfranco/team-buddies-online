@@ -3,6 +3,7 @@
 //
 // The game builds a unit on what all things have, then on what all that walks has. A record that is made or unmade has the
 // table of routines of the part it has just then, so that nobody asks it for what is not there.
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "units.h"
 
@@ -22,7 +23,6 @@ const u32 ROUTINE_LEAVE_VIEWS = ra(0x800A0130u);     // (a unit): no view follow
 const u32 ROUTINE_FREE_PLACE = ra(0x800E3770u);      // (a unit): its place in the list of units
 const u32 ROUTINE_FREE_FIGURE = ra(0x800AE058u);     // (the bones of an animated figure)
 const u32 ROUTINE_FREE_DRAWN = ra(0x800ADAB0u);      // (what is drawn for a thing)
-const u32 ROUTINE_STOP_SOUND = ra(0x8003E4B4u);
 const u32 ROUTINE_GET_OUT = ra(0x80057D94u);         // (a unit): of its vehicle
 
 const u32 WALKER_ROUTINES = ra(0x80051C94u);         // own_routine of anything that walks and thinks,
@@ -32,8 +32,8 @@ const u32 COMMON_ROUTINES = ra(0x80051F5Cu);         // and of a species that ha
 constexpr u32 AND_ITS_PLACE = 1;                     // of an END's flags: the record's place can be taken again
 constexpr u8 LONG_AGO = 255;                         // of unit::attack_age
 
-void stop_sound(CPU* c, u32 sound) {
-    if (sound) call_game(c, ROUTINE_STOP_SOUND, sound);
+void stop_sound(u32 sound) {
+    if (sound) sounds::stop(sound);
 }
 
 // ---------------------------------------------------------------- forgetting
@@ -71,7 +71,7 @@ void forget_as_buddy(u32 buddy, u32 gone) {
 void end_as_walker(CPU* c, u32 buddy, u32 flags) {
     unit::routines.set(buddy, WALKER_ROUTINES);
     if (unit::team(buddy)) call_game(c, ROUTINE_LEAVE_TEAM, unit::team(buddy), buddy);
-    stop_sound(c, unit::long_sound(buddy));
+    stop_sound(unit::long_sound(buddy));
     call_game(c, ROUTINE_END_MIND, buddy + unit::MIND, KEEPS_ITS_MEMORY);
     call_game(c, ROUTINE_END_THING, buddy, flags);
 }
@@ -86,7 +86,7 @@ void end_as_buddy(CPU* c, u32 buddy) {
     unit::routines.set(buddy, BUDDY_ROUTINES);
     end_picture(c, buddy);
     call_game(c, ROUTINE_THING_LEAVES, buddy);
-    stop_sound(c, unit::shield_sound(buddy));
+    stop_sound(unit::shield_sound(buddy));
     call_game(c, ROUTINE_LEAVE_VIEWS, buddy);
     end_as_walker(c, buddy, 0);
 }

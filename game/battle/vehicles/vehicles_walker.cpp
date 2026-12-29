@@ -5,6 +5,7 @@
 // for the legs and one over it for the leg that kicks (vehicles_legs.cpp). What the kick hits is a ball that goes where that foot is.
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+#include "game/battle/sounds/battle_sounds.h"
 #include "vehicles.h"
 
 namespace vehicles_ours {
@@ -36,9 +37,7 @@ const u32 ROUTINE_CRATER = ra(0x800AC1F0u);       // (a place, its radius, its d
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);    // (): the record of a small effect, 0 when there are too many
 const u32 ROUTINE_RING_OF_LIGHT = ra(0x80087474u); // (a small effect, a place, its size, which)
 const u32 ROUTINE_SHOOT = ra(0x80077E74u);        // (a thing): with the weapon it has manned, if that can
-const u32 ROUTINE_WEAPON_SOUND = ra(0x8004033Cu); // (which of its sounds, a place, how loud, a weapon's number)
 
-constexpr u32 LOUDNESS = 4095;
 
 u32 poses_of(u32 the_vehicle) { return the_vehicle + vehicle::LEG_FRAMES; }
 
@@ -60,12 +59,12 @@ void set_muzzle(u32 the_vehicle) {
 }
 
 // ---------------------------------------------------------------- the parts of move_legs()
-void sound_of_legs(CPU* c, u32 the_vehicle) {
+void sound_of_legs(u32 the_vehicle) {
     constexpr u32 SWISH = 14;
     constexpr u16 KICKS_OUT = 61;                // the frame
-    LEGS_OF_WALKER.sound_of_steps(c, the_vehicle);
+    LEGS_OF_WALKER.sound_of_steps(the_vehicle);
     if (walker::frame(the_vehicle, walker::KICKING_LEG) == KICKS_OUT)
-        call_game(c, ROUTINE_START_SOUND, SWISH, the_vehicle + vehicle::POSITION, LOUDNESS);
+        sounds::play_of_vehicle(SWISH, the_vehicle + vehicle::POSITION);
 }
 
 // Where its first part was in the last steps, for what is drawn behind a kick; they stay as they are between kicks
@@ -143,12 +142,12 @@ void stamp(CPU* c, u32 the_vehicle, u32 place) {
 }
 
 void sound_of_hit(CPU* c, u32 the_vehicle) {
-    constexpr u32 THUD = 12, WHICH_OF_WEAPON = 2;
+    constexpr u32 THUD = 12;
     const u32 place = the_vehicle + vehicle::POSITION;
     call_game(c, ROUTINE_SHOOT, the_vehicle);
-    call_game(c, ROUTINE_START_SOUND, THUD, place, LOUDNESS);
+    sounds::play_of_vehicle(THUD, place);
     const u32 number = weapon::number(weapon::type(vehicle::weapon(the_vehicle)));
-    call_game(c, ROUTINE_WEAPON_SOUND, WHICH_OF_WEAPON, place, LOUDNESS, number);
+    sounds::play_of_weapon(sounds::HIT, place, number);
 }
 
 }  // namespace
@@ -211,7 +210,7 @@ void step_moves(CPU* c) {
 // GAME 800FE49C (PLACE_PARTS): what its legs do, by themselves or as its driver wants. in: the vehicle
 void move_legs(CPU* c) {
     const u32 the_vehicle = c->r[4];
-    sound_of_legs(c, the_vehicle);
+    sound_of_legs(the_vehicle);
     remember_pose(the_vehicle);
     if (vehicle::driver(the_vehicle)) {
         LEGS_OF_WALKER.move_as_driven(the_vehicle);

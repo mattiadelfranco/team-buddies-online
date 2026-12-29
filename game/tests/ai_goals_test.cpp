@@ -1,6 +1,8 @@
 // ai_goals_test.cpp - test harness: the cases on which the routines of ai_goals.cpp, ai_goal_make.cpp and ai_walk.cpp are
 // compared with the game's own (routine_test.h). Each takes a goal some mind of the battle has at that moment.
 #include "ai_test.h"
+#include <algorithm>
+#include <iterator>
 
 namespace {
 using namespace ai_test;
@@ -63,6 +65,26 @@ u32 ai_test::any_goal(RoutineCase& test) {
 namespace {
 
 void a_goal(RoutineCase& test) { any_goal(test); }
+
+// The game's own routines that look through a team's members, or through the teams against it: they do so where those were before
+// the port moved the teams' records (team_table.h), and find something else than ours there. So they are not compared.
+bool looks_where_teams_were(u32 act) {
+    static const u32 ACTS[] = {
+        ra(0x800D5954u),                                               // chooses a crate that no friend is after
+        ra(0x800D98A8u), ra(0x800D9BD0u),                              // finds a free member, gives the team an order
+        ra(0x800DECB8u), ra(0x800DED50u), ra(0x800DEDE8u),             // has the others take over what it is after:
+        ra(0x800DEE80u), ra(0x800DEF18u), ra(0x800DEFB0u),             // enemy, crate, item, vehicle and two more
+        ra(0x800DF3D8u), ra(0x800DF784u)};                             // finds a friend, an enemy
+    return std::find(std::begin(ACTS), std::end(ACTS), act) != std::end(ACTS);
+}
+
+// One that is told to do a bit of its work
+void a_goal_that_acts(RoutineCase& test) {
+    const u32 ADDRESS = 4, ENTRY = 8;              // in the table of its routines: a number, then the address
+    const u32 one = any_goal(test);
+    if (test.skipped()) return;
+    if (looks_where_teams_were(mem_read32(goal::routines(one) + ENTRY * goal::ACT + ADDRESS))) test.skip();
+}
 
 // A goal whose order is made of others
 void goal_of_parts(RoutineCase& test) {
@@ -335,7 +357,7 @@ const RoutineTests tests(OURS_AI, {
     {"goal_begin_to_act", ra(0x800CEF90u), ANSWERS, a_goal},
     {"goal_root_begin_to_act", ra(0x800D1EFCu), ANSWERS, a_goal},
     {"goal_start", ra(0x800D0260u), ANSWERS, a_goal},
-    {"goal_step", ra(0x800D034Cu), ANSWERS, a_goal},
+    {"goal_step", ra(0x800D034Cu), ANSWERS, a_goal_that_acts},
     {"goal_make_parts", ra(0x800D04ACu), ANSWERS, goal_of_parts},
     {"goal_get_free", ra(0x800D0528u), ANSWERS, a_goal},
     {"goal_to_start", ra(0x800D06ECu), ANSWERS, a_goal},

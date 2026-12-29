@@ -12,6 +12,7 @@
 #include "powerup_set.h"
 #include <algorithm>
 #include <cstdlib>
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
 #include "game/recompiled/rec.h"
@@ -77,9 +78,8 @@ const u32 GIVE_LIFE = ra(0x80075FD0u);         // (thing, points)
 const u32 GIVE_AMMO = ra(0x80077BD4u);         // (unit, rounds)
 const u32 CHILL = ra(0x80076714u);             // (unit, points below 0, 0): colder by so much, until it is a block of ice
 const u32 SET_ATTITUDE = ra(0x800CCD58u);      // (mind, attitude, how strongly)
-const u32 PLAY_SOUND = ra(0x800402E0u);        // (sound, position, volume)
 
-const u32 POWERUP_SOUND = 11, FULL_VOLUME = 4095;
+const u32 POWERUP_SOUND = 11;
 const s32 POWERUP_CHILL = -300;                // the game's freeze gives it twice
 const u32 POWERUP_ATTITUDE_STRENGTH = 75;
 
@@ -387,7 +387,7 @@ bool powerup_take_of_set(CPU* c, u32 unit, u32 toy) {
         // the team has one base: its life comes once, not once for each buddy
         if (given.team && given.kind != BASE_LIFE) give_effect_to_mates(c, unit, toy, given);
     }
-    call_game(c, PLAY_SOUND, POWERUP_SOUND, unit::x.at(unit), FULL_VOLUME);
+    sounds::play(POWERUP_SOUND, unit::x.at(unit));
     plog("powerups: unit %08X takes toy %u\n", unit, toy);
     return true;
 }

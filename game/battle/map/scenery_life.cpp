@@ -1,5 +1,6 @@
 // scenery_life.cpp - the rewrite, family OURS_SCENERY: how a thing of the scenery begins and ends, and what it answers when
 // asked what it is. Most of these are in its table of routines (thing::routines).
+#include "game/battle/sounds/battle_sounds.h"
 #include "scenery.h"
 
 namespace scenery_ours {
@@ -20,7 +21,7 @@ void leave_battle(CPU* c, u32 one) {
         if (const u32 its_team = team_of_base(one)) {
             const u32 siren = siren_sound_at(team::number(its_team));
             if (const u32 sound = mem_read32(siren)) {
-                shots::call_game(c, ROUTINE_STOP_SOUND, sound);
+                sounds::stop(sound);
                 mem_write32(siren, 0);
             }
         }

@@ -5,6 +5,7 @@
 // carried by a unit or taken along by a vehicle; each of these ties it to something, which has to be undone when it
 // changes hands. At its end its place is free for the next one.
 #include "crates.h"
+#include "game/battle/maths/calculations.h"
 #include "game/console/psx.h"
 
 using namespace crates;
@@ -73,12 +74,7 @@ u32 call_game(CPU* c, u32 routine, u32 first, u32 second, u32 third, u32 fourth)
     return c->r[2];
 }
 
-Direction direction_at(u32 angle) {
-    const u32 sines_and_cosines = ra(0x80014E9Cu);   // for each angle two s16
-    const u32 full_turn = 4096;
-    const u32 at = sines_and_cosines + 4 * (angle % full_turn);
-    return {(s16)mem_read16(at), (s16)mem_read16(at + 2)};
-}
+Direction direction_at(u32 angle) { return {maths::sine((s32)angle), maths::cosine((s32)angle)}; }
 
 // An entry of the table is two words: how far into the record the routine expects its thing, then the routine.
 u32 call_method(CPU* c, u32 thing, Method method, u32 first, u32 second, u32 third) {

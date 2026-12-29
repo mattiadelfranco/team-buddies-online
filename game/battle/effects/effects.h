@@ -108,5 +108,5 @@ bool began_beside_another(u32 glow);
 // ---------------------------------------------------------------- the level's steam (effects_steam.cpp)
 void give_off_steam(CPU* c, u32 source);           // two puffs, if a view looks there
 void begin_hissing(CPU* c, u32 source);
-void stop_hissing(CPU* c, u32 source);
+void stop_hissing(u32 source);
 }

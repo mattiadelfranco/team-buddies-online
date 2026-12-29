@@ -1,5 +1,6 @@
 // ground_load.cpp - the rewrite, family OURS_GROUND: how a level's ground, and what stands on it, is read from its file when a battle
 // is loaded (ground.h). The level editor's docs/FORMATS.md describes the files.
+#include "game/battle/memory/battle_storage.h"
 #include "ground_load.h"
 #include "scenery.h"
 #include "game/battle/buddies/units.h"
@@ -50,7 +51,7 @@ void empty_scenery(CPU* c) {
     constexpr u32 COUNT_BYTES = 8;                     // before the first: how many there is room for
     const u32 places = scenery_ours::count() + scenery::GRAVESTONES;
     mem_write32(FIRST_SCENERY, 0);
-    const u32 room = take(c, places * scenery::SIZE + COUNT_BYTES, TO_STAY);
+    const u32 room = battle_storage::take(places * scenery::SIZE + COUNT_BYTES);
     mem_write32(room, places);
     for (u32 i = 0; i < places; i++) shots::call_game(c, ROUTINE_NEW_SCENERY, room + COUNT_BYTES + i * scenery::SIZE, 1);
     mem_write32(FIRST_SCENERY, room + COUNT_BYTES);
@@ -88,11 +89,11 @@ void read_scenery(CPU* c, Reader& file, u32 name_count) {
 }
 
 // Where the level wants vehicles and turrets: ENG 800A8780 puts them there when the battle begins
-void read_placed_vehicles(CPU* c, Reader& file) {
+void read_placed_vehicles(Reader& file) {
     namespace piece = scenery_in_file;
     const u32 count = file.number();
     mem_write32(PLACED_VEHICLE_COUNT, count);
-    mem_write32(PLACED_VEHICLES, count ? take(c, count * placed_vehicle_row::SIZE, TO_STAY) : 0);
+    mem_write32(PLACED_VEHICLES, count ? battle_storage::take(count * placed_vehicle_row::SIZE) : 0);
     for (u32 i = 0; i < count; i++) {
         const u32 in_file = file.pass(piece::SIZE), row = mem_read32(PLACED_VEHICLES) + i * placed_vehicle_row::SIZE;
         placed_vehicle_row::x.set(row, (s16)along_x(piece::x(in_file)));
@@ -162,13 +163,12 @@ void read_squares(CPU* c, Reader& file, const Tiles& tiles) {
 
 // The pictures of the squares that move, then the squares. The pads that the port adds for more teams are such squares too: there is
 // room for them after the level's own (six.cpp)
-void read_moving_squares(CPU* c, Reader& file, const Tiles& tiles) {
-    const u32 NAME_OF_FRAMES = ra(0x8005424Cu), NAME_OF_SQUARES = ra(0x80054264u);
+void read_moving_squares(Reader& file, const Tiles& tiles) {
     mem_write32(MOVING_SQUARES, 0);
     mem_write32(MOVING_COUNT, 0);
     mem_write32(FRAMES_OF_ALL, 0);
     const s32 frames = std::max<s32>((s16)file.number(), 0);
-    if (frames) mem_write32(FRAMES_OF_ALL, take(c, (u32)frames * ground_square::SIZE, TO_STAY, NAME_OF_FRAMES));
+    if (frames) mem_write32(FRAMES_OF_ALL, battle_storage::take((u32)frames * ground_square::SIZE));
     for (s32 i = 0; i < frames; i++) read_square_picture(frame_numbered((u32)i), file.pass(square_in_file::FRAME_SIZE), tiles);
 
     const u32 count = file.number();
@@ -176,7 +176,7 @@ void read_moving_squares(CPU* c, Reader& file, const Tiles& tiles) {
     if (!count || !frames) return;
     constexpr u32 ADDED_BY_PORT = 24;
     const u32 added = g_six || six_hill() ? ADDED_BY_PORT : 0;
-    const u32 squares = take(c, count * moving_square::SIZE + added * moving_square::SIZE, TO_STAY, NAME_OF_SQUARES);
+    const u32 squares = battle_storage::take(count * moving_square::SIZE + added * moving_square::SIZE);
     mem_write32(MOVING_SQUARES, squares);
     for (u32 i = 0; i < count * moving_square::SIZE; i += 2) mem_write16(squares + i, (u16)file.number());
     for (u32 i = 0; i < count; i++) {
@@ -188,36 +188,31 @@ void read_moving_squares(CPU* c, Reader& file, const Tiles& tiles) {
 }
 
 void read_net(CPU* c, Reader& file, u32 tiles_number) {
-    const u32 NAME_OF_CORNERS = ra(0x80054214u), NAME_OF_HIGHEST = ra(0x8005421Cu), NAME_OF_LOWEST = ra(0x80054228u);
-    const u32 NAME_OF_SQUARES = ra(0x80054234u), NAME_OF_DIRECTIONS = ra(0x80054240u);
     const u32 squares = MAP_W * MAP_H, corners = (MAP_W + 1) * (MAP_H + 1), blocks = MAP_BW * MAP_BH;
-    mem_write32(CORNERS, take(c, corners * ground_corner_point::SIZE, TO_STAY, NAME_OF_CORNERS));
-    mem_write32(HIGHEST_OF_BLOCKS, take(c, blocks * 2, TO_STAY, NAME_OF_HIGHEST));
-    mem_write32(LOWEST_OF_BLOCKS, take(c, blocks * 2, TO_STAY, NAME_OF_LOWEST));
+    mem_write32(CORNERS, battle_storage::take(corners * ground_corner_point::SIZE));
+    mem_write32(HIGHEST_OF_BLOCKS, battle_storage::take(blocks * 2));
+    mem_write32(LOWEST_OF_BLOCKS, battle_storage::take(blocks * 2));
     read_heights(file, corners);
     measure_all_blocks(mem_read32(HIGHEST_OF_BLOCKS), mem_read32(LOWEST_OF_BLOCKS), mem_read32(CORNERS));
 
-    mem_write32(SQUARES, take(c, squares * ground_square::SIZE, TO_STAY, NAME_OF_SQUARES));
+    mem_write32(SQUARES, battle_storage::take(squares * ground_square::SIZE));
     for (u32 i = 0; i < squares * ground_square::SIZE; i += 4) mem_write32(mem_read32(SQUARES) + i, 0);
-    mem_write32(CORNER_DIRECTIONS, take(c, corners * CORNER_DIRECTION_BYTES, FOR_LOADING, NAME_OF_DIRECTIONS));
+    mem_write32(CORNER_DIRECTIONS, battle_storage::take(corners * CORNER_DIRECTION_BYTES, battle_storage::ABOVE));
     const Tiles tiles = tiles_of(c, tiles_number);
     read_squares(c, file, tiles);
     fold_squares(c);
     direct_squares(c);
     file.pass(squares * 4);                            // four bytes for each square that nothing reads
-    read_moving_squares(c, file, tiles);
+    read_moving_squares(file, tiles);
 }
 
 // The bodies of the houses and of all that stands on the ground, which physics_level.cpp makes in one room of its own
 void make_bodies(CPU* c) {
     const u32 ROUTINE_BEGIN = ra(0x80081480u), ROUTINE_SHRINK = ra(0x8008152Cu);   // (): their room is taken; what is left is given back
-    const u32 ROUTINE_KEEP = ra(0x8003D868u), ROUTINE_LET_GO_AGAIN = ra(0x8003D89Cu);   // (which end of the memory): what is taken stays, or not
     const u32 ROUTINE_MEASURE_SCENERY = ra(0x8008FC98u);    // (one): its body is made from its model
     shots::call_game(c, ROUTINE_BEGIN);
-    shots::call_game(c, ROUTINE_KEEP, TO_STAY);
     if (g_six || six_hill()) six_ground();
     scenery_ours::for_each([&](u32 one) { shots::call_game(c, ROUTINE_MEASURE_SCENERY, one); });
-    shots::call_game(c, ROUTINE_LET_GO_AGAIN, TO_STAY);
     shots::call_game(c, ROUTINE_SHRINK);
 }
 
@@ -244,7 +239,6 @@ u32 palette_of(CPU* c, u32 its_picture) {
     return shots::call_game(c, ROUTINE_PALETTE, its_picture);
 }
 
-u32 take(CPU* c, u32 bytes, MemoryEnd end, u32 name) { return shots::call_game(c, ROUTINE_TAKE_MEMORY, bytes, end, name); }
 void copy_words(u32 to, u32 from, u32 count) {
     for (u32 i = 0; i < count; i++) mem_write32(to + i * 4, mem_read32(from + i * 4));
 }
@@ -269,7 +263,7 @@ void load_terrain(CPU* c, u32 terrain_file, u32 tiles_number) {
     mem_write16(DEEP, (u16)(rows - 1));
     if (g_six || six_hill_level()) six_objects(file.at, models);
     read_scenery(c, file, models);
-    read_placed_vehicles(c, file);
+    read_placed_vehicles(file);
     read_net(c, file, tiles_number);
     make_bodies(c);
 
@@ -279,10 +273,10 @@ void load_terrain(CPU* c, u32 terrain_file, u32 tiles_number) {
     shots::call_game(c, ROUTINE_READ_TIMED_POWERUPS);
 }
 
-void load_kinds(CPU* c, u32 file, u32 bytes) {
+void load_kinds(u32 file, u32 bytes) {
     const u32 LISTS = ra(0x800C04D4u);                 // -> each of them, 0 when it is empty
     constexpr u32 LIST_COUNT = 8, HEAD = 4;            // HEAD: how many there are in it, at its start
-    const u32 kinds = take(c, bytes, TO_STAY);
+    const u32 kinds = battle_storage::take(bytes);
     copy_words(kinds, file, bytes / 4);
     mem_write32(KINDS, kinds);
     u32 list = kinds + MAP_W * MAP_H * 4;
@@ -297,6 +291,6 @@ void load_kinds(CPU* c, u32 file, u32 bytes) {
 // ENG 800A7FBC (-> the terrain's file, the number of the picture of its squares)
 void read_terrain(CPU* c) { load_terrain(c, c->r[4], c->r[5] & 0xFFFF); }
 // ENG 800A8AB0 (-> the file of the kinds of ground, its bytes)
-void read_kinds(CPU* c) { load_kinds(c, c->r[4], c->r[5]); }
+void read_kinds(CPU* c) { load_kinds(c->r[4], c->r[5]); }
 
 } // namespace terrain

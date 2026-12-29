@@ -1,4 +1,5 @@
 // scenery_step.cpp - the rewrite, family OURS_SCENERY: a step of the scenery, ENG 80091B0C once for each step of the battle.
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/effects/marks.h"
 #include "scenery.h"
 
@@ -190,7 +191,7 @@ s32 loudness_of_siren(u32 steps) {
 
 // The siren of a base under attack. It is silent for long after it has died away, so that it does not begin again with each
 // blow. -> whether there is one
-bool sound_siren(CPU* c, u32 one) {
+bool sound_siren(u32 one) {
     constexpr u32 IS_OVER = 670;
     const u32 its_team = team_of_base(one);
     if (!its_team) return false;
@@ -199,7 +200,7 @@ bool sound_siren(CPU* c, u32 one) {
     if (!sound) return false;
     if (!steps) return true;                         // it was started another way, and has the loudness it began with
     if (steps >= IS_OVER) {
-        shots::call_game(c, ROUTINE_STOP_SOUND, sound);
+        sounds::stop(sound);
         mem_write32(sound_at, 0);
         mem_write16(steps_at, 0);
         return false;
@@ -236,7 +237,7 @@ bool step(CPU* c, u32 one) {
             shake(c, one, life);
             smoke_from_base(c, one, life);
         }
-        if (sound_siren(c, one)) at_rest = false;
+        if (sound_siren(one)) at_rest = false;
     }
     if (has(one, scenery::SLOPING)) {
         if (has(one, scenery::LEANS_ALONG_X)) swing(one, 0);

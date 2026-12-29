@@ -56,9 +56,27 @@ constexpr Table<u16, RATIO_PARTS + 1> make_angles() {
     return table;
 }
 
+// Taylor's series, for 0 to a quarter turn
+constexpr double sine_of(double radians) {
+    double term = radians, sum = 0;
+    for (u32 n = 1; term > 1e-12 || term < -1e-12; n++) {
+        sum += term;
+        term *= -radians * radians / ((2 * n) * (2 * n + 1));
+    }
+    return sum;
+}
+
+// Rounded to the nearest. None comes nearer than 1/2000 to the middle between two numbers, so no rounding depends on the last digits
+constexpr Table<s16, QUARTER_TURN + 1> make_sines() {
+    Table<s16, QUARTER_TURN + 1> table = {};
+    for (s32 angle = 0; angle <= QUARTER_TURN; angle++) table.of[angle] = (s16)(sine_of(angle * PI / HALF_TURN) * ONE + 0.5);
+    return table;
+}
+
 constexpr auto ROOTS = make_roots();
 constexpr auto INVERSE_ROOTS = make_inverse_roots();
 constexpr auto ANGLES = make_angles();
+constexpr auto SINES = make_sines();
 
 // ---------------------------------------------------------------- roots
 // A number above 0 as (1 to almost 4) * 4 to the power of `fours`
@@ -105,6 +123,16 @@ InverseRoot inverse_root(s32 number) {
     const Scaled its = scaled(number);
     return {INVERSE_ROOTS.of[its.place], its.fours};
 }
+
+// The first quarter goes up, the second comes down the same way, and the other half is the same below 0
+s32 sine(s32 angle) {
+    const s32 in_quarter = angle & (QUARTER_TURN - 1);
+    const bool comes_back = angle & QUARTER_TURN, below_0 = angle & HALF_TURN;
+    const s32 size = SINES.of[comes_back ? QUARTER_TURN - in_quarter : in_quarter];
+    return below_0 ? -size : size;
+}
+
+s32 cosine(s32 angle) { return sine((s32)((u32)angle + QUARTER_TURN)); }
 
 s32 angle_of(s32 x, s32 z) {
     if (!x && !z) return 0;

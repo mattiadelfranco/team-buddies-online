@@ -1,5 +1,6 @@
 // crates_test.cpp - test harness: the cases on which the crates' routines (crates.h) are compared with the game's own
 // (routine_test.h). Each takes crates, pads and zones of the battle and draws at random what the routine reads.
+#include "game/battle/maths/calculations.h"
 #include "game/battle/crates/crates.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/recompiled/region.h"
@@ -18,7 +19,6 @@ const u32 PADS_ALWAYS_THERE = 4;
 const u32 PILE_ORDERS = 18;
 const u32 PILE_KINDS = 20;                       // two more than there are: those are the hidden toys
 constexpr s32 MAP_SIDE = 64 * 512;
-const u32 SINE_AND_COSINE = ra(0x80014E9Cu);     // for each angle two s16
 constexpr u32 FULL_TURN = 4096;
 constexpr s32 ONE = 4096;                        // what stands for 1 in a sine
 
@@ -187,9 +187,8 @@ void a_buddy_by_a_crate(RoutineCase& test) {
     const u32 crate_middle = crate + crate::BODY + body::POSITION;
     const u32 buddy_middle = buddy + unit::BODY + body::POSITION;
     const u32 towards_crate = test.random(FULL_TURN);
-    const u32 sine_and_cosine = SINE_AND_COSINE + 4 * towards_crate;
-    const s32 sine = (s16)mem_read16(sine_and_cosine);
-    const s32 cosine = (s16)mem_read16(sine_and_cosine + 2);
+    const s32 sine = maths::sine((s32)towards_crate);
+    const s32 cosine = maths::cosine((s32)towards_crate);
     const s32 away = test.random_between(100, 700);
     set(test, position::x, buddy_middle, (u32)(position::x(crate_middle) - away * sine / ONE));
     set(test, position::y, buddy_middle, (u32)position::y(crate_middle));

@@ -1,14 +1,13 @@
 // effects_steam.cpp - the rewrite, family OURS_EFFECTS: the lines of a level that steam rises from (steam_source), as the
 // level's file has them: in each step two puffs from somewhere on the line, and a hiss in its middle.
+#include "game/battle/sounds/battle_sounds.h"
 #include "effects.h"
 
 namespace effects {
 namespace {
 
-const u32 ROUTINE_SOUND = ra(0x800402E0u);         // (which, -> where, how loud) -> the sound, 0 none
-const u32 ROUTINE_STOP_SOUND = ra(0x8003E4B4u);    // (a sound)
 constexpr u32 HISS = 27;
-constexpr u32 LOUDNESS = 1400, LOUDNESS_WITH_MORE_VIEWS = 400;
+constexpr s32 LOUDNESS = 1400, LOUDNESS_WITH_MORE_VIEWS = 400;
 
 constexpr s32 ONE = shots::ONE, QUARTER_TURN = 1024;
 constexpr s32 RISE = -12;                          // up is negative
@@ -50,11 +49,11 @@ void give_off_steam(CPU* c, u32 source) {
 void begin_hissing(CPU* c, u32 source) {
     const StackRoom room(c, PLACE_BYTES);
     put_place(room.address(), middle_of(source));
-    const u32 loudness = mem_read16(VIEWS) >= 2 ? LOUDNESS_WITH_MORE_VIEWS : LOUDNESS;
-    steam_source::sound.set(source, call_game(c, ROUTINE_SOUND, HISS, room.address(), loudness));
+    const s32 loudness = mem_read16(VIEWS) >= 2 ? LOUDNESS_WITH_MORE_VIEWS : LOUDNESS;
+    steam_source::sound.set(source, sounds::play(HISS, room.address(), loudness));
 }
 
-void stop_hissing(CPU* c, u32 source) { call_game(c, ROUTINE_STOP_SOUND, steam_source::sound(source)); }
+void stop_hissing(u32 source) { sounds::stop(steam_source::sound(source)); }
 
 // ENG 80083E58: a step of a steam source. in: the source
 void step_source(CPU* c) { give_off_steam(c, c->r[4]); }
@@ -63,6 +62,6 @@ void step_source(CPU* c) { give_off_steam(c, c->r[4]); }
 void begin_steam_sound(CPU* c) { begin_hissing(c, c->r[4]); }
 
 // ENG 8008410C: a steam source falls silent. in: the source
-void stop_steam_sound(CPU* c) { stop_hissing(c, c->r[4]); }
+void stop_steam_sound(CPU* c) { stop_hissing(c->r[4]); }
 
 }

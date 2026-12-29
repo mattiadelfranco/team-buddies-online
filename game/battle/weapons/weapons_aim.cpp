@@ -89,7 +89,7 @@ void pull_in(CPU* c) {
     constexpr s32 NEAR_SQUARED = 0xFFFF;
     const u32 the_weapon = c->r[4], held = weapon::held_unit(the_weapon);
     if (!held) {
-        if (number_of(the_weapon) == BOSS_WEAPON) stop_sound(c, the_weapon);
+        if (number_of(the_weapon) == BOSS_WEAPON) stop_sound(the_weapon);
         return;
     }
     const u32 since = mem_read32(BATTLE_CLOCK) - weapon::held_since(the_weapon);
@@ -100,8 +100,8 @@ void pull_in(CPU* c) {
         return;
     }
     call_game(c, ROUTINE_SUCKED_IN, the_weapon);
-    stop_sound(c, the_weapon);
-    play_sound(c, SOUND_OF_LOADING, the_weapon);
+    stop_sound(the_weapon);
+    play_sound(sounds::LOADING, the_weapon);
     mem_write32(MESSAGE, mem_read32(mem_read32(TEXTS) + TEXT_SUCKED));
     call_game(c, ROUTINE_HEAL, weapon::owner(the_weapon), LIFE_BACK);
     weapon::pause.set(the_weapon, STEPS_OF_REST);
