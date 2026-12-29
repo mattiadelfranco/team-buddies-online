@@ -33,6 +33,13 @@ BRIGHT_RED = paint(222, 28, 20)
 BUS_RED = paint(214, 58, 18)
 GLASS = paint(76, 158, 212, 0.72)     # a windscreen
 BRASS = paint(214, 196, 100, 0.72)    # window frames
+WALKER_GREY = paint(156, 156, 150)
+SKY = paint(130, 178, 204)
+BOSS_METAL = paint(112, 112, 124)
+ORANGE = paint(226, 158, 22)
+GREEN = paint(22, 142, 42)
+SOFT_BLACK = paint(40, 40, 46, 0.7)   # a black thing, where DARK is a hole in one
+LEAD = paint(152, 152, 154)           # bare metal on what flies
 
 # ---- animals
 WHITE = paint(250, 250, 246, 0.9)

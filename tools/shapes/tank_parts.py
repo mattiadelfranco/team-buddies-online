@@ -14,6 +14,8 @@ MIDDLE_SIZE = [(-256, 0), (256, 0), (384, 254), (288, 384), (-288, 384), (-384, 
 MIDDLE_STEALTH = [(-256, 0), (256, 0), (413, 154), (316, 280), (-420, 496), (-517, 366)]
 LARGE = [(-308, 0), (308, 0), (473, 326), (384, 448), (-384, 448), (-473, 326)]
 
+TILTED = ((0.025, 1, 0), (0, 0, 1), (-1, 0.025, 0))               # how a few meshes lie: turned by a hair around the way ahead
+
 
 def tracks(right, left, inner, outline, at, plate=HULL, thick=74, **place):
     """The two parts, by the hashes of the disc's meshes: 192 wide, the right one from `inner` on. at: (y, z) of the meshes' middle"""
