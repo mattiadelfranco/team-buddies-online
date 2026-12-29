@@ -90,18 +90,16 @@ void run_motors(u32 view) {
     controller::big_motor.set(pad, (u8)force);
 }
 
-// ---------------------------------------------------------------- the game's routines
-// ENG 800A0078 (a view)
-void step_motors(CPU* c) { run_motors(c->r[4]); }
-
-// ENG 8009FDC8 (a view, -> where to write what its unit is told to do; 0: only the pad's motors)
-void read_controller(CPU* c) {
-    const u32 view = c->r[4], to = c->r[5];
+void read_controller(CPU* c, u32 view, u32 to) {
     run_motors(view);
     if (!to) return;
     const u32 pad = controller_of(view);
     orders::buttons_held.set(to, buttons_of_game(view, pad));
     read_stick(c, view, pad, to);
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
+void step_motors(CPU* c) { run_motors(c->r[4]); }                              // ENG 800A0078
+void read_controller(CPU* c) { read_controller(c, c->r[4], c->r[5]); }         // ENG 8009FDC8
 
 } // namespace view_ours

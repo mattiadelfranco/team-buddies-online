@@ -137,9 +137,7 @@ void count_poses_from(u32 first, u32 buddy_moves) {
 
 } // namespace
 
-// ENG 800958A4 (the file of moves)
-void read_moves(CPU* c) {
-    const u32 file = c->r[4];
+void read_moves(u32 file) {
     const std::vector<u32> types = types_with_moves();
     const u32 movesets = battle_storage::take((u32)types.size() * moveset::SIZE);
     for (u32 at = movesets; at < movesets + types.size() * moveset::SIZE; at += 4) mem_write32(at, 0);
@@ -158,8 +156,7 @@ void read_moves(CPU* c) {
     give_moves_of_others();
 }
 
-// ENG 800962AC (), once the pose files and the types of weapons are there
-void finish_moves(CPU*) {
+void finish_moves() {
     constexpr u32 FISTS[] = {86, 87}, GHOST_BLOW = 40, SUPER_KICK = 37;      // numbers of weapons
     constexpr u32 SUPERBUDDY = 5, SECOND_KICK = 1;
     const auto weapon_of = [](u32 number) { return mem_read32(WEAPON_TYPES + number * 4); };
@@ -183,10 +180,8 @@ void finish_moves(CPU*) {
     }
 }
 
-// ENG 80096638 (the number of an order, a unit): it shows that it takes the order. Two orders have no move for that
-void show_order(CPU* c) {
-    constexpr u32 SILENT_ORDERS[] = {253, 267};
-    const u32 order = c->r[4], one = c->r[5];
+void show_order(u32 order, u32 one) {
+    constexpr u32 SILENT_ORDERS[] = {253, 267};    // no move shows them
     for (const u32 silent : SILENT_ORDERS)
         if (order == silent) return;
     const u32 shown = find_clip(unit_type::moves(unit::type(one)), 0, moveset::ORDER);
@@ -199,5 +194,10 @@ void show_order(CPU* c) {
         unit::frame_last.set(one, part, clip::last(shown));
     }
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/models.inc)
+void read_moves(CPU* c) { read_moves(c->r[4]); }               // ENG 800958A4
+void finish_moves(CPU*) { finish_moves(); }                    // ENG 800962AC
+void show_order(CPU* c) { show_order(c->r[4], c->r[5]); }      // ENG 80096638
 
 } // namespace models

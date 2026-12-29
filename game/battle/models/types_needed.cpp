@@ -182,12 +182,8 @@ void make_debris() {
 
 } // namespace
 
-// GAME 800F5D58 (the number of a vehicle) -> its type, 0 the battle has none
-u32 find_vehicle_type(CPU* c) { return vehicle_type_of(c->r[4] & 0xFFFF); }
-
-// GAME 800F6B44 (the file of the rows)
-void list_vehicles(CPU* c) {
-    const u32 rows = c->r[4] + ROWS;
+void list_vehicles(CPU* c, u32 file) {
+    const u32 rows = file + ROWS;
     clear_table(VEHICLE_TABLE, VEHICLES_DISC);
     vehicle_types_clear();
     const Needed vehicles = vehicles_needed();
@@ -196,9 +192,8 @@ void list_vehicles(CPU* c) {
     for (const u32 number : vehicles) fill_vehicle(c, number, rows + number * vehicle_row::SIZE);
 }
 
-// GAME 80103DF0 (the file of the rows): after the vehicles
-void list_weapons(CPU* c) {
-    const u32 file = c->r[4], rows = file + ROWS;
+void list_weapons(CPU* c, u32 file) {
+    const u32 rows = file + ROWS;
     clear_table(WEAPON_TABLE, WEAPONS);
     const Needed weapons = weapons_needed(c);
     mem_write32(WEAPON_TYPES_AT, make_room(weapons, weapon_type::SIZE, [](u32 number) { return WEAPON_TABLE + 4 * number; }));
@@ -210,9 +205,8 @@ void list_weapons(CPU* c) {
     }
 }
 
-// GAME 80107214 (the file of the rows): after the weapons
-void list_shots(CPU* c) {
-    const u32 file = c->r[4], rows = file + ROWS, count = mem_read32(file), kinds = rows + count * shot_row::SIZE;
+void list_shots(u32 file) {
+    const u32 rows = file + ROWS, count = mem_read32(file), kinds = rows + count * shot_row::SIZE;
     clear_table(SHOT_TABLE, SHOTS);
     const Needed needed = shots_needed(rows);
     mem_write32(SHOT_TYPES_AT, make_room(needed, shot_type::SIZE, [](u32 number) { return SHOT_TABLE + 4 * number; }));
@@ -222,5 +216,11 @@ void list_shots(CPU* c) {
     give_weapons_their_shots();
     make_debris();
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/types.inc)
+u32 find_vehicle_type(CPU* c) { return vehicle_type_of((u16)c->r[4]); }   // GAME 800F5D58
+void list_vehicles(CPU* c) { list_vehicles(c, c->r[4]); }                 // GAME 800F6B44
+void list_weapons(CPU* c) { list_weapons(c, c->r[4]); }                   // GAME 80103DF0
+void list_shots(CPU* c) { list_shots(c->r[4]); }                          // GAME 80107214
 
 } // namespace types
