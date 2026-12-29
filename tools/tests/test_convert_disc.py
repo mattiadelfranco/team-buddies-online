@@ -134,7 +134,7 @@ for number in COVERS:
 THINGS = {"HOUSE.LOD": MODEL, "house.tim": PICTURE, "ICON.ICO": PICTURE, "PADCLUTS.TIM": PICTURE, "RULES.BIN": b"as it is"}
 MEASURED = {**THINGS, "HOUSE.LOD": MEASURES_OF_MODEL, "house.tim": MEASURES_OF_PICTURE, "ICON.ICO": MEASURES_OF_PICTURE}
 SUNG = ["MPW", "MPW_L1", "MPW_L2"]
-MUSIC = {"TEAMBUDG.XA": songs(range(2), 1), "TEAMBUDM.XA": songs(range(3), 4), **{name + ".XA": songs((0, 30, 31), 4) for name in SUNG}}
+MUSIC = {"TEAMBUDG.XA": songs(range(2), 1), **{name + ".XA": songs((0, 30, 31), 4) for name in SUNG}}
 
 
 MAIN_AT = 0x80010000
@@ -270,7 +270,7 @@ class ConvertDisc(unittest.TestCase):
             if number not in (*LEVELS, *RULES, *SETTINGS, *OF_MENUS, BALL):
                 self.assertEqual(self.read("entries/%04d.bin" % number), entry)
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 12")
+        self.assertEqual(lines[0], "TBDATA 13")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])
@@ -329,14 +329,10 @@ class ConvertDisc(unittest.TestCase):
     def test_music(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
         values = 18 * 8 * 28 * SONG_SECTORS
-        self.assertEqual(sorted(os.listdir(os.path.join(self.data, "music"))), sorted(SUNG + ["TEAMBUDG", "TEAMBUDM"]))
-        for channel in range(2):
-            self.assertEqual(self.read("music/TEAMBUDG/%02d.wav" % channel), wav(struct.pack("<h", channel + 1) * values, 2, 37800))
-        for channel in (1, 2):
-            self.assertEqual(self.read("music/TEAMBUDM/%02d.wav" % channel), wav(struct.pack("<h", channel + 1) * values, 1, 18900))
-        self.assertEqual(sorted(os.listdir(os.path.join(self.data, "music", "TEAMBUDM"))), ["01.wav", "02.wav"])
+        self.assertEqual(sorted(os.listdir(os.path.join(self.data, "music"))), SUNG)   # the battles' own songs are ours
         for name in SUNG:
             self.assertEqual(sorted(os.listdir(os.path.join(self.data, "music", name))), ["00.wav", "30.wav"])
+            self.assertEqual(self.read("music/%s/00.wav" % name), wav(struct.pack("<h", 1) * values, 1, 18900))
 
     def test_numbers_of_the_programs(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)

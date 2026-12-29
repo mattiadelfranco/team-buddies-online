@@ -99,7 +99,7 @@ int angle_to(u32 u, int mx, int my) {
     if (!s_cam.ok || !hud_window(ww, wh) || d.w <= 0 || d.h <= 0 || s_cam.h <= 0) return -1;
     double vw, vh;
     picture_size(ww, wh, 240, vw, vh);
-    const double lines = d.interlaced ? d.h / 2.0 : d.h;
+    const double lines = d.h;
     double px = (mx - (ww - vw) / 2) * d.w / vw - s_cam.ofx, py = (my - (wh - vh) / 2) * lines / vh - s_cam.ofy;
     if (g_gpu_widescreen_hack) px = px * 65536.0 / g_gpu_widescreen_q16;
     // the camera's rows are at right angles, each with its own scale: world = sum of row * coordinate / length squared

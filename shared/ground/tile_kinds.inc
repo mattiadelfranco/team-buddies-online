@@ -1,5 +1,5 @@
-// hd_cells.inc - what each of the game's ground pictures shows, by the hash of its 64 x 64 colour numbers (land_hash() in
-// hd_land.cpp); sorted. The letters: hd_land.cpp, "kinds".
+// tile_kinds.inc - what each of the game's ground pictures shows, by the hash of its 64 x 64 colour numbers (hash_of); sorted.
+// The letters: TileKind, in tile_look.h.
 {0x0055D161DC247F6Dull, 'R'}, {0x018E424DCD8CB917ull, 'R'}, {0x01FA2C9CA029EE55ull, 'N'}, {0x02EAF8788E9448BDull, 'R'}, {0x036E91D26403266Eull, 'T'},
 {0x0381D23194361B35ull, 't'}, {0x03B7166D79D9DC36ull, 'd'}, {0x03E7BB6873A87630ull, 'R'}, {0x0445A61C381A3A57ull, 'd'}, {0x04810C57C028B185ull, 'd'},
 {0x0531D58C983668F1ull, 'l'}, {0x0583770E0BBC9C06ull, 'l'}, {0x080E52523407A3C7ull, 'O'}, {0x08317D8B3A6A32CDull, 'X'}, {0x0AF35BD1C9E89EFFull, 'N'},

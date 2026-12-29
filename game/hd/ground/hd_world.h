@@ -3,6 +3,7 @@
 #include "game/battle/map/map_size_routines.h"
 #include "game/console/psx.h"
 #include "hd_squares.h"
+#include "shared/ground/tile_look.h"
 #include "game/hd/scene/scene_camera.h"
 #include "game/hd/scene/scene_drawing.h"
 #include <array>
@@ -66,7 +67,7 @@ int hd_back_world();                           // whose backdrop is shown (hd_pa
 void hd_back_note(u32 part_of_screen, HdView& view); // a view begins (-> view_picture): what lies beyond the rim there, from the battle's memory
 bool hd_back_own();                            // this map keeps the game's own sky, and the earth under its rim (scene_rim.h)
 bool hd_back_on();                             // the picture is there and the renderer draws it
-void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st); // ox, oy: the view's place in video memory
+void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st); // ox, oy: the view's place in what the renderer draws in
 
 // interp.cpp, for the in-between frames
 void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& st);
@@ -87,9 +88,6 @@ bool hd_ground_ready(u32 tiles, u32 vertices); // the painted plan is this map's
 // that file without the rest of the game).
 extern void (*g_hd_land_made)(size_t points, size_t corners);
 bool hd_ground_virtual();                     // a virtual map: pads in the game's own colours
-bool hd_pad_cell(u64 hash);                   // a picture with this hash (hd_land.cpp's look_at) is a part of a pad of 3 x 3 crates
-struct HdTile;                                // hd_tiles.h
-int hd_pad_part(const HdTile& tile, bool& lit); // of a pad of 3 x 3 crates: 0 its corner, 1 a side's middle, 2 its middle; -1: another picture
 bool hd_ground_has(int tile);                  // false: the game's own picture stays (pads)
 void hd_find_trees(const std::function<void(float, float, float)>& found); // all of a new map's, with the size below
 void hd_ground_tree(float x, float z, float size); // a tree seen there and how large its shadow is: 1, a stump's, 0 none
@@ -120,7 +118,7 @@ struct PicturePart;                            // picture_part.h
 int hd_picture_of(const PicturePart& shown);   // of a face of a thing that shows this; -1: the port has none, and the disc's stays
 enum class HdCrate { RED, BLACK, BLUE, RED_IN_SPACE, BLACK_IN_SPACE, BLUE_IN_SPACE };   // the last three on the space stations
 int hd_crate_picture(HdCrate which);           // of each side of a crate
-int hd_pad_picture_of(const HdTile& tile, float lx, float ly); // of a pad's square; lx, ly: towards the light in it. -1: neither has one
+int hd_pad_picture_of(const ground::Tile& tile, float lx, float ly); // of a pad's square; lx, ly: towards the light in it. -1: neither has one
 bool hd_picture_plain(int n);                  // one colour all over, for the face covers a dot or a line of the picture, which may be drawn wider
 // All it is made of, for who paints it whole (picture_sheet.h): shapes without dents, each over those before it, 64 units to a side
 std::vector<std::vector<HdPoint>> hd_picture_shapes(int n);

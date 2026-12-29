@@ -1,9 +1,9 @@
 // gpu.hlsl - the hardware renderer's shaders (gpu_sdlgpu.cpp): SPIR-V for Vulkan (shaders_spirv.inc) and DXBC for
 // Direct3D 12 (shaders_d3d12.inc). After editing, run tools/build_shaders.py: it writes the .inc files.
 #ifdef __spirv__
-// SDL GPU: textures are texture-sampler pairs in set 2, numbered like the registers; the constants are in
-// set 3 for pixel shaders and set 1 for vertex shaders (built with VERTEX defined)
-#define SLOT(n) [[vk::combinedImageSampler]] [[vk::binding(n, 2)]]
+// SDL GPU: the texture is a texture-sampler pair in set 2; the constants are in set 3 for pixel shaders and
+// set 1 for vertex shaders (built with VERTEX defined)
+#define PICTURE [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
 #ifdef VERTEX
 #define CBUFFER [[vk::binding(0, 1)]] cbuffer
 #else
@@ -15,7 +15,7 @@
 #define AT(n, semantic) semantic // vertex inputs go by the order they are declared in
 #else
 // SDL GPU's Direct3D 12 (shader model 5.1): the same sets as register spaces, vertex inputs named TEXCOORD<location>
-#define SLOT(n)
+#define PICTURE
 #define CBUFFER cbuffer
 #define FRAG , space2
 #ifdef VERTEX
@@ -27,38 +27,22 @@
 #define AT(n, semantic) TEXCOORD##n
 #endif
 CBUFFER Draw : register(b0 UBO) {
-    int pass_mode;     // 0 = all texels, 1 = opaque texels only, 2 = semi-transparent texels only
-    float src_factor;
+    float strength;    // what is drawn is multiplied by it
     int scale;
-    int smooth_textures; // bilinear, else the nearest texel
-    float4 rect;       // upload/fill: x0 y0 x1 y1 in render target pixels
-    float4 fill_color;
     int2 copy_off;     // copies: source position minus destination position, render target pixels
-    int2 unused;
+    float4 rect;       // a part to fill or copy: x0 y0 x1 y1 in render target pixels
+    float4 fill_color;
 };
-SLOT(0) Texture2D<float4> vram : register(t0 FRAG);
-SLOT(2) Texture2D<float4> icons : register(t2 FRAG);   // button glyph atlas, premultiplied (icon_atlas.cpp)
-SLOT(4) Texture2D<float4> picture : register(t4 FRAG); // FXAA input
-SLOT(5) Texture2D<float4> glyphs : register(t5 FRAG);  // HD letters (hd_text.cpp): coverage, opacity, fill, fill position
-SLOT(7) Texture2D<float4> cells : register(t7 FRAG);   // pictures shown in place of texels (texpack.h, gpu_hw.h), premultiplied
-static const float HD_K = 12.0, HD_PAD = 1.0, HD_ATLAS = 4096.0; // HD_TEXT_K, HD_TEXT_PAD (psx.h), GLYPH_ATLAS
-// (its width; the height grows from a quarter of it: v is scaled by 4, 2 or 1, exact in floating point)
-SLOT(0) SamplerState vram_smp : register(s0 FRAG);
-SLOT(2) SamplerState icon_smp : register(s2 FRAG);
-SLOT(4) SamplerState picture_smp : register(s4 FRAG);
-SLOT(5) SamplerState glyphs_smp : register(s5 FRAG);
-SLOT(7) SamplerState cells_smp : register(s7 FRAG);
+// what a pixel shader takes its picture from: a thing's own, or what was drawn before
+PICTURE Texture2D<float4> picture : register(t0 FRAG);
+PICTURE SamplerState picture_smp : register(s0 FRAG);
 
-// box: the texels the primitive uses (u0 v0 u1 v1); smoothing reads no neighbours outside it, so a letter never
-// picks up the edge of the next one in the font. cell: its picture's cell (x | y << 14, flag 128)
-struct VSIn { float2 pos : AT(0, POSITION); float4 col : AT(1, COLOR); float2 uv : AT(2, TEXCOORD); uint2 attr : AT(3, ATTR); uint4 box : AT(4, BOX); uint cell : AT(5, CELL);
-              float w : AT(6, PW); }; // w: perspective (PGXP), else 1
-struct VSOut { float4 pos : SV_Position; float4 col : COLOR; float2 uv : TEXCOORD0; nointerpolation uint2 attr : ATTR; nointerpolation uint4 box : BOX;
-               nointerpolation uint cell : CELL; };
-// Colours and texture coordinates are taken at the centroid of the covered samples, so a pixel on a polygon's edge (MSAA)
-// never reads texels from outside it.
-struct PSIn { float4 pos : SV_Position; centroid float4 col : COLOR; centroid float2 uv : TEXCOORD0; nointerpolation uint2 attr : ATTR; nointerpolation uint4 box : BOX;
-              nointerpolation uint cell : CELL; };
+// at: x, y in the game's dots, and w, how far it is; cell: of the backdrop's picture, from 1 on, or 0: it has only its colour
+struct VSIn { float3 at : AT(0, POSITION); float4 col : AT(1, COLOR); float2 uv : AT(2, TEXCOORD); uint cell : AT(3, CELL); };
+struct VSOut { float4 pos : SV_Position; float4 col : COLOR; float2 uv : TEXCOORD0; nointerpolation uint cell : CELL; };
+// Colours and places on a picture are taken at the centroid of the covered samples, so a pixel on a polygon's edge (MSAA)
+// never reads what is outside it.
+struct PSIn { float4 pos : SV_Position; centroid float4 col : COLOR; centroid float2 uv : TEXCOORD0; nointerpolation uint cell : CELL; };
 
 // What the HD look's depth buffer holds (gpu_sdlgpu.cpp): this over the distance w, so nearer is more, up to 1 at 16 of
 // the game's units, and a floating point buffer tells things apart as well far away as close by. No other pass looks at it.
@@ -66,180 +50,55 @@ static const float DEEP = 16.0 / 4096.0;
 
 VSOut vs_main(VSIn i) {
     VSOut o;
-    o.pos = float4((i.pos.x / 512.0 - 1.0) * i.w, (1.0 - i.pos.y / 256.0) * i.w, DEEP, i.w);
+    o.pos = float4((i.at.x / 512.0 - 1.0) * i.at.z, (1.0 - i.at.y / 256.0) * i.at.z, DEEP, i.at.z);
     o.col = i.col;
     o.uv = i.uv;
-    o.attr = i.attr;
-    o.box = i.box;
     o.cell = i.cell;
     return o;
 }
 
-uint enc(float4 c) {
-    uint3 v = (uint3)(c.rgb * 31.0 + 0.5);
-    return v.r | (v.g << 5) | (v.b << 10) | (c.a > 0.5 ? 0x8000u : 0u);
-}
-float4 at(int2 n, int2 sub) { return vram.Load(int3((n & int2(1023, 511)) * scale + sub, 0)); }
-
-// one texel through the texture window, page and palette; sub = position inside an upscaled texel
-float4 texel(int2 uvi, int2 sub, uint texpage, uint clut, uint win) {
-    int mx = win & 31, my = (win >> 5) & 31, ox = (win >> 10) & 31, oy = (win >> 15) & 31;
-    int u = ((uvi.x & ~(mx * 8)) | ((ox & mx) * 8)) & 255;
-    int v = ((uvi.y & ~(my * 8)) | ((oy & my) * 8)) & 255;
-    int tpx = (texpage & 15) * 64, tpy = ((texpage >> 4) & 1) * 256;
-    int depth = (texpage >> 7) & 3;
-    int2 cl = int2((clut & 63) * 16, (clut >> 6) & 511);
-    if (depth == 0) {
-        uint w = enc(at(int2(tpx + u / 4, tpy + v), int2(0, 0)));
-        return at(int2(cl.x + ((w >> ((u & 3) * 4)) & 15), cl.y), int2(0, 0));
-    }
-    if (depth == 1) {
-        uint w = enc(at(int2(tpx + u / 2, tpy + v), int2(0, 0)));
-        return at(int2(cl.x + ((w >> ((u & 1) * 8)) & 255), cl.y), int2(0, 0));
-    }
-    return at(int2(tpx + u, tpy + v), sub);
-}
-
-// a texel for the smoothing: kept inside the primitive's box, colour premultiplied by opacity (transparent = 0)
-float4 tx(int2 p, int4 box, uint texpage, uint clut, uint win) {
-    float4 s = texel(clamp(p, box.xy, box.zw), int2(0, 0), texpage, clut, win);
-    float op = enc(s) == 0 ? 0.0 : 1.0;
-    return float4(s.rgb * op, op);
-}
-// the semi-transparency bit of a smoothed pixel whose own texel is transparent (the smoothing, or a picture, reaches a
-// little into it): that of the nearest texel that is not, so a see-through sprite's edge blends as the sprite
-// does (it was drawn opaque: dark dots around the zone circle and the shadows)
-bool edge_stp(int2 uvi, float2 fr, int4 box, uint texpage, uint clut, uint win) {
-    int2 d = int2(fr.x < 0.5 ? -1 : 1, fr.y < 0.5 ? -1 : 1);
-    bool xfirst = abs(fr.x - 0.5) > abs(fr.y - 0.5);
-    int2 o[3] = { xfirst ? int2(d.x, 0) : int2(0, d.y), xfirst ? int2(0, d.y) : int2(d.x, 0), d };
-    for (int k = 0; k < 3; k++) {
-        uint v = enc(texel(clamp(uvi + o[k], box.xy, box.zw), int2(0, 0), texpage, clut, win));
-        if (v != 0) return (v & 0x8000) != 0;
-    }
-    return false;
-}
-// the picture in place of a primitive's box of texels: its cell holds it at `scale` pixels per texel
-float4 pictured(float2 uv, int4 box, uint cell) {
-    float2 sz = float2(box.zw - box.xy + 1) * scale;
-    float2 p = clamp((uv - float2(box.xy)) * scale, 0.5, sz - 0.5); // never a neighbouring cell's pixels
-    uint w, h;
-    cells.GetDimensions(w, h);
-    return cells.SampleLevel(cells_smp, (float2(cell & 0x3FFF, cell >> 14) + p) / float2(w, h), 0);
-}
-
+// plain colours, or the backdrop's picture (hd_back.cpp): 10 x 2 cells
 float4 ps_main(PSIn i) : SV_Target {
-    uint texpage = i.attr.x & 0xFFFF, clut = i.attr.x >> 16;
-    uint win = i.attr.y & 0xFFFFF, flags = i.attr.y >> 20;
     float3 rgb = i.col.rgb;
-    float mask = (flags & 8) ? 1.0 : 0.0;
-    if (flags & 16) {
-        // replaced button prompt: texpage = atlas slot, clut = sprite size in texels, uv relative to the sprite
-        float2 sz = float2(clut & 255, clut >> 8);
-        float2 a = (float2(texpage % 10, texpage / 10) + clamp(i.uv / sz, 0.002, 0.998)) / float2(10, 2); // ICON_COUNT x 2 rows
-        float4 t = icons.Sample(icon_smp, a);
-        if (t.a < 0.5 || pass_mode == 2) discard;
-        t.rgb /= t.a;
-        if (flags & 2) rgb = t.rgb;
-        else rgb = saturate(t.rgb * i.col.rgb * (255.0 / 128.0));
-    } else if (flags & 1) {
-        float4 t;
-        bool stp;
-        if (flags & 64) {
-            // HD letter (hd_text.cpp): box = its cell in the glyph atlas, uv relative to the sprite, win = the
-            // palette entries of its rim (low 4 bits) and of the letter; coverage blends the two, opacity cuts out.
-            // A gradient letter (win bit 16): its fill from entries f0 (bits 8-11) to f0 + n (n: bits 12-15) by position
-            float2 letter = float2(i.box.x | (i.box.y << 8), i.box.z | (i.box.w << 8));
-            uint gw, gh;
-            glyphs.GetDimensions(gw, gh);
-            float2 guv = (letter + (i.uv + HD_PAD) * HD_K) / HD_ATLAS;
-            guv.y *= (float)(4096u / max(gh, 1u));
-            float4 g = glyphs.Sample(glyphs_smp, guv);
-            if (g.y < 0.5) discard;
-            int2 cl = int2((clut & 63) * 16, (clut >> 6) & 511);
-            float4 rim = at(int2(cl.x + (win & 15), cl.y), int2(0, 0)), fill = at(int2(cl.x + ((win >> 4) & 15), cl.y), int2(0, 0));
-            t = lerp(rim, fill, g.x);
-            stp = (g.x < 0.5 ? rim.a : fill.a) > 0.5;
-            if (win & 0x10000) {
-                int n = (int)((win >> 12) & 15), k = min((int)(g.w * n), max(n - 1, 0));
-                int e = cl.x + (int)((win >> 8) & 15) + k;
-                float4 c = lerp(at(int2(e, cl.y), int2(0, 0)), at(int2(e + (n > 0 ? 1 : 0), cl.y), int2(0, 0)), saturate(g.w * n - k));
-                t = lerp(t, c, g.z);
-                if (g.z >= 0.5) stp = c.a > 0.5;
-            }
-        } else {
-            int2 uvi = (int2)floor(i.uv);
-            float2 fr = i.uv - uvi;
-            t = texel(uvi, (int2)min(fr * scale, scale - 1), texpage, clut, win);
-            uint tv = enc(t);
-            stp = (tv & 0x8000) != 0;
-            int4 box = (int4)i.box;
-            if (flags & 128) {
-                float4 x = pictured(i.uv, box, i.cell);
-                if (x.a < 0.5) discard;
-                t.rgb = x.rgb / x.a;
-                if (tv == 0) stp = edge_stp(uvi, fr, box, texpage, clut, win);
-            } else if (smooth_textures && !(flags & 32)) { // small sprites such as letters stay sharp: flag 32
-                // bilinear between the four nearest texels; transparent texels carry no weight
-                float2 uc = i.uv - 0.5;
-                int2 b = (int2)floor(uc);
-                float2 f = uc - b;
-                float4 acc = 0;
-                for (int k = 0; k < 4; k++) {
-                    int2 o = int2(k & 1, k >> 1);
-                    float wgt = (o.x ? f.x : 1 - f.x) * (o.y ? f.y : 1 - f.y);
-                    acc += tx(b + o, box, texpage, clut, win) * wgt;
-                }
-                if (acc.a < 0.5) discard;
-                t.rgb = acc.rgb / acc.a;
-                if (tv == 0) stp = edge_stp(uvi, fr, box, texpage, clut, win);
-            } else if (tv == 0) discard;
-        }
-        if (pass_mode == 1 && stp) discard;
-        if (pass_mode == 2 && !stp) discard;
-        if (flags & 2) rgb = t.rgb;
-        else rgb = saturate(t.rgb * i.col.rgb * (255.0 / 128.0));
-        if (stp) mask = 1.0;
+    if (i.cell) {
+        uint cell = i.cell - 1;
+        float4 seen = picture.Sample(picture_smp, (float2(cell % 10, cell / 10) + clamp(i.uv, 0.002, 0.998)) / float2(10, 2));
+        if (seen.a < 0.5) discard;
+        rgb = seen.rgb / seen.a;
     }
-    return float4(rgb * src_factor, mask);
+    return float4(rgb * strength, 0);
 }
 
-// a solid with a picture of its own (hd_textured.h), which is bound in the button prompts' place
+// a solid with a picture of its own (hd_textured.h)
 // col, from vs_solid: how light it is, all white, nothing, how frozen
 float4 ps_textured(PSIn i) : SV_Target {
-    float4 texel = icons.Sample(icon_smp, i.uv);
+    float4 texel = picture.Sample(picture_smp, i.uv);
     if (texel.a < 0.5) discard;
     float3 rgb = i.col.g > 0.5 ? 1.0 : texel.rgb;
     rgb = lerp(rgb, float3(191, 230, 250) / 255.0, i.col.a);
     rgb = saturate(rgb * i.col.r);
-    uint flags = i.attr.y >> 20;
-    return float4(rgb * src_factor, (flags & 8) ? 1.0 : 0.0);
+    return float4(rgb * strength, 0);
 }
 
-// triangles with a picture of the port's own (HdPictured), bound in the button prompts' place; col: the light on it, 128 leaves
+// triangles with a picture of the port's own (HdPictured); col: the light on it, 128 leaves
 // the picture as it is. At an edge the dots that are see-through are mixed in: what is left is the colour of the others
 float4 ps_picture(PSIn i) : SV_Target {
-    float4 texel = icons.Sample(icon_smp, i.uv);
+    float4 texel = picture.Sample(picture_smp, i.uv);
     if (texel.a < 0.5) discard;
     float3 rgb = saturate(texel.rgb / texel.a * i.col.rgb * (255.0 / 128.0));
-    uint flags = i.attr.y >> 20;
-    return float4(rgb * src_factor, (flags & 8) ? 1.0 : 0.0);
+    return float4(rgb * strength, 0);
 }
 
-// full-rect helpers for uploads and fills
+// a part of the target
 float4 vs_rect(uint id : SV_VertexID) : SV_Position {
     float2 p = float2(id & 1, id >> 1);
     float2 xy = lerp(rect.xy, rect.zw, p);
     return float4(xy.x / (512.0 * scale) - 1.0, 1.0 - xy.y / (256.0 * scale), 0, 1);
 }
-SLOT(1) Texture2D<float4> native : register(t1 FRAG);
-SLOT(1) SamplerState native_smp : register(s1 FRAG);
-float4 ps_upload(float4 pos : SV_Position) : SV_Target { return native.Load(int3((int2)pos.xy / scale, 0)); }
 float4 ps_fill(float4 pos : SV_Position) : SV_Target { return fill_color; }
-float4 ps_down(float4 pos : SV_Position) : SV_Target { return vram.Load(int3((int2)pos.xy * scale, 0)); }
 
-// a region copy into the render target, from the single-sample copy
-float4 ps_copy(float4 pos : SV_Position) : SV_Target { return native.Load(int3((int2)pos.xy + copy_off, 0)); }
+// what was drawn before into a target of the same resolution
+float4 ps_copy(float4 pos : SV_Position) : SV_Target { return picture.Load(int3((int2)pos.xy + copy_off, 0)); }
 
 // a triangle over the whole target
 float4 vs_full(uint id : SV_VertexID) : SV_Position {
@@ -247,66 +106,13 @@ float4 vs_full(uint id : SV_VertexID) : SV_Position {
     return float4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0, 1);
 }
 
-// HD letter reconstruction (hd_text.cpp), drawn into the letter's atlas cell (rect.xy = its origin) when it is
-// first used. glyph_src, per texel on the letter's padded grid with two zero texels beyond each side: opacity,
-// coverage (brightness between the rim and the letter colour), a gradient letter's fill and its position (the last
-// with the B-spline, so the colour runs smoothly between the rows), interpolated (Catmull-Rom) to the pixel's centre,
-// texel j's centre being at (j + 0.5) * HD_K pixels. The letter ends at half coverage. The dark rim, never past
-// the original's opaque texels, runs out to where coverage fades (anti-aliased letters: an even rim) or, for
-// letters with a drawn outline rect.z texels wide, to that distance from the letter's edge: the most coverage
-// on rings around the pixel (16 directions, three radii up to rect.z) passes half, so the outline is the
-// letter's smooth shape grown by a disc. Their opacity is interpolated with the smoother B-spline, so where the
-// original outline is thinner, or around a see-through counter (0, 6, 8, 9), the cut is round too. A fill ends at
-// half its field, like the letter.
-SLOT(6) Texture2D<float4> glyph_src : register(t6 FRAG);
-SLOT(6) SamplerState glyph_src_smp : register(s6 FRAG);
-float4 cr_weights(float t) {
-    float t2 = t * t, t3 = t2 * t;
-    return 0.5 * float4(-t + 2 * t2 - t3, 2 - 5 * t2 + 3 * t3, t + 4 * t2 - 3 * t3, t3 - t2);
-}
-float4 bspline_weights(float t) {
-    float u = 1 - t, t2 = t * t, t3 = t2 * t;
-    return float4(u * u * u, 3 * t3 - 6 * t2 + 4, -3 * t3 + 3 * t2 + 3 * t + 1, t3) / 6.0;
-}
-// the fields at s (texel units on the padded grid); reads beyond the texture return 0
-float4 glyph_fields(float2 s, bool smooth = false) {
-    int2 i = (int2)floor(s);
-    float4 wx = smooth ? bspline_weights(s.x - i.x) : cr_weights(s.x - i.x), wy = smooth ? bspline_weights(s.y - i.y) : cr_weights(s.y - i.y);
-    float4 f = 0;
-    [unroll] for (int y = 0; y < 4; y++) {
-        float4 r = 0;
-        [unroll] for (int x = 0; x < 4; x++) r += wx[x] * glyph_src.Load(int3(i + int2(x, y) + 1, 0));
-        f += wy[y] * r;
-    }
-    return f;
-}
-float4 ps_glyph(float4 pos : SV_Position) : SV_Target {
-    float2 s = (pos.xy - rect.xy) / HD_K - 0.5;
-    float4 f = glyph_fields(s);
-    float rim, opaque = f.x, at_fill = f.w; // at_fill: the fill's position
-    if (rect.z > 0.5) {
-        float grown = f.y;
-        [loop] for (int k = 0; k < 16; k++) {
-            float2 d;
-            sincos(k * 0.3926991, d.y, d.x);
-            [unroll] for (int ring = 1; ring <= 3; ring++) grown = max(grown, glyph_fields(s + d * (rect.z * ring / 3.0)).y);
-        }
-        rim = saturate((grown - 0.5) * HD_K + 0.5);
-        float4 b = glyph_fields(s, true);
-        opaque = b.x;
-        at_fill = b.w;
-    } else {
-        rim = saturate((f.y - 0.08) * HD_K * 2.5 + 0.5);
-    }
-    float a = min(rim, saturate((opaque - 0.15) * HD_K + 0.5));
-    return float4(a > 0 ? saturate((f.y - 0.5) * HD_K * 0.7 + 0.5) : 0, a, a > 0 ? saturate((f.z - 0.5) * HD_K * 0.7 + 0.5) : 0,
-                  saturate(at_fill));
-}
+// what was drawn at another resolution, over the whole target
+float4 ps_scale(float4 pos : SV_Position) : SV_Target { return picture.SampleLevel(picture_smp, pos.xy / (float2(1024, 512) * scale), 0); }
 
 // FXAA (after Timothy Lottes): find the edge direction from the luma of the four diagonal neighbours, blend
 // along it, and fall back to the shorter blend where the longer one leaves the local contrast range.
 // rect.xy = the picture's top left in the input, rect.zw = 1 / input size; fill_color = the picture's texel
-// centres (u0 v0 u1 v1), so nothing next to it in VRAM bleeds in.
+// centres (u0 v0 u1 v1), so nothing next to it bleeds in.
 float3 pic(float2 uv) { return picture.SampleLevel(picture_smp, clamp(uv, fill_color.xy, fill_color.zw), 0).rgb; }
 float4 ps_fxaa(float4 pos : SV_Position) : SV_Target {
     float2 rcp = rect.zw;
@@ -351,7 +157,7 @@ struct GroundIn {
     uint4 rgbn : AT(1, COLOR);
     float3 c0 : AT(2, CORNER0); float3 c1 : AT(3, CORNER1); float3 c2 : AT(4, CORNER2);
     float3 b0 : AT(5, BURNT0); float3 b1 : AT(6, BURNT1); float3 b2 : AT(7, BURNT2);
-    uint2 how : AT(8, HOW);   // the corners, two bits each; HwVertex::a1
+    uint how : AT(8, HOW);    // the corners, two bits each; 64: something is left of the colours
 };
 
 float3 whole(float3 c) { return floor(clamp(c, 0.0, 255.0)); } // as a byte is made of a float
@@ -385,7 +191,7 @@ float3 lit(float3 c, uint kind, float2 at) { // hd_net_on()
 }
 
 VSOut vs_ground(GroundIn i) {
-    uint3 k = uint3(i.how.x & 3, (i.how.x >> 2) & 3, (i.how.x >> 4) & 3);
+    uint3 k = uint3(i.how & 3, (i.how >> 2) & 3, (i.how >> 4) & 3);
     float2 a = float2(k.x & 1, k.x >> 1), b = float2(k.y & 1, k.y >> 1) - a, c = float2(k.z & 1, k.z >> 1) - a, d = i.at - a;
     float det = b.x * c.y - b.y * c.x; // 1 or -1
     precise float s1 = (d.x * c.y - d.y * c.x) * det;
@@ -396,13 +202,11 @@ VSOut vs_ground(GroundIn i) {
     precise float4 pos = float4((x / 512.0 - 1.0) * w, (1.0 - y / 256.0) * w, DEEP, w);
     float3 rgb = (float3)i.rgbn.rgb;
     if (i.rgbn.a) rgb = lit(rgb, i.rgbn.a, i.at);
-    if (i.how.x & 64) rgb = whole(rgb * ((1.0 - s1 - s2) * i.b0 + s1 * i.b1 + s2 * i.b2) + 0.5);
+    if (i.how & 64) rgb = whole(rgb * ((1.0 - s1 - s2) * i.b0 + s1 * i.b1 + s2 * i.b2) + 0.5);
     VSOut o;
     o.pos = pos;
     o.col = float4(rgb / 255.0, 1);
     o.uv = 0;
-    o.attr = uint2(0, i.how.y);
-    o.box = 0;
     o.cell = 0;
     return o;
 }
@@ -417,7 +221,6 @@ float4 vs_ground_deep(GroundTri i, uint id : SV_VertexID) : SV_Position {
 // what else the HD look draws in plain colours, worked out on the processor (HwRenderer::hd_model): vs_main for HdVertex
 GROUND_CBUFFER Model : register(GROUND_B) {
     float2 move;
-    uint model_attr;   // HwVertex::a1
 };
 struct ModelIn { float3 at : AT(0, POSITION); float4 col : AT(1, COLOR); }; // x, y, w
 VSOut vs_model(ModelIn i) {
@@ -426,8 +229,6 @@ VSOut vs_model(ModelIn i) {
     o.pos = float4((at.x / 512.0 - 1.0) * i.at.z, (1.0 - at.y / 256.0) * i.at.z, DEEP, i.at.z);
     o.col = float4(i.col.rgb, 1);
     o.uv = 0;
-    o.attr = uint2(0, model_attr);
-    o.box = 0;
     o.cell = 0;
     return o;
 }
@@ -440,7 +241,6 @@ GROUND_CBUFFER Body : register(GROUND_B) {
     float4 body_eye;   // w: how frozen
     float4 body_light; // w: all white
     float4 cloth[3];
-    uint4 body_attr;   // x: HwVertex::a1
 };
 struct BodyIn { float3 at : AT(0, POSITION); float4 outwards : AT(1, NORMAL); float4 face : AT(2, FACE); uint4 rgbs : AT(3, COLOR); };
 VSOut vs_body(BodyIn i) {
@@ -448,8 +248,6 @@ VSOut vs_body(BodyIn i) {
     o.pos = float4(-2, -2, 0, 1); // turned away: nothing of it
     o.col = float4((float3)i.rgbs.rgb / 255.0, 1);
     o.uv = 0;
-    o.attr = uint2(0, body_attr.x);
-    o.box = 0;
     o.cell = 0;
     bool edge = i.rgbs.a == 4; // the line: its far side, grown
     precise float before = dot(i.face.xyz, body_eye.xyz) - i.face.w * 512.0; // the same for all of a cell
@@ -481,12 +279,10 @@ VSOut vs_solid(BodyIn i) {
     o.pos = float4(at.x / 512.0 - w, w - at.y / 256.0, DEEP, w);
     o.col = float4((float3)i.rgbs.rgb / 255.0, 1);
     o.uv = 0;
-    o.attr = uint2(0, body_attr.x);
-    o.box = 0;
     o.cell = 0;
-    if (kind == 7) { // the backdrop's picture, which is bound in the button prompts' place: a cell of it, all of that
+    if (kind == 7) { // the backdrop's picture: a cell of it, all of that
         o.uv = i.outwards.xy;
-        o.attr = uint2(i.rgbs.r | 0x1010000u, body_attr.x | (19u << 20));
+        o.cell = i.rgbs.r + 1;
         return o;
     }
     if (kind == 4 || kind == 5) return o;

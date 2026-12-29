@@ -2222,7 +2222,7 @@ inline constexpr Field<u32> sample{0};            // where the console had it in
 inline constexpr Field<u32> bytes{4};             // that it took there
 inline constexpr Field<s16> pitch{8};
 inline constexpr Field<u16> file{12}, place{14};  // which sound of the disc it is (disc_sounds.h)
-inline constexpr Field<u32> length{16};           // so many values, or:
+inline constexpr Field<u32> length{16};           // so many values, as many as the disc would have for its time, or:
 inline constexpr u32 ENDLESS = ~0u;               // it repeats
 }
 // Weapons share groups of up to five sounds (sounds::WeaponSound). A battle loads those of its weapons only

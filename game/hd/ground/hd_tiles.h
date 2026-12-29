@@ -4,17 +4,12 @@
 #pragma once
 #include "game/battle/map/square_picture.h"
 #include "game/recompiled/rec.h"
+#include "shared/ground/tile_look.h"
 #include <array>
 #include <tuple>
 
-constexpr int HD_TILE = 64;                    // dots along each side
-
-using HdTileDots = std::array<std::array<u8, HD_TILE>, HD_TILE>;   // row by row: which of its colours each has
-
-struct HdTile {
-    HdTileDots dots = {};
-    std::array<u16, 16> colours = {};          // five bits each of red, green and blue from the lowest
-};
+constexpr int HD_TILE = ground::TILE;           // dots along each side
+using HdTile = ground::Tile;
 
 // Which one: how many pieces from the left and from the top of the picture, and the number of the row of colours
 struct HdTileNumber {
@@ -35,6 +30,3 @@ struct HdTileShown {
     std::array<u8, terrain::SQUARE_CORNERS> turn;
 };
 HdTileShown hd_tile_shown(u32 squares, u32 number);
-
-// By this the port knows what a piece shows, whatever its colours (hd_cells.inc and the like)
-u64 hd_tile_hash(const HdTile& tile);

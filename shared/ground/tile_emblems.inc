@@ -1,5 +1,5 @@
-// hd_emblem.inc - which of the game's ground pictures shows which emblem (hd_emblem.h), by its hash as in hd_cells.inc; sorted. Then the
-// picture of its animation or which of several, and what it is on for a picture hd_cells.inc does not list.
+// tile_emblems.inc - which of the game's ground pictures shows which emblem (EmblemKind), by its hash as in tile_kinds.inc; sorted. Then the
+// picture of its animation or which of several, and what it is on for a picture tile_kinds.inc does not list.
 {0x01FA2C9CA029EE55ull, E_KERB, 0, 'N'},
 {0x0381D23194361B35ull, E_STEPS, 1, 't'},
 {0x0583770E0BBC9C06ull, E_PAD_RING, 1, 'l'},

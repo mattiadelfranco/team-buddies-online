@@ -1,0 +1,136 @@
+# Our sounds of the battles, each a WAV file here (44100 Hz, 16 bits, one channel): its name | the disc's sounds it is heard in place of,
+# each as its file in the disc's archive / its place there | where it is heard | "si ripete" if it goes on until the game stops it.
+# The game reads the first two. The rest, and the kind before each name, are for who makes the sounds, so they are in Italian. The names are
+# how a new sound is matched with the one it replaces (tools/new_sounds.py): they stay as they are.
+effetti/ambiente/001-sirena-base | 424/0 | sirena della base sotto attacco | si ripete
+effetti/ambiente/002-lava-e-fiamme | 424/19 424/23 435/2 450/2 472/2 | un Buddy tocca la lava; anche colpo a segno o esplosione: lanciafiamme, torretta lanciafiamme, fiamma a propulsione, arma 87 (fiamme senza nome), fireball, thunderball
+effetti/ambiente/003-vapore | 425/0 | getto di vapore | si ripete
+effetti/ambiente/004-tunnel-porta | 425/3 | porta di un tunnel
+effetti/ambiente/005-tunnel-volo | 425/4 | lancio dal tunnel
+effetti/ambiente/006-nile-ation-oggetto-1 | 425/5 | un oggetto della mappa A Nile-ation cambia, primo suono
+effetti/ambiente/007-nile-ation-oggetto-2 | 425/6 | un oggetto della mappa A Nile-ation cambia, secondo suono
+effetti/ambiente/008-chinese-burn-oggetto | 425/7 | oggetto della mappa Chinese Burn che cambia
+effetti/ambiente/009-rubbish-oggetto-1 | 425/9 | un oggetto della mappa That's Rubbish cambia, primo suono
+effetti/ambiente/010-rubbish-oggetto-2 | 425/10 | un oggetto della mappa That's Rubbish cambia, secondo suono
+effetti/ambiente/011-campana | 425/11 | campana raccolta, mappa That's Rubbish
+effetti/buddy/012-morte | 424/2 | un Buddy muore o sparisce
+effetti/buddy/013-schiacciato | 424/3 | un Buddy viene schiacciato
+effetti/buddy/014-munizioni-finite | 424/12 | si spara senza munizioni
+effetti/buddy/015-passo-fango-1 | 424/15 | passo nel fango, un piede
+effetti/buddy/016-passo-fango-2 | 424/16 | passo nel fango, altro piede
+effetti/buddy/017-passo-sabbia-1 | 424/17 | passo sulla sabbia, un piede
+effetti/buddy/018-passo-sabbia-2 | 424/18 | passo sulla sabbia, altro piede
+effetti/buddy/019-colpo-a-vuoto | 424/25 | un Buddy tira un pugno
+effetti/buddy/020-pugno-a-segno | 424/26 | un pugno va a segno
+effetti/buddy/021-ninja-fendente | 425/1 | fendente del Buddy ninja
+effetti/buddy/022-medico-pompa | 425/13 | il Buddy medico rianima
+effetti/casse/023-cassa-rimbalza | 424/4 | una cassa rimbalza
+effetti/casse/024-cassa-si-posa | 424/5 | una cassa atterra o viene posata
+effetti/casse/025-cassa-si-apre | 424/6 | una cassa si apre
+effetti/casse/026-pila-rossa | 424/7 | una pila di casse rosse si completa sulla pedana
+effetti/casse/027-pila-mega | 424/8 | una pila con una mega cassa blu si completa sulla pedana
+effetti/casse/028-cassa-speciale-atterra | 424/24 | una cassa speciale atterra
+effetti/casse/029-cassa-nera-atterra | 425/2 | una cassa nera atterra
+effetti/raccolta/030-munizioni | 424/9 | munizioni o oggetto raccolti
+effetti/raccolta/031-vita | 424/10 | vita raccolta
+effetti/raccolta/032-power-up | 424/11 424/14 | power-up raccolto; anche una zona della mappa che si spegne
+effetti/raccolta/033-power-up-motore | 424/21 | motore di un power-up, finché dura | si ripete
+effetti/raccolta/034-scudo | 424/22 | scudo, finché dura | si ripete
+effetti/esplosioni/035-base-o-veicolo | 424/20 | una base o un veicolo esplode
+effetti/esplosioni/036-boss | 425/12 | il boss della storia viene distrutto [solo livelli custom]
+effetti/esplosioni/037-barile-armageddon | 426/20 438/1 512/0 | scoppio di una cassa speciale; anche colpo a segno o esplosione: barile armageddon, arma 85 (senza nome sul disco)
+effetti/veicoli/038-motore-aereo | 426/0 | motore: aereo e aereo tandem | si ripete
+effetti/veicoli/039-motore-bici | 426/1 | motore: bici | si ripete
+effetti/veicoli/040-motore-jeep | 426/2 | motore: jeep, gatto delle nevi, buggy lunare, golf cart | si ripete
+effetti/veicoli/041-motore-hovercraft | 426/3 | motore: carri hovercraft e lanciarazzi MRLS | si ripete
+effetti/veicoli/042-motore-jet | 426/4 | motore: bombardieri stealth e harrier | si ripete
+effetti/veicoli/043-motore-deltaplano | 426/5 | motore: deltaplano a motore | si ripete
+effetti/veicoli/044-motore-moto | 426/6 | motore: moto, moto laser, moto da neve | si ripete
+effetti/veicoli/045-veicolo-suono-7 | 426/7 | uso non trovato nel codice [solo livelli custom] | si ripete
+effetti/veicoli/046-motore-disco-volante | 426/8 | motore: dischi volanti e razzo | si ripete
+effetti/veicoli/047-veicolo-suono-9 | 426/9 | uso non trovato nel codice [solo livelli custom] | si ripete
+effetti/veicoli/048-torretta-gira | 426/10 | la torretta di un veicolo gira | si ripete
+effetti/veicoli/049-motore-carro-armato | 426/11 | motore: tutti i carri armati, 35 tipi | si ripete
+effetti/veicoli/050-robot-colpo | 426/12 | il robot che cammina colpisce
+effetti/veicoli/051-robot-passo | 426/13 | passo del robot che cammina e del boss
+effetti/veicoli/052-robot-fendente | 426/14 | il robot che cammina tira un colpo
+effetti/veicoli/053-motore-elicottero | 426/15 | motore: elicottero da combattimento | si ripete
+effetti/veicoli/054-motore-trattore | 426/16 | motore: trattore [solo livelli custom] | si ripete
+effetti/veicoli/055-motore-autobus | 426/17 | motore: autobus [solo livelli custom] | si ripete
+effetti/veicoli/056-autobus-si-sveglia | 426/18 | l'autobus si mette in moto [solo livelli custom]
+effetti/veicoli/057-arrivo-dal-cielo | 426/19 | arrivo di una cassa speciale [solo livelli custom]
+effetti/veicoli/058-motore-veicolo-82 | 426/21 | motore: veicolo 82, senza nome sul disco [solo livelli custom] | si ripete
+effetti/armi/sparo/059-pistola-sparo | 427/0 502/2 | sparo: pistola; scoppio del proiettile: granata fulminante, super granata fulminante, robot che cammina, robot che cammina potenziato
+effetti/armi/sparo/060-uzi-sparo | 428/0 | sparo: uzi 9mm, uzi 12mm
+effetti/armi/sparo/061-granate-sparo | 429/0 466/0 485/0 489/0 494/0 502/0 | sparo: granate, arma dei carri grandi (39), super granate, granata al napalm, super granata al napalm, granata a grappolo, super granata a grappolo, granata congelante, super granata congelante, granata fulminante, super granata fulminante, robot che cammina, robot che cammina potenziato
+effetti/armi/sparo/062-missile-4x1-sparo | 430/0 471/0 | sparo: missile 4x1, torretta a quattro missili, super missile 4x1
+effetti/armi/sparo/063-fucile-sparo | 431/0 | sparo: fucile, schioppo, miglioramento fucile
+effetti/armi/sparo/064-bomba-a-orologeria-sparo | 432/0 | sparo: bomba a orologeria, miglioramento bomba a orologeria
+effetti/armi/sparo/065-mitragliatrice-sparo | 434/0 457/0 458/0 476/0 | sparo: mitragliatrice, mitragliatrice del carro piccolo, mitragliatrici del carro tandem, torretta mitragliatrice, cannone mitragliatore
+effetti/armi/sparo/066-lanciafiamme-sparo | 435/0 472/0 | sparo: lanciafiamme, torretta lanciafiamme, fiamma a propulsione, arma 87 (fiamme senza nome) | si ripete
+effetti/armi/sparo/067-laser-sparo | 436/0 456/0 464/0 | sparo: laser, arma 29 (mai usata nel gioco originale), occhi laser, occhi laser (seconda versione) | si ripete
+effetti/armi/sparo/068-pistola-congelante-sparo | 437/0 473/0 | sparo: pistola congelante, torretta congelante, nitro-gun | si ripete
+effetti/armi/sparo/069-barile-armageddon-sparo | 438/0 | sparo: barile armageddon | si ripete
+effetti/armi/sparo/070-cannone-carri-sparo | 440/0 454/0 455/0 | sparo: cannone dei carri e della torretta cannone, cannone dei carri medi, cannone dei carri grandi, torretta cannone
+effetti/armi/sparo/071-pistola-fulminante-sparo | 441/0 475/0 | sparo: pistola fulminante, torretta raggio della morte, krypto-pistola | si ripete
+effetti/armi/sparo/072-bazooka-sparo | 442/0 463/0 | sparo: bazooka, arma dell'aereo, supazooka
+effetti/armi/sparo/073-missile-sparo | 443/0 453/0 470/0 | sparo: lanciamine, arco, missile tascabile, palla di neve, spruzzatore, missili del bombardiere stealth, missili dell'harrier, torretta a ricerca, miglioramento missile tascabile
+effetti/armi/sparo/074-fucile-a-impulsi-sparo | 445/0 | sparo: fucile a impulsi, cannone a impulsi
+effetti/armi/sparo/075-spara-palle-sparo | 446/0 | sparo: spara palle, multi spara palle
+effetti/armi/sparo/076-demolitore-sparo | 447/0 | sparo: demolitore, super demolitore
+effetti/armi/sparo/077-tazar-sparo | 448/0 | sparo: tazar, miglioramento tazar
+effetti/armi/sparo/078-fucile-laser-sparo | 449/0 | sparo: fucile laser, arma 47 (mai usata nel gioco originale), cannone laser, arma 86 (laser senza nome)
+effetti/armi/sparo/079-fireball-sparo | 450/0 | sparo: fireball, thunderball
+effetti/armi/sparo/080-croce-ansata-sparo | 469/0 | sparo: croce ansata | si ripete
+effetti/armi/sparo/081-razzo-tascabile-sparo | 483/0 491/0 | sparo: razzo tascabile, super razzo tascabile, razzo 4x1, super razzo 4x1
+effetti/armi/sparo/082-bomba-a-espansione-sparo | 498/0 | sparo: bomba ad espansione, super bomba a espansione
+effetti/armi/sparo/083-arma-81-sparo | 508/0 | sparo: arma 81 (senza nome sul disco); solo nei livelli custom, mai sulle mappe del gioco | si ripete
+effetti/armi/caricamento/084-uzi-caricamento | 428/1 | caricamento: uzi 9mm, uzi 12mm
+effetti/armi/caricamento/085-granate-caricamento | 429/1 466/1 485/1 489/1 494/1 502/1 | caricamento: granate, arma dei carri grandi (39), super granate, granata al napalm, super granata al napalm, granata a grappolo, super granata a grappolo, granata congelante, super granata congelante, granata fulminante, super granata fulminante, robot che cammina, robot che cammina potenziato
+effetti/armi/caricamento/086-missile-4x1-caricamento | 430/1 471/1 | caricamento: missile 4x1, torretta a quattro missili, super missile 4x1
+effetti/armi/caricamento/087-fucile-caricamento | 431/1 | caricamento: fucile, schioppo, miglioramento fucile
+effetti/armi/caricamento/088-bomba-a-orologeria-caricamento | 432/1 | caricamento: bomba a orologeria, miglioramento bomba a orologeria
+effetti/armi/caricamento/089-mitragliatrice-caricamento | 434/1 457/1 458/1 476/1 | caricamento: mitragliatrice, mitragliatrice del carro piccolo, mitragliatrici del carro tandem, torretta mitragliatrice, cannone mitragliatore
+effetti/armi/caricamento/090-lanciafiamme-caricamento | 435/1 472/1 | caricamento: lanciafiamme, torretta lanciafiamme, fiamma a propulsione, arma 87 (fiamme senza nome)
+effetti/armi/caricamento/091-laser-caricamento | 436/1 456/1 464/1 | caricamento: laser, arma 29 (mai usata nel gioco originale), occhi laser, occhi laser (seconda versione)
+effetti/armi/caricamento/092-pistola-congelante-caricamento | 437/1 473/1 | caricamento: pistola congelante, torretta congelante, nitro-gun
+effetti/armi/caricamento/093-pistola-fulminante-caricamento | 441/1 475/1 | caricamento: pistola fulminante, torretta raggio della morte, krypto-pistola
+effetti/armi/caricamento/094-bazooka-caricamento | 442/1 463/1 | caricamento: bazooka, arma dell'aereo, supazooka
+effetti/armi/caricamento/095-missile-caricamento | 443/1 453/1 470/1 | caricamento: lanciamine, arco, missile tascabile, palla di neve, spruzzatore, missili del bombardiere stealth, missili dell'harrier, torretta a ricerca, miglioramento missile tascabile
+effetti/armi/caricamento/096-fucile-a-impulsi-caricamento | 445/1 | caricamento: fucile a impulsi, cannone a impulsi
+effetti/armi/caricamento/097-spara-palle-caricamento | 446/1 | caricamento: spara palle, multi spara palle
+effetti/armi/caricamento/098-demolitore-caricamento | 447/1 | caricamento: demolitore, super demolitore
+effetti/armi/caricamento/099-tazar-caricamento | 448/1 | caricamento: tazar, miglioramento tazar
+effetti/armi/caricamento/100-fucile-laser-caricamento | 449/1 | caricamento: fucile laser, arma 47 (mai usata nel gioco originale), cannone laser, arma 86 (laser senza nome)
+effetti/armi/caricamento/101-fireball-caricamento | 450/1 | caricamento: fireball, thunderball
+effetti/armi/caricamento/102-croce-ansata-caricamento | 469/1 | caricamento: croce ansata
+effetti/armi/caricamento/103-razzo-tascabile-caricamento | 483/1 | caricamento: razzo tascabile, super razzo tascabile
+effetti/armi/caricamento/104-razzo-4x1-caricamento | 491/1 | caricamento: razzo 4x1, super razzo 4x1
+effetti/armi/caricamento/105-bomba-a-espansione-caricamento | 498/1 | caricamento: bomba ad espansione, super bomba a espansione
+effetti/armi/caricamento/106-arma-81-caricamento | 508/1 | caricamento: arma 81 (senza nome sul disco); solo nei livelli custom, mai sulle mappe del gioco
+effetti/armi/colpo/107-uzi-colpo | 428/2 | colpo a segno o esplosione: uzi 9mm, uzi 12mm
+effetti/armi/colpo/108-granate-colpo | 429/2 432/2 447/2 459/0 466/2 489/2 498/2 | colpo a segno o esplosione: granate, arma dei carri grandi (39), super granate, bomba a orologeria, miglioramento bomba a orologeria, demolitore, super demolitore, arma del deltaplano a motore, granata a grappolo, super granata a grappolo, bomba ad espansione, super bomba a espansione
+effetti/armi/colpo/109-missile-4x1-colpo | 430/2 443/2 453/2 470/2 471/2 | colpo a segno o esplosione: missile 4x1, torretta a quattro missili, super missile 4x1, lanciamine, arco, missile tascabile, palla di neve, spruzzatore, missili del bombardiere stealth, missili dell'harrier, torretta a ricerca, miglioramento missile tascabile
+effetti/armi/colpo/110-fucile-colpo | 431/2 | colpo a segno o esplosione: fucile, schioppo, miglioramento fucile
+effetti/armi/colpo/111-mitragliatrice-colpo | 434/2 476/2 | colpo a segno o esplosione: mitragliatrice, mitragliatrice del carro piccolo, mitragliatrici del carro tandem, torretta mitragliatrice, cannone mitragliatore
+effetti/armi/colpo/112-laser-colpo | 436/2 456/2 464/2 | colpo a segno o esplosione: laser, arma 29 (mai usata nel gioco originale), occhi laser, occhi laser (seconda versione)
+effetti/armi/colpo/113-pistola-congelante-colpo | 437/2 473/2 | colpo a segno o esplosione: pistola congelante, torretta congelante, nitro-gun
+effetti/armi/colpo/114-cannone-carri-colpo | 440/1 442/2 454/1 455/1 463/2 | colpo a segno o esplosione: cannone dei carri e della torretta cannone, cannone dei carri medi, cannone dei carri grandi, torretta cannone, bazooka, arma dell'aereo, supazooka
+effetti/armi/colpo/115-pistola-fulminante-colpo | 441/2 475/2 | colpo a segno o esplosione: pistola fulminante, torretta raggio della morte, krypto-pistola
+effetti/armi/colpo/116-fucile-a-impulsi-colpo | 445/2 | colpo a segno o esplosione: fucile a impulsi, cannone a impulsi
+effetti/armi/colpo/117-spara-palle-colpo | 446/2 494/2 | colpo a segno o esplosione: spara palle, multi spara palle, granata congelante, super granata congelante
+effetti/armi/colpo/118-tazar-colpo | 448/2 | colpo a segno o esplosione: tazar, miglioramento tazar
+effetti/armi/colpo/119-fucile-laser-colpo | 449/2 | colpo a segno o esplosione: fucile laser, arma 47 (mai usata nel gioco originale), cannone laser, arma 86 (laser senza nome)
+effetti/armi/colpo/120-croce-ansata-colpo | 469/2 | colpo a segno o esplosione: croce ansata
+effetti/armi/colpo/121-razzo-tascabile-colpo | 483/2 491/2 | colpo a segno o esplosione: razzo tascabile, super razzo tascabile, razzo 4x1, super razzo 4x1
+effetti/armi/colpo/122-granata-napalm-colpo | 485/2 | colpo a segno o esplosione: granata al napalm, super granata al napalm
+effetti/armi/scoppio/123-spara-palle-scoppio | 446/4 | scoppio del proiettile: spara palle, multi spara palle
+effetti/armi/scoppio/124-granata-napalm-scoppio | 485/3 | scoppio del proiettile: granata al napalm, super granata al napalm
+effetti/armi/scoppio/125-granata-congelante-scoppio | 494/3 | scoppio del proiettile: granata congelante, super granata congelante
+effetti/armi/scoppio/126-bomba-a-espansione-scoppio | 498/3 | scoppio del proiettile: bomba ad espansione, super bomba a espansione
+effetti/armi/scoppio/127-arma-81-scoppio | 508/2 | scoppio del proiettile: arma 81 (senza nome sul disco); solo nei livelli custom, mai sulle mappe del gioco
+effetti/armi/altro/128-spara-palle-altro | 446/3 | quarto suono, uso non trovato: spara palle, multi spara palle | si ripete
+effetti/armi/altro/129-razzo-tascabile-altro | 483/3 491/3 | quarto suono, uso non trovato: razzo tascabile, super razzo tascabile, razzo 4x1, super razzo 4x1 | si ripete
+effetti/altro/130-zona-si-attiva | 424/1 424/13 | una zona della mappa si attiva (il gioco lo ha anche in un secondo posto, di cui non ho trovato l'uso)
+effetti/altro/131-generale-35 | 425/8 | uso non trovato nel codice [solo livelli custom] | si ripete
+effetti/altro/132-tutorial | 425/14 | suono del tutorial [solo livelli custom]

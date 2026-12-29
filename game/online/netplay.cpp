@@ -363,8 +363,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     back; the splinters of what breaks have colours of the port's
 // 162: the battles' two programs are no longer recompiled: every routine of theirs is a function of the port's
 //     the numbers of weapons, vehicles and units come from values/, and count in the data's fingerprint
-// 163: the pictures of the disc's menus and story are no longer among the game's files, whose fingerprint the players compare
-const u16 PROTO = 163; // 4: the frames of a load take no input (netplay_sync);
+// 163: the effects are our own sounds (sounds/), of which some last longer or shorter; they count in the data's fingerprint
+// 164: the pictures of the disc's menus and story are no longer among the game's files, whose fingerprint the players compare
+const u16 PROTO = 164; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

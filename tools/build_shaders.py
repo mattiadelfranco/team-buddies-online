@@ -33,12 +33,10 @@ SPIRV = [
     ("ps_main", "gpu.hlsl", "ps_main", "ps", []),
     ("ps_textured", "gpu.hlsl", "ps_textured", "ps", []),  # HD models with a picture on them
     ("ps_picture", "gpu.hlsl", "ps_picture", "ps", []),  # triangles with a picture of the HD look
-    ("ps_upload", "gpu.hlsl", "ps_upload", "ps", []),
     ("ps_fill", "gpu.hlsl", "ps_fill", "ps", []),
-    ("ps_down", "gpu.hlsl", "ps_down", "ps", []),
+    ("ps_scale", "gpu.hlsl", "ps_scale", "ps", []),
     ("ps_copy", "gpu.hlsl", "ps_copy", "ps", []),
     ("ps_fxaa", "gpu.hlsl", "ps_fxaa", "ps", []),
-    ("ps_glyph", "gpu.hlsl", "ps_glyph", "ps", []),
     ("vs_ground", "gpu.hlsl", "vs_ground", "vs", ["VERTEX"]),  # the HD ground from the card's memory
     ("vs_ground_deep", "gpu.hlsl", "vs_ground_deep", "vs", ["VERTEX"]),  # ... for the depth buffer alone
     ("vs_model", "gpu.hlsl", "vs_model", "vs", ["VERTEX"]),  # HD models worked out on the processor
@@ -47,9 +45,6 @@ SPIRV = [
     ("vs_present", "present.hlsl", "vs_main", "vs", ["VERTEX"]),
     ("ps_present", "present.hlsl", "ps_main", "ps", []),
     ("ps_overlay", "present.hlsl", "ps_overlay", "ps", []),
-    ("ps_fmv_deblock", "present.hlsl", "ps_fmv_deblock", "ps", []),  # movies, fmv_filter = sharp
-    ("ps_fmv_scale", "present.hlsl", "ps_fmv_scale", "ps", []),
-    ("ps_fmv_sharpen", "present.hlsl", "ps_fmv_sharpen", "ps", []),
 ]
 # the vertex shaders each pixel shader is drawn with (gpu_sdlgpu.cpp: k_progs; sdl_present.cpp)
 FROM_VERTICES = ["vs_main", "vs_ground", "vs_model", "vs_body", "vs_solid"]
@@ -57,10 +52,9 @@ PAIRS = {
     "ps_main": FROM_VERTICES,
     "ps_textured": ["vs_solid"],
     "ps_picture": ["vs_main"],
-    "ps_upload": ["vs_rect"], "ps_fill": ["vs_rect", "vs_ground_deep"] + FROM_VERTICES[1:], "ps_down": ["vs_rect"], "ps_copy": ["vs_rect", "vs_full"],
-    "ps_glyph": ["vs_full"], "ps_fxaa": ["vs_full"],
+    "ps_fill": ["vs_rect", "vs_ground_deep"] + FROM_VERTICES[1:], "ps_copy": ["vs_rect", "vs_full"],
+    "ps_scale": ["vs_full"], "ps_fxaa": ["vs_full"],
     "ps_present": ["vs_present"], "ps_overlay": ["vs_present"],
-    "ps_fmv_deblock": ["vs_present"], "ps_fmv_scale": ["vs_present"], "ps_fmv_sharpen": ["vs_present"],
 }
 
 
