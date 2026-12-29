@@ -400,6 +400,7 @@ void picture_for_rules(CPU* c);  // view_blocks.cpp: in place of the picture of 
 bool bench_is_beside_effect(u32 where);   // two bytes of RAM (an offset) that the game fills by chance and nothing reads
 bool bench_leaves_out(u32 where);   // TB_BENCH_SKIP names this place of RAM (an offset): it holds when something happened, not what came of it
 void routine_test_step();        // routine_test.cpp: TB_ROUTINE_TEST keeps what each routine of ours does, or compares it (test harness)
+void online_bot_input();         // online_bot.cpp, only in a build made with BOT=1: this machine's player is played by nobody (test harness)
 void pad_tape();                 // pad_tape.cpp: TB_REC keeps every change of a pad in a file, TB_PLAY plays one (test harness)
 void pad_tape_step();            //   the match is about to run its next step: a change is told by the step it came at
 void pad_tape_args(int argc, char** argv); // the battle the command line asks for, for the file's head
