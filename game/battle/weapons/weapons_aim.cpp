@@ -38,7 +38,7 @@ u32 show_spark(CPU* c, u32 place_at, const Vector& way) {
     constexpr u32 SMALLEST = 150, MOST_MORE = 63;
     const u32 effect = effects::take_effect();
     const u32 size = SMALLEST + (u32)chance(MOST_MORE);
-    const u32 spark = effects::make_spark_at(c, effect, place_at, {(s16)way.x, (s16)way.y, (s16)way.z}, size);
+    const u32 spark = effects::make_spark_at(effect, place_at, {(s16)way.x, (s16)way.y, (s16)way.z}, size);
     if (spark) seen_effect::primitive.set(spark, (u8)(seen_effect::primitive(spark) & ~seen_effect::SEE_THROUGH));
     return spark;
 }

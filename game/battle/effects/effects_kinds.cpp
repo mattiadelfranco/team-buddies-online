@@ -3,7 +3,7 @@
 // flies, falls and shrinks on the ground.
 #include "effects.h"
 #include "game/battle/camera/view_routines.h"
-#include "game/recompiled/game_call.h"
+#include "game/battle/map/ground.h"
 
 namespace effects {
 namespace {
@@ -14,6 +14,7 @@ const u32 GROWING_FLASH = ra(0x800BC8ECu);         // the only row whose flash g
 constexpr u32 COLOUR = 0xFFFFFF, GREY = 0x808080;
 
 void change_colour(u32 effect, u32 by) { seen_effect::colour.set(effect, (seen_effect::colour(effect) + by) & COLOUR); }
+s32 ground_under_effect(u32 effect) { return terrain::height_at(seen_effect::place(effect, 0), seen_effect::place(effect, 2)); }
 void one_step_older(u32 effect) { puff_effect::age.set(effect, (u16)(puff_effect::age(effect) + 1)); }
 
 }  // namespace
@@ -99,7 +100,7 @@ bool step_flash(u32 flash) {
 
 // ---------------------------------------------------------------- a feather
 
-u32 make_feather_at(CPU* c, u32 effect, u32 at, const Vector& direction, u32 size) {
+u32 make_feather_at(u32 effect, u32 at, const Vector& direction, u32 size) {
     constexpr u8 PICTURE_OF_IT = 32;
     if (!effect) return 0;
     begin_any(effect, at, HIDES_WHAT_IS_BEHIND, effect_types::FEATHER);
@@ -108,7 +109,7 @@ u32 make_feather_at(CPU* c, u32 effect, u32 at, const Vector& direction, u32 siz
     seen_effect::colour.set(effect, GREY);
     seen_effect::turn.set(effect, 0);
     seen_effect::look.set(effect, PICTURE_OF_IT);
-    feather_effect::ground.set(effect, (s32)call_game(c, ROUTINE_GROUND_HEIGHT, effect));
+    feather_effect::ground.set(effect, ground_under_effect(effect));
     const auto by_chance = [](s32 way) { return (s16)((way >> 8) + (s32)(random_number() & 15) - 8); };
     seen_effect::speed.set(effect, 0, by_chance(direction.x));
     seen_effect::speed.set(effect, 1, by_chance(direction.y));
@@ -145,9 +146,9 @@ bool shrink(u32 spark, u32 by) {
 }
 
 // It falls and is as low as the ground was where it began: is it now? -> whether it goes on
-bool land(CPU* c, u32 spark) {
+bool land(u32 spark) {
     if (!view_blocks::holds(spark)) return false;     // nobody would see it lie there
-    const s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, spark), y = seen_effect::place(spark, 1);
+    const s32 ground = ground_under_effect(spark), y = seen_effect::place(spark, 1);
     spark_effect::ground.set(spark, ground);
     if (y < ground) return true;
     const bool came_from_below = y - seen_effect::speed(spark, 1) >= ground;
@@ -158,7 +159,7 @@ bool land(CPU* c, u32 spark) {
 }
 }  // namespace
 
-u32 make_spark_at(CPU* c, u32 effect, u32 at, const Vector& speed, u32 size) {
+u32 make_spark_at(u32 effect, u32 at, const Vector& speed, u32 size) {
     constexpr u32 COLOUR_OF_IT = 0xC08860;
     constexpr s32 HIGHEST_GROUND = 4096;           // so far above the ground it does not look yet whether it lands
     if (!effect) return 0;
@@ -168,18 +169,18 @@ u32 make_spark_at(CPU* c, u32 effect, u32 at, const Vector& speed, u32 size) {
     seen_effect::colour.set(effect, COLOUR_OF_IT);
     seen_effect::turn.set(effect, (s16)(random_number() & (shots::ONE - 1)));
     seen_effect::look.set(effect, PLAIN_SPARK);
-    spark_effect::ground.set(effect, (s32)call_game(c, ROUTINE_GROUND_HEIGHT, effect) - HIGHEST_GROUND);
+    spark_effect::ground.set(effect, ground_under_effect(effect) - HIGHEST_GROUND);
     write_vector(seen_effect::speed.at(effect, 0), speed);
     seen_effect::turn_speed.set(effect, (s16)(32 - (s32)(random_number() & 63)));
     return effect;
 }
 
-bool step_spark(CPU* c, u32 spark) {
+bool step_spark(u32 spark) {
     constexpr s32 GRAVITY = 4;
     if (spark_effect::landed(spark)) return shrink(spark, 8);
     const bool falls = seen_effect::speed(spark, 1) > 0;
     if (falls && seen_effect::place(spark, 1) >= spark_effect::ground(spark)) {
-        const bool goes_on = seen_effect::look(spark) == PLAIN_SPARK ? land(c, spark) : shrink(spark, 16);
+        const bool goes_on = seen_effect::look(spark) == PLAIN_SPARK ? land(spark) : shrink(spark, 16);
         if (!goes_on) return false;
     }
     seen_effect::speed.set(spark, 1, (s16)(seen_effect::speed(spark, 1) + GRAVITY));
@@ -198,10 +199,10 @@ u32  make_puff(CPU* c) { return make_puff_at(c->r[4], c->r[5], blend_of_byte(c->
 u32  step_puff(CPU* c) { return step_puff(c->r[4]); }                                                      // ENG 80085FE4
 u32  make_flash(CPU* c) { return make_flash_at(c->r[4], c->r[5], (s16)c->r[6], (u8)c->r[7], stacked_argument(c, 0)); } // ENG 80086090
 u32  step_flash(CPU* c) { return step_flash(c->r[4]); }                                                    // ENG 80086164
-u32  make_feather(CPU* c) { return make_feather_at(c, c->r[4], c->r[5], vector_for(c->r[4], c->r[6]), c->r[7]); } // ENG 80086CE0
+u32  make_feather(CPU* c) { return make_feather_at(c->r[4], c->r[5], vector_for(c->r[4], c->r[6]), c->r[7]); }    // ENG 80086CE0
 u32  step_feather(CPU* c) { return step_feather(c->r[4]); }                                                // ENG 80086E04
-u32  make_spark(CPU* c) { return make_spark_at(c, c->r[4], c->r[5], vector_for(c->r[4], c->r[6]), c->r[7]); } // ENG 80086F1C
-u32  step_spark(CPU* c) { return step_spark(c, c->r[4]); }                                                 // ENG 80087008
+u32  make_spark(CPU* c) { return make_spark_at(c->r[4], c->r[5], vector_for(c->r[4], c->r[6]), c->r[7]); }    // ENG 80086F1C
+u32  step_spark(CPU* c) { return step_spark(c->r[4]); }                                                    // ENG 80087008
 void end_puff(CPU* c) { end_effect(c->r[4], frees_its_place(c->r[5])); }                                   // ENG 80085F90
 void end_flash(CPU* c) { end_effect(c->r[4], frees_its_place(c->r[5])); }                                  // ENG 80086110
 void end_cloud(CPU* c) { end_effect(c->r[4], frees_its_place(c->r[5])); }                                  // ENG 80086B30

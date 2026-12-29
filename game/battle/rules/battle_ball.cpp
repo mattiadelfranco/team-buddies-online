@@ -89,7 +89,7 @@ void step_ball(CPU* c) {
     if (wait() == 0) ball = new_ball(c);
     set_wait(-1);
     fill_teams(c);
-    if (ball) special_crates::tell_minds(c, ball);
+    if (ball) special_crates::tell_minds(ball);
 }
 
 // It counts for the team that brought it, when the goal is not its own

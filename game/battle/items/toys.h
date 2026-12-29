@@ -1,7 +1,7 @@
 // toys.h - the table of toys, all that a crate can hold: power-ups, vehicles, weapons and Buddies (lists_toys.cpp). The fields of a
 // toy are in game_records.h. Which of them a battle's crates give: crates.h, toy_of_pile.
 //
-// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+// A function keeps a CPU* only for as long as one that it calls takes it.
 #pragma once
 #include "game/battle/memory/game_records.h"
 

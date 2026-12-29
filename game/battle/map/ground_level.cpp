@@ -71,7 +71,7 @@ void read_level(CPU* c, s32 file_number) {
     load_terrain(c, terrain_file, tiles & 0xFFFF);
     const u32 kinds = moved_record(KINDS_OF_GROUND);
     load_kinds(file + parted_file::begins(kinds), parted_file::bytes(kinds));
-    six_more_land(c);
+    six_more_land();
     level::read_outlines(outlines);
 }
 

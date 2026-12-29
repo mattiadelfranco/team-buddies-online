@@ -12,6 +12,7 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/physics/physics.h"
+#include "game/battle/rules/rules.h"
 #include <algorithm>
 
 using namespace crates;
@@ -27,9 +28,6 @@ const u32 BLACK_WAIT = ra(0x80119C0Cu);           // u16: the steps left before 
 const u32 BLACK_SQUARE_COUNT = ra(0x80119C18u);   // u16: how many squares it may fall on, 0 in a battle without one
 const u32 BLACK_SQUARES = ra(0x80119C1Cu);        // the address of those squares, u16 each
 const u32 BLACK_CRATE = ra(0x80119C20u);          // -> the one in the battle, 0 none
-
-// Routines of the game that are called from here.
-const u32 GAME_SPECIAL_CRATES_STEP = ra(0x800EAA9Cu);   // (): the step of the crates that carry a mission's thing
 
 u32 crate_at(u32 place) { return crates_at() + place * crate::SIZE; }
 
@@ -174,7 +172,7 @@ void step_all(CPU* c) {
         end_when_over(c, crate);
     }
     step_of_the_sky(c);
-    call_game(c, GAME_SPECIAL_CRATES_STEP, 0);
+    rules::step_ball(c);
 }
 
 // Port change inside: the crates are elsewhere with the extended limits (crates_at).

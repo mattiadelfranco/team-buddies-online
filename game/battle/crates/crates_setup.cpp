@@ -13,6 +13,8 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/models/figures.h"
 #include "game/battle/physics/physics.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/map/level_parts.h"
 
 using namespace crates;
 
@@ -37,20 +39,12 @@ const u32 MATCH_SETUP = ra(0x8004B394u);          // how the match was set up in
 const u32 JOINS = ra(0x80119C2Cu);                // a byte for each two shapes: the axes along which they become one pile
 const u32 SHAPES = 42;                            // in a row of it, from crate::SINGLE on
 
-// Where each part of a level begins: these are the parts' numbers, for ENG_LEVEL_PART.
+// Where each part of a level begins: these are the parts' numbers, for part_of_level.
 const u32 LEVEL_PADS = 0;
 const u32 LEVEL_ZONES = 12;
 const u32 LEVEL_BLACK_SQUARES = 52;
 
-// Routines of the game that are called from here.
-const u32 ENG_LEVEL_PART = ra(0x800ABD04u);       // (part): the address of what the level says there
-const u32 ENG_BODY_SIZE = ra(0x8007EBD0u);        // (body, three sides): of a box
-const u32 ENG_GROUND_HEIGHT = ra(0x800A91BCu);    // (a place): the ground's height there
-const u32 ENG_MARK_TILE = ra(0x800A5500u);        // (x, z, on): the ground's tile there is a pad's
-
 constexpr u32 THE_PROGRAM = 0xFFFF;               // who asks for the records; for anyone else nothing is done
-
-u32 level_part(CPU* c, u32 part) { return call_game(c, ENG_LEVEL_PART, part); }
 
 // --------------------------------------------------------------- the records, when the program is loaded or left
 
@@ -63,8 +57,8 @@ void records_end(CPU* c, u32 first, u32 count, u32 size) {
 // --------------------------------------------------------------- the pads
 
 // Lays the pad out over its squares, empty. The things that show its base are 0 where the pad has none.
-void lay_out_pad(CPU* c, u32 pad, u32 base_thing, u32 base_sign) {
-    const s16 height = 512;
+void lay_out_pad(u32 pad, u32 base_thing, u32 base_sign) {
+    const u32 height = 512;
     const s16 over_ground = 256;
     const u32 body = pad + thing::BODY;
     const u32 place = pad + pad::POSITION;
@@ -79,16 +73,11 @@ void lay_out_pad(CPU* c, u32 pad, u32 base_thing, u32 base_sign) {
 
     position::x.set(place, (s16)(pad::x(pad) + width / 2));
     position::z.set(place, (s16)(pad::z(pad) + depth / 2));
-    position::y.set(place, (s16)(call_game(c, ENG_GROUND_HEIGHT, place) - over_ground));
+    position::y.set(place, (s16)(terrain::height_at(position::x(place), position::z(place)) - over_ground));
     body::shape.set(body, body::BOX);
     physics::put_middle_at(body, place);
 
-    const StackRoom room(c, 24);                  // 16 bytes for the routine, then the three sides
-    const u32 sides = room.at(16);
-    position::x.set(sides, (s16)width);
-    position::y.set(sides, height);
-    position::z.set(sides, (s16)depth);
-    call_game(c, ENG_BODY_SIZE, body, sides);
+    physics::set_box(body, width, height, depth);
     thing::sector.set(pad, 0);
 }
 
@@ -128,29 +117,14 @@ u32 nearest_scenery(u32 flag, Ground16 from, bool any_map) {
     return nearest;
 }
 
-struct BaseThings {
-    u32 base, sign;                               // 0: the pad has none
-};
+// Five and six teams, and other battles laid out by the port, have bases of their own (six.cpp).
+bool has_port_bases() { return g_six || six_hill(); }
 
-// Five and six teams, and other battles laid out by the port, have bases of their own (six.cpp). It takes the base's number
-// and the two things from the registers the game's routine has them in, and changes them there.
-BaseThings with_port_bases(CPU* c, u32 number, BaseThings found) {
-    if (!g_six && !six_hill()) return found;
-    const CPU before = *c;
-    c->r[19] = number;
-    c->r[20] = found.base;
-    c->r[22] = found.sign;
-    six_house(c);
-    const BaseThings chosen = {c->r[20], c->r[22]};
-    *c = before;
-    return chosen;
-}
-
-BaseThings things_of_base(CPU* c, u32 number, u32 pad) {
-    BaseThings found = {0, 0};
-    found.base = nearest_scenery(scenery::BASE, {(u16)pad::x(pad), (u16)pad::z(pad)}, false);
-    if (found.base) found.sign = nearest_scenery(scenery::BASE_SIGN, place_of(found.base), true);
-    return with_port_bases(c, number, found);
+BaseThings things_of_base(u32 number, u32 pad) {
+    BaseThings found = {0, 0};                    // 0: the pad has none
+    found.house = nearest_scenery(scenery::BASE, {(u16)pad::x(pad), (u16)pad::z(pad)}, false);
+    if (found.house) found.sign = nearest_scenery(scenery::BASE_SIGN, place_of(found.house), true);
+    return has_port_bases() ? six_house(number, found) : found;
 }
 
 void show_team_colour(u32 scenery, u32 colour) {
@@ -162,11 +136,7 @@ void show_team_colour(u32 scenery, u32 colour) {
 void mark_tiles(CPU* c, u32 pad) {
     const s32 tile = 256;
     for (s32 z = 0; z < 2; z++)
-        for (s32 x = 0; x < 2; x++) {
-            const u32 at_x = (u32)(s32)(s16)(pad::x(pad) + x * tile);
-            const u32 at_z = (u32)(s32)(s16)(pad::z(pad) + z * tile);
-            call_game(c, ENG_MARK_TILE, at_x, at_z, 1);
-        }
+        for (s32 x = 0; x < 2; x++) terrain::keep_square((s16)(pad::x(pad) + x * tile), (s16)(pad::z(pad) + z * tile), true);
     big_pad_tiles(c, pad, 1);
 }
 
@@ -182,14 +152,14 @@ void pad_begin(CPU* c, u32 number, u32 in_level) {
     pad::depth.set(pad, (s16)side);
     for (u32 i = 0; i < pad::SQUARES; i++) pad::places.set(pad, i, 0);
 
-    const BaseThings things = things_of_base(c, number, pad);
-    lay_out_pad(c, pad, things.base, things.sign);
+    const BaseThings things = things_of_base(number, pad);
+    lay_out_pad(pad, things.house, things.sign);
     const u32 colour = team::colour(team_at(number));
-    if (things.base) {
+    if (things.house) {
         physics::change_sector(c, pad);
-        const bool has_no_colour = scenery::flags(things.base) & scenery::NO_TEAM_COLOUR;
-        scenery::base.set(things.base, pad);
-        show_team_colour(things.base, has_no_colour ? 0 : colour);
+        const bool has_no_colour = scenery::flags(things.house) & scenery::NO_TEAM_COLOUR;
+        scenery::base.set(things.house, pad);
+        show_team_colour(things.house, has_no_colour ? 0 : colour);
     }
     if (things.sign) {
         scenery::base.set(things.sign, pad);
@@ -198,15 +168,9 @@ void pad_begin(CPU* c, u32 number, u32 in_level) {
 }
 
 // The level's pads: how many, then 8 bytes for each. The port's own bases are written elsewhere in the same form.
-u32 pads_of_level(CPU* c) {
-    const u32 in_level = level_part(c, LEVEL_PADS);
-    if (!g_six && !six_hill()) return in_level;
-    const CPU before = *c;
-    c->r[21] = in_level;                          // where the game's routine has it, and six_bases changes it
-    six_bases(c);
-    const u32 chosen = c->r[21];
-    *c = before;
-    return chosen;
+u32 pads_of_level() {
+    const u32 in_level = part_of_level(LEVEL_PADS);
+    return has_port_bases() ? six_bases(in_level) : in_level;
 }
 
 // --------------------------------------------------------------- which piles become one
@@ -277,8 +241,8 @@ u32 zone_records(u32 count) {
 }
 
 // In the level: how many zones, then for each how many squares and their numbers, u16, an even count of them.
-void zones_begin(CPU* c) {
-    u32 in_level = level_part(c, LEVEL_ZONES);
+void zones_begin() {
+    u32 in_level = part_of_level(LEVEL_ZONES);
     if (g_six) in_level = six_zones(in_level);
     const u32 count = mem_read16(in_level);
     mem_write16(ZONE_COUNT, (u16)count);
@@ -306,9 +270,9 @@ void parachute_begin() {
     mem_write32(PARACHUTE, figure);
 }
 
-void black_crate_begin(CPU* c) {
+void black_crate_begin() {
     const u16 steps_to_the_first = 250;
-    const u32 in_level = level_part(c, LEVEL_BLACK_SQUARES);
+    const u32 in_level = part_of_level(LEVEL_BLACK_SQUARES);
     const u32 squares = mem_read16(in_level);
     mem_write16(BLACK_SQUARE_COUNT, (u16)squares);
     mem_write32(BLACK_SQUARES, in_level + 4);
@@ -322,10 +286,10 @@ namespace crates {
 void list_begin() { lists::lay_out_list(LIST, crate_places()); }
 
 // Port change inside: battles of five and six teams have more zones than the level (six_zones).
-void sky_begin(CPU* c) {
-    zones_begin(c);
+void sky_begin() {
+    zones_begin();
     parachute_begin();
-    black_crate_begin(c);
+    black_crate_begin();
     mem_write32(BLUE_CRATES, 0);
 }
 
@@ -333,7 +297,7 @@ void sky_begin(CPU* c) {
 // Port changes inside: bases of its own (six_bases, six_house); pads of 3 x 3 squares (big_pad_width, big_pad_tiles); maps
 // larger than the game's (map_sub16).
 void pads_begin(CPU* c) {
-    const u32 in_level = pads_of_level(c);
+    const u32 in_level = pads_of_level();
     const u32 pads = mem_read32(in_level);
     const u32 bytes_each = 8;
     mem_write32(LEVEL_PAD_COUNT, pads);
@@ -362,7 +326,7 @@ void records(CPU* c, bool begin_them, u32 who_asks) {
 void pad_record_begin(CPU* c, u32 pad) {
     lists::begin_thing(c, pad, false);
     thing::routines.set(pad, PAD.mark);
-    lay_out_pad(c, pad, 0, 0);
+    lay_out_pad(pad, 0, 0);
 }
 
 void pad_records(CPU* c, bool begin_them, u32 who_asks) {
@@ -416,7 +380,7 @@ u32 any_toy(u32 kind) {
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
 void crate_list_begin(CPU* c) { list_begin(); }                                      // GAME 800E449C
-void crate_sky_begin(CPU* c) { sky_begin(c); }                                       // GAME 800E44C4
+void crate_sky_begin(CPU* c) { sky_begin(); }                                        // GAME 800E44C4
 void crate_records(CPU* c) { records(c, c->r[4] != 0, c->r[5]); }                    // GAME 800E52E8
 void crate_pads_begin(CPU* c) { pads_begin(c); }                                     // GAME 800E53F0
 void crate_pad_records(CPU* c) { pad_records(c, c->r[4] != 0, c->r[5]); }            // GAME 800E65D8

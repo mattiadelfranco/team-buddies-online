@@ -97,7 +97,7 @@ void show_pile(CPU* c, u32 at, u32 half_at, PileColour pile) {
                 put_place(point_at, {x, y, z});
                 const Vector speed = flies_from(at, point_at);
                 const u32 effect = take_effect(), size = (random_number() & 7) * 16 + 150;
-                const u32 spark = make_spark_at(c, effect, point_at, speed, size);
+                const u32 spark = make_spark_at(effect, point_at, speed, size);
                 if (spark) colour_piece(spark, pile);
             }
 }
@@ -134,7 +134,7 @@ void show_feathers(CPU* c, u32 at, u32 direction_at) {
     for (const Vector& aside : ASIDE) {
         write_vector(room.address(), sum(vector_at(at), aside));
         const u32 effect = take_effect(), size = (random_number() & 127) + 100;
-        make_feather_at(c, effect, room.address(), direction, size);
+        make_feather_at(effect, room.address(), direction, size);
     }
 }
 

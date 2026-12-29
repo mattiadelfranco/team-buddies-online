@@ -13,7 +13,7 @@
 #include "game/battle/models/figures.h"
 #include "game/battle/models/models.h"
 #include "game/battle/physics/physics.h"
-#include "game/recompiled/game_call.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include <iterator>
 
 using namespace crates;
@@ -57,10 +57,10 @@ void leave_pad(u32 crate) {
 namespace crates {
 // The picture has a row of colours for each look, and then the same three again for the last maps
 void find_looks(CPU* c, bool others) {
-    const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu), NAME = ra(0x80053ED8u);    // (its name, 1: it may be lacking) -> it, 0 none
+    const u32 NAME = ra(0x80053ED8u);             // of the picture with all of them
     constexpr u32 NEXT_ROW = 64;                  // in picture_place::palette
     constexpr struct { u32 look, row; } LOOKS_IN_PICTURE[] = {{LOOK_RED, 0}, {LOOK_BLACK, 1}, {LOOK_BLUE, 2}};
-    const u32 picture = call_game(c, ROUTINE_FIND_PICTURE, NAME, 0);
+    const u32 picture = thing_pictures::record_of(thing_pictures::name_at(NAME));
     if (!picture) return;
     const u32 first_row = others ? (u32)std::size(LOOKS_IN_PICTURE) : 0;
     for (const auto& one : LOOKS_IN_PICTURE) {

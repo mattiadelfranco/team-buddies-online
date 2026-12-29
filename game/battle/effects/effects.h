@@ -26,7 +26,6 @@ using shots::cosine, shots::sine, shots::StackRoom, shots::Vector, shots::vector
     shots::write_vector;
 
 constexpr u32 PLACE_BYTES = 8;                     // a place is three numbers of 16 bits, and two bytes that no one looks at
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (-> a place)
 const u32 VIEWS = ra(0x8004D8C8u);                 // u16: how many parts the screen has
 
 // What a routine is given beyond its fourth argument, from 0
@@ -99,10 +98,10 @@ struct CloudLook { u32 kind; s32 size; u8 picture; u32 colour, colour_loss; };  
 u32 make_cloud_at(u32 cloud, u32 at, u32 speed, const CloudLook& look);
 bool step_cloud(u32 cloud);
 
-u32 make_spark_at(CPU* c, u32 effect, u32 at, const Vector& speed, u32 size);
+u32 make_spark_at(u32 effect, u32 at, const Vector& speed, u32 size);
 // `direction`: which way it is thrown, 4096 long
-u32 make_feather_at(CPU* c, u32 effect, u32 at, const Vector& direction, u32 size);
-bool step_spark(CPU* c, u32 spark);
+u32 make_feather_at(u32 effect, u32 at, const Vector& direction, u32 size);
+bool step_spark(u32 spark);
 bool step_feather(u32 feather);
 
 // ---------------------------------------------------------------- the small effects (effects_small.cpp)
@@ -123,7 +122,7 @@ u32 make_piece_at(u32 piece, u32 at, u32 colour);                        // a pi
 u32 make_bolt_at(u32 bolt, u32 begins_at, u32 ends_at, u16 width, u32 look, bool moves_along);
 bool step_burst(CPU* c, u32 burst);                // of a mark too
 bool step_glow(u32 glow);
-bool step_piece(CPU* c, u32 piece);
+bool step_piece(u32 piece);
 bool step_bolt(u32 bolt);
 // Who walks against the edge of the map makes a new glow every few steps. One that began beside another is not drawn, for as
 // long as it lasts: no rule asks, and nothing in the battle's memory tells

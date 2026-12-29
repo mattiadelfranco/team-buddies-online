@@ -11,15 +11,13 @@ REC_API extern bool g_six;
 REC_API void six_session(int players);
 REC_API bool six_hill_level();   // Battle Hill online with 3 or 4 teams (s_small): the added bases' hooks run with these too
 REC_API bool six_hill();
-void six_more_land(CPU* c);   // the grids of a level with more land, or laid out anew, and what the game works out of them
+void six_more_land();         // the grids of a level with more land, or laid out anew, and what the game works out of them
 REC_API void six_objects(u32 names, u32 models);
 u32 six_added_scenery(u32 number);
 REC_API void six_ground();
 struct BaseThings { u32 house, sign; };
 BaseThings six_house(u32 base, BaseThings found);   // the house and the flag pole of a base that was added or laid out anew; else those found
 u32 six_bases(u32 map_list);             // the map's list of bases -> one with a base for every team
-REC_API void six_house(CPU* c);
-REC_API void six_bases(CPU* c);
 REC_API u32 six_zones(u32 list);
 struct CrateRows { u32 count, first, table; };   // so many rows of a table from that one on, one for each drop zone
 CrateRows six_crate_rows(CrateRows of_map);   // the battle type's crate settings, with rows for the added zones

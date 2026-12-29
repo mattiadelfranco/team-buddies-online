@@ -8,7 +8,7 @@
 //
 // The hooks that put these routines in the game's place are in recomp/crates.inc.
 //
-// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+// A function keeps a CPU* only for as long as one that it calls takes it.
 #pragma once
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
@@ -35,7 +35,7 @@ Box box_of_order(u32 order);       // of the pile a team is to build, one of the
 void records(CPU* c, bool begin_them, u32 who_asks);      // the crates' records are made as the program is loaded, or ended as it is left
 void record_begin(CPU* c, u32 crate);                     // of a crate that is in no battle yet
 void list_begin();                                         // as a battle is made ready: there is none yet
-void sky_begin(CPU* c);                                   // ... and what falls from the sky
+void sky_begin();                                         // ... and what falls from the sky
 void step_all(CPU* c);                                    // a step of the battle
 void remove_all(CPU* c, bool with_a_bang, bool black_stays);   // with a bang at the next step, or at once. black_stays: a mission's does
 u32 count_loose();                                        // how many a team could still pick up: on no pad and in no one's hands
@@ -90,7 +90,7 @@ void square_middle(u32 pad, u32 middle, u32 number);   // in the world, at heigh
 u32 on_square(u32 pad, u32 number);                // the crate there, 0 none
 u32 squares_taken(u32 pad);                        // on all its layers
 bool blue_on_pad(u32 pad);                         // is there a blue crate, or a pile with one in it?
-s16 top_of_pad(CPU* c, u32 pad, u32 at_place);     // how high a buddy stands there on its crates
+s16 top_of_pad(u32 pad, u32 at_place);             // how high a buddy stands there on its crates
 void pad_fill(u32 pad, u32 crate, u32 content);    // every square of the pad that the crate covers gets this: the crate, or 0 as it goes
 void pad_leave(u32 crate);
 bool put_on_pad(CPU* c, u32 crate, u32& layer);    // false: it is over none, or its place there is full
@@ -98,7 +98,7 @@ void slide_off_pad(u32 crate);                     // it stands on a full place
 void pad_scatter_above(CPU* c, u32 pad, u32 pile); // what stands on top of the pile flies off
 
 // ---- the piles on it, and the toys they give (crates_pads.cpp, crates_read.cpp, crates_setup.cpp)
-void shape_as_box(CPU* c, u32 pile);               // the body of a pile, by its sides
+void shape_as_box(u32 pile);                       // the body of a pile, by its sides
 // With what stands against it. false: nothing fits any more, and it shows what it will give; true: it is to be asked again
 bool join_neighbours(CPU* c, u32 crate);
 // The crates of a pile that is ordered fall over the pad. only_one: only the first there is a free square for. -> that one, else 0
