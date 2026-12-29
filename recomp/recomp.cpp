@@ -509,32 +509,6 @@ static std::string addr_expr(u32 i) {
 
 static int g_hazards = 0;
 
-// PGXP by address (game/recompiled/rec.h): what follows the statement of a 32-bit load, store or move so that the note on a
-// screen position goes where its word goes. first: it must come before the statement (the load changes its own base).
-static std::string fine_track(u32 i, bool& first) {
-    const u32 rs = RS(i), rt = RT(i), rd = RD(i);
-    const auto src = [](u32 r) { return "g_fine_src[" + std::to_string(r) + "]"; };
-    first = false;
-    switch (OP(i)) {
-    case 0:
-        if ((FN(i) == 33 || FN(i) == 37 || FN(i) == 32) && rd && (!rs || !rt) && (rs | rt) && (rs | rt) != rd) return src(rd) + " = " + src(rs | rt) + ";";
-        break;
-    case 9: case 8: if (rt && rs && rt != rs && SIMM(i) == 0) return src(rt) + " = " + src(rs) + ";"; break;
-    case 18: {
-        if (i & (1u << 25)) break;
-        const std::string reg = "FINE_GTE + " + std::to_string((rs & 2 ? 128 : 0) + rd * 4) + "u";
-        if (rs == 0 || rs == 2) { if (rt) return src(rt) + " = " + reg + ";"; break; }
-        if ((rs == 4 && rd != 15) || rs == 6) return "fine_copy(" + reg + ", " + (rt ? src(rt) : std::string("0u")) + ", " + Rr(rt) + ");";
-        break;
-    }
-    case 50: if (rt != 15) return "fine_copy(FINE_GTE + " + std::to_string(rt * 4) + "u, " + addr_expr(i) + ", mem_read32(" + addr_expr(i) + "));"; break;
-    case 35: if (rt) { first = true; return src(rt) + " = " + addr_expr(i) + ";"; } break;
-    case 43: return "fine_copy(" + addr_expr(i) + ", " + (rt ? src(rt) : std::string("0u")) + ", " + Rr(rt) + ");";
-    case 58: return "fine_copy(" + addr_expr(i) + ", FINE_GTE + " + std::to_string(rt * 4) + "u, mem_read32(" + addr_expr(i) + "));";
-    }
-    return "";
-}
-
 static bool g_patches = true;   // --no-patches: the game recompiles plain, without the port's additions (further down)
 
 // A routine's place on the stack is all zeros when it starts. The game copies some words it never filled, positions' fourth
@@ -720,9 +694,6 @@ struct Emitter {
             }
             p.used++;
         }
-        bool first;
-        const std::string fine = fine_track(imgs[ii].w(pc), first);
-        if (!fine.empty()) s = first ? fine + " " + s : s + (s.empty() ? "" : " ") + fine;
         if (!g_patches) return s;
         for (const MoveRe& m : moves) {
             const int n = (int)std::distance(std::sregex_iterator(s.begin(), s.end(), m.re), std::sregex_iterator());

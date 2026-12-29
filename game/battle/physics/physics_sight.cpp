@@ -12,32 +12,24 @@ namespace {
 
 using shots::vector_at;
 
-
 const u32 PLACE_IN_SIGHT = ra(0x800C0238u);                      // position: of a zone it found, with HIGH_UP as its fourth number
-constexpr u32 WORLD_TO_PICTURE = 0x1F800384u;                    // in the console's fast memory, for its geometry unit
-constexpr u32 PICTURE_WIDE = 0x1F8003F4u, PICTURE_HIGH = 0x1F8003F6u;
-
 constexpr s32 IN_THE_MIDDLE = 96 * 96;                           // the squared distance on the screen within which something counts
 constexpr s16 HIGH_UP = -1330;
 
-void load_matrix() {
-    constexpr u32 MATRIX_WORDS = 8;
-    for (u32 i = 0; i < MATRIX_WORDS; i++) gte_write_ctrl(i, mem_read32(WORLD_TO_PICTURE + i * 4));
-}
-
 u32 squared_on_picture(s32 x, s32 y) { return (u32)(x * x + 2 * y * y); }   // a dot is about twice as high as it is wide
 
-// How far from the middle of the picture a place is seen, squared, as the console works it out with the matrix loaded
-u32 distance_from_middle(u32 place) {
-    constexpr u32 SEE_ONE_PLACE = 0x0180001, LAST_PLACE_SEEN = 14;
-    gte_write_data(0, position::first_half(place));
-    gte_write_data(1, position::second_half(place));
-    gte_command(SEE_ONE_PLACE);
-    const u32 seen = gte_read_data(LAST_PLACE_SEEN);
-    const s32 x = (s16)(seen - (s16)mem_read16(PICTURE_WIDE) / 2);
-    const s32 y = (s16)((seen >> 16) - (s16)mem_read16(PICTURE_HIGH) / 2);
-    return squared_on_picture(x, y);
-}
+// How far from the middle of a view's picture a place is seen, squared. The middle is that of what is on the screen, whose sizes
+// the game takes one larger here
+struct FromMiddleOf {
+    view_ours::Picture picture;
+    s32 middle_x, middle_y;
+    explicit FromMiddleOf(u32 part)
+        : picture(part), middle_x((view_picture::shown_wide(part) + 1) / 2), middle_y((view_picture::shown_high(part) + 1) / 2) {}
+    u32 operator()(u32 place) const {
+        const view_ours::Dot seen = picture.shows(vector_at(place));
+        return squared_on_picture(seen.x - middle_x, seen.y - middle_y);
+    }
+};
 
 bool can_be_seen(u32 kind, u32 one) {
     switch (kind) {
@@ -67,7 +59,7 @@ template <class Distance> Seen nearest_to_middle(u32 kinds, const Vector& near_p
 }
 
 // With no thing in sight: notes the place of the nearest zone that a team can take, if it is in the middle of the picture
-void note_zone_in_sight(CPU* c, u32 near_place, const Seen& seen) {
+void note_zone_in_sight(CPU* c, u32 near_place, const Seen& seen, const FromMiddleOf& distance_from_middle) {
     constexpr u32 ANY = ~0u;
     const u32 zone = rules::nearest_zone_of(near_place, sensor::ZONE_TO_TAKE, ANY, ANY);
     if (!zone) return;
@@ -95,9 +87,9 @@ bool a_zone_was_in_sight() { return (s16)position::half_6(PLACE_IN_SIGHT) == HIG
 u32 thing_looked_at(CPU* c, u32 the_view, u32 kinds, u32 near_place) {
     if (!the_view) return 0;
     view_ours::find_matrices(view::camera(the_view));
-    load_matrix();
+    const FromMiddleOf distance_from_middle(view::picture(the_view));
     const Seen seen = nearest_to_middle(kinds, vector_at(near_place), distance_from_middle);
-    if (!seen.what.thing) note_zone_in_sight(c, near_place, seen);
+    if (!seen.what.thing) note_zone_in_sight(c, near_place, seen, distance_from_middle);
     return seen.distance < IN_THE_MIDDLE ? seen.what.thing : 0;
 }
 

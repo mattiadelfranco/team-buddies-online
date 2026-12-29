@@ -6,6 +6,8 @@
 // screen. Presentation only: nothing emulated reads any of this.
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
+#include "game/battle/camera/view_frame.h"
+#include "game/battle/camera/wide_picture.h"
 #include "game/battle/match/battle_program.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/rec.h"
@@ -321,23 +323,24 @@ const FpsOverlay* hud_modern_build_box(int ww, int wh, const BuildBoxView& v, co
 // player list). Every machine runs the whole match, so where those buddies are is in its own
 // RAM: the player of view k (links, +8) steers a unit (+0) standing at s16 +8, +10, +12 (x, y down, z). This
 // machine's camera (links, +4) has its eye at s16 +0, +2, +4 and looks at s16 +64, +66, +68; the game turns that into
-// the GTE's rotation (right, up, ahead, the up row scaled to the screen's shape: the camera matrix it keeps in the
-// scratchpad) and projects with the GTE's H and centre (OFX, OFY), as here, the widescreen hack's squeeze included.
+// a rotation (right, up, ahead, the up row scaled to the screen's shape: the camera matrix it keeps in the
+// scratchpad) and projects with the distance and the middle of the view's picture, as here, the wide picture's squeeze included.
 // Drawing only: nothing of the match is written. A name is left out when its buddy is behind the camera or off the
 // picture. TB_NAMETAGS (tests, offline too): "Ann,Bob" names the views' players in order.
 namespace {
 const int TAG_MAX = 6;
 const int HEAD = 330; // world units from a buddy's feet to just over its head
-const u32 SCRATCH_CAMERA = 0x1F800384u; // the camera matrix of the last view built (GTE layout)
 Canvas s_tag[TAG_MAX];
 FpsOverlay s_tag_ov[TAG_MAX];
 std::string s_tag_key[TAG_MAX];
 
-struct Cam { float px, py, pz, r[3][3]; bool ok; };
+struct Cam { float px, py, pz, r[3][3], distance, middle_x, middle_y; bool ok; };
 
-// this machine's camera as the GTE sees it (rows of the rotation, already scaled)
-Cam camera_of(u32 cam) {
+// this machine's camera (rows of the rotation, already scaled) and its picture
+Cam camera_of(u32 the_view) {
     Cam c{};
+    if (!in_ram(the_view)) return c;
+    const u32 cam = view::camera(the_view), part = view::picture(the_view);
     if (!in_ram(cam)) return c;
     c.px = (s16)mem_read16(cam + 0); c.py = (s16)mem_read16(cam + 2); c.pz = (s16)mem_read16(cam + 4);
     float f[3] = {(float)(s16)mem_read16(cam + 64) - c.px, (float)(s16)mem_read16(cam + 66) - c.py, (float)(s16)mem_read16(cam + 68) - c.pz};
@@ -350,12 +353,15 @@ Cam camera_of(u32 cam) {
     // the up row's scale: the second row's length in the game's own camera matrix (0.46 in every battle seen)
     float ys = 0;
     for (int i = 0; i < 3; i++) {
-        const float m = (s16)mem_read16(SCRATCH_CAMERA + 6 + 2 * i) / 4096.f;
+        const float m = matrix::turn(view_ours::WORLD_TO_PICTURE, 3 + i) / (float)view_ours::ONE;
         ys += m * m;
     }
     ys = std::sqrt(ys);
     if (!(ys > 0.2f && ys < 1.5f)) ys = 0.4608f;
     for (int i = 0; i < 3; i++) { c.r[0][i] = r[i]; c.r[1][i] = u[i] * ys; c.r[2][i] = f[i]; }
+    c.distance = (float)view_picture::distance(part);
+    c.middle_x = (float)(view_picture::wide(part) / 2);
+    c.middle_y = (float)(view_picture::high(part) / 2);
     c.ok = true;
     return c;
 }
@@ -366,11 +372,8 @@ bool project(const Cam& c, float x, float y, float z, float& sx, float& sy) {
     float v[3];
     for (int i = 0; i < 3; i++) v[i] = c.r[i][0] * d[0] + c.r[i][1] * d[1] + c.r[i][2] * d[2];
     if (v[2] < 64) return false;
-    const float h = (float)(gte_read_ctrl(26) & 0xFFFF);
-    float px = v[0] * h / v[2];
-    if (g_gpu_widescreen_hack) px = px * g_gpu_widescreen_q16 / 65536.f;
-    sx = px + (s32)gte_read_ctrl(24) / 65536.f;
-    sy = v[1] * h / v[2] + (s32)gte_read_ctrl(25) / 65536.f;
+    sx = (float)wide_picture::narrowed((double)v[0] * c.distance / v[2]) + c.middle_x;
+    sy = v[1] * c.distance / v[2] + c.middle_y;
     return true;
 }
 } // namespace
@@ -395,7 +398,7 @@ int nametag_overlays(int ww, int wh, const FpsOverlay** out) {
     const DisplayInfo d = gpu_display();
     if (d.w <= 0 || d.h <= 0) return 0;
     const int me = test ? 0 : std::max(0, netplay_local_slot());
-    const Cam cam = camera_of(mem_read32(links() + 12 * me + 4));
+    const Cam cam = camera_of(mem_read32(links() + 12 * me + 8));
     if (!cam.ok) return 0;
     double vw, vh;
     picture_size(ww, wh, 240, vw, vh);

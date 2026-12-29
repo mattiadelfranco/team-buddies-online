@@ -32,7 +32,8 @@ struct Scene {
     std::vector<u32> small_effects;            // -> each small_effect: waves of explosions, bolts, flying pieces, light at the map's edge
 };
 
-SceneCamera camera_of(u32 part_of_screen);     // -> view_picture; the matrices are those in the scratchpad (view_frame.h)
+// part_of_screen -> view_picture. The matrix is the one in the scratchpad (view_frame.h), made for its_camera
+SceneCamera camera_of(u32 part_of_screen, u32 its_camera);
 // To be asked once the view's camera has moved and its part of the screen is made ready (view_ours::go_on)
 Scene of_view(u32 part_of_screen, u32 view);
 

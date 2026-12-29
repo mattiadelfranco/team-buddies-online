@@ -55,8 +55,6 @@ template <class Start, class Do> void each_of_start(Start& start, Do part) {
     part(start.ram);
     part(start.scratchpad);
     part(start.cpu);
-    part(start.gte_data);
-    part(start.gte_control);
 }
 template <class Case, class Do> void each_of_case(Case& one, Do part) {
     part(one.number);
@@ -64,8 +62,6 @@ template <class Case, class Do> void each_of_case(Case& one, Do part) {
     part(one.left_cpu);
     part(one.changes);
     part(one.left_words);
-    part(one.left_gte_control);
-    part(one.left_lost);
 }
 
 }  // namespace

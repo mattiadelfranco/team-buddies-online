@@ -23,7 +23,7 @@ void find_matrices(u32 the_camera);               // how to turn and move the wo
 // The place of a part on the screen, and how wide and how high its camera sees. which: of the parts, when the players share the
 // screen; else it is the whole of it
 void share_out_screen(u32 part_of_screen, bool players_share_it, u32 which);
-void make_ready(CPU* c, u32 part_of_screen);      // to be drawn in: cut to the screen, its four sides found
+void make_ready(u32 part_of_screen);              // to be drawn in: cut to the screen, its four sides found
 // The sides of the view that a ball is wholly outside of, a bit for each Side; its middle is as WORLD_TO_CAMERA gives it
 u32 sides_outside(const shots::Vector& middle, s32 radius);
 
@@ -35,7 +35,20 @@ public:
 private:
     s32 turn_[9], move_[3];
 };
-shots::Vector within_16_bits(const shots::Vector& v);       // as the console's geometry unit hands it on
+shots::Vector within_16_bits(const shots::Vector& v);       // no farther than what is asked with it can tell
+
+// Where places are seen on the picture of a view, for the rules: whole dots of its part of the screen, the same on every PC. The
+// matrices are to be those of its camera (find_matrices). What is nearer than half the way to the picture is seen as from there, and
+// what is behind the camera too: a mistake of the game's, kept
+struct Dot { s32 x, y; };
+class Picture {
+public:
+    explicit Picture(u32 part_of_screen);
+    Dot shows(const shots::Vector& place) const;
+private:
+    Eye eye_;
+    s64 distance_, middle_x_, middle_y_;
+};
 
 // ---- the blocks of the map, 8 x 8 squares each (view_blocks.cpp)
 enum BlockHeight : u32 { AS_ITS_GROUND = 0, AS_THINGS_OVER_IT = 1 };   // how high a block is taken to be

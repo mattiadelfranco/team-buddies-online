@@ -2,6 +2,7 @@
 // logging, screenshots, the picture's aspect, frame pacing, input and the hotkeys.
 #include "platform_common.h"
 #include "game/online/snapshot.h"
+#include "game/battle/camera/wide_picture.h"
 #include "game/battle/match/loading_progress.h"
 #include "shared/files.h"
 #include <algorithm>
@@ -233,7 +234,7 @@ void update_widescreen_factor(int ww, int wh) {
     int q = 49152;
     if (g_settings.aspect == ASPECT_WIDE && !netplay_active() && wh > 0)
         q = std::clamp((int)(65536.0 * (4.0 / 3.0) / ((double)ww / wh)), 16384, 65536);
-    g_gpu_widescreen_q16 = q;
+    wide_picture::share = q;
 }
 
 // resolution_scale = screen: the multiple for the picture in the window, as of the last frame drawn
@@ -845,7 +846,7 @@ void hotkey(int f, bool shift) {
         plog("internal resolution x%d\n", g_settings.scale);
         break;
     case 4: if (netplay_active()) break; // changes the 3D maths: both players must match
-        g_settings.widescreen = !g_settings.widescreen; g_gpu_widescreen_hack = g_settings.widescreen; break;
+        g_settings.widescreen = !g_settings.widescreen; wide_picture::is_on = g_settings.widescreen; break;
     case 5: g_settings.bilinear = !g_settings.bilinear; break;
     case 6: {
         static const char* names[ASPECT_COUNT] = {"4:3", "16:9", "stretch", "wide", "pixels"};

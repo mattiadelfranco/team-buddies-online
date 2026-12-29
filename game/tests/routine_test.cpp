@@ -31,11 +31,6 @@ std::vector<Family>& families() {
 }
 
 constexpr u32 SCRATCHPAD = 0x1F800000u;
-constexpr u32 CONTROL_REGISTERS = 32, FIRST_OF_CAMERA_ON_SCREEN = 24, LAST_OF_CAMERA_ON_SCREEN = 26, LAST_OF_CAMERA_IN_WORLD = 7;
-// Where a camera's place is kept: in the two matrices of the scratchpad and in the geometry unit
-constexpr u32 CAMERA_PLACES[] = {0x1F800398, 0x1F80039C, 0x1F8003A0, 0x1F8003B8, 0x1F8003BC, 0x1F8003C0,
-                                 FINE_GTE + 128 + 4 * 5, FINE_GTE + 128 + 4 * 6, FINE_GTE + 128 + 4 * 7};
-static_assert(sizeof CAMERA_PLACES / sizeof *CAMERA_PLACES == CAMERA_NUMBERS, "");
 constexpr u32 PAGE = 4096, PAGES = RAM_BYTES / PAGE, SCRATCH_BYTES = sizeof g_scratch;
 constexpr u32 DEAD_STACK = 0x10000;       // as bench.cpp: so much under the stack pointer is no one's
 constexpr u32 ARGUMENT_HOME = 16;         // the caller's four words above it are the called routine's to use
@@ -54,11 +49,7 @@ struct Outcome {
     std::vector<Page> pages;              // of RAM, those it changed
     u8 scratch[SCRATCH_BYTES];
     CPU cpu;
-    u32 gte_control[CONTROL_REGISTERS];
-    float lost[CAMERA_NUMBERS];           // of each number of CAMERA_PLACES, what is noted; NOT_NOTED without a note
 };
-
-constexpr float NOT_NOTED = -1000;
 
 struct Totals { u32 cases = 0, wrote = 0, different = 0; std::set<u32> answers; };
 
@@ -73,10 +64,6 @@ public:
         memcpy(start_.get(), g_ram, RAM_BYTES);
         memcpy(start_scratch_, g_scratch, SCRATCH_BYTES);
         start_cpu_ = g_cpu;
-        for (u32 i = 0; i < 32; i++) {
-            gte_data_[i] = gte_read_data(i);
-            gte_control_[i] = gte_read_ctrl(i);
-        }
         if (!AGAINST) save_start();
     }
 
@@ -135,9 +122,6 @@ private:
         memcpy(g_ram, kept.ram.data(), RAM_BYTES);
         memcpy(g_scratch, kept.scratchpad, SCRATCH_BYTES);
         g_cpu = kept.cpu;
-        std::copy(std::begin(kept.gte_data), std::end(kept.gte_data), gte_data_);
-        std::copy(std::begin(kept.gte_control), std::end(kept.gte_control), gte_control_);
-        restore_gte();
     }
 
     void save_start() const {
@@ -145,8 +129,6 @@ private:
         start.ram.assign(start_.get(), start_.get() + RAM_BYTES);
         memcpy(start.scratchpad, start_scratch_, SCRATCH_BYTES);
         start.cpu = start_cpu_;
-        std::copy(std::begin(gte_data_), std::end(gte_data_), start.gte_data);
-        std::copy(std::begin(gte_control_), std::end(gte_control_), start.gte_control);
         saved_.save(start);
     }
 
@@ -166,8 +148,6 @@ private:
         saved.changes = prepared.changes();
         for (const Page& page : left.pages) note_words(saved.left_words, page.number * PAGE, start_.get() + page.number * PAGE, page.bytes, PAGE);
         note_words(saved.left_words, SCRATCHPAD, start_scratch_, left.scratch, SCRATCH_BYTES);
-        std::copy(std::begin(left.gte_control), std::end(left.gte_control), saved.left_gte_control);
-        std::copy(std::begin(left.lost), std::end(left.lost), saved.left_lost);
         return saved;
     }
 
@@ -175,8 +155,6 @@ private:
     Outcome as_outcome(const SavedCase& saved) const {
         Outcome left;
         left.cpu = saved.left_cpu;
-        std::copy(std::begin(saved.left_gte_control), std::end(saved.left_gte_control), left.gte_control);
-        std::copy(std::begin(saved.left_lost), std::end(saved.left_lost), left.lost);
         memcpy(left.scratch, start_scratch_, SCRATCH_BYTES);
         for (const SavedCase::Word& word : saved.left_words) {
             if (is_in_scratchpad(word.address)) {
@@ -218,26 +196,13 @@ private:
         memcpy(now, &change.value, change.bytes);
     }
 
-    static u32 number_at(u32 place) {
-        return place > FINE_GTE ? gte_read_ctrl((place - FINE_GTE) / 4 - CONTROL_REGISTERS) : mem_read32(place);
-    }
-    static void forget_notes_of_camera() {
-        const u32 NOWHERE = 0xFFFFFFFFu;
-        for (const u32 place : CAMERA_PLACES) fine_copy(place, NOWHERE, 0);
-    }
-
     // Calls the routine, notes what it left and puts everything back as it was
     Outcome call(OurRoutine routine, const CPU& called_with) {
         g_cpu = called_with;
-        forget_notes_of_camera();
         routine.run(&g_cpu);
 
         Outcome left;
         left.cpu = g_cpu;
-        for (u32 i = 0; i < CAMERA_NUMBERS; i++) {
-            const PgxpFine* const noted = fine_at(CAMERA_PLACES[i], number_at(CAMERA_PLACES[i]));
-            left.lost[i] = noted ? noted->dx : NOT_NOTED;
-        }
         memcpy(left.scratch, g_scratch, SCRATCH_BYTES);
         memcpy(g_scratch, start_scratch_, SCRATCH_BYTES);
         for (u32 number = 0; number < PAGES; number++) {
@@ -248,17 +213,7 @@ private:
             memcpy(left.pages.back().bytes, now, PAGE);
             memcpy(now, before, PAGE);
         }
-        for (u32 i = 0; i < CONTROL_REGISTERS; i++) left.gte_control[i] = gte_read_ctrl(i);
-        restore_gte();
         return left;
-    }
-
-    void restore_gte() {
-        constexpr u32 SCREEN_PLACE_QUEUE = 15, PACKED_COLOUR = 28;   // writing these two changes other registers
-        for (u32 i = 0; i < 32; i++) {
-            if (i != SCREEN_PLACE_QUEUE && i != PACKED_COLOUR) gte_write_data(i, gte_data_[i]);
-            gte_write_ctrl(i, gte_control_[i]);
-        }
     }
 
     const u8* page_after(const Outcome& left, u32 number) const {
@@ -307,13 +262,6 @@ private:
             const bool is_given_back = i <= S7 || i == SP || i == FP;   // what a routine gives back to its caller as it found it
             if (is_given_back && kept.cpu.r[i] != ours.cpu.r[i]) note("register", i, kept.cpu.r[i], ours.cpu.r[i]);
         }
-        for (u32 i = 0; i <= LAST_OF_CAMERA_ON_SCREEN && test.camera == LEAVES_CAMERA; i++) {
-            const bool is_of_camera = i <= LAST_OF_CAMERA_IN_WORLD || i >= FIRST_OF_CAMERA_ON_SCREEN;
-            if (is_of_camera && kept.gte_control[i] != ours.gte_control[i]) note("camera register", i, kept.gte_control[i], ours.gte_control[i]);
-        }
-        for (u32 i = 0; i < CAMERA_NUMBERS && test.camera == LEAVES_CAMERA; i++) {
-            if (kept.lost[i] != ours.lost[i]) note("millionths lost at", CAMERA_PLACES[i], (u32)(s32)(kept.lost[i] * 1e6f), (u32)(s32)(ours.lost[i] * 1e6f));
-        }
         const bool scratchpad_was_stack = word_after(kept, STACK_KEPT_AT) != 0;
         for (u32 at = 0; at < SCRATCH_BYTES && !scratchpad_was_stack; at += 4) {
             u32 before, now;
@@ -359,7 +307,6 @@ private:
     std::unique_ptr<u8[]> start_;        // RAM as every call finds it
     u8 start_scratch_[SCRATCH_BYTES];
     CPU start_cpu_;
-    u32 gte_data_[GTE_NUMBERS], gte_control_[GTE_NUMBERS];
     std::vector<RoutineCase::Change> undo_;
 };
 

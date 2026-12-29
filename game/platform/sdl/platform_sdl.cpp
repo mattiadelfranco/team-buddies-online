@@ -2,6 +2,7 @@
 // (controllers: gamepad.cpp), audio, presentation through the SDL GPU API (sdl_present.cpp), crash and hang
 // reports. What it shares with the Win32 layer is in platform_common.cpp.
 #include "game/platform/platform_common.h"
+#include "game/battle/camera/wide_picture.h"
 #include "game/recompiled/rec.h"
 #include "shared/files.h"
 #include "game/platform/sdl_platform.h"
@@ -456,6 +457,6 @@ bool platform_init() {
         set_fullscreen(true);
     }
     if (!hidden && !audio_init()) plog("audio: unavailable (%s), running without sound\n", SDL_GetError());
-    g_gpu_widescreen_hack = g_settings.widescreen;
+    wide_picture::is_on = g_settings.widescreen;
     return true;
 }
