@@ -27,11 +27,11 @@ void move_camera(CPU* c, u32 the_camera, u32 followed, Picture picture);
 void go_on(CPU* c, u32 part_of_screen, u32 its_camera, u32 view, Picture picture);
 
 // ---- the views, the cameras and the parts of the screen as a battle begins (view_start.cpp)
-void clear_views(CPU* c);                          // the game's code comes into memory: nothing is in them
-void begin_first_view(CPU* c);                     // no view has a player yet,
+void clear_views();                                // the game's code comes into memory: nothing is in them
+void begin_first_view();                           // no view has a player yet,
 void clear_parts_of_screen();                      // no part of the screen has a view,
 void set_cameras_back();                           // and every camera is free, over the middle of the map
-void give_views(CPU* c);                           // to the teams that have a part of the screen
+void give_views();                                 // to the teams that have a part of the screen
 
 // ---- a camera as its player wants it (view_start.cpp)
 void set_mode_of_player(u32 view);                 // to the mode chosen in the options, which can be another in a vehicle

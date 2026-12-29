@@ -272,9 +272,6 @@ void add_endings(u32 head, u32 by_points) {
 }
 
 // ---------------------------------------------------------------- what is done as the battle begins
-const u32 ROUTINE_WATCH_SENSOR = ra(0x80093C4Cu);    // (a panel, a sensor, view::picture)
-constexpr u32 COUNTER_PANEL = 2;                     // which of the first view's panels shows how much a sensor counts
-
 void do_start_actions(u32 head) {
     for (s32 i = 0; i < script_head::start_action_count(head); i++) {
         const u32 number = mem_read16(script_head::start_actions(head) + (u32)i * WORD);
@@ -282,12 +279,12 @@ void do_start_actions(u32 head) {
     }
 }
 
-void show_counter(CPU* c, u32 head) {
+// Only the first view has a counter of the mission
+void show_counter(u32 head) {
     const s16 number = script_head::shown_sensor(head);
     if (number < 0) return;
-    const u32 first_view = view_at(0), panel = first_view + view::PANELS + COUNTER_PANEL * view::PANEL_BYTES;
-    call_game(c, ROUTINE_WATCH_SENSOR, panel, mem_read32(SENSORS) + (u32)number * sensor::SIZE, view::picture(first_view));
-    view_panel::wanted.set(panel, script_head::shown_goal(head));
+    view::shown_sensor.set(view_at(0), mem_read32(SENSORS) + (u32)number * sensor::SIZE);
+    view::shown_goal.set(view_at(0), script_head::shown_goal(head));
 }
 
 // ---------------------------------------------------------------- the file
@@ -318,7 +315,7 @@ void load_script(CPU* c) {
     script_loaded(head);
     do_start_actions(head);
     clocks_in_steps();
-    show_counter(c, head);
+    show_counter(head);
     mem_write32(POWERUPS_STOPPED, script_head::powerups_come(head) == 0);
     if (map == MAP_OF_GIVEN_ZONES) give_first_zones(c);
 }

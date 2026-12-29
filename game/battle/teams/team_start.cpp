@@ -6,33 +6,24 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
 #include "teams.h"
+#include "game/battle/buddies/species.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/map/level.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/vehicles/vehicles.h"
 #include "game/battle/map/team_palettes.h"
 #include "game/battle/buddies/units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_LEVEL_PART = ra(0x800ABD04u);      // (part) -> what the level says there
-const u32 LEVEL_UNITS = 24;                          // the number of the part with the units it places (placed_units)
 const u32 FILE_FIRST_UNITS = 957;                    // namespace first_units
 const u32 ROUTINE_SET_TEAM = ra(0x8005469Cu);        // (a unit, a team): it is that team's, and stands on its pad
-const u32 ROUTINE_NEW_BUDDY = ra(0x80070E48u);       // (a type) -> a new unit of the teams
-const u32 ROUTINE_NEW_PLACED_UNIT = ra(0x80071440u); // (a type) -> a new unit of the level's own
-const u32 ROUTINE_ROUTE_OF_NUMBER = ra(0x80082054u); // (which) -> a round (route), 0 none
-const u32 ROUTINE_NEAREST_ROUTE = ra(0x80082088u);   // (-> a place) -> the round that begins nearest to it
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
 const u32 ROUTINE_EQUIP = ra(0x8005B490u);           // (a unit): what its type comes with
-const u32 ROUTINE_GIVE_WEAPON = ra(0x80077C00u);     // (a unit, the weapon's number, not 0: a used one, 1: the one it has just goes)
-const u32 ROUTINE_NEW_VEHICLE = ra(0x800F23F4u);     // (its number, -> a place) -> a vehicle that stands there
 const u32 ROUTINE_GET_IN = ra(0x80057CC0u);          // (a unit, a vehicle, a seat)
 const u32 ROUTINE_GET_OUT = ra(0x80057D94u);         // (a unit)
-const u32 ROUTINE_PLACE_FOR_CRATE = ra(0x800E4744u); // () -> a free place in the list of crates, 0 none
-const u32 ROUTINE_NEW_CRATE = ra(0x800E6708u);       // (its place, 1) -> the crate
-const u32 ROUTINE_TAKE_CRATE = ra(0x800E6904u);      // (the crate, a unit)
-const u32 ROUTINE_WATCH = ra(0x80074B30u);           // (a unit, a thing): it learns when that is gone
-const u32 ROUTINE_DROP_RECIPE = ra(0x800E500Cu);     // (a pad, which recipe, 0): the crates for it come down there
-const u32 ROUTINE_SET_CAMERA_MODE = ra(0x800A1F9Cu); // (a camera, camera::mode)
-const u32 ROUTINE_FIND_TOY = ra(0x80074584u);        // (toy::kind, which of that kind) -> the toy (toy), 0 none
 const u32 LIST_OF_CRATES = ra(0x8011603Cu);          // namespace game_list
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 STATE_TABLES = ra(0x80119968u);            // for each type of mind, -> its states
@@ -56,7 +47,7 @@ void set_number(u32 a_team, u32 number) { mem_write32(team::number.at(a_team), n
 
 void give_weapon(CPU* c, u32 one, u32 number) {
     if (unit::in_hand(one)) call_own(c, unit::in_hand(one), own_routine::END, FREE_ITS_PLACE);
-    call_game(c, ROUTINE_GIVE_WEAPON, one, number & 0xFF, 0, 1);
+    bodies::take_weapon(c, one, number & 0xFF, false, true);
 }
 
 // ---------------------------------------------------------------- the units a level places
@@ -94,7 +85,7 @@ void put_at_its_place(CPU* c, u32 one, u32 row) {
     const u32 place = one + thing::POSITION, came_from = one + unit::PLACED_AT;
     position::x.set(place, (s16)placed_unit::x(row));
     position::z.set(place, (s16)placed_unit::z(row));
-    position::y.set(place, (s16)call_game(c, ROUTINE_GROUND_HEIGHT, place));
+    position::y.set(place, (s16)view_ours::height_under(shots::vector_at(place)));
     position::first_half.set(came_from, position::first_half(place));
     position::second_half.set(came_from, position::second_half(place));
 }
@@ -111,8 +102,8 @@ void note_place(u32 numbers, u32 one) {
 
 void place_unit(CPU* c, u32 row) {
     const u32 type = placed_unit::type(row), group = team_at(FIRST_GROUP + placed_unit::group(row));
-    const u32 one = call_game(c, ROUTINE_NEW_PLACED_UNIT, type);
-    go_round(one, call_game(c, ROUTINE_ROUTE_OF_NUMBER, placed_unit::route(row)));
+    const u32 one = species::new_placed_unit(c, type);
+    go_round(one, level::round_numbered(placed_unit::route(row) & 0xFF));
     teams::set_pad(c, group, 0);
     join_team(c, group, one);
     put_at_its_place(c, one, row);
@@ -161,7 +152,7 @@ void begin_lone_team(CPU* c) {
     set_number(lone, number);
     teams::set_pad(c, lone, pad_at(1));
     team::colour.set(lone, setup::colours(MATCH_SETUP, 1));
-    const u32 one = call_game(c, ROUTINE_NEW_PLACED_UNIT, ITS_TYPE);
+    const u32 one = species::new_placed_unit(c, ITS_TYPE);
     call_game(c, ROUTINE_SET_TEAM, one, lone);
     const u32 place = one + thing::POSITION, middle = team::pad(lone) + pad::POSITION;
     position::first_half.set(place, position::first_half(middle));
@@ -169,7 +160,7 @@ void begin_lone_team(CPU* c) {
     call_own(c, one, own_routine::NEW_PICTURE);
     call_game(c, ROUTINE_EQUIP, one);
     begin_mind(one, ITS_TYPE);
-    go_round(one, call_game(c, ROUTINE_NEAREST_ROUTE, place));
+    go_round(one, level::nearest_round(shots::vector_at(place)));
     teams::add_member(lone, one);
 }
 
@@ -231,9 +222,8 @@ void show_in_view(CPU* c, u32 one, u32 its_view) {
 void look_at_who_greets(CPU* c, u32 one) {
     const u32 type = unit::type(one);
     if (!(unit_type::flags_68(type) & unit_type::GREETS) || !setup::has(MATCH_SETUP, battle_trait::IS_MISSION)) return;
-    call_game(c, ROUTINE_SET_CAMERA_MODE, view::camera(unit::view(one)), camera::LOOKS_AT_FACE);
+    view_ours::set_mode(view::camera(unit::view(one)), camera::LOOKS_AT_FACE);
     follow_in_view(c, unit::view(one), one);
-    call_game(c, ROUTINE_FIND_TOY, toy::BUDDY, unit_type::number(type));   // what it finds is not used
 }
 
 void give_vehicle(CPU* c, u32 one, u32 number) {
@@ -241,17 +231,17 @@ void give_vehicle(CPU* c, u32 one, u32 number) {
         call_game(c, ROUTINE_GET_OUT, one);
         call_own(c, old, own_routine::END, FREE_ITS_PLACE);
     }
-    const u32 its_vehicle = call_game(c, ROUTINE_NEW_VEHICLE, number, one + thing::POSITION);
+    const u32 its_vehicle = vehicles_ours::create(c, number, one + thing::POSITION);
     call_game(c, ROUTINE_GET_IN, one, its_vehicle);
 }
 
 void give_crate(CPU* c, u32 one) {
     if (game_list::used(LIST_OF_CRATES) >= crates_dropped_most()) return;
-    const u32 its_crate = call_game(c, ROUTINE_NEW_CRATE, call_game(c, ROUTINE_PLACE_FOR_CRATE), 1);
+    const u32 its_crate = crates::begin(c, crates::take_place(c), true);
     if (!its_crate) return;
     unit::carries.set(one, its_crate);
-    call_game(c, ROUTINE_TAKE_CRATE, its_crate, one);
-    call_game(c, ROUTINE_WATCH, one, its_crate);
+    crates::picked_up(c, its_crate, one);
+    lists::start_to_watch(one, its_crate);
 }
 
 // A slot of the file says how many units a team begins with; only a player alone gets more than one. Two types of battle
@@ -313,7 +303,7 @@ void show_colour_of(u32 one, u32 a_team) {
 namespace teams {
 
 void place_level_units(CPU* c) {
-    const u32 placed = call_game(c, ROUTINE_LEVEL_PART, LEVEL_UNITS), map = map_number();
+    const u32 placed = part_of_level(level_part::PLACED_UNITS), map = map_number();
     const u32 first_after = FIRST_GROUP + placed_units::groups(placed);
     mem_write32(GROUP_COUNT, first_after);
     if (map == MAP_OF_THREE_TEAMS) {
@@ -324,7 +314,7 @@ void place_level_units(CPU* c) {
         add_enemy(team_at(first_after), team_at(0));
     } else if (map == MAP_OF_VEHICLE) {
         constexpr u32 ITS_NUMBER = 81;
-        call_game(c, ROUTINE_NEW_VEHICLE, ITS_NUMBER, pad_at(1) + pad::POSITION);
+        vehicles_ours::create(c, ITS_NUMBER, pad_at(1) + pad::POSITION);
     }
     begin_groups(placed);
     const u32 units = placed_units::units(placed);
@@ -371,7 +361,7 @@ void begin_battle(CPU* c, u32 row_number) {
 
 void give_unit(CPU* c, u32 one, u32 number) {
     const u32 a_team = team_at(number), numbers = unit::type(one);
-    unit::route.set(one, call_game(c, ROUTINE_ROUTE_OF_NUMBER, unit_type::route(numbers)));
+    unit::route.set(one, level::round_numbered(unit_type::route(numbers) & 0xFF));
     set_pad(c, a_team, 0);
     join_team(c, a_team, one);
     call_own(c, one, own_routine::NEW_PICTURE);
@@ -381,7 +371,7 @@ void give_unit(CPU* c, u32 one, u32 number) {
 
 void add_first_unit(CPU* c, u32 row, u32 number, u32 which) {
     const u32 a_team = team_at(number);
-    const u32 one = call_game(c, ROUTINE_NEW_BUDDY, type_of_first(row));
+    const u32 one = species::new_buddy(c, type_of_first(row));
     join_team(c, a_team, one);
     show_colour_of(one, a_team);
     step_aside(one, which, first_unit::vehicle(row) != first_unit::NONE);
@@ -407,7 +397,7 @@ void fill(CPU* c, u32 a_team, u32 wanted, bool to_steer, bool to_show) {
     while (kinds.usual + kinds.other < wanted) {
         const bool usual = kinds.usual < 2;
         if (usual || !kinds.other) {
-            one = call_game(c, ROUTINE_NEW_BUDDY, (u16)toy::number(toy_of_pile(usual ? BUDDY : OTHER_BUDDY)));
+            one = species::new_buddy(c, (u16)toy::number(toy_of_pile(usual ? BUDDY : OTHER_BUDDY)));
             (usual ? kinds.usual : kinds.other)++;
         }
         join_team(c, a_team, one);
@@ -459,7 +449,7 @@ u32 carry_out_order(CPU* c, u32 order) {
         team::captain.set(a_team, team::units(a_team, 0));
     }
     if (const u32 recipe = team_order::recipe(order)) {
-        call_game(c, ROUTINE_DROP_RECIPE, team::pad(a_team), recipe);
+        crates::drop_pile(c, team::pad(a_team), recipe, false);
     }
     return names;
 }

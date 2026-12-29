@@ -431,19 +431,13 @@ inline constexpr Field<u16> pad{14};              // which of the 8 pads its pla
 inline constexpr Field<u32> wants_next{16};       // 1: it is to follow the next unit of the team: its player asks, or its own is dying
 inline constexpr Field<u32> wait_steps{20};        // for how many steps it does not go on to another unit again
 inline constexpr Field<u32> buttons{24};           // -> which button of the pad stands for which of the game's own, a u16 each
-inline constexpr Field<u16> panel_y{26};          // of one of its panels: how high it is on the screen
-inline constexpr u32 PANELS = 28, PANEL_BYTES = 64, PANEL_COUNT = 4;   // life and the like, one after the other,
-inline constexpr u32 TEAM_PANEL = 284;            // and one of another kind
+inline constexpr Field<u32> shown_unit{92};       // -> whose life and ammunition it shows, 0 no one's: the last unit it followed
+inline constexpr Field<s16> shown_goal{170};      // out of how many the sensor counts, below 0 it does not say
+inline constexpr Field<u32> shown_sensor{172};    // -> the sensor whose count it shows, a mission's, 0 none
 inline constexpr Field<u32> word_picture{304};    // -> the game's own picture of the big word, 0 none; the second is never there
 inline constexpr Field<u32> second_word_picture{308};
 inline constexpr Field<u8> word{312};             // the big word over it: READY 2, GO 3, won 4, lost 5, time is up 6, a draw 7
 inline constexpr Field<s8> word_steps{313};       // for how many pictures it has been there
-}
-namespace view_panel {                             // one of its panels
-inline constexpr Field<u32> unit{0};              // -> whose life or ammunition it shows, 0 no one's
-inline constexpr Field<s16> wanted{14};           // of a counter: out of how many, below 0 it does not say
-inline constexpr Field<u32> sensor{16};           // -> the sensor whose count it shows, 0 none
-inline constexpr Field<u16> picture{50};          // of what is counted, by its number among the game's pictures of counters
 }
 // What a unit is told to do, by its player's pad or by its mind: a part of the unit (unit::buttons_held and the like), which
 // the game's routines take by itself
