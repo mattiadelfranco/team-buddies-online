@@ -87,13 +87,14 @@ void follow(Voice& voice, u32 sound) {
     voice.ears = loudness_of(sound);
 }
 
-// The console began one sound after the other, and it is heard: several of one kind that begin in the same step, as when a
-// team is hit, would be one of many times the loudness if they began together
+// The console did not begin all sounds of a step at once: some came a moment after the others, and it is heard. Several of one
+// kind that begin in the same step, as when a team is hit, would be as many times as loud if they began together, and thin if
+// each came after the one before. So every second one waits
 class Beginnings {
 public:
-    u32 next_wait() { return BETWEEN * count_++; }
+    u32 next_wait() { return count_++ % 2 ? A_MOMENT : 0; }
 private:
-    static constexpr u32 BETWEEN = 32;               // values, less than a thousandth of a second
+    static constexpr u32 A_MOMENT = 32;              // values, less than a thousandth of a second
     u32 count_ = 0;
 };
 
