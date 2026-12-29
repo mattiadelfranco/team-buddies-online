@@ -11,7 +11,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import hd_shapes
 
-SCENERY = ["buildings", "furniture", "rocks", "statues", "trees"]
+SCENERY = ["buildings", "furniture", "lobby", "machines", "rocks", "statues", "towers", "trees"]
+SCIENTIST = 0x78238A37                             # the frozen one, who stands among the characters
 BASES = os.path.join(HERE, "..", "hd", "hd_arms.dat")
 TABLE = os.path.join(HERE, "..", "game", "battle", "map", "splinter_colours.inc")
 OF_A_WORLD = 16                                    # among the flags of a drawing: it is a base
@@ -59,6 +60,8 @@ def drawings():
     for group in SCENERY:
         with open(hd_shapes.file_of(group), "rb") as f:
             yield from hd_shapes.records(f.read())
+    with open(hd_shapes.file_of("characters"), "rb") as f:
+        yield from (one for one in hd_shapes.records(f.read()) if one[0] == SCIENTIST)
     with open(BASES, "rb") as f:
         for shape, record in hd_shapes.records(f.read()):
             if struct.unpack_from("<H", record, 10)[0] & OF_A_WORLD:

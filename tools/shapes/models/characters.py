@@ -1,11 +1,13 @@
-"""The characters of a battle that have no Buddy's body: the baddies, Hooley, the general and his two machines"""
+"""The characters of a battle that have no Buddy's body: the baddies, Hooley, the general and his two machines, the frozen scientist"""
 import math
 
-from shapes.animal_parts import Barrel, Body, Box, FOOT, Upright, across, oval, part, smooth, tube
-from shapes.palette import (BOOT, BUCKLE, COAT, DARK, GENERAL, GLOVE, HELMET, HOOD, HOOLEY, HOOLEY_FOOT, MECH, MECH_GLASS, MECH_LOW, PALE, SHEET_WHITE, STEEL, WHITE)
-from shapes.solid import MIDDLE, block, both, slab, turned_on
+from shapes.animal_parts import Barrel, Body, Box, FOOT, Upright, across, oval, part, quads, smooth, tube
+from shapes.palette import (BADGE, BOOT, BUCKLE, BUTTON, COAT, DARK, GENERAL, GLOVE, HAIR, HELMET, HOOD, HOOLEY, HOOLEY_FOOT, LAB_BOOT, LAB_COAT, LAB_SEAM,
+                            MECH, MECH_GLASS, MECH_LOW, MITTEN, PALE, SHEET_WHITE, SHIRT, STEEL, TIE, WHITE)
+from shapes.solid import MIDDLE, block, both, rect, slab, turned_on
 
 AHEAD = ((0, 0, 1), (0, 1, 0), (1, 0, 0))      # a mesh whose first axis is ahead
+LEANING = ((0, 1, 0.025), (-1, 0, 0), (0, 0.025, -1))
 UP = ((0, 1, 0), (0, 0, 1), (-1, 0, 0))        # ... is up, as a Buddy's body has it
 
 
@@ -32,6 +34,18 @@ def buddy_fingers(name, right, left):
 def boot(mesh, outline, half, round_):
     """outline: what is seen of it from its side, as (how far ahead, how high)"""
     return part(mesh, MIDDLE, [slab(BOOT, "x", outline, -half, half, round_)], turn=FOOT)
+
+
+def mitten(mesh, side):
+    """What a Buddy that throws snow has over its hand: larger than this, its thumb apart"""
+    palm = tube(MITTEN, [(4, 2, 2, 30, 25), (18, 8, 34, 50, 37), (22, 2, 88, 50, 40), (16, -20, 128, 38, 28)])
+    thumb = tube(MITTEN, [(-10, -16, 34, 20, 18), (-20, -46, 54, 19, 17), (-20, -62, 72, 14, 12)])
+    pieces = [palm, thumb]
+    return part(mesh, MIDDLE, pieces if side > 0 else [p.mirrored() for p in pieces], turn=AHEAD)
+
+
+def mittens():
+    return {"right": mitten(0x78520BC8, 1), "left": mitten(0xA6F4B40F, -1)}
 
 
 # ---------------------------------------------------------------- ghost
@@ -133,6 +147,58 @@ def general():
             "left hand": hand(0xC25BBBCA, -1), "left fingers": fingers(0x17076467, -1)}
 
 
+# ---------------------------------------------------------------- the frozen scientist
+class Pictured(Upright):
+    """A Buddy's body that wears the drawing of the scientist (SCIENT in game/hd): its paper is that picture, 64 wide and high, which
+    goes once around him with his face in the middle. Half of it, from his forehead down, is what is on the body"""
+    WRAPS = 20
+    AROUND = [(0, 0), (60, 12), (112, 22.5), (180, 32)]      # so far around from the front (degrees) is so far from its middle
+    FOREHEAD, BELT, A_DOT = 438, 187, 251 / 24                # how high its lines 32 and 56 are, and how high one of its dots is
+
+    def height(self, v):
+        return self.FOREHEAD - (v - 32) * self.A_DOT
+
+    def on_paper(self, p, way):
+        turn = math.degrees(math.atan2(p[0], p[2]))
+        for (a, u), (b, w) in zip(self.AROUND, self.AROUND[1:]):
+            if abs(turn) <= b:
+                across_ = u + (w - u) * (abs(turn) - a) / (b - a)
+                break
+        return math.copysign(across_, turn), p[1]
+
+    def drawn(self, look, *outlines, layer):
+        """Outlines as they are in the picture, from its left and its top"""
+        return self.painted(look, *([(32 - u, self.height(v)) for u, v in outline] for outline in outlines), layer=layer)
+
+    def strap(self, look, top, high, layer):
+        return self.band(look, self.height(top + high), self.height(top), layer, "y")
+
+
+def frozen_scientist():
+    """Stiff with cold, his hands up. He wears his picture as it is: each line here is one of the drawing's"""
+    him = Pictured(SHIRT, 132, 108, 536, rows=24, sides=48)
+    dots = lambda x, y, w, h: rect(x, x + w, y, y + h)
+    collar = [(20.6, 43.8), (20, 46.4), (23, 48), (30, 52.6), (32.4, 52.4), (42.4, 47.4), (43.6, 45.4), (41.4, 43), (32, 41)]
+    face = [(18.6, 32), (44.6, 32), (40.6, 34), (40, 37.6), (41, 40.4), (43.6, 42.6), (37.4, 43), (25.4, 43), (19.6, 42.6), (22, 40.4), (23, 37.6), (22.4, 34)]
+    two = [(23.2, 49.6), (25.6, 49.6), (25.6, 51.4), (23.4, 51.4), (23.4, 53.4), (25.8, 53.4)]
+    brow = [[(32 + k * 7.6, 33), (32 + k * 1.2, 33), (32 + k * 1.2, 35), (32 + k * 6.4, 34.6)] for k in (-1, 1)]
+    pieces = [him.body(), him.strap(HAIR, 33, 9, 1), him.strap(DARK, 42, 1.2, 1), him.strap(LAB_SEAM, 45, 1.4, 1), him.strap(LAB_COAT, 46.4, 16.2, 1),
+              him.strap(LAB_SEAM, 62.6, 1.4, 1), him.drawn(DARK, *quads([*collar, collar[0]], 1.2), layer=2), him.drawn(SHIRT, collar, layer=3),
+              him.drawn(SHIRT, face, layer=4), him.drawn(DARK, *brow, *(oval(32 + k * 2.9, 37.8, 1.7, 3) for k in (-1, 1)), layer=5),
+              him.drawn(SHIRT, *(oval(32 + k * 4.3, 36.9, 1.1, 0.9, 12) for k in (-1, 1)), layer=6),
+              him.drawn(TIE, [(25, 43), (38.2, 43), (31.8, 50.2)], layer=5), him.drawn(LAB_SEAM, dots(31.2, 52, 1.6, 10.6), layer=4),
+              him.drawn(DARK, dots(20.8, 47, 7.4, 9), layer=4), him.drawn(BADGE, dots(21.8, 48, 5.4, 7), layer=5),
+              him.drawn(TIE, *quads(two, 1.1), *(oval(u, v, 0.55, 0.55, 12) for u, v in two), layer=6),
+              him.drawn(BUTTON, *(oval(34, y, 2, 2, 12) for y in (54, 59)), layer=5)]
+    shoe = [(0, 66, -62, 44, 60), (0, 62, 0, 58, 62), (0, 48, 62, 66, 46), (0, 38, 104, 56, 36)]
+    foot = lambda x, turn: tube(LAB_BOOT, shoe).turned("y", turn).moved(x, 0, 34)
+    fist = lambda x, y, z, tilt: [p.turned("z", tilt).moved(x, y, z)
+                                  for p in (tube(SHIRT, [(0, -44, 0, 30, 36), (0, -6, 0, 42, 42), (0, 36, 0, 38, 38)]),
+                                            tube(SHIRT, [(-22, -20, 34, 17, 15), (-26, 14, 48, 15, 14)]))]
+    leaning = [p.moved(0, -him.BELT, 0).turned("x", 12).moved(-18, him.BELT, 32) for p in pieces]
+    return {"whole": part(0x78238A37, MIDDLE, [*leaning, foot(-142, 38), foot(118, -38), *fist(-204, 346, 60, 24), *fist(174, 346, 30, -26)], turn=LEANING)}
+
+
 # ---------------------------------------------------------------- his machines
 SEAM = 396                                     # how high the line between their two halves is
 CENTRE = (-7, 0, 18)
@@ -171,4 +237,5 @@ def laser_machine():
     return {"body": machine_body(0x86E900E5, base, cabin, window(DARK, 62, 44, 4), window(MECH_GLASS._replace(ink=False), 50, 33, 8), *gun)}
 
 
-MODELS = {"ghost": ghost, "baddie": baddie, "Hooley": hooley, "general": general, "cannon machine": cannon_machine, "laser machine": laser_machine}
+MODELS = {"ghost": ghost, "baddie": baddie, "Hooley": hooley, "general": general, "cannon machine": cannon_machine, "laser machine": laser_machine,
+          "mittens": mittens, "frozen scientist": frozen_scientist}
