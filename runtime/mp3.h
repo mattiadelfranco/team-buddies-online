@@ -18,6 +18,7 @@ public:
     int rate() const;   // its sample rate (Hz), 0 none
     // frames stereo frames (L, R) into l and r, from where it is; at its end it starts again
     void read(int16_t* l, int16_t* r, size_t frames);
+    size_t read_once(int16_t* l, int16_t* r, size_t frames); // no further than its end -> how many there were
     void rewind();
 
 private:
