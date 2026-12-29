@@ -11,8 +11,7 @@ class Drawing;
 // picture later: a model given to it has to last until then.
 void add_things(const Scene& scene, Drawing& drawing);
 
-// What of a thing is among them: what the game itself draws of that is left out. A thing whose shadow and lights still come with
-// the game's packets (hd_effect.cpp) has only its model there
+// What of a thing is among them: what the game itself draws of that is left out (hd_effect.cpp)
 enum class PortDraws { NOTHING, ITS_MODEL, ALL_OF_IT };
 PortDraws port_draws(const Thing& thing);
 
