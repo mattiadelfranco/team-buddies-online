@@ -22,8 +22,6 @@ const Records RULES{ra(0x801197C0u), ra(0x8011A380u), ra(0x8011A384u), rule::SIZ
 const Records ENDINGS{ra(0x801197D8u), ra(0x801197F4u), ra(0x801197F0u), ending::SIZE};
 constexpr u32 COUNT_BYTES = 8;                       // the rules and the endings have how many they are before them
 
-const u32 SENSOR_ROUTINES = ra(0x800C6558u);         // the table of the routines of a sensor (sensor::routines)
-const u32 RULE_ROUTINES = ra(0x800C6598u);           // and of a rule (rule::routines)
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the battle is decided
 const u32 LIMIT_CONDITION = ra(0x801197FCu);         // -> the condition that holds when time or points are up, 0 none
 
@@ -88,7 +86,7 @@ void make_sensors(u32 count) {
     const u32 records = battle_storage::take(count * sensor::SIZE);
     for (u32 i = 0; i < count; i++) {
         const u32 one = records + i * sensor::SIZE;
-        sensor::routines.set(one, SENSOR_ROUTINES);
+        sensor::routines.set(one, MAP_SENSOR.mark);
         sensor::on.set(one, sensor::ALWAYS_ON);
         sensor::types_listed.set(one, 0);
         sensor::zone_count.set(one, 0);
@@ -124,7 +122,7 @@ u32 first_sensor_of(u32 mode) {
 // ---------------------------------------------------------------- the rules
 void begin_rule(u32 one) {
     lists::make_bare(one);
-    rule::routines.set(one, RULE_ROUTINES);
+    rule::routines.set(one, RULE.mark);
 }
 
 void make_rules(u32 count) {
@@ -146,11 +144,28 @@ u32 take_rule() {
 
 void give_rule_back(u32 one) { give_back(RULES, rule::place(one)); }
 
-void end_rule(CPU* c, u32 one, bool place_too) {
-    rule::routines.set(one, RULE_ROUTINES);
+namespace {
+struct Rule final : Observer {
+    using Observer::Observer;
+    void end(CPU* c, u32 one, bool place_too) const override;
+    void forget(CPU* c, u32 one, u32 gone) const override;
+};
+
+void Rule::end(CPU*, u32 one, bool place_too) const {
+    rule::routines.set(one, mark);
     lists::end_bare(one);
     if (place_too) give_rule_back(one);
 }
+
+// An object or a vehicle of its that is no more
+void Rule::forget(CPU*, u32 one, u32 gone) const {
+    for (u32 i = 0; i < rule::object_count(one); i++)
+        if (rule::objects(one, i) == gone) rule::objects.set(one, i, 0);
+    for (u32 i = 0; i < rule::vehicle_count(one); i++)
+        if (rule::vehicles(one, i) == gone) rule::vehicles.set(one, i, 0);
+}
+} // namespace
+const Observer& RULE = Rule{ra(0x800C6598u)};
 
 u32 first_rule() { return first_of(RULES); }
 
@@ -238,7 +253,7 @@ u32 mode_rules_memory(CPU* c) { rules::make_rules((u16)c->r[4]); return DONE; } 
 void mode_rules_list(CPU* c) { rules::list_rules((u16)c->r[4]); }                             // GAME 800ED5A0
 u32 mode_rule_take(CPU*) { return rules::take_rule(); }                                       // GAME 800ED3D0
 void mode_rule_free(CPU* c) { rules::give_rule_back(c->r[4]); }                               // GAME 800ED420
-void mode_rule_end(CPU* c) { rules::end_rule(c, c->r[4], (c->r[5] & 1) != 0); }               // GAME 800EDD18
+void mode_rule_end(CPU* c) { rules::RULE.end(c, c->r[4], (c->r[5] & 1) != 0); }               // GAME 800EDD18
 u32 mode_rule_first(CPU*) { return rules::first_rule(); }                                     // GAME 800ED448
 u32 mode_rule_next(CPU* c) { return rules::rule_after(c->r[4]); }                             // GAME 800ED494
 u32 mode_ending_clear(CPU* c) { rules::clear_ending(c->r[4]); return c->r[4]; }               // GAME 800F0698

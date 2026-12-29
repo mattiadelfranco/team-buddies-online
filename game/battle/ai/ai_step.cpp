@@ -4,20 +4,12 @@
 //
 // They too come in two kinds: one takes a place along and puts it on the path, and takes it off when it is over.
 #include "ai.h"
+#include "game/battle/map/level.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/physics/physics.h"
 
 namespace ai {
 namespace {
-
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 AREA_AHEAD = ra(0x8005D96Cu);         // unit, distance: the area it would come into, 0 none
-constexpr u32 STEP_LENGTH = ra(0x80075F88u);        // unit: how far its last step took it, along x and z together
-constexpr u32 MEMBER_AT_POINT = ra(0x80079EB8u);    // team, place, unit: another member that has this place in mind, 0 none
-constexpr u32 PLACE_IN_BODY = ra(0x800808ACu);      // body, place, 0: a bit for each axis along which it is within
-constexpr u32 HAS_SHAPE = ra(0x80081124u);          // body, shape: it, or a part of it, has that shape
-constexpr u32 AREA_MIDDLE = ra(0x800830C4u);        // area, where to write it
-constexpr u32 GROUND_IS_STEEP = ra(0x800A9858u);    // x, z
-}
 
 constexpr u32 TOO_NEAR_TO_AIM = ra(0x8010E698u);    // 1: the last asked stands too near to its enemy. One for them all
 
@@ -67,21 +59,20 @@ struct StraightToPlace final : StraightOn {
 };
 
 bool in_air(u32 buddy) { return (unit::body_flags(buddy) & unit::IN_AIR) != 0; }
-s32 step_length(const Walk& walk) { return (s32)call_game(walk.c, routine::STEP_LENGTH, walk.buddy); }
+s32 step_length(const Walk& walk) { return (s32)bodies::length_of_step(walk.buddy); }
 
 // Seen from above, whether a place is inside a thing's body
-bool is_inside(CPU* c, u32 what, u32 place) {
+bool is_inside(u32 what, u32 place) {
     const u32 ALONG_X_AND_Z = 5;
-    return (call_game(c, routine::PLACE_IN_BODY, what + thing::BODY, place) & ALONG_X_AND_Z) == ALONG_X_AND_Z;
+    return (physics::what_holds(what + thing::BODY, place, false, 0) & ALONG_X_AND_Z) == ALONG_X_AND_Z;
 }
 
 // ------------------------------------------------------------------ walking
 // What it steps into next does something to it: it jumps over, unless the place it goes to is right there
 bool jumps_over_area(const Walk& walk, u32 area) {
     const s32 RIGHT_THERE = 128;
-    const StackRoom middle(walk.c, position::SIZE);
-    call_game(walk.c, routine::AREA_MIDDLE, area, middle.address());
-    const Flat off = way_between_on_a_small_map(flat_at(path_next(walk.of_mind)), flat_at(middle.address()));
+    const shots::Vector middle = level::middle_of_tunnel(area);
+    const Flat off = way_between_on_a_small_map(flat_at(path_next(walk.of_mind)), {middle.x, middle.z});
     return size_of(off.x) > RIGHT_THERE || size_of(off.z) > RIGHT_THERE;
 }
 
@@ -92,9 +83,9 @@ bool hops_up_slope(const Walk& walk) {
     const StackRoom next(walk.c, position::SIZE);
     position::x.set(next.address(), (u32)(unit::x(buddy) + (unit::speed_x(buddy) >> STEP_SHIFT)));
     position::z.set(next.address(), (u32)(unit::z(buddy) + (unit::speed_z(buddy) >> STEP_SHIFT)));
-    if (!on_the_map(walk.c, next.address())) return false;
+    if (!on_the_map(next.address())) return false;
     const Flat there = flat_at(next.address());
-    if (!call_game(walk.c, routine::GROUND_IS_STEEP, (u32)there.x, (u32)there.z)) return false;
+    if (!terrain::is_too_steep((u32)there.x, (u32)there.z)) return false;
     if (unit::stands_on(buddy) || unit::body_flags(buddy) & (unit::IN_AIR | unit::JUMPED)) return false;
     return unit_type::number(unit::type(buddy)) != GHOST;
 }
@@ -102,7 +93,7 @@ bool hops_up_slope(const Walk& walk) {
 // On two kinds of ground it hops all the time, if its type springs up well enough
 bool should_jump(const Walk& walk) {
     const u32 HOPPED_ON = 4, HOPPED_ON_TOO = 7, SPRINGS_WELL = 3975;
-    const u32 area = call_game(walk.c, routine::AREA_AHEAD, walk.buddy, HALF_A_SQUARE);
+    const u32 area = unit_tunnel_ahead(walk.buddy, HALF_A_SQUARE);
     if (area && unit::effect_flags(walk.buddy) & unit::MAY_GO_IN) return jumps_over_area(walk, area);
     const u32 ground = unit::ground(walk.buddy);
     if (ground == HOPPED_ON || ground == HOPPED_ON_TOO) return unit_type::warmth_kept(unit::type(walk.buddy)) >= SPRINGS_WELL;
@@ -150,7 +141,7 @@ void walk_to_where_it_hits(const Walk& walk) {
         return;
     }
     walk_to_next_place(walk);
-    if (can_hit(walk.c, walk.of_mind, WHOLE_REACH) == TOO_NEAR) turn_stick_with_unit(walk.buddy);
+    if (can_hit(walk.of_mind, WHOLE_REACH) == TOO_NEAR) turn_stick_with_unit(walk.buddy);
 }
 
 void come_down(const Walk& walk) {
@@ -171,9 +162,9 @@ bool is_blocked(const Walk& walk, u32 direction) {
     position::x.set(there, (u32)(position::x(here) + (position::x(direction) >> HALF_SQUARE_SHIFT)));
     position::y.set(there, (u32)(position::y(here) + (position::y(direction) >> HALF_SQUARE_SHIFT)));
     position::z.set(there, (u32)(position::z(here) + (position::z(direction) >> HALF_SQUARE_SHIFT)));
-    if (!on_the_map(walk.c, there)) return true;
-    const u32 what = first_in_line(walk.c, walk.of_goal, here, there, KINDS, HEIGHT, NOTHING_IGNORED);
-    if (what && !touches(walk.c, walk.buddy, what)) return true;
+    if (!on_the_map(there)) return true;
+    const u32 what = first_in_line(walk.of_goal, here, there, KINDS, HEIGHT, NOTHING_IGNORED);
+    if (what && !bodies::is_beside(walk.buddy, what)) return true;
     return mem_read32(LEDGE_CROSSED) != 0;
 }
 
@@ -250,12 +241,12 @@ bool is_out_of_blast(const Walk& walk) {
 bool touches_crate(const Walk& walk) {
     const u32 touched = unit::touched(walk.buddy), its_crate = mind::crate(walk.of_mind);
     if (!touched || !its_crate) return false;
-    return touched == its_crate || is_inside(walk.c, its_crate, place_of(touched));
+    return touched == its_crate || is_inside(its_crate, place_of(touched));
 }
 
 bool can_hit_from_here(const Walk& walk) {
     const u32 MOST_OF_ITS_REACH = 12, NO = 0, TOO_NEAR = ~0u;
-    const u32 answer = can_hit(walk.c, walk.of_mind, MOST_OF_ITS_REACH);
+    const u32 answer = can_hit(walk.of_mind, MOST_OF_ITS_REACH);
     if (answer == NO) return next_step_within(walk.of_mind, QUARTER_SQUARED);
     if (answer != TOO_NEAR) return true;
     mem_write32(TOO_NEAR_TO_AIM, 1);
@@ -285,7 +276,7 @@ bool StraightOn::is_done(const Job& job) const {
     const u32 TWO_AND_A_HALF_SQUARED = 1280 * 1280, A_LITTLE_OFF_SQUARED = 640 * 640, EXACTLY_SQUARED = 16 * 16;
     if (unit::effect_flags(walk.buddy) & unit::JUST_SENT) return true;
     const u32 sort = walk.sort(), touched = unit::touched(walk.buddy);
-    if (touched && counts_what_it_bumps_into(sort) && is_inside(walk.c, touched, path_next(walk.of_mind))) return true;
+    if (touched && counts_what_it_bumps_into(sort) && is_inside(touched, path_next(walk.of_mind))) return true;
     switch (sort) {
     case TO_WHERE_IT_HITS: return can_hit_from_here(walk);
     case INTO_ZONE: {
@@ -317,7 +308,7 @@ bool can_go_to_crate(const Walk& walk) {
 
 bool has_point_to_itself(const Walk& walk) {
     const u32 point = walk.of_mind + mind::POINT;
-    if (!call_game(walk.c, routine::MEMBER_AT_POINT, unit::team(walk.buddy), point, walk.buddy)) return true;
+    if (!teams::member_bound_for(unit::team(walk.buddy), point, walk.buddy)) return true;
     forget_point(walk.of_mind);
     return false;
 }
@@ -350,7 +341,7 @@ bool makes_no_way(const Walk& walk) {
 
 bool bumps_into_box(const Walk& walk) {
     const u32 touched = unit::touched(walk.buddy);
-    return touched && call_game(walk.c, routine::HAS_SHAPE, touched + thing::BODY, body::BOX);
+    return touched && physics::has_shape(touched + thing::BODY, body::BOX);
 }
 
 // GAME 800D6F00: while it gets nowhere the goal's time stands still. ai_walks: the port's own count of how long it has
@@ -392,7 +383,7 @@ const Goal& WALK_TO_PLACE = StraightToPlace{ra(0x800C4FFCu), Layout::BEHIND_A_PO
 // GAME 800D7750 with 800D7968
 u32 step_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place) {
     const u32 LEAST_TIME = 60;
-    return make_with_place(c, memory, WALK_TO_PLACE, order, of_mind, place, LEAST_TIME);
+    return make_with_place(memory, WALK_TO_PLACE, order, of_mind, place, LEAST_TIME);
 }
 
 } // namespace ai

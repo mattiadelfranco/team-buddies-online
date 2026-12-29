@@ -10,7 +10,7 @@
 // It can be put back only in the battle it was taken in (same program, same level loaded, same teams), in the run it
 // was taken in or in another one that has reached a step of that battle.
 //
-// Not kept: the memory cards (a battle does not use them), a custom level's own song (it plays on from where it is),
+// Not kept: a custom level's own song (it plays on from where it is),
 // what the sound device still has to play, the notes for fine screen positions (they are checked against the value
 // before use). What is seen comes back with the picture memory.
 #pragma once

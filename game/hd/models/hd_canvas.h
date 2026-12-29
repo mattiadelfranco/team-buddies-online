@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <map>
+#include <string>
 #include <vector>
 
 namespace painting {
@@ -21,6 +22,8 @@ inline Rgb by(Rgb c, float k) { return {std::min(255.f, c.r * k), std::min(255.f
 // What a thing wears of its team: a cloth, and the darker band round it
 struct Worn { Rgb cloth, band; };
 Worn worn_by_team(int colour);         // team_colours.h's number
+// a thing of the scenery, by its model's name and its picture's: that team's, or a colour of its own that is no team's
+Worn worn_by_thing(const std::string& name, const std::string& picture, int colour);
 Worn worn_by_team_off();               // of a team that is not in the battle
 
 // ---------------------------------------------------------------- figures

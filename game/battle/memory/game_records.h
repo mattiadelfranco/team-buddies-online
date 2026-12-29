@@ -859,7 +859,7 @@ inline constexpr u32 SHEDS_LEAVES = 0x08;          // when it is hit; and a blow
 inline constexpr u32 UNHARMED = 0x20;              // nothing hurts it
 inline constexpr u32 COUNTED = 0x40;               // the computer counts it when it asks how much stands around it
 inline constexpr u32 FLAG_200 = 0x200, SORT_13 = 0x400;   // what is of this type has scenery::FROM_TYPE_200, SORT_13
-inline constexpr Field<u32> points{12};            // what it answers when the game asks what it is worth
+inline constexpr Field<u32> warmth_kept{12};       // how much of its warmth it keeps in a step, of 4096
 inline constexpr Field<u32> gives_chance{16};      // of 4096, that it leaves its gifts behind
 inline constexpr Field<u32> gift_count{20};
 inline constexpr u32 GIFTS = 24, GIFT_BYTES = 8;   // where they begin: each
@@ -875,7 +875,7 @@ inline constexpr Field<u32> how_many{4};
 namespace scenery_file {
 inline constexpr Field<u32> count{4};
 inline constexpr u32 ROWS = 12, ROW_BYTES = 64, GIFT_BYTES = 8;   // after the last row the gifts of all of them
-inline constexpr Field<u32> flags{32}, life{36}, points{40}, gift_count{44}, first_gift{48}, gives_chance{52}, word_68{56}, blast{60};
+inline constexpr Field<u32> flags{32}, life{36}, warmth_kept{40}, gift_count{44}, first_gift{48}, gives_chance{52}, word_68{56}, blast{60};
 inline constexpr Field<u16> toy_row{0};            // of a gift: which of all the toys, and how many
 inline constexpr Field<u32> how_many{4};
 }
@@ -1476,7 +1476,6 @@ inline constexpr Field<u8> at{8};                 // the point someone who joine
 inline constexpr Field<u8> goal_at{9};            // and the one that takes it off again
 inline constexpr Field<s16> direction{10};        // 1 or -1: which way round is the shorter, as last asked
 inline constexpr Field<u32> routines{12};         // -> the table of its routines
-enum Routine : u32 { STEP_ROUND = 1 };
 inline constexpr Field<u32> kind{16};
 inline constexpr u32 LOOP = 0, TO_AND_FRO = 1, AT_RANDOM = 2;
 }
@@ -2432,6 +2431,8 @@ inline constexpr u8 NO_PAD = 40;
 namespace options {
 inline constexpr Field<u16> language{0};
 inline constexpr Fields<u32> buttons{12, 4};       // for each player, which layout of the pad: view::buttons
+inline constexpr Fields<u32> vibration{28, 4};     // for each player, 1: his pad shakes
+inline constexpr Field<u16> music{92}, effects{94}, speech{96};   // how loud, 2048 at most
 inline constexpr Field<s16> other_music{100};     // not 0: the battles' songs come from the second file of them
 inline constexpr Fields<u16> team_colours{102, 4}; // the teams as TEAM SELECT had them last: their colours,
 inline constexpr Fields<u8> behind_in_vehicle{80, 4};   // for each player, not 0: in a vehicle the camera follows from behind;

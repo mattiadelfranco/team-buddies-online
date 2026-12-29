@@ -1,16 +1,12 @@
 // ai_route.cpp - the closed lines of places the computer's units follow (route, game_records.h): the outline of each
 // thing that is in the way, which a unit goes round by, and the rounds the level's units make (ai.h).
 #include "ai.h"
+#include "minds.h"
 #include "game/battle/maths/random_numbers.h"
+#include "game/battle/physics/physics.h"
 
 namespace ai {
 namespace {
-
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 LINE_MEETS_BODY = ra(0x80080DE0u);    // body, from, to, where to write the place: 1 if it does
-constexpr u32 PLACE_IN_BODY = ra(0x800808ACu);      // body, place, 1: a bit for each axis along which it is within
-}
 
 constexpr u32 NONE = 0xFFFF;                        // where join_round keeps the number of a point: no point
 
@@ -92,15 +88,14 @@ u32 follow(u32 of_route, u32 along) {
 // said, as the game does.
 u32 join_round(CPU* c, u32 of_route, u32 from, u32 to, u32 what, u32 near, u32 away) {
     const u32 its_body = what + thing::BODY;
-    const u32 inside = call_game(c, routine::PLACE_IN_BODY, its_body, from, 1);
+    const u32 inside = physics::what_holds(its_body, from, true, 0);
     const u32 count = route::count(of_route);
     if (count == 0) return inside;
 
-    StackRoom room(c, 2 * position::SIZE);
+    const StackRoom room(c, position::SIZE);
     const u32 spot_place = room.address();
-    const u32 meets_at = room.address() + position::SIZE;
     const auto seen_from = [&](u32 place) {
-        return inside || !call_game(c, routine::LINE_MEETS_BODY, its_body, place, spot_place, meets_at);
+        return inside || !physics::line_touches(physics::line_between(shots::vector_at(place), shots::vector_at(spot_place)), its_body);
     };
     u32 first = NONE, last = NONE;
     u32 to_first = ~0u, to_last = ~0u; // how far those are, squared
@@ -140,7 +135,7 @@ u32 number_of_corner(u32 corner, u32 side) {
 
 // GAME 800CE450: the same along where the ground ends, whose two corners are points of the route: from the one to the
 // other. What was found stays in the ground's end too.
-u32 join_along(CPU* c, u32 of_route, u32 from, u32 along, u32 near, u32 away) {
+u32 join_along(u32 of_route, u32 from, u32 along, u32 near, u32 away) {
     const u32 here = number_of_corner(ground_end::from(along), ground_end::from_side(along));
     const u32 there = number_of_corner(ground_end::to(along), ground_end::to_side(along));
     const bool is_there = distance_squared_to(from, spot_of(point_at(of_route, here), away)) < near;
@@ -179,6 +174,8 @@ s16 random_point(u32 of_route, u32 number_at, s16 by) {
     return number < 0 ? (s16)(count - 1) : number;
 }
 
+} // namespace
+
 // GAME 800CE9B0: the point after the one a unit is at, by the kind of round it makes. Writes its number, and which way
 // to go on.
 u32 next_of_round(u32 of_route, u32 number_at, u32 by_at) {
@@ -204,7 +201,6 @@ u32 next_of_round(u32 of_route, u32 number_at, u32 by_at) {
     return point_at(of_route, (u32)(s32)number);
 }
 
-} // namespace
 } // namespace ai
 
 // ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
@@ -222,4 +218,4 @@ u32 ai_route_join_round(CPU* c) {
 }
 
 // GAME 800CE450: the third argument, where it wants to go, is not looked at
-u32 ai_route_join_along(CPU* c) { return join_along(c, c->r[4], c->r[5], c->r[7], argument_on_stack(c, 4), argument_on_stack(c, 5)); }
+u32 ai_route_join_along(CPU* c) { return join_along(c->r[4], c->r[5], c->r[7], argument_on_stack(c, 4), argument_on_stack(c, 5)); }

@@ -42,6 +42,19 @@ Worn worn_by_team(int colour) {
     if (!team_colours::is_a_teams(colour)) return {NOBODYS_GOLD, by(NOBODYS_GOLD, BAND)};
     return worn_for_plain(hex(its.plain));
 }
+
+Worn worn_by_thing(const std::string& name, const std::string& picture, int colour) {
+    constexpr float BAND = 0.64f;              // of the light of a colour of its own
+    const auto in = [](u32 its_own) { return Worn{hex(its_own), by(hex(its_own), BAND)}; };
+    if (name == "BEACON") {                    // it blinks
+        const bool is_red = picture == "BEACON_R";
+        return in(colour ? is_red ? 0xFF0000 : 0x00FF00 : is_red ? 0xAD0000 : 0x00AD00);
+    }
+    if (name == "PARK_BENCH_ORANGE") return in(0xFF5200);
+    if (name == "PARK_BENCH_YELLOW") return in(0xFFE600);
+    return worn_by_team(colour);
+}
+
 Worn worn_by_team_off() { return worn_for_plain({115, 115, 132}); }
 
 Numbered drawing_named(const std::array<int, 9>& name) {
@@ -62,12 +75,11 @@ using namespace painting;
 
 bool hd_picture_plain(int n) { return drawing(n).is_plain; }
 
-// Each picture of 64 texels, the last of them at its end; a double one has two side by side
+// Of 64 texels the first and the last are at the drawing's ends. A double picture has others right beside those: the middle of a
+// texel keeps away from them, so that no line of the next picture is seen
 float hd_picture_place(int n, float texel) {
-    constexpr float SIDE = 64, UNIT = SIDE / 63;
-    if (!drawing(n).is_double) return texel * UNIT;
-    const float first = texel < SIDE ? 0 : SIDE;
-    return (first + (texel - first) * UNIT) / 2;
+    constexpr float SIDE = 64, UNIT = SIDE / 63, MIDDLE = .5f;
+    return drawing(n).is_double ? (texel + MIDDLE) / 2 : texel * UNIT;
 }
 
 std::vector<std::vector<HdPoint>> hd_picture_shapes(int n) {

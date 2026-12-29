@@ -103,6 +103,7 @@ REC_API void unit_show_outcome(CPU* c);
 REC_API void unit_burst(CPU* c);
 REC_API void unit_fall_step(CPU* c);
 REC_API void unit_pull(CPU* c);
+REC_API void unit_first_stop(CPU* c);
 REC_API void unit_any_stop(CPU* c);
 REC_API void units_round(CPU* c);
 

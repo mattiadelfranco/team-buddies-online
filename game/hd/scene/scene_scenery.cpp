@@ -129,23 +129,12 @@ void wear(Tint& tint, const painting::Worn& worn) {
     put(worn.band, tint.band);
 }
 
-// What the port's model of a thing wears: the colours of the team it shows, or one of its own that is no team's
-painting::Worn worn_by(u32 one, const std::string& name) {
-    constexpr float BAND = 0.64f;              // of the light of a colour of its own
-    const u32 colour = colour_shown(one);
-    const auto in = [](u32 its_own) { return painting::Worn{painting::hex(its_own), painting::by(painting::hex(its_own), BAND)}; };
-    if (name == "BEACON") return in(colour ? 0x00FF00 : 0x00AD00);     // it blinks
-    if (name == "PARK_BENCH_ORANGE") return in(0xFF5200);
-    if (name == "PARK_BENCH_YELLOW") return in(0xFFE600);
-    return painting::worn_by_team((int)colour);
-}
-
 // The port has whole models of its own for the bases of the worlds and for the pole of a base's flag; what tells their teams is on
 // them in the colours that the team's Buddies wear
 Tint tint_of(u32 one, const std::string& name, const PlacedPart& part, int port_model) {
     constexpr float DARK_BAND = 0.8f;          // the yellow team's band is brown on a Buddy; on a base it is the cloth's, darker
     Tint tint = tint_when_hit(part.look);
-    wear(tint, worn_by(one, name));
+    wear(tint, painting::worn_by_thing(name, thing_pictures::picture(part.look.picture).name, (int)colour_shown(one)));
     if (!hd_arm_world(port_model)) return tint;
     const u32 its_base = scenery::base(one), its_team = its_base ? base::team(its_base) : 0;
     const int colour = its_team ? (int)team::colour(its_team) : team_colours::NOBODY;
