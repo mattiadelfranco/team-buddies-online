@@ -1721,9 +1721,14 @@ static inline void mem_write32(u32 a, u32 v) {
     io_write32(a, v);
 }
 
-// recomp.cpp: a routine has just taken its place on the stack
+// recomp.cpp: a routine has just taken its place on the stack. While the game draws, its stack is in the console's fast memory,
+// 1 KB with nothing below it, and the C library's sprintf takes a place that begins before that memory does (the seconds over a
+// lit ball in Bomb Ball). It only uses the upper part of it, so that is all there is to clear
 static inline void clear_frame(CPU* c, u32 bytes) {
-    for (u32 at = 0; at < bytes; at += 4) mem_write32(c->r[29] + at, 0);
+    constexpr u32 FAST_MEMORY = 0x1F800000;
+    const u32 begins = c->r[29], ends = begins + bytes;
+    const bool begins_before_it = begins < FAST_MEMORY && ends > FAST_MEMORY;
+    for (u32 at = begins_before_it ? FAST_MEMORY : begins; at < ends; at += 4) mem_write32(at, 0);
 }
 
 // ------------------------------------------------------------------ instruction helpers
