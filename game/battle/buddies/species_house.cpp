@@ -25,8 +25,6 @@ void show_with_load(u32 one, bool seen) {
     }
 }
 
-s16 bottom_of(u32 of_body) { return (s16)(body::y(of_body) * 2 - top_of(of_body)); }
-
 bool is_free_for(CPU* c, u32 house, u32 one) {
     if (!house || kind_of(c, house) != KIND_SCENERY) return false;
     const u32 inhabitant = scenery::inhabitant(house);
@@ -63,7 +61,7 @@ void shake_house(CPU* c, u32 one, u32 house) {
     const StackRoom room(c, 2 * position::SIZE);
     const u32 way = room.address(), side = room.at(position::SIZE);
     shots::write_vector(way, back);
-    shots::write_vector(side, {thing::x(house) + (product(back.x, across) >> 12), (top_of(its_body) + bottom_of(its_body)) / 2,
+    shots::write_vector(side, {thing::x(house) + (product(back.x, across) >> 12), scenery_ours::middle_height(its_body),
                                thing::z(house) + (product(back.z, across) >> 12)});
     for (u32 left = HOW_MANY; left > 0; left--) {
         call_game(c, ROUTINE_EFFECT_AT, SPLINTERS, side, way);

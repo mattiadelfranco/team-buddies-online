@@ -11,40 +11,28 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/memory/team_table.h"
+#include "game/battle/physics/physics.h"
 #include "game/console/custom_level_routines.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/map/scenery.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/maths/matrices.h"
+#include "game/battle/memory/unit_places.h"
+#include "game/data/vehicle_numbers.h"
 #include "vehicles.h"
 
 namespace vehicles_ours {
 using shots::ONE;
-using shots::StackRoom;
 using shots::Vector;
 using shots::vector_at;
-using shots::write_vector;
 
 namespace {
 
 const u32 TURRET_ROUTINES = ra(0x800C7274u);      // the table of its species
-const u32 UNSHIELDED_BOX = ra(0x800C7264u);       // GOAL_OF_MISSION without its shield: its three sides,
-const u32 UNSHIELDED_MIDDLE = ra(0x800C726Cu);      // and the way from its place to its middle
 const u32 MATCH_IS_OVER = ra(0x80117364u);        // not 0: no turret looks for anyone any more
 const u32 GUARDED = ra(0x800BCAD0u);              // -> what the four turrets of number 79 stand around, 0 none
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_THING_FORGETS = ra(0x80076954u); // (a record, a thing that is no more)
-const u32 ROUTINE_FIRST_UNIT = ra(0x800E38E8u), ROUTINE_NEXT_UNIT = ra(0x800E3D7Cu);       // of all Buddies, round and round
-const u32 ROUTINE_FIRST_PLACED = ra(0x800E3960u), ROUTINE_NEXT_PLACED = ra(0x800E3E54u);   // of the units the level placed
-const u32 ROUTINE_IS_ENEMY = ra(0x80079874u);     // (a team, a unit): whether it is one of the team's enemies
-const u32 ROUTINE_LINE_MEETS_BODY = ra(0x80080DE0u); // (a body, from, to, 0): whether that line goes through it
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (a place): the ground's height there
-const u32 ROUTINE_SCENERY_LEFT = ra(0x80093158u); // (a mark): how many things of the scenery with it still stand
-const u32 ROUTINE_BODY_MIDDLE = ra(0x8007E978u);  // (a body, the way from its thing's place to its middle)
-const u32 ROUTINE_BODY_SIDES = ra(0x8007EBD0u);   // (a body, how wide, high and long: three s16)
-const u32 ROUTINE_BODY_FOLLOWS = ra(0x80081BE8u); // (a thing): its body goes where it is
-const u32 ROUTINE_BODY_TURNS = ra(0x80081CDCu);   // (a thing, three angles): the same, turned by those and not by its own
-const u32 ROUTINE_MATRIX = ra(0x800B1190u);       // (three angles, where the matrix goes)
-const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);    // (): the record of a small effect, 0 when there are too many
-const u32 ROUTINE_RING_OF_LIGHT = ra(0x80087474u); // (a small effect, a place, its size, which)
-const u32 ROUTINE_ON_SQUARE = ra(0x80075994u);    // (a thing, 0): notes which square of ground it is on now
 
 // vehicles by number
 constexpr u32 GUARD = 79;                         // four of them stand around something of the enemy's
@@ -90,36 +78,35 @@ bool on_its_side(u32 its_team, u32 one) {
 
 // ---- the parts of step_turret()
 // The mission's goal has its shield, a pillar up to the sky, while the scenery that powers that stands
-void shape_with_shield(CPU* c, u32 the_turret) {
+void shape_with_shield(u32 the_turret) {
     constexpr u32 POWERS_SHIELD = 0x8000;                  // the mark of that scenery
-    constexpr u32 RADIUS = 750, HEIGHT = 5000, RING = 700, KIND_OF_RING = 2;
+    constexpr u32 RADIUS = 750, HEIGHT = 5000, RING = 700;
     const u32 its_body = the_turret + vehicle::BODY;
-    const StackRoom room(c, 8);
-    if (!call_game(c, ROUTINE_SCENERY_LEFT, POWERS_SHIELD)) {
+    if (!scenery_ours::count_with(POWERS_SHIELD)) {
         body::shape.set(its_body, body::BOX);
-        call_game(c, ROUTINE_BODY_SIDES, its_body, UNSHIELDED_BOX);
-        call_game(c, ROUTINE_BODY_MIDDLE, its_body, UNSHIELDED_MIDDLE);
+        const auto& sides = vehicle_numbers().unshielded_sides;
+        physics::set_box(its_body, sides[0], sides[1], sides[2]);
+        physics::set_offset(its_body, vector_of(vehicle_numbers().unshielded_middle));
         return;
     }
     body::shape.set(its_body, body::PILLAR);
     body::radius.set(its_body, RADIUS);
     body::radius_squared.set(its_body, RADIUS * RADIUS);
     body::pillar_height.set(its_body, HEIGHT);
-    clear_position(room.address());
-    call_game(c, ROUTINE_BODY_MIDDLE, its_body, room.address());
+    physics::set_offset(its_body, Vector{0, 0, 0});
 
     // a ring of light rises in it, from the ground up again and again
     const s16 on_ground = thing::y(the_turret);
     const s32 risen = 4 * (turret::waits(the_turret) & 0xFF);
     thing::y.set(the_turret, (s16)(on_ground - risen));
-    call_game(c, ROUTINE_RING_OF_LIGHT, call_game(c, ROUTINE_NEW_SPARK), the_turret + vehicle::POSITION, RING, KIND_OF_RING);
+    effects::make_glow_at(effects::take_small_effect(), the_turret + vehicle::POSITION, RING, effects::FLAT);
     thing::y.set(the_turret, on_ground);
 }
 
 // It shows four colours one after the other while someone is in it. `waits` counts for that and for its slow sway
 void step_goal_of_mission(CPU* c, u32 the_turret) {
     constexpr u16 GLOWS_BY = 100;
-    shape_with_shield(c, the_turret);
+    shape_with_shield(the_turret);
     u32 glow = 0;
     if (const u32 driver = vehicle::driver(the_turret)) {
         const u16 count = (u16)(turret::waits(the_turret) + GLOWS_BY);
@@ -128,7 +115,7 @@ void step_goal_of_mission(CPU* c, u32 the_turret) {
         unit::state_flags.set(driver, (unit::state_flags(driver) & ~unit::ARMS_SHOWN) | unit::LEGS_SHOWN);
     }
     vehicle::colour.set(the_turret, (u16)(vehicle::own_colour(the_turret) + glow));
-    call_game(c, ROUTINE_BODY_FOLLOWS, the_turret);
+    physics::body_follows(the_turret);
     thing::heading.set(the_turret, (u16)((shots::sine(turret::waits(the_turret)) + ONE) >> 4));
     step_sounds(c, the_turret);
 }
@@ -137,11 +124,10 @@ void step_goal_of_mission(CPU* c, u32 the_turret) {
 void turn_and_place(CPU* c, u32 the_turret) {
     call_own(c, the_turret, STEERS);
     for (u32 i = 0; i < 9; i++) vehicle::aim_tilt.set(the_turret, i, i % 4 == 0 ? ONE : 0);
-    call_game(c, ROUTINE_MATRIX, vehicle::tilt.at(the_turret), vehicle::body_turn.at(the_turret, 0));
-    const StackRoom room(c, 8);
-    write_vector(room.address(), {0, thing::heading(the_turret), 0});
-    call_game(c, ROUTINE_MATRIX, room.address(), vehicle::turn.at(the_turret, 0));
-    call_game(c, ROUTINE_BODY_TURNS, the_turret, room.address());
+    maths::write_matrix(vehicle::body_turn.at(the_turret, 0), maths::turning_y_last(vector_at(vehicle::tilt.at(the_turret))));
+    const Vector turned_round = {0, (s16)thing::heading(the_turret), 0};
+    maths::write_matrix(vehicle::turn.at(the_turret, 0), maths::turning_y_last(turned_round));
+    physics::body_follows_turned(the_turret, turned_round);
     place_seats(the_turret);
     place_riders(the_turret);
     step_gun(the_turret);
@@ -197,11 +183,11 @@ void choose_target(CPU* c, u32 the_turret) {
 }
 
 // Four of a mission's do not shoot through what they guard
-bool guarded_in_the_way(CPU* c, u32 the_turret, u32 target) {
+bool guarded_in_the_way(u32 the_turret, u32 target) {
     const u32 guarded = mem_read32(GUARDED);
     return vehicle::number(the_turret) == GUARD && guarded &&
-           call_game(c, ROUTINE_LINE_MEETS_BODY, guarded + thing::BODY, weapon::muzzle.at(vehicle::weapon(the_turret), 0),
-                     target + thing::POSITION, 0);
+           physics::line_touches(physics::line_between(shots::get(weapon::muzzle, vehicle::weapon(the_turret)), vector_at(target + thing::POSITION)),
+                                 guarded + thing::BODY);
 }
 
 u32 goal_of_its_own(CPU* c, u32 the_turret) {
@@ -209,14 +195,14 @@ u32 goal_of_its_own(CPU* c, u32 the_turret) {
     turret::waits.set(the_turret, waits);
     if ((s16)waits <= 0) choose_target(c, the_turret);
     const u32 target = turret::target(the_turret);
-    if (!target || guarded_in_the_way(c, the_turret, target)) stop_shooting(the_turret, NO_GUNNER);
+    if (!target || guarded_in_the_way(the_turret, target)) stop_shooting(the_turret, NO_GUNNER);
     else begin_to_shoot(c, the_turret, NO_GUNNER);
     return target;
 }
 
 // Where its goal will be when a shot gets there, as if shots were half as fast again. One that is in the air is not taken
 // for lower than the ground
-void aim_ahead(CPU* c, u32 the_turret, u32 goal, s32 distance, Vector& way) {
+void aim_ahead(u32 the_turret, u32 goal, s32 distance, Vector& way) {
     const s32 shot_speed = weapon_type::shot_speed(weapon::type(vehicle::weapon(the_turret)));
     const s32 fast = shot_speed + shot_speed / 2;
     if (!fast) return;                                   // no turret of the disc has such a gun: the console would stop here
@@ -226,7 +212,7 @@ void aim_ahead(CPU* c, u32 the_turret, u32 goal, s32 distance, Vector& way) {
     way.z = (s16)(way.z + goes(speed.z));
     if (!(unit::body_flags(goal) & (unit::JUMPED | unit::IN_AIR))) return;
     way.y = (s16)(way.y + goes(speed.y));
-    const s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, goal + thing::POSITION) - thing::y(the_turret);
+    const s32 ground = terrain::ground_under(goal) - thing::y(the_turret);
     if (ground < way.y) way.y = (s16)ground;
 }
 
@@ -238,13 +224,13 @@ s32 a_step_nearer(s32 angle, s32 wanted, s32 near, s32 most) {
     return (to_go < HALF_ROUND ? angle + most : angle - most) & ANGLE_MASK;
 }
 
-void aim_at(CPU* c, u32 the_turret, u32 goal) {
+void aim_at(u32 the_turret, u32 goal) {
     const bool unmanned = vehicle::unmanned(the_turret);
     const u32 type_of_gun = weapon::type(vehicle::weapon(the_turret));
     Vector way = {shots::apart(thing::x(goal), thing::x(the_turret)), shots::apart(thing::y(goal), thing::y(the_turret)),
                   shots::apart(thing::z(goal), thing::z(the_turret))};
     const s32 distance = maths::square_root((u32)(way.x * way.x) + (u32)(way.z * way.z));
-    if (unmanned && !shot_type::beam(weapon_type::shot(type_of_gun))) aim_ahead(c, the_turret, goal, distance, way);
+    if (unmanned && !shot_type::beam(weapon_type::shot(type_of_gun))) aim_ahead(the_turret, goal, distance, way);
     if (!way.x && !way.z) way.x = 1;
 
     const s32 step = turn_step(the_turret);
@@ -286,7 +272,7 @@ void turret_forgets(CPU* c, u32 the_turret, u32 gone) {
     }
     turret::target.set(the_turret, 0);
     turret::waits.set(the_turret, 0);
-    call_game(c, ROUTINE_THING_FORGETS, the_turret, gone);
+    bodies::forget_touched(the_turret, gone);
 }
 
 // IS_HIT: as any vehicle, but GOAL_OF_MISSION only without its shield.
@@ -299,19 +285,19 @@ void turret_is_hit(CPU* c, u32 the_turret, u32 what) {
 u32 nearest_enemy(CPU* c, u32 the_turret, u32 its_team) {
     if (mem_read32(MATCH_IS_OVER)) return 0;
     Nearest nearest(the_turret);
-    if (const u32 first = call_game(c, ROUTINE_FIRST_UNIT)) {
+    if (const u32 first = first_of(buddy_places())) {
         u32 one = first;
         do {
             if (!on_its_side(its_team, one) && !is_hidden(c, one) && !is_spared(one) && !is_gone(one)) nearest.offer(one);
-            one = call_game(c, ROUTINE_NEXT_UNIT, one);
+            one = next_of(buddy_places(), one);
         } while (one != first);
     }
-    if (const u32 first = call_game(c, ROUTINE_FIRST_PLACED)) {
+    if (const u32 first = first_of(placed_unit_places())) {
         u32 one = first;
         do {
-            const bool is_enemy = !its_team || call_game(c, ROUTINE_IS_ENEMY, its_team, one);
+            const bool is_enemy = !its_team || teams::unit_is_enemy(its_team, one);
             if (is_enemy && !is_hidden(c, one) && !is_gone(one)) nearest.offer(one);
-            one = call_game(c, ROUTINE_NEXT_PLACED, one);
+            one = next_of(placed_unit_places(), one);
         } while (one != first);
     }
     return nearest.unit;
@@ -327,14 +313,14 @@ bool step_turret(CPU* c, u32 the_turret) {
         else turn_and_place(c, the_turret);
         vehicle::weapon_facing.set(the_turret, (u16)vehicle::tilt(the_turret));   // a turret keeps how far it is tilted there
     }
-    call_game(c, ROUTINE_ON_SQUARE, the_turret, 0);
+    physics::change_sector(c, the_turret);
     return true;
 }
 
 // STEERS: turns it as its driver's pad says, or towards whom it is to shoot at.
 void steer_turret(CPU* c, u32 the_turret) {
     const u32 goal = vehicle::unmanned(the_turret) ? goal_of_its_own(c, the_turret) : goal_of_driver(the_turret);
-    if (goal) aim_at(c, the_turret, goal);
+    if (goal) aim_at(the_turret, goal);
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)

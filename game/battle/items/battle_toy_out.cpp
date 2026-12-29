@@ -8,17 +8,17 @@
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/crates/crates.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/buddies/species.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/vehicles/vehicles.h"
 #include "items.h"
 #include "toys.h"
 
 namespace items {
 namespace {
 
-const u32 ROUTINE_NEW_FIGURE = ra(0x800ADA68u);      // () -> a figure
-const u32 ROUTINE_SHOW_MODEL = ra(0x800ADAD8u);      // (a figure, a group of models, which of them)
-const u32 ROUTINE_NEW_VEHICLE = ra(0x800F23F4u);     // (its number, -> a place) -> a vehicle that stands there
-const u32 ROUTINE_NEW_BUDDY = ra(0x80070E48u);       // (a type) -> a new unit of the teams
-const u32 ROUTINE_SET_CAMERA_MODE = ra(0x800A1F9Cu); // (a camera, camera::mode)
 constexpr u32 KEEPS_ITS_KIND = 52;                   // unit_type::number: a team of these gets more of them, whatever the toy
 
 const u32 VEHICLE_LIST = ra(0x8011736Cu);            // of the vehicles in the battle, and of the guns they have
@@ -65,13 +65,13 @@ void lie_down(const Toy& it, u16 steps) {
     copy_position(it.item + item::POSITION, it.place);
 }
 
-void weapon_lies(CPU* c, const Toy& it) {
+void weapon_lies(const Toy& it) {
     constexpr u16 STEPS = 200;
     lie_down(it, STEPS);
-    const u32 its_figure = call_game(c, ROUTINE_NEW_FIGURE);
+    const u32 its_figure = figures::take_figure();
     figure::model.set(its_figure, 0);
     figure::bones.set(its_figure, 0);
-    call_game(c, ROUTINE_SHOW_MODEL, its_figure, model_kind::WEAPON, toy::number(it.toy) & 0xFFFF);
+    figures::draw_as(its_figure, model_kind::WEAPON, toy::number(it.toy) & 0xFFFF);
     thing::skeleton.set(it.item, its_figure);
     item::flags.set(it.item, item::GIVES_WEAPON);
 }
@@ -94,14 +94,13 @@ bool room_for_vehicle() {
 void vehicle_comes(CPU* c, const Toy& it) {
     constexpr u32 POWERUPS_INSTEAD = 12;
     if (!room_for_vehicle()) return scatter_powerups(c, it.place, POWERUPS_INSTEAD);
-    turret_joins(call_game(c, ROUTINE_NEW_VEHICLE, toy::number(it.toy), it.place), it.who);
-    if (it.who && unit::control(it.who) == unit::BY_PLAYER) toys::tell_name(it.toy, false);
+    turret_joins(vehicles_ours::create(c, toy::number(it.toy), it.place), it.who);
 }
 
 // ---------------------------------------------------------------- a Buddy
 u32 new_member(CPU* c, const Toy& it, u32 a_team) {
     const bool keeps = unit_type::number(unit::type(it.who)) == KEEPS_ITS_KIND;
-    const u32 one = call_game(c, ROUTINE_NEW_BUDDY, keeps ? KEEPS_ITS_KIND : toy::number(it.toy) & 0xFFFF);
+    const u32 one = species::new_buddy(c, (keeps ? KEEPS_ITS_KIND : toy::number(it.toy)) & 0xFFFF);
     copy_position(one + thing::POSITION, it.place);
     join_team(c, a_team, one);
     show_colour_of(one, a_team);
@@ -122,7 +121,7 @@ void step_back_from(u32 one, u32 place) {
 void look_at_new_member(CPU* c, u32 opener, u32 one) {
     if (unit::control(opener) != unit::BY_PLAYER || !(unit_type::flags_68(unit::type(one)) & unit_type::GREETS)) return;
     if (!setup::has(MATCH_SETUP, battle_trait::IS_MISSION)) return;
-    call_game(c, ROUTINE_SET_CAMERA_MODE, view::camera(unit::view(opener)), camera::LOOKS_AT_FACE);
+    view_ours::set_mode(view::camera(unit::view(opener)), camera::LOOKS_AT_FACE);
     follow_in_view(c, unit::view(opener), one);
 }
 
@@ -134,7 +133,6 @@ void buddy_comes(CPU* c, const Toy& it) {
     const u32 one = new_member(c, it, a_team);
     step_back_from(it.who, it.place);
     look_at_new_member(c, it.who, one);
-    if (team::number(a_team) < setup::players(MATCH_SETUP)) toys::tell_name(it.toy, false);
 }
 
 // -> whether it stays on the ground, in the record that was made ready for it
@@ -144,7 +142,7 @@ bool comes_out(CPU* c, const Toy& it) {
     item::flags.set(it.item, 0);
     switch (toy::kind(it.toy)) {
     case toy::POWERUP: powerup_lies(it); return true;
-    case toy::WEAPON: weapon_lies(c, it); return true;
+    case toy::WEAPON: weapon_lies(it); return true;
     case toy::VEHICLE: vehicle_comes(c, it); return false;
     case toy::BUDDY: buddy_comes(c, it); return false;
     default: return true;
@@ -153,15 +151,14 @@ bool comes_out(CPU* c, const Toy& it) {
 
 // ---------------------------------------------------------------- the toys that a loose crate hides
 constexpr s32 WHOLE = 4096;                          // of a share
-const u32 ROUTINE_HEALTH_SHARE = ra(0x800768E4u);    // (a thing) -> how much of its life is left, of 4096
 const u32 POWERUPS = ra(0x800BFEF4u);                // -> powerup_row for each
 
 // What the unit that opened it is short of: the shares by which a heart or ammunition is drawn
 struct Needs { u32 life, ammunition; };
 
-Needs needs_of(CPU* c, u32 who) {
+Needs needs_of(u32 who) {
     constexpr u32 FULL_LOAD = 500, AMMUNITION_COUNTS = 4;
-    const u32 life = (u32)(WHOLE - (s32)call_game(c, ROUTINE_HEALTH_SHARE, who));
+    const u32 life = (u32)(WHOLE - bodies::share_of_life(who));
     return {life, unit::in_hand(who) ? (FULL_LOAD - unit::ammo(who)) * AMMUNITION_COUNTS : 0};
 }
 
@@ -189,7 +186,7 @@ u32 needs_after_heart(u32 who, u32 a_heart) {
 void hidden_toys_out(CPU* c, u32 who, u32 middle, u32 count) {
     constexpr u32 FIRST_ANGLE = 512, AWAY_SHIFT = 4, BADLY_HURT = WHOLE / 2;
     const u32 between = count < 2 ? (u32)WHOLE : (u32)WHOLE / (count - 1);
-    Needs needs = needs_of(c, who);
+    Needs needs = needs_of(who);
     const StackRoom room(c, position::SIZE);
     const u32 place = room.address();
     for (u32 left = count; left-- > 0;) {

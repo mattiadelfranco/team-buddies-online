@@ -43,7 +43,31 @@ u32 part_at(u32 number) { return (g_six ? 0x8000AF00u : ra(0x800C051Cu)) + numbe
 
 const u32 VIEWS_TAKEN = ra(0x800BD148u);          // u16: how many views have a player
 const u32 ROUTINE_STEP_VIEW = ra(0x800A5898u), ROUTINE_DRAW_VIEW = ra(0x800A59B8u);
-const u32 ROUTINE_BUTTONS = ra(0x800436E8u);      // (a player) -> view::buttons, as chosen in the options
+
+// ---------------------------------------------------------------- the buttons
+const u32 LAYOUTS = ra(0x80048F68u);              // the ready-made ones, a view::buttons each
+const u32 OWN_LAYOUTS = ra(0x80048FBCu);          // and one for each player, made here of the buttons they chose
+const u32 CHOSEN_BUTTONS = ra(0x8004CF24u);       // for each player the number of a button of the pad, a u8 for each thing to do
+constexpr u32 LAYOUT_BYTES = 28, READY_MADE = 3, CHOICES = 8;
+
+// The options of a player; those of players 5 and 6 are elsewhere, which is the port's (six.cpp)
+u32 options_of(u32 player) { return OPTIONS + (g_six ? six_options(player) : 0); }
+
+// What each of the game's own buttons is for is a choice of the player, but for one that is always the same
+u32 own_layout(u32 player) {
+    constexpr s32 FIXED = -1, FIXED_BUTTON = 1;
+    struct Button { u32 place; s32 choice; };
+    constexpr Button MADE_OF[] = {{0, 0}, {1, 1}, {2, 1}, {3, 2}, {4, FIXED}, {5, 3}, {6, 4}, {7, 5}, {8, 6}, {9, 0}, {10, 7}, {11, 7}, {12, 7}};
+    const u32 layout = OWN_LAYOUTS + player * LAYOUT_BYTES, chosen = CHOSEN_BUTTONS + player * CHOICES;
+    for (const Button& one : MADE_OF)
+        mem_write16(layout + one.place * 2, (u16)(one.choice == FIXED ? FIXED_BUTTON : 1u << (mem_read8(chosen + (u32)one.choice) & 31)));
+    return layout;
+}
+
+u32 buttons_of(u32 player) {
+    const u32 layout = options::buttons(options_of(player), player);
+    return (s32)layout < (s32)READY_MADE ? LAYOUTS + layout * LAYOUT_BYTES : own_layout(player);
+}
 
 // The camera is over the middle of the map, as long as there is no unit to follow, and each looks another way
 void begin_camera(u32 one, u32 number) {
@@ -104,7 +128,7 @@ void give_views(CPU* c) {
         begin_camera(its_camera, number);
         view::camera.set(one, its_camera);
         view::picture.set(one, part);
-        if (number < setup::players(MATCH_SETUP)) view::buttons.set(one, call_game(c, ROUTINE_BUTTONS, number));
+        if (number < setup::players(MATCH_SETUP)) view::buttons.set(one, buttons_of(number));
     }
 }
 
@@ -130,7 +154,7 @@ void set_cameras_back() {
 
 void set_mode_of_player(u32 a_view) {
     const u32 followed = view::unit(a_view), player = view::player(a_view);
-    const u32 chosen = OPTIONS + (g_six ? six_options(player) : 0);   // the port's: players 5 and 6 have theirs elsewhere (six.cpp)
+    const u32 chosen = options_of(player);
     const bool from_behind = followed && options::behind_in_vehicle(chosen, player) && unit::vehicle(followed);
     set_mode(view::camera(a_view), from_behind ? camera::FROM_BEHIND : options::camera_mode(chosen, player));
 }

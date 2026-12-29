@@ -4,6 +4,7 @@
 #include "game/battle/physics/bodies.h"
 #include "game/battle/crates/crates.h"
 #include "game/battle/items/items.h"
+#include "game/data/map_numbers.h"
 #include "scenery.h"
 #include "shared/team_colours.h"
 #include <cctype>
@@ -168,7 +169,6 @@ void let_owner_out(CPU* c, u32 one) {
 void let_crates_out(CPU* c, u32 one) {
     constexpr u32 RADIUS = 128, HEIGHT = 256, SPEED = 60, IN_BATTLE = 0x10;
     constexpr s32 UPWARDS = -150, ABOVE = 256, BETWEEN_TWO = 256;
-    const u32 WAY_TO_MIDDLE = ra(0x80053E2Cu);   // a position: half a crate upwards
     u32 angle = 0;
     for (u32 left = scenery::hidden_crates(one); left; left--) {
         if (game_list::used(CRATE_LIST) >= crates_dropped_most()) continue;
@@ -179,7 +179,7 @@ void let_crates_out(CPU* c, u32 one) {
         body::radius.set(its_body, RADIUS);
         body::radius_squared.set(its_body, RADIUS * RADIUS);
         body::pillar_height.set(its_body, HEIGHT);
-        physics::set_offset(its_body, WAY_TO_MIDDLE);
+        physics::set_offset(its_body, shots::vector_of(map_numbers().middle_of_hidden_crate));
         crate::facing.set(out, (s16)(crate::facing(out) + BETWEEN_TWO));
         copy_place(out + crate::POSITION, one + thing::POSITION);
         crate::y.set(out, (s16)(body::y(one + thing::BODY) - ABOVE));

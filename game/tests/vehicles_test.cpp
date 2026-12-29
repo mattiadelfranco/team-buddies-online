@@ -233,7 +233,6 @@ void unit_that_gets_in(RoutineCase& test) {
     test.argument(2, test.random(3));
     if (test.chance(80)) set(test, setup::players, SETUP, 1);
     if (test.chance(80)) set(test, unit::control, rider, unit::BY_PLAYER);
-    if (const u32 its_toy = vehicle_type::toy(vehicle::type(one))) set(test, toy::name_shown, its_toy, test.random(2));
     struct Mission { u32 map, number; };
     const Mission mission = test.pick({Mission{24, 78}, Mission{20, 14}, Mission{24, 14}, Mission{1, 78}});
     set(test, setup::map, SETUP, mission.map);

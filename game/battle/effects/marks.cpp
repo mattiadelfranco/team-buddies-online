@@ -7,17 +7,16 @@
 #include "marks.h"
 #include "game/battle/physics/physics.h"
 #include "game/recompiled/region.h"
-#include <algorithm>
+#include <iterator>
 
 namespace marks {
 namespace {
 
 using namespace shots;
 
-const u32 NO_KIND = ra(0x80053D9Cu);               // what an effect is of before and after it is of a kind
 const u32 VIEW_NOW = ra(0x800C04B4u);              // -> the view whose turn it is (view)
 
-constexpr u32 GOES_ON = 1, IS_OVER = 0;            // what a step answers
+constexpr bool GOES_ON = true, IS_OVER = false;    // what a step answers
 constexpr u32 GREY = 0x808080;                     // a picture in its own colours
 
 bool is_gone(u32 whom) { return watcher::number(whom) == watcher::NO_NUMBER; }
@@ -25,24 +24,12 @@ bool is_gone(u32 whom) { return watcher::number(whom) == watcher::NO_NUMBER; }
 // The effects' own random numbers, 0 to 4095
 u32 seen_random() { return effects::seen_chance() & 0xFFF; }
 
-void end(CPU* c, u32 mark, u32 flags) {
-    seen_effect::routines.set(mark, NO_KIND);
-    if (flags & effects::FREE_ITS_PLACE) effects::give_back_effect(c, mark);
-}
-
 } // namespace
 
-// ENG 8008D320, 8008DF14, 8008E25C, 8008E384 and 8008E7AC (a mark, flags: FREE_ITS_PLACE)
-void end_mark(CPU* c) { end(c, c->r[4], c->r[5]); }
-
-// ENG 8008D454 and 8008DA6C, the same for a star
-void end_star(CPU* c) {
-    star::whom.set(c->r[4], 0);
-    end(c, c->r[4], c->r[5]);
+void end_star(u32 mark, bool frees_place) {
+    star::whom.set(mark, 0);
+    effects::end_effect(mark, frees_place);
 }
-
-// ENG 8008E7E0: the step of what has no kind
-void step_nothing(CPU*) {}
 
 // ---------------------------------------------------------------- puffs
 namespace {
@@ -53,10 +40,8 @@ constexpr Way WAYS[] = {
     {3584, -100, -500, -20, -20}, {2560, 100, -500, 20, -20}};  // and the same, rising
 } // namespace
 
-// ENG 8008D1DC (a mark, whom it is of, which way, by how much it grows a step) -> the mark
-u32 begin_puff(CPU* c) {
-    const u32 mark = c->r[4], whom = c->r[5], way = c->r[6], grows = c->r[7];
-    if (!mark) return mark;
+void begin_puff(u32 mark, u32 whom, u32 way, u16 grows) {
+    if (!mark) return;
     constexpr u32 COLOUR = 0x805030;
     constexpr u8 LOOK = 9;
     effects::begin_any(mark, whom + thing::POSITION, seen_effect::ADDED, PUFF);
@@ -65,7 +50,7 @@ u32 begin_puff(CPU* c) {
     seen_effect::size.set(mark, 0);
     puff::steps.set(mark, 0);
     puff::whom.set(mark, whom);
-    puff::grows.set(mark, (u16)grows);
+    puff::grows.set(mark, grows);
     if (way < std::size(WAYS)) {
         const Way& w = WAYS[way];
         seen_effect::turn.set(mark, w.turned);
@@ -74,12 +59,11 @@ u32 begin_puff(CPU* c) {
         puff::speed_aside.set(mark, w.speed_aside);
         puff::speed_up.set(mark, w.speed_up);
     }
-    return mark;
 }
 
-// ENG 8008D374 (a puff) -> 0: it is over. It grows, stays as it is for a moment and then shrinks, twice as fast.
-u32 step_puff(CPU* c) {
-    const u32 mark = c->r[4], whom = puff::whom(mark);
+// It grows, stays as it is for a moment and then shrinks, twice as fast
+bool step_puff(u32 mark) {
+    const u32 whom = puff::whom(mark);
     if (is_gone(whom)) return IS_OVER;
     constexpr u32 GROWN = 7, BEGINS_TO_SHRINK = 11;
     const u32 steps = puff::steps(mark), size = seen_effect::size(mark), grows = puff::grows(mark);
@@ -124,7 +108,9 @@ s32 height_of_head(u32 whom) {
     return body::y(holder + thing::BODY) - (physics::bottom_of(the_body) - physics::top_of(the_body));
 }
 
-u32 step_star_at(u32 mark) {
+} // namespace
+
+bool step_star(u32 mark) {
     const u32 whom = star::whom(mark);
     if (is_gone(whom)) return IS_OVER;
     constexpr u32 GROWN = 3, BEGINS_TO_SHRINK = 7, GROWS = 48, SHRINKS = 16;
@@ -141,12 +127,8 @@ u32 step_star_at(u32 mark) {
     return GOES_ON;
 }
 
-} // namespace
-
-// ENG 8008D4AC (a mark, whom it is of) -> the mark: a star at some place around its middle
-u32 begin_star(CPU* c) {
-    const u32 mark = c->r[4], whom = c->r[5];
-    if (!mark) return mark;
+void begin_star(u32 mark, u32 whom) {
+    if (!mark) return;
     constexpr u8 LOOK = 4;
     begin_star_of(mark, whom, STAR, GREY, LOOK);
     seen_random();                                  // the first is not used
@@ -154,41 +136,29 @@ u32 begin_star(CPU* c) {
     star::away.set(mark, (s16)((ONE + further) * (u32)physics::radius_of(whom + thing::BODY) >> 12));
     star::angle.set(mark, (s16)seen_random());
     star::up.set(mark, (s16)(sine((s32)seen_random()) * height_of(whom) >> 13));   // no more than half of it, up or down
-    return mark;
 }
 
-// ENG 8008D7E8 (a star) -> 0: it is over
-u32 step_star(CPU* c) { return step_star_at(c->r[4]); }
-
-// ENG 8008DAC0 (a mark, whom it is of, at what angle) -> the mark: one of the stars that go round the head of who is stunned
-u32 begin_star_round_head(CPU* c) {
-    const u32 mark = c->r[4], whom = c->r[5], angle = c->r[6];
-    if (!mark) return mark;
+void begin_star_round_head(u32 mark, u32 whom, s16 angle) {
+    if (!mark) return;
     constexpr u32 YELLOW = 0x408080;
     constexpr u8 LOOK = 5;
-    begin_star(c);                                  // the game made any star of it first, which draws random numbers
+    begin_star(mark, whom);                         // the game made any star of it first, which draws random numbers
     begin_star_of(mark, whom, STAR_ROUND_HEAD, YELLOW, LOOK);
     star::away.set(mark, (s16)(physics::radius_of(whom + thing::BODY) * 3 / 2));
-    star::angle.set(mark, (s16)angle);
+    star::angle.set(mark, angle);
     put_round_head(mark);
-    return mark;
 }
 
-// ENG 8008DD2C (a star that goes round) -> 0: it is over
-u32 step_star_round_head(CPU* c) {
+bool step_star_round_head(u32 mark) {
     constexpr s32 TURNS = 256;
-    const u32 mark = c->r[4];
     star::angle.set(mark, (s16)(star::angle(mark) + TURNS));
     put_round_head(mark);
-    return step_star_at(mark);
+    return step_star(mark);
 }
 
 // ---------------------------------------------------------------- the mark over a seat
-// ENG 8008DF68 (a mark, a vehicle, a unit, which seat) -> the mark: shows the player where the unit can get in, with the button
-// that does it
-u32 begin_seat_mark(CPU* c) {
-    const u32 mark = c->r[4], the_vehicle = c->r[5], buddy = c->r[6], seat = c->r[7];
-    if (!mark) return mark;
+void begin_seat_mark(u32 mark, u32 the_vehicle, u32 buddy, s16 seat) {
+    if (!mark) return;
     constexpr u32 BUTTON_THAT_ACTS = 10;            // which of the game's own
     constexpr u16 CIRCLE = 0x2000;
     constexpr u8 CIRCLE_LOOK = 8, OTHER_LOOK = 98;
@@ -197,7 +167,7 @@ u32 begin_seat_mark(CPU* c) {
     effects::put_place(mark, {0, 0, 0});            // its first step puts it over the seat
     seat_mark::vehicle.set(mark, the_vehicle);
     seat_mark::unit.set(mark, buddy);
-    seat_mark::seat.set(mark, (s16)seat);
+    seat_mark::seat.set(mark, seat);
     seat_mark::height.set(mark, 0);
     seat_mark::rises.set(mark, 1);
     const u32 its_view = unit::view(buddy), buttons = its_view ? view::buttons(its_view) : 0;
@@ -207,12 +177,11 @@ u32 begin_seat_mark(CPU* c) {
     seen_effect::size.set(mark, 256);
     seen_effect::turn.set(mark, 0);
     seat_mark::word_48.set(mark, WORD_48);
-    return mark;
 }
 
-// ENG 8008E040 (a seat's mark) -> 0: it is over, as soon as the player would not get in there any more. It goes up and down.
-u32 step_seat_mark(CPU* c) {
-    const u32 mark = c->r[4], the_vehicle = seat_mark::vehicle(mark), buddy = seat_mark::unit(mark);
+// It goes up and down, and is over as soon as the player would not get in there any more
+bool step_seat_mark(u32 mark) {
+    const u32 the_vehicle = seat_mark::vehicle(mark), buddy = seat_mark::unit(mark);
     const s32 seat = seat_mark::seat(mark);
     if (is_gone(the_vehicle) || is_gone(buddy)) return IS_OVER;
     if (view::unit(mem_read32(VIEW_NOW)) != buddy) return IS_OVER;
@@ -277,46 +246,36 @@ void swing(u32 mark) {
 
 } // namespace
 
-// ENG 8008C87C (a mark, -> the team whose order it is or 0, -> its place, how it mixes, and on the stack: whom it is over, how high
-// it swings, an order or, below 0, the icon of what the buddy says, all its bits turned over) -> the mark
-u32 begin_over_head(CPU* c) {
-    const u32 mark = c->r[4], its_team = c->r[5], at = c->r[6];
-    const s32 blend = std::max((s32)(s8)c->r[7], effects::HIDES_WHAT_IS_BEHIND);
-    const u32 whom = effects::stacked_argument(c, 0), highest = effects::stacked_argument(c, 1);
-    const s32 order = (s32)effects::stacked_argument(c, 2);
-    if (!mark) return mark;
+void begin_over_head(CPU* c, u32 mark, const OverHead& says) {
+    if (!mark) return;
     constexpr u16 WHOLE = 256;
-    effects::begin_any(mark, at, blend, OVER_HEAD);
+    effects::begin_any(mark, says.at, says.blend, OVER_HEAD);
     seen_effect::colour.set(mark, GREY);
     seen_effect::size.set(mark, WHOLE);
     seen_effect::turn.set(mark, 0);
     seen_effect::flags.set(mark, seen_effect::flags(mark) | seen_effect::GOES_ON);
-    over_head_mark::team.set(mark, its_team);
-    over_head_mark::whom.set(mark, whom);
+    over_head_mark::team.set(mark, says.its_team);
+    over_head_mark::whom.set(mark, says.whom);
     over_head_mark::swing.set(mark, 0);
-    over_head_mark::highest.set(mark, (s16)highest);
+    over_head_mark::highest.set(mark, says.highest);
     over_head_mark::rises.set(mark, 1);
-    if (order >= 0) begin_order(mark, whom, order);
-    else begin_bubble(c, mark, whom, (u16)~order);
-    return mark;
+    if (says.order >= 0) begin_order(mark, says.whom, says.order);
+    else begin_bubble(c, mark, says.whom, (u16)~says.order);
 }
 
-// ENG 8008C7B4 (a mark over a head, flags: FREE_ITS_PLACE)
-void end_over_head(CPU* c) {
-    const u32 mark = c->r[4], flags = c->r[5];
+void end_over_head(CPU* c, u32 mark, bool frees_place) {
     if (const u32 its_team = over_head_mark::team(mark)) team::order_mark.set(its_team, 0);
     const u32 whom = over_head_mark::whom(mark);
     const bool is_bubble = over_head_mark::says(mark) != over_head_mark::SAYS_NOTHING;
     if (is_bubble && whom && !is_gone(whom) && kind_of_thing(c, whom) == KIND_UNIT) unit::bubble.set(whom, 0);
-    end(c, mark, flags);
+    effects::end_effect(mark, frees_place);
 }
 
-// ENG 8008CAC0 (a mark over a head) -> the steps it still has, 0: it is over
-u32 step_over_head(CPU* c) {
-    const u32 mark = c->r[4], whom = over_head_mark::whom(mark);
+u16 step_over_head(CPU* c, u32 mark) {
+    const u32 whom = over_head_mark::whom(mark);
     if (is_gone(whom)) {
         over_head_mark::steps.set(mark, 0);
-        return IS_OVER;
+        return 0;
     }
     copy_place(mark, whom + thing::POSITION);
     const bool is_unit = kind_of_thing(c, whom) == KIND_UNIT;
@@ -328,9 +287,9 @@ u32 step_over_head(CPU* c) {
 }
 
 // ---------------------------------------------------------------- a mark that rises
-// ENG 8008E2B0 (a mark) -> 0: it is over. It rises from a thing, grows and fades, as the numbers of its way say.
-u32 step_rising_mark(CPU* c) {
-    const u32 mark = c->r[4], way = rising_mark::way(mark), whom = rising_mark::whom(mark);
+// It rises from a thing, grows and fades, as the numbers of its way say
+bool step_rising_mark(u32 mark) {
+    const u32 way = rising_mark::way(mark), whom = rising_mark::whom(mark);
     rising_mark::steps.set(mark, (u16)(rising_mark::steps(mark) + 1));
     rising_mark::up.set(mark, (s16)(rising_mark::up(mark) - puff_course::rise(way)));
     if (is_gone(whom)) return IS_OVER;
@@ -398,27 +357,9 @@ void begin_glow(CPU* c, u32 mark, u32 whom, const Glow& glow, u32 offset_at) {
     seen_effect::turn.set(mark, 0);
 }
 
-// ENG 8008E3D8 (a mark, whom it stays with or 0, its first look, its colour, and on the stack: its size, how it mixes, how long it
-// lasts, its last look, steps for each look, whether it begins with any of them, -> how far from whom or 0) -> the mark
-u32 make_glow(CPU* c) {
-    const auto on_stack = [c](u32 number) { return mem_read32(c->r[29] + 4 * number); };
-    const u32 mark = c->r[4];
-    Glow glow{};
-    glow.first_look = c->r[6] & 0xFF;
-    glow.colour = c->r[7];
-    glow.size = on_stack(4) & 0xFFFF;
-    glow.blend = std::max((s32)(s8)on_stack(5), effects::HIDES_WHAT_IS_BEHIND);
-    glow.lasts = (s16)on_stack(6);
-    glow.last_look = on_stack(7) & 0xFF;
-    glow.steps_a_look = on_stack(8) & 0xFF;
-    glow.begins_anywhere = on_stack(9) != 0;
-    begin_glow(c, mark, c->r[5], glow, on_stack(10));
-    return mark;
-}
-
-// ENG 8008E604 (a glow) -> 0: it is over, with its time or with whom it is of
-u32 step_glow(CPU* c) {
-    const u32 mark = c->r[4], whom = glow::whom(mark);
+// It is over with its time or with whom it is of
+bool step_glow(CPU* c, u32 mark) {
+    const u32 whom = glow::whom(mark);
     if (whom) {
         if (is_gone(whom)) return IS_OVER;
         const u32 kind = kind_of_thing(c, whom);
@@ -432,5 +373,35 @@ u32 step_glow(CPU* c) {
     glow::look_steps.set(mark, (u16)(glow::look_steps(mark) + 1));
     return GOES_ON;
 }
+
+// ---- still called by their addresses (recomp/scenery.inc)
+u32  begin_puff(CPU* c) { const u32 mark = c->r[4]; begin_puff(mark, c->r[5], c->r[6], (u16)c->r[7]); return mark; } // ENG 8008D1DC
+u32  step_puff(CPU* c) { return step_puff(c->r[4]); }                                                      // ENG 8008D374
+u32  begin_star(CPU* c) { const u32 mark = c->r[4]; begin_star(mark, c->r[5]); return mark; }              // ENG 8008D4AC
+u32  step_star(CPU* c) { return step_star(c->r[4]); }                                                      // ENG 8008D7E8
+void end_star(CPU* c) { end_star(c->r[4], effects::frees_its_place(c->r[5])); }                            // ENG 8008D454, 8008DA6C
+u32  begin_star_round_head(CPU* c) { const u32 mark = c->r[4]; begin_star_round_head(mark, c->r[5], (s16)c->r[6]); return mark; } // ENG 8008DAC0
+u32  step_star_round_head(CPU* c) { return step_star_round_head(c->r[4]); }                                // ENG 8008DD2C
+u32  begin_seat_mark(CPU* c) { const u32 mark = c->r[4]; begin_seat_mark(mark, c->r[5], c->r[6], (s16)c->r[7]); return mark; } // ENG 8008DF68
+u32  step_seat_mark(CPU* c) { return step_seat_mark(c->r[4]); }                                            // ENG 8008E040
+u32  begin_over_head(CPU* c) {                                                                             // ENG 8008C87C
+    const u32 mark = c->r[4];
+    begin_over_head(c, mark, {c->r[5], c->r[6], effects::blend_of_byte(c->r[7]), effects::stacked_argument(c, 0),
+                              (s16)effects::stacked_argument(c, 1), (s32)effects::stacked_argument(c, 2)});
+    return mark;
+}
+void end_over_head(CPU* c) { end_over_head(c, c->r[4], effects::frees_its_place(c->r[5])); }               // ENG 8008C7B4
+u32  step_over_head(CPU* c) { return step_over_head(c, c->r[4]); }                                         // ENG 8008CAC0
+u32  step_rising_mark(CPU* c) { return step_rising_mark(c->r[4]); }                                        // ENG 8008E2B0
+u32  make_glow(CPU* c) {                                                                                   // ENG 8008E3D8
+    const auto stacked = [c](u32 number) { return effects::stacked_argument(c, number); };
+    const u32 mark = c->r[4];
+    begin_glow(c, mark, c->r[5], {(u8)c->r[6], (u8)stacked(3), (u8)stacked(4), c->r[7], (u16)stacked(0), effects::blend_of_byte(stacked(1)),
+                                  (s16)stacked(2), stacked(5) != 0}, stacked(6));
+    return mark;
+}
+u32  step_glow(CPU* c) { return step_glow(c, c->r[4]); }                                                   // ENG 8008E604
+void end_mark(CPU* c) { effects::end_effect(c->r[4], effects::frees_its_place(c->r[5])); }                 // ENG 8008D320 and four more
+void step_nothing(CPU*) {}                                                                                 // ENG 8008E7E0, no kind
 
 } // namespace marks

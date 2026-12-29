@@ -15,16 +15,7 @@ const u32 GROWING_FLASH = ra(0x800BC8ECu);         // the only row whose flash g
 constexpr u32 COLOUR = 0xFFFFFF, GREY = 0x808080;
 
 void change_colour(u32 effect, u32 by) { seen_effect::colour.set(effect, (seen_effect::colour(effect) + by) & COLOUR); }
-u32 one_step_older(const Field<u16>& age, u32 effect) {
-    age.set(effect, (u16)(age(effect) + 1));
-    return 1;
-}
-
-// ENG 8008E7AC, the end that all kinds have in common
-void end_any(CPU* c) {
-    seen_effect::routines.set(c->r[4], ANY_ROUTINES);
-    if (c->r[5] & FREE_ITS_PLACE) give_back_effect(c, c->r[4]);
-}
+void one_step_older(u32 effect) { puff_effect::age.set(effect, (u16)(puff_effect::age(effect) + 1)); }
 
 }  // namespace
 
@@ -46,6 +37,11 @@ void begin_any(u32 effect, u32 at, s32 blend, u32 routines) {
     seen_effect::routines.set(effect, routines);
 }
 
+void end_effect(u32 effect, bool frees_place) {
+    seen_effect::routines.set(effect, ANY_ROUTINES);
+    if (frees_place) give_back_effect(effect);
+}
+
 // ---------------------------------------------------------------- a puff
 
 u32 make_puff_at(u32 effect, u32 at, s32 blend, u32 course) {
@@ -61,27 +57,18 @@ u32 make_puff_at(u32 effect, u32 at, s32 blend, u32 course) {
     return effect;
 }
 
-// ENG 80085EA8: makes a puff.
-// in: the effect, -> its place, how it mixes with what is behind it (below 0: not at all), -> its course. out: the effect
-u32 make_puff(CPU* c) {
-    const s32 blend = (s8)c->r[6];
-    return make_puff_at(c->r[4], c->r[5], blend < 0 ? HIDES_WHAT_IS_BEHIND : blend, c->r[7]);
-}
-
-// ENG 80085FE4: a step of a puff.
-// in: the puff. out: 0 when it is over
-u32 step_puff(CPU* c) {
-    const u32 puff = c->r[4], course = puff_effect::course(puff);
-    one_step_older(puff_effect::age, puff);
+bool step_puff(u32 puff) {
+    const u32 course = puff_effect::course(puff);
+    one_step_older(puff);
     seen_effect::y.set(puff, (u16)(seen_effect::y(puff) - puff_course::rise(course)));
 
     const s32 size = (s16)seen_effect::size(puff), growth = puff_course::size_step(course), last = puff_course::last_size(course);
     if (growth > 0 ? size < last : size > last) seen_effect::size.set(puff, (u16)(size + growth));
 
     const u32 loss = puff_course::colour_loss(course);
-    if (seen_effect::colour(puff) <= loss) return 0;
+    if (seen_effect::colour(puff) <= loss) return false;
     change_colour(puff, 0 - loss);
-    return 1;
+    return true;
 }
 
 // ---------------------------------------------------------------- a flash
@@ -98,24 +85,17 @@ u32 make_flash_at(u32 effect, u32 at, s32 size, u8 look, u32 course) {
     return effect;
 }
 
-// ENG 80086090: makes a flash of light, black at first.
-// in: the effect, -> its place, its size, its picture, -> its course. out: the effect
-u32 make_flash(CPU* c) {
-    return make_flash_at(c->r[4], c->r[5], (s16)c->r[6], (u8)c->r[7], stacked_argument(c, 0));
-}
-
-// ENG 80086164: a step of a flash.
-// in: the flash. out: 0 when it is over
-u32 step_flash(CPU* c) {
-    const u32 flash = c->r[4], course = puff_effect::course(flash), age = puff_effect::age(flash);
+bool step_flash(u32 flash) {
+    const u32 course = puff_effect::course(flash), age = puff_effect::age(flash);
     if (course == GROWING_FLASH && age) {
         const s32 size = (s16)seen_effect::size(flash);
         seen_effect::size.set(flash, (u16)(size + (size >> 2)));
     }
     if (age < flash_course::brightens(course)) change_colour(flash, flash_course::gain(course));
     else if (age < flash_course::lasts(course)) change_colour(flash, 0 - flash_course::loss(course));
-    else return 0;
-    return one_step_older(puff_effect::age, flash);
+    else return false;
+    one_step_older(flash);
+    return true;
 }
 
 // ---------------------------------------------------------------- a feather
@@ -137,18 +117,9 @@ u32 make_feather_at(CPU* c, u32 effect, u32 at, const Vector& direction, u32 siz
     return effect;
 }
 
-// ENG 80086CE0: makes a feather.
-// in: the effect, -> its place, -> which way it is thrown, 4096 long, its size. out: the effect
-u32 make_feather(CPU* c) {
-    const Vector direction = c->r[4] ? vector_at(c->r[6]) : Vector{};
-    return make_feather_at(c, c->r[4], c->r[5], direction, c->r[7]);
-}
-
-// ENG 80086E04: a step of a feather: it swings to and fro like a pendulum hung above it, and falls ever faster.
-// in: the feather. out: 0 once it is under the ground
-u32 step_feather(CPU* c) {
+// It swings to and fro like a pendulum hung above it, and falls ever faster, until it is under the ground
+bool step_feather(u32 feather) {
     constexpr s32 SWING_STEP = 128, WIDEST = 512;  // angles
-    const u32 feather = c->r[4];
     feather_effect::swing.set(feather, feather_effect::swing(feather) + 1);
     const s32 lean = sine((s32)feather_effect::swing(feather) * SWING_STEP) / 8;
     seen_effect::turn.set(feather, (s16)(lean - WIDEST));
@@ -167,24 +138,24 @@ namespace {
 constexpr u8 PLAIN_SPARK = 9;                      // the picture of one that lands; those with another shrink as they fall
 constexpr s32 SMALLEST = 40;
 
-// -> 0: it is over
-u32 shrink(u32 spark, u32 by) {
-    if ((s16)seen_effect::size(spark) <= SMALLEST) return 0;
+// -> whether it goes on
+bool shrink(u32 spark, u32 by) {
+    if ((s16)seen_effect::size(spark) <= SMALLEST) return false;
     seen_effect::size.set(spark, (u16)(seen_effect::size(spark) - by - ((u32)seen_effect::turn_speed(spark) & 7)));
-    return 1;
+    return true;
 }
 
-// It falls and is as low as the ground was where it began: is it now? -> 0: it is over
-u32 land(CPU* c, u32 spark) {
-    if (!view_blocks::holds(spark)) return 0;      // nobody would see it lie there
+// It falls and is as low as the ground was where it began: is it now? -> whether it goes on
+bool land(CPU* c, u32 spark) {
+    if (!view_blocks::holds(spark)) return false;     // nobody would see it lie there
     const s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, spark), y = seen_effect::place(spark, 1);
     spark_effect::ground.set(spark, ground);
-    if (y < ground) return 1;
+    if (y < ground) return true;
     const bool came_from_below = y - seen_effect::speed(spark, 1) >= ground;
-    if (came_from_below) return 0;
+    if (came_from_below) return false;
     seen_effect::y.set(spark, (u16)ground);
     spark_effect::landed.set(spark, 1);
-    return 1;
+    return true;
 }
 }  // namespace
 
@@ -204,36 +175,38 @@ u32 make_spark_at(CPU* c, u32 effect, u32 at, const Vector& speed, u32 size) {
     return effect;
 }
 
-// ENG 80086F1C: makes a spark.
-// in: the effect, -> its place, -> its speed, its size. out: the effect
-u32 make_spark(CPU* c) {
-    const Vector speed = c->r[4] ? vector_at(c->r[6]) : Vector{};
-    return make_spark_at(c, c->r[4], c->r[5], speed, c->r[7]);
-}
-
-// ENG 80087008: a step of a spark.
-// in: the spark. out: 0 when it is over
-u32 step_spark(CPU* c) {
+bool step_spark(CPU* c, u32 spark) {
     constexpr s32 GRAVITY = 4;
-    const u32 spark = c->r[4];
     if (spark_effect::landed(spark)) return shrink(spark, 8);
     const bool falls = seen_effect::speed(spark, 1) > 0;
     if (falls && seen_effect::place(spark, 1) >= spark_effect::ground(spark)) {
-        const u32 goes_on = seen_effect::look(spark) == PLAIN_SPARK ? land(c, spark) : shrink(spark, 16);
-        if (!goes_on) return 0;
+        const bool goes_on = seen_effect::look(spark) == PLAIN_SPARK ? land(c, spark) : shrink(spark, 16);
+        if (!goes_on) return false;
     }
     seen_effect::speed.set(spark, 1, (s16)(seen_effect::speed(spark, 1) + GRAVITY));
     write_vector(spark, sum(vector_at(spark), vector_at(seen_effect::speed.at(spark, 0))));
     seen_effect::turn.set(spark, (s16)((seen_effect::turn(spark) + seen_effect::turn_speed(spark) * 8) & (shots::ONE - 1)));
-    return 1;
+    return true;
 }
 
-// ---------------------------------------------------------------- the ends: ENG 80085F90, 80086110, 80086B30, 80086C8C, 80086EC8
-// in: the effect, FREE_ITS_PLACE or 0
-void end_puff(CPU* c) { end_any(c); }
-void end_flash(CPU* c) { end_any(c); }
-void end_cloud(CPU* c) { end_any(c); }
-void end_feather(CPU* c) { end_any(c); }
-void end_spark(CPU* c) { end_any(c); }
+namespace {
+// As the game gives them: an address, which is only read when there is an effect to make
+Vector vector_for(u32 effect, u32 at) { return effect ? vector_at(at) : Vector{}; }
+}
+
+// ---- still called by their addresses (recomp/effects.inc)
+u32  make_puff(CPU* c) { return make_puff_at(c->r[4], c->r[5], blend_of_byte(c->r[6]), c->r[7]); }         // ENG 80085EA8
+u32  step_puff(CPU* c) { return step_puff(c->r[4]); }                                                      // ENG 80085FE4
+u32  make_flash(CPU* c) { return make_flash_at(c->r[4], c->r[5], (s16)c->r[6], (u8)c->r[7], stacked_argument(c, 0)); } // ENG 80086090
+u32  step_flash(CPU* c) { return step_flash(c->r[4]); }                                                    // ENG 80086164
+u32  make_feather(CPU* c) { return make_feather_at(c, c->r[4], c->r[5], vector_for(c->r[4], c->r[6]), c->r[7]); } // ENG 80086CE0
+u32  step_feather(CPU* c) { return step_feather(c->r[4]); }                                                // ENG 80086E04
+u32  make_spark(CPU* c) { return make_spark_at(c, c->r[4], c->r[5], vector_for(c->r[4], c->r[6]), c->r[7]); } // ENG 80086F1C
+u32  step_spark(CPU* c) { return step_spark(c, c->r[4]); }                                                 // ENG 80087008
+void end_puff(CPU* c) { end_effect(c->r[4], frees_its_place(c->r[5])); }                                   // ENG 80085F90
+void end_flash(CPU* c) { end_effect(c->r[4], frees_its_place(c->r[5])); }                                  // ENG 80086110
+void end_cloud(CPU* c) { end_effect(c->r[4], frees_its_place(c->r[5])); }                                  // ENG 80086B30
+void end_feather(CPU* c) { end_effect(c->r[4], frees_its_place(c->r[5])); }                                // ENG 80086C8C
+void end_spark(CPU* c) { end_effect(c->r[4], frees_its_place(c->r[5])); }                                  // ENG 80086EC8
 
 }

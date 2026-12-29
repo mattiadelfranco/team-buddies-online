@@ -4,6 +4,7 @@
 #include "game/battle/map/level_parts.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
+#include "game/battle/effects/effects.h"
 #include "items.h"
 #include "timed_powerups.h"
 #include "toys.h"
@@ -18,13 +19,11 @@ const u32 STOPPED = ra(0x800BC23Cu);                 // not 0: no power-up comes
 const u32 CLOCK = ra(0x800BFEF8u);                   // in steps, since the level was read
 constexpr u32 STEPS_IN_A_SECOND = 25;
 
-const u32 ROUTINE_EFFECT_AT = ra(0x80084868u);       // (which, -> a place, -> a box or 0)
 
 u32 timer_at(u32 number) { return mem_read32(TIMERS) + number * powerup_timer::SIZE; }
 
 // ENG 80083798: it appears in a puff of smoke. One that comes only once stays until it is taken
 void bring(CPU* c, u32 toy, u32 at, bool once) {
-    constexpr u32 PUFF = 8;
     constexpr u16 STAYS = 0xFFFF;
     const StackRoom room(c, position::SIZE);
     const u32 place = room.address();
@@ -33,7 +32,7 @@ void bring(CPU* c, u32 toy, u32 at, bool once) {
     position::z.set(place, powerup_place::z(at));
     position::y.set(place, ground_height(c, place));
     position::half_6.set(place, 0);                  // no one reads it; the game copied along what lay there
-    call_game(c, ROUTINE_EFFECT_AT, PUFF, place);
+    effects::show_at(c, effects::COLOURS, place, 0);
     const u32 an_item = items::put(c, toy, 0, place);
     if (an_item && once) item::steps_left.set(an_item, STAYS);
 }

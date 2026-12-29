@@ -7,8 +7,7 @@
 static const RetHook k_return_hooks[] = {
     {"ENG", 0x800ACF08u, "rt_hook_frustum_planes"},
     {"ENG", 0x80055600u, "mouse_aim_unit_end"},   // a unit's update (battle_mouse.cpp)
-    {"GAME", 0x801044B4u, "weapon_set_weapon_end"},
-    {"ENG", 0x800742E8u, "weapon_set_names_end"},   // the toys' names: a weapon set's   // a weapon made for a battle: the marks a weapon set gives it
+    {"GAME", 0x801044B4u, "weapon_set_weapon_end"},   // a weapon made for a battle: the marks a weapon set gives it
     {"ENG", 0x800A2EF0u, "hd_word_screen_end"},     // a battle's words (hd_words.cpp)
     {"ENG", 0x800B04D0u, "hd_word_box_end"},
 };
@@ -35,11 +34,11 @@ static Patch k_patches[] = {
     {"ENG", 0x80073FE4u, nullptr, "weapon_set_toys(c);"},   // TOYS.BIN (a0) with a weapon set's toys
     // the teams' first units: a copy with a row for every team, which has a base for each (also on Battle Hill
     // online with 3 or 4 teams: six_hill, set at the level's objects by six_hill_level)
-    {"ENG", 0x8007113Cu, nullptr, "if (g_six) six_perm(c);"},
+    {"ENG", 0x8007113Cu, nullptr, "if (g_six) c->r[21] = 0;"},
     // online, every battle: the order in which the teams get the bases (six.cpp: bases_online); 8006EC18 is on the way
     // of every battle type, 8006ED48 after the loop over the teams
-    {"ENG", 0x80071144u, nullptr, "if (netplay_active() || pack_fixed_starts()) bases_online(c);"},
-    {"ENG", 0x80071274u, nullptr, "if (netplay_active()) bases_online_end(c);"},
+    {"ENG", 0x80071144u, nullptr, "if (netplay_active() || pack_fixed_starts()) c->r[21] = bases_online(c->r[21]);"},
+    {"ENG", 0x80071274u, nullptr, "if (netplay_active()) bases_online_end();"},
     // the count of player teams at a battle's start
     {"ENG", 0x800A49B8u, "0x2u", "(g_six ? 0x6u : 0x2u)"},
     {"ENG", 0x800A49D0u, "mem_write32(", "if (!g_six) mem_write32("},
@@ -144,7 +143,6 @@ static Patch k_patches[] = {
     // the gun still. No step, no sound
     {"GAME", 0x800F4B8Cu, nullptr, "if (!c->r[5]) goto L_800F4BC0;"},
     {"GAME", 0x800F4BB4u, nullptr, "if (!c->r[5]) goto L_800F4BC0;"},
-    {"EXE", 0x8001A234u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     {"SYS", 0x800432DCu, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     // the units (buddies and ghosts): the game has 16 places at 80110058 and no RAM after them. They are at TEAM_UNITS
     // (places_routines.h). Every routine of the game's own that finds a unit from its place number (80110058 + place * 932) gets
@@ -249,7 +247,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80079260u, "if (ours_run(c, OURS_AI, 0x80079260u, ai_empty_square)) return;"},
     {"ENG", 0x80079370u, "if (ours_run(c, OURS_AI, 0x80079370u, ai_choose_square)) return;"},
     {"ENG", 0x8007057Cu, "if (g_six) six_crates(c);"},
-    {"ENG", 0x8007075Cu, "if (g_six) six_before_spawn(c);"},
+    {"ENG", 0x8007075Cu, "if (g_six) six_before_spawn();"},
     // the battle's code is in memory: the lists of units are made (a0 1) or unmade (0), here and nowhere else
     {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
     // a battle's words (hd_words.cpp): a text; who writes them, in a view or on the whole screen
@@ -278,14 +276,10 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80095740u, "return;"},
     {"ENG", 0x800B0D94u, "return;"},
     {"ENG", 0x800A5EA4u, "if (ours_run(c, OURS_BATTLE, 0x800A5EA4u, view_big_word)) return;"},
-    // the boot's question about the language: the game asks (LNG) only when it has none yet, 5; a save made before has one,
-    // and without a pad it takes English. With a language set (rt_language) it has that one, and does not ask
-    {"SYS", 0x8003AD9Cu, "if (rt_language() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language());"},
 #include "crates.inc"
 #include "units.inc"
 #include "teams.inc"
 #include "battle_steps.inc"
-#include "battle_start.inc"
 #include "battle_storage.inc"
 #include "mode_rules.inc"
 #include "sound_steps.inc"
@@ -293,9 +287,6 @@ static Hook k_entry_hooks[] = {
 #include "pictures.inc"
 };
 static Hook k_call_hooks[] = {
-    // a story's save is loaded, over the game's options: the first word is the language it was made in, and the one set
-    // (rt_language) takes its place
-    {"SYS", 0x8003C4C8u, "if (rt_language() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language());"},
     {"ENG", 0x800707A0u, "if (g_six || six_hill()) six_spawn(c);"},
     // the battle's toys are known, the vehicles' models not loaded yet: what the crates of the player's own set build,
     // the placed tanks that follow the toys, the

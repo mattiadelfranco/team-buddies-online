@@ -90,7 +90,11 @@ void next_random(RoutineCase& test, u32 number) {
 constexpr u32 AS_IT_IS = 0;                          // instead of a table of routines
 
 void prepare_unit(RoutineCase& test, Legs legs, u32 table) {
-    const std::vector<u32> candidates = units_on(legs), units = things_of(KIND_UNIT);
+    std::vector<u32> candidates = units_on(legs);
+    const std::vector<u32> units = things_of(KIND_UNIT);
+    // All animals with a house have moves with a load, and the game does not ask: one of the others would be read from address 0
+    const auto has_no_laden_move = [](u32 unit) { return !moveset::chain(unit_type::moves(unit::type(unit)), moveset::LADEN); };
+    if (table == HOUSE_ANIMAL) candidates.erase(std::remove_if(candidates.begin(), candidates.end(), has_no_laden_move), candidates.end());
     if (candidates.empty()) return test.skip();
     const u32 one = test.pick(candidates), other = test.pick(units), type = unit::type(one);
     test.argument(0, one);

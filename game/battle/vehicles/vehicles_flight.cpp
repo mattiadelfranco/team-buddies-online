@@ -6,6 +6,9 @@
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "game/battle/maths/calculations.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/physics/physics.h"
+#include "game/data/vehicle_numbers.h"
 #include "vehicles.h"
 #include <algorithm>
 #include <cstdlib>
@@ -16,20 +19,13 @@ using shots::cosine;
 using shots::ONE;
 using shots::scaled;
 using shots::sine;
-using shots::StackRoom;
 using shots::Vector;
 using shots::vector_at;
-using shots::write_vector;
 
 namespace {
 
 const u32 AEROPLANE_ROUTINES = ra(0x800C6ED4u), HELICOPTER_ROUTINES = ra(0x800C731Cu);
 const u32 GRAVITY = ra(0x800BE800u);              // s16, what it adds to a velocity in a step
-const u32 MIDDLE_OF_AEROPLANE = ra(0x800C6EC4u);  // the way from its place to the middle of its body, a position
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_BODY_MIDDLE = ra(0x8007E978u);  // (a body, the way from its thing's place to its middle)
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu); // (a place): the ground's height there
 
 s32 gravity() { return (s16)mem_read16(GRAVITY); }
 Vector velocity_of(u32 the_vehicle) { return vector_at(the_vehicle + vehicle::VELOCITY); }
@@ -242,9 +238,9 @@ void drive(u32 the_vehicle) {
 }
 
 // Its wheels are drawn in while it is high
-void move_wheels_in_or_out(CPU* c, u32 the_vehicle) {
+void move_wheels_in_or_out(u32 the_vehicle) {
     constexpr s32 HIGH = 500, BY = 300;
-    const s32 height = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, the_vehicle + vehicle::POSITION) - thing::y(the_vehicle);
+    const s32 height = terrain::ground_under(the_vehicle) - thing::y(the_vehicle);
     const s32 out = vehicle::wheels_out(the_vehicle) + (height > HIGH ? -BY : BY);
     vehicle::wheels_out.set(the_vehicle, (s16)std::clamp(out, 0, ONE));
 }
@@ -269,7 +265,7 @@ u32 wish_to_turn_back(u32 the_vehicle) {
 // ------------------------------------------------------------------ an aeroplane
 u32 make_aeroplane(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     make_flying(c, the_vehicle, number, place, AEROPLANE_ROUTINES);
-    call_game(c, ROUTINE_BODY_MIDDLE, the_vehicle + vehicle::BODY, MIDDLE_OF_AEROPLANE);
+    physics::set_offset(the_vehicle + vehicle::BODY, vector_of(vehicle_numbers().middle_of_aeroplane));
     return the_vehicle;
 }
 
@@ -320,9 +316,9 @@ void fly_aeroplane(u32 the_vehicle) {
 }
 
 // PLACE_PARTS
-void move_parts_of_aeroplane(CPU* c, u32 the_vehicle) {
+void move_parts_of_aeroplane(u32 the_vehicle) {
     constexpr s16 FASTER_BY = 16, SLOWER_BY = 4, FASTEST = 600;
-    if (!vehicle::off_map(the_vehicle)) move_wheels_in_or_out(c, the_vehicle);
+    if (!vehicle::off_map(the_vehicle)) move_wheels_in_or_out(the_vehicle);
     const s32 speed = vehicle::propeller_speed(the_vehicle) + (wishes(the_vehicle, vehicle::GO) ? FASTER_BY : -SLOWER_BY);
     vehicle::propeller_speed.set(the_vehicle, (s16)std::clamp(speed, 0, (s32)FASTEST));
     turn_propeller(the_vehicle);
@@ -336,7 +332,7 @@ void come_back(u32 the_vehicle) {
 // ------------------------------------------------------------------ a helicopter
 u32 make_helicopter(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     make_flying(c, the_vehicle, number, place, HELICOPTER_ROUTINES);
-    call_game(c, ROUTINE_BODY_MIDDLE, the_vehicle + vehicle::BODY, vehicle::type(the_vehicle) + vehicle_type::BOX_MIDDLE);
+    physics::set_offset(the_vehicle + vehicle::BODY, vehicle::type(the_vehicle) + vehicle_type::BOX_MIDDLE);
     return the_vehicle;
 }
 
@@ -345,13 +341,13 @@ void end_helicopter(CPU* c, u32 the_vehicle, bool free_its_place) { end_as(c, th
 
 // STEERS: from the ground it rises by itself, for as long as its driver only asks it to go ahead or until it is high
 // enough.
-void steer_helicopter(CPU* c, u32 the_vehicle) {
+void steer_helicopter(u32 the_vehicle) {
     constexpr s32 HIGH_ENOUGH = 1000;
     constexpr u32 UPWARDS = vehicle::HAND_BRAKE | vehicle::PAD_AHEAD;
     const u32 type = vehicle::type(the_vehicle), controls = vehicle::controls(the_vehicle);
     if (vehicle::wheels_down(the_vehicle) && (controls & vehicle::TAKE_OFF || (controls & UPWARDS) == UPWARDS)) set_flag(the_vehicle, vehicle::RISES);
     if (has_flag(the_vehicle, vehicle::RISES)) {
-        const s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, the_vehicle + vehicle::POSITION), height = thing::y(the_vehicle);
+        const s32 ground = terrain::ground_under(the_vehicle), height = thing::y(the_vehicle);
         const bool is_high = !(controls & vehicle::GO) && height < ground - HIGH_ENOUGH;
         if (is_high || height < -vehicle_type::highest(type)) clear_flag(the_vehicle, vehicle::RISES);
         lift(the_vehicle, gravity() * vehicle_type::climb(type) >> 6);
@@ -396,9 +392,9 @@ void fly_helicopter(u32 the_vehicle) {
 }
 
 // PLACE_PARTS
-void move_parts_of_helicopter(CPU* c, u32 the_vehicle) {
+void move_parts_of_helicopter(u32 the_vehicle) {
     constexpr s16 ALWAYS_AT = 600;
-    move_wheels_in_or_out(c, the_vehicle);
+    move_wheels_in_or_out(the_vehicle);
     vehicle::propeller_speed.set(the_vehicle, ALWAYS_AT);
     turn_propeller(the_vehicle);
 }
@@ -449,16 +445,16 @@ u32 make_aeroplane(CPU* c) { return make_aeroplane(c, c->r[4], c->r[5], c->r[6])
 void end_aeroplane(CPU* c) { end_aeroplane(c, c->r[4], shots::frees_place(c->r[5])); }                      // GAME 800FC7F8
 void steer_aeroplane(CPU* c) { steer_aeroplane(c->r[4]); }                                                  // GAME 800FC84C
 void fly_aeroplane(CPU* c) { fly_aeroplane(c->r[4]); }                                                      // GAME 800FC988
-void move_parts_of_aeroplane(CPU* c) { move_parts_of_aeroplane(c, c->r[4]); }                               // GAME 800FD204
+void move_parts_of_aeroplane(CPU* c) { move_parts_of_aeroplane(c->r[4]); }                                  // GAME 800FD204
 void stop_turning_in_air(CPU* c) { stop_turning_in_air(c->r[4]); }                                          // GAME 800FD308 and 8010098C
 void look_for_edge(CPU* c) { look_for_edge(c, c->r[4]); }                                                   // GAME 800FD574 and 80100BF8
 void come_back(CPU* c) { come_back(c->r[4]); }                                                              // GAME 800FD66C
 void turn_radius_in_air(CPU* c) { turn_radius_in_air(c->r[4]); }                                            // GAME 800FD724 and 80100DA8
 u32 make_helicopter(CPU* c) { return make_helicopter(c, c->r[4], c->r[5], c->r[6]); }                       // GAME 800FFAEC
 void end_helicopter(CPU* c) { end_helicopter(c, c->r[4], shots::frees_place(c->r[5])); }                    // GAME 800FFBA0
-void steer_helicopter(CPU* c) { steer_helicopter(c, c->r[4]); }                                             // GAME 800FFBF4
+void steer_helicopter(CPU* c) { steer_helicopter(c->r[4]); }                                                // GAME 800FFBF4
 void fly_helicopter(CPU* c) { fly_helicopter(c->r[4]); }                                                    // GAME 800FFD38
-void move_parts_of_helicopter(CPU* c) { move_parts_of_helicopter(c, c->r[4]); }                             // GAME 801008F4
+void move_parts_of_helicopter(CPU* c) { move_parts_of_helicopter(c->r[4]); }                                // GAME 801008F4
 void come_back_slowly(CPU* c) { come_back_slowly(c->r[4]); }                                                // GAME 80100CF0
 
 }  // namespace vehicles_ours

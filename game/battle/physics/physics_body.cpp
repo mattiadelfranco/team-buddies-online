@@ -248,6 +248,11 @@ void put_middle_at(u32 the_body, u32 place) { copy_position(the_body + body::POS
 
 void set_offset(u32 the_body, u32 way) { copy_position(the_body + body::OFFSET, way); }
 
+void set_offset(u32 the_body, const Vector& way) {
+    shots::write_vector(the_body + body::OFFSET, way);
+    mem_write16(the_body + body::OFFSET + position::half_6.offset, 0);
+}
+
 u32 reach_at(u32 the_body, s32 angle) {
     const u32 shape = body::shape(the_body);
     if (shape == body::BALL || shape == body::PILLAR) return body::radius(the_body);

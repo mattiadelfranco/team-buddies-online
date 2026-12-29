@@ -41,6 +41,37 @@ const std::vector<Subject> SUBJECTS = {
     }},
     {"models", {
         {"folders_with_dress", 0x800BD8C0, U16, 7},
+        {"colour_of_flash", 0x800BCB74, U32, 5},
+    }},
+    {"vehicles", {
+        {"frames_of_move", 0x80119858, U16, 22},
+        {"walker_parts", 0x80119884, U16, 11},
+        {"boss_parts", 0x801198A0, U32, 11},
+        {"leg_points", 0x80119818, S16, 16},
+        {"thrown_from", 0x800C7404, S16, 3},
+        {"thrown_by", 0x800C740C, S16, 3},
+        {"middle_of_aeroplane", 0x800C6EC4, S16, 3},
+        {"middle_of_walker", 0x800C717C, S16, 3},
+        {"middle_of_boss", 0x800C73FC, S16, 3},
+        {"unshielded_sides", 0x800C7264, U16, 3},
+        {"unshielded_middle", 0x800C726C, S16, 3},
+    }},
+    {"sounds", {
+        {"group_of_weapon", 0x80047890, U8, 89},
+        {"people_of_colour", 0x80047978, U8, 10},
+    }},
+    {"weapons", {
+        {"sparks_from_boss", 0x800C7A58, S16, 3},
+        {"sparks_to_boss", 0x800C7A60, S16, 3},
+    }},
+    {"buddies", {
+        {"middle_of_body", 0x80051DB4, S16, 3},
+        {"feet_down", 0x8005196C, U16, 9},
+        {"colour_of_debris", 0x800B28F0, U32, 62},
+    }},
+    {"map", {
+        {"sides_of_parted_body", 0x80053E24, U16, 3},
+        {"middle_of_hidden_crate", 0x80053E2C, S16, 3},
     }},
 };
 

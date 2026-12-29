@@ -238,16 +238,6 @@ void units_of_piles(RoutineCase& test) {
     }
 }
 
-void toy_to_tell(RoutineCase& test) {
-    const u32 one = any_toy(test);
-    set(test, setup::story, MATCH_SETUP, !test.chance(10));
-    set(test, toy::name_shown, one, test.random(2));
-    set(test, toy::name, one, test.random(0x10000));
-    if (test.chance(20)) set(test, toy::row, one, toy::FIRST_POWERUP + test.random(3));
-    test.argument(0, one);
-    test.argument(1, test.random(2));
-}
-
 void toy_to_find(RoutineCase& test) {
     const u32 one = any_toy(test);
     test.argument(0, test.chance(80) ? toy::kind(one) : test.random(5));
@@ -305,7 +295,6 @@ const RoutineTests tests(OURS_LISTS, {
     {"toy_numbered", ra(0x8007409Cu), ANSWERS, toy_number},
     {"toys_choose_icons", ra(0x800740BCu), NO_ANSWER, toys_as_read},
     {"toys_share_icons", ra(0x800741A0u), NO_ANSWER, units_of_piles},
-    {"toy_tell_name", ra(0x800744E8u), NO_ANSWER, toy_to_tell},
     {"toy_find", ra(0x80074584u), ANSWERS, toy_to_find},
 });
 

@@ -9,6 +9,8 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/memory/names.h"
 #include "game/battle/models/figures.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/physics/bodies.h"
 #include "weapons.h"
 #include <algorithm>
 
@@ -22,11 +24,6 @@ constexpr std::string_view BARREL = "exit", EYES = "eyes";
 constexpr std::string_view RIGHT_PALM = "bone_palm_r", LEFT_PALM = "bone_palm_l";
 
 const u32 BOSS_PICTURES = ra(0x8011A390u);         // where on the boss its pictures go, a position each
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_GIVE_AMMO = ra(0x80077BD4u);     // (a unit or a vehicle, how much)
-const u32 ROUTINE_TOY_PLACE = ra(0x800EA4DCu);     // (a kind of toy, which of it): where it is among those of this battle
-const u32 ROUTINE_CRATES_LEAVE = ra(0x800E490Cu);  // (whether at the next step, whether with explosions): every crate
 
 constexpr u32 TOY_OF_WEAPON = 2;                   // the kind of toy that a weapon comes out of
 constexpr u32 STEPS_A_SECOND = 25;
@@ -84,14 +81,14 @@ bool become(CPU* c, u32 the_weapon, u32 type, bool without_ammo) {
     if (number == NO_WEAPON || !type) return false;
     weapon::type.set(the_weapon, type);
     draw(c, the_weapon, number);
-    weapon::game_number.set(the_weapon, call_game(c, ROUTINE_TOY_PLACE, TOY_OF_WEAPON, number));
+    weapon::game_number.set(the_weapon, crates::toy_place(TOY_OF_WEAPON, number));
     find_barrels(c, the_weapon);
 
     const u32 owner = weapon::owner(the_weapon);
     if (kind_of_thing(c, owner) != KIND_VEHICLE) find_palms(the_weapon);
     weapon::rounds.set(the_weapon, weapon_type::ammunition(type));
     if (!owner) return true;
-    if (!without_ammo) call_game(c, ROUTINE_GIVE_AMMO, owner, weapon_type::ammunition(type));
+    if (!without_ammo) bodies::add_ammunition(owner, weapon_type::ammunition(type));
     weapon::rounds.set(the_weapon, 0);
     return true;
 }
@@ -163,7 +160,7 @@ void take_hold(CPU* c, u32 the_weapon, u32 whom) {
 void forget(CPU* c, u32 the_weapon, u32 ended) {
     if (ended != weapon::held_unit(the_weapon)) return;
     weapon::held_unit.set(the_weapon, 0);
-    call_game(c, ROUTINE_CRATES_LEAVE, 1, 1);
+    crates::remove_all(c, true, true);
     stop_sound(the_weapon);
 }
 

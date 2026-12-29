@@ -1,5 +1,5 @@
 // battle_start.cpp - a battle begins without the game's menus: what the launcher, the command line or the host of a session
-// asked for is written where the menus leave it (battle_setup.cpp), and the game goes on as if they had been left.
+// asked for is written where the menus left it (battle_setup.cpp).
 #include "battle.h"
 #include "battle_routines.h"
 #include "battle_start.h"
@@ -80,6 +80,3 @@ void battle::wait_for_next(CPU* c) {
     if (netplay_active()) session_battle_start(c);
     else offline_battle_start(c);
 }
-
-// ---------------------------------------------------------------- still called by their addresses (recomp/battle_start.inc)
-u32 battle_start(CPU* c) { battle::wait_for_next(c); return game_program::PLAYS_BATTLE; }     // SYS 8003A7E4

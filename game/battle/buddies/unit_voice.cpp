@@ -1,4 +1,5 @@
 // unit_voice.cpp - the rewrite's units family: what a unit says, one thing at a time, and what it calls out to the others: a taunt, a boast.
+#include "game/battle/match/battle.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
@@ -11,7 +12,6 @@ namespace {
 const u32 CLOCK = ra(0x800BDF9Cu);                   // the battle's, for when something happened
 const u32 LAST_CHEER = ra(0x800B29E8u);              // for each team, what that clock said when one of it last cheered
 
-const u32 ROUTINE_SHUFFLE = ra(0x8004054Cu);         // (-> a row of bytes, how many)
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 const u32 CALLS_DRAWN = ra(0x8004A634u);             // for each team, how many of its bag of calls it has drawn, a byte
@@ -58,13 +58,13 @@ void note_call(u32 said) {
 
 // Every kind comes once before any comes again. Port change: there are bags for four teams, and what the game took for those
 // of the others is the battle's clock and what the sound keeps, which it shuffled. A team without a bag has the first kind
-u32 draw_call(CPU* c, u32 number) {
+u32 draw_call(u32 number) {
     if (number >= TEAMS_BY_GAME) return 0;
     const u32 bag = CALL_BAGS + number * CALLS;
     u32 next = (mem_read8(CALLS_DRAWN + number) + 1) & 0xFF;
     if (next >= CALLS) {
         next = 0;
-        call_game(c, ROUTINE_SHUFFLE, bag, CALLS);
+        battle::shuffle(bag, CALLS);
     }
     const u32 kind = mem_read8(bag + next);
     mem_write8(CALLS_DRAWN + number, (u8)next);
@@ -100,7 +100,7 @@ u32 colour_of_some_enemy(u32 own_number) {
 void unit_taunt(CPU* c) {
     const u32 buddy = c->r[4], number = team::number(unit::team(buddy));
     if (someone_calls()) return;
-    u32 kind = draw_call(c, number), said = 0;
+    u32 kind = draw_call(number), said = 0;
     if (kind == NAMES_AN_ENEMY) {
         said = say_name(c, buddy, colour_of_some_enemy(number));
         if (!said) kind = random_of(NAMES_AN_ENEMY);
@@ -118,7 +118,7 @@ void unit_boast(CPU* c) {
     const u32 pause = (u16)(now - (u16)team::last_boast(its_team));
     if ((maths::random_number() & MORE_AT_MOST) + LEAST_PAUSE >= pause) return;
     team::last_boast.set(its_team, (s16)now);
-    u32 kind = draw_call(c, team::number(its_team)), said = 0;
+    u32 kind = draw_call(team::number(its_team)), said = 0;
     if (kind == NAMES_AN_ENEMY) {
         said = say_name(c, buddy, colour);
         if (!said) kind = random_of(NAMES_AN_ENEMY);

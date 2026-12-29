@@ -7,7 +7,7 @@ const struct { const char* name; u32 bit; } FAMILY_NAMES[] = {
     {"rules", OURS_RULES}, {"crates", OURS_CRATES}, {"shots", OURS_SHOTS}, {"weapons", OURS_WEAPONS},
     {"vehicles", OURS_VEHICLES}, {"units", OURS_UNITS}, {"teams", OURS_TEAMS}, {"ai", OURS_AI},
     {"physics", OURS_PHYSICS}, {"battle", OURS_BATTLE}, {"view", OURS_VIEW},
-    {"lists", OURS_LISTS}, {"effects", OURS_EFFECTS}, {"start", OURS_START}, {"types", OURS_TYPES},
+    {"lists", OURS_LISTS}, {"effects", OURS_EFFECTS}, {"types", OURS_TYPES},
     {"turn", OURS_TURN}, {"ground", OURS_GROUND}, {"scenery", OURS_SCENERY}, {"bodies", OURS_BODIES},
     {"models", OURS_MODELS}, {"species", OURS_SPECIES}, {"sounds", OURS_SOUNDS}, {"all", EVERY_FAMILY}};
 
@@ -61,9 +61,9 @@ u32 g_ours = OURS_FOR_ALL | ours_families(getenv("TB_OURS"));
 // main.cpp, before the game starts. False: this game cannot do what the test harness asks of it, or a word of TB_OURS
 // asks for nothing (changes_nothing). The players' game holds none of the game's own routines that a family on for
 // everyone replaces (rec.h, OURS_WITHOUT_THE_GAMES_OWN), and TB_OURS_CHECK and TB_ROUTINE_TEST run those: a comparison
-// there would be ours against ours.
+// there would be ours against ours. With TB_ROUTINE_AGAINST what they did was kept in files, and none of them runs.
 bool ours_start() {
-    const bool asks_the_games_own = getenv("TB_OURS_CHECK") || getenv("TB_ROUTINE_TEST");
+    const bool asks_the_games_own = getenv("TB_OURS_CHECK") || (getenv("TB_ROUTINE_TEST") && !getenv("TB_ROUTINE_AGAINST"));
     if (OURS_WITHOUT_THE_GAMES_OWN && asks_the_games_own) {
         plog("rewrite: TB_OURS_CHECK and TB_ROUTINE_TEST need a game built whole from the disc (build.sh all): "
              "this one has left out the game's own routines of the families %03X\n", OURS_WITHOUT_THE_GAMES_OWN);

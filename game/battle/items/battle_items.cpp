@@ -10,6 +10,10 @@
 #include "game/battle/memory/stack_room.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/vehicles/vehicles.h"
 #include "items.h"
 
 namespace items {
@@ -19,35 +23,23 @@ const u32 LIST = ra(0x800B5874u);                    // of the places in use (ga
 const u32 ITEM_ROUTINES = ra(0x80053534u);           // thing::routines of an item,
 const u32 THING_ROUTINES = ra(0x800535F0u);          // and of a thing that is of no type yet
 
-const u32 ROUTINE_LAY_OUT_LIST = ra(0x8007490Cu);    // (a list, how many places)
-const u32 ROUTINE_FORGET_ROWS = ra(0x80074834u);     // (a list): it has no rows yet
-const u32 ROUTINE_TAKE_PLACE = ra(0x800749C4u);      // (a list) -> the number of the place, which is then in use
-const u32 ROUTINE_FREE_PLACE = ra(0x80074A34u);      // (a list, the number of a place)
-const u32 ROUTINE_BEGIN_WATCHER = ra(0x80074AB0u);   // (a record): no one watches it
-const u32 ROUTINE_BEGIN_BODY = ra(0x8007CBACu);      // (a body)
-const u32 ROUTINE_BEGIN_THING = ra(0x800757DCu);     // (a record, whether it is in the battle)
 const u32 ROUTINE_END_THING = ra(0x800758DCu);       // (a thing, whether its memory is free again)
-const u32 ROUTINE_THING_LEAVES = ra(0x80075964u);    // (a thing): off the ground's square, and no one watches it any more
-const u32 ROUTINE_MOVE_THING = ra(0x80075AC8u);      // (a thing): it goes on the way it was going, and stands on the ground
-const u32 ROUTINE_NEW_VEHICLE = ra(0x800F23F4u);     // (its number, -> a place) -> a vehicle that stands there
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
-const u32 ROUTINE_EFFECT_AT = ra(0x80084868u);       // (which, -> a place, -> a box or 0)
 
 constexpr u32 END_FOR_GOOD = 3;                      // the flags an item is asked to end with: its place is free again too
 
 u32 item_at(u32 place) { return items_at() + place * item::SIZE; }
 
 // ---------------------------------------------------------------- it begins and ends
-u32 take_item(CPU* c) {
+u32 take_item() {
     if (game_list::used(LIST) >= items_most()) return 0;
-    const s16 place = (s16)call_game(c, ROUTINE_TAKE_PLACE, LIST);
+    const s16 place = (s16)lists::take(LIST);
     const u32 one = item_at((u32)place);
     item::list_place.set(one, place);
     return one;
 }
 
 void begin_item(CPU* c, u32 one) {
-    call_game(c, ROUTINE_BEGIN_THING, one, true);
+    lists::begin_thing(c, one, true);
     thing::routines.set(one, ITEM_ROUTINES);
     item::flags.set(one, 0);
     thing::body_flags.set(one, thing::body_flags(one) | thing::IN_BATTLE);
@@ -55,7 +47,7 @@ void begin_item(CPU* c, u32 one) {
 
 // -> the item, 0 when the toy became something else
 u32 item_from_toy(CPU* c, u32 a_toy, u32 who, u32 place) {
-    const u32 one = take_item(c);
+    const u32 one = take_item();
     if (!one) return 0;
     begin_item(c, one);
     if (toy_becomes_item(c, one, a_toy, who, place)) return one;
@@ -64,9 +56,7 @@ u32 item_from_toy(CPU* c, u32 a_toy, u32 who, u32 place) {
 }
 
 // Bells are fetched in some missions of the story alone
-bool may_lie_here(u32 a_toy) {
-    return toy::row(a_toy) != toy::BELL || (setup::story(MATCH_SETUP) && setup::bells(MATCH_SETUP));
-}
+bool may_lie_here(u32 a_toy) { return toy::row(a_toy) != toy::BELL; }
 
 // ---------------------------------------------------------------- a step of it
 constexpr u16 BLINKS_FROM = 75;                      // when it has fewer steps left than that
@@ -93,7 +83,6 @@ bool taken_away(CPU* c, u32 one) {
     constexpr u16 STEPS = 100, HALF = 50, QUARTER = 25;
     constexpr u16 SELDOM = 11, OFTEN = 3, EVERY_OTHER = 1;   // it is marked at the steps that have all these bits
     constexpr s16 UP = 150;
-    constexpr u32 PUFF = 8;
     if (item::steps_left(one) > STEPS) item::steps_left.set(one, STEPS);
     one_step_less(one);
     const u16 left = item::steps_left(one);
@@ -102,7 +91,7 @@ bool taken_away(CPU* c, u32 one) {
     item::flags.set(one, (left & bits) == bits ? others | item::BLINKS : others);
     if (left) return false;
     item::y.set(one, (s16)(item::y(one) - UP));
-    call_game(c, ROUTINE_EFFECT_AT, PUFF, one + item::POSITION);
+    effects::show_at(c, effects::COLOURS, one + item::POSITION, 0);
     return true;
 }
 
@@ -140,7 +129,7 @@ bool step(CPU* c, u32 one) {
     const u32 kind = toy::kind(item::type(one));
     if (kind == toy::WEAPON) is_over = weapon_step(c, one);
     if (kind == toy::POWERUP) is_over = powerup_step(c, one);
-    call_game(c, ROUTINE_MOVE_THING, one);
+    bodies::step_body(c, one);
     return is_over;
 }
 
@@ -178,7 +167,7 @@ void lay_down(CPU* c, u32 a_toy, u32 place) {
     switch (toy::kind(a_toy)) {
     case toy::BUDDY: return;
     case toy::VEHICLE:
-        if (setup::players(MATCH_SETUP)) call_game(c, ROUTINE_NEW_VEHICLE, toy::number(a_toy), place);
+        if (setup::players(MATCH_SETUP)) vehicles_ours::create(c, toy::number(a_toy), place);
         return;
     default:
         item_from_toy(c, a_toy, 0, place);
@@ -191,17 +180,17 @@ void lay_down(CPU* c, u32 a_toy, u32 place) {
 // of which none is there
 void prepare(CPU* c) {
     constexpr u32 PLACES_OF_GAME = 48;
-    call_game(c, ROUTINE_FORGET_ROWS, LIST);
+    lists::forget_rows_of(LIST);
     for (u32 place = 0; place < PLACES_OF_GAME; place++) {
         const u32 one = item_at(place);
-        call_game(c, ROUTINE_BEGIN_WATCHER, one);
+        lists::make_bare(one);
         thing::routines.set(one, THING_ROUTINES);
-        call_game(c, ROUTINE_BEGIN_BODY, one + thing::BODY);
+        physics::make_new(one + thing::BODY);
         thing::routines.set(one, ITEM_ROUTINES);
     }
 }
 
-void begin_battle(CPU* c) { call_game(c, ROUTINE_LAY_OUT_LIST, LIST, item_places()); }
+void begin_battle() { lists::lay_out_list(LIST, item_places()); }
 
 // ENG 80071650 (): the weapons and the vehicles that the level has lying there from the start
 void lay_down_the_levels(CPU* c) {
@@ -227,9 +216,9 @@ u32 put(CPU* c, u32 a_toy, u32 who, u32 place) {
 
 void end(CPU* c, u32 one, bool place_too) {
     thing::routines.set(one, ITEM_ROUTINES);
-    call_game(c, ROUTINE_THING_LEAVES, one);
+    lists::take_out_of_battle(c, one);
     call_game(c, ROUTINE_END_THING, one, false);
-    if (place_too) call_game(c, ROUTINE_FREE_PLACE, LIST, (u32)(s32)item::list_place(one));
+    if (place_too) lists::give_back(LIST, (u32)(s32)item::list_place(one));
 }
 
 // A power-up that has been there for a while goes up in smoke
@@ -239,7 +228,7 @@ void hit(CPU* c, u32 one) {
     constexpr Cloud SMOKE = {3, 150, 0x808080, 0x060606, 0};
     const u16 left = item::steps_left(one);
     if (toy::kind(item::type(one)) != toy::POWERUP || left > SAFE_ABOVE) return;   // FOR_EVER is above it too
-    for (u32 i = 0; i < CLOUDS; i++) show_cloud(c, call_game(c, ROUTINE_NEW_EFFECT), one + item::POSITION, 0, SMOKE);
+    for (u32 i = 0; i < CLOUDS; i++) show_cloud(c, effects::take_effect(), one + item::POSITION, 0, SMOKE);
     call_own(c, one, own_routine::END, END_FOR_GOOD);
 }
 
@@ -263,7 +252,7 @@ u32 nearest_of_sorts(u32 place, u32 sorts) {
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
-u32 lay_out_list(CPU* c) { begin_battle(c); return 1; }                                     // ENG 800729B0
+u32 lay_out_list(CPU* c) { begin_battle(); return 1; }                                      // ENG 800729B0
 u32 put(CPU* c) { return put(c, c->r[4], c->r[5], c->r[6]); }                               // ENG 800729E0
 void end(CPU* c) { end(c, c->r[4], c->r[5] & 1); }                                          // ENG 800735E4
 void hit(CPU* c) { hit(c, c->r[4]); }                                                       // ENG 80073BDC
