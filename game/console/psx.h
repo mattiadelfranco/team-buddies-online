@@ -110,7 +110,7 @@ void dma_init();
 u32 dma_read(u32 off);
 void dma_write(u32 off, u32 v);
 void dma_mdec_ready();
-bool dma_draws();                      // a list of drawing commands is on its way to the graphics chip
+bool dma_draws();                      // a picture from the disc is on its way to the graphics chip
 
 // ------------------------------------------------------------------ timers
 void timers_init();
@@ -146,6 +146,13 @@ void gpu_gp1(u32 v);
 u32 gpu_read_data();
 void gpu_dma_write(const u32* words, int n);
 void gpu_vblank();
+// What the port's own code tells the screen, without the chip's registers
+enum ScreenWidth : u32 { SCREEN_256, SCREEN_320, SCREEN_512, SCREEN_640 };
+void gpu_set_screen(ScreenWidth wide, int high, bool pal);   // and with pal how long a vblank is
+void gpu_screen_on(bool on);
+void gpu_show(int x, int y);                          // the picture whose corner is there in VRAM comes on the screen
+void gpu_wipe(int x, int y, int w, int h);            // that part of VRAM is black; the width goes up to a multiple of 16, below 1024
+void gpu_draw_list(u32 first);                        // draws a list of packets in RAM, each of which says where the next is
 u16* gpu_vram();
 // when VRAM's own copy (gpu_vram) was last written: the renderer tells of every rectangle it changes; a stamp taken before a
 // rectangle was read is still at least gpu_vram_changed() of it for as long as its words are the same
@@ -643,7 +650,7 @@ void pad_tape_step();            //   the match is about to run its next step: a
 void pad_tape_args(int argc, char** argv); // the battle the command line asks for, for the file's head
 void view_build_begin(u32 view); // rt_call: around the two functions that build a view's primitives
 void view_build_end();
-bool view_list_begin();          // dma_run, a GPU list: true = ask view_packet() for each packet
+bool view_list_begin();          // gpu_draw_list: true = ask view_packet() for each packet
 bool view_packet(u32 addr, u32* words, u32 n); // true = another player's view, do not draw; may move shared ones
 void view_list_end();
 void platform_set_title(const char* text);

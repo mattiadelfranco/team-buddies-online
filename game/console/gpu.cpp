@@ -1,11 +1,13 @@
 // gpu.cpp - GPU command processor (GP0/GP1), VRAM transfers and display state.
 // Drawing is delegated to a Renderer (gpu_sdlgpu.cpp, or in tests one that draws nothing).
 #include "psx.h"
+#include "game/hd/scene/battle_views.h"
 #include "game/hd/scene/scene_drawing.h"
 #include "game/online/snapshot.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/hd/models/hd_scene.h"
 #include "game/hd/ground/hd_world.h"
+#include "game/hud/hd_words.h"
 #include "game/menus/loading_screen.h"
 #include <algorithm>
 #include <cmath>
@@ -913,6 +915,42 @@ void gpu_gp0(u32 w) {
     }
 }
 
+// ---------------------------------------------------------------- the screen, told by the port's own code
+void gpu_show(int x, int y) {
+    w2_flush();
+    u32 ox = s_disp_x, oy = s_disp_y;
+    s_disp_x = (u32)x; s_disp_y = (u32)y;
+    if (s_disp_x != ox || s_disp_y != oy) { // a finished frame is shown
+        interp_flip(gpu_display());
+        fps_game_frame();
+        w2_flip();
+    }
+    if (gpu_tracing()) {
+        plog("  display %d,%d\n", s_disp_x, s_disp_y);
+        static int stacks = 0; // the first few flips: who presents (finds the game's main loop)
+        if (stacks++ < 2) { void platform_log_stack_here(); platform_log_stack_here(); }
+    }
+}
+
+void gpu_screen_on(bool on) {
+    w2_flush();
+    s_disp_off = !on;
+}
+
+void gpu_set_screen(ScreenWidth wide, int high, bool pal) {
+    constexpr u32 PAL = 0x08, SECOND_LINE_AT = 10;
+    w2_flush();
+    s_vrange = (u32)high << SECOND_LINE_AT;
+    set_display_mode((u32)wide | (pal ? PAL : 0));
+}
+
+void gpu_wipe(int x, int y, int w, int h) {
+    constexpr u32 FILL_WITH_BLACK = 0x02000000;
+    gpu_gp0(FILL_WITH_BLACK);
+    gpu_gp0((u32)y << 16 | (u32)x);
+    gpu_gp0((u32)h << 16 | (u32)w);
+}
+
 void gpu_gp1(u32 v) {
     w2_flush();
     u32 c = (v >> 24) & 0x3F;
@@ -922,21 +960,7 @@ void gpu_gp1(u32 v) {
     case 0x02: s_irq = false; break;
     case 0x03: s_disp_off = v & 1; break;
     case 0x04: s_dma_dir = v & 3; break;
-    case 0x05: {
-        u32 ox = s_disp_x, oy = s_disp_y;
-        s_disp_x = v & 0x3FE; s_disp_y = (v >> 10) & 0x1FF;
-        if (s_disp_x != ox || s_disp_y != oy) { // a finished frame is shown
-            interp_flip(gpu_display());
-            fps_game_frame();
-            w2_flip();
-        }
-        if (gpu_tracing()) {
-            plog("  display %d,%d\n", s_disp_x, s_disp_y);
-            static int stacks = 0; // the first few flips: who presents (finds the game's main loop)
-            if (stacks++ < 2) { void platform_log_stack_here(); platform_log_stack_here(); }
-        }
-        break;
-    }
+    case 0x05: gpu_show(v & 0x3FE, (v >> 10) & 0x1FF); break;
     case 0x06: s_hrange = v & 0xFFFFFF; break;
     case 0x07: s_vrange = v & 0xFFFFF; break;
     case 0x08: set_display_mode(v & 0x7F); break;
@@ -984,6 +1008,40 @@ void gpu_dma_write(const u32* words, int n) {
         }
         gpu_gp0(words[i]);
     }
+}
+
+void gpu_draw_list(u32 addr) {
+    u32 guard = 0;
+    static std::vector<u32> buf;
+    static const bool dma_trace = getenv("TB_DMA_TRACE") != nullptr;
+    const bool tr = dma_trace && gpu_tracing();
+    if (tr) plog("dma list @%08X\n", addr);
+    const bool views = view_list_begin(); // online: the list may hold another player's view
+    auto send = [&](u32 at) {
+        const u32 cnt = mem_read32(at) >> 24;
+        buf.resize(cnt);
+        for (u32 k = 0; k < cnt; k++) buf[k] = mem_read32(at + 4 + k * 4);
+        g_gpu_skip_draw = views && cnt && view_packet(at, buf.data(), cnt);
+        if (cnt && hd_words_packet(at)) g_gpu_skip_draw = true;   // the port writes it (hd_words.cpp)
+        if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", at, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");
+        g_gpu_packet = at; // frame interpolation matches primitives by the order the game built them
+        g_gpu_word_at = at + 4;
+        if (cnt) gpu_dma_write(buf.data(), (int)cnt);
+        g_gpu_word_at = 0;
+        g_gpu_packet = 0;
+        if (cnt) draw_view_begun_by(at);
+    };
+    while (guard++ < 0x100000) {
+        u32 hdr = mem_read32(addr);
+        send(addr);
+        // the end: 0xFFFFFF (the console stops at bit 23, which is a RAM address here: 16 MB, rec.h)
+        if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
+        addr = hdr & RAM_MASK & ~3u;
+    }
+    g_gpu_skip_draw = false;
+    battle_views_list_ends();
+    hd_words_list_end();
+    if (views) view_list_end();
 }
 
 u32 gpu_read(u32 off) {
