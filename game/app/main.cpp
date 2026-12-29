@@ -12,6 +12,7 @@
 #include "game/console/psx.h"
 #include "game/data/disc_files.h"
 #include "game/battle/match/battle_program.h"
+#include "game/app/story_options.h"
 #include "game/battle/sounds/heard.h"
 #include "game/battle/weapons/weapon_set.h"
 #include "game/hd/buddies/buddy_pack.h"
@@ -90,10 +91,12 @@ static void raise_stack_limit() {
 }
 #endif
 
-// this player's saves, for the options in them: savedata/SCES-02986/*.bin (TB_CARD_DIR: test harness)
-void cards_open_own() {
-    const char* cd = getenv("TB_CARD_DIR");
-    card_init(cd ? cd : g_base_dir + "savedata");
+// The first time, the options that the player had chosen in the story's game (TB_CARD_DIR, test harness: where its saves are)
+static void take_over_story_options() {
+    if (g_settings.battle_chosen) return;
+    const char* folder = getenv("TB_CARD_DIR");
+    if (story_options(folder ? folder : g_base_dir + "savedata", g_settings.battle)) plog("the battles' options are taken from the story's save\n");
+    g_settings.battle_chosen = true;
 }
 
 static void ev_spu(int id) {
@@ -183,7 +186,7 @@ int main(int argc, char** argv) {
     mdec_init();
     cd_init();
     bios_init();
-    cards_open_own();
+    take_over_story_options();
     texpack::init(g_base_dir);   // texture pictures: textures/ next to the game
     weapon_set_init();           // the weapon set of the settings, if any
     buddy_pack_init();           // and its Buddy pack

@@ -30,7 +30,6 @@ REC_API void six_humans();               // the match is one of all the session'
 void six_pad_index();                    // which pad each player reads
 REC_API void six_pad_index(CPU* c);
 REC_API u32 six_options(u32 player);
-REC_API void six_options_init();
 REC_API void six_camera_all(u32 mode);
 REC_API void six_motors_off();
 // the most buddies a team can have in this battle, 4 as in the game to 12 (tbmap.h, MOST_MEMBERS; six.cpp)
