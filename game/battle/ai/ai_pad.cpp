@@ -30,7 +30,7 @@ Pile pile_to_build(CPU* c, u32 of_team) {
     const u32 WIDTH = 0, HEIGHT = 2, DEPTH = 4;
     const StackRoom room(c, position::SIZE);
     const u32 item = team::build_item(of_team) & 0xFFFF;
-    call(c, routine::PILE_OF_ITEM, item, room.address() + WIDTH, room.address() + HEIGHT, room.address() + DEPTH);
+    call_game(c, routine::PILE_OF_ITEM, item, room.address() + WIDTH, room.address() + HEIGHT, room.address() + DEPTH);
     return {mem_read16(room.address() + WIDTH), mem_read16(room.address() + HEIGHT), mem_read16(room.address() + DEPTH)};
 }
 
@@ -197,7 +197,7 @@ void tell_mind(CPU* c, u32 of_mind, u32 its_pad, u32 place, const Pile& pile) {
 
     const StackRoom room(c, position::SIZE);
     write_standing_place(room.address(), its_pad, place, pile);
-    position::y.set(room.address(), (s16)call(c, routine::GROUND_HEIGHT, room.address()));
+    position::y.set(room.address(), (s16)call_game(c, routine::GROUND_HEIGHT, room.address()));
     set_point(of_mind, room.address());
 }
 
@@ -218,11 +218,11 @@ void show_item(CPU* c, u32 of_team) {
     const s32 height = (s32)pile_to_build(c, of_team).height * SQUARE;
     const StackRoom room(c, position::SIZE);
     const u32 place = room.address();
-    call(c, routine::SQUARE_MIDDLE, team::pad(of_team), place, PAD_MIDDLE);
-    position::y.set(place, (s16)((s32)call(c, routine::GROUND_HEIGHT, place) - height));
+    call_game(c, routine::SQUARE_MIDDLE, team::pad(of_team), place, PAD_MIDDLE);
+    position::y.set(place, (s16)((s32)call_game(c, routine::GROUND_HEIGHT, place) - height));
     position::half_6.set(place, 0);
-    const u32 effect = call(c, routine::NEW_EFFECT);
-    call_with_more(c, routine::SHOW_ICON, effect, place, 0, RISING, SIZE, (u32)toy::icon(toy_of_item), GREY, 0u);
+    const u32 effect = call_game(c, routine::NEW_EFFECT);
+    call_game(c, routine::SHOW_ICON, {effect, place, 0, RISING, SIZE, (u32)toy::icon(toy_of_item), GREY, 0u});
 }
 
 } // namespace

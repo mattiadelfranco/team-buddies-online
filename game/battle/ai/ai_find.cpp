@@ -45,7 +45,7 @@ bool can_be_seen(const Job& job, u32 other) {
 
 // Goes round all the units of the battle that a player steers, for as long as visit(unit) says true. -> whether there was one
 template <class Visit> bool each_player(CPU* c, Visit visit) {
-    const u32 first = call(c, routine::FIRST_UNIT);
+    const u32 first = call_game(c, routine::FIRST_UNIT);
     bool any_player = false;
     u32 other = first;
     while (other) {
@@ -53,7 +53,7 @@ template <class Visit> bool each_player(CPU* c, Visit visit) {
             any_player = true;
             if (!visit(other)) return true;
         }
-        other = call(c, routine::NEXT_UNIT, other);
+        other = call_game(c, routine::NEXT_UNIT, other);
         if (other == first) break;
     }
     return any_player;
@@ -103,12 +103,12 @@ u32 nearest_enemy(const Job& job, u32 sort = ANY_SORT) {
 // Of the team that leads; when that is its own, of the others. By a fault of the game's nobody looks whether there is one:
 // while no team has a point its members are looked for at address 0
 u32 nearest_of_the_best(const Job& job) {
-    const u32 leader = call(job.c, routine::TEAM_IN_THE_LEAD);
+    const u32 leader = call_game(job.c, routine::TEAM_IN_THE_LEAD);
     return leader == its_team(job) ? nearest_enemy(job, thing::UNIT) : nearest_member(job, leader);
 }
 
 // What the team has to bring home or to guard, and who has that in its hands
-u32 its_treasure(const Job& job) { return call(job.c, routine::FIRST_OF_ITS_GROUP, its_team(job)); }
+u32 its_treasure(const Job& job) { return call_game(job.c, routine::FIRST_OF_ITS_GROUP, its_team(job)); }
 
 u32 who_holds_its_treasure(const Job& job) {
     const u32 treasure = its_treasure(job);
@@ -116,7 +116,7 @@ u32 who_holds_its_treasure(const Job& job) {
 }
 
 u32 who_carries_the_ball(const Job& job) {
-    const u32 ball = call(job.c, routine::SPECIAL_CRATE);
+    const u32 ball = call_game(job.c, routine::SPECIAL_CRATE);
     return ball ? crate::holder(ball) : 0;
 }
 
@@ -127,18 +127,18 @@ enum FriendSort : u32 {
     CARRIES_THE_BALL = 230
 };
 
-void take_friend(const Job& job, u32 who) { watch(job.c, job.of_mind, mind::friend_unit, who); }
+void take_friend(const Job& job, u32 who) { watch(job.of_mind, mind::friend_unit, who); }
 
 void take_friend_and_go_there(const Job& job, u32 who) {
     take_friend(job, who);
-    walk_past(job.c, job.of_mind, who);
+    walk_past(job.of_mind, who);
 }
 
-void take_enemy(const Job& job, u32 what) { watch(job.c, job.of_mind, mind::enemy, what); }
+void take_enemy(const Job& job, u32 what) { watch(job.of_mind, mind::enemy, what); }
 
 void take_enemy_and_go_there(const Job& job, u32 what) {
     take_enemy(job, what);
-    walk_past(job.c, job.of_mind, what);
+    walk_past(job.of_mind, what);
 }
 
 // GAME 800DF3D8
@@ -161,6 +161,9 @@ void find_friend(const Job& job) {
     }
 }
 
+// GAME 800DF694
+bool can_find_friend(const Job& job) { return job.sort() != ITS_OWN_BASE || has_a_base(job); }
+
 // ------------------------------------------------------------------ an enemy
 enum EnemySort : u32 {
     MARKED_SCENERY = 42, OF_THE_BEST_TEAM = 70, ANY_PLAYER = 85, ANY_UNIT = 86, ANY_GHOST = 87, ANY_ANIMAL = 88, AN_ALLY = 89,
@@ -176,11 +179,11 @@ u32 nearest_scenery(const Job& job, u32 flags) {
     const u32 distance = room.address(), found = distance + 4, sectors = found + 4;
     const u32 its_sector = thing::sector(job.buddy);
     const auto look_in = [&](u32 the_sector) {
-        call_with_more(job.c, routine::NEAREST_SCENERY, the_sector, flags, its_place(job), distance, found);
+        call_game(job.c, routine::NEAREST_SCENERY, {the_sector, flags, its_place(job), distance, found});
     };
     mem_write32(distance, ~0u);
     mem_write32(found, 0);
-    const u32 count = call(job.c, routine::SECTORS_AROUND, its_sector, sectors);
+    const u32 count = call_game(job.c, routine::SECTORS_AROUND, its_sector, sectors);
     look_in(its_sector);
     if (mem_read32(found)) return mem_read32(found);
     for (u32 i = count; i > 0; i--) look_in(word_at(sectors, i - 1));
@@ -202,7 +205,7 @@ bool find_enemy(const Job& job) {
     case A_MEMBER: take_enemy_and_go_there(job, nearest_member(job, its_team(job))); break;
     case AN_ENEMY: case AN_ENEMY_TOO: take_enemy_and_go_there(job, nearest_enemy(job)); break;
     case A_VEHICLE:
-        take_enemy_and_go_there(job, call(job.c, routine::NEAREST_VEHICLE, its_place(job), unit::vehicle(job.buddy)));
+        take_enemy_and_go_there(job, call_game(job.c, routine::NEAREST_VEHICLE, its_place(job), unit::vehicle(job.buddy)));
         break;
     case ITS_FRIEND: take_enemy_and_go_there(job, mind::friend_unit(job.of_mind)); break;
     case ITS_THING_248: take_enemy_and_go_there(job, mind::thing_248(job.of_mind)); break;
@@ -217,6 +220,8 @@ bool find_enemy(const Job& job) {
     }
     return true;
 }
+
+bool find_enemy_or_go_on(const Job& job) { return find_enemy(job) && goal_finish_well(job.c, job.of_goal) != 0; }
 
 // GAME 800DFB74: whether its enemy's team has a base. By a fault of the game's this is never asked: 155 is the number of the
 // order for that, and its sort is another, BASE_OF_ITS_ENEMY.
@@ -233,8 +238,8 @@ constexpr u32 KINDS_IN_VIEW = kind_bit(KIND_UNIT) | kind_bit(KIND_CRATE) | kind_
 
 u32 what_is_ahead(const Job& job) {
     const u32 HOW_FAR = 7 * 512, HOW_NEAR = 0, TO_EACH_SIDE = 341, NOT_ITS_PAD = team::pad(its_team(job));
-    const u32 found = call_with_more(job.c, routine::FIRST_AHEAD, job.buddy, HOW_FAR, HOW_NEAR, TO_EACH_SIDE, KINDS_IN_VIEW,
-                                     NOT_ITS_PAD, 0u);
+    const u32 found = call_game(job.c, routine::FIRST_AHEAD, {job.buddy, HOW_FAR, HOW_NEAR, TO_EACH_SIDE,
+                                                                KINDS_IN_VIEW, NOT_ITS_PAD, 0u});
     return found ? found : job.buddy;
 }
 
@@ -243,7 +248,7 @@ u32 what_it_looks_at(const Job& job) {
     if (target && buttons & unit::KEEP_FACING) return target;
     if (!(buttons & unit::LOOK_ABOUT)) return what_is_ahead(job);
     const u32 its_view = unit::view(job.buddy);
-    const u32 seen = call(job.c, routine::SEEN_AT, its_view, KINDS_IN_VIEW, view::camera(its_view) + camera::FOCUS);
+    const u32 seen = call_game(job.c, routine::SEEN_AT, its_view, KINDS_IN_VIEW, view::camera(its_view) + camera::FOCUS);
     if (!seen) set_point(job.of_mind, view::camera(its_view) + camera::FOCUS);
     return seen;
 }
@@ -251,7 +256,7 @@ u32 what_it_looks_at(const Job& job) {
 bool lies_in_a_zone(CPU* c, u32 place) {
     const u32 LIST_BYTES = 64;
     const StackRoom zones(c, LIST_BYTES);
-    return call(c, routine::ZONES_AT, place, zones.address()) != 0;
+    return call_game(c, routine::ZONES_AT, place, zones.address()) != 0;
 }
 
 // Scenery in a zone stands for the zone: the order is about the place, unless it is a base
@@ -284,12 +289,12 @@ constexpr u32 SPECIES_THAT_FLY = species_bit(vehicle::PLANE) | species_bit(vehic
 
 u32 nearest_vehicle(const Job& job, u32 species, bool with_riders_too = false) {
     const u32 ALL_COUNT = 0;
-    return call(job.c, routine::NEAREST_OF_SPECIES, its_place(job), species, ALL_COUNT, with_riders_too);
+    return call_game(job.c, routine::NEAREST_OF_SPECIES, its_place(job), species, ALL_COUNT, with_riders_too);
 }
 
 // GAME 800E1040
 void find_vehicle(const Job& job) {
-    const auto take = [&](u32 found) { watch(job.c, job.of_mind, mind::vehicle, found); };
+    const auto take = [&](u32 found) { watch(job.of_mind, mind::vehicle, found); };
     switch (job.order()) {
     case ANY_BUT_TURRET: return take(nearest_vehicle(job, SPECIES_ON_THE_GROUND | SPECIES_THAT_FLY));
     case TURRET: return take(nearest_vehicle(job, species_bit(vehicle::TURRET)));
@@ -306,6 +311,9 @@ void find_vehicle(const Job& job) {
 // ------------------------------------------------------------------ its enemy as something else
 bool enemy_is(const Job& job, ThingKind kind) { return job.enemy && kind_of(job.c, job.enemy) == kind; }
 
+// GAME 800E0FC8
+bool can_find_vehicle(const Job& job) { return job.order() != ITS_ENEMY || enemy_is(job, KIND_VEHICLE); }
+
 // GAME 800E0A54: anything that walks
 bool enemy_can_be_a_friend(const Job& job) {
     if (!job.enemy) return false;
@@ -313,10 +321,9 @@ bool enemy_can_be_a_friend(const Job& job) {
     return sort == thing::UNIT || sort == thing::GHOST || sort == thing::ANIMAL;
 }
 
-u32 take_enemy_as(CPU* c, Field<u32> link) {
-    const Job job = {c, c->r[4]};
-    watch(c, job.of_mind, link, job.enemy);
-    return goal_finish_well(c, job.of_goal);
+u32 take_enemy_as(const Job& job, Field<u32> link) {
+    watch(job.of_mind, link, job.enemy);
+    return goal_finish_well(job.c, job.of_goal);
 }
 
 // ------------------------------------------------------------------ two more things a mind may keep: thing_244 and thing_248
@@ -330,7 +337,7 @@ bool can_find_item(const Job& job) { return job.order() != FIND_AN_ITEM || mem_r
 void find_item(const Job& job) {
     const u32 PLAIN_ITEMS = 0x8;
     if (job.order() != FIND_AN_ITEM) return;
-    watch(job.c, job.of_mind, mind::thing_244, call(job.c, routine::NEAREST_ITEM, its_place(job), PLAIN_ITEMS));
+    watch(job.of_mind, mind::thing_244, call_game(job.c, routine::NEAREST_ITEM, its_place(job), PLAIN_ITEMS));
 }
 
 enum ThingOrder : u32 {
@@ -343,12 +350,12 @@ u32 nearest_scenery_of_any_type(const Job& job) {
     const StackRoom room(job.c, 4 * (1 + LISTED));
     const u32 distance = room.address(), sectors = distance + 4;
     const u32 its_sector = thing::sector(job.buddy);
-    const u32 count = call(job.c, routine::SECTORS_AROUND, its_sector, sectors);
-    u32 found = call(job.c, routine::NEAREST_IN_SECTOR, its_sector, SCENERY, its_place(job), distance);
+    const u32 count = call_game(job.c, routine::SECTORS_AROUND, its_sector, sectors);
+    u32 found = call_game(job.c, routine::NEAREST_IN_SECTOR, its_sector, SCENERY, its_place(job), distance);
     if (found) return found;
     u32 least = ~0u;
     for (u32 i = count; i > 0; i--) {
-        const u32 there = call(job.c, routine::NEAREST_IN_SECTOR, word_at(sectors, i - 1), SCENERY, its_place(job), distance);
+        const u32 there = call_game(job.c, routine::NEAREST_IN_SECTOR, word_at(sectors, i - 1), SCENERY, its_place(job), distance);
         if (mem_read32(distance) < least) {
             found = there;
             least = mem_read32(distance);
@@ -360,7 +367,7 @@ u32 nearest_scenery_of_any_type(const Job& job) {
 constexpr u32 ONE_MARK = 0x20000, OTHER_MARK = 0x40000;   // flags of a type of scenery: what they stand for is not known
 u32 nearest_marked(const Job& job, u32 mark) {
     const u32 ALL_COUNT = 0, NEAREST = 1;
-    return call(job.c, routine::FIND_MARKED, its_place(job), mark, ALL_COUNT, NEAREST);
+    return call_game(job.c, routine::FIND_MARKED, its_place(job), mark, ALL_COUNT, NEAREST);
 }
 
 // GAME 800E06F0
@@ -374,7 +381,7 @@ bool can_find_thing(const Job& job) {
 
 // GAME 800E0804
 void find_thing(const Job& job) {
-    const auto take = [&](u32 found) { watch(job.c, job.of_mind, mind::thing_248, found); };
+    const auto take = [&](u32 found) { watch(job.of_mind, mind::thing_248, found); };
     switch (job.order()) {
     case NEAREST_SCENERY_THERE: return take(nearest_scenery_of_any_type(job));
     case NEAREST_MARKED: return take(nearest_marked(job, ONE_MARK));
@@ -385,7 +392,7 @@ void find_thing(const Job& job) {
     case OWN_BASE: {
         const u32 its_base = base_of(its_team(job));
         take(its_base);
-        return walk_past(job.c, job.of_mind, its_base);
+        return walk_past(job.of_mind, its_base);
     }
     default: return;
     }
@@ -394,67 +401,25 @@ void find_thing(const Job& job) {
 } // namespace
 } // namespace ai
 
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-u32 ai_find_friend_act(CPU* c) {
-    const Job job = {c, c->r[4]};
-    find_friend(job);
-    return goal_finish_well(c, job.of_goal);
-}
-
-// GAME 800DF694
-u32 ai_find_friend_is_possible(CPU* c) {
-    const Job job = {c, c->r[4]};
-    return job.sort() != ITS_OWN_BASE || has_a_base(job);
-}
-
-u32 ai_find_enemy_act(CPU* c) {
-    const Job job = {c, c->r[4]};
-    return find_enemy(job) ? goal_finish_well(c, job.of_goal) : false;
-}
-
-u32 ai_find_enemy_is_possible(CPU* c) { return can_find_enemy({c, c->r[4]}); }
-
-u32 ai_find_item_act(CPU* c) {
-    const Job job = {c, c->r[4]};
-    find_item(job);
-    return goal_finish_well(c, job.of_goal);
-}
-
-u32 ai_find_item_is_possible(CPU* c) { return can_find_item({c, c->r[4]}); }
-
-u32 ai_find_thing_act(CPU* c) {
-    const Job job = {c, c->r[4]};
-    find_thing(job);
-    return goal_finish_well(c, job.of_goal);
-}
-
-u32 ai_find_thing_is_possible(CPU* c) { return can_find_thing({c, c->r[4]}); }
-
-u32 ai_find_what_it_looks_at_act(CPU* c) {
-    const Job job = {c, c->r[4]};
-    find_what_it_looks_at(job);
-    return goal_finish_well(c, job.of_goal);
-}
-
-u32 ai_find_vehicle_act(CPU* c) {
-    const Job job = {c, c->r[4]};
-    find_vehicle(job);
-    return goal_finish_well(c, job.of_goal);
-}
-
-// GAME 800E0FC8
-u32 ai_find_vehicle_is_possible(CPU* c) {
-    const Job job = {c, c->r[4]};
-    return job.order() != ITS_ENEMY || enemy_is(job, KIND_VEHICLE);
-}
-
-u32 ai_enemy_as_friend_act(CPU* c) { return take_enemy_as(c, mind::friend_unit); }                      // GAME 800E0A04
-u32 ai_enemy_as_friend_is_possible(CPU* c) { return enemy_can_be_a_friend({c, c->r[4]}); }
-u32 ai_enemy_as_item_act(CPU* c) { return take_enemy_as(c, mind::item); }                               // GAME 800E0B18
-u32 ai_enemy_as_item_is_possible(CPU* c) { return enemy_is({c, c->r[4]}, KIND_TOY); }                    // GAME 800E0B68
-u32 ai_enemy_as_crate_act(CPU* c) { return take_enemy_as(c, mind::crate); }                             // GAME 800E0C0C
-u32 ai_enemy_as_crate_is_possible(CPU* c) { return enemy_is({c, c->r[4]}, KIND_CRATE); }                 // GAME 800E0C5C
-u32 ai_enemy_as_vehicle_act(CPU* c) { return take_enemy_as(c, mind::vehicle); }                         // GAME 800E0D00
-u32 ai_enemy_as_vehicle_is_possible(CPU* c) { return enemy_is({c, c->r[4]}, KIND_VEHICLE); }             // GAME 800E0D50
+u32 ai_find_friend_act(CPU* c) { return over_at_once({c, c->r[4]}, find_friend); }                               // GAME 800DF3D8
+u32 ai_find_friend_is_possible(CPU* c) { return can_find_friend({c, c->r[4]}); }                                 // GAME 800DF694
+u32 ai_find_enemy_act(CPU* c) { return find_enemy_or_go_on({c, c->r[4]}); }                                      // GAME 800DF784
+u32 ai_find_enemy_is_possible(CPU* c) { return can_find_enemy({c, c->r[4]}); }                                   // GAME 800DFB74
+u32 ai_find_item_act(CPU* c) { return over_at_once({c, c->r[4]}, find_item); }                                   // GAME 800E062C
+u32 ai_find_item_is_possible(CPU* c) { return can_find_item({c, c->r[4]}); }                                     // GAME 800E0600
+u32 ai_find_thing_act(CPU* c) { return over_at_once({c, c->r[4]}, find_thing); }                                 // GAME 800E0804
+u32 ai_find_thing_is_possible(CPU* c) { return can_find_thing({c, c->r[4]}); }                                   // GAME 800E06F0
+u32 ai_find_what_it_looks_at_act(CPU* c) { return over_at_once({c, c->r[4]}, find_what_it_looks_at); }           // GAME 800E0DF4
+u32 ai_find_vehicle_act(CPU* c) { return over_at_once({c, c->r[4]}, find_vehicle); }                             // GAME 800E1040
+u32 ai_find_vehicle_is_possible(CPU* c) { return can_find_vehicle({c, c->r[4]}); }                               // GAME 800E0FC8
+u32 ai_enemy_as_friend_act(CPU* c) { return take_enemy_as({c, c->r[4]}, mind::friend_unit); }                    // GAME 800E0A04
+u32 ai_enemy_as_friend_is_possible(CPU* c) { return enemy_can_be_a_friend({c, c->r[4]}); }                       // GAME 800E0A54
+u32 ai_enemy_as_item_act(CPU* c) { return take_enemy_as({c, c->r[4]}, mind::item); }                             // GAME 800E0B18
+u32 ai_enemy_as_item_is_possible(CPU* c) { return enemy_is({c, c->r[4]}, KIND_TOY); }                            // GAME 800E0B68
+u32 ai_enemy_as_crate_act(CPU* c) { return take_enemy_as({c, c->r[4]}, mind::crate); }                           // GAME 800E0C0C
+u32 ai_enemy_as_crate_is_possible(CPU* c) { return enemy_is({c, c->r[4]}, KIND_CRATE); }                         // GAME 800E0C5C
+u32 ai_enemy_as_vehicle_act(CPU* c) { return take_enemy_as({c, c->r[4]}, mind::vehicle); }                       // GAME 800E0D00
+u32 ai_enemy_as_vehicle_is_possible(CPU* c) { return enemy_is({c, c->r[4]}, KIND_VEHICLE); }                     // GAME 800E0D50

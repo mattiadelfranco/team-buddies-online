@@ -126,7 +126,7 @@ u32 make_of_sort(CPU* c, u32 memory, const Sort& sort, u32 order, u32 of_mind) {
     goal_construct(made);
     goal::routines.set(made, sort.methods);
     if (sort.begin == PLAIN_BEGIN) goal_begin(made, order, of_mind);
-    else call(c, sort.begin, memory, order, of_mind);
+    else call_game(c, sort.begin, memory, order, of_mind);
     return made;
 }
 
@@ -157,9 +157,9 @@ u32 make_on_the_way(CPU* c, u32 parent, u32 order, u32 place, bool marked) {
     const WayMaker maker = way_maker(sort);
     if (!maker.routine && sort != SORT_GO) return 0;
 
-    const u32 memory = goal_take_memory(c);
+    const u32 memory = goal_take_memory();
     if (sort == SORT_GO) go_make_to_place(c, memory, order, of_mind, place);
-    else call_with_more(c, maker.routine, memory, IN_ONE_GO, order, of_mind, place, 0);
+    else call_game(c, maker.routine, {memory, IN_ONE_GO, order, of_mind, place, 0});
     u32 made = mem_read32(memory);
     if (maker.layout == BEHIND_TWO_POINTERS) made = mem_read32(made);
     goal_put_under(parent, made);
@@ -171,7 +171,7 @@ namespace {
 // The goal for an order, which hangs from nothing yet
 u32 goal_for(CPU* c, u32 of_mind, u32 order) {
     const u32 number = sort_of(order);
-    const u32 memory = goal_take_memory(c);
+    const u32 memory = goal_take_memory();
     u32 made = memory;
     if (number == SORT_GO) {
         go_make(c, memory, order, of_mind);
@@ -206,10 +206,10 @@ u32 goal_make_about(CPU* c, u32 parent, u32 order, u32 about) {
     const u32 SORT_7 = 7;
     const u32 METHODS_7 = ra(0x800C50BCu);
     if (sort_of(order) != SORT_7) return 0;
-    const u32 made = goal_take_memory(c);
+    const u32 made = goal_take_memory();
     goal_construct(made);
     goal::routines.set(made, METHODS_7);
-    call(c, routine::BEGIN_TAKE_OVER, made, order, goal::mind(parent), about);
+    call_game(c, routine::BEGIN_TAKE_OVER, made, order, goal::mind(parent), about);
     goal_put_under(parent, made);
     return made;
 }
