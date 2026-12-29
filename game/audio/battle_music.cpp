@@ -1,5 +1,6 @@
 // battle_music.cpp - see battle_music.h. How loud the music is, the sound chip still decides (spu.cpp).
 #include "battle_music.h"
+#include "menu_music.h"
 #include "game/battle/sounds/heard.h"
 #include "game/console/psx.h"
 #include "game/data/disc_songs.h"
@@ -127,6 +128,8 @@ void music::play(const char* file, u32 number, Times times) {
 
 void music::stop() { s_player.reset(); }
 
+void music::silence_menus() { menu_music_silence(); }
+
 void music::pause() {
     if (s_player) s_player->is_paused = true;
 }
@@ -145,7 +148,7 @@ void music_stops(CPU*) { music::stop(); }
 
 // ---------------------------------------------------------------- the snapshot (snapshot.h)
 
-// The disc's song goes on where it was. The level's own begins again
+// The disc's song goes on where it was. The level's own begins again, after the piece that was read of it
 void battle_music_snap(Snap& s) {
     s.section("MUSI");
     bool is_asked = s_player != nullptr;
@@ -157,6 +160,10 @@ void battle_music_snap(Snap& s) {
     s.value(player.is_paused);
     s.value(player.place);
     s.value(player.rest_left);
+    s.value(player.piece);
+    s.value(player.part);
+    s.value(player.before);
+    s.value(player.next);
     if (!s.loading || !s.ok) return;
     open_song(player);
     if (player.of_disc.rate()) player.of_disc.go_to(player.place);

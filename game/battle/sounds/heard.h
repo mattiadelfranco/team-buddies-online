@@ -15,5 +15,6 @@ void play(const char* file, u32 number, Times times);
 void pause();
 bool go_on();                                        // from where it was paused; false: a battle's song was not
 void stop();
+void silence_menus();                                // their song fades away by itself, and a battle does not wait for it
 
 }

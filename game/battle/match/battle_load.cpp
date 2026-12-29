@@ -226,6 +226,7 @@ void read_minds(CPU* c) {
 }
 
 // ---------------------------------------------------------------- models and effects
+const u32 ROUTINE_STOP_MUSIC = ra(0x8003E9CCu);      // (): the menus', which the CD plays
 const u32 GIVE_TOYS_ICONS = ra(0x800740BCu), READ_MODELS = ra(0x800A401Cu);
 const u32 READ_CLIPS = ra(0x800962ACu);              // the units' moves
 const u32 FINISH_WEAPON_TYPES = ra(0x8010341Cu), READ_WEAPON_MODELS = ra(0x801031C4u);
@@ -247,6 +248,8 @@ void words_make_ready(CPU* c) {
 namespace {
 
 void read_models(CPU* c) {
+    call_game(c, ROUTINE_STOP_MUSIC);
+    music::silence_menus();                          // before the sounds are, which open the loudness again
     sounds_load(c);
     call_game(c, GIVE_TOYS_ICONS);
     bar(c, 10);
@@ -287,7 +290,6 @@ void battle_people(CPU* c) {
 
 namespace {
 
-const u32 ROUTINE_STOP_MUSIC = ra(0x8003E9CCu);      // (): the menus' too, which the CD plays
 const u32 SONG_OF_LEVEL = ra(0x800BE808u);           // u8
 
 struct Song { const char* file; u32 number; };
@@ -302,7 +304,6 @@ Song song_of_battle() {
 }
 
 void play_music(CPU* c) {
-    call_game(c, ROUTINE_STOP_MUSIC);
     if (options::other_music(OPTIONS)) return;       // a second file of songs, which this disc does not have
     const Song song = song_of_battle();
     music::play(song.file, song.number, music::AGAIN_AND_AGAIN);
