@@ -34,7 +34,7 @@ int seed_of(u32 record) { return (int)(record >> 2 & 255) + 3; }   // a drawing'
 // The pictures of the effects, by their numbers in the game (seen_effect::look)
 enum Look : u8 {
     SMOKE_1 = 0, SMOKE_2 = 1, SOFT_LIGHT = 3, SPARK = 4, FIVE_POINTS = 5, POP = 6, TEAR = 9, SPRAY = 10,
-    FIREBALL_FIRST = 24, FIREBALL_LAST = 31, LEAF = 32, FLAME_FIRST = 33, FLAME_LAST = 40, EARTH = 41, BONES = 42,
+    FLAME_OF_SUPER_VISION = 16, FIREBALL_FIRST = 24, FIREBALL_LAST = 31, LEAF = 32, FLAME_FIRST = 33, FLAME_LAST = 40, EARTH = 41, BONES = 42,
     RISES_FIRST = 71, BULLET_PICTURE = 73, RISES_LAST = 84, HEART_PICTURE = 85, BUDDY_BIT = 87, GROUND_BURST = 88, SHEEP_WOOL = 89, MEAT = 90
 };
 
@@ -111,10 +111,12 @@ Sprite sprite_of(u32 effect, const Watcher& watcher) {
     return sprite;
 }
 
-// What the pictures of things that rise from a pad or from who takes them show, from RISES_FIRST on; POWERS: not a thing of these
+// What the pictures of things that rise from a pad or from who takes them show, from RISES_FIRST on; POWERS: not a thing of these.
+// The disc has no picture for super vision: its toy has the number of a flame's
 hd::Power risen(u8 look) {
+    if (look == FLAME_OF_SUPER_VISION) return hd::SUPER_VISION;
     static const hd::Power WHAT[] = {hd::AMMO_CACHE, hd::BASE_REPAIR, hd::POWERS, hd::JET_PACK, hd::ROUND, hd::PUMPED_UP, hd::RANDOM, hd::ROCKET_BOOTS,
-                                     hd::SHIELD, hd::POWERS, hd::TELEPORTER, hd::SUPER_VISION, hd::GUN_FRENZY, hd::AMMO};
+                                     hd::SHIELD, hd::SPEED_UP, hd::TELEPORTER, hd::SUPER_VISION, hd::GUN_FRENZY, hd::AMMO};
     return look >= RISES_FIRST && look <= RISES_LAST ? WHAT[look - RISES_FIRST] : hd::POWERS;
 }
 
