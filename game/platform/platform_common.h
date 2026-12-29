@@ -37,10 +37,12 @@ bool platform_quit_requested();
 void platform_quit_if_requested();    // after a pump: saves and exits once the window was closed (or TB_FRAMES)
 bool platform_fast();                 // fast-forward (Tab) or a turbo test run: no pacing
 bool platform_audio_take(int queued, int most); // may a block of sound be queued to the device
-// the sound output (both platforms): blocks of AUDIO_CHUNK frames, the device's queue held near AUDIO_TARGET
+// the sound output (audio_output.cpp): blocks of AUDIO_CHUNK frames, the device's queue held near AUDIO_TARGET
 const int AUDIO_CHUNK = 256, AUDIO_TARGET = 7 * AUDIO_CHUNK, AUDIO_MOST = 3 * AUDIO_TARGET; // 6, 41, 122 ms
 struct AudioStep { bool take; int silence; double ratio; }; // queue the block? silence first (frames); speed
 AudioStep platform_audio_step(int queued); // once per block; queued = frames waiting at the device
+void audio_output_open();                 // a hidden run has none
+void audio_output_close();
 bool shot_due();                      // a screenshot of the frame being presented is wanted (F12, TB_SHOT_*)
 void shot_save(const u8* rgba, int w, int h, int pitch); // RGBA rows, to screenshots/ (or TB_SHOT_DIR)
 void picture_size(int ww, int wh, int native_h, double& vw, double& vh); // size inside the window (aspect)
