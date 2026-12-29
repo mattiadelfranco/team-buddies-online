@@ -7,20 +7,16 @@
 #include "game/battle/memory/team_table.h"
 #include "game/battle/physics/bodies.h"
 #include "game/recompiled/region.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/effects/effects.h"
 #include "shots.h"
 #include <algorithm>
 #include <cstdlib>
 
 namespace shots {
 namespace {
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_SECTOR_OF = ra(0x8006C3B8u);     // (-> a place, 0): -> its sector, 0 off the map
-const u32 ROUTINE_SECTORS_AROUND = ra(0x8006C948u); // (-> a sector, -> a list): how many it put there: it and those next to it
-const u32 ROUTINE_IS_ALLY = ra(0x800799C0u);       // (a team, a unit): 1 if the unit is in a team on its side
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (-> a place)
-const u32 ROUTINE_IS_STEEP = ra(0x800A9858u);      // (x, z): 1 where the square of ground is too steep to go up
-const u32 ROUTINE_SHOW = ra(0x80084868u);          // (which of the ready-made effects, -> a place, -> a direction or 0)
 
 const u32 MAP_NUMBER = ra(0x8004B394u) + 6;        // 16 bits: which map the battle is on
 
@@ -37,7 +33,7 @@ constexpr u32 WORST_SCORE = 0x7FFFFFFF;
 bool on_side_of(CPU* c, u32 owner, u32 one) {
     const u32 who = kind_of_thing(c, owner) == KIND_VEHICLE ? vehicle::gunner(owner) : owner;
     if (!who) return false;
-    return unit::team(one) == unit::team(who) || call_game(c, ROUTINE_IS_ALLY, unit::team(who), one);
+    return unit::team(one) == unit::team(who) || teams::unit_is_ally(unit::team(who), one);
 }
 
 // (Of the units only: a shot may well go for its own side's base. The game has the lines that would spare it, but it
@@ -117,38 +113,37 @@ s32 speed_along_heading(u32 the_shot) { return along(get(shot::heading, the_shot
 
 // A shot that seeks and still has range follows the ground, and ends where that is too steep. One that comes straight
 // down is sent up a little.
-void follow_ground(CPU* c, u32 the_shot) {
+void follow_ground(u32 the_shot) {
     constexpr s32 UP_AT_FIRST = -10, UP = -1;      // up is negative
     const Vector velocity = get(shot::velocity, the_shot);
     const bool goes_on = velocity.x || velocity.z;
     shot::velocity.set(the_shot, 1, (s16)(goes_on ? 0 : velocity.y ? UP : UP_AT_FIRST));
     shot::speed.set(the_shot, (s16)speed_along_heading(the_shot));
-    shot::place.set(the_shot, 1, (s16)call_game(c, ROUTINE_GROUND_HEIGHT, shot::place.at(the_shot, 0)));
+    shot::place.set(the_shot, 1, (s16)terrain::ground_under(the_shot));
 
     const Vector place = get(shot::place, the_shot);
-    if (call_game(c, ROUTINE_IS_STEEP, (u32)place.x, (u32)place.z)) shot::speed.set(the_shot, 0);
+    if (terrain::is_too_steep(place.x, place.z)) shot::speed.set(the_shot, 0);
     follow_velocity(the_shot);
     if (!shot::speed(the_shot)) clear_flag(shot::state, the_shot, shot::GOING);
 }
 
 // Takes a shot that is deep in the ground back along its last step, to about where it went in: the step is halved again
 // and again. out: how high the ground is there
-s32 back_to_surface(CPU* c, u32 the_shot) {
+s32 back_to_surface(u32 the_shot) {
     constexpr s32 NEAR_ENOUGH = 50, SHORTEST_PIECE = 100;   // of the height; of the step, in 4096ths
     const Vector place = get(shot::place, the_shot), velocity = get(shot::velocity, the_shot);
-    const u32 tried_at = c->r[29] - SCRATCH;
+    Vector tried;
     s32 in_ground = 0, above = ONE, ground, depth;          // how much of the step back is too little, and how much too much
     do {
         const s32 back = (in_ground + above) >> 1;
-        write_vector(tried_at, {place.x - (velocity.x * back >> 12), place.y - (velocity.y * back >> 12),
-                                place.z - (velocity.z * back >> 12)});
-        ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, tried_at);
-        depth = vector_at(tried_at).y - ground;
+        tried = {(s16)(place.x - (velocity.x * back >> 12)), (s16)(place.y - (velocity.y * back >> 12)), (s16)(place.z - (velocity.z * back >> 12))};
+        ground = terrain::height_at(tried.x, tried.z);
+        depth = tried.y - ground;
         (depth > 0 ? in_ground : above) = back;
     } while (abs(depth) >= NEAR_ENOUGH && above - in_ground >= SHORTEST_PIECE);
     // the game copies two words: the two bytes after the place come from its stack, and here they are always zero
     const u32 place_at = shot::place.at(the_shot, 0);
-    write_vector(place_at, vector_at(tried_at));
+    write_vector(place_at, tried);
     mem_write16(place_at + 6, 0);
     return ground;
 }
@@ -186,8 +181,8 @@ void bounce(CPU* c, u32 the_shot) {
 
 // a shot that does not bounce: it lies there until its fuse is over, or this is its end
 void land(CPU* c, u32 the_shot) {
-    constexpr u32 SHOW_DUST = 15;                  // of ROUTINE_SHOW
-    call_game(c, ROUTINE_SHOW, SHOW_DUST, shot::place.at(the_shot, 0), 0);
+    constexpr u32 SHOW_DUST = 15;                  // of effects::Show
+    effects::show_at(c, SHOW_DUST, shot::place.at(the_shot, 0), 0);
     stop(the_shot);
     if (shot::state(the_shot) & shot::HAS_FUSE) set_flag(shot::state, the_shot, shot::GOING);
     else clear_flag(shot::state, the_shot, shot::GOING);
@@ -201,13 +196,11 @@ void land(CPU* c, u32 the_shot) {
 
 // The best thing for a shot to go for in its sector and the ones around it.
 u32 find_prey(CPU* c, u32 the_shot) {
-    constexpr u32 MOST_SECTORS = 9;
-    const u32 its_sector = call_game(c, ROUTINE_SECTOR_OF, shot::place.at(the_shot, 0));
+    const u32 its_sector = physics::sector_at(get(shot::place, the_shot));
     if (!its_sector) return 0;
-    const StackRoom list(c, MOST_SECTORS * 4);
-    const s32 sectors = (s32)call_game(c, ROUTINE_SECTORS_AROUND, its_sector, list.address());
+    const physics::Sectors sectors = physics::sectors_around(its_sector);
     Found best = {0, WORST_SCORE};
-    for (s32 i = 0; i < sectors; i++) best = best_of_sector(c, the_shot, mem_read32(list.address() + (u32)i * 4), best);
+    for (u32 i = 0; i < sectors.count; i++) best = best_of_sector(c, the_shot, sectors.at[i], best);
     return best.thing;
 }
 
@@ -242,17 +235,17 @@ u32 choose_prey(CPU* c, u32 the_shot) {
 void meet_ground(CPU* c, u32 the_shot) {
     constexpr s32 DEEP = 51;
     const u32 type = shot::type(the_shot);
-    s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, shot::place.at(the_shot, 0));
+    s32 ground = terrain::ground_under(the_shot);
     if (shot_type::bounce(type) && shot::speed(the_shot) >= shot::thrust(the_shot))
         set_flag(shot::body_flags, the_shot, shot::FALLS);
     const s32 depth = shot::place(the_shot, 1) - ground;    // up is negative
     if (depth <= 0) return;
 
     if (shot_type::kind(type) == shot_type::SEEKER && shot::range_left(the_shot) > 0) {
-        follow_ground(c, the_shot);
+        follow_ground(the_shot);
         return;
     }
-    if (depth >= DEEP) ground = back_to_surface(c, the_shot);
+    if (depth >= DEEP) ground = back_to_surface(the_shot);
     shot::place.set(the_shot, 1, (s16)ground);
     if (shot::state(the_shot) & shot::HAS_FUSE) set_flag(shot::state, the_shot, shot::FUSE_BURNS);
     if (shot_type::bounce(type)) bounce(c, the_shot);
