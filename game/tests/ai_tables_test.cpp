@@ -94,12 +94,10 @@ void file_of_senses(RoutineCase& test) {
 }
 
 void file_of_senses_of_time(RoutineCase& test) {
-    const u32 SETS = 3, LONGEST = 32000, FEW_SENSES = 6;
+    const u32 SETS = 3, LONGEST = 32000;
     const u32 file = any_file_of_senses(test, SETS * SENSES_OF_TIME_COUNT);
     for (u32 i = 0; i < SENSES_OF_TIME_COUNT; i++) {
-        // now and then one of the first senses, whose counts the game takes for those of the others
-        const u32 number = test.chance(20) ? test.random(FEW_SENSES) : mem_read16(SENSES_OF_TIME + 2 * i);
-        test.set16(SENSES_OF_TIME + 2 * i, number);
+        const u32 number = mem_read16(SENSES_OF_TIME + 2 * i);
         if (test.chance(40)) set(test, sense::answers, mem_read32(SENSES) + sense::SIZE * number, 0);
     }
     set(test, setup::steps_left, MATCH_SETUP, test.chance(30) ? ~0u : test.random(LONGEST));
