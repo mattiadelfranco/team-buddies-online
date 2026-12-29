@@ -136,8 +136,8 @@ u32 load_condition(u32 file) {
 }
 
 // The number of its sort is a part of it, how the battle ends, and it stands there
-u32 load_ending(CPU* c, u32 file) {
-    rules::read_ending(c, rules::take_ending(), file);
+u32 load_ending(u32 file) {
+    rules::read_ending(rules::take_ending(), file);
     return file + ending_in_file::LISTS + words_of_ending(file) * WORD;
 }
 
@@ -195,7 +195,7 @@ u32 load_record(CPU* c, u32 record) {
     case TYPE_CHANGE: return load_type_change(file);
     case SENSOR: return load_sensor(file);
     case CONDITION: return load_condition(file);
-    case WON: case LOST: case BONUS: case MOST_POINTS: case FEWEST_POINTS: return load_ending(c, record);
+    case WON: case LOST: case BONUS: case MOST_POINTS: case FEWEST_POINTS: return load_ending(record);
     case SORT_7: return load_by_address(c, READ_SORT_7, record);
     case TEAM_ORDER: return load_by_address(c, READ_TEAM_ORDER, record);
     case VEHICLE_TURNED: return load_by_address(c, READ_VEHICLE_TURNED, record);
@@ -354,7 +354,7 @@ void mode_load_rule(CPU* c) { go_on_to(c->r[4], load_rule(c, file_at(c->r[4])));
 void mode_load_type_change(CPU* c) { go_on_to(c->r[4], load_type_change(file_at(c->r[4]))); } // ENG 80071920
 void mode_load_sensor(CPU* c) { go_on_to(c->r[4], load_sensor(file_at(c->r[4]))); }           // ENG 80071984
 void mode_load_condition(CPU* c) { go_on_to(c->r[4], load_condition(file_at(c->r[4]))); }     // ENG 80071A94
-void mode_load_ending(CPU* c) { go_on_to(c->r[4], load_ending(c, mem_read32(c->r[4]))); }     // ENG 80071C04
+void mode_load_ending(CPU* c) { go_on_to(c->r[4], load_ending(mem_read32(c->r[4]))); }     // ENG 80071C04
 void mode_load_ground_animation(CPU* c) { go_on_to(c->r[4], load_ground_animation(c, file_at(c->r[4]))); }   // ENG 8007206C
 void mode_load_scenery_change(CPU* c) { go_on_to(c->r[4], load_scenery_change(c, file_at(c->r[4]))); }       // ENG 800720B8
 void mode_load_steam(CPU* c) { go_on_to(c->r[4], load_steam(c, file_at(c->r[4]))); }          // ENG 800721EC

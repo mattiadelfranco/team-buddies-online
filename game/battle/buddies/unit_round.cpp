@@ -8,6 +8,7 @@
 #include "game/battle/input/input_routines.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/lists.h"
 #include "units.h"
 #include <algorithm>
 #include <cstdlib>
@@ -31,10 +32,8 @@ const u32 ROUTINE_THINK = ra(0x800CCACCu);           // (a mind, -> what its uni
 const u32 ROUTINE_ADD_AMMUNITION = ra(0x80077BD4u);  // (thing, how much)
 const u32 ROUTINE_HEAL = ra(0x80075FD0u);            // (thing, how much)
 const u32 ROUTINE_READ_PAD = ra(0x8009FDC8u);        // (a view, -> where to): the pad of its player, as what its unit is told to do
-const u32 ROUTINE_HOLD_STEP = ra(0x8005D3F0u);       // (unit, buttons just pressed)
 const u32 ROUTINE_PICK_TARGET = ra(0x8005A390u), ROUTINE_LOOK_FOR_SEAT = ra(0x80057690u);   // (unit)
 const u32 ROUTINE_LOOK_ABOUT = ra(0x80054F40u);      // (unit, its camera, buttons just pressed, buttons held)
-const u32 ROUTINE_PRESS_FIRE = ra(0x8005504Cu);      // (unit, -> moves)
 const u32 ROUTINE_WEAPON_READY = ra(0x80105A04u);    // (what is in a hand) -> not 0: it could shoot now
 const u32 ROUTINE_SHOOT = ra(0x80077E74u);           // (unit): what it has in its hands is to fire, and it is no more invisible
 const u32 ROUTINE_RELEASE_VEHICLE = ra(0x800F4DDCu); // (vehicle, unit): if it is the unit at its gun, that stops shooting
@@ -45,10 +44,8 @@ const u32 ROUTINE_FACE_TARGET = ra(0x8005AA00u);     // (unit)
 const u32 ROUTINE_SWOLLEN_STEP = ra(0x800552BCu);    // (unit): one step of being pumped up
 const u32 ROUTINE_STEP = ra(0x80056AB4u);            // (unit)
 const u32 ROUTINE_SNEAK_STEP = ra(0x80077AACu);      // (unit): one that can make itself invisible does, after a while
-const u32 ROUTINE_FEEL_GROUND = ra(0x80054AECu);     // (unit)
 const u32 ROUTINE_ASK_MOVES = ra(0x8005DB3Cu);       // (unit, moves)
 const u32 ROUTINE_ANIMATE = ra(0x8005C614u);         // (unit)
-const u32 ROUTINE_UNTIE = ra(0x80074B50u);           // (who points, at what)
 const u32 ROUTINE_HEIGHT_UNDER = ra(0x800AB6B0u);    // (-> a place) -> the ground's height there
 const u32 ROUTINE_ZONES_AT = ra(0x800EC824u);        // (-> a place, -> where to list them) -> how many of the rules' zones it is in
 const u32 ROUTINE_COUNT_IN_ZONE = ra(0x800EC964u);   // (a zone's sensor, unit)
@@ -217,7 +214,7 @@ u16 press_fire(CPU* c, u32 buddy, const Buttons& buttons, u16 moves) {
     c->r[29] -= ROOM;
     const u32 place = c->r[29];
     mem_write16(place, moves);
-    call_game(c, ROUTINE_PRESS_FIRE, buddy, place);
+    unit_press_fire(c, buddy, place);
     moves = mem_read16(place);
     c->r[29] += ROOM;
     return moves;
@@ -362,7 +359,7 @@ void step(CPU* c, u32 buddy, bool fires) {
     call_game(c, ROUTINE_EFFECT_STEP, buddy);
     if (!on_foot(buddy)) return;
     if (unit::ground(buddy) != LAVA) drop_flag(buddy, unit::IN_LAVA);
-    if (!unit::stands_on(buddy) && unit::ground(buddy)) call_game(c, ROUTINE_FEEL_GROUND, buddy);
+    if (!unit::stands_on(buddy) && unit::ground(buddy)) unit_feel_ground(c, buddy);
 }
 
 // ---------------------------------------------------------------- its body
@@ -375,7 +372,7 @@ void move_body(CPU* c, u32 buddy, u16 moves, u16 held) {
     if (carries_something(c, buddy)) {
         call_own(c, buddy, own_routine::HOLD_LOAD);
         if (const u32 target = unit::target(buddy)) {
-            call_game(c, ROUTINE_UNTIE, buddy, target);
+            lists::watch_once_less(buddy, target);
             unit::target.set(buddy, 0);
             unit::aim_returns.set(buddy, 1);
         }
@@ -485,7 +482,7 @@ void one_round(CPU* c, u32 buddy) {
     suffer_a_step(c, buddy);
 
     Buttons buttons = take_orders(c, buddy);
-    call_game(c, ROUTINE_HOLD_STEP, buddy, buttons.pressed);
+    unit_hold_step(c, buddy, buttons.pressed);
     if (buttons.pressed) unit::last_press.set(buddy, mem_read32(STEPS_NOW));
     end_look_ahead(buddy, buttons);
     look_around(c, buddy, buttons);

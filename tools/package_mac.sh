@@ -68,7 +68,7 @@ sh "$ROOT/tools/package_maker.sh" "$D" "$OUT"
 for f in "$ROOT"/hd/*; do case "$f" in *.md) ;; *) cp "$f" "$D/maker/" ;; esac; done
 MAKER=$(cd "$D" && find maker -type f)
 find "$D" -type f -exec chmod 644 {} +
-for f in $GAMES TeamBuddies TeamBuddiesLauncher maker/make_game maker/recomp maker/bin/clang maker/bin/ld64.lld; do chmod 755 "$D/$f"; done
+(cd "$D" && chmod 755 $GAMES TeamBuddies TeamBuddiesLauncher maker/make_game maker/recomp maker/bin/*) # maker/bin/ holds only programs
 
 # exactly these files, nothing else
 { printf '%s\n' $GAMES TeamBuddies TeamBuddiesLauncher libSDL3.0.dylib libMoltenVK.dylib CHANGELOG.md LICENSE PLAYING.md README.txt $MAKER; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"

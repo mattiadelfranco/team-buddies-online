@@ -1,5 +1,7 @@
 // shots.h - what the rewrite's shots_*.cpp share (family OURS_SHOTS, recomp/shots.inc). The fields of a shot and of its
 // type are in game_records.h.
+//
+// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
 #pragma once
 #include "game/battle/map/map_size_routines.h"
 #include "game/console/psx.h"
@@ -102,7 +104,75 @@ constexpr u32 HIT_THEM = 1;
 
 // the bit of an end's second argument that says to free the record's place too
 constexpr u32 FREE_ITS_PLACE = 1;
+inline bool frees_place(u32 flags) { return (flags & FREE_ITS_PLACE) != 0; }
 // what the game itself passes to end a thing for good: that bit, and one that no shot looks at
 constexpr u32 END_FOR_GOOD = 3;
+
+// ---- how a shot begins and ends (shots_life.cpp, where the four kinds that share the list are told: a shot, a blow, a blast
+// that is an explosion, a puddle)
+u32 take_place();                                       // a place in the list for a new one, not made yet; 0: all are in use
+void give_back_place(u32 the_shot);
+u32 make_and_launch(CPU* c, u32 type, u32 shooter);     // a weapon's new shot, still without a place and a direction. 0: no type, or no place
+void step_every_shot(CPU* c);                           // once for every step of the rules; one that says it is over ends
+// Each makes its kind in a place of the list. -> the same. battle_knows: others may watch it
+u32 make(CPU* c, u32 the_shot, bool battle_knows);
+u32 make_unused(CPU* c, u32 the_shot);                  // puts in order a place that no shot has used yet, as the battle is loaded
+enum class BlowSort : u32 { FIRST = 1, SECOND = 2, THIRD = 3 };   // THIRD: what a unit does to a stunned one, to grab it
+u32 make_blow(CPU* c, u32 blow, bool battle_knows, BlowSort sort);
+u32 make_blast(CPU* c, u32 blast, bool battle_knows);
+u32 make_puddle(CPU* c, u32 puddle, bool battle_knows);
+// They take what their type says. Their place, their direction and an explosion's size are given to them later. shooter: 0 no one
+void launch(u32 the_shot, u32 type, u32 shooter);
+void launch_blast(u32 blast, u32 type, u32 shooter);
+void launch_puddle(CPU* c, u32 puddle, u32 type, u32 shooter);   // with a glow that stays with it
+void end(CPU* c, u32 the_shot, bool free_its_place);    // of any kind: nothing is drawn for it any more, the battle no longer knows of it
+void forget(CPU* c, u32 the_shot, u32 ended);           // something it points at has ended
+void forget_striker(CPU* c, u32 blow, u32 ended);       // the same for a blow
+
+// ---- how it moves (shots_motion.cpp)
+u32 damage(u32 the_shot);                               // that it does, 0 to 255: half as much again from an upgraded weapon
+bool burn_fuse(u32 the_shot);                           // a step of its fuse. false: it is over, and the shot has the size of its explosion
+void gain_speed(u32 the_shot);                          // in a step, up to its type's top speed
+void lose_speed(u32 the_shot);                          // in a step, for the kind that slows down by itself
+void follow_velocity(u32 the_shot);                     // its heading becomes the direction it moves in
+void slow_by_drag(u32 the_shot);                        // a step of the air's drag
+void stop(u32 the_shot);                                // where it is, and from there it falls
+void write_angles_to_look_along(const Vector& v, u32 to);   // the two a model is turned by, s16 each: tilt, then around
+void bend_path(u32 the_shot);                           // in a step, by the angle of its type
+void send_off(u32 the_shot, u32 direction_at, s32 speed);
+void add_push(u32 the_shot, u32 hit_place, u32 push_at);   // what it gives to the push on something it hits, whose place is at hit_place
+
+// ---- in the air (shots_flight.cpp)
+void move(CPU* c, u32 the_shot);                        // by a step
+void place_body(CPU* c, u32 the_shot);                  // what it hits with comes to where it is
+bool stay_on_map(CPU* c, u32 the_shot);                 // false: its next step led off the map, and it was stopped at the edge
+void seek(CPU* c, u32 the_shot);                        // a step of one that seeks
+void leave_fire(CPU* c, u32 the_shot);                  // what a ball of fire leaves behind in a step: a flame, or smoke
+
+// ---- what it seeks, and the ground (shots_target.cpp). A thing, 0: none
+u32 choose_prey(CPU* c, u32 the_shot);                  // and the shot is to hear when that ends
+u32 find_prey(CPU* c, u32 the_shot);                    // the best one in its sector and those around it
+u32 player_as_prey(u32 the_shot);                       // of a shot of the boss that finds nothing
+void meet_ground(CPU* c, u32 the_shot);                 // what the ground does to it after its step
+
+// ---- its step, its end, and the rays (shots_step.cpp, shots_fire.cpp, shots_ray.cpp). A step says whether it goes on
+bool step(CPU* c, u32 the_shot);
+void leave_weapon(CPU* c, u32 the_shot, s32 aside);     // it was made and launched, and leaves what its owner holds. aside: an angle
+void burst(CPU* c, u32 the_shot);                       // the end of one that bursts into others
+bool step_ray(CPU* c, u32 ray);                         // it leaps to the nearest thing it can strike
+void strike_at_once(CPU* c, u32 beam);                  // as it leaves the weapon
+
+// ---- what is touched (shots_contact.cpp). hit_them: what is found is hit, and not only looked for
+bool shot_touches(CPU* c, u32 the_shot);                // one without an explosion hits it here; the others at their end
+void strike(CPU* c, u32 blow, u32 striker, u32 bone_number, s16 which_move);   // a unit strikes with this bone, in this of its two moves (unit::UPPER, LEGS)
+u32 blow_damage(u32 blow);                              // 0 to 255
+void first_place(CPU* c, u32 blow);                     // its size and where it begins
+void move_blow(CPU* c, u32 blow);                       // with the bone that strikes
+bool step_blow(CPU* c, u32 blow);
+bool blow_touches(CPU* c, u32 blow, bool hit_them);
+bool third_blow_touches(CPU* c, u32 blow, bool hit_them);   // that touches anything, hurt or not
+void step_blast(CPU* c, u32 blast);                     // its only one
+void blast_touches(CPU* c, u32 blast, bool hit_them);   // an explosion or a puddle
+bool step_puddle(CPU* c, u32 puddle);
 
 }

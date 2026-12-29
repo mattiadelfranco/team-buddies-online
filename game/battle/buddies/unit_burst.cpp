@@ -4,6 +4,8 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/stack_room.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/bodies.h"
 #include "units.h"
 #include "shared/team_colours.h"
 
@@ -13,8 +15,6 @@ namespace {
 const u32 ROUTINE_TAKE_PLACE = ra(0x80106E34u);      // () -> a free place of the list of shots
 const u32 ROUTINE_MAKE_SHOT = ra(0x8010779Cu);       // (that place, 1: the battle is to know of it) -> the shot
 const u32 ROUTINE_SEND_OFF = ra(0x8010C12Cu);        // (a shot, -> its direction, how fast)
-const u32 ROUTINE_TIE = ra(0x80074B30u);             // (who points, at what): it learns when that is gone
-const u32 ROUTINE_WARM_STEP = ra(0x80076214u);       // (a thing): its warmth goes on towards that of the place it is in
 const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
 const u32 ROUTINE_MAKE_SPARK = ra(0x80086F1Cu);      // (an effect, -> where, -> how it moves, its size) -> the same, 0 none
 const u32 LIST_OF_SHOTS = ra(0x801198F8u);           // (game_list)
@@ -128,7 +128,7 @@ void let_hand_fly(CPU* c, u32 buddy, u32 hand, Space direction) {
     write_place(way.address(), direction);
     call_game(c, ROUTINE_SEND_OFF, flying, way.address(), HAND_SPEED);
     shot::body_flags.set(flying, shot::body_flags(flying) & ~shot::SHOWN);
-    call_game(c, ROUTINE_TIE, buddy, flying);
+    lists::start_to_watch(buddy, flying);
     write_place(flying + unit::POSITION, place_of_hand(buddy, hand));
 }
 
@@ -157,7 +157,32 @@ void be_in_a_move(u32 buddy) {
     unit::frame.set(buddy, unit::LEGS, 0);
 }
 
-void burst(CPU* c, u32 buddy) {
+// ---------------------------------------------------------------- what else walks
+bool still_falls(u32 buddy, u32 its_fall) {
+    return its_fall && unit::clip(buddy, unit::UPPER) == its_fall && unit::frame(buddy, unit::UPPER) < (u16)clip::last(its_fall);
+}
+
+// One step of a unit that is dying and is no Buddy, until it lies there
+void fall_and_vanish(CPU* c, u32 buddy) {
+    constexpr u32 LIGHT = 3, SIZE_OF_LIGHT = 256;
+    call_own(c, buddy, own_routine::NO_PUSH);
+    unit::speed_z.set(buddy, 0);
+    unit::speed_x.set(buddy, 0);
+    unit::pace.set(buddy, 0);
+    const u32 its_fall = find_clip(unit_type::moves(unit::type(buddy)), 0, moveset::DEATH);
+    bodies::step_warmth(c, buddy);
+    if (still_falls(buddy, its_fall)) return;
+    unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::REMOVED);
+    sounds::play(SOUND_OF_END, buddy + unit::POSITION);
+    show_burst_of_light(c, buddy + unit::BODY + body::POSITION, LIGHT, SIZE_OF_LIGHT);
+    const u32 its_colour = mem_read32(COLOURS_OF_TYPES + 4 * unit_type::number(unit::type(buddy)));
+    throw_debris(c, lower_end_of(buddy + unit::BODY), colour_of_debris(buddy, its_colour));
+}
+
+}  // namespace
+
+// It bursts, in the way its effect_flags say (unit::ENDING)
+void unit_burst(CPU* c, u32 buddy) {
     const u32 its_body = buddy + unit::BODY;
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::DYING);
     lose_body(its_body);
@@ -173,36 +198,6 @@ void burst(CPU* c, u32 buddy) {
     throw_debris(c, middle, colour_of_debris(buddy, team_colours::as_in_game(team_colours::of((int)team::colour(unit::team(buddy))).plain)));
 }
 
-// ---------------------------------------------------------------- what else walks
-bool still_falls(u32 buddy, u32 its_fall) {
-    return its_fall && unit::clip(buddy, unit::UPPER) == its_fall && unit::frame(buddy, unit::UPPER) < (u16)clip::last(its_fall);
-}
-
-void fall_and_vanish(CPU* c, u32 buddy) {
-    constexpr u32 LIGHT = 3, SIZE_OF_LIGHT = 256;
-    call_own(c, buddy, own_routine::NO_PUSH);
-    unit::speed_z.set(buddy, 0);
-    unit::speed_x.set(buddy, 0);
-    unit::pace.set(buddy, 0);
-    const u32 its_fall = find_clip(unit_type::moves(unit::type(buddy)), 0, moveset::DEATH);
-    call_game(c, ROUTINE_WARM_STEP, buddy);
-    if (still_falls(buddy, its_fall)) return;
-    unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::REMOVED);
-    sounds::play(SOUND_OF_END, buddy + unit::POSITION);
-    show_burst_of_light(c, buddy + unit::BODY + body::POSITION, LIGHT, SIZE_OF_LIGHT);
-    const u32 its_colour = mem_read32(COLOURS_OF_TYPES + 4 * unit_type::number(unit::type(buddy)));
-    throw_debris(c, lower_end_of(buddy + unit::BODY), colour_of_debris(buddy, its_colour));
-}
-
-}  // namespace
-
-// ---------------------------------------------------------------- the routines
-// ENG 80064678 (unit): it bursts, in the way its effect_flags say (unit::ENDING)
-void unit_burst(CPU* c) {
-    burst(c, c->r[4]);
-}
-
-// ENG 8005CD88 (a unit that is dying, no Buddy): one step of it, until it lies there
-void unit_fall_step(CPU* c) {
-    fall_and_vanish(c, c->r[4]);
-}
+// ---------------------------------------------------------------- still called by their addresses
+void unit_burst(CPU* c) { unit_burst(c, c->r[4]); }          // ENG 80064678
+void unit_fall_step(CPU* c) { fall_and_vanish(c, c->r[4]); }  // ENG 8005CD88
