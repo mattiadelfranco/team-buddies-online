@@ -22,10 +22,7 @@ public:
     u16 word(int x, int y) const { return memory_[((top_ + y) & (MEMORY_HIGH - 1)) * MEMORY_WIDE + ((left_ + x / dots_in_word()) & (MEMORY_WIDE - 1))]; }
     u32 rgba(int x, int y) const {
         const u16 here = word(x, y);
-        const u16 shown = kind_ == IN_16 ? colour(here >> (x & 3) * 4 & 15) : kind_ == IN_256 ? colour(here >> (x & 1) * 8 & 255) : here;
-        if (!shown) return 0;
-        const auto whole = [&](int shift) { const u32 five = shown >> shift & 31; return five << 3 | five >> 2; };
-        return whole(0) | whole(5) << 8 | whole(10) << 16 | 0xFF000000u;
+        return texpack::rgba_of_texel(kind_ == IN_16 ? colour(here >> (x & 3) * 4 & 15) : kind_ == IN_256 ? colour(here >> (x & 1) * 8 & 255) : here);
     }
 private:
     enum { IN_16, IN_256, IN_ALL };            // how many colours it can have
