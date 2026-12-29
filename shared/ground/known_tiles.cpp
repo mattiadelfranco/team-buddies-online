@@ -2,6 +2,7 @@
 #include "known_tiles.h"
 #include "neon_look.h"
 #include "pad_look.h"
+#include "tile_drawing.h"
 #include "tile_look.h"
 #include <algorithm>
 #include <iterator>
@@ -71,6 +72,20 @@ Rgb colour_of(Shade shade) {
 }
 
 const KnownTile* known_tile(uint64_t picture, uint64_t colours) { return row_of(TILES, picture, colours); }
+
+const KnownTile* known_tile(const Tile& tile) {
+    const KnownTile* const drawn = drawn_tile(tile);
+    return drawn ? drawn : known_tile(hash_of(tile.dots), hash_of(tile.colours));
+}
+
+KnownTiles known_tiles() { return {std::begin(TILES), std::end(TILES)}; }
+
+KnownTiles known_tiles_of(uint64_t picture) {
+    const auto is_before = [](const KnownTile& tile, uint64_t wanted) { return tile.picture < wanted; };
+    const auto is_after = [](uint64_t wanted, const KnownTile& tile) { return wanted < tile.picture; };
+    return {std::lower_bound(std::begin(TILES), std::end(TILES), picture, is_before),
+            std::upper_bound(std::begin(TILES), std::end(TILES), picture, is_after)};
+}
 
 const KnownTile* known_tile(const std::string& name) {
     static const std::map<std::string, const KnownTile*> BY_NAME = [] {

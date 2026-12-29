@@ -9,7 +9,7 @@
 int launcher_map_pictures(const std::string& folder);
 
 // --editor-data DIR, for the level editor: the files of the disc that it reads, as they are, in DIR/estratto, and which disc
-// it is in DIR/disc.txt. -> how many
+// it is in DIR/disc.txt. Without a disc, in DIR/estratto/files, those that the battles have, made of our texts. -> how many
 int launcher_editor_data(const std::string& folder);
 
 // Two lines, "" when the disc's files do not read as expected. "TBTOYS 1 a,b,..|..;0:n;1:n;..;48:a,b,..": what each of the 25

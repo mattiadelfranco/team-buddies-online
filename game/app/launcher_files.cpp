@@ -1,13 +1,17 @@
 // launcher_files.cpp - see launcher_files.h
 #include "launcher_files.h"
+#include "game/battle/items/toy_names.h"
 #include "game/battle/map/level_gen.h"
 #include "game/battle/match/battle_list.h"
 #include "game/console/psx.h"
 #include "game/data/archive.h"
 #include "game/data/custom_levels.h"
+#include "game/data/disc_files.h"
 #include "game/data/disc_image.h"
+#include "game/data/drawn_level.h"
 #include "game/data/made_maps.h"
 #include "game/data/the_disc.h"
+#include "game/data/values_folder.h"
 #include "game/hd/ground/hd_world.h"
 #include "game/hud/hud_hd.h"
 #include "shared/files.h"
@@ -156,7 +160,7 @@ u32 not_times_alpha(u32 colour) {
     return out;
 }
 
-int toys(const std::string& folder) {
+int draw_toys(const std::string& folder) {
     constexpr int TOYS = 180;
     int written = 0;
     for (int toy = 0; toy < TOYS; toy++) {
@@ -190,19 +194,51 @@ int launcher_map_pictures(const std::string& where) {
     const std::string folder = where + PATH_SEP;
     make_dirs(where);
     remove_pictures_of_levels(folder);
-    const int written = toys(folder) + maps_from_above(folder) + covers(folder);
+    const int written = draw_toys(folder) + maps_from_above(folder) + covers(folder);
     const std::string lines = battle_list_lines() + "\n" + launcher_toys();
     write_file(folder + "battles.txt", lines.data(), lines.size());
     plog("map pictures: %d written to %s\n", written, where.c_str());
     return written;
 }
 
+namespace {
+
+// What the level editor takes of the game's files where there is no disc: each as the battles have it (disc_files.h), and the levels with
+// their ground drawn. In the names of files are the archive's numbers as the editor counts them, from the one after the archive's own list
+int editor_files_of_ours(const std::string& folder) {
+    make_dirs(folder);
+    int written = 0;
+    const auto write = [&](const std::string& name, const std::vector<u8>& bytes) {
+        written += write_file(folder + PATH_SEP + name, bytes.data(), bytes.size());
+    };
+    for (u32 number = 1; number <= archive::LAST; number++) {
+        std::vector<u8> bytes;
+        if (!disc_file(number, bytes) || bytes.empty()) continue;
+        const bool is_level = number >= archive::LEVELS && number < archive::LEVELS + archive::LEVEL_COUNT;
+        char name[16];
+        snprintf(name, sizeof name, "%04u.bin", number - 1);
+        write(name, is_level ? drawn_level::of(bytes) : bytes);
+    }
+    return written;
+}
+
+}  // namespace
+
 int launcher_editor_data(const std::string& where) {
-    if (!open_disc()) { plog("editor data: %s is not the disc of the game\n", g_settings.disc.c_str()); return 0; }
     const std::string folder = where + PATH_SEP + "estratto";     // the names are the editor's
     make_dirs(folder);
-    if (!disc_image::copy_file("BUDDIES.DAT", folder + PATH_SEP + "BUDDIES.DAT.orig")) { plog("editor data: no BUDDIES.DAT\n"); return 0; }
-    int written = 1;
+    if (!open_disc()) {
+        const std::string pictures = folder + PATH_SEP + "toys" + PATH_SEP;
+        make_dirs(pictures);
+        std::string names;
+        for (const char* name : toys::NAMES) names += std::string(name) + "\n";
+        const std::string battles = values_folder::text_of("battles.txt");
+        const int ours = editor_files_of_ours(folder + PATH_SEP + "files") + draw_toys(pictures) + write_file(pictures + "names.txt", names.data(), names.size()) +
+                         write_file(folder + PATH_SEP + "battles.txt", battles.data(), battles.size());
+        plog("editor data: no disc, %d files of ours in %s\n", ours, folder.c_str());
+        return ours;
+    }
+    int written = disc_image::copy_file("BUDDIES.DAT", folder + PATH_SEP + "BUDDIES.DAT.orig");
     for (const char* name : {"SYSTEM.CNF", "SYS.BIN", "ENG.BIN", "GAME.BIN", "OVERLAY.DAT"})
         written += disc_image::copy_file(name, folder + PATH_SEP + name);
     const std::string disc = std::string(the_disc::CODE) + "\n";
