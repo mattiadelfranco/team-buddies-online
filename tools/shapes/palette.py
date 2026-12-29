@@ -27,6 +27,19 @@ LAMP = paint(244, 240, 222, 0.92)
 PALE = paint(218, 216, 206, 0.72)
 DARK = paint(26, 27, 31, 0.9)    # openings
 TAIL_LAMP = paint(204, 62, 44, 0.8)
+ENAMEL = paint(242, 240, 232, 0.72)    # white paint
+BRIGHT_YELLOW = paint(234, 218, 32)
+BRIGHT_RED = paint(222, 28, 20)
+BUS_RED = paint(214, 58, 18)
+GLASS = paint(76, 158, 212, 0.72)     # a windscreen
+BRASS = paint(214, 196, 100, 0.72)    # window frames
+WALKER_GREY = paint(156, 156, 150)
+SKY = paint(130, 178, 204)
+BOSS_METAL = paint(112, 112, 124)
+ORANGE = paint(226, 158, 22)
+GREEN = paint(22, 142, 42)
+SOFT_BLACK = paint(40, 40, 46, 0.7)   # a black thing, where DARK is a hole in one
+LEAD = paint(152, 152, 154)           # bare metal on what flies
 
 # ---- animals
 WHITE = paint(250, 250, 246, 0.9)
@@ -82,4 +95,186 @@ MONKEY_BELLY = paint(206, 204, 34)
 MONKEY_SEAT = paint(30, 140, 204)
 HOOF = paint(44, 43, 46, 0.62)
 HOOF_LIGHT = paint(222, 220, 214, 0.8)
+PENGUIN = paint(10, 58, 84, 0.62)
+BEAK = paint(238, 178, 20, 0.66)
+BREAST = paint(250, 214, 16), paint(246, 136, 12), paint(232, 52, 14)  # the penguin's, from the top down
+PUFFIN = paint(62, 61, 66, 0.62)
+STRIPES = paint(48, 176, 84, 0.7), paint(40, 132, 206, 0.7), paint(244, 214, 40, 0.7), paint(236, 124, 28, 0.7)  # its beak's, from the head out
+SEAL = paint(146, 168, 184, 0.64)
+SEAL_LINE = paint(70, 84, 96)
+
+# ---- characters
+HOOD = paint(30, 116, 226, 0.62)._replace(team=True)  # the baddie's, in its team's colour
+COAT = paint(74, 74, 78, 0.62)
+BOOT = paint(66, 66, 72, 0.62)
+SHEET_WHITE = paint(206, 226, 234, 0.68)
+GLOVE = paint(240, 240, 238, 0.68)
+BUCKLE = paint(238, 200, 22, 0.66)         # the characters' brass
+HOOLEY = paint(86, 34, 196, 0.62)
+HOOLEY_FOOT = paint(214, 70, 200, 0.62)
+GENERAL = paint(62, 62, 66, 0.62)
+HELMET = paint(24, 24, 27)
+MECH = paint(166, 176, 34, 0.62)
+MECH_LOW = paint(104, 110, 30, 0.62)
+MECH_GLASS = paint(80, 104, 64)
+
+# ---- the scenery
+LINE = paint(20, 20, 22, 1, ink=False)     # a line drawn on something
+SAND = paint(226, 210, 132)               # the Egyptian stones
+SAND_SHADE = paint(142, 122, 68)
+SAND_WORN = paint(166, 146, 86)          # what is cut in them, worn away
+SAND_LIGHT = paint(238, 230, 188)
+MARBLE = paint(214, 220, 222, 0.68)
+MARBLE_SHADE = paint(134, 156, 156, 0.7)
+SLATE = paint(112, 118, 126)              # dark stone, and its two other tones
+SLATE_WARM = paint(100, 96, 110)
+SLATE_DARK = paint(58, 64, 72)
+WOOD_PALE = paint(162, 156, 114)
+JADE = paint(78, 116, 80)                 # what is Japanese
+JADE_DARK = paint(52, 82, 58)
+JADE_NIGHT = paint(20, 32, 24, 0.9)
+JADE_PALE = paint(146, 164, 132)
+STONE_WHITE = paint(224, 220, 190, 0.74)
+ROOF_GREEN = paint(52, 106, 66)
+LACQUER = paint(188, 12, 10)
+LACQUER_DARK = paint(124, 4, 4)
+CLAY = paint(244, 116, 54)                # the pots
+CLAY_INSIDE = paint(150, 62, 28)
+TOTEM = paint(194, 182, 118)
+TOTEM_DARK = paint(66, 58, 32)
+TOTEM_STONE = paint(108, 110, 104)
+OCHRE = paint(178, 166, 60)
+GLASS_DULL = paint(122, 128, 126, 0.8)
+AMBER = paint(244, 176, 20)
+CONCRETE = paint(140, 140, 142)
+SLATE_JADE = paint(78, 112, 108)          # the pagoda's roofs
+
+# ---- furniture and small things
+POST_WHITE = paint(214, 214, 208, 0.66)
+PAPER_WHITE = paint(236, 238, 240, 0.7)
+GREY = paint(100, 100, 102)
+COAL = paint(38, 38, 40, 0.75)
+IRON_SHEET = paint(62, 62, 66)            # the cage's sides
+BLACK = paint(14, 14, 16, 1)
+SIGN_RED = paint(206, 26, 20)
+SIGN_BLUE = paint(16, 20, 190)
+GOLD = paint(224, 168, 34)
+LIGHTNING = paint(236, 214, 16, 0.8)
+MACHINE_BLUE = paint(114, 134, 186)
+GLASS_BLUE = paint(178, 204, 220, 0.74)
+BIN_BLUE = paint(92, 130, 160)
+NIGHT_BLUE = paint(8, 44, 84)
+TIMBER = paint(184, 112, 72)              # benches
+TIMBER_DARK = paint(108, 56, 50)
+TIMBER_PALE = paint(222, 190, 122)
+POST_BROWN = paint(122, 62, 28)
+TROUGH_PLANK = paint(146, 66, 10)                # the trough
+PLANK_DARK = paint(40, 18, 4)
+PLANK_LIGHT = paint(178, 90, 24)
+CARROTS = paint(240, 122, 20)
+LEAF = paint(66, 142, 32)
+BONE = paint(198, 182, 156)               # the evil signpost
+SKULL = paint(160, 148, 128)
+SKULL_SHADE = paint(104, 92, 78)
+CLAMP = paint(244, 236, 16)
+FISH = paint(0, 128, 180)
+BOOT_BLUE = paint(48, 40, 214)
+SLATE_NIGHT = paint(72, 72, 84, 0.5)      # the magnetic boots
+
+# ---- whose it is
 TEAM = paint(28, 108, 200, 0.62)._replace(team=True)  # what is of a team's colour: blue where there is no team
+TEAM_DARK = TEAM._replace(rgb=(18, 69, 128), team=2)  # the darker one of the two
+
+# what grows, and what lies on it
+LEAVES = paint(56, 178, 66, 0.66)         # the park's trees and those with fruit
+LEAVES_PALE = paint(124, 218, 106, 0.72)  # the light top of the park's trees
+FIR = paint(32, 130, 26, 0.62)
+SNOW = paint(244, 246, 250, 0.68)
+CACTUS = paint(34, 190, 44, 0.62)
+PALM_EDGE = paint(38, 122, 24, 0.62)
+PALM_LEAF = paint(140, 204, 24, 0.68)
+WILLOW = paint(72, 160, 94, 0.62)
+WILLOW_DEEP = paint(20, 50, 32, 0.7)
+BLOSSOM = paint(170, 34, 70, 0.66)
+BLOSSOM_DEEP = paint(34, 14, 20, 0.8)
+TRUNK = paint(168, 98, 38, 0.55)
+PALM_WOOD = paint(166, 112, 46, 0.55)
+LOG = paint(96, 62, 30, 0.58)
+CUT_WOOD = paint(126, 86, 42, 0.8)        # where a trunk is cut through
+CHARRED = paint(58, 46, 38, 0.6)
+APPLE = paint(214, 54, 32, 0.6)
+LEMON = paint(248, 214, 20, 0.68)
+PETAL = paint(84, 158, 240, 0.7)
+FLOWER_HEART = paint(250, 176, 24, 0.8)
+
+# rocks, snow and what grows on the moon
+ROCK = paint(158, 96, 28, 0.55)
+GREY_ROCK = paint(128, 134, 142, 0.66)
+INK = paint(14, 16, 14, 0.95)          # the lines that the disc's drawings have
+EYE = paint(16, 16, 20, 0.9)
+EYE_GLINT = paint(206, 206, 222, 0.95)
+CARROT = paint(252, 102, 14, 0.6)
+SOIL = paint(212, 198, 100, 0.66)
+SPADE = paint(196, 196, 202, 0.7)
+SPADE_WOOD = paint(112, 72, 44, 0.62)
+SPADE_GRIP = paint(138, 110, 60, 0.7)
+FUNGI = {"blue": (paint(40, 104, 196, 0.55), paint(128, 162, 226, 0.8), paint(6, 8, 40, 0.9)),  # each: the skin, the rim of its holes, the holes
+         "yellow": (paint(150, 146, 14, 0.55), paint(216, 208, 40, 0.8), paint(24, 24, 6, 0.9)),
+         "red": (paint(186, 14, 12, 0.5), paint(240, 40, 34, 0.8), paint(24, 2, 2, 0.9)),
+         "green": (paint(14, 136, 66, 0.55), paint(44, 206, 112, 0.8), paint(4, 28, 14, 0.9))}
+
+# buildings
+WINDOW_GLASS = paint(22, 24, 32, 0.9)
+HOLE = paint(14, 14, 18, 0.9)
+GLINT = paint(112, 122, 146, 0.9)
+GREEN_WALL = paint(76, 128, 104, 0.62)
+PINK_STONE = paint(214, 166, 158, 0.66)
+BLUE_ROOF = paint(122, 140, 186, 0.66)
+PALE_ROOF = paint(158, 172, 206, 0.66)
+GREEN_ROOF = paint(48, 82, 70, 0.62)
+BLUE_TRIM = paint(148, 164, 196, 0.66)
+GREY_WALL = paint(104, 104, 106, 0.6)
+GREY_ROOF = paint(104, 104, 104, 0.62)
+MINT_STONE = paint(166, 190, 176, 0.66)
+STRAW_ROOF = paint(212, 212, 172, 0.66)
+STRAW_TRIM = paint(170, 170, 128, 0.66)
+BLUE_WALL = paint(86, 116, 160, 0.62)
+TAN_ROOF = paint(226, 198, 118, 0.68)
+GOLD_TRIM = paint(204, 172, 84, 0.66)
+PALE_STONE = paint(200, 194, 184, 0.68)
+GREY_DOOR = paint(196, 196, 196, 0.7)
+RED_WALL = paint(230, 54, 26, 0.6)
+YELLOW_ROOF = paint(230, 230, 56, 0.68)
+YELLOW_TRIM = paint(228, 222, 44, 0.66)
+SEA_WALL = paint(2, 92, 122, 0.6)
+OCHRE_ROOF = paint(172, 144, 22, 0.62)
+CREAM_STONE = paint(206, 196, 148, 0.68)
+FARM_ROOF = paint(230, 162, 16, 0.64)
+FARM_WALL = paint(226, 204, 142, 0.66)
+FARM_STONE = paint(150, 162, 172, 0.64)
+FARM_GLASS = paint(20, 46, 34, 0.85)
+PLANK = paint(196, 166, 114, 0.64)
+DOG_ROOF = paint(196, 130, 12, 0.62)
+DOG_ROOF_DARK = paint(96, 56, 8, 0.7)
+PAPER = paint(240, 240, 240, 0.8)
+CAP = paint(196, 164, 26, 0.62)
+FARM_TOP = paint(214, 146, 12, 0.64)
+FARM_RIB = paint(168, 104, 8, 0.7)
+FARM_PANE = paint(74, 34, 12, 0.8)
+MILL_WALL = paint(206, 202, 172, 0.64)
+MILL_CREAM = paint(186, 186, 166, 0.68)
+MILL_GREEN = paint(70, 116, 100, 0.7)
+MILL_LIGHT = paint(236, 236, 230, 0.7)
+MILL_YELLOW = paint(208, 202, 22, 0.7)
+MILL_BROWN = paint(168, 100, 22, 0.7)
+TENT_BLUE = paint(8, 108, 224, 0.62)
+TENT_DARK = paint(4, 50, 108, 0.7)
+TENT_RED = paint(206, 8, 8, 0.66)
+TENT_TRIM = paint(122, 4, 10, 0.7)
+YELLOW_SIGN = paint(224, 216, 16, 0.64)
+HANGAR_FLOOR = paint(70, 72, 80, 0.8)
+TIN = paint(166, 164, 168, 0.62)
+TIN_DARK = paint(104, 102, 108, 0.7)
+TIN_LIGHT = paint(230, 230, 230, 0.62)
+MECH_YELLOW = paint(210, 204, 14, 0.6)
+MECH_DOOR = paint(108, 106, 128, 0.64)

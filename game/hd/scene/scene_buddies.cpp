@@ -137,6 +137,11 @@ void add_second_model(Pieces& pieces, u32 buddy, const UnitPose& pose) {
 
 bool is_buddy(u32 a_unit) { return moveset::body_sort(unit_type::moves(unit::type(a_unit))) == moveset::BUDDY_BODY; }
 
+bool holds_in_hand(u32 buddy) {
+    const Held held = held_by(buddy);
+    return held.its_mesh && held.is_in_hand;
+}
+
 std::vector<BuddyPiece> pieces_of_buddy(u32 buddy) {
     Pieces pieces;
     const UnitPose pose(buddy);

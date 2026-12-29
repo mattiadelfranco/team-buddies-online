@@ -39,7 +39,6 @@ const u32 SPECIAL_COUNT = ra(0x800BFF38u), SPECIAL = ra(0x800BFF3Cu);   // those
 const u32 TYPE_COUNT = ra(0x800BFFACu), TYPES = ra(0x800BFFB0u);        // how many types, -> the first
 const u32 SIREN_STEPS = ra(0x800BFF54u);         // for each team: how long the siren of its base has sounded, 0 it does not,
 const u32 SIREN_SOUND = ra(0x800BFF64u);         // -> and its sound, 0 none
-const u32 TEAM_COLOURS = ra(0x8004CF5Eu);        // for each team, the colour it plays with
 
 const u32 BATTLE_CLOCK = ra(0x800C048Cu);        // in steps
 const u32 BATTLE_TIME = ra(0x800C0490u);         // in ms
@@ -53,8 +52,6 @@ const u32 ROUTINE_BODY_OFFSET = ra(0x8007E978u);     // (a body, -> the way from
 const u32 ROUTINE_TURN_BODY = ra(0x80081318u);       // (a body, -> three angles)
 const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u); // (-> three angles, -> the 3 x 3 matrix to make of them)
 const u32 ROUTINE_SHOW = ra(0x80084868u);            // (which of the ready-made effects, -> a place, -> its speed or 0)
-const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud): the sound, 0 none
-const u32 ROUTINE_STOP_SOUND = ra(0x8003E4B4u);
 const u32 ROUTINE_TOY_OF_ROW = ra(0x8007409Cu);      // (toy::row): the toy
 const u32 ROUTINE_NEW_VEHICLE = ra(0x800F23F4u);     // (its number, -> a place): a vehicle that stands there
 const u32 ROUTINE_CRATES_ON_PAD = ra(0x800E9CA0u);

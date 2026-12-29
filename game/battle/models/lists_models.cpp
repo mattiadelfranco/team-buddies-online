@@ -4,6 +4,7 @@
 // by the models' names.
 //
 // Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
+#include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/lists.h"
 #include "models.h"
 #include "game/recompiled/region.h"
@@ -19,10 +20,6 @@ constexpr s16 NO_MODEL = -1;
 
 const u32 ROUTINE_READ_FILE = ra(0x8003D234u);     // (which of the disc's files, at which end of the memory) -> where it will be
 const u32 ROUTINE_END_LOADING = ra(0x8003D084u);   // (): waits until it is there
-const u32 ROUTINE_FREE_MEMORY = ra(0x8003D5C4u);   // (what was taken last at an end of the memory, which end)
-const u32 ROUTINE_TAKE_MEMORY = ra(0x8003D44Cu);   // (bytes, at which end, its name) -> where it is
-constexpr u32 FOR_BATTLE = 0, FOR_NOW = 1;         // the two ends of the memory
-const u32 NAME_OF_COPY = ra(0x8005428Cu), NAME_OF_ROW = ra(0x800542A4u);   // texts, by which the game calls what it takes
 const u32 ROUTINE_MAKE_MODEL = ra(0x8009EA9Cu);    // (a model as the disc has it, nothing, 0) -> the model
 const u32 ROUTINE_COLOURS = ra(0x800413A4u);       // (a named_picture) -> its colour_table, 0 none
 
@@ -117,7 +114,7 @@ u32 model_add(CPU* c) { return (u32)(s32)add_model(c->r[4]); }
 
 // ENG 800AD424 (which of the disc's files) -> the number of its last model: reads the model that is in it, or all of them
 u32 models_read(CPU* c) {
-    const u32 file = call_game(c, ROUTINE_READ_FILE, (u32)(s16)c->r[4], FOR_NOW);
+    const u32 file = call_game(c, ROUTINE_READ_FILE, (u32)(s16)c->r[4], battle_storage::ABOVE);
     call_game(c, ROUTINE_END_LOADING);
     if (parted_file::mark(file) == parted_file::MARK) {
         for (u32 number = 0; number < parted_file::count(file); number++)
@@ -125,7 +122,7 @@ u32 models_read(CPU* c) {
     } else {
         add_model(call_game(c, ROUTINE_MAKE_MODEL, file));
     }
-    call_game(c, ROUTINE_FREE_MEMORY, file, FOR_NOW);
+    battle_storage::give_back(file, battle_storage::ABOVE);
     return (u32)(s32)(s16)(mem_read16(MODEL_COUNT) - 1);
 }
 
@@ -133,7 +130,7 @@ u32 models_read(CPU* c) {
 // and goes by the picture's name; with 0 it has none, and the name of the first
 u32 model_copy(CPU* c) {
     const u32 a_model = mem_read32(MODELS + (u32)(s16)c->r[4] * 4), picture = c->r[5];
-    const u32 copy = call_game(c, ROUTINE_TAKE_MEMORY, bytes_of_model(a_model), FOR_BATTLE, NAME_OF_COPY);
+    const u32 copy = battle_storage::take(bytes_of_model(a_model));
     copy_model(copy, a_model);
     put_picture_on_model(c, copy, picture);
     if (picture) {
@@ -160,7 +157,7 @@ u32 model_number_named(CPU* c) { return (u32)(s32)find_model(c->r[4]); }
 // ENG 800AD8B8 (a kind of thing, how many of that kind there are): its row, with no model for any of them yet
 void models_make_row(CPU* c) {
     const u32 kind = c->r[4], count = (u16)c->r[5];
-    const u32 row = call_game(c, ROUTINE_TAKE_MEMORY, count * 2, FOR_BATTLE, NAME_OF_ROW);
+    const u32 row = battle_storage::take(count * 2);
     for (u32 which = 0; which < count; which++) mem_write16(row + which * 2, (u16)NO_MODEL);
     mem_write32(MODEL_ROWS + kind * 4, row);
 }

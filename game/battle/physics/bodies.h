@@ -13,6 +13,7 @@
 // The rules see all of this: it draws numbers by chance and its order counts. The records are in game_records.h (thing,
 // unit, tunnel).
 #pragma once
+#include "game/battle/maths/calculations.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
@@ -39,20 +40,15 @@ const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);    // (-> a place): the heigh
 const u32 ROUTINE_CHANGE_SECTOR = ra(0x80075994u);    // (a thing, 0): it is in the sector where it stands
 const u32 ROUTINE_BODY_FOLLOWS = ra(0x80081BE8u);     // (a thing): its body goes where it is
 const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u); // (-> three angles, -> the 3 x 3 matrix to make of them)
-const u32 ROUTINE_SOUND = ra(0x800402E0u);            // (which, -> a place, how loud)
 const u32 ROUTINE_PUT_ITEM = ra(0x800729E0u);         // (toy, for which unit or 0, -> a place) -> item, 0: there was no room
 const u32 MISSION = ra(0x8004D8CEu);                  // u16: the number of its mission script; in a battle that of its map
 
-constexpr u32 LOUDEST = 4095;
 
 inline s32 ground_height(CPU* c, u32 place) { return (s32)call_game(c, ROUTINE_GROUND_HEIGHT, place); }
 
 // A direction over the ground, 4096 long
 struct Direction { s32 x, z; };
-inline Direction direction_at(u32 angle) {
-    const u32 table = ra(0x80014E9Cu) + (angle & ANGLE_MASK) * 4;     // two numbers for each angle
-    return {(s16)mem_read16(table), (s16)mem_read16(table + 2)};
-}
+inline Direction direction_at(u32 angle) { return {maths::sine((s32)angle), maths::cosine((s32)angle)}; }
 
 inline void add_to(const Field<s16>& field, u32 record, s32 more) { field.set(record, (s16)(field(record) + more)); }
 

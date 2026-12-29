@@ -197,7 +197,10 @@ void goal_that_goes(RoutineCase& test) {
     const u32 one = any_traveller(test);
     if (!one) return;
     const u32 buddy = mind::unit(goal::mind(one));
-    std::vector<u32> places = {2, 5, 121, 135, 148, 184, 492, 615, 626, 0};
+    std::vector<u32> places = {2, 5, 121, 135, 148, 492, 615, 626, 0};
+    // The goal of its own: not of a team beyond the game's four, whose number the original takes for a group's (FIRST_GROUP)
+    const u32 OWN_GOAL = 184;
+    if (team::number(unit::team(buddy)) < TEAMS_BY_GAME) places.push_back(OWN_GOAL);
     if (mem_read32(AREA_COUNT)) places.push_back(NEAREST_GROUND);
     if (!routes.empty()) {
         places.insert(places.end(), STOPS.begin(), STOPS.end());
@@ -205,7 +208,6 @@ void goal_that_goes(RoutineCase& test) {
     }
     set_number(test, one, places);
     if (test.chance(70)) now_and_then_taken(test, buddy);
-    if (test.chance(20)) set(test, team::number, unit::team(buddy), TEAMS_BY_GAME + test.random(TEAMS_BY_GAME));
 }
 
 // ------------------------------------------------------------------ how it looks

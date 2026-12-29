@@ -1,5 +1,6 @@
 // unit_command.cpp - the rewrite's units family: who steers a unit, and what its button for shots (square) does when it
 // does not shoot.
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "units.h"
 
@@ -11,7 +12,6 @@ const u32 ROUTINE_FIRE_VEHICLE = ra(0x800F4D78u);    // (vehicle, unit): if it i
 const u32 ROUTINE_THROW_UNIT = ra(0x8005E174u);      // (unit, the one it holds up)
 const u32 ROUTINE_GRAB = ra(0x8005B35Cu);            // (unit, another): that is the one it holds up now, 0 none
 const u32 ROUTINE_TURN_BODY = ra(0x80081318u);       // (a body, three angles)
-const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud)
 const u32 ROUTINE_CLEAR_MIND = ra(0x800CCED8u);      // (a mind, 1: its paths too)
 const u32 ROUTINE_SET_ATTITUDE = ra(0x800CCD58u);      // (a mind, an attitude, for how many steps)
 
@@ -73,8 +73,7 @@ u16 press_with_free_hands(CPU* c, u32 buddy) {
     if (unit::grabbed(buddy)) {
         throw_held_unit(c, buddy);
     } else if (lacks_ammunition(buddy)) {
-        c->r[6] = LOUDEST;
-        call_game(c, ROUTINE_SOUND, NO_AMMUNITION_SOUND, unit::x.at(buddy));
+        sounds::play(NO_AMMUNITION_SOUND, unit::x.at(buddy));
     }
     return 0;
 }

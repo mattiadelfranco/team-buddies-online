@@ -24,8 +24,7 @@ constexpr u32 NEAREST_TOY = ra(0x80072C18u);
 constexpr u32 NEAREST_SCENERY = ra(0x800ABD20u);
 }
 
-constexpr u32 SINE_AND_COSINE = ra(0x80014E9Cu);    // for each angle two s16, 4096 = 1
-constexpr u32 FACED_FROM = ra(0x800153EEu);         // s16, a cosine: a thing is faced when it is no further off than that
+constexpr s32 FACED_WITHIN = 340;                    // an angle, 30 degrees: a thing is faced when it is no further off than that
 
 } // namespace
 
@@ -44,11 +43,7 @@ Flat way_between(Flat from, Flat to) {
 }
 Flat way_between_on_a_small_map(Flat from, Flat to) { return {(s16)(to.x - from.x), (s16)(to.z - from.z)}; }
 
-Flat direction_at(u32 angle) {
-    const u32 ANGLES = 4096;
-    const u32 entry = SINE_AND_COSINE + (angle % ANGLES) * 4;
-    return {(s16)mem_read16(entry), (s16)mem_read16(entry + 2)};
-}
+Flat direction_at(u32 angle) { return {maths::sine((s32)angle), maths::cosine((s32)angle)}; }
 
 Flat facing_of(u32 who) { return direction_at(thing::facing(who)); }
 u32 place_of(u32 who) { return who + thing::POSITION; }
@@ -80,7 +75,7 @@ bool faces(u32 who, Flat way) {
     const s32 length = rough_length(way);
     if (length == 0) return false;
     const Flat direction = {(s16)(way.x * ONE / length), (s16)(way.z * ONE / length)};
-    return (dot(facing_of(who), direction) >> 12) > (s16)mem_read16(FACED_FROM);
+    return (dot(facing_of(who), direction) >> 12) > maths::cosine(FACED_WITHIN);
 }
 
 } // namespace

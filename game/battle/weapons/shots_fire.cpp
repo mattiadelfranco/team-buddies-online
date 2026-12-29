@@ -5,6 +5,7 @@
 // they change the number by which the game picks what a shot looks like and how it is thrown, and are asked here too.
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
+#include "game/battle/sounds/battle_sounds.h"
 #include "shots.h"
 #include "game/battle/maths/calculations.h"
 #include "game/recompiled/region.h"
@@ -250,7 +251,7 @@ void burst(CPU* c) {
     const u32 the_shot = c->r[4];
     const u32 type = shot::type(the_shot), place_at = shot::place.at(the_shot, 0);
     if (shot_type::child(type) < 0) return;
-    play_sound(c, SOUND_OF_BURST, the_shot);
+    play_sound(sounds::BURST, the_shot);
     const s32 facing = (s16)mem_read16(shot::angles.at(the_shot, 0) + 2);
     const Vector ahead = {sine(facing), 0, cosine(facing)};
     const s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, place_at);

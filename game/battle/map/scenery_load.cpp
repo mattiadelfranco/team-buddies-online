@@ -1,11 +1,11 @@
 // scenery_load.cpp - the rewrite, family OURS_SCENERY: what is made ready as a battle's level loads. The types from the level's
 // file, what each thing is by the name of its model, its body, and whose a base is.
+#include "game/battle/memory/battle_storage.h"
 #include "scenery.h"
 
 namespace scenery_ours {
 namespace {
 
-const u32 ROUTINE_MEMORY = ra(0x8003D44Cu);      // (bytes, 0, 0): memory for this battle
 const u32 ROUTINE_BODY_BOX = ra(0x8007EBD0u);    // (a body, -> its three sides)
 const u32 ROUTINE_BODY_OF_MESH = ra(0x800815E8u); // (a thing, WHOLE or RUIN): the body that says it has -> 0: it says none
 constexpr u32 WHOLE = 0, RUIN = 1;               // the two shapes a model has, each with the bodies it says
@@ -87,15 +87,12 @@ void show_colour(u32 one, u16 colour) {
     scenery::own_colour.set(one, (s16)colour);
 }
 
-u16 colour_of_team(u32 number) { return mem_read16(TEAM_COLOURS + 2 * number); }
-
 // A goal has the colour of the team whose zone is nearest
 void give_goal_its_team(CPU* c, u32 goal) {
     constexpr u32 ANY = ~0u;
     const u32 zone = shots::call_game(c, ROUTINE_NEAREST_ZONE, {goal + thing::POSITION, sensor::GOAL, ANY, ANY});
     const u32 number = (u32)sensor::owner(zone);
-    const bool one_view = setup::views(MATCH_SETUP) == 1;
-    show_colour(goal, one_view ? mem_read16(setup::colours.at(MATCH_SETUP, number)) : colour_of_team(number));
+    show_colour(goal, (u16)colour_of_team(number));
     set_flag(scenery::flags, goal, scenery::SHOWS_COLOUR);
     scenery::base.set(goal, pad_at(number));
 }
@@ -118,7 +115,7 @@ void give_to_nearest_goal(u32 one) {
 
 // With more, each base has the colour of the team of its number, and so has the sign by it
 void give_base_a_colour(u32 the_base, u32 number) {
-    show_colour(the_base, colour_of_team(number));
+    show_colour(the_base, (u16)colour_of_team(number));
     make_unharmed(the_base);
     if (const u32 sign = find(the_base + thing::POSITION, scenery::BASE_SIGN, 0, Which::NEAREST))
         show_colour(sign, (u16)scenery::own_colour(the_base));
@@ -150,7 +147,7 @@ void begin_level(CPU*) {
 void read_types(CPU* c) {
     const u32 file = c->r[4], types = scenery_file::count(file);
     mem_write32(TYPE_COUNT, types);
-    const u32 first = shots::call_game(c, ROUTINE_MEMORY, types * scenery_type::SIZE);
+    const u32 first = battle_storage::take(types * scenery_type::SIZE);
     mem_write32(TYPES, first);
     const u32 gifts = file + scenery_file::ROWS + types * scenery_file::ROW_BYTES;
     for (u32 i = 0; i < types; i++) {

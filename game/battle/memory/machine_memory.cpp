@@ -1,4 +1,5 @@
 // machine_memory.cpp - the battle's part of the memory: all that the game uses but for the machine's places, named here.
+#include "battle_storage.h"
 #include "machine_memory.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
@@ -34,8 +35,7 @@ constexpr Range MACHINE[] = {
 // The program and what was taken from below for this battle. Nothing is taken from the top in one, and its end does not move
 // from the first step to the last: larger maps and the Extended limits only put it higher
 Range by_the_game() {
-    const u32 TAKEN_TO = ra(0x80046F70u);            // -> the first byte that nobody has taken from below
-    return {0x80000000u, whole_address(mem_read32(TAKEN_TO))};
+    return {0x80000000u, whole_address(battle_storage::free_space().from)};
 }
 
 // The stack, which grows down from the port's own memory, and that memory
