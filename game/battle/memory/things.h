@@ -42,5 +42,7 @@ const Thing& type_of_thing(u32 one);
 const ArmedThing& type_of_armed(u32 one);
 const Observer& type_of_observer(u32 one);
 
+inline ThingKind kind_of(CPU* c, u32 one) { return type_of_thing(one).kind(c, one); }
+
 // Is it a unit of a team, and not one that the level placed?
 inline bool is_teams_buddy(CPU* c, u32 one) { return type_of_thing(one).sort(c, one) == thing::UNIT; }
