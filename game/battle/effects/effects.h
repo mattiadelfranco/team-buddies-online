@@ -83,9 +83,14 @@ constexpr s32 HIDES_WHAT_IS_BEHIND = -1;
 inline s32 blend_of_byte(u32 byte) { return (s8)byte < 0 ? HIDES_WHAT_IS_BEHIND : (s8)byte; }
 void begin_any(u32 effect, u32 at, s32 blend, const Effect& type);
 
-// `course`: -> how it grows and fades, puff_course; flash_course
-u32 make_puff_at(u32 effect, u32 at, s32 blend, u32 course);
-u32 make_flash_at(u32 effect, u32 at, s32 size, u8 look, u32 course);   // black at first
+// How a puff and a flash grow and fade: which of the rows of EffectNumbers
+enum PuffKind : u32 {
+    PUFF_OF_HIT = 0, PUFF_OF_MARK = 1, LIGHT_PUFF = 2, RED_PUFF = 3, SMALL_PUFF = 4, TRAIL_LIGHT = 5, TRAIL_RED = 6, THIN_SMOKE = 7,
+    DARK_SMOKE = 8, SMOKE = 9
+};
+enum FlashKind : u32 { SMALL_FLASH = 0, BIG_FLASH = 1, GROWING_FLASH = 2 };
+u32 make_puff_at(u32 effect, u32 at, s32 blend, PuffKind kind);
+u32 make_flash_at(u32 effect, u32 at, s32 size, u8 look, FlashKind kind);   // black at first
 bool step_puff(u32 puff);
 bool step_flash(u32 flash);
 
