@@ -2154,9 +2154,8 @@ inline constexpr u32 ENDS_ON_TOUCH = 4;           // it explodes where it touche
 inline constexpr u32 SLOWS_TO_TURN = 8;           // one that seeks: it gains speed only when it goes for its target straight
 inline constexpr u32 GLIDES_ALONE = 16;           // one that seeks: with nothing to go for it slows down and comes down
 inline constexpr u32 MAKES_CRATER = 32;
-inline constexpr u32 UNKNOWN_200 = 0x200;         // some shots have it by their number; what looks at it is not known
 inline constexpr u32 FRIGHTENS = 0x80;            // whom it hits lets go of everything and runs away
-inline constexpr u32 LEAVES_SMOKE = 0x200;        // it leaves two puffs behind in each step
+inline constexpr u32 LEAVES_SMOKE = 0x200;        // it leaves two puffs behind in each step; some shots have it by their number
 inline constexpr Field<u16> seek_distance{36};    // how far away it finds what it seeks; the computer also takes it for how far the shot is good for
 inline constexpr Field<u16> seek_cone{38};        // how far to each side of its heading it finds it, as an angle
 inline constexpr Field<u16> choose_every{40};     // steps between two choices of what it seeks
