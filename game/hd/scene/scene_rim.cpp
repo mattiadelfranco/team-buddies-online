@@ -3,7 +3,8 @@
 #include "scene_rim.h"
 #include "game/battle/map/ground.h"
 #include "game/hd/ground/hd_world.h"
-#include "game/hd/models/picture_part.h"
+#include "game/hd/models/level_picture.h"
+#include "game/renderer/texpack.h"
 #include "shared/tbmap.h"
 #include <algorithm>
 #include <array>
@@ -52,43 +53,42 @@ u8 brightness_of(const Side& side) {
 }
 
 // ---------------------------------------------------------------- its picture
-PicturePart game_picture() {
-    constexpr int WIDE = 64, HIGH = 60;
-    const thing_pictures::Number earth = thing_pictures::find("SEDIMENT");
-    return {earth, thing_pictures::picture(earth).first_row, 0, 0, WIDE - 1, HIGH - 1};
-}
+// A level's picture for it is a square whose last rows lie below the strip
+constexpr LevelPictureName NAME = 0x1a02d7ff151e615b;
+constexpr int ROWS = 64, ROWS_SHOWN = 60;
 
-// The port's own drawing of it; null where the file is missing
-std::shared_ptr<const HdPicture> port_picture() {
-    static const std::shared_ptr<const HdPicture> drawing = []() -> std::shared_ptr<const HdPicture> {
-        constexpr u32 LARGEST_SIDE = 4096;
-        std::ifstream file(hd_file("fascia-vr.png"), std::ios::binary);
-        const std::vector<u8> png((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-        tbmap::Image image;
-        if (png.empty() || !tbmap::png_read(png.data(), png.size(), image, LARGEST_SIDE)) {
-            plog("hd rim: no fascia-vr.png, the game's picture instead\n");
-            return nullptr;
-        }
-        return std::make_shared<HdPicture>(HdPicture{(int)image.w, (int)image.h, std::move(image.rgba), true});
-    }();
-    return drawing;
-}
-
-// One that the level has of its own comes before the port's
-bool is_port_picture() { return port_picture() && !has_picture_instead(game_picture()); }
-
-std::shared_ptr<const HdPicture> picture_to_show() {
-    if (is_port_picture()) return port_picture();
-    const std::shared_ptr<HdPicture> picture = cut_out(game_picture());
+std::shared_ptr<const HdPicture> picture_of_level() {
+    const std::shared_ptr<HdPicture> picture = level_picture(NAME);
+    if (!picture) return nullptr;
+    picture->h = std::max(1, picture->h * ROWS_SHOWN / ROWS);
+    picture->rgba.resize((size_t)picture->w * picture->h);
     picture->repeats = true;
     return picture;
+}
+
+// The port's drawing of it; plain earth where the file is missing
+std::shared_ptr<const HdPicture> read_drawing() {
+    constexpr u32 LARGEST_SIDE = 4096, PLAIN_EARTH = 0xFF38587E;   // red lowest
+    std::ifstream file(hd_file("fascia-vr.png"), std::ios::binary);
+    const std::vector<u8> png((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    tbmap::Image image;
+    if (!png.empty() && tbmap::png_read(png.data(), png.size(), image, LARGEST_SIDE))
+        return std::make_shared<HdPicture>(HdPicture{(int)image.w, (int)image.h, std::move(image.rgba), true});
+    plog("hd rim: no fascia-vr.png, one colour instead\n");
+    return std::make_shared<HdPicture>(HdPicture{1, 1, {PLAIN_EARTH}, true});
+}
+
+std::shared_ptr<const HdPicture> picture_to_show() {
+    static const std::shared_ptr<const HdPicture> drawing = read_drawing();
+    const std::shared_ptr<const HdPicture> of_level = picture_of_level();
+    return of_level ? of_level : drawing;
 }
 
 // ---------------------------------------------------------------- the strip
 // How far down the picture a height of the rim is, 0 to 1. The picture keeps its place in the world: it ends at the strip's bottom,
 // and above its top it does not go on
 float down_picture(s32 height) {
-    constexpr float FROM_TOP = 51, PICTURE_HIGH = 60, HEIGHT_OF_DOT = 64;   // in dots of the game's picture
+    constexpr float FROM_TOP = 51, PICTURE_HIGH = 60, HEIGHT_OF_DOT = 64;   // in rows of the picture, which are so high
     return std::clamp((FROM_TOP + (float)height / HEIGHT_OF_DOT) / PICTURE_HIGH, 0.f, 1.f);
 }
 
@@ -130,7 +130,7 @@ void make_strip(HdSolid& strip, const std::array<Side, 4>& sides) {
 
 // All that the strip is made of: another map, another picture, or a rim that an explosion has lowered, and it is made anew
 std::vector<u64> all_it_is_made_of(const std::array<Side, 4>& sides) {
-    std::vector<u64> all = {is_port_picture() ? 0 : hash_of_picture_part(game_picture())};
+    std::vector<u64> all = {texpack::generation()};
     for (const Side& side : sides) {
         for (const s32 number : {side.first.column, side.first.row, side.squares, (s32)brightness_of(side)}) all.push_back((u64)number);
         for (s32 number = 0; number <= side.squares; number++) all.push_back((u64)height_at(side.corner(number)));

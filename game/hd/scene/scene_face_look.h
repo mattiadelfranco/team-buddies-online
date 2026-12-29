@@ -53,6 +53,8 @@ private:
 
 Rgb8 toned(Rgb8 colour, const MeshStyle& style);
 Rgb8 own_colour(const Look& look, const MeshStyle& style);   // of the faces without a picture
+// A picture as large as that, in units of the painting's own, in the light that the faces have
+Painting painting_of_picture(std::shared_ptr<HdPicture> picture, float width, float height, const MeshStyle& style);
 inline u32 packed(Rgb8 colour) { return (u32)colour[0] << 16 | (u32)colour[1] << 8 | colour[2]; }
 inline HdPoint painted(float x, float y, Rgb8 colour) { return {x, y, colour[0], colour[1], colour[2]}; }
 
