@@ -21,8 +21,8 @@ bool add_port_model(const PlacedPart& part, int of_weapon, const Tint& tint, Dra
     return true;
 }
 
-void add_part(const PlacedPart& part, int of_weapon, Drawing& drawing) {
-    if (!add_port_model(part, of_weapon, {}, drawing)) add_mesh(drawing, part, {});
+void add_part(const PlacedPart& part, int of_weapon, Drawing& drawing, const Tint& tint) {
+    if (!add_port_model(part, of_weapon, tint, drawing)) add_mesh(drawing, part, {});
 }
 
 } // namespace scene
