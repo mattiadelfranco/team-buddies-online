@@ -26,7 +26,7 @@ const u32 BATTLE_STEPS = ra(0x800C048Cu);            // how many steps the battl
 const u32 BATTLE_SECONDS = ra(0x8004A65Cu);          // u16: the same in seconds, by which a Buddy knows when it spoke last
 
 constexpr u32 STEPS_A_SECOND = 25;
-constexpr u32 SAMPLES_A_STEP = SPU_RATE / STEPS_A_SECOND;
+constexpr u32 SAMPLES_A_STEP = SOUND_RATE / STEPS_A_SECOND;
 
 template <class Action> void for_each_place(Action act) {
     for (u32 number = 0; number < played_sound::COUNT; number++) act(sounds::played(number));

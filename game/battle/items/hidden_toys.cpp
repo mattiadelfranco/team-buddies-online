@@ -7,12 +7,11 @@
 #include <algorithm>
 #include <vector>
 #include "game/console/psx.h"
+#include "game/data/custom_levels.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/battle/rules/script_file.h"
 #include "item_routines.h"
-
-const std::vector<int>* pack_hidden();   // cdrom.cpp: the picked level's, null when it has none
 
 namespace {
 const u32 TOYS = ra(0x80117E94u), TOYS_PLACES = 18;      // a pointer to each toy's record, 0 none
@@ -23,6 +22,12 @@ const u32 PLACED_COUNT = ra(0x800BB408u), PLACED_LIST = ra(0x800BB410u);   // th
 const u32 CLASS_VEHICLE = 1, CLASS_WEAPON = 2, CLASS_BUDDY = 3;
 const u32 MAP_OWN = 3;                                   // the map's own two toys: places 3 and 4, picks 0 and 1
 const u32 FREE[] = {11, 14, 15, 16, MAP_OWN, MAP_OWN + 1};
+
+// what the level says of each hidden crate, nullptr: nothing
+const std::vector<int>* toys_of_level() {
+    const tbmap::Map* const level = custom_levels::picked();
+    return level && !level->hidden.empty() ? &level->hidden : nullptr;
+}
 
 u32 block() {
     const u32 pld = mem_read32(SECTIONS);
@@ -68,12 +73,12 @@ void fit_placed() {
 } // namespace
 
 void hidden_toys() {
-    const std::vector<int>* own = pack_hidden();
+    const std::vector<int>* own = toys_of_level();
     if (!own) { fit_placed(); return; }
     const u32 at = block(), n = mem_read32(at);
     // the map's own two take a place each, and a vehicle's when they are one: only when a crate still picks them, a
     // hidden one or one that a rule drops
-    bool map_own = rules_pick_map_own(ScriptFile(pack_script(mem_read16(MISSION))));
+    bool map_own = rules_pick_map_own(ScriptFile::of_mission(mem_read16(MISSION)));
     for (u32 i = 0; i < n && i < 255; i++)
         map_own |= (i >= own->size() || (*own)[i] < 0) && mem_read16(at + 4 + 8 * i + 6) < 2;
     if (!map_own)
@@ -100,7 +105,7 @@ void hidden_toys() {
 }
 
 u32 hidden_toy_place(u32 rec, u32 place) {
-    const std::vector<int>* own = pack_hidden();
+    const std::vector<int>* own = toys_of_level();
     if (!own) return place;
     const u32 i = (rec - block() - 4) / 8;
     if (i < own->size() && (*own)[i] >= 0) {

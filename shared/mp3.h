@@ -1,4 +1,4 @@
-// mp3.h - an MP3 song read over and over: a custom level's own battle music (tbmap.h music.mp3, cdrom.cpp).
+// mp3.h - an MP3 song read over and over: a custom level's own battle music (tbmap.h music.mp3, custom_levels.h).
 // The decoder is dr_mp3 (third_party/dr_libs, public domain). Only what the speakers play comes from it: the
 // emulated drive reads the same sectors at the same pace with or without a song, so online play is not touched.
 #pragma once
