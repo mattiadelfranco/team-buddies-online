@@ -317,9 +317,9 @@ bool slider(int id, Rc r, int& v, int lo, int hi, bool enabled) {
     float alpha = enabled ? 1.0f : 0.38f;
     float cy = r.y + r.h / 2;
     Rc hit = {r.x - 10, cy - 20, r.w + 20, 40};
-    if (enabled) clicked(id, hit); // claims the drag on press
+    const bool tapped = enabled && clicked(id, hit); // claims the drag on press; a quick tap is over within one frame
     bool changed = false;
-    if (enabled && held(id)) {
+    if (enabled && (held(id) || tapped)) {
         float t = std::clamp((in.mx - r.x) / r.w, 0.0f, 1.0f);
         int nv = lo + (int)std::lround(t * (hi - lo));
         if (nv != v) { v = nv; changed = true; }

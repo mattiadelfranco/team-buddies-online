@@ -72,6 +72,8 @@
   while two or more others play on. In a room made through the match server, with a battle picked in the launcher.
 
 ### Changed
+- Launcher: **its music has a volume**. At the top right the speaker switches it off and on, and the slider beside it says how loud. The
+  launcher remembers both, and it starts as loud as before. It no longer follows the game's *Volume*.
 - **Online and Offline Battle start at once**, the first time and after an update: the game no longer has to be made on your PC. Story Mode's
   still is, in the background. Online: every player needs this version.
 - **The Buddies' voices** are ordinary sound files now, which the launcher makes from your disc, in every language; they take about 150 MB.
