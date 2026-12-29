@@ -13,8 +13,10 @@ values/*.txt text eol=lf
 tools/appimage/* text eol=lf
 # the game takes a hash of them, which has to be the same on every system
 levels/*.txt text eol=lf
+sounds/*.txt text eol=lf
 *.png binary
 *.mp3 binary
+*.wav binary
 *.ico binary
 *.dll binary
 *.lib binary
