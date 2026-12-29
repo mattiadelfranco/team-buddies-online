@@ -49,27 +49,30 @@ std::vector<u32> dots_of(const PicturePart& square, int more) {
     return dots;
 }
 
+int wide(const PicturePart& which) { return which.right - which.left + 1; }
+int high(const PicturePart& which) { return which.bottom - which.top + 1; }
+
 // Of the picture of a pad that is a team's, 0: it is not one that has a name of its own
 u64 name_as_pad(const PicturePart& square) {
     const std::optional<int> colour = terrain::colour_of_pad(square.colours);
-    if (!colour || square.right - square.left + 1 != (int)ground::TILE || square.bottom - square.top + 1 != (int)ground::TILE) return 0;
+    if (!colour || wide(square) != ground::TILE || high(square) != ground::TILE) return 0;
     ground::TileDots dots;
-    for (int y = 0; y < (int)ground::TILE; y++)
-        for (int x = 0; x < (int)ground::TILE; x++) dots[(size_t)y][(size_t)x] = thing_pictures::dot(square.picture, square.left + x, square.top + y);
+    for (int y = 0; y < ground::TILE; y++)
+        for (int x = 0; x < ground::TILE; x++) dots[(size_t)y][(size_t)x] = thing_pictures::dot(square.picture, square.left + x, square.top + y);
     return name_of_pad(ground::hash_of(dots), *colour);
 }
 
-u64 name_of(const PicturePart& square, int wide, int high) {
+// What a picture in its place is named by
+u64 name_of(const PicturePart& square) {
     if (const u64 name = name_as_pad(square)) return name;
-    return texpack::hash(dots_of(square, texpack::PAD).data(), wide + 2 * texpack::PAD, high + 2 * texpack::PAD);
+    return texpack::hash(dots_of(square, texpack::PAD).data(), wide(square) + 2 * texpack::PAD, high(square) + 2 * texpack::PAD);
 }
 
 const texpack::Image* instead_of(const PicturePart& square) {
     if (!texpack::active()) return nullptr;
-    const int wide = square.right - square.left + 1, high = square.bottom - square.top + 1;
-    const u64 hash = name_of(square, wide, high);
+    const u64 hash = name_of(square);
     if (const texpack::Image* found = texpack::find(hash)) return found;
-    texpack::dump(hash, dots_of(square, 0).data(), wide, high);
+    texpack::dump(hash, dots_of(square, 0).data(), wide(square), high(square));
     return nullptr;
 }
 
@@ -102,7 +105,7 @@ std::shared_ptr<HdPicture> whole_cut_out(const PicturePart& which) {
 
 // ---------------------------------------------------------------- what is kept, by the hash of all that decides how a part looks
 struct Kept {
-    std::optional<bool> has_instead;
+    std::optional<bool> has_instead, blends;
     std::array<std::optional<std::shared_ptr<const HdPicture>>, 3> cut_outs;   // by which dots (Dots)
 };
 Kept& kept(const PicturePart& which) {
@@ -122,6 +125,13 @@ bool has_picture_instead(const PicturePart& which) {
     if (!texpack::active()) return false;
     std::optional<bool>& answer = kept(which).has_instead;
     if (!answer) answer = instead_of(square_of(which)) != nullptr;
+    return *answer;
+}
+
+bool blends_with_ground(const PicturePart& which) {
+    if (!has_picture_instead(which)) return false;
+    std::optional<bool>& answer = kept(which).blends;
+    if (!answer) answer = texpack::is_blended(name_of(square_of(which)));
     return *answer;
 }
 

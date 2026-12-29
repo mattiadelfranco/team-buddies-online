@@ -30,6 +30,7 @@ struct Pic {
 std::mutex s_mu;
 std::map<u64, Pic> s_global;     // textures/ next to the game
 std::map<u64, Pic> s_level;      // the picked custom level's
+std::set<u64> s_blended;         // of these, the ones that blend with the ground beside
 std::map<u64, Pic> s_old;        // the ones before, kept one change longer
 std::string s_dump;              // TB_TEXTURE_DUMP
 std::set<u64> s_dumped;
@@ -102,13 +103,19 @@ void init(const std::string& base_dir) {
     update();
 }
 
-void set_level(std::vector<std::pair<u64, std::vector<u8>>> pngs) {
+void set_level(std::vector<std::pair<u64, std::vector<u8>>> pngs, const std::vector<u64>& blended) {
     std::lock_guard<std::mutex> lk(s_mu);
     if (pngs.empty() && s_level.empty()) return;
     s_old.swap(s_level);   // the renderer may still hold the last pictures until its next frame (generation)
     s_level.clear();
     for (auto& p : pngs) s_level[p.first].png = std::move(p.second);
+    s_blended = {blended.begin(), blended.end()};
     update();
+}
+
+bool is_blended(u64 hash) {
+    std::lock_guard<std::mutex> lk(s_mu);
+    return s_blended.count(hash) && s_level.count(hash);
 }
 
 bool active() { return s_active.load(std::memory_order_relaxed); }

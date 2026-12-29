@@ -1,6 +1,7 @@
 // hd_squares.cpp - the HD ground of a view, drawn from its scene and not from what the game writes. The shapes of a square are
 // those of hd_ground.cpp, those of a pad's picture hd_model.cpp's; here is where its corners are and which square covers which.
 #include "hd_squares.h"
+#include "hd_blended_edge.h"
 #include "game/battle/map/ground.h"
 #include "game/battle/map/ground_look.h"
 #include "hd_tiles.h"
@@ -70,6 +71,7 @@ struct SquareDrawn {
     enum { GROUND, OWN_PICTURE, GAME_PICTURE } as;
     std::shared_ptr<const HdPicture> game_picture;   // of the last of these, and where on it the corners are
     std::array<HdPictured::Place, CORNERS> on_it;
+    bool is_blended;                                 // it blends with the ground beside: that is painted under it, and seen where it ends
 };
 
 constexpr u8 PAINTED_LIGHT = 240;              // a picture of the port's own as it was painted: Renderer::interp_tri() takes it for that
@@ -138,8 +140,22 @@ void show_game_picture(const HdSquare& square, const PicturePart& part, SquareDr
     }
 }
 
+// Whether the square so many columns and rows from it shows something else than a picture of the level's own. Beyond the map: no
+bool shows_another(const HdSquare& square, int across, int down) {
+    const terrain::Cell cell = {square.number % hd_side() + across, square.number / hd_side() + down};
+    if (cell.column < 0 || cell.row < 0 || cell.column >= hd_side() || cell.row >= hd_side()) return false;
+    return !has_picture_instead(part_of(terrain::picture_of(cell)));
+}
+
+bool is_beside_others(const HdSquare& square) {
+    for (int down = -1; down <= 1; down++)
+        for (int across = -1; across <= 1; across++)
+            if (shows_another(square, across, down)) return true;
+    return false;
+}
+
 SquareDrawn square_drawn(const HdSquare& square, const HdSeenAt& seen_at, float ox, float oy, const GpuDrawState& state) {
-    SquareDrawn drawn = {{}, state, SquareDrawn::GROUND, nullptr, {}};
+    SquareDrawn drawn = {{}, state, SquareDrawn::GROUND, nullptr, {}, false};
     for (int corner = 0; corner <= LAST_CORNER; corner++) {
         const HdSeen seen = seen_at(corner_of(square, corner));
         VertexF& at = drawn.corners[corner];
@@ -158,6 +174,38 @@ SquareDrawn square_drawn(const HdSquare& square, const HdSeenAt& seen_at, float 
     const int own = is_replaced ? -1 : own_picture_of(square, part);
     if (own >= 0) show_own_picture(square, own, drawn);
     else show_game_picture(square, part, drawn);
+    drawn.is_blended = is_replaced && hd_ground_has(square.number) && blends_with_ground(part) && is_beside_others(square);
+    return drawn;
+}
+
+// Of a half of the square, given by its own corner, the part that the picture covers
+void show_covered_part(const HdSquare& square, const SquareDrawn& drawn, int own, const HdSeenAt& seen_at, float ox, float oy) {
+    const HdHalfSquare half = {square.number % hd_side(), square.number / hd_side(), own};
+    const std::vector<HdInSquare> covered = hd_covered_part(half, [&](int across, int down) { return shows_another(square, across, down); });
+    const int beside = own ^ 1, below = own ^ 2;
+    const HdWorldPlace corner = corner_of(square, own), to_side = corner_of(square, beside), to_row = corner_of(square, below);
+    std::vector<HdVertex> seen;
+    HdPictured shown = {drawn.game_picture, {}};
+    for (const HdInSquare& place : covered) {
+        const float along = own & 1 ? 1 - place.along : place.along, down = own >> 1 ? 1 - place.down : place.down;
+        const auto between = [&](auto at_corner, auto at_side, auto at_row) {
+            return at_corner + (at_side - at_corner) * along + (at_row - at_corner) * down;
+        };
+        const HdSeen at = seen_at({between(corner.x, to_side.x, to_row.x), between(corner.y, to_side.y, to_row.y), between(corner.z, to_side.z, to_row.z)});
+        const auto light = [&](int channel) {
+            return (u8)between((float)square.light[own][channel], (float)square.light[beside][channel], (float)square.light[below][channel]);
+        };
+        seen.push_back({(float)at.x + ox, (float)at.y + oy, (float)at.w, light(0), light(1), light(2)});
+        shown.corners.push_back({between(drawn.on_it[own].across, drawn.on_it[beside].across, drawn.on_it[below].across),
+                                 between(drawn.on_it[own].down, drawn.on_it[beside].down, drawn.on_it[below].down)});
+    }
+    if (std::any_of(seen.begin(), seen.end(), [](const HdVertex& at) { return at.w > 0; })) g_renderer->hd_pictured(seen.data(), shown, 0, 0, drawn.state);
+}
+
+// The ground that is painted under a picture which blends with it
+SquareDrawn ground_under(const HdSquare& square, SquareDrawn drawn) {
+    drawn.as = SquareDrawn::GROUND;
+    drawn.state.hd_tile = square.number;
     return drawn;
 }
 
@@ -220,7 +268,9 @@ void hd_squares_draw(const HdSquares& squares, HdStretch stretch, const HdSeenAt
         const SquareDrawn drawn = square_drawn(square, seen_at, ox, oy, state);
         for (const int own : {(int)square.far_corner, LAST_CORNER - square.far_corner}) {
             const int shared = own == 0 || own == LAST_CORNER ? 1 : 0;
-            show_triangle(drawn, {shared, LAST_CORNER - shared, own});
+            const std::array<int, 3> half = {shared, LAST_CORNER - shared, own};
+            show_triangle(drawn.is_blended ? ground_under(square, drawn) : drawn, half);
+            if (drawn.is_blended) show_covered_part(square, drawn, own, seen_at, ox, oy);
         }
     }
 }

@@ -46,7 +46,7 @@ void serve_rules(const CustomLevel& level, u32 mode, u32 mission) {
 void serve(const CustomLevel& level) {
     for (const CustomLevel::File& file : level.files) replace_disc_file(file.number, file.bytes);
     serve_tables(level);
-    texpack::set_level(level.map.textures);
+    texpack::set_level(level.map.textures, level.map.blended);
     weapon_set_level(level.map.weapons, level.map.name);
     hd_scene_level(level.map.hd, level.map.name);
 }
@@ -56,7 +56,7 @@ void take_back(const CustomLevel& level) {
     if (!level.tables.empty()) restore_disc_file(archive::TABLES);
     if (s_script) restore_disc_file(s_script);
     s_script = 0;
-    texpack::set_level({});
+    texpack::set_level({}, {});
     weapon_set_level({}, "");
     hd_scene_level({}, "");
 }
