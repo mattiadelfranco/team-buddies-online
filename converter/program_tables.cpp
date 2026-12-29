@@ -25,8 +25,22 @@ struct Subject {
 const std::vector<Subject> SUBJECTS = {
     {"minds", {
         {"senses_of_time", 0x8010E664, U16, 4},
-        {"item_after", 0x800BC054, S8, 32},
-        {"sounds_to_say", 0x8010E69C, U16, 8},
+        {"item_after", 0x800BC054, S8, 19},
+        {"sounds_to_say", 0x8010E69C, U16, 18},
+    }},
+    {"crates", {
+        {"pile_of_sides", 0x80118A84, S16, 43},
+        {"sides_of_item", 0x80118ADC, U32, 19},
+        {"sides_of_black", 0x80118B28, U32, 2},
+        {"pile_of_black", 0x800B57F4, U8, 10},
+    }},
+    {"match", {
+        {"seconds_of_silence", 0x8004788C, U16, 1},
+        {"phrases", 0x800478EC, U16, 7},
+        {"beside_meeting", 0x80053470, S16, 3},
+    }},
+    {"models", {
+        {"folders_with_dress", 0x800BD8C0, U16, 7},
     }},
 };
 

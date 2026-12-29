@@ -5,6 +5,7 @@
 // (big_pad_ai.cpp), which answers before these do.
 #include "game/data/mind_numbers.h"
 #include "ai.h"
+#include <iterator>
 
 namespace ai {
 namespace {
@@ -235,12 +236,18 @@ void show_item(CPU* c, u32 of_team) {
     call_game(c, routine::SHOW_ICON, {effect, place, 0, RISING, SIZE, (u32)toy::icon(toy_of_item), GREY, 0u});
 }
 
+// 0: none, as after the port's own items, the piles of a pad of 3 x 3
+s8 item_after(u32 item) {
+    const auto& after = mind_numbers().item_after;
+    return item < std::size(after) ? after[item] : 0;
+}
+
 } // namespace
 
 // ENG 80079BB8
 void build_next_item(CPU* c, u32 of_team, u32 buddy) {
     const u32 STEPS_UNTIL_IT_SAYS = 50;
-    const s8 next = mind_numbers().item_after[team::build_item(of_team)];
+    const s8 next = item_after(team::build_item(of_team));
     team::build_item.set(of_team, (u32)(s32)next);
     team::captain.set(of_team, next ? buddy : 0);
     if (!next || pad::off(team::pad(of_team))) return;

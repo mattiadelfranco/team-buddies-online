@@ -51,6 +51,8 @@ How the build works: `docs/BUILDING.md`.
 - Code the recompiler missed: a seed line in `extra_seeds_pal.txt`.
 - A routine of the port's that the recompiled code calls: declared in its family's `NAME_routines.h`, in the family's folder; a new one of these
   files is named in `game/recompiled/routines.h`. `rec.h` keeps what every family needs: registers, memory, instructions.
+- A number that the disc has inside its programs, never changed in a battle: a row in `converter/program_tables.cpp` (`VERSION` goes up), its field in
+  `game/data/NAME_numbers.h` and a line in `game/tests/numbers_test.cpp`. Never the number itself.
 - A field of one of the game's records (unit, team, crate...): a line in `game/battle/memory/game_records.h`, read and written by
   its name there; no file keeps an offset of its own.
 - A root, an angle, a direction or a number by chance for the rules: `game/battle/maths/calculations.h` and `random_numbers.h` (`maths::`), called

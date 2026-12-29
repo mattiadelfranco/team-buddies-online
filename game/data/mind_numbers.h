@@ -4,7 +4,7 @@
 
 struct MindNumbers {
     u16 senses_of_time[4];                        // the numbers of those that ask how long the battle has lasted
-    s8 item_after[32];                            // for each item a team can build the one to build after it, 0 none
-    u16 sounds_to_say[8];                         // for each thing an order may have said
+    s8 item_after[19];                            // for each item a team can build the one to build after it, 0 none
+    u16 sounds_to_say[18];                        // for each thing an order may have said
 };
 const MindNumbers& mind_numbers();

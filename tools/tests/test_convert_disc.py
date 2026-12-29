@@ -59,10 +59,26 @@ SUNG = [name + language for name in ("MPW", "SPL", "SPW") for language in ("", "
 MUSIC = {"TEAMBUDG.XA": songs(range(2), 1), "TEAMBUDM.XA": songs(range(3), 4), **{name + ".XA": songs((0, 30, 31), 4) for name in SUNG}}
 
 
-MAIN_AT, PROGRAMS = 0x80010000, {"SYS.BIN": (0x80038F80, 0x100), "MNU.BIN": (0x80051800, 0x100), "ENG.BIN": (0x80051800, 0x6EC00), "GAME.BIN": (0x800C4200, 0x57000)}
-NUMBERS = {0x8010E664: struct.pack("<4H", 1, 2, 3, 65535), 0x800BC054: struct.pack("<32b", -1, *range(31)), 0x8010E69C: struct.pack("<8H", *range(8))}
-NUMBERS_FILES = {"minds": "senses_of_time 1 2 3 65535\nitem_after -1 %s\nsounds_to_say 0 1 2 3 4 5 6 7\n" % " ".join(map(str, range(31)))}
+MAIN_AT = 0x80010000
+PROGRAMS = {"SYS.BIN": (0x80038F80, 0x10000), "MNU.BIN": (0x80051800, 0x100), "ENG.BIN": (0x80051800, 0x6EC00), "GAME.BIN": (0x800C4200, 0x57000)}
+TABLES = {                                          # of program_tables.cpp: file, name, address, kind, how many
+    "minds": [("senses_of_time", 0x8010E664, "H", 4), ("item_after", 0x800BC054, "b", 19), ("sounds_to_say", 0x8010E69C, "H", 18)],
+    "crates": [("pile_of_sides", 0x80118A84, "h", 43), ("sides_of_item", 0x80118ADC, "I", 19), ("sides_of_black", 0x80118B28, "I", 2),
+               ("pile_of_black", 0x800B57F4, "B", 10)],
+    "match": [("seconds_of_silence", 0x8004788C, "H", 1), ("phrases", 0x800478EC, "H", 7), ("beside_meeting", 0x80053470, "h", 3)],
+    "models": [("folders_with_dress", 0x800BD8C0, "H", 7)],
+}
 
+
+def made_up(kind, count):
+    """Numbers of that kind, the first of them the largest or, where there are any, one below 0."""
+    first = -1 if kind.islower() else 256 ** struct.calcsize(kind) - 1
+    return [first, *range(count - 1)]
+
+
+NUMBERS = {at: struct.pack("<%d%s" % (count, kind), *made_up(kind, count)) for rows in TABLES.values() for _, at, kind, count in rows}
+NUMBERS_FILES = {subject: "".join("%s %s\n" % (name, " ".join(map(str, made_up(kind, count)))) for name, _, kind, count in rows)
+                 for subject, rows in TABLES.items()}
 
 def programs():
     """The game's programs, with NUMBERS in the ones of a battle, and their list."""

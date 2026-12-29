@@ -4,6 +4,7 @@
 // The Buddy a player steers has a mind too: that is how the player's orders reach the others.
 #include "game/data/mind_numbers.h"
 #include "ai.h"
+#include <iterator>
 
 namespace ai {
 namespace {
@@ -67,8 +68,9 @@ void drop_attitude(const Job& job) { mind::attitude_given.set(job.of_mind, 0); }
 
 // GAME 800D967C: the number with the order is that of what it says
 void say(const Job& job) {
-    const u32 which = (u16)number_with_it(job);
-    method(job.c, job.buddy, unit::routines.offset, unit::SAY, mind_numbers().sounds_to_say[which], LOUDEST, 0);
+    const auto& sounds = mind_numbers().sounds_to_say;
+    const u32 which = (u16)number_with_it(job), sound = which < std::size(sounds) ? sounds[which] : 0;
+    method(job.c, job.buddy, unit::routines.offset, unit::SAY, sound, LOUDEST, 0);
 }
 
 // ------------------------------------------------------------------ to whom it goes with

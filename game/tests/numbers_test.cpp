@@ -2,7 +2,10 @@
 // those programs in memory, which the game's own routines still read. If they part, the two halves of the game play by other
 // numbers. It goes when the programs do.
 #include "game/console/psx.h"
+#include "game/data/crate_numbers.h"
+#include "game/data/match_numbers.h"
 #include "game/data/mind_numbers.h"
+#include "game/data/model_numbers.h"
 #include "game/recompiled/region.h"
 
 namespace {
@@ -20,6 +23,11 @@ template <typename Number, size_t COUNT> void compare(const char* name, const Nu
     }
 }
 
+template <typename Number> void compare(const char* name, const Number& ours, u32 address) {
+    const Number row[1] = {ours};
+    compare(name, row, address);
+}
+
 } // namespace
 
 // bench.cpp, before the first step it looks at
@@ -28,5 +36,15 @@ void numbers_test() {
     compare("senses_of_time", minds.senses_of_time, ra(0x8010E664u));
     compare("item_after", minds.item_after, ra(0x800B9B60u));
     compare("sounds_to_say", minds.sounds_to_say, ra(0x8010E69Cu));
+    const CrateNumbers& crates = crate_numbers();
+    compare("pile_of_sides", crates.pile_of_sides, ra(0x80118A84u));
+    compare("sides_of_item", crates.sides_of_item, ra(0x80118ADCu));
+    compare("sides_of_black", crates.sides_of_black, ra(0x80118B28u));
+    compare("pile_of_black", crates.pile_of_black, ra(0x800B57F4u));
+    const MatchNumbers& match = match_numbers();
+    compare("seconds_of_silence", match.seconds_of_silence, ra(0x8004788Cu));
+    compare("phrases", match.phrases, ra(0x800478ECu));
+    compare("beside_meeting", match.beside_meeting, ra(0x80053470u));
+    compare("folders_with_dress", model_numbers().folders_with_dress, ra(0x800BD8C0u));
     plog("numbers test: the files and the programs agree\n");
 }

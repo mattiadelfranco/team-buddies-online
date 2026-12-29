@@ -172,14 +172,6 @@ void unit_row_and_distance(RoutineCase& test) {
 }
 
 // ------------------------------------------------------------------ the pad
-// Now and then a pile of a shape that no item of the game has: two high and one wide, but deeper
-void any_shape(RoutineCase& test, u32 item) {
-    const u32 PILE_OF_ITEM = ra(0x80118ADCu), HEIGHT_SHIFT = 2, DEPTH_SHIFT = 4, LONGEST = 2;
-    const auto side = [&] { return 1 + test.random(LONGEST); };
-    const u32 width = side(), height = side(), depth = side();
-    test.set32(PILE_OF_ITEM + 4 * item, width | height << HEIGHT_SHIFT | depth << DEPTH_SHIFT);
-}
-
 // The pile's item, and crates on some of the squares: what lies there is never looked at
 u32 team_with_pad(RoutineCase& test) {
     const u32 ITEMS = 19, NO_SQUARE = ~0u;
@@ -191,7 +183,6 @@ u32 team_with_pad(RoutineCase& test) {
     const u32 of_team = test.pick(teams), its_pad = team::pad(of_team);
     const u32 item = test.random(ITEMS);
     set(test, team::build_item, of_team, item);
-    if (test.chance(30)) any_shape(test, item);
     set(test, team::empty_square, of_team, test.chance(10) ? NO_SQUARE : test.random(2 * pad::LAYER));
     const u32 filled_percent = test.pick({15, 50, 85});
     for (u32 square = 0; square < pad::SQUARES; square++)
