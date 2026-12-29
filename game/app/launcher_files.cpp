@@ -138,7 +138,7 @@ bool draw_toy(VecPic& picture, int toy) {
     u32 dots = 0;
     for (const auto& known : BY_THEIR_DOTS) if (known.toy == toy) dots = known.dots;
     if (hd_item(picture, toy, toy == ANKH ? "ANKH" : nullptr, dots, AT, AT, SIZE)) return true;
-    for (const auto& near : NEAREST) if (near.toy == toy) return hd_picture(picture, near.picture, AT, AT, SIZE);
+    for (const auto& other : NEAREST) if (other.toy == toy) return hd_picture(picture, other.picture, AT, AT, SIZE);
     return false;
 }
 
