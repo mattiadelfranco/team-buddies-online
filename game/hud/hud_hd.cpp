@@ -332,31 +332,57 @@ void hd_name(VecPic& p, float u, const std::string& name, u32 colour) {
     text(p, name, 5, 32, 32, u, colour);
 }
 
-void hd_players(VecPic& p, float u, const std::vector<HdRow>& rows) {
-    float nw = 0, hw = 0, bw = 0, pw = 0;
+const float LIST_ROW = 51; // the rows of the lists: who plays, the scores
+
+float hd_players_high(int rows) { return 14 + LIST_ROW * (float)rows + 12; }
+
+void hd_players(VecPic& p, float u, const std::vector<HdRow>& rows, bool points) {
+    const float SIZE = 30, EDGE = 20, CAPSULE = 42, HEART = 44, SMALL_CAPSULE = 36, MEDAL = 34, BETWEEN = 24;
+    // a column is as wide as its widest text, and is not there when no row has one
+    struct Column { float at = 0, wide = 0; bool on = false; };
+    Column name, health, buddies, score, ping;
+    auto fits = [&](Column& c, const std::string& s) { c.on = true, c.wide = std::max(c.wide, vec_text_width(s, SIZE)); };
     for (const HdRow& r : rows) {
-        nw = std::max(nw, vec_text_width(r.name, 30));
-        if (r.health >= 0) { hw = std::max(hw, vec_text_width(std::to_string(r.health), 30)); bw = std::max(bw, vec_text_width(std::to_string(r.buddies), 30)); }
-        pw = std::max(pw, vec_text_width(r.ping, 30));
+        fits(name, r.name);
+        if (r.health >= 0) fits(health, std::to_string(r.health));
+        if (r.buddies >= 0) fits(buddies, std::to_string(r.buddies));
+        if (points) fits(score, std::to_string(r.points));
+        if (!r.ping.empty()) fits(ping, r.ping);
     }
-    // columns: pod, name | heart, health | pod, buddies | ping
-    const float xn = 62, xh = xn + nw + 26, xb = xh + 44 + hw + 22, xp = hw > 0 ? xb + 36 + bw + 26 : xh, W = xp + pw + 20, H = 14 + 51 * (float)rows.size() + 12;
+    float x = EDGE;
+    auto place = [&](Column& c, float picture) { // the picture before a column's text
+        if (!c.on) return;
+        c.at = x + picture;
+        x = c.at + c.wide + BETWEEN;
+    };
+    place(name, CAPSULE);
+    place(health, HEART);
+    place(buddies, SMALL_CAPSULE);
+    place(score, MEDAL);
+    place(ping, 0);
+    const float W = x - BETWEEN + EDGE, H = hd_players_high((int)rows.size());
     p.size((int)std::ceil(W * u), (int)std::ceil(H * u));
     hd_plate(p, 0, 0, W * u, H * u, 22 * u, u, PLATE_NIGHT, 0.86f);
     float y = 15;
     for (const HdRow& r : rows) {
-        const Shades t = r.out ? greyed(team_of(r.team)) : team_of(r.team);
-        const u32 c = r.out ? 0x9A9AA6 : WHITE;
-        capsule(p, 20 * u, y * u, 0.36f * u, t, 1);
-        text(p, r.name, xn, y + 34, 30, u, r.out ? c : r.name_rgb);
+        const Shades its = r.out ? greyed(team_of(r.team)) : team_of(r.team);
+        const u32 colour = r.out || r.beaten ? 0x9A9AA6 : WHITE;
+        auto at_right = [&](const Column& c, const std::string& s, u32 rgb) { text(p, s, c.at + c.wide - vec_text_width(s, SIZE), y + 34, SIZE, u, rgb); };
+        if (r.mine) vec_rect(p, 9 * u, (y - 2) * u, (W - 18) * u, (LIST_ROW - 1) * u, 13 * u, WHITE, 0.16f);
+        capsule(p, EDGE * u, y * u, 0.36f * u, its, r.beaten ? 0 : 1); // empty, its eyes crossed
+        text(p, r.name, name.at, y + 34, SIZE, u, r.name_rgb);
         if (r.health >= 0) {
-            hd_icon(p, HD_HEART, xh * u, (y + 4) * u, 38 * u);
-            text(p, std::to_string(r.health), xh + 44, y + 34, 30, u, c);
-            capsule(p, xb * u, y * u, 0.36f * u, t, 1);
-            text(p, std::to_string(r.buddies), xb + 36, y + 34, 30, u, c);
+            hd_icon(p, HD_HEART, (health.at - HEART) * u, (y + 4) * u, 38 * u);
+            text(p, std::to_string(r.health), health.at, y + 34, SIZE, u, colour);
         }
-        text(p, r.ping, xp + pw - vec_text_width(r.ping, 30), y + 34, 30, u, r.ping_rgb);
-        y += 51;
+        if (r.buddies >= 0) {
+            capsule(p, (buddies.at - SMALL_CAPSULE) * u, y * u, 0.36f * u, its, r.beaten ? 0 : 1);
+            text(p, std::to_string(r.buddies), buddies.at, y + 34, SIZE, u, colour);
+        }
+        if (points) hd_icon(p, HD_MEDAL, (score.at - MEDAL - 4) * u, (y + 5) * u, 36 * u);
+        if (points) at_right(score, std::to_string(r.points), r.mine ? 0xFFD84A : colour);
+        if (!r.ping.empty()) at_right(ping, r.ping, r.ping_rgb);
+        y += LIST_ROW;
     }
 }
 
@@ -368,6 +394,11 @@ HdPodPlace hd_pod_place(int pod, int pods) {
 float hd_pods_unit(float u, int pods) {
     const float OF_TWO_ROWS = 0.72f;
     return pods > HD_PODS_IN_ROW ? u * OF_TWO_ROWS : u;
+}
+
+float hd_pods_high(float u, int pods) {
+    const int rows = std::max(1, (pods + HD_PODS_IN_ROW - 1) / HD_PODS_IN_ROW);
+    return (float)rows * HD_POD_ROW * hd_pods_unit(u, pods);
 }
 
 namespace {
@@ -404,10 +435,12 @@ void hd_pods(VecPic& p, float u, const std::vector<HdPod>& pods) {
     }
 }
 
+float hd_scores_high(int rows) { return LIST_ROW * (float)rows + 22; }
+
 void hd_scores(VecPic& p, float u, const std::vector<HdScore>& rows) {
     float w = 0;
     for (const HdScore& r : rows) w = std::max(w, vec_text_width(std::to_string(r.score), 40));
-    const float W = 66 + w + 20, H = 51 * (float)rows.size() + 22;
+    const float W = 66 + w + 20, H = hd_scores_high((int)rows.size());
     p.size(rows.empty() ? 0 : (int)std::ceil(W * u), (int)std::ceil(H * u));
     if (rows.empty()) return;
     hd_plate(p, 0, 0, W * u, H * u, 22 * u, u, PLATE_NIGHT, 0.86f);
@@ -416,7 +449,7 @@ void hd_scores(VecPic& p, float u, const std::vector<HdScore>& rows) {
         capsule(p, 20 * u, y * u, 0.36f * u, team_of(r.team), 1);
         const std::string t = std::to_string(r.score);
         text(p, t, 66 + w - vec_text_width(t, 40), y + 37, 40, u, r.mine ? 0xFFD84A : WHITE);
-        y += 51;
+        y += LIST_ROW;
     }
 }
 

@@ -1,5 +1,5 @@
 // hud_modern.cpp - the battle HUD's overlays over the picture, at the window's own resolution, in the look of hud_hd.h: the
-// what each view shows (hud_views.cpp), a battle's words (hd_words.cpp), online the player list and the nicknames over the
+// what each view shows (hud_views.cpp), a battle's words (hd_words.cpp), who plays (hud_players.cpp), online the nicknames over the
 // buddies, the MENU button and the build boxes.
 //
 // Presentation only: no rule of the battle reads any of this.
@@ -11,8 +11,8 @@
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/rec.h"
 #include "game/platform/platform_common.h"
-#include "hud_counters.h"
 #include "hud_hd.h"
+#include "hud_players.h"
 #include "hud_views.h"
 #include "hd_words.h"
 #include "game/menus/loading_screen.h"
@@ -54,12 +54,6 @@ struct Canvas {
     int w = 0, h = 0;
 };
 
-static FpsOverlay s_list_ov;
-
-// the margin every HUD piece keeps from the picture's edges, in window pixels, as of the last overlay drawn
-static int s_margin = 0;
-static double s_vh = 0;                             // how high the picture was then
-
 static void show(FpsOverlay& o, const VecPic& p) { // an overlay of hud_hd.cpp's
     o.rgba = p.px.data();
     o.w = p.w;
@@ -67,31 +61,16 @@ static void show(FpsOverlay& o, const VecPic& p) { // an overlay of hud_hd.cpp's
     o.version++;
 }
 
-// ---------------------------------------------------------------- online: the player list
-// Bottom right, in the battle: a row a player, from the top in player order: a pod in its team's colour, its nickname (this
-// machine's own in yellow), a heart with the health of the buddy it steers and a pod with how many of its team's buddies are
-// in the battle (for the other players only when the host's rules say so: netplay_rules().stats), and its ping (green, yellow,
-// red as it grows; orange while this machine waits for its input; "OUT" once it left). Every machine runs the whole
-// match, so the teams and the units are in its own RAM: the view's player (links, +8) steers a unit (+0) whose team is +792; a team has its colour at +0 and its buddies in the battle at +84. It takes
-// the place of the ping chip (fps_counter.cpp). TB_HUD_PLAYERS (tests, offline): "Mattia*:34,Luca:118:8:60:3,
-// Ada!:0:2:0:0" (name, * this machine, ! out; ping under 0 not known; team colour, health, buddies, else the match's
-// player in that place) stands in.
-static std::string s_panel_key;
-static bool s_panel_on;
+// ---------------------------------------------------------------- who plays
+// A row a team (hud_players.cpp), at the bottom right while the battle's HUD is there. Online it takes the place of the ping
+// chip (fps_counter.cpp).
+static bool s_list_on;
 
-bool hud_modern_panel() { return s_panel_on; }
+bool hud_modern_panel() { return s_list_on; }
 
 namespace {
-struct Row {
-    std::string name, ping;
-    u32 ping_rgb = 0xFFFFFF;
-    bool me = false, out = false, known = false;
-    int colour = -1, health = -1, buddies = -1;
-};
-
 inline bool in_ram(u32 a) { return a >= 0x80000000u && a < 0x80000000u + RAM_BYTES; }
 u32 links() { return g_six ? 0x8000B000u : ra(0x800BB37Cu); } // per view 12 bytes: view, camera, player (online_view.cpp)
-
 } // namespace
 
 // a nickname as the font's Latin-1 letters (the launcher writes UTF-8: two-byte letters up to U+00FF become one byte)
@@ -104,94 +83,29 @@ std::string latin1(const char* s) {
     return r;
 }
 
-static void ping_text(const NetPlayer& q, std::string& t, u32& c) {
-    if (q.out) { t = "OUT"; c = 0x9A9AA6; return; }
-    if (q.ms < 0) { t = "--"; c = 0xB8B8C4; return; }
-    t = std::to_string(std::min(q.ms, 999)) + "MS";
-    c = q.stall ? 0xFF9628 : q.ms < 80 ? 0x7CF06A : q.ms < 150 ? 0xFFD84A : 0xFF5A4A;
-}
-
-// player k's team and buddy, from the match in RAM
-static void read_team(int k, Row& r) {
-    static u32 last_team[6];
-    const u32 pl = mem_read32(links() + 12 * k + 8), u = in_ram(pl) ? mem_read32(pl) : 0;
-    u32 team = in_ram(u) ? unit::team(u) : 0;
-    if (in_ram(team)) last_team[k] = team;
-    else team = last_team[k]; // between two buddies: the team it had
-    if (!in_ram(team)) return;
-    r.known = true;
-    r.colour = (int)team::colour(team);
-    r.buddies = (int)team::alive(team);
-    r.health = in_ram(pl) ? life_shown(pl) : 0;
-}
-
-static std::vector<Row> rows_now() {
-    std::vector<Row> rows;
-    NetPlayers np = netplay_players();
-    const char* test = getenv("TB_HUD_PLAYERS");
-    if (test) np = NetPlayers();
-    for (int k = 0; k < np.count && k < 6; k++) {
-        const NetPlayer& q = np.p[k];
-        Row r;
-        r.name = latin1(q.named ? name_shown(q.name, q.reg).c_str() : q.name);
-        r.me = q.me;
-        r.out = q.out;
-        ping_text(q, r.ping, r.ping_rgb);
-        read_team(k, r);
-        rows.push_back(r);
-    }
-    if (test)
-        for (const char* p = test; *p && rows.size() < 6;) {
-            const char* end = strchr(p, ',');
-            const std::string item = end ? std::string(p, end - p) : std::string(p);
-            std::vector<std::string> f;
-            for (size_t a = 0, b; a <= item.size(); a = b + 1) { b = item.find(':', a); if (b == std::string::npos) b = item.size(); f.push_back(item.substr(a, b - a)); }
-            Row r;
-            std::string name = latin1(f[0].c_str());
-            if (!name.empty() && name.back() == '!') { r.out = true; name.pop_back(); }
-            if (!name.empty() && name.back() == '*') { r.me = true; name.pop_back(); }
-            r.name = name;
-            NetPlayer q;
-            q.out = r.out;
-            q.ms = f.size() > 1 ? atoi(f[1].c_str()) : -1;
-            ping_text(q, r.ping, r.ping_rgb);
-            if (f.size() > 4) { r.known = true; r.colour = atoi(f[2].c_str()); r.health = atoi(f[3].c_str()); r.buddies = atoi(f[4].c_str()); }
-            else read_team((int)rows.size(), r); // the match's own player in that place
-            rows.push_back(r);
-            if (!end) break;
-            p = end + 1;
-        }
-    // the others' health and buddies only when the host's rules show them (netplay_rules; TB_HUD_PLAYERS: the
-    // defaults, so only this machine's own row has them)
-    if (!netplay_rules().stats)
-        for (Row& r : rows)
-            if (!r.me) r.health = r.buddies = -1;
-    return rows;
-}
-
-// the rows' picture: false = nothing to show
-static bool build_panel(const std::vector<Row>& rows) {
-    const float u = hud_hd_unit(s_vh);
-    std::string key = std::to_string(u);
-    for (const Row& r : rows)
-        key += "|" + r.name + (r.me ? "*" : "") + (r.out ? "!" : "") + r.ping + std::to_string(r.ping_rgb) + ":" +
-               std::to_string(r.colour) + ":" + std::to_string(r.health) + ":" + std::to_string(r.buddies);
-    if (rows.empty()) return false;
-    if (key == s_panel_key) return true;
-    s_panel_key = key;
-    std::vector<HdRow> hd;
-    for (const Row& r : rows) {
-        const bool st = r.known && r.health >= 0;
-        hd.push_back({r.name, r.ping, r.me ? 0xFFD84Au : 0xFFFFFFu, r.ping_rgb, r.known ? r.colour : -1, st ? r.health : -1, r.buddies, r.out});
-    }
+// drawn again only when what it says changed
+static const FpsOverlay* list_overlay(const std::vector<HdRow>& rows, const ListPlace& place) {
+    static FpsOverlay o;
     static VecPic p;
-    hd_players(p, u, hd);
-    show(s_list_ov, p);
-    return true;
+    static std::string drawn;
+    std::string says = std::to_string(place.unit) + (place.with_points ? "+" : "");
+    for (const HdRow& r : rows) {
+        says += "|" + r.name + "|" + r.ping;
+        for (int v : {(int)r.name_rgb, (int)r.ping_rgb, r.team, r.health, r.buddies, place.with_points ? r.points : 0, (int)r.mine, (int)r.out, (int)r.beaten})
+            says += ":" + std::to_string(v);
+    }
+    if (says != drawn) {
+        drawn = says;
+        hd_players(p, place.unit, rows, place.with_points);
+        show(o, p);
+    }
+    o.x = (int)std::lround(place.centred ? place.x - o.w / 2.f : place.x - o.w);
+    o.y = (int)std::lround(place.bottom - o.h);
+    return &o;
 }
 
 int hud_modern_overlays(int ww, int wh, const FpsOverlay** out) {
-    s_panel_on = false;
+    s_list_on = false;
     buddy_pick_pods({}); // until the pods are drawn
     if (ww <= 0 || wh <= 0) return 0;
     if (const FpsOverlay* loading = loading_screen_overlay(ww, wh)) { out[0] = loading; return 1; }
@@ -202,15 +116,13 @@ int hud_modern_overlays(int ww, int wh, const FpsOverlay** out) {
     hd_words_overlays(px0, py0, vw, vh, out + HUD_OVERLAYS - HD_WORDS);
     const bool views = hud_views_shown();
     if (!s_battle && !s_timer && !views) return 0;
-    s_margin = (int)std::lround(34 * hud_hd_unit(vh));
-    s_vh = vh;
-    if (views) hud_view_overlays(px0, py0, vw, vh, s_timer ? s_time.c_str() : nullptr, out + 1);
-    if (!s_battle || !build_panel(rows_now())) return 0;
-    // online, in the battle: the player list, bottom right
-    s_list_ov.x = px0 + (int)vw - s_margin - s_list_ov.w;
-    s_list_ov.y = py0 + (int)vh - s_margin - s_list_ov.h;
-    out[0] = &s_list_ov;
-    s_panel_on = true;
+    const std::vector<HdRow> rows = s_battle ? players_of_battle() : std::vector<HdRow>();
+    ListPlace place;
+    if (!rows.empty()) place = hud_view_list_place(px0, py0, vw, vh, (int)rows.size());
+    if (views) hud_view_overlays(px0, py0, vw, vh, s_timer ? s_time.c_str() : nullptr, place.with_points, out + 1);
+    if (rows.empty()) return 0;
+    out[0] = list_overlay(rows, place);
+    s_list_on = true;
     return 1;
 }
 

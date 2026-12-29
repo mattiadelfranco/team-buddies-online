@@ -61,7 +61,7 @@ const int HUD_OVERLAYS = 91; // 1 of hud_modern.cpp, 26 of hud_views.cpp, 64 of 
 int hud_modern_overlays(int ww, int wh, const FpsOverlay** out); // HUD_OVERLAYS places, some of them nullptr
 int nametag_overlays(int ww, int wh, const FpsOverlay** out); // online: the nicknames over the buddies, up to 6
 const FpsOverlay* hud_modern_menu_button(int ww, int wh, bool hot); // the battle's MENU button, above health and ammo
-bool hud_modern_panel(); // the player list is shown (online): the ping chip is not
+bool hud_modern_panel(); // the list of who plays is shown, online with the pings: the ping chip is not
 const char* present_backend();               // what draws the window, for the FPS counter: "DX12", "VULKAN"
 int present_vram_mb();                       // video memory this process uses, MB; -1: cannot say
 

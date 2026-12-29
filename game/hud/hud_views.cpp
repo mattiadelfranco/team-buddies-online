@@ -227,10 +227,43 @@ bool changed(Slot& s, const Key& k) {
 
 } // namespace
 
+// How far below its top edge a view has its scores: under the pods, however many rows of them there are
+static float scores_from(const View& v, float u) { return 34 * u + hd_pods_high(u, (int)v.team.pods.size()) + 14 * u; }
+
+const float MAP_HALF = 122, MAP_RIM = 22;             // of the map that three or four views share, and what its picture has around it
+
 int hud_view_rows() { return s_rows; }
 float hud_view_boxes_unit(double vh) { return unit_of(hud_hd_unit(vh), s_shown.empty() ? 0 : s_layout, 0.5f); }
 
-void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer, const FpsOverlay** out) {
+ListPlace hud_view_list_place(int px0, int py0, double vw, double vh, int rows) {
+    const float MANY_ROWS_UNIT = 0.8f, LEAST_BESIDE_SCORES = 0.7f;
+    const int FEW_ROWS = 6;
+    const float u0 = hud_hd_unit(vh), margin = 34 * u0, gap = 14 * u0;
+    const float middle = (float)py0 + (float)vh / 2;
+    ListPlace place;
+    place.unit = rows > FEW_ROWS ? MANY_ROWS_UNIT * u0 : u0;
+    place.x = (float)px0 + (float)vw - margin;
+    place.bottom = (float)py0 + (float)vh - margin;
+    const auto fits_below = [&](float top) { place.unit = std::min(place.unit, (place.bottom - top) / hd_players_high(rows)); };
+    const View* last = nullptr;
+    for (const View& v : s_shown) if (!v.map) last = &v;
+    if (!last) return place;
+    if (last->layout == setup::FOUR_VIEWS) {
+        place.x = (float)px0 + (float)vw / 2;
+        place.centred = true;
+        fits_below(middle + (MAP_HALF + MAP_RIM) * unit_of(u0, last->layout, last->h) + gap);
+    } else if (last->layout == setup::THREE_VIEWS) {
+        fits_below(middle + margin);
+    } else {
+        const float u = unit_of(u0, last->layout, last->h), top = (float)py0 + last->y * (float)vh, below_pods = top + scores_from(*last, u);
+        const float below_scores = below_pods + hd_scores_high((int)last->scores.size()) * u + gap;
+        place.with_points = !last->scores.empty() && (place.bottom - below_scores) / hd_players_high(rows) < LEAST_BESIDE_SCORES * u0;
+        fits_below(last->scores.empty() || place.with_points ? below_pods : below_scores);
+    }
+    return place;
+}
+
+void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer, bool scores_in_list, const FpsOverlay** out) {
     const float u0 = hud_hd_unit(vh);
     int slot = 0, layout = 0;
     auto put = [&](int i, float x, float y) {
@@ -349,19 +382,19 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
             if (changed(s, k)) { hd_counters(s.p, u, v.counters.counters, ViewCounters::COUNT); s.o.version++; }
             put(slot + 3, right ? X1 - 34 * u - s.p.w : X0 + 34 * u, Y1 - 34 * u - s.p.h);
         }
-        if (!v.scores.empty()) {
+        if (!v.scores.empty() && !scores_in_list) {
             Slot& s = s_slot[slot + 4];
             Key k;
             k << u;
             for (const HdScore& r : v.scores) k << r.team << r.score << r.mine;
             if (changed(s, k)) { hd_scores(s.p, u, v.scores); s.o.version++; }
-            put(slot + 4, left ? X0 + 34 * u : X1 - 34 * u - s.p.w, Y0 + (34 + 168 + 14) * u);
+            put(slot + 4, left ? X0 + 34 * u : X1 - 34 * u - s.p.w, Y0 + scores_from(v, u));
         }
         if (!v.zones.empty()) { // below the radar; in two views, too low for that, beside it; without one, below the scores
             Slot& s = s_slot[slot + 5];
             const int rows = v.counters.rows();
             const bool below = left || right, beside = layout == 1;
-            const float top = beside ? 34 * u : below ? (34 + 168 + 14 + 14) * u + (out[slot + 4] ? out[slot + 4]->h : 0) : (28 + 2 * 122 + 26) * u;
+            const float top = beside ? 34 * u : below ? scores_from(v, u) + 14 * u + (out[slot + 4] ? out[slot + 4]->h : 0) : (28 + 2 * 122 + 26) * u;
             const float side = layout ? 64 : 60; // as long as they stay above the counters, and at the left above the MENU button, in the picture's units
             const float room = Y1 - Y0 - top - (beside ? 34 * u : right ? (34 + rows * 88 + 24) * u : (34 + rows * 88 + 24 + 60) * u0);
             const float step = std::min((side + 8) * u, room / v.zones.size());
@@ -381,7 +414,7 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
     if (map) {
         ut = unit(0.5f);
         Slot& s = s_slot[24];
-        hd_radar(s.p, ut, 122, map->blips, map->alarm, true);
+        hd_radar(s.p, ut, MAP_HALF, map->blips, map->alarm, true);
         s.o.version++;
         if (layout) put(24, px0 + ((float)vw - s.p.w) / 2, py0 + ((float)vh - s.p.h) / 2);
         else put(24, px0 + 16 * ut, py0 + 16 * ut); // online: one view, the map where the radar is
