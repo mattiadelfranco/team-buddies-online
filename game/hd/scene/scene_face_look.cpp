@@ -69,7 +69,6 @@ void put_drawing(PaintedFace& painted_face, const MeshFace& face, const Look& lo
         across[i] = (u8)(look.picture_x + face.picture[i].x) % texels;
         down[i] = (u8)(look.picture_y + face.picture[i].y) % texels;
     }
-    if (!is_double) hd_picture_across(drawing, (int)face.corner_count, across, down);
     const float size = HD_PICTURE_TEXEL / (is_double ? 2 : 1);
     for (u32 i = 0; i < face.corner_count; i++) painted_face.corners[i].on = {(float)across[i] * size, (float)down[i] * size};
     painted_face.painting = paintings.named({Paintings::DRAWN, (u32)drawing}, [&] {

@@ -1117,15 +1117,13 @@ static void audio_push(s16 l, s16 r) {
 }
 
 // The song a sector of TEAMBUDM.XA belongs to: track 0 plays in the menus and over a mission's words, track 6 in the
-// story's level selection. A new story comes there from the words with track 0 still on: that is the selection's too.
-static bool s_song_park;        // the level selection was drawn since the game last chose a track
-void cd_story_map() { s_song_park = true; }
+// story's level selection
 static MenuSong menu_song(u32 lba, u8 chan) {
     static u32 at = 0, sectors = 0;
     static bool found = false;
     if (u32 size = 0; !found) { found = true; if (cd_find_file("TEAMBUDM.XA", at, size)) sectors = (size + 2047) / 2048; }
     if (lba < at || lba >= at + sectors || (chan != 0 && chan != 6)) return SONG_NONE;
-    return chan == 6 || s_song_park ? SONG_WORLDS : SONG_MENU;
+    return chan == 6 ? SONG_WORLDS : SONG_MENU;
 }
 
 void cd_get_audio(s16* out, s32* heard, int frames) {
@@ -1464,7 +1462,7 @@ static void command(u8 cmd) {
     case 0x0B: s_muted = true; push_int(3, {stat()}, ACK); break;
     case 0x0C: s_muted = false; push_int(3, {stat()}, ACK); break;
     case 0x0D:
-        if (p.size() >= 2) { s_filter_file = p[0]; s_filter_chan = p[1]; s_song_park = false; }
+        if (p.size() >= 2) { s_filter_file = p[0]; s_filter_chan = p[1]; }
         push_int(3, {stat()}, ACK);
         break;
     case 0x0E: if (!p.empty()) s_mode = p[0]; push_int(3, {stat()}, ACK); break;

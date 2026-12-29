@@ -376,8 +376,6 @@ static void dma_run(int n) {
                 gpu_hd_model(mark);
                 g_gpu_skip_draw = true;
             }
-            const HdView* const view = cnt && !g_gpu_skip_draw ? hd_src_view_at(at) : nullptr;
-            if (view && view->islands) gpu_hd_backdrop(*view); // the story map's first packet is one of its things
             if (cnt && !g_gpu_skip_draw) g_gpu_skip_draw = hd_src_hidden(at);
             g_hud_mark = 0;
             g_hud_src = cnt ? hud_src_packet(at) : HUD_SRC_NONE;
@@ -395,7 +393,7 @@ static void dma_run(int n) {
         };
         auto begin_world = [&](u32 at) { // after the packet that gives a battle's view its part of the screen
             const HdView* const view = g_gpu_skip_draw ? nullptr : hd_src_view_at(at);
-            if (!view || view->islands) return;
+            if (!view) return;
             in_world = view;
             gpu_hd_backdrop(*view);
             for (u32 behind : hd_src_behind(at)) send(behind);
@@ -405,7 +403,6 @@ static void dma_run(int n) {
             for (u32 b : hd_src_before(at)) self(b, self);
             send(at);
             begin_world(at);
-            for (u32 a : hd_src_after(at)) self(a, self);
         };
         while (guard++ < 0x100000) {
             u32 hdr = r32(addr);

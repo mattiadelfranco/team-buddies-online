@@ -285,7 +285,6 @@ std::vector<u8> cd_read_file(const char* name);
 // CD-DA / XA output at 44.1 kHz, stereo: as the console has it, and as it is heard (menu_music.h's songs in it), which can pass 16 bits
 void cd_get_audio(s16* out, s32* heard, int frames);
 void cd_file_asked(u32 number);   // the game is about to get this file of the disc's (disc_files.h)
-void cd_story_map();   // the story's level selection is being drawn
 
 // ------------------------------------------------------------------ spu
 void spu_init();
