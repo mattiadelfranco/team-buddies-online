@@ -72,6 +72,8 @@ void gte_snap(Snap& s);
 void sio_snap(Snap& s);
 void bios_snap(Snap& s);
 void spu_snap(Snap& s);
+void battle_voices_snap(Snap& s);   // after the memory: the voices' sounds are known by it
+void battle_music_snap(Snap& s);
 void gpu_snap(Snap& s);
 void cd_snap(Snap& s);
 void mdec_snap(Snap& s);

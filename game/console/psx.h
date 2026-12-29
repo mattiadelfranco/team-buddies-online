@@ -296,7 +296,6 @@ bool cd_find_file(const char* name, u32& lba, u32& size);
 std::vector<u8> cd_read_file(const char* name);
 // CD-DA / XA output at 44.1 kHz, stereo: as the console has it, and as it is heard (menu_music.h's songs in it), which can pass 16 bits
 void cd_get_audio(s16* out, s32* heard, int frames);
-void cd_file_asked(u32 number);   // the game is about to get this file of the disc's (disc_files.h)
 
 // ------------------------------------------------------------------ spu
 void spu_init();
@@ -305,9 +304,7 @@ void spu_write(u32 off, u16 v);
 void spu_dma_write(const u8* src, u32 bytes);
 void spu_dma_read(u8* dst, u32 bytes);
 void spu_tick(int samples);
-// how many samples (SPU_RATE a second) pass until a voice started now with the sample at `address` is silent
-constexpr u32 SPU_RATE = 44100, SPU_NEVER_SILENT = 0xFFFFFFFFu;
-u32 spu_samples_until_silent(int voice, u32 address, u32 pitch);
+constexpr u32 SPU_RATE = 44100;   // values a second for each ear
 
 // ------------------------------------------------------------------ mdec
 void mdec_init();
@@ -542,6 +539,7 @@ std::string cd_toys_lines();                  // what each choice of toys makes,
 namespace tbmap { struct Map; }
 int cd_made_from(u32 file);                      // the disc's map that one of the port's own two is made from, -1: it is none of them
 const tbmap::Map* cd_custom_level(u32 file);    // the custom level at a BATTLE SELECT file, null none
+const tbmap::Map* cd_level_picked();            // the custom level the next battle is on, null none
 std::vector<u8> cd_battle_table();              // the battles of the disc's maps, as it has them (battle_list.cpp)
 std::string cd_pack_id(u32 file);              // the custom level's id at a BATTLE SELECT file, "" none
 int cd_map_pictures(const std::string& dir);    // --map-pictures: each map from above, as PNGs
