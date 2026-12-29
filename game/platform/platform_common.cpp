@@ -820,6 +820,7 @@ void poll_input() {
     launcher_link_input(); // between battles: the host's next battle goes out as this frame's input
     pad_tape(); // test harness: this frame's pads to a file (TB_REC), or from one (TB_PLAY)
     netplay_sync(); // online: replaces the pads with both players' input for this frame
+    online_pause_pads(); // the battle waits for a player whose pad is missing
     if (!netplay_plays_by_steps()) player_commands_apply(g_pads, 1);
     launcher_link_tick();
     discord_tick();

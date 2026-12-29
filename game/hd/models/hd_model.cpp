@@ -2,6 +2,7 @@
 // the pictures of the port's own that flat faces show in place of the game's.
 #include "game/hd/buddies/hd_buddy.h"
 #include "hd_kept.h"
+#include "picture_part.h"
 #include "game/hd/ground/hd_tiles.h"
 #include "game/hd/ground/hd_world.h"
 #include "game/battle/vehicles/vehicle_set.h"
@@ -35,8 +36,8 @@ const Rgb K_INK = {13, 13, 14}, K_WHITE = {255, 255, 255};
 Rgb by(Rgb c, float k) { return {std::min(255.f, c.r * k), std::min(255.f, c.g * k), std::min(255.f, c.b * k)}; }
 Rgb deep(Rgb c, float k = 1) { auto f = [k](float v) { v /= 255; return 255 * k * (0.52f * v * v + 0.10f * v); }; return {f(c.r), f(c.g), f(c.b)}; } // its own shade: darker and fuller
 
-// One of the game's pictures: its palette, its page, and where it starts in that
-struct GamePicture { u16 clut = 0, page = 0; int u = 0, v = 0; };
+// One of the game's pictures (thing_pictures.h), the row of its colours it is seen in, and the dot of it that is counted from
+struct GamePicture { thing_pictures::Number number; u32 colours; int u = 0, v = 0; };
 
 u32 hash_of(u32 a) {
     u32 h = 2166136261u;
@@ -65,12 +66,7 @@ template <class Each> void each_corner(u32 mesh, const Each& each) {
     }
 }
 Rgb texel(const GamePicture& s, int u, int v) { // of the picture it is drawn with, now
-    const u16* vr = gpu_vram();
-    u += s.u; v += s.v;
-    const int tx = (s.page & 15) * 64, ty = (s.page >> 4 & 1) * 256, cx = (s.clut & 63) * 16, cy = s.clut >> 6 & 511;
-    const int i = (s.page >> 7 & 3) == 0 ? vr[((ty + v) & 511) * 1024 + ((tx + u / 4) & 1023)] >> ((u & 3) * 4) & 15
-                                         : vr[((ty + v) & 511) * 1024 + ((tx + u / 2) & 1023)] >> ((u & 1) * 8) & 255;
-    const u16 c = vr[cy * 1024 + ((cx + i) & 1023)];
+    const u16 c = thing_pictures::row(s.colours)[thing_pictures::dot(s.number, s.u + u, s.v + v)];
     return {(c & 31) * 255 / 31.f, (c >> 5 & 31) * 255 / 31.f, (c >> 10 & 31) * 255 / 31.f};
 }
 Rgb rgb_of(u32 colour) { return {(float)team_colours::red(colour), (float)team_colours::green(colour), (float)team_colours::blue(colour)}; }
@@ -148,12 +144,12 @@ bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3])
     return true;
 }
 namespace {
-const u16* palette_at(u16 clut) { return gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16; }
-Rgb colour_in(const u16* p, int place) { return {(p[place] & 31) * 255 / 31.f, (p[place] >> 5 & 31) * 255 / 31.f, (p[place] >> 10 & 31) * 255 / 31.f}; }
-Rgb team_in(const u16* p, float& how_far) { // the team with a colour of its own in the palette; how_far: from that colour
+using thing_pictures::Row;
+Rgb colour_in(const Row& p, size_t place) { return {(p[place] & 31) * 255 / 31.f, (p[place] >> 5 & 31) * 255 / 31.f, (p[place] >> 10 & 31) * 255 / 31.f}; }
+Rgb team_in(const Row& p, float& how_far) { // the team with a colour of its own in the palette; how_far: from that colour
     Rgb team = TEAMS[0];
     float best = 1e9f;
-    for (Rgb t : TEAMS) for (int i = 1; i < 16; i++) {
+    for (Rgb t : TEAMS) for (size_t i = 1; i < p.size(); i++) {
         const Rgb c = colour_in(p, i);
         const float d = std::fabs(c.r - t.r) + std::fabs(c.g - t.g) + std::fabs(c.b - t.b);
         if (d < best) { best = d; team = t; }
@@ -161,17 +157,17 @@ Rgb team_in(const u16* p, float& how_far) { // the team with a colour of its own
     how_far = best;
     return team;
 }
-Rgb most_vivid_in(const u16* p) {
+Rgb most_vivid_in(const Row& p) {
     const auto vivid = [](Rgb c) { return std::max({c.r, c.g, c.b}) - std::min({c.r, c.g, c.b}); };
     Rgb most = colour_in(p, 1);
-    for (int i = 2; i < 16; i++) if (vivid(colour_in(p, i)) > vivid(most)) most = colour_in(p, i);
+    for (size_t i = 2; i < p.size(); i++) if (vivid(colour_in(p, i)) > vivid(most)) most = colour_in(p, i);
     return most;
 }
 // What the port's drawing `arm` wears for a thing with this palette: its team's colours, and one of ours that is nobody's - a lamp on
 // or off, a bench of one park or the other - the colour that its palette is there for
-void colours_of_palette(int arm, u16 clut, Rgb& cloth, Rgb& band) {
+void colours_of_palette(int arm, u32 colours, Rgb& cloth, Rgb& band) {
     constexpr float A_TEAMS = 20;                  // the palettes' rounding of a team's colour is less than that
-    const u16* p = palette_at(clut);
+    const Row& p = thing_pictures::row(colours);
     float how_far = 0;
     team_of(team_in(p, how_far), cloth, band);
     if (how_far <= A_TEAMS || !hd_arm_loose(arm)) return;
@@ -180,9 +176,9 @@ void colours_of_palette(int arm, u16 clut, Rgb& cloth, Rgb& band) {
 }
 } // namespace
 
-void hd_arm_colours(int which, u16 palette, float (&cloth)[3], float (&band)[3]) {
+void hd_arm_colours(int which, u32 colours, float (&cloth)[3], float (&band)[3]) {
     Rgb of_cloth, of_band;
-    colours_of_palette(which, palette, of_cloth, of_band);
+    colours_of_palette(which, colours, of_cloth, of_band);
     cloth[0] = of_cloth.r; cloth[1] = of_cloth.g; cloth[2] = of_cloth.b;
     band[0] = of_band.r; band[1] = of_band.g; band[2] = of_band.b;
 }
@@ -504,12 +500,10 @@ const QuarterThing* quarter_thing(Sheet sheet) {
     return nullptr;
 }
 Sheet sheet_of(const GamePicture& s, int u, int v, int size = 64) { // by some points of the picture, whatever its palette
-    const u16* vr = gpu_vram();
-    const int tx = (s.page & 15) * 64, ty = (s.page >> 4 & 1) * 256;
     u32 h = 2166136261u;
     for (int k = 0; k < 64; k++) {
         const int x = u + (k * 37 & 63 & (size - 1)), y = v + ((k * 13 + (k >> 2)) & 63 & (size - 1));
-        h = (h ^ (vr[((ty + y) & 511) * 1024 + ((tx + x / 4) & 1023)] >> ((x & 3) * 4) & 15)) * 16777619u;
+        h = (h ^ thing_pictures::dot(s.number, x, y)) * 16777619u;
     }
     if (size == 32) for (const QuarterThing& t : QUARTER_THINGS) if (t.hash == h) return t.sheet;
     if (size == 32) return h == 0x9E8BC921u ? GOLF : h == 0xCD0063CAu ? LEAF : h == 0x3B31E2C3u ? SIGN : NO_SHEET;
@@ -567,8 +561,7 @@ std::unordered_set<int> s_widens; // of the things on the maps but the trees and
 std::unordered_map<int, std::array<int, 2>> s_gaps; // those with nothing between their shapes: in which rows
 std::unordered_set<int> s_half; // four sheets in one
 // The great robot's four sheets make one picture, the towers' too, and some of their faces go across them.
-int robot_picture(GamePicture& s, int at, bool tower) { // at: where they are in the page
-    s.u = at; s.v = 128;
+int robot_picture(GamePicture& s, bool tower) {
     const bool flash = std::min(texel(s, 1, 63).g, tower ? texel(s, 4, 10).b : texel(s, 1, 40).g) > 200;
     const size_t had = s_pictures.size();
     const int n = number(398 + !tower, hd_ground_virtual(), {(float)flash, 0, 0}, {});
@@ -576,7 +569,7 @@ int robot_picture(GamePicture& s, int at, bool tower) { // at: where they are in
     s_half.insert(n);
     for (int k = 0; k < 4; k++) {
         const float x = k & 1 ? 64.f : 0, y = k & 2 ? 64.f : 0;
-        s.u = at + (k & 1 ? 64 : 0); s.v = k & 2 ? 192 : 128;
+        s.u = k & 1 ? 64 : 0; s.v = k & 2 ? 64 : 0;
         Picture one;
         Sheets q{{one, 0, 0}, [&](float u, float v) { return by(texel(s, (int)u, (int)v), flash ? 1.f : 0.88f); }, flash ? K_WHITE : K_INK};
         q.within(0, 0, 64, 64, [&] { if (tower) { if (k == 0) q.tower_top(); else if (k == 1) q.tower_roof(); else if (k == 2) q.tower_wall(); else q.tower_door(); } else if (k == 0) q.robot_eyes(); else if (k == 1) q.robot_vents(); else q.robot_plate(k == 3); });
@@ -591,16 +584,16 @@ int scenery_picture(GamePicture& s, Sheet sheet, int u0, int v0, int u1, int v1)
     if (sheet == FIR && !(x1 <= 31 && y1 <= 31) && !(x0 >= 32 && x1 <= 39 && y0 >= 32)) return -1;
     const bool here = sheet == BUS_STOP || sheet == HUT || sheet == BEACON ? x1 <= 31 && y0 >= 32 : sheet == LANTERN || sheet == BEACON_2 ? x0 >= 32 && y0 >= 32 : sheet != SPADE || y0 >= 32;
     if (!here || (sheet == ANKH && (w > 8 || h > 8))) return -1; // the rest of these is other things' too
-    s.u = u0 & 192; s.v = v0 & 192;
+    s.u = u0 & ~63; s.v = v0 & ~63;
     int moved_u = 0, moved_v = 0; // from where it is painted to where the level has it
     if (const QuarterThing* const quarter = quarter_thing(sheet)) {
         moved_u = (u0 & 32) - quarter->home_u; moved_v = (v0 & 32) - quarter->home_v;
         s.u += moved_u; s.v += moved_v;
     }
-    const u16* palette = gpu_vram() + (s.clut >> 6 & 511) * 1024 + (s.clut & 63) * 16;
+    const Row& palette = thing_pictures::row(s.colours);
     u32 key = 2166136261u;
     bool flash = true; // hit: all white for a moment
-    for (int k = 0; k < 16; k++) { key = (key ^ palette[k]) * 16777619u; if (k & 1) flash = flash && (palette[k] & 0x6318) == 0x6318; }
+    for (size_t k = 0; k < palette.size(); k++) { key = (key ^ palette[k]) * 16777619u; if (k & 1) flash = flash && (palette[k] & 0x6318) == 0x6318; }
     const bool own = hd_ground_virtual(), gear = sheet >= G_BOMBER && sheet <= G_HEAVY_BOOT, fine = gear || sheet == DUMMY || (sheet >= A_DOG && sheet <= A_BADDIE), plain = !w || !h || (w <= (fine ? 2 : 8) && h <= (fine ? 2 : 8) && !(sheet == BIPLANE && x0 >= 32 && y1 <= 32)) || (sheet == SKULL && h <= 2);
     const bool end = sheet == BENCH && x0 == 62;
     const float glow = sheet == FIR || sheet == SNOWMAN || flash ? 1 : sheet == TRUNK ? 0.46f : 0.88f; // the game's light on them is never full; snow stays white
@@ -758,15 +751,23 @@ int hd_pad_picture_of(const HdTile& tile, float lx, float ly) {
     return n;
 }
 
-// the picture for a face of a thing drawn with this page, palette and part of the page; -1: the game's own stays
-int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, HdPaint own) {
-    GamePicture s;
-    s.page = (u16)page; s.clut = (u16)clut;
+// Every world has a base with a picture of its own, all of them alike: DUSTBASE, FROZBASE ...
+static bool is_of_base(const std::string& name) {
+    const std::string BASE_OF_WORLD = "BASE";
+    return name.size() >= BASE_OF_WORLD.size() && name.compare(name.size() - BASE_OF_WORLD.size(), std::string::npos, BASE_OF_WORLD) == 0;
+}
+
+int hd_picture_of(const PicturePart& shown, HdPaint own) {
+    const thing_pictures::Picture& its = thing_pictures::picture(shown.picture);
+    const int u0 = shown.left, v0 = shown.top, u1 = shown.right, v1 = shown.bottom;
+    const bool is_inside = u0 >= 0 && v0 >= 0 && u1 < (int)its.width && v1 < (int)its.height;
+    const auto same_square = [&](int size) { return (u0 & -size) == (u1 & -size) && (v0 & -size) == (v1 & -size); };   // of the squares side by side from its corner
+    GamePicture s{shown.picture, shown.colours};
     auto is = [](Rgb c, int r, int g, int b) { return std::fabs(c.r - r) + std::fabs(c.g - g) + std::fabs(c.b - b) < 24; };
     int n = -1;
     const size_t had = s_pictures.size();
-    if ((page & 0x1F) == 0x0D && u0 >= 64 && v0 >= 64 && u1 <= 127 && v1 <= 127 && u1 - u0 > 19 && v1 - v0 > 19) { // a big crate's face comes in quarters, or in thirds along a side of 3 crates
-        const Rgb c = texel(s, 96, 68), p = texel(s, 96, 96);
+    if (is_inside && its.name == "UNICRATE" && u1 - u0 > 19 && v1 - v0 > 19) { // a big crate's face comes in quarters, or in thirds along a side of 3 crates
+        const Rgb c = texel(s, 32, 4), p = texel(s, 32, 32);
         const bool glass = c.b > c.r + 40, space = glass && p.r > 200 && p.g < 40, spent = glass && p.r < 90 && std::fabs(p.r - p.b) < 12, blue = glass && p.b > 200 && p.r < 40; // that world's: dark glass, a red middle, a blue or a grey one
         if (!space && !spent && !blue && (p.r < 200 || p.g < 180 || p.b > 40)) return -1;
         const int k = space ? 3 : spent ? 4 : blue ? 5 : is(c, 255, 0, 0) ? 0 : is(c, 0, 0, 239) ? 1 : is(c, 58, 58, 58) ? 2 : -1;
@@ -774,23 +775,23 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, HdPaint ow
         static const Rgb C[6][3] = {{{206, 44, 34}, {120, 24, 24}, {238, 186, 30}}, {{36, 96, 190}, {16, 46, 110}, {120, 190, 240}}, {{74, 76, 84}, {30, 31, 36}, {238, 186, 30}}, {{27, 50, 84}, {12, 23, 44}, {206, 44, 34}}, {{27, 50, 84}, {12, 23, 44}, {74, 76, 84}}, {{27, 50, 84}, {12, 23, 44}, {36, 96, 190}}};
         n = number(1, 0, C[k][0], C[k][2]);
         if (n >= 0 && s_pictures.size() > had) paint_crate({s_pictures.back(), 0, 0}, C[k][0], C[k][1], C[k][2]);
-    } else if ((page & 0x1F) == 0x0F && u0 >= 192 && v1 <= 63 && is(texel(s, 193, 45), 115, 140, 197)) {
+    } else if (is_inside && is_of_base(its.name) && is(texel(s, 1, 45), 115, 140, 197)) {
         Rgb cloth, band;
-        team_of(texel(s, 197, 20), cloth, band);
+        team_of(texel(s, 5, 20), cloth, band);
         n = number(2, 0, cloth, band);
         if (n >= 0 && s_pictures.size() > had) paint_base({s_pictures.back(), 0, 0}, cloth, band);
-    } else if ((page >> 7 & 3) == 0 && v0 >= 128 && (u0 ^ u1) < 128 && ((u0 ^ u1) >= 64 || (v0 ^ v1) >= 64) && (sheet_of(s, u0 & 128, 128) == ROBOT_EYES || sheet_of(s, u0 & 128, 128) == TOWER_TOP)) {
-        return robot_picture(s, u0 & 128, sheet_of(s, u0 & 128, 128) == TOWER_TOP);
-    } else if ((page >> 7 & 3) == 0 && (u0 ^ u1) < 64 && (v0 ^ v1) < 64) {
-        Sheet sheet = sheet_of(s, u0 & 192, v0 & 192);
-        const bool within = (u0 ^ u1) < 32 && (v0 ^ v1) < 32;
+    } else if (const Sheet first = sheet_of(s, 0, 0); (first == ROBOT_EYES || first == TOWER_TOP) && is_inside && !same_square(64)) {
+        return robot_picture(s, first == TOWER_TOP);
+    } else if (same_square(64)) {
+        Sheet sheet = sheet_of(s, u0 & ~63, v0 & ~63);
+        const bool within = same_square(32);
         if (sheet >= PALM && sheet != BASE) {
             n = scenery_picture(s, sheet, u0, v0, u1, v1);
             if (n >= 0 || !within) return n;
             sheet = NO_SHEET; // another thing's quarter of that picture
         }
         const bool small = !sheet && within;
-        if (small) sheet = sheet_of(s, u0 & 224, v0 & 224, 32);
+        if (small) sheet = sheet_of(s, u0 & ~31, v0 & ~31, 32);
         if (!sheet && u0 == u1 && v0 == v1) sheet = ONE_TEXEL; // one colour, whatever the picture
         if (!sheet) return -1;
         if (quarter_thing(sheet) || sheet == ONE_TEXEL) return scenery_picture(s, sheet, u0, v0, u1, v1);
@@ -804,14 +805,14 @@ int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, HdPaint ow
             return n;
         }
         if (sheet == BASE) { // that of the woods and the plains: where the first test does not look
-            s.u = u0 & 192; s.v = v0 & 192;
+            s.u = u0 & ~63; s.v = v0 & ~63;
             Rgb cloth, band;
             team_of(texel(s, 5, 20), cloth, band);
             n = number(2, 0, cloth, band);
             if (n >= 0 && s_pictures.size() > had) paint_base({s_pictures.back(), 0, 0}, cloth, band);
             return n;
         }
-        s.u = u0 & 192; s.v = v0 & 192;
+        s.u = u0 & ~63; s.v = v0 & ~63;
         const int cx = small ? u0 & 32 : 0, cy = small ? v0 & 32 : 0; // its corner
         static const int WHERE[][4] = {{}, {4, 62, 4, 62}, {62, 62, 62, 62}, {62, 62, 62, 62}, {62, 2, 3, 34}, {1, 1, 60, 47}, {1, 1, 60, 60}, {1, 1, 60, 4}, {1, 1, 17, 58}, {1, 1, 1, 1}}; // the two colours, by sheet
         const Rgb game = texel(s, cx + WHERE[sheet][0], cy + WHERE[sheet][1]), other = texel(s, cx + WHERE[sheet][2], cy + WHERE[sheet][3]);
