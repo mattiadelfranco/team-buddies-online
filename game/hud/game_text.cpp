@@ -1,29 +1,21 @@
-// game_text.cpp - a text as the game's routine for one (SYS 80042490) is asked to write it, read for the port to write it
-// itself, and the buttons that stand among its words. Everything here only reads the game's memory.
+// game_text.cpp - where the parts of a text go, and the buttons that stand among its words, as the game's routine for one (SYS
+// 80042490) put them. Everything here only reads the game's memory: the widths of its letters.
 #include "game_text.h"
 #include "hud_hd.h"
 #include "icon_atlas.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
+#include "shared/settings.h"
 #include <algorithm>
 #include <map>
+#include <sstream>
 
-int hd_language() {
-    const u32 CHOSEN = ra(0x8004A9C4u);
-    const int shown = hd_text_language(); // online the game runs in English, the player's own is only shown
-    const u32 language = shown > 0 ? (u32)shown : mem_read32(CHOSEN);
-    return language < 3 ? (int)language : 0;
-}
+int hd_language() { return g_settings.language >= 0 && g_settings.language < 3 ? g_settings.language : 0; }
 
 // ---------------------------------------------------------------- the text
-// "\n" begins a line; "_" and a letter: the rest of the line in the middle of the screen (C), round x (D) or ending at x (R),
-// else a button: a letter names it, a digit what it does (pad: the player's choice of buttons, a mask each; 4 is kept last)
-static IconId button_of(u8 k, u32 pad) {
-    if (k == 'S') return ICON_START;
-    u32 mask = k == 'x' ? PAD_CROSS : k == 't' ? PAD_TRIANGLE : k == 'q' ? PAD_SQUARE : k == 'o' ? PAD_CIRCLE : 0;
-    if (k >= '0' && k <= '9' && pad) mask = mem_read16(mem_read32(pad + 24) + 2 * (k == '4' ? 11 : k - '0'));
-    return hd_icon_of(mask);
+static IconId button_of(char letter) {
+    return hd_icon_of(letter == 'x' ? PAD_CROSS : letter == 't' ? PAD_TRIANGLE : letter == 'q' ? PAD_SQUARE : letter == 'o' ? PAD_CIRCLE : 0);
 }
 
 IconId hd_icon_of(u32 pad_button) {
@@ -40,10 +32,14 @@ IconId hd_icon_of(u32 pad_button) {
     return ICON_NONE;
 }
 
-void hd_text_read(const HdTextAsked& asked, std::vector<HdTextPart>& texts, std::vector<HdTextButton>& buttons, u32 pad) {
+void hd_text_read(const HdTextAsked& asked, std::vector<HdTextPart>& texts, std::vector<HdTextButton>& buttons) {
+    constexpr char BUTTON = '_';                     // and a letter that names it
+    constexpr int BUTTON_WIDE = 24, FROM_BUTTON_TO_NEXT = 26, BUTTON_COUNTS = 16, SCREEN_WIDE = 640;
     const u32 glyphs = mem_read32(asked.font), rgb = asked.rgb;
-    const int x0 = asked.x, top = asked.top, bottom = asked.bottom;
-    auto glyph = [&](u8 ch) { return glyphs + 256 + 8u * mem_read8(glyphs + ch); };
+    const int top = asked.top, bottom = asked.bottom;
+    const auto is_known = [&](char ch) { return (u8)ch >= ' ' && mem_read8(glyphs + (u8)ch); };
+    const auto glyph = [&](char ch) { return glyphs + 256 + 8u * mem_read8(glyphs + (u8)ch); };
+    const auto width_of = [&](char ch) { return (int)mem_read8(glyph(ch) + 2); };
     const u32 a = glyph('A');
     const int row = mem_read8(a + 3), under = (s8)mem_read8(a + 5), next = mem_read8(glyph(' ') + 4);
     HdTextPart t;
@@ -52,55 +48,44 @@ void hd_text_read(const HdTextAsked& asked, std::vector<HdTextPart>& texts, std:
     if (r > 0x70 && g > 0x70 && b > 0x70) t.colour = 0xFFFFFF;
     else if (std::max({r, g, b}) - std::min({r, g, b}) > 0x20) t.colour = (u32)std::min(r * 2, 255) << 16 | (u32)std::min(g * 2, 255) << 8 | (u32)std::min(b * 2, 255);
     else t.colour = 0x9AA29C;
-    u32 s = asked.text;
+    t.align = asked.centred ? 0 : -1;
+    const auto width_of_line = [&](const std::string& line) {
+        int wide = 0;
+        for (size_t i = 0; i < line.size(); i++) {
+            if (line[i] == BUTTON) { wide += BUTTON_COUNTS; i++; } else if (is_known(line[i])) wide += width_of(line[i]);
+        }
+        return wide;
+    };
+    std::istringstream lines(asked.text);
     float y = (float)asked.y;
-    for (int line = 0; line < 40 && mem_read8(s); line++) {
-        int n = 0;
-        while (n < 400 && mem_read8(s + n) && mem_read8(s + n) != '\n') n++;
+    for (std::string line; std::getline(lines, line); y += next) {
         const bool seen = y + under + row > top && y + under < bottom;
-        t.align = -1;
+        float pen = asked.centred ? (SCREEN_WIDE - width_of_line(line)) / 2.f : (float)asked.x;
         t.y = y + under;
-        t.s.clear();
-        float pen = (float)x0;
         t.x = pen;
-        auto put = [&] {
-            while (!t.s.empty() && t.s.back() == ' ') { t.s.pop_back(); pen -= mem_read8(glyph(' ') + 2); }
+        t.s.clear();
+        const auto put = [&] {
+            while (!t.s.empty() && t.s.back() == ' ') { t.s.pop_back(); pen -= width_of(' '); }
             t.w = pen - t.x;
             if (!t.s.empty() && seen) texts.push_back(t);
             t.s.clear();
         };
-        for (int i = 0; i < n; i++) {
-            const u8 ch = mem_read8(s + i);
-            if (ch == '_' && i + 1 < n) {
+        for (size_t i = 0; i < line.size(); i++) {
+            const char ch = line[i];
+            if (ch == BUTTON && i + 1 < line.size()) {
                 put();
-                const u8 k = mem_read8(s + ++i);
-                if (k == 'C' || k == 'D' || k == 'R') {
-                    int w = 0;
-                    for (int j = i + 1; j < n; j++) {
-                        const u8 q = mem_read8(s + j);
-                        if (q == '_') { w += 16; j++; } else if (mem_read8(glyphs + q)) w += mem_read8(glyph(q) + 2);
-                    }
-                    pen = k == 'C' ? (640 - w) / 2.f : k == 'D' ? (float)(x0 - w / 2) : (float)(x0 - w);
-                    t.align = k == 'R' ? 1 : 0;
-                } else {
-                    const IconId button = button_of(k, pad);
-                    if (button != ICON_NONE && seen) buttons.push_back({button, pen, y, 24});
-                    pen += 26;
-                }
+                const IconId button = button_of(line[++i]);
+                if (button != ICON_NONE && seen) buttons.push_back({button, pen, y, BUTTON_WIDE});
+                pen += FROM_BUTTON_TO_NEXT;
                 t.x = pen;
                 continue;
             }
-            if (ch < ' ' || !mem_read8(glyphs + ch)) continue;
-            const int w = mem_read8(glyph(ch) + 2);
-            if (t.s.empty() && ch == ' ') { pen += w; t.x = pen; continue; }
-            t.s += (char)ch;
-            pen += w;
+            if (!is_known(ch)) continue;
+            pen += width_of(ch);
+            if (t.s.empty() && ch == ' ') t.x = pen;
+            else t.s += ch;
         }
         put();
-        s += (u32)n;
-        if (!mem_read8(s)) break;
-        s++;
-        y += next;
     }
 }
 

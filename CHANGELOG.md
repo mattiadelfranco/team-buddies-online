@@ -16,7 +16,8 @@
   shows how far it is. Custom weapons and Buddy packs are for battles only. It takes about 80 MB more on the disk.
 - The **launcher in Italian and Spanish**: *Language* (Settings, Game) is now one setting for the launcher and the game, and the
   launcher changes at once. During online play the port's notices and the match's menu are in it too. *Ask every time* is gone
-  from it. The patch notes, the names of maps and weapons and the level editor stay in English.
+  from it. The names of the weapons, vehicles and Buddies that crates can hold are translated too. The patch notes, the names of maps
+  and the level editor stay in English.
 - **Strength stars** in the launcher, for Offline Battle and rooms online: a handicap to even out a match. Each team gets 0 to 5, and
   the pop-up says what each number does, from full damage down to a sixth. The host gives them and everyone in the room sees them. All
   teams start with none. Online: every player needs this version.

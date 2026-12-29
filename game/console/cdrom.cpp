@@ -1,6 +1,7 @@
 // cdrom.cpp - CD-ROM controller reading straight from the user's CUE/BIN image,
 // including XA-ADPCM streaming audio and CD-DA playback.
 #include "game/battle/crates/crate_routines.h"
+#include "game/battle/items/toy_names.h"
 #include "game/battle/memory/places_routines.h"
 #include "game/recompiled/rec.h"
 #include "game/online/snapshot.h"
@@ -24,6 +25,7 @@
 #include <algorithm>
 #include <cctype>
 #include <fstream>
+#include <iterator>
 #include <mutex>
 #include <stdexcept>
 #ifndef _WIN32
@@ -455,14 +457,13 @@ std::vector<u8> cd_config_file(const std::string& name) {
 // choices, or a custom level's recipes; "TBNAMES 1 " the 180 toys, in English: the class (0 power-up, 1 vehicle,
 // 2 weapon, 3 buddy) and the name of each. "" when the disc's files do not read as that.
 std::string cd_toys_lines() {
-    static const u32 SETS = 25, TOY_COUNT = 180, NAMES_ENTRY = 16;
+    static const u32 SETS = 25;
     static std::string s_sets, s_names;   // the disc's
     static bool s_read;
     if (!s_read) {
         s_read = true;
-        std::vector<u8> text;
         Bundle files;
-        if (!bundle(CONFIG_ENTRY, "TOYS.BIN", files) || !disc_file(NAMES_ENTRY, text)) return "";
+        if (!bundle(CONFIG_ENTRY, "TOYS.BIN", files)) return "";
         std::string sets;
         u32 n = 0;
         for (const auto& f : files) {   // in the row's order
@@ -470,18 +471,11 @@ std::string cd_toys_lines() {
             sets += n++ ? "|" : "";
             for (size_t i = 0; i < 12; i++) sets += (i ? "," : "") + std::to_string(f.second[4 + 2 * i] | f.second[5 + 2 * i] << 8);
         }
-        const std::vector<u8>& toys = files[0].second;   // TOYS.BIN: u32 count, records of 12 bytes, the class first
-        std::string names, line;
-        u32 t = 0;
-        for (size_t i = 0; i <= text.size() && t < TOY_COUNT; i++) {   // "_C<name>" a line, '#' a comment
-            const char ch = i < text.size() ? (char)text[i] : '\n';
-            if (ch != '\n') { if (ch >= ' ' && ch <= '~' && ch != '|') line += ch; continue; }
-            if (line.compare(0, 2, "_C") == 0) line.erase(0, 2);
-            if (!line.empty() && line[0] != '#' && toys.size() >= 4 + 12 * ((size_t)t + 1))
-                names += (t ? "|" : "") + std::to_string(toys[4 + 12 * (size_t)t]) + line, t++;
-            line.clear();
-        }
-        if (n != SETS || t != TOY_COUNT) { plog("cd: the toys do not read as the launcher shows them (%u choices, %u names)\n", n, t); return ""; }
+        const std::vector<u8>& table = files[0].second;   // TOYS.BIN: u32 count, records of 12 bytes, the class first
+        const size_t count = (table.size() - std::min<size_t>(table.size(), 4)) / 12;
+        if (n != SETS || count < std::size(toys::NAMES)) { plog("cd: the toys do not read as the launcher shows them (%u choices, %zu toys)\n", n, count); return ""; }
+        std::string names;
+        for (size_t t = 0; t < std::size(toys::NAMES); t++) names += (t ? "|" : "") + std::to_string(table[4 + 12 * t]) + toys::NAMES[t];
         s_sets = sets;
         s_names = names;
     }
@@ -496,30 +490,6 @@ std::string cd_toys_lines() {
             l += (i ? "," : "") + std::to_string(p->map.crates[i].first) + "," + std::to_string(p->map.crates[i].second);
     }
     return l + "\nTBNAMES 1 " + s_names;
-}
-
-// The names of the levels: BUDDIES.DAT entry 1261, a BIND of a text a language (English, Italian, Spanish), a name a record
-// "=_C<name>#", in the order of the mission titles; a second "_C" in one starts a line.
-std::vector<std::string> cd_level_titles(int lang) {
-    std::vector<std::string> out;
-    std::vector<u8> bind;
-    Bundle files;
-    if (lang < 0 || !disc_file(1261, bind) || !bind_files(bind, files) || (size_t)lang >= files.size()) return out;
-    const std::string all(files[lang].second.begin(), files[lang].second.end());
-    for (size_t a = 0, e; (a = all.find('=', a)) != std::string::npos && (e = all.find('#', a)) != std::string::npos; a = e) {
-        std::string s;
-        for (size_t i = a + 1; i < e; i++) {
-            u8 ch = (u8)all[i];
-            if (ch == '_') { i++; ch = ' '; }
-            if (ch <= ' ') { if (!s.empty() && s.back() != ' ') s += ' '; continue; }
-            if ((ch >= 'a' && ch <= 'z') || (ch >= 0xE0 && ch < 0xFF && ch != 0xF7)) ch -= 0x20; // Latin-1
-            s += (char)ch;
-        }
-        while (!s.empty() && s.back() == ' ') s.pop_back();
-        out.push_back(s);
-    }
-    if (out.size() < 32) { plog("cd: %zu level names in language %d, not as expected: left alone\n", out.size(), lang); out.clear(); }
-    return out;
 }
 
 // LEVELS.BIN with map m's crate zones given their own rows: u16 record count; 0x80 bytes a record (+0x74 the zones'

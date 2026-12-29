@@ -4,11 +4,9 @@
 #include "game/battle/physics/bodies.h"
 #include "game/battle/crates/crates.h"
 #include "game/battle/items/items.h"
+#include "game/battle/match/messages.h"
 #include "game/data/map_numbers.h"
 #include "scenery.h"
-#include "shared/team_colours.h"
-#include <cctype>
-#include <string>
 
 namespace scenery_ours {
 namespace {
@@ -23,11 +21,6 @@ constexpr u32 LEAVE_BATTLE = 6;                            // places in the tabl
 constexpr u32 THROW = 12;                                  // a crate's: (an angle, how fast, how fast upwards)
 constexpr u32 BASE_BREAKS = 20;             // a sound
 
-const u32 TEXTS_AT = ra(0x80046B14u);            // -> the level's texts, the address of each
-const u32 OPTIONS = ra(0x8004A9C4u);             // namespace options
-const u32 HINT = ra(0x800C0498u), HINT_SINCE = ra(0x800C045Cu);   // the text at the foot of the screen, and the step it came in
-const u32 MESSAGE = ra(0x800C049Cu);             // the text in the middle of it
-void show_message(u32 which) { mem_write32(MESSAGE, mem_read32(mem_read32(TEXTS_AT) + 4 * which)); }
 
 void play(u32 sound, u32 one) { sounds::play(sound, one + thing::POSITION); }
 
@@ -88,32 +81,15 @@ void leave_gifts(CPU* c, u32 one) {
 }
 
 // ---------------------------------------------------------------- a team's base
-constexpr u32 PLAYER_LOST = 253, PLAYER_LOST_HINT = 254;   // among the level's texts
-constexpr u32 LAST_BASE = 233, BASE_OF_COLOUR = 244, BEACON_GONE = 229;
-
-// The disc names its own colours only. A text begins with how it lies on the screen and ends with its line
-void tell_base_of(u32 colour) {
-    if (!team_colours::is_of_port((int)colour)) return show_message(BASE_OF_COLOUR + colour);
-    const u32 WRITTEN = PORT_RAM + 0x61480;
-    constexpr const char *BEFORE[] = {"_C", "_CBASE ", "_CBASE "}, *AFTER[] = {" BASE DESTROYED\r", " DISTRUTTA\r", " DESTRUIDA\r"};
-    const u32 language = std::min<u32>(options::language(OPTIONS), 2);
-    std::string name = team_colours::of((int)colour).names[language];
-    for (char& letter : name) letter = (char)toupper(letter);
-    const std::string text = BEFORE[language] + name + AFTER[language];
-    for (u32 i = 0; i <= text.size(); i++) mem_write8(WRITTEN + i, (u8)text.c_str()[i]);
-    mem_write32(MESSAGE, WRITTEN);
-}
-
 // Alone against the computer the player is told whose base it was
 void tell_lone_player(u32 its_team) {
     constexpr u32 MAP_OF_LAST_BASE = 30;
     if (team::number(its_team) == 0) {
-        mem_write32(HINT, mem_read32(mem_read32(TEXTS_AT) + 4 * PLAYER_LOST));
-        mem_write32(HINT_SINCE, mem_read32(BATTLE_CLOCK));
-        show_message(PLAYER_LOST_HINT);
+        messages::tell_at_once(messages::HOME_BASE_DESTROYED);
+        messages::tell(messages::STACKING_PAD_DEACTIVATED);
     } else {
-        if (setup::map(MATCH_SETUP) == MAP_OF_LAST_BASE) show_message(LAST_BASE);
-        else tell_base_of(team::colour(its_team));
+        const bool last_base = setup::map(MATCH_SETUP) == MAP_OF_LAST_BASE;
+        messages::tell(last_base ? (u32)messages::GENERATOR_DESTROYED : messages::base_destroyed(team::colour(its_team)));
     }
 }
 
@@ -230,7 +206,7 @@ void break_down(CPU* c, u32 one) {
         clear_flag(scenery::flags, one, scenery::HANGAR);
         let_owner_out(c, one);
     }
-    if (has(one, scenery::BLINKS)) show_message(BEACON_GONE);
+    if (has(one, scenery::BLINKS)) messages::tell(messages::TELEPORT_NODE_DESTROYED);
     clear_flag(scenery::flags, one, scenery::BLINKS | scenery::GENERATOR);
 
     const bool leaves_a_wreck = model::mesh_count(figure::model(thing::skeleton(one))) >= 2;

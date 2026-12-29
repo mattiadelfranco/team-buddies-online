@@ -102,9 +102,8 @@ namespace {
 
 void begin(int map) {
     static const char* const LOADING[] = {"LOADING", "CARICAMENTO", "CARGANDO"};   // by hd_language()
-    const int language = hd_language();
-    s_shown.title = LOADING[language];
-    if (!cd_added_map_picked(s_shown.map)) s_shown.map = name_of_disc_map(map, language);
+    s_shown.title = LOADING[hd_language()];
+    if (!cd_added_map_picked(s_shown.map)) s_shown.map = name_of_disc_map(map);
     s_shown.authors = cd_map_loading_picture();
     s_stage = READING;
     s_seen = OFF;

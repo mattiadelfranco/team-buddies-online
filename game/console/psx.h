@@ -479,10 +479,6 @@ bool hd_text_letter(const HdGlyph& g, u32* rgba, int cw, int ch);
 // letter code drawn like letter from (same font, size and colours; the game may never have drawn it), its pen `phase`
 // quarters of a texel further right; -1 none
 int hd_text_like(int from, u8 code, int phase);
-// the shown language (online on the European disc: the player's own while the match runs in English): a line of the
-// game's English text (its letters, no spaces) in that language, or nullptr (not a line of the text, or not on)
-const std::string* hd_text_translate(const std::string& letters);
-std::vector<std::string> cd_level_titles(int lang); // cdrom.cpp: the names of its levels in that language, capitals; empty: not read
 // one of the maps added to the disc's is picked -> true, and its name
 bool cd_added_map_picked(std::string& name);
 std::shared_ptr<const tbmap::Image> cd_map_loading_picture(); // cdrom.cpp: the picked custom level's loading.png; nullptr: none
