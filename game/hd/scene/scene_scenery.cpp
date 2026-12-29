@@ -119,7 +119,7 @@ Tint tint_of(u32 one, const PlacedPart& part, int port_model) {
     constexpr float DARK_BAND = 0.8f;          // the yellow team's band is brown on a Buddy; on a base it is the cloth's, darker
     Tint tint;
     tint.is_white = is_of_one_colour(part.look);
-    hd_team_of_palette(part.look.picture_palette, tint.cloth, tint.band);
+    hd_arm_colours(port_model, part.look.picture_palette, tint.cloth, tint.band);
     if (!hd_arm_world(port_model)) return tint;
     const u32 its_base = scenery::base(one), its_team = its_base ? base::team(its_base) : 0;
     const u32 colour = its_team ? team::colour(its_team) : TEAM_COLOURS;

@@ -12,10 +12,10 @@ PortModel port_model_of(const PlacedPart& part, int fired_by) {
     return {in_its_colours, in_its_colours != ports};
 }
 
-bool add_port_model(const PlacedPart& part, int fired_by, const Tint& tint, Drawing& drawing, double gone) {
+bool add_port_model(const PlacedPart& part, int fired_by, const Tint& tint, Drawing& drawing) {
     const PortModel model = port_model_of(part, fired_by);
     if (model.number == PortModel::NONE) return false;
-    drawing.port_model(part.who, part.place, model.number, tint, gone);
+    drawing.port_model(part.who, part.place, model.number, tint);
     return true;
 }
 
