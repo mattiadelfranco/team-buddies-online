@@ -6,7 +6,7 @@
 #include "game/battle/match/battle_list.h"
 #include "game/data/disc_files.h"
 #include "psx.h"
-#include "game/menus/hd_front.h"
+#include "game/menus/map_names.h"
 #include "game/hd/models/hd_scene.h"
 #include "game/hud/hud_hd.h"
 #include "game/battle/map/level_gen.h"
@@ -102,12 +102,9 @@ static std::atomic<u32> s_extra_pick;         // 1 + the extra map that is picke
 static u32 s_extras;                          // the extra maps built: Four Fords, then the 48th map
 static std::vector<u8> s_extra_data[EXTRAS];  // each built level, as long as Quarry's
 static u64 s_extra_hash;                      // FNV-1a of the built levels one after the other, 0 without one
-static const u32 EXTRA_FILE = 46, EXTRA_AS = 6, EXTRA_TYPE = 1, EXTRA_SPRITE = 35;
+static const u32 EXTRA_FILE = 46, EXTRA_AS = 6;
 static const char* const EXTRA_NAME[EXTRAS] = {"Four Fords (the 47th map)", "the 48th map"};
 static const char* const EXTRA_TAG[EXTRAS] = {"Four Fords", "the 48th map"};
-static const u32 MENU_FILE = ra(0x800CF392u), MENU_SPRITES = ra(0x800CDBC0u), MENU_SPRITE_OF = ra(0x800CD15Cu);
-static const u32 MENU_TYPE = ra(0x800CD1D8u), MENU_TYPES = ra(0x800CD1B8u);   // BATTLE SELECT: the type row, its record types
-static const u32 LABEL_FROM[3] = {21, 23, 29};   // the labels the letters come from (level_label)
 
 // Custom levels (tbmap.h): the .tbmap packages in maps/ next to the game, read at start. Each is one more map in
 // BATTLE SELECT after the extra maps above, with the base map it names standing in for it: the game is told that map
@@ -282,16 +279,9 @@ void extra_off() {
 // a map's name as text for the menus: capitals, in two lines when it is long
 static std::string shown_name(std::string s) {
     for (char& ch : s) if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
-    return hd_two_lines(std::move(s));
+    return in_two_lines(std::move(s));
 }
 static std::string extra_name(u32 m) { return m ? std::string(k_map48_name[0]) + " " + k_map48_name[1] : EXTRA_TAG[m]; }
-
-// the same name as text (hd_front.cpp)
-std::string cd_custom_map_name() {
-    const u32 f = mem_read16(MENU_FILE);
-    if (const Pack* p = pack_of(f)) return shown_name(p->map.name);
-    return is_extra(f) ? shown_name(extra_name(f - EXTRA_FILE)) : std::string();
-}
 
 bool cd_read_raw_sector(u32 lba, u8* out) {
     for (auto& tf : s_files) {
@@ -800,15 +790,14 @@ u32 cd_session_pack_file() { return EXTRA_FILE + s_extras; }
 // Battle Hill's (664), in this order of the maps' files
 static const int kCoverOf[][2] = {{0, 0}, {6, 1}, {11, 2}, {8, 3}, {17, 4}, {21, 5}, {25, 6}, {31, 7}, {34, 8}, {42, 9},
                                   {43, 10}, {44, 11}, {38, 12}, {39, 13}, {40, 14}, {41, 15}, {35, 16}, {45, 17}, {36, 18}, {37, 19}};
-int cd_map_cover(u32 map, std::string& own) {
-    own.clear();
+bool cd_added_map_picked(std::string& name) {
+    name.clear();
     if (const u32 k = s_pack_pick.load(std::memory_order_relaxed)) { // its author's picture, if there is one, is the one to show
-        if (s_packs[k - 1].map.loading.empty()) own = shown_name(s_packs[k - 1].map.name);
-        return -1;
+        if (s_packs[k - 1].map.loading.empty()) name = shown_name(s_packs[k - 1].map.name);
+        return true;
     }
-    if (const u32 k = s_extra_pick.load(std::memory_order_relaxed)) { own = shown_name(extra_name(k - 1)); return -1; }
-    for (const auto& c : kCoverOf) if ((u32)c[0] == map) return c[1];
-    return -1;
+    if (const u32 k = s_extra_pick.load(std::memory_order_relaxed)) { name = shown_name(extra_name(k - 1)); return true; }
+    return false;
 }
 static const u32 COVER_BASE = 664;
 // RGBA8 w x h (r low) averaged down to ow x oh, as a PNG at path

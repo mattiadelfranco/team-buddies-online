@@ -1,5 +1,5 @@
 // hd_sheet.h - drawing over the whole window in units: 1080 are its height, and what is drawn is 1440 of them wide, in the
-// middle. The menus (hd_menu.cpp) and the loading screen (loading_screen.cpp) are drawn so.
+// middle. The waiting screen (waiting_screen.cpp) and the loading screen (loading_screen.cpp) are drawn so.
 #pragma once
 #include "game/hud/hud_hd.h"
 #include <string>
