@@ -249,6 +249,9 @@ void settings_load(const std::string& path) {
     I("launcher_height", s.launcher_height);
     B("launcher_maximized", s.launcher_maximized);
     B("launcher_music", s.launcher_music);
+    // up to 0.19 the song followed the game's volume: who comes from there hears it as loud as before
+    s.launcher_music_volume = Settings{}.launcher_music_volume * std::clamp(s.volume, 0, 100) / 100;
+    I("launcher_music_volume", s.launcher_music_volume);
     if (kv.count("update_skip")) s.update_skip = kv["update_skip"];
     if (kv.count("weapon_set")) s.weapon_set = kv["weapon_set"];
     if (kv.count("buddy_pack")) s.buddy_pack = kv["buddy_pack"];
@@ -302,6 +305,7 @@ void settings_load(const std::string& path) {
     s.volume = std::clamp(s.volume, 0, 200);
     s.music_volume = std::clamp(s.music_volume, 0, 100);
     s.effects_volume = std::clamp(s.effects_volume, 0, 100);
+    s.launcher_music_volume = std::clamp(s.launcher_music_volume, 0, 100);
     s.hud_scale = std::clamp(s.hud_scale, 50, 100);
     s.xbr_cache_mb = std::clamp(s.xbr_cache_mb, 0, 1024);
     s.ai_disk_cache_mb = std::clamp(s.ai_disk_cache_mb, -1, 1 << 20);   // -1: no limit
@@ -424,8 +428,9 @@ bool settings_save(const std::string& path) {
         f << "; the launcher's window as it was left (0: its own size)\n";
         f << "launcher_width = " << s.launcher_width << "\nlauncher_height = " << s.launcher_height << "\n";
         f << "launcher_maximized = " << b(s.launcher_maximized) << "\n";
-        f << "; the launcher plays its song while it is open\n";
+        f << "; the launcher plays its song while it is open, and how loud, in percent, 0-100\n";
         f << "launcher_music = " << b(s.launcher_music) << "\n";
+        f << "launcher_music_volume = " << s.launcher_music_volume << "\n";
         f << "; a version the launcher's update pop-up was told to skip (a newer one asks again)\n";
         f << "update_skip = " << s.update_skip << "\n";
         f << "weapon_set = " << s.weapon_set << "\n";

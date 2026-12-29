@@ -42,6 +42,15 @@ class SharedSettings(unittest.TestCase):
         once = self.saved("ini_version = 7\nset_from_the_future = 1\n")
         self.assertEqual(self.saved(once), once)
 
+    def test_the_launchers_song_is_as_loud_as_before(self):
+        """Up to 0.19 it followed the game's volume, at half of it, and never louder than at 100%."""
+        for volume, song in ((100, 50), (200, 50), (40, 20), (0, 0)):
+            self.assertIn(f"\nlauncher_music_volume = {song}\n", self.saved(f"ini_version = 7\nvolume = {volume}\n"))
+
+    def test_the_launchers_song_has_a_volume_of_its_own(self):
+        self.assertIn("\nlauncher_music_volume = 80\n", self.saved("ini_version = 7\nvolume = 40\nlauncher_music_volume = 80\n"))
+        self.assertIn("\nlauncher_music_volume = 100\n", self.saved("launcher_music_volume = 900\n"))
+
     def test_a_retired_setting_goes(self):
         text = self.saved("ini_version = 7\nhud_style = original\nfullscreen = true\n")
         self.assertNotIn("hud_style", text)
