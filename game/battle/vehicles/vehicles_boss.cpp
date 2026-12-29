@@ -7,9 +7,14 @@
 // only where there is none left can it be ended. Whatever happens to it, the first of its crew says something about that.
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+#include "game/battle/buddies/units.h"
+#include "game/battle/maths/calculations.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/physics/physics.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "vehicles.h"
-#include "game/battle/maths/calculations.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -42,22 +47,9 @@ const u32 HAS_GREETED = ra(0x801198D0u);          // 1: the first words were sai
 const u32 QUIET_STEPS = ra(0x801198D4u);          // so many steps from now nothing is said of the crew getting in
 
 // ---- the game's routines used here, with what they take
-const u32 ROUTINE_MAKE_HOVER = ra(0x800FDAB8u);   // (a record, a number, a place): `make_hover`
-const u32 ROUTINE_END_HOVER = ra(0x800FDB08u);    // (a vehicle, 0): `end_hover`
-const u32 ROUTINE_LEAVE_BATTLE = ra(0x800F31A8u); // (a vehicle): `leave_battle`
-const u32 ROUTINE_FORGET = ra(0x800F30F8u);       // (a vehicle, a thing): `forget`
-const u32 ROUTINE_STEP_MOVING = ra(0x800F784Cu);  // (a vehicle): `step_moving`
-const u32 ROUTINE_DROP_CRATES = ra(0x800F5808u);  // (a vehicle): `drop_crates`
-const u32 ROUTINE_CREW_THROWN_OUT = ra(0x80101328u), ROUTINE_FLING_CREW = ra(0x801015A8u);     // (the boss): these below
-const u32 ROUTINE_MEND = ra(0x801028B0u), ROUTINE_STEP_LEAP = ra(0x80102168u), ROUTINE_THROW_CAUGHT = ra(0x80102A50u);
-const u32 ROUTINE_CREW_GETS_IN = ra(0x80101124u); // -> whether all are in
-const u32 ROUTINE_ANNOUNCE = ra(0x80102ED4u), ROUTINE_STEP_LEGS = ra(0x80101BC4u), ROUTINE_LEAP = ra(0x80101F7Cu);
-const u32 ROUTINE_WHO_TELLS = ra(0x80102EF0u), ROUTINE_TELL = ra(0x80102F48u);      // (the boss, a sound)
 const u32 ROUTINE_BODY_MIDDLE = ra(0x8007E978u);  // (a body, the way from its thing's place to its middle)
-const u32 ROUTINE_BODY_RADIUS = ra(0x80081428u);  // (a body)
 const u32 ROUTINE_FIRST_UNIT = ra(0x800E38E8u), ROUTINE_NEXT_UNIT = ra(0x800E3D7Cu);       // of all Buddies, round and round
 const u32 ROUTINE_CARRIES = ra(0x800546F8u);      // (a unit): 1 if it carries a crate
-const u32 ROUTINE_GRAB = ra(0x8005B35Cu);         // (a unit, another): that is the one it holds up now, 0 none
 const u32 ROUTINE_PULL = ra(0x8005E780u);         // (a unit, to where, how hard)
 const u32 ROUTINE_GET_IN = ra(0x80057CC0u), ROUTINE_GET_OUT = ra(0x80057D94u);      // (a unit, a vehicle, a seat); (a unit)
 const u32 ROUTINE_UNIT_STEP = ra(0x80056AB4u);    // (a unit)
@@ -67,12 +59,9 @@ const u32 ROUTINE_PAIN = ra(0x800CD910u);         // (a mind): how much it feels
 const u32 ROUTINE_ADD_AMMUNITION = ra(0x80077BD4u); // (a thing, how much)
 const u32 ROUTINE_HEAL = ra(0x80075FD0u);         // (a thing, how much life it gets back)
 const u32 ROUTINE_ROLL_OVER = ra(0x800787D4u);    // (what rolls, a unit)
-const u32 ROUTINE_END_LAUNCH = ra(0x80076970u);   // (a thing): it is no longer on its way through the air, if it was
-const u32 ROUTINE_LINK = ra(0x800725A4u), ROUTINE_UNLINK = ra(0x80074B50u); // (a thing, another): it is to hear when that ends
 const u32 ROUTINE_FIRST_SENSOR = ra(0x800EBC84u), ROUTINE_NEXT_SENSOR = ra(0x800EBCE8u);   // (where it notes how far it is, a mode)
 const u32 ROUTINE_SENSES_TYPE = ra(0x800ECE48u);  // (a sensor, a type of unit): whether it is for that type
 const u32 ROUTINE_ZONES_AT = ra(0x800EC824u);     // (a place, where to list them): how many of the rules' zones it is in
-const u32 ROUTINE_POSE = ra(0x800ADD90u);         // (a file of poses, a frame, where the parts are, which of them)
 const u32 ROUTINE_SCALE = ra(0x800B130Cu);        // (a 3 x 3 matrix, how much of each axis)
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu); // (a place): the ground's height there
 
@@ -86,7 +75,6 @@ constexpr s32 WHOLE_LEAP = 1024;
 
 // What is said, as the numbers of sounds
 enum Words : u32 { FIRST_WORDS = 61, CREW_GETS_IN = 62, CREW_IS_OUT = 63, NOTHING_MENDS_IT = 66, IT_IS_GONE = 67, SCENERY_IS_LOST = 68 };
-void tell(CPU* c, u32 the_boss, Words words) { call_game(c, ROUTINE_TELL, the_boss, words); }
 
 s32 life_left(u32 the_boss) { return (s16)(vehicle::life(the_boss) - thing::hurt(the_boss)); }
 u32 now() { return mem_read32(CLOCK); }
@@ -132,9 +120,9 @@ void catch_prey(u32 the_boss) {
     shots::set_flag(unit::body_flags, prey, unit::SPUN);
 }
 
-void lose_prey(CPU* c, u32 the_boss) {
+void lose_prey(u32 the_boss) {
     if (!boss::prey(the_boss)) return;
-    call_game(c, ROUTINE_UNLINK, the_boss, boss::prey(the_boss));
+    lists::watch_once_less(the_boss, boss::prey(the_boss));
     boss::prey.set(the_boss, 0);
 }
 
@@ -147,7 +135,7 @@ void land(CPU* c, u32 the_boss) {
     if (vehicle::wheels_down(the_boss)) {
         shots::clear_flag(vehicle::body_flags, the_boss, unit::IN_AIR);
         const u32 prey = boss::prey(the_boss);
-        if (!prey || !is_over(the_boss, prey)) return lose_prey(c, the_boss);
+        if (!prey || !is_over(the_boss, prey)) return lose_prey(the_boss);
         catch_prey(the_boss);                    // it still hears when that one ends
         boss::prey.set(the_boss, 0);
         return;
@@ -224,14 +212,14 @@ void fly_on(CPU* c, u32 the_boss) {
 }
 
 // Its next leap begins where it is; whom it was after gets caught without one when it is close by
-void stay_on_ground(CPU* c, u32 the_boss) {
+void wait_on_ground(u32 the_boss) {
     copy_place(boss::leaps_from.at(the_boss, 0), the_boss + vehicle::POSITION);
     const u32 prey = boss::prey(the_boss), its_body = body_of(the_boss);
     if (!prey) return;
     const s32 x = apart(thing::x(prey), body::x(its_body)), z = apart(thing::z(prey), body::z(its_body));
-    const s32 radius = (s32)call_game(c, ROUTINE_BODY_RADIUS, its_body);
+    const s32 radius = (s32)physics::radius_of(its_body);
     if (x * x + z * z < radius * radius && is_over(the_boss, prey)) catch_prey(the_boss);
-    lose_prey(c, the_boss);
+    lose_prey(the_boss);
 }
 
 // ---------------------------------------------------------------- the parts of mend()
@@ -264,13 +252,13 @@ void watch_scenery(CPU* c, u32 the_boss) {
         const u32 one = mem_read32(SCENERY_LIST) + (u32)i * scenery::SIZE;
         left += (scenery::flags(one) & scenery::CHARGER) && watcher::number(one) != watcher::NO_NUMBER;
     }
-    if (left && left < (s16)mem_read16(SCENERY_LEFT)) tell(c, the_boss, SCENERY_IS_LOST);
+    if (left && left < (s16)mem_read16(SCENERY_LEFT)) tell_of_boss(c, SCENERY_IS_LOST);
     mem_write16(SCENERY_LEFT, (u16)left);
 }
 
 void say_first_words(CPU* c, u32 the_boss) {
     if (mem_read32(HAS_GREETED)) return;
-    tell(c, the_boss, FIRST_WORDS);
+    tell_of_boss(c, FIRST_WORDS);
     mem_write32(HAS_GREETED, 1);
 }
 
@@ -281,14 +269,14 @@ void lose_its_life(CPU* c, u32 the_boss) {
         vehicle::flags.set(the_boss, vehicle::flags(the_boss) | vehicle::TIMED);
         vehicle::time_left.set(the_boss, SMOKES_FOR);
     }
-    if (boss::has_crew(the_boss)) call_game(c, ROUTINE_CREW_THROWN_OUT, the_boss);
+    if (boss::has_crew(the_boss)) throw_crew_out(c, the_boss);
 }
 
 void throw_crew_out_in_pain(CPU* c, u32 the_boss) {
     constexpr s32 TOO_MUCH_PAIN = 51;
     const u32 driver = vehicle::driver(the_boss);
     if (!boss::has_crew(the_boss) || !driver) return;
-    if ((s32)call_game(c, ROUTINE_PAIN, driver + unit::MIND) >= TOO_MUCH_PAIN) call_game(c, ROUTINE_CREW_THROWN_OUT, the_boss);
+    if ((s32)call_game(c, ROUTINE_PAIN, driver + unit::MIND) >= TOO_MUCH_PAIN) throw_crew_out(c, the_boss);
 }
 
 // Empty, it waits; then says that it wants its crew back, and draws them in until all are there
@@ -296,11 +284,11 @@ void call_crew(CPU* c, u32 the_boss) {
     if (boss::has_crew(the_boss) || vehicle::flags(the_boss) & vehicle::TIMED) return;
     const s16 waits = boss::crew_waits(the_boss);
     if (waits < 0) {
-        if (call_game(c, ROUTINE_CREW_GETS_IN, the_boss)) boss::crew_waits.set(the_boss, CREW_WAITS);
+        if (crew_gets_in(c, the_boss)) boss::crew_waits.set(the_boss, CREW_WAITS);
         return;
     }
     if (waits == 0) {
-        call_game(c, ROUTINE_ANNOUNCE, the_boss);
+        announce();
         boss::draws_since.set(the_boss, now());
     }
     boss::crew_waits.set(the_boss, waits - 1);
@@ -343,12 +331,11 @@ void swell(CPU* c, u32 the_boss) {
 }  // namespace
 
 // ------------------------------------------------------------------ how it begins and ends
-// GAME 80100E68. in: the record, its number, a place. out: the record
-u32 make_boss(CPU* c) {
+u32 make_boss(CPU* c, u32 the_boss, u32 number, u32 place) {
     constexpr u16 RADIUS = 356, HEIGHT = 1024, QUIET_FOR = 300;
     constexpr u32 DRAWS_THEM_IN = 0;             // the number of its third weapon
-    const u32 the_boss = c->r[4], its_body = body_of(the_boss);
-    call_game(c, ROUTINE_MAKE_HOVER, the_boss, c->r[5], c->r[6]);
+    const u32 its_body = body_of(the_boss);
+    make_hover(c, the_boss, number, place);
     vehicle::routines.set(the_boss, BOSS_ROUTINES);
     for (const walker::Part part : {walker::LEGS, walker::KICKING_LEG}) LEGS_OF_BOSS.moves.set(the_boss, part, walker::STANDS);
     make_round(its_body, body::PILLAR, RADIUS);
@@ -369,63 +356,59 @@ u32 make_boss(CPU* c) {
     return the_boss;
 }
 
-// GAME 80101030 (END). in: the vehicle, shots::FREE_ITS_PLACE or 0
-void end_boss(CPU* c) {
-    const u32 the_boss = c->r[4];
+// END
+void end_boss(CPU* c, u32 the_boss, bool free_its_place) {
     vehicle::routines.set(the_boss, BOSS_ROUTINES);
-    if (const u32 teller = call_game(c, ROUTINE_WHO_TELLS, the_boss))
+    if (const u32 teller = who_tells(c))
         if (unit::said(teller)) sounds::stop(unit::said(teller));
-    tell(c, the_boss, IT_IS_GONE);
+    tell_of_boss(c, IT_IS_GONE);
     if (const u32 caught = boss::caught(the_boss)) {
         call_game(c, ROUTINE_ROLL_OVER, the_boss, caught);
         shots::clear_flag(unit::body_flags, caught, unit::IN_AIR | unit::SPUN);
-        call_game(c, ROUTINE_END_LAUNCH, caught);
+        bodies::end_launch(c, caught);
         shots::set_flag(unit::body_flags, caught, unit::SHOWN);
     }
-    call_game(c, ROUTINE_LEAVE_BATTLE, the_boss);
-    end_as(c, BOSS_ROUTINES, ROUTINE_END_HOVER);
+    lists::take_out_of_battle(c, the_boss);
+    end_as(c, the_boss, BOSS_ROUTINES, end_hover, free_its_place);
 }
 
-// GAME 80101F34 (FORGET). in: the vehicle, a thing that is no more
-void boss_forgets(CPU* c) {
-    const u32 the_boss = c->r[4], gone = c->r[5];
+// FORGET
+void boss_forgets(CPU* c, u32 the_boss, u32 gone) {
     if (boss::caught(the_boss) == gone) boss::caught.set(the_boss, 0);
     if (boss::prey(the_boss) == gone) boss::prey.set(the_boss, 0);
-    call_game(c, ROUTINE_FORGET, the_boss, gone);
+    forget(c, the_boss, gone);
 }
 
 // ------------------------------------------------------------------ its step
-// GAME 80101688 (STEP). in: the vehicle. out: 0 when it is no more
-u32 step_boss(CPU* c) {
-    const u32 the_boss = c->r[4];
+// STEP
+bool step_boss(CPU* c, u32 the_boss) {
     mem_write32(QUIET_STEPS, (u32)std::max((s32)mem_read32(QUIET_STEPS) - 1, 0));
     watch_scenery(c, the_boss);
     say_first_words(c, the_boss);
     if (life_left(the_boss) <= 0) lose_its_life(c, the_boss);
-    call_game(c, ROUTINE_MEND, the_boss);
-    call_game(c, ROUTINE_STEP_LEAP, the_boss);
-    call_game(c, ROUTINE_THROW_CAUGHT, the_boss);
+    mend(c, the_boss);
+    step_leap(c, the_boss);
+    throw_caught(c, the_boss);
     throw_crew_out_in_pain(c, the_boss);
-    const u32 goes_on = call_game(c, ROUTINE_STEP_MOVING, the_boss);
+    const bool goes_on = step_moving(c, the_boss);
     call_crew(c, the_boss);
     if (boss::flung_steps(the_boss) > 0) {
         boss::flung_steps.set(the_boss, boss::flung_steps(the_boss) - 1);
-        call_game(c, ROUTINE_FLING_CREW, the_boss);
+        fling_crew(c, the_boss);
     }
     return goes_on;
 }
 
-// GAME 801028B0: in a zone that heals it gets its life back, a point for each 64 of the zone's strength. in: the vehicle
-void mend(CPU* c) {
+// In a zone that heals it gets its life back, a point for each 64 of the zone's strength.
+void mend(CPU* c, u32 the_boss) {
     constexpr u32 KEPT_ALIVE_WITH = 9, FOR_A_POINT = 64;
-    const u32 the_boss = c->r[4];
     if (!boss::can_be_mended(the_boss)) return;
     if (life_left(the_boss) <= 0) call_game(c, ROUTINE_HEAL, the_boss, KEPT_ALIVE_WITH);
     u32 its_zone = 0;
     if (is_there_a_healing_zone(c)) {
         its_zone = healing_zone_here(c, the_boss);
     } else {
-        tell(c, the_boss, NOTHING_MENDS_IT);
+        tell_of_boss(c, NOTHING_MENDS_IT);
         boss::can_be_mended.set(the_boss, 0);
     }
     boss::is_mended.set(the_boss, its_zone != 0);
@@ -436,17 +419,17 @@ void mend(CPU* c) {
 }
 
 // ------------------------------------------------------------------ its crew
-// GAME 80101124: every unit of the computer's is drawn to a seat of it, and gets in there when it is near enough or has
-// taken too long. in: the vehicle. out: whether all of them were in it
-u32 crew_gets_in(CPU* c) {
+// Every unit of the computer's is drawn to a seat of it, and gets in there when it is near enough or has taken too
+// long.
+bool crew_gets_in(CPU* c, u32 the_boss) {
     constexpr s32 NEAR = 512;
-    const u32 the_boss = c->r[4], since = drawing_for(the_boss);
+    const u32 since = drawing_for(the_boss);
     u32 seat = 0;
     boss::has_crew.set(the_boss, 1);
     each_of_crew(c, [&](u32 one) {
         set_shape(one, body::NONE);
         if (call_game(c, ROUTINE_CARRIES, one)) shots::set_flag(crate::flags, unit::carries(one), crate::OVER | crate::WITH_A_BANG);
-        if (unit::grabbed(one)) call_game(c, ROUTINE_GRAB, one, 0);
+        if (unit::grabbed(one)) grab(c, one, 0);
         const u32 its_seat = seat++, place = vehicle::seat_place(the_boss, its_seat);
         if (unit::vehicle(one)) return;
         call_game(c, ROUTINE_PULL, one, place, since * 4);
@@ -459,17 +442,17 @@ u32 crew_gets_in(CPU* c) {
         }
         boss::has_crew.set(the_boss, 0);
     });
-    if (!mem_read32(QUIET_STEPS)) tell(c, the_boss, CREW_GETS_IN);
+    if (!mem_read32(QUIET_STEPS)) tell_of_boss(c, CREW_GETS_IN);
     return boss::has_crew(the_boss);
 }
 
-// GAME 80101328: its crew is thrown out, unless it has caught someone or is after someone. When nothing can mend it any
-// more they burn, with nothing to shoot. in: the vehicle
-void throw_crew_out(CPU* c) {
+// Its crew is thrown out, unless it has caught someone or is after someone. When nothing can mend it any more they
+// burn, with nothing to shoot.
+void throw_crew_out(CPU* c, u32 the_boss) {
     constexpr s32 SHARES = 9, SPEED = 1000;
     constexpr u16 FLIES_FOR = 12, GETS_BACK_IN_AFTER = 300;
     constexpr u32 AMMUNITION = 500, ON_FIRE = 75 * 64;
-    const u32 the_boss = c->r[4], type_of_crew = mem_read32(UNIT_TYPES + 4 * CREW);
+    const u32 type_of_crew = mem_read32(UNIT_TYPES + 4 * CREW);
     const s32 share = life_left(the_boss) / SHARES;
     const bool is_last = share <= 0 && !boss::can_be_mended(the_boss);
     if (is_last) unit_type::warmth_kept.set(type_of_crew, 0);
@@ -479,7 +462,7 @@ void throw_crew_out(CPU* c) {
         boss::flung_steps.set(the_boss, FLIES_FOR);
         boss::crew_waits.set(the_boss, GETS_BACK_IN_AFTER);
     }
-    call_game(c, ROUTINE_DROP_CRATES, the_boss);
+    drop_crates(c, the_boss);
     for (u32 seat = 0; seat < vehicle_type::seats(vehicle::type(the_boss)); seat++) {
         const u32 one = vehicle::seats(the_boss, seat);
         if (!one) continue;
@@ -495,14 +478,13 @@ void throw_crew_out(CPU* c) {
         set_shape(one, body::NONE);              // nothing stops it on its way
         fling(one, seat, SPEED);
     }
-    tell(c, the_boss, CREW_IS_OUT);
+    tell_of_boss(c, CREW_IS_OUT);
     boss::has_crew.set(the_boss, 0);
 }
 
-// GAME 801015A8: the crew flies on, twice as fast; at the end of the way each can bump into things again. in: the vehicle
-void fling_crew(CPU* c) {
+// The crew flies on, twice as fast; at the end of the way each can bump into things again.
+void fling_crew(CPU* c, u32 the_boss) {
     constexpr s32 SPEED = 2000;
-    const u32 the_boss = c->r[4];
     u32 which = 0;
     each_of_crew(c, [&](u32 one) {
         if (!boss::flung_steps(the_boss)) set_shape(one, body::PILLAR);
@@ -511,10 +493,10 @@ void fling_crew(CPU* c) {
 }
 
 // ------------------------------------------------------------------ its leaps
-// GAME 80101F7C: a leap begins, unless it is in one or too near for one. in: the vehicle, the place to leap to
-void leap(CPU* c) {
+// A leap begins, unless it is in one or too near for one.
+void leap(CPU* c, u32 the_boss, u32 to) {
     constexpr s32 SHORTEST = 1024, STEP = 25, HIGHER = 768;
-    const u32 the_boss = c->r[4], to = c->r[5], goal = boss::leaps_to.at(the_boss, 0);
+    const u32 goal = boss::leaps_to.at(the_boss, 0);
     if (boss::leaping(the_boss) == IN_THE_AIR) return;
     copy_place(goal, to);
     copy_place(boss::leaps_from.at(the_boss, 0), the_boss + vehicle::POSITION);
@@ -530,37 +512,35 @@ void leap(CPU* c) {
     boss::leaps_to.set(the_boss, 1, (s16)(boss::leaps_to(the_boss, 1) - HIGHER));
     boss::leaping.set(the_boss, IN_THE_AIR);
     shots::set_flag(vehicle::body_flags, the_boss, unit::IN_AIR);
-    lose_prey(c, the_boss);
+    lose_prey(the_boss);
     boss::goes_for_prey.set(the_boss, 0);
 }
 
-// GAME 801020FC: a leap at a unit, to catch it. in: the vehicle, the unit
-void leap_at_unit(CPU* c) {
-    const u32 the_boss = c->r[4], prey = c->r[5];
+// A leap at a unit, to catch it.
+void leap_at_unit(CPU* c, u32 the_boss, u32 prey) {
     if (boss::prey(the_boss) || boss::leaping(the_boss) == IN_THE_AIR) return;
-    call_game(c, ROUTINE_LEAP, the_boss, prey + unit::POSITION);
-    call_game(c, ROUTINE_LINK, the_boss, prey);
+    leap(c, the_boss, prey + unit::POSITION);
+    lists::start_to_watch(the_boss, prey);
     boss::prey.set(the_boss, prey);
     boss::goes_for_prey.set(the_boss, 1);
 }
 
-// GAME 80102168: one step of its leap. in: the vehicle
-void step_leap(CPU* c) {
-    const u32 the_boss = c->r[4];
+// One step of its leap.
+void step_leap(CPU* c, u32 the_boss) {
     if (boss::leaping(the_boss) == HAS_LANDED) {
         boss::leaping.set(the_boss, ON_GROUND);
         boss::leap_done.set(the_boss, 0);
     }
-    if (boss::leaping(the_boss) != IN_THE_AIR) return stay_on_ground(c, the_boss);
+    if (boss::leaping(the_boss) != IN_THE_AIR) return wait_on_ground(the_boss);
     const u32 prey = boss::prey(the_boss);
-    if (prey && unit::effect_flags(prey) & unit::TELEPORTS) lose_prey(c, the_boss);
+    if (prey && unit::effect_flags(prey) & unit::TELEPORTS) lose_prey(the_boss);
     if (std::abs((s32)boss::leap_done(the_boss)) >= WHOLE_LEAP) land(c, the_boss);
     else fly_on(c, the_boss);
 }
 
-// GAME 80102A50: whom it has caught goes where it goes, and flies off at the end of the move that throws. in: the vehicle
-void throw_caught(CPU* c) {
-    const u32 the_boss = c->r[4], caught = boss::caught(the_boss);
+// Whom it has caught goes where it goes, and flies off at the end of the move that throws.
+void throw_caught(CPU* c, u32 the_boss) {
+    const u32 caught = boss::caught(the_boss);
     if (!caught) return;
     shots::set_flag(unit::body_flags, caught, unit::IN_AIR);
     copy_place(caught + unit::POSITION, the_boss + vehicle::POSITION);
@@ -568,26 +548,19 @@ void throw_caught(CPU* c) {
     const auto in_world = [the_boss](u32 way, const Vector& from) { return shots::turned(vehicle::turn, the_boss, vector_at(way), from); };
     write_vector(caught + unit::POSITION, in_world(THROWN_FROM, vector_at(the_boss + vehicle::POSITION)));
     shots::clear_flag(unit::body_flags, caught, unit::SPUN);
-    call_game(c, ROUTINE_END_LAUNCH, caught);
+    bodies::end_launch(c, caught);
     shots::set_flag(unit::body_flags, caught, unit::SHOWN);
     shots::clear_flag(unit::body_flags, caught, unit::IN_AIR);
     call_game(c, ROUTINE_ROLL_OVER, the_boss, caught);
     write_vector(unit::thrown_x.at(caught), in_world(THROWN_BY, {0, 0, 0}));
     call_game(c, ROUTINE_UNIT_STEP, caught);
-    call_game(c, ROUTINE_UNLINK, the_boss, caught);
+    lists::watch_once_less(the_boss, caught);
     boss::caught.set(the_boss, 0);
 }
 
 // ------------------------------------------------------------------ its legs
-// GAME 80101B30. in: the vehicle, the move (walker::Move), which part does it (walker::Part), whether it goes on at its end;
-// on the stack, whether it goes forwards
-void begin_move_of_boss(CPU* c) {
-    LEGS_OF_BOSS.begin(c->r[4], (walker::Part)(c->r[6] & 0xFFFF), c->r[5], (AtTheEnd)c->r[7], (Direction)mem_read32(c->r[29] + 16));
-}
-
-// GAME 801018E8 (PLACE_PARTS): what its legs do, by themselves or as its driver wants. in: the vehicle
-void move_legs_of_boss(CPU* c) {
-    const u32 the_boss = c->r[4];
+// PLACE_PARTS: what its legs do, by themselves or as its driver wants.
+void move_legs_of_boss(CPU* c, u32 the_boss) {
     LEGS_OF_BOSS.sound_of_steps(the_boss);
     if (vehicle::driver(the_boss) && !throws(the_boss)) {
         begin_to_throw(the_boss);
@@ -595,17 +568,16 @@ void move_legs_of_boss(CPU* c) {
     } else {
         LEGS_OF_BOSS.crouch(the_boss);
     }
-    call_game(c, ROUTINE_STEP_LEGS, the_boss);
+    step_legs_of_boss(c, the_boss);
 }
 
-// GAME 80101BC4: a frame on, and its legs as they are in it. in: the vehicle
-void step_legs_of_boss(CPU* c) {
-    const u32 the_boss = c->r[4];
+// A frame on, and its legs as they are in it.
+void step_legs_of_boss(CPU* c, u32 the_boss) {
     for (const walker::Part part : {walker::LEGS, walker::KICKING_LEG}) {
         const u32 move = LEGS_OF_BOSS.moves(the_boss, part);
         LEGS_OF_BOSS.step(the_boss, part);
         if (part == walker::KICKING_LEG && move == walker::STANDS) continue;     // that leg does as the other move has it
-        call_game(c, ROUTINE_POSE, mem_read32(POSES_AT), LEGS_OF_BOSS.frame(the_boss, part), poses_of(the_boss), mem_read32(PARTS_THAT_MOVE + 4 * move));
+        figures::pose_bones(c, mem_read32(POSES_AT), LEGS_OF_BOSS.frame(the_boss, part), poses_of(the_boss), mem_read32(PARTS_THAT_MOVE + 4 * move));
     }
     const u32 driver = vehicle::driver(the_boss);
     if (driver && unit::goal_unit(driver)) turn_to_goal(the_boss);
@@ -613,8 +585,8 @@ void step_legs_of_boss(CPU* c) {
 }
 
 // ------------------------------------------------------------------ what is told of it
-// GAME 80102ED4: a text on the screen says that it wants its crew
-void announce(CPU*) {
+// A text on the screen says that it wants its crew
+void announce() {
     constexpr u32 ITS_TEXT = 940;
     const u32 MESSAGE = ra(0x800C049Cu);         // the text on the screen
     mem_write32(MESSAGE, text_of_level(ITS_TEXT));
@@ -631,13 +603,34 @@ u32 who_tells(CPU* c) {
     return 0;
 }
 
-// GAME 80102F48: that unit says something. in: the vehicle, a sound's number
-void tell_of_boss(CPU* c) {
+// That unit says something.
+void tell_of_boss(CPU* c, s32 words) {
     constexpr u32 LOUDEST = 4095, FROM_THERE = 4096;
-    const u32 words = (u32)(s32)(s16)c->r[5], teller = call_game(c, ROUTINE_WHO_TELLS, c->r[4]), from = mem_read32(HEARD_FROM);
+    const u32 teller = who_tells(c), from = mem_read32(HEARD_FROM);
     if (!teller) return;
-    if (from) call_own(c, teller, SAY, words, FROM_THERE, from + thing::POSITION);
-    else call_own(c, teller, SAY, words, LOUDEST, 0);
+    if (from) call_own(c, teller, SAY, (u32)words, FROM_THERE, from + thing::POSITION);
+    else call_own(c, teller, SAY, (u32)words, LOUDEST, 0);
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+u32 make_boss(CPU* c) { return make_boss(c, c->r[4], c->r[5], c->r[6]); }                                   // GAME 80100E68
+void end_boss(CPU* c) { end_boss(c, c->r[4], shots::frees_place(c->r[5])); }                                // GAME 80101030
+u32 crew_gets_in(CPU* c) { return crew_gets_in(c, c->r[4]); }                                               // GAME 80101124
+void throw_crew_out(CPU* c) { throw_crew_out(c, c->r[4]); }                                                 // GAME 80101328
+void fling_crew(CPU* c) { fling_crew(c, c->r[4]); }                                                         // GAME 801015A8
+u32 step_boss(CPU* c) { return step_boss(c, c->r[4]); }                                                     // GAME 80101688
+void move_legs_of_boss(CPU* c) { move_legs_of_boss(c, c->r[4]); }                                           // GAME 801018E8
+void begin_move_of_boss(CPU* c) {   // GAME 80101B30
+    LEGS_OF_BOSS.begin(c->r[4], (walker::Part)(c->r[6] & 0xFFFF), c->r[5], (AtTheEnd)c->r[7], (Direction)mem_read32(c->r[29] + 16));
+}
+void step_legs_of_boss(CPU* c) { step_legs_of_boss(c, c->r[4]); }                                           // GAME 80101BC4
+void boss_forgets(CPU* c) { boss_forgets(c, c->r[4], c->r[5]); }                                            // GAME 80101F34
+void leap(CPU* c) { leap(c, c->r[4], c->r[5]); }                                                            // GAME 80101F7C
+void leap_at_unit(CPU* c) { leap_at_unit(c, c->r[4], c->r[5]); }                                            // GAME 801020FC
+void step_leap(CPU* c) { step_leap(c, c->r[4]); }                                                           // GAME 80102168
+void mend(CPU* c) { mend(c, c->r[4]); }                                                                     // GAME 801028B0
+void throw_caught(CPU* c) { throw_caught(c, c->r[4]); }                                                     // GAME 80102A50
+void announce(CPU*) { announce(); }                                                                         // GAME 80102ED4
+void tell_of_boss(CPU* c) { tell_of_boss(c, (s16)c->r[5]); }                                                // GAME 80102F48
 
 }  // namespace vehicles_ours

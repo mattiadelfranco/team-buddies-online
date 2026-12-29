@@ -16,12 +16,6 @@ namespace {
 const u32 HOVER_ROUTINES = ra(0x800C709Cu), SAUCER_ROUTINES = ra(0x800C6FB4u);
 
 // ---- the game's routines used here, with what they take
-const u32 ROUTINE_MAKE_MOVING = ra(0x800F75DCu);  // (a record, a number, a place): `make_moving`
-const u32 ROUTINE_END_MOVING = ra(0x800F77F8u);   // (a vehicle, 0): `end_moving`
-const u32 ROUTINE_MAKE_HOVER = ra(0x800FDAB8u), ROUTINE_END_HOVER = ra(0x800FDB08u); // (as these two)
-const u32 ROUTINE_STEER_HOVER = ra(0x800FDB5Cu);  // (a vehicle): `steer_hover`
-const u32 ROUTINE_STOP_TURNING = ra(0x800FDDD0u); // (a vehicle): `stop_turning`
-const u32 ROUTINE_STAY_ON_GROUND = ra(0x800F8C48u); // (a vehicle): `stay_on_ground`
 const u32 ROUTINE_BODY_MIDDLE = ra(0x8007E978u);  // (a body, the way from its thing's place to its middle)
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu); // (a place): the ground's height there
 
@@ -47,48 +41,37 @@ s16 turning_of_hover(u32 the_vehicle, u32 type) {
 }  // namespace
 
 // ------------------------------------------------------------------ a hovercraft
-// GAME 800FDAB8. in: the record, its number, a place. out: the record
-u32 make_hover(CPU* c) {
-    const u32 the_vehicle = c->r[4];
-    call_game(c, ROUTINE_MAKE_MOVING, the_vehicle, c->r[5], c->r[6]);
+u32 make_hover(CPU* c, u32 the_vehicle, u32 number, u32 place) {
+    make_moving(c, the_vehicle, number, place);
     vehicle::routines.set(the_vehicle, HOVER_ROUTINES);
     hovering::turns_by.set(the_vehicle, 0);
     set_grip(the_vehicle, {500, 500, NEVER_SLIDES, NEVER_SLIDES});
     return the_vehicle;
 }
 
-// GAME 800FDB08 (END). in: the vehicle, shots::FREE_ITS_PLACE or 0
-void end_hover(CPU* c) { end_as(c, HOVER_ROUTINES, ROUTINE_END_MOVING); }
+// END
+void end_hover(CPU* c, u32 the_vehicle, bool free_its_place) { end_as(c, the_vehicle, HOVER_ROUTINES, end_moving, free_its_place); }
 
-// GAME 800FDB5C (STEERS). in: the vehicle
-void steer_hover(CPU* c) {
+// STEERS
+void steer_hover(u32 the_vehicle) {
     constexpr s32 FORCE_OF_TURNING = 201;        // in 32nds
-    const u32 the_vehicle = c->r[4], type = vehicle::type(the_vehicle);
+    const u32 type = vehicle::type(the_vehicle);
     const s32 drive = drive_of_hover(the_vehicle, type);
     const s16 turns_by = turning_of_hover(the_vehicle, type);
     set_drive(the_vehicle, drive, drive);
-    call_game(c, ROUTINE_STOP_TURNING, the_vehicle);
+    stop_turning(the_vehicle);
     vehicle::turning_force.set(the_vehicle, 1, (s16)(turns_by * FORCE_OF_TURNING >> 5));
     hovering::turns_by.set(the_vehicle, turns_by);
 }
 
-// GAME 800FE214 (STEERS of the walker's own table): it does as a hovercraft does. in: the vehicle
-void steer_walker(CPU* c) { call_game(c, ROUTINE_STEER_HOVER, c->r[4]); }
-
-// GAME 800FE234 (STAY_ON_GROUND of the walker's own table): as any vehicle does. in: the vehicle
-void walker_stays_on_ground(CPU* c) { call_game(c, ROUTINE_STAY_ON_GROUND, c->r[4]); }
-
-// GAME 800FDDD0: what its wheels, all but the last in its middle, have of a turn around that middle is taken from them: how
-// fast it turns is up to its driver alone. in: the vehicle
-void stop_turning(CPU* c) {
-    take_turning(c->r[4], {{0, ONE, 0}});
-}
+// What its wheels, all but the last in its middle, have of a turn around that middle is taken from them: how fast it
+// turns is up to its driver alone.
+void stop_turning(u32 the_vehicle) { take_turning(the_vehicle, {{0, ONE, 0}}); }
 
 // ------------------------------------------------------------------ a flying saucer
-// GAME 800FD818. in: the record, its number, a place. out: the record
-u32 make_saucer(CPU* c) {
-    const u32 the_vehicle = c->r[4], its_body = the_vehicle + vehicle::BODY;
-    call_game(c, ROUTINE_MAKE_HOVER, the_vehicle, c->r[5], c->r[6]);
+u32 make_saucer(CPU* c, u32 the_vehicle, u32 number, u32 place) {
+    const u32 its_body = the_vehicle + vehicle::BODY;
+    make_hover(c, the_vehicle, number, place);
     const u32 type = vehicle::type(the_vehicle);
     vehicle::routines.set(the_vehicle, SAUCER_ROUTINES);
     make_round(its_body, body::BALL, (u16)(vehicle_type::box(type, 0) / 2));
@@ -97,30 +80,40 @@ u32 make_saucer(CPU* c) {
     return the_vehicle;
 }
 
-// GAME 800FD8A0 (END). in: the vehicle, shots::FREE_ITS_PLACE or 0
-void end_saucer(CPU* c) { end_as(c, SAUCER_ROUTINES, ROUTINE_END_HOVER); }
+// END
+void end_saucer(CPU* c, u32 the_vehicle, bool free_its_place) { end_as(c, the_vehicle, SAUCER_ROUTINES, end_hover, free_its_place); }
 
-// GAME 800FD8F4 (STEERS): it stays level, whatever moved its wheels. in: the vehicle
-void steer_saucer(CPU* c) {
+// STEERS: it stays level, whatever moved its wheels.
+void steer_saucer(u32 the_vehicle) {
     constexpr u32 IN_THE_MIDDLE = 4;             // the wheel that is there
-    const u32 the_vehicle = c->r[4], type = vehicle::type(the_vehicle);
+    const u32 type = vehicle::type(the_vehicle);
     const s32 height = vector_at(vehicle::wheel_place(the_vehicle, IN_THE_MIDDLE)).y;
     for (u32 wheel = 0; wheel < vehicle::wheels(the_vehicle); wheel++)
         mem_write16(vehicle::wheel_place(the_vehicle, wheel) + 2, (u16)(height + vector_at(vehicle_type::wheel_at(type, wheel)).y));
-    call_game(c, ROUTINE_STEER_HOVER, the_vehicle);
+    steer_hover(the_vehicle);
 }
 
-// GAME 800FDA00 (STAY_ON_GROUND): it floats: pulled to its height over the ground, the slower the faster it gets there.
-// in: the vehicle
-void float_over_ground(CPU* c) {
+// STAY_ON_GROUND: it floats: pulled to its height over the ground, the slower the faster it gets there.
+void float_over_ground(CPU* c, u32 the_vehicle) {
     constexpr u32 WHEELS = 5;
     constexpr s32 FLOATS_AT = 500, PULL = 4, HELD_BACK = 137;    // the last in 512ths of its velocity
-    const u32 the_vehicle = c->r[4];
     for (u32 wheel = 0; wheel < WHEELS; wheel++)
         vehicle::wheel_flags.set(the_vehicle, wheel, vehicle::wheel_flags(the_vehicle, wheel) | vehicle::ON_GROUND);
     const s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, the_vehicle + vehicle::POSITION);
     const s32 too_high = ground - thing::y(the_vehicle) - FLOATS_AT, rises = vector_at(the_vehicle + vehicle::VELOCITY).y;
     vehicle::force.set(the_vehicle, 1, (s16)(vehicle::force(the_vehicle, 1) + too_high * PULL - (rises * HELD_BACK >> 9)));
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+u32 make_saucer(CPU* c) { return make_saucer(c, c->r[4], c->r[5], c->r[6]); }     // GAME 800FD818
+void end_saucer(CPU* c) { end_saucer(c, c->r[4], shots::frees_place(c->r[5])); }  // GAME 800FD8A0
+void steer_saucer(CPU* c) { steer_saucer(c->r[4]); }                              // GAME 800FD8F4
+void float_over_ground(CPU* c) { float_over_ground(c, c->r[4]); }                 // GAME 800FDA00
+u32 make_hover(CPU* c) { return make_hover(c, c->r[4], c->r[5], c->r[6]); }       // GAME 800FDAB8
+void end_hover(CPU* c) { end_hover(c, c->r[4], shots::frees_place(c->r[5])); }    // GAME 800FDB08
+void steer_hover(CPU* c) { steer_hover(c->r[4]); }                                // GAME 800FDB5C
+void stop_turning(CPU* c) { stop_turning(c->r[4]); }                              // GAME 800FDDD0
+void steer_walker(CPU* c) { steer_hover(c->r[4]); }                               // GAME 800FE214
+void walker_stays_on_ground(CPU* c) { stay_on_ground(c, c->r[4]); }               // GAME 800FE234
 
 }  // namespace vehicles_ours
