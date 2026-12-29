@@ -2,7 +2,7 @@
     // that know the list of the sounds being played (game/battle/sounds/sound_steps.cpp); with the switch off the game's own run.
     {"SYS", 0x8003E204u, "if (ours(OURS_SOUNDS)) { sounds_clear(c); return; }"},
     {"SYS", 0x8003E454u, "if (ours(OURS_SOUNDS)) { sounds_end(c); return; }"},
-    {"SYS", 0x8003E238u, "if (ours(OURS_SOUNDS)) { sounds_prepare(c); return; }"},
+    {"SYS", 0x8003E238u, "if (ours(OURS_SOUNDS)) return;"},
     {"SYS", 0x8003DEC4u, "if (ours(OURS_SOUNDS)) { sounds_step(c); return; }"},
     {"SYS", 0x8003F35Cu, "if (ours(OURS_SOUNDS)) { sounds_mute(c); return; }"},
     {"SYS", 0x8003F3B4u, "if (ours(OURS_SOUNDS)) { sounds_unmute(c); return; }"},
