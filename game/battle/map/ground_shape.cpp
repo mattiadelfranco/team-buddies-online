@@ -49,7 +49,8 @@ void choose_folds() {
     });
 }
 
-// The lights of the level, from where the battle keeps them
+} // namespace
+
 maths::Lights lights_of_level() {
     const u32 LIGHTS = ra(0x800BE7ACu);                // namespace lights
     const auto three = [&](const auto& field, u32 first) {
@@ -59,8 +60,6 @@ maths::Lights lights_of_level() {
             {three(lights::colours, 0), three(lights::colours, 3), three(lights::colours, 6)},
             three(lights::shade, 0)};
 }
-
-} // namespace
 
 // Of each block of 8 squares, and of all the ground. Up is negative
 void measure_all_blocks(u32 write_highest, u32 write_lowest, u32 corners) {

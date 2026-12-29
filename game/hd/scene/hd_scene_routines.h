@@ -15,9 +15,8 @@ REC_API void hd_src_mesh(CPU* c);
 REC_API void hd_src_view_opens();     // the packet that gives a view its part of the screen comes next
 REC_API void hd_src_ground();         // the ground's routine begins: the view's camera is set
 REC_API void hd_src_ground_end(CPU* c);
-REC_API void hd_src_sky();            // the game's sky of shaded cells begins
-REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
-REC_API void hd_src_far_end(CPU* c);  // ...and ends
+REC_API void hd_src_sky();            // the game's sky of shaded cells begins...
+REC_API void hd_src_sky_end(CPU* c);  // ...and ends
 
 // a routine that both the HD look and the marks hook has one return hook: the ends of both (hd_source.cpp)
 REC_API void hd_all_view_end(CPU* c);
