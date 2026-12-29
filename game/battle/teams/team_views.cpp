@@ -11,8 +11,6 @@ namespace {
 const u32 ROUTINE_PANEL_OF = ra(0x80093C90u);        // (a panel, a unit, which view)
 const u32 ROUTINE_TEAM_PANEL_OF = ra(0x8007BA7Cu);   // (a panel, its view, a unit, which view)
 const u32 ROUTINE_SET_CAMERA = ra(0x800A0AA0u);      // (a view): its camera's distance, on foot or in a vehicle
-const u32 ROUTINE_NEXT_MEMBER = ra(0x8007910Cu);     // (a team, a member) -> the member after it
-const u32 ROUTINE_FIRST_MEMBER = ra(0x800790E4u);    // (a team) -> its first member, 0 none
 const u32 ROUTINE_NEXT_UNIT = ra(0x800E3D7Cu);       // (a unit) -> the one after it in the list of all Buddies
 const u32 VIEW_COUNT = ra(0x800BD148u);              // how many views the screen has
 
@@ -41,7 +39,7 @@ u32 one_of_unseen_team(CPU* c, u32 gone) {
 // The unit a view goes to from one that is gone, 0 no one
 u32 after(CPU* c, u32 gone) {
     const bool someone_plays = setup::players(MATCH_SETUP) != 0;
-    const u32 next = someone_plays ? call_game(c, ROUTINE_NEXT_MEMBER, unit::team(gone), gone) : call_game(c, ROUTINE_NEXT_UNIT, gone);
+    const u32 next = someone_plays ? teams::next_member(unit::team(gone), gone) : call_game(c, ROUTINE_NEXT_UNIT, gone);
     return next == gone ? one_of_unseen_team(c, gone) : next;
 }
 
@@ -55,10 +53,10 @@ void leave_for_another(CPU* c, u32 number, u32 gone) {
 }
 
 // The member after this one that is alive; itself when there is no other
-u32 next_alive(CPU* c, u32 a_view, u32 now) {
+u32 next_alive(u32 a_view, u32 now) {
     u32 next = now;
     do {
-        next = buddy_pick_next(a_view, call_game(c, ROUTINE_NEXT_MEMBER, unit::team(now), next));   // buddy_pick.cpp: the one clicked
+        next = buddy_pick_next(a_view, teams::next_member(unit::team(now), next));   // buddy_pick.cpp: the one clicked
     } while (unit::state_flags(next) & unit::GONE && next != now);
     return next;
 }
@@ -73,7 +71,7 @@ void let_computer_steer(CPU* c, u32 buddy) {
 void go_on_to_next(CPU* c, u32 number, u32 a_view) {
     const u32 now = view::unit(a_view);
     view::wants_next.set(a_view, 0);
-    const u32 next = now ? next_alive(c, a_view, now) : call_game(c, ROUTINE_FIRST_MEMBER, team_at(number));
+    const u32 next = now ? next_alive(a_view, now) : teams::first_member(team_at(number));
     if (next && mem_read32(team::number.at(unit::team(next))) != number) return;
     if (next == now) return;
     unit::blink_steps.set(next, BLINKS_WHEN_CHOSEN);
@@ -103,15 +101,14 @@ void follow_in_view(CPU* c, u32 a_view, u32 one) {
     set_panel(view::PANEL_COUNT - 1);
 }
 
-// ENG 800A0130 (a unit that is gone): each view that followed it goes to another, or shows no one
-void team_views_leave(CPU* c) {
-    const u32 gone = c->r[4];
+namespace teams {
+
+void views_leave(CPU* c, u32 gone) {
     for (u32 i = 0; i < view_count(); i++)
         if (view::unit(view_at(i)) == gone) leave_for_another(c, i, gone);
 }
 
-// ENG 800A0454 (), once a step: a player who asked, or whose unit is dying, goes on to the next one of the team
-void team_views_step(CPU* c) {
+void step_views(CPU* c) {
     for (u32 i = 0; i < view_count(); i++) {
         const u32 a_view = view_at(i);
         if (const u32 wait = view::wait_steps(a_view)) {
@@ -121,3 +118,9 @@ void team_views_step(CPU* c) {
         if (view::wants_next(a_view)) go_on_to_next(c, i, a_view);
     }
 }
+
+}  // namespace teams
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/teams.inc)
+void team_views_leave(CPU* c) { teams::views_leave(c, c->r[4]); }   // ENG 800A0130
+void team_views_step(CPU* c) { teams::step_views(c); }              // ENG 800A0454

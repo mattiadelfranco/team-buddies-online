@@ -7,6 +7,9 @@
 #include "crates.h"
 #include "game/battle/maths/calculations.h"
 #include "game/console/psx.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/physics/physics.h"
 
 using namespace crates;
 
@@ -20,13 +23,8 @@ const u32 LOOK_BLUE = 1;
 const u32 LOOK_BLACK = 2;
 
 // Routines of the game that are called from here.
-const u32 ENG_THING_BEGIN = ra(0x800757DCu);      // (thing, is it in the battle): what all things have, at rest
 const u32 ENG_THING_END = ra(0x800758DCu);        // (thing, free its memory too)
-const u32 ENG_THING_LEAVE = ra(0x80075964u);      // (thing): out of the links and of the ground's squares
 const u32 ENG_ON_SQUARE = ra(0x80075994u);        // (thing, leave): which things are on a square of ground: this one no longer
-const u32 ENG_BODY_MOVE = ra(0x80080EF4u);        // (body, position): its middle is there now
-const u32 ENG_BONES_END = ra(0x800AE058u);        // (bones): their place can be taken again
-const u32 ENG_FIGURE_END = ra(0x800ADAB0u);       // (figure): the same
 
 // The game writes these as two words: the unused two bytes after the third number are cleared as well.
 void clear_vector(u32 at) {
@@ -44,16 +42,16 @@ void set_colour(u32 crate, u32 colour, u32 look) {
 
 void count_blue(s32 more) { mem_write32(BLUE_CRATES, mem_read32(BLUE_CRATES) + (u32)more); }
 
-void end_figure(CPU* c, u32 thing) {
+void end_figure(u32 thing) {
     const u32 figure = thing::skeleton(thing);
     if (!figure) return;
     const u32 bones = figure::bones(figure);
     figure::model.set(figure, 0);
     if (bones) {
-        call_game(c, ENG_BONES_END, bones);
+        figures::give_back_bones(bones);
         figure::bones.set(figure, 0);
     }
-    call_game(c, ENG_FIGURE_END, figure);
+    figures::give_back_figure(figure);
     thing::skeleton.set(thing, 0);
 }
 
@@ -65,11 +63,11 @@ void leave_pad(u32 crate) {
 namespace crates {
 Direction direction_at(u32 angle) { return {maths::sine((s32)angle), maths::cosine((s32)angle)}; }
 
-void zone_forget(CPU* c, u32 crate) {
+void zone_forget(u32 crate) {
     const u32 zone = crate::zone(crate);
     if (!zone) return;
     const u32 colour = crate::flags(crate) & crate::BLUE ? 1 : 0;
-    call_game(c, ENG_UNLINK, zone, crate);
+    lists::watch_once_less(zone, crate);
     zone::waiting.set(zone, colour, (u16)(zone::waiting(zone, colour) - 1));
     crate::zone.set(crate, 0);
 }
@@ -79,7 +77,7 @@ u32 begin(CPU* c, u32 place, bool in_battle) {
     const u32 crate = place;
     const u16 swing_at_first = 128;
     const s16 one = 4096;
-    call_game(c, ENG_THING_BEGIN, crate, in_battle);
+    lists::begin_thing(c, crate, in_battle != 0);
     thing::routines.set(crate, CRATE_ROUTINES);
     thing::skeleton.set(crate, 0);
     body::shape.set(crate + crate::BODY, body::NONE);
@@ -103,10 +101,10 @@ u32 begin(CPU* c, u32 place, bool in_battle) {
 void make_black(u32 crate) { set_colour(crate, crate::BLACK, LOOK_BLACK); }
 
 // It stops where it is and falls.
-void out_of_vehicle(CPU* c, u32 crate) {
+void out_of_vehicle(u32 crate) {
     const u32 vehicle = crate::vehicle(crate);
     clear_vector(crate + crate::SPEED);
-    if (vehicle) call_game(c, ENG_UNLINK, crate, vehicle);
+    if (vehicle) lists::watch_once_less(crate, vehicle);
     crate::vehicle.set(crate, 0);
     body::shape.set(crate + crate::BODY, body::PILLAR);
     crate::state.set(crate, (crate::state(crate) & ~crate::IN_VEHICLE) | crate::LOOSE);
@@ -119,12 +117,12 @@ void make_blue(u32 crate) {
 }
 
 // In the air a crate is a ball, a little wider than the crate itself.
-void fall_from_sky(CPU* c, u32 crate) {
+void fall_from_sky(u32 crate) {
     const s16 speed_down = 1920;
     const u32 radius = 192;
     const u32 body = crate + crate::BODY;
     position::y.set(crate + crate::SPEED, speed_down);
-    call_game(c, ENG_BODY_MOVE, body, crate + crate::POSITION);
+    physics::put_middle_at(body, crate + crate::POSITION);
     body::shape.set(body, body::BALL);
     body::radius.set(body, radius);
     body::radius_squared.set(body, radius * radius);
@@ -136,20 +134,20 @@ void fall_from_sky(CPU* c, u32 crate) {
 void leave_all(CPU* c, u32 crate) {
     leave_pad(crate);
     if (crate::flags(crate) & crate::BLUE) count_blue(-1);
-    call_game(c, ENG_THING_LEAVE, crate);
+    lists::take_out_of_battle(c, crate);
 }
 
 void end(CPU* c, u32 crate, bool place_too) {
     thing::routines.set(crate, CRATE_ROUTINES);
-    end_figure(c, crate);
+    end_figure(crate);
     leave_all(c, crate);
     call_game(c, ENG_THING_END, crate, 0);
-    if (place_too) give_back_place(c, crate);
+    if (place_too) give_back_place(crate);
 }
 
 void set_holder(CPU* c, u32 crate, u32 holder) {
     const u32 before = crate::holder(crate);
-    if (before) call_game(c, ENG_UNLINK, crate, before);
+    if (before) lists::watch_once_less(crate, before);
     if (holder) call_game(c, ENG_LINK, crate, holder);
     crate::holder.set(crate, holder);
 }
@@ -157,7 +155,7 @@ void set_holder(CPU* c, u32 crate, u32 holder) {
 void picked_up(CPU* c, u32 crate, u32 unit) {
     call_game(c, ENG_ON_SQUARE, crate, 1);
     call_own(c, crate, METHOD_SET_HOLDER, unit);
-    zone_forget(c, crate);
+    zone_forget(crate);
     leave_pad(crate);
     crate::state.set(crate, (crate::state(crate) & ~crate::LOOSE) | crate::CARRIED);
 }
@@ -167,10 +165,10 @@ void into_vehicle(CPU* c, u32 crate, u32 vehicle) {
     if (crate::flags(crate) & crate::OVER) return;
     call_game(c, ENG_ON_SQUARE, crate, 1);
     const u32 before = crate::vehicle(crate);
-    if (before) call_game(c, ENG_UNLINK, crate, before);
+    if (before) lists::watch_once_less(crate, before);
     if (vehicle) call_game(c, ENG_LINK, crate, vehicle);
     crate::vehicle.set(crate, vehicle);
-    zone_forget(c, crate);
+    zone_forget(crate);
     leave_pad(crate);
     body::shape.set(crate + crate::BODY, body::NONE);
     crate::state.set(crate, (crate::state(crate) & ~crate::LOOSE) | crate::IN_VEHICLE);
@@ -184,6 +182,6 @@ void crate_leave_all(CPU* c) { leave_all(c, c->r[4]); }                // GAME 8
 void crate_set_holder(CPU* c) { set_holder(c, c->r[4], c->r[5]); }     // GAME 800E68A0, METHOD_SET_HOLDER of a crate
 void crate_picked_up(CPU* c) { picked_up(c, c->r[4], c->r[5]); }       // GAME 800E6904
 void crate_into_vehicle(CPU* c) { into_vehicle(c, c->r[4], c->r[5]); } // GAME 800E6B64
-void crate_out_of_vehicle(CPU* c) { out_of_vehicle(c, c->r[4]); }      // GAME 800E6C58
+void crate_out_of_vehicle(CPU* c) { out_of_vehicle(c->r[4]); }         // GAME 800E6C58
 void crate_make_black(CPU* c) { make_black(c->r[4]); }                 // GAME 800E9120
 void crate_make_blue(CPU* c) { make_blue(c->r[4]); }                   // GAME 800E9160
