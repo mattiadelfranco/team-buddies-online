@@ -165,17 +165,12 @@ void level_lay_out(CPU* c) {
     call_game(c, ROUTINE_BEGIN_BACKDROP, map >> WORLD_SHIFT);
 }
 
-// ENG 80097090 (the world): the colours behind the map. The tutorial, which is in no world, has any
+// ENG 80097090 (the world): the colours behind the map
 void level_backdrop_begin(CPU* c) {
     const u32 world = c->r[4];
-    const bool any_colours = setup::tutorial(MATCH_SETUP) != 0;
     for (u32 column = 0; column < SIDE; column++)
-        for (u32 row = 0; row < SIDE; row++) {
-            const u32 number = row * SIDE + column;
-            // the numbers are in a colour's fourth byte, which nothing is known to read
-            const u32 colour = any_colours ? number << 24 | (maths::random_number() & 0xFFFFFF) : colour_at(world, (s32)column, (s32)row);
-            mem_write32(BACKDROP + number * 4, colour);
-        }
+        for (u32 row = 0; row < SIDE; row++)
+            mem_write32(BACKDROP + (row * SIDE + column) * 4, colour_at(world, (s32)column, (s32)row));
 }
 
 // ENG 8007057C (how many zones the settings have for the map, the first one's row, -> all the rows). A battle of five or six

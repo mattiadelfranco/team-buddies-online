@@ -239,7 +239,6 @@ void unit_that_arrives(RoutineCase& test) {
     if (test.skipped()) return;
     const u32 type = unit::type(buddy), CLOCK = ra(0x800C048Cu), SETUP = ra(0x8004B394u);
     set(test, unit_type::flags_68, type, test.chance(85) ? unit_type::GREETS : 0);
-    if (test.chance(10)) test.set32(setup::tutorial.at(SETUP), 1);
     if (test.chance(10)) test.set16(setup::players.at(SETUP), 0);
     set(test, unit::state_flags, buddy, unit::state_flags(buddy) | unit::JUST_BORN | (test.chance(75) ? unit::HELPLESS : 0));
     set(test, unit::vehicle, buddy, 0);

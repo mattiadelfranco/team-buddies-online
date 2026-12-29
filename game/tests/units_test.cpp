@@ -862,7 +862,6 @@ void unit_that_lands(RoutineCase& test, u32 buddy) {
     test.set32(unit::state_flags.at(buddy), unit::ALL_SHOWN | (arrives ? unit::JUST_BORN | unit::HELPLESS : 0u));
     if (arrives) {
         set(test, setup::players, SETUP_OF_MATCH, 0);
-        test.set32(setup::tutorial.at(SETUP_OF_MATCH), 0);
         set(test, unit_type::flags_68, unit::type(buddy), unit_type::GREETS);
     }
     if (on_unit) set(test, unit_type::number, unit::type(buddy), 31);
@@ -913,7 +912,6 @@ void unit_at_its_turn(RoutineCase& test) {
     if (test.chance(30)) test.set32(ra(0x800BDF98u), mem_read32(ra(0x800BDF98u)) & ~31u);
     if (test.chance(10)) test.set32(ra(0x800BDF7Cu), test.random(4) << 12);
     if (test.chance(20)) test.set16(setup::map.at(SETUP_OF_MATCH), 30);
-    if (test.chance(10)) test.set32(setup::tutorial.at(SETUP_OF_MATCH), 1);
     if (test.chance(25)) set(test, unit_type::number, type, test.pick({31u, 31u, 31u, 52u, 38u}));
     if (test.chance(20)) test.set16(unit::powerup.at(buddy), test.pick({69u, 69u, 70u}));
     if (test.chance(30)) set(test, unit::powerup_ticks, buddy, test.random(3));

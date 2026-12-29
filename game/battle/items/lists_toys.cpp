@@ -95,7 +95,7 @@ const u32 BATTLE_CLOCK = ra(0x800C048Cu);          // in steps
 constexpr u32 HEART = 62, AMMUNITION = 63;         // toys nobody needs to be told of
 
 bool is_told(u32 the_toy) {
-    if (!setup::story(MATCH_SETUP) || setup::tutorial(MATCH_SETUP)) return false;
+    if (!setup::story(MATCH_SETUP)) return false;
     if (toy::name_shown(the_toy) && toy::kind(the_toy) != toy::POWERUP) return false;   // a power-up each time
     const u32 row = toy::row(the_toy);
     return row != HEART && row != AMMUNITION;
