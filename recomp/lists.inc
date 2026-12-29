@@ -47,8 +47,6 @@
     LISTS(0x8007409Cu, toy_numbered),
     LISTS(0x800740BCu, toys_choose_icons),
     LISTS(0x800741A0u, toys_share_icons),
-    LISTS(0x800742E8u, toys_read_names),
-    LISTS(0x800744E8u, toy_tell_name),
     LISTS(0x80074584u, toy_find),
     // the models of a battle, and which of them each kind of thing is drawn as (lists_models.cpp)
     LISTS(0x800AD424u, models_read),

@@ -11,11 +11,9 @@ namespace toys {
 void read(CPU* c, u32 file);                   // the table is made from the file of toys, a weapon set's among them
 void choose_icons();                           // of the power-ups
 void share_icons();                            // a unit that a crate can give has another toy look like its own
-void read_names(CPU* c);                       // of each toy that can come in a mission, in the player's language; and those of a weapon set
 
 // ---- one of them
 u32 numbered(u32 row);                         // toy::row
 u32 find(u32 kind, u32 number);                // toy::kind, toy::number -> the last such toy, 0 none
-void tell_name(u32 the_toy, bool as_hint);     // a mission tells its player what it is, the first time. Not as_hint: it was picked up
 
 } // namespace toys

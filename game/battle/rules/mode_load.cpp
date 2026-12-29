@@ -7,6 +7,7 @@
 #include "game/data/disc_files.h"
 #include "game/battle/camera/view_camera.h"
 #include "game/battle/crates/special_crates.h"
+#include "game/battle/effects/effects.h"
 #include "game/battle/map/ground.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/physics/physics.h"
@@ -169,19 +170,18 @@ u32 load_scenery_change(CPU* c, u32 file) {
 
 // A line on the ground where steam comes out
 u32 load_steam(CPU* c, u32 file) {
-    const u32 ROUTINE_NEW_SOURCE = ra(0x8008437Cu), ROUTINE_READ = ra(0x80083D5Cu);
     const u32 line = file + steam_in_file::LINE;
     // its ends become places of the world where they stand in the file
     steam_in_file::one_x.set(line, across(steam_in_file::one_x(line)));
     steam_in_file::one_z.set(line, row_from_near_end(steam_in_file::one_z(line)));
     steam_in_file::other_x.set(line, across(steam_in_file::other_x(line)));
     steam_in_file::other_z.set(line, row_from_near_end(steam_in_file::other_z(line)));
-    call_game(c, ROUTINE_READ, call_game(c, ROUTINE_NEW_SOURCE), line);
+    effects::read_source(c, effects::take_source(), line);
     return line + (2 * steam_in_file::pairs(file) + steam_in_file::words(file)) * WORD;
 }
 
-// The sorts that only the story's missions have are read by the game's own code, and the teams' orders by team_orders.cpp. They take
-// the place in the script from a word of the memory, and leave there where the next record begins
+// The sorts that only the story's missions have are read by the game's own code. It takes the place in the script from a word of the
+// memory, and leaves there where the next record begins
 u32 load_by_address(CPU* c, u32 routine, u32 record) {
     const StackRoom room(c, 8);
     mem_write32(room.address(), record);
@@ -191,7 +191,7 @@ u32 load_by_address(CPU* c, u32 routine, u32 record) {
 
 // -> where the next record begins
 u32 load_record(CPU* c, u32 record) {
-    const u32 READ_SORT_7 = ra(0x80071AECu), READ_TEAM_ORDER = ra(0x80071C8Cu), READ_VEHICLE_TURNED = ra(0x80071EFCu);
+    const u32 READ_SORT_7 = ra(0x80071AECu), READ_VEHICLE_TURNED = ra(0x80071EFCu);
     const u32 file = record + WORD;
     switch (mem_read32(record)) {
     case RULE: return load_rule(c, file);
@@ -200,7 +200,7 @@ u32 load_record(CPU* c, u32 record) {
     case CONDITION: return load_condition(file);
     case WON: case LOST: case BONUS: case MOST_POINTS: case FEWEST_POINTS: return load_ending(record);
     case SORT_7: return load_by_address(c, READ_SORT_7, record);
-    case TEAM_ORDER: return load_by_address(c, READ_TEAM_ORDER, record);
+    case TEAM_ORDER: return teams::carry_out_order(c, file);
     case VEHICLE_TURNED: return load_by_address(c, READ_VEHICLE_TURNED, record);
     case GROUND_ANIMATION: return load_ground_animation(file);
     case SCENERY_CHANGE: return load_scenery_change(c, file);
@@ -222,7 +222,6 @@ u32 read_records(CPU* c, u32 head) {
 }
 
 // ---------------------------------------------------------------- room for them
-const u32 MAKE_STEAM_SOURCES = ra(0x800842B8u);      // (how many): both
 
 void make_room(void (*list)(u32), void (*make)(u32), u32 count) {
     list(count & 0xFFFF);
@@ -234,7 +233,7 @@ bool needs_a_way_to_lose(u32 head) { return !script_head::lost_count(head) && se
 
 bool has_a_time_limit(u32 head) {
     if ((s32)script_head::milliseconds(head) > 0) return true;
-    return !setup::story(MATCH_SETUP) && setup::time_limit(MATCH_SETUP) > 0;
+    return setup::time_limit(MATCH_SETUP) > 0;
 }
 
 void add_one(const Field<u16>& count, u32 head) { count.set(head, (u16)(count(head) + 1)); }
@@ -256,7 +255,7 @@ void make_lists(CPU* c, u32 head) {
     make_room(rules::list_rules, rules::make_rules, script_head::rule_count(head));
     make_room(rules::list_endings, rules::make_endings, endings);
     make_room(terrain::lay_out_animations, terrain::make_room_for_animations, script_head::ground_animation_count(head));
-    call_game(c, MAKE_STEAM_SOURCES, (u32)script_head::steam_count(head));
+    effects::lay_out_sources((u32)script_head::steam_count(head));
 }
 
 // ---------------------------------------------------------------- the endings that the script leaves to the game
@@ -296,7 +295,6 @@ constexpr u32 FIRST_SCRIPT_FILE = 559;
 
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the battle is decided
 const u32 POWERUPS_STOPPED = ra(0x800BC23Cu);        // not 0: none comes by itself (timed_powerups.cpp)
-const u32 ROUTINE_ALL_AGAINST_ALL = ra(0x800712A4u); // (): every team not told otherwise is the others' enemy
 constexpr u32 MAP_OF_SPECIAL_CRATES = 4, MAP_OF_GIVEN_ZONES = 37;
 
 }  // namespace
@@ -315,7 +313,7 @@ void load_script(CPU* c) {
 
     make_lists(c, head);
     const u32 by_points = read_records(c, head);
-    call_game(c, ROUTINE_ALL_AGAINST_ALL);
+    teams::all_against_all();
     add_endings(head, by_points);
     script_loaded(head);
     do_start_actions(head);

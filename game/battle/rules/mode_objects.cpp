@@ -2,6 +2,7 @@
 // off, or paints in the colour of the team that has taken a zone. Some lie on their other side while they are off.
 #include "rules.h"
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/effects/effects.h"
 #include "game/battle/maths/matrices.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"
@@ -12,8 +13,6 @@ namespace {
 
 const u32 SOUND_ON = ra(0x8004A640u);                // s16: the sounds of this level, below 0 none
 const u32 SOUND_OFF = ra(0x8004A664u);
-const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);       // () -> room for a small effect, 0 when there is none
-const u32 ROUTINE_PUFF = ra(0x80087178u);            // (that room, -> a place, how wide, how much higher)
 constexpr u32 MAP_WITH_PUFFS = 18;                   // on this map what is switched off goes up in smoke
 constexpr u32 COLOUR_OF_NO_TEAM = 9;
 
@@ -58,8 +57,7 @@ void switch_off(CPU* c, u32 some_rule) {
         if (!(scenery::flags(object) & scenery::WRECKED) || scenery::tilt(object)) announce(some_rule, object, sound);
         scenery::flags.set(object, scenery::flags(object) | scenery::WRECKED);
         if (setup::map(MATCH_SETUP) != MAP_WITH_PUFFS) continue;
-        const u32 spark = call_game(c, ROUTINE_NEW_SPARK);
-        call_game(c, ROUTINE_PUFF, spark, object + thing::BODY + body::POSITION, PUFF_WIDTH);
+        effects::make_mark_at(effects::take_small_effect(), object + thing::BODY + body::POSITION, PUFF_WIDTH, 0);
     }
     rule::objects_off.set(some_rule, 1);
 }

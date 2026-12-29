@@ -18,6 +18,7 @@
 #include "game/recompiled/region.h"
 #include "game/battle/memory/stack_room.h"
 #include "game/battle/memory/team_table.h"
+#include "game/battle/teams/teams.h"
 #include <algorithm>
 
 namespace {
@@ -48,9 +49,6 @@ const u32 MESSAGE = ra(0x800C049Cu);               // the text on the screen
 const u32 TYPE_NEVER_COUNTED = 0x22, TYPE_THAT_STOPS = 0x35;     // two types of unit that sensors treat apart
 
 // the game's own routines called from here
-const u32 ADD_POINTS = ra(0x80078B84u);            // team, points, 1: shown on the screen
-const u32 NO_HUMAN_TEAM_LEFT = ra(0x800F2280u);
-const u32 END_MATCH = ra(0x800F0BA4u);             // (the ending)
 
 const u32 SENSOR_STEP = 2, IS_WHAT = 4;            // places in the tables of routines of sensors and units
 
@@ -469,7 +467,7 @@ void give_points(CPU* c, u32 some_rule) {
     if (owner < 0) return;
     for (s32 number = 0; number < (s32)mem_read32(SCORE_TEAM_COUNT); number++) {
         const s32 points = number == owner ? rule::owner_points(some_rule) : rule::other_points(some_rule);
-        call_game(c, ADD_POINTS, team_at((u32)number), (u32)points, 1);
+        teams::add_points(team_at((u32)number), (u32)points, true);
     }
 }
 
@@ -698,12 +696,12 @@ void end_by_points(CPU* c, u32 some_ending) {
     }
     if (!chosen) return;
     copy_unlocks(some_ending, made);
-    call_game(c, END_MATCH, made);
+    teams::end_battle(c, made);
 }
 
 bool ending_holds(CPU* c, u32 some_ending) {
     // a Death Match ends at once when only computers are left
-    if (setup::has(SETUP, battle_trait::ENDS_WITHOUT_PLAYERS) && call_game(c, NO_HUMAN_TEAM_LEFT, some_ending)) return true;
+    if (setup::has(SETUP, battle_trait::ENDS_WITHOUT_PLAYERS) && teams::no_player_left()) return true;
     return each_condition_of_ending(some_ending, rules::condition_holds);
 }
 
@@ -728,7 +726,7 @@ void step_whole_ending(CPU* c, u32 some_ending) {
     switch (type) {
     case ending::WIN:
     case ending::LOSE:
-        call_game(c, END_MATCH, some_ending);
+        teams::end_battle(c, some_ending);
         break;
     case ending::BONUS:
         ending::type.set(some_ending, ending::SPENT);

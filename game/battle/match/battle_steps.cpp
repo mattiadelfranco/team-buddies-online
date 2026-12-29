@@ -8,6 +8,7 @@
 #include "game/battle/ai/minds.h"
 #include "game/battle/camera/view_camera.h"
 #include "game/battle/crates/crates.h"
+#include "game/battle/effects/effects.h"
 #include "game/battle/items/items.h"
 #include "game/battle/items/timed_powerups.h"
 #include "game/battle/map/level.h"
@@ -26,7 +27,6 @@
 namespace {
 
 // ---------------------------------------------------------------- what is made ready for a battle
-const u32 MAKE_EFFECTS_READY = ra(0x80084214u);
 const u32 MAKE_UNIT_COLOURS = ra(0x800E3458u);
 const u32 BELLS_HIDDEN = ra(0x800BE818u);            // how many bells the map hides (toy::BELL)
 constexpr u32 TEAMS_WITH_CHOSEN_COLOUR = 4;          // six.cpp gives the others theirs
@@ -37,7 +37,6 @@ const u32 BATTLE_CLOCK = ra(0x800C048Cu);            // in steps
 const u32 MILLISECONDS = ra(0x800C0490u);            // how long the battle has lasted
 constexpr u32 MILLISECONDS_A_STEP = 40, STEPS_A_SECOND = 25;
 const u32 STEP_UNITS = ra(0x800E399Cu);
-const u32 STEP_EFFECTS = ra(0x800844B8u);
 
 // Where a team may be left without units it gets one again, looked for once a second. Only the teams that play
 void fill_empty_teams(CPU* c) {
@@ -130,7 +129,7 @@ void step_message() {
 
 void make_ready(CPU* c) {
     for (u32 i = 0; i < TEAMS_WITH_CHOSEN_COLOUR; i++) team::colour.set(team_at(i), setup::colours(MATCH_SETUP, i));
-    call_game(c, MAKE_EFFECTS_READY);
+    effects::take_memory();
     call_game(c, MAKE_UNIT_COLOURS);
     crates::sky_begin(c);
     types::make_weapons(c);
@@ -148,7 +147,7 @@ void make_ready(CPU* c) {
 void step(CPU* c) {
     if (mem_read32(BATTLE_WAITS)) {
         call_game(c, STEP_UNITS);
-        call_game(c, STEP_EFFECTS);
+        effects::step_all(c);
         return;
     }
     mem_write32(BATTLE_CLOCK, mem_read32(BATTLE_CLOCK) + 1);
@@ -162,7 +161,7 @@ void step(CPU* c) {
     weapons::step_every_weapon(c);
     shots::step_every_shot(c);
     vehicles_ours::step_every_vehicle(c);
-    call_game(c, STEP_EFFECTS);
+    effects::step_all(c);
     scenery_ours::step_all(c);
     timed_powerups::step(c);
     if (plays_on_without_members() && mem_read32(BATTLE_CLOCK) % STEPS_A_SECOND == 0) fill_empty_teams(c);

@@ -21,7 +21,6 @@ const u32 TEAMS_THAT_SCORE = ra(0x800C04B0u);        // how many teams the battl
 
 const u32 SENSOR_ROUTINES = ra(0x800C6558u);         // the tables of the routines of a sensor (sensor::routines),
 const u32 ZONE_SENSOR_ROUTINES = ra(0x800C6538u);    // of one with zones,
-const u32 RULE_ROUTINES = ra(0x800C6598u);           // and of a rule (rule::routines)
 
 // The script's lists, one after the other: each reads its numbers and goes on
 class Reader {
@@ -398,17 +397,11 @@ void add_loss_without_units() {
     if (setup::has(MATCH_SETUP, battle_trait::IS_MISSION)) ending::unlock_options.set(one, ending::TEXT_WHEN_LOST, TEXT_NO_UNITS);
 }
 
-// In the story the script says when, else the players do, unless they chose no limit
+// The players say when, or the script if they chose no limit
 void add_end_of_time(u32 head, u32 by_points) {
     constexpr u32 MILLISECONDS_IN_A_STEP = 40;
-    const bool story = setup::story(MATCH_SETUP) != 0;
-    u32 milliseconds;
-    if (story || setup::time_limit(MATCH_SETUP) < 0) {
-        milliseconds = script_head::milliseconds(head);
-        if (story) setup::time_limit.set(MATCH_SETUP, (s16)(milliseconds / MILLISECONDS_IN_A_STEP));
-    } else {
-        milliseconds = (u32)setup::time_limit(MATCH_SETUP) * MILLISECONDS_IN_A_STEP;
-    }
+    const s32 chosen = setup::time_limit(MATCH_SETUP);
+    const u32 milliseconds = chosen < 0 ? script_head::milliseconds(head) : (u32)chosen * MILLISECONDS_IN_A_STEP;
     const u32 is_up = condition_on_clock(condition::ABOVE, milliseconds);
     mem_write32(LIMIT_CONDITION, is_up);
     if (setup::points_limit(MATCH_SETUP) < 0) {

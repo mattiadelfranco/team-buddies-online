@@ -2462,6 +2462,7 @@ inline constexpr u8 NO_PAD = 40;
 // What the players chose in the game's options
 namespace options {
 inline constexpr Field<u16> language{0};
+inline constexpr Fields<u32> buttons{12, 4};       // for each player, which layout of the pad: view::buttons
 inline constexpr Field<s16> other_music{100};     // not 0: the battles' songs come from the second file of them
 inline constexpr Fields<u16> team_colours{102, 4}; // the teams as TEAM SELECT had them last: their colours,
 inline constexpr Fields<u8> behind_in_vehicle{80, 4};   // for each player, not 0: in a vehicle the camera follows from behind;
@@ -2481,23 +2482,6 @@ inline constexpr Fields<s16> winners{0, 4};       // the first four of them
 inline constexpr Fields<s16> second_list{10, 4};  // emptied like the winners, and nothing read so far looks at it
 inline constexpr s16 NO_TEAM = -1;
 inline constexpr Field<u16> turns{18};            // for how many turns of the match the end has been shown
-}
-
-// What the player of the story has done so far; a save holds it
-namespace progress {
-inline constexpr Field<u32> won{0};               // a bit for each mission
-inline constexpr Field<u32> won_with_bonus{4};    // the same
-enum Mark : u32 { WON = 0, WON_WITH_BONUS = 1 };  // the second has a word like that of its own, after the first
-inline constexpr Fields<u32> opened{12, 2};       // a bit for each thing that missions open
-inline constexpr u32 MISSIONS = 44;               // where the best results begin, a mission_result for each map
-}
-namespace mission_result {
-inline constexpr u32 SIZE = 16;
-inline constexpr Field<u8> others_killed{0};      // ghosts, animals and the like, by whatever team
-inline constexpr Field<u8> enemies_killed{1}, own_killed{2};
-inline constexpr Field<u8> scenery_wrecked{3};    // by whatever team
-inline constexpr Field<u8> killed_by_enemies{5}, bases_wrecked{7};
-inline constexpr Field<u32> seconds{8}, best_seconds{12};
 }
 
 // ------------------------------------------------------------------ the picture that is being put together
