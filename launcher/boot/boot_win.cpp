@@ -1,6 +1,8 @@
 // boot_win.cpp - "Team Buddies.exe", the Windows release as one file (tools/package_app_win.sh). It holds the release's
 // zip; the files live in the player's data folder, where the launcher's updates change them. They are put there only when
 // that folder has none, when a copy was cut short, or when this program's version is newer; then it starts the launcher.
+#include "install.h"
+#include "version.h"
 #include <windows.h>
 #include <shlobj.h>
 
@@ -29,19 +31,11 @@ static bool run(const std::wstring& exe, std::wstring cmd, const std::wstring& d
 
 static bool exists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
-static bool version(const std::wstring& changelog, int v[3]) { // its first "## x.y.z", as the updater reads it
-    char line[512];
-    bool ok = false;
+static bool version(const std::wstring& changelog, Version& v) {
     FILE* f = _wfopen(changelog.c_str(), L"r");
-    while (f && !ok && fgets(line, sizeof line, f)) ok = sscanf(line, "## %d.%d.%d", v, v + 1, v + 2) == 3;
+    const bool ok = f && version_of_changelog(f, &v);
     if (f) fclose(f);
     return ok;
-}
-
-static bool newer(const int a[3], const int b[3]) {
-    for (int i = 0; i < 3; i++)
-        if (a[i] != b[i]) return a[i] > b[i];
-    return false;
 }
 
 static bool write_file(const std::wstring& path, const void* data, size_t size) {
@@ -73,7 +67,7 @@ static std::wstring put_files(const std::wstring& home, const std::wstring& half
 }
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
-    HANDLE once = CreateMutexW(nullptr, FALSE, L"Local\\TeamBuddiesOnlineStart"); // a second double click waits for the first
+    HANDLE once = CreateMutexW(nullptr, FALSE, L"Local\\" INSTALL_WIDE(INSTALL_LAUNCHER) L"-start"); // a second double click waits for the first
     if (once) WaitForSingleObject(once, 120000);
     std::wstring home;
     wchar_t env[MAX_PATH];
@@ -82,16 +76,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     else {
         PWSTR p = nullptr;
         if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &p))) return fail(L"No data folder.");
-        home = std::wstring(p) + L"\\Team Buddies Online";
+        home = std::wstring(p) + L"\\" INSTALL_WIDE(INSTALL_FOLDER);
         CoTaskMemFree(p);
     }
     CreateDirectoryW(home.c_str(), nullptr);
     const std::wstring half = home + L"\\app-copy-unfinished", exe = home + L"\\TeamBuddiesLauncher.exe";
-    const int mine[3] = {TB_VERSION};
-    int have[3] = {};
+    Version mine, have;
+    if (!version_read(TB_VERSION, &mine)) return fail(L"The program isn't whole: download it again.");
     // while a launcher is open (hidden during a game) its files can't be replaced: it comes to the front, and they wait
-    const bool open = exists(exe) && FindWindowW(L"TeamBuddiesLauncher", nullptr);
-    if (!open && (!version(home + L"\\CHANGELOG.md", have) || !exists(exe) || exists(half) || newer(mine, have))) {
+    const bool open = exists(exe) && FindWindowW(INSTALL_WIDE(INSTALL_LAUNCHER), nullptr);
+    if (!open && (!version(home + L"\\CHANGELOG.md", have) || !exists(exe) || exists(half) || version_newer(&mine, &have))) {
         const std::wstring error = put_files(home, half);
         if (!error.empty()) return fail(error);
     }

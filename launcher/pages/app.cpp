@@ -10,7 +10,8 @@
 #include "shared/files.h"
 #include "launcher/services/buddy_voices.h"
 #include "launcher/services/update.h"
-#include "launcher/services/update_impl.h" // release_notes: the snapshots feed it a release as GitHub sends it
+#include "launcher/services/earlier_install.h"
+#include "launcher/services/update_impl.h" // release_notes: the snapshots give it a release's text
 #include "launcher/services/online.h"
 #include "launcher/services/community.h"
 #include "community_page.h"
@@ -722,7 +723,7 @@ static void update_checked(int result) {
     plat::redraw();
 }
 
-static void open_release() { plat::open_url(update_release_page()); }
+static void open_release() { plat::open_url(update_release_page(s_update_raw_tag)); }
 
 // the new files are in place: start the new launcher (it deletes the old files) and close this one
 static void restart_updated() {
@@ -5862,19 +5863,19 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_progress.total = 9856000;
         ui::snapshot(dir + L"launcher_" + u.name + L".png", draw, 12); // the progress bar eases in
     }
-    // the pop-up: notes from a sample release (as GitHub's JSON has them), its focus ring, the notes scrolled to
+    // the pop-up: notes from a sample release, its focus ring, the notes scrolled to
     // the end, none at all
     s_update = UPD_AVAILABLE;
     s_update_raw_tag = L"v9.9.9";
     const std::string release =
-        "{\"tag_name\":\"v9.9.9\",\"name\":\"Team Buddies 9.9.9\",\"body\":\"## 9.9.9 - 2026-12-01\\r\\n\\r\\n"
-        "### Added\\r\\n- **Four Fords**, a new Death Match map: four islands and two streams, for 2-6 players "
-        "online ([how to play](https://example.invalid/fords)).\\r\\n- Custom buttons: any key or controller "
-        "button on each `PlayStation` button.\\u200b\\r\\n  The game's prompts show the keys you chose.\\r\\n"
-        "- Capture with 5 or 6 players online.<br>\\r\\n\\r\\n### Fixed\\r\\n- Online: the radar map is back, "
-        "without the other players' buddies.\\r\\n- The launcher asks when a new version is out.\\r\\n"
-        "- A \\\"quoted\\\" note, a backslash \\\\ and \\u00e9t\\u00e9 \\u2014 all as text.\\r\\n\\r\\n---\\r\\n"
-        "\\r\\n> Thanks to everyone who tested the online party screens.\\r\\n\"}";
+        "## 9.9.9 - 2026-12-01\r\n\r\n"
+        "### Added\r\n- **Four Fords**, a new Death Match map: four islands and two streams, for 2-6 players "
+        "online ([how to play](https://example.invalid/fords)).\r\n- Custom buttons: any key or controller "
+        "button on each `PlayStation` button.\xe2\x80\x8b\r\n  The game's prompts show the keys you chose.\r\n"
+        "- Capture with 5 or 6 players online.<br>\r\n\r\n### Fixed\r\n- Online: the radar map is back, "
+        "without the other players' buddies.\r\n- The launcher asks when a new version is out.\r\n"
+        "- A \"quoted\" note, a backslash \\ and \xc3\xa9t\xc3\xa9 \xe2\x80\x94 all as text.\r\n\r\n---\r\n"
+        "\r\n> Thanks to everyone who tested the online party screens.\r\n";
     s_update_notes = plat::from_utf8(upd::release_notes(release, 4096));
     update_dialog_open();
     ui::snapshot(dir + L"launcher_update_dialog.png", draw, 3);
@@ -5993,6 +5994,8 @@ static int system_language() {
     return language;
 }
 
+static EarlierInstall s_taken_over; // for app_start, once there is a window to say it in
+
 void app_init(const AppStart& st) {
     s_dir = st.dir;
     s_ini = st.ini;
@@ -6000,6 +6003,7 @@ void app_init(const AppStart& st) {
     s_saves = s_saves_root + kDiscCode + plat::kSep;
     s_legacy = st.card_dir.empty() ? s_dir + L"memcards" + plat::kSep : folder(st.card_dir);
     s_cleanup_tries = st.updated ? 8 : 0;
+    s_taken_over = earlier_install_take_over(fs_path(st.dir));
     const bool first = !exists(plat::from_ini_path(s_ini));
     settings_load(s_ini);
     if (first) g_settings.language = system_language();
@@ -6033,6 +6037,8 @@ void app_init(const AppStart& st) {
 
 void app_start() {
     back_ask_look();
+    if (s_taken_over == EARLIER_COPIED) snack(T(L"Your saves, maps and settings are here too. The version you had stays as it was."));
+    if (s_taken_over == EARLIER_FAILED) snack(T(L"Some saves or maps couldn't be copied from the version you had. Free disk space, then open this again."));
     if (getenv("TB_DISCORD_PIPE") || !(getenv("TB_INI") || getenv("TB_HIDDEN"))) { // as the game: test runs leave the real one alone
         s_since = plat::now_seconds();
         discord_ipc_start(s_since);

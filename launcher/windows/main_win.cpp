@@ -1,5 +1,6 @@
 // main_win.cpp - TeamBuddiesLauncher.exe's window and system calls on Windows (plat.h): a Win32 window with its
 // own title bar, drawn by ui_d2d.cpp; the launcher itself is app.cpp.
+#include "launcher/boot/install.h"
 #include "launcher/ui/plat.h"
 #include "launcher/ui/words.h"
 #include "shared/keys.h"
@@ -24,7 +25,7 @@
 #pragma comment(lib, "shell32.lib")
 #pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
-static const wchar_t* kClass = L"TeamBuddiesLauncher";
+static const wchar_t* kClass = INSTALL_WIDE(INSTALL_LAUNCHER);
 static const float kTitleH = 36; // DIPs
 static const UINT WM_APP_MSG = WM_APP + 1;                 // wParam: AppMsg, lParam: its argument
 
@@ -539,7 +540,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     const wchar_t* shot_dir = _wgetenv(L"TB_LAUNCHER_SHOTS");
     // one launcher at a time: a second start brings the first one forward
     // (the updater's test harness runs its own, next to a launcher the player may have open)
-    s_mutex = CreateMutexW(nullptr, TRUE, _wgetenv(L"TB_UPDATE_SERVER") ? L"Local\\TeamBuddiesLauncherTest" : L"Local\\TeamBuddiesLauncher");
+    s_mutex = CreateMutexW(nullptr, TRUE, _wgetenv(L"TB_UPDATE_SERVER") ? L"Local\\TeamBuddiesLauncherTest" : L"Local\\" INSTALL_WIDE(INSTALL_LAUNCHER));
     if (!shot_dir && GetLastError() == ERROR_ALREADY_EXISTS) {
         if (HWND other = FindWindowW(kClass, nullptr)) { ShowWindow(other, SW_RESTORE); SetForegroundWindow(other); }
         return 0;

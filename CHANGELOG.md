@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- **It lives beside 0.19**: this version has a folder of its own, so the one you had stays as it was and both can be opened. The first
+  time, your saves, maps, settings and account are copied from it. A beta offers the next betas and then the definitive version.
 - **Online and Offline Battle need no disc**: install the game and play. The maps, the rules, the look, the effects and the songs are ours.
   With your European disc the Buddies speak too: choose it on the *Story Mode* page, which is the only part that still needs it, and the
   launcher takes their voices from it in the background. Who has the disc and who has not play online together, in the same battle.
