@@ -10,7 +10,9 @@
 #include "match_turn.h"
 #include "pictures.h"
 #include "game/battle/sounds/end_music.h"
+#include "game/battle/map/ground.h"
 #include "game/battle/sounds/heard.h"
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/sounds/sound_steps.h"
 #include "game/battle/input/battle_pads.h"
 #include "game/console/psx.h"
@@ -34,11 +36,7 @@ const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the level's rules
 constexpr u16 START_BUTTON = 0x0008, CROSS_BUTTON = 0x4000;
 
 // ---- the routines a turn is made of
-const u32 ROUTINE_MOVE_GROUND = ra(0x800A921Cu);     // (): the pictures of the ground that move, water and the like
-const u32 ROUTINE_MAKE_BUBBLES = ra(0x800A9034u);    // (): over the lava, on a block that some view sees
 const u32 ROUTINE_PICTURE = ra(0x800A2EF0u);         // (): draws every view and waits for the screen
-const u32 ROUTINE_SOUNDS = ra(0x8003DEC4u);          // (): their step, sound_steps.cpp
-const u32 ROUTINE_MUTE_SOUNDS = ra(0x8003F35Cu);     // ()
 
 bool has_ended() { return mem_read32(RULES_ARE_DONE) != 0; }
 
@@ -50,25 +48,25 @@ void go_to(State state) {
 // ---------------------------------------------------------------- pausing
 
 // a_view: of the player who asked for it, 0: a pad is missing
-void pause(CPU* c, u32 a_view) {
+void pause(u32 a_view) {
     go_to(PAUSED);
     mem_write32(PAUSED_BY_PLAYER, a_view != 0);
     mem_write32(PAUSING_VIEW, a_view);
     music::pause();                                  // the pause's menu lets it go on (music_goes_on)
-    call_game(c, ROUTINE_MUTE_SOUNDS);
+    sounds::mute();
 }
 
-void read_pads(CPU* c) {
+void read_pads() {
     if (netplay_plays_by_steps()) return;            // they were put there at the fixed point (match_pads.cpp)
-    if (read_battle_pads()) pause(c, 0);
+    if (read_battle_pads()) pause(0);
 }
 
 u16 pressed_on(u32 a_pad) { return controller::pressed(PAD_ROWS + a_pad * controller::SIZE); }
 
-void pause_if_asked(CPU* c) {
+void pause_if_asked() {
     for (u32 i = 0; i < setup::views(MATCH_SETUP); i++) {
         const u32 a_view = view_at(i);
-        if (view::unit(a_view) && pressed_on(view::pad(a_view)) & START_BUTTON && !has_ended()) pause(c, a_view);
+        if (view::unit(a_view) && pressed_on(view::pad(a_view)) & START_BUTTON && !has_ended()) pause(a_view);
     }
 }
 
@@ -81,8 +79,8 @@ bool is_map_with_lava() {
 }
 
 void run_rules(CPU* c) {
-    call_game(c, ROUTINE_MOVE_GROUND);
-    if (is_map_with_lava()) call_game(c, ROUTINE_MAKE_BUBBLES);
+    terrain::step_moving_squares();
+    if (is_map_with_lava()) terrain::step_lava(c);
     if (mem_read32(MATCH_STATE) != PAUSED) battle::step(c);
 }
 
@@ -140,12 +138,12 @@ void battle::take_turn(CPU* c) {
     const InsideTheStep step(c, INSIDE_THE_TURN);
     count_turn();
     end_music_play();
-    read_pads(c);
+    read_pads();
     run_rules(c);
     call_game(c, ROUTINE_PICTURE);
-    pause_if_asked(c);
+    pause_if_asked();
     end_music_step();
-    call_game(c, ROUTINE_SOUNDS);
+    sounds::step();
     leave_when_over();
     hurry_music();
 }
@@ -159,7 +157,7 @@ void wait_while_paused(CPU* c) {
     constexpr u32 COUNT_FROM = 512, COUNT_TO = 1024;
     if (read_battle_pads()) mem_write32(PAUSING_VIEW, 0);
     call_game(c, ROUTINE_PICTURE);
-    call_game(c, ROUTINE_SOUNDS);
+    sounds::step();
     const u32 turns = mem_read32(TURNS_PAUSED) + 1;
     mem_write32(TURNS_PAUSED, turns == COUNT_TO ? COUNT_FROM : turns);
 }
@@ -170,9 +168,9 @@ void clear_up(CPU* c) {
     pictures::wait_until_drawn(c);
     pictures::wait_for_vblank(c);
     pictures::count_from_here();
-    sounds_end(c);
+    sounds::end();
     music::stop();
-    sounds_unload(c);
+    sounds::unload();
     setup::cheats.set(MATCH_SETUP, 0);
     battle_storage::back_to_mark(battle_storage::ABOVE);
     battle_storage::back_to_mark(battle_storage::BELOW);
@@ -218,7 +216,7 @@ void match_turn_rules(CPU* c) {
     count_turn();
     run_rules(c);
     picture_for_rules(c);
-    if (has_ended()) sounds_mute(c);                 // as the picture does (ENG 800A33A4)
+    if (has_ended()) sounds::mute();                 // as the picture does (ENG 800A33A4)
     end_music_step();
     sounds_count();
     leave_when_over();

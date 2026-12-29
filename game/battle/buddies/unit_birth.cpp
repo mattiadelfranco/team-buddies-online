@@ -3,6 +3,8 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/models/figures.h"
+#include "game/battle/physics/physics.h"
+#include "game/data/buddy_numbers.h"
 #include "units.h"
 
 namespace {
@@ -10,7 +12,6 @@ namespace {
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_MAKE_MIND = ra(0x800CCA4Cu);       // (a mind): without orders
 const u32 ROUTINE_START_MIND = ra(0x800CCA78u);      // (a mind, its unit): it begins to think
-const u32 ROUTINE_BODY_OFFSET = ra(0x8007E978u);     // (a body, -> the way from the thing's position to its middle)
 const u32 ROUTINE_MEASURE_BODY = ra(0x800E32D8u);    // (a unit_type, a unit of it): notes how big its body is, if no other has told
 const u32 ROUTINE_SQUARE_PLACE = ra(0x800E939Cu);    // (a stacking pad, -> the middle of one of its squares, which)
 const u32 ROUTINE_NEW_PLACED_UNIT = ra(0x80071440u); // (a type) -> a new unit of the level's own
@@ -21,7 +22,6 @@ const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a ne
 const u32 ROUTINE_FLASH = ra(0x80076790u);           // (a thing, 0 it does not, 0)
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 ROUTINES_OF_A_BUDDY = ra(0x80051E34u);     // the table of routines (own_routine) of a unit of the teams
-const u32 WAY_TO_MIDDLE = ra(0x80051DB4u);           // a position: half the height of a new unit's body, upwards
 
 constexpr s16 WHOLE = 4096;                          // 1, in a matrix and for a sine
 constexpr u16 NONE_YET = 0xFFFF;
@@ -252,9 +252,9 @@ void give_body_size(u32 one) {
     body::pillar_height.set(body, HEIGHT);
 }
 
-void give_body(CPU* c, u32 one) {
+void give_body(u32 one) {
     give_body_size(one);
-    call_game(c, ROUTINE_BODY_OFFSET, one + unit::BODY, WAY_TO_MIDDLE);
+    physics::set_offset(one + unit::BODY, shots::vector_of(buddy_numbers().middle_of_body));
 }
 
 // A record of a unit becomes a Buddy without type or team -> the same
@@ -266,7 +266,7 @@ u32 unit_begin(CPU* c, u32 buddy, bool is_in_battle) {
     unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::ON_FOOT);
     unit_set_control(c, buddy, unit::BY_PLAYER);
     give_picture(buddy);
-    give_body(c, buddy);
+    give_body(buddy);
     call_game(c, ROUTINE_FLASH, buddy);
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::JUST_BORN);
     return buddy;

@@ -5,6 +5,19 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/items/items.h"
+#include "game/battle/items/timed_powerups.h"
+#include "game/battle/map/level.h"
+#include "game/battle/map/level_parts.h"
+#include "game/battle/map/scenery.h"
+#include "game/battle/models/models.h"
+#include "game/battle/models/types.h"
+#include "game/battle/vehicles/vehicles.h"
+#include "game/battle/weapons/weapons.h"
 #include "game/data/match_numbers.h"
 #include "battle.h"
 #include "battle_routines.h"
@@ -13,19 +26,9 @@
 
 namespace {
 
-const u32 ROUTINE_LEVEL_PART = ra(0x800ABD04u);      // (part) -> what the level says there
-
 // ---------------------------------------------------------------- what is made ready for a battle
-const u32 MAKE_EFFECTS_READY = ra(0x80084214u);
 const u32 MAKE_UNIT_COLOURS = ra(0x800E3458u);
-const u32 MAKE_SKY_READY = ra(0x800E44C4u);          // what falls from it: crates
-const u32 MAKE_WEAPONS_READY = ra(0x80102FFCu);
-const u32 MAKE_SHOTS_READY = ra(0x80106DACu);
-const u32 MAKE_PADS_READY = ra(0x800E53F0u);
-const u32 MAKE_GOALS_READY = ra(0x800CECBCu);        // of the computer's Buddies
-const u32 READ_AREAS = ra(0x80082AB4u);              // of the ground that the level names
 const u32 BELLS_HIDDEN = ra(0x800BE818u);            // how many bells the map hides (toy::BELL)
-const u32 EMPTY_PICTURE_TABLES = ra(0x800960ECu);    // two, of 250 and of 45 places
 constexpr u32 TEAMS_WITH_CHOSEN_COLOUR = 4;          // six.cpp gives the others theirs
 
 // ---------------------------------------------------------------- the round of a step
@@ -34,14 +37,6 @@ const u32 BATTLE_CLOCK = ra(0x800C048Cu);            // in steps
 const u32 MILLISECONDS = ra(0x800C0490u);            // how long the battle has lasted
 constexpr u32 MILLISECONDS_A_STEP = 40, STEPS_A_SECOND = 25;
 const u32 STEP_UNITS = ra(0x800E399Cu);
-const u32 STEP_CRATES = ra(0x800E47D8u);
-const u32 STEP_ITEMS = ra(0x80072AC4u);              // what lies on the ground
-const u32 STEP_WEAPONS = ra(0x801030CCu);
-const u32 STEP_SHOTS = ra(0x80106F58u);
-const u32 STEP_VEHICLES = ra(0x800F25ECu);
-const u32 STEP_EFFECTS = ra(0x800844B8u);
-const u32 STEP_SCENERY = ra(0x80091B0Cu);            // what of it falls or is falling to pieces
-const u32 STEP_SOURCES = ra(0x80083C40u);            // the level's places that make an effect every so often
 
 // Where a team may be left without units it gets one again, looked for once a second. Only the teams that play
 void fill_empty_teams(CPU* c) {
@@ -82,23 +77,20 @@ u32 next_phrase() {
 }
 
 // ---------------------------------------------------------------- the meeting that ends a mission
-constexpr u32 LEVEL_PLACES = 4;                      // a part of the level
-const u32 MEETING_PLACE = ra(0x800B5804u);           // s16: where among the words of that part
+const u32 MEETING_PLACE = ra(0x800B5804u);           // s16: where among the words of the level's PLACES
 constexpr s16 NEARER = 1280;                         // and both so much towards the lower edge of the map
 constexpr s16 FACES_LEFT = 3072, FACES_RIGHT = 1024;
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
-const u32 ROUTINE_SET_CAMERA_MODE = ra(0x800A1F9Cu); // (a camera, camera::mode)
 
-void stand_beside(CPU* c, u32 one, u32 middle, s32 side) {
+void stand_beside(u32 one, u32 middle, s32 side) {
     const u32 place = one + thing::POSITION;
     const s16 (&apart)[3] = match_numbers().beside_meeting;
     position::x.set(place, (s16)(position::x(middle) + side * apart[0]));
     position::z.set(place, (s16)(position::z(middle) + side * apart[2] - NEARER));
-    position::y.set(place, (s16)call_game(c, ROUTINE_GROUND_HEIGHT, place));
+    position::y.set(place, (s16)view_ours::height_under(shots::vector_at(place)));
 }
 
-void look_at_place(CPU* c, u32 a_camera, u32 place) {
-    call_game(c, ROUTINE_SET_CAMERA_MODE, a_camera, camera::LOOKS_AT_PLACE);
+void look_at_place(u32 a_camera, u32 place) {
+    view_ours::set_mode(a_camera, camera::LOOKS_AT_PLACE);
     for (u32 i = 0; i < camera::angles_by_words.count; i++) camera::angles_by_words.set(a_camera, i, 0);
     camera::turn.set(a_camera, 0);
     camera::turn_wanted.set(a_camera, 0);
@@ -137,22 +129,25 @@ void step_message() {
 
 void make_ready(CPU* c) {
     for (u32 i = 0; i < TEAMS_WITH_CHOSEN_COLOUR; i++) team::colour.set(team_at(i), setup::colours(MATCH_SETUP, i));
-    for (const u32 routine : {MAKE_EFFECTS_READY, MAKE_UNIT_COLOURS, MAKE_SKY_READY, MAKE_WEAPONS_READY, MAKE_SHOTS_READY,
-                              MAKE_PADS_READY})
-        call_game(c, routine);
+    effects::take_memory();
+    call_game(c, MAKE_UNIT_COLOURS);
+    crates::sky_begin(c);
+    types::make_weapons(c);
+    types::make_shots(c);
+    crates::pads_begin(c);
     rules::make_vehicles();
-    call_game(c, MAKE_GOALS_READY);
-    call_game(c, READ_AREAS);
+    ai::goals_take_memory();
+    level::read_tunnels();
     mem_write32(BELLS_HIDDEN, 0);                    // ENG 80072ED8 hides them in the first of the story's missions only,
     setup::bells.set(MATCH_SETUP, 0);                // which the story's own game plays
-    call_game(c, EMPTY_PICTURE_TABLES);
+    models::make_room();
     begin_messages();
 }
 
 void step(CPU* c) {
     if (mem_read32(BATTLE_WAITS)) {
         call_game(c, STEP_UNITS);
-        call_game(c, STEP_EFFECTS);
+        effects::step_all(c);
         return;
     }
     mem_write32(BATTLE_CLOCK, mem_read32(BATTLE_CLOCK) + 1);
@@ -160,9 +155,15 @@ void step(CPU* c) {
     rules::step_endings(c);
     rules::step_rules(c);
     rules::step_sensors(c);
-    for (const u32 routine : {STEP_UNITS, STEP_CRATES, STEP_ITEMS, STEP_WEAPONS,
-                              STEP_SHOTS, STEP_VEHICLES, STEP_EFFECTS, STEP_SCENERY, STEP_SOURCES})
-        call_game(c, routine);
+    call_game(c, STEP_UNITS);
+    crates::step_all(c);
+    items::step_all(c);
+    weapons::step_every_weapon(c);
+    shots::step_every_shot(c);
+    vehicles_ours::step_every_vehicle(c);
+    effects::step_all(c);
+    scenery_ours::step_all(c);
+    timed_powerups::step(c);
     if (plays_on_without_members() && mem_read32(BATTLE_CLOCK) % STEPS_A_SECOND == 0) fill_empty_teams(c);
     step_message();
 }
@@ -193,11 +194,11 @@ void chatter(CPU* c) {
 
 void last_meeting(CPU* c, u32 met) {
     const u32 hero = MEMBERS.row(team_at(0), 0);
-    const u32 place = call_game(c, ROUTINE_LEVEL_PART, LEVEL_PLACES) + 4 * (s16)mem_read16(MEETING_PLACE);
-    stand_beside(c, met, place, 1);
-    stand_beside(c, hero, place, -1);
+    const u32 place = part_of_level(level_part::PLACES) + 4 * (s16)mem_read16(MEETING_PLACE);
+    stand_beside(met, place, 1);
+    stand_beside(hero, place, -1);
     unit::body_flags.set(hero, unit::body_flags(hero) | unit::SPUN);
-    look_at_place(c, view_link::camera(view_link_at(0)), place);
+    look_at_place(view_link::camera(view_link_at(0)), place);
     call_own(c, met, own_routine::DIE);
     unit::body_flags.set(hero, unit::body_flags(hero) | unit::SPUN);
     unit::facing.set(met, FACES_LEFT);

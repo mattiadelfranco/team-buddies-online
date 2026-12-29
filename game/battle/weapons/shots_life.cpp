@@ -14,6 +14,8 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/models/figures.h"
 #include "game/recompiled/region.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/physics/physics.h"
 #include "shots.h"
 #include <algorithm>
 
@@ -29,12 +31,6 @@ const u32 SECOND_BLOW_ROUTINES = ra(0x800C8134u); // the one of ENG 80065890
 const u32 THIRD_BLOW_ROUTINES = ra(0x800C8084u);  // the one of ENG 800627E0
 const u32 BLAST_ROUTINES = ra(0x800C833Cu);
 const u32 PUDDLE_ROUTINES = ra(0x800C8294u);
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_MAKE_SPHERE = ra(0x8007CBACu); // (the part of a record that says what it hits with)
-const u32 ROUTINE_FORGET_THING = ra(0x80076954u); // (a record, a thing that ends)
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);  // (): the record of a new effect, 0 when there are too many
-const u32 ROUTINE_MAKE_GLOW = ra(0x8008E3D8u);   // (an effect, the thing it stays with, ...): the effect
 
 constexpr u32 HIT_PART = 104;                    // where in a record the part begins that says what it hits with
 constexpr s32 ONE = 4096;                        // one, for a share
@@ -162,7 +158,7 @@ u32 make(CPU* c, u32 the_shot, bool battle_knows) {
 
 u32 make_unused(CPU* c, u32 the_shot) {
     lists::make_bare(the_shot);
-    call_game(c, ROUTINE_MAKE_SPHERE, the_shot + HIT_PART);
+    physics::make_new(the_shot + HIT_PART);
     shot::routines.set(the_shot, SHOT_ROUTINES);
     if (the_shot) clear_shot(the_shot);
     return the_shot;
@@ -224,11 +220,8 @@ void launch_puddle(CPU* c, u32 puddle, u32 type, u32 shooter) {
     launch(puddle, type, shooter);
     const bool burns = shot_type::temperature(shot::type(puddle)) > 0;
     const u32 colour = burns ? BURNING_GLOW : FREEZING_GLOW;
-    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-    constexpr u32 LOOK = 24, SIZE = 180, UNKNOWN_1 = 1, UNKNOWN_2 = (u32)-1, UNKNOWN_3 = 31, UNKNOWN_4 = 1;
-    const u32 glow = call_game(c, ROUTINE_MAKE_GLOW,
-                               {effect, puddle, LOOK, colour, SIZE, UNKNOWN_1, UNKNOWN_2, UNKNOWN_3, UNKNOWN_4, 0, 0});
-    shot::trail.set(puddle, glow);
+    constexpr u32 SIZE = 180;
+    shot::trail.set(puddle, glow_with(c, puddle, {24, 31, 1, colour, SIZE}));
 }
 
 // Without its owner a shot falls.
@@ -241,16 +234,16 @@ void forget(CPU* c, u32 the_shot, u32 ended) {
         set_flag(shot::body_flags, the_shot, shot::FALLS);
     }
     if (shot::spares(the_shot) == ended) shot::spares.set(the_shot, 0);
-    call_game(c, ROUTINE_FORGET_THING, the_shot, ended);
+    bodies::forget_touched(the_shot, ended);
 }
 
 // Without who strikes there is no blow.
-void forget_striker(CPU* c, u32 blow, u32 ended) {
+void forget_striker(u32 blow, u32 ended) {
     if (shot::owner(blow) == ended) {
         shot::owner.set(blow, 0);
         clear_flag(shot::state, blow, shot::GOING);
     }
-    call_game(c, ROUTINE_FORGET_THING, blow, ended);
+    bodies::forget_touched(blow, ended);
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/shots.inc)
@@ -269,7 +262,7 @@ void leave_battle(CPU* c) { lists::take_out_of_battle(c, c->r[4]); }            
 u32 is_no_blow(CPU*) { return 0; }                                                              // GAME 8010C114
 void end_blow(CPU* c) { end(c, c->r[4], frees_place(c->r[5])); }                                // GAME 8010D230
 u32 make_blow(CPU* c) { return make_blow(c, c->r[4], c->r[5] != 0, BlowSort::FIRST); }          // GAME 8010D284
-void forget_striker(CPU* c) { forget_striker(c, c->r[4], c->r[5]); }                            // GAME 8010DBCC
+void forget_striker(CPU* c) { forget_striker(c->r[4], c->r[5]); }                               // GAME 8010DBCC
 void end_second_blow(CPU* c) { end(c, c->r[4], frees_place(c->r[5])); }                         // GAME 8010DC90
 u32 make_second_blow(CPU* c) { return make_blow(c, c->r[4], c->r[5] != 0, BlowSort::SECOND); }  // GAME 8010DCE4
 void end_third_blow(CPU* c) { end(c, c->r[4], frees_place(c->r[5])); }                          // GAME 8010DD20

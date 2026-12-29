@@ -478,6 +478,7 @@ inline constexpr Field<u32> next_command{0};      // where the next command goes
 inline constexpr Field<u32> commands_used{4};     // and set to 0 with it
 inline constexpr Field<u32> shown{8};             // from here: which part of the picture memory is on the screen
 inline constexpr Field<u16> screen_x{16}, screen_y{18};   // meanwhile, and where on the television
+inline constexpr Field<s16> drawn_x{28}, drawn_y{30};     // where in the picture memory it is drawn
 inline constexpr Field<u32> own_command{56};      // from here: the command that says where in the picture memory it is drawn
 inline constexpr Field<u32> list{120};            // -> its list of commands
 }
@@ -1451,7 +1452,7 @@ inline constexpr Fields<u32> goes_on{1524, 2};    // whether the move begins aga
 inline constexpr Fields<u32> forwards{1532, 2};   // and whether its frames are taken forwards
 }
 // What only the story's boss, vehicle 81, has besides (vehicles_boss.cpp). It hovers for its driver, and has the legs of a
-// walker: those of its fields that walker:: has too are the same thing. From 1540 on the record is longer for its mission
+// walker: those of its fields that walker:: has too are the same thing. From 1540 on the record is its alone
 namespace boss {
 inline constexpr Field<s16> crew_waits{924};      // steps until it calls its crew, below 0 it draws them in
 inline constexpr Field<s16> flung_steps{926};     // for how many steps the crew it threw out flies on
@@ -1472,6 +1473,7 @@ inline constexpr Field<u32> life_store{1816};     // what it got where it is men
 inline constexpr Field<u32> caught{1820};         // -> the unit it has caught, 0 none
 inline constexpr Field<u32> prey{1824};           // -> the unit it leaps at, 0 none
 inline constexpr Field<u32> leaping{1828};        // 0 on the ground, 1 in a leap, 2 it has just landed
+inline constexpr u32 SIZE = 1832;                 // the longest record of any vehicle
 }
 
 
@@ -2327,20 +2329,6 @@ inline constexpr Field<u8> pause{2};              // for how many seconds no one
 inline constexpr Field<s8> sign{3};               // below 0: the sign that is shown over who says it
 }
 
-// What the console's sound library is told of the sound chip as a whole. `which` says what of it counts.
-namespace sound_chip_order {
-inline constexpr u32 SIZE = 40;
-inline constexpr Field<u32> which{0};
-inline constexpr u32 LOUDNESS = 0x3, LOUDNESS_KIND = 0xC, CD_LOUDNESS = 0xC0, CD_REVERB = 0x100, CD_HEARD = 0x200;
-inline constexpr Field<s16> left{4};
-inline constexpr Field<s16> right{6};
-inline constexpr Field<u32> loudness_kinds{8};
-inline constexpr Field<s16> cd_left{16};
-inline constexpr Field<s16> cd_right{18};
-inline constexpr Field<u32> cd_reverb{20};
-inline constexpr Field<u32> cd_heard{24};
-}
-
 // ------------------------------------------------------------------ what a level says of units and teams
 // The units the level itself puts on its map: two numbers, then a placed_unit for each.
 namespace placed_units {
@@ -2474,6 +2462,7 @@ inline constexpr u8 NO_PAD = 40;
 // What the players chose in the game's options
 namespace options {
 inline constexpr Field<u16> language{0};
+inline constexpr Fields<u32> buttons{12, 4};       // for each player, which layout of the pad: view::buttons
 inline constexpr Field<s16> other_music{100};     // not 0: the battles' songs come from the second file of them
 inline constexpr Fields<u16> team_colours{102, 4}; // the teams as TEAM SELECT had them last: their colours,
 inline constexpr Fields<u8> behind_in_vehicle{80, 4};   // for each player, not 0: in a vehicle the camera follows from behind;
@@ -2493,23 +2482,6 @@ inline constexpr Fields<s16> winners{0, 4};       // the first four of them
 inline constexpr Fields<s16> second_list{10, 4};  // emptied like the winners, and nothing read so far looks at it
 inline constexpr s16 NO_TEAM = -1;
 inline constexpr Field<u16> turns{18};            // for how many turns of the match the end has been shown
-}
-
-// What the player of the story has done so far; a save holds it
-namespace progress {
-inline constexpr Field<u32> won{0};               // a bit for each mission
-inline constexpr Field<u32> won_with_bonus{4};    // the same
-enum Mark : u32 { WON = 0, WON_WITH_BONUS = 1 };  // the second has a word like that of its own, after the first
-inline constexpr Fields<u32> opened{12, 2};       // a bit for each thing that missions open
-inline constexpr u32 MISSIONS = 44;               // where the best results begin, a mission_result for each map
-}
-namespace mission_result {
-inline constexpr u32 SIZE = 16;
-inline constexpr Field<u8> others_killed{0};      // ghosts, animals and the like, by whatever team
-inline constexpr Field<u8> enemies_killed{1}, own_killed{2};
-inline constexpr Field<u8> scenery_wrecked{3};    // by whatever team
-inline constexpr Field<u8> killed_by_enemies{5}, bases_wrecked{7};
-inline constexpr Field<u32> seconds{8}, best_seconds{12};
 }
 
 // ------------------------------------------------------------------ the picture that is being put together

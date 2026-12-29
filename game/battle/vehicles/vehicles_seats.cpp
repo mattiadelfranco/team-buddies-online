@@ -8,6 +8,7 @@
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/crates/crates.h"
 #include "game/data/vehicle_numbers.h"
 #include "vehicles.h"
 #include <algorithm>
@@ -28,32 +29,20 @@ const u32 PICTURE_POINTS = ra(0x8011A390u);       // where on the bomber its two
 const u32 PICTURES_AT = ra(0x8011A3A0u);          // and where in the world
 constexpr u32 WALKER = 4;                         // its species
 
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_TELL_NAME = ra(0x800744E8u);    // (a toy, whether as a hint): shows a player its name, the first time only
-const u32 ROUTINE_CRATE_INTO = ra(0x800E6B64u);   // (a crate, a vehicle)
-const u32 ROUTINE_CRATE_OUT = ra(0x800E6C58u);    // (a crate)
-
 constexpr s32 ROUND = 4096;                       // a full turn
 constexpr u32 ANGLE_MASK = ROUND - 1;
 
 // ---- the parts of seat_taken()
-// A player is told the name of what they got into. In two missions the first of a certain vehicle says what it is for
-void tell_name(CPU* c, u32 the_vehicle) {
-    constexpr u32 AS_HINT = 1;
-    struct Mission { u16 map; u32 number, text; };
-    constexpr Mission HINT_BELOW = {24, 78, 920}, MESSAGE_ABOVE = {20, 14, 964};
-    const u32 toy = vehicle_type::toy(vehicle::type(the_vehicle)), map = setup::map(SETUP), number = vehicle::number(the_vehicle);
-    const auto is_first = [&](const Mission& one) { return map == one.map && number == one.number && !toy::name_shown(toy); };
-    if (is_first(HINT_BELOW)) {
+// On two maps a certain vehicle says what it is for
+void tell_what_it_is_for(u32 the_vehicle) {
+    struct Told { u16 map; u32 number, text; };
+    constexpr Told HINT_BELOW = {24, 78, 920}, MESSAGE_ABOVE = {20, 14, 964};
+    const auto is_told = [the_vehicle](const Told& one) { return setup::map(SETUP) == one.map && vehicle::number(the_vehicle) == one.number; };
+    if (is_told(HINT_BELOW)) {
         mem_write32(HINT_SINCE, mem_read32(BATTLE_CLOCK));
         mem_write32(HINT, text_of_level(HINT_BELOW.text));
     }
-    if (is_first(MESSAGE_ABOVE)) {
-        call_game(c, ROUTINE_TELL_NAME, toy, AS_HINT);
-        mem_write32(MESSAGE, text_of_level(MESSAGE_ABOVE.text));
-        return;
-    }
-    call_game(c, ROUTINE_TELL_NAME, toy, 0);
+    if (is_told(MESSAGE_ABOVE)) mem_write32(MESSAGE, text_of_level(MESSAGE_ABOVE.text));
 }
 
 // ---- the parts of place_seats()
@@ -209,13 +198,13 @@ void place_rider(u32 the_vehicle, u32 seat, u32 rider) {
 // ------------------------------------------------------------------ getting in and out
 // A unit sits down in a seat; ENG 80057CC0 has the unit's side of it. A driver has the gun too, as long as no one else
 // does.
-void seat_taken(CPU* c, u32 the_vehicle, u32 rider, u32 seat) {
+void seat_taken(u32 the_vehicle, u32 rider, u32 seat) {
     constexpr u32 DRIVERS_SEAT = 0;
     const u32 type = vehicle::type(the_vehicle);
     lists::start_to_watch(the_vehicle, rider);
     vehicle::seats.set(the_vehicle, seat, rider);
     vehicle::riders.set(the_vehicle, vehicle::riders(the_vehicle) + 1);
-    if (setup::players(SETUP) == 1 && unit::control(rider) == unit::BY_PLAYER) tell_name(c, the_vehicle);
+    if (setup::players(SETUP) == 1 && unit::control(rider) == unit::BY_PLAYER) tell_what_it_is_for(the_vehicle);
 
     if (seat == DRIVERS_SEAT) {
         vehicle::driver.set(the_vehicle, rider);
@@ -293,7 +282,7 @@ bool pick_up(CPU* c, u32 the_vehicle, u32 one) {
     if (crate::flags(one) & (crate::STAYS | crate::PARACHUTE)) return false;
     if (had >= vehicle_type::most_crates(vehicle::type(the_vehicle))) return false;
     if (crate::on_pad(one) != crate::NO_PAD || (crate::state(one) & crate::LOOSE) || crate::holder(one)) return false;
-    call_game(c, ROUTINE_CRATE_INTO, one, the_vehicle);
+    crates::into_vehicle(c, one, the_vehicle);
     if (crate::vehicle(one) != the_vehicle) return false;
     lists::start_to_watch(the_vehicle, one);
     vehicle::crate_at.set(the_vehicle, vehicle::crates(the_vehicle), one);
@@ -302,24 +291,24 @@ bool pick_up(CPU* c, u32 the_vehicle, u32 one) {
 }
 
 // It drops all it has.
-void drop_crates(CPU* c, u32 the_vehicle) {
+void drop_crates(u32 the_vehicle) {
     for (u32 i = 0; i < vehicle::crates(the_vehicle); i++) {
         const u32 one = vehicle::crate_at(the_vehicle, i);
         lists::watch_once_less(the_vehicle, one);
-        call_game(c, ROUTINE_CRATE_OUT, one);
+        crates::out_of_vehicle(one);
         vehicle::crate_at.set(the_vehicle, i, 0);
     }
     vehicle::crates.set(the_vehicle, 0);
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
-void seat_taken(CPU* c) { seat_taken(c, c->r[4], c->r[5], c->r[6]); }               // GAME 800F3914
+void seat_taken(CPU* c) { seat_taken(c->r[4], c->r[5], c->r[6]); }                  // GAME 800F3914
 void seat_left(CPU* c) { seat_left(c, c->r[4], c->r[5]); }                          // GAME 800F3AF4
 void place_seats(CPU* c) { place_seats(c->r[4]); }                                  // GAME 800F3BC8
 void place_riders(CPU* c) { place_riders(c->r[4]); }                                // GAME 800F41EC
 u32 half_round(CPU* c) { return (u32)half_round((s16)c->r[5]); }                    // GAME 800F49A8
 u32 can_look(CPU* c) { return can_look(c->r[4], (s32)c->r[5], c->r[6] & 0xFFFF); }  // GAME 800F4A18
 u32 pick_up(CPU* c) { return pick_up(c, c->r[4], c->r[5]); }                        // GAME 800F56C0
-void drop_crates(CPU* c) { drop_crates(c, c->r[4]); }                               // GAME 800F5808
+void drop_crates(CPU* c) { drop_crates(c->r[4]); }                                  // GAME 800F5808
 
 }

@@ -3,7 +3,13 @@
 // that belong to a team. What they do to the scenery is in mode_objects.cpp.
 #include "rules.h"
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/buddies/species.h"
+#include "game/battle/map/level.h"
 #include "game/battle/map/level_parts.h"
+#include "game/battle/memory/unit_places.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/vehicles/vehicles.h"
 #include "game/battle/crates/crates.h"
 #include "game/battle/effects/puffs.h"
 #include "game/battle/weapons/shots.h"
@@ -18,18 +24,6 @@ const u32 TOYS_OF_PILES = ra(0x8011A328u);           // -> the toy each pile giv
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 BATTLE_CLOCK = ra(0x800C048Cu);            // in steps
 
-const u32 ROUTINE_NEW_PLACED_UNIT = ra(0x80071440u); // (a type) -> a new unit of the level's own
-const u32 ROUTINE_JOIN_GROUP = ra(0x800E31FCu);      // (it, a group's number): it is one of them, and gets what its type has
-const u32 ROUTINE_NEAREST_ROUTE = ra(0x80082088u);   // (-> a place) -> the round that begins nearest to it
-const u32 ROUTINE_ROUTE_OF_NUMBER = ra(0x80082054u); // (which) -> a round (route), 0 none
-const u32 ROUTINE_FIRST_PLACED = ra(0x800E3960u);    // () -> the first unit of the level's own, 0 none
-const u32 ROUTINE_NEXT_PLACED = ra(0x800E3E54u);     // (one) -> the one after it, after the last the first
-const u32 ROUTINE_GO_WITH = ra(0x800CD380u);         // (a mind, a unit): it goes with that one
-const u32 ROUTINE_NEW_VEHICLE = ra(0x800F23F4u);     // (its number, -> a place) -> a vehicle that stands there
-const u32 ROUTINE_PLACE_FOR_CRATE = ra(0x800E4744u); // () -> a free place in the list of crates
-const u32 ROUTINE_NEW_CRATE = ra(0x800E6708u);       // (its place, 1) -> the crate
-const u32 ROUTINE_MAKE_BLACK = ra(0x800E9120u);      // (a crate)
-const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);       // (a body, where its middle comes)
 
 constexpr u32 MAP_OUT_OF_A_VEHICLE = 4;              // what the rules send there comes out of an enemy's vehicle
 constexpr u32 MAP_ONE_ROUND = 23;                    // and there it all goes the same round
@@ -46,10 +40,10 @@ u32 group_with_room(u32 numbers) {
 u32 new_unit(CPU* c, u32 type) {
     const u32 numbers = mem_read32(UNIT_TYPES + type * 4);
     const u32 index = group_with_room(numbers);
-    const u32 one = call_game(c, ROUTINE_NEW_PLACED_UNIT, type);
+    const u32 one = species::new_placed_unit(c, type);
     unit::type.set(one, numbers);
     unit::life.set(one, (s16)unit_type::life(numbers));
-    call_game(c, ROUTINE_JOIN_GROUP, one, sent_unit_group(numbers, index));
+    teams::give_unit(c, one, sent_unit_group(numbers, index));
     return one;
 }
 
@@ -58,14 +52,15 @@ void go_round(u32 one, u32 its_route) {
     unit::route_place.set(one, 0);
 }
 
-u32 nearest_route(CPU* c, u32 one) { return call_game(c, ROUTINE_NEAREST_ROUTE, one + unit::POSITION); }
+u32 nearest_route(u32 one) { return level::nearest_round(shots::vector_at(one + unit::POSITION)); }
 
 // Behind the vehicle of the one who brings them, whom they go with. When that one has lost it they do not come at all
 void come_out_of_vehicle(CPU* c, u32 one) {
     constexpr u32 WHO_BRINGS_THEM = 8;               // a type of unit; the level has one
     constexpr s32 CLEAR_OF_IT = 256;
-    u32 bringer = call_game(c, ROUTINE_FIRST_PLACED);
-    while (unit_type::number(unit::type(bringer)) != WHO_BRINGS_THEM) bringer = call_game(c, ROUTINE_NEXT_PLACED, bringer);
+    const UnitPlaces placed = placed_unit_places();
+    u32 bringer = first_of(placed);
+    while (unit_type::number(unit::type(bringer)) != WHO_BRINGS_THEM) bringer = next_of(placed, bringer);
     const u32 its_vehicle = unit::vehicle(bringer);
     if (!its_vehicle) {
         call_own(c, one, own_routine::END, FREE_ITS_PLACE);
@@ -76,15 +71,15 @@ void come_out_of_vehicle(CPU* c, u32 one) {
                                            (s16)-(body::box_depth(box) / 2)};
     const shots::Vector middle = shots::vector_at(vehicle::stands_at.at(its_vehicle, 0));
     shots::write_vector(place, shots::turned(vehicle::turn, its_vehicle, from_its_middle, middle));
-    go_round(one, nearest_route(c, one));
-    call_game(c, ROUTINE_GO_WITH, bringer + unit::MIND, one);
+    go_round(one, nearest_route(one));
+    ai::watch(bringer + unit::MIND, mind::friend_unit, one);
 }
 
 void send_anywhere(CPU* c, u32 type, u32 count) {
     for (u32 i = 0; i < count; i++) {
         if (sent_unit_left_out(type)) return;
         const u32 one = new_unit(c, type);
-        go_round(one, nearest_route(c, one));
+        go_round(one, nearest_route(one));
     }
 }
 
@@ -96,7 +91,7 @@ void send_to_place(CPU* c, u32 sent) {
         const u32 one = new_unit(c, rule_sends::type(sent));
         position::first_half.set(one + unit::POSITION, position::first_half(sent + rule_sends::PLACE));
         position::second_half.set(one + unit::POSITION, position::second_half(sent + rule_sends::PLACE));
-        go_round(one, map == MAP_ONE_ROUND ? call_game(c, ROUTINE_ROUTE_OF_NUMBER, THE_ROUND) : nearest_route(c, one));
+        go_round(one, map == MAP_ONE_ROUND ? level::round_numbered(THE_ROUND) : nearest_route(one));
         if (map == MAP_OUT_OF_A_VEHICLE) come_out_of_vehicle(c, one);
     }
 }
@@ -108,17 +103,17 @@ u32 flag_of_toy(s16 pick) {
     return mem_read32(TOYS_OF_PILES + pile * 4) ? 1u << ((pick + crate::BLACK_GIVES_SHIFT) & 31) : 0;
 }
 
-void drop_black_crate(CPU* c, u32 one, u32 falls) {
+void drop_black_crate(u32 one, u32 falls) {
     constexpr s16 FALL_SPEED = 1920;
     constexpr u16 RADIUS = 192;
     const u32 its_body = one + crate::BODY, place = one + crate::POSITION;
-    call_game(c, ROUTINE_MAKE_BLACK, one);
+    crates::make_black(one);
     position::first_half.set(place, position::first_half(falls));
     position::second_half.set(place, position::second_half(falls));
     crate::flags.set(one, crate::flags(one) | crate::PARACHUTE | flag_of_toy(rule_drops::pick(falls)));
     crate::speed_y.set(one, FALL_SPEED);
     crate::zone.set(one, 0);
-    call_game(c, ROUTINE_MOVE_BODY, its_body, place);
+    physics::put_middle_at(its_body, place);
     body::shape.set(its_body, body::BALL);
     body::radius.set(its_body, RADIUS);
     body::radius_squared.set(its_body, RADIUS * RADIUS);
@@ -216,7 +211,7 @@ void bring_vehicles(CPU* c, u32 some_rule) {
     for (u32 i = 0; i < rule::sent_vehicle_count(some_rule); i++) {
         const u32 sent = rule::vehicles_sent(some_rule, i);
         for (u32 come = 0; come < rule_sends::count(sent); come++)
-            call_game(c, ROUTINE_NEW_VEHICLE, rule_sends::type(sent), sent + rule_sends::PLACE);
+            vehicles_ours::create(c, rule_sends::type(sent), sent + rule_sends::PLACE);
     }
 }
 
@@ -233,9 +228,9 @@ void drop_black_crates(CPU* c, u32 some_rule) {
     if (rule::state(some_rule) != rule::DONE) return;
     for (u32 i = 0; i < rule::black_crate_count(some_rule); i++) {
         if (game_list::used(CRATE_LIST) >= crates_most()) return;
-        const u32 one = call_game(c, ROUTINE_NEW_CRATE, call_game(c, ROUTINE_PLACE_FOR_CRATE), 1);
+        const u32 one = crates::begin(c, crates::take_place(c), true);
         if (!one) return;
-        drop_black_crate(c, one, rule::black_crate(some_rule, i));
+        drop_black_crate(one, rule::black_crate(some_rule, i));
     }
 }
 

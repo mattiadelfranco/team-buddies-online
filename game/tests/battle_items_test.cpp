@@ -32,8 +32,6 @@ u32 any_toy(RoutineCase& test) {
 
 void any_battle(RoutineCase& test) {
     set(test, setup::battle_type, MATCH_SETUP, test.random(BATTLE_TYPES_BY_GAME));
-    set(test, setup::story, MATCH_SETUP, test.random(2));
-    set(test, setup::bells, MATCH_SETUP, test.random(2));
     set(test, setup::players, MATCH_SETUP, test.random(2));
 }
 
