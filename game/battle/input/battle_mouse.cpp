@@ -23,6 +23,7 @@
 // 0FFF the angle (0 along +z, 1024 along +x).
 // The mouse aims once it was moved or clicked in the battle, until a controller is used: a player with the keyboard alone
 // has the game's own controls.
+#include "game/battle/match/battle_program.h"
 #include "game/battle/maths/calculations.h"
 #include "game/platform/platform_common.h"
 #include "shared/keys.h"
@@ -66,7 +67,7 @@ u16 s_word[8];
 u32 s_aimed, s_faked;    // the unit whose update runs with the facing on the pointer; the same if R1 is held for the mouse only
 
 bool in_battle() {
-    return mem_read32(BATTLE_STATE) == 1 && rec_loaded_overlays().find("GAME") != std::string::npos;
+    return mem_read32(BATTLE_STATE) == 1 && battle_is_loaded();
 }
 int local_player() { return netplay_active() ? netplay_local_slot() : 0; }
 int s16_at(u32 a) { return (s16)mem_read16(a); }
