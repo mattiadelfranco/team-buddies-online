@@ -93,11 +93,6 @@
     {"ENG", 0x800830D8u, "16256u", "(MAP_HX - 128u)"},   // centre x
     {"ENG", 0x800830F4u, "16256u", "(MAP_HZ - 128u)"},   // centre z
     // --- map size: p-game begin
-    // World -> half-tile: (x + W*256) / 256, with the +255 of a negative sum.
-    {"GAME", 0x800EC82Cu, "16384u", "MAP_HX"},   // sensor zones of a position: hx
-    {"GAME", 0x800EC838u, "16639u", "(MAP_HX + 255u)"},
-    {"GAME", 0x800EC844u, "16384u", "MAP_HZ"},   // hz
-    {"GAME", 0x800EC850u, "16639u", "(MAP_HZ + 255u)"},
     // Mission script: half-tiles from the corner, z mirrored (two mirrors: H*256 - 256*hz and 256*(2H-1 - hz) - H*256).
     {"GAME", 0x800ED270u, "0x7Fu", "(MAP_H * 2u - 1u)"},   // sensor zone: z0 = 2H-1 - h - z
     {"GAME", 0x800ED360u, "16384u", "MAP_HX"},   // zones centre x

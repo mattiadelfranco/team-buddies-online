@@ -63,7 +63,6 @@ static Patch k_patches[] = {
     {"GAME", 0x8010BE04u, nullptr, "weapon_set_trail(c);"},
     {"GAME", 0x8010C83Cu, nullptr, "weapon_set_end_effect(c);"},
     {"ENG", 0x80073FE4u, nullptr, "weapon_set_toys(c);"},   // TOYS.BIN (a0) with a weapon set's toys
-    {"SYS", 0x8003F8A0u, "c->r[2] =", "weapon_set_sound_load(c); c->r[2] ="},   // and loaded for the battle (v1)
     // the teams' first units: a copy with a row for every team, which has a base for each (also on Battle Hill
     // online with 3 or 4 teams: six_hill, set at the level's objects by six_hill_level)
     {"ENG", 0x8007113Cu, nullptr, "if (g_six) six_perm(c);"},
@@ -200,10 +199,9 @@ static Patch k_patches[] = {
     {"ENG", 0x8005629Cu, nullptr, "c->r[2] = mouse_aim_step(c->r[17], c->r[2]);"},
     // a player goes on to his next buddy (ENG 800A0454, s3 the player): the one whose pod was clicked (buddy_pick.cpp)
     {"ENG", 0x800A04E0u, nullptr, "c->r[16] = buddy_pick_next(c->r[19], c->r[16]);"},
-    // a battle's words (hd_words.cpp): a text and a number end; the loading picture's bar
+    // a battle's words (hd_words.cpp): a text and a number end
     {"SYS", 0x80042BF8u, nullptr, "hd_word_text_end(c->r[9]);"},
     {"ENG", 0x800944DCu, nullptr, "hd_word_number_end();"},
-    {"SYS", 0x8003B1BCu, nullptr, "loading_screen_bar((s16)c->r[3]);"},
     // the battle HUD's routines just before they return, and the text a number was formatted into
     // (hud_source.cpp; their entries are in k_entry_hooks)
     {"ENG", 0x8007BF9Cu, nullptr, "hud_src_leave(HUD_SRC_ICON);"},
@@ -262,8 +260,6 @@ static Patch k_patches[] = {
     {"GAME", 0x800F6BB0u, "c->r[2]", "battle_toy(c->r[2])"},
     {"GAME", 0x80103F88u, nullptr, "c->r[16] += battle_toys_more();"},
     {"GAME", 0x80103FC0u, "c->r[2]", "battle_toy(c->r[2])"},
-    {"SYS", 0x8003ED9Cu, "0x11u", "0x11u + battle_toys_more()"},
-    {"SYS", 0x8003EDBCu, "c->r[2]", "battle_toy(c->r[2])"},
     // a thing of the scenery breaks: its splinters' colours come from its model, not from what is on the screen (scenery_colours.cpp)
     {"ENG", 0x80090934u, nullptr, "splinter_colours_at(c->r[19], c->r[29] + 16u);"},
     // the computer's teams build the big piles (big_pad_ai.cpp): the order the table of states gives, or made blue; the
@@ -341,9 +337,6 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80097690u, "hd_word_world(true);"},
     {"ENG", 0x80097720u, "hd_word_world(true);"},
     {"ENG", 0x80094480u, "hd_word_number(c);"},
-    // LOADING; a level's picture (8004D8CE: its map); the bar goes
-    {"SYS", 0x8003ABB8u, "loading_screen_begins((int)mem_read16(0x8004D8CEu));"},
-    {"SYS", 0x8003B070u, "loading_screen_disc_done();"},
     // the battle HUD: the build icon and the pods, a counter (health or ammo) and its icon, a number or the timer
     // (hud_source.cpp: their primitives are found by these, the port draws its own)
     {"ENG", 0x8007BAA4u, "if (ours(OURS_BATTLE)) return; hud_src_enter(HUD_SRC_ICON, c->r[4]);"}, // the port's own box: hud_team.cpp
@@ -356,7 +349,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800A6CB4u, "if (hud_zones(c)) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
     {"ENG", 0x800A6E60u, "if (hud_zones_of_view(c)) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
     // the upright health bars of missions 4, 14, 22 and 30, in the pods' place, and the routine that draws one
-    {"ENG", 0x800A5EA4u, "if (ours(OURS_BATTLE) && view_big_word(c)) return; hud_src_enter(HUD_SRC_WORD, 0);"},
+    {"ENG", 0x800A5EA4u, "if (ours_run(c, OURS_BATTLE, 0x800A5EA4u, view_big_word)) return; hud_src_enter(HUD_SRC_WORD, 0);"},
     {"ENG", 0x8009542Cu, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095534u, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095288u, "hud_src_enter(HUD_SRC_BARS, 0);"},
@@ -380,6 +373,7 @@ static Hook k_entry_hooks[] = {
 #include "mode_rules.inc"
 #include "sound_steps.inc"
 #include "disc_files.inc"
+#include "pictures.inc"
 };
 static Hook k_call_hooks[] = {
     // a story's save is loaded, over the game's options: the first word is the language it was made in, and the one set

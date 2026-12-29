@@ -52,6 +52,20 @@ class Piece:
         return self.each(flip, flip)
 
 
+class Row:
+    """One piece many times over, one after the other on a way that closes, and all of them go along it: the pads of a track.
+
+    steps: for each of the steps that take one to where the next stood, the places [where a point of the piece goes...]; length: how
+    far that is"""
+
+    def __init__(self, piece, steps, length):
+        self.piece, self.steps, self.length = piece, steps, length
+
+    def mirrored(self):
+        flip = lambda p: (-p[0], p[1], p[2])
+        return Row(self.piece.mirrored(), [[lambda p, put=put: flip(put(flip(p))) for put in step] for step in self.steps], self.length)
+
+
 def both(*pieces):
     """The pieces and the same on the other side"""
     return [q for p in pieces for q in (p, p.mirrored())]
@@ -257,13 +271,14 @@ def rod(look, a, b, r, end=3, sides=14):
     return turned_on(look, "z", (0, 0, 0), [(0, r), (l, r)], end, sides).each(lambda p: tuple(q + o for q, o in zip(turn(p), a)), turn)
 
 
-def along(line, count):
-    """Places at equal steps along a rounded outline: [(point, the way out there, how far to the next)...]"""
+def along(line, count, back=0):
+    """Places at equal steps along a rounded outline: [(point, the way out there, how far to the next)...]. back: how much of a step
+    before the usual ones"""
     sides = list(zip(line, line[1:] + line[:1]))
     whole = sum(math.dist(a[0], b[0]) for a, b in sides)
     out = []
     for k in range(count):
-        t = whole * (k + 0.5) / count
+        t = whole * ((k + 0.5 - back) % count) / count
         for (p, m), (q, w) in sides:
             l = math.dist(p, q)
             if t <= l and l:
@@ -276,6 +291,7 @@ def along(line, count):
 
 # ---------------------------------------------------------------- to the game's file
 MIDDLE = (0, 0, 0)
+TURN_AT_REST = ((0, 1, 0), (0, 0, 1), (-1, 0, 0))  # how the disc's meshes lie, most of them
 
 
 def part(mesh, at, pieces, **place):
@@ -286,13 +302,14 @@ def part(mesh, at, pieces, **place):
 
 
 LOOSE = 32  # the record's flag for faces in no order: the depth buffer sorts them
+ROW = 64    # and for a Row: the last of its faces are those of the piece, and its places follow
 
 
 def in_mesh(piece, place):
     """The piece's faces [(corner, normal, way out for the ink)...], in the axes of the disc's mesh that it stands for. place: "at"
     where the mesh's middle lies in the model (x, y, z), "turn" how its axes lie there, a row for each of the mesh's (its first
     is up, its second ahead, its third to the left where the model says no other)."""
-    rows, middle = place.get("turn", ((0, 1, 0), (0, 0, 1), (-1, 0, 0))), place["at"]
+    rows, middle = place.get("turn", TURN_AT_REST), place["at"]
     turn = lambda v: [dot(r, v) for r in rows]
     key = lambda v: tuple(round(x, 1) for x in v)
     faces, meet = [], {}
@@ -312,12 +329,28 @@ def in_mesh(piece, place):
     return [[(v, w, out[key(v)]) for v, w in zip(p, m)] for p, m in faces]
 
 
+def row_places(row, faces, place):
+    """How a Row ends its record: how many faces it has, how often it is there, in how many steps, the length; then for each time in
+    each step a matrix in the mesh's axes and where its middle goes"""
+    rows, middle = place.get("turn", TURN_AT_REST), place["at"]
+    to_mesh = lambda v: [dot(r, v) for r in rows]
+    out = struct.pack("<3Hf", faces, len(row.steps[0]), len(row.steps), row.length)
+    for step in row.steps:
+        for put in step:
+            zero = put(middle)
+            ways = [to_mesh(sub(put(tuple(m + r for m, r in zip(middle, axis))), zero)) for axis in rows]
+            turn = [round(ways[c][r] * 32767) for r in range(3) for c in range(3)]
+            out += struct.pack("<9h3h", *(max(-32767, min(32767, t)) for t in turn), *(round(v * 16) for v in to_mesh(sub(zero, middle))))
+    return out
+
+
 def packed(pieces, place):
     """The drawing as game/hd/models/hd_arms.cpp reads it (it says there what is what), and how many triangles it has"""
     small = lambda v, k, top: [max(-top, min(top, round(x * k))) for x in v]
     looks, points, faces, triangles = [], {}, b"", 0
-    count = 0
-    for piece in pieces:
+    count, rows = 0, [p for p in pieces if isinstance(p, Row)]
+    assert len(rows) < 2, "one row to a part"
+    for piece in [p for p in pieces if p not in rows] + [r.piece for r in rows]:
         if piece.look not in looks:
             looks.append(piece.look)
         for face in in_mesh(piece, place):
@@ -329,6 +362,7 @@ def packed(pieces, place):
             triangles += len(face) - 2
     name, before = place.get("only", ("", 0))
     assert len(looks) < 128 and len(points) < 65536 and count < 65536, "too much for one drawing"
-    head = struct.pack("<IH4s4H", place["mesh"], before + 2 if name else 0, name.encode(), LOOSE, len(looks), len(points), 1)
+    ends = b"".join(row_places(r, sum(1 for _ in r.piece.faces), place) for r in rows)
+    head = struct.pack("<IH4s4H", place["mesh"], before + 2 if name else 0, name.encode(), LOOSE | (ROW if rows else 0), len(looks), len(points), 1)
     colours = b"".join(struct.pack("<5B", *l.rgb, round(l.low * 255), l.ink | l.team << 1 | l.paint << 3) for l in looks)
-    return head + colours + b"".join(points) + struct.pack("<4f2h2H", 0, 0, 1, 0, -1, -1, count, 0) + faces, triangles
+    return head + colours + b"".join(points) + struct.pack("<4f2h2H", 0, 0, 1, 0, -1, -1, count, 0) + faces + ends, triangles

@@ -135,7 +135,6 @@ void buddy_comes(CPU* c, const Toy& it) {
     if (!team_has_room(team::alive(a_team))) return scatter_powerups(c, it.place, POWERUPS_INSTEAD);
     const u32 one = new_member(c, it, a_team);
     step_back_from(it.who, it.place);
-    if (setup::tutorial(MATCH_SETUP)) return;
     look_at_new_member(c, it.who, one);
     if (team::number(a_team) < setup::players(MATCH_SETUP)) call_game(c, ROUTINE_TELL_NAME, it.toy, 0);
 }
@@ -215,8 +214,7 @@ void battle_hidden_toys_out(CPU* c) { hidden_toys_come_out(c, c->r[4], c->r[5], 
 
 // ENG 80073640 (an item's record, a toy, the unit that opened the crate or 0, -> a place) -> 1: the item stays; 0: the
 // toy is no item, and who called gives the record back
-bool battle_toy_out(CPU* c) {
+u32 battle_toy_out(CPU* c) {
     const Toy it = {c->r[5], c->r[4], c->r[6], c->r[7]};
-    c->r[2] = comes_out(c, it);
-    return true;
+    return comes_out(c, it);
 }

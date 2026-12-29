@@ -385,6 +385,8 @@ const HdView* hd_src_view_at(u32 addr) {
     return view == s_begins.end() ? nullptr : &view->second;
 }
 
+bool hd_src_shows_battle() { return !hd_on() || !s_begins.empty(); }
+
 bool hd_src_hidden(u32 addr) { return !s_hidden.empty() && s_hidden.count(addr); }
 
 void hd_src_list(u32 addr) {

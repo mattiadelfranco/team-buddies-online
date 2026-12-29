@@ -425,6 +425,9 @@ void move_wheels(CPU* c) {
     }
 }
 
+// GAME 800FB28C (BEFORE_STEPS). in: the vehicle
+void before_steps(CPU* c) { vehicle::word_776.set(c->r[4], 0); }
+
 // GAME 800F8C48 (STAY_ON_GROUND): a wheel that is under the ground comes back up to it, and does not go deeper. in: the vehicle
 void stay_on_ground(CPU* c) {
     const u32 the_vehicle = c->r[4];

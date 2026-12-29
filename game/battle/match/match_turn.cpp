@@ -6,6 +6,7 @@
 // it is seen whether the battle is over.
 #include "game/battle/memory/battle_storage.h"
 #include "match_turn.h"
+#include "pictures.h"
 #include "game/battle/sounds/end_music.h"
 #include "game/online/match_pads.h"
 #include "game/console/psx.h"
@@ -168,8 +169,6 @@ namespace {
 
 const u32 ROUTINE_LOAD = ra(0x800A4568u);            // (): battle_load.cpp; the match is PLAYING then
 const u32 ROUTINE_TURN = ra(0x800A512Cu);            // (): match_turn
-const u32 ROUTINE_WAIT_DRAWN = ra(0x8001BC08u), ROUTINE_WAIT_VBLANK = ra(0x800205ACu);   // (0)
-const u32 VBLANKS_OF_PICTURE = ra(0x8004906Cu);      // u8: how many there have been since the last picture
 const u32 ROUTINE_END_SOUNDS = ra(0x8003E454u);      // (): every one that is heard
 const u32 ROUTINE_FREE_SOUNDS = ra(0x8003DB44u);     // (): the sound chip's memory of those the battle had
 
@@ -187,9 +186,9 @@ void wait_while_paused(CPU* c) {
 // ENG 800A4F88 (): the battle's sounds, music and memory go. What that routine kept for the story, a battle has not
 void clear_up(CPU* c) {
     motors_off();
-    call_game(c, ROUTINE_WAIT_DRAWN);
-    call_game(c, ROUTINE_WAIT_VBLANK);
-    mem_write8(VBLANKS_OF_PICTURE, 0);
+    pictures::wait_until_drawn(c);
+    pictures::wait_for_vblank(c);
+    pictures::count_from_here();
     call_game(c, ROUTINE_END_SOUNDS);
     call_game(c, ROUTINE_STOP_MUSIC);
     call_game(c, ROUTINE_FREE_SOUNDS);

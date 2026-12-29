@@ -33,6 +33,19 @@ struct Look { u8 r, g, b, low, ink, team; Paint paint; }; // low: how light it i
 struct Corner { float p[3], n[3], out[3]; }; // out: its way for the ink around the thing
 struct Face { u8 look; bool turned; u16 n; u32 first; u32 seen = 0, ink = 0, halo = 0; }; // turned: against its node's plane; seen, ink, halo: where its triangles begin in Arm::order, as it is, grown, and grown more
 struct Node { float n[3], d; int front, back; u32 first, faces; };
+// The last faces of a drawing many times over, one after the other on a way that closes: the pads of a track. They go along it in steps
+struct Row {
+    struct Place { float turn[3][3], move[3]; };
+    u32 faces = 0;                          // so many of the last ones
+    float length = 0;                       // of the way from one time to the next
+    std::vector<std::vector<Place>> steps;  // for each step on that way, where the faces are: once for each time
+
+    size_t step_after(double gone) const {
+        if (steps.empty()) return 0;
+        const double times = gone / length;
+        return std::min((size_t)((times - std::floor(times)) * (double)steps.size()), steps.size() - 1);
+    }
+};
 struct Arm {
     u32 hash = 0, at = 0; char tag[4] = {}; // of two things with one mesh: four letters of the name the loaded model keeps (is_of_name)
     bool halo = false;                      // a white line around the black one
@@ -41,7 +54,8 @@ struct Arm {
     std::vector<Look> looks; std::vector<Corner> corners; std::vector<Face> faces; std::vector<Node> nodes; std::vector<u16> index;
     bool loose = false;                     // its faces are in no order, all in one node, and go around as their normals say
     std::vector<HdArmDot> dots;
-    std::map<u32, HdSolid> of_teams;        // of a loose one with a team's colour on it: the same in the colour of each team that was drawn, by 0xRRGGBB
+    Row row;                                // of a loose one
+    std::map<std::pair<u32, size_t>, HdSolid> of_teams; // of a loose one: the same in the colour of each team that was drawn, by 0xRRGGBB, and in each step of its row
     HdSolid solid; std::vector<u16> order;  // of the others, for the graphics card: made when it is first drawn. With a picture on it (HdSolid::picture) it is what is drawn, and the faces above say only about where the thing is
 };
 std::deque<Arm> s_arms; // what was drawn of one is kept for the in-between frames: they stay where they are as more come
@@ -51,6 +65,21 @@ struct Reader {
     const std::vector<u8>& d; size_t at = 0; bool ok = true;
     template <class T> T get() { T v{}; if (at + sizeof(T) > d.size()) ok = false; else { memcpy(&v, &d[at], sizeof(T)); at += sizeof(T); } return v; }
 };
+
+bool read_row(Reader& r, Arm& a) {
+    a.row.faces = r.get<u16>();
+    const u32 times = r.get<u16>(), steps = r.get<u16>();
+    a.row.length = r.get<float>();
+    if (!r.ok || !a.loose || !steps || a.row.faces > a.faces.size() || !(a.row.length > 0)) return false;
+    a.row.steps.resize(steps);
+    for (auto& step : a.row.steps) for (u32 i = 0; i < times && r.ok; i++) {
+        Row::Place place;
+        for (float (&line)[3] : place.turn) for (float& v : line) v = r.get<s16>() / 32767.f;
+        for (float& v : place.move) v = r.get<s16>() / 16.f;
+        step.push_back(place);
+    }
+    return r.ok;
+}
 
 bool read(Reader& r, Arm& a) {
     a.hash = r.get<u32>(); a.at = r.get<u16>();
@@ -82,7 +111,7 @@ bool read(Reader& r, Arm& a) {
         }
         a.nodes.push_back(n);
     }
-    return r.ok;
+    return r.ok && (!(flags & 64) || read_row(r, a));
 }
 
 // The drawings of one file, after those that are there; none of them when the file is not whole
@@ -185,11 +214,42 @@ HdSolid loose_solid(const Arm& a, u32 cloth) {
     return solid;
 }
 
-const HdSolid& loose_solid_of_team(Arm& a, const float (&team)[3]) {
+// A drawing with the faces of its row wherever they are in that step
+Arm with_its_row(const Arm& a, const std::vector<Row::Place>& step) {
+    const auto turned = [](const Row::Place& place, float (&way)[3]) {
+        const float was[3] = {way[0], way[1], way[2]};
+        for (int r = 0; r < 3; r++) way[r] = place.turn[r][0] * was[0] + place.turn[r][1] * was[1] + place.turn[r][2] * was[2];
+    };
+    Arm whole;
+    whole.looks = a.looks; whole.corners = a.corners; whole.index = a.index;
+    whole.faces.assign(a.faces.begin(), a.faces.end() - a.row.faces);
+    for (const Row::Place& place : step) {
+        std::unordered_map<u16, u16> put;        // by the corner of the piece, the one it has here
+        for (auto f = a.faces.end() - a.row.faces; f != a.faces.end(); ++f) {
+            whole.faces.push_back({f->look, f->turned, f->n, (u32)whole.index.size()});
+            for (u32 k = 0; k < f->n; k++) {
+                const u16 of_piece = a.index[f->first + k];
+                const auto [at, fresh] = put.insert({of_piece, (u16)whole.corners.size()});
+                if (fresh) {
+                    Corner c = a.corners[of_piece];
+                    for (float (*way)[3] : {&c.p, &c.n, &c.out}) turned(place, *way);
+                    for (int r = 0; r < 3; r++) c.p[r] += place.move[r];
+                    whole.corners.push_back(c);
+                }
+                whole.index.push_back(at->second);
+            }
+        }
+    }
+    return whole;
+}
+
+// The one that is drawn of a thing of that team whose row has gone so far
+const HdSolid& loose_solid_of_team(Arm& a, const float (&team)[3], double gone) {
     const bool has_cloth = std::any_of(a.looks.begin(), a.looks.end(), [](const Look& l) { return l.team != 0; });
     const u32 cloth = has_cloth ? (u32)team[0] << 16 | (u32)team[1] << 8 | (u32)team[2] : NO_TEAM;
-    const auto [made, fresh] = a.of_teams.try_emplace(cloth);
-    if (fresh) made->second = loose_solid(a, cloth);
+    const size_t step = a.row.step_after(gone);
+    const auto [made, fresh] = a.of_teams.try_emplace({cloth, step});
+    if (fresh) made->second = a.row.steps.empty() ? loose_solid(a, cloth) : loose_solid(with_its_row(a, a.row.steps[step]), cloth);
     return made->second;
 }
 
@@ -232,6 +292,7 @@ static bool hd_arm_textured_as(Arm& a, const WeaponModel& model) { // false: tha
         return false;
     }
     a.solid = std::move(solid);
+    a.row = {};
     return true;
 }
 // The port's own model in the colours of a new vehicle; -1: it has none for that mesh, or it stays as it is
@@ -306,6 +367,7 @@ int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by) {
             a.halo = mine.halo;
             a.looks = std::move(mine.looks); a.corners = std::move(mine.corners); a.faces = std::move(mine.faces);
             a.nodes = std::move(mine.nodes); a.index = std::move(mine.index);
+            a.row = {};
             any = true;
         } else plog("hd arms: the weapon set's drawing for mesh %08X is not one: the port's own stays\n", a.hash);
     }
@@ -368,7 +430,7 @@ bool hd_arm_draw(int which, const HdArmView& v, HdShown& out) {
     seen.eye[3] = v.cold && !v.flash ? .46f : 0;       // as pale as a Buddy (hd_buddy.cpp)
     seen.light[3] = v.flash;
     seen.screen[0] = v.ox; seen.screen[1] = v.oy; seen.screen[2] = v.h; seen.screen[3] = v.wide;
-    const HdSolid& pictured = a.loose ? loose_solid_of_team(a, v.team[0]) : a.solid;
+    const HdSolid& pictured = a.loose ? loose_solid_of_team(a, v.team[0], v.gone) : a.solid;
     if (pictured.picture) {
         // of a belt, drawn in two halves with the body between them, the far one is all of it: the body hides behind what is nearer
         if (v.turn != HdPacket::NEAR_SIDE) hd_textured_show(pictured, seen, out);

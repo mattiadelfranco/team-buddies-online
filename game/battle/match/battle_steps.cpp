@@ -156,7 +156,7 @@ void message_step(CPU*) {
 }
 
 // ENG 800A69D0 (): the teams take the colours chosen in the menus, and all that a battle holds is made ready for it
-bool battle_make_ready(CPU* c) {
+void battle_make_ready(CPU* c) {
     for (u32 i = 0; i < TEAMS_WITH_CHOSEN_COLOUR; i++) team::colour.set(team_at(i), setup::colours(MATCH_SETUP, i));
     for (const u32 routine : {MAKE_EFFECTS_READY, MAKE_UNIT_COLOURS, MAKE_SKY_READY, MAKE_WEAPONS_READY, MAKE_SHOTS_READY,
                               MAKE_PADS_READY, MAKE_VEHICLES_READY, MAKE_GOALS_READY, READ_AREAS})
@@ -165,47 +165,42 @@ bool battle_make_ready(CPU* c) {
     setup::bells.set(MATCH_SETUP, 0);                // which the story's own game plays
     call_game(c, EMPTY_PICTURE_TABLES);
     message_begin(c);
-    return true;
 }
 
 // ENG 800A6A8C (): a step of the battle. While it waits only the units and the effects go on
-bool battle_step(CPU* c) {
+void battle_step(CPU* c) {
     if (mem_read32(BATTLE_WAITS)) {
         call_game(c, STEP_UNITS);
         call_game(c, STEP_EFFECTS);
-        return true;
+        return;
     }
     mem_write32(BATTLE_CLOCK, mem_read32(BATTLE_CLOCK) + 1);
     mem_write32(MILLISECONDS, mem_read32(MILLISECONDS) + MILLISECONDS_A_STEP);
-    if (!setup::tutorial(MATCH_SETUP)) call_game(c, STEP_ENDINGS);
-    for (const u32 routine : {STEP_RULES, STEP_SENSORS, STEP_UNITS, STEP_CRATES, STEP_ITEMS, STEP_WEAPONS, STEP_SHOTS,
-                              STEP_VEHICLES, STEP_EFFECTS, STEP_SCENERY, STEP_SOURCES})
+    for (const u32 routine : {STEP_ENDINGS, STEP_RULES, STEP_SENSORS, STEP_UNITS, STEP_CRATES, STEP_ITEMS, STEP_WEAPONS,
+                              STEP_SHOTS, STEP_VEHICLES, STEP_EFFECTS, STEP_SCENERY, STEP_SOURCES})
         call_game(c, routine);
     if (plays_on_without_members() && mem_read32(BATTLE_CLOCK) % STEPS_A_SECOND == 0) fill_empty_teams(c);
     message_step(c);
-    return true;
 }
 
 // SYS 8004054C (a row of bytes, how many)
-bool battle_shuffle(CPU* c) {
+void battle_shuffle(CPU* c) {
     shuffle(c->r[4], c->r[5]);
-    return true;
 }
 
 // SYS 800406AC (): when all have been silent for a while, one of player 1's team says something
-bool battle_chatter(CPU* c) {
-    if (mem_read32(RULES_ARE_DONE)) return true;
-    if ((u16)(mem_read16(BATTLE_SECONDS) - mem_read16(SPOKEN_AT)) <= mem_read16(SILENCE)) return true;
+void battle_chatter(CPU* c) {
+    if (mem_read32(RULES_ARE_DONE)) return;
+    if ((u16)(mem_read16(BATTLE_SECONDS) - mem_read16(SPOKEN_AT)) <= mem_read16(SILENCE)) return;
     const u32 speaker = who_speaks(team_at(0));
-    if (!speaker) return true;
+    if (!speaker) return;
     mem_write16(LAST_SPEAKER, type_number_of(speaker));
     say(c, speaker, next_phrase());
-    return true;
 }
 
 // ENG 800722A4 (a unit): it is over for the one a mission was about. It and the first of player 1's team stand face to
 // face at a place the level names, the camera looks there, and the unit dies
-bool battle_last_meeting(CPU* c) {
+void battle_last_meeting(CPU* c) {
     const u32 met = c->r[4], hero = MEMBERS.row(team_at(0), 0);
     const u32 place = call_game(c, ROUTINE_LEVEL_PART, LEVEL_PLACES) + 4 * (s16)mem_read16(MEETING_PLACE);
     stand_beside(c, met, place, 1);
@@ -217,5 +212,4 @@ bool battle_last_meeting(CPU* c) {
     unit::facing.set(met, FACES_LEFT);
     unit::facing.set(hero, FACES_RIGHT);
     unit::facing_wanted.set(met, FACES_RIGHT);       // the game's own mistake: it was meant for the other one
-    return true;
 }

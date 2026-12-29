@@ -3,6 +3,7 @@
 #include "game/battle/memory/game_records.h"
 #include "scene_face_look.h"
 #include "game/hd/models/video_picture.h"
+#include "game/renderer/texpack.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -185,6 +186,23 @@ void add_mesh(Drawing& drawing, const PlacedPart& part, const MeshStyle& style) 
 void add_mesh(Drawing& drawing, const PlacedMesh& mesh, const MeshStyle& style) {
     if (mesh.look.is_see_through) add_half_seen(drawing, mesh);
     else drawing.solid(mesh.who, mesh.place, kept_solid(hash_of(mesh, style), mesh.look, style, [&] { return mesh.mesh; }));
+}
+
+// Asked of every part of every view, so each answer is kept as long as the pictures are the same
+bool shows_pictures_of_level(const PlacedPart& part) {
+    if (!texpack::active() || !part.polygons) return false;
+    static u32 s_generation = 0;
+    static std::unordered_map<u64, bool> s_answers;     // by the hash of the part
+    static std::unordered_map<u32, bool> s_before_hit;  // by its shape: white for a moment, it has no picture to look for
+    if (s_generation != texpack::generation()) {
+        s_generation = texpack::generation();
+        s_answers.clear();
+        s_before_hit.clear();
+    }
+    if (is_of_one_colour(part.look)) return s_before_hit[part.polygons];
+    const auto [answer, is_new] = s_answers.try_emplace(hash_of(part, {}));
+    if (is_new) answer->second = level_has_pictures_for(mesh_at(part.polygons), part.look);
+    return s_before_hit[part.polygons] = answer->second;
 }
 
 void forget_unseen_meshes() {

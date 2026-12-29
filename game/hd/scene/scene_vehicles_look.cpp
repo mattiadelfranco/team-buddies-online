@@ -8,6 +8,7 @@
 #include "scene_model_drawing.h"
 #include "scene_shadow.h"
 #include "scene_vehicles.h"
+#include "scene_vehicles_rolling.h"
 #include "game/battle/vehicles/vehicle_set.h"
 #include <cmath>
 #include <iterator>
@@ -123,7 +124,8 @@ MeshStyle style_of(u32 one) {
 Tint tint_of(const Look& look, int port_model) {
     Tint tint;
     hd_arm_colours(port_model, look.picture_palette, tint.cloth, tint.band);
-    tint.is_white = is_of_one_colour(look);      // it is hit
+    tint.is_white = is_of_one_colour(look);      // it is hit, or an order is about it
+    if (tint.is_white) tint.flash = hd_flash_of(look.plain_colour);
     return tint;
 }
 
@@ -131,7 +133,7 @@ Tint tint_of(const Look& look, int port_model) {
 void add_solid_part(Drawing& drawing, const PlacedPart& part, const MeshStyle& style) {
     const int of_its_set = hd_arm_of_vehicle(hd_mesh_hash(part.polygons), part.who.at);
     const int port_model = of_its_set != PortModel::NONE ? of_its_set : port_model_of(part, NO_WEAPON).number;
-    if (port_model != PortModel::NONE) drawing.port_model(part.who, part.place, port_model, tint_of(part.look, port_model));
+    if (port_model != PortModel::NONE) drawing.port_model(part.who, rolled(part), port_model, tint_of(part.look, port_model), track_gone(part));
     else add_mesh(drawing, part, style);
 }
 

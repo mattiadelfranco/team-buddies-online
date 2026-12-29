@@ -232,6 +232,11 @@ void rt_events(CPU* c) {
     if (irq_take_now(c)) bios_irq_exception(c);
 }
 
+void wait_for_event(CPU* c) {
+    g_cycles = std::max(g_cycles, g_next_event);
+    rt_events(c);
+}
+
 // ---------------------------------------------------------------- interpreter (fallback for code not found statically)
 static inline u32 SIMM(u32 i) { return (u32)(s32)(s16)(i & 0xFFFF); }
 

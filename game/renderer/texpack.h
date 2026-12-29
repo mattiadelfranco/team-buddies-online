@@ -20,8 +20,17 @@
 namespace texpack {
 
 typedef uint8_t u8;
+typedef uint16_t u16;
 typedef uint32_t u32;
 typedef uint64_t u64;
+
+// A texel's colour as straight RGBA8, 0 = transparent. The hashes are of these: whoever looks for a picture takes them from
+// here, since 5 bits made into 8 another way are one off in some colours, and then no picture is found
+inline u32 rgba_of_texel(u16 texel) {
+    if (!texel) return 0;
+    const auto to_8_bits = [&](int shift) { return ((texel >> shift & 31u) * 255 + 15) / 31; };
+    return to_8_bits(0) | to_8_bits(5) << 8 | to_8_bits(10) << 16 | 0xFF000000u;
+}
 
 using Image = tbmap::Image;   // straight RGBA8, alpha 0 = transparent
 using tbmap::png_read;

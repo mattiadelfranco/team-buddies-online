@@ -18,7 +18,7 @@ const u32 ROUTINE_FLASH_FOR_ORDER = ra(0x800767FCu);   // (a thing, which order,
 
 void leave_battle(CPU* c, u32 one) {
     if (has(one, scenery::BASE)) {
-        if (const u32 its_team = team_of_base(one)) {
+        if (const u32 its_team = team_of_base(one); can_have_siren(its_team)) {
             const u32 siren = siren_sound_at(team::number(its_team));
             if (const u32 sound = mem_read32(siren)) {
                 sounds::stop(sound);

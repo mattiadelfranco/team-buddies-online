@@ -22,6 +22,7 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
+bool hd_src_shows_battle();    // the world of a battle is in that list; so it is said of every list when the look is not HD
 struct HdView;                 // below: a view's camera
 struct HdPacket { int obj = 0; int model = -1; bool strip = false; enum Turn : u8 { WHOLE, FAR_SIDE, NEAR_SIDE }; bool fx = false, veil = false; }; // obj: the number of the model it is of, 0 none
 HdPacket hd_src_packet(u32 addr);
@@ -50,7 +51,8 @@ struct HdTurn { int which; size_t at; HdPacket::Turn turn; }; // a model and wha
 const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn = HdPacket::WHOLE); // its faces, and a line around it
 
 // hd_arms.cpp: weapons and other things as the port's own drawings (TB_HD_ARMS names their file)
-struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; bool cold; };
+struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; bool cold;
+                   double gone = 0; }; // gone: how far what goes round in it has run, the pads of a track, in the game's units
 bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3]); // where the camera is, by the axes of what it sees; false: none
 HdArm hd_arm_when(int which);
 bool hd_arm_loose(int which);                // a shape of tools/shapes: its faces are in no order
@@ -162,7 +164,7 @@ const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4]);
 std::vector<int> hd_model_over(const HdVertex (&q)[4], int view);
 void hd_ground_glow(float& x, float& z); // hd_ground.cpp: towards the light on borders
 
-// hd_effect.cpp: the sight, the frame round a chosen crate, the shadows of figures, in place of the game's packets for them (HdPacket::fx)
+// hd_effect.cpp: the sight, the shadows of figures, in place of the game's packets for them (HdPacket::fx)
 struct HdEffectPart { int from, n, how; float a; bool ground; int solid = -1; }; // vertices; 0 plain, 1 added, 2 taken away, 3 see-through, `a` of it covers, 4 what is there times it; solid: not vertices but hd_fx_solid()'s
 const HdShown& hd_fx_solid(int which);       // one of those hd_fx_draw() just gave
 void hd_fx_view(bool on);

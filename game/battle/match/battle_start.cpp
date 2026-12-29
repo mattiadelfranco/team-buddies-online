@@ -10,7 +10,6 @@
 
 static_assert(TEAMS_WITH_STARS == TEAMS_IN_RECORD && TEAMS_WITH_STARS + TEAMS_BESIDE_THOSE == TEAMS_AT_MOST);
 u8 g_more_stars[TEAMS_BESIDE_THOSE];
-extern u64 g_dbg_frames;
 
 namespace {
 
@@ -27,10 +26,6 @@ const BattleOffered* battle_on(const std::vector<BattleOffered>& battles, int ty
 }  // namespace
 
 // The console's own wait gives up after less than a frame when nothing else runs, and says so each time
-void next_frame(CPU* c) {
-    for (const u64 frame = g_dbg_frames; g_dbg_frames == frame; rt_events(c)) g_cycles = std::max(g_cycles, g_next_event);
-}
-
 int most_teams_of(int map, int type) {
     int most = 0;
     for (const BattleOffered& battle : battles_offered((u32)map))

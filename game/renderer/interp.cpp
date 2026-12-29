@@ -1095,8 +1095,8 @@ int target_fps() {
 }
 
 // One picture per vblank only fits the screen when the game follows it. When it does not (online, or a screen the
-// game cannot follow), 59.84 vblanks/s (online 59.94) against 60 refreshes shows one picture in ~375 (~1000) for
-// two refreshes: a hitch every ~6 s (~17 s). With V-Sync at the screen's own rate each refresh then gets the
+// game cannot follow), 49.75 vblanks/s against 50 refreshes shows one picture in ~200 for two refreshes: a hitch
+// every ~4 s. With V-Sync at the screen's own rate each refresh then gets the
 // moment it is shown instead (the unlocked path at the refresh rate). TB_DRIFT_BLEND=0: the old way (test harness).
 static bool drift_blend(int fps) {
     static const bool off = getenv("TB_DRIFT_BLEND") && !atoi(getenv("TB_DRIFT_BLEND"));
@@ -1104,7 +1104,7 @@ static bool drift_blend(int fps) {
            !platform_follows_screen();
 }
 
-// The European disc has 49.75 vblanks a second offline: one picture for each is not the 60 asked for, and comes unevenly on
+// The game has 49.75 vblanks a second: one picture for each is not the 60 asked for, and comes unevenly on
 // any faster screen (120, 144, 165 Hz). Not where the screen itself shows fewer than that with V-Sync.
 static bool above_vblanks(int fps) {
     return fps > platform_vblank_hz() * 1.05 && (!settings_vsync(g_settings) || platform_refresh_hz() >= fps);

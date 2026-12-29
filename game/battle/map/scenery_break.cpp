@@ -100,7 +100,7 @@ void leave_gifts(CPU* c, u32 one) {
     constexpr u16 PACE = 30;
     const u32 type = scenery::type(one);
     if (!scenery_type::gift_count(type)) return;
-    if ((random_number() & 0xFFF) >= scenery_type::gives_chance(type) || setup::tutorial(MATCH_SETUP)) return;
+    if ((random_number() & 0xFFF) >= scenery_type::gives_chance(type)) return;
     for (u32 i = 0; i < scenery_type::gift_count(type); i++) {
         const u32 gift = scenery_type::gift(type, i), from_angle = random_number(), many = scenery_gift::how_many(gift);
         for (u32 which = 0; which < many; which++) {
@@ -135,7 +135,7 @@ void make_crater(CPU* c, u32 one, u32 width, u32 depth, u32 harm) {
 
 void break_base_of(CPU* c, u32 one, u32 its_team) {
     play(BASE_BREAKS, one);
-    if (setup::players(MATCH_SETUP) == 1 && !setup::tutorial(MATCH_SETUP) && !has(one, scenery::CHARGER)) tell_lone_player(its_team);
+    if (setup::players(MATCH_SETUP) == 1 && !has(one, scenery::CHARGER)) tell_lone_player(its_team);
     make_crater(c, one, 1000, 3000, 0);
     make_crater(c, one, 500, 0, 400);
     const u32 its_pad = scenery::base(one), sign = pad::base_sign(its_pad);

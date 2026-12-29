@@ -7,6 +7,7 @@
 #include "game/tests/hd_left.h"
 #include "game/hd/models/hd_scene.h"
 #include "game/hd/ground/hd_world.h"
+#include "game/menus/loading_screen.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -24,7 +25,7 @@ static bool s_tex_disable_allowed;
 
 // display
 static u32 s_disp_x, s_disp_y, s_hrange = 0xC60260, s_vrange = 0x3FC10, s_dmode;
-u32 g_cycles_per_line = 2152, g_lines_per_frame = 263;   // NTSC until the game says otherwise (GP1(08h))
+u32 g_cycles_per_line = NTSC_TIMING.cycles_per_line, g_lines_per_frame = NTSC_TIMING.lines_per_frame;   // until the game says otherwise (GP1(08h))
 
 // GP1(08h), and 0 at a reset: the display mode, and with its bit 3 the video timing (PAL 50 Hz / NTSC 60 Hz).
 // The timing is part of what the game computes (cycles a frame), so a reset puts it back to NTSC like the
@@ -32,11 +33,11 @@ u32 g_cycles_per_line = 2152, g_lines_per_frame = 263;   // NTSC until the game 
 static void set_display_mode(u32 mode) {
     s_dmode = mode;
     const bool pal = (s_dmode & 0x08) != 0;
-    const u32 cpl = pal ? 2168 : 2152, lpf = pal ? 314 : 263;
-    if (cpl != g_cycles_per_line || lpf != g_lines_per_frame) {
-        g_cycles_per_line = cpl;
-        g_lines_per_frame = lpf;
-        plog("gpu: %s video mode, %u lines a frame (%.2f Hz)\n", pal ? "PAL" : "NTSC", lpf, (double)CPU_HZ / (double)cycles_per_frame());
+    const VideoTiming timing = pal ? PAL_TIMING : NTSC_TIMING;
+    if (timing.cycles_per_frame() != cycles_per_frame()) {
+        g_cycles_per_line = timing.cycles_per_line;
+        g_lines_per_frame = timing.lines_per_frame;
+        plog("gpu: %s video mode, %u lines a frame (%.2f Hz)\n", pal ? "PAL" : "NTSC", timing.lines_per_frame, (double)CPU_HZ / (double)cycles_per_frame());
     }
 }
 static bool s_disp_off = true;
@@ -236,8 +237,9 @@ void gpu_vblank() {
         // an online session starting: the game runs ahead, the window keeps its picture (so does the restart after
         // a session, up to the wait for a battle; a fast load: most frames)
         // a frame run to catch up with the input referee: not shown either (a PC too slow to draw every
-        // frame shows fewer pictures and stays with the others)
-        if (netplay_warping() || netplay_rushing() || platform_restart_hidden() || platform_loading_hold() || launcher_background()) {
+        // frame shows fewer pictures and stays with the others). The loading screen is seen all the same, twice at least
+        const bool unseen = netplay_warping() || netplay_rushing() || platform_restart_hidden() || platform_loading_hold();
+        if (launcher_background() || (unseen && !loading_screen_due())) {
             g_renderer->flush();
             platform_hold_frame();
             held = true;

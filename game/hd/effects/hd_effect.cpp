@@ -1,4 +1,4 @@
-// hd_effect.cpp - trial of the HD look (TB_HD): the sight, the frame round a chosen crate and the shadows of
+// hd_effect.cpp - trial of the HD look (TB_HD): the sight and the shadows of
 // figures drawn as shapes of the port's own, in the place, size and time the game gives them.
 //
 // As hd_source.cpp does for the models: the game's routines that draw them are hooked (recomp/region_pal.inc), what they
