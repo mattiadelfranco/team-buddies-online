@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdarg>
+#include <ctime>
 #include <unordered_set>
 
 std::string g_base_dir;
@@ -21,6 +22,30 @@ long long g_present_block; // the last present: all the time it waited for the s
 static FILE* s_log;
 std::string g_log_path;
 
+// The clock time a log line starts with, the player's own: "21:04:17.250 ".
+static std::string log_time() {
+    const auto now = std::chrono::system_clock::now();
+    const time_t t = std::chrono::system_clock::to_time_t(now);
+    const int ms = (int)(std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000);
+    char clock[16], s[32];
+    strftime(clock, sizeof clock, "%H:%M:%S", localtime(&t));
+    snprintf(s, sizeof s, "%s.%03d ", clock, ms);
+    return s;
+}
+
+// The text with the time before each of its lines. The game's own prints come a letter at a time: a line that is
+// already begun goes on without one.
+static std::string log_lines(const char* text) {
+    static bool begun = false;
+    std::string out;
+    for (const char* p = text; *p; p++) {
+        if (!begun) out += log_time();
+        out += *p;
+        begun = *p != '\n';
+    }
+    return out;
+}
+
 void plog(const char* fmt, ...) {
     char buf[4096];
     va_list ap;
@@ -35,21 +60,10 @@ void plog(const char* fmt, ...) {
         if (FILE* f = fopen(path.c_str(), "w")) fclose(f);
         s_log = fopen(path.c_str(), "a");
     }
-    // TB_LOG_TIME (test harness): netplay and watchdog lines start with the clock time (UTC), so the logs of
-    // several instances on one PC can be put in order
-    static const bool timed = getenv("TB_LOG_TIME") != nullptr;
-    if (timed && (!strncmp(buf, "netplay:", 8) || !strncmp(buf, "watchdog:", 9))) {
-        const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::system_clock::now().time_since_epoch()).count() % 86400000;
-        char t[4096 + 16];
-        snprintf(t, sizeof t, "%02d:%02d:%02d.%03d %s", (int)(ms / 3600000), (int)(ms / 60000 % 60), (int)(ms / 1000 % 60),
-                 (int)(ms % 1000), buf);
-        memcpy(buf, t, sizeof buf);
-        buf[sizeof buf - 1] = 0;
-    }
     if (s_log && written < limit) {
-        written += strlen(buf);
-        fputs(written < limit ? buf : "log size limit reached, further output dropped\n", s_log);
+        const std::string lines = log_lines(buf);
+        written += lines.size();
+        fputs(written < limit ? lines.c_str() : "log size limit reached, further output dropped\n", s_log);
         fflush(s_log);
     }
     plat_debug_out(buf);
