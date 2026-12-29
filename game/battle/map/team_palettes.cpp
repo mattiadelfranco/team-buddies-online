@@ -85,7 +85,7 @@ Palette in_port_colour(u32 first, const team_colours::TeamColour& its) {
 u32 take_rows(CPU* c, u32 count) {
     const u32 ROUTINE_TAKE_PALETTES = ra(0x80040A98u); // (how many) -> the first of so many free ones, one below the other
     constexpr u32 FIRST_COLUMN = 992 / 16, FIRST_ROW = 256, ROWS = 256;
-    const u32 number = (u16)shots::call_game(c, ROUTINE_TAKE_PALETTES, count);
+    const u32 number = (u16)call_game(c, ROUTINE_TAKE_PALETTES, count);
     return (FIRST_ROW + number % ROWS) * NEXT_PALETTE + FIRST_COLUMN + number / ROWS;
 }
 

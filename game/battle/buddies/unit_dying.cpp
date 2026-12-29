@@ -88,7 +88,6 @@ void send_ghost(CPU* c, u32 buddy) {
     const u16 colour = (u16)team::colour(its_team);
     unit::colour.set(ghost, colour);
     unit::own_colour.set(ghost, colour);
-    c->r[6] = 0;
     call_game(c, ROUTINE_SET_CONTROL, ghost, unit::BY_COMPUTER);
     call_own(c, ghost, own_routine::NEW_PICTURE);
     call_game(c, ROUTINE_EQUIP, ghost);
@@ -128,7 +127,6 @@ void smoke(CPU* c, u32 buddy, u32 steps) {
         position::x.set(place, (s16)(unit::x(buddy) + side * (facing.z >> 6)));
         position::z.set(place, (s16)(unit::z(buddy) + side * (facing.x >> 6)));
         if (steps != LAST_STEP && maths::random_number() % 8 != 0) continue;
-        c->r[6] = 0;
         call_game(c, ROUTINE_SHOW, steps == LAST_STEP ? SHOW_SMOKE : SHOW_PUFF, place);
     }
     c->r[29] += position::SIZE;
@@ -142,9 +140,7 @@ void show_next_frame(CPU* c, u32 buddy) {
     if ((frame >= FIRST_STUCK && frame < LAST_FRAME) || frame >= NOT_REACHED) frame = LAST_FRAME;
     unit::frame.set(buddy, unit::UPPER, (s16)frame);
     const u32 pose_number = moveset::poses(unit_type::moves(unit::type(buddy)));
-    c->r[6] = figure::bones(unit::skeleton(buddy));
-    c->r[7] = ALL_BUT_FIRST;
-    call_game(c, ROUTINE_POSE, mem_read32(POSE_FILES + 4 * pose_number), (u16)frame);
+    call_game(c, ROUTINE_POSE, mem_read32(POSE_FILES + 4 * pose_number), (u16)frame, figure::bones(unit::skeleton(buddy)), ALL_BUT_FIRST);
 }
 
 // Where a hand that flies is from the unit, in the unit's own axes; one that has come down is nowhere, and none is drawn
@@ -178,12 +174,8 @@ void move_hands(u32 buddy) {
 }  // namespace
 
 void show_burst_of_light(CPU* c, u32 place, u32 look, u32 size) {
-    constexpr u32 FIFTH = 16;                        // where a routine finds what does not fit in the registers
     const u32 effect = call_game(c, ROUTINE_NEW_SPARK);
-    mem_write32(c->r[29] - STACK_FOR_CALL + FIFTH, 0);
-    c->r[6] = place;
-    c->r[7] = size;
-    call_game(c, ROUTINE_MAKE_BURST_OF_LIGHT, effect, look);
+    call_game(c, ROUTINE_MAKE_BURST_OF_LIGHT, {effect, look, place, size, 0});
 }
 
 // ---------------------------------------------------------------- the routine
@@ -191,7 +183,6 @@ void show_burst_of_light(CPU* c, u32 place, u32 look, u32 size) {
 void unit_dying_step(CPU* c) {
     const u32 buddy = c->r[4];
     call_game(c, ROUTINE_FLASH_STEP, buddy);
-    c->r[6] = 0;
     if (ending_of(buddy) == unit::BURNT) call_game(c, ROUTINE_FLASH, buddy, SOOT);
     if (unit::warmth(buddy) <= COLD) call_game(c, ROUTINE_WARM_STEP, buddy);
     swell_until_it_bursts(c, buddy);

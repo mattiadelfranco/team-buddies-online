@@ -24,7 +24,7 @@ How the build works: `docs/BUILDING.md`.
   - `game/data/` — the disc's data as the game gets it: the converter's files, or a custom level's or weapon set's in their place.
   - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.
   - `game/platform/` — window, sound, pads: `game/platform/windows/`, and `game/platform/sdl/` for Linux and macOS.
-  - `game/console/` — the PlayStation in native code. `game/recompiled/` — the bridge to the game's own code (`rec.h`, `ra()`).
+  - `game/console/` — the PlayStation in native code. `game/recompiled/` — the bridge to the game's own code (`rec.h`, `ra()`, and `call_game`, the one way to call it).
     `game/tests/` — the port beside the original game. These three go away with the recompiled code.
 - `shared/` — what the game and the launcher both need: settings, `.tbmap` packages, files, MP3, Discord.
 - `launcher/` — `TeamBuddiesLauncher`: settings, disc choice, patch notes, signed updates, the community's maps (`community*`). `launcher/pages/`,

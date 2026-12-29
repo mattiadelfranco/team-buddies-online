@@ -62,9 +62,7 @@ void switch_off(CPU* c, u32 some_rule) {
         scenery::flags.set(object, scenery::flags(object) | scenery::WRECKED);
         if (setup::map(MATCH_SETUP) != MAP_WITH_PUFFS) continue;
         const u32 spark = call_game(c, ROUTINE_NEW_SPARK);
-        c->r[6] = PUFF_WIDTH;
-        c->r[7] = 0;
-        call_game(c, ROUTINE_PUFF, spark, object + thing::BODY + body::POSITION);
+        call_game(c, ROUTINE_PUFF, spark, object + thing::BODY + body::POSITION, PUFF_WIDTH);
     }
     rule::objects_off.set(some_rule, 1);
 }

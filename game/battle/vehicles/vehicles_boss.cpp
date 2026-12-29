@@ -487,7 +487,7 @@ void throw_crew_out(CPU* c) {
         call_game(c, ROUTINE_ADD_AMMUNITION, one, AMMUNITION);
         if (is_last) {
             unit::warmth.set(one, ON_FIRE);
-            call_method(c, one, USES_AMMO, unit::ammo(one));
+            call_own(c, one, USES_AMMO, unit::ammo(one));
         }
         shots::set_flag(unit::body_flags, one, unit::SHOWN);
         think_again(c, one);
@@ -636,8 +636,8 @@ void tell_of_boss(CPU* c) {
     constexpr u32 LOUDEST = 4095, FROM_THERE = 4096;
     const u32 words = (u32)(s32)(s16)c->r[5], teller = call_game(c, ROUTINE_WHO_TELLS, c->r[4]), from = mem_read32(HEARD_FROM);
     if (!teller) return;
-    if (from) call_method(c, teller, SAY, words, FROM_THERE, from + thing::POSITION);
-    else call_method(c, teller, SAY, words, LOUDEST, 0);
+    if (from) call_own(c, teller, SAY, words, FROM_THERE, from + thing::POSITION);
+    else call_own(c, teller, SAY, words, LOUDEST, 0);
 }
 
 }  // namespace vehicles_ours

@@ -16,7 +16,7 @@ constexpr s32 WHOLE_16_MIN = -32768, WHOLE_16_MAX = 32767;
 
 
 // A unit that is gone leaves its numbers in its place, but its table of routines is one without any
-bool is_there(u32 place) { return unit::type(place) && own_routine::KIND(unit::routines(place)); }
+bool is_there(u32 place) { return unit::type(place) && routine_in(unit::routines(place), own_routine::KIND); }
 
 std::vector<u32> units_in_battle() {
     std::vector<u32> units;
@@ -628,7 +628,7 @@ void unit_and_what_hits_it(RoutineCase& test) {
         set(test, vehicle_type::ram_force, vehicle::type(what), test.random(60));
     } else if (kind == 2) {
         for (u32 i = 0; i < crates_most() && !what; i++)
-            if (own_routine::KIND(thing::routines(crates_at() + i * crate::SIZE))) what = crates_at() + i * crate::SIZE;
+            if (routine_in(thing::routines(crates_at() + i * crate::SIZE), own_routine::KIND)) what = crates_at() + i * crate::SIZE;
         if (what) {
             set_bits(test, crate::flags, what, {crate::BALL});
             test.set32(special_crate::team.at(what), test.chance(30) ? 0 : unit::team(another_unit(test, buddy)));
@@ -824,7 +824,7 @@ std::vector<u32> items_that_lie() {
     std::vector<u32> items;
     for (u32 i = 0; i < items_most(); i++) {
         const u32 one = items_at() + i * item::SIZE;
-        if (item::type(one) && thing::routines(one) && own_routine::KIND(thing::routines(one))) items.push_back(one);
+        if (item::type(one) && thing::routines(one) && routine_in(thing::routines(one), own_routine::KIND)) items.push_back(one);
     }
     return items;
 }

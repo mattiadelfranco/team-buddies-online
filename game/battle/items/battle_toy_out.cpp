@@ -46,8 +46,7 @@ void scatter_powerups(CPU* c, u32 place, u32 count) {
     for (u32 i = 0; i < count; i++) {
         const u32 which = maths::random_number() & 1 ? toy::FIRST_POWERUP : toy::FIRST_POWERUP + 1;
         const u32 toy = call_game(c, ROUTINE_TOY, which);
-        c->r[6] = place;
-        const u32 one = call_game(c, ROUTINE_TOY_COMES_OUT, toy, 0);
+        const u32 one = call_game(c, ROUTINE_TOY_COMES_OUT, toy, 0, place);
         if (!one) continue;
         thing::heading.set(one, (u16)((first_angle + i * FULL_CIRCLE / count) & ANGLE_MASK));
         item::push.set(one, SPEED);
@@ -72,8 +71,7 @@ void weapon_lies(CPU* c, const Toy& it) {
     const u32 its_figure = call_game(c, ROUTINE_NEW_FIGURE);
     figure::model.set(its_figure, 0);
     figure::bones.set(its_figure, 0);
-    c->r[6] = toy::number(it.toy) & 0xFFFF;
-    call_game(c, ROUTINE_SHOW_MODEL, its_figure, model_kind::WEAPON);
+    call_game(c, ROUTINE_SHOW_MODEL, its_figure, model_kind::WEAPON, toy::number(it.toy) & 0xFFFF);
     thing::skeleton.set(it.item, its_figure);
     item::flags.set(it.item, item::GIVES_WEAPON);
 }
@@ -202,8 +200,7 @@ void hidden_toys_come_out(CPU* c, u32 who, u32 middle, u32 count) {
             position::z.set(place, (s16)(position::z(place) + (away.z >> AWAY_SHIFT)));
         }
         if (toy::row(a_toy) == toy::HEART && needs.life < BADLY_HURT) needs.life = needs_after_heart(who, a_toy);
-        c->r[6] = place;
-        call_game(c, ROUTINE_TOY_COMES_OUT, a_toy, who);
+        call_game(c, ROUTINE_TOY_COMES_OUT, a_toy, who, place);
     }
 }
 

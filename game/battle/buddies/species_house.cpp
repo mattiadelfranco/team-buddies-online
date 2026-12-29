@@ -53,17 +53,17 @@ void shake_house(CPU* c, u32 one, u32 house) {
     scenery::lean.set(house, 1, lean(back.z));
 
     const u32 its_body = house + thing::BODY;
-    const s32 across = (s32)ask(c, ROUTINE_BODY_SIZE, its_body);
+    const s32 across = (s32)call_game(c, ROUTINE_BODY_SIZE, its_body);
     const StackRoom room(c, 2 * position::SIZE);
     const u32 way = room.address(), side = room.at(position::SIZE);
     shots::write_vector(way, back);
     shots::write_vector(side, {thing::x(house) + (product(back.x, across) >> 12), (top_of(its_body) + bottom_of(its_body)) / 2,
                                thing::z(house) + (product(back.z, across) >> 12)});
     for (u32 left = HOW_MANY; left > 0; left--) {
-        ask(c, ROUTINE_EFFECT_AT, SPLINTERS, side, way);
-        ask(c, ROUTINE_EFFECT_AT, SPLINTERS, body::x.at(one + unit::BODY), way);
+        call_game(c, ROUTINE_EFFECT_AT, SPLINTERS, side, way);
+        call_game(c, ROUTINE_EFFECT_AT, SPLINTERS, body::x.at(one + unit::BODY), way);
     }
-    ask(c, ROUTINE_SWAYS, house);
+    call_game(c, ROUTINE_SWAYS, house);
     set_flag(scenery::flags, house, scenery::SLOPING);
 }
 
@@ -78,15 +78,15 @@ void set_off(u32 one, u32 house) {
 
 void go_in(CPU* c, u32 one, u32 house) {
     shake_house(c, one, house);
-    ask_own(c, one, own_routine::NO_PUSH);
+    call_own(c, one, own_routine::NO_PUSH);
     clear_flag(unit::body_flags, one, unit::IN_AIR | unit::JUMPED);
     show_with_load(one, false);
-    ask(c, ROUTINE_GO_IN, house, one);
+    call_game(c, ROUTINE_GO_IN, house, one);
 }
 
 // It jumps out the way it came in and turns round to where it goes
 void come_out(CPU* c, u32 one) {
-    const s32 ground = (s32)ask(c, ROUTINE_GROUND_HEIGHT, unit::x.at(one));
+    const s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, unit::x.at(one));
     const u32 house = house_of(one), looked_at = (u32)unit::facing(one);
     set_flag(unit::body_flags, one, unit::IN_AIR | unit::JUMPED);
     unit::facing.set(one, (s16)((looked_at + HALF_TURN) & ANGLE_MASK));
@@ -94,7 +94,7 @@ void come_out(CPU* c, u32 one) {
     if (house) {
         shake_house(c, one, house);
         unit::y.set(one, (s16)((ground + top_of(house + thing::BODY)) >> 1));
-        ask(c, ROUTINE_COME_OUT, house, one);
+        call_game(c, ROUTINE_COME_OUT, house, one);
     } else {
         unit::y.set(one, (s16)ground);
     }

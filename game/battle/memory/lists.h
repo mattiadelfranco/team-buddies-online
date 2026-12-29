@@ -5,11 +5,10 @@
 // A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
 #pragma once
 #include "game_records.h"
-#include "game/battle/weapons/shots.h"   // calling a routine of the game
+#include "game/recompiled/game_call.h"
 
 namespace lists {
 
-using shots::call_game;
 
 // ---- a list of numbered places, some of them in use (game_list; lists_places.cpp)
 void lay_out_list(u32 list, u32 places);   // all free, its rows cut from the battle's store

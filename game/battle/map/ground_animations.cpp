@@ -58,7 +58,7 @@ u32 start(u32 one) {
 } // namespace
 
 // ENG 80096D00 (), as the game's code comes into memory
-void forget_animations(CPU* c) { shots::call_game(c, ROUTINE_FORGET_ROWS, LIST); }
+void forget_animations(CPU* c) { call_game(c, ROUTINE_FORGET_ROWS, LIST); }
 
 // ENG 80096C94 (how many)
 void lay_out_animations(CPU* c) { lists::lay_out_list(LIST, c->r[4] & 0xFFFF); }

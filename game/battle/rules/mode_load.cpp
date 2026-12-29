@@ -36,8 +36,7 @@ u32 scenery_at(CPU* c, s16 x, s16 z) {
     position::y.set(place, (s16)ground_height(c, place));
     for (s32 i = 0; i < (s16)mem_read16(SCENERY_COUNT); i++) {
         const u32 object = mem_read32(SCENERY) + (u32)i * scenery::SIZE;
-        c->r[6] = 1;
-        const u32 within = call_game(c, ROUTINE_PLACE_IN_BODY, object + thing::BODY, place);
+        const u32 within = call_game(c, ROUTINE_PLACE_IN_BODY, object + thing::BODY, place, 1);
         if ((within & ALONG_THE_GROUND) == ALONG_THE_GROUND) return object;
     }
     return 0;
@@ -211,8 +210,7 @@ void show_counter(CPU* c, u32 head) {
     const s16 number = script_head::shown_sensor(head);
     if (number < 0) return;
     const u32 first_view = view_at(0), panel = first_view + view::PANELS + COUNTER_PANEL * view::PANEL_BYTES;
-    c->r[6] = view::picture(first_view);
-    call_game(c, ROUTINE_WATCH_SENSOR, panel, mem_read32(SENSORS) + (u32)number * sensor::SIZE);
+    call_game(c, ROUTINE_WATCH_SENSOR, panel, mem_read32(SENSORS) + (u32)number * sensor::SIZE, view::picture(first_view));
     view_panel::wanted.set(panel, script_head::shown_goal(head));
 }
 

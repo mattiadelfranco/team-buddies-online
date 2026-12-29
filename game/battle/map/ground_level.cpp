@@ -12,7 +12,7 @@ enum Part : u32 { TILES, PICTURES, MODELS, LEVEL, TERRAIN, OUTLINES, KINDS_OF_GR
 
 const u32 ROUTINE_ADD_PICTURE = ra(0x80040BE4u);       // (-> its file, its name, how, -> where it must be in the video memory, 1: whole) -> its number
 u32 add_picture(CPU* c, u32 file, u32 name, u32 how, u32 where, u32 whole) {
-    return shots::call_game(c, ROUTINE_ADD_PICTURE, {file, name, how, where, whole});
+    return call_game(c, ROUTINE_ADD_PICTURE, {file, name, how, where, whole});
 }
 
 void add_pictures(CPU* c, u32 pictures) {
@@ -27,7 +27,7 @@ void add_models(CPU* c, u32 models) {
     const u32 WITH_EVERY_MESH = ra(0x800BD970u);       // set: the models that are read keep what they look like in ruins
     mem_write32(WITH_EVERY_MESH, 1);
     const u32 count = parted_file::count(models);
-    for (u32 i = 0; i < count; i++) shots::call_game(c, ROUTINE_ADD_MODEL, shots::call_game(c, ROUTINE_READ_MODEL, parted_file::part(models, i), 0, 0));
+    for (u32 i = 0; i < count; i++) call_game(c, ROUTINE_ADD_MODEL, call_game(c, ROUTINE_READ_MODEL, parted_file::part(models, i), 0, 0));
     mem_write32(WITH_EVERY_MESH, 0);
 }
 
@@ -45,7 +45,7 @@ void read_level(CPU* c) {
     const u32 NAME_OF_PAD_COLOURS = ra(0x800541F0u), NAME_OF_TILES = ra(0x80054204u), WHERE_TILES_GO = ra(0x800541FCu);
     const u32 LEVEL_FILE = ra(0x800BE004u);
     const u32 number = (u32)(s32)(s16)c->r[4];
-    mem_write32(FIRST_PALETTE, palette::number(palette_of(c, shots::call_game(c, ROUTINE_FIND_PICTURE, NAME_OF_PAD_COLOURS, 0))));
+    mem_write32(FIRST_PALETTE, palette::number(palette_of(c, call_game(c, ROUTINE_FIND_PICTURE, NAME_OF_PAD_COLOURS, 0))));
 
     const u32 file = load_disc_file(number, battle_storage::ABOVE);
     const u32 tiles = add_picture(c, parted_file::part(file, TILES), NAME_OF_TILES, 0, WHERE_TILES_GO, 1);
@@ -67,7 +67,7 @@ void read_level(CPU* c) {
     load_kinds(file + parted_file::begins(kinds), parted_file::bytes(kinds));
     six_more_land(c);
     const u32 ROUTINE_READ_OUTLINES = ra(0x80081DDCu); // (-> the file of the outlines), level_ways.cpp
-    shots::call_game(c, ROUTINE_READ_OUTLINES, outlines);
+    call_game(c, ROUTINE_READ_OUTLINES, outlines);
 }
 
 } // namespace terrain
