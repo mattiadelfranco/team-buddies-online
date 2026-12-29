@@ -3,7 +3,6 @@
 // degrees a thing burns and loses life, and at 100 below 0 it is a block of ice.
 #include "bodies.h"
 #include "game/battle/effects/marks.h"
-#include "physics.h"
 #include <cstdlib>
 
 namespace bodies {
@@ -54,7 +53,7 @@ void burn(CPU* c, u32 one) {
 
     // a place at the edge of its body, at any height; drawn by chance in every step, also when no flame comes of it
     const u32 its_body = one + thing::BODY;
-    const s32 radius = (s16)(call_game(c, ra(0x80081428u), its_body) + OUT_OF_BODY);
+    const s32 radius = (s16)(physics::radius_of(its_body) + OUT_OF_BODY);
     const Direction way = direction_at(random_number());
     const s32 top = physics::top_of(its_body);
     const s32 height = (s32)(random_number() & ANGLE_MASK);
@@ -95,23 +94,20 @@ void step_warmth(CPU* c, u32 one) {
     else if (warmth <= COLD_AS_ICE) set_flag(thing::body_flags, one, unit::IN_ICE);
 }
 
-// ENG 80076214: a step of a thing's warmth. in: the thing
-void warmth_step(CPU* c) { step_warmth(c, c->r[4]); }
-
-// ENG 80076714: something hot or cold touches a thing.
-// in: the thing, how much; 0: that is a temperature in degrees, and the thing's goes halfway to it; not 0: it is added
-void take_heat(CPU* c) {
-    const u32 one = c->r[4];
-    const s32 heat = (s32)c->r[5];
-    s32 warmth = thing::warmth(one);
-    if (c->r[6]) {
-        warmth += heat;
-    } else {
-        if (warmth <= COLD_AS_ICE && heat < 0) return;
-        warmth = (warmth + heat * A_DEGREE) >> 1;
-        const s32 hottest = (s32)mem_read32(HOTTEST);
-        if (warmth >> 6 > hottest) warmth = hottest * A_DEGREE;
-    }
-    thing::warmth.set(one, warmth >> 6 < -99 ? COLDEST : warmth);
+namespace {
+void set_warmth(u32 one, s32 warmth) { thing::warmth.set(one, warmth >> 6 < -99 ? COLDEST : warmth); }
 }
+
+void add_warmth(u32 one, s32 more) { set_warmth(one, thing::warmth(one) + more); }
+
+void go_halfway_to(u32 one, s32 degrees) {
+    if (thing::warmth(one) <= COLD_AS_ICE && degrees < 0) return;
+    const s32 warmth = (thing::warmth(one) + degrees * A_DEGREE) >> 1;
+    const s32 hottest = (s32)mem_read32(HOTTEST);
+    set_warmth(one, warmth >> 6 > hottest ? hottest * A_DEGREE : warmth);
+}
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/bodies.inc)
+void warmth_step(CPU* c) { step_warmth(c, c->r[4]); }                                   // ENG 80076214
+void take_heat(CPU* c) { c->r[6] ? add_warmth(c->r[4], (s32)c->r[5]) : go_halfway_to(c->r[4], (s32)c->r[5]); }   // ENG 80076714
 }  // namespace bodies
