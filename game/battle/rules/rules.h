@@ -6,6 +6,7 @@
 // A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
 #pragma once
 #include "rule_routines.h"
+#include "game/battle/memory/things.h"
 #include "game/battle/memory/game_records.h"
 #include <vector>
 
@@ -27,8 +28,13 @@ u32 condition_on_counter(u32 operation, u32 value);    // -> a new one, about ho
 u32 condition_on_clock(u32 operation, u32 value);      // about how long a new clock has run
 
 // ---- sensors
-void step_map_sensor(CPU* c, u32 some_sensor);         // one without a zone
-void step_zone_sensor(u32 some_sensor);
+struct Sensor : Behaviour {                // behaviours.h
+    using Behaviour::Behaviour;
+    virtual void step(CPU* c, u32 one) const = 0;
+};
+const Sensor& type_of_sensor(u32 one);
+extern const Sensor& MAP_SENSOR;           // looks at the whole map, or only counts
+extern const Sensor& ZONE_SENSOR;
 void count_unit(CPU* c, u32 some_sensor, u32 some_unit);     // if it is one the sensor looks for, as the next two
 void count_vehicle(u32 some_sensor, u32 some_vehicle);
 void count_item(u32 some_sensor, u32 some_item);
@@ -53,7 +59,6 @@ void drop_black_crates(CPU* c, u32 some_rule);         // as many as there is ro
 void switch_objects(CPU* c, u32 some_rule);            // mode_objects.cpp: on, off, or in the colour of who has the zone
 void turn_objects(u32 some_rule);          // the same: each on its other side
 void paint_for_nobody(u32 some_rule);      // its objects show the colour of a team, no team's to begin with
-void forget_thing(u32 some_rule, u32 gone);            // an object or a vehicle of its that is no more
 u32 nearest_crate_zone(u32 some_rule, u32 across, u32 along);   // in half-tiles -> the nearest that the rule has not yet, 0 none
 void show_owner(CPU* c, u32 a_zone, u32 but_not_by);   // the rules that show whose a zone is, but for one of them, do it now
 void hand_zones_over(CPU* c, s32 from, s32 to);        // of a team to another, or to rule::NO_OWNER
@@ -85,7 +90,7 @@ u32 new_counter();                         // mode_script.cpp: a sensor of the p
 u32 new_clock();                           // and one that runs
 void give_rule_back(u32 one);              // its place is free again
 void give_ending_back(u32 one);
-void end_rule(CPU* c, u32 one, bool place_too);
+extern const Observer& RULE;               // the type of all of them: it watches the objects and the vehicles it is about (things.h)
 void end_ending(u32 one, bool place_too);
 void begin_rule(u32 one);                  // before any script
 void clear_ending(u32 one);                // nothing in it, for every team

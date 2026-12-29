@@ -2,6 +2,7 @@
 // (routine_test.h). A battle often has no shot in the air, so each case makes one up: three places of the list of shots
 // stand for the shot, for its type and for the places and directions a routine is given. All is put back after a case.
 #include "game/recompiled/region.h"
+#include "game/battle/vehicles/vehicle_types.h"
 #include "routine_test.h"
 #include "game/battle/weapons/shots.h"
 
@@ -350,14 +351,9 @@ void sector_to_search(RoutineCase& test) {
 
 // A vehicle where the battle has none on the map: what the shots ask of one, and nothing else
 u32 made_up_vehicle(RoutineCase& test) {
-    constexpr u32 PLACES = 3, TABLE = 560, TYPE = 512;   // it is longer than a shot; its table and its type lie within it
-    const u32 vehicle_at = place_in_list(shots_most() - 3 - PLACES), table = vehicle_at + TABLE;
-    const u32 ANSWERS_3 = ra(0x8010DF08u);         // sort_of_third_blow, and KIND_VEHICLE is 3
-    for (const u32 entry : {shots::KIND, shots::PERSON, shots::IS_HIT}) {
-        test.set32(table + entry * 8, 0);
-        test.set32(table + entry * 8 + 4, ANSWERS_3);
-    }
-    test.set32(thing::routines.at(vehicle_at), table);
+    constexpr u32 PLACES = 3, TYPE = 512;                // it is longer than a shot; its type lies within it
+    const u32 vehicle_at = place_in_list(shots_most() - 3 - PLACES);
+    test.set32(thing::routines.at(vehicle_at), vehicles_ours::types().front()->mark);
     test.set32(vehicle::type.at(vehicle_at), vehicle_at + TYPE);
     test.set32(vehicle::gunner.at(vehicle_at), 0);
     set_vector(test, vehicle_at + thing::BODY + body::POSITION, WHOLE_16_MAX);

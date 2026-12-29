@@ -16,6 +16,7 @@
 #include "game/battle/effects/effects.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/vehicles/vehicles.h"
+#include "game/recompiled/game_call.h"
 #include <algorithm>
 #include <cstdlib>
 #include <unordered_map>

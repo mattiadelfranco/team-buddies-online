@@ -11,10 +11,7 @@ namespace {
 
 const u32 ROUTINE_SPARKS_OF_SHOT = ra(0x8008591Cu);   // (a kind of thing, a shot): what is seen of a shot on one of that kind
 
-// A place in the table of a thing's routines
-constexpr u32 LOSES_LIFE = 9;                              // (how much)
-
-void hurt(CPU* c, u32 one, s32 harm) { call_own(c, one, LOSES_LIFE, (u32)harm); }
+void hurt(CPU* c, u32 one, s32 harm) { SCENERY.lose_life(c, one, (u32)harm); }
 s32 harm_of(u32 the_shot) { return (s32)shots::type_of_shot(the_shot).harm(the_shot); }
 bool is_unharmed(u32 one) { return is_of_type_with(one, scenery_type::UNHARMED); }
 

@@ -13,6 +13,7 @@
 #include "game/battle/effects/effects.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/memory/things.h"
 #include "game/battle/physics/physics.h"
 #include "game/battle/pictures/thing_pictures.h"
 #include "game/battle/maths/random_numbers.h"
@@ -83,14 +84,9 @@ inline u32 siren_sound_at(u32 team_number) { return SIREN_SOUND + 4 * team_numbe
 inline u32 siren_steps_at(u32 team_number) { return SIREN_STEPS + 2 * team_number; }
 inline s32 middle_height(u32 body) { return (physics::top_of(body) + physics::bottom_of(body)) / 2; }
 
-// ---- how it begins and ends, and what it answers (scenery_life.cpp)
+// ---- how it begins and ends, and what it does in the way of its type (scenery_life.cpp)
+extern const Thing& SCENERY;                     // the type of all of it: what one is beyond that goes by its flags
 void make(CPU* c, u32 one, bool in_battle);      // a record without a model yet. in_battle: others may watch it
-void end(CPU* c, u32 one);
-void leave_battle(CPU* c, u32 one);              // nothing meets it any more and it takes no more steps
-u32 sort_of(u32 one);                            // what the computer takes it for (thing::Sort)
-u32 points_of(u32 one);                          // what it is worth
-void forget(u32 one, u32 gone);                  // something it may point at is no more
-void point_out(u32 one, u32 order, u32 steps);   // a player's order is about it, and it flashes to show that
 void let_in(u32 one, u32 who);                   // that unit is inside from now on, 0 none
 void let_out(u32 one, u32 who);                  // and no longer, if it was
 

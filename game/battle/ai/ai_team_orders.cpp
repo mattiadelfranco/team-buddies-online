@@ -6,6 +6,7 @@
 #include "ai.h"
 #include "game/battle/buddies/species_types.h"
 #include "game/battle/buddies/units.h"
+#include "game/battle/effects/effect_types.h"
 #include <iterator>
 
 namespace ai {
@@ -107,11 +108,10 @@ bool GoWithFreeMember::act(const Job& job) const {
 // ------------------------------------------------------------------ to its team
 // The mark over what an order is about: a new one takes the place of the last
 void mark_enemy(const Job& job, u32 order) {
-    const u32 MARK_ROUTINES = 28, END = 1, AT_ONCE = 3;
     const u32 HEIGHT = 256, UNKNOWN_MINUS_1 = ~0u;
     const u32 its_team = unit::team(job.buddy);
     const u32 last_mark = team::order_mark(its_team);
-    if (last_mark) method(job.c, last_mark, MARK_ROUTINES, END, AT_ONCE);
+    if (last_mark) effects::type_of_effect(last_mark).end(job.c, last_mark, true);
     const u32 made = call_game(job.c, routine::NEW_EFFECT);
     const u32 mark = call_game(job.c, routine::MAKE_ORDER_MARK, {made, its_team, job.enemy + thing::POSITION,
                                                                            UNKNOWN_MINUS_1, job.enemy, HEIGHT, order});
