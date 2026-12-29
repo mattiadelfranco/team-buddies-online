@@ -7,32 +7,10 @@
 static const RetHook k_return_hooks[] = {
     {"ENG", 0x800ACF08u, "rt_hook_frustum_planes"},
     {"ENG", 0x80055600u, "mouse_aim_unit_end"},   // a unit's update (battle_mouse.cpp)
-    // the HD look: a view, a part of a model, what lies beyond the rim (hd_source.cpp); the HUD, the words and the marks the
-    // port draws (hd_words.cpp). A routine has one hook: hd_all_* run the ends of both
-    {"ENG", 0x800A59B8u, "hd_all_view_end"},
-    {"ENG", 0x80098F30u, "hd_src_objects_end"},
-    {"ENG", 0x80096D90u, "hd_src_part_end"},
-    {"ENG", 0x8009B0F0u, "hd_src_part_end"},
-    {"ENG", 0x8009B988u, "hd_src_part_end"},
-    {"ENG", 0x800AAE94u, "hd_src_ground_end"},
-    {"ENG", 0x80097458u, "hd_src_sky_end"},
-    {"ENG", 0x800891CCu, "hd_fx_effect_end"},
-    {"ENG", 0x8008CC70u, "hd_fx_effect_end"},
-    {"ENG", 0x8008E858u, "hd_fx_effect_end"},
-    {"ENG", 0x8009F798u, "hd_fx_mark_end"},
-    {"ENG", 0x800A069Cu, "hd_fx_mark_end"},
-    {"ENG", 0x8009CE94u, "hd_fx_mark_end"},
-    // and the effects (hd_effect.cpp): sprite, ring, wave, beam, what flies
     {"GAME", 0x801044B4u, "weapon_set_weapon_end"},
     {"ENG", 0x800742E8u, "weapon_set_names_end"},   // the toys' names: a weapon set's   // a weapon made for a battle: the marks a weapon set gives it
-    {"ENG", 0x800A2EF0u, "hd_word_screen_end"},
+    {"ENG", 0x800A2EF0u, "hd_word_screen_end"},     // a battle's words (hd_words.cpp)
     {"ENG", 0x800B04D0u, "hd_word_box_end"},
-    {"ENG", 0x80097690u, "hd_fx_mark_end"},
-    {"ENG", 0x80097720u, "hd_fx_mark_end"},
-    {"ENG", 0x800889C4u, "hd_fx_effect_end"},
-    {"ENG", 0x800892E0u, "hd_fx_effect_end"},
-    {"ENG", 0x8008A570u, "hd_fx_effect_end"},
-    {"ENG", 0x8009C6F4u, "hd_fx_next_crates_end"},
 };
 
 // More than four players (game/battle/teams/six.cpp, switch g_six). The game's tables hold four, so its code is patched
@@ -41,17 +19,6 @@ static const RetHook k_return_hooks[] = {
 // A patch changes the C emitted for one instruction: `from` (once in it) becomes `to`; without `from`, `to` runs
 // after the instruction.
 static Patch k_patches[] = {
-    // the HD trial: a square of the ground written, the loops over each kind of object (hd_source.cpp)
-    {"ENG", 0x800B1F30u, nullptr, "hd_src_square(c->r[6]);"},
-    // the ends of the marks over a unit (hud_source.cpp), which begin with hud_src_mark_begins
-    {"ENG", 0x8009FD64u, nullptr, "hud_src_mark_ends();"},
-    {"ENG", 0x800A0A94u, nullptr, "hud_src_mark_ends();"},
-    {"ENG", 0x800991B8u, nullptr, "hd_src_object(c->r[17]);"},
-    {"ENG", 0x800997D0u, nullptr, "hd_src_object(c->r[17]);"},
-    {"ENG", 0x80099B74u, nullptr, "hd_src_object(c->r[16]);"},
-    {"ENG", 0x80099F48u, nullptr, "hd_src_object(c->r[16]);"},
-    {"ENG", 0x8009A654u, nullptr, "hd_src_object(c->r[16]);"},
-    {"ENG", 0x8009AB4Cu, nullptr, "hd_src_object(c->r[16]);"},
     // the pause menu's secret word that fulfils the goals gives points to the first team, which the port keeps elsewhere
     {"ENG", 0x800AE3BCu, nullptr, "c->r[4] = team_first();"},
     // a team's colour, of the health a medic sees over another and of the smoke behind a flag: also one that the disc has none for
@@ -274,35 +241,7 @@ static Hook k_entry_hooks[] = {
 #include "models.inc"
 #include "view.inc"
 #include "ai.inc"
-    // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp) and the words of a battle (hd_words.cpp)
-    {"ENG", 0x800A59B8u, "hd_src_view(c->r[4], c->r[6]); hud_src_view(c->r[4], c->r[5], c->r[6]); hd_word_place(HD_AT_VIEW, c->r[4]); if (ours(OURS_DRAWN)) { draw_view(c); return; }"},
-    {"ENG", 0x80096D90u, "hd_src_part();"},
-    {"ENG", 0x8009B0F0u, "hd_src_part();"},
-    {"ENG", 0x8009B988u, "hd_src_part();"},
-    {"ENG", 0x800B20ECu, "hd_src_mesh(c);"},
-    {"ENG", 0x800B24A8u, "hd_src_mesh(c);"},
-    {"ENG", 0x800AAE94u, "hd_src_ground();"},
-    {"ENG", 0x800AD054u, "hd_src_view_opens();"},
-    {"ENG", 0x80097458u, "hd_src_sky();"},
-    {"ENG", 0x800891CCu, "hd_fx_effect(c->r[4]);"},
-    // called at 8009AE48 it is the ring of light that rises from a piece of scenery: the port's is in scene_scenery_effects.cpp
-    {"ENG", 0x80088398u, "if (c->r[31] == 0x8009AE50u) hd_fx_leave_out_thing();"},
-    // what the game marks over a view (scene_aim.h, scene_numbers.h): the sight, the life of whom one can heal, the black bands, seconds
-    {"ENG", 0x8009F798u, "hd_fx_mark();"},
-    {"ENG", 0x800A069Cu, "hd_fx_mark();"},
-    {"ENG", 0x8009CE94u, "hd_fx_mark();"},
-    {"ENG", 0x80097690u, "hd_fx_mark();"},
-    {"ENG", 0x80097720u, "hd_fx_mark();"},
-    // marks at a unit's place, drawn as the world's (hud_source.cpp): the target ring, the health bar beside a unit
-    {"ENG", 0x8009F798u, "hud_src_mark_begins();"},
-    {"ENG", 0x800A069Cu, "hud_src_mark_begins();"},
-    {"ENG", 0x800889C4u, "hd_fx_effect(c->r[4]);"},
-    {"ENG", 0x8008E858u, "hd_fx_effect(c->r[4]);"},
-    {"ENG", 0x8008CC70u, "hd_fx_effect(c->r[4]);"},
-    {"ENG", 0x800892E0u, "hd_fx_effect(c->r[4]);"},
-    {"ENG", 0x8008A570u, "hd_fx_effect(c->r[4]);"},
-    {"ENG", 0x8009C6F4u, "hd_fx_leave_out_thing();"},
-    {"ENG", 0x8009A820u, "hd_fx_leave_out_thing();"},   // the cloth of a base's flag: the port's is in scene_scenery_effects.cpp
+    {"ENG", 0x800A59B8u, "draw_view(c); return;"},   // a view of a battle, the world and what is read over it (view_drawing.cpp)
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
     {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},
@@ -319,7 +258,7 @@ static Hook k_entry_hooks[] = {
     // a battle's words (hd_words.cpp): a text; who writes them, in a view or on the whole screen
     {"SYS", 0x80042490u, "hd_word_text(c, mem_read32(0x800C04B4u));"},
     {"SYS", 0x800422A4u, "hd_word_line(c);"},
-    {"ENG", 0x800A2EF0u, "hd_word_place(HD_AT_SCREEN, 0);"},
+    {"ENG", 0x800A2EF0u, "hd_word_screen_begins();"},
     {"ENG", 0x800B04D0u, "{ const u32 q = c->r[4]; hd_word_box((s16)mem_read16(q) - 16, (s16)mem_read16(q + 2) - 8, (s16)mem_read16(q + 4) + 32, (s16)mem_read16(q + 6) + 16); }"},
     {"ENG", 0x80094480u, "hd_word_number(c);"},
     // The battle HUD, which the port draws from the battle's records: none of the game's own routines for it runs.

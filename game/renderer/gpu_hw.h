@@ -1247,39 +1247,6 @@ struct HwRenderer : Renderer {
         any_dirty = true;
     }
 
-    // a face grown by an ellipse ix, iy (an octagon): the hull of the octagons around its corners
-    void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& state) override {
-        const u32 INK = 0x0E0D0D; // nearly black, as blue, green, red
-        GpuDrawState st = state;
-        float w = v[0].w; // as near as the nearest of its corners
-        for (int k = 1; k < n; k++) w = std::min(w, v[k].w);
-        if (st.hd_deep) st.hd_deep = w == 1 ? DEEP_OFF : DEEP_SEEN;
-        if (!st.hd_deep) w = 1;
-        struct P { float x, y; } p[32], h[66];
-        int m = 0;
-        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-        for (int k = 0; k < n; k++)
-            for (int a = 0; a < 8; a++) {
-                static const float C[8] = {1, 0.7071f, 0, -0.7071f, -1, -0.7071f, 0, 0.7071f};
-                p[m] = {v[k].x + C[a] * ix, v[k].y + C[(a + 6) & 7] * iy};
-                x0 = std::min(x0, p[m].x); x1 = std::max(x1, p[m].x);
-                y0 = std::min(y0, p[m].y); y1 = std::max(y1, p[m].y);
-                m++;
-            }
-        std::sort(p, p + m, [](const P& a, const P& b) { return a.x != b.x ? a.x < b.x : a.y < b.y; });
-        auto left = [](const P& o, const P& a, const P& b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x) > 0; };
-        int t = 0;
-        for (int k = 0; k < m; k++) { while (t >= 2 && !left(h[t - 2], h[t - 1], p[k])) t--; h[t++] = p[k]; }
-        for (int k = m - 2, lo = t + 1; k >= 0; k--) { while (t >= lo && !left(h[t - 2], h[t - 1], p[k])) t--; h[t++] = p[k]; }
-        t--; // the first point again
-        prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
-        GpuDrawState s = st;
-        s.dither = false;
-        HwVertex q[66];
-        for (int k = 0; k < t; k++) q[k] = hv(h[k].x, h[k].y, (u8)INK, (u8)(INK >> 8), (u8)(INK >> 16), 0, 0, 0, s), q[k].w = w;
-        hd_fan(q, t);
-    }
-
     // positions are floats: in-between frames place primitives between pixels
     void tri_f(const VertexF* v, int flags, const GpuDrawState& st) {
         if (st.hd_tile >= HD_PICTURE) { hd_picture(v, st); return; }

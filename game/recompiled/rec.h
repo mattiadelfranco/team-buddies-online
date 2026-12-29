@@ -71,18 +71,16 @@ enum : u32 {
     OURS_BATTLE = 1 << 10, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
     OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18,
     OURS_BODIES = 1 << 19, OURS_MODELS = 1 << 20,
-    OURS_SPECIES = 1 << 21, OURS_SOUNDS = 1 << 22, OURS_DRAWN = 1 << 23
+    OURS_SPECIES = 1 << 21, OURS_SOUNDS = 1 << 22
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
 // alone does not: it counts how long sounds last in steps of the battle, where the game asks the sound chip, so that online
-// play can play steps again (battle_replay.h). Nor does OURS_DRAWN: the game's packets for a view are not built, and what only
-// they were drawn by is not written.
+// play can play steps again (battle_replay.h).
 constexpr u32 OURS_FOR_ALL =
     OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
     OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES | OURS_TYPES |
-    OURS_TURN | OURS_SCENERY | OURS_BODIES | OURS_MODELS | OURS_SPECIES | OURS_GROUND | OURS_START | OURS_SOUNDS |
-    OURS_DRAWN;
+    OURS_TURN | OURS_SCENERY | OURS_BODIES | OURS_MODELS | OURS_SPECIES | OURS_GROUND | OURS_START | OURS_SOUNDS;
 // The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
 // the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
 // compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.

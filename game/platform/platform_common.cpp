@@ -1,8 +1,6 @@
 // platform_common.cpp - the part of the platform layer that is the same on Windows and Linux (platform_common.h):
 // logging, screenshots, the picture's aspect, frame pacing, input and the hotkeys.
 #include "platform_common.h"
-#include "game/tests/hd_left.h"
-#include "game/tests/scene_check.h"
 #include "game/online/snapshot.h"
 #include "game/battle/match/loading_progress.h"
 #include "shared/files.h"
@@ -589,8 +587,6 @@ void platform_quit_if_requested() {
     settings_save(g_ini_path);
     gamepad_shutdown(); // stops rumble
     ours_report();
-    hd_left_report();
-    scene_check_report();
     plog("quit\n");
     plat_exit(0);
 }

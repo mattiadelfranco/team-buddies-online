@@ -151,7 +151,7 @@ void rt_call(CPU* c, u32 a) {
         }
         const bool view = g_view_filter && (a == ra(0x800A3360u) || a == ra(0x800A3480u));
         if (view) view_build_begin(c->r[4]);
-        draw_probe_call(c, a, fn);
+        fn(c);
         if (view) view_build_end();
         return;
     }

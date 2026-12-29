@@ -2,7 +2,8 @@
 #include "psx.h"
 #include "game/hud/hud_routines.h"
 #include "game/online/snapshot.h"
-#include "game/hd/ground/hd_world.h"
+#include "game/hd/scene/battle_views.h"
+#include "game/hud/hd_words.h"
 #include <algorithm>
 #include <chrono>
 
@@ -361,51 +362,30 @@ static void dma_run(int n) {
         const bool tr = dma_trace && gpu_tracing();
         if (tr) plog("dma list @%08X\n", addr);
         const bool views = view_list_begin(); // online: the list may hold another player's view
-        gpu_hd_list();
-        { const TimingScope timing(TIME_LIST); hd_src_list(addr); } // the HD look: what each packet is (hd_source.cpp)
-        const HdView* in_world = nullptr;      // the view that began and whose world has not all been drawn
         auto send = [&](u32 at) {
             const u32 cnt = r32(at) >> 24;
             buf.resize(cnt);
             for (u32 k = 0; k < cnt; k++) buf[k] = r32(at + 4 + k * 4);
             g_gpu_skip_draw = views && cnt && view_packet(at, buf.data(), cnt);
-            if (cnt && !g_gpu_skip_draw) g_gpu_skip_draw = hd_src_hidden(at);
-            g_hud_mark = cnt ? hud_src_mark(at) : 0;
-            g_hud_src = cnt && hud_src_packet(at);
+            if (cnt && hd_words_packet(at)) g_gpu_skip_draw = true;   // the port writes it (hd_words.cpp)
             if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", at, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");
             g_gpu_packet = at; // frame interpolation matches primitives by the order the game built them
-            const u32* veil = hd_src_veil(at);
-            if (veil && veil[0] == at) gpu_hd_veil(true);     // a see-through model: all of it as one
             g_gpu_word_at = at + 4;
             if (cnt) gpu_dma_write(buf.data(), (int)cnt);
             g_gpu_word_at = 0;
-            if (veil && veil[1] == at) gpu_hd_veil(false);
             g_gpu_packet = 0;
-        };
-        auto begin_world = [&](u32 at) { // after the packet that gives a battle's view its part of the screen
-            const HdView* const view = g_gpu_skip_draw ? nullptr : hd_src_view_at(at);
-            if (!view) return;
-            in_world = view;
-            gpu_hd_backdrop(*view);
-            gpu_hd_ground(*view);
-        };
-        auto put = [&](u32 at, const auto& self) -> void {
-            for (u32 b : hd_src_before(at)) self(b, self);
-            send(at);
-            begin_world(at);
+            if (cnt) draw_view_begun_by(at);
         };
         while (guard++ < 0x100000) {
             u32 hdr = r32(addr);
-            if (!hd_src_held(addr)) put(addr, put);
-            if (in_world && hd_src_world_ends(addr)) { gpu_hd_things(*in_world); in_world = nullptr; }
+            send(addr);
             // the end: 0xFFFFFF (the console stops at bit 23, which is a RAM address here: 16 MB, rec.h)
             if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
             addr = hdr & RAM_MASK & ~3u;
         }
         g_gpu_skip_draw = false;
-        g_hud_src = false;
-        g_hud_mark = 0;
-        hud_src_list_end();
+        battle_views_list_ends();
+        hd_words_list_end();
         if (views) view_list_end();
         c.madr = 0x00FFFFFF;
         dma_finish(n);

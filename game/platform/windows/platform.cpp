@@ -12,7 +12,6 @@
 #include <atomic>
 #include <timeapi.h>
 #include "game/platform/platform_common.h"
-#include "game/tests/hd_left.h"
 #include "game/platform/sdl_platform.h"
 #include <ctime>
 #include <string>
@@ -646,7 +645,6 @@ static DWORD WINAPI watchdog(void*) {
 u32 g_watch_lo, g_watch_len;
 
 void watch_hit(u32 a, u32 v, int size) {
-    if (hd_left_wrote(a)) return;
     static const long long from = getenv("TB_WATCH_FROM") ? atoll(getenv("TB_WATCH_FROM")) : 0; // from that vblank on
     if ((long long)g_dbg_frames < from) return;
     static int hits = 0;

@@ -2,7 +2,6 @@
 // (controllers: gamepad.cpp), audio, presentation through the SDL GPU API (sdl_present.cpp), crash and hang
 // reports. What it shares with the Win32 layer is in platform_common.cpp.
 #include "game/platform/platform_common.h"
-#include "game/tests/hd_left.h"
 #include "game/recompiled/rec.h"
 #include "shared/files.h"
 #include "game/platform/sdl_platform.h"
@@ -332,7 +331,6 @@ void platform_log_stack_here() {
 }
 
 void watch_hit(u32 a, u32 v, int size) {
-    if (hd_left_wrote(a)) return;
     static const long long from = getenv("TB_WATCH_FROM") ? atoll(getenv("TB_WATCH_FROM")) : 0; // from that vblank on
     if ((long long)g_dbg_frames < from) return;
     static int hits = 0;
