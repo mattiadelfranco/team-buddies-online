@@ -4,6 +4,7 @@
 #include "game/hd/models/hd_scene.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/hd/ground/hd_world.h"
+#include "game/hd/models/hd_canvas.h"
 #include "shared/team_colours.h"
 #include "scene_face_look.h"
 #include "scene_mesh_look.h"
@@ -115,14 +116,25 @@ MeshStyle style_of(const std::string& name, u32 part, bool is_wrecked) {
     return style;
 }
 
+Tint tint_when_hit(const Look& look) {
+    Tint tint;
+    tint.is_white = look.is_hit;
+    if (tint.is_white) tint.flash = hd_flash_of(look.plain_colour);
+    return tint;
+}
+
+void wear(Tint& tint, const painting::Worn& worn) {
+    const auto put = [](painting::Rgb colour, float (&on)[3]) { on[0] = colour.r; on[1] = colour.g; on[2] = colour.b; };
+    put(worn.cloth, tint.cloth);
+    put(worn.band, tint.band);
+}
+
 // The port has whole models of its own for the bases of the worlds and for the pole of a base's flag; what tells their teams is on
 // them in the colours that the team's Buddies wear
-Tint tint_of(u32 one, const PlacedPart& part, int port_model) {
+Tint tint_of(u32 one, const std::string& name, const PlacedPart& part, int port_model) {
     constexpr float DARK_BAND = 0.8f;          // the yellow team's band is brown on a Buddy; on a base it is the cloth's, darker
-    Tint tint;
-    tint.is_white = is_of_one_colour(part.look);
-    if (tint.is_white) tint.flash = hd_flash_of(part.look.plain_colour);
-    hd_arm_colours(port_model, part.look.picture_colours, tint.cloth, tint.band);
+    Tint tint = tint_when_hit(part.look);
+    wear(tint, painting::worn_by_thing(name, thing_pictures::picture(part.look.picture).name, (int)colour_shown(one)));
     if (!hd_arm_world(port_model)) return tint;
     const u32 its_base = scenery::base(one), its_team = its_base ? base::team(its_base) : 0;
     const int colour = its_team ? (int)team::colour(its_team) : team_colours::NOBODY;
@@ -135,24 +147,21 @@ Tint tint_of(u32 one, const PlacedPart& part, int port_model) {
     return tint;
 }
 
-// The rings of the pole are in a colour of its palette that no other thing has there, and a yellow that no team's is
-Tint tint_of_pole(const PlacedPart& part) {
-    constexpr u32 RINGS = 9;                   // which colour of the palette
-    Tint tint;
-    tint.is_white = is_of_one_colour(part.look);
-    if (tint.is_white) tint.flash = hd_flash_of(part.look.plain_colour);
-    const Rgb8 rings = colour_of_picture(part.look, RINGS);
-    for (u32 i = 0; i < 3; i++) tint.cloth[i] = tint.band[i] = rings[i];
+// The rings of the pole are in its team's plain colour, as the flag's sparks and the team's numbers
+Tint tint_of_pole(u32 one, const PlacedPart& part) {
+    Tint tint = tint_when_hit(part.look);
+    const painting::Rgb rings = painting::hex(team_colours::of((int)colour_shown(one)).plain);
+    wear(tint, {rings, rings});
     return tint;
 }
 
 // false: the port has no model of its own for that part
-bool add_base_or_pole(u32 one, const PlacedPart& part, Drawing& drawing) {
+bool add_port_scenery(u32 one, const std::string& name, const PlacedPart& part, Drawing& drawing) {
     constexpr u32 POLE = 0x6F32AFB5;           // hd_mesh_hash()
     const PortModel port_model = port_model_of(part, NO_WEAPON);
     if (port_model.number == PortModel::NONE) return false;
     const bool is_pole = hd_mesh_hash(part.polygons) == POLE;
-    return add_port_model(part, NO_WEAPON, is_pole ? tint_of_pole(part) : tint_of(one, part, port_model.number), drawing);
+    return add_port_model(part, NO_WEAPON, is_pole ? tint_of_pole(one, part) : tint_of(one, name, part, port_model.number), drawing);
 }
 
 // Which of the part's own axes stands upright; the wind bends it a little, that does not count. Above is less y
@@ -189,7 +198,7 @@ void add_scenery(const Scene& scene, Drawing& drawing) {
         }
         const std::vector<PlacedPart> parts = parts_of(one.at);
         for (const PlacedPart& part : parts) {
-            if (add_base_or_pole(one.at, part, drawing)) continue;
+            if (add_port_scenery(one.at, name, part, drawing)) continue;
             MeshStyle style = style_of(name, part.who.part, is_wrecked);
             style.up = axis_up(part.place);
             add_mesh(drawing, part, style);
