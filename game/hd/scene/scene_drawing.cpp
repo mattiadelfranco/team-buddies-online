@@ -1,5 +1,6 @@
 // scene_drawing.cpp - draws what was gathered of a view (scene_drawing.h)
 #include "scene_drawing.h"
+#include "game/hd/models/hd_order.h"
 #include "game/hd/models/hd_solid.h"
 #include "game/hd/models/hd_textured.h"
 #include "game/hd/ground/hd_world.h"
@@ -31,20 +32,30 @@ Eye eye_of(const SceneCamera& camera) {
     return eye;
 }
 
+// From a thing's own axes to the camera's
+Place before(const Eye& eye, const Place& place) {
+    Place seen = {};
+    for (u32 row = 0; row < AXES; row++) {
+        seen.m[row][MOVE] = eye.m[row][MOVE];
+        for (u32 column = 0; column <= AXES; column++)
+            for (u32 k = 0; k < AXES; k++) seen.m[row][column] += eye.m[row][k] * place.m[k][column];
+    }
+    return seen;
+}
+
+float line_around() { return hd_ink() * (float)gpu_display().h / 240; } // as gpu.cpp gives it to the port's drawings
+
 HdBodySeen seen_by(const Eye& eye, const SceneCamera& camera, const Place& place) {
     HdBodySeen seen = {};
+    const Place from_camera = before(eye, place);
     for (u32 row = 0; row < AXES; row++) {
-        double length = 0;
-        for (u32 column = 0; column <= AXES; column++) {
-            double sum = column == MOVE ? eye.m[row][MOVE] : 0;
-            for (u32 k = 0; k < AXES; k++) sum += eye.m[row][k] * place.m[k][column];
-            seen.m[row][column] = (float)sum;
-            if (column < MOVE) length += sum * sum;
-        }
+        const double (&along)[AXES + 1] = from_camera.m[row];
+        std::copy(std::begin(along), std::end(along), seen.m[row]);
+        const double length = along[0] * along[0] + along[1] * along[1] + along[2] * along[2];
         seen.row[row] = (float)(1 / std::sqrt(std::max(length, SMALLEST)));
         seen.light[row] = eye.light[row];
     }
-    const float line = hd_ink() * (float)gpu_display().h / 240; // as gpu.cpp gives it to the port's drawings
+    const float line = line_around();
     seen.row[3] = std::max(1.5f * line / (float)camera.reach * seen.m[2][MOVE] * seen.row[2], 0.f);
     seen.screen[0] = (float)camera.middle[0];
     seen.screen[1] = (float)camera.middle[1];
@@ -247,25 +258,116 @@ void Drawing::show_solids(const SceneCamera& camera, bool only_still, float ox, 
     }
 }
 
+namespace {
+
+// The port's own model as it is seen; false: nothing of it is in the picture
+bool port_model_shown(const Eye& eye, const SceneCamera& camera, const PlacedPortModel& one, HdPacket::Turn half, HdShown& shown) {
+    const HdBodySeen seen = seen_by(eye, camera, one.place);
+    double turn[AXES][AXES], at[AXES], from[AXES];
+    for (u32 row = 0; row < AXES; row++) {
+        for (u32 column = 0; column < AXES; column++) turn[row][column] = seen.m[row][column];
+        at[row] = seen.m[row][MOVE];
+    }
+    if (!hd_eye_by(turn, at, from)) return false;
+    const float line = seen.row[3] / std::max(seen.row[2], (float)SMALLEST);
+    const float (&cloth)[3] = one.tint.cloth, (&band)[3] = one.tint.band;
+    const HdArmView view = {turn, at, seen.screen[0], seen.screen[1], seen.screen[2], seen.screen[3], {from[0], from[1], from[2]},
+                            {eye.light[0], eye.light[1], eye.light[2]}, line, one.tint.is_white, half,
+                            {{cloth[0], cloth[1], cloth[2]}, {band[0], band[1], band[2]}}, one.tint.is_cold};
+    shown.clear();
+    if (!hd_arm_draw(one.number, view, shown) || shown.empty()) return false;
+    shown.who = number_of(one.who);
+    return true;
+}
+
+void give_place(const Eye& eye, const Place& place, double (&turn)[AXES][AXES], double (&at)[AXES]) {
+    const Place seen = before(eye, place);
+    for (u32 row = 0; row < AXES; row++) {
+        std::copy(seen.m[row], seen.m[row] + AXES, turn[row]);
+        at[row] = seen.m[row][MOVE];
+    }
+}
+
+HdBuddy part_seen(const Eye& eye, const SceneCamera& camera, const Buddy::Part& part, const std::optional<Place>& body) {
+    HdBuddy seen = part.look;
+    give_place(eye, part.place, seen.m, seen.at);
+    if (body) give_place(eye, *body, seen.bm, seen.bat);
+    seen.ox = (float)camera.middle[0];
+    seen.oy = (float)camera.middle[1];
+    seen.h = (float)camera.reach;
+    seen.wide = (float)camera.wide;
+    seen.line = line_around();
+    std::copy(std::begin(eye.light), std::end(eye.light), seen.light);
+    return seen;
+}
+
+// A Buddy's parts and what it has, as hd_order.h takes them. In its order the farthest come first, as in the game's
+class BuddySeen {
+public:
+    struct Thing { std::optional<HdBuddy> part; const PlacedPortModel* model; HdPacket::Turn half; double ahead; };
+
+    BuddySeen(const Eye& eye, const SceneCamera& camera, const Buddy& buddy) : camera_(camera) {
+        for (const Buddy::Part& part : buddy.parts) {
+            const HdBuddy seen = part_seen(eye, camera, part, buddy.body);
+            things_.push_back({seen, nullptr, HdPacket::WHOLE, seen.at[2]});
+        }
+        for (const PlacedPortModel& model : buddy.things) {
+            const double ahead = before(eye, model.place).m[2][MOVE];
+            const bool goes_around_it = hd_arm_when(model.number) == HdArm::BELT;
+            if (!goes_around_it) { things_.push_back({{}, &model, HdPacket::WHOLE, ahead}); continue; }
+            things_.push_back({{}, &model, HdPacket::FAR_SIDE, ahead});
+            things_.push_back({{}, &model, HdPacket::NEAR_SIDE, ahead});
+        }
+        std::stable_sort(things_.begin(), things_.end(), [](const Thing& one, const Thing& other) { return one.ahead > other.ahead; });
+        for (const Thing& thing : things_) in_order_.push_back(to_order(eye, thing));
+    }
+
+    // draw(thing, the lines it is cut along) for each piece in its order, and at last for what has no place in that
+    template <class Draw> void each(const Draw& draw) const {
+        std::vector<bool> is_drawn(things_.size());
+        for (const hd_order::Piece& piece : hd_order::of(in_order_)) {
+            draw(things_[piece.of], piece.cut);
+            is_drawn[piece.of] = true;
+        }
+        for (size_t i = 0; i < things_.size(); i++) if (!is_drawn[i]) draw(things_[i], hd_order::Cut());
+    }
+private:
+    hd_order::Thing to_order(const Eye& eye, const Thing& thing) const {
+        hd_order::Thing one;
+        if (thing.part) {
+            one.round = &*thing.part;
+            return one;
+        }
+        one.model = thing.model->number;
+        one.turn = thing.half;
+        give_place(eye, thing.model->place, one.m, one.at);
+        one.ox = (float)camera_.middle[0];
+        one.oy = (float)camera_.middle[1];
+        one.h = (float)camera_.reach;
+        one.wide = (float)camera_.wide;
+        return one;
+    }
+
+    const SceneCamera& camera_;
+    std::vector<Thing> things_;
+    std::vector<hd_order::Thing> in_order_;
+};
+
+// GpuDrawState::hd_thing of a Buddy: the numbers after those that gpu.cpp gives. Another one in each view, as each is drawn at once
+int next_buddy() {
+    constexpr int FIRST = DEEP_BUDDY + 0x1000000, MOST = 0x1000000;
+    static int number = 0;
+    number = (number + 1) % MOST;
+    return FIRST + number;
+}
+
+} // namespace
+
 void Drawing::show_port_models(float ox, float oy, const GpuDrawState& state) const {
     const Eye eye = eye_of(camera_);
     static HdShown shown;                        // kept for its memory only
-    for (const PortModel& one : port_models_) {
-        const HdBodySeen seen = seen_by(eye, camera_, one.place);
-        double turn[AXES][AXES], at[AXES], from[AXES];
-        for (u32 row = 0; row < AXES; row++) {
-            for (u32 column = 0; column < AXES; column++) turn[row][column] = seen.m[row][column];
-            at[row] = seen.m[row][MOVE];
-        }
-        if (!camera_place(seen, from)) continue;
-        const float line = seen.row[3] / std::max(seen.row[2], (float)SMALLEST);
-        const float (&cloth)[3] = one.tint.cloth, (&band)[3] = one.tint.band;
-        const HdArmView view = {turn, at, seen.screen[0], seen.screen[1], seen.screen[2], seen.screen[3], {from[0], from[1], from[2]},
-                                {eye.light[0], eye.light[1], eye.light[2]}, line, one.tint.is_white, HdPacket::WHOLE,
-                                {{cloth[0], cloth[1], cloth[2]}, {band[0], band[1], band[2]}}, one.tint.is_cold};
-        shown.clear();
-        if (!hd_arm_draw(one.number, view, shown) || shown.empty()) continue;
-        shown.who = number_of(one.who);
+    for (const PlacedPortModel& one : port_models_) {
+        if (!port_model_shown(eye, camera_, one, HdPacket::WHOLE, shown)) continue;
         g_renderer->hd_shown(shown, ox, oy, state);
         if (g_interp_on) interp_rec_shown(shown, ox, oy, state);
     }
@@ -285,6 +387,47 @@ void Drawing::show_power_ups(float ox, float oy, const GpuDrawState& state) cons
         g_renderer->hd_shown(shown, ox, oy, state);
         if (g_interp_on) interp_rec_shown(shown, ox, oy, state);
     }
+}
+
+void Drawing::show_buddies(float ox, float oy, const GpuDrawState& state) const {
+    const Eye eye = eye_of(camera_);
+    GpuDrawState as_one = state;
+    static HdShown shown;                        // kept for its memory only
+    for (const Buddy& buddy : buddies_) {
+        as_one.hd_thing = next_buddy();
+        BuddySeen(eye, camera_, buddy).each([&](const BuddySeen::Thing& thing, const hd_order::Cut& lines) {
+            if (thing.part) {
+                if (g_renderer->hd_buddy(*thing.part, ox, oy, as_one) && g_interp_on) interp_rec_buddy(*thing.part, (int)ox, (int)oy, as_one);
+                return;
+            }
+            if (!port_model_shown(eye, camera_, *thing.model, thing.half, shown)) return;
+            if (!lines.empty()) hd_order::cut(shown, lines);
+            if (shown.empty()) return;
+            g_renderer->hd_shown(shown, ox, oy, as_one);
+            if (g_interp_on) interp_rec_shown(shown, ox, oy, as_one);
+        });
+    }
+}
+
+void Drawing::show_all_solid(float ox, float oy, const GpuDrawState& state) const {
+    GpuDrawState deep = state;
+    deep.hd_deep = DEEP_SOLID;
+    deep.hd_thing = 0;                           // each is a thing of its own
+    show_solids(camera_, false, ox, oy, deep);
+    show_port_models(ox, oy, deep);
+    show_power_ups(ox, oy, deep);
+    show_buddies(ox, oy, deep);
+    for (const Pictured& one : solid_pictured_) show_pictured(one, ox, oy, deep);
+}
+
+void Drawing::show_whole(const Drawing& whole, float ox, float oy, const GpuDrawState& state) const {
+    const auto veil = [&](bool begins) {
+        g_renderer->hd_veil(begins, state);
+        if (g_interp_on) interp_rec_veil(begins, state);
+    };
+    veil(true);
+    whole.show_all_solid(ox, oy, state);
+    veil(false);
 }
 
 void Drawing::show_triangles(const Triangles& triangles, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const {
@@ -323,7 +466,8 @@ void Drawing::show_pictured(const Pictured& pictured, float ox, float oy, const 
 
 void Drawing::show_loose(const Loose& one, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const {
     if (const Triangles* triangles = std::get_if<Triangles>(&one.what)) show_triangles(*triangles, before, ox, oy, state);
-    else show_pictured(std::get<Pictured>(one.what), ox, oy, state);
+    else if (const Pictured* pictured = std::get_if<Pictured>(&one.what)) show_pictured(*pictured, ox, oy, state);
+    else show_whole(*std::get<Whole>(one.what), ox, oy, state);
 }
 
 double Drawing::ahead_of(const float (&middle)[3]) const { return seen_at(camera_, middle).ahead; }
@@ -332,28 +476,36 @@ void Drawing::see_through(const Who& who, const float (&middle)[3], Triangles tr
     see_through_.push_back({who, ahead_of(middle), std::move(triangles)});
 }
 
+void Drawing::half_seen(const float (&middle)[3], Drawing whole) {
+    see_through_.push_back({{}, ahead_of(middle), std::make_shared<const Drawing>(std::move(whole))});
+}
+
 void Drawing::pictured(const Who& who, const float (&middle)[3], Pictured pictured) {
     if (pictured.is_half_seen) see_through_.push_back({who, ahead_of(middle), std::move(pictured)});
     else solid_pictured_.push_back(std::move(pictured));
 }
 
+void Drawing::show_under_pads(const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const {
+    show_flat(under_pads_, before, ox, oy, state);
+}
+
 void Drawing::show_on_ground(const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const {
+    show_flat(on_ground_, before, ox, oy, state);
+}
+
+void Drawing::show_flat(const std::vector<Loose>& all, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const {
     GpuDrawState deep = state;
     deep.hd_deep = DEEP_SEEN;
     deep.hd_thing = DEEP_ON_GROUND;               // a hill before it hides it
-    for (const Loose& one : on_ground_) show_loose(one, before, ox, oy, deep);
+    for (const Loose& one : all) show_loose(one, before, ox, oy, deep);
 }
 
 void Drawing::show(float ox, float oy, const GpuDrawState& state) const {
     if (camera_.reach <= 0) return;
+    show_all_solid(ox, oy, state);
     GpuDrawState deep = state;
-    deep.hd_deep = DEEP_SOLID;
-    deep.hd_thing = 0;                           // each is a thing of its own
-    show_solids(camera_, false, ox, oy, deep);
-    show_port_models(ox, oy, deep);
-    show_power_ups(ox, oy, deep);
-    for (const Pictured& one : solid_pictured_) show_pictured(one, ox, oy, deep);
     deep.hd_deep = DEEP_SEEN;
+    deep.hd_thing = 0;
     std::vector<const Loose*> far_first;
     for (const Loose& one : see_through_) far_first.push_back(&one);
     std::stable_sort(far_first.begin(), far_first.end(), [](const Loose* one, const Loose* other) { return one->ahead > other->ahead; });

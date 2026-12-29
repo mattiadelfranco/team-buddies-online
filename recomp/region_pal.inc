@@ -38,11 +38,8 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x80088398u, "hd_fx_ring_end"},
     {"ENG", 0x800889C4u, "hd_fx_effect_end"},
     {"ENG", 0x800892E0u, "hd_fx_effect_end"},
-    {"ENG", 0x8009A620u, "hd_fx_shots_end"},
     {"ENG", 0x8008A570u, "hd_fx_effect_end"},
-    {"ENG", 0x8009A238u, "hd_fx_piece_end"},
-    {"ENG", 0x8009C2B4u, "hd_fx_tracer_end"},
-    {"ENG", 0x8009C3B8u, "hd_fx_propeller_end"},
+    {"ENG", 0x8009C6F4u, "hd_fx_next_crates_end"},
 };
 
 // More than four players (game/battle/teams/six.cpp, switch g_six). The game's tables hold four, so its code is patched
@@ -52,20 +49,15 @@ static const RetHook k_return_hooks[] = {
 // after the instruction.
 static Patch k_patches[] = {
     // the HD trial: a square of the ground written, the loops over each kind of object (hd_source.cpp)
-    {"ENG", 0x800B1F30u, nullptr, "hd_src_square(c->r[6], c->r[7]);"},
+    {"ENG", 0x800B1F30u, nullptr, "hd_src_square(c->r[6]);"},
     {"ENG", 0x800991B8u, nullptr, "hd_src_object(c->r[17]);"},
     {"ENG", 0x800997D0u, nullptr, "hd_src_object(c->r[17]);"},
-    {"ENG", 0x80099B74u, nullptr, "hd_src_object(c->r[16]); hd_fx_item(c->r[16]);"},
-    {"ENG", 0x80099ED4u, nullptr, "hd_fx_item_end();"},
+    {"ENG", 0x80099B74u, nullptr, "hd_src_object(c->r[16]);"},
     {"ENG", 0x80099F48u, nullptr, "hd_src_object(c->r[16]);"},
     {"ENG", 0x8009A654u, nullptr, "hd_src_object(c->r[16]);"},
     {"ENG", 0x8009AB4Cu, nullptr, "hd_src_object(c->r[16]);"},
     // the pause menu's secret word that fulfils the goals gives points to the first team, which the port keeps elsewhere
     {"ENG", 0x800AE3BCu, nullptr, "c->r[4] = team_first();"},
-    // the HD look's effects that begin or end within a routine: a vehicle's propeller, each crate missing on a pad (hd_effect.cpp)
-    {"ENG", 0x8009C55Cu, nullptr, "hd_fx_propeller(c);"},
-    {"ENG", 0x8009CB14u, nullptr, "hd_fx_next_crate(c);"},
-    {"ENG", 0x8009CDECu, nullptr, "hd_fx_next_crate_end();"},
     // BATTLE SELECT's list of maps is in: online with 3-6 players Battle Hill too (six.cpp)
     {"MNU", 0x800CE5D8u, nullptr, "six_menu_maps(); maps_table();"},
     // a weapon set's numbers (weapon_set.cpp): the record a weapon (a0, a1) or a shot (a0, a1, a2) is made from
@@ -389,8 +381,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8008CC70u, "hd_fx_effect(c->r[4]);"},
     {"ENG", 0x800892E0u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8008A570u, "hd_fx_small_effect(c->r[4]);"},
-    {"ENG", 0x8009A238u, "hd_fx_dart(c);"},
-    {"ENG", 0x8009C2B4u, "hd_fx_tracer(c);"},
+    {"ENG", 0x8009C6F4u, "hd_fx_leave_out_thing();"},
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
     {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},
