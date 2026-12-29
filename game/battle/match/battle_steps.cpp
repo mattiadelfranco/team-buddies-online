@@ -176,9 +176,8 @@ void battle_step(CPU* c) {
     }
     mem_write32(BATTLE_CLOCK, mem_read32(BATTLE_CLOCK) + 1);
     mem_write32(MILLISECONDS, mem_read32(MILLISECONDS) + MILLISECONDS_A_STEP);
-    if (!setup::tutorial(MATCH_SETUP)) call_game(c, STEP_ENDINGS);
-    for (const u32 routine : {STEP_RULES, STEP_SENSORS, STEP_UNITS, STEP_CRATES, STEP_ITEMS, STEP_WEAPONS, STEP_SHOTS,
-                              STEP_VEHICLES, STEP_EFFECTS, STEP_SCENERY, STEP_SOURCES})
+    for (const u32 routine : {STEP_ENDINGS, STEP_RULES, STEP_SENSORS, STEP_UNITS, STEP_CRATES, STEP_ITEMS, STEP_WEAPONS,
+                              STEP_SHOTS, STEP_VEHICLES, STEP_EFFECTS, STEP_SCENERY, STEP_SOURCES})
         call_game(c, routine);
     if (plays_on_without_members() && mem_read32(BATTLE_CLOCK) % STEPS_A_SECOND == 0) fill_empty_teams(c);
     message_step(c);

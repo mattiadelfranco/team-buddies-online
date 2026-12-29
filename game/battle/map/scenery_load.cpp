@@ -182,8 +182,7 @@ void set_type(CPU* c) {
 }
 
 void measure_body(CPU* c, u32 one) {
-    const bool in_the_way_no_more = has(one, scenery::WRECKED) && setup::tutorial(MATCH_SETUP);
-    if (has(one, scenery::GRAVESTONE) || in_the_way_no_more) make_untouchable(c, one);
+    if (has(one, scenery::GRAVESTONE)) make_untouchable(c, one);
     else if (has(one, scenery::BODY_OF_PARTS)) make_body_of_parts(c, one);
     else if (!shots::call_game(c, ROUTINE_BODY_OF_MESH, one, has(one, scenery::WRECKED) ? RUIN : WHOLE)) make_pillar(c, one);
 
