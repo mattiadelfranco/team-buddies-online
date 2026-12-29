@@ -137,12 +137,12 @@ struct Drawn {                                   // a vehicle, and what is gathe
     explicit Drawn(u32 a_vehicle)
         : one(a_vehicle), its_mesh(model::mesh_at(figure::model(vehicle::model(a_vehicle)), 0)), place(place_of(a_vehicle)) {}
     u32 count() const { return (u32)mesh::part_count(its_mesh); }
-    u32 record(u32 part) const { return mesh::parts(its_mesh) + mesh_part::SIZE * part; }
+    u32 record(u32 part) const { return mesh_part::of(its_mesh, part); }
     // A flash colours a part once: of one that is drawn more than once, only the first. What it colours is not seen through
     PlacedPart& add(u32 part, const Place& in_vehicle, bool is_see_through, s32 rows_on = 0) {
         const bool is_first = std::none_of(parts.begin(), parts.end(), [&](const PlacedPart& other) { return other.who.part == part; });
         const u32 flash = is_first ? thing::flash(one) : 0;
-        parts.push_back(placed_part({one, part}, record(part), place * in_vehicle, {rows_on, flash}));
+        parts.push_back(placed_part({one, part}, its_mesh, part, place * in_vehicle, {rows_on, flash}));
         if (is_see_through && !flash) parts.back().look.is_see_through = true;
         return parts.back();
     }
@@ -169,8 +169,8 @@ void add_rider(Drawn& drawn) {
         for (const u32 column : {1u, 2u}) in_vehicle.m[row][column] *= -1;
     in_vehicle.m[2][MOVE] += ABOVE;
     constexpr u32 HEAD = 0, NO_FLASH = 0;        // a flash of its walker leaves it as it is
-    const u32 head = mesh::parts(model::mesh_at(figure::model(thing::skeleton(rider)), 0)) + mesh_part::SIZE * HEAD;
-    drawn.parts.push_back(placed_part({rider, HEAD}, head, drawn.place * in_vehicle, {(s16)thing::colour(rider), NO_FLASH}));
+    const u32 its_body = model::mesh_at(figure::model(thing::skeleton(rider)), 0);
+    drawn.parts.push_back(placed_part({rider, HEAD}, its_body, HEAD, drawn.place * in_vehicle, {(s16)thing::colour(rider), NO_FLASH}));
 }
 
 void add_walker(Drawn& drawn) {
@@ -209,7 +209,7 @@ std::vector<PlacedPart> parts_of_vehicle(u32 one) {
     default: add_most_species(drawn);
     }
     std::vector<PlacedPart>& parts = drawn.parts;
-    parts.erase(std::remove_if(parts.begin(), parts.end(), [](const PlacedPart& part) { return !mem_read32(part.polygons); }), parts.end());
+    parts.erase(std::remove_if(parts.begin(), parts.end(), [](const PlacedPart& part) { return !part.shape; }), parts.end());
     return std::move(parts);
 }
 

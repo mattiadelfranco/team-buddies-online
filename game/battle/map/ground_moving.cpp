@@ -1,4 +1,4 @@
-// ground_moving.cpp - the rewrite, family OURS_GROUND: what moves on the ground by itself (ground.h): the squares that show one
+// ground_moving.cpp - what moves on the ground by itself (ground.h): the squares that show one
 // picture after another, a crate pad's too, and the bubbles of lava.
 #include "ground.h"
 #include "game/battle/camera/view_routines.h"
@@ -121,7 +121,7 @@ void drop_gravestone(CPU* c, s32 colour, const Vector& place) {
     scenery_ours::start_moving(one);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/ground.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void step_moving_squares(CPU*) { step_moving_squares(); }                                                   // ENG 800A921C
 void colour_pad(CPU* c) { colour_pad(c->r[4], c->r[5]); }                                                // ENG 800A7AB0
 void drop_gravestone(CPU* c) {                                                                              // ENG 800A7BA4

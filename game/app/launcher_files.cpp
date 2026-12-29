@@ -132,12 +132,12 @@ bool draw_toy(VecPic& picture, int toy) {
     constexpr float AT = 3, SIZE = 90;
     static constexpr struct { int toy; const char* picture; } NEAREST[] = {{6, "tank"}, {51, "laser"}, {151, "skirttank"}, {160, "tank"},
         {161, "skirttank"}, {163, "boxtank"}, {164, "tank"}, {167, "tank"}};
-    static constexpr struct { int toy; u32 dots; } BY_THEIR_DOTS[] = {{122, 0xDA67E665}, {123, 0x854E4EFC}, {127, 0x4CB56C2B}, {153, 0x1410EAB6}};
+    static constexpr struct { int toy; u32 number; } BY_NUMBER[] = {{122, 0xDA67E665}, {123, 0x854E4EFC}, {127, 0x4CB56C2B}, {153, 0x1410EAB6}};
     constexpr int ANKH = 91;
     picture.size(96, 96);
-    u32 dots = 0;
-    for (const auto& known : BY_THEIR_DOTS) if (known.toy == toy) dots = known.dots;
-    if (hd_item(picture, toy, toy == ANKH ? "ANKH" : nullptr, dots, AT, AT, SIZE)) return true;
+    ToyPicture its{toy, toy == ANKH ? "ANKH" : "", 0};
+    for (const auto& known : BY_NUMBER) if (known.toy == toy) its.number = known.number;
+    if (hd_item(picture, its, AT, AT, SIZE)) return true;
     for (const auto& other : NEAREST) if (other.toy == toy) return hd_picture(picture, other.picture, AT, AT, SIZE);
     return false;
 }

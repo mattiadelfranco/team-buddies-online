@@ -1,4 +1,4 @@
-// models_clips.cpp - the rewrite, family OURS_MODELS: the clips and gaits of a battle, which its movesets and weapons share.
+// models_clips.cpp - the clips and gaits of a battle, which its movesets and weapons share.
 // Each kind has a list of places (game_list) and its records in one piece of memory.
 #include "game/battle/memory/battle_storage.h"
 #include "models.h"
@@ -65,7 +65,7 @@ void make_room() {
 
 void free_gait(u32 one) { lists::give_back(GAIT_LIST, (u32)gait::place(one)); }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/models.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void forget_lists(CPU*) { forget_lists(); }               // ENG 80096754
 u32 lay_out_lists(CPU*) { lay_out_lists(); return 1; }    // ENG 800960B4
 u32 make_room(CPU*) { make_room(); return 1; }            // ENG 800960EC

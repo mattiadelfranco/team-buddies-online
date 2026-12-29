@@ -1,5 +1,5 @@
-// routine_saved.h - test harness of the rewrite: the cases of routine_test.cpp with what the game's own routines did in them,
-// kept in files. Ours can then be tested when the game's own are no longer compiled.
+// routine_saved.h - test harness of the rewrite: the cases of routine_test.cpp with what a routine did in them, kept in files.
+// A later game can then be tested against them: the first were kept from the game's own routines, now no longer compiled.
 //
 // The files hold what comes from the disc: they stay on the PC that made them, never in the repository, a package or a
 // folder that is shared.
@@ -17,7 +17,7 @@ struct SavedStart {
     u32 gte_data[GTE_NUMBERS], gte_control[GTE_NUMBERS];
 };
 
-// One call of the game's own routine: with what, and what it left
+// One call of a routine: with what, and what it left
 struct SavedCase {
     struct Word { u32 address, value; };
     u32 number;

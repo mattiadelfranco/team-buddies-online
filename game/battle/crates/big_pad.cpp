@@ -8,8 +8,10 @@
 #include <algorithm>
 #include <cstring>
 #include <vector>
+#include "game/battle/map/ground.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/pad_table.h"
+#include "game/battle/physics/physics.h"
 #include "game/console/psx.h"
 #include "game/data/custom_levels.h"
 #include "game/recompiled/rec.h"
@@ -34,20 +36,7 @@ const u32 FACING = 18, X = 8, Z = 12;   // of a unit; X and Z of a crate too
 const u32 FLAGS = 184, SHAPE = 192, ON_PAD = 196, PLACE = 200, BODY = 104, BODY_KIND = 16, BOX = 3;   // of a crate
 const u32 JUST_PUT = 1, REFUSED = 2, GOES = 4, BLUE = 0x40, STILL = 0x100;
 
-const u32 ENG_MARK_TILE = ra(0x800A5500u);     // a0, a1 = x, z, a2 = 1: the ground's tile there is a pad's, 0: no more
-const u32 ENG_BODY_SIZE = ra(0x8007EBD0u);     // a0 = a body, a1 = its three sides
-const u32 ENG_BODY_OFFSET = ra(0x8007E978u);   // a0 = a body, a1 = its centre from its place
-
 int at16(u32 a) { return (s16)mem_read16(a); }
-
-u32 call(CPU* c, u32 fn, u32 a0, u32 a1, u32 a2) {
-    c->r[4] = a0;
-    c->r[5] = a1;
-    c->r[6] = a2;
-    c->r[31] = ra(0x800E4B20u);
-    rec_lookup(fn)(c);
-    return c->r[2];
-}
 
 struct Pile { int x, y, z, w, h, d; };         // in squares of its pad, y up
 
@@ -161,11 +150,9 @@ u32 big_pad_item(u32 crate, u32 place) {
 // a pad is set up, or destroyed: the ground's tiles under it (the game does the four of its own pad)
 void big_pad_tiles(CPU* c, u32 pad, u32 on) {
     if (!big_pad()) return;
-    const CPU keep = *c;
     for (int z = 0; z < 3; z++)
         for (int x = 0; x < 3; x++)
-            call(c, ENG_MARK_TILE, (u32)(at16(pad + PAD_X) + x * (BIG / 2 - (x == 2))), (u32)(at16(pad + PAD_Z) + z * (BIG / 2 - (z == 2))), on);
-    *c = keep;
+            terrain::keep_square((s16)(at16(pad + PAD_X) + x * (BIG / 2 - (x == 2))), (s16)(at16(pad + PAD_Z) + z * (BIG / 2 - (z == 2))), on != 0);
 }
 
 // the tiles that take the team's colour: a pad's first column or row of them and the next; here the third counts as that
@@ -227,9 +214,7 @@ bool big_pad_join(CPU* c, u32 crate) {
                             all = crates;
                         }
     if (all.empty()) return false;
-    const CPU keep = *c;
-    const u32 one = square(pad, b.x, b.y, b.z), at = c->r[29] - 48;
-    c->r[29] -= 96;
+    const u32 one = square(pad, b.x, b.y, b.z);
     bool blue = false;
     for (u32 e : all) {
         const u32 flags = mem_read32(e + FLAGS);
@@ -246,10 +231,7 @@ bool big_pad_join(CPU* c, u32 crate) {
     if (!(mem_read32(one + FLAGS) & STILL)) mem_write32(one + FLAGS, mem_read32(one + FLAGS) | JUST_PUT);
     mem_write32(one + BODY + BODY_KIND, BOX);
     const int side[3] = {b.w * SQUARE - 20, b.h * SQUARE - 20, b.d * SQUARE - 20};
-    for (u32 i = 0; i < 4; i++) mem_write16(at + 2 * i, (u16)(i < 3 ? side[i] : 0));
-    call(c, ENG_BODY_SIZE, one + BODY, at, 0);
-    for (u32 i = 0; i < 4; i++) mem_write16(at + 2 * i, (u16)(i == 1 ? -side[1] / 2 : 0));
-    call(c, ENG_BODY_OFFSET, one + BODY, at, 0);
-    *c = keep;
+    physics::set_box(one + BODY, (u32)side[0], (u32)side[1], (u32)side[2]);
+    physics::set_offset(one + BODY, shots::Vector{0, (s16)(-side[1] / 2), 0});
     return true;
 }

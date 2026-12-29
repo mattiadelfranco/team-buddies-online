@@ -255,9 +255,9 @@ static bool is_control(u32 i) {
     return op >= 1 && op <= 7;
 }
 
-// A custom level is data from anyone, and a pointer gone wrong could lead into it: while one is picked, only the game's own
-// programs run here (the executable and the overlays that are loaded), never what lies elsewhere in RAM.
-static bool in_game_code(u32 pc) {
+// What of the game's own code still runs: the console's libraries, in the executable and in SYS. The two programs of a battle
+// (ENG and GAME) are in the memory for their data alone.
+static bool in_libraries(u32 pc) {
     pc = 0x80000000u | (pc & RAM_MASK);
     static int last = 0;
     for (int k = 0; k < g_rec_image_count; k++) {
@@ -268,16 +268,25 @@ static bool in_game_code(u32 pc) {
     return false;
 }
 
+// Someone calls an address without code: a routine of a battle's programs, which the port should have called by its name, or a
+// pointer gone wrong. The game cannot go on, but while a custom level is on: that is data from anyone, and what it leads to is
+// left out. The game the tests run on stops there too
+static void routine_is_missing(u32 pc, u32 called_from) {
+#ifdef TB_ENGINE
+    if (pack_on()) {
+        log_once("custom level code", "a call to %08X, outside the game's code, ignored: a custom level is on (ra=%08X)\n", pc, called_from);
+        return;
+    }
+#endif
+    fatal("The game called a routine that is not there (%08X, from %08X).", pc, called_from);
+}
+
 void interp_call(CPU* c, u32 pc) {
-    const bool guard = pack_on();
-    if (!guard || in_game_code(pc)) note_miss(pc);
+    if (in_libraries(pc)) note_miss(pc);
     const u32 ra_entry = c->r[31];
     int bad = 0;
     for (;;) {
-        if (guard && !in_game_code(pc)) {
-            log_once("custom level code", "a call to %08X, outside the game's code, ignored: a custom level is on (ra=%08X)\n", pc, ra_entry);
-            return;
-        }
+        if (!in_libraries(pc)) { routine_is_missing(pc, ra_entry); return; }
         u32 i = mem_read32(pc);
         u32 op = i >> 26, rs = (i >> 21) & 31, rt = (i >> 16) & 31;
         if (!is_control(i)) {

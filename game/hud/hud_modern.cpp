@@ -280,18 +280,12 @@ const FpsOverlay* hud_modern_build_box(int ww, int wh, const BuildBoxView& v, co
         p.size(W, H);
         const float r = 18 * u;
         auto box = [&](int x, int y, bool lit) { hd_plate(p, (float)x, (float)y, (float)cell, (float)cell, r, u, lit ? PLATE_GOLD : PLATE_NIGHT, lit ? 1 : 0.86f); };
-        // the picture of row i: the port's crate, else the item's, or the map's own picture
+        // the picture of row i: the crate, else the item's, or its number while the map is not loaded
         auto item = [&](int i, int x, int y) {
-            const BuildIcon& b = icons.icon[i];
             if (i == 0) hd_icon(p, HD_CRATE, (float)x + pad, (float)y + pad, (float)C);
-            else if (hd_item(p, b.toy, b.name, b.crc, (float)x + pad, (float)y + pad, (float)C, v.team)) {}
-            else if (b.w > 0) {
-                BuildIcon cut = b;
-                if (!build_icon_crop(cut)) return;
-                const float z = (float)C / std::max(cut.w, cut.h), bw = cut.w * z, bh = cut.h * z;
-                vec_image(p, cut.px.data(), cut.w, cut.h, x + pad + (C - bw) / 2, y + pad + (C - bh) / 2, bw, bh);
-            } else {
-                const std::string t = std::to_string(i); // not found: its number
+            else if (icons.row[i].toy >= 0) hd_item(p, icons.row[i], (float)x + pad, (float)y + pad, (float)C, v.team);
+            else {
+                const std::string t = std::to_string(i);
                 vec_text(p, t, x + (cell - vec_text_width(t, 48 * u)) / 2, y + cell * 0.68f, 48 * u, 9 * u);
             }
         };

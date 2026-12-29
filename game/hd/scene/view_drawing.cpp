@@ -1,4 +1,4 @@
-// view_drawing.cpp - the rewrite: a view of a battle is drawn from what the battle's memory holds, in place of ENG 800A59B8.
+// view_drawing.cpp - a view of a battle is drawn from what the battle's memory holds, in place of ENG 800A59B8.
 //
 // What the view shows, the world and the HUD, is read first and drawn later (battle_views.h).
 // It does the same whatever draws the picture, or nothing does (TB_RENDERER=software): online the memory is one.

@@ -1,18 +1,23 @@
-// copied_entries.cpp - the files of BUDDIES.DAT that the battles still read in the disc's own shape (models, moves, tables, words),
-// each as it is. What our texts have (levels/) is left out: how a level's map is laid out, the rules, when crates fall.
+// copied_entries.cpp - the files of BUDDIES.DAT that the battles still read in the disc's own shape (levels, moves, tables, words),
+// each as it is but for the models and the pictures in it: thing_measures.h. What our texts have (levels/) is left out: how a
+// level's map is laid out, the rules, when crates fall.
 #include "game_data.h"
 #include "level_pictures.h"
 #include "level_settings.h"
 #include "parts.h"
+#include "thing_measures.h"
 
 namespace converter {
 namespace {
 
+// What the battles have of one
 std::vector<uint8_t> kept_of(uint32_t number, std::vector<uint8_t> entry) {
-    if (game_data::is_level(number)) return level_pictures(entry);
+    constexpr uint32_t BALL = 3, TURNING_DISC = 1256;    // that of a Bomb Ball battle, and one that no battle shows
+    if (number == BALL || number == TURNING_DISC) return measures_of_model(entry);
+    if (game_data::is_level(number)) return with_measures(level_pictures(entry));
     if (game_data::is_rules(number)) return {};
-    if (game_data::has_settings_of_maps(number)) return settings_without_times(std::move(entry));
-    return entry;
+    if (game_data::has_settings_of_maps(number)) entry = settings_without_times(std::move(entry));
+    return with_measures(entry);
 }
 
 } // namespace

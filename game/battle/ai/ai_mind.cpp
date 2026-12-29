@@ -444,7 +444,7 @@ void walk_past(u32 of_mind, u32 what) { watch(of_mind, mind::other_crate, what);
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 u32 ai_mind_construct_fresh(CPU* c) { return mind_make(c->r[4]); }                                            // GAME 800CCA4C

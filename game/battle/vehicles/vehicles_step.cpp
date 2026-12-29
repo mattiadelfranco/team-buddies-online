@@ -1,10 +1,10 @@
-// vehicles_step.cpp - the rewrite, family OURS_VEHICLES: what is the same for every vehicle and turret in a step, what a
+// vehicles_step.cpp - what is the same for every vehicle and turret in a step, what a
 // hit does to one, and how it blows up.
 //
 // The step of a species (method STEP) begins with step() below and then moves the vehicle. One that has lost all its life
 // gets TIMED: it smokes and shakes for three seconds more, and then blows up. BOSS alone says itself when it goes.
 //
-// Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/buddies/units.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/match/messages.h"
@@ -327,7 +327,7 @@ void sound_of_engine(u32 the_vehicle) {
     if (vehicle::engine_sound(the_vehicle)) play_engine(the_vehicle, vehicle::engine_effort(the_vehicle));
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 step(CPU* c) { return step(c, c->r[4]); }                  // GAME 800F31C8
 void blow_up(CPU* c) { blow_up(c, c->r[4]); }                  // GAME 800F3440
 void smoke(CPU* c) { smoke(c, c->r[4]); }                      // GAME 800F50EC

@@ -39,7 +39,7 @@ inline u32 next_of(const UnitPlaces& places, u32 one) {
     return place == game_list::END ? first_of(places) : places.at(place);
 }
 
-// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+// The CPU* that some functions still take goes with the console's libraries.
 namespace unit_places {
 
 // ---- as the battle's code comes into memory, and as a battle starts

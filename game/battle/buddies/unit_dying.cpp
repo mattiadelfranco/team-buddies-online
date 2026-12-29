@@ -1,4 +1,4 @@
-// unit_dying.cpp - the rewrite's units family: how a unit that has died goes: it swells and bursts, and its hands fly away.
+// unit_dying.cpp - how a unit that has died goes: it swells and bursts, and its hands fly away.
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/stack_room.h"
@@ -191,5 +191,5 @@ void unit_dying_step(CPU* c, u32 buddy) {
     bodies::step_body(c, buddy);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_dying_step(CPU* c) { unit_dying_step(c, c->r[4]); }   // ENG 80062AE4

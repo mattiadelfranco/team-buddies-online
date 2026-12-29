@@ -45,6 +45,7 @@ sh "$ROOT/tools/package_maker.sh" "$D" "$OUT"
 # hd/. Newer ones take hd/<name> too: a later release can move them there. They are not in maker/id.txt.
 for f in "$ROOT"/hd/*; do case "$f" in *.md) ;; *) cp "$f" "$D/maker/" ;; esac; done
 cp "$ROOT"/levels/*.txt "$D/maker/"            # the game's maps and their rules, there for the same reason
+for f in "$ROOT"/values/*.txt; do cp "$f" "$D/maker/values_$(basename "$f")"; done   # the battles' numbers (values/), as hd/
 MAKER=$(cd "$D" && find maker -type f)
 # exactly these files, nothing else
 { printf '%s\n' $GAMES TeamBuddies.exe TeamBuddiesLauncher.exe SDL3.dll CHANGELOG.md LICENSE PLAYING.md README.txt $MAKER; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"

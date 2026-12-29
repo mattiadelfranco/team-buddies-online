@@ -1,4 +1,4 @@
-// vehicles_wheels.cpp - the rewrite, family OURS_VEHICLES: how a vehicle that moves begins and ends, its step, and its wheels.
+// vehicles_wheels.cpp - how a vehicle that moves begins and ends, its step, and its wheels.
 //
 // Such a vehicle is as many as six wheels, or points where it stands or hovers, held together by springs. What its driver
 // asks for ends up as a drive of each wheel and an angle it points at (each species' STEERS). Then forces act on each wheel:
@@ -7,7 +7,7 @@
 //
 // Up is negative, as everywhere in the game. A wheel's velocity is in 64ths of the map's unit.
 //
-// Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/maths/calculations.h"
 #include "game/battle/map/ground.h"
 #include "game/battle/physics/physics.h"
@@ -417,7 +417,7 @@ void stay_on_ground(u32 the_vehicle) {
     }
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 make_moving(CPU* c) { return make_moving(c, c->r[4], c->r[5], c->r[6]); }     // GAME 800F75DC
 void end_moving(CPU* c) { end(c, c->r[4], shots::frees_place(c->r[5])); }         // GAME 800F77F8
 u32 step_moving(CPU* c) { return step_moving(c, c->r[4]); }                       // GAME 800F784C

@@ -1,4 +1,4 @@
-// species.h - what the rewrite's species_*.cpp share (family OURS_SPECIES, recomp/species.inc): the units that are more than
+// species.h - what species_*.cpp share: the units that are more than
 // a plain Buddy. Which of these functions a species has in the place of what all units do says its type (species_types.h).
 //   species_types.cpp        the type of each species
 //   species_new.cpp          a new unit of a type, by the species that type is of

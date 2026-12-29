@@ -2,7 +2,7 @@
 // the records are in game_records.h: game_list, list_ends, watch_link, watcher, thing. The figures they are drawn as:
 // game/battle/models/figures.h.
 //
-// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+// The CPU* that some functions still take goes with the console's libraries.
 #pragma once
 #include "game_records.h"
 #include "lists_routines.h"

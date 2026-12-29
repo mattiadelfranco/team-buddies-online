@@ -1,4 +1,4 @@
-// physics_body.cpp - the rewrite, family OURS_PHYSICS: the body of a thing, its shape for collisions. A body is a ball, an
+// physics_body.cpp - the body of a thing, its shape for collisions. A body is a ball, an
 // upright pillar, a box, a line (only while something is looked for along it) or nothing at all. Here it is made, moved and
 // turned along with its thing, and asked about its size and what it holds.
 // All of it leaves the same memory as the game's own routines did, the game's mistakes
@@ -294,7 +294,7 @@ void body_follows(u32 one) { follow(one, vector_at(one + thing::ANGLES), maths::
 
 void body_follows_turned(u32 one, const Vector& angles) { follow(one, angles, maths::turning(angles)); }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/physics.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 body_begin(CPU* c) { return make_new(c->r[4]); }                                                        // ENG 8007CBAC
 void direction(CPU* c) { shots::write_vector(c->r[6], shots::direction_of(vector_at(c->r[5]))); }           // ENG 8007CDA4
 u32 body_holds(CPU* c) { return what_holds(c->r[4], c->r[5], c->r[6] != 0, c->r[7]); }                      // ENG 800808AC

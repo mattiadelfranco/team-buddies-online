@@ -1,4 +1,4 @@
-// physics_meet.cpp - the rewrite, family OURS_PHYSICS: which things a body or a place meets. The game looks in the sector of
+// physics_meet.cpp - which things a body or a place meets. The game looks in the sector of
 // the body and in those next to it, and there in the lists of the kinds it is asked for.
 // All of it leaves the same memory as the game's own routines did, the game's mistakes
 // included: online play and the recorded results depend on what is found and in which order. Unlike in the
@@ -106,7 +106,7 @@ std::vector<u32> things_at(u32 kinds, u32 place, u32 left_out) {
     return found;
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/physics.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 namespace {
 
 u32 write_pairs(u32 own, u32 others, const std::vector<TouchingParts>& pairs) {

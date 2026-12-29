@@ -2,7 +2,7 @@
 //
 // A condition's record names an operation by its number (game_records.h, condition). The game knows 0 to 20, each a case of
 // two of its routines (ENG 80072528 and 80072788). From FIRST_NEW_OPERATION up they are entries of the list below, and those
-// two routines come here (recomp/mode_rules.inc). A new operation is a new entry at the end: a level holds the number, so
+// two routines come here. A new operation is a new entry at the end: a level holds the number, so
 // no entry ever moves, and OPERATIONS_END in rule_routines.h says how many there are, as the checks of a level need it.
 //
 // Points before were given only by the rules of a battle for the team that held a zone. GIVE_POINTS gives them to any team,

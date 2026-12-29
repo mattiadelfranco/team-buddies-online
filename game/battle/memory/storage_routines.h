@@ -3,7 +3,7 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// The memory for what is loaded (battle_storage.cpp, recomp/battle_storage.inc): what is known of its blocks and marks; and the
+// The memory for what is loaded (battle_storage.cpp): what is known of its blocks and marks; and the
 // port's answers to the game's own routines that take some
 const u32 STORAGE_LISTS = PORT_RAM + 0x75400, STORAGE_LISTS_BYTES = 0x1600;
 REC_API void storage_begin(CPU* c);

@@ -563,7 +563,7 @@ u32 fly_make_to_place(CPU*, u32 memory, u32 order, u32 of_mind, u32 place) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 void ai_vehicle_begin(CPU* c) { DRIVE.begin(c, goal_behind(c->r[4]), c->r[5], c->r[6]); }                // GAME 800DA018

@@ -18,17 +18,18 @@
 // 8007772C): the same item and free build as after L2, without the taps between, their sound or the picture of each
 // item on the way. Free build on loses the globe the game floats over the stacking pad when L2 is held.
 // The pictures are the battle's (thing_pictures.h): each item's record (a table of pointers at 80117E94, item - 1) says at +14 (u16)
-// which one is its own, and the globe and the crate's face are found by their names; every map loads its own pictures for the items.
+// which one is its own; every map loads its own pictures for the items. What is drawn is the port's picture for that toy (hd_items.cpp).
 // Shown in a running battle when the player has a team, not while the battle's menu is open nor once the battle has
 // ended (battle_over, online_pause.cpp).
+#include "game/battle/ai/ai.h"
 #include "game/battle/match/battle_program.h"
 #include "game/battle/crates/big_pad_routines.h"
 #include "game/data/mind_numbers.h"
 #include "game/menus/loading_screen.h"
 #include "game/platform/platform_common.h"
 #include "game/battle/memory/team_table.h"
+#include "game/battle/teams/teams.h"
 #include "game/battle/pictures/thing_pictures.h"
-#include "shared/tbmap.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
@@ -39,8 +40,6 @@ namespace {
 
 const u32 BATTLE_STATE = ra(0x800BDF8Cu);
 const int ITEMS[BUILD_ROWS] = {0, 1, 2, 3, 6, 7, 11}; // the chain's order from NONE
-const char* const GLOBE = "BUILDANY";
-const char* const CRATE = "UNICRATE";
 // a command in a pad's bits: all four directions, the command in the shape buttons
 const u16 DPAD = PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT, SHAPES = PAD_TRIANGLE | PAD_CIRCLE | PAD_CROSS | PAD_SQUARE;
 enum { CMD_ITEM = 1, CMD_FREE_ON = 8, CMD_FREE_OFF = 9 }; // CMD_ITEM + row
@@ -68,20 +67,16 @@ u32 team_of_player(int p) {
     return is_a_team(t) ? t : 0;
 }
 
-// a function of the game's, called as the game would (a0, a1), with the CPU as it was kept around it: from the frame's
-// input (build_hud_apply), at the same point of every machine's game; false if it is not there
-bool game_call(u32 fn, u32 a0, u32 a1) {
-    const RecFn f = rec_lookup(fn);
-    if (!f) return false;
-    CPU* c = &g_cpu;
-    const CPU keep = *c;
-    c->r[4] = a0;
-    c->r[5] = a1;
-    c->r[29] -= 256; // below what the interrupted code keeps on its stack
-    f(c);
-    *c = keep;
-    return true;
-}
+// The game's CPU for the battle's code that the frame's input calls (build_hud_apply), at the same point of every
+// machine's game: the stack below what the interrupted code keeps on it, and everything as it was afterwards
+class BetweenSteps {
+public:
+    BetweenSteps() : before_(g_cpu) { g_cpu.r[29] -= 256; }
+    ~BetweenSteps() { g_cpu = before_; }
+    CPU* cpu() { return &g_cpu; }
+private:
+    const CPU before_;
+};
 
 // this machine's player's team
 u32 my_team() { return team_of_player(netplay_active() ? netplay_local_slot() : 0); }
@@ -92,14 +87,14 @@ int row_of(int item) {
 }
 
 // ---------------------------------------------------------------- the game's pictures
-// If it is a small one with colours of its own; else nullptr
-const thing_pictures::Picture* small_picture(thing_pictures::Number number) {
+// The one with that place among the battle's (thing_pictures::at_place), if it is a small one with colours of its own; else nullptr.
+// place: below 0 none
+const thing_pictures::Picture* sprite(int place) {
     constexpr u32 LARGEST = 64;
-    const thing_pictures::Picture& its = thing_pictures::picture(number);
+    if (place < 0) return nullptr;
+    const thing_pictures::Picture& its = thing_pictures::picture(thing_pictures::at_place((u32)place));
     return its.first_row && its.width <= LARGEST && its.height <= LARGEST ? &its : nullptr;
 }
-// The one with that place among the battle's (thing_pictures::at_place), below 0 none
-const thing_pictures::Picture* sprite(int place) { return place < 0 ? nullptr : small_picture(thing_pictures::at_place((u32)place)); }
 
 // 1 to 11, and 19 to 31 on pads of 3 x 3 squares: what the piles only they hold make (big_pad.cpp)
 bool item_known(int item) { return (item >= 1 && item <= 11) || (item >= 19 && item < 19 + (int)big_pad_more()); }
@@ -118,27 +113,10 @@ int item_toy(int item) {
     return its_toy ? (int)toy::row(its_toy) : -1;
 }
 
-// which picture it is: its name and the CRC-32 of its dots, two to a byte, the first one in the lower half
-void identify(const thing_pictures::Picture& its, int toy, BuildIcon& out) {
-    out.toy = toy;
-    std::fill(std::begin(out.name), std::end(out.name), '\0');
-    std::copy(its.name.begin(), its.name.end(), out.name);
-    std::vector<u8> pairs;
-    for (size_t dot = 0; dot + 1 < its.dots.size(); dot += 2) pairs.push_back((u8)(its.dots[dot] | its.dots[dot + 1] << 4));
-    out.crc = tbmap::crc32(pairs.data(), pairs.size());
-}
-
-// its dots as premultiplied RGBA, its own size
-void decode(const thing_pictures::Picture& its, BuildIcon& out) {
-    const thing_pictures::Row& colours = thing_pictures::row(its.first_row);
-    out.w = (int)its.width;
-    out.h = (int)its.height;
-    out.px.clear();
-    for (const u8 dot : its.dots) {
-        const u16 c = colours[dot];
-        const u32 r = (c & 31) * 255 / 31, g = ((c >> 5) & 31) * 255 / 31, b = ((c >> 10) & 31) * 255 / 31;
-        out.px.push_back(c ? r | g << 8 | b << 16 | 0xFF000000u : 0);
-    }
+// the picture of sprite i, as that of this toy
+ToyPicture sprite_picture(int i, int toy) {
+    const thing_pictures::Picture* const its = sprite(i);
+    return its ? ToyPicture{toy, its->name, its->number} : ToyPicture{};
 }
 
 // the game thread's state
@@ -167,44 +145,14 @@ void read_icons() {
     if (--s_refresh > 0) return;
     s_refresh = 30;
     BuildIcons ic;
-    for (int i = 0; i < BUILD_ICONS; i++) {
-        const bool is_item = i > 0 && i < BUILD_ROWS;
-        const thing_pictures::Picture* const its = is_item ? sprite(item_sprite(ITEMS[i])) : small_picture(thing_pictures::find(i == 0 ? CRATE : GLOBE));
-        if (!its) continue;
-        decode(*its, ic.icon[i]);
-        if (is_item) identify(*its, item_toy(ITEMS[i]), ic.icon[i]);
-    }
+    for (int i = 1; i < BUILD_ROWS; i++) ic.row[i] = sprite_picture(item_sprite(ITEMS[i]), item_toy(ITEMS[i]));
     std::lock_guard<std::mutex> g(s_mx);
-    bool same = true;
-    for (int i = 0; i < BUILD_ICONS; i++) same &= ic.icon[i].px == s_icons.icon[i].px && ic.icon[i].toy == s_icons.icon[i].toy;
-    if (same) return;
+    if (std::equal(std::begin(ic.row), std::end(ic.row), std::begin(s_icons.row))) return;
     ic.version = s_icons.version + 1;
     s_icons = std::move(ic);
 }
 
 } // namespace
-
-bool build_icon_crop(BuildIcon& b) {
-    int x0 = b.w, y0 = b.h, x1 = -1, y1 = -1;
-    for (int t = 0; t < b.w * b.h; t++)
-        if (b.px[(size_t)t] >> 24) { x0 = std::min(x0, t % b.w); x1 = std::max(x1, t % b.w); y0 = std::min(y0, t / b.w); y1 = std::max(y1, t / b.w); }
-    if (x1 < 0) return false;
-    const int w = x1 - x0 + 1, h = y1 - y0 + 1;
-    std::vector<u32> cut((size_t)w * h);
-    for (int t = 0; t < w * h; t++) cut[(size_t)t] = b.px[(size_t)(y0 + t / w) * b.w + x0 + t % w];
-    b.px.swap(cut);
-    b.w = w;
-    b.h = h;
-    return true;
-}
-
-static bool sprite_picture(int i, int toy, BuildIcon& out) {
-    const thing_pictures::Picture* const its = sprite(i);
-    if (!its) return false;
-    decode(*its, out);
-    identify(*its, toy, out);
-    return build_icon_crop(out);
-}
 
 // the sprite of a toy, once the map loaded one; -1: there is no such toy
 static const int TOYS_IN_ALL = 180;
@@ -212,10 +160,7 @@ static int toy_sprite(int toy) {
     const u32 table = mem_read32(ra(0x800BC32Cu));
     return toy >= 0 && toy < TOYS_IN_ALL && table ? (int)toy::icon(table + toy::SIZE * (u32)toy) : -1;
 }
-bool build_hud_toy_picture(int toy, BuildIcon& out) {
-    const int its_sprite = toy_sprite(toy);
-    return its_sprite >= 0 && sprite_picture(its_sprite, toy, out);
-}
+ToyPicture build_hud_toy_picture(int toy) { return sprite_picture(toy_sprite(toy), toy); }
 // the toy that sprite is of: one the piles build in this battle, or else (what a pad gives by itself) any that has it; -1: none
 static int toy_shown_by(int its_sprite) {
     const int LAST_ITEM = 31;
@@ -224,10 +169,11 @@ static int toy_shown_by(int its_sprite) {
     return -1;
 }
 
-// the picture of sprite i as it goes up from a pad near (x, z), and that pad's team; false: no toy has it
-bool build_hud_rising(int i, int x, int z, BuildIcon& out, int& team) {
+// the picture of sprite i as it goes up from a pad near (x, z), and that pad's team
+ToyPicture build_hud_rising(int i, int x, int z, int& team) {
     const int toy = toy_shown_by(i);
-    if (toy < 0 || !sprite_picture(i, toy, out)) return false;
+    const ToyPicture its = toy < 0 ? ToyPicture{} : sprite_picture(i, toy);
+    if (its.toy < 0) return its;
     s64 best = -1;
     for (u32 number = 0; number < MOST_TEAMS; number++) {
         const u32 a_team = team_at(number), its_pad = team::pad(a_team);
@@ -236,9 +182,9 @@ bool build_hud_rising(int i, int x, int z, BuildIcon& out, int& team) {
         const s64 dx = position::x(middle) - x, dz = position::z(middle) - z, d = dx * dx + dz * dz;
         if (best < 0 || d < best) best = d, team = (int)team::colour(a_team);
     }
-    return true;
+    return its;
 }
-bool build_hud_item_picture(int item, BuildIcon& out) { return sprite_picture(item_sprite(item), item_toy(item), out); }
+ToyPicture build_hud_item_picture(int item) { return sprite_picture(item_sprite(item), item_toy(item)); }
 
 void build_hud_input() {
     // all four directions at once is how a command is written: a real one is no direction
@@ -319,7 +265,7 @@ void build_hud_apply(AllPads& pads) {
             team::free_build.set(team, 0); // a pick ends free build, as an L2 tap does
             if (from >= 0 && unit) {
                 team::build_item.set(team, (u32)from);
-                game_call(ra(0x80077624u), team, unit);
+                ai::build_next_item(BetweenSteps().cpu(), team, unit);
             }
             if ((int)team::build_item(team) != to) { // not the game's way: as the team messages 71-89
                 team::captain.set(team, unit);
@@ -328,7 +274,7 @@ void build_hud_apply(AllPads& pads) {
             plog("build hud: player %d's team builds item %d\n", p + 1, to);
         } else if (cmd == CMD_FREE_ON || cmd == CMD_FREE_OFF) {
             // as 397 / 398: ENG 8007772C sets +220 and, turning it on, floats the free build globe over the pad
-            if (!game_call(ra(0x8007772Cu), team, cmd == CMD_FREE_ON ? 1u : 0u)) team::free_build.set(team, cmd == CMD_FREE_ON ? 1 : 0);
+            teams::set_free_build(BetweenSteps().cpu(), team, cmd == CMD_FREE_ON);
             plog("build hud: player %d's team free build %s\n", p + 1, cmd == CMD_FREE_ON ? "on" : "off");
         }
     }

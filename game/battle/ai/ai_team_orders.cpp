@@ -205,7 +205,7 @@ const Goal& OTHERS_TAKE_THING_248 = OthersTakeOver{ra(0x800C589Cu), MY_THING_248
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 u32 ai_state_act(CPU* c) { return CHANGE_STATE.act({c, c->r[4]}); }                                               // GAME 800D94CC

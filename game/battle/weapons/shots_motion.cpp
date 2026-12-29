@@ -1,6 +1,6 @@
-// shots_motion.cpp - the rewrite, family OURS_SHOTS: how a shot moves. The speed it gains and loses, the direction it
+// shots_motion.cpp - how a shot moves. The speed it gains and loses, the direction it
 // goes in, the bend of its path, how it throws what it hits.
-// Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory, the game's mistakes
+// Each routine here stands for one of the game's and leaves the same memory, the game's mistakes
 // included: online play and the recorded results depend on every number.
 #include "game/battle/maths/calculations.h"
 #include "game/battle/sounds/battle_sounds.h"
@@ -270,7 +270,7 @@ void add_push(u32 the_shot, u32 hit_place, u32 push_at) {
     write_vector(push_at, {before.x + push.x, before.y + push.y, before.z + push.z});
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/shots.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 namespace {
 u32 write_square(const Vector& a, const Vector& b, u32 to) {
     const Vector result = square(a, b);

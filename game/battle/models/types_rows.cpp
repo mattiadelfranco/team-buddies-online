@@ -1,10 +1,10 @@
-// types_rows.cpp - the rewrite, family OURS_TYPES: a type of vehicle, of weapon or of shot from its row of numbers on the
+// types_rows.cpp - a type of vehicle, of weapon or of shot from its row of numbers on the
 // disc. A weapon set may put numbers of its own in the place of some (weapon_set.cpp, vehicle_set.cpp).
 //
 // A row says most of what a type is. The rest the game's authors wrote in the code, by the number of the vehicle, weapon
 // or shot; here that stands in tables.
 //
-// Each routine here stands for one of the game's (recomp/types.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/sounds/battle_sounds.h"
 #include "types.h"
 #include "game/battle/vehicles/vehicle_set.h"
@@ -261,7 +261,7 @@ void fill_shot(u32 number, u32 disc_row, u32 disc_kind) {
     t::voice.set(type, (u16)sounds::voice_of_shot(type));
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/types.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void vehicle_from_row(CPU* c) { fill_vehicle((u16)c->r[4], c->r[5]); }   // GAME 800F6E58
 void weapon_from_row(CPU* c) { fill_weapon(c->r[4], c->r[5]); }             // GAME 801044B4
 void shot_from_row(CPU* c) { fill_shot(c->r[4], c->r[5], c->r[6]); }        // GAME 80107588

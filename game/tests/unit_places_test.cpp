@@ -1,6 +1,8 @@
 // unit_places_test.cpp - test harness: the cases on which unit_places.cpp and unit_types_ready.cpp are compared with the
 // game's own routines (routine_test.h). The game's own of unit_types_make and unit_types_choose_models have branches for the
 // story that ours do not have: whole battles prove those two.
+#include "game/battle/buddies/unit_routines.h"
+#include "game/battle/memory/places_routines.h"
 #include "ai_test.h"
 #include "routine_test.h"
 #include "game/battle/memory/unit_places.h"
@@ -113,25 +115,25 @@ void type_to_measure(RoutineCase& test) {
 
 void no_argument(RoutineCase&) {}
 
-const RoutineTests tests(OURS_UNITS, {
-    {"units_begin_lists", ra(0x800E3400u), ANSWERS, no_argument},
-    {"units_set_edges", ra(0x800E3EC0u), NO_ANSWER, four_edges},
-    {"units_place_for_buddy", ra(0x800E3650u), ANSWERS, one_place_free_at_least<buddy_places>},
-    {"units_place_for_animal", ra(0x800E36A4u), ANSWERS, one_place_free_at_least<animal_unit_places>},
-    {"units_place_for_placed", ra(0x800E36E8u), ANSWERS, one_place_free_at_least<placed_unit_places>},
-    {"units_place_for_return", ra(0x800E3734u), ANSWERS, a_place_to_wait},
-    {"units_buddy_is_gone", ra(0x800E3770u), NO_ANSWER, one_that_is_gone<buddy_places>},
-    {"units_animal_is_gone", ra(0x800E3798u), NO_ANSWER, one_that_is_gone<animal_unit_places>},
-    {"units_placed_is_gone", ra(0x800E382Cu), NO_ANSWER, one_that_is_gone<placed_unit_places>},
-    {"units_return_is_over", ra(0x800E38C0u), NO_ANSWER, one_that_came_back},
-    {"units_first_buddy", ra(0x800E38E8u), ANSWERS, any_in_use<buddy_places>},
-    {"units_first_animal", ra(0x800E392Cu), ANSWERS, any_in_use<animal_unit_places>},
-    {"units_first_placed", ra(0x800E3960u), ANSWERS, any_in_use<placed_unit_places>},
-    {"units_next_buddy", ra(0x800E3D7Cu), ANSWERS, any_in_use<buddy_places>},
-    {"units_next_animal", ra(0x800E3DF0u), ANSWERS, any_in_use<animal_unit_places>},
-    {"units_next_placed", ra(0x800E3E54u), ANSWERS, any_in_use<placed_unit_places>},
-    {"units_nearest_buddy", ra(0x800E4060u), ANSWERS, place_among_buddies},
-    {"unit_type_measure", ra(0x800E32D8u), NO_ANSWER, type_to_measure},
+const RoutineTests tests("units", {
+    {"units_begin_lists", ra(0x800E3400u), units_begin_lists, ANSWERS, no_argument},
+    {"units_set_edges", ra(0x800E3EC0u), units_set_edges, NO_ANSWER, four_edges},
+    {"units_place_for_buddy", ra(0x800E3650u), units_place_for_buddy, ANSWERS, one_place_free_at_least<buddy_places>},
+    {"units_place_for_animal", ra(0x800E36A4u), units_place_for_animal, ANSWERS, one_place_free_at_least<animal_unit_places>},
+    {"units_place_for_placed", ra(0x800E36E8u), units_place_for_placed, ANSWERS, one_place_free_at_least<placed_unit_places>},
+    {"units_place_for_return", ra(0x800E3734u), units_place_for_return, ANSWERS, a_place_to_wait},
+    {"units_buddy_is_gone", ra(0x800E3770u), units_buddy_is_gone, NO_ANSWER, one_that_is_gone<buddy_places>},
+    {"units_animal_is_gone", ra(0x800E3798u), units_animal_is_gone, NO_ANSWER, one_that_is_gone<animal_unit_places>},
+    {"units_placed_is_gone", ra(0x800E382Cu), units_placed_is_gone, NO_ANSWER, one_that_is_gone<placed_unit_places>},
+    {"units_return_is_over", ra(0x800E38C0u), units_return_is_over, NO_ANSWER, one_that_came_back},
+    {"units_first_buddy", ra(0x800E38E8u), units_first, ANSWERS, any_in_use<buddy_places>},
+    {"units_first_animal", ra(0x800E392Cu), units_first_animal, ANSWERS, any_in_use<animal_unit_places>},
+    {"units_first_placed", ra(0x800E3960u), units_first_placed, ANSWERS, any_in_use<placed_unit_places>},
+    {"units_next_buddy", ra(0x800E3D7Cu), units_next, ANSWERS, any_in_use<buddy_places>},
+    {"units_next_animal", ra(0x800E3DF0u), units_next_animal, ANSWERS, any_in_use<animal_unit_places>},
+    {"units_next_placed", ra(0x800E3E54u), units_next_placed, ANSWERS, any_in_use<placed_unit_places>},
+    {"units_nearest_buddy", ra(0x800E4060u), units_nearest_buddy, ANSWERS, place_among_buddies},
+    {"unit_type_measure", ra(0x800E32D8u), unit_type_measure, NO_ANSWER, type_to_measure},
 });
 
 }  // namespace

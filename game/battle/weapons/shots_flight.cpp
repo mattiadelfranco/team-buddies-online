@@ -1,7 +1,7 @@
-// shots_flight.cpp - the rewrite, family OURS_SHOTS: a shot in the air. Its step from one place to the next, how its
+// shots_flight.cpp - a shot in the air. Its step from one place to the next, how its
 // model is turned, how one that seeks turns to its target, the edge of the map.
 //
-// Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/recompiled/region.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/physics/physics.h"
@@ -252,7 +252,7 @@ void leave_fire(CPU* c, u32 the_shot) {
     show_flame(place_at, effects::SPLASH, size, colour, LOSS_MASK);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/shots.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void place_body(CPU* c) { place_body(c->r[4]); }             // GAME 8010B7E0
 void move(CPU* c) { move(c, c->r[4]); }                      // GAME 8010A264
 u32 stay_on_map(CPU* c) { return stay_on_map(c, c->r[4]); }  // GAME 80109E78
