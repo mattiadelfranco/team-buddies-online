@@ -1,7 +1,7 @@
 """What many vehicles have: wheels, tracks, the opening a Buddy sits in, guns."""
 import math
 from shapes.palette import DARK, HULL, IRON, PALE, RUBBER, STEEL, TYRE, flat
-from shapes.solid import along, around, block, rounded, slab, turned_on
+from shapes.solid import Row, along, around, block, rounded, slab, turned_on
 
 
 def wheel(at, r, half, hub=0.47, ring=0.66, rubber=TYRE):
@@ -22,6 +22,12 @@ def wheel(at, r, half, hub=0.47, ring=0.66, rubber=TYRE):
     return [tyre, *sides]
 
 
+def on_way(at, out):
+    """Where a point goes of what lies at (z, y) with its upper side turned to (z, y)"""
+    (z, y), (w, u) = at, out
+    return lambda p: (p[0], y + p[1] * u - p[2] * w, z + p[1] * w + p[2] * u)
+
+
 def track(x, outline, pads=18, thick=74, grip=7, plate=HULL):
     """A track from x[0] to x[1] (the outer side) around an outline [(z, y)...], where its pads end; inside it a plate of the hull, seen from
     outside only: the other side is dark"""
@@ -29,12 +35,12 @@ def track(x, outline, pads=18, thick=74, grip=7, plate=HULL):
     outer = x[1] > x[0]
     line = rounded(outline, thick + 10, 4)
     round_ = 14
-    belt = around(RUBBER, "x", line, rounded([(low, -thick), (low, -grip), (high, -grip), (high, -thick)], round_, 3), loop=True)
-    out = [belt]
-    for (z, y), (w, u), step in along(line, pads):
-        half = step * 0.34
-        pad = slab(IRON, "x", [(-half, -grip - 4), (half, -grip - 4), (half, 0), (-half, 0)], low + 3, high - 3, 5, steps=2)
-        out.append(pad.turned("x", math.degrees(math.atan2(w, u))).moved(0, y, z))
+    belt = around(DARK, "x", line, rounded([(low, -thick), (low, -grip), (high, -grip), (high, -thick)], round_, 3), loop=True)
+    length = along(line, pads)[0][2]
+    half = length * 0.34
+    pad = slab(IRON, "x", [(-half, -grip - 4), (half, -grip - 4), (half, 0), (-half, 0)], low + 3, high - 3, 5, steps=2)
+    STEPS = 8                                                    # the lower side runs ahead along the line, so its pads go against it
+    out = [belt, Row(pad, [[on_way(*place) for *place, _ in along(line, pads, step / STEPS)] for step in range(STEPS)], length)]
     ends = (low + 14, high - 40) if outer else (low + 40, high - 14)
     middle = sum(ends) / 2
     for look, a, b in ((plate, middle, ends[outer]), (RUBBER, ends[not outer], middle)):
