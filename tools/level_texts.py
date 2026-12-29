@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes levels/map_NN.txt, how the maps of the battles are laid out, from the disc (levels/README.md says what the files hold).
+"""Writes levels/map_NN.txt, how the game's maps are laid out, from the disc (levels/README.md says what the files hold).
 
   level_texts.py DISC.cue FOLDER
 
@@ -14,7 +14,7 @@ import sys
 
 SECTOR, RAW_SECTOR, RAW_HEAD = 2048, 2352, 24
 FIRST_ENTRY = 513
-BATTLE_MAPS = (0, 6, 8, 11, 17, 21, 25, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45)   # the others are the story's alone
+MAPS = [number for number in range(46) if number != 33]   # that one is the lobby, which nothing opens
 NO_WAY_ON = 46340                                # the distance after the last point of a line that ends
 
 
@@ -261,7 +261,7 @@ def main():
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
     disc = Disc(sys.argv[1])
-    for number in BATTLE_MAPS:
+    for number in MAPS:
         with open(os.path.join(sys.argv[2], "map_%02d.txt" % number), "w", encoding="ascii", newline="\n") as out:
             out.write(level_text(disc.entry(FIRST_ENTRY + number)))
 

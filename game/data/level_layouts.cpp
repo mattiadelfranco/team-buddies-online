@@ -33,7 +33,8 @@ std::string path_of(u32 map) {
 
 void open() {
     s_hash = 14695981039346656037ull;                  // FNV-1a, 64 bits
-    for (const u32 map : game_data::BATTLE_MAPS) {
+    for (u32 map = 0; map < game_data::MAPS; map++) {
+        if (!game_data::is_laid_out_by_text(map)) continue;
         std::ifstream file(path_of(map), std::ios::binary);
         std::string& text = s_texts[map];
         text.assign(std::istreambuf_iterator<char>(file), {});

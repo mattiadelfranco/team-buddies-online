@@ -1,6 +1,6 @@
-# levels/ - how the maps of the battles are laid out
+# levels/ - how the game's maps are laid out
 
-A text for each of the game's maps that has battles, `map_<number>.txt`: the ground, what stands on it, the bases, where crates fall, the ways units go.
+A text for each map of the game, `map_<number>.txt`: the ground, what stands on it, the bases, where crates fall, the ways units go.
 The game reads them from `levels/` beside the program, or from `maker/` in a release, instead of from the disc.
 
 **What is in here and what is not.** The format is ours; the layouts are those of the original maps, number for number, and are here by
@@ -30,28 +30,53 @@ the same on every map.
 
 ## The maps
 
-Those with battles, 20 of the disc's 46 (`BATTLE_MAPS` in `converter/game_data.h`). The others are the story's alone and are not here. The names
-are those of the files on the disc.
+The names are those of the files on the disc. The battles read the maps that are theirs; the others are here for whoever makes a new
+map from one. Story Mode has its own program, which reads them from the disc. Map 33, the lobby, is opened by nothing and has no text.
 
-| Number | Name |
-|---|---|
-| 0 | BATTLEHILL |
-| 6 | QUARRELSOMEQUARRY |
-| 8 | SPHINXJINX |
-| 11 | FLOCKROCKINGBLEATS |
-| 17 | ICESCREAM |
-| 21 | CHOCKSWAHEY |
-| 25 | TEMPLETANTRUM |
-| 31 | SPACECITY |
-| 34 | BOMCRAVENCOTTAGE |
-| 35 | VIRTUALBRUTALITY |
-| 36 | ANILEATION2 |
-| 37 | CHINESEBURN2 |
-| 38 | THERUNNINGLAMB |
-| 39 | RADGEYGOOGOOCHOPPA |
-| 40 | HOTDOGGIE |
-| 41 | PORKSCRATCHIN |
-| 42 | GOLFWAR |
-| 43 | SLIPPERYPOP-SHOT |
-| 44 | MIREMOAT |
-| 45 | THATSRUBBISH2 |
+| Number | Name | Played in |
+|---|---|---|
+| 0 | BATTLEHILL | Death Match |
+| 1 | THATSRUBBISH | the story |
+| 2 | BOWWOWKAPOW | the story |
+| 3 | PIGGYINTHEMIDDLE | the story |
+| 4 | RONGBROS | the story |
+| 5 | COUNTRYVILE | the story |
+| 6 | QUARRELSOMEQUARRY | Death Match |
+| 7 | ANILEATION | the story |
+| 8 | SPHINXJINX | Death Match |
+| 9 | CAMELSTRAIN | the story |
+| 10 | WHORA | the story |
+| 11 | FLOCKROCKINGBLEATS | Death Match |
+| 12 | CAMOFLAGESABOTAGE | the story |
+| 13 | NURSERYCRIMES | the story |
+| 14 | EWEFIEND | the story |
+| 15 | SUBZEROHERO | the story |
+| 16 | HERDIEBIRDIE | the story |
+| 17 | ICESCREAM | Death Match |
+| 18 | KILLEMNSCARPA | the story |
+| 19 | CHINESEBURN | the story |
+| 20 | RETURNTOSENDER | the story |
+| 21 | CHOCKSWAHEY | Death Match |
+| 22 | MADMECHS | the story |
+| 23 | INFLAMMABLECANNIBALS | the story |
+| 24 | FUMBLEINTHEJUNGLE | the story |
+| 25 | TEMPLETANTRUM | Death Match |
+| 26 | INFORAPOUND | the story |
+| 27 | ONYERBIKE | the story |
+| 28 | GANGSTAR | the story |
+| 29 | LAVAPALAVER | the story |
+| 30 | BOSSANOVA | the story |
+| 31 | SPACECITY | Death Match |
+| 32 | TUTORIAL | the lessons |
+| 34 | BOMCRAVENCOTTAGE | Bomb Ball |
+| 35 | VIRTUALBRUTALITY | Domination |
+| 36 | ANILEATION2 | Domination |
+| 37 | CHINESEBURN2 | Domination |
+| 38 | THERUNNINGLAMB | Capture |
+| 39 | RADGEYGOOGOOCHOPPA | Capture |
+| 40 | HOTDOGGIE | Capture |
+| 41 | PORKSCRATCHIN | Capture |
+| 42 | GOLFWAR | Bomb Ball |
+| 43 | SLIPPERYPOP-SHOT | Bomb Ball |
+| 44 | MIREMOAT | Bomb Ball |
+| 45 | THATSRUBBISH2 | Domination |

@@ -53,7 +53,7 @@ class LevelText(unittest.TestCase):
 
     def test_every_map_is_there(self):
         self.assertEqual([os.path.basename(path) for path in LEVELS],
-                         ["map_%02d.txt" % number for number in level_texts.BATTLE_MAPS])
+                         ["map_%02d.txt" % number for number in level_texts.MAPS])
 
     def test_the_files_say_what_the_text_says(self):
         """The files are read again by the tool that wrote the texts from the disc: the same texts have to come out."""

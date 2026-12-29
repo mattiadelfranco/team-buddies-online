@@ -1,4 +1,4 @@
-// level_text.h - how a map of the battles is laid out, from its text (levels/map_NN.txt, which levels/README.md describes) to the four
+// level_text.h - how a map of the game is laid out, from its text (levels/map_NN.txt, which levels/README.md describes) to the four
 // files that a battle reads of it, as the disc had them. A level's other three, its pictures and models, are not ours.
 #pragma once
 #include <cstdint>

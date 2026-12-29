@@ -1,4 +1,4 @@
-// level_layouts.h - how the maps of the battles are laid out: our texts (levels/), a file a map, beside the program. What the converter makes of
+// level_layouts.h - how the game's maps are laid out: our texts (levels/), a file a map, beside the program. What the converter makes of
 // the player's disc has only a map's pictures and models; with its text it is the whole level, as the disc had it.
 #pragma once
 #include "game/recompiled/rec.h"

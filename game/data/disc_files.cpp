@@ -79,7 +79,7 @@ u64 disc_files_hash() { return s_hash ^ level_layouts::hash(); }
 bool disc_file(u32 number, std::vector<u8>& bytes) {
     if (number >= s_files.size()) return false;
     bytes = read_checked(game_data::entry_name(number), s_files[number]);
-    if (game_data::is_battle_level(number)) bytes = level_layouts::whole_level(number - game_data::FIRST_LEVEL, bytes);
+    if (game_data::is_level(number)) bytes = level_layouts::whole_level(number - game_data::FIRST_LEVEL, bytes);
     return true;
 }
 
@@ -97,7 +97,7 @@ void restore_disc_file(u32 number) { s_replaced.erase(number); }
 u32 disc_file_size(u32 number) {
     if (const auto own = s_replaced.find(number); own != s_replaced.end()) return (u32)own->second.size();
     if (number >= s_files.size()) return 0;
-    return game_data::is_battle_level(number) ? (u32)game_file(number).size() : (u32)s_files[number].bytes;
+    return game_data::is_level(number) ? (u32)game_file(number).size() : (u32)s_files[number].bytes;
 }
 
 std::vector<u8> game_file(u32 number) {

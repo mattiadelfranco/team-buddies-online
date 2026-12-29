@@ -20,17 +20,13 @@ constexpr int VERSION = 9;
 
 inline std::string first_line_of_list() { return "TBDATA " + std::to_string(VERSION) + "\n"; }
 
-// The levels are files of BUDDIES.DAT, a map each. Of these, the maps with battles (the disc's file 4 says which), the converter leaves
-// out how the map is laid out: that is in texts of this repository (levels/). The other maps are the story's alone
-constexpr uint32_t FIRST_LEVEL = 513;
-constexpr uint32_t BATTLE_MAPS[] = {0, 6, 8, 11, 17, 21, 25, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45};
-inline bool is_battle_map(uint32_t map) {
-    for (const uint32_t one : BATTLE_MAPS) if (one == map) return true;
-    return false;
-}
-inline bool is_battle_level(uint32_t number) { return number >= FIRST_LEVEL && is_battle_map(number - FIRST_LEVEL); }
+// The levels are files of BUDDIES.DAT, a map each. The converter leaves out how the map is laid out: that is in texts of this
+// repository (levels/), but for the lobby, a map that nothing opens
+constexpr uint32_t FIRST_LEVEL = 513, MAPS = 46, LOBBY = 33;
+inline bool is_laid_out_by_text(uint32_t map) { return map < MAPS && map != LOBBY; }
+inline bool is_level(uint32_t number) { return number >= FIRST_LEVEL && is_laid_out_by_text(number - FIRST_LEVEL); }
 
-// A file of BUDDIES.DAT, the disc's archive, as the disc has it but for those levels: the game knows them by their numbers
+// A file of BUDDIES.DAT, the disc's archive, as the disc has it but for the levels: the game knows them by their numbers
 inline std::string entry_name(uint32_t number) {
     char name[32];
     std::snprintf(name, sizeof name, "entries/%04u.bin", (unsigned)number);

@@ -52,12 +52,12 @@ def files_together(files):
 
 
 FIRST_LEVEL = 513
-LEVELS = [FIRST_LEVEL + map for map in (0, 6, 8, 11, 17, 21, 25, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45)]   # those with battles
-STORY_LEVEL = FIRST_LEVEL + 1
+LOBBY = FIRST_LEVEL + 33                            # the one that stays as it is
+LEVELS = [level for level in range(FIRST_LEVEL, FIRST_LEVEL + 46) if level != LOBBY]
 LEVEL_FILES = [b"ground", b"pictures", b"models!!", b"places", b"terrain", b"edges", b"kinds"]
 for level in LEVELS:
     ENTRIES[level] = files_together(LEVEL_FILES)
-ENTRIES[STORY_LEVEL] = files_together(LEVEL_FILES)
+ENTRIES[LOBBY] = files_together(LEVEL_FILES)
 ENTRIES[424] = bank([(11025, BLOCK_THAT_ENDS), (8000, BLOCK_THAT_REPEATS)])
 
 
