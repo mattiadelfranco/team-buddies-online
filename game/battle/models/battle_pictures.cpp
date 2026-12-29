@@ -37,11 +37,10 @@ std::string in_capitals(std::string letters) {
 
 } // namespace
 
-// ENG 800A35EC, with 800A3418 for each part (which of the disc's files, options::language)
-void read_pictures(CPU* c) {
+void read_pictures(CPU* c, u32 file) {
     for (const auto& one : FONTS) mem_write32(one.font, 0);
     mem_write32(DIGITS, 0);
-    each_part_on_disc((u32)(s16)c->r[4], [c](const FilePart& part) {
+    each_part_on_disc(file, [c](const FilePart& part) {
         const std::string sort = in_capitals(part.sort());
         if (sort == "TIM") add_picture(c, part);
         else if (sort == "LOD") add_model(c, part);
@@ -50,5 +49,8 @@ void read_pictures(CPU* c) {
     mem_write32(DIGITS, mem_read32(setup::views(MATCH_SETUP) <= VIEWS_WITH_LARGE_DIGITS ? LARGE_DIGITS : SMALL_DIGITS));
     mem_write32(SPEECH_BUBBLE, call_game(c, ROUTINE_FIND_PICTURE, NAME_OF_BUBBLE, 0));
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
+void read_pictures(CPU* c) { read_pictures(c, (u32)(s16)c->r[4]); }     // ENG 800A35EC
 
 } // namespace battle_files

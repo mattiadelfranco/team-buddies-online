@@ -3,7 +3,7 @@
 #include "game/battle/teams/teams.h"
 #include "game/battle/maths/calculations.h"
 #include "view_camera.h"
-#include "view_routines.h"
+#include "view_frame.h"
 
 namespace view_ours {
 namespace {
@@ -42,7 +42,6 @@ u32 part_count() { return view_count() + 1; }     // the last is never taken
 u32 part_at(u32 number) { return (g_six ? 0x8000AF00u : ra(0x800C051Cu)) + number * view_picture::SIZE; }
 
 const u32 VIEWS_TAKEN = ra(0x800BD148u);          // u16: how many views have a player
-const u32 ROUTINE_SHARE_OUT = ra(0x800AD180u);    // (a part of the screen, 1 as the match is set up, which view's it is)
 const u32 ROUTINE_STEP_VIEW = ra(0x800A5898u), ROUTINE_DRAW_VIEW = ra(0x800A59B8u);
 const u32 ROUTINE_BUTTONS = ra(0x800436E8u);      // (a player) -> view::buttons, as chosen in the options
 
@@ -56,22 +55,27 @@ void begin_camera(u32 one, u32 number) {
     set_mode(one, camera::FROM_AFAR);
 }
 
-} // namespace
-
-// ENG 800ACCC4 (): no part of the screen has a view
-void clear_parts_of_screen(CPU*) {
-    mem_write8(PARTS_TAKEN, 0);
-    for (u32 at = part_at(0); at < part_at(part_count()); at += 4) mem_write32(at, 0);
-}
-
-// ENG 800ACCF8 () -> the next part of the screen that has no view yet
-u32 take_part_of_screen(CPU*) {
+// The next part of the screen, and the next camera, that has no view yet
+u32 take_part_of_screen() {
     const u32 taken = mem_read8(PARTS_TAKEN);
     mem_write8(PARTS_TAKEN, (u8)(taken + 1));
     return part_at(taken);
 }
 
-// ENG 8009F62C (): no view has a player yet. The original meant to make every view ready here, but its loop never goes on to the
+u32 take_camera() {
+    const u32 taken = mem_read8(CAMERAS_TAKEN);
+    mem_write8(CAMERAS_TAKEN, (u8)(taken + 1));
+    return camera_at(taken);
+}
+
+} // namespace
+
+void clear_parts_of_screen() {
+    mem_write8(PARTS_TAKEN, 0);
+    for (u32 at = part_at(0); at < part_at(part_count()); at += 4) mem_write32(at, 0);
+}
+
+// The original meant to make every view ready here, but its loop never goes on to the
 // next: it does the first over and over, which is left with the number of the last. give_views then makes ready each that plays
 void begin_first_view(CPU* c) {
     const u32 first = view_at(0);
@@ -85,7 +89,7 @@ void begin_first_view(CPU* c) {
 // Each team that has a part of the screen gets it, with a view and a camera
 void give_views(CPU* c) {
     for (u32 number = 0; number < setup::views(MATCH_SETUP); number++) {
-        const u32 link = view_link_at(number), part = take_part_of_screen(c), its_camera = take_camera(c);
+        const u32 link = view_link_at(number), part = take_part_of_screen(), its_camera = take_camera();
         const u32 taken = mem_read16(VIEWS_TAKEN), one = view_at(taken);
         mem_write16(VIEWS_TAKEN, (u16)(taken + 1));
         view_link::picture.set(link, part);
@@ -94,7 +98,7 @@ void give_views(CPU* c) {
 
         clear_view(c, one);
         view::player.set(one, (u16)number);
-        call_game(c, ROUTINE_SHARE_OUT, part, 1, number);
+        share_out_screen(part, true, number);
         view_picture::step.set(part, ROUTINE_STEP_VIEW);
         view_picture::draw.set(part, ROUTINE_DRAW_VIEW);
         begin_camera(its_camera, number);
@@ -104,13 +108,11 @@ void give_views(CPU* c) {
     }
 }
 
-// ENG 800A0C18 (), as the game's code comes into memory
 void clear_views(CPU* c) {
     for (u32 number = 0; number < view_count(); number++) clear_view(c, view_at(number));
 }
 
-// ENG 800A1C48 (): every camera is free, over the middle of the map
-void set_cameras_back(CPU*) {
+void set_cameras_back() {
     constexpr s32 HEIGHT = -8192;
     for (u32 number = 0; number < view_count(); number++) {
         const u32 one = camera_at(number);
@@ -126,40 +128,39 @@ void set_cameras_back(CPU*) {
     mem_write8(CAMERAS_TAKEN, 0);
 }
 
-// ENG 800A1CA8 () -> the next camera that has no view yet
-u32 take_camera(CPU*) {
-    const u32 taken = mem_read8(CAMERAS_TAKEN);
-    mem_write8(CAMERAS_TAKEN, (u8)(taken + 1));
-    return camera_at(taken);
-}
-
-// ENG 800A0AA0 (a view): its camera goes to the mode its player has chosen, which can be another in a vehicle
-void set_mode_of_player(CPU* c) {
-    const u32 a_view = c->r[4], followed = view::unit(a_view), player = view::player(a_view);
+void set_mode_of_player(u32 a_view) {
+    const u32 followed = view::unit(a_view), player = view::player(a_view);
     const u32 chosen = OPTIONS + (g_six ? six_options(player) : 0);   // the port's: players 5 and 6 have theirs elsewhere (six.cpp)
     const bool from_behind = followed && options::behind_in_vehicle(chosen, player) && unit::vehicle(followed);
     set_mode(view::camera(a_view), from_behind ? camera::FROM_BEHIND : options::camera_mode(chosen, player));
 }
 
-// ENG 800A29B8 (a camera, how far the pad is pushed along x and z, how far it may look from its unit)
-void look_about(CPU* c) {
+void look_about(u32 one, s32 pushed_x, s32 pushed_z, u32 farthest) {
     constexpr s32 OF_THE_PAD = 256;                // so much of it, of 4096, in a step
-    const u32 one = c->r[4], limit = c->r[7];
     if (!(camera::flags(one) & camera::LOOKS_ABOUT)) {
         shots::set_flag(camera::flags, one, camera::LOOKS_ABOUT);
         camera::about_x.set(one, 0);
         camera::about_z.set(one, 0);
     }
-    const s32 x = (s16)(camera::about_x(one) + ((s32)c->r[5] * OF_THE_PAD >> 12));
-    const s32 z = (s16)(camera::about_z(one) + ((s32)c->r[6] * OF_THE_PAD >> 12));
+    const s32 x = (s16)(camera::about_x(one) + (pushed_x * OF_THE_PAD >> 12));
+    const s32 z = (s16)(camera::about_z(one) + (pushed_z * OF_THE_PAD >> 12));
     const u32 square = (u32)(x * x) + (u32)(z * z);
     s32 share = 1, of = 1;
-    if (square > limit * limit) {
-        share = (s32)limit;
+    if (square > farthest * farthest) {
+        share = (s32)farthest;
         of = maths::square_root(square);
     }
     camera::about_x.set(one, (s16)(x * share / of));
     camera::about_z.set(one, (s16)(z * share / of));
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
+void clear_parts_of_screen(CPU*) { clear_parts_of_screen(); }              // ENG 800ACCC4
+u32 take_part_of_screen(CPU*) { return take_part_of_screen(); }            // ENG 800ACCF8
+void set_cameras_back(CPU*) { set_cameras_back(); }                        // ENG 800A1C48
+u32 take_camera(CPU*) { return take_camera(); }                            // ENG 800A1CA8
+void set_mode_of_player(CPU* c) { set_mode_of_player(c->r[4]); }           // ENG 800A0AA0
+void look_about(CPU* c) { look_about(c->r[4], (s32)c->r[5], (s32)c->r[6], c->r[7]); }   // ENG 800A29B8
+// begin_first_view (ENG 8009F62C) and clear_views (ENG 800A0C18) take nothing: these two are called as they are
 
 } // namespace view_ours

@@ -19,25 +19,20 @@ namespace {
 using types::shot_type_of, types::weapon_type_of;
 
 // ---------------------------------------------------------------- the rows of the models
-const u32 MODELS = ra(0x800BE0E4u);                  // -> each model, by its number
-const u32 ROUTINE_MAKE_ROW = ra(0x800AD8B8u);        // (model_kind, how many of it there are)
-const u32 ROUTINE_FILL_ROW = ra(0x800AD934u);        // (model_kind, which of it, a model's name): it is drawn as that model
-const u32 ROUTINE_COPY_MODEL = ra(0x800AD51Cu);      // (a model's number, a picture) -> the number of its copy with that picture on
 const u32 PICTURES = ra(0x80049964u);                // the battle's pictures (named_picture)
 
-void draw_as(CPU* c, u32 kind, u32 which, u32 model) { call_game(c, ROUTINE_FILL_ROW, kind, which, mem_read32(MODELS + model * 4) + model::NAME); }
+void draw_as(u32 kind, u32 which, s16 model) { figures::fill_row(kind, (s16)which, figures::model_numbered(model) + model::NAME); }
 
 // ---------------------------------------------------------------- what is held in some moves
 // What units hold only while they move in a certain way: the binoculars of who looks about, and one thing at most of each type
 const u32 HELD_COUNT = ra(0x800C044Eu);              // u16
 const u32 BINOCULARS = ra(0x80119AFCu), NAME_OF_BINOCULARS = ra(0x80053FD4u);   // -> a figure; TOY_BINOS
-const u32 ROUTINE_NEW_FIGURE = ra(0x800ADA68u), ROUTINE_SET_MODEL = ra(0x800ADAD8u);   // (figure, model_kind, which of it)
 
-u32 figure_of_held(CPU* c, u32 which) {
-    const u32 made = call_game(c, ROUTINE_NEW_FIGURE);
+u32 figure_of_held(u32 which) {
+    const u32 made = figures::take_figure();
     figure::model.set(made, 0);
     figure::bones.set(made, 0);
-    call_game(c, ROUTINE_SET_MODEL, made, model_kind::HELD_IN_MOVES, which);
+    figures::draw_as(made, model_kind::HELD_IN_MOVES, (u16)which);
     return made;
 }
 
@@ -45,11 +40,10 @@ u32 figure_of_held(CPU* c, u32 which) {
 const u32 LAST_UNIT_POSES = ra(0x800BCB20u), OTHER_WEAPON_POSES = ra(0x800BCB28u);   // as FIRST_UNIT_POSES; nothing is known to read the second
 const u32 POSE_FILE_COUNT = ra(0x800BE728u), POSE_FILES = ra(0x800BFFECu);           // -> each of them
 const u32 POSES_OF_WALKERS = ra(0x8011A518u), POSES_OF_BOSS = ra(0x8011A51Cu);       // -> those of the vehicles that walk
-const u32 ROUTINE_KEEP_POSES = ra(0x800ADC3Cu);      // (a pose file, its bytes) -> where it is until the battle ends
 constexpr s32 NOT_YET = -1;
 
-void keep_poses(CPU* c, u32 place, const FilePart& part) {
-    if (!mem_read32(place)) mem_write32(place, call_game(c, ROUTINE_KEEP_POSES, part.at, pose_file::bytes(part.at)));
+void keep_poses(u32 place, const FilePart& part) {
+    if (!mem_read32(place)) mem_write32(place, figures::keep_poses(part.at, pose_file::bytes(part.at)));
 }
 
 // ---------------------------------------------------------------- a unit
@@ -58,7 +52,6 @@ constexpr u32 OWN_BODIES[] = {34, 46, 47, 48, 52, 57};
 bool has_own_body(u32 type) { return unit_type::never_grabs(type) || types::is_in(OWN_BODIES, unit_type::number(type)); }
 
 const u32 COMMON_BODY = ra(0x800C044Cu);             // s16: the number of the model of that first one
-constexpr s16 NO_MODEL = -1;
 
 struct UnitFile {
     u32 type, toy, models = 0;
@@ -69,41 +62,41 @@ struct UnitFile {
         if (sort == "TIM") last_picture = add_picture(c, part);
         else if (sort == "ICO" && toy) toy::icon.set(toy, add_picture(c, part));
         else if (sort == "LOD") read_model(c, part);
-        else if (sort == "PAD") read_poses(c, part);
+        else if (sort == "PAD") read_poses(part);
     }
 
 private:
     void read_model(CPU* c, const FilePart& part) {
         models++;
-        if (models == 1) draw_as(c, model_kind::UNIT, unit_type::number(type), body(c, part));
+        if (models == 1) draw_as(model_kind::UNIT, unit_type::number(type), body(c, part));
         else if (models == 2) read_held(c, part);
     }
 
-    u32 body(CPU* c, const FilePart& part) const {
+    s16 body(CPU* c, const FilePart& part) const {
         if (has_own_body(type)) return add_model(c, part);
-        if ((s16)mem_read16(COMMON_BODY) != NO_MODEL)
-            return call_game(c, ROUTINE_COPY_MODEL, (u32)(s16)mem_read16(COMMON_BODY), PICTURES + last_picture * named_picture::SIZE);
-        const u32 first = add_model(c, part);
+        if (const s16 common = (s16)mem_read16(COMMON_BODY); common != figures::NO_MODEL)
+            return figures::add_copy(c, common, PICTURES + last_picture * named_picture::SIZE);
+        const s16 first = add_model(c, part);
         mem_write16(COMMON_BODY, (u16)first);
         return first;
     }
 
     void read_held(CPU* c, const FilePart& part) const {
         const u32 which = mem_read16(HELD_COUNT);
-        draw_as(c, model_kind::HELD_IN_MOVES, which, add_model(c, part));
-        unit_type::second_figure.set(type, figure_of_held(c, which));
+        draw_as(model_kind::HELD_IN_MOVES, which, add_model(c, part));
+        unit_type::second_figure.set(type, figure_of_held(which));
         if (const s32 alike = unit_type::alike(type); alike != unit_type::NOTHING)
-            unit_type::second_figure.set(models::unit_type_of((u32)alike), figure_of_held(c, which));
+            unit_type::second_figure.set(models::unit_type_of((u32)alike), figure_of_held(which));
         mem_write16(HELD_COUNT, (u16)(which + 1));
     }
 
-    void read_poses(CPU* c, const FilePart& part) const {
+    void read_poses(const FilePart& part) const {
         const auto at_least = [](u32 place, s32 number) { mem_write32(place, (u32)std::max((s32)mem_read32(place), number)); };
         if ((s32)mem_read32(models::FIRST_UNIT_POSES) == NOT_YET) mem_write32(models::FIRST_UNIT_POSES, mem_read32(POSE_FILE_COUNT));
         const u32 number = mem_read32(models::FIRST_UNIT_POSES) + moveset::poses(unit_type::moves(type));
         at_least(LAST_UNIT_POSES, (s32)mem_read32(models::FIRST_UNIT_POSES));
         if (mem_read32(POSE_FILES + number * 4)) return;     // types can share their moves
-        keep_poses(c, POSE_FILES + number * 4, part);
+        keep_poses(POSE_FILES + number * 4, part);
         at_least(LAST_UNIT_POSES, (s32)number);
     }
 };
@@ -146,7 +139,7 @@ template <class Look> void each_toy_of_battle(Look look) {
 
 // ---------------------------------------------------------------- a weapon
 bool has_look(u32 shot) { return shot_type::looks(shot) != shot_type::NO_LOOKS; }
-void draw_shot_as(CPU* c, u32 shot, u32 model) { draw_as(c, model_kind::SHOT, shot_type::number(shot), model); }
+void draw_shot_as(u32 shot, s16 model) { draw_as(model_kind::SHOT, shot_type::number(shot), model); }
 
 struct WeaponFile {
     u32 type, toy, models = 0;
@@ -156,22 +149,23 @@ struct WeaponFile {
         if (sort == "TIM") add_picture(c, part);
         else if (sort == "ICO") toy::icon.set(toy, add_picture(c, part));
         else if (sort == "LOD") read_model(c, part);
-        else if (sort == "PAD") read_poses(c, part);
+        else if (sort == "PAD") read_poses(part);
     }
 
 private:
     // the weapon, its shot, and what that bursts into
     void read_model(CPU* c, const FilePart& part) {
         models++;
-        const u32 model = add_model(c, part), shot = weapon_type::shot(type);
-        if (models == 1) return draw_as(c, model_kind::WEAPON, weapon::number(type), model);
+        const s16 model = add_model(c, part);
+        const u32 shot = weapon_type::shot(type);
+        if (models == 1) return draw_as(model_kind::WEAPON, weapon::number(type), model);
         const bool of_child = models > 2 && shot_type::child(shot) >= 0;
         const u32 drawn = of_child ? shot_type_of((u32)shot_type::child(shot)) : shot;
-        if (has_look(drawn)) draw_shot_as(c, drawn, model);
+        if (has_look(drawn)) draw_shot_as(drawn, model);
     }
 
     // The way it is held, from 1 on, ends the name of its file of poses. All weapons held that way share the file
-    void read_poses(CPU* c, const FilePart& part) const {
+    void read_poses(const FilePart& part) const {
         const size_t dot = part.name.rfind('.'), digits = part.name.find_last_not_of("0123456789", dot - 1) + 1;
         const u32 hold = (u32)std::stoi(part.name.substr(digits, dot - digits)) - 1;
         if ((s32)mem_read32(models::FIRST_WEAPON_POSES) == NOT_YET) {
@@ -181,7 +175,7 @@ private:
         }
         weapon_type::hold.set(type, (u16)hold);
         weapon_type::model.set(type, weapon_type::WANTED);
-        keep_poses(c, POSE_FILES + (mem_read32(models::FIRST_WEAPON_POSES) + hold) * 4, part);
+        keep_poses(POSE_FILES + (mem_read32(models::FIRST_WEAPON_POSES) + hold) * 4, part);
     }
 };
 
@@ -194,7 +188,7 @@ struct VehicleFile {
         if (sort == "TIM") add_picture(c, part);
         else if (sort == "ICO" && toy) toy::icon.set(toy, add_picture(c, part));
         else if (sort == "LOD" && type) read_model(c, part);
-        else if (sort == "PAD" && type) keep_poses(c, vehicle_type::number(type) == THE_BOSS ? POSES_OF_BOSS : POSES_OF_WALKERS, part);
+        else if (sort == "PAD" && type) keep_poses(vehicle_type::number(type) == THE_BOSS ? POSES_OF_BOSS : POSES_OF_WALKERS, part);
     }
 
 private:
@@ -210,13 +204,13 @@ private:
     // the vehicle, then the shots of its weapons that have a look, the first weapon's before the second's
     void read_model(CPU* c, const FilePart& part) {
         models++;
-        const u32 model = add_model(c, part);
+        const s16 model = add_model(c, part);
         if (models == 1) {
             vehicle_type::model.set(type, vehicle_type::WANTED);
-            draw_as(c, model_kind::VEHICLE, vehicle_number(type), model);
+            draw_as(model_kind::VEHICLE, vehicle_number(type), model);
         } else if (models <= 3) {
             const u32 first = shot_with_look(vehicle_type::weapon(type)), second = shot_with_look(vehicle_type::second_weapon(type));
-            if (const u32 shot = models == 2 && first ? first : second) draw_shot_as(c, shot, model);
+            if (const u32 shot = models == 2 && first ? first : second) draw_shot_as(shot, model);
         }
     }
 };
@@ -248,8 +242,7 @@ void read_weapons(CPU* c) {
 
 void read_vehicle(CPU* c, u32 number, u32 toy) {
     constexpr u32 FIRST_FOLDER = 1121;
-    const u32 ROUTINE_VEHICLE_TYPE = ra(0x800F5D58u);    // (a vehicle's number) -> its type, 0: no vehicle of the battle is one
-    read_file(c, vehicle_folder(FIRST_FOLDER + number), VehicleFile{call_game(c, ROUTINE_VEHICLE_TYPE, number), toy});
+    read_file(c, vehicle_folder(FIRST_FOLDER + number), VehicleFile{types::vehicle_type_of(number), toy});
 }
 
 // Those the crates give, those the map has, and then all the others the battle has a type of (types_needed.cpp): the game
@@ -271,26 +264,26 @@ void read_vehicles(CPU* c) {
 }
 
 // The rows, with no model in them yet, and the binoculars
-void begin_rows(CPU* c) {
-    constexpr u32 UNIT_TYPES = 62, SHOT_LOOKS = 82, HELD = 3;
+void begin_rows() {
+    constexpr u16 UNIT_TYPES = 62, SHOT_LOOKS = 82, HELD = 3;
     mem_write16(HELD_COUNT, 0);
-    call_game(c, ROUTINE_MAKE_ROW, model_kind::UNIT, UNIT_TYPES);
-    call_game(c, ROUTINE_MAKE_ROW, model_kind::WEAPON, types::WEAPONS);
-    call_game(c, ROUTINE_MAKE_ROW, model_kind::SHOT, SHOT_LOOKS);
-    call_game(c, ROUTINE_MAKE_ROW, model_kind::VEHICLE, vehicle_count());
-    call_game(c, ROUTINE_MAKE_ROW, model_kind::HELD_IN_MOVES, HELD);
-    call_game(c, ROUTINE_FILL_ROW, model_kind::HELD_IN_MOVES, mem_read16(HELD_COUNT), NAME_OF_BINOCULARS);
-    mem_write32(BINOCULARS, figure_of_held(c, mem_read16(HELD_COUNT)));
+    figures::make_row(model_kind::UNIT, UNIT_TYPES);
+    figures::make_row(model_kind::WEAPON, types::WEAPONS);
+    figures::make_row(model_kind::SHOT, SHOT_LOOKS);
+    figures::make_row(model_kind::VEHICLE, (u16)vehicle_count());
+    figures::make_row(model_kind::HELD_IN_MOVES, HELD);
+    figures::fill_row(model_kind::HELD_IN_MOVES, (s16)mem_read16(HELD_COUNT), NAME_OF_BINOCULARS);
+    mem_write32(BINOCULARS, figure_of_held(mem_read16(HELD_COUNT)));
     mem_write16(HELD_COUNT, (u16)(mem_read16(HELD_COUNT) + 1));
-    mem_write16(COMMON_BODY, (u16)NO_MODEL);
+    mem_write16(COMMON_BODY, (u16)figures::NO_MODEL);
 }
 
 // The ball of Bomb Ball, which is worn like a jet pack is
 void read_ball(CPU* c) {
-    constexpr u32 FILE_BALL = 3, BALL = 6, MAP_WITH_BALL = 4;
-    const u32 ROUTINE_READ_MODELS = ra(0x800AD424u); // (which of the disc's files) -> the number of its last model
+    constexpr s16 FILE_BALL = 3;
+    constexpr u32 BALL = 6, MAP_WITH_BALL = 4;
     if (setup::has(MATCH_SETUP, battle_trait::BALL) || setup::map(MATCH_SETUP) == MAP_WITH_BALL)
-        draw_as(c, model_kind::WORN, BALL, call_game(c, ROUTINE_READ_MODELS, FILE_BALL));
+        draw_as(model_kind::WORN, BALL, figures::read_models(c, FILE_BALL));
 }
 
 } // namespace
@@ -298,7 +291,7 @@ void read_ball(CPU* c) {
 // ENG 800A401C, with 800A370C, 800A37D0 for each file ()
 void read_models(CPU* c) {
     const u32 SHARE_ICONS = ra(0x800741A0u);         // (): units that look alike have the same picture over a pile
-    begin_rows(c);
+    begin_rows();
     read_units(c);
     call_game(c, SHARE_ICONS);
     read_weapons(c);

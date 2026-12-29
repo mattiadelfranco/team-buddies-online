@@ -34,6 +34,25 @@ void fill_vehicle(CPU* c, u32 number, u32 row);
 void fill_weapon(u32 number, u32 row);
 void fill_shot(u32 number, u32 row, u32 kind);   // kind: the address of its word after the rows
 
+// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+
+// ---- which types a battle needs, each of them made from its row, in this order (types_needed.cpp)
+void list_vehicles(CPU* c, u32 file);              // file: the disc's rows of each
+void list_weapons(CPU* c, u32 file);
+void list_shots(u32 file);
+
+// ---- once the models and the moves are read
+void finish_vehicles();                            // what each vehicle's model says of it (types_models.cpp)
+void find_propellers(CPU* c);                      // and the pictures of the propellers that turn
+void set_weapon_moves();                           // the moves of a Buddy with each weapon in hand (types_poses.cpp),
+void set_weapon_colours();                         // and the colours of its model
+
+// ---- room for the weapons and the shots themselves (types_places.cpp)
+void lay_out_weapons();                            // a battle begins: all their places are free,
+void lay_out_shots();
+void make_weapons(CPU* c);                         // and there is memory for them
+void make_shots(CPU* c);
+
 // What the game decides about a weapon by its number: BETTER and LONG_SOUND of weapon_type::flags
 u16 weapon_marks_by_number(u32 number);
 
