@@ -81,7 +81,7 @@ static Patch k_patches[] = {
     // wraps after it for death match (the other types' lists end at 45 as before), and wherever the menu looks a map
     // up (its levels, whether it is open, its name) file 46 is Quarry's (file 6), death match only; picking it stores
     // file 6 and has Quarry's level read from the built one
-    {"ENG", 0x800702FCu, "c->r[16] = c->r[5] + 0u;", "zones_levels(c); c->r[16] = c->r[5] + 0u;"},   // a custom level's crate zones
+    {"ENG", 0x800702FCu, "c->r[16] = c->r[5] + 0u;", "c->r[5] = zones_levels(c->r[4] & 0xFFFFu, c->r[5]); c->r[16] = c->r[5] + 0u;"},   // a custom level's crate zones
     // those drop as often as they are set to (crate_zones.cpp): the most crates of a stream
     {"ENG", 0x80070668u, nullptr, "c->r[2] = zone_budget(c->r[2]);"},
     // a computer's buddy against something too tall to hop over. The steps aside (count 30 on) were only for a thing that has

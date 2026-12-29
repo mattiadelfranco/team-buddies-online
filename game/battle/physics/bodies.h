@@ -15,6 +15,7 @@
 #pragma once
 #include "game/battle/maths/matrices.h"
 #include "game/battle/effects/effects.h"
+#include "game/battle/map/ground.h"
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
 #include "game/battle/maths/random_numbers.h"
@@ -26,6 +27,7 @@
 namespace bodies {
 
 using maths::random_number;
+using terrain::ground_under;
 using shots::clear_flag, shots::copy_place, shots::kind_of_thing, shots::set_flag,
     shots::StackRoom, shots::Vector, shots::vector_at, shots::write_vector;
 
@@ -38,13 +40,10 @@ constexpr u32 PUT_DOWN = 25;                                  // of a unit: what
 constexpr u32 A_TURN = 4096, HALF_A_TURN = 2048, QUARTER_TURN = 1024;
 constexpr u32 ANGLE_MASK = A_TURN - 1;
 
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);    // (-> a place): the height of the ground there, up is negative
-const u32 ROUTINE_PUT_ITEM = ra(0x800729E0u);         // (toy, for which unit or 0, -> a place) -> item, 0: there was no room
 const u32 MISSION = ra(0x8004D8CEu);                  // u16: the number of its mission script; in a battle that of its map
 
 
 inline maths::Matrix turning_of(u32 one) { return maths::turning(vector_at(one + thing::ANGLES)); }
-inline s32 ground_height(CPU* c, u32 place) { return (s32)call_game(c, ROUTINE_GROUND_HEIGHT, place); }
 
 // A direction over the ground, 4096 long
 struct Direction { s32 x, z; };
@@ -61,7 +60,7 @@ inline void stand_still(u32 one) {
     thing::pace.set(one, 0);
 }
 
-// CPU* stays in what still calls a routine that is not a normal function yet: of a thing's own table, the ground's, a weapon's ...
+// CPU* stays in what still calls a routine that is not a normal function yet: of a thing's own table, a weapon's, a unit's ...
 
 // ---- bodies_life.cpp
 void heal(u32 one, s32 given);
