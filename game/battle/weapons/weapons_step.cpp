@@ -6,16 +6,14 @@
 //
 // Each routine here stands for one of the game's (recomp/weapons.inc) and leaves the same memory.
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/physics/physics.h"
 #include "weapons.h"
 
 namespace weapons {
 using namespace shots;
 
 namespace {
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_GIVE_AMMO = ra(0x80077BD4u);    // (a unit or a vehicle, how much)
-const u32 ROUTINE_ENTER_SECTOR = ra(0x80075994u); // (a thing, 0): it is in the list of the sector it is over now
 
 void count_down(const Field<u16>& steps, u32 the_weapon) {
     if (steps(the_weapon)) steps.set(the_weapon, (u16)(steps(the_weapon) - 1));
@@ -39,7 +37,7 @@ void step_of_armageddon(CPU* c, u32 the_weapon) {
     if (weapon::countdown(the_weapon)) {
         count_down(weapon::countdown, the_weapon);
         if (!weapon::countdown(the_weapon)) {
-            call_game(c, ROUTINE_GIVE_AMMO, weapon::owner(the_weapon), weapon_type::ammo_a_shot(type));
+            bodies::add_ammunition(weapon::owner(the_weapon), weapon_type::ammo_a_shot(type));
             fire(c, the_weapon);
         }
     }
@@ -148,7 +146,7 @@ void step(CPU* c, u32 the_weapon) {
     place_muzzle(c, the_weapon);
     pull_in(c, the_weapon);
     if (weapon::pause(the_weapon) == 1 && number_of(the_weapon) == BOSS_WEAPON) show_ready(c, the_weapon);
-    call_game(c, ROUTINE_ENTER_SECTOR, the_weapon, 0);
+    physics::change_sector(c, the_weapon);
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/weapons.inc)

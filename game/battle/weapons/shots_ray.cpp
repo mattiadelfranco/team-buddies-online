@@ -6,24 +6,16 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/recompiled/region.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/effects/marks.h"
 #include "shots.h"
 #include <algorithm>
 #include <cstdlib>
 
 namespace shots {
 namespace {
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (-> a place)
-const u32 ROUTINE_FIND_ON_LINE = ra(0x8006E120u);  // (kinds of thing, from where, to where, a thing to pass by): a thing or 0
-const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);     // (a body, where its middle comes)
-const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);     // (): the record of a small effect, 0 when there are too many
-const u32 ROUTINE_MAKE_BOLT = ra(0x80087574u);     // (a small effect, from where, to where, its width, how it looks, ...)
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);    // (): the record of a new effect, 0 when there are too many
-const u32 ROUTINE_MAKE_GLOW = ra(0x8008E3D8u);     // (an effect, the thing it stays with, ...): the effect
-const u32 ROUTINE_MAKE_FLAME = ra(0x80086228u);    // (an effect, where, 0, how it looks, its size, ...): the effect
-const u32 ROUTINE_SHOW = ra(0x80084868u);          // (which of the ready-made effects, -> a place, -> a direction or 0)
-// ours, each of them a routine of the game's too
 
 const u32 SHOTS_LIST = ra(0x801198F8u);
 
@@ -35,23 +27,20 @@ constexpr u32 FIRE_11 = 11, VIOLET = 40, WIDE_68 = 68, DOWNWARDS = 76;
 
 u32 number_of(u32 the_shot) { return known_as(shot::type(the_shot), ShotAspect::BEHAVIOUR); }
 void hit(CPU* c, u32 one, u32 the_shot) { call_own(c, one, IS_HIT, the_shot); }
-void show(CPU* c, u32 which, u32 place_at) { call_game(c, ROUTINE_SHOW, which, place_at, 0); }
+void show(CPU* c, u32 which, u32 place_at) { effects::show_at(c, which, place_at, 0); }
 
-void show_bolt(CPU* c, u32 from, u32 to, u32 width, u32 look, u32 unknown = 0) {
-    const u32 effect = call_game(c, ROUTINE_NEW_SPARK);
-    call_game(c, ROUTINE_MAKE_BOLT, {effect, from, to, width, look, unknown});
+void show_bolt(u32 from, u32 to, u16 width, u32 look, bool moves_along = false) {
+    effects::make_bolt_at(effects::take_small_effect(), from, to, width, look, moves_along);
 }
 
 // two flames, one around the other; colours are blue, green and red, a byte each
-void show_strike(CPU* c, u32 place_at, u32 colour, u32 end_colour) {
-    constexpr u32 LOOK = 4, UNKNOWN_4 = 4;
-    for (const u32 size : {250u, 320u}) {
-        const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-        call_game(c, ROUTINE_MAKE_FLAME, {effect, place_at, 0, LOOK, size, UNKNOWN_4, colour, end_colour});
-    }
+constexpr u8 PICTURE_OF_STRIKES = 4;
+void show_strike(u32 place_at, u32 colour, u32 colour_loss) {
+    for (const s32 size : {250, 320})
+        effects::make_cloud_at(effects::take_effect(), place_at, 0, {effects::EVERY_WAY, size, PICTURE_OF_STRIKES, colour, colour_loss});
 }
-void show_violet_strike(CPU* c, u32 place_at) { show_strike(c, place_at, 0x800080, 0x180018); }
-void show_blue_strike(CPU* c, u32 place_at) { show_strike(c, place_at, 0x808000, 0x181800); }
+void show_violet_strike(u32 place_at) { show_strike(place_at, 0x800080, 0x180018); }
+void show_blue_strike(u32 place_at) { show_strike(place_at, 0x808000, 0x181800); }
 
 // ---- the ray that leaps
 // What it strikes in this step, 0 nothing: whoever sits in a vehicle is struck through it
@@ -80,15 +69,15 @@ void use_up_range(u32 ray, u32 prey) {
     shot::range_left.set(ray, shot::range_left(ray) - std::max(length, SHORTEST));
 }
 
-void show_leap(CPU* c, u32 from, u32 to, u32 number) {
+void show_leap(u32 from, u32 to, u32 number) {
     if (number == VIOLET) {
-        show_bolt(c, from, to, 160, 7);
+        show_bolt(from, to, 160, 7);
         return;
     }
     const bool wide = number == WIDE_68;
-    const u32 look = wide ? 3 : 2;
-    show_bolt(c, from, to, wide ? 165 : 125, look);
-    show_bolt(c, from, to, wide ? 60 : 50, look);
+    const u32 look = wide ? effects::JUMPS_3 : effects::JUMPS_2;
+    show_bolt(from, to, wide ? 165 : 125, look);
+    show_bolt(from, to, wide ? 60 : 50, look);
 }
 
 // a unit that was hurt glows, a little above its feet
@@ -96,13 +85,14 @@ void show_hurt(CPU* c, u32 one) {
     const StackRoom room(c, PLACE_BYTES);
     write_vector(room.address(), {0, -200, 0});
     mem_write16(room.address() + 6, 0);
-    const auto glow = [&](u32 look, u32 colour, u32 size, u32 unknown_1, u32 unknown_2) {
-        const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-        return call_game(c, ROUTINE_MAKE_GLOW,
-                         {effect, one, look, colour, size, unknown_1, unknown_2, look, 1, 1, room.address()});
+    const auto glow = [&](u32 look, u32 colour, u32 size, s32 blend, s32 lasts) {
+        const u32 mark = effects::take_effect();
+        marks::begin_glow(c, mark, one, {look, look, 1, colour, size, blend, lasts, true}, room.address());
+        return mark;
     };
-    const u32 first = glow(42, 0x808080, 580, (u32)-1, 1);
-    glow(3, 0xA04040, 500, 1, 2);
+    constexpr s32 ADDED = 1;
+    const u32 first = glow(42, 0x808080, 580, effects::HIDES_WHAT_IS_BEHIND, 1);
+    glow(3, 0xA04040, 500, ADDED, 2);
     if (first) seen_effect::turn.set(first, (s16)(256 - (random_number() & 511)));
 }
 
@@ -112,7 +102,7 @@ void strike(CPU* c, u32 ray, u32 prey) {
     const s32 life_before = life_left(prey);
     use_up_range(ray, prey);
     const u32 number = number_of(ray);
-    show_leap(c, shot::place.at(ray, 0), prey + thing::BODY + body::POSITION, number);
+    show_leap(shot::place.at(ray, 0), prey + thing::BODY + body::POSITION, number);
     hit(c, prey, ray);
     if (number != WIDE_68 && number != FIRE_11 && number != DOWNWARDS) return;
     const u32 still_there = shot::prey(ray);               // 0 if that was its end
@@ -129,8 +119,8 @@ void show_violet_miss(CPU* c, u32 ray) {
     write_vector(end_at, {std::clamp<s32>((s16)(here.x + (sine(facing) >> 2)), -half_x, half_x), here.y,
                           std::clamp<s32>((s16)(here.z + (cosine(facing) >> 2)), -half_z, half_z)});
     shot::range_left.set(ray, 0);
-    show_bolt(c, place_at, end_at, 160, 7);
-    show_violet_strike(c, end_at);
+    show_bolt(place_at, end_at, 160, 7);
+    show_violet_strike(end_at);
 }
 
 // and this one the ground under it
@@ -138,11 +128,10 @@ void show_bolt_down(CPU* c, u32 ray) {
     const StackRoom room(c, PLACE_BYTES);
     const u32 ground_at = room.address(), place_at = shot::place.at(ray, 0);
     Vector ground = get(shot::place, ray);
-    ground.y = (s16)call_game(c, ROUTINE_GROUND_HEIGHT, place_at);
+    ground.y = terrain::ground_under(ray);
     write_vector(ground_at, ground);
-    mem_write16(ground_at + 2, (u16)call_game(c, ROUTINE_GROUND_HEIGHT, ground_at));
-    show_bolt(c, place_at, ground_at, 125, 2);
-    show_bolt(c, place_at, ground_at, 50, 2);
+    show_bolt(place_at, ground_at, 125, effects::JUMPS_2);
+    show_bolt(place_at, ground_at, 50, effects::JUMPS_2);
 }
 
 // a ray that has struck nothing at all since it was fired
@@ -153,10 +142,10 @@ void show_miss(CPU* c, u32 ray) {
     } else if (number == DOWNWARDS) {
         show_bolt_down(c, ray);
     } else {
-        constexpr u32 LOOK = 8, SIZE = 400, UNKNOWN_4 = 4, COLOUR = 0xFFFF80, END_COLOUR = 0x303018;
-        const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-        const u32 flame = call_game(c, ROUTINE_MAKE_FLAME,
-                                    {effect, shot::place.at(ray, 0), 0, LOOK, SIZE, UNKNOWN_4, COLOUR, END_COLOUR});
+        constexpr s32 SIZE = 400;
+        constexpr u32 COLOUR = 0xFFFF80, COLOUR_LOSS = 0x303018;
+        const u32 flame = effects::make_cloud_at(effects::take_effect(), shot::place.at(ray, 0), 0,
+                                                 {effects::HOPS, SIZE, PICTURE_OF_STRIKES, COLOUR, COLOUR_LOSS});
         if (!flame) return;
         for (u32 i = 0; i < 3; i++) seen_effect::speed.set(flame, i, 0);
         seen_effect::gravity.set(flame, 0);
@@ -174,30 +163,29 @@ void turn_to_target(CPU* c, u32 beam) {
     write_direction(way, shot::heading.at(beam, 0));
 }
 
+// A place as a record keeps it
+Vector in_16_bits(const Vector& v) { return {(s16)v.x, (s16)v.y, (s16)v.z}; }
+
 // The first thing on its way, 0 none
-u32 find_struck(CPU* c, u32 beam, u32 start_at) {
-    const StackRoom room(c, PLACE_BYTES);
-    const u32 end_at = room.address();
+u32 find_struck(u32 beam, u32 start_at) {
     const Vector start = vector_at(start_at), way = scaled(get(shot::heading, beam), shot_type::range(shot::type(beam)));
     const Vector end = {start.x + way.x, start.y + way.y, start.z + way.z};
     const u32 passes_by = shot::spares(beam) ? shot::spares(beam) : shot::owner(beam);
-    write_vector(end_at, end);
-    const u32 found = call_game(c, ROUTINE_FIND_ON_LINE, STRUCK_BY_RAYS, start_at, end_at, passes_by);
+    const auto first_on_line = [passes_by](const Vector& from, const Vector& to) {
+        return physics::thing_near_start_of_line(STRUCK_BY_RAYS, in_16_bits(from), in_16_bits(to), passes_by);
+    };
+    const u32 found = first_on_line(start, end);
     const u32 number = number_of(beam);
     if (found || (number != 5 && number != 62)) return found;
 
     // these two look once more, lower
-    write_vector(start_at, {start.x, start.y + 300, start.z});
-    write_vector(end_at, {end.x, end.y + 350, end.z});
-    const u32 found_lower = call_game(c, ROUTINE_FIND_ON_LINE, STRUCK_BY_RAYS, start_at, end_at, passes_by);
-    write_vector(start_at, start);
-    return found_lower;
+    return first_on_line({start.x, start.y + 300, start.z}, {end.x, end.y + 350, end.z});
 }
 
 constexpr s32 PACE = 256;                          // the beam feels its way in steps of this length
 
-bool above_ground(CPU* c, u32 beam) {
-    return shot::place(beam, 1) < (s32)call_game(c, ROUTINE_GROUND_HEIGHT, shot::place.at(beam, 0));   // up is negative
+bool above_ground(u32 beam) {
+    return shot::place(beam, 1) < terrain::ground_under(beam);                                         // up is negative
 }
 void go_a_pace(u32 beam) {
     const Vector here = get(shot::place, beam), heading = get(shot::heading, beam);
@@ -205,20 +193,20 @@ void go_a_pace(u32 beam) {
 }
 
 // Up to what it strikes. out: whether it got there; the ground may be in the way
-bool go_to(CPU* c, u32 beam, u32 struck) {
+bool go_to(u32 beam, u32 struck) {
     const Vector here = get(shot::place, beam);
     const Vector way = {(s16)(unit::x(struck) - here.x), (s16)(unit::y(struck) - here.y), (s16)(unit::z(struck) - here.z)};
     for (s32 left = abs(along(way, get(shot::heading, beam))); left > PACE; left -= PACE) {
-        if (!above_ground(c, beam)) return false;
+        if (!above_ground(beam)) return false;
         go_a_pace(beam);
     }
     return true;
 }
 
 // with nothing on its way: to the ground, the edge of the map or the end of its range
-void go_all_the_way(CPU* c, u32 beam) {
+void go_all_the_way(u32 beam) {
     const s32 paces = shot_type::range(shot::type(beam)) / PACE;
-    for (s32 i = 0; above_ground(c, beam) && abs(shot::place(beam, 0)) < (s32)MAP_HX && abs(shot::place(beam, 2)) < (s32)MAP_HZ &&
+    for (s32 i = 0; above_ground(beam) && abs(shot::place(beam, 0)) < (s32)MAP_HX && abs(shot::place(beam, 2)) < (s32)MAP_HZ &&
                     i < paces; i++)
         go_a_pace(beam);
 }
@@ -229,7 +217,7 @@ void explode(CPU* c, u32 beam) {
     const u32 blast = make_blast(c, take_place(), true);
     if (!blast) return;
     call_own(c, blast, LAUNCH, shot::type(beam), shot::owner(beam));
-    call_game(c, ROUTINE_MOVE_BODY, blast + thing::BODY, shot::place.at(beam, 0));
+    physics::put_middle_at(blast + thing::BODY, shot::place.at(beam, 0));
     set_reach(blast, shot_type::reach(shot::type(beam)));
     copy_place(shot::place.at(blast, 0), shot::place.at(beam, 0));
     copy_place(shot::heading.at(blast, 0), shot::heading.at(beam, 0));
@@ -249,10 +237,10 @@ void show_twin_bolts(CPU* c, u32 beam, u32 start_at) {
     show(c, 2, start_at);
     show(c, 4, start_at);
     shift_aside(beam, start_at, heading.z >> 7, -(heading.x >> 7));
-    show_bolt(c, start_at, end_at, 50, 0);
+    show_bolt(start_at, end_at, 50, 0);
     show(c, 4, end_at);
     shift_aside(beam, start_at, -(heading.z >> 6), heading.x >> 6);
-    show_bolt(c, start_at, end_at, 50, 0);
+    show_bolt(start_at, end_at, 50, 0);
     show(c, 4, end_at);
 }
 
@@ -261,28 +249,28 @@ void show_beam(CPU* c, u32 beam, u32 start_at, bool struck) {
     const u32 end_at = shot::place.at(beam, 0), muzzle_at = weapon::muzzle.at(unit::in_hand(shot::owner(beam)), 0);
     switch (known_as(shot::type(beam), ShotAspect::END_EFFECT)) {
     case 5: case 62:
-        show_bolt(c, muzzle_at, end_at, 150, 4, 1);
+        show_bolt(muzzle_at, end_at, 150, effects::SMOKES, true);
         break;
     case 10:
         show(c, 2, start_at);
-        show_bolt(c, muzzle_at, end_at, 80, 0, 1);
+        show_bolt(muzzle_at, end_at, 80, 0, true);
         break;
     case 12: case 37: case 48:
-        show_bolt(c, muzzle_at, end_at, 150, 5);
+        show_bolt(muzzle_at, end_at, 150, 5);
         if (!struck) break;
-        show_strike(c, end_at, 0xC08080, 0x181818);
+        show_strike(end_at, 0xC08080, 0x181818);
         explode(c, beam);
         break;
     case 36:
         show_twin_bolts(c, beam, start_at);
         break;
     case 77:
-        show_bolt(c, start_at, end_at, 90, 0);
+        show_bolt(start_at, end_at, 90, 0);
         show(c, 4, end_at);
         break;
     default:
         show(c, 2, start_at);
-        show_bolt(c, muzzle_at, end_at, 80, 0);
+        show_bolt(muzzle_at, end_at, 80, 0);
     }
 }
 
@@ -294,8 +282,8 @@ bool step_ray(CPU* c, u32 ray) {
     if (struck) strike(c, ray, struck);
     else if (shot::range_left(ray) == shot_type::range(shot::type(ray))) show_miss(c, ray);
 
-    if (number_of(ray) == VIOLET) show_violet_strike(c, shot::place.at(ray, 0));
-    else show_blue_strike(c, shot::place.at(ray, 0));
+    if (number_of(ray) == VIOLET) show_violet_strike(shot::place.at(ray, 0));
+    else show_blue_strike(shot::place.at(ray, 0));
     if (!struck || shot::range_left(ray) <= 0) return false;
 
     const u32 prey = shot::prey(ray);                      // the game does not ask whether that was its end
@@ -312,11 +300,11 @@ void strike_at_once(CPU* c, u32 beam) {
     const u32 start_at = room.address();
     copy_place(start_at, shot::place.at(beam, 0));
     turn_to_target(c, beam);
-    const u32 found = find_struck(c, beam, start_at);
+    const u32 found = find_struck(beam, start_at);
     bool struck = false;
     if (!found) {
-        go_all_the_way(c, beam);
-    } else if (go_to(c, beam, found)) {
+        go_all_the_way(beam);
+    } else if (go_to(beam, found)) {
         struck = true;
         hit(c, found, beam);
         play_sound(sounds::HIT, beam);

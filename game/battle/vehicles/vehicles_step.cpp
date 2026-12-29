@@ -11,6 +11,11 @@
 #include "game/battle/physics/bodies.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/weapons/weapons.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/map/scenery.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/rules/rules.h"
 #include "vehicles.h"
 
 namespace vehicles_ours {
@@ -26,32 +31,7 @@ const u32 MILLISECONDS = ra(0x800C0490u);         // how long the battle has las
 const u32 MARKED_BY_WRECKS = ra(0x800BCAD0u);     // -> what stands in the way of a mission until four of vehicle 79 blew up
 
 // ---- the game's routines used here, with what they take
-const u32 ROUTINE_ZONES_AT = ra(0x800EC824u);     // (a place, where to list them): how many of the rules' zones it is in
-const u32 ROUTINE_COUNT_IN_ZONE = ra(0x800ECC2Cu); // (a zone's sensor, a vehicle)
 const u32 ROUTINE_GET_OUT = ra(0x80057D94u);      // (a unit)
-const u32 ROUTINE_MARK_WRECK = ra(0x80092978u);   // (MARKED_BY_WRECKS, a vehicle): one more is gone, and where
-const u32 ROUTINE_EFFECT_STEP = ra(0x80077B48u);  // (a thing): one step of its teleport
-const u32 ROUTINE_TELEPORT_UNDER = ra(0x800782C4u); // (a thing): if it stands on a teleport it sets out
-const u32 ROUTINE_WARM_STEP = ra(0x80076214u);    // (a thing): its warmth goes on towards that of the place it is in
-const u32 ROUTINE_WARM = ra(0x80076714u);         // (a thing, degrees, 0): halfway from its warmth to that
-const u32 ROUTINE_FLASH_STEP = ra(0x800768A0u);   // (a thing): one step of its flash after a hit
-const u32 ROUTINE_FLASH = ra(0x80076790u);        // (a thing, 1, 1)
-const u32 ROUTINE_SNEAK_STEP = ra(0x80077AACu);   // (a thing): one that has done nothing for a while becomes invisible
-const u32 ROUTINE_LIFE_LEFT = ra(0x800768E4u);    // (a thing): the share of its life, of 4096
-const u32 ROUTINE_NOT_TOUCHED = ra(0x80081BE0u);  // (a thing): takes it out of what others touch
-const u32 ROUTINE_NEW_BODY = ra(0x80081508u);     // (): room for a body that belongs to nothing
-const u32 ROUTINE_BEGIN_BODY = ra(0x8007CBACu);   // (a body)
-const u32 ROUTINE_END_BODY = ra(0x8007CBDCu);     // (a body, END_FOR_GOOD)
-const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);    // (a body, where its middle comes)
-const u32 ROUTINE_FIND_TOUCHED = ra(0x8006CA58u); // (kinds of thing, a body, where to list them): how many it touches
-const u32 ROUTINE_FEEL_PAIN = ra(0x800CD96Cu);    // (a mind, how much)
-const u32 ROUTINE_BLAME = ra(0x800CDAA8u);        // (a mind, whom)
-const u32 ROUTINE_SHOW = ra(0x80084868u);         // (which of the ready-made effects, a place, 0)
-const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);    // (): the record of a small effect, 0 when there are too many
-const u32 ROUTINE_BURST_OF_LIGHT = ra(0x800871F0u); // (a small effect, how it looks, a place, its size, 0)
-const u32 ROUTINE_FLYING_SPARK = ra(0x800874C0u); // (a small effect, a place, its colour): it flies off upwards, anywhere
-const u32 ROUTINE_CRATER = ra(0x800AC1F0u);       // (a place, how wide, how deep, how much it hurts)
-const u32 ROUTINE_SPARKS_OF_SHOT = ra(0x8008591Cu); // (a kind of thing, a shot): what is seen of a shot on one of that kind
 
 constexpr u32 COUNTS_WRECKS = 79, SHOT_DOWN_IN_MISSION = 82, TAKES_CREW_ALONG = 74, SHIELDED_IN_MISSION = 8;   // vehicles, by number
 constexpr s32 A_DEGREE = 64;                      // of vehicle::warmth
@@ -86,12 +66,10 @@ bool lives_on(u32 the_vehicle) {
     return true;
 }
 
-// The zones of the match's rules it is in, the last first. The game has room to list two; from the third on they are
-// listed in the port's own place
-void count_in_zones(CPU* c, u32 the_vehicle) {
-    const StackRoom room(c, 2 * 4);
-    for (u32 left = call_game(c, ROUTINE_ZONES_AT, the_vehicle + vehicle::POSITION, room.address()) & 0xFFFF; left; left--)
-        call_game(c, ROUTINE_COUNT_IN_ZONE, mem_read32(zone_here_place(room.address(), (left - 1) * 4)), the_vehicle);
+// The zones of the match's rules it is in, the last first
+void count_in_zones(u32 the_vehicle) {
+    const std::vector<u32> zones = rules::zones_at(the_vehicle + vehicle::POSITION);
+    for (size_t left = zones.size(); left; left--) rules::count_vehicle(zones[left - 1], the_vehicle);
 }
 
 // A vehicle that can make itself invisible does after a while without a shot, and its driver with it. In any other a
@@ -103,7 +81,7 @@ void hide_or_show(CPU* c, u32 the_vehicle, u32 driver) {
         return;
     }
     if (vehicle::flags(the_vehicle) & vehicle::SHOOTS) bodies::come_in_sight(c, the_vehicle);
-    else call_game(c, ROUTINE_SNEAK_STEP, the_vehicle);
+    else bodies::fade_away(the_vehicle);
     if (vehicle::unseen_steps(the_vehicle) >= INVISIBLE_FROM) hide(the_vehicle);
     if (hides(the_vehicle)) hide(driver);
     else bodies::come_in_sight(c, driver);
@@ -126,25 +104,25 @@ void throw_riders_out(CPU* c, u32 the_vehicle) {
     }
 }
 
-void tell_mission(CPU* c, u32 the_vehicle) {
+void tell_mission(u32 the_vehicle) {
     constexpr u32 MAP = 28, TEXT = 932;
     const u32 number = vehicle::number(the_vehicle);
     if (number == COUNTS_WRECKS) {
-        call_game(c, ROUTINE_MARK_WRECK, mem_read32(MARKED_BY_WRECKS), the_vehicle);
+        scenery_ours::leave_hole(mem_read32(MARKED_BY_WRECKS), the_vehicle);
     } else if (number == SHOT_DOWN_IN_MISSION && setup::map(SETUP) == MAP) {
         mem_write32(HINT_SINCE, mem_read32(BATTLE_CLOCK));
         mem_write32(HINT, text_of_level(TEXT));
     }
 }
 
-void show_and_sound_blast(CPU* c, u32 the_vehicle) {
-    constexpr u32 LOOK_OF_BOSS = 5, SOUND_OF_BOSS = 39, EXPLOSION = 20;
+void show_and_sound_blast(u32 the_vehicle) {
+    constexpr u32 SOUND_OF_BOSS = 39, EXPLOSION = 20;
     constexpr s32 LOUDNESS = 2730, HIGHER = 375;                          // of 256: the explosion's sound is played faster
     const u32 middle = vehicle::stands_at.at(the_vehicle, 0), place = the_vehicle + vehicle::POSITION;
     const u32 radius = vehicle_type::blast_radius(vehicle::type(the_vehicle));
-    const u32 light = call_game(c, ROUTINE_NEW_SPARK);
+    const u32 light = effects::take_small_effect();
     if (vehicle::number(the_vehicle) == BOSS) {
-        call_game(c, ROUTINE_BURST_OF_LIGHT, {light, LOOK_OF_BOSS, middle, radius, 0});
+        effects::make_burst_at(light, effects::LASTING, middle, radius, 0);
         sounds::play(SOUND_OF_BOSS, place);
         return;
     }
@@ -153,12 +131,12 @@ void show_and_sound_blast(CPU* c, u32 the_vehicle) {
     played_sound::pitch.set(sound, (s16)(played_sound::pitch(sound) * HIGHER >> 8));
 }
 
-void throw_sparks(CPU* c, u32 the_vehicle) {
+void throw_sparks(u32 the_vehicle) {
     constexpr u32 SPARKS = 6, COLOUR = 0x204020, ANY_GREEN = 0x70;
     for (u32 i = 0; i < SPARKS; i++) {
-        const u32 spark = call_game(c, ROUTINE_NEW_SPARK);
+        const u32 spark = effects::take_small_effect();
         const u32 colour = COLOUR + ((random_number() & ANY_GREEN) << 8);
-        call_game(c, ROUTINE_FLYING_SPARK, spark, the_vehicle + vehicle::BODY + body::POSITION, colour);
+        effects::make_piece_at(spark, the_vehicle + vehicle::BODY + body::POSITION, colour);
     }
 }
 
@@ -166,16 +144,14 @@ void throw_sparks(CPU* c, u32 the_vehicle) {
 void hit_all_near(CPU* c, u32 the_vehicle) {
     constexpr u32 KINDS = 1u << KIND_UNIT | 1u << KIND_CRATE | 1u << KIND_VEHICLE | 1u << KIND_SCENERY;
     const u32 radius = vehicle_type::blast_radius(vehicle::type(the_vehicle));
-    const u32 blast = call_game(c, ROUTINE_BEGIN_BODY, call_game(c, ROUTINE_NEW_BODY));
+    const u32 blast = physics::make_new(physics::take_level_body());
     body::shape.set(blast, body::BALL);
     body::radius.set(blast, (u16)radius);
     body::radius_squared.set(blast, radius * radius);
-    call_game(c, ROUTINE_MOVE_BODY, blast, vehicle::stands_at.at(the_vehicle, 0));
+    physics::put_middle_at(blast, vehicle::stands_at.at(the_vehicle, 0));
 
-    const StackRoom list(c, TOUCHES_MOST * 4);
-    const u32 count = call_game(c, ROUTINE_FIND_TOUCHED, KINDS, blast, list.address());
-    for (u32 i = 0; i < count; i++) call_own(c, mem_read32(list.address() + 4 * i), IS_HIT, the_vehicle);
-    call_game(c, ROUTINE_END_BODY, blast, shots::END_FOR_GOOD);
+    for (const u32 one : physics::things_touching(KINDS, blast)) call_own(c, one, IS_HIT, the_vehicle);
+    physics::end_body(blast, true);
 }
 
 // ---- the parts of is_hit()
@@ -184,35 +160,36 @@ bool can_be_hurt(u32 the_vehicle) {
     return vehicle::number(the_vehicle) != BOSS || (!boss::is_mended(the_vehicle) && boss::has_crew(the_vehicle));
 }
 
-void flash(CPU* c, u32 the_vehicle) { call_game(c, ROUTINE_FLASH, the_vehicle, 1, 1); }
+void flash(u32 the_vehicle) { bodies::begin_flash(the_vehicle, thing::HURT, 1); }
 
 void rammed(CPU* c, u32 the_vehicle, u32 by) {
     call_own(c, the_vehicle, LOSES_LIFE, harm_of_ramming(by));
-    flash(c, the_vehicle);
+    flash(the_vehicle);
 }
 
 // Of the crates only the ball of Bomb Ball does anything
 void struck_by_ball(CPU* c, u32 the_vehicle, u32 ball) {
-    constexpr u32 HARM = 30, DEGREES = 200;
+    constexpr u32 HARM = 30;
+    constexpr s32 DEGREES = 200;
     if (!(crate::flags(ball) & crate::BALL)) return;
     call_own(c, the_vehicle, LOSES_LIFE, HARM);
-    call_game(c, ROUTINE_WARM, the_vehicle, DEGREES, 0);
-    flash(c, the_vehicle);
+    bodies::go_halfway_to(the_vehicle, DEGREES);
+    flash(the_vehicle);
 }
 
 // Those who sit in it feel the shot, and know who fired it. Pain that is older than a second is forgotten first
-void riders_feel(CPU* c, u32 the_vehicle, u32 harm, u32 who_fired) {
+void riders_feel(u32 the_vehicle, u32 harm, u32 who_fired) {
     constexpr s32 PAIN_LASTS = 1000;
     for (u32 seat = 0; seat < vehicle_type::seats(vehicle::type(the_vehicle)); seat++) {
         const u32 rider = vehicle::seats(the_vehicle, seat);
         if (!rider) continue;
         const u32 its_mind = rider + unit::MIND, now = mem_read32(MILLISECONDS);
-        call_game(c, ROUTINE_FEEL_PAIN, its_mind, harm);
+        ai::feel_pain(its_mind, harm);
         if ((s32)(now - mind::hurt_at(its_mind)) > PAIN_LASTS) {
             mind::hurt_at.set(its_mind, now);
             mind::pain.set(its_mind, 0);
         }
-        call_game(c, ROUTINE_BLAME, its_mind, who_fired);
+        ai::watch(its_mind, mind::attacker, who_fired);
     }
 }
 
@@ -223,13 +200,13 @@ void struck_by_shot(CPU* c, u32 the_vehicle, u32 the_shot) {
     if (who_fired == the_vehicle) return;
     const u32 harm = call_own(c, the_shot, HARM_OF_SHOT);
     if (can_be_hurt(the_vehicle)) call_own(c, the_vehicle, LOSES_LIFE, harm);
-    call_game(c, ROUTINE_SPARKS_OF_SHOT, call_own(c, the_vehicle, KIND), the_shot);
+    effects::show_hit(c, the_shot);
     const u32 number = shots::known_as(type, ShotAspect::BEHAVIOUR);
-    if (number < WITHOUT_FLASH_FROM || number > WITHOUT_FLASH_TO) flash(c, the_vehicle);
+    if (number < WITHOUT_FLASH_FROM || number > WITHOUT_FLASH_TO) flash(the_vehicle);
     const s32 degrees = shot_type::temperature(type);
     if (type && degrees != (s32)mem_read32(USUAL_TEMPERATURE) && can_be_hurt(the_vehicle))
-        call_game(c, ROUTINE_WARM, the_vehicle, (u32)degrees, 0);
-    riders_feel(c, the_vehicle, harm, who_fired);
+        bodies::go_halfway_to(the_vehicle, degrees);
+    riders_feel(the_vehicle, harm, who_fired);
     if (vehicle::number(the_vehicle) == BOSS && boss::has_crew(the_vehicle) && harm >= THROWS_CREW_OUT)
         throw_crew_out(c, the_vehicle);
 }
@@ -241,11 +218,13 @@ void struck_by_shot(CPU* c, u32 the_vehicle, u32 the_shot) {
 bool step(CPU* c, u32 the_vehicle) {
     keep_burning(the_vehicle);
     if (vehicle::effect_flags(the_vehicle) & unit::TELEPORTS) {
-        drop_crates(c, the_vehicle);
-        call_game(c, ROUTINE_EFFECT_STEP, the_vehicle);
+        drop_crates(the_vehicle);
+        bodies::step_unit_or_vehicle(c, the_vehicle);
         return true;
     }
-    for (const u32 routine : {ROUTINE_TELEPORT_UNDER, ROUTINE_WARM_STEP, ROUTINE_FLASH_STEP}) call_game(c, routine, the_vehicle);
+    bodies::enter_tunnel(c, the_vehicle);
+    bodies::step_warmth(c, the_vehicle);
+    bodies::step_flash(the_vehicle);
     step_weapons(c, the_vehicle);
     clear_position(vehicle::shaken.at(the_vehicle, 0));
     smoke(c, the_vehicle);
@@ -253,29 +232,29 @@ bool step(CPU* c, u32 the_vehicle) {
         blow_up(c, the_vehicle);
         return false;
     }
-    count_in_zones(c, the_vehicle);
+    count_in_zones(the_vehicle);
     if (const u32 driver = vehicle::driver(the_vehicle)) hide_or_show(c, the_vehicle, driver);
     return true;
 }
 
 // Its end by force: who is in it gets out, and the blast hits all that is near, unless it is off the map.
 void blow_up(CPU* c, u32 the_vehicle) {
-    constexpr u32 DEEPER_A_LIFE = 64, DEPTH = 1000;      // of its crater
+    constexpr u32 DARKER_A_LIFE = 64, DARK = 1000;       // of its crater
     const u32 its_body = the_vehicle + vehicle::BODY, type = vehicle::type(the_vehicle);
     stop(the_vehicle);
     vehicle::flags.set(the_vehicle, vehicle::flags(the_vehicle) | vehicle::WRECKED);
-    drop_crates(c, the_vehicle);
+    drop_crates(the_vehicle);
     throw_riders_out(c, the_vehicle);
-    tell_mission(c, the_vehicle);
-    show_and_sound_blast(c, the_vehicle);
-    call_game(c, ROUTINE_NOT_TOUCHED, the_vehicle);
+    tell_mission(the_vehicle);
+    show_and_sound_blast(the_vehicle);
+    physics::make_single(the_vehicle);
     body::shape.set(its_body, body::NONE);
     body::next.set(its_body, 0);
     vehicle::ramming.set(the_vehicle, vehicle::RAMS);
     if (!vehicle::off_map(the_vehicle)) {
-        throw_sparks(c, the_vehicle);
-        call_game(c, ROUTINE_CRATER, vehicle::stands_at.at(the_vehicle, 0), vehicle_type::blast_radius(type),
-                  vehicle_type::ram_force(type) * DEEPER_A_LIFE + DEPTH, 0);
+        throw_sparks(the_vehicle);
+        terrain::make_crater(shots::get(vehicle::stands_at, the_vehicle), vehicle_type::blast_radius(type),
+                             vehicle_type::ram_force(type) * DARKER_A_LIFE + DARK, 0);
         hit_all_near(c, the_vehicle);
     }
     vehicle::ramming.set(the_vehicle, 0);
@@ -286,7 +265,7 @@ void smoke(CPU* c, u32 the_vehicle) {
     constexpr s32 SMOKES_BELOW = 2500, MORE_BELOW = 1000, ALWAYS_BELOW = 500;   // of 4096
     constexpr u32 SMOKE = 20, SHAKES_BY = 15;
     const u32 type = vehicle::type(the_vehicle);
-    const s32 left = (s32)call_game(c, ROUTINE_LIFE_LEFT, the_vehicle);
+    const s32 left = (s32)bodies::share_of_life(the_vehicle);
     if (left >= SMOKES_BELOW) return;
     if (left <= 0) {
         const auto shaken = [] { return (s16)((random_number() & SHAKES_BY) - SHAKES_BY); };
@@ -306,7 +285,7 @@ void smoke(CPU* c, u32 the_vehicle) {
         move(1, -((s32)random_number() % length));      // the game takes its length for its height too
         move(2, (s32)random_number() % length - (length >> 1));
     }
-    call_game(c, ROUTINE_SHOW, SMOKE, place, 0);
+    effects::show_at(c, SMOKE, place, 0);
 }
 
 // Something hits it: a shot, another vehicle, the ball of Bomb Ball.

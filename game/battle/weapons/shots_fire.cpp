@@ -9,6 +9,9 @@
 #include "game/battle/physics/physics.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/vehicles/vehicles.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/maths/matrices.h"
 #include "game/recompiled/region.h"
 #include "shots.h"
 #include "weapon_routines.h"
@@ -17,15 +20,6 @@
 
 namespace shots {
 namespace {
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_TURN_OF_ANGLES = ra(0x800B1000u); // (-> three angles, -> the 3 x 3 matrix to make of them)
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);    // (): the record of a new effect, 0 when there are too many
-const u32 ROUTINE_MAKE_GLOW = ra(0x8008E3D8u);     // (an effect, the thing it stays with, ...): the effect
-const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);     // (): the record of a small effect, 0 when there are too many
-const u32 ROUTINE_MAKE_BURST_OF_LIGHT = ra(0x800871F0u); // (a small effect, how it looks, -> its place, its size, 0)
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (-> a place)
-// ours, each of them a routine of the game's too
 
 const u32 SHOTS_LIST = ra(0x801198F8u);
 const u32 SHOT_TYPES = ra(0x8011A698u);            // for each row of PROJECTILES.BIN, -> the type made of it
@@ -94,12 +88,12 @@ void aim(CPU* c, u32 the_shot, u32 who, u32 held, s32 aside) {
 }
 
 // its model looks where it goes; models stand upright, so a quarter of a turn is taken off
-void turn_model(CPU* c, u32 the_shot) {
+void turn_model(u32 the_shot) {
     const u32 angles_at = shot::angles.at(the_shot, 0);
     write_angles_to_look_along(get(shot::heading, the_shot), angles_at);
     mem_write16(angles_at, (u16)(mem_read16(angles_at) - QUARTER_TURN));
     mem_write16(angles_at + 2, (u16)((QUARTER_TURN - mem_read16(angles_at + 2)) & (ONE - 1)));
-    call_game(c, ROUTINE_TURN_OF_ANGLES, angles_at, shot::turned.at(the_shot, 0));
+    maths::write_matrix(shot::turned.at(the_shot, 0), maths::turning(vector_at(angles_at)));
 }
 
 // ---- what is seen of it
@@ -116,32 +110,25 @@ void give_model(CPU* c, u32 the_shot) {
     shot::model.set(the_shot, drawn);
 }
 
-struct Glow { u32 look, colour, size, unknown_3, unknown_4; };     // the colour is blue, green and red
-
-void add_glow(CPU* c, u32 the_shot, const Glow& glow) {
-    constexpr u32 UNKNOWN_1 = 1, UNKNOWN_2 = (u32)-1;
-    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-    shot::trail.set(the_shot, call_game(c, ROUTINE_MAKE_GLOW, {effect, the_shot, glow.look, glow.colour, glow.size, UNKNOWN_1, UNKNOWN_2,
-                                                               glow.unknown_3, glow.unknown_4, 0, 0}));
-}
+void add_glow(CPU* c, u32 the_shot, const GlowOfShot& glow) { shot::trail.set(the_shot, glow_with(c, the_shot, glow)); }
 
 // Some shots are a light that flies and not a model. out: whether this is one. The last glow is the one it keeps
 bool give_glow(CPU* c, u32 the_shot) {
     constexpr u32 WHITE = 0x808080;
     switch (known_as(shot::type(the_shot), ShotAspect::TRAIL)) {
     case 23:
-        add_glow(c, the_shot, {3, 0x002040, 250, 3, 0});
-        add_glow(c, the_shot, {24, 0x204070, 320, 31, 1});
+        add_glow(c, the_shot, {3, 3, 0, 0x002040, 250});
+        add_glow(c, the_shot, {24, 31, 1, 0x204070, 320});
         break;
     case 61:
-        add_glow(c, the_shot, {3, 0x202040, 300, 3, 0});
-        add_glow(c, the_shot, {24, 0x507080, 380, 31, 1});
+        add_glow(c, the_shot, {3, 3, 0, 0x202040, 300});
+        add_glow(c, the_shot, {24, 31, 1, 0x507080, 380});
         break;
-    case 19: add_glow(c, the_shot, {3, WHITE, 300, 3, 0}); break;
-    case 42: add_glow(c, the_shot, {3, WHITE, 200, 3, 0}); break;
+    case 19: add_glow(c, the_shot, {3, 3, 0, WHITE, 300}); break;
+    case 42: add_glow(c, the_shot, {3, 3, 0, WHITE, 200}); break;
     case 0: case 1: case 14: case 15: case 16: case 17: case 39: case 56: case 64:
-        if (shot::state(the_shot) & shot::BETTER_WEAPON) add_glow(c, the_shot, {80, WHITE, 200, 3, 0});
-        else add_glow(c, the_shot, {73, WHITE, 120, 3, 0});
+        if (shot::state(the_shot) & shot::BETTER_WEAPON) add_glow(c, the_shot, {80, 3, 0, WHITE, 200});
+        else add_glow(c, the_shot, {73, 3, 0, WHITE, 120});
         break;
     default:
         return false;
@@ -181,16 +168,16 @@ void send_child(CPU* c, u32 parent, u32 child_type, const Vector& ahead, u32 ang
     const u32 from = shot::place.at(parent, 0), to = shot::place.at(child, 0);
     mem_write32(to, mem_read32(from));                     // two words, as everywhere the game copies a place
     mem_write32(to + 4, mem_read32(from + 4));
-    place_body(c, child);
+    place_body(child);
     shot::weapon.set(child, shot::weapon(parent));
 }
 
-void show_burst(CPU* c, u32 child_type, u32 place_at) {
+void show_burst(u32 child_type, u32 place_at) {
     constexpr u32 RED = 0x0000C0, BLUE = 0xC00000, SIZE = 400;
     for (u32 i = 0; i < 4; i++) {
         const u32 base = shot_type::temperature(child_type) > 0 ? RED : BLUE;
         const u32 colour = base + ((random_number() & 127) << 8);
-        for (const u32 look : {4u, 6u}) show_flame(c, place_at, look, SIZE, colour, QUARTERED);
+        for (const u32 kind : {effects::EVERY_WAY, effects::SPLASH}) show_flame(place_at, kind, SIZE, colour, QUARTERED);
     }
 }
 
@@ -206,7 +193,7 @@ void leave_weapon(CPU* c, u32 the_shot, s32 aside) {
         mem_write32(last_at + word, value);
     }
     aim(c, the_shot, who, held, aside);
-    turn_model(c, the_shot);
+    turn_model(the_shot);
 
     if (give_glow(c, the_shot)) clear_flag(shot::body_flags, the_shot, shot::SHOWN);
     else give_model(c, the_shot);
@@ -227,7 +214,7 @@ void burst(CPU* c, u32 the_shot) {
     play_sound(sounds::BURST, the_shot);
     const s32 facing = (s16)mem_read16(shot::angles.at(the_shot, 0) + 2);
     const Vector ahead = {sine(facing), 0, cosine(facing)};
-    const s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, place_at);
+    const s32 ground = terrain::ground_under(the_shot);
     const u32 child_type = mem_read32(SHOT_TYPES + (u32)shot_type::child(type) * 4);
     const bool all_light = shot_type::seeks_aside(child_type);
     const s32 height = shot::place(the_shot, 1) - ground;
@@ -243,10 +230,10 @@ void burst(CPU* c, u32 the_shot) {
     for (s32 i = 0; i < count; i++, angle += between) send_child(c, the_shot, child_type, ahead, angle, between, speed);
 
     if (all_light) {
-        constexpr u32 LOOK = 1, SIZE = 768;
-        call_game(c, ROUTINE_MAKE_BURST_OF_LIGHT, {call_game(c, ROUTINE_NEW_SPARK), LOOK, place_at, SIZE, 0});
+        constexpr u32 SIZE = 768;
+        effects::make_burst_at(effects::take_small_effect(), effects::BURST_1, place_at, SIZE, 0);
     } else {
-        show_burst(c, child_type, place_at);
+        show_burst(child_type, place_at);
     }
 }
 
