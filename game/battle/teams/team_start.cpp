@@ -131,7 +131,8 @@ void place_or_note_unit(CPU* c, u32 row) {
     if (!comes_another_way(type)) {
         const bool has_captives = setup::has(MATCH_SETUP, battle_trait::CAPTIVES);
         if (has_captives && group >= mem_read32(PLAYING_TEAMS)) return;
-        if (unit_pools_full(type)) return;                   // six.cpp: the game itself did not look
+        // The game itself asked neither: it put a unit that is none in the group
+        if (!can_be_placed(type) || unit_pools_full(type)) return;
         place_unit(c, row);
     }
     note_group(mem_read32(UNIT_TYPES + 4 * type), FIRST_GROUP + group);
