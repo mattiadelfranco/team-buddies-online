@@ -568,7 +568,7 @@ void step_legs_of_boss(CPU* c, u32 the_boss) {
         const u32 move = LEGS_OF_BOSS.moves(the_boss, part);
         LEGS_OF_BOSS.step(the_boss, part);
         if (part == walker::KICKING_LEG && move == walker::STANDS) continue;     // that leg does as the other move has it
-        figures::pose_bones(c, mem_read32(POSES_AT), LEGS_OF_BOSS.frame(the_boss, part), poses_of(the_boss), vehicle_numbers().boss_parts[move]);
+        figures::pose_bones(mem_read32(POSES_AT), LEGS_OF_BOSS.frame(the_boss, part), poses_of(the_boss), vehicle_numbers().boss_parts[move]);
     }
     const u32 driver = vehicle::driver(the_boss);
     if (driver && unit::goal_unit(driver)) turn_to_goal(the_boss);

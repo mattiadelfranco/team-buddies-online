@@ -186,7 +186,7 @@ void step_moves(CPU* c, u32 the_vehicle) {
         const u32 move = walker::moves(the_vehicle, part);
         LEGS_OF_WALKER.step(the_vehicle, part);
         if (part == walker::KICKING_LEG && move == walker::STANDS) continue;     // that leg does as the other move has it
-        figures::pose_bones(c, mem_read32(POSES_AT), walker::frame(the_vehicle, part), poses_of(the_vehicle), vehicle_numbers().walker_parts[move]);
+        figures::pose_bones(mem_read32(POSES_AT), walker::frame(the_vehicle, part), poses_of(the_vehicle), vehicle_numbers().walker_parts[move]);
     }
 }
 

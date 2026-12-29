@@ -4,6 +4,7 @@
 #include "game/data/disc_files.h"
 #include "game/battle/models/figures.h"
 #include "game/battle/models/models.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include "ground_load.h"
 #include "level.h"
 
@@ -13,15 +14,23 @@ namespace {
 // What a level's file holds, in this order
 enum Part : u32 { TILES, PICTURES, MODELS, LEVEL, TERRAIN, OUTLINES, KINDS_OF_GROUND };
 
-const u32 ROUTINE_ADD_PICTURE = ra(0x80040BE4u);       // (-> its file, its name, how, -> where it must be in the video memory, 1: whole) -> its number
-u32 add_picture(CPU* c, u32 file, u32 name, u32 how, u32 where, u32 whole) {
-    return call_game(c, ROUTINE_ADD_PICTURE, {file, name, how, where, whole});
+// That of a row of a file of several parts (parted_file)
+thing_pictures::InFile picture_in(u32 file, u32 number) {
+    const u32 row = parted_file::row(file, number);
+    return {parted_file::part(file, number), parted_file::bytes(row), row};
 }
 
-void add_pictures(CPU* c, u32 pictures) {
-    constexpr u32 HOW = 2;                             // small ones are put together, several where a large one would go
-    const u32 count = parted_file::count(pictures);
-    for (u32 i = 0; i < count; i++) add_picture(c, parted_file::part(pictures, i), parted_file::row(pictures, i), HOW, 0, 0);
+void add_pictures(CPU* c, u32 file) {
+    const u32 count = parted_file::count(file);
+    for (u32 i = 0; i < count; i++) thing_pictures::add(c, picture_in(file, i), thing_pictures::SeeThrough::AS_IN_FILE);
+}
+
+// The big picture that the squares of the ground take theirs from. It has a name and a place of its own -> its number
+u32 add_tiles(CPU* c, u32 file) {
+    const u32 NAME = ra(0x80054204u), PLACE = ra(0x800541FCu);
+    thing_pictures::InFile tiles = picture_in(file, TILES);
+    tiles.name_at = NAME;
+    return thing_pictures::add(c, tiles, thing_pictures::SeeThrough::EVERY_COLOUR, {false, PLACE});
 }
 
 void add_models(CPU* c, u32 models) {
@@ -42,12 +51,12 @@ u32 copy_to_stay(u32 file, u32 the_record) {
 
 void read_level(CPU* c, s32 file_number) {
     const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu);  // (its name, 1: it may be lacking) -> it, 0 none
-    const u32 NAME_OF_PAD_COLOURS = ra(0x800541F0u), NAME_OF_TILES = ra(0x80054204u), WHERE_TILES_GO = ra(0x800541FCu);
+    const u32 NAME_OF_PAD_COLOURS = ra(0x800541F0u);
     const u32 LEVEL_FILE = ra(0x800BE004u);
     mem_write32(FIRST_PALETTE, palette::number(palette_of(c, call_game(c, ROUTINE_FIND_PICTURE, NAME_OF_PAD_COLOURS, 0))));
 
     const u32 file = load_disc_file((u32)file_number, battle_storage::ABOVE);
-    const u32 tiles = add_picture(c, parted_file::part(file, TILES), NAME_OF_TILES, 0, WHERE_TILES_GO, 1);
+    const u32 tiles = add_tiles(c, file);
     add_pictures(c, parted_file::part(file, PICTURES));
     add_models(c, parted_file::part(file, MODELS));
     mem_write32(LEVEL_FILE, copy_to_stay(file, parted_file::row(file, LEVEL)));

@@ -31,6 +31,7 @@ public:
     void skip() { skipped_ = true; }              // nothing in this battle to try the routine on
 
     struct Change { u32 address, bytes, value; };
+    void set(const Change& change) { changes_.push_back(change); }
     const std::vector<Change>& changes() const { return changes_; }
     bool skipped() const { return skipped_; }
 
