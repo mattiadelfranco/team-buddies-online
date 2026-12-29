@@ -18,7 +18,7 @@ u32 numbers_of_type(u32 type) { return mem_read32(UNIT_TYPES + type * 4); }
 // A new one of a species, in the battle
 u32 born(CPU* c, u32 routine_for_place, u32 routine_begin) {
     constexpr u32 IN_THE_BATTLE = 1;
-    return ask(c, routine_begin, ask(c, routine_for_place), IN_THE_BATTLE);
+    return call_game(c, routine_begin, call_game(c, routine_for_place), IN_THE_BATTLE);
 }
 
 void give_type(u32 one, u32 type) {
@@ -51,7 +51,7 @@ void think_as(u32 buddy, u32 type_of_mind) {
 // With the ball a Buddy thinks as the pile it came from says, and one that came from no such pile as it was made
 void think_of_ball(CPU* c, u32 buddy, u32 type) {
     constexpr u32 TOY_BUDDY = 3, FIRST_MIND = 0, SECOND_MIND = 1;
-    switch (ask(c, ROUTINE_TOY_PLACE, TOY_BUDDY, type)) {
+    switch (call_game(c, ROUTINE_TOY_PLACE, TOY_BUDDY, type)) {
     case 3: case 10: return think_as(buddy, FIRST_MIND);
     case 7: case 14: return think_as(buddy, SECOND_MIND);
     }
@@ -99,8 +99,8 @@ u32 new_buddy(CPU* c) {
     if (!routine_begin) return 0;
     const u32 buddy = born(c, ROUTINE_PLACE_FOR_BUDDY, routine_begin);
     give_type(buddy, type);
-    ask_own(c, buddy, own_routine::NEW_PICTURE);
-    ask(c, ROUTINE_GIVE_OWN_WEAPON, buddy);
+    call_own(c, buddy, own_routine::NEW_PICTURE);
+    call_game(c, ROUTINE_GIVE_OWN_WEAPON, buddy);
     if (setup::has(MATCH_SETUP, battle_trait::BALL)) think_of_ball(c, buddy, type);
     else think_as_type(buddy, type);
     return buddy;
@@ -119,7 +119,7 @@ u32 new_placed_unit(CPU* c) {
         does_with_crate(one, quadruped::THROWS_CRATES);
     } else if (type == BLOWS_UP_TYPE) {
         does_with_crate(one, quadruped::BLOWS_UP);
-        unit::long_sound.set(one, ask_own(c, one, own_routine::SAY, FUSE_SOUND, LOUDEST));
+        unit::long_sound.set(one, call_own(c, one, own_routine::SAY, FUSE_SOUND, LOUDEST));
     }
     return one;
 }

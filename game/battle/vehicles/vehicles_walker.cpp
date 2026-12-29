@@ -115,7 +115,7 @@ void hit_with_foot(CPU* c, u32 the_vehicle, u32 place) {
     for (u32 i = 0; i < count; i++) {
         const u32 one = mem_read32(list.address() + 4 * i);
         if (one == the_vehicle) continue;
-        call_method(c, one, IS_HIT, the_vehicle);
+        call_own(c, one, IS_HIT, the_vehicle);
         walker::has_hit.set(the_vehicle, 1);
     }
     vehicle::ramming.set(the_vehicle, 0);

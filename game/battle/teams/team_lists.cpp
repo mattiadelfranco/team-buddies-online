@@ -56,28 +56,14 @@ void nobodys_enemy_any_more(CPU* c, u32 a_team) {
 
 // An icon rises over the team's pad: from now on it builds what it likes
 void show_free_build(CPU* c, u32 a_pad) {
-    constexpr u32 STACK = 48, PLACE = 32;                    // the console's layout: arguments 5 to 8, then the place
     constexpr u32 PAD_MIDDLE = 4, HEIGHT = 256, RISING = 11, SIZE = 512, ICON = 41, GREY = 0x808080;
-    c->r[29] -= STACK;
-    const u32 stack = c->r[29], place = stack + PLACE;
-    const auto call = [c](u32 routine, u32 first, u32 second = 0, u32 third = 0, u32 fourth = 0) {
-        c->r[4] = first;
-        c->r[5] = second;
-        c->r[6] = third;
-        c->r[7] = fourth;
-        rt_call(c, routine);
-        return c->r[2];
-    };
-    call(ROUTINE_SQUARE_MIDDLE, a_pad, place, PAD_MIDDLE);
-    position::y.set(place, (s16)(call(ROUTINE_GROUND_HEIGHT, place) - HEIGHT));
+    const StackRoom room(c, position::SIZE);
+    const u32 place = room.address();
+    call_game(c, ROUTINE_SQUARE_MIDDLE, a_pad, place, PAD_MIDDLE);
+    position::y.set(place, (s16)(call_game(c, ROUTINE_GROUND_HEIGHT, place) - HEIGHT));
     position::half_6.set(place, 0);                          // no one reads it; the game copied along what lay there
-    const u32 effect = call(ROUTINE_NEW_EFFECT, 0);
-    mem_write32(stack + 16, SIZE);
-    mem_write32(stack + 20, ICON);
-    mem_write32(stack + 24, GREY);
-    mem_write32(stack + 28, 0);
-    call(ROUTINE_SHOW_ICON, effect, place, 0, RISING);
-    c->r[29] += STACK;
+    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
+    call_game(c, ROUTINE_SHOW_ICON, {effect, place, 0, RISING, SIZE, ICON, GREY, 0});
 }
 
 }  // namespace

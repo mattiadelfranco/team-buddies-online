@@ -27,7 +27,6 @@ const u32 ENG_ON_SQUARE = ra(0x80075994u);        // (thing, leave): which thing
 const u32 ENG_BODY_MOVE = ra(0x80080EF4u);        // (body, position): its middle is there now
 const u32 ENG_BONES_END = ra(0x800AE058u);        // (bones): their place can be taken again
 const u32 ENG_FIGURE_END = ra(0x800ADAB0u);       // (figure): the same
-const u32 RETURN_ADDRESS = ra(0x800E4B20u);       // any address of the game's code: the routines called come back to C++
 
 // The game writes these as two words: the unused two bytes after the third number are cleared as well.
 void clear_vector(u32 at) {
@@ -64,26 +63,7 @@ void leave_pad(u32 crate) {
 } // namespace
 
 namespace crates {
-u32 call_game(CPU* c, u32 routine, u32 first, u32 second, u32 third, u32 fourth) {
-    c->r[4] = first;
-    c->r[5] = second;
-    c->r[6] = third;
-    c->r[7] = fourth;
-    c->r[31] = RETURN_ADDRESS;
-    rec_lookup(routine)(c);
-    return c->r[2];
-}
-
 Direction direction_at(u32 angle) { return {maths::sine((s32)angle), maths::cosine((s32)angle)}; }
-
-// An entry of the table is two words: how far into the record the routine expects its thing, then the routine.
-u32 call_method(CPU* c, u32 thing, Method method, u32 first, u32 second, u32 third) {
-    const u32 entry = thing::routines(thing) + method;
-    const u32 inside = (u32)(s32)(s16)mem_read16(entry);
-    const u32 routine = mem_read32(entry + 4);
-    if (!routine) return 0;   // the thing is gone and its record empty: the original's call does nothing either
-    return call_game(c, routine, thing + inside, first, second, third);
-}
 
 void zone_forget(CPU* c, u32 crate) {
     const u32 zone = crate::zone(crate);
@@ -195,7 +175,7 @@ void crate_picked_up(CPU* c) {
     const u32 crate = c->r[4];
     const u32 unit = c->r[5];
     call_game(c, ENG_ON_SQUARE, crate, 1);
-    call_method(c, crate, METHOD_SET_HOLDER, unit);
+    call_own(c, crate, METHOD_SET_HOLDER, unit);
     zone_forget(c, crate);
     leave_pad(crate);
     crate::state.set(crate, (crate::state(crate) & ~crate::LOOSE) | crate::CARRIED);

@@ -138,9 +138,7 @@ void bring_near(CPU* c, u32 one, u32 middle, u32 angle) {
     if ((s32)((u32)(x * x) + (u32)(z * z)) <= NEAR) return;
     const u32 spark = call_game(c, ROUTINE_NEW_SPARK);
     constexpr u32 WIDE = 512, HIGH = 256;
-    c->r[6] = WIDE;
-    c->r[7] = HIGH;
-    call_game(c, ROUTINE_PUFF, spark, place);
+    call_game(c, ROUTINE_PUFF, spark, place, WIDE, HIGH);
     const bool alone = game_list::used(LIST_OF_UNITS) == 1;
     const s32 aside_x = alone ? 0 : maths::sine((s32)angle) >> 1, aside_z = alone ? 0 : maths::cosine((s32)angle) >> 1;
     position::x.set(place, (s16)(position::x(middle) + aside_x));
@@ -183,8 +181,7 @@ bool all_missions_won(CPU* c, u32 some_ending) {
 }
 
 void mark_mission(CPU* c, u32 its_progress, u32 how) {
-    c->r[6] = how;
-    call_game(c, ROUTINE_MARK_MISSION, its_progress, setup::map(MATCH_SETUP));
+    call_game(c, ROUTINE_MARK_MISSION, its_progress, setup::map(MATCH_SETUP), how);
 }
 
 }  // namespace
@@ -248,8 +245,7 @@ void team_end_battle(CPU* c) {
     for (u32 i = 0; i < teams_in_battle(); i++) all |= 1u << (i & 31);
     if (win) call_game(c, ROUTINE_SEE_THE_WINNER, some_ending, all & ~named);
     settle_the_others(c, some_ending, all & ~named, winners);
-    c->r[6] = winners.count;
-    call_game(c, ROUTINE_SHOW_WINNERS, some_ending, winners.list);
+    call_game(c, ROUTINE_SHOW_WINNERS, some_ending, winners.list, winners.count);
     call_game(c, ROUTINE_GIVE_AWARDS, setup::teams(MATCH_SETUP));
 }
 
@@ -313,9 +309,7 @@ void team_keep_progress(CPU* c) {
     mem_write32(opened + 4, 0);
     mem_write32(rest, ~0u);
     const auto open = [&](u32 its_ending, u32 its_progress) {
-        c->r[6] = opened;
-        c->r[7] = rest;
-        call_game(c, ROUTINE_OPEN, its_ending, its_progress);
+        call_game(c, ROUTINE_OPEN, its_ending, its_progress, opened, rest);
     };
     if (is_shown_as_winner(0)) {
         const u32 its_progress = call_game(c, ROUTINE_PROGRESS);
@@ -333,8 +327,7 @@ void team_keep_progress(CPU* c) {
         }
         if (!bonus_goals) mark_mission(c, call_game(c, ROUTINE_PROGRESS), progress::WON_WITH_BONUS);
     }
-    c->r[6] = rest;
-    call_game(c, ROUTINE_KEEP_RESULT, some_ending, opened);
+    call_game(c, ROUTINE_KEEP_RESULT, some_ending, opened, rest);
 }
 
 // GAME 800F1C48 (an ending that was reached, progress, -> two words for what is opened): its texts for the results, and
@@ -375,8 +368,7 @@ void team_keep_result(CPU* c) {
     mission_result::seconds.set(result, mem_read32(MILLISECONDS) / 1000);
     mission_result::best_seconds.set(result, ~0u);
     const u32 row = call_game(c, ROUTINE_PROGRESS) + progress::MISSIONS + setup::map(MATCH_SETUP) * mission_result::SIZE;
-    c->r[6] = is_shown_as_winner(0);
-    call_game(c, ROUTINE_KEEP_BEST, row, result);
+    call_game(c, ROUTINE_KEEP_BEST, row, result, is_shown_as_winner(0));
 }
 
 // GAME 800F2280 () -> 1: none of the teams that players steer has a member left in the battle

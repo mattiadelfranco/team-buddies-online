@@ -15,7 +15,7 @@
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
-#include "game/recompiled/rec.h"
+#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/weapon_set.h"
 
@@ -208,18 +208,6 @@ bool read_powerup_number(const std::string& key, int& out) {
 
 // ------------------------------------------------------------------ giving effects to a unit
 bool in_ram(u32 address) { return address >= 0x80000000u && address < 0x80000000u + RAM_BYTES && !(address & 3); }
-
-// calls a routine of the game in the middle of another one, which finds its registers as they were
-void call_game(CPU* c, u32 routine, u32 first, u32 second, u32 third) {
-    const u32 STACK_ROOM = 64;   // the caller's own words at its stack pointer stay out of the routine's way
-    const CPU before = *c;
-    c->r[4] = first;
-    c->r[5] = second;
-    c->r[6] = third;
-    c->r[29] -= STACK_ROOM;
-    rt_call(c, routine);
-    *c = before;
-}
 
 // The place for a new effect in a unit's record: that of the same effect from the same toy, which so starts again, or
 // else the one nearest its end. A free place has no ticks left, so it comes first.

@@ -50,9 +50,7 @@ u32 throw_piece(CPU* c, Space from, Space speed) {
     write_place(way, speed);
     const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
     const s32 size = SMALLEST + random_below(64);
-    c->r[6] = way;
-    c->r[7] = (u32)size;
-    return call_game(c, ROUTINE_MAKE_SPARK, effect, place);
+    return call_game(c, ROUTINE_MAKE_SPARK, effect, place, way, (u32)size);
 }
 
 // Splinters fly every way. The game wants them to begin anywhere within the body, but that has no size any more: two of the
@@ -125,12 +123,10 @@ void let_hand_fly(CPU* c, u32 buddy, u32 hand, Space direction) {
     const u32 flying = has_room ? call_game(c, ROUTINE_MAKE_SHOT, call_game(c, ROUTINE_TAKE_PLACE), 1) : 0;
     unit::lost_hands.set(buddy, hand, flying);
     if (!flying) return;
-    c->r[6] = buddy;
-    call_own(c, flying, own_routine::FIRE, TYPE_OF_FLYING_HAND);
+    call_own(c, flying, own_routine::FIRE, TYPE_OF_FLYING_HAND, buddy);
     const StackRoom way(c, position::SIZE);
     write_place(way.address(), direction);
-    c->r[6] = HAND_SPEED;
-    call_game(c, ROUTINE_SEND_OFF, flying, way.address());
+    call_game(c, ROUTINE_SEND_OFF, flying, way.address(), HAND_SPEED);
     shot::body_flags.set(flying, shot::body_flags(flying) & ~shot::SHOWN);
     call_game(c, ROUTINE_TIE, buddy, flying);
     write_place(flying + unit::POSITION, place_of_hand(buddy, hand));

@@ -130,7 +130,7 @@ void use_part(CPU* c, s32 column, s32 row, s32 end_column, s32 end_row) {
     // units stay half a square within it
     const u32 ROUTINE_KEEP_UNITS_WITHIN = ra(0x800E3EC0u);   // (least x, least z, most x, most z)
     const auto within = [](s32 place) { return (u32)(s32)(s16)place; };
-    shots::call_game(c, ROUTINE_KEEP_UNITS_WITHIN, within(least_x + HALF_SQUARE), within(least_z + HALF_SQUARE), within(end_x - HALF_SQUARE),
+    call_game(c, ROUTINE_KEEP_UNITS_WITHIN, within(least_x + HALF_SQUARE), within(least_z + HALF_SQUARE), within(end_x - HALF_SQUARE),
                      within(end_z - HALF_SQUARE));
 }
 
@@ -145,7 +145,7 @@ void place_beside(CPU* c) {
     if (body::shape(the_body) == body::BOX) from = vector_at(body::front_x.at(the_body));
     else {
         const u32 ROUTINE_BODY_EDGE = ra(0x80080F24u);   // (a body, an angle): how far its outline is from its middle
-        distance = (s16)(shots::call_game(c, ROUTINE_BODY_EDGE, the_body, 0) + AWAY);
+        distance = (s16)(call_game(c, ROUTINE_BODY_EDGE, the_body, 0) + AWAY);
     }
     const s32 x = (s16)(from.x + (shots::sine(angle) * distance >> 12)), z = (s16)(from.z + (shots::cosine(angle) * distance >> 12));
     write_vector(to, {kept_between(x, LEAST_X, END_X), 0, kept_between(z, LEAST_Z, END_Z)});

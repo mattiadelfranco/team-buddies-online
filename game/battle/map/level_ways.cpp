@@ -51,8 +51,7 @@ u32 read_land(CPU* c, u32 a_land, u32 in_file, u32 number) {
         constexpr u32 ROOM_BEFORE_LINES = 4;
         const u32 lines = next + ROOM_BEFORE_LINES;
         next = lines + land_lines::LINES + land_lines::count(lines) * land_lines::LINE_SIZE;
-        c->r[6] = lines;
-        call_game(c, ROUTINE_ADD_LINES_TO_SECTOR, physics::sector_numbered(land_lines::sector(lines)), LINES_OF_LAND);
+        call_game(c, ROUTINE_ADD_LINES_TO_SECTOR, physics::sector_numbered(land_lines::sector(lines)), LINES_OF_LAND, lines);
         land_lines::land.set(lines, number);
     }
     return next;
@@ -139,8 +138,7 @@ void read_tunnel(CPU* c, u32 a_tunnel, u32 in_file) {
     tunnel::half_24.set(a_tunnel, 1);
     for (s32 x = tunnel::left(a_tunnel); x <= tunnel::right(a_tunnel); x++) {
         for (s32 z = tunnel::top(a_tunnel); z <= tunnel::bottom(a_tunnel); z++) {
-            c->r[6] = 1;
-            call_game(c, ROUTINE_MARK_GROUND, x * HALF_SQUARE - (s32)MAP_HX, z * HALF_SQUARE - (s32)MAP_HZ);
+            call_game(c, ROUTINE_MARK_GROUND, x * HALF_SQUARE - (s32)MAP_HX, z * HALF_SQUARE - (s32)MAP_HZ, 1);
         }
     }
     tunnel::mouth.set(a_tunnel, side_of_mouth(c, a_tunnel));

@@ -66,8 +66,7 @@ const u32 PAD_ROWS = ra(0x8004CE38u);                // a row for each pad
 constexpr u32 PAD_ROW_BYTES = 16, PAD_SMALL_MOTOR = 12, PAD_BIG_MOTOR = 13;   // u8 each
 
 void clear_words(CPU* c, u32 from, u32 count) {
-    c->r[6] = count;
-    call_game(c, ROUTINE_FILL_WORDS, from, 0);
+    call_game(c, ROUTINE_FILL_WORDS, from, 0, count);
 }
 
 void nobody_has_won() {

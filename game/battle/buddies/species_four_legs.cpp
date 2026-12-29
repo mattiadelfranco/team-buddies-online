@@ -56,10 +56,10 @@ void measure_body(CPU* c, u32 one, u32 its_mesh) {
     const StackRoom room(c, position::SIZE);
     shots::write_vector(room.address(), {extent(its_mesh, WIDTH), std::abs(extent(its_mesh, HEIGHT)), extent(its_mesh, DEPTH)});
     body::shape.set(its_body, body::BOX);
-    ask(c, ROUTINE_BODY_SIZE, its_body, room.address());
-    ask(c, ROUTINE_MOVE_BODY, its_body, unit::x.at(one));
+    call_game(c, ROUTINE_BODY_SIZE, its_body, room.address());
+    call_game(c, ROUTINE_MOVE_BODY, its_body, unit::x.at(one));
     shots::write_vector(room.address(), {0, position::y(its_mesh + mesh::MIDDLE), 0});
-    ask(c, ROUTINE_BODY_OFFSET, its_body, room.address());
+    call_game(c, ROUTINE_BODY_OFFSET, its_body, room.address());
 }
 
 // ---------------------------------------------------------------- its step
@@ -68,7 +68,7 @@ bool eats(u32 one) { return quadruped::deeds(one) & quadruped::EATS_CRATES; }
 void eat_crate(CPU* c, u32 one) {
     constexpr u32 CRUMBS = 9;                         // an effect
     const u32 load = unit::carries(one);
-    ask(c, ROUTINE_EFFECT_AT, CRUMBS, crate::x.at(load));
+    call_game(c, ROUTINE_EFFECT_AT, CRUMBS, crate::x.at(load));
     put_load_away(c, one);
     end_for_good(c, load);
     for (u32 part = 0; part < unit::PARTS; part++) unit::busy_next.set(one, part, 0);
@@ -84,8 +84,8 @@ void go_on_eating(CPU* c, u32 one) {
 void show_blast(CPU* c, u32 place, u32 blast_type) {
     constexpr u32 CRATER_DEPTH = 0xE10, HURTS_A_DAMAGE = 10, LOOK = 4, NUMBER_OF_WEAPON = 85;
     const u32 reach = shot_type::reach(blast_type);
-    ask(c, ROUTINE_MAKE_CRATER, place, reach, CRATER_DEPTH, shot_type::damage(blast_type) * HURTS_A_DAMAGE);
-    shots::call_game(c, ROUTINE_BURST_OF_LIGHT, {ask(c, ROUTINE_NEW_SPARK), LOOK, place, reach, 0});
+    call_game(c, ROUTINE_MAKE_CRATER, place, reach, CRATER_DEPTH, shot_type::damage(blast_type) * HURTS_A_DAMAGE);
+    call_game(c, ROUTINE_BURST_OF_LIGHT, {call_game(c, ROUTINE_NEW_SPARK), LOOK, place, reach, 0});
     sounds::play_of_weapon(sounds::HIT, place, NUMBER_OF_WEAPON);
 }
 
@@ -97,10 +97,11 @@ void puff(CPU* c, u32 one) {
     constexpr s16 OVER_ITS_FEET = -128;
     const u32 its_clip = unit::clip(one, unit::UPPER);
     if (type_number(one) != STEAMS || !its_clip) return;
-    if (its_clip != ask(c, ROUTINE_FIND_CLIP, unit_type::moves(unit::type(one)), ITS_IDLE_MOVE, moveset::IDLE)) return;
+    if (its_clip != call_game(c, ROUTINE_FIND_CLIP, unit_type::moves(unit::type(one)), ITS_IDLE_MOVE, moveset::IDLE)) return;
     const u32 step = (u32)(unit::frame(one, unit::UPPER) - clip::first(its_clip));
     if (step % STEPS_BETWEEN || step > LAST_PUFF) return;
-    if (const u32 steam = ask(c, ROUTINE_SHOW_STEAM, ask(c, ROUTINE_NEW_EFFECT), one, 0, UNKNOWN_16)) height.set(steam, OVER_ITS_FEET);
+    if (const u32 steam = call_game(c, ROUTINE_SHOW_STEAM, call_game(c, ROUTINE_NEW_EFFECT), one, 0, UNKNOWN_16))
+        height.set(steam, OVER_ITS_FEET);
 }
 
 // It explodes when its fuse has burnt as long as that of the explosion's own shots would
@@ -110,12 +111,12 @@ void burn_fuse(CPU* c, u32 one) {
     const u32 blast_type = mem_read32(SHOT_TYPES + 4 * ITS_BLAST), place = one + unit::POSITION;
     if (quadruped::fuse(one) <= shot_type::fuse(blast_type) || unit::state_flags(one) & unit::REMOVED) return;
     set_flag(unit::state_flags, one, unit::REMOVED);
-    const u32 blast = ask(c, ROUTINE_MAKE_BLAST, ask(c, ROUTINE_TAKE_PLACE), 1);
+    const u32 blast = call_game(c, ROUTINE_MAKE_BLAST, call_game(c, ROUTINE_TAKE_PLACE), 1);
     if (!blast) return;
-    shots::call_method(c, shot::routines(blast), shots::LAUNCH, blast, blast_type, one);
+    call_own(c, blast, shots::LAUNCH, blast_type, one);
     shots::copy_place(shot::place.at(blast, 0), place);
     shots::set_reach(blast, shot_type::reach(blast_type));
-    ask(c, ROUTINE_MOVE_BODY, blast + thing::BODY, place);
+    call_game(c, ROUTINE_MOVE_BODY, blast + thing::BODY, place);
     show_blast(c, place, blast_type);
 }
 
@@ -125,7 +126,7 @@ void quadruped_round(CPU* c, u32 one) {
     if ((random_number() & 0xFFF) < CRIES_BELOW) say(c, one, ANIMAL_CRY);
     go_on_eating(c, one);
     if (quadruped::deeds(one) & quadruped::BLOWS_UP) burn_fuse(c, one);
-    ask(c, ROUTINE_ROUND, one);
+    call_game(c, ROUTINE_ROUND, one);
 }
 
 }  // namespace
@@ -205,7 +206,7 @@ void pack_animal_hold_load(CPU* c) {
     const StackRoom answer(c, ANSWER);
     u32 place = answer.at(PLACE);
     if (unit::busy(one, unit::UPPER)) {
-        ask(c, ROUTINE_POSE_OF_BONE, pose_file_of(one), (u16)unit::frame(one, unit::UPPER), answer.address(), back);
+        call_game(c, ROUTINE_POSE_OF_BONE, pose_file_of(one), (u16)unit::frame(one, unit::UPPER), answer.address(), back);
         shots::copy_place(load + unit::ANGLES, answer.address());
     } else {
         place = mesh_part::middle.at(mesh::parts(model::mesh(figure::model(unit::skeleton(one)))) + back * mesh_part::SIZE, 0);

@@ -39,8 +39,8 @@ u32 take_gait() {
 
 // ENG 80096754 (), as the game's code comes into memory
 void forget_lists(CPU* c) {
-    shots::call_game(c, ROUTINE_FORGET_ROWS, CLIP_LIST);
-    shots::call_game(c, ROUTINE_FORGET_ROWS, GAIT_LIST);
+    call_game(c, ROUTINE_FORGET_ROWS, CLIP_LIST);
+    call_game(c, ROUTINE_FORGET_ROWS, GAIT_LIST);
 }
 
 // ENG 800960B4 () -> 1

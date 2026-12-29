@@ -26,16 +26,16 @@ void leave_battle(CPU* c, u32 one) {
             }
         }
     }
-    shots::call_game(c, ROUTINE_OUT_OF_TOUCH, one);
+    call_game(c, ROUTINE_OUT_OF_TOUCH, one);
     stop_moving(one);
-    shots::call_game(c, ROUTINE_LEAVE, one);
+    call_game(c, ROUTINE_LEAVE, one);
 }
 
 // ENG 8008F8A8 (a record, whether the battle is to know of it) -> the same: a thing of the scenery without a model yet
 u32 make(CPU* c) {
     const u32 one = c->r[4];
     constexpr u32 RADIUS = 256, HEIGHT = 512;
-    shots::call_game(c, ROUTINE_MAKE_THING, one, c->r[5]);
+    call_game(c, ROUTINE_MAKE_THING, one, c->r[5]);
     thing::routines.set(one, ROUTINES_OF_SCENERY);
     set_flag(thing::body_flags, one, thing::IN_BATTLE);
 
@@ -70,7 +70,7 @@ void end(CPU* c) {
     clear_flag(thing::body_flags, one, thing::IN_BATTLE);
     thing::routines.set(one, ROUTINES_OF_SCENERY);
     leave_battle(c, one);
-    shots::call_game(c, ROUTINE_END_THING, one, 0);
+    call_game(c, ROUTINE_END_THING, one, 0);
 }
 
 // ENG 8008F9DC (it)
@@ -94,13 +94,13 @@ void forget(CPU* c) {
     const u32 one = c->r[4], gone = c->r[5];
     if (scenery::falling_pile(one) == gone) scenery::falling_pile.set(one, 0);
     if (scenery::inhabitant(one) == gone) scenery::inhabitant.set(one, 0);
-    shots::call_game(c, ROUTINE_FORGET, one, gone);
+    call_game(c, ROUTINE_FORGET, one, gone);
 }
 
 // ENG 80092030 (it, which order, how many steps): a player's order is about it, and it flashes to show that
 void is_ordered_about(CPU* c) {
     const u32 one = c->r[4];
-    shots::call_game(c, ROUTINE_FLASH_FOR_ORDER, one, c->r[5], c->r[6]);
+    call_game(c, ROUTINE_FLASH_FOR_ORDER, one, c->r[5], c->r[6]);
     start_moving(one);
 }
 

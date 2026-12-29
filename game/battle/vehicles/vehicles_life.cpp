@@ -175,7 +175,7 @@ void stop_drawing(CPU* c, u32 the_vehicle) {
     vehicle::model.set(the_vehicle, 0);
 }
 void end_weapon(CPU* c, u32 its_weapon) {
-    if (its_weapon) call_method(c, its_weapon, END, shots::END_FOR_GOOD);
+    if (its_weapon) call_own(c, its_weapon, END, shots::END_FOR_GOOD);
 }
 
 // How far a vehicle is from a place, squared, as seen from above. map_sub16: a large map is wider than 16 bits
@@ -338,9 +338,9 @@ void does_nothing(CPU*) {}
 // ------------------------------------------------------------------ the step of all
 // GAME 800F25EC: a step of every vehicle in the battle. One that is no more frees its place.
 void step_all(CPU* c) {
-    each([&](u32 one) { call_method(c, one, BEFORE_STEPS); });
+    each([&](u32 one) { call_own(c, one, BEFORE_STEPS); });
     each([&](u32 one) {
-        if (!call_method(c, one, STEP) && one) call_method(c, one, END, shots::END_FOR_GOOD);
+        if (!call_own(c, one, STEP) && one) call_own(c, one, END, shots::END_FOR_GOOD);
     });
 }
 

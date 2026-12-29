@@ -352,7 +352,7 @@ REC_API void unit_new_picture(CPU* c);
 REC_API void unit_idle_move(CPU* c);
 REC_API u32 unit_hidden_from(CPU* c);
 REC_API u32 unit_say(CPU* c);
-REC_API void unit_tunnel_ahead(CPU* c);
+REC_API u32 unit_tunnel_ahead(CPU* c);
 REC_API void unit_nearest_stop(CPU* c);
 REC_API void unit_next_stop(CPU* c);
 REC_API void unit_come_back(CPU* c);
