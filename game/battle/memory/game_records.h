@@ -462,6 +462,16 @@ inline constexpr Field<u32> picture{0}, camera{4}, view{8};   // -> its part of 
 namespace screen_box {
 inline constexpr Field<s16> left{0}, top{2}, wide{4}, high{6};
 }
+// One of the two pictures a battle is drawn in by turns
+namespace picture {
+inline constexpr u32 SIZE = 124;
+inline constexpr Field<u32> next_command{0};      // where the next command goes that draws something in it,
+inline constexpr Field<u32> commands_used{4};     // and set to 0 with it
+inline constexpr Field<u32> shown{8};             // from here: which part of the picture memory is on the screen
+inline constexpr Field<u16> screen_x{16}, screen_y{18};   // meanwhile, and where on the television
+inline constexpr Field<u32> own_command{56};      // from here: the command that says where in the picture memory it is drawn
+inline constexpr Field<u32> list{120};            // -> its list of commands
+}
 // The part of the screen that a view has
 namespace view_picture {
 inline constexpr Field<s16> left{0}, top{2}, wide{4}, high{6};

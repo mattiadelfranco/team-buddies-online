@@ -1932,6 +1932,11 @@ inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_
 // machine in the same frame, and by nothing until the next menus: never in the story
 REC_API extern s32 g_battle_more;
 // OURS_TURN: a turn of the match (match_turn.cpp), and the sounds and the music in it, in the battle's own time.
+// The two pictures it is drawn in, and how long each is on the screen (pictures.cpp, recomp/pictures.inc)
+REC_API void picture_next(CPU* c);
+REC_API void picture_show(CPU* c);
+REC_API void picture_begin_list(CPU* c);
+REC_API void picture_begin_commands(CPU* c);
 // The sounds being played, kept by the port (sound_steps.cpp, recomp/sound_steps.inc): how long each lasts is counted in steps
 // of the battle, for the rules ask whether a sound is still being played, and the sound chip's answer is another one on each
 // machine and when a step is played again

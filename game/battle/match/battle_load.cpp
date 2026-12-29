@@ -1,6 +1,7 @@
 // battle_load.cpp - the rewrite's battle family: a battle is loaded. All it needs is read from the disc, the level is laid
 // out, and everything that counts, moves or is drawn is set back to its start. The bar on the screen goes on meanwhile.
 #include "game/battle/memory/battle_storage.h"
+#include "pictures.h"
 #include "game/hud/big_word.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"
@@ -31,22 +32,17 @@ void call_each(CPU* c, std::initializer_list<u32> routines) {
 // ---------------------------------------------------------------- the picture while it loads
 const u32 ROUTINE_PICTURE_MEMORY = ra(0x8003C9CCu);  // (bytes): room for the drawing commands of a picture, twice
 const u32 ROUTINE_SHOW_LOADING = ra(0x8003ABB8u);    // (0): the picture with the bar
-const u32 ROUTINE_WAIT_DRAWN = ra(0x8001BC08u);      // (0): until all is drawn,
-const u32 ROUTINE_WAIT_VBLANK = ra(0x800205ACu);     // (0): and until the screen begins its next picture
 const u32 ROUTINE_BEGIN_BAR = ra(0x8003AF1Cu);
 const u32 ROUTINE_END_BAR = ra(0x8003B070u);
 const u32 ROUTINE_WIPE_PICTURES = ra(0x8003CE14u);   // (0): both of them
 const u32 ROUTINE_SET_SCREEN = ra(0x8003C6FCu);      // (which size)
 const u32 BAR_IS_SHOWN = ra(0x80043C60u);
-const u32 VBLANKS_OF_PICTURE = ra(0x8004906Cu);      // u8: how many there have been since the last picture,
-const u32 VBLANKS_WANTED = ra(0x80049074u);          // u8: how many there are to be, at least,
-const u32 VBLANKS_BEFORE = ra(0x80049190u);          // u8: and how many the one before took
 constexpr u32 LOADING_PICTURE_BYTES = 10400, BATTLE_PICTURE_BYTES = 0x238C0;
 constexpr u32 BATTLE_SCREEN = 4;
 
 void wait_for_screen(CPU* c) {
-    call_game(c, ROUTINE_WAIT_DRAWN, 0);
-    call_game(c, ROUTINE_WAIT_VBLANK, 0);
+    pictures::wait_until_drawn(c);
+    pictures::wait_for_vblank(c);
 }
 
 void begin_loading_picture(CPU* c) {
@@ -58,7 +54,7 @@ void begin_loading_picture(CPU* c) {
     battle_storage::mark(battle_storage::ABOVE);
     call_game(c, ROUTINE_PICTURE_MEMORY, picture_bytes(BATTLE_PICTURE_BYTES));
     wait_for_screen(c);
-    mem_write8(VBLANKS_OF_PICTURE, 0);
+    pictures::count_from_here();
     call_game(c, ROUTINE_BEGIN_BAR);
 }
 
@@ -306,13 +302,9 @@ void play_music(CPU* c) {
     call_game(c, ROUTINE_PLAY_MUSIC, music.song, 1);
 }
 
-constexpr u32 VBLANKS_FOR_A_PICTURE = 2;            // 25 pictures a second
-
 void start_the_clock(CPU* c) {
     wait_for_screen(c);
-    mem_write8(VBLANKS_WANTED, VBLANKS_FOR_A_PICTURE);
-    mem_write8(VBLANKS_OF_PICTURE, 0);
-    mem_write8(VBLANKS_BEFORE, 0);
+    pictures::begin_rhythm();
     mem_write32(MATCH_STATE, PLAYING);
     mem_write32(TURNS_PAUSED, 0);
     mem_write32(TURNS, 0);
