@@ -76,6 +76,8 @@ xcopy /d /y /q "%ROOT%hd\*.png" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\hd_arms.dat" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\shapes_*.dat" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\*.mp3" "%ROOT%build\hd\" >nul || exit /b 1
+rem the port's own sounds
+xcopy /d /y /q "%ROOT%sounds\*.*" "%ROOT%build\sounds\" >nul || exit /b 1
 rem how the game's maps are laid out
 xcopy /d /y /q "%ROOT%levels\*.txt" "%ROOT%build\levels\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%values\*.txt" "%ROOT%build\values\" >nul || exit /b 1
@@ -109,6 +111,8 @@ xcopy /d /y /q "%ROOT%hd\*.png" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\hd_arms.dat" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\shapes_*.dat" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\*.mp3" "%ROOT%build\hd\" >nul || exit /b 1
+rem the port's own sounds
+xcopy /d /y /q "%ROOT%sounds\*.*" "%ROOT%build\sounds\" >nul || exit /b 1
 rem how the game's maps are laid out
 xcopy /d /y /q "%ROOT%levels\*.txt" "%ROOT%build\levels\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%values\*.txt" "%ROOT%build\values\" >nul || exit /b 1

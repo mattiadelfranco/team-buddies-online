@@ -25,7 +25,7 @@ How the build works: `docs/BUILDING.md`.
   - `game/renderer/` — from triangles to the window; `game/renderer/shaders/` the HLSL and the `.inc` files made from it.
   - `game/data/` — the disc's data as the game gets it: the converter's files, or a custom level's (`custom_levels.h`) or weapon set's in
     their place; the maps there are to choose from (`battle_maps.h`); how the game's maps are laid out, and their rules, come from our
-    texts, `levels/` (`level_texts.h`).
+    texts, `levels/` (`level_texts.h`); the effects and songs of battles are our own, `sounds/` (`own_sounds.h`).
     The numbers of weapons, shots, vehicles, units, toys, power-ups and recipes are ours to change, in `values/*.txt`: they take the
     place of the disc's (`battle_values.h`). A change there changes the battles: `PROTO` stays, the game compares the numbers by itself.
   - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.
@@ -74,6 +74,7 @@ How the build works: `docs/BUILDING.md`.
   which things a view shows: `game/hd/scene/scene.h`.
 - A 3D shape of ours in place of the disc's (a vehicle, an animal, a tree...): a model in `tools/shapes/models/`, put in `hd/shapes_*.dat` by
   `tools/hd_shapes.py`. Seats, muzzles and sizes stay the game's: the rules read them from the disc.
+- An effect heard in battles: its WAV in `sounds/`, put there by `tools/new_sounds.py put`. How long it lasts is part of the rules (`PROTO`).
 - A setting: `shared/settings.h` / `settings.cpp`, which the game and the launcher share.
 - Words the launcher shows: `T(L"...")` or `TF` in the code, their Italian and Spanish in `launcher/ui/words.inc` (`words.h`).
 - A notice over the game's picture (`notice_show`) and the words of a battle (`game/hud/battle_words.cpp`, `game/menus/map_names.cpp`): English in

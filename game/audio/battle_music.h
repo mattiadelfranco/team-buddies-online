@@ -1,4 +1,4 @@
-// battle_music.h - the music of a battle as it is heard (game/battle/sounds/heard.h): the disc's songs, or the level's own.
+// battle_music.h - the music of a battle as it is heard (game/battle/sounds/heard.h): our songs (sounds/), the level's own, or what the disc's Buddies sing.
 #pragma once
 #include "game/recompiled/rec.h"
 
