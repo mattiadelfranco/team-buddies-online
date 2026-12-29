@@ -74,8 +74,19 @@ bool write_place_of_round(const Job& job, u32 to) {
     return place_of_point(unit::route(job.enemy), LAST_BUT_ONE, to);
 }
 
+struct FlyAPlane final : Goal {
+    using Goal::Goal;
+    void begin(CPU* c, u32 made, u32 order, u32 of_mind) const override;
+    bool is_possible(const Job& job) const override;
+    bool is_done(const Job& job) const override;
+    bool begin_to_act(const Job& job) const override;
+    bool act(const Job& job) const override;
+    bool is_stuck(const Job& job) const override { return DRIVE.is_stuck(job); }
+    bool get_free(const Job&) const override { return true; }
+};
+
 // GAME 800E1E78, what each does before its first bit. False: it can't be done
-bool begin(const Job& job) {
+bool FlyAPlane::begin_to_act(const Job& job) const {
     if (!job.enemy) return false;
     if (job.order() == FIGHT_FROM_THE_AIR) {
         for (const u32 order : orders_to_fight(job)) goal_make(job.c, job.of_goal, order);
@@ -204,7 +215,7 @@ void turn_and_shoot(const Job& job) {
 }
 
 // GAME 800E221C
-void act(const Job& job) {
+void do_a_bit(const Job& job) {
     switch (job.order()) {
     case GET_AWAY:
         fly_to(job, path_next(job.of_mind));
@@ -232,6 +243,8 @@ void act(const Job& job) {
     }
 }
 
+bool FlyAPlane::act(const Job& job) const { return always_done(job, do_a_bit); }
+
 // ------------------------------------------------------------------ and when it is over
 // GAME 800E18C8 and 800E1844
 bool flies_straight_at(const Job& job, u32 what) {
@@ -253,7 +266,7 @@ bool has_passed_or_is_near(const Job& job) {
 bool has_come_to_step(const Job& job, u32 near) { return within(near, path_next(job.of_mind), place_of(job.buddy)); }
 
 // GAME 800E27A0
-u32 is_done(const Job& job) {
+bool FlyAPlane::is_done(const Job& job) const {
     const u32 WHOLE_REACH = 0;
     const s32 HARDLY_LEANS = 200;
     switch (job.order()) {
@@ -273,7 +286,7 @@ u32 is_done(const Job& job) {
 }
 
 // GAME 800E26D4
-bool is_possible(const Job& job) {
+bool FlyAPlane::is_possible(const Job& job) const {
     if (!its_plane(job)) return false;
     switch (job.order()) {
     case GET_AWAY: case TURN_TO_ENEMY: case STRAFE: case LET_SHOTS_FALL: case BOMB: case TURN_ON_THE_SPOT: case COME_NEARER:
@@ -293,10 +306,12 @@ s16 time_for(u32 order) {
     }
 }
 
+// GAME 800E1D18
+void FlyAPlane::begin(CPU*, u32 made, u32 order, u32 of_mind) const { goal_begin_with_time(made, order, of_mind, time_for); }
+
 } // namespace
 
-// GAME 800E1D18
-void plane_begin(CPU*, u32 made, u32 order, u32 of_mind) { goal_begin_with_time(made, order, of_mind, time_for); }
+const Goal& FLY_A_PLANE = FlyAPlane{ra(0x800C613Cu), Layout::BEHIND_TWO_POINTERS};
 
 } // namespace ai
 
@@ -304,8 +319,8 @@ void plane_begin(CPU*, u32 made, u32 order, u32 of_mind) { goal_begin_with_time(
 // Such a goal is behind two pointers (Layout in ai_goal_make.cpp), as those of ai_vehicle.cpp.
 using namespace ai;
 
-void ai_plane_begin(CPU* c) { plane_begin(c, goal_behind(c->r[4]), c->r[5], c->r[6]); }  // GAME 800E1D18
-u32 ai_plane_begin_to_act(CPU* c) { return begin({c, goal_behind(c->r[4])}); }           // GAME 800E1E78
-u32 ai_plane_act(CPU* c) { return always_done(Job{c, goal_behind(c->r[4])}, act); }      // GAME 800E221C
-u32 ai_plane_is_done(CPU* c) { return is_done({c, goal_behind(c->r[4])}); }              // GAME 800E27A0
-u32 ai_plane_is_possible(CPU* c) { return is_possible({c, goal_behind(c->r[4])}); }      // GAME 800E26D4
+void ai_plane_begin(CPU* c) { FLY_A_PLANE.begin(c, goal_behind(c->r[4]), c->r[5], c->r[6]); }      // GAME 800E1D18
+u32 ai_plane_begin_to_act(CPU* c) { return FLY_A_PLANE.begin_to_act({c, goal_behind(c->r[4])}); }  // GAME 800E1E78
+u32 ai_plane_act(CPU* c) { return FLY_A_PLANE.act({c, goal_behind(c->r[4])}); }                    // GAME 800E221C
+u32 ai_plane_is_done(CPU* c) { return FLY_A_PLANE.is_done({c, goal_behind(c->r[4])}); }            // GAME 800E27A0
+u32 ai_plane_is_possible(CPU* c) { return FLY_A_PLANE.is_possible({c, goal_behind(c->r[4])}); }    // GAME 800E26D4

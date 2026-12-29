@@ -1490,7 +1490,7 @@ inline constexpr Field<u8> at{8};                 // the point someone who joine
 inline constexpr Field<u8> goal_at{9};            // and the one that takes it off again
 inline constexpr Field<s16> direction{10};        // 1 or -1: which way round is the shorter, as last asked
 inline constexpr Field<u32> routines{12};         // -> the table of its routines
-enum Routine : u32 { STEP_ROUND = 1, SHORTER_WAY = 2, FOLLOW = 3 };
+enum Routine : u32 { STEP_ROUND = 1 };
 inline constexpr Field<u32> kind{16};
 inline constexpr u32 LOOP = 0, TO_AND_FRO = 1, AT_RANDOM = 2;
 }
@@ -1806,16 +1806,6 @@ inline constexpr u32 DONE = 2;
 inline constexpr u32 ACTS = 4;                    // it does something by itself, instead of making smaller goals
 inline constexpr Field<s16> time{32};             // how many more times it may try; below 0 it is over
 inline constexpr Field<u32> mind{36};             // -> whose goal it is
-inline constexpr u32 ROUTINES = 16;               // its table of the game's routines, and their numbers there
-enum Routine : u32 {
-    DESTROY = 1,
-    ACT = 2,                                      // does a bit of it; 0: it can't be done
-    BEGIN_TO_ACT = 3,                             // what it does before the first bit
-    IS_DONE = 4, IS_POSSIBLE = 5, IS_STUCK = 6,
-    GET_FREE = 7,                                 // tries to, when it is stuck; 0: it gives up
-    START = 8, STEP = 9,                          // what the mind calls: ai_goals.cpp
-    FINISH = 10                                   // the goal is over: done or not
-};
 }
 
 namespace order_row { // an order: a row of the disc's ACTION table

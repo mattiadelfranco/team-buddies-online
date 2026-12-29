@@ -55,6 +55,9 @@ How the build works: `docs/BUILDING.md`.
   its subject's structure (as `game/data/crate_numbers.h`) and a line in `game/tests/numbers_test.cpp`. Never the number itself.
 - A field of one of the game's records (unit, team, crate...): a line in `game/battle/memory/game_records.h`, read and written by
   its name there; no file keeps an offset of its own.
+- What a type of thing does its own way: a class made from the one it resembles and one object of it, found from the record
+  (`game/battle/memory/behaviours.h`); never the number of a routine in a table of the game. What every thing of a battle
+  can be asked: `game/battle/memory/things.h`; the AI's goals: `game/battle/ai/goals.h`.
 - A root, an angle, a direction or a number by chance for the rules: `game/battle/maths/calculations.h` and `random_numbers.h` (`maths::`), called
   directly. Whole numbers only.
 - A type of battle: a line in `BATTLE_TYPES` (`shared/tbmap.h`) and its card in `game/battle/rules/battle_types.cpp`. Something the rules of a

@@ -15,11 +15,13 @@
 #pragma once
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/memory/things.h"
 #include "game/recompiled/game_call.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/battle/memory/stack_room.h"
 #include "ai_routines.h"
+#include "goals.h"
 #include "minds.h"
 
 namespace ai {
@@ -48,9 +50,8 @@ inline u32 method(CPU* c, u32 object, u32 methods_at, u32 number, u32 a1 = 0, u3
     return call_method(c, mem_read32(object + methods_at), number, object, a1, a2, a3);
 }
 
-// What a thing answers through its own table: a ThingKind, and a thing::Sort
-inline u32 kind_of(CPU* c, u32 what) { return method(c, what, thing::routines.offset, thing::KIND); }
-inline u32 sort_of(CPU* c, u32 what) { return method(c, what, thing::routines.offset, thing::SORT); }
+inline u32 kind_of(CPU* c, u32 what) { return type_of_thing(what).kind(c, what); }      // a ThingKind
+inline u32 sort_of(CPU* c, u32 what) { return type_of_thing(what).sort(c, what); }      // a thing::Sort
 
 // Routines of the game's that more than one of the files asks
 inline u32 what_it_carries(CPU* c, u32 buddy) { return call_game(c, ra(0x800546F8u), buddy); }                    // 0 nothing
@@ -112,7 +113,6 @@ u32 nearest_treasured(CPU* c, u32 own_team, u32 place);                 // of th
 void build_next_item(CPU* c, u32 of_team, u32 buddy);   // what comes after the one its team builds; the buddy says it
 
 // ai_goals.cpp: a goal's life
-inline u32 goal_method(CPU* c, u32 of_goal, u32 number, u32 a1 = 0) { return method(c, of_goal, goal::ROUTINES, number, a1); }
 u32 goal_take_memory();
 u32 goal_construct(u32 made);                   // -> the same
 void goal_begin(u32 made, u32 order, u32 of_mind);
@@ -122,34 +122,22 @@ void goal_put_before(u32 waiting, u32 made);    // beside another, to be carried
 u32 goal_to_start(u32 from);                    // the one at or below a goal that is to be started, 0 none
 u32 goal_acting(u32 from);                      // ... that does something by itself now
 s32 goals_depth(u32 from);                      // how many goals deep it goes
-void goals_let_go(CPU* c, u32 below);
+void goals_let_go(u32 below);
 void goal_destroy(u32 gone, bool free_memory);
 bool goal_finish(CPU* c, u32 one, bool well);    // it is over, and what hangs together with it may be too
-inline u32 goal_finish_well(CPU* c, u32 one) { return goal_method(c, one, goal::FINISH, 1); }   // through its own table
+// in the way of its type
+inline bool goal_over(CPU* c, u32 one, bool well) { return type_of(one).finish({c, one}, well); }
+inline bool goal_finish_well(CPU* c, u32 one) { return goal_over(c, one, true); }
+bool goal_start(CPU* c, u32 one);               // what a mind asks of its goals: false when it can't be done
+bool goal_step(CPU* c, u32 one);
 bool goal_get_free(CPU* c, u32 one);            // it is stuck; false when nothing helped
 
-// The goal at work, with whom it is about
-struct Job {
-    CPU* c;
-    u32 of_goal;
-    u32 of_mind = goal::mind(of_goal);
-    u32 buddy = mind::unit(of_mind);
-    u32 enemy = mind::enemy(of_mind);
-    u32 order() const { return order_row::number(goal::order_row(of_goal)); }
-    u32 sort() const { return order_row::sort(goal::order_row(of_goal)); }
-};
-
-// For the orders that are over with their first bit: does it, and ends the goal
-template <class Deed> u32 over_at_once(const Job& job, Deed deed) {
-    deed(job);
-    return goal_finish_well(job.c, job.of_goal);
-}
-
-// For the orders whose bits are never refused: does it, and tells the game that it did
-template <class Work, class Deed> u32 always_done(const Work& work, Deed deed) {
+// For the deeds that never fail: does it, and tells the mind so
+template <class Work, class Deed> bool always_done(const Work& work, Deed deed) {
     deed(work);
     return true;
 }
+inline bool has_friend(const Job& job) { return mind::friend_unit(job.of_mind) != 0; }
 
 inline void goal_started(u32 one) { goal::flags.set(one, goal::flags(one) & ~goal::TO_START); }
 inline void goal_to_start_again(u32 one) { goal::flags.set(one, goal::flags(one) | goal::TO_START); }
@@ -157,28 +145,16 @@ s16 top_of(u32 its_body);                       // how high it is; up is negativ
 
 // ai_goal_make.cpp: from an order to its goal
 inline u32 goal_at(u32 memory) { return mem_read32(memory); }   // the goal of a sort whose memory begins with a pointer to it
-u32 behind_two_pointers(u32 memory);            // -> the goal there: writes the pointers to it that the sorts with vehicles begin with
 inline u32 goal_behind(u32 memory) { return goal_at(goal_at(memory)); }         // the goal behind those
 u32 goal_make(CPU* c, u32 parent, u32 order);
 u32 goal_make_before(CPU* c, u32 waiting, u32 order);
 u32 goal_make_about(u32 parent, u32 order, u32 about);
 u32 make_on_the_way(CPU* c, u32 parent, u32 order, u32 place, bool marked = false);
 
-// How the goals of some sorts begin: what they do beyond goal_begin is mostly to have more time. ai_goal_make.cpp has which
-// sort begins with which. `c` is for the few that ask the game something.
-void carry_begin(CPU* c, u32 made, u32 order, u32 of_mind);
-void fight_begin(CPU* c, u32 made, u32 order, u32 of_mind);
-void fly_begin(CPU* c, u32 made, u32 order, u32 of_mind);
-void plane_begin(CPU* c, u32 made, u32 order, u32 of_mind);
-void play_begin(CPU* c, u32 made, u32 order, u32 of_mind);
-void skill_begin(CPU* c, u32 made, u32 order, u32 of_mind);
-void step_begin(CPU* c, u32 made, u32 order, u32 of_mind);
-void turn_begin(CPU* c, u32 made, u32 order, u32 of_mind);
-void vehicle_begin(CPU* c, u32 made, u32 order, u32 of_mind);
-void vehicle_turn_begin(CPU* c, u32 made, u32 order, u32 of_mind);
+u32 goal_make_of(u32 memory, const Goal& type);  // -> the goal, which has no order yet
 void take_over_begin(u32 made, u32 order, u32 of_mind, u32 about);
 
-// ... and how those that go to a place are made in a single go: the place comes on their mind's path. -> the same memory
+// How those that go to a place are made in a single go: the place comes on their mind's path. -> the same memory
 u32 go_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place);
 u32 step_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place);
 u32 vehicle_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place);
@@ -186,11 +162,12 @@ u32 fly_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place);
 
 // ai_go.cpp: the goal to go somewhere (sort 19)
 u32 go_make(u32 memory, u32 order, u32 of_mind);         // -> the same memory
-u32 make_with_place(CPU* c, u32 memory, u32 methods, u32 order, u32 of_mind, u32 place, u32 least_time);    // -> the same memory
+u32 make_with_place(CPU* c, u32 memory, const Goal& type, u32 order, u32 of_mind, u32 place, u32 least_time);    // -> the same memory
 bool finish_with_place(CPU* c, u32 one, bool well);      // over, and its place is off the path
 void go_beside_pad(CPU* c, u32 of_goal, u32 buddy);      // makes the goal to step off its team's pad
 
 // ai_route.cpp: the point of a route to go to first, 0 none
+u32 follow(u32 of_route, u32 along);            // the next for one that goes along where the ground ends
 u32 join_round(CPU* c, u32 of_route, u32 from, u32 to, u32 what, u32 near, u32 away);
 u32 join_along(CPU* c, u32 of_route, u32 from, u32 along, u32 near, u32 away);
 inline constexpr u32 LAST_BUT_ONE = 0xFFFF;              // as the number of a point

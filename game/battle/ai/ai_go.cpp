@@ -26,8 +26,6 @@ constexpr u32 ZONE_IS_OPEN = ra(0x800EA254u);       // zone
 constexpr u32 SPECIAL_CRATE = ra(0x800EA8A8u);      // the black crate of a mission, 0 none
 }
 
-constexpr u32 METHODS = ra(0x800C4DF4u);            // the tables of the two sorts' routines
-constexpr u32 METHODS_WITH_PLACE = ra(0x800C4D94u);
 
 constexpr u32 POINTER_BYTES = 4;                    // what the memory of these goals begins with, the goal comes behind it
 constexpr u32 MIDDLE_SQUARE = 4;                    // of a pad's nine
@@ -156,8 +154,23 @@ bool go_away_from_special_crate(const Trip& trip, u32 place) {
     return find_way_to(trip, place);
 }
 
+struct Go : Goal {
+    using Goal::Goal;
+    bool is_possible(const Job& job) const override;
+    bool is_done(const Job& job) const override;
+    bool begin_to_act(const Job& job) const override;
+    bool act(const Job& job) const override;
+};
+
+// To the place put on its mind's path as it was made, and off it again when it is over
+struct GoToPlace final : Go {
+    using Go::Go;
+    bool finish(const Job& job, bool well) const override { return finish_with_place(job.c, job.of_goal, well); }
+};
+
 // GAME 800D2170: what each order makes of it. False: it can't be done.
-bool begin(const Trip& trip) {
+bool Go::begin_to_act(const Job& job) const {
+    const Trip trip{job.c, job.of_goal};
     const u32 AFTER_THE_WAY = 612; // an order: the goals made first are carried out last
     const StackRoom room(trip.c, position::SIZE);
     const u32 place = room.address();
@@ -214,7 +227,7 @@ bool begin(const Trip& trip) {
 
 // GAME 800D2B4C: only order 81 does something by itself: its path becomes one step, away from its enemy, in one of two
 // directions. That is a direction, not a place.
-void act(const Trip& trip) {
+void turn_from_enemy(const Trip& trip) {
     const u32 TURN_FROM_ENEMY = 81, HALF_TURN = 2048;
     if (trip.number() != TURN_FROM_ENEMY) return;
     path_clear(trip.of_mind);
@@ -228,6 +241,8 @@ void act(const Trip& trip) {
     position::half_6.set(step.address(), (u16)angle);
     path_add(trip.of_mind, step.address());
 }
+
+bool Go::act(const Job& job) const { return always_done(Trip{job.c, job.of_goal}, turn_from_enemy); }
 
 // ------------------------------------------------------------------ whether it is there
 bool is_off_its_pad(const Trip& trip) {
@@ -254,7 +269,8 @@ bool has_come_to_drop_zone(const Trip& trip) {
 }
 
 // GAME 800D2C0C: the orders not here are done when the goals below them are
-bool is_done(const Trip& trip) {
+bool Go::is_done(const Job& job) const {
+    const Trip trip{job.c, job.of_goal};
     const u32 WHOLE_REACH = 0;
     switch (trip.number()) {
     case 81: return mind::path_top(trip.of_mind) != -1;
@@ -290,7 +306,8 @@ bool friend_is_near_path(const Trip& trip) {
 }
 
 // GAME 800D2E28
-bool is_possible(const Trip& trip) {
+bool Go::is_possible(const Job& job) const {
+    const Trip trip{job.c, job.of_goal};
     const u32 whom = mind::friend_unit(trip.of_mind);
     const u32 its_vehicle = mind::vehicle(trip.of_mind);
     switch (trip.number()) {
@@ -315,14 +332,6 @@ bool is_possible(const Trip& trip) {
 }
 
 // ------------------------------------------------------------------ made and ended
-u32 construct(u32 memory, u32 methods) {
-    const u32 made = memory + POINTER_BYTES;
-    mem_write32(memory, made);
-    goal_construct(made);
-    goal::routines.set(made, methods);
-    return made;
-}
-
 // How many thoughts it is given: what the way takes at its pace, straight there
 s16 time_for_path(CPU* c, u32 of_mind, u32 least) {
     const u32 buddy = mind::unit(of_mind), to = path_next(of_mind), from = place_of(buddy);
@@ -334,19 +343,22 @@ s16 time_for_path(CPU* c, u32 of_mind, u32 least) {
 
 } // namespace
 
+const Goal& GO = Go{ra(0x800C4DF4u), Layout::BEHIND_A_POINTER};
+const Goal& GO_TO_PLACE = GoToPlace{ra(0x800C4D94u), Layout::BEHIND_A_POINTER};
+
 // GAME 800D2014 with 800D2124
 u32 go_make(u32 memory, u32 order, u32 of_mind) {
     const u32 WAIT_TO_LAND = 104; // an order
     const s16 TIME_TO_LAND = 20;
-    const u32 made = construct(memory, METHODS);
+    const u32 made = goal_make_of(memory, GO);
     goal_begin(made, order, of_mind);
     if (order == WAIT_TO_LAND) goal::time.set(made, TIME_TO_LAND);
     return memory;
 }
 
 // GAME 800D490C and 800D7968: a goal that puts a place on its mind's path, and has the time to get there
-u32 make_with_place(CPU* c, u32 memory, u32 methods, u32 order, u32 of_mind, u32 place, u32 least_time) {
-    const u32 made = construct(memory, methods);
+u32 make_with_place(CPU* c, u32 memory, const Goal& type, u32 order, u32 of_mind, u32 place, u32 least_time) {
+    const u32 made = goal_make_of(memory, type);
     path_add(of_mind, place);
     goal_begin(made, order, of_mind);
     goal::time.set(made, time_for_path(c, of_mind, least_time));
@@ -356,7 +368,7 @@ u32 make_with_place(CPU* c, u32 memory, u32 methods, u32 order, u32 of_mind, u32
 // GAME 800D4708
 u32 go_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place) {
     const u32 LEAST_TIME = 30;
-    return make_with_place(c, memory, METHODS_WITH_PLACE, order, of_mind, place, LEAST_TIME);
+    return make_with_place(c, memory, GO_TO_PLACE, order, of_mind, place, LEAST_TIME);
 }
 
 // GAME 800D48C4
@@ -382,11 +394,11 @@ void go_beside_pad(CPU* c, u32 of_goal, u32 buddy) {
 // The game gives them the address where the goal's address is.
 using namespace ai;
 
-u32 ai_go_make(CPU* c) { return go_make(c->r[4], c->r[6], c->r[7]); }          // GAME 800D2014
-u32 ai_go_begin_to_act(CPU* c) { return begin({c, goal_at(c->r[4])}); }        // GAME 800D2170
-u32 ai_go_act(CPU* c) { return always_done(Trip{c, goal_at(c->r[4])}, act); }  // GAME 800D2B4C
-u32 ai_go_is_done(CPU* c) { return is_done({c, goal_at(c->r[4])}); }           // GAME 800D2C0C
-u32 ai_go_is_possible(CPU* c) { return is_possible({c, goal_at(c->r[4])}); }   // GAME 800D2E28
+u32 ai_go_make(CPU* c) { return go_make(c->r[4], c->r[6], c->r[7]); }              // GAME 800D2014
+u32 ai_go_begin_to_act(CPU* c) { return GO.begin_to_act({c, goal_at(c->r[4])}); }  // GAME 800D2170
+u32 ai_go_act(CPU* c) { return GO.act({c, goal_at(c->r[4])}); }                    // GAME 800D2B4C
+u32 ai_go_is_done(CPU* c) { return GO.is_done({c, goal_at(c->r[4])}); }            // GAME 800D2C0C
+u32 ai_go_is_possible(CPU* c) { return GO.is_possible({c, goal_at(c->r[4])}); }    // GAME 800D2E28
 
 // GAME 800D4708
 u32 ai_go_make_to_place(CPU* c) { return go_make_to_place(c, c->r[4], c->r[6], c->r[7], argument_on_stack(c, 4)); }
@@ -395,4 +407,4 @@ u32 ai_go_make_to_place(CPU* c) { return go_make_to_place(c, c->r[4], c->r[6], c
 void ai_go_destroy(CPU* c) { goal_destroy(goal_at(c->r[4]), lists::frees_memory(c->r[5])); }
 
 // GAME 800D48C4 and 800D7920
-u32 ai_go_finish(CPU* c) { return finish_with_place(c, goal_at(c->r[4]), c->r[5] != 0); }
+u32 ai_go_finish(CPU* c) { return GO_TO_PLACE.finish({c, goal_at(c->r[4])}, c->r[5] != 0); }
