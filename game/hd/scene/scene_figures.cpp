@@ -37,8 +37,8 @@ Dress dress_of_back(u32 one) {
     return dress;
 }
 
-PlacedPart back_of(u32 one, const Who& who, u32 part, const Place& place) {
-    PlacedPart back = placed_part(who, part, place, dress_of_back(one));
+PlacedPart back_of(u32 one, u32 its_mesh, u32 number, const Place& place) {
+    PlacedPart back = placed_part({one, number}, its_mesh, number, place, dress_of_back(one));
     // In the cold the game takes the row of colours of its own team
     if (is_cold(one) && !unit::flashes(one)) back.look.picture_colours = team_colour_rows::in_colour(back.look.picture, back.look.picture_colours, unit::own_colour(one));
     return back;
@@ -72,11 +72,9 @@ std::vector<PlacedPart> parts_of_figure(u32 one) {
     const u32 its_mesh = model::mesh(figure::model(unit::skeleton(one)));
     const UnitPose pose(one);
     for (u32 number = 0; number < (u32)mesh::part_count(its_mesh); number++) {
-        const u32 part = mesh::parts(its_mesh) + number * mesh_part::SIZE;
-        if (!mem_read32(mesh_part::polygons(part))) continue;
-        const Who who = {one, number};
+        if (!mesh_part::shape(mesh_part::of(its_mesh, number))) continue;
         const Place place = pose.of_own(number);
-        parts.push_back(number == unit::back_bone(one) ? back_of(one, who, part, place) : placed_part(who, part, place, {}));
+        parts.push_back(number == unit::back_bone(one) ? back_of(one, its_mesh, number, place) : placed_part({one, number}, its_mesh, number, place, {}));
     }
     return parts;
 }

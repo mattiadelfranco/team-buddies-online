@@ -1,4 +1,4 @@
-// battle_steps.cpp - the rewrite's battle family: how all that a battle holds is made ready, and the round of all of it
+// battle_steps.cpp - how all that a battle holds is made ready, and the round of all of it
 // once for every step of the rules; and with them the meeting that ends a mission.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
@@ -21,6 +21,7 @@
 #include "game/data/match_numbers.h"
 #include "battle.h"
 #include "battle_routines.h"
+#include "messages.h"
 #include "game/battle/rules/rules.h"
 #include <utility>
 
@@ -66,34 +67,9 @@ void look_at_place(u32 a_camera, u32 place) {
     camera::place.set(a_camera, place);
 }
 
-// ---------------------------------------------------------------- the text in the middle of the screen
-const u32 MESSAGE_SHOWN = ra(0x800C0498u), NEXT_MESSAGE = ra(0x800C049Cu);   // -> the texts, 0 none
-const u32 MESSAGE_SINCE = ra(0x800C045Cu);           // the battle's clock when the first was put there
-const u32 MESSAGE_BOX = ra(0x800C0454u), SCREEN = ra(0x8004905Cu);           // screen_box: where it is, and the whole screen
-
 }  // namespace
 
 namespace battle {
-
-void begin_messages() {
-    constexpr s32 FROM_SIDE = 48, FROM_TOP = 192, WIDE = 528, HIGH = 32;
-    mem_write32(MESSAGE_SHOWN, 0);
-    mem_write32(NEXT_MESSAGE, 0);
-    screen_box::left.set(MESSAGE_BOX, (s16)(screen_box::left(SCREEN) + FROM_SIDE));
-    screen_box::top.set(MESSAGE_BOX, (s16)(screen_box::top(SCREEN) + FROM_TOP));
-    screen_box::wide.set(MESSAGE_BOX, WIDE);         // not from the screen's own width, which is set later in the loading
-    screen_box::high.set(MESSAGE_BOX, HIGH);
-}
-
-void step_message() {
-    constexpr u32 STAYS = 3 * STEPS_A_SECOND;
-    const u32 clock = mem_read32(BATTLE_CLOCK), next = mem_read32(NEXT_MESSAGE);
-    const bool changes = mem_read32(MESSAGE_SHOWN) ? clock - mem_read32(MESSAGE_SINCE) > STAYS : next != 0;
-    if (!changes) return;
-    mem_write32(MESSAGE_SHOWN, next);
-    mem_write32(NEXT_MESSAGE, 0);
-    mem_write32(MESSAGE_SINCE, clock);
-}
 
 void make_ready(CPU* c) {
     for (u32 i = 0; i < TEAMS_WITH_CHOSEN_COLOUR; i++) team::colour.set(team_at(i), setup::colours(MATCH_SETUP, i));
@@ -108,7 +84,7 @@ void make_ready(CPU* c) {
     mem_write32(BELLS_HIDDEN, 0);                    // ENG 80072ED8 hides them in the first of the story's missions only,
     setup::bells.set(MATCH_SETUP, 0);                // which the story's own game plays
     models::make_room();
-    begin_messages();
+    messages::begin();
 }
 
 void step(CPU* c) {
@@ -132,7 +108,7 @@ void step(CPU* c) {
     scenery_ours::step_all(c);
     timed_powerups::step(c);
     if (plays_on_without_members() && mem_read32(BATTLE_CLOCK) % STEPS_A_SECOND == 0) fill_empty_teams(c);
-    step_message();
+    messages::step();
 }
 
 void shuffle(u32 row, u32 count) {
@@ -166,9 +142,9 @@ void last_meeting(CPU* c, u32 met) {
 
 }  // namespace battle
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
-void message_begin(CPU*) { battle::begin_messages(); }                                        // ENG 800A71DC
-void message_step(CPU*) { battle::step_message(); }                                           // ENG 800B0E0C
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void message_begin(CPU*) { messages::begin(); }                                            // ENG 800A71DC
+void message_step(CPU*) { messages::step(); }                                              // ENG 800B0E0C
 void battle_make_ready(CPU* c) { battle::make_ready(c); }                                     // ENG 800A69D0
 void battle_step(CPU* c) { battle::step(c); }                                                 // ENG 800A6A8C
 void battle_shuffle(CPU* c) { battle::shuffle(c->r[4], c->r[5]); }                            // SYS 8004054C

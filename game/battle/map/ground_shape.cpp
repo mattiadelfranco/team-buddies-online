@@ -1,4 +1,4 @@
-// ground_shape.cpp - the rewrite, family OURS_GROUND: what is worked out from the heights of a level's ground while it is loaded
+// ground_shape.cpp - what is worked out from the heights of a level's ground while it is loaded
 // (ground.h): how low and high each part of it goes, which squares are folded, which way each leans, and how light its corners are.
 #include "ground_load.h"
 #include "game/battle/maths/calculations.h"
@@ -128,7 +128,7 @@ void light_corners() {
     choose_folds();
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/ground.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void measure_blocks(CPU* c) { measure_all_blocks(c->r[4], c->r[5], c->r[6]); }                              // ENG 800AA4B0
 void fold_squares(CPU*) { fold_squares(); }                                                                 // ENG 800A96A0
 void direct_squares(CPU*) { direct_squares(); }                                                             // ENG 800A99B4

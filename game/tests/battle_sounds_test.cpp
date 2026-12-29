@@ -1,5 +1,6 @@
 // battle_sounds_test.cpp - test harness: the cases on which the routines of battle_sounds.cpp are compared with the game's own
 // (routine_test.h). The sounds are those the battle loaded; who speaks is a unit of it.
+#include "game/battle/sounds/sound_routines.h"
 #include "ai_test.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
@@ -67,14 +68,14 @@ void any_shot_type(RoutineCase& test) {
     test.argument(0, type);
 }
 
-const RoutineTests tests(OURS_SOUNDS, {
-    {"sound_of_battle", ra(0x800402E0u), ANSWERS, battle_sound},
-    {"sound_of_vehicle", ra(0x800401ECu), ANSWERS, vehicle_sound},
-    {"sound_of_weapon", ra(0x8004033Cu), ANSWERS, weapon_sound},
-    {"sound_of_voice", ra(0x8003FEF4u), ANSWERS, voice},
-    {"sound_of_menu", ra(0x80040278u), ANSWERS, menu_sound},
-    {"sound_people", ra(0x8003EBF0u), ANSWERS, any_colour},
-    {"sound_voice_of_shot", ra(0x8003F408u), ANSWERS, any_shot_type},
+const RoutineTests tests("sounds", {
+    {"sound_of_battle", ra(0x800402E0u), sound_of_battle, ANSWERS, battle_sound},
+    {"sound_of_vehicle", ra(0x800401ECu), sound_of_vehicle, ANSWERS, vehicle_sound},
+    {"sound_of_weapon", ra(0x8004033Cu), sound_of_weapon, ANSWERS, weapon_sound},
+    {"sound_of_voice", ra(0x8003FEF4u), sound_of_voice, ANSWERS, voice},
+    {"sound_of_menu", ra(0x80040278u), sound_of_menu, ANSWERS, menu_sound},
+    {"sound_people", ra(0x8003EBF0u), sound_people, ANSWERS, any_colour},
+    {"sound_voice_of_shot", ra(0x8003F408u), sound_voice_of_shot, ANSWERS, any_shot_type},
 });
 
 }  // namespace

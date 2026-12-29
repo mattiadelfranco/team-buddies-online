@@ -110,7 +110,7 @@ u32 nearer_of_units(u32 buddy, u32 row, u32 list, u32 distance_at) {
 } // namespace
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 u32 ai_nearest_of_all(CPU* c) { return nearest_of_all(c, c->r[4], c->r[5], c->r[6]); }               // ENG 8007A280

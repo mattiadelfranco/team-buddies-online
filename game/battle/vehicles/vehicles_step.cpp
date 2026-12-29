@@ -1,12 +1,13 @@
-// vehicles_step.cpp - the rewrite, family OURS_VEHICLES: what is the same for every vehicle and turret in a step, what a
+// vehicles_step.cpp - what is the same for every vehicle and turret in a step, what a
 // hit does to one, and how it blows up.
 //
 // The step of a species (method STEP) begins with step() below and then moves the vehicle. One that has lost all its life
 // gets TIMED: it smokes and shakes for three seconds more, and then blows up. BOSS alone says itself when it goes.
 //
-// Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/buddies/units.h"
 #include "game/battle/effects/effects.h"
+#include "game/battle/match/messages.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/physics/bodies.h"
@@ -104,13 +105,12 @@ void throw_riders_out(CPU* c, u32 the_vehicle) {
 }
 
 void tell_mission(u32 the_vehicle) {
-    constexpr u32 MAP = 28, TEXT = 932;
+    constexpr u32 MAP = 28;
     const u32 number = vehicle::number(the_vehicle);
     if (number == COUNTS_WRECKS) {
         scenery_ours::leave_hole(mem_read32(MARKED_BY_WRECKS), the_vehicle);
     } else if (number == SHOT_DOWN_IN_MISSION && setup::map(SETUP) == MAP) {
-        mem_write32(HINT_SINCE, mem_read32(BATTLE_CLOCK));
-        mem_write32(HINT, text_of_level(TEXT));
+        messages::tell_at_once(messages::GENERATOR_DESTROYED);
     }
 }
 
@@ -327,7 +327,7 @@ void sound_of_engine(u32 the_vehicle) {
     if (vehicle::engine_sound(the_vehicle)) play_engine(the_vehicle, vehicle::engine_effort(the_vehicle));
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 step(CPU* c) { return step(c, c->r[4]); }                  // GAME 800F31C8
 void blow_up(CPU* c) { blow_up(c, c->r[4]); }                  // GAME 800F3440
 void smoke(CPU* c) { smoke(c, c->r[4]); }                      // GAME 800F50EC

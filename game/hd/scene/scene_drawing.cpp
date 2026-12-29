@@ -43,7 +43,7 @@ Place before(const Eye& eye, const Place& place) {
     return seen;
 }
 
-float line_around() { return hd_ink() * (float)gpu_display().h / 240; } // as gpu.cpp gives it to the port's drawings
+float line_around() { return hd_ink() * (float)gpu_display().h / 240; }
 
 HdBodySeen seen_by(const Eye& eye, const SceneCamera& camera, const Place& place) {
     HdBodySeen seen = {};
@@ -145,11 +145,10 @@ template <class AnyCorner, class Each> void each_seen(const SceneCamera& camera,
     }
 }
 
-// How what is half seen through is mixed: in one of the console's four ways, which the renderer takes from the number of a texture page
-GpuDrawState mixed_in_way(u32 way, const GpuDrawState& state) {
-    constexpr u32 WAY_AT = 5, WAYS = 3 << WAY_AT;
+// How what is half seen through is mixed
+GpuDrawState mixed_in_way(HdMix way, const GpuDrawState& state) {
     GpuDrawState mixed = state;
-    mixed.texpage = (u16)((state.texpage & ~WAYS) | way << WAY_AT);
+    mixed.mix = way;
     return mixed;
 }
 
@@ -352,7 +351,7 @@ private:
     std::vector<hd_order::Thing> in_order_;
 };
 
-// GpuDrawState::hd_thing of a Buddy: the numbers after those that gpu.cpp gives. Another one in each view, as each is drawn at once
+// GpuDrawState::hd_thing of a Buddy: the numbers after those that battle_views.cpp gives. Another one in each view, as each is drawn at once
 int next_buddy() {
     constexpr int FIRST = DEEP_BUDDY + 0x1000000, MOST = 0x1000000;
     static int number = 0;
@@ -396,7 +395,7 @@ void Drawing::show_buddies(float ox, float oy, const GpuDrawState& state) const 
         as_one.hd_thing = next_buddy();
         BuddySeen(eye, camera_, buddy).each([&](const BuddySeen::Thing& thing, const hd_order::Cut& lines) {
             if (thing.part) {
-                if (g_renderer->hd_buddy(*thing.part, ox, oy, as_one) && g_interp_on) interp_rec_buddy(*thing.part, (int)ox, (int)oy, as_one);
+                if (g_renderer->hd_buddy(*thing.part, ox, oy, as_one) && g_interp_on) interp_rec_buddy(*thing.part, ox, oy, as_one);
                 return;
             }
             if (!port_model_shown(eye, camera_, *thing.model, thing.half, shown)) return;
@@ -441,7 +440,7 @@ void Drawing::show_triangles(const Triangles& triangles, const SceneCamera* befo
     });
     if (shown.empty()) return;
     const Blend blend = triangles.blend;
-    const GpuDrawState mixed = mixed_in_way(blend == Blend::ADDED ? 1 : 2, state);
+    const GpuDrawState mixed = mixed_in_way(blend == Blend::ADDED ? MIX_ADD : MIX_TAKE_AWAY, state);
     const bool is_mixed = blend == Blend::ADDED || blend == Blend::TAKEN_AWAY;
     const float over = blend == Blend::COVERS ? triangles.share : blend == Blend::TIMES ? -1.f : 0;   // as Renderer::hd_model takes it
     g_renderer->hd_model(shown.data(), (int)shown.size(), ox, oy, mixed, is_mixed, over);
@@ -460,7 +459,7 @@ void Drawing::show_pictured(const Pictured& pictured, float ox, float oy, const 
     if (corners.empty()) return;
     const auto show = [&](const std::shared_ptr<const HdPicture>& picture, bool is_mixed) {
         if (!picture) return;
-        const GpuDrawState mixed = mixed_in_way(pictured.how_mixed, state);
+        const GpuDrawState mixed = mixed_in_way(MIX_HALVES, state);
         shown.picture = picture;
         g_renderer->hd_pictured(corners.data(), shown, ox, oy, mixed, is_mixed);
         if (g_interp_on) interp_rec_pictured(corners, shown, ox, oy, mixed, is_mixed);

@@ -1,7 +1,7 @@
-// lists_toys.cpp - the rewrite, family OURS_LISTS: the table of toys, all that a crate can hold: power-ups, vehicles, weapons and
+// lists_toys.cpp - the table of toys, all that a crate can hold: power-ups, vehicles, weapons and
 // Buddies (game_records.h, toy). It is read from the disc as a battle is loaded; here each toy gets its icon.
 //
-// Each function here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
+// Each function here stands for one of the game's and leaves the same memory.
 #include "toys.h"
 #include "game/battle/crates/crates.h"
 #include "game/battle/memory/battle_storage.h"
@@ -98,7 +98,7 @@ u32 find(u32 kind, u32 number) {
 } // namespace toys
 
 namespace lists {
-// ---------------------------------------------------------------- still called by their addresses (recomp/lists.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void toys_read(CPU* c) { toys::read(c, c->r[4]); }                     // ENG 80073FE4
 u32 toy_numbered(CPU* c) { return toys::numbered((u16)c->r[4]); }      // ENG 8007409C
 void toys_choose_icons(CPU*) { toys::choose_icons(); }                 // ENG 800740BC

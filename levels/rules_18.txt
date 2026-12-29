@@ -1,0 +1,53 @@
+TBRULES 1
+
+# Done as the battle begins
+[start]
+start 0
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 clock
+1 alive teams 2a
+2 alive teams 0
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0
+  when 0 is 45000
+  do message 20
+  black crate 3 at 47 26
+
+rule 1
+  when 0 is 105000
+  do message 20
+  black crate 4 at 99 47
+
+rule 2
+  when 0 is 165000
+  do message 20
+  black crate 0 at 91 91
+
+rule 3
+  when 0 is 10
+  do message 20
+  black crate 2 at 23 45
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+won
+  when 1 is 0
+  opens 11
+  text of the prize 18
+
+lost
+  when 2 is 0
+  teams 0
+
+# Of a team, or from 4 on of a team's animals: whose enemies and allies they are from the beginning
+[teams]
+2 enemies 3 allies 0 1
+1 enemies 3 allies 0 2
+
+# In Capture, how long after it died a unit is back: its type, steps of 25 a second
+[units back]
+32 60

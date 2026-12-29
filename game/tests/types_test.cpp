@@ -2,6 +2,7 @@
 // (routine_test.h). They run as a battle is loaded and what they read is gone by the time a case is tried: a case makes up
 // the files of the disc, and the toys, the types and the placed vehicles, in the memory of the vehicles, which none of these
 // routines looks at.
+#include "game/battle/models/type_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
@@ -218,27 +219,27 @@ void weapons_to_hold(RoutineCase& test) {
     }
 }
 
-const RoutineTests tests(OURS_TYPES, {
-    {"find_vehicle_type", ra(0x800F5D58u), ANSWERS, number_of_vehicle},
-    {"vehicle_from_row", ra(0x800F6E58u), NO_ANSWER, any_vehicle_row},
-    {"weapon_from_row", ra(0x801044B4u), NO_ANSWER, any_weapon_row},
-    {"shot_from_row", ra(0x80107588u), NO_ANSWER, any_shot_row},
-    {"list_vehicles", ra(0x800F6B44u), NO_ANSWER, vehicles_to_list},
-    {"finish_vehicles", ra(0x800F5D78u), NO_ANSWER, vehicles_with_models},
-    {"set_weapon_moves", ra(0x8010341Cu), NO_ANSWER, weapons_to_hold},
-    {"set_weapon_colours", ra(0x801031C4u), NO_ANSWER, nothing_changed},
-    {"begin_vehicle_list", ra(0x800F2AA4u), NO_ANSWER, nothing_changed},
-    {"begin_weapon_list", ra(0x80103D50u), NO_ANSWER, nothing_changed},
-    {"begin_shot_list", ra(0x801071CCu), NO_ANSWER, nothing_changed},
-    {"end_vehicle_list", ra(0x800F2AC8u), NO_ANSWER, nothing_changed},
-    {"end_weapon_list", ra(0x80103D74u), NO_ANSWER, nothing_changed},
-    {"end_shot_list", ra(0x801071F0u), NO_ANSWER, nothing_changed},
-    {"weapons_list", ra(0x80102FD4u), ANSWERS, nothing_changed},
-    {"weapons_memory", ra(0x80102FFCu), ANSWERS, nothing_changed},
-    {"shots_list", ra(0x80106D84u), ANSWERS, nothing_changed},
-    {"shots_memory", ra(0x80106DACu), ANSWERS, nothing_changed},
-    {"list_weapons", ra(0x80103DF0u), NO_ANSWER, weapons_to_list},
-    {"list_shots", ra(0x80107214u), NO_ANSWER, shots_to_list},
+const RoutineTests tests("types", {
+    {"find_vehicle_type", ra(0x800F5D58u), types::find_vehicle_type, ANSWERS, number_of_vehicle},
+    {"vehicle_from_row", ra(0x800F6E58u), types::vehicle_from_row, NO_ANSWER, any_vehicle_row},
+    {"weapon_from_row", ra(0x801044B4u), types::weapon_from_row, NO_ANSWER, any_weapon_row},
+    {"shot_from_row", ra(0x80107588u), types::shot_from_row, NO_ANSWER, any_shot_row},
+    {"list_vehicles", ra(0x800F6B44u), types::list_vehicles, NO_ANSWER, vehicles_to_list},
+    {"finish_vehicles", ra(0x800F5D78u), types::finish_vehicles, NO_ANSWER, vehicles_with_models},
+    {"set_weapon_moves", ra(0x8010341Cu), types::set_weapon_moves, NO_ANSWER, weapons_to_hold},
+    {"set_weapon_colours", ra(0x801031C4u), types::set_weapon_colours, NO_ANSWER, nothing_changed},
+    {"begin_vehicle_list", ra(0x800F2AA4u), types::begin_vehicle_list, NO_ANSWER, nothing_changed},
+    {"begin_weapon_list", ra(0x80103D50u), types::begin_weapon_list, NO_ANSWER, nothing_changed},
+    {"begin_shot_list", ra(0x801071CCu), types::begin_shot_list, NO_ANSWER, nothing_changed},
+    {"end_vehicle_list", ra(0x800F2AC8u), types::end_list, NO_ANSWER, nothing_changed},
+    {"end_weapon_list", ra(0x80103D74u), types::end_list, NO_ANSWER, nothing_changed},
+    {"end_shot_list", ra(0x801071F0u), types::end_list, NO_ANSWER, nothing_changed},
+    {"weapons_list", ra(0x80102FD4u), types::weapons_list, ANSWERS, nothing_changed},
+    {"weapons_memory", ra(0x80102FFCu), types::weapons_memory, ANSWERS, nothing_changed},
+    {"shots_list", ra(0x80106D84u), types::shots_list, ANSWERS, nothing_changed},
+    {"shots_memory", ra(0x80106DACu), types::shots_memory, ANSWERS, nothing_changed},
+    {"list_weapons", ra(0x80103DF0u), types::list_weapons, NO_ANSWER, weapons_to_list},
+    {"list_shots", ra(0x80107214u), types::list_shots, NO_ANSWER, shots_to_list},
 });
 
 } // namespace

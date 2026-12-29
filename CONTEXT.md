@@ -1,15 +1,17 @@
 # Team Buddies native port — architecture context
 
-The game's PlayStation program is recompiled to C++ from the user's disc; native code replaces the hardware.
+A battle is code of ours, which works on the tables and records of the disc's programs where the PlayStation had them. Only the
+console's libraries are still recompiled to C++ from the user's disc; native code replaces the hardware.
 How the build works: `docs/BUILDING.md`.
 
 ## Parts and what each owns
-- `recomp/` — the recompiler: reads the executables from the disc image, writes C++ to `generated/` (never committed).
-  The port's patches to the game's code are its tables (`k_patches`).
+- `recomp/` — the recompiler: reads the libraries (`EXE`, `SYS`) from the disc image, writes C++ to `generated/` (never committed).
+  The port's patches to them are the tables of `region_pal.inc`. The battles' two programs, `ENG` and `GAME`, only lend their data.
   `make_game.cpp` runs it and a bundled clang on the player's PC: `<game>.code`, the game's code as a library,
   compiled with `recomp/module/`.
 - `converter/` — `convert_disc`, run by `make_game`: the disc's data as files of ours, once. It alone is to know the
   disc's formats; a new kind of file is a part of its own (`parts.h`). A change to what it writes raises `VERSION` in `game_data.h`.
+  Of the models and pictures of a battle's things it writes the measures alone (`measures.h`): the port draws its own, found by a number.
 - **Two games**: this branch's is the battles' (Online, Offline Battle). Story Mode starts the 0.19 game (branch `stable-0.19`), packed
   whole in the release and made in the background by `launcher/services/story_game.cpp`. A fix to the story goes to that branch.
 - `game/` — the program that plays the battles:
@@ -22,13 +24,17 @@ How the build works: `docs/BUILDING.md`.
     `game/menus/` — the game's menus drawn again. `game/audio/` — sounds and music as they are heard.
   - `game/renderer/` — from triangles to the window; `game/renderer/shaders/` the HLSL and the `.inc` files made from it.
   - `game/data/` — the disc's data as the game gets it: the converter's files, or a custom level's (`custom_levels.h`) or weapon set's in
-    their place; the maps there are to choose from (`battle_maps.h`); how the game's maps are laid out comes from our texts, `levels/`
-    (`level_text.h`).
+    their place; the maps there are to choose from (`battle_maps.h`); how the game's maps are laid out, and their rules, come from our
+    texts, `levels/` (`level_texts.h`); the effects and songs of battles are our own, `sounds/` (`own_sounds.h`).
+    The numbers of weapons, shots, vehicles, units, toys, power-ups and recipes are ours to change, in `values/*.txt`: they take the
+    place of the disc's (`battle_values.h`). A change there changes the battles: `PROTO` stays, the game compares the numbers by itself.
   - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.
   - `game/platform/` — window, sound, pads: `game/platform/windows/`, and `game/platform/sdl/` for Linux and macOS.
-  - `game/console/` — the PlayStation in native code. `game/recompiled/` — the bridge to the game's own code (`rec.h`, `routines.h`, `ra()`, and `call_game`, the one way to call it).
-    `game/tests/` — the port beside the original game. These three go away with the recompiled code.
+  - `game/console/` — the PlayStation in native code. `game/recompiled/` — the bridge to the recompiled libraries (`rec.h`, `routines.h`, `ra()`, and `call_game`, the one way to call them).
+    `game/tests/` — each routine of a battle against what an earlier game did. These three go away with the recompiled code.
 - `shared/` — what the game and the launcher both need: settings, `.tbmap` packages, files, MP3, Discord.
+  `shared/ground/` — what the picture on a square of the ground says: which kind of ground it is, and its colours, ours
+  (`tints.inc` the palette, `tile_tints.inc` which picture has which).
 - `launcher/` — `TeamBuddiesLauncher`: settings, disc choice, patch notes, signed updates, the community's maps (`community*`). `launcher/pages/`,
   `launcher/ui/` (drawing, words), `launcher/services/` (network, updates, making the game), `launcher/windows/`, `launcher/sdl/`
   (Linux and macOS); `launcher/boot/` the start programs of the one-file Windows and Mac releases.
@@ -37,11 +43,11 @@ How the build works: `docs/BUILDING.md`.
 
 ## Hard boundaries (checked by `tools/check_arch.py`, rules in `tools/arch_policy.json`)
 - `server/` includes only `server/`; the game and the launcher share only `server/tbmatch_proto.h` with it.
-- `recomp/` includes only `recomp/`; `converter/` only `converter/`, and the others take only `game_data.h` from it.
+- `recomp/` includes only `recomp/`; `converter/` only `converter/`, and the others take only `game_data.h` and `measures.h` from it.
 - `launcher/` takes nothing from `game/`, only from `shared/`; `shared/` includes only itself and `third_party/`.
 - `game/battle/` includes only itself, `game/data/`, `game/recompiled/`, `game/console/` and `shared/`: never how things are drawn, sent or shown. The exceptions
   of today are the policy's `baseline`, which only shrinks.
-- Nothing includes `game/tests/`.
+- Nothing includes `game/tests/`. No call by address to a routine of `ENG` or `GAME`: it is a function of ours.
 - Windows headers only in the folders called `windows` and in `launcher/boot/boot_win.cpp`, or behind `_WIN32`.
 - An `#include "..."` of another folder is written from the repository's root (`"game/battle/teams/teams.h"`), one of the same folder by its name.
 - Game addresses only through `ra()` (`game/recompiled/region.h`), which takes the address a place had on the USA disc: a new place needs a
@@ -68,9 +74,11 @@ How the build works: `docs/BUILDING.md`.
   which things a view shows: `game/hd/scene/scene.h`.
 - A 3D shape of ours in place of the disc's (a vehicle, an animal, a tree...): a model in `tools/shapes/models/`, put in `hd/shapes_*.dat` by
   `tools/hd_shapes.py`. Seats, muzzles and sizes stay the game's: the rules read them from the disc.
+- An effect heard in battles: its WAV in `sounds/`, put there by `tools/new_sounds.py put`. How long it lasts is part of the rules (`PROTO`).
 - A setting: `shared/settings.h` / `settings.cpp`, which the game and the launcher share.
 - Words the launcher shows: `T(L"...")` or `TF` in the code, their Italian and Spanish in `launcher/ui/words.inc` (`words.h`).
-- A notice over the game's picture (`notice_show`): English in the code, Italian and Spanish in `game/hud/notice_words.inc`.
+- A notice over the game's picture (`notice_show`) and the words of a battle (`game/hud/battle_words.cpp`, `game/menus/map_names.cpp`): English in
+  the code, Italian and Spanish in `game/hud/notice_words.inc`. A message of a battle: its number in `game/battle/match/messages.h`.
 
 ## Reference files
 - Game RAM addresses as named constants: the top of `game/battle/teams/six.cpp` and `game/online/online_view.cpp`.

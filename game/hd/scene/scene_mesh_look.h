@@ -1,4 +1,4 @@
-// scene_mesh_look.h - the port's own look of the disc's models: from the shape of a part (scene_mesh.h) and its picture and
+// scene_mesh_look.h - the look of the models that a level brings: from the shape of a part (scene_mesh.h) and its picture and
 // palette, a solid of the port's with a sheet of our pictures on it, kept as long as it is seen (HdSolid).
 //
 // A face whose picture the port has a drawing of (hd_picture_of) shows that; one of a plain colour is plain; any other - a level
@@ -22,12 +22,10 @@ struct MeshStyle {
     std::array<float, 3> up = {0, -1, 0};      // of a tree: the way it grows, along one of the part's own axes
     u32 wood = 0;                              // with LOOK_TRUNK and LOOK_STUMP: its colour, 0xRRGGBB
     bool is_of_the_map = false;                // its colours are as strong as those of the ground around it (hd_env_tone)
-    HdPaint paint = {};                        // of a vehicle in colours of its own
 };
 
 // Adds the part to what is drawn
 void add_mesh(Drawing& drawing, const PlacedPart& part, const MeshStyle& style);
-void add_mesh(Drawing& drawing, const PlacedMesh& mesh, const MeshStyle& style);   // the same for a shape that is not the disc's
 bool shows_pictures_of_level(const PlacedPart& part);   // it has some in place of the disc's: they are made for the disc's shape
 void forget_unseen_meshes();                   // once a picture: solids not seen for long go
 

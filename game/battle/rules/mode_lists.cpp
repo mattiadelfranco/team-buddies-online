@@ -1,4 +1,4 @@
-// mode_lists.cpp - the rewrite's rules family: where the records of a level's mission script are (mode_rules.cpp tells what
+// mode_lists.cpp - where the records of a level's mission script are (mode_rules.cpp tells what
 // they are for). There is an array of each kind, as long as the script asks, and a list of the places of it in use.
 #include "rules.h"
 #include "game/battle/map/level_parts.h"
@@ -225,7 +225,7 @@ void make_vehicles() {
 
 }  // namespace rules
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 namespace {
 
 constexpr u32 DONE = 1;                              // what those that make something answer

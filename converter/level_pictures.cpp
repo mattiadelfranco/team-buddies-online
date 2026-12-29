@@ -1,6 +1,7 @@
 // level_pictures.cpp - see level_pictures.h. The file is a "BIND", files put together: its name, how many they are, a row for each (its
 // name, where it begins, how many bytes) and then the files.
 #include "level_pictures.h"
+#include "bytes.h"
 #include "disc_image.h"
 #include <cstring>
 
@@ -10,14 +11,6 @@ namespace {
 constexpr size_t COUNT = 4, ROWS = 8, ROW = 40;        // where they are
 constexpr size_t BEGINS = 32, BYTES = 36;              // of a row
 constexpr uint32_t FILES = 7, KEPT = 3;                // the ground's big picture, the other pictures, the models
-
-uint32_t number_at(const std::vector<uint8_t>& bytes, size_t at) {
-    return bytes[at] | bytes[at + 1] << 8 | bytes[at + 2] << 16 | (uint32_t)bytes[at + 3] << 24;
-}
-
-void put_number(std::vector<uint8_t>& bytes, size_t at, uint32_t number) {
-    for (size_t i = 0; i < 4; i++) bytes[at + i] = (uint8_t)(number >> 8 * i);
-}
 
 } // namespace
 

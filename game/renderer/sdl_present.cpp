@@ -25,7 +25,7 @@ static int s_vsync = -1;               // the present mode set for g_settings.vs
 static SDL_GPUTexture* s_shot;         // screenshots: the frame drawn again at the window's size, read back
 static SDL_GPUTransferBuffer* s_shot_dl;
 static int s_shot_w, s_shot_h;
-static SDL_GPUTexture* s_image;        // CPU-made pictures (24-bit movies)
+static SDL_GPUTexture* s_image;        // pictures that the processor made
 static SDL_GPUTransferBuffer* s_image_up;
 static int s_image_w, s_image_h;
 static SDL_GPUGraphicsPipeline* s_pipe_ov_window, * s_pipe_ov_shot; // the FPS counter's chip (premultiplied alpha)
@@ -57,12 +57,6 @@ struct FrameRequest {
 static FrameRequest s_submit{"submit"}, s_acquire{"swapchain texture"};
 static bool s_d3d12;                   // the device is Direct3D 12's, not Vulkan's (MoltenVK on a Mac)
 const char* sdl_backend() { return s_d3d12 ? "DX12" : "VULKAN"; }
-// movies with fmv_filter = sharp (present.hlsl ps_fmv_*): s_image deblocked at its own size (0), scaled to its size
-// in the window (1), sharpened (2); each pass draws its whole RGBA target, and the last is shown 1:1
-static SDL_GPUGraphicsPipeline* s_pipe_fmv[3];
-static SDL_GPUTexture* s_fmv[3];
-static int s_fmv_w[3], s_fmv_h[3];
-static bool s_show_exact; // the picture is already at its size in the window: sampled 1:1 with the point sampler
 // the submits still on their way to the GPU, oldest first. A frame with no swapchain to wait for (a minimised
 // window, a held frame, hidden test runs) would otherwise be queued as fast as the game makes them, and on a GPU
 // slower than that the queue and the memory behind it grow without end. Room for a few frames (two submits each
@@ -202,13 +196,6 @@ void sdl_present_shutdown() {
     if (s_shot_dl) SDL_ReleaseGPUTransferBuffer(s_gpu, s_shot_dl);
     if (s_image) SDL_ReleaseGPUTexture(s_gpu, s_image);
     if (s_image_up) SDL_ReleaseGPUTransferBuffer(s_gpu, s_image_up);
-    for (int i = 0; i < 3; i++) {
-        if (s_fmv[i]) SDL_ReleaseGPUTexture(s_gpu, s_fmv[i]);
-        if (s_pipe_fmv[i]) SDL_ReleaseGPUGraphicsPipeline(s_gpu, s_pipe_fmv[i]);
-        s_fmv[i] = nullptr;
-        s_pipe_fmv[i] = nullptr;
-        s_fmv_w[i] = s_fmv_h[i] = 0;
-    }
     for (OverlayTex& t : s_ov) {
         if (t.tex) SDL_ReleaseGPUTexture(s_gpu, t.tex);
         if (t.up) SDL_ReleaseGPUTransferBuffer(s_gpu, t.up);
@@ -299,12 +286,6 @@ void sdl_present_init(bool d3d12) {
     SDL_GPUShader* po = sdl_shader("ps_overlay");
     if (vs && ps) s_pipe_shot = present_pipeline(vs, ps, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
     if (vs && po) s_pipe_ov_shot = present_pipeline(vs, po, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, true); // without it only the FPS counter is missing
-    const char* const fmv_ps[3] = {"ps_fmv_deblock", "ps_fmv_scale", "ps_fmv_sharpen"};
-    for (int i = 0; i < 3 && vs; i++) // without them movies are shown as with fmv_filter = off
-        if (SDL_GPUShader* f = sdl_shader(fmv_ps[i])) {
-            s_pipe_fmv[i] = present_pipeline(vs, f, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
-            SDL_ReleaseGPUShader(s_gpu, f);
-        }
     if (vs) SDL_ReleaseGPUShader(s_gpu, vs);
     if (ps) SDL_ReleaseGPUShader(s_gpu, ps);
     if (po) SDL_ReleaseGPUShader(s_gpu, po);
@@ -416,7 +397,7 @@ static void draw(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* target, int tw, int 
         SDL_BindGPUGraphicsPipeline(rp, pipe);
         const float rect[4] = {u0, v0, u1, v1};
         SDL_PushGPUVertexUniformData(cmd, 0, rect, sizeof rect);
-        SDL_GPUTextureSamplerBinding b = {tex, g_settings.bilinear && !s_show_exact ? s_linear : s_point};
+        SDL_GPUTextureSamplerBinding b = {tex, g_settings.bilinear ? s_linear : s_point};
         SDL_BindGPUFragmentSamplers(rp, 0, &b, 1);
         SDL_DrawGPUPrimitives(rp, 4, 1, 0, 0);
     }
@@ -436,12 +417,12 @@ static void draw(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* target, int tw, int 
 }
 
 // the last picture shown, for sdl_reshow (the texture keeps it while no frame runs)
-static struct { SDL_GPUTexture* tex; int w, h; float u0, v0, u1, v1; int native_h; bool enabled, exact, set; } s_last;
+static struct { SDL_GPUTexture* tex; int w, h; float u0, v0, u1, v1; int native_h; bool enabled, set; } s_last;
 static bool s_reshow, s_reshow_shot;
 
 bool sdl_show(SDL_GPUTexture* tex, int tex_w, int tex_h, float u0, float v0, float u1, float v1, int native_h, bool enabled) {
     if (!s_gpu) return false;
-    if (!s_reshow) s_last = {tex, tex_w, tex_h, u0, v0, u1, v1, native_h, enabled, s_show_exact, true};
+    if (!s_reshow) s_last = {tex, tex_w, tex_h, u0, v0, u1, v1, native_h, enabled, true};
     int ww, wh;
     platform_get_window_size(ww, wh);
     g_present_wait = 0;
@@ -529,10 +510,8 @@ void sdl_reshow(bool shot) {
     const long long wait = g_present_wait; // the pacing reads the real presents' only
     s_reshow = true;
     s_reshow_shot = shot;
-    s_show_exact = s_last.exact;
     sdl_show(s_last.tex, s_last.w, s_last.h, s_last.u0, s_last.v0, s_last.u1, s_last.v1, s_last.native_h,
              s_last.enabled);
-    s_show_exact = false;
     s_reshow = false;
     g_present_wait = wait;
 }
@@ -573,61 +552,7 @@ static bool image_target(int w, int h) {
     return false;
 }
 
-static bool fmv_target(int i, int w, int h) {
-    if (s_fmv[i] && s_fmv_w[i] == w && s_fmv_h[i] == h) return true;
-    if (s_fmv[i]) SDL_ReleaseGPUTexture(s_gpu, s_fmv[i]);
-    SDL_GPUTextureCreateInfo ti = {};
-    ti.type = SDL_GPU_TEXTURETYPE_2D;
-    ti.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-    ti.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
-    ti.width = (Uint32)w;
-    ti.height = (Uint32)h;
-    ti.layer_count_or_depth = 1;
-    ti.num_levels = 1;
-    s_fmv[i] = SDL_CreateGPUTexture(s_gpu, &ti);
-    s_fmv_w[i] = s_fmv[i] ? w : 0;
-    s_fmv_h[i] = s_fmv[i] ? h : 0;
-    if (!s_fmv[i]) log_once("gpu fmv", "gpu: no movie filter texture %dx%d (%s)\n", w, h, SDL_GetError());
-    return s_fmv[i] != nullptr;
-}
-
-static void fmv_pass(SDL_GPUCommandBuffer* cmd, int i, SDL_GPUTexture* src) {
-    SDL_GPUColorTargetInfo ct = {};
-    ct.texture = s_fmv[i];
-    ct.load_op = SDL_GPU_LOADOP_DONT_CARE; // every pixel is drawn
-    ct.store_op = SDL_GPU_STOREOP_STORE;
-    SDL_GPURenderPass* rp = SDL_BeginGPURenderPass(cmd, &ct, 1, nullptr);
-    if (!rp) return;
-    SDL_BindGPUGraphicsPipeline(rp, s_pipe_fmv[i]);
-    const float rect[4] = {0, 0, 1, 1};
-    SDL_PushGPUVertexUniformData(cmd, 0, rect, sizeof rect);
-    SDL_GPUTextureSamplerBinding b = {src, s_point};
-    SDL_BindGPUFragmentSamplers(rp, 0, &b, 1);
-    SDL_DrawGPUPrimitives(rp, 4, 1, 0, 0);
-    SDL_EndGPURenderPass(rp);
-}
-
-// fmv_filter = sharp: s_image (w x h) through the three passes at the size the picture takes in the window; nullptr
-// (shown as it is) when the filter is off, missing, or the picture is not drawn larger than the movie
-static SDL_GPUTexture* fmv_filter(int w, int h, int& ow, int& oh) {
-    if (!g_settings.fmv_sharp || !s_pipe_fmv[0] || !s_pipe_fmv[1] || !s_pipe_fmv[2] || !s_image) return nullptr;
-    int ww, wh;
-    platform_get_window_size(ww, wh);
-    if (ww <= 0 || wh <= 0) return nullptr;
-    double vw, vh;
-    picture_size(ww, wh, h, vw, vh);
-    ow = std::min((int)std::lround(vw), 16384);
-    oh = std::min((int)std::lround(vh), 16384);
-    if (ow <= w && oh <= h) return nullptr;
-    if (!fmv_target(0, w, h) || !fmv_target(1, ow, oh) || !fmv_target(2, ow, oh)) return nullptr;
-    SDL_GPUCommandBuffer* cmd = sdl_cmd();
-    fmv_pass(cmd, 0, s_image);
-    fmv_pass(cmd, 1, s_fmv[0]);
-    fmv_pass(cmd, 2, s_fmv[1]);
-    return s_fmv[2];
-}
-
-bool sdl_present_image(const u32* rgba, int w, int h, int stride, bool enabled, bool movie) {
+bool sdl_present_image(const u32* rgba, int w, int h, int stride, bool enabled) {
     if (!s_gpu) return false;
     g_sync_interval = 1;
     if (w > 0 && h > 0 && image_target(w, h)) {
@@ -648,13 +573,6 @@ bool sdl_present_image(const u32* rgba, int w, int h, int stride, bool enabled, 
             SDL_UploadToGPUTexture(cp, &src, &dst, true);
             SDL_EndGPUCopyPass(cp);
         }
-    }
-    int ow, oh;
-    if (SDL_GPUTexture* f = movie && enabled && w > 0 && h > 0 ? fmv_filter(w, h, ow, oh) : nullptr) {
-        s_show_exact = true;
-        sdl_show(f, ow, oh, 0, 0, 1, 1, h, enabled);
-        s_show_exact = false;
-        return true;
     }
     sdl_show(s_image, s_image_w, s_image_h, 0, 0, 1, 1, h, enabled);
     return true;

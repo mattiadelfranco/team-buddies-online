@@ -1,0 +1,151 @@
+TBRULES 1
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 taken of teams teams 0 2 1 zone 88 109 2 2
+1 taken of teams teams 0 zone 54 85 2 2
+2 taken of teams teams 0 zone 52 3 2 2
+3 taken of teams teams 0 2 1 zone 118 21 2 2
+4 taken of teams teams 0 2 1 zone 16 99 2 2
+5 inside of teams teams 0 zone 78 5 2 2
+6 alive vehicles 9
+7 alive switch 0 vehicles 9
+8 alive teams 0 2 1
+9 counter
+10 counter
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0 switch off
+  when 0 just taken
+  when 0 belongs to 0
+  do add 1 to 9
+  object 89 111
+  ready 1
+
+rule 1 switch on
+  when 0 just taken
+  when 0 belongs to 1
+  do take 1 from 9
+  object 89 111
+  ready 0
+
+rule 2 switch off
+  when 1 just taken
+  when 1 belongs to 0
+  do add 1 to 9
+  object 55 87
+
+rule 3 switch off
+  when 2 just taken
+  when 2 belongs to 0
+  do add 1 to 9
+  object 53 5
+
+rule 4 switch off
+  when 3 just taken
+  when 3 belongs to 0
+  do add 1 to 9
+  object 119 23
+  ready 5
+  ready 6
+
+rule 5 switch on
+  when 3 just taken
+  when 3 belongs to 1
+  do take 1 from 9
+  object 119 23
+  ready 4
+
+rule 6 switch on
+  when 3 just taken
+  when 3 belongs to 2
+  do take 1 from 9
+  object 119 23
+  ready 4
+
+rule 7 switch off
+  when 4 just taken
+  when 4 belongs to 0
+  do add 1 to 9
+  object 17 101
+  ready 8
+  ready 9
+
+rule 8 switch on
+  when 4 just taken
+  when 4 belongs to 1
+  do take 1 from 9
+  object 17 101
+  ready 7
+
+rule 9 switch on
+  when 4 just taken
+  when 4 belongs to 2
+  do take 1 from 9
+  object 17 101
+  ready 7
+
+rule 10
+  when 5 is 1
+  do message 20
+  black crate 0 at 73 13
+  animation 0
+
+rule 11
+  when 6 is 1
+  do raise 7 by 1
+
+rule 12
+  when 7 is 0
+  do lower 7 by 1
+  animation 0
+  ready 10
+  ready 11
+  ready 12
+
+rule 13
+  do add 1 to 10
+  object 25 111
+
+rule 14
+  do add 1 to 10
+  object 99 103
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+won
+  when 8 is 1
+  when 9 is 5
+  teams 0
+  opens 15
+  missions 20
+  text of the prize 26
+
+bonus
+  when 10 is 2
+  when 8 is 1
+  when 9 is 5
+  teams 0
+
+# Of a team, or from 4 on of a team's animals: whose enemies and allies they are from the beginning
+[teams]
+0 looks 1024
+1 enemies 0 allies 2
+2 enemies 0 allies 1
+
+# In Capture, how long after it died a unit is back: its type, steps of 25 a second
+[units back]
+10 600
+
+# Ground that a rule changes, numbered from 0: x, z, wide, deep in squares, then the first and last picture before and after
+[animations]
+39 3 1 1 0 0 1 1
+
+# Where steam comes out, along a line: x, z of one end and of the other, where it drifts to (4096 all round), a number
+# of unknown meaning
+[steam]
+62 13 66 13 2048 4
+114 60 114 65 3072 3
+62 113 66 113 2048 4
+14 61 14 65 1024 4

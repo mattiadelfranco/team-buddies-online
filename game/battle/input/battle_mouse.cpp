@@ -23,6 +23,8 @@
 // 0FFF the angle (0 along +z, 1024 along +x).
 // The mouse aims once it was moved or clicked in the battle, until a controller is used: a player with the keyboard alone
 // has the game's own controls.
+#include "game/battle/camera/view_frame.h"
+#include "game/battle/camera/wide_picture.h"
 #include "game/battle/match/battle_program.h"
 #include "game/battle/maths/calculations.h"
 #include "game/platform/platform_common.h"
@@ -50,7 +52,6 @@ const u16 HELD_R1 = 0x0008, HELD_R2 = 0x0100, STATE_STRAFE = 0x0010; // the game
 // the crates, crates_most() of them (GAME 800E2E1C): +80 flags, +108 / +112 place, +184 state, +192 kind (21 a crate, 0 a free
 // place), +196 the stacking pad it is on (FACEFACE: none), +232 what holds it.
 const u32 NO_PAD = 0xFACEFACEu;
-const u32 VIEW_MATRIX = 0x1F800384u; // the view being built: its camera as a GTE MATRIX
 const int DOUBLE_CLICK_FRAMES = 20, PRESS_FRAMES = 4; // from press to press (a third of a second); how long Circle is held
 const int CHEST = 128, NEAR = 48; // the chest's height; the pointer closer to the buddy than this keeps the last angle
 enum : u16 { AIM_SET = 0x8000, AIM_NO_ASSIST = 0x4000, AIM_MOVE = 0x2000, AIM_ON = 0x1000, AIM_ANGLE = 0x0FFF };
@@ -99,9 +100,9 @@ int angle_to(u32 u, int mx, int my) {
     if (!s_cam.ok || !hud_window(ww, wh) || d.w <= 0 || d.h <= 0 || s_cam.h <= 0) return -1;
     double vw, vh;
     picture_size(ww, wh, 240, vw, vh);
-    const double lines = d.interlaced ? d.h / 2.0 : d.h;
+    const double lines = d.h;
     double px = (mx - (ww - vw) / 2) * d.w / vw - s_cam.ofx, py = (my - (wh - vh) / 2) * lines / vh - s_cam.ofy;
-    if (g_gpu_widescreen_hack) px = px * 65536.0 / g_gpu_widescreen_q16;
+    px /= wide_picture::narrowed(1.0);
     // the camera's rows are at right angles, each with its own scale: world = sum of row * coordinate / length squared
     const double v[3] = {px / s_cam.h, py / s_cam.h, 1};
     double ray[3] = {0, 0, 0}, eye[3] = {0, 0, 0};
@@ -186,16 +187,17 @@ void battle_mouse_apply(AllPads& pads) {
 
 // ---------------------------------------------------------------- the game's code calls these (recomp/region_*.inc)
 // the camera of a player's view is set
-void mouse_aim_view(u32 player) {
-    if (!in_battle() || player != mem_read32(view_link_of_player(local_player()) + 8)) return;
+void mouse_aim_view(u32 the_view) {
+    if (!in_battle() || the_view != mem_read32(view_link_of_player(local_player()) + 8)) return;
     ViewCam c{};
     for (int i = 0; i < 3; i++) {
-        for (int k = 0; k < 3; k++) c.r[i][k] = s16_at(VIEW_MATRIX + (u32)(6 * i + 2 * k)) / 4096.0;
-        c.t[i] = (s32)mem_read32(VIEW_MATRIX + 20 + 4 * (u32)i);
+        for (int k = 0; k < 3; k++) c.r[i][k] = matrix::turn(view_ours::WORLD_TO_PICTURE, (u32)(3 * i + k)) / (double)view_ours::ONE;
+        c.t[i] = matrix::move(view_ours::WORLD_TO_PICTURE, (u32)i);
     }
-    c.ofx = (s32)gte_read_ctrl(24) / 65536.0;
-    c.ofy = (s32)gte_read_ctrl(25) / 65536.0;
-    c.h = gte_read_ctrl(26) & 0xFFFF;
+    const u32 part = view::picture(the_view);
+    c.ofx = view_picture::wide(part) / 2;
+    c.ofy = view_picture::high(part) / 2;
+    c.h = view_picture::distance(part);
     c.ok = true;
     s_cam = c;
 }

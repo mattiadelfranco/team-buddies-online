@@ -1,4 +1,4 @@
-// effects_clouds.cpp - the rewrite, family OURS_EFFECTS: the clouds, the effect that the battle shows most: smoke, dust,
+// effects_clouds.cpp - the clouds, the effect that the battle shows most: smoke, dust,
 // splashes, fire. The fourteen kinds differ in how fast they start, how they fall and how long they last.
 #include "effects.h"
 
@@ -155,7 +155,7 @@ bool step_cloud(u32 cloud) {
     return true;
 }
 
-// ---- still called by their addresses (recomp/effects.inc)
+// ---- as the game called them, with their arguments in the registers (game/tests)
 u32 make_cloud(CPU* c) {                               // ENG 80086228
     return make_cloud_at(c->r[4], c->r[5], c->r[6], {c->r[7], (s16)stacked_argument(c, 0), (u8)stacked_argument(c, 1),
                                                      stacked_argument(c, 2), stacked_argument(c, 3)});

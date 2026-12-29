@@ -1,4 +1,4 @@
-// species_touch.cpp - the rewrite, family OURS_SPECIES: what an animal has walked into after its step. It comes to stand on
+// species_touch.cpp - what an animal has walked into after its step. It comes to stand on
 // that thing, or is put back beside it. Buddies do the same in a way of their own (unit_bump.cpp).
 #include "species.h"
 #include "game/battle/maths/calculations.h"

@@ -1,4 +1,4 @@
-// unit_round.cpp - the rewrite's units family: all that a unit does in one step of the rules, from its own states over
+// unit_round.cpp - all that a unit does in one step of the rules, from its own states over
 // what it is told to do to its step over the ground and the move its body makes. Everything it calls is in the other
 // unit_*.cpp files or still the game's.
 //
@@ -471,8 +471,8 @@ void one_round(CPU* c, u32 buddy) {
 // All it does in one step of the rules, except for what it bumps into (unit_turn, which calls this)
 void unit_round(CPU* c, u32 buddy) {
     one_round(c, buddy);
-    mouse_aim_unit_end(c);                           // a routine of ours has to do itself what the port hooks to its end
+    mouse_aim_unit_end(c);                           // what the pointer lent the unit for this update is taken back
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_round(CPU* c) { unit_round(c, c->r[4]); }   // ENG 80055600

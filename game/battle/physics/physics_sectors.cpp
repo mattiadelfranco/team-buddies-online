@@ -1,4 +1,4 @@
-// physics_sectors.cpp - the rewrite, family OURS_PHYSICS: the sectors of the map. The game does not look through all the things
+// physics_sectors.cpp - the sectors of the map. The game does not look through all the things
 // of a battle to find what is near a place: each sector, 8 x 8 squares of ground, has a list for each kind of thing that
 // stands in it, and another of the lines at which the land ends.
 // All of it leaves the same memory as the game's own routines did, the game's mistakes
@@ -284,7 +284,7 @@ Nearest nearest_scenery_in(u32 the_sector, u32 type_bits, const Vector& place, N
     return nearest;
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/physics.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 namespace {
 
 // The place is moved only when there is a sector

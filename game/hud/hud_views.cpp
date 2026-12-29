@@ -1,8 +1,8 @@
 // hud_views.cpp - the battle HUD: the radar, the buddies' pods, what is counted (health, ammunition, a mission's goal, the base) and the
 // scores, read from the battle's records as each view begins.
 //
-// The game draws a view at a time (split screen: up to 4), and which of a frame's views reach the screen is known only
-// when its list goes out (online the other players' are left out), so what a view shows is kept as a record until then.
+// A battle draws a view at a time (split screen: up to 4), some time after it was read (battle_views.cpp), and online not those of the
+// other players: so what a view shows is kept as a record until then.
 // Everything here only reads the emulated memory: the simulation is the same with or without it.
 // As the view begins: the buddies' pods and what they build (hud_team.cpp), the counters and the big enemies of four missions
 // (hud_counters.cpp), and what view_drawing.cpp says it shows: the radar, the scores and the signs of Domination's zones
@@ -47,13 +47,12 @@ struct View {
     std::vector<int> zones;                 // Domination's, from the top: their owner's colour
     bool shows_something() const { return radar || !team.empty() || !enemies.empty() || counters.any() || !scores.empty() || !zones.empty(); }
 };
-// lists wait for the one before: some frames' views, and the one being built
+// some pictures' views, and the one being read
 const int KEPT = 32;
 View s_view[KEPT];
 int s_now = -1;
 std::vector<View> s_next, s_shown;
-std::vector<int> s_sent; // views of the list going out
-int s_newest_sent = -1;  // the last view that any list held
+int s_newest_drawn = -1; // the last view that any picture has
 
 View* open() { return s_now >= 0 ? &s_view[s_now % KEPT] : nullptr; }
 
@@ -166,29 +165,24 @@ void hud_clock(int seconds_left) {
     hud_modern_timer(std::to_string(minutes) + (seconds < 10 ? ":0" : ":") + std::to_string(seconds));
 }
 
-// the list going out has something of that view: what was read of it from the records goes with it
+// what was read of that view from the records goes with the picture that is drawn now
 static void show(int view) {
-    if (s_view[view % KEPT].shows_something() && std::find(s_sent.begin(), s_sent.end(), view) == s_sent.end()) s_sent.push_back(view);
+    constexpr size_t MOST = 8;
+    if (s_view[view % KEPT].shows_something() && s_next.size() < MOST) s_next.push_back(s_view[view % KEPT]);
 }
 void hud_view_reaches_screen(int view) {
     if (view <= s_now - KEPT) return;
     show(view);
     hd_words_view_reaches_screen(view);
-    s_newest_sent = std::max(s_newest_sent, view);
-}
-
-void hud_view_list_end() {
-    // split screen: a list for each view, and all of them are the same frame's
-    for (int i : s_sent) if (s_next.size() < 8) s_next.push_back(s_view[i % KEPT]);
-    s_sent.clear();
+    s_newest_drawn = std::max(s_newest_drawn, view);
 }
 
 // The map of three or four views is read before the first of them, and goes to the screen with them
 static void add_shared_map() {
     if (s_next.empty()) return;
-    const int first = std::max({s_newest_sent - (int)setup::views(MATCH_SETUP), s_now - KEPT + 1, 0});
-    for (int view = first; view < s_newest_sent; view++)
-        if (s_view[view % KEPT].map) { show(view); hud_view_list_end(); return; }
+    const int first = std::max({s_newest_drawn - (int)setup::views(MATCH_SETUP), s_now - KEPT + 1, 0});
+    for (int view = first; view < s_newest_drawn; view++)
+        if (s_view[view % KEPT].map) { show(view); return; }
 }
 
 void hud_view_frame() {
@@ -230,7 +224,6 @@ bool changed(Slot& s, const Key& k) {
     return true;
 }
 
-std::map<int, BuildIcon> s_toys; // the pods' pictures, read when a pod is drawn
 
 } // namespace
 
@@ -285,15 +278,7 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
                 for (const TeamPod& q : v.team.pods) {
                     pods.push_back(q.picture);
                     pods.back().hot = q.place >= 0 && q.place == hot && !q.picture.steered;
-                    if (q.toy < 0) continue;
-                    BuildIcon& pic = s_toys[q.toy];
-                    if (!build_hud_toy_picture(q.toy, pic)) continue;
-                    pods.back().item_px = pic.px.data();
-                    pods.back().item_w = pic.w;
-                    pods.back().item_h = pic.h;
-                    pods.back().toy = q.toy;
-                    pods.back().sprite = pic.name;
-                    pods.back().crc = pic.crc;
+                    if (q.toy >= 0) pods.back().toy = build_hud_toy_picture(q.toy);
                 }
                 hd_pods(s.p, pod_unit, pods);
                 s.o.version++;
@@ -344,13 +329,9 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
                 float x = 0;
                 auto box = [&] { hd_plate(s.p, x * u, 0, 92 * u, 92 * u, 18 * u, u, PLATE_NIGHT, 0.86f); };
                 if (v.team.free_build) { box(); hd_icon(s.p, HD_GLOBE, (x + 12) * u, 12 * u, 68 * u); x += 108; }
-                BuildIcon pic;
                 if (building > 0) {
                     box();
-                    if (build_hud_item_picture(building, pic) && !hd_item(s.p, pic.toy, pic.name, pic.crc, (x + 12) * u, 12 * u, 68 * u, its_team)) {
-                        const float z = 68.f / std::max(pic.w, pic.h), w = pic.w * z, h = pic.h * z;
-                        vec_image(s.p, pic.px.data(), pic.w, pic.h, (x + 46 - w / 2) * u, (46 - h / 2) * u, w * u, h * u);
-                    }
+                    if (const ToyPicture its = build_hud_item_picture(building); its.toy >= 0) hd_item(s.p, its, (x + 12) * u, 12 * u, 68 * u, its_team);
                 }
                 s.o.version++;
             }

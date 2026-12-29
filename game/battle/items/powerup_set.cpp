@@ -4,7 +4,7 @@
 // The game gives a unit one place for a power-up that lasts (unit::powerup, the toy it came from, and
 // unit::powerup_ticks), and each power-up is a piece of its code (unit_powerup.cpp, by the toy's number). That stays as it is.
 // Beside it the effects of these power-ups are kept in the port's memory (POWERUP_STATE, powerup_routines.h), and where the game asks a
-// unit's place for one of its own power-ups (recomp/powerup.inc) an effect of the same kind answers too: so a unit can
+// unit's place for one of its own power-ups an effect of the same kind answers too: so a unit can
 // have a shield and be faster. The other effects are numbers: speed, damage taken, time between shots, life each second.
 //
 // Online every machine must work out the same, so all that changes is in the game's memory and in whole numbers. Without

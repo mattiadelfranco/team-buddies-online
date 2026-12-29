@@ -1,4 +1,4 @@
-// physics_line.cpp - the rewrite, family OURS_PHYSICS: the first thing on the straight way from one place to another, and where
+// physics_line.cpp - the first thing on the straight way from one place to another, and where
 // the high ground ends on it. With these the computer sees whether it can walk or shoot somewhere, and a ray finds what it strikes.
 // All of it leaves the same memory as the game's own routines did, the game's mistakes
 // included: online play and the recorded results depend on what is found.
@@ -248,7 +248,7 @@ void follow_past_ground_end(const Vector& from, const Vector& to) {
     });
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/physics.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 thing_on_line(CPU* c) { return thing_near_start_of_line(c->r[4], vector_at(c->r[5]), vector_at(c->r[6]), c->r[7]); }   // ENG 8006E120
 u32 first_on_way(CPU* c) {                                                                                 // ENG 8006E238
     std::optional<s32> height;

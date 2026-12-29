@@ -1,4 +1,4 @@
-// vehicles.h - what the rewrite's vehicles_*.cpp share (family OURS_VEHICLES, recomp/vehicles_ours.inc): what a vehicle or
+// vehicles.h - what vehicles_*.cpp share: what a vehicle or
 // a turret does. Its fields and those of its type are in game_records.h (vehicle, vehicle_type). The unit's side of riding
 // is unit_ride.cpp; which types there are is vehicle_set.cpp.
 #pragma once
@@ -40,9 +40,6 @@ template <class Do> void each(Do&& what) {
 const u32 BATTLE_CLOCK = ra(0x800C048Cu);        // in steps
 const u32 EFFECTS_VOLUME = ra(0x8004CF56u);      // s16, of 4096: how loud the settings want sounds
 
-const u32 TEXTS_AT = ra(0x80046B14u);            // -> the level's texts, the address of each
-const u32 HINT = ra(0x800C0498u), HINT_SINCE = ra(0x800C045Cu);   // the text at the foot of the screen, and the battle's step it came in
-inline u32 text_of_level(u32 which) { return mem_read32(mem_read32(TEXTS_AT) + which); }
 
 u32 new_weapon(CPU* c, u32 the_vehicle, u32 number);     // one more in the battle, the vehicle's
 // How much life a vehicle takes from what it runs into, while it says that it rams (vehicle::ramming): when it blows up, and
@@ -120,8 +117,7 @@ s32 seat_of(u32 the_vehicle, u32 the_unit);
 
 // ================================================================ what is done with a vehicle
 // `make` of a species does first what that of the one it is made from does. What a species does in its own way is called through
-// its type (vehicle_types.h). A function with a CPU* still calls a routine of the game by its address, of a part that has no
-// functions yet.
+// its type (vehicle_types.h).
 
 // ---- how one begins and ends, and what is asked of them (vehicles_life.cpp)
 u32 take_place();                                       // for a new one. -> its record, 0 when the battle is full

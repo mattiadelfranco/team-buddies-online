@@ -1,4 +1,4 @@
-// mode_rules.cpp - the engine of a match's rules, in the port's own code (rec.h, "the rewrite": OURS_RULES).
+// mode_rules.cpp - the engine of a match's rules.
 //
 // A level's mission script says how a match goes: SENSORS count things (units in a zone, animals left, time), CONDITIONS
 // compare them, a RULE whose conditions all hold brings crates or units and gives points, an ENDING whose conditions all
@@ -12,6 +12,7 @@
 #include "rules.h"
 #include "game/battle/map/ground.h"
 #include "game/battle/map/map_size_routines.h"
+#include "game/battle/match/messages.h"
 #include "game/console/psx.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
@@ -41,9 +42,6 @@ const u32 ITEM_LIST = ra(0x800B5874u);             // the items themselves: item
 const u32 PLAYER = ra(0x800BD878u);                // the player whose view is worked on ...
 const u32 PLAYER_OF_SIX = 0x8000B008u;             // ... which a match of 5 or 6 keeps here (recomp/region_pal.inc, k_move_imm)
 const Field<u16> player_number{206};               // what SET_PLAYER_NUMBER writes
-const u32 TEXTS = ra(0x80046B14u);                 // the level's texts
-const u32 MISSION_TEXTS = 892;                     // in there: the addresses of the mission's
-const u32 MESSAGE = ra(0x800C049Cu);               // the text on the screen
 
 const u32 TYPE_NEVER_COUNTED = 0x22, TYPE_THAT_STOPS = 0x35;     // two types of unit that sensors treat apart
 
@@ -183,7 +181,7 @@ void rules::do_action(u32 some_condition) {
         player_number.set(mem_read32(g_six ? PLAYER_OF_SIX : PLAYER), number);
         break;
     case SHOW_MESSAGE:
-        mem_write32(MESSAGE, mem_read32(mem_read32(TEXTS) + MISSION_TEXTS + number * 4));
+        messages::tell(number);
         break;
     }
 }
@@ -694,7 +692,7 @@ void copy_unlocks(u32 from, u32 to) {
 }
 
 // GAME 800F1E00: the time or the points are up. Who has the most points wins (or the fewest, loses): there is an ending made up
-// for that, with those teams alone. What the game does as a match ends takes it by its address, on its stack.
+// for that, with those teams alone. What is done as a match ends takes it by its address, on the stack.
 void end_by_points(CPU* c, u32 some_ending) {
     const StackRoom room(c, ending::SIZE);
     const u32 made = room.address();
@@ -872,7 +870,7 @@ void step_endings(CPU* c) {
 
 }  // namespace rules
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 namespace {
 
 // Where the caller wants them, the first two; the others where all find them (zone_here_place) -> how many

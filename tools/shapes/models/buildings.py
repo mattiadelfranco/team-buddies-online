@@ -4,15 +4,16 @@ The six houses, the post office are one plan: the walls, a door and a window on 
 """
 import math
 
-from shapes.building_parts import (arch, arch_stones, bar, bricks, chimney, courses, dark, doorway, facing, framed, glints, inner, on_wall, plate,
-                                   roof, seam, sheet, stone, stretched, tapered, thick_line, window)
+from shapes.building_parts import (arch, arch_stones, bar, bricks, chimney, courses, dark, doorway, facing, framed, glints, inner, loft, on_wall, plate, roof,
+                                   seam, sheet, stone, stretched, tapered, thick_line, window)
 from shapes.nature_parts import at_height, round_thing, side, wrapped
-from shapes.palette import (BLUE_ROOF, BLUE_TRIM, BLUE_WALL, CAP, CREAM_STONE, DOG_ROOF, DOG_ROOF_DARK, EYE, FARM_GLASS, FARM_PANE, FARM_RIB,
-                            FARM_ROOF, FARM_STONE, FARM_TOP, FARM_WALL, WINDOW_GLASS, GOLD_TRIM, GREEN_ROOF, GREEN_WALL, GREY_DOOR, GREY_ROOF,
-                            GREY_WALL, HANGAR_FLOOR, MECH_DOOR, MECH_YELLOW, HOLE, INK, MILL_BROWN, MILL_CREAM, MILL_GREEN, MILL_LIGHT, MILL_WALL,
-                            MILL_YELLOW, MINT_STONE, OCHRE_ROOF, PALE_ROOF, PALE_STONE, PAPER, PINK_STONE, PLANK, RED_WALL, SEA_WALL, STRAW_ROOF,
-                            STRAW_TRIM, TAN_ROOF, TENT_BLUE, TENT_DARK, TENT_RED, TENT_TRIM, TIN, TIN_DARK, TIN_LIGHT, YELLOW_ROOF, YELLOW_SIGN,
-                            YELLOW_TRIM, flat)
+from shapes.palette import (BLUE_ROOF, BLUE_TRIM, BLUE_WALL, CAP, CARAMEL, CARAMEL_LIGHT, CARAMEL_WARM, CHERRY, CHERRY_LIGHT, CREAM_STONE, DOG_ROOF,
+                            DOG_ROOF_DARK, EYE, FARM_GLASS, FARM_PANE, FARM_RIB, FARM_ROOF, FARM_STONE, FARM_TOP, FARM_WALL, WINDOW_GLASS, GOLD_TRIM,
+                            GREEN_ROOF, GREEN_WALL, GREY_DOOR, GREY_ROOF, GREY_WALL, HANGAR_BLUE, HANGAR_FLOOR, ICING, ICING_EDGE, MECH_DOOR, MECH_YELLOW, HOLE,
+                            INK, MILL_BROWN, MILL_CREAM, MILL_GREEN, MILL_LIGHT, MILL_WALL, MILL_YELLOW, MINT_STONE, OCHRE_ROOF, PALE_ROOF, PALE_STONE, PAPER,
+                            PINK_STONE, PLANK, RED_WALL, SEA_WALL, SPONGE, SPONGE_DARK, SPONGE_SPOT, STRAW_ROOF, STRAW_TRIM, TAN_ROOF, TENT_BLUE, TENT_DARK,
+                            TENT_RED, TENT_TRIM, TIN, TIN_DARK, TIN_LIGHT, YELLOW_ROOF, YELLOW_SIGN, YELLOW_TRIM, flat)
+from shapes.scenery_parts import ball, bent, creased, disc, patch, swept
 from shapes.solid import MIDDLE, norm, part, rect, rod, slab, turned_on
 
 STRAIGHT = ((0, 1, 0), (-1, 0, 0), (0, 0, -1))         # how the meshes lie: straight,
@@ -319,6 +320,88 @@ def hangar_walls(look):
     return pieces
 
 
+def hangar():
+    """The planes' own: the two halves of its door and of its roof open, so each is a part"""
+    piece = lambda mesh, at, pieces: part(mesh, at, pieces, turn=UPRIGHT)
+    return {"right door": piece(0x9F9CF236, (448, 0, 647), hangar_door(HANGAR_BLUE, 1)),
+            "left door": piece(0x8F898B1C, (-448, 0, 647), hangar_door(HANGAR_BLUE, -1)), "left roof": piece(0x7E8EE7C5, MIDDLE, hangar_roof(-1)),
+            "right roof": piece(0x0D37F719, MIDDLE, hangar_roof(1)), "walls": piece(0xB3D07F30, MIDDLE, hangar_walls(HANGAR_BLUE))}
+
+
+# ---------------------------------------------------------------- the house of cake
+CAKE = [(0, 528), (250, 520), (440, 506), (640, 562), (672, 572)]      # its side: how high, how far out a corner is
+WALLS = [30 + 60 * k for k in range(6)]                                # which way they look, in degrees from its right
+
+
+def cake_wall(turn, pieces):
+    """What lies on one of the six walls, which lean in and out again: made on an upright one, brought to where the wall is"""
+    flat_side = math.cos(math.pi / 6)
+
+    def far(y):
+        a, b = next((a, b) for a, b in zip(CAKE, CAKE[1:]) if y <= b[0] or b is CAKE[-1])
+        return (a[1] + (b[1] - a[1]) * (y - a[0]) / (b[0] - a[0])) * flat_side
+    leaned = [bent(creased(p, [y for y, _ in CAKE[1:-1]]), lambda q: (q[0], q[1], q[2] + far(q[1]))) for p in pieces]
+    return facing((math.cos(math.radians(turn)), math.sin(math.radians(turn))), 0, leaned)
+
+
+def drip(u, half, low, rim=ICING_EDGE):
+    """Icing that has run down the wall and stopped in a drop"""
+    tongue = lambda r, by: [(u - r, 676), (u - r, low + r - by),
+                            *((u - r * math.cos(math.pi * k / 6), low + r - by - r * math.sin(math.pi * k / 6)) for k in range(1, 6)), (u + r, low + r - by),
+                            (u + r, 676)]
+    return [slab(rim, "z", tongue(half, 0), -8, 16, 8, 1, 1), plate(flat(ICING), tongue(half * 0.62, -half * 0.38), 10, 21)]
+
+
+def crumbs(*spots):
+    """Dark spots in the cake: (u, v, half as wide, half as tall)"""
+    return [plate(flat(SPONGE_SPOT), disc(u, v, w, h, 12), 0, 6) for u, v, w, h in spots]
+
+
+def cake_door():
+    """Biscuits on both sides of a dark opening, icing that hangs into it, more of it on the ground"""
+    pieces = [plate(flat(SPONGE_DARK), rect(-262, 262, 2, 664), 0, 5),
+              plate(flat(HOLE), [(-142, 0), (142, 0), (150, 440), (72, 474), (-72, 474), (-150, 440)], 0, 10)]
+    for way in (-1, 1):
+        pieces += [slab(ICING, "z", rect(*sorted((way * 160, way * 246)), v, v + 92), -10, 24, 10, 16, 1) for v in (6, 110, 214, 318)]
+        pieces += [plate(flat(ICING), disc(way * 190, 498, 48, 42, 14), 0, 12), plate(flat(ICING), disc(way * 118, 548, 15, 14, 10), 0, 12)]
+    heart = lambda by: [(-128 + by, 676), (-34 + by, 566), (-34 + by, 420), (-62 + by, 376), (-36 + by, 318 + by), (0, 304 + by), (36 - by, 318 + by),
+                        (62 - by, 376), (34 - by, 420), (34 - by, 566), (128 - by, 676)]
+    pile = lambda by: [(-66 + by * 1.6, 0), (66 - by * 1.6, 0), (0, 142 - by * 2)]
+    pieces += [slab(ICING_EDGE, "z", heart(0), -8, 26, 9, 16, 2), plate(flat(ICING), heart(15), 0, 32), slab(ICING_EDGE, "z", pile(0), -8, 20, 5, 8, 2),
+               plate(flat(ICING), pile(12), 0, 25)]
+    return pieces + drip(-206, 48, 500) + drip(206, 48, 500)
+
+
+def ginger_house():
+    corners = lambda r: [(r * math.cos(math.radians(60 * k)), r * math.sin(math.radians(60 * k))) for k in range(6)]
+    pieces = [loft(SPONGE, [(y, corners(r)) for y, r in CAKE], 40, 3)]
+    WAYS = ((((-196, 36, 422), (-104, 26, 560), (-20, 42, 500), (84, 30, 556), (186, 40, 462)),
+             ((-150, 176, 44, 62), (-54, 86, 26, 30), (-20, 250, 22, 26), (72, 150, 54, 50), (196, 268, 30, 60), (176, 66, 24, 30))),
+            (((-206, 34, 540), (-116, 44, 398), (0, 30, 566), (98, 36, 520), (196, 34, 552)),
+             ((-186, 120, 32, 54), (-84, 240, 36, 44), (10, 110, 46, 40), (108, 230, 24, 26), (176, 128, 40, 60), (72, 52, 20, 18))))
+    for n, turn in enumerate(WALLS):
+        if turn == 270:
+            pieces += cake_wall(turn, cake_door())
+            continue
+        drips, spots = WAYS[n % 2]
+        shade = [(-252, 676), (-252, 520), *((u, 500 + 26 * (k % 2)) for k, u in enumerate(range(-200, 240, 50))), (252, 520), (252, 676)]
+        pieces += cake_wall(turn, [plate(flat(SPONGE_DARK), shade, 0, 3), *crumbs(*spots), *(q for d in drips for q in drip(*d))])
+    # the roof of caramel, lighter towards its edge, a strip of cream over its middle, the cherry
+    pieces += [loft(CARAMEL_LIGHT, [(652, corners(588)), (672, corners(606)), (700, corners(596)), (752, corners(516))], 50, 3),
+               loft(flat(CARAMEL_WARM), [(700, corners(560)), (755, corners(518)), (795, corners(446))], 50, 3),
+               loft(flat(CARAMEL), [(740, corners(500)), (798, corners(448)), (868, corners(300)), (888, corners(236))], 50, 3)]
+    over = lambda z: 700 + 196 * (1 - (abs(z) / 526) ** 2.6)
+    strips = [(-540, 14), (-420, 92), (-300, 140), (-150, 140), (0, 140), (150, 140), (300, 140), (420, 92), (540, 14)]
+    pieces.append(swept(ICING, [(-1, 0), (1, 0), (0.7, 0.72), (0, 1), (-0.7, 0.72)], [(z, w, over(z) - 22, 52 + w * 0.12) for z, w in strips], 0.25))
+    cherry = lambda turn, up, lift=0.0: ((math.sin(turn) * math.cos(up) * (158 + lift), 884 + math.sin(up) * (117 + lift),
+                                          math.cos(turn) * math.cos(up) * (158 + lift)),
+                                         (math.sin(turn) * math.cos(up), math.sin(up), math.cos(turn) * math.cos(up)))
+    glint = lambda t, u: cherry(t, u, 3)
+    pieces += [ball(CHERRY, MIDDLE, 1, 28).each(lambda p: (p[0] * 158, 884 + p[1] * 117, p[2] * 158), lambda n: n),
+               patch(flat(CHERRY_LIGHT), glint, (2.5, 3.5), (0.62, 0.95), 6), patch(flat(CHERRY_LIGHT), glint, (2.1, 2.3), (0.62, 0.8), 2)]
+    return whole("house of cake", 0x351B52E2, pieces, UPRIGHT)
+
+
 # ---------------------------------------------------------------- where the mechs are built
 def mech_building():
     return whole("building", 0x3C6D8140, stretched([*hangar_walls(MECH_YELLOW), *hangar_door(MECH_DOOR, 1), *hangar_door(MECH_DOOR, -1), *hangar_roof(1), *hangar_roof(-1)], 0.857, 1.18, 0.846), UPRIGHT)
@@ -355,6 +438,8 @@ MODELS = {
     "doghouse": doghouse,
     "windmill": windmill,
     "tent": tent,
+    "hangar": hangar,
+    "house of cake": ginger_house,
     "mechs' building": mech_building,
     "mechs' building, broken": broken_mech_building,
 }

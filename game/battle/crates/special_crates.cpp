@@ -1,4 +1,4 @@
-// special_crates.cpp - the rewrite's rules family: the crates that are out of the ordinary. The ball of a Bomb Ball battle
+// special_crates.cpp - the crates that are out of the ordinary. The ball of a Bomb Ball battle
 // is one, and a mission's script brings such crates too. Each is a crate with a fuse: once lit it burns down, and the crate
 // bursts. When one comes, and what a goal is worth, is in battle_ball.cpp.
 #include "game/battle/sounds/battle_sounds.h"
@@ -303,7 +303,7 @@ void tell_minds(u32 ball) {
 
 using namespace special_crates;
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 special_crate_record(CPU* c) { record_begin(c, c->r[4]); return c->r[4]; }       // GAME 800EA678
 u32 special_crate_begin(CPU* c) { begin(c, c->r[4], c->r[5] != 0); return c->r[4]; } // GAME 800EA6AC
 void special_crate_end(CPU* c) { end(c, c->r[4], c->r[5] & 1); }                     // GAME 800EA7A0

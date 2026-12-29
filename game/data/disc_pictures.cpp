@@ -1,11 +1,11 @@
 // disc_pictures.cpp - see disc_pictures.h. A .TIM is a header of two words, a block of colours when the second word says so,
 // and a block of dots. Everything is in the order of the console: the lowest byte first.
 #include "disc_pictures.h"
+#include "converter/measures.h"
 
 namespace disc_pictures {
 namespace {
 
-constexpr u32 MARK = 0x10;                           // the first word of every .TIM
 constexpr u32 KIND = 7, SIXTEEN_COLOURS = 0, MANY_COLOURS = 1, HAS_COLOURS = 8;     // in the second one
 constexpr size_t HEADER_BYTES = 8, BLOCK_HEADER_BYTES = 12, LEFT_AT = 4, TOP_AT = 6, WIDTH_AT = 8, HEIGHT_AT = 10;
 
@@ -49,11 +49,26 @@ std::vector<u8> dots_of_sixteen_colours(const Block& block) {
     return dots;
 }
 
+bool read_measures(const u8* file, size_t bytes, Picture& out) {
+    using namespace measures::picture;
+    if (bytes < WORDS * 4) return false;
+    const auto said = [&](Word which) { return word(file + which * 4); };
+    out.width = said(WIDTH);
+    out.height = said(HEIGHT);
+    out.place = {said(LEFT), said(TOP)};
+    out.colours_in_row = said(COLOURS_IN_ROW);
+    out.colours.resize((size_t)out.colours_in_row * said(ROWS_OF_COLOURS));
+    out.number = said(DOTS);
+    return true;
+}
+
 } // namespace
 
 bool read(const u8* file, size_t bytes, Picture& out) {
     out = Picture{};
-    if (bytes < HEADER_BYTES || word(file) != MARK) return false;
+    if (bytes < HEADER_BYTES) return false;
+    if (word(file) == measures::picture::MEASURED) return read_measures(file, bytes, out);
+    if (word(file) != measures::picture::OF_DISC) return false;
     const u32 how = word(file + 4), kind = how & KIND;
     if (kind != SIXTEEN_COLOURS && kind != MANY_COLOURS) return false;
 
@@ -71,6 +86,7 @@ bool read(const u8* file, size_t bytes, Picture& out) {
     out.height = dots.height;
     if (kind == SIXTEEN_COLOURS) out.dots = dots_of_sixteen_colours(dots);
     else out.dots.assign(dots.content, dots.content + (size_t)dots.width * dots.height * 2);
+    out.number = measures::crc32(dots.content, (size_t)dots.width * dots.height * 2);
     if (how & HAS_COLOURS) {
         out.colours = colours_in(colours);
         out.colours_in_row = colours.width;

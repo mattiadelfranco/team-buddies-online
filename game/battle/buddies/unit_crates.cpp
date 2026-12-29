@@ -1,4 +1,4 @@
-// unit_crates.cpp - the rewrite's units family: a unit lifts the crate in front of it, puts it down, or opens it.
+// unit_crates.cpp - a unit lifts the crate in front of it, puts it down, or opens it.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/stack_room.h"
@@ -112,7 +112,7 @@ bool unit_open_crate(CPU* c, u32 buddy) {
     return opens;
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 unit_lift_crate(CPU* c) { return unit_lift_crate(c, c->r[4]); }   // ENG 80061064
 u32 unit_put_down(CPU* c) { return unit_put_down(c, c->r[4]); }   // ENG 800611FC
 u32 unit_open_crate(CPU* c) { return unit_open_crate(c, c->r[4]); }   // ENG 80061280

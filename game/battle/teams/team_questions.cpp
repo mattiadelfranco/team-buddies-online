@@ -1,4 +1,4 @@
-// team_questions.cpp - the rewrite's teams family: what the rest of the game asks about a team. Who is in it, whether
+// team_questions.cpp - what the rest of the game asks about a team. Who is in it, whether
 // something is its own, its enemies' or its allies', which of its members is the one wanted, who leads.
 #include "game/battle/memory/game_records.h"
 #include "teams.h"
@@ -121,7 +121,7 @@ u32 in_the_lead() {
 
 }  // namespace teams
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/teams.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 team_first_member(CPU* c) { return teams::first_member(c->r[4]); }                             // ENG 800790E4
 u32 team_next_member(CPU* c) { return teams::next_member(c->r[4], c->r[5]); }                      // ENG 8007910C
 u32 team_member_place(CPU* c) { return teams::place_of_member(c->r[4], c->r[5]); }                 // ENG 800791FC

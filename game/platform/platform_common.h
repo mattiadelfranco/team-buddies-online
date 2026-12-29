@@ -4,6 +4,7 @@
 #pragma once
 #include "game/console/psx.h"
 #include "shared/game_exit.h"
+#include "game/hud/toy_picture.h"
 
 // ---------------------------------------------------------------- provided by each platform layer
 long long plat_ticks();               // monotonic clock
@@ -124,21 +125,11 @@ struct BuildBoxView {
     bool operator==(const BuildBoxView& o) const { return row == o.row && hot == o.hot && team == o.team && auto_on == o.auto_on && list == o.list; }
 };
 const int BUILD_ROWS = 7;
-// the game's pictures as read from VRAM (premultiplied RGBA, w x h texels; empty: not found): 0 the crate's face,
-// 1-6 the items of rows 1-6, 7 the free build globe
-struct BuildIcon {
-    int w = 0, h = 0;
-    std::vector<u32> px;
-    int toy = -1;       // the toy it stands for, the name of its sprite and the CRC-32 of its dots (hd_item)
-    char name[9] = {};
-    u32 crc = 0;
-};
-const int BUILD_ICONS = 8;
-bool build_icon_crop(BuildIcon& i); // without its empty border, so that every item fills its place alike; false: nothing in it
-bool build_hud_rising(int sprite, int x, int z, BuildIcon& out, int& team); // the item's picture that goes up from the pad near (x, z), and its team
-bool build_hud_toy_picture(int toy, BuildIcon& out);   // the game's picture of a toy, cropped (this map's: false if it has none)
-bool build_hud_item_picture(int item, BuildIcon& out); // of the item a team builds (1 to 11)
-struct BuildIcons { BuildIcon icon[BUILD_ICONS]; unsigned version = 0; };
+// the picture that the battle has for a toy
+ToyPicture build_hud_rising(int sprite, int x, int z, int& team); // of the item that goes up from the pad near (x, z), and its team
+ToyPicture build_hud_toy_picture(int toy);
+ToyPicture build_hud_item_picture(int item);                      // of the item a team builds (1 to 11)
+struct BuildIcons { ToyPicture row[BUILD_ROWS]; unsigned version = 0; }; // of the rows' items; the first has none
 struct BuildBoxRects { int x[2 + BUILD_ROWS], y[2 + BUILD_ROWS], w[2 + BUILD_ROWS], h[2 + BUILD_ROWS]; int n = 0; }; // window pixels
 // hud_modern.cpp: the boxes ending at anchor[0] (x), centred on anchor[1]..anchor[2] (y), fractions of the picture
 const FpsOverlay* hud_modern_build_box(int ww, int wh, const BuildBoxView& v, const BuildIcons& icons, const float anchor[3],

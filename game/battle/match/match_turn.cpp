@@ -1,5 +1,5 @@
 // match_turn.cpp - a turn of the match: what the game does again and again from the moment a battle is loaded until it is
-// left. ENG 800A512C, hooked in recomp/mode_rules.inc. The loop around it is at the end of this file: it loads the battle, takes
+// left. ENG 800A512C. The loop around it is at the end of this file: it loads the battle, takes
 // turns (MATCH_STATE) until it is left, and clears up.
 //
 // In a turn the pads are read, the rules of the battle run one step, the picture is drawn, the sounds get their step, and
@@ -8,7 +8,7 @@
 #include "battle.h"
 #include "battle_routines.h"
 #include "match_turn.h"
-#include "pictures.h"
+#include "next_frame.h"
 #include "game/battle/sounds/end_music.h"
 #include "game/battle/map/ground.h"
 #include "game/battle/sounds/heard.h"
@@ -127,11 +127,9 @@ void battle::take_turn(CPU* c) {
 namespace {
 
 // ENG 800A4F88 (): the battle's sounds, music and memory go. What that routine kept for the story, a battle has not
-void clear_up(CPU* c) {
+void clear_up() {
     motors_off();
-    pictures::wait_for_picture_memory(c);
-    pictures::wait_for_vblank(c);
-    pictures::count_from_here();
+    next_frame();
     sounds::end();
     music::stop();
     sounds::unload();
@@ -152,7 +150,7 @@ void battle::play(CPU* c) {
         case PLAYING: take_turn(c); break;
         default:
             launcher_solo_over();
-            clear_up(c);
+            clear_up();
             return;
         }
     }
@@ -184,5 +182,5 @@ void match_turn_rules(CPU* c) {
     leave_when_over();
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 match_turn(CPU* c) { battle::take_turn(c); return 0; }                                    // ENG 800A512C

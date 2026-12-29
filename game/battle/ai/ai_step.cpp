@@ -388,7 +388,7 @@ u32 step_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 // The game gives them the address where the goal's address is.
 using namespace ai;
 

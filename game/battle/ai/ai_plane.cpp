@@ -311,7 +311,7 @@ const Goal& FLY_A_PLANE = FlyAPlane{ra(0x800C613Cu), Layout::BEHIND_TWO_POINTERS
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 // Such a goal is behind two pointers (Layout in ai_goal_make.cpp), as those of ai_vehicle.cpp.
 using namespace ai;
 

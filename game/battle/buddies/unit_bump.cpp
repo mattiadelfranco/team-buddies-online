@@ -1,4 +1,4 @@
-// unit_bump.cpp - the rewrite's units family: what a unit's body is in after its step. It comes to stand on that thing
+// unit_bump.cpp - what a unit's body is in after its step. It comes to stand on that thing
 // or is put back beside it, and lands on another unit's head to that one's harm.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/stack_room.h"

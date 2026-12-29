@@ -1,4 +1,4 @@
-// effects_show.cpp - the rewrite, family OURS_EFFECTS: the shows, the ready-made effects that the rest of the battle asks for
+// effects_show.cpp - the shows, the ready-made effects that the rest of the battle asks for
 // by number (what a pile looks like as it opens, the smoke behind a shot, ...), and which of them goes with a shot as it
 // leaves its weapon, hits and ends.
 #include "effects.h"
@@ -245,7 +245,7 @@ void show_smoke(CPU* c, u32 the_shot) {
         show_at(c, TWO_PUFFS, shot::place.at(the_shot, 0), 0);
 }
 
-// ---- still called by their addresses (recomp/effects.inc)
+// ---- as the game called them, with their arguments in the registers (game/tests)
 void show(CPU* c) { show_at(c, c->r[4], c->r[5], c->r[6]); } // ENG 80084868
 void show_hit(CPU* c) { show_hit(c, c->r[5]); }              // ENG 8008591C
 void show_launch(CPU* c) { show_launch(c, c->r[4]); }        // ENG 800859A4

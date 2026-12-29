@@ -1,7 +1,6 @@
-// view_drawing.cpp - the rewrite: a view of a battle is drawn from what the battle's memory holds, in place of ENG 800A59B8.
+// view_drawing.cpp - a view of a battle is drawn from what the battle's memory holds, in place of ENG 800A59B8.
 //
-// What the view shows, the world and the HUD, is read here and drawn when the view's list goes to the graphics chip (battle_views.h).
-// What stays in that list is the packet that gives the view its part of the screen and the dark behind the results.
+// What the view shows, the world and the HUD, is read first and drawn later (battle_views.h).
 // It does the same whatever draws the picture, or nothing does (TB_RENDERER=software): online the memory is one.
 #include "battle_views.h"
 #include "game/battle/camera/view_camera.h"
@@ -10,9 +9,8 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/weapons/shots.h"   // kind_of_thing
-#include "game/console/picture_packets.h"
+#include "game/hd/ground/hd_world.h"
 #include "game/hud/big_word.h"
-#include "game/hud/hud_results.h"
 #include "game/hud/hud_views.h"
 
 namespace {
@@ -49,29 +47,20 @@ void read_panels(CPU* c, u32 its_camera, u32 view) {
         hud_scores(unit::team(followed));
 }
 
-// What is drawn after this is cut to what the view shows, and its places are counted from the view's corner. ENG 800AD054
-void take_part_of_screen(u32 part_of_screen) {
-    if (view_picture::flags(part_of_screen) & view_picture::OFF_SCREEN) return;
-    const u32 the_picture = mem_read32(PICTURE);
-    const s32 picture_x = picture::drawn_x(the_picture), picture_y = picture::drawn_y(the_picture);
-    draw_before_scene(only_drawn_in(picture_x + view_picture::shown_left(part_of_screen), picture_y + view_picture::shown_top(part_of_screen),
-                                    view_picture::shown_wide(part_of_screen), view_picture::shown_high(part_of_screen),
-                                    picture_x + view_picture::left(part_of_screen), picture_y + view_picture::top(part_of_screen)).commands);
-}
-
 } // namespace
 
-void show_view(CPU* c, u32 number, u32 part_of_screen, u32 its_camera, u32 view) {
-    const OfOnlineView packets(number);
+void look_at_new_ground() {
+    if (hd_on()) look_at_ground();
+}
+
+void keep_view(CPU* c, u32 part_of_screen, u32 its_camera, u32 view) {
     keep_battle_view(part_of_screen, its_camera, view);
     view_ours::find_what_is_seen(view);
     mouse_aim_view(view);
-    begin_scene_packets();
-    gpu_frame_has_world();
-    darken_behind_results(view);
     big_word::go_on(view);
     read_panels(c, its_camera, view);
-    battle_view_begins_here();
-    take_part_of_screen(part_of_screen);
-    put_scene_in_picture();
+}
+
+void draw_kept_view(u32 number) {
+    if (online_shows_view(number)) draw_kept_battle_view();
 }

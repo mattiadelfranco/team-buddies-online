@@ -33,77 +33,12 @@ struct CPU {
 
 REC_API extern CPU g_cpu;
 
-// ------------------------------------------------------------------ timing
-// g_cycles counts executed guest instructions; the scheduler converts to CPU cycles.
-REC_API extern u64 g_cycles;
-REC_API extern u64 g_next_event;
-REC_API void rt_events(CPU* c);
-
-#define CYCLES(n) (g_cycles += (n))
-#define SAFEPOINT() do { if (g_cycles >= g_next_event) rt_events(c); } while (0)
-
 // ------------------------------------------------------------------ memory
 // Main RAM: 16 MB, eight times the PlayStation's 2 MB, for custom levels (maps/*.tbmap) bigger than the game's own.
-// What is above the game's 2 MB goes to the storage of a battle (battle_program.cpp). 16 MB is the most the console's DMA can reach: its addresses, and the GPU's linked lists, are 24 bits.
+// What is above the game's 2 MB goes to the storage of a battle (battle_program.cpp). 16 MB is the most a list of drawing commands can reach: its addresses are 24 bits.
 constexpr u32 RAM_BYTES = 0x01000000, RAM_MASK = RAM_BYTES - 1;
 // The top 2 MB are the port's: the game's stack begins below them (battle_program.cpp), so neither it nor the storage reaches them.
 constexpr u32 PORT_RAM = 0x80000000u + RAM_BYTES - 0x200000;
-// ------------------------------------------------------------------ the rewrite
-// Families of the game's routines the port has code of its own for (game/recompiled/ours.cpp). A routine of ours stands behind
-// an entry hook in its family's recomp/*.inc, "if (ours(OURS_CRATES) && crate_fall(c)) return;": it takes its
-// arguments from the registers and RAM as the game's does and leaves the same RAM, in the same layout; the game's own
-// runs while its family is off. Such a routine is declared in its family's NAME_routines.h, in the family's folder, which
-// routines.h names: the game's code library is compiled with those files and this one alone.
-// A family that is finished and proven is on for everyone (OURS_FOR_ALL, below), and never off again. TB_OURS, a
-// list of families or "all", turns more of them on (test harness).
-// tools/same_run.py GAME GAME DISC --env-b TB_OURS=FAMILY is the proof that a family not yet on for everyone leaves
-// the memory the game's own leaves; for a change to one that is on for everyone, the game built before it:
-// tools/same_run.py BEFORE AFTER DISC. A game does not start with a word in TB_OURS that changes nothing (ours.cpp).
-// tools/same_routines.py is the second, routine by routine on cases drawn at random: a family lists its routines and
-// how to draw their cases in its *_test.cpp (routine_test.h).
-// The game copies places and directions with two bytes nobody filled, so that what an earlier routine left on the stack
-// ends up in its records, and ours leaves something else there. So every routine's place on the stack is zeros when it starts
-// (recomp.cpp, clear_frame).
-enum : u32 {
-    OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
-    OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
-    OURS_BATTLE = 1 << 10, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13,
-    OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18,
-    OURS_BODIES = 1 << 19, OURS_MODELS = 1 << 20,
-    OURS_SPECIES = 1 << 21, OURS_SOUNDS = 1 << 22
-};
-// The families that run as the port's own code for everyone. A family comes here when all its routines are written and
-// whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
-// alone does not: it counts how long sounds last in steps of the battle, where the game asks the sound chip, so that online
-// play can play steps again (battle_replay.h).
-constexpr u32 OURS_FOR_ALL =
-    OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
-    OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES | OURS_TYPES |
-    OURS_TURN | OURS_SCENERY | OURS_BODIES | OURS_MODELS | OURS_SPECIES | OURS_GROUND | OURS_SOUNDS;
-// The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
-// the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
-// compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
-// A game built whole from the disc (build.sh, build_mac.sh, build.bat) keeps every one of them: TB_OURS_CHECK
-// and the routine tests, which run the game's own beside ours, work there only (ours.cpp, ours_start).
-#if defined TB_ENGINE || defined TB_MODULE
-constexpr u32 OURS_WITHOUT_THE_GAMES_OWN = OURS_FOR_ALL;
-#else
-constexpr u32 OURS_WITHOUT_THE_GAMES_OWN = 0;
-#endif
-REC_API extern u32 g_ours;
-static inline bool ours(u32 family) { return (OURS_WITHOUT_THE_GAMES_OWN & family) != 0 || (g_ours & family) != 0; }
-
-// Another form of the hook: "if (ours_run(c, OURS_SHOTS, 0x8010A050u, mine)) return;". It runs `mine` in the place of the
-// game's routine at that address when the family is on; `mine` gives back what the routine leaves in v0, or nothing.
-// With it each call a battle makes can be compared with the game's own (ours_check.cpp, TB_OURS_CHECK).
-REC_API void ours_run_checked(CPU* c, u32 family, u32 routine, u32 (*mine)(CPU*));
-REC_API void ours_run_checked(CPU* c, u32 family, u32 routine, void (*mine)(CPU*));
-template <class Result> static inline bool ours_run(CPU* c, u32 family, u32 routine, Result (*mine)(CPU*)) {
-    if (!ours(family)) return false;
-    ours_run_checked(c, family, routine, mine);
-    return true;
-}
-
 REC_API extern u8* g_ram;
 REC_API extern u8 g_scratch[1024]; // data cache used as scratchpad
 
@@ -250,56 +185,12 @@ REC_API u32 gte_read_ctrl(u32 reg);
 REC_API void gte_write_ctrl(u32 reg, u32 v);
 REC_API void gte_command(u32 op);
 
-// ------------------------------------------------------------------ fine screen positions (PGXP)
-// RTPS / RTPT round a vertex's place on the screen to whole pixels; gte.cpp also works out where it really is. That
-// travels with the rounded word: every 32-bit word of RAM and the scratchpad may have a note (PgxpFine) saying where
-// the screen position kept there really is, and a register remembers the address its value was loaded from. A store
-// copies the note when the value is still the one noted, and drops the note otherwise. The notes are never read by
-// the game: nothing emulated changes.
-// value: the word noted; gen: the frame, 0 = none. A screen position: dx, dy what x and y lost, w the depth. Any other
-// number the GTE made or takes (a model's place before the camera): dx what it lost, dy the same of its upper half
-struct PgxpFine { u32 value, gen; float dx, dy, w; };
-// FINE_GTE + 4n: the GTE's data register n, as an address; FINE_GTE + 128 + 4n: its control register n
-constexpr u32 FINE_WORDS = (RAM_BYTES >> 2) + 1024, FINE_GTE = 0x1F800800;
-REC_API extern PgxpFine* g_fine_page[FINE_WORDS >> 10];
-REC_API extern u32 g_fine_src[32];
-REC_API void fine_put(u32 slot, const PgxpFine& f);
-static inline u32 fine_slot(u32 a) {
-    const u32 p = a & 0x1FFFFFFF;
-    if (p < RAM_BYTES) return p >> 2;
-    if ((p & 0xFFFFF000) == 0x1F800000) return (RAM_BYTES >> 2) + ((p & 0xFFF) >> 2);
-    return FINE_WORDS;
-}
-static inline const PgxpFine* fine_at(u32 a, u32 v) {
-    const u32 s = fine_slot(a);
-    if (s >= FINE_WORDS) return nullptr;
-    const PgxpFine* pg = g_fine_page[s >> 10];
-    return pg && pg[s & 1023].gen && pg[s & 1023].value == v ? pg + (s & 1023) : nullptr;
-}
-// The note of a screen position, whatever is in the bits of its word that the console's GPU does not read: the routine that draws
-// a crate (ENG 8009B988) keeps there which sides of the picture a corner is beyond
-constexpr u32 FINE_SCREEN_BITS = 0x07FF07FF; // y, x
-static inline const PgxpFine* fine_screen_at(u32 a, u32 v) {
-    const u32 s = fine_slot(a);
-    if (s >= FINE_WORDS) return nullptr;
-    const PgxpFine* pg = g_fine_page[s >> 10];
-    return pg && pg[s & 1023].gen && !((pg[s & 1023].value ^ v) & FINE_SCREEN_BITS) ? pg + (s & 1023) : nullptr;
-}
-// the value v, which came from the address src, was stored at a
-static inline void fine_copy(u32 a, u32 src, u32 v) {
-    const u32 d = fine_slot(a);
-    if (d >= FINE_WORDS) return;
-    if (const PgxpFine* f = fine_screen_at(src, v)) { fine_put(d, *f); return; }
-    if (PgxpFine* pg = g_fine_page[d >> 10]) pg[d & 1023].gen = 0;
-}
-REC_API void rt_hook_frustum_planes(CPU* c); // after ENG 800AAA14 (the recompiler's return hooks): widescreen side planes
-
 int rt_language();   // the one the game runs in: 0 English, 1 Italian, 2 Spanish (platform_common.cpp)
 
 // ------------------------------------------------------------------ control flow
 REC_API void rt_call(CPU* c, u32 addr);                 // indirect / cross-overlay call
 REC_API void rt_jump(CPU* c, u32 target, u32 ra_entry); // indirect jump that left the function
-REC_API void rt_bios(CPU* c, u32 vector);               // A0/B0/C0 kernel call (function number in t1)
+REC_API void rt_bios(CPU* c, u32 vector);               // a call into the console's own part of the memory
 REC_API void rt_syscall(CPU* c, u32 pc);
 REC_API void rt_break(CPU* c, u32 pc);
 REC_API void rt_invalid(CPU* c, u32 pc);
@@ -335,8 +226,9 @@ extern const int g_rec_image_count;
 #endif
 // what the library gives the program (recomp/module/module.cpp). abi: MODULE_ABI, raised when this header changes in a
 // way that code recompiled before cannot follow; region: MODULE_REGION, which both must share
-// 2: the code carries the notes on fine screen positions (fine_copy, g_fine_src); without them nothing is the 3D world's
-const u32 MODULE_ABI = 2;
+// 3: only the console's libraries are in it, and nothing in it asks which routines are ours
+// 4: it notes nothing any more of what the 3D world's numbers lost
+const u32 MODULE_ABI = 4;
 #define MODULE_REGION "region_pal.inc"
 struct RecModule {
     u32 abi;

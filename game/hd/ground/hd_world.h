@@ -3,6 +3,7 @@
 #include "game/battle/map/map_size_routines.h"
 #include "game/console/psx.h"
 #include "hd_squares.h"
+#include "shared/ground/tile_look.h"
 #include "game/hd/scene/scene_camera.h"
 #include "game/hd/scene/scene_drawing.h"
 #include <array>
@@ -23,8 +24,6 @@ std::string hd_file(const char* name); // where one of its files is
 float hd_ink();        // the ink's width around models, in lines of a 240 line picture (TB_HD_INK), 0 = none
 
 // hd_model.cpp
-u32 hd_mesh_hash(u32 mesh);    // by which a model's part is known
-void hd_tell_vehicle_part(u32 vehicle, u32 mesh); // TB_HD_DUMP: for who makes a model for it (tools/hd_textured_obj.py)
 
 // When a drawing of the port's comes among the parts of a body: in the middle of them, or in two halves around it
 enum class HdArm { AMID, BELT };
@@ -35,10 +34,9 @@ struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; dou
                    double gone = 0; }; // gone: how far what goes round in it has run, the pads of a track, in the game's units
 bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3]); // where the camera is, by the axes of what it sees; false: none
 HdArm hd_arm_when(int which);
-bool hd_arm_loose(int which);                // a shape of tools/shapes: its faces are in no order
 bool hd_arm_world(int which);                // a base of one world
-void hd_arm_colours(int which, u32 colours, float (&cloth)[3], float (&band)[3]); // what that drawing wears for a thing in this row of colours (thing_pictures.h): its team's colours, or its own (hd_model.cpp)
-int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
+int hd_arm_of(u32 shape, u32 its_mesh);      // the drawing for a part of a model with this shape (mesh_part::shape); its_mesh: -> the mesh it is in, 0 none; -1
+void hd_arm_tell_of_vehicle(int which, u32 shape, u32 vehicle);   // TB_HD_DUMP: for who makes a model for it (tools/hd_textured_obj.py)
 int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int of_weapon);   // that drawing in the colours of the battle's weapon set, or the set's own, or itself.
                                              // `which` -1, a mesh without a drawing (a shot in flight): the set's own for it, or -1
 int hd_arm_of_vehicle(u32 hash, u32 object); // the weapon set's own model for that mesh of a new vehicle's, -1
@@ -69,8 +67,7 @@ int hd_back_world();                           // whose backdrop is shown (hd_pa
 void hd_back_note(u32 part_of_screen, HdView& view); // a view begins (-> view_picture): what lies beyond the rim there, from the battle's memory
 bool hd_back_own();                            // this map keeps the game's own sky, and the earth under its rim (scene_rim.h)
 bool hd_back_on();                             // the picture is there and the renderer draws it
-void gpu_hd_view(const HdView& seen);          // gpu.cpp: draws it: what lies beyond the rim, the ground, what stands there
-void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st); // ox, oy: the view's place in video memory
+void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st); // ox, oy: the view's place in what the renderer draws in
 
 // interp.cpp, for the in-between frames
 void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& st);
@@ -91,9 +88,6 @@ bool hd_ground_ready(u32 tiles, u32 vertices); // the painted plan is this map's
 // that file without the rest of the game).
 extern void (*g_hd_land_made)(size_t points, size_t corners);
 bool hd_ground_virtual();                     // a virtual map: pads in the game's own colours
-bool hd_pad_cell(u64 hash);                   // a picture with this hash (hd_land.cpp's look_at) is a part of a pad of 3 x 3 crates
-struct HdTile;                                // hd_tiles.h
-int hd_pad_part(const HdTile& tile, bool& lit); // of a pad of 3 x 3 crates: 0 its corner, 1 a side's middle, 2 its middle; -1: another picture
 bool hd_ground_has(int tile);                  // false: the game's own picture stays (pads)
 void hd_find_trees(const std::function<void(float, float, float)>& found); // all of a new map's, with the size below
 void hd_ground_tree(float x, float z, float size); // a tree seen there and how large its shadow is: 1, a stump's, 0 none
@@ -117,21 +111,18 @@ void hd_net_points(const HdPiece& piece);  // once for a piece as painted: which
 const float* hd_net_table(float at);       // the net of light as it is then, for hd_net_light(); good until another one is asked for
 void hd_net_light(const HdPiece& piece, float at, const float* table, HdPoint* out); // all of a piece's points as they are then; reads only, so several threads may
 
-// hd_model.cpp: flat faces with the port's own pictures: crates, pads, bases. GpuDrawState::hd_tile = HD_PICTURE + number,
+// hd_canvas.cpp: flat faces with the port's own pictures: crates and a few things (thing_drawings.cpp), pads (pad_pictures.cpp). GpuDrawState::hd_tile = HD_PICTURE + number,
 // the vertices' u, v = the game's within the picture
 const int HD_PICTURE = 16384; // above the squares of the largest map (120 x 120)
-struct HdPaint { int hull = -1, panel = -1; }; // a vehicle's own colours, 0xRRGGBB; -1: those of the game's picture
 struct PicturePart;                            // picture_part.h
-int hd_picture_of(const PicturePart& shown, HdPaint own = {}); // of a face of a thing that shows this; -1: the port has none, and the game's own stays
-int hd_pad_picture_of(const HdTile& tile, float lx, float ly); // of a pad's square; lx, ly: towards the light in it. -1: neither has one
-bool hd_picture_plain(int n);                  // one colour all over: any corners of it will do
-bool hd_picture_widens(int n);                 // plain because the face covers one line of its sheet, which may be drawn wider
-bool hd_picture_half(int n);                   // it holds 128 x 128 texels, at half the size
-bool hd_picture_open(int n, int v);            // in this row it has nothing between its shapes, and lines of its own around them;
-// All it is made of, for who paints it whole (picture_sheet.h): shapes without dents, each over those before it, in texels of its
-// 64 x 64: a face's corner at texel t is at t * HD_PICTURE_TEXEL. One that hd_picture_half() names has twice as many a side
-constexpr float HD_PICTURE_TEXEL = 64 / 63.f;
+int hd_picture_of(const PicturePart& shown);   // of a face of a thing that shows this; -1: the port has none, and the disc's stays
+enum class HdCrate { RED, BLACK, BLUE, RED_IN_SPACE, BLACK_IN_SPACE, BLUE_IN_SPACE };   // the last three on the space stations
+int hd_crate_picture(HdCrate which);           // of each side of a crate
+int hd_pad_picture_of(const ground::Tile& tile, float lx, float ly); // of a pad's square; lx, ly: towards the light in it. -1: neither has one
+bool hd_picture_plain(int n);                  // one colour all over, for the face covers a dot or a line of the picture, which may be drawn wider
+// All it is made of, for who paints it whole (picture_sheet.h): shapes without dents, each over those before it, 64 units to a side
 std::vector<std::vector<HdPoint>> hd_picture_shapes(int n);
+float hd_picture_place(int n, float texel);    // how far across or down it a texel of the disc's picture is
 const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]); // its points lie as in a square whose corners 0, 1 and 2 are the face's
 void hd_model_light(const double (&world)[3][4], float (&light)[3]); // where the light comes from, for a camera that turns the world so
 void hd_ground_glow(float& x, float& z); // hd_ground.cpp: towards the light on borders

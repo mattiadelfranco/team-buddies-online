@@ -22,7 +22,7 @@
 // (six_offline, offline_battle.cpp quick_resolve): there the players, their views and pads stay the game's own (s_mixed).
 // Online with 2 to 4 players and computer teams, 5 to 12 teams in all, it is the same battle, but no reset lies before
 // the match: every machine turns g_six on as it begins, and off when it is over (six_online_teams).
-// With 5 or 6 players online: their pads are in a second multitap in port 2 (sio.cpp), pad slots 4 and 5.
+// With 5 or 6 players online: their pads are in a second multitap in port 2 (battle_pads.cpp), pad slots 4 and 5.
 // The battle's record knows four players; six_humans makes the match one of all the session's players,
 // a team each.
 // A battle's most buddies a team (g_team_max): 4 in the game, up to 12 here (tbmap.h, MOST_MEMBERS), the places a team has for its members. The
@@ -425,8 +425,8 @@ static bool made_for_two_teams() {
 }
 
 // ENG 800A5BC0, the level's objects (before six_objects): is this a custom level made from a map with first units for two
-// teams (Battle Hill's), with more bases than that, played by 3 or 4 teams? Then the hooks of the added bases (recomp.cpp)
-// run with six_hill() until the next level, for the first units alone: the level has a base and a house for every team.
+// teams (Battle Hill's), with more bases than that, played by 3 or 4 teams? Then what is done for the added bases
+// is done with six_hill() until the next level, for the first units alone: the level has a base and a house for every team.
 bool six_hill_level() {
     s_hill_teams = 0;
     if (!made_for_two_teams()) return false;

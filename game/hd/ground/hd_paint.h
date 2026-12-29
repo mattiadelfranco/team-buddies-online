@@ -2,14 +2,14 @@
 // polygons cut to a triangle of a square, pieces of round borders, and the colours across a border.
 #pragma once
 #include "hd_world.h"
+#include "shared/ground/colours.h"
 #include <algorithm>
 #include <cmath>
 
 namespace hdp {
 
-struct V2 { float x, z; };
+using ground::Rgb, ground::V2, ground::apart, ground::mul, ground::richer;
 struct V3 { float x, y, z; };
-struct Rgb { float r, g, b; };
 using Poly = std::vector<V2>;
 
 inline void cut_half(Poly& p, V2 a, V2 b) { // keeps what is left of a -> b
@@ -65,7 +65,6 @@ inline Poly capsule(V2 a, V2 b, float r) { // a line of half width r with round 
 struct Stroke { V2 a, b, c; float r; bool arc, in; float len() const { return arc ? r * turn() : std::hypot(b.x - a.x, b.z - a.z); } float turn() const { const V2 p = {a.x - c.x, a.z - c.z}, q = {b.x - c.x, b.z - c.z}; return std::atan2(std::fabs(p.x * q.z - p.z * q.x), p.x * q.x + p.z * q.z); } }; // the inside is left of a -> b; an arc's middle, and if that is inside
 
 inline Rgb mix(Rgb a, Rgb b, float t) { return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t}; }
-inline Rgb mul(Rgb a, float k) { return {a.r * k, a.g * k, a.b * k}; }
 inline float smooth(float a, float b, float v) { // also from high to low
     const float t = std::clamp((v - a) / (b - a), 0.f, 1.f); return t * t * (3 - 2 * t); }
 
@@ -116,14 +115,6 @@ template <class R, class L> void across(Painter& p, const std::vector<P>& a, flo
 }
 
 inline u32 dice(int x, int z) { u32 h = (u32)x * 374761393u + (u32)z * 668265263u; h = (h ^ (h >> 13)) * 1274126177u; return h ^ (h >> 16); }
-
-inline Rgb richer(Rgb c, float more, float least) { // away from its grey, and not darker than `least`
-    const float grey = (c.r + c.g + c.b) / 3;
-    Rgb o = {grey + (c.r - grey) * more, grey + (c.g - grey) * more, grey + (c.b - grey) * more};
-    const float high = std::max({o.r, o.g, o.b, 1.f});
-    if (high < least) o = mul(o, least / high);
-    return {std::clamp(o.r, 0.f, 255.f), std::clamp(o.g, 0.f, 255.f), std::clamp(o.b, 0.f, 255.f)};
-}
 
 } // namespace hdp
 

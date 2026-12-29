@@ -2,6 +2,7 @@
 // logging, screenshots, the picture's aspect, frame pacing, input and the hotkeys.
 #include "platform_common.h"
 #include "game/online/snapshot.h"
+#include "game/battle/camera/wide_picture.h"
 #include "game/battle/match/loading_progress.h"
 #include "shared/files.h"
 #include <algorithm>
@@ -148,7 +149,12 @@ static int s_shot_counter;
 // counted from boot (the soft reset that starts or ends an online session counts from 0 again, so test scripts
 // line up with a fresh boot)
 static int s_shot_frame = 0, s_input_frame = 0;
-void platform_common_reset() { s_shot_frame = s_input_frame = 0; }
+AllPads g_pads;
+
+void platform_common_reset() {
+    s_shot_frame = s_input_frame = 0;
+    for (PadState& pad : g_pads) pad = PadState{};
+}
 
 // test harness: TB_SHOT_VBLANK="7000:16" saves the first 16 presents from vblank 7000 on (in-between frames
 // included); "7000:16,8000:16" several such bursts, in order
@@ -221,8 +227,6 @@ void shot_save(const u8* rgba, int w, int h, int pitch) {
 // size of the picture inside a ww x wh window for the aspect setting; native_h = the game's own line count
 void picture_size(int ww, int wh, int native_h, double& vw, double& vh) {
     fit_picture(g_settings, ww, wh, native_h, netplay_active(), vw, vh);
-    // widescreen 2D: a frame without 3D (menus, loading screens, movies) at 4:3 in the middle
-    if (gpu_frame_flat() && g_settings.aspect != ASPECT_STRETCH) vw *= g_gpu_widescreen_q16 / 65536.0;
 }
 
 // widescreen hack strength: 3/4 for 16:9; "wide" follows the window's shape (offline only, it changes the 3D maths)
@@ -230,7 +234,7 @@ void update_widescreen_factor(int ww, int wh) {
     int q = 49152;
     if (g_settings.aspect == ASPECT_WIDE && !netplay_active() && wh > 0)
         q = std::clamp((int)(65536.0 * (4.0 / 3.0) / ((double)ww / wh)), 16384, 65536);
-    g_gpu_widescreen_q16 = q;
+    wide_picture::share = q;
 }
 
 // resolution_scale = screen: the multiple for the picture in the window, as of the last frame drawn
@@ -426,16 +430,15 @@ static void wait_until(long long t) {
 // own rate. TB_PACE_LOCK=0 (test harness): the screen is never followed.
 static bool s_follow; // pace_hz follows the screen
 static double pace_hz() {
-    const double game = (double)CPU_HZ / (double)cycles_per_frame();
     static const bool off = getenv("TB_PACE_LOCK") && !atoi(getenv("TB_PACE_LOCK"));
-    double hz = game;
+    double hz = FRAMES_A_SECOND;
     const double ref = netplay_ref_hz();
     s_follow = false;
     if (ref > 0) hz = ref;
     else if (!off && !netplay_active() && settings_vsync(g_settings)) {
         const double screen = platform_refresh_exact(); // 0: no window on a screen
-        const double n = std::round(screen / game);     // refreshes per vblank
-        if (n >= 1 && std::fabs(screen / n / game - 1.0) < 0.005) hz = screen / n, s_follow = true;
+        const double n = std::round(screen / FRAMES_A_SECOND);     // refreshes per vblank
+        if (n >= 1 && std::fabs(screen / n / FRAMES_A_SECOND - 1.0) < 0.005) hz = screen / n, s_follow = true;
     }
     static double last = 0; // the emulation thread only: the pacing and the sound push (platform_pace_ratio)
     if (hz != last) {
@@ -446,7 +449,7 @@ static double pace_hz() {
     return hz;
 }
 double platform_vblank_hz() { return pace_hz(); }
-double platform_pace_ratio() { return pace_hz() / ((double)CPU_HZ / (double)cycles_per_frame()); }
+double platform_pace_ratio() { return pace_hz() / FRAMES_A_SECOND; }
 bool platform_follows_screen() {
     pace_hz();
     return s_follow;
@@ -584,7 +587,6 @@ void platform_quit_if_requested() {
     netplay_shutdown();
     settings_save(g_ini_path);
     gamepad_shutdown(); // stops rumble
-    ours_report();
     plog("quit\n");
     plat_exit(0);
 }
@@ -689,6 +691,8 @@ void player_commands_apply(AllPads& pads, int frames) {
     buddy_pick_apply(pads, frames);     // before the build boxes', which have their mark in common
     build_hud_apply(pads);
 }
+
+InputDevice g_input_device = DEV_PLAYSTATION;
 
 void poll_input() {
     for (int p = 0; p < 8; p++) { g_pads[p].buttons = 0; g_pads[p].connected = false; g_pads[p].lx = g_pads[p].ly = g_pads[p].rx = g_pads[p].ry = 0x80; }
@@ -842,7 +846,7 @@ void hotkey(int f, bool shift) {
         plog("internal resolution x%d\n", g_settings.scale);
         break;
     case 4: if (netplay_active()) break; // changes the 3D maths: both players must match
-        g_settings.widescreen = !g_settings.widescreen; g_gpu_widescreen_hack = g_settings.widescreen; break;
+        g_settings.widescreen = !g_settings.widescreen; wide_picture::is_on = g_settings.widescreen; break;
     case 5: g_settings.bilinear = !g_settings.bilinear; break;
     case 6: {
         static const char* names[ASPECT_COUNT] = {"4:3", "16:9", "stretch", "wide", "pixels"};
@@ -856,10 +860,6 @@ void hotkey(int f, bool shift) {
         if (settings_aa(g_settings) != g_settings.anti_aliasing) g_settings.anti_aliasing = AA_OFF; // past the last one for HD
         g_settings.aa_chosen = true;
         plog("anti-aliasing %s\n", k_aa_names[g_settings.anti_aliasing]);
-        break;
-    case 7:
-        g_settings.texture_filter = settings_smooth_textures(g_settings) ? TEX_NEAREST : TEX_BILINEAR;
-        plog("texture filtering %s\n", k_tex_filter_names[g_settings.texture_filter]);
         break;
     case 10: { // original <-> the rate chosen in the ini (60 if none)
         static int last_on = 60;

@@ -181,5 +181,5 @@ void fights_for(u32 a_vehicle, u32 who) {
 
 } // namespace turret_kits
 
-// ---------------------------------------------------------------- still called by its address
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void turret_team(CPU* c) { turret_kits::fights_for(c->r[2], c->r[18]); }     // inside ENG 80073640: the vehicle, who opened the crate

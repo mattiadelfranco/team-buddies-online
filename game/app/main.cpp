@@ -12,11 +12,12 @@
 #include "game/platform/platform_common.h"
 #include "game/console/psx.h"
 #include "game/data/battle_maps.h"
+#include "game/data/battle_values.h"
 #include "game/data/disc_files.h"
 #include "game/data/disc_image.h"
 #include "game/battle/match/battle_program.h"
+#include "game/battle/match/next_frame.h"
 #include "game/app/story_options.h"
-#include "game/audio/battle_sound.h"
 #include "game/battle/sounds/heard.h"
 #include "game/battle/weapons/weapon_set.h"
 #include "game/hd/buddies/buddy_pack.h"
@@ -103,41 +104,21 @@ static void take_over_story_options() {
     g_settings.battle_chosen = true;
 }
 
-// The sound goes on with the console's clock, a few values at a time
-constexpr int SOUND_VALUES = 32;
-constexpr u64 SOUND_EVERY = CPU_HZ / SOUND_RATE * SOUND_VALUES;
-static void ev_sound(int id) {
-    sched_repeat(id, SOUND_EVERY, ev_sound);
-    battle_sound_play(SOUND_VALUES);
-}
-
-// the console switched on: the disc's executable loaded and the clock running
-static void power_on(const std::vector<u8>& exe) {
-    bios_boot(exe);
-    sched_start();
-    sched_set(EV_SOUND, SOUND_EVERY, ev_sound);
-}
-
-// soft reset (an online session starting or ending): everything as at power-on, in the order of a fresh boot,
-// with the disc, the window and the renderer kept
-static void machine_reset(const std::vector<u8>& exe) {
+// The game starts again (an online session starting or ending): everything as at its start, in the same order, with the disc,
+// the window and the renderer kept
+static void machine_reset() {
     mem_reset();
     cpu_reset();
-    sched_init();
-    timers_init();
-    dma_init();
     gte_init();
     gpu_power_on();
     sounds_silence();
     music::stop();
     battle_maps::pick_none();   // a battle after it says its map again
-    bios_init();
-    sio_reset();
+    frames_start_again();
     interp_reset();
     online_view_reset();
     platform_common_reset();
     netplay_machine_reset(); // the session's settings, cards and input delay (or this machine's own again)
-    power_on(exe);
     plog("soft reset: game restarted\n");
 }
 
@@ -146,7 +127,7 @@ static void machine_reset(const std::vector<u8>& exe) {
 [[noreturn]] static void check_graphics(int argc, char** argv) {
     gpu_init();
     launcher_link_start(argc, argv);
-    if (!platform_init() || !renderer_create_hardware(gpu_vram())) graphics_end(EXIT_NO_GRAPHICS, "no hardware renderer starts");
+    if (!platform_init() || !renderer_create_hardware()) graphics_end(EXIT_NO_GRAPHICS, "no hardware renderer starts");
     plat_exit(0);
 }
 
@@ -182,12 +163,8 @@ int main(int argc, char** argv) {
 
     mem_init();
     cpu_init();
-    sched_init();
-    timers_init();
-    dma_init();
     gte_init();
     gpu_init();
-    bios_init();
     take_over_story_options();
     texpack::init(g_base_dir);   // texture pictures: textures/ next to the game
     weapon_set_init();           // the weapon set of the settings, if any
@@ -196,6 +173,11 @@ int main(int argc, char** argv) {
     if (!disc_files_open()) fatal("The game's files are not ready: open the launcher and choose your disc.\n(%s%s)", g_base_dir.c_str(), "game_data");
     if (!disc_image::open(g_settings.disc)) fatal("Cannot open the disc image:\n%s", g_settings.disc.c_str());
     battle_maps::open();
+    battle_values::open();
+    if (const char* folder = getenv("TB_WRITE_VALUES")) {   // the numbers of the battles as text, and no game (battle_values.h)
+        if (!battle_values::write(folder)) fatal("The game's numbers cannot be written to %s.", folder);
+        return 0;
+    }
     if (strcmp(game_code(), "SCES-02986") != 0)   // a generated/ folder of another disc: region_pal.inc's addresses are not its
         fatal("This program was recompiled from %s: only SCES-02986 is supported.", game_code());
     // the disc must carry the executable this build was recompiled from (SYSTEM.CNF: BOOT=cdrom:\SCES_029.86;1)
@@ -245,9 +227,9 @@ int main(int argc, char** argv) {
     if (!platform_init()) fatal("Cannot create the game window");
     g_renderer = nullptr;
     icon_atlas_build(); // keyboard / Xbox button glyphs
-    if (undrawn_run()) g_renderer = renderer_create_undrawn(gpu_vram());
+    if (undrawn_run()) g_renderer = renderer_create_undrawn();
     else {
-        g_renderer = renderer_create_hardware(gpu_vram());
+        g_renderer = renderer_create_hardware();
         if (!g_renderer) graphics_end(EXIT_NO_GRAPHICS, "no hardware renderer starts");
         hd_buddy_ahead();
     }
@@ -257,15 +239,13 @@ int main(int argc, char** argv) {
     pad_tape_args(argc, argv);
     quick_battle_args(argc, argv); // --battle-now: a battle on this PC (offline_battle.cpp)
     platform_restart_hide();
-    power_on(exe);
     plog("starting game\n");
-    if (!ours_start()) return 2;
     for (;;) {
         try {
-            battle_program(&g_cpu);
+            battle_program(&g_cpu, exe);
         } catch (SoftReset&) {
             platform_restart_hide();
-            machine_reset(exe);
+            machine_reset();
         }
     }
 }

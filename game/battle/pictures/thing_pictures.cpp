@@ -76,11 +76,12 @@ const Picture& picture(Number number) {
 u8 dot(Number number, int across, int down) {
     constexpr u32 SHEET = 256;
     const Picture& its = picture(number);
+    if (its.dots.empty()) return 0;
     if (across >= 0 && down >= 0 && (u32)across < its.width && (u32)down < its.height) return its.dots[(u32)down * its.width + (u32)across];
     const auto [its_left, its_top] = its.place;
     const u32 left = its_left / SHEET * SHEET + (its_left + (u32)across) % SHEET, top = its_top / SHEET * SHEET + (its_top + (u32)down) % SHEET;
     const auto is_there = [&](const Picture& other) {
-        return other.colours_in_row == IN_ROW && left >= other.place.left && left - other.place.left < other.width && top >= other.place.top &&
+        return !other.dots.empty() && other.colours_in_row == IN_ROW && left >= other.place.left && left - other.place.left < other.width && top >= other.place.top &&
                top - other.place.top < other.height;
     };
     const auto other = std::find_if(all.rbegin(), all.rend(), is_there);    // some of the disc's have the same places: the later one is seen

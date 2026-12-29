@@ -3,9 +3,9 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// OURS_LISTS: the lists the things of a battle are kept in, who watches whom, what all things have, the toys,
+// The lists the things of a battle are kept in, who watches whom, what all things have, the toys,
 // and the models they are drawn as;
-// its routines (recomp/lists.inc, game/battle/*/lists_*.cpp):
+// its routines (game/battle/*/lists_*.cpp):
 namespace lists {
 REC_API void forget_rows(CPU* c);
 REC_API void store_begin(CPU* c);

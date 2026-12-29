@@ -1,4 +1,4 @@
-// scenery_hangar.cpp - the rewrite, family OURS_SCENERY: the hangar, a base that builds units of its own. Crates come down
+// scenery_hangar.cpp - the hangar, a base that builds units of its own. Crates come down
 // through its shutter, and when it has a pile of eight its door opens and two units come out, one for each of the level's last
 // two groups. Four turrets on it guard it: until they are wrecked nothing hurts it, and the holes they leave smoke and spit
 // puddles of fire. And at a beacon a unit comes back into the battle.
@@ -320,7 +320,7 @@ void bring_beside(CPU* c, u32 one, u32 rider) {
     show_light(c, who);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/scenery.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void becomes_hangar(CPU* c) { begin_hangar(c->r[4]); }                                                      // ENG 80092150
 void mount_turrets(CPU* c) { mount_turrets(c, c->r[4]); }                                                   // ENG 8009226C
 void leave_hole(CPU* c) { leave_hole(c->r[4], c->r[5]); }                                                   // ENG 80092978

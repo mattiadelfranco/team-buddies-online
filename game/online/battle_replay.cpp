@@ -1,6 +1,6 @@
 // battle_replay.cpp - playing steps of a battle a second time, unseen (battle_replay.h).
 #include "battle_replay.h"
-#include "game/battle/memory/machine_memory.h"
+#include "game/battle/memory/battle_memory.h"
 #include "game/console/psx.h"
 #include "snapshot.h"
 #include "game/battle/teams/teams.h"
@@ -17,7 +17,7 @@ void battle_modules(Snap& snap) {
 }
 
 // What routines that are over left behind is no one's: under the stack pointer, and in the scratchpad up to what it holds of
-// the last view, which the rules read (physics_sight.cpp, effects_small.cpp). A step that is played again draws nothing and
+// the last view, which the rules read (view_blocks.cpp, effects_small.cpp). A step that is played again draws nothing and
 // leaves something else there
 void clear_leftovers() {
     const MemoryPart unused = memory_nobody_took();
@@ -25,21 +25,6 @@ void clear_leftovers() {
     memset(g_ram + stack, 0, in_use - stack);
     memset(g_scratch, 0, view_ours::DISTANCE_TO_PICTURE % sizeof g_scratch);
 }
-
-// Nothing the console does by itself comes in between while this lives, and its clock does not move
-class TimeStandsStill {
-public:
-    TimeStandsStill() : cycles_(g_cycles), next_event_(g_next_event) { g_next_event = ~0ull; }
-    ~TimeStandsStill() {
-        g_cycles = cycles_;
-        g_next_event = next_event_;
-    }
-    TimeStandsStill(const TimeStandsStill&) = delete;
-    TimeStandsStill& operator=(const TimeStandsStill&) = delete;
-
-private:
-    u64 cycles_, next_event_;
-};
 
 }  // namespace
 
@@ -64,9 +49,6 @@ void BattleReplay::keep(u32 step) {
     kept.used = true;
     kept.step = step;
     battle_save(kept.bytes);
-    kept.coprocessor.clear();
-    Snap snap(kept.coprocessor, false);
-    gte_snap(snap);
 }
 
 bool BattleReplay::has(u32 step) const {
@@ -79,14 +61,10 @@ void BattleReplay::put_back(u32 step) {
         plog("battle replay: step %u is not kept\n", step);
         return;
     }
-    Kept& kept = kept_[step % PLACES];
-    battle_load(kept.bytes);
-    Snap snap(kept.coprocessor, true);
-    gte_snap(snap);
+    battle_load(kept_[step % PLACES].bytes);
 }
 
 void BattleReplay::play_again(CPU* c, const std::function<void()>& put_pads) {
-    const TimeStandsStill no_time_passes;
     const CPU at_fixed_point = *c;
     put_pads();
     match_turn_rules(c);

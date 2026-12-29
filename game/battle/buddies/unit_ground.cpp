@@ -1,4 +1,4 @@
-// unit_ground.cpp - the rewrite's units family: what the ground under a unit's feet does to it, shows and sounds like.
+// unit_ground.cpp - what the ground under a unit's feet does to it, shows and sounds like.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
@@ -166,6 +166,6 @@ void unit_feel_ground(CPU* c, u32 buddy) {
     }
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_feel_ground(CPU* c) { unit_feel_ground(c, c->r[4]); }   // ENG 80054AEC
 void unit_sound_steps(CPU* c) { sound_steps(c->r[4], (s16)c->r[5], (s16)c->r[6]); }   // ENG 800549FC

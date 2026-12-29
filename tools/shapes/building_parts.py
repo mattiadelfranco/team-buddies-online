@@ -20,6 +20,11 @@ def on_wall(side, far, pieces):
     return [p.each(lambda q: put(q[0], q[1], q[2] + far), lambda w: put(*w)) for p in pieces]
 
 
+def on_walls(far, pieces, *without):
+    """The same on all four sides but those"""
+    return [q for side in SIDES if side not in without for q in on_wall(side, far, pieces)]
+
+
 def facing(way, far, pieces, middle=(0, 0)):
     """The same on a side that looks any way (x, z)"""
     l = math.hypot(*way)
@@ -113,6 +118,10 @@ def plate(look, outline, a, b, r=0.0, corner=None):
         whole = around(look, "z", line, rounded([(a, 0), (b, 0), (b, -r)], r, 2, ends=True) if r else [((a, 0), (0, 1)), ((b, 0), (0, 1))])
         return Piece(look, [f for f in whole.faces if any(w[2] > -0.5 for w in f[1])])
     return Piece(look, [([(*outline[k], b) for k in part], [(0, 0, 1)] * len(part)) for part in convex_parts(outline)])
+
+
+def painted(look, outline, out):
+    return plate(flat(look), outline, 0, out)
 
 
 def bar(look, u, v, out=(0, 20), r=5):

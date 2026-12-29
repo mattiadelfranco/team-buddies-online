@@ -1,4 +1,4 @@
-// matrices.cpp - the rewrite, family OURS_GROUND: 3 x 3 matrices (matrices.h), which the whole battle uses.
+// matrices.cpp - 3 x 3 matrices (matrices.h), which the whole battle uses.
 #include "matrices.h"
 #include "game/battle/map/ground_routines.h"
 #include "game/battle/physics/physics.h"
@@ -81,7 +81,7 @@ BoneRest bone_rest(u32 first, u32 second) {
 
 } // namespace maths
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/ground.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 namespace terrain {
 namespace {
 

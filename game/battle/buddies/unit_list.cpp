@@ -1,4 +1,4 @@
-// unit_list.cpp - the rewrite's units family: the round of all the units of a battle, once for every step of the
+// unit_list.cpp - the round of all the units of a battle, once for every step of the
 // rules, and the way through the list of the Buddies.
 //
 // Where the units are kept and what is in the lists: unit_places.h.

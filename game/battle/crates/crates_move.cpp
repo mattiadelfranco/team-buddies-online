@@ -1,4 +1,4 @@
-// crates_move.cpp - the rewrite of the crates (crates.h), sixth part: how a crate moves, and what it runs into.
+// crates_move.cpp - how a crate moves, and what it runs into.
 //
 // At each step of the battle a crate falls and slides by its own speed, as every thing does. What follows depends on what
 // it is doing: it hangs over the head of a unit that carries it, is drawn along behind a vehicle, swings down under its
@@ -22,7 +22,7 @@
 #include <unordered_map>
 #include <vector>
 
-extern u64 g_dbg_frames;                          // sched.cpp: vblanks
+extern u64 g_dbg_frames;                          // next_frame.cpp: vblanks
 
 using namespace crates;
 
@@ -487,7 +487,7 @@ void move(CPU* c, u32 crate) {
 }
 } // namespace crates
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void crate_follow_vehicle(CPU* c) { follow_vehicle(c->r[4]); }              // GAME 800E7008
 void crate_come_to_rest(CPU* c) { come_to_rest(c, c->r[4], c->r[5] != 0); } // GAME 800E75A4
 void crate_swing_down(CPU* c) { swing_down(c->r[4]); }                      // GAME 800E78D8

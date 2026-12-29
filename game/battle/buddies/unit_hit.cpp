@@ -1,4 +1,4 @@
-// unit_hit.cpp - the rewrite's units family: what a hit does to a unit: a shot, a blow, a thrown unit, a vehicle, a ball.
+// unit_hit.cpp - what a hit does to a unit: a shot, a blow, a thrown unit, a vehicle, a ball.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/calculations.h"
@@ -234,12 +234,19 @@ void unit_struck(CPU* c, u32 buddy, u32 what) {
 namespace {
 
 // ---------------------------------------------------------------- who hit it, and what both say of it
+// A blow has no type of shot, and who struck it boasts as with any weapon: a number that is no shot_type::voice
+u8 voice_of(u32 shot) {
+    constexpr u8 VOICE_OF_BLOW = 0x40;
+    const u32 type = shot::type(shot);
+    return type ? (u8)shot_type::voice(type) : VOICE_OF_BLOW;
+}
+
 void remember_attacker(u32 buddy, u32 attacker, u32 shot) {
     if (unit::last_attacker(buddy)) lists::watch_once_less(buddy, unit::last_attacker(buddy));
     lists::start_to_watch(buddy, attacker);
     unit::last_attacker.set(buddy, attacker);
     unit::attack_age.set(buddy, 0);
-    unit::attack_voice.set(buddy, (u8)shot_type::voice(shot::type(shot)));
+    unit::attack_voice.set(buddy, voice_of(shot));
 }
 
 void boast(CPU* c, u32 attacker, u32 buddy) {
@@ -328,7 +335,7 @@ void unit_hit(CPU* c, u32 buddy, u32 what) {
     let_go_when_dizzy(c, buddy);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_hit(CPU* c) { unit_hit(c, c->r[4], c->r[5]); }   // ENG 800620D8
 void unit_struck(CPU* c) { unit_struck(c, c->r[4], c->r[5]); }   // ENG 800598DC
 void unit_let_go_when_dizzy(CPU* c) { let_go_when_dizzy(c, c->r[4]); }   // ENG 800625F4

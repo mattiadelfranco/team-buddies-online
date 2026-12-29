@@ -283,7 +283,7 @@ void take_over_begin(u32 made, u32 order, u32 of_mind, u32 about) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 void ai_turn_begin(CPU* c) { TURN.begin(c, c->r[4], c->r[5], c->r[6]); }                  // GAME 800D7AC4

@@ -1,4 +1,4 @@
-// vehicles_boss.cpp - the rewrite, family OURS_VEHICLES: vehicle 81, the boss of a mission of the story, a walker with a
+// vehicles_boss.cpp - vehicle 81, the boss of a mission of the story, a walker with a
 // crew: how it begins and ends, how the crew gets in and is thrown out, its leaps, whom it catches, and its legs.
 //
 // It moves as a hovercraft and has legs that are only drawn, like the walker (vehicles_legs.cpp). While it stands empty it now
@@ -6,9 +6,10 @@
 // a unit to catch it and throws it away after its next leap. In a zone of the mission that heals it gets its life back, and
 // only where there is none left can it be ended. Whatever happens to it, the first of its crew says something about that.
 //
-// Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/buddies/units.h"
 #include "game/battle/maths/calculations.h"
+#include "game/battle/match/messages.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/models/figures.h"
 #include "game/battle/physics/bodies.h"
@@ -560,9 +561,7 @@ void step_legs_of_boss(CPU* c, u32 the_boss) {
 // ------------------------------------------------------------------ what is told of it
 // A text on the screen says that it wants its crew
 void announce() {
-    constexpr u32 ITS_TEXT = 940;
-    const u32 MESSAGE = ra(0x800C049Cu);         // the text on the screen
-    mem_write32(MESSAGE, text_of_level(ITS_TEXT));
+    messages::tell(messages::BADDIES_REFORMING);
 }
 
 // GAME 80102EF0: the first Buddy that no player steers, 0 none
@@ -585,7 +584,7 @@ void tell_of_boss(CPU* c, s32 words) {
     else type_of_unit(teller).say(c, teller, (u32)words, LOUDEST);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 make_boss(CPU* c) { return make_boss(c, c->r[4], c->r[5], c->r[6]); }                                   // GAME 80100E68
 void end_boss(CPU* c) { end_boss(c, c->r[4], shots::frees_place(c->r[5])); }                                // GAME 80101030
 u32 crew_gets_in(CPU* c) { return crew_gets_in(c, c->r[4]); }                                               // GAME 80101124

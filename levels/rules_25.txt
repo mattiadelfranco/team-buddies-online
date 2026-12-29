@@ -1,0 +1,73 @@
+TBRULES 1
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 inside of animals types 51 zone 81 29 9 9
+1 alive types 51
+2 alive vehicles 14
+3 riding vehicles 14
+4 counter
+5 alive teams 0
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0
+  do message 20
+  object 121 109
+  black crate 0 at 121 109
+
+rule 1
+  when 3 is 2
+  do add 1 to 4
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+won
+  when 0 is 1
+  teams 0
+  opens 15
+  missions 19
+
+won
+  when 5 is 0
+  teams 1 2
+
+bonus
+  when 2 is 1
+  when 0 is 1
+  teams 0
+  text of the prize 24
+
+lost
+  when 1 is 0
+  teams 0
+  text when lost 46
+
+lost
+  when 4 is 0
+  when 2 is 0
+  teams 0
+  text when lost 48
+
+lost
+  when 5 is 0
+  teams 0
+
+# Of a team, or from 4 on of a team's animals: whose enemies and allies they are from the beginning
+[teams]
+0 enemies 1 2 allies 4
+1 enemies 0 allies 2
+2 enemies 0 allies 1
+4 enemies 1 allies 0 2
+
+# Where steam comes out, along a line: x, z of one end and of the other, where it drifts to (4096 all round), a number
+# of unknown meaning
+[steam]
+46 49 48 49 2048 8
+18 7 20 7 2048 8
+108 119 110 119 0 8
+120 61 120 65 3072 4
+
+# The vehicle nearest to a place looks another way: where to (4096 all round), x, z
+[vehicles]
+1024 4 9

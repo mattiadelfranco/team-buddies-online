@@ -288,7 +288,7 @@ void load_orders(u32 file) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 void ai_forget_states(CPU*) { forget_states(); }                                         // GAME 800C8444

@@ -1,13 +1,12 @@
 // hud_views.h - the battle HUD (its pieces: hud_hd.h), a view at a time: hud_views.cpp reads what there is to
-// show as the game builds each view, battle_views.cpp says which of them the list going out holds, and it is drawn over the picture
+// show of each view, battle_views.cpp says which of them are drawn in a picture, and it is drawn over that picture
 #pragma once
 #include "game/console/psx.h"
 struct FpsOverlay;
 
 void hud_read_view(u32 its_picture, u32 its_camera, u32 view); // a view begins: what the HUD shows of it (view 0: no player's)
 int hud_view_now();                                  // its number
-void hud_view_reaches_screen(int view);              // it is in the list going out
-void hud_view_list_end();
+void hud_view_reaches_screen(int view);              // it is in the picture that is drawn now
 // What the view being drawn shows besides (view_drawing.cpp)
 void hud_radar(u32 a_view, s32 heading);             // the angle its camera looks at
 void hud_scores(u32 own_team);

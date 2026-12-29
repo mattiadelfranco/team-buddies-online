@@ -1,4 +1,4 @@
-// species_four_legs.cpp - the rewrite, family OURS_SPECIES: animals on four legs: their body, their steps, their blows and
+// species_four_legs.cpp - animals on four legs: their body, their steps, their blows and
 // what they carry on their back. What they do as those on two legs do is in species_animals.cpp.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/effects/effects.h"
@@ -199,7 +199,7 @@ void pack_animal_hold_load(CPU* c, u32 one) {
     shots::write_vector(load + unit::POSITION, shots::turned(unit::turned, one, shots::vector_at(place), shots::vector_at(one + unit::POSITION)));
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void quadruped_step(CPU* c) { quadruped_round(c, c->r[4]); }                 // ENG 80067794
 void four_find_bones(CPU* c) { four_find_bones(c->r[4]); }                // ENG 8006834C
 void quadruped_die(CPU* c) { quadruped_die(c, c->r[4]); }                    // ENG 800686D8

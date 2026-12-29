@@ -4,11 +4,10 @@
 #include "game/battle/memory/game_records.h"
 #include "game/hd/models/hd_solid.h"
 #include "scene_model_drawing.h"
-#include "scene_named_picture.h"
 #include "scene_shadow.h"
 #include <cmath>
 
-extern u64 g_dbg_frames;                     // sched.cpp: vblanks
+extern u64 g_dbg_frames;                     // next_frame.cpp: vblanks
 
 namespace scene {
 namespace {
@@ -41,16 +40,15 @@ Place turning_on_itself(const Place& place, u32 its_mesh, const SceneCamera& cam
 }
 
 // ---------------------------------------------------------------- a power-up
-// Which of the port's solids stands for it, NONE: the port has none
-constexpr int NONE = -1;
+// Which of the port's solids stands for it. Those that a question mark can turn out to be look like one if a map lays them down
 int solid_of(u32 the_item) {
     using namespace hd;
     constexpr int SOLIDS[toy::LAST_POWERUP - toy::FIRST_POWERUP + 1] = {
         HEART, AMMO, SPEED_UP, GUN_FRENZY, PUMPED_UP, AMMO_CACHE, SHIELD, JET_PACK, ROCKET_BOOTS, ROUND, BASE_REPAIR,
-        TELEPORTER, GUN_FRENZY, SUPER_VISION, NONE, NONE, NONE, BIG_SLAP, NONE, NONE, NONE, RANDOM};
+        TELEPORTER, GUN_FRENZY, SUPER_VISION, RANDOM, RANDOM, RANDOM, BIG_SLAP, RANDOM, RANDOM, RANDOM, RANDOM};
     const u32 row = toy::row(item::type(the_item));
     if (row == toy::BELL) return BANANA_SKIN + (item::flags(the_item) & item::BELL_COLOUR) / (item::BELL_COLOUR & -item::BELL_COLOUR);
-    return row >= toy::FIRST_POWERUP && row <= toy::LAST_POWERUP ? SOLIDS[row - toy::FIRST_POWERUP] : NONE;
+    return row >= toy::FIRST_POWERUP && row <= toy::LAST_POWERUP ? SOLIDS[row - toy::FIRST_POWERUP] : RANDOM;
 }
 
 // It goes round before whoever looks, slower while its front is seen
@@ -61,19 +59,11 @@ double turned_to(const Watcher& watcher, V3 at) {
     return std::atan2(watcher.eye.x - at.x, at.z - watcher.eye.z) + round - SLOWER * std::sin(round);
 }
 
-// The port's solid, or the game's picture of it
 void add_power_up(u32 the_item, int solid, const Watcher& watcher, Drawing& drawing) {
     constexpr float SIZE = 122, HIGH = 128;        // half of its height, and how high its middle is
-    constexpr float HALF_PICTURE = 128;
-    constexpr u32 AS_IT_IS = 0x808080;             // the picture's own colours
     const V3 middle = place_of(the_item) + V3{0, HIGH, 0};
-    if (solid != NONE) {
-        const Place place = place_upright({middle.x, -middle.y, middle.z}, turned_to(watcher, middle));
-        drawing.power_up({the_item, 0}, enlarged(place, SIZE), solid);
-        return;
-    }
-    const PictureOnCard picture = {toy::icon(item::type(the_item)), middle, HALF_PICTURE, AS_IT_IS, false, 0};
-    drawing.pictured({the_item, 0}, {middle.x, -middle.y, middle.z}, picture_on(watcher.card_at(middle), picture));
+    const Place place = place_upright({middle.x, -middle.y, middle.z}, turned_to(watcher, middle));
+    drawing.power_up({the_item, 0}, enlarged(place, SIZE), solid);
 }
 
 // ---------------------------------------------------------------- what shows that it can be picked up

@@ -1,6 +1,8 @@
 // models_test.cpp - test harness: the cases on which the routines of models_*.cpp and ground_animations.cpp are compared with
 // the game's own (routine_test.h). Not here: what reads a file (read_moves, read_model). Its file is no longer in memory
 // when the cases run; every battle reads all of its own, which tools/same_run.py compares.
+#include "game/battle/map/ground_routines.h"
+#include "game/battle/models/model_routines.h"
 #include "game/battle/map/ground.h"
 #include "game/battle/models/models.h"
 #include "game/battle/physics/physics.h"
@@ -29,7 +31,7 @@ void how_many(RoutineCase& test) { test.argument(0, test.random(40)); }
 // A level makes as many as it has room for, so there is always one that is free
 void some_free(RoutineCase& test) {
     test.set32(ra(0x800BCB44u), FREE_MEMORY);
-    happens_first(test, ra(0x80096C94u), {1 + test.random(16)});
+    happens_first(test, terrain::lay_out_animations, {1 + test.random(16)});
 }
 
 // One that is in use, so that it can be given back
@@ -98,22 +100,22 @@ void animation_to_start(RoutineCase& test) {
     for (u32 i = 0; i < 4; i++) test.set16(ground_animation::pictures.at(AN_ANIMATION, i), test.random(12));
 }
 
-const RoutineTests tests(OURS_MODELS, {
-    {"forget_lists", ra(0x80096754u), NO_ANSWER, nothing},
-    {"lay_out_lists", ra(0x800960B4u), ANSWERS, nothing},
-    {"make_room", ra(0x800960ECu), ANSWERS, nothing},
-    {"new_clip", ra(0x800961D4u), ANSWERS, nothing},
-    {"new_gait", ra(0x8009623Cu), ANSWERS, nothing},
-    {"free_gait", ra(0x80096284u), NO_ANSWER, a_gait},
-    {"finish_moves", ra(0x800962ACu), NO_ANSWER, after_loading},
-    {"show_order", ra(0x80096638u), NO_ANSWER, order_and_unit},
-    {"forget_animations", ra(0x80096D00u), NO_ANSWER, nothing},
-    {"lay_out_animations", ra(0x80096C94u), NO_ANSWER, how_many},
-    {"make_room_for_animations", ra(0x80096BE8u), ANSWERS, how_many},
-    {"new_animation", ra(0x80096AC8u), ANSWERS, some_free},
-    {"empty_animation", ra(0x8009679Cu), ANSWERS, animation_to_start},
-    {"read_animation", ra(0x800967D4u), NO_ANSWER, row_and_animation},
-    {"start_animation", ra(0x800969E8u), ANSWERS, animation_to_start},
+const RoutineTests tests("models", {
+    {"forget_lists", ra(0x80096754u), models::forget_lists, NO_ANSWER, nothing},
+    {"lay_out_lists", ra(0x800960B4u), models::lay_out_lists, ANSWERS, nothing},
+    {"make_room", ra(0x800960ECu), models::make_room, ANSWERS, nothing},
+    {"new_clip", ra(0x800961D4u), models::new_clip, ANSWERS, nothing},
+    {"new_gait", ra(0x8009623Cu), models::new_gait, ANSWERS, nothing},
+    {"free_gait", ra(0x80096284u), models::free_gait, NO_ANSWER, a_gait},
+    {"finish_moves", ra(0x800962ACu), models::finish_moves, NO_ANSWER, after_loading},
+    {"show_order", ra(0x80096638u), models::show_order, NO_ANSWER, order_and_unit},
+    {"forget_animations", ra(0x80096D00u), terrain::forget_animations, NO_ANSWER, nothing},
+    {"lay_out_animations", ra(0x80096C94u), terrain::lay_out_animations, NO_ANSWER, how_many},
+    {"make_room_for_animations", ra(0x80096BE8u), terrain::make_room_for_animations, ANSWERS, how_many},
+    {"new_animation", ra(0x80096AC8u), terrain::new_animation, ANSWERS, some_free},
+    {"empty_animation", ra(0x8009679Cu), terrain::empty_animation, ANSWERS, animation_to_start},
+    {"read_animation", ra(0x800967D4u), terrain::read_animation, NO_ANSWER, row_and_animation},
+    {"start_animation", ra(0x800969E8u), terrain::start_animation, ANSWERS, animation_to_start},
 });
 
 } // namespace

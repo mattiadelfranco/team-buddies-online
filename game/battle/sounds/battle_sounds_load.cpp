@@ -88,10 +88,10 @@ private:
         const u32 sound = sounds::loaded(number);
         loaded_sound::sample.set(sound, next_);
         loaded_sound::bytes.set(sound, bytes);
-        loaded_sound::pitch.set(sound, (s16)(its->rate * played_sound::USUAL_PITCH / SOUND_RATE));
+        loaded_sound::pitch.set(sound, (s16)(its->rate / its->values_for_one * played_sound::USUAL_PITCH / SOUND_RATE));
         loaded_sound::file.set(sound, (u16)file);
         loaded_sound::place.set(sound, (u16)place);
-        loaded_sound::length.set(sound, its->repeats() ? loaded_sound::ENDLESS : (u32)its->values.size());
+        loaded_sound::length.set(sound, its->repeats() ? loaded_sound::ENDLESS : (u32)its->values.size() / its->values_for_one);
         mem_write16(LOADED_COUNT, (u16)(number + 1));
         next_ += room;
         return true;
@@ -410,6 +410,6 @@ void sounds::load() {
 
 void sounds::unload() { forget_loaded_sounds(); }
 
-// ---- still called by their addresses (recomp/sound_steps.inc)
+// ---- as the game called them, with their arguments in the registers (game/tests)
 void sounds_load(CPU*) { sounds::load(); }           // SYS 8003DA74
 void sounds_unload(CPU*) { sounds::unload(); }       // SYS 8003DB44

@@ -1,10 +1,11 @@
-// vehicles_seats.cpp - the rewrite, family OURS_VEHICLES: who and what is on board. Units get into seats and out of them,
+// vehicles_seats.cpp - who and what is on board. Units get into seats and out of them,
 // are carried along and look where they aim; a vehicle that has room for crates picks them up and drops them.
 //
 // A vehicle has nine places for a seat at most. Seat 0 is the driver's; one of the seats, often the same, is where the gun
 // is, and who sits there turns it by looking around. What comes of that for the gun: vehicles_guns.cpp.
 //
-// Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
+#include "game/battle/match/messages.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
@@ -24,7 +25,6 @@ using shots::write_vector;
 namespace {
 
 const u32 SETUP = ra(0x8004B394u);                // how the match was set up (setup)
-const u32 MESSAGE = ra(0x800C049Cu);              // the text on the screen
 const u32 PICTURE_POINTS = ra(0x8011A390u);       // where on the bomber its two flat pictures are, a position each
 const u32 PICTURES_AT = ra(0x8011A3A0u);          // and where in the world
 constexpr u32 WALKER = 4;                         // its species
@@ -35,14 +35,9 @@ constexpr u32 ANGLE_MASK = ROUND - 1;
 // ---- the parts of seat_taken()
 // On two maps a certain vehicle says what it is for
 void tell_what_it_is_for(u32 the_vehicle) {
-    struct Told { u16 map; u32 number, text; };
-    constexpr Told HINT_BELOW = {24, 78, 920}, MESSAGE_ABOVE = {20, 14, 964};
-    const auto is_told = [the_vehicle](const Told& one) { return setup::map(SETUP) == one.map && vehicle::number(the_vehicle) == one.number; };
-    if (is_told(HINT_BELOW)) {
-        mem_write32(HINT_SINCE, mem_read32(BATTLE_CLOCK));
-        mem_write32(HINT, text_of_level(HINT_BELOW.text));
-    }
-    if (is_told(MESSAGE_ABOVE)) mem_write32(MESSAGE, text_of_level(MESSAGE_ABOVE.text));
+    const auto is_there = [the_vehicle](u16 map, u32 number) { return setup::map(SETUP) == map && vehicle::number(the_vehicle) == number; };
+    if (is_there(24, 78)) messages::tell_at_once(messages::PROTOTYPE_FOUND);
+    if (is_there(20, 14)) messages::tell(messages::GRAB_THE_SCIENTIST);
 }
 
 // ---- the parts of place_seats()
@@ -301,7 +296,7 @@ void drop_crates(u32 the_vehicle) {
     vehicle::crates.set(the_vehicle, 0);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void seat_taken(CPU* c) { seat_taken(c->r[4], c->r[5], c->r[6]); }                  // GAME 800F3914
 void seat_left(CPU* c) { seat_left(c, c->r[4], c->r[5]); }                          // GAME 800F3AF4
 void place_seats(CPU* c) { place_seats(c->r[4]); }                                  // GAME 800F3BC8

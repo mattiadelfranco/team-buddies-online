@@ -40,7 +40,7 @@ Box box_of(const MeshFace& face, const Look& look) {
 
 PicturePart part_of_picture(const Look& look, const Box& box) { return {look.picture, look.picture_colours, box.left, box.top, box.right, box.bottom}; }
 
-int drawing_of(const Look& look, const Box& box, const MeshStyle& style) { return hd_picture_of(part_of_picture(look, box), style.paint); }
+int drawing_of(const Look& look, const Box& box) { return hd_picture_of(part_of_picture(look, box)); }
 
 // Some faces go up to the first texel of the next picture: this one's last is meant
 Box ended_in_its_picture(Box box) {
@@ -50,42 +50,35 @@ Box ended_in_its_picture(Box box) {
 }
 
 // The port's drawing for a face, by hd_picture_of's numbers, -1 it has none; and the box, changed if that found it.
-int drawing_for(const MeshFace& face, const Look& look, const MeshStyle& style, Box& box) {
-    int drawing = drawing_of(look, box, style);
+int drawing_for(const Look& look, Box& box) {
+    int drawing = drawing_of(look, box);
     if (drawing < 0) {
         const Box ended = ended_in_its_picture(box);
-        drawing = drawing_of(look, ended, style);
+        drawing = drawing_of(look, ended);
         if (drawing >= 0) box = ended;
     }
-    if (drawing < 0) return drawing;
+    if (drawing < 0 || !hd_picture_plain(drawing)) return drawing;
     // One line of a picture all across the face - a gable's beams, the boards of a roof - looks like a plain colour, and is not
     constexpr int LONG = 8, HALF_SHEET = 32;
     const auto beside = [](int texel) { return texel % HALF_SHEET == HALF_SHEET - 1 ? texel - 1 : texel + 1; };
     Box wider = box;
-    if (box.height() == 0 && box.width() > LONG && hd_picture_widens(drawing)) wider.bottom = beside(box.bottom);
-    else if (box.width() == 0 && box.height() > LONG && (face.corner_count == 3 ? hd_picture_plain(drawing) : hd_picture_widens(drawing))) wider.right = beside(box.right);
+    if (box.height() == 0 && box.width() > LONG) wider.bottom = beside(box.bottom);
+    else if (box.width() == 0 && box.height() > LONG) wider.right = beside(box.right);
     else return drawing;
     if (wider.bottom < wider.top) std::swap(wider.top, wider.bottom);
     if (wider.right < wider.left) std::swap(wider.left, wider.right);
-    return drawing_of(look, wider, style);
+    return drawing_of(look, wider);
 }
 
 void put_drawing(PaintedFace& painted_face, const MeshFace& face, const Look& look, int drawing, Paintings& paintings) {
-    int across[4] = {}, down[4] = {};
-    const bool is_double = hd_picture_half(drawing);
-    const int texels = is_double ? 2 * SHEET : SHEET;
-    for (u32 i = 0; i < face.corner_count; i++) {
-        const Texel texel = texel_at(face, i, look);
-        across[i] = texel.x & (texels - 1);
-        down[i] = texel.y & (texels - 1);
-    }
-    const float size = HD_PICTURE_TEXEL / (is_double ? 2 : 1);
+    const thing_pictures::Picture& its = thing_pictures::picture(look.picture);
+    const auto place = [&](int texel, u32 texels) { return hd_picture_place(drawing, (float)std::min(texel, (int)texels - 1)); };
     // Of one colour all over: a point of it is enough. Some faces lay a single texel along a whole roof, and a painting so wide and
     // thin would be seen so small that the colours beside it on the sheet came through
     const bool is_plain = hd_picture_plain(drawing);
     for (u32 i = 0; i < face.corner_count; i++) {
-        const u32 shown = is_plain ? 0 : i;
-        painted_face.corners[i].on = {(float)across[shown] * size, (float)down[shown] * size};
+        const Texel shown = texel_at(face, is_plain ? 0 : i, look);
+        painted_face.corners[i].on = {place(shown.x, its.width), place(shown.y, its.height)};
     }
     painted_face.painting = paintings.named({Paintings::DRAWN, (u32)drawing}, [&] {
         Painting painting;
@@ -103,18 +96,7 @@ void put_game_picture(PaintedFace& painted_face, const MeshFace& face, const Loo
         painted_face.corners[i].on = {from_edge_to_edge(x, box.width()), from_edge_to_edge(y, box.height())};
     }
     painted_face.painting = paintings.named({Paintings::OF_GAME, (u32)box.left, (u32)box.top, (u32)box.right, (u32)box.bottom}, [&] {
-        const auto picture = cut_out(part_of_picture(look, box));
-        for (u32& dot : picture->rgba) {
-            Rgb8 colour;
-            for (u32 i = 0; i < 3; i++) colour[i] = (u8)((float)(dot >> 8 * i & 255) * FULL_LIGHT + 0.5f);
-            colour = toned(colour, style);
-            dot = (dot & 0xFF000000u) | (u32)colour[2] << 16 | (u32)colour[1] << 8 | colour[0];
-        }
-        Painting painting;
-        painting.width = (float)(box.width() + 1);
-        painting.height = (float)(box.height() + 1);
-        painting.dots = picture;
-        return painting;
+        return painting_of_picture(cut_out(part_of_picture(look, box)), (float)(box.width() + 1), (float)(box.height() + 1), style);
     });
 }
 
@@ -129,27 +111,25 @@ Rgb8 toned(Rgb8 colour, const MeshStyle& style) {
     return colour;
 }
 
-Rgb8 colour_of_picture(const Look& look, u32 number) {
-    const u16 colour = thing_pictures::row(look.picture_colours)[number];
-    Rgb8 rgb;
-    for (u32 i = 0; i < 3; i++) rgb[i] = (u8)((colour >> 5 * i & 31) * 255 / 31);
-    return rgb;
-}
-
-bool is_of_one_colour(const Look& look) {
-    constexpr u32 FIRST = 1, EVERY_OTHER = 2;
-    constexpr u16 NEARLY_WHITE = 0x6318;
-    const thing_pictures::Row& colours = thing_pictures::row(look.picture_colours);
-    for (u32 number = FIRST; number < colours.size(); number += EVERY_OTHER)
-        if ((colours[number] & NEARLY_WHITE) != NEARLY_WHITE) return false;
-    return true;
-}
-
 static Rgb8 plain_colour(const Look& look, float times) {
     Rgb8 colour;
     for (u32 i = 0; i < 3; i++) colour[i] = (u8)std::min((float)(look.plain_colour >> 8 * i & 255) * times + 0.5f, 255.f);
     return colour;
 }
+Painting painting_of_picture(std::shared_ptr<HdPicture> picture, float width, float height, const MeshStyle& style) {
+    for (u32& dot : picture->rgba) {
+        Rgb8 colour;
+        for (u32 i = 0; i < 3; i++) colour[i] = (u8)((float)(dot >> 8 * i & 255) * FULL_LIGHT + 0.5f);
+        colour = toned(colour, style);
+        dot = (dot & 0xFF000000u) | (u32)colour[2] << 16 | (u32)colour[1] << 8 | colour[0];
+    }
+    Painting painting;
+    painting.width = width;
+    painting.height = height;
+    painting.dots = std::move(picture);
+    return painting;
+}
+
 Rgb8 own_colour(const Look& look, const MeshStyle& style) { return toned(plain_colour(look, FULL_LIGHT), style); }
 
 u32 Paintings::plain(u32 rgb) {
@@ -238,7 +218,7 @@ bool level_has_pictures_for(const Mesh& mesh, const Look& look) {
 
 std::vector<PaintedFace> faces_as_drawn(const Mesh& mesh, const Look& look, const MeshStyle& style, Paintings& paintings) {
     constexpr float PICTURE_AS_IT_IS = 255 / 128.f;    // this much of a plain colour, times the white of the picture
-    const bool is_plain = is_of_one_colour(look);
+    const bool is_plain = look.is_hit;
     std::vector<PaintedFace> faces;
     for (const MeshFace& face : mesh.faces) {
         PaintedFace one = bare_face(mesh, face);
@@ -246,11 +226,9 @@ std::vector<PaintedFace> faces_as_drawn(const Mesh& mesh, const Look& look, cons
             one.painting = paintings.plain(packed(face.has_picture ? plain_colour(look, PICTURE_AS_IT_IS) : own_colour(look, style)));
         } else {
             Box box = box_of(face, look);
-            const int drawing = has_picture_instead(part_of_picture(look, box)) ? -1 : drawing_for(face, look, style, box);
-            if (drawing >= 0) {
-                put_drawing(one, face, look, drawing, paintings);
-                one.is_outlined = !hd_picture_open(drawing, box.bottom);   // that part has gaps, and a line of its own around its shapes
-            } else put_game_picture(one, face, look, box, style, paintings);
+            const int drawing = has_picture_instead(part_of_picture(look, box)) ? -1 : drawing_for(look, box);
+            if (drawing >= 0) put_drawing(one, face, look, drawing, paintings);
+            else put_game_picture(one, face, look, box, style, paintings);
         }
         faces.push_back(std::move(one));
     }

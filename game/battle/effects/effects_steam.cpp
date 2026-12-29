@@ -1,4 +1,4 @@
-// effects_steam.cpp - the rewrite, family OURS_EFFECTS: the lines of a level that steam rises from (steam_source), as the
+// effects_steam.cpp - the lines of a level that steam rises from (steam_source), as the
 // level's file has them: in each step two puffs from somewhere on the line, and a hiss in its middle.
 #include "game/battle/camera/view_routines.h"
 #include "game/battle/map/ground.h"
@@ -72,7 +72,7 @@ void read_source(CPU* c, u32 source, u32 line) {
     begin_hissing(c, source);
 }
 
-// ---- still called by their addresses (recomp/effects.inc)
+// ---- as the game called them, with their arguments in the registers (game/tests)
 u32  read_source(CPU* c) { const u32 source = c->r[4]; read_source(c, source, c->r[5]); return source; } // ENG 80083D5C
 void step_source(CPU* c) { give_off_steam(c, c->r[4]); }                                                 // ENG 80083E58
 void begin_steam_sound(CPU* c) { begin_hissing(c, c->r[4]); }                                            // ENG 80084130

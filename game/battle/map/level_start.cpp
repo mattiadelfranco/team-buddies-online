@@ -1,4 +1,4 @@
-// level_start.cpp - the rewrite's rules family: what the levels' own files say, read as a battle is loaded. The toys and
+// level_start.cpp - what the levels' own files say, read as a battle is loaded. The toys and
 // the power-ups, how the computer decides, the scenery, and what the battle's own script asks for.
 #include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/battle_storage.h"
@@ -109,7 +109,7 @@ void make_worn_models() {
 
 } // namespace level
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void level_common_read(CPU* c) { level::read_common(c, c->r[4]); }                                          // ENG 80083304
 void level_minds_read(CPU* c) { level::read_minds(c->r[4]); }                                               // ENG 800834BC
 void level_powerups_read(CPU* c) { level::read_powerups(c->r[4]); }                                         // ENG 800835C0

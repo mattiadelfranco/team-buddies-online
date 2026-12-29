@@ -12,12 +12,16 @@
   snow and the moon's mushrooms** have them as well, and so do the **houses, the church, the post office, the farm, the windmill, the dog house, the tent and the
   mechs' hall**: all stand where they stood, and a map full of trees is drawn faster.
   The statues, the temples, what is Japanese, the furniture and the small things have them too.
+  So do the pair of Buddies in the biplane, the four glass towers, the mittens of who throws snowballs,
+  the hangar, the house of cake, the building with the sphere, the generator, the charger, and the pillars, doors
+  and ruins of the story's square. The frozen scientist is round like the Buddies and wears the drawing he had.
 - **Story Mode is a game of its own**: it opens the game as it was in 0.19, with its menus, its look and your saves, while Online and
   Offline Battle run in the new one. The first time, battles are ready first and the story gets ready in the background: its page
   shows how far it is. Custom weapons and Buddy packs are for battles only. It takes about 80 MB more on the disk.
 - The **launcher in Italian and Spanish**: *Language* (Settings, Game) is now one setting for the launcher and the game, and the
   launcher changes at once. During online play the port's notices and the match's menu are in it too. *Ask every time* is gone
-  from it. The patch notes, the names of maps and weapons and the level editor stay in English.
+  from it. The names of the weapons, vehicles and Buddies that crates can hold are translated too. The patch notes, the names of maps
+  and the level editor stay in English.
 - **Strength stars** in the launcher, for Offline Battle and rooms online: a handicap to even out a match. Each team gets 0 to 5, and
   the pop-up says what each number does, from full damage down to a sixth. The host gives them and everyone in the room sees them. All
   teams start with none. Online: every player needs this version.

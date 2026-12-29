@@ -21,6 +21,7 @@
 #include "game/battle/vehicles/vehicle_routines.h"
 #include "game/recompiled/rec.h"
 #include "places_routines.h"
+#include "shared/tbmap.h"
 #include <type_traits>
 
 // one value of a record: T is how the game keeps it (u8, s8, u16, s16, u32, s32)
@@ -460,19 +461,6 @@ inline constexpr Field<u32> picture{0}, camera{4}, view{8};   // -> its part of 
 namespace screen_box {
 inline constexpr Field<s16> left{0}, top{2}, wide{4}, high{6};
 }
-// One of the two pictures a battle is drawn in by turns
-namespace picture {
-inline constexpr u32 SIZE = 124;
-inline constexpr Field<u32> next_command{0};      // where the next command goes that draws something in it,
-inline constexpr Field<u32> commands_used{4};     // and set to 0 with it
-inline constexpr Field<s16> shown_x{8}, shown_y{10};      // which part of the picture memory is on the screen meanwhile:
-inline constexpr Field<s16> shown_wide{12}, shown_high{14};   // the other picture's
-inline constexpr Field<s16> drawn_x{28}, drawn_y{30};     // where in the picture memory it is drawn
-inline constexpr Field<s16> drawn_wide{32}, drawn_high{34};
-inline constexpr Field<u32> own_command{56};      // from here: the command that says where in the picture memory it is drawn,
-inline constexpr Fields<u32> own_words{60, 9};    // word by word
-inline constexpr Field<u32> list{120};            // -> its list of commands
-}
 // The part of the screen that a view has
 namespace view_picture {
 inline constexpr Field<s16> left{0}, top{2}, wide{4}, high{6};
@@ -576,49 +564,27 @@ inline constexpr Field<u16> picture_colours{70};  // the number of the row of co
 inline constexpr Field<u16> tint{74};             // not 0: the next picture draws it in another tint, and clears this
 inline constexpr Field<u32> plain_colour{76};     // its colour without a picture: red, green and blue, 8 bits each, red lowest
 inline constexpr Field<u8> plain_command{79};     // and above them bits of the command that draws it so: drawing sets there whether it is seen through
-inline constexpr Field<u32> polygons{80};         // -> what is drawn of it, 0 there: nothing
+inline constexpr Field<u32> shape{80};            // the number of what is drawn of it (converter/measures.h), 0 nothing
 inline constexpr u32 NAME = 84, NAME_BYTES = 32;  // where the name of its bone begins, letters up to a 0
+inline u32 of(u32 its_mesh, u32 number) { return mesh::parts(its_mesh) + number * SIZE; }
 }
-// A file of a model on the disc: the model's own record, but in place of each mesh its data, one after the other. A length has a
-// mark in its lowest bit, which is not part of it
+// A file with the measures of a model (converter/measures.h): the model's own record, but in place of each mesh its data, one after
+// the other. A length has a mark in its lowest bit, which is not part of it
 namespace mesh_file {
-inline constexpr Field<u16> has_meshes{34};
+inline constexpr Field<u16> mark{34};              // measures::model::MEASURED, or else nothing of it can be read
 inline constexpr u32 MESHES = 36;                 // where the first begins
 inline constexpr Field<u32> head_bytes{0};        // of a mesh: how far its first part is
 inline constexpr Field<u16> half_4{4}, part_count{6};
 inline constexpr u32 NAME = 8;
 }
 namespace mesh_part_file {
-inline constexpr Field<u32> head_bytes{0};        // how far what is drawn of it is, which begins with its own length
+inline constexpr Field<u32> head_bytes{0};        // how far the number of its shape is, after which the next part begins
 inline constexpr Fields<u32> packed_place{4, 2};  // its angles and its middle, packed (ENG 800B1778)
 inline constexpr Field<u32> plain_colour{12};
 inline constexpr Fields<s16> low_corner{16, 4}, high_corner{24, 4};   // not turned yet
 inline constexpr u32 PICTURE = 32, PICTURE_BYTES = 8;   // the name of its picture, of 8 letters at most
 inline constexpr u32 NAME = 40;
 }
-// What is drawn of a part: groups of three corners and faces between corners, one after the other in the order they are drawn
-// in, up to a word that is 0. The first word of each tells which it is and has four numbers of 6 bits, from the lowest on:
-// under which three of 64 numbers a group's corners are kept from there on, or between which of those kept a face lies.
-namespace polygons {
-inline constexpr u32 IS_FACE = 1u << 31;          // else three corners;
-inline constexpr u32 HAS_PICTURE = 1u << 30;      // of a face, or else it is in the part's plain colour
-inline constexpr u32 NUMBERS = 64, NUMBER_BITS = 6;
-inline constexpr u32 number_in(u32 first_word, u32 which) { return first_word >> which * NUMBER_BITS & (NUMBERS - 1); }
-}
-namespace polygon_corners {
-inline constexpr u32 SIZE = 40, CORNERS = 3;
-inline constexpr Fields<s16> x{4, CORNERS, 4}, y{6, CORNERS, 4};   // in the bone's own axes; the z of the first is not beside
-inline constexpr Field<s16> z_of_first{36};                        // those of the others
-inline constexpr Fields<s16> z_of_others{16, CORNERS - 1};
-inline constexpr Fields<s16> normal_x{24, CORNERS, 4}, normal_y{26, CORNERS, 4};   // which way the surface faces there, 4096 long
-inline constexpr Field<s16> normal_z_of_first{38};
-inline constexpr Fields<s16> normal_z_of_others{20, CORNERS - 1};
-}
-namespace polygon_face {
-inline constexpr u32 PLAIN_SIZE = 4, PICTURE_SIZE = 12;
-inline constexpr u32 NO_FOURTH = 0;               // the fourth number of a face with three corners
-inline constexpr Fields<u8> picture_x{4, 4, 2}, picture_y{5, 4, 2};   // the point of the picture at each corner, from where
-}                                                                    // the part's picture begins
 namespace bone {
 inline constexpr u32 SIZE = 32;
 inline constexpr Fields<s16> turn{0, 9};          // 3 x 3, 4096 = 1
@@ -2256,7 +2222,7 @@ inline constexpr Field<u32> sample{0};            // where the console had it in
 inline constexpr Field<u32> bytes{4};             // that it took there
 inline constexpr Field<s16> pitch{8};
 inline constexpr Field<u16> file{12}, place{14};  // which sound of the disc it is (disc_sounds.h)
-inline constexpr Field<u32> length{16};           // so many values, or:
+inline constexpr Field<u32> length{16};           // so many values, as many as the disc would have for its time, or:
 inline constexpr u32 ENDLESS = ~0u;               // it repeats
 }
 // Weapons share groups of up to five sounds (sounds::WeaponSound). A battle loads those of its weapons only
@@ -2435,14 +2401,6 @@ inline constexpr s16 NO_TEAM = -1;
 inline constexpr Field<u16> turns{18};            // for how many turns of the match the end has been shown
 }
 
-// ------------------------------------------------------------------ the picture that is being put together
-namespace picture {
-inline constexpr Field<u32> next_packet{0};       // -> where the next thing to draw is written
-inline constexpr Field<u32> packets{4};           // how many there are
-inline constexpr Field<u32> front{120};           // -> the list of those that are drawn over everything else
-}
-
-
 // ------------------------------------------------------------------ a level's files
 // The terrain's file: a piece of scenery, or a vehicle that the level wants
 namespace scenery_in_file {
@@ -2610,7 +2568,7 @@ inline constexpr Field<s16> pick{6};              // what is in it
 
 // An ending: when all its conditions hold the match is over, for the teams it lists.
 namespace ending {
-inline constexpr u32 SIZE = 84;
+inline constexpr u32 SIZE = 100;                 // the game's has 84: room for four teams
 inline constexpr Field<s16> place{0};             // its place in the list of endings
 inline constexpr Field<u32> type{4};
 enum Type : u32 {
@@ -2624,14 +2582,15 @@ inline constexpr Field<u16> condition_count{8};
 inline constexpr Field<s16> team_count{10};
 inline constexpr s16 EVERY_TEAM = -1;
 inline constexpr Fields<u32> conditions{12, 10};  // -> its conditions
-inline constexpr Fields<u16> teams{52, 4};
-inline constexpr Fields<u16> unlocks{60, 4};      // what winning opens
-inline constexpr Field<u16> unlock_count{68};
-inline constexpr Fields<u8> unlock_options{70, 3};     // three numbers that go with them, NO_OPTION none
+inline constexpr Fields<u16> teams{52, tbmap::MOST_TEAMS}; // the numbers of those it is about
+inline constexpr Fields<u16> unlocks{76, 4};      // what winning opens
+inline constexpr Field<u16> unlock_count{84};
+inline constexpr Fields<u8> unlock_options{86, 3};     // three numbers that go with them, NO_OPTION none
 inline constexpr u8 NO_OPTION = 0xFF;
 enum Option : u32 { TEXT_WHEN_WON = 0, TEXT_OF_PRIZE = 1, TEXT_WHEN_LOST = 2 };   // each the number of a text
-inline constexpr Fields<u8> missions{73, 7};      // the missions that winning opens
-inline constexpr Field<u32> mission_count{80};
+inline constexpr Fields<u8> missions{89, 7};      // the missions that winning opens
+inline constexpr Field<u32> mission_count{96};
+static_assert(teams.at(0, tbmap::MOST_TEAMS) == unlocks.at(0, 0) && mission_count.at(0) + sizeof(u32) == SIZE);
 }
 
 // The script itself, as the file has it: its head, and those of its records. A record's lists stand behind its head, one after

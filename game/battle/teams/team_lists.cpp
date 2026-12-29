@@ -1,4 +1,4 @@
-// team_lists.cpp - the rewrite's teams family: a team's record as a battle starts, who joins it and leaves it, its
+// team_lists.cpp - a team's record as a battle starts, who joins it and leaves it, its
 // enemies and its allies, its points.
 //
 // A team keeps three lists of the same make, each a fixed row of places and the chain of those in use (game_records.h,
@@ -151,7 +151,7 @@ bool add_ally(u32 a_team, u32 other) { return add_team(a_team, ALLIES, other); }
 
 }  // namespace teams
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/teams.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 team_make(CPU* c) { return teams::make(c->r[4]), c->r[4]; }                         // ENG 80078BB8
 void team_make_all(CPU* c) { if (c->r[4] == 1 && c->r[5] == 0xFFFF) teams::make_all(); }   // ENG 800A722C: 1 made, or 0 ended, and 0xFFFF for the battle
 void team_begin(CPU* c) { teams::begin(c->r[4], c->r[5]); }                             // ENG 80078A7C

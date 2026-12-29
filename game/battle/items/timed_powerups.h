@@ -1,7 +1,7 @@
 // timed_powerups.h - the power-ups that come by themselves (timed_powerups.cpp). The fields of the records are in game_records.h:
 // powerup_timer, powerup_place, timer_row.
 //
-// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+// The CPU* that some functions still take goes with the console's libraries.
 #pragma once
 #include "game/battle/memory/game_records.h"
 

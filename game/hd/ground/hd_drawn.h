@@ -1,16 +1,15 @@
 // hd_drawn.h - trial of the HD look (TB_HD): the game's ground pictures that are drawn anew from simple shapes, listed in
-// hd_drawn.inc. Included by hd_land.cpp alone.
+// shared/ground/tile_shapes.inc. Included by hd_land.cpp alone.
 #pragma once
 #include "hd_paint.h"
+#include "shared/ground/tile_look.h"
 
 namespace hdp {
 
-// what: l a log, c its end with the rings, i ice, n snow, k the dark behind them, / from here only the half above the diagonal;
-// q flat, o a cut stone, g glass, m a kerb's metal, a an arch, h a dark mouth, b a ball, f a flower, z crops in a zigzag, u a ripple
-struct Drawn { u64 hash; char what; float u, v, a, b, turn; u32 colour; };
+using ground::TileShape;
 struct DrawnTones { Rgb dark, light, stone; }; // of the wood in the picture, of the wall it is in
 
-template <class L> void draw(Painter& p, const Drawn* t, const Drawn* end, const Rgb* colours, const DrawnTones& tones, const V2 (&v)[4], L light) { // v: the picture's corners
+template <class L> void draw(Painter& p, const TileShape* t, const TileShape* end, const Rgb* colours, const DrawnTones& tones, const V2 (&v)[4], L light) { // v: the picture's corners
     const V2 ux = {v[1].x - v[0].x, v[1].z - v[0].z}, uz = {v[2].x - v[0].x, v[2].z - v[0].z};
     const Rgb white = {255, 255, 255};
     float foot = 1; // how far down it goes

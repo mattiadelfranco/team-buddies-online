@@ -1,9 +1,9 @@
-// shots_step.cpp - the rewrite, family OURS_SHOTS: the step of a shot that a weapon fired, from its weapon to its end, and
+// shots_step.cpp - the step of a shot that a weapon fired, from its weapon to its end, and
 // that end: the explosion, the crater, the sound.
 // Some of the game's shots have something of their own here; they are known by their row in the disc's PROJECTILES.BIN,
 // and one of a weapon set by the row it is taken for (known_as).
 //
-// Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/memory/lists.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/recompiled/region.h"
@@ -229,7 +229,7 @@ bool step(CPU* c, u32 the_shot) {
     return true;
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/shots.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 step(CPU* c) { return step(c, c->r[4]); }  // GAME 80107B3C
 
 }

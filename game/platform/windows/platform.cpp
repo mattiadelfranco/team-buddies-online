@@ -10,6 +10,7 @@
 #include <atomic>
 #include <timeapi.h>
 #include "game/platform/platform_common.h"
+#include "game/battle/camera/wide_picture.h"
 #include "game/platform/sdl_platform.h"
 #include <ctime>
 #include <string>
@@ -309,11 +310,11 @@ static bool graphics_init() {
     return true;
 }
 
-Renderer* renderer_create_hardware(u16* vram) {
+Renderer* renderer_create_hardware() {
     while (sdl_gpu()) {
         static const char* const fail = getenv("TB_GPU_FAIL"); // "renderer": SDL GPU starts, its renderer does not
         if (!fail || !strstr(fail, "renderer"))
-            if (Renderer* r = renderer_create_sdlgpu(vram)) return r;
+            if (Renderer* r = renderer_create_sdlgpu()) return r;
         plog("gpu: no renderer with %s\n", k_steps[s_step]);
         sdl_present_shutdown();
         if (!graphics_start(s_step + 1)) graphics_end(EXIT_NO_GRAPHICS, "Windows gives no way to draw into the window (%s)", SDL_GetError());
@@ -325,13 +326,11 @@ void platform_reshow(bool shot) {
     sdl_reshow(shot);
 }
 
-static void present_image(const u32* rgba, int w, int h, int stride, bool enabled, bool movie) {
-    sdl_present_image(rgba, w, h, stride, enabled, movie);
+void platform_present_image(const u32* rgba, int w, int h, int stride, bool enabled) {
+    sdl_present_image(rgba, w, h, stride, enabled);
     platform_frame_pace();
     platform_pump();
 }
-void platform_present_image(const u32* rgba, int w, int h, int stride, bool enabled) { present_image(rgba, w, h, stride, enabled, false); }
-void platform_present_movie(const u32* rgba, int w, int h, int stride, bool enabled) { present_image(rgba, w, h, stride, enabled, true); }
 
 void platform_show_window() {
     if (!s_hwnd) return;
@@ -448,7 +447,7 @@ int platform_private_mb() {
     GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pmc, sizeof pmc);
     return (int)(pmc.PrivateUsage >> 20);
 }
-extern u64 g_dbg_frames, g_dbg_exceptions;
+extern u64 g_dbg_frames;
 static HANDLE s_main_thread;
 
 // symbolized stack of a thread (from its context) into the log
@@ -470,8 +469,8 @@ static void log_stack(HANDLE thread, CONTEXT ctx) {
         if (SymFromAddr(proc, sf.AddrPC.Offset, &disp, si)) plog("  %s+0x%llX\n", si->Name, disp);
         else plog("  %016llX\n", sf.AddrPC.Offset);
     }
-    plog("  cpu: ra=%08X sp=%08X v0=%08X a0=%08X a1=%08X sr=%08X istat=%03X imask=%03X frame=%llu\n", g_cpu.r[31], g_cpu.r[29],
-         g_cpu.r[2], g_cpu.r[4], g_cpu.r[5], g_cpu.cop0[12], g_istat, g_imask, g_dbg_frames);
+    plog("  cpu: ra=%08X sp=%08X v0=%08X a0=%08X a1=%08X frame=%llu\n", g_cpu.r[31], g_cpu.r[29],
+         g_cpu.r[2], g_cpu.r[4], g_cpu.r[5], g_dbg_frames);
 }
 
 // debugging aid: where the emulation thread is right now (native frames name the recompiled functions)
@@ -492,19 +491,17 @@ static std::atomic<u32> s_alive; // platform_watchdog_alive
 void platform_watchdog_alive() { s_alive.fetch_add(1, std::memory_order_relaxed); }
 
 static DWORD WINAPI watchdog(void*) {
-    u64 last = 0;
     u32 last_alive = 0;
     int stuck = 0;
     bool dumped = false;
     for (;;) {
         Sleep(1000);
-        // progress = frames advance and interrupts keep being taken, or a wait on purpose goes round (netplay waiting
+        // progress = frames advance, or a wait on purpose goes round (netplay waiting
         // for a player logs that itself; a wait that hangs stops going round, and then this still fires)
         static u64 last_frames;
         const u32 alive = s_alive.load(std::memory_order_relaxed);
-        bool moving = (g_dbg_frames != last_frames && g_dbg_exceptions != last) || alive != last_alive;
+        bool moving = g_dbg_frames != last_frames || alive != last_alive;
         last_frames = g_dbg_frames;
-        last = g_dbg_exceptions;
         last_alive = alive;
         if (moving) { stuck = 0; dumped = false; continue; }
         if (++stuck < 3 || dumped) continue;
@@ -604,6 +601,6 @@ bool platform_init() {
         set_fullscreen(true);
     }
     audio_output_open();
-    g_gpu_widescreen_hack = g_settings.widescreen;
+    wide_picture::is_on = g_settings.widescreen;
     return true;
 }

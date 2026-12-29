@@ -1,4 +1,4 @@
-// models_meshes.cpp - the rewrite, family OURS_MODELS: a model from its file (mesh_file). A file has a mesh for each
+// models_meshes.cpp - a model from its file (mesh_file). A file has a mesh for each
 // distance it is seen from, the finest first, and the game keeps only one of them; the scenery keeps two, whole and wrecked.
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/pictures/thing_pictures.h"
@@ -7,6 +7,7 @@
 #include "game/battle/maths/calculations.h"
 #include "game/battle/buddies/units.h"
 #include "game/recompiled/game_call.h"
+#include "converter/measures.h"
 #include <algorithm>
 
 namespace models {
@@ -98,7 +99,7 @@ void set_middle(u32 its_mesh, const Box& box) {
 
 struct Read { u32 after_mesh, after_data; };       // -> behind what it wrote, and behind what it read
 
-// A mesh from its data: its head, its parts, then what is drawn of each
+// A mesh from its data: its head and its parts
 Read read_mesh(u32 its_mesh, u32 data) {
     for (u32 at = its_mesh; at < its_mesh + mesh::HEAD; at += 4) mem_write32(at, 0);
     copy_words(its_mesh + mesh::NAME, data + mesh_file::NAME, mesh::NAME_BYTES);
@@ -108,22 +109,19 @@ Read read_mesh(u32 its_mesh, u32 data) {
     mesh::parts.set(its_mesh, parts);
 
     Box whole;
-    u32 to = parts + count * mesh_part::SIZE, from = data + length(mesh_file::head_bytes(data));
+    u32 from = data + length(mesh_file::head_bytes(data));
     for (u32 number = 0; number < count; number++) {
         const u32 part = parts + number * mesh_part::SIZE;
         read_part(part, from);
         from += length(mesh_part_file::head_bytes(from));
-        const u32 marked = mem_read32(from), kept = marked & ~3u;
+        const u32 shape = mem_read32(from);
         from += 4;
-        copy_words(to, from, kept);
-        mesh_part::polygons.set(part, to);
-        if (mem_read32(to)) whole.take_in(shots::get(mesh_part::low_corner, part), shots::get(mesh_part::high_corner, part));
-        to += kept;
-        from += length(marked);
+        mesh_part::shape.set(part, shape);
+        if (shape) whole.take_in(shots::get(mesh_part::low_corner, part), shots::get(mesh_part::high_corner, part));
     }
     keep(whole, mesh::low_corner.at(its_mesh, 0), mesh::high_corner.at(its_mesh, 0));
     set_middle(its_mesh, whole);
-    return {to, from};
+    return {parts + count * mesh_part::SIZE, from};
 }
 
 // Which of a file's meshes a battle keeps, both counted in
@@ -149,7 +147,7 @@ u32 read_model(u32 file) {
     const u32 made = battle_storage::take_all_below();
     const Kept kept = kept_of(count);
     model::mesh_count.set(file, (u16)(kept.last - kept.first + 1));
-    if (!mesh_file::has_meshes(file)) {
+    if (mesh_file::mark(file) != measures::model::MEASURED) {
         battle_storage::keep_of_last(0);
         return 0;
     }
@@ -168,7 +166,7 @@ u32 read_model(u32 file) {
     return made;
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/models.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 read_model(CPU* c) { return read_model(c->r[4]); }                                // ENG 8009EA9C
 
 } // namespace models

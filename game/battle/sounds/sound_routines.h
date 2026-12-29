@@ -3,7 +3,7 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// The sounds being played, kept by the port (sound_steps.cpp, recomp/sound_steps.inc): how long each lasts is counted in steps
+// The sounds being played, kept by the port (sound_steps.cpp): how long each lasts is counted in steps
 // of the battle, for the rules ask whether a sound is still being played, and the sound chip's answer is another one on each
 // machine and when a step is played again
 const u32 PLAYED_SOUNDS = PORT_RAM + 0x7F100;        // the list of them (game_records.h, played_sound): 24 of 24 bytes
@@ -13,7 +13,7 @@ REC_API void sounds_step(CPU* c);
 REC_API void sounds_mute(CPU* c);
 REC_API void sounds_unmute(CPU* c);
 REC_API void music_stops(CPU* c);
-// OURS_SOUNDS: which sound is meant by what is asked for (battle_sounds.h). The port's own code calls it as C++; these are for
+// Which sound is meant by what is asked for (battle_sounds.h). The port's own code calls it as C++; these are for
 // the game's own routines that still ask
 REC_API void sound_start(CPU* c);
 REC_API void sound_move(CPU* c);

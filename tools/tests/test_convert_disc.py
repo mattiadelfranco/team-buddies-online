@@ -6,12 +6,13 @@ import struct
 import subprocess
 import tempfile
 import unittest
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONVERTER = os.path.join(HERE, "..", "..", "converter")
 CXX = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
 SECTOR = 2048
-ENTRIES = [b"", b"first", bytes(range(256)) * 20, b"x" * SECTOR] + [b""] * 1256
+ENTRIES = [b"", b"first", bytes(range(256)) * 20, b"", b"x" * SECTOR] + [b""] * 1255
 BLOCK_THAT_ENDS, BLOCK_THAT_REPEATS = b"\x0c\x01" + b"\x21" * 14, b"\x0c\x07" + b"\x21" * 14
 VALUES = struct.pack("<28h", *[1, 2] * 14)          # of either block
 SOUND, SONG_SECTORS = 0x64, 3
@@ -58,6 +59,26 @@ LEVEL_FILES = [b"ground", b"pictures", b"models!!", b"places", b"terrain", b"edg
 for level in LEVELS:
     ENTRIES[level] = files_together(LEVEL_FILES)
 ENTRIES[LOBBY] = files_together(LEVEL_FILES)
+RULES = range(559, 559 + 54)
+for number in RULES:
+    ENTRIES[number] = b"rules"
+
+
+def settings(zeros_for=()):
+    """Of 48 maps, each with a time for power-ups, with two toys, and two for crates; those of some maps with zeros"""
+    records, powerups, toys, crates = struct.pack("<I", 48), b"", b"", b""
+    for number in range(48):
+        kept = number not in zeros_for
+        records += bytes([number + 1]) * 100 + struct.pack("<7I", 1, number, 9, 9, 2, 2 * number, 9)
+        powerups += struct.pack("<7I", 1, 2, 3, 4, 1, 2 * number, 2) if kept else bytes(28)
+        toys += struct.pack("<2I", 66, 67) if kept else bytes(8)
+        crates += struct.pack("<20I", *range(1, 21)) if kept else bytes(80)
+    return records + struct.pack("<2I", 48, 96) + powerups + toys + struct.pack("<I", 96) + crates
+
+
+SETTINGS = (955, 956)
+for number in SETTINGS:
+    ENTRIES[number] = files_together([settings(), b"units"])
 ENTRIES[424] = bank([(11025, BLOCK_THAT_ENDS), (8000, BLOCK_THAT_REPEATS)])
 
 
@@ -71,8 +92,44 @@ def songs(channels, coding):
     return made
 
 
+def bind(parts):
+    """Files put together: {name: bytes}, each at a whole word and with a 0 after it."""
+    rows, body, at = b"BIND" + struct.pack("<I", len(parts)), b"", 8 + 40 * len(parts)
+    for name, data in parts.items():
+        rows += struct.pack("<32s2I", name.encode(), at + len(body), len(data))
+        body += data.ljust((len(data) + 3) // 4 * 4 + 4, b"\0")
+    return rows + body
+
+
+SHAPE = struct.pack("<13I", 4, *range(1, 10), 0x80000201, 0xC0000403, 7) + struct.pack("<2I", 9, 0)   # corners, a plain face, one with a picture
+PART_HEAD, NO_FACES = struct.pack("<I", 73) + b"measures of a part".ljust(68, b"."), struct.pack("<I", 5) + bytes(4)
+
+
+def model(mark, *shapes):
+    """A model with one mesh, that has a part for each of these: what is after its head."""
+    mesh = struct.pack("<IHH32s", 41, 0, len(shapes), b"MESH")
+    return struct.pack("<32sHH", b"HOUSE", 1, mark) + mesh + b"".join(PART_HEAD + shape for shape in shapes)
+
+
+def number_of(shape):
+    """FNV-1a, a word at a time"""
+    value = 0x811C9DC5
+    for word, in struct.iter_unpack("<I", shape):
+        value = (value ^ word) * 0x01000193 & 0xFFFFFFFF
+    return struct.pack("<I", value)
+
+
+DOTS = bytes(range(32))                              # 16 x 4, two dots to a byte
+PICTURE = struct.pack("<2I", 0x10, 8) + struct.pack("<I4H", 12 + 64, 0, 480, 16, 2) + bytes(64) + struct.pack("<I4H", 12 + 32, 320, 256, 4, 4) + DOTS
+MEASURES_OF_PICTURE = b"PMAS" + struct.pack("<7I", 16, 4, 1280, 256, 16, 2, zlib.crc32(DOTS))
+MODEL, MEASURES_OF_MODEL = model(0x8000, struct.pack("<I", len(SHAPE) | 1) + SHAPE, NO_FACES), model(0x8001, number_of(SHAPE), bytes(4))
+ALONE = (3, 1256)                                    # files that are nothing but a model
+for number in ALONE:
+    ENTRIES[number] = MODEL
+THINGS = {"HOUSE.LOD": MODEL, "house.tim": PICTURE, "ICON.ICO": PICTURE, "PADCLUTS.TIM": PICTURE, "RULES.BIN": b"as it is"}
+MEASURED = {**THINGS, "HOUSE.LOD": MEASURES_OF_MODEL, "house.tim": MEASURES_OF_PICTURE, "ICON.ICO": MEASURES_OF_PICTURE}
 SUNG = ["MPW", "MPW_L1", "MPW_L2"]
-MUSIC = {"TEAMBUDG.XA": songs(range(2), 1), "TEAMBUDM.XA": songs(range(3), 4), **{name + ".XA": songs((0, 30, 31), 4) for name in SUNG}}
+MUSIC = {"TEAMBUDG.XA": songs(range(2), 1), **{name + ".XA": songs((0, 30, 31), 4) for name in SUNG}}
 
 
 MAIN_AT = 0x80010000
@@ -205,18 +262,46 @@ class ConvertDisc(unittest.TestCase):
     def test_every_entry_as_it_is_and_the_list(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
         for number, entry in enumerate(ENTRIES):
-            if number not in LEVELS:
+            if number not in (*LEVELS, *RULES, *SETTINGS, *ALONE):
                 self.assertEqual(self.read("entries/%04d.bin" % number), entry)
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 9")
+        self.assertEqual(lines[0], "TBDATA 12")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])
 
+    def test_models_and_pictures_leave_their_measures(self):
+        entries = list(ENTRIES)
+        entries[4], entries[5] = bind(THINGS), bind({"GROUND.TIM": PICTURE, "THINGS.BND": bind(THINGS)})
+        self.assertEqual(self.convert(self.disc(dat=archive(entries))), 0, self.said)
+        for number in ALONE:
+            self.assertEqual(self.read("entries/%04d.bin" % number), MEASURES_OF_MODEL)
+        self.assertEqual(self.read("entries/0004.bin"), bind(MEASURED))
+        self.assertEqual(self.read("entries/0005.bin"), bind({"GROUND.TIM": PICTURE, "THINGS.BND": bind(MEASURED)}))   # a level's ground is drawn from
+
+    def test_a_model_that_is_cut_short(self):
+        entries = list(ENTRIES)
+        entries[4] = bind({"HOUSE.LOD": MODEL[:-60]})
+        self.assertEqual(self.convert(self.disc(dat=archive(entries))), DISC_FAILED, self.said)
+
     def test_a_level_without_how_its_map_is_laid_out(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
-        for number in LEVELS:                       # but for the empty bytes after the last of the files
-            self.assertEqual(self.read("entries/%04d.bin" % number), files_together(LEVEL_FILES[:3])[:-4])
+        for number in LEVELS:
+            self.assertEqual(self.read("entries/%04d.bin" % number), files_together(LEVEL_FILES[:3]))
+
+    def test_the_rules_and_the_times_are_left_out(self):
+        self.assertEqual(self.convert(self.disc()), 0, self.said)
+        for number in RULES:
+            self.assertEqual(self.read("entries/%04d.bin" % number), b"")
+        without = files_together([settings(zeros_for=[number for number in range(46) if number != 33]), b"units"])
+        for number in SETTINGS:
+            self.assertEqual(self.read("entries/%04d.bin" % number), without)
+
+    def test_damaged_settings(self):
+        for damaged in (b"", b"BIND", files_together([settings()])[:400], files_together([settings()[:9000]]), files_together([b"\x30"])):
+            entries = [*ENTRIES[:SETTINGS[0]], damaged, *ENTRIES[SETTINGS[0] + 1:]]
+            self.assertEqual(self.convert(self.disc(dat=archive(entries))), DISC_FAILED)
+            self.assertIn("settings", self.said)
 
     def test_a_damaged_level(self):
         for damaged in (b"", b"BIND", files_together(LEVEL_FILES[:6]), files_together(LEVEL_FILES)[:300]):
@@ -235,14 +320,10 @@ class ConvertDisc(unittest.TestCase):
     def test_music(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
         values = 18 * 8 * 28 * SONG_SECTORS
-        self.assertEqual(sorted(os.listdir(os.path.join(self.data, "music"))), sorted(SUNG + ["TEAMBUDG", "TEAMBUDM"]))
-        for channel in range(2):
-            self.assertEqual(self.read("music/TEAMBUDG/%02d.wav" % channel), wav(struct.pack("<h", channel + 1) * values, 2, 37800))
-        for channel in (1, 2):
-            self.assertEqual(self.read("music/TEAMBUDM/%02d.wav" % channel), wav(struct.pack("<h", channel + 1) * values, 1, 18900))
-        self.assertEqual(sorted(os.listdir(os.path.join(self.data, "music", "TEAMBUDM"))), ["01.wav", "02.wav"])
+        self.assertEqual(sorted(os.listdir(os.path.join(self.data, "music"))), SUNG)   # the battles' own songs are ours
         for name in SUNG:
             self.assertEqual(sorted(os.listdir(os.path.join(self.data, "music", name))), ["00.wav", "30.wav"])
+            self.assertEqual(self.read("music/%s/00.wav" % name), wav(struct.pack("<h", 1) * values, 1, 18900))
 
     def test_numbers_of_the_programs(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
