@@ -2,6 +2,7 @@
 // SHA256SUMS.txt and the CHANGELOG.md version.
 #include "update.h"
 #include "update_impl.h"
+#include "shared/tbmap.h"
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -89,6 +90,30 @@ std::string json_field(const std::string& j, const char* key) {
     }
     return "";
 }
+
+bool read_releases(const std::string& json, std::vector<Release>& list) {
+    using tbmap::Json;
+    list.clear();
+    Json releases;
+    if (!tbmap::json_read(json, releases) || releases.kind != Json::ARR) return false;
+    const auto yes = [](const Json* j) { return j && j->kind == Json::BOOL && j->b; };
+    const auto text = [](const Json* j) { return j && j->kind == Json::STR ? j->str : std::string(); };
+    for (const Json& r : releases.arr) {
+        const std::string tag = text(r.get("tag_name"));
+        Release one{std::wstring(tag.begin(), tag.end()), yes(r.get("prerelease")), text(r.get("body"))};
+        if (valid_tag(one.tag) && !yes(r.get("draft"))) list.push_back(std::move(one));
+    }
+    return true;
+}
+
+std::wstring newest_release(const std::vector<Release>& list, const std::wstring& oldest) {
+    std::wstring newest;
+    for (const Release& r : list)
+        if (!r.prerelease && !update_newer(oldest, r.tag) && (newest.empty() || update_newer(r.tag, newest))) newest = r.tag;
+    return newest;
+}
+
+std::wstring releases_path(const wchar_t* repo) { return std::wstring(L"/repos/") + repo + L"/releases?per_page=100"; }
 
 std::string listed_hash(const std::string& sums, const std::string& name) {
     size_t p = 0;
