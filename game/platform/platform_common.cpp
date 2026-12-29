@@ -310,7 +310,7 @@ AudioStep platform_audio_step(int queued) {
     static double err, slow; // how far the queue is off the target, -1..1, smoothed; its slow sum
     AudioStep s{platform_audio_take(queued, AUDIO_MOST), 0, 1.0};
     if (s.take && queued < AUDIO_CHUNK && !s_fast) {
-        s.silence = AUDIO_TARGET - AUDIO_CHUNK - queued; // whole blocks where queued counts blocks (XAudio2)
+        s.silence = AUDIO_TARGET - AUDIO_CHUNK - queued;
         err = slow = 0;
     } else {
         err += (std::clamp((double)(queued - AUDIO_TARGET) / AUDIO_TARGET, -1.0, 1.0) - err) / 64;
