@@ -65,14 +65,14 @@ struct Mark {
 
 // As large as the game's picture of it, and drawn aside as that is
 void add_strips(u32 effect, const Mark& mark, const Watcher& watcher, Drawing& drawing) {
-    constexpr float A_ROW = .533f;                 // of a dot's width, 1 over its height: the game counts aside in dots, and half as many rows
     const V3 place = {(float)seen_effect::place(effect, 0), -(float)seen_effect::place(effect, 1), (float)seen_effect::place(effect, 2)};
     const V3 to_eye = watcher.eye - place;
     const float distance = effect_shapes::len(to_eye), nearer = seen_effect::size(effect) / 2.f / distance;
     if (nearer >= 1) return;
     // The game takes it to be nearer by half its size, so that who has it over the head does not cover it: there it is smaller by as much
     const V3 at = place + to_eye * nearer;
-    const float scale = 1 - nearer, aside = seen_effect::drawn_aside(effect, 0), down = (float)seen_effect::drawn_aside(effect, 1) / 2 / A_ROW;
+    const float scale = 1 - nearer, aside = seen_effect::drawn_aside(effect, 0);
+    const float down = (float)seen_effect::drawn_aside(effect, 1) / 2 / mark_drawings::A_ROW;   // it counts half as many rows as dots
     const Watcher::Card card = watcher.card_along_picture();
     const auto corner = [&](float across, float below, const Strip& strip) {
         const V3 there = at + card.right * ((across * mark.size + aside) * scale) - card.up * (((below - mark.middle) * mark.size + down) * scale);
