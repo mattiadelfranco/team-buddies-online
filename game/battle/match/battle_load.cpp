@@ -13,8 +13,8 @@
 #include "game/data/disc_files.h"
 #include "game/hud/big_word.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/sounds/heard.h"
-#include "game/battle/sounds/sound_routines.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/map/team_palettes.h"
 #include "game/battle/buddies/units.h"
@@ -228,7 +228,7 @@ const u32 ROUTINE_FIND_CRATE_PICTURES = ra(0x8009AFB0u); // (how much further on
 constexpr u32 FIRST_MAP_OF_OTHER_CRATES = 29, LAST_MAP_OF_OTHER_CRATES = 31, OTHER_CRATE_COLOURS = 3;
 
 void read_models(CPU* c) {
-    sounds_load(c);
+    sounds::load(c);
     call_game(c, GIVE_TOYS_ICONS);
     loading::go_on(10);
     call_game(c, READ_MODELS);
