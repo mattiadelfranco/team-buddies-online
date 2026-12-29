@@ -2289,7 +2289,6 @@ static bool map_pictures(Rc r, const std::string& cover, const std::string& mini
 // it, with its own log (game/app/main.cpp).
 static bool s_pics_stale = true;
 static bool s_shooting;   // app_shots: the pictures earlier runs made, no game is run
-static std::wstring ed_data();   // the level editor's folder of the disc's levels (its ground pictures)
 static void pics_tick(const std::vector<std::string>& want) {
     if (s_pics_state == 1) return;
     if (s_pics_state == 2) {
@@ -2310,24 +2309,6 @@ static void pics_tick(const std::vector<std::string>& want) {
             tbmap::Image img;
             if (!tbmap::png_read(b.data(), b.size(), img)) continue;
             ui::Picture& p = s_pics[plat::to_utf8(f.substr(0, f.size() - 4))];
-            p.w = img.w;
-            p.h = img.h;
-            p.rgba = std::move(img.rgba);
-            p.serial++;
-        }
-        // the story's levels: the game makes no pictures of them; the level editor's view from above, once it has one
-        for (const auto& n : kStoryNames) {
-            const std::wstring f = ed_data() + plat::kSep + L"grounds" + plat::kSep + std::to_wstring(512 + n.map) + L".png";
-            FILE* fp = plat::open_file(f, "rb");
-            if (!fp) continue;
-            std::vector<unsigned char> b;
-            unsigned char buf[65536];
-            size_t got;
-            while ((got = fread(buf, 1, sizeof buf, fp)) > 0) b.insert(b.end(), buf, buf + got);
-            fclose(fp);
-            tbmap::Image img;
-            if (!tbmap::png_read(b.data(), b.size(), img)) continue;
-            ui::Picture& p = s_pics["map_" + std::to_string(n.map)];
             p.w = img.w;
             p.h = img.h;
             p.rgba = std::move(img.rgba);

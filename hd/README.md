@@ -11,5 +11,8 @@ Everything here is drawn by this project; no picture, model or code of the game 
 - `shapes_<group>.dat`: our own models of vehicles and other things, in the same format, written by `tools/hd_shapes.py` from
   `tools/shapes/models/<group>.py`.
 - `menu-*.png`: the pictures of three of the home screen's buttons, modelled and rendered by `tools/home_art.cpp`; used in both looks.
+- `maps-above.png`, `map-covers.png`: the pictures the launcher shows of the game's maps, photographs of the HD look: every map from above
+  (8 x 6 of them, by the map's number; the lobby's place, 33, is empty) and the maps with battles as they look in one (6 x 4, in the order
+  of `MAPS` in `game/app/launcher_files.cpp`, which cuts both). A map whose ground or scenery changes its look wants them taken again.
 - `music-menu.mp3`: the launcher's song, built in it, composed by mattiadelfranco. That of the story's level selection is on the story's
   branch, `stable-0.19`.

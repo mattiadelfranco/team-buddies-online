@@ -7,7 +7,6 @@ namespace archive {
 inline constexpr u32 TEXT = 13;                      // the game's words, in English
 inline constexpr u32 LEVELS = 513, LEVEL_COUNT = 46; // the maps, a bundle each
 inline constexpr u32 MISSIONS = LEVELS + LEVEL_COUNT;   // the script of each mission's rules
-inline constexpr u32 LOADING_PICTURES = 664;         // of the maps, with their names in English
 inline constexpr u32 TABLES = 954;                   // the game's tables (bundle: TOYS.BIN, WEAPONS.BIN..., the crate recipes)
 inline constexpr u32 FIRST_RECIPE = 10;              // its part with the first of those
 inline constexpr u32 MAP_SETTINGS = 955;             // of every map, its crate zones and timed power-ups among them (bundle: LEVELS.BIN)
