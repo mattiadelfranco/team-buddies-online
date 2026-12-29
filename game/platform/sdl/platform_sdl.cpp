@@ -276,7 +276,7 @@ void platform_audio_push(const s16* stereo, int frames) {
 
 // ---------------------------------------------------------------- crash and hang reports (debugging aids)
 u32 g_watch_lo, g_watch_len;
-extern u64 g_dbg_frames, g_dbg_exceptions;
+extern u64 g_dbg_frames;
 
 int platform_private_mb() {
 #ifdef __linux__
@@ -342,18 +342,17 @@ static std::atomic<u32> s_alive; // platform_watchdog_alive
 void platform_watchdog_alive() { s_alive.fetch_add(1, std::memory_order_relaxed); }
 
 static void watchdog() {
-    u64 last = 0, last_frames = 0;
+    u64 last_frames = 0;
     u32 last_alive = 0;
     int stuck = 0;
     bool dumped = false;
     for (;;) {
         SDL_Delay(1000);
-        // progress = frames advance and interrupts keep being taken, or a wait on purpose goes round (netplay waiting
+        // progress = frames advance, or a wait on purpose goes round (netplay waiting
         // for a player logs that itself; a wait that hangs stops going round, and then this still fires)
         const u32 alive = s_alive.load(std::memory_order_relaxed);
-        bool moving = (g_dbg_frames != last_frames && g_dbg_exceptions != last) || alive != last_alive;
+        bool moving = g_dbg_frames != last_frames || alive != last_alive;
         last_frames = g_dbg_frames;
-        last = g_dbg_exceptions;
         last_alive = alive;
         if (moving) { stuck = 0; dumped = false; continue; }
         if (++stuck < 3 || dumped) continue;

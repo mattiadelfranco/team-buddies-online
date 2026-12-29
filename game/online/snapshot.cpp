@@ -12,18 +12,11 @@ bool s_at_fixed_point = false;
 
 // every module, in a fixed order
 void all_modules(Snap& s) {
-    cpu_snap(s);
     mem_snap(s);
-    sched_snap(s);
     gte_snap(s);
-    sio_snap(s);
-    bios_snap(s);
-    spu_snap(s);
     battle_voices_snap(s);
     battle_music_snap(s);
     gpu_snap(s);
-    cd_snap(s);
-    mdec_snap(s);
     pad_tape_snap(s);
     netplay_snap(s);
     online_series_snap(s);
@@ -31,8 +24,8 @@ void all_modules(Snap& s) {
     buddy_pick_snap(s);
 }
 
-// No snapshot is longer: the memory is 16 MB, what is seen 1 MB, the sound's memory half of one, and the lists that
-// grow (a picture on its way, the disc's sectors read ahead) stay far below the rest of it.
+// No snapshot is longer: the memory is 16 MB, what is seen 1 MB, and the lists that grow (a picture on its way) stay far
+// below the rest of it.
 const size_t LONGEST_SNAPSHOT = 24u * 1024 * 1024;
 
 // TB_SNAP_TEST="step,steps": 0 steps when it is not set

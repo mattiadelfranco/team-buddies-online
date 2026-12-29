@@ -76,7 +76,6 @@
       "kind": "addresses",
       "requires": "game/recompiled/region.h",
       "sources": ["game/*.cpp"],
-      "exempt": ["game/console/bios.cpp"],
       "low": "80010000",
       "high": "80200000"
     }
@@ -98,9 +97,6 @@
     "tests-last": [
     ],
     "game-addresses": [
-      "game/console/sched.cpp: 0x8001020C",
-      "game/console/sched.cpp: 0x80010214",
-      "game/console/sched.cpp: 0x8001021C"
     ]
   }
 }

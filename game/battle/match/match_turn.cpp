@@ -8,7 +8,7 @@
 #include "battle.h"
 #include "battle_routines.h"
 #include "match_turn.h"
-#include "pictures.h"
+#include "next_frame.h"
 #include "game/battle/sounds/end_music.h"
 #include "game/battle/map/ground.h"
 #include "game/battle/sounds/heard.h"
@@ -127,11 +127,9 @@ void battle::take_turn(CPU* c) {
 namespace {
 
 // ENG 800A4F88 (): the battle's sounds, music and memory go. What that routine kept for the story, a battle has not
-void clear_up(CPU* c) {
+void clear_up() {
     motors_off();
-    pictures::wait_for_picture_memory(c);
-    pictures::wait_for_vblank(c);
-    pictures::count_from_here();
+    next_frame();
     sounds::end();
     music::stop();
     sounds::unload();
@@ -152,7 +150,7 @@ void battle::play(CPU* c) {
         case PLAYING: take_turn(c); break;
         default:
             launcher_solo_over();
-            clear_up(c);
+            clear_up();
             return;
         }
     }

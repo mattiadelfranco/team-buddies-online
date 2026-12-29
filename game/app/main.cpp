@@ -7,11 +7,15 @@
 #include <sys/resource.h>
 #include "shared/platform_compat.h"
 #endif
+#include "launcher_files.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/platform/platform_common.h"
 #include "game/console/psx.h"
+#include "game/data/battle_maps.h"
 #include "game/data/disc_files.h"
+#include "game/data/disc_image.h"
 #include "game/battle/match/battle_program.h"
+#include "game/battle/match/next_frame.h"
 #include "game/app/story_options.h"
 #include "game/battle/sounds/heard.h"
 #include "game/battle/weapons/weapon_set.h"
@@ -99,40 +103,21 @@ static void take_over_story_options() {
     g_settings.battle_chosen = true;
 }
 
-static void ev_spu(int id) {
-    sched_repeat(id, 768 * 32, ev_spu);
-    spu_tick(32);
-}
-
-// the console switched on: the disc's executable loaded and the clock running
-static void power_on(const std::vector<u8>& exe) {
-    bios_boot(exe);
-    sched_start();
-    sched_set(EV_SPU, 768 * 32, ev_spu);
-}
-
-// soft reset (an online session starting or ending): everything as at power-on, in the order of a fresh boot,
-// with the disc, the window and the renderer kept
-static void machine_reset(const std::vector<u8>& exe) {
+// The game starts again (an online session starting or ending): everything as at its start, in the same order, with the disc,
+// the window and the renderer kept
+static void machine_reset() {
     mem_reset();
     cpu_reset();
-    sched_init();
-    timers_init();
-    dma_init();
     gte_init();
     gpu_power_on();
-    spu_init();
     sounds_silence();
     music::stop();
-    mdec_init();
-    cd_init();
-    bios_init();
-    sio_reset();
+    battle_maps::pick_none();   // a battle after it says its map again
+    frames_start_again();
     interp_reset();
     online_view_reset();
     platform_common_reset();
     netplay_machine_reset(); // the session's settings, cards and input delay (or this machine's own again)
-    power_on(exe);
     plog("soft reset: game restarted\n");
 }
 
@@ -177,31 +162,25 @@ int main(int argc, char** argv) {
 
     mem_init();
     cpu_init();
-    sched_init();
-    timers_init();
-    dma_init();
     gte_init();
     gpu_init();
-    spu_init();
-    mdec_init();
-    cd_init();
-    bios_init();
     take_over_story_options();
     texpack::init(g_base_dir);   // texture pictures: textures/ next to the game
     weapon_set_init();           // the weapon set of the settings, if any
     buddy_pack_init();           // and its Buddy pack
 
     if (!disc_files_open()) fatal("The game's files are not ready: open the launcher and choose your disc.\n(%s%s)", g_base_dir.c_str(), "game_data");
-    if (!cd_open(g_settings.disc)) fatal("Cannot open the disc image:\n%s", g_settings.disc.c_str());
+    if (!disc_image::open(g_settings.disc)) fatal("Cannot open the disc image:\n%s", g_settings.disc.c_str());
+    battle_maps::open();
     if (strcmp(game_code(), "SCES-02986") != 0)   // a generated/ folder of another disc: region_pal.inc's addresses are not its
         fatal("This program was recompiled from %s: only SCES-02986 is supported.", game_code());
     // the disc must carry the executable this build was recompiled from (SYSTEM.CNF: BOOT=cdrom:\SCES_029.86;1)
-    std::vector<u8> cnf = cd_read_file("SYSTEM.CNF");
+    std::vector<u8> cnf = disc_image::read_file("SYSTEM.CNF");
     std::string cs(cnf.begin(), cnf.end());
     if (cs.find(game_exe()) == std::string::npos)
         fatal("This disc is not Team Buddies (Europe, %s).\nPlease select the correct disc image.", game_code());
     if (!pictures) settings_save(ini); // the disc path is remembered only once it is known to be the game
-    std::vector<u8> exe = cd_read_file(game_exe());
+    std::vector<u8> exe = disc_image::read_file(game_exe());
     if (exe.size() < 0x800) fatal("Cannot read %s from the disc", game_exe());
     // the recompiled code must match the executable on the disc
     {
@@ -232,11 +211,11 @@ int main(int argc, char** argv) {
             fclose(f);
             return 0;
         }
-    // --map-pictures DIR: the launcher's map picker asks for each map from above (cdrom.cpp); the game ends, no window
+    // --map-pictures DIR: the launcher's map picker asks for each map from above; the game ends, no window
     for (int i = 1; i + 1 < argc; i++)
-        if (!strcmp(argv[i], "--map-pictures")) return cd_map_pictures(argv[i + 1]) > 0 ? 0 : 1;
-    for (int i = 1; i + 1 < argc; i++) // --editor-data DIR: the level editor's files from the disc (cdrom.cpp)
-        if (!strcmp(argv[i], "--editor-data")) return cd_editor_data(argv[i + 1]) > 0 ? 0 : 1;
+        if (!strcmp(argv[i], "--map-pictures")) return launcher_map_pictures(argv[i + 1]) > 0 ? 0 : 1;
+    for (int i = 1; i + 1 < argc; i++) // --editor-data DIR: the level editor's files from the disc
+        if (!strcmp(argv[i], "--editor-data")) return launcher_editor_data(argv[i + 1]) > 0 ? 0 : 1;
     { void platform_start_watchdog(); platform_start_watchdog(); } // before the window and the graphics: a start that hangs there says where
     launcher_link_start(argc, argv); // before the window: --background creates it hidden
     if (!platform_init()) fatal("Cannot create the game window");
@@ -254,15 +233,14 @@ int main(int argc, char** argv) {
     pad_tape_args(argc, argv);
     quick_battle_args(argc, argv); // --battle-now: a battle on this PC (offline_battle.cpp)
     platform_restart_hide();
-    power_on(exe);
     plog("starting game\n");
     if (!ours_start()) return 2;
     for (;;) {
         try {
-            battle_program(&g_cpu);
+            battle_program(&g_cpu, exe);
         } catch (SoftReset&) {
             platform_restart_hide();
-            machine_reset(exe);
+            machine_reset();
         }
     }
 }

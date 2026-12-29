@@ -148,7 +148,12 @@ static int s_shot_counter;
 // counted from boot (the soft reset that starts or ends an online session counts from 0 again, so test scripts
 // line up with a fresh boot)
 static int s_shot_frame = 0, s_input_frame = 0;
-void platform_common_reset() { s_shot_frame = s_input_frame = 0; }
+AllPads g_pads;
+
+void platform_common_reset() {
+    s_shot_frame = s_input_frame = 0;
+    for (PadState& pad : g_pads) pad = PadState{};
+}
 
 // test harness: TB_SHOT_VBLANK="7000:16" saves the first 16 presents from vblank 7000 on (in-between frames
 // included); "7000:16,8000:16" several such bursts, in order
@@ -280,7 +285,7 @@ static void loading_tick() {
              s_freq ? plat_ticks() * 1000 / s_freq : 0LL);
 }
 
-// the sound of this frame, as the game made it (spu.cpp)
+// the sound of this frame, as the battle gives it (battle_sound.cpp)
 void platform_loading_sound(const s16* stereo, int frames) {
     for (int i = 0; i < frames * 2 && !s_load_sound; i++) s_load_sound = stereo[i] > LOAD_SILENT || stereo[i] < -LOAD_SILENT;
 }
@@ -426,16 +431,15 @@ static void wait_until(long long t) {
 // own rate. TB_PACE_LOCK=0 (test harness): the screen is never followed.
 static bool s_follow; // pace_hz follows the screen
 static double pace_hz() {
-    const double game = (double)CPU_HZ / (double)cycles_per_frame();
     static const bool off = getenv("TB_PACE_LOCK") && !atoi(getenv("TB_PACE_LOCK"));
-    double hz = game;
+    double hz = FRAMES_A_SECOND;
     const double ref = netplay_ref_hz();
     s_follow = false;
     if (ref > 0) hz = ref;
     else if (!off && !netplay_active() && settings_vsync(g_settings)) {
         const double screen = platform_refresh_exact(); // 0: no window on a screen
-        const double n = std::round(screen / game);     // refreshes per vblank
-        if (n >= 1 && std::fabs(screen / n / game - 1.0) < 0.005) hz = screen / n, s_follow = true;
+        const double n = std::round(screen / FRAMES_A_SECOND);     // refreshes per vblank
+        if (n >= 1 && std::fabs(screen / n / FRAMES_A_SECOND - 1.0) < 0.005) hz = screen / n, s_follow = true;
     }
     static double last = 0; // the emulation thread only: the pacing and the sound push (platform_pace_ratio)
     if (hz != last) {
@@ -446,7 +450,7 @@ static double pace_hz() {
     return hz;
 }
 double platform_vblank_hz() { return pace_hz(); }
-double platform_pace_ratio() { return pace_hz() / ((double)CPU_HZ / (double)cycles_per_frame()); }
+double platform_pace_ratio() { return pace_hz() / FRAMES_A_SECOND; }
 bool platform_follows_screen() {
     pace_hz();
     return s_follow;

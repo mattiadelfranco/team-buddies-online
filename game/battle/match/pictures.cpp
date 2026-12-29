@@ -1,9 +1,8 @@
-// pictures.cpp - the rewrite's turn family: the rhythm of a battle. A picture is finished, waits until the one before it was
-// on the screen for its two vblanks, and changes places with it.
-// The console's clock still runs below: a vblank is one of its events (sched.cpp), and at each the game's own code counts
-// one more in VBLANKS_OF_PICTURE (SYS 8003CA8C).
+// pictures.cpp - the rhythm of a battle. A picture is finished, waits until the one before it was on the screen for its two
+// frames, and changes places with it.
 #include "battle_routines.h"
 #include "pictures.h"
+#include "next_frame.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/game_records.h"
@@ -11,8 +10,6 @@
 #include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include <iterator>
-
-extern u64 g_dbg_frames;                             // sched.cpp: vblanks
 
 namespace {
 
@@ -27,16 +24,6 @@ constexpr u32 LIST_ENTRIES = 2, LIST_BYTES = LIST_ENTRIES * 4;
 const u32 SCREEN = ra(0x8004905Cu);                  // namespace screen_box
 constexpr u32 PICTURE_COUNT = 2;
 constexpr s32 WIDE = 640, HIGH = 256;                // of a picture in the picture memory, where one lies below the other
-
-const u32 VBLANKS_OF_PICTURE = ra(0x8004906Cu);      // u8: how many there have been since the last picture,
-const u32 VBLANKS_WANTED = ra(0x80049074u);          // u8: how many there are to be, at least,
-const u32 VBLANKS_BEFORE = ra(0x80049190u);          // u8: and how many had been when the last one was ready
-
-// ---------------------------------------------------------------- the console's library that fills the picture memory
-const u32 ROUTINE_NEXT_WAITING = ra(0x8001DC34u);    // (): begins what waits its turn, if the last is there
-const u32 NEXT_IN = ra(0x80032128u), NEXT_OUT = ra(0x8003212Cu);   // the row of what waits: its two ends
-
-bool all_is_there() { return mem_read32(NEXT_IN) == mem_read32(NEXT_OUT) && !dma_draws(); }
 
 // ---------------------------------------------------------------- lists of commands
 // An entry says where the next one is, and how many words of commands come with it
@@ -55,36 +42,7 @@ void take_the_other() {
     mem_write32(PICTURE_MADE, other);
 }
 
-void wait_for_vblanks(CPU* c) {
-    const u8 wanted = mem_read8(VBLANKS_WANTED);
-    mem_write8(VBLANKS_BEFORE, mem_read8(VBLANKS_OF_PICTURE));
-    while (mem_read8(VBLANKS_OF_PICTURE) < wanted) wait_for_event(c);
-    pictures::count_from_here();
-}
-
 }  // namespace
-
-// ---------------------------------------------------------------- waiting
-
-void pictures::wait_for_vblank(CPU* c) {
-    const u64 now = g_dbg_frames;
-    while (g_dbg_frames == now) wait_for_event(c);
-}
-
-void pictures::wait_for_picture_memory(CPU* c) {
-    while (!all_is_there()) {
-        call_game(c, ROUTINE_NEXT_WAITING);
-        if (!all_is_there()) wait_for_event(c);
-    }
-}
-
-void pictures::count_from_here() { mem_write8(VBLANKS_OF_PICTURE, 0); }
-
-void pictures::begin_rhythm() {
-    mem_write8(VBLANKS_WANTED, VBLANKS_OF_ONE);
-    count_from_here();
-    mem_write8(VBLANKS_BEFORE, 0);
-}
 
 // ---------------------------------------------------------------- the screen of a battle
 
@@ -131,8 +89,7 @@ void lay_picture_out(u32 a_picture, s32 drawn_y, s32 shown_y) {
 }  // namespace
 
 // While one picture is drawn the other is shown. The screen is dark until the first of them is ready
-void pictures::set_screen(CPU* c) {
-    wait_for_picture_memory(c);
+void pictures::set_screen() {
     screen_box::wide.set(SCREEN, WIDE);
     screen_box::high.set(SCREEN, HIGH);
     lay_picture_out(PICTURES, HIGH, 0);
@@ -140,7 +97,7 @@ void pictures::set_screen(CPU* c) {
     mem_write8(NUMBER_MADE, 0);
     mem_write32(PICTURE_MADE, PICTURES);
     gpu_screen_on(false);
-    gpu_set_screen(SCREEN_640, HIGH, true);
+    gpu_set_screen(SCREEN_640, HIGH);
     gpu_show(picture::shown_x(PICTURES), picture::shown_y(PICTURES));
     for (u32 i = 0; i < PICTURE_COUNT; i++) gpu_wipe(0, (s32)i * HIGH, WIDE, HIGH);
     begin_commands();
@@ -183,8 +140,9 @@ void pictures::go_to_next_view(u32 what) {
     begin_commands();
 }
 
-void pictures::go_to_next(CPU* c, u32 what) {
-    wait_for_vblanks(c);
+void pictures::go_to_next(u32 what) {
+    constexpr u32 FRAMES_OF_ONE = 2;                 // how long each picture is on the screen
+    for (u32 frame = 0; frame < FRAMES_OF_ONE; frame++) next_frame();
     show_and_draw(what);
     take_the_other();
     begin_list();

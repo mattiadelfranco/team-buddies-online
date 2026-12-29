@@ -234,12 +234,19 @@ void unit_struck(CPU* c, u32 buddy, u32 what) {
 namespace {
 
 // ---------------------------------------------------------------- who hit it, and what both say of it
+// A blow has no type of shot, and who struck it boasts as with any weapon: a number that is no shot_type::voice
+u8 voice_of(u32 shot) {
+    constexpr u8 VOICE_OF_BLOW = 0x40;
+    const u32 type = shot::type(shot);
+    return type ? (u8)shot_type::voice(type) : VOICE_OF_BLOW;
+}
+
 void remember_attacker(u32 buddy, u32 attacker, u32 shot) {
     if (unit::last_attacker(buddy)) lists::watch_once_less(buddy, unit::last_attacker(buddy));
     lists::start_to_watch(buddy, attacker);
     unit::last_attacker.set(buddy, attacker);
     unit::attack_age.set(buddy, 0);
-    unit::attack_voice.set(buddy, (u8)shot_type::voice(shot::type(shot)));
+    unit::attack_voice.set(buddy, voice_of(shot));
 }
 
 void boast(CPU* c, u32 attacker, u32 buddy) {

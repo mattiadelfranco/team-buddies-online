@@ -3,6 +3,8 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
+inline constexpr u32 SOUND_RATE = 44100;             // values a second for each ear
+
 void sounds_play();                                  // the machine's half of the step of the sounds (sound_steps.cpp)
 void sounds_silence();                               // every sound that is heard stops at once
 

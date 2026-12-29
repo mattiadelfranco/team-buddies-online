@@ -4,7 +4,7 @@
 // view 1 and so on; what all players share (timer, messages) is built first in the last round and goes out with the
 // last view. Two things turn that into one full-screen picture per machine:
 //   1. The split layout is set to "one full-screen view" for the whole match. That is emulated state, so every
-//      machine does the same write at the same point (before each step of the match loop, f_SYS_80039C64); the
+//      machine does the same write at the same point (before each step of the match loop, match_turn.cpp); the
 //      game then creates all views full screen, on top of each other.
 //   2. The port leaves out the primitives of the other players' views. Which primitives belong to a view is known
 //      from where the game put them: the primitive buffer's write position before and after the view is
@@ -156,7 +156,6 @@ void view_match_step() {
     battle_replay_test_step();
     bench_step();
     pad_tape_step();
-    sched_battle_step();
     routine_test_step();
     calculations_test_step();
     if (step_log()) log_step();

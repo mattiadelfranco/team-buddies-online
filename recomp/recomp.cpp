@@ -802,11 +802,9 @@ struct Emitter {
             for (Hook& h : k_entry_hooks)
                 if (im.id == h.img && f->entry == h.addr) { o << "    " << h.code << "\n"; h.used++; }
         o << "    const u32 ra_entry = c->r[31]; (void)ra_entry;\n";
-        o << "    SAFEPOINT();\n";
         if (f->entry != order.front()) o << "    goto L_" << H(f->entry) << ";\n";
 
         u32 fall = f->entry == order.front() ? f->entry : 0; // address control falls into next
-        bool block_start = true;
         for (size_t k = 0; k < order.size(); k++) {
             u32 a = order[k];
             bool dslot_only = f->dslots.count(a) && !f->visited.count(a);
@@ -819,21 +817,7 @@ struct Emitter {
                 is_label = true;
             }
             if (fall && fall != a) { o << "    goto L_" << H(fall) << ";\n"; labels.insert(fall); }
-            if (is_label) { o << "L_" << H(a) << ":;\n"; block_start = true; }
-            if (block_start) {
-                // count instructions to the end of this block
-                int n = 0;
-                for (size_t q = k; q < order.size(); q++) {
-                    u32 b = order[q];
-                    if (q > k && (labels.count(b) || (b != order[q - 1] + 4))) break;
-                    if (f->dslots.count(b) && !f->visited.count(b)) { n++; continue; }
-                    n++;
-                    Kind kk = classify(im.w(b));
-                    if (kk != K_NORMAL && kk != K_SYSCALL && kk != K_BREAK) { n++; break; }
-                }
-                o << "    CYCLES(" << n << ");\n";
-                block_start = false;
-            }
+            if (is_label) { o << "L_" << H(a) << ":;\n"; }
             u32 i = im.w(a);
             Kind kind = classify(i);
             comment(a, i);
@@ -882,7 +866,6 @@ struct Emitter {
                 }
                 std::string jump;
                 if (!im.valid(t)) jump = "{ rt_jump(c, 0x" + H(t) + "u, " + (need_ra ? "ra_entry" : "c->r[31]") + "); return; }";
-                else if (t <= a) jump = "{ SAFEPOINT(); goto L_" + H(t) + "; }";
                 else jump = "goto L_" + H(t) + ";";
                 if (always) {
                     line(delay_code(a));
@@ -895,7 +878,6 @@ struct Emitter {
                     line("}");
                     fall = a + 8;
                 }
-                block_start = true;
                 break;
             }
             case K_J: {
@@ -904,7 +886,6 @@ struct Emitter {
                 line(delay_code(a));
                 auto it = f->tail.find(a);
                 if (it != f->tail.end()) { line(call_to(t)); line("return;"); }
-                else if (t <= a) line("SAFEPOINT(); goto L_" + H(t) + ";");
                 else line("goto L_" + H(t) + ";");
                 fall = 0;
                 break;
@@ -920,7 +901,6 @@ struct Emitter {
                     for (Hook& h : k_call_hooks)
                         if (im.id == h.img && a == h.addr) { line(h.code); h.used++; }
                 fall = a + 8;
-                block_start = true;
                 break;
             }
             case K_JR: {
@@ -966,7 +946,6 @@ struct Emitter {
                 line("rt_call(c, t); }", 2);
                 line(unwind);
                 fall = a + 8;
-                block_start = true;
                 break;
             }
             }

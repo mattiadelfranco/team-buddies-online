@@ -5,7 +5,7 @@
 // the figures' when the buddies are more than the game's 16. In any other battle they stay as the game has them. The rest of
 // the port's lists: model_places.cpp, NPC_UNITS (places_routines.h).
 #include "game_records.h"
-#include "game/console/custom_level_routines.h"
+#include "game/data/custom_level_routines.h"
 #include "game/recompiled/region.h"
 #include "game/battle/buddies/species.h"
 

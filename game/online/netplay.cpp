@@ -79,7 +79,9 @@ const SOCKET INVALID_SOCKET = -1;
 #include <string>
 #include <thread>
 #include <vector>
-#include "game/console/custom_level_routines.h"
+#include "game/data/battle_maps.h"
+#include "game/data/custom_levels.h"
+#include "game/data/made_maps.h"
 #include "game/console/psx.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/data/disc_files.h"
@@ -101,7 +103,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include "server/tbmatch_proto.h"
 
 extern bool g_gpu_widescreen_hack; // gte.cpp
-extern u64 g_dbg_frames;           // sched.cpp
+extern u64 g_dbg_frames;           // next_frame.cpp
 void np_message(const char* text, bool warning); // a message box (any thread)
 std::string port_forward(int port, bool add, const std::string& local_ip, int* renew_s, int owner,
                          const std::function<bool()>& wanted); // port_forward.cpp
@@ -368,7 +370,7 @@ const u16 PROTO = 157; // 4: the frames of a load take no input (netplay_sync);
                       //     P_PACKNEED, P_PACK), the session sees that one alone (cd_session_pack)
                       // 23: the game's loads read 8 times as fast (cdrom.cpp: FAST_READ): their frames are fewer
 const int DEFAULT_PORT = 7845;
-const int MAX_PLAYERS = 6;   // 5 and 6: g_six, a second multitap in port 2 (six.cpp, sio.cpp)
+const int MAX_PLAYERS = 6;   // 5 and 6: g_six, a second multitap in port 2 (six.cpp, battle_pads.cpp)
 const int CHUNK = 1024;       // bytes of a file (a level, a weapon set, a Buddy pack) that go in one packet
 const int RING = 1024;          // input history per player (frames)
 const int HASH_EVERY = 120;     // frames between RAM fingerprints
@@ -1646,7 +1648,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     // TB_NET_START=n: start by itself once n players are ready (test runs, which cannot press Start: 2 by default)
     static int auto_start = getenv("TB_NET_START") ? atoi(getenv("TB_NET_START")) : hidden_run() ? 2 : 0;
     Client cl[MAX_PLAYERS] = {}; // [0] unused: the host
-    const int cap = (std::min)(cd_most_teams(), MAX_PLAYERS); // more than four only when a custom level here has the bases for them
+    const int cap = (std::min)(battle_maps::most_teams(), MAX_PLAYERS); // more than four only when a custom level here has the bases for them
     u32 host_id = (u32)std::random_device{}() | 1, last_lobby = 0, start_at = 0, last_punch = 0;
     s_mm.id = host_id;
     u16 rev = 1; // the room's revision (Ready, Lobby, Start): a change goes out in a LOBBY at once
@@ -1684,9 +1686,11 @@ bool host_session(int port, int forced_delay, u64 disc) {
         const u32 now = now_ms();
         int count = 1, ready = 1;
         bool can_start = false;
-        if (const u64 want = s_battle_pick.on ? cd_pack_hash(s_battle_pick.map) : 0; want != pack) {
+        const tbmap::Map* const level = s_battle_pick.on ? battle_maps::custom_level(s_battle_pick.map) : nullptr;
+        if (const u64 want = level ? level->hash : 0; want != pack) {
             pack = want;
-            if (pack && !cd_pack_file(pack, pack_file)) {
+            if (pack) pack_file = custom_levels::package((u32)custom_levels::with_hash(pack));
+            if (pack && pack_file.empty()) {
                 plog("netplay: the battle's custom level is gone or changed since the game started: not sent\n");
                 pack = 0;
             }
@@ -2018,7 +2022,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     s_start_pkt.moves = moves;
     s_session_moves = moves_file;
     for (int k = 0; k < MAX_PLAYERS; k++) s_session_look[k] = looks.pack(look[k]);
-    if (pack) s_battle.map = (u8)cd_session_pack_file(); // the session's BATTLE SELECT has that level alone, there
+    if (pack) s_battle.map = (u8)battle_maps::first_custom_row(); // the session's BATTLE SELECT has that level alone, there
     s_start_pkt.battle = battle_bytes(s_battle);
     if (s_battle.on) plog("netplay: the battle from the launcher: type %d, map %d, limit %d, toys %d\n", s_battle.type, s_battle.map, s_battle.limit, s_battle.toys);
     { std::lock_guard<std::mutex> lk(s_pick_mtx); s_rules = s_rules_pick; }
@@ -2404,7 +2408,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                     pack_got.clear();
                     pack_missing = 0;
                     s_rx_pack.clear();
-                    if (pack && cd_has_pack(pack)) pack_have = pack;
+                    if (pack && custom_levels::with_hash(pack) != custom_levels::NONE) pack_have = pack;
                     else if (pack && lb.pack_bytes && lb.pack_bytes <= tbmap::MAX_PACKAGE_BYTES) {
                         pack_buf.assign(lb.pack_bytes, 0);
                         pack_got.assign((lb.pack_bytes + CHUNK - 1) / CHUNK, false);
@@ -2772,9 +2776,9 @@ tbm::BattleSeen battle_that_begins() {
     b.state = tbm::BATTLE_RUNS;
     b.type = (u8)setup::battle_type(MATCH_SETUP);
     const u32 map = setup::chosen_map(MATCH_SETUP);
-    const std::string level = cd_pack_id(map);
-    b.map = level.empty() ? (u8)map : tbm::MAP_CUSTOM;
-    memcpy(b.level, level.data(), std::min(level.size(), sizeof b.level));
+    const tbmap::Map* const level = battle_maps::custom_level(map);
+    b.map = level ? tbm::MAP_CUSTOM : (u8)map;
+    if (level) memcpy(b.level, level->id.data(), std::min(level->id.size(), sizeof b.level));
     for (int j = 0; j < s_players; j++) b.players += !gone(j);
     b.computers = (u8)std::max(0, (int)setup::teams(MATCH_SETUP) - s_players);   // teams_in_battle counts the map's empty bases too
     return b;
@@ -3726,11 +3730,11 @@ static void start_lobby(const Plan& p) {
     s_worker = std::thread(lobby_thread, p.mode, p.target, p.server, p.port, p.delay);
 }
 
-// the disc's fingerprint: its executable, Four Fords and the custom levels (cdrom.cpp), and the files made from it
+// the disc's fingerprint: its executable, the port's own maps (made_maps.h), and the files made from it
 // (disc_files.h: an edited disc image has others): only machines with the same levels play together
 static u64 disc_id(const std::vector<u8>& exe) {
     u64 d = fnv(exe.data(), exe.size());
-    if (const u64 h = extra_level_hash()) d = fnv(&h, sizeof h, d);
+    if (const u64 h = made_maps::hash()) d = fnv(&h, sizeof h, d);
     const u64 dat = disc_files_hash();
     return fnv(&dat, sizeof dat, d);
 }
@@ -3848,7 +3852,7 @@ void netplay_machine_reset() {
         buddy_rules_session(&s_session_moves);
         s_session_look[s_slot] = BUDDY_PACK_OWN; // also one that is too large to send
         buddy_pack_session(s_session_look, s_players);
-        cd_session_pack(s_session_pack, std::move(s_rx_pack), false); // BATTLE SELECT: the session's custom level alone
+        battle_maps::offer_for_session(s_session_pack, s_rx_pack);
         s_rx_pack.clear();
         publish([](LobbyInfo& L) {   // the waiting room is over; what the room is called and who is in it stay the session's
             LobbyInfo session;
@@ -3873,7 +3877,7 @@ void netplay_machine_reset() {
         s_session_moves.clear();
         buddy_rules_session(nullptr);
         buddy_pack_session(nullptr, 0);
-        cd_session_pack(0, {}, true); // every custom level of this machine again
+        battle_maps::offer_all();   // every custom level of this machine again
         if (s_exit_after) { plog("netplay: the session is over: back to the launcher\n"); platform_request_quit(); }
         restore_settings();
         six_session(0);

@@ -86,14 +86,7 @@ void step_order() {
 // ---------------------------------------------------------------- for the others (end_music.h)
 
 void end_music_begin(bool a_player) {
-    if (ours(OURS_TURN)) {
-        give_order(a_player ? end_music::JINGLE_FOR_PLAYER : end_music::JINGLE_FOR_NO_PLAYER);
-        return;
-    }
-    // the game's own turn (TB_OURS=none,teams) plays the song so many vblanks after this one
-    const u32 VBLANKS = ra(0x80049080u), MUSIC_BEGAN = ra(0x800BD8D4u);
-    mem_write32(MUSIC_BEGAN, mem_read32(VBLANKS));
-    play_jingle(a_player);
+    give_order(a_player ? end_music::JINGLE_FOR_PLAYER : end_music::JINGLE_FOR_NO_PLAYER);
 }
 
 void end_music_step() {

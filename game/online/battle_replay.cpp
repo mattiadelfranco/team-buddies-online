@@ -26,21 +26,6 @@ void clear_leftovers() {
     memset(g_scratch, 0, view_ours::DISTANCE_TO_PICTURE % sizeof g_scratch);
 }
 
-// Nothing the console does by itself comes in between while this lives, and its clock does not move
-class TimeStandsStill {
-public:
-    TimeStandsStill() : cycles_(g_cycles), next_event_(g_next_event) { g_next_event = ~0ull; }
-    ~TimeStandsStill() {
-        g_cycles = cycles_;
-        g_next_event = next_event_;
-    }
-    TimeStandsStill(const TimeStandsStill&) = delete;
-    TimeStandsStill& operator=(const TimeStandsStill&) = delete;
-
-private:
-    u64 cycles_, next_event_;
-};
-
 }  // namespace
 
 void battle_save(std::vector<u8>& bytes) {
@@ -86,7 +71,6 @@ void BattleReplay::put_back(u32 step) {
 }
 
 void BattleReplay::play_again(CPU* c, const std::function<void()>& put_pads) {
-    const TimeStandsStill no_time_passes;
     const CPU at_fixed_point = *c;
     put_pads();
     match_turn_rules(c);

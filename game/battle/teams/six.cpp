@@ -15,14 +15,14 @@
 //   8000CC00 the crate settings of the battle type, with rows for the added zones: 40 bytes each
 // The teams' first units, the level's row with a slot for every team, are in the port's own memory (FIRST_UNITS).
 // A battle has as many teams as its map has bases, at most (its record in BATTLE SELECT's list; a custom level's by its
-// own bases, cdrom.cpp maps_table): battle_start.cpp and launcher_link.cpp see to it. So five to twelve teams play on custom
+// own bases, battle_list.cpp): battle_start.cpp and launcher_link.cpp see to it. So five to twelve teams play on custom
 // levels with that many, and no base is added; adding them (homes, the map variants) is left to the test harness below.
 // g_six must not change while a match runs: it is set at the machine reset that starts or ends an online session
 // (six_session), on with 5 or 6 players, or a battle on this PC with 5 to 12 teams, 1 to 4 players and computer teams
 // (six_offline, offline_battle.cpp quick_resolve): there the players, their views and pads stay the game's own (s_mixed).
 // Online with 2 to 4 players and computer teams, 5 to 12 teams in all, it is the same battle, but no reset lies before
 // the match: every machine turns g_six on as it begins, and off when it is over (six_online_teams).
-// With 5 or 6 players online: their pads are in a second multitap in port 2 (sio.cpp), pad slots 4 and 5.
+// With 5 or 6 players online: their pads are in a second multitap in port 2 (battle_pads.cpp), pad slots 4 and 5.
 // The battle's record knows four players; six_humans makes the match one of all the session's players,
 // a team each.
 // A battle's most buddies a team (g_team_max): 4 in the game, up to 12 here (tbmap.h, MOST_MEMBERS), the places a team has for its members. The
@@ -38,7 +38,9 @@
 // work as the level's zone `like`, TB_SIX_SWAP=0 or 2: teams 1 and 2 (or 3 and 4) start at the added bases, TB_SIX_AUTO=1: players 3 to 6 walk and fight by themselves, 2: all six
 // chase each other, TB_SIX_VIEW=0..5 or "cycle": the view shown, TB_SIX_LOG=1: where the players are,
 // TB_SIX_BUDDIES=n: a crate with a buddy for a team every n steps, TB_SIX_KILL=n: a unit of teams 1 to 3 dies every n steps.
-#include "game/console/custom_level_routines.h"
+#include "game/data/custom_level_routines.h"
+#include "game/data/custom_levels.h"
+#include "game/data/made_maps.h"
 #include "game/recompiled/game_call.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
@@ -235,7 +237,7 @@ struct MapVariant {
 #include "game/battle/map/map_variants.inc"
 
 const MapVariant* variant() {
-    if (mem_read16(CFG + 18) != 1 || extra_on() || pack_on()) return nullptr;   // Four Fords, custom levels: their base map's level too
+    if (mem_read16(CFG + 18) != 1 || made_maps::picked() || pack_on()) return nullptr;   // Four Fords, custom levels: their base map's level too
     const u16 level = mem_read16(CFG + 16);
     if (!g_six) return nullptr;
     for (const MapVariant& v : VARIANTS)
@@ -247,7 +249,7 @@ const MapVariant* variant() {
 // and what their drop zones are like
 int homes(int x, int z, Home* h, int* houses, int* like = nullptr, int* side = nullptr) {
     int n = 0, k = 0, l = 0, s = 0;
-    if (extra_on()) { x = 0; z = extra_index() == 2 ? 512 : 0; }
+    if (made_maps::picked()) { x = 0; z = made_maps::picked() == made_maps::GREAT_FLOOD ? 512 : 0; }
     for (const Map& q : MAPS)
         if (q.x == x && q.z == z) {
             for (n = 0; n < HOMES && (q.home[n].x || q.home[n].z); n++) h[n] = q.home[n];
@@ -390,7 +392,8 @@ void battle_pick(int teams, int most, bool more) {
 }
 // The battle's lists of units are about to be made
 void team_max_battle() {
-    const int own = pack_team_max();
+    const tbmap::Map* const level = custom_levels::picked();
+    const int own = level ? level->team_max : 0;
     g_team_max = s_team_max ? s_team_max : own ? own : tbmap::FEWEST_MEMBERS;
     if (g_team_max != tbmap::FEWEST_MEMBERS) plog("six: at most %d buddies a team in this battle\n", (int)g_team_max);
 }
@@ -414,12 +417,19 @@ void six_online_teams(int teams) {
     plog("six: online, %d teams in the next battle%s\n", want, want ? "" : ": the game's own again");
 }
 
+// Is the battle on a custom level made from a map with first units for two teams alone?
+static bool made_for_two_teams() {
+    constexpr int FOR_TWO[] = {0, 34, 37, 45};
+    const tbmap::Map* const level = custom_levels::picked();
+    return level && std::find(std::begin(FOR_TWO), std::end(FOR_TWO), level->base) != std::end(FOR_TWO);
+}
+
 // ENG 800A5BC0, the level's objects (before six_objects): is this a custom level made from a map with first units for two
 // teams (Battle Hill's), with more bases than that, played by 3 or 4 teams? Then the hooks of the added bases (recomp.cpp)
 // run with six_hill() until the next level, for the first units alone: the level has a base and a house for every team.
 bool six_hill_level() {
     s_hill_teams = 0;
-    if (!pack_two_teams()) return false;
+    if (!made_for_two_teams()) return false;
     const int bases = (int)mem_read32(base_list(8)), t = std::min((int)mem_read16(CFG + 4), std::min(bases, 4));
     if (t < 3) return false;
     s_hill_teams = t;
@@ -441,7 +451,7 @@ u8 s_new[4096], s_pure[4096];       // cells, from make_more_land() for ground_t
 
 bool more_land_on() {
     static const char* const e = hidden_run() ? getenv("TB_MORE_LAND") : nullptr;
-    if (extra_on() || pack_on()) return false;   // a custom level keeps the ground it was made with
+    if (made_maps::picked() || pack_on()) return false;   // a custom level keeps the ground it was made with
     return (g_six || (e && *e == '1')) && mem_read16(CFG + 16) == CHOCKS_WAHAY;
 }
 
@@ -683,7 +693,7 @@ void six_objects(u32 names, u32 models) {
     homes((s16)mem_read16(list + 4), (s16)mem_read16(list + 6), h, &n);
     if (n > teams() - (int)bases) n = teams() - (int)bases;
     for (const auto& t : FORDS_TREES)   // Four Fords: room for the added houses, base 6's pad in view
-        if (extra_index() == 1 && t[0] < n)
+        if (made_maps::picked() == made_maps::FOUR_FORDS && t[0] < n)
             for (int i = 0; i < s_own_objects; i++) {
                 const u32 r = recs + (u32)i * 20;
                 if (mem_read16(r + 4) != (u16)((t[1] + 16384) >> 6) || mem_read16(r + 8) != (u16)((16384 - t[2]) >> 6)) continue;
@@ -741,7 +751,7 @@ void house_flat(int x, int z) {
 void six_ground() {
     for (int k = 0; k < s_houses * 2; k++) {
         const u32 o = object(s_own_objects + k);
-        if (!(k & 1) && extra_on()) house_flat((s16)mem_read16(o + 8), (s16)mem_read16(o + 12));
+        if (!(k & 1) && made_maps::picked()) house_flat((s16)mem_read16(o + 8), (s16)mem_read16(o + 12));
         mem_write16(o + 10, (u16)ground((s16)mem_read16(o + 8), (s16)mem_read16(o + 12)));
         plog("six: added %s at %d,%d,%d turn %u\n", k & 1 ? "flag pole" : "house", (s16)mem_read16(o + 8), (s16)mem_read16(o + 10),
              (s16)mem_read16(o + 12), mem_read16(o + 18));
