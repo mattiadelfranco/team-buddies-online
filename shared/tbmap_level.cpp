@@ -319,6 +319,7 @@ struct Check {
         W = (int)s.r16(8) - 1, H = (int)s.r16(10) - 1;
         if (!grid_side(W) || !grid_side(H))
             return no(what + ": not a map of " + num(GRID_MIN) + " to " + num(GRID_MAX) + " tiles a side in eights (64 x 64 the game's)");
+        if (W != H) return no(what + ": not a square map, " + num(W) + " x " + num(H) + " tiles");
         return true;
     }
 

@@ -7,8 +7,10 @@
 #include "game/battle/ai/ai_routines.h"
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/pad_table.h"
+#include "game/data/crate_numbers.h"
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
+#include <iterator>
 
 using namespace crates;
 
@@ -17,7 +19,6 @@ const u32 LIST = ra(0x8011603Cu);                 // of the crates in the battle
 const u32 ZONE_COUNT = ra(0x80117790u);           // u16
 const u32 ZONE_LIST = ra(0x80117794u);            // the address of the first zone
 const u32 STEP_NOW = ra(0x800BDF98u);             // the battle's steps so far
-const u32 PILE_ORDERS = ra(0x80118ADCu);          // the box of each pile a computer's team can be told to build
 const u32 PILE_TOYS = ra(0x80117E94u);            // the toy of each kind of pile in this battle
 const u32 GAME_PILE_KINDS = 18;
 const u32 HIDDEN_TOYS = ra(0x8011A320u);          // the two toys a map hides, which no pile gives
@@ -126,10 +127,16 @@ u32 toy_of_pile(u32 pile_kind, bool blue) {
     return is_pile ? pile_toy(pile_kind) : hidden_toy(blue);
 }
 
+// A number that is none of a black crate's toys gives the first pile's
+u32 pile_of_black(u32 toy) {
+    const auto& piles = crate_numbers().pile_of_black;
+    return toy < std::size(piles) ? piles[toy] : 0;
+}
+
 // The pads of 3 x 3 squares have orders of their own (big_pad_sides).
 Box box_of_order(u32 order) {
     Box box;
-    return big_pad_sides(order, box.wide, box.high, box.deep) ? box : box_of(mem_read32(PILE_ORDERS + 4 * order));
+    return big_pad_sides(order, box.wide, box.high, box.deep) ? box : box_of(crate_numbers().sides_of_item[order]);
 }
 
 // Port change inside: maps larger than the game's (map_sub16).

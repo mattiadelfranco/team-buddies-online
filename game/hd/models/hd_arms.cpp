@@ -433,7 +433,7 @@ bool hd_arm_draw(int which, const HdArmView& v, HdShown& out) {
     const HdSolid& pictured = a.loose ? loose_solid_of_team(a, v.team[0], v.gone) : a.solid;
     if (pictured.picture) {
         // of a belt, drawn in two halves with the body between them, the far one is all of it: the body hides behind what is nearer
-        if (v.turn != HdPacket::NEAR_SIDE) hd_textured_show(pictured, seen, out);
+        if (v.turn != HdHalf::NEAR_SIDE) hd_textured_show(pictured, seen, out);
         return true;
     }
     if (a.solid.points.empty()) make_solid(a);
@@ -443,10 +443,10 @@ bool hd_arm_draw(int which, const HdArmView& v, HdShown& out) {
     out.begin(&a.solid, how);
     auto put = [&](const Face& f, u32 from) { out.order.insert(out.order.end(), a.order.begin() + from, a.order.begin() + from + (u32)std::max(f.n - 2, 0) * 3); };
     auto left_out = [&](const Face& f) { // of a belt, drawn in two halves: the other half
-        if (v.turn == HdPacket::WHOLE) return false;
+        if (v.turn == HdHalf::WHOLE) return false;
         double near_ = 0; // cut upright through the body, which stands along the mesh's x
         for (u32 k = 0; k < f.n; k++) { const float* p = a.corners[a.index[f.first + k]].p; near_ += p[1] * v.eye[1] + p[2] * v.eye[2]; }
-        return (near_ < 0) != (v.turn == HdPacket::FAR_SIDE);
+        return (near_ < 0) != (v.turn == HdHalf::FAR_SIDE);
     };
     auto before = [&](const Node& n) { return n.n[0] * v.eye[0] + n.n[1] * v.eye[1] + n.n[2] * v.eye[2] > n.d; }; // the camera is on the side the plane looks to
     if (halo) for (const Node& n : a.nodes) {

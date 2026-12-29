@@ -904,23 +904,6 @@ void draw(const Frame& A, const Frame& B, float t) {
         ox = step.x;
         oy = step.y;
     };
-    // the HD trial: a model's ink comes before its first face (gpu.cpp), here around where its faces are now
-    static std::unordered_map<int, std::vector<const Prim*>> models;
-    models.clear();
-    if (hd_on())
-        for (const Prim& b : B.prims) if (b.on_screen && b.st.hd_obj && b.kind == K_POLY) models[b.st.hd_obj].push_back(&b);
-    const DisplayInfo& dd = gpu_display();
-    const float iy = hd_ink() * dd.h / 240.f;
-    const float ix = iy * dd.w * 3 / (dd.h * 4.f) * (g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.f : 1.f);
-    auto ink = [&](const Prim& b, const GpuDrawState& st) {
-        VertexF v[4];
-        for (int k = 0; k < b.n; k++) {
-            float mx, my;
-            move(b.dx[k], b.dy[k], mx, my);
-            v[k] = VertexF{b.v[k].x + b.v[k].px + mx + dx, b.v[k].y + b.v[k].py + my + dy, 0, 0, 0, 0, 0, b.v[k].pw};
-        }
-        if (!too_big(b.v[0], b.v[1], b.v[2])) g_renderer->hd_ink(v, b.n, ix, iy, st);
-    };
     size_t extra = 0;
     for (const Prim& b : B.prims) {
         for (; extra < B.extras.size() && B.extras[extra].at <= (size_t)(&b - B.prims.data()); extra++) draw_extra(A, B, B.extras[extra], t, dx, dy);
@@ -941,18 +924,6 @@ void draw(const Frame& A, const Frame& B, float t) {
         GpuDrawState st = b.st; // the clip rectangle moves along to the buffer on screen
         st.clip_x1 = (s16)(st.clip_x1 + dx); st.clip_x2 = (s16)(st.clip_x2 + dx);
         st.clip_y1 = (s16)(st.clip_y1 + dy); st.clip_y2 = (s16)(st.clip_y2 + dy);
-        if (st.w2m) { // a marker over a unit is narrowed about its own middle: that moves along with it
-            float sum = 0, mx, my;
-            for (int k = 0; k < b.n; k++) { move(b.dx[k], b.dy[k], mx, my); sum += mx; }
-            st.w2c += sum / b.n;
-        }
-        if (b.st.hd_obj && iy > 0) {
-            auto m = models.find(b.st.hd_obj);
-            if (m != models.end()) {
-                for (const Prim* p : m->second) ink(*p, st);
-                models.erase(m);
-            }
-        }
         switch (b.kind) {
         case K_BUDDY: {
             const HdBuddy& now = B.buddies[b.color];

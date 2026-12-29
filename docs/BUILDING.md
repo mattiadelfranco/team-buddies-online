@@ -21,12 +21,11 @@ Set `DISC=path\to\game.cue` to use another location for the disc image, `GEN` fo
 a test build of the Linux code paths (SDL3 platform layer, Vulkan renderer) on Windows; it is not shipped.
 
 The Windows game draws with the SDL GPU renderer of Linux and macOS (`game/renderer/gpu_sdlgpu.cpp`, `sdl_present.cpp`) in a
-Win32 window; sound and input are Win32 too. It takes the first of these that starts: Direct3D 12, Vulkan, and with
-`TB_RENDERER=software` in the environment the software renderer's picture through SDL's 2D renderer (`sdl_plain.cpp`), without high resolution and
-HD. A start that died early makes the next one begin a step further for a week (`<ini>.gpu`, `platform.cpp`). On every system
+Win32 window; sound and input are Win32 too. It takes the first of these that starts: Direct3D 12, Vulkan. A start that died early makes the next one begin a step further for a week (`<ini>.gpu`, `platform.cpp`). On every system
 a game that can't be drawn ends with a code of `shared/game_exit.h`, and the launcher tells the player: 40 when no hardware
 renderer starts, 41 when the graphics card goes away or refuses every frame. The launcher asks before a battle with
-`--check-graphics`, which ends with 0 or 40. On a machine without a card, tests set `TB_RENDERER=software`.
+`--check-graphics`, which ends with 0 or 40. On a machine without a card, tests set `TB_RENDERER=software`:
+the battle runs and nothing of it is drawn (`game/renderer/undrawn.cpp`).
 
 **Windows programs built on Linux (clang-cl), for testing:** `tools/build_clangcl.sh` builds the same Windows
 game and launcher on Linux, with the same sources and switches as `build.bat`, using LLVM's `clang-cl`,

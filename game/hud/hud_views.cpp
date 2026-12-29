@@ -80,14 +80,13 @@ HdIcon icon_of_zones() {
 
 int hud_view_now() { return s_now; }
 
-void hud_src_view(u32 view, u32 its_camera, u32 player) {
+void hud_read_view(u32 view, u32 its_camera, u32 player) {
     View& v = begin();
     v.team = team_box_of(player, its_camera);
     v.enemies = big_enemies_of(player, its_camera);
     v.counters = counters_of(player, its_camera);
     if (v.counters.any()) hud_modern_counters();
     if (player) hd_words_view_begins(s_now, player, view);
-    hud_src_view_opens();
     v.layout = (int)mem_read32(CFG + 8);
     const float w = (float)std::max<int>(1, mem_read16(SCREEN_W)), h = (float)std::max<int>(1, mem_read16(SCREEN_H));
     if (v.layout) v.x = rs16(view) / w, v.y = rs16(view + 2) / h, v.w = rs16(view + 4) / w, v.h = rs16(view + 6) / h;

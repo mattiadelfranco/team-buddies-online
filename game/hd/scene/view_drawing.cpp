@@ -1,18 +1,16 @@
-// view_drawing.cpp - the rewrite, family OURS_DRAWN: a view of a battle is drawn from what the battle's memory holds, and the
-// game's own drawing of it does not run at all.
+// view_drawing.cpp - the rewrite: a view of a battle is drawn from what the battle's memory holds, in place of ENG 800A59B8.
 //
-// The world is in the scene (scene.h), which is noted as the view begins (hd_src_view) and drawn where the view's first packet is
-// (hd_src_view_opens). The panels, the big word and the table of the results are read from the records in the same way.
-// It is not on for everyone while the original look is still there: that one is the game's own drawing, and online the memory of
-// one who has it on and one who has not would differ.
+// What the view shows, the world and the HUD, is read here and drawn when the view's list goes to the graphics chip (battle_views.h).
+// What stays in that list is the packet that gives the view its part of the screen and the dark behind the results.
+// It does the same whatever draws the picture, or nothing does (TB_RENDERER=software): online the memory is one.
 #include "view_drawing.h"
+#include "battle_views.h"
 #include "hd_scene_routines.h"
 #include "game/battle/input/input_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/weapons/shots.h"   // kind_of_thing
 #include "game/console/picture_packets.h"
-#include "game/hd/ground/hd_world.h"     // hd_on
 #include "game/hud/big_word.h"
 #include "game/hud/hud_results.h"
 #include "game/hud/hud_routines.h"
@@ -57,6 +55,7 @@ void read_panels(CPU* c, u32 its_camera, u32 view) {
 
 void draw(CPU* c, u32 part_of_screen, u32 its_camera, u32 view) {
     const u32 ROUTINE_TAKE_PART_OF_SCREEN = ra(0x800AD054u);   // (view_picture): what is drawn next is cut to it
+    keep_battle_view(part_of_screen, its_camera, view);
     view_blocks_only(c);                               // the rules and the sounds ask what is seen
     mouse_aim_view(view);
     begin_scene_packets();
@@ -64,18 +63,12 @@ void draw(CPU* c, u32 part_of_screen, u32 its_camera, u32 view) {
     darken_behind_results(view);
     big_word::go_on(view);
     read_panels(c, its_camera, view);
+    battle_view_begins_here();
     call_game(c, ROUTINE_TAKE_PART_OF_SCREEN, part_of_screen);
     put_scene_in_picture();
 }
 
 } // namespace view_drawing
 
-// In place of ENG 800A59B8 (a part of the screen, its camera, its view), once the HD look and the HUD have begun the view. False:
-// the original look is on, whose drawing is the game's
-bool draw_view(CPU* c) {
-    const u32 view = c->r[6];
-    if (!hd_on() || !view) return false;
-    view_drawing::draw(c, c->r[4], c->r[5], view);
-    hd_all_view_end(c);
-    return true;
-}
+// ENG 800A59B8 (a part of the screen, its camera, its view)
+void draw_view(CPU* c) { view_drawing::draw(c, c->r[4], c->r[5], c->r[6]); }

@@ -10,6 +10,7 @@
 // has the numbers of the models, and each model that is read is put there (lists_models.cpp).
 #include "battle_parts.h"
 #include "game/battle/match/loading_progress.h"
+#include "game/data/model_numbers.h"
 #include "models.h"
 #include "types.h"
 
@@ -101,15 +102,16 @@ private:
     }
 };
 
-const u32 FOLDERS_WITH_DRESS = ra(0x800BD8C0u);      // u16 each: the files of units that can be dressed up,
-constexpr u32 FOLDERS_DRESSED = 1205, DRESSED_COUNT = 7;     // which are there again in every dress
+constexpr u32 FOLDERS_DRESSED = 1205;                // the first of the folders of units that are there again in every dress
 
 u32 folder_of_unit(u32 type) {
     constexpr u32 FIRST_FOLDER = 1005, FIRST_LATER_TYPE = 36, LATER_FOLDERS = 997;
     const u32 number = unit_type::number(type), folder = (number < FIRST_LATER_TYPE ? FIRST_FOLDER : LATER_FOLDERS) + number;
     const u32 dress = setup::dress(MATCH_SETUP);
+    const auto& with_dress = model_numbers().folders_with_dress;
+    constexpr u32 DRESSED_COUNT = sizeof with_dress / sizeof(u16);
     for (u32 i = 0; dress && i < DRESSED_COUNT; i++)
-        if (mem_read16(FOLDERS_WITH_DRESS + i * 2) == folder) return FOLDERS_DRESSED + (dress - 1) * DRESSED_COUNT + i;
+        if (with_dress[i] == folder) return FOLDERS_DRESSED + (dress - 1) * DRESSED_COUNT + i;
     return folder;
 }
 

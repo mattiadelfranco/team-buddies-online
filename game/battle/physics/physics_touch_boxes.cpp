@@ -97,7 +97,7 @@ bool box_touches_box(u32 one, u32 other) {
     return is_tilted(one) || is_tilted(other) ? tilted_boxes_touch(one, other) : upright_boxes_touch(one, other);
 }
 
-// ENG 8007E664 (body, body): -> 1 if they touch
-u32 box_and_box(CPU* c) { return box_touches_box(c->r[4], c->r[5]); }
+// ---------------------------------------------------------------- still called by its address (recomp/physics.inc)
+u32 box_and_box(CPU* c) { return box_touches_box(c->r[4], c->r[5]); }   // ENG 8007E664
 
 }  // namespace physics
