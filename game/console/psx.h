@@ -354,8 +354,7 @@ extern AllPads g_pads;   // players 1-4: port 1 (a pad, or the multitap's slots)
 bool pads_multitap();            // the pads of players 1-4 are in a multitap in port 1 (sio.cpp)
 // more than four players (six.cpp): on in an online session of 5 or 6; port 2 then holds a second multitap
 extern bool g_six;
-void battle_pick(int map, int teams, int most, bool more); // the next battle's teams, their most buddies (0 the map's own) and its limits (BattleSetup.more), until another map is picked
-void battle_menu(int map);
+void battle_pick(int teams, int most, bool more); // the next battle's teams, their most buddies (0 the map's own) and its limits (BattleSetup.more)
 void six_offline(int teams);     // before the machine reset of a battle on this PC with five or six teams (0: it is over)
 void six_online_teams(int teams); // online: the teams of the battle that begins, computer teams too (0: it is over)
 int six_mixed_teams();           // the teams of a battle with five or six and its players in the game's own record, 0 none
@@ -413,9 +412,8 @@ bool platform_loading_frame();        // the frame that begins now is part of a 
 void platform_file_loaded();          // the game got a file: a load is under way
 void platform_loading_reset();        // no load is under way: an online session begins, or the launcher is waited for
 bool platform_loading_hold();         // fast loading: this frame is not shown (the loading screen is, 30 times a second)
-void platform_restart_hide();         // the soft reset that ends a session, and with skip_intro the start of the
-                                      // program, run unseen, unpaced and silent...
-void platform_restart_shown();        // ...up to HOME (online_menu.cpp), then the game shows again
+void platform_restart_hide();         // the console starts, or starts again: run unseen, unpaced and silent...
+void platform_restart_shown();        // ...up to the wait for a battle (battle_start.cpp), then the game shows again
 bool platform_restart_hidden();       // this frame is on that way (gpu.cpp: the window keeps its last picture)
 u64 gpu_flips();                      // frames the game has shown so far (its display start moved)
 bool gpu_frame_flat();                // widescreen 2D: the frame shown has no 3D (shown at 4:3)
@@ -524,7 +522,7 @@ void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc, int& proto);
 const int TOYS_MAP = 25;   // past the TOYS row's 25 choices: the map's own toys (cdrom.cpp map_toys)
 const int TOYS_SET = 26;   // and past it: those of the set the battle is played with ("crates", weapon_set.cpp)
 struct BattleSetup { u8 on = 0, type = 0, map = 0, limit = 1, toys = TOYS_MAP, cpus = 0, buddies = 0; tbmap::TeamStars stars = {}; u8 more = 0; }; // cpus: computer teams beside the players; buddies: the most a team can have, 4 to 12, 0 the map's own; stars: of each team; more: 1 the extended limits (rec.h: g_battle_more), 0 the game's own
-// --battle-now (battle_start.cpp): from the start straight into a battle on this PC, as the launcher's Offline Battle
+// --battle-now (offline_battle.cpp): from the start straight into a battle on this PC, as the launcher's Offline Battle
 // asks: players 1-4, each on a screen part of its own, and computer teams; map = BATTLE SELECT's map, or map_id a custom level's id (cdrom.cpp); type 0-3 (Death Match,
 // Bomb Ball, Domination, Capture), -1 the first the map has; cpus 0-11 (0 only with
 // two players or more; no more than the map has bases for), -1 as many as the map holds; buddies, stars and more as in BattleSetup
@@ -542,6 +540,7 @@ int cd_pack_file_by_id(const std::string& id);   // BATTLE SELECT's file of the 
 int cd_most_teams();                           // the most teams any map here holds, the custom levels' too: 4 to 6
 std::string cd_toys_lines();                  // what each choice of toys makes, for the launcher (cdrom.cpp)
 namespace tbmap { struct Map; }
+int cd_made_from(u32 file);                      // the disc's map that one of the port's own two is made from, -1: it is none of them
 const tbmap::Map* cd_custom_level(u32 file);    // the custom level at a BATTLE SELECT file, null none
 std::vector<u8> cd_battle_table();              // the battles of the disc's maps, as it has them (battle_list.cpp)
 std::string cd_pack_id(u32 file);              // the custom level's id at a BATTLE SELECT file, "" none
@@ -685,9 +684,6 @@ enum OnlineMode { ONLINE_QUICK, ONLINE_HOST, ONLINE_JOIN, ONLINE_LISTED }; // LI
 const char* online_start(OnlineMode mode, const std::string& address);
 // the arguments for that session (as on the command line); false: why not
 bool online_args(OnlineMode mode, const std::string& address, std::vector<std::string>& args, std::string& why);
-// the waiting room over the main menu (online_menu.cpp)
-void online_menu_frame(CPU* c);             // rt_call: DrawOTag of the flip (ra 0x8001C204), the frame's list linked
-void menus_frame();                         // battle_start.cpp, rt_call: before the menus' frame (f_MNU_800C35B4)
 BattleSetup battle_that_fits(int players);  // battle_start.cpp: for a session whose host picked none, or one too small
 // the battles of a session (session_battle.cpp)
 void session_battle_reset();                // the machine was reset
@@ -699,6 +695,3 @@ bool online_team_cpu(int team);             // the computer has it: one more, or
 int online_player_view(int player);         // the view of a session's player in this battle
 void online_series_menus();                 // online_view.cpp: a session is between battles (a battle's result is due)
 const int FLOW_PLAYERS = 6;                 // players of a session at most
-void online_menu_reopen(const char* note);  // after the coming soft reset, HOME shows this line
-                                            // (nullptr: there is no soft reset after all)
-bool online_menu_reopen_pending();          // it will

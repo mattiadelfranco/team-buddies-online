@@ -13,6 +13,7 @@
 #include "hud_views.h"
 #include "game/menus/hd_front.h"
 #include "game/menus/loading_screen.h"
+#include "game/menus/waiting_screen.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -101,7 +102,7 @@ u32 links() { return g_six ? 0x8000B000u : ra(0x800BB37Cu); } // per view 12 byt
 } // namespace
 
 // a nickname as the font's Latin-1 letters (the launcher writes UTF-8: two-byte letters up to U+00FF become one byte)
-static std::string latin1(const char* s) {
+std::string latin1(const char* s) {
     std::string r;
     for (const u8* p = (const u8*)s; *p; p++) {
         if ((p[0] == 0xC2 || p[0] == 0xC3) && (p[1] & 0xC0) == 0x80) { r += (char)(((p[0] & 3) << 6) | (p[1] & 0x3F)); p++; }
@@ -201,6 +202,7 @@ int hud_modern_overlays(int ww, int wh, const FpsOverlay** out) {
     buddy_pick_pods({}); // until the pods are drawn
     if (ww <= 0 || wh <= 0) return 0;
     if (const FpsOverlay* loading = loading_screen_overlay(ww, wh)) { out[0] = loading; return 1; }
+    if (const FpsOverlay* waiting = waiting_screen_overlay(ww, wh)) { out[0] = waiting; return 1; }
     if (const FpsOverlay* menu = hd_front_overlay(ww, wh)) { out[0] = menu; return 1; } // the front end: no battle
     double vw, vh;
     picture_size(ww, wh, 240, vw, vh);

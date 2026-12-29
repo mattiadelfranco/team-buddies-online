@@ -71,6 +71,8 @@ void notice_show(const char* text, int seconds = 6);
 // one chip that changes in place (a wait's countdown), text as in notice_show: shown while it is set again (it goes
 // by itself 2 s after the last time); nullptr or "" takes it away (it fades out)
 void notice_status(const char* text);
+// words of the port's own over the picture in the launcher's language, as Latin-1 (notice_words.inc); English when it has none
+std::string in_players_language(const std::string& english);
 const FpsOverlay* notice_overlay(int window_w, int window_h); // nullptr while there is none
 
 // --- online_pause.cpp: the battle's pause menu (START or the menu button over the picture, keys, pad or mouse) ---

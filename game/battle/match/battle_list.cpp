@@ -49,6 +49,15 @@ std::vector<BattleOffered> battles_of_level(const tbmap::Map& level) {
     return battles;
 }
 
+// The port's own two maps, made from one of the disc's (Four Fords, The Great Flood), have its Death Match alone
+std::vector<BattleOffered> battles_of_made(u32 made_from) {
+    std::vector<BattleOffered> battles;
+    if (made_from >= maps_of_disc().size()) return battles;
+    for (const BattleOffered& of_base : maps_of_disc()[made_from])
+        if (of_base.record == tbmap::type_of_mode(tbmap::DEATHMATCH).record) battles.push_back(of_base);
+    return battles;
+}
+
 // A name or a word of the game goes in a line without what separates them there
 std::string in_a_line(const std::string& words) {
     std::string out;
@@ -88,6 +97,7 @@ std::string words_line() {
 
 std::vector<BattleOffered> battles_offered(u32 map) {
     if (const tbmap::Map* level = cd_custom_level(map)) return battles_of_level(*level);
+    if (const int made_from = cd_made_from(map); made_from >= 0) return battles_of_made((u32)made_from);
     return map < maps_of_disc().size() ? maps_of_disc()[map] : std::vector<BattleOffered>{};
 }
 
