@@ -1,13 +1,11 @@
 // scene_named_picture.cpp - one of the battle's pictures on a square that faces the camera (scene_named_picture.h; ENG 8008F188)
 #include "scene_named_picture.h"
-#include "game/battle/memory/game_records.h"
 #include "game/hd/models/picture_part.h"
-#include "game/recompiled/region.h"
 
 namespace scene {
 
 Pictured picture_on(const effect_shapes::Watcher::Card& card, const PictureOnCard& picture) {
-    const thing_pictures::Number number = thing_pictures::number_of(ra(0x80049964u) + picture.number * named_picture::SIZE);
+    const thing_pictures::Number number = thing_pictures::at_place(picture.place);
     const thing_pictures::Picture& its = thing_pictures::picture(number);
     const PicturePart whole = {number, its.first_row, 0, 0, (int)its.width - 1, (int)its.height - 1};
     const float right = 1 - 1 / (float)its.width, bottom = 1 - 1 / (float)its.height;   // where its last dots begin: the game lays them on the edge

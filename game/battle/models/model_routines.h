@@ -30,5 +30,4 @@ REC_API void read_moves(CPU* c);
 REC_API void finish_moves(CPU* c);
 REC_API void show_order(CPU* c);
 REC_API u32 read_model(CPU* c);
-REC_API void set_picture_place(CPU* c);
 }
