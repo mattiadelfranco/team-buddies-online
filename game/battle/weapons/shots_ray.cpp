@@ -2,10 +2,11 @@
 // from each thing it strikes to the next (lightning, flames); the other, a beam, strikes once, as it leaves the weapon.
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
-#include "game/battle/sounds/battle_sounds.h"
-#include "shots.h"
 #include "game/battle/maths/calculations.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/recompiled/region.h"
+#include "shots.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -13,8 +14,6 @@ namespace shots {
 namespace {
 
 // ---- the game's routines used here, with what they take
-const u32 ROUTINE_POINTS_AT = ra(0x800725A4u);     // (a record, a thing): the record is to hear when the thing ends
-const u32 ROUTINE_NO_LONGER = ra(0x80074B50u);     // the same two: it need not any more
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (-> a place)
 const u32 ROUTINE_FIND_ON_LINE = ra(0x8006E120u);  // (kinds of thing, from where, to where, a thing to pass by): a thing or 0
 const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);     // (a body, where its middle comes)
@@ -25,9 +24,6 @@ const u32 ROUTINE_MAKE_GLOW = ra(0x8008E3D8u);     // (an effect, the thing it s
 const u32 ROUTINE_MAKE_FLAME = ra(0x80086228u);    // (an effect, where, 0, how it looks, its size, ...): the effect
 const u32 ROUTINE_SHOW = ra(0x80084868u);          // (which of the ready-made effects, -> a place, -> a direction or 0)
 // ours, each of them a routine of the game's too
-const u32 ROUTINE_CHOOSE_PREY = ra(0x8010852Cu);   // (a shot): a thing, 0 none
-const u32 ROUTINE_TAKE_PLACE = ra(0x80106E34u);
-const u32 ROUTINE_MAKE_BLAST = ra(0x8010DF64u);    // (where, whether the battle is to know of it)
 
 const u32 SHOTS_LIST = ra(0x801198F8u);
 
@@ -60,15 +56,15 @@ void show_blue_strike(CPU* c, u32 place_at) { show_strike(c, place_at, 0x808000,
 // ---- the ray that leaps
 // What it strikes in this step, 0 nothing: whoever sits in a vehicle is struck through it
 u32 next_struck(CPU* c, u32 ray) {
-    u32 prey = call_game(c, ROUTINE_CHOOSE_PREY, ray);
+    u32 prey = choose_prey(c, ray);
     if (prey && kind_of_thing(c, prey) == KIND_UNIT && unit::vehicle(prey)) {
         const u32 ride = unit::vehicle(prey);
-        call_game(c, ROUTINE_NO_LONGER, ray, prey);
-        call_game(c, ROUTINE_POINTS_AT, ray, ride);
+        lists::watch_once_less(ray, prey);
+        lists::start_to_watch(ray, ride);
         prey = ride;
     }
     const u32 last = shot::shooter(ray);
-    if (last && last != shot::owner(ray)) call_game(c, ROUTINE_NO_LONGER, ray, last);
+    if (last && last != shot::owner(ray)) lists::watch_once_less(ray, last);
     shot::prey.set(ray, prey);
     shot::shooter.set(ray, prey);
     return prey;
@@ -230,7 +226,7 @@ void go_all_the_way(CPU* c, u32 beam) {
 // an explosion where the beam ends (make_blast), which hits all that is within reach
 void explode(CPU* c, u32 beam) {
     if (game_list::used(SHOTS_LIST) >= shots_most()) return;
-    const u32 blast = call_game(c, ROUTINE_MAKE_BLAST, call_game(c, ROUTINE_TAKE_PLACE), 1);
+    const u32 blast = make_blast(c, take_place(), true);
     if (!blast) return;
     call_own(c, blast, LAUNCH, shot::type(beam), shot::owner(beam));
     call_game(c, ROUTINE_MOVE_BODY, blast + thing::BODY, shot::place.at(beam, 0));
@@ -292,30 +288,26 @@ void show_beam(CPU* c, u32 beam, u32 start_at, bool struck) {
 
 }
 
-// GAME 8010AC74: a step of a ray: it leaps from where it is to the nearest thing it can strike.
-// in: the ray. out: 1 while it goes on, 0 when its range is used up or there is nothing to strike
-u32 step_ray(CPU* c) {
-    const u32 ray = c->r[4];
+// A step of a ray: it leaps from where it is to the nearest thing it can strike.
+bool step_ray(CPU* c, u32 ray) {
     const u32 struck = next_struck(c, ray);
     if (struck) strike(c, ray, struck);
     else if (shot::range_left(ray) == shot_type::range(shot::type(ray))) show_miss(c, ray);
 
     if (number_of(ray) == VIOLET) show_violet_strike(c, shot::place.at(ray, 0));
     else show_blue_strike(c, shot::place.at(ray, 0));
-    if (!struck || shot::range_left(ray) <= 0) return 0;
+    if (!struck || shot::range_left(ray) <= 0) return false;
 
     const u32 prey = shot::prey(ray);                      // the game does not ask whether that was its end
     const Vector here = get(shot::place, ray);
     write_direction({apart(unit::x(prey), here.x), apart(unit::y(prey), here.y), apart(unit::z(prey), here.z)},
                     shot::heading.at(ray, 0));
     copy_place(shot::place.at(ray, 0), prey + thing::BODY + body::POSITION);
-    return 1;
+    return true;
 }
 
-// GAME 8010C390: a beam strikes, as it leaves the weapon: the first thing on its way, if the ground is not before it.
-// in: the beam
-void strike_at_once(CPU* c) {
-    const u32 beam = c->r[4];
+// A beam strikes, as it leaves the weapon: the first thing on its way, if the ground is not before it.
+void strike_at_once(CPU* c, u32 beam) {
     const StackRoom room(c, PLACE_BYTES);
     const u32 start_at = room.address();
     copy_place(start_at, shot::place.at(beam, 0));
@@ -331,5 +323,9 @@ void strike_at_once(CPU* c) {
     }
     show_beam(c, beam, start_at, struck);
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/shots.inc)
+u32 step_ray(CPU* c) { return step_ray(c, c->r[4]); }        // GAME 8010AC74
+void strike_at_once(CPU* c) { strike_at_once(c, c->r[4]); }  // GAME 8010C390
 
 }
