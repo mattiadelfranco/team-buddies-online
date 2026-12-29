@@ -339,7 +339,7 @@ bool would_touch_body(CPU* c, u32 moved, u32 other, u32 place) {
     const u32 first_half = position::first_half(its_place);
     const u32 second_half = position::second_half(its_place);
     copy_place(its_place, place);
-    const bool touches = physics::bodies_touch(c, moved, other);
+    const bool touches = physics::bodies_touch(moved, other);
     position::first_half.set(its_place, first_half);
     position::second_half.set(its_place, second_half);
     return touches;

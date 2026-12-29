@@ -186,7 +186,7 @@ void stop_at(CPU* c, u32 crate, u32 other) {
     const s32 speed_x = crate::speed_x(crate) - crate::speed_x(other);
     const s32 speed_z = crate::speed_z(crate) - crate::speed_z(other);
     const bool comes_nearer = (s32)((u32)product(speed_x, away.sine) + (u32)product(speed_z, away.cosine)) < 0;
-    if (!comes_nearer || !physics::bodies_touch(c, body, other_body)) return;
+    if (!comes_nearer || !physics::bodies_touch(body, other_body)) return;
     crate::speed_x.set(crate, 0);
     crate::speed_z.set(crate, 0);
 }
