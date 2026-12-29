@@ -645,7 +645,7 @@ bool variant_ground() {
 
 // ENG 800A5A88, loading a level: after the zone map (800A65BC). The heights, their bounds, the tiles, the animated cells
 // and the light (800A5AC8) are in already: change the grids, then work out the bounds and the light again.
-void six_more_land(CPU* c) {
+void six_more_land() {
     const bool more = more_land_on() && make_more_land();
     if (more) ground_tiles();
     const bool var = variant_ground();   // after more land: the variant was laid out on the map with it
@@ -1160,12 +1160,6 @@ u32 six_view() {
 
 // ---------------------------------------------------------------- the old forms: who calls them has the values in registers yet
 void six_pad_index(CPU*) { six_pad_index(); }                            // battle_load.cpp
-void six_bases(CPU* c) { c->r[21] = six_bases(c->r[21]); }               // crates_setup.cpp
-void six_house(CPU* c) {                                                 // the same
-    const BaseThings things = six_house(c->r[19], {c->r[20], c->r[22]});
-    c->r[20] = things.house;
-    c->r[22] = things.sign;
-}
 void six_spawn(CPU* c) {                                                 // ENG 800707A0 (the same)
     c->r[17] = six_first_units(c->r[17], c->r[16]);
     c->r[16] = 0;

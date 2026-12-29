@@ -26,7 +26,7 @@ struct Flash final : Effect {
 };
 struct Spark final : Effect {
     using Effect::Effect;
-    bool step(CPU* c, u32 effect) const override { return effects::step_spark(c, effect); }
+    bool step(CPU* c, u32 effect) const override { return effects::step_spark(effect); }
 };
 struct Feather final : Effect {
     using Effect::Effect;
@@ -76,7 +76,7 @@ struct EdgeGlow final : SmallEffect {
 };
 struct Piece final : SmallEffect {
     using SmallEffect::SmallEffect;
-    bool step(CPU* c, u32 effect) const override { return effects::step_piece(c, effect); }
+    bool step(CPU* c, u32 effect) const override { return effects::step_piece(effect); }
 };
 struct Bolt final : SmallEffect {
     using SmallEffect::SmallEffect;
