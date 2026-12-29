@@ -42,6 +42,14 @@ const std::vector<Subject> SUBJECTS = {
     {"models", {
         {"folders_with_dress", 0x800BD8C0, U16, 7},
     }},
+    {"vehicles", {
+        {"frames_of_move", 0x80119858, U16, 22},
+        {"walker_parts", 0x80119884, U16, 11},
+        {"boss_parts", 0x801198A0, U32, 11},
+        {"leg_points", 0x80119818, S16, 16},
+        {"thrown_from", 0x800C7404, S16, 3},
+        {"thrown_by", 0x800C740C, S16, 3},
+    }},
 };
 
 uint32_t bytes_of(Kind kind) { return kind <= U8 ? 1 : kind <= U16 ? 2 : 4; }

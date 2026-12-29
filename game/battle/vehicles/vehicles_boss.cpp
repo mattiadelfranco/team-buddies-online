@@ -14,6 +14,7 @@
 #include "game/battle/physics/bodies.h"
 #include "game/battle/physics/physics.h"
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/data/vehicle_numbers.h"
 #include "vehicles.h"
 #include <algorithm>
 #include <cstdlib>
@@ -32,9 +33,6 @@ namespace {
 
 const u32 BOSS_ROUTINES = ra(0x800C7414u);
 const u32 MIDDLE_OF_BODY = ra(0x800C73FCu);       // the way from its place to there, a position
-const u32 THROWN_FROM = ra(0x800C7404u);          // the way from its place to whom it throws, before it is turned
-const u32 THROWN_BY = ra(0x800C740Cu);            // and how fast that one goes, and where to
-const u32 PARTS_THAT_MOVE = ra(0x801198A0u);      // which parts of the legs each move is of, a bit each, u32
 const u32 POSES_AT = ra(0x8011A51Cu);             // -> the file of its poses
 const u32 UNIT_TYPES = ra(0x80119B00u);           // -> the numbers of each type of unit (unit_type)
 const u32 CLOCK = ra(0x800BDF9Cu);                // milliseconds
@@ -545,14 +543,16 @@ void throw_caught(CPU* c, u32 the_boss) {
     shots::set_flag(unit::body_flags, caught, unit::IN_AIR);
     copy_place(caught + unit::POSITION, the_boss + vehicle::POSITION);
     if (boss::leaping(the_boss) != ON_GROUND || !throws(the_boss) || !LEGS_OF_BOSS.is_at_end(the_boss, walker::KICKING_LEG)) return;
-    const auto in_world = [the_boss](u32 way, const Vector& from) { return shots::turned(vehicle::turn, the_boss, vector_at(way), from); };
-    write_vector(caught + unit::POSITION, in_world(THROWN_FROM, vector_at(the_boss + vehicle::POSITION)));
+    const auto in_world = [the_boss](const s16 (&way)[3], const Vector& from) {
+        return shots::turned(vehicle::turn, the_boss, {way[0], way[1], way[2]}, from);
+    };
+    write_vector(caught + unit::POSITION, in_world(vehicle_numbers().thrown_from, vector_at(the_boss + vehicle::POSITION)));
     shots::clear_flag(unit::body_flags, caught, unit::SPUN);
     bodies::end_launch(c, caught);
     shots::set_flag(unit::body_flags, caught, unit::SHOWN);
     shots::clear_flag(unit::body_flags, caught, unit::IN_AIR);
     call_game(c, ROUTINE_ROLL_OVER, the_boss, caught);
-    write_vector(unit::thrown_x.at(caught), in_world(THROWN_BY, {0, 0, 0}));
+    write_vector(unit::thrown_x.at(caught), in_world(vehicle_numbers().thrown_by, {0, 0, 0}));
     call_game(c, ROUTINE_UNIT_STEP, caught);
     lists::watch_once_less(the_boss, caught);
     boss::caught.set(the_boss, 0);
@@ -577,7 +577,7 @@ void step_legs_of_boss(CPU* c, u32 the_boss) {
         const u32 move = LEGS_OF_BOSS.moves(the_boss, part);
         LEGS_OF_BOSS.step(the_boss, part);
         if (part == walker::KICKING_LEG && move == walker::STANDS) continue;     // that leg does as the other move has it
-        figures::pose_bones(c, mem_read32(POSES_AT), LEGS_OF_BOSS.frame(the_boss, part), poses_of(the_boss), mem_read32(PARTS_THAT_MOVE + 4 * move));
+        figures::pose_bones(c, mem_read32(POSES_AT), LEGS_OF_BOSS.frame(the_boss, part), poses_of(the_boss), vehicle_numbers().boss_parts[move]);
     }
     const u32 driver = vehicle::driver(the_boss);
     if (driver && unit::goal_unit(driver)) turn_to_goal(the_boss);
