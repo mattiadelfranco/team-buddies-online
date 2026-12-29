@@ -3,6 +3,7 @@
 #pragma once
 #include "game/battle/memory/game_records.h"
 #include "game/battle/weapons/shots.h"   // vectors, angles, and calling a routine of the game
+#include "physics_routines.h"
 #include <functional>
 #include <vector>
 
@@ -25,7 +26,7 @@ inline s32 dot(const Vector& a, const Vector& b) {
 inline u32 squared(const Vector& v) { return (u32)dot(v, v); }
 
 // From one place to another, in the 16 bits the game keeps. On a map larger than the game's own the first form stops at
-// their ends (map_sub16, rec.h); the port has that in most routines, not in all.
+// their ends (map_sub16, map_size_routines.h); the port has that in most routines, not in all.
 inline Vector way_between(const Vector& from, const Vector& to) {
     return {shots::apart(to.x, from.x), shots::apart(to.y, from.y), shots::apart(to.z, from.z)};
 }

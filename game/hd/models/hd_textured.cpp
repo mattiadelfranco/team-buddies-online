@@ -1,5 +1,6 @@
 // hd_textured.cpp - reads the HD look's models with a picture on them (hd_textured.h).
 #include "hd_textured.h"
+#include "game/battle/memory/places_routines.h"
 #include "shared/tbmap.h"
 #include <algorithm>
 #include <array>

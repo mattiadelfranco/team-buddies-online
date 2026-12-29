@@ -2,6 +2,8 @@
 // picture after another, a crate pad's too, and the bubbles of lava.
 #include "ground.h"
 #include "team_palettes.h"
+#include "game/battle/camera/view_routines.h"
+#include "game/battle/crates/big_pad_routines.h"
 #include "shared/team_colours.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/buddies/units.h"

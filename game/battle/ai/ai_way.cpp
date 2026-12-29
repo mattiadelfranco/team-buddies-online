@@ -8,6 +8,7 @@
 // one it is made for: the numbers below are rows of the disc's ACTION table, which gives the sort of goal and how it
 // moves. A place is the address of a `position`.
 #include "ai.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/maths/calculations.h"
 #include <initializer_list>
 

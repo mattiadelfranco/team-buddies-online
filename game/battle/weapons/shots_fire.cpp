@@ -6,6 +6,7 @@
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
 #include "game/battle/sounds/battle_sounds.h"
 #include "shots.h"
+#include "weapon_routines.h"
 #include "game/battle/maths/calculations.h"
 #include "game/recompiled/region.h"
 #include <algorithm>

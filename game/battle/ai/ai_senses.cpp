@@ -5,6 +5,7 @@
 // (0, 100) and (4000, 0) an enemy close by is worth 100, one 2000 away 50, one past 4000 nothing. The others put senses
 // together: the least of them ("armed AND near"), the most ("hurt OR alone"), their mean.
 #include "ai.h"
+#include "game/battle/map/map_size_routines.h"
 
 namespace ai {
 namespace {

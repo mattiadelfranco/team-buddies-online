@@ -11,6 +11,7 @@
 //
 // Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory, the game's mistakes included.
 #include "lists.h"
+#include "game/battle/ai/ai_routines.h"
 #include "game/recompiled/region.h"
 
 namespace lists {

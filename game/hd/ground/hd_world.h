@@ -1,7 +1,9 @@
 // hd_world.h - trial of the HD look (TB_HD): ground drawn as shapes, ink around the models (hd_source.cpp, hd_ground.cpp)
 #pragma once
+#include "game/battle/map/map_size_routines.h"
 #include "game/console/psx.h"
 #include "hd_squares.h"
+#include "game/hd/effects/hd_effect_routines.h"
 #include "game/hd/scene/scene_camera.h"
 #include "game/hd/scene/scene_drawing.h"
 #include <array>

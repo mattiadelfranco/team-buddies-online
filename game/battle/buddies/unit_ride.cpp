@@ -3,6 +3,7 @@
 //
 // A vehicle has up to nine seats, the first the driver's. A unit in one is no thing of its own any more: it has no
 // shape to bump into, does not move, and the vehicle's code carries it along.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "units.h"
 

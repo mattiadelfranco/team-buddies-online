@@ -1,5 +1,6 @@
 // team_end.cpp - the end of a battle: who has won and who has lost, what their screens show then, and what a mission that
 // was won opens. GAME 800F0114-800F22F8, hooked in recomp/teams.inc. The rules that decide that it ends: mode_rules.cpp.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/maths/calculations.h"
 #include "game/hud/big_word.h"
 #include "game/battle/sounds/end_music.h"
@@ -72,7 +73,7 @@ void show_text_of(u32 some_ending) {
 
 u32 view_of(u32 number) { return view_link::view(view_link_at(number)); }
 
-// The teams an ending makes win are kept on the stack, from the fifth on elsewhere (winner_place, rec.h)
+// The teams an ending makes win are kept on the stack, from the fifth on elsewhere (winner_place, rule_routines.h)
 struct Winners {
     u32 list, count = 0;
     void add(u32 number) { mem_write32(winner_place(list, count++ * 4), number); }

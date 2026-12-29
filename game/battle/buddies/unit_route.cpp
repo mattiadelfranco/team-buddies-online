@@ -1,5 +1,6 @@
 // unit_route.cpp - the rewrite's units family: the way a level has laid out for a unit, a round of places it walks to one
 // after the other, and what lies ahead of it.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/map/level_parts.h"
 #include "game/battle/maths/random_numbers.h"

@@ -7,6 +7,7 @@
 #include "game/battle/memory/stack_room.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/battle/memory/team_table.h"
+#include "team_routines.h"
 
 const u32 GROUP_COUNT = ra(0x800C04B8u);             // how many teams there are and groups of the level's units
 const u32 TEAM_COUNT = ra(0x800BDFBCu);              // how many teams this battle has, without the groups

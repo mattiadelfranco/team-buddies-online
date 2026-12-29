@@ -7,6 +7,8 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
+#include "ground_routines.h"
+#include "map_size_routines.h"
 
 namespace terrain {
 

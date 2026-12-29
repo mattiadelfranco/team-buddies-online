@@ -1,6 +1,7 @@
 // mode_load.cpp - the rewrite's rules family: a level's mission script is loaded. Its head says how many records of each sort
 // follow (script_head); then they come one after the other, each behind the number of its sort. What becomes of a sensor, a
 // rule or an ending is in mode_script.cpp; the level editor's docs/FORMATS.md, "Mission script", describes the file.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/battle_storage.h"
 #include "game/data/disc_files.h"
 #include "game/battle/map/level_parts.h"

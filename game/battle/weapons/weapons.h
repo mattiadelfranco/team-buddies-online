@@ -4,6 +4,7 @@
 #pragma once
 #include "game/battle/sounds/battle_sounds.h"
 #include "shots.h"
+#include "weapon_routines.h"
 #include "game/recompiled/region.h"
 
 namespace weapons {
