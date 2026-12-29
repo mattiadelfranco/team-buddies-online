@@ -184,7 +184,6 @@ void settings_load(const std::string& path) {
         if (v == "english") s.language = 0;
         else if (v == "italian") s.language = 1;
         else if (v == "spanish") s.language = 2;
-        else if (v == "ask") s.language = -1;
     }
     B("fast_loading", s.fast_loading);
     B("check_updates", s.check_updates);
@@ -355,8 +354,8 @@ bool settings_save(const std::string& path) {
         f << "move_to_aim = " << b(s.move_to_aim) << "\n";
         f << "; Story Mode opens at the main menu: its logos and intro movies are not shown (battles never show them)\n";
         f << "skip_intro = " << b(s.skip_intro) << "\n";
-        f << "; the European disc's language: english, italian or spanish (its language screen is not shown), or ask\n";
-        f << "language = " << (s.language == 1 ? "italian" : s.language == 2 ? "spanish" : s.language < 0 ? "ask" : "english") << "\n";
+        f << "; the European disc's language: english, italian or spanish\n";
+        f << "language = " << (s.language == 1 ? "italian" : s.language == 2 ? "spanish" : "english") << "\n";
         f << "; loading screens go by as fast as the PC can run the game (it still reads the whole disc file)\n";
         f << "fast_loading = " << b(s.fast_loading) << "\n";
         f << "; the launcher looks for a newer release on GitHub when it opens\n";

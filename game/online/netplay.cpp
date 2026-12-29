@@ -263,7 +263,7 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 113: a new unit of a type is made by the port's own code too (species_new.cpp)
 // 114: the models, the figures and the bones of a battle run through the port's own code too (lists_models.cpp, lists_figures.cpp)
 // 115: the ground's rules run through the port's own code too (rec.h, OURS_GROUND), and so do the loop that plays a battle until
-//     it is left, its pause and its end (match_turn.cpp, OURS_START)
+//     it is left, its pause and its end (match_turn.cpp)
 // 116: online battles no longer wait for the others' pads, and the fingerprint two players compare is over all the memory the battle
 //     took (machine_memory.h); a team can have up to twelve Buddies, which brings the extended limits
 // 117: what a shot answers when it is asked what it is runs through the port's own code too (shots_life.cpp)
@@ -545,7 +545,6 @@ bool s_pending_start = false;   // the lobby is done: the next soft reset begins
 // the session's first frames, power-on to its first battle: every machine runs them by itself as fast as it can, unseen
 // (the window keeps the waiting room's picture), with pads made up the same way everywhere; the lockstep begins there
 bool s_warp = false;
-const u32 WARP_CAP = 5400;      // frames; no battle reached by then: the lockstep begins where the game is
 bool s_pending_offline = false; // the player left: the next soft reset gives this machine its own cards and settings
 bool s_party_over = false;      // the session ended between battles: leave at the next netplay_sync
 // --exit-after-session (the launcher's ONLINE page starts the game so): leaving the waiting room or the session closes
@@ -3986,16 +3985,15 @@ static void frame_step() {
 }
 
 // The session's start. Nothing here waits for anyone: what a frame gets depends on the frame and the game's own
-// state alone, so every machine arrives at the same frame in the same state, each in its own time. Player 1 taps
-// START through the logos, the movies and the title; then the first battle begins (session_battle.cpp).
+// state alone, so every machine arrives at the same frame in the same state, each in its own time: the one the first
+// battle begins at (session_battle.cpp).
 // False: the warp ended at this frame (on every machine), the lockstep goes on from it.
 static bool warp_frame() {
     receive(); // a player leaving; the others' packets are their own made-up pads, or wait in the ring
     if (s_active) check_hashes();
     if (!s_active) return true;
     const NetInput neutral = {0, 0x80, 0x80, 0x80, 0x80};
-    if (!session_arrives() || s_frame >= WARP_CAP) {
-        if (session_arrives()) plog("netplay: the first battle was not reached: the players' own buttons from here\n");
+    if (!session_arrives()) {
         // as at power-on: the first `delay` frames have no input from anyone yet
         for (u32 f = s_frame; f < s_frame + (u32)s_delay; f++)
             for (int j = 0; j < s_players; j++) store(j, f, neutral);
@@ -4006,11 +4004,7 @@ static bool warp_frame() {
     }
     // stored right before it is used: a packet from a machine far ahead may have landed in this ring slot
     // (that machine sends it again while it waits)
-    for (int j = 0; j < s_players; j++) {
-        NetInput in = neutral;
-        if (j == 0 && s_frame % 16 < 6) in.buttons = PAD_START;
-        store(j, s_frame, in);
-    }
+    for (int j = 0; j < s_players; j++) store(j, s_frame, neutral);
     s_local_upto = s_frame;
     frame_hash();
     static u32 sent = 0; // the others see this machine is alive (and get its fingerprints)

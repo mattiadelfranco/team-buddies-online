@@ -483,26 +483,12 @@ void bios_init() {
     for (u32 i = 0; i < 0x20; i++) wr32(0x80000674 + i * 4, 0x80001800 + i * 4);
 }
 
-static const u32 RAM_SIZE_WORD = ra(0x80014E94u);   // the SN startup's RAM size (USA and Europe alike)
-
 void bios_boot(const std::vector<u8>& exe) {
-    u32 pc0 = *(u32*)&exe[0x10], gp = *(u32*)&exe[0x14];
     u32 taddr = *(u32*)&exe[0x18], tsize = *(u32*)&exe[0x1C];
     u32 baddr = *(u32*)&exe[0x28], bsize = *(u32*)&exe[0x2C];
-    u32 sp = *(u32*)&exe[0x30] ? *(u32*)&exe[0x30] + *(u32*)&exe[0x34] : 0x801FFFF0;
     if (tsize > exe.size() - 0x800) tsize = (u32)exe.size() - 0x800;
     ram_put(taddr, &exe[0x800], tsize);
     ram_fill(baddr, 0, bsize);
-    // The SN startup (__SN_ENTRY_POINT) puts the stack at the top of RAM and the heap under it, from the RAM size
-    // word the program carries: 2 MB. Told the port's RAM size instead (rec.h; less the port's own top 1 MB), the
-    // game's heap (SYS's allocator) has 13 MB more, for custom levels (maps/*.tbmap).
-    if (rd32(RAM_SIZE_WORD) == 0x200000) wr32(RAM_SIZE_WORD, PORT_RAM & RAM_MASK);
-    g_cpu.r[28] = gp;
-    g_cpu.r[29] = sp;
-    g_cpu.r[30] = sp;
-    g_cpu.r[31] = 0;
-    g_cpu.pc = pc0;
-    plog("boot: entry %08X sp %08X gp %08X text %08X+%X\n", pc0, sp, gp, taddr, tsize);
 }
 
 // ---------------------------------------------------------------- dispatch
