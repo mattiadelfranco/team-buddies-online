@@ -1,5 +1,5 @@
-// icon_atlas.h - the atlas of keyboard and Xbox button glyphs that replace the game's PlayStation prompts
-// (icons.cpp): its layout, painted once at startup by icon_atlas_build (icon_atlas.cpp: GDI+ on Windows;
+// icon_atlas.h - the atlas of keyboard and Xbox button glyphs that the words show in place of the game's
+// PlayStation prompts (game_text.cpp): its layout, painted once at startup by icon_atlas_build (icon_atlas.cpp: GDI+ on Windows;
 // icon_atlas_draw.cpp: drawn by hand in the SDL build) and kept by icon_atlas_common.cpp.
 #pragma once
 #include "game/console/psx.h"

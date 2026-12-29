@@ -1,12 +1,12 @@
-// gpu_hw.h - the hardware renderer's part that knows no graphics API (the rest: gpu_sdlgpu.cpp): the
-// vertex and constant layouts of gpu.hlsl, batching of PS1 primitives, the CPU copy of VRAM, dirty tiles and the
-// HD letter atlas's layout. A backend supplies the render targets and the drawing.
+// gpu_hw.h - the hardware renderer's part that knows no graphics API (the rest: gpu_sdlgpu.cpp): the vertex and constant
+// layouts of gpu.hlsl, what waits to be drawn and in which order, and what of the HD look is worked out on the processor.
+// A backend supplies the render targets and the drawing. The two pictures of a battle lie one below the other in one target
+// (screen.h), and places are given in its dots, whatever the resolution is.
 #pragma once
 #include "game/console/psx.h"
 #include "game/hd/models/hd_card.h"
 #include "game/hd/models/hd_textured.h"
 #include "game/hd/ground/hd_world.h"
-#include "texpack.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -20,43 +20,28 @@
 #include <unordered_map>
 #include <vector>
 
-const int HW_SHARP = 0x100; // renderer-only primitive flag: never texture-filtered
+constexpr int TARGET_WIDE = 1024, TARGET_HIGH = 512;   // of what the renderer draws in, in the game's dots
 
 struct HwVertex {
-    float x, y;
+    float x, y, w;           // w: how far it is; the vertex shader multiplies the position by it
     u32 color;
-    float u, v;
-    u32 a0, a1;
-    u32 box;  // texels the primitive uses: u0 | v0 << 8 | u1 << 16 | v1 << 24 (the smoothing stays inside)
-    u32 cell; // the picture in place of its texels: its cell in the atlas, x | y << 14 (flag 128)
-    float w = 1.f; // perspective (PGXP): the vertex shader multiplies the position by it
+    float u, v;              // on its picture
+    u32 cell;                // of the backdrop's picture (hd_back), from 1 on; 0: it has only its colour
 };
-static_assert(sizeof(HwVertex) == 40, "the vertex layout of gpu_sdlgpu.cpp");
+static_assert(sizeof(HwVertex) == 28, "the vertex layout of gpu_sdlgpu.cpp");
 
 struct DrawCB {
-    s32 pass_mode;
-    float src_factor;
+    float strength;          // the drawn colours are multiplied by it
     s32 scale;
-    s32 smooth_textures;
+    s32 copy_off[2];
     float rect[4];
     float fill[4];
-    s32 copy_off[2];
-    s32 unused[2]; // to a whole row of the shaders' registers
 };
+static_assert(sizeof(DrawCB) == 48, "gpu.hlsl's Draw");
 
 struct HwRect { int x0, y0, x1, y1; }; // render target pixels, x1 / y1 exclusive
 
 void write_png(const std::string& path, const u8* rgba, int w, int h, int pitch); // platform_common.cpp
-
-static inline u32 rgb555_to_rgba(u16 p) {
-    u32 r = p & 31, g = (p >> 5) & 31, b = (p >> 10) & 31;
-    auto e = [](u32 c) { return (c * 255 + 15) / 31; };
-    return e(r) | (e(g) << 8) | (e(b) << 16) | ((p & 0x8000) ? 0xFF000000u : 0);
-}
-static inline u16 rgba_to_555(u32 c) {
-    auto q = [](u32 v) { return (v * 31 + 127) / 255; };
-    return (u16)(q(c & 0xFF) | (q((c >> 8) & 0xFF) << 5) | (q((c >> 16) & 0xFF) << 10) | ((c >> 24) > 127 ? 0x8000 : 0));
-}
 
 // The vertices that wait to be drawn: what the renderers use of a vector, but the room resize(n) adds is left as it is, for
 // the caller to write all of it (filling it first was a quarter of an in-between picture's time with the HD ground).
@@ -80,19 +65,17 @@ struct HwBatch {
     void clear() { n = 0; }
     void push_back(const HwVertex& v) { const HwVertex o = v; need(n + 1); p[n++] = o; }
     void resize(size_t m) { need(m); n = m; }
-    void resize(size_t m, const HwVertex& v) { const HwVertex o = v; need(m); if (m > n) std::fill(p + n, p + m, o); n = m; }
 };
 
 struct HwRenderer : Renderer {
-    u16* shadow;
     int S = 1;
     int MS = 1;                    // samples per pixel of the render target (MSAA)
     int want_ms = 1;               // what the setting asked for when it was made (the GPU may give fewer)
     int want_s = 1;                // the same for S (may be smaller: video memory)
-    int copy_off[2] = {0, 0};      // for the next constants (ps_copy / ps_copy_ms)
+    int copy_off[2] = {0, 0};      // for the next constants (ps_copy)
     HwBatch batch;
-    int batch_kind = -1;          // 0 opaque, 1 blended, 2 two-pass
-    int batch_mode = 0;
+    bool batch_mixed = false;     // with what is there, else it covers it
+    int batch_mode = 0;           // how: an HdMix, or BLEND_TIMES
     float batch_over = 0, next_over = 0; // > 0: a see-through batch of the port's own, so much of it covers what is there (hd_model);
                                          // < 0: what is there times its colour, for an opacity of each corner's own (mode BLEND_TIMES)
     HdDeep batch_deep = DEEP_OFF;       // GpuDrawState's
@@ -100,49 +83,36 @@ struct HwRenderer : Renderer {
     using Picture = std::shared_ptr<const HdPicture>;
     Picture batch_picture;              // of hd_pictured(); null: the batch has none of the HD look's
     int things = 0;                     // the last number given to a thing here (hd_as_one)
-    struct Run { size_t from; int kind, mode; float over; HwRect scissor; HdDeep deep; int thing; Picture picture; }; // a renderer that draws several in one pass (joins()): the
+    struct Run { size_t from; bool mixed; int mode; float over; HwRect scissor; HdDeep deep; int thing; Picture picture; }; // a renderer that draws several in one pass (joins()): the
     std::vector<Run> runs; // batch's parts before the current one, which starts at run_from
     size_t run_from = 0;
     virtual bool joins() const { return false; }
-    static constexpr int BLEND_TIMES = 4; // batch_mode after the PlayStation's four
+    static constexpr int BLEND_TIMES = MIX_COUNT;
     // how much counts of what is drawn, and of what is there, in a see-through batch of that mode and `over`
-    static float blend_source(int mode, float over) { static const float f[5] = {0.5f, 1.0f, 1.0f, 0.25f, 1.0f}; return over > 0 ? over : f[mode]; }
-    static float blend_target(int mode, float over) { return over > 0 ? 1 - over : mode == 0 ? 0.5f : 1.0f; }
+    static float blend_source(int mode, float over) { static const float f[MIX_COUNT + 1] = {0.5f, 1.0f, 1.0f, 1.0f}; return over > 0 ? over : f[mode]; }
+    static float blend_target(int mode, float over) { return over > 0 ? 1 - over : mode == MIX_HALVES ? 0.5f : 1.0f; }
     HwRect batch_scissor = {};
-    bool dirty[16][32] = {};       // 32x32 tiles needing a copy to the sampling texture
-    bool any_dirty = false;
-    std::vector<u32> frame24;
     // frame interpolation: in-between frames are drawn into a target covering only the displayed buffer; the
-    // viewport is shifted so primitives keep their VRAM coordinates
+    // viewport is shifted so everything keeps its place
     bool redirect = false;          // drawing an in-between frame
     int tox = 0, toy = 0;           // that target's origin in render-target pixels
 
-    explicit HwRenderer(u16* v) : shadow(v) {}
-
     // ------------------------------------------------------------ the backend
     virtual void create_targets(int scale, int samples) = 0; // sets S, MS, want_s, want_ms
-    virtual void sync_copy() = 0;                    // dirty tiles of the render target into the copy textures read from
-    virtual void upload_pixels(int x, int y, int w, int h, const u32* rgba) = 0; // native pixels into the render target
+    virtual void move_targets(int scale, int samples) = 0; // the same while the game runs: what the old ones show goes into the new
     virtual void fill_rect(int x, int y, int w, int h, const float* col) = 0;
-    virtual void copy_rect(int sx, int sy, int dx, int dy, int w, int h) = 0; // within the render target, no wrapping
-    virtual void veil_save(int x, int y, int w, int h) = 0; // the target drawn into, there, into the copy textures read from
-    virtual void veil_mix(int x, int y, int w, int h) = 0;  // half of it over what is there now
-    virtual void download(int x, int y, int w, int h) = 0; // the render target, downsampled, into shadow
-    virtual void show_vram(const DisplayInfo& d) = 0;      // present() of a 15-bit display
-    virtual bool cells_create(int side) = 0;         // the atlas of the texture pictures; false: there can be none
-    virtual void cells_upload(int x, int y, int w, int h, const u32* rgba) = 0; // pixels into it
+    virtual void veil_save(int x, int y, int w, int h) = 0; // the target drawn into, there, is kept
+    virtual void veil_mix(int x, int y, int w, int h) = 0;  // half of what was kept over what is there now
 
     // the resolution or the sample count changed since the targets were made
     bool targets_stale() const {
         return want_s != render_scale() || want_ms != aa_samples(settings_aa(g_settings));
     }
 
-    DrawCB make_cb(int pass, float factor, const float* rect = nullptr, const float* fillc = nullptr) const {
+    DrawCB make_cb(float strength, const float* rect = nullptr, const float* fillc = nullptr) const {
         DrawCB c = {};
-        c.pass_mode = pass;
-        c.src_factor = factor;
+        c.strength = strength;
         c.scale = S;
-        c.smooth_textures = settings_smooth_textures(g_settings);
         c.copy_off[0] = copy_off[0];
         c.copy_off[1] = copy_off[1];
         if (rect) memcpy(c.rect, rect, sizeof c.rect);
@@ -150,392 +120,30 @@ struct HwRenderer : Renderer {
         return c;
     }
 
-    // ------------------------------------------------------------ dirty tracking
-    void mark_dirty(int x0, int y0, int x1, int y1) {
-        x0 = std::max(0, x0); y0 = std::max(0, y0); x1 = std::min(1023, x1); y1 = std::min(511, y1);
-        if (x0 > x1 || y0 > y1) return;
-        for (int ty = y0 >> 5; ty <= (y1 >> 5); ty++)
-            for (int tx = x0 >> 5; tx <= (x1 >> 5); tx++) dirty[ty][tx] = true;
-        any_dirty = true;
-        writes++;
-        for (int ry = y0 >> 3; ry <= (y1 >> 3); ry++)
-            for (int tx = x0 >> 5; tx <= (x1 >> 5); tx++) written[ry][tx] = writes;
-    }
-    bool region_dirty(int x0, int y0, int w, int h) {
-        if (!any_dirty) return false;
-        for (int ty = y0 >> 5; ty <= ((y0 + h - 1) >> 5); ty++)
-            for (int tx = x0 >> 5; tx <= ((x0 + w - 1) >> 5); tx++)
-                if (dirty[ty & 15][tx & 31]) return true;
-        return false;
-    }
-
-    // ------------------------------------------------------------ texture pictures (texpack.h)
-    // A primitive whose texels have a picture in the pack shows that picture. It is looked for once by the hash of a square: the
-    // 64 x 64 texels of the texture page that hold the primitive's box, or the box alone when it crosses one. The part for the box
-    // is scaled to the internal resolution into a cell of an atlas, and ps_main draws the cell in place of the texels. A cell stays
-    // good while nothing writes to its texels or its palette: mark_dirty, which every draw, upload, fill and copy goes through,
-    // numbers the writes per 32 x 8 pixels of video memory.
-    static const int CELLS_SIDE = 4096; // the atlas's side in pixels: 64 MB, made when a pack first asks for it
-    struct Texels {
-        u32 page; // texpage's page and depth bits | palette << 16
-        u32 box;  // as HwVertex::box
-        bool operator==(const Texels& o) const { return page == o.page && box == o.box; }
-    };
-    struct TexelsHash {
-        size_t operator()(const Texels& t) const {
-            const u64 h = (t.page * 0x9E3779B97F4A7C15ull) ^ (t.box * 0x165667B19E3779F9ull);
-            return (size_t)(h ^ (h >> 31));
-        }
-    };
-    struct Cell {
-        Texels texels;
-        u32 place;     // x | y << 14 in the atlas
-        u32 good_at;   // the write it was last found good at
-        u32 last_write; // the newest write to its texels seen so far
-        int moved;     // the frame its texels were last seen written to
-        int used;      // the frame of the last primitive that used it
-        const texpack::Image* picture; // nullptr: its texels have none now
-        u32 square;    // the texels the picture covers
-        bool drawn;    // the picture is in the atlas
-    };
-    struct SameSize { std::vector<int> cells; size_t hand = 0; int full = -1; }; // cells of one size; full: the frame none was free
-    struct Known { u32 write; bool has; }; // whether there is a picture, asked at that write
-    std::unordered_map<Texels, int, TexelsHash> cell_of;
-    std::unordered_map<Texels, Known, TexelsHash> known_pictures;
-    std::vector<Cell> cells;
-    std::unordered_map<u32, SameSize> cell_sizes; // per size: width | height << 16 (powers of two, 16 and up)
-    struct Shelf { int y, h, x; };
-    std::vector<Shelf> cell_shelves;
-    int cells_top = 0;
-    bool cells_ok = false;       // the atlas is there
-    bool cells_tried = false;    // and was asked for
-    int cells_scale = 0;         // the internal resolution its pictures were scaled to
-    u32 cells_pack = 0;          // texpack::generation() they are of
-    int cells_starved = -1;      // the last frame a primitive found no cell
-    int cells_cleared = 0;       // the frame it was last emptied
-    int frame = 0;
-    u32 writes = 1;              // numbers the writes to video memory
-    u32 writes_before = 1;       // `writes` before the current primitive's own (prepare)
-    u32 written[64][32] = {};    // per 32 x 8 pixels of video memory: the number of the last write
-    bool drawn_by_card[64][32] = {}; // the same pixels, drawn by the card since the processor last wrote all of them: not in shadow
-    std::vector<u32> square_texels;  // the last square looked at, with its edge around
-
-    static int power_of_two(int n) { int p = 16; while (p < n) p <<= 1; return p; }
-
-    void clear_cells() {
-        flush(); // what is batched is drawn from them
-        known_pictures.clear();
-        cell_of.clear();
-        cells.clear();
-        cell_sizes.clear();
-        cell_shelves.clear();
-        cells_top = 0;
-        cells_cleared = frame;
-    }
-
-    // there is a pack to show pictures from, and an atlas to show them in
-    bool pictures_ready() {
-        if (!texpack::active()) return false;
-        if (!cells_tried) {
-            cells_tried = true;
-            cells_ok = cells_create(CELLS_SIDE);
-        }
-        if (cells_scale != S) {
-            clear_cells();
-            cells_scale = S;
-        }
-        return cells_ok;
-    }
-
-    // x0..x1, y0..y1 (inclusive) drawn by the card, or written by the processor (which only counts for blocks written whole)
-    void mark_drawn(int x0, int y0, int x1, int y1, bool by_card) {
-        x0 = std::max(0, x0); y0 = std::max(0, y0); x1 = std::min(1023, x1); y1 = std::min(511, y1);
-        for (int ry = y0 >> 3; ry <= (y1 >> 3) && x0 <= x1; ry++)
-            for (int tx = x0 >> 5; tx <= (x1 >> 5); tx++)
-                if (by_card) drawn_by_card[ry][tx] = true;
-                else if (x0 <= tx * 32 && x1 >= tx * 32 + 31 && y0 <= ry * 8 && y1 >= ry * 8 + 7) drawn_by_card[ry][tx] = false;
-    }
-    bool any_drawn(int x0, int y0, int x1, int y1) const { // x may run past 1023 (wraps)
-        for (int ry = std::max(0, y0) >> 3; ry <= (std::min(511, y1) >> 3); ry++)
-            for (int tx = x0 >> 5; tx <= (x1 >> 5); tx++)
-                if (drawn_by_card[ry][tx & 31]) return true;
-        return false;
-    }
-
-    // where a box of texels and its palette are in video memory
-    struct TexelsPlace {
-        int depth;                       // 0: 4 bits a texel, 1: 8, 2: 15-bit colours
-        int page_x, page_y, palette_x, palette_y;
-        int u0, v0, w, h;
-        explicit TexelsPlace(const Texels& t)
-            : depth(std::min(2, (int)(t.page >> 7) & 3)), page_x((int)(t.page & 15) * 64), page_y((int)((t.page >> 4) & 1) * 256),
-              palette_x((int)((t.page >> 16) & 63) * 16), palette_y((int)(t.page >> 22) & 511), u0((int)(t.box & 255)),
-              v0((int)((t.box >> 8) & 255)), w((int)((t.box >> 16) & 255) - u0 + 1), h((int)(t.box >> 24) - v0 + 1) {}
-        int column(int u) const { return page_x + (u >> (depth == 0 ? 2 : depth == 1 ? 1 : 0)); }
-        int palette_end() const { return palette_x + (depth == 0 ? 15 : 255); }
-    };
-
-    // the newest write to a box of texels or to its palette
-    u32 last_write_to(const Texels& t) const {
-        const TexelsPlace at(t);
-        u32 last = 0;
-        for (int ry = (at.page_y + at.v0) >> 3; ry <= (at.page_y + at.v0 + at.h - 1) >> 3; ry++)
-            for (int tx = at.column(at.u0) >> 5; tx <= at.column(at.u0 + at.w - 1) >> 5; tx++) last = std::max(last, written[ry][tx & 31]);
-        if (at.depth == 2) return last;
-        for (int tx = at.palette_x >> 5; tx <= at.palette_end() >> 5; tx++) last = std::max(last, written[at.palette_y >> 3][tx & 31]);
-        return last;
-    }
-
-    // the texels with texpack::PAD more around (their edge repeated) into square_texels; false: nothing there has a picture (all
-    // see-through, or drawn by the card, whose pixels shadow does not have)
-    bool read_texels(const Texels& t) {
-        const TexelsPlace at(t);
-        if (any_drawn(at.column(at.u0), at.page_y + at.v0, at.column(at.u0 + at.w - 1), at.page_y + at.v0 + at.h - 1)) return false;
-        if (at.depth < 2 && any_drawn(at.palette_x, at.palette_y, at.palette_end(), at.palette_y)) return false;
-        const int wide = at.w + 2 * texpack::PAD, high = at.h + 2 * texpack::PAD;
-        square_texels.resize((size_t)wide * high);
-        const auto colour = [&](int index) { return shadow[at.palette_y * 1024 + ((at.palette_x + index) & 1023)]; };
-        bool any = false;
-        for (int y = 0; y < high; y++) {
-            const u16* row = shadow + ((at.page_y + at.v0 + std::clamp(y - texpack::PAD, 0, at.h - 1)) & 511) * 1024;
-            for (int x = 0; x < wide; x++) {
-                const int u = at.u0 + std::clamp(x - texpack::PAD, 0, at.w - 1);
-                const u16 word = row[at.column(u) & 1023];
-                const u16 texel = at.depth == 0 ? colour((word >> ((u & 3) * 4)) & 15) : at.depth == 1 ? colour((word >> ((u & 1) * 8)) & 255) : word;
-                square_texels[(size_t)y * wide + x] = texpack::rgba_of_texel(texel);
-                any |= texel != 0;
-            }
-        }
-        return any;
-    }
-
-    static u32 square_around(u32 box) {
-        const u32 u0 = box & 255, v0 = (box >> 8) & 255, u1 = (box >> 16) & 255, v1 = box >> 24;
-        if ((u0 >> 6) != (u1 >> 6) || (v0 >> 6) != (v1 >> 6)) return box;
-        const u32 ru = u0 & ~63u, rv = v0 & ~63u;
-        return ru | rv << 8 | (ru + 63) << 16 | (rv + 63) << 24;
-    }
-
-    // the picture for the square around these texels, nullptr none; with TB_TEXTURE_DUMP the square is written out
-    const texpack::Image* find_picture(const Texels& t, u32& square) {
-        square = square_around(t.box);
-        const Texels around = {t.page, square};
-        if (!read_texels(around)) return nullptr;
-        const TexelsPlace at(around);
-        const int wide = at.w + 2 * texpack::PAD;
-        const u64 hash = texpack::hash(square_texels.data(), wide, at.h + 2 * texpack::PAD);
-        if (const texpack::Image* found = texpack::find(hash)) return found;
-        std::vector<u32> inside((size_t)at.w * at.h);
-        for (int y = 0; y < at.h; y++) memcpy(&inside[(size_t)y * at.w], &square_texels[(size_t)(y + texpack::PAD) * wide + texpack::PAD], (size_t)at.w * 4);
-        texpack::dump(hash, inside.data(), at.w, at.h);
-        return nullptr;
-    }
-
-    // whether they have one: asked again only when something was written to them after `write`
-    bool has_picture(const Texels& t, u32 write) {
-        const auto known = known_pictures.find(t);
-        if (known != known_pictures.end() && last_write_to(t) <= known->second.write) return known->second.has;
-        u32 square;
-        const bool has = find_picture(t, square) != nullptr;
-        known_pictures[t] = {write, has};
-        return has;
-    }
-
-    bool cell_room(int w, int h, int& x, int& y) {
-        for (Shelf& s : cell_shelves)
-            if (s.h == h && s.x + w <= CELLS_SIDE) { x = s.x; y = s.y; s.x += w; return true; }
-        if (cells_top + h > CELLS_SIDE) return false;
-        cell_shelves.push_back({cells_top, h, w});
-        x = 0;
-        y = cells_top;
-        cells_top += h;
-        return true;
-    }
-
-    // a cell of w x h pixels for these texels: a new one, else one of the same size unused in the last two frames; -1 none
-    int take_cell(const Texels& t, int w, int h) {
-        const u32 size = (u32)power_of_two(w) | (u32)power_of_two(h) << 16;
-        SameSize& same = cell_sizes[size];
-        int x, y, taken = -1;
-        if (cell_room((int)(size & 0xFFFF), (int)(size >> 16), x, y)) {
-            taken = (int)cells.size();
-            cells.push_back({});
-            cells[taken].place = (u32)x | (u32)y << 14;
-            same.cells.push_back(taken);
-        } else if (same.full != frame) {
-            for (size_t n = 0; n < same.cells.size() && taken < 0; n++) { // the oldest come round first
-                const int c = same.cells[same.hand];
-                same.hand = (same.hand + 1) % same.cells.size();
-                if (cells[c].used < frame - 1) taken = c;
-            }
-            if (taken < 0) same.full = frame;
-            else cell_of.erase(cells[taken].texels);
-        }
-        if (taken < 0) { cells_starved = frame; return -1; }
-        Cell& c = cells[taken];
-        c = {t, c.place, 0, last_write_to(t), -1000, frame, nullptr, 0, false};
-        cell_of[t] = taken;
-        return taken;
-    }
-
-    // the cell with the picture for this primitive's texels; false: it is drawn as it is (no picture, no room, a texture window, or
-    // texels that keep changing)
-    bool picture_cell(int flags, const GpuDrawState& st, u32 box, u32& place) {
-        if (!(flags & PF_TEXTURED) || (st.icon >= 0 && st.icon_w && st.icon_h) || (st.tex_mask_x | st.tex_mask_y) || !pictures_ready()) return false;
-        const Texels texels = {((u32)st.texpage & 0x19F) | (u32)st.clut << 16, box};
-        const TexelsPlace at(texels);
-        const int w = at.w * S, h = at.h * S;
-        if (w <= 0 || h <= 0 || w > CELLS_SIDE / 4 || h > CELLS_SIDE / 4) return false;
-        const auto had = cell_of.find(texels);
-        int index;
-        bool look = true;
-        if (had == cell_of.end()) {
-            if (!has_picture(texels, writes_before) || (index = take_cell(texels, w, h)) < 0) return false;
-        } else {
-            index = had->second;
-            Cell& c = cells[index];
-            c.used = frame;
-            if (c.good_at != writes) {
-                const u32 last = last_write_to(texels);
-                if (last <= c.good_at) c.good_at = writes;
-                else if (last != c.last_write) { c.last_write = last; c.moved = frame; }
-            }
-            look = c.good_at != writes;
-            if (look && frame - c.moved < 2) return false; // looked for again once they have held still for two frames
-        }
-        Cell& c = cells[index];
-        if (look) { // from the texels as they were before this primitive's own write
-            c.good_at = writes_before;
-            c.picture = find_picture(texels, c.square);
-            c.drawn = false;
-        }
-        if (!c.picture) return false;
-        if (!c.drawn) draw_cell(c, w, h);
-        place = c.place;
-        return true;
-    }
-
-    // the cell (w x h pixels of the atlas for its box of texels) from its picture, which covers the square around them: bilinear,
-    // the colours times their opacity, as the atlas holds them
-    void draw_cell(Cell& c, int w, int h) {
-        const texpack::Image& im = *c.picture;
-        const TexelsPlace part(c.texels), whole({c.texels.page, c.square});
-        const float sx = (float)im.w / whole.w, sy = (float)im.h / whole.h;   // picture pixels per texel
-        const float u0 = (float)(part.u0 - whole.u0), v0 = (float)(part.v0 - whole.v0);
-        std::vector<u32> pixels((size_t)w * h);
-        const auto at = [&](int x, int y) { return im.rgba[(size_t)std::clamp(y, 0, im.h - 1) * im.w + std::clamp(x, 0, im.w - 1)]; };
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++) {
-                const float fx = (u0 + (x + 0.5f) / S) * sx - 0.5f, fy = (v0 + (y + 0.5f) / S) * sy - 0.5f;
-                const int ix = (int)std::floor(fx), iy = (int)std::floor(fy);
-                const float ax = fx - ix, ay = fy - iy;
-                float sum[4] = {0, 0, 0, 0};
-                for (int k = 0; k < 4; k++) {
-                    const u32 p = at(ix + (k & 1), iy + (k >> 1));
-                    const float weight = ((k & 1) ? ax : 1 - ax) * ((k >> 1) ? ay : 1 - ay), a = (p >> 24) / 255.0f * weight;
-                    sum[0] += (p & 255) * a; sum[1] += ((p >> 8) & 255) * a; sum[2] += ((p >> 16) & 255) * a; sum[3] += a;
-                }
-                // a picture's opacity is all or nothing, as the game's texels are
-                const auto channel = [&](int k) { return (u32)std::lround(std::min(255.0f, sum[k] / sum[3])); };
-                const bool opaque = std::lround(std::min(1.0f, sum[3]) * 255.0f) >= 128;
-                pixels[(size_t)y * w + x] = opaque ? channel(0) | channel(1) << 8 | channel(2) << 16 | 0xFF000000u : 0u;
-            }
-        flush(); // what was batched before comes first
-        cells_upload((int)(c.place & 0x3FFF), (int)(c.place >> 14), w, h, pixels.data());
-        c.drawn = true;
-    }
-
-    // once a frame: emptied when the pack changed (a custom level picked or left), and when a primitive found no room (cells of
-    // earlier scenes in sizes this one does not use), at most every ten seconds
-    void cells_next_frame() {
-        frame++;
-        if (cells_pack != texpack::generation()) {
-            cells_pack = texpack::generation();
-            clear_cells();
-        }
-        if (known_pictures.size() > 65536) known_pictures.clear();
-        if (cells_starved == frame - 1 && frame - cells_cleared > 600) clear_cells();
-    }
-
     // ------------------------------------------------------------ batching
-    void prepare(int flags, const GpuDrawState& st, int kind, int x0, int y0, int x1, int y1, const Picture& picture = nullptr) {
+    // What is added to the batch next has this state: a new part of it begins when that is another
+    void prepare(bool mixed, const GpuDrawState& st, const Picture& picture = nullptr) {
         if (targets_stale() && !redirect) rescale();
-        // textures read from areas we rendered to need a fresh copy
-        if (flags & PF_TEXTURED) {
-            int depth = (st.texpage >> 7) & 3;
-            int tpx = (st.texpage & 0xF) * 64, tpy = ((st.texpage >> 4) & 1) * 256;
-            int tw = depth == 0 ? 64 : depth == 1 ? 128 : 256;
-            bool need = region_dirty(tpx, tpy, std::min(tw, 1024 - tpx), 256);
-            if (!need && depth < 2) {
-                int cx = (st.clut & 0x3F) * 16, cy = (st.clut >> 6) & 0x1FF;
-                need = region_dirty(cx, cy, std::min(depth == 0 ? 16 : 256, 1024 - cx), 1);
-            }
-            if (need) { flush(); sync_copy(); }
-        }
-        int mode = next_over > 0 ? 1 : next_over < 0 ? BLEND_TIMES : (st.texpage >> 5) & 3;
-        HwRect sc = {st.clip_x1 * S - tox, st.clip_y1 * S - toy, (st.clip_x2 + 1) * S - tox, (st.clip_y2 + 1) * S - toy};
-        if (kind != batch_kind || (kind != 0 && (mode != batch_mode || next_over != batch_over)) || memcmp(&sc, &batch_scissor, sizeof sc) != 0 ||
-            st.hd_deep != batch_deep || st.hd_thing != batch_thing || picture != batch_picture || batch.size() > 600000) {
-            if (!joins() || batch.size() > 600000) flush();
-            else if (batch.size() > run_from) { runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor, batch_deep, batch_thing, batch_picture}); run_from = batch.size(); }
-            batch_kind = kind;
-            batch_mode = mode;
-            batch_over = next_over;
-            batch_scissor = sc;
-            batch_deep = st.hd_deep;
-            batch_thing = st.hd_thing;
-            batch_picture = picture;
-        }
-        writes_before = writes;
-        if (!redirect) { // in-between frames never change VRAM
-            const int cx0 = std::max<int>(x0, st.clip_x1), cy0 = std::max<int>(y0, st.clip_y1);
-            const int cx1 = std::min<int>(x1, st.clip_x2), cy1 = std::min<int>(y1, st.clip_y2);
-            mark_dirty(cx0, cy0, cx1, cy1);
-            mark_drawn(cx0, cy0, cx1, cy1, true);
-        }
+        const int mode = next_over > 0 ? MIX_ADD : next_over < 0 ? BLEND_TIMES : st.mix;
+        const HwRect sc = {st.clip_x1 * S - tox, st.clip_y1 * S - toy, (st.clip_x2 + 1) * S - tox, (st.clip_y2 + 1) * S - toy};
+        const bool is_mixed_otherwise = mixed != batch_mixed || (mixed && (mode != batch_mode || next_over != batch_over));
+        if (!is_mixed_otherwise && !memcmp(&sc, &batch_scissor, sizeof sc) && st.hd_deep == batch_deep && st.hd_thing == batch_thing &&
+            picture == batch_picture && batch.size() <= 600000) return;
+        if (!joins() || batch.size() > 600000) flush();
+        else if (batch.size() > run_from) { runs.push_back({run_from, batch_mixed, batch_mode, batch_over, batch_scissor, batch_deep, batch_thing, batch_picture}); run_from = batch.size(); }
+        batch_mixed = mixed;
+        batch_mode = mode;
+        batch_over = next_over;
+        batch_scissor = sc;
+        batch_deep = st.hd_deep;
+        batch_thing = st.hd_thing;
+        batch_picture = picture;
     }
 
-    static int kind_of(int flags) {
-        if (!(flags & PF_SEMI)) return 0;
-        return (flags & PF_TEXTURED) ? 2 : 1;
-    }
+    static u32 opaque(u8 r, u8 g, u8 b) { return r | (g << 8) | (b << 16) | 0xFF000000u; }
 
-    HwVertex hv(float x, float y, u8 r, u8 g, u8 b, float u, float v, int flags, const GpuDrawState& st, u32 box = 0) {
-        HwVertex o;
-        o.x = x;
-        o.y = y;
-        o.color = r | (g << 8) | (b << 16) | 0xFF000000u;
-        o.u = u;
-        o.v = v;
-        o.box = box;
-        o.cell = 0;
-        o.a0 = (u32)st.texpage | ((u32)st.clut << 16);
-        u32 win = st.tex_mask_x | (st.tex_mask_y << 5) | (st.tex_off_x << 10) | (st.tex_off_y << 15);
-        u32 f = ((flags & PF_TEXTURED) ? 1 : 0) | ((flags & PF_RAW) ? 2 : 0) | (st.set_mask ? 8 : 0) |
-                ((flags & HW_SHARP) ? 32 : 0);
-        o.a1 = win | (f << 20);
-        if (st.icon >= 0 && (flags & PF_TEXTURED) && st.icon_w && st.icon_h) { // a cell of the backdrop's picture (hd_back)
-            o.a0 = (u32)st.icon | ((u32)(st.icon_w | (st.icon_h << 8)) << 16);
-            o.a1 = win | ((f | 16) << 20);
-            o.u -= st.icon_u;
-            o.v -= st.icon_v;
-        }
-        return o;
-    }
-
-    static VertexF vf(const Vertex& v) { return VertexF{(float)v.x + v.px, (float)v.y + v.py, v.r, v.g, v.b, v.u, v.v, v.pw}; }
-
-    // ------------------------------------------------------------ the HD trial (hd_world.h)
+    // ------------------------------------------------------------ the HD look (hd_world.h)
     bool hd() const override { return true; }
-
-    // a convex polygon of plain colours, as a fan
-    void hd_fan(const HwVertex* p, int n) {
-        if (n < 3) return;
-        const size_t from = batch.size();
-        batch.resize(from + (size_t)(n - 2) * 3);
-        HwVertex* t = batch.data() + from;
-        for (int k = 2; k < n; k++) { *t++ = p[0]; *t++ = p[k - 1]; *t++ = p[k]; }
-    }
 
     // a triangle of the ground, drawn as the shapes painted for its square: they lie in its plane, so their points are
     // its corners' mix, in perspective when the corners have it. No texture: sharp at any size
@@ -550,13 +158,11 @@ struct HwRenderer : Renderer {
         const float x0 = std::min(v[0].x, std::min(v[1].x, v[2].x)), x1 = std::max(v[0].x, std::max(v[1].x, v[2].x));
         const float y0 = std::min(v[0].y, std::min(v[1].y, v[2].y)), y1 = std::max(v[0].y, std::max(v[1].y, v[2].y));
         const bool is_ahead = std::min(v[0].w, std::min(v[1].w, v[2].w)) > 0; // else a corner is behind the camera, and its x and y are no place on the screen
-        if (is_ahead) prepare(0, st, 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1));
-        else prepare(0, st, 0, st.clip_x1, st.clip_y1, st.clip_x2, st.clip_y2);
         if (is_ahead && (x1 < (float)st.clip_x1 || y1 < (float)st.clip_y1 || x0 > (float)st.clip_x2 + 1 || y0 > (float)st.clip_y2 + 1)) return; // out of this view
+        prepare(false, st);
         const float ax = (float)(c[0] & 1), az = (float)(c[0] >> 1), bx = (c[1] & 1) - ax, bz = (c[1] >> 1) - az;
         const float cx = (c[2] & 1) - ax, cz = (c[2] >> 1) - az, det = bx * cz - bz * cx;
         if (det == 0) return;
-        GpuDrawState s = st;
         const float over = 1 / det; // of a square's corners: 1 or -1
         bool changed = false;
         for (const float* l : left) changed = changed || (l && (l[0] != 1 || l[1] != 1 || l[2] != 1));
@@ -565,7 +171,6 @@ struct HwRenderer : Renderer {
         if (card_holds(piece, which)) {
             HdCard::Tri t = {};
             t.corners = (u32)(c[0] | c[1] << 2 | c[2] << 4 | (changed ? 64 : 0));
-            t.attr = hv(0, 0, 0, 0, 0, 0, 0, 0, s).a1;
             for (int k = 0; k < 3; k++) {
                 t.at[k] = {v[k].x, v[k].y, v[k].w};
                 for (int i = 0; i < 3; i++) t.burnt[k][i] = left[k] ? left[k][i] : 1;
@@ -592,7 +197,6 @@ struct HwRenderer : Renderer {
         j.piece = &piece;
         for (int k = 0; k < 3; k++) { j.x[k] = v[k].x; j.y[k] = v[k].y; j.w[k] = v[k].w; }
         j.ax = ax; j.az = az; j.bx = bx; j.bz = bz; j.cx = cx; j.cz = cz; j.over = over;
-        j.like = hv(0, 0, 0, 0, 0, 0, 0, 0, s); // its corners differ in place and colour only
         j.scorched = changed;
         if (changed) for (int k = 0; k < 3; k++) for (int i = 0; i < 3; i++) j.burnt[k][i] = left[k] ? left[k][i] : 1;
         batch.resize(j.at + piece.fan);
@@ -660,7 +264,6 @@ struct HwRenderer : Renderer {
         size_t at; // where in the batch its corners go: piece->fan of them
         const HdPiece* piece;
         float x[3], y[3], w[3], ax, az, bx, bz, cx, cz, over;
-        HwVertex like;
         bool scorched, light; // light: it works out the piece's points on a liquid (piece->lit), which later ones read
         float burnt[3][3];
     };
@@ -682,7 +285,7 @@ struct HwRenderer : Renderer {
         HwVertex* t = batch.data() + j.at;
         for (const HdShape& sh : piece.shapes) {
             const int n = sh.n;
-            if (p.size() < (size_t)n) p.resize((size_t)n, j.like);
+            if (p.size() < (size_t)n) p.resize((size_t)n);
             for (int k = 0; k < n; k++) {
                 const HdPoint& q = pts[(size_t)sh.first + k];
                 const float dx = q.x - j.ax, dz = q.z - j.az, b1 = (dx * j.cz - dz * j.cx) * j.over, b2 = (j.bx * dz - j.bz * dx) * j.over;
@@ -761,25 +364,25 @@ struct HwRenderer : Renderer {
         if (card.models.size() + n > HdCard::MODELS) flush();
         return true;
     }
-    HdVertex* card_take(size_t n, float dx, float dy, const GpuDrawState& st) {
-        const HdCard::Draw::Moved moved = {dx, dy, hv(0, 0, 0, 0, 0, 0, 0, 0, st).a1, 0};
+    HdVertex* card_take(size_t n, float dx, float dy) {
+        const HdCard::Draw::Moved moved = {dx, dy, {}};
         const size_t first = card.models.size();
         card.models.resize(first + n);
         const HwRect& c = batch_scissor;
         HdCard::Draw* l = card.draws.empty() ? nullptr : &card.draws.back();
-        if (l && l->how == HdCard::MODEL && l->before == batch.size() && l->x0 == c.x0 && l->y0 == c.y0 && l->x1 == c.x1 && l->y1 == c.y1 && l->kind == batch_kind && l->deep == batch_deep && l->thing == batch_thing &&
-            (!l->kind || (l->mode == batch_mode && l->over == batch_over)) && !memcmp(&l->moved, &moved, sizeof moved)) l->n += (u32)n; // more of what came just before
+        if (l && l->how == HdCard::MODEL && l->before == batch.size() && l->x0 == c.x0 && l->y0 == c.y0 && l->x1 == c.x1 && l->y1 == c.y1 && l->mixed == batch_mixed && l->deep == batch_deep && l->thing == batch_thing &&
+            (!l->mixed || (l->mode == batch_mode && l->over == batch_over)) && !memcmp(&l->moved, &moved, sizeof moved)) l->n += (u32)n; // more of what came just before
         else {
             HdCard::Draw& d = card_among(HdCard::MODEL);
             d.first = (u32)first; d.n = (u32)n;
-            d.kind = batch_kind; d.mode = batch_mode; d.over = batch_over;
+            d.mixed = batch_mixed; d.mode = batch_mode; d.over = batch_over;
             d.moved = moved;
         }
         return card.models.data() + first;
     }
 
     // a face with a picture of the port's own (hd_model.cpp), in the game's light
-    void hd_picture(const VertexF* v, const GpuDrawState& st) {
+    void hd_own_picture(const VertexF* v, const GpuDrawState& st) override {
         if (st.hd_under >= 0) {
             VertexF g[3] = {v[0], v[1], v[2]};
             GpuDrawState s = st;
@@ -807,20 +410,15 @@ struct HwRenderer : Renderer {
         if (x1 < x0 || x1 - x0 > 2048 || y1 - y0 > 2048) return;
         const bool stream = card_room((size_t)n);
         next_over = over;
-        prepare(semi || over != 0 ? PF_SEMI : 0, st, semi || over != 0 ? 1 : 0, (int)std::floor(x0 + dx), (int)std::floor(y0 + dy), (int)std::ceil(x1 + dx), (int)std::ceil(y1 + dy));
+        prepare(semi || over != 0, st);
         next_over = 0;
-        GpuDrawState s = st;
         if (stream) {
-            memcpy(card_take((size_t)n, dx, dy, s), v, (size_t)n * sizeof *v);
+            memcpy(card_take((size_t)n, dx, dy), v, (size_t)n * sizeof *v);
             return;
         }
         const size_t from = batch.size();
-        batch.resize(from + (size_t)n, hv(0, 0, 0, 0, 0, 0, 0, 0, s)); // they differ in place and colour only
-        for (int k = 0; k < n; k++) {
-            HwVertex& o = batch[from + (size_t)k];
-            o.x = v[k].x + dx; o.y = v[k].y + dy; o.w = v[k].w;
-            o.color = v[k].r | (v[k].g << 8) | (v[k].b << 16) | 0xFF000000u;
-        }
+        batch.resize(from + (size_t)n);
+        for (int k = 0; k < n; k++) batch[from + (size_t)k] = {v[k].x + dx, v[k].y + dy, v[k].w, opaque(v[k].r, v[k].g, v[k].b), 0, 0, 0};
     }
 
     virtual void card_picture(const Picture& picture) {} // it is there, put there now if need be
@@ -837,13 +435,9 @@ struct HwRenderer : Renderer {
         if (!is_ahead) { x0 = st.clip_x1; y0 = st.clip_y1; x1 = st.clip_x2; y1 = st.clip_y2; }
         if (x1 < (float)st.clip_x1 || y1 < (float)st.clip_y1 || x0 > (float)st.clip_x2 + 1 || y0 > (float)st.clip_y2 + 1) return; // out of this view
         card_picture(shown.picture);
-        x0 = std::max(x0, (float)st.clip_x1); y0 = std::max(y0, (float)st.clip_y1); x1 = std::min(x1, (float)st.clip_x2 + 1); y1 = std::min(y1, (float)st.clip_y2 + 1);
-        prepare(semi ? PF_SEMI : 0, st, semi ? 1 : 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1), shown.picture);
-        for (size_t k = 0; k < n; k++) {
-            HwVertex corner = hv(v[k].x + dx, v[k].y + dy, v[k].r, v[k].g, v[k].b, shown.corners[k].across, shown.corners[k].down, 0, st);
-            corner.w = v[k].w;
-            batch.push_back(corner);
-        }
+        prepare(semi, st, shown.picture);
+        for (size_t k = 0; k < n; k++)
+            batch.push_back({v[k].x + dx, v[k].y + dy, v[k].w, opaque(v[k].r, v[k].g, v[k].b), shown.corners[k].across, shown.corners[k].down, 0});
     }
 
     struct SolidDrawn { u32 batch, made; };
@@ -852,22 +446,19 @@ struct HwRenderer : Renderer {
     size_t seen_at = 0;
 
     // A run of a thing whose corners lie on the card (hd_kept.h), for the state prepare() is given here. false: not this one
-    bool hd_card_run(const HdShown& o, const HdShown::Run& r, const int (&box)[4], float dx, float dy, const GpuDrawState& st) {
+    bool hd_card_run(const HdShown& o, const HdShown::Run& r, float dx, float dy, const GpuDrawState& st) {
         if (!HdCard::on() || (!r.fixed && r.n > HdCard::ORDER)) return false;
         SolidDrawn& last = solids_drawn[r.solid->id];
         if (last.batch == card.now() && (last.made != r.solid->made || !r.solid->changed.empty())) flush(); // what is waiting is to be drawn as it was
         if (!card_solid(*r.solid)) return false;
         if (!r.fixed && card.order.size() + r.n > HdCard::ORDER) flush();
-        prepare(0, st, 0, box[0], box[1], box[2], box[3]);
-        GpuDrawState s = st;
+        prepare(false, st);
         if (seen_batch != card.now()) {
             seen_batch = card.now();
             seen_at = card.bodies.size();
-            const u32 how = hv(0, 0, 0, 0, 0, 0, 0, 0, s).a1;
             for (const HdBodySeen& q : o.seen) {
                 card.bodies.push_back(q);
                 card.bodies.back().screen[0] += dx; card.bodies.back().screen[1] += dy;
-                card.bodies.back().how[0] = how;
             }
         }
         last = {card.now(), r.solid->made};
@@ -884,16 +475,10 @@ struct HwRenderer : Renderer {
 
     // A solid with a picture of its own: the card alone draws it, however near or large it is
     void hd_textured_run(const HdShown& o, const HdShown::Run& r, float dx, float dy, const GpuDrawState& st) {
-        int box[4] = {st.clip_x1, st.clip_y1, st.clip_x2, st.clip_y2};
         float seen[4];
-        if (hd_solid_box(*r.solid, o.seen[r.seen], seen)) {
-            box[0] = (int)std::floor(std::max(seen[0] + dx, (float)box[0]));
-            box[1] = (int)std::floor(std::max(seen[1] + dy, (float)box[1]));
-            box[2] = (int)std::ceil(std::min(seen[2] + dx, (float)box[2]));
-            box[3] = (int)std::ceil(std::min(seen[3] + dy, (float)box[3]));
-            if (box[0] > box[2] || box[1] > box[3]) return;
-        }
-        if (!hd_card_run(o, r, box, dx, dy, st)) return;
+        const bool is_beside = hd_solid_box(*r.solid, o.seen[r.seen], seen) && (std::floor(seen[0] + dx) > (float)st.clip_x2 || std::floor(seen[1] + dy) > (float)st.clip_y2 ||
+                                                                                 std::ceil(seen[2] + dx) < (float)st.clip_x1 || std::ceil(seen[3] + dy) < (float)st.clip_y1);
+        if (is_beside || !hd_card_run(o, r, dx, dy, st)) return;
         const HdCard::Draw::Own faces = r.solid->painted ? HdCard::Draw::OWN_PAINT : r.solid->one_sided ? HdCard::Draw::OWN_NEAR_FACES : HdCard::Draw::OWN_FACES;
         card.draws.back().own = r.first < r.solid->outline ? HdCard::Draw::OWN_OUTLINE : faces;
     }
@@ -904,8 +489,7 @@ struct HwRenderer : Renderer {
         if (r.solid->picture) { hd_textured_run(o, r, dx, dy, st); return; }
         float f[4];
         if (hd_solid_box(*r.solid, o.seen[r.seen], f) && f[2] - f[0] <= 2048 && f[3] - f[1] <= 2048) { // as hd_model() does
-            const int box[4] = {(int)std::floor(f[0] + dx), (int)std::floor(f[1] + dy), (int)std::ceil(f[2] + dx), (int)std::ceil(f[3] + dy)};
-            if (hd_card_run(o, r, box, dx, dy, st)) return;
+            if (hd_card_run(o, r, dx, dy, st)) return;
         }
         v.clear();
         hd_solid_run(o, r, v);
@@ -931,10 +515,8 @@ struct HwRenderer : Renderer {
         seen_batch = 0;
         for (size_t k = 0; k <= o.runs.size(); k++) {
             if (card_has && k == body.at) {
-                prepare(0, st, 0, (int)std::floor(body.x0 + dx), (int)std::floor(body.y0 + dy), (int)std::ceil(body.x1 + dx), (int)std::ceil(body.y1 + dy));
-                GpuDrawState s = st;
-                        body.seen.screen[0] += dx; body.seen.screen[1] += dy;
-                body.seen.how[0] = hv(0, 0, 0, 0, 0, 0, 0, 0, s).a1;
+                prepare(false, st);
+                body.seen.screen[0] += dx; body.seen.screen[1] += dy;
                 HdCard::Draw& d = card_among(HdCard::BODY);
                 d.pic = (u32)pic;
                 d.body = (u32)card.bodies.size();
@@ -947,12 +529,11 @@ struct HwRenderer : Renderer {
 
     // the backdrop (hd_back.cpp), all of it on the card or, worked out here, through hd_back()
     void hd_back_shown(const HdShown& o, float dx, float dy, const GpuDrawState& st) override {
-        const int box[4] = {st.clip_x1, st.clip_y1, st.clip_x2, st.clip_y2};
         static std::vector<HdVertex> v;
         static std::vector<HdBackVertex> q;
         seen_batch = 0;
         for (const HdShown::Run& r : o.runs) {
-            if (hd_card_run(o, r, box, dx, dy, st)) continue;
+            if (hd_card_run(o, r, dx, dy, st)) continue;
             v.clear(); q.clear();
             hd_solid_run(o, r, v);
             for (size_t k = 0; k < v.size(); k++) {
@@ -968,16 +549,9 @@ struct HwRenderer : Renderer {
     // the backdrop: plain colours, or the picture hd_back_picture() was given, of 10 x 2 cells
     bool batch_back = false;
     void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st) override {
-        GpuDrawState s = st;
-        prepare(0, st, 0, st.clip_x1, st.clip_y1, st.clip_x2, st.clip_y2);
+        prepare(false, st);
         if (v->cell >= 0) flush();
-        s.icon_w = s.icon_h = 1;
-        for (int k = 0; k < n; k++) {
-            s.icon = v[k].cell;
-            HwVertex o = hv(v[k].x + dx, v[k].y + dy, v[k].rgb[0], v[k].rgb[1], v[k].rgb[2], v[k].u, v[k].v, v[k].cell >= 0 ? PF_TEXTURED | PF_RAW : 0, s);
-            o.w = v[k].w;
-            batch.push_back(o);
-        }
+        for (int k = 0; k < n; k++) batch.push_back({v[k].x + dx, v[k].y + dy, v[k].w, opaque(v[k].rgb[0], v[k].rgb[1], v[k].rgb[2]), v[k].u, v[k].v, (u32)(v[k].cell + 1)});
         if (v->cell < 0) return;
         batch_back = true;
         flush();
@@ -990,232 +564,36 @@ struct HwRenderer : Renderer {
         flush();
         if (!begin) { veil_mix(x0, y0, w, h); return; }
         veil_save(x0, y0, w, h);
-        if (!redirect) return;
-        for (int ty = y0 >> 5; ty <= (y0 + h - 1) >> 5; ty++) for (int tx = x0 >> 5; tx <= (x0 + w - 1) >> 5; tx++) dirty[ty][tx] = true; // the copy is not of the game's picture there now
-        any_dirty = true;
     }
 
-    // positions are floats: in-between frames place primitives between pixels
-    void tri_f(const VertexF* v, int flags, const GpuDrawState& st) {
-        if (st.hd_tile >= HD_PICTURE) { hd_picture(v, st); return; }
-        float fx0 = std::min(v[0].x, std::min(v[1].x, v[2].x)), fx1 = std::max(v[0].x, std::max(v[1].x, v[2].x));
-        float fy0 = std::min(v[0].y, std::min(v[1].y, v[2].y)), fy1 = std::max(v[0].y, std::max(v[1].y, v[2].y));
-        prepare(flags, st, kind_of(flags), (int)std::floor(fx0), (int)std::floor(fy0), (int)std::ceil(fx1), (int)std::ceil(fy1));
-        const u32 box = (u32)std::min(v[0].u, std::min(v[1].u, v[2].u)) | (u32)std::min(v[0].v, std::min(v[1].v, v[2].v)) << 8 |
-                        (u32)std::max(v[0].u, std::max(v[1].u, v[2].u)) << 16 | (u32)std::max(v[0].v, std::max(v[1].v, v[2].v)) << 24;
-        u32 picture = 0;
-        const bool pictured = picture_cell(flags, st, box, picture);
-        for (int k = 0; k < 3; k++) {
-            HwVertex o = hv(v[k].x, v[k].y, v[k].r, v[k].g, v[k].b, v[k].u, v[k].v, flags, st, box);
-            o.w = v[k].w;
-            if (pictured) { o.cell = picture; o.a1 |= 128u << 20; }
-            batch.push_back(o);
-        }
-    }
-
-    void triangle(const Vertex* v, int flags, const GpuDrawState& st) override {
-        VertexF f[3] = {vf(v[0]), vf(v[1]), vf(v[2])};
-        tri_f(f, flags, st);
-    }
-
-    void rect_f(float x, float y, s32 w, s32 h, u8 r, u8 g, u8 b, u8 u0, u8 v0, int flags, const GpuDrawState& st, bool fx, bool fy) {
-        const float xl = x, xr = x + w, yt = y, yb = y + h;
-        prepare(flags, st, kind_of(flags), (int)std::floor(xl), (int)std::floor(yt), (int)std::ceil(xr) - 1, (int)std::ceil(yb) - 1);
-        // texture filtering smears small sprites (the game's letters are 8x8 texels): those stay sharp, while
-        // larger 2D art, like the main menu's 192x80 pictures, is smoothed with the 3D textures
-        if (w < 32 || h < 32) flags |= HW_SHARP;
-        float ul = fx ? u0 + 1.0f : (float)u0, ur = fx ? u0 + 1.0f - w : (float)(u0 + w);
-        float vt = fy ? v0 + 1.0f : (float)v0, vb2 = fy ? v0 + 1.0f - h : (float)(v0 + h);
-        // the texels it covers, flipped or not (u wraps within the page like the GPU's)
-        const u32 bu0 = (u32)(int)std::min(ul, ur) & 255, bv0 = (u32)(int)std::min(vt, vb2) & 255;
-        const u32 bu1 = std::min<u32>(255, bu0 + (u32)std::max(w, 1) - 1), bv1 = std::min<u32>(255, bv0 + (u32)std::max(h, 1) - 1);
-        const u32 box = bu0 | bv0 << 8 | bu1 << 16 | bv1 << 24;
-        u32 picture = 0;
-        const bool pictured = picture_cell(flags, st, box, picture);
-        auto vert = [&](float px, float py, float u, float v) {
-            HwVertex o = hv(px, py, r, g, b, u, v, flags, st, box);
-            if (pictured) {
-                o.cell = picture;
-                o.a1 |= 128u << 20;
-            }
-            return o;
-        };
-        HwVertex a = vert(xl, yt, ul, vt);
-        HwVertex bq = vert(xr, yt, ur, vt);
-        HwVertex c = vert(xl, yb, ul, vb2);
-        HwVertex d = vert(xr, yb, ur, vb2);
-        batch.push_back(a); batch.push_back(bq); batch.push_back(c);
-        batch.push_back(bq); batch.push_back(d); batch.push_back(c);
-    }
-
-    void rect(s32 x, s32 y, s32 w, s32 h, u8 r, u8 g, u8 b, u8 u0, u8 v0, int flags, const GpuDrawState& st, bool fx, bool fy) override {
-        rect_f((float)x, (float)y, w, h, r, g, b, u0, v0, flags, st, fx, fy);
-    }
-
-    void line(const Vertex& a, const Vertex& b, int flags, const GpuDrawState& st) override { line_f(vf(a), vf(b), flags, st); }
-
-    void line_f(const VertexF& a, const VertexF& b, int flags, const GpuDrawState& st) {
-        prepare(flags, st, kind_of(flags), (int)std::floor(std::min(a.x, b.x)), (int)std::floor(std::min(a.y, b.y)),
-                (int)std::ceil(std::max(a.x, b.x)), (int)std::ceil(std::max(a.y, b.y)));
-        // expand the line into a quad one native pixel wide
-        float dx = b.x - a.x, dy = b.y - a.y;
-        float ax = a.x + 0.5f, ay = a.y + 0.5f, bx = b.x + 0.5f, by = b.y + 0.5f;
-        float len = std::sqrt(dx * dx + dy * dy);
-        float nx = 0, ny = 0;
-        if (len > 0) { dx /= len; dy /= len; nx = -dy * 0.5f; ny = dx * 0.5f; }
-        else { nx = 0.5f; dx = 0.5f; dy = 0; }
-        ax -= dx * 0.5f; ay -= dy * 0.5f; bx += dx * 0.5f; by += dy * 0.5f;
-        HwVertex p0 = hv(ax + nx, ay + ny, a.r, a.g, a.b, 0, 0, flags, st);
-        HwVertex p1 = hv(ax - nx, ay - ny, a.r, a.g, a.b, 0, 0, flags, st);
-        HwVertex p2 = hv(bx + nx, by + ny, b.r, b.g, b.b, 0, 0, flags, st);
-        HwVertex p3 = hv(bx - nx, by - ny, b.r, b.g, b.b, 0, 0, flags, st);
-        batch.push_back(p0); batch.push_back(p1); batch.push_back(p2);
-        batch.push_back(p1); batch.push_back(p3); batch.push_back(p2);
-    }
-
-    // ------------------------------------------------------------ vram operations
-    // split a possibly wrapping VRAM rectangle into up to four pieces
-    template <typename F> static void split(int x, int y, int w, int h, F fn) {
-        int w0 = std::min(w, 1024 - x), h0 = std::min(h, 512 - y);
-        fn(x, y, w0, h0);
-        if (w0 < w) fn(0, y, w - w0, h0);
-        if (h0 < h) fn(x, 0, w0, h - h0);
-        if (w0 < w && h0 < h) fn(0, 0, w - w0, h - h0);
-    }
-
-    void upload_rect(int x, int y, int w, int h) {
-        std::vector<u32> tmp((size_t)w * h);
-        for (int yy = 0; yy < h; yy++)
-            for (int xx = 0; xx < w; xx++) tmp[yy * w + xx] = rgb555_to_rgba(shadow[(y + yy) * 1024 + x + xx]);
-        upload_pixels(x, y, w, h, tmp.data());
-    }
-
-    static void fill_color(u32 c, float* col) {
-        col[0] = (c & 0xFF) / 255.0f;
-        col[1] = ((c >> 8) & 0xFF) / 255.0f;
-        col[2] = ((c >> 16) & 0xFF) / 255.0f;
-        col[3] = 0;
-    }
-
-    void fill(int x, int y, int w, int h, u32 c) override {
+    // ------------------------------------------------------------ plain parts of a picture
+    void make_black(int x, int y, int w, int h) override {
         flush();
-        if (w <= 0 || h <= 0) return;
-        u16 p = (u16)(((c & 0xFF) >> 3) | (((c >> 11) & 0x1F) << 5) | (((c >> 19) & 0x1F) << 10));
-        for (int yy = 0; yy < h; yy++)
-            for (int xx = 0; xx < w; xx++) shadow[((y + yy) & 511) * 1024 + ((x + xx) & 1023)] = p;
-        split(x, y, w, h, [&](int a, int b, int cw, int ch) { mark_drawn(a, b, a + cw - 1, b + ch - 1, false); });
-        float col[4];
-        fill_color(c, col);
-        split(x, y, w, h, [&](int a, int b, int cw, int ch) { fill_rect(a, b, cw, ch, col); });
+        const float black[4] = {0, 0, 0, 0};
+        if (w > 0 && h > 0) fill_rect(x, y, w, h, black);
     }
 
-    void vram_write(int x, int y, int w, int h, const u16* data, const GpuDrawState& st) override {
-        flush();
-        u16 m = st.set_mask ? 0x8000 : 0;
-        for (int yy = 0; yy < h; yy++)
-            for (int xx = 0; xx < w; xx++) {
-                u16& d = shadow[((y + yy) & 511) * 1024 + ((x + xx) & 1023)];
-                if (st.check_mask && (d & 0x8000)) continue;
-                d = data[yy * w + xx] | m;
-            }
-        if (!st.check_mask) split(x, y, w, h, [&](int a, int b, int cw, int ch) { mark_drawn(a, b, a + cw - 1, b + ch - 1, false); });
-        split(x, y, w, h, [&](int a, int b, int cw, int ch) { upload_rect(a, b, cw, ch); });
-    }
-
-    void vram_copy(int sx, int sy, int dx, int dy, int w, int h, const GpuDrawState& st) override {
-        // a copy onto itself without the mask bit changes no pixel (the game does a 2x1 one twice a frame): no flush,
-        // and no resolve of the whole multisampled target
-        if (sx == dx && sy == dy && !st.set_mask) return;
-        flush();
-        // keep the CPU copy coherent
-        std::vector<u16> tmp((size_t)w * h);
-        for (int yy = 0; yy < h; yy++)
-            for (int xx = 0; xx < w; xx++) tmp[yy * w + xx] = shadow[((sy + yy) & 511) * 1024 + ((sx + xx) & 1023)];
-        for (int yy = 0; yy < h; yy++)
-            for (int xx = 0; xx < w; xx++) {
-                u16& d = shadow[((dy + yy) & 511) * 1024 + ((dx + xx) & 1023)];
-                if (st.check_mask && (d & 0x8000)) continue;
-                d = tmp[yy * w + xx] | (st.set_mask ? 0x8000 : 0);
-            }
-        bool gpu = false; // what the GPU drew moves with the copy
-        split(sx, sy, w, h, [&](int a, int b, int cw, int ch) { gpu |= any_drawn(a, b, a + cw - 1, b + ch - 1); });
-        if (gpu || !st.check_mask) split(dx, dy, w, h, [&](int a, int b, int cw, int ch) { mark_drawn(a, b, a + cw - 1, b + ch - 1, gpu); });
-        sync_copy();
-        bool wraps = sx + w > 1024 || sy + h > 512 || dx + w > 1024 || dy + h > 512;
-        if (wraps) {
-            split(dx, dy, w, h, [&](int a, int b, int cw, int ch) { upload_rect(a, b, cw, ch); });
-            return;
-        }
-        copy_rect(sx, sy, dx, dy, w, h);
-    }
-
-    void vram_read(int x, int y, int w, int h) override {
-        flush();
-        split(x, y, w, h, [&](int a, int b, int cw, int ch) { download(a, b, cw, ch); });
-    }
-
-    void rescale() {
-        flush();
-        download(0, 0, 1024, 512);
-        create_targets(render_scale(), aa_samples(settings_aa(g_settings)));
-        memset(dirty, 0, sizeof dirty);
-        any_dirty = false;
-        upload_rect(0, 0, 1024, 512);
-    }
-
-    // ------------------------------------------------------------ in-between frames (interp.cpp)
-    bool interp_supported() const override { return true; }
-    void interp_tri(const VertexF* v, int flags, const GpuDrawState& st) override { tri_f(v, flags, st); }
-    void interp_rect(float x, float y, s32 w, s32 h, u8 r, u8 g, u8 b, u8 u0, u8 v0, int flags, const GpuDrawState& st, bool fx, bool fy) override {
-        rect_f(x, y, w, h, r, g, b, u0, v0, flags, st, fx, fy);
-    }
-    void interp_line(const VertexF& a, const VertexF& b, int flags, const GpuDrawState& st) override { line_f(a, b, flags, st); }
-
-    void interp_fill(int x, int y, int w, int h, u32 c) override { // like fill(), without touching VRAM
-        flush();
-        if (w <= 0 || h <= 0) return;
-        float col[4];
-        fill_color(c, col);
-        split(x, y, w, h, [&](int a, int b, int cw, int ch) { fill_rect(a, b, cw, ch, col); });
-        batch_kind = -1;
+    void darken(int x, int y, int w, int h, u8 by, const GpuDrawState& state) override {
+        GpuDrawState taken_away = state;
+        taken_away.mix = MIX_TAKE_AWAY;
+        prepare(true, taken_away);
+        const auto corner = [&](int across, int down) { return HwVertex{(float)across, (float)down, 1, opaque(by, by, by), 0, 0, 0}; };
+        const HwVertex corners[6] = {corner(x, y), corner(x + w, y), corner(x, y + h), corner(x + w, y), corner(x + w, y + h), corner(x, y + h)};
+        for (const HwVertex& one : corners) batch.push_back(one);
     }
 
     // ------------------------------------------------------------ the picture on screen
-    // once per shown vblank, before present() or interp_present(): in-between frames (frame_rate above the
-    // game's own) take present()'s place, and the texture pictures' cells still need their frame count
+    void rescale() {
+        flush();
+        move_targets(render_scale(), aa_samples(settings_aa(g_settings)));
+    }
+
+    bool interp_supported() const override { return true; }
+
+    // once per shown vblank, before present() or interp_present(): in-between frames (frame_rate above the game's own) take
+    // present()'s place
     void next_frame() override {
         flush();
         if (targets_stale()) rescale();
-        cells_next_frame();
-    }
-
-    void present(const DisplayInfo& d) override {
-        flush();
-        if (targets_stale()) rescale();
-        static int dump_at = getenv("TB_VRAM_DUMP") ? atoi(getenv("TB_VRAM_DUMP")) : -1, presents = 0;
-        if (++presents == dump_at) { // debugging aid: CPU copy and downsampled GPU copy of VRAM
-            std::string dir = getenv("TB_SHOT_DIR") ? getenv("TB_SHOT_DIR") : g_base_dir;
-            std::vector<u32> px(1024 * 512);
-            for (int i = 0; i < 1024 * 512; i++) px[i] = rgb555_to_rgba(shadow[i]) | 0xFF000000u;
-            write_png(dir + PATH_SEP "vram_cpu.png", (const u8*)px.data(), 1024, 512, 4096);
-            download(0, 0, 1024, 512);
-            for (int i = 0; i < 1024 * 512; i++) px[i] = rgb555_to_rgba(shadow[i]) | 0xFF000000u;
-            write_png(dir + PATH_SEP "vram_gpu.png", (const u8*)px.data(), 1024, 512, 4096);
-        }
-        if (d.depth24) {
-            // 24-bit (FMV) frames come from CPU uploads, so the CPU copy is exact
-            frame24.resize((size_t)d.w * d.h);
-            const u8* bytes = (const u8*)shadow;
-            for (int y = 0; y < d.h; y++) {
-                int row = ((d.y + y) & 511) * 2048;
-                for (int x = 0; x < d.w; x++) {
-                    int o = d.x * 2 + x * 3;
-                    frame24[y * d.w + x] = bytes[row + (o & 2047)] | (bytes[row + ((o + 1) & 2047)] << 8) | (bytes[row + ((o + 2) & 2047)] << 16) | 0xFF000000u;
-                }
-            }
-            platform_present_movie(frame24.data(), d.w, d.h, d.w, d.enabled);
-            return;
-        }
-        show_vram(d);
     }
 };

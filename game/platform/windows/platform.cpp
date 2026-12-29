@@ -312,11 +312,11 @@ static bool graphics_init() {
     return true;
 }
 
-Renderer* renderer_create_hardware(u16* vram) {
+Renderer* renderer_create_hardware() {
     while (sdl_gpu()) {
         static const char* const fail = getenv("TB_GPU_FAIL"); // "renderer": SDL GPU starts, its renderer does not
         if (!fail || !strstr(fail, "renderer"))
-            if (Renderer* r = renderer_create_sdlgpu(vram)) return r;
+            if (Renderer* r = renderer_create_sdlgpu()) return r;
         plog("gpu: no renderer with %s\n", k_steps[s_step]);
         sdl_present_shutdown();
         if (!graphics_start(s_step + 1)) graphics_end(EXIT_NO_GRAPHICS, "Windows gives no way to draw into the window (%s)", SDL_GetError());
@@ -328,13 +328,11 @@ void platform_reshow(bool shot) {
     sdl_reshow(shot);
 }
 
-static void present_image(const u32* rgba, int w, int h, int stride, bool enabled, bool movie) {
-    sdl_present_image(rgba, w, h, stride, enabled, movie);
+void platform_present_image(const u32* rgba, int w, int h, int stride, bool enabled) {
+    sdl_present_image(rgba, w, h, stride, enabled);
     platform_frame_pace();
     platform_pump();
 }
-void platform_present_image(const u32* rgba, int w, int h, int stride, bool enabled) { present_image(rgba, w, h, stride, enabled, false); }
-void platform_present_movie(const u32* rgba, int w, int h, int stride, bool enabled) { present_image(rgba, w, h, stride, enabled, true); }
 
 void platform_show_window() {
     if (!s_hwnd) return;

@@ -69,8 +69,8 @@ struct Settings {
     bool pgxp = true;          // steadier 3D: sub-pixel vertices, perspective-correct textures (the story's game)
     int aspect = ASPECT_16_9;  // 16:9 stretches; wide fills the window's shape; pixels = whole-number scaling
     bool bilinear = false;     // smooth output when upscaling the final image
-    int texture_filter = TEX_NEAREST;
-    bool fmv_sharp = true;     // fmv_filter = sharp: movies deblocked and scaled with sharp edges (hardware renderer)
+    int texture_filter = TEX_NEAREST; // the story's game: a TexFilter
+    bool fmv_sharp = true;     // fmv_filter = sharp: movies deblocked and scaled with sharp edges (the story's game)
     int xbr_cache_mb = 64;     // video memory for textures xBR redrew, kept instead of redrawn every frame; 0 = off
     int ai_disk_cache_mb = -1;        // disk for pictures texture_filtering = ai redrew (aicache/): MB,
                                       // -1 = no limit, 0 = off
@@ -128,8 +128,6 @@ extern Settings g_settings;
 inline int settings_aa(const Settings& s) {
     return s.anti_aliasing == AA_SSAA2 ? (int)AA_MSAA2 : s.anti_aliasing == AA_SSAA4 ? (int)AA_MSAA4 : s.anti_aliasing;
 }
-// what the game still draws with its own textures (the menus' pictures) is smoothed or left as it is: xBR and AI are the story's
-inline bool settings_smooth_textures(const Settings& s) { return s.texture_filter != TEX_NEAREST; }
 // whole-number zoom keeps the original's pixels all one size
 inline int settings_aspect(const Settings& s) { return s.aspect == ASPECT_PIXELS ? (int)ASPECT_16_9 : s.aspect; }
 const int NICKNAME_MAX = 15;

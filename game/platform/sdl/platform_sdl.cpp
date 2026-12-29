@@ -175,23 +175,21 @@ bool platform_pump() {
 }
 
 // ---------------------------------------------------------------- presentation
-// the 24-bit movies; with the GPU presenter (sdl_present.cpp) they go to the
-// window like the hardware renderer's, otherwise (no GPU) only screenshots are taken
-static void present_image(const u32* rgba, int w, int h, int stride, bool enabled, bool movie) {
-    if (!sdl_present_image(rgba, w, h, stride, enabled, movie)) {
+// with the GPU presenter (sdl_present.cpp) it goes to the window like the hardware renderer's pictures, otherwise (no GPU) only
+// screenshots are taken
+void platform_present_image(const u32* rgba, int w, int h, int stride, bool enabled) {
+    if (!sdl_present_image(rgba, w, h, stride, enabled)) {
         if (shot_due()) shot_save((const u8*)rgba, w, h, stride * 4);
         g_present_wait = 0;
     }
     platform_frame_pace();
     platform_pump();
 }
-void platform_present_image(const u32* rgba, int w, int h, int stride, bool enabled) { present_image(rgba, w, h, stride, enabled, false); }
-void platform_present_movie(const u32* rgba, int w, int h, int stride, bool enabled) { present_image(rgba, w, h, stride, enabled, true); }
 
 void platform_reshow(bool shot) { sdl_reshow(shot); }
 
-Renderer* renderer_create_hardware(u16* vram) {
-    Renderer* r = renderer_create_sdlgpu(vram);
+Renderer* renderer_create_hardware() {
+    Renderer* r = renderer_create_sdlgpu();
     if (!r) plog("gpu: no hardware renderer\n");
     return r;
 }

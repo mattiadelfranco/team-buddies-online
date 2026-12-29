@@ -58,15 +58,15 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `frame_rate_low_latency` | `true`: with in-between frames, the picture one refresh less behind (default `false`) |
 | `aspect` | `4:3`, `16:9` (default), `wide` (the window's shape), `stretch`, `pixels` (whole-number scaling; `16:9` in battles and with `hd_graphics`) |
 | `widescreen_hack` | widens the 3D view (to 16:9, or to the window's shape with `aspect = wide`); use it with `aspect = 16:9` or `wide`: with `stretch` in a 4:3 window the 3D looks squeezed (default `true`; the HUD stays in the screen's corners, see `widescreen_2d`) |
-| `widescreen_2d` | with `widescreen_hack`: screens without 3D stay 4:3, the HUD keeps its width (default `true`) |
+| `widescreen_2d` | Story Mode only: with `widescreen_hack`: screens without 3D stay 4:3, the HUD keeps its width (default `true`) |
 | `hd_graphics` | BETA, Story Mode only (battles are always HD). `true`: drawn in the new HD look; `false` (default): as on the PlayStation. The switch is on the launcher's Story Mode page and in Settings, Story; the game reads it when it starts (hardware renderer) |
 | `hud_scale` | the battle HUD's size in percent, 50–100 (default `75`): every piece gets smaller towards its own corner or edge |
-| `pgxp` | steadier 3D: corners between pixels, textures in perspective (default `true`; hardware renderer) |
-| `texture_filtering` | `off` (original texels), `bilinear` (small sprites such as text stay sharp), `xbr` (pixel art redrawn with smooth edges; heavy above 4x resolution), `ai` (`xbr`, and menus, pictures and sprites redrawn by a small neural network on the CPU; `xbr` until each one is ready) (F7). For Story Mode: in battles and with `hd_graphics`, `xbr` and `ai` are drawn as `bilinear` |
-| `xbr_cache_mb` | MB of video memory keeping what `xbr`/`ai` redrew (default `64`; `0` = off, `ai` works as `xbr`) |
-| `ai_disk_cache_mb` | MB of disk for the pictures `texture_filtering = ai` has redrawn, kept in `aicache\` so they show at once next time (default `-1` = no limit, it only stops when the disk has under 1 GB free; a number = at most that many MB; `0` = off). Deleting the folder is safe; the launcher's Settings, Story show its size and empty it (Clear cache) |
-| `ai_disk_cache_clear` | `true`: the game empties `aicache\` once when it starts, then sets this back to `false` |
-| `fmv_filter` | `sharp`: movies deblocked and scaled with sharp edges (default), or `off` (hardware renderer) |
+| `pgxp` | Story Mode only: steadier 3D: corners between pixels, textures in perspective (default `true`; hardware renderer) |
+| `texture_filtering` | Story Mode only: `off` (original texels), `bilinear` (small sprites such as text stay sharp), `xbr` (pixel art redrawn with smooth edges; heavy above 4x resolution), `ai` (`xbr`, and menus, pictures and sprites redrawn by a small neural network on the CPU; `xbr` until each one is ready) (F7). For Story Mode: in battles and with `hd_graphics`, `xbr` and `ai` are drawn as `bilinear` |
+| `xbr_cache_mb` | Story Mode only: MB of video memory keeping what `xbr`/`ai` redrew (default `64`; `0` = off, `ai` works as `xbr`) |
+| `ai_disk_cache_mb` | Story Mode only: MB of disk for the pictures `texture_filtering = ai` has redrawn, kept in `aicache\` so they show at once next time (default `-1` = no limit, it only stops when the disk has under 1 GB free; a number = at most that many MB; `0` = off). Deleting the folder is safe; the launcher's Settings, Story show its size and empty it (Clear cache) |
+| `ai_disk_cache_clear` | Story Mode only: `true`: the game empties `aicache\` once when it starts, then sets this back to `false` |
+| `fmv_filter` | Story Mode only: `sharp`: movies deblocked and scaled with sharp edges (default), or `off` (hardware renderer) |
 | `true_color` | render without the PS1's 15-bit dithering (always so in battles and with `hd_graphics`) |
 | `smooth_output` | bilinear filtering of the final image |
 | `cpu_cycles_per_instruction` | Story Mode only: 1.0 = default (less slowdown), 2.0 = original speed, lower = faster CPU |
@@ -141,7 +141,7 @@ hot-pluggable) are players 1–4; the first shares player 1 with the keyboard. B
 between PlayStation, Xbox and keyboard glyphs to match the device you last used.
 
 Hotkeys: F1 anti-aliasing, F2/F3 internal resolution, F4 widescreen hack, F5 smooth output, F6 aspect ratio,
-F7 texture filtering, F8 true color (Story Mode), F9 online play, F10 frame rate (original / the configured rate),
+F7 texture filtering and F8 true color (both in Story Mode only), F9 online play, F10 frame rate (original / the configured rate),
 Shift+F10 FPS counter, F11 or Alt+Enter fullscreen, F12 screenshot (`screenshots\`), hold Tab (or the key set for fast-forward) to fast-forward.
 Online, Shift+F1 to F4 are quick chat (below).
 

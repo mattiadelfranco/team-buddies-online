@@ -135,11 +135,10 @@ A level may place more units than the game had room for: 24 humans and mechs (PL
 
 ## Texture pictures
 
-With the hardware renderer the game's texels can be drawn from pictures of any size (`game/renderer/texpack.h`). The
-renderer knows the texels a primitive draws by a hash of their colours, wherever they are in VRAM: the 64 x 64 texel
-square of the texture page that holds them (a ground cell, a model's texture), or the sprite's own box when it is not
-in one square. A PNG named `<16 hex digits>.png` after that hash is drawn instead, scaled to the internal
-resolution (a 256 x 256 picture over a 64 x 64 square shows its detail at resolution scale 4).
+The game's texels can be drawn from pictures of any size (`game/renderer/texpack.h`). The game knows the texels it
+draws by a hash of their colours, wherever they are: the 64 x 64 texel square of the sheet that holds them (a ground
+cell, a model's texture), or the sprite's own box when it is not in one square. A PNG named `<16 hex digits>.png`
+after that hash is drawn instead (a 256 x 256 picture over a 64 x 64 square shows its detail at resolution scale 4).
 
 - `TB_TEXTURE_DUMP=<folder>` writes every square drawn as such a PNG (once each): redraw them, keep the names.
 - The `textures/` folder next to the game (`TB_TEXTURES`: another one): pictures for the whole game.
