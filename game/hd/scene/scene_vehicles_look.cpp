@@ -8,6 +8,7 @@
 #include "scene_model_drawing.h"
 #include "scene_shadow.h"
 #include "scene_vehicles.h"
+#include "scene_vehicles_rolling.h"
 #include "game/battle/vehicles/vehicle_set.h"
 #include <cmath>
 #include <iterator>
@@ -131,8 +132,11 @@ Tint tint_of(const Look& look) {
 void add_solid_part(Drawing& drawing, const PlacedPart& part, const MeshStyle& style) {
     const Tint tint = tint_of(part.look);
     const int of_its_set = hd_arm_of_vehicle(hd_mesh_hash(part.polygons), part.who.at);
-    if (of_its_set != PortModel::NONE) drawing.port_model(part.who, part.place, of_its_set, tint);
-    else if (!add_port_model(part, NO_WEAPON, tint, drawing)) add_mesh(drawing, part, style);
+    PlacedPart going_round = part;               // as the port's models show it, the disc's do not
+    going_round.place = rolled(part);
+    const double gone = track_gone(part);
+    if (of_its_set != PortModel::NONE) drawing.port_model(part.who, going_round.place, of_its_set, tint, gone);
+    else if (!add_port_model(going_round, NO_WEAPON, tint, drawing, gone)) add_mesh(drawing, part, style);
 }
 
 // One that is half seen is so as a whole: nothing within it shows
