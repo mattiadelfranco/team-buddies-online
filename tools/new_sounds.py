@@ -56,7 +56,8 @@ RULES = {
 """),
     "musiche": ("LE MUSICHE", """- Stereo o mono, come vuoi.
 - Le canzoni delle battaglie possono durare quanto vuoi: alla fine ci sono 6 secondi di silenzio e ricominciano.
-- I pezzi e i canti di fine battaglia hanno la durata massima scritta nell'elenco: dopo circa 4 o 5 secondi il gioco li ferma.
+- I pezzi e i canti hanno la durata massima scritta nell'elenco. Quelli di fine battaglia il gioco li ferma dopo circa 4 o 5 secondi;
+  pezzo-ultimi-secondi invece si sente prima della fine, e non viene fermato così presto.
 """),
 }
 LONGER, LONGER_SECONDS = 1.5, 0.3   # how much longer than the old one a new one may be: whichever gives more
@@ -173,9 +174,9 @@ SITUATIONS = {
     18: ("elimina-con-colpo", "ha eliminato qualcuno con un colpo piccolo"), 19: ("elimina-con-esplosione", "ha eliminato qualcuno con una grande esplosione"),
     33: ("arma-costruita", "la squadra ha costruito un'arma"), 34: ("cassa-nera", "apre una cassa nera"),
     35: ("veicolo-costruito", "la squadra ha costruito un veicolo"), 36: ("buddy-costruito", "la squadra ha costruito un Buddy"),
-    38: ("ordine-difesa", "un ordine del computer, sembra di difesa: da ascoltare"), 39: ("ordine-casse", "un ordine del computer, sembra sulle casse: da ascoltare"),
-    49: ("frase-49", "uso non trovato nel codice: da ascoltare"), 51: ("sorpresa", "sorpreso da un power-up brutto o strano"),
-    55: ("ordine-attacco", "un ordine del computer, sembra di attacco: da ascoltare"),
+    38: ("ritirata", "un ordine: si torna alla base a difendere"), 39: ("raccolta-casse", "un ordine: si raccolgono casse e si costruisce"),
+    49: ("impaziente", "sollecita chi sta fermo"), 51: ("sorpresa", "sorpreso da un power-up brutto o strano"),
+    55: ("nemico-in-vista", "ha visto arrivare un nemico"),
 }
 FIRST_PEOPLE, SPEAKERS, VOICES = 62, 70, 71
 
