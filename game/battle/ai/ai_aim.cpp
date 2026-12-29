@@ -109,7 +109,7 @@ void press_to_fire(CPU* c, u32 of_mind) {
         firing = jump_and_fire(buddy, firing);
         break;
     case mind::STEERS: {
-        const u32 steered = mem_read32(STEERED_WEAPON);
+        const u32 its_vehicle = unit::vehicle(buddy), steered = its_vehicle ? vehicle::third_weapon(its_vehicle) : 0;
         if (steered && !weapon::held_unit(steered)) also_press(buddy, unit::FIRE_BUTTON);
         break;
     }

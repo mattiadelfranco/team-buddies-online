@@ -311,7 +311,6 @@ void swell(u32 the_boss) {
 // ------------------------------------------------------------------ how it begins and ends
 u32 make_boss(CPU* c, u32 the_boss, u32 number, u32 place) {
     constexpr u16 RADIUS = 356, HEIGHT = 1024, QUIET_FOR = 300;
-    constexpr u32 DRAWS_THEM_IN = 0;             // the number of its third weapon
     const u32 its_body = body_of(the_boss);
     make_hover(c, the_boss, number, place);
     vehicle::routines.set(the_boss, THE_BOSS.mark);
@@ -329,7 +328,6 @@ u32 make_boss(CPU* c, u32 the_boss, u32 number, u32 place) {
     boss::life_store.set(the_boss, 0);
     boss::leap_done.set(the_boss, 0);
     for (u32 seat = 0; seat < vehicle_type::seats(vehicle::type(the_boss)); seat++) vehicle::seats.set(the_boss, seat, 0);
-    mem_write32(BOSS_WEAPON_AT, new_weapon(c, the_boss, DRAWS_THEM_IN));
     mem_write32(QUIET_STEPS, QUIET_FOR);
     return the_boss;
 }

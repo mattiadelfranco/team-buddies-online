@@ -368,7 +368,10 @@ enum Look : u32 {
     SUCK_IN = 667                                   // the story's big enemy: looks at its own and sucks it in
 };
 
-bool holds_someone() { return weapon::held_unit(mem_read32(STEERED_WEAPON)) != 0; }
+bool holds_someone(const Job& job) {
+    const u32 sucks_in = vehicle::third_weapon(unit::vehicle(job.buddy));
+    return sucks_in && weapon::held_unit(sucks_in);
+}
 
 // A driver who is alone lets the gun go back to where it points at rest
 void leave_the_gun(const Job& job) {
@@ -384,7 +387,7 @@ void look_at(const Job& job, u32 place) {
 
 void suck_in(const Job& job) {
     if (points_to(job, place_of(job.enemy))) {
-        if (!holds_someone()) press(job.buddy, unit::FIRE_BUTTON);
+        if (!holds_someone(job)) press(job.buddy, unit::FIRE_BUTTON);
         return;
     }
     goal::time.set(job.of_goal, goal::time(job.of_goal) + 1); // this thought does not count
@@ -420,7 +423,7 @@ bool TurnVehicle::is_possible(const Job& job) const {
     case AT_ENEMY: return job.enemy != 0;
     case AT_FRIEND: return mind::friend_unit(job.of_mind) != 0;
     case AT_NEXT_STEP: return mind::path_top(job.of_mind) >= 0;
-    case SUCK_IN: return goal::time(job.of_goal) < LONG_ENOUGH ? holds_someone() : job.enemy != 0;
+    case SUCK_IN: return goal::time(job.of_goal) < LONG_ENOUGH ? holds_someone(job) : job.enemy != 0;
     default: return false;
     }
 }
