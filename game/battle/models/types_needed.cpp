@@ -13,6 +13,7 @@
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/map/hangar.h"
 #include "game/battle/rules/sent_units.h"
+#include "game/battle/map/level_parts.h"
 #include "types.h"
 #include <algorithm>
 #include <vector>
@@ -34,8 +35,6 @@ const u32 VEHICLE_TYPES_AT = ra(0x8011A514u), VEHICLE_TYPE_COUNT = ra(0x8011983C
 const u32 WEAPON_TYPES_AT = ra(0x801198F4u), WEAPON_TYPE_COUNT = ra(0x801198F0u), WEAPON_ROWS = ra(0x8011A524u);
 const u32 SHOT_TYPES_AT = ra(0x80119910u), SHOT_TYPE_COUNT = ra(0x80119914u), SHOT_ROWS = ra(0x8011A694u);
 const u32 DEBRIS_TYPE = ra(0x80119918u);           // the type of what flies off a unit that bursts: it is on no row
-
-const u32 ROUTINE_LEVEL_PART = ra(0x800ABD04u);    // (part) -> what the level says there
 
 constexpr u32 ROWS = 4;                            // in a file of rows: how many there are, then the rows
 
@@ -111,7 +110,7 @@ Needed vehicles_needed() {
     return vehicles;
 }
 
-Needed weapons_needed(CPU* c) {
+Needed weapons_needed() {
     constexpr u32 WEAPON_OF_GHOSTS = 40;
     Needed weapons;
     if (setup::has(MATCH_SETUP, battle_trait::GHOSTS)) weapons.add(WEAPON_OF_GHOSTS);
@@ -124,7 +123,7 @@ Needed weapons_needed(CPU* c) {
         }
     });
     each_placed_vehicle([&](u32 number) { add_guns(weapons, number); });
-    const u32 units = call_game(c, ROUTINE_LEVEL_PART, LEVEL_UNITS), first = units + placed_units::FIRST;
+    const u32 units = part_of_level(LEVEL_UNITS), first = units + placed_units::FIRST;
     for (u32 i = 0; i < placed_units::units(units); i++) add_own_weapon(weapons, placed_unit::type(first + i * placed_unit::SIZE));
     for (const u32 number : vehicles_needed()) add_guns(weapons, number);
     each_ready_unit([&](u32 type) { weapons.add_once(unit_type::own_weapon(type)); });
@@ -182,20 +181,20 @@ void make_debris() {
 
 } // namespace
 
-void list_vehicles(CPU* c, u32 file) {
+void list_vehicles(u32 file) {
     const u32 rows = file + ROWS;
     clear_table(VEHICLE_TABLE, VEHICLES_DISC);
     vehicle_types_clear();
     const Needed vehicles = vehicles_needed();
     mem_write32(VEHICLE_TYPES_AT, make_room(vehicles, vehicle_type::SIZE, vehicle_slot_of));
     mem_write16(VEHICLE_TYPE_COUNT, vehicles.count());
-    for (const u32 number : vehicles) fill_vehicle(c, number, rows + number * vehicle_row::SIZE);
+    for (const u32 number : vehicles) fill_vehicle(number, rows + number * vehicle_row::SIZE);
 }
 
-void list_weapons(CPU* c, u32 file) {
+void list_weapons(u32 file) {
     const u32 rows = file + ROWS;
     clear_table(WEAPON_TABLE, WEAPONS);
-    const Needed weapons = weapons_needed(c);
+    const Needed weapons = weapons_needed();
     mem_write32(WEAPON_TYPES_AT, make_room(weapons, weapon_type::SIZE, [](u32 number) { return WEAPON_TABLE + 4 * number; }));
     mem_write32(WEAPON_TYPE_COUNT, weapons.count());
     mem_write32(WEAPON_ROWS, mem_read32(file));
@@ -219,8 +218,8 @@ void list_shots(u32 file) {
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/types.inc)
 u32 find_vehicle_type(CPU* c) { return vehicle_type_of((u16)c->r[4]); }   // GAME 800F5D58
-void list_vehicles(CPU* c) { list_vehicles(c, c->r[4]); }                 // GAME 800F6B44
-void list_weapons(CPU* c) { list_weapons(c, c->r[4]); }                   // GAME 80103DF0
+void list_vehicles(CPU* c) { list_vehicles(c->r[4]); }                    // GAME 800F6B44
+void list_weapons(CPU* c) { list_weapons(c->r[4]); }                      // GAME 80103DF0
 void list_shots(CPU* c) { list_shots(c->r[4]); }                          // GAME 80107214
 
 } // namespace types

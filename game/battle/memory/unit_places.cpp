@@ -3,12 +3,12 @@
 #include "unit_places.h"
 #include "lists.h"
 #include "game/battle/map/level_parts.h"
+#include "game/battle/buddies/species.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/map/map_size_routines.h"
 
 namespace {
 
-const u32 ROUTINE_MAKE_ANIMAL = ra(0x800673E8u), ROUTINE_MAKE_PLACED_UNIT = ra(0x8006A6FCu), ROUTINE_MAKE_BUDDY = ra(0x8005EF4Cu);   // (its place)
 const u32 BATTLE_CLOCK = ra(0x800BDF98u);
 
 u32 take_place(const UnitPlaces& units) {
@@ -54,9 +54,9 @@ namespace unit_places {
 void make_units(CPU* c) {
     const UnitPlaces buddies = buddy_places(), placed = placed_unit_places(), animals = animals_of_game();
     for (const UnitPlaces& places : {buddies, placed, animals, return_places()}) lists::forget_rows_of(places.list);
-    for (u32 i = 0; i < animals.count; i++) call_game(c, ROUTINE_MAKE_ANIMAL, animals.at(i));
-    for (u32 i = 0; i < placed.count; i++) call_game(c, ROUTINE_MAKE_PLACED_UNIT, placed.at(i));
-    for (u32 i = 0; i < buddies.count; i++) call_game(c, ROUTINE_MAKE_BUDDY, buddies.at(i));
+    for (u32 i = 0; i < animals.count; i++) species::quadruped_make_bare(c, animals.at(i));
+    for (u32 i = 0; i < placed.count; i++) species::biped_make_bare(c, placed.at(i));
+    for (u32 i = 0; i < buddies.count; i++) unit_make_bare(c, buddies.at(i));
 }
 
 void begin_lists() {

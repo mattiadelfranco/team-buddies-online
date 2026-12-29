@@ -21,7 +21,6 @@ const u32 MODEL_COUNT = ra(0x800C05D4u);           // u16
 const u32 MODELS = ra(0x800BE0E4u);                // -> each model, by its number; 0 none
 const u32 MODEL_ROWS = ra(0x800BE56Cu);            // for each kind of thing -> its row of numbers of models, s16; 0 none
 
-const u32 ROUTINE_MAKE_MODEL = ra(0x8009EA9Cu);    // (a model as the disc has it, nothing, 0) -> the model
 const u32 ROUTINE_COLOURS = ra(0x800413A4u);       // (a named_picture) -> its colour_table, 0 none
 
 s16 number_of_model(u32 kind, u32 which) {
@@ -121,9 +120,9 @@ s16 read_models(CPU* c, s16 which_file) {
     const u32 file = load_disc_file((u32)(s32)which_file, battle_storage::ABOVE);
     if (parted_file::mark(file) == parted_file::MARK) {
         for (u32 number = 0; number < parted_file::count(file); number++)
-            add_model(call_game(c, ROUTINE_MAKE_MODEL, parted_file::part(file, number)));
+            add_model(models::read_model(c, parted_file::part(file, number)));
     } else {
-        add_model(call_game(c, ROUTINE_MAKE_MODEL, file));
+        add_model(models::read_model(c, file));
     }
     battle_storage::give_back(file, battle_storage::ABOVE);
     return (s16)(mem_read16(MODEL_COUNT) - 1);
