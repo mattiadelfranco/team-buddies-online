@@ -1,5 +1,6 @@
 // ground_test.cpp - test harness: the cases on which the routines of ground_*.cpp are compared with the game's own
 // (routine_test.h). Each moves at random the corners of a few squares, and folds the squares, around a place on the map.
+#include "game/battle/map/ground_routines.h"
 #include "game/battle/map/ground_load.h"
 #include "routine_test.h"
 #include "game/battle/buddies/units.h"
@@ -165,7 +166,6 @@ void hills_in_colours(RoutineCase& test) {
         const u32 one = terrain::corner({test.random_between(0, (s32)MAP_W), test.random_between(0, (s32)MAP_H)});
         test.set16(ground_corner_point::colour.at(one, 0), test.random(0x10000));   // red and green
     }
-    happens_first(test, ra(0x800B1AB4u), {});        // the console's geometry unit gets the level's lights, as while a level is loaded
 }
 
 // ---------------------------------------------------------------- angles
@@ -225,30 +225,30 @@ void two_areas(RoutineCase& test) {
     test.argument(1, test.random(area_ways::AREAS));
 }
 
-const RoutineTests tests(OURS_GROUND, {
-    {"direction_at", ra(0x800A9794u), NO_ANSWER, place_on_hills},
-    {"is_too_steep", ra(0x800A9858u), ANSWERS, place_on_hills},
-    {"kind_of_ground", ra(0x800AC6C4u), ANSWERS, place_anywhere},
-    {"keep_on_map", ra(0x800ABE48u), NO_ANSWER, place_anywhere},
-    {"set_part_in_use", ra(0x800AB26Cu), NO_ANSWER, any_blocks},
-    {"place_beside", ra(0x800AB83Cu), NO_ANSWER, thing_and_angle},
-    {"part_of_level_at", ra(0x800ABD04u), ANSWERS, part_of_level},
-    {"nearest_scenery", ra(0x800ABD20u), ANSWERS, place_and_distances},
-    {"keep_square", ra(0x800A79F4u), NO_ANSWER, place_and_whether},
-    {"make_crater", ra(0x800AC1F0u), NO_ANSWER, explosion},
-    {"step_moving_squares", ra(0x800A921Cu), NO_ANSWER, moving_squares},
-    {"drop_gravestone", ra(0x800A7BA4u), NO_ANSWER, colour_and_place},
-    {"measure_blocks", ra(0x800A7FBCu), NO_ANSWER, blocks},
-    {"fold_squares", ra(0x800A96A0u), NO_ANSWER, some_hills},
-    {"direct_squares", ra(0x800A74C0u), NO_ANSWER, some_hills},
-    {"area_between", ra(0x800A8B6Cu), ANSWERS, two_areas},
-    {"light_corners", ra(0x800A8BE0u), NO_ANSWER, hills_in_colours},
-    {"matrix_of_angles", ra(0x800B1000u), ANSWERS, angles_and_room},
-    {"matrix_of_angles_y_last", ra(0x800B1190u), ANSWERS, angles_and_room},
-    {"matrix_of_angles_z_last", ra(0x800B0E84u), ANSWERS, angles_and_room},
-    {"unpack_bone", ra(0x800B1778u), NO_ANSWER, packed_bone},
-    {"stretch_matrix", ra(0x800B130Cu), NO_ANSWER, matrix_and_shares},
-    {"take_away_along", ra(0x800B13D4u), NO_ANSWER, two_vectors},
+const RoutineTests tests("ground", {
+    {"direction_at", ra(0x800A9794u), terrain::direction_at, NO_ANSWER, place_on_hills},
+    {"is_too_steep", ra(0x800A9858u), terrain::is_too_steep, ANSWERS, place_on_hills},
+    {"kind_of_ground", ra(0x800AC6C4u), terrain::kind_of_ground, ANSWERS, place_anywhere},
+    {"keep_on_map", ra(0x800ABE48u), terrain::keep_on_map, NO_ANSWER, place_anywhere},
+    {"set_part_in_use", ra(0x800AB26Cu), terrain::set_part_in_use, NO_ANSWER, any_blocks},
+    {"place_beside", ra(0x800AB83Cu), terrain::place_beside, NO_ANSWER, thing_and_angle},
+    {"part_of_level_at", ra(0x800ABD04u), terrain::part_of_level_at, ANSWERS, part_of_level},
+    {"nearest_scenery", ra(0x800ABD20u), terrain::nearest_scenery, ANSWERS, place_and_distances},
+    {"keep_square", ra(0x800A79F4u), terrain::keep_square, NO_ANSWER, place_and_whether},
+    {"make_crater", ra(0x800AC1F0u), terrain::make_crater, NO_ANSWER, explosion},
+    {"step_moving_squares", ra(0x800A921Cu), terrain::step_moving_squares, NO_ANSWER, moving_squares},
+    {"drop_gravestone", ra(0x800A7BA4u), terrain::drop_gravestone, NO_ANSWER, colour_and_place},
+    {"measure_blocks", ra(0x800A7FBCu), terrain::measure_blocks, NO_ANSWER, blocks},
+    {"fold_squares", ra(0x800A96A0u), terrain::fold_squares, NO_ANSWER, some_hills},
+    {"direct_squares", ra(0x800A74C0u), terrain::direct_squares, NO_ANSWER, some_hills},
+    {"area_between", ra(0x800A8B6Cu), terrain::area_between, ANSWERS, two_areas},
+    {"light_corners", ra(0x800A8BE0u), terrain::light_corners, NO_ANSWER, hills_in_colours},
+    {"matrix_of_angles", ra(0x800B1000u), terrain::matrix_of_angles, ANSWERS, angles_and_room},
+    {"matrix_of_angles_y_last", ra(0x800B1190u), terrain::matrix_of_angles_y_last, ANSWERS, angles_and_room},
+    {"matrix_of_angles_z_last", ra(0x800B0E84u), terrain::matrix_of_angles_z_last, ANSWERS, angles_and_room},
+    {"unpack_bone", ra(0x800B1778u), terrain::unpack_bone, NO_ANSWER, packed_bone},
+    {"stretch_matrix", ra(0x800B130Cu), terrain::stretch_matrix, NO_ANSWER, matrix_and_shares},
+    {"take_away_along", ra(0x800B13D4u), terrain::take_away_along, NO_ANSWER, two_vectors},
 });
 
 }  // namespace

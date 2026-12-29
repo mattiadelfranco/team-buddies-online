@@ -3,7 +3,7 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// OURS_EFFECTS: what is seen of a battle beside its things: smoke, sparks, flashes, craters, bolts (recomp/effects.inc)
+// What is seen of a battle beside its things: smoke, sparks, flashes, craters, bolts
 namespace effects {
 // effects_lists.cpp
 REC_API void prepare(CPU* c);

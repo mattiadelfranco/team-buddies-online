@@ -1,4 +1,4 @@
-// unit_end.cpp - the rewrite's units family: how a unit's record is made and unmade, one part of it after the other, and
+// unit_end.cpp - how a unit's record is made and unmade, one part of it after the other, and
 // what it forgets when something else is gone.
 //
 // A unit is what all things are, then what all that walks is. A record that is unmade is of the type of the part it still has
@@ -115,7 +115,7 @@ void unit_forget(CPU* c, u32 buddy, u32 gone) {
     unit_forget_as_walker(c, buddy, gone);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 // 1 of the flags the old form of an end is given: the record's place can be taken again
 static bool frees_place(u32 flags) { return (flags & 1) != 0; }
 u32 unit_make_bare(CPU* c) { return unit_make_bare(c->r[4]); }   // ENG 8005EF4C

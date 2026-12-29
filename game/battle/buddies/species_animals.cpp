@@ -1,4 +1,4 @@
-// species_animals.cpp - the rewrite, family OURS_SPECIES: what animals on four legs and on two do alike. The game has most of
+// species_animals.cpp - what animals on four legs and on two do alike. The game has most of
 // it twice, once for each: here it is once, with what differs. And what more than one of the species_*.cpp needs.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/crates/crates.h"
@@ -275,7 +275,7 @@ void two_die(CPU* c, u32 one) {
     unit::in_hand.set(one, 0);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 four_lift(CPU* c) { return four_lift(c, c->r[4]); }                         // ENG 800678BC
 u32 four_put_down(CPU* c) { four_put_down(c, c->r[4]); return 0; }              // ENG 80067ABC
 u32 four_use_crate(CPU* c) { return four_use_crate(c, c->r[4]); }               // ENG 80067B14

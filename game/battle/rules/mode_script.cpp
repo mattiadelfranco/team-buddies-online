@@ -1,4 +1,4 @@
-// mode_script.cpp - the rewrite's rules family: a level's mission script is read into the records of its sensors, rules and
+// mode_script.cpp - a level's mission script is read into the records of its sensors, rules and
 // endings (game_records.h; where they are: mode_lists.cpp, what they do: mode_rules.cpp). The script itself, record by record,
 // is described in the level editor's docs/FORMATS.md, "Mission script": here, what of it goes where.
 #include "rules.h"
@@ -423,7 +423,7 @@ void spend(u32 some_ending) {
 
 }  // namespace rules
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 mode_sensor_read(CPU* c) { rules::read_sensor(c->r[4], c->r[5]); return c->r[4]; }        // GAME 800EC1C4
 void mode_sensor_read_lists(CPU* c) { rules::read_sensor_lists(c->r[4], c->r[5]); }           // GAME 800EC638
 u32 mode_zone_sensor_read(CPU* c) { rules::read_zone_sensor(c->r[4], c->r[5]); return c->r[4]; }   // GAME 800ED098

@@ -3,7 +3,7 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// units: how a unit on foot moves (units.cpp, unit_*.cpp, recomp/units.inc)
+// units: how a unit on foot moves (units.cpp, unit_*.cpp)
 REC_API u32 unit_carries(CPU* c);
 REC_API u32 unit_top_speed(CPU* c);
 REC_API void unit_footing_on_ground(CPU* c);

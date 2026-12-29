@@ -1,4 +1,4 @@
-// scenery_hit.cpp - the rewrite, family OURS_SCENERY: something hits a thing of the scenery: a shot, a vehicle that rams it, the
+// scenery_hit.cpp - something hits a thing of the scenery: a shot, a vehicle that rams it, the
 // ball of a Bomb Ball battle.
 #include "game/battle/sounds/battle_sounds.h"
 #include "scenery.h"
@@ -153,7 +153,7 @@ void take_blow(CPU* c, u32 one, u32 what) {
     if (!has(one, scenery::WRECKED) && is_of_type_with(one, scenery_type::SHEDS_LEAVES)) shed_leaves(c, one, blow, harm);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/scenery.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void is_hit(CPU* c) { take_blow(c, c->r[4], c->r[5]); }                                                      // ENG 80091130
 
 } // namespace scenery_ours

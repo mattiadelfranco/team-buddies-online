@@ -1,11 +1,12 @@
 # Team Buddies native port — architecture context
 
-The game's PlayStation program is recompiled to C++ from the user's disc; native code replaces the hardware.
+A battle is code of ours, which works on the tables and records of the disc's programs where the PlayStation had them. Only the
+console's libraries are still recompiled to C++ from the user's disc; native code replaces the hardware.
 How the build works: `docs/BUILDING.md`.
 
 ## Parts and what each owns
-- `recomp/` — the recompiler: reads the executables from the disc image, writes C++ to `generated/` (never committed).
-  The port's patches to the game's code are its tables (`k_patches`).
+- `recomp/` — the recompiler: reads the libraries (`EXE`, `SYS`) from the disc image, writes C++ to `generated/` (never committed).
+  The port's patches to them are the tables of `region_pal.inc`. The battles' two programs, `ENG` and `GAME`, only lend their data.
   `make_game.cpp` runs it and a bundled clang on the player's PC: `<game>.code`, the game's code as a library,
   compiled with `recomp/module/`.
 - `converter/` — `convert_disc`, run by `make_game`: the disc's data as files of ours, once. It alone is to know the
@@ -25,10 +26,12 @@ How the build works: `docs/BUILDING.md`.
   - `game/data/` — the disc's data as the game gets it: the converter's files, or a custom level's (`custom_levels.h`) or weapon set's in
     their place; the maps there are to choose from (`battle_maps.h`); how the game's maps are laid out, and their rules, come from our
     texts, `levels/` (`level_texts.h`).
+    The numbers of weapons, shots, vehicles, units, toys, power-ups and recipes are ours to change, in `values/*.txt`: they take the
+    place of the disc's (`battle_values.h`). A change there changes the battles: `PROTO` stays, the game compares the numbers by itself.
   - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.
   - `game/platform/` — window, sound, pads: `game/platform/windows/`, and `game/platform/sdl/` for Linux and macOS.
-  - `game/console/` — the PlayStation in native code. `game/recompiled/` — the bridge to the game's own code (`rec.h`, `routines.h`, `ra()`, and `call_game`, the one way to call it).
-    `game/tests/` — the port beside the original game. These three go away with the recompiled code.
+  - `game/console/` — the PlayStation in native code. `game/recompiled/` — the bridge to the recompiled libraries (`rec.h`, `routines.h`, `ra()`, and `call_game`, the one way to call them).
+    `game/tests/` — each routine of a battle against what an earlier game did. These three go away with the recompiled code.
 - `shared/` — what the game and the launcher both need: settings, `.tbmap` packages, files, MP3, Discord.
 - `launcher/` — `TeamBuddiesLauncher`: settings, disc choice, patch notes, signed updates, the community's maps (`community*`). `launcher/pages/`,
   `launcher/ui/` (drawing, words), `launcher/services/` (network, updates, making the game), `launcher/windows/`, `launcher/sdl/`
@@ -42,7 +45,7 @@ How the build works: `docs/BUILDING.md`.
 - `launcher/` takes nothing from `game/`, only from `shared/`; `shared/` includes only itself and `third_party/`.
 - `game/battle/` includes only itself, `game/data/`, `game/recompiled/`, `game/console/` and `shared/`: never how things are drawn, sent or shown. The exceptions
   of today are the policy's `baseline`, which only shrinks.
-- Nothing includes `game/tests/`.
+- Nothing includes `game/tests/`. No call by address to a routine of `ENG` or `GAME`: it is a function of ours.
 - Windows headers only in the folders called `windows` and in `launcher/boot/boot_win.cpp`, or behind `_WIN32`.
 - An `#include "..."` of another folder is written from the repository's root (`"game/battle/teams/teams.h"`), one of the same folder by its name.
 - Game addresses only through `ra()` (`game/recompiled/region.h`), which takes the address a place had on the USA disc: a new place needs a

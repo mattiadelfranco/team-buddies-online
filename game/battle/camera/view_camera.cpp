@@ -1,4 +1,4 @@
-// view_camera.cpp - the rewrite, family OURS_VIEW: how a view's camera moves. In each of its modes it has a place it looks
+// view_camera.cpp - how a view's camera moves. In each of its modes it has a place it looks
 // at (its focus) and wants to be so far behind that, so high over it and on a certain side of it; a step brings it a part
 // of the way there. The rules ask what a view sees and a shaking camera takes random numbers, so online play depends on it.
 #include "view_camera.h"
@@ -258,7 +258,7 @@ void set_mode(u32 of, u32 mode) {
     }
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void set_camera_mode(CPU* c) { set_mode(c->r[4], c->r[5]); }                    // ENG 800A1F9C
 void step_camera(CPU* c) { move_camera(c, c->r[4], c->r[5]); }                  // ENG 800A2098
 void aim_at_face(CPU* c) {                                                      // ENG 800A2AD8 (.., -> where to write what it looks at, ..)

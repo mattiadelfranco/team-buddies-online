@@ -12,6 +12,7 @@
 #include "game/platform/platform_common.h"
 #include "game/console/psx.h"
 #include "game/data/battle_maps.h"
+#include "game/data/battle_values.h"
 #include "game/data/disc_files.h"
 #include "game/data/disc_image.h"
 #include "game/battle/match/battle_program.h"
@@ -172,6 +173,11 @@ int main(int argc, char** argv) {
     if (!disc_files_open()) fatal("The game's files are not ready: open the launcher and choose your disc.\n(%s%s)", g_base_dir.c_str(), "game_data");
     if (!disc_image::open(g_settings.disc)) fatal("Cannot open the disc image:\n%s", g_settings.disc.c_str());
     battle_maps::open();
+    battle_values::open();
+    if (const char* folder = getenv("TB_WRITE_VALUES")) {   // the numbers of the battles as text, and no game (battle_values.h)
+        if (!battle_values::write(folder)) fatal("The game's numbers cannot be written to %s.", folder);
+        return 0;
+    }
     if (strcmp(game_code(), "SCES-02986") != 0)   // a generated/ folder of another disc: region_pal.inc's addresses are not its
         fatal("This program was recompiled from %s: only SCES-02986 is supported.", game_code());
     // the disc must carry the executable this build was recompiled from (SYSTEM.CNF: BOOT=cdrom:\SCES_029.86;1)
@@ -234,7 +240,6 @@ int main(int argc, char** argv) {
     quick_battle_args(argc, argv); // --battle-now: a battle on this PC (offline_battle.cpp)
     platform_restart_hide();
     plog("starting game\n");
-    if (!ours_start()) return 2;
     for (;;) {
         try {
             battle_program(&g_cpu, exe);

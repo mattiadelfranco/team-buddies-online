@@ -1,10 +1,10 @@
-// vehicles_seats.cpp - the rewrite, family OURS_VEHICLES: who and what is on board. Units get into seats and out of them,
+// vehicles_seats.cpp - who and what is on board. Units get into seats and out of them,
 // are carried along and look where they aim; a vehicle that has room for crates picks them up and drops them.
 //
 // A vehicle has nine places for a seat at most. Seat 0 is the driver's; one of the seats, often the same, is where the gun
 // is, and who sits there turns it by looking around. What comes of that for the gun: vehicles_guns.cpp.
 //
-// Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/match/messages.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/lists.h"
@@ -296,7 +296,7 @@ void drop_crates(u32 the_vehicle) {
     vehicle::crates.set(the_vehicle, 0);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void seat_taken(CPU* c) { seat_taken(c->r[4], c->r[5], c->r[6]); }                  // GAME 800F3914
 void seat_left(CPU* c) { seat_left(c, c->r[4], c->r[5]); }                          // GAME 800F3AF4
 void place_seats(CPU* c) { place_seats(c->r[4]); }                                  // GAME 800F3BC8

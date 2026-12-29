@@ -129,7 +129,7 @@ void back_to_mark(End end) {
 } // namespace battle_storage
 
 // ---------------------------------------------------------------- for the game's own routines
-// Those that still read files, pictures and sounds, and the menus, come here in place of the game's (recomp/battle_storage.inc)
+// Those that still read files, pictures and sounds, and the menus, come here in place of the game's
 namespace {
 
 using battle_storage::End;

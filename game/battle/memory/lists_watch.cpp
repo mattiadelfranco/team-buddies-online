@@ -1,4 +1,4 @@
-// lists_watch.cpp - the rewrite, family OURS_LISTS: who watches whom. Things of a battle keep each other's address: a shot its
+// lists_watch.cpp - who watches whom. Things of a battle keep each other's address: a shot its
 // owner, a unit its target, a mind what it goes for. Before a thing's record is used for something else all of those must
 // forget it. So whoever keeps an address says that it watches that thing, and when a thing leaves the battle it tells
 // those that watch it (Observer::forget).
@@ -9,7 +9,7 @@
 //
 // The lists, the tables and the links are longer in some battles (model_places.cpp, battle_lists.cpp).
 //
-// Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory, the game's mistakes included.
+// Each routine here stands for one of the game's and leaves the same memory, the game's mistakes included.
 #include "lists.h"
 #include "things.h"
 #include "game/battle/ai/ai_routines.h"
@@ -235,7 +235,7 @@ void begin_battle_of_watchers() {
     powerup_battle();
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/lists.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void chain_begin(CPU* c) { make_empty(c->r[4]); }                  // ENG 80074650
 void chain_put_first(CPU* c) { put_first(c->r[4], c->r[5]); }      // ENG 80074690
 void chain_take_out(CPU* c) { take_out(c->r[4], c->r[5]); }        // ENG 80074710

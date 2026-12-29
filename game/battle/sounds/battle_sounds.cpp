@@ -164,7 +164,7 @@ u32 sounds::voice_of_shot(u32 type) {
     return shot_type::reach(type) < BIG ? OF_SMALL_BLAST : OF_BIG_BLAST;
 }
 
-// ---------------------------------------------------------------- for the game's own routines that still run (recomp/sound_steps.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 
 // SYS 800402E0 (which, position, how loud) -> the sound
 u32 sound_of_battle(CPU* c) { return sounds::play(c->r[4], c->r[5], (s32)c->r[6]); }

@@ -196,7 +196,7 @@ const Goal& FIND_PLACE = FindPlace{ra(0x800C5E3Cu)};
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 u32 ai_place_act(CPU* c) { return FIND_PLACE.act({c, c->r[4]}); }                  // GAME 800E01D4

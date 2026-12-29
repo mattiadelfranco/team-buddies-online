@@ -3,8 +3,8 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// OURS_TEAMS: a team's members, score and what the screen says of them
-// its routines (team_*.cpp, recomp/teams.inc):
+// A team's members, score and what the screen says of them
+// its routines (team_*.cpp):
 REC_API void team_place_level_units(CPU* c);
 REC_API void team_begin_battle(CPU* c);
 REC_API void team_add_first_unit(CPU* c);

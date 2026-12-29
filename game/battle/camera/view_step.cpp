@@ -1,4 +1,4 @@
-// view_step.cpp - the rewrite, family OURS_VIEW: a view goes on by one picture.
+// view_step.cpp - a view goes on by one picture.
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
 #include "view_camera.h"
@@ -27,7 +27,7 @@ void go_on(CPU* c, u32 part_of_screen, u32 its_camera, u32 view) {
     make_ready(c, part_of_screen);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void step_view(CPU* c) { go_on(c, c->r[4], c->r[5], c->r[6]); }                // ENG 800A5898
 
 } // namespace view_ours

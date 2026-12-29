@@ -1,4 +1,4 @@
-// scenery_life.cpp - the rewrite, family OURS_SCENERY: how a thing of the scenery begins and ends, and what it answers when
+// scenery_life.cpp - how a thing of the scenery begins and ends, and what it answers when
 // asked what it is, as other things are (things.h).
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/physics/bodies.h"
@@ -108,7 +108,7 @@ void let_out(u32 one, u32 who) {
     scenery::inhabitant.set(one, 0);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/scenery.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 make(CPU* c) { return make(c, c->r[4], c->r[5] != 0), c->r[4]; }                                        // ENG 8008F8A8
 void end(CPU* c) { SCENERY.end(c, c->r[4], false); }                                                        // ENG 8008F954
 void leave(CPU* c) { SCENERY.leave_battle(c, c->r[4]); }                                                    // ENG 8008F9DC

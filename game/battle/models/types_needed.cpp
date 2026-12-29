@@ -1,11 +1,11 @@
-// types_needed.cpp - the rewrite, family OURS_TYPES: which types of vehicles, weapons and shots a battle needs.
+// types_needed.cpp - which types of vehicles, weapons and shots a battle needs.
 //
 // Vehicles come first: what the battle's crates can give and what the level has placed. Then weapons: what the crates can
 // give, the guns of those vehicles, what each Buddy that the crates or the level bring comes with. Then the shots of those
 // weapons, and the shots those burst into. The types of each sort lie side by side in one piece of memory, in the order in
 // which they were found to be needed; a table says by number where each is.
 //
-// Each routine here stands for one of the game's (recomp/types.inc) and leaves the same memory. The game keeps the numbers
+// Each routine here stands for one of the game's and leaves the same memory. The game keeps the numbers
 // in a list on its stack, which a big battle overran; here the list is as long as it has to be.
 //
 // Four of the story's missions name vehicles, weapons and shots of their own in these routines of the game. They are not
@@ -216,7 +216,7 @@ void list_shots(u32 file) {
     make_debris();
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/types.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 find_vehicle_type(CPU* c) { return vehicle_type_of((u16)c->r[4]); }   // GAME 800F5D58
 void list_vehicles(CPU* c) { list_vehicles(c->r[4]); }                    // GAME 800F6B44
 void list_weapons(CPU* c) { list_weapons(c->r[4]); }                      // GAME 80103DF0

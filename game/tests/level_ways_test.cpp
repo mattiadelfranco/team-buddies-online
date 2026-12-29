@@ -1,5 +1,6 @@
 // level_ways_test.cpp - test harness: the cases on which the routines of level_ways.cpp are compared with the game's own
 // (routine_test.h). What a level lacks is made up for the case, in the records of things that are in the battle.
+#include "game/battle/map/level_routines.h"
 #include "game/battle/camera/view_routines.h"
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
@@ -138,19 +139,19 @@ void any_place_and_tunnels(RoutineCase& test) {
     set_place(test, place, anywhere(test), anywhere(test));
 }
 
-const RoutineTests tests(OURS_RULES, {
-    {"level_outlines_read", ra(0x80081DDCu), NO_ANSWER, any_level_lands},
-    {"level_rounds_read", ra(0x80081ED0u), NO_ANSWER, as_the_level_says},
-    {"level_lands_read", ra(0x80081F60u), NO_ANSWER, any_level_lands},
-    {"level_round_numbered", ra(0x80082054u), ANSWERS, any_number},
-    {"level_round_nearest", ra(0x80082088u), ANSWERS, any_place_and_rounds},
-    {"level_land_crossed", ra(0x800826CCu), ANSWERS, any_way_over_land},
-    {"level_tunnels_read", ra(0x80082AB4u), NO_ANSWER, as_the_level_says},
-    {"level_tunnel_at", ra(0x80082B88u), ANSWERS, any_half_square},
-    {"level_tunnel_between", ra(0x80082C28u), ANSWERS, any_two_half_squares},
-    {"level_tunnel_mouth", ra(0x80082FB8u), NO_ANSWER, any_tunnel},
-    {"level_tunnel_middle", ra(0x800830C4u), NO_ANSWER, any_tunnel},
-    {"level_tunnel_nearest", ra(0x80083100u), ANSWERS, any_place_and_tunnels},
+const RoutineTests tests("rules", {
+    {"level_outlines_read", ra(0x80081DDCu), level_outlines_read, NO_ANSWER, any_level_lands},
+    {"level_rounds_read", ra(0x80081ED0u), level_rounds_read, NO_ANSWER, as_the_level_says},
+    {"level_lands_read", ra(0x80081F60u), level_lands_read, NO_ANSWER, any_level_lands},
+    {"level_round_numbered", ra(0x80082054u), level_round_numbered, ANSWERS, any_number},
+    {"level_round_nearest", ra(0x80082088u), level_round_nearest, ANSWERS, any_place_and_rounds},
+    {"level_land_crossed", ra(0x800826CCu), level_land_crossed, ANSWERS, any_way_over_land},
+    {"level_tunnels_read", ra(0x80082AB4u), level_tunnels_read, NO_ANSWER, as_the_level_says},
+    {"level_tunnel_at", ra(0x80082B88u), level_tunnel_at, ANSWERS, any_half_square},
+    {"level_tunnel_between", ra(0x80082C28u), level_tunnel_between, ANSWERS, any_two_half_squares},
+    {"level_tunnel_mouth", ra(0x80082FB8u), level_tunnel_mouth, NO_ANSWER, any_tunnel},
+    {"level_tunnel_middle", ra(0x800830C4u), level_tunnel_middle, NO_ANSWER, any_tunnel},
+    {"level_tunnel_nearest", ra(0x80083100u), level_tunnel_nearest, ANSWERS, any_place_and_tunnels},
 });
 
 }

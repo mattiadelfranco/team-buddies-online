@@ -223,7 +223,7 @@ const Goal& FIGHT = Fighting{ra(0x800C51DCu)};
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 void ai_fight_begin(CPU* c) { FIGHT.begin(c, c->r[4], c->r[5], c->r[6]); }    // GAME 800D8834

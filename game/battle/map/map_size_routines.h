@@ -4,7 +4,7 @@
 #include "game/recompiled/rec.h"
 
 // the loaded map's size (map_size.cpp): the game's own maps are 64 x 64 tiles and its code said so everywhere; the
-// recompiler's patches (recomp/map_size.inc) put these in the place of its numbers, so that a custom level can be
+// recompiler's patches put these in the place of its numbers, so that a custom level can be
 // 16 to 120 tiles a side, in eights. On a 64 x 64 map every patched statement computes what the game's own did.
 REC_API extern u32 g_map_w, g_map_h;           // tiles
 #define MAP_W g_map_w

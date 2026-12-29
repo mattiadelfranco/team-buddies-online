@@ -1,4 +1,4 @@
-// models.h - shared by the files of the models family (models_*.cpp, recomp/models.inc): what a battle reads from the disc of
+// models.h - shared by the files of the models family (models_*.cpp): what a battle reads from the disc of
 // how its things look and move. A model is a mesh of parts, one for each bone (model, mesh and mesh_part in game_records.h);
 // the moves of a kind of unit are a moveset, which has chains of clips and of gaits. The rules need both: the box round a
 // model is what others bump into, and a blow lands at a frame of a move.
@@ -26,7 +26,7 @@ inline void copy_words(u32 to, u32 from, u32 bytes) {
     for (u32 i = 0; i < bytes; i += 4) mem_write32(to + i, mem_read32(from + i));
 }
 
-// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+// The CPU* that some functions still take goes with the console's libraries.
 
 // ---- a model from its file (models_meshes.cpp)
 u32 read_model(u32 file);                          // -> the model in the battle's memory, 0: the file has no mesh

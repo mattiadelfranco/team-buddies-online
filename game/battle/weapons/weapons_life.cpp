@@ -1,10 +1,10 @@
-// weapons_life.cpp - the rewrite, family OURS_WEAPONS: how a weapon begins and ends. The list of the weapons of a battle,
+// weapons_life.cpp - how a weapon begins and ends. The list of the weapons of a battle,
 // taking a place in it and giving it back.
 //
 // A place holds one weapon, in a hand, on a vehicle or on the ground. How many there are: gun_places() (places_routines.h). The game
 // does not look whether one is left before it takes it; who asks for a weapon has to.
 //
-// Each routine here stands for one of the game's (recomp/weapons.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/memory/lists.h"
 #include "game/battle/models/figures.h"
 #include "game/battle/physics/physics.h"
@@ -98,7 +98,7 @@ void give_to(u32 the_weapon, u32 owner) {
     if (owner) weapon::owner.set(the_weapon, owner);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/weapons.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 take_place(CPU*) { return take_place(); }                                      // GAME 80103084 and 80105BE0
 void give_place_back(CPU* c) { give_back_place(c->r[4]); }                         // GAME 8010319C and 80105C00
 u32 make_unused(CPU* c) { return make_unused(c, c->r[4]); }                        // GAME 801046EC

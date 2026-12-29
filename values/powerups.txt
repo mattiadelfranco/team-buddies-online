@@ -1,0 +1,91 @@
+# The kinds of power-ups.
+#
+# amount: of life the heart gives
+
+[0]
+amount 10
+word_0 0
+
+[1]
+amount 15
+word_0 82
+
+[2]
+amount 10
+word_0 15
+
+[3]
+amount 15
+word_0 0
+
+[4]
+amount 15
+word_0 0
+
+[5]
+amount 15
+word_0 0
+
+[6]
+amount 500
+word_0 0
+
+[7]
+amount 15
+word_0 0
+
+[8]
+amount 30
+word_0 1
+
+[9]
+amount 30
+word_0 0
+
+[10]
+amount 15
+word_0 3
+
+[11]
+amount 1000
+word_0 -30
+
+[12]
+amount 50
+word_0 128
+
+[13]
+amount 15
+word_0 2304
+
+[14]
+amount 15
+word_0 0
+
+[15]
+amount 10
+word_0 0
+
+[16]
+amount 40
+word_0 0
+
+[17]
+amount 10
+word_0 180
+
+[18]
+amount 15
+word_0 181
+
+[19]
+amount 15
+word_0 341
+
+[20]
+amount 15
+word_0 1
+
+[21]
+amount 1
+word_0 0

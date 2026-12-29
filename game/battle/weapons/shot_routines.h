@@ -3,7 +3,7 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// OURS_SHOTS (recomp/shots.inc, game/battle/weapons/shots_*.cpp): what flies out of a weapon
+// What flies out of a weapon
 namespace shots {
 REC_API u32 damage(CPU* c);
 REC_API u32 burn_fuse(CPU* c);

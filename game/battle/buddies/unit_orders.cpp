@@ -1,4 +1,4 @@
-// unit_orders.cpp - the rewrite's units family: the orders a unit takes from another of its side, and short answers
+// unit_orders.cpp - the orders a unit takes from another of its side, and short answers
 // about it that the rest of the game asks of any thing.
 #include "game/battle/physics/bodies.h"
 #include "game/battle/memory/game_records.h"
@@ -48,7 +48,7 @@ bool unit_hidden_from(u32 buddy, u32 who_looks, bool even_laden) {
     return !unit_carries(buddy) && bodies::is_invisible_to(buddy, who_looks);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 unit_give_order(CPU* c) { return unit_give_order(c, c->r[4], c->r[5], c->r[6], c->r[7]); }   // ENG 800580E4
 u32 unit_take_order(CPU* c) { return unit_take_order(c, c->r[4], c->r[5], c->r[6], c->r[7]); }   // ENG 80058170
 u32 unit_hidden_from(CPU* c) { return unit_hidden_from(c->r[4], c->r[5], c->r[6] != 0); }   // ENG 8005CCFC

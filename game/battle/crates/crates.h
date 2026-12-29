@@ -1,4 +1,4 @@
-// crates.h - the rewrite of the crates: the port's own versions of the game's crate routines, for each other's use. What the
+// crates.h - the crates of a battle, for each other's use. What the
 // game keeps of a crate, a pad and a drop zone is in game_records.h.
 //
 // How crates work in the game. Crates fall from the sky inside drop zones, red ones and blue ones ("mega"). Buddies carry
@@ -6,7 +6,6 @@
 // touch there and form a box are joined into one bigger crate, a pile. A pile kicked open gives a toy: a weapon, a buddy
 // or a vehicle, by the box's sides and by whether there was a blue crate in it.
 //
-// The hooks that put these routines in the game's place are in recomp/crates.inc.
 //
 // A function keeps a CPU* only for as long as one that it calls takes it.
 #pragma once

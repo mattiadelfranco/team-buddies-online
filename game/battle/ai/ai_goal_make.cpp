@@ -191,7 +191,7 @@ u32 goal_make_about(u32 parent, u32 order, u32 about) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 u32 ai_goal_make(CPU* c) { return goal_make(c, c->r[4], c->r[5]); }                                          // GAME 800CF2DC

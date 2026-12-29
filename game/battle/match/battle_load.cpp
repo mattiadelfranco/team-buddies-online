@@ -1,4 +1,4 @@
-// battle_load.cpp - the rewrite's battle family: a battle is loaded. All it needs is read from the disc, the level is laid
+// battle_load.cpp - a battle is loaded. All it needs is read from the disc, the level is laid
 // out, and everything that counts, moves or is drawn is set back to its start. It says how far it is (loading_progress.h).
 #include "battle.h"
 #include "battle_picture.h"
@@ -322,6 +322,6 @@ void battle::load(CPU* c) {
     read_battle_pads();
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 battle_load(CPU* c) { battle::load(c); return 0; }                                        // ENG 800A4568
 void battle_people(CPU* c) { battle::bring_people(c); }                                       // ENG 800A4CEC

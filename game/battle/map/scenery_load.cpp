@@ -1,4 +1,4 @@
-// scenery_load.cpp - the rewrite, family OURS_SCENERY: what is made ready as a battle's level loads. The types from the level's
+// scenery_load.cpp - what is made ready as a battle's level loads. The types from the level's
 // file, what each thing is by the name of its model, its body, and whose a base is.
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/names.h"
@@ -214,7 +214,7 @@ void choose_gifts() {
     });
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/scenery.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void begin_level(CPU*) { begin_level(); }                                                                   // ENG 800907FC
 void read_types(CPU* c) { read_types(c->r[4]); }                                                            // ENG 80093A44
 void set_type(CPU* c) { set_type(c->r[4], (s32)c->r[5]); }                                                  // ENG 8008FA7C

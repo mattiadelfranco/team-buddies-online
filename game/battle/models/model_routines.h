@@ -17,8 +17,8 @@ REC_API void read_pictures(CPU* c);          // battle_pictures.cpp
 REC_API void read_models(CPU* c);            // battle_models.cpp
 }
 
-// OURS_MODELS: the models, the moves and the animations of the ground that a battle reads from the disc
-// its routines (recomp/models.inc, game/battle/models/models_*.cpp, game/battle/map/ground_animations.cpp):
+// The models, the moves and the animations of the ground that a battle reads from the disc
+// its routines (game/battle/models/models_*.cpp, game/battle/map/ground_animations.cpp):
 namespace models {
 REC_API void forget_lists(CPU* c);
 REC_API u32 lay_out_lists(CPU* c);

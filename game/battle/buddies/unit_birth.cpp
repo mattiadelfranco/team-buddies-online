@@ -1,4 +1,4 @@
-// unit_birth.cpp - the rewrite's units family: a new unit, before it is given its type, its team and its place.
+// unit_birth.cpp - a new unit, before it is given its type, its team and its place.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/lists.h"
@@ -331,7 +331,7 @@ void unit_come_back(CPU* c, u32 waiting) {
     unit_places::return_is_over(waiting);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 unit_begin(CPU* c) { return unit_begin(c, c->r[4], c->r[5] != 0); }   // ENG 8005EFA8
 void unit_find_bones(CPU* c) { unit_find_bones(c->r[4]); }   // ENG 8005D5F4
 void unit_new_picture(CPU* c) { unit_new_picture(c->r[4]); }   // ENG 8005AC4C
