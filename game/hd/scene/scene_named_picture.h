@@ -7,7 +7,7 @@
 namespace scene {
 
 struct PictureOnCard {
-    u32 number;                                // of the picture (named_picture)
+    u32 place;                                 // of the picture among the battle's (thing_pictures::at_place)
     effect_shapes::V3 at;                      // its middle
     float size;                                // half as wide as it
     u32 colour;                                // it is taken times this one, 128 is full: red, green and blue, red lowest

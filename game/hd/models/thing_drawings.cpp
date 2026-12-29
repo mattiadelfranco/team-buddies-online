@@ -696,7 +696,7 @@ int hd_picture_of(const PicturePart& shown) {
     const auto its = std::find_if(std::begin(THINGS), std::end(THINGS),
         [&](const ThingDrawing& one) { return picture.name == one.picture && picture.width == one.size; });
     if (!is_inside || its == std::end(THINGS)) return -1;
-    const u32 row = (shown.colours - picture.first_row) / thing_pictures::NEXT_ROW;
+    const u32 row = shown.colours - picture.first_row;
     const int whole = number_of(*its, row < its->rows ? row : 0);
     const int across = shown.right - shown.left, down = shown.bottom - shown.top;
     const bool is_plain = !across || !down || (across <= its->plain_below && down <= its->plain_below);

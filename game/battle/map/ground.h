@@ -48,8 +48,6 @@ IntoGround directions_into(const Heights& heights, u32 shape);
 const u32 MOVING_SQUARES = ra(0x800BB400u), MOVING_COUNT = ra(0x800BB404u);   // -> the first (moving_square); how many there are
 const u32 FRAMES_OF_ALL = ra(0x800BB3FCu);                                    // -> the first (ground_square)
 inline u32 frame_numbered(u32 number) { return mem_read32(FRAMES_OF_ALL) + number * ground_square::SIZE; }
-const u32 PLACE_OF_TILES = ra(0x800541FCu);    // two s16: where in the video memory the picture is that all squares show parts of (TILES)
-const u32 FIRST_PALETTE = ra(0x800C04BCu);     // the number of the colours of a pad that is team 0's
 const u32 GRAVESTONE_MODEL = ra(0x800C04C0u);  // -> what all the gravestones are drawn from (figure)
 
 maths::Lights lights_of_level();               // from where the battle keeps them
@@ -78,7 +76,7 @@ void make_crater(const Vector& place, s32 reach, s32 dark, s32 deep);
 
 // ---- what moves on it (ground_moving.cpp)
 void step_moving_squares();                    // the squares whose picture moves
-void colour_pad(CPU* c, u32 pad, u32 colour);  // the squares of a crate pad are drawn in the colour of a team
+void colour_pad(u32 pad, u32 colour);          // the squares of a crate pad are drawn in the colour of a team
 void step_lava(CPU* c);                        // now and then a bubble bursts somewhere in the lava in view
 void drop_gravestone(CPU* c, s32 colour, const Vector& place);   // it comes down where a unit of that colour died
 

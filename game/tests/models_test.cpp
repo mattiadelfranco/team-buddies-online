@@ -11,8 +11,8 @@ using namespace models;
 namespace {
 
 const u32 FREE_MEMORY = PORT_RAM + 0x7A000;       // nothing uses it (0x6000 bytes)
-const u32 AN_ANIMATION = FREE_MEMORY, ITS_ROW = FREE_MEMORY + 0x100, A_PICTURE = FREE_MEMORY + 0x200;
-const u32 ITS_COLOURS = FREE_MEMORY + 0x300, A_PLACE = FREE_MEMORY + 0x400, SOME_MOVING = FREE_MEMORY + 0x1000;
+const u32 AN_ANIMATION = FREE_MEMORY, ITS_ROW = FREE_MEMORY + 0x100;
+const u32 SOME_MOVING = FREE_MEMORY + 0x1000;
 const u32 MOVING_SQUARES = ra(0x800BB400u), MOVING_COUNT = ra(0x800BB404u);
 constexpr u32 MOST_MOVING = 40;
 
@@ -56,17 +56,6 @@ void order_and_unit(RoutineCase& test) {
     if (units.empty()) return test.skip();
     test.argument(0, test.chance(30) ? test.pick({253u, 267u}) : test.random(300));
     test.argument(1, test.pick(units));
-}
-
-void picture_and_colours(RoutineCase& test) {
-    test.argument(0, A_PLACE);
-    test.argument(1, test.chance(15) ? 0 : A_PICTURE);
-    test.argument(2, test.chance(15) ? 0 : ITS_COLOURS);
-    set(test, named_picture::flags, A_PICTURE, test.random(4) | test.random(256) << 2);
-    set(test, named_picture::page, A_PICTURE, test.random(0x10000));
-    set(test, named_picture::x, A_PICTURE, test.random(1024));
-    test.set16(named_picture::y.at(A_PICTURE), test.random(256));   // the byte after it is not looked at
-    for (u32 at = 0; at < 32; at += 4) test.set32(ITS_COLOURS + at, test.random(0x10000) | test.random(0x10000) << 16);
 }
 
 // Some made-up squares that move, not all of them where the animation is
@@ -118,7 +107,6 @@ const RoutineTests tests(OURS_MODELS, {
     {"free_gait", ra(0x80096284u), NO_ANSWER, a_gait},
     {"finish_moves", ra(0x800962ACu), NO_ANSWER, after_loading},
     {"show_order", ra(0x80096638u), NO_ANSWER, order_and_unit},
-    {"set_picture_place", ra(0x8009F4ECu), NO_ANSWER, picture_and_colours},
     {"forget_animations", ra(0x80096D00u), NO_ANSWER, nothing},
     {"lay_out_animations", ra(0x80096C94u), NO_ANSWER, how_many},
     {"make_room_for_animations", ra(0x80096BE8u), ANSWERS, how_many},

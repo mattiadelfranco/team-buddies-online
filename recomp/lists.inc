@@ -50,15 +50,12 @@
     LISTS(0x80074584u, toy_find),
     // the models of a battle, and which of them each kind of thing is drawn as (lists_models.cpp)
     LISTS(0x800AD424u, models_read),
-    LISTS(0x800AD51Cu, model_copy),
     LISTS(0x800AD75Cu, model_add),
     LISTS(0x800AD790u, model_find),
     LISTS(0x800AD874u, model_named),
     LISTS(0x800AD894u, model_number_named),
     LISTS(0x800AD8B8u, models_make_row),
     LISTS(0x800AD934u, models_fill_row),
-    LISTS(0x800AD988u, model_change_colours),
-    LISTS(0x8009F584u, mesh_change_colours),
     // what each thing is drawn as, its bones and the poses they take (lists_figures.cpp)
     LISTS(0x800ADA40u, figures_make_ready),
     LISTS(0x800ADA68u, figure_new),

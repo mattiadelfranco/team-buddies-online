@@ -1,27 +1,24 @@
 // scene_model.cpp - what is drawn of a thing that has one of the disc's models (scene_model.h)
 #include "scene_model.h"
-#include "game/battle/map/team_palettes.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/pictures/team_colour_rows.h"
 #include "game/data/model_numbers.h"
-#include "game/recompiled/region.h"
 
 namespace scene {
 PlacedPart placed_part(const Who& who, u32 part, const Place& place, const Dress& dress) {
-    const u32 PALETTE_OF_FLASHES = ra(0x8004A698u);        // u16: the number of the row that is all of one colour
     constexpr u32 SEE_THROUGH = 0x02000000, ITS_COLOURS = 0xFFFFFF;   // of a plain colour
 
     PlacedPart placed = {who, place, mesh_part::polygons(part), {}};
     Look& look = placed.look;
     look.picture = mesh_part::picture(part);
-    look.picture_colours = mesh_part::picture_palette(part);
+    look.picture_colours = mesh_part::picture_colours(part);
     u32 colour = mesh_part::plain_colour(part);
     if (mesh_part::half_50(part)) {
-        const u32 in_team_colour = team_palettes::in_colour(look.picture_colours, dress.team_colour);
-        look.picture_colours = in_team_colour + (u32)dress.palettes_on * thing_pictures::NEXT_ROW;
+        look.picture_colours = team_colour_rows::in_colour(look.picture, look.picture_colours, dress.team_colour) + (u32)dress.rows_on;
     }
     look.is_hit = dress.flash != 0;
     if (look.is_hit) {
-        look.picture_colours = mem_read16(PALETTE_OF_FLASHES);
+        look.picture_colours = thing_pictures::WHITE_ROW;
         colour = model_numbers().colour_of_flash[dress.flash - 1];
     }
     look.plain_colour = colour & ITS_COLOURS;

@@ -3,11 +3,8 @@
 
 namespace terrain {
 
-// The console's own numbers for a page and for colours say where they are in the video memory, in steps of so many words
 SquarePicture picture_in(u32 one) {
-    constexpr u32 PAGE_WIDE = 64, PAGE_HIGH = 256, PALETTE_STEP = 16;
-    const u32 page = ground_square::page(one), palette = ground_square::palette(one);
-    SquarePicture picture = {(page & 0xF) * PAGE_WIDE, (page >> 4 & 1) * PAGE_HIGH, (palette & 0x3F) * PALETTE_STEP, palette >> 6 & 0x1FF, {}, {}};
+    SquarePicture picture = {ground_square::sheet(one), ground_square::colours(one), {}, {}};
     for (u32 i = 0; i < SQUARE_CORNERS; i++) {
         constexpr u32 ALONG_Z = 2;                     // the table has the two corners far along z first
         const u32 place = ground_square::picture_at(one, i ^ ALONG_Z);

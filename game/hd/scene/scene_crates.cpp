@@ -77,10 +77,19 @@ Mesh box_of(const Vector& crates, s32 crate_side, bool is_pile) {
 }
 
 // ---------------------------------------------------------------- a crate, a pile
+// The crates' picture has a row of colours for the red ones, the black ones and the blue ones, and then the same three again for the
+// last maps of the story
+u32 row_of(u32 colour) {
+    constexpr u32 FIRST_OF_OTHERS = 29, LAST_OF_OTHERS = 31, ROW_OF_OTHERS = 3;
+    const u32 map = setup::map(ra(0x8004B394u));
+    const u32 first = map >= FIRST_OF_OTHERS && map <= LAST_OF_OTHERS ? ROW_OF_OTHERS : 0;
+    return first + (colour == crate::BLACK ? 1 : colour == crate::BLUE ? 2 : 0);
+}
+
 Look look_of(u32 the_crate) {
     constexpr u32 AS_PAINTED = 0x808080;
     const thing_pictures::Number picture_of_all = thing_pictures::find("UNICRATE");
-    return {picture_of_all, picture_place::palette(crate::look(the_crate)), 0, AS_PAINTED, false};
+    return {picture_of_all, thing_pictures::picture(picture_of_all).first_row + row_of(crate::flags(the_crate) & crate::COLOURS), 0, AS_PAINTED, false};
 }
 
 // Its middle is half a crate over where it stands. One that is out of shape leans that way, and is higher or lower; one that

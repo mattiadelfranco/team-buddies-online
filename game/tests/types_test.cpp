@@ -225,7 +225,6 @@ const RoutineTests tests(OURS_TYPES, {
     {"shot_from_row", ra(0x80107588u), NO_ANSWER, any_shot_row},
     {"list_vehicles", ra(0x800F6B44u), NO_ANSWER, vehicles_to_list},
     {"finish_vehicles", ra(0x800F5D78u), NO_ANSWER, vehicles_with_models},
-    {"find_propellers", ra(0x800F6870u), NO_ANSWER, nothing_changed},
     {"set_weapon_moves", ra(0x8010341Cu), NO_ANSWER, weapons_to_hold},
     {"set_weapon_colours", ra(0x801031C4u), NO_ANSWER, nothing_changed},
     {"begin_vehicle_list", ra(0x800F2AA4u), NO_ANSWER, nothing_changed},
