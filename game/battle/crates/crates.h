@@ -46,7 +46,6 @@ u32 nearest_crate(u32 found_at, u32 from_place, u32 farther_than, u32 nearer_tha
 u32 black_opened();
 
 // ---- one crate, from its beginning to its end (crates_life.cpp)
-void find_looks(CPU* c, bool others);              // as a battle is loaded: the colours of all crates. others: those of the last maps
 u32 take_place(CPU* c);                            // a free place of the list, for begin; 0 when it is full
 void give_back_place(u32 crate);
 u32 begin(CPU* c, u32 place, bool in_battle);      // makes a crate in a place of the list

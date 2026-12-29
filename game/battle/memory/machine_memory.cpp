@@ -59,7 +59,6 @@ void add_notes_in_models(std::vector<Range>& ranges) {
             const u32 a_mesh = model::mesh_at(a_model, k), parts = whole_address(mesh::parts(a_mesh));
             for (s32 number = 0; number < mesh::part_count(a_mesh); number++) {
                 const u32 part = parts + (u32)number * mesh_part::SIZE;
-                ranges.push_back(place_of(mesh_part::picture_begins, part));
                 ranges.push_back(place_of(mesh_part::tint, part));
                 ranges.push_back(place_of(mesh_part::plain_command, part));
             }

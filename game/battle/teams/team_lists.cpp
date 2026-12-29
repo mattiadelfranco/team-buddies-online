@@ -23,9 +23,9 @@ constexpr u32 NO_SQUARE = ~0u;
 constexpr s16 NO_FACING = -4096;
 constexpr s16 GHOSTS_FOR_EVER = -1, LAST_BOAST_AT_START = 32000;
 
-void give_pad(CPU* c, u32 a_team, u32 a_pad) {
+void give_pad(u32 a_team, u32 a_pad) {
     pad::team.set(a_pad, a_team);
-    terrain::colour_pad(c, a_pad, team::colour(a_team));
+    terrain::colour_pad(a_pad, team::colour(a_team));
 }
 
 // Puts another team in a list of teams. -> false: there is no place
@@ -98,7 +98,7 @@ void begin(u32 a_team, u32 number) {
 
 void set_pad(CPU* c, u32 a_team, u32 a_pad) {
     team::pad.set(a_team, a_pad);
-    if (a_pad) give_pad(c, a_team, a_pad);
+    if (a_pad) give_pad(a_team, a_pad);
 }
 
 void add_points(u32 a_team, u32 points, bool by_rule) {

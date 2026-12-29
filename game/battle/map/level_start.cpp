@@ -10,6 +10,7 @@
 #include "game/battle/models/figures.h"
 #include "game/battle/ai/minds.h"
 #include "game/battle/crates/crates.h"
+#include "game/battle/items/toys.h"
 
 namespace level {
 namespace {
@@ -24,18 +25,8 @@ u32 part_named(u32 file, std::string_view name) {     // -> where it is, 0 the f
 // ---------------------------------------------------------------- the levels' common file
 constexpr u32 FILE_COMMON = 954;
 
-// who reads each of its parts that is of another family
-const u32 READ_TOYS = ra(0x80073FE4u), READ_SENSES = ra(0x800C868Cu);
-const u32 READ_ATTITUDES = ra(0x800C88FCu);          // (part, for which map)
-const u32 READ_ORDERS = ra(0x800CEB14u);
-const u32 READ_SCRIPT = ra(0x800EA2DCu);
-const u32 SENSES_ARE_READ = ra(0x800C9A7Cu);         // (): how the computer decides is complete but for its orders
 constexpr u32 FIRST_SCRIPT = 10;                     // the parts from here on are the maps' scripts
 constexpr u32 ATTITUDES_WITHOUT_PLAYERS = 25;        // the computer plays alone: it decides as on this map
-
-void read_part(CPU* c, u32 file, std::string_view name, u32 reader) {
-    if (const u32 part = part_named(file, name)) call_game(c, reader, part);
-}
 
 // ---------------------------------------------------------------- how the units of a battle decide
 const u32 READ_MIND = ra(0x800C84D8u);               // (part, for which type of unit)
@@ -70,13 +61,13 @@ void read_common(CPU* c, u32 map) {
     const battle_storage::ForAWhile memory;
     const u32 file = load_disc_file(FILE_COMMON, battle_storage::ABOVE);
     if (parted_file::mark(file) == parted_file::MARK) {
-        read_part(c, file, "TOYS.BIN", READ_TOYS);
+        if (const u32 part = part_named(file, "TOYS.BIN")) toys::read(c, part);
         if (const u32 part = part_named(file, "POWERUP.BIN")) read_powerups(part);
-        read_part(c, file, "PERCEPT.BIN", READ_SENSES);
+        if (const u32 part = part_named(file, "PERCEPT.BIN")) ai::load_senses(part);
         if (const u32 part = part_named(file, "ATTITUDE.BIN"))
             ai::load_senses_of_time(part, setup::players(MATCH_SETUP) ? map : ATTITUDES_WITHOUT_PLAYERS);
-        call_game(c, SENSES_ARE_READ);
-        read_part(c, file, "ACTION.BIN", READ_ORDERS);
+        ai::senses_ready(c);                         // how the computer decides is complete but for its orders
+        if (const u32 part = part_named(file, "ACTION.BIN")) ai::load_orders(part);
         if (const u32 part = part_named(file, "STATICS.BIN")) scenery_ours::read_types(part);
         const u32 other_script = setup::word_12(MATCH_SETUP);
         const u32 script = other_script == setup::NONE ? map : other_script;

@@ -4,20 +4,16 @@
 // The Buddy a player steers has a mind too: that is how the player's orders reach the others.
 #include "game/data/mind_numbers.h"
 #include "ai.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/effects/marks.h"
 #include "game/battle/buddies/species_types.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/effects/effect_types.h"
+#include "game/battle/teams/teams.h"
 #include <iterator>
 
 namespace ai {
 namespace {
-
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 NEW_EFFECT = ra(0x80084314u);         // (): the record of a new effect, 0 when there are too many
-constexpr u32 MAKE_ORDER_MARK = ra(0x8008C87Cu);    // record, team, place, -1, thing, height, order: the mark over it
-constexpr u32 COUNT_ORDER = ra(0x8007AB04u);        // team, order: for the awards at the end
-}
 
 constexpr u32 LOUDEST = 4095;
 constexpr u32 LOOK_FOR_A_PLACE = 145;               // the order when no one is left to help
@@ -108,16 +104,15 @@ bool GoWithFreeMember::act(const Job& job) const {
 // ------------------------------------------------------------------ to its team
 // The mark over what an order is about: a new one takes the place of the last
 void mark_enemy(const Job& job, u32 order) {
-    const u32 HEIGHT = 256, UNKNOWN_MINUS_1 = ~0u;
+    const s16 HEIGHT = 256;
     const u32 its_team = unit::team(job.buddy);
     const u32 last_mark = team::order_mark(its_team);
     if (last_mark) effects::type_of_effect(last_mark).end(job.c, last_mark, true);
-    const u32 made = call_game(job.c, routine::NEW_EFFECT);
-    const u32 mark = call_game(job.c, routine::MAKE_ORDER_MARK, {made, its_team, job.enemy + thing::POSITION,
-                                                                           UNKNOWN_MINUS_1, job.enemy, HEIGHT, order});
+    const u32 mark = effects::take_effect();
+    marks::begin_over_head(job.c, mark, {its_team, job.enemy + thing::POSITION, effects::HIDES_WHAT_IS_BEHIND, job.enemy, HEIGHT, (s32)order});
     team::order_mark.set(its_team, mark);
     type_of_thing(job.enemy).point_out(job.c, job.enemy, order, 0);
-    call_game(job.c, routine::COUNT_ORDER, its_team, order);
+    teams::count_order(its_team, order);
 }
 
 // Only a player is shown what the order is about

@@ -3,19 +3,11 @@
 //
 // The mind has no hands of its own: it presses the buttons of its unit's pad, as a player does, and sees what comes of it.
 #include "ai.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/physics/bodies.h"
 
 namespace ai {
 namespace {
-
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 STEP_LENGTH = ra(0x80075F88u);        // unit: how far its last step took it, along x and z together
-constexpr u32 CHOOSE_SQUARE = ra(0x80079370u);      // team, unit, mind: which square to fill, and from where: tells the mind
-constexpr u32 GROUND_KIND = ra(0x800AC6C4u);        // place: the kind of ground there, with flags above it
-constexpr u32 CRATE_HALF_SIZE = ra(0x800E8B94u);    // crate, where to write it, 1: how far a pile reaches from its middle
-constexpr u32 IS_AT_HAND = ra(0x800E91ECu);         // crate, unit: it is the one the unit would take now
-constexpr u32 CRATE_ON_PAD = ra(0x800E942Cu);       // pad, square: the crate there, 0 none
-}
 
 // The orders of these goals that are something of their own
 enum Order : u32 {
@@ -67,10 +59,10 @@ struct Carry final : Goal {
 // It stands on the crate it wants, or so near that it has no room to turn to it
 bool is_on_crate(const Task& task) {
     const s32 ROOM = 256, ABOVE_ITS_MIDDLE = 128;
-    const u32 ONLY_HALF = 1;
+    const bool ONLY_HALF = true;
     const StackRoom room(task.c, position::SIZE);
     const u32 half = room.address();
-    call_game(task.c, routine::CRATE_HALF_SIZE, task.its_crate, half, ONLY_HALF);
+    crates::write_size(task.its_crate, half, ONLY_HALF);
     const s32 across = size_of(crate::x(task.its_crate) - unit::x(task.buddy));
     const s32 along = size_of(crate::z(task.its_crate) - unit::z(task.buddy));
     if (across > position::x(half) + ROOM || along > position::z(half) + ROOM) return false;
@@ -86,8 +78,8 @@ void step_off_crate(const Task& task) {
     walk_past(task.of_mind, task.its_crate);
     const StackRoom room(task.c, 3 * position::SIZE);
     const u32 half_size = room.address(), beside = half_size + position::SIZE, half_way = beside + position::SIZE;
-    const u32 ONLY_HALF = 1;
-    call_game(task.c, routine::CRATE_HALF_SIZE, task.its_crate, half_size, ONLY_HALF);
+    const bool ONLY_HALF = true;
+    crates::write_size(task.its_crate, half_size, ONLY_HALF);
     stand_beside(task.c, task.of_goal, beside, {task.buddy, crate_at, A_SQUARE, mind::other_crate(task.of_mind), half_size});
     position::x.set(half_way, half_between(position::x(crate_at), position::x(beside)));
     position::y.set(half_way, half_between(position::y(crate_at), position::y(beside)));
@@ -99,7 +91,7 @@ void step_off_crate(const Task& task) {
 
 void go_for_crate(const Task& task) {
     const u32 crate_at = task.its_crate + crate::POSITION;
-    if (call_game(task.c, routine::GROUND_KIND, crate_at) & GROUND_IS_A_WALL) {
+    if (kind_of_ground(crate_at) & GROUND_IS_A_WALL) {
         goal_make(task.c, task.of_goal, GO_FOR_CRATE);
         goal_make(task.c, task.of_goal, TURN_A_LITTLE);
         watch_crate(task.of_mind, 0);
@@ -158,7 +150,7 @@ void do_a_bit(const Task& task) {
     const u32 USE_OR_UNLOAD = unit::vehicle(task.buddy) ? UNLOAD_BUTTON : (u32)unit::USE_BUTTON;
     switch (task.order()) {
     case CHOOSE_SQUARE:
-        call_game(task.c, routine::CHOOSE_SQUARE, unit::team(task.buddy), task.buddy, task.of_mind);
+        choose_square(task.c, unit::team(task.buddy), task.buddy, task.of_mind);
         break;
     case PUT_DOWN: case EMPTY_ITS_HANDS: return press(task.buddy, USE_OR_UNLOAD);
     case TAKE_CRATE:
@@ -193,7 +185,7 @@ bool has_empty_hands(u32 buddy) {
 bool has_put_down(const Task& task) {
     if (!unit::carries(task.buddy)) return true;
     const u32 its_pad = team::pad(unit::team(task.buddy));
-    return call_game(task.c, routine::CRATE_ON_PAD, its_pad, mind::pad_place(task.of_mind)) != 0;
+    return crates::on_square(its_pad, mind::pad_place(task.of_mind)) != 0;
 }
 
 bool has_taken_crate(const Task& task) {
@@ -208,7 +200,7 @@ bool Carry::is_done(const Job& job) const {
     switch (task.order()) {
     case PUT_DOWN: return has_put_down(task);
     case TAKE_CRATE: return has_taken_crate(task);
-    case WALK_UP_TO_CRATE: return call_game(task.c, routine::IS_AT_HAND, task.its_crate, task.buddy);
+    case WALK_UP_TO_CRATE: return crates::is_first_ahead(task.c, task.its_crate, task.buddy);
     case EMPTY_ITS_HANDS: case JUMP_AND_THROW_FAR: case JUMP_AND_THROW: return has_empty_hands(task.buddy);
     default: return false;
     }
@@ -228,7 +220,7 @@ bool Carry::is_possible(const Job& job) const {
     const u32 its_vehicle = unit::vehicle(task.buddy);
     switch (task.order()) {
     case GO_FOR_CRATE: case WALK_UP_TO_CRATE: return task.its_crate && !is_carried(task.its_crate);
-    case PUT_DOWN: return square != NO_SQUARE && stands_at_square(task.c, task.buddy, square);
+    case PUT_DOWN: return square != NO_SQUARE && unit_is_at_square(task.c, task.buddy, square);
     case TAKE_CRATE: return can_take_crate(task);
     case THROW_AT_CRATE: return !unit::carries(task.buddy);
     case EMPTY_ITS_HANDS: return !its_vehicle || vehicle::crates(its_vehicle) != 0;
@@ -247,11 +239,11 @@ bool Carry::is_stuck(const Job& job) const {
     switch (task.order()) {
     case PUT_DOWN: return true;
     case WALK_UP_TO_CRATE:
-        if (touches(task.c, task.buddy, task.its_crate)) return true;
+        if (bodies::is_beside(task.buddy, task.its_crate)) return true;
         mind::stuck.set(task.of_mind, 0);
         return false;
     }
-    const bool walks = (s32)call_game(task.c, routine::STEP_LENGTH, task.buddy) >= unit::pace(task.buddy);
+    const bool walks = (s32)bodies::length_of_step(task.buddy) >= unit::pace(task.buddy);
     goal::time.set(task.of_goal, (u32)(walks ? left - 1 : left + 1));
     if (walks) mind::stuck.set(task.of_mind, 0);
     return !walks;
@@ -267,7 +259,7 @@ bool Carry::get_free(const Job& job) const {
     const Task task{job.c, job.of_goal};
     const s32 STEPS_BACK_FROM = 4, GIVES_UP_AT = 13;
     const s32 stuck = (s32)mind::stuck(task.of_mind);
-    if (task.order() == WALK_UP_TO_CRATE && touches(task.c, task.buddy, task.its_crate)) {
+    if (task.order() == WALK_UP_TO_CRATE && bodies::is_beside(task.buddy, task.its_crate)) {
         walk_away_from(task.buddy, task.its_crate + crate::POSITION);
         return true;
     }

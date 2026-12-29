@@ -25,7 +25,7 @@ bool is_among(Dots dots, u16 colour) {
 PicturePart square_of(const PicturePart& which) {
     constexpr int SQUARE = 64;
     const thing_pictures::Picture& its = thing_pictures::picture(which.picture);
-    const int from_left = (int)its.left % SQUARE, from_top = (int)its.top % SQUARE;   // of its square
+    const int from_left = (int)its.place.left % SQUARE, from_top = (int)its.place.top % SQUARE;   // of its square
     const auto square = [](int dot, int from) { return (int)std::floor((float)(dot + from) / SQUARE); };
     const int column = square(which.left, from_left), row = square(which.top, from_top);
     if (column != square(which.right, from_left) || row != square(which.bottom, from_top)) return which;

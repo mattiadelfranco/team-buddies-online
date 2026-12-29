@@ -20,6 +20,12 @@
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/battle/memory/stack_room.h"
+#include "game/battle/buddies/units.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/map/scenery.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/physics/physics.h"
 #include "ai_routines.h"
 #include "goals.h"
 #include "minds.h"
@@ -47,14 +53,11 @@ template <class Visit> void each_member(u32 of_team, Visit visit) {
 // ------------------------------------------------------------------ calling the game's routines (game_call.h)
 inline u32 sort_of(CPU* c, u32 what) { return type_of_thing(what).sort(c, what); }      // a thing::Sort
 
-// Routines of the game's that more than one of the files asks
-inline u32 what_it_carries(CPU* c, u32 buddy) { return call_game(c, ra(0x800546F8u), buddy); }                    // 0 nothing
-inline void take_target(CPU* c, u32 buddy, u32 what) { call_game(c, ra(0x800592ECu), buddy, what); }              // aims at it from now on
-inline bool stands_at_square(CPU* c, u32 buddy, u32 square) { return call_game(c, ra(0x8005A31Cu), buddy, square) != 0; }   // of its pad, in front of it
-inline bool touches(CPU* c, u32 buddy, u32 what) { return call_game(c, ra(0x800760A4u), buddy, what) != 0; }      // stands so near that they touch
-inline u32 half_width(CPU* c, u32 what) { return call_game(c, ra(0x80080F24u), what + thing::BODY, 0) & 0xFFFF; }          // how far it reaches from its middle
-inline bool on_the_map(CPU* c, u32 place) { return call_game(c, ra(0x800ABCBCu), place) != 0; }
-inline u32 scenery_left(CPU* c, u32 mark) { return call_game(c, ra(0x80093158u), mark); }                         // how much with that mark still stands
+// What more than one of the files asks of the other parts
+inline u32 half_width(u32 what) { return physics::reach_at(what + thing::BODY, 0) & 0xFFFF; }     // how far it reaches from its middle
+inline bool on_the_map(u32 place) { return view_ours::is_on_map(shots::vector_at(place)); }
+inline s16 height_of_ground(u32 place) { return (s16)view_ours::height_under(shots::vector_at(place)); }
+inline u32 kind_of_ground(u32 place) { return terrain::kind_at(shots::vector_at(place)); }         // with flags above it
 
 using ::StackRoom;
 
@@ -100,8 +103,8 @@ u32 weapon_word_184(u32 of_mind);
 inline constexpr u32 ANY_SORT = ~0u, ANY_TYPE = ~0u;
 u32 nearest_of_all(CPU* c, u32 buddy, u32 sort, u32 type);              // of the battle, friend or not
 u32 nearest_of_teams(CPU* c, u32 buddy, u32 row, u32 list, u32 sort);   // of the teams in a row, whose places in use `list` has
-u32 nearest_of_units(CPU* c, u32 buddy, u32 row, u32 list);             // of the units in one
-u32 nearest_treasured(CPU* c, u32 own_team, u32 place);                 // of those another team has to guard or to bring home
+u32 nearest_of_units(u32 buddy, u32 row, u32 list);             // of the units in one
+u32 nearest_treasured(u32 own_team, u32 place);                 // of those another team has to guard or to bring home
 
 // ai_pad.cpp
 void build_next_item(CPU* c, u32 of_team, u32 buddy);   // what comes after the one its team builds; the buddy says it
@@ -156,16 +159,20 @@ u32 fly_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place);
 
 // ai_go.cpp: the goal to go somewhere (sort 19)
 u32 go_make(u32 memory, u32 order, u32 of_mind);         // -> the same memory
-u32 make_with_place(CPU* c, u32 memory, const Goal& type, u32 order, u32 of_mind, u32 place, u32 least_time);    // -> the same memory
+u32 make_with_place(u32 memory, const Goal& type, u32 order, u32 of_mind, u32 place, u32 least_time);    // -> the same memory
 bool finish_with_place(CPU* c, u32 one, bool well);      // over, and its place is off the path
 void go_beside_pad(CPU* c, u32 of_goal, u32 buddy);      // makes the goal to step off its team's pad
 
 // ai_route.cpp: the point of a route to go to first, 0 none
 u32 follow(u32 of_route, u32 along);            // the next for one that goes along where the ground ends
 u32 join_round(CPU* c, u32 of_route, u32 from, u32 to, u32 what, u32 near, u32 away);
-u32 join_along(CPU* c, u32 of_route, u32 from, u32 along, u32 near, u32 away);
+u32 join_along(u32 of_route, u32 from, u32 along, u32 near, u32 away);
 inline constexpr u32 LAST_BUT_ONE = 0xFFFF;              // as the number of a point
 bool place_of_point(u32 of_route, u32 number, u32 to);   // writes where a point is; false when there is no such point
+
+// ai_pad.cpp: the pad of a team that the computer builds for
+u32 missing_square(u32 of_team);                         // where a crate is missing for what it builds, ~0u: nowhere, or it has no pad
+void choose_square(CPU* c, u32 of_team, u32 buddy, u32 of_mind);     // tells a mind which square to fill, and from where
 
 // ai_walk.cpp: what the goals share to get somewhere. A place is the address of a `position`.
 inline constexpr u32 LEDGE_CROSSED = ra(0x800BE7DCu);   // not 0: the last first_in_line met where the ground ends
@@ -185,8 +192,8 @@ s32 size_of(s32 a);                                      // without its sign
 void copy_place(u32 to, u32 from);
 
 bool within(u32 radius_squared, u32 a, u32 b);
-void pad_square_middle(CPU* c, u32 to, u32 buddy, u32 square);
-u32 first_in_line(CPU* c, u32 of_goal, u32 from, u32 to, u32 kinds, u32 height, u32 ignored);
+void pad_square_middle(u32 to, u32 buddy, u32 square);
+u32 first_in_line(u32 of_goal, u32 from, u32 to, u32 kinds, u32 height, u32 ignored);
 u32 thing_at(CPU* c, u32 buddy, u32 place, u32 kinds, u32 ignored);
 inline constexpr u32 GROUND_IN_THE_WAY = ra(0x80119AF0u);  // 1: it was the ground, in the last thing_at
 
@@ -201,7 +208,7 @@ struct Beside {
 
 bool stand_beside(CPU* c, u32 of_goal, u32 to, const Beside& wanted);
 s16 time_to_walk(u32 from, u32 to);                      // from one place to the other, in thoughts
-bool would_touch_body(CPU* c, u32 moved, u32 other, u32 place);  // two bodies, if the first were at that place
+bool would_touch_body(u32 moved, u32 other, u32 place);  // two bodies, if the first were at that place
 s32 share_aside(u32 its_vehicle, Flat way);              // how much of a way is to the side of where a vehicle goes, 4096 = 1
 s32 share_ahead(u32 its_vehicle, Flat way);              // ... and ahead
 
@@ -225,12 +232,12 @@ void walk_aside(u32 buddy, s32 quarter_turn);
 bool find_way(CPU* c, u32 of_goal, u32 buddy, u32 from, u32 to);
 struct Sides { u32 left, right; };              // the two places beside a thing in the way
 Flat direction_of(Flat way);             // the same way 4096 long
-bool two_sides(CPU* c, u32 what, const Sides& sides, u32 from, Flat direction);
+bool two_sides(u32 what, const Sides& sides, u32 from, Flat direction);
 bool take_side(u32 from, const Sides& sides, bool left_free, bool right_free, u32 to);
 bool stands_inside(CPU* c, u32 buddy, u32 what);
 void clear_place(u32 place);
 void write_place(u32 to, s32 x, s32 y, s32 z);
-u32 join_ledge(CPU* c, u32 buddy, u32 from, u32 near, u32 away);   // the point to go to first along where the ground ends, 0 none
+u32 join_ledge(u32 buddy, u32 from, u32 near, u32 away);   // the point to go to first along where the ground ends, 0 none
 
 // ai_vehicle_way.cpp: the same in a vehicle
 bool find_way_to_drive(const Job& job, u32 to);
@@ -238,7 +245,7 @@ bool find_way_to_drive(const Job& job, u32 to);
 // ai_aim.cpp: how it fires, and whether it could hit its enemy from here
 void choose_firing(CPU* c, u32 of_mind);
 void press_to_fire(CPU* c, u32 of_mind);
-u32 can_hit(CPU* c, u32 of_mind, u32 sixteenths, TooNear too_near = TooNear::IGNORED);
+u32 can_hit(u32 of_mind, u32 sixteenths, TooNear too_near = TooNear::IGNORED);
 
 // ai_drive.cpp: how a vehicle is driven. Who sits at its wheel has the same pad as on foot.
 inline constexpr s32 WHOLE = 4096;                       // a share of all there is

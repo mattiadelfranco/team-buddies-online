@@ -3,26 +3,11 @@
 #include "ai.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/physics/physics.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/items/items.h"
 
 namespace ai {
 namespace {
-
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 SECTOR_OF = ra(0x8006C3B8u);          // place, 0: the sector it is in, 0 when that is none
-constexpr u32 SECTORS_AROUND = ra(0x8006C948u);     // sector, where to list them: how many
-constexpr u32 BODIES_TOUCHED = ra(0x8006CD34u);     // kinds, body, where to list them, 1: how many the body is in
-constexpr u32 FIRST_IN_LINE = ra(0x8006E238u);      // kinds, from, to, a thing to ignore, height: the first thing between
-constexpr u32 LEDGE_IN_LINE = ra(0x8006E4C4u);      // from, to: looks at where the ground ends
-constexpr u32 PLACE_IN_BODY = ra(0x800808ACu);      // body, place, 1: a bit for each axis along which it is within
-constexpr u32 BRING_ONTO_THE_MAP = ra(0x800ABE48u); // place
-constexpr u32 GROUND_KIND = ra(0x800AC6C4u);        // place: the kind of ground there, with flags above it
-constexpr u32 PAD_SQUARE_MIDDLE = ra(0x800E939Cu);  // pad, where to write it, which square
-// where to write what it found, place, ...: the nearest, and how far it is
-constexpr u32 NEAREST_CRATE = ra(0x800E4CA8u);
-constexpr u32 NEAREST_TOY = ra(0x80072C18u);
-constexpr u32 NEAREST_SCENERY = ra(0x800ABD20u);
-}
 
 constexpr s32 FACED_WITHIN = 340;                    // an angle, 30 degrees: a thing is faced when it is no further off than that
 
@@ -134,14 +119,14 @@ void walk_to(u32 buddy, u32 to, bool away) {
 }
 
 // GAME 800D1758: the middle of a square of its team's pad
-void pad_square_middle(CPU* c, u32 to, u32 buddy, u32 square) {
-    call_game(c, routine::PAD_SQUARE_MIDDLE, team::pad(unit::team(buddy)), to, square);
+void pad_square_middle(u32 to, u32 buddy, u32 square) {
+    crates::square_middle(team::pad(unit::team(buddy)), to, square);
 }
 
 // GAME 800D0C3C: walks to the square of the pad it has in mind
 void walk_to_pad_square(CPU* c, u32 of_goal, u32 buddy) {
     const StackRoom square(c, position::SIZE);
-    pad_square_middle(c, square.address(), buddy, mind::pad_square(goal::mind(of_goal)));
+    pad_square_middle(square.address(), buddy, mind::pad_square(goal::mind(of_goal)));
     const Flat way = way_between_on_a_small_map(flat_at(place_of(buddy)), flat_at(square.address()));
     const s32 height = (s16)(position::y(square.address()) - unit::y(buddy));
     if (!hangs_over(buddy, way, height)) walk_along(buddy, way);
@@ -158,11 +143,13 @@ void step_away_from(u32 of_goal, u32 other) {
 
 // GAME 800D1558: the first thing of these kinds in the line between two places, 0 none. `ignored`: one that doesn't
 // count; when it is 0, the crate the mind keeps apart. Where the ground ends on the way the answer is 0 as well.
-u32 first_in_line(CPU* c, u32 of_goal, u32 from, u32 to, u32 kinds, u32 height, u32 ignored) {
+u32 first_in_line(u32 of_goal, u32 from, u32 to, u32 kinds, u32 height, u32 ignored) {
     const u32 passed_over = ignored ? ignored : mind::other_crate(goal::mind(of_goal));
-    const u32 found = call_game(c, routine::FIRST_IN_LINE, {kinds, from, to, passed_over, height, 0});
+    std::optional<s32> level_way;
+    if (!(kinds & physics::AS_HIGH_AS_IT_IS)) level_way = (s32)height;
+    const u32 found = physics::first_thing_on_way(kinds, shots::vector_at(from), shots::vector_at(to), passed_over, level_way);
     if (!mem_read32(LEDGE_CROSSED)) return found;
-    call_game(c, routine::LEDGE_IN_LINE, from, to);
+    physics::follow_past_ground_end(shots::vector_at(from), shots::vector_at(to));
     return 0;
 }
 
@@ -171,25 +158,24 @@ u32 first_in_line(CPU* c, u32 of_goal, u32 from, u32 to, u32 kinds, u32 height, 
 u32 thing_at(CPU* c, u32 buddy, u32 place, u32 kinds, u32 ignored) {
     const u32 THE_GROUND = 9;
     const u32 WITHIN_ON_THE_GROUND = 5; // along x and along z
-    const u32 MOST_SECTORS = 10;
-    const u32 EACH_PART_OF_IT = 1;
+    const bool EACH_PART_OF_IT = true;
     mem_write32(GROUND_IN_THE_WAY, 0);
-    const u32 sector_there = call_game(c, routine::SECTOR_OF, place, 0);
+    const u32 sector_there = physics::sector_at(shots::vector_at(place));
     if (!sector_there) return 0;
     const u32 its_vehicle = unit::vehicle(buddy);
-    const StackRoom sectors(c, 4 * MOST_SECTORS);
-    for (u32 i = call_game(c, routine::SECTORS_AROUND, sector_there, sectors.address()); i > 0; i--) {
-        const u32 here = word_at(sectors.address(), i - 1);
+    const physics::Sectors around = physics::sectors_around(sector_there);
+    for (u32 i = around.count; i > 0; i--) {
+        const u32 here = around.at[i - 1];
         for (u32 kind = 0; kinds >> kind; kind++) {
             if (!(kinds & kind_bit(kind))) continue;
             if (kind == THE_GROUND) {
-                if (!(call_game(c, routine::GROUND_KIND, place) & GROUND_IS_A_WALL)) continue;
+                if (!(kind_of_ground(place) & GROUND_IS_A_WALL)) continue;
                 mem_write32(GROUND_IN_THE_WAY, 1);
                 return 0;
             }
             for (u32 one = sector::first(here, kind); one; one = thing::next_in_sector(one)) {
                 if (one == ignored || one == buddy || one == its_vehicle) continue;
-                const u32 within_it = call_game(c, routine::PLACE_IN_BODY, one + thing::BODY, place, EACH_PART_OF_IT);
+                const u32 within_it = physics::what_holds(one + thing::BODY, place, EACH_PART_OF_IT, 0);
                 if ((within_it & WITHIN_ON_THE_GROUND) == WITHIN_ON_THE_GROUND) return one;
             }
         }
@@ -202,19 +188,17 @@ namespace {
 // Whether a thing would be in something if it stood at this place
 bool would_touch(CPU* c, u32 who, u32 place) {
     const u32 SOLID = kind_bit(KIND_CRATE) | kind_bit(KIND_SCENERY);
-    const u32 LIST_BYTES = 128;
-    const u32 EACH_PART_OF_THEM = 1;
+    const bool EACH_PART_OF_THEM = true;
     const u32 its_body = who + thing::BODY;
     const u32 its_place = its_body + body::POSITION;
     const u32 first_half = position::first_half(its_place);
     const u32 second_half = position::second_half(its_place);
     position::first_half.set(its_place, position::first_half(place));
     position::second_half.set(its_place, position::second_half(place));
-    const StackRoom touched(c, LIST_BYTES);
-    const u32 count = call_game(c, routine::BODIES_TOUCHED, SOLID, its_body, touched.address(), EACH_PART_OF_THEM);
+    const bool would = !physics::bodies_touching(c, SOLID, its_body, EACH_PART_OF_THEM).empty();
     position::first_half.set(its_place, first_half);
     position::second_half.set(its_place, second_half);
-    return count != 0;
+    return would;
 }
 
 // Whether that place will do: on the map, with nothing between it and the target, and room for the one to stand there
@@ -223,11 +207,11 @@ bool can_stand_at(CPU* c, u32 of_goal, u32 place, const Beside& wanted) {
     const u32 IN_THE_WAY = kind_bit(KIND_CRATE) | kind_bit(KIND_SCENERY) | kind_bit(THE_GROUND);
     const u32 EYES = (u32)-512; // so high above the ground, up is negative
     const u32 NONE_IGNORED = 0;
-    if (!on_the_map(c, place)) return false;
-    const u32 between = first_in_line(c, of_goal, place, wanted.target, IN_THE_WAY, EYES, wanted.ignored);
+    if (!on_the_map(place)) return false;
+    const u32 between = first_in_line(of_goal, place, wanted.target, IN_THE_WAY, EYES, wanted.ignored);
     if (between && between != wanted.ignored) return false;
     if (mem_read32(LEDGE_CROSSED)) return false;
-    if (call_game(c, routine::GROUND_KIND, place) & GROUND_IS_A_WALL) return false;
+    if (kind_of_ground(place) & GROUND_IS_A_WALL) return false;
     const u32 buddy = mind::unit(goal::mind(of_goal));
     if (thing_at(c, buddy, place, kind_bit(KIND_SCENERY), NONE_IGNORED)) return false;
     return !would_touch(c, wanted.who, place);
@@ -279,7 +263,7 @@ bool stand_beside(CPU* c, u32 of_goal, u32 to, const Beside& wanted) {
             way = {(s16)-way.x, (s16)-way.z};
         }
     }
-    if (!on_the_map(c, to)) call_game(c, routine::BRING_ONTO_THE_MAP, to);
+    if (!on_the_map(to)) shots::write_vector(to, terrain::kept_on_map(shots::vector_at(to)));
     return found;
 }
 
@@ -294,9 +278,9 @@ u32 nearest_thing(CPU* c, u32 buddy, u32 kinds, u32 first, u32 second, u32 dista
     for (u32 kind = 0; kinds >> kind; kind++) {
         if (!(kinds & kind_bit(kind))) continue;
         mem_write32(found_at, 0);
-        if (kind == KIND_CRATE) distance = call_game(c, routine::NEAREST_CRATE, found_at, place_of(buddy), first, second);
-        if (kind == KIND_TOY) distance = call_game(c, routine::NEAREST_TOY, found_at, place_of(buddy), first, second);
-        if (kind == KIND_SCENERY) call_game(c, routine::NEAREST_SCENERY, found_at, place_of(buddy), first, second);
+        if (kind == KIND_CRATE) distance = crates::nearest_crate(found_at, place_of(buddy), first, second);
+        if (kind == KIND_TOY) distance = items::nearest_between(found_at, place_of(buddy), first, second);
+        if (kind == KIND_SCENERY) mem_write32(found_at, terrain::nearest_target(shots::vector_at(place_of(buddy)), first, second).thing);
         const u32 found = mem_read32(found_at);
         if (!found || distance >= least) continue;
         nearest = found;
@@ -334,7 +318,7 @@ s32 share_ahead(u32 its_vehicle, Flat way) {
 }
 
 // GAME 800D1BE0: whether a body would touch another if it were at this place
-bool would_touch_body(CPU* c, u32 moved, u32 other, u32 place) {
+bool would_touch_body(u32 moved, u32 other, u32 place) {
     const u32 its_place = moved + body::POSITION;
     const u32 first_half = position::first_half(its_place);
     const u32 second_half = position::second_half(its_place);
@@ -408,7 +392,7 @@ void ai_walk_to(CPU* c) { walk_to(c->r[5], c->r[6], c->r[7] != 0); }            
 void ai_walk_to_pad_square(CPU* c) { walk_to_pad_square(c, c->r[4], c->r[5]); }             // GAME 800D0C3C
 void ai_walk_along(CPU* c) { walk_goals_unit_along(c->r[4], flat_at(c->r[5])); }            // GAME 800D0D88
 void ai_facing_of(CPU* c) { write_facing_of(c->r[4], c->r[5]); }                            // GAME 800D0EDC
-void ai_pad_square_middle(CPU* c) { pad_square_middle(c, c->r[5], c->r[6], c->r[7]); }      // GAME 800D1758
+void ai_pad_square_middle(CPU* c) { pad_square_middle(c->r[5], c->r[6], c->r[7]); }      // GAME 800D1758
 u32 ai_places_within(CPU* c) { return within(c->r[5], c->r[6], c->r[7]); }                  // GAME 800D1784
 u32 ai_unit_within(CPU* c) { return unit_within(c->r[5], c->r[6], c->r[7]); }               // GAME 800D17E0
 u32 ai_next_step_within(CPU* c) { return next_step_within(goal::mind(c->r[4]), c->r[6]); }  // GAME 800D180C
@@ -417,7 +401,7 @@ u32 ai_time_to_place(CPU* c) { return (u32)time_to_place(c->r[4], c->r[5]); }   
 u32 ai_time_to_next_step(CPU* c) { return (u32)time_to_next_step(c->r[4]); }                // GAME 800D19E0
 u32 ai_share_aside(CPU* c) { return (u32)share_aside(c->r[5], flat_at(c->r[6])); }          // GAME 800D1A2C
 u32 ai_share_ahead(CPU* c) { return (u32)share_ahead(c->r[5], flat_at(c->r[6])); }          // GAME 800D1B08
-u32 ai_would_touch_body(CPU* c) { return would_touch_body(c, c->r[5], c->r[6], c->r[7]); }  // GAME 800D1BE0
+u32 ai_would_touch_body(CPU* c) { return would_touch_body(c->r[5], c->r[6], c->r[7]); }  // GAME 800D1BE0
 
 // GAME 800D0F20
 u32 ai_stand_beside(CPU* c) {
@@ -430,7 +414,7 @@ u32 ai_nearest_thing(CPU* c) { return nearest_thing(c, c->r[5], c->r[6], c->r[7]
 
 // GAME 800D1558
 u32 ai_first_in_line(CPU* c) {
-    return first_in_line(c, c->r[4], c->r[5], c->r[6], c->r[7], argument_on_stack(c, 4), argument_on_stack(c, 5));
+    return first_in_line(c->r[4], c->r[5], c->r[6], c->r[7], argument_on_stack(c, 4), argument_on_stack(c, 5));
 }
 
 // GAME 800D15D8

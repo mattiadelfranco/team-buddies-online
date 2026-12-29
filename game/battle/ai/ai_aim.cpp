@@ -1,15 +1,10 @@
 // ai_aim.cpp - whether a mind can hit what it fights from where it is, and how its unit fires at it (ai.h).
 #include "ai.h"
 #include "game/battle/map/map_size_routines.h"
+#include "game/battle/weapons/weapons.h"
 
 namespace ai {
 namespace {
-
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 LEAST_DISTANCE = ra(0x8010660Cu);     // a weapon in someone's hands: nearer it can't be used, or hurts its owner too
-constexpr u32 LINE_MEETS_BODY = ra(0x80080DE0u);    // body, from, to, where to write the place or 0: 1 if it does
-}
 
 // ------------------------------------------------------------------ how it fires
 bool far_above(u32 what, u32 buddy) {
@@ -100,14 +95,14 @@ void press_to_fire(CPU* c, u32 of_mind) {
     const u32 WAY = 0xFFFF; // without its flags
     const u32 buddy = mind::unit(of_mind);
     u32 firing = mind::firing(of_mind);
-    if (what_it_carries(c, buddy) && (firing & WAY) != mind::JUMPS) firing = mind::CARRIES;
+    if (unit_carries(buddy) && (firing & WAY) != mind::JUMPS) firing = mind::CARRIES;
 
     switch (firing & WAY) {
     case mind::STRAFES:
         firing = strafe(of_mind, firing);
         break;
     case mind::CARRIES:
-        if (!what_it_carries(c, buddy)) choose_firing(c, of_mind);
+        if (!unit_carries(buddy)) choose_firing(c, of_mind);
         firing = jump_and_fire(buddy, firing);
         break;
     case mind::JUMPS:
@@ -152,12 +147,12 @@ u32 distance_to_hit(u32 from, u32 to, bool with_height) {
 }
 
 // Whether the tower or the house of its own team's base stands between
-bool own_base_between(CPU* c, u32 buddy, u32 enemy) {
+bool own_base_between(u32 buddy, u32 enemy) {
     const u32 its_pad = team::pad(unit::team(buddy));
     const u32 base_thing = its_pad ? pad::base_thing(its_pad) : 0;
     if (!base_thing) return false;
-    const u32 NO_PLACE_WANTED = 0;
-    return call_game(c, routine::LINE_MEETS_BODY, base_thing + thing::BODY, buddy + unit::POSITION, enemy + thing::POSITION, NO_PLACE_WANTED) != 0;
+    const physics::Line between = physics::line_between(shots::vector_at(buddy + unit::POSITION), shots::vector_at(enemy + thing::POSITION));
+    return physics::line_touches(between, base_thing + thing::BODY);
 }
 
 } // namespace
@@ -168,7 +163,7 @@ bool own_base_between(CPU* c, u32 buddy, u32 enemy) {
 // The register the game looks at before the last (TooNear, ai.h) is s3. It means the unit's vehicle, but it reads that only
 // for a unit with empty hands; for the others s3 has what the routines before this one left there: in a vote the number of
 // the way out that is the best so far, and else an address.
-u32 can_hit(CPU* c, u32 of_mind, u32 sixteenths, TooNear too_near) {
+u32 can_hit(u32 of_mind, u32 sixteenths, TooNear too_near) {
     const u32 YES = 1, NO = 0, TOO_NEAR = ~0u;
     const u32 buddy = mind::unit(of_mind);
     const u32 enemy = mind::enemy(of_mind);
@@ -184,10 +179,10 @@ u32 can_hit(CPU* c, u32 of_mind, u32 sixteenths, TooNear too_near) {
     const u32 held = unit::in_hand(buddy);
     if (held && too_near == TooNear::ASKED) {
         const u32 A_LITTLE_MORE = 64 * 64;
-        const u32 least = call_game(c, routine::LEAST_DISTANCE, held);
+        const u32 least = weapons::safe_distance(held);
         if (distance < least * least + A_LITTLE_MORE) return TOO_NEAR;
     }
-    return own_base_between(c, buddy, enemy) ? NO : YES;
+    return own_base_between(buddy, enemy) ? NO : YES;
 }
 
 } // namespace ai
@@ -198,4 +193,4 @@ using namespace ai;
 void ai_choose_firing(CPU* c) { choose_firing(c, c->r[4]); }      // GAME 800CDBE8
 void ai_press_to_fire(CPU* c) { press_to_fire(c, c->r[4]); }      // GAME 800CDD3C
 u32 ai_hits_from(CPU* c) { return hits_from(c->r[5], c->r[6]); }  // GAME 800CDF00
-u32 ai_can_hit(CPU* c) { return can_hit(c, c->r[4], c->r[5]); }   // GAME 800CDF60: no vote asks here
+u32 ai_can_hit(CPU* c) { return can_hit(c->r[4], c->r[5]); }   // GAME 800CDF60: no vote asks here

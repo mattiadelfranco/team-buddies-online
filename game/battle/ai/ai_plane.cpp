@@ -5,15 +5,11 @@
 #include "ai.h"
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/maths/calculations.h"
+#include "game/battle/crates/special_crates.h"
 #include <initializer_list>
 
 namespace ai {
 namespace {
-
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 DROP_BLACK_CRATE = ra(0x800EA9A8u);   // place, steps until it goes: only when the last was a while ago
-}
 
 constexpr u32 LOWEST_TO_SHOOT = ra(0x800C0514u);    // s16, a height, up is negative: a plane does not shoot from lower down
 constexpr u32 BATTLE_CLOCK = ra(0x800C048Cu);       // in steps
@@ -65,7 +61,7 @@ void write_place_away_from(const Job& job, u32 to, u32 from) {
         copy_place(place, from);
         position::x.set(place, (s16)(position::x(from) + way.x));
         position::z.set(place, (s16)(position::z(from) + way.z));
-        if (on_the_map(job.c, place)) return copy_place(to, place);
+        if (on_the_map(place)) return copy_place(to, place);
     }
 }
 
@@ -162,7 +158,7 @@ bool is_over(const Job& job, u32 place) {
 // ------------------------------------------------------------------ it drops a crate
 void drop_at(const Job& job, u32 place, s16 height, u32 steps) {
     position::y.set(place, height);
-    call_game(job.c, routine::DROP_BLACK_CRATE, place, steps);
+    special_crates::put(job.c, place, steps);
 }
 
 // GAME 800E1BF8: from where its gun is, over a place. For the boss one more, two points before the last of its round
@@ -279,7 +275,7 @@ bool FlyAPlane::is_done(const Job& job) const {
         const bool has_path = mind::path_top(job.of_mind) != -1;
         return !has_path || !job.enemy || has_come_to_step(job, NEAR);
     }
-    case COME_NEARER: return can_hit(job.c, job.of_mind, WHOLE_REACH);
+    case COME_NEARER: return can_hit(job.of_mind, WHOLE_REACH);
     case FIGHT_FROM_THE_AIR: case TO_THE_MIDDLE: return false;
     default: return true;
     }

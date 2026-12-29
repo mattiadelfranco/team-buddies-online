@@ -133,7 +133,7 @@ void step_every_shot(CPU* c) {
 
 // The game makes one even without a place for it, and then writes its type's mark where no record is.
 u32 make(CPU* c, u32 the_shot, bool battle_knows) {
-    lists::begin_thing(c, the_shot, battle_knows);
+    lists::begin_thing(the_shot, battle_knows);
     shot::routines.set(the_shot, SHOT.mark);
     if (!the_shot) return 0;
     clear_shot(the_shot);
@@ -166,7 +166,7 @@ void end(CPU* c, u32 the_shot, bool free_its_place) {
     shot::routines.set(the_shot, SHOT.mark);
     stop_drawing(c, the_shot);
     lists::take_out_of_battle(c, the_shot);
-    lists::end_thing(c, the_shot);
+    lists::end_thing(the_shot);
     if (free_its_place) give_back_place(the_shot);
 }
 

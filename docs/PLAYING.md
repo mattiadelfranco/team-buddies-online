@@ -69,7 +69,7 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `fmv_filter` | `sharp`: movies deblocked and scaled with sharp edges (default), or `off` (hardware renderer) |
 | `true_color` | render without the PS1's 15-bit dithering (always so in battles and with `hd_graphics`) |
 | `smooth_output` | bilinear filtering of the final image |
-| `cpu_cycles_per_instruction` | Story Mode only: 1.0 = default (less slowdown), 2.0 = original speed, lower = faster CPU |
+| `cpu_cycles_per_instruction` | 1.0 = default (less slowdown), 2.0 = original speed, lower = faster CPU |
 | `multitap` | emulate a multitap on port 1 (4 players); the launcher's Offline Battle has it whatever this says |
 | `volume` | 0–200 (percent): 100 is the original loudness; above it is louder, with the loudest peaks rounded off instead of crackling |
 | `vibration` | controller rumble |

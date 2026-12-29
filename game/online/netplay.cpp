@@ -343,11 +343,14 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 153: a part of the screen no longer keeps the addresses of the game's routines that move and draw it
 // 154: the first stop of a unit's round is our own function
 //     scenery, rules and minds as types of ours
-const u16 PROTO = 154; // 4: the frames of a load take no input (netplay_sync);
+// 155: a battle's records have the port's numbers of a picture and its colours, not the console's page and palette
+//     the minds call the other parts by their functions, which leaves other remains on the console's stack
+//     the battles' options go in the WELCOME and no memory card is sent
+const u16 PROTO = 155; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
-                      // 9: 5 or 6 players: the emulated CPU gets more time per vblank
+                      // 9: 5 or 6 players: the emulated CPU gets more time per vblank (SIX_CPI)
                       // 10: 5 or 6 players: Death Match maps 1-6 as their map variants (six.cpp: variant)
                       // 11: the host's analog_stick for every player (Welcome: analog; sio.cpp)
                       // 12: 3 or 4 players: Battle Hill's Death Match, with bases for teams 3 and 4 (six.cpp: s_hill)
@@ -360,6 +363,7 @@ const u16 PROTO = 154; // 4: the frames of a load take no input (netplay_sync);
                       //     the host's custom level goes to every player before the start (Lobby / Ready / Start .pack,
                       //     P_PACKNEED, P_PACK), the session sees that one alone (cd_session_pack)
                       // 23: the game's loads read 8 times as fast (cdrom.cpp: FAST_READ): their frames are fewer
+const double SIX_CPI = 1.0; // 5-6 players: the session's CPU, cycles per instruction (the console: 2; 1.5 can hang a load)
 const int DEFAULT_PORT = 7845;
 const int MAX_PLAYERS = 6;   // 5 and 6: g_six, a second multitap in port 2 (six.cpp, sio.cpp)
 const int CHUNK = 1024;       // bytes of a file (a level, a weapon set, a Buddy pack) that go in one packet
@@ -389,7 +393,7 @@ struct Hdr { u32 magic; u8 type; };
 const int NAME_BYTES = NICKNAME_MAX + 1;
 // about (both): what that machine runs, to say what does not match; an older game's is zero-filled (proto 0)
 struct Hello { Hdr h; u16 proto; u64 build, disc; u32 t; u32 id; NetAddr lan; char name[NAME_BYTES]; tbm::About about; };
-struct Welcome { Hdr h; u16 proto; u8 widescreen; u32 t_echo; u8 slot; u8 analog; BattleOptions battle; };
+struct Welcome { Hdr h; u16 proto; u8 widescreen; double cpi; u32 t_echo; u8 slot; u8 analog; BattleOptions battle; };
 // same: tbm::SameFlags, with about when the game or the disc differs (else about is 0)
 struct Reject { Hdr h; char reason[120]; u8 same; tbm::About about; };
 // delay: the client's --delay (0 = automatic); direct: bit j = player j answered its punches;
@@ -557,7 +561,7 @@ thread_local bool t_lobby = false; // this is the lobby thread
 u64 s_disc = 0;                // the disc's executable, fingerprinted
 bool s_listed = false;         // --listed: the room is one the server's room list shows (FIND mode PUBLIC)
 // The settings that are the same on every machine of a session: the host's
-struct SessionSettings { bool widescreen = false, multitap = false, analog = true; BattleOptions battle; };
+struct SessionSettings { double cpi = 2.0; bool widescreen = false, multitap = false, analog = true; BattleOptions battle; };
 SessionSettings s_session;     // the session's: put in by the soft reset
 SessionSettings s_offered;     // the host: what its players get, as it was when the lobby began
 SessionSettings s_own;         // this machine's own, while the session's are in their place (s_settings_applied)
@@ -1543,9 +1547,10 @@ int delay_for_rtt(u32 rtt) {
 }
 
 SessionSettings settings_in_use() {
-    return {g_settings.widescreen, g_settings.multitap, g_settings.analog_stick, g_settings.battle};
+    return {g_settings.cpu_cpi, g_settings.widescreen, g_settings.multitap, g_settings.analog_stick, g_settings.battle};
 }
 void use_settings(const SessionSettings& settings) {
+    g_settings.cpu_cpi = settings.cpi;
     g_settings.widescreen = settings.widescreen;
     g_gpu_widescreen_hack = settings.widescreen;
     g_settings.multitap = settings.multitap; // 2 players: one per port; 3-4: all in a multitap in port 1
@@ -1580,6 +1585,7 @@ void welcome(const sockaddr_in& to, u32 t_echo, int slot) {
     Welcome w;
     init_hdr(w, P_WELCOME);
     w.proto = PROTO;
+    w.cpi = s_offered.cpi;
     w.widescreen = s_offered.widescreen;
     w.analog = s_offered.analog;
     w.battle = s_offered.battle;
@@ -2313,7 +2319,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 Welcome w = read_pkt<Welcome>(buf, n);
                 u32 rtt = now_ms() - w.t_echo;
                 if (rtt < best) best = rtt;
-                offered = {w.widescreen != 0, false, w.analog != 0, battle_options_kept(w.battle)};
+                offered = {w.cpi, w.widescreen != 0, false, w.analog != 0, battle_options_kept(w.battle)};
                 if (!welcomes) { me = w.slot; plog("netplay: joined as player %d\n", me + 1); }
                 if (!in_room && ++welcomes >= 5) {
                     in_room = true;
@@ -3833,8 +3839,14 @@ void netplay_machine_reset() {
     s_ghosts = 0;
     if (s_pending_start) {
         s_pending_start = false;
-        apply_session_settings(s_session);
+        // 5 or 6 players (six.cpp): the busy frames of Bomb-Ball with 18 units need more than the console's CPU time,
+        // so the session's CPU runs at SIX_CPI cycles per instruction, whatever the host's setting. Every machine works
+        // it out from the number of players alone; cpi() only multiplies or divides by it
+        SessionSettings session = s_session;
+        if (s_players >= 5) session.cpi = SIX_CPI;
+        apply_session_settings(session);
         six_session(s_players);
+        if (s_players >= 5) plog("six: CPU %.3g cycles per instruction (the host's setting %.3g)\n", session.cpi, s_session.cpi);
         if (s_ref_want && s_mm.on) save_session();
         weapon_set_session(s_session_wset);   // the host's weapon set, on every machine
         room_set(s_session_wset);

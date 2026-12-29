@@ -19,7 +19,7 @@ u32 any_enemy(RoutineCase& test, const std::vector<u32>& units) {
     const u32 of_what = test.random(10);
     if (of_what < 5) return one_or_none(test, units);
     if (of_what < 7) return one_or_none(test, vehicles_in_battle());
-    if (of_what < 8) return one_or_none(test, pads_in_battle());
+    if (of_what < 8) return one_or_none(test, ai_test::pads_in_battle());
     return one_or_none(test, of_what < 9 ? base_things_in_battle() : some_scenery(test));
 }
 

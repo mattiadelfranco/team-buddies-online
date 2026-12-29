@@ -47,7 +47,6 @@ struct Settings {
     std::string disc;          // path to the .cue (or .bin)
     // Story Mode's game (branch stable-0.19) reads the same file. How it draws, which only the launcher sets here
     int story_renderer = 1;    // renderer: 0 = software, 1 = hardware
-    double story_cpi = 1.0;    // cpu_cycles_per_instruction: lower = faster CPU, 2.0 = the original
     bool story_hd = false;     // hd_graphics: the new look (BETA), with the hardware renderer only
     int scale = SCALE_SCREEN;  // internal resolution multiplier for the hardware renderer (1-8), or SCALE_SCREEN:
                                // the smallest that fills the picture on screen (sharp HUD at any window size)
@@ -76,6 +75,7 @@ struct Settings {
                                       // -1 = no limit, 0 = off
     bool ai_disk_cache_clear = false; // true: aicache/ emptied once at start (then saved as false)
     bool true_color = true;    // skip 15-bit dithering in the hardware renderer
+    double cpu_cpi = 1.0;      // emulated CPU cycles per instruction (lower = faster CPU; 2.0 = the original)
     int volume = 100;          // percent, up to 200: above 100 is louder than the original (peaks softened)
     int music_volume = 100;    // online, percent, 0-100: the music (the disc's streamed sound) under volume (battle menu)
     int effects_volume = 100;  // online, percent, 0-100: the sound effects (the sound chip's voices) under volume

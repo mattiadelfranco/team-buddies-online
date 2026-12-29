@@ -9,7 +9,6 @@
 namespace scenery_ours {
 namespace {
 
-const u32 ROUTINE_SPARKS_OF_SHOT = ra(0x8008591Cu);   // (a kind of thing, a shot): what is seen of a shot on one of that kind
 
 void hurt(CPU* c, u32 one, s32 harm) { SCENERY.lose_life(c, one, (u32)harm); }
 s32 harm_of(u32 the_shot) { return (s32)shots::type_of_shot(the_shot).harm(the_shot); }
@@ -86,7 +85,7 @@ s32 hit_by_shot(CPU* c, u32 one, u32 the_shot) {
         if (is_teams_buddy(c, owner) && unit::goal_unit(owner) == one) unit::not_hit_steps.set(owner, 0);
         else if (number == SHAKES_ALL || number == SHAKES_ALL_TOO) harm = harm_of(the_shot);
     }
-    call_game(c, ROUTINE_SPARKS_OF_SHOT, shots::kind_of_thing(c, one), the_shot);
+    effects::show_hit(c, the_shot);
     return harm;
 }
 
@@ -129,7 +128,7 @@ void shed_leaves(CPU* c, u32 one, const Vector& blow, s32 harm) {
     write_vector(place, {thing::x(one) + (blow.x * radius >> 12), middle_height(its_body), thing::z(one) + (blow.z * radius >> 12)});
     write_vector(speed, blow);
     for (u32 leaf = left / LIFE_OF_A_LEAF; leaf < (left + (u32)harm) / LIFE_OF_A_LEAF; leaf++)
-        call_game(c, ROUTINE_SHOW, LEAVES, place, speed);
+        effects::show_at(c, LEAVES, place, speed);
 }
 
 } // namespace

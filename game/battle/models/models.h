@@ -6,6 +6,7 @@
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 #include "model_routines.h"
@@ -28,9 +29,8 @@ inline void copy_words(u32 to, u32 from, u32 bytes) {
 // A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
 
 // ---- a model from its file (models_meshes.cpp)
-u32 read_model(CPU* c, u32 file);                  // -> the model in the battle's memory, 0: the file has no mesh
-void put_picture(u32 part, u32 picture, u32 palette);         // on a part of a model: 0 none; and its colours, 0 without
-void set_picture_place(u32 at, u32 picture, u32 palette);     // the same for a drawing command (picture_place)
+u32 read_model(u32 file);                          // -> the model in the battle's memory, 0: the file has no mesh
+void put_picture(u32 part, thing_pictures::Number picture);   // on a part of a model, with its first row of colours
 
 // ---- the lists of all clips and gaits (models_clips.cpp)
 void forget_lists();                               // the game's code comes into memory: they have no rows yet

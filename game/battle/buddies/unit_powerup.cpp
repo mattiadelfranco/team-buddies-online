@@ -12,12 +12,12 @@
 #include "game/battle/rules/rules.h"
 #include "game/data/buddy_numbers.h"
 #include "units.h"
+#include "game/battle/camera/view_routines.h"
 #include <algorithm>
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_IS_IN_VIEW = ra(0x8008E7E8u);      // (-> a place) -> whether a player sees it
 const u32 POWERUP_COUNT = ra(0x800BFEF0u), POWERUPS = ra(0x800BFEF4u);   // the disc's table: -> its rows (powerup_row)
 const u32 BATTLE_END = ra(0x800C0468u);              // (battle_end)
 
@@ -110,14 +110,14 @@ u32 icon_of_bell(u32 lying) {
 }
 
 void show_what_it_took(CPU* c, u32 buddy, u32 its_toy, u32 lying) {
-    if (!call_game(c, ROUTINE_IS_IN_VIEW, unit::x.at(buddy))) return;
+    if (!view_blocks::holds(unit::x.at(buddy))) return;
     const u32 pictured = was_a_surprise(its_toy) ? QUESTION_MARK : its_toy;
     const u32 icon = its_toy == toy::BELL ? icon_of_bell(lying) : toy::icon(toys::numbered((u16)pictured));
     show_sign(c, unit::x.at(buddy), icon, SIGN_OF_WHAT_ONE_TOOK, LIGHTER_GREY);
 }
 
 void show_three_hearts(CPU* c, u32 buddy) {
-    if (!call_game(c, ROUTINE_IS_IN_VIEW, unit::x.at(buddy))) return;
+    if (!view_blocks::holds(unit::x.at(buddy))) return;
     for (u32 i = 0; i < 3; i++) show_sign(c, unit::x.at(buddy), toy::icon(toys::numbered(LIFE)), SIGN_OF_WHAT_ONE_GETS, GREY);
 }
 
