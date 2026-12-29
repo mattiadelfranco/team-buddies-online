@@ -1,4 +1,4 @@
-// ground_animations.cpp - the rewrite, family OURS_MODELS: the animations of the ground. A rule of a level's
+// ground_animations.cpp - the animations of the ground. A rule of a level's
 // script starts one (mode_rules.cpp), and its squares go from their picture to another, one frame at a time
 // (step_moving_squares, ground_moving.cpp). Started again they go back.
 #include "game/battle/memory/battle_storage.h"
@@ -94,7 +94,7 @@ void read_animation(u32 one, u32 row) {
     start_animation(one);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/models.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void forget_animations(CPU*) { forget_animations(); }                                                       // ENG 80096D00
 void lay_out_animations(CPU* c) { lay_out_animations(c->r[4] & 0xFFFF); }                                   // ENG 80096C94
 u32 make_room_for_animations(CPU* c) { return make_room_for_animations(c->r[4] & 0xFFFF), 1; }              // ENG 80096BE8

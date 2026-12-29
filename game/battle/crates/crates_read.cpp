@@ -1,4 +1,4 @@
-// crates_read.cpp - the rewrite of the crates (crates.h), first part: the routines that only answer a question, and the
+// crates_read.cpp - the routines that only answer a question, and the
 // two that change the squares of a pad.
 //
 // The lines at the end are for whoever still calls them as the game's code does: the arguments in the registers r4 to r7,
@@ -247,7 +247,7 @@ u32 toy_place(u32 kind, u32 number) {
 }
 } // namespace crates
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 // GAME 800E4C50 (an order's number, where to write the width, the height and the depth): it answers in three places
 static u32 write_box(Box box, u32 wide_at, u32 high_at, u32 deep_at) {
     mem_write16(wide_at, (u16)box.wide);

@@ -1,4 +1,4 @@
-// species_ghost.cpp - the rewrite, family OURS_SPECIES: the ghost that comes in place of a team's last Buddy. It looks for
+// species_ghost.cpp - the ghost that comes in place of a team's last Buddy. It looks for
 // someone who is just arriving or dying and takes that body.
 #include "species.h"
 #include "game/battle/effects/effects.h"
@@ -114,7 +114,7 @@ void ghost_step(CPU* c, u32 ghost) {
     come_back(c, ghost);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void ghost_step(CPU* c) { ghost_step(c, c->r[4]); }    // ENG 80067044
 
 }  // namespace species

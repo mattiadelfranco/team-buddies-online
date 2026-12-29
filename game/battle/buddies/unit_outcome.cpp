@@ -1,4 +1,4 @@
-// unit_outcome.cpp - the rewrite's units family: the battle is over, and each unit shows what it thinks of that. First it
+// unit_outcome.cpp - the battle is over, and each unit shows what it thinks of that. First it
 // lets go of everything and its mind takes it back to where it can be seen; there the winners are glad and the others sad,
 // each in a move of its own that goes on and on.
 #include "game/battle/memory/game_records.h"
@@ -191,5 +191,5 @@ void unit_show_outcome(CPU* c, u32 buddy) {
     clear_line_of_sight(c, buddy);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_show_outcome(CPU* c) { unit_show_outcome(c, c->r[4]); }   // ENG 80063E3C

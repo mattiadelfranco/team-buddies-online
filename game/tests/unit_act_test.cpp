@@ -2,6 +2,7 @@
 // another unit, takes a power-up, calls out, arrives in the battle or leaves it are compared with the game's own
 // (routine_test.h): unit_crates.cpp, unit_rob.cpp, unit_powerup.cpp, unit_arrive.cpp, unit_outcome.cpp, unit_burst.cpp,
 // the calls of unit_voice.cpp, and those of unit_carry.cpp, unit_strike.cpp and unit_hold.cpp that came with them.
+#include "game/battle/buddies/unit_routines.h"
 #include "ai_test.h"
 #include "game/battle/buddies/units.h"
 #include <algorithm>
@@ -336,27 +337,27 @@ void unit_that_is_pulled(RoutineCase& test) {
     test.argument(2, test.chance(50) ? test.random(3801) : 3801 + test.random(9000));
 }
 
-const RoutineTests tests(OURS_UNITS, {
-    {"unit_place_to_put_down", ra(0x800ABA10u), NO_ANSWER, unit_that_would_put_down},
-    {"unit_lift_crate", ra(0x80061064u), ANSWERS, unit_by_a_crate},
-    {"unit_put_down", ra(0x800611FCu), ANSWERS, unit_with_a_crate},
-    {"unit_hold_up", ra(0x8006319Cu), NO_ANSWER, unit_that_holds},
-    {"unit_strike_in_turn", ra(0x800627E0u), ANSWERS, unit_that_strikes},
-    {"unit_hop", ra(0x80064658u), ANSWERS, [](RoutineCase& test) { any_unit(test); }},
-    {"unit_begin_robbery", ra(0x80064DE8u), NO_ANSWER, unit_that_a_thief_strikes},
-    {"unit_rob", ra(0x80064E94u), NO_ANSWER, unit_that_is_robbed},
-    {"unit_robbery_step", ra(0x80065088u), NO_ANSWER, unit_that_is_robbed},
-    {"unit_take_powerup", ra(0x80060760u), ANSWERS, unit_and_powerup_item},
-    {"unit_begin_powerup", ra(0x80060EF0u), NO_ANSWER, unit_with_powerup},
-    {"unit_end_powerup", ra(0x80061020u), NO_ANSWER, unit_with_powerup},
-    {"unit_taunt", ra(0x8005EAC8u), NO_ANSWER, unit_that_calls},
-    {"unit_boast", ra(0x8006173Cu), NO_ANSWER, unit_that_calls},
-    {"unit_boast_of_death", ra(0x80061B20u), NO_ANSWER, unit_that_calls},
-    {"unit_arrive", ra(0x800636ACu), ANSWERS, unit_that_arrives},
-    {"unit_show_outcome", ra(0x80063E3Cu), NO_ANSWER, unit_after_the_battle},
-    {"unit_burst", ra(0x80064678u), NO_ANSWER, unit_that_bursts},
-    {"unit_fall_step", ra(0x8005CD88u), NO_ANSWER, unit_that_falls},
-    {"unit_pull", ra(0x8005E780u), NO_ANSWER, unit_that_is_pulled},
+const RoutineTests tests("units", {
+    {"unit_place_to_put_down", ra(0x800ABA10u), unit_place_to_put_down, NO_ANSWER, unit_that_would_put_down},
+    {"unit_lift_crate", ra(0x80061064u), unit_lift_crate, ANSWERS, unit_by_a_crate},
+    {"unit_put_down", ra(0x800611FCu), unit_put_down, ANSWERS, unit_with_a_crate},
+    {"unit_hold_up", ra(0x8006319Cu), unit_hold_up, NO_ANSWER, unit_that_holds},
+    {"unit_strike_in_turn", ra(0x800627E0u), unit_strike_in_turn, ANSWERS, unit_that_strikes},
+    {"unit_hop", ra(0x80064658u), unit_hop, ANSWERS, [](RoutineCase& test) { any_unit(test); }},
+    {"unit_begin_robbery", ra(0x80064DE8u), unit_begin_robbery, NO_ANSWER, unit_that_a_thief_strikes},
+    {"unit_rob", ra(0x80064E94u), unit_rob, NO_ANSWER, unit_that_is_robbed},
+    {"unit_robbery_step", ra(0x80065088u), unit_robbery_step, NO_ANSWER, unit_that_is_robbed},
+    {"unit_take_powerup", ra(0x80060760u), unit_take_powerup, ANSWERS, unit_and_powerup_item},
+    {"unit_begin_powerup", ra(0x80060EF0u), unit_begin_powerup, NO_ANSWER, unit_with_powerup},
+    {"unit_end_powerup", ra(0x80061020u), unit_end_powerup, NO_ANSWER, unit_with_powerup},
+    {"unit_taunt", ra(0x8005EAC8u), unit_taunt, NO_ANSWER, unit_that_calls},
+    {"unit_boast", ra(0x8006173Cu), unit_boast, NO_ANSWER, unit_that_calls},
+    {"unit_boast_of_death", ra(0x80061B20u), unit_boast_of_death, NO_ANSWER, unit_that_calls},
+    {"unit_arrive", ra(0x800636ACu), unit_arrive, ANSWERS, unit_that_arrives},
+    {"unit_show_outcome", ra(0x80063E3Cu), unit_show_outcome, NO_ANSWER, unit_after_the_battle},
+    {"unit_burst", ra(0x80064678u), unit_burst, NO_ANSWER, unit_that_bursts},
+    {"unit_fall_step", ra(0x8005CD88u), unit_fall_step, NO_ANSWER, unit_that_falls},
+    {"unit_pull", ra(0x8005E780u), unit_pull, NO_ANSWER, unit_that_is_pulled},
 });
 
 }  // namespace

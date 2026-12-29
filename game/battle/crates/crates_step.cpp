@@ -1,4 +1,4 @@
-// crates_step.cpp - the rewrite of the crates (crates.h), seventh part: what is done with all the crates of a battle, and the
+// crates_step.cpp - what is done with all the crates of a battle, and the
 // places of their list.
 //
 // Each step of the battle moves every crate in its turn, takes away those that are over, and then sees to what falls from
@@ -243,7 +243,7 @@ void zone_lost_one(u32 zone, u32 crate) {
 }
 } // namespace crates
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 crate_take_place(CPU* c) { return take_place(c); }                                  // GAME 800E4744
 void crate_give_back_place(CPU* c) { give_back_place(c->r[4]); } // GAME 800E47B0
 void crate_step_all(CPU* c) { step_all(c); }                                            // GAME 800E47D8

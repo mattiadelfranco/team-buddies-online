@@ -1,5 +1,6 @@
 // bodies_test.cpp - test harness: the cases on which the routines of bodies_*.cpp are compared with the game's own
 // (routine_test.h). Each takes a thing of the battle and draws at random what the routine reads.
+#include "game/battle/physics/body_routines.h"
 #include "ai_test.h"
 #include "game/battle/physics/bodies.h"
 #include "routine_test.h"
@@ -341,39 +342,39 @@ void a_whole_step(RoutineCase& test) {
     set_pair(test, unit::takes_nothing, one, test.random(3), 0);
 }
 
-const RoutineTests tests(OURS_BODIES, {
-    {"heal", ra(0x80075FD0u), NO_ANSWER, life_and_how_much},
-    {"change_whole_life", ra(0x80075FF4u), NO_ANSWER, life_and_change},
-    {"lose_life", ra(0x80076068u), ANSWERS, life_and_how_much},
-    {"share_of_life", ra(0x800768E4u), ANSWERS, life_and_how_much},
-    {"percent_of_life", ra(0x80076914u), ANSWERS, life_and_how_much},
-    {"use_ammunition", ra(0x80077BC0u), NO_ANSWER, ammunition_and_how_much},
-    {"add_ammunition", ra(0x80077BD4u), NO_ANSWER, ammunition_and_how_much},
-    {"begin_flash", ra(0x80076790u), NO_ANSWER, new_flash},
-    {"point_out", ra(0x800767FCu), NO_ANSWER, order_and_steps},
-    {"step_flash", ra(0x800768A0u), ANSWERS, a_flashing_thing},
-    {"launch_over", ra(0x80076970u), NO_ANSWER, a_launched_thing},
-    {"note_ending", ra(0x80078A50u), NO_ANSWER, ending},
-    {"forget_touched", ra(0x80076954u), NO_ANSWER, who_and_what_is_gone},
-    {"always", ra(0x8007620Cu), ANSWERS, a_flashing_thing},
-    {"drop_bell", ra(0x80076188u), NO_ANSWER, who_has_a_bell},
-    {"end_armed_thing", ra(0x800769ECu), NO_ANSWER, one_that_ends},
-    {"warmth_step", ra(0x80076214u), NO_ANSWER, a_warm_thing},
-    {"take_heat", ra(0x80076714u), NO_ANSWER, warmth_and_heat},
-    {"body_step", ra(0x80075AC8u), NO_ANSWER, a_moving_thing},
-    {"length_of_step", ra(0x80075F88u), ANSWERS, a_thing_that_went_on},
-    {"is_beside", ra(0x800760A4u), ANSWERS, two_things_near},
-    {"run_over", ra(0x800787D4u), NO_ANSWER, roller_and_unit},
-    {"take_weapon", ra(0x80077C00u), NO_ANSWER, unit_and_weapon},
-    {"fire", ra(0x80077E74u), NO_ANSWER, one_that_fires},
-    {"drop_weapon", ra(0x80077EC8u), ANSWERS, one_that_drops_its_weapon},
-    {"show_again", ra(0x800779A8u), NO_ANSWER, one_seen_or_not},
-    {"fade_away", ra(0x80077AACu), ANSWERS, one_seen_or_not},
-    {"is_hidden_from", ra(0x8007848Cu), ANSWERS, one_and_who_looks},
-    {"tunnel_step", ra(0x80076A60u), NO_ANSWER, one_in_a_tunnel},
-    {"hole_step", ra(0x80078534u), NO_ANSWER, one_in_a_hole},
-    {"enter_tunnel_here", ra(0x800782C4u), ANSWERS, one_in_a_tunnel},
-    {"whole_step", ra(0x80077B48u), NO_ANSWER, a_whole_step},
+const RoutineTests tests("bodies", {
+    {"heal", ra(0x80075FD0u), bodies::heal, NO_ANSWER, life_and_how_much},
+    {"change_whole_life", ra(0x80075FF4u), bodies::change_whole_life, NO_ANSWER, life_and_change},
+    {"lose_life", ra(0x80076068u), bodies::lose_life, ANSWERS, life_and_how_much},
+    {"share_of_life", ra(0x800768E4u), bodies::share_of_life, ANSWERS, life_and_how_much},
+    {"percent_of_life", ra(0x80076914u), bodies::percent_of_life, ANSWERS, life_and_how_much},
+    {"use_ammunition", ra(0x80077BC0u), bodies::use_ammunition, NO_ANSWER, ammunition_and_how_much},
+    {"add_ammunition", ra(0x80077BD4u), bodies::add_ammunition, NO_ANSWER, ammunition_and_how_much},
+    {"begin_flash", ra(0x80076790u), bodies::begin_flash, NO_ANSWER, new_flash},
+    {"point_out", ra(0x800767FCu), bodies::point_out, NO_ANSWER, order_and_steps},
+    {"step_flash", ra(0x800768A0u), bodies::step_flash, ANSWERS, a_flashing_thing},
+    {"launch_over", ra(0x80076970u), bodies::launch_over, NO_ANSWER, a_launched_thing},
+    {"note_ending", ra(0x80078A50u), bodies::note_ending, NO_ANSWER, ending},
+    {"forget_touched", ra(0x80076954u), bodies::forget_touched, NO_ANSWER, who_and_what_is_gone},
+    {"always", ra(0x8007620Cu), bodies::always, ANSWERS, a_flashing_thing},
+    {"drop_bell", ra(0x80076188u), bodies::drop_bell, NO_ANSWER, who_has_a_bell},
+    {"end_armed_thing", ra(0x800769ECu), bodies::end_armed_thing, NO_ANSWER, one_that_ends},
+    {"warmth_step", ra(0x80076214u), bodies::warmth_step, NO_ANSWER, a_warm_thing},
+    {"take_heat", ra(0x80076714u), bodies::take_heat, NO_ANSWER, warmth_and_heat},
+    {"body_step", ra(0x80075AC8u), bodies::body_step, NO_ANSWER, a_moving_thing},
+    {"length_of_step", ra(0x80075F88u), bodies::length_of_step, ANSWERS, a_thing_that_went_on},
+    {"is_beside", ra(0x800760A4u), bodies::is_beside, ANSWERS, two_things_near},
+    {"run_over", ra(0x800787D4u), bodies::run_over, NO_ANSWER, roller_and_unit},
+    {"take_weapon", ra(0x80077C00u), bodies::take_weapon, NO_ANSWER, unit_and_weapon},
+    {"fire", ra(0x80077E74u), bodies::fire, NO_ANSWER, one_that_fires},
+    {"drop_weapon", ra(0x80077EC8u), bodies::drop_weapon, ANSWERS, one_that_drops_its_weapon},
+    {"show_again", ra(0x800779A8u), bodies::show_again, NO_ANSWER, one_seen_or_not},
+    {"fade_away", ra(0x80077AACu), bodies::fade_away, ANSWERS, one_seen_or_not},
+    {"is_hidden_from", ra(0x8007848Cu), bodies::is_hidden_from, ANSWERS, one_and_who_looks},
+    {"tunnel_step", ra(0x80076A60u), bodies::tunnel_step, NO_ANSWER, one_in_a_tunnel},
+    {"hole_step", ra(0x80078534u), bodies::hole_step, NO_ANSWER, one_in_a_hole},
+    {"enter_tunnel_here", ra(0x800782C4u), bodies::enter_tunnel_here, ANSWERS, one_in_a_tunnel},
+    {"whole_step", ra(0x80077B48u), bodies::whole_step, NO_ANSWER, a_whole_step},
 });
 
 }  // namespace

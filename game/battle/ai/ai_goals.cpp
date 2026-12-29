@@ -369,7 +369,7 @@ const Goal& NO_GOAL = NoGoal{ra(0x80051954u)};
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 u32 ai_goals_make_list(CPU*) { return goals_make_list(); }                                          // GAME 800CEC94

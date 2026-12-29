@@ -1,4 +1,4 @@
-// bodies_weapon.cpp - the rewrite, family OURS_BODIES (bodies.h): a weapon comes into the hands of a unit, fires, and
+// bodies_weapon.cpp - a weapon comes into the hands of a unit, fires, and
 // falls to the ground again. What a weapon does is in weapons_*.cpp.
 #include "bodies.h"
 #include "game/battle/weapons/weapons.h"
@@ -129,7 +129,7 @@ void fire(CPU* c, u32 one) {
     come_in_sight(c, one);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/bodies.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 drop_weapon(CPU* c) { return drop_weapon(c, c->r[4], c->r[5] != 0); }               // ENG 80077EC8
 void take_weapon(CPU* c) { take_weapon(c, c->r[4], (u8)c->r[5], c->r[6] != 0, c->r[7] != 0); }   // ENG 80077C00
 void fire(CPU* c) { fire(c, c->r[4]); }                                                 // ENG 80077E74

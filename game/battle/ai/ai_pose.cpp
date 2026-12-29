@@ -98,7 +98,7 @@ const Goal& SHOW_MARK = OneDeed<show_mark>{ra(0x800C619Cu)};
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 void ai_play_begin(CPU* c) { PLAY_A_MOVE.begin(c, c->r[4], c->r[5], c->r[6]); }      // GAME 800E1204

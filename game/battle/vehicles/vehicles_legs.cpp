@@ -1,4 +1,4 @@
-// vehicles_legs.cpp - the rewrite, family OURS_VEHICLES: the moves of the legs of the walker (vehicles_walker.cpp) and of
+// vehicles_legs.cpp - the moves of the legs of the walker (vehicles_walker.cpp) and of
 // the boss (vehicles_boss.cpp). Both have the same moves, each kept in a place of its own of the vehicle's record.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/data/vehicle_numbers.h"

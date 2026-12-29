@@ -1,4 +1,4 @@
-// unit_places.cpp - the rewrite's units family: the places the units of a battle are kept in (unit_places.h). A new unit
+// unit_places.cpp - the places the units of a battle are kept in (unit_places.h). A new unit
 // takes one, its end gives it back, and one looks through those in use.
 #include "unit_places.h"
 #include "lists.h"
@@ -105,7 +105,7 @@ Nearest nearest_buddy(u32 place, u32 wanted_flags, u32 left_out) {
 
 } // namespace unit_places
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/units.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void units_make_all(CPU* c) {                                                                   // GAME 800E4230
     constexpr u32 MADE = 1, OF_THE_BATTLE = 0xFFFF;      // or ended, which leaves nothing to do; and whose units
     if (c->r[4] == MADE && c->r[5] == OF_THE_BATTLE) unit_places::make_units();

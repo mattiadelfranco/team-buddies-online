@@ -3,7 +3,7 @@
 #include "game/battle/weapons/shots.h"   // Vector
 #include <optional>
 
-// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+// The CPU* that some functions still take goes with the console's libraries.
 namespace view_ours {
 
 // ---- the ground (view_ground.cpp)

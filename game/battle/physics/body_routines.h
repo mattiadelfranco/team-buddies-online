@@ -3,7 +3,7 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// OURS_BODIES: how things move, are hurt, warm up and flash, invisible units, tunnels (recomp/bodies.inc)
+// How things move, are hurt, warm up and flash, invisible units, tunnels
 namespace bodies {
 // bodies_life.cpp
 REC_API void heal(CPU* c);

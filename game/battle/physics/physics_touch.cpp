@@ -1,4 +1,4 @@
-// physics_touch.cpp - the rewrite, family OURS_PHYSICS: whether two bodies touch, when they are balls and pillars or one of
+// physics_touch.cpp - whether two bodies touch, when they are balls and pillars or one of
 // these and a box. Two boxes are in physics_touch_boxes.cpp, a line and a body in physics_touch_line.cpp.
 // All of it gives the same answers as the game's own routines did, the game's mistakes
 // included: online play and the recorded results depend on it.
@@ -100,7 +100,7 @@ bool pillar_touches_box(u32 pillar, u32 box) {
     return is_beside({seen.x, 0, seen.y}, box, radius);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/physics.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 ball_and_ball(CPU* c) { return ball_touches_ball(c->r[4], c->r[5]); }             // ENG 8007CC2C
 u32 ball_and_pillar(CPU* c) { return ball_touches_pillar(c->r[4], c->r[5]); }         // ENG 8007F7BC
 u32 ball_and_box(CPU* c) { return ball_touches_box(c->r[4], c->r[5]); }               // ENG 8007FA10

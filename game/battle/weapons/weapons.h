@@ -1,8 +1,8 @@
-// weapons.h - what the rewrite's weapons_*.cpp share (family OURS_WEAPONS, recomp/weapons.inc). A weapon is the thing in
+// weapons.h - what weapons_*.cpp share. A weapon is the thing in
 // someone's hands or on a vehicle; its fields and those of its type are in game_records.h (weapon, weapon_type). What
-// flies out of it is another family, OURS_SHOTS (shots.h).
+// flies out of it is in shots.h.
 //
-// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+// The CPU* that some functions still take goes with the console's libraries.
 #pragma once
 #include "game/battle/sounds/battle_sounds.h"
 #include "shots.h"

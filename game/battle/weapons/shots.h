@@ -1,7 +1,7 @@
-// shots.h - what the rewrite's shots_*.cpp share (family OURS_SHOTS, recomp/shots.inc). The fields of a shot and of its
+// shots.h - what shots_*.cpp share. The fields of a shot and of its
 // type are in game_records.h.
 //
-// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+// The CPU* that some functions still take goes with the console's libraries.
 #pragma once
 #include "game/battle/map/map_size_routines.h"
 #include "game/console/psx.h"

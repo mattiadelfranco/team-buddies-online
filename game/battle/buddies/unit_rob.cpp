@@ -1,4 +1,4 @@
-// unit_rob.cpp - the rewrite's units family: thieves. Some units take the weapon of whom they strike, a few steps after the
+// unit_rob.cpp - thieves. Some units take the weapon of whom they strike, a few steps after the
 // blow and only from in front of them; from who has a worse one than theirs they take ammunition instead.
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
@@ -104,7 +104,7 @@ void unit_robbery_step(CPU* c, u32 robbed) {
     unit::robbed_by.set(robbed, 0);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_begin_robbery(CPU* c) { unit_begin_robbery(c->r[4], c->r[5]); }   // ENG 80064DE8
 void unit_robbery_step(CPU* c) { unit_robbery_step(c, c->r[4]); }   // ENG 80065088
 void unit_rob(CPU* c) { rob(c, c->r[4], unit::robbed_by(c->r[4])); }   // ENG 80064E94

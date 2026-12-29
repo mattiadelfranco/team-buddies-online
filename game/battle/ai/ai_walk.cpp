@@ -381,7 +381,7 @@ void walk_goals_unit_along(u32 of_goal, Flat way) { walk_along(mind::unit(goal::
 } // namespace
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 // The game gives all of them the goal in a0, also those that have no use for it.
 using namespace ai;
 

@@ -1,4 +1,4 @@
-// physics.h - what the rewrite's physics_*.cpp share (family OURS_PHYSICS, recomp/physics.inc). A body is the address of one
+// physics.h - what physics_*.cpp share. A body is the address of one
 // of the game's records (game_records.h, body); its thing is the one whose body it is.
 // CPU* stays only in what asks a thing for its kind, which its own table of routines answers, or needs a routine of another part.
 #pragma once
@@ -161,7 +161,7 @@ bool a_zone_was_in_sight();
 // notes the place of a zone that is
 u32 thing_looked_at(CPU* c, u32 the_view, u32 kinds, u32 near_place);
 
-// ---- for the routines still called by their addresses
+// ---- for the forms that take their arguments from the registers and the stack
 inline u32 argument_on_stack(CPU* c, u32 number) { return mem_read32(c->r[29] + 4 * number); }   // from 4, the fifth, on
 inline u32 write_list(u32 at, const std::vector<u32>& list) {                                    // -> how many
     for (u32 i = 0; i < list.size(); i++) mem_write32(at + i * 4, list[i]);

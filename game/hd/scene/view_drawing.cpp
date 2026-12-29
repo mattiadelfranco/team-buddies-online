@@ -1,4 +1,4 @@
-// view_drawing.cpp - the rewrite: a view of a battle is drawn from what the battle's memory holds, in place of ENG 800A59B8.
+// view_drawing.cpp - a view of a battle is drawn from what the battle's memory holds, in place of ENG 800A59B8.
 //
 // What the view shows, the world and the HUD, is read here and drawn when the view's list goes to the graphics chip (battle_views.h).
 // What stays in that list is the packet that gives the view its part of the screen and the dark behind the results.

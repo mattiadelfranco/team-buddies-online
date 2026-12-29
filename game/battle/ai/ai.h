@@ -1,4 +1,4 @@
-// ai.h - how the computer's Buddies decide what to do, as the port's own code (the rewrite, family OURS_AI).
+// ai.h - how the computer's Buddies decide what to do, as the port's own code.
 //
 // Every unit has a mind (a record inside the unit's own). A mind is always in a state ("on guard", "looking for a
 // crate"...), and a state is a list of ways out of it. Each way has three numbers: a sense, which asks one question

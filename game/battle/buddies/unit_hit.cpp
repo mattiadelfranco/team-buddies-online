@@ -1,4 +1,4 @@
-// unit_hit.cpp - the rewrite's units family: what a hit does to a unit: a shot, a blow, a thrown unit, a vehicle, a ball.
+// unit_hit.cpp - what a hit does to a unit: a shot, a blow, a thrown unit, a vehicle, a ball.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/calculations.h"
@@ -328,7 +328,7 @@ void unit_hit(CPU* c, u32 buddy, u32 what) {
     let_go_when_dizzy(c, buddy);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_hit(CPU* c) { unit_hit(c, c->r[4], c->r[5]); }   // ENG 800620D8
 void unit_struck(CPU* c) { unit_struck(c, c->r[4], c->r[5]); }   // ENG 800598DC
 void unit_let_go_when_dizzy(CPU* c) { let_go_when_dizzy(c, c->r[4]); }   // ENG 800625F4

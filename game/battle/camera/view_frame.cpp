@@ -1,6 +1,6 @@
-// view_frame.cpp - the rewrite, family OURS_VIEW: what a view takes in. From where its camera is and where it looks: how
+// view_frame.cpp - what a view takes in. From where its camera is and where it looks: how
 // to turn and move the world for it, which part of the screen it has, and the four sides beyond which nothing is seen.
-// Each routine here stands for one of the game's (recomp/view.inc) and leaves the same memory: the rules ask what is in
+// Each routine here stands for one of the game's and leaves the same memory: the rules ask what is in
 // view, so online play depends on every number.
 #include "view_frame.h"
 #include "game/battle/maths/matrices.h"
@@ -116,7 +116,7 @@ static void cut_part(u32 part) {
 }
 
 // The four sides, from how wide and how high the camera sees
-static void set_sides_of(CPU* c, u32 part) {
+static void set_sides_of(u32 part) {
     const s32 half_across = view_picture::angle_across(part) / 2;
     const s32 half_down = view_picture::angle_down(part) / 2;
     set_side(LEFT, shots::sine(QUARTER_TURN - half_across), 0, shots::cosine(QUARTER_TURN - half_across));
@@ -125,7 +125,7 @@ static void set_sides_of(CPU* c, u32 part) {
     set_side(BOTTOM, 0, -shots::sine(half_down - QUARTER_TURN), shots::cosine(half_down - QUARTER_TURN));
     set_side(BEHIND, 0, 0, -ONE);
     set_side(AHEAD, 0, 0, ONE);
-    rt_hook_frustum_planes(c);   // the port's: a wide picture shows more to the left and to the right (gte.cpp)
+    widen_view_planes();
 }
 
 void make_ready(CPU* c, u32 part) {
@@ -137,7 +137,7 @@ void make_ready(CPU* c, u32 part) {
     gte_write_ctrl(CONTROL_DISTANCE, distance);
     gte_write_ctrl(CONTROL_MIDDLE_X, (u32)(view_picture::wide(part) / 2) << 16);
     gte_write_ctrl(CONTROL_MIDDLE_Y, (u32)(view_picture::high(part) / 2) << 16);
-    set_sides_of(c, part);
+    set_sides_of(part);
 }
 
 // Two players have one half over the other, three or four a quarter each. The halves and quarters are a dot short, which stays
@@ -197,12 +197,12 @@ u32 sides_outside(const Vector& middle, s32 radius) {
     return outside;
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void set_matrices(CPU* c) { find_matrices(c->r[4]); }                                            // ENG 800A1CDC
 void share_out_screen(CPU* c) { share_out_screen(c->r[4], c->r[5] != 0, (u8)c->r[6]); }          // ENG 800AD180
 void set_picture(CPU* c) { make_ready(c, c->r[4]); }                                             // ENG 800ACE5C
 void cut_to_screen(CPU* c) { cut_part(c->r[4]); }                                                // ENG 800ACD2C
-void set_sides(CPU* c) { set_sides_of(c, c->r[4]); }                                             // ENG 800ACF08
+void set_sides(CPU* c) { set_sides_of(c->r[4]); }                                             // ENG 800ACF08
 u32 ball_outside(CPU* c) { return sides_outside(shots::vector_at(c->r[4]), (s32)c->r[5]); }      // ENG 800B17E8
 
 } // namespace view_ours

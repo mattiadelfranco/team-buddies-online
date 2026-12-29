@@ -3,8 +3,8 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// OURS_SPECIES: the units that are more than a plain Buddy: some of the Buddies, and the animals
-// its routines (recomp/species.inc, game/battle/buddies/species_*.cpp):
+// The units that are more than a plain Buddy: some of the Buddies, and the animals
+// its routines (game/battle/buddies/species_*.cpp):
 namespace species {
 REC_API u32 new_buddy(CPU* c);
 REC_API u32 new_placed_unit(CPU* c);

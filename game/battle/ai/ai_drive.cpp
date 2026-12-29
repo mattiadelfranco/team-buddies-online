@@ -210,7 +210,7 @@ bool points_to(const Job& job, u32 place) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 void ai_make_whole(CPU* c) { make_whole(c->r[4]); }  // ENG 8007B834

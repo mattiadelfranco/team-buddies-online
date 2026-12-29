@@ -79,6 +79,17 @@
       "exempt": ["game/console/bios.cpp"],
       "low": "80010000",
       "high": "80200000"
+    },
+    {
+      "id": "gone-routines",
+      "why": "the battle's two programs of the disc, ENG and GAME, are not recompiled any more: every routine of theirs is a function of ours, called by its name. A call by their addresses ends the game (game/console/cpu.cpp). The console's libraries, below them, are still called so",
+      "kind": "gone_routines",
+      "sources": ["game/*"],
+      "exempt": ["game/tests/*", "game/recompiled/*", "game/console/*"],
+      "calls": ["call_game", "rt_call"],
+      "addresses_table": "game/recompiled/region_pal.inc",
+      "low": "80051954",
+      "high": "8011A7E4"
     }
   ],
   "baseline": {

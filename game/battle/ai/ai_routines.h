@@ -3,7 +3,7 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// OURS_AI: how the computer's Buddies think and what they are told to do (recomp/ai.inc, game/battle/ai/ai_*.cpp)
+// How the computer's Buddies think and what they are told to do (game/battle/ai/ai_*.cpp)
 // its routines:
 REC_API u32 ai_sense_vote(CPU* c);
 REC_API u32 ai_sense_most(CPU* c);

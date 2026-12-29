@@ -1,4 +1,4 @@
-// species_two_legs.cpp - the rewrite, family OURS_SPECIES: animals on two legs, and the people of the missions: their steps
+// species_two_legs.cpp - animals on two legs, and the people of the missions: their steps
 // and their blows. What they do as those on four legs do is in species_animals.cpp.
 #include "species.h"
 #include "game/battle/match/battle.h"
@@ -103,7 +103,7 @@ u32 fighter_strike(CPU* c, u32 one) {
     return which < BLOWS ? MOVES[which] : 0;
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 two_strike(CPU* c) { return two_strike(c, c->r[4]); }              // ENG 80069A8C, 8006A090
 u32 two_strike_loud(CPU* c) { return two_strike_loud(c, c->r[4]); }    // ENG 80069C60
 void two_step(CPU* c) { step_on_two_legs(c, c->r[4]); }                // ENG 8006B03C

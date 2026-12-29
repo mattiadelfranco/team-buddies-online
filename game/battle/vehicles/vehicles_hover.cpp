@@ -1,9 +1,9 @@
-// vehicles_hover.cpp - the rewrite, family OURS_VEHICLES: the species that glide over the ground, the hovercraft and the
+// vehicles_hover.cpp - the species that glide over the ground, the hovercraft and the
 // flying saucer: how each begins and ends, and what its driver's wishes (vehicle::controls) do to it.
 //
 // The points one stands on are pushed along like wheels, but it turns by itself and slides on the way it went.
 //
-// Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/map/ground.h"
 #include "game/battle/physics/physics.h"
 #include "vehicles.h"
@@ -94,7 +94,7 @@ void float_over_ground(u32 the_vehicle) {
     vehicle::force.set(the_vehicle, 1, (s16)(vehicle::force(the_vehicle, 1) + too_high * PULL - (rises * HELD_BACK >> 9)));
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 make_saucer(CPU* c) { return make_saucer(c, c->r[4], c->r[5], c->r[6]); }     // GAME 800FD818
 void end_saucer(CPU* c) { end(c, c->r[4], shots::frees_place(c->r[5])); }         // GAME 800FD8A0
 void steer_saucer(CPU* c) { steer_saucer(c->r[4]); }                              // GAME 800FD8F4

@@ -1,4 +1,4 @@
-// types.h - what the rewrite's types_*.cpp share (family OURS_TYPES, recomp/types.inc): how a battle gets the types of the
+// types.h - what types_*.cpp share: how a battle gets the types of the
 // vehicles, weapons and shots that can turn up in it ready. The disc has a row of numbers for every one there is; as the
 // battle is loaded the ones it needs are picked (types_needed.cpp) and each becomes a type, a record of its own, with those
 // numbers as the game counts them (types_rows.cpp). Once the models are read a vehicle learns its shape from its own
@@ -34,7 +34,7 @@ void fill_vehicle(u32 number, u32 row);
 void fill_weapon(u32 number, u32 row);
 void fill_shot(u32 number, u32 row, u32 kind);   // kind: the address of its word after the rows
 
-// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+// The CPU* that some functions still take goes with the console's libraries.
 
 // ---- which types a battle needs, each of them made from its row, in this order (types_needed.cpp)
 void list_vehicles(u32 file);                      // file: the disc's rows of each

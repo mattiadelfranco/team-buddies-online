@@ -1,7 +1,7 @@
-// weapons_aim.cpp - the rewrite, family OURS_WEAPONS: where in the world a weapon's shots come out, and what the boss's
+// weapons_aim.cpp - where in the world a weapon's shots come out, and what the boss's
 // weapon does without a shot: it sucks in the unit it has hold of, sheep above all, and sparks as it loads.
 //
-// Each routine here stands for one of the game's (recomp/weapons.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/data/weapon_numbers.h"
 #include "weapons.h"
 #include "game/battle/buddies/units.h"
@@ -134,7 +134,7 @@ void show_ready(CPU* c, u32 the_weapon) {
     }
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/weapons.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void place_muzzle(CPU* c) { place_muzzle(c, c->r[4]); }      // GAME 80106218
 void pull_in(CPU* c) { pull_in(c, c->r[4]); }                // GAME 80106758
 void show_sucked_in(CPU* c) { show_sucked_in(c, c->r[4]); }  // GAME 80106984

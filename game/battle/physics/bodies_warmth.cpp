@@ -1,4 +1,4 @@
-// bodies_warmth.cpp - the rewrite, family OURS_BODIES (bodies.h): how warm things are. Each has a warmth of its own that goes
+// bodies_warmth.cpp - how warm things are. Each has a warmth of its own that goes
 // towards the temperature of the place it is in: that of the map, or of a zone of the rules that freezes or warms. Above 50
 // degrees a thing burns and loses life, and at 100 below 0 it is a block of ice.
 #include "bodies.h"
@@ -105,7 +105,7 @@ void go_halfway_to(u32 one, s32 degrees) {
     set_warmth(one, warmth >> 6 > hottest ? hottest * A_DEGREE : warmth);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/bodies.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void warmth_step(CPU* c) { step_warmth(c, c->r[4]); }                                   // ENG 80076214
 void take_heat(CPU* c) { c->r[6] ? add_warmth(c->r[4], (s32)c->r[5]) : go_halfway_to(c->r[4], (s32)c->r[5]); }   // ENG 80076714
 }  // namespace bodies

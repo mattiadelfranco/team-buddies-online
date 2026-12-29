@@ -1,4 +1,4 @@
-// crates_setup.cpp - the rewrite of the crates (crates.h), eighth part: what is made ready before a battle's first step.
+// crates_setup.cpp - what is made ready before a battle's first step.
 //
 // First the records themselves, when the game's program is loaded. Then what the level says of them: its drop zones, the
 // squares a mission's black crate falls on, its teams' stacking pads, and the toys the piles give in this battle.
@@ -378,7 +378,7 @@ u32 any_toy(u32 kind) {
 }
 } // namespace crates
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void crate_list_begin(CPU* c) { list_begin(); }                                      // GAME 800E449C
 void crate_sky_begin(CPU* c) { sky_begin(); }                                        // GAME 800E44C4
 void crate_records(CPU* c) { records(c, c->r[4] != 0, c->r[5]); }                    // GAME 800E52E8

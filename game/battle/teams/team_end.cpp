@@ -1,5 +1,5 @@
 // team_end.cpp - the end of a battle: who has won and who has lost, and what their screens show then.
-// GAME 800F0114-800F22F8, hooked in recomp/teams.inc. The rules that decide that it ends: mode_rules.cpp.
+// GAME 800F0114-800F22F8. The rules that decide that it ends: mode_rules.cpp.
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/match/battle.h"
 #include "game/battle/maths/calculations.h"
@@ -268,7 +268,7 @@ bool no_player_left() {
 
 }  // namespace teams
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/teams.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void team_look_at_bonus_goals(CPU* c) { teams::look_at_bonus_goals(c); }     // GAME 800F0114
 void team_gather_units(CPU* c) { teams::gather_units(c); }                   // GAME 800F02FC
 void team_end_battle(CPU* c) { teams::end_battle(c, c->r[4]); }              // GAME 800F0BA4

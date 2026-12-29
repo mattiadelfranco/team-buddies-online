@@ -1,4 +1,4 @@
-// unit_voice.cpp - the rewrite's units family: what a unit says, one thing at a time, and what it calls out to the others: a taunt, a boast.
+// unit_voice.cpp - what a unit says, one thing at a time, and what it calls out to the others: a taunt, a boast.
 #include "game/battle/match/battle.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
@@ -143,7 +143,7 @@ u32 unit_say(CPU* c, u32 buddy, u32 sound, u32 loudness, u32 place) {
     return said;
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_taunt(CPU* c) { unit_taunt(c, c->r[4]); }   // ENG 8005EAC8
 u32 unit_say(CPU* c) { return unit_say(c, c->r[4], c->r[5], c->r[6], c->r[7]); }   // ENG 8005D884
 void unit_boast_of_death(CPU* c) { unit_boast_of_death(c, c->r[4], (u8)c->r[5]); }   // ENG 80061B20

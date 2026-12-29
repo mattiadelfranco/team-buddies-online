@@ -1,4 +1,4 @@
-// pictures.cpp - the rewrite's turn family: the rhythm of a battle. A picture is finished, waits until the one before it was
+// pictures.cpp - the rhythm of a battle. A picture is finished, waits until the one before it was
 // on the screen for its two vblanks, and changes places with it.
 // The console's clock still runs below: a vblank is one of its events (sched.cpp), and at each the game's own code counts
 // one more in VBLANKS_OF_PICTURE (SYS 8003CA8C).

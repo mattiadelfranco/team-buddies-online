@@ -1,4 +1,4 @@
-// mode_load.cpp - the rewrite's rules family: a level's mission script is loaded. Its head says how many records of each sort
+// mode_load.cpp - a level's mission script is loaded. Its head says how many records of each sort
 // follow (script_head); then they come one after the other, each behind the number of its sort. What becomes of a sensor, a
 // rule or an ending is in mode_script.cpp; the level editor's docs/FORMATS.md, "Mission script", describes the file.
 #include "rules.h"
@@ -356,7 +356,7 @@ u32 condition_on_clock(u32 operation, u32 value) {
 
 }  // namespace rules
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 namespace {
 
 // The game's loop over the records keeps in a word of the memory where it is

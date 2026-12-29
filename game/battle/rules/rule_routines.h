@@ -6,8 +6,8 @@
 REC_API void battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
 REC_API void battle_ball_in_goal(CPU* c);
 
-// OURS_RULES: the step of a battle's rules and who has won
-// its routines (mode_rules.cpp, recomp/mode_rules.inc):
+// The step of a battle's rules and who has won
+// its routines (mode_rules.cpp):
 REC_API u32 mode_condition(CPU* c);
 REC_API void mode_action(CPU* c);
 REC_API void mode_sensors(CPU* c);
@@ -91,7 +91,7 @@ REC_API void mode_give_first_zones(CPU* c);
 REC_API u32 mode_nearest_zone_of(CPU* c);
 REC_API u32 mode_count_not_of(CPU* c);
 
-// Lists of a match's rules that the game has room for four in (recomp/mode_limits.inc). The first four stay where they were,
+// Lists of a match's rules that the game has room for four in. The first four stay where they were,
 // so that a match which needs no more is the same as ever; the others have their place here. offset: in bytes from the list
 const u32 MATCH_LIST_ROOM = 4;
 const u32 MORE_SHOWN_WINNERS = PORT_RAM + 0x70000;   // u16 each: up to 31 in all, the most their count holds
@@ -127,8 +127,6 @@ REC_API u32 mode_sensor_takes_type(CPU* c);
 REC_API u32 counted_unit_place(u32 some_sensor, u32 offset);   // where a sensor keeps a unit it counted (mode_rules.cpp)
 REC_API u32 mode_team_alone(CPU* c);
 
-static inline bool rules_are_ours() { return ours(OURS_RULES) || mem_read32(SCRIPT_HAS_PARTS) != 0; }
-
 // The operations of a level's conditions that the game doesn't have (rule_operations.cpp says what each one does). A level
 // that uses one runs on either engine: the game's asks ours for these alone.
 const u32 FIRST_NEW_OPERATION = 32, OPERATIONS_END = 36;
@@ -140,8 +138,7 @@ static inline bool is_new_operation(u32 some_condition) {
 REC_API bool new_operation_holds(u32 some_condition);
 REC_API void new_operation_act(u32 some_condition);
 
-// What sets the types of battle apart (battle_types.cpp has a card for each type). recomp/battle_types.inc puts these in
-// the place of the game's own comparisons.
+// What sets the types of battle apart (battle_types.cpp has a card for each type).
 namespace battle_trait {
 enum BattleTrait : u32 {
     IS_MISSION,            // people with a name, no limit of points; an end, a pause menu and counters of its own

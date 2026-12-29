@@ -1,4 +1,4 @@
-// unit_powerup.cpp - the rewrite's units family: what a power-up does to the unit that takes it. The strength of most is in
+// unit_powerup.cpp - what a power-up does to the unit that takes it. The strength of most is in
 // the disc's table of power-ups: seconds for those that last (unit::powerup), points or rounds for the others. A weapon
 // set's own power-ups are in powerup_set.cpp.
 #include "game/battle/sounds/battle_sounds.h"
@@ -275,7 +275,7 @@ bool unit_take_powerup(CPU* c, u32 buddy, u32 lying) {
     return has_it;
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 unit_take_powerup(CPU* c) { return unit_take_powerup(c, c->r[4], c->r[5]); }   // ENG 80060760
 void unit_begin_powerup(CPU* c) { begin_powerup(c->r[4], c->r[5], (u16)c->r[6]); }   // ENG 80060EF0
 void unit_end_powerup(CPU* c) { unit_end_powerup(c->r[4]); }   // ENG 80061020

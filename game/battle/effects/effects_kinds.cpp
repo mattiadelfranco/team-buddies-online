@@ -1,4 +1,4 @@
-// effects_kinds.cpp - the rewrite, family OURS_EFFECTS: how each kind of effect but the clouds is made, moves and ends
+// effects_kinds.cpp - how each kind of effect but the clouds is made, moves and ends
 // (effects.h). A puff and a flash stay where they are and follow a row of EffectNumbers; a feather flutters down; a spark
 // flies, falls and shrinks on the ground.
 #include "effects.h"
@@ -209,7 +209,7 @@ namespace {
 Vector vector_for(u32 effect, u32 at) { return effect ? vector_at(at) : Vector{}; }
 }
 
-// ---- still called by their addresses (recomp/effects.inc)
+// ---- as the game called them, with their arguments in the registers (game/tests)
 u32  make_puff(CPU* c) { return make_puff_at(c->r[4], c->r[5], blend_of_byte(c->r[6]), (PuffKind)PUFF_ROWS.kind_of(c->r[7])); } // ENG 80085EA8
 u32  step_puff(CPU* c) { return step_puff(c->r[4]); }                                                      // ENG 80085FE4
 u32  make_flash(CPU* c) { return make_flash_at(c->r[4], c->r[5], (s16)c->r[6], (u8)c->r[7], (FlashKind)FLASH_ROWS.kind_of(stacked_argument(c, 0))); } // ENG 80086090

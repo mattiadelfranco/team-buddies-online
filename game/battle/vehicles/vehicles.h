@@ -1,4 +1,4 @@
-// vehicles.h - what the rewrite's vehicles_*.cpp share (family OURS_VEHICLES, recomp/vehicles_ours.inc): what a vehicle or
+// vehicles.h - what vehicles_*.cpp share: what a vehicle or
 // a turret does. Its fields and those of its type are in game_records.h (vehicle, vehicle_type). The unit's side of riding
 // is unit_ride.cpp; which types there are is vehicle_set.cpp.
 #pragma once
@@ -120,8 +120,7 @@ s32 seat_of(u32 the_vehicle, u32 the_unit);
 
 // ================================================================ what is done with a vehicle
 // `make` of a species does first what that of the one it is made from does. What a species does in its own way is called through
-// its type (vehicle_types.h). A function with a CPU* still calls a routine of the game by its address, of a part that has no
-// functions yet.
+// its type (vehicle_types.h).
 
 // ---- how one begins and ends, and what is asked of them (vehicles_life.cpp)
 u32 take_place();                                       // for a new one. -> its record, 0 when the battle is full

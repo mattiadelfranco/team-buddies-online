@@ -259,7 +259,6 @@ int main(int argc, char** argv) {
     platform_restart_hide();
     power_on(exe);
     plog("starting game\n");
-    if (!ours_start()) return 2;
     for (;;) {
         try {
             battle_program(&g_cpu);

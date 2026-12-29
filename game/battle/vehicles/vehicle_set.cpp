@@ -7,7 +7,7 @@
 // and the guns are, the engine's sound, what the computer does with it. So a new vehicle's type, and each vehicle made
 // from it, holds the number of the one it is like; its own number is its place among the types.
 //
-// With no such vehicle in the battle every hook here leaves the game's values as they are, and the memory too.
+// With no such vehicle in the battle everything here leaves the game's values as they are, and the memory too.
 #include "vehicle_set.h"
 #include <cstdlib>
 #include <map>

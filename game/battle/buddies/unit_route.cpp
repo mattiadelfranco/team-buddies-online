@@ -1,4 +1,4 @@
-// unit_route.cpp - the rewrite's units family: the way a level has laid out for a unit, a round of places it walks to one
+// unit_route.cpp - the way a level has laid out for a unit, a round of places it walks to one
 // after the other, and what lies ahead of it.
 #include "game/battle/ai/minds.h"
 #include "game/battle/map/map_size_routines.h"
@@ -95,7 +95,7 @@ u32 unit_tunnel_ahead(u32 buddy, s32 how_far) {
                                  half_square(to_x, (s32)MAP_HX), half_square(to_z, (s32)MAP_HZ));
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_nearest_stop(CPU* c) { unit_nearest_stop(c, c->r[4], c->r[5]); }   // ENG 8005DE30
 void unit_next_stop(CPU* c) { unit_next_stop(c, c->r[4], c->r[5]); }   // ENG 8005DF68
 void unit_first_stop(CPU* c) { unit_first_stop(c, c->r[4], c->r[5]); }   // ENG 8005E128

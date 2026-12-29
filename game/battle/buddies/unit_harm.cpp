@@ -1,4 +1,4 @@
-// unit_harm.cpp - the rewrite's units family: a unit's life, what takes from it and what gives it back, and how blows stun it.
+// unit_harm.cpp - a unit's life, what takes from it and what gives it back, and how blows stun it.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
@@ -128,7 +128,7 @@ void unit_pain_step(CPU* c, u32 buddy) {
     say(c, buddy, PAIN_VOICE);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 unit_take_harm(CPU* c) { return unit_take_harm(c, c->r[4], c->r[5]); }   // ENG 8005B54C
 void unit_dizzy_step(CPU* c) { unit_dizzy_step(c, c->r[4]); }   // ENG 8005D1EC
 void unit_life_step(CPU* c) { unit_life_step(c, c->r[4]); }   // ENG 8005DA30

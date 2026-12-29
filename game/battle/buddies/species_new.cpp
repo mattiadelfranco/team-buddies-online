@@ -1,4 +1,4 @@
-// species_new.cpp - the rewrite's species family: a new unit of a type, a Buddy or one that the level places. The type's
+// species_new.cpp - a new unit of a type, a Buddy or one that the level places. The type's
 // species makes it (species_birth.cpp) in a free place of its list; then it gets the numbers of its type.
 #include "game/battle/crates/crates.h"
 #include "game/battle/memory/unit_places.h"
@@ -127,7 +127,7 @@ u32 new_placed_unit(CPU* c, u32 type) {
 // Does the level's unit of this type take a place among the animals?
 bool is_placed_as_animal(u32 type) { return maker_of(type).take_place == unit_places::take_for_animal; }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 new_buddy(CPU* c) { return new_buddy(c, c->r[4] & 0xFFFF); }                // ENG 80070E48
 u32 new_placed_unit(CPU* c) { return new_placed_unit(c, c->r[4] & 0xFFFF); }    // ENG 80071440
 

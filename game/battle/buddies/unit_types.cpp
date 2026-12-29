@@ -1,4 +1,4 @@
-// unit_types.cpp - the rewrite's units family: what is laid out for the units before a battle begins: the numbers of each
+// unit_types.cpp - what is laid out for the units before a battle begins: the numbers of each
 // type of them.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/unit_places.h"
@@ -122,5 +122,5 @@ void unit_type_from_disc(u32 number, u32 row) {
     if (number == unit_type::BOSS && setup::map(SETUP) == BOSS_MAP) prepare_boss(type);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_type_from_disc(CPU* c) { unit_type_from_disc(c->r[4], c->r[5]); }   // GAME 800E2EBC
