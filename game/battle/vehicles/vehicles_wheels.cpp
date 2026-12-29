@@ -8,8 +8,8 @@
 // Up is negative, as everywhere in the game. A wheel's velocity is in 64ths of the map's unit.
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
-#include "vehicles.h"
 #include "game/battle/maths/calculations.h"
+#include "vehicles.h"
 
 namespace vehicles_ours {
 using shots::along;
@@ -30,16 +30,6 @@ const u32 GRAVITY = ra(0x800BE800u);              // what it adds to a velocity 
 const u32 MILLISECONDS = ra(0x800BDF9Cu);         // the battle's clock
 
 // ---- the game's routines used here, with what they take
-const u32 ROUTINE_MAKE = ra(0x800F2B34u);         // (a record, a number, a place): `make`, the same for all vehicles
-const u32 ROUTINE_END = ra(0x800F2F80u);          // (a vehicle, 0): `end`
-const u32 ROUTINE_STEP = ra(0x800F31C8u);         // (a vehicle): `step`, 0 it is no more
-const u32 ROUTINE_FALL_ASLEEP = ra(0x800F9774u);  // (a vehicle): one that has stood still for a while does not move any more
-const u32 ROUTINE_UNTANGLE = ra(0x800FB6C8u);     // (a vehicle): one whose wheels got past each other stands straight again
-const u32 ROUTINE_PLACE_SEATS = ra(0x800F3BC8u);  // (a vehicle)
-const u32 ROUTINE_PLACE_RIDERS = ra(0x800F41ECu); // (a vehicle)
-const u32 ROUTINE_STEP_GUN = ra(0x800F4A90u);     // (a vehicle)
-const u32 ROUTINE_STEP_SOUNDS = ra(0x800F5880u);  // (a vehicle)
-const u32 ROUTINE_TRAIL_OF_WHEELS = ra(0x800FAB40u); // (a vehicle): what its wheels throw up
 const u32 ROUTINE_ON_SQUARE = ra(0x80075994u);    // (a thing, 0): notes which square of ground it is on now
 const u32 ROUTINE_OFF_SQUARE = ra(0x80075A48u);   // (a thing): the same for one beyond the edge of the map
 const u32 ROUTINE_MATRIX = ra(0x800B1190u);       // (three angles, where the matrix goes)
@@ -198,7 +188,7 @@ void move(CPU* c, u32 the_vehicle) {
     do_its(STAY_ON_MAP);
     do_its(FIND_TURN);
     if (is_on_map()) do_its(STAY_OFF_THINGS);
-    call_game(c, ROUTINE_TRAIL_OF_WHEELS, the_vehicle);
+    trail_of_wheels(c, the_vehicle);
     do_its(TURN_RADIUS);
     write_vector(the_vehicle + vehicle::POSITION, shots::turned(vehicle::turn, the_vehicle, shots::get(vehicle::from_middle, the_vehicle),
                                                                 shots::get(vehicle::middle, the_vehicle)));
@@ -322,12 +312,10 @@ Vector stopped_by_ground(CPU* c, u32 the_vehicle, u32 wheel, const Vector& place
 }  // namespace
 
 // ------------------------------------------------------------------ how it begins and ends
-// GAME 800F75DC: makes a vehicle that moves, on its wheels and at rest. in: the record, its number, a place.
-// out: the record
-u32 make_moving(CPU* c) {
+// Makes a vehicle that moves, on its wheels and at rest.
+u32 make_moving(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     constexpr s16 HOLDS = 3000, HOLDS_SLIDING = 800, SLIDES_FROM = 4000, SLIDES_UNTIL = 300;
-    const u32 the_vehicle = c->r[4], place = c->r[6];
-    call_game(c, ROUTINE_MAKE, the_vehicle, c->r[5], place);
+    make(c, the_vehicle, number, place);
     const u32 type = vehicle::type(the_vehicle), wheels = vehicle_type::wheels(type);
     vehicle::routines.set(the_vehicle, MOVING_ROUTINES);
     vehicle::wheels.set(the_vehicle, (u16)wheels);
@@ -351,34 +339,33 @@ u32 make_moving(CPU* c) {
     return the_vehicle;
 }
 
-// GAME 800F77F8 (END). in: the vehicle, shots::FREE_ITS_PLACE or 0
-void end_moving(CPU* c) { end_as(c, MOVING_ROUTINES, ROUTINE_END); }
+// END
+void end_moving(CPU* c, u32 the_vehicle, bool free_its_place) { end_as(c, the_vehicle, MOVING_ROUTINES, end, free_its_place); }
 
 // ------------------------------------------------------------------ its step
-// GAME 800F784C (STEP). in: the vehicle. out: 0 when it is no more
-u32 step_moving(CPU* c) {
-    const u32 the_vehicle = c->r[4];
-    if (!call_game(c, ROUTINE_STEP, the_vehicle)) return 0;
+// STEP
+bool step_moving(CPU* c, u32 the_vehicle) {
+    if (!step(c, the_vehicle)) return false;
     work_the_engine(the_vehicle);
     see_if_it_stands(the_vehicle);
     read_controls(the_vehicle);
-    call_game(c, ROUTINE_FALL_ASLEEP, the_vehicle);
-    call_game(c, ROUTINE_UNTANGLE, the_vehicle);
+    fall_asleep(the_vehicle);
+    untangle(the_vehicle);
     move(c, the_vehicle);
-    call_game(c, ROUTINE_PLACE_SEATS, the_vehicle);
+    place_seats(the_vehicle);
     call_own(c, the_vehicle, PLACE_PARTS);
-    call_game(c, ROUTINE_PLACE_RIDERS, the_vehicle);
+    place_riders(the_vehicle);
     call_own(c, the_vehicle, TURN_GUN);
-    call_game(c, ROUTINE_STEP_GUN, the_vehicle);
-    call_game(c, ROUTINE_STEP_SOUNDS, the_vehicle);
+    step_gun(the_vehicle);
+    step_sounds(c, the_vehicle);
     note_its_square(c, the_vehicle);
-    return 1;
+    return true;
 }
 
-// GAME 800F7E60 (TURN_GUN): what its gunner aims with is turned as the vehicle is, and if that weapon turns on its mount
-// also to where the gunner looks. in: the vehicle
-void turn_gun(CPU* c) {
-    const u32 the_vehicle = c->r[4], type = vehicle::type(the_vehicle), manned = vehicle::weapon_manned(the_vehicle);
+// TURN_GUN: what its gunner aims with is turned as the vehicle is, and if that weapon turns on its mount also to where
+// the gunner looks.
+void turn_gun(CPU* c, u32 the_vehicle) {
+    const u32 type = vehicle::type(the_vehicle), manned = vehicle::weapon_manned(the_vehicle);
     const bool turns = (manned == vehicle::weapon(the_vehicle) && vehicle_type::weapon_turns(type)) ||
                        (manned == vehicle::second_weapon(the_vehicle) && vehicle_type::second_weapon_turns(type));
     const Fields<s16>& gun = vehicle::body_turn;
@@ -399,9 +386,9 @@ void turn_gun(CPU* c) {
 }
 
 // ------------------------------------------------------------------ its wheels
-// GAME 800F8190 (MOVE_WHEELS): what acts on each wheel, and how far that takes it. in: the vehicle
-void move_wheels(CPU* c) {
-    const u32 the_vehicle = c->r[4], species = vehicle::species(the_vehicle), wheels = vehicle::wheels(the_vehicle);
+// MOVE_WHEELS: what acts on each wheel, and how far that takes it.
+void move_wheels(CPU* c, u32 the_vehicle) {
+    const u32 species = vehicle::species(the_vehicle), wheels = vehicle::wheels(the_vehicle);
     const bool flies = species == vehicle::PLANE && !vehicle::wheels_down(the_vehicle);
     if (!flies) straighten(the_vehicle);
     if (species != vehicle::SAUCER) vehicle::force.set(the_vehicle, 1, (s16)(vehicle::force(the_vehicle, 1) + mem_read16(GRAVITY)));
@@ -425,12 +412,11 @@ void move_wheels(CPU* c) {
     }
 }
 
-// GAME 800FB28C (BEFORE_STEPS). in: the vehicle
-void before_steps(CPU* c) { vehicle::word_776.set(c->r[4], 0); }
+// BEFORE_STEPS
+void before_steps(u32 the_vehicle) { vehicle::word_776.set(the_vehicle, 0); }
 
-// GAME 800F8C48 (STAY_ON_GROUND): a wheel that is under the ground comes back up to it, and does not go deeper. in: the vehicle
-void stay_on_ground(CPU* c) {
-    const u32 the_vehicle = c->r[4];
+// STAY_ON_GROUND: a wheel that is under the ground comes back up to it, and does not go deeper.
+void stay_on_ground(CPU* c, u32 the_vehicle) {
     vehicle::wheels_down.set(the_vehicle, 0);
     for (u32 wheel = 0; wheel < vehicle::wheels(the_vehicle); wheel++) {
         const u32 its_place = vehicle::wheel_place(the_vehicle, wheel), its_speed = vehicle::wheel_speed(the_vehicle, wheel);
@@ -445,5 +431,14 @@ void stay_on_ground(CPU* c) {
         write_vector(its_place, plus(place, scaled(normal, (s16)-(s16)(deep * normal.y >> 12))));
     }
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+u32 make_moving(CPU* c) { return make_moving(c, c->r[4], c->r[5], c->r[6]); }     // GAME 800F75DC
+void end_moving(CPU* c) { end_moving(c, c->r[4], shots::frees_place(c->r[5])); }  // GAME 800F77F8
+u32 step_moving(CPU* c) { return step_moving(c, c->r[4]); }                       // GAME 800F784C
+void turn_gun(CPU* c) { turn_gun(c, c->r[4]); }                                   // GAME 800F7E60
+void move_wheels(CPU* c) { move_wheels(c, c->r[4]); }                             // GAME 800F8190
+void stay_on_ground(CPU* c) { stay_on_ground(c, c->r[4]); }                       // GAME 800F8C48
+void before_steps(CPU* c) { before_steps(c->r[4]); }                              // GAME 800FB28C
 
 }  // namespace vehicles_ours

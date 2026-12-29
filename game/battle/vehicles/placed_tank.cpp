@@ -13,6 +13,7 @@
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/battle/teams/teams.h"
+#include "vehicles.h"
 
 namespace {
 const u32 PLACED_COUNT = ra(0x800BB408u); // u16
@@ -24,7 +25,6 @@ const u32 ITEM_SPECIAL = 3, ITEM_SPECIAL_END = 5;           // the map's own two
 const u32 FIRST_TURRET = 30, TURRETS_END = 46;
 const u32 SCENERY = ra(0x800BB40Cu), SCENERY_COUNT = ra(0x800BE000u);   // -> the level's first thing, and how many (s16)
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
-const u32 ROUTINE_NEW_VEHICLE = ra(0x800F23F4u);     // (its number, -> a place) -> a vehicle that stands there, 0: no room
 const u32 ROUTINE_TURRETS_ON = ra(0x8009226Cu);      // (one of the scenery): turrets where its model has a place for one
 
 // the vehicle item i builds, -1 when it is none or a turret
@@ -91,7 +91,7 @@ u32 make_vehicle(CPU* c, u32 placed) {
     position::x.set(place, placed_vehicle_row::x(placed));
     position::z.set(place, placed_vehicle_row::z(placed));
     position::y.set(place, (s16)call_game(c, ROUTINE_GROUND_HEIGHT, place));
-    return call_game(c, ROUTINE_NEW_VEHICLE, (u32)(s32)placed_vehicle_row::number(placed), place);
+    return vehicles_ours::create(c, (u32)(s32)placed_vehicle_row::number(placed), place);
 }
 
 // Its heading is the other way round from what its row says. A turret (the game writes it for every vehicle) is of the team that starts at the base its row names, or else at the
