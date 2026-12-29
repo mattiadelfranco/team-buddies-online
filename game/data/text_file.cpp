@@ -37,6 +37,19 @@ const Lines& Sections::section(const char* called) const {
     return found == named.end() ? NONE : found->second;
 }
 
+Lines lines_of(std::string_view all) {
+    Lines lines;
+    int number = 0;
+    for (size_t at = 0; at < all.size();) {
+        const size_t end = std::min(all.find('\n', at), all.size());
+        const std::string_view written = all.substr(at, end - at);
+        at = end + 1;
+        const Line line = {++number, words_of(written.substr(0, written.find('#')))};
+        if (!line.words.empty()) lines.push_back(line);
+    }
+    return lines;
+}
+
 Sections read(std::string_view all, const char* mark, const std::vector<const char*>& names) {
     Sections text;
     Lines* section = &text.heading;

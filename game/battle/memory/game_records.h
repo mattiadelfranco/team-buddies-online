@@ -615,12 +615,14 @@ namespace clip {
 inline constexpr Field<s16> place{0};             // its own, in the list of all clips
 inline constexpr Field<s16> first{2};             // frame
 inline constexpr Field<s16> last{4};
-inline constexpr Field<u16> poses{6};             // the pose file its frames are in, by its place among those in memory
+inline constexpr Field<u16> poses{6};             // the animation its frames are of, by its place among the battle's (figures::animation_at)
 inline constexpr Field<u16> flags{8};             // what kind of move it is, a bit each
 inline constexpr Field<u32> next{12};             // -> the next clip of the same category, 0 none
 inline constexpr u32 SIZE = 16;
 inline constexpr u16 JUMP = 0x0004, KICK = 0x0008, IDLE = 0x0010, LOOKOUT = 0x0020, VICTORY = 0x0040, ORDER = 0x0080;
 inline constexpr u16 CELEBRATE = 0x0100, BRAKE = 0x0400, REPEATS = 0x0800, DEFEAT = 0x4000;
+inline constexpr u16 LADEN = 0x0002, DEATH = 0x1000, SORT_10 = 0x2000;
+inline constexpr u16 POSES_OF_BUDDY = 0x0200;     // its frames are of the Buddies' animation, not of that of its own type
 inline constexpr u16 SHOOT = 0x8008;              // both bits
 inline constexpr u16 WITH_WEAPON = 0x8000;        // as a weapon's own moves are
 }
@@ -628,11 +630,10 @@ inline constexpr u16 WITH_WEAPON = 0x8000;        // as a weapon's own moves are
 // the chain (ENG 80095F4C)
 namespace moveset {
 inline constexpr u32 SIZE = 140, CATEGORIES = 12;
-inline constexpr Field<u16> poses{0};             // the pose file of its moves, by its place among those in memory
-inline constexpr Field<u16> flags{2};             // the sort of body they are for, and
-inline constexpr u32 MOVES_OF_THE_FIRST = 8;      // it has no moves of its own but those of type 1
-inline constexpr u32 ANIMAL_BODY = 1, OTHER_BODY = 2, BUDDY_BODY = 4;   // the sorts
-inline u32 body_sort(u32 moves) { return flags(moves) & ~MOVES_OF_THE_FIRST; }
+inline constexpr Field<u16> poses{0};             // the animation of its moves, as in clip
+inline constexpr Field<u16> flags{2};             // the sort of body they are for:
+inline constexpr u32 ANIMAL_BODY = 1, OTHER_BODY = 2, BUDDY_BODY = 4;
+inline u32 body_sort(u32 moves) { return flags(moves); }
 inline constexpr u32 GAIT_SORTS = 2;
 inline constexpr Fields<u32> gaits{4, GAIT_SORTS};   // -> the first gait of each of two sorts, 0 none,
 inline constexpr Fields<u32> last_gait{12, GAIT_SORTS};   // and the last one
@@ -642,39 +643,6 @@ inline constexpr Fields<u16> clips{116, CATEGORIES};     // and how many there a
 inline constexpr u32 LADEN = 0, JUMP = 1, KICK = 2, IDLE = 3, LOOKOUT = 4, VICTORY = 5, ORDER = 6, CELEBRATE = 7, BRAKE = 8, DEATH = 9;
 inline constexpr u32 DEFEAT = 11;
 }
-// The disc's file of the moves of all the kinds of unit: a head, a row for each kind, all the gaits and then all the clips
-namespace moves_file {
-inline constexpr Field<u16> kinds{2}, gaits{4};   // how many
-inline constexpr u32 HEAD = 8;
-}
-namespace moveset_row {
-inline constexpr u32 SIZE = 12;
-inline constexpr Field<u16> poses{0}, flags{2};   // as in moveset
-inline constexpr Field<u16> first_gait{4}, first_clip{6}, gait_count{8}, clip_count{10};
-}
-namespace gait_row {
-inline constexpr u32 SIZE = 12;
-inline constexpr Fields<u16> frames{0, 4};        // as in gait: begin, first, last, end
-inline constexpr Field<u16> flags{10};
-inline constexpr u16 FIRST_SORT = 0x0001;         // whatever else it says
-inline constexpr u16 SECOND_SORT = 0x0010;
-inline constexpr u16 POSES_OF_BUDDY = 0x0200;     // its frames are in the file of the Buddies, not in that of its own kind
-}
-namespace clip_row {
-inline constexpr u32 SIZE = 8;
-inline constexpr Fields<u16> frames{0, 2};        // the first and the last
-inline constexpr Field<u16> flags{6};             // as in clip, and
-inline constexpr u16 POSES_OF_BUDDY = 0x0200;
-}
-// a file of poses (.PAD on the disc): after its head, for each bone its name and a pose for each frame (ENG 800ADD90)
-namespace pose_file {
-inline constexpr u32 MAGIC = 0x30444150;                 // "PAD0"
-inline constexpr Field<u16> frames{4};
-inline constexpr Field<u16> bones{6};
-inline constexpr u32 HEAD = 8, NAME = 32, FRAME = 8;     // bytes
-inline u32 bytes(u32 file) { return HEAD + bones(file) * (NAME + frames(file) * FRAME); }
-inline u32 frame_at(u32 file, u32 bone, u32 frame) { return file + HEAD + bone * (NAME + frames(file) * FRAME) + NAME + frame * FRAME; }
-}
 // the steps of a unit that walks: a few frames to begin, those that come round again and again, a few to end (ENG 80095C74)
 namespace gait {
 inline constexpr u32 SIZE = 20;
@@ -683,7 +651,7 @@ inline constexpr Field<s16> begin{2};             // frame
 inline constexpr Field<s16> first{4};             // of those that come round
 inline constexpr Field<s16> last{6};
 inline constexpr Field<s16> end{8};
-inline constexpr Field<u16> poses{10};            // the pose file, as in clip
+inline constexpr Field<u16> poses{10};            // the animation, as in clip
 inline constexpr Field<u16> flags{12};
 inline constexpr u16 STEPS_OUT = 0x0001;          // stopped before its last frame, it plays its end
 inline constexpr u16 WITH_WEAPON = 0x8000;        // as in clip

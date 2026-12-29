@@ -68,14 +68,6 @@ std::vector<u8> whole_level(u32 number, const std::vector<u8>& things) {
     return tbmap::make_bind(parts);
 }
 
-std::vector<u8> whole_settings(u32 number, const std::vector<u8>& without_times) {
-    Bundle parts = parts_of(number, without_times);
-    std::vector<u8>& settings = parts.front().second;
-    settings = level_times::with_times(settings, s_times);
-    if (settings.empty()) fatal("The settings of the maps, in the game's file %u, are not as they have to be.", number);
-    return tbmap::make_bind(parts);
-}
-
 } // namespace
 
 void open() {
@@ -91,13 +83,16 @@ void open() {
 
 u64 hash() { return s_hash; }
 
-bool are_in(u32 number) {
-    return game_data::is_level(number) || game_data::is_rules(number) || game_data::has_settings_of_maps(number);
+std::vector<u8> with_times(const std::vector<u8>& settings) {
+    const std::vector<u8> whole = level_times::with_times(settings, s_times);
+    if (whole.empty()) fatal("The settings of the maps are not as they have to be.");
+    return whole;
 }
+
+bool are_in(u32 number) { return game_data::is_level(number) || game_data::is_rules(number); }
 
 std::vector<u8> whole_file(u32 number, const std::vector<u8>& converted) {
     if (game_data::is_level(number)) return whole_level(number, converted);
-    if (game_data::has_settings_of_maps(number)) return whole_settings(number, converted);
     return s_rules.at(number - game_data::FIRST_RULES);
 }
 

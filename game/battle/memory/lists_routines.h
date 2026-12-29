@@ -54,7 +54,6 @@ u32 figure_new(CPU* c);
 void figure_end(CPU* c);
 void figure_set_model(CPU* c);
 void figures_begin_program(CPU* c);
-u32 poses_keep(CPU* c);
 void bones_take_pose(CPU* c);
 void pose_of_bone(CPU* c);
 void bones_make_ready(CPU* c);

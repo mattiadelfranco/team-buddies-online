@@ -17,7 +17,6 @@ struct Voice {
 };
 
 void open();                                          // reads both; one that is missing or wrong ends the program
-u64 hash();                                           // of both: online, every player has to have the same
 
 const Voice& voice(u32 which);
 u32 sounds_of_group(u32 group);                       // a bit for each sound that the weapons of a group have (sounds::WeaponSound)

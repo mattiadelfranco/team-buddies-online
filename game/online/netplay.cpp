@@ -372,6 +372,7 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 166: what the Buddies say no longer depends on the disc: how long and how often is a number of ours (values/voices.txt), any of them may
 //     be said in every battle, and which recording is heard, if any, is each machine's own; no sound is left out for want of room
 //     the memory a battle begins with is of numbers of ours, not the disc's programs, and the fingerprint is of what the rules read alone
+//     how the computer decides, who begins where and the maps' settings are texts of ours (values/), and so are the poses and moves (animations/)
 const u16 PROTO = 166; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)

@@ -24,8 +24,10 @@ How the build works: `docs/BUILDING.md`.
   - `game/data/` — the disc's data as the game gets it: the converter's files, or a custom level's (`custom_levels.h`) or weapon set's in
     their place; the maps there are to choose from (`battle_maps.h`); how the game's maps are laid out, and their rules, come from our
     texts, `levels/` (`level_texts.h`); the effects and songs of battles are our own, `sounds/` (`own_sounds.h`).
-    The numbers of weapons, shots, vehicles, units, toys, power-ups and recipes are ours to change, in `values/*.txt`: they take the
-    place of the disc's (`battle_values.h`). A change there changes the battles: `PROTO` stays, the game compares the numbers by itself.
+    The numbers and tables of the battles are texts of ours, in `values/*.txt` (`battle_values.h`, `table_texts.h`, `numbers.h`), of which
+    `table_files.h` makes the archive's files. A change there changes the battles: `PROTO` stays, the game compares the texts by itself.
+    What is only heard of the disc, the voices, may not be there (`game_data::is_only_heard`): no rule asks.
+    How units, weapons and walking vehicles move is in `animations/*.txt` (`animations.h`), under the same rule.
   - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.
   - `game/platform/` — window, sound, pads: `game/platform/windows/`, and `game/platform/sdl/` for Linux and macOS.
   - `game/console/` — what is left of the PlayStation: its memory and a few chips. `game/recompiled/` — `rec.h` (memory, and the registers through which
@@ -55,8 +57,7 @@ How the build works: `docs/BUILDING.md`.
 - Windows-only code: a file of its own in `game/platform/windows/` with its SDL counterpart in `game/platform/sdl/`, or `#ifdef _WIN32`
   inside a shared file (`shared/files.h`, `game/online/netplay.cpp`).
 - A routine that other folders call: declared in its family's `NAME_routines.h`, in the family's folder, or in a header of its subject.
-- A number that the disc has inside its programs, never changed in a battle: a row in `converter/program_tables.cpp` (`VERSION` goes up), its field in
-  its subject's structure (as `game/data/crate_numbers.h`) and a line in `game/tests/numbers_test.cpp`. Never the number itself.
+- A number of the battles that is no record's: a line in `values/numbers_*.txt` and its field in its subject's structure (as `game/data/crate_numbers.h`).
 - A field of one of the game's records (unit, team, crate...): a line in `game/battle/memory/game_records.h`, read and written by
   its name there; no file keeps an offset of its own.
 - What a type of thing does its own way: a class made from the one it resembles and one object of it, found from the record

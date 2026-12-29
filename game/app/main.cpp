@@ -9,8 +9,8 @@
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/platform/platform_common.h"
 #include "game/console/psx.h"
+#include "game/data/animations.h"
 #include "game/data/battle_maps.h"
-#include "game/data/battle_values.h"
 #include "game/data/disc_files.h"
 #include "game/battle/match/battle_program.h"
 #include "game/battle/match/next_frame.h"
@@ -124,11 +124,7 @@ int main(int argc, char** argv) {
 
     if (!disc_files_open()) fatal("The game's files are not ready: open the launcher and choose your disc.\n(%s%s)", g_base_dir.c_str(), "game_data");
     battle_maps::open();
-    battle_values::open();
-    if (const char* folder = getenv("TB_WRITE_VALUES")) {   // the numbers of the battles as text, and no game (battle_values.h)
-        if (!battle_values::write(folder)) fatal("The game's numbers cannot be written to %s.", folder);
-        return 0;
-    }
+    animations::open();
     if (!pictures) settings_save(ini);
     // --online-ids FILE: the launcher's ONLINE page asks the server for the rooms of this game build and data; their
     // fingerprints go to FILE ("build data", 16 hex digits each, then the online protocol's number) and the game ends

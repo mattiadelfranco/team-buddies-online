@@ -1,8 +1,9 @@
 // buddy_rules.cpp - see buddy_rules.h
 //
 // A kind of unit has a record of its moves (namespace moveset): for each category (jump, kick...) a chain of clips, and a
-// clip says which frames of which pose file it goes through. When a battle has been laid out, the kinds of Buddy the pack
-// has animations for get a copy of that record in the port's memory, whose clips go through a pose file of ours. The
+// clip says which frames of which animation it goes through. When a battle has been laid out, the kinds of Buddy the pack
+// has animations for get a copy of that record in the port's memory, whose clips go through an animation made of the pack's. Its
+// poses are in the battle's memory, so that who comes back to a match has them with the snapshot. The
 // game's own records and frames stay as they are, and its code then does all the rest: it plays the move to its last
 // frame, and reads the palms from it.
 #include "buddy_rules.h"
@@ -12,6 +13,8 @@
 #include <cstring>
 #include "game/hd/buddies/buddy_pose.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/models/figures.h"
+#include "game/data/animations.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/region.h"
@@ -20,7 +23,7 @@ namespace {
 
 // ---------------------------------------------------------------- a file of finished frames
 // Words of 32 bits, low byte first: MAGIC, how many moves; then for each move looks, category, parts, frames, and for each
-// bone of each of its parts the frames, two words each, as in the game's pose files.
+// bone of each of its parts the frames, two words each (maths::bone_rest).
 
 const u32 MAGIC = 0x314D4254;                   // "TBM1"
 const int WORDS_A_FRAME = 2;
@@ -31,7 +34,7 @@ const u32 MOST_MOVES = 64;
 const int NO_BONE = -1;
 const int BONES_A_PART = BUDDY_PART_BONES;
 const int BONES[BUDDY_PARTS][BONES_A_PART] = {{0, NO_BONE}, {5, 6}, {7, 8}, {4, 3}, {2, 1}};
-const int SKELETON_BONES = 10;                  // the last one, the eyes, stands still in every frame of the game
+const int SKELETON_BONES = (int)BUDDY_RULES_BONES;   // the last one, the eyes, stands still in every frame of the game
 
 struct CountingMove {
     u32 looks = 0;                              // a bit for each of hd_buddy_look()'s
@@ -67,7 +70,7 @@ bool category_ok(u32 category) {
 
 // ---------------------------------------------------------------- from an animation to frames
 
-// a turn in the pose files' measure: 256 to a circle, the other way round
+// a turn in the words' measure: 256 to a circle, the other way round
 u32 packed_angle(double radians) {
     const double CIRCLE = 2 * 3.14159265358979;
     return (u32)std::lround(-radians * 256 / CIRCLE) & 0xFF;
@@ -78,16 +81,30 @@ u32 packed_place(double place) {
     return (u32)std::clamp((int)std::lround(place), LEAST, MOST) & 0x1FFF;
 }
 
+void put_together(const u32 (&turns)[3], const u32 (&places)[3], u32 (&words)[WORDS_A_FRAME]) {
+    const u32 LOW_X_BITS = 6;
+    words[0] = places[0] >> LOW_X_BITS << 24 | turns[0] << 16 | turns[1] << 8 | turns[2];
+    words[1] = places[0] << 26 | places[1] << 13 | places[2];
+}
+
+// One of the game's animations: its angles have 4096 to a circle
+void pack_pose(const animations::Pose& pose, u32 (&words)[WORDS_A_FRAME]) {
+    const int STEP = 16;
+    u32 turns[3], places[3];
+    for (int i = 0; i < 3; i++) {
+        turns[i] = (u32)-((pose.angles[i] + STEP / 2) / STEP) & 0xFF;
+        places[i] = packed_place(pose.place[i]);
+    }
+    put_together(turns, places, words);
+}
+
 // A bone's pose as ENG 800B1778 takes it apart: bytes with the turns about x, y and z (ENG 800B0E84 makes the matrix, z
 // after y after x), then three places of 13 bits
 void pack_pose(const BuddyPlace& pose, u32 (&words)[WORDS_A_FRAME]) {
-    const u32 turn_x = packed_angle(std::atan2(pose.m[2][1], pose.m[2][2]));
-    const u32 turn_y = packed_angle(std::asin(std::clamp(-pose.m[2][0], -1.0, 1.0)));
-    const u32 turn_z = packed_angle(std::atan2(pose.m[1][0], pose.m[0][0]));
-    const u32 x = packed_place(pose.at[0]), y = packed_place(pose.at[1]), z = packed_place(pose.at[2]);
-    const u32 LOW_X_BITS = 6;
-    words[0] = x >> LOW_X_BITS << 24 | turn_x << 16 | turn_y << 8 | turn_z;
-    words[1] = x << 26 | y << 13 | z;
+    const u32 turns[] = {packed_angle(std::atan2(pose.m[2][1], pose.m[2][2])), packed_angle(std::asin(std::clamp(-pose.m[2][0], -1.0, 1.0))),
+                         packed_angle(std::atan2(pose.m[1][0], pose.m[0][0]))};
+    const u32 places[] = {packed_place(pose.at[0]), packed_place(pose.at[1]), packed_place(pose.at[2])};
+    put_together(turns, places, words);
 }
 
 CountingMove frames_of(const BuddyAnimation& animation) {
@@ -183,17 +200,17 @@ bool read_file(const std::vector<u8>& file, CountingMoves& out, std::string& err
 
 const u32 KINDS = ra(0x80119B00u);              // -> each kind of unit in the battle (namespace unit_type)
 const u32 KIND_COUNT = ra(0x80119AF4u);
-const u32 POSE_FILES = ra(0x800BFFECu);         // -> each pose file in memory; a clip names one by its place here
-const u32 OUR_POSE_FILE = 54;                   // the last place. The game fills them from the first on
+const u32 OUR_PLACE = figures::ANIMATION_PLACES - 1;   // of our animation among the battle's, the last. The game fills them from the first on
 const u32 COPIES_BYTES = 0x2000;                // of BUDDY_RULES_STATE, at its end: the copies of the records
 const u32 COPIES = BUDDY_RULES_STATE + BUDDY_RULES_STATE_BYTES - COPIES_BYTES;
-static_assert(pose_file::HEAD + SKELETON_BONES * (pose_file::NAME + BUDDY_RULES_FRAMES * pose_file::FRAME) <= BUDDY_RULES_STATE_BYTES - COPIES_BYTES,
-              "a battle's frames fit before the copies");
+const u32 FRAME_BYTES = 4 * WORDS_A_FRAME;       // of a bone, in BUDDY_RULES_STATE
+static_assert(SKELETON_BONES * BUDDY_RULES_FRAMES * FRAME_BYTES <= BUDDY_RULES_STATE_BYTES - COPIES_BYTES, "a battle's frames fit before the copies");
+u32 frame_at(u32 bone, u32 frame) { return BUDDY_RULES_STATE + (bone * (u32)BUDDY_RULES_FRAMES + frame) * FRAME_BYTES; }
 
 // frames of ours in the battle: a move of the pack, and the game's clip its other bones are taken from
 struct Strip {
     const CountingMove* move;
-    u32 source;                                 // the game's pose file
+    u32 source;                                 // the game's animation
     u32 source_first, source_last;              // frames of it
     u32 first;                                  // ours
 };
@@ -214,7 +231,7 @@ public:
         const u32 kinds = mem_read32(KIND_COUNT);
         for (u32 i = 0; i < kinds; i++) if (const u32 kind = mem_read32(KINDS + 4 * i)) plan_kind(kind);
         if (changes_.empty()) return;
-        write_pose_file();
+        write_animation();
         for (size_t i = 0; i < changes_.size(); i++) {
             const bool same_kind = i && changes_[i - 1].kind == changes_[i].kind;
             if (!same_kind && !copy_record(changes_[i].kind)) break;
@@ -247,8 +264,8 @@ private:
     }
 
     int strip_for(const CountingMove& move, u32 clip_at) {
-        const u32 source = mem_read32(POSE_FILES + 4 * clip::poses(clip_at));
-        if (!source || pose_file::bones(source) != SKELETON_BONES) return NO_ROOM; // no Buddy's skeleton
+        const u32 source = figures::animation_at(clip::poses(clip_at));
+        if (animations::numbered(source).bones() != SKELETON_BONES) return NO_ROOM; // no Buddy's skeleton
         const u32 first = (u32)clip::first(clip_at), last = (u32)clip::last(clip_at);
         for (size_t i = 0; i < strips_.size(); i++) {
             const Strip& strip = strips_[i];
@@ -263,25 +280,22 @@ private:
         return (int)strips_.size() - 1;
     }
 
-    void write_pose_file() {
-        const u32 file = BUDDY_RULES_STATE;
-        mem_write32(file, pose_file::MAGIC);
-        pose_file::frames.set(file, (u16)frames_);
-        pose_file::bones.set(file, SKELETON_BONES);
+    void write_animation() {
         for (const Strip& strip : strips_)
             for (int bone = 0; bone < SKELETON_BONES; bone++)
                 for (u32 frame = 0; frame < strip.move->frames; frame++) write_frame(strip, bone, frame);
-        mem_write32(POSE_FILES + 4 * OUR_POSE_FILE, file);
+        figures::put_animation(OUR_PLACE, BUDDY_RULES_ANIMATION);
     }
 
     void write_frame(const Strip& strip, int bone, u32 frame) {
-        const u32 to = pose_file::frame_at(BUDDY_RULES_STATE, (u32)bone, strip.first + frame);
+        const u32 to = frame_at((u32)bone, strip.first + frame);
         const std::vector<u32>& ours = strip.move->bones[bone];
         // what the pack does not move goes through the game's clip in the same time
         const u32 source_frame = strip.source_first + frame * (strip.source_last - strip.source_first) / (strip.move->frames - 1);
-        const u32 from = pose_file::frame_at(strip.source, (u32)bone, source_frame);
+        u32 theirs[WORDS_A_FRAME];
+        pack_pose(animations::numbered(strip.source).pose((u32)bone, source_frame), theirs);
         for (u32 word = 0; word < WORDS_A_FRAME; word++)
-            mem_write32(to + 4 * word, ours.empty() ? mem_read32(from + 4 * word) : ours[frame * WORDS_A_FRAME + word]);
+            mem_write32(to + 4 * word, ours.empty() ? theirs[word] : ours[frame * WORDS_A_FRAME + word]);
     }
 
     // memory for a copy, 0: no more of it
@@ -321,7 +335,7 @@ private:
             const Strip& strip = strips_[(size_t)change.strips[i]];
             clip::first.set(to, (s16)strip.first);
             clip::last.set(to, (s16)(strip.first + strip.move->frames - 1));
-            clip::poses.set(to, OUR_POSE_FILE);
+            clip::poses.set(to, OUR_PLACE);
         }
         moveset::chain.set(record, change.category, clips);
         moveset::chain_end.set(record, change.category, clips + (u32)(change.strips.size() - 1) * clip::SIZE);
@@ -337,6 +351,11 @@ private:
 };
 
 } // namespace
+
+maths::BoneRest buddy_rules_pose(u32 bone, u32 frame) {
+    const u32 at = frame_at(bone, std::min(frame, (u32)BUDDY_RULES_FRAMES - 1));
+    return figures::pose_of_file(mem_read32(at), mem_read32(at + 4));
+}
 
 bool buddy_rules_move(int move) { return category_of(move) >= 0; }
 
@@ -367,14 +386,14 @@ void buddy_rules_session(const std::vector<u8>* file) {
     if (file && !file->empty() && !read_file(*file, s_session, err)) s_session.clear();
 }
 
-// ENG 800A4568, a battle has been laid out: its kinds of unit, their moves and their pose files are in memory
+// ENG 800A4568, a battle has been laid out: its kinds of unit, their moves and their animations are known
 void buddy_rules_battle() {
     // what an earlier battle left, so that every machine of a session has the same bytes there
-    if (mem_read32(BUDDY_RULES_STATE)) for (u32 i = 0; i < BUDDY_RULES_STATE_BYTES; i += 4) mem_write32(BUDDY_RULES_STATE + i, 0);
+    for (u32 i = 0; i < BUDDY_RULES_STATE_BYTES; i += 4) mem_write32(BUDDY_RULES_STATE + i, 0);
     const CountingMoves& moves = s_in_session ? s_session : s_own;
     if (moves.empty()) return;
-    if (mem_read32(POSE_FILES + 4 * OUR_POSE_FILE)) {
-        plog("buddies: this battle has too many pose files: its moves stay the game's\n");
+    if (figures::animation_at(OUR_PLACE) != animations::NONE) {
+        plog("buddies: this battle has too many animations: its moves stay the game's\n");
         return;
     }
     BattleMoves(moves).lay_out();

@@ -26,7 +26,6 @@ const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the battle is dec
 const u32 LIMIT_CONDITION = ra(0x801197FCu);         // -> the condition that holds when time or points are up, 0 none
 
 const u32 VEHICLE_LIST = ra(0x80119800u), VEHICLE_RECORDS = ra(0x8011A388u), VEHICLE_SIZE = ra(0x8011A38Cu);
-const u32 WORD_A518 = ra(0x8011A518u);               // the vehicles' too
 
 u32 take(const Records& records) { return lists::take(records.list); }
 void give_back(const Records& records, s16 place) { lists::give_back(records.list, (u32)(s32)place); }
@@ -220,7 +219,6 @@ void list_vehicles() { lists::lay_out_list(VEHICLE_LIST, vehicle_places()); }
 void make_vehicles() {
     mem_write32(VEHICLE_SIZE, boss::SIZE);
     mem_write32(VEHICLE_RECORDS, battle_storage::take(boss::SIZE * vehicle_places()));
-    mem_write32(WORD_A518, 0);
 }
 
 }  // namespace rules

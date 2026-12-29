@@ -65,21 +65,9 @@ for number in RULES:
     ENTRIES[number] = b"rules"
 
 
-def settings(zeros_for=()):
-    """Of 48 maps, each with a time for power-ups, with two toys, and two for crates; those of some maps with zeros"""
-    records, powerups, toys, crates = struct.pack("<I", 48), b"", b"", b""
-    for number in range(48):
-        kept = number not in zeros_for
-        records += bytes([number + 1]) * 100 + struct.pack("<7I", 1, number, 9, 9, 2, 2 * number, 9)
-        powerups += struct.pack("<7I", 1, 2, 3, 4, 1, 2 * number, 2) if kept else bytes(28)
-        toys += struct.pack("<2I", 66, 67) if kept else bytes(8)
-        crates += struct.pack("<20I", *range(1, 21)) if kept else bytes(80)
-    return records + struct.pack("<2I", 48, 96) + powerups + toys + struct.pack("<I", 96) + crates
-
-
-SETTINGS = (955, 956)
-for number in SETTINGS:
-    ENTRIES[number] = files_together([settings(), b"units"])
+TABLES = (4, *range(954, 1005))                     # what things there are, how the computer decides: texts of ours, in values/
+for number in TABLES:
+    ENTRIES[number] = files_together([b"tables"])
 ENTRIES[424] = bank([(11025, BLOCK_THAT_ENDS), (8000, BLOCK_THAT_REPEATS)])
 
 
@@ -136,57 +124,6 @@ THINGS = {"HOUSE.LOD": MODEL, "house.tim": PICTURE, "ICON.ICO": PICTURE, "PADCLU
 MEASURED = {**THINGS, "HOUSE.LOD": MEASURES_OF_MODEL, "house.tim": MEASURES_OF_PICTURE, "ICON.ICO": MEASURES_OF_PICTURE}
 SUNG = ["MPW", "MPW_L1", "MPW_L2"]
 MUSIC = {"TEAMBUDG.XA": songs(range(2), 1), **{name + ".XA": songs((0, 30, 31), 4) for name in SUNG}}
-
-
-MAIN_AT = 0x80010000
-PROGRAMS = {"SYS.BIN": (0x80038F80, 0x10000), "MNU.BIN": (0x80051800, 0x100), "ENG.BIN": (0x80051800, 0x6EC00), "GAME.BIN": (0x800C4200, 0x57000)}
-TABLES = {                                          # of program_tables.cpp: file, name, address, kind, how many
-    "minds": [("senses_of_time", 0x8010E664, "H", 4), ("item_after", 0x800BC054, "b", 19), ("sounds_to_say", 0x8010E69C, "H", 18)],
-    "crates": [("pile_of_sides", 0x80118A84, "h", 43), ("sides_of_item", 0x80118ADC, "I", 19), ("sides_of_black", 0x80118B28, "I", 2),
-               ("pile_of_black", 0x800B57F4, "B", 10)],
-    "match": [("beside_meeting", 0x80053470, "h", 3)],
-    "models": [("folders_with_dress", 0x800BD8C0, "H", 7), ("colour_of_flash", 0x800BCB74, "I", 5)],
-    "vehicles": [("frames_of_move", 0x80119858, "H", 22), ("walker_parts", 0x80119884, "H", 11), ("boss_parts", 0x801198A0, "I", 11),
-                 ("leg_points", 0x80119818, "h", 16), ("thrown_from", 0x800C7404, "h", 3), ("thrown_by", 0x800C740C, "h", 3),
-                 ("middle_of_aeroplane", 0x800C6EC4, "h", 3), ("middle_of_walker", 0x800C717C, "h", 3), ("middle_of_boss", 0x800C73FC, "h", 3),
-                 ("unshielded_sides", 0x800C7264, "H", 3), ("unshielded_middle", 0x800C726C, "h", 3)],
-    "sounds": [("group_of_weapon", 0x80047890, "B", 89),
-              ("people_of_colour", 0x80047978, "B", 10)],
-    "weapons": [("sparks_from_boss", 0x800C7A58, "h", 3),
-               ("sparks_to_boss", 0x800C7A60, "h", 3)],
-    "buddies": [("middle_of_body", 0x80051DB4, "h", 3),
-               ("feet_down", 0x8005196C, "H", 9),
-               ("colour_of_debris", 0x800B28F0, "I", 62),
-               ("footings", 0x800BD918, "H", 44),
-               ("surprises", 0x800B29F8, "B", 8)],
-    "map": [("sides_of_parted_body", 0x80053E24, "H", 3), ("middle_of_hidden_crate", 0x80053E2C, "h", 3),
-            ("sun_towards", 0x800B57D8, "h", 3), ("sun_colour", 0x800B57D0, "h", 3), ("shade", 0x800B57E0, "h", 3)],
-    "teams": [("orders_of_four", 0x800B580C, "B", 96), ("orders_of_two", 0x800B586C, "B", 8)],
-    "effects": [("puffs", 0x800BC90C, "I", 60), ("flashes", 0x800BC8CC, "I", 12)],
-}
-
-
-def made_up(kind, count):
-    """Numbers of that kind, the first of them the largest or, where there are any, one below 0."""
-    first = -1 if kind.islower() else 256 ** struct.calcsize(kind) - 1
-    return [first, *range(count - 1)]
-
-
-NUMBERS = {at: struct.pack("<%d%s" % (count, kind), *made_up(kind, count)) for rows in TABLES.values() for _, at, kind, count in rows}
-NUMBERS_FILES = {subject: "".join("%s %s\n" % (name, " ".join(map(str, made_up(kind, count)))) for name, _, kind, count in rows)
-                 for subject, rows in TABLES.items()}
-
-def programs():
-    """The game's programs, with NUMBERS in the ones of a battle, and their list."""
-    files, rows = {"SCES_029.86": bytes(24) + struct.pack("<I", MAIN_AT) + bytes(2020) + bytes(0x40000)}, b""
-    for name, (at, size) in PROGRAMS.items():
-        body = bytearray(b"\xaa" * size)
-        for address, data in NUMBERS.items():
-            if name != "MNU.BIN" and at <= address < at + size:
-                body[address - at:address - at + len(data)] = data
-        files[name] = bytes(body) + b"not loaded"
-        rows += struct.pack("<16s4x4x4x4xII8x", b"\\" + name.encode() + b";1", at, size)
-    return {**files, "OVERLAY.DAT": rows.ljust(0x400, b"\0")}
 
 
 def wav(values, ears, rate, after=b""):
@@ -259,7 +196,7 @@ class ConvertDisc(unittest.TestCase):
         return done.returncode
 
     def disc(self, boot="SCES_029.86", dat=None, **others):
-        return image({"SYSTEM.CNF": b"BOOT = cdrom:\\" + boot.encode() + b";1\r\n", "BUDDIES.DAT": archive(ENTRIES) if dat is None else dat, **MUSIC, **programs(), **others})
+        return image({"SYSTEM.CNF": b"BOOT = cdrom:\\" + boot.encode() + b";1\r\n", "BUDDIES.DAT": archive(ENTRIES) if dat is None else dat, **MUSIC, **others})
 
     def read(self, name):
         with open(os.path.join(self.data, name), "rb") as f:
@@ -268,25 +205,25 @@ class ConvertDisc(unittest.TestCase):
     def test_every_entry_as_it_is_and_the_list(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
         for number, entry in enumerate(ENTRIES):
-            if number not in (*LEVELS, *RULES, *SETTINGS, *OF_MENUS, BALL):
+            if number not in (*LEVELS, *RULES, *TABLES, *OF_MENUS, BALL):
                 self.assertEqual(self.read("entries/%04d.bin" % number), entry)
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 14")
+        self.assertEqual(lines[0], "TBDATA 15")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])
 
     def test_models_and_pictures_leave_their_measures(self):
         entries = list(ENTRIES)
-        entries[4], entries[5] = bind(THINGS), bind({"GROUND.TIM": PICTURE, "THINGS.BND": bind(THINGS)})
+        entries[6], entries[5] = bind(THINGS), bind({"GROUND.TIM": PICTURE, "THINGS.BND": bind(THINGS)})
         self.assertEqual(self.convert(self.disc(dat=archive(entries))), 0, self.said)
         self.assertEqual(self.read("entries/%04d.bin" % BALL), MEASURES_OF_MODEL)
-        self.assertEqual(self.read("entries/0004.bin"), bind(MEASURED))
+        self.assertEqual(self.read("entries/0006.bin"), bind(MEASURED))
         self.assertEqual(self.read("entries/0005.bin"), bind({"GROUND.TIM": MEASURES_OF_PICTURE, "THINGS.BND": bind(MEASURED)}))
 
     def test_a_model_that_is_cut_short(self):
         entries = list(ENTRIES)
-        entries[4] = bind({"HOUSE.LOD": MODEL[:-60]})
+        entries[6] = bind({"HOUSE.LOD": MODEL[:-60]})
         self.assertEqual(self.convert(self.disc(dat=archive(entries))), DISC_FAILED, self.said)
 
     def test_a_level_without_how_its_map_is_laid_out(self):
@@ -294,24 +231,15 @@ class ConvertDisc(unittest.TestCase):
         for number in LEVELS:
             self.assertEqual(self.read("entries/%04d.bin" % number), THINGS_OF_LEVEL)
 
-    def test_the_rules_and_the_times_are_left_out(self):
+    def test_the_rules_and_the_tables_are_left_out(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
-        for number in RULES:
+        for number in (*RULES, *TABLES):
             self.assertEqual(self.read("entries/%04d.bin" % number), b"")
-        without = files_together([settings(zeros_for=[number for number in range(46) if number != 33]), b"units"])
-        for number in SETTINGS:
-            self.assertEqual(self.read("entries/%04d.bin" % number), without)
 
     def test_what_the_menus_have_is_left_out(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
         for number in OF_MENUS:
             self.assertEqual(self.read("entries/%04d.bin" % number), b"")
-
-    def test_damaged_settings(self):
-        for damaged in (b"", b"BIND", files_together([settings()])[:400], files_together([settings()[:9000]]), files_together([b"\x30"])):
-            entries = [*ENTRIES[:SETTINGS[0]], damaged, *ENTRIES[SETTINGS[0] + 1:]]
-            self.assertEqual(self.convert(self.disc(dat=archive(entries))), DISC_FAILED)
-            self.assertIn("settings", self.said)
 
     def test_a_damaged_level(self):
         for damaged in (b"", b"BIND", files_together(LEVEL_FILES[:6]), files_together(LEVEL_FILES)[:300]):
@@ -335,23 +263,13 @@ class ConvertDisc(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(os.path.join(self.data, "music", name))), ["00.wav", "30.wav"])
             self.assertEqual(self.read("music/%s/00.wav" % name), wav(struct.pack("<h", 1) * values, 1, 18900))
 
-    def test_numbers_of_the_programs(self):
-        self.assertEqual(self.convert(self.disc()), 0, self.said)
-        self.assertEqual(sorted(os.listdir(os.path.join(self.data, "numbers"))), sorted(name + ".txt" for name in NUMBERS_FILES))
-        for name, text in NUMBERS_FILES.items():
-            self.assertEqual(self.read("numbers/%s.txt" % name).decode(), text)
-
-    def test_a_program_that_is_cut_short(self):
-        self.assertEqual(self.convert(self.disc(**{"GAME.BIN": b"short"})), DISC_FAILED, self.said)
-        self.assertEqual(self.convert(self.disc(**{"OVERLAY.DAT": bytes(0x400)})), DISC_FAILED, self.said)
-
     def test_again_over_old_data_and_what_a_stopped_run_left(self):
         for old in (self.data, self.data + ".new"):
             os.makedirs(old)
             with open(os.path.join(old, "old.bin"), "w"):
                 pass
         self.assertEqual(self.convert(self.disc()), 0, self.said)
-        self.assertEqual(sorted(os.listdir(self.data)), ["entries", "files.txt", "music", "numbers", "sounds"])
+        self.assertEqual(sorted(os.listdir(self.data)), ["entries", "files.txt", "music", "sounds"])
         self.assertFalse(os.path.exists(self.data + ".new"))
 
     def test_a_disc_that_cannot_be_read_leaves_the_old_data(self):

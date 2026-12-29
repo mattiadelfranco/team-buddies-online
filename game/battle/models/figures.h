@@ -1,5 +1,5 @@
 // figures.h - the models of a battle, and the figures: a record for each thing that is drawn as a model, with its bones when it moves
-// by itself (lists_models.cpp, lists_figures.cpp). The fields of the records are in game_records.h: model, figure, bone_row, pose_file.
+// by itself (lists_models.cpp, lists_figures.cpp). The fields of the records are in game_records.h: model, figure, bone_row.
 //
 // The CPU* that some functions still take goes with the console's libraries.
 #pragma once
@@ -36,11 +36,16 @@ void begin_program_of_bones();
 void begin_battle_of_figures();                         // as a battle is loaded: all are free
 void begin_battle_of_bones();
 
-// ---- the poses that bones take (pose_file)
-maths::BoneRest pose_of_file(u32 first, u32 second);    // from its two words. The files count angles the other way round
+// ---- the animations of the battle, which a clip or a gait says by their places, and the poses that bones take from them. An
+// animation is a number (game/data/animations.h, or BUDDY_RULES_ANIMATION: the moves of a Buddy pack), NONE where there is none
+constexpr u32 ANIMATION_PLACES = 55;
+void forget_animations();                               // a battle begins
+u32 animation_count();                                  // how many were put in
+u32 animation_at(u32 place);
+void put_animation(u32 place, u32 animation);
+void pose_bones(u32 animation, u16 frame, u32 first_bone, u32 bones);   // bones: which of them, a bit each
+void write_pose_of_bone(u32 animation, u16 frame, u32 bone_number, u32 to);   // three angles, 8 bytes on a position
 void lay_bone(u32 one_bone, const maths::BoneRest& pose);
-u32 keep_poses(u32 file, u32 bytes);                    // -> where the file is kept for the battle; 0: it is no file of poses
-void pose_bones(u32 file, u16 frame, u32 first_bone, u32 bones);   // bones: which of them, a bit each
-void write_pose_of_bone(u32 file, u16 frame, u32 bone_number, u32 to);   // three angles, 8 bytes on a position
+maths::BoneRest pose_of_file(u32 first, u32 second);    // from the two words of a file, which counts angles the other way round
 
 } // namespace figures

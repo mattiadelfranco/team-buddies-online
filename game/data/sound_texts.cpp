@@ -1,10 +1,7 @@
 // sound_texts.cpp - see sound_texts.h.
 #include "sound_texts.h"
-#include "text_file.h"
-#include "game/console/psx.h"
-#include "shared/files.h"
+#include "values_folder.h"
 #include <algorithm>
-#include <fstream>
 #include <iterator>
 #include <string>
 
@@ -13,26 +10,14 @@ namespace {
 
 Voice s_voices[VOICES];
 u8 s_groups[WEAPON_GROUPS];
-u64 s_hash;
-
-// In values/ beside the program (a build from the sources), or in maker/, where a release has them (battle_values.cpp)
-std::string path_of(const std::string& name) {
-    const std::string own = g_base_dir + "values" + PATH_SEP + name;
-    return file_exists(own) ? own : g_base_dir + "maker" + PATH_SEP + "values_" + name;
-}
 
 // read_line(a line of it), for each that says something
 template <class ReadLine> void read(const std::string& name, const char* mark, ReadLine read_line) {
-    std::ifstream file(path_of(name), std::ios::binary);
-    const std::string text{std::istreambuf_iterator<char>(file), {}};
-    if (text.empty()) fatal("A file of the game is missing or damaged:\n%s\nInstall the game again.", path_of(name).c_str());
-    for (const char letter : text) s_hash = (s_hash ^ (u8)letter) * 1099511628211ull;   // as FNV-1a
-    try {
+    values_folder::made_of(name, [&](const std::string& text) {
         const text_file::Lines lines = text_file::read(text, mark, {}).heading;
         for (size_t at = 1; at < lines.size(); at++) read_line(lines[at]);
-    } catch (const text_file::Error& error) {
-        fatal("values/%s, %s.", name.c_str(), error.what());
-    }
+        return true;
+    });
 }
 
 // Every voice in its place: its number, its pause, its sign, its steps
@@ -64,12 +49,10 @@ void read_groups() {
 } // namespace
 
 void open() {
-    s_hash = 14695981039346656037ull;                 // FNV-1a, 64 bits
     read_voices();
     read_groups();
 }
 
-u64 hash() { return s_hash; }
 const Voice& voice(u32 which) { return s_voices[which]; }
 u32 sounds_of_group(u32 group) { return s_groups[group]; }
 

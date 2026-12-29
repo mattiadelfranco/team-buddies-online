@@ -40,7 +40,6 @@ int convert(const std::filesystem::path& cue, const std::filesystem::path& folde
         convert_sounds(archive, files);
         progress(SOUNDS_DONE);
         convert_music(disc, files, [&](double so_far) { progress(SOUNDS_DONE + int(so_far * (MUSIC_DONE - SOUNDS_DONE))); });
-        convert_program_tables(disc, files);
         files.put_in_place();
         return DONE;
     } catch (const DiscError& error) {

@@ -16,7 +16,7 @@ constexpr char FOLDER[] = "game_data";
 constexpr char LIST[] = "files.txt";
 
 // Goes up with every change to what the converter writes: the data made by another version is made again
-constexpr int VERSION = 14;
+constexpr int VERSION = 15;
 
 inline std::string first_line_of_list() { return "TBDATA " + std::to_string(VERSION) + "\n"; }
 
@@ -29,10 +29,6 @@ inline bool is_level(uint32_t number) { return number >= FIRST_LEVEL && is_laid_
 // So are the rules of the battles and missions, a file each, of which the converter leaves nothing
 constexpr uint32_t FIRST_RULES = 559, RULES = 54;
 inline bool is_rules(uint32_t number) { return number >= FIRST_RULES && number - FIRST_RULES < RULES; }
-
-// and when crates and power-ups fall. The settings of all the maps are the first part of two files, the same in both: the converter
-// puts zeros there in the rows of the maps with a text
-inline bool has_settings_of_maps(uint32_t number) { return number == 955 || number == 956; }
 
 // A file of BUDDIES.DAT, the disc's archive, as the disc has it but for those: the game knows them by their numbers
 inline std::string entry_name(uint32_t number) {
@@ -64,8 +60,5 @@ inline bool is_only_heard(const std::string& name) {
         if (name == entry_name(number)) return true;
     return name.rfind("sounds/", 0) == 0 || name.rfind("music/", 0) == 0;
 }
-
-// Numbers that the disc has inside the game's programs, those of a subject: text, a line for each table, its name and its numbers
-inline std::string numbers_name(const std::string& subject) { return "numbers/" + subject + ".txt"; }
 
 } // namespace game_data

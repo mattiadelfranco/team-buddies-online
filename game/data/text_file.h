@@ -37,6 +37,9 @@ struct Sections {
     const Lines& section(const char* called) const;    // without lines when the text has none of that name
 };
 
+// The lines of a text that has no sections. What follows a # is left out, and so are lines without words
+Lines lines_of(std::string_view all);
+
 // Lines that are empty or begin with # are left out. The first word has to be `mark`. The words are parts of `all`, which has to stay
 Sections read(std::string_view all, const char* mark, const std::vector<const char*>& names);
 
