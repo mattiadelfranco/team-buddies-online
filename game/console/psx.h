@@ -437,7 +437,7 @@ bool netplay_ghosts();    // a match whose session ended goes on, or is being lo
 bool netplay_player_gone(int slot); // that player left the online session or lost the connection: its pad stays neutral
 // online: one full-screen view per machine (online_view.cpp)
 extern bool g_view_filter;       // this match runs with all views full screen: the other players' are left out
-void view_match_step();          // rt_call: the match loop is about to run its next step
+void view_match_step();          // the match loop (match_turn.cpp) is about to run its next step
 void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
 void picture_for_rules(CPU* c);  // view_blocks.cpp: in place of the picture of a step, only what the rules need of it
 bool bench_is_beside_effect(u32 where);   // two bytes of RAM (an offset) that the game fills by chance and nothing reads

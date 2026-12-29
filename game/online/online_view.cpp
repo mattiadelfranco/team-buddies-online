@@ -3,7 +3,7 @@
 // A match is drawn once per view, one after the other (battle_picture.cpp). Two things turn that into one full-screen picture
 // per machine:
 //   1. The split layout is set to "one full-screen view" for the whole match. That is emulated state, so every
-//      machine does the same write at the same point (before each step of the match loop, f_SYS_80039C64); the
+//      machine does the same write at the same point (before each step of the match loop, match_turn.cpp); the
 //      game then creates all views full screen, on top of each other.
 //   2. The port does not draw the other players' views (online_shows_view). The machines differ only in what they draw.
 //   3. The radar, as the host's rules say (netplay_rules().radar): by default the map and every team's base, without
