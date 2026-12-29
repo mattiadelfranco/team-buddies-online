@@ -49,6 +49,8 @@ const u32 FIRST_PALETTE = ra(0x800C04BCu);     // the number of the colours of a
 // The part of the map that is in use from now on, in blocks of 8 squares
 void use_part(CPU* c, s32 column, s32 row, s32 end_column, s32 end_row);
 
+maths::Lights lights_of_level();               // from where the battle keeps them
+
 // The number of the kind of ground at a place, 0 off the map
 const u32 KINDS = ra(0x800BB3F8u);             // -> a byte each, four to a square, row by row from the map's least x and z
 u32 kind_at(const Vector& place);

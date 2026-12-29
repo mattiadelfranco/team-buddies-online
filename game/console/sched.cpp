@@ -395,7 +395,6 @@ static void dma_run(int n) {
             if (!view) return;
             in_world = view;
             gpu_hd_backdrop(*view);
-            for (u32 behind : hd_src_behind(at)) send(behind);
             gpu_hd_ground(*view);
         };
         auto put = [&](u32 at, const auto& self) -> void {

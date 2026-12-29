@@ -48,14 +48,12 @@ int s_views; // views drawn so far
 std::map<int, View> s_last_views;        // by number
 std::unordered_map<u32, scene::PortDraws> s_port_draws; // what the port draws from the scene of the things of this view (scene_things.h), by where they lie
 std::unordered_set<int> s_replaced;     // the same by their number, of the last views: what the game draws of them is left out
-enum FarKind { FAR_BACKDROP, FAR_KEPT, FAR_STRIP, FAR_GROUND };
+enum FarKind { FAR_BACKDROP, FAR_GROUND };
 struct Far { u32 lo, hi; int view, age; FarKind kind; };
-std::vector<Far> s_far;                  // the game's own backdrop and ground, not drawn; the backdrop where it is kept, behind all; the strip under the rim, where it is drawn anew
+std::vector<Far> s_far;                  // the game's own backdrop and ground, with the strip under its rim: not drawn
 u32 s_far_open;
 FarKind s_far_kind;
-bool s_in_ground;                        // the game writes the squares, and the strip under the rim among them
 std::unordered_map<u32, HdView> s_begins; // the list going out: the packet each view begins with
-std::unordered_map<u32, std::vector<u32>> s_behind; // ...with the packets that come before its ground
 std::unordered_set<u32> s_world_ends;    // ...and the last one of a battle's view that is in the world
 std::unordered_set<u32> s_hidden;
 struct Span { u32 lo, hi; int obj; int age; int view; };
@@ -181,6 +179,7 @@ static void note_battle_view(u32 part_of_screen, u32 view) {
     View& noted = note_view(scene.camera);
     noted.seen.before = camera_a_frame_before(scene.camera);
     noted.seen.ground = hd_squares_of(scene);
+    hd_back_note(part_of_screen, noted.seen);
     const auto things = std::make_shared<scene::Drawing>(scene.camera);
     scene::add_things(scene, *things);
     noted.seen.things = things;
@@ -331,53 +330,11 @@ static void far_ends() {
     s_far_open = 0;
 }
 
-static void note_rim() {
-    if (!s_view || !hd_back_on()) return;
-    hd_back_map();
-    HdView& view = s_last_views[s_views].seen;
-    view.backdrop = true;
-    view.own = hd_back_own();
-}
+void hd_src_ground() { far_begins(FAR_GROUND); }
+void hd_src_ground_end(CPU*) { far_ends(); }
+void hd_src_sky() { if (s_view && s_last_views[s_views].seen.backdrop) far_begins(FAR_BACKDROP); }
+void hd_src_sky_end(CPU*) { far_ends(); }
 
-void hd_src_ground() {
-    s_in_ground = true;
-    far_begins(FAR_GROUND);
-    note_rim();
-}
-void hd_src_ground_end(CPU*) {
-    far_ends();
-    s_in_ground = false;
-}
-
-void hd_src_sky() { // the game's sky of shaded cells: on a map that keeps it, its colours are noted and the port draws them
-    if (!s_view || !hd_back_on()) return;
-    if (HdView& view = s_last_views[s_views].seen; hd_back_own() && view.backdrop) {
-        const u32 at = 0x1F80037Cu, colours = ra(0x800C00E8u);
-        for (u32 k = 0; k < 2; k++) view.cell[k] = ((s16)mem_read16(at + 120 + k * 2) + 6) / 8;
-        for (u32 k = 0; k < 81; k++) view.sky[k] = mem_read32(colours + k * 4);
-        far_begins(FAR_BACKDROP);
-        return;
-    }
-    if (!hd_back_own()) far_begins(FAR_BACKDROP);
-}
-
-void hd_src_far() {
-    const bool is_strip = s_in_ground;         // the one under the rim; else the backdrop
-    if (is_strip) far_ends();
-    if (hd_back_on() && !hd_back_own()) far_begins(FAR_BACKDROP);
-    else if (!is_strip) far_begins(FAR_KEPT);
-    else if (hd_back_on() && hd_back_strip()) far_begins(FAR_STRIP);
-}
-
-void hd_src_far_end(CPU*) {
-    far_ends();
-    if (s_in_ground) far_begins(FAR_GROUND);
-}
-
-const std::vector<u32>& hd_src_behind(u32 addr) {
-    const auto packets = s_behind.find(addr);
-    return packets == s_behind.end() ? NONE : packets->second;
-}
 bool hd_src_world_ends(u32 addr) { return s_world_ends.count(addr) != 0; }
 const HdView* hd_src_view_at(u32 addr) {
     if (s_begins.empty()) return nullptr;
@@ -396,7 +353,6 @@ void hd_src_list(u32 addr) {
     s_held.clear();
     s_begins.clear();
     s_world_ends.clear();
-    s_behind.clear();
     s_hidden.clear();
     s_before.clear();
     s_veils.clear();
@@ -415,15 +371,13 @@ void hd_src_list(u32 addr) {
     std::unordered_map<int, std::vector<Drawn>> faces; // a model's packets, but for the see-through ones
     std::vector<Entry> order;
     std::sort(s_far.begin(), s_far.end(), [](const Far& a, const Far& b) { return a.lo < b.lo; });
-    std::unordered_map<int, u32> began;      // the packet a battle's view begins with
-    std::unordered_map<int, std::vector<u32>> behind; // the game's own backdrop where it is kept, by view
     std::unordered_map<int, u32> world_ends; // the last packet so far of a view that is in the world
     const auto begin_battle_view = [&](int number, u32 at) {
         View& view = s_last_views[number];
         view.opens = 0;
         HdView& seen = s_begins[at] = view.seen;
         if (!ground) seen.ground = nullptr;
-        world_ends[number] = began[number] = at;
+        world_ends[number] = at;
     };
     for (u32 guard = 0; guard < 0x100000; guard++) {
         const u32 hdr = mem_read32(0x80000000u | addr);
@@ -450,9 +404,7 @@ void hd_src_list(u32 addr) {
                     auto f = std::upper_bound(s_far.begin(), s_far.end(), addr, [](u32 a, const Far& b) { return a < b.lo; });
                     if (f != s_far.begin() && addr < (--f)->hi) {
                         f->age = 100;
-                        if (f->kind == FAR_STRIP) s_list[addr].strip = true;
-                        else if (f->kind == FAR_KEPT) behind[f->view].push_back(addr);
-                        else if (f->kind != FAR_GROUND || ground) s_hidden.insert(addr);
+                        if (f->kind != FAR_GROUND || ground) s_hidden.insert(addr);
                         world_ends[f->view] = addr;
                     }
                 }
@@ -462,12 +414,6 @@ void hd_src_list(u32 addr) {
         addr = hdr & RAM_MASK & ~3u;
     }
     for (const auto& [number, last] : world_ends) s_world_ends.insert(last);
-    for (const auto& [number, packets] : behind) {
-        const auto view = began.find(number);
-        if (view == began.end()) continue;
-        s_held.insert(packets.begin(), packets.end());
-        s_behind[view->second] = packets;
-    }
     std::vector<int> veils;
     for (const auto& m : s_models)
         if (!m.second.empty() && s_list[m.second.front()].obj == m.first && see_through(m.second)) { // not by the ink of a part

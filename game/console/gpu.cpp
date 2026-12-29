@@ -784,7 +784,7 @@ void gpu_hd_ground(const HdView& seen) {
     // a pad lies over what an explosion leaves on the ground, and a hill before it hides it
     hd_marked_squares(seen, {seen.ground->pads, seen.ground->all.size()}, DEEP_ON_GROUND);
     if (seen.things) seen.things->show_on_ground(before, (float)s_offx, (float)s_offy, st);
-    if (!seen.backdrop || seen.own) return;
+    if (!seen.backdrop || seen.own_sky) return;
     HdView strip = seen;
     strip.strip = true;
     hd_backdrop(strip, hd_deep(st, DEEP_SOLID, DEEP_STRIP));
@@ -862,7 +862,6 @@ static void draw_polygon() {
         if (h.fx) return; // an effect the port draws (gpu_hd_fx)
         if (h.obj) hd_thing = DEEP_MODEL + h.obj;
         if (h.veil) semi = false; // between gpu_hd_veil()'s two calls
-        if (h.strip && tex) hd_tile = HD_STRIP;
         const int hd_view = 1 + (s_offy & 1023) * 1024 + (s_offx & 1023);
         int box[4] = {255, 255, 0, 0}; // of the picture
         for (int k = 0; k < n; k++) { box[0] = std::min<int>(box[0], v[k].u); box[1] = std::min<int>(box[1], v[k].v); box[2] = std::max<int>(box[2], v[k].u); box[3] = std::max<int>(box[3], v[k].v); }

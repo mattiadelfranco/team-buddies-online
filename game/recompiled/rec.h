@@ -2037,10 +2037,9 @@ REC_API void hd_src_mesh(CPU* c);
 REC_API void hd_src_view_opens();     // the packet that gives a view its part of the screen comes next
 REC_API void hd_src_ground();         // the ground's routine begins: the view's camera is set
 REC_API void hd_src_ground_end(CPU* c);
-REC_API void hd_src_sky();            // the game's sky of shaded cells begins
-REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
-REC_API void hd_src_far_end(CPU* c);  // ...and ends
-// hd_effect.cpp (the same trial): the shade of a thing on the ground, the sight, the frame round a chosen crate, what the port draws
+REC_API void hd_src_sky();            // the game's sky of shaded cells begins...
+REC_API void hd_src_sky_end(CPU* c);  // ...and ends
+// hd_effect.cpp (the same trial): the shade of a thing on the ground, the sight, what the port draws
 REC_API void hd_fx_shade(CPU* c);
 REC_API void hd_fx_shade_end(CPU* c);
 REC_API void hd_fx_sight(CPU* c);

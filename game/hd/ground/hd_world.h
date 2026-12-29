@@ -4,6 +4,7 @@
 #include "hd_squares.h"
 #include "game/hd/scene/scene_camera.h"
 #include "game/hd/scene/scene_drawing.h"
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -23,7 +24,7 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
 struct HdView;                 // below: a view's camera
-struct HdPacket { int obj = 0; int model = -1; bool strip = false; enum Turn : u8 { WHOLE, FAR_SIDE, NEAR_SIDE }; bool fx = false, veil = false; }; // obj: the number of the model it is of, 0 none
+struct HdPacket { int obj = 0; int model = -1; enum Turn : u8 { WHOLE, FAR_SIDE, NEAR_SIDE }; bool fx = false, veil = false; }; // obj: the number of the model it is of, 0 none
 HdPacket hd_src_packet(u32 addr);
 int hd_src_views();           // views drawn so far, the one being drawn among them
 int hd_src_views_of_a_frame(); // a view has the number it had a frame before and these
@@ -68,25 +69,27 @@ const std::vector<HdArmDot>& hd_arm_dots(int which); // spread over all its face
 // hd_back.cpp: what lies beyond the map's rim, in place of the game's own
 namespace scene { class Drawing; }
 struct HdStanding { int model; scene::Place place; }; // one of the level's own HD models (hd_scene.h), and where
+// The sky that a virtual map keeps: 8 x 8 cells, fixed on the picture, shaded between the colours at their corners (red lowest)
+constexpr int HD_SKY_CELLS = 8;
+struct HdOwnSky {
+    int cell_wide, cell_high;                  // in the view's own dots
+    std::array<u32, (HD_SKY_CELLS + 1) * (HD_SKY_CELLS + 1)> colours;   // row by row, from the top left
+};
 struct HdView : SceneCamera {
     int number = 0;                            // of the views drawn so far (hd_src_views)
     std::optional<SceneCamera> before;         // a battle's: this view's camera a frame before; none: the view is new, or its camera is at another place
     std::shared_ptr<const HdSquares> ground;   // drawn by the port, null: not in this view
     std::shared_ptr<const scene::Drawing> things; // the port's own from the scene (scene_things.h), null: not a battle's view
     bool backdrop = false;                     // what lies beyond the rim is drawn by the port
-    bool own = false;                          // no backdrop of ours: the game's own sky, `sky` in 8 x 8 cells of that size, 0: it draws none
-    int cell[2] = {};
-    u32 sky[81] = {};
+    std::optional<HdOwnSky> own_sky;           // ... and it is the game's own; none: the port's wall and bushes
     bool strip = false;                        // only the bushes below the rim: over the ground's far side
 };
 const int HD_BACK_COLUMNS = 10;                // the picture is read in 10 x 2 cells (the shader's, made for the button prompts)
 int hd_back_world();                           // whose backdrop is shown (hd_paint.h)
-void hd_back_map();                            // a view begins: another map takes the backdrop of its own world
-bool hd_back_strip();                          // ...with the strip under the rim drawn anew (fascia-vr.png in the TB_HD folder)
-bool hd_back_own();                            // this map keeps the game's own sky, strip under the rim and wave there
+void hd_back_note(u32 part_of_screen, HdView& view); // a view begins (-> view_picture): what lies beyond the rim there, from the battle's memory
+bool hd_back_own();                            // this map keeps the game's own sky, and the earth under its rim (scene_rim.h)
 bool hd_back_on();                             // the picture is there and the renderer draws it
 const HdView* hd_src_view_at(u32 addr);        // a view begins with this packet: what the port draws of it comes first
-const std::vector<u32>& hd_src_behind(u32 addr); // ... these packets, the game's own backdrop where it is kept, come before the ground of that view
 bool hd_src_hidden(u32 addr);                  // the game's own backdrop and ground: not drawn
 bool hd_src_world_ends(u32 addr);              // ... and this packet is the last of a battle's view that is in the world
 void gpu_hd_backdrop(const HdView& seen);      // gpu.cpp: what the port draws of it, first what lies beyond the map's rim
@@ -142,7 +145,6 @@ void hd_net_light(const HdPiece& piece, float at, const float* table, HdPoint* o
 // hd_model.cpp: flat faces with the port's own pictures: crates, pads, bases. GpuDrawState::hd_tile = HD_PICTURE + number,
 // the vertices' u, v = the game's within the picture
 const int HD_PICTURE = 16384; // above the squares of the largest map (120 x 120)
-const int HD_STRIP = 32000;                    // the strip under a virtual map's rim (hd_back.cpp)
 struct HdPaint { int hull = -1, panel = -1; }; // a vehicle's own colours, 0xRRGGBB; -1: those of the game's picture
 int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx = 0, float ly = 0, HdPaint own = {}); // lx, ly: towards the light in a pad's picture
 bool hd_picture_plain(int n);                  // one colour all over: any corners of it will do
