@@ -10,6 +10,7 @@ How the build works: `docs/BUILDING.md`.
   compiled with `recomp/module/`.
 - `converter/` — `convert_disc`, run by `make_game`: the disc's data as files of ours, once. It alone is to know the
   disc's formats; a new kind of file is a part of its own (`parts.h`). A change to what it writes raises `VERSION` in `game_data.h`.
+  Of the models and pictures of a battle's things it writes the measures alone (`measures.h`): the port draws its own, found by a number.
 - **Two games**: this branch's is the battles' (Online, Offline Battle). Story Mode starts the 0.19 game (branch `stable-0.19`), packed
   whole in the release and made in the background by `launcher/services/story_game.cpp`. A fix to the story goes to that branch.
 - `game/` — the program that plays the battles:
@@ -37,7 +38,7 @@ How the build works: `docs/BUILDING.md`.
 
 ## Hard boundaries (checked by `tools/check_arch.py`, rules in `tools/arch_policy.json`)
 - `server/` includes only `server/`; the game and the launcher share only `server/tbmatch_proto.h` with it.
-- `recomp/` includes only `recomp/`; `converter/` only `converter/`, and the others take only `game_data.h` from it.
+- `recomp/` includes only `recomp/`; `converter/` only `converter/`, and the others take only `game_data.h` and `measures.h` from it.
 - `launcher/` takes nothing from `game/`, only from `shared/`; `shared/` includes only itself and `third_party/`.
 - `game/battle/` includes only itself, `game/data/`, `game/recompiled/`, `game/console/` and `shared/`: never how things are drawn, sent or shown. The exceptions
   of today are the policy's `baseline`, which only shrinks.

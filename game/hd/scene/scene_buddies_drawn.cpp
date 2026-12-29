@@ -22,7 +22,7 @@ bool is_half_seen(u32 buddy) {
 }
 
 HdBuddy::Part own_part_of(const BuddyPiece& piece) {
-    return piece.of == BuddyPiece::ITS_OWN ? hd_buddy_part_of(hd_mesh_hash(mesh_part::polygons(piece.part))) : HdBuddy::NONE;
+    return piece.of == BuddyPiece::ITS_OWN ? hd_buddy_part_of(mesh_part::shape(mesh_part::of(piece.its_mesh, piece.number))) : HdBuddy::NONE;
 }
 
 // Where a part is when an animation of the player's pack may move it
@@ -81,7 +81,7 @@ private:
         if (part == HdBuddy::HIDDEN) return;     // another part's drawing has it in it
         Dress dress;                             // its body flashes, a Buddy's own or another's such as a ghost's
         if (piece.of == BuddyPiece::ITS_OWN && piece.number == BODY_BONE) dress.flash = unit::flashes(buddy_);
-        const PlacedPart placed = placed_part({buddy_, piece.of * PARTS_OF_A_MODEL + piece.number}, piece.part, piece.place, dress);
+        const PlacedPart placed = placed_part({buddy_, piece.of * PARTS_OF_A_MODEL + piece.number}, piece.its_mesh, piece.number, piece.place, dress);
         if (part != HdBuddy::NONE) return add_own(part, placed, dress.flash != 0);
         const PortModel model = port_model_of(placed, NO_WEAPON);
         if (model.number != PortModel::NONE) drawn_.things.push_back({placed.who, placed.place, model.number, tint_of(placed)});

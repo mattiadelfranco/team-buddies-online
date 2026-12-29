@@ -2,6 +2,7 @@
 #include "scene_mesh_look.h"
 #include "game/battle/memory/game_records.h"
 #include "scene_painted_solid.h"
+#include "game/data/level_shapes.h"
 #include "game/hd/models/picture_part.h"
 #include "game/renderer/texpack.h"
 #include <algorithm>
@@ -69,19 +70,8 @@ void add_look(Hash& hash, const Look& look, const MeshStyle& style) {
 
 u64 hash_of(const PlacedPart& part, const MeshStyle& style) {
     Hash hash;
-    int left = 255, top = 255, right = 0, bottom = 0;
-    for (u32 record = part.polygons; const u32 first_word = mem_read32(record);) {
-        const bool is_face = first_word & polygons::IS_FACE, has_picture = is_face && first_word & polygons::HAS_PICTURE;
-        const u32 size = !is_face ? polygon_corners::SIZE : has_picture ? polygon_face::PICTURE_SIZE : polygon_face::PLAIN_SIZE;
-        for (u32 at = 0; at < size; at += 4) hash.add(mem_read32(record + at));
-        const bool has_fourth = polygons::number_in(first_word, 3) != polygon_face::NO_FOURTH;
-        for (u32 i = 0; has_picture && i < (has_fourth ? 4u : 3u); i++) {
-            const int x = polygon_face::picture_x(record, i), y = polygon_face::picture_y(record, i);
-            left = std::min(left, x), top = std::min(top, y), right = std::max(right, x), bottom = std::max(bottom, y);
-        }
-        record += size;
-    }
-    if (right >= left) hash.add(hash_of_picture_part(picture_of(part.look, left, top, right, bottom)));
+    hash.add(part.shape);
+    hash.add(hash_of_picture_part(picture_of(part.look, 0, 0, 0, 0)));
     add_look(hash, part.look, style);
     return hash.result();
 }
@@ -89,7 +79,7 @@ u64 hash_of(const PlacedPart& part, const MeshStyle& style) {
 const HdSolid& kept_solid(const PlacedPart& part, const MeshStyle& style) {
     Kept& kept = s_kept[hash_of(part, style)];
     kept.unseen = 0;
-    if (!kept.solid) kept.solid = solid_of(mesh_at(part.polygons), part.look, style);
+    if (!kept.solid) kept.solid = solid_of(mesh_of_level(part.shape), part.look, style);
     return *kept.solid;
 }
 
@@ -97,7 +87,7 @@ const HdSolid& kept_solid(const PlacedPart& part, const MeshStyle& style) {
 // Its light is even: it is glass, ice or a glow
 void add_half_seen(Drawing& drawing, const PlacedPart& placed) {
     constexpr u8 AS_IT_IS = 128;               // of a picture's colours
-    const Mesh mesh = mesh_at(placed.polygons);
+    const Mesh mesh = mesh_of_level(placed.shape);
     Pictured pictured;
     const PicturePart picture = picture_of(placed.look, mesh).value_or(PicturePart{});
     pictured.picture = kept_cut_out(picture, Dots::WHOLLY_THERE);
@@ -136,14 +126,14 @@ void add_half_seen(Drawing& drawing, const PlacedPart& placed) {
 
 // ----------------------------------------------------------------
 void add_mesh(Drawing& drawing, const PlacedPart& part, const MeshStyle& style) {
-    if (!part.polygons) return;
+    if (!level_shapes::words_of(part.shape)) return;   // the port has no drawing of one of the disc's: nothing is seen of it
     if (part.look.is_see_through) add_half_seen(drawing, part);
     else drawing.solid(part.who, part.place, kept_solid(part, style));
 }
 
 // Asked of every part of every view, so each answer is kept as long as the pictures are the same
 bool shows_pictures_of_level(const PlacedPart& part) {
-    if (!texpack::active() || !part.polygons) return false;
+    if (!texpack::active() || !level_shapes::words_of(part.shape)) return false;
     static u32 s_generation = 0;
     static std::unordered_map<u64, bool> s_answers;     // by the hash of the part
     static std::unordered_map<u32, bool> s_before_hit;  // by its shape: white for a moment, it has no picture to look for
@@ -152,10 +142,10 @@ bool shows_pictures_of_level(const PlacedPart& part) {
         s_answers.clear();
         s_before_hit.clear();
     }
-    if (part.look.is_hit) return s_before_hit[part.polygons];
+    if (part.look.is_hit) return s_before_hit[part.shape];
     const auto [answer, is_new] = s_answers.try_emplace(hash_of(part, {}));
-    if (is_new) answer->second = level_has_pictures_for(mesh_at(part.polygons), part.look);
-    return s_before_hit[part.polygons] = answer->second;
+    if (is_new) answer->second = level_has_pictures_for(mesh_of_level(part.shape), part.look);
+    return s_before_hit[part.shape] = answer->second;
 }
 
 void forget_unseen_meshes() {

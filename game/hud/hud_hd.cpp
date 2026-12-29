@@ -382,12 +382,8 @@ void pod_puff(VecPic& p, float u, float x, float y, float over) {
 void pod(VecPic& p, float u, float x, float y, const HdPod& q) {
     static const Shades FLASH = {0xD8DCE0, 0xFFFFFF, 0xFFFFFF};
     capsule(p, x * u, (y + 3) * u, u, q.hit ? FLASH : team_of(q.team), q.hit ? 1 : q.full, q.hot ? 0xFFD84A : INK);
-    if (q.toy >= 0 && hd_item(p, q.toy, q.sprite, q.crc, (x + 15) * u, (y + 75) * u, 44 * u, q.team)) {}
+    if (q.toy.toy >= 0 && hd_item(p, q.toy, (x + 15) * u, (y + 75) * u, 44 * u, q.team)) {}
     else if (q.item != HD_NONE) hd_icon(p, q.item, (x + 15) * u, (y + 75) * u, 44 * u, q.team);
-    else if (q.item_px && q.item_w > 0 && q.item_h > 0) {
-        const float z = 46.f / std::max(q.item_w, q.item_h), w = q.item_w * z, h = q.item_h * z;
-        vec_image(p, q.item_px, q.item_w, q.item_h, (x + 37 - w / 2) * u, (y + 98 - h / 2) * u, w * u, h * u);
-    }
     if (q.badge != HD_NONE) hd_icon(p, q.badge, (x + 33) * u, y * u, 50 * u); // on its shoulder
     if (q.steered || q.hot) { // white: who the click would steer
         Pen m{p, {x * u, (y + 3) * u, u}};

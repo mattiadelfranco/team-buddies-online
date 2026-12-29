@@ -13,8 +13,8 @@ struct PlacedPart;                                 // scene_model.h
 struct BuddyPiece {
     enum Of { ITS_OWN, HELD, WORN, BESIDE };       // BESIDE: of the second model that some types have, a ninja's sword
     Of of;
-    u32 number;                                    // of the part in its model
-    u32 part;                                      // -> its record (mesh_part)
+    u32 its_mesh;                                  // -> the model's mesh,
+    u32 number;                                    // and which of its parts it is
     Place place;
 };
 

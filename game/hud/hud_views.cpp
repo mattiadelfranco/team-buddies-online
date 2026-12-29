@@ -224,7 +224,6 @@ bool changed(Slot& s, const Key& k) {
     return true;
 }
 
-std::map<int, BuildIcon> s_toys; // the pods' pictures, read when a pod is drawn
 
 } // namespace
 
@@ -279,15 +278,7 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
                 for (const TeamPod& q : v.team.pods) {
                     pods.push_back(q.picture);
                     pods.back().hot = q.place >= 0 && q.place == hot && !q.picture.steered;
-                    if (q.toy < 0) continue;
-                    BuildIcon& pic = s_toys[q.toy];
-                    if (!build_hud_toy_picture(q.toy, pic)) continue;
-                    pods.back().item_px = pic.px.data();
-                    pods.back().item_w = pic.w;
-                    pods.back().item_h = pic.h;
-                    pods.back().toy = q.toy;
-                    pods.back().sprite = pic.name;
-                    pods.back().crc = pic.crc;
+                    if (q.toy >= 0) pods.back().toy = build_hud_toy_picture(q.toy);
                 }
                 hd_pods(s.p, pod_unit, pods);
                 s.o.version++;
@@ -338,13 +329,9 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
                 float x = 0;
                 auto box = [&] { hd_plate(s.p, x * u, 0, 92 * u, 92 * u, 18 * u, u, PLATE_NIGHT, 0.86f); };
                 if (v.team.free_build) { box(); hd_icon(s.p, HD_GLOBE, (x + 12) * u, 12 * u, 68 * u); x += 108; }
-                BuildIcon pic;
                 if (building > 0) {
                     box();
-                    if (build_hud_item_picture(building, pic) && !hd_item(s.p, pic.toy, pic.name, pic.crc, (x + 12) * u, 12 * u, 68 * u, its_team)) {
-                        const float z = 68.f / std::max(pic.w, pic.h), w = pic.w * z, h = pic.h * z;
-                        vec_image(s.p, pic.px.data(), pic.w, pic.h, (x + 46 - w / 2) * u, (46 - h / 2) * u, w * u, h * u);
-                    }
+                    if (const ToyPicture its = build_hud_item_picture(building); its.toy >= 0) hd_item(s.p, its, (x + 12) * u, 12 * u, 68 * u, its_team);
                 }
                 s.o.version++;
             }

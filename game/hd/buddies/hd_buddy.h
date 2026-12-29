@@ -31,7 +31,7 @@ bool hd_buddy_in_battle(u32 object);              // it is one of the battle's u
 u32 hd_buddy_look(const std::string& name);      // a kind of Buddy by its name in docs/TBBUDDY_FORMAT.md: a bit for each HdBuddy::look it has, 0: none
 int hd_buddy_look_of(u32 kind);                   // the HdBuddy::look of a kind of unit by its number, -1: it is no Buddy
 int hd_buddy_mood(const std::string& name);       // an expression by its name there: HdBuddy::mood, -1: none
-HdBuddy::Part hd_buddy_part_of(u32 hash);        // which part of a Buddy a mesh is (hd_mesh_hash), NONE: of no Buddy
+HdBuddy::Part hd_buddy_part_of(u32 hash);        // which part of a Buddy a mesh is (mesh_part::shape), NONE: of no Buddy
 // How a unit looks now, all but where its parts are; HdBuddy::unit is 0 when it is no Buddy. Its face and its lean change little by
 // little, so what they were is remembered from one vblank to the next: it may be asked as often as one likes, for a picture only
 HdBuddy hd_buddy_of(u32 unit);
