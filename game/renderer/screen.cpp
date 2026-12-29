@@ -8,7 +8,6 @@ Renderer* g_renderer;
 namespace {
 
 constexpr int MEMORY_WIDE = 1024, MEMORY_HIGH = 512;   // of the renderer's, where both pictures are
-constexpr u32 BLACK = 0;
 
 int s_shown;                                         // the picture on the screen, 0 or 1
 bool s_is_on;                                        // or else the screen is dark
@@ -35,7 +34,7 @@ void take_away_old_hud() {
 void screen::go_dark() {
     s_is_on = false;
     s_shown = 1;                                     // so the first picture is drawn below
-    if (g_renderer) g_renderer->fill(0, 0, MEMORY_WIDE, MEMORY_HIGH, BLACK);
+    if (g_renderer) g_renderer->make_black(0, 0, MEMORY_WIDE, MEMORY_HIGH);
 }
 
 void screen::turn_over() {
@@ -57,29 +56,20 @@ GpuDrawState screen::only_in(const Part& part) {
 }
 
 void screen::make_black(const Part& part) {
-    if (g_interp_on) interp_rec_fill(part.left, top() + part.top, part.wide, part.high, BLACK);
-    g_renderer->fill(part.left, top() + part.top, part.wide, part.high, BLACK);
+    if (g_interp_on) interp_rec_black(part.left, top() + part.top, part.wide, part.high);
+    g_renderer->make_black(part.left, top() + part.top, part.wide, part.high);
 }
 
 void screen::darken(const Part& part, u8 by) {
-    constexpr u16 TAKEN_AWAY = 2 << 5;               // how it is mixed with what is there (GpuDrawState::texpage)
-    GpuDrawState state = only_in(part);
-    state.texpage = TAKEN_AWAY;
-    const int left = part.left, top_row = top() + part.top;
-    if (g_interp_on) interp_rec_rect(left, top_row, part.wide, part.high, by * 0x010101u, 0, 0, PF_SEMI, state, false, false);
-    g_renderer->rect(left, top_row, part.wide, part.high, by, by, by, 0, 0, PF_SEMI, state, false, false);
+    const GpuDrawState state = only_in(part);
+    const int top_row = top() + part.top;
+    if (g_interp_on) interp_rec_dark(part.left, top_row, part.wide, part.high, by, state);
+    g_renderer->darken(part.left, top_row, part.wide, part.high, by, state);
 }
 
 // ---------------------------------------------------------------- the window
 
-static u16* s_vram;                                  // the renderer's own copy of its memory
-
-u16* gpu_vram() { return s_vram; }
-
-void gpu_init() {
-    s_vram = new u16[MEMORY_WIDE * MEMORY_HIGH]();
-    gpu_power_on();
-}
+void gpu_init() { gpu_power_on(); }
 
 void gpu_power_on() { screen::go_dark(); }
 
