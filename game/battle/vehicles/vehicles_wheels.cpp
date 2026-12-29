@@ -9,6 +9,9 @@
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "game/battle/maths/calculations.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/maths/matrices.h"
 #include "vehicles.h"
 
 namespace vehicles_ours {
@@ -18,7 +21,6 @@ using shots::cosine;
 using shots::ONE;
 using shots::scaled;
 using shots::sine;
-using shots::StackRoom;
 using shots::Vector;
 using shots::vector_at;
 using shots::write_vector;
@@ -29,17 +31,6 @@ const u32 MOVING_ROUTINES = ra(0x800C6B44u);      // the table of a vehicle that
 const u32 GRAVITY = ra(0x800BE800u);              // what it adds to a velocity in a step
 const u32 MILLISECONDS = ra(0x800BDF9Cu);         // the battle's clock
 
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_ON_SQUARE = ra(0x80075994u);    // (a thing, 0): notes which square of ground it is on now
-const u32 ROUTINE_OFF_SQUARE = ra(0x80075A48u);   // (a thing): the same for one beyond the edge of the map
-const u32 ROUTINE_MATRIX = ra(0x800B1190u);       // (three angles, where the matrix goes)
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu); // (a place): the ground's height there
-const u32 ROUTINE_GROUND_NORMAL = ra(0x800A9794u); // (x, z, where to): the direction square to the ground
-const u32 ROUTINE_TOO_STEEP = ra(0x800A9858u);    // (x, z): 1 where no one can stand
-const u32 ROUTINE_BODY_MIDDLE = ra(0x8007E978u);  // (a body, the way from its thing's place to its middle)
-const u32 ROUTINE_BODY_SIDES = ra(0x8007EBD0u);   // (a body, how wide, high and long: three s16)
-const u32 ROUTINE_BODY_TURNS = ra(0x80081CDCu);   // (a thing, three angles): its body goes where it is, turned by those
-
 // ---- three numbers at a time, each kept to 16 bits as the game keeps them
 Vector plus(const Vector& a, const Vector& b) { return {(s16)(a.x + b.x), (s16)(a.y + b.y), (s16)(a.z + b.z)}; }
 Vector minus(const Vector& a, const Vector& b) { return {(s16)(a.x - b.x), (s16)(a.y - b.y), (s16)(a.z - b.z)}; }
@@ -47,13 +38,6 @@ Vector way_between(const Vector& from, const Vector& to) {
     return {shots::apart(to.x, from.x), shots::apart(to.y, from.y), shots::apart(to.z, from.z)};
 }
 s32 length(const Vector& v) { return maths::square_root(v.x * v.x + v.y * v.y + v.z * v.z); }
-
-Vector normal_of_ground(CPU* c, const Vector& place) {
-    const StackRoom room(c, 8);
-    call_game(c, ROUTINE_GROUND_NORMAL, (u32)place.x, (u32)place.z, room.address());
-    return vector_at(room.address());
-}
-bool too_steep(CPU* c, const Vector& place) { return call_game(c, ROUTINE_TOO_STEEP, (u32)place.x, (u32)place.z); }
 
 // one of the three axes of a vehicle's model, as its turn has it: across it, down through it, along it
 enum Axis : u32 { ACROSS = 0, ALONG = 2 };
@@ -95,15 +79,13 @@ void stand_straight_and_still(u32 the_vehicle) {
     for (u32 i = 0; i < 9; i++) vehicle::turn.set(the_vehicle, i, i % 4 ? 0 : ONE);
 }
 
-void make_box(CPU* c, u32 the_vehicle, u32 type) {
+void make_box(u32 the_vehicle, u32 type) {
     const u32 its_body = the_vehicle + vehicle::BODY;
-    const StackRoom sides(c, 8);
     body::shape.set(its_body, body::BOX);
-    write_vector(sides.address(), shots::get(vehicle_type::box, type));
-    call_game(c, ROUTINE_BODY_SIDES, its_body, sides.address());
-    call_game(c, ROUTINE_BODY_MIDDLE, its_body, type + vehicle_type::BOX_MIDDLE);
+    give_box(its_body, shots::get(vehicle_type::box, type));
+    physics::set_offset(its_body, type + vehicle_type::BOX_MIDDLE);
     body::thing.set(its_body, the_vehicle);
-    call_game(c, ROUTINE_BODY_TURNS, the_vehicle, the_vehicle + vehicle::ANGLES);
+    physics::body_follows_turned(the_vehicle, vector_at(the_vehicle + vehicle::ANGLES));
 }
 
 // a gun that shoots one by one pushes the vehicle back the most
@@ -196,12 +178,12 @@ void move(CPU* c, u32 the_vehicle) {
 
 void note_its_square(CPU* c, u32 the_vehicle) {
     if (!vehicle::off_map(the_vehicle)) {
-        call_game(c, ROUTINE_ON_SQUARE, the_vehicle, 0);
+        physics::change_sector(c, the_vehicle);
         return;
     }
-    call_game(c, ROUTINE_OFF_SQUARE, the_vehicle);
+    physics::change_to_nearest_sector(c, the_vehicle);
     for (u32 seat = 0; seat < vehicle::MOST_SEATS; seat++)
-        if (const u32 rider = vehicle::seats(the_vehicle, seat)) call_game(c, ROUTINE_OFF_SQUARE, rider);
+        if (const u32 rider = vehicle::seats(the_vehicle, seat)) physics::change_to_nearest_sector(c, rider);
 }
 
 // ---------------------------------------------------------------- the parts of move_wheels()
@@ -266,7 +248,7 @@ void throw_up_dust(CPU* c, u32 place) {
 
 // what the ground adds to that for a wheel that is on it
 Vector force_on_ground(CPU* c, u32 the_vehicle, u32 wheel, const Vector& place, Vector force) {
-    const Vector normal = normal_of_ground(c, place);
+    const Vector normal = terrain::direction_at(place.x, place.z);
     const s32 points_at = vehicle::wheel_angle(the_vehicle, wheel);
     const Vector ahead = turned(the_vehicle, {sine(points_at), 0, cosine(points_at)}), aside = square_to_both(normal, ahead);
     const s32 moves_aside = (s16)along(vector_at(vehicle::wheel_speed(the_vehicle, wheel)), aside);
@@ -300,9 +282,9 @@ void pull_together(u32 the_vehicle, Vector (&forces)[vehicle::MOST_WHEELS], u32 
 // ---------------------------------------------------------------- the parts of stay_on_ground()
 // What is left of the velocity of a wheel that has come into the ground, `into` it so fast. One that walks stops dead
 // where it can stand
-Vector stopped_by_ground(CPU* c, u32 the_vehicle, u32 wheel, const Vector& place, const Vector& speed, const Vector& normal, s32 into) {
+Vector stopped_by_ground(u32 the_vehicle, u32 wheel, const Vector& place, const Vector& speed, const Vector& normal, s32 into) {
     const u32 species = vehicle::species(the_vehicle);
-    const bool steep = too_steep(c, place), walks = species == vehicle::WALKER || species == vehicle::BOSS;
+    const bool steep = terrain::is_too_steep(place.x, place.z), walks = species == vehicle::WALKER || species == vehicle::BOSS;
     set_flag(the_vehicle, wheel, vehicle::ON_STEEP, steep);
     if (steep) vehicle::last_on_slope.set(the_vehicle, mem_read32(MILLISECONDS));
     if (walks && !steep) return {speed.x, 0, speed.z};
@@ -330,7 +312,7 @@ u32 make_moving(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     vehicle::driving_speed.set(the_vehicle, 0);
     vehicle::off_map.set(the_vehicle, 0);
     vehicle::tipping_force.set(the_vehicle, 0);
-    make_box(c, the_vehicle, type);
+    make_box(the_vehicle, type);
     vehicle::grip.set(the_vehicle, HOLDS);
     vehicle::grip_sliding.set(the_vehicle, HOLDS_SLIDING);
     vehicle::slides_from.set(the_vehicle, SLIDES_FROM);
@@ -364,15 +346,13 @@ bool step_moving(CPU* c, u32 the_vehicle) {
 
 // TURN_GUN: what its gunner aims with is turned as the vehicle is, and if that weapon turns on its mount also to where
 // the gunner looks.
-void turn_gun(CPU* c, u32 the_vehicle) {
+void turn_gun(u32 the_vehicle) {
     const u32 type = vehicle::type(the_vehicle), manned = vehicle::weapon_manned(the_vehicle);
     const bool turns = (manned == vehicle::weapon(the_vehicle) && vehicle_type::weapon_turns(type)) ||
                        (manned == vehicle::second_weapon(the_vehicle) && vehicle_type::second_weapon_turns(type));
     const Fields<s16>& gun = vehicle::body_turn;
     if (turns) {
-        const StackRoom angles(c, 8);
-        write_vector(angles.address(), {0, vehicle::weapon_facing(the_vehicle), 0});
-        call_game(c, ROUTINE_MATRIX, angles.address(), gun.at(the_vehicle, 0));
+        maths::write_matrix(gun.at(the_vehicle, 0), maths::turning_y_last({0, (s16)vehicle::weapon_facing(the_vehicle), 0}));
         for (u32 column = 0; column < 3; column++) {
             const Vector now = turned(the_vehicle, {gun(the_vehicle, column), gun(the_vehicle, 3 + column), gun(the_vehicle, 6 + column)});
             gun.set(the_vehicle, column, (s16)now.x);
@@ -416,18 +396,18 @@ void move_wheels(CPU* c, u32 the_vehicle) {
 void before_steps(u32 the_vehicle) { vehicle::word_776.set(the_vehicle, 0); }
 
 // STAY_ON_GROUND: a wheel that is under the ground comes back up to it, and does not go deeper.
-void stay_on_ground(CPU* c, u32 the_vehicle) {
+void stay_on_ground(u32 the_vehicle) {
     vehicle::wheels_down.set(the_vehicle, 0);
     for (u32 wheel = 0; wheel < vehicle::wheels(the_vehicle); wheel++) {
         const u32 its_place = vehicle::wheel_place(the_vehicle, wheel), its_speed = vehicle::wheel_speed(the_vehicle, wheel);
         const Vector place = vector_at(its_place), speed = vector_at(its_speed);
-        const s32 deep = place.y - (s32)call_game(c, ROUTINE_GROUND_HEIGHT, its_place);
+        const s32 deep = place.y - terrain::height_at(place.x, place.z);
         set_flag(the_vehicle, wheel, vehicle::ON_GROUND, deep > 0);
         if (deep <= 0) continue;
         vehicle::wheels_down.set(the_vehicle, vehicle::wheels_down(the_vehicle) + 1);
-        const Vector normal = normal_of_ground(c, place);
+        const Vector normal = terrain::direction_at(place.x, place.z);
         const s32 into = along(speed, normal);
-        if (into < 0) write_vector(its_speed, stopped_by_ground(c, the_vehicle, wheel, place, speed, normal, into));
+        if (into < 0) write_vector(its_speed, stopped_by_ground(the_vehicle, wheel, place, speed, normal, into));
         write_vector(its_place, plus(place, scaled(normal, (s16)-(s16)(deep * normal.y >> 12))));
     }
 }
@@ -436,9 +416,9 @@ void stay_on_ground(CPU* c, u32 the_vehicle) {
 u32 make_moving(CPU* c) { return make_moving(c, c->r[4], c->r[5], c->r[6]); }     // GAME 800F75DC
 void end_moving(CPU* c) { end_moving(c, c->r[4], shots::frees_place(c->r[5])); }  // GAME 800F77F8
 u32 step_moving(CPU* c) { return step_moving(c, c->r[4]); }                       // GAME 800F784C
-void turn_gun(CPU* c) { turn_gun(c, c->r[4]); }                                   // GAME 800F7E60
+void turn_gun(CPU* c) { turn_gun(c->r[4]); }                                      // GAME 800F7E60
 void move_wheels(CPU* c) { move_wheels(c, c->r[4]); }                             // GAME 800F8190
-void stay_on_ground(CPU* c) { stay_on_ground(c, c->r[4]); }                       // GAME 800F8C48
+void stay_on_ground(CPU* c) { stay_on_ground(c->r[4]); }                          // GAME 800F8C48
 void before_steps(CPU* c) { before_steps(c->r[4]); }                              // GAME 800FB28C
 
 }  // namespace vehicles_ours

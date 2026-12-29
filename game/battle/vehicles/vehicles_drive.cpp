@@ -15,8 +15,6 @@ namespace {
 
 const u32 FOUR_WHEELS_ROUTINES = ra(0x800C6C24u), TWO_WHEELS_ROUTINES = ra(0x800C6D04u), TRACKED_ROUTINES = ra(0x800C6DE4u);
 
-// ---- the game's routines used here, with what they take
-
 // ---------------------------------------------------------------- the parts of steer_four_wheels()
 // Its engine and its brake. At its top speed neither does anything
 s32 drive_of_wheels(u32 the_vehicle, u32 type) {
