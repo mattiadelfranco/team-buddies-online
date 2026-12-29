@@ -7,8 +7,10 @@
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
 #include "shared/team_colours.h"
-#include "crate_routines.h"
+#include "crates.h"
+#include "special_crates.h"
 
+namespace special_crates {
 namespace {
 
 const u32 CRATE_ROUTINES = ra(0x800C64C8u);          // the table of the routines of a special crate (thing::routines)
@@ -19,15 +21,7 @@ const u32 LAST_TAKEN = ra(0x8011A370u);              // the place that was taken
 const u32 WAIT = ra(0x8011A374u);                    // s32: steps until the next one may come
 constexpr u32 MAP_WITH_SPECIAL_CRATES = 4;           // the mission's
 
-// of a crate, any crate (crates_*.cpp)
-const u32 ROUTINE_BEGIN_RECORD = ra(0x800E66C0u);    // (it)
-const u32 ROUTINE_BEGIN_CRATE = ra(0x800E6708u);     // (it, 1: it is in the battle)
-const u32 ROUTINE_END_CRATE = ra(0x800E67A0u);       // (it, 1: its place too)
-const u32 ROUTINE_SET_HOLDER = ra(0x800E68A0u);      // (it, who carries it or 0)
-const u32 ROUTINE_THROW = ra(0x800E8694u);           // (it, the angle, how fast, how fast upwards)
-const u32 ROUTINE_MOVE_CRATE = ra(0x800E7A4Cu);      // (it): its step
 const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);       // (a body, where its middle comes)
-
 const u32 ROUTINE_LAY_OUT_LIST = ra(0x8007490Cu);    // (a list, how many places)
 const u32 ROUTINE_TAKE_PLACE = ra(0x800749C4u);      // (a list) -> the place taken
 const u32 ROUTINE_FREE_PLACE = ra(0x80074A34u);      // (a list, the place)
@@ -55,11 +49,6 @@ using shots::Vector;
 
 u32 ball_at(u32 place) { return BALLS + place * special_crate::SIZE; }
 u32 place_of(u32 ball) { return ball + crate::POSITION; }
-
-u32 first_ball() {
-    const u32 place = game_list::first(BALL_LIST);
-    return place == game_list::END ? 0 : ball_at(place);
-}
 
 bool is_lit(u32 ball) { return crate::flags(ball) & crate::LIT; }
 void light(u32 ball) { crate::flags.set(ball, crate::flags(ball) | crate::LIT); }
@@ -210,64 +199,48 @@ void burn(CPU* c, u32 ball) {
 
 }  // namespace
 
-// ---------------------------------------------------------------- the list of them
-// GAME 800EA678 (a place of the list) -> it, made ready before any battle
-void special_crate_record(CPU* c) {
-    const u32 ball = c->r[4];
-    call_game(c, ROUTINE_BEGIN_RECORD, ball);
+void record_begin(CPU* c, u32 ball) {
+    crates::record_begin(c, ball);
     thing::routines.set(ball, CRATE_ROUTINES);
-    c->r[2] = ball;
 }
 
-// GAME 800EA830 (): as a battle begins
-void special_crates_begin(CPU* c) {
+void begin_battle(CPU* c) {
     const bool scripted = setup::map(MATCH_SETUP) == MAP_WITH_SPECIAL_CRATES;
     mem_write16(BALL_PLACES, scripted ? 2 : setup::has(MATCH_SETUP, battle_trait::BALL) ? 1 : 0);
     call_game(c, ROUTINE_LAY_OUT_LIST, BALL_LIST, mem_read16(BALL_PLACES));
 }
 
-// GAME 800EA898 ()
-void special_crates_wait(CPU*) {
+void wait_for_next() {
     constexpr u32 FIVE_SECONDS = 125;
     mem_write32(WAIT, FIVE_SECONDS);
 }
 
-// GAME 800EA8A8 () -> the first in the battle, 0 none
-void special_crate_first(CPU* c) { c->r[2] = first_ball(); }
-
-// GAME 800EB270 () -> how many steps that one has left, 0 when there is none
-void special_crate_time(CPU* c) {
-    const u32 ball = first_ball();
-    c->r[2] = ball ? special_crate::steps_left(ball) : 0;
+u32 first() {
+    const u32 place = game_list::first(BALL_LIST);
+    return place == game_list::END ? 0 : ball_at(place);
 }
 
-// GAME 800EB2AC (it) -> the team it counts for, 0 none
-void special_crate_team(CPU* c) {
-    const u32 ball = c->r[4];
-    c->r[2] = special_crate::team(ball);
+u32 steps_left() {
+    const u32 ball = first();
+    return ball ? special_crate::steps_left(ball) : 0;
 }
 
-// GAME 800EA940 () -> a free place of the list, taken
-void special_crate_take(CPU* c) {
+u32 take_place(CPU* c) {
     const u32 place = call_game(c, ROUTINE_TAKE_PLACE, BALL_LIST);
     mem_write32(LAST_TAKEN, place);
-    c->r[2] = ball_at(place);
+    return ball_at(place);
 }
 
-// GAME 800EA980 (it): its place is free again
-void special_crate_free(CPU* c) {
-    const u32 ball = c->r[4];
+void give_back_place(CPU* c, u32 ball) {
     call_game(c, ROUTINE_FREE_PLACE, BALL_LIST, (u32)(s32)crate::place(ball));
 }
 
-// ---------------------------------------------------------------- one of them
-// GAME 800EA6AC (its place, 1: it is one of the list) -> it, high over the middle of the map under its parachute
-void special_crate_begin(CPU* c) {
+// High over the middle of the map, under its parachute
+void begin(CPU* c, u32 ball, bool in_list) {
     constexpr s16 HIGH_UP = -4000, COMES_DOWN_AT = 1920;
     constexpr u32 BURNS_FOR = 75;                    // steps
     constexpr u32 RADIUS = 192, MODELS = 1, BALL_MODEL = 6;
-    const u32 ball = c->r[4], in_list = c->r[5];
-    call_game(c, ROUTINE_BEGIN_CRATE, ball, in_list);
+    crates::begin(c, ball, in_list);
     thing::routines.set(ball, CRATE_ROUTINES);
     crate::x.set(ball, 0);
     crate::y.set(ball, HIGH_UP);
@@ -286,13 +259,9 @@ void special_crate_begin(CPU* c) {
     call_game(c, ROUTINE_MAKE_DRAWN, its_figure, MODELS, BALL_MODEL);
     thing::skeleton.set(ball, its_figure);
     if (in_list) crate::place.set(ball, (s16)mem_read32(LAST_TAKEN));
-    c->r[2] = ball;
 }
 
-// GAME 800EA7A0 (it, 1: its place too)
-void special_crate_end(CPU* c) {
-    const u32 ball = c->r[4];
-    const bool place_too = c->r[5] & 1;
+void end(CPU* c, u32 ball, bool place_too) {
     thing::routines.set(ball, CRATE_ROUTINES);
     if (const u32 its_figure = thing::skeleton(ball)) {
         figure::model.set(its_figure, 0);
@@ -303,18 +272,15 @@ void special_crate_end(CPU* c) {
         call_game(c, ROUTINE_FREE_DRAWN, its_figure);
     }
     thing::skeleton.set(ball, 0);
-    call_game(c, ROUTINE_END_CRATE, ball, 0);
-    if (place_too) call_game(c, ROUTINE_FREE_PLACE, BALL_LIST, (u32)(s32)crate::place(ball));
+    crates::end(c, ball, false);
+    if (place_too) give_back_place(c, ball);
 }
 
-// GAME 800EA9A8 (-> a place, how many steps its fuse burns): a level's script puts one there
-void special_crate_put(CPU* c) {
+void put(CPU* c, u32 at, u32 burns_for) {
     constexpr u32 COMES = 19, UNTIL_NEXT = 10;
-    const u32 at = c->r[4], burns_for = c->r[5];
     if (game_list::places(BALL_LIST) == game_list::used(BALL_LIST) || mem_read32(WAIT)) return;
-    const u32 new_place = call_game(c, ra(0x800EA940u));
-    const u32 ball = call_game(c, ra(0x800EA6ACu), new_place, 1);
-    if (!ball) return;
+    const u32 ball = take_place(c);
+    begin(c, ball, true);
     const u32 place = place_of(ball);
     special_crate::steps_left.set(ball, burns_for);
     shots::copy_place(place, at);
@@ -327,18 +293,9 @@ void special_crate_put(CPU* c) {
     sounds::play_of_vehicle(COMES, place);
 }
 
-// GAME 800EB2B8 (it, the angle, how fast, how fast upwards): it is thrown as any crate
-void special_crate_throw(CPU* c) {
-    const u32 ball = c->r[4];
-    const u16 angle = (u16)c->r[5], speed = (u16)c->r[6];
-    const s16 upwards = (s16)c->r[7];
-    call_game(c, ROUTINE_THROW, ball, angle, speed, (u32)(s32)upwards);
-}
-
-// GAME 800EB2E4 (it, who carries it or 0): from now on it counts for that one's team, or for the team of a vehicle's gunner
-void special_crate_set_holder(CPU* c) {
-    const u32 ball = c->r[4], holder = c->r[5];
-    call_game(c, ROUTINE_SET_HOLDER, ball, holder);
+// From now on it counts for the team of who carries it, or of a vehicle's gunner
+void set_holder(CPU* c, u32 ball, u32 holder) {
+    crates::set_holder(c, ball, holder);
     if (!holder) return;
     const ThingKind kind = kind_of(c, holder);
     const u32 who = kind == KIND_UNIT ? holder : kind == KIND_VEHICLE ? vehicle::driver(holder) : 0;
@@ -346,28 +303,45 @@ void special_crate_set_holder(CPU* c) {
     if (its_team) special_crate::team.set(ball, its_team);
 }
 
-// GAME 800EAEA8 (it) -> 0: it has burst
-void special_crate_step(CPU* c) {
-    const u32 ball = c->r[4];
+bool step(CPU* c, u32 ball) {
     fall_or_lie(c, ball);
     stay_on_map(c, ball);
-    call_game(c, ROUTINE_MOVE_CRATE, ball);
+    crates::move(c, ball);
     burn(c, ball);
     look_for_goals(c, ball);
     const bool goes_on = (s32)special_crate::steps_left(ball) > 0;
     if (goes_on) show_fuse(c, ball);
     else burst(c, ball);
-    c->r[2] = goes_on;
+    return goes_on;
 }
 
-// GAME 800EB754 (it): the mind of every unit takes notice of it
-void special_crate_tell_minds(CPU* c) {
-    const u32 ball = c->r[4];
-    const u32 first = call_game(c, ROUTINE_FIRST_UNIT);
-    u32 one = first;
+void tell_minds(CPU* c, u32 ball) {
+    const u32 first_unit = call_game(c, ROUTINE_FIRST_UNIT);
+    u32 one = first_unit;
     while (one) {
         call_game(c, ROUTINE_MIND_SEES, one + unit::MIND, ball);
         one = call_game(c, ROUTINE_NEXT_UNIT, one);
-        if (one == first) break;
+        if (one == first_unit) break;
     }
 }
+
+}  // namespace special_crates
+
+using namespace special_crates;
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+u32 special_crate_record(CPU* c) { record_begin(c, c->r[4]); return c->r[4]; }       // GAME 800EA678
+u32 special_crate_begin(CPU* c) { begin(c, c->r[4], c->r[5] != 0); return c->r[4]; } // GAME 800EA6AC
+void special_crate_end(CPU* c) { end(c, c->r[4], c->r[5] & 1); }                     // GAME 800EA7A0
+void special_crates_begin(CPU* c) { begin_battle(c); }                               // GAME 800EA830
+void special_crates_wait(CPU*) { wait_for_next(); }                                  // GAME 800EA898
+u32 special_crate_first(CPU*) { return first(); }                                    // GAME 800EA8A8
+u32 special_crate_take(CPU* c) { return take_place(c); }                             // GAME 800EA940
+void special_crate_free(CPU* c) { give_back_place(c, c->r[4]); }                     // GAME 800EA980
+void special_crate_put(CPU* c) { put(c, c->r[4], c->r[5]); }                         // GAME 800EA9A8
+u32 special_crate_step(CPU* c) { return step(c, c->r[4]); }                          // GAME 800EAEA8
+u32 special_crate_time(CPU*) { return steps_left(); }                                // GAME 800EB270
+u32 special_crate_team(CPU* c) { return special_crate::team(c->r[4]); }              // GAME 800EB2AC
+void special_crate_throw(CPU* c) { crates::fly_off(c, c->r[4], (u16)c->r[5], (s16)c->r[6], (s16)c->r[7]); } // GAME 800EB2B8, as any crate
+void special_crate_set_holder(CPU* c) { set_holder(c, c->r[4], c->r[5]); }           // GAME 800EB2E4
+void special_crate_tell_minds(CPU* c) { tell_minds(c, c->r[4]); }                    // GAME 800EB754

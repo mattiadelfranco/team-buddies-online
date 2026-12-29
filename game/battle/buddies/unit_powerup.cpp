@@ -6,6 +6,7 @@
 #include "game/battle/items/powerup_set.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/stack_room.h"
+#include "game/battle/memory/lists.h"
 #include "units.h"
 #include <algorithm>
 
@@ -21,7 +22,6 @@ const u32 ROUTINE_ADD_AMMUNITION = ra(0x80077BD4u);  // (a unit, how much)
 const u32 ROUTINE_WARM = ra(0x80076714u);            // (a thing, degrees, 0): halfway from its warmth to that; a cold one becomes a block of ice
 const u32 ROUTINE_SET_ATTITUDE = ra(0x800CCD58u);    // (a mind, an attitude, for how many steps)
 const u32 ROUTINE_IS_IN_VIEW = ra(0x8008E7E8u);      // (-> a place) -> whether a player sees it
-const u32 ROUTINE_UNTIE = ra(0x80074B50u);           // (who points, at what)
 const u32 POWERUP_COUNT = ra(0x800BFEF0u), POWERUPS = ra(0x800BFEF4u);   // the disc's table: -> its rows (powerup_row)
 const u32 SURPRISES = ra(0x800B29F8u);               // eight toys, a byte each: what a question mark can turn out to be
 const u32 BATTLE_END = ra(0x800C0468u);              // (battle_end)
@@ -146,7 +146,7 @@ void drop_load(CPU* c, u32 buddy) {
     constexpr s32 UPWARDS = -60;
     if (!unit::carries(buddy)) return;
     fling_carried(c, buddy, PACE, UPWARDS);
-    call_game(c, ROUTINE_UNTIE, buddy, unit::carries(buddy));
+    lists::watch_once_less(buddy, unit::carries(buddy));
     unit::carries.set(buddy, 0);
     unit::holds_up.set(buddy, 0);
 }

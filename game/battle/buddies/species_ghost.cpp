@@ -1,6 +1,7 @@
 // species_ghost.cpp - the rewrite, family OURS_SPECIES: the ghost that comes in place of a team's last Buddy. It looks for
 // someone who is just arriving or dying and takes that body.
 #include "species.h"
+#include "game/battle/physics/bodies.h"
 
 namespace species {
 namespace {
@@ -9,7 +10,6 @@ namespace {
 const u32 ROUTINE_SHOW_OUTCOME = ra(0x80063E3Cu);     // (a unit): the battle is over, it is glad or sad about it
 const u32 ROUTINE_NEAREST_UNIT = ra(0x800E4060u);     // (-> a place, state flags, a unit, -> how far away it is, squared) -> the
                                                       // nearest unit but that one that has any of the flags, 0 none
-const u32 ROUTINE_NEW_BUDDY = ra(0x80070E48u);        // (a type) -> a new unit of the teams, 0 no place for it
 const u32 ROUTINE_ADD_MEMBER = ra(0x80078D34u);       // (a team, a unit)
 const u32 ROUTINE_SET_TEAM = ra(0x8005469Cu);         // (a unit, a team): it is that team's, and stands on its pad
 const u32 END_FLAGS = ra(0x800BDF7Cu);                // how the battle ends
@@ -30,7 +30,7 @@ void fade(CPU* c, u32 ghost) {
     if (!call_game(c, ROUTINE_WEAPON_READY, unit::in_hand(ghost))) {
         const u16 unseen = unit::unseen_steps(ghost);
         unit::unseen_steps.set(ghost, unseen - 1);
-        call_game(c, ROUTINE_SHOW_AGAIN, ghost);
+        bodies::come_in_sight(c, ghost);
         unit::unseen_steps.set(ghost, unseen);
     }
     if (unit::unseen_steps(ghost) >= INVISIBLE_FROM && !is_in_the_dark(ghost)) set_flag(unit::effect_flags, ghost, unit::OUT_OF_SIGHT);
@@ -45,12 +45,12 @@ void show_outcome(CPU* c, u32 ghost) {
 // must be at the first frame of its jump out of the crate, and is gone
 u32 take_body(CPU* c, u32 found) {
     const u16 type = (u16)type_number(found);
-    if (!(unit::state_flags(found) & unit::JUST_BORN)) return call_game(c, ROUTINE_NEW_BUDDY, type);
+    if (!(unit::state_flags(found) & unit::JUST_BORN)) return new_buddy(c, type);
     const u32 its_clip = unit::clip(found, unit::UPPER);
     const bool jumps_out = its_clip && clip::flags(its_clip) == clip::JUMP &&
                            unit::frame(found, unit::UPPER) == unit::frame_first(found, unit::UPPER);
     if (!jumps_out) return 0;
-    const u32 buddy = call_game(c, ROUTINE_NEW_BUDDY, type);
+    const u32 buddy = new_buddy(c, type);
     end_for_good(c, found);
     return buddy;
 }
@@ -99,9 +99,7 @@ void come_back(CPU* c, u32 ghost) {
 
 }  // namespace
 
-// ENG 80067044 (ghost): its step
-void ghost_step(CPU* c) {
-    const u32 ghost = c->r[4];
+void ghost_step(CPU* c, u32 ghost) {
     if (!is_dying(ghost)) {
         arrive(c, ghost);
         fade(c, ghost);
@@ -118,5 +116,8 @@ void ghost_step(CPU* c) {
     call_game(c, ROUTINE_ROUND, ghost);
     come_back(c, ghost);
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void ghost_step(CPU* c) { ghost_step(c, c->r[4]); }    // ENG 80067044
 
 }  // namespace species

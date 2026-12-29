@@ -50,7 +50,7 @@ bool is_of_type(u32 other, u32 type) {
 
 } // namespace
 
-// Of the whole battle, friend or not
+// ENG 8007A280: of the whole battle, friend or not
 u32 nearest_of_all(CPU* c, u32 buddy, u32 sort, u32 type) {
     Nearest nearest;
     for (u32 number = 0; number < mem_read32(GROUP_COUNT); number++) {
@@ -64,19 +64,19 @@ u32 nearest_of_all(CPU* c, u32 buddy, u32 sort, u32 type) {
     return nearest.unit;
 }
 
-// What each team has to guard or to bring home is the first unit of a group of the level's that goes with it
+// ENG 8007A7B8: what each team has to guard or to bring home is the first unit of a group of the level's that goes with it
 u32 nearest_treasured(CPU* c, u32 own_team, u32 place) {
     Nearest nearest;
     for (u32 number = 0; number < mem_read32(TEAM_COUNT); number++) {
         const u32 of_team = team_at(number);
         if (of_team == own_team) continue;
-        const u32 treasured = call(c, FIRST_OF_ITS_GROUP, of_team);
+        const u32 treasured = call_game(c, FIRST_OF_ITS_GROUP, of_team);
         if (treasured) nearest.take_if_nearer(treasured, distance_squared(treasured + unit::POSITION, place));
     }
     return nearest.unit;
 }
 
-// A team's nearest unit is found first, and only then whether it is of the sort: when it is not, its team has none to offer.
+// ENG 8007A490: a team's nearest unit is found first, and only then whether it is of the sort: when it is not, its team has none to offer.
 u32 nearest_of_teams(CPU* c, u32 buddy, u32 row, u32 list, u32 sort) {
     Nearest nearest;
     for (u32 i = game_list::first(list); i != game_list::END; i = game_list::next(list, i)) {
@@ -95,21 +95,11 @@ u32 nearest_of_units(CPU* c, u32 buddy, u32 row, u32 list) {
     return nearest.unit;
 }
 
-} // namespace ai
+namespace {
 
-// ------------------------------------------------------------------ in the place of the game's routines
-using namespace ai;
-
-// ENG 8007A280 (a unit, a sort of thing, a type of unit or ~0 for any) -> the nearest one of the battle, 0 none
-u32 ai_nearest_of_all(CPU* c) { return nearest_of_all(c, c->r[4], c->r[5], c->r[6]); }
-
-// ENG 8007A490 (a unit, a row of teams, the list of its places in use, a sort or ANY_SORT) -> their nearest unit, 0 none
-u32 ai_nearest_of_teams(CPU* c) { return nearest_of_teams(c, c->r[4], c->r[5], c->r[6], c->r[7]); }
-
-// ENG 8007A5C0 (a unit, a row of units, the list of its places in use, -> the distance to beat) -> the nearest of them, whose
-// distance takes the place of the other; 0 when none is nearer than that
-u32 ai_nearest_of_row(CPU* c) {
-    const u32 buddy = c->r[4], row = c->r[5], list = c->r[6], distance_at = c->r[7];
+// ENG 8007A5C0: the nearest of the units in a row that is nearer than what `distance_at` has, which becomes its distance;
+// 0 when none is
+u32 nearer_of_units(CPU* c, u32 buddy, u32 row, u32 list, u32 distance_at) {
     Nearest nearest;
     nearest.distance = mem_read32(distance_at);
     look_among_units(c, buddy, row, list, nearest);
@@ -117,5 +107,13 @@ u32 ai_nearest_of_row(CPU* c) {
     return nearest.unit;
 }
 
-// ENG 8007A7B8 (a team, a place) -> the nearest unit that another team has to guard or to bring home, 0 none
-u32 ai_nearest_treasured(CPU* c) { return nearest_treasured(c, c->r[4], c->r[5]); }
+} // namespace
+} // namespace ai
+
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+using namespace ai;
+
+u32 ai_nearest_of_all(CPU* c) { return nearest_of_all(c, c->r[4], c->r[5], c->r[6]); }               // ENG 8007A280
+u32 ai_nearest_of_teams(CPU* c) { return nearest_of_teams(c, c->r[4], c->r[5], c->r[6], c->r[7]); }  // ENG 8007A490
+u32 ai_nearest_of_row(CPU* c) { return nearer_of_units(c, c->r[4], c->r[5], c->r[6], c->r[7]); }     // ENG 8007A5C0
+u32 ai_nearest_treasured(CPU* c) { return nearest_treasured(c, c->r[4], c->r[5]); }                  // ENG 8007A7B8

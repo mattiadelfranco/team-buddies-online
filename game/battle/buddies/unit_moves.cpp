@@ -5,6 +5,7 @@
 // crate is. Which frames a move has comes from its clip or gait (game_records.h), which a Buddy pack may have changed.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
+#include "game/battle/models/figures.h"
 #include "units.h"
 #include <initializer_list>
 
@@ -24,7 +25,6 @@ namespace {
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu);   // (-> a place) -> the ground's height there
 const u32 ROUTINE_WEAPON_READY = ra(0x80105A04u);    // (what is in a hand) -> not 0: it could shoot now
-const u32 ROUTINE_POSE = ra(0x800ADD90u);            // (a pose file, a frame, -> the first bone's matrix, which bones)
 const u32 POSE_FILES = ra(0x800BFFECu);              // -> each pose file in memory
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 
@@ -459,8 +459,7 @@ void take_pose(CPU* c, u32 buddy, u32 part) {
     const u32 its_clip = unit::clip(buddy, part), its_gait = unit::walk(buddy, part);
     if (!unit::bones(buddy, part) || (!its_clip && !its_gait)) return;
     const u32 file = its_clip ? clip::poses(its_clip) : gait::poses(its_gait);
-    call_game(c, ROUTINE_POSE, mem_read32(POSE_FILES + 4 * file), (u16)unit::frame(buddy, part), figure::bones(unit::skeleton(buddy)),
-              unit::bones(buddy, part));
+    figures::pose_bones(c, mem_read32(POSE_FILES + 4 * file), (u16)unit::frame(buddy, part), figure::bones(unit::skeleton(buddy)), unit::bones(buddy, part));
     unit::last_busy.set(buddy, mem_read32(STEPS_NOW));
 }
 
@@ -607,6 +606,5 @@ void unit_hands_overhead(CPU* c) {
     unit::frame.set(buddy, unit::UPPER, last);
     unit::frame_first.set(buddy, unit::UPPER, last);
     unit::frame_last.set(buddy, unit::UPPER, last);
-    call_game(c, ROUTINE_POSE, mem_read32(POSE_FILES + 4 * clip::poses(the_clip)), (u16)last, figure::bones(unit::skeleton(buddy)),
-              unit::bones(buddy, unit::UPPER));
+    figures::pose_bones(c, mem_read32(POSE_FILES + 4 * clip::poses(the_clip)), (u16)last, figure::bones(unit::skeleton(buddy)), unit::bones(buddy, unit::UPPER));
 }

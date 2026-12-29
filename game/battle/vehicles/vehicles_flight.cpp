@@ -5,8 +5,8 @@
 // pad asks for is an angle to lean aside or forwards at, and they turn the more the more they lean aside.
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
-#include "vehicles.h"
 #include "game/battle/maths/calculations.h"
+#include "vehicles.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -28,14 +28,6 @@ const u32 GRAVITY = ra(0x800BE800u);              // s16, what it adds to a velo
 const u32 MIDDLE_OF_AEROPLANE = ra(0x800C6EC4u);  // the way from its place to the middle of its body, a position
 
 // ---- the game's routines used here, with what they take
-const u32 ROUTINE_MAKE_FOUR_WHEELS = ra(0x800FBA64u); // (a record, a number, a place): `make_four_wheels`
-const u32 ROUTINE_END_FOUR_WHEELS = ra(0x800FBAC8u); // (a vehicle, 0): `end_four_wheels`
-const u32 ROUTINE_STEER_FOUR_WHEELS = ra(0x800FBB1Cu); // (a vehicle): `steer_four_wheels`
-const u32 ROUTINE_TURN_RADIUS = ra(0x800FBE34u);  // (a vehicle): `turn_radius_of_wheels`
-const u32 ROUTINE_STAY_ON_MAP = ra(0x800F98ECu);  // (a vehicle): `stay_on_map`
-const u32 ROUTINE_FLY_AEROPLANE = ra(0x800FC988u), ROUTINE_FLY_HELICOPTER = ra(0x800FFD38u); // (a vehicle): `fly_...`
-const u32 ROUTINE_COME_BACK = ra(0x800FD66Cu), ROUTINE_COME_BACK_SLOWLY = ra(0x80100CF0u); // (a vehicle): `come_back...`
-const u32 ROUTINE_STOP_TURNING = ra(0x800FD308u); // (a vehicle): `stop_turning_in_air`; 8010098C is the same
 const u32 ROUTINE_BODY_MIDDLE = ra(0x8007E978u);  // (a body, the way from its thing's place to its middle)
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu); // (a place): the ground's height there
 
@@ -218,17 +210,18 @@ void carry_helicopter(u32 the_vehicle, u32 type) {
 // The way there is turned by where it looks twice: a mistake of the game's, kept
 void go_aside(u32 the_vehicle, u32 type) {
     const Vector way = shots::turned_around({ONE, 0, 0}, vehicle::facing(the_vehicle));      // level, however it leans
-    const s32 speed = (s16)along(velocity_of(the_vehicle), axis_of(the_vehicle, ACROSS)) >> 5, most = vehicle_type::speed(type), by = vehicle_type::acceleration(type);
+    const s32 speed = (s16)along(velocity_of(the_vehicle), axis_of(the_vehicle, ACROSS)) >> 5;
+    const s32 most = vehicle_type::speed(type), by = vehicle_type::acceleration(type);
     if (vehicle::lean_aside(the_vehicle) > 0 && speed < most) push(the_vehicle, way, by);
     else if (speed > -most) push(the_vehicle, way, -by);
 }
 
 // ---------------------------------------------------------------- what more than one routine does
-u32 make_flying(CPU* c, u32 its_routines) {
+void make_flying(CPU* c, u32 the_vehicle, u32 number, u32 place, u32 its_routines) {
     constexpr u16 RADIUS = 380;
     constexpr s16 WHEELS_BELOW = -319;
-    const u32 the_vehicle = c->r[4], its_body = the_vehicle + vehicle::BODY;
-    call_game(c, ROUTINE_MAKE_FOUR_WHEELS, the_vehicle, c->r[5], c->r[6]);
+    const u32 its_body = the_vehicle + vehicle::BODY;
+    make_four_wheels(c, the_vehicle, number, place);
     vehicle::routines.set(the_vehicle, its_routines);
     vehicle::wheels_out.set(the_vehicle, ONE);
     vehicle::propeller_turned.set(the_vehicle, 0);
@@ -239,18 +232,13 @@ u32 make_flying(CPU* c, u32 its_routines) {
     make_round(its_body, body::BALL, RADIUS);
     body::thing.set(its_body, the_vehicle);
     set_grip(the_vehicle, {3000, 800, 4000, 300});
-    return the_vehicle;
 }
 
-// on the ground it drives, in the air it flies
-void drive_or_fly(CPU* c, u32 the_vehicle, u32 routine_to_fly) {
-    if (!vehicle::wheels_down(the_vehicle)) {
-        call_game(c, routine_to_fly, the_vehicle);
-        return;
-    }
+// on the ground it drives as any other on four wheels
+void drive(u32 the_vehicle) {
     flying::rolls_by.set(the_vehicle, 0);
     flying::pitches_by.set(the_vehicle, 0);
-    call_game(c, ROUTINE_STEER_FOUR_WHEELS, the_vehicle);
+    steer_four_wheels(the_vehicle);
 }
 
 // Its wheels are drawn in while it is high
@@ -279,30 +267,29 @@ u32 wish_to_turn_back(u32 the_vehicle) {
 }  // namespace
 
 // ------------------------------------------------------------------ an aeroplane
-// GAME 800FC720. in: the record, its number, a place. out: the record
-u32 make_aeroplane(CPU* c) {
-    const u32 the_vehicle = make_flying(c, AEROPLANE_ROUTINES);
+u32 make_aeroplane(CPU* c, u32 the_vehicle, u32 number, u32 place) {
+    make_flying(c, the_vehicle, number, place, AEROPLANE_ROUTINES);
     call_game(c, ROUTINE_BODY_MIDDLE, the_vehicle + vehicle::BODY, MIDDLE_OF_AEROPLANE);
     return the_vehicle;
 }
 
-// GAME 800FC7F8 (END). in: the vehicle, shots::FREE_ITS_PLACE or 0
-void end_aeroplane(CPU* c) { end_as(c, AEROPLANE_ROUTINES, ROUTINE_END_FOUR_WHEELS); }
+// END
+void end_aeroplane(CPU* c, u32 the_vehicle, bool free_its_place) { end_as(c, the_vehicle, AEROPLANE_ROUTINES, end_four_wheels, free_its_place); }
 
-// GAME 800FC84C (STEERS): fast enough, it leaves the ground when its driver pulls up. in: the vehicle
-void steer_aeroplane(CPU* c) {
+// STEERS: fast enough, it leaves the ground when its driver pulls up.
+void steer_aeroplane(u32 the_vehicle) {
     constexpr s32 LEAVES_GROUND_ABOVE = 1000;
-    const u32 the_vehicle = c->r[4];
     const bool can_leave = vehicle::driving_speed(the_vehicle) > LEAVES_GROUND_ABOVE && vehicle::wheels_down(the_vehicle);
     if (can_leave && wishes(the_vehicle, vehicle::PAD_BACK)) lift(the_vehicle, pull_up(the_vehicle));
-    drive_or_fly(c, the_vehicle, ROUTINE_FLY_AEROPLANE);
+    if (vehicle::wheels_down(the_vehicle)) drive(the_vehicle);
+    else fly_aeroplane(the_vehicle);
 }
 
-// GAME 800FC988: one that is in the air. in: the vehicle
-void fly_aeroplane(CPU* c) {
+// One that is in the air.
+void fly_aeroplane(u32 the_vehicle) {
     constexpr s32 NOSE_DOWN = -600;              // as it stalls
-    const u32 the_vehicle = c->r[4], type = vehicle::type(the_vehicle);
-    if (vehicle::off_map(the_vehicle)) call_game(c, ROUTINE_COME_BACK, the_vehicle);
+    const u32 type = vehicle::type(the_vehicle);
+    if (vehicle::off_map(the_vehicle)) come_back(the_vehicle);
     if (wishes(the_vehicle, vehicle::GO) && whole_speed(the_vehicle) < vehicle_type::speed(type)) {
         push(the_vehicle, axis_of(the_vehicle, AHEAD), vehicle_type::acceleration(type));
         clear_flag(the_vehicle, vehicle::STALLS);
@@ -321,7 +308,7 @@ void fly_aeroplane(CPU* c) {
     straighten_front(the_vehicle, type);
     if (vehicle::driving_speed(the_vehicle) > 0) go_where_it_looks(the_vehicle);
     stay_below_top(the_vehicle, type, aside, forwards);
-    call_game(c, ROUTINE_STOP_TURNING, the_vehicle);
+    stop_turning_in_air(the_vehicle);
 
     // straight again it goes at another pace, once it has begun to
     const s32 leans_aside = either_way(vehicle::lean_aside(the_vehicle)), leans_forwards = either_way(vehicle::lean_forwards(the_vehicle));
@@ -332,38 +319,36 @@ void fly_aeroplane(CPU* c) {
     lean(the_vehicle, flying::pitches_by, AROUND_SIDE, forwards - leans_forwards, pace_forwards(type, pitches_back));
 }
 
-// GAME 800FD204 (PLACE_PARTS). in: the vehicle
-void move_parts_of_aeroplane(CPU* c) {
+// PLACE_PARTS
+void move_parts_of_aeroplane(CPU* c, u32 the_vehicle) {
     constexpr s16 FASTER_BY = 16, SLOWER_BY = 4, FASTEST = 600;
-    const u32 the_vehicle = c->r[4];
     if (!vehicle::off_map(the_vehicle)) move_wheels_in_or_out(c, the_vehicle);
     const s32 speed = vehicle::propeller_speed(the_vehicle) + (wishes(the_vehicle, vehicle::GO) ? FASTER_BY : -SLOWER_BY);
     vehicle::propeller_speed.set(the_vehicle, (s16)std::clamp(speed, 0, (s32)FASTEST));
     turn_propeller(the_vehicle);
 }
 
-// GAME 800FD66C: what one beyond the edge of the map does to come back, whatever its driver asks for. in: the vehicle
-void come_back(CPU* c) {
-    vehicle::controls.set(c->r[4], wish_to_turn_back(c->r[4]) | vehicle::GO | vehicle::HAND_BRAKE);
+// What one beyond the edge of the map does to come back, whatever its driver asks for.
+void come_back(u32 the_vehicle) {
+    vehicle::controls.set(the_vehicle, wish_to_turn_back(the_vehicle) | vehicle::GO | vehicle::HAND_BRAKE);
 }
 
 // ------------------------------------------------------------------ a helicopter
-// GAME 800FFAEC. in: the record, its number, a place. out: the record
-u32 make_helicopter(CPU* c) {
-    const u32 the_vehicle = make_flying(c, HELICOPTER_ROUTINES);
+u32 make_helicopter(CPU* c, u32 the_vehicle, u32 number, u32 place) {
+    make_flying(c, the_vehicle, number, place, HELICOPTER_ROUTINES);
     call_game(c, ROUTINE_BODY_MIDDLE, the_vehicle + vehicle::BODY, vehicle::type(the_vehicle) + vehicle_type::BOX_MIDDLE);
     return the_vehicle;
 }
 
-// GAME 800FFBA0 (END). in: the vehicle, shots::FREE_ITS_PLACE or 0
-void end_helicopter(CPU* c) { end_as(c, HELICOPTER_ROUTINES, ROUTINE_END_FOUR_WHEELS); }
+// END
+void end_helicopter(CPU* c, u32 the_vehicle, bool free_its_place) { end_as(c, the_vehicle, HELICOPTER_ROUTINES, end_four_wheels, free_its_place); }
 
-// GAME 800FFBF4 (STEERS): from the ground it rises by itself, for as long as its driver only asks it to go ahead or until it
-// is high enough. in: the vehicle
-void steer_helicopter(CPU* c) {
+// STEERS: from the ground it rises by itself, for as long as its driver only asks it to go ahead or until it is high
+// enough.
+void steer_helicopter(CPU* c, u32 the_vehicle) {
     constexpr s32 HIGH_ENOUGH = 1000;
     constexpr u32 UPWARDS = vehicle::HAND_BRAKE | vehicle::PAD_AHEAD;
-    const u32 the_vehicle = c->r[4], type = vehicle::type(the_vehicle), controls = vehicle::controls(the_vehicle);
+    const u32 type = vehicle::type(the_vehicle), controls = vehicle::controls(the_vehicle);
     if (vehicle::wheels_down(the_vehicle) && (controls & vehicle::TAKE_OFF || (controls & UPWARDS) == UPWARDS)) set_flag(the_vehicle, vehicle::RISES);
     if (has_flag(the_vehicle, vehicle::RISES)) {
         const s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, the_vehicle + vehicle::POSITION), height = thing::y(the_vehicle);
@@ -371,17 +356,18 @@ void steer_helicopter(CPU* c) {
         if (is_high || height < -vehicle_type::highest(type)) clear_flag(the_vehicle, vehicle::RISES);
         lift(the_vehicle, gravity() * vehicle_type::climb(type) >> 6);
     }
-    drive_or_fly(c, the_vehicle, ROUTINE_FLY_HELICOPTER);
+    if (vehicle::wheels_down(the_vehicle)) drive(the_vehicle);
+    else fly_helicopter(the_vehicle);
 }
 
-// GAME 800FFD38: one that is in the air. in: the vehicle
-void fly_helicopter(CPU* c) {
+// One that is in the air.
+void fly_helicopter(u32 the_vehicle) {
     constexpr s32 LEAST_EFFORT = 500;            // its engine never counts for less
-    const u32 the_vehicle = c->r[4], type = vehicle::type(the_vehicle);
+    const u32 type = vehicle::type(the_vehicle);
     s32 turns_by_roll = vehicle_type::turns_by_roll(type);
     if (vehicle::off_map(the_vehicle)) {
         turns_by_roll *= 2;
-        call_game(c, ROUTINE_COME_BACK_SLOWLY, the_vehicle);
+        come_back_slowly(the_vehicle);
     }
     if (!has_flag(the_vehicle, vehicle::RISES)) drive_helicopter(the_vehicle, type);
     hold_back(the_vehicle, type);
@@ -400,7 +386,7 @@ void fly_helicopter(CPU* c) {
     straighten_front(the_vehicle, type);
     carry_helicopter(the_vehicle, type);
     stay_below_top(the_vehicle, type, aside, forwards);
-    call_game(c, ROUTINE_STOP_TURNING, the_vehicle);
+    stop_turning_in_air(the_vehicle);
 
     const s32 leans_aside = either_way(vehicle::lean_aside(the_vehicle)), leans_forwards = either_way(vehicle::lean_forwards(the_vehicle));
     lean(the_vehicle, flying::rolls_by, AROUND_LENGTH, aside - leans_aside, pace_aside(type, !aside));
@@ -409,33 +395,29 @@ void fly_helicopter(CPU* c) {
     lean(the_vehicle, flying::pitches_by, AROUND_SIDE, forwards - leans_forwards, pace_forwards(type, !forwards));
 }
 
-// GAME 801008F4 (PLACE_PARTS). in: the vehicle
-void move_parts_of_helicopter(CPU* c) {
+// PLACE_PARTS
+void move_parts_of_helicopter(CPU* c, u32 the_vehicle) {
     constexpr s16 ALWAYS_AT = 600;
-    const u32 the_vehicle = c->r[4];
     move_wheels_in_or_out(c, the_vehicle);
     vehicle::propeller_speed.set(the_vehicle, ALWAYS_AT);
     turn_propeller(the_vehicle);
 }
 
-// GAME 80100CF0: what one beyond the edge of the map does to come back. in: the vehicle
-void come_back_slowly(CPU* c) {
-    vehicle::controls.set(c->r[4], wish_to_turn_back(c->r[4]) | vehicle::GO | vehicle::PAD_BACK);
+// What one beyond the edge of the map does to come back.
+void come_back_slowly(u32 the_vehicle) {
+    vehicle::controls.set(the_vehicle, wish_to_turn_back(the_vehicle) | vehicle::GO | vehicle::PAD_BACK);
 }
 
 // ------------------------------------------------------------------ both, each with a routine of the game's own that does the same
-// GAME 800FD308 and 8010098C: its wheels keep nothing of a turn around its middle. in: the vehicle
-void stop_turning_in_air(CPU* c) {
-    const u32 the_vehicle = c->r[4];
+// Its wheels keep nothing of a turn around its middle.
+void stop_turning_in_air(u32 the_vehicle) {
     take_turning(the_vehicle, {axis_of(the_vehicle, ACROSS), axis_of(the_vehicle, DOWN), axis_of(the_vehicle, AHEAD)});
 }
 
-// GAME 800FD574 and 80100BF8 (STAY_ON_MAP): in the air nothing stops it at the edge of the map, but it is known which side it
-// is past. in: the vehicle
-void look_for_edge(CPU* c) {
-    const u32 the_vehicle = c->r[4];
+// STAY_ON_MAP: in the air nothing stops it at the edge of the map, but it is known which side it is past.
+void look_for_edge(CPU* c, u32 the_vehicle) {
     if (vehicle::wheels_down(the_vehicle)) {
-        call_game(c, ROUTINE_STAY_ON_MAP, the_vehicle);
+        stay_on_map(c, the_vehicle);
         return;
     }
     const Edges edges = edges_for_wheels();
@@ -450,22 +432,33 @@ void look_for_edge(CPU* c) {
     vehicle::off_map.set(the_vehicle, side);
 }
 
-// GAME 800FD724 and 80100DA8 (TURN_RADIUS): from how fast it goes and how far it turns in a step. in: the vehicle
-void turn_radius_in_air(CPU* c) {
-    const u32 the_vehicle = c->r[4], type = vehicle::type(the_vehicle);
+// TURN_RADIUS: from how fast it goes and how far it turns in a step.
+void turn_radius_in_air(u32 the_vehicle) {
+    const u32 type = vehicle::type(the_vehicle);
     if (vehicle::wheels_down(the_vehicle)) {
-        call_game(c, ROUTINE_TURN_RADIUS, the_vehicle);
+        turn_radius_of_wheels(the_vehicle);
         return;
     }
     const s32 chord = chord_of(vehicle_type::roll(type) * vehicle_type::turns_by_roll(type) >> 12);
     vehicle::turning_radius.set(the_vehicle, chord > 0 ? (s16)((s16)vehicle::pace(the_vehicle) / chord << SPEED_SHIFT) : 0);
 }
 
-// GAME 800F5BD4: how much faster or slower one that leans over is to do so in this step, to come to an angle and stop there.
-// in: anything, how fast it does now (in 64ths), how far it has to go, by how much that speed can change; on the stack, how
-// fast at most. out: the change
-u32 speed_to_lean(CPU* c) {
-    return (u32)change_of_speed((s16)c->r[5], (s16)c->r[6], {(s16)mem_read16(c->r[29] + 16), (s16)c->r[7]});
-}
+// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+u32 speed_to_lean(CPU* c) { return (u32)change_of_speed((s16)c->r[5], (s16)c->r[6], {(s16)mem_read16(c->r[29] + 16), (s16)c->r[7]}); }   // GAME 800F5BD4
+u32 make_aeroplane(CPU* c) { return make_aeroplane(c, c->r[4], c->r[5], c->r[6]); }                         // GAME 800FC720
+void end_aeroplane(CPU* c) { end_aeroplane(c, c->r[4], shots::frees_place(c->r[5])); }                      // GAME 800FC7F8
+void steer_aeroplane(CPU* c) { steer_aeroplane(c->r[4]); }                                                  // GAME 800FC84C
+void fly_aeroplane(CPU* c) { fly_aeroplane(c->r[4]); }                                                      // GAME 800FC988
+void move_parts_of_aeroplane(CPU* c) { move_parts_of_aeroplane(c, c->r[4]); }                               // GAME 800FD204
+void stop_turning_in_air(CPU* c) { stop_turning_in_air(c->r[4]); }                                          // GAME 800FD308 and 8010098C
+void look_for_edge(CPU* c) { look_for_edge(c, c->r[4]); }                                                   // GAME 800FD574 and 80100BF8
+void come_back(CPU* c) { come_back(c->r[4]); }                                                              // GAME 800FD66C
+void turn_radius_in_air(CPU* c) { turn_radius_in_air(c->r[4]); }                                            // GAME 800FD724 and 80100DA8
+u32 make_helicopter(CPU* c) { return make_helicopter(c, c->r[4], c->r[5], c->r[6]); }                       // GAME 800FFAEC
+void end_helicopter(CPU* c) { end_helicopter(c, c->r[4], shots::frees_place(c->r[5])); }                    // GAME 800FFBA0
+void steer_helicopter(CPU* c) { steer_helicopter(c, c->r[4]); }                                             // GAME 800FFBF4
+void fly_helicopter(CPU* c) { fly_helicopter(c->r[4]); }                                                    // GAME 800FFD38
+void move_parts_of_helicopter(CPU* c) { move_parts_of_helicopter(c, c->r[4]); }                             // GAME 801008F4
+void come_back_slowly(CPU* c) { come_back_slowly(c->r[4]); }                                                // GAME 80100CF0
 
 }  // namespace vehicles_ours

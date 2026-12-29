@@ -2,14 +2,16 @@
 // Buddies (game_records.h, toy). It is read from the disc as a battle is loaded; here each toy gets its icon and, in a
 // mission, its name, which the player is told the first time.
 //
-// Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
+// Each function here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
+#include "toys.h"
+#include "game/battle/crates/crates.h"
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/weapons/weapon_routines.h"
 #include "game/data/disc_files.h"
 #include "game/battle/memory/lists.h"
 #include "game/recompiled/region.h"
 
-namespace lists {
+namespace toys {
 namespace {
 
 const u32 TOY_COUNT = ra(0x800BC328u), TOYS = ra(0x800BC32Cu);   // how many there are, -> the first (toy)
@@ -19,12 +21,8 @@ const u32 UNIT_TYPES = ra(0x80119B00u);            // -> each type of unit (unit
 const u32 MATCH_SETUP = ra(0x8004B394u);           // namespace setup
 const u32 OPTIONS = ra(0x8004A9C4u);               // namespace options
 
-u32 toy_at(u32 number) { return mem_read32(TOYS) + number * toy::SIZE; }
-
 // ---------------------------------------------------------------- the names
 const u32 ROUTINE_VEHICLE_TYPE = ra(0x800F5D58u);  // (a vehicle's number) -> its type, 0: no vehicle of the battle is one
-const u32 ROUTINE_PLACE_IN_BATTLE = ra(0x800EA4DCu);   // (toy::kind, toy::number) -> which of the battle's toys it is, or NOT_IN_BATTLE
-constexpr u32 NOT_IN_BATTLE = ~0u;
 const u32 PLACED_VEHICLES = ra(0x800BB408u);       // how many vehicles the level has placed
 constexpr u32 NAME_BYTES = 32;
 constexpr u32 NAMES_AT_LEAST = 36 * 4, NAMES_A_VEHICLE = 4;   // so much room is taken for them
@@ -68,10 +66,10 @@ void copy_text(u32 to, u32 from) {
 bool can_come(CPU* c, u32 the_toy) {
     const u32 kind = toy::kind(the_toy), number = toy::number(the_toy);
     if (kind == toy::VEHICLE && call_game(c, ROUTINE_VEHICLE_TYPE, number)) return true;
-    return kind == toy::POWERUP || call_game(c, ROUTINE_PLACE_IN_BATTLE, kind, number) != NOT_IN_BATTLE;
+    return kind == toy::POWERUP || crates::toy_place(kind, number) != crates::NOT_IN_BATTLE;
 }
 
-void read_names(CPU* c) {
+void names_from_disc(CPU* c) {
     const u32 name_room = (NAMES_AT_LEAST + mem_read32(PLACED_VEHICLES) * NAMES_A_VEHICLE) * NAME_BYTES;
     u32 name = battle_storage::take(name_room);
     const battle_storage::ForAWhile memory;
@@ -80,7 +78,7 @@ void read_names(CPU* c) {
     split_lines(text, disc_file_size(file));
     for (u32 number = 0; number < mem_read32(TOY_COUNT); number++) {
         text = after_text(text);
-        const u32 the_toy = toy_at(number);
+        const u32 the_toy = numbered(number);
         if (!can_come(c, the_toy)) continue;
         toy::name.set(the_toy, name);
         copy_text(name, text);
@@ -126,10 +124,10 @@ void toy_from_row(u32 the_toy, u32 number, u32 row) {
 
 } // namespace
 
-// ENG 80073FE4 (-> the file of toys): the table of toys is made from it, a weapon set's among them
-void toys_read(CPU* c) {
-    const u32 file = c->r[4];
-    weapon_set_toys(c);
+void read(CPU* c, u32 file) {
+    CPU with_file = *c;                            // weapon_set_toys still takes it from there
+    with_file.r[4] = file;
+    weapon_set_toys(&with_file);
     const u32 count = toy_file::count(file);
     const u32 toys = battle_storage::take(count * toy::SIZE);
     mem_write32(TOYS, toys);
@@ -138,14 +136,13 @@ void toys_read(CPU* c) {
     mem_write32(TOY_COUNT, count);
 }
 
-// ENG 8007409C (toy::row) -> the toy
-u32 toy_numbered(CPU* c) { return toy_at((u16)c->r[4]); }
+u32 numbered(u32 row) { return mem_read32(TOYS) + row * toy::SIZE; }
 
-// ENG 800740BC (): the icons of the power-ups, whose pictures come after nine others
-void toys_choose_icons(CPU*) {
+// The pictures of the power-ups come after nine others
+void choose_icons() {
     constexpr u16 PICTURES_BEFORE = 9;
     for (u32 number = 0; number < mem_read32(TOY_COUNT); number++) {
-        const u32 the_toy = toy_at(number);
+        const u32 the_toy = numbered(number);
         if (toy::kind(the_toy) != toy::POWERUP) continue;
         const u16 picture = toy::picture(the_toy);
         toy::icon.set(the_toy, (u16)(picture + PICTURES_BEFORE));
@@ -153,8 +150,8 @@ void toys_choose_icons(CPU*) {
     }
 }
 
-// ENG 800741A0 (): a unit that a crate can give has a toy with the number in unit_type::alike look like its own
-void toys_share_icons(CPU*) {
+// The toy with the number in unit_type::alike looks like the unit's own
+void share_icons() {
     constexpr s16 NO_TOY = -1;
     constexpr u32 FIRST_PASSED_OVER = 3, LAST_PASSED_OVER = 4;   // the game does not look at these two
     for (u32 pile = 0; pile < GAME_TOYS_OF_BATTLE + battle_toys_more(); pile++) {
@@ -164,7 +161,7 @@ void toys_share_icons(CPU*) {
         const s32 alike = unit_type::alike(mem_read32(UNIT_TYPES + toy::number(given) * 4));
         if (alike == NO_TOY) continue;
         for (u32 number = 0; number < mem_read32(TOY_COUNT); number++) {
-            const u32 the_toy = toy_at(number);
+            const u32 the_toy = numbered(number);
             if (toy::number(the_toy) != (u32)alike) continue;
             toy::picture.set(the_toy, toy::picture(given));
             toy::icon.set(the_toy, toy::icon(given));
@@ -172,30 +169,35 @@ void toys_share_icons(CPU*) {
     }
 }
 
-// ENG 800742E8 (): in a mission each toy that can come gets its name in the player's language; then the names of a weapon set
-void toys_read_names(CPU* c) {
-    if (setup::story(MATCH_SETUP)) read_names(c);
+void read_names(CPU* c) {
+    if (setup::story(MATCH_SETUP)) names_from_disc(c);
     weapon_set_names_end(c);
 }
 
-// ENG 800744E8 (a toy, whether as a hint): a mission tells its player what that is, the first time
-void toy_tell_name(CPU* c) {
-    const u32 the_toy = c->r[4];
-    const bool as_hint = c->r[5] != 0;
+void tell_name(u32 the_toy, bool as_hint) {
     if (!is_told(the_toy)) return;
     toy::name_shown.set(the_toy, 1);
     mem_write32(NAMES_TOLD + (as_hint ? AS_HINT : AS_PICKED_UP) * 4, toy::name(the_toy));
     if (as_hint) mem_write32(HINT_SINCE, mem_read32(BATTLE_CLOCK));
 }
 
-// ENG 80074584 (toy::kind, toy::number) -> the last such toy, 0 none
-u32 toy_find(CPU* c) {
-    const u32 kind = c->r[4], number = c->r[5];
+u32 find(u32 kind, u32 number) {
     for (u32 place = mem_read32(TOY_COUNT); place-- > 0;) {
-        const u32 the_toy = toy_at(place);
+        const u32 the_toy = numbered(place);
         if (toy::kind(the_toy) == kind && toy::number(the_toy) == number) return the_toy;
     }
     return 0;
 }
 
+} // namespace toys
+
+namespace lists {
+// ---------------------------------------------------------------- still called by their addresses (recomp/lists.inc)
+void toys_read(CPU* c) { toys::read(c, c->r[4]); }                     // ENG 80073FE4
+u32 toy_numbered(CPU* c) { return toys::numbered((u16)c->r[4]); }      // ENG 8007409C
+void toys_choose_icons(CPU*) { toys::choose_icons(); }                 // ENG 800740BC
+void toys_share_icons(CPU*) { toys::share_icons(); }                   // ENG 800741A0
+void toys_read_names(CPU* c) { toys::read_names(c); }                  // ENG 800742E8
+void toy_tell_name(CPU* c) { toys::tell_name(c->r[4], c->r[5] != 0); } // ENG 800744E8
+u32 toy_find(CPU* c) { return toys::find(c->r[4], c->r[5]); }          // ENG 80074584
 } // namespace lists

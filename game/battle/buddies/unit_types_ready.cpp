@@ -5,12 +5,12 @@
 #include "game/battle/map/hangar.h"
 #include "game/battle/map/level_parts.h"
 #include "game/battle/rules/sent_units.h"
+#include "game/battle/physics/physics.h"
 #include "units.h"
 #include <vector>
 
 namespace {
 
-const u32 ROUTINE_BODY_RADIUS = ra(0x80081428u);     // (a body)
 const u32 ROUTINE_NUMBERS_OF_TYPE = ra(0x800E2EBCu); // unit_type_from_disc
 const u32 SETUP = ra(0x8004B394u);
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type), 0: the battle has none of it
@@ -93,7 +93,7 @@ void unit_type_measure(CPU* c) {
     const s16 middle = position::y(its_body + body::OFFSET);
     unit_type::body_shape.set(type, shape);
     if (shape == body::PILLAR) {
-        unit_type::body_size.set(type, 0, (s16)call_game(c, ROUTINE_BODY_RADIUS, its_body));
+        unit_type::body_size.set(type, 0, (s16)physics::radius_of(its_body));
         unit_type::body_size.set(type, 1, (s16)body::pillar_height(its_body));
         unit_type::body_size.set(type, 2, middle);
     } else if (shape == body::BOX) {
