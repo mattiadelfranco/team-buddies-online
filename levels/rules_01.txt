@@ -1,0 +1,15 @@
+TBRULES 1
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 alive teams 0 1
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+won
+  when 0 is 1
+
+# In Capture, how long after it died a unit is back: its type, steps of 25 a second
+[units back]
+27 120
+26 150

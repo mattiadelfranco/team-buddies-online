@@ -1,0 +1,48 @@
+TBRULES 1
+
+# Done as the battle begins
+[start]
+start 2
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 alive switch 0 vehicles 1
+1 inside vehicles 1 zone 58 99 8 4
+2 clock
+3 alive teams 0
+4 alive teams 1
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0 send vehicles
+  do message 0
+  do raise 0 by 1
+  object 63 26
+  vehicles 1 of 1 at 63 26
+
+rule 1
+  do message 20
+  object 80 19
+  black crate 0 at 109 56
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+won
+  when 1 is 1
+  teams 0
+  opens 1
+  missions 1
+  text of the prize 7
+
+lost
+  when 0 below switch 0
+  teams 0
+  text when lost 36
+
+lost
+  when 3 is 0
+  teams 0
+
+bonus
+  when 4 is 0
+  teams 0

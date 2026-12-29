@@ -3,7 +3,6 @@
 #include "level_text.h"
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -12,59 +11,21 @@
 namespace level_text {
 namespace {
 
-using Bytes = std::vector<uint8_t>;
+using text_file::Bytes;
+using text_file::File;
+using text_file::Line;
+using text_file::Lines;
 
 // ---------------------------------------------------------------- the text
-struct Line {
-    int number = 0;                                    // in the text, for what is wrong with it
-    std::vector<std::string_view> words;
-
-    [[noreturn]] void wrong(const std::string& what) const { throw Error(number, what); }
-    void expect(size_t count) const {
-        if (words.size() != count) wrong("has " + std::to_string(words.size()) + " words, not " + std::to_string(count));
-    }
-    int whole(std::string_view word, int least, int most) const {
-        int value = 0;
-        const char* const end = word.data() + word.size();
-        const auto read = std::from_chars(word.data(), end, value);
-        if (read.ec != std::errc() || read.ptr != end || value < least || value > most)
-            wrong("\"" + std::string(word) + "\" is not a whole number from " + std::to_string(least) + " to " + std::to_string(most));
-        return value;
-    }
-    int whole(size_t word, int least, int most) const { return whole(words.at(word), least, most); }
-    int s16(size_t word) const { return whole(word, INT16_MIN, INT16_MAX); }
-    int u16(size_t word) const { return whole(word, 0, UINT16_MAX); }
-    int u8(size_t word) const { return whole(word, 0, UINT8_MAX); }
-};
-using Lines = std::vector<Line>;
-
-constexpr const char* SECTIONS[] = {
+const std::vector<const char*> SECTIONS = {
     "heights", "pictures", "squares", "folds", "frames", "moving squares", "models", "things", "vehicles", "ground", "areas", "ways",
     "bases", "endings", "lying toys", "crate zones", "litter", "units", "outlines", "tunnels", "powerups", "posts ahead",
-    "posts at home", "rounds", "edges"};
+    "posts at home", "rounds", "edges", "crate times", "powerup times"};
 
-struct Text {
+struct Text : text_file::Sections {
     std::string name;
     int wide = 0, deep = 0;                            // in squares
-    int last_line = 0;
-    std::map<std::string, Lines> sections;
-
-    const Lines& section(const char* called) const {   // without lines when the text has none of that name
-        static const Lines NONE;
-        const auto found = sections.find(called);
-        return found == sections.end() ? NONE : found->second;
-    }
 };
-
-std::vector<std::string_view> words_of(std::string_view line) {
-    std::vector<std::string_view> words;
-    for (size_t at = 0; (at = line.find_first_not_of(" \t\r", at)) != line.npos;) {
-        const size_t end = std::min(line.find_first_of(" \t\r", at), line.size());
-        words.push_back(line.substr(at, end - at));
-        at = end;
-    }
-    return words;
-}
 
 void read_heading(Text& text, const Line& line) {
     constexpr int WIDEST = 120;                        // that a battle has room for
@@ -85,27 +46,8 @@ void read_heading(Text& text, const Line& line) {
 
 // The words are parts of `all`, which has to stay
 Text read_text(std::string_view all) {
-    Text text;
-    Lines* section = nullptr;
-    if (all.substr(0, 8) != "TBLEVEL ") throw Error(1, "is not the beginning of a level, TBLEVEL");
-    for (size_t at = 0; at < all.size();) {
-        const size_t end = std::min(all.find('\n', at), all.size());
-        const std::string_view written = all.substr(at, end - at);
-        at = end + 1;
-        const Line line = {++text.last_line, words_of(written)};
-        if (line.words.empty() || line.words[0][0] == '#') continue;
-        if (line.words[0][0] != '[') {
-            if (section) section->push_back(line);
-            else read_heading(text, line);
-            continue;
-        }
-        const size_t close = written.find(']');
-        const std::string name(written.substr(1, close == written.npos ? close : close - 1));
-        if (std::none_of(std::begin(SECTIONS), std::end(SECTIONS), [&](const char* one) { return name == one; }))
-            line.wrong("there is no section [" + name + "]");
-        if (text.sections.count(name)) line.wrong("the section [" + name + "] is there twice");
-        section = &text.sections[name];
-    }
+    Text text = {text_file::read(all, "TBLEVEL", SECTIONS), {}, 0, 0};
+    for (const Line& line : text.heading) read_heading(text, line);
     if (text.name.empty() || !text.wide) throw Error(text.last_line, "the level has no name or no number of squares");
     return text;
 }
@@ -123,16 +65,6 @@ std::vector<Word> all_words(const Text& text, const char* section, size_t count)
 }
 
 // ---------------------------------------------------------------- the files
-struct File {
-    Bytes bytes;
-
-    void u8(int value) { bytes.push_back((uint8_t)value); }
-    void u16(int value) { u8(value); u8(value >> 8); }   // or s16
-    void u32(uint32_t value) { u16((int)(value & 0xFFFF)); u16((int)(value >> 16)); }
-    void nothing(size_t count) { bytes.insert(bytes.end(), count, 0); }
-    void add(const Bytes& others) { bytes.insert(bytes.end(), others.begin(), others.end()); }
-};
-
 int half_squares(int squares) { return squares * 2; }
 
 // ---------------------------------------------------------------- the ground: <name>.PND
@@ -560,6 +492,31 @@ Bytes edges_file(const Text& text) {
     return file.bytes;
 }
 
+// ---------------------------------------------------------------- when crates and power-ups fall
+// "normal" and five numbers, "mega" and five more. In the disc's row the two kinds take turns
+std::array<int, 10> crate_times(const Line& line) {
+    constexpr size_t KINDS = 2, NUMBERS = 5;           // how many at first, from, to, every, at most
+    constexpr const char* NAMES[KINDS] = {"normal", "mega"};
+    line.expect(KINDS * (1 + NUMBERS));
+    std::array<int, 10> row = {};
+    for (size_t kind = 0; kind < KINDS; kind++) {
+        const size_t name = kind * (1 + NUMBERS);
+        if (line.words[name] != NAMES[kind]) line.wrong(std::string("has to say \"") + NAMES[kind] + "\" before its numbers");
+        for (size_t i = 0; i < NUMBERS; i++) row[i * KINDS + kind] = line.whole(name + 1 + i, -30, INT32_MAX);
+        const int to = row[2 * KINDS + kind], every = row[3 * KINDS + kind];
+        if (to && every <= 0 && row[4 * KINDS + kind]) line.wrong("crates that fall have to come every 1 or more");
+    }
+    return row;
+}
+
+PowerupTimes powerup_times(const Line& line) {
+    constexpr size_t FIRST_TOY = 4;
+    if (line.words.size() < FIRST_TOY || (line.words[0] != "once" && line.words[0] != "again")) line.wrong("is not once or again, every, from, to and toys");
+    PowerupTimes times = {line.words[0] == "once", line.whole(1, 0, UINT16_MAX), line.whole(2, 0, UINT16_MAX), line.whole(3, 0, UINT16_MAX), {}};
+    for (size_t i = FIRST_TOY; i < line.words.size(); i++) times.toys.push_back(line.u8(i));
+    return times;
+}
+
 } // namespace
 
 std::vector<std::pair<std::string, std::vector<uint8_t>>> files_of(const std::string& all) {
@@ -568,6 +525,14 @@ std::vector<std::pair<std::string, std::vector<uint8_t>>> files_of(const std::st
             {text.name + ".PND", ground_file(text)},
             {text.name + ".CL2", edges_file(text)},
             {text.name + ".PTH", kinds_file(text)}};
+}
+
+Times times_of(const std::string& written) {
+    const Text text = read_text(written);
+    Times times;
+    for (const Line& line : text.section("crate times")) times.crates.push_back(crate_times(line));
+    for (const Line& line : text.section("powerup times")) times.powerups.push_back(powerup_times(line));
+    return times;
 }
 
 } // namespace level_text

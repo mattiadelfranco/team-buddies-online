@@ -1,0 +1,101 @@
+TBRULES 1
+time 600000
+
+# Done as the battle begins
+[start]
+start 0
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 clock
+1 taken of teams teams 0 3 2 1 zone 35 34 2 2
+2 taken of teams teams 0 3 2 1 zone 91 90 2 2
+3 taken of teams teams 0 3 2 1 zone 91 34 2 2
+4 taken of teams teams 0 3 2 1 zone 35 90 2 2
+5 taken of teams teams 0 3 2 1 zone 63 62 2 2
+6 clock
+7 clock
+8 clock
+9 clock
+10 clock
+11 alive teams 0 3 2 1
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0 paint
+  when 1 just taken
+  do start 6
+  object 36 36
+  ready 0
+
+rule 1 paint
+  when 2 just taken
+  do start 7
+  object 92 92
+  ready 1
+
+rule 2 paint
+  when 3 just taken
+  do start 8
+  object 92 36
+  ready 2
+
+rule 3 paint
+  when 4 just taken
+  do start 9
+  object 36 92
+  ready 3
+
+rule 4 paint
+  when 5 just taken
+  do start 10
+  object 64 64
+  ready 4
+
+rule 5
+  when 6 is 5000
+  do start 6
+  ready 5
+  points 1 others 0
+
+rule 6
+  when 7 is 5000
+  do start 7
+  ready 6
+  points 1 others 0
+
+rule 7
+  when 8 is 5000
+  do start 8
+  ready 7
+  points 1 others 0
+
+rule 8
+  when 9 is 5000
+  do start 9
+  ready 8
+  points 1 others 0
+
+rule 9
+  when 10 is 5000
+  do start 10
+  ready 9
+  points 1 others 0
+
+rule 10
+  when 0 is 180000
+  do stop 0
+  black crate 0 at 120 119
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+most points
+  teams 0 1 2 3
+
+# What stands at a place is of a team's colour (9 nobody's) or has another life, -1 as it is: colour, life, x, z
+[scenery]
+9 -1 36 36
+9 -1 92 92
+9 -1 92 36
+9 -1 36 92
+9 -1 64 64

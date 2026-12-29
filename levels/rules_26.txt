@@ -1,0 +1,79 @@
+TBRULES 1
+time 600000
+
+# Done as the battle begins
+[start]
+start 0
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 clock
+1 counter
+2 taken of teams teams 0 zone 10 39 2 2
+3 taken of teams teams 0 zone 86 9 2 2
+4 taken of teams teams 0 zone 112 86 2 2
+5 taken of teams teams 0 zone 40 115 2 2
+6 alive teams 0 3 2 1
+7 alive teams 0
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0
+  when 2 just taken
+  do add 1 to 1
+  animation 0
+
+rule 1
+  when 3 just taken
+  do add 1 to 1
+  animation 1
+
+rule 2
+  when 4 just taken
+  do add 1 to 1
+  animation 2
+
+rule 3
+  when 5 just taken
+  do add 1 to 1
+  animation 3
+
+rule 4
+  when 1 is 4
+  do message 20
+  black crate 0 at 20 12
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+won
+  when 6 is 1
+  opens 14
+  text of the prize 25
+
+lost
+  when 0 is 599999
+  when 6 above 1
+  teams 0
+
+lost
+  when 7 is 0
+  teams 0
+
+# In Capture, how long after it died a unit is back: its type, steps of 25 a second
+[units back]
+10 600
+
+# Ground that a rule changes, numbered from 0: x, z, wide, deep in squares, then the first and last picture before and after
+[animations]
+5 20 1 1 0 0 1 1
+43 5 1 1 0 0 1 1
+56 43 1 1 0 0 1 1
+20 58 1 1 0 0 1 1
+
+# Where steam comes out, along a line: x, z of one end and of the other, where it drifts to (4096 all round), a number
+# of unknown meaning
+[steam]
+6 27 6 29 1024 8
+28 121 30 121 0 8
+122 97 122 99 3072 8
+98 5 100 5 2048 8

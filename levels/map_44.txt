@@ -1248,6 +1248,16 @@ closed
 128 -5504 4
 -128 5504 4
 
+# When they come, a line for each place: once or again and again, every so many seconds, from and to when (0: without an
+# end), the toys, one of them by chance
+[powerup times]
+again 10 15 900 66
+once 10 15 900 67
+once 20 10 900 83
+once 25 30 900 65
+once 20 25 900 68 69 70 73 78 79
+once 10 15 900 69
+
 # The edges of high land, each with its outline's number. A corner: x, height, z, the way out from the edge to the next
 # corner (x, z, 4096 long), and the outline's points nearest to both. After the last one, the edges near each part of the
 # map of 8 x 8 squares: its number, then theirs
