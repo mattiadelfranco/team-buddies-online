@@ -122,7 +122,7 @@ bool shows_second_model(u32 buddy) {
         const u32 move = unit::clip(buddy, unit::UPPER);
         return move && (clip::flags(move) & (clip::KICK | clip::WITH_WEAPON)) == clip::KICK;
     }
-    case MEDIC: case ENEMY_MEDIC: return !unit::grabbed(buddy);
+    case MEDIC: case ENEMY_MEDIC: return unit::grabbed(buddy) != 0;   // its pump, while it holds whom it treats
     }
     return true;
 }
