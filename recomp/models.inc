@@ -1,6 +1,6 @@
     // models.inc - the rewrite, family OURS_MODELS: the models, the moves and the animations of the ground that a battle reads from
     // the disc (game/battle/models/models_*.cpp, game/battle/map/ground_animations.cpp). Part of k_entry_hooks (region_pal.inc). Not here: the routines
-    // that only find the pictures of what the original drawing shows (ENG 8009AFB0, 80096D48, 8009F6B4, 80094DEC),
+    // that only find the pictures of what the original drawing shows, which nobody calls (ENG 80096D48, 8009F6B4, 80094DEC),
     // and what runs only as the program ends (ENG 80096778, 80096D24).
 #define MODELS_IN(space, address, mine) {"ENG", address, "if (ours_run(c, OURS_MODELS, " #address ", " #space "::" #mine ")) return;"}
 #define MODELS(address, mine) MODELS_IN(models, address, mine)
