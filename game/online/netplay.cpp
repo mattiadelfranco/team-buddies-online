@@ -338,7 +338,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 149: the last two records of a level's script are read by our functions
 // 150: units and animals of our own types leave other values below the stack, and a level's impossible units are not placed
 //     a packed turret that two piles give has another number in its crate's flags
-const u16 PROTO = 150; // 4: the frames of a load take no input (netplay_sync);
+// 151: a sound past the end of a full list of loaded sounds is not played: it took a place of the list
+//     a battle's load no longer notes where the console's pictures are (battle_load.cpp)
+//     on a level whose third recipe gives no Buddy the teams begin with plain Buddies
+const u16 PROTO = 151; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
