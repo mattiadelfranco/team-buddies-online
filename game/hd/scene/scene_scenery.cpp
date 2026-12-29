@@ -157,10 +157,10 @@ Tint tint_of_pole(u32 one, const PlacedPart& part) {
 
 // false: the port has no model of its own for that part
 bool add_port_scenery(u32 one, const std::string& name, const PlacedPart& part, Drawing& drawing) {
-    constexpr u32 POLE = 0x6F32AFB5;           // hd_mesh_hash()
+    constexpr u32 POLE = 0x6F32AFB5;           // PlacedPart::shape
     const PortModel port_model = port_model_of(part, NO_WEAPON);
     if (port_model.number == PortModel::NONE) return false;
-    const bool is_pole = hd_mesh_hash(part.polygons) == POLE;
+    const bool is_pole = part.shape == POLE;
     return add_port_model(part, NO_WEAPON, is_pole ? tint_of_pole(one, part) : tint_of(one, name, part, port_model.number), drawing);
 }
 

@@ -6,9 +6,8 @@
 namespace scene {
 
 PortModel port_model_of(const PlacedPart& part, int of_weapon) {
-    const u32 its_shape = hd_mesh_hash(part.polygons);
-    const int ports = hd_arm_of(its_shape, part.polygons);
-    const int in_its_colours = hd_arm_painted(ports, part.polygons, part.who.at, its_shape, of_weapon);
+    const int ports = hd_arm_of(part.shape, part.its_mesh);
+    const int in_its_colours = hd_arm_painted(ports, part.its_mesh, part.who.at, part.shape, of_weapon);
     const bool is_of_set = in_its_colours != ports;
     if (!is_of_set && ports != PortModel::NONE && shows_pictures_of_level(part)) return {PortModel::NONE, false};
     return {in_its_colours, is_of_set};

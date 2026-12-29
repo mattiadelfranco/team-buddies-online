@@ -1,5 +1,5 @@
-// scene_mesh.h - the shape of a part of one of the disc's models, read from the game's memory: its corners and the faces
-// between them. Nothing here writes, or asks the console's geometry unit.
+// scene_mesh.h - the shape of a part of a model that a level brought along (level_shapes.h): its corners and the faces between
+// them. Of the disc's own models the port has drawings, and their shapes are not there.
 #pragma once
 #include "game/console/psx.h"
 #include "game/battle/weapons/shots.h"
@@ -27,6 +27,6 @@ struct Mesh {
     std::vector<MeshFace> faces;               // in the order the game draws them
 };
 
-Mesh mesh_at(u32 its_polygons);                // -> what is drawn of a part of a model (polygons), 0 nothing
+Mesh mesh_of_level(u32 shape);                 // by its number (mesh_part::shape); empty where no level brought it
 
 }

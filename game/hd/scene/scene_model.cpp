@@ -5,10 +5,11 @@
 #include "game/data/model_numbers.h"
 
 namespace scene {
-PlacedPart placed_part(const Who& who, u32 part, const Place& place, const Dress& dress) {
+PlacedPart placed_part(const Who& who, u32 its_mesh, u32 number, const Place& place, const Dress& dress) {
     constexpr u32 SEE_THROUGH = 0x02000000, ITS_COLOURS = 0xFFFFFF;   // of a plain colour
 
-    PlacedPart placed = {who, place, mesh_part::polygons(part), {}};
+    const u32 part = mesh_part::of(its_mesh, number);
+    PlacedPart placed = {who, place, mesh_part::shape(part), its_mesh, {}};
     Look& look = placed.look;
     look.picture = mesh_part::picture(part);
     look.picture_colours = mesh_part::picture_colours(part);
@@ -30,16 +31,16 @@ std::vector<PlacedPart> parts_at_rest(u32 thing, u32 its_mesh, const Place& plac
     std::vector<PlacedPart> parts;
     if (!its_mesh) return parts;
     for (u32 number = 0; number < (u32)mesh::part_count(its_mesh); number++) {
-        const u32 part = mesh::parts(its_mesh) + number * mesh_part::SIZE;
-        if (!mem_read32(mesh_part::polygons(part))) continue;
-        parts.push_back(placed_part({thing, number}, part, place * place_of_bone(part + mesh_part::AT_REST), dress));
+        const u32 part = mesh_part::of(its_mesh, number);
+        if (!mesh_part::shape(part)) continue;
+        parts.push_back(placed_part({thing, number}, its_mesh, number, place * place_of_bone(part + mesh_part::AT_REST), dress));
     }
     return parts;
 }
 
 std::vector<PlacedMesh> with_meshes(const std::vector<PlacedPart>& parts) {
     std::vector<PlacedMesh> meshes;
-    for (const PlacedPart& part : parts) meshes.push_back({part.who, part.place, mesh_at(part.polygons), part.look});
+    for (const PlacedPart& part : parts) meshes.push_back({part.who, part.place, mesh_of_level(part.shape), part.look});
     return meshes;
 }
 

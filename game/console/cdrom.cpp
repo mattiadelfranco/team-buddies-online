@@ -809,15 +809,15 @@ static int toy_pictures(const std::string& dir) {
     // where the HUD shows the game's sprite the launcher has the drawing of the nearest toy
     static const struct { int toy; const char* pic; } kNear[] = {{6, "tank"}, {51, "laser"}, {151, "skirttank"}, {160, "tank"},
         {161, "skirttank"}, {163, "boxtank"}, {164, "tank"}, {167, "tank"}};
-    // toys with a picture of their own on the game's maps: that one's sprite (hd_item)
-    static const struct { int toy; u32 crc; } kSprite[] = {{122, 0xDA67E665}, {123, 0x854E4EFC}, {127, 0x4CB56C2B}, {153, 0x1410EAB6}};
+    // toys with a picture of their own on the game's maps: the number of that one
+    static const struct { int toy; u32 number; } kSprite[] = {{122, 0xDA67E665}, {123, 0x854E4EFC}, {127, 0x4CB56C2B}, {153, 0x1410EAB6}};
     int n = 0;
     for (int toy = 0; toy < 180; toy++) {
         VecPic p;
         p.size(96, 96);
-        u32 crc = 0;
-        for (const auto& s : kSprite) if (s.toy == toy) crc = s.crc;
-        bool ok = hd_item(p, toy, toy == 91 ? "ANKH" : nullptr, crc, 3, 3, 90);
+        ToyPicture its{toy, toy == 91 ? "ANKH" : "", 0};
+        for (const auto& s : kSprite) if (s.toy == toy) its.number = s.number;
+        bool ok = hd_item(p, its, 3, 3, 90);
         for (const auto& k : kNear) if (!ok && k.toy == toy) ok = hd_picture(p, k.pic, 3, 3, 90);
         if (!ok) continue;
         tbmap::Image img;

@@ -23,8 +23,6 @@ std::string hd_file(const char* name); // where one of its files is
 float hd_ink();        // the ink's width around models, in lines of a 240 line picture (TB_HD_INK), 0 = none
 
 // hd_model.cpp
-u32 hd_mesh_hash(u32 mesh);    // by which a model's part is known
-void hd_tell_vehicle_part(u32 vehicle, u32 mesh); // TB_HD_DUMP: for who makes a model for it (tools/hd_textured_obj.py)
 
 // When a drawing of the port's comes among the parts of a body: in the middle of them, or in two halves around it
 enum class HdArm { AMID, BELT };
@@ -36,7 +34,8 @@ struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; dou
 bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3]); // where the camera is, by the axes of what it sees; false: none
 HdArm hd_arm_when(int which);
 bool hd_arm_world(int which);                // a base of one world
-int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
+int hd_arm_of(u32 shape, u32 its_mesh);      // the drawing for a part of a model with this shape (mesh_part::shape); its_mesh: -> the mesh it is in, 0 none; -1
+void hd_arm_tell_of_vehicle(int which, u32 shape, u32 vehicle);   // TB_HD_DUMP: for who makes a model for it (tools/hd_textured_obj.py)
 int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int of_weapon);   // that drawing in the colours of the battle's weapon set, or the set's own, or itself.
                                              // `which` -1, a mesh without a drawing (a shot in flight): the set's own for it, or -1
 int hd_arm_of_vehicle(u32 hash, u32 object); // the weapon set's own model for that mesh of a new vehicle's, -1
