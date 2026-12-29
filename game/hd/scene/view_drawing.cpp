@@ -9,6 +9,7 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/weapons/shots.h"   // kind_of_thing
+#include "game/hd/ground/hd_world.h"
 #include "game/hud/big_word.h"
 #include "game/hud/hud_views.h"
 
@@ -47,6 +48,10 @@ void read_panels(CPU* c, u32 its_camera, u32 view) {
 }
 
 } // namespace
+
+void look_at_new_ground() {
+    if (hd_on()) look_at_ground();
+}
 
 void keep_view(CPU* c, u32 part_of_screen, u32 its_camera, u32 view) {
     keep_battle_view(part_of_screen, its_camera, view);
