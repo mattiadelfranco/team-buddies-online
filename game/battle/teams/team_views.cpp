@@ -3,15 +3,13 @@
 #include "game/battle/input/input_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "teams.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/memory/unit_places.h"
 #include "game/battle/buddies/units.h"
 
 namespace {
 
-// ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_PANEL_OF = ra(0x80093C90u);        // (a panel, a unit, which view)
-const u32 ROUTINE_TEAM_PANEL_OF = ra(0x8007BA7Cu);   // (a panel, its view, a unit, which view)
-const u32 ROUTINE_SET_CAMERA = ra(0x800A0AA0u);      // (a view): its camera's distance, on foot or in a vehicle
-const u32 ROUTINE_NEXT_UNIT = ra(0x800E3D7Cu);       // (a unit) -> the one after it in the list of all Buddies
+// ---------------------------------------------------------------- the game's places used here
 const u32 VIEW_COUNT = ra(0x800BD148u);              // how many views the screen has
 
 constexpr u16 BLINKS_WHEN_CHOSEN = 30;               // steps
@@ -27,24 +25,24 @@ bool is_followed(u32 a_team) {
 }
 
 // Nobody is left in its team: a Death Match shows a unit of a team that no view has. -> 0: there is none
-u32 one_of_unseen_team(CPU* c, u32 gone) {
+u32 one_of_unseen_team(u32 gone) {
     if (!setup::has(MATCH_SETUP, battle_trait::GHOSTS) || setup::views(MATCH_SETUP) < 2) return 0;
     u32 other = gone;
     do {
-        other = call_game(c, ROUTINE_NEXT_UNIT, other);
+        other = next_of(buddy_places(), other);
     } while (is_followed(unit::team(other)) && other != gone);
     return other == gone ? 0 : other;
 }
 
 // The unit a view goes to from one that is gone, 0 no one
-u32 after(CPU* c, u32 gone) {
+u32 after(u32 gone) {
     const bool someone_plays = setup::players(MATCH_SETUP) != 0;
-    const u32 next = someone_plays ? teams::next_member(unit::team(gone), gone) : call_game(c, ROUTINE_NEXT_UNIT, gone);
-    return next == gone ? one_of_unseen_team(c, gone) : next;
+    const u32 next = someone_plays ? teams::next_member(unit::team(gone), gone) : next_of(buddy_places(), gone);
+    return next == gone ? one_of_unseen_team(gone) : next;
 }
 
 void leave_for_another(CPU* c, u32 number, u32 gone) {
-    const u32 next = after(c, gone), its_view = view_at(number & NUMBER_KEPT);
+    const u32 next = after(gone), its_view = view_at(number & NUMBER_KEPT);
     follow_in_view(c, its_view, next);
     if (!next) return;
     unit::view.set(next, its_view);
@@ -84,21 +82,15 @@ void go_on_to_next(CPU* c, u32 number, u32 a_view) {
     team::steered.set(unit::team(next), next);
     unit::gait_number.set(next, 0);
     unit::struggle.set(next, 0);
-    call_game(c, ROUTINE_SET_CAMERA, a_view);
+    view_ours::set_mode_of_player(a_view);
 }
 
 }  // namespace
 
-// Only a unit on foot or no one at all changes the panels: what else a view may follow has none of what they show
+// A view may follow something that is no unit, a missile that is guided: it goes on showing the life of the one it showed
 void follow_in_view(CPU* c, u32 a_view, u32 one) {
     view::unit.set(a_view, one);
-    if (one && kind_of(c, one) != KIND_UNIT) return;
-    const auto set_panel = [&](u32 which) {
-        call_game(c, ROUTINE_PANEL_OF, a_view + view::PANELS + which * view::PANEL_BYTES, one, view::picture(a_view));
-    };
-    for (u32 which = 0; which < view::PANEL_COUNT - 1; which++) set_panel(which);
-    call_game(c, ROUTINE_TEAM_PANEL_OF, a_view + view::TEAM_PANEL, a_view, one, view::picture(a_view));
-    set_panel(view::PANEL_COUNT - 1);
+    if (!one || kind_of(c, one) == KIND_UNIT) view::shown_unit.set(a_view, one);
 }
 
 namespace teams {
