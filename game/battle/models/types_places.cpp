@@ -15,7 +15,6 @@ namespace {
 const u32 VEHICLE_LIST = ra(0x80119800u);          // game_list, as the two below
 const u32 WEAPON_LIST = ra(0x801198D8u), WEAPON_RECORDS = ra(0x8011A520u);
 const u32 SHOT_LIST = ra(0x801198F8u), SHOT_RECORDS = ra(0x8011A690u);   // -> the first
-const u32 WORD_A68C = ra(0x8011A68Cu);             // cleared with the weapons
 
 // Memory for so many records, how many they are in front of it
 void make_room(CPU* c, u32 records_at, u32 places, u32 size, u32 (*make_unused)(CPU*, u32)) {
@@ -33,7 +32,6 @@ void lay_out_shots() { lists::lay_out_list(SHOT_LIST, shot_places()); }
 
 void make_weapons(CPU* c) {
     make_room(c, WEAPON_RECORDS, gun_places(), weapon::SIZE, weapons::make_unused);
-    mem_write32(WORD_A68C, 0);
 }
 
 void make_shots(CPU* c) { make_room(c, SHOT_RECORDS, shot_places(), shot::SIZE, shots::make_unused); }

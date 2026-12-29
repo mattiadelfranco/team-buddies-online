@@ -53,9 +53,9 @@ const u32 SMALL_EFFECTS = PORT_RAM + 0xAC000, SMALL_EFFECT_COUNT = 200;
 u32 vehicle_places();        // 18 or 64
 u32 vehicles_most();
 u32 vehicle_size();          // bytes of the record of each
-bool vehicles_full();        // GAME 800F23F4, a vehicle is about to be made: there is no room for it and its guns
-u32 gun_places();            // the guns mounted on them, two on each at most: 28 or 128
+u32 gun_places();            // the weapons of units and vehicles: 28 or 128
 u32 guns_most();
+bool room_for_vehicle(u32 guns);   // for one more, with so many guns on it
 u32 shot_places();           // whatever flies or lies to explode: 70 or 256
 u32 shots_most();
 u32 item_places();           // weapons, hearts and the like that lie on the ground: 48 or ITEM_COUNT

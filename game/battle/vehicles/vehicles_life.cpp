@@ -209,14 +209,20 @@ u32 take_place() {
     return the_vehicle;
 }
 
-// A new vehicle in the battle. There is none when its model is not loaded, or when the port says that the battle is
-// full (vehicles_full, places_routines.h).
+// How many weapons one of that type comes with
+u32 weapons_of(u32 type) {
+    const s32 numbers[] = {vehicle_type::weapon(type), vehicle_type::second_weapon(type), third_weapon_of(vehicle_type::number(type))};
+    return (u32)std::count_if(std::begin(numbers), std::end(numbers), [](s32 number) { return number >= 0; });
+}
+
+// A new vehicle in the battle. There is none when its model is not loaded, or when the lists have no room for it and all its weapons.
 u32 create(CPU* c, u32 number, u32 place) {
     const u32 models = mem_read32(MODEL_PLACES);
-    if (!models || vehicles_full()) return 0;
+    if (!models) return 0;
     const s32 its_model = (s16)mem_read16(models + 2 * number);
     if (its_model == NOT_LOADED || !mem_read32(MODELS + 4 * (u32)its_model)) return 0;
-    const u32 species = vehicle_type::species(types::vehicle_type_of(number & 0xFFFF));
+    const u32 type = types::vehicle_type_of(number & 0xFFFF), species = vehicle_type::species(type);
+    if (!room_for_vehicle(weapons_of(type))) return 0;
     for (const Species& one : SPECIES)
         if (one.species == species) return one.make(c, take_place(), number, place);
     return 0;
@@ -247,8 +253,10 @@ u32 make(CPU* c, u32 the_vehicle, u32 number, u32 place) {
 
     vehicle::weapon.set(the_vehicle, 0);
     vehicle::second_weapon.set(the_vehicle, 0);
+    vehicle::third_weapon.set(the_vehicle, 0);
     give_weapon(c, the_vehicle, vehicle::weapon, vehicle_type::weapon(type));
     give_weapon(c, the_vehicle, vehicle::second_weapon, vehicle_type::second_weapon(type));
+    give_weapon(c, the_vehicle, vehicle::third_weapon, third_weapon_of(vehicle_type::number(type)));
     vehicle::weapon_manned.set(the_vehicle, vehicle::weapon(the_vehicle));
 
     turn_seats(the_vehicle, number);
@@ -269,15 +277,11 @@ void give_back_place(u32 the_vehicle) { lists::give_back(LIST, (u32)(s32)vehicle
 
 // The end of a vehicle, with its weapons, its sounds and what is drawn for it.
 void end(CPU* c, u32 the_vehicle, bool free_its_place) {
-    const u32 number = vehicle::number(the_vehicle);
     vehicle::routines.set(the_vehicle, ANY_VEHICLE.mark);
     stop_drawing(the_vehicle);
     end_weapon(c, vehicle::weapon(the_vehicle));
     end_weapon(c, vehicle::second_weapon(the_vehicle));
-    if (number == BOMBER || number == BOSS) {
-        end_weapon(c, mem_read32(BOSS_WEAPON_AT));
-        mem_write32(BOSS_WEAPON_AT, 0);
-    }
+    end_weapon(c, vehicle::third_weapon(the_vehicle));
     vehicle::weapon_manned.set(the_vehicle, 0);          // it was one of these
     if (const u32 sound = vehicle::engine_sound(the_vehicle)) sounds::stop(sound);
     if (const u32 sound = vehicle::turning_sound(the_vehicle)) sounds::stop(sound);

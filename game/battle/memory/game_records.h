@@ -1327,6 +1327,9 @@ inline constexpr u32 LEG_PLACES = 1412;           // and three places on them in
 inline constexpr Field<u16> front_turned{1048};   // of one with four wheels: how far its front is turned from where it looks
 inline constexpr Field<u32> trip{1828};           // of the ship of some missions, whose record is longer: 0 it is not under way
 inline constexpr u32 TRIP_OVER = 2;               // it has arrived; whoever sent it there clears it
+// After the fields of the longest species, the boss's
+inline constexpr Field<u32> third_weapon{1832};   // -> the one BOMBER and BOSS have beside those two, 0 none
+inline constexpr u32 SIZE = 1836;                 // of any vehicle's record
 }
 // what only a turret has besides
 namespace turret {
@@ -1366,7 +1369,7 @@ inline constexpr Fields<u32> goes_on{1524, 2};    // whether the move begins aga
 inline constexpr Fields<u32> forwards{1532, 2};   // and whether its frames are taken forwards
 }
 // What only the story's boss, vehicle 81, has besides (vehicles_boss.cpp). It hovers for its driver, and has the legs of a
-// walker: those of its fields that walker:: has too are the same thing. From 1540 on the record is its alone
+// walker: those of its fields that walker:: has too are the same thing. From 1540 to vehicle::third_weapon the record is its alone
 namespace boss {
 inline constexpr Field<s16> crew_waits{924};      // steps until it calls its crew, below 0 it draws them in
 inline constexpr Field<s16> flung_steps{926};     // for how many steps the crew it threw out flies on
@@ -1387,7 +1390,6 @@ inline constexpr Field<u32> life_store{1816};     // what it got where it is men
 inline constexpr Field<u32> caught{1820};         // -> the unit it has caught, 0 none
 inline constexpr Field<u32> prey{1824};           // -> the unit it leaps at, 0 none
 inline constexpr Field<u32> leaping{1828};        // 0 on the ground, 1 in a leap, 2 it has just landed
-inline constexpr u32 SIZE = 1832;                 // the longest record of any vehicle
 }
 
 

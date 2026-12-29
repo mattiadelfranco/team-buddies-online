@@ -217,8 +217,8 @@ void list_vehicles() { lists::lay_out_list(VEHICLE_LIST, vehicle_places()); }
 // A vehicle's record is as long as the longest of any species, the boss's. The game had such long ones only on the map of the
 // boss's mission; a level of the editor can have it anywhere, and which vehicles there are is not known yet
 void make_vehicles() {
-    mem_write32(VEHICLE_SIZE, boss::SIZE);
-    mem_write32(VEHICLE_RECORDS, battle_storage::take(boss::SIZE * vehicle_places()));
+    mem_write32(VEHICLE_SIZE, vehicle::SIZE);
+    mem_write32(VEHICLE_RECORDS, battle_storage::take(vehicle::SIZE * vehicle_places()));
 }
 
 }  // namespace rules

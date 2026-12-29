@@ -161,7 +161,6 @@ void find_axes_of_two_wheels(u32 the_vehicle) {
 
 // ------------------------------------------------------------------ on tracks
 u32 make_tracked(CPU* c, u32 the_vehicle, u32 number, u32 place) {
-    constexpr u32 DRAWS_THEM_IN = 81;            // the number of the weapon that BOMBER has beside its own
     make_moving(c, the_vehicle, number, place);
     vehicle::routines.set(the_vehicle, ON_TRACKS.mark);
     set_grip(the_vehicle, {3000, 800, 4000, 300});
@@ -169,7 +168,6 @@ u32 make_tracked(CPU* c, u32 the_vehicle, u32 number, u32 place) {
         tracked::at.set(the_vehicle, side, 0);
         tracked::speed.set(the_vehicle, side, 0);
     }
-    if (number == BOMBER) mem_write32(BOSS_WEAPON_AT, new_weapon(c, the_vehicle, DRAWS_THEM_IN));
     return the_vehicle;
 }
 

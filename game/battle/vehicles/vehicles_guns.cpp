@@ -2,7 +2,7 @@
 // turns goes back and shakes, and the sounds of a vehicle.
 //
 // A gun is a weapon (weapons.h) whose owner is the vehicle: `weapon` is the first, `second_weapon` takes over when its
-// gunner has gone on shooting for a while. BOMBER and BOSS have one more, which belongs to the battle.
+// gunner has gone on shooting for a while. BOMBER and BOSS have one more, `third_weapon`.
 //
 // Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/sounds/battle_sounds.h"
@@ -35,7 +35,7 @@ bool goes_for_sheep(CPU* c, u32 the_vehicle) {
     return goal && shots::kind_of_thing(c, goal) == KIND_UNIT && unit_type::number(unit::type(goal)) == SHEEP;
 }
 void suck_in_sheep(CPU* c, u32 the_vehicle) {
-    const u32 its_weapon = mem_read32(BOSS_WEAPON_AT);
+    const u32 its_weapon = vehicle::third_weapon(the_vehicle);
     if (weapon::held_unit(its_weapon) || !weapons::may_fire(c, its_weapon)) return;
     weapons::take_hold(c, its_weapon, unit::goal_unit(vehicle::driver(the_vehicle)));
 }
@@ -46,7 +46,7 @@ bool boss_shoots(CPU* c, u32 the_vehicle) {
     if (boss::caught(the_vehicle)) return false;
     const u32 driver = vehicle::driver(the_vehicle), goal = driver ? unit::goal_unit(driver) : 0;
     if (goal && (unit::body_flags(goal) & unit::PLANTED)) return false;
-    const u32 its_weapon = mem_read32(BOSS_WEAPON_AT);
+    const u32 its_weapon = vehicle::third_weapon(the_vehicle);
     if (weapons::may_fire(c, its_weapon)) weapon::fires.set(its_weapon, 1);
     if (weapon::pause(vehicle::weapon(the_vehicle))) vehicle::second_waits.set(the_vehicle, 0);
     return true;

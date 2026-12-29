@@ -14,6 +14,7 @@
 #include "game/battle/map/hangar.h"
 #include "game/battle/rules/sent_units.h"
 #include "game/battle/map/level_parts.h"
+#include "game/battle/vehicles/vehicles.h"
 #include "types.h"
 #include <algorithm>
 #include <vector>
@@ -92,6 +93,7 @@ void add_guns(Needed& weapons, u32 vehicle) {
     weapons.add_once(vehicle_type::third_weapon(type));
     weapons.add_once(vehicle_type::weapon(type));
     weapons.add_once(vehicle_type::second_weapon(type));
+    weapons.add_once(vehicles_ours::third_weapon_of(vehicle));
 }
 
 void add_own_weapon(Needed& weapons, u32 unit) { weapons.add_once(unit_type::own_weapon(mem_read32(UNIT_TYPES + 4 * unit))); }
