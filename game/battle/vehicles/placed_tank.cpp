@@ -9,7 +9,7 @@
 // 800F46B0 reads the same list), placed_tanks gives them their index. The vehicle is one the crates have already, so it
 // takes none of the places for kinds of vehicles a battle has.
 #include "game/battle/map/map_size_routines.h"
-#include "game/console/custom_level_routines.h"
+#include "game/data/custom_level_routines.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/battle/teams/teams.h"

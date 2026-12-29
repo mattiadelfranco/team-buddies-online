@@ -88,7 +88,7 @@ private:
         const u32 sound = sounds::loaded(number);
         loaded_sound::sample.set(sound, next_);
         loaded_sound::bytes.set(sound, bytes);
-        loaded_sound::pitch.set(sound, (s16)(its->rate * played_sound::USUAL_PITCH / SPU_RATE));
+        loaded_sound::pitch.set(sound, (s16)(its->rate * played_sound::USUAL_PITCH / SOUND_RATE));
         loaded_sound::file.set(sound, (u16)file);
         loaded_sound::place.set(sound, (u16)place);
         loaded_sound::length.set(sound, its->repeats() ? loaded_sound::ENDLESS : (u32)its->values.size());

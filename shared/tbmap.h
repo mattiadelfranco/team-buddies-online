@@ -106,7 +106,7 @@ inline const BattleType& type_of_mode(u32 mode) {
 
 struct Image { int w = 0, h = 0; std::vector<u32> rgba; };   // RGBA8 (r in the low byte), straight alpha
 
-// format 2: one battle BATTLE SELECT offers on the level (a record of its map table, cdrom.cpp)
+// format 2: one battle BATTLE SELECT offers on the level (a record of its map table, battle_list.cpp)
 struct Battle {
     u32 mode = 0;              // one Mode
     int players = 4;           // the most players (2 to 6)
@@ -195,6 +195,8 @@ std::vector<std::string> list(const std::string& dir);
 // after the table, each next one 4-byte aligned after a 4-byte gap, the same
 // gap at the end.
 std::vector<u8> make_bind(const std::vector<std::pair<std::string, std::vector<u8>>>& files);
+// The files of one, by name, as they are there. False when it is not one.
+bool read_bind(const std::vector<u8>& bind, std::vector<std::pair<std::string, std::vector<u8>>>& files);
 
 // A JSON text (a manifest, what the maps server answers). False when it is not one.
 struct Json {

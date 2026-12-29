@@ -21,7 +21,7 @@ void weapon_set_crates_picked(bool picked);
 std::string weapon_set_words(const std::vector<u8>& numbers);
 // the place in the game's table of weapon number `weapon` of a set: a new one's (89 to 92), or the number itself
 int weapon_set_place(int weapon);
-// The custom level that is picked has this weapons.json (empty: none), or none is picked any more (cdrom.cpp)
+// The custom level that is picked has this weapons.json (empty: none), or none is picked any more (custom_levels.cpp)
 void weapon_set_level(const std::vector<u8>& numbers, const std::string& level);
 // A set from its bytes, for a check without the game: false with err set when it is not a usable set.
 bool weapon_set_check(const std::vector<u8>& bytes, std::string& err);

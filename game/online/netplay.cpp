@@ -79,7 +79,9 @@ const SOCKET INVALID_SOCKET = -1;
 #include <string>
 #include <thread>
 #include <vector>
-#include "game/console/custom_level_routines.h"
+#include "game/data/battle_maps.h"
+#include "game/data/custom_levels.h"
+#include "game/data/made_maps.h"
 #include "game/console/psx.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/data/disc_files.h"
@@ -346,11 +348,17 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 155: a battle's records have the port's numbers of a picture and its colours, not the console's page and palette
 //     the minds call the other parts by their functions, which leaves other remains on the console's stack
 //     the battles' options go in the WELCOME and no memory card is sent
-const u16 PROTO = 155; // 4: the frames of a load take no input (netplay_sync);
+// 156: a weapon whose look is not on the disc (folder 0) no longer breaks the battle's memory
+//     the orders of the bases, the courses of puffs and flashes and the light of a map come from files made from the disc (game data 8)
+// 157: the crates and effects leave other values below the stack: they call the ground, the bodies and the teams by their functions
+//     the WELCOME no longer says the speed of the console's processor, and the computer's teams are no longer kept at four by it
+// 158: how the game's maps are laid out comes from our texts, and the data's fingerprint has them in it
+//     the snapshot no longer has the sound chip, the CD drive and the film decoder, which the battles did not use
+const u16 PROTO = 158; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
-                      // 9: 5 or 6 players: the emulated CPU gets more time per vblank (SIX_CPI)
+                      // 9: 5 or 6 players: the emulated CPU gets more time per vblank
                       // 10: 5 or 6 players: Death Match maps 1-6 as their map variants (six.cpp: variant)
                       // 11: the host's analog_stick for every player (Welcome: analog; sio.cpp)
                       // 12: 3 or 4 players: Battle Hill's Death Match, with bases for teams 3 and 4 (six.cpp: s_hill)
@@ -363,7 +371,6 @@ const u16 PROTO = 155; // 4: the frames of a load take no input (netplay_sync);
                       //     the host's custom level goes to every player before the start (Lobby / Ready / Start .pack,
                       //     P_PACKNEED, P_PACK), the session sees that one alone (cd_session_pack)
                       // 23: the game's loads read 8 times as fast (cdrom.cpp: FAST_READ): their frames are fewer
-const double SIX_CPI = 1.0; // 5-6 players: the session's CPU, cycles per instruction (the console: 2; 1.5 can hang a load)
 const int DEFAULT_PORT = 7845;
 const int MAX_PLAYERS = 6;   // 5 and 6: g_six, a second multitap in port 2 (six.cpp, sio.cpp)
 const int CHUNK = 1024;       // bytes of a file (a level, a weapon set, a Buddy pack) that go in one packet
@@ -393,7 +400,7 @@ struct Hdr { u32 magic; u8 type; };
 const int NAME_BYTES = NICKNAME_MAX + 1;
 // about (both): what that machine runs, to say what does not match; an older game's is zero-filled (proto 0)
 struct Hello { Hdr h; u16 proto; u64 build, disc; u32 t; u32 id; NetAddr lan; char name[NAME_BYTES]; tbm::About about; };
-struct Welcome { Hdr h; u16 proto; u8 widescreen; double cpi; u32 t_echo; u8 slot; u8 analog; BattleOptions battle; };
+struct Welcome { Hdr h; u16 proto; u8 widescreen; u32 t_echo; u8 slot; u8 analog; BattleOptions battle; };
 // same: tbm::SameFlags, with about when the game or the disc differs (else about is 0)
 struct Reject { Hdr h; char reason[120]; u8 same; tbm::About about; };
 // delay: the client's --delay (0 = automatic); direct: bit j = player j answered its punches;
@@ -561,7 +568,7 @@ thread_local bool t_lobby = false; // this is the lobby thread
 u64 s_disc = 0;                // the disc's executable, fingerprinted
 bool s_listed = false;         // --listed: the room is one the server's room list shows (FIND mode PUBLIC)
 // The settings that are the same on every machine of a session: the host's
-struct SessionSettings { double cpi = 2.0; bool widescreen = false, multitap = false, analog = true; BattleOptions battle; };
+struct SessionSettings { bool widescreen = false, multitap = false, analog = true; BattleOptions battle; };
 SessionSettings s_session;     // the session's: put in by the soft reset
 SessionSettings s_offered;     // the host: what its players get, as it was when the lobby began
 SessionSettings s_own;         // this machine's own, while the session's are in their place (s_settings_applied)
@@ -1547,10 +1554,9 @@ int delay_for_rtt(u32 rtt) {
 }
 
 SessionSettings settings_in_use() {
-    return {g_settings.cpu_cpi, g_settings.widescreen, g_settings.multitap, g_settings.analog_stick, g_settings.battle};
+    return {g_settings.widescreen, g_settings.multitap, g_settings.analog_stick, g_settings.battle};
 }
 void use_settings(const SessionSettings& settings) {
-    g_settings.cpu_cpi = settings.cpi;
     g_settings.widescreen = settings.widescreen;
     g_gpu_widescreen_hack = settings.widescreen;
     g_settings.multitap = settings.multitap; // 2 players: one per port; 3-4: all in a multitap in port 1
@@ -1585,7 +1591,6 @@ void welcome(const sockaddr_in& to, u32 t_echo, int slot) {
     Welcome w;
     init_hdr(w, P_WELCOME);
     w.proto = PROTO;
-    w.cpi = s_offered.cpi;
     w.widescreen = s_offered.widescreen;
     w.analog = s_offered.analog;
     w.battle = s_offered.battle;
@@ -1645,7 +1650,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     // TB_NET_START=n: start by itself once n players are ready (test runs, which cannot press Start: 2 by default)
     static int auto_start = getenv("TB_NET_START") ? atoi(getenv("TB_NET_START")) : hidden_run() ? 2 : 0;
     Client cl[MAX_PLAYERS] = {}; // [0] unused: the host
-    const int cap = (std::min)(cd_most_teams(), MAX_PLAYERS); // more than four only when a custom level here has the bases for them
+    const int cap = (std::min)(battle_maps::most_teams(), MAX_PLAYERS); // more than four only when a custom level here has the bases for them
     u32 host_id = (u32)std::random_device{}() | 1, last_lobby = 0, start_at = 0, last_punch = 0;
     s_mm.id = host_id;
     u16 rev = 1; // the room's revision (Ready, Lobby, Start): a change goes out in a LOBBY at once
@@ -1683,9 +1688,11 @@ bool host_session(int port, int forced_delay, u64 disc) {
         const u32 now = now_ms();
         int count = 1, ready = 1;
         bool can_start = false;
-        if (const u64 want = s_battle_pick.on ? cd_pack_hash(s_battle_pick.map) : 0; want != pack) {
+        const tbmap::Map* const level = s_battle_pick.on ? battle_maps::custom_level(s_battle_pick.map) : nullptr;
+        if (const u64 want = level ? level->hash : 0; want != pack) {
             pack = want;
-            if (pack && !cd_pack_file(pack, pack_file)) {
+            if (pack) pack_file = custom_levels::package((u32)custom_levels::with_hash(pack));
+            if (pack && pack_file.empty()) {
                 plog("netplay: the battle's custom level is gone or changed since the game started: not sent\n");
                 pack = 0;
             }
@@ -2017,7 +2024,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     s_start_pkt.moves = moves;
     s_session_moves = moves_file;
     for (int k = 0; k < MAX_PLAYERS; k++) s_session_look[k] = looks.pack(look[k]);
-    if (pack) s_battle.map = (u8)cd_session_pack_file(); // the session's BATTLE SELECT has that level alone, there
+    if (pack) s_battle.map = (u8)battle_maps::first_custom_row(); // the session's BATTLE SELECT has that level alone, there
     s_start_pkt.battle = battle_bytes(s_battle);
     if (s_battle.on) plog("netplay: the battle from the launcher: type %d, map %d, limit %d, toys %d\n", s_battle.type, s_battle.map, s_battle.limit, s_battle.toys);
     { std::lock_guard<std::mutex> lk(s_pick_mtx); s_rules = s_rules_pick; }
@@ -2319,7 +2326,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 Welcome w = read_pkt<Welcome>(buf, n);
                 u32 rtt = now_ms() - w.t_echo;
                 if (rtt < best) best = rtt;
-                offered = {w.cpi, w.widescreen != 0, false, w.analog != 0, battle_options_kept(w.battle)};
+                offered = {w.widescreen != 0, false, w.analog != 0, battle_options_kept(w.battle)};
                 if (!welcomes) { me = w.slot; plog("netplay: joined as player %d\n", me + 1); }
                 if (!in_room && ++welcomes >= 5) {
                     in_room = true;
@@ -2403,7 +2410,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                     pack_got.clear();
                     pack_missing = 0;
                     s_rx_pack.clear();
-                    if (pack && cd_has_pack(pack)) pack_have = pack;
+                    if (pack && custom_levels::with_hash(pack) != custom_levels::NONE) pack_have = pack;
                     else if (pack && lb.pack_bytes && lb.pack_bytes <= tbmap::MAX_PACKAGE_BYTES) {
                         pack_buf.assign(lb.pack_bytes, 0);
                         pack_got.assign((lb.pack_bytes + CHUNK - 1) / CHUNK, false);
@@ -2771,9 +2778,9 @@ tbm::BattleSeen battle_that_begins() {
     b.state = tbm::BATTLE_RUNS;
     b.type = (u8)setup::battle_type(MATCH_SETUP);
     const u32 map = setup::chosen_map(MATCH_SETUP);
-    const std::string level = cd_pack_id(map);
-    b.map = level.empty() ? (u8)map : tbm::MAP_CUSTOM;
-    memcpy(b.level, level.data(), std::min(level.size(), sizeof b.level));
+    const tbmap::Map* const level = battle_maps::custom_level(map);
+    b.map = level ? tbm::MAP_CUSTOM : (u8)map;
+    if (level) memcpy(b.level, level->id.data(), std::min(level->id.size(), sizeof b.level));
     for (int j = 0; j < s_players; j++) b.players += !gone(j);
     b.computers = (u8)std::max(0, (int)setup::teams(MATCH_SETUP) - s_players);   // teams_in_battle counts the map's empty bases too
     return b;
@@ -3725,11 +3732,11 @@ static void start_lobby(const Plan& p) {
     s_worker = std::thread(lobby_thread, p.mode, p.target, p.server, p.port, p.delay);
 }
 
-// the disc's fingerprint: its executable, Four Fords and the custom levels (cdrom.cpp), and the files made from it
+// the disc's fingerprint: its executable, the port's own maps (made_maps.h), and the files made from it
 // (disc_files.h: an edited disc image has others): only machines with the same levels play together
 static u64 disc_id(const std::vector<u8>& exe) {
     u64 d = fnv(exe.data(), exe.size());
-    if (const u64 h = extra_level_hash()) d = fnv(&h, sizeof h, d);
+    if (const u64 h = made_maps::hash()) d = fnv(&h, sizeof h, d);
     const u64 dat = disc_files_hash();
     return fnv(&dat, sizeof dat, d);
 }
@@ -3839,21 +3846,15 @@ void netplay_machine_reset() {
     s_ghosts = 0;
     if (s_pending_start) {
         s_pending_start = false;
-        // 5 or 6 players (six.cpp): the busy frames of Bomb-Ball with 18 units need more than the console's CPU time,
-        // so the session's CPU runs at SIX_CPI cycles per instruction, whatever the host's setting. Every machine works
-        // it out from the number of players alone; cpi() only multiplies or divides by it
-        SessionSettings session = s_session;
-        if (s_players >= 5) session.cpi = SIX_CPI;
-        apply_session_settings(session);
+        apply_session_settings(s_session);
         six_session(s_players);
-        if (s_players >= 5) plog("six: CPU %.3g cycles per instruction (the host's setting %.3g)\n", session.cpi, s_session.cpi);
         if (s_ref_want && s_mm.on) save_session();
         weapon_set_session(s_session_wset);   // the host's weapon set, on every machine
         room_set(s_session_wset);
         buddy_rules_session(&s_session_moves);
         s_session_look[s_slot] = BUDDY_PACK_OWN; // also one that is too large to send
         buddy_pack_session(s_session_look, s_players);
-        cd_session_pack(s_session_pack, std::move(s_rx_pack), false); // BATTLE SELECT: the session's custom level alone
+        battle_maps::offer_for_session(s_session_pack, s_rx_pack);
         s_rx_pack.clear();
         publish([](LobbyInfo& L) {   // the waiting room is over; what the room is called and who is in it stay the session's
             LobbyInfo session;
@@ -3878,7 +3879,7 @@ void netplay_machine_reset() {
         s_session_moves.clear();
         buddy_rules_session(nullptr);
         buddy_pack_session(nullptr, 0);
-        cd_session_pack(0, {}, true); // every custom level of this machine again
+        battle_maps::offer_all();   // every custom level of this machine again
         if (s_exit_after) { plog("netplay: the session is over: back to the launcher\n"); platform_request_quit(); }
         restore_settings();
         six_session(0);
