@@ -11,8 +11,9 @@ static int s_bad;
 static void is(bool ok, const std::string& what) { printf("%s %s\n", ok ? "ok   " : "WRONG", what.c_str()); s_bad += !ok; }
 
 // The block goes over a simulated line, one millisecond at a time. Returns how many ms it took, 0: it never arrived whole.
-static uint32_t pass(size_t bytes, uint32_t rate, int loss_percent, uint32_t delay_ms, uint32_t start_ms, size_t* sent_bytes) {
-    std::mt19937 random(7);
+static uint32_t pass(size_t bytes, uint32_t rate, int loss_percent, uint32_t delay_ms, uint32_t start_ms, size_t* sent_bytes,
+                     uint32_t seed = 7) {
+    std::mt19937 random(seed);
     std::vector<uint8_t> block(bytes);
     for (uint8_t& b : block) b = (uint8_t)random();
     using Packet = std::vector<uint8_t>;
@@ -59,6 +60,14 @@ int main() {
     is(ms > 0 && ms < 5000, "1.1 MB, 10% lost, 80 ms each way: " + std::to_string(ms) + " ms");
     is(sent < 1100000 * 125 / 100, "what is lost goes out again, and little else");
     is(pass(1, rate, 0, 5, 0, &sent) > 0, "one byte");
+    uint32_t longest = 0, arrived = 0;
+    const uint32_t tries = 50;
+    for (uint32_t seed = 0; seed < tries; seed++) {
+        ms = pass(10, rate, 30, 40, 1000, &sent, seed);
+        arrived += ms > 0;
+        longest = ms > longest ? ms : longest;
+    }
+    is(arrived == tries && longest < 4000, "a block of one piece, 30% lost, each time: at most " + std::to_string(longest) + " ms");
     is(pass(PIECE_BYTES * 3, rate, 30, 5, 0, &sent) > 0, "whole pieces, 30% lost");
 
     PieceReceiver receiver;
