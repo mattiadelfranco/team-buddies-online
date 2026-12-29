@@ -4,34 +4,22 @@
 // own, read from its pictures; the borders are lines across the whole map, so that a glow goes round its corners.
 #include "hd_paint.h"
 #include "hd_tiles.h"
+#include "shared/ground/neon_look.h"
 #include <cstring>
 #include <map>
 
 using namespace hdp;
+using ground::Glow, ground::NeonLook, ground::neon_look_of;
 
 namespace {
 
 const int MAXN = 120, MAXC = MAXN + 1;
 int N = 64, C = N + 1; // the map's side, as hd_neon_read() was told: a custom level may be larger
 
-// What a picture shows, by its hash as in hd_cells.inc. g grid; B a border along its lower side, R and along its right
-// one, E and a thin line along its upper one; D a border from its upper left corner to the lower right, two colours;
-// d a thin line there; c a quarter of a circle; 1 2 the end and the middle of a cross's arm; ^ arrow; G button;
-// N water; H half of it, below the other diagonal; F nothing
-struct Kind { u64 hash; char shape; };
-const Kind k_kinds[] = {
-    {0x0AFF75FC81EF3338ull, 'H'}, {0x141322BD0338D11Dull, 'g'}, {0x18D1BFDC1F225E00ull, 'g'}, {0x2AFA5B93BCD2D999ull, 'g'},
-    {0x2DEC3E642CFE541Dull, 'E'}, {0x430C2CBCBFCFAD07ull, '^'}, {0x55AD671F18330A39ull, 'R'}, {0x5BCCDCCEBEC42B27ull, 'c'},
-    {0x6A89D9EC0273430Dull, 'B'}, {0x7C754759586402E7ull, 'd'}, {0x849144C44E9893EDull, 'E'}, {0x968937451F4890E1ull, 'D'},
-    {0xACBAC182F5A54105ull, 'g'}, {0xC55CCC5B5DD608B8ull, 'd'}, {0xCD9E813003AF1EDCull, 'N'}, {0xD5A743739ACB168Full, '1'},
-    {0xDA6EC0F68DA77D0Eull, 'c'}, {0xDFCAC21726985C8Bull, '2'}, {0xE10F74EE501D4BF4ull, 'G'}, {0xE8A2106FE87C7325ull, 'F'},
-    {0xE9AE7611397436ECull, 'd'}, {0xE9C1F65754AD5F69ull, 'g'}, {0xF2F2186879DBE815ull, 'B'}, {0xFB668173F52E7860ull, 'D'},
-};
-
-struct Glow { Rgb plain; Rgb fill[9], grid[9]; }; // a colour, and it and its grid by how near a border is: 0 .. FAR
+struct Light { Rgb plain; Glow fill, grid; }; // a colour, and it and its grid by how near a border is: 0 .. FAR
 const float FAR = 0.5f, BAND = 0.18f; // BAND: of that the border's own lines
 struct Shape {
-    char kind = 0;
+    char kind = 0;       // of NeonLook
     Rgb side[2] = {};    // D: lower left, upper right
     int glow[2] = {-1, -1};
     std::vector<Rgb> water; // from dark to light
@@ -44,7 +32,7 @@ struct Near { float d; V2 n; int glow; }; // how far, the way there, and the col
 const V2 SUNWARD = {-0.8f, -0.6f};
 struct Ring { V2 m; float r; };
 
-std::vector<Glow> s_glows;
+std::vector<Light> s_glows;
 Shape s_shape[MAXN][MAXN];
 u8 s_turn[MAXN][MAXN][4]; // which corner of the picture each corner of the square shows
 float s_light[MAXC][MAXC];
@@ -52,7 +40,6 @@ std::vector<Seg> s_near[MAXN][MAXN], s_thin[MAXN][MAXN]; // the borders and the 
 std::vector<Ring> s_rings;
 std::vector<V2> s_crosses;
 
-float apart(Rgb a, Rgb b) { return std::fabs(a.r - b.r) + std::fabs(a.g - b.g) + std::fabs(a.b - b.b); }
 int glow_of(Rgb c) {
     int best = -1;
     float d = 60;
@@ -88,65 +75,34 @@ void to_line(V2 q, const Seg& s, Near& o) {
 
 // the pictures, their colours, and the glows found in those with a border along one side
 bool read(u32 tiles) {
-    struct Raw { HdTile tile; Rgb pal[16]; char kind; };
-    std::map<HdTileNumber, Raw> raws;
+    std::map<HdTileNumber, NeonLook> looks;
     static HdTileNumber key[MAXN][MAXN];
     int known = 0, pads = 0, empty = 0;
     for (int i = 0; i < N * N; i++) {
         const HdTileShown shown = hd_tile_shown(tiles, (u32)i);
         std::copy(shown.turn.begin(), shown.turn.end(), s_turn[i / N][i % N]);
         key[i / N][i % N] = shown.number;
-        auto [it, fresh] = raws.try_emplace(shown.number);
-        Raw& r = it->second;
-        if (fresh) {
-            r.tile = hd_tile(shown.number);
-            const u64 h = hd_tile_hash(r.tile);
-            for (int k = 0; k < 16; k++) { const u16 c = r.tile.colours[(size_t)k]; r.pal[k] = {(c & 31) * 8.f, (c >> 5 & 31) * 8.f, (c >> 10 & 31) * 8.f}; }
-            r.kind = 0;
-            for (const Kind& k : k_kinds) if (k.hash == h) r.kind = k.shape;
-        }
-        known += r.kind && r.kind != 'F'; pads += !r.kind; empty += r.kind == 'F';
+        auto [it, fresh] = looks.try_emplace(shown.number);
+        if (fresh) it->second = neon_look_of(hd_tile(shown.number));
+        const char kind = it->second.kind;
+        known += kind && kind != 'F'; pads += !kind; empty += kind == 'F';
     }
     if (known < std::max((N * N - empty) / 2, N * N / 16) || pads > N * N / 8) return false; // a large level may be mostly nothing around its rooms
 
-    auto mean = [](const Raw& r, int u0, int u1, int v0, int v1) {
-        Rgb c = {};
-        for (int v = v0; v < v1; v++) for (int u = u0; u < u1; u++) { const Rgb& k = r.pal[r.tile.dots[(size_t)v][(size_t)u]]; c.r += k.r; c.g += k.g; c.b += k.b; }
-        return mul(c, 1.f / ((u1 - u0) * (v1 - v0)));
-    };
     s_glows.clear();
-    for (const auto& [k, r] : raws) if (r.kind == 'B' || r.kind == 'E') {
-        Glow g;
-        g.plain = mean(r, 8, 26, 14, 26);
-        if (glow_of(g.plain) >= 0 && apart(s_glows[(size_t)glow_of(g.plain)].plain, g.plain) < 12) continue;
-        for (int i = 0; i < 9; i++) { // the game's dots mixed: four rows around each step
-            const int v = 64 - i * 4, a = std::clamp(v - 2, 0, 60);
-            g.fill[i] = i == 8 ? g.plain : mean(r, 6, 26, a, a + 4);
-            g.grid[i] = i == 8 ? mean(r, 31, 33, 14, 26) : mean(r, 31, 33, a, a + 4);
-        }
-        g.fill[0] = g.grid[0] = {252, 252, 252};
-        s_glows.push_back(g);
+    for (const auto& [number, look] : looks) if (look.kind == 'B' || look.kind == 'E') {
+        const Rgb plain = look.fill.back();
+        const int like = glow_of(plain);
+        if (like < 0 || apart(s_glows[(size_t)like].plain, plain) >= 12) s_glows.push_back({plain, look.fill, look.grid});
     }
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) {
-        const Raw& r = raws[key[z][x]];
+        const NeonLook& look = looks[key[z][x]];
         Shape& s = s_shape[z][x];
         s = {};
-        s.kind = r.kind;
-        auto most = [&](auto in) { // the colour there is most of: that between the lines
-            int n[16] = {};
-            for (int v = 0; v < 64; v++) for (int u = 0; u < 64; u++) if (in(u, v)) n[r.tile.dots[(size_t)v][(size_t)u]]++;
-            return r.pal[std::max_element(n, n + 16) - n];
-        };
-        s.side[0] = s.side[1] = r.kind == '1' ? most([](int u, int v) { return u - v > 30; }) : r.kind == '2' ? most([](int, int v) { return v < 14; })
-                              : r.kind == 'D' ? most([](int u, int v) { return u - v > 24; }) : r.kind == 'H' ? most([](int u, int v) { return u + v < 44; }) : most([](int, int) { return true; });
-        if (r.kind == 'D') s.side[0] = most([](int u, int v) { return v - u > 24; });
-        if (r.kind && !std::strchr("NFG", r.kind)) for (int k = 0; k < 2; k++) s.glow[k] = glow_of(s.side[k]);
-        if (r.kind == 'N' || r.kind == 'H') {
-            bool in[16] = {};
-            for (int v = 0; v < 64; v++) for (int u = 0; u < 64; u++) if (r.kind == 'N' || u + v > 70) in[r.tile.dots[(size_t)v][(size_t)u]] = true;
-            for (int k = 0; k < 16; k++) if (in[k]) s.water.push_back(r.pal[k]);
-            std::sort(s.water.begin(), s.water.end(), [](Rgb a, Rgb b) { return a.r + a.g + a.b < b.r + b.g + b.b; });
-        }
+        s.kind = look.kind;
+        std::copy(look.side.begin(), look.side.end(), s.side);
+        s.water = look.water;
+        if (s.kind && !std::strchr("NFG", s.kind)) for (int k = 0; k < 2; k++) s.glow[k] = glow_of(s.side[k]);
     }
     return true;
 }
@@ -317,7 +273,7 @@ void hd_neon_paint(int x, int z, int out, HdPiece& piece) {
             });
         }
     };
-    Glow wet; // water's side of a border
+    Light wet; // water's side of a border
     if (!s.water.empty()) {
         wet.plain = s.water[s.water.size() / 4];
         for (int i = 0; i < 9; i++) wet.fill[i] = wet.grid[i] = mix(s.water.back(), s.water[s.water.size() / 2], i / 8.f);
@@ -348,7 +304,7 @@ void hd_neon_paint(int x, int z, int out, HdPiece& piece) {
     if (s.kind != 'N' && (s.glow[0] < 0 || s.glow[1] < 0)) { p.put(whole, [&](V2 q) { return mul(s.side[1], light(q)); }); return; }
 
     const bool pool = s.kind == 'N';
-    const Glow *const glow[2] = {pool || s.kind == 'H' ? &wet : &s_glows[(size_t)s.glow[0]], pool ? &wet : &s_glows[(size_t)s.glow[1]]};
+    const Light *const glow[2] = {pool || s.kind == 'H' ? &wet : &s_glows[(size_t)s.glow[0]], pool ? &wet : &s_glows[(size_t)s.glow[1]]};
     const bool two = s.kind == 'D';
     auto side = [&](V2 q) { return (two && beyond(c0, c3, c2, q) > 0) || (s.kind == 'H' && beyond(c1, c2, c3, q) > 0) ? 0 : 1; };
     auto near = [&](V2 q) {
@@ -358,22 +314,22 @@ void hd_neon_paint(int x, int z, int out, HdPiece& piece) {
         return o;
     };
     auto far = [&](V2 q) { return near(q).d; };
-    auto tone = [&](const Rgb (&of)[9], float d) {
+    auto tone = [&](const Glow& of, float d) {
         const float f = std::clamp(d / FAR, 0.f, 1.f) * 8;
         const int i = std::min((int)f, 7);
         return mix(of[i], of[i + 1], f - i);
     };
     // across a border: white, a dark line in the colour's own hue, a thread of light where it faces the light, the glow
     static const float AT[] = {0.045f, 0.062f, 0.078f, 0.108f, 0.128f, 0.165f, 0.21f, 0.27f, 0.36f, FAR};
-    auto iced = [&](const Glow& g, const Near& o, bool line) {
-        const Rgb (&of)[9] = line ? g.grid : g.fill;
+    auto iced = [&](const Light& g, const Near& o, bool line) {
+        const Glow& of = line ? g.grid : g.fill;
         const float sun = std::clamp(0.5f - 0.5f * (o.n.x * SUNWARD.x + o.n.z * SUNWARD.z), 0.f, 1.f); // this side of it
         const Rgb white = mix({226, 230, 240}, {255, 255, 255}, 1 - sun), dark = mul(mix(g.plain, g.fill[4], 0.55f), 0.5f), thread = mix(tone(of, 0.24f), tone(of, 0.09f), 1 - sun);
         const Ramp r = {{{0.045f, white}, {0.062f, mix(white, tone(g.fill, 0.15f), 0.45f)}, {0.078f, dark}, {0.108f, dark}, {0.128f, thread}, {0.165f, thread}, {0.21f, tone(of, 0.22f)}, {FAR, tone(of, FAR)}}, 8};
         return o.d < 0.21f ? r.of(o.d) : tone(of, 0.22f + (o.d - 0.21f) * (FAR - 0.22f) / (FAR - 0.21f));
     };
     auto lit = [&](V2 q, Rgb c, float d) { return mul(c, 1 + (light(q) - 1) * std::clamp(d * 5, 0.f, 1.f)); }; // a border keeps its white
-    auto pick = [&](const Near& o, int k) -> const Glow& { return o.glow >= 0 ? s_glows[(size_t)o.glow] : *glow[k]; };
+    auto pick = [&](const Near& o, int k) -> const Light& { return o.glow >= 0 ? s_glows[(size_t)o.glow] : *glow[k]; };
     auto ground = [&](V2 q, int k) { const Near o = near(q); return lit(q, iced(pick(o, k), o, false), o.d); };
     auto grid = [&](V2 q, int k) { const Near o = near(q); return lit(q, iced(pick(o, k), o, true), o.d); };
 
@@ -398,7 +354,7 @@ void hd_neon_paint(int x, int z, int out, HdPiece& piece) {
             if (step == 1 && std::max({far(q[0]), far(q[1]), far(q[2])}) < BAND - 0.02f) continue; // the border comes over it
             if (step == 2 && std::min({far(q[0]), far(q[1]), far(q[2])}) > BAND + 0.08f) continue;
             const Near at = near({(q[0].x + q[1].x + q[2].x) / 3, (q[0].z + q[1].z + q[2].z) / 3});
-            const Glow& own = pick(at, in);
+            const Light& own = pick(at, in);
             std::vector<P> f;
             for (const V2& w : q) f.push_back({w, far(w), 0});
             if (step == 2) clip(f, [](const P& w) { return BAND - w.f; });
