@@ -17,7 +17,6 @@
 namespace special_crates {
 namespace {
 
-const u32 CRATE_ROUTINES = ra(0x800C64C8u);          // the table of the routines of a special crate (thing::routines)
 const u32 BALLS = ra(0x80119590u);                   // the special crates
 const u32 BALL_LIST = ra(0x80119574u);               // those in the battle
 const u32 BALL_PLACES = ra(0x8011958Cu);             // u16: how many the battle may have
@@ -138,7 +137,10 @@ void burst(CPU* c, u32 ball) {
     const StackRoom room(c, TOUCHES_MOST * 4);
     const u32 touched = room.address();
     const u32 count = call_game(c, ROUTINE_FIND_TOUCHED, REACHED, ball + crate::BODY, touched);
-    for (u32 i = 0; i < count; i++) call_own(c, mem_read32(touched + i * 4), own_routine::HIT, ball);
+    for (u32 i = 0; i < count; i++) {
+        const u32 one = mem_read32(touched + i * 4);
+        type_of_thing(one).be_hit(c, one, ball);
+    }
 }
 
 // The end of the fuse, lower and lower as it burns down
@@ -187,7 +189,7 @@ void burn(CPU* c, u32 ball) {
 
 void record_begin(CPU* c, u32 ball) {
     crates::record_begin(c, ball);
-    thing::routines.set(ball, CRATE_ROUTINES);
+    thing::routines.set(ball, crates::SPECIAL_CRATE.mark);
 }
 
 void begin_battle() {
@@ -227,7 +229,7 @@ void begin(CPU* c, u32 ball, bool in_list) {
     constexpr u32 BURNS_FOR = 75;                    // steps
     constexpr u32 RADIUS = 192, MODELS = 1, BALL_MODEL = 6;
     crates::begin(c, ball, in_list);
-    thing::routines.set(ball, CRATE_ROUTINES);
+    thing::routines.set(ball, crates::SPECIAL_CRATE.mark);
     crate::x.set(ball, 0);
     crate::y.set(ball, HIGH_UP);
     crate::z.set(ball, 0);
@@ -248,7 +250,7 @@ void begin(CPU* c, u32 ball, bool in_list) {
 }
 
 void end(CPU* c, u32 ball, bool place_too) {
-    thing::routines.set(ball, CRATE_ROUTINES);
+    thing::routines.set(ball, crates::SPECIAL_CRATE.mark);
     if (const u32 its_figure = thing::skeleton(ball)) {
         figure::model.set(its_figure, 0);
         if (const u32 bones = figure::bones(its_figure)) {
@@ -281,9 +283,9 @@ void put(CPU* c, u32 at, u32 burns_for) {
 
 // From now on it counts for the team of who carries it, or of a vehicle's gunner
 void set_holder(CPU* c, u32 ball, u32 holder) {
-    crates::set_holder(c, ball, holder);
+    crates::set_holder(ball, holder);
     if (!holder) return;
-    const ThingKind kind = kind_of(c, holder);
+    const ThingKind kind = type_of_thing(holder).kind(c, holder);
     const u32 who = kind == KIND_UNIT ? holder : kind == KIND_VEHICLE ? vehicle::driver(holder) : 0;
     const u32 its_team = who ? unit::team(who) : 0;
     if (its_team) special_crate::team.set(ball, its_team);

@@ -234,12 +234,12 @@ void show_what_it_gives(CPU* c, u32 pad, u32 pile) {
 // A single crate is thrown up in any direction; a pile goes with a bang.
 void scatter(CPU* c, u32 crate) {
     const u32 any_direction = 4096;
-    const u32 speed = 60;
-    const u32 speed_down = (u32)-150;
+    const s16 speed = 60;
+    const s16 speed_down = -150;
     if (!crate) return;
     if (crate::sides(crate) == crate::SINGLE) {
         const u32 direction = random_number() % any_direction;
-        call_own(c, crate, METHOD_THROW, direction, speed, speed_down);
+        fly_off(c, crate, (u16)direction, speed, speed_down);
     } else {
         crate::flags.set(crate, crate::flags(crate) | crate::OVER | crate::WITH_A_BANG);
     }

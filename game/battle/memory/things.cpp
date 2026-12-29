@@ -1,6 +1,8 @@
 // things.cpp - from a thing to its type (things.h).
 #include "game/battle/memory/things.h"
+#include "game/battle/crates/crate_types.h"
 #include "game/battle/effects/effects.h"
+#include "game/battle/items/items.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/vehicles/vehicle_types.h"
@@ -56,7 +58,9 @@ const ByTable BY_TABLE{0};
 
 // The types of the families that have theirs
 std::vector<const Thing*> all_types() {
-    std::vector<const Thing*> all = shots::types();
+    std::vector<const Thing*> all = crates::types();
+    all.insert(all.end(), shots::types().begin(), shots::types().end());
+    all.push_back(&items::ITEM);
     all.push_back(&weapons::WEAPON);
     all.insert(all.end(), vehicles_ours::types().begin(), vehicles_ours::types().end());
     return all;
@@ -68,7 +72,17 @@ const Thing& type_with(u32 mark) {
     return its ? *its : BY_TABLE;
 }
 
+// Those that watch and are no things
+const Observer* watcher_with(u32 mark) {
+    static const Behaviours<Observer> k_types("observer", {&crates::DROP_ZONE}, BY_TABLE);
+    return k_types.find(mark);
+}
+
 } // namespace
 
 const Thing& type_of_thing(u32 one) { return type_with(thing::routines(one)); }
-const Observer& type_of_observer(u32 one) { return type_with(watcher::routines(one)); }
+const Observer& type_of_observer(u32 one) {
+    const u32 mark = watcher::routines(one);
+    const Observer* its = watcher_with(mark);
+    return its ? *its : type_with(mark);
+}
