@@ -523,6 +523,8 @@ u32 dma_read(u32 off) {
     return 0;
 }
 
+bool dma_draws() { return (s_dma[2].chcr & 0x01000000u) != 0; }
+
 void dma_write(u32 off, u32 v) {
     off &= ~3u;
     if (off == 0x70) { s_dpcr = v; for (int n = 0; n < 7; n++) dma_try(n); return; }

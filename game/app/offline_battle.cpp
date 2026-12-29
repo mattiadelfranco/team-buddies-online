@@ -2,6 +2,7 @@
 // g_quick is the one asked for. It is made up as its map has it, waited for on the waiting screen until then, and written by
 // battle_start.cpp. The battles of an online session are session_battle.cpp's.
 #include "game/battle/match/battle_start.h"
+#include "game/battle/match/pictures.h"
 #include "game/menus/waiting_screen.h"
 #include "shared/tbmap.h"
 #include <algorithm>
@@ -92,7 +93,7 @@ void end_last_battle() {
 // Until a battle on this PC is asked for, and has come through the reset that more than four teams need. A session that
 // begins meanwhile starts the console again
 void wait_for_battle(CPU* c) {
-    for (;; next_frame(c)) {
+    for (;; pictures::wait_for_vblank(c)) {
         if (g_quick.on && !q.resolved && netplay_lobby().stage == LOBBY_OFF) quick_resolve();
         if (q.resolved && six_mixed_teams() == q.teams_beyond) return;
         if (!q.resolved) waiting_screen_frame(A_BATTLE);
