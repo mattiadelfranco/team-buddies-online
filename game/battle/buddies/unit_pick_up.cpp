@@ -60,8 +60,7 @@ void take_ammunition(u32 buddy, u32 lying) {
 
 // -> the item is gone
 bool take_weapon(CPU* c, u32 buddy, u32 lying) {
-    const u32 number = unit_type::number(unit::type(buddy));
-    if (number == BULKY || number == BULKY_PLACED) return false;
+    if (!unit_changes_weapons(buddy)) return false;
     const u32 its_weapon = unit::in_hand(buddy);
     const bool takes = !its_weapon || is_better(its_weapon, item::type(lying));
     if (takes) arm_with(c, buddy, lying);
@@ -78,6 +77,11 @@ bool take(CPU* c, u32 buddy, u32 lying) {
 }
 
 }  // namespace
+
+bool unit_changes_weapons(u32 buddy) {
+    const u32 number = unit_type::number(unit::type(buddy));
+    return number != BULKY && number != BULKY_PLACED;
+}
 
 void pick_up_things(CPU* c, u32 buddy) {
     if (unit::takes_nothing(buddy) || unit::vehicle(buddy)) return;

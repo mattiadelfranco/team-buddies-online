@@ -64,19 +64,19 @@ def text_of(lines):
 def senses(data, *remarks):
     file = Reader(data)
     count, point_count, part_count = file.take("3I")
-    points, parts = [file.take("2i") for _ in range(point_count)], [file.number("i") for _ in range(part_count)]
+    in_lists = [file.number("i") for _ in range(2 * point_count + part_count)]   # each sense's own after those of the one before it
     lines = heading("TBSENSES", *remarks,
                     "A number, then `asks`, a question, and what its answers are worth: answer/points, and what is between two answers is worth what",
                     "is between their points. Or `joins`, how (a question of 1000 or more), and the senses it puts together.")
     for number in range(count):
         first, question, its = file.take("3I")
         joins = question >= PARTS_FROM
-        mine = parts if joins else points
-        words = [str(one) if joins else joined(one) for one in mine[:its]]
-        del mine[:its]
+        a_word = 1 if joins else 2
+        words = [joined(in_lists[a_word * i:a_word * (i + 1)]) for i in range(its)]
+        del in_lists[:a_word * its]
         assert first == number, "a sense out of its order: %d for %d" % (first, number)
         lines.append(" ".join([str(number), "joins" if joins else "asks", str(question), *words]))
-    assert not points and not parts, "lists longer than what the senses take"
+    assert not in_lists, "lists longer than what the senses take"
     return text_of(lines)
 
 

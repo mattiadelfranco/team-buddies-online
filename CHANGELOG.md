@@ -96,10 +96,15 @@
   Mode apart, with links to the website and the Discord server. The time goes on from the launcher to the game and back.
 - **Online matches count which maps are played**: the match server hears a battle's map, its type, how many play it and how long it
   lasts, for a list of the most played maps. It hears nothing else of the battle, and the game plays the same without it.
+- **The computer builds with more sense**, for its own teams and for yours when it builds by itself: large teams make Buddies of 4 crates
+  as often as those of 2, and a team with unarmed Buddies puts more of its crates into weapons. Guards go and help when too few are
+  building. Online: every player needs this version.
 
 ### Fixed
 - A battle whose end came while a pad was throwing a **Superbuddy** no longer stops the game for ever. Online: every player needs this
   version.
+- **Your Buddies fight back** when they are hit near the one you play, instead of going back to follow you. **Superbuddies** no longer
+  stand still for minutes, over a weapon they cannot take or when their team is full. Online: every player needs this version.
 - **A room without a time limit** (*Infinite*) got battles of five minutes, which also left out the host's own set of weapons.
 - **Trees, rocks and flying shots of large custom levels** are drawn in HD like those of the game's own maps: they had kept the game's
   look, and the trees no shadow.

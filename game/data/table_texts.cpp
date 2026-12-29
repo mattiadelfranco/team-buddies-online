@@ -63,7 +63,6 @@ void name(File& file, std::string_view called) {
 // "asks 45 0/0 50/100": question 45, and what an answer of 0 and one of 50 are worth. "joins 1001 3 7": what senses 3 and 7 say together
 Bytes senses(const std::string& text) {
     Table table;
-    File points, parts;                                // the lists: first all the points, then all the parts
     uint32_t point_count = 0, part_count = 0;
     for (const Line& line : lines_of(text, "TBSENSES")) {
         constexpr size_t FIRST = 3;
@@ -73,15 +72,13 @@ Bytes senses(const std::string& text) {
         if (number(line, 0) != (int)table.rows_count) line.wrong("the senses have to come in order, this one is " + std::to_string(table.rows_count));
         const uint32_t count = (uint32_t)(line.words.size() - FIRST);
         for (size_t word = FIRST; word < line.words.size(); word++) {
-            if (joins) parts.u32((uint32_t)number(line, word));
-            else for (const int one : joined(line, word, 2)) points.u32((uint32_t)one);
+            if (joins) table.lists.u32((uint32_t)number(line, word));
+            else for (const int one : joined(line, word, 2)) table.lists.u32((uint32_t)one);
         }
         (joins ? part_count : point_count) += count;
         for (const uint32_t one : {table.rows_count, (uint32_t)number(line, 2), count}) table.rows.u32(one);
         table.rows_count++;
     }
-    table.lists.add(points.bytes);
-    table.lists.add(parts.bytes);
     return put_together(table, {point_count, part_count});
 }
 
