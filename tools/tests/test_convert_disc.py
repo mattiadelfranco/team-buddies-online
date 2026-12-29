@@ -6,7 +6,6 @@ import struct
 import subprocess
 import tempfile
 import unittest
-import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONVERTER = os.path.join(HERE, "..", "..", "converter")
@@ -43,20 +42,19 @@ def bank(samples):
     return rows + body
 
 
-def files_together(files, first=0):
-    """A "BIND": files put together, each with its name: a number, from `first` on."""
+def files_together(files):
+    """A "BIND": files put together, each with its name."""
     rows, body = b"", b""
     for number, data in enumerate(files):
-        rows += struct.pack("<32sII", b"FILE%d" % (first + number), 8 + 40 * len(files) + len(body), len(data))
+        rows += struct.pack("<32sII", b"FILE%d" % number, 8 + 40 * len(files) + len(body), len(data))
         body += data.ljust((len(data) + 3) // 4 * 4 + 4, b"\0")
     return b"BIND" + struct.pack("<I", len(files)) + rows + body
 
 
 FIRST_LEVEL = 513
-LOBBY = FIRST_LEVEL + 33                            # the one that stays as it is
+LOBBY = FIRST_LEVEL + 33                            # nothing opens it
 LEVELS = [level for level in range(FIRST_LEVEL, FIRST_LEVEL + 46) if level != LOBBY]
 LEVEL_FILES = [b"ground", b"pictures", b"models!!", b"places", b"terrain", b"edges", b"kinds"]
-THINGS_OF_LEVEL = files_together(LEVEL_FILES[1:3], first=1)
 for level in LEVELS:
     ENTRIES[level] = files_together(LEVEL_FILES)
 ENTRIES[LOBBY] = files_together(LEVEL_FILES)
@@ -102,38 +100,21 @@ def bind(parts):
     return rows + body
 
 
-SHAPE = struct.pack("<13I", 4, *range(1, 10), 0x80000201, 0xC0000403, 7) + struct.pack("<2I", 9, 0)   # corners, a plain face, one with a picture
-PART_HEAD, NO_FACES = struct.pack("<I", 73) + b"measures of a part".ljust(68, b"."), struct.pack("<I", 5) + bytes(4)
-
-
-def model(mark, *shapes):
-    """A model with one mesh, that has a part for each of these: what is after its head."""
-    mesh = struct.pack("<IHH32s", 41, 0, len(shapes), b"MESH")
-    return struct.pack("<32sHH", b"HOUSE", 1, mark) + mesh + b"".join(PART_HEAD + shape for shape in shapes)
-
-
-def number_of(shape):
-    """FNV-1a, a word at a time"""
-    value = 0x811C9DC5
-    for word, in struct.iter_unpack("<I", shape):
-        value = (value ^ word) * 0x01000193 & 0xFFFFFFFF
-    return struct.pack("<I", value)
-
-
-DOTS = bytes(range(32))                              # 16 x 4, two dots to a byte
-PICTURE = struct.pack("<2I", 0x10, 8) + struct.pack("<I4H", 12 + 64, 0, 480, 16, 2) + bytes(64) + struct.pack("<I4H", 12 + 32, 320, 256, 4, 4) + DOTS
-MEASURES_OF_PICTURE = b"PMAS" + struct.pack("<7I", 16, 4, 1280, 256, 16, 2, zlib.crc32(DOTS))
-MODEL, MEASURES_OF_MODEL = model(0x8000, struct.pack("<I", len(SHAPE) | 1) + SHAPE, NO_FACES), model(0x8001, number_of(SHAPE), bytes(4))
-BALL = 3                                             # a file that is nothing but a model
-ENTRIES[BALL] = MODEL
+PICTURE = struct.pack("<2I", 0x10, 8) + struct.pack("<I4H", 12 + 64, 0, 480, 16, 2) + bytes(64) + struct.pack("<I4H", 12 + 32, 320, 256, 4, 4) + bytes(32)
 OF_MENUS = (10, 12, *range(613, 664), *range(684, 954), *range(1254, 1269))
 for number in OF_MENUS:
     ENTRIES[number] = b"" if number in (803, 1259) else PICTURE   # those two have the menus' sounds
 COVERS = range(664, 684)                             # the pictures of the maps' loading that the launcher shows
 for number in COVERS:
     ENTRIES[number] = PICTURE
-THINGS = {"HOUSE.LOD": MODEL, "house.tim": PICTURE, "ICON.ICO": PICTURE, "PADCLUTS.TIM": PICTURE, "RULES.BIN": b"as it is"}
-MEASURED = {**THINGS, "HOUSE.LOD": MEASURES_OF_MODEL, "house.tim": MEASURES_OF_PICTURE, "ICON.ICO": MEASURES_OF_PICTURE}
+THINGS = (3, *range(1005, 1254))                     # the ball; units, weapons and vehicles
+for number in THINGS:
+    ENTRIES[number] = files_together([PICTURE, b"model"])
+SCREEN = range(3)
+OF_SCREEN = {"\\A.TIM": PICTURE, "\\LETTERS.FNT": b"letters", "\\PADCLUTS.TIM": PICTURE, "\\B.LOD": b"model"}
+KEPT_OF_SCREEN = {name: OF_SCREEN[name] for name in ("\\LETTERS.FNT", "\\PADCLUTS.TIM")}
+for number in SCREEN:
+    ENTRIES[number] = bind(OF_SCREEN)
 SUNG = ["MPW", "MPW_L1", "MPW_L2"]
 MUSIC = {"TEAMBUDG.XA": songs(range(2), 1), **{name + ".XA": songs((0, 30, 31), 4) for name in SUNG}}
 
@@ -268,31 +249,25 @@ class ConvertDisc(unittest.TestCase):
     def test_every_entry_as_it_is_and_the_list(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
         for number, entry in enumerate(ENTRIES):
-            if number not in (*LEVELS, *RULES, *SETTINGS, *OF_MENUS, BALL):
+            if number not in (*LEVELS, LOBBY, *RULES, *SETTINGS, *OF_MENUS, *THINGS, *SCREEN):
                 self.assertEqual(self.read("entries/%04d.bin" % number), entry)
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 13")
+        self.assertEqual(lines[0], "TBDATA 14")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])
 
-    def test_models_and_pictures_leave_their_measures(self):
-        entries = list(ENTRIES)
-        entries[4], entries[5] = bind(THINGS), bind({"GROUND.TIM": PICTURE, "THINGS.BND": bind(THINGS)})
-        self.assertEqual(self.convert(self.disc(dat=archive(entries))), 0, self.said)
-        self.assertEqual(self.read("entries/%04d.bin" % BALL), MEASURES_OF_MODEL)
-        self.assertEqual(self.read("entries/0004.bin"), bind(MEASURED))
-        self.assertEqual(self.read("entries/0005.bin"), bind({"GROUND.TIM": MEASURES_OF_PICTURE, "THINGS.BND": bind(MEASURED)}))
-
-    def test_a_model_that_is_cut_short(self):
-        entries = list(ENTRIES)
-        entries[4] = bind({"HOUSE.LOD": MODEL[:-60]})
-        self.assertEqual(self.convert(self.disc(dat=archive(entries))), DISC_FAILED, self.said)
-
-    def test_a_level_without_how_its_map_is_laid_out(self):
+    def test_what_our_texts_have_is_left_out(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
-        for number in LEVELS:
-            self.assertEqual(self.read("entries/%04d.bin" % number), THINGS_OF_LEVEL)
+        for number in (*LEVELS, LOBBY, *THINGS):
+            self.assertEqual(self.read("entries/%04d.bin" % number), b"")
+        for number in SCREEN:
+            self.assertEqual(self.read("entries/%04d.bin" % number), bind(KEPT_OF_SCREEN))
+
+    def test_a_file_of_several_that_is_cut_short(self):
+        entries = list(ENTRIES)
+        entries[0] = entries[0][:-20]
+        self.assertEqual(self.convert(self.disc(dat=archive(entries))), DISC_FAILED, self.said)
 
     def test_the_rules_and_the_times_are_left_out(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
@@ -312,12 +287,6 @@ class ConvertDisc(unittest.TestCase):
             entries = [*ENTRIES[:SETTINGS[0]], damaged, *ENTRIES[SETTINGS[0] + 1:]]
             self.assertEqual(self.convert(self.disc(dat=archive(entries))), DISC_FAILED)
             self.assertIn("settings", self.said)
-
-    def test_a_damaged_level(self):
-        for damaged in (b"", b"BIND", files_together(LEVEL_FILES[:6]), files_together(LEVEL_FILES)[:300]):
-            entries = [*ENTRIES[:FIRST_LEVEL], damaged, *ENTRIES[FIRST_LEVEL + 1:]]
-            self.assertEqual(self.convert(self.disc(dat=archive(entries))), DISC_FAILED)
-            self.assertIn("level", self.said)
 
     def test_sounds(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
@@ -358,7 +327,7 @@ class ConvertDisc(unittest.TestCase):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
         before = self.read("files.txt")
         past_the_end = bytearray(archive(ENTRIES))
-        struct.pack_into("<I", past_the_end, 4 + 8 * 3 + 4, 1 << 20)
+        struct.pack_into("<I", past_the_end, 4 + 8 * 3 + 4, 1 << 24)
         for raw in (self.disc(boot="SLUS_008.69"), self.disc()[:2352 * 21], self.disc(dat=bytes(past_the_end)), b""):
             self.assertEqual(self.convert(raw), DISC_FAILED, self.said)
             self.assertEqual(self.read("files.txt"), before)

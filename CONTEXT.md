@@ -11,7 +11,7 @@ How the build works: `docs/BUILDING.md`.
   compiled with `recomp/module/`.
 - `converter/` — `convert_disc`, run by `make_game`: the disc's data as files of ours, once. It alone is to know the
   disc's formats; a new kind of file is a part of its own (`parts.h`). A change to what it writes raises `VERSION` in `game_data.h`.
-  Of the models and pictures of a battle's things it writes the measures alone (`measures.h`): the port draws its own, found by a number.
+  Of the models and pictures of a battle's things it writes nothing: their measures are texts of ours, and the port draws its own.
 - **Two games**: this branch's is the battles' (Online, Offline Battle). Story Mode starts the 0.19 game (branch `stable-0.19`), packed
   whole in the release and made in the background by `launcher/services/story_game.cpp`. A fix to the story goes to that branch.
 - `game/` — the program that plays the battles:
@@ -28,7 +28,8 @@ How the build works: `docs/BUILDING.md`.
     texts, `levels/` (`level_texts.h`); the effects and songs of battles are our own, `sounds/` (`own_sounds.h`).
     The numbers of weapons, shots, vehicles, units, toys, power-ups and recipes are ours to change, in `values/*.txt`: they take the
     place of the disc's (`battle_values.h`). A change there changes the battles: `PROTO` stays, the game compares the numbers by itself.
-    How units, weapons and walking vehicles move is in `animations/*.txt` (`animations.h`), under the same rule.
+    How units, weapons and walking vehicles move is in `animations/*.txt` (`animations.h`), and what the models and pictures measure in
+    `models/*.txt` (`model_texts.h`, `measures.h`), under the same rule.
   - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.
   - `game/platform/` — window, sound, pads: `game/platform/windows/`, and `game/platform/sdl/` for Linux and macOS.
   - `game/console/` — the PlayStation in native code. `game/recompiled/` — the bridge to the recompiled libraries (`rec.h`, `routines.h`, `ra()`, and `call_game`, the one way to call them).
@@ -44,7 +45,7 @@ How the build works: `docs/BUILDING.md`.
 
 ## Hard boundaries (checked by `tools/check_arch.py`, rules in `tools/arch_policy.json`)
 - `server/` includes only `server/`; the game and the launcher share only `server/tbmatch_proto.h` with it.
-- `recomp/` includes only `recomp/`; `converter/` only `converter/`, and the others take only `game_data.h` and `measures.h` from it.
+- `recomp/` includes only `recomp/`; `converter/` only `converter/`, and the others take only `game_data.h` from it.
 - `launcher/` takes nothing from `game/`, only from `shared/`; `shared/` includes only itself and `third_party/`.
 - `game/battle/` includes only itself, `game/data/`, `game/recompiled/`, `game/console/` and `shared/`: never how things are drawn, sent or shown. The exceptions
   of today are the policy's `baseline`, which only shrinks.

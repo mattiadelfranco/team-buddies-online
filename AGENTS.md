@@ -20,7 +20,8 @@ Read `CONTEXT.md` next: where code goes and who owns what. Keep this file under 
 ## Rules for every change
 - Nothing from the game in the repository: no disc files, no code from `generated/`, no extracted data.
   The owner's exceptions: how the game's maps are laid out, and their rules (`levels/README.md`), the numbers of
-  weapons, shots, vehicles, units, toys, power-ups and recipes (`values/README.md`), and the poses and moves (`animations/README.md`).
+  weapons, shots, vehicles, units, toys, power-ups and recipes (`values/README.md`), the poses and moves (`animations/README.md`), and
+  the measures of the models and pictures (`models/README.md`).
 - Small diffs, no unrequested refactors, no new dependencies.
 - Online play needs the same game build and the same float results on every platform: never feed `misses.txt` into
   a normal build (move a real find into `extra_seeds_pal.txt`), keep `-fwrapv -fno-strict-aliasing` and macOS's

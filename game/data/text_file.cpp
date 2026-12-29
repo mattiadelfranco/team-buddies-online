@@ -50,6 +50,19 @@ Lines lines_of(std::string_view all) {
     return lines;
 }
 
+uint64_t hash_of(const Lines& lines, uint64_t before) {
+    uint64_t hash = before;
+    const auto add = [&](char letter) { hash = (hash ^ (uint8_t)letter) * 1099511628211ull; };
+    for (const Line& line : lines) {
+        for (const std::string_view word : line.words) {
+            for (const char letter : word) add(letter);
+            add(' ');
+        }
+        add('\n');
+    }
+    return hash;
+}
+
 Sections read(std::string_view all, const char* mark, const std::vector<const char*>& names) {
     Sections text;
     Lines* section = &text.heading;
