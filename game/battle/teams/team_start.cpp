@@ -13,7 +13,6 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/vehicles/vehicles.h"
-#include "game/battle/map/team_palettes.h"
 #include "game/battle/buddies/units.h"
 
 namespace {
@@ -352,7 +351,6 @@ void take_pads(CPU* c) {
 
 void begin_battle(CPU* c, u32 row_number) {
     if (g_six) six_before_spawn();
-    team_palettes::forget_all();
     const battle_storage::ForAWhile memory;
     u32 file = load_disc_file(FILE_FIRST_UNITS, battle_storage::ABOVE);
     if (g_six || six_hill()) {                               // it puts rows of its own in the place of the file's

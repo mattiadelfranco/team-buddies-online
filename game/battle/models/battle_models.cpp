@@ -21,8 +21,6 @@ namespace {
 using types::shot_type_of, types::weapon_type_of;
 
 // ---------------------------------------------------------------- the rows of the models
-const u32 PICTURES = ra(0x80049964u);                // the battle's pictures (named_picture)
-
 void draw_as(u32 kind, u32 which, s16 model) { figures::fill_row(kind, (s16)which, figures::name_at(figures::model_numbered(model) + model::NAME)); }
 
 // ---------------------------------------------------------------- what is held in some moves
@@ -57,12 +55,12 @@ const u32 COMMON_BODY = ra(0x800C044Cu);             // s16: the number of the m
 
 struct UnitFile {
     u32 type, toy, models = 0;
-    u16 last_picture = 0xFFFF;
+    thing_pictures::Number last_picture = thing_pictures::NONE;
 
     void read(CPU* c, const FilePart& part) {
         const std::string sort = part.sort();
-        if (sort == "TIM") last_picture = add_picture(c, part);
-        else if (sort == "ICO" && toy) toy::icon.set(toy, add_picture(c, part));
+        if (sort == "TIM") last_picture = add_picture(part);
+        else if (sort == "ICO" && toy) add_icon(toy, part);
         else if (sort == "LOD") read_model(c, part);
         else if (sort == "PAD") read_poses(part);
     }
@@ -75,17 +73,17 @@ private:
     }
 
     s16 body(CPU* c, const FilePart& part) const {
-        if (has_own_body(type)) return add_model(c, part);
+        if (has_own_body(type)) return add_model(part);
         if (const s16 common = (s16)mem_read16(COMMON_BODY); common != figures::NO_MODEL)
-            return figures::add_copy(c, common, PICTURES + last_picture * named_picture::SIZE);
-        const s16 first = add_model(c, part);
+            return figures::add_copy(common, last_picture);
+        const s16 first = add_model(part);
         mem_write16(COMMON_BODY, (u16)first);
         return first;
     }
 
     void read_held(CPU* c, const FilePart& part) const {
         const u32 which = mem_read16(HELD_COUNT);
-        draw_as(model_kind::HELD_IN_MOVES, which, add_model(c, part));
+        draw_as(model_kind::HELD_IN_MOVES, which, add_model(part));
         unit_type::second_figure.set(type, figure_of_held(which));
         if (const s32 alike = unit_type::alike(type); alike != unit_type::NOTHING)
             unit_type::second_figure.set(models::unit_type_of((u32)alike), figure_of_held(which));
@@ -149,8 +147,8 @@ struct WeaponFile {
 
     void read(CPU* c, const FilePart& part) {
         const std::string sort = part.sort();
-        if (sort == "TIM") add_picture(c, part);
-        else if (sort == "ICO") toy::icon.set(toy, add_picture(c, part));
+        if (sort == "TIM") add_picture(part);
+        else if (sort == "ICO") add_icon(toy, part);
         else if (sort == "LOD") read_model(c, part);
         else if (sort == "PAD") read_poses(part);
     }
@@ -159,7 +157,7 @@ private:
     // the weapon, its shot, and what that bursts into
     void read_model(CPU* c, const FilePart& part) {
         models++;
-        const s16 model = add_model(c, part);
+        const s16 model = add_model(part);
         const u32 shot = weapon_type::shot(type);
         if (models == 1) return draw_as(model_kind::WEAPON, weapon::number(type), model);
         const bool of_child = models > 2 && shot_type::child(shot) >= 0;
@@ -188,8 +186,8 @@ struct VehicleFile {
 
     void read(CPU* c, const FilePart& part) {
         const std::string sort = part.sort();
-        if (sort == "TIM") add_picture(c, part);
-        else if (sort == "ICO" && toy) toy::icon.set(toy, add_picture(c, part));
+        if (sort == "TIM") add_picture(part);
+        else if (sort == "ICO" && toy) add_icon(toy, part);
         else if (sort == "LOD" && type) read_model(c, part);
         else if (sort == "PAD" && type) keep_poses(vehicle_type::number(type) == THE_BOSS ? POSES_OF_BOSS : POSES_OF_WALKERS, part);
     }
@@ -207,7 +205,7 @@ private:
     // the vehicle, then the shots of its weapons that have a look, the first weapon's before the second's
     void read_model(CPU* c, const FilePart& part) {
         models++;
-        const s16 model = add_model(c, part);
+        const s16 model = add_model(part);
         if (models == 1) {
             vehicle_type::model.set(type, vehicle_type::WANTED);
             draw_as(model_kind::VEHICLE, vehicle_number(type), model);

@@ -319,7 +319,6 @@ inline constexpr Field<u32> held_since{660};      // the step it was last caught
 inline constexpr Field<s16> push{664};            // what its next step adds to its speed, along walk_angle
 inline constexpr Field<u16> ground{666};          // the kind of ground under it, 0-8
 inline constexpr Field<u16> swollen{668};         // how much bigger than usual it has been pumped up, 4096 = as much again
-inline constexpr Field<u16> palette{670};         // which of the console's colour tables its picture has for itself (colour_table)
 inline constexpr Field<u16> grip{672};            // how that ground takes it: how well its feet hold,
 inline constexpr Field<u16> push_share{674};      // and how much is left of its push, of its brakes
 inline constexpr Field<u16> brake_share{676};     // and of its top speed, of 4096
@@ -432,8 +431,6 @@ inline constexpr Field<u32> buttons{24};           // -> which button of the pad
 inline constexpr Field<u32> shown_unit{92};       // -> whose life and ammunition it shows, 0 no one's: the last unit it followed
 inline constexpr Field<s16> shown_goal{170};      // out of how many the sensor counts, below 0 it does not say
 inline constexpr Field<u32> shown_sensor{172};    // -> the sensor whose count it shows, a mission's, 0 none
-inline constexpr Field<u32> word_picture{304};    // -> the game's own picture of the big word, 0 none; the second is never there
-inline constexpr Field<u32> second_word_picture{308};
 inline constexpr Field<u8> word{312};             // the big word over it: READY 2, GO 3, won 4, lost 5, time is up 6, a draw 7
 inline constexpr Field<s8> word_steps{313};       // for how many pictures it has been there
 }
@@ -574,10 +571,8 @@ inline constexpr Field<u16> half_50{50};          // 0 for a part that never sta
 inline constexpr Fields<s16> low_corner{52, 3};   // as of the whole mesh, turned as it is at rest
 inline constexpr Field<u16> picture{58};          // the number of its picture (thing_pictures.h), 0 it has none
 inline constexpr Fields<s16> high_corner{60, 3};
-inline constexpr Field<u16> picture_begins{68};   // where in its page its picture begins, x and y a byte each. Drawing moves it on
                                                   // for a vehicle's tracks, which run
-inline constexpr Field<u16> picture_palette{70};  // where in the video memory the palette of its picture is, 0 it has no picture
-inline constexpr Field<u16> picture_page{72};     // and which part of the video memory it is in
+inline constexpr Field<u16> picture_colours{70};  // the number of the row of colours that it is drawn in (thing_pictures::row), 0 it has no picture
 inline constexpr Field<u16> tint{74};             // not 0: the next picture draws it in another tint, and clears this
 inline constexpr Field<u32> plain_colour{76};     // its colour without a picture: red, green and blue, 8 bits each, red lowest
 inline constexpr Field<u8> plain_command{79};     // and above them bits of the command that draws it so: drawing sets there whether it is seen through
@@ -704,16 +699,6 @@ inline constexpr u32 SIZE = 8;
 inline constexpr Fields<u16> frames{0, 2};        // the first and the last
 inline constexpr Field<u16> flags{6};             // as in clip, and
 inline constexpr u16 POSES_OF_BUDDY = 0x0200;
-}
-// where in the console's picture memory a table of 16 colours is
-namespace colour_table {
-inline constexpr u32 SIZE = 12;
-inline constexpr Field<u16> x{0};
-inline constexpr Field<u16> y{2};
-inline constexpr Field<u16> width{4};
-inline constexpr Field<u16> height{6};
-inline constexpr Field<u16> code{8};              // the same place as the console's drawing commands have it
-inline constexpr Field<u16> number{10};           // which one it is
 }
 // a file of poses (.PAD on the disc): after its head, for each bone its name and a pose for each frame (ENG 800ADD90)
 namespace pose_file {
@@ -1148,7 +1133,6 @@ inline constexpr Field<u16> swing_angle{212};     // under its parachute it swin
 inline constexpr Field<u16> swing{214};           // and how wide, less and less near the ground
 inline constexpr Fields<s16> lean{216, 3};        // how it is bent out of shape: which way its top points, and in the second
 inline constexpr Fields<s16> lean_speed{222, 3};  // number how high it is, 4096 = as at rest. It springs back, at this speed
-inline constexpr Field<u32> look{228};            // -> how crates of its colour are drawn
 inline constexpr Field<u32> holder{232};          // -> the unit that carries it, 0 none
 inline constexpr Field<u32> vehicle{236};         // -> the vehicle that has it, 0 none
 }
@@ -1565,8 +1549,9 @@ inline constexpr Fields<u8> colour{4, 3};         // what it is lit with: red, g
 }
 namespace ground_square {
 inline constexpr u32 SIZE = 16, CORNERS = 4;
-inline constexpr Field<u16> palette{2}, page{6};  // of its picture
-inline constexpr Fields<u16> picture_at{0, 4, 4}; // and where in it each of its corners is, the two far along z first
+inline constexpr Field<u16> sheet{6};             // which 256 x 256 dots of the picture with all that lies on the ground (TILES), from its left,
+inline constexpr Fields<u16> picture_at{0, 4, 4}; // where there each of its corners is, across and down a byte each, the two far along z first,
+inline constexpr Field<u16> colours{2};           // and the number of the row of colours (thing_pictures::row), 0 it shows nothing
 inline constexpr Field<u16> shape{10};
 inline constexpr u32 FOLDED = 1;                  // it is two triangles, along the line from its first corner to its last,
 inline constexpr u32 OTHER_FOLD = 2;              // or with this too from the corner far along x to the one far along z
@@ -1843,7 +1828,6 @@ inline u32 seat_at(u32 type, u32 seat) { return type + SEATS_AT + 8 * seat; }
 inline constexpr Fields<s16> track_parts{180, 2};  // the parts of its model that are its tracks, -1 none
 inline constexpr Fields<s16> wheel_parts{184, 4};  // and its wheels
 inline constexpr Field<s16> handles_part{194};     // and what who drives it holds; set only if its model has one
-inline constexpr Fields<u16> track_pictures{196, 2};  // where the pictures of its tracks begin in its model (mesh_part::picture_begins)
 inline constexpr Field<s16> gun_part{192};        // the part of its model that turns with who sits at the gun, -1 none does
 // Where who sits in a seat looks at rest, and where they cannot look: from one angle round to another. They are angles
 // from the vehicle's own; two alike leave the whole round free
@@ -2151,7 +2135,7 @@ inline constexpr Field<u32> has_fuse{28};
 inline constexpr Field<s16> looks{44};            // as its row says; NO_LOOKS: it has no model
 inline constexpr s16 NO_LOOKS = -1;
 inline constexpr Field<u16> half_60{60};          // as its row says, and nothing is known to read it
-inline constexpr Field<s32> palettes_on{76};       // its colours: so many palettes after those of its model
+inline constexpr Field<s32> palettes_on{76};       // its colours: so many rows after those of its model
 inline constexpr Field<u16> half_46{46}, half_48{48};   // the debris' type alone sets them (types_needed.cpp)
 inline constexpr Field<u32> flags{32};            // what it does on its way:
 inline constexpr u32 ENDS_WITH_RANGE = 1;         // it explodes at the end of its range; without this it falls from there
@@ -2475,28 +2459,6 @@ inline constexpr Field<u32> packets{4};           // how many there are
 inline constexpr Field<u32> front{120};           // -> the list of those that are drawn over everything else
 }
 
-// One of the game's pictures, which it finds by their names
-namespace named_picture {
-inline constexpr u32 SIZE = 24;
-inline constexpr Field<s16> x{8}, y{10};          // where it is in the console's video memory, in words of it and in lines
-inline constexpr Field<u16> wide{12};             // in such words
-inline constexpr Field<u8> high{14};              // in pixels; its name is at the start
-inline constexpr Field<u16> page{16};             // the page that has it, as the drawing commands say it
-inline constexpr Field<s16> palette{18};          // its place in the list of palettes (namespace palette)
-inline constexpr Field<u32> flags{20};
-inline constexpr u32 DEPTH = 3, COLOURS_16 = 0, COLOURS_256 = 1, COLOURS_ALL = 2;   // how many points such a unit holds: 4, 2 or 1
-}
-// what the picture of a drawing command needs, as the game keeps it beside a thing: 8 bytes
-namespace picture_place {
-inline constexpr u32 SIZE = 8;
-inline constexpr Field<u16> palette{0}, page{2}, x{4}, y{6};
-}
-
-namespace palette {
-inline constexpr u32 SIZE = 12;
-inline constexpr Field<s16> x{0}, y{2};           // where in the video memory
-inline constexpr Field<u16> number{8};            // the same in one number, as the console wants it
-}
 
 // ------------------------------------------------------------------ a level's files
 // The terrain's file: a piece of scenery, or a vehicle that the level wants

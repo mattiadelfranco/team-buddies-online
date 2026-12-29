@@ -1,5 +1,5 @@
-// unit_types.cpp - the rewrite's units family: what is laid out for the units before a battle begins, the numbers of each
-// type of them and a table of colours for each one.
+// unit_types.cpp - the rewrite's units family: what is laid out for the units before a battle begins: the numbers of each
+// type of them.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/unit_places.h"
 #include "game/battle/items/toys.h"
@@ -9,10 +9,8 @@
 
 namespace {
 
-const u32 ROUTINE_TAKE_PALETTES = ra(0x80040A98u);   // (how many) -> the first of so many free colour tables one over the other
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
-const u32 COLOUR_TABLES = ra(0x8004815Cu);           // where each is (colour_table)
 
 constexpr u32 TOY_BUDDY = 3;                         // toy::kind
 constexpr u32 USUAL_STUN_LIMIT = 40, STUN_UNIT = 64; // the disc has the limit in 64ths of what the game counts
@@ -105,37 +103,6 @@ void prepare_boss(u32 type) {
     unit_type::warmth_kept.set(type, (u16)(kept + std::min(kept + MORE, MOST)));
 }
 
-// ---------------------------------------------------------------- a table of colours for each unit
-// A unit that is colder than the place is drawn with colours of its own, which the cold has changed. The tables for them
-// share two columns of 256 rows, at the picture memory's right edge, with the colours of all the battle's pictures: on the
-// fullest of the disc's maps those need 393. When none is free the game hands out rows that are taken: a table too many
-// here, and what is loaded afterwards comes over the colours of a base. So more Buddies than four teams of twelve share
-// the tables: the lowest places are taken first, and it is seen only when two of the same table are cold at a time
-constexpr u32 BUDDY_TABLES = 48;
-
-// The numbers of the tables go up from row to row, 256 rows to a column
-void place_colour_table(u32 number) {
-    constexpr u32 FIRST_COLUMN = 992, FIRST_ROW = 256, ROWS = 256, COLOURS = 16;
-    const u32 table = COLOUR_TABLES + number * colour_table::SIZE;
-    const u32 x = FIRST_COLUMN + number / ROWS * COLOURS, y = FIRST_ROW + number % ROWS;
-    colour_table::x.set(table, (u16)x);
-    colour_table::y.set(table, (u16)y);
-    colour_table::width.set(table, COLOURS);
-    colour_table::height.set(table, 1);
-    colour_table::code.set(table, (u16)(y << 6 | (x >> 4 & 0x3F)));
-    colour_table::number.set(table, (u16)number);
-}
-
-// Each table is asked for by itself: so many one over the other seldom find a column with room for them all
-void give_colour_tables(CPU* c, const UnitPlaces& units, u32 tables) {
-    for (u32 place = 0; place < units.count; place++) {
-        const bool has_its_own = place < tables;
-        const u32 number = has_its_own ? (u16)call_game(c, ROUTINE_TAKE_PALETTES, 1) : unit::palette(units.at(place - tables));
-        if (has_its_own) place_colour_table(number);
-        unit::palette.set(units.at(place), (u16)number);
-    }
-}
-
 }  // namespace
 
 // row: -> the type's row of BUDDIES.BIN. Makes the numbers its units have in this battle
@@ -153,16 +120,6 @@ void unit_type_from_disc(u32 number, u32 row) {
     set_the_rest(type, row);
     if (setup::has(SETUP, battle_trait::CAPTIVES) && is_captured(number)) prepare_for_capture(type, row);
     if (number == unit_type::BOSS && setup::map(SETUP) == BOSS_MAP) prepare_boss(type);
-}
-
-// GAME 800E3458 -> 1: gives the places for units their tables of colours: the teams' units, the map's animals and those the
-// level placed
-u32 units_colour_tables(CPU* c) {
-    const UnitPlaces animals = animal_unit_places(), placed = placed_unit_places();
-    give_colour_tables(c, buddy_places(), BUDDY_TABLES);
-    give_colour_tables(c, animals, animals.count);
-    give_colour_tables(c, placed, placed.count);
-    return 1;
 }
 
 // ---------------------------------------------------------------- still called by their addresses
