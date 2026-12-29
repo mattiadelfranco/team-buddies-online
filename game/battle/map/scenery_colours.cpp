@@ -8,6 +8,8 @@
 #include "shared/team_colours.h"
 #include <algorithm>
 #include <iterator>
+#include <optional>
+#include <vector>
 
 namespace {
 
@@ -33,11 +35,18 @@ const OfShape* splinters_of(u32 shape) {
     return its != std::end(SPLINTERS) && its->shape == shape ? its : nullptr;
 }
 
-thing_pictures::Row as_row(const OfShape& its, u32 thing) {
+// The colours of all its parts, taken in turn: a tree breaks into bits of its trunk and of its crown. Nothing: none is in the table
+std::optional<thing_pictures::Row> of_port(u32 thing) {
+    std::vector<const OfShape*> in_table;
+    for (u32 i = 0; i < part_count(thing); i++)
+        if (const OfShape* const its = splinters_of(mesh_part::shape(first_part(thing) + i * mesh_part::SIZE))) in_table.push_back(its);
+    if (in_table.empty()) return std::nullopt;
+
     const u32 of_team = team_colours::of(scenery::own_colour(thing)).plain;
     thing_pictures::Row colours = {};
     for (size_t i = 0; i < colours.size(); i++) {
-        const u32 colour = its.colours[i % std::size(its.colours)];
+        const auto& its = in_table[i % in_table.size()]->colours;
+        const u32 colour = its[i / in_table.size() % std::size(its)];
         colours[i] = as_in_palette(team_colours::as_in_game(colour == TEAMS ? of_team : colour));
     }
     return colours;
@@ -45,13 +54,13 @@ thing_pictures::Row as_row(const OfShape& its, u32 thing) {
 
 }  // namespace
 
-// The first part with a colour decides: a building's first one may only hold the others
+// Of a level's own thing the first part with a colour decides: a building's first one may only hold the others
 thing_pictures::Row scenery_ours::splinter_colours(u32 thing) {
+    if (const auto colours = of_port(thing)) return *colours;
     const u32 parts = first_part(thing), count = part_count(thing);
     thing_pictures::Row colours = {};
     for (u32 i = 0; i < count; i++) {
         const u32 part = parts + i * mesh_part::SIZE;
-        if (const OfShape* const its = splinters_of(mesh_part::shape(part))) return as_row(*its, thing);
         if (const u32 colours_of_it = mesh_part::picture_colours(part)) {
             const u32 its_teams = scenery::flags(thing) & scenery::BASE ? (u32)scenery::own_colour(thing) : 0;
             return thing_pictures::row(team_colour_rows::in_colour(mesh_part::picture(part), colours_of_it, its_teams));
