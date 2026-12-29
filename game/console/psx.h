@@ -24,8 +24,8 @@
 void plog(const char* fmt, ...);
 void log_once(const char* key, const char* fmt, ...);
 [[noreturn]] void fatal(const char* fmt, ...);
-// What the rules rely on. The game the tests run on stops where it does not hold; the players' (TB_ENGINE) goes on.
-#ifdef TB_ENGINE
+// What the rules rely on. The game the tests run on stops where it does not hold; the players' (TB_PLAYERS) goes on.
+#ifdef TB_PLAYERS
 inline void rely_on(bool, const char*) {}
 #else
 inline void rely_on(bool holds, const char* what) { if (!holds) fatal("This does not hold: %s", what); }
@@ -71,11 +71,6 @@ void platform_common_reset();
 
 // ------------------------------------------------------------------ memory / io
 void mem_init();
-
-// ------------------------------------------------------------------ cpu / dispatch
-void cpu_init();
-RecFn rec_lookup(u32 addr);
-void interp_call(CPU* c, u32 pc);
 
 // ------------------------------------------------------------------ gte
 void gte_init();
@@ -434,13 +429,12 @@ bool netplay_ghosts();    // a match whose session ended goes on, or is being lo
 bool netplay_player_gone(int slot); // that player left the online session or lost the connection: its pad stays neutral
 // online: one full-screen view per machine (online_view.cpp)
 extern bool g_view_filter;       // this match runs with all views full screen: the other players' are left out
-void view_match_step();          // rt_call: the match loop is about to run its next step
+void view_match_step();          // match_turn.cpp: the battle is about to run its next step
 void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
 void picture_for_rules(CPU* c);  // view_blocks.cpp: in place of the picture of a step, only what the rules need of it
 bool bench_is_beside_effect(u32 where);   // two bytes of RAM (an offset) that the game fills by chance and nothing reads
 bool bench_leaves_out(u32 where);   // TB_BENCH_SKIP names this place of RAM (an offset): it holds when something happened, not what came of it
 void routine_test_step();        // routine_test.cpp: TB_ROUTINE_TEST keeps what each routine of ours does, or compares it (test harness)
-void calculations_test_step();   // calculations_test.cpp: TB_CALCULATIONS_TEST compares maths:: with the console's library (test harness)
 void pad_tape();                 // pad_tape.cpp: TB_REC keeps every change of a pad in a file, TB_PLAY plays one (test harness)
 void pad_tape_step();            //   the match is about to run its next step: a change is told by the step it came at
 void pad_tape_args(int argc, char** argv); // the battle the command line asks for, for the file's head

@@ -1,6 +1,7 @@
 // platform_sdl.cpp - SDL3 platform layer (Linux; it builds on Windows too, for testing): window, keyboard
 // (controllers: gamepad.cpp), audio, presentation through the SDL GPU API (sdl_present.cpp), crash and hang
 // reports. What it shares with the Win32 layer is in platform_common.cpp.
+#include "game/data/the_disc.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
 #include "shared/files.h"
@@ -301,14 +302,14 @@ int platform_private_mb() {
 // opened before the handlers are installed: a signal handler must not allocate or build a path
 static int s_log_fd = -1;
 static int log_fd() { return s_log_fd >= 0 ? s_log_fd : 2; }
-// the native frames name the recompiled functions (linked with -rdynamic)
+// the native frames have the names of the functions (linked with -rdynamic)
 static void write_stack(int fd) {
     void* f[48];
     int n = backtrace(f, 48);
     backtrace_symbols_fd(f, n, fd);
     char buf[200];
-    int len = snprintf(buf, sizeof buf, "  cpu: ra=%08X sp=%08X v0=%08X a0=%08X a1=%08X sr=%08X frame=%llu\n", g_cpu.r[31], g_cpu.r[29],
-                       g_cpu.r[2], g_cpu.r[4], g_cpu.r[5], g_cpu.cop0[12], (unsigned long long)g_dbg_frames);
+    int len = snprintf(buf, sizeof buf, "  cpu: ra=%08X sp=%08X v0=%08X a0=%08X a1=%08X frame=%llu\n", g_cpu.r[31], g_cpu.r[29],
+                       g_cpu.r[2], g_cpu.r[4], g_cpu.r[5], (unsigned long long)g_dbg_frames);
     if (len > 0 && write(fd, buf, (size_t)len) < 0) {}
 }
 static pthread_t s_main_thread;
@@ -408,7 +409,7 @@ std::string platform_ask_disc() {
     if (pick.path.empty()) {
         char msg[256];
         snprintf(msg, sizeof msg, "No disc image was chosen.\nStart the game with the path of your Team Buddies (Europe, %s) "
-                 ".cue file, or put the disc image next to the game.", game_code());
+                 ".cue file, or put the disc image next to the game.", the_disc::CODE);
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Team Buddies", msg, nullptr);
     }
     return pick.path;

@@ -1,6 +1,5 @@
 // level_parts.h - shared by the files of the rules family that read what a level says (level_ways.cpp, timed_powerups.cpp ...).
 #pragma once
-#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include "game/battle/buddies/units.h"
 #include "ground.h"

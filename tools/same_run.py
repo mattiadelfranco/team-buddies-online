@@ -22,7 +22,7 @@ run of the same battle, puts that file back at its own step AT; b's steps from t
 side b goes back STEPS steps (16 at most) and plays their rules again unseen; side a never does.
 A few places hold when something happened, not what the rules worked out (the libraries' counters and drawing lists in
 the main program, a few words of SYS, what old calls left under the stack pointer): they are left out, and --skip leaves out more (hex addresses, the end excluded).
---no-drawing leaves out what only the game's drawing uses. The port's own code (game/recompiled/ours.cpp) does not draw what the
+--no-drawing leaves out what only the game's drawing uses. The rules of today do not draw what the
 port draws by itself, the panels over the scene and the big words, so against a build where the game drew them the
 lists of what to draw differ and the rules must not.
 A difference gone again within --lasting steps is counted and not held against the build (a picture that moves with the

@@ -89,6 +89,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include "game/battle/weapons/weapon_set.h"
 #include "game/battle/buddies/buddy_rules.h"
 #include "buddy_share.h"
+#include "game/data/the_disc.h"
 #include "game/recompiled/region.h"
 #include "game/battle/teams/teams.h"
 #include "game/platform/platform_common.h"
@@ -655,11 +656,8 @@ u64 fnv(const void* p, size_t n, u64 h = 1469598103934665603ull) {
     for (size_t i = 0; i < n; i++) h = (h ^ b[i]) * 1099511628211ull;
     return h;
 }
-u64 build_id() {
-    u64 h = fnv(&PROTO, sizeof PROTO);
-    for (int i = 0; i < g_rec_func_count; i += 7) h = fnv(&g_rec_funcs[i].addr, 4, h);
-    return fnv(&g_rec_func_count, sizeof g_rec_func_count, h);
-}
+// Two games play together when they have the same rules, and PROTO says which
+u64 build_id() { return fnv(&PROTO, sizeof PROTO); }
 // a battle's setup as the packets have it
 BattleSetup battle_from(const BattleBytes& b) {
     BattleSetup battle{(u8)(b[0] != 0), b[1], b[2], b[3], b[4], b[5], b[6], {}, (u8)(b[7] != 0)};
@@ -841,7 +839,7 @@ std::mutex s_pass_mtx;
 u8 s_pass[tbm::PASS_BYTES];  // the registered player's, from the launcher (netplay_pass); all 0: a guest
 std::atomic<int> s_pass_n{1}; // changes with it
 std::string s_version; // --version: the launcher's ("" = started without it)
-tbm::About my_about() { return tbm::about_make(s_version.c_str(), PROTO, game_code()); }
+tbm::About my_about() { return tbm::about_make(s_version.c_str(), PROTO, the_disc::CODE); }
 std::string s_host_note; // --room without the server: why there is no code
 
 sockaddr_in virt(int slot) {

@@ -8,7 +8,7 @@ the European disc SCES-02986. The USA disc (SLUS-00869) and the other European o
 and are no longer supported: their saves stay in `savedata\`, in a folder with the disc's code.
 
 The first time, the launcher asks for your disc (its `.cue`, or drop it on the window) and makes the game from it. That
-takes from half a minute to a few minutes, once for each disc; nothing is downloaded or installed, and you can close it
+takes less than a minute on most computers, once for each disc; nothing is downloaded or installed, and you can close it
 and go on later. After some updates it does it again by itself.
 
 There are two games. **Online** and **Offline Battle** run in one, `TeamBuddiesEU`, which is ready first. **Story Mode** runs in another,

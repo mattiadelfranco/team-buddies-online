@@ -1,13 +1,12 @@
-// make_game.cpp - makes the game's data files (converter/) and its code library (<game>.code) on the player's own PC, from the
-// player's own disc. The launcher runs it the first time (launcher/pages/first_start.cpp); it comes in the package with all it needs, in one folder:
-//   maker/make_game, maker/recomp         this program and the recompiler
-//   maker/bin/                            LLVM's clang and lld (nothing of the system's: no SDK, no compiler), and convert_disc
-//   maker/src/                            what the recompiled code includes (tools/package_maker.sh)
-//   maker/id.txt                          names this version of all of that: <game>.code.id says which one made the library
+// make_game.cpp - makes a game ready on the player's own PC, from the player's own disc. The launcher runs it the first time
+// (launcher/pages/first_start.cpp); it comes in the package with all it needs, in one folder:
+//   maker/make_game                       this program
+//   maker/bin/                            convert_disc; and, for the story, LLVM's clang and lld (nothing of the system's: no SDK, no compiler)
+//   maker/story.tar.xz or .zip            Story Mode's game, for the system
 // usage: make_game <disc .cue> <the launcher's folder> TeamBuddiesEU | story
-// TeamBuddiesEU is the battles' game, this version's. story is Story Mode's, the 0.19 engine (the branch stable-0.19): its
-// program, with a recompiler and sources of its own, comes in the release as one archive, maker/story.tar.xz or .zip
-// (tools/package_story.sh there), and is unpacked into <folder>/story/ first; it uses the compiler of maker/bin too.
+// TeamBuddiesEU is the battles' game, this version's: it only needs its data files, which convert_disc makes. story is Story Mode's, the
+// 0.19 engine (the branch stable-0.19): its program, with a recompiler and sources of its own, is unpacked into <folder>/story/
+// (tools/package_story.sh there makes the archive), and its code library, story/<game>.code, is made from the disc.
 // It works in <folder>/making/ (making-story/) and keeps what is done there, so a stopped run goes on where it was. Output, for the
 // launcher: "PROGRESS <percent> <step>" and, before it fails (exit 1), "ERROR <DISC, SPACE, WRITE, TOOLS or BUILD> <text>".
 #include <algorithm>
@@ -122,14 +121,41 @@ static int run(const Args& a, const fs::path& dir, const fs::path& log) {
 }
 
 static const std::string GAME = "TeamBuddiesEU"; // the program's name, of either game: its library is GAME.code
-static const unsigned CODE_ROOM = 300;           // MB that making a game's code takes on the disk, most of them only meanwhile
-static const unsigned DATA_ROOM = 950;           // and its data files, which stay
+static const unsigned CODE_ROOM = 300;           // MB that making the story's code takes on the disk, most of them only meanwhile
+static const unsigned DATA_ROOM = 950;           // and the battles' data files, which stay
 
 static void need_room(const fs::path& folder, unsigned megabytes) {
     std::error_code e;
     const fs::space_info room = fs::space(folder, e);
     if (!e && room.available < (uint64_t)megabytes << 20) fail("SPACE", "less than " + std::to_string(megabytes) + " MB free");
 }
+
+// Hands on how far a program has got: while this lives, each new line "PROGRESS <percent>" of the program's log is told to the launcher
+class FollowedLog {
+public:
+    explicit FollowedLog(const fs::path& log) : log_(log), follower_([this] { follow(); }) {}
+    ~FollowedLog() {
+        over_ = true;
+        follower_.join();
+    }
+
+private:
+    void follow() {
+        const std::string mark = "PROGRESS ";
+        int told = 0;
+        while (!over_) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            const std::string text = read_all(log_);
+            const size_t last = text.rfind(mark);
+            const int percent = last == std::string::npos ? 0 : atoi(text.c_str() + last + mark.size());
+            if (percent > told) progress(told = percent, "Making the game");
+        }
+    }
+
+    const fs::path log_;
+    std::atomic<bool> over_{false};
+    std::thread follower_;                           // last: it begins once the rest is there
+};
 
 // The game's data files, <dest>/game_data/ (converter/game_data.h): converter/convert_disc.cpp makes them
 static void make_data(const fs::path& maker, const fs::path& cue, const fs::path& dest, const fs::path& work) {
@@ -143,17 +169,25 @@ static void make_data(const fs::path& maker, const fs::path& cue, const fs::path
     progress(1, "Reading the game's data from your disc");
     fs::create_directories(work, e);
     if (!fs::exists(work, e)) fail("WRITE", "can't write in the game's folder");
-    need_room(work, CODE_ROOM + DATA_ROOM);
+    need_room(work, DATA_ROOM);
     enum { DONE = 0, DISC_FAILED = 3, WRITE_FAILED = 4 }; // convert_disc's endings
-    switch (run({converter, cue, dest}, work, work / "convert.log")) {
-    case DONE: return;
+    int ending;
+    {
+        const FollowedLog followed(work / "convert.log");
+        ending = run({converter, cue, dest}, work, work / "convert.log");
+    }
+    switch (ending) {
+    case DONE: break;
     case DISC_FAILED: fail("DISC", "the disc image can't be read, or was changed");
     case WRITE_FAILED: fail("WRITE", "can't write the game's data files");
     default: fail("TOOLS", "the disc's converter stopped");
     }
+    fs::remove_all(work, e);
+    // what the versions up to 0.19 made of the disc for this game: a library of its code
+    for (const char* old : {".code", ".code.id"}) fs::remove(dest / (GAME + old), e);
 }
 
-// The header the recompiler has just written says which of its kit's own files, in src/, the code includes: each game has its own.
+// The header the story's recompiler has just written says which of its kit's own files, in src/, the code includes.
 static void need_included(const fs::path& header, const fs::path& src, const fs::path& release) {
     const std::string begins = "#include \"";
     std::ifstream f(header);
@@ -165,8 +199,8 @@ static void need_included(const fs::path& header, const fs::path& src, const fs:
     }
 }
 
-// One game's code library, <dest>/<GAME>.code. tools: the release's maker/, with the compiler; kit: the folder with the
-// game's own recompiler, sources and id.txt; work: where the pieces are made.
+// The story's code library, <dest>/<GAME>.code. tools: the release's maker/, with the compiler; kit: the folder with the
+// story's own recompiler, sources and id.txt; work: where the pieces are made.
 static void make_code(const fs::path& tools, const fs::path& kit, const fs::path& cue, const fs::path& dest, const fs::path& work) {
     const fs::path src = kit / "src", gen = work / "code", obj = work / "obj";
 #ifdef _WIN32
@@ -384,10 +418,7 @@ static void make_story(const fs::path& maker, const fs::path& cue, const fs::pat
 
 static int make(const fs::path& maker, const fs::path& cue, const fs::path& dest, const std::string& game) {
     if (game == "story") make_story(maker, cue, dest);
-    else if (game == GAME) { // the code last: its id says that both are there
-        make_data(maker, cue, dest, dest / "making");
-        make_code(maker, maker, cue, dest, dest / "making");
-    }
+    else if (game == GAME) make_data(maker, cue, dest, dest / "making");
     else fail("BUILD", "unknown game " + game);
     progress(100, "Ready");
     return 0;

@@ -1481,14 +1481,6 @@ inline constexpr Field<u16> count{2};
 inline constexpr u32 LINES = 4, LINE_SIZE = 4;    // where the lines begin; of a line:
 inline constexpr Field<u8> from{0}, to{1};        // the numbers of its two corners
 }
-// Where something that moves in a straight line comes to an edge of the land
-namespace land_crossing {
-inline constexpr s32 ALL = 512;                   // shares are of this
-inline constexpr Field<u32> land{0};
-inline constexpr Field<u32> line{4}, far_line{8}; // -> the nearest line it crosses, and the furthest of the others
-inline constexpr Field<u16> way{12}, far_way{14}; // the share of its way up to there
-inline constexpr Field<u16> along{16}, far_along{18};   // the share of the line up to there
-}
 
 // ------------------------------------------------------------------ a tunnel
 // A box of ground, both ends on the map's half squares. A unit that comes in by its mouth comes out of another's.

@@ -278,7 +278,6 @@ void set_up_scenery() {
 
 void battle::load(CPU* c) {
     if (g_six) six_humans();                         // a battle of more than four: how many play
-    const InsideTheStep step(c, ra(0x800A4594u));
     const loading::Load load(setup::map(MATCH_SETUP));
     leave_the_menus();
     begin_counting();

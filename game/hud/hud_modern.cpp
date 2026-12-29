@@ -2,8 +2,7 @@
 // what each view shows (hud_views.cpp), a battle's words (hd_words.cpp), online the player list and the nicknames over the
 // buddies, the MENU button and the build boxes.
 //
-// The game's routines that draw its own HUD are found at their source (recomp/region_pal.inc): their primitives never reach the
-// screen. Presentation only: nothing emulated reads any of this.
+// Presentation only: no rule of the battle reads any of this.
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
 #include "game/battle/match/battle_program.h"
