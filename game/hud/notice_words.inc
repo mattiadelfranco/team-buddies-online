@@ -7,6 +7,7 @@
 {"Player {} lost the connection", "Il giocatore {} ha perso la connessione", "El jugador {} ha perdido la conexión"},
 {"The place is kept for {} minutes", "Il posto resta suo per {} minuti", "Se le guarda el sitio {} minutos"},
 {"Player {} fell out of step", "Il gioco del giocatore {} non era più allineato", "El juego del jugador {} dejó de coincidir"},
+{"Player {} gets the match again", "Il giocatore {} sta riprendendo la partita", "El jugador {} está recuperando la partida"},
 {"It gets the match again", "Sta riprendendo la partita", "Está recuperando la partida"},
 {"Getting the match from another player", "Ricevo la partita da un altro giocatore", "Recibiendo la partida de otro jugador"},
 {"Player {} is back", "Il giocatore {} è tornato", "El jugador {} ha vuelto"},

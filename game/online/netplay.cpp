@@ -1118,13 +1118,15 @@ void seat_changed(int player, u8 before, u8 now_is) {
         snprintf(text, sizeof text, "Player %d is back", player + 1);
         notice_show(text);
     } else if (now_is == tbm::SEAT_LOST && before != now_is) {
+        // Its game differed, or it was closed and is back before the server missed it: the seat does not say which
+        const bool differed = s_ref.desync_at != 0;
         s_peer_hash_frame[player] = 0;  // its fingerprints so far are of a match it is about to give up
         s_ref.desync_at = 0;
         if (was_told) return;
-        s_ref.out_of_step |= (u8)(1 << player); // it was here all along, so it is the server's desync vote
+        if (differed) s_ref.out_of_step |= (u8)(1 << player);
         s_ref.away_at[player] = std::max<u32>(now_ms(), 1);
-        plog("netplay: player %d fell out of step: it gets the match again\n", player + 1);
-        snprintf(text, sizeof text, "Player %d fell out of step\nIt gets the match again", player + 1);
+        plog("netplay: player %d %sgets the match again\n", player + 1, differed ? "fell out of step: it " : "");
+        snprintf(text, sizeof text, differed ? "Player %d fell out of step\nIt gets the match again" : "Player %d gets the match again", player + 1);
         notice_show(text);
     }
 }
