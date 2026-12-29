@@ -1,6 +1,6 @@
 // physics_touch.cpp - the rewrite, family OURS_PHYSICS: whether two bodies touch, when they are balls and pillars or one of
 // these and a box. Two boxes are in physics_touch_boxes.cpp, a line and a body in physics_touch_line.cpp.
-// Each routine here stands for one of the game's (recomp/physics.inc) and gives the same answer, the game's mistakes
+// All of it gives the same answers as the game's own routines did, the game's mistakes
 // included: online play and the recorded results depend on it.
 #include "physics.h"
 #include <cstdlib>
@@ -35,13 +35,12 @@ bool tilted_pillar_touches_box(u32 pillar, u32 box, const Vector& way, s32 heigh
 
 }  // namespace
 
-// ENG 8007CC2C
 bool ball_touches_ball(u32 one, u32 other) {
     const Vector way = way_between(middle_of(one), middle_of(other));
     return dot(way, way) < square(body::radius(one) + body::radius(other));
 }
 
-// ENG 8007CCD0. Both are taken as upright
+// Both are taken as upright
 bool pillar_touches_pillar(u32 one, u32 other) {
     Vector way = way_between(middle_of(one), middle_of(other));
     way.y = 0;
@@ -51,7 +50,7 @@ bool pillar_touches_pillar(u32 one, u32 other) {
     return bottom(one) >= top(other) && bottom(other) >= top(one);
 }
 
-// ENG 8007F7BC. A mistake of the game's, kept here and wherever something is seen from a body that is turned: the way is
+// A mistake of the game's, kept here and wherever something is seen from a body that is turned: the way is
 // turned like the thing and not back, as if the thing were turned the other way round.
 bool ball_touches_pillar(u32 ball, u32 pillar) {
     if (body::shape(ball) != body::BALL) std::swap(ball, pillar);
@@ -67,7 +66,6 @@ bool ball_touches_pillar(u32 ball, u32 pillar) {
     return squared(way) <= (u32)square(radius_of(pillar) + radius_of(ball));
 }
 
-// ENG 8007FA10
 bool ball_touches_box(u32 ball, u32 box) {
     if (body::shape(ball) != body::BALL) std::swap(ball, box);
     const s32 radius = radius_of(ball);
@@ -80,7 +78,6 @@ bool ball_touches_box(u32 ball, u32 box) {
     return abs(way.x) <= reach_x && abs(way.y) <= reach_y && abs(way.z) <= reach_z;
 }
 
-// ENG 8007DFC0
 bool pillar_touches_box(u32 pillar, u32 box) {
     if (body::shape(pillar) != body::PILLAR) std::swap(pillar, box);
     const Vector pillar_angles = angles_of(pillar);
@@ -103,11 +100,11 @@ bool pillar_touches_box(u32 pillar, u32 box) {
     return is_beside({seen.x, 0, seen.y}, box, radius);
 }
 
-// ---------------------------------------------------------------- the game's routines (body, body): -> 1 if they touch
-u32 ball_and_ball(CPU* c) { return ball_touches_ball(c->r[4], c->r[5]); }
-u32 ball_and_pillar(CPU* c) { return ball_touches_pillar(c->r[4], c->r[5]); }
-u32 ball_and_box(CPU* c) { return ball_touches_box(c->r[4], c->r[5]); }
-u32 pillar_and_pillar(CPU* c) { return pillar_touches_pillar(c->r[4], c->r[5]); }
-u32 pillar_and_box(CPU* c) { return pillar_touches_box(c->r[4], c->r[5]); }
+// ---------------------------------------------------------------- still called by their addresses (recomp/physics.inc)
+u32 ball_and_ball(CPU* c) { return ball_touches_ball(c->r[4], c->r[5]); }             // ENG 8007CC2C
+u32 ball_and_pillar(CPU* c) { return ball_touches_pillar(c->r[4], c->r[5]); }         // ENG 8007F7BC
+u32 ball_and_box(CPU* c) { return ball_touches_box(c->r[4], c->r[5]); }               // ENG 8007FA10
+u32 pillar_and_pillar(CPU* c) { return pillar_touches_pillar(c->r[4], c->r[5]); }     // ENG 8007CCD0
+u32 pillar_and_box(CPU* c) { return pillar_touches_box(c->r[4], c->r[5]); }           // ENG 8007DFC0
 
 }  // namespace physics
