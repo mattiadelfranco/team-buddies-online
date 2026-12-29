@@ -1,7 +1,6 @@
 // pad_pictures.cpp - the port's pictures of the pads that crates are put on, for a square of the ground each (hd_canvas.h)
 #include "hd_canvas.h"
-#include "game/hd/ground/hd_tiles.h"
-#include "shared/ground/pad_tiles.h"
+#include "shared/ground/pad_look.h"
 #include "shared/team_colours.h"
 
 using namespace painting;
@@ -74,41 +73,10 @@ void paint_bomb_pad(Canvas g) { // each of its squares the same: a grey ball wit
 }
 
 // ---------------------------------------------------------------- which one a square shows
-Rgb rgb_of(u16 c) { return {(float)((c & 31) * 255 / 31), (float)((c >> 5 & 31) * 255 / 31), (float)((c >> 10 & 31) * 255 / 31)}; }
-Rgb shown(const HdTile& tile, size_t across, size_t down) { return rgb_of(tile.colours[tile.dots[down][across]]); }
-
-// Of no team, and the only one that makes bombs: a grey ball on a border that is as good as black
-bool makes_bombs(Rgb border, Rgb ball) {
-    return std::max({border.r, border.g, border.b}) < 16 && ball.r > 100 && ball.r == ball.g && ball.g == ball.b;
-}
-
-// The team whose colour the border has a dark shade of
-struct PadTeam { Rgb plain; Worn worn; bool is_blue; };
-PadTeam team_of_border(Rgb border) {
-    constexpr int BLUE = 0;
-    const auto alike = [&](Rgb c) {
-        const float length = std::hypot(c.r, c.g, c.b) * std::hypot(border.r, border.g, border.b);
-        return length > 0 ? (c.r * border.r + c.g * border.g + c.b * border.b) / length : 0;
-    };
-    PadTeam most = {{115, 115, 132}, worn_by_team_off(), false};
-    float best = alike(most.plain);
-    for (const int colour : team_colours::OF_TEAMS) {
-        const Rgb plain = hex(team_colours::of(colour).plain);
-        if (alike(plain) <= best) continue;
-        best = alike(plain);
-        most = {plain, worn_by_team(colour), colour == BLUE};
-    }
-    return most;
-}
-
-// How much of the light in its holes is seen: the disc has a picture for each size of it
-int lamp_of(const HdTile& tile) {
-    int lit = 0;
-    for (size_t across = 40; across < 56; across++) {
-        const Rgb c = shown(tile, across, 48);
-        lit += c.g > c.r + 40 && c.g > c.b + 40;
-    }
-    return lit;
+struct PadTeam { Rgb plain; Worn worn; };
+PadTeam team_of(int colour) {
+    if (colour == ground::PadLook::NO_TEAM) return {{115, 115, 132}, worn_by_team_off()};
+    return {hex(team_colours::of(colour).plain), worn_by_team(colour)};
 }
 
 std::array<int, 9> name_of(Kind kind, int which, float lx, float ly, Rgb square, Rgb border) {
@@ -118,34 +86,30 @@ std::array<int, 9> name_of(Kind kind, int which, float lx, float ly, Rgb square,
 
 } // namespace
 
-int hd_pad_picture_of(const HdTile& tile, float lx, float ly) {
-    constexpr size_t BORDER_OF_WIDE = 4;               // which of its colours that is: the middle of one shows none of it
-    constexpr float ROUND = 22, ROUND_ON_VIRTUAL = 3, LAMP_OF_WIDE = 4;
-    const ground::PadTile wide = ground::pad_tile(ground::hash_of(tile.dots));   // of 3 x 3 crates
-    const bool is_wide = wide.part != PadPart::NONE;
-    const Rgb edge = is_wide ? rgb_of(tile.colours[BORDER_OF_WIDE]) : shown(tile, 1, 1);
-    if (!is_wide && makes_bombs(edge, shown(tile, 32, 16))) {
+int hd_pad_picture_of(const ground::PadLook& look, float lx, float ly) {
+    constexpr int BLUE = 0;
+    constexpr float ROUND = 22, ROUND_ON_VIRTUAL = 3;
+    if (look.makes_bombs) {
         const Numbered its = drawing_named(name_of(OF_BOMB_PAD, 0, lx, ly, {}, {}));
         if (its.is_new) paint_bomb_pad({drawing(its.number), lx, ly});
         return its.number;
     }
 
-    const PadTeam team = team_of_border(edge);
+    const PadTeam team = team_of(look.team);
     const bool is_virtual = hd_ground_virtual();       // those maps' pads keep the game's colours and corners
     // its team's colour all over, as in the game
-    const Rgb square = is_virtual ? mix(team.plain, WHITE, 0.22f) : team.is_blue ? Rgb{30, 110, 206} : by(team.worn.cloth, 0.96f);
-    const Rgb border = is_virtual ? edge : by(square, 0.70f);
-    const float round = is_virtual ? ROUND_ON_VIRTUAL : ROUND;
+    const Rgb square = is_virtual ? mix(team.plain, WHITE, 0.22f) : look.team == BLUE ? Rgb{30, 110, 206} : by(team.worn.cloth, 0.96f);
+    const Rgb border = is_virtual ? by(team.plain, 0.72f) : by(square, 0.70f);
+    const float round = is_virtual ? ROUND_ON_VIRTUAL : ROUND, lamp = (float)look.lamp / 2;
     const float length = std::max(0.01f, std::hypot(lx, ly));
     lx /= length;
     ly /= length;
-    if (is_wide) {
-        const Numbered its = drawing_named(name_of(OF_WIDE_PAD, (int)wide.part * 2 + wide.lit, lx, ly, square, border));
-        if (its.is_new) paint_wide_pad({drawing(its.number), lx, ly}, wide.part, border, square, wide.lit ? LAMP_OF_WIDE : 0, round);
+    if (look.part != PadPart::NONE) {
+        const Numbered its = drawing_named(name_of(OF_WIDE_PAD, (int)look.part * 2 + (look.lamp > 0), lx, ly, square, border));
+        if (its.is_new) paint_wide_pad({drawing(its.number), lx, ly}, look.part, border, square, lamp, round);
         return its.number;
     }
-    const int lamp = lamp_of(tile);
-    const Numbered its = drawing_named(name_of(OF_PAD, lamp, lx, ly, square, border));
-    if (its.is_new) paint_pad({drawing(its.number), lx, ly}, border, square, (float)lamp / 2, round);
+    const Numbered its = drawing_named(name_of(OF_PAD, look.lamp, lx, ly, square, border));
+    if (its.is_new) paint_pad({drawing(its.number), lx, ly}, border, square, lamp, round);
     return its.number;
 }
