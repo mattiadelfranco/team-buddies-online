@@ -1,10 +1,11 @@
 // hud_results.h - the table a player's part of the screen shows once the battle is over: awards, points and kills
 #pragma once
 #include "game/console/psx.h"
+#include <string>
 #include <vector>
 
 // Places are the game's pixels in that part of the screen, colours the game's: 0x80 is a texel's own
-struct ResultsText { u32 text; int x, y; };                 // text: the address of the game's own words
+struct ResultsText { std::string text; int x, y; };         // in the player's language
 struct ResultsNumber { int value, x, y; u32 colour; };
 struct ResultsTable {
     std::vector<ResultsText> texts;

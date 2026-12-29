@@ -2,5 +2,5 @@
 #pragma once
 #include <string>
 
-std::string name_of_disc_map(int map, int language); // language: hd_language(); empty: it is no map of a battle's
+std::string name_of_disc_map(int map);       // in the player's language; empty: it is no map of a battle's
 std::string in_two_lines(std::string name);          // a long name with '\n' where it splits best

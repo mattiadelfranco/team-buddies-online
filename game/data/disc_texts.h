@@ -1,13 +1,11 @@
-// disc_texts.h - the words that the disc has, in each of its languages: 0 English, 1 Italian, 2 Spanish
+// disc_texts.h - what the disc has written in English. The words of the battles are the port's own (game/hud/battle_words.cpp),
+// but for one long message that is read here
 #pragma once
 #include <string>
 #include <vector>
 
 namespace disc_texts {
 
-constexpr int LANGUAGES = 3;
-
-std::vector<std::string> lines(int language);        // what the game says, in the order of its table; empty: it does not read as that
-std::vector<std::string> level_names(int language);  // in capitals, Latin-1, in the order of the missions; empty: as above
+std::vector<std::string> lines();    // what the game says, in the order of its table; empty: it does not read as that
 
 }  // namespace disc_texts

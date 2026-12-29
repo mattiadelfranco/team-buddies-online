@@ -2,6 +2,7 @@
 // GAME 800F0114-800F22F8, hooked in recomp/teams.inc. The rules that decide that it ends: mode_rules.cpp.
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/match/battle.h"
+#include "game/battle/match/messages.h"
 #include "game/battle/maths/calculations.h"
 #include "game/hud/big_word.h"
 #include "game/battle/sounds/end_music.h"
@@ -17,8 +18,6 @@ namespace {
 const u32 ENDING_LIST = ra(0x801197D8u), ENDINGS = ra(0x801197F0u);
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the level's rules decide nothing any more
 const u32 BATTLE_END = ra(0x800C0468u);              // namespace battle_end
-const u32 TEXTS = ra(0x80046B14u), MISSION_TEXTS = 892;   // -> the level's texts; in there the addresses of the mission's
-const u32 MESSAGE = ra(0x800C049Cu);                 // the text on the screen
 const u32 LIST_OF_UNITS = ra(0x8010C230u);
 const u32 PAD_ROWS = ra(0x8004A904u), PAD_ROW_BYTES = 16, PADS_BY_CONSOLE = 4;
 const u32 LAST_PLACE = ra(0x800B5804u);              // s16: which of the places in LEVEL_PLACES the end is seen at
@@ -53,7 +52,7 @@ void show_text_of(u32 some_ending) {
     const s32 which = text_number(some_ending, lost ? ending::TEXT_WHEN_LOST : ending::TEXT_WHEN_WON);
     if (which == NO_TEXT) return;
     setup::end_text.set(MATCH_SETUP, (u16)which);
-    mem_write32(MESSAGE, mem_read32(mem_read32(TEXTS) + MISSION_TEXTS + (u32)which * 4));
+    messages::tell((u32)which);
 }
 
 u32 view_of(u32 number) { return view_link::view(view_link_at(number)); }

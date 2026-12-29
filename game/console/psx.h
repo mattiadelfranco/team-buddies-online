@@ -443,9 +443,6 @@ bool hd_text_letter(const HdGlyph& g, u32* rgba, int cw, int ch);
 // letter code drawn like letter from (same font, size and colours; the game may never have drawn it), its pen `phase`
 // quarters of a texel further right; -1 none
 int hd_text_like(int from, u8 code, int phase);
-// the shown language (online on the European disc: the player's own while the match runs in English): a line of the
-// game's English text (its letters, no spaces) in that language, or nullptr (not a line of the text, or not on)
-const std::string* hd_text_translate(const std::string& letters);
 float hd_text_space(const HdGlyph& g); // the width of a space between letters like g, texels
 bool gamepad_init();
 void gamepad_shutdown();
