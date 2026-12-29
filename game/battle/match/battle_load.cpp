@@ -32,14 +32,11 @@ void call_each(CPU* c, std::initializer_list<u32> routines) {
 }
 
 // ---------------------------------------------------------------- the screen
-const u32 ROUTINE_PICTURE_MEMORY = ra(0x8003C9CCu);  // (bytes): room for the drawing commands of a picture, twice
-const u32 ROUTINE_SET_SCREEN = ra(0x8003C6FCu);      // (which size): and it is wiped
 const u32 MENUS_BAR_IS_SHOWN = ra(0x80043C60u);      // drawn over every picture by the game
 constexpr u32 BATTLE_PICTURE_BYTES = 0x238C0;
-constexpr u32 BATTLE_SCREEN = 4;
 
 void wait_for_screen(CPU* c) {
-    pictures::wait_until_drawn(c);
+    pictures::wait_for_picture_memory(c);
     pictures::wait_for_vblank(c);
 }
 
@@ -48,7 +45,7 @@ void leave_the_menus(CPU* c) {
     mem_write32(MENUS_BAR_IS_SHOWN, 0);
     battle_storage::mark(battle_storage::BELOW);
     battle_storage::mark(battle_storage::ABOVE);
-    call_game(c, ROUTINE_PICTURE_MEMORY, picture_bytes(BATTLE_PICTURE_BYTES));
+    pictures::make_room_for_commands(picture_bytes(BATTLE_PICTURE_BYTES));
     wait_for_screen(c);
     pictures::count_from_here();
 }
@@ -353,7 +350,7 @@ void battle::load(CPU* c) {
     read_models(c);
     battle_storage::back_to_mark(battle_storage::ABOVE);     // all that was taken there since the loading began
     count_teams();
-    call_game(c, ROUTINE_SET_SCREEN, BATTLE_SCREEN);
+    pictures::set_screen(c);
     call_each(c, {CLEAR_PARTS_OF_SCREEN, SET_CAMERAS_BACK, BEGIN_FIRST_VIEW});
     bring_people(c);
     play_music(c);

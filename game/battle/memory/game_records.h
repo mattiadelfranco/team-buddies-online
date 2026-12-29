@@ -476,10 +476,12 @@ namespace picture {
 inline constexpr u32 SIZE = 124;
 inline constexpr Field<u32> next_command{0};      // where the next command goes that draws something in it,
 inline constexpr Field<u32> commands_used{4};     // and set to 0 with it
-inline constexpr Field<u32> shown{8};             // from here: which part of the picture memory is on the screen
-inline constexpr Field<u16> screen_x{16}, screen_y{18};   // meanwhile, and where on the television
+inline constexpr Field<s16> shown_x{8}, shown_y{10};      // which part of the picture memory is on the screen meanwhile:
+inline constexpr Field<s16> shown_wide{12}, shown_high{14};   // the other picture's
 inline constexpr Field<s16> drawn_x{28}, drawn_y{30};     // where in the picture memory it is drawn
-inline constexpr Field<u32> own_command{56};      // from here: the command that says where in the picture memory it is drawn
+inline constexpr Field<s16> drawn_wide{32}, drawn_high{34};
+inline constexpr Field<u32> own_command{56};      // from here: the command that says where in the picture memory it is drawn,
+inline constexpr Fields<u32> own_words{60, 9};    // word by word
 inline constexpr Field<u32> list{120};            // -> its list of commands
 }
 // The part of the screen that a view has
