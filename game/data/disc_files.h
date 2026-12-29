@@ -13,7 +13,8 @@ u64 disc_files_hash();                                // of all of them and the 
 
 std::vector<u8> converted_file(const std::string& name);   // what the converter made, by its name there (converter/game_data.h)
 std::string path_of_converted(const std::string& name);    // where that is, for what reads it piece by piece; "" when it is not there
-bool disc_file(u32 number, std::vector<u8>& bytes);   // a file as the disc has it, whatever takes its place; false: no such file
+bool disc_file(u32 number, std::vector<u8>& bytes);   // a file as the disc has it, but for the numbers of values/ (battle_values.h),
+                                                      // whatever takes its place; false: no such file
 
 // What the game is given for a number until it is restored
 void replace_disc_file(u32 number, std::vector<u8> bytes);
