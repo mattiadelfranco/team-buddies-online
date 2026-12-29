@@ -1,6 +1,6 @@
 // match_turn.cpp - a turn of the match: what the game does again and again from the moment a battle is loaded until it is
-// left. ENG 800A512C, hooked in recomp/mode_rules.inc. The loop around it is at the end of this file: SYS 8003A89C, hooked in
-// recomp/battle_start.inc, loads the battle, takes a turn or waits (MATCH_STATE) until it is left, and clears up.
+// left. ENG 800A512C, hooked in recomp/mode_rules.inc. The loop around it is at the end of this file: it loads the battle, takes a
+// turn or waits (MATCH_STATE) until it is left, and clears up.
 //
 // In a turn the pads are read, the rules of the battle run one step, the picture is drawn, the sounds get their step, and
 // it is seen whether the battle is over.
@@ -224,6 +224,5 @@ void match_turn_rules(CPU* c) {
     leave_when_over();
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc, battle_start.inc)
+// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
 u32 match_turn(CPU* c) { battle::take_turn(c); return 0; }                                    // ENG 800A512C
-u32 match_play(CPU* c) { battle::play(c); return game_program::WAITS_FOR_BATTLE; }            // SYS 8003A89C
