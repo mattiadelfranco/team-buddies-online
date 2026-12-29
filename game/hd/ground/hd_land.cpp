@@ -495,11 +495,12 @@ void lay_light() {
 
 // The wide patches of a second tone: rectangles laid over each other, away from other materials.
 void lay_patches() {
+    const int STEP = 7; // squares from one rectangle's place to the next
     std::memset(s.patch, 0, sizeof s.patch);
-    for (int j = -1; j < 10; j++) for (int i = -1; i < 10; i++) {
+    for (int j = -1; j <= N / STEP; j++) for (int i = -1; i <= N / STEP; i++) {
         const u32 d = dice(i + 31, j + 57);
         if (d % 100 >= 46) continue;
-        const int x = i * 7 + (int)(d >> 8) % 5, z = j * 7 + (int)(d >> 12) % 5, w = 3 + (int)(d >> 16) % 6, h = 3 + (int)(d >> 20) % 6;
+        const int x = i * STEP + (int)(d >> 8) % 5, z = j * STEP + (int)(d >> 12) % 5, w = 3 + (int)(d >> 16) % 6, h = 3 + (int)(d >> 20) % 6;
         for (int b = std::max(0, z); b < std::min(C, z + h); b++) for (int a = std::max(0, x); a < std::min(C, x + w); a++) s.patch[b][a] = true;
     }
     for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) if (s.wall[z][x]) for (int c = 0; c < 4; c++) if (s.up[z][x] >> c & 1 || beyond(s.look[z][x])) s.patch[z + (c >> 1)][x + (c & 1)] = false;

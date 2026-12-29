@@ -68,13 +68,13 @@ Image scaled(const Image& from, int w, int h) {
 
 // A custom level's
 bool write_overview(const std::vector<u8>& level, const std::string& path) {
-    std::vector<u16> dots;
+    LevelPicture above;
     std::string error;
-    if (!level_overview(level, dots, error)) { plog("map pictures: %s: %s\n", path.c_str(), error.c_str()); return false; }
+    if (!level_overview(level, above, error)) { plog("map pictures: %s: %s\n", path.c_str(), error.c_str()); return false; }
     Image picture;
-    picture.w = 640;
-    picture.h = 480;
-    for (const u16 dot : dots) picture.rgba.push_back(from_15_bits(dot));
+    picture.w = above.w;
+    picture.h = above.h;
+    for (const u16 dot : above.dots) picture.rgba.push_back(from_15_bits(dot));
     return write_png(path, scaled(picture, 160, 120));
 }
 

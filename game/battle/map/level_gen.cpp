@@ -1314,7 +1314,7 @@ void near(std::vector<s64>& d2, const std::vector<s64>& px, s64 r2) {
 // level's ground TIM (4-bit): u16 tile = the texel column (tile & ~255) + u, u = tile & 255, v = byte 2, corners 1..3
 // by the signed deltas in bytes 3..6 (1: +d0 +d1, 2: +d2 +d3, 3: both), palette byte 7. Each corner is shaded by its
 // vertex's light, from the heights (ENG 800A66EC lights the vertex normals; here 55 + 73 x the normal along a fixed
-// light, fitted to the game's values: flat ground 105 of 128). 10 pixels a cell, the middle 48 rows of cells. A base
+// light, fitted to the game's values: flat ground 105 of 128). 10 pixels a cell, the middle three quarters of its rows. A base
 // pad (block 13, the plain one, in a team colour) gets the nearest grass cell of its column: no pads in the picture.
 s64 isqrt(s64 x) {   // floor of the square root, x >= 0
     s64 r = 0;
@@ -1332,11 +1332,12 @@ struct GroundArt {
     std::vector<ground::TileLook> known;   // empty: it has a TIM
     Pnd pnd;
     s64 cw = 0, ch = 0, io = 0, iw = 0, ih = 0;   // palette width, palettes, the image's offset, texels across and down
-    std::vector<s64> light;   // 65 x 65
+    s64 side;                 // cells along a side: 64, or more on a custom level
+    std::vector<s64> light;   // of each corner of a cell, (side + 1) x (side + 1)
     explicit GroundArt(const Buf& level)
-        : parts(unpack(level, "the level")), tim(&parts[part(parts, ".TIM")].data), pnd(parts[part(parts, ".PND")].data) {
+        : parts(unpack(level, "the level")), tim(&parts[part(parts, ".TIM")].data), pnd(parts[part(parts, ".PND")].data), side(pnd.w - 1) {
         const Buf& t = *tim;
-        if (pnd.w != 65 || pnd.h != 65) fail("the level: not 64 x 64 cells");
+        if (side < 1 || pnd.h != pnd.w) fail("the level: not a square of cells");
         for (const ground::KnownTile* one : ground_pictures::read((const uint8_t*)t.data(), t.size())) known.push_back(ground::look_of(*one));
         if (known.empty()) {
             if (rd32(t, 0, "TIM") != 0x10 || rd32(t, 4, "TIM") != 8) fail("the level: the ground is not a 4-bit TIM");
@@ -1346,13 +1347,12 @@ struct GroundArt {
             if (cw != 16 || clen < 12 + 2 * cw * ch) fail("the level: the ground TIM has no 16-colour palettes");
             need(t, io + 12, iw * ih / 2, "TIM");
         }
-        light.assign(65 * 65, 0);
-        for (s64 j = 0; j < 65; j++)
-            for (s64 i = 0; i < 65; i++) {
-                const s64 hx = -64 * (pnd.height(std::min<s64>(64, i + 1), j) - pnd.height(std::max<s64>(0, i - 1), j));
-                const s64 hz = -64 * (pnd.height(i, std::min<s64>(64, j + 1)) - pnd.height(i, std::max<s64>(0, j - 1)));
+        for (s64 j = 0; j <= side; j++)
+            for (s64 i = 0; i <= side; i++) {
+                const s64 hx = -64 * (pnd.height(std::min(side, i + 1), j) - pnd.height(std::max<s64>(0, i - 1), j));
+                const s64 hz = -64 * (pnd.height(i, std::min(side, j + 1)) - pnd.height(i, std::max<s64>(0, j - 1)));
                 const s64 n = isqrt(hx * hx + 512 * 512 + hz * hz), dot = std::max<s64>(0, -hx * 1926 + 512 * 2792 - hz * 2296);
-                light[(size_t)(j * 65 + i)] = (55 * 4096 * n + 73 * dot) / (4096 * n);
+                light.push_back((55 * 4096 * n + 73 * dot) / (4096 * n));
             }
     }
     GroundArt(const GroundArt&) = delete;
@@ -1385,13 +1385,13 @@ struct GroundArt {
     }
 };
 
-std::vector<u16> ground_from_above(const Buf& level) {
-    const GroundArt art(level);
+LevelPicture ground_from_above(const GroundArt& art) {
+    const s64 side = art.side, corners = side + 1;
     const Pnd& pnd = art.pnd;
     const std::vector<s64>& light = art.light;
     std::vector<Buf> cells;
-    for (s64 j = 0; j < 64; j++)
-        for (s64 i = 0; i < 64; i++) cells.push_back(pnd.cell(i, j));
+    for (s64 j = 0; j < side; j++)
+        for (s64 i = 0; i < side; i++) cells.push_back(pnd.cell(i, j));
     // a base pad, and what the ground round it shows: of a TIM, those of the Quarry's
     auto pad = [&](const Buf& c) {
         const s64 tile = rd16(c, 0, "cell");
@@ -1399,17 +1399,18 @@ std::vector<u16> ground_from_above(const Buf& level) {
         return tile / 64 == 13 && (u8)c[7] != 111 && (u8)c[7] != 105;
     };
     auto beside_pad = [&](const Buf& c) { return !pad(c) && (!art.known.empty() || (u8)c[7] == 111); };
-    const s64 S = 20;   // weights in 20ths of a cell: pixel centres at 1, 3 .. 19
-    std::vector<u16> p((size_t)(PW * PH), 0);
-    for (s64 j = 0; j < 64; j++)
-        for (s64 i = 0; i < 64; i++) {
-            const Buf* c = &cells[(size_t)(j * 64 + i)];
+    const s64 DOTS = 10, S = 2 * DOTS;   // a cell's pixels along a side; weights in 20ths of it: pixel centres at 1, 3 .. 19
+    const s64 wide = side * DOTS, high = wide * 3 / 4, above = (wide - high) / 2;
+    LevelPicture p{(int)wide, (int)high, std::vector<u16>((size_t)(wide * high), 0)};
+    for (s64 j = 0; j < side; j++)
+        for (s64 i = 0; i < side; i++) {
+            const Buf* c = &cells[(size_t)(j * side + i)];
             if (pad(*c)) {
                 static const s64 dj[6] = {2, -2, 3, -3, 4, -4};
                 for (s64 d : dj) {
                     const s64 k = j + d;
-                    if (k < 0 || k >= 64) continue;
-                    const Buf& o = cells[(size_t)(k * 64 + i)];
+                    if (k < 0 || k >= side) continue;
+                    const Buf& o = cells[(size_t)(k * side + i)];
                     if (beside_pad(o)) { c = &o; break; }
                 }
             }
@@ -1418,12 +1419,12 @@ std::vector<u16> ground_from_above(const Buf& level) {
             const s64 u0 = tile & 255, v0 = (u8)(*c)[2], pal = (u8)(*c)[7], col = tile & ~(s64)255;
             const s64 d[4] = {(int8_t)(*c)[3], (int8_t)(*c)[4], (int8_t)(*c)[5], (int8_t)(*c)[6]};
             const s64 U[4] = {u0, u0 + d[0], u0 + d[2], u0 + d[0] + d[2]}, V[4] = {v0, v0 + d[1], v0 + d[3], v0 + d[1] + d[3]};
-            const s64 L[4] = {light[(size_t)(j * 65 + i)], light[(size_t)(j * 65 + i + 1)], light[(size_t)((j + 1) * 65 + i)],
-                              light[(size_t)((j + 1) * 65 + i + 1)]};
-            for (s64 sy = 0; sy < 10; sy++) {
-                const s64 y = 639 - (j * 10 + sy) - 80;   // north up, rows 80 .. 559 of the 640
-                if (y < 0 || y >= PH) continue;
-                for (s64 sx = 0; sx < 10; sx++) {
+            const s64 L[4] = {light[(size_t)(j * corners + i)], light[(size_t)(j * corners + i + 1)], light[(size_t)((j + 1) * corners + i)],
+                              light[(size_t)((j + 1) * corners + i + 1)]};
+            for (s64 sy = 0; sy < DOTS; sy++) {
+                const s64 y = wide - 1 - (j * DOTS + sy) - above;   // north up
+                if (y < 0 || y >= high) continue;
+                for (s64 sx = 0; sx < DOTS; sx++) {
                     const s64 fx = 2 * sx + 1, fy = 2 * sy + 1;
                     const s64 w[4] = {(S - fx) * (S - fy), fx * (S - fy), (S - fx) * fy, fx * fy};   // sum S * S
                     s64 u = 0, v = 0, l = 0;
@@ -1433,7 +1434,7 @@ std::vector<u16> ground_from_above(const Buf& level) {
                     const u16 t = art.texel(pal, col + u, v);
                     u16 o = 0;
                     for (int k = 0; k < 3; k++) o = (u16)(o | std::min<s64>(31, chan(t, k) * l / (S * S * 128)) << (5 * k));
-                    p[(size_t)(y * PW + i * 10 + sx)] = o;
+                    p.dots[(size_t)(y * wide + i * DOTS + sx)] = o;
                 }
             }
         }
@@ -1594,8 +1595,7 @@ std::vector<MTri> level_models(const GroundArt& art, Parts& ts, std::vector<MTim
 // larger than 2048 samples across are left out (none for k_map48_view). Then the level's objects (level_models) in
 // the same z-buffer: both sides of each triangle, lit as the ground by its normal turned to the camera; textured
 // ones take the texel (u, v interpolated in 1/z; texel 0 is see-through) x colour / 128, flat ones colour / 8.
-std::vector<u16> perspective(const Buf& level, const LevelView& view) {
-    const GroundArt art(level);
+std::vector<u16> perspective(const GroundArt& art, const LevelView& view) {
     const Pnd& pnd = art.pnd;
     const s64 SW = 1280, SH = 960, Q = 16384;
     const s64 e[3] = {view.eye[0], view.eye[1], view.eye[2]};
@@ -1758,7 +1758,9 @@ struct Letter { char c; int from; s64 x0, y0, x1, y1, n, dy; };
 // the map from above (no pads) or through view, with words[0] over words[1] in the game's letters (see level_gen.h)
 std::vector<u16> loading(const Buf& level, const std::vector<u8>* src[3], const char* const words[2], const LevelView* view) {
     const std::vector<u16> pic[3] = {picture(*src[0], "entry 367"), picture(*src[1], "entry 375"), picture(*src[2], "entry 380")};
-    std::vector<u16> p = view ? perspective(level, *view) : ground_from_above(level);
+    const GroundArt art(level);
+    if (art.side != 64) fail("the level: not 64 x 64 cells");
+    std::vector<u16> p = view ? perspective(art, *view) : ground_from_above(art).dots;
     // the letters, as the coverage of their white (0 .. 256: black outline .. white), in two lines
     static const Letter L[11] = {
         {'F', 1, 243, 151, 273, 210, 1144, 1},    // FLOG RAW
@@ -1866,17 +1868,17 @@ bool level_loading(const std::vector<u8>& level, const std::vector<u8>& quarry, 
     return level_loading(level, quarry, flog, doggie, words, nullptr, out, err);
 }
 
-bool level_overview(const std::vector<u8>& level, std::vector<u16>& out, std::string& err) {
+bool level_overview(const std::vector<u8>& level, LevelPicture& out, std::string& err) {
     err.clear();
     try {
-        out = ground_from_above(Buf(level.begin(), level.end()));
+        out = ground_from_above(GroundArt(Buf(level.begin(), level.end())));
         return true;
     } catch (const Fail& f) {
         err = f.msg;
     } catch (const std::exception& e) {
         err = std::string("level_overview: ") + e.what();
     }
-    out.clear();
+    out = {};
     return false;
 }
 
