@@ -17,10 +17,6 @@ constexpr u32 GAME_SMALL_EFFECTS = 50, SOURCES_MOST = 4;
 
 const u32 BATTLE_WAITS = ra(0x800C0460u);          // not 0: while its only player looks about
 
-
-// Where the routines stand in a kind's table, which the two lists do not have alike
-constexpr u32 EFFECT_STEP = 3, SMALL_EFFECT_STEP = 1;
-
 u32 effect_at(u32 number) { return mem_read32(EFFECTS_AT) + number * mem_read32(EFFECT_BYTES); }
 u32 small_effect_at(u32 number) { return small_effects_at() + number * small_effect::SIZE; }
 u32 source_at(u32 number) { return mem_read32(SOURCES_AT) + number * mem_read32(SOURCE_BYTES); }
@@ -38,16 +34,15 @@ void step_effects(CPU* c, bool battle_waits) {
     for_each_place(EFFECT_LIST, [&](u32 place) {
         const u32 effect = effect_at(place);
         if (battle_waits && !(seen_effect::flags(effect) & seen_effect::GOES_ON)) return;
-        const u32 goes_on = call_method(c, seen_effect::routines(effect), EFFECT_STEP, effect);
-        if (!goes_on) call_method(c, seen_effect::routines(effect), shots::END, effect, shots::END_FOR_GOOD);
+        const Effect& type = type_of_effect(effect);
+        if (!type.step(c, effect)) type.end(c, effect, true);
     });
 }
 
 void step_small_effects(CPU* c) {
     for_each_place(SMALL_LIST, [&](u32 place) {
         const u32 effect = small_effect_at(place);
-        const u32 goes_on = call_method(c, small_effect::routines(effect), SMALL_EFFECT_STEP, effect);
-        if (!goes_on) end_small_effect(effect, true);
+        if (!type_of_small_effect(effect).step(c, effect)) end_small_effect(effect, true);
     });
 }
 
@@ -87,15 +82,15 @@ u32 take_source() {
 }
 
 void end_small_effect(u32 effect, bool frees_place) {
-    small_effect::routines.set(effect, BURST_ROUTINES);
+    small_effect::routines.set(effect, small_effect_types::BURST.mark);
     if (frees_place) give_back_small_effect(effect);
 }
 
-// The lists have no rows yet, and the small effects are all of a kind, so that each has a table of routines
+// The lists have no rows yet, and the small effects are all of a kind, so that each has a type
 void prepare() {
     for (const u32 list : {EFFECT_LIST, SMALL_LIST, SOURCE_LIST}) lists::forget_rows_of(list);
     for (u32 i = 0; i < GAME_SMALL_EFFECTS; i++)
-        small_effect::routines.set(FIRST_SMALL_EFFECTS + i * small_effect::SIZE, BURST_ROUTINES);
+        small_effect::routines.set(FIRST_SMALL_EFFECTS + i * small_effect::SIZE, small_effect_types::BURST.mark);
 }
 
 void lay_out_lists() {

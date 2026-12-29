@@ -28,12 +28,9 @@ bool shows_its_player(u32 a_view, u32 its_camera) {
 }
 
 // ---------------------------------------------------------------- whose life and ammunition
-enum Panel : u32 { AMMO_PANEL, LIFE_PANEL, GOAL_PANEL };                 // their places in the view's record
-u32 panel_of(u32 a_view, Panel which) { return a_view + view::PANELS + which * view::PANEL_BYTES; }
-
 // Not always the one the view follows: that may be the missile he guides
-u32 unit_of(u32 panel) {
-    const u32 one = view_panel::unit(panel);
+u32 unit_shown(u32 a_view) {
+    const u32 one = view::shown_unit(a_view);
     return one && thing::link(one) != thing::NOT_LINKED ? one : 0;
 }
 bool has_type(u32 one, u32 type) { return unit_type::number(unit::type(one)) == type; }
@@ -46,14 +43,6 @@ bool counts_ammunition(u32 one) {
 }
 
 int counted_by(u32 a_sensor) { return (s16)(sensor::count(a_sensor) + sensor::teams_in(a_sensor) + sensor::vehicles_in(a_sensor)); }
-
-// What a mission counts, by the number of its picture among the game's own
-HdIcon icon_of_goal(u32 panel) {
-    constexpr u32 FIRST = 2;                         // after the heart and the shell
-    static const HdIcon ICONS[] = {HD_RUBBISH, HD_MEDAL, HD_SHIRT, HD_PIG, HD_ALIEN, HD_PENGUIN, HD_ORANGE_FACE, HD_WHITE_FACE};
-    const u32 which = view_panel::picture(panel) - FIRST;
-    return which < std::size(ICONS) ? ICONS[which] : HD_NONE;
-}
 
 // ---------------------------------------------------------------- how a number moves
 // Each picture takes it a quarter of the way to what it is to be, and one at least
@@ -74,14 +63,14 @@ private:
 // While there is little left the icon grows and shrinks, slowly at first
 class Warning {
 public:
-    float next(bool little_left, bool paused) {
+    float next(bool little_left) {
         if (!little_left) {
             *this = Warning{};
             return 1;
         }
         constexpr u32 ANGLES = 4096, FASTEST = 563, FASTER = 52, PICTURES = 512;
         if (speed_ < FASTEST) speed_ = pictures_ + FASTER;
-        if (!paused) pictures_ = (pictures_ + 1) % PICTURES;
+        pictures_ = (pictures_ + 1) % PICTURES;
         return swollen((float)(pictures_ * speed_ % ANGLES) * WHOLE_TURN / ANGLES);
     }
     static float swollen(float angle) {
@@ -112,11 +101,6 @@ Motion& motion_of(u32 a_view) {
 
 std::string words(int number) { return number < 0 ? "" : std::to_string(number); }
 
-bool is_paused() {
-    constexpr u32 PAUSED = 2;
-    return mem_read32(ra(0x800C0480u)) == PAUSED;
-}
-
 // ---------------------------------------------------------------- the counters one by one
 HdCounter count_life(u32 one, Motion& motion) {
     constexpr int LITTLE = 20;
@@ -125,7 +109,7 @@ HdCounter count_life(u32 one, Motion& motion) {
     counter.on = true;
     counter.icon = HD_HEART;
     counter.text = words(motion.life.next(left));
-    counter.pulse = motion.little_life.next(left >= 0 && left <= LITTLE, is_paused());
+    counter.pulse = motion.little_life.next(left >= 0 && left <= LITTLE);
     return counter;
 }
 
@@ -136,15 +120,15 @@ HdCounter count_ammunition(u32 one, Motion& motion) {
     counter.on = true;
     counter.icon = HD_SHELL;
     counter.text = words(motion.ammo.next(left));
-    counter.pulse = motion.little_ammo.next(left <= LITTLE, is_paused());
+    counter.pulse = motion.little_ammo.next(left <= LITTLE);
     return counter;
 }
 
-HdCounter count_goal(u32 panel, u32 a_sensor, Motion& motion) {
-    const int wanted = view_panel::wanted(panel);
+HdCounter count_goal(u32 a_view, u32 a_sensor, Motion& motion) {
+    const int wanted = view::shown_goal(a_view);
     HdCounter counter;
     counter.on = true;
-    counter.icon = icon_of_goal(panel);
+    counter.icon = HD_MEDAL;
     counter.text = words(motion.goal.next(counted_by(a_sensor)));
     if (wanted >= 0) counter.text += "/" + std::to_string(wanted);
     return counter;
@@ -181,9 +165,9 @@ ViewCounters counters_of(u32 a_view, u32 its_camera) {
     ViewCounters of;
     if (!shows_its_player(a_view, its_camera)) return of;
     Motion& motion = motion_of(a_view);
-    const u32 one = unit_of(panel_of(a_view, LIFE_PANEL)), goal_panel = panel_of(a_view, GOAL_PANEL);
+    const u32 one = unit_shown(a_view);
     if (!one) return of;
-    if (const u32 a_sensor = view_panel::sensor(goal_panel)) of.counters[ViewCounters::GOAL] = count_goal(goal_panel, a_sensor, motion);
+    if (const u32 a_sensor = view::shown_sensor(a_view)) of.counters[ViewCounters::GOAL] = count_goal(a_view, a_sensor, motion);
     if (has_type(one, unit_type::BUDDY_GHOST)) return of;
     if (one != motion.unit) {                        // the numbers set out for another's at once, a step before the picture's own
         motion.unit = one;
@@ -197,7 +181,7 @@ ViewCounters counters_of(u32 a_view, u32 its_camera) {
 }
 
 int life_shown(u32 a_view) {
-    const u32 one = unit_of(panel_of(a_view, LIFE_PANEL));
+    const u32 one = unit_shown(a_view);
     return one ? std::max(0, life_left(one)) : 0;
 }
 

@@ -8,8 +8,6 @@
 REC_API void battle_make_ready(CPU* c);
 REC_API void battle_step(CPU* c);
 REC_API void battle_shuffle(CPU* c);
-REC_API void battle_chatter(CPU* c);
-REC_API void battle_last_meeting(CPU* c);
 
 REC_API u32 battle_load(CPU* c);            // battle_load.cpp, and the next
 REC_API void battle_people(CPU* c);

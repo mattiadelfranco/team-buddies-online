@@ -14,11 +14,11 @@ s32 edge(u32 which) { return (s16)mem_read16(which); }
 constexpr u32 DISTANCE_TO_PICTURE = 0x1F800382u;   // s16: how wide the view is: the larger, the narrower
 constexpr s32 USUAL_DISTANCE = 772;
 
-void begin_small(u32 effect, u32 routines, u32 look, u32 size) {
+void begin_small(u32 effect, const SmallEffect& type, u32 look, u32 size) {
     small_effect::age.set(effect, 0);
     small_effect::look.set(effect, (u16)look);
     small_effect::size.set(effect, (u16)size);
-    small_effect::routines.set(effect, routines);
+    small_effect::routines.set(effect, type.mark);
 }
 
 // -> whether it goes on: it does as long as it is not older than so many steps
@@ -37,7 +37,7 @@ u32 make_mark_at(u32 effect, u32 at, u32 size, s32 above) {
     if (!effect) return 0;
     copy_place(effect, at);
     small_effect::y.set(effect, (u16)(small_effect::y(effect) - above));
-    begin_small(effect, BURST_ROUTINES, MARK, size);
+    begin_small(effect, small_effect_types::BURST, MARK, size);
     small_effect::chance.set(effect, (u16)random_number());
     return effect;
 }
@@ -46,7 +46,7 @@ u32 make_burst_at(u32 effect, u32 look, u32 at, u32 size, s32 above) {
     if (!effect) return 0;
     copy_place(effect, at);
     small_effect::y.set(effect, (u16)(small_effect::y(effect) - above));
-    begin_small(effect, BURST_ROUTINES, look, size);
+    begin_small(effect, small_effect_types::BURST, look, size);
     if (look == FADING) small_effect::age.set(effect, FADING_STEPS);
     return effect;
 }
@@ -127,7 +127,7 @@ void note_whether_beside(u32 glow) {
     const Vector place = vector_at(glow);
     const s64 near_by = (s64)small_effect::size(glow) * 2;
     for (const u32 other : small_effects_there_are()) {
-        if (other == glow || small_effect::routines(other) != GLOW_ROUTINES || began_beside_another(other)) continue;
+        if (other == glow || small_effect::routines(other) != small_effect_types::EDGE_GLOW.mark || began_beside_another(other)) continue;
         const Vector there = vector_at(other);
         const s64 x = there.x - place.x, y = there.y - place.y, z = there.z - place.z;
         if (x * x + y * y + z * z < near_by * near_by) { s_beside_another.insert(glow); return; }
@@ -144,7 +144,7 @@ u32 make_edge_glow_at(u32 effect, const Vector& place, u32 size) {
     const s32 to_side = std::min(abs(place.x - west), abs(east - place.x));
     const s32 to_end = std::min(abs(place.z - north), abs(south - place.z));
     const bool at_side = to_side < to_end;
-    begin_small(effect, GLOW_ROUTINES, at_side ? ALONG_Z : ALONG_X, size);
+    begin_small(effect, small_effect_types::EDGE_GLOW, at_side ? ALONG_Z : ALONG_X, size);
     write_vector(effect, at_side ? Vector{nearer(place.x, west, east), place.y, place.z}
                                  : Vector{place.x, place.y, nearer(place.z, north, south)});
     note_whether_beside(effect);
@@ -154,7 +154,7 @@ u32 make_edge_glow_at(u32 effect, const Vector& place, u32 size) {
 u32 make_glow_at(u32 effect, u32 at, u32 size, u32 side) {
     if (!effect) return 0;
     copy_place(effect, at);
-    begin_small(effect, GLOW_ROUTINES, side, size);
+    begin_small(effect, small_effect_types::EDGE_GLOW, side, size);
     note_whether_beside(effect);
     return effect;
 }
@@ -171,7 +171,7 @@ u32 make_piece_at(u32 piece, u32 at, u32 colour) {
     copy_place(piece, at);
     small_effect::age.set(piece, 0);
     small_effect::colour.set(piece, colour);
-    small_effect::routines.set(piece, PIECE_ROUTINES);
+    small_effect::routines.set(piece, small_effect_types::PIECE.mark);
     small_effect::speed.set(piece, 0, (s16)((s32)(random_number() & 255) - 128));
     small_effect::speed.set(piece, 1, (s16)-(s32)(random_number() & 127));
     small_effect::speed.set(piece, 2, (s16)((s32)(random_number() & 255) - 128));
@@ -229,7 +229,7 @@ u32 make_bolt_at(u32 bolt, u32 begins_at, u32 ends_at, u16 width, u32 look, bool
     copy_place(small_effect::end.at(bolt, 0), ends_at);
     // drawn as wide in a view of any width
     const s32 seen_width = (s32)width * (s16)mem_read16(DISTANCE_TO_PICTURE) / USUAL_DISTANCE;
-    begin_small(bolt, BOLT_ROUTINES, look, (u32)seen_width);
+    begin_small(bolt, small_effect_types::BOLT, look, (u32)seen_width);
     small_effect::chance.set(bolt, (u16)random_number());
     return bolt;
 }

@@ -37,7 +37,7 @@ bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3])
 HdArm hd_arm_when(int which);
 bool hd_arm_loose(int which);                // a shape of tools/shapes: its faces are in no order
 bool hd_arm_world(int which);                // a base of one world
-void hd_arm_colours(int which, u16 palette, float (&cloth)[3], float (&band)[3]); // what that drawing wears for a thing with this palette: its team's colours, or its own (hd_model.cpp)
+void hd_arm_colours(int which, u32 colours, float (&cloth)[3], float (&band)[3]); // what that drawing wears for a thing in this row of colours (thing_pictures.h): its team's colours, or its own (hd_model.cpp)
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
 int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by);   // that drawing in the colours of the battle's weapon set, or the set's own, or itself.
                                              // `which` -1, a mesh without a drawing (a shot in flight, fired by that weapon or -1): the set's own for it, or -1
@@ -91,7 +91,8 @@ bool hd_ground_ready(u32 tiles, u32 vertices); // the painted plan is this map's
 extern void (*g_hd_land_made)(size_t points, size_t corners);
 bool hd_ground_virtual();                     // a virtual map: pads in the game's own colours
 bool hd_pad_cell(u64 hash);                   // a picture with this hash (hd_land.cpp's look_at) is a part of a pad of 3 x 3 crates
-int hd_pad_part(u32 page, int u0, int v0, bool& lit); // of a pad of 3 x 3 crates: 0 its corner, 1 a side's middle, 2 its middle; -1: another picture
+struct HdTile;                                // hd_tiles.h
+int hd_pad_part(const HdTile& tile, bool& lit); // of a pad of 3 x 3 crates: 0 its corner, 1 a side's middle, 2 its middle; -1: another picture
 bool hd_ground_has(int tile);                  // false: the game's own picture stays (pads)
 void hd_find_trees(const std::function<void(float, float, float)>& found); // all of a new map's, with the size below
 void hd_ground_tree(float x, float z, float size); // a tree seen there and how large its shadow is: 1, a stump's, 0 none
@@ -119,7 +120,9 @@ void hd_net_light(const HdPiece& piece, float at, const float* table, HdPoint* o
 // the vertices' u, v = the game's within the picture
 const int HD_PICTURE = 16384; // above the squares of the largest map (120 x 120)
 struct HdPaint { int hull = -1, panel = -1; }; // a vehicle's own colours, 0xRRGGBB; -1: those of the game's picture
-int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx = 0, float ly = 0, HdPaint own = {}); // lx, ly: towards the light in a pad's picture
+struct PicturePart;                            // picture_part.h
+int hd_picture_of(const PicturePart& shown, HdPaint own = {}); // of a face of a thing that shows this; -1: the port has none, and the game's own stays
+int hd_pad_picture_of(const HdTile& tile, float lx, float ly); // of a pad's square; lx, ly: towards the light in it. -1: neither has one
 bool hd_picture_plain(int n);                  // one colour all over: any corners of it will do
 bool hd_picture_widens(int n);                 // plain because the face covers one line of its sheet, which may be drawn wider
 bool hd_picture_half(int n);                   // it holds 128 x 128 texels, at half the size

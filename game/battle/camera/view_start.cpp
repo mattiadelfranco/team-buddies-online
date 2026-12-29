@@ -13,20 +13,10 @@ const u32 CAMERAS_TAKEN = ra(0x800C0420u);        // u8: how many of the cameras
 u32 camera_at(u32 number) { return (g_six ? 0x8000AC00u : ra(0x800C0240u)) + number * camera::SIZE; }
 u32 view_count() { return g_six ? 6 : 4; }
 
-const u32 ROUTINE_CLEAR_PANEL = ra(0x80093BD4u);  // (one of the game's own panels of a view)
-const u32 ROUTINE_SET_PANEL_KIND = ra(0x80093D98u);   // (a panel, what it shows)
-const u32 ROUTINE_CLEAR_TEAM_PANEL = ra(0x8007B910u); // (the panel of another kind)
-
-const u32 ROUTINE_FILL_TEAM_PANEL = ra(0x8007B93Cu);  // (it, its view, 0)
-constexpr u32 PANEL_KINDS[view::PANEL_COUNT] = {1, 0, 3, 4};
-
-void clear_view(CPU* c, u32 a_view) {
-    for (u32 i = 0; i < view::PANEL_COUNT; i++) {
-        const u32 panel = a_view + view::PANELS + i * view::PANEL_BYTES;
-        call_game(c, ROUTINE_CLEAR_PANEL, panel);
-        call_game(c, ROUTINE_SET_PANEL_KIND, panel, PANEL_KINDS[i]);
-    }
-    call_game(c, ROUTINE_CLEAR_TEAM_PANEL, a_view + view::TEAM_PANEL);
+void clear_view(u32 a_view) {
+    view::shown_unit.set(a_view, 0);
+    view::shown_sensor.set(a_view, 0);
+    view::shown_goal.set(a_view, -1);
     view::unit.set(a_view, 0);
     view::camera.set(a_view, 0);
     view::picture.set(a_view, 0);
@@ -101,17 +91,14 @@ void clear_parts_of_screen() {
 
 // The original meant to make every view ready here, but its loop never goes on to the
 // next: it does the first over and over, which is left with the number of the last. give_views then makes ready each that plays
-void begin_first_view(CPU* c) {
+void begin_first_view() {
     const u32 first = view_at(0);
     view::player.set(first, (u16)(view_count() - 1));
-    for (u32 i = 0; i < view::PANEL_COUNT; i++)
-        call_game(c, ROUTINE_SET_PANEL_KIND, first + view::PANELS + i * view::PANEL_BYTES, PANEL_KINDS[i]);
-    call_game(c, ROUTINE_FILL_TEAM_PANEL, first + view::TEAM_PANEL, first, 0);
     mem_write16(VIEWS_TAKEN, 0);
 }
 
 // Each team that has a part of the screen gets it, with a view and a camera
-void give_views(CPU* c) {
+void give_views() {
     for (u32 number = 0; number < setup::views(MATCH_SETUP); number++) {
         const u32 link = view_link_at(number), part = take_part_of_screen(), its_camera = take_camera();
         const u32 taken = mem_read16(VIEWS_TAKEN), one = view_at(taken);
@@ -120,7 +107,7 @@ void give_views(CPU* c) {
         view_link::camera.set(link, its_camera);
         view_link::view.set(link, one);
 
-        clear_view(c, one);
+        clear_view(one);
         view::player.set(one, (u16)number);
         share_out_screen(part, true, number);
         view_picture::step.set(part, ROUTINE_STEP_VIEW);
@@ -132,8 +119,8 @@ void give_views(CPU* c) {
     }
 }
 
-void clear_views(CPU* c) {
-    for (u32 number = 0; number < view_count(); number++) clear_view(c, view_at(number));
+void clear_views() {
+    for (u32 number = 0; number < view_count(); number++) clear_view(view_at(number));
 }
 
 void set_cameras_back() {
@@ -185,6 +172,7 @@ void set_cameras_back(CPU*) { set_cameras_back(); }                        // EN
 u32 take_camera(CPU*) { return take_camera(); }                            // ENG 800A1CA8
 void set_mode_of_player(CPU* c) { set_mode_of_player(c->r[4]); }           // ENG 800A0AA0
 void look_about(CPU* c) { look_about(c->r[4], (s32)c->r[5], (s32)c->r[6], c->r[7]); }   // ENG 800A29B8
-// begin_first_view (ENG 8009F62C) and clear_views (ENG 800A0C18) take nothing: these two are called as they are
+void begin_first_view(CPU*) { begin_first_view(); }                        // ENG 8009F62C
+void clear_views(CPU*) { clear_views(); }                                  // ENG 800A0C18
 
 } // namespace view_ours

@@ -20,12 +20,6 @@ namespace items {
 namespace {
 
 const u32 LIST = ra(0x800B5874u);                    // of the places in use (game_list); the items: items_at()
-const u32 ITEM_ROUTINES = ra(0x80053534u);           // thing::routines of an item,
-const u32 THING_ROUTINES = ra(0x800535F0u);          // and of a thing that is of no type yet
-
-const u32 ROUTINE_END_THING = ra(0x800758DCu);       // (a thing, whether its memory is free again)
-
-constexpr u32 END_FOR_GOOD = 3;                      // the flags an item is asked to end with: its place is free again too
 
 u32 item_at(u32 place) { return items_at() + place * item::SIZE; }
 
@@ -40,7 +34,7 @@ u32 take_item() {
 
 void begin_item(CPU* c, u32 one) {
     lists::begin_thing(c, one, true);
-    thing::routines.set(one, ITEM_ROUTINES);
+    thing::routines.set(one, ITEM.mark);
     item::flags.set(one, 0);
     thing::body_flags.set(one, thing::body_flags(one) | thing::IN_BATTLE);
 }
@@ -51,7 +45,7 @@ u32 item_from_toy(CPU* c, u32 a_toy, u32 who, u32 place) {
     if (!one) return 0;
     begin_item(c, one);
     if (toy_becomes_item(c, one, a_toy, who, place)) return one;
-    call_own(c, one, own_routine::END, END_FOR_GOOD);
+    end(c, one, true);
     return 0;
 }
 
@@ -174,7 +168,18 @@ void lay_down(CPU* c, u32 a_toy, u32 place) {
     }
 }
 
+struct Item final : Thing {
+    using Thing::Thing;
+    void end(CPU* c, u32 one, bool free_its_place) const override { items::end(c, one, free_its_place); }
+    ThingKind kind(CPU*, u32) const override { return KIND_TOY; }
+    u32 sort(CPU*, u32) const override { return thing::ITEM; }
+    void be_hit(CPU* c, u32 one, u32) const override { hit(c, one); }
+    u32 warmth_kept(CPU*, u32) const override { return 0; }
+};
+
 }  // namespace
+
+const Thing& ITEM = Item{ra(0x80053534u)};
 
 // ENG 80073498 (): once, when the game's code for battles is loaded: the list has no rows yet, and all are items,
 // of which none is there
@@ -184,9 +189,8 @@ void prepare(CPU* c) {
     for (u32 place = 0; place < PLACES_OF_GAME; place++) {
         const u32 one = item_at(place);
         lists::make_bare(one);
-        thing::routines.set(one, THING_ROUTINES);
         physics::make_new(one + thing::BODY);
-        thing::routines.set(one, ITEM_ROUTINES);
+        thing::routines.set(one, ITEM.mark);
     }
 }
 
@@ -215,9 +219,9 @@ u32 put(CPU* c, u32 a_toy, u32 who, u32 place) {
 }
 
 void end(CPU* c, u32 one, bool place_too) {
-    thing::routines.set(one, ITEM_ROUTINES);
+    thing::routines.set(one, ITEM.mark);
     lists::take_out_of_battle(c, one);
-    call_game(c, ROUTINE_END_THING, one, false);
+    lists::end_thing(c, one);
     if (place_too) lists::give_back(LIST, (u32)(s32)item::list_place(one));
 }
 
@@ -228,8 +232,8 @@ void hit(CPU* c, u32 one) {
     constexpr Cloud SMOKE = {3, 150, 0x808080, 0x060606, 0};
     const u16 left = item::steps_left(one);
     if (toy::kind(item::type(one)) != toy::POWERUP || left > SAFE_ABOVE) return;   // FOR_EVER is above it too
-    for (u32 i = 0; i < CLOUDS; i++) show_cloud(c, effects::take_effect(), one + item::POSITION, 0, SMOKE);
-    call_own(c, one, own_routine::END, END_FOR_GOOD);
+    for (u32 i = 0; i < CLOUDS; i++) show_cloud(effects::take_effect(), one + item::POSITION, 0, SMOKE);
+    end(c, one, true);
 }
 
 // ENG 80072AC4 (): a step of all that lies there
@@ -237,7 +241,7 @@ void step_all(CPU* c) {
     // the one after it is read last: what an item does in its step can add others
     for (u32 number = game_list::first(LIST); number != game_list::END; number = game_list::next(LIST, number)) {
         const u32 one = item_at(number);
-        if (step(c, one)) call_own(c, one, own_routine::END, END_FOR_GOOD);
+        if (step(c, one)) end(c, one, true);
     }
 }
 

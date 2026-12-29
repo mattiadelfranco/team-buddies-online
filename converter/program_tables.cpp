@@ -35,8 +35,6 @@ const std::vector<Subject> SUBJECTS = {
         {"pile_of_black", 0x800B57F4, U8, 10},
     }},
     {"match", {
-        {"seconds_of_silence", 0x8004788C, U16, 1},
-        {"phrases", 0x800478EC, U16, 7},
         {"beside_meeting", 0x80053470, S16, 3},
     }},
     {"models", {
@@ -68,6 +66,8 @@ const std::vector<Subject> SUBJECTS = {
         {"middle_of_body", 0x80051DB4, S16, 3},
         {"feet_down", 0x8005196C, U16, 9},
         {"colour_of_debris", 0x800B28F0, U32, 62},
+        {"footings", 0x800BD918, U16, 44},
+        {"surprises", 0x800B29F8, U8, 8},
     }},
     {"map", {
         {"sides_of_parted_body", 0x80053E24, U16, 3},

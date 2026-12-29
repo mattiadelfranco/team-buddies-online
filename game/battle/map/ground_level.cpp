@@ -27,10 +27,10 @@ void add_pictures(CPU* c, u32 file) {
 
 // The big picture that the squares of the ground take theirs from. It has a name and a place of its own -> its number
 u32 add_tiles(CPU* c, u32 file) {
-    const u32 NAME = ra(0x80054204u), PLACE = ra(0x800541FCu);
+    const u32 NAME = ra(0x80054204u);
     thing_pictures::InFile tiles = picture_in(file, TILES);
     tiles.name_at = NAME;
-    return thing_pictures::add(c, tiles, thing_pictures::SeeThrough::EVERY_COLOUR, {false, PLACE});
+    return thing_pictures::add(c, tiles, thing_pictures::SeeThrough::EVERY_COLOUR, {false, PLACE_OF_TILES});
 }
 
 void add_models(CPU* c, u32 models) {

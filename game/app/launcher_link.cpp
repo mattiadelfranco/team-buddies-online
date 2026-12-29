@@ -126,7 +126,7 @@ std::string state_line() {
     const LobbyInfo L = netplay_lobby();
     const bool playing = netplay_active() && !s_background;
     char head[256];
-    const bool in_battle = playing && match_is_on();
+    const bool in_battle = playing && match_is_played();
     snprintf(head, sizeof head, "TBROOM 1 stage=%d host=%d quick=%d code=%s count=%d me=%d slots=%d percent=%d start=%d playing=%d"
              " battle=%d between=%d players=%d",
              (int)L.stage, L.host ? 1 : 0, L.quick ? 1 : 0, L.code.empty() ? "-" : L.code.c_str(), L.count,
@@ -305,7 +305,7 @@ void launcher_solo_pads() {
 void launcher_link_tick() {
     if (s_sock != NO_SOCK && launcher_has_ended()) go_on_without_launcher();
     // the window: once the battle has loaded. A player who comes back sees the others' match on its way before that
-    const bool game = netplay_active() && !session_between_battles() && match_is_on();
+    const bool game = netplay_active() && !session_between_battles() && match_is_played();
     const bool comes_back = !s_seen_battle && netplay_rushing() && !session_between_battles();
     if (!netplay_active()) s_seen_battle = s_between = false;
     else if (game) s_seen_battle = true;

@@ -9,7 +9,6 @@
 #include "game/recompiled/region.h"
 #include "game/battle/teams/teams.h"
 #include <iterator>
-#include <string>
 
 namespace {
 
@@ -20,65 +19,38 @@ bool has_ended() { return mem_read32(RULES_ARE_DONE) != 0; }
 
 // ---------------------------------------------------------------- which song it is
 
-enum SongFileNumber : u32 { PLAYER_WON, PLAYER_LOST, TEAM_WON };
-constexpr const char* SONG_FILES[] = {"SPW", "SPL", "MPW"};
-
 constexpr u32 SONGS_OF_A_KIND = 4, NO_SONG = ~0u;
-
-// The songs of a unit's type: a Buddy of each people and its ghost have the same
-u32 first_song_of_type(u32 type) {
-    struct Singer { u32 one, other; };
-    constexpr Singer SINGERS[] = {{0, 36}, {1, 42}, {3, 41}, {4, 40}, {5, 39}, {31, 38}, {33, 37}};
-    u32 song = 0;
-    for (const Singer& singer : SINGERS) {
-        if (type == singer.one || type == singer.other) return song;
-        song += SONGS_OF_A_KIND;
-    }
-    return NO_SONG;
-}
-
-u32 first_song_of_player() {
-    const u32 its_team = team_at(0);
-    const u32 place = game_list::first(its_team + MEMBERS.places_in_use);
-    if (place == game_list::END) return NO_SONG;
-    return first_song_of_type(unit_type::number(unit::type(MEMBERS.row(its_team, place))));
-}
-
 
 u32 first_song_of_team(u32 number) {
     return sounds::people_of_colour(colour_of_team(number)) * SONGS_OF_A_KIND;
 }
 
-struct Song { SongFileNumber file; u32 number; };
-
 // The first of the winner's four songs
-Song first_song() {
-    if (!setup::versus(MATCH_SETUP)) return {is_shown_as_winner(0) ? PLAYER_WON : PLAYER_LOST, first_song_of_player()};
+u32 first_song() {
     const u32 TEAMS_THAT_SCORE = ra(0x800BE814u);
     for (u32 number = 0; number < mem_read32(TEAMS_THAT_SCORE); number++)
-        if (is_shown_as_winner(number)) return {TEAM_WON, first_song_of_team(number)};
-    return {TEAM_WON, NO_SONG};
+        if (is_shown_as_winner(number)) return first_song_of_team(number);
+    return NO_SONG;
 }
 
 // One of the four at random. NO_SONG: nobody has won, or who has won does not sing
-Song choose_song() {
+u32 choose_song() {
     constexpr u32 NOT_A_SONG = 31, QUARTER = 64;
-    Song song = first_song();
-    if (song.number == NO_SONG) return song;
-    song.number += (random_number() & 0xFF) / QUARTER;
-    if (song.number == NOT_A_SONG) song.number--;
-    return song;
+    const u32 first = first_song();
+    if (first == NO_SONG) return NO_SONG;
+    const u32 song = first + (random_number() & 0xFF) / QUARTER;
+    return song == NOT_A_SONG ? song - 1 : song;
 }
 
 // ---------------------------------------------------------------- what is made heard
 
 // They sing in the language chosen on the first screen. The setup's first value, 5, stands for none: then nobody sings
-void play_song(const Song& song) {
+void play_song(u32 song) {
     const u32 LANGUAGE = ra(0x8004A9C4u);
-    constexpr const char* ENDINGS_OF_NAME[] = {"", "_L1", "_L2"};
+    constexpr const char* FILES[] = {"MPW", "MPW_L1", "MPW_L2"};
     const u32 language = mem_read32(LANGUAGE);
-    if (language >= std::size(ENDINGS_OF_NAME)) return music::stop();
-    music::play((std::string(SONG_FILES[song.file]) + ENDINGS_OF_NAME[language]).c_str(), song.number, music::ONCE);
+    if (language >= std::size(FILES)) return music::stop();
+    music::play(FILES[language], song, music::ONCE);
 }
 
 void play_jingle(bool a_player) {
@@ -94,10 +66,9 @@ void give_order(u32 what) {
 }
 
 void order_song() {
-    const Song song = choose_song();
-    give_order(song.number == NO_SONG ? end_music::NO_SONG : end_music::SONG);
-    end_music::file.set(END_MUSIC, (u16)song.file);
-    end_music::song.set(END_MUSIC, (u16)song.number);
+    const u32 song = choose_song();
+    give_order(song == NO_SONG ? end_music::NO_SONG : end_music::SONG);
+    end_music::song.set(END_MUSIC, (u16)song);
 }
 
 void step_order() {
@@ -142,7 +113,7 @@ void end_music_play() {
     switch (end_music::what(END_MUSIC)) {
     case end_music::JINGLE_FOR_PLAYER: play_jingle(true); break;
     case end_music::JINGLE_FOR_NO_PLAYER: play_jingle(false); break;
-    case end_music::SONG: play_song({(SongFileNumber)end_music::file(END_MUSIC), end_music::song(END_MUSIC)}); break;
+    case end_music::SONG: play_song(end_music::song(END_MUSIC)); break;
     case end_music::SILENCE: music::stop(); break;
     default: break;
     }

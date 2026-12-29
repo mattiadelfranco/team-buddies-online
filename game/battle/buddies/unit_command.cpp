@@ -3,15 +3,12 @@
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/vehicles/vehicles.h"
+#include "game/battle/physics/physics.h"
 #include "units.h"
 
 namespace {
-
-// ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_FIRE_VEHICLE = ra(0x800F4D78u);    // (vehicle, unit): if it is the unit at its gun, that shoots
-const u32 ROUTINE_TURN_BODY = ra(0x80081318u);       // (a body, three angles)
-const u32 ROUTINE_CLEAR_MIND = ra(0x800CCED8u);      // (a mind, 1: its paths too)
-const u32 ROUTINE_SET_ATTITUDE = ra(0x800CCD58u);      // (a mind, an attitude, for how many steps)
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 NO_AMMUNITION_SOUND = 12;
@@ -43,7 +40,7 @@ void throw_carried(CPU* c, u32 buddy) {
 u16 put_down_carried(CPU* c, u32 buddy) {
     clear_vector(unit::carries(buddy) + unit::ANGLES);
     const u32 carried = unit::carries(buddy);
-    call_game(c, ROUTINE_TURN_BODY, carried + thing::BODY, carried + unit::ANGLES);
+    physics::turn_to(carried + thing::BODY, shots::vector_at(carried + unit::ANGLES));
     return (u16)call_own(c, buddy, own_routine::PUT_DOWN);
 }
 
@@ -95,22 +92,22 @@ u32 attitude_for(u32 buddy) {
     return powerup == GUN_FRENZY || powerup == SHIELD ? mind::ON_THE_ATTACK : PLAIN_ATTITUDE;
 }
 
-void set_attitude(CPU* c, u32 its_mind, u32 attitude) {
-    call_game(c, ROUTINE_SET_ATTITUDE, its_mind, attitude, ATTITUDE_LASTS);
+void set_attitude(u32 its_mind, u32 attitude) {
+    ai::enter_state(its_mind, attitude, ATTITUDE_LASTS);
 }
 
 void give_to_computer(CPU* c, u32 buddy) {
     const u32 its_mind = buddy + unit::MIND;
-    call_game(c, ROUTINE_CLEAR_MIND, its_mind, 1);
+    ai::drop_order(c, its_mind, true);
     const u32 attitude = attitude_for(buddy);
-    set_attitude(c, its_mind, attitude);
+    set_attitude(its_mind, attitude);
     if (attitude != PLAIN_ATTITUDE) mind::attitude_given.set(its_mind, attitude);
 }
 
 void give_to_player(CPU* c, u32 buddy) {
     const u32 its_mind = buddy + unit::MIND;
-    call_game(c, ROUTINE_CLEAR_MIND, its_mind, 1);
-    set_attitude(c, its_mind, PLAYERS_ATTITUDE);
+    ai::drop_order(c, its_mind, true);
+    set_attitude(its_mind, PLAYERS_ATTITUDE);
 }
 
 }  // namespace
@@ -119,7 +116,7 @@ void give_to_player(CPU* c, u32 buddy) {
 // carries, picking up a crate, throwing the unit it holds up. moves: -> what it is to do in this step (activity, in 16 bits)
 void unit_press_fire(CPU* c, u32 buddy, u32 moves) {
     if (const u32 the_vehicle = unit::vehicle(buddy)) {
-        call_game(c, ROUTINE_FIRE_VEHICLE, the_vehicle, buddy);
+        vehicles_ours::begin_to_shoot(c, the_vehicle, buddy);
         return;
     }
     const u16 move = unit::carries(buddy) ? press_with_full_hands(c, buddy) : press_with_free_hands(c, buddy);

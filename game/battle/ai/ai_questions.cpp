@@ -82,8 +82,8 @@ const u32 PERCENT = 100;
 
 // ------------------------------------------------------------------ what several questions need
 u32 time_since(u32 when) { return now() - when; }
-u32 sort_of(const Asker& me, u32 what) { return method(me.c, what, thing::routines.offset, thing::SORT); }
-u32 kind_of(const Asker& me, u32 what) { return method(me.c, what, thing::routines.offset, thing::KIND); }
+u32 sort_of(const Asker& me, u32 what) { return ai::sort_of(me.c, what); }
+u32 kind_of(const Asker& me, u32 what) { return ai::kind_of(me.c, what); }
 
 // whether a thing can be seen by a unit; by 0, by anyone at all
 bool can_be_seen(const Asker& me, u32 what, u32 by) {

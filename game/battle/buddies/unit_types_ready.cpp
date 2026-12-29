@@ -11,7 +11,6 @@
 
 namespace {
 
-const u32 ROUTINE_NUMBERS_OF_TYPE = ra(0x800E2EBCu); // unit_type_from_disc
 const u32 SETUP = ra(0x8004B394u);
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type), 0: the battle has none of it
 const u32 TYPES_IN_ONE_PIECE = ra(0x80119AF8u);      // -> all those numbers, one type after the other
@@ -66,9 +65,9 @@ void load_with_battle(u32 type) {
 
 }  // namespace
 
-// GAME 800E2BB8 (-> BUDDIES.BIN): before a battle, makes the numbers of the types of unit it can have
-void unit_types_make(CPU* c) {
-    const u32 file = c->r[4], rows = file + 4;
+// file: -> BUDDIES.BIN. Before a battle, makes the numbers of the types of unit it can have
+void unit_types_make(CPU* c, u32 file) {
+    const u32 rows = file + 4;
     for (u32 type = 0; type < TYPE_COUNT; type++) mem_write32(UNIT_TYPES + 4 * type, 0);
     forget_placed_units(c);
     const std::vector<u32> types = types_of_battle(c);
@@ -77,17 +76,12 @@ void unit_types_make(CPU* c) {
     mem_write32(TYPES_READY, count);
     for (u32 i = 0; i < count; i++) mem_write32(UNIT_TYPES + 4 * types[i], memory + i * unit_type::SIZE);
     mem_write32(ROWS_ON_DISC, mem_read32(file));
-    for (u32 type : types) call_game(c, ROUTINE_NUMBERS_OF_TYPE, type, rows + type * unit_row::SIZE);
+    for (u32 type : types) unit_type_from_disc(type, rows + type * unit_row::SIZE);
 }
 
-// GAME 800E3EE4 (): the models and the minds of these types are loaded with the battle
-void unit_types_choose_models(CPU* c) {
-    for (u32 type : types_of_battle(c)) load_with_battle(type);
-}
-
-// GAME 800E32D8 (unit_type, a unit of it): the first unit made of a type tells how big its body is
-void unit_type_measure(CPU* c) {
-    const u32 type = c->r[4], one = c->r[5], its_body = one + unit::BODY;
+// The first unit made of a type tells how big its body is
+void unit_type_measure(u32 type, u32 one) {
+    const u32 its_body = one + unit::BODY;
     if (unit_type::body_shape(type) != body::NONE) return;
     const u32 shape = body::shape(its_body);
     const s16 middle = position::y(its_body + body::OFFSET);
@@ -103,3 +97,8 @@ void unit_type_measure(CPU* c) {
         for (u32 i = 0; i < 4; i++) unit_type::body_size.set(type, i, 0);
     }
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void unit_types_make(CPU* c) { unit_types_make(c, c->r[4]); }   // GAME 800E2BB8
+void unit_type_measure(CPU* c) { unit_type_measure(c->r[4], c->r[5]); }   // GAME 800E32D8
+void unit_types_choose_models(CPU* c) { for (u32 type : types_of_battle(c)) load_with_battle(type); }   // GAME 800E3EE4

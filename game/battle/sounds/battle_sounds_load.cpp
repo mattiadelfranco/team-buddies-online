@@ -27,6 +27,9 @@
 namespace {
 
 using maths::random_number;
+using sounds::LOADED_COUNT;
+using sounds::LOADED_MOST;
+using sounds::loaded_count;
 
 // ---------------------------------------------------------------- what is marked, and the sounds that are loaded
 
@@ -47,11 +50,6 @@ public:
 private:
     std::vector<bool> marked_;
 };
-
-const u32 LOADED_COUNT = ra(0x8004A630u);            // u16: how many sounds have been loaded, the number of the next one
-constexpr u32 LOADED_MOST = 100;
-
-u32 loaded_count() { return mem_read16(LOADED_COUNT); }
 
 void forget_loaded_sounds() {
     sounds_silence();
@@ -251,11 +249,11 @@ constexpr s16 NO_VOICE = -1;
 s16 set_of(u32 speaker) { return (s16)mem_read16(VOICE_SET_OF + 2 * speaker); }
 void give_set(u32 speaker, s16 set) { mem_write16(VOICE_SET_OF + 2 * speaker, (u16)set); }
 
-// In a battle of teams that players set up the peoples speak, and these types not
+// The peoples of the teams speak, and these types not
 bool has_voice_of_its_type(u32 type) {
     constexpr u32 FIRST_GHOST = 36, LAST_GHOST = 43, FIRST_THAT_IS_NO_MEMBER = 6, SPECIES[] = {31, 33};
     if (type >= FIRST_GHOST && type <= LAST_GHOST) return false;   // a ghost speaks as the living do
-    return !setup::versus(MATCH_SETUP) || (type >= FIRST_THAT_IS_NO_MEMBER && !types::is_in(SPECIES, type));
+    return type >= FIRST_THAT_IS_NO_MEMBER && !types::is_in(SPECIES, type);
 }
 
 // The teams whose colour is known while the battle is loaded, the first four
@@ -269,7 +267,7 @@ void choose_speakers(const Marks& units) {
     for (u32 speaker = 0; speaker < SPEAKERS; speaker++) give_set(speaker, NO_VOICE);
     for (u32 type = 0; type < UNIT_TYPES; type++)
         if (units.has(type) && has_voice_of_its_type(type)) give_set(type, sets++);
-    if (setup::versus(MATCH_SETUP)) each_team([&](u32 people) { give_set(FIRST_PEOPLE + people, sets++); });
+    each_team([&](u32 people) { give_set(FIRST_PEOPLE + people, sets++); });
 }
 
 Marks voices_needed(const Present& present) {

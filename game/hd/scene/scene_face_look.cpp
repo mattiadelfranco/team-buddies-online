@@ -1,6 +1,6 @@
 // scene_face_look.cpp - what is painted on each face of a mesh in the port's look (scene_face_look.h)
 #include "scene_face_look.h"
-#include "game/hd/models/video_picture.h"
+#include "game/hd/models/picture_part.h"
 #include <algorithm>
 #include <cmath>
 
@@ -10,28 +10,37 @@ namespace {
 // So many dots of a painting are as wide as one of the game's units, of which a square of the ground has 512
 constexpr float DOTS_PER_UNIT = 1;
 constexpr int SHEET = 64;                      // texels a side of the pictures that the port has drawings of
+constexpr int SHEETS_EDGE = 256;               // and of the sheets that the game has all pictures on (thing_pictures.h)
 // The game's light is never full: what is as its picture has it, or in the colour its model says, gets so much of it at most
 constexpr float FULL_LIGHT = 0.88f;
 
 // ---------------------------------------------------------------- the picture of a face
-// The texels it shows, first and last ones, counted from the corner of the page
+// The texels it shows, first and last ones, counted from the picture's first
 struct Box {
-    int left = 255, top = 255, right = 0, bottom = 0;
+    int left = SHEETS_EDGE, top = SHEETS_EDGE, right = -SHEETS_EDGE, bottom = -SHEETS_EDGE;
     int width() const { return right - left; }
     int height() const { return bottom - top; }
 };
+// The point of the picture at a corner of the face. A few faces of the disc's go over the edge of the sheet, and on at its other side
+struct Texel { int x, y; };
+Texel texel_at(const MeshFace& face, u32 corner, const Look& look) {
+    const thing_pictures::Picture& its = thing_pictures::picture(look.picture);
+    const auto on_sheet = [](u32 first, int further) { return (int)((first + (u32)further) % SHEETS_EDGE) - (int)(first % SHEETS_EDGE); };
+    return {on_sheet(its.left, look.picture_moved + face.picture[corner].x), on_sheet(its.top, face.picture[corner].y)};
+}
+
 Box box_of(const MeshFace& face, const Look& look) {
     Box box;
     for (u32 i = 0; i < face.corner_count; i++) {
-        const int x = (u8)(look.picture_x + face.picture[i].x), y = (u8)(look.picture_y + face.picture[i].y);
+        const auto [x, y] = texel_at(face, i, look);
         box = {std::min(box.left, x), std::min(box.top, y), std::max(box.right, x), std::max(box.bottom, y)};
     }
     return box;
 }
 
-int drawing_of(const Look& look, const Box& box, const MeshStyle& style) {
-    return hd_picture_of(look.picture_page, look.picture_palette, box.left, box.top, box.right, box.bottom, false, 0, 0, style.paint);
-}
+PicturePart part_of_picture(const Look& look, const Box& box) { return {look.picture, look.picture_colours, box.left, box.top, box.right, box.bottom}; }
+
+int drawing_of(const Look& look, const Box& box, const MeshStyle& style) { return hd_picture_of(part_of_picture(look, box), style.paint); }
 
 // Some faces go up to the first texel of the next picture: this one's last is meant
 Box ended_in_its_picture(Box box) {
@@ -66,8 +75,9 @@ void put_drawing(PaintedFace& painted_face, const MeshFace& face, const Look& lo
     const bool is_double = hd_picture_half(drawing);
     const int texels = is_double ? 2 * SHEET : SHEET;
     for (u32 i = 0; i < face.corner_count; i++) {
-        across[i] = (u8)(look.picture_x + face.picture[i].x) % texels;
-        down[i] = (u8)(look.picture_y + face.picture[i].y) % texels;
+        const Texel texel = texel_at(face, i, look);
+        across[i] = texel.x & (texels - 1);
+        down[i] = texel.y & (texels - 1);
     }
     const float size = HD_PICTURE_TEXEL / (is_double ? 2 : 1);
     // Of one colour all over: a point of it is enough. Some faces lay a single texel along a whole roof, and a painting so wide and
@@ -84,17 +94,16 @@ void put_drawing(PaintedFace& painted_face, const MeshFace& face, const Look& lo
     });
 }
 
-VideoPicture in_video(const Look& look, const Box& box) { return {look.picture_page, look.picture_palette, box.left, box.top, box.right, box.bottom}; }
-
-// The picture that is there, dot by dot
-void put_video_picture(PaintedFace& painted_face, const MeshFace& face, const Look& look, const Box& box, const MeshStyle& style, Paintings& paintings) {
+// The game's picture, dot by dot
+void put_game_picture(PaintedFace& painted_face, const MeshFace& face, const Look& look, const Box& box, const MeshStyle& style, Paintings& paintings) {
     for (u32 i = 0; i < face.corner_count; i++) {
-        const float x = (float)((u8)(look.picture_x + face.picture[i].x) - box.left), y = (float)((u8)(look.picture_y + face.picture[i].y) - box.top);
+        const Texel texel = texel_at(face, i, look);
+        const float x = (float)(texel.x - box.left), y = (float)(texel.y - box.top);
         const auto from_edge_to_edge = [](float texel, int last) { return last ? texel * (float)(last + 1) / (float)last : 0.5f; };
         painted_face.corners[i].on = {from_edge_to_edge(x, box.width()), from_edge_to_edge(y, box.height())};
     }
-    painted_face.painting = paintings.named({Paintings::FROM_VIDEO, (u32)box.left, (u32)box.top, (u32)box.right, (u32)box.bottom}, [&] {
-        const auto picture = video_picture(in_video(look, box));
+    painted_face.painting = paintings.named({Paintings::OF_GAME, (u32)box.left, (u32)box.top, (u32)box.right, (u32)box.bottom}, [&] {
+        const auto picture = cut_out(part_of_picture(look, box));
         for (u32& dot : picture->rgba) {
             Rgb8 colour;
             for (u32 i = 0; i < 3; i++) colour[i] = (u8)((float)(dot >> 8 * i & 255) * FULL_LIGHT + 0.5f);
@@ -120,23 +129,19 @@ Rgb8 toned(Rgb8 colour, const MeshStyle& style) {
     return colour;
 }
 
-static const u16* palette_of(const Look& look) {
-    return gpu_vram() + (look.picture_palette >> 6 & 511) * 1024 + (look.picture_palette & 63) * 16;
-}
-
-Rgb8 colour_of_palette(const Look& look, u32 number) {
-    const u16 colour = palette_of(look)[number];
+Rgb8 colour_of_picture(const Look& look, u32 number) {
+    const u16 colour = thing_pictures::row(look.picture_colours)[number];
     Rgb8 rgb;
     for (u32 i = 0; i < 3; i++) rgb[i] = (u8)((colour >> 5 * i & 31) * 255 / 31);
     return rgb;
 }
 
 bool is_of_one_colour(const Look& look) {
-    constexpr int COLOURS = 16, FIRST = 1, EVERY_OTHER = 2;
+    constexpr u32 FIRST = 1, EVERY_OTHER = 2;
     constexpr u16 NEARLY_WHITE = 0x6318;
-    const u16* palette = palette_of(look);
-    for (int number = FIRST; number < COLOURS; number += EVERY_OTHER)
-        if ((palette[number] & NEARLY_WHITE) != NEARLY_WHITE) return false;
+    const thing_pictures::Row& colours = thing_pictures::row(look.picture_colours);
+    for (u32 number = FIRST; number < colours.size(); number += EVERY_OTHER)
+        if ((colours[number] & NEARLY_WHITE) != NEARLY_WHITE) return false;
     return true;
 }
 
@@ -228,7 +233,7 @@ PaintedFace bare_face(const Mesh& mesh, const MeshFace& face) {
 }
 
 bool level_has_pictures_for(const Mesh& mesh, const Look& look) {
-    return std::any_of(mesh.faces.begin(), mesh.faces.end(), [&](const MeshFace& face) { return face.has_picture && has_picture_instead(in_video(look, box_of(face, look))); });
+    return std::any_of(mesh.faces.begin(), mesh.faces.end(), [&](const MeshFace& face) { return face.has_picture && has_picture_instead(part_of_picture(look, box_of(face, look))); });
 }
 
 std::vector<PaintedFace> faces_as_drawn(const Mesh& mesh, const Look& look, const MeshStyle& style, Paintings& paintings) {
@@ -241,11 +246,11 @@ std::vector<PaintedFace> faces_as_drawn(const Mesh& mesh, const Look& look, cons
             one.painting = paintings.plain(packed(face.has_picture ? plain_colour(look, PICTURE_AS_IT_IS) : own_colour(look, style)));
         } else {
             Box box = box_of(face, look);
-            const int drawing = has_picture_instead(in_video(look, box)) ? -1 : drawing_for(face, look, style, box);
+            const int drawing = has_picture_instead(part_of_picture(look, box)) ? -1 : drawing_for(face, look, style, box);
             if (drawing >= 0) {
                 put_drawing(one, face, look, drawing, paintings);
                 one.is_outlined = !hd_picture_open(drawing, box.bottom);   // that part has gaps, and a line of its own around its shapes
-            } else put_video_picture(one, face, look, box, style, paintings);
+            } else put_game_picture(one, face, look, box, style, paintings);
         }
         faces.push_back(std::move(one));
     }

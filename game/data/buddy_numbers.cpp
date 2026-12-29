@@ -9,6 +9,8 @@ BuddyNumbers read() {
     file.read("middle_of_body", all.middle_of_body);
     file.read("feet_down", all.feet_down);
     file.read("colour_of_debris", all.colour_of_debris);
+    file.read("footings", all.footings);
+    file.read("surprises", all.surprises);
     return all;
 }
 

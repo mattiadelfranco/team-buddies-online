@@ -11,12 +11,12 @@
 // A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
 #pragma once
 #include "game/battle/memory/game_records.h"
-#include "game/battle/memory/own_routines.h"
 #include "game/console/psx.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
 #include "game/battle/memory/stack_room.h"
 #include "crate_routines.h"
+#include "crate_types.h"
 
 namespace crates {
 constexpr int SQUARE = 256;        // a crate's side, and a pad's square, in the world's units
@@ -49,10 +49,10 @@ u32 black_opened();
 u32 take_place(CPU* c);                            // a free place of the list, for begin; 0 when it is full
 void give_back_place(u32 crate);
 u32 begin(CPU* c, u32 place, bool in_battle);      // makes a crate in a place of the list
-void end(CPU* c, u32 crate, bool place_too);       // place_too: its place in the list is free again
+void end(CPU* c, u32 crate, bool place_too);       // of an ordinary one. place_too: its place in the list is free again
 void make_blue(u32 crate);
 void make_black(u32 crate);                        // a mission's
-void set_holder(CPU* c, u32 crate, u32 holder);    // who holds it, 0 no one
+void set_holder(u32 crate, u32 holder);            // of an ordinary one: who carries it, 0 no one
 void picked_up(CPU* c, u32 crate, u32 unit);
 void into_vehicle(CPU* c, u32 crate, u32 vehicle);
 void out_of_vehicle(u32 crate);
@@ -81,7 +81,7 @@ s16 top_of(u32 body);                              // the height of its highest 
 void pad_records(CPU* c, bool begin_them, u32 who_asks);   // as records, above
 void pads_begin(CPU* c);                           // as a battle is made ready
 void pad_record_begin(CPU* c, u32 pad);            // lays it out over its squares too
-void pad_end(CPU* c, u32 pad, bool free_memory);
+void pad_end(CPU* c, u32 pad);
 void pad_destroyed(CPU* c, u32 pad);               // its team's base is lost
 u32 pad_record(u32 number);                        // 0 for NO_PAD
 u32 square_number(u32 x, u32 y, u32 z);            // of pad::places
@@ -113,7 +113,7 @@ u32 any_toy(u32 kind);                             // of that toy::kind at rando
 
 // ---- the drop zones (crates_zones.cpp, crates_read.cpp, crates_setup.cpp)
 void zone_begin(u32 zone, u32 squares, u32 count); // out of its squares: where they are, how many
-void zone_end(CPU* c, u32 zone, bool free_memory);
+void zone_end(u32 zone);
 void zone_step(CPU* c, u32 zone, u32 at_a_time);   // at_a_time: how many crates fall
 void zone_drop(CPU* c, u32 zone, u32 how_many, u32 colour);   // while there is room. colour: 0 red, 1 blue
 bool zone_open(u32 zone);                          // may crates still fall there?
@@ -121,16 +121,6 @@ void zone_forget(u32 crate);                       // the crate no longer lies i
 void zone_lost_one(u32 zone, u32 crate);           // a crate that lay there is gone
 // The nearest that is still open and has a crate lying in it; its middle is written at found_place. 0: none, and nothing is written
 u32 nearest_zone(u32 found_place, u32 from_place);
-
-// Things have some routines each kind has its own version of: the thing's table says which. These are places in the table.
-enum Method : u32 {
-    METHOD_END = 1,                                // (its memory too): the thing ends
-    METHOD_KIND = 3,                               // (): what it is, a ThingKind (game_records.h)
-    METHOD_SET_HOLDER = 11,                        // (holder): a unit takes it, 0 lets it go
-    METHOD_THROW = 12,                             // (direction, speed, speed down): it flies off
-    METHOD_FORCE = 13,                             // (): how hard it hits a crate
-    METHOD_SHOT_SORT = 16                          // (): of a shot, whether it was fired or is a blow or a blast
-};
 
 using ::StackRoom;
 
@@ -147,7 +137,4 @@ struct Ground {
     s32 x, z;
 };
 Ground middle_of_map_square(u32 number);
-
-// Two things linked in the game's list of links know of each other: when one goes, the other's pointers to it are cleared.
-const u32 ENG_LINK = ra(0x800725A4u);              // (one, other)
 } // namespace crates

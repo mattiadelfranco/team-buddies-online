@@ -61,11 +61,6 @@ static Patch k_patches[] = {
     {"ENG", 0x800A008Cu, "c->r[3] + c->r[2]", "c->r[3] + c->r[2] + (g_six ? six_options(c->r[2] >> 2) : 0u)"},
     {"ENG", 0x800A0AC4u, "c->r[3] + c->r[2]", "c->r[3] + c->r[2] + (g_six ? six_options(c->r[2]) : 0u)"},
     {"ENG", 0x800A0B08u, "c->r[2] + c->r[3]", "c->r[2] + c->r[3] + (g_six ? six_options(c->r[3]) : 0u)"},
-    {"ENG", 0x800AF3C4u, "c->r[30] + c->r[2]", "c->r[30] + c->r[2] + (g_six ? six_options(c->r[30]) : 0u)"},
-    {"ENG", 0x800AF500u, "c->r[30] + c->r[2]", "c->r[30] + c->r[2] + (g_six ? six_options(c->r[30]) : 0u)"},
-    {"ENG", 0x800AF534u, "c->r[2] + c->r[30]", "c->r[2] + c->r[30] + (g_six ? six_options(c->r[30]) : 0u)"},
-    {"ENG", 0x800AF55Cu, "c->r[2] + c->r[30]", "c->r[2] + c->r[30] + (g_six ? six_options(c->r[30]) : 0u)"},
-    {"ENG", 0x800AFCA4u, "c->r[30] << 2", "(c->r[30] << 2) + (g_six ? six_options(c->r[30]) : 0u)"},
     // the end of a battle and its set-up stop the motors of four pads
     {"GAME", 0x800F0C08u, nullptr, "if (g_six) six_motors_off();"},
     {"ENG", 0x800A4BECu, nullptr, "if (g_six) six_motors_off();"},

@@ -8,7 +8,6 @@
 namespace scenery_ours {
 namespace {
 
-const u32 NO_CHATTER = ra(0x8004D934u);          // not 0: the units say nothing by themselves, and sirens are quieter
 
 // ---------------------------------------------------------------- falling
 void fall(u32 one) {
@@ -163,7 +162,7 @@ bool sound_siren(u32 one) {
         return false;
     }
     mem_write16(steps_at, (u16)(steps + 1));
-    played_sound::loudness.set(sound, (s16)(loudness_of_siren(steps) / (mem_read32(NO_CHATTER) ? 4 : 2)));
+    played_sound::loudness.set(sound, (s16)(loudness_of_siren(steps) / 4));
     return true;
 }
 

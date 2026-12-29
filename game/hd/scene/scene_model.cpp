@@ -7,23 +7,20 @@
 
 namespace scene {
 PlacedPart placed_part(const Who& who, u32 part, const Place& place, const Dress& dress) {
-    const u32 PALETTE_OF_FLASHES = ra(0x8004A698u);        // u16: where the palette of one colour is
-    constexpr s32 PALETTE_APART = 64;                      // from one palette to the one below it in the video memory
+    const u32 PALETTE_OF_FLASHES = ra(0x8004A698u);        // u16: the number of the row that is all of one colour
     constexpr u32 SEE_THROUGH = 0x02000000, ITS_COLOURS = 0xFFFFFF;   // of a plain colour
 
     PlacedPart placed = {who, place, mesh_part::polygons(part), {}};
     Look& look = placed.look;
-    look.picture_page = mesh_part::picture_page(part);
-    look.picture_palette = mesh_part::picture_palette(part);
-    look.picture_x = (u8)mesh_part::picture_begins(part);
-    look.picture_y = (u8)(mesh_part::picture_begins(part) >> 8);
+    look.picture = mesh_part::picture(part);
+    look.picture_colours = mesh_part::picture_palette(part);
     u32 colour = mesh_part::plain_colour(part);
     if (mesh_part::half_50(part)) {
-        const u32 in_team_colour = team_palettes::in_colour(look.picture_palette, dress.team_colour);
-        look.picture_palette = (u16)(in_team_colour + dress.palettes_on * PALETTE_APART);
+        const u32 in_team_colour = team_palettes::in_colour(look.picture_colours, dress.team_colour);
+        look.picture_colours = in_team_colour + (u32)dress.palettes_on * thing_pictures::NEXT_ROW;
     }
     if (dress.flash) {
-        look.picture_palette = mem_read16(PALETTE_OF_FLASHES);
+        look.picture_colours = mem_read16(PALETTE_OF_FLASHES);
         colour = model_numbers().colour_of_flash[dress.flash - 1];
     }
     look.plain_colour = colour & ITS_COLOURS;
