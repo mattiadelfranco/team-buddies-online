@@ -71,6 +71,13 @@ TABLES = {                                          # of program_tables.cpp: fil
                  ("leg_points", 0x80119818, "h", 16), ("thrown_from", 0x800C7404, "h", 3), ("thrown_by", 0x800C740C, "h", 3),
                  ("middle_of_aeroplane", 0x800C6EC4, "h", 3), ("middle_of_walker", 0x800C717C, "h", 3), ("middle_of_boss", 0x800C73FC, "h", 3),
                  ("unshielded_sides", 0x800C7264, "H", 3), ("unshielded_middle", 0x800C726C, "h", 3)],
+    "sounds": [("group_of_weapon", 0x80047890, "B", 89),
+              ("people_of_colour", 0x80047978, "B", 10)],
+    "weapons": [("sparks_from_boss", 0x800C7A58, "h", 3),
+               ("sparks_to_boss", 0x800C7A60, "h", 3)],
+    "buddies": [("middle_of_body", 0x80051DB4, "h", 3),
+               ("feet_down", 0x8005196C, "H", 9),
+               ("colour_of_debris", 0x800B28F0, "I", 62)],
 }
 
 
@@ -178,7 +185,7 @@ class ConvertDisc(unittest.TestCase):
         for number, entry in enumerate(ENTRIES):
             self.assertEqual(self.read("entries/%04d.bin" % number), entry)
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 4")
+        self.assertEqual(lines[0], "TBDATA 5")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])

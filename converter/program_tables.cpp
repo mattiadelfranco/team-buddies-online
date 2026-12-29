@@ -55,6 +55,19 @@ const std::vector<Subject> SUBJECTS = {
         {"unshielded_sides", 0x800C7264, U16, 3},
         {"unshielded_middle", 0x800C726C, S16, 3},
     }},
+    {"sounds", {
+        {"group_of_weapon", 0x80047890, U8, 89},
+        {"people_of_colour", 0x80047978, U8, 10},
+    }},
+    {"weapons", {
+        {"sparks_from_boss", 0x800C7A58, S16, 3},
+        {"sparks_to_boss", 0x800C7A60, S16, 3},
+    }},
+    {"buddies", {
+        {"middle_of_body", 0x80051DB4, S16, 3},
+        {"feet_down", 0x8005196C, U16, 9},
+        {"colour_of_debris", 0x800B28F0, U32, 62},
+    }},
 };
 
 uint32_t bytes_of(Kind kind) { return kind <= U8 ? 1 : kind <= U16 ? 2 : 4; }
