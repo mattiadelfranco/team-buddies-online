@@ -150,6 +150,8 @@ u16 word_of_unit(u32 u) {
 
 } // namespace
 
+u16 mouse_aim_at(int angle) { return (u16)(AIM_SET | AIM_ON | angle); }
+
 void battle_mouse_input() {
     const bool here = in_battle() && !netplay_warping(), open = online_pause_open(), battle = here && !open;
     const bool held = battle && plat_focused() && bind_mouse_held(BA_R1), pressed = held && !s_prev;
@@ -185,7 +187,7 @@ void battle_mouse_apply(AllPads& pads) {
     s_aimed = s_faked = 0;
 }
 
-// ---------------------------------------------------------------- the game's code calls these (recomp/region_*.inc)
+// ---------------------------------------------------------------- the rules call these
 // the camera of a player's view is set
 void mouse_aim_view(u32 the_view) {
     if (!in_battle() || the_view != mem_read32(view_link_of_player(local_player()) + 8)) return;

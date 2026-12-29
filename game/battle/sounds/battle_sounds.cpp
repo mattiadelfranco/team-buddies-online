@@ -5,7 +5,6 @@
 #include "battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/data/sound_numbers.h"
-#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/effects/marks.h"

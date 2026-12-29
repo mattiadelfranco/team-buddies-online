@@ -9,7 +9,7 @@ START
   1. Unzip this package into a folder you can write to (not Program Files).
   2. Run TeamBuddiesLauncher.exe.
   3. Choose the .cue of your disc image. The launcher makes the game from it, once: it takes
-     from half a minute to a few minutes. Nothing is downloaded or installed.
+     less than a minute on most computers. Nothing is downloaded or installed.
      Battles can be played then. Story Mode is a game of its own, made in the background
      after that: its page shows how far it is.
   Needs Windows 10/11 64-bit and a graphics card with Direct3D 12 or Vulkan
@@ -35,9 +35,9 @@ FILES
 LEGAL
   This is a fan project. It is not made, endorsed or supported by the game's developer or
   publishers, or anyone who holds rights to the game. It contains no game data: no disc image, no
-  files from the disc, no graphics, sound, music or movies. No program here holds
-  the game's code: it is made on your computer from your disc image (TeamBuddies*.code), which the game also
-  reads at every start. You need your own copy of the disc. Don't share the .code files. The project sells nothing.
+  files from the disc, no graphics, sound, music or movies. What
+  the game needs of them is made on your computer from your disc image: the folder game_data and, for Story
+  Mode, story\TeamBuddiesEU.code. You need your own copy of the disc. Don't share those files. The project sells nothing.
 
   This port is free software under the GNU General Public License, version 3 or later (LICENSE).
   Source code: {SOURCE}

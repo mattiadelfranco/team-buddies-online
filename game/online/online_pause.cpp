@@ -32,6 +32,7 @@
 // Once the battle has ended (battle_over: YOU WIN, YOU LOSE and the kills are on the screen, its state still 1) there is
 // no menu and no MENU button. The game goes on from there by itself or with CROSS, once it shows that prompt; a click
 // is that CROSS then. START still does nothing.
+#include "game/data/the_disc.h"
 #include "game/hud/hud_hd.h"
 #include "game/menus/loading_screen.h"
 #include "game/platform/platform_common.h"
@@ -104,7 +105,7 @@ bool slider(int r) { return r == R_EFFECTS || r == R_MUSIC || r == R_SPEECH; }
 bool choice(int r) { return r == R_CAMERA || r == R_AUTOSWITCH || r == R_CONTROLS || r == R_VIBRATION || r == R_AIM || r == R_ASSIST || r == R_AIM_MOVE; }
 // the language of the menu's words, by the disc's own order: 0 English, 1 Italian, 2 Spanish (the launcher's setting, also online,
 // where the game itself runs in English; in English when the disc's own screen asks)
-int language() { return strcmp(game_code(), "SCES-02986") ? 0 : std::max(0, g_settings.language); }
+int language() { return std::max(0, g_settings.language); }
 // (accented() puts the accents)
 const char* in(int lang, const char* en, const char* it, const char* es) { return lang == 1 ? it : lang == 2 ? es : en; }
 const char* row_text(int r, const View& v) {

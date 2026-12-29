@@ -117,4 +117,3 @@ void battle_maps::offer_for_session(u64 hash, const std::vector<u8>& package) {
     plog("battle maps: the session's custom level is \"%s\", row %u\n", custom_levels::level((u32)level).name.c_str(), first_custom_row());
 }
 
-void extra_off() { battle_maps::pick_none(); }                   // custom_level_routines.h

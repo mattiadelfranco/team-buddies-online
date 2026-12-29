@@ -3,29 +3,21 @@
 # the MSVC CRT and the Windows SDK as xwin lays them out (`xwin --accept-license splat --output <dir>`). It compiles
 # the same sources with the same switches as build.bat. Releases are built with MSVC (build.bat); this build is for
 # contributors without Windows and as a second compiler's check of the code.
-#   tools/build_clangcl.sh            recompile the game from the disc image and build everything
-#   tools/build_clangcl.sh misses     the same, and also turn the code logged in $OUT/misses.txt into native code
-#   tools/build_clangcl.sh runtime    rebuild only the runtime (reuses the recompiled game code)
+#   tools/build_clangcl.sh            build everything, and the game's data files from the disc image when it is there
 #   tools/build_clangcl.sh launcher   build only the launcher
-#   tools/build_clangcl.sh engine     build only the game's program without the recompiled code, which it loads from
-#                                     $GAME.code (tools/build_module.sh makes that from the disc, with the $GAME.lib
-#                                     written here); needs no disc
+#   tools/build_clangcl.sh engine     build only the game's program as the players have it (build.sh), and maker/'s programs
 # LLVM (an official LLVM release: bin/clang-cl, lld-link, llvm-rc), XWIN (xwin's output), OUT (default build-clangcl),
-# GEN (the recompiled code's folder, default generated), DISC, SEEDS, RECOMP_FLAGS, GAME and JOBS work as in build.bat
-# and build.sh. The recompiler itself runs on Linux, built with CXX (default c++).
+# DISC, GAME and JOBS work as in build.bat and build.sh. The disc's converter for this machine is built with CXX (default c++).
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 LLVM=${LLVM:-$HOME/toolchains/LLVM-23.1.3-Linux-X64}
 XWIN=${XWIN:-$HOME/toolchains/xwin}
 OUT=${OUT:-$ROOT/build-clangcl}
-GEN=${GEN:-$ROOT/generated}
-RECOMP_FLAGS=${RECOMP_FLAGS:-}
-SEEDS=${SEEDS:-$ROOT/extra_seeds_pal.txt}
 GAME=${GAME:-TeamBuddiesEU}
 DISC=${DISC:-"$ROOT/../Team Buddies.cue"}
 CXX=${CXX:-c++}
 JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN)}
-OBJ=$OUT/obj-$GAME GENOBJ=$OUT/gen-$GAME
+OBJ=$OUT/obj-$GAME
 SDL=$ROOT/third_party/SDL3
 
 for t in clang-cl lld-link llvm-rc; do
@@ -34,16 +26,16 @@ done
 [ -d "$XWIN/crt/include" ] && [ -d "$XWIN/sdk/lib/um/x86_64" ] ||
     { echo "no MSVC CRT / Windows SDK in $XWIN: set XWIN to the output of xwin splat"; exit 1; }
 
-# build.bat's switches. Also: wrapping signed arithmetic, as the recompiled MIPS code expects (build.sh: -fwrapv);
+# build.bat's switches. Also: wrapping signed arithmetic, as the rules of a battle expect (build.sh: -fwrapv);
 # no FMA contraction, as with MSVC's /fp:precise. clang-cl already reads memory through other types as MSVC does.
 CL_FLAGS="/nologo /std:c++17 /EHsc /O2 /Z7 /bigobj /utf-8 /W3 /wd4100 /wd4244 /wd4267 /wd4996 /DNDEBUG
 --target=x86_64-pc-windows-msvc /clang:-fwrapv /clang:-ffp-contract=off"
 # clang warnings that MSVC reports only at /W4 (C4102 unreferenced label, C4189 unused local, C4505 unused function)
-# or not at all, as build.sh leaves them out for gcc; the recompiled code has thousands of unused labels
+# or not at all, as build.sh leaves them out for gcc
 CL_QUIET="-Wno-unused-label -Wno-unused-variable -Wno-unused-function -Wno-unused-but-set-global -Wno-vexing-parse"
-export LLVM XWIN ROOT GEN SDL CL_FLAGS CL_QUIET
+export LLVM XWIN ROOT SDL CL_FLAGS CL_QUIET
 
-mkdir -p "$OUT" "$OBJ" "$GENOBJ" "$GEN"
+mkdir -p "$OUT" "$OBJ"
 
 # compile <folder> <files...>: one object each, in parallel; stops at the first error
 compile() {
@@ -55,7 +47,7 @@ compile() {
          "$LLVM/bin/clang-cl" $CL_FLAGS $CL_QUIET \
              "/imsvc$XWIN/crt/include" "/imsvc$XWIN/sdk/include/ucrt" "/imsvc$XWIN/sdk/include/um" \
              "/imsvc$XWIN/sdk/include/shared" "/imsvc$XWIN/sdk/include/winrt" \
-             -I"$ROOT" -I"$ROOT/game/recompiled" -I"$GEN" -I"$SDL/include" -c "/Fo$o" -- "$f" || exit 255' _
+             -I"$ROOT" -I"$SDL/include" -c "/Fo$o" -- "$f" || exit 255' _
 }
 
 # link <switches and inputs...>; /ignore:4099: xwin leaves out the CRT's .pdb files, so its code has no debug info
@@ -87,51 +79,33 @@ shaders() {
 }
 
 MODE=${1:-all}
-case $MODE in all|misses|runtime|launcher|engine) ;; *) echo "usage: build_clangcl.sh [all|misses|runtime|launcher|engine]"; exit 1;;
+case $MODE in all|launcher|engine) ;; *) echo "usage: build_clangcl.sh [all|launcher|engine]"; exit 1;;
 esac
 if [ "$MODE" = engine ]; then
-    OBJ=$OUT/engine-$GAME GENOBJ="" GEN=$OUT/engine-$GAME
-    CL_FLAGS="$CL_FLAGS /DTB_ENGINE"
+    OBJ=$OUT/engine-$GAME
+    CL_FLAGS="$CL_FLAGS /DTB_PLAYERS"
     mkdir -p "$OBJ"
-fi
-
-if [ "$MODE" = all ] || [ "$MODE" = misses ]; then
-    echo "=== building recompiler (for this machine)"
-    $CXX -std=c++17 -O2 -w "$ROOT/recomp/recomp.cpp" -o "$OUT/recomp"
-    echo "=== recompiling game code from \"$DISC\""
-    rm -f "$GEN/"*.cpp
-    set --
-    [ -f "$SEEDS" ] && set -- "$@" "$SEEDS"
-    if [ -f "$OUT/misses.txt" ]; then
-        if [ "$MODE" = misses ]; then set -- "$@" "$OUT/misses.txt"
-        else echo "note: $OUT/misses.txt left out, \"build_clangcl.sh misses\" adds it"; fi
-    fi
-    "$OUT/recomp" $RECOMP_FLAGS "$DISC" "$GEN" "$@"
-    echo "=== compiling recompiled code (this takes a while)"
-    rm -f "$GENOBJ/"*.obj
-    compile "$GENOBJ" "$GEN/"*.cpp
 fi
 
 if [ "$MODE" != launcher ]; then
     shaders
-    echo "=== compiling runtime"
+    echo "=== compiling the game"
     rm -f "$OBJ/"*.obj
     set --
     # with the SDL GPU renderer of Linux and macOS, which draws with Direct3D 12 here, or else Vulkan
     for f in $(sh "$ROOT/tools/sources.sh" game windows); do set -- "$@" "$ROOT/$f"; done
     compile "$OBJ" "$@"
     rc "$OUT/game.res" "$ROOT/game/platform/windows/game.rc"
-    [ "$MODE" = engine ] || ls "$GENOBJ/"*.obj > /dev/null 2>&1 || { echo "no recompiled code in $GENOBJ: build everything first"; exit 1; }
     echo "=== linking"
     # /PDBALTPATH: the exe names only its .pdb file, not the folder it was built in
     link "/OUT:$OUT/$GAME.exe" /STACK:33554432 /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup /MANIFEST:EMBED \
-        "/MANIFESTINPUT:$ROOT/game/platform/windows/game.manifest" "$OBJ/"*.obj ${GENOBJ:+"$GENOBJ/"*.obj} "$OUT/game.res" \
+        "/MANIFESTINPUT:$ROOT/game/platform/windows/game.manifest" "$OBJ/"*.obj "$OUT/game.res" \
         "$SDL/lib/x64/SDL3.lib"
     cp "$SDL/lib/x64/SDL3.dll" "$OUT/"
-    if [ "$MODE" = engine ]; then # what makes $GAME.code on the player's PC (tools/package_maker.sh)
+    if [ "$MODE" = engine ]; then # what makes the game ready on the player's PC (tools/package_maker.sh)
         mkdir -p "$OUT/maker-obj"
-        compile "$OUT/maker-obj" "$ROOT/recomp/recomp.cpp" "$ROOT/recomp/make_game.cpp"
-        for f in recomp make_game; do link "/OUT:$OUT/$f.exe" /SUBSYSTEM:CONSOLE "$OUT/maker-obj/$f.obj"; done
+        compile "$OUT/maker-obj" "$ROOT/converter/make_game/make_game.cpp"
+        link "/OUT:$OUT/make_game.exe" /SUBSYSTEM:CONSOLE "$OUT/maker-obj/make_game.obj"
         mkdir -p "$OUT/converter-obj"
         compile "$OUT/converter-obj" "$ROOT/converter/"*.cpp
         link "/OUT:$OUT/convert_disc.exe" /SUBSYSTEM:CONSOLE "$OUT/converter-obj/"*.obj

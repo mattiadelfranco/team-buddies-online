@@ -8,6 +8,7 @@
 #include "shared/platform_compat.h"
 #endif
 #include "launcher_files.h"
+#include "game/data/the_disc.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/platform/platform_common.h"
 #include "game/console/psx.h"
@@ -55,7 +56,7 @@ static std::string ask_cue() {
     ofn.lpstrFile = buf;
     ofn.nMaxFile = MAX_PATH;
     static char title[96];
-    snprintf(title, sizeof title, "Select your Team Buddies (Europe, %s) disc image", game_code());
+    snprintf(title, sizeof title, "Select your Team Buddies (Europe, %s) disc image", the_disc::CODE);
     ofn.lpstrTitle = title;
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
     if (GetOpenFileNameA(&ofn)) return buf;
@@ -86,7 +87,7 @@ static std::string exe_dir() {
     return d.substr(0, d.find_last_of('/') + 1);
 }
 
-// the recompiled code nests calls deeply (the Windows exe reserves a 32 MB stack); the main thread's stack
+// the rules nest calls deeply (the Windows exe reserves a 32 MB stack); the main thread's stack
 // grows up to this limit, which is 8 MB by default
 static void raise_stack_limit() {
     const rlim_t want = (rlim_t)64 << 20;
@@ -110,7 +111,6 @@ static void take_over_story_options() {
 static void machine_reset() {
     mem_reset();
     cpu_reset();
-    gte_init();
     gpu_power_on();
     sounds_silence();
     music::stop();
@@ -138,9 +138,6 @@ int main(int argc, char** argv) {
     raise_stack_limit();
 #endif
     g_base_dir = exe_dir();
-#ifdef TB_ENGINE
-    module_load();
-#endif
     // what the launcher asks may come while a game runs: not in its log, and the settings are only read
     bool pictures = false, graphics = false;
     for (int i = 1; i < argc; i++) {
@@ -163,8 +160,7 @@ int main(int argc, char** argv) {
     if (g_settings.disc.empty()) return 0;
 
     mem_init();
-    cpu_init();
-    gte_init();
+    cpu_reset();
     gpu_init();
     take_over_story_options();
     texpack::init(g_base_dir);   // texture pictures: textures/ next to the game
@@ -180,32 +176,14 @@ int main(int argc, char** argv) {
         if (!battle_values::write(folder)) fatal("The game's numbers cannot be written to %s.", folder);
         return 0;
     }
-    if (strcmp(game_code(), "SCES-02986") != 0)   // a generated/ folder of another disc: region_pal.inc's addresses are not its
-        fatal("This program was recompiled from %s: only SCES-02986 is supported.", game_code());
-    // the disc must carry the executable this build was recompiled from (SYSTEM.CNF: BOOT=cdrom:\SCES_029.86;1)
+    // the disc must have the game on it (SYSTEM.CNF: BOOT=cdrom:\SCES_029.86;1)
     std::vector<u8> cnf = disc_image::read_file("SYSTEM.CNF");
     std::string cs(cnf.begin(), cnf.end());
-    if (cs.find(game_exe()) == std::string::npos)
-        fatal("This disc is not Team Buddies (Europe, %s).\nPlease select the correct disc image.", game_code());
+    if (cs.find(the_disc::PROGRAM) == std::string::npos)
+        fatal("This disc is not Team Buddies (Europe, %s).\nPlease select the correct disc image.", the_disc::CODE);
     if (!pictures) settings_save(ini); // the disc path is remembered only once it is known to be the game
-    std::vector<u8> exe = disc_image::read_file(game_exe());
-    if (exe.size() < 0x800) fatal("Cannot read %s from the disc", game_exe());
-    // the recompiled code must match the executable on the disc
-    {
-        const RecImage& im = g_rec_images[0];
-        u32 base = *(u32*)&exe[0x18];
-        int checked = 0, bad = 0;
-        for (int i = 0; i < g_rec_func_count && checked < 64; i++) {
-            const RecFunc& f = g_rec_funcs[i];
-            if (f.img != 0 || f.addr < im.base || f.addr + 8 > im.end) continue;
-            u32 off = f.addr - base + 0x800;
-            if (off + 8 > exe.size()) continue;
-            checked++;
-            if (*(u32*)&exe[off] != f.sig0 || *(u32*)&exe[off + 4] != f.sig1) bad++;
-        }
-        if (bad) fatal("This disc image does not match the recompiled game (%d/%d functions differ).", bad, checked);
-    }
-
+    std::vector<u8> exe = disc_image::read_file(the_disc::PROGRAM);
+    if (exe.size() < 0x800) fatal("Cannot read %s from the disc", the_disc::PROGRAM);
     // --online-ids FILE: the launcher's ONLINE page asks the server for the rooms of this game build and disc; their
     // fingerprints go to FILE ("build disc", 16 hex digits each, then the online protocol's number) and the game ends
     for (int i = 1; i + 1 < argc; i++)

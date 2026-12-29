@@ -3,8 +3,8 @@
 // that says which piles join. What was missing is here: every square can be reached by hand, the squares may lie off the
 // ground's own grid (the pad's picture is made of whole tiles, so its centre is a tile's), only piles in line join, and
 // the six piles three crates long build toys of their own. Those toys are the last 6 pairs of the manifest's "crates";
-// they are kept in the port's RAM as places 18 to 30 of the battle's list of toys, which has 18, and the game's loaders
-// of the models go through them too (recomp/region_*.inc). Without "pad_size" none of this changes anything.
+// they are kept in the port's RAM as places 18 to 30 of the battle's list of toys, which has 18, and the
+// loaders of the models go through them too. Without "pad_size" none of this changes anything.
 #include <algorithm>
 #include <cstring>
 #include <vector>

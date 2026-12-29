@@ -1,8 +1,7 @@
-// disc_files.cpp - see disc_files.h. The two routines at the end take the place of the game's own, which read the disc.
+// disc_files.cpp - see disc_files.h.
 #include "disc_files.h"
 #include "animations.h"
 #include "battle_values.h"
-#include "file_routines.h"
 #include "level_shapes.h"
 #include "level_texts.h"
 #include "model_texts.h"
@@ -116,11 +115,6 @@ std::vector<u8> game_file(u32 number) {
     return bytes;
 }
 
-// ---------------------------------------------------------------- the game asks
-
-// SYS 8003CFC0 (a0: a file's number) -> its bytes
-void game_file_size(CPU* c) { c->r[2] = disc_file_size((u32)(s32)(s16)c->r[4]); }
-
 u32 load_disc_file(u32 number, battle_storage::End end) {
     const std::vector<u8> file = game_file(number);
     const u32 room = ((u32)file.size() + 3) & ~3u, address = battle_storage::take(room, end), at = address & RAM_MASK;
@@ -130,13 +124,4 @@ u32 load_disc_file(u32 number, battle_storage::End end) {
         memset(g_ram + at + file.size(), 0, room - file.size());
     }
     return address;
-}
-
-// SYS 8003D234 and 8003D0CC (a0: a file's number, a1: which end of the memory it goes to, and whether the answer has the highest bit
-// of a game's address) -> where it is. The game's own came back while the drive was still reading, and another routine (8003D084)
-// waited for the end: here the file is there at once, so that one finds nothing to wait for.
-void game_file_load(CPU* c) {
-    constexpr u32 FROM_ABOVE = 1, WHOLE_ADDRESS = 2;
-    const u32 how = c->r[5], address = load_disc_file((u32)(s32)(s16)c->r[4], how & FROM_ABOVE ? battle_storage::ABOVE : battle_storage::BELOW);
-    c->r[2] = address && how & WHOLE_ADDRESS ? address | 0x80000000u : address;
 }

@@ -1,12 +1,10 @@
 // map_size_routines.h - how large the loaded map is.
-// What the recompiled code calls of it (game/recompiled/routines.h)
 #pragma once
 #include "game/recompiled/rec.h"
 
-// the loaded map's size (map_size.cpp): the game's own maps are 64 x 64 tiles and its code said so everywhere; the
-// recompiler's patches put these in the place of its numbers, so that a custom level can be
-// 16 to 120 tiles a side, in eights. On a 64 x 64 map every patched statement computes what the game's own did.
-REC_API extern u32 g_map_w, g_map_h;           // tiles
+// the loaded map's size (map_size.cpp): the game's own maps are 64 x 64 tiles and its code said so everywhere; with
+// these in the place of its numbers a custom level can be 16 to 120 tiles a side, in eights.
+extern u32 g_map_w, g_map_h;           // tiles
 #define MAP_W g_map_w
 #define MAP_H g_map_h
 #define MAP_HX (g_map_w << 8)                  // half the map in world units, 512 a tile (16384)
@@ -18,8 +16,8 @@ REC_API extern u32 g_map_w, g_map_h;           // tiles
 #define MAP_BIG (g_map_w != 64u || g_map_h != 64u)
 #define MAP_NS (MAP_BW * MAP_BH)                // the objects' sectors, one a block (64)
 
-REC_API void map_size_level(u32 terrain_file);
-REC_API void map_size_reset();
+void map_size_level(u32 terrain_file);
+void map_size_reset();
 
 // the difference of two places, which the game's code cuts to 16 bits: a 64 x 64 map is 32768 units wide and it fits;
 // on a bigger one two places can be further apart, and the difference is held at the most 16 bits take, so that
