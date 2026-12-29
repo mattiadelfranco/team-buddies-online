@@ -15,6 +15,7 @@
 #include "game/data/crate_numbers.h"
 #include "game/console/psx.h"
 #include "game/battle/effects/effects.h"
+#include "game/battle/vehicles/turret_kit.h"
 
 using namespace crates;
 
@@ -131,7 +132,7 @@ namespace {
 // ------------------------------------------------------------------ two piles become one
 
 bool may_join(u32 first, u32 second, Side side) {
-    if (turret_kit(first) || turret_kit(second)) return false;
+    if (turret_kits::is_kit(first) || turret_kits::is_kit(second)) return false;
     if (big_pad_apart(first, second, side)) return false;
     const u32 row = crate::sides(first) - crate::SINGLE;
     const u32 column = crate::sides(second) - crate::SINGLE;

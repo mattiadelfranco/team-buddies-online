@@ -1,6 +1,9 @@
 // scene_crates.cpp - crates, piles and parachutes (scene_crates.h)
 #include "scene_crates.h"
+#include "game/battle/crates/crates.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/vehicles/turret_kit.h"
 #include "game/recompiled/region.h"
 #include "scene_mesh_look.h"
 #include "scene_model_drawing.h"
@@ -134,6 +137,17 @@ u32 mesh_of_figure(u32 one) {
     return its_model ? model::mesh(its_model) : 0;
 }
 
+// ---------------------------------------------------------------- a turret packed to be carried (turret_kit.h)
+// The turret itself, about as large as a crate
+std::vector<PlacedPart> packed_turret_of(u32 the_crate) {
+    constexpr double PACKED_SIZE = 0.6;
+    const u32 its_toy = crates::toy_of_pile(turret_kits::pile_of(the_crate), false);
+    const u32 its_model = figures::model_of(model_kind::VEHICLE, toy::number(its_toy));
+    if (!its_model) return {};
+    const Place place = place_turned(crate::turn.at(the_crate, 0), vector_at(the_crate + crate::POSITION));
+    return parts_at_rest(the_crate, model::mesh(its_model), enlarged(place, PACKED_SIZE), {});
+}
+
 // ---------------------------------------------------------------- its shadow
 // One that stands on the ground has none (ENG 80099794)
 bool has_shadow(u32 the_crate) {
@@ -144,13 +158,16 @@ bool has_shadow(u32 the_crate) {
 
 bool is_ball(u32 the_crate) { return crate::sides(the_crate) == crate::SINGLE && crate::flags(the_crate) & crate::BALL; }
 
+bool has_box(u32 the_crate) { return !is_ball(the_crate) && !turret_kits::is_kit(the_crate); }
+
 PlacedMesh box_of_crate(u32 the_crate) { return crate::sides(the_crate) == crate::SINGLE ? single_of(the_crate) : pile_of(the_crate); }
 
-// What of it has a model of its own: the Bomb Ball, the parachute
+// What of it has a model of its own: the Bomb Ball, a packed turret, the parachute
 std::vector<PlacedPart> parts_of_crate(u32 the_crate) {
     if (crate::sides(the_crate) != crate::SINGLE) return {};
     std::vector<PlacedPart> parts;
     if (is_ball(the_crate)) parts = parts_at_rest(the_crate, mesh_of_figure(the_crate), place_turned(crate::turn.at(the_crate, 0), vector_at(the_crate + crate::POSITION)), {});
+    if (turret_kits::is_kit(the_crate)) parts = packed_turret_of(the_crate);
     if (crate::flags(the_crate) & crate::PARACHUTE) {
         const std::vector<PlacedPart> parachute = parachute_of(the_crate);
         parts.insert(parts.end(), parachute.begin(), parachute.end());
@@ -162,7 +179,7 @@ std::vector<PlacedPart> parts_of_crate(u32 the_crate) {
 
 std::vector<PlacedMesh> meshes_of_crate(u32 the_crate) {
     std::vector<PlacedMesh> meshes = with_meshes(parts_of_crate(the_crate));
-    if (!is_ball(the_crate)) meshes.push_back(box_of_crate(the_crate));
+    if (has_box(the_crate)) meshes.push_back(box_of_crate(the_crate));
     return meshes;
 }
 
@@ -172,7 +189,7 @@ void add_crates(const Scene& scene, Drawing& drawing) {
     const effect_shapes::Watcher watcher(scene.camera);
     for (const Thing& thing : scene.things) {
         if (thing.kind != KIND_CRATE) continue;
-        if (!is_ball(thing.at)) add_mesh(drawing, box_of_crate(thing.at), {});
+        if (has_box(thing.at)) add_mesh(drawing, box_of_crate(thing.at), {});
         for (const PlacedPart& part : parts_of_crate(thing.at)) add_part(part, NO_WEAPON, drawing);
         if (!has_shadow(thing.at)) continue;
         const float size = crate::flags(thing.at) & crate::BLACK ? SHADOW_OF_BLACK : SHADOW;

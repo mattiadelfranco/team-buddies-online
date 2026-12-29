@@ -12,6 +12,7 @@
 #include "game/battle/models/figures.h"
 #include "game/battle/buddies/species.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/vehicles/turret_kit.h"
 #include "game/battle/vehicles/vehicles.h"
 #include "items.h"
 #include "toys.h"
@@ -94,7 +95,7 @@ bool room_for_vehicle() {
 void vehicle_comes(CPU* c, const Toy& it) {
     constexpr u32 POWERUPS_INSTEAD = 12;
     if (!room_for_vehicle()) return scatter_powerups(c, it.place, POWERUPS_INSTEAD);
-    turret_joins(vehicles_ours::create(c, toy::number(it.toy), it.place), it.who);
+    turret_kits::fights_for(vehicles_ours::create(c, toy::number(it.toy), it.place), it.who);
 }
 
 // ---------------------------------------------------------------- a Buddy
