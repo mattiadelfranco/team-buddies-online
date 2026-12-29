@@ -4,6 +4,7 @@
 #pragma once
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
+#include "vehicle_types.h"
 #include "vehicle_routines.h"
 #include <algorithm>
 
@@ -17,32 +18,13 @@ const u32 BOSS_WEAPON_AT = ra(0x8011A68Cu);      // -> the weapon that BOMBER or
 // vehicles with something of their own in the code, by their number
 constexpr u32 BOMBER = 80, BOSS = 81;
 
-// The routines each species has in its table (vehicle::routines)
+// The routines of the game that are still asked for by their number in the table of what they are about, until the units and the
+// crates have types of ours
 enum Method : u32 {
-    END = 1,                                     // (what to do besides)
-    FORGET = 2,                                  // (a thing that is no more)
-    KIND = 3,                                    // ThingKind
-    LEAVE_BATTLE = 6,
-    IS_HIT = 7,                                  // (what hits it)
-    LOSES_LIFE = 9,
-    USES_AMMO = 11,
-    THROW = 12,                                  // a crate's, in the same place: (an angle, how fast, how fast upwards)
-    HIDDEN_FROM = 12,                            // (a unit, whether only its own looks count)
-    STEP = 13,                                   // -> 0: it is no more
-    STEERS = 14,                                 // its controls: the pad's or the computer's
-    SOUND_OF_ENGINE = 15,
-    KICKS_BACK = 16,                             // its own shot pushes it
-    TURN_GUN = 17,                               // turns what its gunner aims with
-    BEFORE_STEPS = 18,                           // the step before all of them take one
-    MOVE_WHEELS = 19,                            // what acts on them moves them
-    SAY = 20,                                    // a unit's, in the same place: (a sound, how loud, where, 0 at the unit)
-    FIND_TURN = 20,                              // its own place and turn, from those of its wheels
-    FIND_AXES = 21,                              // the turn alone
-    STAY_OFF_THINGS = 22,
-    STAY_ON_GROUND = 23,
-    STAY_ON_MAP = 24,
-    PLACE_PARTS = 25,                            // the parts of its model that move by themselves
-    TURN_RADIUS = 26                             // vehicle::turning_radius, for the computer's driver
+    USES_AMMO = 11,                              // a unit's
+    THROW = 12,                                  // a crate's: (an angle, how fast, how fast upwards)
+    HIDDEN_FROM = 12,                            // a unit's: (a unit, whether only its own looks count)
+    SAY = 20                                     // a unit's: (a sound, how loud, where, 0 at the unit)
 };
 
 // a position, a velocity: the two bytes after its three numbers go with them, as the game clears one
@@ -70,9 +52,6 @@ const u32 HINT = ra(0x800C0498u), HINT_SINCE = ra(0x800C045Cu);   // the text at
 inline u32 text_of_level(u32 which) { return mem_read32(mem_read32(TEXTS_AT) + which); }
 
 u32 new_weapon(CPU* c, u32 the_vehicle, u32 number);     // one more in the battle, the vehicle's
-// How each species ends: as what it is made from, and then its place in the list is free again
-using End = void (*)(CPU* c, u32 the_vehicle, bool free_its_place);
-void end_as(CPU* c, u32 the_vehicle, u32 its_routines, End end_of_base, bool free_its_place);
 // How much life a vehicle takes from what it runs into, while it says that it rams (vehicle::ramming): when it blows up, and
 // where a walker sets its foot down. It never hits anything else (vehicles_step.cpp)
 u32 harm_of_ramming(u32 the_vehicle);
@@ -145,9 +124,9 @@ constexpr s32 NO_SEAT = -1;
 s32 seat_of(u32 the_vehicle, u32 the_unit);
 
 // ================================================================ what is done with a vehicle
-// `end` and `make` of a species do first what those of the one it is made from do. A function with a CPU* still calls a routine
-// of the game by its address: a species' own (call_own), or one of a part that has no functions yet. In the
-// files a comment that begins with a word in capitals names the Method that the function is for some species.
+// `make` of a species does first what that of the one it is made from does. What a species does in its own way is called through
+// its type (vehicle_types.h). A function with a CPU* still calls a routine of the game by its address, of a part that has no
+// functions yet.
 
 // ---- how one begins and ends, and what is asked of them (vehicles_life.cpp)
 u32 take_place();                                       // for a new one. -> its record, 0 when the battle is full
@@ -193,7 +172,6 @@ void sound_of_engine(u32 the_vehicle);
 
 // ---- one that moves (vehicles_wheels.cpp)
 u32 make_moving(CPU* c, u32 the_vehicle, u32 number, u32 place);
-void end_moving(CPU* c, u32 the_vehicle, bool free_its_place);
 bool step_moving(CPU* c, u32 the_vehicle);              // -> false: it is no more
 void turn_gun(CPU* c, u32 the_vehicle);
 void before_steps(u32 the_vehicle);
@@ -217,38 +195,31 @@ void stay_off_things(CPU* c, u32 the_vehicle);          // vehicles_touch.cpp
 
 // ---- those that drive: on four wheels, on two, on tracks (vehicles_drive.cpp)
 u32 make_four_wheels(CPU* c, u32 the_vehicle, u32 number, u32 place);
-void end_four_wheels(CPU* c, u32 the_vehicle, bool free_its_place);
 void steer_four_wheels(u32 the_vehicle);
 void turn_radius_of_wheels(u32 the_vehicle);
 u32 make_two_wheels(CPU* c, u32 the_vehicle, u32 number, u32 place);
-void end_two_wheels(CPU* c, u32 the_vehicle, bool free_its_place);
 void steer_two_wheels(u32 the_vehicle);
 void find_axes_of_two_wheels(u32 the_vehicle);
 u32 make_tracked(CPU* c, u32 the_vehicle, u32 number, u32 place);
-void end_tracked(CPU* c, u32 the_vehicle, bool free_its_place);
 void steer_tracks(u32 the_vehicle);
 void turn_radius_of_tracks(u32 the_vehicle);
 void sound_of_tracks(u32 the_vehicle);
 
 // ---- those that glide: hovercraft and saucers (vehicles_hover.cpp)
 u32 make_hover(CPU* c, u32 the_vehicle, u32 number, u32 place);
-void end_hover(CPU* c, u32 the_vehicle, bool free_its_place);
 void steer_hover(u32 the_vehicle);
 void stop_turning(u32 the_vehicle);
 u32 make_saucer(CPU* c, u32 the_vehicle, u32 number, u32 place);
-void end_saucer(CPU* c, u32 the_vehicle, bool free_its_place);
 void steer_saucer(u32 the_vehicle);
 void float_over_ground(CPU* c, u32 the_vehicle);
 
 // ---- those that fly: aeroplanes and helicopters (vehicles_flight.cpp)
 u32 make_aeroplane(CPU* c, u32 the_vehicle, u32 number, u32 place);
-void end_aeroplane(CPU* c, u32 the_vehicle, bool free_its_place);
 void steer_aeroplane(u32 the_vehicle);
 void fly_aeroplane(u32 the_vehicle);
 void move_parts_of_aeroplane(CPU* c, u32 the_vehicle);
 void come_back(u32 the_vehicle);                        // from beyond the edge of the map
 u32 make_helicopter(CPU* c, u32 the_vehicle, u32 number, u32 place);
-void end_helicopter(CPU* c, u32 the_vehicle, bool free_its_place);
 void steer_helicopter(CPU* c, u32 the_vehicle);
 void fly_helicopter(u32 the_vehicle);
 void move_parts_of_helicopter(CPU* c, u32 the_vehicle);
@@ -285,7 +256,6 @@ void tell_of_boss(CPU* c, s32 words);                   // a sound's number
 
 // ---- turrets (vehicles_turret.cpp)
 u32 make_turret(CPU* c, u32 the_turret, u32 number, u32 place);
-void end_turret(CPU* c, u32 the_turret, bool free_its_place);
 void turret_forgets(CPU* c, u32 the_turret, u32 gone);
 void turret_is_hit(CPU* c, u32 the_turret, u32 what);
 u32 nearest_enemy(CPU* c, u32 the_turret, u32 its_team);   // its_team: 0 none, everyone is its enemy. -> 0 no one

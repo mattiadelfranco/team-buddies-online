@@ -17,7 +17,6 @@ using shots::vector_at;
 
 namespace {
 
-const u32 WALKER_ROUTINES = ra(0x800C7184u);
 const u32 MIDDLE_OF_BODY = ra(0x800C717Cu);       // the way from its place to there, a position
 const u32 PARTS_THAT_MOVE = ra(0x80119884u);      // which parts of the legs each move is of, a bit each, u16
 const u32 POSES_AT = ra(0x8011A518u);             // -> the file of its poses
@@ -112,7 +111,7 @@ void hit_with_foot(CPU* c, u32 the_vehicle, u32 place) {
     for (u32 i = 0; i < count; i++) {
         const u32 one = mem_read32(list.address() + 4 * i);
         if (one == the_vehicle) continue;
-        call_own(c, one, IS_HIT, the_vehicle);
+        type_of_thing(one).be_hit(c, one, the_vehicle);
         walker::has_hit.set(the_vehicle, 1);
     }
     vehicle::ramming.set(the_vehicle, 0);
@@ -156,7 +155,7 @@ u32 make_walker(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     constexpr s16 HOLDS = shots::ONE;
     const u32 its_body = the_vehicle + vehicle::BODY;
     make_hover(c, the_vehicle, number, place);
-    vehicle::routines.set(the_vehicle, WALKER_ROUTINES);
+    vehicle::routines.set(the_vehicle, ON_LEGS.mark);
     make_foot(c, the_vehicle);
     make_round(its_body, body::PILLAR, RADIUS);
     body::pillar_height.set(its_body, HEIGHT);
@@ -174,13 +173,11 @@ u32 make_walker(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     return the_vehicle;
 }
 
-// END
 void end_walker(CPU* c, u32 the_vehicle, bool free_its_place) {
     constexpr u32 KEEPS_ITS_PLACE = 2;           // the foot is a part of the vehicle's own record
-    vehicle::routines.set(the_vehicle, WALKER_ROUTINES);
     lists::take_out_of_battle(c, the_vehicle);
     call_game(c, ROUTINE_BODY_END, the_vehicle + walker::FOOT, KEEPS_ITS_PLACE);
-    end_as(c, the_vehicle, WALKER_ROUTINES, end_hover, free_its_place);
+    end(c, the_vehicle, free_its_place);
 }
 
 // ------------------------------------------------------------------ its legs
@@ -194,7 +191,7 @@ void step_moves(CPU* c, u32 the_vehicle) {
     }
 }
 
-// PLACE_PARTS: what its legs do, by themselves or as its driver wants.
+// What its legs do, by themselves or as its driver wants.
 void move_legs(CPU* c, u32 the_vehicle) {
     sound_of_legs(the_vehicle);
     remember_pose(the_vehicle);

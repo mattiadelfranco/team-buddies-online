@@ -2,6 +2,7 @@
 #include "game/battle/memory/things.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/vehicles/vehicle_types.h"
 #include "game/battle/weapons/shot_types.h"
 #include "game/battle/weapons/weapons.h"
 #include "game/recompiled/game_call.h"
@@ -57,6 +58,7 @@ const ByTable BY_TABLE{0};
 std::vector<const Thing*> all_types() {
     std::vector<const Thing*> all = shots::types();
     all.push_back(&weapons::WEAPON);
+    all.insert(all.end(), vehicles_ours::types().begin(), vehicles_ours::types().end());
     return all;
 }
 

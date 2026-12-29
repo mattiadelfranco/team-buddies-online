@@ -30,7 +30,6 @@ using shots::write_vector;
 
 namespace {
 
-const u32 BOSS_ROUTINES = ra(0x800C7414u);
 const u32 MIDDLE_OF_BODY = ra(0x800C73FCu);       // the way from its place to there, a position
 const u32 THROWN_FROM = ra(0x800C7404u);          // the way from its place to whom it throws, before it is turned
 const u32 THROWN_BY = ra(0x800C740Cu);            // and how fast that one goes, and where to
@@ -336,7 +335,7 @@ u32 make_boss(CPU* c, u32 the_boss, u32 number, u32 place) {
     constexpr u32 DRAWS_THEM_IN = 0;             // the number of its third weapon
     const u32 its_body = body_of(the_boss);
     make_hover(c, the_boss, number, place);
-    vehicle::routines.set(the_boss, BOSS_ROUTINES);
+    vehicle::routines.set(the_boss, THE_BOSS.mark);
     for (const walker::Part part : {walker::LEGS, walker::KICKING_LEG}) LEGS_OF_BOSS.moves.set(the_boss, part, walker::STANDS);
     make_round(its_body, body::PILLAR, RADIUS);
     body::pillar_height.set(its_body, HEIGHT);
@@ -356,9 +355,7 @@ u32 make_boss(CPU* c, u32 the_boss, u32 number, u32 place) {
     return the_boss;
 }
 
-// END
 void end_boss(CPU* c, u32 the_boss, bool free_its_place) {
-    vehicle::routines.set(the_boss, BOSS_ROUTINES);
     if (const u32 teller = who_tells(c))
         if (unit::said(teller)) sounds::stop(unit::said(teller));
     tell_of_boss(c, IT_IS_GONE);
@@ -369,10 +366,9 @@ void end_boss(CPU* c, u32 the_boss, bool free_its_place) {
         shots::set_flag(unit::body_flags, caught, unit::SHOWN);
     }
     lists::take_out_of_battle(c, the_boss);
-    end_as(c, the_boss, BOSS_ROUTINES, end_hover, free_its_place);
+    end(c, the_boss, free_its_place);
 }
 
-// FORGET
 void boss_forgets(CPU* c, u32 the_boss, u32 gone) {
     if (boss::caught(the_boss) == gone) boss::caught.set(the_boss, 0);
     if (boss::prey(the_boss) == gone) boss::prey.set(the_boss, 0);
@@ -380,7 +376,6 @@ void boss_forgets(CPU* c, u32 the_boss, u32 gone) {
 }
 
 // ------------------------------------------------------------------ its step
-// STEP
 bool step_boss(CPU* c, u32 the_boss) {
     mem_write32(QUIET_STEPS, (u32)std::max((s32)mem_read32(QUIET_STEPS) - 1, 0));
     watch_scenery(c, the_boss);
@@ -559,7 +554,7 @@ void throw_caught(CPU* c, u32 the_boss) {
 }
 
 // ------------------------------------------------------------------ its legs
-// PLACE_PARTS: what its legs do, by themselves or as its driver wants.
+// What its legs do, by themselves or as its driver wants.
 void move_legs_of_boss(CPU* c, u32 the_boss) {
     LEGS_OF_BOSS.sound_of_steps(the_boss);
     if (vehicle::driver(the_boss) && !throws(the_boss)) {

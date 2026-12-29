@@ -2,7 +2,7 @@
 // the rest of the game asks about them.
 //
 // The list has a place for each vehicle and each turret, empty or manned; how many: vehicles_most() (places_routines.h). What a new
-// one is comes from its number, which names a type; the type's species says which of the game's routines it gets. Each
+// one is comes from its number, which names a type; the type's species says of which of our types it is (vehicle_types.h). Each
 // species begins with make() below and adds what only it has.
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
@@ -17,7 +17,6 @@
 namespace vehicles_ours {
 namespace {
 
-const u32 VEHICLE_ROUTINES = ra(0x800C6634u);     // those all species share; each has a table of its own over it
 const u32 WEAPONS = ra(0x801198D8u);              // the list of the battle's weapons
 const u32 WEAPON_TYPES = ra(0x8011A528u);         // for each number -> the weapon's type
 const u32 MODEL_PLACES = ra(0x800C0A6Cu);         // -> for each number of a vehicle its place in MODELS, s16, NOT_LOADED none
@@ -168,7 +167,7 @@ void stop_drawing(u32 the_vehicle) {
     vehicle::model.set(the_vehicle, 0);
 }
 void end_weapon(CPU* c, u32 its_weapon) {
-    if (its_weapon) call_own(c, its_weapon, END, shots::END_FOR_GOOD);
+    if (its_weapon) weapons::end(c, its_weapon, true);
 }
 
 // How far a vehicle is from a place, squared, as seen from above. map_sub16: a large map is wider than 16 bits
@@ -234,7 +233,7 @@ u32 make(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     const u32 short_number = number & 0xFFFF;
     lists::begin_thing(c, the_vehicle, true);
     begin_as_a_unit(the_vehicle);
-    vehicle::routines.set(the_vehicle, VEHICLE_ROUTINES);
+    vehicle::routines.set(the_vehicle, ANY_VEHICLE.mark);
 
     const u32 type = types::vehicle_type_of(short_number);
     vehicle::type.set(the_vehicle, type);
@@ -277,7 +276,7 @@ void give_back_place(u32 the_vehicle) { lists::give_back(LIST, (u32)(s32)vehicle
 // The end of a vehicle, with its weapons, its sounds and what is drawn for it.
 void end(CPU* c, u32 the_vehicle, bool free_its_place) {
     const u32 number = vehicle::number(the_vehicle);
-    vehicle::routines.set(the_vehicle, VEHICLE_ROUTINES);
+    vehicle::routines.set(the_vehicle, ANY_VEHICLE.mark);
     stop_drawing(the_vehicle);
     end_weapon(c, vehicle::weapon(the_vehicle));
     end_weapon(c, vehicle::second_weapon(the_vehicle));
@@ -293,7 +292,7 @@ void end(CPU* c, u32 the_vehicle, bool free_its_place) {
     if (free_its_place) give_back_place(the_vehicle);
 }
 
-// FORGET: something is no more; whoever was in the vehicle leaves their seat empty.
+// Something is no more; whoever was in the vehicle leaves their seat empty.
 void forget(CPU* c, u32 the_vehicle, u32 gone) {
     const s32 seat = seat_of(the_vehicle, gone);
     if (seat == NO_SEAT) {
@@ -308,9 +307,9 @@ void forget(CPU* c, u32 the_vehicle, u32 gone) {
 // ------------------------------------------------------------------ the step of all
 // A step of every vehicle in the battle. One that is no more frees its place.
 void step_every_vehicle(CPU* c) {
-    each([&](u32 one) { call_own(c, one, BEFORE_STEPS); });
+    each([&](u32 one) { type_of_vehicle(one).before_steps(one); });
     each([&](u32 one) {
-        if (!call_own(c, one, STEP) && one) call_own(c, one, END, shots::END_FOR_GOOD);
+        if (!type_of_vehicle(one).step(c, one)) type_of_vehicle(one).end(c, one, true);
     });
 }
 
@@ -346,7 +345,7 @@ u32 taken_seats(u32 the_vehicle) { return count_seats(the_vehicle, true); }
 
 u32 empty_seats(u32 the_vehicle) { return count_seats(the_vehicle, false); }
 
-// HIDDEN_FROM: whether a unit cannot see the vehicle. Who rides it can, and the driver's own team; the crates it
+// Whether a unit cannot see the vehicle. Who rides it can, and the driver's own team; the crates it
 // carries give an invisible one away, unless only its own looks count.
 bool hidden_from(u32 the_vehicle, u32 who, bool only_looks) {
     const u32 driver = vehicle::driver(the_vehicle);
@@ -365,12 +364,6 @@ u32 new_weapon(CPU* c, u32 the_vehicle, u32 number) {
     const u32 its_type = weapon::type(its_weapon);        // a vehicle makes no move to shoot
     weapon_type::flags.set(its_type, weapon_type::flags(its_type) & ~weapon_type::WAITS_FOR_MOVE);
     return its_weapon;
-}
-
-void end_as(CPU* c, u32 the_vehicle, u32 its_routines, End end_of_base, bool free_its_place) {
-    vehicle::routines.set(the_vehicle, its_routines);
-    end_of_base(c, the_vehicle, false);
-    if (free_its_place) give_back_place(the_vehicle);
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)

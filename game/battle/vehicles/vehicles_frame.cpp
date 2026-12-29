@@ -137,9 +137,9 @@ void set_axes(u32 the_vehicle, const Vector& across, const Vector& down, const V
 }
 
 // ------------------------------------------------------------------ where it is and how it is turned
-// FIND_TURN: its middle, its velocity and its turn, from those of its wheels.
+// Its middle, its velocity and its turn, from those of its wheels.
 void find_turn(CPU* c, u32 the_vehicle) {
-    call_own(c, the_vehicle, FIND_AXES);
+    type_of_moving_vehicle(the_vehicle).find_axes(the_vehicle);
     const s32 share = vehicle::share_of_wheel(the_vehicle);
     Vector sum = {0, 0, 0}, velocity = {0, 0, 0};
     for (u32 wheel = 0; wheel < vehicle::wheels(the_vehicle); wheel++) {
@@ -157,13 +157,13 @@ void find_turn(CPU* c, u32 the_vehicle) {
     angles_of_turn(vehicle::turn.at(the_vehicle, 0), the_vehicle + vehicle::LEANS);
 }
 
-// FIND_AXES: its turn, from where its first four wheels are.
+// Its turn, from where its first four wheels are.
 void find_axes(u32 the_vehicle) {
     const Sides sides = sides_of_wheels(the_vehicle);
     set_axes_along(the_vehicle, sides.to_the_right, sides.to_the_front);
 }
 
-// FIND_AXES: the same for a walker and for the boss, which stay upright however their wheels are.
+// The same for a walker and for the boss, which stay upright however their wheels are.
 void find_axes_of_walker(u32 the_vehicle) {
     const Sides sides = sides_of_wheels(the_vehicle);
     const auto level = [](const Vector& v) { return Vector{v.x, 0, v.z}; };
@@ -222,7 +222,7 @@ void push_all(u32 the_vehicle, const Vector& push, const Vector& from) {
     }
 }
 
-// KICKS_BACK: the shot of its own gun pushes it away from where the gunner looks.
+// The shot of its own gun pushes it away from where the gunner looks.
 void kick_back(u32 the_vehicle) {
     constexpr s32 HEIGHT = -200;                         // where it is pushed, over its middle
     constexpr u16 SHAKES_FOR = 13;
@@ -236,7 +236,7 @@ void kick_back(u32 the_vehicle) {
 }
 
 // ------------------------------------------------------------------ the map
-// STAY_ON_MAP: a wheel stops at the edge of the map, which lights up when it gets there.
+// A wheel stops at the edge of the map, which lights up when it gets there.
 void stay_on_map(CPU* c, u32 the_vehicle) {
     constexpr u32 LIGHT_SIZE = 600;
     const Edges edges = edges_for_wheels();
