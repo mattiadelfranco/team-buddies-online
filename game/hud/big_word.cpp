@@ -5,6 +5,7 @@
 // its record; hd_words.cpp draws it. In place of ENG 800A5EA4, which did all of it and drew the game's own pictures.
 #include "big_word.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include "hud_results.h"
 #include "hud_routines.h"
 #include "game/recompiled/rec.h"
@@ -14,12 +15,10 @@
 namespace big_word {
 namespace {
 
-const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu);    // (its name, 1: it may be lacking) -> it
 const u32 PICTURES = ra(0x800C0424u);                // -> each of them, in the order of the names
 const u32 MATCH_STATE = ra(0x800C0480u);
 
-const u32 NAMES[] = {ra(0x8005418Cu), ra(0x80054194u), ra(0x80054198u), ra(0x800541A4u),
-                     ra(0x800541ACu), ra(0x800541B4u), ra(0x800541C0u), ra(0x800541C8u)};
+const char* const NAMES[] = {"READYX", "GOX", "EXCLAIMX", "YOUX", "YOUWINX", "YOULOSEX", "TIME_UP", "DRAWX"};
 
 // Two pictures that no word has stand between GO and YOU WIN
 u32 picture_of(Word word) {
@@ -74,11 +73,10 @@ bool makes_room(u32 a_view) {
 
 }  // namespace
 
-void find_pictures(CPU* c) {
-    constexpr u32 IT_IS_THERE = 0;
+void find_pictures() {
     u32 to = PICTURES;
-    for (const u32 name : NAMES) {
-        mem_write32(to, call_game(c, ROUTINE_FIND_PICTURE, name, IT_IS_THERE));
+    for (const char* name : NAMES) {
+        mem_write32(to, thing_pictures::record_of(name));
         to += 4;
     }
 }
@@ -117,7 +115,7 @@ void view_big_word(CPU* c) {
     using namespace big_word;
     constexpr u32 FIND_PICTURES = 1;                      // in the place of a word, and no view
     const u32 word = c->r[4], a_view = c->r[5];
-    if (word == FIND_PICTURES) find_pictures(c);
+    if (word == FIND_PICTURES) find_pictures();
     else if (word) say((Word)word, a_view);
     else {
         darken_behind_results(a_view);

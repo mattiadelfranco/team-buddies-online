@@ -50,5 +50,8 @@ const Row& row(u32 number);                          // all 0: there is none
 void add_row(u32 number, const Row& colours);        // one that the port made (team_palettes.h)
 
 const Picture* find(const std::string& name);        // nullptr: there is none
+// Its row in the console's list of them (named_picture), for what still draws from the video memory. 0: there is none
+u32 record_of(const std::string& name);
+std::string name_at(u32 address);                    // a name as the game's memory has it -> as Picture::name is written
 
 } // namespace thing_pictures

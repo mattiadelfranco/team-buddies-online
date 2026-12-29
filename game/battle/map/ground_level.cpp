@@ -50,10 +50,8 @@ u32 copy_to_stay(u32 file, u32 the_record) {
 } // namespace
 
 void read_level(CPU* c, s32 file_number) {
-    const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu);  // (its name, 1: it may be lacking) -> it, 0 none
-    const u32 NAME_OF_PAD_COLOURS = ra(0x800541F0u);
     const u32 LEVEL_FILE = ra(0x800BE004u);
-    mem_write32(FIRST_PALETTE, palette::number(palette_of(c, call_game(c, ROUTINE_FIND_PICTURE, NAME_OF_PAD_COLOURS, 0))));
+    mem_write32(FIRST_PALETTE, palette::number(palette_of(c, thing_pictures::record_of("PADCLUTS"))));
 
     const u32 file = load_disc_file((u32)file_number, battle_storage::ABOVE);
     const u32 tiles = add_tiles(c, file);

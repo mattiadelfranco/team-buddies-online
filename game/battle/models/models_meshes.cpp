@@ -3,6 +3,7 @@
 #include "game/battle/memory/battle_storage.h"
 #include "figures.h"
 #include "models.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/buddies/units.h"
 #include <algorithm>
@@ -13,7 +14,6 @@ namespace {
 const u32 WITH_EVERY_MESH = ra(0x800BD970u);       // not 0: what is read now are the models of the scenery (ground_level.cpp)
 const u32 MATCH_SETUP = ra(0x8004B394u);           // namespace setup
 
-const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu);  // (its name, 1: it may be lacking) -> it, 0 none
 const u32 ROUTINE_PALETTE = ra(0x800413A4u);       // (a picture) -> its colours
 
 u32 length(u32 marked) { return marked & ~1u; }
@@ -75,7 +75,7 @@ PicturePlace place_of(u32 picture, u32 palette) {
 void set_picture(CPU* c, u32 part) {
     const u32 name = part + mesh_part::NAME;       // the name of its bone comes there afterwards
     mem_write8(name + mesh_part_file::PICTURE_BYTES, 0);
-    const u32 picture = call_game(c, ROUTINE_FIND_PICTURE, name);
+    const u32 picture = thing_pictures::record_of(thing_pictures::name_at(name));
     const u32 palette = picture ? call_game(c, ROUTINE_PALETTE, picture) : 0;
     put_picture(part, palette ? picture : 0, palette);
 }

@@ -17,18 +17,6 @@ std::map<std::string, Number> by_name;
 std::unordered_map<u32, Row> rows;
 u32 battles = 0;
 
-// "GFX\TREE1.TIM" -> "TREE1"
-std::string name_of(u32 name_at) {
-    constexpr size_t LETTERS = 8;
-    std::string name;
-    for (u32 at = name_at; mem_read8(at); at++) name += (char)mem_read8(at);
-    name.erase(0, name.rfind('\\') + 1);             // the whole of it when it has no folder
-    name.erase(std::min({name.find('.'), LETTERS, name.size()}));
-    for (char& letter : name)
-        if (letter >= 'a' && letter <= 'z') letter = (char)(letter - 'a' + 'A');
-    return name;
-}
-
 void mark_see_through(std::vector<u16>& colours, SeeThrough see_through) {
     constexpr u16 SEEN_THROUGH = 0x8000, BLACK = 0;
     if (see_through == SeeThrough::AS_IN_FILE) return;
@@ -38,7 +26,7 @@ void mark_see_through(std::vector<u16>& colours, SeeThrough see_through) {
 
 void add_to_ours(const InFile& file, SeeThrough see_through) {
     Picture added;
-    added.name = name_of(file.name_at);
+    added.name = name_at(file.name_at);
     if (by_name.count(added.name)) return;
     const u32 at = file.at & RAM_MASK, bytes = std::min(file.bytes, RAM_BYTES - at);    // a level somebody made can say any length
     if (!disc_pictures::read(g_ram + at, bytes, added)) plog("thing_pictures: %s cannot be read\n", added.name.c_str());
@@ -46,6 +34,8 @@ void add_to_ours(const InFile& file, SeeThrough see_through) {
     by_name[added.name] = count();
     all.push_back(std::move(added));
 }
+
+const u32 RECORDS = ra(0x80049964u);                 // the console's list, in the same order as ours
 
 const u32 ROUTINE_FORGET_PICTURES = ra(0x800409E0u);
 // (-> its file, its name, how, -> where it must be in the video memory, SeeThrough) -> its number. It changes the colours in the file
@@ -103,6 +93,23 @@ void add_row(u32 number, const Row& colours) { rows[number] = colours; }
 const Picture* find(const std::string& name) {
     const auto its = by_name.find(name);
     return its == by_name.end() ? nullptr : &all[its->second];
+}
+
+u32 record_of(const std::string& name) {
+    const auto its = by_name.find(name);
+    return its == by_name.end() ? 0 : RECORDS + its->second * named_picture::SIZE;
+}
+
+// "GFX\TREE1.TIM" -> "TREE1"
+std::string name_at(u32 address) {
+    constexpr size_t LETTERS = 8;
+    std::string name;
+    for (u32 at = address; mem_read8(at); at++) name += (char)mem_read8(at);
+    name.erase(0, name.rfind('\\') + 1);             // the whole of it when it has no folder
+    name.erase(std::min({name.find('.'), LETTERS, name.size()}));
+    for (char& letter : name)
+        if (letter >= 'a' && letter <= 'z') letter = (char)(letter - 'a' + 'A');
+    return name;
 }
 
 } // namespace thing_pictures

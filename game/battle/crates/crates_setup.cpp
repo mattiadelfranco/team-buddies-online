@@ -56,7 +56,6 @@ const u32 ENG_ON_SQUARE = ra(0x80075994u);        // (thing, leave): which thing
 const u32 ENG_BODY_SIZE = ra(0x8007EBD0u);        // (body, three sides): of a box
 const u32 ENG_GROUND_HEIGHT = ra(0x800A91BCu);    // (a place): the ground's height there
 const u32 ENG_MARK_TILE = ra(0x800A5500u);        // (x, z, on): the ground's tile there is a pad's
-const u32 PARACHUTE_NAME = ra(0x800C6320u);
 
 constexpr u32 THE_PROGRAM = 0xFFFF;               // who asks for the records; for anyone else nothing is done
 
@@ -308,7 +307,7 @@ void parachute_begin() {
     const u32 models = 7;
     const u32 parachute = 0;
     figures::make_row(group, models);
-    figures::fill_row(group, parachute, PARACHUTE_NAME);
+    figures::fill_row(group, parachute, "CHUTE");
     const u32 figure = figures::take_figure();
     figure::model.set(figure, 0);
     figure::bones.set(figure, 0);

@@ -113,6 +113,7 @@ void thing_pictures_test(u32 step) {
         const std::string name = name_in_memory(record);
         ours.push_back(thing_pictures::find(name));
         if (!ours[i]) fatal("pictures test: %s is only in the video memory", name.c_str());
+        if (thing_pictures::record_of(name) != record) fatal("pictures test: %s is not at its number in the console's list", name.c_str());
         const u32 words = named_picture::wide(record);
         if (ours[i]->width != words * dots_in_word(record) || (u8)ours[i]->height != named_picture::high(record))
             fatal("pictures test: %s has another size, %u x %u", name.c_str(), ours[i]->width, ours[i]->height);
