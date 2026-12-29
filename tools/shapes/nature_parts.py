@@ -155,17 +155,23 @@ def flower(size, petals, deep=0.3, steps=4, turn=0.0):
     return [(r * math.cos(a), r * math.sin(a)) for r, a in ring]
 
 
-def spot(look, at, line, turn, along, wide, tall, sides=12, rings=3, lift=LIFT):
-    """An oval that is painted on a round thing: it follows its skin"""
+def painted(look, at, line, turn, along, outline, rings=3, lift=LIFT):
+    """A flat shape painted on a round thing: it follows its skin. outline: [(to the right, up along the line)...] around its middle"""
+    x, y = (sum(p[i] for p in outline) / len(outline) for i in (0, 1))
     rows = []
     for ring in range(rings, -1, -1):
         row = []
-        for k in range(sides):
-            u, v = (size * ring / rings * f(math.tau * k / sides) for size, f in ((wide, math.cos), (tall, math.sin)))
+        for a, b in outline:
+            u, v = x + (a - x) * ring / rings, y + (b - y) * ring / rings
             point, way = spot_on(line, along + v / length(line))
             row.append(in_world(at, turn + u / max(point[1], 1), point, way, lift))
         rows.append(row)
     return Piece(look, joined(rows))
+
+
+def oval(wide, tall, count=12):
+    """Its outline, half as wide and as tall as that"""
+    return [(wide * math.cos(math.tau * k / count), tall * math.sin(math.tau * k / count)) for k in range(count)]
 
 
 def length(line):
