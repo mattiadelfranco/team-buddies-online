@@ -180,7 +180,7 @@ void two_pads(RoutineCase& test) {
 void any_lesson(RoutineCase& test) {
     if (!any_lesson_state(test)) return;
     if (test.chance(50)) set(test, team::order_mark, team_at(0), MADE_UP_MARK);
-    set(test, order_mark::team, MADE_UP_MARK, team_at(0));
+    set(test, over_head_mark::team, MADE_UP_MARK, team_at(0));
     set(test, game_list::used, ITEM_LIST, game_list::used(ITEM_LIST));     // as it is: these are taken away one by one
     set(test, game_list::first, ANIMAL_LIST, game_list::first(ANIMAL_LIST));
     for (const u32 one : AllScenery()) set(test, thing::sector, one, thing::sector(one));

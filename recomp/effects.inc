@@ -14,6 +14,7 @@
     {"ENG", 0x80085C3Cu, "if (ours_run(c, OURS_EFFECTS, 0x80085C3Cu, effects::stop_steam_sounds)) return;"},
     {"ENG", 0x80085CD0u, "if (ours_run(c, OURS_EFFECTS, 0x80085CD0u, effects::begin_steam_sounds)) return;"},
     {"ENG", 0x80083E58u, "if (ours_run(c, OURS_EFFECTS, 0x80083E58u, effects::step_source)) return;"},
+    {"ENG", 0x80083D5Cu, "if (ours_run(c, OURS_EFFECTS, 0x80083D5Cu, effects::read_source)) return;"},
     {"ENG", 0x80084130u, "if (ours_run(c, OURS_EFFECTS, 0x80084130u, effects::begin_steam_sound)) return;"},
     {"ENG", 0x8008410Cu, "if (ours_run(c, OURS_EFFECTS, 0x8008410Cu, effects::stop_steam_sound)) return;"},
     {"ENG", 0x80085EA8u, "if (ours_run(c, OURS_EFFECTS, 0x80085EA8u, effects::make_puff)) return;"},

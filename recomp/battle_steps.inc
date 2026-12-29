@@ -37,6 +37,7 @@
     BATTLE(0x8007057Cu, crate_zone_rows_read),
     BATTLE(0x800713B4u, level_hidden_toys_read),
     BATTLE(0x800717A0u, level_places_choose),
+    BATTLE(0x80097090u, level_backdrop_begin),    // ENG 80096FC0 is a part of it
     // what an item on the ground answers (game/battle/items/battle_items.cpp)
     BATTLE(0x80073548u, items::tell_kind),
     BATTLE(0x80073550u, items::tell_sort),

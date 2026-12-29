@@ -13,7 +13,7 @@ using effect_shapes::V3, effect_shapes::Watcher;
 using mark_drawings::Strip, mark_drawings::Strips;
 
 // The pictures of the effects that are marks, by their numbers in the game (seen_effect::look)
-enum Look : u8 { ATTACK = 7, BUILD = 22, DEFEND = 23, GLOBE = 41 };
+constexpr u8 GLOBE = 41;
 
 // ---------------------------------------------------------------- the button over a seat
 // Which device a player has in hand: the last one used, or the one chosen in the settings; when several play here, their own
@@ -107,8 +107,8 @@ Mark mark_of(u32 effect) {
     if (kind == marks::OVER_HEAD) {
         constexpr float ABOVE_ITS_POINT = .657f;   // the bubble's: its place is just over the head
         if (const u16 icon = over_head_mark::says(effect); icon != over_head_mark::SAYS_NOTHING) return {mark_drawings::bubble_with(icon), size, ABOVE_ITS_POINT};
-        if (look == ATTACK || look == BUILD || look == DEFEND)
-            return {&mark_drawings::order(look == ATTACK ? HD_ATTACK : look == BUILD ? HD_BUILD : HD_DEFEND), size * FILLS_THE_PICTURE, MIDDLE};
+        if (look == marks::ATTACK || look == marks::BUILD || look == marks::DEFEND)
+            return {&mark_drawings::order(look == marks::ATTACK ? HD_ATTACK : look == marks::BUILD ? HD_BUILD : HD_DEFEND), size * FILLS_THE_PICTURE, MIDDLE};
     }
     return {nullptr, 0, 0};
 }
