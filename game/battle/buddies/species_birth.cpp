@@ -99,6 +99,9 @@ void end_biped_with_picture(CPU* c, u32 one, bool free_memory) {
 
 }  // namespace
 
+u32 quadruped_make_bare(CPU* c, u32 one) { return make_bare(c, one, QUADRUPED); }
+u32 biped_make_bare(CPU* c, u32 one) { return make_bare(c, one, BIPED); }
+
 // ---------------------------------------------------------------- Buddies: the beginning, and the ghost's own end
 u32 plain_buddy_begin(CPU* c, u32 buddy, bool in_battle) { return call_game(c, ROUTINE_BEGIN_BUDDY, buddy, in_battle); }
 u32 commando_begin(CPU* c, u32 buddy, bool in_battle) { return begin_buddy(c, buddy, in_battle, COMMANDO); }
@@ -253,9 +256,8 @@ void house_animal_end(CPU* c) { end_biped_with_picture(c, c->r[4], lists::frees_
 void biped_end(CPU* c) { end_biped_with_picture(c, c->r[4], lists::frees_memory(c->r[5])); }             // ENG 8006AA74
 void fighter_end(CPU* c) { end_biped_with_picture(c, c->r[4], lists::frees_memory(c->r[5])); }           // ENG 8006C068
 
-// Each of these two takes a place in memory and gives it back as a record of an animal, not in the battle yet
-u32 quadruped_make_bare(CPU* c) { return make_bare(c, c->r[4], QUADRUPED); }    // ENG 800673E8
-u32 biped_make_bare(CPU* c) { return make_bare(c, c->r[4], BIPED); }            // ENG 8006A6FC
+u32 quadruped_make_bare(CPU* c) { return quadruped_make_bare(c, c->r[4]); }    // ENG 800673E8
+u32 biped_make_bare(CPU* c) { return biped_make_bare(c, c->r[4]); }            // ENG 8006A6FC
 
 // An animal leaves the ground's square, and no one points at it any more
 void animal_leaves(CPU* c) { lists::take_out_of_battle(c, c->r[4]); }        // ENG 80067774, 8006AB1C

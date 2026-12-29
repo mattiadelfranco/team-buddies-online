@@ -8,12 +8,11 @@
 #include "game/battle/sounds/battle_sounds.h"
 #include "types.h"
 #include "game/battle/vehicles/vehicle_set.h"
+#include "game/battle/items/toys.h"
 #include <algorithm>
 
 namespace types {
 namespace {
-
-const u32 ROUTINE_FIND_TOY = ra(0x80074584u);      // (toy::kind, which of that kind) -> the toy, 0 none
 
 // ---------------------------------------------------------------- vehicles
 // Speeds are in 64ths in a row, angles in 4096ths
@@ -172,13 +171,13 @@ u16 weapon_marks_by_number(u32 number) {
     return (is_in(BETTER_WEAPONS, number) ? weapon_type::BETTER : 0) | (is_in(LONG_SOUNDS, number) ? weapon_type::LONG_SOUND : 0);
 }
 
-void fill_vehicle(CPU* c, u32 number, u32 disc_row) {
+void fill_vehicle(u32 number, u32 disc_row) {
     const u32 type = vehicle_type_of(number), row = vehicle_row_of(number, disc_row);
     const u32 like = vehicle_like(number);         // what the code knows it as
     const u32 species = vehicle_row::species(row);
     vehicle_type::number.set(type, like);
     vehicle_type::species.set(type, species);
-    vehicle_type::toy.set(type, call_game(c, ROUTINE_FIND_TOY, toy::VEHICLE, vehicle_toy(like)));
+    vehicle_type::toy.set(type, toys::find(toy::VEHICLE, vehicle_toy(like)));
     copy_numbers(type, row);
     work_out_turning(type);
     clear_parts(type);
@@ -263,7 +262,7 @@ void fill_shot(u32 number, u32 disc_row, u32 disc_kind) {
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/types.inc)
-void vehicle_from_row(CPU* c) { fill_vehicle(c, (u16)c->r[4], c->r[5]); }   // GAME 800F6E58
+void vehicle_from_row(CPU* c) { fill_vehicle((u16)c->r[4], c->r[5]); }   // GAME 800F6E58
 void weapon_from_row(CPU* c) { fill_weapon(c->r[4], c->r[5]); }             // GAME 801044B4
 void shot_from_row(CPU* c) { fill_shot(c->r[4], c->r[5], c->r[6]); }        // GAME 80107588
 
