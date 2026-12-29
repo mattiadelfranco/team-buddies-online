@@ -2413,7 +2413,7 @@ inline constexpr Field<s16> battle_type{18};
 enum BattleType : s16 { STORY, DEATH_MATCH, CAPTURE, DOMINATION, BOMB_BALL };
 inline constexpr u32 MAP_EMPTY_TEAM_STAYS = 7;      // on this map a team without members stays an enemy to the others
 inline bool has(u32 setup, u32 trait) { return battle_type_has((u32)battle_type(setup), trait); } // battle_trait (rec.h)
-inline constexpr Field<u32> tutorial{20};         // not 0: two pads without bases and no mission, as the tutorial has
+inline constexpr Field<u32> tutorial{20};         // 0 in every battle; the lessons are in the story's own game
 inline constexpr Field<u32> story{28};            // not 0: the story is played: what is won is kept (progress), and on four of
                                                    // the maps the enemies of player 1 begin as units of another type
 inline constexpr Field<s16> steps_left{32};       // until time is up; below 0: it never is

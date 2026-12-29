@@ -135,7 +135,6 @@ void buddy_comes(CPU* c, const Toy& it) {
     if (!team_has_room(team::alive(a_team))) return scatter_powerups(c, it.place, POWERUPS_INSTEAD);
     const u32 one = new_member(c, it, a_team);
     step_back_from(it.who, it.place);
-    if (setup::tutorial(MATCH_SETUP)) return;
     look_at_new_member(c, it.who, one);
     if (team::number(a_team) < setup::players(MATCH_SETUP)) call_game(c, ROUTINE_TELL_NAME, it.toy, 0);
 }

@@ -214,7 +214,6 @@ void thing_to_measure(RoutineCase& test) {
     if (!one) return;
     test.argument(0, one);
     set(test, scenery::flags, one, scenery::flags(one) ^ (test.chance(30) ? test.pick({scenery::GRAVESTONE, scenery::WRECKED, scenery::BODY_OF_PARTS}) : 0));
-    if (test.chance(20)) test.set32(setup::tutorial.at(MATCH_SETUP), 1);
 }
 
 void file_of_types(RoutineCase& test) {
