@@ -9,7 +9,7 @@ The game reads them from `levels/` beside the program, or from `maker/` in a rel
 **What is in here and what is not.** The format is ours; the layouts and the rules are those of the original game, number for number,
 and are here by decision of the project's owner, for these files only. No picture, colour, model, sound or word of the game is in them.
 What the ground shows has names of ours (`shared/ground/known_tiles.inc`), and the ground is drawn from those with colours of ours; the
-things on it are only named or numbered, and what the game needs of them comes from the player's own disc (`converter/level_things.h`).
+things on it are only named or numbered, and what they measure is in `models/`.
 Where a rule shows a message, its text has the message's number. This is not a precedent for other data of the disc (`AGENTS.md`).
 
 - They were written once by `tools/level_texts.py` from the disc. From now on these texts are what is changed.

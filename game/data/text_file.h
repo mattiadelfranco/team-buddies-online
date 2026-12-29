@@ -40,6 +40,9 @@ struct Sections {
 // The lines of a text that has no sections. What follows a # is left out, and so are lines without words
 Lines lines_of(std::string_view all);
 
+// FNV-1a, 64 bits, of what lines say: remarks and spaces do not count. before: that of the texts before this one
+uint64_t hash_of(const Lines& lines, uint64_t before = 14695981039346656037ull);
+
 // Lines that are empty or begin with # are left out. The first word has to be `mark`. The words are parts of `all`, which has to stay
 Sections read(std::string_view all, const char* mark, const std::vector<const char*>& names);
 
