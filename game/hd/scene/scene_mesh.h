@@ -1,6 +1,5 @@
-// scene_mesh.h - the shape of a part of a model that wears flat pictures: its corners and the faces between them. A level brings some
-// along (level_shapes.h), and a few of the port's own wear one of its drawings (tools/shapes/pictured.py). Most of what stands for the
-// disc's models is in colours alone, and is not here (hd_arm_of).
+// scene_mesh.h - the shape of a part of a model that a level brought along (level_shapes.h): its corners and the faces between
+// them. Of the disc's own models the port has drawings, and their shapes are not there.
 #pragma once
 #include "game/console/psx.h"
 #include "game/battle/weapons/shots.h"
@@ -28,7 +27,6 @@ struct Mesh {
     std::vector<MeshFace> faces;               // in the order the game draws them
 };
 
-bool has_mesh(u32 shape);                      // by its number (mesh_part::shape)
-Mesh numbered_mesh(u32 shape);                 // the level's, or else the port's own; empty where there is none
+Mesh mesh_of_level(u32 shape);                 // by its number (mesh_part::shape); empty where no level brought it
 
 }

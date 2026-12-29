@@ -1,19 +1,10 @@
-// scene_mesh.cpp - see scene_mesh.h
+// scene_mesh.cpp - the shape of a part of a model that a level brought along (scene_mesh.h)
 #include "scene_mesh.h"
 #include "game/data/level_shapes.h"
-#include <map>
 
 namespace scene {
 namespace {
 
-const std::map<u32, Mesh>& of_port() {
-    static const std::map<u32, Mesh> MESHES = {
-#include "pictured_shapes.inc"
-    };
-    return MESHES;
-}
-
-// ---------------------------------------------------------------- a level's
 // A shape as its file has it: groups of three corners and faces between corners, one after the other in the order they are drawn in,
 // up to a word that is 0. The first word of each tells which it is and has four numbers of 6 bits, from the lowest on: under which
 // three of 64 numbers a group's corners are kept from there on, or between which of those kept a face lies
@@ -53,10 +44,14 @@ MeshFace face_of(const KeptCorners& kept, const u32* record) {
     return face;
 }
 
-Mesh read(const std::vector<u32>& words) {
+} // namespace
+
+Mesh mesh_of_level(u32 shape) {
     Mesh mesh;
+    const std::vector<u32>* const words = level_shapes::words_of(shape);
+    if (!words) return mesh;
     KeptCorners kept = {};
-    const u32* record = words.data();
+    const u32* record = words->data();
     while (const u32 first_word = *record) {
         if (first_word & IS_FACE) {
             mesh.faces.push_back(face_of(kept, record));
@@ -67,16 +62,6 @@ Mesh read(const std::vector<u32>& words) {
         }
     }
     return mesh;
-}
-
-} // namespace
-
-bool has_mesh(u32 shape) { return level_shapes::words_of(shape) || of_port().count(shape); }
-
-Mesh numbered_mesh(u32 shape) {
-    if (const std::vector<u32>* const words = level_shapes::words_of(shape)) return read(*words);
-    const auto own = of_port().find(shape);
-    return own != of_port().end() ? own->second : Mesh{};
 }
 
 } // namespace scene

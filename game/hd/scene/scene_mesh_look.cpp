@@ -2,6 +2,7 @@
 #include "scene_mesh_look.h"
 #include "game/battle/memory/game_records.h"
 #include "scene_face_look.h"
+#include "game/data/level_shapes.h"
 #include "game/hd/models/picture_part.h"
 #include "game/renderer/texpack.h"
 #include <algorithm>
@@ -176,9 +177,9 @@ void add_half_seen(Drawing& drawing, const PlacedMesh& placed) {
 
 // ----------------------------------------------------------------
 void add_mesh(Drawing& drawing, const PlacedPart& part, const MeshStyle& style) {
-    if (!has_mesh(part.shape)) return;   // neither the level nor the port has a shape for it: nothing is seen
-    if (part.look.is_see_through) add_half_seen(drawing, {part.who, part.place, numbered_mesh(part.shape), part.look});
-    else drawing.solid(part.who, part.place, kept_solid(hash_of(part, style), part.look, style, [&] { return numbered_mesh(part.shape); }));
+    if (!level_shapes::words_of(part.shape)) return;   // the port has no drawing of one of the disc's: nothing is seen of it
+    if (part.look.is_see_through) add_half_seen(drawing, {part.who, part.place, mesh_of_level(part.shape), part.look});
+    else drawing.solid(part.who, part.place, kept_solid(hash_of(part, style), part.look, style, [&] { return mesh_of_level(part.shape); }));
 }
 
 void add_mesh(Drawing& drawing, const PlacedMesh& mesh, const MeshStyle& style) {
@@ -188,7 +189,7 @@ void add_mesh(Drawing& drawing, const PlacedMesh& mesh, const MeshStyle& style) 
 
 // Asked of every part of every view, so each answer is kept as long as the pictures are the same
 bool shows_pictures_of_level(const PlacedPart& part) {
-    if (!texpack::active() || !has_mesh(part.shape)) return false;
+    if (!texpack::active() || !level_shapes::words_of(part.shape)) return false;
     static u32 s_generation = 0;
     static std::unordered_map<u64, bool> s_answers;     // by the hash of the part
     static std::unordered_map<u32, bool> s_before_hit;  // by its shape: white for a moment, it has no picture to look for
@@ -199,7 +200,7 @@ bool shows_pictures_of_level(const PlacedPart& part) {
     }
     if (part.look.is_hit) return s_before_hit[part.shape];
     const auto [answer, is_new] = s_answers.try_emplace(hash_of(part, {}));
-    if (is_new) answer->second = level_has_pictures_for(numbered_mesh(part.shape), part.look);
+    if (is_new) answer->second = level_has_pictures_for(mesh_of_level(part.shape), part.look);
     return s_before_hit[part.shape] = answer->second;
 }
 

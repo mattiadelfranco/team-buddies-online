@@ -1,4 +1,4 @@
-// scene_mesh_look.h - the look of the models that wear flat pictures: from the shape of a part (scene_mesh.h) and its picture and
+// scene_mesh_look.h - the look of the models that a level brings: from the shape of a part (scene_mesh.h) and its picture and
 // palette, a solid of the port's with a sheet of our pictures on it, kept as long as it is seen (HdSolid).
 //
 // A face whose picture the port has a drawing of (hd_picture_of) shows that; one of a plain colour is plain; any other - a level
