@@ -8,6 +8,7 @@
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/weapons/weapon_set.h"
+#include "shared/team_colours.h"
 #include <algorithm>
 #include <iterator>
 
@@ -61,7 +62,7 @@ const u32 FIRST_VOICE = ra(0x8004A674u);             // u16: the number of the f
 const u32 SECONDS_NOW = ra(0x8004A65Cu);             // u16: since the battle began
 const u32 SAID_AT = ra(0x80047988u);                 // u16 for each loaded voice: the second in which it was last said,
 const u32 ANYTHING_SAID_AT = ra(0x8004A668u);        // and any of them
-const u32 PEOPLES = ra(0x80047978u);                 // a byte for each colour of a team: its people
+const u32 PEOPLES = ra(0x80047978u);                 // a byte for each of the disc's colours of a team: its people
 
 // What a unit is called up with to fight, and may always say
 constexpr u32 FIRST_ANSWER = 37, LAST_ANSWER = 39;
@@ -100,8 +101,8 @@ void show_sign(CPU* c, u32 which, u32 speaker) {
     const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);  // () -> its record, 0 when there are too many
     const u32 ROUTINE_MAKE_MARK = ra(0x8008C87Cu);   // (a record, a team or 0, a place, 1, a thing, how high over it, the sign)
     constexpr u32 NO_TEAM = 0, UNKNOWN_1 = 1, HEIGHT = 256;
-    const u32 effect = shots::call_game(c, ROUTINE_NEW_EFFECT);
-    shots::call_game(c, ROUTINE_MAKE_MARK, {effect, NO_TEAM, speaker + unit::POSITION, UNKNOWN_1, speaker, HEIGHT, (u32)sign});
+    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
+    call_game(c, ROUTINE_MAKE_MARK, {effect, NO_TEAM, speaker + unit::POSITION, UNKNOWN_1, speaker, HEIGHT, (u32)sign});
 }
 
 }  // namespace
@@ -148,7 +149,9 @@ u32 sounds::play_voice(CPU* c, u32 which, u32 position, s32 loudness, u32 speake
     return sound;
 }
 
-u32 sounds::people_of_colour(u32 colour) { return mem_read8(PEOPLES + colour); }
+u32 sounds::people_of_colour(u32 colour) {
+    return mem_read8(PEOPLES + (team_colours::is_of_port((int)colour) ? team_colours::of((int)colour).alike : (int)colour));
+}
 
 u32 sounds::voice_of_shot(u32 type) {
     enum Boast : u32 { OF_FIRE, OF_ICE, OF_ONE_THAT_SEEKS, OF_SMALL_BLAST, OF_BIG_BLAST, OF_FUSE };

@@ -494,6 +494,19 @@ void Drawing::show_on_ground(const SceneCamera* before, float ox, float oy, cons
     show_flat(on_ground_, before, ox, oy, state);
 }
 
+void Drawing::show_on_picture(float ox, float oy, const GpuDrawState& state) const {
+    constexpr float SAME_FOR_ALL = 1;             // how far ahead: nothing is before or behind it
+    GpuDrawState flat = state;
+    flat.hd_deep = DEEP_OFF;
+    for (const std::vector<PictureCorner>& corners : on_picture_) {
+        std::vector<HdVertex> shown;
+        shown.reserve(corners.size());
+        for (const PictureCorner& corner : corners) shown.push_back({corner.x, corner.y, SAME_FOR_ALL, corner.rgb[0], corner.rgb[1], corner.rgb[2]});
+        g_renderer->hd_model(shown.data(), (int)shown.size(), ox, oy, flat, false, 0);
+        if (g_interp_on) interp_rec_model(shown, ox, oy, flat, false);
+    }
+}
+
 void Drawing::show_flat(const std::vector<Loose>& all, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const {
     GpuDrawState deep = state;
     deep.hd_deep = DEEP_SEEN;
@@ -504,6 +517,7 @@ void Drawing::show_flat(const std::vector<Loose>& all, const SceneCamera* before
 void Drawing::show(float ox, float oy, const GpuDrawState& state) const {
     if (camera_.reach <= 0) return;
     show_all_solid(ox, oy, state);
+    show_on_picture(ox, oy, state);
     GpuDrawState deep = state;
     deep.hd_deep = DEEP_SEEN;
     deep.hd_thing = 0;

@@ -3,6 +3,7 @@
 // One order, FIGHT_FROM_THE_AIR, only makes smaller ones by the plane it sits in: get away from the enemy, turn to it, dive at
 // it. The others carry those out, with the ways to fly of ai_fly.cpp; the plane with bombs drops them as it passes over.
 #include "ai.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/maths/calculations.h"
 #include <initializer_list>
 

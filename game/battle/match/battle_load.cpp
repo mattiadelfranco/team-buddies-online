@@ -1,12 +1,16 @@
 // battle_load.cpp - the rewrite's battle family: a battle is loaded. All it needs is read from the disc, the level is laid
 // out, and everything that counts, moves or is drawn is set back to its start. It says how far it is (loading_progress.h).
+#include "battle_routines.h"
 #include "loading_progress.h"
+#include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/battle_storage.h"
 #include "pictures.h"
+#include "game/battle/weapons/weapon_routines.h"
 #include "game/data/disc_files.h"
 #include "game/hud/big_word.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"
+#include "game/battle/map/team_palettes.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/camera/view_camera.h"
 #include <initializer_list>
@@ -65,8 +69,7 @@ const u32 PAD_ROWS = ra(0x8004CE38u);                // a row for each pad
 constexpr u32 PAD_ROW_BYTES = 16, PAD_SMALL_MOTOR = 12, PAD_BIG_MOTOR = 13;   // u8 each
 
 void clear_words(CPU* c, u32 from, u32 count) {
-    c->r[6] = count;
-    call_game(c, ROUTINE_FILL_WORDS, from, 0);
+    call_game(c, ROUTINE_FILL_WORDS, from, 0, count);
 }
 
 void nobody_has_won() {
@@ -314,6 +317,7 @@ void set_up_scenery(CPU* c) {
     for (const u32 map : MAPS_IN_RUINS)
         if (setup::map(MATCH_SETUP) == map) call_game(c, RUIN_BASES);
     if (setup::has(MATCH_SETUP, battle_trait::BALL)) call_game(c, SET_UP_GOALS);
+    team_palettes::make_for_scenery(c);
 }
 
 u32 name_of_counted_picture() {

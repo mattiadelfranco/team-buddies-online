@@ -8,7 +8,7 @@ namespace {
 
 const u32 ROUTINE_SHOW_ORDER = ra(0x80096638u);      // (an order, a unit): that one makes the move with which it takes it
 const u32 ROUTINE_THINK_OF = ra(0x800CCDB8u);        // (a mind, an order, a vote): one more thing it could do, as good as that
-const u32 ROUTINE_OBEY = ra(0x800CCE40u);            // (a mind, an order, who gives it): it does that now
+const u32 ROUTINE_OBEY = ra(0x800CCE40u);            // (a mind, an order, who gives it, about what): it does that now
 const u32 ROUTINE_CARRIES = ra(0x800546F8u);         // (a unit) -> not 0: its arms are full
 
 constexpr u32 HEARS_NO_ONE = 6;                      // an attitude it can be given
@@ -30,9 +30,7 @@ u32 unit_give_order(CPU* c) {
     const u32 buddy = c->r[4], other = c->r[5], order = c->r[6], vote = c->r[7];
     if (!same_team(buddy, other)) return 0;
     call_game(c, ROUTINE_SHOW_ORDER, order, other);
-    c->r[6] = order;
-    c->r[7] = vote;
-    return call_own(c, other, own_routine::TAKE_ORDER, buddy);
+    return call_own(c, other, own_routine::TAKE_ORDER, buddy, order, vote);
 }
 
 // ENG 80058170 (unit, who gives it, order, vote) -> 1: its mind has it, 0: its player steers it, or it hears no one
@@ -40,9 +38,8 @@ u32 unit_take_order(CPU* c) {
     const u32 buddy = c->r[4], giver = c->r[5], order = c->r[6], vote = c->r[7], its_mind = buddy + unit::MIND;
     const bool hears = unit::control(buddy) != unit::BY_PLAYER && mind::attitude_given(its_mind) != HEARS_NO_ONE;
     if (hears) {
-        const bool at_once = is_command(order);
-        c->r[6] = at_once ? giver : vote;
-        call_game(c, at_once ? ROUTINE_OBEY : ROUTINE_THINK_OF, its_mind, (u16)order);
+        if (is_command(order)) call_game(c, ROUTINE_OBEY, its_mind, (u16)order, giver, vote);
+        else call_game(c, ROUTINE_THINK_OF, its_mind, (u16)order, vote);
     }
     return hears;
 }

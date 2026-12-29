@@ -13,6 +13,7 @@
 // battle's words ("GO!"). A model whose picture finds no room gets one that is there already.
 #include <algorithm>
 #include <vector>
+#include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
 #include "game/recompiled/rec.h"

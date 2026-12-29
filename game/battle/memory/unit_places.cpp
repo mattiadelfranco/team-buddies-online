@@ -3,6 +3,7 @@
 #include "unit_places.h"
 #include "game/battle/map/level_parts.h"
 #include "game/battle/buddies/units.h"
+#include "game/battle/map/map_size_routines.h"
 
 namespace {
 

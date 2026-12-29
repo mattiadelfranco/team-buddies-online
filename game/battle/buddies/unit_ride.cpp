@@ -3,6 +3,7 @@
 //
 // A vehicle has up to nine seats, the first the driver's. A unit in one is no thing of its own any more: it has no
 // shape to bump into, does not move, and the vehicle's code carries it along.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "units.h"
 
@@ -102,9 +103,7 @@ void mark_for_player(CPU* c, u32 buddy, const Seat& seat) {
     const bool marked_for_it = mem_read32(MARKED_UNIT) == buddy;
     if (marked_for_it && unit::near_vehicle(buddy) == seat.vehicle && unit::near_seat(buddy) == seat.number) return;
     const u32 mark = call_game(c, ROUTINE_NEW_MARK);
-    c->r[6] = buddy;
-    c->r[7] = (u32)seat.number;
-    call_game(c, ROUTINE_MARK_SEAT, mark, seat.vehicle);
+    call_game(c, ROUTINE_MARK_SEAT, mark, seat.vehicle, buddy, (u32)seat.number);
     if (!marked_for_it) mem_write32(MARKED_UNIT, buddy);
 }
 
@@ -129,8 +128,7 @@ void get_into(CPU* c, u32 buddy, u32 the_vehicle, u32 seat) {
 
     clear_vector(unit::speed_x.at(buddy));
     clear_vector(unit::thrown_x.at(buddy));
-    c->r[6] = seat;
-    call_game(c, ROUTINE_SEAT_TAKEN, the_vehicle, buddy);
+    call_game(c, ROUTINE_SEAT_TAKEN, the_vehicle, buddy, seat);
     unit::body_flags.set(buddy, unit::body_flags(buddy) & ~(unit::ON_FOOT | unit::IN_AIR));
 
     u32 hidden = 0;
@@ -202,9 +200,7 @@ void get_out(CPU* c, u32 buddy) {
 void give_own_weapon(CPU* c, u32 buddy) {
     const s32 number = unit_type::own_weapon(unit::type(buddy));
     if (number == unit_type::NOTHING) return;
-    c->r[6] = 0;
-    c->r[7] = 1;
-    call_game(c, ROUTINE_GIVE_WEAPON, buddy, (u8)number);
+    call_game(c, ROUTINE_GIVE_WEAPON, buddy, (u8)number, 0, 1);
 }
 
 void give_own_vehicle(CPU* c, u32 buddy) {

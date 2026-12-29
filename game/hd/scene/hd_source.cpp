@@ -14,12 +14,15 @@
 #include "game/battle/memory/battle_storage.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/hd/models/hd_card.h"
+#include "game/hud/hud_routines.h"
 #include "game/tests/hd_left.h"
 #include "game/hd/models/hd_scene.h"
 #include "game/hd/ground/hd_world.h"
 #include "game/recompiled/region.h"
+#include "hd_scene_routines.h"
 #include "scene.h"
 #include "game/tests/scene_check.h"
+#include "scene_numbers.h"
 #include "scene_things.h"
 #include <algorithm>
 #include <array>
@@ -61,7 +64,6 @@ std::unordered_set<u32> s_hidden;
 struct Span { u32 lo, hi; int obj; int age; int view; };
 std::vector<Span> s_spans;               // parts of models, the same
 bool s_view;                             // inside a view's drawing
-bool s_park;                             // ... the story map's (ROT 800C6234), which has no ground of squares and no rim
 struct Tree { float x, z, size; };       // where, in squares, and how large its shadow is
 std::unordered_map<u32, Tree> s_trees;   // those drawn so far, by object
 u32 s_obj_at;                            // where it is in the game's memory
@@ -74,7 +76,6 @@ std::unordered_map<u32, std::vector<HdTurn>> s_turns;   // what is drawn where t
 std::unordered_map<int, std::vector<u32>> s_models;
 std::unordered_set<int> s_inked;                        // models whose ink is drawn
 std::unordered_set<u32> s_held;                         // packets not drawn in their place...
-std::unordered_map<u32, std::vector<u32>> s_after;      // ...but after this packet
 std::unordered_map<u32, std::vector<u32>> s_before;     // see-through models: hd_src_before()
 std::unordered_map<u32, std::array<u32, 2>> s_veils;    // hd_src_veil()
 std::unordered_set<int> s_veiled;
@@ -162,16 +163,17 @@ static View& note_view(const SceneCamera& camera) {
     return view;
 }
 
-// Every view of a frame has a list of its own, and they come in the same order in each frame
-int hd_src_views_of_a_frame() {
+// Every view of a frame has a list of its own, and they come in the same order in each frame: a view has the number it had a
+// frame before and these
+static int views_of_a_frame() {
     const u32 VIEWS = ra(0x8004B394u);         // u16: how many the battle has
     return std::max(1, (int)mem_read16(VIEWS));
 }
 
 static std::optional<SceneCamera> camera_a_frame_before(const SceneCamera& camera) {
     constexpr double ANOTHER_PLACE = 1500;     // the game's units: no camera moves so far in a frame
-    const auto before = s_last_views.find(s_views - hd_src_views_of_a_frame());
-    if (before == s_last_views.end() || before->second.seen.islands) return std::nullopt;
+    const auto before = s_last_views.find(s_views - views_of_a_frame());
+    if (before == s_last_views.end()) return std::nullopt;
     const HdWorldPlace now = hd_eye_of(camera), then = hd_eye_of(before->second.seen);
     if (std::hypot(now.x - then.x, now.y - then.y, now.z - then.z) >= ANOTHER_PLACE) return std::nullopt;
     return before->second.seen;
@@ -185,16 +187,14 @@ static void note_battle_view(u32 part_of_screen, u32 view) {
     noted.seen.ground = hd_squares_of(scene);
     const auto things = std::make_shared<scene::Drawing>(scene.camera);
     scene::add_things(scene, *things);
+    hd_words_over_things(scene::numbers_over_things(scene));
     noted.seen.things = things;
     s_port_draws.clear();
     for (const scene::Thing& one : scene.things) s_port_draws[one.at & RAM_MASK] = scene::port_draws(one);
 }
 
-static bool s_park_now;
-bool hd_src_park_now() { return s_park_now; }
 void hd_src_view(u32 part_of_screen, u32 view) {
     s_view = hd_on();
-    s_park_now = false;
     if (s_view) forget_old();
     hd_fx_view(true);
     s_views++;
@@ -204,7 +204,6 @@ void hd_src_view(u32 part_of_screen, u32 view) {
 }
 
 int hd_src_views() { return s_views; }
-bool hd_src_in_battle_view() { return s_view && !s_park; }
 void hd_src_view_end(CPU*) {
     hd_left_view_ends();
     scene_check_view_ends();
@@ -213,7 +212,7 @@ void hd_src_view_end(CPU*) {
     hd_fx_view(false);
 }
 
-void hd_src_view_opens() { if (s_view && !s_park) s_last_views[s_views].opens = prim_pos(); }
+void hd_src_view_opens() { if (s_view) s_last_views[s_views].opens = prim_pos(); }
 
 void hd_src_square(u32 entry) {
     if (!s_view) return;
@@ -254,33 +253,6 @@ static float shade_of(u32 object) {
     const auto begins = [&](const char* with) { return !strncmp(name, with, strlen(with)); };
     if (!begins("INF_TREE_") && !begins("FRN_TREELONG_") && !begins("FRN_TREE_ROUND")) return 0;
     return mem_read32(object + TYPE) == STANDS ? WHOLE : STUMPS;
-}
-
-// The story map (ROT 800C6234): models in a view of its own, without the ground's squares
-void hd_src_park() {
-    cd_story_map(); // its music
-    s_view = hd_on();
-    if (s_view) forget_old();
-    s_park = s_park_now = true;
-    hd_fx_view(true); // the stars of a crate that is chosen
-    s_views++;
-    s_obj = s_depth = 0;
-    // The sky comes in 16 parts, and the game leaves out those its own 4:3 picture would not show: in 16:9 they are seen
-    if (g_gpu_widescreen_hack) mem_write16(0x1F800380u, 0xFFFF);
-    if (s_view) hd_left_view_begins();
-}
-void hd_src_park_end() {
-    hd_left_view_ends();
-    s_park = false;
-    hd_fx_view(false);
-    if (s_view) s_used[mem_read32(DRAW_BUF)].hi = prim_pos();
-    s_view = false;
-}
-void hd_src_prop() { // a medal, a crate, an island or one of the things that stand on it
-    if (!s_view) return;
-    s_depth = 0;
-    s_obj_at = 0;
-    s_obj = s_next_obj = s_next_obj % 0x7FFF + 1;
 }
 
 static Tree tree_of(u32 object, float size) { return {hd_mid() + (s16)mem_read16(object + 8) / 512.f, hd_mid() + (s16)mem_read16(object + 12) / 512.f, size}; }
@@ -343,7 +315,6 @@ void hd_src_part_end(CPU*) {
     if (!s_view || !s_obj || s_depth <= 0 || --s_depth) return;
     const u32 hi = prim_pos();
     if (hi <= s_open || s_spans.size() >= 8192) return;
-    if (s_park) hd_model_spot(s_open, hi);
     if (!s_spans.empty() && s_spans.back().obj == s_obj && s_spans.back().hi == s_open) s_spans.back().hi = hi;
     else s_spans.push_back({s_open, hi, s_obj, 0, s_views});
 }
@@ -384,14 +355,6 @@ void hd_src_ground_end(CPU*) {
 }
 
 void hd_src_sky() { // the game's sky of shaded cells: on a map that keeps it, its colours are noted and the port draws them
-    if (s_park) { // the story map has nothing else behind it
-        if (!s_view) return;
-        const u32 PART_OF_STORY_MAP = ra(0x800CE93Cu); // -> the part of the screen it has (view_picture)
-        HdView& view = note_view(scene::camera_of(mem_read32(PART_OF_STORY_MAP))).seen;
-        view.backdrop = view.islands = true;
-        far_begins(FAR_BACKDROP);
-        return;
-    }
     if (!s_view || !hd_back_on()) return;
     if (HdView& view = s_last_views[s_views].seen; hd_back_own() && view.backdrop) {
         const u32 at = 0x1F80037Cu, colours = ra(0x800C00E8u);
@@ -438,7 +401,6 @@ void hd_src_list(u32 addr) {
     s_models.clear();
     s_inked.clear();
     s_held.clear();
-    s_after.clear();
     s_begins.clear();
     s_world_ends.clear();
     s_behind.clear();
@@ -459,21 +421,10 @@ void hd_src_list(u32 addr) {
     hd_model_list();
     std::unordered_map<int, std::vector<Drawn>> faces; // a model's packets, but for the see-through ones
     std::vector<Entry> order;
-    std::vector<u32> sunk_ones; // the faces of its foot
-    u32 hill = 0; // the last one of the hill in the middle of the story map's island
     std::sort(s_far.begin(), s_far.end(), [](const Far& a, const Far& b) { return a.lo < b.lo; });
     std::unordered_map<int, u32> began;      // the packet a battle's view begins with
     std::unordered_map<int, std::vector<u32>> behind; // the game's own backdrop where it is kept, by view
     std::unordered_map<int, u32> world_ends; // the last packet so far of a view that is in the world
-    std::unordered_set<int> begun; // views of the story map whose backdrop has its place
-    const auto view_numbered = [](int number) -> View* {
-        const auto view = s_last_views.find(number);
-        return view == s_last_views.end() ? nullptr : &view->second;
-    };
-    const auto begins = [&](int number, u32 at) { // the story map's: with its first packet
-        const View* const view = view_numbered(number);
-        if (view && view->seen.islands && begun.insert(number).second) s_begins[at] = view->seen;
-    };
     const auto begin_battle_view = [&](int number, u32 at) {
         View& view = s_last_views[number];
         view.opens = 0;
@@ -486,14 +437,12 @@ void hd_src_list(u32 addr) {
         if (hdr >> 24) {
             if (const auto view = opens.find(addr); view != opens.end()) begin_battle_view(view->second, addr);
             if (const int view = hd_fx_packet(addr)) {
-                begins(view, addr);
                 world_ends[view] = addr;
                 s_list[addr].fx = true;
             } else {
                 auto s = std::upper_bound(s_spans.begin(), s_spans.end(), addr, [](u32 a, const Span& b) { return a < b.lo; });
                 if (s != s_spans.begin() && addr < (--s)->hi) {
                     s->age = 100; // sent
-                    begins(s->view, addr);
                     world_ends[s->view] = addr;
                     if (s_replaced.count(s->obj)) s_hidden.insert(addr);
                     else {
@@ -503,7 +452,6 @@ void hd_src_list(u32 addr) {
                         s_list[addr].model = m;
                         if (m >= 0) faces[m].push_back({order.size(), addr});
                         order.push_back({addr, s->obj});
-                        if (bool sunk; hd_model_hill(addr, sunk)) { if (sunk) sunk_ones.push_back(addr); else hill = addr; }
                     }
                 } else {
                     auto f = std::upper_bound(s_far.begin(), s_far.end(), addr, [](u32 a, const Far& b) { return a < b.lo; });
@@ -512,7 +460,6 @@ void hd_src_list(u32 addr) {
                         if (f->kind == FAR_STRIP) s_list[addr].strip = true;
                         else if (f->kind == FAR_KEPT) behind[f->view].push_back(addr);
                         else if (f->kind != FAR_GROUND || ground) s_hidden.insert(addr);
-                        begins(f->view, addr);
                         world_ends[f->view] = addr;
                     }
                 }
@@ -541,82 +488,16 @@ void hd_src_list(u32 addr) {
     }
     // the port's drawing goes where the model's last face went; a weapon's, which lies between a head and a hand, in the middle
     // and what goes around a body in two halves, before it and after
-    bool flies = false;
-    // the hill's ground, drawn whole where the first of its faces went: after what is under it (its ponds), before all that stands on it
-    for (auto& m : faces) {
-        if (hd_model_arm(m.first) != HdArm::GROUND) continue;
-        bool high = true;
-        int island = -1;
-        for (const auto& o : faces) if (hd_model_arm(o.first) == HdArm::FIRST && hd_model_near(o.first)) island = o.first;
-        if (island >= 0) high = hd_model_flies(island);
-        std::vector<Drawn> own;
-        std::vector<u32> under, over;
-        std::map<int, std::vector<u32>> mounds;
-        for (const Drawn& d : m.second) {
-            const int what = hd_model_hill_face(m.first, d.addr);
-            if (what == HILL_KEPT || what == HILL_UNDER) { s_list[d.addr].model = -1; if (what == HILL_UNDER) under.push_back(d.addr); continue; }
-            if (what >= HILL_RAISED) mounds[what - HILL_RAISED].push_back(d.addr);
-            own.push_back(d);
-        }
-        if (own.size() < 2) { m.second.clear(); continue; }
-        size_t from = own[0].order;
-        u32 anchor = own[0].addr;
-        if (island >= 0 && faces[island].front().order > from) { from = faces[island].front().order; anchor = faces[island].front().addr; } // the island is under it
-        std::vector<u32> water;
-        for (size_t i = 0; i < order.size(); i++) {
-            const u32 a = order[i].addr;
-            if (hd_model_water(a)) water.push_back(a);
-            else if (i < from && hd_model_of(a) != m.first && hd_model_of(a) != island && hd_model_hill_part(a) && std::find(under.begin(), under.end(), a) == under.end()) over.push_back(a);
-        }
-        auto after = [&](u32 a) { if (a != anchor && s_held.insert(a).second) s_after[anchor].push_back(a); };
-        after(own[0].addr);
-        s_list[own[0].addr].turn = HdPacket::BED;
-        for (u32 a : water) after(a);
-        for (u32 a : under) after(a);
-        const u32 top = own[1].addr;
-        after(top);
-        if (!high && island >= 0 && faces[island].size() > 2) { const u32 a = faces[island][2].addr; s_list[a].turn = HdPacket::COLLAR; after(a); }
-        for (u32 a : over) after(a);
-        s_list[top].turn = high ? HdPacket::WHOLE : HdPacket::FAR_SIDE;
-        for (const auto& q : mounds) if (const u32 at = hd_model_hill_far(m.first, q.first) ? q.second.front() : q.second.back(); at != own[0].addr && at != top) s_list[at].turn = (HdPacket::Turn)(HdPacket::MOUND + q.first);
-        if (high && own.size() > 2) for (size_t i = order.size(); i-- > 0;) if (const u32 a = order[i].addr, front = own[2].addr; hd_model_bowl(a)) { // the pad's bowl ends under the ground before it
-            if (!s_list[front].turn && a != front && !s_held.count(front)) { s_list[front].turn = HdPacket::APRON; s_held.insert(front); s_after[a].push_back(front); }
-            break;
-        }
-        if (hill) for (size_t i = order.size(); i-- > 0;) if (bool sunk; !s_held.count(order[i].addr) && hd_model_hill(order[i].addr, sunk)) { hill = order[i].addr; break; }
-        m.second.clear();
-    }
     std::vector<HdTurn> turns;
     for (const auto& m : faces) {
-        if (m.second.empty()) continue;
         const std::vector<Drawn>& f = m.second;
         const HdArm arm = hd_model_arm(m.first);
-        if (arm == HdArm::FIRST && hill && f.size() > 1 && hd_model_near(m.first) && hd_model_flies(m.first)) {
-            // the hill goes through the hole: all of the island, what is over the hole or under it, the island's near half, what stands on that
-            flies = true;
-            const size_t from = f.front().order;
-            size_t to = from;
-            std::vector<int> stands(order.size());
-            for (size_t i = 0; i < order.size(); i++) {
-                if (order[i].obj == order[from].obj) continue; // the island's own
-                if ((stands[i] = hd_model_stands(m.first, order[i].addr)) == 1 && !s_held.count(order[i].addr)) to = std::max(to, i);
-            }
-            const auto later = [&](size_t i, size_t than) { if (s_held.insert(order[i].addr).second) s_after[order[than].addr].push_back(order[i].addr); };
-            for (size_t i = 0; i < from; i++) if (stands[i] == 1) later(i, from);
-            s_list[f.front().addr].turn = HdPacket::FAR_SIDE;
-            s_list[f[1].addr].turn = HdPacket::NEAR_OPEN;
-            later(f[1].order, to);
-            for (size_t i = 0; i < to; i++) if (stands[i] == 2) later(i, to);
-        } else if (arm == HdArm::FIRST && hill && f.size() > 1 && hd_model_near(m.first)) { // its collar: the near half when the hill is there
-            s_list[f.front().addr].turn = HdPacket::FAR_SIDE;
-            s_list[f[1].addr].turn = HdPacket::NEAR_SIDE;
-            s_held.insert(f[1].addr);
-            s_after[hill].push_back(f[1].addr);
-        } else if (arm == HdArm::BELT && f.size() > 1) { turns.push_back({m.first, f.front().order, HdPacket::FAR_SIDE}); turns.push_back({m.first, f.back().order, HdPacket::NEAR_SIDE}); }
-        else turns.push_back({m.first, (arm == HdArm::FIRST ? f.front() : arm != HdArm::NO ? f[f.size() / 2] : f.back()).order, HdPacket::WHOLE});
+        if (arm == HdArm::BELT && f.size() > 1) {
+            turns.push_back({m.first, f.front().order, HdPacket::FAR_SIDE});
+            turns.push_back({m.first, f.back().order, HdPacket::NEAR_SIDE});
+        } else turns.push_back({m.first, (arm != HdArm::NO ? f[f.size() / 2] : f.back()).order, HdPacket::WHOLE});
     }
-    for (const HdTurn& t : turns) { const u32 a = order[t.at].addr; s_list[a].turn = t.turn; s_turns[a].push_back(t); }
-    if (!flies) s_hidden.insert(sunk_ones.begin(), sunk_ones.end());
+    for (const HdTurn& t : turns) s_turns[order[t.at].addr].push_back(t);
     hd_model_sent();
     if (ground)
         for (auto t = s_trees.begin(); t != s_trees.end();) {
@@ -629,22 +510,10 @@ void hd_src_list(u32 addr) {
         for (u32 a : p) {
             s_veils[a] = {p.front(), last};
             if (a == last) continue;
-            if (!s_held.insert(a).second) for (auto& w : s_after) w.second.erase(std::remove(w.second.begin(), w.second.end(), a), w.second.end());
+            s_held.insert(a);
             s_before[last].push_back(a);
         }
     }
-    // the story map's first packet may be one of those that wait: the backdrop does not wait with it
-    std::unordered_map<u32, HdView> backs;
-    for (const auto& b : s_begins) {
-        u32 at = b.first;
-        while (s_held.count(at) || !(mem_read32(0x80000000u | at) >> 24)) {
-            const u32 next = mem_read32(0x80000000u | at) & 0xFFFFFF;
-            if (next == 0xFFFFFF) break;
-            at = next & RAM_MASK & ~3u;
-        }
-        backs[at] = b.second;
-    }
-    s_begins.swap(backs);
     hd_fx_sent();
     // what is left belongs to the next list, built meanwhile in the other buffer, or was never sent
     s_spans.erase(std::remove_if(s_spans.begin(), s_spans.end(), [](Span& s) { return ++s.age > 2; }), s_spans.end());
@@ -668,12 +537,6 @@ bool hd_src_ink_due(int obj) { return s_inked.insert(obj).second; }
 
 bool hd_src_held(u32 addr) { return !s_held.empty() && s_held.count(addr); }
 
-const std::vector<u32>& hd_src_after(u32 addr) {
-    if (s_after.empty()) return NONE;
-    auto a = s_after.find(addr);
-    return a == s_after.end() ? NONE : a->second;
-}
-
 const std::vector<u32>& hd_src_before(u32 addr) {
     if (s_before.empty()) return NONE;
     auto b = s_before.find(addr);
@@ -688,6 +551,5 @@ bool hd_src_veiled(int which) { return s_veiled.count(which) != 0; }
 
 const std::vector<u32>& hd_src_model(int obj) { return s_models[obj]; }
 
-// One return hook a routine: the ends of the HD look's and of the HUD's or the marks' (recomp/region_pal.inc)
+// One return hook a routine: the ends of the HD look's, of the HUD's and of the words' (recomp/region_pal.inc)
 void hd_all_view_end(CPU* c) { hud_src_view_end(); hd_word_view_end(c); hd_src_view_end(c); }
-void hd_all_sight_end(CPU* c) { hd_over_sight_end(c); hd_fx_sight_end(c); }

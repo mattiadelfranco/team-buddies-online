@@ -80,6 +80,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include <string>
 #include <thread>
 #include <vector>
+#include "game/console/custom_level_routines.h"
 #include "game/console/psx.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/data/disc_files.h"
@@ -157,12 +158,12 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     Lobby.battle and Start.battle; between battles the right stick of the host's frame), else a custom level's "buddies";
 //     a click on a buddy's pod steers him: its command in a player's input, which every machine carries out (buddy_pick.cpp)
 // 37: the computer's buddies find their way round what they are stuck at (ai_detour.cpp, recomp/region_pal.inc): other walks
-// 37: with up to 5 or 6 buddies a team the computers go on building past the fourth (rec.h: team_known): other decisions
+// 37: with up to 5 or 6 buddies a team the computers go on building past the fourth (six_routines.h: team_known): other decisions
 // 38: the language of a story's save no longer replaces the session's English (recomp/region_pal.inc: SYS 8003C4C8), which it
 //     did for a host who had played the story in Italian or Spanish
 // 39: no team has strength stars (online_menu.cpp: NO_STARS): with five each, all damage to buddies was divided by six
 // 40: the host gives the teams strength stars in the launcher (BattleSetup.stars, in Lobby, Start and, between battles, in a
-//     frame of the host's input), and teams 5 and 6 have theirs (rec.h: team_stars)
+//     frame of the host's input), and teams 5 and 6 have theirs (six_routines.h: team_stars)
 // 41: a custom level may bring its own weapon set (weapons.json, weapon_set.cpp): other numbers for weapons and shots,
 //     another weapon's sounds, a sound that lasts, shots that are thrown, another shot's effects
 // 42: the host's weapon set is the session's on every machine (Lobby / Ready / Start .wset, sent as the custom level is)
@@ -290,7 +291,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     library's count of vblanks alone; the way to the first battle has no logos, no films and no menus, so a session's frames begin
 //     earlier and its first battle has one random number less behind it; the disc's table of battles is no longer read (battle_list.cpp
 //     has it), nor its picture for a loading battle, and the game's bar is not drawn over that: a load takes fewer frames
-const u16 PROTO = 127; // 4: the frames of a load take no input (netplay_sync);
+// 128: the teams from the ninth on have colours of their own (shared/team_colours.h), and what their palettes need of the memory;
+//     the frame round a pad's next crate has its team's own colour
+// 129: the port's routines call the game's in one way (game_call.h), which leaves other bytes under the stack pointer
+const u16 PROTO = 129; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

@@ -2,6 +2,7 @@
 // (effects.h). A puff and a flash stay where they are and follow a row of the game's; a feather flutters down; a spark
 // flies, falls and shrinks on the ground.
 #include "effects.h"
+#include "game/battle/camera/view_routines.h"
 
 namespace effects {
 namespace {

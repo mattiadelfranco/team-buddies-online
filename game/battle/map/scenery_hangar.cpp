@@ -51,14 +51,14 @@ void note_part(const Fields<u8>& which, u32 one, u32 digit_at, u32 number) {
 bool needs_units() {
     return (s32)team::alive(team_of_hangar(1)) < UNITS_OF_A_GROUP || (s32)team::alive(team_of_hangar(2)) < UNITS_OF_A_GROUP;
 }
-bool has_pile(CPU* c, u32 one) { return shots::call_game(c, ROUTINE_CRATES_ON_PAD, scenery::base(one)) >= CRATES_OF_A_UNIT; }
+bool has_pile(CPU* c, u32 one) { return call_game(c, ROUTINE_CRATES_ON_PAD, scenery::base(one)) >= CRATES_OF_A_UNIT; }
 
 void order_pile(CPU* c, u32 one) {
     constexpr u32 STEPS_BETWEEN = 26;
     constexpr s16 HIGH_UP = -8192, SPEED = 1920;
     if (mem_read32(BATTLE_CLOCK) - scenery::last_pile(one) < STEPS_BETWEEN) return;
     if (has_pile(c, one) || !needs_units()) return;
-    const u32 pile = shots::call_game(c, ROUTINE_DROP_PILE, scenery::base(one), RECIPE, 1);
+    const u32 pile = call_game(c, ROUTINE_DROP_PILE, scenery::base(one), RECIPE, 1);
     if (!pile) return;
     lists::start_to_watch(one, pile);
     scenery::falling_pile.set(one, pile);
@@ -132,11 +132,11 @@ void send_out_units(CPU* c, u32 one) {
         copy_place(place, one + thing::BODY + body::POSITION);
         write_vector(place, {middle.x + ahead.x, middle.y, middle.z + ahead.z});
         write_vector(box, {SPREAD, SPREAD, SPREAD});
-        shots::call_game(c, ROUTINE_SHOW, DOOR_BLAST, place, box);
+        call_game(c, ROUTINE_SHOW, DOOR_BLAST, place, box);
     }
     team::captain.set(team_of_hangar(1), 0);
     team::build_item.set(team_of_hangar(1), RECIPE);
-    if (const u32 used_up = shots::call_game(c, ROUTINE_CRATE_ON_PAD, scenery::base(one), 0))
+    if (const u32 used_up = call_game(c, ROUTINE_CRATE_ON_PAD, scenery::base(one), 0))
         set_flag(crate::flags, used_up, crate::OVER);
     for (u32 from_the_end = 2; from_the_end; from_the_end--) {
         const u32 group = team_of_hangar(from_the_end);
@@ -157,9 +157,9 @@ void smoke_from_hole(CPU* c, u32 hole) {
 void spit_fire(CPU* c, u32 one, u32 hole) {
     constexpr u32 BOLT_WIDTH = 150, BOLT_LOOK = 4;
     constexpr s16 PACE = 4;
-    const u32 place = shots::call_game(c, ROUTINE_TAKE_SHOT), puddle = shots::call_game(c, ROUTINE_MAKE_PUDDLE, place, 1);
+    const u32 place = call_game(c, ROUTINE_TAKE_SHOT), puddle = call_game(c, ROUTINE_MAKE_PUDDLE, place, 1);
     if (!puddle) return;
-    shots::call_method(c, shot::routines(puddle), shots::LAUNCH, puddle, mem_read32(PUDDLE_OF_FIRE));
+    call_own(c, puddle, shots::LAUNCH, mem_read32(PUDDLE_OF_FIRE));
 
     const Vector from = shots::vector_at(hole);
     const s32 out_x = shots::apart(from.x, thing::x(one)), out_z = shots::apart(from.z, thing::z(one));
@@ -168,13 +168,13 @@ void spit_fire(CPU* c, u32 one, u32 hole) {
     const u32 lands = room.address();
     write_vector(lands, {from.x + (out_x * share >> 12), 0, from.z + (out_z * share >> 12)});
     position::y.set(lands, ground_height(c, lands));
-    shots::call_game(c, ROUTINE_MAKE_BOLT, {effects::take_small_effect(c), hole, lands, BOLT_WIDTH, BOLT_LOOK, 1});
+    call_game(c, ROUTINE_MAKE_BOLT, {effects::take_small_effect(c), hole, lands, BOLT_WIDTH, BOLT_LOOK, 1});
 
     copy_place(shot::place.at(puddle, 0), lands);
     shots::set(shot::velocity, puddle, {0, PACE, 0});
     shot::speed.set(puddle, PACE);
     shot::heading.set(puddle, 1, (s16)shots::ONE);
-    shots::call_game(c, ROUTINE_MOVE_BODY, puddle + thing::BODY, puddle + thing::POSITION);
+    call_game(c, ROUTINE_MOVE_BODY, puddle + thing::BODY, puddle + thing::POSITION);
     shot::spares.set(puddle, one);
     lists::start_to_watch(puddle, one);
 }
@@ -228,18 +228,18 @@ u32 team_of_hangar(u32 from_the_end) {
 }
 
 u32 new_guard(CPU* c, u32 type, u32 group) {
-    const u32 guard = shots::call_game(c, ROUTINE_NEW_PLACED_UNIT, type);
+    const u32 guard = call_game(c, ROUTINE_NEW_PLACED_UNIT, type);
     call_own(c, guard, own_routine::NEW_PICTURE);
-    shots::call_game(c, ROUTINE_EQUIP, guard);
+    call_game(c, ROUTINE_EQUIP, guard);
     const u32 its_mind = guard + unit::MIND, mind_type = unit_type::number(unit::type(guard));
     mind::type.set(its_mind, (u16)mind_type);
     mind::state_row.set(its_mind, mem_read32(STATE_TABLES + 4 * mind_type));
-    shots::call_game(c, ROUTINE_SET_TEAM, guard, group);
+    call_game(c, ROUTINE_SET_TEAM, guard, group);
     return guard;
 }
 
 void join_group(CPU* c, u32 guard, u32 group) {
-    shots::call_game(c, ROUTINE_ADD_MEMBER, group, guard);
+    call_game(c, ROUTINE_ADD_MEMBER, group, guard);
     set_control(c, guard, unit::BY_COMPUTER);
     unit::colour.set(guard, 0);
 }
@@ -268,7 +268,7 @@ void mount_turrets(CPU* c) {
     const u32 one = c->r[4];
     const s32 facing = thing::facing(one);
     for_each_part_called(one, NAME_ATTACH_TURRET, LETTERS, [&](u32 part, u32) {
-        const u32 its_turret = shots::call_game(c, ROUTINE_NEW_VEHICLE, TURRET, one + thing::POSITION);
+        const u32 its_turret = call_game(c, ROUTINE_NEW_VEHICLE, TURRET, one + thing::POSITION);
         if (!its_turret) return;
         turret::team.set(its_turret, (s16)place_of_team(team_of_hangar(1)));
         const Vector at = shots::get(mesh_part::middle, part);
@@ -280,7 +280,7 @@ void mount_turrets(CPU* c) {
         const u32 angles = its_turret + thing::ANGLES;
         write_vector(angles, {0, (s32)outwards, 0});
         thing::heading.set(its_turret, (u16)outwards);
-        shots::call_game(c, ROUTINE_MATRIX_OF_ANGLES, angles, thing::turned.at(its_turret, 0));
+        call_game(c, ROUTINE_MATRIX_OF_ANGLES, angles, thing::turned.at(its_turret, 0));
     });
 }
 
@@ -326,9 +326,9 @@ void bring_beside(CPU* c) {
     thing::y.set(who, ground_height(c, who + thing::POSITION));
     if (ridden) {
         copy_place(rider + thing::POSITION, ridden + thing::POSITION);
-        shots::call_game(c, ROUTINE_BODY_FOLLOWS, rider);
+        call_game(c, ROUTINE_BODY_FOLLOWS, rider);
     }
-    shots::call_game(c, ROUTINE_BODY_FOLLOWS, who);
+    call_game(c, ROUTINE_BODY_FOLLOWS, who);
 
     if (const u32 goal = unit::goal_unit(rider))  // it looks at whom it is after
         write_vector(who + thing::ANGLES, {0, angle_between(who, goal), 0});

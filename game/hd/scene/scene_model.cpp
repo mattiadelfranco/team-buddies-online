@@ -1,5 +1,6 @@
 // scene_model.cpp - what is drawn of a thing that has one of the disc's models (scene_model.h)
 #include "scene_model.h"
+#include "game/battle/map/team_palettes.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 
@@ -17,7 +18,10 @@ PlacedPart placed_part(const Who& who, u32 part, const Place& place, const Dress
     look.picture_x = (u8)mesh_part::picture_begins(part);
     look.picture_y = (u8)(mesh_part::picture_begins(part) >> 8);
     u32 colour = mesh_part::plain_colour(part);
-    if (mesh_part::half_50(part)) look.picture_palette = (u16)(look.picture_palette + dress.palettes_on * PALETTE_APART);
+    if (mesh_part::half_50(part)) {
+        const u32 in_team_colour = team_palettes::in_colour(look.picture_palette, dress.team_colour);
+        look.picture_palette = (u16)(in_team_colour + dress.palettes_on * PALETTE_APART);
+    }
     if (dress.flash) {
         look.picture_palette = mem_read16(PALETTE_OF_FLASHES);
         colour = mem_read32(COLOURS_OF_FLASHES + (dress.flash - 1) * 4);

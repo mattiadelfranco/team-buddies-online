@@ -7,6 +7,7 @@
 #include "game/hd/ground/hd_world.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
+#include "shared/team_colours.h"
 #include <algorithm>
 #include <cmath>
 
@@ -17,7 +18,6 @@ using namespace effect_drawings;
 using effect_shapes::PI, effect_shapes::TAU, effect_shapes::LIGHT, effect_shapes::Watcher;
 using effect_shapes::bright, effect_shapes::cross, effect_shapes::dot, effect_shapes::len, effect_shapes::mix, effect_shapes::smooth, effect_shapes::unit;
 
-const u32 TEAM_COLOURS = ra(0x800BCAA8u);          // a word for each colour, red lowest
 const u32 TURNS = ra(0x800C0464u);                 // how many the battle has had: the clock of the cloth
 const u32 BATTLE_CLOCK = ra(0x800C048Cu);          // in steps: the clock of the light
 
@@ -104,7 +104,7 @@ void add_flag(u32 one, const Place& pole, Drawing& drawing) {
     const u32 its_base = scenery::base(one), stands_there = its_base ? pad::base_thing(its_base) : 0;
     if (!stands_there) return;
     const float life = thing::life(stands_there), left = life > 0 ? std::max(0.f, life - (float)thing::hurt(stands_there)) / life : 0;
-    const u32 colour = mem_read32(TEAM_COLOURS + 4 * (u32)scenery::own_colour(one));
+    const u32 colour = team_colours::as_in_game(team_colours::of(scenery::own_colour(one)).plain);
     constexpr u32 CLOCK_REPEATS = 1024;            // turns after which the wave is as it was: the sine keeps its small steps
     const Flag flag = {column(pole, 3), column(pole, 0), unit(column(pole, 1)), column(pole, 2), HIGHEST * left,
                        (float)(mem_read32(TURNS) % CLOCK_REPEATS),

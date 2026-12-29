@@ -58,9 +58,7 @@ u32 item_from_toy(CPU* c, u32 a_toy, u32 who, u32 place) {
     const u32 one = take_item(c);
     if (!one) return 0;
     begin_item(c, one);
-    c->r[6] = who;
-    c->r[7] = place;
-    if (call_game(c, ROUTINE_TOY_BECOMES, one, a_toy)) return one;
+    if (call_game(c, ROUTINE_TOY_BECOMES, one, a_toy, who, place)) return one;
     call_own(c, one, own_routine::END, END_FOR_GOOD);
     return 0;
 }
@@ -104,7 +102,6 @@ bool taken_away(CPU* c, u32 one) {
     item::flags.set(one, (left & bits) == bits ? others | item::BLINKS : others);
     if (left) return false;
     item::y.set(one, (s16)(item::y(one) - UP));
-    c->r[6] = 0;
     call_game(c, ROUTINE_EFFECT_AT, PUFF, one + item::POSITION);
     return true;
 }

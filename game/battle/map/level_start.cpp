@@ -1,5 +1,6 @@
 // level_start.cpp - the rewrite's rules family: what the levels' own files say, read as a battle is loaded. The toys and
 // the power-ups, how the computer decides, the scenery, and what the battle's own script asks for.
+#include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/battle_storage.h"
 #include "game/data/disc_files.h"
 #include "level_parts.h"
@@ -67,8 +68,7 @@ u32 new_figure(CPU* c, WornModel model) {
     const u32 a_figure = call_game(c, ROUTINE_NEW_DRAWN);
     figure::model.set(a_figure, 0);
     figure::bones.set(a_figure, 0);
-    c->r[6] = model;
-    call_game(c, ROUTINE_MAKE_DRAWN, a_figure, model_kind::WORN);
+    call_game(c, ROUTINE_MAKE_DRAWN, a_figure, model_kind::WORN, model);
     return a_figure;
 }
 
@@ -123,8 +123,7 @@ void level_powerups_read(CPU* c) {
 // ENG 8008364C (): the models of what a unit wears
 void level_worn_models_read(CPU* c) {
     for (const auto& worn : WORN_NAMES) {
-        c->r[6] = worn.name;
-        call_game(c, ROUTINE_FIND_MODEL, model_kind::WORN, worn.model);
+        call_game(c, ROUTINE_FIND_MODEL, model_kind::WORN, worn.model, worn.name);
     }
     u32 at = WORN;
     for (const WornModel model : WORN_IN_ORDER) {

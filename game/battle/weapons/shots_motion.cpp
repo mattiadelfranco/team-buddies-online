@@ -21,8 +21,6 @@ constexpr s32 SPENT = 10;                  // at this speed the air has stopped 
 constexpr u32 WIDE_REACH = 256;            // beyond it a shot is an explosion: it throws things away from itself
 constexpr s32 STRONGEST_PUSH = 7 * ONE;
 
-constexpr u32 FRAME = 96;                  // stack left between ours and a routine of the game's that we call: SCRATCH and
-constexpr u32 STACKED_ARGUMENTS = 16;      // from here up the arguments after the fourth
 
 bool is_zero(const Vector& v) {
     return !v.x && !v.y && !v.z;
@@ -125,32 +123,6 @@ void show_flame(CPU* c, u32 at, u32 look, u32 size, u32 colour, u32 end_mask) {
 
 void play_sound(u32 which, u32 the_shot) {
     sounds::play_of_weapon(which, shot::place.at(the_shot, 0), shot::weapon(the_shot));
-}
-
-u32 call_game(CPU* c, u32 routine, u32 a0, u32 a1, u32 a2, u32 a3) {
-    const CPU before = *c;
-    c->r[4] = a0;
-    c->r[5] = a1;
-    c->r[6] = a2;
-    c->r[7] = a3;
-    c->r[29] -= FRAME;
-    rt_call(c, routine);
-    const u32 result = c->r[2];
-    *c = before;
-    return result;
-}
-
-u32 call_game(CPU* c, u32 routine, std::initializer_list<u32> arguments) {
-    const u32 stack = c->r[29] - FRAME;
-    const u32* argument = arguments.begin();
-    for (u32 i = 4; i < arguments.size(); i++) mem_write32(stack + STACKED_ARGUMENTS + (i - 4) * 4, argument[i]);
-    return call_game(c, routine, argument[0], argument[1], argument[2], argument[3]);
-}
-
-u32 call_method(CPU* c, u32 routines, Method method, u32 record, u32 a1, u32 a2, u32 a3) {
-    const u32 entry = routines + method * 8;
-    const s32 added = (s16)mem_read16(entry);
-    return call_game(c, mem_read32(entry + 4), record + added, a1, a2, a3);
 }
 
 // GAME 80108500: the damage a shot does. An upgraded weapon's does half as much again.

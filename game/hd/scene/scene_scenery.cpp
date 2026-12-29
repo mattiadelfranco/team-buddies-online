@@ -4,6 +4,7 @@
 #include "game/hd/models/hd_scene.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/hd/ground/hd_world.h"
+#include "shared/team_colours.h"
 #include "scene_face_look.h"
 #include "scene_mesh_look.h"
 #include "scene_model_drawing.h"
@@ -32,11 +33,11 @@ Place place_of(u32 one) {
     return place_at(shots::vector_at(one + thing::POSITION)) * bent(one) * place_turned(thing::turned.at(one, 0), {});
 }
 
-s32 colour_shown(u32 one) {
+u32 colour_shown(u32 one) {
     const u32 flags = scenery::flags(one);
     const u32 IN_ITS_TEAMS_COLOUR = scenery::BASE | scenery::GRAVESTONE | scenery::SHOWS_COLOUR;
     const bool shows_it = flags & scenery::BASE_SIGN || (flags & IN_ITS_TEAMS_COLOUR && !(flags & scenery::NO_TEAM_COLOUR));
-    return shows_it ? scenery::own_colour(one) : (s16)0;
+    return shows_it ? (u32)scenery::own_colour(one) : 0;
 }
 
 // ---------------------------------------------------------------- the hangar
@@ -61,7 +62,9 @@ std::vector<PlacedPart> parts_of_hangar(u32 one, u32 its_mesh, const Dress& dres
 // ----------------------------------------------------------------
 std::vector<PlacedPart> parts_of(u32 one) {
     const u32 flags = scenery::flags(one), its_model = figure::model(thing::skeleton(one));
-    const Dress dress = {colour_shown(one), thing::flash(one)};
+    Dress dress;
+    dress.flash = thing::flash(one);
+    dress.team_colour = colour_shown(one);
     if (flags & scenery::HANGAR && !(flags & scenery::BASE_SIGN)) return parts_of_hangar(one, model::mesh(its_model), dress);
     const u32 WHOLE = 0, WRECKED = 1;
     return parts_at_rest(one, model::mesh_at(its_model, flags & scenery::WRECKED ? WRECKED : WHOLE), place_of(one), dress);
@@ -115,7 +118,6 @@ MeshStyle style_of(const std::string& name, u32 part, bool is_wrecked) {
 // The port has whole models of its own for the bases of the worlds and for the pole of a base's flag; what tells their teams is on
 // them in the colours that the team's Buddies wear
 Tint tint_of(u32 one, const PlacedPart& part, int port_model) {
-    constexpr u32 TEAM_COLOURS = 9, YELLOW = 8;
     constexpr float DARK_BAND = 0.8f;          // the yellow team's band is brown on a Buddy; on a base it is the cloth's, darker
     Tint tint;
     tint.is_white = is_of_one_colour(part.look);
@@ -123,12 +125,12 @@ Tint tint_of(u32 one, const PlacedPart& part, int port_model) {
     hd_arm_colours(port_model, part.look.picture_palette, tint.cloth, tint.band);
     if (!hd_arm_world(port_model)) return tint;
     const u32 its_base = scenery::base(one), its_team = its_base ? base::team(its_base) : 0;
-    const u32 colour = its_team ? team::colour(its_team) : TEAM_COLOURS;
-    if (colour >= TEAM_COLOURS) return tint;
-    const u8 (&own)[2][3] = hd_buddy_team((int)colour);
+    const int colour = its_team ? (int)team::colour(its_team) : team_colours::NOBODY;
+    if (!team_colours::is_a_teams(colour)) return tint;
+    const u8 (&own)[2][3] = hd_buddy_team(colour);
     for (u32 i = 0; i < 3; i++) {
         tint.cloth[i] = own[0][i];
-        tint.band[i] = colour == YELLOW ? tint.cloth[i] * DARK_BAND : own[1][i];
+        tint.band[i] = colour == team_colours::YELLOW ? tint.cloth[i] * DARK_BAND : own[1][i];
     }
     return tint;
 }

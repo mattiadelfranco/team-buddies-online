@@ -46,9 +46,7 @@ bool is_better(CPU* c, u32 its_weapon, u32 lying_toy) {
 
 void arm_with(CPU* c, u32 buddy, u32 lying) {
     constexpr u32 OWN_JUST_GOES = 1;
-    c->r[6] = item::flags(lying) & item::USED;
-    c->r[7] = OWN_JUST_GOES;
-    call_game(c, ROUTINE_GIVE_WEAPON, buddy, (u8)toy::number(item::type(lying)));
+    call_game(c, ROUTINE_GIVE_WEAPON, buddy, (u8)toy::number(item::type(lying)), item::flags(lying) & item::USED, OWN_JUST_GOES);
     sounds::play(TAKEN_SOUND, unit::x.at(buddy));
 }
 

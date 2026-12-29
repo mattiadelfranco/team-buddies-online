@@ -11,6 +11,7 @@
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/team_table.h"
+#include "game/console/custom_level_routines.h"
 
 namespace vehicles_ours {
 using shots::ONE;
@@ -85,7 +86,7 @@ struct Nearest {
 
 bool is_hidden(CPU* c, u32 one) {
     const u32 its_vehicle = unit::vehicle(one);
-    return call_method(c, its_vehicle ? its_vehicle : one, HIDDEN_FROM, 0, 0) != 0;
+    return call_own(c, its_vehicle ? its_vehicle : one, HIDDEN_FROM, 0, 0) != 0;
 }
 bool is_gone(u32 one) { return unit::state_flags(one) & unit::GONE; }
 
@@ -148,7 +149,7 @@ void step_goal_of_mission(CPU* c, u32 the_turret) {
 
 // Its body and its base only turn round; the gun, and who sits at it, are tilted too
 void turn_and_place(CPU* c, u32 the_turret) {
-    call_method(c, the_turret, STEERS);
+    call_own(c, the_turret, STEERS);
     for (u32 i = 0; i < 9; i++) vehicle::aim_tilt.set(the_turret, i, i % 4 == 0 ? ONE : 0);
     call_game(c, ROUTINE_MATRIX, vehicle::tilt.at(the_turret), vehicle::body_turn.at(the_turret, 0));
     const StackRoom room(c, 8);
