@@ -1,6 +1,7 @@
 // level_text.cpp - see level_text.h. A section of the text becomes a table of one of the files; what the text leaves out is worked
 // out here (distances, folds) or is always the same. The level editor's docs/FORMATS.md describes the files.
 #include "level_text.h"
+#include "ground_pictures.h"
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -68,10 +69,10 @@ std::vector<Word> all_words(const Text& text, const char* section, size_t count)
 int half_squares(int squares) { return squares * 2; }
 
 // ---------------------------------------------------------------- the ground: <name>.PND
-constexpr int CELL = 64;                               // pixels of the big picture that a square shows, across and down
+constexpr int CELL = 64;                               // dots of a picture on the ground, across and down: they lie side by side
+constexpr size_t MOST_PICTURES = 256;                  // a byte says which
 
-struct Picture { int column, row, palette; };
-struct Shown { Picture picture; int turn; };           // on a square
+struct Shown { int picture, turn; };                   // on a square: the picture's place among the level's
 
 // How a square's picture lies: whether it begins at the far end of its cell, across and down, and how far from there the corners
 // of the two sides are. The letters a to h
@@ -80,28 +81,32 @@ constexpr Turn TURNS[] = {
     {0, 0, {63, 0, 0, 63}}, {0, 0, {0, 63, 63, 0}}, {1, 0, {0, 63, -63, 0}}, {1, 0, {-63, 0, 0, 63}},
     {0, 1, {63, 0, 0, -63}}, {0, 1, {0, -63, 63, 0}}, {1, 1, {-63, 0, 0, -63}}, {1, 1, {0, -63, -63, 0}}};
 
-std::vector<Picture> read_pictures(const Text& text) {
-    std::vector<Picture> pictures;
+ground_pictures::Known read_pictures(const Text& text) {
+    ground_pictures::Known pictures;
     for (const Line& line : text.section("pictures")) {
-        line.expect(3);
-        pictures.push_back({line.whole(0, 0, UINT16_MAX / CELL), line.whole(1, 0, UINT8_MAX / CELL), line.u8(2)});
+        line.expect(1);
+        const std::string name(line.words[0]);
+        const ground::KnownTile* const known = ground::known_tile(name);
+        if (!known) line.wrong("no picture of the ground is called \"" + name + "\"");
+        if (pictures.size() == MOST_PICTURES) line.wrong("the level has too many pictures of the ground");
+        pictures.push_back(known);
     }
     return pictures;
 }
 
 // A picture's number and the letter of its turn, as 17c
-Shown shown_by(const Word& entry, const std::vector<Picture>& pictures) {
+Shown shown_by(const Word& entry, const ground_pictures::Known& pictures) {
     const int turn = entry.word.back() - 'a';
     if (turn < 0 || turn >= (int)std::size(TURNS)) entry.line->wrong("\"" + std::string(entry.word) + "\" does not end with a letter from a to h");
-    return {pictures[(size_t)entry.line->whole(entry.word.substr(0, entry.word.size() - 1), 0, (int)pictures.size() - 1)], turn};
+    return {entry.line->whole(entry.word.substr(0, entry.word.size() - 1), 0, (int)pictures.size() - 1), turn};
 }
 
 void add_shown(File& file, const Shown& shown) {
     const Turn& turn = TURNS[shown.turn];
-    file.u16(shown.picture.column * CELL + turn.far_across * (CELL - 1));
-    file.u8(shown.picture.row * CELL + turn.far_down * (CELL - 1));
+    file.u16(shown.picture * CELL + turn.far_across * (CELL - 1));
+    file.u8(turn.far_down * (CELL - 1));
     for (const int side : turn.sides) file.u8(side);
-    file.u8(shown.picture.palette);
+    file.u8(shown.picture);                             // its row of colours: each has its own
 }
 
 constexpr uint32_t PLAIN_COLOUR = 0x00808080;          // a picture's own colours, neither lighter nor darker
@@ -152,7 +157,7 @@ void add_models_and_things(File& file, const Text& text) {
     }
 }
 
-void add_moving_squares(File& file, const Text& text, const std::vector<Picture>& pictures) {
+void add_moving_squares(File& file, const Text& text, const ground_pictures::Known& pictures) {
     constexpr int TICKS_A_FRAME = 4;
     size_t frames = 0;
     for (const Line& line : text.section("frames")) frames += line.words.size();
@@ -196,7 +201,7 @@ Bytes ground_file(const Text& text) {
         if (fold != 0 && fold != FOLDED) line.wrong("a fold is 0 or 3");
         folds[line.whole(1, 0, text.deep - 1) * text.wide + line.whole(0, 0, text.wide - 1)] = fold;
     }
-    const std::vector<Picture> pictures = read_pictures(text);
+    const ground_pictures::Known pictures = read_pictures(text);
     const std::vector<Word> shown = all_words(text, "squares", squares);
     for (int square = 0; square < (int)squares; square++) {
         constexpr int CORNERS = 4;
@@ -519,12 +524,13 @@ PowerupTimes powerup_times(const Line& line) {
 
 } // namespace
 
-std::vector<std::pair<std::string, std::vector<uint8_t>>> files_of(const std::string& all) {
+Files files_of(const std::string& all) {
     const Text text = read_text(all);
-    return {{text.name + ".PLD", places_file(text)},
-            {text.name + ".PND", ground_file(text)},
-            {text.name + ".CL2", edges_file(text)},
-            {text.name + ".PTH", kinds_file(text)}};
+    return {{text.name + ".TIM", ground_pictures::file_of(read_pictures(text))},
+            {{text.name + ".PLD", places_file(text)},
+             {text.name + ".PND", ground_file(text)},
+             {text.name + ".CL2", edges_file(text)},
+             {text.name + ".PTH", kinds_file(text)}}};
 }
 
 Times times_of(const std::string& written) {

@@ -3,7 +3,7 @@
 #include "game/battle/map/map_size_routines.h"
 #include "game/console/psx.h"
 #include "hd_squares.h"
-#include "shared/ground/tile_look.h"
+#include "shared/ground/pad_look.h"
 #include "game/hd/scene/scene_camera.h"
 #include "game/hd/scene/scene_drawing.h"
 #include <array>
@@ -118,7 +118,7 @@ struct PicturePart;                            // picture_part.h
 int hd_picture_of(const PicturePart& shown);   // of a face of a thing that shows this; -1: the port has none, and the disc's stays
 enum class HdCrate { RED, BLACK, BLUE, RED_IN_SPACE, BLACK_IN_SPACE, BLUE_IN_SPACE };   // the last three on the space stations
 int hd_crate_picture(HdCrate which);           // of each side of a crate
-int hd_pad_picture_of(const ground::Tile& tile, float lx, float ly); // of a pad's square; lx, ly: towards the light in it. -1: neither has one
+int hd_pad_picture_of(const ground::PadLook& look, float lx, float ly);   // of a pad's square; lx, ly: towards the light in it
 bool hd_picture_plain(int n);                  // one colour all over, for the face covers a dot or a line of the picture, which may be drawn wider
 // All it is made of, for who paints it whole (picture_sheet.h): shapes without dents, each over those before it, 64 units to a side
 std::vector<std::vector<HdPoint>> hd_picture_shapes(int n);

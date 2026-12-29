@@ -1961,8 +1961,7 @@ static void online_changed() { plat::post(MSG_ONLINE, 0); }
 static bool online_ids(uint64_t& build, uint64_t& disc) {
     const std::wstring exe = s_dir + game_name();
     const plat::FileInfo fe = plat::file_info(exe);
-    const std::wstring key = exe + L"|" + plat::from_ini_path(g_settings.disc) + L"|" + std::to_wstring(fe.mtime) + L"|" +
-                             std::to_wstring(plat::file_info(s_dir + game_base() + L".code").mtime);
+    const std::wstring key = exe + L"|" + plat::from_ini_path(g_settings.disc) + L"|" + std::to_wstring(fe.mtime);
     std::lock_guard<std::mutex> g(s_ids_mutex);
     if (s_ids.key == key) {
         build = s_ids.build;

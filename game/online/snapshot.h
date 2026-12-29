@@ -11,8 +11,7 @@
 // was taken in or in another one that has reached a step of that battle.
 //
 // Not kept: a custom level's own song (it plays on from where it is),
-// what the sound device still has to play, the notes for fine screen positions (they are checked against the value
-// before use), and what is seen: the window keeps its picture until the next step draws one.
+// what the sound device still has to play, and what is seen: the window keeps its picture until the next step draws one.
 #pragma once
 #include "game/console/psx.h"
 #include <deque>

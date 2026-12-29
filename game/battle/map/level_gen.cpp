@@ -2,7 +2,7 @@
 //
 // From the donor: the art (TIM, TIM.BND, MDL.BND), the model names, the base compound (house and flag pole around a
 // base pad, per quarter), the PLD head and unit sides, the base pad picture (2 x 2 cells) and the looks of the cells
-// (same corner shape, nearest height, the most common texture + palette there). A cell record = u16 tile, 4 bytes uv,
+// (same corner shape, nearest height, the most common picture there). A cell record = u16 tile, 4 bytes uv,
 // byte 7 palette, vertex colours, +24 split diagonal: copied whole. From the design: heights, cells, objects, bases,
 // goal points, crate zones, zone map; collision lines (CL2) and avoidance outlines (PLD block 7) around what units
 // cannot reach; the animations: the donor's frames and a record for each cell with a look the donor animates.
@@ -10,10 +10,12 @@
 // objects from other levels (IMPORT: model + its textures copied into MDL.BND / TIM.BND, the source level's object
 // type). Orientation: file rows run from z = -16384 up; the design's row 0 is the north (+z) edge.
 //
-// The bytes are fixed by the inputs and match the reference generator exactly: object placement draws from a
+// The bytes are fixed by the inputs: object placement draws from a
 // Mersenne Twister seeded with init_by_array({4}) through rejection sampling (randrange), rounding is half to even,
-// divisions and shifts of negatives floor, ties go to the first candidate in the order the reference keeps.
+// divisions and shifts of negatives floor, ties go to the first candidate in a fixed order.
 #include "level_gen.h"
+#include "game/data/ground_pictures.h"
+#include "shared/ground/tile_look.h"
 
 #include <algorithm>
 #include <array>
@@ -283,18 +285,16 @@ const int WATER = 4;
 const s64 CLIFF = 1024;   // a cell whose corners differ by this much is no-go
 const u32 SEED = 4;
 
-typedef std::pair<s64, s64> Kind;   // (texture block = tile / 64, palette byte 7)
+typedef std::string Kind;   // the name of the picture that a cell shows (shared/ground/known_tiles.h)
 // flat cells of these characters take these donor kinds instead of the most common one
 std::vector<Kind> look_kinds(char ch) {
-    std::vector<Kind> v;
     switch (ch) {
-    case 's': case 'S': v.push_back(Kind(13, 105)); break;
-    case 'f': case 'F': v.push_back(Kind(2, 25)); v.push_back(Kind(2, 15)); v.push_back(Kind(2, 6)); break;
-    case 'm': case 'n': case 'Y': case 'Z': v.push_back(Kind(12, 32)); break;
-    case '2': case 'x': case 'k': v.push_back(Kind(13, 111)); break;   // plateau tops green, not blue
-    default: break;
+    case 's': case 'S': return {"plain_03.3"};
+    case 'f': case 'F': return {"flowers_01.1", "flowers_01.7", "flowers_01.5"};
+    case 'm': case 'n': case 'Y': case 'Z': return {"light_15.3"};
+    case '2': case 'x': case 'k': return {"plain_03.2"};   // plateau tops green, not blue
+    default: return {};
     }
-    return v;
 }
 // objects: character -> group; "fruit" = the donor's own trees, the others are imported
 const char* obj_group(char ch) {
@@ -406,6 +406,7 @@ Grid read_design(const char* text) {
 struct Obj { s64 m, x, z, typ, rot; };
 typedef std::array<s64, 5> ShapeKey;   // corner heights over the lowest corner, wet
 struct Donor {
+    ground_pictures::Known pictures;               // that its cells show, by their places
     std::vector<Buf> names;                        // 32-byte model names
     std::map<int, std::vector<Obj>> compound;      // quarter (x > 0) * 2 + (z > 0) -> house, flag (from the pad centre)
     std::vector<std::pair<s64, s64>> trees;        // (model, type)
@@ -425,7 +426,10 @@ int kind_of(const Buf& name) {   // 0 house, 1 flag pole, 2 tree
     if (lower(stem(name)) == "base_flag") return 1;
     return 2;
 }
-Kind cell_kind(const Buf& r) { return Kind((s64)rd16(r, 0, "cell") / 64, (s64)rd8(r, 7, "cell")); }
+Kind cell_kind(const Donor& d, const Buf& r) {
+    const size_t place = (size_t)rd16(r, 0, "cell") / ground::TILE;
+    return place < d.pictures.size() ? d.pictures[place]->name : "";
+}
 bool wet_at(const Buf& zm, s64 i, s64 j) {   // at least 2 of the cell's 4 half-cells water
     int n = 0;
     for (int a = 0; a < 2; a++)
@@ -435,6 +439,9 @@ bool wet_at(const Buf& zm, s64 i, s64 j) {   // at least 2 of the cell's 4 half-
 
 Donor donor_info(const Parts& parts) {
     Donor d;
+    const Buf& shown = parts[part(parts, ".TIM")].data;
+    d.pictures = ground_pictures::read((const uint8_t*)shown.data(), shown.size());
+    if (d.pictures.empty()) fail("the donor's ground is not of known pictures");
     const Buf& b = parts[part(parts, ".PND")].data;
     const Pnd p(b);
     for (s64 k = 0; k < p.models; k++) d.names.push_back(slice(b, 12 + 32 * k, 44 + 32 * k));
@@ -508,7 +515,7 @@ Donor donor_info(const Parts& parts) {
             const s64 h0 = p.height(i, j);
             if (p.height(i + 1, j) == h0 && p.height(i, j + 1) == h0 && p.height(i + 1, j + 1) == h0 && !wet_at(zm, i, j)) {
                 const Buf r = p.cell(i, j);
-                d.flats[cell_kind(r)].push_back(r);
+                d.flats[cell_kind(d, r)].push_back(r);
             }
         }
     return d;
@@ -618,13 +625,13 @@ struct Looks {
             std::vector<const Buf*> nr;
             for (const std::pair<s64, Buf>& c : cands) if (sabs(c.first - sum) <= dm + 4 * 128) nr.push_back(&c.second);
             std::map<Kind, s64> count;
-            for (const Buf* r : nr) count[cell_kind(*r)]++;
+            for (const Buf* r : nr) count[cell_kind(*d, *r)]++;
             Kind top;
             s64 tc = -1;
             for (const std::pair<const Kind, s64>& c : count)   // the most common kind, ties: the highest kind
                 if (c.second > tc || (c.second == tc && c.first > top)) { top = c.first; tc = c.second; }
             std::vector<const Buf*> of;
-            for (const Buf* r : nr) if (cell_kind(*r) == top) of.push_back(r);
+            for (const Buf* r : nr) if (cell_kind(*d, *r) == top) of.push_back(r);
             ni = near.insert(std::make_pair(nk, group_picks(of))).first;
         }
         if (ni->second.empty()) fail("no donor cell for a shape");
@@ -1317,23 +1324,28 @@ s64 isqrt(s64 x) {   // floor of the square root, x >= 0
     return r;
 }
 
-// a level's ground art: its ground TIM (4-bit, 16-colour palettes), its .PND and the vertex light (of 128)
+// a level's ground art: its ground TIM (4-bit, 16-colour palettes) or, of a map of the game, which known picture each
+// is (ground_pictures.h); its .PND and the vertex light (of 128)
 struct GroundArt {
     Parts parts;
     const Buf* tim;
+    std::vector<ground::TileLook> known;   // empty: it has a TIM
     Pnd pnd;
-    s64 cw, ch, io, iw, ih;   // palette width, palettes, the image's offset, texels across and down
+    s64 cw = 0, ch = 0, io = 0, iw = 0, ih = 0;   // palette width, palettes, the image's offset, texels across and down
     std::vector<s64> light;   // 65 x 65
     explicit GroundArt(const Buf& level)
         : parts(unpack(level, "the level")), tim(&parts[part(parts, ".TIM")].data), pnd(parts[part(parts, ".PND")].data) {
         const Buf& t = *tim;
         if (pnd.w != 65 || pnd.h != 65) fail("the level: not 64 x 64 cells");
-        if (rd32(t, 0, "TIM") != 0x10 || rd32(t, 4, "TIM") != 8) fail("the level: the ground is not a 4-bit TIM");
-        const s64 clen = rd32(t, 8, "TIM");
-        cw = rd16(t, 16, "TIM"); ch = rd16(t, 18, "TIM"); io = 8 + clen;
-        iw = 4 * rd16(t, io + 8, "TIM"); ih = rd16(t, io + 10, "TIM");
-        if (cw != 16 || clen < 12 + 2 * cw * ch) fail("the level: the ground TIM has no 16-colour palettes");
-        need(t, io + 12, iw * ih / 2, "TIM");
+        for (const ground::KnownTile* one : ground_pictures::read((const uint8_t*)t.data(), t.size())) known.push_back(ground::look_of(*one));
+        if (known.empty()) {
+            if (rd32(t, 0, "TIM") != 0x10 || rd32(t, 4, "TIM") != 8) fail("the level: the ground is not a 4-bit TIM");
+            const s64 clen = rd32(t, 8, "TIM");
+            cw = rd16(t, 16, "TIM"); ch = rd16(t, 18, "TIM"); io = 8 + clen;
+            iw = 4 * rd16(t, io + 8, "TIM"); ih = rd16(t, io + 10, "TIM");
+            if (cw != 16 || clen < 12 + 2 * cw * ch) fail("the level: the ground TIM has no 16-colour palettes");
+            need(t, io + 12, iw * ih / 2, "TIM");
+        }
         light.assign(65 * 65, 0);
         for (s64 j = 0; j < 65; j++)
             for (s64 i = 0; i < 65; i++) {
@@ -1345,7 +1357,27 @@ struct GroundArt {
     }
     GroundArt(const GroundArt&) = delete;
     GroundArt& operator=(const GroundArt&) = delete;
+    const ground::TileLook& known_at(s64 tx) const {
+        if ((u64)tx / ground::TILE >= known.size()) fail("the level: a cell's picture is not among the known ones");
+        return known[(size_t)tx / ground::TILE];
+    }
+    // A line painted on the ground is much thinner than a quarter of its square: half of its colour, half of the ground's beside it
+    static ground::Rgb with_ground_beside(const ground::TileLook& look, ground::Rgb line) {
+        for (const ground::Rgb& ground : look.corner)
+            if (ground::apart(ground, line) > 0) return {(line.r + ground.r) / 2, (line.g + ground.g) / 2, (line.b + ground.b) / 2};
+        return line;
+    }
+    // of a known picture: the colour of the corner it is nearest to, or its mean where that is not of one colour
+    u16 colour_of_known(s64 tx, s64 v) const {
+        const ground::TileLook& look = known_at(tx);
+        const auto far = [](s64 dot) { return dot % ground::TILE >= ground::TILE / 2; };
+        const size_t corner = (size_t)(far(tx) + 2 * far(v));
+        ground::Rgb c = look.plain[corner] ? look.corner[corner] : look.mean;
+        if (look.kind == 'l' && ground::apart(c, look.mean) == 0) c = with_ground_beside(look, c);
+        return (u16)((int)c.r / 8 | (int)c.g / 8 << 5 | (int)c.b / 8 << 10);
+    }
     u16 texel(s64 pal, s64 tx, s64 v) const {   // texel (tx, v) in palette pal
+        if (!known.empty()) return colour_of_known(tx, v);
         if (pal >= ch) fail("the level: a cell's palette is past the TIM's");
         if (tx >= iw || v >= ih) fail("the level: a cell's texture is outside the ground TIM");
         const s64 byte = (u8)(*tim)[(size_t)(io + 12 + v * (iw / 2) + tx / 2)];
@@ -1353,14 +1385,20 @@ struct GroundArt {
     }
 };
 
-std::vector<u16> ground(const Buf& level) {
+std::vector<u16> ground_from_above(const Buf& level) {
     const GroundArt art(level);
     const Pnd& pnd = art.pnd;
     const std::vector<s64>& light = art.light;
     std::vector<Buf> cells;
     for (s64 j = 0; j < 64; j++)
         for (s64 i = 0; i < 64; i++) cells.push_back(pnd.cell(i, j));
-    auto pad = [](const Buf& c) { return rd16(c, 0, "cell") / 64 == 13 && (u8)c[7] != 111 && (u8)c[7] != 105; };
+    // a base pad, and what the ground round it shows: of a TIM, those of the Quarry's
+    auto pad = [&](const Buf& c) {
+        const s64 tile = rd16(c, 0, "cell");
+        if (!art.known.empty()) return tile != 0xFFFF && art.known_at(tile).kind == 'A';
+        return tile / 64 == 13 && (u8)c[7] != 111 && (u8)c[7] != 105;
+    };
+    auto beside_pad = [&](const Buf& c) { return !pad(c) && (!art.known.empty() || (u8)c[7] == 111); };
     const s64 S = 20;   // weights in 20ths of a cell: pixel centres at 1, 3 .. 19
     std::vector<u16> p((size_t)(PW * PH), 0);
     for (s64 j = 0; j < 64; j++)
@@ -1372,7 +1410,7 @@ std::vector<u16> ground(const Buf& level) {
                     const s64 k = j + d;
                     if (k < 0 || k >= 64) continue;
                     const Buf& o = cells[(size_t)(k * 64 + i)];
-                    if (!pad(o) && (u8)o[7] == 111) { c = &o; break; }
+                    if (beside_pad(o)) { c = &o; break; }
                 }
             }
             const s64 tile = rd16(*c, 0, "cell");
@@ -1552,7 +1590,7 @@ std::vector<MTri> level_models(const GroundArt& art, Parts& ts, std::vector<MTim
 // triangles split on the game's diagonal (byte 24 set: corners 1 and 2, else 0 and 3; corners 0..3 = (i, j),
 // (i + 1, j), (i, j + 1), (i + 1, j + 1)), projected with integers only: camera axes in 1/16384, screen positions in
 // 1/16 pixel, a z-buffer of 1/z and the place in the cell (fi, fj in 1/1024) interpolated in 1/z (perspective
-// correct). Each sample is then textured and lit as ground() does at that place. Triangles nearer than 256 or
+// correct). Each sample is then textured and lit as ground_from_above() does at that place. Triangles nearer than 256 or
 // larger than 2048 samples across are left out (none for k_map48_view). Then the level's objects (level_models) in
 // the same z-buffer: both sides of each triangle, lit as the ground by its normal turned to the camera; textured
 // ones take the texel (u, v interpolated in 1/z; texel 0 is see-through) x colour / 128, flat ones colour / 8.
@@ -1720,7 +1758,7 @@ struct Letter { char c; int from; s64 x0, y0, x1, y1, n, dy; };
 // the map from above (no pads) or through view, with words[0] over words[1] in the game's letters (see level_gen.h)
 std::vector<u16> loading(const Buf& level, const std::vector<u8>* src[3], const char* const words[2], const LevelView* view) {
     const std::vector<u16> pic[3] = {picture(*src[0], "entry 367"), picture(*src[1], "entry 375"), picture(*src[2], "entry 380")};
-    std::vector<u16> p = view ? perspective(level, *view) : ground(level);
+    std::vector<u16> p = view ? perspective(level, *view) : ground_from_above(level);
     // the letters, as the coverage of their white (0 .. 256: black outline .. white), in two lines
     static const Letter L[11] = {
         {'F', 1, 243, 151, 273, 210, 1144, 1},    // FLOG RAW
@@ -1831,7 +1869,7 @@ bool level_loading(const std::vector<u8>& level, const std::vector<u8>& quarry, 
 bool level_overview(const std::vector<u8>& level, std::vector<u16>& out, std::string& err) {
     err.clear();
     try {
-        out = ground(Buf(level.begin(), level.end()));
+        out = ground_from_above(Buf(level.begin(), level.end()));
         return true;
     } catch (const Fail& f) {
         err = f.msg;

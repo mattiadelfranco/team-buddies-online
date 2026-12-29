@@ -2,9 +2,8 @@
 //
 // The port's tables have room for 12 teams and bases (team_table.h, pad_table.h), but the game only for 4 players, cameras
 // and views, and its maps bring 2 to 4 bases.
-// With g_six on, the recompiled code (recomp.cpp: k_patches, k_moves) uses larger copies of the short tables in RAM the
-// game never touches, loops over six where it looped over four, and calls the functions below. With g_six off the
-// game runs as it was written: nothing here is called and no address changes.
+// With g_six on, the rules use larger copies of the short tables in RAM the game never touches, and go through six rows where
+// it had four. With g_six off nothing here is called and the tables are where the game had them.
 //   8000A000 bases: u32 count, then 8 bytes each (the map's own, then one for every further team)
 //   8000A400 players (316 bytes each)      8000AC00 cameras      8000AF00 views
 //   8000B000 per view 12 bytes: view, camera, player
@@ -41,7 +40,6 @@
 #include "game/data/custom_level_routines.h"
 #include "game/data/custom_levels.h"
 #include "game/data/made_maps.h"
-#include "game/recompiled/game_call.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/console/psx.h"
@@ -137,7 +135,7 @@ void base_flat(const s16* at) {
 
 // The pad of added base k (0 and up) is a picture on the ground: the four cells around its centre become copies of the
 // four of the map's first base, with animation records and frames of their own (the game writes the team's colour into
-// the frames). The record table is long enough for 6 more bases (recomp.cpp: 800A6138). A cell that has a record of the
+// the frames). The record table is long enough for 6 more bases. A cell that has a record of the
 // level's own is left as it is, except under a map variant: its designer put the base there, so the pad's record takes
 // that record's place.
 struct MapVariant;

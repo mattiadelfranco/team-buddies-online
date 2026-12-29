@@ -1,17 +1,15 @@
 # Team Buddies native port — architecture context
 
-A battle is code of ours, which works on the tables and records of the disc's programs where the PlayStation had them. Only the
-console's libraries are still recompiled to C++ from the user's disc; native code replaces the hardware.
+A battle is code of ours, which works on the game's tables and records where the PlayStation had them in its memory. The disc only
+gives its data, which the player's PC turns into files of ours once; none of its code runs.
 How the build works: `docs/BUILDING.md`.
 
 ## Parts and what each owns
-- `recomp/` — the recompiler: reads the libraries (`EXE`, `SYS`) from the disc image, writes C++ to `generated/` (never committed).
-  The port's patches to them are the tables of `region_pal.inc`. The battles' two programs, `ENG` and `GAME`, only lend their data.
-  `make_game.cpp` runs it and a bundled clang on the player's PC: `<game>.code`, the game's code as a library,
-  compiled with `recomp/module/`.
 - `converter/` — `convert_disc`, run by `make_game`: the disc's data as files of ours, once. It alone is to know the
   disc's formats; a new kind of file is a part of its own (`parts.h`). A change to what it writes raises `VERSION` in `game_data.h`.
   Of the models and pictures of a battle's things it writes the measures alone (`measures.h`): the port draws its own, found by a number.
+  `converter/make_game/` is what the launcher starts to have a game made: the battles' data, or Story Mode's game, which has a recompiler of its own
+  and the compiler that comes in the packages.
 - **Two games**: this branch's is the battles' (Online, Offline Battle). Story Mode starts the 0.19 game (branch `stable-0.19`), packed
   whole in the release and made in the background by `launcher/services/story_game.cpp`. A fix to the story goes to that branch.
 - `game/` — the program that plays the battles:
@@ -30,11 +28,11 @@ How the build works: `docs/BUILDING.md`.
     place of the disc's (`battle_values.h`). A change there changes the battles: `PROTO` stays, the game compares the numbers by itself.
   - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.
   - `game/platform/` — window, sound, pads: `game/platform/windows/`, and `game/platform/sdl/` for Linux and macOS.
-  - `game/console/` — the PlayStation in native code. `game/recompiled/` — the bridge to the recompiled libraries (`rec.h`, `routines.h`, `ra()`, and `call_game`, the one way to call them).
-    `game/tests/` — each routine of a battle against what an earlier game did. These three go away with the recompiled code.
+  - `game/console/` — what is left of the PlayStation: its memory and a few chips. `game/recompiled/` — `rec.h` (memory, and the registers through which
+    some routines still take their arguments) and `ra()`. `game/tests/` — each routine of a battle against what an earlier game did.
 - `shared/` — what the game and the launcher both need: settings, `.tbmap` packages, files, MP3, Discord.
-  `shared/ground/` — what the picture on a square of the ground says: which kind of ground it is, and its colours, ours
-  (`tints.inc` the palette, `tile_tints.inc` which picture has which).
+  `shared/ground/` — what lies on a square of the ground, and its colours, ours: the game's pictures by names (`known_tiles.inc`, the palette
+  `tints.inc`), a level's own by its dots.
 - `launcher/` — `TeamBuddiesLauncher`: settings, disc choice, patch notes, signed updates, the community's maps (`community*`). `launcher/pages/`,
   `launcher/ui/` (drawing, words), `launcher/services/` (network, updates, making the game), `launcher/windows/`, `launcher/sdl/`
   (Linux and macOS); `launcher/boot/` the start programs of the one-file Windows and Mac releases.
@@ -43,11 +41,11 @@ How the build works: `docs/BUILDING.md`.
 
 ## Hard boundaries (checked by `tools/check_arch.py`, rules in `tools/arch_policy.json`)
 - `server/` includes only `server/`; the game and the launcher share only `server/tbmatch_proto.h` with it.
-- `recomp/` includes only `recomp/`; `converter/` only `converter/`, and the others take only `game_data.h` and `measures.h` from it.
+- `converter/` includes only `converter/`, and the others take only `game_data.h` and `measures.h` from it.
 - `launcher/` takes nothing from `game/`, only from `shared/`; `shared/` includes only itself and `third_party/`.
 - `game/battle/` includes only itself, `game/data/`, `game/recompiled/`, `game/console/` and `shared/`: never how things are drawn, sent or shown. The exceptions
   of today are the policy's `baseline`, which only shrinks.
-- Nothing includes `game/tests/`. No call by address to a routine of `ENG` or `GAME`: it is a function of ours.
+- Nothing includes `game/tests/`.
 - Windows headers only in the folders called `windows` and in `launcher/boot/boot_win.cpp`, or behind `_WIN32`.
 - An `#include "..."` of another folder is written from the repository's root (`"game/battle/teams/teams.h"`), one of the same folder by its name.
 - Game addresses only through `ra()` (`game/recompiled/region.h`), which takes the address a place had on the USA disc: a new place needs a
@@ -56,9 +54,7 @@ How the build works: `docs/BUILDING.md`.
 ## Where new code goes
 - Windows-only code: a file of its own in `game/platform/windows/` with its SDL counterpart in `game/platform/sdl/`, or `#ifdef _WIN32`
   inside a shared file (`shared/files.h`, `game/online/netplay.cpp`).
-- Code the recompiler missed: a seed line in `extra_seeds_pal.txt`.
-- A routine of the port's that the recompiled code calls: declared in its family's `NAME_routines.h`, in the family's folder; a new one of these
-  files is named in `game/recompiled/routines.h`. `rec.h` keeps what every family needs: registers, memory, instructions.
+- A routine that other folders call: declared in its family's `NAME_routines.h`, in the family's folder, or in a header of its subject.
 - A number that the disc has inside its programs, never changed in a battle: a row in `converter/program_tables.cpp` (`VERSION` goes up), its field in
   its subject's structure (as `game/data/crate_numbers.h`) and a line in `game/tests/numbers_test.cpp`. Never the number itself.
 - A field of one of the game's records (unit, team, crate...): a line in `game/battle/memory/game_records.h`, read and written by

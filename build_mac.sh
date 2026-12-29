@@ -1,23 +1,18 @@
 #!/bin/sh
 # Builds the Team Buddies native port on macOS (Apple Silicon or Intel, Apple clang, SDL3 3.4.4 or newer).
-#   ./build_mac.sh            recompile the game from the disc image and build everything
-#   ./build_mac.sh misses     the same, and also turn the code logged in $OUT/misses.txt into native code (development
-#                             only: such a build may differ from the other platforms' and then cannot play online with them)
-#   ./build_mac.sh runtime    rebuild only the runtime (reuses the recompiled game code), and the launcher
-#   ./build_mac.sh engine     build only the game's program without the recompiled code, which it loads from $GAME.code
-#                             (tools/build_module.sh makes that from the disc); needs no disc
+#   ./build_mac.sh            build everything, and the game's data files from the disc image when it is there
+#   ./build_mac.sh engine     build only the game's program as the players have it: without the checks that stop the game
+#                             where the rules rely on something that does not hold (rely_on, game/console/psx.h); and maker/'s programs
 #   ./build_mac.sh launcher   build only the launcher (needs the bundled libSDL3.0.dylib of an earlier build)
 # The disc image is looked up next to this folder ("../Team Buddies.cue") unless DISC is set. SDL3 comes from
 # SDL3_DIR (an install prefix, default /opt/homebrew when it has SDL3); it and libMoltenVK.dylib are bundled next to the game.
 # MACOSX_DEPLOYMENT_TARGET (default 26.0) is the oldest macOS the programs run on, whatever the SDK.
+# BOT=1 (test only, never for players): the game can also play by itself, game/online/online_bot.h.
 set -eu
 ROOT=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$ROOT/build-macos}
-GEN=${GEN:-$ROOT/generated}             # where the recompiled game code goes (the C++ made from the disc)
-RECOMP_FLAGS=${RECOMP_FLAGS:-}          # e.g. --no-patches: the game's code without the port's patches (to study another build)
-SEEDS=${SEEDS:-$ROOT/extra_seeds_pal.txt}  # hand-written seeds: the code the recompiler misses
 GAME=${GAME:-TeamBuddiesEU}             # the game's file name: the launcher starts TeamBuddiesEU
-OBJ=$OUT/obj-$GAME GENOBJ=$OUT/gen-$GAME # objects of the runtime and of the recompiled code, per game
+OBJ=$OUT/obj-$GAME
 DISC=${DISC:-"$ROOT/../Team Buddies.cue"}
 CXX=${CXX:-clang++}
 JOBS=${JOBS:-$(sysctl -n hw.ncpu)}
@@ -30,69 +25,43 @@ if [ -z "${SDL3_DIR:-}" ]; then
 fi
 [ -n "${SDL3_DIR:-}" ] || { echo "SDL3 not found: brew install sdl3, or set SDL3_DIR to its install prefix"; exit 1; }
 
-# -fwrapv / -fno-strict-aliasing: the recompiled MIPS code relies on wrapping arithmetic and on reading memory through
+# -fwrapv / -fno-strict-aliasing: the rules of a battle rely on wrapping arithmetic and on reading memory through
 # other types. -ffp-contract=off: clang on arm64 fuses a*b+c into FMA by default, which rounds differently from x86 and
 # would desync online play between Mac and Windows/Linux.
 CFLAGS="-std=c++17 -O2 -g0 -fwrapv -fno-strict-aliasing -ffp-contract=off -DNDEBUG -Wall -Wno-unknown-pragmas -Wno-unused-function \
 -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-label -Wno-sign-compare -Wno-vexing-parse -Wno-deprecated-declarations"
 # the oldest macOS (also in both links below; without it clang targets the Mac it builds on)
 CFLAGS="$MINOS $CFLAGS"
-mkdir -p "$OBJ" "$GENOBJ" "$GEN"
+[ -z "${BOT:-}" ] || CFLAGS="$CFLAGS -DTB_BOT"
 
 # compile <folder> <extra flags> <files...>: one object each, in parallel; stops at the first error
 compile() {
     DEST=$1 EXTRA=$2
     shift 2
-    export CXX CFLAGS ROOT GEN DEST EXTRA SDL3_DIR
+    export CXX CFLAGS ROOT DEST EXTRA SDL3_DIR
     printf '%s\0' "$@" | xargs -0 -n 1 -P "$JOBS" sh -c \
         'f="$1"; o="$DEST/$(basename "${f%.cpp}").o"
-         $CXX $CFLAGS $EXTRA -I"$SDL3_DIR/include" -I"$ROOT" -I"$ROOT/game/recompiled" -I"$GEN" -c "$f" -o "$o" || exit 255' _
+         $CXX $CFLAGS $EXTRA -I"$SDL3_DIR/include" -I"$ROOT" -c "$f" -o "$o" || exit 255' _
 }
 
-ENGINE=""
+PLAYERS=""
 if [ "$MODE" = engine ]; then
-    ENGINE=-DTB_ENGINE OBJ=$OUT/engine-$GAME GENOBJ="" GEN=$OUT/engine-$GAME
-    mkdir -p "$OBJ"
+    [ -z "${BOT:-}" ] || { echo "BOT=1 is for tests: \"engine\" builds what players get"; exit 1; }
+    PLAYERS=-DTB_PLAYERS OBJ=$OUT/engine-$GAME
 fi
-
-if [ "$MODE" != runtime ] && [ "$MODE" != launcher ] && [ "$MODE" != engine ]; then
-    echo "=== building recompiler"
-    $CXX $CFLAGS -w "$ROOT/recomp/recomp.cpp" -o "$OUT/recomp"
-    echo "=== recompiling game code from \"$DISC\""
-    rm -f "$GEN/"*.cpp
-    set --
-    [ -f "$SEEDS" ] && set -- "$@" "$SEEDS"
-    if [ -f "$OUT/misses.txt" ]; then
-        if [ "$MODE" = misses ]; then set -- "$@" "$OUT/misses.txt"
-        else echo "note: $OUT/misses.txt left out, \"./build_mac.sh misses\" adds it"; fi
-    fi
-    "$OUT/recomp" $RECOMP_FLAGS "$DISC" "$GEN" "$@"
-    echo "=== compiling recompiled code (this takes a while)"
-    rm -f "$GENOBJ/"*.o "$GENOBJ/target.txt"
-    compile "$GENOBJ" "-w" "$GEN/"*.cpp
-    echo "$MACOSX_DEPLOYMENT_TARGET" > "$GENOBJ/target.txt"
-elif [ "$MODE" = runtime ] && [ "$(cat "$GENOBJ/target.txt" 2>/dev/null)" != "$MACOSX_DEPLOYMENT_TARGET" ]; then
-    # the recompiled code's objects carry the deployment target too: built for another one (or before it was
-    # noted), they are compiled again from $GEN/ (the recompiler is not run)
-    set -- "$GEN/"*.cpp
-    [ -f "$1" ] || { echo "no recompiled code in $GEN - run ./build_mac.sh first"; exit 1; }
-    echo "=== compiling recompiled code again for macOS $MACOSX_DEPLOYMENT_TARGET (this takes a while)"
-    rm -f "$GENOBJ/"*.o "$GENOBJ/target.txt"
-    compile "$GENOBJ" "-w" "$@"
-    echo "$MACOSX_DEPLOYMENT_TARGET" > "$GENOBJ/target.txt"
-fi
+mkdir -p "$OBJ"
 
 if [ "$MODE" != launcher ]; then
-echo "=== compiling runtime"
+echo "=== compiling the game"
 rm -f "$OBJ/"*.o
 set --
 for f in $(sh "$ROOT/tools/sources.sh" game sdl); do set -- "$@" "$ROOT/$f"; done
-compile "$OBJ" "$ENGINE" "$@"
+compile "$OBJ" "$PLAYERS" "$@"
 
 echo "=== linking"
-# -export_dynamic: crash and hang reports name the recompiled functions; @executable_path: the libraries next to the game;
-# -stack_size: the recompiled code nests calls deeply (the Windows exe reserves 32 MB), the main thread gets 64 MB
-$CXX $MINOS -o "$OUT/$GAME" "$OBJ/"*.o ${GENOBJ:+"$GENOBJ/"*.o} -L"$SDL3_DIR/lib" -lSDL3 \
+# -export_dynamic: crash and hang reports name the functions; @executable_path: the libraries next to the game;
+# -stack_size: the main thread gets 64 MB (the Windows exe reserves 32)
+$CXX $MINOS -o "$OUT/$GAME" "$OBJ/"*.o -L"$SDL3_DIR/lib" -lSDL3 \
     -Wl,-export_dynamic -Wl,-stack_size,0x4000000 -Wl,-rpath,@executable_path -lpthread
 
 echo "=== bundling SDL3 and MoltenVK (Vulkan on macOS) next to the game"
@@ -107,8 +76,8 @@ install_name_tool -id @rpath/libMoltenVK.dylib "$OUT/libMoltenVK.dylib"
 install_name_tool -change "$(otool -L "$OUT/$GAME" | awk '/libSDL3/ {print $1; exit}')" @rpath/libSDL3.0.dylib "$OUT/$GAME"
 # arm64 refuses unsigned or modified binaries: an ad-hoc signature (not notarized, see README)
 for f in libSDL3.0.dylib libMoltenVK.dylib "$GAME"; do codesign --force --sign - "$OUT/$f"; done
-if [ "$MODE" = engine ]; then # what makes $GAME.code on the player's Mac (tools/package_maker.sh)
-    for f in recomp make_game; do $CXX $MINOS $CFLAGS -w "$ROOT/recomp/$f.cpp" -o "$OUT/$f"; done
+if [ "$MODE" = engine ]; then # what makes the game ready on the player's Mac (tools/package_maker.sh)
+    $CXX $MINOS $CFLAGS "$ROOT/converter/make_game/make_game.cpp" -o "$OUT/make_game"
     $CXX $MINOS $CFLAGS "$ROOT/converter/"*.cpp -o "$OUT/convert_disc"
 fi
 # the HD look's own files (the setting hd_graphics) beside the game
@@ -124,7 +93,7 @@ fi
 echo "=== building launcher"
 # the shared launcher code with the SDL3 window and the software renderer of launcher/sdl; the fonts and CHANGELOG.md are built into the binary. Updates: the system's
 # libcurl (opened when needed), CommonCrypto and Security.framework for the signature check.
-[ -f "$OUT/libSDL3.0.dylib" ] || { echo "missing $OUT/libSDL3.0.dylib - run build_mac.sh or build_mac.sh runtime first"; exit 1; }
+[ -f "$OUT/libSDL3.0.dylib" ] || { echo "missing $OUT/libSDL3.0.dylib - run build_mac.sh first"; exit 1; }
 mkdir -p "$OUT/launcher"
 rm -f "$OUT/launcher/"*.o
 PIDS=""

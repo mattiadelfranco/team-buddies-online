@@ -1,5 +1,5 @@
 // tints.inc - the colours of the ground, ours: a name, red, green and blue, picked so that the maps still look like the game's. Which
-// picture has which: tile_tints.inc.
+// picture has which: known_tiles.inc.
 // from black to white
 TINT(BLACK, 8, 8, 8)            TINT(COAL, 48, 48, 52)          TINT(LEAD, 104, 104, 104)       TINT(STONE, 128, 128, 124)
 TINT(ASH, 152, 152, 152)        TINT(SILVER, 182, 182, 182)     TINT(PEARL, 216, 216, 216)      TINT(WHITE, 248, 248, 248)

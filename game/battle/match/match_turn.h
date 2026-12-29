@@ -5,8 +5,6 @@
 #include "game/recompiled/region.h"
 #include <array>
 
-const u32 INSIDE_THE_TURN = ra(0x800A5244u);         // a return address of the turn's own calls (teams.h, InsideTheStep)
-
 // What the players do in a turn: the buttons and the stick of each pad's row (game_records.h, controller). How long its motors
 // go on is in the row too, but that is the battle's, which counts it down
 struct GamePads {
