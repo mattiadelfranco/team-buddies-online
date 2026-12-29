@@ -27,8 +27,8 @@ enum Fight : u32 {
 // Orders for the smaller goals these make
 constexpr u32 GO_UP_TO_ENEMY = 655, FIRE_ONCE = 136;
 
-void fight(const Job& job, u32 whom) { watch(job.c, job.of_mind, mind::enemy, whom); }
-void go_with(const Job& job, u32 whom) { watch(job.c, job.of_mind, mind::friend_unit, whom); }
+void fight(const Job& job, u32 whom) { watch(job.of_mind, mind::enemy, whom); }
+void go_with(const Job& job, u32 whom) { watch(job.of_mind, mind::friend_unit, whom); }
 
 // ------------------------------------------------------------------ whether it could hit
 void set_in_reach(u32 buddy, bool in_reach) {
@@ -62,8 +62,8 @@ bool may_hit(const Job& job) {
 }
 
 // ------------------------------------------------------------------ a bit of it
-// GAME 800D8834: how long it may take, in thoughts; the others as long as any goal
-void begin(const Job& job) {
+// How long it may take, in thoughts; the others as long as any goal. One that fires chooses how
+void get_ready(const Job& job) {
     const u32 MS_IN_THOUGHT = 40;
     const u32 TIME_TO_FIRE = 25, TIME_TO_GO_UP = 50;
     switch (job.sort()) {
@@ -115,19 +115,19 @@ void act(const Job& job) {
         go_up_and_aim(job);
         break;
     case HELP_ANOTHER:
-        go_with(job, call(job.c, routine::OTHER_OF_COMPUTER, unit::team(job.buddy), job.buddy));
+        go_with(job, call_game(job.c, routine::OTHER_OF_COMPUTER, unit::team(job.buddy), job.buddy));
         break;
     case GO_WITH_ATTACKER:
         go_with(job, attacker);
-        walk_past(job.c, job.of_mind, mind::friend_unit(job.of_mind));
+        walk_past(job.of_mind, mind::friend_unit(job.of_mind));
         break;
     case TURN_ON_ATTACKER:
         fight(job, attacker);
-        walk_past(job.c, job.of_mind, mind::enemy(job.of_mind));
+        walk_past(job.of_mind, mind::enemy(job.of_mind));
         break;
     case FORGET_ENEMY:
         fight(job, 0);
-        walk_past(job.c, job.of_mind, 0);
+        walk_past(job.of_mind, 0);
         break;
     case FIGHT_SCENERY: {
         const u32 NO_MARK = 0, NO_LIMIT = 0, NO_DISTANCE_YET = 0;
@@ -143,7 +143,7 @@ void act(const Job& job) {
 // A vehicle no one sits in any more, a unit that is dead
 bool is_beaten(const Job& job) {
     switch (sort_of(job.c, job.enemy)) {
-    case thing::VEHICLE: return call(job.c, routine::TAKEN_SEATS, job.enemy) == 0;
+    case thing::VEHICLE: return call_game(job.c, routine::TAKEN_SEATS, job.enemy) == 0;
     case thing::UNIT: return (unit::state_flags(job.enemy) & unit::GONE) != 0;
     default: return false;
     }
@@ -153,7 +153,7 @@ bool is_beaten(const Job& job) {
 bool has_fired_enough(const Job& job) {
     if (!may_hit(job)) return what_it_carries(job.c, job.buddy) == 0;
     if (!is_beaten(job)) return false;
-    enemy_forget(job.c, job.of_mind);
+    enemy_forget(job.of_mind);
     return true;
 }
 
@@ -205,25 +205,21 @@ u32 get_free(const Job& job) {
 }
 
 } // namespace
+
+// GAME 800D8834
+void fight_begin(CPU* c, u32 made, u32 order, u32 of_mind) {
+    goal_begin(made, order, of_mind);
+    get_ready({c, made});
+}
+
 } // namespace ai
 
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-void ai_fight_begin(CPU* c) {
-    const u32 of_goal = c->r[4];
-    const u32 order = c->r[5];
-    const u32 of_mind = c->r[6];
-    goal_begin(of_goal, order, of_mind);
-    begin({c, of_goal});
-}
-
-u32 ai_fight_act(CPU* c) {
-    act({c, c->r[4]});
-    return true;
-}
-
-u32 ai_fight_is_done(CPU* c) { return is_done({c, c->r[4]}); }
-u32 ai_fight_is_possible(CPU* c) { return is_possible({c, c->r[4]}); }
-u32 ai_fight_is_stuck(CPU* c) { return is_stuck({c, c->r[4]}); }
-u32 ai_fight_get_free(CPU* c) { return get_free({c, c->r[4]}); }
+void ai_fight_begin(CPU* c) { fight_begin(c, c->r[4], c->r[5], c->r[6]); }  // GAME 800D8834
+u32 ai_fight_act(CPU* c) { return always_done(Job{c, c->r[4]}, act); }      // GAME 800D8900
+u32 ai_fight_is_done(CPU* c) { return is_done({c, c->r[4]}); }              // GAME 800D8D14
+u32 ai_fight_is_possible(CPU* c) { return is_possible({c, c->r[4]}); }      // GAME 800D8EA8
+u32 ai_fight_is_stuck(CPU* c) { return is_stuck({c, c->r[4]}); }            // GAME 800D9148
+u32 ai_fight_get_free(CPU* c) { return get_free({c, c->r[4]}); }            // GAME 800D91E4

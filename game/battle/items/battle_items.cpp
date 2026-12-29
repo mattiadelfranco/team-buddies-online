@@ -9,6 +9,7 @@
 #include "game/battle/memory/stack_room.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
+#include "items.h"
 
 namespace items {
 namespace {
@@ -27,13 +28,11 @@ const u32 ROUTINE_BEGIN_THING = ra(0x800757DCu);     // (a record, whether it is
 const u32 ROUTINE_END_THING = ra(0x800758DCu);       // (a thing, whether its memory is free again)
 const u32 ROUTINE_THING_LEAVES = ra(0x80075964u);    // (a thing): off the ground's square, and no one watches it any more
 const u32 ROUTINE_MOVE_THING = ra(0x80075AC8u);      // (a thing): it goes on the way it was going, and stands on the ground
-const u32 ROUTINE_TOY_BECOMES = ra(0x80073640u);     // (a record, a toy, for which unit, -> a place) -> whether it is an item
 const u32 ROUTINE_NEW_VEHICLE = ra(0x800F23F4u);     // (its number, -> a place) -> a vehicle that stands there
 const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
 const u32 ROUTINE_EFFECT_AT = ra(0x80084868u);       // (which, -> a place, -> a box or 0)
 
-constexpr u32 FREE_ITS_PLACE = 1;                    // the flags an item ends with
-constexpr u32 END_FOR_GOOD = 3;
+constexpr u32 END_FOR_GOOD = 3;                      // the flags an item is asked to end with: its place is free again too
 
 u32 item_at(u32 place) { return items_at() + place * item::SIZE; }
 
@@ -58,7 +57,7 @@ u32 item_from_toy(CPU* c, u32 a_toy, u32 who, u32 place) {
     const u32 one = take_item(c);
     if (!one) return 0;
     begin_item(c, one);
-    if (call_game(c, ROUTINE_TOY_BECOMES, one, a_toy, who, place)) return one;
+    if (toy_becomes_item(c, one, a_toy, who, place)) return one;
     call_own(c, one, own_routine::END, END_FOR_GOOD);
     return 0;
 }
@@ -165,9 +164,6 @@ template <class Counts> Nearest nearest(u32 place, Counts counts) {
     return found;
 }
 
-// The sorts of items a mind looks for, a bit each. Among the power-ups a heart is number 0; the game compares that number with
-// the heart's row among all toys, so that a heart and ammunition always count as other power-ups.
-enum Sort : u32 { SORT_AMMUNITION = 1, SORT_HEART = 2, SORT_WEAPON = 4, SORT_OTHER_POWERUP = 8 };
 u32 sort_of(u32 one) {
     const u32 a_toy = item::type(one);
     if (toy::kind(a_toy) == toy::WEAPON) return SORT_WEAPON;
@@ -190,8 +186,8 @@ void lay_down(CPU* c, u32 a_toy, u32 place) {
 
 }  // namespace
 
-// ENG 80073498 (): once, when the game's code for battles is loaded: the list has no rows yet, and all are items, of
-// which none is there
+// ENG 80073498 (): once, when the game's code for battles is loaded: the list has no rows yet, and all are items,
+// of which none is there
 void prepare(CPU* c) {
     constexpr u32 PLACES_OF_GAME = 48;
     call_game(c, ROUTINE_FORGET_ROWS, LIST);
@@ -204,11 +200,7 @@ void prepare(CPU* c) {
     }
 }
 
-// ENG 800729B0 () -> 1, always: a battle is being prepared, and none lies there
-u32 lay_out_list(CPU* c) {
-    call_game(c, ROUTINE_LAY_OUT_LIST, LIST, item_places());
-    return 1;
-}
+void begin_battle(CPU* c) { call_game(c, ROUTINE_LAY_OUT_LIST, LIST, item_places()); }
 
 // ENG 80071650 (): the weapons and the vehicles that the level has lying there from the start
 void lay_down_the_levels(CPU* c) {
@@ -228,43 +220,28 @@ void lay_down_the_levels(CPU* c) {
     }
 }
 
-// ENG 800729E0 (a toy, for which unit or 0, -> a place) -> the item; 0: there was no room, or the toy became something else
-u32 put(CPU* c) {
-    const u32 a_toy = c->r[4], who = c->r[5], place = c->r[6];
+u32 put(CPU* c, u32 a_toy, u32 who, u32 place) {
     if (game_list::used(LIST) >= items_most() || !a_toy || !may_lie_here(a_toy)) return 0;
     return item_from_toy(c, a_toy, who, place);
 }
 
-// ENG 800735E4 (an item, flags): it ends, and with FREE_ITS_PLACE its place is free again
-void end(CPU* c) {
-    const u32 one = c->r[4], flags = c->r[5];
+void end(CPU* c, u32 one, bool place_too) {
     thing::routines.set(one, ITEM_ROUTINES);
     call_game(c, ROUTINE_THING_LEAVES, one);
     call_game(c, ROUTINE_END_THING, one, false);
-    if (flags & FREE_ITS_PLACE) call_game(c, ROUTINE_FREE_PLACE, LIST, (u32)(s32)item::list_place(one));
+    if (place_too) call_game(c, ROUTINE_FREE_PLACE, LIST, (u32)(s32)item::list_place(one));
 }
 
-// ENG 80073BDC (an item): it is hit. A power-up that has been there for a while goes up in smoke
-void hit(CPU* c) {
+// A power-up that has been there for a while goes up in smoke
+void hit(CPU* c, u32 one) {
     constexpr u16 SAFE_ABOVE = 350;                  // steps left
     constexpr u32 CLOUDS = 3;
     constexpr Cloud SMOKE = {3, 150, 0x808080, 0x060606, 0};
-    const u32 one = c->r[4];
     const u16 left = item::steps_left(one);
     if (toy::kind(item::type(one)) != toy::POWERUP || left > SAFE_ABOVE) return;   // FOR_EVER is above it too
     for (u32 i = 0; i < CLOUDS; i++) show_cloud(c, call_game(c, ROUTINE_NEW_EFFECT), one + item::POSITION, 0, SMOKE);
     call_own(c, one, own_routine::END, END_FOR_GOOD);
 }
-
-// What the others ask of anything they meet (thing::Routine), answered for an item
-// ENG 80073548 () -> what sort of record it is
-u32 tell_kind(CPU*) { return KIND_TOY; }
-
-// ENG 80073550 () -> what the computer takes it for
-u32 tell_sort(CPU*) { return thing::ITEM; }
-
-// ENG 80073FDC () -> how much of its warmth it keeps: it has none
-u32 tell_warmth_kept(CPU*) { return 0; }
 
 // ENG 80072AC4 (): a step of all that lies there
 void step_all(CPU* c) {
@@ -275,19 +252,27 @@ void step_all(CPU* c) {
     }
 }
 
-// ENG 80072C18 (-> where to write it, -> a place, further than this, nearer than that or 0 for no limit) -> how far the
-// nearest is, NOWHERE when there is none, and then nothing is written; distances are squares
-u32 nearest_between(CPU* c) {
-    const u32 answer_at = c->r[4], place = c->r[5], least = c->r[6], most = c->r[7];
+u32 nearest_between(u32 answer_at, u32 place, u32 least, u32 most) {
     const Nearest found = nearest(place, [&](u32, u32 distance) { return distance > least && (!most || distance < most); });
     if (found.one) mem_write32(answer_at, found.one);
     return found.distance;
 }
 
-// ENG 80072D5C (-> a place, Sort: a bit for each) -> the nearest of those, 0 none
-u32 nearest_of_sorts(CPU* c) {
-    const u32 place = c->r[4], sorts = c->r[5];
+u32 nearest_of_sorts(u32 place, u32 sorts) {
     return nearest(place, [&](u32 one, u32) { return (sort_of(one) & sorts) != 0; }).one;
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
+u32 lay_out_list(CPU* c) { begin_battle(c); return 1; }                                     // ENG 800729B0
+u32 put(CPU* c) { return put(c, c->r[4], c->r[5], c->r[6]); }                               // ENG 800729E0
+void end(CPU* c) { end(c, c->r[4], c->r[5] & 1); }                                          // ENG 800735E4
+void hit(CPU* c) { hit(c, c->r[4]); }                                                       // ENG 80073BDC
+u32 nearest_between(CPU* c) { return nearest_between(c->r[4], c->r[5], c->r[6], c->r[7]); } // ENG 80072C18
+u32 nearest_of_sorts(CPU* c) { return nearest_of_sorts(c->r[4], c->r[5]); }                 // ENG 80072D5C
+
+// What the others ask of anything they meet (thing::Routine), answered for an item
+u32 tell_kind(CPU*) { return KIND_TOY; }                                                    // ENG 80073548
+u32 tell_sort(CPU*) { return thing::ITEM; }                                                 // ENG 80073550
+u32 tell_warmth_kept(CPU*) { return 0; }                                                    // ENG 80073FDC: it has none
 
 }  // namespace items

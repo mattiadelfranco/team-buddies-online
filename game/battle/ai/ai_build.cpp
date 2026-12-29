@@ -20,8 +20,6 @@ constexpr u32 CRATES_IN_USE = ra(0x8011603Cu);      // the list of the battle's 
 constexpr u32 BALLS_IN_BATTLE = ra(0x80119C18u);    // u16: whether there is the ball of a Bomb Ball battle,
 constexpr u32 THE_BALL = ra(0x80119C20u);           // -> it
 
-u32 number_of(u32 of_goal) { return order_row::number(goal::order_row(of_goal)); }
-
 // ------------------------------------------------------------------ what the team builds
 // The orders for it, and what they pick (team::build_item): each a pile, the same in blue BLUE_ITEMS further on
 enum BuildOrder : u32 {
@@ -58,17 +56,16 @@ void build_in_blue(u32 of_team) {
 }
 
 // GAME 800D574C
-void choose_what_to_build(CPU* c, u32 of_goal) {
+void choose_what_to_build(const Job& job) {
     const u32 FREELY = 1, AS_PICKED = 0;
-    const u32 buddy = mind::unit(goal::mind(of_goal));
-    const u32 of_team = unit::team(buddy);
-    const u32 order = number_of(of_goal);
+    const u32 of_team = unit::team(job.buddy);
+    const u32 order = job.order();
     switch (order) {
     case BUILD_NOTHING: case BUILD_1: case BUILD_2: case BUILD_3: case BUILD_6: case BUILD_7: case BUILD_11:
-        return build(of_team, buddy, item_of(order));
-    case BUILD_NEXT: build_next_item(c, of_team, buddy); break;
-    case BUILD_ANYTHING: call(c, routine::BUILD_FREELY, of_team, FREELY); break;
-    case BUILD_WHAT_WAS_PICKED: call(c, routine::BUILD_FREELY, of_team, AS_PICKED); break;
+        return build(of_team, job.buddy, item_of(order));
+    case BUILD_NEXT: build_next_item(job.c, of_team, job.buddy); break;
+    case BUILD_ANYTHING: call_game(job.c, routine::BUILD_FREELY, of_team, FREELY); break;
+    case BUILD_WHAT_WAS_PICKED: call_game(job.c, routine::BUILD_FREELY, of_team, AS_PICKED); break;
     case BUILD_IT_IN_BLUE: build_in_blue(of_team); break;
     }
 }
@@ -108,12 +105,12 @@ bool can_be_fetched(const Search& search, u32 what) {
     if (crate::sides(what) != crate::SINGLE) return false;
     if (crate::state(what) & (crate::CARRIED | crate::IN_VEHICLE | crate::LOOSE)) return false;
     if (crate::flags(what) & (crate::PARACHUTE | crate::BLACK)) return false;
-    return !(call(search.c, routine::GROUND_KIND, what + crate::POSITION) & GROUND_IS_A_WALL);
+    return !(call_game(search.c, routine::GROUND_KIND, what + crate::POSITION) & GROUND_IS_A_WALL);
 }
 
 bool is_on_own_pad(const Search& search, u32 what) {
     if (crate::on_pad(what) == crate::NO_PAD) return false;
-    return call(search.c, routine::PAD_OF_CRATE, what) == team::pad(unit::team(search.buddy));
+    return call_game(search.c, routine::PAD_OF_CRATE, what) == team::pad(unit::team(search.buddy));
 }
 
 u32 distance_to(u32 buddy, u32 what) {
@@ -128,7 +125,7 @@ u32 nearest_blue(const Search& search) {
     const StackRoom room(search.c, MOST_SECTORS * POINTER_SIZE);
     u32 nearest = 0;
     u32 least = ~0u;
-    const u32 count = call(search.c, routine::SECTORS_AROUND, thing::sector(search.buddy), room.address());
+    const u32 count = call_game(search.c, routine::SECTORS_AROUND, thing::sector(search.buddy), room.address());
     for (u32 i = count; i-- > 0;) {
         for (u32 what = sector::first(word_at(room.address(), i), KIND_CRATE); what; what = thing::next_in_sector(what)) {
             if (!(crate::flags(what) & crate::BLUE) || !can_be_fetched(search, what) || is_on_own_pad(search, what)) continue;
@@ -169,34 +166,31 @@ u32 choose_crate(const Search& search, u32 order) {
 
 u32 first_on_pad(CPU* c, u32 whose) {
     const u32 FIRST_SQUARE = 0;
-    return call(c, routine::CRATE_ON_PAD, team::pad(unit::team(whose)), FIRST_SQUARE);
+    return call_game(c, routine::CRATE_ON_PAD, team::pad(unit::team(whose)), FIRST_SQUARE);
 }
 
 // GAME 800D5954: any other order leaves it with the crate it had in mind
 // big_pad_break: on a big pad the pile it goes to break is not always the one in the corner.
-void choose_which_crate(CPU* c, u32 of_goal) {
-    const u32 of_mind = goal::mind(of_goal);
-    const u32 buddy = mind::unit(of_mind);
-    const u32 order = number_of(of_goal);
+void choose_which_crate(const Job& job) {
+    const u32 of_mind = job.of_mind, order = job.order();
     switch (order) {
-    case ONE_OF_ITS_OWN: case A_BLUE_ONE: watch_crate(c, of_mind, choose_crate({c, buddy, true}, order)); break;
-    case ANY_CRATE: watch_crate(c, of_mind, choose_crate({c, buddy, false}, order)); break;
-    case NO_CRATE: watch_crate(c, of_mind, 0); break;
-    case FIRST_ON_ITS_PAD: watch_crate(c, of_mind, big_pad_break(buddy, first_on_pad(c, buddy))); break;
-    case FIRST_ON_ENEMY_PAD: watch_crate(c, of_mind, first_on_pad(c, mind::enemy(of_mind))); break;
-    case THE_BALL_ITSELF: watch_crate(c, of_mind, mem_read32(THE_BALL)); break;
-    case THE_BLACK_ONE: watch_crate(c, of_mind, call(c, routine::SPECIAL_CRATE)); break;
+    case ONE_OF_ITS_OWN: case A_BLUE_ONE: watch_crate(of_mind, choose_crate({job.c, job.buddy, true}, order)); break;
+    case ANY_CRATE: watch_crate(of_mind, choose_crate({job.c, job.buddy, false}, order)); break;
+    case NO_CRATE: watch_crate(of_mind, 0); break;
+    case FIRST_ON_ITS_PAD: watch_crate(of_mind, big_pad_break(job.buddy, first_on_pad(job.c, job.buddy))); break;
+    case FIRST_ON_ENEMY_PAD: watch_crate(of_mind, first_on_pad(job.c, job.enemy)); break;
+    case THE_BALL_ITSELF: watch_crate(of_mind, mem_read32(THE_BALL)); break;
+    case THE_BLACK_ONE: watch_crate(of_mind, call_game(job.c, routine::SPECIAL_CRATE)); break;
     }
-    walk_past(c, of_mind, mind::crate(of_mind));
+    walk_past(of_mind, mind::crate(of_mind));
 }
 
 // GAME 800D5B18
-bool can_choose_crate(u32 of_goal) {
-    const u32 enemy = mind::enemy(goal::mind(of_goal));
-    switch (number_of(of_goal)) {
+bool can_choose_crate(const Job& job) {
+    switch (job.order()) {
     case ONE_OF_ITS_OWN: case ANY_CRATE: return (game_list::used(CRATES_IN_USE) & 0xFFFF) != 0;
     case THE_BALL_ITSELF: return mem_read16(BALLS_IN_BATTLE) != 0;
-    case FIRST_ON_ENEMY_PAD: return enemy && team::pad(unit::team(enemy));
+    case FIRST_ON_ENEMY_PAD: return job.enemy && team::pad(unit::team(job.enemy));
     default: return true;
     }
 }
@@ -204,19 +198,9 @@ bool can_choose_crate(u32 of_goal) {
 } // namespace
 } // namespace ai
 
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-u32 ai_build_act(CPU* c) {
-    const u32 of_goal = c->r[4];
-    choose_what_to_build(c, of_goal);
-    return goal_finish_well(c, of_goal);
-}
-
-u32 ai_crate_act(CPU* c) {
-    const u32 of_goal = c->r[4];
-    choose_which_crate(c, of_goal);
-    return goal_finish_well(c, of_goal);
-}
-
-u32 ai_crate_is_possible(CPU* c) { return can_choose_crate(c->r[4]); }
+u32 ai_build_act(CPU* c) { return over_at_once({c, c->r[4]}, choose_what_to_build); }  // GAME 800D574C
+u32 ai_crate_act(CPU* c) { return over_at_once({c, c->r[4]}, choose_which_crate); }    // GAME 800D5954
+u32 ai_crate_is_possible(CPU* c) { return can_choose_crate({c, c->r[4]}); }            // GAME 800D5B18

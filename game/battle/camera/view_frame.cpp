@@ -93,9 +93,6 @@ void find_matrices(CPU* c, u32 the_camera) {
     load_move(WORLD_TO_CAMERA);
 }
 
-// ENG 800A1CDC (a camera)
-void set_matrices(CPU* c) { find_matrices(c, c->r[4]); }
-
 // Cuts a part of the screen to the screen. Once it was off the screen it stays so, until someone else puts the flag out.
 static void cut_part(u32 part) {
     const s32 screen_wide = (s16)mem_read16(SCREEN_WIDE);
@@ -150,20 +147,13 @@ void make_ready(CPU* c, u32 part) {
     set_sides_of(c, part);
 }
 
-// ENG 800ACD2C, ENG 800ACF08 and ENG 800ACE5C (a part of the screen)
-void cut_to_screen(CPU* c) { cut_part(c->r[4]); }
-void set_sides(CPU* c) { set_sides_of(c, c->r[4]); }
-void set_picture(CPU* c) { make_ready(c, c->r[4]); }
-
-// ENG 800AD180 (a part of the screen, whether the players share the screen, which of the parts it is): its place on the screen,
-// and how wide and how high its camera sees. Two players have one half over the other, three or four a quarter each. The
-// halves and quarters are a dot short, which stays black between them
-void share_out_screen(CPU* c) {
+// Two players have one half over the other, three or four a quarter each. The halves and quarters are a dot short, which stays
+// black between them
+void share_out_screen(u32 part, bool players_share_it, u32 which) {
     struct Lens { s16 across, down; u32 distance; };
     constexpr Lens WHOLE{512, 417, 772}, HALF{768, 312, 514}, QUARTER{384, 312, 514};
     constexpr u32 TWO_PLAYERS = 1, MOST_PLAYERS = 3;          // setup::screens
-    const u32 part = c->r[4], which = c->r[6] & 0xFF;
-    const u32 screens = c->r[5] ? setup::screens(MATCH_SETUP) : (u32)setup::ONE_VIEW;
+    const u32 screens = players_share_it ? setup::screens(MATCH_SETUP) : (u32)setup::ONE_VIEW;
     const s32 screen_wide = (s16)mem_read16(SCREEN_WIDE), screen_high = (s16)mem_read16(SCREEN_HIGH);
     s32 left = 0, top = 0, wide = screen_wide, high = screen_high;
     Lens lens = WHOLE;
@@ -214,9 +204,12 @@ u32 sides_outside(const Vector& middle, s32 radius) {
     return outside;
 }
 
-// ENG 800B17E8 (-> a place as the camera sees it, a radius)
-u32 ball_outside(CPU* c) {
-    return sides_outside(shots::vector_at(c->r[4]), (s32)c->r[5]);
-}
+// ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
+void set_matrices(CPU* c) { find_matrices(c, c->r[4]); }                                         // ENG 800A1CDC
+void share_out_screen(CPU* c) { share_out_screen(c->r[4], c->r[5] != 0, (u8)c->r[6]); }          // ENG 800AD180
+void set_picture(CPU* c) { make_ready(c, c->r[4]); }                                             // ENG 800ACE5C
+void cut_to_screen(CPU* c) { cut_part(c->r[4]); }                                                // ENG 800ACD2C
+void set_sides(CPU* c) { set_sides_of(c, c->r[4]); }                                             // ENG 800ACF08
+u32 ball_outside(CPU* c) { return sides_outside(shots::vector_at(c->r[4]), (s32)c->r[5]); }      // ENG 800B17E8
 
 } // namespace view_ours

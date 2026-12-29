@@ -42,13 +42,13 @@ struct Places {
 };
 Places places_in(CPU* c, PlacePart part) {
     const u32 COUNT_BYTES = 4;
-    const u32 list = call(c, routine::LEVEL_PART, part);
+    const u32 list = call_game(c, routine::LEVEL_PART, part);
     return {mem_read32(list), list + COUNT_BYTES};
 }
 
 // Whether no other of its team has that place in mind
 bool is_free(const Job& job, u32 place) {
-    const u32 who = call(job.c, routine::MEMBER_AT_POINT, unit::team(job.buddy), place, job.buddy);
+    const u32 who = call_game(job.c, routine::MEMBER_AT_POINT, unit::team(job.buddy), place, job.buddy);
     return !who || who == job.buddy;
 }
 
@@ -56,7 +56,7 @@ bool is_free(const Job& job, u32 place) {
 void write_middle_of_pad(const Job& job, u32 to) {
     const u32 MIDDLE_SQUARE = 4;
     const u32 its_pad = team::pad(unit::team(job.buddy));
-    if (its_pad) call(job.c, routine::PAD_SQUARE_MIDDLE, its_pad, to, MIDDLE_SQUARE);
+    if (its_pad) call_game(job.c, routine::PAD_SQUARE_MIDDLE, its_pad, to, MIDDLE_SQUARE);
     else clear_place(to);
 }
 
@@ -96,7 +96,7 @@ struct ZoneWanted {
 };
 
 u32 nearest_zone(const Job& job, const ZoneWanted& wanted) {
-    return call(job.c, routine::NEAREST_ZONE, place_of(job.buddy), wanted.mode, wanted.not_of, wanted.of);
+    return call_game(job.c, routine::NEAREST_ZONE, place_of(job.buddy), wanted.mode, wanted.not_of, wanted.of);
 }
 
 void set_point_in_zone(const Job& job, u32 zone) {
@@ -104,7 +104,7 @@ void set_point_in_zone(const Job& job, u32 zone) {
     const u32 middle = place.address();
     position::x.set(middle, sensor::middle_x(zone));
     position::z.set(middle, sensor::middle_z(zone));
-    position::y.set(middle, (s16)call(job.c, routine::GROUND_HEIGHT, middle));
+    position::y.set(middle, (s16)call_game(job.c, routine::GROUND_HEIGHT, middle));
     set_point(job.of_mind, middle);
 }
 
@@ -121,7 +121,7 @@ u32 number_of_its_team(const Job& job) { return team::number(unit::team(job.budd
 void take_anothers_zone(const Job& job) { take_zone(job, {sensor::ZONE_TO_TAKE, number_of_its_team(job), ANY_TEAM}); }
 
 void take_leaders_zone(const Job& job) {
-    const u32 leader = team::number(call(job.c, routine::TEAM_IN_THE_LEAD));
+    const u32 leader = team::number(call_game(job.c, routine::TEAM_IN_THE_LEAD));
     if (!take_zone(job, {sensor::ZONE_TO_TAKE, number_of_its_team(job), leader})) take_anothers_zone(job);
 }
 
@@ -134,26 +134,26 @@ void take_own_goal(const Job& job) {
 // ------------------------------------------------------------------ the goal
 void take_place_by_routine(const Job& job, u32 routine) {
     const NewPlace place(job.c);
-    call(job.c, routine, job.buddy, place.address());
+    call_game(job.c, routine, job.buddy, place.address());
     set_point(job.of_mind, place.address());
 }
 
 void take_middle_of_area(const Job& job) {
     const NewPlace place(job.c);
-    const u32 area = call(job.c, routine::NEAREST_AREA, place_of(job.buddy));
-    call(job.c, routine::AREA_MIDDLE, area, place.address());
+    const u32 area = call_game(job.c, routine::NEAREST_AREA, place_of(job.buddy));
+    call_game(job.c, routine::AREA_MIDDLE, area, place.address());
     set_point(job.of_mind, place.address());
-    walk_past(job.c, job.of_mind, 0);
+    walk_past(job.of_mind, 0);
 }
 
 void take_place_of_level(const Job& job) {
     const Places places = places_in(job.c, LEVEL_PLACES);
     if (!places.count) return;
     set_point(job.of_mind, places.at((u32)(s32)(s16)mem_read16(PLACE_IN_LIST)));
-    walk_past(job.c, job.of_mind, 0);
+    walk_past(job.of_mind, 0);
 }
 
-// GAME 800E01D4: false when it did not go well
+// False when it did not go well
 bool take_place(const Job& job) {
     set_point(job.of_mind, NO_POINT);
     switch (job.order()) {
@@ -174,10 +174,12 @@ bool take_place(const Job& job) {
     }
 }
 
-// GAME 800E0028. When there is nowhere to go, it forgets where it was going too, but for the zone of the team in the lead
+// GAME 800E01D4
+u32 act(const Job& job) { return goal_method(job.c, job.of_goal, goal::FINISH, take_place(job)); }
+
 bool there_is_a_place(const Job& job) {
     switch (job.order()) {
-    case ANOTHERS_ZONE: return call(job.c, routine::ZONES_NOT_OF, sensor::ZONE_TO_TAKE, number_of_its_team(job)) != 0;
+    case ANOTHERS_ZONE: return call_game(job.c, routine::ZONES_NOT_OF, sensor::ZONE_TO_TAKE, number_of_its_team(job)) != 0;
     case LISTED_AT_56: return places_in(job.c, PLACES_AT_56).count != 0;
     case LISTED_AT_60: return places_in(job.c, PLACES_AT_60).count != 0;
     case NEAREST_GROUND: return mem_read32(AREA_COUNT) != 0;
@@ -186,21 +188,19 @@ bool there_is_a_place(const Job& job) {
     }
 }
 
-} // namespace
-} // namespace ai
-
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
-using namespace ai;
-
-u32 ai_place_act(CPU* c) {
-    const Job job = {c, c->r[4]};
-    return goal_method(c, job.of_goal, goal::FINISH, take_place(job));
-}
-
-u32 ai_place_is_possible(CPU* c) {
-    const Job job = {c, c->r[4]};
-    if (job.order() == LEADERS_ZONE) return call(c, routine::TEAM_IN_THE_LEAD) != unit::team(job.buddy);
+// GAME 800E0028. When there is nowhere to go, it forgets where it was going too, but for the zone of the team in the lead
+bool is_possible(const Job& job) {
+    if (job.order() == LEADERS_ZONE) return call_game(job.c, routine::TEAM_IN_THE_LEAD) != unit::team(job.buddy);
     if (there_is_a_place(job)) return true;
     set_point(job.of_mind, NO_POINT);
     return false;
 }
+
+} // namespace
+} // namespace ai
+
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+using namespace ai;
+
+u32 ai_place_act(CPU* c) { return act({c, c->r[4]}); }                  // GAME 800E01D4
+u32 ai_place_is_possible(CPU* c) { return is_possible({c, c->r[4]}); }  // GAME 800E0028

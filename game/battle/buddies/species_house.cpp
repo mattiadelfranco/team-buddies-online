@@ -2,6 +2,8 @@
 // tells one to go home it jumps in and is not seen until it is told to come out; the house shakes each time.
 #include "species.h"
 #include "game/battle/maths/calculations.h"
+#include "game/battle/map/scenery.h"
+#include "game/battle/physics/physics.h"
 #include <algorithm>
 
 namespace species {
@@ -10,8 +12,6 @@ namespace {
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_GO_IN = ra(0x80091FC4u);            // (a piece of scenery, a unit): the unit is in it
 const u32 ROUTINE_COME_OUT = ra(0x80091FECu);         // (a piece of scenery, a unit): the unit is not in it any more
-const u32 ROUTINE_SWAYS = ra(0x80091A50u);            // (a piece of scenery): it takes a step from now on, until it stands still again
-const u32 ROUTINE_BODY_SIZE = ra(0x80081428u);        // (a body) -> how big it is across
 
 bool goes_home(u32 one) { return unit::state_flags(one) & unit::GOES_HOME; }
 bool is_at_house(u32 one) { return biped::flags(one) & biped::AT_HOUSE; }
@@ -26,6 +26,12 @@ void show_with_load(u32 one, bool seen) {
 }
 
 s16 bottom_of(u32 of_body) { return (s16)(body::y(of_body) * 2 - top_of(of_body)); }
+
+bool is_free_for(CPU* c, u32 house, u32 one) {
+    if (!house || kind_of(c, house) != KIND_SCENERY) return false;
+    const u32 inhabitant = scenery::inhabitant(house);
+    return !inhabitant || inhabitant == one;
+}
 
 // It jumps off the way it looks at that moment
 void jump(u32 one, u32 angle) {
@@ -53,7 +59,7 @@ void shake_house(CPU* c, u32 one, u32 house) {
     scenery::lean.set(house, 1, lean(back.z));
 
     const u32 its_body = house + thing::BODY;
-    const s32 across = (s32)call_game(c, ROUTINE_BODY_SIZE, its_body);
+    const s32 across = (s32)physics::radius_of(its_body);
     const StackRoom room(c, 2 * position::SIZE);
     const u32 way = room.address(), side = room.at(position::SIZE);
     shots::write_vector(way, back);
@@ -63,7 +69,7 @@ void shake_house(CPU* c, u32 one, u32 house) {
         call_game(c, ROUTINE_EFFECT_AT, SPLINTERS, side, way);
         call_game(c, ROUTINE_EFFECT_AT, SPLINTERS, body::x.at(one + unit::BODY), way);
     }
-    call_game(c, ROUTINE_SWAYS, house);
+    scenery_ours::start_moving(house);
     set_flag(scenery::flags, house, scenery::SLOPING);
 }
 
@@ -84,8 +90,10 @@ void go_in(CPU* c, u32 one, u32 house) {
     call_game(c, ROUTINE_GO_IN, house, one);
 }
 
+}  // namespace
+
 // It jumps out the way it came in and turns round to where it goes
-void come_out(CPU* c, u32 one) {
+void house_animal_comes_out(CPU* c, u32 one) {
     const s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, unit::x.at(one));
     const u32 house = house_of(one), looked_at = (u32)unit::facing(one);
     set_flag(unit::body_flags, one, unit::IN_AIR | unit::JUMPED);
@@ -102,24 +110,16 @@ void come_out(CPU* c, u32 one) {
     biped::flags.set(one, biped::flags(one) & ~biped::AT_HOUSE);
 }
 
-bool is_free_for(CPU* c, u32 house, u32 one) {
-    if (!house || kind_of(c, house) != KIND_SCENERY) return false;
-    const u32 inhabitant = scenery::inhabitant(house);
-    return !inhabitant || inhabitant == one;
-}
-
-}  // namespace
-
 bool can_be_lived_in(CPU* c, u32 thing) {
     return kind_of(c, thing) == KIND_SCENERY && !(scenery::flags(thing) & scenery::WRECKED) &&
            scenery_type::flags(scenery::type(thing)) & scenery_type::SHEDS_LEAVES;
 }
 
-// ENG 80069E60 (animal with a house): its step. Where its house is taken it stays outside, and that is all it does in that step
-void house_animal_step(CPU* c) {
-    const u32 one = c->r[4], house = house_of(one);
+// Where its house is taken it stays outside, and that is all it does in that step
+void house_animal_step(CPU* c, u32 one) {
+    const u32 house = house_of(one);
     if (!goes_home(one)) {
-        if (is_at_house(one)) come_out(c, one);
+        if (is_at_house(one)) house_animal_comes_out(c, one);
     } else if (!is_free_for(c, house, one)) {
         clear_flag(unit::state_flags, one, unit::GOES_HOME);
         show_with_load(one, true);
@@ -131,21 +131,19 @@ void house_animal_step(CPU* c) {
     step_on_two_legs(c, one);
 }
 
-// ENG 8006B910 (an animal, its house): the house shakes
-void house_shakes(CPU* c) { shake_house(c, c->r[4], c->r[5]); }
-
-// ENG 8006BCC0 (an animal in its house): it comes out
-void house_animal_comes_out(CPU* c) { come_out(c, c->r[4]); }
-
-// ENG 8006A620 (an animal with a house, that carries a crate) -> how putting it down went. At home the crate stays there for good
-u32 house_animal_put_down(CPU* c) {
-    const u32 one = c->r[4], load = unit::carries(one), answer = two_put_down(c);
+// At home the crate stays there for good
+u32 house_animal_put_down(CPU* c, u32 one) {
+    const u32 load = unit::carries(one), answer = two_put_down(c, one);
     const u32 house = house_of(one);
     if (is_at_house(one) && load && house && can_be_lived_in(c, house)) end_for_good(c, load);
     return answer;
 }
 
-// ENG 8006A180 (an animal with a house, that carries something): puts that between its hands
-void house_animal_hold_load(CPU* c) { hold_load(c, c->r[4], IN_BOTH_HANDS); }
+// ---------------------------------------------------------------- still called by their addresses
+void house_animal_step(CPU* c) { house_animal_step(c, c->r[4]); }                  // ENG 80069E60
+void house_animal_hold_load(CPU* c) { hold_load(c, c->r[4], IN_BOTH_HANDS); }      // ENG 8006A180
+u32 house_animal_put_down(CPU* c) { return house_animal_put_down(c, c->r[4]); }    // ENG 8006A620
+void house_shakes(CPU* c) { shake_house(c, c->r[4], c->r[5]); }                    // ENG 8006B910
+void house_animal_comes_out(CPU* c) { house_animal_comes_out(c, c->r[4]); }         // ENG 8006BCC0
 
 }  // namespace species

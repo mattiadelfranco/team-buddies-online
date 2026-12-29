@@ -5,13 +5,13 @@
 #include "game/battle/teams/teams.h"
 #include "units.h"
 #include "game/battle/vehicles/vehicles.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/bodies.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_FLASH = ra(0x80076790u);           // (a thing, 1, 0)
-const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);      // (a thing): it was invisible and comes in sight in a ring of puffs
-const u32 ROUTINE_SET_ENDING = ra(0x80078A50u);      // (a thing, how it would go if it died now: 0 or one of unit::ENDING)
 const u32 ROUTINE_WARM = ra(0x80076714u);            // (a thing, degrees, 0): halfway from its warmth to that; a cold one becomes a block of ice
 const u32 ROUTINE_COUNT_FOR_TEAM = ra(0x8007AA5Cu);  // (a team, what, how many): for the numbers at the battle's end
 const u32 ROUTINE_SHOT_ENDS_ON = ra(0x8008591Cu);    // (a kind of thing, a shot): the sparks of a shot on one of that kind
@@ -20,12 +20,11 @@ const u32 ROUTINE_FEEL_PAIN = ra(0x800CD96Cu);       // (a mind, how much)
 const u32 ROUTINE_BLAME = ra(0x800CDAA8u);           // (a mind, whom)
 const u32 ROUTINE_FEAR = ra(0x800CD8BCu);            // (a mind, whom)
 const u32 ROUTINE_SET_ATTITUDE = ra(0x800CCD58u);    // (a mind, an attitude, for how many steps)
-const u32 ROUTINE_TIE = ra(0x800725A4u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
+const u32 ROUTINE_TIE = ra(0x800725A4u);             // (who points, at what)
 const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it dies)
 const u32 ROUTINE_STEAL_WEAPON = ra(0x80064DE8u);    // (a unit, who struck it): one of the thieves takes what it has in its hands
 const u32 ROUTINE_BOAST = ra(0x8006173Cu);           // (a unit, with which voice, the colour of whom it hit)
 const u32 ROUTINE_CRY_OUT = ra(0x800619ECu);         // (a unit, the voice of what hit it)
-const u32 ROUTINE_BACK_IN_PLACE = ra(0x80076970u);   // (a unit): if it was launched it is not any more
 const u32 ROUTINE_UNIT_IN_VIEW = ra(0x80079E54u);    // (a team) -> its unit that a view follows, 0 none
 const u32 ROUTINE_CLEAR_VIEW = ra(0x800A0AA0u);      // (a view)
 const u32 USUAL_TEMPERATURE = ra(0x800B57C8u);       // in degrees
@@ -224,9 +223,9 @@ void struck(CPU* c, u32 buddy, u32 what) {
     if (!(unit::state_flags(buddy) & unit::DYING) && unit::warmth(buddy) >= usual_warmth()) {
         call_game(c, ROUTINE_FLASH, buddy, 1);
     }
-    call_game(c, ROUTINE_SHOW_AGAIN, buddy);
+    bodies::come_in_sight(c, buddy);
     Outcome outcome{unit::warmth(buddy) < BRITTLE, 0};
-    call_game(c, ROUTINE_SET_ENDING, buddy, outcome.in_pieces ? unit::IN_PIECES : 0);
+    bodies::set_ending(buddy, outcome.in_pieces ? unit::IN_PIECES : 0);
     switch (kind_of(c, what)) {
     case KIND_SHOT: struck_by_shot(c, buddy, Shot(c, what), outcome); break;
     case KIND_UNIT: struck_by_unit(c, buddy, what, outcome); break;
@@ -236,14 +235,14 @@ void struck(CPU* c, u32 buddy, u32 what) {
     }
     if (outcome.in_pieces) {
         take_harm(c, buddy, DEADLY);
-        call_game(c, ROUTINE_SET_ENDING, buddy, unit::IN_PIECES);
+        bodies::set_ending(buddy, unit::IN_PIECES);
     }
     if (outcome.felt) shake_its_pad(buddy, outcome.felt);
 }
 
 // ---------------------------------------------------------------- who hit it, and what both say of it
 void remember_attacker(CPU* c, u32 buddy, u32 attacker, u32 shot) {
-    if (unit::last_attacker(buddy)) call_game(c, ROUTINE_UNTIE, buddy, unit::last_attacker(buddy));
+    if (unit::last_attacker(buddy)) lists::watch_once_less(buddy, unit::last_attacker(buddy));
     call_game(c, ROUTINE_TIE, buddy, attacker);
     unit::last_attacker.set(buddy, attacker);
     unit::attack_age.set(buddy, 0);
@@ -306,7 +305,7 @@ void end_arrival(CPU* c, u32 buddy) {
     if (followed) give_view_back(c, followed);
     unit::state_flags.set(buddy, unit::state_flags(buddy) & ~(unit::JUST_BORN | unit::HELPLESS));
     unit::body_flags.set(buddy, unit::body_flags(buddy) & ~unit::SPUN);
-    call_game(c, ROUTINE_BACK_IN_PLACE, buddy);
+    bodies::end_launch(c, buddy);
 }
 
 void hit_by_shot(CPU* c, u32 buddy, u32 shot) {
@@ -342,21 +341,14 @@ void give_view_back(CPU* c, u32 followed) {
     follow_in_view(c, its_view, followed);
 }
 
-// ---------------------------------------------------------------- the routines
-// ENG 800598DC (unit, what hit it): what that does to its life, its speed and its mind
-void unit_struck(CPU* c) {
-    struck(c, c->r[4], c->r[5]);
-}
-
-// ENG 800620D8 (unit, what hit it): all that a hit does to it; for a shot also what is said of it, and what it lets go
-void unit_hit(CPU* c) {
-    const u32 buddy = c->r[4], what = c->r[5];
+// All that a hit does to it; for a shot (what: that) also what is said of it, and what it lets go
+void unit_hit(CPU* c, u32 buddy, u32 what) {
     struck(c, buddy, what);
     if (kind_of(c, what) == KIND_SHOT) hit_by_shot(c, buddy, what);
     let_go_when_dizzy(c, buddy);
 }
 
-// ENG 800625F4 (unit): a dizzy unit lets go of what it carries, and of whom it holds up
-void unit_let_go_when_dizzy(CPU* c) {
-    let_go_when_dizzy(c, c->r[4]);
-}
+// ---------------------------------------------------------------- still called by their addresses
+void unit_hit(CPU* c) { unit_hit(c, c->r[4], c->r[5]); }   // ENG 800620D8
+void unit_struck(CPU* c) { struck(c, c->r[4], c->r[5]); }   // ENG 800598DC
+void unit_let_go_when_dizzy(CPU* c) { let_go_when_dizzy(c, c->r[4]); }   // ENG 800625F4

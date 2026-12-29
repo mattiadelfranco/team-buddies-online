@@ -23,7 +23,6 @@ const u32 RULE_ROUTINES = ra(0x800C6598u);           // and of a rule (rule::rou
 const u32 ROUTINE_NEAREST_SCENERY = ra(0x800ABD20u); // (where it goes, -> a place, 0, how far at most)
 const u32 ROUTINE_NEAREST_VEHICLE = ra(0x800F27D0u); // (-> a place, 0) -> it
 const u32 ROUTINE_BODY_RADIUS = ra(0x80081428u);     // (a body)
-const u32 ROUTINE_PROGRESS = ra(0x800431E4u);        // () -> what the story's player has done so far (progress)
 
 // The script's lists, one after the other: each reads its numbers and goes on
 class Reader {
@@ -247,17 +246,6 @@ void list_all_teams(u32 some_ending, u32 count) {
     for (u32 i = 0; i < count; i++) ending::teams.set(some_ending, i, (u16)i);
 }
 
-// Whether it is the last of the story's missions: all the others are won, with their bonus goal
-bool is_last_mission(CPU* c) {
-    constexpr u32 MISSIONS = 32;
-    for (u32 map = 0; map < MISSIONS; map++) {
-        if (map == setup::map(MATCH_SETUP)) continue;
-        const u32 done = call_game(c, ROUTINE_PROGRESS);
-        if (!(progress::won(done) >> map & 1) || !(progress::won_with_bonus(done) >> map & 1)) return false;
-    }
-    return true;
-}
-
 // An ending that every team loses when a condition holds. -> it
 u32 new_lost_by_all() {
     const u32 one = rules::take_ending();
@@ -387,9 +375,7 @@ void read_rule_lists(CPU* c, u32 one, u32 file) {
 }
 
 // ---------------------------------------------------------------- the endings
-void read_ending(CPU* c, u32 one, u32 file) {
-    constexpr u32 LAST_MAP = 30;
-    constexpr u8 TEXT_LAST_MAP_IS_LAST = 55, TEXT_ALL_IS_WON = 56;
+void read_ending(u32 one, u32 file) {
     ending::type.set(one, ending_in_file::type(file));
     ending::condition_count.set(one, (u16)(s16)ending_in_file::condition_count(file));
     ending::team_count.set(one, ending_in_file::team_count(file));
@@ -407,11 +393,6 @@ void read_ending(CPU* c, u32 one, u32 file) {
         list_all_teams(one, mem_read32(TEAMS_THAT_SCORE));
     for (u32 i = 0; i < ending::unlock_count(one); i++, script.go_on(1)) ending::unlocks.set(one, i, script.half(0));
     for (u32 i = 0; i < ending::mission_count(one); i++, script.go_on(1)) ending::missions.set(one, i, (u8)script.word(0));
-    const bool is_won = setup::has(MATCH_SETUP, battle_trait::IS_MISSION) && ending::type(one) == ending::WIN;
-    if (is_won && is_last_mission(c)) {
-        const bool on_last_map = setup::map(MATCH_SETUP) == LAST_MAP;
-        ending::unlock_options.set(one, ending::TEXT_WHEN_WON, on_last_map ? TEXT_LAST_MAP_IS_LAST : TEXT_ALL_IS_WON);
-    }
 }
 
 void add_loss_without_units() {
@@ -464,7 +445,7 @@ u32 mode_counter_new(CPU*) { return rules::new_counter(); }                     
 u32 mode_clock_new(CPU*) { return rules::new_clock(); }                                       // GAME 800ECF50
 u32 mode_rule_read(CPU* c) { rules::read_rule(c->r[4], c->r[5]); return c->r[4]; }            // GAME 800EDD6C
 void mode_rule_read_lists(CPU* c) { rules::read_rule_lists(c, c->r[4], c->r[5]); }            // GAME 800EDE64
-u32 mode_ending_read(CPU* c) { rules::read_ending(c, c->r[4], c->r[5]); return c->r[4]; }     // GAME 800F06F0
+u32 mode_ending_read(CPU* c) { rules::read_ending(c->r[4], c->r[5]); return c->r[4]; }     // GAME 800F06F0
 void mode_ending_no_units(CPU*) { rules::add_loss_without_units(); }                          // GAME 800F1838
 void mode_ending_time(CPU* c) { rules::add_end_of_time(c->r[4], c->r[5]); }                   // GAME 800F18F4
 u32 mode_limit_reached(CPU*) { return rules::limit_reached(); }                               // GAME 800F02C0

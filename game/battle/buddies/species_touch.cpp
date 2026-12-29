@@ -2,6 +2,7 @@
 // that thing, or is put back beside it. Buddies do the same in a way of their own (unit_bump.cpp).
 #include "species.h"
 #include "game/battle/maths/calculations.h"
+#include "game/battle/memory/lists.h"
 #include <cstdlib>
 
 namespace species {
@@ -10,7 +11,6 @@ namespace {
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_TOUCHED_THINGS = ra(0x8006CA58u);   // (kinds of thing, a body, -> where to list the things it is in) -> how many
 const u32 ROUTINE_TOUCHED_BODIES = ra(0x8006CD34u);   // (the same, 1): the bodies, of which a thing may have several
-const u32 ROUTINE_SET_TOUCHED = ra(0x80075788u);      // (a unit, a thing or 0): unit::touched, with its ties
 const u32 ROUTINE_EDGE_AT = ra(0x80080F24u);          // (a body, an angle) -> how far its edge is from its middle that way
 const u32 ROUTINE_BODY_FOLLOWS = ra(0x80081BE8u);     // (a unit): its body goes where it is
 
@@ -85,7 +85,7 @@ void go_beside(CPU* c, u32 one, u32 thing, Found& found) {
     clear_vector(unit::thrown_x.at(one));
     Spot spot;
     const bool there_is_one = find_side(c, one, thing, spot);
-    call_game(c, ROUTINE_SET_TOUCHED, one, thing);
+    lists::touch(one, thing);
     if (!there_is_one) return;
     unit::x.set(one, spot.x);
     unit::z.set(one, spot.z);
@@ -107,7 +107,7 @@ void go_beside_body(CPU* c, u32 one, u32 other_body) {
     const Flat way = direction_at(angle);
     unit::x.set(one, so_far_from(body::x(other_body), way.x, distance));
     unit::z.set(one, so_far_from(body::z(other_body), way.z, distance));
-    call_game(c, ROUTINE_SET_TOUCHED, one, body::thing(other_body));
+    lists::touch(one, body::thing(other_body));
     if (!is_on_map(unit::x(one), unit::z(one))) go_back(one);
 }
 
@@ -135,10 +135,10 @@ void stay_if_in_the_way(CPU* c, u32 one, Found& bodies, u32 met) {
 
 // The end of a step of an animal on four legs. The last thing it is in counts
 void meet_things_on_four_legs(CPU* c, u32 one) {
-    call_game(c, ROUTINE_SET_TOUCHED, one, 0);
+    lists::touch(one, 0);
     if (!(unit::body_flags(one) & unit::MOVED)) return;
     Found things(c, one, ROUTINE_TOUCHED_THINGS);
-    if (!things.count()) return stand_on_nothing(c, one);
+    if (!things.count()) return stand_on_nothing(one);
     u32 met = 0;
     for (u32 i = 0; i < things.count(); i++) {
         const Feels how = feels(c, one, things[i]);
@@ -157,10 +157,10 @@ void meet_things_on_four_legs(CPU* c, u32 one) {
 
 // The same for one on two legs, body by body
 void meet_things_on_two_legs(CPU* c, u32 one) {
-    call_game(c, ROUTINE_SET_TOUCHED, one, 0);
+    lists::touch(one, 0);
     if (!(unit::body_flags(one) & unit::MOVED)) return;
     Found bodies(c, one, ROUTINE_TOUCHED_BODIES);
-    if (!bodies.count()) return stand_on_nothing(c, one);
+    if (!bodies.count()) return stand_on_nothing(one);
     u32 met = 0;
     for (u32 i = 0; i < bodies.count(); i++) {
         const u32 thing = body::thing(bodies[i]);

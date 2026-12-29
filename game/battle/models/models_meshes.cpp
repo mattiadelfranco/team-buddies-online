@@ -167,9 +167,8 @@ void put_picture(u32 part, u32 picture, u32 palette) {
     mesh_part::picture_begins.set(part, (u16)((place.x & 0xFF) | place.y << 8));
 }
 
-// ENG 8009EA9C (a file) -> its model in the battle's memory, 0 when the file has no mesh
-u32 read_model(CPU* c) {
-    const u32 file = c->r[4], count = model::mesh_count(file);
+u32 read_model(CPU* c, u32 file) {
+    const u32 count = model::mesh_count(file);
     const u32 made = battle_storage::take_all_below();
     const Kept kept = kept_of(count);
     model::mesh_count.set(file, (u16)(kept.last - kept.first + 1));
@@ -192,14 +191,16 @@ u32 read_model(CPU* c) {
     return made;
 }
 
-// ENG 8009F4EC (where, a picture or 0, its colours or 0): what a drawing command needs to know of it (picture_place)
-void set_picture_place(CPU* c) {
-    const u32 at = c->r[4], picture = c->r[5];
-    const PicturePlace place = place_of(picture, c->r[6]);
+void set_picture_place(u32 at, u32 picture, u32 palette) {
+    const PicturePlace place = place_of(picture, palette);
     picture_place::palette.set(at, place.palette);
     picture_place::page.set(at, place.page);
     if (picture) picture_place::x.set(at, (u16)place.x);           // without a picture that stays as it was
     picture_place::y.set(at, (u16)place.y);
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/models.inc)
+u32 read_model(CPU* c) { return read_model(c, c->r[4]); }                                // ENG 8009EA9C
+void set_picture_place(CPU* c) { set_picture_place(c->r[4], c->r[5], c->r[6]); }         // ENG 8009F4EC
 
 } // namespace models

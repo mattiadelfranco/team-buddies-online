@@ -5,6 +5,8 @@
 #include "game/battle/physics/physics.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/physics/bodies.h"
 #include "units.h"
 
 namespace {
@@ -13,14 +15,12 @@ namespace {
 const u32 ROUTINE_DROP_CRATES = ra(0x800F5808u);     // (a vehicle): it lets go of the crates it has picked up
 const u32 ROUTINE_GET_OUT = ra(0x80057D94u);         // (a unit): of its vehicle
 const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it dies)
-const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);      // (a thing): it was invisible and comes in sight in a ring of puffs
 const u32 ROUTINE_CLEAR_MIND = ra(0x800CCED8u);      // (a mind, 1: its paths too)
 const u32 ROUTINE_SET_ATTITUDE = ra(0x800CCD58u);    // (a mind, an attitude, for how many steps)
 const u32 ROUTINE_MEMBER_OF_PLAYER = ra(0x80079DECu); // (a team) -> its unit that its player steers, 0 none
 const u32 ROUTINE_ROUND = ra(0x80055600u);           // (a unit): unit_round
 const u32 ROUTINE_IS_IN_VIEW = ra(0x8008E7E8u);      // (-> a place) -> whether a player sees it
 const u32 ROUTINE_LEVEL_PART = ra(0x800ABD04u);      // (part) -> what the level says there
-const u32 ROUTINE_SET_CAMERA_MODE = ra(0x800A1F9Cu); // (a camera, camera::mode)
 const u32 ROUTINE_CAMERA_OPTION = ra(0x80043A94u);   // (camera::mode, a player or -1 for all): as if chosen in the options
 const u32 ROUTINE_FIRST_IN_LINE = ra(0x8006E238u);   // (kinds, from, to, a thing to ignore; how high) -> the first thing between
 const u32 ROUTINE_NEW_MARK = ra(0x80084314u);        // () -> a free place for a mark on the screen, 0 none
@@ -38,7 +38,7 @@ constexpr Outcome GLAD = {moveset::VICTORY, clip::VICTORY}, SAD = {moveset::DEFE
 bool has_won(u32 a_team) { return is_shown_as_winner(mem_read32(team::number.at(a_team))); }
 
 void set_camera_mode(CPU* c, u32 its_camera, u32 mode) {
-    call_game(c, ROUTINE_SET_CAMERA_MODE, its_camera, mode);
+    view_ours::set_mode(its_camera, mode);
     call_game(c, ROUTINE_CAMERA_OPTION, mode, EVERYONE);
 }
 
@@ -56,7 +56,7 @@ void empty_its_hands(CPU* c, u32 buddy) {
 // None of its type hides any more
 void stop_sneaking(CPU* c, u32 buddy) {
     if (!unit_type::sneaks(unit::type(buddy))) return;
-    call_game(c, ROUTINE_SHOW_AGAIN, buddy);
+    bodies::come_in_sight(c, buddy);
     unit_type::sneaks.set(unit::type(buddy), 0);
 }
 

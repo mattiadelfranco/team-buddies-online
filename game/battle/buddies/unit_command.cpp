@@ -2,15 +2,13 @@
 // does not shoot.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/lists.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_UNTIE = ra(0x80074B50u);           // (who points, at what)
 const u32 ROUTINE_FIRE_VEHICLE = ra(0x800F4D78u);    // (vehicle, unit): if it is the unit at its gun, that shoots
-const u32 ROUTINE_THROW_UNIT = ra(0x8005E174u);      // (unit, the one it holds up)
-const u32 ROUTINE_GRAB = ra(0x8005B35Cu);            // (unit, another): that is the one it holds up now, 0 none
 const u32 ROUTINE_TURN_BODY = ra(0x80081318u);       // (a body, three angles)
 const u32 ROUTINE_CLEAR_MIND = ra(0x800CCED8u);      // (a mind, 1: its paths too)
 const u32 ROUTINE_SET_ATTITUDE = ra(0x800CCD58u);      // (a mind, an attitude, for how many steps)
@@ -37,7 +35,7 @@ void throw_carried(CPU* c, u32 buddy) {
     const u32 carried = unit::carries(buddy);
     if (crate::flags(carried) & crate::BALL) crate::flags.set(carried, crate::flags(carried) | crate::LIT);
     fling_carried(c, buddy, THROW_SPEED, THROW_UPWARDS);
-    call_game(c, ROUTINE_UNTIE, buddy, unit::carries(buddy));
+    lists::watch_once_less(buddy, unit::carries(buddy));
     forget_carried(buddy);
 }
 
@@ -53,8 +51,8 @@ u16 put_down_carried(CPU* c, u32 buddy) {
 void use_up_press(u32 buddy) { unit::state.set(buddy, unit::state(buddy) | unit::PRESS_USED); }
 
 void throw_held_unit(CPU* c, u32 buddy) {
-    call_game(c, ROUTINE_THROW_UNIT, buddy, unit::grabbed(buddy));
-    call_game(c, ROUTINE_GRAB, buddy, 0);
+    unit_throw(c, buddy, unit::grabbed(buddy));
+    grab(c, buddy, 0);
     use_up_press(buddy);
 }
 
@@ -117,11 +115,9 @@ void give_to_player(CPU* c, u32 buddy) {
 
 }  // namespace
 
-// ---------------------------------------------------------------- the routines
-// ENG 8005504C (unit, -> what it is to do in this step, activity in 16 bits): its button for shots was pressed. What the press does besides
-// shooting: a vehicle's gun, throwing or putting down what it carries, picking up a crate, throwing the unit it holds up.
-void unit_press_fire(CPU* c) {
-    const u32 buddy = c->r[4], moves = c->r[5];
+// Its button for shots was pressed. What the press does besides shooting: a vehicle's gun, throwing or putting down what it
+// carries, picking up a crate, throwing the unit it holds up. moves: -> what it is to do in this step (activity, in 16 bits)
+void unit_press_fire(CPU* c, u32 buddy, u32 moves) {
     if (const u32 the_vehicle = unit::vehicle(buddy)) {
         call_game(c, ROUTINE_FIRE_VEHICLE, the_vehicle, buddy);
         return;
@@ -130,9 +126,8 @@ void unit_press_fire(CPU* c) {
     if (move) mem_write16(moves, (u16)(mem_read16(moves) | move));
 }
 
-// ENG 80057FB4 (unit, unit::BY_PLAYER, unit::BY_COMPUTER or 0): who steers it from now on
-void unit_set_control(CPU* c) {
-    const u32 buddy = c->r[4], by = c->r[5];
+// by: unit::BY_PLAYER, unit::BY_COMPUTER or 0, who steers it from now on
+void unit_set_control(CPU* c, u32 buddy, u32 by) {
     if (unit::control(buddy) && !by) {
         call_own(c, buddy, own_routine::LEAVE_CONTROL);
         return;
@@ -141,3 +136,7 @@ void unit_set_control(CPU* c) {
     if (by == unit::BY_PLAYER) give_to_player(c, buddy);
     else if (by == unit::BY_COMPUTER) give_to_computer(c, buddy);
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void unit_press_fire(CPU* c) { unit_press_fire(c, c->r[4], c->r[5]); }   // ENG 8005504C
+void unit_set_control(CPU* c) { unit_set_control(c, c->r[4], c->r[5]); }   // ENG 80057FB4
