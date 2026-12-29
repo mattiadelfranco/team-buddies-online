@@ -367,9 +367,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 164: the fingerprint of a battle is over all of its memory, with no place of the console's left out, and a snapshot has no register of its processor
 //     where a place is seen is worked out with a plain division, and a snapshot holds no register of the geometry unit
 // 165: the pictures of the disc's menus and story are no longer among the game's files, whose fingerprint the players compare
-//     a square of the ground has its picture's place among the map's own, no longer among the disc's (game data 13)
-// 166: the measures of the models and pictures, which bodies, hands and muzzles go by, come from models/ (game data 14)
-// 167: the disc's letters are no longer in the battle's memory, so what is loaded after them stands elsewhere (game data 15)
+//     a square of the ground has its picture's place among the map's own, no longer among the disc's (game data 14)
+// 166: the measures of the models and pictures, which bodies, hands and muzzles go by, come from models/ (game data 15)
+// 167: the disc's letters are no longer in the battle's memory, so what is loaded after them stands elsewhere (game data 16)
 const u16 PROTO = 167; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)

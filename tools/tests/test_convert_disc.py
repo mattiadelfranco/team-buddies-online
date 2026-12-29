@@ -252,7 +252,7 @@ class ConvertDisc(unittest.TestCase):
             if number not in (*LEVELS, LOBBY, *RULES, *SETTINGS, *OF_MENUS, *THINGS, *SCREEN):
                 self.assertEqual(self.read("entries/%04d.bin" % number), entry)
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 15")
+        self.assertEqual(lines[0], "TBDATA 16")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])
