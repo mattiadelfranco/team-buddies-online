@@ -14,7 +14,6 @@ namespace {
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 DEADLY = 999;                          // more than any unit's life
-constexpr u32 ENDS_OPENED = 3;                       // how a crate goes
 constexpr u32 OPENED_VOICE = 34, SQUASHED_VOICE = 54;
 constexpr u32 ROLLER = 31;                           // a type of unit that rolls over the others
 constexpr u32 BULKY = 5, BULKY_PLACED = 39, OTHER_ROLLER = 38;   // types it does not
@@ -61,7 +60,7 @@ void arrive_on(CPU* c, u32 buddy, u32 thing) {
 bool opens_black_crate(CPU* c, u32 buddy, u32 thing) {
     if (kind_of(c, thing) != KIND_CRATE || !(crate::flags(thing) & crate::BLACK)) return false;
     crates::open(c, thing, buddy);
-    call_own(c, thing, own_routine::END, ENDS_OPENED);
+    type_of_thing(thing).end(c, thing, true);
     say(c, buddy, OPENED_VOICE);
     return true;
 }
@@ -75,7 +74,7 @@ bool is_squashed(u32 buddy, u32 other) {
 
 // It bounces off the head of another, which is hit if it is of another team
 void bounce_off(CPU* c, u32 buddy, u32 other) {
-    if (unit::team(other) != unit::team(buddy)) call_own(c, other, own_routine::HIT, buddy);
+    if (unit::team(other) != unit::team(buddy)) type_of_thing(other).be_hit(c, other, buddy);
     unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::SPUN | unit::IN_AIR);
     if (unit_type::number(unit::type(buddy)) == ROLLER) {
         bodies::run_over(c, buddy, other);
@@ -172,7 +171,7 @@ bool bump_into_things(CPU* c, u32 buddy) {
     }
     const Bump bump = find_bump(c, buddy, touched);
     if (bump.bursts) {
-        call_own(c, buddy, own_routine::TAKE_HARM, DEADLY);
+        type_of_unit(buddy).lose_life(c, buddy, DEADLY);
         return true;
     }
     if (!bump.body) return false;

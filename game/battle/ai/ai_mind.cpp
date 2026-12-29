@@ -428,7 +428,7 @@ bool enemy_in_sight(CPU* c, u32 of_mind) {
     if (!enemy) return false;
     const u32 kind = kind_of(c, enemy);
     if (kind != KIND_UNIT && kind != KIND_VEHICLE) return true;
-    if (!method(c, enemy, thing::routines.offset, thing::HIDDEN_FROM, mind::unit(of_mind))) return true;
+    if (!type_of_armed(enemy).hidden_from(enemy, mind::unit(of_mind), false)) return true;
     enemy_forget(of_mind);
     return false;
 }

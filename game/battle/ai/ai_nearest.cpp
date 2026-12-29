@@ -2,6 +2,7 @@
 //
 // Distances are on the ground and squared, as in ai_questions.cpp. Of two as near the first one met counts.
 #include "ai.h"
+#include "game/battle/buddies/species_types.h"
 #include "game/battle/memory/team_table.h"
 
 namespace ai {
@@ -23,15 +24,15 @@ struct Nearest {
 };
 
 bool is_gone(u32 other) { return (unit::state_flags(other) & unit::GONE) != 0; }
-bool hides_from(CPU* c, u32 other, u32 buddy) {
-    return method(c, other, unit::routines.offset, thing::HIDDEN_FROM, buddy) != 0;
+bool hides_from(u32 other, u32 buddy) {
+    return type_of_unit(other).hidden_from(other, buddy, false);
 }
 
 // Friends always count, others only when it can see them and they are not pumped up
 bool can_be_chosen(CPU* c, u32 buddy, u32 other) {
     if (other == buddy) return false;
     const bool is_friend = unit::team(other) == unit::team(buddy);
-    if (!is_friend && (hides_from(c, other, buddy) || unit::swollen(other) != 0)) return false;
+    if (!is_friend && (hides_from(other, buddy) || unit::swollen(other) != 0)) return false;
     return !is_gone(other);
 }
 
@@ -56,7 +57,7 @@ u32 nearest_of_all(CPU* c, u32 buddy, u32 sort, u32 type) {
     for (u32 number = 0; number < mem_read32(GROUP_COUNT); number++) {
         each_member(team_at(number), [&](u32 other) {
             const bool is_wanted = other != buddy && sort_of(c, other) == sort && is_of_type(other, type);
-            if (is_wanted && !hides_from(c, other, buddy) && !is_gone(other))
+            if (is_wanted && !hides_from(other, buddy) && !is_gone(other))
                 nearest.take_if_nearer(other, distance_squared(buddy + unit::POSITION, other + unit::POSITION));
             return true;
         });

@@ -9,6 +9,7 @@ void Vehicle::end(CPU* c, u32 one, bool free_its_place) const { vehicles_ours::e
 void Vehicle::forget(CPU* c, u32 one, u32 gone) const { vehicles_ours::forget(c, one, gone); }
 void Vehicle::be_hit(CPU* c, u32 one, u32 by) const { is_hit(c, one, by); }
 u32 Vehicle::warmth_kept(CPU*, u32 one) const { return friction(one); }
+bool Vehicle::hidden_from(u32 one, u32 who, bool even_laden) const { return vehicles_ours::hidden_from(one, who, even_laden); }
 bool Vehicle::step(CPU* c, u32 one) const { return vehicles_ours::step(c, one); }
 void Vehicle::sound_of_engine(u32 one) const { vehicles_ours::sound_of_engine(one); }
 
@@ -118,8 +119,8 @@ const std::vector<const MovingVehicle*>& moving_types() {
     return k_all;
 }
 
-template <class Type> std::vector<const Type*> all_types() {
-    std::vector<const Type*> all(moving_types().begin(), moving_types().end());
+std::vector<const Vehicle*> all_types() {
+    std::vector<const Vehicle*> all(moving_types().begin(), moving_types().end());
     all.push_back(&ANY_VEHICLE);
     all.push_back(&A_TURRET);
     return all;
@@ -127,13 +128,13 @@ template <class Type> std::vector<const Type*> all_types() {
 
 } // namespace
 
-const std::vector<const Thing*>& types() {
-    static const std::vector<const Thing*> k_all = all_types<Thing>();
+const std::vector<const Vehicle*>& types() {
+    static const std::vector<const Vehicle*> k_all = all_types();
     return k_all;
 }
 
 const Vehicle& type_of_vehicle(u32 one) {
-    static const Behaviours<Vehicle> k_types("vehicle", all_types<Vehicle>(), ANY_VEHICLE);
+    static const Behaviours<Vehicle> k_types("vehicle", types(), ANY_VEHICLE);
     return k_types.marked(vehicle::routines(one));
 }
 

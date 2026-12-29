@@ -3,6 +3,7 @@
 #include "species.h"
 #include "game/battle/match/battle.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/weapons/weapons.h"
 
 namespace species {
 namespace {
@@ -20,7 +21,7 @@ void cry(CPU* c, u32 one) {
     if (species == unit_type::BOSS) cries.chance = 0;
     if (species == unit_type::BOSS && setup::map(SETUP) == BOSS_MISSION_MAP) cries = {500, 6500};
     if ((random_number() & 0xFFF) >= cries.chance) return;
-    call_own(c, one, own_routine::SAY, ANIMAL_CRY, cries.loudness);
+    type_of_unit(one).say(c, one, ANIMAL_CRY, cries.loudness);
 }
 
 // In how many steps of the battle, one less than a power of 2, one that is hurt flickers once
@@ -59,7 +60,7 @@ void meet_boss(CPU* c, u32 one) {
 void get_ready(CPU* c, u32 one) {
     const u32 its_weapon = unit::in_hand(one);
     if (!its_weapon) set_flag(unit::state_flags, one, unit::AIM_ARRIVED | unit::AIM_POSSIBLE);
-    else if (!call_game(c, ROUTINE_WEAPON_READY, its_weapon)) return;
+    else if (!weapons::may_fire(c, its_weapon)) return;
     unit::state.set(one, unit::state(one) & ~unit::PRESS_USED);
 }
 
@@ -70,7 +71,7 @@ void step_on_two_legs(CPU* c, u32 one) {
     if (type_number(one) == MEETS_BOSS) meet_boss(c, one);
     if (type_number(one) == FLICKERS) flicker(c, one);
     get_ready(c, one);
-    call_game(c, ROUTINE_ROUND, one);
+    unit_round(c, one);
     meet_things_on_two_legs(c, one);
 }
 

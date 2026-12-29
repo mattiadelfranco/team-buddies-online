@@ -159,7 +159,7 @@ void spit_fire(CPU* c, u32 one, u32 hole) {
     constexpr s16 PACE = 4;
     const u32 place = call_game(c, ROUTINE_TAKE_SHOT), puddle = call_game(c, ROUTINE_MAKE_PUDDLE, place, 1);
     if (!puddle) return;
-    call_own(c, puddle, shots::LAUNCH, mem_read32(PUDDLE_OF_FIRE));
+    shots::launch_puddle(c, puddle, mem_read32(PUDDLE_OF_FIRE), 0);
 
     const Vector from = shots::vector_at(hole);
     const s32 out_x = shots::apart(from.x, thing::x(one)), out_z = shots::apart(from.z, thing::z(one));
@@ -215,7 +215,7 @@ u32 team_of_hangar(u32 from_the_end) {
 
 u32 new_guard(CPU* c, u32 type, u32 group) {
     const u32 guard = call_game(c, ROUTINE_NEW_PLACED_UNIT, type);
-    call_own(c, guard, own_routine::NEW_PICTURE);
+    type_of_unit(guard).new_picture(guard);
     call_game(c, ROUTINE_EQUIP, guard);
     const u32 its_mind = guard + unit::MIND, mind_type = unit_type::number(unit::type(guard));
     mind::type.set(its_mind, (u16)mind_type);

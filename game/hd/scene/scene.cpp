@@ -93,7 +93,7 @@ struct Viewer {
 
 bool same_team(u32 one, u32 other) { return one && other && unit::team(one) == unit::team(other); }
 
-// As the thing's own routine answers (thing::HIDDEN_FROM) when what it carries is not to give it away
+// As the thing's own type answers (ArmedThing::hidden_from) when what it carries is not to give it away
 bool is_hidden(const Viewer& viewer, ThingKind kind, u32 one) {
     if (kind == KIND_UNIT) return !same_team(one, viewer.unit) && bodies::is_invisible_to(one, viewer.unit);
     if (kind != KIND_VEHICLE) return false;

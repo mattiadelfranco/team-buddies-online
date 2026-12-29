@@ -15,7 +15,7 @@ constexpr u8 PICKS_NOTHING_UP = 15;                  // steps, from when it let 
 // The unit still points to it: its next move looks at that
 void end_weapon(CPU* c, u32 one) {
     if (const u32 the_weapon = unit::in_hand(one))
-        call_method(c, weapon::routines(the_weapon), shots::END, the_weapon, shots::END_FOR_GOOD);
+        type_of_thing(the_weapon).end(c, the_weapon, true);
 }
 
 // It looks straight ahead and begins its moves anew

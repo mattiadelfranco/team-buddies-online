@@ -215,7 +215,7 @@ void push_away(u32 thrower, u32 thrown) {
 // ---------------------------------------------------------------- what being thrown does to it, step by step
 void hit_ground(CPU* c, u32 buddy) {
     if (unit::y(buddy) < terrain::ground_under(buddy)) return;   // up is negative
-    if (!is_unharmed(buddy)) call_own(c, buddy, own_routine::TAKE_HARM, harm_of_throw(buddy));
+    if (!is_unharmed(buddy)) type_of_unit(buddy).lose_life(c, buddy, harm_of_throw(buddy));
     unit::thrown_how.set(buddy, 0);
 }
 
@@ -265,7 +265,7 @@ void spin(CPU* c, u32 buddy) {
         unit::thrown_how.set(buddy, 0);
         set_flags(unit::body_flags, buddy, 0, unit::SPUN);
         bodies::end_launch(c, buddy);
-        call_own(c, buddy, own_routine::NO_PUSH);
+        type_of_unit(buddy).no_push(buddy);
         return;
     }
     const s16 facing = (s16)((u32)(unit::facing(buddy) + SPIN) & ANGLE_MASK);

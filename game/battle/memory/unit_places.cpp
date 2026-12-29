@@ -54,8 +54,8 @@ namespace unit_places {
 void make_units(CPU* c) {
     const UnitPlaces buddies = buddy_places(), placed = placed_unit_places(), animals = animals_of_game();
     for (const UnitPlaces& places : {buddies, placed, animals, return_places()}) lists::forget_rows_of(places.list);
-    for (u32 i = 0; i < animals.count; i++) species::quadruped_make_bare(c, animals.at(i));
-    for (u32 i = 0; i < placed.count; i++) species::biped_make_bare(c, placed.at(i));
+    for (u32 i = 0; i < animals.count; i++) species::quadruped_make_bare(animals.at(i));
+    for (u32 i = 0; i < placed.count; i++) species::biped_make_bare(placed.at(i));
     for (u32 i = 0; i < buddies.count; i++) unit_make_bare(buddies.at(i));
 }
 

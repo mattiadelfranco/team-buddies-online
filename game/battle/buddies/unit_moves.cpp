@@ -175,7 +175,7 @@ void stand(const Part& p) {
         unit::last_busy.set(p.buddy, mem_read32(STEPS_NOW));
         unit::busy.set(p.buddy, p.part, 0);
     } else if (may_idle(p.buddy)) {
-        call_own(p.c, p.buddy, own_routine::IDLE_MOVE);
+        type_of_unit(p.buddy).idle_move(p.buddy);
     } else {
         unit::walk.set(p.buddy, p.part, 0);
         unit::clip.set(p.buddy, p.part, 0);

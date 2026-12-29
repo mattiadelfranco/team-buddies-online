@@ -26,8 +26,6 @@ inline u32 view_at(u32 number) { return (g_six ? 0x8000A400u : ra(0x800BA764u)) 
 
 inline u32 view_link_at(u32 number) { return (g_six ? 0x8000B000u : ra(0x800BB37Cu)) + number * view_link::SIZE; }
 
-constexpr u32 FREE_ITS_PLACE = 3;                    // own_routine::END's argument: end it and free its place
-
 // ---------------------------------------------------------------- what a team is asked and told
 //
 // A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.

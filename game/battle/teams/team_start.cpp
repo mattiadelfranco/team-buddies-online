@@ -46,7 +46,7 @@ u32 map_number() { return setup::map(MATCH_SETUP); }
 void set_number(u32 a_team, u32 number) { mem_write32(team::number.at(a_team), number); }
 
 void give_weapon(CPU* c, u32 one, u32 number) {
-    if (unit::in_hand(one)) call_own(c, unit::in_hand(one), own_routine::END, FREE_ITS_PLACE);
+    if (unit::in_hand(one)) type_of_thing(unit::in_hand(one)).end(c, unit::in_hand(one), true);
     bodies::take_weapon(c, one, number & 0xFF, false, true);
 }
 
@@ -107,7 +107,7 @@ void place_unit(CPU* c, u32 row) {
     teams::set_pad(c, group, 0);
     join_team(c, group, one);
     put_at_its_place(c, one, row);
-    call_own(c, one, own_routine::NEW_PICTURE);
+    type_of_unit(one).new_picture(one);
     call_game(c, ROUTINE_EQUIP, one);
     begin_mind(one, type);
     note_place(mem_read32(UNIT_TYPES + 4 * type), one);
@@ -157,7 +157,7 @@ void begin_lone_team(CPU* c) {
     const u32 place = one + thing::POSITION, middle = team::pad(lone) + pad::POSITION;
     position::first_half.set(place, position::first_half(middle));
     position::second_half.set(place, position::second_half(middle));
-    call_own(c, one, own_routine::NEW_PICTURE);
+    type_of_unit(one).new_picture(one);
     call_game(c, ROUTINE_EQUIP, one);
     begin_mind(one, ITS_TYPE);
     go_round(one, level::nearest_round(shots::vector_at(place)));
@@ -229,7 +229,7 @@ void look_at_who_greets(CPU* c, u32 one) {
 void give_vehicle(CPU* c, u32 one, u32 number) {
     if (const u32 old = unit::vehicle(one)) {
         call_game(c, ROUTINE_GET_OUT, one);
-        call_own(c, old, own_routine::END, FREE_ITS_PLACE);
+        type_of_thing(old).end(c, old, true);
     }
     const u32 its_vehicle = vehicles_ours::create(c, number, one + thing::POSITION);
     call_game(c, ROUTINE_GET_IN, one, its_vehicle);
@@ -364,7 +364,7 @@ void give_unit(CPU* c, u32 one, u32 number) {
     unit::route.set(one, level::round_numbered(unit_type::route(numbers) & 0xFF));
     set_pad(c, a_team, 0);
     join_team(c, a_team, one);
-    call_own(c, one, own_routine::NEW_PICTURE);
+    type_of_unit(one).new_picture(one);
     call_game(c, ROUTINE_EQUIP, one);
     begin_mind(one, unit_type::number(numbers));
 }
