@@ -1,6 +1,7 @@
 // mode_rules_test.cpp - test harness: the cases on which the routines of mode_rules.cpp are compared with the game's own
 // (routine_test.h). They try what no level of the disc asks for: every operation on every sensor, every kind of sensor
 // on every unit. The records are the battle's own, with what the routine reads drawn at random.
+#include "game/battle/rules/rule_routines.h"
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
@@ -201,15 +202,15 @@ void any_moment(RoutineCase& test) {
         if (test.chance(30)) set(test, condition::always_true, some_condition, 1);
 }
 
-const RoutineTests tests(OURS_RULES, {
-    {"mode_condition", ra(0x80072528u), ANSWERS, any_condition},
-    {"mode_count_vehicle", ra(0x800ECC2Cu), NO_ANSWER, sensor_and_vehicle},
-    {"mode_count_vehicles", ra(0x800EC4F4u), NO_ANSWER, sensor_alone},
-    {"mode_count_item", ra(0x800ECCACu), NO_ANSWER, sensor_and_item},
-    {"mode_count_items", ra(0x800EC59Cu), NO_ANSWER, sensor_alone},
-    {"mode_zones_at", ra(0x800EC824u), ANSWERS, place_in_zones},
-    {"mode_sensor_takes_type", ra(0x800ECE48u), ANSWERS, sensor_and_type},
-    {"mode_rules", ra(0x800ED5D8u), NO_ANSWER, any_moment},
+const RoutineTests tests("rules", {
+    {"mode_condition", ra(0x80072528u), mode_condition, ANSWERS, any_condition},
+    {"mode_count_vehicle", ra(0x800ECC2Cu), mode_count_vehicle, NO_ANSWER, sensor_and_vehicle},
+    {"mode_count_vehicles", ra(0x800EC4F4u), mode_count_vehicles, NO_ANSWER, sensor_alone},
+    {"mode_count_item", ra(0x800ECCACu), mode_count_item, NO_ANSWER, sensor_and_item},
+    {"mode_count_items", ra(0x800EC59Cu), mode_count_items, NO_ANSWER, sensor_alone},
+    {"mode_zones_at", ra(0x800EC824u), mode_zones_at, ANSWERS, place_in_zones},
+    {"mode_sensor_takes_type", ra(0x800ECE48u), mode_sensor_takes_type, ANSWERS, sensor_and_type},
+    {"mode_rules", ra(0x800ED5D8u), mode_rules, NO_ANSWER, any_moment},
 });
 
 }  // namespace

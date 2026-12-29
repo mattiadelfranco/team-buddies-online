@@ -1,7 +1,7 @@
 // items.h - the items, what lies on the ground to be taken: weapons and power-ups (battle_items.cpp), and what becomes of a toy that
 // comes out of a crate (battle_toy_out.cpp). The fields of the records are in game_records.h: item, toy.
 //
-// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+// The CPU* that some functions still take goes with the console's libraries.
 #pragma once
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/things.h"

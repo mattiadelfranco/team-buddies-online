@@ -1,4 +1,4 @@
-// battle_pictures.cpp - the rewrite's battle family: the file of what every battle has on its screen, one for each language:
+// battle_pictures.cpp - the file of what every battle has on its screen, one for each language:
 // pictures (.TIM), the letters texts are written with (.FNT) and models (.LOD).
 #include "game/recompiled/game_call.h"
 #include "battle_parts.h"
@@ -51,7 +51,7 @@ void read_pictures(u32 file) {
     mem_write32(DIGITS, mem_read32(setup::views(MATCH_SETUP) <= VIEWS_WITH_LARGE_DIGITS ? LARGE_DIGITS : SMALL_DIGITS));
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void read_pictures(CPU* c) { read_pictures((u32)(s16)c->r[4]); }     // ENG 800A35EC
 
 } // namespace battle_files

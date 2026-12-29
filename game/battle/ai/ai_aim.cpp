@@ -187,7 +187,7 @@ u32 can_hit(u32 of_mind, u32 sixteenths, TooNear too_near) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 void ai_choose_firing(CPU* c) { choose_firing(c, c->r[4]); }      // GAME 800CDBE8

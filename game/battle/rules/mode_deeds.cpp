@@ -1,4 +1,4 @@
-// mode_deeds.cpp - the rewrite's rules family: what the rules of a level do to the battle (mode_rules.cpp decides when). They
+// mode_deeds.cpp - what the rules of a level do to the battle (mode_rules.cpp decides when). They
 // send units, vehicles and black crates, take units away, start and stop the zones where crates fall, and hand over zones
 // that belong to a team. What they do to the scenery is in mode_objects.cpp.
 #include "rules.h"
@@ -298,7 +298,7 @@ u32 count_not_of(u32 mode, s32 not_of) {
 
 }  // namespace rules
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 mode_nearest_crate_zone(CPU* c) { return rules::nearest_crate_zone(c->r[4], c->r[5], c->r[6]); }                    // GAME 800EE510
 void mode_switch_crate_zones(CPU* c) { rules::switch_crate_zones(c->r[4]); }                  // GAME 800EEA04
 void mode_rule_forget(CPU* c) { rules::RULE.forget(c, c->r[4], c->r[5]); }                   // GAME 800EE648

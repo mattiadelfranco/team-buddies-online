@@ -3,8 +3,8 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// OURS_SCENERY: houses, trees and the teams' bases, and the marks that go with a thing, puffs, stars and glows
-// its routines (recomp/scenery.inc, game/battle/map/scenery_*.cpp, game/battle/effects/marks.cpp):
+// Houses, trees and the teams' bases, and the marks that go with a thing, puffs, stars and glows
+// its routines (game/battle/map/scenery_*.cpp, game/battle/effects/marks.cpp):
 namespace marks {
 REC_API u32 begin_puff(CPU* c);
 REC_API void end_mark(CPU* c);

@@ -1,5 +1,6 @@
 // mode_deeds_test.cpp - test harness: the cases on which the routines of mode_deeds.cpp are compared with the game's own
 // (routine_test.h). The rules are the battle's own, and ask for things that are in it.
+#include "game/battle/rules/rule_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
@@ -248,20 +249,20 @@ void mode_and_team(RoutineCase& test) {
     any_modes(test, mode);
 }
 
-const RoutineTests tests(OURS_RULES, {
-    {"mode_nearest_crate_zone", ra(0x800EE510u), ANSWERS, rule_and_half_tiles},
-    {"mode_switch_crate_zones", ra(0x800EEA04u), NO_ANSWER, rule_of_crate_zones},
-    {"mode_rule_forget", ra(0x800EE648u), NO_ANSWER, rule_and_lost_thing},
-    {"mode_send_units", ra(0x800EEB08u), NO_ANSWER, rule_that_sends_units},
-    {"mode_bring_vehicles", ra(0x800EEEC0u), NO_ANSWER, rule_that_brings_vehicles},
-    {"mode_take_unit_away", ra(0x800EF110u), ANSWERS, unit_to_take_away},
-    {"mode_drop_black_crates", ra(0x800EF270u), NO_ANSWER, rule_with_black_crates},
-    {"mode_paint_for_nobody", ra(0x800EF93Cu), NO_ANSWER, rule_with_objects},
-    {"mode_show_owner", ra(0x800ED928u), NO_ANSWER, rule_and_zone},
-    {"mode_hand_zones_over", ra(0x800EDA7Cu), NO_ANSWER, two_teams},
-    {"mode_give_first_zones", ra(0x800EDB50u), NO_ANSWER, first_zones},
-    {"mode_nearest_zone_of", ra(0x800EBF5Cu), ANSWERS, place_and_teams},
-    {"mode_count_not_of", ra(0x800EC094u), ANSWERS, mode_and_team},
+const RoutineTests tests("rules", {
+    {"mode_nearest_crate_zone", ra(0x800EE510u), mode_nearest_crate_zone, ANSWERS, rule_and_half_tiles},
+    {"mode_switch_crate_zones", ra(0x800EEA04u), mode_switch_crate_zones, NO_ANSWER, rule_of_crate_zones},
+    {"mode_rule_forget", ra(0x800EE648u), mode_rule_forget, NO_ANSWER, rule_and_lost_thing},
+    {"mode_send_units", ra(0x800EEB08u), mode_send_units, NO_ANSWER, rule_that_sends_units},
+    {"mode_bring_vehicles", ra(0x800EEEC0u), mode_bring_vehicles, NO_ANSWER, rule_that_brings_vehicles},
+    {"mode_take_unit_away", ra(0x800EF110u), mode_take_unit_away, ANSWERS, unit_to_take_away},
+    {"mode_drop_black_crates", ra(0x800EF270u), mode_drop_black_crates, NO_ANSWER, rule_with_black_crates},
+    {"mode_paint_for_nobody", ra(0x800EF93Cu), mode_paint_for_nobody, NO_ANSWER, rule_with_objects},
+    {"mode_show_owner", ra(0x800ED928u), mode_show_owner, NO_ANSWER, rule_and_zone},
+    {"mode_hand_zones_over", ra(0x800EDA7Cu), mode_hand_zones_over, NO_ANSWER, two_teams},
+    {"mode_give_first_zones", ra(0x800EDB50u), mode_give_first_zones, NO_ANSWER, first_zones},
+    {"mode_nearest_zone_of", ra(0x800EBF5Cu), mode_nearest_zone_of, ANSWERS, place_and_teams},
+    {"mode_count_not_of", ra(0x800EC094u), mode_count_not_of, ANSWERS, mode_and_team},
 });
 
 }  // namespace

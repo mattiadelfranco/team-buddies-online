@@ -1,7 +1,7 @@
-// shots_ray.cpp - the rewrite, family OURS_SHOTS: the weapons whose shot is a ray. One sort lives for some steps and leaps
+// shots_ray.cpp - the weapons whose shot is a ray. One sort lives for some steps and leaps
 // from each thing it strikes to the next (lightning, flames); the other, a beam, strikes once, as it leaves the weapon.
 //
-// Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/sounds/battle_sounds.h"
@@ -312,7 +312,7 @@ void strike_at_once(CPU* c, u32 beam) {
     show_beam(c, beam, start_at, struck);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/shots.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 step_ray(CPU* c) { return step_ray(c, c->r[4]); }        // GAME 8010AC74
 void strike_at_once(CPU* c) { strike_at_once(c, c->r[4]); }  // GAME 8010C390
 

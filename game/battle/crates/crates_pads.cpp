@@ -1,4 +1,4 @@
-// crates_pads.cpp - the rewrite of the crates (crates.h), fourth part: crates on a team's pad, and how they become piles.
+// crates_pads.cpp - crates on a team's pad, and how they become piles.
 //
 // A crate that comes down over a pad takes the lowest free place of the square it is over, two crates high at most. At
 // its next step it looks at what stands against its six sides. Two piles become one when together they are a full box the
@@ -319,7 +319,7 @@ void pad_destroyed(CPU* c, u32 pad) {
 }
 } // namespace crates
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 // GAME 800E5AD4 (a crate, where to write the layer it stands on or 0): the only one that gives a second answer
 static bool put_and_write_layer(CPU* c, u32 crate, u32 write_layer_at) {
     u32 layer = 0;

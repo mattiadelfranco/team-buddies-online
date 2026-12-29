@@ -1,4 +1,4 @@
-// effects_small.cpp - the rewrite, family OURS_EFFECTS: the small effects (effects.h): marks on the ground and bursts of
+// effects_small.cpp - the small effects (effects.h): marks on the ground and bursts of
 // light, the glow where something meets the edge of the map, pieces that fly off, and bolts from one place to another.
 #include "effects.h"
 #include "game/battle/map/ground.h"
@@ -269,7 +269,7 @@ bool step_bolt(u32 bolt) {
     return age < (look < BOLT_LOOKS ? BOLT_ENDS_AT[look] : OTHERS_END_AT);
 }
 
-// ---- still called by their addresses (recomp/effects.inc)
+// ---- as the game called them, with their arguments in the registers (game/tests)
 u32 make_mark(CPU* c) { return make_mark_at(c->r[4], c->r[5], (u16)c->r[6], (s32)c->r[7]); }               // ENG 80087178
 u32 make_burst(CPU* c) { return make_burst_at(c->r[4], (u16)c->r[5], c->r[6], (u16)c->r[7], (s32)stacked_argument(c, 0)); } // ENG 800871F0
 u32 step_burst(CPU* c) { return step_burst(c, c->r[4]); }                                                  // ENG 80087684

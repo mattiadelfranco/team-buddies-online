@@ -1,4 +1,4 @@
-// species_buddies.cpp - the rewrite, family OURS_SPECIES: what cyborgs, ninjas, medics and the Buddies that sneak do in a way
+// species_buddies.cpp - what cyborgs, ninjas, medics and the Buddies that sneak do in a way
 // of their own. All the rest they do as a plain Buddy.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/models/figures.h"
@@ -225,7 +225,7 @@ bool sneak_arrive(CPU* c, u32 sneak) {
     return true;
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 cyborg_arrive(CPU* c) { return cyborg_arrive(c, c->r[4]); }    // ENG 80065358
 void cyborg_hurt_step(CPU* c) { cyborg_hurt_step(c, c->r[4]); }    // ENG 8006566C
 u32 ninja_lift(CPU* c) { return ninja_lift(c, c->r[4]); }          // ENG 80065890

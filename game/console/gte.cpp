@@ -54,7 +54,7 @@ static void widen_side_plane(u32 off) {
     memcpy(g_scratch + off + 4, &nz, 2);
 }
 
-void rt_hook_frustum_planes(CPU*) {
+void widen_view_planes() {
     if (!g_gpu_widescreen_hack || g_gpu_widescreen_q16 >= 65536) return;
     widen_side_plane(0x3C4);
     widen_side_plane(0x3CC);

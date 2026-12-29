@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
-"""Compares each routine the port has of its own with the game's, called on the same memory: the rewrite's second proof.
+"""Compares each routine of a battle with what it did in an earlier game, on the same memory: a change's second proof.
 
-  same_routines.py GAME DISC FAMILY[,FAMILY ...] [--battle "players=1 cpus=3 map=6"] [--steps 600,1500,3000]
+  same_routines.py GAME DISC FAMILY[,FAMILY ...] --save FOLDER [--battle "players=1 cpus=3 map=6"] [--steps 600,1500,3000]
                    [--cases 500] [--only ROUTINE[,ROUTINE...]] [--no-drawing]
-                   [--env NAME=VALUE ...] [--set KEY=VALUE ...] [--save FOLDER]
+                   [--env NAME=VALUE ...] [--set KEY=VALUE ...]
   same_routines.py GAME DISC --against FOLDER [--only ROUTINE[,ROUTINE...]]
 
-FAMILY is a name of TB_OURS (units, crates ...). The battle runs unseen; at each of the steps every routine of the
-families is called many times, the fields it reads drawn at random, first the game's own and then ours
-(game/tests/routine_test.cpp; the cases are in the family's *_test.cpp). What they must leave the same: the memory, the
-scratchpad, the registers a caller counts on and the answer. tools/same_run.py is the first proof, a whole battle.
+FAMILY names a list of routines (units, crates ...; game/tests/*_test.cpp). With --save the battle runs unseen; at each of the
+steps every routine of the families is called many times, the fields it reads drawn at random, and what it did is kept in the
+folder (game/tests/routine_test.cpp). --against calls the same routines of another game on the cases kept there, with the
+families, the battle and the steps they were made with. What must be the same: the memory, the scratchpad, the registers a
+caller counts on and the answer. tools/same_run.py is the first proof, a whole battle.
 --no-drawing leaves out what only the game's drawing uses, as in tools/same_run.py: the port does not draw what it draws
 by itself already, the words of a battle's end for one.
 --set adds lines to the run's teambuddies.ini.
---save keeps the cases with what the game's own routines did in them. --against runs ours on the cases kept in that folder,
-with the families, the battle and the steps they were made with: for when the game's own are no longer compiled. The folder
-holds memory of the game: it stays on the PC that made it, never in the repository or in a folder that is shared.
+The folder holds memory of the game: it stays on the PC that made it, never in the repository or in a folder that is shared.
 Prints a line for each routine at each step. "changed memory" and "answers" tell whether the cases tried anything: a
 routine whose every case did nothing is not proved by them.
 Ends with 0 when all are the same, 1 when one is not, 2 when the run failed.
@@ -30,16 +29,16 @@ KEPT = ("families", "battle", "steps", "cases", "no_drawing", "env", "set")  # w
 
 
 def read_report(text):
-    """(routines compared, those that differ), or None when the run did not reach its end."""
+    """(routines kept or compared, those that differ), or None when the run did not reach its end."""
     lines = text.splitlines()
     if not lines or lines[-1] != "END":
         return None
-    results = [line for line in lines if line.startswith(("SAME ", "DIFFERENT "))]
+    results = [line for line in lines if line.startswith(("KEPT ", "SAME ", "DIFFERENT "))]
     return len(results), sum(line.startswith("DIFFERENT ") for line in results)
 
 
 def main(argv):
-    p = argparse.ArgumentParser(description="Compares each routine the port has of its own with the game's.")
+    p = argparse.ArgumentParser(description="Compares each routine of a battle with what it did in an earlier game.")
     p.add_argument("game")
     p.add_argument("disc")
     p.add_argument("families", nargs="?")
@@ -53,8 +52,8 @@ def main(argv):
     p.add_argument("--save")
     p.add_argument("--against")
     o = p.parse_args(argv)
-    if bool(o.families) == bool(o.against) or (o.save and o.against):
-        p.error("name the families to test, or --against a folder of cases")
+    if bool(o.save) == bool(o.against) or bool(o.families) != bool(o.save):
+        p.error("name the families whose cases to --save, or a folder of cases to run --against")
     made_with = os.path.join(os.path.abspath(o.save or o.against or ""), "made_with.json")
     if o.against:
         with open(made_with) as f:
@@ -87,8 +86,8 @@ def main(argv):
             raise RuntimeError("the battle ended before the last step")
         compared, different = result
         if not compared:
-            raise RuntimeError("no routine to compare: is the family's name right?")
-        print("%d comparisons, %d different" % (compared, different))
+            raise RuntimeError("no routine of that name: is the family's right?")
+        print("%d routines kept" % compared if o.save else "%d comparisons, %d different" % (compared, different))
         failed = False
         return 1 if different else 0
     except (RuntimeError, ValueError, OSError) as e:

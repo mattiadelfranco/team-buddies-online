@@ -1,4 +1,4 @@
-// unit_types_ready.cpp - the rewrite's units family: which types of unit a battle can have. The numbers of each are made
+// unit_types_ready.cpp - which types of unit a battle can have. The numbers of each are made
 // before the battle begins (unit_types.cpp), its model and its mind are loaded with it, and its body is measured on the first
 // unit of it.
 #include "game/battle/memory/battle_storage.h"
@@ -98,7 +98,7 @@ void unit_type_measure(u32 type, u32 one) {
     }
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_types_make(CPU* c) { unit_types_make(c, c->r[4]); }   // GAME 800E2BB8
 void unit_type_measure(CPU* c) { unit_type_measure(c->r[4], c->r[5]); }   // GAME 800E32D8
 void unit_types_choose_models(CPU* c) { for (u32 type : types_of_battle(c)) load_with_battle(type); }   // GAME 800E3EE4

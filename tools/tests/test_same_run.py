@@ -110,7 +110,7 @@ class SameRun(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             log = os.path.join(folder, "log.txt")
             with open(log, "w") as f:
-                f.write("rewrite: families 004 run as the port's own code (TB_OURS)\n")
+                f.write("netplay: PROTO 1, game build 1\n")
             self.assertIsNone(same_run.not_started(log))
             with open(log, "a") as f:
                 f.write("weapons: a battle with a weapon set needs the HD graphics, which are off: not started\n")

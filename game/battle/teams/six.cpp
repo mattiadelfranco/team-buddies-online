@@ -425,8 +425,8 @@ static bool made_for_two_teams() {
 }
 
 // ENG 800A5BC0, the level's objects (before six_objects): is this a custom level made from a map with first units for two
-// teams (Battle Hill's), with more bases than that, played by 3 or 4 teams? Then the hooks of the added bases (recomp.cpp)
-// run with six_hill() until the next level, for the first units alone: the level has a base and a house for every team.
+// teams (Battle Hill's), with more bases than that, played by 3 or 4 teams? Then what is done for the added bases
+// is done with six_hill() until the next level, for the first units alone: the level has a base and a house for every team.
 bool six_hill_level() {
     s_hill_teams = 0;
     if (!made_for_two_teams()) return false;

@@ -1,4 +1,4 @@
-// species_birth.cpp - the rewrite, family OURS_SPECIES: how units of each species are made and unmade, and those of their
+// species_birth.cpp - how units of each species are made and unmade, and those of their
 // answers that never change.
 #include "game/battle/ai/minds.h"
 #include "game/battle/memory/lists.h"
@@ -189,7 +189,7 @@ void careful_puncher_end(CPU* c, u32 one, bool free_memory) {
     two_end(c, one, free_memory);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 // The beginning of each species: a record, whether it is in the battle -> the record
 u32 commando_begin(CPU* c) { return commando_begin(c, c->r[4], c->r[5] != 0); }                 // ENG 80065250
 u32 cyborg_begin(CPU* c) { return cyborg_begin(c, c->r[4], c->r[5] != 0); }                     // ENG 80065324

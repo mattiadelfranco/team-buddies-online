@@ -1,4 +1,4 @@
-// unit_target.cpp - the rewrite's units family: whom a unit has as its target. A player's Buddy gets the best one in
+// unit_target.cpp - whom a unit has as its target. A player's Buddy gets the best one in
 // front of it when its player asks for one (R1); the computer picks its units' targets itself and only has them taken here.
 //
 // A target is a pointer in the unit, and the game must know of it: when a thing goes, whoever points at it is told.
@@ -313,7 +313,7 @@ bool unit_face_target(u32 buddy) {
     return target != 0;
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 unit_pick_target(CPU* c) { return unit_pick_target(c, c->r[4]); }   // ENG 8005A390
 u32 unit_face_target(CPU* c) { return unit_face_target(c->r[4]); }   // ENG 8005AA00
 u32 unit_take_target(CPU* c) { return take_target(c, c->r[4], c->r[5]); }   // ENG 800592EC

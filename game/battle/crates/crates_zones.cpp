@@ -1,4 +1,4 @@
-// crates_zones.cpp - the rewrite of the crates (crates.h), third part: the drop zones, where crates fall from the sky.
+// crates_zones.cpp - the drop zones, where crates fall from the sky.
 //
 // A zone drops its red and its blue crates by two clocks of its own. Each time one runs out a crate falls on a square drawn
 // at random, if there is room for one more: in the zone, where so many may lie untouched, and in the battle's list. A crate
@@ -145,7 +145,7 @@ void zone_step(CPU* c, u32 zone, u32 at_a_time) {
 }
 } // namespace crates
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void crate_zone_begin(CPU* c) { zone_begin(c->r[4], c->r[5], c->r[6] & 0xFFFF); }  // GAME 800E9D58
 void crate_zone_drop(CPU* c) { zone_drop(c, c->r[4], c->r[5] & 0xFFFF, c->r[6]); } // GAME 800E9E58
 void crate_zone_step(CPU* c) { zone_step(c, c->r[4], c->r[5] & 0xFFFF); }          // GAME 800EA0F0

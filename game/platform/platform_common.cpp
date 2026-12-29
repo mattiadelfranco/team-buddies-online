@@ -586,7 +586,6 @@ void platform_quit_if_requested() {
     netplay_shutdown();
     settings_save(g_ini_path);
     gamepad_shutdown(); // stops rumble
-    ours_report();
     plog("quit\n");
     plat_exit(0);
 }

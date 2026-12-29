@@ -1,4 +1,4 @@
-// level_ways.cpp - the rewrite's rules family: what a level says of the ways on its map. The outlines of what stands in the
+// level_ways.cpp - what a level says of the ways on its map. The outlines of what stands in the
 // way, the rounds its units make, the edges of its high land, and its tunnels.
 #include "game/battle/memory/battle_storage.h"
 #include "ground.h"
@@ -201,7 +201,7 @@ u32 nearest_tunnel(const Vector& place) {
 
 } // namespace level
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void level_outlines_read(CPU* c) { level::read_outlines(c->r[4]); }                                         // ENG 80081DDC
 void level_rounds_read(CPU*) { level::read_rounds(); }                                                      // ENG 80081ED0
 void level_lands_read(CPU* c) { level::read_lands(c->r[4]); }                                               // ENG 80081F60

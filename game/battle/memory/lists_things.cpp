@@ -1,8 +1,8 @@
-// lists_things.cpp - the rewrite, family OURS_LISTS: what all things of a battle have in common, units, crates, shots, vehicles,
+// lists_things.cpp - what all things of a battle have in common, units, crates, shots, vehicles,
 // items and scenery alike: the first 184 bytes of their records (game_records.h, thing), at rest when one begins and
 // taken out of everything that others look at when it ends.
 //
-// Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "lists.h"
 #include "game/battle/memory/things.h"
 #include "game/battle/models/figures.h"
@@ -92,7 +92,7 @@ void touch(u32 one, u32 other) {
     thing::touched.set(one, other);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/lists.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 thing_begin(CPU* c) { return begin_thing(c->r[4], c->r[5] != 0); }   // ENG 800757DC
 void thing_end(CPU* c) { end_thing(c->r[4]); }                 // ENG 800758DC
 void thing_leaves(CPU* c) { take_out_of_battle(c, c->r[4]); }      // ENG 80075964

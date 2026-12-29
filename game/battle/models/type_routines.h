@@ -3,8 +3,8 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// OURS_TYPES: the types of the vehicles, weapons and shots a battle needs, made ready as it is loaded
-// its routines (recomp/types.inc, game/battle/models/types_*.cpp):
+// The types of the vehicles, weapons and shots a battle needs, made ready as it is loaded
+// its routines (game/battle/models/types_*.cpp):
 namespace types {
 REC_API u32 find_vehicle_type(CPU* c);
 REC_API void list_vehicles(CPU* c);

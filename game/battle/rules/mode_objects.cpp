@@ -105,6 +105,6 @@ void turn_objects(u32 some_rule) {
 
 }  // namespace rules
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void mode_switch_objects(CPU* c) { rules::switch_objects(c, c->r[4]); }                       // GAME 800EF4F8
 void mode_turn_objects(CPU* c) { rules::turn_objects(c->r[4]); }                           // GAME 800EF848

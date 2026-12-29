@@ -34,8 +34,7 @@ int vehicle_of_object(u32 object);
 // The HD look of the vehicle that this object of the game's is; null: it is none of the new ones.
 const VehicleLook* vehicle_look(u32 object);
 
-// The type of a vehicle is made from its row by the rewrite (types_rows.cpp) or by the game (type_routines.h, the hooks): the row to
-// make it from, and then what it sounds as when the set gives it the engine of another.
+// The type of a vehicle is made from its row in types_rows.cpp: the row to make it from, and then what it sounds as when the set gives it the engine of another.
 u32 vehicle_row_of(u32 number, u32 row);
 struct VehicleKind { u32 species, number; };
 VehicleKind vehicle_engine_of(const VehicleKind& own);

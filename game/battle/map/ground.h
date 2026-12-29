@@ -1,4 +1,4 @@
-// ground.h - shared by the files of the ground family (ground_*.cpp, recomp/ground.inc): the ground of a battle, a net of
+// ground.h - shared by the files of the ground family (ground_*.cpp): the ground of a battle, a net of
 // squares 512 wide with a height at each corner (ground_square and ground_corner_point in game_records.h).
 //
 // CPU* stays only in what still calls a routine that is not a normal function yet: a model's, a picture's, a unit's ...

@@ -1,4 +1,4 @@
-// view_start.cpp - the rewrite, family OURS_VIEW: the views and cameras before a battle, how each player gets theirs as it
+// view_start.cpp - the views and cameras before a battle, how each player gets theirs as it
 // begins, each camera as its player has chosen it, and how far a player has turned one away from the unit (camera::LOOKS_ABOUT).
 #include "game/battle/teams/teams.h"
 #include "game/battle/maths/calculations.h"
@@ -144,7 +144,7 @@ void look_about(u32 one, s32 pushed_x, s32 pushed_z, u32 farthest) {
     camera::about_z.set(one, (s16)(z * share / of));
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void clear_parts_of_screen(CPU*) { clear_parts_of_screen(); }              // ENG 800ACCC4
 u32 take_part_of_screen(CPU*) { return take_part_of_screen(); }            // ENG 800ACCF8
 void set_cameras_back(CPU*) { set_cameras_back(); }                        // ENG 800A1C48

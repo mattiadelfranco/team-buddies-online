@@ -1,7 +1,7 @@
-// shots_target.cpp - the rewrite, family OURS_SHOTS: what a shot that seeks goes for, and what the ground does to a shot
+// shots_target.cpp - what a shot that seeks goes for, and what the ground does to a shot
 // that touches it.
 //
-// Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/memory/team_table.h"
@@ -252,7 +252,7 @@ void meet_ground(CPU* c, u32 the_shot) {
     else land(c, the_shot);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/shots.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 namespace {
 // the score of the best so far is kept in the game's memory
 Found with_score(u32 thing, u32 score_at) { return {thing, mem_read32(score_at)}; }

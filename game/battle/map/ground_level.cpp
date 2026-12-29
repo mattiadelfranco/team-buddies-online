@@ -1,4 +1,4 @@
-// ground_level.cpp - the rewrite, family OURS_GROUND: a level is read from the disc (ground.h): its pictures, its models, what it says of
+// ground_level.cpp - a level is read from the disc (ground.h): its pictures, its models, what it says of
 // the battle, its ground. The level editor's docs/FORMATS.md describes the files.
 #include "game/battle/memory/battle_storage.h"
 #include "game/data/disc_files.h"
@@ -74,7 +74,7 @@ void read_level(CPU* c, s32 file_number) {
     level::read_outlines(outlines);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/ground.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void read_level(CPU* c) { read_level(c, (s16)c->r[4]); }                                                     // ENG 800A7CEC
 
 } // namespace terrain

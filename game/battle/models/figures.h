@@ -1,7 +1,7 @@
 // figures.h - the models of a battle, and the figures: a record for each thing that is drawn as a model, with its bones when it moves
 // by itself (lists_models.cpp, lists_figures.cpp). The fields of the records are in game_records.h: model, figure, bone_row, pose_file.
 //
-// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+// The CPU* that some functions still take goes with the console's libraries.
 #pragma once
 #include "game/battle/maths/matrices.h"
 #include "game/battle/pictures/thing_pictures.h"

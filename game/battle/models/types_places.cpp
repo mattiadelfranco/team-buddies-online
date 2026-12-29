@@ -1,8 +1,8 @@
-// types_places.cpp - the rewrite, family OURS_TYPES: room for the weapons and the shots of a battle, laid out before it
+// types_places.cpp - room for the weapons and the shots of a battle, laid out before it
 // starts. How many of each there may be battle_lists.cpp says. The vehicles' room is made in mode_lists.cpp; here is
 // what the game does with the lists of all three as its code comes into memory and leaves it.
 //
-// Each routine here stands for one of the game's (recomp/types.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/weapons/shots.h"
@@ -38,7 +38,7 @@ void make_weapons(CPU* c) {
 
 void make_shots(CPU* c) { make_room(c, SHOT_RECORDS, shot_places(), shot::SIZE, shots::make_unused); }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/types.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void begin_vehicle_list(CPU*) { lists::forget_rows_of(VEHICLE_LIST); }   // GAME 800F2AA4: the game's code comes into memory
 void begin_weapon_list(CPU*) { lists::forget_rows_of(WEAPON_LIST); }     // GAME 80103D50
 void begin_shot_list(CPU*) { lists::forget_rows_of(SHOT_LIST); }         // GAME 801071CC

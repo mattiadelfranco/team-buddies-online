@@ -3,8 +3,8 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// OURS_PHYSICS: what moves and hits what, and how it bounces
-// its routines (recomp/physics.inc, game/battle/physics/physics_*.cpp):
+// What moves and hits what, and how it bounces
+// its routines (game/battle/physics/physics_*.cpp):
 namespace physics {
 REC_API u32 body_begin(CPU* c);
 REC_API void direction(CPU* c);

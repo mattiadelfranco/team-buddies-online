@@ -1,4 +1,4 @@
-// unit_step.cpp - the rewrite's units family: the step of a unit on foot (units.cpp says how a unit moves). Once for
+// unit_step.cpp - the step of a unit on foot (units.cpp says how a unit moves). Once for
 // every step of the rules it turns the unit, works out its speed from its legs, the ground and what others did to it,
 // and moves it. Its height is not touched here: the unit's round does that after the step.
 #include "game/battle/memory/game_records.h"
@@ -220,5 +220,5 @@ void unit_step(u32 buddy) {
     stay_on_map(buddy);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_step(CPU* c) { unit_step(c->r[4]); }   // ENG 80056AB4
