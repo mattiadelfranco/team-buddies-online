@@ -113,8 +113,8 @@ THINGS = (3, *range(1005, 1254))                     # the ball; units, weapons 
 for number in THINGS:
     ENTRIES[number] = files_together([PICTURE, b"model"])
 SCREEN = range(3)
-OF_SCREEN = {"\\A.TIM": PICTURE, "\\LETTERS.FNT": b"letters", "\\PADCLUTS.TIM": PICTURE, "\\B.LOD": b"model"}
-KEPT_OF_SCREEN = {name: OF_SCREEN[name] for name in ("\\LETTERS.FNT", "\\PADCLUTS.TIM")}
+OF_SCREEN = {"\\A.TIM": PICTURE, "\\PADCLUTS.TIM": PICTURE, "\\B.LOD": b"model"}
+KEPT_OF_SCREEN = {name: OF_SCREEN[name] for name in ("\\PADCLUTS.TIM",)}
 for number in SCREEN:
     ENTRIES[number] = bind(OF_SCREEN)
 SUNG = ["MPW", "MPW_L1", "MPW_L2"]
@@ -254,7 +254,7 @@ class ConvertDisc(unittest.TestCase):
             if number not in (*LEVELS, LOBBY, *RULES, *SETTINGS, *OF_MENUS, *THINGS, *SCREEN, VOICES, EFFECTS):
                 self.assertEqual(self.read("entries/%04d.bin" % number), entry)
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 16")
+        self.assertEqual(lines[0], "TBDATA 17")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])

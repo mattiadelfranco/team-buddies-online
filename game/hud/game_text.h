@@ -10,17 +10,17 @@ int hd_language();       // 0 English, 1 Italian, 2 Spanish, as shown
 
 // A text in the player's language, Latin-1: '\n' begins a line, "_x" is a button (game_text.cpp). Where it starts, or in the middle of
 // the screen's width; the lines between which it is seen; its colour, red lowest
-struct HdTextAsked { u32 font; std::string text; int x, y; bool centred; int top, bottom; u32 rgb; };
+struct HdTextAsked { std::string text; int x, y; bool centred; int top, bottom; u32 rgb; };
 
 struct HdTextPart {      // of a line: all of it, or what stands before or after a button
     std::string s;
-    float x, y, w, h;    // the letters' box, in the game's pixels
+    float x, y, w, h;    // in the game's pixels: its left side, the middle of its line, its width, how high a capital is
     u32 colour = 0xFFFFFF;
     int align = 0;       // -1 left, 1 right
 };
 struct HdTextButton {
     IconId icon;
-    float x = 0, y = 0, w = 0;     // its top left corner and width in the text, in the game's pixels
+    float x = 0, y = 0, w = 0;     // in the game's pixels: its left side, the middle of its line, its width
     std::string key;               // the key that stands for it now; empty: a pad's button
     const u32* picture = nullptr;  // of a pad of another kind, ICON_CELL each way; nullptr: the port draws the PlayStation's
 };
