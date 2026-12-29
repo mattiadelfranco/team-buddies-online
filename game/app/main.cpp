@@ -126,7 +126,7 @@ static void machine_reset() {
 [[noreturn]] static void check_graphics(int argc, char** argv) {
     gpu_init();
     launcher_link_start(argc, argv);
-    if (!platform_init() || !renderer_create_hardware(gpu_vram())) graphics_end(EXIT_NO_GRAPHICS, "no hardware renderer starts");
+    if (!platform_init() || !renderer_create_hardware()) graphics_end(EXIT_NO_GRAPHICS, "no hardware renderer starts");
     plat_exit(0);
 }
 
@@ -221,9 +221,9 @@ int main(int argc, char** argv) {
     if (!platform_init()) fatal("Cannot create the game window");
     g_renderer = nullptr;
     icon_atlas_build(); // keyboard / Xbox button glyphs
-    if (undrawn_run()) g_renderer = renderer_create_undrawn(gpu_vram());
+    if (undrawn_run()) g_renderer = renderer_create_undrawn();
     else {
-        g_renderer = renderer_create_hardware(gpu_vram());
+        g_renderer = renderer_create_hardware();
         if (!g_renderer) graphics_end(EXIT_NO_GRAPHICS, "no hardware renderer starts");
         hd_buddy_ahead();
     }

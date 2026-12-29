@@ -16,8 +16,8 @@ const int HD_NETS = (HD_NET + 1) * (HD_NET + 1);
 struct HdCard {
     // one triangle of the ground in one picture: vs_ground's GroundIn, beside its points
     struct Corner { float x, y, w; };
-    struct Tri { Corner at[3]; float burnt[3][3]; u32 corners, attr; };
-    static_assert(sizeof(Tri) == 80 && sizeof(HdPoint) == 12, "the vertex layouts of the renderers");
+    struct Tri { Corner at[3]; float burnt[3][3]; u32 corners; };
+    static_assert(sizeof(Tri) == 76 && sizeof(HdPoint) == 12, "the vertex layouts of the renderers");
     // what the triangles of one picture of the liquids share: gpu.hlsl's Ground
     struct Shared { float net[(HD_NETS + 3) / 4 * 4], at[4], tone[4]; };
     static_assert(sizeof(Shared) == 75 * 16, "gpu.hlsl's Ground");
@@ -26,8 +26,8 @@ struct HdCard {
         How how; size_t before; int x0, y0, x1, y1; // the scissor
         u32 first, n;                    // GROUND: its triangle, MODEL: its vertices, SOLID: its corners
         HdPlace what; float net;         // GROUND
-        int kind, mode; float over;      // MODEL: as HwBatch's Run
-        struct Moved { float x, y; u32 attr, none; } moved; // MODEL: gpu.hlsl's Model
+        bool mixed; int mode; float over; // MODEL: as HwBatch's Run
+        struct Moved { float x, y, unused[2]; } moved; // MODEL: gpu.hlsl's Model
         u32 pic, body;                   // BODY: hd_buddy_pic(), SOLID: HdSolid::id; and its place among bodies
         HdDeep deep; int thing;          // GpuDrawState's
         bool whole;                      // GROUND: its shapes cover all of the triangle
@@ -44,7 +44,7 @@ struct HdCard {
     std::vector<Draw> draws;
     std::vector<Tri> tris;             // one for each draw of the ground
     // Models, effects and what else is plain triangles worked out on the processor: 16 bytes for a corner, as hd_model() is
-    // given them, instead of the 40 of HwVertex. vs_model adds what they share.
+    // given them, instead of the 28 of HwVertex. vs_model adds what they share.
     static const size_t MODELS = 1u << 17; // vertices in one batch
     std::vector<HdVertex> models;
     std::vector<HdBodySeen> bodies;    // how buddies' bodies (hd_buddy.h) and solids are seen, which lie on the card since each was first seen

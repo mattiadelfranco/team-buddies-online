@@ -1,5 +1,5 @@
-The movie scaling and sharpening of fmv_filter = sharp in game/renderer/shaders/present.hlsl is a port of the EASU and
-RCAS passes of:
+Story Mode's movie scaling and sharpening (fmv_filter = sharp; the 0.19 game, in the folder story) is a port of the EASU
+and RCAS passes of:
 
 AMD FidelityFX Super Resolution 1.0 (FSR 1)
 

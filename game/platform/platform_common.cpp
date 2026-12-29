@@ -861,10 +861,6 @@ void hotkey(int f, bool shift) {
         g_settings.aa_chosen = true;
         plog("anti-aliasing %s\n", k_aa_names[g_settings.anti_aliasing]);
         break;
-    case 7:
-        g_settings.texture_filter = settings_smooth_textures(g_settings) ? TEX_NEAREST : TEX_BILINEAR;
-        plog("texture filtering %s\n", k_tex_filter_names[g_settings.texture_filter]);
-        break;
     case 10: { // original <-> the rate chosen in the ini (60 if none)
         static int last_on = 60;
         if (g_settings.frame_rate != 0) { last_on = g_settings.frame_rate; g_settings.frame_rate = 0; }

@@ -12,7 +12,6 @@ struct HdPicture; // hd_textured.h
 struct HdBodyPoint { float at[3]; s16 out[4], face[4]; u8 rgb[3], slot; }; // of a buddy's body (hd_buddy.h), and of a solid as solid_point() makes it
 struct HdBodySeen {                              // gpu.hlsl's Body
     float m[3][4], screen[4], row[4], eye[4], light[4], cloth[3][4]; // row[3]: how thick the line is; eye[3]: how frozen; light[3]: all white
-    u32 how[4];                                  // [0]: HwVertex::a1
     // for a solid: eye[0]: how thick the pale line around the dark one is; light[3]: all white; a colour of `cloth` is multiplied by the point's own
 };
 

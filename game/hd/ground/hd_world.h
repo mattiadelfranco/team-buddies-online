@@ -66,7 +66,7 @@ int hd_back_world();                           // whose backdrop is shown (hd_pa
 void hd_back_note(u32 part_of_screen, HdView& view); // a view begins (-> view_picture): what lies beyond the rim there, from the battle's memory
 bool hd_back_own();                            // this map keeps the game's own sky, and the earth under its rim (scene_rim.h)
 bool hd_back_on();                             // the picture is there and the renderer draws it
-void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st); // ox, oy: the view's place in video memory
+void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st); // ox, oy: the view's place in what the renderer draws in
 
 // interp.cpp, for the in-between frames
 void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& st);

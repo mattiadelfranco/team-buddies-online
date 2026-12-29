@@ -1,6 +1,5 @@
 // frame_checks.cpp - see frame_checks.h. All of it is asked for by the log's level or by a variable of the test harness:
-//   TB_RAM_DUMP=frame     the game's memory (ram.bin) and what its pictures are drawn in (vram.bin, 16-bit words) go to
-//                         TB_SHOT_DIR at that frame
+//   TB_RAM_DUMP=frame     the game's memory (ram.bin) goes to TB_SHOT_DIR at that frame
 //   TB_RAM_TRACE=from:to  a fingerprint of the memory in the log at each of these frames: where two games that should run the
 //                         same first part ways
 //   TB_POKE8=address=value[@from[-to]];...   bytes of the memory held at a value, the address in hex
@@ -55,12 +54,10 @@ void dump_memory() {
     static const char* const asked = getenv("TB_RAM_DUMP");
     static const u64 frame = asked ? strtoull(asked, nullptr, 10) : 0;
     if (!asked || g_dbg_frames != frame) return;
-    constexpr size_t PICTURE_MEMORY_BYTES = 1024 * 512 * sizeof(u16);
     const char* const asked_folder = getenv("TB_SHOT_DIR");
     const std::string folder = asked_folder ? asked_folder : g_base_dir;
     write_file(folder + PATH_SEP "ram.bin", g_ram, RAM_BYTES);
-    write_file(folder + PATH_SEP "vram.bin", gpu_vram(), PICTURE_MEMORY_BYTES);
-    plog("ram and vram dumped to %s\n", folder.c_str());
+    plog("ram dumped to %s\n", folder.c_str());
 }
 
 void trace_memory() {
