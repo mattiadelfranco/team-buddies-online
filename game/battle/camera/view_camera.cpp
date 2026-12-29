@@ -243,7 +243,7 @@ void move_camera(CPU* c, u32 the_camera, u32 followed, Picture picture) {
         put_eye(the_camera);
     }
     shake(the_camera);
-    find_matrices(c, the_camera);
+    find_matrices(the_camera);
 }
 
 void set_mode(u32 of, u32 mode) {
