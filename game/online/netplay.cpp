@@ -381,7 +381,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     be said in every battle, and which recording is heard, if any, is each machine's own; no sound is left out for want of room
 //     a crate pad has rows of colours of our own
 // 171: a turret that shoots by itself never shoots through its own team's base
-const u16 PROTO = 171; // 4: the frames of a load take no input (netplay_sync);
+// 172: at a battle's end a unit nobody sees, on its way through a tunnel, comes out of it before it goes on along its path: a game of before stayed there for ever when a pad was throwing a Superbuddy
+const u16 PROTO = 172; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
