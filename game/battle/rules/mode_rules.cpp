@@ -798,13 +798,11 @@ bool is_in_a_zone(u32 some_sensor, s32 x, s32 z) {
 }
 
 // the half-tile, counted from the map's corner, of a place counted from its middle
-s32 half_tile(s32 place) { return (place + 16384) / 256; }
+s32 half_tile(s32 place, s32 half_the_map) { return (place + half_the_map) / 256; }
 
-// GAME 800EC824: lists the sensors with a zone that this place is in; how many. Only for a level with parts: the game's
-// own would list a part as well.
+// lists the sensors with a zone that this place is in, those that are off left out; how many
 u32 list_zones_at(u32 place, u32 list) {
-    const s32 x = half_tile((s16)mem_read16(place));
-    const s32 z = half_tile((s16)mem_read16(place + 4));
+    const s32 x = half_tile(position::x(place), MAP_HX), z = half_tile(position::z(place), MAP_HZ);
     u32 found = 0;
     for (u32 i = 0; i < mem_read16(SENSOR_COUNT); i++) {
         const u32 some_sensor = mem_read32(SENSORS) + i * sensor::SIZE;
@@ -851,9 +849,13 @@ u32 script_loaded(u32 level_header) {
     return level_header;
 }
 
-void mode_zones_at(CPU* c) {               // GAME 800EC824: a0 a place, a1 where to list the zones it is in; how many
+u32 mode_zones_at(CPU* c) {                // GAME 800EC824: a0 a place, a1 where to list the zones it is in; how many
     const u32 place = c->r[4], list = c->r[5];
-    c->r[2] = list_zones_at(place, list);
+    return list_zones_at(place, list);
+}
+u32 mode_sensor_takes_type(CPU* c) {       // GAME 800ECE48: a0 a sensor, a1 a type of unit; 1 if it looks for that one, or for any
+    const u32 some_sensor = c->r[4], type = c->r[5] & 0xFFFF;
+    return !sensor::types_listed(some_sensor) || is_listed(some_sensor, sensor::types_listed, sensor::types, type);
 }
 void mode_team_alone(CPU* c) {             // GAME 800ECFB8: a0 a sensor with zones; the team alone in it, or -1
     const u32 some_sensor = c->r[4];

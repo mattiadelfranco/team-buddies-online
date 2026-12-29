@@ -3,6 +3,7 @@
     // (region_pal.inc). Not here: what the game would do as its program ends, which it never does (ENG 8007461C, 80074660,
     // 80074848, 80075720, 80075764, 800ADC18, 800AE0E8 and the second half of 800755A4).
 #define LISTS(address, mine) {"ENG", address, "if (ours_run(c, OURS_LISTS, " #address ", lists::" #mine ")) return;"}
+#define LISTS_IN_GAME(address, mine) {"GAME", address, "if (ours_run(c, OURS_LISTS, " #address ", lists::" #mine ")) return;"}
     // lists of numbered places, and the store their rows are cut from (lists_places.cpp)
     LISTS(0x80074834u, forget_rows),
     LISTS(0x80074870u, store_begin),
@@ -73,4 +74,17 @@
     LISTS(0x800ADF94u, bones_new),
     LISTS(0x800AE058u, bones_end),
     LISTS(0x800AE0C4u, bones_begin_program),
+    // what the programs of a battle do once, as they come into memory (lists_program.cpp)
+    LISTS(0x8006E8FCu, sectors_begin_program),
+    LISTS(0x80082180u, rounds_begin_program),
+    LISTS(0x800A730Cu, teams_begin_program),
+    LISTS_IN_GAME(0x800E4454u, units_begin_program),
+    LISTS_IN_GAME(0x800E53A8u, crates_begin_program),
+    LISTS_IN_GAME(0x800E6678u, pads_begin_program),
+    LISTS_IN_GAME(0x800EB878u, special_crates_begin_program),
+    LISTS_IN_GAME(0x800EBB78u, conditions_begin_program),
+    LISTS_IN_GAME(0x800EC17Cu, sensors_begin_program),
+    LISTS_IN_GAME(0x800EDC9Cu, rules_begin_program),
+    LISTS_IN_GAME(0x800F0650u, endings_begin_program),
+#undef LISTS_IN_GAME
 #undef LISTS

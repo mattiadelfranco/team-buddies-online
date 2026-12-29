@@ -160,6 +160,7 @@ REC_API u32 make_unused(CPU* c);
 REC_API void end(CPU* c);
 REC_API u32 tell_kind(CPU* c);
 REC_API u32 tell_sort(CPU* c);
+REC_API u32 is_no_blow(CPU* c);
 REC_API u32 launch(CPU* c);
 REC_API void forget(CPU* c);
 REC_API void leave_battle(CPU* c);
@@ -595,6 +596,7 @@ REC_API u32 ai_others_take_item_act(CPU* c);
 REC_API u32 ai_others_take_vehicle_act(CPU* c);
 REC_API u32 ai_others_take_163_act(CPU* c);
 REC_API u32 ai_others_take_thing_248_act(CPU* c);
+REC_API void ai_forget_states(CPU* c);
 REC_API void ai_load_states(CPU* c);
 REC_API void ai_load_senses(CPU* c);
 REC_API u32 ai_load_senses_of_time(CPU* c);
@@ -646,6 +648,7 @@ REC_API u32 ai_plane_is_done(CPU* c);
 // OURS_WEAPONS: the weapon in a unit's hands, from picking it up to the shot leaving it
 // (recomp/weapons.inc, game/battle/weapons/weapons_*.cpp)
 namespace weapons {
+REC_API u32 tell_kind(CPU* c);
 REC_API u32 take_place(CPU* c);
 REC_API void give_place_back(CPU* c);
 REC_API u32 make_unused(CPU* c);
@@ -693,6 +696,9 @@ REC_API u32 taken_seats(CPU* c);
 REC_API u32 empty_seats(CPU* c);
 REC_API u32 hidden_from(CPU* c);
 REC_API u32 friction(CPU* c);
+REC_API u32 tell_kind(CPU* c);
+REC_API u32 tell_sort(CPU* c);
+REC_API void does_nothing(CPU* c);
 // vehicles_seats.cpp
 REC_API void seat_taken(CPU* c);
 REC_API void seat_left(CPU* c);
@@ -725,6 +731,7 @@ REC_API u32 nearest_enemy(CPU* c);
 REC_API u32 step_turret(CPU* c);
 REC_API void steer_turret(CPU* c);
 // vehicles_wheels.cpp
+REC_API void before_steps(CPU* c);
 REC_API u32 make_moving(CPU* c);
 REC_API void end_moving(CPU* c);
 REC_API u32 step_moving(CPU* c);
@@ -818,64 +825,64 @@ REC_API void tell_of_boss(CPU* c);
 
 // OURS_TEAMS: a team's members, score and what the screen says of them
 // its routines (team_*.cpp, recomp/teams.inc):
-REC_API bool team_place_level_units(CPU* c);
-REC_API bool team_begin_battle(CPU* c);
-REC_API bool team_add_first_unit(CPU* c);
-REC_API bool team_take_pads(CPU* c);
-REC_API bool team_all_against_all(CPU* c);
-REC_API bool team_carry_out_order(CPU* c);
-REC_API bool team_begin(CPU* c);
-REC_API bool team_take_pad(CPU* c);
-REC_API bool team_set_pad(CPU* c);
-REC_API bool team_add_points(CPU* c);
+REC_API void team_place_level_units(CPU* c);
+REC_API void team_begin_battle(CPU* c);
+REC_API void team_add_first_unit(CPU* c);
+REC_API void team_take_pads(CPU* c);
+REC_API void team_all_against_all(CPU* c);
+REC_API void team_carry_out_order(CPU* c);
+REC_API void team_begin(CPU* c);
+REC_API void team_take_pad(CPU* c);
+REC_API void team_set_pad(CPU* c);
+REC_API void team_add_points(CPU* c);
 REC_API u32 team_first();                             // -> the record of the first team (team_table.h)
-REC_API bool team_make(CPU* c);
-REC_API bool team_make_all(CPU* c);
-REC_API bool team_give_unit(CPU* c);
-REC_API bool team_add_member(CPU* c);
-REC_API bool team_remove_member(CPU* c);
-REC_API bool team_add_enemy(CPU* c);
-REC_API bool team_remove_enemy(CPU* c);
-REC_API bool team_add_ally(CPU* c);
-REC_API bool team_first_member(CPU* c);
-REC_API bool team_next_member(CPU* c);
-REC_API bool team_member_place(CPU* c);
-REC_API bool team_unit_is_enemy(CPU* c);
-REC_API bool team_vehicle_is_enemy(CPU* c);
-REC_API bool team_base_is_enemy(CPU* c);
-REC_API bool team_unit_is_ally(CPU* c);
-REC_API bool team_vehicle_is_ally(CPU* c);
-REC_API bool team_base_is_ally(CPU* c);
-REC_API bool team_has_unit(CPU* c);
-REC_API bool team_has_vehicle(CPU* c);
-REC_API bool team_has_base(CPU* c);
-REC_API bool team_set_free_build(CPU* c);
-REC_API bool team_member_of_computer(CPU* c);
-REC_API bool team_member_of_player(CPU* c);
-REC_API bool team_member_in_view(CPU* c);
-REC_API bool team_member_bound_for(CPU* c);
-REC_API bool team_fill(CPU* c);
-REC_API bool team_first_of_its_group(CPU* c);
-REC_API bool team_count_death(CPU* c);
-REC_API bool team_count_wreck(CPU* c);
-REC_API bool team_count_up(CPU* c);
-REC_API bool team_count_order(CPU* c);
-REC_API bool team_give_awards(CPU* c);
-REC_API bool team_counts_begin(CPU* c);
-REC_API bool team_views_leave(CPU* c);
-REC_API bool team_views_step(CPU* c);
-REC_API bool team_in_the_lead(CPU* c);
-REC_API bool team_look_at_bonus_goals(CPU* c);
-REC_API bool team_gather_units(CPU* c);
-REC_API bool team_end_battle(CPU* c);
-REC_API bool team_show_winners(CPU* c);
-REC_API bool team_show_lost(CPU* c);
-REC_API bool team_play_end_music(CPU* c);
-REC_API bool team_see_the_winner(CPU* c);
-REC_API bool team_keep_progress(CPU* c);
-REC_API bool team_open(CPU* c);
-REC_API bool team_keep_result(CPU* c);
-REC_API bool team_no_player_left(CPU* c);
+REC_API u32 team_make(CPU* c);
+REC_API void team_make_all(CPU* c);
+REC_API void team_give_unit(CPU* c);
+REC_API u32 team_add_member(CPU* c);
+REC_API u32 team_remove_member(CPU* c);
+REC_API u32 team_add_enemy(CPU* c);
+REC_API u32 team_remove_enemy(CPU* c);
+REC_API u32 team_add_ally(CPU* c);
+REC_API u32 team_first_member(CPU* c);
+REC_API u32 team_next_member(CPU* c);
+REC_API u32 team_member_place(CPU* c);
+REC_API u32 team_unit_is_enemy(CPU* c);
+REC_API u32 team_vehicle_is_enemy(CPU* c);
+REC_API u32 team_base_is_enemy(CPU* c);
+REC_API u32 team_unit_is_ally(CPU* c);
+REC_API u32 team_vehicle_is_ally(CPU* c);
+REC_API u32 team_base_is_ally(CPU* c);
+REC_API u32 team_has_unit(CPU* c);
+REC_API u32 team_has_vehicle(CPU* c);
+REC_API u32 team_has_base(CPU* c);
+REC_API void team_set_free_build(CPU* c);
+REC_API u32 team_member_of_computer(CPU* c);
+REC_API u32 team_member_of_player(CPU* c);
+REC_API u32 team_member_in_view(CPU* c);
+REC_API u32 team_member_bound_for(CPU* c);
+REC_API void team_fill(CPU* c);
+REC_API u32 team_first_of_its_group(CPU* c);
+REC_API void team_count_death(CPU* c);
+REC_API void team_count_wreck(CPU* c);
+REC_API void team_count_up(CPU* c);
+REC_API void team_count_order(CPU* c);
+REC_API void team_give_awards(CPU* c);
+REC_API void team_counts_begin(CPU* c);
+REC_API void team_views_leave(CPU* c);
+REC_API void team_views_step(CPU* c);
+REC_API u32 team_in_the_lead(CPU* c);
+REC_API void team_look_at_bonus_goals(CPU* c);
+REC_API void team_gather_units(CPU* c);
+REC_API void team_end_battle(CPU* c);
+REC_API void team_show_winners(CPU* c);
+REC_API void team_show_lost(CPU* c);
+REC_API void team_play_end_music(CPU* c);
+REC_API void team_see_the_winner(CPU* c);
+REC_API void team_keep_progress(CPU* c);
+REC_API void team_open(CPU* c);
+REC_API void team_keep_result(CPU* c);
+REC_API u32 team_no_player_left(CPU* c);
 
 // OURS_START: how a battle begins, without the game's menus (battle_start.cpp), and the loop that plays it until it is left
 // (match_turn.cpp); recomp/battle_start.inc
@@ -884,14 +891,14 @@ REC_API bool match_play(CPU* c);
 
 // OURS_BATTLE: what a battle holds is made ready, and the round of it all once a step
 // its routines (battle_steps.cpp, recomp/battle_steps.inc):
-REC_API bool battle_make_ready(CPU* c);
-REC_API bool battle_step(CPU* c);
-REC_API bool battle_shuffle(CPU* c);
-REC_API bool battle_chatter(CPU* c);
-REC_API bool battle_last_meeting(CPU* c);
-REC_API bool battle_toy_out(CPU* c);         // battle_toy_out.cpp, and the next
+REC_API void battle_make_ready(CPU* c);
+REC_API void battle_step(CPU* c);
+REC_API void battle_shuffle(CPU* c);
+REC_API void battle_chatter(CPU* c);
+REC_API void battle_last_meeting(CPU* c);
+REC_API u32 battle_toy_out(CPU* c);         // battle_toy_out.cpp, and the next
 REC_API void battle_hidden_toys_out(CPU* c);
-REC_API bool battle_load(CPU* c);            // battle_load.cpp, and the next
+REC_API u32 battle_load(CPU* c);            // battle_load.cpp, and the next
 REC_API void battle_people(CPU* c);
 namespace battle_files {
 REC_API void read_pictures(CPU* c);          // battle_pictures.cpp
@@ -899,16 +906,17 @@ REC_API void read_models(CPU* c);            // battle_models.cpp
 }
 REC_API void message_begin(CPU* c);          // battle_steps.cpp, and the next
 REC_API void message_step(CPU* c);
-REC_API bool battle_place_vehicles(CPU* c);  // placed_tank.cpp
-REC_API bool view_big_word(CPU* c);          // big_word.cpp
-REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
-REC_API bool battle_ball_in_goal(CPU* c);
+REC_API void battle_place_vehicles(CPU* c);  // placed_tank.cpp
+REC_API void view_big_word(CPU* c);          // big_word.cpp
+REC_API void battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
+REC_API void battle_ball_in_goal(CPU* c);
 
 REC_API void words_make_ready(CPU* c);       // battle_load.cpp
-REC_API void level_lay_out(CPU* c);          // level_layout.cpp, and the next three
+REC_API void level_lay_out(CPU* c);          // level_layout.cpp, and the next four
 REC_API void crate_zone_rows_read(CPU* c);
 REC_API void level_hidden_toys_read(CPU* c);
 REC_API void level_places_choose(CPU* c);
+REC_API void level_backdrop_begin(CPU* c);
 
 namespace items {                            // battle_items.cpp
 REC_API void prepare(CPU* c);
@@ -1039,6 +1047,7 @@ REC_API void measure_blocks(CPU* c);
 REC_API void fold_squares(CPU* c);
 REC_API void direct_squares(CPU* c);
 REC_API void light_corners(CPU* c);
+REC_API u32 area_between(CPU* c);
 }
 
 // OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, game/battle/tutorial/tutorial_*.cpp)
@@ -1067,6 +1076,7 @@ REC_API void stop_steam_sounds(CPU* c);
 REC_API void begin_steam_sounds(CPU* c);
 // effects_steam.cpp
 REC_API void step_source(CPU* c);
+REC_API u32 read_source(CPU* c);
 REC_API void begin_steam_sound(CPU* c);
 REC_API void stop_steam_sound(CPU* c);
 // effects_kinds.cpp
@@ -1242,6 +1252,18 @@ REC_API void bones_make_ready(CPU* c);
 REC_API u32 bones_new(CPU* c);
 REC_API void bones_end(CPU* c);
 REC_API void bones_begin_program(CPU* c);
+// lists_program.cpp
+REC_API void sectors_begin_program(CPU* c);
+REC_API void rounds_begin_program(CPU* c);
+REC_API void teams_begin_program(CPU* c);
+REC_API void units_begin_program(CPU* c);
+REC_API void crates_begin_program(CPU* c);
+REC_API void pads_begin_program(CPU* c);
+REC_API void special_crates_begin_program(CPU* c);
+REC_API void conditions_begin_program(CPU* c);
+REC_API void sensors_begin_program(CPU* c);
+REC_API void rules_begin_program(CPU* c);
+REC_API void endings_begin_program(CPU* c);
 }
 
 // OURS_SPECIES: the units that are more than a plain Buddy: some of the Buddies, and the animals
@@ -1353,6 +1375,9 @@ REC_API u32 begin_star_round_head(CPU* c);
 REC_API u32 step_star_round_head(CPU* c);
 REC_API u32 begin_seat_mark(CPU* c);
 REC_API u32 step_seat_mark(CPU* c);
+REC_API u32 begin_over_head(CPU* c);
+REC_API void end_over_head(CPU* c);
+REC_API u32 step_over_head(CPU* c);
 REC_API u32 step_rising_mark(CPU* c);
 REC_API u32 make_glow(CPU* c);
 REC_API u32 step_glow(CPU* c);
@@ -1571,7 +1596,8 @@ const u32 SCRIPT_HAS_PARTS = PART_AFTER + 3 * SCRIPT_RECORDS_MOST * 2;     // u3
 const u32 FIRST_PART = SCRIPT_HAS_PARTS + 4;         // u32 for each kind: the number of its first part ...
 const u32 PART_COUNT = FIRST_PART + 3 * 4;           // ... and how many follow. After them come the records the game adds
 REC_API u32 script_loaded(u32 level_header);
-REC_API void mode_zones_at(CPU* c);
+REC_API u32 mode_zones_at(CPU* c);
+REC_API u32 mode_sensor_takes_type(CPU* c);
 REC_API u32 counted_unit_place(u32 some_sensor, u32 offset);   // where a sensor keeps a unit it counted (mode_rules.cpp)
 REC_API void mode_team_alone(CPU* c);
 
@@ -2070,7 +2096,7 @@ REC_API void hd_src_view_end(CPU* c);
 REC_API void hd_src_park();
 REC_API void hd_src_park_end();
 REC_API void hd_src_prop();
-REC_API void hd_src_square(u32 entry, u32 packet);
+REC_API void hd_src_square(u32 entry);
 REC_API void hd_src_object(u32 object);
 REC_API void hd_src_objects_end(CPU* c); // of some kinds
 REC_API void hd_src_part();
@@ -2083,8 +2109,6 @@ REC_API void hd_src_sky();            // the game's sky of shaded cells begins
 REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
 REC_API void hd_src_far_end(CPU* c);  // ...and ends
 // hd_effect.cpp (the same trial): a thing on the ground, a sprite at a place, the sight, a wave, a puff, a crate that has landed
-REC_API void hd_fx_item(u32 object);
-REC_API void hd_fx_item_end();
 REC_API void hd_fx_sprite(CPU* c);
 REC_API void hd_fx_sprite_end(CPU* c);
 REC_API void hd_fx_shade(CPU* c);
@@ -2095,19 +2119,11 @@ REC_API void hd_fx_sight(CPU* c);
 REC_API void hd_fx_sight_end(CPU* c);
 REC_API void hd_fx_chosen(u32 corners);
 REC_API void hd_fx_chosen_end(CPU*);
-REC_API void hd_fx_shots_end(CPU* c);
 REC_API void hd_fx_effect(u32 effect);   // the game draws one of its effects (effects.h), which the port draws from the battle's memory
 REC_API void hd_fx_small_effect(u32 effect);
 REC_API void hd_fx_effect_end(CPU* c);
-REC_API void hd_fx_dart(CPU* c); // a needle, a flag's cloth
-REC_API void hd_fx_piece_end(CPU* c);
-REC_API void hd_fx_next_crate(CPU* c);   // a crate missing on a pad, a shot drawn as a line
-REC_API void hd_fx_next_crate_end();
-REC_API void hd_fx_tracer(CPU* c);
-REC_API void hd_fx_tracer_end(CPU* c);
-REC_API void hd_fx_propeller(CPU* c);
-REC_API void hd_fx_propeller_end(CPU* c);
-REC_API void hd_fx_landed(u32 crate);
+REC_API void hd_fx_leave_out_thing(); // the crates a pad waits for, which the port draws from the battle's memory
+REC_API void hd_fx_next_crates_end(CPU* c);
 // hd_over.cpp: a mark on the picture begins and ends: the binoculars' corners; the health of the one a medic or a mechanic aims at
 REC_API void hd_over_sight(CPU* c);
 REC_API void hd_over_sight_end(CPU* c);
@@ -2180,6 +2196,7 @@ REC_API bool big_pad_join(CPU* c, u32 crate);
 // ... the computer's teams build on them (big_pad_ai.cpp)
 REC_API u32 big_pad_order(u32 team, u32 order);
 REC_API u32 big_pad_known(u32 order);
+REC_API bool big_pad_sides(u32 order, u32& wide, u32& high, u32& deep);
 REC_API bool big_pad_shape(CPU* c);
 REC_API u32 big_pad_weapon(u32 weapon);
 REC_API bool big_pad_red(u32 order);

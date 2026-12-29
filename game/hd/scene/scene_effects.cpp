@@ -58,13 +58,14 @@ private:
         for (Triangles& triangles : shapes.all)
             if (!triangles.corners.empty()) drawing_.see_through({record, first_part++}, {middle.x, -middle.y, middle.z}, std::move(triangles));
     }
+    // what it leaves on the ground
     template <class Draw> void add_on_ground(u32 record, const Draw& draw) {
         Shapes shapes(watcher_);
         draw(shapes);
         constexpr u32 GROUND_PARTS = 64;           // numbers that no part in the air has
         u32 part = GROUND_PARTS;
         for (Triangles& triangles : shapes.all)
-            if (!triangles.corners.empty()) drawing_.on_ground({record, part++}, std::move(triangles));
+            if (!triangles.corners.empty()) drawing_.under_pads({record, part++}, std::move(triangles));
     }
     bool is_too_near(V3 place) const { return watcher_.ahead(place) < NEAREST; }
     bool is_seen(u32 thing) const { return kinds_.count(thing) != 0; }

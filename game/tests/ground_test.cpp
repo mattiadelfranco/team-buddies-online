@@ -224,6 +224,22 @@ void two_vectors(RoutineCase& test) {
 }
 
 // step_lava is not among them: which blocks are in view is the port's own (view_blocks.cpp), and the game's routine finds none
+// The first area with ways of its own, made up: few levels have any
+void two_areas(RoutineCase& test) {
+    const u32 MADE_UP_WAYS = PORT_RAM + 0x7A000, WAYS_OF_AREAS = ra(0x800C04D4u);   // nothing uses the first
+    constexpr u32 MOST_WAYS = 6;
+    const u32 from = test.random(area_ways::AREAS);
+    test.set32(WAYS_OF_AREAS + from * 4, test.chance(90) ? MADE_UP_WAYS : 0);
+    test.set16(area_ways::count.at(MADE_UP_WAYS), test.random(MOST_WAYS + 1));
+    for (u32 i = 0; i < MOST_WAYS; i++) {
+        const u32 way = MADE_UP_WAYS + area_ways::FIRST + i * area_ways::SIZE;
+        test.set16(area_ways::to.at(way), test.random(area_ways::AREAS));
+        test.set16(area_ways::through.at(way), test.random(area_ways::AREAS));
+    }
+    test.argument(0, from);
+    test.argument(1, test.random(area_ways::AREAS));
+}
+
 const RoutineTests tests(OURS_GROUND, {
     {"direction_at", ra(0x800A9794u), NO_ANSWER, place_on_hills},
     {"is_too_steep", ra(0x800A9858u), ANSWERS, place_on_hills},
@@ -241,6 +257,7 @@ const RoutineTests tests(OURS_GROUND, {
     {"measure_blocks", ra(0x800A7FBCu), NO_ANSWER, blocks},
     {"fold_squares", ra(0x800A96A0u), NO_ANSWER, some_hills},
     {"direct_squares", ra(0x800A74C0u), NO_ANSWER, some_hills},
+    {"area_between", ra(0x800A8B6Cu), ANSWERS, two_areas},
     {"light_corners", ra(0x800A8BE0u), NO_ANSWER, hills_in_colours},
     {"matrix_of_angles", ra(0x800B1000u), ANSWERS, angles_and_room},
     {"matrix_of_angles_y_last", ra(0x800B1190u), ANSWERS, angles_and_room},

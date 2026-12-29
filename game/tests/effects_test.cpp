@@ -313,6 +313,17 @@ void a_source(RoutineCase& test) {
     test.argument(0, MADE_UP_SOURCES);
 }
 
+// A line of a level's file, somewhere on the map
+void source_to_read(RoutineCase& test) {
+    const u32 LINE = MADE_UP_SOURCES + steam_source::SIZE;
+    a_source(test);
+    for (const auto& end : {steam_in_file::one_x, steam_in_file::one_z, steam_in_file::other_x, steam_in_file::other_z})
+        test.set32(LINE + end.offset, (u32)test.random_between(-15000, 15000));
+    test.set32(LINE + steam_in_file::drifts_to.offset, test.random(8192));
+    test.set32(LINE + steam_in_file::word_20.offset, test.random(65536));
+    test.argument(1, LINE);
+}
+
 // Up to three sources, in a list made up for them
 void all_sources(RoutineCase& test) {
     const u32 how_many = test.random(4);
@@ -353,6 +364,7 @@ const RoutineTests tests(OURS_EFFECTS, {
     {"stop_steam_sounds", ra(0x80085C3Cu), NO_ANSWER, all_sources},
     {"begin_steam_sounds", ra(0x80085CD0u), NO_ANSWER, all_sources},
     {"step_source", ra(0x80083E58u), NO_ANSWER, a_source},
+    {"read_source", ra(0x80083D5Cu), ANSWERS, source_to_read},
     {"begin_steam_sound", ra(0x80084130u), NO_ANSWER, a_source},
     {"stop_steam_sound", ra(0x8008410Cu), NO_ANSWER, a_source},
     {"make_puff", ra(0x80085EA8u), ANSWERS, new_puff},
