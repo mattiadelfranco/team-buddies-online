@@ -69,8 +69,9 @@ struct TileLook {
     bool opens = false;                        // one of the shapes is a mouth
 };
 
-TileLook measured_look_of(const Tile& tile);  // in the picture's own colours
-TileLook look_of(const Tile& tile);            // in ours, if it is one of the game's (tints.h)
+TileLook recognised(uint64_t picture, uint64_t colours);   // what these two hashes alone say: what it is of, without colours and measures
+TileLook measured_look_of(const Tile& tile);   // in the picture's own colours
+TileLook look_of(const Tile& tile);            // in ours, if it is one of the game's (known_tiles.h)
 std::vector<Rgb*> colours_of_drawing(TileLook& look); // those that what is drawn on it has, but for its mean, whole and corners
 
 } // namespace ground

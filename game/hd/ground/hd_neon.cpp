@@ -9,7 +9,7 @@
 #include <map>
 
 using namespace hdp;
-using ground::Glow, ground::NeonLook, ground::neon_look_of;
+using ground::Glow, ground::NeonLook;
 
 namespace {
 
@@ -83,7 +83,7 @@ bool read(u32 tiles) {
         std::copy(shown.turn.begin(), shown.turn.end(), s_turn[i / N][i % N]);
         key[i / N][i % N] = shown.number;
         auto [it, fresh] = looks.try_emplace(shown.number);
-        if (fresh) it->second = neon_look_of(hd_tile(shown.number));
+        if (fresh) it->second = hd_neon_look(shown.number);
         const char kind = it->second.kind;
         known += kind && kind != 'F'; pads += !kind; empty += kind == 'F';
     }

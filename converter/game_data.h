@@ -20,8 +20,8 @@ constexpr int VERSION = 13;
 
 inline std::string first_line_of_list() { return "TBDATA " + std::to_string(VERSION) + "\n"; }
 
-// The levels are files of BUDDIES.DAT, a map each. The converter leaves out how the map is laid out: that is in texts of this
-// repository (levels/), but for the lobby, a map that nothing opens
+// The levels are files of BUDDIES.DAT, a map each. The converter leaves out how the map is laid out and what its ground shows: that is in
+// texts of this repository (levels/), but for the lobby, a map that nothing opens
 constexpr uint32_t FIRST_LEVEL = 513, MAPS = 46, LOBBY = 33;
 inline bool is_laid_out_by_text(uint32_t map) { return map < MAPS && map != LOBBY; }
 inline bool is_level(uint32_t number) { return number >= FIRST_LEVEL && is_laid_out_by_text(number - FIRST_LEVEL); }

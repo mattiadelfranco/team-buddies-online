@@ -9,7 +9,7 @@ namespace terrain {
 // A square's corners, everywhere here: the first, the one far along x, far along z, far along both
 constexpr u32 SQUARE_CORNERS = 4;
 
-// The part that a square shows of the picture with all that lies on the ground (TILES)
+// The part that a square shows of the picture with all that lies on the ground (TILES; ground_pictures.h)
 struct SquarePicture {
     u32 sheet;                                         // which 256 x 256 dots of it, from the left
     u32 colours;                                       // the number of the row of sixteen, 0 it shows nothing

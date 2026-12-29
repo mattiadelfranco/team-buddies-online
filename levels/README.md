@@ -7,9 +7,10 @@
 The game reads them from `levels/` beside the program, or from `maker/` in a release, instead of from the disc.
 
 **What is in here and what is not.** The format is ours; the layouts and the rules are those of the original game, number for number,
-and are here by decision of the project's owner, for these files only. No picture, colour, model, sound or word of the game is in them: a
-map's pictures and models are only named or numbered, and come from the player's own disc (`converter/level_pictures.h`). Where a rule
-shows a message, its text has the message's number. This is not a precedent for other data of the disc (`AGENTS.md`).
+and are here by decision of the project's owner, for these files only. No picture, colour, model, sound or word of the game is in them.
+What the ground shows has names of ours (`shared/ground/known_tiles.inc`), and the ground is drawn from those with colours of ours; the
+things on it are only named or numbered, and what the game needs of them comes from the player's own disc (`converter/level_things.h`).
+Where a rule shows a message, its text has the message's number. This is not a precedent for other data of the disc (`AGENTS.md`).
 
 - They were written once by `tools/level_texts.py` from the disc. From now on these texts are what is changed.
 - `game/data/level_text.cpp` and `rules_text.cpp` turn a text into the files that a battle reads; they say on which line a text is wrong.
@@ -27,6 +28,7 @@ missing is empty. The files say above each section what its lines are; this is w
 
 - **Places** are counted in the level's own units: `[things]` and `[vehicles]` have 8 to a square, with z from the far side; most others
   512 to a square from the middle of the map; `[ground]`, `[areas]`, `[crate zones]` and `[tunnels]` count half squares from the near corner.
+- **`[pictures]`** names what the squares show, a line each: `rock_04.3` is the fourth picture of rock in the third of its colourings.
 - **`[squares]`** has a word for each square, as `17c`: picture 17 of `[pictures]`, lying as the letter says. The letters a to h are the four
   turns, each as it is and mirrored (`TURNS` in `level_text.cpp`).
 - **`[crate zones]`**: the order of the places counts, since one is drawn by chance.

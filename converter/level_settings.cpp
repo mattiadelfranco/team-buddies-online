@@ -1,4 +1,4 @@
-// level_settings.cpp - see level_settings.h. The entry is a "BIND", files put together (level_pictures.cpp), and the settings are the first:
+// level_settings.cpp - see level_settings.h. The entry is a "BIND", files put together (measures.h), and the settings are the first:
 // how many maps, a record for each, then three tables that they share: the times of power-ups, their toys, the times of crates.
 // A record says how many rows of a table are its own, and which is the first.
 #include "level_settings.h"

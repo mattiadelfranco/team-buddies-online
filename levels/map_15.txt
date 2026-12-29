@@ -70,81 +70,81 @@ squares 64 64
 36 36 31 31 31 31 31 36 36 31 8 8 0 0 0 20 24 24 20 0 0 20 24 24 20 0 0 0 8 8 8 8 8 8 0 0 0 20 24 24 20 0 0 -16 -16 -16 -16 0 0 0 0 7 7 7 7 31 36 36 31 31 31 31 31 36 36
 36 36 31 31 36 36 31 36 36 31 8 8 0 0 0 20 24 24 20 20 20 20 24 24 20 0 0 0 8 8 8 8 8 8 0 0 0 20 24 24 20 0 0 -16 -16 -16 -16 0 0 0 0 7 7 7 7 31 36 36 31 36 36 31 31 36 36
 
-# The parts of the level's big picture on the ground, numbered from 0: column, row (64 pixels each), palette
+# The pictures of the ground on this map, numbered from 0, by their names (shared/ground/known_tiles.inc)
 [pictures]
-1 0 5
-6 1 45
-4 1 16
-4 1 29
-11 1 48
-7 3 54
-12 0 0
-4 3 22
-12 0 26
-4 3 32
-11 3 71
-7 3 10
-10 1 65
-10 2 66
-11 1 69
-8 0 55
-6 3 49
-9 0 60
-11 0 68
-4 3 19
-4 1 9
-0 0 1
-1 1 6
-12 0 72
-3 1 21
-7 1 52
-11 2 36
-9 1 61
-10 3 67
-3 3 25
-2 0 13
-0 2 3
-9 2 62
-8 1 56
-11 2 70
-10 0 64
-5 0 34
-11 2 35
-1 2 7
-0 1 2
-2 1 14
-3 0 18
-3 2 24
-4 0 27
-4 2 30
-5 1 37
-5 2 40
-5 3 42
-6 0 44
-6 2 47
-7 0 51
-8 3 58
-7 2 53
-8 2 57
-9 3 63
-1 3 8
-0 3 4
-2 2 15
-2 3 17
-5 1 11
-5 2 12
-5 3 20
-6 0 23
-6 2 28
-7 0 31
-8 3 33
-5 1 38
-5 2 39
-5 3 41
-6 0 43
-6 2 46
-7 0 50
-8 3 59
+plain_05.10
+cliff_08.1
+rock_36.1
+rock_36.3
+cliff_14.1
+cliff_11.1
+rock_01.1
+rock_06.2
+rock_01.3
+rock_06.4
+small_things_22.1
+cliff_11.2
+cliff_13.1
+leaves_10.7
+cliff_14.2
+stone_45.1
+stone_53.1
+small_things_18.10
+stone_17.1
+rock_06.5
+rock_36.2
+gravel_05.12
+gravel_04.12
+rock_01.2
+gravel_06.5
+small_things_17.11
+pad_04.2
+stone_20.1
+gravel_03.9
+gravel_02.2
+pebbles_11.5
+pebbles_14.5
+ice_06.1
+ice_05.1
+pad_04.4
+ice_02.1
+ripples_02.1
+pad_04.3
+mixed_47.1
+mixed_46.1
+mixed_53.1
+mixed_17.1
+mixed_12.1
+mixed_18.1
+mixed_31.1
+pad_06.3
+pad_02.3
+pad_07.3
+pad_01.3
+pad_09.3
+pad_08.3
+pad_05.3
+mixed_57.1
+mixed_24.1
+mixed_11.1
+mixed_39.1
+mixed_52.1
+mixed_22.1
+mixed_07.1
+pad_06.4
+pad_02.4
+pad_07.4
+pad_01.4
+pad_09.4
+pad_08.4
+pad_05.4
+pad_06.2
+pad_02.2
+pad_07.2
+pad_01.2
+pad_09.2
+pad_08.2
+pad_05.2
 
 # What each square shows: a picture's number, and which way it lies (a to h)
 [squares]
