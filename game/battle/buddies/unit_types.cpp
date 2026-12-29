@@ -3,6 +3,7 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/unit_places.h"
 #include "game/battle/items/toys.h"
+#include "game/recompiled/game_call.h"
 #include "units.h"
 #include <algorithm>
 

@@ -18,6 +18,7 @@
 #include "game/battle/vehicles/vehicles.h"
 #include "game/battle/weapons/shot_types.h"
 #include "game/battle/effects/effects.h"
+#include "game/recompiled/game_call.h"
 #include <algorithm>
 
 using namespace crates;

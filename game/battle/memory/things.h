@@ -34,6 +34,8 @@ struct ArmedThing : Thing {
     virtual bool hidden_from(u32 one, u32 who, bool even_laden) const;  // who: a unit, 0 anyone. even_laden: whatever it carries
 };
 
+// What watches or is watched before it is anything else, and again once it has ended
+extern const Observer& BARE;
 // What a record is before it is of a type, and what an armed one is again as it ends: no one asks it what it is
 extern const Thing& ANY_THING;
 extern const ArmedThing& ANY_ARMED;

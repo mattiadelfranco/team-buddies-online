@@ -139,7 +139,7 @@ void read_types(u32 file) {
         scenery_type::row.set(type, i);
         scenery_type::flags.set(type, scenery_file::flags(row));
         scenery_type::number.set(type, scenery_file::life(row));
-        scenery_type::points.set(type, scenery_file::points(row));
+        scenery_type::warmth_kept.set(type, scenery_file::warmth_kept(row));
         scenery_type::gift_count.set(type, scenery_file::gift_count(row));
         scenery_type::gives_chance.set(type, scenery_file::gives_chance(row));
         scenery_type::word_68.set(type, scenery_file::word_68(row));

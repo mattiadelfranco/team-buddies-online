@@ -67,7 +67,7 @@ void kick_away(CPU* c, u32 buddy, u32 the_crate) {
     constexpr u32 MOST = 63, LEAST_UPWARDS = 3;
     const u32 speed = maths::random_number() & MOST;
     const s32 upwards = -(s32)((maths::random_number() + LEAST_UPWARDS) & MOST);   // which can still be none
-    call_own(c, the_crate, own_routine::THROW, (u16)unit::facing(buddy), speed, (u32)upwards);
+    crates::fly_off(c, the_crate, (u16)unit::facing(buddy), (s16)speed, (s16)upwards);
     crate::flags.set(the_crate, crate::flags(the_crate) | crate::LIT);
 }
 
