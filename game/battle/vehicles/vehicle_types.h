@@ -21,7 +21,7 @@ struct Vehicle : Thing {
     virtual void steer(CPU*, u32) const {}                              // as the pad, or the computer, wants
     virtual void sound_of_engine(u32 one) const;
     virtual void kick_back(u32) const {}                                // its own shot pushes it
-    virtual void turn_gun(CPU*, u32) const {}                           // what its gunner aims with
+    virtual void turn_gun(u32) const {}                                 // what its gunner aims with
 };
 
 // One that goes about on its wheels, or as if it had some
@@ -30,10 +30,10 @@ struct MovingVehicle : Vehicle {
     void before_steps(u32 one) const override;
     bool step(CPU* c, u32 one) const override;
     void kick_back(u32 one) const override;
-    void turn_gun(CPU* c, u32 one) const override;
+    void turn_gun(u32 one) const override;
 
     virtual void find_axes(u32 one) const;                              // how it is turned, from where its wheels are
-    virtual void stay_on_ground(CPU* c, u32 one) const;
+    virtual void stay_on_ground(u32 one) const;
     virtual void stay_on_map(CPU* c, u32 one) const;
     virtual void place_parts(CPU*, u32) const {}                        // those of its model that move by themselves
     virtual void find_turning_radius(u32) const {}                      // for the computer's driver

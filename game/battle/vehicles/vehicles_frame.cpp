@@ -5,6 +5,8 @@
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "game/battle/maths/calculations.h"
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/map/ground.h"
 #include "vehicles.h"
 
 namespace vehicles_ours {
@@ -20,12 +22,6 @@ using shots::vector_at;
 using shots::write_vector;
 
 namespace {
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);    // (): the record of a small effect, 0 when there are too many
-const u32 ROUTINE_MAKE_RIM_SPARK = ra(0x80087264u); // (a small effect, x, y, z, its size): it lights the edge of the map
-const u32 ROUTINE_GROUND_KIND = ra(0x800AC6C4u);  // (a place): the kind of ground there, with flags above it
-const u32 ROUTINE_EFFECT_AT = ra(0x80084868u);    // (which, a place, 0): dust and the like
 
 // the edges of the map, s16
 const u32 MAP_LEAST_X = ra(0x800BE008u), MAP_LEAST_Z = ra(0x800BE010u), MAP_MOST_X = ra(0x800BE01Cu), MAP_MOST_Z = ra(0x800BE024u);
@@ -105,7 +101,7 @@ void effect_over(CPU* c, u32 which, u32 place) {
     const StackRoom room(c, position::SIZE);
     copy_place(room.address(), place);
     mem_write16(room.address() + 2, (u16)(vector_at(place).y - HIGHER));
-    call_game(c, ROUTINE_EFFECT_AT, which, room.address(), 0);
+    effects::show_at(c, which, room.address(), 0);
 }
 
 Edges edges_for_wheels() {
@@ -250,8 +246,7 @@ void stay_on_map(CPU* c, u32 the_vehicle) {
             const bool too_low = now <= side.least;
             if (!too_low && now < side.most) continue;
             if (too_low ? before > side.least : before < side.most) {
-                const Vector place = vector_at(its_place);
-                call_game(c, ROUTINE_MAKE_RIM_SPARK, {call_game(c, ROUTINE_NEW_SPARK), (u32)place.x, (u32)place.y, (u32)place.z, LIGHT_SIZE});
+                effects::make_edge_glow_at(effects::take_small_effect(), vector_at(its_place), LIGHT_SIZE);
             }
             mem_write16(vehicle::wheel_speed(the_vehicle, wheel) + side.offset, 0);
             mem_write16(its_place + side.offset, (u16)(too_low ? side.least : side.most));
@@ -268,7 +263,7 @@ void trail_of_wheels(CPU* c, u32 the_vehicle) {
         const Vector speed = vector_at(vehicle::wheel_speed(the_vehicle, wheel));
         const u32 squared = (u32)((s32)((u32)(speed.x * speed.x) + (u32)(speed.y * speed.y) + (u32)(speed.z * speed.z)) >> 6);
         if (!(vehicle::wheel_flags(the_vehicle, wheel) & vehicle::ON_GROUND) || squared < (u32)FAST) continue;
-        const u32 its_place = vehicle::wheel_place(the_vehicle, wheel), kind = call_game(c, ROUTINE_GROUND_KIND, its_place) & KIND_MASK;
+        const u32 its_place = vehicle::wheel_place(the_vehicle, wheel), kind = terrain::kind_at(vector_at(its_place)) & KIND_MASK;
         const u32 effect = kind < sizeof EFFECT_OF_KIND / sizeof *EFFECT_OF_KIND ? EFFECT_OF_KIND[kind] : NOTHING;
         if (effect == NOTHING) continue;
         effect_over(c, effect, its_place);

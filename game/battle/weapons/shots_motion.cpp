@@ -4,6 +4,8 @@
 // included: online play and the recorded results depend on every number.
 #include "game/battle/maths/calculations.h"
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/effects/marks.h"
 #include "game/recompiled/region.h"
 #include "shots.h"
 #include <algorithm>
@@ -20,7 +22,6 @@ constexpr s32 SLOWEST = 64;                // a shot that slows down keeps this 
 constexpr s32 SPENT = 10;                  // at this speed the air has stopped a shot
 constexpr u32 WIDE_REACH = 256;            // beyond it a shot is an explosion: it throws things away from itself
 constexpr s32 STRONGEST_PUSH = 7 * ONE;
-
 
 bool is_zero(const Vector& v) {
     return !v.x && !v.y && !v.z;
@@ -115,10 +116,16 @@ void write_direction(const Vector& v, u32 to) {
     if (!is_zero(v)) write_vector(to, direction_of(v));
 }
 
-void show_flame(CPU* c, u32 at, u32 look, u32 size, u32 colour, u32 end_mask) {
-    constexpr u32 UNKNOWN_3 = 3;
-    const u32 effect = call_game(c, ra(0x80084314u));      // the record of a new one, 0 when there are too many
-    call_game(c, ra(0x80086228u), {effect, at, 0, look, size, UNKNOWN_3, colour, colour >> 2 & end_mask});
+void show_flame(u32 at, u32 kind, u32 size, u32 colour, u32 loss_mask) {
+    constexpr u8 PICTURE = 3;
+    effects::make_cloud_at(effects::take_effect(), at, 0, {kind, (s32)size, PICTURE, colour, colour >> 2 & loss_mask});
+}
+
+u32 glow_with(CPU* c, u32 the_shot, const GlowOfShot& glow) {
+    constexpr s32 ADDED = 1, FOR_GOOD = -1;
+    const u32 mark = effects::take_effect();
+    marks::begin_glow(c, mark, the_shot, {glow.first_look, glow.last_look, glow.steps_a_look, glow.colour, glow.size, ADDED, FOR_GOOD, false}, 0);
+    return mark;
 }
 
 void play_sound(u32 which, u32 the_shot) {

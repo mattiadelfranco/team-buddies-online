@@ -89,9 +89,11 @@ inline void set_reach(u32 the_shot, u32 reach) {
 
 // ---- what is seen (shots_motion.cpp)
 // A flame at the place whose address is `at`. A colour is blue, green and red, a byte each, from the highest; at its end
-// it has a quarter of it, of which `end_mask` leaves some bits
-void show_flame(CPU* c, u32 at, u32 look, u32 size, u32 colour, u32 end_mask);
-constexpr u32 QUARTERED = 0x3F3F3F;        // for end_mask: all that is left of a quarter of a colour
+// it has a quarter of it, of which `loss_mask` leaves some bits
+void show_flame(u32 at, u32 kind, u32 size, u32 colour, u32 loss_mask);
+struct GlowOfShot { u32 first_look, last_look, steps_a_look, colour, size; };   // as marks::Glow has them
+u32 glow_with(CPU* c, u32 the_shot, const GlowOfShot& glow);   // it glows for as long as it is there. -> the glow, 0 none
+constexpr u32 QUARTERED = 0x3F3F3F;        // for loss_mask: all that is left of a quarter of a colour
 
 // one of the sounds of the weapon that fired a shot, where the shot is
 void play_sound(u32 which, u32 the_shot);
@@ -124,7 +126,7 @@ void launch_blast(u32 blast, u32 type, u32 shooter);
 void launch_puddle(CPU* c, u32 puddle, u32 type, u32 shooter);   // with a glow that stays with it
 void end(CPU* c, u32 the_shot, bool free_its_place);    // of any kind: nothing is drawn for it any more, the battle no longer knows of it
 void forget(CPU* c, u32 the_shot, u32 ended);           // something it points at has ended
-void forget_striker(CPU* c, u32 blow, u32 ended);       // the same for a blow
+void forget_striker(u32 blow, u32 ended);               // the same for a blow
 
 // ---- how it moves (shots_motion.cpp)
 u32 damage(u32 the_shot);                               // that it does, 0 to 255: half as much again from an upgraded weapon
@@ -141,7 +143,7 @@ void add_push(u32 the_shot, u32 hit_place, u32 push_at);   // what it gives to t
 
 // ---- in the air (shots_flight.cpp)
 void move(CPU* c, u32 the_shot);                        // by a step
-void place_body(CPU* c, u32 the_shot);                  // what it hits with comes to where it is
+void place_body(u32 the_shot);                          // what it hits with comes to where it is
 bool stay_on_map(CPU* c, u32 the_shot);                 // false: its next step led off the map, and it was stopped at the edge
 void seek(CPU* c, u32 the_shot);                        // a step of one that seeks
 void leave_fire(CPU* c, u32 the_shot);                  // what a ball of fire leaves behind in a step: a flame, or smoke
@@ -163,8 +165,8 @@ void strike_at_once(CPU* c, u32 beam);                  // as it leaves the weap
 bool shot_touches(CPU* c, u32 the_shot);                // one without an explosion hits it here; the others at their end
 void strike(CPU* c, u32 blow, u32 striker, u32 bone_number, s16 which_move);   // a unit strikes with this bone, in this of its two moves (unit::UPPER, LEGS)
 u32 blow_damage(u32 blow);                              // 0 to 255
-void first_place(CPU* c, u32 blow);                     // its size and where it begins
-void move_blow(CPU* c, u32 blow);                       // with the bone that strikes
+void first_place(u32 blow);                             // its size and where it begins
+void move_blow(u32 blow);                               // with the bone that strikes
 bool step_blow(CPU* c, u32 blow);
 bool blow_touches(CPU* c, u32 blow, bool hit_them);
 bool third_blow_touches(CPU* c, u32 blow, bool hit_them);   // that touches anything, hurt or not

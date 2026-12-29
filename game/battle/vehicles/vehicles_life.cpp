@@ -12,6 +12,7 @@
 #include "game/battle/physics/bodies.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/weapons/weapons.h"
+#include "game/battle/physics/physics.h"
 #include "vehicles.h"
 
 namespace vehicles_ours {
@@ -22,13 +23,6 @@ const u32 WEAPON_TYPES = ra(0x8011A528u);         // for each number -> the weap
 const u32 MODEL_PLACES = ra(0x800C0A6Cu);         // -> for each number of a vehicle its place in MODELS, s16, NOT_LOADED none
 const u32 MODELS = ra(0x800BE0E4u);               // -> the models of the battle
 constexpr s32 NOT_LOADED = -1;
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_END_THING = ra(0x800769ECu);    // (a record, flags): with the weapon it has manned
-const u32 ROUTINE_THING_FORGETS = ra(0x80076954u); // (a record, a thing that is no more)
-const u32 ROUTINE_NOT_TOUCHED = ra(0x80081BE0u);  // (a record): takes it out of what others touch
-const u32 ROUTINE_SET_BOX = ra(0x8007EBD0u);      // (a body, how wide, high and long: three s16)
-const u32 ROUTINE_SET_MIDDLE = ra(0x8007E978u);   // (a body, the way from its thing's place to its middle)
 
 // What makes a vehicle of each species
 struct Species {
@@ -128,11 +122,11 @@ void turn_seats(u32 the_vehicle, u32 number) {
     }
 }
 
-void give_shape(CPU* c, u32 the_vehicle) {
+void give_shape(u32 the_vehicle) {
     const u32 its_body = the_vehicle + vehicle::BODY, type = vehicle::type(the_vehicle);
     body::shape.set(its_body, body::BOX);
-    call_game(c, ROUTINE_SET_BOX, its_body, vehicle_type::box.at(type, 0));
-    call_game(c, ROUTINE_SET_MIDDLE, its_body, type + vehicle_type::BOX_MIDDLE);
+    give_box(its_body, shots::get(vehicle_type::box, type));
+    physics::set_offset(its_body, type + vehicle_type::BOX_MIDDLE);
     body::thing.set(its_body, the_vehicle);
 }
 
@@ -264,7 +258,7 @@ u32 make(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     vehicle::weapon_facing.set(the_vehicle, 0);
     vehicle::propeller_turned.set(the_vehicle, 0);
     vehicle::propeller_speed.set(the_vehicle, 0);
-    give_shape(c, the_vehicle);
+    give_shape(the_vehicle);
     begin_the_rest(the_vehicle);
     return the_vehicle;
 }
@@ -286,9 +280,9 @@ void end(CPU* c, u32 the_vehicle, bool free_its_place) {
     }
     if (const u32 sound = vehicle::engine_sound(the_vehicle)) sounds::stop(sound);
     if (const u32 sound = vehicle::turning_sound(the_vehicle)) sounds::stop(sound);
-    call_game(c, ROUTINE_NOT_TOUCHED, the_vehicle);
+    physics::make_single(the_vehicle);
     lists::take_out_of_battle(c, the_vehicle);
-    call_game(c, ROUTINE_END_THING, the_vehicle, 0);
+    bodies::end_armed_thing(c, the_vehicle);
     if (free_its_place) give_back_place(the_vehicle);
 }
 
@@ -296,7 +290,7 @@ void end(CPU* c, u32 the_vehicle, bool free_its_place) {
 void forget(CPU* c, u32 the_vehicle, u32 gone) {
     const s32 seat = seat_of(the_vehicle, gone);
     if (seat == NO_SEAT) {
-        call_game(c, ROUTINE_THING_FORGETS, the_vehicle, gone);
+        bodies::forget_touched(the_vehicle, gone);
         return;
     }
     if (vehicle::gunner(the_vehicle) == gone) vehicle::gunner.set(the_vehicle, 0);

@@ -6,12 +6,15 @@
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/effects/effects.h"
 #include "vehicles.h"
 
 namespace vehicles_ours {
 using shots::cosine;
 using shots::sine;
-using shots::StackRoom;
 using shots::Vector;
 using shots::vector_at;
 using shots::write_vector;
@@ -19,14 +22,6 @@ using shots::write_vector;
 namespace {
 
 const u32 BASES_ARE_SAFE = ra(0x8004D8DCu);       // not 0 in the battles where a base can't be lost
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_BODY_TURNS = ra(0x80081CDCu);   // (a thing, three angles): its body goes where it is, turned by those
-const u32 ROUTINE_TOUCHES = ra(0x8006D21Cu);      // (kinds of thing, a body, where to list its parts, where the others', which): how many
-const u32 ROUTINE_OPEN_CRATE = ra(0x800E6CB4u);   // (a crate, who opened it)
-const u32 ROUTINE_EFFECT_AT = ra(0x80084868u);    // (which, a place, 0): dust and the like
-const u32 ROUTINE_ROLL_OVER = ra(0x800787D4u);    // (what rolls, a unit)
-const u32 ROUTINE_EDGE_AT = ra(0x80080F24u);      // (a body, an angle): how far its edge is from its middle that way
 
 constexpr u32 LIGHT = 1u << KIND_UNIT | 1u << KIND_CRATE | 1u << KIND_SEVEN | 1u << KIND_EIGHT;   // what gives way
 constexpr u32 HEAVY = 1u << KIND_CRATE | 1u << KIND_VEHICLE | 1u << KIND_SCENERY;
@@ -41,16 +36,14 @@ struct Touch {
     bool comes_closer() const { return apart < 0; }
 };
 
-// All that a vehicle's body is in. The lists are on the game's stack while this lives
+// All that a vehicle's body is in
 class Touched {
 public:
-    Touched(CPU* c, u32 the_vehicle, u32 kinds) : vehicle_(the_vehicle), room_(c, 2 * TOUCHES_MOST * 4) {
-        constexpr u32 EACH_PART = 3;
-        count_ = call_game(c, ROUTINE_TOUCHES, {kinds, the_vehicle + vehicle::BODY, own_parts(), its_parts(), EACH_PART});
-    }
-    u32 count() const { return count_; }
+    Touched(u32 the_vehicle, u32 kinds) : vehicle_(the_vehicle), parts_(physics::parts_touching(kinds, the_vehicle + vehicle::BODY)) {}
+    u32 count() const { return (u32)parts_.size(); }
     Touch operator[](u32 index) const {
-        const u32 own = mem_read32(own_parts() + 4 * index), other = mem_read32(its_parts() + 4 * index), one = body::thing(other);
+        const auto [own, other] = parts_[index];
+        const u32 one = body::thing(other);
         const u32 way_x = (u32)(body::x(own) - body::x(other)), way_z = (u32)(body::z(own) - body::z(other));
         const s32 angle = (s16)maths::angle_of(way_x, way_z);
         const Vector ours = vector_at(vehicle_ + vehicle::VELOCITY), its = vector_at(one + vehicle::VELOCITY);
@@ -58,12 +51,8 @@ public:
     }
 
 private:
-    u32 own_parts() const { return room_.address(); }
-    u32 its_parts() const { return room_.address() + TOUCHES_MOST * 4; }
-
     u32 vehicle_;
-    StackRoom room_;
-    u32 count_;
+    std::vector<physics::TouchingParts> parts_;
 };
 
 // the height of a body's upper end; up is negative
@@ -105,14 +94,14 @@ void meet_crate(CPU* c, u32 the_vehicle, const Touch& touch) {
     }
     if (!touch.comes_closer()) return;
     if ((crate::flags(the_crate) & crate::COLOURS) == crate::BLACK) {
-        call_game(c, ROUTINE_OPEN_CRATE, the_crate, 0);
+        crates::open(c, the_crate, 0);
         type_of_thing(the_crate).end(c, the_crate, true);
         return;
     }
     if (!is_loose(c, the_vehicle, the_crate)) return;
     if (species == vehicle::TRACKS) {
         crate::flags.set(the_crate, crate::flags(the_crate) | crate::OVER);
-        call_game(c, ROUTINE_EFFECT_AT, FLATTENED_DUST, the_crate + crate::POSITION, 0);
+        effects::show_at(c, FLATTENED_DUST, the_crate + crate::POSITION, 0);
     } else {
         throw_aside(c, the_vehicle, touch);
     }
@@ -122,7 +111,7 @@ void meet_unit(CPU* c, u32 the_vehicle, const Touch& touch) {
     constexpr u32 BULKY = 5, BULKY_PLACED = 39;  // types of unit that no vehicle rolls over: they stop it
     const u32 type = unit_type::number(unit::type(touch.thing));
     if (type != BULKY && type != BULKY_PLACED) {
-        call_game(c, ROUTINE_ROLL_OVER, the_vehicle, touch.thing);
+        bodies::run_over(c, the_vehicle, touch.thing);
     } else if (touch.comes_closer()) {
         const s32 pace = (s16)vehicle::pace(the_vehicle), hard = pace < 0 ? -pace : pace;
         add_to_force(the_vehicle, hard * sine(touch.angle) >> 6, hard * cosine(touch.angle) >> 6);
@@ -130,7 +119,7 @@ void meet_unit(CPU* c, u32 the_vehicle, const Touch& touch) {
 }
 
 void meet_the_light(CPU* c, u32 the_vehicle) {
-    const Touched touched(c, the_vehicle, LIGHT);
+    const Touched touched(the_vehicle, LIGHT);
     for (u32 i = 0; i < touched.count(); i++) {
         const Touch touch = touched[i];
         if (shots::kind_of_thing(c, touch.thing) == KIND_CRATE) meet_crate(c, the_vehicle, touch);
@@ -177,11 +166,10 @@ void bounce_up(u32 the_vehicle) {
 }
 
 // Its wheels move until its body is beside the other's. false: it was already
-bool move_out_of(CPU* c, u32 the_vehicle, const Touch& touch) {
+bool move_out_of(u32 the_vehicle, const Touch& touch) {
     constexpr s32 GAP = 2;                       // left between two bodies
     const s32 x = body::x(touch.own_part) - body::x(touch.its_part), z = body::z(touch.own_part) - body::z(touch.its_part);
-    const s32 its_edge = (s32)call_game(c, ROUTINE_EDGE_AT, touch.its_part, (u32)touch.angle);
-    const s32 reach = its_edge + (s32)call_game(c, ROUTINE_EDGE_AT, touch.own_part, (u32)touch.angle) + GAP;
+    const s32 reach = (s32)(physics::reach_at(touch.its_part, touch.angle) + physics::reach_at(touch.own_part, touch.angle)) + GAP;
     if ((u32)(reach * reach) < (u32)(x * x) + (u32)(z * z)) return false;
     const s32 by_x = (sine(touch.angle) * reach >> 12) - x, by_z = (cosine(touch.angle) * reach >> 12) - z;
     for (u32 wheel = 0; wheel < vehicle::wheels(the_vehicle); wheel++) {
@@ -211,8 +199,8 @@ void bounce_apart(u32 the_vehicle, const Touch& touch, u32 kind) {
 
 // Pushed out of one thing, it stops where it was before the step if another part of it runs into something else: the first
 // such thing, or the last of all it is in, whichever part of it that touches
-void stop_between(CPU* c, u32 the_vehicle, const Touch& first) {
-    const Touched touched(c, the_vehicle, FIXED);
+void stop_between(u32 the_vehicle, const Touch& first) {
+    const Touched touched(the_vehicle, FIXED);
     const auto stops_it = [&](u32 i) {
         const Touch touch = touched[i];
         const bool is_another = touch.comes_closer() && touch.its_part != first.its_part;
@@ -231,7 +219,7 @@ void stop_between(CPU* c, u32 the_vehicle, const Touch& first) {
 
 // The first heavy thing that it runs into; the boss treads all flat instead
 void meet_the_heavy(CPU* c, u32 the_vehicle) {
-    const Touched touched(c, the_vehicle, HEAVY);
+    const Touched touched(the_vehicle, HEAVY);
     if (vehicle::number(the_vehicle) == BOSS) {
         for (u32 i = 0; i < touched.count(); i++) squash(touched[i].thing);
         return;
@@ -244,12 +232,12 @@ void meet_the_heavy(CPU* c, u32 the_vehicle) {
     if (kind != KIND_CRATE || crate::on_pad(touch.thing) != crate::NO_PAD) {
         if (top_of(touch.its_part) >= vehicle::lowest(the_vehicle)) return bounce_up(the_vehicle);
         if (kind == KIND_VEHICLE && top_of(touch.own_part) >= vehicle::lowest(touch.thing)) return;   // that one bounces, off this one
-        if (!move_out_of(c, the_vehicle, touch)) return;
+        if (!move_out_of(the_vehicle, touch)) return;
         bounce_apart(the_vehicle, touch, kind);
         if (kind == KIND_SCENERY) rock(touch);
     }
     lists::touch(the_vehicle, touch.thing);
-    stop_between(c, the_vehicle, touch);
+    stop_between(the_vehicle, touch);
     vehicle::moves.set(the_vehicle, vehicle::JUST_WOKEN);
     find_turn(c, the_vehicle);
 }
@@ -261,7 +249,7 @@ void stay_off_things(CPU* c, u32 the_vehicle) {
     const u32 angles = the_vehicle + vehicle::ANGLES;
     const s32 looks_at = (s16)maths::angle_of(vehicle::turn(the_vehicle, 6), vehicle::turn(the_vehicle, 8));
     write_vector(angles, {0, -looks_at, 0});     // its body stands upright, however it leans
-    call_game(c, ROUTINE_BODY_TURNS, the_vehicle, angles);
+    physics::body_follows_turned(the_vehicle, vector_at(angles));
     lists::touch(the_vehicle, 0);
     meet_the_light(c, the_vehicle);
     meet_the_heavy(c, the_vehicle);

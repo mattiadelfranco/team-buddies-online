@@ -4,6 +4,9 @@
 // Each routine here stands for one of the game's (recomp/weapons.inc) and leaves the same memory.
 #include "game/data/weapon_numbers.h"
 #include "weapons.h"
+#include "game/battle/buddies/units.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/effects/effects.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -16,12 +19,6 @@ const u32 TEXTS = ra(0x80046B14u);                // -> the level's texts, the a
 constexpr u32 TEXT_SUCKED = 912;                  // in there: "SHEEP SUCKED"
 const u32 MESSAGE = ra(0x800C049Cu);              // the text on the screen
 const u32 BOSS_PICTURES_AT = ra(0x8011A3A0u);     // where in the world the boss's two flat pictures are, a position each
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);   // (): the record of a new effect, 0 when there are too many
-const u32 ROUTINE_MAKE_SPARK = ra(0x80086F1Cu);   // (an effect, where, how it moves, its size): the effect
-const u32 ROUTINE_PULL = ra(0x8005E780u);         // (a unit, to where, how hard)
-const u32 ROUTINE_HEAL = ra(0x80075FD0u);         // (a thing, how much life it gets back)
 
 constexpr u32 PLACE_BYTES = 8;                    // three numbers and two bytes that the game copies along
 constexpr u32 GREY = 0x808080;
@@ -39,12 +36,9 @@ Vector scattered(const Vector& way) {
 // out: the spark, 0 when there are too many effects
 u32 show_spark(CPU* c, u32 place_at, const Vector& way) {
     constexpr u32 SMALLEST = 150, MOST_MORE = 63;
-    const StackRoom room(c, PLACE_BYTES);
-    write_vector(room.address(), way);
-    mem_write16(room.address() + 6, 0);
-    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
+    const u32 effect = effects::take_effect();
     const u32 size = SMALLEST + (u32)chance(MOST_MORE);
-    const u32 spark = call_game(c, ROUTINE_MAKE_SPARK, effect, place_at, room.address(), size);
+    const u32 spark = effects::make_spark_at(c, effect, place_at, {(s16)way.x, (s16)way.y, (s16)way.z}, size);
     if (spark) seen_effect::primitive.set(spark, (u8)(seen_effect::primitive(spark) & ~seen_effect::SEE_THROUGH));
     return spark;
 }
@@ -93,14 +87,14 @@ void pull_in(CPU* c, u32 the_weapon) {
     const Vector unit_at = vector_at(held + unit::POSITION), muzzle = get(weapon::muzzle, the_weapon);
     const s32 x = apart(unit_at.x, muzzle.x), z = apart(unit_at.z, muzzle.z);
     if ((s32)((u32)(x * x) + (u32)(z * z)) > NEAR_SQUARED) {
-        call_game(c, ROUTINE_PULL, held, weapon::muzzle.at(the_weapon, 0), std::min(since * HARDER_IN_A_STEP, HARDEST));
+        unit_pull(held, weapon::muzzle.at(the_weapon, 0), std::min(since * HARDER_IN_A_STEP, HARDEST));
         return;
     }
     show_sucked_in(c, the_weapon);
     stop_sound(the_weapon);
     play_sound(sounds::LOADING, the_weapon);
     mem_write32(MESSAGE, mem_read32(mem_read32(TEXTS) + TEXT_SUCKED));
-    call_game(c, ROUTINE_HEAL, weapon::owner(the_weapon), LIFE_BACK);
+    bodies::heal(weapon::owner(the_weapon), LIFE_BACK);
     weapon::pause.set(the_weapon, STEPS_OF_REST);
     type_of_thing(held).end(c, held, true);
 }

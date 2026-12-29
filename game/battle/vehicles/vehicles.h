@@ -3,6 +3,7 @@
 // is unit_ride.cpp; which types there are is vehicle_set.cpp.
 #pragma once
 #include "game/recompiled/region.h"
+#include "game/battle/physics/physics.h"
 #include "game/battle/weapons/shots.h"
 #include "vehicle_types.h"
 #include "vehicle_routines.h"
@@ -114,6 +115,8 @@ constexpr Legs LEGS_OF_WALKER{walker::moves, walker::frame, walker::goes_on, wal
 constexpr Legs LEGS_OF_BOSS{boss::moves, boss::frame, boss::goes_on, boss::forwards, boss::driven_steps, boss::faced_at_brake};
 
 // a body that is a ball or a pillar
+// as `box` of its type has it: how wide, high and long
+inline void give_box(u32 body, const shots::Vector& sides) { physics::set_box(body, (u16)sides.x, (u16)sides.y, (u16)sides.z); }
 inline void make_round(u32 body, u32 shape, u16 radius) {
     body::shape.set(body, shape);
     body::radius.set(body, radius);
@@ -147,14 +150,14 @@ bool hidden_from(u32 the_vehicle, u32 who, bool only_looks);   // who: a unit, 0
 u32 friction(u32 the_vehicle);                          // how much of its speed is left after a step on the ground, of 4096
 
 // ---- who and what is on board (vehicles_seats.cpp)
-void seat_taken(CPU* c, u32 the_vehicle, u32 rider, u32 seat);
+void seat_taken(u32 the_vehicle, u32 rider, u32 seat);
 void seat_left(CPU* c, u32 the_vehicle, u32 rider);
 void place_seats(u32 the_vehicle);                      // where they are in the world, and what else moves along with it
 void place_riders(u32 the_vehicle);                     // and everyone in them, looking where they aim
 s32 half_round(s32 angle);                              // the same, from half a round to the left (below 0) to half a round to the right
 bool can_look(u32 the_vehicle, s32 to, u32 seat);       // whether that seat lets who is in it look at an angle
 bool pick_up(CPU* c, u32 the_vehicle, u32 one);         // a crate, 0 none. -> it has it now
-void drop_crates(CPU* c, u32 the_vehicle);
+void drop_crates(u32 the_vehicle);
 
 // ---- its guns and its sounds (vehicles_guns.cpp)
 void step_gun(u32 the_vehicle);
@@ -174,10 +177,10 @@ void sound_of_engine(u32 the_vehicle);
 // ---- one that moves (vehicles_wheels.cpp)
 u32 make_moving(CPU* c, u32 the_vehicle, u32 number, u32 place);
 bool step_moving(CPU* c, u32 the_vehicle);              // -> false: it is no more
-void turn_gun(CPU* c, u32 the_vehicle);
+void turn_gun(u32 the_vehicle);
 void before_steps(u32 the_vehicle);
 void move_wheels(CPU* c, u32 the_vehicle);
-void stay_on_ground(CPU* c, u32 the_vehicle);
+void stay_on_ground(u32 the_vehicle);
 
 // ---- where it is and how it is turned, from its wheels (vehicles_frame.cpp)
 void find_turn(CPU* c, u32 the_vehicle);
@@ -212,18 +215,18 @@ void steer_hover(u32 the_vehicle);
 void stop_turning(u32 the_vehicle);
 u32 make_saucer(CPU* c, u32 the_vehicle, u32 number, u32 place);
 void steer_saucer(u32 the_vehicle);
-void float_over_ground(CPU* c, u32 the_vehicle);
+void float_over_ground(u32 the_vehicle);
 
 // ---- those that fly: aeroplanes and helicopters (vehicles_flight.cpp)
 u32 make_aeroplane(CPU* c, u32 the_vehicle, u32 number, u32 place);
 void steer_aeroplane(u32 the_vehicle);
 void fly_aeroplane(u32 the_vehicle);
-void move_parts_of_aeroplane(CPU* c, u32 the_vehicle);
+void move_parts_of_aeroplane(u32 the_vehicle);
 void come_back(u32 the_vehicle);                        // from beyond the edge of the map
 u32 make_helicopter(CPU* c, u32 the_vehicle, u32 number, u32 place);
-void steer_helicopter(CPU* c, u32 the_vehicle);
+void steer_helicopter(u32 the_vehicle);
 void fly_helicopter(u32 the_vehicle);
-void move_parts_of_helicopter(CPU* c, u32 the_vehicle);
+void move_parts_of_helicopter(u32 the_vehicle);
 void come_back_slowly(u32 the_vehicle);
 void stop_turning_in_air(u32 the_vehicle);
 void look_for_edge(CPU* c, u32 the_vehicle);
@@ -244,10 +247,10 @@ bool step_boss(CPU* c, u32 the_boss);                   // -> false: it is no mo
 void mend(CPU* c, u32 the_boss);
 bool crew_gets_in(CPU* c, u32 the_boss);                // -> all of them are in it
 void throw_crew_out(CPU* c, u32 the_boss);
-void fling_crew(CPU* c, u32 the_boss);
-void leap(CPU* c, u32 the_boss, u32 to);                // to a place
-void leap_at_unit(CPU* c, u32 the_boss, u32 prey);
-void step_leap(CPU* c, u32 the_boss);
+void fling_crew(u32 the_boss);
+void leap(u32 the_boss, u32 to);                        // to a place
+void leap_at_unit(u32 the_boss, u32 prey);
+void step_leap(u32 the_boss);
 void throw_caught(CPU* c, u32 the_boss);
 void move_legs_of_boss(CPU* c, u32 the_boss);
 void step_legs_of_boss(CPU* c, u32 the_boss);

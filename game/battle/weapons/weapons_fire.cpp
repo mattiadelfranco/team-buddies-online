@@ -5,6 +5,9 @@
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/teams/teams.h"
 #include "game/battle/vehicles/vehicle_types.h"
 #include "weapons.h"
 #include <algorithm>
@@ -19,11 +22,6 @@ const u32 SPARED_BY_VEHICLE_79 = ra(0x800BCAD0u); // -> what the shots of vehicl
 constexpr u32 VEHICLE_79 = 79;
 constexpr u32 SPECIES_NOT_PUSHED = 11;            // the only vehicles that a shot of theirs does not push back
 
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_SECTOR_OF = ra(0x8006C3B8u);    // (-> a place, 0): -> its sector, 0 off the map
-const u32 ROUTINE_CARRIES = ra(0x800546F8u);      // (a unit): 1 if it carries something
-const u32 ROUTINE_SHOW_FLASH = ra(0x800859A4u);   // (a shot): what is seen at the muzzle, as its type has it
-const u32 ROUTINE_COUNT_FOR_TEAM = ra(0x8007AA5Cu); // (a team, what, how many): for the numbers at the battle's end
 constexpr u32 AMMUNITION_USED = 0;                // what
 const u32 ROUTINE_END_POWERUP = ra(0x80061020u);  // (a unit)
 
@@ -67,7 +65,7 @@ void prepare_shot(CPU* c, u32 the_weapon, u32 the_shot) {
 void pay_for_shot(CPU* c, u32 the_weapon, u32 the_shot) {
     const u32 owner = weapon::owner(the_weapon), cost = weapon_type::ammo_a_shot(weapon::type(the_weapon));
     if (person_of_owner(c, the_weapon) == WALKS) {
-        call_game(c, ROUTINE_COUNT_FOR_TEAM, unit::team(owner), AMMUNITION_USED, cost);
+        teams::count_up(unit::team(owner), AMMUNITION_USED, cost);
         if (has_powerup(owner, toy::GUN_FRENZY)) {
             set_flag(shot::state, the_shot, shot::UPGRADED);
             return;
@@ -163,14 +161,14 @@ bool may_fire(CPU* c, u32 the_weapon) {
     const u32 owner = weapon::owner(the_weapon), type = weapon::type(the_weapon);
     if (number_of(the_weapon) == ARMAGEDDON_BARREL && owner) {
         if (weapon::countdown(the_weapon) || weapon::pause(the_weapon)) return false;
-        return !call_game(c, ROUTINE_CARRIES, owner);
+        return !unit::carries(owner);
     }
     bool ready = weapon::shots_of_burst(the_weapon) <= weapon_type::burst(type);
     if (ready && unit::ammo(owner) < (s32)(weapon_type::ammo_a_shot(type) * weapon_type::shots_at_once(type)))
         ready = person_of_owner(c, the_weapon) == WALKS && has_powerup(owner, toy::GUN_FRENZY);
     if (!ready || weapon::waits(the_weapon)) return false;
     const u32 kind = kind_of_owner(c, the_weapon);
-    if (kind == KIND_UNIT || kind == KIND_SEVEN || kind == KIND_EIGHT) return !call_game(c, ROUTINE_CARRIES, owner);
+    if (kind == KIND_UNIT || kind == KIND_SEVEN || kind == KIND_EIGHT) return !unit::carries(owner);
     return true;
 }
 
@@ -178,7 +176,7 @@ bool may_fire(CPU* c, u32 the_weapon) {
 bool fire(CPU* c, u32 the_weapon) {
     const u32 owner = weapon::owner(the_weapon), type = weapon::type(the_weapon);
     const bool is_armageddon = number_of(the_weapon) == ARMAGEDDON_BARREL;
-    if (!is_armageddon && !call_game(c, ROUTINE_SECTOR_OF, weapon::muzzle.at(the_weapon, 0), 0)) return true;   // off the map
+    if (!is_armageddon && !physics::sector_at(get(weapon::muzzle, the_weapon))) return true;                    // off the map
     if (!may_fire(c, the_weapon) && !is_armageddon) return false;
 
     weapon::shots_of_burst.set(the_weapon, (u16)(weapon::shots_of_burst(the_weapon) + 1));
@@ -195,7 +193,7 @@ bool fire(CPU* c, u32 the_weapon) {
         prepare_shot(c, the_weapon, the_shot);
         pay_for_shot(c, the_weapon, the_shot);
         shots::leave_weapon(c, the_shot, aside);
-        if (i == 0) call_game(c, ROUTINE_SHOW_FLASH, the_shot);
+        if (i == 0) effects::show_launch(c, the_shot);
         if (is_armageddon) die_of_armageddon(c, owner, the_shot);
         const u16 next = (u16)(weapon::barrel(the_weapon) + 1);
         weapon::barrel.set(the_weapon, next < weapon::barrel_count(the_weapon) ? next : 0);

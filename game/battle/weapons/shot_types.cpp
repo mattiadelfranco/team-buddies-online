@@ -14,7 +14,7 @@ namespace {
 struct Blow : Shot {
     BlowSort its_sort;
     constexpr Blow(u32 its_mark, BlowSort sort) : Shot(its_mark), its_sort(sort) {}
-    void forget(CPU* c, u32 one, u32 gone) const override { forget_striker(c, one, gone); }
+    void forget(CPU* c, u32 one, u32 gone) const override { forget_striker(one, gone); }
     bool step(CPU* c, u32 one) const override { return step_blow(c, one); }
     u32 harm(u32 one) const override { return blow_damage(one); }
     BlowSort blow_sort() const override { return its_sort; }

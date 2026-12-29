@@ -9,11 +9,13 @@
 #include "game/battle/models/figures.h"
 #include "game/battle/physics/physics.h"
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/map/ground.h"
 #include "game/data/vehicle_numbers.h"
 #include "vehicles.h"
 
 namespace vehicles_ours {
-using shots::StackRoom;
 using shots::Vector;
 using shots::vector_at;
 
@@ -22,25 +24,13 @@ namespace {
 const u32 POSES_AT = ra(0x8011A518u);             // -> the file of its poses
 const u32 WHICH_KICK = ra(0x8011989Cu);           // each kick turns all its bits over; it begins as 1, so it is never 0
 
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_BODY_BEGIN = ra(0x8007CBACu);   // (a body)
-const u32 ROUTINE_BODY_END = ra(0x8007CBDCu);     // (a body, what to do besides)
-const u32 ROUTINE_BODY_MOVE = ra(0x80080EF4u);    // (a body, a place): its middle is there now
-const u32 ROUTINE_FIND_TOUCHED = ra(0x8006CA58u); // (kinds of thing, a body, where to list them): how many it touches
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu); // (a place): the ground's height there
-const u32 ROUTINE_CRATER = ra(0x800AC1F0u);       // (a place, its radius, its depth, how much it hurts)
-const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);    // (): the record of a small effect, 0 when there are too many
-const u32 ROUTINE_RING_OF_LIGHT = ra(0x80087474u); // (a small effect, a place, its size, which)
-const u32 ROUTINE_SHOOT = ra(0x80077E74u);        // (a thing): with the weapon it has manned, if that can
-
-
 u32 poses_of(u32 the_vehicle) { return the_vehicle + vehicle::LEG_FRAMES; }
 
 // ---------------------------------------------------------------- the parts of make_walker()
-void make_foot(CPU* c, u32 the_vehicle) {
+void make_foot(u32 the_vehicle) {
     constexpr u16 RADIUS = 512;
     const u32 foot = the_vehicle + walker::FOOT;
-    call_game(c, ROUTINE_BODY_BEGIN, foot);
+    physics::make_new(foot);
     make_round(foot, body::BALL, RADIUS);
     body::thing.set(foot, the_vehicle);
 }
@@ -103,12 +93,10 @@ void count_steps_up(u32 the_vehicle) {
 void hit_with_foot(CPU* c, u32 the_vehicle, u32 place) {
     constexpr u32 KINDS = 1u << KIND_UNIT | 1u << KIND_CRATE | 1u << KIND_VEHICLE | 1u << KIND_SCENERY;
     const u32 foot = the_vehicle + walker::FOOT;
-    const StackRoom list(c, TOUCHES_MOST * 4);
-    call_game(c, ROUTINE_BODY_MOVE, foot, place);
-    const u32 count = call_game(c, ROUTINE_FIND_TOUCHED, KINDS, foot, list.address());
+    physics::put_middle_at(foot, place);
+    const std::vector<u32> touched = physics::things_touching(KINDS, foot);
     vehicle::ramming.set(the_vehicle, vehicle::RAMS_HARD);
-    for (u32 i = 0; i < count; i++) {
-        const u32 one = mem_read32(list.address() + 4 * i);
+    for (const u32 one : touched) {
         if (one == the_vehicle) continue;
         type_of_thing(one).be_hit(c, one, the_vehicle);
         walker::has_hit.set(the_vehicle, 1);
@@ -125,21 +113,23 @@ void shake_picture(u32 the_unit) {
 }
 
 // The first kick stamps on the ground when that is near
-void stamp(CPU* c, u32 the_vehicle, u32 place) {
+void stamp(u32 the_vehicle, u32 place) {
     constexpr s32 NEAR = 1200;
-    constexpr u32 CRATER = 1000, DEPTH = 2800, HURTS = 200, RING = 600, KIND_OF_RING = 2;
-    const s32 height = vector_at(place).y - (s32)call_game(c, ROUTINE_GROUND_HEIGHT, place);
+    constexpr u32 RING = 600;
+    constexpr s32 CRATER = 1000, DARK = 2800, DEEP = 200;
+    const Vector foot = vector_at(place);
+    const s32 height = foot.y - terrain::height_at(foot.x, foot.z);
     if (height >= NEAR || height <= -NEAR) return;
     walker::has_hit.set(the_vehicle, 1);
-    call_game(c, ROUTINE_CRATER, place, CRATER, DEPTH, HURTS);
-    call_game(c, ROUTINE_RING_OF_LIGHT, call_game(c, ROUTINE_NEW_SPARK), place, RING, KIND_OF_RING);
+    terrain::make_crater(foot, CRATER, DARK, DEEP);
+    effects::make_glow_at(effects::take_small_effect(), place, RING, effects::FLAT);
     shake_picture(vehicle::driver(the_vehicle));
 }
 
 void sound_of_hit(CPU* c, u32 the_vehicle) {
     constexpr u32 THUD = 12;
     const u32 place = the_vehicle + vehicle::POSITION;
-    call_game(c, ROUTINE_SHOOT, the_vehicle);
+    bodies::fire(c, the_vehicle);
     sounds::play_of_vehicle(THUD, place);
     const u32 number = weapon::number(weapon::type(vehicle::weapon(the_vehicle)));
     sounds::play_of_weapon(sounds::HIT, place, number);
@@ -155,7 +145,7 @@ u32 make_walker(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     const u32 its_body = the_vehicle + vehicle::BODY;
     make_hover(c, the_vehicle, number, place);
     vehicle::routines.set(the_vehicle, ON_LEGS.mark);
-    make_foot(c, the_vehicle);
+    make_foot(the_vehicle);
     make_round(its_body, body::PILLAR, RADIUS);
     body::pillar_height.set(its_body, HEIGHT);
     physics::set_offset(its_body, vector_of(vehicle_numbers().middle_of_walker));
@@ -173,9 +163,8 @@ u32 make_walker(CPU* c, u32 the_vehicle, u32 number, u32 place) {
 }
 
 void end_walker(CPU* c, u32 the_vehicle, bool free_its_place) {
-    constexpr u32 KEEPS_ITS_PLACE = 2;           // the foot is a part of the vehicle's own record
     lists::take_out_of_battle(c, the_vehicle);
-    call_game(c, ROUTINE_BODY_END, the_vehicle + walker::FOOT, KEEPS_ITS_PLACE);
+    physics::end_body(the_vehicle + walker::FOOT, false);
     end(c, the_vehicle, free_its_place);
 }
 
@@ -214,7 +203,7 @@ void step_kick(CPU* c, u32 the_vehicle) {
     walker::foot_is_out.set(the_vehicle, kick && frame >= kick->from && frame <= kick->to);
     if (!walker::foot_is_out(the_vehicle) || walker::has_hit(the_vehicle)) return;
     hit_with_foot(c, the_vehicle, place_of_foot(the_vehicle, *kick));
-    if (kick->move == walker::KICK && frame == STAMPS) stamp(c, the_vehicle, place_of_foot(the_vehicle, *kick));
+    if (kick->move == walker::KICK && frame == STAMPS) stamp(the_vehicle, place_of_foot(the_vehicle, *kick));
     if (walker::has_hit(the_vehicle)) sound_of_hit(c, the_vehicle);
 }
 

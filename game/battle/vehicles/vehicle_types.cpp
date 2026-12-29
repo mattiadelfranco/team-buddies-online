@@ -15,9 +15,9 @@ void Vehicle::sound_of_engine(u32 one) const { vehicles_ours::sound_of_engine(on
 void MovingVehicle::before_steps(u32 one) const { vehicles_ours::before_steps(one); }
 bool MovingVehicle::step(CPU* c, u32 one) const { return step_moving(c, one); }
 void MovingVehicle::kick_back(u32 one) const { vehicles_ours::kick_back(one); }
-void MovingVehicle::turn_gun(CPU* c, u32 one) const { vehicles_ours::turn_gun(c, one); }
+void MovingVehicle::turn_gun(u32 one) const { vehicles_ours::turn_gun(one); }
 void MovingVehicle::find_axes(u32 one) const { vehicles_ours::find_axes(one); }
-void MovingVehicle::stay_on_ground(CPU* c, u32 one) const { vehicles_ours::stay_on_ground(c, one); }
+void MovingVehicle::stay_on_ground(u32 one) const { vehicles_ours::stay_on_ground(one); }
 void MovingVehicle::stay_on_map(CPU* c, u32 one) const { vehicles_ours::stay_on_map(c, one); }
 
 namespace {
@@ -50,22 +50,22 @@ struct Hovercraft final : MovingVehicle {
 struct Saucer final : MovingVehicle {
     using MovingVehicle::MovingVehicle;
     void steer(CPU*, u32 one) const override { steer_saucer(one); }
-    void stay_on_ground(CPU* c, u32 one) const override { float_over_ground(c, one); }
+    void stay_on_ground(u32 one) const override { float_over_ground(one); }
 };
 
 struct Aeroplane final : MovingVehicle {
     using MovingVehicle::MovingVehicle;
     void steer(CPU*, u32 one) const override { steer_aeroplane(one); }
     void stay_on_map(CPU* c, u32 one) const override { look_for_edge(c, one); }
-    void place_parts(CPU* c, u32 one) const override { move_parts_of_aeroplane(c, one); }
+    void place_parts(CPU* c, u32 one) const override { move_parts_of_aeroplane(one); }
     void find_turning_radius(u32 one) const override { turn_radius_in_air(one); }
 };
 
 struct Helicopter final : MovingVehicle {
     using MovingVehicle::MovingVehicle;
-    void steer(CPU* c, u32 one) const override { steer_helicopter(c, one); }
+    void steer(CPU* c, u32 one) const override { steer_helicopter(one); }
     void stay_on_map(CPU* c, u32 one) const override { look_for_edge(c, one); }
-    void place_parts(CPU* c, u32 one) const override { move_parts_of_helicopter(c, one); }
+    void place_parts(CPU* c, u32 one) const override { move_parts_of_helicopter(one); }
     void find_turning_radius(u32 one) const override { turn_radius_in_air(one); }
 };
 

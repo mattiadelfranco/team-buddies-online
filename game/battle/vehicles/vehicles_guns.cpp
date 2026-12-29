@@ -7,18 +7,14 @@
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/weapons/weapons.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/map/ground.h"
 #include "vehicles.h"
 
 namespace vehicles_ours {
-using shots::Vector;
 using shots::vector_at;
 
 namespace {
-
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_SHOOT = ra(0x80077E74u);        // (a thing): with the weapon it has manned, if that can
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (a place): the ground's height there
 
 constexpr s32 ROUND = 4096, HALF_ROUND = ROUND / 2;
 
@@ -27,9 +23,9 @@ bool needs_height(u32 number) { return number == 9 || number == 10; }
 // Nothing shoots from here on these two
 bool never_shoots(u32 number) { return number == 26 || number == 83; }
 
-bool is_high_up(CPU* c, u32 the_vehicle) {
+bool is_high_up(u32 the_vehicle) {
     constexpr s32 HIGH = 500;
-    return (s32)call_game(c, ROUTINE_GROUND_HEIGHT, the_vehicle + vehicle::POSITION) - thing::y(the_vehicle) >= HIGH;
+    return terrain::ground_under(the_vehicle) - thing::y(the_vehicle) >= HIGH;
 }
 
 // The bomber does not shoot at sheep: it sucks them in. out: whether that is what it is after
@@ -130,7 +126,7 @@ void begin_to_shoot(CPU* c, u32 the_vehicle, u32 who) {
     vehicle::second_waits.set(the_vehicle, STEPS_OF_FIRST);
     vehicle::flags.set(the_vehicle, vehicle::flags(the_vehicle) | vehicle::SHOOTS);
     if (first) vehicle::weapon_manned.set(the_vehicle, first);
-    type_of_vehicle(the_vehicle).turn_gun(c, the_vehicle);
+    type_of_vehicle(the_vehicle).turn_gun(the_vehicle);
 }
 
 // And stops.
@@ -150,7 +146,7 @@ void step_weapons(CPU* c, u32 the_vehicle) {
         return;
     }
     if (!(flags & vehicle::SHOOTS)) return;
-    if (needs_height(number) && !is_high_up(c, the_vehicle)) return;
+    if (needs_height(number) && !is_high_up(the_vehicle)) return;
     if (number == BOMBER && goes_for_sheep(c, the_vehicle)) {
         suck_in_sheep(c, the_vehicle);
         return;
@@ -160,7 +156,7 @@ void step_weapons(CPU* c, u32 the_vehicle) {
 
     const u32 its_weapon = weapon_to_shoot(the_vehicle);
     vehicle::weapon_manned.set(the_vehicle, its_weapon);
-    if (its_weapon && !weapon::fires(its_weapon)) call_game(c, ROUTINE_SHOOT, the_vehicle);
+    if (its_weapon && !weapon::fires(its_weapon)) bodies::fire(c, the_vehicle);
 }
 
 // ------------------------------------------------------------------ its sounds

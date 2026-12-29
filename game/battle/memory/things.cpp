@@ -1,5 +1,6 @@
 // things.cpp - from a thing to its type (things.h).
 #include "game/battle/memory/things.h"
+#include "game/battle/effects/effects.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/vehicles/vehicle_types.h"
@@ -17,12 +18,11 @@ bool Thing::lose_life(CPU*, u32 one, u32 how_much) const { return bodies::lose_l
 
 // ENG 80075F1C: it hops, and sparks fly
 void Thing::be_hit(CPU* c, u32 one, u32 by) const {
-    const u32 ROUTINE_SPARKS_OF_SHOT = ra(0x8008591Cu);     // (a kind of thing, a shot)
     const s16 HOP = 5, UPWARDS = -3200;
     thing::speed.set(one, 1, UPWARDS);
     thing::y.set(one, (s16)(thing::y(one) - HOP));
     thing::body_flags.set(one, (thing::body_flags(one) & ~unit::ON_THING) | unit::JUMPED);
-    call_game(c, ROUTINE_SPARKS_OF_SHOT, kind(c, one), by);
+    effects::show_hit(c, by);
 }
 
 namespace {
