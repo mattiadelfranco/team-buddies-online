@@ -16,7 +16,6 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/memory/things.h"
-#include "game/recompiled/game_call.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/battle/memory/stack_room.h"
@@ -50,7 +49,7 @@ template <class Visit> void each_member(u32 of_team, Visit visit) {
         if (!visit(team::units(of_team, i))) return;
 }
 
-// ------------------------------------------------------------------ calling the game's routines (game_call.h)
+// ------------------------------------------------------------------ what the family asks of the others
 inline u32 sort_of(CPU* c, u32 what) { return type_of_thing(what).sort(c, what); }      // a thing::Sort
 
 // What more than one of the files asks of the other parts
