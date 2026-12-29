@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the Team Buddies native port on macOS (Apple Silicon or Intel, Apple clang, SDL3 3.4).
+# Builds the Team Buddies native port on macOS (Apple Silicon or Intel, Apple clang, SDL3 3.4.4 or newer).
 #   ./build_mac.sh            recompile the game from the disc image and build everything
 #   ./build_mac.sh misses     the same, and also turn the code logged in $OUT/misses.txt into native code (development
 #                             only: such a build may differ from the other platforms' and then cannot play online with them)

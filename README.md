@@ -209,8 +209,8 @@ Something else? Ask on [Discord](https://discord.gg/WtsFn2d9ad), or open an
 | System | Command | Tools |
 |---|---|---|
 | Windows | `build.bat` | Visual Studio 2022 Build Tools (C++) |
-| Linux | `./build.sh` | GCC or Clang, SDL 3.4 |
-| macOS | `./build_mac.sh` | Apple clang, SDL 3.4, MoltenVK |
+| Linux | `./build.sh` | GCC or Clang, SDL 3.4.4 or newer |
+| macOS | `./build_mac.sh` | Apple clang, SDL 3.4.4 or newer, MoltenVK |
 
 You need the disc here too. Every step is in [docs/BUILDING.md](docs/BUILDING.md), and [CONTEXT.md](CONTEXT.md) explains what
 each folder is for.
