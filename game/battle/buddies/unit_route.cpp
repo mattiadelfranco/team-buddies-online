@@ -1,5 +1,6 @@
 // unit_route.cpp - the rewrite's units family: the way a level has laid out for a unit, a round of places it walks to one
 // after the other, and what lies ahead of it.
+#include "game/battle/ai/minds.h"
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/map/level_parts.h"
@@ -16,7 +17,6 @@ constexpr u32 LEFT_BEHIND = 768 * 768;               // the square of how far a 
 constexpr s32 ARRIVED = 1024 * 1024;                 // and of how near it must come to one to go on to the next,
 constexpr s32 ARRIVED_IN_VEHICLE = 1536 * 1536;      // which a vehicle cannot do as closely
 constexpr u32 NOTHING_NEARER = ~0u;
-constexpr u32 ROUTINE_ROW = 8;                       // of a table of routines: what is added to the record, then the routine
 
 u32 place_of_route(u32 its_route, u32 number) { return route::points(its_route) + number * route_point::SIZE; }
 
@@ -35,9 +35,8 @@ bool is_near(u32 buddy, u32 point) {
 }
 
 // -> the point that comes after the one it goes to; the route notes in the unit which that is, and which way round it goes
-u32 go_on_to_next(CPU* c, u32 buddy) {
-    const u32 its_route = unit::route(buddy), row = route::routines(its_route) + route::STEP_ROUND * ROUTINE_ROW;
-    return call_game(c, mem_read32(row + 4), its_route + (u32)(s16)mem_read16(row), unit::route_place.at(buddy), unit::route_way.at(buddy));
+u32 go_on_to_next(u32 buddy) {
+    return ai::next_of_round(unit::route(buddy), unit::route_place.at(buddy), unit::route_way.at(buddy));
 }
 
 // The half square a place is in, counted from the map's corner; towards 0 as the console divides
@@ -67,8 +66,13 @@ void unit_nearest_stop(CPU* c, u32 buddy, u32 where_to_write) {
 // The same: where its route takes it now: on to the next point once it is near
 void unit_next_stop(CPU* c, u32 buddy, u32 where_to_write) {
     u32 point = place_of_route(unit::route(buddy), unit::route_place(buddy));
-    if (is_near(buddy, point)) point = go_on_to_next(c, buddy);
+    if (is_near(buddy, point)) point = go_on_to_next(buddy);
     put_on_point(c, point, where_to_write);
+}
+
+// The same: the first point of its route. It goes on being on its way to the one it had
+void unit_first_stop(CPU* c, u32 buddy, u32 where_to_write) {
+    put_on_point(c, place_of_route(unit::route(buddy), 0), where_to_write);
 }
 
 // The same: any point of its route. A mistake of the game's, kept: it writes the
@@ -94,5 +98,6 @@ u32 unit_tunnel_ahead(u32 buddy, s32 how_far) {
 // ---------------------------------------------------------------- still called by their addresses
 void unit_nearest_stop(CPU* c) { unit_nearest_stop(c, c->r[4], c->r[5]); }   // ENG 8005DE30
 void unit_next_stop(CPU* c) { unit_next_stop(c, c->r[4], c->r[5]); }   // ENG 8005DF68
+void unit_first_stop(CPU* c) { unit_first_stop(c, c->r[4], c->r[5]); }   // ENG 8005E128
 void unit_any_stop(CPU* c) { unit_any_stop(c->r[4], c->r[5]); }   // ENG 8005E098
 u32 unit_tunnel_ahead(CPU* c) { return unit_tunnel_ahead(c->r[4], (s32)c->r[5]); }   // ENG 8005D96C

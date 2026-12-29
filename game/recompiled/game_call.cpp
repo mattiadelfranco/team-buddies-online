@@ -28,10 +28,3 @@ u32 call_game(CPU* c, u32 routine, std::initializer_list<u32> arguments) {
 u32 call_game(CPU* c, u32 routine, u32 first, u32 second, u32 third, u32 fourth) {
     return call_game(c, routine, {first, second, third, fourth});
 }
-
-u32 call_method(CPU* c, u32 routines, u32 number, u32 record, u32 first, u32 second, u32 third) {
-    const u32 routine = routine_in(routines, number);
-    if (!routine) return 0;
-    const s32 begins = (s16)mem_read16(routines + number * 8);
-    return call_game(c, routine, record + begins, first, second, third);
-}

@@ -1,6 +1,7 @@
 // ai_route.cpp - the closed lines of places the computer's units follow (route, game_records.h): the outline of each
 // thing that is in the way, which a unit goes round by, and the rounds the level's units make (ai.h).
 #include "ai.h"
+#include "minds.h"
 #include "game/battle/maths/random_numbers.h"
 
 namespace ai {
@@ -179,6 +180,8 @@ s16 random_point(u32 of_route, u32 number_at, s16 by) {
     return number < 0 ? (s16)(count - 1) : number;
 }
 
+} // namespace
+
 // GAME 800CE9B0: the point after the one a unit is at, by the kind of round it makes. Writes its number, and which way
 // to go on.
 u32 next_of_round(u32 of_route, u32 number_at, u32 by_at) {
@@ -204,7 +207,6 @@ u32 next_of_round(u32 of_route, u32 number_at, u32 by_at) {
     return point_at(of_route, (u32)(s32)number);
 }
 
-} // namespace
 } // namespace ai
 
 // ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)

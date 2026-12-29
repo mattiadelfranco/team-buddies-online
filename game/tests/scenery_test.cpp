@@ -560,7 +560,7 @@ const RoutineTests tests(OURS_SCENERY, {
     {"end", ra(0x8008F954u), NO_ANSWER, one_thing},
     {"tell_sort", ra(0x8008F9A8u), ANSWERS, one_thing},
     {"leave", ra(0x8008F9DCu), NO_ANSWER, one_thing},
-    {"tell_points", ra(0x80091DDCu), ANSWERS, one_thing},
+    {"tell_warmth_kept", ra(0x80091DDCu), ANSWERS, one_thing},
     {"forget", ra(0x80091DF0u), NO_ANSWER, thing_and_gone},
     {"is_ordered_about", ra(0x80092030u), NO_ANSWER, thing_and_order},
     {"begin_level", ra(0x800907FCu), NO_ANSWER, no_argument},

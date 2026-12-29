@@ -99,7 +99,7 @@ void take_on_back(CPU* c, u32 one, u32 a_crate) {
 
 void throw_ahead(CPU* c, u32 one, u32 a_crate) {
     const u32 speed = unit_type::top_speed_carrying(unit::type(one));
-    call_own(c, a_crate, own_routine::THROW, (u16)unit::facing(one), speed, (u32)-(s32)(s16)speed);
+    crates::fly_off(c, a_crate, (u16)unit::facing(one), (s16)speed, (s16)-(s16)speed);
 }
 
 }  // namespace

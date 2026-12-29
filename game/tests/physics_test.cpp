@@ -1,6 +1,7 @@
 // physics_test.cpp - test harness: the cases on which the routines of physics_*.cpp are compared with the game's own
 // (routine_test.h). Each takes bodies of the battle's things and draws at random what the routine reads.
 #include "game/battle/physics/physics.h"
+#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
 

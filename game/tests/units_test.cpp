@@ -1,6 +1,7 @@
 // units_test.cpp - test harness: the cases on which the routines of units.cpp and unit_*.cpp are compared with the game's own
 // (routine_test.h). Each takes a unit of the battle and draws at random what the routine reads.
 #include "game/battle/maths/calculations.h"
+#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include "ai_test.h"
 #include "routine_test.h"
@@ -18,7 +19,7 @@ constexpr s32 WHOLE_16_MIN = -32768, WHOLE_16_MAX = 32767;
 
 
 // A unit that is gone leaves its numbers in its place, but its table of routines is one without any
-bool is_there(u32 place) { return unit::type(place) && routine_in(unit::routines(place), own_routine::KIND); }
+bool is_there(u32 place) { return unit::type(place) && routine_in(unit::routines(place), thing::KIND); }
 
 std::vector<u32> units_in_battle() {
     std::vector<u32> units;
@@ -822,7 +823,7 @@ std::vector<u32> items_that_lie() {
     std::vector<u32> items;
     for (u32 i = 0; i < items_most(); i++) {
         const u32 one = items_at() + i * item::SIZE;
-        if (item::type(one) && thing::routines(one) && routine_in(thing::routines(one), own_routine::KIND)) items.push_back(one);
+        if (item::type(one) && thing::routines(one) && routine_in(thing::routines(one), thing::KIND)) items.push_back(one);
     }
     return items;
 }
