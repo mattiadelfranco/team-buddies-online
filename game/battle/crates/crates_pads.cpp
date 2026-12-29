@@ -63,8 +63,6 @@ void write_vector(u32 at, Vector vector) {
     position::z.set(at, vector.z);
 }
 
-u32 sides_of(Box box) { return box.wide | box.high << 2 | box.deep << 4; }
-
 bool pad_holds(u32 pad, s32 x, s32 z) {
     const s32 from_x = pad::x(pad);
     const s32 from_z = pad::z(pad);
@@ -172,7 +170,7 @@ bool join(CPU* c, u32 pad, u32 first, u32 other, Side side) {
     crate::flags.set(goes, (crate::flags(goes) | crate::OVER) & ~(crate::PUT_ON_PAD | crate::REFUSED));
     pad_fill(pad, stays, stays);
     // a pile that is blue already is counted a second time among the battle's blue crates: so does the game
-    if (crate::flags(goes) & crate::BLUE) make_blue(c, stays);
+    if (crate::flags(goes) & crate::BLUE) make_blue(stays);
     look_for_piles(stays);
     shape_as_box(c, stays);
     return true;
@@ -310,7 +308,7 @@ bool put_on_pad(CPU* c, u32 crate, u32& layer) {
     crate::y.set(crate, (s16)(ground - layer * SQUARE));
     pad::last_put.set(pad, mem_read32(CLOCK));
     const bool red = !(crate::flags(crate) & crate::COLOURS);
-    if (red && mem_read32(RULES) & ALL_CRATES_BLUE) make_blue(c, crate);
+    if (red && mem_read32(RULES) & ALL_CRATES_BLUE) make_blue(crate);
     crate::on_pad.set(crate, number);
     crate::pad_square.set(crate, square_x | layer << 8 | square_z << 16);
     look_for_piles(crate);
@@ -337,46 +335,9 @@ bool join_neighbours(CPU* c, u32 crate) {
     crate::flags.set(crate, crate::flags(crate) & ~crate::PUT_ON_PAD);
     return false;
 }
-} // namespace crates
 
-// GAME 800E5AD4: a crate comes down: if it is over a pad, it is put there. Takes the crate, and where to write the layer
-// it stands on (s16), or 0. Gives 1 when it was put on a pad; 0 when it is over none, or its square there is full.
-void crate_put_on_pad(CPU* c) {
-    const u32 crate = c->r[4];
-    const u32 layer_at = c->r[5];
-    u32 layer = 0;
-    const bool put = put_on_pad(c, crate, layer);
-    if (put && layer_at) mem_write16(layer_at, (u16)layer);
-    c->r[2] = put;
-}
-
-// GAME 800E5EB4: a crate that was just put down, or a pile that just grew, joins what stands against it. If nothing does,
-// it is finished for now, and shows what it gives. Takes the crate. Gives 1 when two became one: it is to be asked again.
-void crate_join_neighbours(CPU* c) {
-    const u32 crate = c->r[4];
-    c->r[2] = join_neighbours(c, crate);
-}
-
-// GAME 800E62F4: makes two piles that stand against each other into one, if they fit. Takes the pad, the first pile, the
-// other one, and the side of the first on which the other stands (Side). Gives 1 when they did.
-void crate_join_two(CPU* c) {
-    const u32 pad = c->r[4];
-    const u32 first = c->r[5];
-    const u32 other = c->r[6];
-    const Side side = (Side)(c->r[7] & 0xFF);
-    c->r[2] = join(c, pad, first, other, side);
-}
-
-// GAME 800E96E4: a pile was opened: what stands on top of it flies off. Takes the pad and the pile.
-void crate_scatter_above(CPU* c) {
-    const u32 pad = c->r[4];
-    const u32 pile = c->r[5];
-    pad_scatter_above(c, pad, pile);
-}
-
-// GAME 800E98AC: a team's base is lost: its pad blows up, and all that stands on it flies off. Takes the pad.
-void crate_pad_destroyed(CPU* c) {
-    const u32 pad = c->r[4];
+// The pad of a lost base blows up, and all that stands on it flies off.
+void pad_destroyed(CPU* c, u32 pad) {
     unmark_tiles(c, pad);
     blow_up(c, pad);
     pad::off.set(pad, 1);
@@ -387,3 +348,17 @@ void crate_pad_destroyed(CPU* c) {
     team::captain.set(team, 0);
     team::build_item.set(team, 0);
 }
+} // namespace crates
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
+// GAME 800E5AD4 (a crate, where to write the layer it stands on or 0): the only one that gives a second answer
+u32 crate_put_on_pad(CPU* c) {
+    u32 layer = 0;
+    const bool put = put_on_pad(c, c->r[4], layer);
+    if (put && c->r[5]) mem_write16(c->r[5], (u16)layer);
+    return put;
+}
+u32 crate_join_neighbours(CPU* c) { return join_neighbours(c, c->r[4]); }                         // GAME 800E5EB4
+u32 crate_join_two(CPU* c) { return join(c, c->r[4], c->r[5], c->r[6], (Side)(c->r[7] & 0xFF)); } // GAME 800E62F4
+void crate_scatter_above(CPU* c) { pad_scatter_above(c, c->r[4], c->r[5]); }                      // GAME 800E96E4
+void crate_pad_destroyed(CPU* c) { pad_destroyed(c, c->r[4]); }                                   // GAME 800E98AC
