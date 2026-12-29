@@ -35,8 +35,6 @@ const std::vector<Subject> SUBJECTS = {
         {"pile_of_black", 0x800B57F4, U8, 10},
     }},
     {"match", {
-        {"seconds_of_silence", 0x8004788C, U16, 1},
-        {"phrases", 0x800478EC, U16, 7},
         {"beside_meeting", 0x80053470, S16, 3},
     }},
     {"models", {
