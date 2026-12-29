@@ -2,6 +2,7 @@
 #include "disc_files.h"
 #include "file_routines.h"
 #include "level_texts.h"
+#include "own_sounds.h"
 #include "converter/game_data.h"
 #include "shared/files.h"
 #include "game/console/psx.h"
@@ -69,12 +70,13 @@ bool disc_files_open() {
         s_files.push_back(found->second);
     s_listed = std::move(listed);
     level_texts::open();
+    own_sounds::open();
     s_hash = hash_of(bytes.data(), bytes.size());
     plog("game data: %zu files, fnv %016llx\n", s_files.size(), (unsigned long long)s_hash);
     return !s_files.empty();
 }
 
-u64 disc_files_hash() { return s_hash ^ level_texts::hash(); }
+u64 disc_files_hash() { return s_hash ^ level_texts::hash() ^ own_sounds::hash(); }
 
 bool disc_file(u32 number, std::vector<u8>& bytes) {
     if (number >= s_files.size()) return false;

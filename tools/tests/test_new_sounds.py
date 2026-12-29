@@ -57,6 +57,18 @@ class NewSounds(unittest.TestCase):
             self.assertEqual(listed[file], f"{tool.fnv(data):016x}")
             self.assertEqual(tool.read_wav(self.game / file).rate, RATE)
 
+    def test_what_is_put_in_the_game_repeats_only_where_it_has_to(self):
+        self.put("034-scudo", tool.Sound([500, -500] * 900, 44100))
+        self.put("032-power-up", tool.Sound([500, -500] * 900, 44100, 7))
+        self.out.mkdir()
+        quiet(tool.put, self.new, self.out)
+        self.assertEqual(tool.read_wav(self.out / "034-scudo.wav").repeats_from, 0)
+        self.assertIsNone(tool.read_wav(self.out / "032-power-up.wav").repeats_from)
+
+    def test_the_game_has_a_sound_for_each_name(self):
+        files = {path.stem for path in tool.TABLE.parent.glob("*.wav")}
+        self.assertEqual(files, {name.rsplit("/", 1)[-1] for name in self.table})
+
     def test_an_engine_repeats_from_its_beginning(self):
         name = next(name for name in self.table if "motore" in name)
         self.put(name.rsplit("/", 1)[-1], tool.Sound([500, -500] * 900, 44100))

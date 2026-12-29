@@ -6,8 +6,10 @@
   new_sounds.py check FOLDER NEW                what is in NEW, against the list in FOLDER: missing, unknown, out of measure
   new_sounds.py try   GAME_DATA FOLDER NEW OUT  a copy of GAME_DATA in OUT with the new sounds in it, to play with
 
+  new_sounds.py put   NEW                       the new effects in sounds/, as the game reads them (after a check): from then on it has those
+
 GAME_DATA is the folder that convert_disc made from the player's disc. What `give` writes is the disc's: it never goes in
-the repository. The names are ours: those of the effects are in tools/new_sounds.txt, those of voices and music are made here
+the repository. The names are ours: those of the effects are in sounds/effects.txt, those of voices and music are made here
 of who is heard, when and in which language. The game has some sounds several times: they have one name, and the new sound
 goes in all those places.
 """
@@ -20,7 +22,7 @@ import sys
 from array import array
 from pathlib import Path
 
-TABLE = Path(__file__).with_name("new_sounds.txt")
+TABLE = Path(__file__).resolve().parents[1] / "sounds/effects.txt"
 LIST = "elenco.csv"
 COLUMNS = ["nome", "dove si sente", "durata (s)", "durata massima (s)", "frequenza (Hz)", "canali", "si ripete",
            "la ripetizione parte da (s)", "volume medio (dB)", "copie nel gioco", "posti nel gioco"]
@@ -150,8 +152,12 @@ def wav_bytes(sound):
 def effects(_):
     for line in TABLE.read_text(encoding="utf-8").splitlines():
         if line.strip() and not line.startswith("#"):
-            name, places, where = (part.strip() for part in line.split("|"))
+            name, places, where = (part.strip() for part in line.split("|")[:3])
             yield name, where, places.split()
+
+
+def effects_that_repeat():
+    return {line.split("|")[0].strip() for line in TABLE.read_text(encoding="utf-8").splitlines() if line.endswith("| si ripete")}
 
 
 class Language:
@@ -401,7 +407,22 @@ def try_in_game(game_data, folder, new, out):
     print(f"\n{len(good)} suoni nuovi in {out}, in {len(changed)} posti del gioco")
 
 
-COMMANDS = {"give": (give, 3), "check": (check, 2), "try": (try_in_game, 4)}
+def put(new, folder=TABLE.parent):
+    """One that repeats does so from its beginning, if its file says nothing else."""
+    known, repeating = {name.rsplit("/", 1)[-1]: name for name, _, _ in effects(None)}, effects_that_repeat()
+    files = {path.stem: path for path in names_in(new).values()}
+    for name in files.keys() - known.keys():
+        raise SystemExit(f"{name}: non è il nome di un effetto")
+    for name, path in files.items():
+        sound = read_wav(path)
+        if sound.rate != RATE:
+            raise SystemExit(f"{name}: {sound.rate} Hz, ma il gioco li vuole a {RATE}")
+        sound.repeats_from = (sound.repeats_from or 0) if known[name] in repeating else None
+        (folder / f"{name}.wav").write_bytes(wav_bytes(sound.for_one_ear()))
+    print(f"{len(files)} suoni in {folder}")
+
+
+COMMANDS = {"put": (put, 1), "give": (give, 3), "check": (check, 2), "try": (try_in_game, 4)}
 
 
 def main(words):

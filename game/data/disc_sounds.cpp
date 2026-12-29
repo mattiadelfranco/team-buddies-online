@@ -1,6 +1,7 @@
 // disc_sounds.cpp - see disc_sounds.h. Of a WAV file only what converter/wav.cpp writes is read.
 #include "disc_sounds.h"
 #include "disc_files.h"
+#include "own_sounds.h"
 #include "converter/game_data.h"
 #include "game/console/psx.h"
 #include <map>
@@ -15,7 +16,9 @@ u32 number_at(const std::vector<u8>& bytes, size_t at) {
 }
 
 // A WAV file is a row of chunks after its first 12 bytes: four letters, how many bytes, then those
-DiscSound read_wav(const std::vector<u8>& bytes) {
+}  // namespace
+
+DiscSound read_sound(const std::vector<u8>& bytes) {
     constexpr size_t FIRST_CHUNK = 12, CHUNK_HEAD = 8, RATE = 4, LOOP_BEGINS = 44;
     DiscSound sound{};
     for (size_t at = FIRST_CHUNK; at + CHUNK_HEAD <= bytes.size();) {
@@ -32,6 +35,8 @@ DiscSound read_wav(const std::vector<u8>& bytes) {
     return sound;
 }
 
+namespace {
+
 // The list has a line for each sound: its file, its place there, its bytes
 std::map<u32, std::vector<u32>> read_list() {
     const std::vector<u8> bytes = converted_file(game_data::SOUND_LIST);
@@ -44,8 +49,9 @@ std::map<u32, std::vector<u32>> read_list() {
 }  // namespace
 
 std::shared_ptr<const DiscSound> disc_sound(u32 file, u32 place) {
+    if (std::shared_ptr<const DiscSound> own = own_sounds::in_place_of(file, place)) return own;
     std::shared_ptr<const DiscSound>& kept = s_kept[{file, place}];
-    if (!kept) kept = std::make_shared<const DiscSound>(read_wav(converted_file(game_data::sound_name(file, place))));
+    if (!kept) kept = std::make_shared<const DiscSound>(read_sound(converted_file(game_data::sound_name(file, place))));
     return kept;
 }
 
