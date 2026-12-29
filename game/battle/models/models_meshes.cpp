@@ -7,6 +7,7 @@
 #include "game/battle/pictures/thing_pictures.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/buddies/units.h"
+#include "game/recompiled/game_call.h"
 #include <algorithm>
 
 namespace models {

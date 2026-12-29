@@ -81,7 +81,7 @@ void throw_aside(CPU* c, u32 the_vehicle, const Touch& touch) {
     const Vector from = vector_at(the_vehicle + vehicle::POSITION);
     const u32 away = maths::angle_of(body::x(touch.its_part) - from.x, body::z(touch.its_part) - from.z);
     const s32 pace = (s16)vehicle::pace(the_vehicle);
-    call_own(c, touch.thing, THROW, away & 0xFFFF, (u16)pace, (u32)(s16)(-2 * pace));
+    crates::fly_off(c, touch.thing, (u16)away, (s16)pace, (s16)(-2 * pace));
 }
 
 void meet_crate(CPU* c, u32 the_vehicle, const Touch& touch) {

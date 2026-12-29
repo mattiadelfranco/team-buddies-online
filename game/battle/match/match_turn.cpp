@@ -16,6 +16,7 @@
 #include "game/battle/sounds/sound_steps.h"
 #include "game/battle/input/battle_pads.h"
 #include "game/console/psx.h"
+#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"

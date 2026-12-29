@@ -1,20 +1,14 @@
 // units.h - shared by the files of the units family (units.cpp and unit_*.cpp): the game's arithmetic on directions, and
 // what one file asks of another.
 #pragma once
+#include "game/battle/crates/crates.h"
 #include "game/battle/items/powerup_routines.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/game_records.h"
-#include "game/battle/memory/own_routines.h"
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
 #include "species_types.h"
 #include "unit_routines.h"
-
-// Some of the routines in the table a type of the game has (own_routines.h), for the families that have no types of ours yet
-namespace own_routine {
-inline constexpr u32 KIND = 3;
-inline constexpr u32 THROW = 12;               // a crate's only: (the angle, how fast, how fast upwards)
-}
 
 constexpr u32 LOUDEST = 4095;
 // -> 0: it says something else already
@@ -24,7 +18,7 @@ inline u32 say(CPU* c, u32 buddy, u32 sound) {
 
 // The crate in its arms flies off the way the unit looks; the unit still points at it
 inline void fling_carried(CPU* c, u32 buddy, u32 speed, s32 upwards) {
-    call_own(c, unit::carries(buddy), own_routine::THROW, (u16)unit::facing(buddy), speed, (u32)upwards);
+    crates::fly_off(c, unit::carries(buddy), (u16)unit::facing(buddy), (s16)speed, (s16)upwards);
 }
 
 constexpr s16 SHIELD = 68;                     // a power-up, as a toy
