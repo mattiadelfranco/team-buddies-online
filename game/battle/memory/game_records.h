@@ -485,7 +485,6 @@ inline constexpr Field<s16> angle_across{16}, angle_down{18};   // how wide and 
 inline constexpr Field<u32> distance{20};         // from the eye to the picture, in pixels
 inline constexpr Field<u32> flags{24};
 inline constexpr u32 OFF_SCREEN = 0x1;            // nothing of it is on the screen
-inline constexpr Field<u32> step{28}, draw{32};   // -> the routines that go on by one picture, and draw it
 inline constexpr u32 SIZE = 36;
 }
 namespace camera {
@@ -2408,7 +2407,7 @@ inline constexpr Field<u16> players{2};            // so many teams, the first o
 inline constexpr Field<u16> teams{4};              // so many teams were asked for
 inline constexpr Field<u16> map{6};                // the number of the battle's map
 inline constexpr Field<u32> screens{8};             // how the screen is shared out; ONE_VIEW: it is not
-inline constexpr u32 ONE_VIEW = 0;
+enum Shared : u32 { ONE_VIEW, TWO_VIEWS, THREE_VIEWS, FOUR_VIEWS };
 inline constexpr Field<u32> word_12{12};           // NONE: the units of a player alone begin as the level says; else FIRST_TOYS
 inline constexpr u32 FIRST_TOYS = 41;              // and which choice of toys the crates make
 inline constexpr u32 NONE = ~0u;

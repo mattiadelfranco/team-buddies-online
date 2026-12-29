@@ -8,6 +8,14 @@ void hud_read_view(u32 its_picture, u32 its_camera, u32 view); // a view begins:
 int hud_view_now();                                  // its number
 void hud_view_reaches_screen(int view);              // it is in the list going out
 void hud_view_list_end();
+// What the view being drawn shows besides (view_drawing.cpp)
+void hud_radar(u32 a_view, s32 heading);             // the angle its camera looks at
+void hud_scores(u32 own_team);
+void hud_zones();                                    // the signs of Domination's zones: with one view
+void hud_zones_of_view(u32 a_view);                  // and with more
+// What the views share (over_views.cpp)
+void hud_map();                                      // three or four views have one map, in place of their radars
+void hud_clock(int seconds_left);                    // how long the battle still goes on
 void hud_view_frame();                               // a frame was shown
 float hud_view_boxes_unit(double vh);                 // the build boxes' unit: smaller in split screen, like their view
 int hud_view_rows();                                  // how many counters the first view has: 2 (health, ammo), 3 with the team's base

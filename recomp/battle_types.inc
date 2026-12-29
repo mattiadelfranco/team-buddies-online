@@ -5,7 +5,6 @@
     {"ENG", 0x80070BD0u, "mem_read16", "type_if_mission"},
     {"ENG", 0x80073A5Cu, "mem_read16", "type_if_mission"},
     {"ENG", 0x8007ABCCu, "mem_read16", "type_if_mission"},
-    {"ENG", 0x800A313Cu, "mem_read16", "type_if_mission"},
     {"ENG", 0x800A5068u, "mem_read16", "type_if_mission"},
     {"ENG", 0x800A56F4u, "mem_read16", "type_if_mission"},
     {"ENG", 0x800A633Cu, "mem_read16", "type_if_mission"},

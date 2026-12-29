@@ -25,6 +25,7 @@ void begin_rhythm();
 enum What : u32 { SCREEN_ON = 1, DRAW = 2, WIPE = 4 };
 void show_and_draw(u32 what);
 void go_to_next(CPU* c, u32 what);    // the picture made is finished and shown when its time has come, and the next begins
+void go_to_next_view(u32 what);       // the list of one view goes out, and the next view's begins, of the same picture
 void begin_list();                    // of the picture being made: it is empty,
 void begin_commands();                // and so is the room for its commands
 
