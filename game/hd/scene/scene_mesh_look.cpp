@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <unordered_map>
 
 namespace scene {
@@ -191,6 +192,10 @@ void add_half_seen(Drawing& drawing, const PlacedMesh& placed) {
 // ----------------------------------------------------------------
 void add_mesh(Drawing& drawing, const PlacedPart& part, const MeshStyle& style) {
     if (!part.polygons) return;
+    static std::set<std::pair<u32, u32>> told;   // PROBE, never merged: the disc's shapes that are drawn
+    if (told.insert({part.polygons, part.look.picture}).second)
+        plog("probe mesh %08X picture %s thing kind %u number %u part %u\n", hd_mesh_hash(part.polygons), thing_pictures::picture(part.look.picture).name.c_str(),
+             hd_in_ram(part.who.at) ? mem_read8(part.who.at) : 0, hd_in_ram(part.who.at) && hd_in_ram(mem_read32(part.who.at + 284)) ? mem_read32(mem_read32(part.who.at + 284)) : 0, part.who.part);
     if (part.look.is_see_through) add_half_seen(drawing, {part.who, part.place, mesh_at(part.polygons), part.look});
     else drawing.solid(part.who, part.place, kept_solid(hash_of(part, style), part.look, style, [&] { return mesh_at(part.polygons); }));
 }

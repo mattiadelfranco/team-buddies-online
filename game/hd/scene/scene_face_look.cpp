@@ -3,6 +3,9 @@
 #include "game/hd/models/picture_part.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <set>
+#include <string>
 
 namespace scene {
 namespace {
@@ -92,6 +95,15 @@ void put_drawing(PaintedFace& painted_face, const MeshFace& face, const Look& lo
         painting.shapes = hd_picture_shapes(drawing);
         return painting;
     });
+}
+
+// PROBE, never merged: which of the disc's pictures are seen or asked for a drawing of ours, once each
+void tell(const char* what, const Look& look, const Box& box, int drawing) {
+    static std::set<std::string> told;
+    char line[160];
+    snprintf(line, sizeof line, "probe %s %s row %u drawing %d", what, thing_pictures::picture(look.picture).name.c_str(),
+             (look.picture_colours - thing_pictures::picture(look.picture).first_row) / thing_pictures::NEXT_ROW, drawing);
+    if (told.insert(line).second) plog("%s box %d,%d,%d,%d\n", line, box.left, box.top, box.right, box.bottom);
 }
 
 // The game's picture, dot by dot
@@ -247,6 +259,7 @@ std::vector<PaintedFace> faces_as_drawn(const Mesh& mesh, const Look& look, cons
         } else {
             Box box = box_of(face, look);
             const int drawing = has_picture_instead(part_of_picture(look, box)) ? -1 : drawing_for(face, look, style, box);
+            tell(drawing >= 0 ? "ours" : "DISC", look, box, drawing >= 0 ? 1 : -1);
             if (drawing >= 0) {
                 put_drawing(one, face, look, drawing, paintings);
                 one.is_outlined = !hd_picture_open(drawing, box.bottom);   // that part has gaps, and a line of its own around its shapes
