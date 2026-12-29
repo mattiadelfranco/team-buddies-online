@@ -43,7 +43,10 @@ BOSS_METAL = paint(112, 112, 124)
 ORANGE = paint(226, 158, 22)
 GREEN = paint(22, 142, 42)
 SOFT_BLACK = paint(40, 40, 46, 0.7)   # a black thing, where DARK is a hole in one
-SHOT = paint(236, 236, 236, 0.66)        # bombs and missiles
+SHOT_PAINT = paint(84, 22, 132)._replace(team=True)   # missiles and bombs: the colour of who fires them (scene_shots.cpp)
+SHOT_METAL = paint(196, 198, 204, 0.5)
+GREY_FIN = paint(112, 114, 122)
+BLAZE = paint(236, 150, 24, 0.9)          # around the fire at a missile's back
 LEAD = paint(152, 152, 154)           # bare metal on what flies
 
 # ---- animals

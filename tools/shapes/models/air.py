@@ -1,11 +1,10 @@
 """What flies: the plane and the biplane, the microlite, the helicopter and the two jump jets, and the two stealth bombers,
 which share their shape and their wheels."""
 import math
-from hd_arms import cross, sub
 from shapes.palette import BRIGHT_METAL, DARK, DIM_METAL, ENAMEL, HULL, LEAD, METAL, NIGHT, PALE, PANEL, STEALTH, YELLOW, flat
 from shapes.solid import MIDDLE, block, both, lofted, part, rod, slab, turned_on
 from shapes.tank_parts import TILTED
-from shapes.vehicle_parts import opening, wheel
+from shapes.vehicle_parts import lying_on, opening, wheel
 
 ASKEW = ((0, 1, 0), (0.025, 0, -1), (1, 0, 0.025))
 LEANING = ((0, 0.976, -0.219), (0, 0.219, 0.976), (-1, 0, 0))     # how the wheels under a plane lie
@@ -135,13 +134,6 @@ def jump_jet(hull, panel, **only):
 
 
 # ---------------------------------------------------------------- the stealth plane
-def lying_on(look, outline, a, b, c, thick=6):
-    """A mark seen from above as an outline [(x, z)...], on the plane through three points"""
-    n = cross(sub(b, a), sub(c, a))
-    height = lambda x, z: a[1] - (n[0] * (x - a[0]) + n[2] * (z - a[2])) / n[1]
-    return slab(flat(look), "y", outline, -30, thick).each(lambda p: (p[0], p[1] + height(p[0], p[2]), p[2]), lambda w: w)
-
-
 TIP, HUMP = 722, 270         # how far ahead the nose ends, and where it begins
 SLOPE = ((-190, 163, -136), (190, 163, -136), (0, -14, -312))     # behind the seat, down to the tail
 SEAT = leaning(opening(MIDDLE, 124), -17.5, 116, 130)
