@@ -139,30 +139,27 @@ u32 make_cloud_at(u32 cloud, u32 at, u32 speed, const CloudLook& look) {
     return cloud;
 }
 
-// ENG 80086228: makes a cloud.
-// in: the effect, -> its place, -> a speed that is added to its own or 0, its kind; then its size, its picture, its
-// colour, and how much of it is lost in each step once it fades. out: the effect
-u32 make_cloud(CPU* c) {
-    const CloudLook look = {c->r[7], (s16)stacked_argument(c, 0), (u8)stacked_argument(c, 1), stacked_argument(c, 2), stacked_argument(c, 3)};
-    return make_cloud_at(c->r[4], c->r[5], c->r[6], look);
-}
-
-// ENG 80086B84: a step of a cloud.
-// in: the cloud. out: 0 when it is over
-u32 step_cloud(CPU* c) {
+bool step_cloud(u32 cloud) {
     constexpr u32 COLOUR = 0xFFFFFF;
-    const u32 cloud = c->r[4], kind = cloud_effect::kind(cloud), age = cloud_effect::age(cloud);
+    const u32 kind = cloud_effect::kind(cloud), age = cloud_effect::age(cloud);
     seen_effect::speed.set(cloud, 1, (s16)(seen_effect::speed(cloud, 1) + seen_effect::gravity(cloud)));
     write_vector(cloud, sum(vector_at(cloud), vector_at(seen_effect::speed.at(cloud, 0))));
 
-    if (age > cloud_effect::lifetime(cloud)) return 0;
+    if (age > cloud_effect::lifetime(cloud)) return false;
     if (age > cloud_effect::fades_from(cloud))
         seen_effect::colour.set(cloud, seen_effect::colour(cloud) - cloud_effect::colour_loss(cloud));
     if (kind == FLIPS_THROUGH) seen_effect::look.set(cloud, (u8)(seen_effect::look(cloud) + 1));
     if (kind == BURNS) show_next_flame(cloud);
     cloud_effect::age.set(cloud, (u16)(cloud_effect::age(cloud) + 1));
     seen_effect::colour.set(cloud, seen_effect::colour(cloud) & COLOUR);
-    return 1;
+    return true;
 }
+
+// ---- still called by their addresses (recomp/effects.inc)
+u32 make_cloud(CPU* c) {                               // ENG 80086228
+    return make_cloud_at(c->r[4], c->r[5], c->r[6], {c->r[7], (s16)stacked_argument(c, 0), (u8)stacked_argument(c, 1),
+                                                     stacked_argument(c, 2), stacked_argument(c, 3)});
+}
+u32 step_cloud(CPU* c) { return step_cloud(c->r[4]); } // ENG 80086B84
 
 }

@@ -814,8 +814,7 @@ void run_rule(CPU* c, u32 some_rule) {
 
 void step_ending(CPU* c, u32 some_ending) {
     if (is_part(AN_ENDING, some_ending)) return;
-    c->r[4] = some_ending;                 // six_not_over reads it there: with 5 or 6 teams the port decides a Death Match's end
-    if (g_six && six_not_over(c)) return;
+    if (g_six && six_not_over(c, some_ending)) return;   // with 5 or 6 teams the port decides a Death Match's end
     step_whole_ending(c, some_ending);
 }
 

@@ -6,6 +6,7 @@
 #include "game/data/match_numbers.h"
 #include "game/data/mind_numbers.h"
 #include "game/data/model_numbers.h"
+#include "game/data/vehicle_numbers.h"
 #include "game/recompiled/region.h"
 
 namespace {
@@ -46,5 +47,17 @@ void numbers_test() {
     compare("phrases", match.phrases, ra(0x800478ECu));
     compare("beside_meeting", match.beside_meeting, ra(0x80053470u));
     compare("folders_with_dress", model_numbers().folders_with_dress, ra(0x800BD8C0u));
+    const VehicleNumbers& vehicles = vehicle_numbers();
+    compare("frames_of_move", vehicles.frames_of_move, ra(0x80119858u));
+    compare("walker_parts", vehicles.walker_parts, ra(0x80119884u));
+    compare("boss_parts", vehicles.boss_parts, ra(0x801198A0u));
+    compare("leg_points", vehicles.leg_points, ra(0x80119818u));
+    compare("thrown_from", vehicles.thrown_from, ra(0x800C7404u));
+    compare("thrown_by", vehicles.thrown_by, ra(0x800C740Cu));
+    compare("middle_of_aeroplane", vehicles.middle_of_aeroplane, ra(0x800C6EC4u));
+    compare("middle_of_walker", vehicles.middle_of_walker, ra(0x800C717Cu));
+    compare("middle_of_boss", vehicles.middle_of_boss, ra(0x800C73FCu));
+    compare("unshielded_sides", vehicles.unshielded_sides, ra(0x800C7264u));
+    compare("unshielded_middle", vehicles.unshielded_middle, ra(0x800C726Cu));
     plog("numbers test: the files and the programs agree\n");
 }

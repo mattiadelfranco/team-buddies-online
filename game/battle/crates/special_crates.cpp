@@ -6,6 +6,10 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/rules/rules.h"
 #include "shared/team_colours.h"
 #include "crates.h"
 #include "special_crates.h"
@@ -21,29 +25,15 @@ const u32 LAST_TAKEN = ra(0x8011A370u);              // the place that was taken
 const u32 WAIT = ra(0x8011A374u);                    // s32: steps until the next one may come
 constexpr u32 MAP_WITH_SPECIAL_CRATES = 4;           // the mission's
 
-const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);       // (a body, where its middle comes)
-const u32 ROUTINE_LAY_OUT_LIST = ra(0x8007490Cu);    // (a list, how many places)
-const u32 ROUTINE_TAKE_PLACE = ra(0x800749C4u);      // (a list) -> the place taken
-const u32 ROUTINE_FREE_PLACE = ra(0x80074A34u);      // (a list, the place)
 
-const u32 ROUTINE_NEW_DRAWN = ra(0x800ADA68u);       // () -> the record of what is drawn for a thing (figure)
-const u32 ROUTINE_MAKE_DRAWN = ra(0x800ADAD8u);      // (that record, which kind of models, which of them)
-const u32 ROUTINE_FREE_FIGURE = ra(0x800AE058u);     // (an animated figure)
-const u32 ROUTINE_FREE_DRAWN = ra(0x800ADAB0u);      // (what was drawn for a thing)
 
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
 const u32 ROUTINE_FIRST_UNIT = ra(0x800E38E8u), ROUTINE_NEXT_UNIT = ra(0x800E3D7Cu);   // of all; after the last the first again
 const u32 ROUTINE_MIND_SEES = ra(0x800CD3D4u);       // (a mind, a crate)
 const u32 ROUTINE_ZONES_AT = ra(0x800EC824u);        // (-> a place, where to list them): how many sensors' zones it is in
-const u32 ROUTINE_BALL_IN_GOAL = ra(0x800ECD10u);    // (a goal's sensor, the ball)
 
-const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);       // () -> room for a small effect, 0 when there is none
-const u32 ROUTINE_BLAST_MARK = ra(0x80087178u);      // (that room, -> a place, its size, how much higher)
-const u32 ROUTINE_SHOW_EDGE_GLOW = ra(0x80087264u);  // (that room, x, y, z, its size)
 const u32 ROUTINE_MAKE_CRATER = ra(0x800AC1F0u);     // (-> a place, how wide, how deep, how much it hurts)
 const u32 ROUTINE_FIND_TOUCHED = ra(0x8006CA58u);    // (kinds of thing, a body, where to list them): how many it touches
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
-const u32 ROUTINE_SHOW_CLOUD = ra(0x80086228u);      // (an effect, -> where, 0, which look, size, 3, colour, colour at its end)
 
 using shots::Vector;
 
@@ -96,14 +86,13 @@ void stop_at_edge(u32 ball, const Field<s16>& place, const Field<s16>& speed, s3
     place.set(ball, (s16)(comes_to <= least ? least + 1 : most - 1));
 }
 
-void stay_on_map(CPU* c, u32 ball) {
+void stay_on_map(u32 ball) {
     constexpr u32 GLOW = 500;
     const s16 x = (s16)(crate::x(ball) + (crate::speed_x(ball) >> 6));
     const s16 y = (s16)(crate::y(ball) + (crate::speed_y(ball) >> 6));
     const s16 z = (s16)(crate::z(ball) + (crate::speed_z(ball) >> 6));
     if (x > edge(LEAST_X) && z > edge(LEAST_Z) && x < edge(MOST_X) && z < edge(MOST_Z)) return;
-    const u32 glow = call_game(c, ROUTINE_NEW_SPARK);
-    call_game(c, ROUTINE_SHOW_EDGE_GLOW, {glow, (u32)(s32)x, (u32)(s32)y, (u32)(s32)z, GLOW});
+    effects::make_edge_glow_at(effects::take_small_effect(), {x, y, z}, GLOW);
     stop_at_edge(ball, crate::x, crate::speed_x, x);
     stop_at_edge(ball, crate::z, crate::speed_z, z);
 }
@@ -130,7 +119,7 @@ void look_for_goals(CPU* c, u32 ball) {
         const u32 goal = mem_read32(zone_here_place(zones, (left - 1) * 4));
         if (sensor::mode(goal) != sensor::GOAL || !special_crate::team(ball)) continue;
         const bool is_new = goal != special_crate::last_goal(ball);
-        if (is_new || (s32)special_crate::steps_left(ball) <= 0) call_game(c, ROUTINE_BALL_IN_GOAL, goal, ball);
+        if (is_new || (s32)special_crate::steps_left(ball) <= 0) rules::ball_in_goal(c, goal, ball);
         special_crate::last_goal.set(ball, goal);
     }
 }
@@ -143,9 +132,8 @@ void burst(CPU* c, u32 ball) {
     constexpr u32 REACHED = 1u << KIND_UNIT | 1u << KIND_CRATE | 1u << KIND_TOY | 1u << KIND_VEHICLE | 1u << KIND_SCENERY;
     const u32 place = place_of(ball);
     sounds::play_of_vehicle(BANG, place);
-    const u32 mark = call_game(c, ROUTINE_NEW_SPARK);
-    call_game(c, ROUTINE_BLAST_MARK, mark, place, MARK);
-    call_game(c, ROUTINE_MAKE_CRATER, place, CRATER, DEPTH);
+    effects::make_mark_at(effects::take_small_effect(), place, MARK, 0);
+    call_game(c, ROUTINE_MAKE_CRATER, place, CRATER, DEPTH, 0);
     set_ball_body(ball, REACH);      // it hits all that is within reach
     const StackRoom room(c, TOUCHES_MOST * 4);
     const u32 touched = room.address();
@@ -164,7 +152,7 @@ Vector end_of_fuse(u32 ball) {
 
 // The fuse sparks in the colour of the team it counts for, else in yellow
 void show_fuse(CPU* c, u32 ball) {
-    constexpr u32 LOOK = 3, SIZE = 160;
+    constexpr s32 SIZE = 160;
     constexpr u32 YELLOW = 0x205070, FADES = 0x101;
     if (!is_lit(ball)) return;
     const StackRoom room(c, position::SIZE);
@@ -174,14 +162,12 @@ void show_fuse(CPU* c, u32 ball) {
     const u32 its_team = special_crate::team(ball);
     if (its_team && setup::has(MATCH_SETUP, battle_trait::BALL)) {
         const u32 colour = team_colours::as_in_game(team_colours::of((int)team::colour(its_team)).plain);
-        const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-        const u32 spark = call_game(c, ROUTINE_SHOW_CLOUD, {effect, at, 0, LOOK, SIZE, 3, colour, 0});
+        const u32 spark = effects::make_cloud_at(effects::take_effect(), at, 0, {effects::NARROW_FOUNTAIN, SIZE, 3, colour, 0});
         if (!spark) return;
         seen_effect::blend.set(spark, seen_effect::HALF_OF_EACH);
         cloud_effect::lifetime.set(spark, 12);
     } else {
-        const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-        const u32 spark = call_game(c, ROUTINE_SHOW_CLOUD, {effect, at, 0, LOOK, SIZE, 4, YELLOW, FADES});
+        const u32 spark = effects::make_cloud_at(effects::take_effect(), at, 0, {effects::NARROW_FOUNTAIN, SIZE, 4, YELLOW, FADES});
         if (!spark) return;
         cloud_effect::lifetime.set(spark, 6);
         seen_effect::speed.set(spark, 1, (s16)(seen_effect::speed(spark, 1) / 4));
@@ -204,10 +190,10 @@ void record_begin(CPU* c, u32 ball) {
     thing::routines.set(ball, CRATE_ROUTINES);
 }
 
-void begin_battle(CPU* c) {
+void begin_battle() {
     const bool scripted = setup::map(MATCH_SETUP) == MAP_WITH_SPECIAL_CRATES;
     mem_write16(BALL_PLACES, scripted ? 2 : setup::has(MATCH_SETUP, battle_trait::BALL) ? 1 : 0);
-    call_game(c, ROUTINE_LAY_OUT_LIST, BALL_LIST, mem_read16(BALL_PLACES));
+    lists::lay_out_list(BALL_LIST, mem_read16(BALL_PLACES));
 }
 
 void wait_for_next() {
@@ -226,13 +212,13 @@ u32 steps_left() {
 }
 
 u32 take_place(CPU* c) {
-    const u32 place = call_game(c, ROUTINE_TAKE_PLACE, BALL_LIST);
+    const u32 place = lists::take(BALL_LIST);
     mem_write32(LAST_TAKEN, place);
     return ball_at(place);
 }
 
-void give_back_place(CPU* c, u32 ball) {
-    call_game(c, ROUTINE_FREE_PLACE, BALL_LIST, (u32)(s32)crate::place(ball));
+void give_back_place(u32 ball) {
+    lists::give_back(BALL_LIST, (u32)(s32)crate::place(ball));
 }
 
 // High over the middle of the map, under its parachute
@@ -247,16 +233,16 @@ void begin(CPU* c, u32 ball, bool in_list) {
     crate::z.set(ball, 0);
     crate::speed_y.set(ball, COMES_DOWN_AT);
     special_crate::steps_left.set(ball, BURNS_FOR);
-    call_game(c, ROUTINE_MOVE_BODY, ball + crate::BODY, place_of(ball));
+    physics::put_middle_at(ball + crate::BODY, place_of(ball));
     set_ball_body(ball, RADIUS);
     special_crate::team.set(ball, 0);
     special_crate::last_goal.set(ball, 0);
     land_at_its_place(ball);
     crate::flags.set(ball, crate::flags(ball) | crate::PARACHUTE | crate::BALL);
-    const u32 its_figure = call_game(c, ROUTINE_NEW_DRAWN);
+    const u32 its_figure = figures::take_figure();
     figure::model.set(its_figure, 0);
     figure::bones.set(its_figure, 0);
-    call_game(c, ROUTINE_MAKE_DRAWN, its_figure, MODELS, BALL_MODEL);
+    figures::draw_as(its_figure, MODELS, BALL_MODEL);
     thing::skeleton.set(ball, its_figure);
     if (in_list) crate::place.set(ball, (s16)mem_read32(LAST_TAKEN));
 }
@@ -266,14 +252,14 @@ void end(CPU* c, u32 ball, bool place_too) {
     if (const u32 its_figure = thing::skeleton(ball)) {
         figure::model.set(its_figure, 0);
         if (const u32 bones = figure::bones(its_figure)) {
-            call_game(c, ROUTINE_FREE_FIGURE, bones);
+            figures::give_back_bones(bones);
             figure::bones.set(its_figure, 0);
         }
-        call_game(c, ROUTINE_FREE_DRAWN, its_figure);
+        figures::give_back_figure(its_figure);
     }
     thing::skeleton.set(ball, 0);
     crates::end(c, ball, false);
-    if (place_too) give_back_place(c, ball);
+    if (place_too) give_back_place(ball);
 }
 
 void put(CPU* c, u32 at, u32 burns_for) {
@@ -284,7 +270,7 @@ void put(CPU* c, u32 at, u32 burns_for) {
     const u32 place = place_of(ball);
     special_crate::steps_left.set(ball, burns_for);
     shots::copy_place(place, at);
-    call_game(c, ROUTINE_MOVE_BODY, ball + crate::BODY, place);
+    physics::put_middle_at(ball + crate::BODY, place);
     land_at_its_place(ball);
     clear_vector(ball + crate::SPEED);
     crate::flags.set(ball, crate::flags(ball) & ~crate::PARACHUTE);
@@ -305,7 +291,7 @@ void set_holder(CPU* c, u32 ball, u32 holder) {
 
 bool step(CPU* c, u32 ball) {
     fall_or_lie(c, ball);
-    stay_on_map(c, ball);
+    stay_on_map(ball);
     crates::move(c, ball);
     burn(c, ball);
     look_for_goals(c, ball);
@@ -333,11 +319,11 @@ using namespace special_crates;
 u32 special_crate_record(CPU* c) { record_begin(c, c->r[4]); return c->r[4]; }       // GAME 800EA678
 u32 special_crate_begin(CPU* c) { begin(c, c->r[4], c->r[5] != 0); return c->r[4]; } // GAME 800EA6AC
 void special_crate_end(CPU* c) { end(c, c->r[4], c->r[5] & 1); }                     // GAME 800EA7A0
-void special_crates_begin(CPU* c) { begin_battle(c); }                               // GAME 800EA830
+void special_crates_begin(CPU* c) { begin_battle(); }                                // GAME 800EA830
 void special_crates_wait(CPU*) { wait_for_next(); }                                  // GAME 800EA898
 u32 special_crate_first(CPU*) { return first(); }                                    // GAME 800EA8A8
 u32 special_crate_take(CPU* c) { return take_place(c); }                             // GAME 800EA940
-void special_crate_free(CPU* c) { give_back_place(c, c->r[4]); }                     // GAME 800EA980
+void special_crate_free(CPU* c) { give_back_place(c->r[4]); }                     // GAME 800EA980
 void special_crate_put(CPU* c) { put(c, c->r[4], c->r[5]); }                         // GAME 800EA9A8
 u32 special_crate_step(CPU* c) { return step(c, c->r[4]); }                          // GAME 800EAEA8
 u32 special_crate_time(CPU*) { return steps_left(); }                                // GAME 800EB270
