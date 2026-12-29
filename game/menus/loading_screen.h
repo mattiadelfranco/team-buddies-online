@@ -3,7 +3,7 @@
 #include "game/console/psx.h"
 struct FpsOverlay;
 
-void loading_screen_list();     // a list of the game's goes out (hud_source.cpp)
+void loading_screen_world_drawn(); // a view of a battle goes to the screen
 void loading_screen_frame();    // a frame was shown
 void loading_screen_reset();    // the game starts again: what it was loading never comes
 bool loading_screen_is_on();    // it is in the place of everything of the battle

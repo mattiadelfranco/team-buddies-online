@@ -5,6 +5,10 @@
 #include "scenery.h"
 #include "game/battle/buddies/units.h"
 #include "game/console/custom_level_routines.h"
+#include "game/battle/maths/matrices.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/models/models.h"
 #include <algorithm>
 
 namespace terrain {
@@ -29,9 +33,8 @@ u32 angle_kept(u32 angle) { return angle & 0xFFF; }
 
 // What draws a model, by the model's name
 u32 figure_of(CPU* c, u32 name) {
-    const u32 ROUTINE_NEW_FIGURE = ra(0x800ADA68u);    // () -> a figure
     const u32 ROUTINE_FIND_MODEL = ra(0x800AD874u);    // (-> its name) -> a model
-    const u32 the_figure = call_game(c, ROUTINE_NEW_FIGURE);
+    const u32 the_figure = figures::take_figure();
     figure::model.set(the_figure, 0);
     figure::bones.set(the_figure, 0);
     figure::model.set(the_figure, call_game(c, ROUTINE_FIND_MODEL, name));
@@ -41,20 +44,18 @@ u32 figure_of(CPU* c, u32 name) {
 // The picture "Sediment", if the level has one
 void find_sediment(CPU* c) {
     const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu);  // (its name, 1: it may be lacking) -> it, 0 none
-    const u32 ROUTINE_SET_PICTURE = ra(0x8009F4ECu);   // (where, a picture, its colours): that can be drawn from there
     const u32 NAME = ra(0x80054280u), SEDIMENT = ra(0x800C04C8u);
     const u32 its_picture = call_game(c, ROUTINE_FIND_PICTURE, NAME, 0);
-    if (its_picture) call_game(c, ROUTINE_SET_PICTURE, SEDIMENT, its_picture, palette_of(c, its_picture));
+    if (its_picture) models::set_picture_place(SEDIMENT, its_picture, palette_of(c, its_picture));
 }
 
 void empty_scenery(CPU* c) {
-    const u32 ROUTINE_NEW_SCENERY = ra(0x8008F8A8u);   // (one, 1)
     constexpr u32 COUNT_BYTES = 8;                     // before the first: how many there is room for
     const u32 places = scenery_ours::count() + scenery::GRAVESTONES;
     mem_write32(FIRST_SCENERY, 0);
     const u32 room = battle_storage::take(places * scenery::SIZE + COUNT_BYTES);
     mem_write32(room, places);
-    for (u32 i = 0; i < places; i++) call_game(c, ROUTINE_NEW_SCENERY, room + COUNT_BYTES + i * scenery::SIZE, 1);
+    for (u32 i = 0; i < places; i++) scenery_ours::make(c, room + COUNT_BYTES + i * scenery::SIZE, true);
     mem_write32(FIRST_SCENERY, room + COUNT_BYTES);
     mem_write32(NEXT_GRAVESTONE, 0);
 }
@@ -68,14 +69,10 @@ void place_scenery(CPU* c, u32 one, u32 in_file, u32 names) {
     write_vector(one + thing::ANGLES, {0, (s32)angle_kept(0 - turn), 0});
 
     // its matrix is of the angle the other way round, as the drawing wants it
-    const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u);   // (-> three angles, -> the 3 x 3 matrix to make of them)
-    const StackRoom angles(c, 8);
-    write_vector(angles.address(), {0, (s32)turn, 0});
-    call_game(c, ROUTINE_MATRIX_OF_ANGLES, angles.address(), scenery::turned.at(one, 0));
+    maths::write_matrix(scenery::turned.at(one, 0), maths::turning({0, (s16)turn, 0}));
 
     thing::skeleton.set(one, figure_of(c, names + piece::model(in_file) * piece::NAME_BYTES));
-    const u32 ROUTINE_BECOME_TYPE = ra(0x8008FA7Cu);   // (a piece of scenery, the number of its type)
-    call_game(c, ROUTINE_BECOME_TYPE, one, (u32)(s32)piece::type(in_file));
+    scenery_ours::set_type(one, piece::type(in_file));
 }
 
 // The models' names, then the pieces. On a map with more teams than its own the port adds some (six.cpp)
@@ -201,20 +198,18 @@ void read_net(CPU* c, Reader& file, u32 tiles_number) {
     mem_write32(CORNER_DIRECTIONS, battle_storage::take(corners * CORNER_DIRECTION_BYTES, battle_storage::ABOVE));
     const Tiles tiles = tiles_of(c, tiles_number);
     read_squares(c, file, tiles);
-    fold_squares(c);
-    direct_squares(c);
+    fold_squares();
+    direct_squares();
     file.pass(squares * 4);                            // four bytes for each square that nothing reads
     read_moving_squares(file, tiles);
 }
 
 // The bodies of the houses and of all that stands on the ground, which physics_level.cpp makes in one room of its own
 void make_bodies(CPU* c) {
-    const u32 ROUTINE_BEGIN = ra(0x80081480u), ROUTINE_SHRINK = ra(0x8008152Cu);   // (): their room is taken; what is left is given back
-    const u32 ROUTINE_MEASURE_SCENERY = ra(0x8008FC98u);    // (one): its body is made from its model
-    call_game(c, ROUTINE_BEGIN);
+    physics::begin_level_bodies();
     if (g_six || six_hill()) six_ground();
-    scenery_ours::for_each([&](u32 one) { call_game(c, ROUTINE_MEASURE_SCENERY, one); });
-    call_game(c, ROUTINE_SHRINK);
+    scenery_ours::for_each([&](u32 one) { scenery_ours::measure_body(c, one); });
+    physics::keep_used_level_bodies();
 }
 
 // ENG 800A89C4: craters neither darken nor dig into lava and mud
@@ -253,7 +248,7 @@ void load_terrain(CPU* c, u32 terrain_file, u32 tiles_number) {
     const u32 NAME_OF_GRAVESTONE = ra(0x8005420Cu);
     mem_write32(GRAVESTONE_MODEL, figure_of(c, NAME_OF_GRAVESTONE));
     find_sediment(c);
-    use_part(c, 0, 0, MAP_BW, MAP_BH);
+    use_part(0, 0, MAP_BW, MAP_BH);
 
     file.pass(FORMAT);
     const u32 models = file.number(), pieces = file.number();
@@ -289,15 +284,7 @@ void load_kinds(u32 file, u32 bytes) {
     keep_lava_and_mud();
 }
 
-// ENG 800A7FBC (-> the terrain's file, the number of the picture of its squares)
-void read_terrain(CPU* c) { load_terrain(c, c->r[4], c->r[5] & 0xFFFF); }
-// ENG 800A8AB0 (-> the file of the kinds of ground, its bytes)
-void read_kinds(CPU* c) { load_kinds(c->r[4], c->r[5]); }
-
-// ENG 800A8B6C (an area, another) -> the one to go through from the first to the second, NO_AREA: there is no way
-u32 area_between(CPU* c) {
-    constexpr u32 NO_AREA = 0xFFFF;
-    const u32 from = c->r[4] & 0xFF, to = c->r[5] & 0xFF;
+u32 area_between(u32 from, u32 to) {
     const u32 ways = mem_read32(WAYS_OF_AREAS + from * 4);
     if (!ways) return NO_AREA;
     for (u32 i = 0; i < area_ways::count(ways); i++) {
@@ -306,5 +293,10 @@ u32 area_between(CPU* c) {
     }
     return NO_AREA;
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/ground.inc)
+void read_terrain(CPU* c) { load_terrain(c, c->r[4], c->r[5] & 0xFFFF); }                                    // ENG 800A7FBC
+void read_kinds(CPU* c) { load_kinds(c->r[4], c->r[5]); }                                                   // ENG 800A8AB0
+u32 area_between(CPU* c) { return area_between(c->r[4] & 0xFF, c->r[5] & 0xFF); }                           // ENG 800A8B6C
 
 } // namespace terrain

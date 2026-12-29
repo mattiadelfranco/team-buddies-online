@@ -12,7 +12,7 @@ namespace hd_order {
 struct Thing {
     const HdBuddy* round = nullptr;            // a body, a hand or a boot, with its place filled in; null: a model,
     int model = -1;                            // one of the port's (hd_arm_of), and what of it (turn), seen so:
-    HdPacket::Turn turn = HdPacket::WHOLE;
+    HdHalf turn = HdHalf::WHOLE;
     double m[3][3] = {}, at[3] = {};
     float ox = 0, oy = 0, h = 0, wide = 1;
 };

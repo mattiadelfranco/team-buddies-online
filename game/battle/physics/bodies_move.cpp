@@ -3,6 +3,7 @@
 #include "game/battle/sounds/battle_sounds.h"
 #include "bodies.h"
 #include "game/battle/maths/calculations.h"
+#include "game/battle/buddies/units.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -40,22 +41,15 @@ void slide(CPU* c, u32 one) {
 
 // It has come down as far as the ground. Where that is too steep a crate or a toy slides on downhill, still falling
 void come_down(CPU* c, u32 one, s32 ground) {
-    const u32 ROUTINE_GROUND_NORMAL = ra(0x800A9794u);   // (x, z, -> where to): the direction square to the ground
-    const u32 ROUTINE_TOO_STEEP = ra(0x800A9858u);       // (x, z): 1 where no one can stand
     constexpr s16 AT_REST = 1;                           // what the game leaves to all others: next to nothing
     const bool slides = is_crate_or_toy(c, one);
-    if (slides) {
-        const StackRoom room(c, effects::PLACE_BYTES);
-        const s32 x = thing::x(one), z = thing::z(one);
-        call_game(c, ROUTINE_GROUND_NORMAL, (u32)x, (u32)z, room.address());
-        if (call_game(c, ROUTINE_TOO_STEEP, (u32)x, (u32)z)) {
-            const Vector normal = vector_at(room.address());
-            add_to(thing::x, one, normal.x >> 7);
-            add_to(thing::z, one, normal.z >> 7);
-            thing::y.set(one, (s16)ground_height(c, one + thing::POSITION));
-            thing::pace.set(one, 0);
-            return;
-        }
+    if (slides && terrain::is_too_steep(thing::x(one), thing::z(one))) {
+        const Vector normal = terrain::direction_at(thing::x(one), thing::z(one));
+        add_to(thing::x, one, normal.x >> 7);
+        add_to(thing::z, one, normal.z >> 7);
+        thing::y.set(one, (s16)ground_under(one));
+        thing::pace.set(one, 0);
+        return;
     }
     thing::y.set(one, (s16)ground);
     clear_flag(thing::body_flags, one, unit::IN_AIR | unit::JUMPED | unit::SPUN);
@@ -78,7 +72,7 @@ void step_body(CPU* c, u32 one) {
     set_flag(thing::body_flags, one, unit::TURNED);
     if (is_crate_or_toy(c, one)) slide(c, one);
 
-    const s32 ground = ground_height(c, one + thing::POSITION);
+    const s32 ground = ground_under(one);
     clear_flag(thing::body_flags, one, unit::ON_THING);
     if (thing::body_flags(one) & (unit::IN_AIR | unit::JUMPED)) {
         fall(c, one, ground);
@@ -118,7 +112,6 @@ constexpr u32 SUPERBUDDY = 5, OTHER_SUPERBUDDY = 39, CYBORG = 31, OTHER_CYBORG =
 // Flat on the ground, and planted there, until it springs up again. What it carries or holds up it loses
 void flatten(CPU* c, u32 buddy, s32 ground) {
     const u32 ROUTINE_CARRIES = ra(0x800546F8u);     // (a unit): 1 if it carries a crate
-    const u32 ROUTINE_GRAB = ra(0x8005B35Cu);        // (a unit, another): that is the one it holds up now, 0 none
     constexpr s16 NEARLY_FLAT = -3840;               // of unit::lean
     constexpr u32 SOUND = 3;
     constexpr s32 HOW_LOUD = 3000;
@@ -133,8 +126,8 @@ void flatten(CPU* c, u32 buddy, s32 ground) {
     }
     unit::lean_speed.set(buddy, unit::LEAN_UP, 0);
     if (call_game(c, ROUTINE_CARRIES, buddy)) call_own(c, buddy, PUT_DOWN);
-    if (unit::grabbed(buddy)) call_game(c, ROUTINE_GRAB, buddy, 0);
-    if (unit::held_by(buddy)) call_game(c, ROUTINE_GRAB, unit::held_by(buddy), 0);
+    if (unit::grabbed(buddy)) grab(c, buddy, 0);
+    if (unit::held_by(buddy)) grab(c, unit::held_by(buddy), 0);
 }
 
 void push_away(u32 buddy, const Direction& way, s32 pace) {
@@ -156,9 +149,8 @@ void run_over(CPU* c, u32 roller, u32 buddy) {
     const s32 nearing = along_way(speed_x - unit::speed_x(buddy), speed_z - unit::speed_z(buddy)) >> 12;   // below 0: they come nearer
     const s32 blow = std::max<s32>(towards_buddy, thing::speed(roller, 1));
 
-    const u32 place = buddy + unit::POSITION;
     const bool is_flat = unit::body_flags(buddy) & unit::PLANTED;
-    if (is_flat || (unit::y(buddy) >= ground_height(c, place) && blow >= FLATTENS_FROM)) return flatten(c, buddy, ground_height(c, place));
+    if (is_flat || (unit::y(buddy) >= ground_under(buddy) && blow >= FLATTENS_FROM)) return flatten(c, buddy, ground_under(buddy));
     if (nearing < 0) push_away(buddy, way, std::abs((s16)thing::pace(roller)));
 }
 

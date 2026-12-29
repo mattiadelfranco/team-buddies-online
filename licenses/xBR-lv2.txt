@@ -1,4 +1,4 @@
-The xBR texture filter in game/renderer/shaders/gpu.hlsl is a port of:
+Story Mode's xBR texture filter (the 0.19 game, in the folder story) is a port of:
 
 Hyllian's xBR-lv2 Shader
 

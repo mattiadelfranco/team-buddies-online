@@ -4,9 +4,14 @@
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/names.h"
 #include "game/data/disc_files.h"
-#include "level_parts.h"
+#include "level.h"
+#include "scenery.h"
 #include "game/battle/teams/teams.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/crates/crates.h"
 
+namespace level {
 namespace {
 
 // ---------------------------------------------------------------- a file of several parts, found by their names
@@ -19,10 +24,10 @@ u32 part_named(u32 file, std::string_view name) {     // -> where it is, 0 the f
 // ---------------------------------------------------------------- the levels' common file
 constexpr u32 FILE_COMMON = 954;
 
-// who reads each of its parts
-const u32 READ_TOYS = ra(0x80073FE4u), READ_POWERUPS = ra(0x800835C0u), READ_SENSES = ra(0x800C868Cu);
+// who reads each of its parts that is of another family
+const u32 READ_TOYS = ra(0x80073FE4u), READ_SENSES = ra(0x800C868Cu);
 const u32 READ_ATTITUDES = ra(0x800C88FCu);          // (part, for which map)
-const u32 READ_ORDERS = ra(0x800CEB14u), READ_SCENERY = ra(0x80093A44u);
+const u32 READ_ORDERS = ra(0x800CEB14u);
 const u32 READ_SCRIPT = ra(0x800EA2DCu);
 const u32 SENSES_ARE_READ = ra(0x800C9A7Cu);         // (): how the computer decides is complete but for its orders
 constexpr u32 FIRST_SCRIPT = 10;                     // the parts from here on are the maps' scripts
@@ -44,9 +49,6 @@ bool needs_mind(u32 type) {
 
 // ---------------------------------------------------------------- the power-ups
 const u32 POWERUP_COUNT = ra(0x800BFEF0u), POWERUPS = ra(0x800BFEF4u);
-const u32 ROUTINE_FIND_MODEL = ra(0x800AD934u);      // (which kind of models, which of them, -> its name)
-const u32 ROUTINE_NEW_DRAWN = ra(0x800ADA68u);       // () -> the record of what is drawn for a thing (figure)
-const u32 ROUTINE_MAKE_DRAWN = ra(0x800ADAD8u);      // (that record, which kind of models, which of them)
 const u32 WORN = ra(0x800BC228u);                    // -> a figure for each of them
 enum WornModel : u32 { JETPACK = 1, ROCKET_BOOTS, SKATES, GOGGLES, FAST_BOOTS };
 const struct { WornModel model; u32 name; } WORN_NAMES[] = {
@@ -55,51 +57,46 @@ const struct { WornModel model; u32 name; } WORN_NAMES[] = {
 };
 constexpr WornModel WORN_IN_ORDER[] = {JETPACK, GOGGLES, SKATES, ROCKET_BOOTS, FAST_BOOTS};   // as WORN has them
 
-u32 new_figure(CPU* c, WornModel model) {
-    const u32 a_figure = call_game(c, ROUTINE_NEW_DRAWN);
+u32 new_figure(WornModel model) {
+    const u32 a_figure = figures::take_figure();
     figure::model.set(a_figure, 0);
     figure::bones.set(a_figure, 0);
-    call_game(c, ROUTINE_MAKE_DRAWN, a_figure, model_kind::WORN, model);
+    figures::draw_as(a_figure, model_kind::WORN, model);
     return a_figure;
 }
 
 }  // namespace
 
-// ENG 80083304 (which map)
-void level_common_read(CPU* c) {
-    const u32 map = c->r[4];
+void read_common(CPU* c, u32 map) {
     const battle_storage::ForAWhile memory;
     const u32 file = load_disc_file(FILE_COMMON, battle_storage::ABOVE);
     if (parted_file::mark(file) == parted_file::MARK) {
         read_part(c, file, "TOYS.BIN", READ_TOYS);
-        read_part(c, file, "POWERUP.BIN", READ_POWERUPS);
+        if (const u32 part = part_named(file, "POWERUP.BIN")) read_powerups(part);
         read_part(c, file, "PERCEPT.BIN", READ_SENSES);
         if (const u32 part = part_named(file, "ATTITUDE.BIN"))
-            call_game(c, READ_ATTITUDES, part, setup::players(MATCH_SETUP) ? map : ATTITUDES_WITHOUT_PLAYERS);
+            ai::load_senses_of_time(part, setup::players(MATCH_SETUP) ? map : ATTITUDES_WITHOUT_PLAYERS);
         call_game(c, SENSES_ARE_READ);
         read_part(c, file, "ACTION.BIN", READ_ORDERS);
-        read_part(c, file, "STATICS.BIN", READ_SCENERY);
+        if (const u32 part = part_named(file, "STATICS.BIN")) scenery_ours::read_types(part);
         const u32 other_script = setup::word_12(MATCH_SETUP);
         const u32 script = other_script == setup::NONE ? map : other_script;
-        call_game(c, READ_SCRIPT, parted_file::part(file, FIRST_SCRIPT + script));
+        crates::toys_begin(parted_file::part(file, FIRST_SCRIPT + script));
         battle_toys_clear();                         // what the port adds to the toys
         big_pad_toys();
     }
 }
 
-// ENG 800834BC (file): a part for each type of unit; those are read whose type is in this battle
-void level_minds_read(CPU* c) {
-    const u32 file = c->r[4];
+void read_minds(u32 file) {
     if (parted_file::mark(file) != parted_file::MARK) return;
     const bool ball = setup::has(MATCH_SETUP, battle_trait::BALL);
     const u32 parts = ball ? BALL_MINDS : parted_file::count(file);
     for (u32 type = 0; type < parts; type++)
-        if (ball || needs_mind(type)) call_game(c, READ_MIND, parted_file::part(file, type), type);
+        if (ball || needs_mind(type)) ai::load_states(parted_file::part(file, type), type);
 }
 
-// ENG 800835C0 (part): how many, a number for each, then another for each
-void level_powerups_read(CPU* c) {
-    const u32 part = c->r[4], count = level_part::count(part);
+void read_powerups(u32 part) {
+    const u32 count = level_part::count(part);
     const u32 toys = part + level_part::RECORDS, others = toys + count * 4;
     const u32 rows = battle_storage::take(count * powerup_row::SIZE);
     mem_write32(POWERUPS, rows);
@@ -111,14 +108,19 @@ void level_powerups_read(CPU* c) {
     mem_write32(POWERUP_COUNT, count);
 }
 
-// ENG 8008364C (): the models of what a unit wears
-void level_worn_models_read(CPU* c) {
-    for (const auto& worn : WORN_NAMES) {
-        call_game(c, ROUTINE_FIND_MODEL, model_kind::WORN, worn.model, worn.name);
-    }
+void make_worn_models() {
+    for (const auto& worn : WORN_NAMES) figures::fill_row(model_kind::WORN, worn.model, worn.name);
     u32 at = WORN;
     for (const WornModel model : WORN_IN_ORDER) {
-        mem_write32(at, new_figure(c, model));
+        mem_write32(at, new_figure(model));
         at += 4;
     }
 }
+
+} // namespace level
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+void level_common_read(CPU* c) { level::read_common(c, c->r[4]); }                                          // ENG 80083304
+void level_minds_read(CPU* c) { level::read_minds(c->r[4]); }                                               // ENG 800834BC
+void level_powerups_read(CPU* c) { level::read_powerups(c->r[4]); }                                         // ENG 800835C0
+void level_worn_models_read(CPU*) { level::make_worn_models(); }                                            // ENG 8008364C

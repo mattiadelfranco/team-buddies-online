@@ -1,10 +1,9 @@
 // gpu.cpp - GPU command processor (GP0/GP1), VRAM transfers and display state.
-// Drawing is delegated to a Renderer (software reference or SDL GPU with upscaling).
+// Drawing is delegated to a Renderer (gpu_sdlgpu.cpp, or in tests one that draws nothing).
 #include "psx.h"
 #include "game/hd/scene/scene_drawing.h"
 #include "game/online/snapshot.h"
 #include "game/hd/buddies/hd_buddy.h"
-#include "game/tests/hd_left.h"
 #include "game/hd/models/hd_scene.h"
 #include "game/hd/ground/hd_world.h"
 #include "game/menus/loading_screen.h"
@@ -226,7 +225,7 @@ void gpu_vblank() {
             if (held) interp_reset(); // nothing of the frames nobody saw is blended in
             held = false;
             DisplayInfo d = gpu_display();
-            g_renderer->next_frame(); // xBR cache / AI upkeep, however the picture is shown
+            g_renderer->next_frame(); // the texture pictures' upkeep, however the picture is shown
             if (!interp_present(d)) g_renderer->present(d); // frame_rate 60: an in-between frame instead
         }
     }
@@ -259,7 +258,7 @@ static void set_texpage(u32 v) {
 // it (pictures drawn into VRAM for later use) stay as they are. Nothing emulated reads any of this; offline, a
 // read-back of the frame would see the 2D where it is drawn.
 struct W2Prim { u8 kind, n; bool fx, fy; int flags; Vertex v[4]; s32 w, h; u32 col; GpuDrawState ds; };
-struct W2Group { size_t first; int x0, y0, x1, y1, mark; }; // its first primitive in s_w2, bounds (VRAM pixels, inclusive), g_hud_mark
+struct W2Group { size_t first; int x0, y0, x1, y1; }; // its first primitive in s_w2, bounds (VRAM pixels, inclusive)
 enum { W2_POLY, W2_RECT, W2_LINE };
 static std::vector<W2Prim> s_w2;           // 2D primitives of a 3D frame not drawn yet, in order
 static std::vector<W2Group> s_w2g;         // their groups
@@ -333,9 +332,7 @@ static void w2_anchor(const W2Group& gr, float left, float w, float top, float h
 
 // In a battle the HUD sits at the edges: every piece of it reaches into the outer fifth of the drawing area (radar,
 // pod, health and ammo, timer, the radar's marks). A group that does not is something the game draws over the battle
-// after the world: the READY / GO!! banner, dirt, sparks and glows. It is narrowed about its own middle, and hud_scale
-// and the HUD's margins do not move it. The markers at a unit's place (the target ring) are not guessed: hud_source.cpp
-// knows them (W2Group::mark).
+// after the world. It is narrowed about its own middle, and hud_scale and the HUD's margins do not move it.
 static bool w2_marker(const W2Group& gr, float left, float w, float top, float h) {
     if (!hud_battle()) return false;
     return gr.x0 >= left + w / 5 && gr.x1 + 1 <= left + w * 4 / 5 && gr.y0 >= top + h / 5 && gr.y1 + 1 <= top + h * 4 / 5;
@@ -347,7 +344,7 @@ static void w2_corners(float left, float w, float top, float h, float kx, float 
     if (!hud_battle() || !hud_modern_margin((int)w, (int)h, mx, my)) return;
     for (const W2Group& gr : s_w2g) {
         if ((gr.x1 - gr.x0 + 1) * 5 >= w * 3) continue; // wide: drawn as it is
-        if (gr.mark || w2_marker(gr, left, w, top, h)) continue; // over a unit: not the HUD
+        if (w2_marker(gr, left, w, top, h)) continue;
         float px, py;
         w2_anchor(gr, left, w, top, h, px, py);
         const int area = (gr.x1 - gr.x0 + 1) * (gr.y1 - gr.y0 + 1);
@@ -380,7 +377,7 @@ static void w2_flush(bool in_world) {
     for (size_t g = 0; g < s_w2g.size(); g++) {
         const W2Group& gr = s_w2g[g];
         const size_t end = g + 1 < s_w2g.size() ? s_w2g[g + 1].first : s_w2.size();
-        const bool world = in_world || gr.mark || w2_marker(gr, left, w, top, h); // the world's: drawn on in it, or over it
+        const bool world = in_world || w2_marker(gr, left, w, top, h); // the world's: drawn on in it, or over it
         const float mid = (gr.x0 + gr.x1 + 1) * 0.5f, midy = (gr.y0 + gr.y1 + 1) * 0.5f;
         const float pivot = world ? mid : mid - left < w / 3 ? left : mid - left > w * 2 / 3 ? left + w : left + w / 2;
         // hud_scale: the HUD smaller, towards the top or bottom edge it is near (or the middle)
@@ -399,7 +396,6 @@ static void w2_flush(bool in_world) {
             if (!wide) {
                 p.ds.w2k = world ? k : kx;
                 p.ds.w2c = world ? pivot : cx;
-                p.ds.w2m = gr.mark != 0;
                 if (!world) {
                     p.ds.w2ky = hs;
                     p.ds.w2cy = cy;
@@ -434,7 +430,7 @@ static void w2_submit(const W2Prim& p) {
     int marked = 0; // the 3D world's own primitive: two or more vertices from RTPS / RTPT
     if (live && p.kind != W2_RECT && !g_gpu_flat2d)
         for (int k = 0; k < p.n && marked < 2; k++) marked += p.v[k].gte;
-    const bool world = marked >= 2 && !g_hud_mark; // a marker's corners may land on marks: it keeps its own middle
+    const bool world = marked >= 2;
     const bool same = !s_w2.empty() && ds.clip_x1 == s_w2[0].ds.clip_x1 && ds.clip_x2 == s_w2[0].ds.clip_x2 &&
                       ds.clip_y1 == s_w2[0].ds.clip_y1 && ds.clip_y2 == s_w2[0].ds.clip_y2;
     if (!live || world || (x1 - x0 + 1) * 5 >= aw * 3) {
@@ -451,14 +447,14 @@ static void w2_submit(const W2Prim& p) {
         const bool line = p.kind == W2_RECT && l.kind == W2_RECT && (p.flags & PF_TEXTURED) && p.flags == l.flags && p.h == l.h &&
                           p.v[0].y == l.v[0].y && ds.texpage == l.ds.texpage && ds.clut == l.ds.clut;
         const int gapx = line ? std::max(gap, 2 * p.h) : gap;
-        if (g.mark == g_hud_mark && s_w2.size() - g.first < 256 && x0 <= g.x1 + gapx && x1 >= g.x0 - gapx && y0 <= g.y1 + gap && y1 >= g.y0 - gap) {
+        if (s_w2.size() - g.first < 256 && x0 <= g.x1 + gapx && x1 >= g.x0 - gapx && y0 <= g.y1 + gap && y1 >= g.y0 - gap) {
             g.x0 = std::min(g.x0, x0); g.y0 = std::min(g.y0, y0);
             g.x1 = std::max(g.x1, x1); g.y1 = std::max(g.y1, y1);
             s_w2.push_back(p);
             return;
         }
     }
-    s_w2g.push_back(W2Group{s_w2.size(), x0, y0, x1, y1, g_hud_mark});
+    s_w2g.push_back(W2Group{s_w2.size(), x0, y0, x1, y1});
     s_w2.push_back(p);
 }
 
@@ -473,7 +469,6 @@ static void w2_vblank() {
         s_w2_flat_run = 0;
         s_w2_flat = false;
     }
-    g_pgxp = settings_pgxp(g_settings);
     if (++s_w2_vbl >= 4) w2_flip();
 }
 
@@ -626,152 +621,46 @@ static bool text_take(const W2Prim& p) {
     return true;
 }
 
-// The HD look's depth (Renderer::hd_view): the view being drawn has it from its backdrop to the end of its list
-static bool s_deep, s_veil; // s_veil: between gpu_hd_veil()'s two calls: what is seen through hides nothing
-enum { DEEP_LOOSE = 2, DEEP_STRIP = 4, DEEP_MODEL = 0x10000 }; // hd_thing: faces of nothing known; the bushes below the rim; + a model's number
-static GpuDrawState hd_deep(const GpuDrawState& s, HdDeep how, int thing) {
-    GpuDrawState ds = s;
-    ds.hd_deep = !s_deep ? DEEP_OFF : s_veil && how == DEEP_SOLID ? DEEP_SEEN : how;
-    ds.hd_thing = s_deep ? thing : 0;
-    return ds;
-}
-void gpu_hd_list() { s_deep = false; }
-
-// Before the first packet of a see-through model and after its last (hd_src_veil)
-void gpu_hd_veil(bool begin) {
-    s_veil = begin;
-    if (g_gpu_skip_draw || !g_renderer->hd()) return;
-    text_flush();
-    w2_flush(true);
-    g_renderer->hd_veil(begin, st);
-    if (g_interp_on) interp_rec_veil(begin, st);
-}
-
-// The HD trial (hd_world.h): before the first face of a model, ink behind all of it: every face it has in this list grown
-// by the ink's width. The model covers the inside, so the ink shows around it only; what the game draws later, being
-// nearer, covers the ink as it covers the model.
-static void hd_ink_model(int obj, const GpuDrawState& state) {
-    const GpuDrawState ds = hd_deep(state, DEEP_SEEN, DEEP_MODEL + obj);
-    if (!hd_src_ink_due(obj)) return;
-    const DisplayInfo d = gpu_display();
-    const float iy = hd_ink() * d.h / 240.f, ix = iy * w2_narrow() * d.w * 3 / (d.h * 4.f); // round on the screen
-    if (iy <= 0) return;
-    w2_flush(true);
-    for (u32 addr : hd_src_model(obj)) {
-        if (hd_src_packet(addr).model >= 0 || hd_src_hidden(addr)) continue; // drawn as a shape of the port's own, with its own line
-        const u32 cnt = mem_read32(0x80000000u | addr) >> 24;
-        auto word = [&](u32 k) { return mem_read32(0x80000000u | (addr + 4 + k * 4)); };
-        for (u32 i = 0; i < cnt;) {
-            const u32 cmd = word(i) >> 24;
-            if (cmd == 0 || cmd >= 0xE1) { i++; continue; }
-            if ((cmd & 0xE0) != 0x20) break;
-            const int n = cmd & 8 ? 4 : 3;
-            const u32 per = 1 + ((cmd >> 4) & 1) + ((cmd >> 2) & 1), len = 1 + n * per - ((cmd >> 4) & 1);
-            if (i + len > cnt) break;
-            bool wanted = !(cmd & 2) || hd_src_packet(addr).veil; // see-through faces (glass, glows) get none
-            if (wanted) {
-                Vertex v[4] = {};
-                u32 at[4], xys[4];
-                for (int k = 0; k < n; k++) {
-                    const u32 xy = word(i + 1 + (u32)k * per);
-                    at[k] = addr + 4 + (i + 1 + (u32)k * per) * 4; xys[k] = xy;
-                    v[k].x = sx11(xy) + s_offx;
-                    v[k].y = sx11(xy >> 16) + s_offy;
-                }
-                pgxp_apply(v, n, at, xys, g_pgxp);
-                s32 x0 = v[0].x, x1 = x0, y0 = v[0].y, y1 = y0;
-                VertexF f[4];
-                for (int k = 0; k < n; k++) {
-                    x0 = std::min(x0, v[k].x); x1 = std::max(x1, v[k].x);
-                    y0 = std::min(y0, v[k].y); y1 = std::max(y1, v[k].y);
-                    f[k] = VertexF{v[k].x + v[k].px, v[k].y + v[k].py, 0, 0, 0, 0, 0, v[k].pw};
-                }
-                if (x1 - x0 >= 1024 || y1 - y0 >= 512) { i += len; continue; }
-                g_renderer->hd_ink(f, n, ix, iy, ds);
-            }
-            i += len;
-        }
-    }
-}
-
-static void hd_backdrop(const HdView& seen, const GpuDrawState& state) {
-    hd_back_draw(seen, (float)s_offx, (float)s_offy, state);
-    hd_scene_draw(seen, (float)s_offx, (float)s_offy, state);
-    if (g_interp_on) interp_rec_back(seen, (float)s_offx, (float)s_offy, state);
-}
-
-static void hd_ground_stretch(const HdView& seen, HdStretch stretch, int thing) {
-    if (stretch.from == stretch.until) return;
-    GpuDrawState state = hd_deep(st, DEEP_SOLID, thing);
-    state.hd_net = hd_net_at();
-    state.dither = s_e1 & 0x200;               // as the game's own pictures are drawn
-    const auto seen_at = [&](const HdWorldPlace& place) { return hd_seen_by(seen, place); };
-    hd_squares_draw(*seen.ground, stretch, seen_at, (float)s_offx, (float)s_offy, state);
-    if (g_interp_on) interp_rec_squares(stretch, (float)s_offx, (float)s_offy, state);
-    if (!hd_left_on()) return;
-    for (size_t i = stretch.from; i < stretch.until; i++)
-        if (const auto texels = hd_left_to_game(seen.ground->all[i])) hd_left_square(*texels, state);
-}
-
-void gpu_hd_backdrop(const HdView& seen) {
+// ---------------------------------------------------------------- a battle's view, all of it the port's (battle_views.cpp)
+void gpu_hd_view(const HdView& seen) {
+    enum { STRIP = 4 };                        // hd_thing: the bushes below the map's rim
     if (!g_renderer->hd()) return;
     text_flush();
     w2_flush(true);
-    s_deep = g_renderer->hd_view();
-    hd_backdrop(seen, st);
-}
-
-void gpu_hd_ground(const HdView& seen) {
-    if (!g_renderer->hd() || !seen.ground) return;
-    text_flush();
-    w2_flush(true);
-    hd_model_camera(seen);
-    hd_ground_stretch(seen, {0, seen.ground->pads}, DEEP_GROUND);
-    const SceneCamera* const before = seen.before ? &*seen.before : nullptr;
-    if (seen.things) seen.things->show_under_pads(before, (float)s_offx, (float)s_offy, st);
-    // a pad lies over what an explosion leaves on the ground, and a hill before it hides it
-    hd_ground_stretch(seen, {seen.ground->pads, seen.ground->all.size()}, DEEP_ON_GROUND);
-    if (seen.things) seen.things->show_on_ground(before, (float)s_offx, (float)s_offy, st);
-    if (!seen.backdrop || seen.own_sky) return;
-    HdView strip = seen;
-    strip.strip = true;
-    hd_backdrop(strip, hd_deep(st, DEEP_SOLID, DEEP_STRIP));
-}
-
-void gpu_hd_things(const HdView& seen) {
-    if (!g_renderer->hd() || !seen.things) return;
-    text_flush();
-    w2_flush(true);
-    seen.things->show((float)s_offx, (float)s_offy, st);
-}
-
-static void hd_model_out(const GpuDrawState& st, const std::vector<HdVertex>& v, bool semi = false) {
-    if (v.empty()) return;
-    g_renderer->hd_model(v.data(), (int)v.size(), (float)s_offx, (float)s_offy, st, semi);
-    if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st, semi);
-}
-
-static void hd_shape(int which, int view, const GpuDrawState& ds, HdPacket::Turn turn = HdPacket::WHOLE) {
-    const GpuDrawState st = hd_deep(ds, DEEP_SOLID, 0);
-    const HdShown& s = hd_model_draw(which, hd_ink() * gpu_display().h / 240.f, view, turn);
-    if (s.empty()) return;
-    g_renderer->hd_shown(s, (float)s_offx, (float)s_offy, st);
-    if (g_interp_on) interp_rec_shown(s, (float)s_offx, (float)s_offy, st);
-}
-
-// TB_HD_LEFT (hd_left.cpp): what goes to the renderer now is a packet of the game's, with the HD look on
-static bool hd_left_listens() { return hd_left_on() && g_gpu_packet && hd_on() && g_renderer->hd(); }
-// A polygon does
-static void hd_left_note(const Vertex* v, int n, bool textured, bool see_through, bool anew) {
-    HdLeftPacket packet = {g_gpu_packet, textured, see_through, false, {255, 255, 0, 0}};
-    for (int k = 0; k < n; k++) {
-        packet.in_world = packet.in_world || (v[k].pw > 0 && v[k].pw != 1);
-        packet.box[0] = std::min<int>(packet.box[0], v[k].u);
-        packet.box[1] = std::min<int>(packet.box[1], v[k].v);
-        packet.box[2] = std::max<int>(packet.box[2], v[k].u);
-        packet.box[3] = std::max<int>(packet.box[3], v[k].v);
+    const bool has_depth = g_renderer->hd_view();
+    const float ox = s_offx, oy = s_offy;      // the view's place in video memory
+    const auto deep = [&](HdDeep how, int thing) {
+        GpuDrawState state = st;
+        if (has_depth) { state.hd_deep = how; state.hd_thing = thing; }
+        return state;
+    };
+    const auto backdrop = [&](const HdView& what, const GpuDrawState& state) {
+        hd_back_draw(what, ox, oy, state);
+        hd_scene_draw(what, ox, oy, state);
+        if (g_interp_on) interp_rec_back(what, ox, oy, state);
+    };
+    const auto ground = [&](HdStretch stretch, int thing) {
+        if (stretch.from == stretch.until) return;
+        GpuDrawState state = deep(DEEP_SOLID, thing);
+        state.hd_net = hd_net_at();
+        hd_squares_draw(*seen.ground, stretch, [&](const HdWorldPlace& place) { return hd_seen_by(seen, place); }, ox, oy, state);
+        if (g_interp_on) interp_rec_squares(stretch, ox, oy, state);
+    };
+    backdrop(seen, st);
+    if (seen.ground) {
+        const SceneCamera* const before = seen.before ? &*seen.before : nullptr;
+        ground({0, seen.ground->pads}, DEEP_GROUND);
+        seen.things->show_under_pads(before, ox, oy, st);
+        // a pad lies over what an explosion leaves on the ground, and a hill before it hides it
+        ground({seen.ground->pads, seen.ground->all.size()}, DEEP_ON_GROUND);
+        seen.things->show_on_ground(before, ox, oy, st);
+        if (seen.backdrop && !seen.own_sky) {
+            HdView strip = seen;
+            strip.strip = true;
+            backdrop(strip, deep(DEEP_SOLID, STRIP));
+        }
     }
-    hd_left_polygon(hd_src_packet(g_gpu_packet), packet, st, anew);
+    seen.things->show(ox, oy, st);
 }
 
 static void draw_polygon() {
@@ -799,112 +688,11 @@ static void draw_polygon() {
         st.clut = (u16)(uvw[0] >> 16);
         set_texpage(uvw[1] >> 16);
     }
-    if (g_gpu_skip_draw) return; // online: another player's view (the state above is still set, as the game expects)
-    if (g_hud_src) return; // a piece of the battle HUD the port draws itself (hud_source.cpp)
-    pgxp_apply(v, n, xy_at, xy_w, g_pgxp && !g_gpu_flat2d);
-    s16 hd_tile = -1, hd_obj = 0;
-    int hd_thing = DEEP_LOOSE;
-    if (g_gpu_packet && hd_on() && g_renderer->hd()) {
-        const HdPacket h = hd_src_packet(g_gpu_packet);
-        if (h.fx) return; // the port draws it
-        if (h.obj) hd_thing = DEEP_MODEL + h.obj;
-        if (h.veil) semi = false; // between gpu_hd_veil()'s two calls
-        const int hd_view = 1 + (s_offy & 1023) * 1024 + (s_offx & 1023);
-        int box[4] = {255, 255, 0, 0}; // of the picture
-        for (int k = 0; k < n; k++) { box[0] = std::min<int>(box[0], v[k].u); box[1] = std::min<int>(box[1], v[k].v); box[2] = std::max<int>(box[2], v[k].u); box[3] = std::max<int>(box[3], v[k].v); }
-        if (!h.obj && tex && semi && quad && (st.texpage >> 5 & 3) == 2 && st.clut == 0x413E && box[1] == 32 && box[3] <= 64 && box[2] <= 32) {
-            HdVertex q[4];
-            for (int k = 0; k < 4; k++) q[k] = {v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw > 0 ? v[k].pw : 1.f, 0, 0, 0};
-            const bool deep = s_deep;
-            if (q[0].w == 1) s_deep = false;   // nothing says how far away it is
-            const std::vector<HdVertex>& m = hd_model_shade(q);
-            w2_flush(true);
-            hd_model_out(hd_deep(st, DEEP_SEEN, DEEP_ON_GROUND), m, true);
-            if (!s_deep) for (int which : hd_model_over(q, hd_view)) if (!hd_src_veiled(which)) hd_shape(which, hd_view, st);
-            s_deep = deep;
-            return;
-        }
-        if (!h.obj && tex && !semi && quad && (st.texpage & 0x1F) == 0x0B && box[2] - box[0] == 31 && box[3] - box[1] == 31) { // a falling leaf
-            const int p = hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
-            if (p >= 0) {
-                hd_tile = (s16)(HD_PICTURE + p);
-                for (int k = 0; k < n; k++) { v[k].u &= 63; v[k].v &= 63; v[k].g = 240; }
-            }
-        } else if (h.obj && !semi) {
-            hd_obj = (s16)h.obj;
-            if (h.model >= 0) {
-                const std::vector<HdTurn>& own = hd_src_turns(g_gpu_packet);
-                if (!own.empty()) w2_flush(true);
-                for (const HdTurn& t : own) hd_shape(t.which, hd_view, st, t.turn);
-                return;
-            }
-            hd_ink_model(h.obj, st);
-            int p = !tex ? -1 : hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
-            if (p < 0 && tex) for (int side = 0; side < 2; side++) { // up to the next picture's first texel: this one's last
-                int &from = box[side], &to = box[side + 2];
-                if ((to & 63) || to - from > 64 || to == from) continue;
-                for (int k = 0; k < n; k++) { u8& c = side ? v[k].v : v[k].u; if (c == to) c--; }
-                to--;
-                p = hd_picture_of(st.texpage, st.clut, box[0], box[1], box[2], box[3], false);
-            }
-            if (p >= 0 && box[1] == box[3] && box[2] - box[0] > 8 && hd_picture_widens(p)) { // one row of it all across: two texels high, not into the next figure
-                const int to = (box[1] & 31) == 31 ? -1 : 1;
-                if (n == 3) {
-                    int k = 0;
-                    for (int i = 1; i < 3; i++) if (std::abs(v[(i + 1) % 3].u - v[(i + 2) % 3].u) > std::abs(v[(k + 1) % 3].u - v[(k + 2) % 3].u)) k = i;
-                    v[k].v = (u8)(v[k].v + to);
-                } else for (int k : {3, std::abs(v[0].u - v[1].u) < std::abs(v[0].u - v[2].u) ? 1 : 2}) v[k].v = (u8)(v[k].v + to);
-                p = hd_picture_of(st.texpage, st.clut, box[0], box[1] + std::min(to, 0), box[2], box[3] + std::max(to, 0), false);
-            }
-            if (p >= 0 && box[0] == box[2] && box[3] - box[1] > 8 && (n == 3 ? hd_picture_plain(p) : hd_picture_widens(p))) { // one column of the picture all across (a gable's beams, a roof's boards): two texels wide, for shapes
-                const int to = (box[0] & 31) == 31 ? -1 : 1;
-                if (n == 3) {
-                    int k = 0; // the corner that makes the most of it
-                    for (int i = 1; i < 3; i++) if (std::abs(v[(i + 1) % 3].v - v[(i + 2) % 3].v) > std::abs(v[(k + 1) % 3].v - v[(k + 2) % 3].v)) k = i;
-                    v[k].u = (u8)(v[k].u + to);
-                } else for (int k : {3, std::abs(v[0].v - v[1].v) < std::abs(v[0].v - v[2].v) ? 1 : 2}) v[k].u = (u8)(v[k].u + to);
-                p = hd_picture_of(st.texpage, st.clut, box[0] + std::min(to, 0), box[1], box[2] + std::max(to, 0), box[3], false);
-            }
-            if (p >= 0) {
-                hd_tile = (s16)(HD_PICTURE + p);
-                HdVertex q[3];
-                for (int k = 0; k < 3; k++) q[k] = {v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw, 0, 0, 0};
-                const float l = hd_picture_light(q, v[0].g);
-                const bool half = hd_picture_half(p);
-                for (int k = 0; k < n; k++) {
-                    v[k].u = half ? (v[k].u & 127) / 2 : v[k].u & 63;
-                    v[k].v = half ? (v[k].v & 127) / 2 : v[k].v & 63;
-                    v[k].g = (u8)std::min(255.f, 240 * l + 0.5f); // 240: as painted
-                }
-                if (!hd_picture_plain(p) && hd_picture_scenery(p)) for (int t = 0; t < n - 2; t++) { // corners in one line of the picture: one of them a texel aside, or nothing is drawn there
-                    int k = n == 4 ? 3 * t : 0, a = 1, b = 2; // the corner the other half does not share; of a triangle, the one across from the longest side
-                    auto far = [&](int i, int j) { return std::abs(v[i].u - v[j].u) + std::abs(v[i].v - v[j].v); };
-                    if (n == 3) for (int i = 1; i < 3; i++) if (far((i + 1) % 3, (i + 2) % 3) > far(a, b)) { k = i; a = (i + 1) % 3; b = (i + 2) % 3; }
-                    const int du = v[b].u - v[a].u, dv = v[b].v - v[a].v;
-                    if (du * (v[k].v - v[a].v) != dv * (v[k].u - v[a].u)) continue;
-                    u8& c = std::abs(dv) >= std::abs(du) ? v[k].u : v[k].v;
-                    c = (u8)(c ? c - 1 : 1);
-                }
-                if (hd_picture_plain(p)) for (int k = 0; k < n; k++) { v[k].u = k & 1 ? 63 : 0; v[k].v = k & 2 ? 63 : 0; }
-            }
-            if (!tex) { // no picture (a hovercraft's skirt): one colour for the face
-                int sum[3] = {0, 0, 0};
-                for (int k = 0; k < n; k++) { sum[0] += v[k].r; sum[1] += v[k].g; sum[2] += v[k].b; }
-                u8 rgb[3] = {(u8)(sum[0] / n), (u8)(sum[1] / n), (u8)(sum[2] / n)};
-                for (int k = 0; k < n; k++) { v[k].r = rgb[0]; v[k].g = rgb[1]; v[k].b = rgb[2]; }
-            }
-        }
-    }
+    if (g_gpu_skip_draw) return; // online: another player's view; a word that the port writes (the state above is still set, as the game expects)
+    pgxp_apply(v, n, xy_at, xy_w, !g_gpu_flat2d);
     int flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0) | (gouraud ? PF_GOURAUD : 0);
     if (tex && (s_e1 & 0x800) && s_tex_disable_allowed) flags &= ~PF_TEXTURED;
-    bool deep = !g_hud_mark; // where it is in the world is known
-    for (int k = 0; k < n; k++) deep = deep && v[k].pw > 0 && v[k].pw != 1;
-    const GpuDrawState seen = deep ? hd_deep(st, semi ? DEEP_SEEN : DEEP_SOLID, hd_thing) : st;
-    GpuDrawState ds = seen;
-    ds.hd_tile = hd_tile;
-    if (hd_tile >= 0) ds.hd_net = hd_net_at();
-    ds.hd_obj = hd_obj;
-    ds.dither = (s_e1 & 0x200) && ((flags & PF_GOURAUD) || ((flags & PF_TEXTURED) && !(flags & PF_RAW)));
+    GpuDrawState ds = st;
     if (tex) {
         int u0 = 255, v0 = 255, u1 = 0, v1 = 0, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20);
         for (int k = 0; k < n; k++) {
@@ -914,7 +702,6 @@ static void draw_polygon() {
         icons_trace(quad ? "quad" : "tri", x0, y0, x1 - x0, y1 - y0, u0, v0, u1 + 1, v1 + 1, flags, ds);
         if (quad) { icons_apply(ds, u0, v0, u1 - u0, v1 - v0); if (ds.icon < 0) icons_apply(ds, u0, v0, u1 - u0 + 1, v1 - v0 + 1); }
     }
-    if (hd_left_listens()) hd_left_note(v, n, tex, semi, hd_tile >= 0 || ds.icon >= 0);
     w2_submit(W2Prim{W2_POLY, (u8)n, false, false, flags, {v[0], v[1], v[2], v[3]}, 0, 0, 0, ds});
 }
 
@@ -927,8 +714,7 @@ static void draw_rect() {
     s32 x = sx11(xy) + s_offx, y = sx11(xy >> 16) + s_offy;
     u8 u = 0, vv = 0;
     if (tex) { u32 uv = s_cmd[i++]; u = (u8)uv; vv = (u8)(uv >> 8); st.clut = (u16)(uv >> 16); }
-    if (g_gpu_skip_draw || g_hud_src) return;
-    if (g_gpu_packet && hd_on() && g_renderer->hd() && hd_src_packet(g_gpu_packet).fx) return; // the port draws it
+    if (g_gpu_skip_draw) return;
     s32 w, h;
     switch (size) {
     case 0: { u32 wh = s_cmd[i++]; w = wh & 0x3FF; h = (wh >> 16) & 0x1FF; break; }
@@ -940,22 +726,19 @@ static void draw_rect() {
     u32 col = s_cmd[0] & 0xFFFFFF;
     int flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0);
     GpuDrawState ds = st;
-    ds.dither = false;
     if (tex && !(s_e1 & 0x3000)) {
         icons_apply(ds, u, vv, w, h);   // button prompts follow the input device
         hd_text_apply(ds, u, vv, w, h); // letters drawn from their HD reconstruction
     }
     if (!tex && gpu_tracing()) plog("  rect color %06X\n", col);
     icons_trace("rect", x, y, w, h, u, vv, u + w, vv + h, flags, ds);
-    if (hd_left_listens()) hd_left_other({g_gpu_packet, tex, semi, false, {u, vv, std::min(u + w - 1, 255), std::min(vv + h - 1, 255)}}, st, ds.icon >= 0 || ds.glyph >= 0);
     const W2Prim p{W2_RECT, 1, ((s_e1 >> 12) & 1) != 0, ((s_e1 >> 13) & 1) != 0, flags, {Vertex{x, y, 0, 0, 0, u, vv}}, w, h, col, ds};
     if (!text_take(p)) w2_submit(p);
 }
 
 static void draw_line_seg(u32 c0, u32 xy0, u32 c1, u32 xy1, bool semi, bool gouraud, u32 at0, u32 at1) {
     text_flush();
-    if (g_gpu_skip_draw || g_hud_src) return;
-    if (g_gpu_packet && hd_on() && g_renderer->hd() && hd_src_packet(g_gpu_packet).fx) return; // the port draws it
+    if (g_gpu_skip_draw) return;
     Vertex a, b;
     a.x = sx11(xy0) + s_offx; a.y = sx11(xy0 >> 16) + s_offy;
     b.x = sx11(xy1) + s_offx; b.y = sx11(xy1 >> 16) + s_offy;
@@ -965,9 +748,7 @@ static void draw_line_seg(u32 c0, u32 xy0, u32 c1, u32 xy1, bool semi, bool gour
     a.u = a.v = b.u = b.v = 0;
     a.gte = at0 && pgxp_at(at0, xy0); b.gte = at1 && pgxp_at(at1, xy1);
     if (std::abs(a.x - b.x) >= 1024 || std::abs(a.y - b.y) >= 512) return;
-    if (hd_left_listens()) hd_left_other({g_gpu_packet, false, semi, a.gte && b.gte, {}}, st, false);
     GpuDrawState ds = st;
-    ds.dither = (s_e1 & 0x200) && gouraud;
     int flags = (semi ? PF_SEMI : 0) | (gouraud ? PF_GOURAUD : 0);
     w2_submit(W2Prim{W2_LINE, 2, false, false, flags, {a, b}, 0, 0, 0, ds});
 }
