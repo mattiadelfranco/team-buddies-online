@@ -354,7 +354,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     the WELCOME no longer says the speed of the console's processor, and the computer's teams are no longer kept at four by it
 // 158: how the game's maps are laid out comes from our texts, and the data's fingerprint has them in it
 //     the snapshot no longer has the sound chip, the CD drive and the film decoder, which the battles did not use
-const u16 PROTO = 158; // 4: the frames of a load take no input (netplay_sync);
+// 159: the endings of a battle have a place for each of the twelve teams
+//     the texts and their row of addresses are no longer in the battle's memory, so what is loaded after them stands elsewhere
+//     a frame is the port's own: a session's snapshot no longer has the console's clock, pads' driver and kernel
+const u16 PROTO = 159; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
