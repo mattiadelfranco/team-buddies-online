@@ -103,19 +103,15 @@ void drive_and_stop(const Job& job, Flat way, bool at_once) {
     }
 }
 
-// GAME: ENG 8007B834. Makes a way WHOLE long, in the same direction; one that goes nowhere stays as it is
-void make_whole(u32 way_at) {
-    const Space way = {position::x(way_at), position::y(way_at), position::z(way_at)};
+// ENG 8007B834: the same way WHOLE long; one that goes nowhere stays as it is
+Space made_whole(Space way) {
     const maths::InverseRoot root = maths::inverse_root(length_squared(way));
-    position::x.set(way_at, (s16)root.of(way.x));
-    position::y.set(way_at, (s16)root.of(way.y));
-    position::z.set(way_at, (s16)root.of(way.z));
+    return {(s16)root.of(way.x), (s16)root.of(way.y), (s16)root.of(way.z)};
 }
 
-// Writes the direction of a way, WHOLE long
-void write_whole(u32 to, Flat way, s32 up) {
-    write_place(to, way.x, up, way.z);
-    make_whole(to);
+void make_whole(u32 way_at) {
+    const Space whole = made_whole(Space{position::x(way_at), position::y(way_at), position::z(way_at)});
+    write_place(way_at, whole.x, whole.y, whole.z);
 }
 
 Flat way_to(const Job& job, u32 what) { return way_between(flat_at(place_of(job.buddy)), flat_at(place_of(what))); }
@@ -139,18 +135,16 @@ void rock(const Job& job, u32 its_vehicle) {
 } // namespace
 
 // ------------------------------------------------------------------ what the other files ask for
-Flat made_whole(CPU* c, Flat way) {
+Flat made_whole(Flat way) {
     const s32 LEVEL = 0;
-    const StackRoom direction(c, position::SIZE);
-    write_whole(direction.address(), way, LEVEL);
-    return flat_at(direction.address());
+    const Space whole = made_whole(Space{way.x, LEVEL, way.z});
+    return {whole.x, whole.z};
 }
 
-Shares shares_of(CPU* c, u32 its_vehicle, Flat way, s32 up) {
-    const StackRoom room(c, position::SIZE);
-    const u32 direction = room.address();
-    write_whole(direction, way, up);
-    return {share_aside(its_vehicle, direction), share_ahead(its_vehicle, direction)};
+Shares shares_of(u32 its_vehicle, Flat way, s32 up) {
+    const Space whole = made_whole(Space{way.x, up, way.z});
+    const Flat on_the_ground = {whole.x, whole.z};
+    return {share_aside(its_vehicle, on_the_ground), share_ahead(its_vehicle, on_the_ground)};
 }
 
 Flat way_to_step(u32 of_mind) { return way_between(flat_at(place_of(mind::unit(of_mind))), flat_at(path_next(of_mind))); }
@@ -163,7 +157,7 @@ void push_back(u32 buddy) { unit::pad_z.set(buddy, -FULL); }
 void drive_along(const Job& job, Flat way) {
     const u32 its_vehicle = unit::vehicle(job.buddy);
     release_pad(job.of_mind);
-    const Shares shares = shares_of(job.c, its_vehicle, way);
+    const Shares shares = shares_of(its_vehicle, way);
     switch (vehicle_type::species(vehicle::type(its_vehicle))) {
     case vehicle::TRACKS: return steer_tracks(job, its_vehicle, shares);
     case vehicle::FOUR_WHEELS: case vehicle::TWO_WHEELS: return steer_wheels(job, its_vehicle, shares);
@@ -185,8 +179,7 @@ void drive_and_stop_at_step(const Job& job, bool at_once) { drive_and_stop(job, 
 void drive_and_stop_by(const Job& job, u32 what, bool at_once) {
     path_add(job.of_mind, place_of(what));
     drive_and_stop(job, way_to(job, what), at_once);
-    const StackRoom taken(job.c, position::SIZE);
-    path_take(job.of_mind, taken.address());
+    path_drop(job.of_mind);
 }
 
 // Turns to look along a way and stays where it is, more or less. One with wheels has to rock to and fro for that; one that
@@ -215,11 +208,13 @@ bool points_to(const Job& job, u32 place) {
     const s32 spin = vehicle_type::hover_most_turn(its_type);
     const s32 steering = vehicle_type::steering(its_type);
     const s32 a_step = spin < steering ? steering : spin;
-    const Shares way = shares_of(job.c, its_vehicle, way_between(flat_at(place_of(its_vehicle)), flat_at(place)));
+    const Shares way = shares_of(its_vehicle, way_between(flat_at(place_of(its_vehicle)), flat_at(place)));
     return way.ahead > WHOLE - a_step;
 }
 
 } // namespace ai
 
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
-void ai_make_whole(CPU* c) { ai::make_whole(c->r[4]); }
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+using namespace ai;
+
+void ai_make_whole(CPU* c) { make_whole(c->r[4]); }  // ENG 8007B834

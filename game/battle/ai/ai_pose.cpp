@@ -51,8 +51,26 @@ bool has_played(const Job& job) {
     return true;
 }
 
+// GAME 800E1314: only with empty hands
+bool can_play(const Job& job) { return !what_it_carries(job.c, job.buddy); }
+
+// ------------------------------------------------------------------ its gait and its flags
+// GAME 800E1440
+void change_gait(const Job& job) { unit::gait_number.set(job.buddy, (u16)shown_by(job)); }
+
+// GAME 800E2A4C: some of its flags change over: off if any of them was on
+void change_flags(const Job& job) {
+    const u32 flags = unit::state_flags(job.buddy), changed = shown_by(job);
+    unit::state_flags.set(job.buddy, flags & changed ? flags & ~changed : flags | changed);
+}
+
+// GAME 800E2AB8
+bool has_enemy(const Job& job) { return job.enemy != 0; }
+
 // ------------------------------------------------------------------ a mark
+// GAME 800E2B1C: one at a time
 void show_mark(const Job& job) {
+    if (unit::bubble(job.buddy)) return;
     const u32 HEIGHT = 256, NO_TEAM = 0, UNKNOWN_MINUS_1 = ~0u;
     const u32 sign = 0 - shown_by(job);             // below 0: a sign, not an order
     const u32 made = call_game(job.c, routine::NEW_EFFECT);
@@ -60,53 +78,24 @@ void show_mark(const Job& job) {
 }
 
 } // namespace
-} // namespace ai
-
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
-using namespace ai;
 
 // GAME 800E1204
-void ai_play_begin(CPU* c) {
+void play_begin(CPU*, u32 made, u32 order, u32 of_mind) {
     const s16 THOUGHTS = 75;
-    const u32 made = c->r[4], order = c->r[5], of_mind = c->r[6];
     goal_begin(made, order, of_mind);
     goal::time.set(made, THOUGHTS);
 }
 
-u32 ai_play_act(CPU* c) {
-    play({c, c->r[4]});
-    return true;
-}
+} // namespace ai
 
-u32 ai_play_is_done(CPU* c) { return has_played({c, c->r[4]}); }
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+using namespace ai;
 
-// GAME 800E1314: only with empty hands
-u32 ai_play_is_possible(CPU* c) {
-    const Job job = {c, c->r[4]};
-    return !what_it_carries(c, job.buddy);
-}
-
-// GAME 800E1440
-u32 ai_gait_act(CPU* c) {
-    const Job job = {c, c->r[4]};
-    unit::gait_number.set(job.buddy, (u16)shown_by(job));
-    return goal_finish_well(c, job.of_goal);
-}
-
-// GAME 800E2A4C: some of its flags change over: off if any of them was on
-u32 ai_flags_act(CPU* c) {
-    const Job job = {c, c->r[4]};
-    const u32 flags = unit::state_flags(job.buddy), changed = shown_by(job);
-    unit::state_flags.set(job.buddy, flags & changed ? flags & ~changed : flags | changed);
-    return goal_finish_well(c, job.of_goal);
-}
-
-// GAME 800E2AB8
-u32 ai_flags_is_possible(CPU* c) { return Job{c, c->r[4]}.enemy != 0; }
-
-// GAME 800E2B1C
-u32 ai_mark_act(CPU* c) {
-    const Job job = {c, c->r[4]};
-    if (!unit::bubble(job.buddy)) show_mark(job);
-    return goal_finish_well(c, job.of_goal);
-}
+void ai_play_begin(CPU* c) { play_begin(c, c->r[4], c->r[5], c->r[6]); }       // GAME 800E1204
+u32 ai_play_act(CPU* c) { return always_done(Job{c, c->r[4]}, play); }         // GAME 800E1230
+u32 ai_play_is_done(CPU* c) { return has_played({c, c->r[4]}); }               // GAME 800E1340
+u32 ai_play_is_possible(CPU* c) { return can_play({c, c->r[4]}); }             // GAME 800E1314
+u32 ai_gait_act(CPU* c) { return over_at_once({c, c->r[4]}, change_gait); }    // GAME 800E1440
+u32 ai_flags_act(CPU* c) { return over_at_once({c, c->r[4]}, change_flags); }  // GAME 800E2A4C
+u32 ai_flags_is_possible(CPU* c) { return has_enemy({c, c->r[4]}); }           // GAME 800E2AB8
+u32 ai_mark_act(CPU* c) { return over_at_once({c, c->r[4]}, show_mark); }      // GAME 800E2B1C

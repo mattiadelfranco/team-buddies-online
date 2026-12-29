@@ -1,5 +1,5 @@
 // minds.h - what the rest of a battle asks of the mind of a unit, whose record is inside the unit's own (unit::MIND).
-// ai.h says how a mind works; the deeds are in ai_mind.cpp and ai_goals.cpp.
+// ai.h says how a mind works; the deeds are in ai_mind.cpp, ai_goals.cpp and ai_tables.cpp.
 #pragma once
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/rec.h"
@@ -9,6 +9,11 @@ namespace ai {
 // ---- before a battle
 bool goals_make_list();                         // for the goals of all the minds, none in use
 bool goals_take_memory();                       // ... and their records, from the battle's own store
+void forget_states();                           // no type of mind has its states yet
+void load_states(u32 file, u32 type_of_mind);   // the disc's tables (ai_tables.cpp): an ATTITUDE file for each type of mind,
+void load_senses(u32 file);                     // the PERCEPT file,
+void load_senses_of_time(CPU* c, u32 file, u32 which_four);     // the senses that ask how long the battle has lasted,
+void load_orders(CPU* c, u32 file);             // and the ACTION file
 void senses_ready(CPU* c);                      // the level's tables are read: works out the most points each sense can give
 
 // ---- its beginning and its end

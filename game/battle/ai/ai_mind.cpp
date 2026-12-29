@@ -71,7 +71,7 @@ u32 make_goal(CPU* c, u32 of_mind, u32 order) {
 // GAME 800CD50C: the same for an order about something
 u32 make_goal_about(CPU* c, u32 of_mind, u32 order, u32 about) {
     finish_goals(c, of_mind);
-    return goal_make_about(c, mind::root_goal(of_mind), order, about);
+    return goal_make_about(mind::root_goal(of_mind), order, about);
 }
 
 // ------------------------------------------------------------------ orders and states
@@ -317,14 +317,18 @@ void path_clear(u32 of_mind) { mind::path_top.set(of_mind, -1); }
 
 // GAME 800CD758: takes that place off the path and copies it to `to`
 u32 path_take(u32 of_mind, u32 to) {
-    const s32 top = mind::path_top(of_mind);
     const u32 from = path_next(of_mind);
     const u32 first_half = position::first_half(from);
     const u32 second_half = position::second_half(from);
     position::first_half.set(to, first_half);
     position::second_half.set(to, second_half);
-    if (top >= 0) mind::path_top.set(of_mind, top - 1);
+    path_drop(of_mind);
     return to;
+}
+
+void path_drop(u32 of_mind) {
+    const s32 top = mind::path_top(of_mind);
+    if (top >= 0) mind::path_top.set(of_mind, top - 1);
 }
 
 // GAME 800CD7C8: a place to go through before the others; false when the path is full

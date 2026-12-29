@@ -62,8 +62,8 @@ bool may_hit(const Job& job) {
 }
 
 // ------------------------------------------------------------------ a bit of it
-// GAME 800D8834: how long it may take, in thoughts; the others as long as any goal
-void begin(const Job& job) {
+// How long it may take, in thoughts; the others as long as any goal. One that fires chooses how
+void get_ready(const Job& job) {
     const u32 MS_IN_THOUGHT = 40;
     const u32 TIME_TO_FIRE = 25, TIME_TO_GO_UP = 50;
     switch (job.sort()) {
@@ -205,25 +205,21 @@ u32 get_free(const Job& job) {
 }
 
 } // namespace
+
+// GAME 800D8834
+void fight_begin(CPU* c, u32 made, u32 order, u32 of_mind) {
+    goal_begin(made, order, of_mind);
+    get_ready({c, made});
+}
+
 } // namespace ai
 
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-void ai_fight_begin(CPU* c) {
-    const u32 of_goal = c->r[4];
-    const u32 order = c->r[5];
-    const u32 of_mind = c->r[6];
-    goal_begin(of_goal, order, of_mind);
-    begin({c, of_goal});
-}
-
-u32 ai_fight_act(CPU* c) {
-    act({c, c->r[4]});
-    return true;
-}
-
-u32 ai_fight_is_done(CPU* c) { return is_done({c, c->r[4]}); }
-u32 ai_fight_is_possible(CPU* c) { return is_possible({c, c->r[4]}); }
-u32 ai_fight_is_stuck(CPU* c) { return is_stuck({c, c->r[4]}); }
-u32 ai_fight_get_free(CPU* c) { return get_free({c, c->r[4]}); }
+void ai_fight_begin(CPU* c) { fight_begin(c, c->r[4], c->r[5], c->r[6]); }  // GAME 800D8834
+u32 ai_fight_act(CPU* c) { return always_done(Job{c, c->r[4]}, act); }      // GAME 800D8900
+u32 ai_fight_is_done(CPU* c) { return is_done({c, c->r[4]}); }              // GAME 800D8D14
+u32 ai_fight_is_possible(CPU* c) { return is_possible({c, c->r[4]}); }      // GAME 800D8EA8
+u32 ai_fight_is_stuck(CPU* c) { return is_stuck({c, c->r[4]}); }            // GAME 800D9148
+u32 ai_fight_get_free(CPU* c) { return get_free({c, c->r[4]}); }            // GAME 800D91E4

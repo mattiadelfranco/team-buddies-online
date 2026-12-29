@@ -52,6 +52,15 @@ u32 empty_square(u32 of_team, const Pile& pile) {
     return found;
 }
 
+// ENG 80079260: the number of a square of the team's pad (pad::places) where a crate is missing, which the team keeps too;
+// NO_SQUARE: none, or no pad
+u32 missing_square(CPU* c, u32 of_team) {
+    if (!team::pad(of_team)) return NO_SQUARE;
+    const u32 found = empty_square(of_team, pile_to_build(c, of_team));
+    team::empty_square.set(of_team, found);
+    return found;
+}
+
 // ------------------------------------------------------------------ where to stand
 // There are eight places to put a crate from, two on each side of the pad, one before each square:
 //
@@ -201,6 +210,7 @@ void tell_mind(CPU* c, u32 of_mind, u32 its_pad, u32 place, const Pile& pile) {
     set_point(of_mind, room.address());
 }
 
+// ENG 80079370: tells a unit's mind which square to fill, and from where
 void choose_square(CPU* c, u32 of_team, u32 buddy, u32 of_mind) {
     const u32 its_pad = team::pad(of_team);
     if (!its_pad) return mind::pad_square.set(of_mind, NO_SQUARE);
@@ -227,6 +237,7 @@ void show_item(CPU* c, u32 of_team) {
 
 } // namespace
 
+// ENG 80079BB8
 void build_next_item(CPU* c, u32 of_team, u32 buddy) {
     const u32 STEPS_UNTIL_IT_SAYS = 50;
     const s8 next = (s8)mem_read8(ITEM_AFTER + team::build_item(of_team));
@@ -240,20 +251,9 @@ void build_next_item(CPU* c, u32 of_team, u32 buddy) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ in the place of the game's routines
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-// ENG 80079260 (a team) -> the number of a square of its pad (pad::places) where a crate is missing, ~0 none
-u32 ai_empty_square(CPU* c) {
-    const u32 of_team = c->r[4];
-    if (!team::pad(of_team)) return NO_SQUARE;
-    const u32 found = empty_square(of_team, pile_to_build(c, of_team));
-    team::empty_square.set(of_team, found);
-    return found;
-}
-
-// ENG 80079370 (a team, one of its units, the unit's mind): tells the mind which square to fill, and from where
-void ai_choose_square(CPU* c) { choose_square(c, c->r[4], c->r[5], c->r[6]); }
-
-// ENG 80079BB8 (a team, the unit that wants it)
-void ai_build_next_item(CPU* c) { build_next_item(c, c->r[4], c->r[5]); }
+u32 ai_empty_square(CPU* c) { return missing_square(c, c->r[4]); }              // ENG 80079260
+void ai_choose_square(CPU* c) { choose_square(c, c->r[4], c->r[5], c->r[6]); }  // ENG 80079370
+void ai_build_next_item(CPU* c) { build_next_item(c, c->r[4], c->r[5]); }       // ENG 80079BB8
