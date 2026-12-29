@@ -24,6 +24,8 @@ void any_mission(RoutineCase& test) {
     test.set16(setup::battle_type.at(SETUP), test.random(5));
     if (test.chance(50)) test.set16(setup::map.at(SETUP), test.pick({29u, 30u, 45u}));
 }
+// Only there the game's own records of the vehicles have room for the boss, as the port's have in every battle
+void mission_of_boss(RoutineCase& test) { test.set16(setup::map.at(SETUP), 30); }
 
 // ---------------------------------------------------------------- the lists
 void few(RoutineCase& test) { test.argument(0, test.random(5) + test.pick({0u, 0x10000u})); }
@@ -386,7 +388,7 @@ const RoutineTests tests(OURS_RULES, {
     {"mode_ending_free", ra(0x800EFE70u), NO_ANSWER, any_one<ENDINGS>},
     {"mode_ending_end", ra(0x800F06C8u), NO_ANSWER, any_one<ENDINGS>},
     {"mode_vehicles_list", ra(0x800F22FCu), ANSWERS, as_it_is},
-    {"mode_vehicles_memory", ra(0x800F2324u), ANSWERS, any_mission},
+    {"mode_vehicles_memory", ra(0x800F2324u), ANSWERS, mission_of_boss},
     {"mode_sensor_read", ra(0x800EC1C4u), ANSWERS, any_sensor_in_file},
     {"mode_zone_sensor_read", ra(0x800ED098u), ANSWERS, any_sensor_in_file},
     {"mode_counter_new", ra(0x800ECEA0u), ANSWERS, one_place_free<SENSORS>},

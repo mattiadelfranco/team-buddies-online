@@ -8,6 +8,7 @@
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/crates/crates.h"
 #include "game/data/vehicle_numbers.h"
 #include "vehicles.h"
 #include <algorithm>
@@ -27,10 +28,6 @@ const u32 MESSAGE = ra(0x800C049Cu);              // the text on the screen
 const u32 PICTURE_POINTS = ra(0x8011A390u);       // where on the bomber its two flat pictures are, a position each
 const u32 PICTURES_AT = ra(0x8011A3A0u);          // and where in the world
 constexpr u32 WALKER = 4;                         // its species
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_CRATE_INTO = ra(0x800E6B64u);   // (a crate, a vehicle)
-const u32 ROUTINE_CRATE_OUT = ra(0x800E6C58u);    // (a crate)
 
 constexpr s32 ROUND = 4096;                       // a full turn
 constexpr u32 ANGLE_MASK = ROUND - 1;
@@ -201,7 +198,7 @@ void place_rider(u32 the_vehicle, u32 seat, u32 rider) {
 // ------------------------------------------------------------------ getting in and out
 // A unit sits down in a seat; ENG 80057CC0 has the unit's side of it. A driver has the gun too, as long as no one else
 // does.
-void seat_taken(CPU* c, u32 the_vehicle, u32 rider, u32 seat) {
+void seat_taken(u32 the_vehicle, u32 rider, u32 seat) {
     constexpr u32 DRIVERS_SEAT = 0;
     const u32 type = vehicle::type(the_vehicle);
     lists::start_to_watch(the_vehicle, rider);
@@ -285,7 +282,7 @@ bool pick_up(CPU* c, u32 the_vehicle, u32 one) {
     if (crate::flags(one) & (crate::STAYS | crate::PARACHUTE)) return false;
     if (had >= vehicle_type::most_crates(vehicle::type(the_vehicle))) return false;
     if (crate::on_pad(one) != crate::NO_PAD || (crate::state(one) & crate::LOOSE) || crate::holder(one)) return false;
-    call_game(c, ROUTINE_CRATE_INTO, one, the_vehicle);
+    crates::into_vehicle(c, one, the_vehicle);
     if (crate::vehicle(one) != the_vehicle) return false;
     lists::start_to_watch(the_vehicle, one);
     vehicle::crate_at.set(the_vehicle, vehicle::crates(the_vehicle), one);
@@ -294,24 +291,24 @@ bool pick_up(CPU* c, u32 the_vehicle, u32 one) {
 }
 
 // It drops all it has.
-void drop_crates(CPU* c, u32 the_vehicle) {
+void drop_crates(u32 the_vehicle) {
     for (u32 i = 0; i < vehicle::crates(the_vehicle); i++) {
         const u32 one = vehicle::crate_at(the_vehicle, i);
         lists::watch_once_less(the_vehicle, one);
-        call_game(c, ROUTINE_CRATE_OUT, one);
+        crates::out_of_vehicle(one);
         vehicle::crate_at.set(the_vehicle, i, 0);
     }
     vehicle::crates.set(the_vehicle, 0);
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
-void seat_taken(CPU* c) { seat_taken(c, c->r[4], c->r[5], c->r[6]); }               // GAME 800F3914
+void seat_taken(CPU* c) { seat_taken(c->r[4], c->r[5], c->r[6]); }                  // GAME 800F3914
 void seat_left(CPU* c) { seat_left(c, c->r[4], c->r[5]); }                          // GAME 800F3AF4
 void place_seats(CPU* c) { place_seats(c->r[4]); }                                  // GAME 800F3BC8
 void place_riders(CPU* c) { place_riders(c->r[4]); }                                // GAME 800F41EC
 u32 half_round(CPU* c) { return (u32)half_round((s16)c->r[5]); }                    // GAME 800F49A8
 u32 can_look(CPU* c) { return can_look(c->r[4], (s32)c->r[5], c->r[6] & 0xFFFF); }  // GAME 800F4A18
 u32 pick_up(CPU* c) { return pick_up(c, c->r[4], c->r[5]); }                        // GAME 800F56C0
-void drop_crates(CPU* c) { drop_crates(c, c->r[4]); }                               // GAME 800F5808
+void drop_crates(CPU* c) { drop_crates(c->r[4]); }                                  // GAME 800F5808
 
 }

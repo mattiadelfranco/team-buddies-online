@@ -200,12 +200,11 @@ void end_ending(u32 one, bool place_too) {
 // ---------------------------------------------------------------- the vehicles, which are laid out with them
 void list_vehicles() { lists::lay_out_list(VEHICLE_LIST, vehicle_places()); }
 
-// A vehicle's record is as long as the longest of any species
+// A vehicle's record is as long as the longest of any species, the boss's. The game had such long ones only on the map of the
+// boss's mission; a level of the editor can have it anywhere, and which vehicles there are is not known yet
 void make_vehicles() {
-    constexpr u32 LONGEST = 1540, LONGEST_OF_THE_BOSS = 1832, MAP_OF_THE_BOSS = 30;
-    const u32 size = setup::map(MATCH_SETUP) == MAP_OF_THE_BOSS ? LONGEST_OF_THE_BOSS : LONGEST;
-    mem_write32(VEHICLE_SIZE, size);
-    mem_write32(VEHICLE_RECORDS, battle_storage::take(size * vehicle_places()));
+    mem_write32(VEHICLE_SIZE, boss::SIZE);
+    mem_write32(VEHICLE_RECORDS, battle_storage::take(boss::SIZE * vehicle_places()));
     mem_write32(WORD_A518, 0);
 }
 
