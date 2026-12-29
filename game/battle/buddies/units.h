@@ -169,7 +169,7 @@ void unit_come_back(CPU* c, u32 waiting);              // a unit the level place
 void unit_forget(CPU* c, u32 buddy, u32 gone);         // it points no more at a thing that is no more
 void unit_end(CPU* c, u32 buddy, bool free_place);     // free_place: its place in the list can be taken again
 void unit_end_common(CPU* c, u32 buddy, bool free_place);      // of a species that has nothing of its own,
-void unit_end_as_walker(CPU* c, u32 buddy, bool free_place);   // and of the part of a unit that walks and thinks
+void unit_end_as_walker(CPU* c, u32 buddy);   // and of the part of a unit that walks and thinks
 
 // its way into the battle, who steers it, its weapon (unit_arrive.cpp, unit_command.cpp, unit_aim.cpp)
 bool unit_arrive(CPU* c, u32 buddy);                   // a step -> it is in the battle

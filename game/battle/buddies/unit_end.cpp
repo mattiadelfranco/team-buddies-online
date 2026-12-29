@@ -72,7 +72,7 @@ void end_as_buddy(CPU* c, u32 buddy) {
     lists::take_out_of_battle(c, buddy);
     stop_sound(unit::shield_sound(buddy));
     teams::views_leave(c, buddy);
-    unit_end_as_walker(c, buddy, false);
+    unit_end_as_walker(c, buddy);
 }
 
 }  // namespace
@@ -96,12 +96,12 @@ u32 unit_make_bare(u32 buddy) {
 }
 
 // The end of what it has as something that walks and thinks
-void unit_end_as_walker(CPU* c, u32 buddy, bool free_place) {
+void unit_end_as_walker(CPU* c, u32 buddy) {
     unit::routines.set(buddy, WALKER_ROUTINES);
     if (unit::team(buddy)) teams::remove_member(unit::team(buddy), buddy);
     stop_sound(unit::long_sound(buddy));
-    ai::mind_end(c, buddy + unit::MIND, false);
-    bodies::end_armed_thing(c, buddy, free_place);
+    ai::mind_end(c, buddy + unit::MIND);
+    bodies::end_armed_thing(c, buddy);
 }
 
 // The end of a unit of the teams. free_place: its place in the list can be taken again
@@ -132,6 +132,6 @@ u32 unit_make_bare(CPU* c) { return unit_make_bare(c->r[4]); }   // ENG 8005EF4C
 void unit_end(CPU* c) { unit_end(c, c->r[4], frees_place(c->r[5])); }   // ENG 8005F368
 void unit_end_common(CPU* c) { unit_end_common(c, c->r[4], frees_place(c->r[5])); }   // ENG 800651B0
 void unit_forget(CPU* c) { unit_forget(c, c->r[4], c->r[5]); }   // ENG 8005F450
-void unit_end_as_walker(CPU* c) { unit_end_as_walker(c, c->r[4], frees_place(c->r[5])); }   // ENG 80054834
+void unit_end_as_walker(CPU* c) { unit_end_as_walker(c, c->r[4]); }   // ENG 80054834
 void unit_leave(CPU* c) { lists::take_out_of_battle(c, c->r[4]); }   // ENG 8005F430: it leaves the battlefield as any thing does
 void unit_forget_as_walker(CPU* c) { forget_as_walker(c, c->r[4], c->r[5]); }   // ENG 80059818
