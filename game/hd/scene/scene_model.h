@@ -36,13 +36,4 @@ PlacedPart placed_part(const Who& who, u32 its_mesh, u32 number, const Place& pl
 // Every part of a mesh as it is at rest, in a thing that is at `place`; those that have nothing to draw are left out
 std::vector<PlacedPart> parts_at_rest(u32 thing, u32 its_mesh, const Place& place, const Dress& dress);
 
-// ---------------------------------------------------------------- ready to be drawn
-struct PlacedMesh {
-    Who who;
-    Place place;
-    Mesh mesh;
-    Look look;
-};
-std::vector<PlacedMesh> with_meshes(const std::vector<PlacedPart>& parts);
-
 }

@@ -1,7 +1,7 @@
 // scene_mesh_look.cpp - the port's own look of the disc's models (scene_mesh_look.h)
 #include "scene_mesh_look.h"
 #include "game/battle/memory/game_records.h"
-#include "scene_face_look.h"
+#include "scene_painted_solid.h"
 #include "game/data/level_shapes.h"
 #include "game/hd/models/picture_part.h"
 #include "game/renderer/texpack.h"
@@ -18,49 +18,10 @@ namespace {
 using Vector = std::array<float, 3>;
 
 // ---------------------------------------------------------------- the solid of a mesh
-// The triangles of a face, by its corners' numbers. The disc's faces are seen from the side where these go around as
-// HdSolid::one_sided says; their corners' normals do not tell it: on a sharp edge some point away from their own face
-struct Triangle { u32 corners[3]; };
-constexpr Triangle TRIANGLES[2] = {{{0, 2, 1}}, {{2, 3, 1}}};
-
-HdBodyPoint point_of(const PaintedFace::Corner& corner, const PaintedFace& face, const Paintings& paintings) {
-    constexpr float WHOLE = 32767;             // of the picture's width or height
-    constexpr u8 ONCE = 1;                     // the picture is not repeated
-    const std::array<float, 2> place = paintings.place(face.painting, corner.on);
-    const s16 on_picture[2] = {(s16)std::lround(std::clamp(place[0], 0.f, 1.f) * WHOLE), (s16)std::lround(std::clamp(place[1], 0.f, 1.f) * WHOLE)};
-    const float at[3] = {corner.at[0], corner.at[1], corner.at[2]}, normal[3] = {corner.normal[0], corner.normal[1], corner.normal[2]};
-    return solid_textured_point(at, normal, on_picture, (u8)std::lround(face.dimmest * 255), ONCE);
-}
-
 std::unique_ptr<HdSolid> solid_of(const Mesh& mesh, const Look& look, const MeshStyle& style) {
-    auto solid = std::make_unique<HdSolid>();
     Paintings paintings;
     const bool is_plain = style.plain != LOOK_NONE && !look.is_hit && !level_has_pictures_for(mesh, look);
-    std::vector<PaintedFace> faces = is_plain ? faces_of_plant(mesh, look, style, paintings) : faces_as_drawn(mesh, look, style, paintings);
-    for (PaintedFace& face : faces) paintings.shown(face);
-    solid->picture = paintings.paint();
-    solid->one_sided = true;
-
-    std::map<Rgb8, std::vector<Vector>> outlines;  // by the colour of the line
-    std::vector<HdBodyPoint> points;
-    std::vector<u32> order;
-    for (const PaintedFace& face : faces) {
-        const u32 first = (u32)points.size();
-        for (const PaintedFace::Corner& corner : face.corners) points.push_back(point_of(corner, face, paintings));
-        for (u32 number = 0; number + 2 < face.corners.size(); number++) {
-            for (const u32 corner : TRIANGLES[number].corners) {
-                order.push_back(first + corner);
-                if (face.is_outlined) outlines[face.line].push_back(face.corners[corner].at);
-            }
-        }
-    }
-    for (const auto& [colour, corners] : outlines) hd_textured_outline(*solid, corners, colour);
-    const u32 before = (u32)solid->points.size();
-    solid->points.insert(solid->points.end(), points.begin(), points.end());
-    for (const u32 corner : order) solid->order.push_back(before + corner);
-    solid->versions.push_back({0, solid->outline, solid->outline, (u32)order.size(), 0});
-    solid->done();
-    return solid;
+    return solid_of_faces(is_plain ? faces_of_plant(mesh, look, style, paintings) : faces_as_drawn(mesh, look, style, paintings), paintings);
 }
 
 // ---------------------------------------------------------------- the solids that are kept
@@ -115,32 +76,20 @@ u64 hash_of(const PlacedPart& part, const MeshStyle& style) {
     return hash.result();
 }
 
-u64 hash_of(const PlacedMesh& placed, const MeshStyle& style) {
-    Hash hash;
-    for (const MeshCorner& corner : placed.mesh.corners)
-        for (const shots::Vector& vector : {corner.at, corner.normal}) hash.add((u64)(u16)vector.x << 32 | (u64)(u16)vector.y << 16 | (u16)vector.z);
-    for (const MeshFace& face : placed.mesh.faces) {
-        hash.add((u64)face.has_picture << 32 | face.corner_count);
-        for (u32 i = 0; i < face.corner_count; i++) hash.add((u64)face.corners[i] << 32 | (u32)(face.picture[i].x << 8 | face.picture[i].y));
-    }
-    if (const auto picture = picture_of(placed.look, placed.mesh)) hash.add(hash_of_picture_part(*picture));
-    add_look(hash, placed.look, style);
-    return hash.result();
-}
-
-template <class MakeMesh> const HdSolid& kept_solid(u64 hash, const Look& look, const MeshStyle& style, const MakeMesh& make_mesh) {
-    Kept& kept = s_kept[hash];
+const HdSolid& kept_solid(const PlacedPart& part, const MeshStyle& style) {
+    Kept& kept = s_kept[hash_of(part, style)];
     kept.unseen = 0;
-    if (!kept.solid) kept.solid = solid_of(make_mesh(), look, style);
+    if (!kept.solid) kept.solid = solid_of(mesh_of_level(part.shape), part.look, style);
     return *kept.solid;
 }
 
 // ---------------------------------------------------------------- what is seen through
 // Its light is even: it is glass, ice or a glow
-void add_half_seen(Drawing& drawing, const PlacedMesh& placed) {
+void add_half_seen(Drawing& drawing, const PlacedPart& placed) {
     constexpr u8 AS_IT_IS = 128;               // of a picture's colours
+    const Mesh mesh = mesh_of_level(placed.shape);
     Pictured pictured;
-    const PicturePart picture = picture_of(placed.look, placed.mesh).value_or(PicturePart{});
+    const PicturePart picture = picture_of(placed.look, mesh).value_or(PicturePart{});
     pictured.picture = kept_cut_out(picture, Dots::WHOLLY_THERE);
     pictured.half_seen = kept_cut_out(picture, Dots::HALF_SEEN);
     const auto on_picture = [&](const MeshFace::PicturePoint& point) {
@@ -153,8 +102,8 @@ void add_half_seen(Drawing& drawing, const PlacedMesh& placed) {
     const u32 colour = placed.look.plain_colour;
     float middle[3] = {};
     for (u32 row = 0; row < 3; row++) middle[row] = (float)placed.place.m[row][3];
-    for (const MeshFace& face : placed.mesh.faces) {
-        const PaintedFace bare = bare_face(placed.mesh, face);
+    for (const MeshFace& face : mesh.faces) {
+        const PaintedFace bare = bare_face(mesh, face);
         for (u32 number = 0; number + 2 < face.corner_count; number++) {
             for (const u32 corner : TRIANGLES[number].corners) {
                 float at[3];
@@ -178,13 +127,8 @@ void add_half_seen(Drawing& drawing, const PlacedMesh& placed) {
 // ----------------------------------------------------------------
 void add_mesh(Drawing& drawing, const PlacedPart& part, const MeshStyle& style) {
     if (!level_shapes::words_of(part.shape)) return;   // the port has no drawing of one of the disc's: nothing is seen of it
-    if (part.look.is_see_through) add_half_seen(drawing, {part.who, part.place, mesh_of_level(part.shape), part.look});
-    else drawing.solid(part.who, part.place, kept_solid(hash_of(part, style), part.look, style, [&] { return mesh_of_level(part.shape); }));
-}
-
-void add_mesh(Drawing& drawing, const PlacedMesh& mesh, const MeshStyle& style) {
-    if (mesh.look.is_see_through) add_half_seen(drawing, mesh);
-    else drawing.solid(mesh.who, mesh.place, kept_solid(hash_of(mesh, style), mesh.look, style, [&] { return mesh.mesh; }));
+    if (part.look.is_see_through) add_half_seen(drawing, part);
+    else drawing.solid(part.who, part.place, kept_solid(part, style));
 }
 
 // Asked of every part of every view, so each answer is kept as long as the pictures are the same
