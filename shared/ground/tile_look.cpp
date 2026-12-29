@@ -1,7 +1,7 @@
 // tile_look.cpp - see tile_look.h
 #include "tile_look.h"
-#include "tints.h"
-#include "pad_tiles.h"
+#include "known_tiles.h"
+#include "pad_look.h"
 #include <cstring>
 #include <iterator>
 
@@ -156,10 +156,10 @@ void read_corners(const TileDots& t, const Palette& pal, TileLook& l) {
 // The colours of the shapes that the picture is drawn from: their own, or the picture's at a place that the shape names
 void read_shapes(const TileDots& t, const Palette& pal, TileLook& l) {
     constexpr uint32_t FROM_PICTURE = 1u << 24;
-    for (const TileShape* q = TILE_SHAPES + l.drawn; q != TILE_SHAPES_END && q->hash == l.hash; q++) {
-        const auto part = [&](int bits) { return q->colour >> bits & 255; };
-        l.opens |= q->what == 'h';
-        l.colours.push_back(q->colour >= FROM_PICTURE ? richer(pal[t[part(0) & 63][part(8) & 63]], 1.1f, 0) : Rgb{(float)part(16), (float)part(8), (float)part(0)});
+    for (size_t i = 0; i < l.colours.size(); i++) {
+        const uint32_t colour = TILE_SHAPES[(size_t)l.drawn + i].colour;
+        const auto part = [&](int bits) { return colour >> bits & 255; };
+        l.colours[i] = colour >= FROM_PICTURE ? richer(pal[t[part(0) & 63][part(8) & 63]], 1.1f, 0) : Rgb{(float)part(16), (float)part(8), (float)part(0)};
     }
 }
 
@@ -293,34 +293,41 @@ std::vector<Rgb*> colours_of_drawing(TileLook& look) {
     return all;
 }
 
+TileLook recognised(uint64_t picture, uint64_t colours) {
+    TileLook l;
+    l.hash = picture;
+    l.palette = colours;
+    l.kind = is_pad(picture) ? 'A' : kind_of(KINDS, picture, '?');
+    l.thing = kind_of(THINGS, picture, ' ');
+    l.shape = kind_of(ROCKS, picture, ' ');
+    if (is(l.thing, "12345")) l.kind = 'd';
+    for (const Emblem& e : EMBLEMS) if (e.hash == picture) l.emblem = &e;
+    if (l.emblem && l.kind == '?') l.kind = l.emblem->kind;
+
+    const TileShape* const drawn = std::find_if(TILE_SHAPES, TILE_SHAPES_END, [&](const TileShape& s) { return s.hash == picture; });
+    if (drawn == TILE_SHAPES_END) return l;
+    l.drawn = (int)(drawn - TILE_SHAPES);
+    for (const TileShape* q = drawn; q != TILE_SHAPES_END && q->hash == picture; q++) {
+        l.opens |= q->what == 'h';
+        l.colours.push_back({});
+    }
+    return l;
+}
+
 TileLook look_of(const Tile& tile) {
-    TileLook look = measured_look_of(tile);
-    tint(look);
-    return look;
+    const KnownTile* const known = known_tile(hash_of(tile.dots), hash_of(tile.colours));
+    return known ? look_of(*known) : measured_look_of(tile);
 }
 
 TileLook measured_look_of(const Tile& tile) {
     const TileDots& t = tile.dots;
     const Palette pal = palette_of(tile);
-    TileLook l;
-    l.hash = hash_of(t);
-    l.palette = hash_of(tile.colours);
-
-    l.kind = pad_tile(l.hash).part != PadPart::NONE ? 'A' : kind_of(KINDS, l.hash, '?');
-    l.thing = kind_of(THINGS, l.hash, ' ');
-    l.shape = kind_of(ROCKS, l.hash, ' ');
-    if (is(l.thing, "12345")) l.kind = 'd';
-    for (const Emblem& e : EMBLEMS) if (e.hash == l.hash) l.emblem = &e;
-    if (l.emblem) {
-        l.emblem_colours = emblem_colours(*l.emblem, tile);
-        if (l.kind == '?') l.kind = l.emblem->kind;
-    }
+    TileLook l = recognised(hash_of(t), hash_of(tile.colours));
+    if (l.emblem) l.emblem_colours = emblem_colours(*l.emblem, tile);
 
     if (l.kind == 'f') l.heart = heart_of(t, pal);
     read_corners(t, pal, l);
-    const TileShape* const drawn = std::find_if(TILE_SHAPES, TILE_SHAPES_END, [&](const TileShape& s) { return s.hash == l.hash; });
-    if (drawn != TILE_SHAPES_END) {
-        l.drawn = (int)(drawn - TILE_SHAPES);
+    if (l.drawn >= 0) {
         read_shapes(t, pal, l);
         read_wood(t, pal, l);
     }

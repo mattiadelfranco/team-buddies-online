@@ -15,7 +15,7 @@ import level_texts  # noqa: E402
 
 CXX = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
 LEVELS = sorted(glob.glob(os.path.join(ROOT, "levels", "map_*.txt")))
-PICTURES_AND_MODELS = 3                             # the files of a level that come before the text's four
+PICTURES_AND_MODELS = 2                             # the files of a level between the text's first and its other four
 
 
 @unittest.skipUnless(CXX and os.name == "posix", "needs a C++ compiler")
@@ -25,7 +25,8 @@ class LevelText(unittest.TestCase):
         cls.work = tempfile.TemporaryDirectory()
         cls.program = os.path.join(cls.work.name, "level_text_check")
         subprocess.run([CXX, "-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror", os.path.join(HERE, "level_text_check.cpp"),
-                        *(os.path.join(ROOT, "game", "data", name) for name in ("level_text.cpp", "level_times.cpp", "text_file.cpp")), "-o", cls.program], check=True)
+                        *(os.path.join(ROOT, "game", "data", name) for name in ("level_text.cpp", "level_times.cpp", "text_file.cpp", "ground_pictures.cpp")),
+                        *glob.glob(os.path.join(ROOT, "shared", "ground", "*.cpp")), "-I", ROOT, "-o", cls.program], check=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -64,7 +65,7 @@ class LevelText(unittest.TestCase):
             self.assertTrue(taken, (path, files))
             settings = files.pop()[1]
             rows, body = b"", b""
-            for name, data in [("", b"")] * PICTURES_AND_MODELS + files:
+            for name, data in files[:1] + [("", b"")] * PICTURES_AND_MODELS + files[1:]:
                 rows += struct.pack("<32sII", name.encode(), 8 + 40 * 7 + len(body), len(data))
                 body += data
             self.assertEqual(level_texts.level_text(b"BIND" + struct.pack("<I", 7) + rows + body, settings, 0), text, path)
@@ -73,6 +74,7 @@ class LevelText(unittest.TestCase):
         for old, new, said in (("TBLEVEL 1", "TBLEVEL 2", 'line 1: "2" is not a whole number from 1 to 1'),
                                ("TBLEVEL 1", "LEVEL", "line 1: does not begin with TBLEVEL"),
                                ("[bases]", "[pads]", "there is no section [pads]"),
+                               ("[pictures]\n", "[pictures]\nmoon_01.1\n", 'no picture of the ground is called "moon_01.1"'),
                                ("[bases]", "[heights]", "the section [heights] is there twice"),
                                ("[bases]\n", "[bases]\n1 2 3\n", "has 3 words, not 2"),
                                ("[bases]\n", "[bases]\n1 40000\n", '"40000" is not a whole number from -32768 to 32767'),

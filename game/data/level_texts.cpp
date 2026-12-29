@@ -59,10 +59,12 @@ Bundle parts_of(u32 number, const std::vector<u8>& converted) {
     return parts;
 }
 
-std::vector<u8> whole_level(u32 number, const std::vector<u8>& pictures_and_models) {
+std::vector<u8> whole_level(u32 number, const std::vector<u8>& things) {
     const u32 map = number - game_data::FIRST_LEVEL;
-    Bundle parts = parts_of(number, pictures_and_models);
-    for (auto& part : made_of(map_name(map), s_maps.at(map), level_text::files_of)) parts.push_back(std::move(part));
+    level_text::Files ours = made_of(map_name(map), s_maps.at(map), level_text::files_of);
+    Bundle parts = parts_of(number, things);
+    parts.insert(parts.begin(), std::move(ours.first));
+    for (level_text::NamedFile& part : ours.last) parts.push_back(std::move(part));
     return tbmap::make_bind(parts);
 }
 

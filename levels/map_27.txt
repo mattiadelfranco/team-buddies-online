@@ -70,97 +70,97 @@ squares 64 64
 44 44 44 40 12 12 12 12 12 12 12 12 12 40 44 44 40 12 12 0 0 0 0 0 0 32 32 32 32 0 0 32 32 32 32 0 0 32 32 32 32 0 0 0 0 0 0 0 0 32 32 32 32 0 0 32 32 32 32 0 0 32 32 32 32
 44 44 44 40 12 12 12 12 12 12 12 12 12 40 44 44 40 12 12 0 0 0 0 0 0 32 32 32 32 0 0 32 32 32 32 0 0 32 32 32 32 0 0 0 0 0 0 0 0 32 32 32 32 0 0 32 32 32 32 0 0 32 32 32 32
 
-# The parts of the level's big picture on the ground, numbered from 0: column, row (64 pixels each), palette
+# The pictures of the ground on this map, numbered from 0, by their names (shared/ground/known_tiles.inc)
 [pictures]
-11 2 60
-12 2 39
-1 1 8
-12 2 80
-11 2 29
-12 2 61
-11 2 76
-0 0 1
-0 1 2
-2 3 16
-12 2 30
-11 2 52
-3 0 17
-8 0 54
-13 3 85
-8 0 49
-13 0 58
-11 3 50
-13 1 48
-10 3 24
-13 1 83
-10 3 73
-13 1 69
-0 2 3
-4 0 22
-3 3 21
-10 3 45
-13 1 38
-12 1 79
-12 3 81
-11 0 70
-14 0 65
-11 3 77
-2 0 12
-10 3 31
-9 0 62
-10 3 56
-5 0 32
-7 0 46
-7 3 53
-6 1 42
-4 2 25
-12 3 64
-5 2 35
-14 2 88
-13 2 84
-9 0 41
-14 1 87
-6 2 43
-5 3 36
-8 3 59
-2 2 15
-3 1 18
-0 3 6
-11 0 74
-13 0 82
-1 3 11
-14 0 86
-7 0 27
-7 3 34
-14 1 37
-4 1 23
-5 1 33
-6 0 40
-7 1 47
-8 1 55
-9 1 63
-10 0 68
-6 3 44
-7 2 51
-8 2 57
-9 3 67
-10 2 72
-11 1 75
-12 0 78
-9 2 66
-10 1 71
-1 0 7
-1 2 9
-2 1 14
-3 2 19
-4 3 28
-6 3 4
-7 2 0
-8 2 5
-9 3 10
-10 2 13
-11 1 20
-12 0 26
+plate_09.2
+windows_01.2
+paving_02.1
+windows_01.1
+plate_09.3
+windows_01.4
+plate_09.1
+paving_01.1
+kerb_05.1
+windows_03.4
+windows_01.3
+plate_09.4
+road_02.1
+plain_03.1
+rock_02.1
+plain_03.4
+cliff_07.3
+plain_05.7
+windows_04.2
+kerb_12.2
+windows_04.1
+kerb_12.5
+windows_04.4
+kerb_11.1
+road_03.1
+windows_02.4
+kerb_12.4
+windows_04.3
+rock_31.1
+rock_17.1
+cliff_03.3
+cliff_01.2
+plain_05.5
+road_01.1
+kerb_12.3
+leaves_10.5
+kerb_12.6
+flowers_01.2
+leaves_07.4
+leaves_08.4
+cobbles_07.1
+cobbles_01.1
+rock_17.2
+cobbles_05.1
+road_04.1
+road_05.1
+leaves_10.3
+pad_04.4
+mud_04.7
+mud_01.7
+mud_07.6
+light_15.1
+cobbles_03.1
+cobbles_02.1
+cliff_03.4
+cliff_07.4
+cobbles_04.1
+cliff_01.3
+leaves_07.2
+leaves_08.2
+pad_04.2
+mixed_05.1
+mixed_34.1
+mixed_55.1
+mixed_19.1
+liquid_03.1
+mixed_32.1
+mixed_35.1
+pad_06.2
+pad_02.2
+pad_07.2
+pad_01.2
+pad_09.2
+pad_08.2
+pad_05.2
+mixed_13.6
+mixed_09.6
+mixed_25.6
+mixed_42.6
+mixed_30.6
+mixed_37.6
+mixed_41.6
+pad_06.4
+pad_02.4
+pad_07.4
+pad_01.4
+pad_09.4
+pad_08.4
+pad_05.4
 
 # What each square shows: a picture's number, and which way it lies (a to h)
 [squares]

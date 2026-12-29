@@ -43,11 +43,11 @@ def bank(samples):
     return rows + body
 
 
-def files_together(files):
-    """A "BIND": files put together, each with its name."""
+def files_together(files, first=0):
+    """A "BIND": files put together, each with its name: a number, from `first` on."""
     rows, body = b"", b""
     for number, data in enumerate(files):
-        rows += struct.pack("<32sII", b"FILE%d" % number, 8 + 40 * len(files) + len(body), len(data))
+        rows += struct.pack("<32sII", b"FILE%d" % (first + number), 8 + 40 * len(files) + len(body), len(data))
         body += data.ljust((len(data) + 3) // 4 * 4 + 4, b"\0")
     return b"BIND" + struct.pack("<I", len(files)) + rows + body
 
@@ -56,6 +56,7 @@ FIRST_LEVEL = 513
 LOBBY = FIRST_LEVEL + 33                            # the one that stays as it is
 LEVELS = [level for level in range(FIRST_LEVEL, FIRST_LEVEL + 46) if level != LOBBY]
 LEVEL_FILES = [b"ground", b"pictures", b"models!!", b"places", b"terrain", b"edges", b"kinds"]
+THINGS_OF_LEVEL = files_together(LEVEL_FILES[1:3], first=1)
 for level in LEVELS:
     ENTRIES[level] = files_together(LEVEL_FILES)
 ENTRIES[LOBBY] = files_together(LEVEL_FILES)
@@ -270,7 +271,7 @@ class ConvertDisc(unittest.TestCase):
             if number not in (*LEVELS, *RULES, *SETTINGS, *OF_MENUS, BALL):
                 self.assertEqual(self.read("entries/%04d.bin" % number), entry)
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 13")
+        self.assertEqual(lines[0], "TBDATA 14")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])
@@ -281,7 +282,7 @@ class ConvertDisc(unittest.TestCase):
         self.assertEqual(self.convert(self.disc(dat=archive(entries))), 0, self.said)
         self.assertEqual(self.read("entries/%04d.bin" % BALL), MEASURES_OF_MODEL)
         self.assertEqual(self.read("entries/0004.bin"), bind(MEASURED))
-        self.assertEqual(self.read("entries/0005.bin"), bind({"GROUND.TIM": PICTURE, "THINGS.BND": bind(MEASURED)}))   # a level's ground is drawn from
+        self.assertEqual(self.read("entries/0005.bin"), bind({"GROUND.TIM": MEASURES_OF_PICTURE, "THINGS.BND": bind(MEASURED)}))
 
     def test_a_model_that_is_cut_short(self):
         entries = list(ENTRIES)
@@ -291,7 +292,7 @@ class ConvertDisc(unittest.TestCase):
     def test_a_level_without_how_its_map_is_laid_out(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
         for number in LEVELS:
-            self.assertEqual(self.read("entries/%04d.bin" % number), files_together(LEVEL_FILES[:3]))
+            self.assertEqual(self.read("entries/%04d.bin" % number), THINGS_OF_LEVEL)
 
     def test_the_rules_and_the_times_are_left_out(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
