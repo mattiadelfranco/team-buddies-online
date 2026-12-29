@@ -68,7 +68,7 @@ void let_player_only_watch(CPU* c, u32 a_team) {
     const u32 number = mem_read32(team::number.at(a_team));
     const u32 steered = teams::member_of_player(a_team);
     const u32 its_camera = number < setup::players(MATCH_SETUP) ? view::camera(view_link::view(view_link_at(number))) : 0;
-    if (steered) set_control(c, steered, unit::BY_COMPUTER);
+    if (steered) unit_set_control(c, steered, unit::BY_COMPUTER);
     if (its_camera) look_at_the_end(its_camera);
 }
 
