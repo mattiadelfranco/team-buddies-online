@@ -4,6 +4,7 @@
 #include "battle.h"
 #include "game/battle/memory/battle_storage.h"
 #include "game/console/psx.h"
+#include "game/data/disc_image.h"
 #include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
@@ -25,13 +26,13 @@ struct Program {
 Program read_program(const std::string& name) {
     constexpr u32 NAME_BYTES = 32, ENTRY_BYTES = 48;  // an entry of the list: the file's name, then five numbers
     struct Numbers { u32 address, bytes, openers, openers_end; } numbers;
-    const std::vector<u8> list = cd_read_file("OVERLAY.DAT");
+    const std::vector<u8> list = disc_image::read_file("OVERLAY.DAT");
     for (size_t at = 0; at + ENTRY_BYTES <= list.size(); at += ENTRY_BYTES) {
         const char* const entry = (const char*)&list[at];
         const std::string file(entry, strnlen(entry, NAME_BYTES));     // "\SYS.BIN;1"
         if (file.find("\\" + name + ".") == std::string::npos) continue;
         memcpy(&numbers, entry + NAME_BYTES, sizeof numbers);
-        Program program{numbers.address, cd_read_file((name + ".BIN").c_str()), numbers.openers, numbers.openers_end};
+        Program program{numbers.address, disc_image::read_file(name + ".BIN"), numbers.openers, numbers.openers_end};
         if (program.bytes.empty()) break;
         program.bytes.resize(numbers.bytes);
         return program;

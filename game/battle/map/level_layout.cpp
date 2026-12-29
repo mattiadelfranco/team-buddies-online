@@ -7,7 +7,7 @@
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
-#include "game/console/custom_level_routines.h"
+#include "game/data/custom_level_routines.h"
 #include "game/battle/crates/crates.h"
 #include "game/battle/items/timed_powerups.h"
 #include "game/battle/items/toys.h"

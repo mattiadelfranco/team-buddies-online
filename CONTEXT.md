@@ -21,7 +21,8 @@ How the build works: `docs/BUILDING.md`.
   - `game/hd/` — how a battle looks: `scene` (what a view shows), `ground`, `models`, `buddies`, `effects`. `game/hud/` — what is read over it.
     `game/menus/` — the game's menus drawn again. `game/audio/` — sounds and music as they are heard.
   - `game/renderer/` — from triangles to the window; `game/renderer/shaders/` the HLSL and the `.inc` files made from it.
-  - `game/data/` — the disc's data as the game gets it: the converter's files, or a custom level's or weapon set's in their place.
+  - `game/data/` — the disc's data as the game gets it: the converter's files, or a custom level's (`custom_levels.h`) or weapon set's in
+    their place; the maps there are to choose from (`battle_maps.h`).
   - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.
   - `game/platform/` — window, sound, pads: `game/platform/windows/`, and `game/platform/sdl/` for Linux and macOS.
   - `game/console/` — the PlayStation in native code. `game/recompiled/` — the bridge to the game's own code (`rec.h`, `routines.h`, `ra()`, and `call_game`, the one way to call it).

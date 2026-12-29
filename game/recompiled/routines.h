@@ -35,7 +35,7 @@
 #include "game/battle/vehicles/vehicle_routines.h"
 #include "game/battle/weapons/shot_routines.h"
 #include "game/battle/weapons/weapon_routines.h"
-#include "game/console/custom_level_routines.h"
+#include "game/data/custom_level_routines.h"
 #include "game/data/file_routines.h"
 #include "game/hd/scene/hd_scene_routines.h"
 #include "game/hud/hud_routines.h"

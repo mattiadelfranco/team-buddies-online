@@ -3,6 +3,7 @@
 #include "game/battle/sounds/heard.h"
 #include "game/battle/sounds/sound_routines.h"
 #include "game/console/psx.h"
+#include "game/data/custom_levels.h"
 #include "game/data/disc_songs.h"
 #include "game/online/snapshot.h"
 #include "shared/mp3.h"
@@ -56,7 +57,7 @@ bool open_song_of_level(Player& player, const tbmap::Map& level) {
 
 void open_song(Player& player) {
     u32 number = player.asked.number;
-    const tbmap::Map* const level = std::string(player.asked.file) == SONGS_OF_BATTLES ? cd_level_picked() : nullptr;
+    const tbmap::Map* const level = std::string(player.asked.file) == SONGS_OF_BATTLES ? custom_levels::picked() : nullptr;
     if (level && open_song_of_level(player, *level)) return;
     if (level && level->music >= 0) number = (u32)level->music;
     if (!player.of_disc.open(player.asked.file, number)) plog("music: there is no song %u of %s\n", number, player.asked.file);

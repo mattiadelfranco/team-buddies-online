@@ -3,7 +3,7 @@
 A `.tbmap` file is one custom level for the PC port: a level of the game, packed with what the port needs to show it
 and to send it to other players. This page is the reference for whoever writes or reads one: the level editor
 (`tools/tb_tbmap.py` in teambuddies-level-editor), `tools/tbmap_pack.py` here, the game (`shared/tbmap.cpp`,
-`game/console/cdrom.cpp`) and the launcher (`launcher/pages/app.cpp`, Maps page). How to use them is in
+`game/data/custom_levels.cpp`) and the launcher (`launcher/pages/app.cpp`, Maps page). How to use them is in
 [CUSTOM_LEVELS.md](CUSTOM_LEVELS.md).
 
 Format version: **2** (`tbmap::FORMAT`). Format 1 packages are read as before; format 2 adds the settings of the
@@ -277,13 +277,13 @@ the pictures and shapes that take most of it are made half as fine until they fi
 | `loading.png` | The battle's loading picture, any size: shown 4:3 as high as the window, with the bar over it, in place of the port's own. 640 x 512, the size of the game's, looks as drawn; a larger one is sharper. |
 | `music.mp3` | The battle's own music: an MP3 file (any bit rate, mono or stereo, 8 to 48 kHz), played over and over in place of the game's track (`music` is then not used). A file that is not an MP3 leaves the package out; one the decoder cannot read plays the game's track (a line in the log). Older builds of the port ignore it and play `music`. |
 
-How the port does it (`game/console/cdrom.cpp`):
+How the port does it (`game/data/custom_levels.cpp`, `game/data/level_files.cpp`):
 
 - **battles**: BATTLE SELECT's map table (MNU file 2; per map a list of records: most players, battle type, mission)
   is copied to the port's RAM (`MAPS_TABLE`) with records of the level's own (`maps_table`). The mission of a record
   picks the script: BUDDIES.DAT entry levels + 46 + mission (559 + mission).
 - **crates**: the config bundle (file 954, whose first part is `TOYS.BIN`) is served with every `*_BT_*.BIN` recipe
-  (the TOYS row's 25 choices) replaced: `u32 6`, then 6 `u16` pairs. Not when the host chose other toys (`map_toys`).
+  (the TOYS row's 25 choices) replaced: `u32 6`, then 6 `u16` pairs. Not when the host chose other toys (`battle_maps::toys_of`).
 - **pad_size**: the pads' own list of crates has room for 3 x 3 squares, so the game's code goes on with the size changed;
   the toys of the new piles are places 18 to 30 of the battle's list, kept in the port's RAM (`game/battle/crates/big_pad.cpp`).
 - **zones**: the game reads every map's settings from `LEVELS.BIN`, a resource of its own (SYS `8003C378`,

@@ -13,6 +13,7 @@
 // Gradient letters (font E, the park map's titles): an outline drawn like the others around a fill whose colour
 // runs through palette entries 1..7 with the row; the fill gets its own edge and a smooth position field.
 #include "game/console/psx.h"
+#include "game/data/disc_texts.h"
 #include "game_text.h"
 #include "vector_art.h"
 #include <algorithm>
@@ -351,7 +352,7 @@ const LangTable& lang_table(int lang) {
     if (t.lang == lang) return t;
     t = LangTable();
     t.lang = lang;
-    const std::vector<std::string> en = cd_text_lines(0), lo = cd_text_lines(lang);
+    const std::vector<std::string> en = disc_texts::lines(0), lo = disc_texts::lines(lang);
     if (en.empty() || lo.size() != en.size()) return t;
     for (size_t i = 0; i < en.size(); i++) {
         const auto a = pieces(en[i]), b = pieces(lo[i]);

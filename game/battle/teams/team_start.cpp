@@ -1,7 +1,7 @@
 // team_start.cpp - the rewrite's teams family: who is in a battle as it begins. Each team gets its pad and its first
 // units, the groups of units a level places become teams of their own, and who is whose enemy is settled.
 #include "game/battle/memory/battle_storage.h"
-#include "game/console/custom_level_routines.h"
+#include "game/data/custom_level_routines.h"
 #include "game/data/disc_files.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"

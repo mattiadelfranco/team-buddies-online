@@ -5,7 +5,7 @@
 #include "battle_start.h"
 #include "battle_list.h"
 #include "game/battle/memory/game_records.h"
-#include "game/console/custom_level_routines.h"
+#include "game/data/battle_maps.h"
 #include "game/recompiled/region.h"
 #include "shared/tbmap.h"
 #include "game/battle/buddies/units.h"
@@ -64,11 +64,11 @@ void write_next_battle(const BattleSetup& battle, int players, const std::vector
     const std::vector<BattleOffered> battles = battles_offered(battle.map);
     const BattleOffered* offered = battle_on(battles, battle.type);
     request.mission = offered ? offered->mission : 0;
-    request.map = map_pick(battle.map, tbmap::BATTLE_TYPES[battle.type].mode, request.mission);
+    request.map = battle_maps::pick(battle.map, tbmap::BATTLE_TYPES[battle.type].mode, request.mission);
     request.row = battle.map;
     request.type = battle.type;
     request.length = battle.limit;
-    request.toys = map_toys(battle.map, battle.toys);
+    request.toys = battle_maps::toys_of(battle.map, battle.toys);
     request.teams = record;
     battle_setup_write(request);
     for (u32 i = 0; i < TEAMS_BESIDE_THOSE; i++) g_more_stars[i] = battle.stars[TEAMS_WITH_STARS + i];

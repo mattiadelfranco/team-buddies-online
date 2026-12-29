@@ -2237,7 +2237,7 @@ static int solo_map_teams() {
 }
 // the host's battle to its game, again every 2 s (the game may have missed one): it goes with START
 // ---------------------------------------------------------------- the maps' pictures and the map picker
-// Each map from above, as the game draws it (--map-pictures, game/console/cdrom.cpp: map_<n>.png, custom_<id>.png, made
+// Each map from above, as the game draws it (--map-pictures, game/app/launcher_files.h: map_<n>.png, custom_<id>.png, made
 // once per disc in mappics/<disc code>/ and again when a custom level has none yet), shown by the map picker: the
 // game's maps and the custom levels apart, a tile each.
 static bool read_all(const std::wstring& path, std::vector<unsigned char>& out, long long most);
@@ -3987,7 +3987,7 @@ static MapRow map_row(const std::wstring& path, const std::wstring& file) {
     if (!read_all(path, bytes, tbmap::MAX_PACKAGE_BYTES)) err = "can't be read, or it is over " + std::to_string(tbmap::MAX_PACKAGE_BYTES >> 20) + " MB";
     else tbmap::parse(bytes, plat::to_utf8(file), m, err);
     r.bytes = (long long)bytes.size();
-    const size_t fn = file.size();   // the game's rule (game/console/cdrom.cpp from_host)
+    const size_t fn = file.size();   // the game's rule (game/data/maps_folder.h)
     if (fn >= 23 && !file.compare(fn - 6, 6, L".tbmap") && file[fn - 23] == L'-' && !bytes.empty()) {
         unsigned long long h = 0;
         bool hex = true;
@@ -4028,7 +4028,7 @@ static void maps_scan() {
     s_maps.clear();
     s_maps_confirm = -1;
     for (const std::wstring& f : plat::list_files(maps_dir(), L".tbmap")) s_maps.push_back(map_row(maps_dir() + f, f));
-    // of two packages with one id the game keeps the first (game/console/cdrom.cpp cd_packs): this machine's own in the
+    // of two packages with one id the game keeps the first (game/data/maps_folder.h): this machine's own in the
     // order of their names' UTF-8 bytes (the game's list_files, the same on every system), then the copies from a
     // host, the newest first. The other shows as left out
     std::stable_sort(s_maps.begin(), s_maps.end(), [](const MapRow& a, const MapRow& b) { return plat::to_utf8(a.file) < plat::to_utf8(b.file); });
@@ -4112,7 +4112,7 @@ void app_file_dropped(const std::wstring& path) {
 // The level editor (upd::kEditorRepo) runs in the browser from a small Python server. Its release for this system
 // (editor_download, update.cpp) holds the editor and a Python of its own with numpy and Pillow, so nothing is to be
 // installed: the launcher unpacks it into leveleditor/ (editor/, python/), has the game copy the disc's files the
-// editor reads (--editor-data, game/console/cdrom.cpp) into leveleditor/data/<disc code>/, runs the editor's prepare.py
+// editor reads (--editor-data, game/app/launcher_files.h) into leveleditor/data/<disc code>/, runs the editor's prepare.py
 // (once it unpacks the levels and draws their terrain; then it only looks), and starts editor_server.py on a local
 // port with TB_EDITOR_DATA (that folder) and TB_PORT_MAPS (the maps folder: Export .tbmap lands there), then opens
 // the browser. The Maps page's Edit puts a custom level back into the editor (tb_tbmap.py --import) and opens it.

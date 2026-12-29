@@ -4,11 +4,10 @@
 #include "game/recompiled/rec.h"
 #include <functional>
 
-std::vector<u8> pack_script(u32 mission);   // cdrom.cpp: a mission's script, the picked level's own or the disc's
-
 class ScriptFile {
 public:
     explicit ScriptFile(std::vector<u8> bytes) : bytes_(std::move(bytes)) {}
+    static ScriptFile of_mission(u32 mission);   // as the battle gets it: the picked level's own, or the disc's
     u32 word(size_t at) const;               // 0 past the end of the file, as byte
     u32 byte(size_t at) const;
     bool has(size_t at, size_t size) const { return at <= bytes_.size() && size <= bytes_.size() - at; }

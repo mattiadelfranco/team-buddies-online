@@ -1,5 +1,7 @@
 // script_file.cpp - see script_file.h
 #include "script_file.h"
+#include "game/data/archive.h"
+#include "game/data/disc_files.h"
 
 namespace {
 const size_t COUNTS = 0x28;                  // u16 how many records, u16 how many start actions
@@ -7,6 +9,11 @@ const size_t START_ACTIONS = 0x38;           // a word each, and the records aft
 const size_t RULE_HEAD = 0x1C;
 enum RecordKind : u32 { RULE = 1, SENSOR = 3 };
 }  // namespace
+
+ScriptFile ScriptFile::of_mission(u32 mission) {
+    const u32 file = archive::MISSIONS + mission;
+    return ScriptFile(disc_file_size(file) ? game_file(file) : std::vector<u8>());
+}
 
 u32 ScriptFile::byte(size_t at) const { return at < bytes_.size() ? bytes_[at] : 0; }
 
