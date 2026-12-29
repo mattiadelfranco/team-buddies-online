@@ -41,7 +41,6 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x8009A620u, "hd_fx_shots_end"},
     {"ENG", 0x8008A570u, "hd_fx_effect_end"},
     {"ENG", 0x8009A238u, "hd_fx_piece_end"},
-    {"ENG", 0x8009A820u, "hd_fx_piece_end"},
     {"ENG", 0x8009C2B4u, "hd_fx_tracer_end"},
     {"ENG", 0x8009C3B8u, "hd_fx_propeller_end"},
 };
@@ -393,7 +392,6 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8008A570u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8009A238u, "hd_fx_dart(c);"},
     {"ENG", 0x8009C2B4u, "hd_fx_tracer(c);"},
-    {"ENG", 0x8009A820u, "hd_fx_banner(c);"},
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
     {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},

@@ -23,19 +23,13 @@ float hd_ink();        // the ink's width around models, in lines of a 240 line 
 // hd_source.cpp: what the game's drawing routines were drawing when they wrote the packet at addr
 void hd_src_list(u32 first);   // sched.cpp: a list goes to the GPU, before its first packet
 struct HdView;                 // below: a view's camera
-struct HdPacket { int obj = 0; int look = 0; int model = -1; int ink = 0; bool strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE, NEAR_OPEN, COLLAR, BED, APRON, MOUND } turn = NONE; bool fx = false, veil = false; }; // obj: the number of the model it is of, 0 none
+struct HdPacket { int obj = 0; int model = -1; int ink = 0; bool strip = false; enum Turn : u8 { NONE, WHOLE, FAR_SIDE, NEAR_SIDE, NEAR_OPEN, COLLAR, BED, APRON, MOUND } turn = NONE; bool fx = false, veil = false; }; // obj: the number of the model it is of, 0 none
 HdPacket hd_src_packet(u32 addr);
 int hd_src_views();           // views drawn so far, the one being drawn among them
 int hd_src_views_of_a_frame(); // a view has the number it had a frame before and these
 std::string hd_src_name(u32 object); // of the model it has, or its sort and kind
 const std::vector<struct HdTurn>& hd_src_turns(u32 addr); // what the port draws where that packet is
-enum HdLook { LOOK_NONE, LOOK_CROWN, LOOK_TRUNK, LOOK_STUMP, LOOK_ROCK, LOOK_SNOW_ROCK }; // scenery drawn in plain colours
-void hd_crown(float x, float y, u8 (&rgb)[3]); // a crown's colour at a point of its box on the screen
-void hd_plain_face(int look, bool little, int light, u8 (&rgb)[3], int obj = 0); // such a face's one colour; little: it shows a few texels only; obj: the tree, for its wood
-enum HdOnCrown { ON_CROWN_NOTHING, ON_CROWN_APPLES, ON_CROWN_LEMONS, ON_CROWN_FLOWERS, ON_CROWN_CAP }; // cap: the paler top of the park's trees, in petals
 bool hd_src_park_now();       // the story map is on, not a battle
-bool hd_src_plant(int obj);  // a plant that keeps the game's picture (palm, fir, cactus...), by its model's number
-int hd_src_fruit(int obj);   // HdOnCrown, of a standing tree by its model's number
 bool hd_src_ink_due(int obj);  // true once per model and list
 bool hd_src_held(u32 addr);    // this packet is drawn later: with those of hd_src_after() of another one
 const std::vector<u32>& hd_src_after(u32 addr);
@@ -75,7 +69,7 @@ int hd_model_stands(int which, u32 addr); // what that packet is of: 1 over or u
 const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn = HdPacket::WHOLE, int cut = -1); // its faces, and a line around it
 
 // hd_arms.cpp: weapons and other things as the port's own drawings (TB_HD_ARMS names their file)
-struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; };
+struct HdArmView { const double (&m)[3][3], (&at)[3]; float ox, oy, h, wide; double eye[3]; float light[3]; float ink; bool flash; HdPacket::Turn turn; float team[2][3]; bool cold; };
 HdArm hd_arm_when(int which);
 // GROUND: the hill in the middle of an island (hd_hill.h). WHOLE: with its side, FAR_SIDE: without; BED: what is under its water; MOUND + n: one of those on it
 bool hd_hill_own(int which, int u0, int v0, int u1, int v1); // faces with that piece of the picture are the ground's, drawn here
@@ -97,6 +91,7 @@ struct HdArmDot { float at[3], n[3], area; };
 const std::vector<HdArmDot>& hd_arm_dots(int which); // spread over all its faces, each for as much of them
 
 // hd_back.cpp: what lies beyond the map's rim, in place of the game's own
+namespace scene { class Drawing; }
 struct HdStanding { int model; scene::Place place; }; // one of the level's own HD models (hd_scene.h), and where
 struct HdView : SceneCamera {
     int number = 0;                            // of the views drawn so far (hd_src_views)
@@ -108,7 +103,6 @@ struct HdView : SceneCamera {
     int cell[2] = {};
     u32 sky[81] = {};
     bool islands = false;                      // the story map's: its sky (hd_sky.cpp)
-    std::vector<HdStanding> standing;          // the level's own HD models, in place of objects the game draws in this view
     bool strip = false;                        // only the bushes below the rim: over the ground's far side
 };
 const int HD_BACK_COLUMNS = 10;                // the picture is read in 10 x 2 cells (the shader's, made for the button prompts)
@@ -163,7 +157,6 @@ const float* hd_ground_burnt(int tile, int corner); // how much of its red, gree
 bool hd_env_toned();                    // false: as painted
 void hd_env_tone(u8& r, u8& g, u8& b, float share = 1); // share: how much of it, 1 the ground, 0.5 the scenery
 void hd_env_tone_by(float share, float& colour, float& light); // the two strengths for that share
-void hd_env_tone_of(const float (&rgb)[3], float share, float& keep, float& grey); // the same in two steps: rgb * keep + grey
 void hd_env_tone(HdPiece& piece);       // ground just painted; its moving liquids get theirs in hd_net_on()
 
 // hd_net.cpp: the moving light on liquids; the points of the net lie HD_NET to a square

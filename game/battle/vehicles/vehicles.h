@@ -82,6 +82,9 @@ const u32 ROUTINE_SOUND_OF_TURNING = ra(0x800F59E4u); // (a vehicle): `sound_of_
 u32 new_weapon(CPU* c, u32 the_vehicle, u32 number);     // one more in the battle, the vehicle's
 // How each species ends: as what it is made from, whose routine is given, and then its place in the list is free again
 void end_as(CPU* c, u32 its_routines, u32 routine);
+// How much life a vehicle takes from what it runs into, while it says that it rams (vehicle::ramming): when it blows up, and
+// where a walker sets its foot down. It never hits anything else (vehicles_step.cpp)
+u32 harm_of_ramming(u32 the_vehicle);
 void play_engine(CPU* c, u32 the_vehicle, s32 effort);   // its engine is heard working so hard, of 4096 (vehicles_step.cpp)
 
 // ---- what the engine or the brake does to the wheels, from what the driver asks for and how fast it goes (vehicles_drive.cpp)
