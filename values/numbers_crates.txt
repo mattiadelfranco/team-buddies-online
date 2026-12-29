@@ -1,0 +1,7 @@
+TBNUMBERS 1
+# Numbers of the battles: a table a line. What each is for: game/data/crate_numbers.h.
+
+pile_of_sides 0 1 3 -1 2 6 8 -1 4 9 12 -1 -1 -1 -1 -1 1 5 7 -1 6 10 13 -1 9 14 16 -1 -1 -1 -1 -1 3 7 11 -1 8 13 15 -1 12 16 17
+sides_of_item 0 21 22 25 0 0 38 26 21 22 25 42 0 38 26 0 0 0 42
+sides_of_black 38 42
+pile_of_black 3 4 0 1 5 7 8 12 10 17

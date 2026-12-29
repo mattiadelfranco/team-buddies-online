@@ -1,0 +1,5 @@
+TBNUMBERS 1
+# Numbers of the battles: a table a line. What each is for: game/data/model_numbers.h.
+
+folders_with_dress 1005 1006 1008 1009 1010 1036 1038
+colour_of_flash 11513775 128 32768 32896 0

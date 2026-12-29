@@ -1,0 +1,8 @@
+TBNUMBERS 1
+# Numbers of the battles: a table a line. What each is for: game/data/map_numbers.h.
+
+sides_of_parted_body 768 768 768
+middle_of_hidden_crate 0 -128 0
+sun_towards -1713 -3000 -2200
+sun_colour 2672 2672 2672
+shade 1424 1424 1424

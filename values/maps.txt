@@ -1,0 +1,631 @@
+# The settings of the maps, by the map's number. When crates and power-ups fall there is in levels/map_NN.txt.
+#
+# falling: how strongly things fall
+# cold_limit: the usual temperature: units that are colder grow slow
+# song: which song is played
+# pause: steps between two crates, where the map's own text says none
+# hidden_toy_1: a toy that the map itself hides, a record of toys.txt, -1 none
+
+[0]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 37
+hidden_toy_2 43
+
+[1]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 1
+hidden_toy_2 -1
+
+[2]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 1
+hidden_toy_2 43
+
+[3]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 1
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 11
+hidden_toy_2 47
+
+[4]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 1
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 171
+hidden_toy_2 172
+
+[5]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 1
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 119
+hidden_toy_2 86
+
+[6]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 1
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 11
+hidden_toy_2 85
+
+[7]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 2
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 127
+hidden_toy_2 46
+
+[8]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 2
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 15
+hidden_toy_2 1
+
+[9]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 2
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 15
+hidden_toy_2 43
+
+[10]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 2
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 91
+hidden_toy_2 1
+
+[11]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 3
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 61
+hidden_toy_2 174
+
+[12]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 3
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 174
+hidden_toy_2 61
+
+[13]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 3
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 131
+hidden_toy_2 122
+
+[14]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 3
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 126
+hidden_toy_2 126
+
+[15]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 4
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 122
+hidden_toy_2 133
+
+[16]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 4
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 175
+hidden_toy_2 58
+
+[17]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 4
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 175
+hidden_toy_2 122
+
+[18]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 4
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 159
+hidden_toy_2 -1
+
+[19]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 5
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 8
+hidden_toy_2 137
+
+[20]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 5
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 91
+hidden_toy_2 9
+
+[21]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 5
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 8
+hidden_toy_2 42
+
+[22]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 5
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1
+
+[23]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 6
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 8
+hidden_toy_2 123
+
+[24]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 6
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 176
+hidden_toy_2 131
+
+[25]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 6
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 61
+hidden_toy_2 139
+
+[26]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 6
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 61
+hidden_toy_2 57
+
+[27]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 43
+hidden_toy_2 0
+
+[28]
+motion_1 20
+falling 400
+motion_3 30
+cold_limit 0
+lava_temperature 300
+song 7
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 16
+hidden_toy_2 178
+
+[29]
+motion_1 20
+falling 300
+motion_3 30
+cold_limit 0
+lava_temperature 300
+song 7
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 16
+hidden_toy_2 178
+
+[30]
+motion_1 20
+falling 400
+motion_3 30
+cold_limit 0
+lava_temperature 300
+song 7
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 178
+hidden_toy_2 178
+
+[31]
+motion_1 20
+falling 400
+motion_3 30
+cold_limit 0
+lava_temperature 300
+song 7
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 16
+hidden_toy_2 178
+
+[32]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1
+
+[33]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 50
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1
+
+[34]
+motion_1 120
+falling 400
+motion_3 0
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1
+
+[35]
+motion_1 120
+falling 400
+motion_3 0
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1
+
+[36]
+motion_1 120
+falling 400
+motion_3 0
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1
+
+[37]
+motion_1 120
+falling 400
+motion_3 0
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1
+
+[38]
+motion_1 120
+falling 400
+motion_3 0
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1
+
+[39]
+motion_1 120
+falling 400
+motion_3 0
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1
+
+[40]
+motion_1 120
+falling 400
+motion_3 0
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1
+
+[41]
+motion_1 120
+falling 400
+motion_3 0
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1
+
+[42]
+motion_1 120
+falling 400
+motion_3 0
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1
+
+[43]
+motion_1 120
+falling 400
+motion_3 0
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1
+
+[44]
+motion_1 120
+falling 400
+motion_3 0
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1
+
+[45]
+motion_1 120
+falling 400
+motion_3 0
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1
+
+[46]
+motion_1 120
+falling 400
+motion_3 0
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1
+
+[47]
+motion_1 120
+falling 400
+motion_3 75
+cold_limit 0
+lava_temperature 300
+song 0
+pause 60
+word_108 0
+word_112 -1
+hidden_toy_1 -1
+hidden_toy_2 -1

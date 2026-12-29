@@ -1,0 +1,14 @@
+TBNUMBERS 1
+# Numbers of the battles: a table a line. What each is for: game/data/vehicle_numbers.h.
+
+frames_of_move 10 10 1 1 1 10 11 20 21 40 41 50 51 69 70 90 91 103 110 140 141 159
+walker_parts 1789 1789 1789 1789 1789 1789 1669 1669 1669 1789 1789
+boss_parts 25034753 25034753 25034753 25034753 25034753 25034753 23199745 21102593 21102593 4063233 4063233
+leg_points -100 -120 0 0 200 0 200 0 0 0 0 0 0 0 0 0
+thrown_from 128 0 512
+thrown_by 0 -768 3072
+middle_of_aeroplane 0 -200 100
+middle_of_walker 0 -512 0
+middle_of_boss 0 -512 0
+unshielded_sides 512 512 256
+unshielded_middle 0 -256 0

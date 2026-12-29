@@ -1,0 +1,6 @@
+TBNUMBERS 1
+# Numbers of the battles: a table a line. What each is for: game/data/mind_numbers.h.
+
+senses_of_time 462 463 464 465
+item_after 1 2 3 6 0 0 7 11 0 0 0 0 0 0 0 0 0 0 0
+sounds_to_say 37 38 39 40 41 42 43 47 48 49 52 53 54 55 61 64 68 65
