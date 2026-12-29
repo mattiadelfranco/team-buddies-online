@@ -8,7 +8,7 @@ namespace scene { struct Scene; }
 // ---- while the game draws a view (hd_source.cpp)
 void scene_check_view_begins(const scene::Scene& scene);
 void scene_check_view_ends();
-void scene_check_square(u32 number, bool is_folded, bool has_other_fold);   // it writes one, or a triangle of it
+void scene_check_square(u32 number);         // it writes one, or a triangle of it
 void scene_check_object(u32 object);         // what it writes from here on is of this thing, 0: of none
 void scene_check_effect(u32 record);         // what it writes until scene_check_effect_ends() is of this effect, or small effect
 void scene_check_effect_ends();

@@ -23,6 +23,7 @@ struct Thing {
 
 struct Scene {
     SceneCamera camera;
+    u32 unit;                                  // -> the one the view is of, 0 no one
     std::vector<Square> squares;
     std::vector<Thing> things;
     // Those of the whole map, for no block of it knows its own: the drawing leaves out what is beyond the picture
