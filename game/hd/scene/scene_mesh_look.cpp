@@ -34,7 +34,7 @@ HdBodyPoint point_of(const PaintedFace::Corner& corner, const PaintedFace& face,
 std::unique_ptr<HdSolid> solid_of(const Mesh& mesh, const Look& look, const MeshStyle& style) {
     auto solid = std::make_unique<HdSolid>();
     Paintings paintings;
-    const bool is_plain = style.plain != LOOK_NONE && !is_of_one_colour(look) && !level_has_pictures_for(mesh, look);
+    const bool is_plain = style.plain != LOOK_NONE && !look.is_hit && !level_has_pictures_for(mesh, look);
     std::vector<PaintedFace> faces = is_plain ? faces_of_plant(mesh, look, style, paintings) : faces_as_drawn(mesh, look, style, paintings);
     for (PaintedFace& face : faces) paintings.shown(face);
     solid->picture = paintings.paint();
@@ -101,7 +101,6 @@ void add_look(Hash& hash, const Look& look, const MeshStyle& style) {
     hash.add(look.plain_colour);
     hash.add((u64)style.plain << 40 | (u64)style.on_crown << 32 | style.wood);
     for (const float along : style.up) hash.add((u64)(s64)along);
-    hash.add((u64)(u32)style.paint.hull << 32 | (u32)style.paint.panel);
     float colour = 1, light = 1;               // how strong the map's colours are: another map, another tone
     if (style.is_of_the_map && !hd_ground_virtual()) hd_env_tone_by(1, colour, light);
     hash.add((u64)std::lround(colour * 1000) << 32 | (u64)std::lround(light * 1000));
@@ -211,7 +210,7 @@ bool shows_pictures_of_level(const PlacedPart& part) {
         s_answers.clear();
         s_before_hit.clear();
     }
-    if (is_of_one_colour(part.look)) return s_before_hit[part.polygons];
+    if (part.look.is_hit) return s_before_hit[part.polygons];
     const auto [answer, is_new] = s_answers.try_emplace(hash_of(part, {}));
     if (is_new) answer->second = level_has_pictures_for(mesh_at(part.polygons), part.look);
     return s_before_hit[part.polygons] = answer->second;

@@ -19,7 +19,8 @@ PlacedPart placed_part(const Who& who, u32 part, const Place& place, const Dress
         const u32 in_team_colour = team_palettes::in_colour(look.picture_colours, dress.team_colour);
         look.picture_colours = in_team_colour + (u32)dress.palettes_on * thing_pictures::NEXT_ROW;
     }
-    if (dress.flash) {
+    look.is_hit = dress.flash != 0;
+    if (look.is_hit) {
         look.picture_colours = mem_read16(PALETTE_OF_FLASHES);
         colour = model_numbers().colour_of_flash[dress.flash - 1];
     }

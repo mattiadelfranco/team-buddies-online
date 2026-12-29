@@ -53,8 +53,6 @@ private:
 
 Rgb8 toned(Rgb8 colour, const MeshStyle& style);
 Rgb8 own_colour(const Look& look, const MeshStyle& style);   // of the faces without a picture
-Rgb8 colour_of_picture(const Look& look, u32 number);
-bool is_of_one_colour(const Look& look);       // what is hit is so for a moment: its palette has only white
 inline u32 packed(Rgb8 colour) { return (u32)colour[0] << 16 | (u32)colour[1] << 8 | colour[2]; }
 inline HdPoint painted(float x, float y, Rgb8 colour) { return {x, y, colour[0], colour[1], colour[2]}; }
 
