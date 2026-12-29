@@ -3,7 +3,7 @@
 #include "scene_rim.h"
 #include "game/battle/map/ground.h"
 #include "game/hd/ground/hd_world.h"
-#include "game/hd/models/video_picture.h"
+#include "game/hd/models/picture_part.h"
 #include "shared/tbmap.h"
 #include <algorithm>
 #include <array>
@@ -17,7 +17,6 @@ namespace {
 using maths::Vector, terrain::Cell, terrain::SQUARE;
 
 const u32 WEST = ra(0x800C04FCu), NORTH = ra(0x800C0504u), EAST = ra(0x800C0510u), SOUTH = ra(0x800C0518u);   // s16: the edges of the map
-const u32 EARTH = ra(0x800C04C8u);             // the level's picture "Sediment" (picture_place)
 constexpr s32 BOTTOM = SQUARE;                 // how deep the strip goes; down is more
 constexpr s32 SQUARES_ACROSS = 4;              // so many squares of the rim show the whole width of the picture, which then begins again
 
@@ -53,10 +52,10 @@ u8 brightness_of(const Side& side) {
 }
 
 // ---------------------------------------------------------------- its picture
-VideoPicture game_picture() {
+PicturePart game_picture() {
     constexpr int WIDE = 64, HIGH = 60;
-    const int left = picture_place::x(EARTH), top = picture_place::y(EARTH);
-    return {picture_place::page(EARTH), picture_place::palette(EARTH), left, top, left + WIDE - 1, top + HIGH - 1};
+    const thing_pictures::Number earth = thing_pictures::find("SEDIMENT");
+    return {earth, thing_pictures::picture(earth).first_row, 0, 0, WIDE - 1, HIGH - 1};
 }
 
 // The port's own drawing of it; null where the file is missing
@@ -80,7 +79,7 @@ bool is_port_picture() { return port_picture() && !has_picture_instead(game_pict
 
 std::shared_ptr<const HdPicture> picture_to_show() {
     if (is_port_picture()) return port_picture();
-    const std::shared_ptr<HdPicture> picture = video_picture(game_picture());
+    const std::shared_ptr<HdPicture> picture = cut_out(game_picture());
     picture->repeats = true;
     return picture;
 }
@@ -131,7 +130,7 @@ void make_strip(HdSolid& strip, const std::array<Side, 4>& sides) {
 
 // All that the strip is made of: another map, another picture, or a rim that an explosion has lowered, and it is made anew
 std::vector<u64> all_it_is_made_of(const std::array<Side, 4>& sides) {
-    std::vector<u64> all = {is_port_picture() ? 0 : video_picture_hash(game_picture())};
+    std::vector<u64> all = {is_port_picture() ? 0 : hash_of_picture_part(game_picture())};
     for (const Side& side : sides) {
         for (const s32 number : {side.first.column, side.first.row, side.squares, (s32)brightness_of(side)}) all.push_back((u64)number);
         for (s32 number = 0; number <= side.squares; number++) all.push_back((u64)height_at(side.corner(number)));

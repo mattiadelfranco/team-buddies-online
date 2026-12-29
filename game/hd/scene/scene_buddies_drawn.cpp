@@ -45,7 +45,7 @@ Place posed(const HdBuddy& look, const Place& place) {
 Tint tint_of(const PlacedPart& part, int port_model) {
     Tint tint;
     tint.is_white = is_of_one_colour(part.look);
-    hd_arm_colours(port_model, part.look.picture_palette, tint.cloth, tint.band);
+    hd_arm_colours(port_model, part.look.picture_colours, tint.cloth, tint.band);
     return tint;
 }
 
