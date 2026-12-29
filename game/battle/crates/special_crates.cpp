@@ -1,6 +1,7 @@
 // special_crates.cpp - the rewrite's rules family: the crates that are out of the ordinary. The ball of a Bomb Ball battle
 // is one, and a mission's script brings such crates too. Each is a crate with a fuse: once lit it burns down, and the crate
 // bursts. When one comes, and what a goal is worth, is in battle_ball.cpp.
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/physics/physics.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/weapons/shots.h"
@@ -40,8 +41,6 @@ const u32 ROUTINE_MIND_SEES = ra(0x800CD3D4u);       // (a mind, a crate)
 const u32 ROUTINE_ZONES_AT = ra(0x800EC824u);        // (-> a place, where to list them): how many sensors' zones it is in
 const u32 ROUTINE_BALL_IN_GOAL = ra(0x800ECD10u);    // (a goal's sensor, the ball)
 
-const u32 ROUTINE_START_SOUND = ra(0x800401ECu);     // (which, -> where, how loud)
-const u32 ROUTINE_SOUND = ra(0x800402E0u);           // the same
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);       // () -> room for a small effect, 0 when there is none
 const u32 ROUTINE_BLAST_MARK = ra(0x80087178u);      // (that room, -> a place, its size, how much higher)
 const u32 ROUTINE_SHOW_EDGE_GLOW = ra(0x80087264u);  // (that room, x, y, z, its size)
@@ -90,8 +89,7 @@ void bounce(CPU* c, u32 ball) {
     const s16 speed_x = (s16)((product(turn.z, crate::speed_x(ball)) - product(turn.x, speed_z)) >> 12);
     crate::speed_x.set(ball, speed_x);
     crate::speed_z.set(ball, (s16)(product(speed_x + speed_z, turn.x) >> 12));   // as the game has it: no true turn
-    c->r[6] = LOUDNESS;
-    call_game(c, ROUTINE_SOUND, LANDS, place);
+    sounds::play(LANDS, place, LOUDNESS);
 }
 
 // The part of the map that is played on: the tutorial and some missions leave the rest out
@@ -151,13 +149,12 @@ void look_for_goals(CPU* c, u32 ball) {
 
 // ---------------------------------------------------------------- its fuse
 void burst(CPU* c, u32 ball) {
-    constexpr u32 BANG = 20, LOUDNESS = 4096;
+    constexpr u32 BANG = 20;
     constexpr u32 MARK = 2560, CRATER = 1280, DEPTH = 2000;
     constexpr u32 REACH = 2560;
     constexpr u32 REACHED = 1u << KIND_UNIT | 1u << KIND_CRATE | 1u << KIND_TOY | 1u << KIND_VEHICLE | 1u << KIND_SCENERY;
     const u32 place = place_of(ball);
-    c->r[6] = LOUDNESS;
-    call_game(c, ROUTINE_START_SOUND, BANG, place);
+    sounds::play_of_vehicle(BANG, place);
     const u32 mark = call_game(c, ROUTINE_NEW_SPARK);
     c->r[6] = MARK;
     c->r[7] = 0;
@@ -321,7 +318,7 @@ void special_crate_end(CPU* c) {
 
 // GAME 800EA9A8 (-> a place, how many steps its fuse burns): a level's script puts one there
 void special_crate_put(CPU* c) {
-    constexpr u32 COMES = 19, LOUDNESS = 4096, UNTIL_NEXT = 10;
+    constexpr u32 COMES = 19, UNTIL_NEXT = 10;
     const u32 at = c->r[4], burns_for = c->r[5];
     if (game_list::places(BALL_LIST) == game_list::used(BALL_LIST) || mem_read32(WAIT)) return;
     const u32 new_place = call_game(c, ra(0x800EA940u));
@@ -336,8 +333,7 @@ void special_crate_put(CPU* c) {
     crate::flags.set(ball, crate::flags(ball) & ~crate::PARACHUTE);
     crate::state.set(ball, crate::state(ball) | crate::LOOSE);
     mem_write32(WAIT, UNTIL_NEXT);
-    c->r[6] = LOUDNESS;
-    call_game(c, ROUTINE_START_SOUND, COMES, place);
+    sounds::play_of_vehicle(COMES, place);
 }
 
 // GAME 800EB2B8 (it, the angle, how fast, how fast upwards): it is thrown as any crate

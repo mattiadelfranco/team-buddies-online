@@ -5,6 +5,7 @@
 // gets TIMED: it smokes and shakes for three seconds more, and then blows up. BOSS alone says itself when it goes.
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+#include "game/battle/sounds/battle_sounds.h"
 #include "vehicles.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
@@ -48,8 +49,6 @@ const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);    // (a body, where its middle c
 const u32 ROUTINE_FIND_TOUCHED = ra(0x8006CA58u); // (kinds of thing, a body, where to list them): how many it touches
 const u32 ROUTINE_FEEL_PAIN = ra(0x800CD96Cu);    // (a mind, how much)
 const u32 ROUTINE_BLAME = ra(0x800CDAA8u);        // (a mind, whom)
-const u32 ROUTINE_SOUND = ra(0x800402E0u);        // (which, a place, how loud): the sound
-const u32 ROUTINE_MOVE_SOUND = ra(0x8003E494u);   // (a sound, a place): it is heard from there
 const u32 ROUTINE_SET_PITCH = ra(0x800232E8u);    // (a voice of the sound chip, a pitch)
 const u32 ROUTINE_SHOW = ra(0x80084868u);         // (which of the ready-made effects, a place, 0)
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);    // (): the record of a small effect, 0 when there are too many
@@ -143,19 +142,18 @@ void tell_mission(CPU* c, u32 the_vehicle) {
 }
 
 void show_and_sound_blast(CPU* c, u32 the_vehicle) {
-    constexpr u32 LOOK_OF_BOSS = 5, SOUND_OF_BOSS = 39, LOUDEST = 4095;
-    constexpr u32 EXPLOSION = 20, LOUDNESS = 2730;
-    constexpr s32 HIGHER = 375;                          // of 256: the explosion's sound is played faster
+    constexpr u32 LOOK_OF_BOSS = 5, SOUND_OF_BOSS = 39, EXPLOSION = 20;
+    constexpr s32 LOUDNESS = 2730, HIGHER = 375;                          // of 256: the explosion's sound is played faster
     const u32 middle = vehicle::stands_at.at(the_vehicle, 0), place = the_vehicle + vehicle::POSITION;
     const u32 radius = vehicle_type::blast_radius(vehicle::type(the_vehicle));
     const u32 light = call_game(c, ROUTINE_NEW_SPARK);
     if (vehicle::number(the_vehicle) == BOSS) {
         call_game(c, ROUTINE_BURST_OF_LIGHT, {light, LOOK_OF_BOSS, middle, radius, 0});
-        call_game(c, ROUTINE_SOUND, SOUND_OF_BOSS, place, LOUDEST);
+        sounds::play(SOUND_OF_BOSS, place);
         return;
     }
     call_game(c, ROUTINE_BLAST_MARK, light, middle, radius, 0);
-    const u32 sound = call_game(c, ROUTINE_SOUND, EXPLOSION, place, LOUDNESS);   // 0 with too many: the game does not ask
+    const u32 sound = sounds::play(EXPLOSION, place, LOUDNESS);   // 0 with too many: the game does not ask
     played_sound::pitch.set(sound, (s16)(played_sound::pitch(sound) * HIGHER >> 8));
 }
 
@@ -366,7 +364,7 @@ void play_engine(CPU* c, u32 the_vehicle, s32 effort) {
     const auto between = [effort](s32 idle, s32 full) { return (s16)(idle + ((full - idle) * effort >> 12)); };
     const s32 loud = between(vehicle_type::engine_loudness(type, 0), vehicle_type::engine_loudness(type, 1));
     const s32 pitch = between(vehicle_type::engine_pitch(type, 0), vehicle_type::engine_pitch(type, 1));
-    call_game(c, ROUTINE_MOVE_SOUND, sound, the_vehicle + vehicle::POSITION);
+    sounds::move(sound, the_vehicle + vehicle::POSITION);
     played_sound::loudness.set(sound, (s16)(loud * (s16)mem_read16(EFFECTS_VOLUME) << 4 >> 16));
     call_game(c, ROUTINE_SET_PITCH, (u32)(s32)played_sound::voice(sound), (u16)pitch);
 }

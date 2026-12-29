@@ -346,11 +346,11 @@ def bear_body(look, belly):
 
 def bear(name, look, belly, right_arm, left_foot):
     """The two bears share the meshes of their bodies, left arms and right feet: the name of the loaded model says whose it is"""
-    return {"body": part(0x714B7D89, MIDDLE, bear_body(look, belly), turn=STANDING, only=(name, 2084)),
+    return {"body": part(0x714B7D89, MIDDLE, bear_body(look, belly), turn=STANDING, only=(name, 2592)),
             "right arm": part(right_arm, (201, 316, 33), [arm(look, 1)], turn=RIGHT_ARM),
-            "left arm": part(0x429611D5, (-195, 316, 33), [arm(look, -1)], turn=LEFT_ARM, only=(name, 1096)),
+            "left arm": part(0x429611D5, (-195, 316, 33), [arm(look, -1)], turn=LEFT_ARM, only=(name, 1756)),
             "left foot": big_foot(left_foot, look, (-77, 83), (-38, 77), (2, 270)),
-            "right foot": big_foot(0x3D2825AB, look, (-83, 77), (-37, 77), (13, 270), only=(name, 4140))}
+            "right foot": big_foot(0x3D2825AB, look, (-83, 77), (-37, 77), (13, 270), only=(name, 4496))}
 
 
 def polar_bear():

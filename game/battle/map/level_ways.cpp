@@ -1,5 +1,6 @@
 // level_ways.cpp - the rewrite's rules family: what a level says of the ways on its map. The outlines of what stands in the
 // way, the rounds its units make, the edges of its high land, and its tunnels.
+#include "game/battle/memory/battle_storage.h"
 #include "level_parts.h"
 #include "game/battle/physics/physics.h"
 #include "game/battle/teams/teams.h"
@@ -153,7 +154,7 @@ void level_outlines_read(CPU* c) {
     const u32 part = part_of_level(c, level_part::OUTLINES);
     const u32 count = level_part::count(part);
     mem_write32(OUTLINE_COUNT, count);
-    const u32 outlines = take_memory(c, count * route::OUTLINE_SIZE);
+    const u32 outlines = battle_storage::take(count * route::OUTLINE_SIZE);
     mem_write32(OUTLINES, outlines);
     u32 in_file = part + level_part::RECORDS;
     for (u32 i = 0; i < count; i++) {
@@ -183,7 +184,7 @@ void level_lands_read(CPU* c) {
     const u32 part = c->r[4];
     const u32 count = level_part::count(part);
     mem_write32(LAND_COUNT, count);
-    const u32 lands = count ? take_memory(c, count * land::SIZE) : 0;
+    const u32 lands = count ? battle_storage::take(count * land::SIZE) : 0;
     mem_write32(LANDS, lands);
     u32 in_file = part + level_part::RECORDS;
     for (u32 i = 0; i < count; i++) in_file = read_land(c, lands + i * land::SIZE, in_file, i);
@@ -256,7 +257,7 @@ void level_tunnels_read(CPU* c) {
     const u32 part = part_of_level(c, level_part::TUNNELS);
     const u32 count = level_part::count(part);
     mem_write32(TUNNEL_COUNT, count);
-    mem_write32(TUNNELS, count ? take_memory(c, count * tunnel::SIZE) : 0);
+    mem_write32(TUNNELS, count ? battle_storage::take(count * tunnel::SIZE) : 0);
     for (u32 i = 0; i < count; i++) read_tunnel(c, tunnel_at(i), part + level_part::RECORDS + i * tunnel::FROM_FILE);
 }
 

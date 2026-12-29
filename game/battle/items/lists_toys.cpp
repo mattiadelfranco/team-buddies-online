@@ -3,6 +3,7 @@
 // mission, its name, which the player is told the first time.
 //
 // Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
+#include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/lists.h"
 #include "game/recompiled/region.h"
 
@@ -19,10 +20,6 @@ const u32 OPTIONS = ra(0x8004A9C4u);               // namespace options
 u32 toy_at(u32 number) { return mem_read32(TOYS) + number * toy::SIZE; }
 
 // ---------------------------------------------------------------- the names
-const u32 ROUTINE_TAKE_MEMORY = ra(0x8003D44Cu);   // (bytes, at which end, 0) -> where it is
-const u32 ROUTINE_KEEP_MEMORY = ra(0x8003D754u);   // (which end of it): what is taken there from now on ...
-const u32 ROUTINE_GIVE_MEMORY = ra(0x8003D7B4u);   // (which end of it): ... is free again
-constexpr u32 FIRST_END = 0, LAST_END = 1;
 const u32 ROUTINE_LOAD_FILE = ra(0x8003D234u);     // (which of the disc's files, at which end of the memory) -> where it will be
 const u32 ROUTINE_END_LOADING = ra(0x8003D084u);   // (): waits until it is there
 const u32 ROUTINE_FILE_SIZE = ra(0x8003CFC0u);     // (which of the disc's files) -> its bytes
@@ -77,10 +74,10 @@ bool can_come(CPU* c, u32 the_toy) {
 
 void read_names(CPU* c) {
     const u32 name_room = (NAMES_AT_LEAST + mem_read32(PLACED_VEHICLES) * NAMES_A_VEHICLE) * NAME_BYTES;
-    u32 name = call_game(c, ROUTINE_TAKE_MEMORY, name_room, FIRST_END, 0);
-    call_game(c, ROUTINE_KEEP_MEMORY, LAST_END);
+    u32 name = battle_storage::take(name_room);
+    const battle_storage::ForAWhile memory;
     const u32 file = names_file();
-    u32 text = call_game(c, ROUTINE_LOAD_FILE, file, LAST_END);
+    u32 text = call_game(c, ROUTINE_LOAD_FILE, file, battle_storage::ABOVE);
     call_game(c, ROUTINE_END_LOADING);
     split_lines(text, call_game(c, ROUTINE_FILE_SIZE, file));
     for (u32 number = 0; number < mem_read32(TOY_COUNT); number++) {
@@ -91,7 +88,6 @@ void read_names(CPU* c) {
         copy_text(name, text);
         name += NAME_BYTES;
     }
-    call_game(c, ROUTINE_GIVE_MEMORY, LAST_END);
 }
 
 // ---------------------------------------------------------------- telling a name
@@ -137,8 +133,7 @@ void toys_read(CPU* c) {
     const u32 file = c->r[4];
     weapon_set_toys(c);
     const u32 count = toy_file::count(file);
-    c->r[6] = 0;                                   // the memory gets no name
-    const u32 toys = call_game(c, ROUTINE_TAKE_MEMORY, count * toy::SIZE, FIRST_END);
+    const u32 toys = battle_storage::take(count * toy::SIZE);
     mem_write32(TOYS, toys);
     for (u32 number = 0; number < count; number++)
         toy_from_row(toys + number * toy::SIZE, number, file + toy_file::ROWS + number * toy_row::SIZE);

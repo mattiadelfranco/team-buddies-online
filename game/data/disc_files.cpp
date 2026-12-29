@@ -3,7 +3,6 @@
 #include "converter/game_data.h"
 #include "shared/files.h"
 #include "game/console/psx.h"
-#include "game/recompiled/region.h"
 #include <cinttypes>
 #include <map>
 
@@ -91,9 +90,7 @@ void game_file_size(CPU* c) { c->r[2] = disc_file_size((u32)(s32)(s16)c->r[4]); 
 // while the drive was still reading, and another routine (8003D084) waited for the end: here the file is there at once, so
 // that one finds nothing to wait for.
 void game_file_load(CPU* c) {
-    const u32 TAKE_MEMORY = ra(0x8003D44Cu);     // (bytes, which end of it, a name) -> memory until the battle ends
-    const u32 NAMES = ra(0x80043D10u);           // the name of each file, for the game's list of what is in its memory
-    const u32 number = (u32)(s32)(s16)c->r[4], end = c->r[5];
+    const u32 number = (u32)(s32)(s16)c->r[4];
     cd_file_asked(number);                       // a custom level may have one of its own for it
 
     std::vector<u8> bytes;
@@ -103,12 +100,7 @@ void game_file_load(CPU* c) {
 
     const u32 room = ((u32)file.size() + 3) & ~3u;
     c->r[4] = room;
-    c->r[5] = end;
-    c->r[6] = mem_read32(NAMES + 4 * number);
-    c->r[29] -= 24;                              // what a routine may use of its caller's stack
-    rt_call(c, TAKE_MEMORY);
-    c->r[29] += 24;
-
+    storage_take(c);                             // battle_storage.h; which end is still in a1
     const u32 at = c->r[2] & RAM_MASK;
     if (!file.empty()) {
         if (!at || at + room > RAM_BYTES) fatal("There is no room in the game's memory for its file %u (%u bytes).", number, room);
