@@ -1,13 +1,13 @@
 // species_two_legs.cpp - the rewrite, family OURS_SPECIES: animals on two legs, and the people of the missions: their steps
 // and their blows. What they do as those on four legs do is in species_animals.cpp.
 #include "species.h"
+#include "game/battle/match/battle.h"
 #include "game/battle/physics/bodies.h"
 
 namespace species {
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_LAST_MEETING = ra(0x800722A4u);     // (a unit): what one species does in its mission
 const u32 SETUP = ra(0x8004B394u);                    // how the match was set up (setup)
 
 constexpr u32 BOSS_MISSION_MAP = 4;
@@ -52,7 +52,7 @@ void flicker(CPU* c, u32 one) {
 }
 
 void meet_boss(CPU* c, u32 one) {
-    if (!unit::vehicle(one)) call_game(c, ROUTINE_LAST_MEETING, one);
+    if (!unit::vehicle(one)) battle::last_meeting(c, one);
 }
 
 // Without a weapon it is always ready to strike; with one, once that could shoot again

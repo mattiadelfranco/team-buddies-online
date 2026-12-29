@@ -34,6 +34,7 @@
 #include "game/battle/sounds/sound_steps.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/map/team_palettes.h"
+#include "game/battle/buddies/unit_routines.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/camera/view_camera.h"
 #include "game/battle/vehicles/vehicle_routines.h"
@@ -47,14 +48,11 @@ void call_each(CPU* c, std::initializer_list<u32> routines) {
 }
 
 // ---------------------------------------------------------------- the screen
-const u32 ROUTINE_PICTURE_MEMORY = ra(0x8003C9CCu);  // (bytes): room for the drawing commands of a picture, twice
-const u32 ROUTINE_SET_SCREEN = ra(0x8003C6FCu);      // (which size): and it is wiped
 const u32 MENUS_BAR_IS_SHOWN = ra(0x80043C60u);      // drawn over every picture by the game
 constexpr u32 BATTLE_PICTURE_BYTES = 0x238C0;
-constexpr u32 BATTLE_SCREEN = 4;
 
 void wait_for_screen(CPU* c) {
-    pictures::wait_until_drawn(c);
+    pictures::wait_for_picture_memory(c);
     pictures::wait_for_vblank(c);
 }
 
@@ -63,7 +61,7 @@ void leave_the_menus(CPU* c) {
     mem_write32(MENUS_BAR_IS_SHOWN, 0);
     battle_storage::mark(battle_storage::BELOW);
     battle_storage::mark(battle_storage::ABOVE);
-    call_game(c, ROUTINE_PICTURE_MEMORY, picture_bytes(BATTLE_PICTURE_BYTES));
+    pictures::make_room_for_commands(picture_bytes(BATTLE_PICTURE_BYTES));
     wait_for_screen(c);
     pictures::count_from_here();
 }
@@ -188,8 +186,6 @@ void read_ground(CPU* c) {
 }
 
 // ---------------------------------------------------------------- the level
-const u32 LIST_UNIT_TYPES = ra(0x800E2BB8u);         // (their rows): the types the battle needs
-const u32 MARK_UNIT_TYPES = ra(0x800E3EE4u);         // (): those that need their model and their mind
 constexpr u32 FILE_LEVELS = 956, FILE_BALL_MINDS = 958, FIRST_MINDS_FILE = 959;
 
 void read_level(CPU* c) {
@@ -197,7 +193,7 @@ void read_level(CPU* c) {
     const battle_storage::ForAWhile memory;
     const u32 file = load_disc_file(FILE_LEVELS, battle_storage::ABOVE);
     level::lay_out(c, setup::map(MATCH_SETUP), parted_file::part(file, LEVELS));
-    call_game(c, LIST_UNIT_TYPES, parted_file::part(file, UNITS));
+    unit_types_make(c, parted_file::part(file, UNITS));
     weapon_set_crates();                             // the toys are known, the vehicles' models not loaded yet
     placed_tanks();
     hidden_toys();
@@ -206,7 +202,7 @@ void read_level(CPU* c) {
     types::list_vehicles(parted_file::part(file, VEHICLES));
     types::list_weapons(parted_file::part(file, WEAPONS));
     types::list_shots(parted_file::part(file, SHOTS));
-    call_game(c, MARK_UNIT_TYPES);
+    unit_types_choose_models(c);
     models::read_moves(parted_file::part(file, MOVES));
 }
 
@@ -250,7 +246,7 @@ void count_teams() {
 
 void battle::bring_people(CPU* c) {
     if (g_six) six_pad_index(c);                     // the port's: which pad each of six players has
-    view_ours::give_views(c);
+    view_ours::give_views();
     teams::begin_battle(c, setup::map(MATCH_SETUP));
     teams::place_level_units(c);
     items::lay_down_the_levels(c);
@@ -352,10 +348,10 @@ void battle::load(CPU* c) {
     read_models(c);
     battle_storage::back_to_mark(battle_storage::ABOVE);     // all that was taken there since the loading began
     count_teams();
-    call_game(c, ROUTINE_SET_SCREEN, BATTLE_SCREEN);
+    pictures::set_screen(c);
     view_ours::clear_parts_of_screen();
     view_ours::set_cameras_back();
-    view_ours::begin_first_view(c);
+    view_ours::begin_first_view();
     bring_people(c);
     play_music(c);
     start_the_clock(c);

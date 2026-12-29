@@ -53,13 +53,15 @@ SKIP = [(0x8000D000, RANDOM_SEED), (RANDOM_SEED + 4, 0x80038F80), (0x80043D04, 0
         (0x80048A4C, 0x80048A54), (0x80048A80, 0x80048A84), (0x80049050, 0x80049084), (0x80049190, 0x80049194),
         (0x8004D950, 0x8004D954), (0x800BD8D4, 0x800BD8D8), (0x8000001C, 0x80000020), (0x80F75200, 0x80F75400)]
 # --no-drawing: the lists of what to draw and the packets in them (the second place is theirs with the extended limits),
-# where the next packet goes, and in the record of each view what its panels remember of the last picture: the game's four
-# views, and the six of a battle of more teams, elsewhere (game/battle/teams/teams.h, view_at)
-VIEWS, VIEWS_OF_SIX, VIEW_SIZE, PANELS_BEGIN, PANELS_END = 0x800BCC58, 0x8000A400, 316, 28, 304
+# where the next packet goes, and in the record of each view the game's own panels, but for the three values the port keeps
+# there (view::shown_unit, shown_goal and shown_sensor, game/battle/memory/game_records.h): the game's four views, and the
+# six of a battle of more teams, elsewhere (game/battle/teams/teams.h, view_at)
+VIEWS, VIEWS_OF_SIX, VIEW_SIZE = 0x800BCC58, 0x8000A400, 316
+PANELS = [(28, 92), (96, 170), (176, 304)]
 DRAWING = [(0x80049050, 0x80049200), (0x8004D900, 0x8004FA00), (0x800514B4, 0x800514BC), (0x80051940, 0x80051960),
            (0x8011A7E4, 0x80161964), (0x8021A7E4, 0x80261964)]
 for first, count in ((VIEWS, 4), (VIEWS_OF_SIX, 6)):
-    DRAWING += [(view + PANELS_BEGIN, view + PANELS_END) for view in range(first, first + count * VIEW_SIZE, VIEW_SIZE)]
+    DRAWING += [(view + begin, view + end) for view in range(first, first + count * VIEW_SIZE, VIEW_SIZE) for begin, end in PANELS]
 DEAD_STACK = 0x10000  # game/tests/bench.cpp: so much under the stack pointer is no one's
 INI = ["resolution_scale = 1", "anti_aliasing = off", "aspect = 4:3",
        "renderer = software", "hd_graphics = false",  # read by older builds; newer ones take TB_RENDERER (run)

@@ -12,8 +12,8 @@ bool goals_take_memory();                       // ... and their records, from t
 void forget_states();                           // no type of mind has its states yet
 void load_states(u32 file, u32 type_of_mind);   // the disc's tables (ai_tables.cpp): an ATTITUDE file for each type of mind,
 void load_senses(u32 file);                     // the PERCEPT file,
-void load_senses_of_time(CPU* c, u32 file, u32 which_four);     // the senses that ask how long the battle has lasted,
-void load_orders(CPU* c, u32 file);             // and the ACTION file
+void load_senses_of_time(u32 file, u32 which_four);             // the senses that ask how long the battle has lasted,
+void load_orders(u32 file);                     // and the ACTION file
 void senses_ready(CPU* c);                      // the level's tables are read: works out the most points each sense can give
 
 // ---- its beginning and its end

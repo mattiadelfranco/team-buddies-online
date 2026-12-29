@@ -2,8 +2,6 @@
 #include "psx.h"
 #include "game/hud/hud_routines.h"
 #include "game/online/snapshot.h"
-#include "game/hd/scene/battle_views.h"
-#include "game/hud/hd_words.h"
 #include <algorithm>
 #include <chrono>
 
@@ -355,38 +353,7 @@ static void dma_run(int n) {
     u32 addr = c.madr & RAM_MASK & ~3u;
 
     if (n == 2 && sync == 2) {
-        // GPU linked list
-        u32 guard = 0;
-        static std::vector<u32> buf;
-        static const bool dma_trace = getenv("TB_DMA_TRACE") != nullptr;
-        const bool tr = dma_trace && gpu_tracing();
-        if (tr) plog("dma list @%08X\n", addr);
-        const bool views = view_list_begin(); // online: the list may hold another player's view
-        auto send = [&](u32 at) {
-            const u32 cnt = r32(at) >> 24;
-            buf.resize(cnt);
-            for (u32 k = 0; k < cnt; k++) buf[k] = r32(at + 4 + k * 4);
-            g_gpu_skip_draw = views && cnt && view_packet(at, buf.data(), cnt);
-            if (cnt && hd_words_packet(at)) g_gpu_skip_draw = true;   // the port writes it (hd_words.cpp)
-            if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", at, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");
-            g_gpu_packet = at; // frame interpolation matches primitives by the order the game built them
-            g_gpu_word_at = at + 4;
-            if (cnt) gpu_dma_write(buf.data(), (int)cnt);
-            g_gpu_word_at = 0;
-            g_gpu_packet = 0;
-            if (cnt) draw_view_begun_by(at);
-        };
-        while (guard++ < 0x100000) {
-            u32 hdr = r32(addr);
-            send(addr);
-            // the end: 0xFFFFFF (the console stops at bit 23, which is a RAM address here: 16 MB, rec.h)
-            if ((hdr & 0xFFFFFF) == 0xFFFFFF) break;
-            addr = hdr & RAM_MASK & ~3u;
-        }
-        g_gpu_skip_draw = false;
-        battle_views_list_ends();
-        hd_words_list_end();
-        if (views) view_list_end();
+        gpu_draw_list(addr);
         c.madr = 0x00FFFFFF;
         dma_finish(n);
         return;

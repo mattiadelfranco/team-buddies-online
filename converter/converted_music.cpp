@@ -24,10 +24,8 @@ constexpr uint32_t ALL = ~0u, SUNG = ALL >> 1;
 constexpr FileOfSongs FILES_OF_SONGS[] = {
     {"TEAMBUDG", ALL},                               // of the battles
     {"TEAMBUDM", only({1, 2, 3, 5, 7})},             // of a battle's end, and of some maps; the others are the menus' and the story's
-    // What the winners sing, in three languages: of teams (MPW), of the tutorial won and lost. Nothing asks for the last channel
+    // What the winners sing, in three languages. Nothing asks for the last channel
     {"MPW", SUNG}, {"MPW_L1", SUNG}, {"MPW_L2", SUNG},
-    {"SPL", SUNG}, {"SPL_L1", SUNG}, {"SPL_L2", SUNG},
-    {"SPW", SUNG}, {"SPW_L1", SUNG}, {"SPW_L2", SUNG},
 };
 
 template <class Take> void each_sector(DiscImage& disc, const DiscFile& file, Take take) {

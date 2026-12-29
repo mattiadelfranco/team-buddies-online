@@ -86,7 +86,7 @@ void throw_aside(CPU* c, u32 the_vehicle, const Touch& touch) {
 
 void meet_crate(CPU* c, u32 the_vehicle, const Touch& touch) {
     constexpr u32 HOW_HIGH = 1;                  // of crate::lean
-    constexpr u32 ENDS_OPENED = 3, FLATTENED_DUST = 9;
+    constexpr u32 FLATTENED_DUST = 9;
     const u32 the_crate = touch.thing, species = vehicle::species(the_vehicle);
     if (species == vehicle::WALKER) {
         if (is_loose(c, the_vehicle, the_crate)) crate::lean.set(the_crate, HOW_HIGH, 0);   // it steps on it
@@ -95,7 +95,7 @@ void meet_crate(CPU* c, u32 the_vehicle, const Touch& touch) {
     if (!touch.comes_closer()) return;
     if ((crate::flags(the_crate) & crate::COLOURS) == crate::BLACK) {
         crates::open(c, the_crate, 0);
-        call_own(c, the_crate, END, ENDS_OPENED);
+        type_of_thing(the_crate).end(c, the_crate, true);
         return;
     }
     if (!is_loose(c, the_vehicle, the_crate)) return;
@@ -122,7 +122,7 @@ void meet_the_light(CPU* c, u32 the_vehicle) {
     const Touched touched(the_vehicle, LIGHT);
     for (u32 i = 0; i < touched.count(); i++) {
         const Touch touch = touched[i];
-        if (call_own(c, touch.thing, KIND) == KIND_CRATE) meet_crate(c, the_vehicle, touch);
+        if (shots::kind_of_thing(c, touch.thing) == KIND_CRATE) meet_crate(c, the_vehicle, touch);
         else meet_unit(c, the_vehicle, touch);
     }
 }
@@ -228,7 +228,7 @@ void meet_the_heavy(CPU* c, u32 the_vehicle) {
     for (u32 i = 0; i < touched.count() && !touch.comes_closer(); i++) touch = touched[i];
     if (!touch.comes_closer()) return;
 
-    const u32 kind = call_own(c, touch.thing, KIND);
+    const u32 kind = shots::kind_of_thing(c, touch.thing);
     if (kind != KIND_CRATE || crate::on_pad(touch.thing) != crate::NO_PAD) {
         if (top_of(touch.its_part) >= vehicle::lowest(the_vehicle)) return bounce_up(the_vehicle);
         if (kind == KIND_VEHICLE && top_of(touch.own_part) >= vehicle::lowest(touch.thing)) return;   // that one bounces, off this one
@@ -239,12 +239,12 @@ void meet_the_heavy(CPU* c, u32 the_vehicle) {
     lists::touch(the_vehicle, touch.thing);
     stop_between(the_vehicle, touch);
     vehicle::moves.set(the_vehicle, vehicle::JUST_WOKEN);
-    call_own(c, the_vehicle, FIND_TURN);
+    find_turn(c, the_vehicle);
 }
 
 }  // namespace
 
-// STAY_OFF_THINGS: a vehicle against all it has run into in this step.
+// A vehicle against all it has run into in this step.
 void stay_off_things(CPU* c, u32 the_vehicle) {
     const u32 angles = the_vehicle + vehicle::ANGLES;
     const s32 looks_at = (s16)maths::angle_of(vehicle::turn(the_vehicle, 6), vehicle::turn(the_vehicle, 8));

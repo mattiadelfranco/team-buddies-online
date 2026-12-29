@@ -383,11 +383,10 @@ void any_push(RoutineCase& test) {
     test.argument(3, test.pick({1u, 512u, 2048u, 6000u}));
 }
 
+// Not here: clear_views and begin_first_view, which leave the game's own panels of a view as they are
 const RoutineTests tests(OURS_VIEW, {
-    {"clear_views", ra(0x800A0C18u), NO_ANSWER, nothing},
     {"clear_parts_of_screen", ra(0x800ACCC4u), NO_ANSWER, some_parts_taken},
     {"take_part_of_screen", ra(0x800ACCF8u), ANSWERS, some_parts_taken},
-    {"begin_first_view", ra(0x8009F62Cu), NO_ANSWER, nothing},
     {"set_cameras_back", ra(0x800A1C48u), NO_ANSWER, nothing},
     {"take_camera", ra(0x800A1CA8u), ANSWERS, nothing},
     {"set_mode_of_player", ra(0x800A0AA0u), NO_ANSWER, view_and_choice},

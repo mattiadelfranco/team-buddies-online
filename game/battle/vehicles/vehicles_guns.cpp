@@ -126,7 +126,7 @@ void begin_to_shoot(CPU* c, u32 the_vehicle, u32 who) {
     vehicle::second_waits.set(the_vehicle, STEPS_OF_FIRST);
     vehicle::flags.set(the_vehicle, vehicle::flags(the_vehicle) | vehicle::SHOOTS);
     if (first) vehicle::weapon_manned.set(the_vehicle, first);
-    call_own(c, the_vehicle, TURN_GUN);
+    type_of_vehicle(the_vehicle).turn_gun(the_vehicle);
 }
 
 // And stops.
@@ -163,7 +163,7 @@ void step_weapons(CPU* c, u32 the_vehicle) {
 // The engine's sound follows how fast it goes; that of its gun fades as soon as nothing turns it.
 void step_sounds(CPU* c, u32 the_vehicle) {
     constexpr s32 FADES_BY = 300;
-    call_own(c, the_vehicle, SOUND_OF_ENGINE);
+    type_of_vehicle(the_vehicle).sound_of_engine(the_vehicle);
     const u32 sound = vehicle::turning_sound(the_vehicle);
     if (!sound) return;
     const s32 loud = (s16)(played_sound::loudness(sound) - FADES_BY);

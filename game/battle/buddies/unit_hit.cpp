@@ -14,7 +14,6 @@
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_CRY_OUT = ra(0x800619ECu);         // (a unit, the voice of what hit it)
 const u32 USUAL_TEMPERATURE = ra(0x800B57C8u);       // in degrees
 const u32 MIND_CLOCK = ra(0x800BDF9Cu);              // the clock minds go by
 const u32 TEAMS_THAT_SCORE = ra(0x800BE814u);        // how many; the others are not played by anyone
@@ -25,7 +24,7 @@ constexpr s32 A_DEGREE = 64;                         // of unit::warmth
 constexpr s32 BRITTLE = -100 * A_DEGREE, HOT = 50 * A_DEGREE, THAWS_FROM = 101;
 constexpr u32 DEADLY = 999;                          // more than any unit's life
 constexpr u32 BLOW_SOUND = 26, BLOW_LOUDNESS = 2048;
-constexpr u32 STRANGER_HIT_VOICE = 57, OWN_SIDE_VOICE = 43, BRUISER_VOICE = 54, SPARKS_VOICE = 53;
+constexpr u32 STRANGER_HIT_VOICE = 57, OWN_SIDE_VOICE = 43;
 constexpr s32 HARD = 20;                             // life
 constexpr s32 BREAKS_ICE = 8;                        // a weaker blow does not
 constexpr u32 SHAKING_STEPS = 20, SHAKING_A_LIFE = 4;
@@ -242,31 +241,18 @@ void boast(CPU* c, u32 attacker, u32 buddy) {
     unit_boast(c, attacker, (u16)(colour_of_team(team::number(unit::team(buddy)))));
 }
 
-void cry_out(CPU* c, u32 buddy) { call_game(c, ROUTINE_CRY_OUT, buddy, unit::attack_voice(buddy)); }
-
-// In the story's missions some types have words of their own for a blow of theirs
-void enjoy_blow(CPU* c, u32 attacker) {
-    switch (type_number(attacker)) {
-    case 0: case 33: case 36: case 37: say(c, attacker, BRUISER_VOICE); break;
-    case 31: case 38: say(c, attacker, SPARKS_VOICE); break;
-    }
-}
-
 void hit_by_unit(CPU* c, u32 buddy, u32 attacker, u32 shot) {
     const bool is_own_side = unit::team(attacker) == unit::team(buddy);
     remember_attacker(buddy, attacker, shot);
     if (is_own_side) say(c, buddy, OWN_SIDE_VOICE);
-    else if (setup::versus(SETUP)) boast(c, attacker, buddy);
-    else if (call_own(c, shot, own_routine::IS_BLOW)) enjoy_blow(c, attacker);
-    else cry_out(c, buddy);
+    else boast(c, attacker, buddy);
 }
 
 void hit_from_vehicle(CPU* c, u32 buddy, u32 by_vehicle, u32 shot) {
     const u32 gunner = vehicle::gunner(by_vehicle);
     if (!gunner || call_own(c, gunner, own_routine::SORT) != SORT_BUDDY || unit::team(gunner) == unit::team(buddy)) return;
     remember_attacker(buddy, gunner, shot);
-    if (setup::versus(SETUP)) boast(c, gunner, buddy);
-    else cry_out(c, buddy);
+    boast(c, gunner, buddy);
 }
 
 void hit_by_someone(CPU* c, u32 buddy, u32 owner, u32 shot) {

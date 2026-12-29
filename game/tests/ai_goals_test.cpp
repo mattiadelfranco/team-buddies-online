@@ -80,10 +80,10 @@ bool looks_where_teams_were(u32 act) {
 
 // One that is told to do a bit of its work
 void a_goal_that_acts(RoutineCase& test) {
-    const u32 ADDRESS = 4, ENTRY = 8;              // in the table of its routines: a number, then the address
+    const u32 ADDRESS = 4, ENTRY = 8, ACT = 2;              // in the table of its routines: a number, then the address
     const u32 one = any_goal(test);
     if (test.skipped()) return;
-    if (looks_where_teams_were(mem_read32(goal::routines(one) + ENTRY * goal::ACT + ADDRESS))) test.skip();
+    if (looks_where_teams_were(mem_read32(goal::routines(one) + ENTRY * ACT + ADDRESS))) test.skip();
 }
 
 // A goal whose order is made of others
