@@ -4,17 +4,15 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/rules/rules.h"
+#include "game/battle/vehicles/vehicles.h"
+#include "game/battle/items/items.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_BOAST_OF_DEATH = ra(0x80061B20u);  // (a unit, with which voice, the number of the team of whom it killed)
-const u32 ROUTINE_IS_GOING_ON = ra(0x800F29ECu);     // (a number of the mission's) -> 0: no
-const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it dies)
-const u32 ROUTINE_TOY_FOR = ra(0x800EA494u);         // (which one, 1) -> the toy
-const u32 ROUTINE_TOY_COMES_OUT = ra(0x800704B4u);   // (toy, for which unit, -> where): the thing it made, 0 when there was no room
-const u32 ROUTINE_TEAM_BEATEN = ra(0x800EDA7Cu);     // (the number of a team, of the team that beat it)
 const u32 USUAL_TEMPERATURE = ra(0x800B57C8u);       // in degrees
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 
@@ -25,7 +23,7 @@ constexpr u32 COMES_BACK = 52, COMES_BACK_WHILE = 81; // a type of unit, and wha
 constexpr u32 LEFT_WHEN_BACK = 10;                   // of unit::hurt
 constexpr u32 ARMAGEDDON_BARREL = 11;                // the weapon that takes everyone near with it: it stays
 constexpr s32 AMMO_IN_A_BOX = 50;
-constexpr s32 AMMO_BOX = -2;                         // as ROUTINE_TOY_FOR takes it
+constexpr u32 AMMO_BOX = (u32)-2;                    // as crates::toy_of_pile takes it: no pile gives it
 constexpr u32 BOX_PACE = 30;
 constexpr s32 BOX_UPWARDS = -4800;
 constexpr u32 DEATH_SOUND = 2, DEATH_VOICE = 32;
@@ -37,7 +35,7 @@ void let_attacker_boast(CPU* c, u32 buddy) {
         unit::attack_age.set(buddy, LONG_AGO);
         const u32 team = unit::team(buddy);
         if (unit::team(attacker) != team && setup::versus(SETUP)) {
-            call_game(c, ROUTINE_BOAST_OF_DEATH, attacker, unit::attack_voice(buddy), team::number(team));
+            unit_boast_of_death(c, attacker, (u8)unit::attack_voice(buddy));
         }
     }
     lists::watch_once_less(buddy, unit::last_attacker(buddy));
@@ -45,9 +43,9 @@ void let_attacker_boast(CPU* c, u32 buddy) {
 }
 
 // One type of a mission's units does not die while something else goes on
-bool comes_back(CPU* c, u32 buddy) {
+bool comes_back(u32 buddy) {
     const u32 type = unit::type(buddy);
-    return unit_type::number(type) == COMES_BACK && call_game(c, ROUTINE_IS_GOING_ON, COMES_BACK_WHILE) && unit_type::warmth_kept(type);
+    return unit_type::number(type) == COMES_BACK && vehicles_ours::is_there_one(COMES_BACK_WHILE) && unit_type::warmth_kept(type);
 }
 
 void come_back(u32 buddy) {
@@ -56,8 +54,8 @@ void come_back(u32 buddy) {
 }
 
 void throw_out_ammo_box(CPU* c, u32 buddy) {
-    const u32 toy = call_game(c, ROUTINE_TOY_FOR, (u32)AMMO_BOX, 1);
-    const u32 box = call_game(c, ROUTINE_TOY_COMES_OUT, toy, 0, unit::x.at(buddy));
+    const u32 toy = crates::toy_of_pile(AMMO_BOX, true);
+    const u32 box = items::put(c, toy, 0, unit::x.at(buddy));
     if (!box) return;
     unit::walk_angle.set(box, (u16)(maths::random_number() & ANGLE_MASK));   // it flies as anything that moves does
     unit::pace.set(box, BOX_PACE);
@@ -71,7 +69,7 @@ void drop_weapon(CPU* c, u32 buddy) {
         weapon::countdown.set(weapon, 0);
         return;
     }
-    call_game(c, ROUTINE_LET_WEAPON_GO, buddy, 1);
+    bodies::drop_weapon(c, buddy, true);
     if (unit::ammo(buddy) < AMMO_IN_A_BOX / 2) return;
     maths::random_number();                    // the game draws a number here and does not use it
     for (s32 boxes = 0; boxes < (unit::ammo(buddy) + AMMO_IN_A_BOX / 2) / AMMO_IN_A_BOX; boxes++) throw_out_ammo_box(c, buddy);
@@ -81,7 +79,7 @@ void count_beaten_team(CPU* c, u32 buddy) {
     const u32 team = unit::team(buddy), struck_by = unit::struck_by(buddy);
     if (team::alive(team) != 1 || !struck_by) return;
     if (!setup::has(SETUP, battle_trait::HELD_ZONES) && setup::map(SETUP) != LAST_UNIT_COUNTS_ON_MAP) return;
-    if (team::number(team) != team::number(struck_by)) call_game(c, ROUTINE_TEAM_BEATEN, team::number(team), team::number(struck_by));
+    if (team::number(team) != team::number(struck_by)) rules::hand_zones_over(c, team::number(team), team::number(struck_by));
 }
 
 }  // namespace
@@ -91,7 +89,7 @@ void unit_die(CPU* c, u32 buddy) {
     if (unit::state_flags(buddy) & unit::DYING) return;
     if (unit::grabbed(buddy)) grab(c, buddy, 0);
     if (unit::last_attacker(buddy)) let_attacker_boast(c, buddy);
-    if (comes_back(c, buddy)) {
+    if (comes_back(buddy)) {
         come_back(buddy);
         return;
     }

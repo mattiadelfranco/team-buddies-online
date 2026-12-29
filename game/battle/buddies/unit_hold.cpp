@@ -8,19 +8,16 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/physics/physics.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/map/ground.h"
 #include "units.h"
 #include <cstdlib>
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_TIE = ra(0x800725A4u);             // (who points, at what)
-const u32 ROUTINE_IS_ALLY = ra(0x800799C0u);         // (a team, a unit) -> not 0: the unit is of a team on its side
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu);   // (-> a place) -> the ground's height there
-const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);       // () -> a free place for a spark, 0 none
-const u32 ROUTINE_SHOW_SPARK = ra(0x80087574u);      // (a spark, -> from where, -> to where, how bright, how long, 0)
-const u32 ROUTINE_CLEAR_MIND = ra(0x800CCED8u);      // (a mind, 1: its paths too)
-const u32 ROUTINE_SET_ATTITUDE = ra(0x800CCD58u);    // (a mind, an attitude, for how many steps)
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 
@@ -90,8 +87,8 @@ void fly_from_hands(u32 holder, u32 held) {
 }
 
 void think_anew(CPU* c, u32 buddy) {
-    call_game(c, ROUTINE_CLEAR_MIND, buddy + unit::MIND, 1);
-    call_game(c, ROUTINE_SET_ATTITUDE, buddy + unit::MIND, STARTLED_ATTITUDE, STARTLED_STEPS);
+    ai::drop_order(c, buddy + unit::MIND, true);
+    ai::enter_state(buddy + unit::MIND, STARTLED_ATTITUDE, STARTLED_STEPS);
 }
 
 void set_free(CPU* c, u32 buddy, u32 old_holder) {
@@ -110,7 +107,7 @@ void set_holder(CPU* c, u32 buddy, u32 holder) {
     if (old_holder) lists::watch_once_less(buddy, old_holder);
     if (holder) {
         set_flags(unit::state_flags, buddy, unit::CAUGHT | unit::HELPLESS);
-        call_game(c, ROUTINE_TIE, buddy, holder);
+        lists::start_to_watch(buddy, holder);
         set_flags(unit::body_flags, buddy, 0, unit::ON_FOOT);
     } else {
         set_free(c, buddy, old_holder);
@@ -143,7 +140,7 @@ void grab(CPU* c, u32 buddy, u32 other) {
         lists::watch_once_less(buddy, unit::grabbed(buddy));
     }
     if (other && !(unit::state_flags(other) & unit::GONE)) {
-        call_game(c, ROUTINE_TIE, buddy, other);
+        lists::start_to_watch(buddy, other);
         set_holder(c, other, buddy);
         cry(c, other);
     } else {
@@ -217,7 +214,7 @@ void push_away(u32 thrower, u32 thrown) {
 
 // ---------------------------------------------------------------- what being thrown does to it, step by step
 void hit_ground(CPU* c, u32 buddy) {
-    if (unit::y(buddy) < (s32)call_game(c, ROUTINE_GROUND_HEIGHT, unit::x.at(buddy))) return;   // up is negative
+    if (unit::y(buddy) < terrain::ground_under(buddy)) return;   // up is negative
     if (!is_unharmed(buddy)) call_own(c, buddy, own_routine::TAKE_HARM, harm_of_throw(buddy));
     unit::thrown_how.set(buddy, 0);
 }
@@ -236,17 +233,18 @@ void write_spark_end(u32 place, u32 buddy, s32 radius, u32 angle, s32 height_sha
 }
 
 void show_spark(CPU* c, u32 buddy) {
-    constexpr u32 BRIGHT = 75, LASTS = 2, NARROW = 0x2FF;
+    constexpr u32 NARROW = 0x2FF;
+    constexpr u16 WIDTH = 75;
     constexpr s32 AROUND = 64, FROM_HEIGHT = 128, TO_HEIGHT = 8;
     const s32 radius = (s16)(physics::radius_of(buddy + unit::BODY) + AROUND);
     const StackRoom room(c, 2 * position::SIZE);
     const u32 from = room.address(), to = room.at(position::SIZE);
     const u32 angle = maths::random_number() & ANGLE_MASK;
     const u32 other_angle = angle + (maths::random_number() & NARROW);
-    const u32 spark = call_game(c, ROUTINE_NEW_SPARK);
+    const u32 spark = effects::take_small_effect();
     write_spark_end(to, buddy, radius, angle, TO_HEIGHT);
     write_spark_end(from, buddy, radius, other_angle, FROM_HEIGHT);
-    call_game(c, ROUTINE_SHOW_SPARK, {spark, from, to, BRIGHT, LASTS, 0});
+    effects::make_bolt_at(spark, from, to, WIDTH, effects::JUMPS_2, false);
 }
 
 bool is_over(u32 buddy) { return mem_read32(STEPS_NOW) - unit::thrown_since(buddy) >= THROWN_STEPS; }
@@ -296,7 +294,7 @@ void unit_hold_step(CPU* c, u32 buddy, u32 pressed) {
 // What a throw does to the one that is thrown, which depends on who throws. Friends are thrown without harm, and so is one with a shield
 void unit_throw(CPU* c, u32 thrower, u32 thrown) {
     const u32 its_team = unit::team(thrown);
-    if (its_team == unit::team(thrower) || call_game(c, ROUTINE_IS_ALLY, its_team, thrower)) return;
+    if (its_team == unit::team(thrower) || teams::unit_is_ally(its_team, thrower)) return;
     if ((s16)powerup_slot(thrown, SHIELD) == SHIELD) return;
     u32 how = 0;
     switch (type_number(thrower)) {

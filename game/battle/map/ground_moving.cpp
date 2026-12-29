@@ -94,7 +94,7 @@ void step_lava(CPU* c) {                               // ENG 800A9034
         const u32 colour = RED + (random_number() % 128 << 8);
         const u32 effect = effects::take_effect(c);
         const u32 size = 120 + random_number() % 128;
-        show_cloud(c, effect, room.address(), 0, {PUFF, size, colour, colour >> 2 & shots::QUARTERED});
+        show_cloud(effect, room.address(), 0, {PUFF, size, colour, colour >> 2 & shots::QUARTERED});
     }
 }
 

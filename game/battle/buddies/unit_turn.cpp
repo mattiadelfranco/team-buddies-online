@@ -3,22 +3,19 @@
 // power-up, and its ways into the battle and out of it.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/stack_room.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/vehicles/vehicles.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/map/ground.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_COUNT_FOR_TEAM = ra(0x8007AA5Cu);  // (a team, what, how many): for the numbers at the battle's end
-const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it does so itself)
-const u32 ROUTINE_ROB = ra(0x80065088u);             // (a unit): unit::robbed_by gets its weapon, if it is near and looks at it
-const u32 ROUTINE_NEAREST_VEHICLE = ra(0x800F27D0u); // (-> a place, 0) -> the nearest vehicle
-const u32 ROUTINE_ROUND = ra(0x80055600u);           // (a unit): unit_round
-const u32 ROUTINE_SHOW_OUTCOME = ra(0x80063E3Cu);    // (a unit): the battle is over, it is glad or sad about it
-const u32 ROUTINE_END_POWERUP = ra(0x80061020u);     // (a unit)
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
-const u32 ROUTINE_HEIGHT_UNDER = ra(0x800AB6B0u);    // (-> a place) -> the ground's height there
 
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
@@ -41,18 +38,18 @@ bool on_foot(u32 buddy) { return !unit::vehicle(buddy); }
 void drop_flag(u32 buddy, u32 flags) { unit::state_flags.set(buddy, unit::state_flags(buddy) & ~flags); }
 u32 type_number(u32 buddy) { return unit_type::number(unit::type(buddy)); }
 
-void count_for_team(CPU* c, u32 buddy, u32 what, u32 how_many) {
-    call_game(c, ROUTINE_COUNT_FOR_TEAM, unit::team(buddy), what, how_many);
+void count_for_team(u32 buddy, u32 what, u32 how_many) {
+    teams::count_up(unit::team(buddy), what, how_many);
 }
 
 // ---------------------------------------------------------------- what goes by itself
-void count_time(CPU* c, u32 buddy) {
+void count_time(u32 buddy) {
     if (mem_read32(STEPS_NOW) % STEPS_A_COUNT) return;
     unit::alive_steps.set(buddy, unit::alive_steps(buddy) + 1);
-    count_for_team(c, buddy, team_count::LONGEST_LIFE, unit::alive_steps(buddy));
+    count_for_team(buddy, team_count::LONGEST_LIFE, unit::alive_steps(buddy));
     if (on_foot(buddy)) return;
     const bool flies = FLYING_SPECIES >> (vehicle::species(unit::vehicle(buddy)) & 31) & 1;
-    count_for_team(c, buddy, flies ? team_count::TIMES_IN_THE_AIR : team_count::TIMES_IN_VEHICLE, 1);
+    count_for_team(buddy, flies ? team_count::TIMES_IN_THE_AIR : team_count::TIMES_IN_VEHICLE, 1);
 }
 
 void chatter(CPU* c, u32 buddy) {
@@ -79,13 +76,13 @@ void grow_older(u32 buddy) {
 void throw_weapon_away(CPU* c, u32 buddy) {
     constexpr u16 BOTH = unit::FIRE_BUTTON | unit::GET_IN_BUTTON;
     if ((unit::buttons_held(buddy) & BOTH) != BOTH || !unit::in_hand(buddy)) return;
-    if (weapon::number(weapon::type(unit::in_hand(buddy))) != ARMAGEDDON_BARREL) call_game(c, ROUTINE_LET_WEAPON_GO, buddy, 1);
+    if (weapon::number(weapon::type(unit::in_hand(buddy))) != ARMAGEDDON_BARREL) bodies::drop_weapon(c, buddy, true);
 }
 
 // In one mission a vehicle takes units along: such a one does nothing at all
-bool is_taken_along(CPU* c, u32 buddy) {
+bool is_taken_along(u32 buddy) {
     if (setup::map(SETUP) != MAP_WITH_CARRIER || type_number(buddy) == CHATTERER) return false;
-    const u32 nearest = call_game(c, ROUTINE_NEAREST_VEHICLE, unit::x.at(buddy), 0);
+    const u32 nearest = vehicles_ours::nearest(unit::x.at(buddy), 0);
     return vehicle::number(nearest) == CARRIER && boss::caught(nearest) == buddy;
 }
 
@@ -108,24 +105,24 @@ void arrive(CPU* c, u32 buddy) {
 }
 
 void show_outcome(CPU* c, u32 buddy) {
-    if (mem_read32(END_FLAGS) & SHOWS_OUTCOME) call_game(c, ROUTINE_SHOW_OUTCOME, buddy);
+    if (mem_read32(END_FLAGS) & SHOWS_OUTCOME) unit_show_outcome(c, buddy);
 }
 
 // ---------------------------------------------------------------- its power-up
-void wear_powerup_off(CPU* c, u32 buddy) {
+void wear_powerup_off(u32 buddy) {
     powerup_tick(buddy);                             // the port's own power-ups first
     const s16 left = (s16)unit::powerup_ticks(buddy);
     if (unit::powerup(buddy) < 0 || left < 0) return;
     unit::powerup_ticks.set(buddy, (u16)(left - 1));
-    if (left == 1) call_game(c, ROUTINE_END_POWERUP, buddy);
+    if (left == 1) unit_end_powerup(buddy);
 }
 
 // A small fire that turns into smoke
-void show_exhaust(CPU* c, u32 place, u32 speed, u32 least_size, u32 more_size) {
+void show_exhaust(u32 place, u32 speed, u32 least_size, u32 more_size) {
     constexpr u32 PUFF_OF_FIRE = 7, ORANGE = 0x004080, DARK_ORANGE = 0x000F1F;
-    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
+    const u32 effect = effects::take_effect();
     const u32 size = least_size + (maths::random_number() & (more_size - 1));
-    show_cloud(c, effect, place, speed, {PUFF_OF_FIRE, size, ORANGE, DARK_ORANGE});
+    show_cloud(effect, place, speed, {PUFF_OF_FIRE, size, ORANGE, DARK_ORANGE});
 }
 
 // All of it, with the two bytes that follow
@@ -138,8 +135,8 @@ void copy_place(u32 buddy, u32 to) {
 void fire_from_boots(CPU* c, u32 buddy) {
     constexpr s32 ABOVE_GROUND = 50;
     const Flat ahead = direction_at((u16)unit::facing(buddy));
-    c->r[29] -= 2 * position::SIZE;
-    const u32 place = c->r[29], speed = place + position::SIZE;
+    const StackRoom room(c, 2 * position::SIZE);
+    const u32 place = room.address(), speed = room.at(position::SIZE);
     clear_vector(speed);
     position::x.set(speed, (s16)(-ahead.x >> 8));
     position::y.set(speed, -8);
@@ -149,28 +146,26 @@ void fire_from_boots(CPU* c, u32 buddy) {
     position::x.set(place, (s16)(unit::x(buddy) + (-ahead.x >> 5) + (ahead.z >> 6)));
     position::y.set(place, (s16)(unit::y(buddy) - ABOVE_GROUND));
     position::z.set(place, (s16)(unit::z(buddy) + (-ahead.z >> 5) - (ahead.x >> 6)));
-    show_exhaust(c, place, speed, 100, 64);
+    show_exhaust(place, speed, 100, 64);
     position::x.set(place, (s16)(unit::x(buddy) - (ahead.x >> 5) - (ahead.z >> 6)));
     position::z.set(place, (s16)(unit::z(buddy) - (ahead.z >> 5) + (ahead.x >> 6)));
-    show_exhaust(c, place, speed, 100, 64);
-    c->r[29] += 2 * position::SIZE;
+    show_exhaust(place, speed, 100, 64);
 }
 
 void fire_from_back(CPU* c, u32 buddy) {
     constexpr s32 HEIGHT_OF_BACK = 70;
     const Flat ahead = direction_at((u16)unit::facing(buddy));
-    c->r[29] -= position::SIZE;
-    const u32 place = c->r[29];
+    const StackRoom room(c, position::SIZE);
+    const u32 place = room.address();
     copy_place(buddy, place);
     position::x.set(place, (s16)(unit::x(buddy) - (ahead.x >> 5) - (ahead.x >> 6)));
     position::y.set(place, (s16)(unit::y(buddy) - HEIGHT_OF_BACK));
     position::z.set(place, (s16)(unit::z(buddy) - (ahead.z >> 5) - (ahead.z >> 6)));
-    show_exhaust(c, place, 0, 120, 128);
-    c->r[29] += position::SIZE;
+    show_exhaust(place, 0, 120, 128);
 }
 
 // The nearer the ground, the harder it is pushed up
-void hover(CPU* c, u32 buddy) {
+void hover(u32 buddy) {
     constexpr s32 LOW = 600, HIGH = 850, HARD_PUSH = 1280, SOFT_PUSH = 960, RISES_ENOUGH = -3199;
     if (!(unit::body_flags(buddy) & (unit::IN_AIR | unit::JUMPED))) {
         clear_vector(unit::speed_x.at(buddy));
@@ -178,7 +173,7 @@ void hover(CPU* c, u32 buddy) {
         unit::body_flags.set(buddy, (unit::body_flags(buddy) | unit::IN_AIR | unit::JUMPED) & ~unit::ON_THING);
     }
     // under the ground, it is as if it were very high
-    const u32 height = call_game(c, ROUTINE_HEIGHT_UNDER, unit::x.at(buddy)) - (u32)(s32)unit::y(buddy);
+    const u32 height = (u32)(terrain::ground_under(buddy) - unit::y(buddy));
     if (height < (u32)LOW) unit::speed_y.set(buddy, (s16)(unit::speed_y(buddy) - HARD_PUSH));
     else if (height < (u32)HIGH && unit::speed_y(buddy) >= RISES_ENOUGH) unit::speed_y.set(buddy, (s16)(unit::speed_y(buddy) - SOFT_PUSH));
 }
@@ -188,7 +183,7 @@ void fly_with_powerup(CPU* c, u32 buddy) {
     if (wears == (s16)toy::ROCKET_BOOTS && on_foot(buddy)) fire_from_boots(c, buddy);
     if (wears != (s16)toy::JET_PACK) return;
     if (on_foot(buddy)) fire_from_back(c, buddy);
-    hover(c, buddy);
+    hover(buddy);
 }
 
 void go_out_of_sight(u32 buddy) {
@@ -197,17 +192,20 @@ void go_out_of_sight(u32 buddy) {
         unit::effect_flags.set(buddy, unit::effect_flags(buddy) | unit::OUT_OF_SIGHT);
 }
 
-void take_turn(CPU* c, u32 buddy) {
-    count_time(c, buddy);
+}  // namespace
+
+// Its turn in a step of the rules
+void unit_turn(CPU* c, u32 buddy) {
+    count_time(buddy);
     chatter(c, buddy);
     carry_shield_sound(buddy);
     grow_older(buddy);
     throw_weapon_away(c, buddy);
-    if (unit::robbed_by(buddy)) call_game(c, ROUTINE_ROB, buddy);
-    if (is_taken_along(c, buddy)) return;
+    if (unit::robbed_by(buddy)) unit_robbery_step(c, buddy);
+    if (is_taken_along(buddy)) return;
     unit_hold_up(c, buddy);
     if (unit::effect_flags(buddy) & unit::TELEPORTS) {
-        call_game(c, ROUTINE_ROUND, buddy);
+        unit_round(c, buddy);
         return;
     }
     if (unit::state_flags(buddy) & unit::DYING) {
@@ -217,8 +215,8 @@ void take_turn(CPU* c, u32 buddy) {
     }
     arrive(c, buddy);
     show_outcome(c, buddy);
-    wear_powerup_off(c, buddy);
-    call_game(c, ROUTINE_ROUND, buddy);
+    wear_powerup_off(buddy);
+    unit_round(c, buddy);
     lists::touch(buddy, 0);
     if (unit::body_flags(buddy) & unit::MOVED) {
         if (bump_into_things(c, buddy)) return;
@@ -229,9 +227,5 @@ void take_turn(CPU* c, u32 buddy) {
     go_out_of_sight(buddy);
 }
 
-}  // namespace
-
-// ENG 8005F4E8 (unit): its turn in a step of the rules
-void unit_turn(CPU* c) {
-    take_turn(c, c->r[4]);
-}
+// ---------------------------------------------------------------- still called by their addresses
+void unit_turn(CPU* c) { unit_turn(c, c->r[4]); }   // ENG 8005F4E8
