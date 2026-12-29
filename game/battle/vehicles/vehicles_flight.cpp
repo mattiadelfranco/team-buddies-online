@@ -1,10 +1,10 @@
-// vehicles_flight.cpp - the rewrite, family OURS_VEHICLES: the species that fly, the aeroplane and the helicopter: how each
+// vehicles_flight.cpp - the species that fly, the aeroplane and the helicopter: how each
 // begins and ends, and what its driver's wishes (vehicle::controls) do to it on the ground and in the air.
 //
 // On the ground both are vehicles on four wheels. In the air forces move them instead, and they turn by leaning: what the
 // pad asks for is an angle to lean aside or forwards at, and they turn the more the more they lean aside.
 //
-// Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/maths/calculations.h"
 #include "game/battle/map/ground.h"
 #include "game/battle/physics/physics.h"
@@ -430,7 +430,7 @@ void turn_radius_in_air(u32 the_vehicle) {
     vehicle::turning_radius.set(the_vehicle, chord > 0 ? (s16)((s16)vehicle::pace(the_vehicle) / chord << SPEED_SHIFT) : 0);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 speed_to_lean(CPU* c) { return (u32)change_of_speed((s16)c->r[5], (s16)c->r[6], {(s16)mem_read16(c->r[29] + 16), (s16)c->r[7]}); }   // GAME 800F5BD4
 u32 make_aeroplane(CPU* c) { return make_aeroplane(c, c->r[4], c->r[5], c->r[6]); }                         // GAME 800FC720
 void end_aeroplane(CPU* c) { end(c, c->r[4], shots::frees_place(c->r[5])); }                                // GAME 800FC7F8

@@ -1,10 +1,10 @@
-// weapons_step.cpp - the rewrite, family OURS_WEAPONS: what every weapon of the battle does in a step. It counts down to
+// weapons_step.cpp - what every weapon of the battle does in a step. It counts down to
 // its next shot, shoots if it was asked to, keeps its sound going where its owner is and finds where its muzzle is now.
 //
 // Two waits stand before a shot: `countdown`, set by each shot, and `pause`, set by the last one of a burst. The pause
 // begins to run when the countdown is over.
 //
-// Each routine here stands for one of the game's (recomp/weapons.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/physics/physics.h"
@@ -149,7 +149,7 @@ void step(CPU* c, u32 the_weapon) {
     physics::change_sector(c, the_weapon);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/weapons.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void step_all(CPU* c) { step_every_weapon(c); }   // GAME 801030CC
 u32 step(CPU* c) { step(c, c->r[4]); return 1; }  // GAME 80105518
 

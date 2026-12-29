@@ -7,7 +7,7 @@ REC_API void timed_powerups_begin(CPU* c);           // timed_powerups.cpp
 REC_API void timed_powerups_read(CPU* c);
 REC_API void timed_powerups_step(CPU* c);
 
-// power-ups made of effects (powerup_set.cpp, recomp/powerup.inc): the effects of up to 256 units, 64 bytes each
+// power-ups made of effects (powerup_set.cpp): the effects of up to 256 units, 64 bytes each
 const u32 POWERUP_STATE = PORT_RAM + 0x6C000, POWERUP_STATE_BYTES = 0x4000;
 REC_API extern s32 g_powerups;   // this battle has such power-ups; 0: the game's own rules, and nothing is written
 REC_API void powerup_battle();

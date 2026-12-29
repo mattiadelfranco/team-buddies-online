@@ -1,4 +1,4 @@
-// unit_moves.cpp - the rewrite's units family: the moves of a unit's body. What it is asked to do in a step becomes a clip
+// unit_moves.cpp - the moves of a unit's body. What it is asked to do in a step becomes a clip
 // or a walk for the upper part of its body and one for its legs, and their frames go on one at a time.
 //
 // The frames count in the rules: a move ends when its last frame has been shown, and where the hands are says where the
@@ -594,7 +594,7 @@ void unit_hands_overhead(u32 buddy) {
     figures::pose_bones(mem_read32(POSE_FILES + 4 * clip::poses(the_clip)), (u16)last, figure::bones(unit::skeleton(buddy)), unit::bones(buddy, unit::UPPER));
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_animate(CPU* c) { unit_animate(c, c->r[4]); }   // ENG 8005C614
 void unit_ask_moves(CPU* c) { unit_ask_moves(c->r[4], (u16)c->r[5]); }   // ENG 8005DB3C
 void unit_stand_idle(CPU* c) { unit_stand_idle(c->r[4]); }   // ENG 800626C8

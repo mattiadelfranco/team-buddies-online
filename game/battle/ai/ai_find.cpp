@@ -400,7 +400,7 @@ const Goal& ENEMY_AS_VEHICLE = EnemyAs{ra(0x800C5B3Cu), KIND_VEHICLE, mind::vehi
 
 } // namespace ai
 
-// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
 u32 ai_find_friend_act(CPU* c) { return FIND_FRIEND.act({c, c->r[4]}); }                            // GAME 800DF3D8

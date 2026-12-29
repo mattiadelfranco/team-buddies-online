@@ -1,6 +1,7 @@
 // weapons_test.cpp - test harness: the cases on which the routines of weapons_*.cpp are compared with the game's own
 // (routine_test.h). They take the weapons that the units and the vehicles of the battle have, or make one up in the last
 // place of the list, which a battle does not come to.
+#include "game/battle/weapons/weapon_routines.h"
 #include "ai_test.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
@@ -240,35 +241,35 @@ void weapon_that_shoots(RoutineCase& test) {
 
 void nothing_to_prepare(RoutineCase&) {}
 
-const RoutineTests tests(OURS_WEAPONS, {
-    {"take_place", ra(0x80103084u), ANSWERS, nothing_to_prepare},
-    {"take_place_too", ra(0x80105BE0u), ANSWERS, nothing_to_prepare},
-    {"give_place_back", ra(0x8010319Cu), NO_ANSWER, a_weapon},
-    {"give_place_back_too", ra(0x80105C00u), NO_ANSWER, a_weapon},
-    {"make_unused", ra(0x801046ECu), ANSWERS, any_place},
-    {"make", ra(0x8010474Cu), ANSWERS, any_place},
-    {"end", ra(0x801047BCu), NO_ANSWER, weapon_to_end},
-    {"leave_battle", ra(0x80105B84u), NO_ANSWER, a_weapon},
-    {"set_owner", ra(0x80105C20u), NO_ANSWER, weapon_and_owner},
-    {"number", ra(0x80105BA4u), ANSWERS, a_weapon},
-    {"shot_speed", ra(0x80105C48u), ANSWERS, a_weapon},
-    {"tell_kind", ra(0x80105C78u), ANSWERS, a_weapon},
-    {"become", ra(0x80104A7Cu), ANSWERS, weapon_that_becomes},
-    {"find_barrels", ra(0x80105DE4u), NO_ANSWER, weapon_with_parts},
-    {"find_barrels_of_boss", ra(0x80105C88u), NO_ANSWER, weapon_with_parts},
-    {"find_palms", ra(0x8010611Cu), NO_ANSWER, weapon_with_parts},
-    {"safe_distance", ra(0x8010660Cu), ANSWERS, weapon_and_distance},
-    {"forget", ra(0x8010663Cu), NO_ANSWER, weapon_that_holds},
-    {"take_hold", ra(0x80106690u), NO_ANSWER, weapon_that_holds},
-    {"seconds_left", ra(0x80106928u), ANSWERS, weapon_that_counts},
-    {"place_muzzle", ra(0x80106218u), NO_ANSWER, weapon_that_aims},
-    {"pull_in", ra(0x80106758u), NO_ANSWER, weapon_that_pulls},
-    {"show_sucked_in", ra(0x80106984u), NO_ANSWER, weapon_that_aims},
-    {"show_ready", ra(0x80106B44u), NO_ANSWER, weapon_that_aims},
-    {"step_all", ra(0x801030CCu), NO_ANSWER, weapon_that_shoots},
-    {"step", ra(0x80105518u), ANSWERS, weapon_that_shoots},
-    {"fire", ra(0x80104C8Cu), ANSWERS, weapon_that_shoots},
-    {"may_fire", ra(0x80105A04u), ANSWERS, weapon_that_shoots},
+const RoutineTests tests("weapons", {
+    {"take_place", ra(0x80103084u), weapons::take_place, ANSWERS, nothing_to_prepare},
+    {"take_place_too", ra(0x80105BE0u), weapons::take_place, ANSWERS, nothing_to_prepare},
+    {"give_place_back", ra(0x8010319Cu), weapons::give_place_back, NO_ANSWER, a_weapon},
+    {"give_place_back_too", ra(0x80105C00u), weapons::give_place_back, NO_ANSWER, a_weapon},
+    {"make_unused", ra(0x801046ECu), weapons::make_unused, ANSWERS, any_place},
+    {"make", ra(0x8010474Cu), weapons::make, ANSWERS, any_place},
+    {"end", ra(0x801047BCu), weapons::end, NO_ANSWER, weapon_to_end},
+    {"leave_battle", ra(0x80105B84u), weapons::leave_battle, NO_ANSWER, a_weapon},
+    {"set_owner", ra(0x80105C20u), weapons::set_owner, NO_ANSWER, weapon_and_owner},
+    {"number", ra(0x80105BA4u), weapons::number, ANSWERS, a_weapon},
+    {"shot_speed", ra(0x80105C48u), weapons::shot_speed, ANSWERS, a_weapon},
+    {"tell_kind", ra(0x80105C78u), weapons::tell_kind, ANSWERS, a_weapon},
+    {"become", ra(0x80104A7Cu), weapons::become, ANSWERS, weapon_that_becomes},
+    {"find_barrels", ra(0x80105DE4u), weapons::find_barrels, NO_ANSWER, weapon_with_parts},
+    {"find_barrels_of_boss", ra(0x80105C88u), weapons::find_barrels_of_boss, NO_ANSWER, weapon_with_parts},
+    {"find_palms", ra(0x8010611Cu), weapons::find_palms, NO_ANSWER, weapon_with_parts},
+    {"safe_distance", ra(0x8010660Cu), weapons::safe_distance, ANSWERS, weapon_and_distance},
+    {"forget", ra(0x8010663Cu), weapons::forget, NO_ANSWER, weapon_that_holds},
+    {"take_hold", ra(0x80106690u), weapons::take_hold, NO_ANSWER, weapon_that_holds},
+    {"seconds_left", ra(0x80106928u), weapons::seconds_left, ANSWERS, weapon_that_counts},
+    {"place_muzzle", ra(0x80106218u), weapons::place_muzzle, NO_ANSWER, weapon_that_aims},
+    {"pull_in", ra(0x80106758u), weapons::pull_in, NO_ANSWER, weapon_that_pulls},
+    {"show_sucked_in", ra(0x80106984u), weapons::show_sucked_in, NO_ANSWER, weapon_that_aims},
+    {"show_ready", ra(0x80106B44u), weapons::show_ready, NO_ANSWER, weapon_that_aims},
+    {"step_all", ra(0x801030CCu), weapons::step_all, NO_ANSWER, weapon_that_shoots},
+    {"step", ra(0x80105518u), weapons::step, ANSWERS, weapon_that_shoots},
+    {"fire", ra(0x80104C8Cu), weapons::fire, ANSWERS, weapon_that_shoots},
+    {"may_fire", ra(0x80105A04u), weapons::may_fire, ANSWERS, weapon_that_shoots},
 });
 
 }

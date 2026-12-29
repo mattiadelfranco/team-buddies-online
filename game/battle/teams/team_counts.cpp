@@ -1,5 +1,5 @@
 // team_counts.cpp - what the battle counts for each team, and the awards the results give out of those numbers.
-// ENG 8007A8C4-8007B2A0, hooked in recomp/teams.inc. The records are team_count in game_records.h.
+// ENG 8007A8C4-8007B2A0. The records are team_count in game_records.h.
 #include "teams.h"
 #include <algorithm>
 
@@ -125,7 +125,7 @@ void begin_counts() {
 
 }  // namespace teams
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/teams.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void team_count_death(CPU* c) { teams::count_death(c, c->r[4], c->r[5]); }        // ENG 8007A8C4
 void team_count_wreck(CPU* c) { teams::count_wreck(c->r[4], c->r[5]); }           // ENG 8007AA14
 void team_count_up(CPU* c) { teams::count_up(c->r[4], c->r[5], c->r[6]); }        // ENG 8007AA5C

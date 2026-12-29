@@ -1,4 +1,4 @@
-// unit_look.cpp - the rewrite's units family: a player looks about, the pad turning the view instead of the unit.
+// unit_look.cpp - a player looks about, the pad turning the view instead of the unit.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/ai/minds.h"
 #include "game/battle/camera/view_camera.h"
@@ -56,6 +56,6 @@ void unit_look_while_waiting(CPU* c, u32 buddy) {
     else turn_view_back(its_camera);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_look_about(CPU* c) { unit_look_about(c->r[4], c->r[5], c->r[6], c->r[7]); }   // ENG 80054F40
 void unit_look_while_waiting(CPU* c) { unit_look_while_waiting(c, c->r[4]); }   // ENG 800548AC

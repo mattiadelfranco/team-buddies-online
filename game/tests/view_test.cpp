@@ -1,5 +1,6 @@
 // view_test.cpp - test harness: the cases on which the routines of view_*.cpp are compared with the game's own
 // (routine_test.h). Each draws at random where a camera is, how it looks and what part of the screen it has.
+#include "game/battle/camera/view_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
@@ -384,30 +385,30 @@ void any_push(RoutineCase& test) {
 }
 
 // Not here: clear_views and begin_first_view, which leave the game's own panels of a view as they are
-const RoutineTests tests(OURS_VIEW, {
-    {"clear_parts_of_screen", ra(0x800ACCC4u), NO_ANSWER, some_parts_taken},
-    {"take_part_of_screen", ra(0x800ACCF8u), ANSWERS, some_parts_taken},
-    {"set_cameras_back", ra(0x800A1C48u), NO_ANSWER, nothing},
-    {"take_camera", ra(0x800A1CA8u), ANSWERS, nothing},
-    {"set_mode_of_player", ra(0x800A0AA0u), NO_ANSWER, view_and_choice},
-    {"look_about", ra(0x800A29B8u), NO_ANSWER, any_push},
-    {"set_matrices", ra(0x800A1CDCu), NO_ANSWER, any_camera, LEAVES_CAMERA},
-    {"share_out_screen", ra(0x800AD180u), NO_ANSWER, any_share_of_screen},
-    {"set_picture", ra(0x800ACE5Cu), NO_ANSWER, any_part_of_screen, LEAVES_CAMERA},
-    {"cut_to_screen", ra(0x800ACD2Cu), NO_ANSWER, any_part_of_screen},
-    {"set_sides", ra(0x800ACF08u), NO_ANSWER, any_part_of_screen},
-    {"ball_outside", ra(0x800B17E8u), ANSWERS, any_ball},
-    {"find_blocks_in_view", ra(0x800A75ECu), NO_ANSWER, any_view_of_map},
-    {"set_camera_mode", ra(0x800A1F9Cu), NO_ANSWER, any_mode},
-    {"step_camera", ra(0x800A2098u), NO_ANSWER, any_step_of_camera, LEAVES_CAMERA},
-    {"aim_at_face", ra(0x800A2AD8u), NO_ANSWER, any_look_at_face},
-    {"ground_height", ra(0x800AB6B0u), ANSWERS, any_place},
-    {"is_on_map", ra(0x800ABCBCu), ANSWERS, place_on_map_or_not},
-    {"is_ground_between", ra(0x800AC7B8u), ANSWERS, two_places},
-    {"is_in_ground", ra(0x800ACABCu), ANSWERS, any_place},
-    {"step_view", ra(0x800A3360u), NO_ANSWER, any_step_of_view, LEAVES_CAMERA},
-    {"read_controller", ra(0x8009FDC8u), NO_ANSWER, any_controller},
-    {"step_motors", ra(0x800A0078u), NO_ANSWER, any_motors_of_view},
+const RoutineTests tests("view", {
+    {"clear_parts_of_screen", ra(0x800ACCC4u), view_ours::clear_parts_of_screen, NO_ANSWER, some_parts_taken},
+    {"take_part_of_screen", ra(0x800ACCF8u), view_ours::take_part_of_screen, ANSWERS, some_parts_taken},
+    {"set_cameras_back", ra(0x800A1C48u), view_ours::set_cameras_back, NO_ANSWER, nothing},
+    {"take_camera", ra(0x800A1CA8u), view_ours::take_camera, ANSWERS, nothing},
+    {"set_mode_of_player", ra(0x800A0AA0u), view_ours::set_mode_of_player, NO_ANSWER, view_and_choice},
+    {"look_about", ra(0x800A29B8u), view_ours::look_about, NO_ANSWER, any_push},
+    {"set_matrices", ra(0x800A1CDCu), view_ours::set_matrices, NO_ANSWER, any_camera, LEAVES_CAMERA},
+    {"share_out_screen", ra(0x800AD180u), view_ours::share_out_screen, NO_ANSWER, any_share_of_screen},
+    {"set_picture", ra(0x800ACE5Cu), view_ours::set_picture, NO_ANSWER, any_part_of_screen, LEAVES_CAMERA},
+    {"cut_to_screen", ra(0x800ACD2Cu), view_ours::cut_to_screen, NO_ANSWER, any_part_of_screen},
+    {"set_sides", ra(0x800ACF08u), view_ours::set_sides, NO_ANSWER, any_part_of_screen},
+    {"ball_outside", ra(0x800B17E8u), view_ours::ball_outside, ANSWERS, any_ball},
+    {"find_blocks_in_view", ra(0x800A75ECu), view_ours::find_blocks_in_view, NO_ANSWER, any_view_of_map},
+    {"set_camera_mode", ra(0x800A1F9Cu), view_ours::set_camera_mode, NO_ANSWER, any_mode},
+    {"step_camera", ra(0x800A2098u), view_ours::step_camera, NO_ANSWER, any_step_of_camera, LEAVES_CAMERA},
+    {"aim_at_face", ra(0x800A2AD8u), view_ours::aim_at_face, NO_ANSWER, any_look_at_face},
+    {"ground_height", ra(0x800AB6B0u), view_ours::ground_height, ANSWERS, any_place},
+    {"is_on_map", ra(0x800ABCBCu), view_ours::is_on_map, ANSWERS, place_on_map_or_not},
+    {"is_ground_between", ra(0x800AC7B8u), view_ours::is_ground_between, ANSWERS, two_places},
+    {"is_in_ground", ra(0x800ACABCu), view_ours::is_in_ground, ANSWERS, any_place},
+    {"step_view", ra(0x800A3360u), view_ours::step_view, NO_ANSWER, any_step_of_view, LEAVES_CAMERA},
+    {"read_controller", ra(0x8009FDC8u), view_ours::read_controller, NO_ANSWER, any_controller},
+    {"step_motors", ra(0x800A0078u), view_ours::step_motors, NO_ANSWER, any_motors_of_view},
 });
 
 }  // namespace

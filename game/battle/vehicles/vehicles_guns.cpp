@@ -1,10 +1,10 @@
-// vehicles_guns.cpp - the rewrite, family OURS_VEHICLES: the guns on a vehicle, which of its two shoots, how the one that
+// vehicles_guns.cpp - the guns on a vehicle, which of its two shoots, how the one that
 // turns goes back and shakes, and the sounds of a vehicle.
 //
 // A gun is a weapon (weapons.h) whose owner is the vehicle: `weapon` is the first, `second_weapon` takes over when its
 // gunner has gone on shooting for a while. BOMBER and BOSS have one more, which belongs to the battle.
 //
-// Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/weapons/weapons.h"
 #include "game/battle/physics/bodies.h"
@@ -185,7 +185,7 @@ void sound_of_turning(u32 the_vehicle) {
     else vehicle::turning_sound.set(the_vehicle, sounds::play_of_vehicle(TURNING, the_vehicle + vehicle::POSITION, HALF));
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void step_gun(CPU* c) { step_gun(c->r[4]); }                          // GAME 800F4A90
 void begin_to_shoot(CPU* c) { begin_to_shoot(c, c->r[4], c->r[5]); }  // GAME 800F4D78
 void stop_shooting(CPU* c) { stop_shooting(c->r[4], c->r[5]); }       // GAME 800F4DDC

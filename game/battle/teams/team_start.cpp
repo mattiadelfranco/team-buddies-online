@@ -1,4 +1,4 @@
-// team_start.cpp - the rewrite's teams family: who is in a battle as it begins. Each team gets its pad and its first
+// team_start.cpp - who is in a battle as it begins. Each team gets its pad and its first
 // units, the groups of units a level places become teams of their own, and who is whose enemy is settled.
 #include "game/battle/memory/battle_storage.h"
 #include "game/data/custom_level_routines.h"
@@ -467,7 +467,7 @@ u32 carry_out_order(CPU* c, u32 order) {
 
 }  // namespace teams
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/teams.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void team_place_level_units(CPU* c) { teams::place_level_units(c); }                                       // ENG 8006F5E4
 void team_begin_battle(CPU* c) { teams::begin_battle(c, c->r[4] & BY_THE_CONSOLE); }                       // ENG 8007075C
 void team_add_first_unit(CPU* c) { teams::add_first_unit(c, c->r[4], c->r[5] & BY_THE_CONSOLE, c->r[6] & BY_THE_CONSOLE); }   // ENG 80070970

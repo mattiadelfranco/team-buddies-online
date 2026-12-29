@@ -1,4 +1,4 @@
-// effects_lists.cpp - the rewrite, family OURS_EFFECTS: the lists of effects, small effects and steam sources, and the step
+// effects_lists.cpp - the lists of effects, small effects and steam sources, and the step
 // that all of them take together (effects.h). How many places the lists have is battle_lists.cpp's to say.
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/lists.h"
@@ -112,7 +112,7 @@ void lay_out_sources(u32 how_many) {
 }
 
 // While the battle waits for its only player to look about, only the effects that say so go on: what belongs to that looking.
-// The game calls it by its address too (ENG 800844B8), and it takes nothing
+// ENG 800844B8. It takes nothing
 void step_all(CPU* c) {
     const bool battle_waits = mem_read32(BATTLE_WAITS) != 0;
     step_effects(c, battle_waits);
@@ -125,12 +125,12 @@ void stop_steam_sounds() {
     for_each_place(SOURCE_LIST, [&](u32 place) { stop_hissing(source_at(place)); });
 }
 
-// Called by its address too (ENG 80085CD0), and it takes nothing
+// ENG 80085CD0. It takes nothing
 void begin_steam_sounds(CPU* c) {
     for_each_place(SOURCE_LIST, [&](u32 place) { begin_hissing(c, source_at(place)); });
 }
 
-// ---- still called by their addresses (recomp/effects.inc)
+// ---- as the game called them, with their arguments in the registers (game/tests)
 void prepare(CPU*) { prepare(); }                                                      // ENG 80085E60
 u32  lay_out_lists(CPU*) { lay_out_lists(); return 1; }                                // ENG 800841DC
 u32  take_memory(CPU*) { take_memory(); return 1; }                                    // ENG 80084214

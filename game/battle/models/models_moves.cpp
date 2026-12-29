@@ -1,4 +1,4 @@
-// models_moves.cpp - the rewrite, family OURS_MODELS: the moves of the kinds of unit, from the disc's file of them
+// models_moves.cpp - the moves of the kinds of unit, from the disc's file of them
 // (moves_file), and what the game takes from them for the weapons nobody holds in a hand: fists, a ghost's blow, a boss's kick.
 //
 // A clip says a pose file by its place among those in memory. As the moves are read no pose file is there yet, so they count
@@ -195,7 +195,7 @@ void show_order(u32 order, u32 one) {
     }
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/models.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void read_moves(CPU* c) { read_moves(c->r[4]); }               // ENG 800958A4
 void finish_moves(CPU*) { finish_moves(); }                    // ENG 800962AC
 void show_order(CPU* c) { show_order(c->r[4], c->r[5]); }      // ENG 80096638

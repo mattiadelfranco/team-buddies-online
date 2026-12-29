@@ -1,4 +1,4 @@
-// ground_craters.cpp - the rewrite, family OURS_GROUND: what an explosion does to the ground (ground.h). It pushes the corners near
+// ground_craters.cpp - what an explosion does to the ground (ground.h). It pushes the corners near
 // it down, the nearest most, and scorches them.
 #include "ground.h"
 #include "game/battle/maths/calculations.h"
@@ -98,7 +98,7 @@ void make_crater(const Vector& place, s32 reach, s32 dark, s32 deep) {
     if (deep) lean_squares({std::max(from.column - 1, 0), std::max(from.row - 1, 0)}, std::min(end.row, (s32)MAP_H - 1));
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/ground.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void make_crater(CPU* c) { make_crater(vector_at(c->r[4]), (s32)c->r[5], (s32)c->r[6], (s32)c->r[7]); }     // ENG 800AC1F0
 
 } // namespace terrain

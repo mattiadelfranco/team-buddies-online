@@ -1,4 +1,4 @@
-// marks.h - what is seen around a thing of a battle and goes with it (family OURS_SCENERY, marks.cpp): puffs, stars, the marks
+// marks.h - what is seen around a thing of a battle and goes with it (marks.cpp): puffs, stars, the marks
 // over a head and over a free seat, glows. Each is an effect: it has a place in the list of effects (namespace seen_effect), and
 // the step of all effects has it take its own (effect_types.h).
 #pragma once

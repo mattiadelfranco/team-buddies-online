@@ -1,4 +1,4 @@
-// physics_level.cpp - the rewrite, family OURS_PHYSICS: the bodies that the level's things have beyond their own. Whoever made a
+// physics_level.cpp - the bodies that the level's things have beyond their own. Whoever made a
 // house gave some parts of its mesh a name that says for what shape they stand: each becomes a part of the house's body.
 // All of it leaves the same memory as the game's own routines did, the game's mistakes
 // included: online play and the recorded results depend on every number.
@@ -143,7 +143,7 @@ bool make_body_of_mesh(u32 one, u32 which) {
     return true;
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/physics.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 level_bodies_begin(CPU*) { begin_level_bodies(); return 1; }                    // ENG 80081480
 void level_bodies_shrink(CPU*) { keep_used_level_bodies(); }                        // ENG 8008152C
 u32 body_of_level(CPU*) { return take_level_body(); }                               // ENG 80081508

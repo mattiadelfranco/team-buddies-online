@@ -6,10 +6,10 @@
 REC_API bool unit_pools_full(u32 type);   // ENG 8006D3C8: no place for one more placed unit of this type (it is left out, as when a pool is full)
 bool placed_units_full(u32 type);   // the same, for one that a rule sends
 
-// more than four players (six.cpp); called from the recompiler's patches (recomp.cpp: k_patches), only with g_six on
+// more than four players (six.cpp): only with g_six on
 REC_API extern bool g_six;
 REC_API void six_session(int players);
-REC_API bool six_hill_level();   // Battle Hill online with 3 or 4 teams (s_small): the added bases' hooks run with these too
+REC_API bool six_hill_level();   // Battle Hill online with 3 or 4 teams (s_small): what is done for added bases is done with these too
 REC_API bool six_hill();
 void six_more_land();         // the grids of a level with more land, or laid out anew, and what the game works out of them
 REC_API void six_objects(u32 names, u32 models);

@@ -1,4 +1,4 @@
-// level_layout.cpp - the rewrite's battle family: the row that a battle's map has in the levels' settings (level_row). How
+// level_layout.cpp - the row that a battle's map has in the levels' settings (level_row). How
 // strongly things fall there, how warm it is, how often crates and power-ups come, what its hidden crates hold.
 #include "level.h"
 #include "ground_load.h"
@@ -196,7 +196,7 @@ void choose_places() {
 
 } // namespace level
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void level_lay_out(CPU* c) { level::lay_out(c, c->r[4] & 0xFFFF, c->r[5]); }                                // ENG 800702F4
 void level_backdrop_begin(CPU* c) { level::begin_backdrop(c->r[4]); }                                       // ENG 80097090
 void crate_zone_rows_read(CPU* c) { level::read_crate_zones(c, c->r[4], c->r[5], c->r[6]); }                // ENG 8007057C

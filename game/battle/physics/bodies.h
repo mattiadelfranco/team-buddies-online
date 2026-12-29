@@ -1,4 +1,4 @@
-// bodies.h - shared by the files of the bodies family (bodies_*.cpp, recomp/bodies.inc): what units, vehicles, crates and
+// bodies.h - shared by the files of the bodies family (bodies_*.cpp): what units, vehicles, crates and
 // the things that lie on the ground have in common as bodies. They slide, fly and fall, they are hurt, they warm up,
 // burn and freeze, and they flash when something hits them. Units also go through tunnels, which take them from one
 // end to the other in many ways, become invisible, and take a weapon in their hands or let it fall.

@@ -12,8 +12,8 @@ REC_API u32 empty_animation(CPU* c);
 REC_API void read_animation(CPU* c);
 REC_API u32 start_animation(CPU* c);
 }
-// OURS_GROUND: the ground, a net of squares: how it leans, of what kind it is, what explosions do to it and what moves on it, and
-// the sums with angles that all the battle uses. Its routines (recomp/ground.inc, game/battle/map/ground_*.cpp):
+// The ground, a net of squares: how it leans, of what kind it is, what explosions do to it and what moves on it, and
+// the sums with angles that all the battle uses. Its routines (game/battle/map/ground_*.cpp):
 namespace terrain {
 REC_API void direction_at(CPU* c);
 REC_API u32 is_too_steep(CPU* c);

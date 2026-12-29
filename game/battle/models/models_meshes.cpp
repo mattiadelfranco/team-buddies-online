@@ -1,4 +1,4 @@
-// models_meshes.cpp - the rewrite, family OURS_MODELS: a model from its file (mesh_file). A file has a mesh for each
+// models_meshes.cpp - a model from its file (mesh_file). A file has a mesh for each
 // distance it is seen from, the finest first, and the game keeps only one of them; the scenery keeps two, whole and wrecked.
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/pictures/thing_pictures.h"
@@ -166,7 +166,7 @@ u32 read_model(u32 file) {
     return made;
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/models.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 read_model(CPU* c) { return read_model(c->r[4]); }                                // ENG 8009EA9C
 
 } // namespace models

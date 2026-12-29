@@ -3,7 +3,7 @@
 // a rule does to the battle is in mode_deeds.cpp and mode_objects.cpp. The fields of the records are in game_records.h: sensor,
 // condition, rule, ending.
 //
-// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+// The CPU* that some functions still take goes with the console's libraries.
 #pragma once
 #include "rule_routines.h"
 #include "game/battle/memory/things.h"

@@ -1,4 +1,4 @@
-// scenery_break.cpp - the rewrite, family OURS_SCENERY: the life of a thing of the scenery is over. It bursts, a base takes its
+// scenery_break.cpp - the life of a thing of the scenery is over. It bursts, a base takes its
 // team's pad and sign along, what it hides and holds comes out, and a wreck of it stays, or nothing.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/physics/bodies.h"
@@ -210,7 +210,7 @@ void break_down(CPU* c, u32 one) {
     else SCENERY.leave_battle(c, one);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/scenery.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void breaks(CPU* c) { break_down(c, c->r[4]); }                                                             // ENG 80090820
 void lets_crates_out(CPU* c) { let_crates_out(c, c->r[4]); }                                                // ENG 80091E38
 void charger_gone(CPU* c) { charger_is_gone(c, c->r[4]); }                                                  // ENG 80093720

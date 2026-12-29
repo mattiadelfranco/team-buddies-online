@@ -2,7 +2,7 @@
 // a time (match_turn.cpp), each with a step of all that it holds (battle_steps.cpp), and left. The two pictures it is drawn in:
 // pictures.h.
 //
-// A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
+// The CPU* that some functions still take goes with the console's libraries.
 #pragma once
 #include "game/recompiled/rec.h"
 

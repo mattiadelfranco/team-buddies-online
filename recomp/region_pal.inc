@@ -1,277 +1,33 @@
-// region_pal.inc - the recompiler's patch tables for SCES-02986: the addresses of the code they change and the immediates they
-// look for are this disc's. First made from the USA build's tables by matching the two builds' functions, now edited by
-// hand (recomp --dis shows the code). Lines marked CHECK were not confirmed instruction by instruction.
+// region_pal.inc - the recompiler's patch tables for SCES-02986: what the port changes in the console's libraries (SYS), which with the
+// executable's are all that is still translated. The addresses are this disc's (recomp --dis shows the code).
 
-// Runtime hooks called when a game function returns (declared in game/recompiled/routines.h's files), for port options that change
-// what the game computes. ENG 800AAA14 builds the view frustum's planes; the widescreen hack opens the side ones.
-static const RetHook k_return_hooks[] = {
-    {"ENG", 0x800ACF08u, "rt_hook_frustum_planes"},
-    {"ENG", 0x80055600u, "mouse_aim_unit_end"},   // a unit's update (battle_mouse.cpp)
-    {"GAME", 0x801044B4u, "weapon_set_weapon_end"},   // a weapon made for a battle: the marks a weapon set gives it
-};
-
-// More than four players (game/battle/teams/six.cpp, switch g_six). The game's tables hold four, so its code is patched
-// here: with g_six off every patched statement computes what the game's own code does.
+// More than four players (game/battle/teams/six.cpp, switch g_six): the libraries' tables hold four. With g_six off every
+// patched statement computes what the game's own code does.
 // A patch changes the C emitted for one instruction: `from` (once in it) becomes `to`; without `from`, `to` runs
 // after the instruction.
 static Patch k_patches[] = {
-    // the pause menu's secret word that fulfils the goals gives points to the first team, which the port keeps elsewhere
-    {"ENG", 0x800AE3BCu, nullptr, "c->r[4] = team_first();"},
-    // a team's colour, of the health a medic sees over another and of the smoke behind a flag: also one that the disc has none for
-    {"ENG", 0x800A0A6Cu, "mem_read32(c->r[19])", "team_colour_in_game(c->r[19])"},
-    {"GAME", 0x800EB67Cu, "mem_read32(c->r[2])", "team_colour_in_game(c->r[2])"},
-    // BATTLE SELECT's list of maps is in: online with 3-6 players Battle Hill too (six.cpp)
-    // a weapon set's numbers (weapon_set.cpp): the record a weapon (a0, a1) or a shot (a0, a1, a2) is made from
-    {"GAME", 0x801044B4u, nullptr, "weapon_set_weapon(c);"},
-    {"GAME", 0x80107588u, nullptr, "weapon_set_shot(c);"},
-    {"GAME", 0x8010BA54u, nullptr, "weapon_set_thrown(c);"},   // the number (v0) that says a weapon's shots are thrown
-    // the number of the shot whose effect a shot has: as it flies (v1), where it ends (v1)
-    {"GAME", 0x8010BE04u, nullptr, "weapon_set_trail(c);"},
-    {"GAME", 0x8010C83Cu, nullptr, "weapon_set_end_effect(c);"},
-    {"ENG", 0x80073FE4u, nullptr, "weapon_set_toys(c);"},   // TOYS.BIN (a0) with a weapon set's toys
-    // the teams' first units: a copy with a row for every team, which has a base for each (also on Battle Hill
-    // online with 3 or 4 teams: six_hill, set at the level's objects by six_hill_level)
-    {"ENG", 0x8007113Cu, nullptr, "if (g_six) c->r[21] = 0;"},
-    // the count of player teams at a battle's start
-    {"ENG", 0x800A49B8u, "0x2u", "(g_six ? 0x6u : 0x2u)"},
-    {"ENG", 0x800A49D0u, "mem_write32(", "if (!g_six) mem_write32("},
-    // loops over players, cameras, views and kill rows
-    {"ENG", 0x800A0B5Cu, "0x3u", "(g_six ? 0x5u : 0x3u)"},
-    {"ENG", 0x800A1C90u, "0x4u", "(g_six ? 0x6u : 0x4u)"},
-    {"ENG", 0x800A7278u, "0x4u", "(g_six ? 0x6u : 0x4u)"},
-    {"ENG", 0x8007A8F4u, "< 4)", "< (g_six ? 6 : 4))"},
-    {"ENG", 0x8007A970u, "< 4)", "< (g_six ? 6 : 4))"},
-    // pads
     // the options of a player (button layout, vibration, cameras): players 5 and 6 have their own copy
-    {"SYS", 0x80043708u, "c->r[2] + 12u", "c->r[2] + 12u + (g_six ? six_options(c->r[4]) : 0u)"},
     {"SYS", 0x80043AA0u, "< 0x4u", "< (g_six ? 6u : 4u)"},
     {"SYS", 0x80043AB4u, "c->r[2] + c->r[5]", "c->r[2] + c->r[5] + (g_six ? six_options(c->r[5]) : 0u)"},
     {"SYS", 0x80043AC0u, nullptr, "if (g_six) six_camera_all(c->r[4]);"},
-    // a battle's start puts every player's camera back to normal (ENG 800A1FD4 loop): players 5 and 6 too, or
-    // they keep the results' end camera (letterbox, no HUD) for the whole next battle
-    {"ENG", 0x800A46BCu, "(s32)c->r[17] < 4", "(s32)c->r[17] < (g_six ? 6 : 4)"},
-    {"ENG", 0x800A008Cu, "c->r[3] + c->r[2]", "c->r[3] + c->r[2] + (g_six ? six_options(c->r[2] >> 2) : 0u)"},
-    {"ENG", 0x800A0AC4u, "c->r[3] + c->r[2]", "c->r[3] + c->r[2] + (g_six ? six_options(c->r[2]) : 0u)"},
-    {"ENG", 0x800A0B08u, "c->r[2] + c->r[3]", "c->r[2] + c->r[3] + (g_six ? six_options(c->r[3]) : 0u)"},
-    // the end of a battle and its set-up stop the motors of four pads
-    {"GAME", 0x800F0C08u, nullptr, "if (g_six) six_motors_off();"},
-    {"ENG", 0x800A4BECu, nullptr, "if (g_six) six_motors_off();"},
-    // a crate with a buddy: the battle's most buddies a team, 4 in the game
-    {"ENG", 0x800738F0u, nullptr, "c->r[3] = team_has_room(mem_read32(c->r[2] + 84u));"},
-    // the strength stars of a team whose buddy is hit: the game has them for four teams
-    {"ENG", 0x8005B5A0u, nullptr, "c->r[2] = team_stars(mem_read16(c->r[4] + 52u), c->r[2]);"},
-    // how many buddies a team has, as each of them weighs what to do: at 4 they want no more
-    {"GAME", 0x800CA498u, nullptr, "c->r[5] = team_known(c->r[5]);"},
-    // Four Fords, a 47th map (file 46) in BATTLE SELECT (game/console/cdrom.cpp: built at start from the disc): the map list
-    // wraps after it for death match (the other types' lists end at 45 as before), and wherever the menu looks a map
-    // up (its levels, whether it is open, its name) file 46 is Quarry's (file 6), death match only; picking it stores
-    // file 6 and has Quarry's level read from the built one
-    {"ENG", 0x800702FCu, "c->r[16] = c->r[5] + 0u;", "c->r[5] = zones_levels(c->r[4] & 0xFFFFu, c->r[5]); c->r[16] = c->r[5] + 0u;"},   // a custom level's crate zones
-    // those drop as often as they are set to (crate_zones.cpp): the most crates of a stream
-    {"ENG", 0x80070668u, nullptr, "c->r[2] = zone_budget(c->r[2]);"},
-    // a computer's buddy against something too tall to hop over. The steps aside (count 30 on) were only for a thing that has
-    // a box: at a tree, or at a house when its box comes first, it stood there, the count began again and it pushed for ever.
-    // And with nothing pressed after them (54 to 65) the count never got to 66, where it gives the goal up: it does at 54
-    {"GAME", 0x800D0640u, nullptr, "mem_write32(mem_read32(c->r[18] + 36u) + 44u, 30u);"},
-    {"GAME", 0x800D06A8u, "c->r[16] < 0x42u", "c->r[16] < 0x36u"},
-    {"GAME", 0x800D06CCu, "0u + 0u", "c->r[3] ? 0u : ai_gave_up(c->r[17])"},
-    {"GAME", 0x800D386Cu, nullptr, "if (ai_detour(c->r[20], c->r[21], c->r[22], c->r[29] + 48u)) { c->r[16] = c->r[29] + 48u; c->r[17] = 0u; c->r[6] = c->r[22]; goto L_800D3938; }"},
-    {"GAME", 0x800D3954u, nullptr, "if (!c->r[17]) { c->r[4] = c->r[19]; f_GAME_800D354C(c); c->r[5] = ai_passes(c->r[2]); }"},   // that one straight
-    // the place a computer walks to along the end of the ground: the game never writes its height, and how long the walk
-    // will take (800D490C) was reckoned with what other routines had left on the stack
-    {"GAME", 0x800D3AACu, nullptr, "mem_write16(c->r[29] + 50u, 0u);"},
-    // the count started again too when a buddy pressed against the thing slowed down so much that it no longer meant to walk
-    {"GAME", 0x800D6F50u, "c->r[2] < c->r[16]", "c->r[2] < (c->r[16] < 40u && mem_read32(mem_read32(mem_read32(c->r[18]) + 36u) + 44u) >= 30u ? 40u : c->r[16])"},
-    // nor did it count at all while the buddy slid down a slope it can't climb, or stepped aside and back at a house
-    {"GAME", 0x800D6FDCu, "mem_write32((c->r[3] + 44u), 0u)", "mem_write32((c->r[3] + 44u), ai_walks(c->r[17], 0u))"},
-    {"GAME", 0x800D6FC0u, nullptr, "c->r[3] = ai_walks(c->r[17], c->r[3]);"},
-    // On its way to attack (113, 125) a buddy walks until its weapon reaches the goal (128; 210 after 130). The places to pass
-    // on the way round something were given the same end: with a long weapon it was there before the first step, and it stood making
-    // the same plan over and over. They are to be walked to, as on any other way (98, 122)
-    {"GAME", 0x800D352Cu, "0x7Du", "98u"},
-    {"GAME", 0x800D3E80u, nullptr, "c->r[5] = ai_passes(c->r[5]);"},
-    {"GAME", 0x800D3F50u, nullptr, "c->r[5] = ai_passes(c->r[5]);"},
-    // a custom level can have more things than the game has places for models (model_places.cpp)
-    {"ENG", 0x800ADA58u, nullptr, "model_places();"},
-    // nor for what others may watch: the lists laid out, then each use of the three tables that go with them
-    {"ENG", 0x80074C60u, nullptr, "watched_places(); link_places(); ai_detour_reset();"},
-    {"ENG", 0x80074CF0u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
-    {"ENG", 0x80074D9Cu, nullptr, "c->r[3] = watched_table(c->r[3]);"},
-    {"ENG", 0x80074E3Cu, nullptr, "c->r[4] = watched_table(c->r[4]);"},
-    {"ENG", 0x80074EB0u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
-    {"ENG", 0x80074F00u, nullptr, "c->r[4] = watched_table(c->r[4]);"},
-    {"ENG", 0x80074F74u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
-    {"ENG", 0x80074FBCu, nullptr, "c->r[3] = watched_table(c->r[3]);"},
-    {"ENG", 0x80075094u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
-    {"ENG", 0x800750C4u, nullptr, "c->r[20] = watched_table(c->r[20]);"},
-    {"ENG", 0x80075364u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
-    {"ENG", 0x8007537Cu, nullptr, "c->r[3] = watched_table(c->r[3]);"},
-    {"ENG", 0x800753E0u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
-    {"ENG", 0x800753F8u, nullptr, "c->r[3] = watched_table(c->r[3]);"},
-    // of the level's placed vehicles one more than the vehicles and turrets a battle has room for (18, or 64: battle_lists.cpp) is left out: the game set it up at address 0
-    // (GAME 800F2768 gives 0 when all are taken). The loader takes the 0 for a vehicle that is not there, but on map 30
-    {"GAME", 0x800F244Cu, nullptr, "if (vehicles_full()) c->r[2] = 0u;"},
-    {"ENG", 0x800A8920u, "mem_write16(", "if (c->r[7]) mem_write16("},
-    // a hidden crate's toy, by its record (s1) in the PLD's block 8: a custom level's own (hidden_toys.cpp)
-    {"ENG", 0x800716E4u, nullptr, "c->r[16] = hidden_toy_place(c->r[17], c->r[16]);"},
-    {"ENG", 0x800716F8u, "c->r[4] = mem_read32(c->r[16]);", "c->r[4] = mem_read32(battle_toy(c->r[16]));"},
-    {"ENG", 0x80071758u, "c->r[5] = mem_read32(c->r[16]);", "c->r[5] = mem_read32(battle_toy(c->r[16]));"},
-    // a placed turret is of the team of the nearest base, but the game leaves out team 1's (t5: its record): one that fires
-    // by itself beside player 1's base fired at player 1. On a custom level team 1's base counts as the others do, and a
-    // record that names a base (its ninth field: 1 to 6) is of the team that starts there (placed_tank.cpp: placed_team); the
-    // base waits over the rotation's 12 bits
-    {"ENG", 0x800A8838u, nullptr, "if (pack_on()) c->r[2] &= 0xFFFu;"},
-    {"ENG", 0x800A8848u, nullptr, "if (pack_on()) c->r[13] = 0u;"},
-    {"ENG", 0x800A8900u, nullptr, "if (pack_on()) c->r[4] = placed_team(mem_read16(c->r[16] + 4u) >> 12, c->r[4]);"},
-    // a turret that fires by itself looks for the nearest buddy not of its own team (s5): on a custom level not of an ally's either
-    {"GAME", 0x800FEDFCu, nullptr, "if (pack_on() && team_ally(c->r[21], c->r[2])) c->r[2] = c->r[21];"},
-    // the gun of a vehicle with nobody in it goes back to its rest, at the speed of its weapon (a1), and each step sounds.
-    // Vehicle 16, the car on skis, has no weapon there: a speed of 0, a rest never reached and the sound for ever, with
-    // the gun still. No step, no sound
-    {"GAME", 0x800F4B8Cu, nullptr, "if (!c->r[5]) goto L_800F4BC0;"},
-    {"GAME", 0x800F4BB4u, nullptr, "if (!c->r[5]) goto L_800F4BC0;"},
     {"SYS", 0x800432DCu, "mem_write16(", "extra_off(); mem_write16("},
-    // the units (buddies and ghosts): the game has 16 places at 80110058 and no RAM after them. They are at TEAM_UNITS
-    // (places_routines.h). Every routine of the game's own that finds a unit from its place number (80110058 + place * 932) gets
-    // the new address, and the loops over all of them the new count.
-    {"ENG", 0x8008BAF0u, "c->r[2] + 9452u", "TEAM_UNITS"},
-    {"ENG", 0x8008C24Cu, "c->r[2] + 9452u", "TEAM_UNITS"},
-    {"GAME", 0x800E3474u, "c->r[2] + 9452u", "TEAM_UNITS"},
-    {"GAME", 0x800E3670u, "c->r[4] + 9452u", "TEAM_UNITS"},
-    {"GAME", 0x800E3920u, "c->r[3] + 9452u", "TEAM_UNITS"},
-    {"GAME", 0x800E39E4u, "c->r[2] + 9452u", "TEAM_UNITS"},
-    {"GAME", 0x800E3DD8u, "c->r[3] + 9452u", "TEAM_UNITS"},
-    {"GAME", 0x800E40BCu, "c->r[2] + 9452u", "TEAM_UNITS"},
-    {"GAME", 0x800E42E0u, "c->r[2] + 9452u", "TEAM_UNITS"},
-    {"GAME", 0x800E4334u, "c->r[2] + 9452u", "TEAM_UNITS"},
-    {"GAME", 0x800E3414u, "0x10u", "TEAM_UNIT_PLACES"},
-    {"GAME", 0x800E3464u, "0x21u", "(TEAM_UNIT_PLACES + animals_now() + NPC_PLACES)"},   // and the placed units' (below)
-    {"GAME", 0x800E346Cu, "0xFu", "(TEAM_UNIT_PLACES - 1u)"},
-    {"GAME", 0x800E42E4u, "0xFu", "(TEAM_UNIT_PLACES - 1u)"},
-    {"GAME", 0x800E4340u, "14912u", "TEAM_UNIT_PLACES * 932u"},
-    // the mouse aims (battle_mouse.cpp): a buddy that walks almost straight ahead does not look as if he walked backwards
-    {"ENG", 0x8005629Cu, nullptr, "c->r[2] = mouse_aim_step(c->r[17], c->r[2]);"},
-    // a player goes on to his next buddy (ENG 800A0454, s3 the player): the one whose pod was clicked (buddy_pick.cpp)
-    {"ENG", 0x800A04E0u, nullptr, "c->r[16] = buddy_pick_next(c->r[19], c->r[16]);"},
-    // Placed units (PLD block 6): the pool of buddies, humans and mechs a level places (types 7, 8, 10, 13, 18, 35,
-    // 46-48, 51-53, 56, 57; GAME 800E0F5C: 9 places of 904 bytes at 8010E090) has NPC_PLACES at NPC_UNITS (places_routines.h), in
-    // every build, for custom levels with many: its base in the 10 functions that find a unit from its place, the cap
-    // the pool is made with, the two loops over every place and the end of a third. Its ids are in the block above.
-    {"ENG", 0x8008BC88u, "c->r[2] + 1316u", "NPC_UNITS"},
-    {"ENG", 0x8008C3F4u, "c->r[2] + 1316u", "NPC_UNITS"},
-    {"ENG", 0x80095684u, "c->r[2] + 1316u", "NPC_UNITS"},
-    {"GAME", 0x800E35ACu, "c->r[2] + 1316u", "NPC_UNITS"},
-    {"GAME", 0x800E3708u, "c->r[4] + 1316u", "NPC_UNITS"},
-    {"GAME", 0x800E3990u, "c->r[3] + 1316u", "NPC_UNITS"},
-    {"GAME", 0x800E3B00u, "c->r[2] + 1316u", "NPC_UNITS"},
-    {"GAME", 0x800E3EA8u, "c->r[3] + 1316u", "NPC_UNITS"},
-    {"GAME", 0x800E42BCu, "c->r[19] + 1316u", "NPC_UNITS"},
-    {"GAME", 0x800E437Cu, "c->r[19] + 1316u", "NPC_UNITS"},
-    {"GAME", 0x800E3424u, "0x9u", "NPC_PLACES"},
-    {"GAME", 0x800E35A4u, "0x8u", "(NPC_PLACES - 1u)"},
-    {"GAME", 0x800E42C0u, "0x8u", "(NPC_PLACES - 1u)"},
-    {"GAME", 0x800E4384u, "c->r[4] + 8136u", "c->r[4] + NPC_PLACES * 904u"},
-    // ... and when a pool is full all the same, the unit is left out (the game would take the full pool's 0x8000 for a
-    // place), and a unit type's 9th spawn point is not written past its 8 (into the type's objective list)
-    {"ENG", 0x8006F8F4u, "c->r[4] = c->r[6] + 0u;", "if (unit_pools_full(c->r[6])) { c->r[17] = c->r[17] + 8u; goto L_8006FA8C; } c->r[4] = c->r[6] + 0u;"},
-    {"ENG", 0x8006F9E8u, "c->r[2] = (u32)mem_read16((c->r[18] + 98u));", "if (mem_read16(c->r[18] + 98u) >= 8u) goto L_8006FA20; c->r[2] = (u32)mem_read16((c->r[18] + 98u));"},
-    // HOME, the main menu, without its box 1, MULTI: playing with others starts in the launcher (online_menu.cpp)
-    // and the toys after the 18 places of the battle's list, theirs and the hidden crates' (battle_toys.cpp): found, given a type
-    {"ENG", 0x80074200u, "c->r[2]", "battle_toy(c->r[2])"},
-    {"ENG", 0x800742ACu, "0x12u", "0x12u + battle_toys_more()"},
-    {"GAME", 0x800E2CECu, "0x11u", "0x11u + battle_toys_more()"},
-    {"GAME", 0x800E2D18u, "c->r[2]", "battle_toy(c->r[2])"},
-    {"GAME", 0x800E3F44u, "0x11u", "0x11u + battle_toys_more()"},
-    {"GAME", 0x800E3F6Cu, "c->r[2]", "battle_toy(c->r[2])"},
-    {"GAME", 0x800F6B8Cu, "0x11u", "0x11u + battle_toys_more()"},
-    {"GAME", 0x800F6BB0u, "c->r[2]", "battle_toy(c->r[2])"},
-    {"GAME", 0x80103F88u, nullptr, "c->r[16] += battle_toys_more();"},
-    {"GAME", 0x80103FC0u, "c->r[2]", "battle_toy(c->r[2])"},
-    // a thing of the scenery breaks: its splinters' colours come from its model, not from what is on the screen (scenery_colours.cpp)
-    {"ENG", 0x80090934u, nullptr, "splinter_colours_at(c->r[19], c->r[29] + 16u);"},
-    // the computer's teams build the big piles (big_pad_ai.cpp): the order the table of states gives, or made blue; the
-    // order and a buddy's weapon as its conditions read them; a buddy's joy at the toy
-    {"GAME", 0x800D58B4u, "c->r[2]", "big_pad_order(c->r[4], c->r[2])"},
-    {"GAME", 0x800D58A8u, nullptr, "if (big_pad_red(c->r[3])) c->r[5] = 0;"},
-    {"GAME", 0x800CA464u, nullptr, "c->r[5] = big_pad_known(c->r[5]);"},
-    {"GAME", 0x800CA688u, nullptr, "c->r[5] = big_pad_weapon(c->r[5]);"},
-#include "powerup.inc"
-    {"ENG", 0x80055678u, "c->r[2]", "big_pad_toy(c->r[2])"},
-    // the map's size in the place of the game's 64 x 64 (game/battle/map/map_size.cpp)
-#include "map_size.inc"
-#include "battle_lists.inc"
-#include "vehicles.inc"
-#include "mode_limits.inc"
-#include "battle_types.inc"
 };
-// code run at a function's entry, and after the call (jal) at an address
+// code run at a function's entry: the port's own, in the place of the function's
 static Hook k_entry_hooks[] = {
-#include "shots.inc"
-#include "weapons.inc"
-#include "vehicles_ours.inc"
-#include "types.inc"
-#include "physics.inc"
-#include "effects.inc"
-#include "bodies.inc"
-#include "ground.inc"
-#include "lists.inc"
-#include "species.inc"
-#include "scenery.inc"
-#include "models.inc"
-#include "view.inc"
-#include "ai.inc"
-    {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
-    // the computer's teams: is an order's pile complete, where to put a crate (game/battle/ai/ai_pad.cpp)
-    {"ENG", 0x80079260u, "if (ours_run(c, OURS_AI, 0x80079260u, ai_empty_square)) return;"},
-    {"ENG", 0x80079370u, "if (ours_run(c, OURS_AI, 0x80079370u, ai_choose_square)) return;"},
-    {"ENG", 0x8007075Cu, "if (g_six) six_before_spawn();"},
-    {"ENG", 0x800A5EA4u, "if (ours_run(c, OURS_BATTLE, 0x800A5EA4u, view_big_word)) return;"},
-#include "crates.inc"
-#include "units.inc"
-#include "teams.inc"
-#include "battle_steps.inc"
-#include "battle_storage.inc"
-#include "mode_rules.inc"
-#include "sound_steps.inc"
-#include "disc_files.inc"
-};
-static Hook k_call_hooks[] = {
-    {"ENG", 0x800707A0u, "if (g_six || six_hill()) six_spawn(c);"},
-    // the battle's toys are known, the vehicles' models not loaded yet: what the crates of the player's own set build,
-    // the placed tanks that follow the toys, the
-    // toys a custom level has in its hidden crates
-    {"ENG", 0x800A4858u, "weapon_set_crates(); placed_tanks(); hidden_toys(); weapon_set_battle_toys(); big_pad_fit();"},
-    // a battle has been laid out: a Buddy pack's animations that count in the rules (buddy_rules.cpp)
-    {"ENG", 0x800A4B44u, "buddy_rules_battle();"},
-    // the mouse aims (battle_mouse.cpp): a view's camera is set; a player's unit has read its pad; it has
-    // moved and its pose is next; the target found for it
-    {"ENG", 0x800A5A60u, "mouse_aim_view(c->r[19]);"},
-    {"ENG", 0x80055BD8u, "buddy_pick_unit(c->r[17]); mouse_aim_unit(c->r[17]);"},
-    {"ENG", 0x80056558u, "c->r[19] &= mouse_aim_pose(c->r[17]);"},
-    {"ENG", 0x8005A45Cu, "c->r[2] = mouse_aim_target(c->r[16], c->r[2]);"},
-    // a vehicle came out of a crate: a turret gets the team of who opened it (turret_kit.cpp)
-    {"ENG", 0x800736FCu, "turret_team(c);"},
-    // pads of 3 x 3 squares (big_pad.cpp): the battle's toys were read
-    {"ENG", 0x80083494u, "battle_toys_clear(); big_pad_toys();"},
-    // the pile a computer's buddy goes to break (big_pad_ai.cpp)
-    {"GAME", 0x800D5A5Cu, "c->r[2] = big_pad_break(mem_read32(mem_read32(c->r[16] + 36u) + 8u), c->r[2]);"},
+    // the memory for what is loaded is the port's to give (game/battle/memory/battle_storage.cpp)
+    {"SYS", 0x8003D3B4u, "storage_begin(c); return;"},
+    {"SYS", 0x8003D44Cu, "storage_take(c); return;"},
+    {"SYS", 0x8003D5C4u, "storage_give_back(c); return;"},
+    {"SYS", 0x8003D754u, "storage_mark(c); return;"},
+    {"SYS", 0x8003D7B4u, "storage_back_to_mark(c); return;"},
+    // the game's files come from game_data/ (game/data/disc_files.cpp), never from the disc
+    {"SYS", 0x8003D234u, "game_file_load(c); return;"},
 };
 // Tables with room for four, moved to free RAM (layout: game/battle/teams/six.cpp): in every function that holds one of `at`,
 // "register + imm" (the table's address, its upper half in the register) becomes the new address.
 static const MoveImm k_move_imm[] = {
     {0, -13224, 0x8000A400u}, {0, -13054, 0x8000A4AAu}, {0, -13204, 0x8000A414u},              // players
-    {1, 576, 0x8000AC00u},                                                                    // cameras
-    {2, 1308, 0x8000AF00u},                                                                    // views
-    {3, -10128, 0x8000B000u}, {3, -10124, 0x8000B004u}, {3, -10120, 0x8000B008u},              // view, camera, player
 };
 static Move k_moves[] = {
-    {"ENG", 0, {0x80070240u, 0x80070B2Cu, 0x8007A14Cu, 0x8009F640u, 0x800A014Cu, 0x800A0468u, 0x800A0B58u, 0x800A4DA0u, 0x800A5250u}},
     {"SYS", 0, {0x8003A9ECu, 0x8003A9F8u, 0x8003AA20u, 0x8003AAFCu}},
-    {"ENG", 1, {0x800A1C4Cu, 0x800A1CD0u}},
-    {"ENG", 2, {0x800ACCD0u, 0x800ACD20u}},
-    {"ENG", 3, {0x80063EF8u, 0x80064168u, 0x800723D0u, 0x800728C4u, 0x800A4B74u, 0x800A4D40u, 0x800A7274u}},
-    {"GAME", 3, {0x800F0F94u, 0x800F1184u, 0x800F1580u, 0x800F162Cu}},
-    {"SYS", 3, {0x80041C4Cu}},
 };
-// ENG code with the same numbers for other tables: must not share a function with a moved one
-static const u32 k_move_keep[] = {0x8006F758u, 0x8006FAD0u, 0x8006FB64u, 0x8006FB90u, 0x8006FC04u, 0x80090F7Cu, 0x8009248Cu, 0x8009D08Cu};

@@ -1,9 +1,9 @@
-// lists_models.cpp - the rewrite, family OURS_LISTS: the models of a battle. As a battle is loaded they come from the disc one
+// lists_models.cpp - the models of a battle. As a battle is loaded they come from the disc one
 // after the other, each with a name, and are numbered as they come. Things do not know those numbers: for each kind of thing
 // (weapons, crates, vehicles ...) a row says which model belongs to the first of that kind, to the second and so on, filled
 // by the models' names.
 //
-// Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/lists.h"
 #include "game/data/disc_files.h"
@@ -152,7 +152,7 @@ void change_colours_of(u32 kind, u16 which, s16 rows) {
 
 } // namespace figures
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/lists.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 namespace lists {
 
 using namespace figures;

@@ -1,4 +1,4 @@
-// units.cpp - the rewrite's units family (rec.h, OURS_UNITS; TB_OURS=units): how a Buddy, or any other unit on foot,
+// units.cpp - how a Buddy, or any other unit on foot,
 // moves. The game's records stay as they are: every routine here leaves in RAM what the game's own leaves there.
 //
 // How a unit moves. Its type says how fast it is, the ground under it how well its feet hold. Whoever steers it, a pad
@@ -173,7 +173,7 @@ void unit_sidestep(u32 buddy) {
     set_push(buddy);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 u32 unit_carries(CPU* c) { return unit_carries(c->r[4]); }   // ENG 800546F8
 void unit_no_push(CPU* c) { unit_no_push(c->r[4]); }   // ENG 8005AFAC
 u32 unit_jump(CPU* c) { return unit_jump(c->r[4]); }   // ENG 8005AFB4

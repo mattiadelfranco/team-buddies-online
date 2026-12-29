@@ -1,4 +1,4 @@
-// physics_touch_line.cpp - the rewrite, family OURS_PHYSICS: whether a line touches a body, which is how the game looks along
+// physics_touch_line.cpp - whether a line touches a body, which is how the game looks along
 // a shot's or a unit's way. All of it gives the same answers as the game's own routines did,
 // the game's mistakes included: online play and the recorded results depend on it.
 #include "physics.h"
@@ -230,7 +230,7 @@ bool line_touches(const Line& line, u32 the_body, u32 write_place_at) {
     }
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/physics.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 namespace {
 
 // Two bodies, one of which is a line, in any order

@@ -1,4 +1,4 @@
-// unit_swollen.cpp - the rewrite's units family: a unit that was pumped up, while the air goes out of it again.
+// unit_swollen.cpp - a unit that was pumped up, while the air goes out of it again.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
@@ -85,5 +85,5 @@ void unit_swollen_step(u32 buddy) {
     drift(buddy);
 }
 
-// ---------------------------------------------------------------- still called by their addresses
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void unit_swollen_step(CPU* c) { unit_swollen_step(c->r[4]); }   // ENG 800552BC

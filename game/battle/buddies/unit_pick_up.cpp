@@ -1,4 +1,4 @@
-// unit_pick_up.cpp - the rewrite's units family: a unit takes what lies on the ground where it stands, a weapon or a
+// unit_pick_up.cpp - a unit takes what lies on the ground where it stands, a weapon or a
 // power-up. A weapon that is no better than its own only leaves it some ammunition.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"

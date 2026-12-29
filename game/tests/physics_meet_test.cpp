@@ -1,5 +1,6 @@
 // physics_meet_test.cpp - test harness: the cases on which the routines of physics_meet.cpp, physics_line.cpp and
 // physics_sight.cpp are compared with the game's own (routine_test.h): what a body, a place or a way meets in the battle.
+#include "game/battle/physics/physics_routines.h"
 #include "game/battle/physics/physics.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
@@ -254,15 +255,15 @@ void view_kinds_and_place(RoutineCase& test) {
     test.argument(2, place);
 }
 
-const RoutineTests tests(OURS_PHYSICS, {
-    {"things_touched", ra(0x8006CA58u), ANSWERS, body_and_list},
-    {"bodies_touched", ra(0x8006CD34u), ANSWERS, body_list_and_parts},
-    {"pairs_touched", ra(0x8006D21Cu), ANSWERS, body_and_two_lists},
-    {"things_at_place", ra(0x8006DAACu), ANSWERS, place_list_and_thing},
-    {"thing_on_line", ra(0x8006E120u), ANSWERS, kinds_way_and_thing},
-    {"first_on_way", ra(0x8006E238u), ANSWERS, kinds_way_and_thing},
-    {"ground_ends_on_way", ra(0x8006E4C4u), NO_ANSWER, way_past_ground_end},
-    {"thing_in_sight", ra(0x8006DBBCu), ANSWERS, view_kinds_and_place},
+const RoutineTests tests("physics", {
+    {"things_touched", ra(0x8006CA58u), physics::things_touched, ANSWERS, body_and_list},
+    {"bodies_touched", ra(0x8006CD34u), physics::bodies_touched, ANSWERS, body_list_and_parts},
+    {"pairs_touched", ra(0x8006D21Cu), physics::pairs_touched, ANSWERS, body_and_two_lists},
+    {"things_at_place", ra(0x8006DAACu), physics::things_at_place, ANSWERS, place_list_and_thing},
+    {"thing_on_line", ra(0x8006E120u), physics::thing_on_line, ANSWERS, kinds_way_and_thing},
+    {"first_on_way", ra(0x8006E238u), physics::first_on_way, ANSWERS, kinds_way_and_thing},
+    {"ground_ends_on_way", ra(0x8006E4C4u), physics::ground_ends_on_way, NO_ANSWER, way_past_ground_end},
+    {"thing_in_sight", ra(0x8006DBBCu), physics::thing_in_sight, ANSWERS, view_kinds_and_place},
 });
 
 }  // namespace

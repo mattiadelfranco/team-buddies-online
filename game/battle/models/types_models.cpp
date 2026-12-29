@@ -1,9 +1,9 @@
-// types_models.cpp - the rewrite, family OURS_TYPES: what a type of vehicle learns from its model, once that is read: where
+// types_models.cpp - what a type of vehicle learns from its model, once that is read: where
 // its seats are, which parts of it are tracks, wheels and a gun, and how large it is. The model says it by the names of its
 // parts: "hole_1" is the first seat, "track_2" the second track. Where its wheels touch the ground no model says: a table
 // does, by the vehicle's number.
 //
-// Each routine here stands for one of the game's (recomp/types.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
 #include "game/recompiled/game_call.h"
 #include "types.h"
 #include "models.h"
@@ -203,7 +203,7 @@ void finish_vehicles() {
     }
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/types.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void finish_vehicles(CPU*) { finish_vehicles(); }     // GAME 800F5D78
 
 } // namespace types

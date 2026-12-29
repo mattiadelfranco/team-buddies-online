@@ -1,4 +1,4 @@
-// view_controller.cpp - the rewrite, family OURS_VIEW: a player's pad, as the view it plays in has it. What the player
+// view_controller.cpp - a player's pad, as the view it plays in has it. What the player
 // asks for becomes what the unit is told to do (orders). The stick means "up the screen", so it is turned by where the
 // view's camera is: that makes the camera a part of the rules, and online every machine must have it in the same place.
 #include "game/battle/weapons/shots.h"
@@ -98,7 +98,7 @@ void read_controller(CPU* c, u32 view, u32 to) {
     read_stick(c, view, pad, to);
 }
 
-// ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
 void step_motors(CPU* c) { run_motors(c->r[4]); }                              // ENG 800A0078
 void read_controller(CPU* c) { read_controller(c, c->r[4], c->r[5]); }         // ENG 8009FDC8
 
