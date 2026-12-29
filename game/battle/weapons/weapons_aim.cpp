@@ -2,6 +2,7 @@
 // weapon does without a shot: it sucks in the unit it has hold of, sheep above all, and sparks as it loads.
 //
 // Each routine here stands for one of the game's (recomp/weapons.inc) and leaves the same memory.
+#include "game/data/weapon_numbers.h"
 #include "weapons.h"
 #include <algorithm>
 #include <cstdlib>
@@ -15,7 +16,6 @@ const u32 TEXTS = ra(0x80046B14u);                // -> the level's texts, the a
 constexpr u32 TEXT_SUCKED = 912;                  // in there: "SHEEP SUCKED"
 const u32 MESSAGE = ra(0x800C049Cu);              // the text on the screen
 const u32 BOSS_PICTURES_AT = ra(0x8011A3A0u);     // where in the world the boss's two flat pictures are, a position each
-const u32 FROM_BOSS = ra(0x800C7A58u), TO_BOSS = ra(0x800C7A60u);   // the ways its sparks go, before it is turned
 
 // ---- the game's routines used here, with what they take
 const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);   // (): the record of a new effect, 0 when there are too many
@@ -108,7 +108,7 @@ void pull_in(CPU* c, u32 the_weapon) {
 // A unit was sucked in: sparks come out at the two places of the boss where its pictures are.
 void show_sucked_in(CPU* c, u32 the_weapon) {
     constexpr u32 PICTURES = 2, SPARKS = 4;
-    const Vector way = turned(unit::turned, weapon::owner(the_weapon), vector_at(FROM_BOSS), {0, 0, 0});
+    const Vector way = turned(unit::turned, weapon::owner(the_weapon), vector_of(weapon_numbers().sparks_from_boss), {0, 0, 0});
     for (u32 picture = 0; picture < PICTURES; picture++) {
         for (u32 i = 0; i < SPARKS; i++) {
             const u32 spark = show_spark(c, BOSS_PICTURES_AT + picture * position::SIZE, scattered(way));
@@ -125,7 +125,7 @@ void show_ready(CPU* c, u32 the_weapon) {
     constexpr u32 SPARKS = 4, ANY_ANGLE = 4095;
     const Vector muzzle = get(weapon::muzzle, the_weapon);
     const bool now = random_number() & SPARKS;      // every second time
-    const Vector way = turned(unit::turned, weapon::owner(the_weapon), vector_at(TO_BOSS), {0, 0, 0});
+    const Vector way = turned(unit::turned, weapon::owner(the_weapon), vector_of(weapon_numbers().sparks_to_boss), {0, 0, 0});
     if (!now) return;
     for (u32 i = 0; i < SPARKS; i++) {
         const s32 angle = chance(ANY_ANGLE), up = chance(ANY_ANGLE) * RADIUS >> 12;

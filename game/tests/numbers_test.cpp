@@ -2,11 +2,15 @@
 // those programs in memory, which the game's own routines still read. If they part, the two halves of the game play by other
 // numbers. It goes when the programs do.
 #include "game/console/psx.h"
+#include "game/data/buddy_numbers.h"
 #include "game/data/crate_numbers.h"
+#include "game/data/map_numbers.h"
 #include "game/data/match_numbers.h"
 #include "game/data/mind_numbers.h"
 #include "game/data/model_numbers.h"
+#include "game/data/sound_numbers.h"
 #include "game/data/vehicle_numbers.h"
+#include "game/data/weapon_numbers.h"
 #include "game/recompiled/region.h"
 
 namespace {
@@ -47,6 +51,7 @@ void numbers_test() {
     compare("phrases", match.phrases, ra(0x800478ECu));
     compare("beside_meeting", match.beside_meeting, ra(0x80053470u));
     compare("folders_with_dress", model_numbers().folders_with_dress, ra(0x800BD8C0u));
+    compare("colour_of_flash", model_numbers().colour_of_flash, ra(0x800BCB74u));
     const VehicleNumbers& vehicles = vehicle_numbers();
     compare("frames_of_move", vehicles.frames_of_move, ra(0x80119858u));
     compare("walker_parts", vehicles.walker_parts, ra(0x80119884u));
@@ -59,5 +64,18 @@ void numbers_test() {
     compare("middle_of_boss", vehicles.middle_of_boss, ra(0x800C73FCu));
     compare("unshielded_sides", vehicles.unshielded_sides, ra(0x800C7264u));
     compare("unshielded_middle", vehicles.unshielded_middle, ra(0x800C726Cu));
+    const SoundNumbers& sounds = sound_numbers();
+    compare("group_of_weapon", sounds.group_of_weapon, ra(0x80047890u));
+    compare("people_of_colour", sounds.people_of_colour, ra(0x80047978u));
+    const WeaponNumbers& weapons = weapon_numbers();
+    compare("sparks_from_boss", weapons.sparks_from_boss, ra(0x800C7A58u));
+    compare("sparks_to_boss", weapons.sparks_to_boss, ra(0x800C7A60u));
+    const BuddyNumbers& buddies = buddy_numbers();
+    compare("middle_of_body", buddies.middle_of_body, ra(0x80051DB4u));
+    compare("feet_down", buddies.feet_down, ra(0x8005196Cu));
+    compare("colour_of_debris", buddies.colour_of_debris, ra(0x800B28F0u));
+    const MapNumbers& map = map_numbers();
+    compare("sides_of_parted_body", map.sides_of_parted_body, ra(0x80053E24u));
+    compare("middle_of_hidden_crate", map.middle_of_hidden_crate, ra(0x80053E2Cu));
     plog("numbers test: the files and the programs agree\n");
 }
