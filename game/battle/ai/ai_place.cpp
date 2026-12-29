@@ -22,7 +22,6 @@ constexpr u32 NEXT_STOP = ra(0x8005DF68u);          // the next,
 constexpr u32 FIRST_STOP = ra(0x8005E128u);         // and the first
 }
 
-constexpr u32 NO_POINT = ra(0x8010E674u);           // a place, what a mind's point is when it has none
 constexpr u32 AREA_COUNT = ra(0x800BFEECu);         // how many tunnels the level has
 constexpr u32 PLACE_IN_LIST = ra(0x800B5804u);      // s16: which of the places in LEVEL_PLACES counts now
 constexpr u32 ANY_TEAM = ~0u;
@@ -76,8 +75,9 @@ bool take_place_near_pad(const Job& job, PlacePart part) {
             least = distance;
         }
     }
-    set_point(job.of_mind, found ? found : NO_POINT);
-    return position::y(job.of_mind + mind::POINT) != position::y(NO_POINT);     // no place has the height of that one
+    if (found) set_point(job.of_mind, found);
+    else forget_point(job.of_mind);
+    return has_point(job.of_mind);
 }
 
 // A place on the stack, empty until one of the game's routines writes it: they leave its last half as it was
@@ -155,7 +155,7 @@ void take_place_of_level(const Job& job) {
 
 // False when it did not go well
 bool take_place(const Job& job) {
-    set_point(job.of_mind, NO_POINT);
+    forget_point(job.of_mind);
     switch (job.order()) {
     case ANOTHERS_ZONE: take_anothers_zone(job); return true;
     case LEADERS_ZONE: take_leaders_zone(job); return true;
@@ -192,7 +192,7 @@ bool there_is_a_place(const Job& job) {
 bool is_possible(const Job& job) {
     if (job.order() == LEADERS_ZONE) return call_game(job.c, routine::TEAM_IN_THE_LEAD) != unit::team(job.buddy);
     if (there_is_a_place(job)) return true;
-    set_point(job.of_mind, NO_POINT);
+    forget_point(job.of_mind);
     return false;
 }
 

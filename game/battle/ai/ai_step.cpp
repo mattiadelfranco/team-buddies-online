@@ -20,7 +20,6 @@ constexpr u32 GROUND_IS_STEEP = ra(0x800A9858u);    // x, z
 }
 
 constexpr u32 METHODS_WITH_PLACE = ra(0x800C4FFCu); // the table of the second kind's routines
-constexpr u32 NO_POINT = ra(0x8010E674u);           // a place, what a mind's point is when it has none
 constexpr u32 TOO_NEAR_TO_AIM = ra(0x8010E698u);    // 1: the last asked stands too near to its enemy. One for them all
 
 // The sorts, by what they walk to
@@ -302,7 +301,7 @@ bool can_go_to_crate(const Walk& walk) {
 bool has_point_to_itself(const Walk& walk) {
     const u32 point = walk.of_mind + mind::POINT;
     if (!call_game(walk.c, routine::MEMBER_AT_POINT, unit::team(walk.buddy), point, walk.buddy)) return true;
-    set_point(walk.of_mind, NO_POINT);
+    forget_point(walk.of_mind);
     return false;
 }
 

@@ -2,6 +2,7 @@
 // 167-170, 175, 176, 235, 236, 239 and 240; ai.h). Each is over with its first bit.
 //
 // The Buddy a player steers has a mind too: that is how the player's orders reach the others.
+#include "game/data/mind_numbers.h"
 #include "ai.h"
 
 namespace ai {
@@ -14,7 +15,6 @@ constexpr u32 MAKE_ORDER_MARK = ra(0x8008C87Cu);    // record, team, place, -1, 
 constexpr u32 COUNT_ORDER = ra(0x8007AB04u);        // team, order: for the awards at the end
 }
 
-constexpr u32 SOUNDS_TO_SAY = ra(0x8010E69Cu);      // u16 for each thing an order may have said
 constexpr u32 LOUDEST = 4095;
 constexpr u32 LOOK_FOR_A_PLACE = 145;               // the order when no one is left to help
 constexpr s32 VOTE_OF_AN_ORDER = 75;                // the points an order from someone is held with
@@ -68,7 +68,7 @@ void drop_attitude(const Job& job) { mind::attitude_given.set(job.of_mind, 0); }
 // GAME 800D967C: the number with the order is that of what it says
 void say(const Job& job) {
     const u32 which = (u16)number_with_it(job);
-    method(job.c, job.buddy, unit::routines.offset, unit::SAY, half_at(SOUNDS_TO_SAY, which), LOUDEST, 0);
+    method(job.c, job.buddy, unit::routines.offset, unit::SAY, mind_numbers().sounds_to_say[which], LOUDEST, 0);
 }
 
 // ------------------------------------------------------------------ to whom it goes with
