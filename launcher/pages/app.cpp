@@ -1852,7 +1852,7 @@ static void page_settings() {
                 use_language();
             }
         }
-        // CPU speed (cpu_cycles_per_instruction) and smooth sound are set in the ini only
+        // Story Mode's CPU speed (cpu_cycles_per_instruction) and smooth sound are set in the ini only
         Rc vr = row(2, T(L"Volume"), T(L"Music, voices and effects. 100% is how the game shipped."), 280);
         int vol = s.volume;
         Rc track = {vr.x + 10, vr.y, vr.w - 70, vr.h};
