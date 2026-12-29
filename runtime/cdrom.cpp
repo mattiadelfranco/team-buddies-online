@@ -1457,7 +1457,11 @@ void cd_story_map() { s_song_park = true; }
 static MenuSong menu_song(u32 lba, u8 chan) {
     static u32 at = 0, sectors = 0;
     static bool found = false;
-    if (u32 size = 0; !found) { found = true; if (cd_find_file("TEAMBUDM.XA", at, size)) sectors = (size + 2047) / 2048; }
+    if (u32 size = 0; !found) {
+        found = true;
+        if (cd_find_file("TEAMBUDM.XA", at, size)) sectors = (size + 2047) / 2048;
+        if (cd_find_file("TEAMBUDG.XA", s_music_lba, size)) s_music_sectors = (size + 2047) / 2048;
+    }
     if (lba >= s_music_lba && lba < s_music_lba + s_music_sectors) return chan < 8 ? (MenuSong)(SONG_BATTLE + chan) : SONG_NONE;
     if (lba < at || lba >= at + sectors || chan > 7) return SONG_NONE;
     static const MenuSong SONGS[] = {SONG_MENU, SONG_VICTORY, SONG_DEFEAT, SONG_LAST_SECONDS, SONG_CREDITS, SONG_VR, SONG_WORLDS, SONG_SPECIAL};
