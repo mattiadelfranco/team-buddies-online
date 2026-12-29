@@ -10,6 +10,8 @@
 *.sh text eol=lf
 .githooks/* text eol=lf
 tools/appimage/* text eol=lf
+# the game takes a hash of them, which has to be the same on every system
+levels/*.txt text eol=lf
 *.png binary
 *.mp3 binary
 *.ico binary

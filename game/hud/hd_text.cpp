@@ -13,6 +13,7 @@
 // Gradient letters (font E, the park map's titles): an outline drawn like the others around a fill whose colour
 // runs through palette entries 1..7 with the row; the fill gets its own edge and a smooth position field.
 #include "game/console/psx.h"
+#include "game/data/disc_texts.h"
 #include "game_text.h"
 #include "vector_art.h"
 #include <algorithm>
@@ -298,7 +299,7 @@ float hd_text_space(const HdGlyph& g) { return vec_text_width(" ", g.vem) * g.vs
 // Online every machine runs the European disc in English (rt_language), so the match is computed alike everywhere; the
 // player's own language is only shown: a line of letters the game draws (gpu.cpp text_flush) that is a line of the
 // game's English text is drawn in that language's line. Nothing the peers compute or send changes: no PROTO bump.
-// The two texts come from the disc (cd_text_lines), line for line; an entry's pieces (its lines, "\n", and the parts
+// The two texts come from the disc (disc_texts), line for line; an entry's pieces (its lines, "\n", and the parts
 // around a button picture, "_" and a letter) go piece by piece when both languages have as many; a piece with a number
 // or a name in it ("%d", "%s") keeps what the game wrote there.
 int hd_text_language() {
@@ -351,7 +352,7 @@ const LangTable& lang_table(int lang) {
     if (t.lang == lang) return t;
     t = LangTable();
     t.lang = lang;
-    const std::vector<std::string> en = cd_text_lines(0), lo = cd_text_lines(lang);
+    const std::vector<std::string> en = disc_texts::lines(0), lo = disc_texts::lines(lang);
     if (en.empty() || lo.size() != en.size()) return t;
     for (size_t i = 0; i < en.size(); i++) {
         const auto a = pieces(en[i]), b = pieces(lo[i]);
