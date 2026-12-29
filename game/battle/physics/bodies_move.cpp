@@ -89,32 +89,24 @@ void step_body(CPU* c, u32 one) {
     if (thing::speed(one, 0) || thing::speed(one, 1) || thing::speed(one, 2)) set_flag(thing::body_flags, one, unit::MOVED);
 
     if (kind_of_thing(c, one) != KIND_WEAPON && call_own(c, one, STANDS_ALONE))
-        call_game(c, ROUTINE_MATRIX_OF_ANGLES, one + thing::ANGLES, thing::turned.at(one, 0));
-    call_game(c, ROUTINE_CHANGE_SECTOR, one, 0);
-    call_game(c, ROUTINE_BODY_FOLLOWS, one);
+        maths::write_matrix(thing::turned.at(one, 0), turning_of(one));
+    physics::change_sector(c, one);
+    physics::body_follows(one);
     step_warmth(c, one);
 }
 
-// ENG 80075AC8: a step of a body by the speed it has. in: the thing
-void body_step(CPU* c) { step_body(c, c->r[4]); }
-
-// ENG 80075F88: how far a thing's last step took it, along x and z together. in: the thing
-u32 length_of_step(CPU* c) {
-    const u32 one = c->r[4];
+s32 length_of_step(u32 one) {
     const Vector before = vector_at(one + thing::LAST_PLACE);
-    return (u32)(std::abs(thing::x(one) - before.x) + std::abs(thing::z(one) - before.z));
+    return std::abs(thing::x(one) - before.x) + std::abs(thing::z(one) - before.z);
 }
 
-// ENG 800760A4: whether someone stands so near a thing that they touch, or in it. in: who, the thing
-u32 is_beside(CPU* c) {
-    const u32 ROUTINE_PLACE_IN_BODY = ra(0x800808ACu);   // (a body, a place, 1): a bit for each axis along which it is within
-    const u32 ROUTINE_HALF_WIDTH = ra(0x80080F24u);      // (a body, an angle): how far it reaches from its middle
-    constexpr u32 ALONG_X_AND_Z = 5, STRAIGHT_AHEAD = 0;
-    const u32 one = c->r[4], other = c->r[5], other_body = other + thing::BODY;
-    if ((call_game(c, ROUTINE_PLACE_IN_BODY, other_body, one + thing::POSITION, 1) & ALONG_X_AND_Z) == ALONG_X_AND_Z) return 1;
+bool is_beside(u32 one, u32 other) {
+    constexpr u32 STRAIGHT_AHEAD = 0;
+    const u32 other_body = other + thing::BODY;
+    if ((physics::what_holds(other_body, one + thing::POSITION, true, 0) & physics::ALONG_THE_GROUND) == physics::ALONG_THE_GROUND) return true;
     const s32 across = shots::apart(thing::x(one), thing::x(other)), along = shots::apart(thing::z(one), thing::z(other));
-    const u32 half = call_game(c, ROUTINE_HALF_WIDTH, one + thing::BODY, STRAIGHT_AHEAD);
-    const u32 other_half = call_game(c, ROUTINE_HALF_WIDTH, other_body, STRAIGHT_AHEAD);
+    const u32 half = physics::reach_at(one + thing::BODY, STRAIGHT_AHEAD);
+    const u32 other_half = physics::reach_at(other_body, STRAIGHT_AHEAD);
     const u32 near = half + other_half * 2;
     return (u32)(across * across) + (u32)(along * along) < near * near;
 }
@@ -151,11 +143,8 @@ void push_away(u32 buddy, const Direction& way, s32 pace) {
 }
 }  // namespace
 
-// ENG 800787D4: something heavy, that rolls or falls, meets a unit. A slow one pushes it away; a fast one flattens it
-// if it stands on the ground. in: what rolls, the unit
-void run_over(CPU* c) {
+void run_over(CPU* c, u32 roller, u32 buddy) {
     constexpr s32 FLATTENS_FROM = 641;
-    const u32 roller = c->r[4], buddy = c->r[5];
     switch (unit_type::number(unit::type(buddy))) {
     case SUPERBUDDY: case OTHER_SUPERBUDDY: case CYBORG: case OTHER_CYBORG: return;
     }
@@ -172,4 +161,10 @@ void run_over(CPU* c) {
     if (is_flat || (unit::y(buddy) >= ground_height(c, place) && blow >= FLATTENS_FROM)) return flatten(c, buddy, ground_height(c, place));
     if (nearing < 0) push_away(buddy, way, std::abs((s16)thing::pace(roller)));
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/bodies.inc)
+void body_step(CPU* c) { step_body(c, c->r[4]); }                                       // ENG 80075AC8
+u32 length_of_step(CPU* c) { return (u32)length_of_step(c->r[4]); }                     // ENG 80075F88
+u32 is_beside(CPU* c) { return is_beside(c->r[4], c->r[5]); }                           // ENG 800760A4
+void run_over(CPU* c) { run_over(c, c->r[4], c->r[5]); }                                // ENG 800787D4
 }  // namespace bodies

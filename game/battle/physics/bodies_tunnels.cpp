@@ -188,7 +188,7 @@ bool step_thrown(CPU* c, u32 one, u32 end) {
     }
     if (heavy_one_arrives(c, one, end, way)) return true;
     call_game(c, ROUTINE_UNIT_STEP, one);
-    call_game(c, ROUTINE_CHANGE_SECTOR, one, 0);
+    physics::change_sector(c, one);
     return false;
 }
 
@@ -358,23 +358,15 @@ void step_in_tunnel(CPU* c, u32 one) {
         }
     }
     if (kind_of_thing(c, one) != KIND_VEHICLE) {
-        call_game(c, ROUTINE_MATRIX_OF_ANGLES, one + thing::ANGLES, thing::turned.at(one, 0));
-        call_game(c, ROUTINE_MATRIX_OF_ANGLES, one + thing::ANGLES, unit::body_turn.at(one, 0));
+        for (const u32 matrix : {thing::turned.at(one, 0), unit::body_turn.at(one, 0)}) maths::write_matrix(matrix, turning_of(one));
         step_warmth(c, one);
     }
-    call_game(c, ROUTINE_CHANGE_SECTOR, one, 0);
-    call_game(c, ROUTINE_BODY_FOLLOWS, one);
+    physics::change_sector(c, one);
+    physics::body_follows(one);
     copy_place(one + thing::LAST_PLACE, place_of(one));
 }
 
-// ENG 80076A60: a step of a unit's way through a tunnel, or by the teleport power-up. in: the unit
-void tunnel_step(CPU* c) { step_in_tunnel(c, c->r[4]); }
-
-// ENG 80078534: a step of its way through a hole. in: the unit; not 0: only the sand that flies up
-void hole_step(CPU* c) {
-    const u32 one = c->r[4];
-    step_through_hole(c, one, unit::tunnel(one), unit::leaving_steps(one), c->r[5] != 0);
-}
+void step_in_hole(CPU* c, u32 one, bool only_sand) { step_through_hole(c, one, unit::tunnel(one), unit::leaving_steps(one), only_sand); }
 
 // ---------------------------------------------------------------- stepping into one
 namespace {
@@ -422,17 +414,19 @@ bool enter_tunnel(CPU* c, u32 one) {
     return true;
 }
 
-// ENG 800782C4: a unit that stands on the end of a tunnel sets out through it. in: the unit. out: 1 it does
-u32 enter_tunnel_here(CPU* c) { return enter_tunnel(c, c->r[4]); }
-
-// ENG 80077B48: the step of a unit or a vehicle: on its way through a tunnel, or else over the ground. in: the thing
-void whole_step(CPU* c) {
+void step_unit_or_vehicle(CPU* c, u32 one) {
     constexpr u32 ONE_LESS = 0x10;                   // unit::JUST_SENT counts seven steps
-    const u32 one = c->r[4], flags = unit::effect_flags(one);
+    const u32 flags = unit::effect_flags(one);
     if (flags & unit::TELEPORTS) return step_in_tunnel(c, one);
     if (flags & unit::JUST_SENT) unit::effect_flags.set(one, flags - ONE_LESS);
     else enter_tunnel(c, one);
     step_body(c, one);
     if (const u8 left = unit::takes_nothing(one)) unit::takes_nothing.set(one, (u8)(left - 1));
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/bodies.inc)
+void tunnel_step(CPU* c) { step_in_tunnel(c, c->r[4]); }                                // ENG 80076A60
+void hole_step(CPU* c) { step_in_hole(c, c->r[4], c->r[5] != 0); }                      // ENG 80078534
+u32 enter_tunnel_here(CPU* c) { return enter_tunnel(c, c->r[4]); }                      // ENG 800782C4
+void whole_step(CPU* c) { step_unit_or_vehicle(c, c->r[4]); }                           // ENG 80077B48
 }  // namespace bodies
