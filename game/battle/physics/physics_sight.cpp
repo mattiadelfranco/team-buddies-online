@@ -94,7 +94,7 @@ bool a_zone_was_in_sight() { return (s16)position::half_6(PLACE_IN_SIGHT) == HIG
 
 u32 thing_looked_at(CPU* c, u32 the_view, u32 kinds, u32 near_place) {
     if (!the_view) return 0;
-    view_ours::find_matrices(c, view::camera(the_view));
+    view_ours::find_matrices(view::camera(the_view));
     load_matrix();
     const Seen seen = nearest_to_middle(kinds, vector_at(near_place), distance_from_middle);
     if (!seen.what.thing) note_zone_in_sight(c, near_place, seen);

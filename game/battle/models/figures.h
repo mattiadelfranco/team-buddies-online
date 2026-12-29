@@ -3,7 +3,7 @@
 //
 // A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
 #pragma once
-#include "game/recompiled/rec.h"
+#include "game/battle/maths/matrices.h"
 
 namespace figures {
 
@@ -34,8 +34,10 @@ void begin_battle_of_figures();                         // as a battle is loaded
 void begin_battle_of_bones();
 
 // ---- the poses that bones take (pose_file)
+maths::BoneRest pose_of_file(u32 first, u32 second);    // from its two words. The files count angles the other way round
+void lay_bone(u32 one_bone, const maths::BoneRest& pose);
 u32 keep_poses(u32 file, u32 bytes);                    // -> where the file is kept for the battle; 0: it is no file of poses
-void pose_bones(CPU* c, u32 file, u16 frame, u32 first_bone, u32 bones);   // bones: which of them, a bit each
-void write_pose_of_bone(CPU* c, u32 file, u16 frame, u32 bone_number, u32 to);   // three angles, 8 bytes on a position
+void pose_bones(u32 file, u16 frame, u32 first_bone, u32 bones);   // bones: which of them, a bit each
+void write_pose_of_bone(u32 file, u16 frame, u32 bone_number, u32 to);   // three angles, 8 bytes on a position
 
 } // namespace figures

@@ -22,6 +22,7 @@
 #include "game/battle/models/models.h"
 #include "game/battle/models/types.h"
 #include "game/battle/physics/physics.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include "game/battle/rules/rules.h"
 #include "pictures.h"
 #include "game/battle/weapons/weapon_routines.h"
@@ -77,7 +78,6 @@ const u32 MATCH_STATE = ra(0x800C0480u);
 constexpr u32 PLAYING = 1;
 const u32 OPTIONS = ra(0x8004A9C4u);                 // namespace options
 const u32 BATTLE_END = ra(0x800C0468u);              // namespace battle_end
-const u32 ROUTINE_PICTURES_READY = ra(0x800409E0u);  // (): the pictures of things find their places in the picture memory anew
 const u32 NEXT_SMALL_PICTURE = ra(0x80048F64u);      // u8: which of 32 places for small pictures is given next
 const u32 SAME_IN_BOTH_EARS = ra(0x8004A638u);       // not 0: more than one player looks on, each from elsewhere
 const u32 NEXT_SOUND = ra(0x8004A678u);              // u16: which number the next one gets that is played (sound_steps.cpp)
@@ -115,7 +115,7 @@ void begin_counting(CPU* c) {
     mem_write32(BATTLE_WAITS, 0);
     nobody_has_won();
     battle::look_with_every_camera(camera::FROM_AFAR);
-    call_game(c, ROUTINE_PICTURES_READY);
+    thing_pictures::forget_all(c);
     mem_write8(NEXT_SMALL_PICTURE, 0);
     begin_sounds();
     mem_write16(MODEL_COUNT, 0);
@@ -203,8 +203,8 @@ void read_level(CPU* c) {
     hidden_toys();
     weapon_set_battle_toys();
     big_pad_fit();
-    types::list_vehicles(c, parted_file::part(file, VEHICLES));
-    types::list_weapons(c, parted_file::part(file, WEAPONS));
+    types::list_vehicles(parted_file::part(file, VEHICLES));
+    types::list_weapons(parted_file::part(file, WEAPONS));
     types::list_shots(parted_file::part(file, SHOTS));
     call_game(c, MARK_UNIT_TYPES);
     models::read_moves(parted_file::part(file, MOVES));
