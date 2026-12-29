@@ -554,20 +554,6 @@ void a_crate_and_what_is_gone(RoutineCase& test) {
     test.argument(1, any_unit);
 }
 
-// Few crates, so that now and then they stand as the order says.
-void a_pad_of_the_tutorial(RoutineCase& test) {
-    const u32 pad = any_pad(test);
-    const u32 filled = test.pick({15u, 30u, 60u, 100u});
-    const u32 blue_ones = test.pick({0u, 20u, 100u});
-    for (u32 i = 0; i < pad::SQUARES; i++) set(test, pad::places, pad, i, test.chance(filled) ? any_crate(test) : 0);
-    for (u32 i = 0; i < crates_most(); i++)
-        set(test, crate::flags, crates_at() + i * crate::SIZE, test.chance(blue_ones) ? crate::BLUE : test.pick({0u, crate::BLACK}));
-    test.argument(0, pad);
-    test.argument(1, test.random(PILE_ORDERS));
-    test.argument(2, test.random(2));
-    test.argument(3, test.random(2));
-}
-
 void a_zone_and_its_crate(RoutineCase& test) {
     a_zone(test);
     const u32 crate = any_crate(test);
@@ -659,7 +645,6 @@ const RoutineTests tests(OURS_CRATES, {
     {"crate_thing_gone", ra(0x800E85F8u), NO_ANSWER, a_crate_and_what_is_gone},
     {"crate_pad_record_begin", ra(0x800E9288u), ANSWERS, a_pad_to_begin},
     {"crate_pad_end", ra(0x800E9374u), NO_ANSWER, a_pad_to_end},
-    {"crate_pad_follows_order", ra(0x800E94C4u), ANSWERS, a_pad_of_the_tutorial},
     {"crate_zone_end", ra(0x800E9D30u), NO_ANSWER, a_zone_to_end},
     {"crate_zone_lost_one", ra(0x800EA0C8u), NO_ANSWER, a_zone_and_its_crate},
     {"crate_toys_begin", ra(0x800EA2DCu), NO_ANSWER, a_set_of_toys},

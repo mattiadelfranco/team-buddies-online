@@ -1,10 +1,8 @@
 // battle_start.cpp - a battle begins without the game's menus: what the launcher, the command line or the host of a session
 // asked for is written where the menus leave it (battle_setup.cpp), and the game goes on as if they had been left.
-#include "game/battle/memory/battle_storage.h"
 #include "battle_start.h"
 #include "battle_list.h"
 #include "game/battle/memory/game_records.h"
-#include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
 #include "shared/tbmap.h"
 #include "game/battle/buddies/units.h"
@@ -17,21 +15,13 @@ extern u64 g_dbg_frames;
 namespace {
 
 const u32 OPTIONS = ra(0x8004A9C4u);                 // namespace options
-const u32 TABLE_OF_MAPS = ra(0x800CDBB4u);           // -> the maps to choose from: +4 per map a u16 count and a u16 first
-                                                     // record; a record is most players, battle type, u16 mission script
-const u32 READ_MAPS = ra(0x800CE5B4u);               // (): the table of the maps to choose from, off the disc
-const u32 READ_TEXTS = ra(0x80043860u);              // (): the game's words
 
 constexpr int MAPS_TO_CHOOSE = 64;                   // the custom levels' too
 
-// The number of the mission script with the rules of a map's battle of a type, 0 when it has none
-u32 mission_of(int map, int type) {
-    const u32 maps = mem_read32(TABLE_OF_MAPS), entry = maps + 4 + 4 * extra_rec((u32)map);
-    for (u32 i = 0; i < mem_read16(entry); i++) {
-        const u32 record = maps + 4 * (mem_read16(entry + 2) + i);
-        if (mem_read8(record + 1) == tbmap::BATTLE_TYPES[type].record) return mem_read16(record + 2);
-    }
-    return 0;
+// The battle of a type that a map has, nullptr: none
+const BattleOffered* battle_on(const std::vector<BattleOffered>& battles, int type) {
+    for (const BattleOffered& battle : battles) if (battle.record == tbmap::BATTLE_TYPES[type].record) return &battle;
+    return nullptr;
 }
 
 }  // namespace
@@ -73,10 +63,12 @@ std::vector<BattleTeam> teams_of(int players, int computers, const tbmap::TeamSt
 
 void write_next_battle(const BattleSetup& battle, int players, const std::vector<BattleTeam>& record) {
     BattleRequest request;
-    request.map = map_pick(battle.map);
+    const std::vector<BattleOffered> battles = battles_offered(battle.map);
+    const BattleOffered* offered = battle_on(battles, battle.type);
+    request.mission = offered ? offered->mission : 0;
+    request.map = map_pick(battle.map, tbmap::BATTLE_TYPES[battle.type].mode, request.mission);
     request.row = battle.map;
     request.type = battle.type;
-    request.mission = mission_of(battle.map, battle.type);
     request.length = battle.limit;
     request.toys = map_toys(battle.map, battle.toys);
     request.teams = record;
@@ -88,15 +80,9 @@ void write_next_battle(const BattleSetup& battle, int players, const std::vector
 // SYS 8003A7E4 () -> what comes after the menus: here the next battle is waited for in their place
 void battle_start(CPU* c) {
     constexpr u32 A_BATTLE_FOLLOWS = 1;
-    battle_storage::mark(battle_storage::BELOW);
-    battle_storage::mark(battle_storage::ABOVE);
-    for (u32 read : {READ_TEXTS, READ_MAPS}) call_game(c, read);   // the launcher shows some of both while it waits
     platform_restart_shown();
     platform_loading_reset();                        // the wait goes at normal pace: no picture tells that the reading is over
     if (netplay_active()) session_battle_start(c);
     else offline_battle_start(c);
-    maths::random_number();                          // the menus take one: the battle's begin after it
-    battle_storage::back_to_mark(battle_storage::ABOVE);
-    battle_storage::back_to_mark(battle_storage::BELOW);
     c->r[2] = A_BATTLE_FOLLOWS;
 }
