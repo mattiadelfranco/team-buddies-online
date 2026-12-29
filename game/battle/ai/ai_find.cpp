@@ -5,28 +5,15 @@
 // Each is over with its first bit, found or not: a link of the mind is 0 when there was nothing.
 #include "ai.h"
 #include "game/battle/buddies/species_types.h"
+#include "game/battle/crates/special_crates.h"
+#include "game/battle/items/items.h"
+#include "game/battle/memory/unit_places.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/rules/rules.h"
+#include "game/battle/vehicles/vehicles.h"
 
 namespace ai {
 namespace {
-
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 FIRST_UNIT = ra(0x800E38E8u);         // (): the first of the battle's units, 0 none
-constexpr u32 NEXT_UNIT = ra(0x800E3D7Cu);          // a unit: the one after it; after the last the first again
-constexpr u32 FIRST_OF_ITS_GROUP = ra(0x8007A74Cu); // a team: the unit it has to bring home or to guard, 0 none
-constexpr u32 TEAM_IN_THE_LEAD = ra(0x800A6C58u);   // (): the team with the most points
-constexpr u32 SPECIAL_CRATE = ra(0x800EA8A8u);      // (): the ball, or the black crate of a mission, 0 none
-constexpr u32 SECTORS_AROUND = ra(0x8006C948u);     // sector, where to list them: how many, it and those next to it
-constexpr u32 NEAREST_IN_SECTOR = ra(0x8006F38Cu);  // sector, a bit for each ThingKind, place, where to write how far: a thing
-constexpr u32 NEAREST_SCENERY = ra(0x8006F454u);    // sector, flags of its type, place, -> how far, -> the thing: only a nearer one
-constexpr u32 FIND_MARKED = ra(0x80093038u);        // place, mark, one that does not count, 1: the nearest scenery with it
-constexpr u32 NEAREST_ITEM = ra(0x80072D5Cu);       // place, a bit for each sort of item: the nearest that lies there, 0 none
-constexpr u32 NEAREST_VEHICLE = ra(0x800F27D0u);    // place, one that does not count: the nearest vehicle, 0 none
-constexpr u32 NEAREST_OF_SPECIES = ra(0x800F28A8u); // place, a bit for each species, one that does not count, 1: with riders too
-constexpr u32 SEEN_AT = ra(0x8006DBBCu);            // view, a bit for each ThingKind, place, 0: what is seen there, 0 nothing
-constexpr u32 FIRST_AHEAD = ra(0x8005A480u);        // unit, how far, how near, to each side, kinds, one that does not count, 0
-constexpr u32 ZONES_AT = ra(0x800EC824u);           // place, where to list them: in how many of the level's zones it lies
-}
 
 u32 its_team(const Job& job) { return unit::team(job.buddy); }
 u32 its_place(const Job& job) { return place_of(job.buddy); }
@@ -45,8 +32,8 @@ bool can_be_seen(const Job& job, u32 other) {
 }
 
 // Goes round all the units of the battle that a player steers, for as long as visit(unit) says true. -> whether there was one
-template <class Visit> bool each_player(CPU* c, Visit visit) {
-    const u32 first = call_game(c, routine::FIRST_UNIT);
+template <class Visit> bool each_player(Visit visit) {
+    const u32 first = first_of(buddy_places());
     bool any_player = false;
     u32 other = first;
     while (other) {
@@ -54,7 +41,7 @@ template <class Visit> bool each_player(CPU* c, Visit visit) {
             any_player = true;
             if (!visit(other)) return true;
         }
-        other = call_game(c, routine::NEXT_UNIT, other);
+        other = next_of(buddy_places(), other);
         if (other == first) break;
     }
     return any_player;
@@ -65,7 +52,7 @@ u32 nearest_player(const Job& job, Whose whose) {
     const u32 own_team = its_team(job);
     u32 found = 0;
     u32 least = ~0u;
-    const bool any_player = each_player(job.c, [&](u32 other) {
+    const bool any_player = each_player([&](u32 other) {
         if (!can_be_seen(job, other)) return true;
         const bool is_own = unit::team(other) == own_team;
         if (whose == Whose::OWN) {
@@ -88,7 +75,7 @@ u32 nearest_player(const Job& job, Whose whose) {
 u32 nearest_of(const Job& job, u32 sort, u32 type = ANY_TYPE) { return nearest_of_all(job.c, job.buddy, sort, type); }
 
 u32 nearest_member(const Job& job, u32 of_team) {
-    return nearest_of_units(job.c, job.buddy, team::units.at(of_team, 0), team::members.at(of_team));
+    return nearest_of_units(job.buddy, team::units.at(of_team, 0), team::members.at(of_team));
 }
 
 u32 nearest_ally(const Job& job) {
@@ -104,12 +91,12 @@ u32 nearest_enemy(const Job& job, u32 sort = ANY_SORT) {
 // Of the team that leads; when that is its own, of the others. By a fault of the game's nobody looks whether there is one:
 // while no team has a point its members are looked for at address 0
 u32 nearest_of_the_best(const Job& job) {
-    const u32 leader = call_game(job.c, routine::TEAM_IN_THE_LEAD);
+    const u32 leader = teams::in_the_lead();
     return leader == its_team(job) ? nearest_enemy(job, thing::UNIT) : nearest_member(job, leader);
 }
 
 // What the team has to bring home or to guard, and who has that in its hands
-u32 its_treasure(const Job& job) { return call_game(job.c, routine::FIRST_OF_ITS_GROUP, its_team(job)); }
+u32 its_treasure(const Job& job) { return teams::first_of_its_group(its_team(job)); }
 
 u32 who_holds_its_treasure(const Job& job) {
     const u32 treasure = its_treasure(job);
@@ -117,7 +104,7 @@ u32 who_holds_its_treasure(const Job& job) {
 }
 
 u32 who_carries_the_ball(const Job& job) {
-    const u32 ball = call_game(job.c, routine::SPECIAL_CRATE);
+    const u32 ball = special_crates::first();
     return ball ? crate::holder(ball) : 0;
 }
 
@@ -154,7 +141,7 @@ void find_friend(const Job& job) {
     case A_PLAYER: return take_friend_and_go_there(job, nearest_player(job, Whose::ANYONES));
     case ITS_PLAYER: return take_friend_and_go_there(job, nearest_player(job, Whose::OWN));
     case ITS_OWN_BASE: return take_enemy_and_go_there(job, base_of(its_team(job)));     // as an enemy, but it does not fire at it
-    case ANOTHERS_TREASURE: return take_friend(job, nearest_treasured(job.c, its_team(job), its_place(job)));
+    case ANOTHERS_TREASURE: return take_friend(job, nearest_treasured(its_team(job), its_place(job)));
     case ITS_TREASURE: return take_friend(job, its_treasure(job));
     case HOLDS_ITS_TREASURE: return take_friend(job, who_holds_its_treasure(job));
     case CARRIES_THE_BALL: return take_friend(job, who_carries_the_ball(job));
@@ -175,20 +162,13 @@ enum EnemySort : u32 {
 // GAME 800DF0E4: scenery whose type has all these flags. The nearest in its own sector of the map, though one in the next may
 // be nearer; only when there is none, the nearest of the sectors around.
 u32 nearest_scenery(const Job& job, u32 flags) {
-    const u32 WORDS = 2, LISTED = 10;
-    const StackRoom room(job.c, 4 * (WORDS + LISTED));
-    const u32 distance = room.address(), found = distance + 4, sectors = found + 4;
     const u32 its_sector = thing::sector(job.buddy);
-    const auto look_in = [&](u32 the_sector) {
-        call_game(job.c, routine::NEAREST_SCENERY, {the_sector, flags, its_place(job), distance, found});
-    };
-    mem_write32(distance, ~0u);
-    mem_write32(found, 0);
-    const u32 count = call_game(job.c, routine::SECTORS_AROUND, its_sector, sectors);
-    look_in(its_sector);
-    if (mem_read32(found)) return mem_read32(found);
-    for (u32 i = count; i > 0; i--) look_in(word_at(sectors, i - 1));
-    return mem_read32(found);
+    const shots::Vector here = shots::vector_at(its_place(job));
+    physics::Nearest nearest = physics::nearest_scenery_in(its_sector, flags, here, {});
+    if (nearest.thing) return nearest.thing;
+    const physics::Sectors around = physics::sectors_around(its_sector);
+    for (u32 i = around.count; i > 0; i--) nearest = physics::nearest_scenery_in(around.at[i - 1], flags, here, nearest);
+    return nearest.thing;
 }
 
 // GAME 800DF784. False when it can't be done, and it goes on trying
@@ -206,7 +186,7 @@ bool find_enemy(const Job& job) {
     case A_MEMBER: take_enemy_and_go_there(job, nearest_member(job, its_team(job))); break;
     case AN_ENEMY: case AN_ENEMY_TOO: take_enemy_and_go_there(job, nearest_enemy(job)); break;
     case A_VEHICLE:
-        take_enemy_and_go_there(job, call_game(job.c, routine::NEAREST_VEHICLE, its_place(job), unit::vehicle(job.buddy)));
+        take_enemy_and_go_there(job, vehicles_ours::nearest(its_place(job), unit::vehicle(job.buddy)));
         break;
     case ITS_FRIEND: take_enemy_and_go_there(job, mind::friend_unit(job.of_mind)); break;
     case ITS_THING_248: take_enemy_and_go_there(job, mind::thing_248(job.of_mind)); break;
@@ -242,9 +222,9 @@ struct FindEnemy final : Goal {
 constexpr u32 KINDS_IN_VIEW = kind_bit(KIND_UNIT) | kind_bit(KIND_CRATE) | kind_bit(KIND_VEHICLE) | kind_bit(KIND_SCENERY);
 
 u32 what_is_ahead(const Job& job) {
-    const u32 HOW_FAR = 7 * 512, HOW_NEAR = 0, TO_EACH_SIDE = 341, NOT_ITS_PAD = team::pad(its_team(job));
-    const u32 found = call_game(job.c, routine::FIRST_AHEAD, {job.buddy, HOW_FAR, HOW_NEAR, TO_EACH_SIDE,
-                                                                KINDS_IN_VIEW, NOT_ITS_PAD, 0u});
+    const u32 HOW_FAR = 7 * 512, HOW_NEAR = 0, NOT_ITS_PAD = team::pad(its_team(job)), NO_TEAM_SPARED = 0;
+    const s32 TO_EACH_SIDE = 341;
+    const u32 found = unit_best_target(job.c, {job.buddy, HOW_FAR, HOW_NEAR, TO_EACH_SIDE, KINDS_IN_VIEW, NOT_ITS_PAD, NO_TEAM_SPARED});
     return found ? found : job.buddy;
 }
 
@@ -253,21 +233,15 @@ u32 what_it_looks_at(const Job& job) {
     if (target && buttons & unit::KEEP_FACING) return target;
     if (!(buttons & unit::LOOK_ABOUT)) return what_is_ahead(job);
     const u32 its_view = unit::view(job.buddy);
-    const u32 seen = call_game(job.c, routine::SEEN_AT, its_view, KINDS_IN_VIEW, view::camera(its_view) + camera::FOCUS);
+    const u32 seen = physics::thing_looked_at(job.c, its_view, KINDS_IN_VIEW, view::camera(its_view) + camera::FOCUS);
     if (!seen) set_point(job.of_mind, view::camera(its_view) + camera::FOCUS);
     return seen;
-}
-
-bool lies_in_a_zone(CPU* c, u32 place) {
-    const u32 LIST_BYTES = 64;
-    const StackRoom zones(c, LIST_BYTES);
-    return call_game(c, routine::ZONES_AT, place, zones.address()) != 0;
 }
 
 // Scenery in a zone stands for the zone: the order is about the place, unless it is a base
 bool stands_for_a_zone(CPU* c, u32 what) {
     if (kind_of(c, what) != KIND_SCENERY || scenery::flags(what) & scenery::BASE) return false;
-    return lies_in_a_zone(c, place_of(what));
+    return !rules::zones_at(place_of(what)).empty();
 }
 
 void find_what_it_looks_at(const Job& job) {
@@ -294,7 +268,7 @@ constexpr u32 SPECIES_THAT_FLY = species_bit(vehicle::PLANE) | species_bit(vehic
 
 u32 nearest_vehicle(const Job& job, u32 species, bool with_riders_too = false) {
     const u32 ALL_COUNT = 0;
-    return call_game(job.c, routine::NEAREST_OF_SPECIES, its_place(job), species, ALL_COUNT, with_riders_too);
+    return vehicles_ours::nearest_of_species(its_place(job), species, ALL_COUNT, with_riders_too != 0);
 }
 
 // GAME 800E1040
@@ -356,7 +330,7 @@ bool can_find_item(const Job& job) { return job.order() != FIND_AN_ITEM || mem_r
 void find_item(const Job& job) {
     const u32 PLAIN_ITEMS = 0x8;
     if (job.order() != FIND_AN_ITEM) return;
-    watch(job.of_mind, mind::thing_244, call_game(job.c, routine::NEAREST_ITEM, its_place(job), PLAIN_ITEMS));
+    watch(job.of_mind, mind::thing_244, items::nearest_of_sorts(its_place(job), PLAIN_ITEMS));
 }
 
 enum ThingOrder : u32 {
@@ -365,28 +339,22 @@ enum ThingOrder : u32 {
 
 // GAME 800DEFF8: the nearest scenery, first in its own sector of the map and only then in those around, as nearest_scenery
 u32 nearest_scenery_of_any_type(const Job& job) {
-    const u32 LISTED = 10, SCENERY = kind_bit(KIND_SCENERY);
-    const StackRoom room(job.c, 4 * (1 + LISTED));
-    const u32 distance = room.address(), sectors = distance + 4;
-    const u32 its_sector = thing::sector(job.buddy);
-    const u32 count = call_game(job.c, routine::SECTORS_AROUND, its_sector, sectors);
-    u32 found = call_game(job.c, routine::NEAREST_IN_SECTOR, its_sector, SCENERY, its_place(job), distance);
-    if (found) return found;
-    u32 least = ~0u;
-    for (u32 i = count; i > 0; i--) {
-        const u32 there = call_game(job.c, routine::NEAREST_IN_SECTOR, word_at(sectors, i - 1), SCENERY, its_place(job), distance);
-        if (mem_read32(distance) < least) {
-            found = there;
-            least = mem_read32(distance);
-        }
+    const u32 SCENERY = kind_bit(KIND_SCENERY), its_sector = thing::sector(job.buddy);
+    const shots::Vector here = shots::vector_at(its_place(job));
+    physics::Nearest nearest = physics::nearest_thing_in(its_sector, SCENERY, here);
+    if (nearest.thing) return nearest.thing;
+    const physics::Sectors around = physics::sectors_around(its_sector);
+    for (u32 i = around.count; i > 0; i--) {
+        const physics::Nearest there = physics::nearest_thing_in(around.at[i - 1], SCENERY, here);
+        if (there.distance_squared < nearest.distance_squared) nearest = there;
     }
-    return found;
+    return nearest.thing;
 }
 
 constexpr u32 ONE_MARK = 0x20000, OTHER_MARK = 0x40000;   // flags of a type of scenery: what they stand for is not known
 u32 nearest_marked(const Job& job, u32 mark) {
-    const u32 ALL_COUNT = 0, NEAREST = 1;
-    return call_game(job.c, routine::FIND_MARKED, its_place(job), mark, ALL_COUNT, NEAREST);
+    const u32 ALL_COUNT = 0;
+    return scenery_ours::find(shots::vector_at(its_place(job)), mark, ALL_COUNT, scenery_ours::Which::NEAREST);
 }
 
 // GAME 800E06F0

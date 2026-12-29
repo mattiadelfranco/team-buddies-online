@@ -3,22 +3,14 @@
 #include "ai.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/memory/team_table.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/map/level.h"
+#include "game/battle/map/level_parts.h"
+#include "game/battle/rules/rules.h"
+#include "game/battle/teams/teams.h"
 
 namespace ai {
 namespace {
-
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 LEVEL_PART = ra(0x800ABD04u);         // a part of the level: its address
-constexpr u32 PAD_SQUARE_MIDDLE = ra(0x800E939Cu);  // pad, where to write it, which square
-constexpr u32 MEMBER_AT_POINT = ra(0x80079EB8u);    // team, place, unit: the member that has this place in mind, 0 none
-constexpr u32 NEAREST_ZONE = ra(0x800EBF5Cu);       // place, sensor::Mode, a team, a team: of the second, or if ~0 not of the first
-constexpr u32 ZONES_NOT_OF = ra(0x800EC094u);       // sensor::Mode, a team: how many there are that are not its own
-constexpr u32 GROUND_HEIGHT = ra(0x800AB6B0u);      // place
-constexpr u32 TEAM_IN_THE_LEAD = ra(0x800A6C58u);   // (): the team with the most points
-constexpr u32 NEAREST_AREA = ra(0x80083100u);       // place: the nearest open tunnel (level_ways.cpp), 0 none
-constexpr u32 AREA_MIDDLE = ra(0x800830C4u);        // tunnel, where to write it
-}
 
 constexpr u32 AREA_COUNT = ra(0x800BFEECu);         // how many tunnels the level has
 constexpr u32 PLACE_IN_LIST = ra(0x800B5804u);      // s16: which of the places in LEVEL_PLACES counts now
@@ -37,15 +29,15 @@ struct Places {
     u32 count, first;
     u32 at(u32 number) const { return first + position::SIZE * number; }
 };
-Places places_in(CPU* c, PlacePart part) {
+Places places_in(PlacePart part) {
     const u32 COUNT_BYTES = 4;
-    const u32 list = call_game(c, routine::LEVEL_PART, part);
+    const u32 list = part_of_level(part);
     return {mem_read32(list), list + COUNT_BYTES};
 }
 
 // Whether no other of its team has that place in mind
 bool is_free(const Job& job, u32 place) {
-    const u32 who = call_game(job.c, routine::MEMBER_AT_POINT, unit::team(job.buddy), place, job.buddy);
+    const u32 who = teams::member_bound_for(unit::team(job.buddy), place, job.buddy);
     return !who || who == job.buddy;
 }
 
@@ -53,13 +45,13 @@ bool is_free(const Job& job, u32 place) {
 void write_middle_of_pad(const Job& job, u32 to) {
     const u32 MIDDLE_SQUARE = 4;
     const u32 its_pad = team::pad(unit::team(job.buddy));
-    if (its_pad) call_game(job.c, routine::PAD_SQUARE_MIDDLE, its_pad, to, MIDDLE_SQUARE);
+    if (its_pad) crates::square_middle(its_pad, to, MIDDLE_SQUARE);
     else clear_place(to);
 }
 
 // GAME 800DFC74 and 800DFDE8: the free place nearest to its team's pad. False: they are all taken, or there is none
 bool take_place_near_pad(const Job& job, PlacePart part) {
-    const Places places = places_in(job.c, part);
+    const Places places = places_in(part);
     const StackRoom middle(job.c, position::SIZE);
     write_middle_of_pad(job, middle.address());
     u32 found = 0;
@@ -94,7 +86,7 @@ struct ZoneWanted {
 };
 
 u32 nearest_zone(const Job& job, const ZoneWanted& wanted) {
-    return call_game(job.c, routine::NEAREST_ZONE, place_of(job.buddy), wanted.mode, wanted.not_of, wanted.of);
+    return rules::nearest_zone_of(place_of(job.buddy), wanted.mode, wanted.not_of, wanted.of);
 }
 
 void set_point_in_zone(const Job& job, u32 zone) {
@@ -102,7 +94,7 @@ void set_point_in_zone(const Job& job, u32 zone) {
     const u32 middle = place.address();
     position::x.set(middle, sensor::middle_x(zone));
     position::z.set(middle, sensor::middle_z(zone));
-    position::y.set(middle, (s16)call_game(job.c, routine::GROUND_HEIGHT, middle));
+    position::y.set(middle, height_of_ground(middle));
     set_point(job.of_mind, middle);
 }
 
@@ -119,7 +111,7 @@ u32 number_of_its_team(const Job& job) { return team::number(unit::team(job.budd
 void take_anothers_zone(const Job& job) { take_zone(job, {sensor::ZONE_TO_TAKE, number_of_its_team(job), ANY_TEAM}); }
 
 void take_leaders_zone(const Job& job) {
-    const u32 leader = team::number(call_game(job.c, routine::TEAM_IN_THE_LEAD));
+    const u32 leader = team::number(teams::in_the_lead());
     if (!take_zone(job, {sensor::ZONE_TO_TAKE, number_of_its_team(job), leader})) take_anothers_zone(job);
 }
 
@@ -139,14 +131,14 @@ void take_stop(const Job& job, void (*write_stop)(CPU* c, u32 buddy, u32 where_t
 
 void take_middle_of_area(const Job& job) {
     const NewPlace place(job.c);
-    const u32 area = call_game(job.c, routine::NEAREST_AREA, place_of(job.buddy));
-    call_game(job.c, routine::AREA_MIDDLE, area, place.address());
+    const u32 area = level::nearest_tunnel(shots::vector_at(place_of(job.buddy)));
+    shots::write_vector(place.address(), level::middle_of_tunnel(area));
     set_point(job.of_mind, place.address());
     walk_past(job.of_mind, 0);
 }
 
 void take_place_of_level(const Job& job) {
-    const Places places = places_in(job.c, LEVEL_PLACES);
+    const Places places = places_in(LEVEL_PLACES);
     if (!places.count) return;
     set_point(job.of_mind, places.at((u32)(s32)(s16)mem_read16(PLACE_IN_LIST)));
     walk_past(job.of_mind, 0);
@@ -175,9 +167,9 @@ bool take_place(const Job& job) {
 
 bool there_is_a_place(const Job& job) {
     switch (job.order()) {
-    case ANOTHERS_ZONE: return call_game(job.c, routine::ZONES_NOT_OF, sensor::ZONE_TO_TAKE, number_of_its_team(job)) != 0;
-    case LISTED_AT_56: return places_in(job.c, PLACES_AT_56).count != 0;
-    case LISTED_AT_60: return places_in(job.c, PLACES_AT_60).count != 0;
+    case ANOTHERS_ZONE: return rules::count_not_of(sensor::ZONE_TO_TAKE, number_of_its_team(job)) != 0;
+    case LISTED_AT_56: return places_in(PLACES_AT_56).count != 0;
+    case LISTED_AT_60: return places_in(PLACES_AT_60).count != 0;
     case NEAREST_GROUND: return mem_read32(AREA_COUNT) != 0;
     case STOP_NEAR: case STOP_NEXT: case STOP_FIRST: return unit::route(job.buddy) != 0;
     default: return true;
@@ -192,7 +184,7 @@ struct FindPlace final : Goal {
 
 // GAME 800E0028. When there is nowhere to go, it forgets where it was going too, but for the zone of the team in the lead
 bool FindPlace::is_possible(const Job& job) const {
-    if (job.order() == LEADERS_ZONE) return call_game(job.c, routine::TEAM_IN_THE_LEAD) != unit::team(job.buddy);
+    if (job.order() == LEADERS_ZONE) return teams::in_the_lead() != unit::team(job.buddy);
     if (there_is_a_place(job)) return true;
     forget_point(job.of_mind);
     return false;

@@ -2,19 +2,11 @@
 // 226, 245 and 246), takes over what a friend has in mind (sort 7), and does what only some of them can (sort 237): a medic
 // that pumps up its enemy, a ninja's blow, the ship of a mission.
 #include "ai.h"
+#include "game/battle/vehicles/vehicles.h"
 #include "game/battle/buddies/species_types.h"
 
 namespace ai {
 namespace {
-
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 FIND_MARKED = ra(0x80093038u);        // place, mark, one that does not count, 1: the nearest scenery with it; 0: the farthest
-constexpr u32 BREAK_SCENERY = ra(0x80090820u);      // scenery
-constexpr u32 SEND_INTO = ra(0x800931C8u);          // scenery, unit: the unit goes there
-constexpr u32 FLY_TO_PLACE = ra(0x80101F7Cu);       // vehicle, place
-constexpr u32 FLY_TO_THING = ra(0x801020FCu);       // vehicle, thing
-}
 
 constexpr u32 NO_SQUARE = ~0u;
 
@@ -52,7 +44,8 @@ void turn(const Job& job) {
     case TO_ENEMY:
         walk_to(job.buddy, job.enemy);
         keep_push(job.buddy);
-        return take_target(job.c, job.buddy, job.enemy);
+        take_target(job.c, job.buddy, job.enemy);
+        return;
     case FROM_ENEMY:
         walk_to(job.buddy, job.enemy, AWAY);
         return keep_push(job.buddy);
@@ -80,8 +73,8 @@ bool Turning::is_done(const Job& job) const {
         return faces_thing(job.buddy, job.enemy);
     case FROM_ENEMY: return faces_thing(job.buddy, job.enemy, AWAY);
     case TO_PAD_SQUARE:
-        return square == NO_SQUARE || stands_at_square(job.c, job.buddy, square) ||
-               stands_at_square(job.c, job.buddy, mind::pad_place(job.of_mind));
+        return square == NO_SQUARE || unit_is_at_square(job.c, job.buddy, square) ||
+               unit_is_at_square(job.c, job.buddy, mind::pad_place(job.of_mind));
     default: return false;
     }
 }
@@ -196,14 +189,14 @@ bool is_hidden(const Job& job) {
 // does it here, where it only asks whether that can be, and the order itself does nothing more.
 bool hides_elsewhere(const Job& job) {
     const u32 HIDING_PLACE = 0x2000;                // a flag of that scenery
-    const u32 ALL_COUNT = 0, FARTHEST = 0;
-    const u32 found = call_game(job.c, routine::FIND_MARKED, job.buddy + unit::POSITION, HIDING_PLACE, ALL_COUNT, FARTHEST);
-    const u32 standing = scenery_left(job.c, HIDING_PLACE);
+    const u32 ALL_COUNT = 0;
+    const u32 found = scenery_ours::find(shots::vector_at(job.buddy + unit::POSITION), HIDING_PLACE, ALL_COUNT, scenery_ours::Which::FURTHEST);
+    const u32 standing = scenery_ours::count_with(HIDING_PLACE);
     if (!found) return false;
     if (is_hidden(job)) {
         const bool is_last = standing < 2;
-        if (is_last) call_game(job.c, routine::BREAK_SCENERY, found);
-        else call_game(job.c, routine::SEND_INTO, found, job.buddy);
+        if (is_last) scenery_ours::break_down(job.c, found);
+        else scenery_ours::bring_beside(job.c, found, job.buddy);
     }
     return is_hidden(job);
 }
@@ -256,10 +249,10 @@ bool UseSkill::act(const Job& job) const {
         take_target(job.c, job.buddy, job.enemy);
         return true;
     case FLY_TO_POINT:
-        call_game(job.c, routine::FLY_TO_PLACE, unit::vehicle(job.buddy), job.of_mind + mind::POINT);
+        vehicles_ours::leap(unit::vehicle(job.buddy), job.of_mind + mind::POINT);
         return true;
     case FLY_TO_ENEMY:
-        call_game(job.c, routine::FLY_TO_THING, unit::vehicle(job.buddy), job.enemy);
+        vehicles_ours::leap_at_unit(unit::vehicle(job.buddy), job.enemy);
         return true;
     case HIDE_ELSEWHERE: return true;
     default: return false;
