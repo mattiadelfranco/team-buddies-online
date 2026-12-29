@@ -220,7 +220,6 @@ void calculations_test_step() {
         plog("calculations test: can't write %s\n", path);
         _Exit(2);
     }
-    g_next_event = ~0ull;                  // no interrupt comes in the middle
     compare_roots(&g_cpu, report);
     compare_angles(&g_cpu, report);
     compare_sines(report);

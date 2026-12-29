@@ -3,4 +3,5 @@
 #pragma once
 #include "shared/settings.h"
 
+void put_usual_options_in_memory();                   // as they are where the players have chosen nothing yet
 void put_options_in_memory(const BattleOptions& chosen);
