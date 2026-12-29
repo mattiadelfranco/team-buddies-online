@@ -69,6 +69,7 @@ for f in "$ROOT"/hd/*; do case "$f" in *.md) ;; *) cp "$f" "$D/maker/" ;; esac; 
 cp "$ROOT"/levels/*.txt "$D/maker/"            # the game's maps and their rules, there for the same reason
 for f in "$ROOT"/values/*.txt; do cp "$f" "$D/maker/values_$(basename "$f")"; done   # the battles' numbers (values/), as hd/
 cp "$ROOT"/sounds/*.txt "$ROOT"/sounds/*.wav "$ROOT"/sounds/*.mp3 "$D/maker/"   # and our own sounds
+for f in "$ROOT"/animations/*.txt; do cp "$f" "$D/maker/animation_$(basename "$f")"; done   # and how units and weapons move
 MAKER=$(cd "$D" && find maker -type f)
 find "$D" -type f -exec chmod 644 {} +
 (cd "$D" && chmod 755 $GAMES TeamBuddies TeamBuddiesLauncher maker/make_game maker/recomp maker/bin/*) # maker/bin/ holds only programs

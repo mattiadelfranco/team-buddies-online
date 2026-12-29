@@ -1,9 +1,10 @@
 // lists_models_test.cpp - test harness: the cases on which the routines of lists_models.cpp and lists_figures.cpp are compared with
-// the game's own (routine_test.h). The models are those of the battle; files, names and bones are made up in memory that is
+// the game's own (routine_test.h). The models are those of the battle; names and bones are made up in memory that is
 // not in use. What reads the disc is not here: a battle that begins runs it.
 #include "game/battle/memory/lists_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/pictures/thing_pictures.h"
+#include "game/data/animations.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
 #include <string>
@@ -117,37 +118,22 @@ void figure_and_thing(RoutineCase& test) {
     test.argument(2, thing.which);
 }
 
-// ---------------------------------------------------------------- files of poses
-void file_to_keep(RoutineCase& test) {
-    const u32 words = 1 + test.random(60);
-    for (u32 i = 0; i < words; i++) test.set32(SPARE_MEMORY + i * 4, any_word(test));
-    if (test.chance(80)) test.set32(SPARE_MEMORY, pose_file::MAGIC);
-    test.argument(0, SPARE_MEMORY);
-    test.argument(1, words * 4 + (words > 1 ? test.random(4) : 0));
-}
-
-struct PoseFile { u32 frames, bones; };
-PoseFile any_poses(RoutineCase& test) {
-    const PoseFile file{1 + test.random(4), 1 + test.random(bone_row::BONES)};
-    const u32 bytes = pose_file::HEAD + file.bones * (pose_file::NAME + file.frames * pose_file::FRAME);
-    for (u32 i = 0; i < bytes; i += 4) test.set32(SPARE_MEMORY + i, any_word(test));
-    set(test, pose_file::frames, SPARE_MEMORY, file.frames);
-    set(test, pose_file::bones, SPARE_MEMORY, file.bones);
-    test.argument(0, SPARE_MEMORY);
-    test.argument(1, test.random(file.frames));
+// ---------------------------------------------------------------- the animations
+const animations::Animation& any_pose(RoutineCase& test) {
+    const u32 number = animations::number_of(test.pick<const char*>({"AGENT0", "AGENT4", "AGENT21", "WEAP_1", "MECH"}));
+    constexpr u32 FRAMES = 500;                      // more than some have: after the last they stay in it
+    test.argument(0, number);
+    test.argument(1, test.random(FRAMES));
     test.argument(2, SPARE_FOR_ANSWER);
-    return file;
+    return animations::numbered(number);
 }
 
 void poses_and_bones(RoutineCase& test) {
-    any_poses(test);
+    any_pose(test);
     test.argument(3, test.chance(50) ? ~0u : test.random(1u << bone_row::BONES));
 }
 
-void poses_and_bone(RoutineCase& test) {
-    const PoseFile file = any_poses(test);
-    test.argument(3, test.random(file.bones));
-}
+void pose_and_bone(RoutineCase& test) { test.argument(3, test.random(any_pose(test).bones())); }
 
 const RoutineTests tests("lists", {
     {"model_add", ra(0x800AD75Cu), lists::model_add, ANSWERS, model_to_add},
@@ -165,9 +151,8 @@ const RoutineTests tests("lists", {
     {"figure_set_model", ra(0x800ADAD8u), lists::figure_set_model, NO_ANSWER, figure_and_thing},
     {"bones_new", ra(0x800ADF94u), lists::bones_new, ANSWERS, place_to_take<BONE_LIST>},
     {"bones_end", ra(0x800AE058u), lists::bones_end, NO_ANSWER, any_bones},
-    {"poses_keep", ra(0x800ADC3Cu), lists::poses_keep, ANSWERS, file_to_keep},
     {"bones_take_pose", ra(0x800ADD90u), lists::bones_take_pose, NO_ANSWER, poses_and_bones},
-    {"pose_of_bone", ra(0x800ADED8u), lists::pose_of_bone, NO_ANSWER, poses_and_bone},
+    {"pose_of_bone", ra(0x800ADED8u), lists::pose_of_bone, NO_ANSWER, pose_and_bone},
 });
 
 }  // namespace

@@ -172,7 +172,7 @@ void read_ground(CPU* c) {
 constexpr u32 FILE_LEVELS = 956, FILE_BALL_MINDS = 958, FIRST_MINDS_FILE = 959;
 
 void read_level(CPU* c) {
-    enum Part : u32 { LEVELS, UNITS, VEHICLES, WEAPONS, SHOTS, MOVES };
+    enum Part : u32 { LEVELS, UNITS, VEHICLES, WEAPONS, SHOTS };
     const battle_storage::ForAWhile memory;
     const u32 file = load_disc_file(FILE_LEVELS, battle_storage::ABOVE);
     level::lay_out(c, setup::map(MATCH_SETUP), parted_file::part(file, LEVELS));
@@ -186,7 +186,7 @@ void read_level(CPU* c) {
     types::list_weapons(parted_file::part(file, WEAPONS));
     types::list_shots(parted_file::part(file, SHOTS));
     unit_types_choose_models(c);
-    models::read_moves(parted_file::part(file, MOVES));
+    models::read_moves();
 }
 
 void read_minds() {

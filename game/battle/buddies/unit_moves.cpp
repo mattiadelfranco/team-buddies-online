@@ -25,7 +25,6 @@ u32 find_clip(u32 moves, u32 place, u32 category) {
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 POSE_FILES = ra(0x800BFFECu);              // -> each pose file in memory
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 
 // ---------------------------------------------------------------- the game's numbers
@@ -462,8 +461,8 @@ void begin_what_cannot_wait(CPU* c, u32 buddy) {
 void take_pose(u32 buddy, u32 part) {
     const u32 its_clip = unit::clip(buddy, part), its_gait = unit::walk(buddy, part);
     if (!unit::bones(buddy, part) || (!its_clip && !its_gait)) return;
-    const u32 file = its_clip ? clip::poses(its_clip) : gait::poses(its_gait);
-    figures::pose_bones(mem_read32(POSE_FILES + 4 * file), (u16)unit::frame(buddy, part), figure::bones(unit::skeleton(buddy)), unit::bones(buddy, part));
+    const u32 its_place = its_clip ? clip::poses(its_clip) : gait::poses(its_gait);
+    figures::pose_bones(figures::animation_at(its_place), (u16)unit::frame(buddy, part), figure::bones(unit::skeleton(buddy)), unit::bones(buddy, part));
     unit::last_busy.set(buddy, mem_read32(STEPS_NOW));
 }
 
@@ -591,7 +590,7 @@ void unit_hands_overhead(u32 buddy) {
     unit::frame.set(buddy, unit::UPPER, last);
     unit::frame_first.set(buddy, unit::UPPER, last);
     unit::frame_last.set(buddy, unit::UPPER, last);
-    figures::pose_bones(mem_read32(POSE_FILES + 4 * clip::poses(the_clip)), (u16)last, figure::bones(unit::skeleton(buddy)), unit::bones(buddy, unit::UPPER));
+    figures::pose_bones(figures::animation_at(clip::poses(the_clip)), (u16)last, figure::bones(unit::skeleton(buddy)), unit::bones(buddy, unit::UPPER));
 }
 
 // ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)

@@ -1,6 +1,7 @@
 // models_clips.cpp - the clips and gaits of a battle, which its movesets and weapons share.
 // Each kind has a list of places (game_list) and its records in one piece of memory.
 #include "game/battle/memory/battle_storage.h"
+#include "figures.h"
 #include "models.h"
 #include "game/battle/memory/lists.h"
 
@@ -12,8 +13,6 @@ const u32 CLIP_LIST = ra(0x800BCAECu), GAIT_LIST = ra(0x800BCB04u);        // ga
 const u32 CLIP_RECORDS = ra(0x800BFFE4u), GAIT_RECORDS = ra(0x800BFFE8u);  // -> the first
 
 const u32 OTHER_UNIT_POSES = ra(0x800BCB20u), LAST_POSES = ra(0x800BCB28u);   // as FIRST_UNIT_POSES
-const u32 POSE_FILE_COUNT = ra(0x800BE728u), POSE_FILES = ra(0x800BFFECu);    // -> each of them
-constexpr u32 MOST_POSE_FILES = 55;
 
 u32 with_place(u32 list, u32 records, u32 size, const Field<s16>& place) {
     const u32 taken = lists::take(list), record = mem_read32(records) + taken * size;
@@ -59,8 +58,7 @@ void make_room() {
 
     constexpr u32 NOT_YET = 0xFFFFFFFF;
     for (const u32 first : {FIRST_UNIT_POSES, OTHER_UNIT_POSES, FIRST_WEAPON_POSES, LAST_POSES}) mem_write32(first, NOT_YET);
-    mem_write32(POSE_FILE_COUNT, 0);
-    for (u32 i = 0; i < MOST_POSE_FILES; i++) mem_write32(POSE_FILES + i * 4, 0);
+    figures::forget_animations();
 }
 
 void free_gait(u32 one) { lists::give_back(GAIT_LIST, (u32)gait::place(one)); }
