@@ -12,7 +12,9 @@
   snow and the moon's mushrooms** have them as well, and so do the **houses, the church, the post office, the farm, the windmill, the dog house, the tent and the
   mechs' hall**: all stand where they stood, and a map full of trees is drawn faster.
   The statues, the temples, what is Japanese, the furniture and the small things have them too.
-  So do the pair of Buddies in the biplane, the four glass towers and the mittens of who throws snowballs.
+  So do the pair of Buddies in the biplane, the four glass towers, the mittens of who throws snowballs,
+  the hangar, the house of cake, the building with the sphere, the generator, the charger, the frozen scientist, and the pillars, doors
+  and ruins of the story's square.
 - **Story Mode is a game of its own**: it opens the game as it was in 0.19, with its menus, its look and your saves, while Online and
   Offline Battle run in the new one. The first time, battles are ready first and the story gets ready in the background: its page
   shows how far it is. Custom weapons and Buddy packs are for battles only. It takes about 80 MB more on the disk.

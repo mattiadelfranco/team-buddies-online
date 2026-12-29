@@ -1,12 +1,13 @@
-"""The characters of a battle that have no Buddy's body: the baddies, Hooley, the general and his two machines"""
+"""The characters of a battle that have no Buddy's body: the baddies, Hooley, the general and his two machines, the frozen scientist"""
 import math
 
 from shapes.animal_parts import Barrel, Body, Box, FOOT, Upright, across, oval, part, smooth, tube
-from shapes.palette import (BOOT, BUCKLE, COAT, DARK, GENERAL, GLOVE, HELMET, HOOD, HOOLEY, HOOLEY_FOOT, MECH, MECH_GLASS, MECH_LOW, MITTEN, PALE,
-                            SHEET_WHITE, STEEL, WHITE)
-from shapes.solid import MIDDLE, block, both, slab, turned_on
+from shapes.palette import (BOOT, BOOT_SKY, BRIGHT_RED, BUCKLE, COAT, COAT_SHADE, COAT_WHITE, DARK, GENERAL, GLOVE, HAIR, HELMET, HOOD, HOOLEY, HOOLEY_FOOT,
+                            MECH, MECH_GLASS, MECH_LOW, MITTEN, ORANGE, PALE, POST_BROWN, RED_SHADE, SHEET_WHITE, STEEL, WHITE)
+from shapes.solid import MIDDLE, block, both, rect, slab, turned_on
 
 AHEAD = ((0, 0, 1), (0, 1, 0), (1, 0, 0))      # a mesh whose first axis is ahead
+LEANING = ((0, 1, 0.025), (-1, 0, 0), (0, 0.025, -1))
 UP = ((0, 1, 0), (0, 0, 1), (-1, 0, 0))        # ... is up, as a Buddy's body has it
 
 
@@ -146,6 +147,35 @@ def general():
             "left hand": hand(0xC25BBBCA, -1), "left fingers": fingers(0x17076467, -1)}
 
 
+# ---------------------------------------------------------------- the frozen scientist
+def frozen_scientist():
+    """Stiff with cold, his hands up: a frown over tall eyes, a red mouth, a badge with a 2 on his coat"""
+    body = Upright(COAT_WHITE, 137, 101, 527, rows=20, sides=30)
+    light, brow = oval(20, 402, 6, 9, 10), [(8, 424), (66, 438), (66, 458), (12, 446)]
+    eye = oval(29, 380, 18, 36, 24)
+    face = [(-88, 300), (88, 300), (98, 340), (98, 440), (80, 474), (-80, 474), (-98, 440), (-98, 340)]
+    two = [(60, 262), (94, 262), (94, 226), (68, 226), (68, 210), (95, 210), (95, 200), (57, 200), (57, 236), (83, 236), (83, 252), (60, 252)]
+    pieces = [body.body(), body.band(HAIR, 348, 444, axis="y"), body.band(DARK, 338, 350, 2, "y"), body.band(COAT_SHADE, 304, 318, axis="y"),
+              body.painted(COAT_WHITE, face, layer=3),
+              body.lines(DARK, [(-88, 300), (-98, 340), (-98, 440), (-80, 474)], [(88, 300), (98, 340), (98, 440), (80, 474)], width=5, layer=4),
+              body.painted(DARK, eye, across(eye), layer=5), body.painted(WHITE, light, [(x - 40, y) for x, y in light], layer=6),
+              body.painted(DARK, brow, across(brow), layer=6), body.painted(DARK, [(-76, 342), (76, 342), (0, 250)], layer=5),
+              body.painted(BRIGHT_RED, [(-64, 335), (64, 335), (0, 260)], layer=6), body.painted(RED_SHADE, [(0, 335), (64, 335), (0, 260)], layer=7),
+              body.lines(DARK, [(118, 300), (60, 292), (24, 236), (-4, 222), (-60, 262), (-112, 270)], width=6, layer=4),
+              body.painted(COAT_SHADE, [(-12, 118), (0, 118), (4, 222), (-8, 228)], layer=4),
+              *(body.painted(look, oval(-36, y, r, r, 14), layer=n) for y in (218, 162) for look, r, n in ((POST_BROWN, 18, 5), (ORANGE, 11, 6))),
+              body.painted(DARK, rect(38, 114, 184, 290), layer=5), body.painted(BUCKLE, rect(47, 105, 193, 281), layer=6),
+              body.painted(BRIGHT_RED, [(152 - x, y) for x, y in two[::-1]], layer=7)]
+    shoe = [(0, 66, -62, 44, 60), (0, 62, 0, 58, 62), (0, 48, 62, 66, 46), (0, 38, 104, 56, 36)]
+    foot = lambda x, turn: tube(BOOT_SKY, shoe).turned("y", turn).moved(x, 0, 34)
+    fist = lambda x, y, z, tilt: [p.turned("z", tilt).moved(x, y, z)
+                                  for p in (tube(GLOVE, [(0, -44, 0, 30, 36), (0, -6, 0, 42, 42), (0, 36, 0, 38, 38)]),
+                                            tube(GLOVE, [(-22, -20, 34, 17, 15), (-26, 14, 48, 15, 14)]))]
+    return {"whole": part(0x78238A37, MIDDLE,
+                          [*(p.turned("z", 3).moved(-10, 0, 0) for p in pieces), foot(-142, 38), foot(118, -38), *fist(-204, 346, 60, 24),
+                           *fist(174, 346, 30, -26)], turn=LEANING)}
+
+
 # ---------------------------------------------------------------- his machines
 SEAM = 396                                     # how high the line between their two halves is
 CENTRE = (-7, 0, 18)
@@ -185,4 +215,4 @@ def laser_machine():
 
 
 MODELS = {"ghost": ghost, "baddie": baddie, "Hooley": hooley, "general": general, "cannon machine": cannon_machine, "laser machine": laser_machine,
-          "mittens": mittens}
+          "mittens": mittens, "frozen scientist": frozen_scientist}

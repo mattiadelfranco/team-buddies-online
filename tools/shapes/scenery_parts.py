@@ -45,6 +45,28 @@ def bent(piece, to):
     return Piece(piece.look, [([to(p) for p in corners], [way(p, n) for p, n in zip(corners, ways)]) for corners, ways in piece.faces])
 
 
+def creased(piece, heights):
+    """The piece with corners at those heights too, so that it can be bent there"""
+    faces = piece.faces
+    for level in heights:
+        cut = []
+        for corners, ways in faces:
+            shape = list(zip(corners, ways))
+            for sign in (1, -1):                 # what of the face is above, then what is below
+                kept = []
+                for (p, m), (q, n) in zip(shape, shape[1:] + shape[:1]):
+                    a, b = sign * (p[1] - level), sign * (q[1] - level)
+                    if a >= 0:
+                        kept.append((p, m))
+                    if a * b < 0:
+                        s = a / (a - b)
+                        kept.append((tuple(v + (w - v) * s for v, w in zip(p, q)), norm([v + (w - v) * s for v, w in zip(m, n)])))
+                if len(kept) > 2 and max(sign * (p[1] - level) for p, _ in kept) > 1e-6:
+                    cut.append(([p for p, _ in kept], [n for _, n in kept]))
+        faces = cut
+    return Piece(piece.look, faces)
+
+
 def swept(look, outline, profile, corner=0.2):
     """A long thing along z whose width and height change: outline is that of its section, x from -1 to 1 and y from 0 to 1; profile
     has [(z, half its width, its foot, its height)...] along it"""
