@@ -4115,7 +4115,7 @@ static std::vector<std::string> s_ed_map;    // tb_tbmap.py's arguments for the 
 static bool s_ed_importing;                  // s_ed_job is that (else prepare.py)
 static std::string s_ed_entry;               // the open map's base map entry (0512-0557): the only level it changes
 static std::wstring s_ed_map_name;           // the open map's name
-static std::atomic<int> s_ed_latest_state{0}; // the newest release: 0 not asked, 1 asking, 2 known
+static std::atomic<int> s_ed_latest_state{0}; // the newest release for this launcher: 0 not asked, 1 asking, 2 known
 static std::wstring s_ed_latest;
 static const int kEdPort = 8790;             // the first port tried
 // The oldest editor this launcher runs: older ones had no token (v0.1.2, anyone could post to it), let a request
@@ -4291,9 +4291,8 @@ static void ed_worker() {
     if (s_ed_need_install) {
         std::wstring tag, err;
         ed_set_step(T(L"Asking GitHub for the level editor"));
-        if (!editor_latest(tag, err)) return fail(err);
-        if (tag.empty()) return fail(T(L"the level editor has no release yet"));
-        if (update_newer(kEditorMin, tag)) return fail(TF(L"the level editor's release ({0}) is older than this launcher needs ({1})", {tag, kEditorMin}));
+        if (!editor_newest(kEditorMin, tag, err)) return fail(err);
+        if (tag.empty()) return fail(T(L"the level editor has no release for this launcher yet"));
         const std::wstring zip = root + L"download.zip";
         ed_set_step(T(L"Downloading the level editor ") + tag);
         if (!editor_download(tag, zip, s_ed_progress, err)) return fail(err);
@@ -4621,7 +4620,7 @@ static void ed_update() { // a newer release: the running editor stops, the new 
 }
 static void ed_latest_worker() {
     std::wstring tag, err;
-    editor_latest(tag, err);
+    editor_newest(kEditorMin, tag, err);
     { std::lock_guard<std::mutex> l(s_ed_mutex); s_ed_latest = tag; }
     s_ed_latest_state = 2;
     plat::post(MSG_ONLINE, 0); // a redraw

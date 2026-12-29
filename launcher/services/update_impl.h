@@ -24,6 +24,17 @@ std::wstring without_v(const std::wstring& t);
 std::string ascii(const std::wstring& w); // only for checked names
 // the string value of a key of the outermost JSON object ("" if missing)
 std::string json_field(const std::string& j, const char* key);
+struct Release {           // one of a repository's releases on GitHub
+    std::wstring tag;      // a valid_tag
+    bool prerelease = false;
+    std::string notes;     // its text, markdown (UTF-8), as untrusted as the rest
+};
+// GitHub's list of releases (JSON), as it answers: drafts and those whose tag is no version are left out. false: no such list
+bool read_releases(const std::string& json, std::vector<Release>& list);
+// the tag of the newest release from version oldest on, pre-releases left out; "" if none
+std::wstring newest_release(const std::vector<Release>& list, const std::wstring& oldest);
+std::wstring releases_path(const wchar_t* repo); // the API path of a repository's list
+const size_t kReleasesBytes = 4 << 20;
 // the SHA-256 (lowercase hex) SHA256SUMS.txt lists for name ("hash  name" lines), "" if none
 std::string listed_hash(const std::string& sums, const std::string& name);
 std::string hex(const unsigned char* p, size_t n);

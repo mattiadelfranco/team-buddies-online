@@ -84,11 +84,13 @@ game's 20 BATTLE SELECT maps, and the story's levels and the tutorial, which the
 without the story: `tb_tbmap.py --new`; their pictures are the editor's ground pictures) and **Empty map** make a new one, **Create with AI** an
 empty one with the editor open on its AI section (`?go=ai`), **Edit** opens one of yours. A strip over the list says what the editor is doing.
 
-1. The first time the editor's latest release for this system is downloaded (`teambuddies-editor-<version>-<system>.zip`,
+1. The first time the editor's newest release for this launcher (from `kEditorMin` on) and this system is downloaded (`teambuddies-editor-<version>-<system>.zip`,
    checked against its `SHA256SUMS.txt`, which must carry a valid `SHA256SUMS.txt.sig` by the editor's key
-   (`launcher/services/editor_key.inc`, made and used by `tools/sign_editor.sh`); `editor_latest` / `editor_download` in `update.cpp` and
+   (`launcher/services/editor_key.inc`, made and used by `tools/sign_editor.sh`); `editor_newest` / `editor_download` in `update.cpp` and
    `update_linux.cpp`): the editor and a Python of its own with numpy and Pillow, unpacked into `leveleditor/`
    next to the launcher (`editor/`, `python/`). A newer release shows an Update button.
+   Launchers up to 0.19 take the release that GitHub marks as the latest, whatever it is: that mark stays on 0.4.3, the last one made
+   for them, and an editor from 0.5.0 on is published without it (`gh release create --latest=false`).
 2. The game gives the files that the editor reads (`--editor-data <dir>`, `game/app/launcher_files.cpp`). Without a disc: those that its
    battles are played with, into `leveleditor/data/game/`, again after each update of the game; the maps are then made for the HD graphics.
    With the disc: BUDDIES.DAT and the code files, once, into `leveleditor/data/<disc code>/`. The editor's `prepare.py` unpacks the levels and
