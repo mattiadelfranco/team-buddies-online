@@ -119,8 +119,9 @@ struct HwRenderer : Renderer {
     size_t run_from = 0;
     virtual bool joins() const { return false; }
     static constexpr int BLEND_TIMES = 4; // batch_mode after the PlayStation's four
-    float blend_source() const { static const float f[5] = {0.5f, 1.0f, 1.0f, 0.25f, 1.0f}; return batch_over > 0 ? batch_over : f[batch_mode]; }
-    float blend_target() const { return batch_over > 0 ? 1 - batch_over : batch_mode == 0 ? 0.5f : 1.0f; }
+    // how much counts of what is drawn, and of what is there, in a see-through batch of that mode and `over`
+    static float blend_source(int mode, float over) { static const float f[5] = {0.5f, 1.0f, 1.0f, 0.25f, 1.0f}; return over > 0 ? over : f[mode]; }
+    static float blend_target(int mode, float over) { return over > 0 ? 1 - over : mode == 0 ? 0.5f : 1.0f; }
     HwRect batch_scissor = {};
     bool dirty[16][32] = {};       // 32x32 tiles needing a copy to the sampling texture
     bool any_dirty = false;

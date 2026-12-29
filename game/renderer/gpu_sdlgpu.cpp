@@ -670,26 +670,23 @@ struct SdlGpuRenderer : HwRenderer {
     bool joins() const override { return true; } // a pass of its own for every change of blending costs more than what it draws
     void draw_run(SDL_GPURenderPass* rp, const Run& run, Uint32 off, Uint32 from, Uint32 n, Deep deep) {
         if (!target_view(rp, run.scissor.x0, run.scissor.y0, run.scissor.x1, run.scissor.y1, deep_from(run.deep), deep_to(run.deep, run.thing, deep))) return;
-        batch_mode = run.mode; batch_over = run.over; // blend_source(), blend_target()
+        const float source = blend_source(run.mode, run.over), to = blend_target(run.mode, run.over);
         SDL_GPUGraphicsPipeline* opaque = run.kind != 1 ? pipe(P_MAIN, 0, RGBA8, MS, deep) : nullptr;
         SDL_GPUGraphicsPipeline* blend = run.kind != 0 && deep != DEPTH_ONLY ? pipe(P_MAIN, 1 + run.mode, RGBA8, MS, deep) : nullptr;
         if (deep == DEPTH_ONLY ? !opaque : (run.kind != 1 && !opaque) || (run.kind != 0 && !blend)) return;
         const SDL_GPUBufferBinding vb = {vbuf, off};
         SDL_BindGPUVertexBuffers(rp, 0, &vb, 1);
-        auto draw = [&](SDL_GPUGraphicsPipeline* p, int pass, float source) {
+        auto draw = [&](SDL_GPUGraphicsPipeline* p, int pass, float strength) {
             SDL_BindGPUGraphicsPipeline(rp, p);
             bind(rp, {{0, copy}, {2, batch_back ? back_tex : icon}, {5, glyph_tex}, {7, cells_tex}});
-            if (p == blend) {
-                const float to = blend_target();
-                SDL_SetGPUBlendConstants(rp, SDL_FColor{to, to, to, 1.0f});
-            }
-            push(make_cb(pass, source));
+            if (p == blend) SDL_SetGPUBlendConstants(rp, SDL_FColor{to, to, to, 1.0f});
+            push(make_cb(pass, strength));
             SDL_DrawGPUPrimitives(rp, n, 1, from, 0);
         };
         if (deep == DEPTH_ONLY) draw(opaque, run.kind == 2, 1.0f); // of a see-through picture what is not
         else if (run.kind == 0) draw(opaque, 0, 1.0f);
-        else if (run.kind == 1) draw(blend, 0, blend_source());
-        else { draw(opaque, 1, 1.0f); draw(blend, 2, blend_source()); }
+        else if (run.kind == 1) draw(blend, 0, source);
+        else { draw(opaque, 1, 1.0f); draw(blend, 2, source); }
     }
 
     // ------------------------------------------------------------ the HD ground from the card's memory (hd_card.h)
@@ -902,9 +899,8 @@ struct SdlGpuRenderer : HwRenderer {
                     batch_back = d.picture; // bind()'s sampler
                     if (d.picture) bind(rp, {{0, copy}, {2, back_tex}}); else bind(rp, {{0, copy}});
                     batch_back = false;
-                    batch_mode = d.mode; batch_over = d.over; // blend_source(), blend_target()
-                    if (d.kind) { const float to = blend_target(); SDL_SetGPUBlendConstants(rp, SDL_FColor{to, to, to, 1.0f}); }
-                    push(make_cb(0, d.kind ? blend_source() : 1.0f));
+                    if (d.kind) { const float to = blend_target(d.mode, d.over); SDL_SetGPUBlendConstants(rp, SDL_FColor{to, to, to, 1.0f}); }
+                    push(make_cb(0, d.kind ? blend_source(d.mode, d.over) : 1.0f));
                     if (d.how == HdCard::GROUND || d.how == HdCard::MODEL) {
                         const bool ground = d.how == HdCard::GROUND;
                         const SDL_GPUBufferBinding vb = {ground ? card_tris : model_buf, ground ? sent.tris : sent.models};
