@@ -26,7 +26,7 @@ struct Texel { int x, y; };
 Texel texel_at(const MeshFace& face, u32 corner, const Look& look) {
     const thing_pictures::Picture& its = thing_pictures::picture(look.picture);
     const auto on_sheet = [](u32 first, int further) { return (int)((first + (u32)further) % SHEETS_EDGE) - (int)(first % SHEETS_EDGE); };
-    return {on_sheet(its.left, look.picture_moved + face.picture[corner].x), on_sheet(its.top, face.picture[corner].y)};
+    return {on_sheet(its.place.left, look.picture_moved + face.picture[corner].x), on_sheet(its.place.top, face.picture[corner].y)};
 }
 
 Box box_of(const MeshFace& face, const Look& look) {

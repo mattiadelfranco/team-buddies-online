@@ -4,7 +4,6 @@
 #include "game/battle/pictures/thing_pictures.h"
 #include "figures.h"
 #include "models.h"
-#include "game/battle/pictures/thing_pictures.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/buddies/units.h"
 #include <algorithm>
@@ -14,8 +13,6 @@ namespace {
 
 const u32 WITH_EVERY_MESH = ra(0x800BD970u);       // not 0: what is read now are the models of the scenery (ground_level.cpp)
 const u32 MATCH_SETUP = ra(0x8004B394u);           // namespace setup
-
-const u32 ROUTINE_PALETTE = ra(0x800413A4u);       // (a picture) -> its colours
 
 u32 length(u32 marked) { return marked & ~1u; }
 
@@ -59,26 +56,10 @@ void keep(const Box& box, u32 low_corner, u32 high_corner) {
 }
 
 // ---------------------------------------------------------------- a part
-// Where a drawing command finds a picture
-struct PicturePlace { u16 palette = 0, page = 0; u32 x = 0, y = 0; };
-
-PicturePlace place_of(u32 picture, u32 palette) {
-    constexpr u32 X_IN_PAGE = 0x3F;
-    if (!picture) return {};
-    const u32 depth = named_picture::flags(picture) & named_picture::DEPTH, x = (u16)named_picture::x(picture);
-    PicturePlace place{palette ? colour_table::code(palette) : (u16)0, named_picture::page(picture), x, (u8)named_picture::y(picture)};
-    if (depth == named_picture::COLOURS_16) place.x = (x & X_IN_PAGE) * 4;
-    else if (depth == named_picture::COLOURS_256) place.x = (x & X_IN_PAGE) * 2;
-    else if (depth == named_picture::COLOURS_ALL) place.x = x & X_IN_PAGE;
-    return place;
-}
-
-void set_picture(CPU* c, u32 part) {
+void set_picture(u32 part) {
     const u32 name = part + mesh_part::NAME;       // the name of its bone comes there afterwards
     mem_write8(name + mesh_part_file::PICTURE_BYTES, 0);
-    const u32 picture = thing_pictures::record_of(thing_pictures::name_at(name));
-    const u32 palette = picture ? call_game(c, ROUTINE_PALETTE, picture) : 0;
-    put_picture(part, palette ? picture : 0, palette);
+    put_picture(part, thing_pictures::find(thing_pictures::name_at(name)));
 }
 
 void set_place_at_rest(u32 part, u32 data) {
@@ -91,14 +72,14 @@ void set_place_at_rest(u32 part, u32 data) {
     figures::lay_bone(part + mesh_part::AT_REST, rest);
 }
 
-void read_part(CPU* c, u32 part, u32 data) {
+void read_part(u32 part, u32 data) {
     set_place_at_rest(part, data);
     mesh_part::plain_colour.set(part, mesh_part_file::plain_colour(data));
     const Box box = as_at_rest(part, shots::get(mesh_part_file::low_corner, data), shots::get(mesh_part_file::high_corner, data));
     keep(box, mesh_part::low_corner.at(part, 0), mesh_part::high_corner.at(part, 0));
 
     copy_words(part + mesh_part::NAME, data + mesh_part_file::PICTURE, mesh_part_file::PICTURE_BYTES);
-    set_picture(c, part);
+    set_picture(part);
     copy_words(part + mesh_part::NAME, data + mesh_part_file::NAME, mesh_part::NAME_BYTES);
     mesh_part::tint.set(part, 0);
     mesh_part::half_50.set(part, 1);
@@ -117,7 +98,7 @@ void set_middle(u32 its_mesh, const Box& box) {
 struct Read { u32 after_mesh, after_data; };       // -> behind what it wrote, and behind what it read
 
 // A mesh from its data: its head, its parts, then what is drawn of each
-Read read_mesh(CPU* c, u32 its_mesh, u32 data) {
+Read read_mesh(u32 its_mesh, u32 data) {
     for (u32 at = its_mesh; at < its_mesh + mesh::HEAD; at += 4) mem_write32(at, 0);
     copy_words(its_mesh + mesh::NAME, data + mesh_file::NAME, mesh::NAME_BYTES);
     mesh::half_0.set(its_mesh, mesh_file::half_4(data));
@@ -129,7 +110,7 @@ Read read_mesh(CPU* c, u32 its_mesh, u32 data) {
     u32 to = parts + count * mesh_part::SIZE, from = data + length(mesh_file::head_bytes(data));
     for (u32 number = 0; number < count; number++) {
         const u32 part = parts + number * mesh_part::SIZE;
-        read_part(c, part, from);
+        read_part(part, from);
         from += length(mesh_part_file::head_bytes(from));
         const u32 marked = mem_read32(from), kept = marked & ~3u;
         from += 4;
@@ -156,15 +137,13 @@ Kept kept_of(u32 count) {
 
 } // namespace
 
-void put_picture(u32 part, u32 picture, u32 palette) {
-    const PicturePlace place = place_of(picture, palette);
-    mesh_part::picture.set(part, (u16)thing_pictures::number_of(picture));
-    mesh_part::picture_palette.set(part, place.palette);
-    mesh_part::picture_page.set(part, place.page);
-    mesh_part::picture_begins.set(part, (u16)((place.x & 0xFF) | place.y << 8));
+void put_picture(u32 part, thing_pictures::Number picture) {
+    const u32 first_row = thing_pictures::picture(picture).first_row;
+    mesh_part::picture.set(part, (u16)(first_row == thing_pictures::NO_ROW ? thing_pictures::NONE : picture));
+    mesh_part::picture_colours.set(part, (u16)first_row);
 }
 
-u32 read_model(CPU* c, u32 file) {
+u32 read_model(u32 file) {
     const u32 count = model::mesh_count(file);
     const u32 made = battle_storage::take_all_below();
     const Kept kept = kept_of(count);
@@ -177,7 +156,7 @@ u32 read_model(CPU* c, u32 file) {
     copy_words(made, file, mesh_file::MESHES);
     u32 to = made + mesh_file::MESHES + count * 4, data = file + mesh_file::MESHES, place = made + model::mesh.offset;
     for (u32 number = 0; number < count; number++) {
-        const Read read = read_mesh(c, to, data);
+        const Read read = read_mesh(to, data);
         data = read.after_data;
         if (number < kept.first || number > kept.last) continue;   // the next one is written over it
         mem_write32(place, to);
@@ -188,16 +167,7 @@ u32 read_model(CPU* c, u32 file) {
     return made;
 }
 
-void set_picture_place(u32 at, u32 picture, u32 palette) {
-    const PicturePlace place = place_of(picture, palette);
-    picture_place::palette.set(at, place.palette);
-    picture_place::page.set(at, place.page);
-    if (picture) picture_place::x.set(at, (u16)place.x);           // without a picture that stays as it was
-    picture_place::y.set(at, (u16)place.y);
-}
-
 // ---------------------------------------------------------------- still called by their addresses (recomp/models.inc)
-u32 read_model(CPU* c) { return read_model(c, c->r[4]); }                                // ENG 8009EA9C
-void set_picture_place(CPU* c) { set_picture_place(c->r[4], c->r[5], c->r[6]); }         // ENG 8009F4EC
+u32 read_model(CPU* c) { return read_model(c->r[4]); }                                // ENG 8009EA9C
 
 } // namespace models

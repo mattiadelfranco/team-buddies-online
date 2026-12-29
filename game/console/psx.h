@@ -159,8 +159,6 @@ u16* gpu_vram();
 void gpu_vram_touch(int x, int y, int w, int h);
 u32 gpu_vram_now();
 u32 gpu_vram_changed(int x, int y, int w, int h);
-const u16* gpu_vram_shared(); // VRAM from uploads, fills and copies only: the same on every machine of a session
-void gpu_vram_write(int x, int y, int w, int h, const u16* data); // outside the GP0 stream, as an upload
 struct DisplayInfo {
     int x, y, w, h;      // in VRAM pixels (w is in 24-bit pixels when depth24)
     bool depth24;

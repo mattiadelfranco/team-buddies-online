@@ -21,8 +21,6 @@ const u32 MODEL_COUNT = ra(0x800C05D4u);           // u16
 const u32 MODELS = ra(0x800BE0E4u);                // -> each model, by its number; 0 none
 const u32 MODEL_ROWS = ra(0x800BE56Cu);            // for each kind of thing -> its row of numbers of models, s16; 0 none
 
-const u32 ROUTINE_COLOURS = ra(0x800413A4u);       // (a named_picture) -> its colour_table, 0 none
-
 s16 number_of_model(u32 kind, u32 which) {
     const u32 row = mem_read32(MODEL_ROWS + kind * 4);
     return row ? (s16)mem_read16(row + which * 2) : NO_MODEL;
@@ -63,20 +61,18 @@ void copy_model(u32 copy, u32 a_model) {
     }
 }
 
-void put_picture_on_model(CPU* c, u32 a_model, u32 picture) {
+void put_picture_on_model(u32 a_model, thing_pictures::Number picture) {
     for (u32 i = 0; i < model::mesh_count(a_model); i++) {
         const u32 a_mesh = model::mesh_at(a_model, i);
         for (u32 number = 0; number < (u16)mesh::part_count(a_mesh); number++)
-            models::put_picture(mesh::parts(a_mesh) + number * mesh_part::SIZE, picture, picture ? call_game(c, ROUTINE_COLOURS, picture) : 0);
+            models::put_picture(mesh::parts(a_mesh) + number * mesh_part::SIZE, picture);
     }
 }
 
-// The colour tables of the video memory lie one over the other: so many further down are other colours of the same picture
-void change_colours(u32 a_mesh, s16 tables) {
-    constexpr u32 NEXT_TABLE = 64;                 // in colour_table::code
+void change_colours(u32 a_mesh, s16 rows) {
     for (u32 number = 0; number < (u16)mesh::part_count(a_mesh); number++) {
         const u32 part = mesh::parts(a_mesh) + number * mesh_part::SIZE;
-        if (mesh_part::half_50(part)) mesh_part::picture_palette.set(part, (u16)(mesh_part::picture_palette(part) + (u32)tables * NEXT_TABLE));
+        if (mesh_part::half_50(part) && mesh_part::picture(part)) mesh_part::picture_colours.set(part, (u16)(mesh_part::picture_colours(part) + rows));
     }
 }
 
@@ -119,22 +115,22 @@ s16 read_models(CPU* c, s16 which_file) {
     const u32 file = load_disc_file((u32)(s32)which_file, battle_storage::ABOVE);
     if (parted_file::mark(file) == parted_file::MARK) {
         for (u32 number = 0; number < parted_file::count(file); number++)
-            add_model(models::read_model(c, parted_file::part(file, number)));
+            add_model(models::read_model(parted_file::part(file, number)));
     } else {
-        add_model(models::read_model(c, file));
+        add_model(models::read_model(file));
     }
     battle_storage::give_back(file, battle_storage::ABOVE);
     return (s16)(mem_read16(MODEL_COUNT) - 1);
 }
 
-s16 add_copy(CPU* c, s16 number, u32 picture) {
+s16 add_copy(s16 number, thing_pictures::Number picture) {
     const u32 a_model = mem_read32(MODELS + (u32)(s32)number * 4);
     const u32 copy = battle_storage::take(bytes_of_model(a_model));
     copy_model(copy, a_model);
-    put_picture_on_model(c, copy, picture);
+    put_picture_on_model(copy, picture);
     if (picture) {
-        models::copy_words(copy + model::NAME, picture, mesh_part_file::PICTURE_BYTES);
-        mem_write8(copy + model::NAME + mesh_part_file::PICTURE_BYTES, 0);
+        const std::string& name = thing_pictures::picture(picture).name;
+        for (u32 i = 0; i <= mesh_part_file::PICTURE_BYTES; i++) mem_write8(copy + model::NAME + i, i < name.size() ? (u8)name[i] : 0);
     }
     return add_model(copy);
 }
@@ -150,9 +146,9 @@ void fill_row(u32 kind, s16 which, const std::string& name) {
     mem_write16(row + (u32)(s32)which * 2, (u16)find_model(name));
 }
 
-void change_colours_of(u32 kind, u16 which, s16 tables) {
+void change_colours_of(u32 kind, u16 which, s16 rows) {
     const u32 a_model = model_of(kind, which);
-    for (u32 i = 0; a_model && i < model::mesh_count(a_model); i++) change_colours(model::mesh_at(a_model, i), tables);
+    for (u32 i = 0; a_model && i < model::mesh_count(a_model); i++) change_colours(model::mesh_at(a_model, i), rows);
 }
 
 } // namespace figures
@@ -163,14 +159,11 @@ namespace lists {
 using namespace figures;
 
 u32 models_read(CPU* c) { return (u32)(s32)read_models(c, (s16)c->r[4]); }   // ENG 800AD424
-u32 model_copy(CPU* c) { return (u32)(s32)add_copy(c, (s16)c->r[4], c->r[5]); }   // ENG 800AD51C
 u32 model_add(CPU* c) { return (u32)(s32)add_model(c->r[4]); }     // ENG 800AD75C
 u32 model_find(CPU* c) { return find_model_and_tell(c->r[4], c->r[5]); }   // ENG 800AD790
 u32 model_named(CPU* c) { return model_numbered(find_model(name_at(c->r[4]))); }   // ENG 800AD874
 u32 model_number_named(CPU* c) { return (u32)(s32)find_model(name_at(c->r[4])); }   // ENG 800AD894
 void models_make_row(CPU* c) { make_row(c->r[4], (u16)c->r[5]); }  // ENG 800AD8B8
 void models_fill_row(CPU* c) { fill_row(c->r[4], (s16)c->r[5], name_at(c->r[6])); }   // ENG 800AD934
-void model_change_colours(CPU* c) { change_colours_of(c->r[4], (u16)c->r[5], (s16)c->r[6]); }   // ENG 800AD988
-void mesh_change_colours(CPU* c) { change_colours(c->r[4], (s16)c->r[5]); }   // ENG 8009F584
 
 } // namespace lists

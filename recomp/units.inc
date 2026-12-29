@@ -103,7 +103,6 @@
     {"GAME", 0x800E2EBCu, "if (ours_run(c, OURS_UNITS, 0x800E2EBCu, unit_type_from_disc)) return;"},
     {"GAME", 0x800E32D8u, "if (ours_run(c, OURS_UNITS, 0x800E32D8u, unit_type_measure)) return;"},
     {"GAME", 0x800E3400u, "if (ours_run(c, OURS_UNITS, 0x800E3400u, units_begin_lists)) return;"},
-    {"GAME", 0x800E3458u, "if (ours_run(c, OURS_UNITS, 0x800E3458u, units_colour_tables)) return;"},
     {"GAME", 0x800E3650u, "if (ours_run(c, OURS_UNITS, 0x800E3650u, units_place_for_buddy)) return;"},
     {"GAME", 0x800E36A4u, "if (ours_run(c, OURS_UNITS, 0x800E36A4u, units_place_for_animal)) return;"},
     {"GAME", 0x800E36E8u, "if (ours_run(c, OURS_UNITS, 0x800E36E8u, units_place_for_placed)) return;"},

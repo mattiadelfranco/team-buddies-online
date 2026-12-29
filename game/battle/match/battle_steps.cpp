@@ -98,7 +98,6 @@ void step_message() {
 void make_ready(CPU* c) {
     for (u32 i = 0; i < TEAMS_WITH_CHOSEN_COLOUR; i++) team::colour.set(team_at(i), setup::colours(MATCH_SETUP, i));
     effects::take_memory();
-    units_colour_tables(c);
     crates::sky_begin(c);
     types::make_weapons(c);
     types::make_shots(c);

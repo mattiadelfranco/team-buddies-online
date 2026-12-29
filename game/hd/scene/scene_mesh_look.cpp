@@ -150,7 +150,6 @@ template <class MakeMesh> const HdSolid& kept_solid(u64 hash, const Look& look, 
 // Its light is even: it is glass, ice or a glow
 void add_half_seen(Drawing& drawing, const PlacedMesh& placed) {
     constexpr u8 AS_IT_IS = 128;               // of a picture's colours
-    constexpr u32 HOW_MIXED = 5;               // in the number of the picture's page
     Pictured pictured;
     const PicturePart picture = picture_of(placed.look, placed.mesh).value_or(PicturePart{});
     pictured.picture = kept_cut_out(picture, Dots::WHOLLY_THERE);
@@ -159,9 +158,8 @@ void add_half_seen(Drawing& drawing, const PlacedMesh& placed) {
         const float across = (float)(placed.look.picture_moved + point.x - picture.left), down = (float)(point.y - picture.top);
         return HdPictured::Place{across / (float)(picture.right - picture.left + 1), down / (float)(picture.bottom - picture.top + 1)};
     };
-    pictured.how_mixed = thing_pictures::picture(placed.look.picture).page >> HOW_MIXED & 3;
     Triangles plain;
-    plain.blend = pictured.how_mixed == 0 ? Blend::COVERS : pictured.how_mixed == 2 ? Blend::TAKEN_AWAY : Blend::ADDED;
+    plain.blend = Blend::COVERS;               // half and half, as the picture
     plain.share = 0.5f;
     const u32 colour = placed.look.plain_colour;
     float middle[3] = {};
