@@ -26,6 +26,8 @@ How the build works: `docs/BUILDING.md`.
   - `game/data/` — the disc's data as the game gets it: the converter's files, or a custom level's (`custom_levels.h`) or weapon set's in
     their place; the maps there are to choose from (`battle_maps.h`); how the game's maps are laid out, and their rules, come from our
     texts, `levels/` (`level_texts.h`).
+    The numbers of weapons, shots, vehicles, units, toys, power-ups and recipes are ours to change, in `values/*.txt`: they take the
+    place of the disc's (`battle_values.h`). A change there changes the battles: `PROTO` stays, the game compares the numbers by itself.
   - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.
   - `game/platform/` — window, sound, pads: `game/platform/windows/`, and `game/platform/sdl/` for Linux and macOS.
   - `game/console/` — the PlayStation in native code. `game/recompiled/` — the bridge to the recompiled libraries (`rec.h`, `routines.h`, `ra()`, and `call_game`, the one way to call them).
