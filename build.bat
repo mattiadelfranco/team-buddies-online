@@ -55,6 +55,7 @@ rem how the game's maps are laid out
 xcopy /d /y /q "%ROOT%levels\*.txt" "%ROOT%build\levels\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%values\*.txt" "%ROOT%build\values\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%animations\*.txt" "%ROOT%build\animations\" >nul || exit /b 1
+xcopy /d /y /q "%ROOT%models\*.txt" "%ROOT%build\models\" >nul || exit /b 1
 echo === done: %ROOT%build\%GAME%.exe
 
 :launcher
@@ -91,6 +92,7 @@ rem how the game's maps are laid out
 xcopy /d /y /q "%ROOT%levels\*.txt" "%ROOT%build\levels\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%values\*.txt" "%ROOT%build\values\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%animations\*.txt" "%ROOT%build\animations\" >nul || exit /b 1
+xcopy /d /y /q "%ROOT%models\*.txt" "%ROOT%build\models\" >nul || exit /b 1
 echo === done: %ROOT%build\TeamBuddiesSDL.exe
 exit /b 0
 

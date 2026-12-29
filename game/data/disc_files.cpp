@@ -4,6 +4,7 @@
 #include "battle_values.h"
 #include "level_shapes.h"
 #include "level_texts.h"
+#include "model_texts.h"
 #include "own_sounds.h"
 #include "converter/game_data.h"
 #include "shared/files.h"
@@ -72,17 +73,19 @@ bool disc_files_open() {
         s_files.push_back(found->second);
     s_listed = std::move(listed);
     level_texts::open();
+    model_texts::open();
     own_sounds::open();
     s_hash = hash_of(bytes.data(), bytes.size());
     plog("game data: %zu files, fnv %016llx\n", s_files.size(), (unsigned long long)s_hash);
     return !s_files.empty();
 }
 
-u64 disc_files_hash() { return s_hash ^ level_texts::hash() ^ battle_values::hash() ^ own_sounds::hash() ^ animations::hash(); }
+u64 disc_files_hash() { return s_hash ^ level_texts::hash() ^ battle_values::hash() ^ own_sounds::hash() ^ animations::hash() ^ model_texts::hash(); }
 
 bool disc_file(u32 number, std::vector<u8>& bytes) {
     if (number >= s_files.size()) return false;
     bytes = read_checked(game_data::entry_name(number), s_files[number]);
+    if (model_texts::are_in(number)) bytes = model_texts::whole_file(number, bytes);
     if (level_texts::are_in(number)) bytes = level_texts::whole_file(number, bytes);
     battle_values::put_in(number, bytes);
     return true;
@@ -102,7 +105,7 @@ void restore_disc_file(u32 number) { s_replaced.erase(number); }
 u32 disc_file_size(u32 number) {
     if (const auto own = s_replaced.find(number); own != s_replaced.end()) return (u32)own->second.size();
     if (number >= s_files.size()) return 0;
-    return level_texts::are_in(number) ? (u32)game_file(number).size() : (u32)s_files[number].bytes;
+    return level_texts::are_in(number) || model_texts::are_in(number) ? (u32)game_file(number).size() : (u32)s_files[number].bytes;
 }
 
 std::vector<u8> game_file(u32 number) {

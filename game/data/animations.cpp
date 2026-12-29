@@ -35,17 +35,6 @@ std::string path_of(const std::string& name) {
     return file_exists(own) ? own : g_base_dir + "maker" + PATH_SEP + "animation_" + name + ".txt";
 }
 
-void add_to_hash(const Lines& lines) {
-    const auto add = [](char letter) { s_hash = (s_hash ^ (u8)letter) * 1099511628211ull; };   // FNV-1a, 64 bits
-    for (const Line& line : lines) {
-        for (const std::string_view word : line.words) {
-            for (const char letter : word) add(letter);
-            add(' ');
-        }
-        add('\n');
-    }
-}
-
 // What `make` makes of the lines of a text; one that is wrong ends the program, saying where
 template <class Make> auto made_of(const std::string& name, Make make) {
     const std::string path = path_of(name);
@@ -54,7 +43,7 @@ template <class Make> auto made_of(const std::string& name, Make make) {
     if (text.empty()) fatal("A file of the game is missing:\n%s\nInstall the game again.", path.c_str());
     try {
         const Lines lines = text_file::lines_of(text);
-        add_to_hash(lines);
+        s_hash = text_file::hash_of(lines, s_hash);
         return make(lines);
     } catch (const text_file::Error& error) {
         fatal("%s\n%s", path.c_str(), error.what());
