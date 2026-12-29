@@ -163,7 +163,6 @@
     {"ENG", 0x800A2F24u, nullptr, "view_blocks::forget_all_views();"},
     {"ENG", 0x800A33C4u, nullptr, "view_blocks::give_all_views();"},
     // the choice of a level: its hill is in view wherever it is
-    {"ROT", 0x800C538Cu, nullptr, "view_blocks::set_each(true);"},
     // the camera's place, kept off the one number the game cannot negate (ENG 800A2098)
     {"ENG", 0x800A21FCu, nullptr, "map_eye(c->r[2]);"},
     {"ENG", 0x800A2364u, nullptr, "map_eye(c->r[2]);"},

@@ -55,7 +55,6 @@
     {"ENG", 0x80072C50u, "c->r[2] + 22668u", "items_at()"},
     {"ENG", 0x80072D88u, "c->r[2] + 22668u", "items_at()"},
     {"GAME", 0x800EC5D8u, "c->r[2] + 22668u", "items_at()"},
-    {"TUTO", 0x8011B564u, "c->r[2] + 22668u", "items_at()"},
     {"ENG", 0x800847FCu, "c->r[2] - 15736u", "small_effects_at()"},
     // full: no more of them
     {"ENG", 0x800736D4u, "0x12u", "vehicles_most()"},

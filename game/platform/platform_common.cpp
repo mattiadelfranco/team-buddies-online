@@ -133,14 +133,9 @@ void write_png(const std::string& path, const u8* rgba, int w, int h, int pitch)
 static bool s_shot_request;
 static int s_shot_counter;
 // counted from boot (the soft reset that starts or ends an online session counts from 0 again, so test scripts
-// and the intro skip line up with a fresh boot)
+// line up with a fresh boot)
 static int s_shot_frame = 0, s_input_frame = 0;
-static int s_intro_phase = -1, s_intro_quiet = 0, s_intro_tick = 0; // -1 = not set up yet
-void platform_common_reset() {
-    s_shot_frame = s_input_frame = 0;
-    s_intro_phase = -1;
-    s_intro_quiet = s_intro_tick = 0;
-}
+void platform_common_reset() { s_shot_frame = s_input_frame = 0; }
 
 // test harness: TB_SHOT_VBLANK="7000:16" saves the first 16 presents from vblank 7000 on (in-between frames
 // included); "7000:16,8000:16" several such bursts, in order
@@ -377,9 +372,9 @@ bool platform_loading_hold() {
 
 // ---------------------------------------------------------------- the way to the first battle, unseen
 // As the console starts, or starts again (leaving a session does that: its memory, settings and cards were the session's), the
-// game shows logos, movies and its title, about 1400 frames, before it asks for a battle (battle_start.cpp). They run like a
-// session's first frames: unpaced, silent and unseen. The window is black, or keeps its last picture, for a moment. Meanwhile
-// the pads are let go and the movies are skipped (taps of Start). RESTART_MOST frames at most: past them the game shows as it is.
+// game takes some 300 frames before it asks for a battle (battle_start.cpp). They run like a session's first frames: unpaced,
+// silent and unseen. The window is black, or keeps its last picture, for a moment. Meanwhile the pads are let go. RESTART_MOST
+// frames at most: past them the game shows as it is.
 // The European disc asks for the language on the way (the LNG overlay) unless language picks one or a save has one
 // (rt_language): that screen waits for the player, so it is shown, at the game's pace and with the pads.
 static const int RESTART_MOST = 3000;
@@ -861,22 +856,6 @@ void poll_input() {
     }
     if (platform_restart_hidden()) // the way to the first battle, unseen: nothing pressed
         for (PadState& p : g_pads) { p.buttons = 0; p.lx = p.ly = p.rx = p.ry = 0x80; }
-    // skip_intro: tap Start while the boot logos and intro movies (24-bit MDEC frames) play. Ends once a
-    // non-movie screen has stayed up for 7 s after a movie (the title), or 60 s after boot. Online the taps
-    // are this player's own input, so both games see them.
-    int &intro_phase = s_intro_phase, &intro_quiet = s_intro_quiet, &intro_tick = s_intro_tick; // 0 before, 1 in movies, 2 done
-    if (intro_phase < 0) intro_phase = g_settings.skip_intro || s_restart_left > 0 ? 0 : 2;
-    if (intro_phase < 2) {
-        DisplayInfo d = gpu_display();
-        if (d.depth24 && d.enabled) {
-            intro_phase = 1;
-            intro_quiet = 0;
-            if (intro_tick++ % 16 < 6) g_pads[0].buttons |= PAD_START;
-        } else if (s_restart_left > 0) { // on the unseen way to the first battle: its movies are all tapped through
-        } else if ((intro_phase == 1 && ++intro_quiet > 420) || frame > 3600) {
-            intro_phase = 2;
-        }
-    }
     launcher_solo_pads(); // the launcher's Offline Battle: its players' pads alone
     online_pause_input(); // online battle: START opens this machine's own menu, the game never pauses
     battle_mouse_input(); // a double click on a crate breaks it; where the mouse aims goes out in the right stick
