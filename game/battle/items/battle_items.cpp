@@ -56,9 +56,7 @@ u32 item_from_toy(CPU* c, u32 a_toy, u32 who, u32 place) {
 }
 
 // Bells are fetched in some missions of the story alone
-bool may_lie_here(u32 a_toy) {
-    return toy::row(a_toy) != toy::BELL || (setup::story(MATCH_SETUP) && setup::bells(MATCH_SETUP));
-}
+bool may_lie_here(u32 a_toy) { return toy::row(a_toy) != toy::BELL; }
 
 // ---------------------------------------------------------------- a step of it
 constexpr u16 BLINKS_FROM = 75;                      // when it has fewer steps left than that

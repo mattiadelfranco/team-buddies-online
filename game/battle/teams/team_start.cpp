@@ -208,14 +208,10 @@ void show_team_at_base(u32 a_pad, s16 colour) {
 
 // ---------------------------------------------------------------- the first units
 
-// A mission says of what type the units are; on four maps of the story those of player 1's enemies are of another type.
-// Everywhere else they are the Buddies that the battle's piles give
-u32 type_of_first(u32 row, u32 team_number) {
+// A mission's level says of what type the units are, everywhere else they are the Buddies that the battle's piles give
+u32 type_of_first(u32 row) {
     const bool as_level_says = setup::word_12(MATCH_SETUP) == setup::NONE && setup::players(MATCH_SETUP) < 2;
-    if (!as_level_says) return (u16)toy::number(toy_of_pile(BUDDY));
-    constexpr u32 FIRST_MAP = 28, MAPS = 4, ITS_TYPE = 52;
-    const bool another = setup::story(MATCH_SETUP) && map_number() - FIRST_MAP < MAPS && team_number != 0;
-    return another ? ITS_TYPE : first_unit::type(row);
+    return as_level_says ? first_unit::type(row) : (u16)toy::number(toy_of_pile(BUDDY));
 }
 
 // The units of a team stand round the middle of its pad. By a mistake of the game the fourth stands where the second does
@@ -385,7 +381,7 @@ void give_unit(CPU* c, u32 one, u32 number) {
 
 void add_first_unit(CPU* c, u32 row, u32 number, u32 which) {
     const u32 a_team = team_at(number);
-    const u32 one = call_game(c, ROUTINE_NEW_BUDDY, type_of_first(row, number));
+    const u32 one = call_game(c, ROUTINE_NEW_BUDDY, type_of_first(row));
     join_team(c, a_team, one);
     show_colour_of(one, a_team);
     step_aside(one, which, first_unit::vehicle(row) != first_unit::NONE);
@@ -438,24 +434,23 @@ void all_against_all() {
     }
 }
 
-void carry_out_order(CPU* c, u32 script) {
-    const u32 order = mem_read32(script) + 4;
+u32 carry_out_order(CPU* c, u32 order) {
     const u32 number = team_order::number(order);
     const s32 angle = team_order::angle(order);
     const bool is_group = angle & 1;
     const u32 a_team = team_of_script(number, is_group);
     const u32 who = is_group ? number - 1 + teams_in_battle() : number;   // the team itself goes by the number as it is
-    mem_write32(script, order + team_order::SIZE);
     if (who >= teams_in_battle())                            // the groups were made enemies of all
         for (u32 i = teams_in_battle(); i-- > 0;) remove_enemy(a_team, team_at(i));
-    const auto next_team = [script] {
-        const u32 at = mem_read32(script);
-        mem_write32(script, at + 4);
-        return team_of_script(mem_read32(at), false);
+    u32 names = order + team_order::SIZE;                    // of its enemies, then of its allies
+    const auto next_team = [&names] {
+        const u32 one = team_of_script(mem_read32(names), false);
+        names += 4;
+        return one;
     };
     for (s32 i = 0; i < team_order::enemies(order); i++) add_enemy(a_team, next_team());
     for (s32 i = 0; i < team_order::allies(order); i++) add_ally(a_team, next_team());
-    if (who >= teams_in_battle()) return;
+    if (who >= teams_in_battle()) return names;
     const u32 seen = member_in_view(a_team);
     if (seen && angle != team_order::NO_ANGLE && angle != -team_order::NO_ANGLE)
         camera::angle.set(view::camera(unit::view(seen)), (u32)(angle >> 9) & (camera::VIEWS - 1));
@@ -466,6 +461,7 @@ void carry_out_order(CPU* c, u32 script) {
     if (const u32 recipe = team_order::recipe(order)) {
         call_game(c, ROUTINE_DROP_RECIPE, team::pad(a_team), recipe);
     }
+    return names;
 }
 
 }  // namespace teams
@@ -476,6 +472,5 @@ void team_begin_battle(CPU* c) { teams::begin_battle(c, c->r[4] & BY_THE_CONSOLE
 void team_add_first_unit(CPU* c) { teams::add_first_unit(c, c->r[4], c->r[5] & BY_THE_CONSOLE, c->r[6] & BY_THE_CONSOLE); }   // ENG 80070970
 void team_take_pads(CPU* c) { teams::take_pads(c); }                                                       // ENG 80071078
 void team_all_against_all(CPU*) { teams::all_against_all(); }                                              // ENG 800712A4
-void team_carry_out_order(CPU* c) { teams::carry_out_order(c, c->r[4]); }                                  // ENG 80071C8C
 void team_fill(CPU* c) { teams::fill(c, c->r[4], c->r[5], c->r[6] != 0, c->r[7] != 0); }                   // ENG 80079F40
 void team_give_unit(CPU* c) { teams::give_unit(c, c->r[4], c->r[5] & BY_THE_CONSOLE); }                    // GAME 800E31FC
