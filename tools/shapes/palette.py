@@ -27,6 +27,12 @@ LAMP = paint(244, 240, 222, 0.92)
 PALE = paint(218, 216, 206, 0.72)
 DARK = paint(26, 27, 31, 0.9)    # openings
 TAIL_LAMP = paint(204, 62, 44, 0.8)
+ENAMEL = paint(242, 240, 232, 0.72)    # white paint
+BRIGHT_YELLOW = paint(234, 218, 32)
+BRIGHT_RED = paint(222, 28, 20)
+BUS_RED = paint(214, 58, 18)
+GLASS = paint(76, 158, 212, 0.72)     # a windscreen
+BRASS = paint(214, 196, 100, 0.72)    # window frames
 
 # ---- animals
 WHITE = paint(250, 250, 246, 0.9)
