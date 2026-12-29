@@ -84,10 +84,6 @@ Tint painted_for(u32 the_shot) {
     return tint;
 }
 
-void add_model(const PlacedPart& part, int fired_by, Drawing& drawing) {
-    if (!add_port_model(part, fired_by, painted_for(part.who.at), drawing)) add_mesh(drawing, part, {});
-}
-
 // ---------------------------------------------------------------- lines of light
 using effect_shapes::Rgb, effect_shapes::Shapes, effect_shapes::V3, effect_shapes::Watcher;
 
@@ -180,7 +176,7 @@ void add_shots(const Scene& scene, Drawing& drawing) {
         const bool is_of_set = std::any_of(parts.begin(), parts.end(), [&](const PlacedPart& part) { return port_model_of(part, fired_by).is_of_set; });
         const Solid* const solid = is_of_set ? nullptr : solid_of(thing.at);
         if (solid) add_solid(thing.at, *solid, drawing);
-        else for (const PlacedPart& part : parts) add_model(part, fired_by, drawing);
+        else for (const PlacedPart& part : parts) add_part(part, fired_by, drawing, painted_for(thing.at));
         add_line(thing.at, watcher, drawing);
     }
 }
