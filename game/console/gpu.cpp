@@ -1021,8 +1021,7 @@ void gpu_draw_list(u32 addr) {
         const u32 cnt = mem_read32(at) >> 24;
         buf.resize(cnt);
         for (u32 k = 0; k < cnt; k++) buf[k] = mem_read32(at + 4 + k * 4);
-        g_gpu_skip_draw = views && cnt && view_packet(at, buf.data(), cnt);
-        if (cnt && hd_words_packet(at)) g_gpu_skip_draw = true;   // the port writes it (hd_words.cpp)
+        g_gpu_skip_draw = views && cnt && view_packet(at);
         if (tr && cnt) plog(" p %06X %u %08X %08X%s\n", at, cnt, buf[0], cnt > 1 ? buf[1] : 0, g_gpu_skip_draw ? " (left out)" : "");
         g_gpu_packet = at; // frame interpolation matches primitives by the order the game built them
         g_gpu_word_at = at + 4;

@@ -118,6 +118,7 @@ float ground_under(float x, float z);
 // The same triangles cut where the ground bends, along the borders of its squares and both their diagonals: with each corner
 // put on the ground, all of them lies on it
 std::vector<SoftCorner> cut_where_ground_bends(const std::vector<SoftCorner>& corners);
+std::vector<SoftCorner> laid_on_ground(const std::vector<SoftCorner>& corners);   // cut like that, and put just over the ground
 
 // Round bodies along a line, with a dark line and a light band around all of them
 struct Jet { std::vector<V3> middles; std::vector<float> radii; V3 way; };

@@ -18,10 +18,3 @@ REC_API void message_step(CPU* c);
 REC_API void words_make_ready(CPU* c);       // battle_load.cpp
 
 REC_API u32 match_turn(CPU* c);                     // match_turn.cpp: what the rules run in
-
-// OURS_TURN: a turn of the match (match_turn.cpp), and the sounds and the music in it, in the battle's own time.
-// The two pictures it is drawn in, and how long each is on the screen (pictures.cpp, recomp/pictures.inc)
-REC_API void picture_next(CPU* c);
-REC_API void picture_show(CPU* c);
-REC_API void picture_begin_list(CPU* c);
-REC_API void picture_begin_commands(CPU* c);

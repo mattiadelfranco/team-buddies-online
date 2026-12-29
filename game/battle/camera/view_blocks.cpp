@@ -78,8 +78,10 @@ void find_blocks(view_ours::BlockHeight height) {
     for (u32 i = 0; i < view_blocks::words(); i++) mem_write32(word_in(VIEW_BLOCKS, i), blocks.words[i]);
 }
 
+} // namespace
+
 // What the game finds out of a view before the first thing it draws of its scene, and nothing of what comes after
-void see_without_drawing(u32 view) {
+void view_ours::find_what_is_seen(u32 view) {
     const u32 VIEW_BEING_BUILT = ra(0x800C04B4u);   // the rules read it too: a unit near a vehicle asks whose view it is (ENG 80057690)
     const u32 SKY_PARTS = 0x1F800380u;              // u16, a bit for each part of the sky that shows
     const u16 NO_PART = 0, EVERY_PART = 0xFFFF;
@@ -89,8 +91,6 @@ void see_without_drawing(u32 view) {
     mem_write16(SKY_PARTS, view_blocks::any() ? NO_PART : EVERY_PART);
     view_blocks::add_to_all_views();
 }
-
-} // namespace
 
 bool view_ours::Blocks::has(u32 number) const {
     const u32 in_word = rows_in_word() * MAP_BW;
@@ -179,15 +179,15 @@ bool holds(u32 place) {
 } // namespace view_blocks
 
 // ---------------------------------------------------------------- a picture that is not drawn
-// In place of ENG 800A2EF0, which draws a step of the battle and waits for the screen: every view's camera moves as it does
-// there, for the player's stick means what the camera makes of it, it is found out which blocks are seen, and a word like
+// In place of battle::make_picture, which draws a step and waits for the screen: every view's camera moves as it does there,
+// for the player's stick means what the camera makes of it, it is found out which blocks are seen, and a word like
 // READY or YOU WIN has been there for a picture more: a turn that goes another way the second time can end with another word
 void picture_for_rules(CPU* c) {
     view_blocks::forget_all_views();
     for (u32 i = 0; i < setup::views(MATCH_SETUP); i++) {
         const u32 link = view_link_at(i);
         view_ours::go_on(c, view_link::picture(link), view_link::camera(link), view_link::view(link));
-        see_without_drawing(view_link::view(link));
+        view_ours::find_what_is_seen(view_link::view(link));
         big_word::go_on(view_link::view(link));
     }
     view_blocks::give_all_views();
@@ -195,4 +195,3 @@ void picture_for_rules(CPU* c) {
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
 void view_ours::find_blocks_in_view(CPU* c) { find_blocks(c->r[4] ? AS_THINGS_OVER_IT : AS_ITS_GROUND); }      // ENG 800A75EC
-void view_blocks_only(CPU* c) { see_without_drawing(c->r[6]); }      // in place of ENG 800A59B8 (.., .., the view), which draws its scene

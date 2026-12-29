@@ -9,7 +9,7 @@ struct NumberOver { int value; float x, y; u32 colour; };
 void hd_words_over_things(std::vector<NumberOver> numbers);
 void hd_words_view_begins(int number, u32 a_view, u32 its_picture); // records view and view_picture
 void hd_words_view_reaches_screen(int number);
-bool hd_words_packet(u32 addr);     // one of theirs, left out
+void hd_words_way_on();             // after the results: the button that goes on
 void hd_words_list_end();
 void hd_words_frame();              // a frame was shown
 const int HD_WORDS = 64;

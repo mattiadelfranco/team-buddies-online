@@ -8,8 +8,6 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x800ACF08u, "rt_hook_frustum_planes"},
     {"ENG", 0x80055600u, "mouse_aim_unit_end"},   // a unit's update (battle_mouse.cpp)
     {"GAME", 0x801044B4u, "weapon_set_weapon_end"},   // a weapon made for a battle: the marks a weapon set gives it
-    {"ENG", 0x800A2EF0u, "hd_word_screen_end"},     // a battle's words (hd_words.cpp)
-    {"ENG", 0x800B04D0u, "hd_word_box_end"},
 };
 
 // More than four players (game/battle/teams/six.cpp, switch g_six). The game's tables hold four, so its code is patched
@@ -156,9 +154,6 @@ static Patch k_patches[] = {
     {"ENG", 0x8005629Cu, nullptr, "c->r[2] = mouse_aim_step(c->r[17], c->r[2]);"},
     // a player goes on to his next buddy (ENG 800A0454, s3 the player): the one whose pod was clicked (buddy_pick.cpp)
     {"ENG", 0x800A04E0u, nullptr, "c->r[16] = buddy_pick_next(c->r[19], c->r[16]);"},
-    // a battle's words (hd_words.cpp): a text and a number end
-    {"SYS", 0x80042BF8u, nullptr, "hd_word_text_end(c->r[9]);"},
-    {"ENG", 0x800944DCu, nullptr, "hd_word_number_end();"},
     // Placed units (PLD block 6): the pool of buddies, humans and mechs a level places (types 7, 8, 10, 13, 18, 35,
     // 46-48, 51-53, 56, 57; GAME 800E0F5C: 9 places of 904 bytes at 8010E090) has NPC_PLACES at NPC_UNITS (places_routines.h), in
     // every build, for custom levels with many: its base in the 10 functions that find a unit from its place, the cap
@@ -226,7 +221,6 @@ static Hook k_entry_hooks[] = {
 #include "models.inc"
 #include "view.inc"
 #include "ai.inc"
-    {"ENG", 0x800A59B8u, "draw_view(c); return;"},   // a view of a battle, the world and what is read over it (view_drawing.cpp)
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
     {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},
@@ -238,31 +232,6 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8007075Cu, "if (g_six) six_before_spawn();"},
     // the battle's code is in memory: the lists of units are made (a0 1) or unmade (0), here and nowhere else
     {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
-    // a battle's words (hd_words.cpp): a text; who writes them, in a view or on the whole screen
-    {"SYS", 0x80042490u, "hd_word_text(c, mem_read32(0x800C04B4u));"},
-    {"SYS", 0x800422A4u, "hd_word_line(c);"},
-    {"ENG", 0x800A2EF0u, "hd_word_screen_begins();"},
-    {"ENG", 0x800B04D0u, "{ const u32 q = c->r[4]; hd_word_box((s16)mem_read16(q) - 16, (s16)mem_read16(q + 2) - 8, (s16)mem_read16(q + 4) + 32, (s16)mem_read16(q + 6) + 16); }"},
-    {"ENG", 0x80094480u, "hd_word_number(c);"},
-    // The battle HUD, which the port draws from the battle's records: none of the game's own routines for it runs.
-    // Read as the game comes to them (hud_views.cpp): the round radar, the map of 3 or 4 views, the teams' scores, the signs of
-    // Domination's zones with one view and with more, the match timer
-    {"ENG", 0x8008B7E0u, "hud_radar(c->r[4], (s32)c->r[5]); return;"},
-    {"ENG", 0x8008C1F0u, "hud_map(c); return;"},
-    {"ENG", 0x80094C28u, "hud_scores(c->r[4]); return;"},
-    {"ENG", 0x800A6CB4u, "hud_zones(); return;"},
-    {"ENG", 0x800A6E60u, "hud_zones_of_view(c->r[5]); return;"},
-    {"ENG", 0x800944F4u, "hud_timer(c); return;"},
-    // Read as the view begins: what a team builds and its pods (hud_team.cpp), a counter and the big enemies of missions 4, 14, 22
-    // and 30 (hud_counters.cpp), the text at the foot of the screen (hd_words.cpp), the big word (big_word.cpp)
-    {"ENG", 0x8007BAA4u, "return;"},
-    {"ENG", 0x8007BFA8u, "return;"},
-    {"ENG", 0x800940D8u, "return;"},
-    {"ENG", 0x80095288u, "return;"},
-    {"ENG", 0x8009542Cu, "return;"},
-    {"ENG", 0x80095534u, "return;"},
-    {"ENG", 0x80095740u, "return;"},
-    {"ENG", 0x800B0D94u, "return;"},
     {"ENG", 0x800A5EA4u, "if (ours_run(c, OURS_BATTLE, 0x800A5EA4u, view_big_word)) return;"},
 #include "crates.inc"
 #include "units.inc"
@@ -272,7 +241,6 @@ static Hook k_entry_hooks[] = {
 #include "mode_rules.inc"
 #include "sound_steps.inc"
 #include "disc_files.inc"
-#include "pictures.inc"
 };
 static Hook k_call_hooks[] = {
     {"ENG", 0x800707A0u, "if (g_six || six_hill()) six_spawn(c);"},
@@ -308,7 +276,7 @@ static Move k_moves[] = {
     {"SYS", 0, {0x8003A9ECu, 0x8003A9F8u, 0x8003AA20u, 0x8003AAFCu}},
     {"ENG", 1, {0x800A1C4Cu, 0x800A1CD0u}},
     {"ENG", 2, {0x800ACCD0u, 0x800ACD20u}},
-    {"ENG", 3, {0x80063EF8u, 0x80064168u, 0x800723D0u, 0x800728C4u, 0x800A2F80u, 0x800A4B74u, 0x800A4D40u, 0x800A7274u}},
+    {"ENG", 3, {0x80063EF8u, 0x80064168u, 0x800723D0u, 0x800728C4u, 0x800A4B74u, 0x800A4D40u, 0x800A7274u}},
     {"GAME", 3, {0x800F0F94u, 0x800F1184u, 0x800F1580u, 0x800F162Cu}},
     {"SYS", 3, {0x80041C4Cu}},
 };
