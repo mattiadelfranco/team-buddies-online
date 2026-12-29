@@ -43,5 +43,7 @@ bool level_loading(const std::vector<u8>& level, const std::vector<u8>& quarry, 
                    const std::vector<u8>& doggie, const char* const words[2], const LevelView* view,
                    std::vector<u16>& out, std::string& err);
 
-// The map from above, without the base pads or a name (the launcher's map pictures): 640 x 480 u16, PSX 15-bit.
-bool level_overview(const std::vector<u8>& level, std::vector<u16>& out, std::string& err);
+// The map from above, without the base pads or a name (the launcher's map pictures), 10 dots a cell and three quarters as
+// high as wide: 640 x 480 for a map of 64 cells a side, larger for a larger one. The dots are PSX 15-bit.
+struct LevelPicture { int w = 0, h = 0; std::vector<u16> dots; };
+bool level_overview(const std::vector<u8>& level, LevelPicture& out, std::string& err);
