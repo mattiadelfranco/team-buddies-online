@@ -82,10 +82,13 @@ static bool data_ready() {
     return maker_text(s_dir + list, first.size()).compare(0, first.size(), first) == 0;
 }
 
+// another version of the game was made ready here: up to 0.19 that was a library of its code
+static bool was_ready(const std::wstring& game) {
+    return exists(s_dir + game + L".code") || exists(s_dir + plat::from_utf8(game_data::FOLDER) + plat::kSep + plat::from_utf8(game_data::LIST));
+}
+
 bool first_start_ready(const std::wstring& game) {
-    if (!maker_there(s_dir)) return exists(s_dir + game + kExe);
-    const std::string id = maker_text(s_dir + L"maker" + plat::kSep + L"id.txt");
-    return exists(s_dir + game + L".code") && !id.empty() && maker_text(s_dir + game + L".code.id") == id && data_ready();
+    return maker_there(s_dir) ? data_ready() : exists(s_dir + game + kExe);
 }
 
 void first_start_disc(const FirstStartDisc& d, bool chosen) {
@@ -104,7 +107,7 @@ void first_start_disc(const FirstStartDisc& d, bool chosen) {
     s_page = d.state == 1 ? PG_CONFIRM : PG_DISC;
     if (d.state >= 2) first_start_problem(d.title, d.detail + (d.state == 2 ? L"." : L""));
     const bool begun = s_maker.begun();
-    if (d.state == 1 && !chosen && (begun || exists(s_dir + d.game + L".code"))) { // stopped halfway, or an update: no question to ask
+    if (d.state == 1 && !chosen && (begun || was_ready(d.game))) { // stopped halfway, or an update: no question to ask
         s_again = !begun;
         make();
     }
@@ -182,7 +185,7 @@ FirstStartAsk first_start_draw(int& language) {
         look::bar(bar, 0, share);
         text(std::to_wstring(s_maker.pct) + L"%", {bar.x, bar.y + 26, 100, 24}, F_TITLE, col::on_surface);
         const std::wstring left = s_maker.time_left();
-        text(left.empty() ? T(L"From half a minute to a few minutes, only once") : left, {bar.x + 100, bar.y + 26, bar.w - 100, 24}, F_BODY, col::on_surface_variant, A_RIGHT);
+        text(left.empty() ? T(L"Usually less than a minute, only once") : left, {bar.x + 100, bar.y + 26, bar.w - 100, 24}, F_BODY, col::on_surface_variant, A_RIGHT);
         if (button_text(ID_FS_CANCEL, centred(bar.y + 84, 140, 40), T(L"Stop"))) { stop(); s_page = PG_CONFIRM; }
     } else if (s_page == PG_FAILED) {
         const MakerWords w = maker_words(s_maker.error);

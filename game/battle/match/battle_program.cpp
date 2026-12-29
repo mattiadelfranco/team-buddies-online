@@ -14,7 +14,6 @@
 #include "game/battle/models/type_routines.h"
 #include "game/console/psx.h"
 #include "game/data/disc_image.h"
-#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
 #include <cstring>

@@ -1,95 +1,94 @@
 // rule_routines.h - a level's rules, the types of battle and who has won.
-// What the recompiled code calls of it (game/recompiled/routines.h)
 #pragma once
 #include "game/recompiled/rec.h"
 
-REC_API void battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
-REC_API void battle_ball_in_goal(CPU* c);
+void battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
+void battle_ball_in_goal(CPU* c);
 
 // The step of a battle's rules and who has won
 // its routines (mode_rules.cpp):
-REC_API u32 mode_condition(CPU* c);
-REC_API void mode_action(CPU* c);
-REC_API void mode_sensors(CPU* c);
-REC_API void mode_map_sensor(CPU* c);
-REC_API void mode_count_vehicles(CPU* c);
-REC_API void mode_count_items(CPU* c);
-REC_API void mode_count_unit(CPU* c);
-REC_API void mode_count_vehicle(CPU* c);
-REC_API void mode_count_item(CPU* c);
-REC_API void mode_zone_sensor(CPU* c);
-REC_API void mode_rules(CPU* c);
-REC_API void mode_run_rule(CPU* c);
-REC_API void mode_switch_objects(CPU* c);    // mode_objects.cpp, and the next
-REC_API void mode_turn_objects(CPU* c);
-REC_API void mode_endings(CPU* c);
-REC_API void mode_ending(CPU* c);
+u32 mode_condition(CPU* c);
+void mode_action(CPU* c);
+void mode_sensors(CPU* c);
+void mode_map_sensor(CPU* c);
+void mode_count_vehicles(CPU* c);
+void mode_count_items(CPU* c);
+void mode_count_unit(CPU* c);
+void mode_count_vehicle(CPU* c);
+void mode_count_item(CPU* c);
+void mode_zone_sensor(CPU* c);
+void mode_rules(CPU* c);
+void mode_run_rule(CPU* c);
+void mode_switch_objects(CPU* c);    // mode_objects.cpp, and the next
+void mode_turn_objects(CPU* c);
+void mode_endings(CPU* c);
+void mode_ending(CPU* c);
 
-REC_API u32 mode_conditions_memory(CPU* c);  // mode_lists.cpp, and the rest of these
-REC_API void mode_conditions_list(CPU* c);
-REC_API u32 mode_condition_take(CPU* c);
-REC_API void mode_clocks_in_steps(CPU* c);
-REC_API u32 mode_sensors_memory(CPU* c);
-REC_API void mode_sensors_list(CPU* c);
-REC_API u32 mode_sensor_take(CPU* c);
-REC_API u32 mode_sensor_first(CPU* c);
-REC_API u32 mode_sensor_next_of(CPU* c);
-REC_API u32 mode_sensor_first_of(CPU* c);
-REC_API u32 mode_rule_record(CPU* c);
-REC_API u32 mode_rules_memory(CPU* c);
-REC_API void mode_rules_list(CPU* c);
-REC_API u32 mode_rule_take(CPU* c);
-REC_API void mode_rule_free(CPU* c);
-REC_API void mode_rule_end(CPU* c);
-REC_API u32 mode_rule_first(CPU* c);
-REC_API u32 mode_rule_next(CPU* c);
-REC_API u32 mode_ending_clear(CPU* c);
-REC_API u32 mode_endings_memory(CPU* c);
-REC_API void mode_endings_list(CPU* c);
-REC_API u32 mode_ending_take(CPU* c);
-REC_API void mode_ending_free(CPU* c);
-REC_API void mode_ending_end(CPU* c);
-REC_API u32 mode_vehicles_list(CPU* c);
-REC_API u32 mode_vehicles_memory(CPU* c);
-REC_API u32 mode_sensor_read(CPU* c);        // mode_script.cpp, and the rest of these
-REC_API void mode_sensor_read_lists(CPU* c);
-REC_API void mode_script_load(CPU* c);       // mode_load.cpp, and the next twelve
-REC_API void mode_load_rule(CPU* c);
-REC_API void mode_load_type_change(CPU* c);
-REC_API void mode_load_sensor(CPU* c);
-REC_API void mode_load_condition(CPU* c);
-REC_API void mode_load_ending(CPU* c);
-REC_API void mode_load_burnt_places(CPU* c);
-REC_API void mode_load_vehicle_turned(CPU* c);
-REC_API void mode_load_ground_animation(CPU* c);
-REC_API void mode_load_scenery_change(CPU* c);
-REC_API void mode_load_steam(CPU* c);
-REC_API u32 mode_condition_on_counter(CPU* c);
-REC_API u32 mode_condition_on_clock(CPU* c);
-REC_API u32 mode_zone_sensor_read(CPU* c);
-REC_API void mode_zone_sensor_read_lists(CPU* c);
-REC_API u32 mode_counter_new(CPU* c);
-REC_API u32 mode_clock_new(CPU* c);
-REC_API u32 mode_rule_read(CPU* c);
-REC_API void mode_rule_read_lists(CPU* c);
-REC_API u32 mode_ending_read(CPU* c);
-REC_API void mode_ending_no_units(CPU* c);
-REC_API void mode_ending_time(CPU* c);
-REC_API u32 mode_limit_reached(CPU* c);
-REC_API void mode_ending_spent(CPU* c);
-REC_API u32 mode_nearest_crate_zone(CPU* c);  // mode_deeds.cpp, and the rest of these
-REC_API void mode_switch_crate_zones(CPU* c);
-REC_API void mode_rule_forget(CPU* c);
-REC_API void mode_send_units(CPU* c);
-REC_API void mode_bring_vehicles(CPU* c);
-REC_API u32 mode_take_unit_away(CPU* c);
-REC_API void mode_drop_black_crates(CPU* c);
-REC_API void mode_paint_for_nobody(CPU* c);
-REC_API void mode_show_owner(CPU* c);
-REC_API void mode_hand_zones_over(CPU* c);
-REC_API void mode_give_first_zones(CPU* c);
-REC_API u32 mode_nearest_zone_of(CPU* c);
-REC_API u32 mode_count_not_of(CPU* c);
+u32 mode_conditions_memory(CPU* c);  // mode_lists.cpp, and the rest of these
+void mode_conditions_list(CPU* c);
+u32 mode_condition_take(CPU* c);
+void mode_clocks_in_steps(CPU* c);
+u32 mode_sensors_memory(CPU* c);
+void mode_sensors_list(CPU* c);
+u32 mode_sensor_take(CPU* c);
+u32 mode_sensor_first(CPU* c);
+u32 mode_sensor_next_of(CPU* c);
+u32 mode_sensor_first_of(CPU* c);
+u32 mode_rule_record(CPU* c);
+u32 mode_rules_memory(CPU* c);
+void mode_rules_list(CPU* c);
+u32 mode_rule_take(CPU* c);
+void mode_rule_free(CPU* c);
+void mode_rule_end(CPU* c);
+u32 mode_rule_first(CPU* c);
+u32 mode_rule_next(CPU* c);
+u32 mode_ending_clear(CPU* c);
+u32 mode_endings_memory(CPU* c);
+void mode_endings_list(CPU* c);
+u32 mode_ending_take(CPU* c);
+void mode_ending_free(CPU* c);
+void mode_ending_end(CPU* c);
+u32 mode_vehicles_list(CPU* c);
+u32 mode_vehicles_memory(CPU* c);
+u32 mode_sensor_read(CPU* c);        // mode_script.cpp, and the rest of these
+void mode_sensor_read_lists(CPU* c);
+void mode_script_load(CPU* c);       // mode_load.cpp, and the next twelve
+void mode_load_rule(CPU* c);
+void mode_load_type_change(CPU* c);
+void mode_load_sensor(CPU* c);
+void mode_load_condition(CPU* c);
+void mode_load_ending(CPU* c);
+void mode_load_burnt_places(CPU* c);
+void mode_load_vehicle_turned(CPU* c);
+void mode_load_ground_animation(CPU* c);
+void mode_load_scenery_change(CPU* c);
+void mode_load_steam(CPU* c);
+u32 mode_condition_on_counter(CPU* c);
+u32 mode_condition_on_clock(CPU* c);
+u32 mode_zone_sensor_read(CPU* c);
+void mode_zone_sensor_read_lists(CPU* c);
+u32 mode_counter_new(CPU* c);
+u32 mode_clock_new(CPU* c);
+u32 mode_rule_read(CPU* c);
+void mode_rule_read_lists(CPU* c);
+u32 mode_ending_read(CPU* c);
+void mode_ending_no_units(CPU* c);
+void mode_ending_time(CPU* c);
+u32 mode_limit_reached(CPU* c);
+void mode_ending_spent(CPU* c);
+u32 mode_nearest_crate_zone(CPU* c);  // mode_deeds.cpp, and the rest of these
+void mode_switch_crate_zones(CPU* c);
+void mode_rule_forget(CPU* c);
+void mode_send_units(CPU* c);
+void mode_bring_vehicles(CPU* c);
+u32 mode_take_unit_away(CPU* c);
+void mode_drop_black_crates(CPU* c);
+void mode_paint_for_nobody(CPU* c);
+void mode_show_owner(CPU* c);
+void mode_hand_zones_over(CPU* c);
+void mode_give_first_zones(CPU* c);
+u32 mode_nearest_zone_of(CPU* c);
+u32 mode_count_not_of(CPU* c);
 
 // Lists of a match's rules that the game has room for four in. The first four stay where they were,
 // so that a match which needs no more is the same as ever; the others have their place here. offset: in bytes from the list
@@ -121,11 +120,11 @@ const u32 PART_AFTER = PORT_RAM + 0x7C000;           // u16 for each record of e
 const u32 SCRIPT_HAS_PARTS = PART_AFTER + 3 * SCRIPT_RECORDS_MOST * 2;     // u32: how many there are
 const u32 FIRST_PART = SCRIPT_HAS_PARTS + 4;         // u32 for each kind: the number of its first part ...
 const u32 PART_COUNT = FIRST_PART + 3 * 4;           // ... and how many follow. After them come the records the game adds
-REC_API u32 script_loaded(u32 level_header);
-REC_API u32 mode_zones_at(CPU* c);
-REC_API u32 mode_sensor_takes_type(CPU* c);
-REC_API u32 counted_unit_place(u32 some_sensor, u32 offset);   // where a sensor keeps a unit it counted (mode_rules.cpp)
-REC_API u32 mode_team_alone(CPU* c);
+u32 script_loaded(u32 level_header);
+u32 mode_zones_at(CPU* c);
+u32 mode_sensor_takes_type(CPU* c);
+u32 counted_unit_place(u32 some_sensor, u32 offset);   // where a sensor keeps a unit it counted (mode_rules.cpp)
+u32 mode_team_alone(CPU* c);
 
 // The operations of a level's conditions that the game doesn't have (rule_operations.cpp says what each one does). A level
 // that uses one runs on either engine: the game's asks ours for these alone.
@@ -135,8 +134,8 @@ static inline bool is_new_operation(u32 some_condition) {
     const u32 OPERATION = 12;                      // condition::operation: the game's code has no game_records.h
     return mem_read32(some_condition + OPERATION) >= FIRST_NEW_OPERATION;
 }
-REC_API bool new_operation_holds(u32 some_condition);
-REC_API void new_operation_act(u32 some_condition);
+bool new_operation_holds(u32 some_condition);
+void new_operation_act(u32 some_condition);
 
 // What sets the types of battle apart (battle_types.cpp has a card for each type).
 namespace battle_trait {
@@ -156,7 +155,7 @@ enum BattleTrait : u32 {
     BALL,                  // a ball, and minds of the computers that play with it
 };
 }
-REC_API bool battle_type_has(u32 type, u32 trait);
+bool battle_type_has(u32 type, u32 trait);
 // The number of a type that no code looks for
 const u16 NO_BATTLE_TYPE = 0xFFFF;
 // asked: the number the game's code compares the type's with. It gets that one when the type has the trait
@@ -181,7 +180,7 @@ inline u16 type_if_ball(u32 at) { return battle_type_as(battle_trait::BALL, 4, m
 inline u16 type_if_ball_or_captives(u32 at) { return battle_type_as(battle_trait::BALL, 4, type_if_captives(at)); }
 
 // The units that the rules send (sent_units.cpp)
-REC_API bool sent_unit_left_out(u32 type);
-REC_API u32 sent_unit_group(u32 type, u32 index);
+bool sent_unit_left_out(u32 type);
+u32 sent_unit_group(u32 type, u32 index);
 const u32 TYPES_WITH_MOVES = PORT_RAM + 0x71000;     // u32 each: up to 62, every type there is
-REC_API u32 types_with_moves_list(u32 stack_list);
+u32 types_with_moves_list(u32 stack_list);

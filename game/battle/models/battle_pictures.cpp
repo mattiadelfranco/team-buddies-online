@@ -1,6 +1,5 @@
 // battle_pictures.cpp - the file of what every battle has on its screen, one for each language:
 // pictures (.TIM) and models (.LOD).
-#include "game/recompiled/game_call.h"
 #include "battle_parts.h"
 
 namespace battle_files {

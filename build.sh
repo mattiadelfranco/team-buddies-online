@@ -1,24 +1,17 @@
 #!/bin/sh
 # Builds the Team Buddies native port on Linux (GCC or Clang, SDL3 3.4.4 or newer).
-#   ./build.sh            recompile the game from the disc image and build everything
-#   ./build.sh misses     the same, and also turn the code logged in $OUT/misses.txt into native code (development
-#                         only: such a build may differ from the other platforms' and then cannot play online with them)
-#   ./build.sh runtime    rebuild only the runtime (reuses the recompiled game code), and the launcher
-#   ./build.sh engine     build only the game's program without the recompiled code, which it loads from $GAME.code
-#                         (tools/build_module.sh makes that from the disc); needs no disc
+#   ./build.sh            build everything, and the game's data files from the disc image when it is there
+#   ./build.sh engine     build only the game's program as the players have it: without the checks that stop the game
+#                         where the rules rely on something that does not hold (rely_on, game/console/psx.h); and maker/'s programs
 #   ./build.sh launcher   build only the launcher
 # The disc image is looked up next to this folder ("../Team Buddies.cue") unless DISC is set. SDL3 comes from
 # SDL3_DIR (an install prefix; its libSDL3.so.0 is copied next to the game) or else from pkg-config.
-# GEN (the recompiled code's folder), RECOMP_FLAGS (e.g. --no-patches) and SEEDS (the hand-written seeds file) can
-# be set.
+# BOT=1 (test only, never for players): the game can also play by itself, game/online/online_bot.h.
 set -eu
 ROOT=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$ROOT/build-linux}
-GEN=${GEN:-$ROOT/generated}
-RECOMP_FLAGS=${RECOMP_FLAGS:-}
-SEEDS=${SEEDS:-$ROOT/extra_seeds_pal.txt}
 GAME=${GAME:-TeamBuddiesEU}             # the game's file name: the launcher starts TeamBuddiesEU
-OBJ=$OUT/obj-$GAME GENOBJ=$OUT/gen-$GAME # objects of the runtime and of the recompiled code, per game
+OBJ=$OUT/obj-$GAME
 DISC=${DISC:-"$ROOT/../Team Buddies.cue"}
 CXX=${CXX:-g++}
 JOBS=${JOBS:-$(nproc)}
@@ -34,62 +27,44 @@ else
     exit 1
 fi
 
-# -fwrapv / -fno-strict-aliasing: the recompiled MIPS code relies on wrapping arithmetic and on reading memory
-# through other types, as it does when MSVC builds it
+# -fwrapv / -fno-strict-aliasing: the rules of a battle rely on wrapping arithmetic and on reading memory
+# through other types, as they do when MSVC builds them
 CFLAGS="-std=c++17 -O2 -g0 -fwrapv -fno-strict-aliasing -DNDEBUG -Wall -Wno-unknown-pragmas -Wno-unused-function \
 -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-label -Wno-sign-compare -Wno-format-truncation -Wno-vexing-parse"
-mkdir -p "$OBJ" "$GENOBJ" "$GEN"
+[ -z "${BOT:-}" ] || CFLAGS="$CFLAGS -DTB_BOT"
 
 # compile <folder> <extra flags> <files...>: one object each, in parallel; stops at the first error
 compile() {
     DEST=$1 EXTRA=$2 SDL_INC=${SDL3_DIR:+$SDL3_DIR/include}
     shift 2
-    export CXX CFLAGS ROOT GEN DEST EXTRA SDL_INC
+    export CXX CFLAGS ROOT DEST EXTRA SDL_INC
     printf '%s\n' "$@" | xargs -d '\n' -P "$JOBS" -I{} sh -c \
         'f="$1"; o="$DEST/$(basename "${f%.cpp}").o"
-         $CXX $CFLAGS $EXTRA ${SDL_INC:+"-I$SDL_INC"} -I"$ROOT" -I"$ROOT/game/recompiled" -I"$GEN" -c "$f" -o "$o" || exit 255' _ {}
+         $CXX $CFLAGS $EXTRA ${SDL_INC:+"-I$SDL_INC"} -I"$ROOT" -c "$f" -o "$o" || exit 255' _ {}
 }
 
 MODE=${1:-all}
-ENGINE=""
+PLAYERS=""
 if [ "$MODE" = engine ]; then
-    ENGINE=-DTB_ENGINE OBJ=$OUT/engine-$GAME GENOBJ="" GEN=$OUT/engine-$GAME
-    mkdir -p "$OBJ"
+    [ -z "${BOT:-}" ] || { echo "BOT=1 is for tests: \"engine\" builds what players get"; exit 1; }
+    PLAYERS=-DTB_PLAYERS OBJ=$OUT/engine-$GAME
 fi
-
-if [ "$MODE" = all ] || [ "$MODE" = misses ]; then
-    echo "=== building recompiler"
-    $CXX $CFLAGS -w "$ROOT/recomp/recomp.cpp" -o "$OUT/recomp"
-    echo "=== recompiling game code from \"$DISC\""
-    rm -f "$GEN/"*.cpp
-    set --
-    [ -f "$SEEDS" ] && set -- "$@" "$SEEDS"
-    if [ -f "$OUT/misses.txt" ]; then
-        if [ "$MODE" = misses ]; then set -- "$@" "$OUT/misses.txt"
-        else echo "note: $OUT/misses.txt left out, \"./build.sh misses\" adds it"; fi
-    fi
-    "$OUT/recomp" $RECOMP_FLAGS "$DISC" "$GEN" "$@"
-    echo "=== compiling recompiled code (this takes a while)"
-    rm -f "$GENOBJ/"*.o
-    compile "$GENOBJ" "-w" "$GEN/"*.cpp
-fi
+mkdir -p "$OBJ"
 
 if [ "$MODE" != launcher ]; then
-echo "=== compiling runtime"
+echo "=== compiling the game"
 rm -f "$OBJ/"*.o
 set --
 for f in $(sh "$ROOT/tools/sources.sh" game sdl); do set -- "$@" "$ROOT/$f"; done
-compile "$OBJ" "$SDL_CFLAGS $ENGINE" "$@"
+compile "$OBJ" "$SDL_CFLAGS $PLAYERS" "$@"
 
 echo "=== linking"
-# -rdynamic: crash and hang reports name the recompiled functions; $ORIGIN: libSDL3.so.0 next to the game;
+# -rdynamic: crash and hang reports name the functions; $ORIGIN: libSDL3.so.0 next to the game;
 # the C++ runtime linked in, so the binary runs on distributions with an older one
-$CXX -o "$OUT/$GAME" "$OBJ/"*.o ${GENOBJ:+"$GENOBJ/"*.o} ${SDL3_DIR:+"-L$SDL3_DIR/lib"} ${SDL3_DIR:+-lSDL3} $SDL_LIBS \
+$CXX -o "$OUT/$GAME" "$OBJ/"*.o ${SDL3_DIR:+"-L$SDL3_DIR/lib"} ${SDL3_DIR:+-lSDL3} $SDL_LIBS \
     -rdynamic -Wl,-rpath,'$ORIGIN' -static-libstdc++ -static-libgcc -lpthread -ldl
-if [ "$MODE" = engine ]; then # what makes $GAME.code on the player's PC (tools/package_maker.sh)
-    for f in recomp make_game; do
-        $CXX $CFLAGS -w "$ROOT/recomp/$f.cpp" -o "$OUT/$f" -static-libstdc++ -static-libgcc -lpthread
-    done
+if [ "$MODE" = engine ]; then # what makes the game ready on the player's PC (tools/package_maker.sh)
+    $CXX $CFLAGS "$ROOT/converter/make_game/make_game.cpp" -o "$OUT/make_game" -static-libstdc++ -static-libgcc -lpthread
     $CXX $CFLAGS "$ROOT/converter/"*.cpp -o "$OUT/convert_disc" -static-libstdc++ -static-libgcc
 fi
 # the HD look's own files (the setting hd_graphics) beside the game

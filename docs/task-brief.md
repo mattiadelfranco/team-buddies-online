@@ -5,7 +5,7 @@ first and waits; it writes code only after the plan is approved. One task, one b
 
 ```text
 Goal: <what must be true at the end, one or two sentences>
-Target files: <exact paths, e.g. game/data/custom_levels.cpp, recomp/recomp.cpp>
+Target files: <exact paths, e.g. game/data/custom_levels.cpp, converter/convert_disc.cpp>
 Context to read: AGENTS.md, CONTEXT.md, <a real file of the same kind to copy the shape from>
 Invariants: <what must not change, e.g. online play between Windows, Linux and macOS stays in step;
              save files; teambuddies.ini keys>
