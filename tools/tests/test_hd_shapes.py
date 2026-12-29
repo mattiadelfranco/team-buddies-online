@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import hd_shapes
-from shapes import palette, solid
+from shapes import palette, signs, solid
 
 
 HD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "hd")
@@ -39,6 +39,13 @@ class Pieces(unittest.TestCase):
         self.assertAlmostEqual(volume(solid.slab(palette.HULL, "x", corner, 0, 10)), 5000, places=2)
         self.assertAlmostEqual(volume(solid.slab(palette.HULL, "x", corner[::-1], 0, 10)), 5000, places=2)
 
+    def test_signs_face_their_side(self):
+        for side, axis, way in (("front", 2, 1), ("back", 2, -1), ("right", 0, 1), ("left", 0, -1)):
+            for piece in signs.on_side(side, 100, [*signs.window((0, 90), (0, 60), 2), *signs.lettering("buddie104", (0, 900), (0, 80), 12)]):
+                self.assertGreater(volume(piece), 0)
+                out = [way * p[axis] for corners, _ in piece.faces for p in corners]
+                self.assertTrue(80 < min(out) < 105 < max(out) < 115)
+
 
 class Files(unittest.TestCase):
     def test_files_in_the_repository_are_what_the_models_say(self):
@@ -50,9 +57,9 @@ class Files(unittest.TestCase):
         had = {}
         for name in ["hd_arms.dat"] + sorted(n for n in os.listdir(HD) if n.startswith("shapes_")):
             with open(os.path.join(HD, name), "rb") as f:
-                for mesh in {mesh for mesh, _ in hd_shapes.records(f.read())}:
-                    self.assertNotIn(mesh, had, "%08X is in %s and in %s" % (mesh, had.get(mesh), name))
-                    had[mesh] = name
+                for thing in {hd_shapes.stands_for(record) for _, record in hd_shapes.records(f.read())}:
+                    self.assertNotIn(thing, had, "%08X is in %s and in %s" % (int.from_bytes(thing[:4], "little"), had.get(thing), name))
+                    had[thing] = name
 
 
 if __name__ == "__main__":
