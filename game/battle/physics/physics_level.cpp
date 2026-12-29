@@ -3,6 +3,7 @@
 // Each routine here stands for one of the game's (recomp/physics.inc) and leaves the same memory, the game's mistakes
 // included: online play and the recorded results depend on every number.
 #include "game/battle/memory/battle_storage.h"
+#include "game/battle/memory/names.h"
 #include "physics.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
@@ -23,11 +24,11 @@ constexpr u32 BODIES_MOST = 290;
 constexpr u32 BEFORE_BODIES = 8;                                 // bytes, of which the first four say how many there are
 
 // What the name of a part of a mesh has in it for each shape, in the order in which the game looks
-struct NamedShape { u32 name, shape; };
+struct NamedShape { std::string_view name; u32 shape; };
 const NamedShape NAMED_SHAPES[] = {
-    {ra(0x80053720u), body::BOX},
-    {ra(0x80053728u), body::PILLAR},
-    {ra(0x80053730u), body::BALL},
+    {"bound_b", body::BOX},
+    {"bound_c", body::PILLAR},
+    {"bound_s", body::BALL},
 };
 
 u32 take_body() {
@@ -43,12 +44,12 @@ void give_back(u32 the_body) {
 }
 
 // A mistake of the game's, kept: a letter that does not fit is not tried again as the first, so AAB is not found in AAAB
-bool has_within(u32 longer, u32 name) {
+bool has_within(u32 longer, std::string_view name) {
     u32 fitting = 0;                                             // letters of the name found so far, one after the other
     for (u32 i = 0; i < LONGEST_NAME; i++) {
-        const bool fits = mem_read8(name + fitting) == mem_read8(longer + i);
+        const bool fits = (u8)name[fitting] == mem_read8(longer + i);
         fitting = fits ? fitting + 1 : 0;
-        if (fits && !mem_read8(name + fitting)) return true;
+        if (fitting == name.size()) return true;
     }
     return false;
 }
@@ -117,9 +118,6 @@ u32 body_of_level(CPU*) { return take_body(); }
 void body_end(CPU* c) {
     if (c->r[5] & LAST_OF_LEVEL) give_back(c->r[4]);
 }
-
-// ENG 80081598 (-> a name, -> a longer one of at most 32 letters): -> 1 if the longer one has the name in it
-u32 name_within(CPU* c) { return has_within(c->r[5], c->r[4]); }
 
 // ENG 800815E8 (thing, which mesh of its model): makes its body from the parts of the mesh that stand for a shape. -> 1 if there
 // are any. One alone is the whole body; of more the body is a box around the whole mesh, and they are its parts

@@ -41,8 +41,6 @@ static void set_display_mode(u32 mode) {
     }
 }
 static bool s_disp_off = true;
-static u64 s_flips; // frames the game has shown (display start moved)
-u64 gpu_flips() { return s_flips; }
 static void w2_vblank(); // widescreen 2D (below)
 static void text_flush(); // a line of letters held (below)
 static void w2_flip();
@@ -1160,7 +1158,6 @@ void gpu_gp1(u32 v) {
         if (s_disp_x != ox || s_disp_y != oy) { // a finished frame is shown
             interp_flip(gpu_display());
             fps_game_frame();
-            s_flips++;
             w2_flip();
         }
         if (gpu_tracing()) {
@@ -1253,7 +1250,6 @@ void gpu_snap(Snap& s) {
     s.value(g_cycles_per_line);
     s.value(g_lines_per_frame);
     s.value(s_disp_off);
-    s.value(s_flips);
     s.value(s_dma_dir);
     s.value(s_irq);
     s.value(s_field);

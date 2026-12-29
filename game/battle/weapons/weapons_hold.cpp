@@ -7,16 +7,17 @@
 //
 // Each routine here stands for one of the game's (recomp/weapons.inc) and leaves the same memory.
 #include "weapons.h"
+#include "game/battle/memory/names.h"
 #include <algorithm>
 
 namespace weapons {
 namespace {
 
-// ---- the names of parts, in the game's memory
-const u32 BOSS_BARREL = ra(0x800C7A08u), BOSS_SECOND_BARREL = ra(0x800C7A10u), BOSS_PICTURE = ra(0x800C7A18u);
-const u32 VEHICLE_BARREL = ra(0x800C7A20u), VEHICLE_SECOND_BARREL = ra(0x800C7A28u);
-const u32 BARREL = ra(0x800C7A30u), EYES = ra(0x800C7A38u);
-const u32 RIGHT_PALM = ra(0x800C7A40u), LEFT_PALM = ra(0x800C7A4Cu);
+// ---- the names of parts: what they begin with, and the whole of the palms'
+constexpr std::string_view BOSS_BARREL = "sucker", BOSS_SECOND_BARREL = "exit_z", BOSS_PICTURE = "sprite";
+constexpr std::string_view VEHICLE_BARREL = "exit_p", VEHICLE_SECOND_BARREL = "exit_s";
+constexpr std::string_view BARREL = "exit", EYES = "eyes";
+constexpr std::string_view RIGHT_PALM = "bone_palm_r", LEFT_PALM = "bone_palm_l";
 
 const u32 BOSS_PICTURES = ra(0x8011A390u);         // where on the boss its pictures go, a position each
 
@@ -35,15 +36,8 @@ const u32 ROUTINE_CRATES_LEAVE = ra(0x800E490Cu);  // (whether at the next step,
 constexpr u32 TOY_OF_WEAPON = 2;                   // the kind of toy that a weapon comes out of
 constexpr u32 STEPS_A_SECOND = 25;
 
-// Whether a part's name begins with the letters of another; without `letters` the whole name must be the same
-bool is_named(u32 part, u32 name, u32 letters = ~0u) {
-    for (u32 i = 0; i < letters; i++) {
-        const u8 letter = mem_read8(part + mesh_part::NAME + i);
-        if (letter != mem_read8(name + i)) return false;
-        if (!letter) return true;
-    }
-    return true;
-}
+bool begins_with(u32 part, std::string_view letters) { return name_begins(part + mesh_part::NAME, letters); }
+bool is_named(u32 part, std::string_view name) { return name_is(part + mesh_part::NAME, name); }
 
 // Those that `is_barrel` says yes to are the weapon's barrels, in the order of the model
 template <class IsBarrel> void keep_barrels(u32 the_weapon, const Parts& parts, IsBarrel is_barrel) {
@@ -112,7 +106,6 @@ u32 become(CPU* c) {
 // GAME 80105DE4: finds the parts that shots come out of.
 // in: the weapon
 void find_barrels(CPU* c) {
-    constexpr u32 VEHICLE_LETTERS = 6, LETTERS = 4;
     const u32 the_weapon = c->r[4];
     if (is_of_boss(c, the_weapon)) {
         call_game(c, ROUTINE_FIND_BOSS_BARRELS, the_weapon);
@@ -121,14 +114,14 @@ void find_barrels(CPU* c) {
     const u32 owner = weapon::owner(the_weapon), number = number_of(the_weapon);
     if (kind_of_thing(c, owner) == KIND_VEHICLE) {
         const bool first = vehicle_type::weapon(vehicle::type(owner)) == (s32)number;
-        const u32 name = first ? VEHICLE_BARREL : VEHICLE_SECOND_BARREL;
-        keep_barrels(the_weapon, parts_of(weapon::model(owner)), [&](u32 part) { return is_named(part, name, VEHICLE_LETTERS); });
+        const std::string_view name = first ? VEHICLE_BARREL : VEHICLE_SECOND_BARREL;
+        keep_barrels(the_weapon, parts_of(weapon::model(owner)), [&](u32 part) { return begins_with(part, name); });
         return;
     }
     const u32 drawn = weapon::model(the_weapon);
     if (!drawn) return;
     keep_barrels(the_weapon, parts_of(drawn), [&](u32 part) {
-        return is_named(part, BARREL, LETTERS) || (is_part_of_body(number) && is_named(part, EYES, LETTERS));
+        return begins_with(part, BARREL) || (is_part_of_body(number) && begins_with(part, EYES));
     });
 }
 
@@ -136,12 +129,11 @@ void find_barrels(CPU* c) {
 // pictures go that are drawn flat.
 // in: the weapon
 void find_barrels_of_boss(CPU* c) {
-    constexpr u32 LETTERS = 6;
     const u32 the_weapon = c->r[4];
     u32 picture_at = BOSS_PICTURES;
     keep_barrels(the_weapon, parts_of(weapon::model(weapon::owner(the_weapon))), [&](u32 part) {
-        if (is_named(part, BOSS_BARREL, LETTERS) || is_named(part, BOSS_SECOND_BARREL, LETTERS)) return true;
-        if (is_named(part, BOSS_PICTURE, LETTERS)) {
+        if (begins_with(part, BOSS_BARREL) || begins_with(part, BOSS_SECOND_BARREL)) return true;
+        if (begins_with(part, BOSS_PICTURE)) {
             shots::copy_place(picture_at, mesh_part::middle.at(part, 0));
             picture_at += position::SIZE;
         }
