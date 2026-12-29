@@ -5,8 +5,8 @@ Of your own disc image of *Team Buddies* (Europe, SCES-02986) the battles only t
 `game_data/` beside the game; the builds do it when they find the image. Story Mode needs the disc. What there is here of the disc's
 numbers is in `AGENTS.md`, "Rules for every change".
 
-Stack: C++17, MSVC (Visual Studio 2022 Build Tools, C++ workload + Windows SDK), XAudio2, Direct2D/DirectWrite
-(launcher), SDL3 3.4.4 or newer for controllers and the renderer (`third_party/SDL3`, zlib
+Stack: C++17, MSVC (Visual Studio 2022 Build Tools, C++ workload + Windows SDK), Direct2D/DirectWrite
+(launcher), SDL3 3.4.4 or newer for controllers, sound and the renderer (`third_party/SDL3`, zlib
 licence; `SDL3.dll` is copied next to the exe).
 
 ```

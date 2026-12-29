@@ -1,5 +1,5 @@
 // platform_sdl.cpp - SDL3 platform layer (Linux; it builds on Windows too, for testing): window, keyboard
-// (controllers: gamepad.cpp), audio, presentation through the SDL GPU API (sdl_present.cpp), crash and hang
+// (controllers: gamepad.cpp), presentation through the SDL GPU API (sdl_present.cpp), crash and hang
 // reports. What it shares with the Win32 layer is in platform_common.cpp.
 #include "game/platform/platform_common.h"
 #include "game/battle/camera/wide_picture.h"
@@ -222,57 +222,6 @@ void platform_hold_frame() {
     platform_pump();
 }
 
-// ---------------------------------------------------------------- audio
-static SDL_AudioStream* s_audio;
-static s16 s_abuf[AUDIO_CHUNK * 2];
-static int s_afill;
-static double s_aratio = 1.0; // the stream plays this much faster (platform_audio_step)
-
-static bool audio_init() {
-    if (hidden_run()) return false; // silent
-    // the device's own buffer: 512 frames (12 ms) instead of SDL's 1024 at 44.1 kHz (the environment's
-    // SDL_AUDIO_DEVICE_SAMPLE_FRAMES still wins)
-    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");
-    const SDL_AudioSpec spec = {SDL_AUDIO_S16, 2, 44100};
-    s_audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
-    if (!s_audio) return false;
-    s_aratio = 1.0;
-    SDL_ResumeAudioStreamDevice(s_audio);
-    return true;
-}
-
-// with no device, retry every ~2 s so plugging one in works (SDL follows default-device changes itself)
-static void audio_recover() {
-    static Uint64 next_try = 0;
-    Uint64 now = SDL_GetTicks();
-    if (s_audio || now < next_try || hidden_run()) return;
-    next_try = now + 2000;
-    if (audio_init()) plog("audio: output opened\n");
-}
-
-int platform_audio_queued() { return s_audio ? SDL_GetAudioStreamQueued(s_audio) / 4 : 0; }
-
-int g_dbg_audio_peak;
-void platform_audio_push(const s16* stereo, int frames) {
-    for (int i = 0; i < frames * 2; i++) { int a = stereo[i] < 0 ? -stereo[i] : stereo[i]; if (a > g_dbg_audio_peak) g_dbg_audio_peak = a; }
-    if (!s_audio) audio_recover();
-    if (!s_audio) return;
-    for (int i = 0; i < frames; i++) {
-        s_abuf[s_afill * 2] = stereo[i * 2];
-        s_abuf[s_afill * 2 + 1] = stereo[i * 2 + 1];
-        if (++s_afill == AUDIO_CHUNK) {
-            s_afill = 0;
-            const AudioStep st = platform_audio_step(platform_audio_queued());
-            if (st.ratio != s_aratio && SDL_SetAudioStreamFrequencyRatio(s_audio, (float)st.ratio)) s_aratio = st.ratio;
-            if (st.silence) {
-                static const s16 zero[AUDIO_TARGET * 2] = {};
-                SDL_PutAudioStreamData(s_audio, zero, st.silence * 4);
-            }
-            if (st.take) SDL_PutAudioStreamData(s_audio, s_abuf, sizeof s_abuf);
-        }
-    }
-}
-
 // ---------------------------------------------------------------- crash and hang reports (debugging aids)
 u32 g_watch_lo, g_watch_len;
 extern u64 g_dbg_frames;
@@ -393,13 +342,12 @@ bool platform_init() {
     if (hidden) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
     g_gamepad_events_external = true;
     gamepad_init();
-    if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
         plog("sdl: %s\n", SDL_GetError());
-        if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) return false;
+        return false;
     }
-    plog("sdl: %d.%d.%d, video %s, audio %s\n", SDL_VERSIONNUM_MAJOR(SDL_GetVersion()), SDL_VERSIONNUM_MINOR(SDL_GetVersion()),
-         SDL_VERSIONNUM_MICRO(SDL_GetVersion()), SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "?",
-         SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "none");
+    plog("sdl: %d.%d.%d, video %s\n", SDL_VERSIONNUM_MAJOR(SDL_GetVersion()), SDL_VERSIONNUM_MINOR(SDL_GetVersion()),
+         SDL_VERSIONNUM_MICRO(SDL_GetVersion()), SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "?");
     map_keys();
     if (!hidden) {
         s_window = SDL_CreateWindow("Team Buddies", g_settings.window_w, g_settings.window_h,
@@ -427,7 +375,7 @@ bool platform_init() {
         s_full_mode = g_settings.display;
         set_fullscreen(true);
     }
-    if (!hidden && !audio_init()) plog("audio: unavailable (%s), running without sound\n", SDL_GetError());
+    audio_output_open();
     wide_picture::is_on = g_settings.widescreen;
     return true;
 }
