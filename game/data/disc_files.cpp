@@ -1,6 +1,7 @@
 // disc_files.cpp - see disc_files.h. The two routines at the end take the place of the game's own, which read the disc.
 #include "disc_files.h"
 #include "file_routines.h"
+#include "level_shapes.h"
 #include "level_texts.h"
 #include "converter/game_data.h"
 #include "shared/files.h"
@@ -91,7 +92,7 @@ std::vector<u8> converted_file(const std::string& name) {
 
 std::string path_of_converted(const std::string& name) { return s_listed.count(name) ? path_of(name) : std::string(); }
 
-void replace_disc_file(u32 number, std::vector<u8> bytes) { s_replaced[number] = std::move(bytes); }
+void replace_disc_file(u32 number, std::vector<u8> bytes) { s_replaced[number] = level_shapes::measured(std::move(bytes)); }
 void restore_disc_file(u32 number) { s_replaced.erase(number); }
 
 u32 disc_file_size(u32 number) {

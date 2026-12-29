@@ -20,7 +20,8 @@ struct Look {
 struct PlacedPart {
     Who who;
     Place place;
-    u32 polygons;                              // -> what is drawn of it (mesh_at)
+    u32 shape;                                 // the number of what is drawn of it (mesh_part::shape)
+    u32 its_mesh;                              // -> the mesh it is a part of
     Look look;
 };
 
@@ -31,7 +32,7 @@ struct Dress {
     u32 team_colour = 0;                       // the team whose colours it has; the model's own are the first one's
 };
 
-PlacedPart placed_part(const Who& who, u32 part, const Place& place, const Dress& dress);   // -> mesh_part
+PlacedPart placed_part(const Who& who, u32 its_mesh, u32 number, const Place& place, const Dress& dress);   // number: which of the mesh's parts
 // Every part of a mesh as it is at rest, in a thing that is at `place`; those that have nothing to draw are left out
 std::vector<PlacedPart> parts_at_rest(u32 thing, u32 its_mesh, const Place& place, const Dress& dress);
 

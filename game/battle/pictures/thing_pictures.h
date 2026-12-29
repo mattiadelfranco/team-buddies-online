@@ -54,7 +54,7 @@ constexpr u32 place_of(Number number) { return number - 1; }
 // ---- its dots
 // Which of its sixteen colours the dot has that lies so far from the picture's first one. Faces of the disc's models go over their
 // picture's edge, most by one dot: there it is a dot of what lies beside it on its sheet, which goes round from edge to edge.
-// Where nothing lies it is 0
+// Where nothing lies it is 0, and so it is where only the picture's measures are known
 u8 dot(Number number, int across, int down);
 
 } // namespace thing_pictures
