@@ -214,7 +214,7 @@ void settings_load(const std::string& path) {
     I("ai_disk_cache_mb", s.ai_disk_cache_mb);
     B("ai_disk_cache_clear", s.ai_disk_cache_clear);
     B("true_color", s.true_color);
-    if (kv.count("cpu_cycles_per_instruction")) s.cpu_cpi = atof(kv["cpu_cycles_per_instruction"].c_str());
+    if (kv.count("cpu_cycles_per_instruction")) s.story_cpi = atof(kv["cpu_cycles_per_instruction"].c_str());
     I("volume", s.volume);
     I("music_volume", s.music_volume);
     I("effects_volume", s.effects_volume);
@@ -225,7 +225,7 @@ void settings_load(const std::string& path) {
     // 3: the picture cache has no limit by default; an ini that holds the old default gets the new one once
     if (ini_version < 3 && s.ai_disk_cache_mb == 256) s.ai_disk_cache_mb = -1;
     // 4: the CPU is twice as fast by default (less slowdown); the 2 every older version wrote gets it once
-    if (ini_version < 4 && s.cpu_cpi == 2.0) s.cpu_cpi = 1.0;
+    if (ini_version < 4 && s.story_cpi == 2.0) s.story_cpi = 1.0;
     B("multitap", s.multitap);
     B("vibration", s.vibration);
     s.battle_chosen = kv.count("battle_controls") != 0;
@@ -304,7 +304,7 @@ void settings_load(const std::string& path) {
     s.hud_scale = std::clamp(s.hud_scale, 50, 100);
     s.xbr_cache_mb = std::clamp(s.xbr_cache_mb, 0, 1024);
     s.ai_disk_cache_mb = std::clamp(s.ai_disk_cache_mb, -1, 1 << 20);   // -1: no limit
-    if (!(s.cpu_cpi >= 0.25 && s.cpu_cpi <= 8.0)) s.cpu_cpi = 1.0;
+    if (!(s.story_cpi >= 0.25 && s.story_cpi <= 8.0)) s.story_cpi = 1.0;
     if (s.online_port < 1 || s.online_port > 65535) s.online_port = 7845;
     // a host name or IP, optionally with :port (it ends up on a command line)
     if (s.match_server.size() > 255 ||
@@ -389,8 +389,8 @@ bool settings_save(const std::string& path) {
         f << "fmv_filter = " << (s.fmv_sharp ? "sharp" : "off") << "\n";
         f << "; render without the PS1's 15-bit dithering (always so in battles and with hd_graphics)\n";
         f << "true_color = " << b(s.true_color) << "\n";
-        f << "; emulated CPU speed: 1.0 = default (less slowdown), 2.0 = the original, lower = faster CPU\n";
-        f << "cpu_cycles_per_instruction = " << s.cpu_cpi << "\n";
+        f << "; emulated CPU speed, for Story Mode alone: 1.0 = default (less slowdown), 2.0 = the original, lower = faster CPU\n";
+        f << "cpu_cycles_per_instruction = " << s.story_cpi << "\n";
         f << "; volume in percent, 0-200: above 100 is louder than the original\n";
         f << "volume = " << s.volume << "\n";
         f << "; online: the music and the sound effects, in percent of volume, 0-100 (also in the battle's menu)\n";

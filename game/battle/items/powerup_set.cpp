@@ -15,7 +15,6 @@
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
-#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/weapon_set.h"
 #include "game/battle/ai/minds.h"
@@ -74,12 +73,6 @@ const int FIRST_NEW_POWERUP = 23, LAST_NEW_POWERUP = 255;   // the disc's are 0 
 const int LONGEST_SECONDS = 1000;
 const int TICKS_PER_SECOND = 25;
 const u32 UNTIL_DEATH = 0xFFFF;                             // as the ticks left: they are not counted down
-
-// ------------------------------------------------------------------ the game's routines used here
-const u32 GIVE_LIFE = ra(0x80075FD0u);         // (thing, points)
-const u32 GIVE_AMMO = ra(0x80077BD4u);         // (unit, rounds)
-const u32 CHILL = ra(0x80076714u);             // (unit, points below 0, 0): colder by so much, until it is a block of ice
-const u32 SET_ATTITUDE = ra(0x800CCD58u);      // (mind, attitude, how strongly)
 
 const u32 POWERUP_SOUND = 11;
 const s32 POWERUP_CHILL = -300;                // the game's freeze gives it twice
@@ -255,21 +248,21 @@ void heal_base(u32 unit, u32 points) {
     if (in_ram(base_thing)) bodies::heal(base_thing, points);
 }
 
-void give_effect(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
+void give_effect(u32 unit, u32 toy, const PowerupEffect& given) {
     const u32 amount = (u32)given.amount;
     switch (given.kind) {
     case HEAL:
-        call_game(c, GIVE_LIFE, unit, amount, 0);
+        bodies::heal(unit, given.amount);
         break;
     case AMMO:
-        call_game(c, GIVE_AMMO, unit, amount, 0);
+        bodies::add_ammunition(unit, amount);
         break;
     case BASE_LIFE:
         heal_base(unit, amount);
         break;
     case FREEZE:     // twice, as the game's own (freeze, unit_powerup.cpp)
-        call_game(c, CHILL, unit, (u32)POWERUP_CHILL, 0);
-        call_game(c, CHILL, unit, (u32)POWERUP_CHILL, 0);
+        bodies::go_halfway_to(unit, POWERUP_CHILL);
+        bodies::go_halfway_to(unit, POWERUP_CHILL);
         break;
     case TELEPORT:   // as the game's own (unit_powerup.cpp): the unit's next steps do the rest
         unit::leaving_steps.set(unit, 0);
@@ -281,12 +274,12 @@ void give_effect(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
 }
 
 // the same effect for the others of the unit's team
-void give_effect_to_mates(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
+void give_effect_to_mates(u32 unit, u32 toy, const PowerupEffect& given) {
     const u32 team = unit::team(unit);
     if (!in_ram(team)) return;
     for (u32 i = 0; i < team::UNIT_PLACES; i++) {
         const u32 mate = team::units(team, i);
-        if (mate != unit && in_ram(mate) && unit::team(mate) == team) give_effect(c, mate, toy, given);
+        if (mate != unit && in_ram(mate) && unit::team(mate) == team) give_effect(mate, toy, given);
     }
 }
 
@@ -367,15 +360,15 @@ int powerup_look(int toy) {
 }
 
 // What is left to the caller is the sign with the toy's picture
-bool powerup_take_of_set(CPU* c, u32 unit, u32 toy) {
+bool powerup_take_of_set(u32 unit, u32 toy) {
     if (!g_powerups) return false;
     const auto found = s_toys.find((int)toy);
     if (found == s_toys.end()) return false;
 
     for (const PowerupEffect& given : found->second.effects) {
-        give_effect(c, unit, toy, given);
+        give_effect(unit, toy, given);
         // the team has one base: its life comes once, not once for each buddy
-        if (given.team && given.kind != BASE_LIFE) give_effect_to_mates(c, unit, toy, given);
+        if (given.team && given.kind != BASE_LIFE) give_effect_to_mates(unit, toy, given);
     }
     sounds::play(POWERUP_SOUND, unit::x.at(unit));
     plog("powerups: unit %08X takes toy %u\n", unit, toy);
@@ -383,7 +376,7 @@ bool powerup_take_of_set(CPU* c, u32 unit, u32 toy) {
 }
 
 // ENG 80060864, in the game's own routine (unit_powerup.cpp has the port's): the unit is in s1, the toy's number in s3
-bool powerup_take(CPU* c) { return powerup_take_of_set(c, c->r[17], c->r[19]); }
+bool powerup_take(CPU* c) { return powerup_take_of_set(c->r[17], c->r[19]); }
 
 // ENG 8005F8E0: a unit's step, where the game counts its own power-up down
 void powerup_tick(u32 unit) {

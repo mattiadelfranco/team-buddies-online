@@ -12,6 +12,7 @@
 #include "game/battle/crates/crates.h"
 #include "game/battle/items/timed_powerups.h"
 #include "game/battle/items/toys.h"
+#include "game/data/map_numbers.h"
 #include <algorithm>
 
 namespace level {
@@ -31,15 +32,15 @@ constexpr u32 WORLD_SHIFT = 2;                       // a world has four maps
 
 // ---------------------------------------------------------------- the light on the map
 const u32 LIGHTS = ra(0x800BE7ACu);                  // namespace lights
-const u32 SUN_DIRECTION = ra(0x800B57D8u), SUN_COLOUR = ra(0x800B57D0u), SHADE = ra(0x800B57E0u);   // three s16 each
 
 // Of a level's three lights only the first, the sun, is given a place and a colour
 void light_the_map() {
+    const MapNumbers& map = map_numbers();
     constexpr u32 COUNT = 3;                         // of lights, of colours, and of numbers in a direction
     for (u32 i = 0; i < COUNT; i++) {
-        lights::towards.set(LIGHTS, i, (s16)mem_read16(SUN_DIRECTION + i * 2));
-        lights::colours.set(LIGHTS, i * COUNT, (s16)mem_read16(SUN_COLOUR + i * 2));
-        lights::shade.set(LIGHTS, i, mem_read16(SHADE + i * 2));
+        lights::towards.set(LIGHTS, i, map.sun_towards[i]);
+        lights::colours.set(LIGHTS, i * COUNT, map.sun_colour[i]);
+        lights::shade.set(LIGHTS, i, map.shade[i]);
     }
     terrain::light_corners();
 }

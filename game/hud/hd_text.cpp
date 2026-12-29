@@ -299,7 +299,7 @@ float hd_text_space(const HdGlyph& g) { return vec_text_width(" ", g.vem) * g.vs
 // Online every machine runs the European disc in English (rt_language), so the match is computed alike everywhere; the
 // player's own language is only shown: a line of letters the game draws (gpu.cpp text_flush) that is a line of the
 // game's English text is drawn in that language's line. Nothing the peers compute or send changes: no PROTO bump.
-// The two texts come from the disc (cd_text_lines), line for line; an entry's pieces (its lines, "\n", and the parts
+// The two texts come from the disc (disc_texts), line for line; an entry's pieces (its lines, "\n", and the parts
 // around a button picture, "_" and a letter) go piece by piece when both languages have as many; a piece with a number
 // or a name in it ("%d", "%s") keeps what the game wrote there.
 int hd_text_language() {

@@ -20,7 +20,6 @@
     SCENERY(0x8008DF68u, marks::begin_seat_mark),
     SCENERY(0x8008E040u, marks::step_seat_mark),
     SCENERY(0x8008E25Cu, marks::end_mark),
-    SCENERY(0x8008E2B0u, marks::step_rising_mark),
     SCENERY(0x8008E384u, marks::end_mark),
     SCENERY(0x8008E3D8u, marks::make_glow),
     SCENERY(0x8008E604u, marks::step_glow),

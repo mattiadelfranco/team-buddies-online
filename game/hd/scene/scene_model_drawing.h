@@ -14,11 +14,11 @@ struct PortModel {
     int number;                                // of the drawing (hd_arms.cpp), NONE
     bool is_of_set;                            // the set of weapons changes it
 };
-// fired_by: for a shot, the number of the weapon it comes from
-PortModel port_model_of(const PlacedPart& part, int fired_by);
+// of_weapon: the number of the weapon that lies there, or of the one that fired the shot; what a Buddy holds is known by the Buddy
+PortModel port_model_of(const PlacedPart& part, int of_weapon);
 // false: there is none, and nothing was added
-bool add_port_model(const PlacedPart& part, int fired_by, const Tint& tint, Drawing& drawing);
+bool add_port_model(const PlacedPart& part, int of_weapon, const Tint& tint, Drawing& drawing);
 // The port's own model, or else the disc's or the level's shape in the port's look (scene_mesh_look.h)
-void add_part(const PlacedPart& part, int fired_by, Drawing& drawing);
+void add_part(const PlacedPart& part, int of_weapon, Drawing& drawing, const Tint& tint = {});   // tint: of the port's own
 
 }

@@ -64,11 +64,8 @@ BattleSetup wait_for_host(int players) {
     }
 }
 
-// More than four teams need the CPU time that five or six players get (SIX_CPI). A session's setting may not give it, and
-// stays the same from its start
 int computers_beside(int players, const BattleSetup& battle) {
-    const int places = players > TEAMS_IN_RECORD || g_settings.cpu_cpi <= 1.0 ? TEAMS_AT_MOST : TEAMS_IN_RECORD;
-    return std::clamp(std::min(most_teams_of(battle.map, battle.type), places) - players, 0, (int)battle.cpus);
+    return std::clamp(std::min(most_teams_of(battle.map, battle.type), TEAMS_AT_MOST) - players, 0, (int)battle.cpus);
 }
 
 // Of two to four players, one who left has a team of the computer's in the next battle. Of five or six, a team that stands still

@@ -165,7 +165,7 @@ launcher's Maps page shows the other as left out. `maps/` keeps one host copy an
 copies of that id from a host are deleted, except one the game has loaded, which goes at the next start, where a host
 copy whose id is taken is deleted. A package that cannot be parsed is left out and kept. Start waits until everyone has it. During the session
 BATTLE SELECT offers that level alone, at file 48 on every machine, so every game computes
-the same (`cd_session_pack`); after the session each machine has all its own levels again.
+the same (`battle_maps::offer_for_session`); after the session each machine has all its own levels again.
 
 ## Limits for now
 

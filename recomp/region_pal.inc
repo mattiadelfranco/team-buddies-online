@@ -11,8 +11,7 @@ static const RetHook k_return_hooks[] = {
 };
 
 // More than four players (game/battle/teams/six.cpp, switch g_six). The game's tables hold four, so its code is patched
-// here: with g_six off every patched statement computes what the game's own code does (offline: also the two
-// bases_online lines, which act only online and on custom levels with fixed starts).
+// here: with g_six off every patched statement computes what the game's own code does.
 // A patch changes the C emitted for one instruction: `from` (once in it) becomes `to`; without `from`, `to` runs
 // after the instruction.
 static Patch k_patches[] = {
@@ -33,10 +32,6 @@ static Patch k_patches[] = {
     // the teams' first units: a copy with a row for every team, which has a base for each (also on Battle Hill
     // online with 3 or 4 teams: six_hill, set at the level's objects by six_hill_level)
     {"ENG", 0x8007113Cu, nullptr, "if (g_six) c->r[21] = 0;"},
-    // online, every battle: the order in which the teams get the bases (six.cpp: bases_online); 8006EC18 is on the way
-    // of every battle type, 8006ED48 after the loop over the teams
-    {"ENG", 0x80071144u, nullptr, "if (netplay_active() || pack_fixed_starts()) c->r[21] = bases_online(c->r[21]);"},
-    {"ENG", 0x80071274u, nullptr, "if (netplay_active()) bases_online_end();"},
     // the count of player teams at a battle's start
     {"ENG", 0x800A49B8u, "0x2u", "(g_six ? 0x6u : 0x2u)"},
     {"ENG", 0x800A49D0u, "mem_write32(", "if (!g_six) mem_write32("},
