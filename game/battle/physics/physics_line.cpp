@@ -1,6 +1,6 @@
 // physics_line.cpp - the rewrite, family OURS_PHYSICS: the first thing on the straight way from one place to another, and where
 // the high ground ends on it. With these the computer sees whether it can walk or shoot somewhere, and a ray finds what it strikes.
-// Each routine here stands for one of the game's (recomp/physics.inc) and leaves the same memory, the game's mistakes
+// All of it leaves the same memory as the game's own routines did, the game's mistakes
 // included: online play and the recorded results depend on what is found.
 // The game also asks ENG 80091C64 for a list of scenery to look at whatever sector it is in. Nothing ever puts anything in
 // that list, so it is not here.
@@ -19,7 +19,7 @@ using shots::vector_at;
 constexpr s32 WHOLE = 512;                                       // of a way, or of a line at which the ground ends
 constexpr u32 FARTHEST = ~0u;
 
-// What the last way asked for in first_on_way met of the ends of the ground: the computer goes along them
+// What the last way asked for in first_thing_on_way met of the ends of the ground: the computer goes along them
 const u32 GROUND_END_MET = ra(0x800BE7DCu);                      // 1 it did
 const u32 GROUND_SHAPE_MET = ra(0x800BE7E0u);                    // -> ground_shape
 const u32 GROUND_END = ra(0x800BE7E4u);                          // ground_end
@@ -126,6 +126,17 @@ void write_ground_end(const GroundEnd& met) {
     ground_end::to_side.set(GROUND_END, (u16)met.to_side);
 }
 
+void forget_ground_end() {
+    mem_write32(GROUND_END_MET, 0);
+    mem_write32(GROUND_SHAPE_MET, 0);
+    ground_end::shape.set(GROUND_END, 0);
+    ground_end::from.set(GROUND_END, 0);
+    ground_end::to.set(GROUND_END, 0);
+    ground_end::from_share.set(GROUND_END, 0x7FFF);
+    ground_end::to_share.set(GROUND_END, 0x8000);
+    ground_end::followed.set(GROUND_END, 0);
+}
+
 // ENG 8006F124: the ground_line of a sector that the way goes off first, 0 none
 struct GroundLineMet { u32 line = 0, distance_squared = 0; };
 GroundLineMet first_ground_line(u32 the_sector, const Vector& from, const Vector& to) {
@@ -144,26 +155,26 @@ GroundLineMet first_ground_line(u32 the_sector, const Vector& from, const Vector
 }
 
 // ---------------------------------------------------------------- things
-bool line_touches_thing(CPU* c, const Line& line, u32 one) {
+bool line_touches_thing(const Line& line, u32 one) {
     const u32 whole = one + thing::BODY;
-    if (!line_touches(c, line, whole)) return false;
+    if (!line_touches(line, whole)) return false;
     if (!body::next(whole)) return true;
     for (u32 part = body::next(whole); part; part = body::next(part))
-        if (line_touches(c, line, part)) return true;
+        if (line_touches(line, part)) return true;
     return false;
 }
 
 // ENG 8006EE2C: the nearest of what a sector has on the way, 0 nothing. An end of the ground can be the nearest, and the answer
 // is then its ground_line. Near is by the middle of a thing. The game can also be told to look for one sort of thing among the
 // kinds, and never is.
-u32 nearest_in_sector(CPU* c, u32 the_sector, const Search& search) {
+u32 nearest_on_way(u32 the_sector, const Search& search) {
     u32 nearest = 0, distance_squared = FARTHEST;
     const auto look_at_thing = [&](u32 one) {
         if (one == search.ignored) return;
         Vector from = search.from, to = search.to;
         if (search.height) from.y = to.y = (s16)(position::y(one + thing::POSITION) + *search.height);
         const u32 distance_of_this = squared(way_between_on_a_small_map(search.from, middle_of(one + thing::BODY)));
-        if (distance_of_this >= distance_squared || !line_touches_thing(c, line_between(from, to), one)) return;
+        if (distance_of_this >= distance_squared || !line_touches_thing(line_between(from, to), one)) return;
         nearest = one;
         distance_squared = distance_of_this;
     };
@@ -196,54 +207,34 @@ template <class Look> void for_each_sector_on_way(const Vector& from, const Vect
 
 }  // namespace
 
-// ---------------------------------------------------------------- the game's routines
-// ENG 8006E120 (kinds, -> from, -> to, a thing to ignore or 0): -> the nearest thing on the way in the first sector that has
-// one, 0 none. It looks in the sector where the way begins and those next to it only. A mistake of the game's, kept: when that
-// is off the map it takes what is at the address 0 for a sector
-u32 thing_on_line(CPU* c) {
-    const Search search = {c->r[4], vector_at(c->r[5]), vector_at(c->r[6]), c->r[7], std::nullopt};
-    const Sectors around = sectors_around(sector_at(search.from));
+u32 thing_near_start_of_line(u32 kinds, const Vector& from, const Vector& to, u32 ignored) {
+    const Search search = {kinds, from, to, ignored, std::nullopt};
+    const Sectors around = sectors_around(sector_at(from));
     for (u32 i = 0; i < around.count; i++)
-        if (const u32 found = nearest_in_sector(c, around.at[i], search)) return found;
+        if (const u32 found = nearest_on_way(around.at[i], search)) return found;
     return 0;
 }
 
-// ENG 8006E238 (kinds, -> from, -> to, a thing to ignore or 0, how high over the things it runs unless the kinds say
-// AS_HIGH_AS_IT_IS): -> the nearest thing on the way in the first sector that has one, 0 none. It goes along the way sector by sector, with those next to each. What it met
-// of the ends of the ground is noted for the computer (GROUND_END)
-u32 first_on_way(CPU* c) {
-    constexpr u32 FIFTH = 4;                                     // the fifth argument is on the stack
-    Search search = {c->r[4], vector_at(c->r[5]), vector_at(c->r[6]), c->r[7], (s32)mem_read32(c->r[29] + 4 * FIFTH)};
-    if (search.kinds & AS_HIGH_AS_IT_IS) search.height.reset();
-    mem_write32(GROUND_END_MET, 0);
-    mem_write32(GROUND_SHAPE_MET, 0);
-    ground_end::shape.set(GROUND_END, 0);
-    ground_end::from.set(GROUND_END, 0);
-    ground_end::to.set(GROUND_END, 0);
-    ground_end::from_share.set(GROUND_END, 0x7FFF);
-    ground_end::to_share.set(GROUND_END, 0x8000);
-    ground_end::followed.set(GROUND_END, 0);
-
+u32 first_thing_on_way(u32 kinds, const Vector& from, const Vector& to, u32 ignored, std::optional<s32> height) {
+    const Search search = {kinds, from, to, ignored, height};
+    forget_ground_end();
     constexpr u32 MOST_SECTORS = 256;                            // of the largest map
     std::bitset<MOST_SECTORS> looked_at;
     u32 found = 0;
-    for_each_sector_on_way(search.from, search.to, way_between(search.from, search.to), [&](u32 here) {
+    for_each_sector_on_way(from, to, way_between(from, to), [&](u32 here) {
         const Sectors around = sectors_around(here);
         for (u32 i = around.count; i > 0 && !found; i--) {
             const u32 number = sector::number(around.at[i - 1]);
             if (looked_at[number]) continue;
             looked_at[number] = true;
-            found = nearest_in_sector(c, around.at[i - 1], search);
+            found = nearest_on_way(around.at[i - 1], search);
         }
         return found != 0;
     });
     return found;
 }
 
-// ENG 8006E4C4 (-> from, -> to): follows the way past the end of the ground that first_on_way met, to find where it comes to
-// the last end of the same high ground
-void ground_ends_on_way(CPU* c) {
-    const Vector from = vector_at(c->r[4]), to = vector_at(c->r[5]);
+void follow_past_ground_end(const Vector& from, const Vector& to) {
     const Vector way = way_between(from, to);
     for_each_sector_on_way(from, to, way, [&](u32 here) {
         for (u32 link = list_ends::first(here + sector::LINES); link; link = line_link::next(link)) {
@@ -256,5 +247,14 @@ void ground_ends_on_way(CPU* c) {
         return false;
     });
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/physics.inc)
+u32 thing_on_line(CPU* c) { return thing_near_start_of_line(c->r[4], vector_at(c->r[5]), vector_at(c->r[6]), c->r[7]); }   // ENG 8006E120
+u32 first_on_way(CPU* c) {                                                                                 // ENG 8006E238
+    std::optional<s32> height;
+    if (!(c->r[4] & AS_HIGH_AS_IT_IS)) height = (s32)argument_on_stack(c, 4);
+    return first_thing_on_way(c->r[4], vector_at(c->r[5]), vector_at(c->r[6]), c->r[7], height);
+}
+void ground_ends_on_way(CPU* c) { follow_past_ground_end(vector_at(c->r[4]), vector_at(c->r[5])); }        // ENG 8006E4C4
 
 }  // namespace physics

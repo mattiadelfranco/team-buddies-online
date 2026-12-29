@@ -305,7 +305,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     under the stack pointer, which the memory's hash covers, are others
 // 133: the units', the shots', the weapons' and the vehicles' routines call one another directly, which leaves other bytes under the
 //     stack pointer, and a battle no longer sets words of the console's sound and CD libraries as it loads
-const u16 PROTO = 133; // 4: the frames of a load take no input (netplay_sync);
+// 134: collisions and bodies call each other directly: what is left under the stack differs
+// 135: the numbers of the computer's Buddies, the crates, the round of a battle and the models' files come from files made from the
+//     disc (game data 3)
+const u16 PROTO = 135; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

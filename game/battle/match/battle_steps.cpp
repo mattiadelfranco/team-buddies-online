@@ -5,6 +5,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
+#include "game/data/match_numbers.h"
 #include "battle.h"
 #include "battle_routines.h"
 #include "game/battle/rules/rules.h"
@@ -54,12 +55,10 @@ void fill_empty_teams(CPU* c) {
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the battle is decided
 const u32 BATTLE_SECONDS = ra(0x8004A65Cu);          // u16
 const u32 SPOKEN_AT = ra(0x8004A668u);               // u16: the second in which a unit last said something
-const u32 SILENCE = ra(0x8004788Cu);                 // u16: for so many seconds after that none does
 const u32 LAST_SPEAKER = ra(0x8004A63Cu);            // u16: the type of the unit that spoke last
-const u32 PHRASES = ra(0x800478ECu);                 // u16 each: the sounds
 const u32 PHRASE_ORDER = ra(0x800489B4u);            // u8 each: the order in which they are said, drawn anew after the last
 const u32 PHRASE_PLACE = ra(0x8004A660u);            // s16: where in that order they have come to
-constexpr u32 PHRASE_COUNT = 7;
+constexpr u32 PHRASE_COUNT = sizeof MatchNumbers::phrases / sizeof(u16);
 
 u16 type_number_of(u32 one) { return (u16)unit_type::number(unit::type(one)); }
 
@@ -79,13 +78,12 @@ u32 next_phrase() {
         battle::shuffle(PHRASE_ORDER, PHRASE_COUNT);
     }
     mem_write16(PHRASE_PLACE, (u16)place);
-    return mem_read16(PHRASES + 2 * mem_read8(PHRASE_ORDER + (s16)place));
+    return match_numbers().phrases[mem_read8(PHRASE_ORDER + (s16)place)];
 }
 
 // ---------------------------------------------------------------- the meeting that ends a mission
 constexpr u32 LEVEL_PLACES = 4;                      // a part of the level
 const u32 MEETING_PLACE = ra(0x800B5804u);           // s16: where among the words of that part
-const u32 APART = ra(0x80053470u);                   // a position: how far each of the two stands from there
 constexpr s16 NEARER = 1280;                         // and both so much towards the lower edge of the map
 constexpr s16 FACES_LEFT = 3072, FACES_RIGHT = 1024;
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
@@ -93,8 +91,9 @@ const u32 ROUTINE_SET_CAMERA_MODE = ra(0x800A1F9Cu); // (a camera, camera::mode)
 
 void stand_beside(CPU* c, u32 one, u32 middle, s32 side) {
     const u32 place = one + thing::POSITION;
-    position::x.set(place, (s16)(position::x(middle) + side * position::x(APART)));
-    position::z.set(place, (s16)(position::z(middle) + side * position::z(APART) - NEARER));
+    const s16 (&apart)[3] = match_numbers().beside_meeting;
+    position::x.set(place, (s16)(position::x(middle) + side * apart[0]));
+    position::z.set(place, (s16)(position::z(middle) + side * apart[2] - NEARER));
     position::y.set(place, (s16)call_game(c, ROUTINE_GROUND_HEIGHT, place));
 }
 
@@ -185,7 +184,7 @@ void shuffle(u32 row, u32 count) {
 
 void chatter(CPU* c) {
     if (mem_read32(RULES_ARE_DONE)) return;
-    if ((u16)(mem_read16(BATTLE_SECONDS) - mem_read16(SPOKEN_AT)) <= mem_read16(SILENCE)) return;
+    if ((u16)(mem_read16(BATTLE_SECONDS) - mem_read16(SPOKEN_AT)) <= match_numbers().seconds_of_silence) return;
     const u32 speaker = who_speaks(team_at(0));
     if (!speaker) return;
     mem_write16(LAST_SPEAKER, type_number_of(speaker));
