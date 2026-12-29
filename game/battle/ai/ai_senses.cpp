@@ -177,14 +177,15 @@ u32 distance_squared(u32 from, u32 to) {
 }
 
 // ------------------------------------------------------------------ asking
-// Asks a sense for a mind and gives the points. One whose routine is none of ours is asked the game's way.
+// Asks a sense for a mind and gives the points. Its routine comes from the game's table of 115 (ai_tables.cpp), and each of
+// them is a question of ai_questions.cpp or a combination above.
 u32 sense_ask(CPU* c, u32 of_sense, u32 of_mind, TooNear too_near) {
     const u32 routine = sense::routine(of_sense);
     u32 points;
     if (question_ask(c, routine, of_sense, of_mind, too_near, points)) return points;
     for (const Combination& combination : k_combinations)
         if (combination.routine == routine) return combination.ask(c, of_sense, of_mind, too_near);
-    return call_game(c, routine, of_sense + (u32)(s32)sense::adjust(of_sense), of_mind);
+    return 0;
 }
 
 // GAME 800C8C50: a sense's points for a mind, in a vote where another way out already has `to_beat`. If the most it
