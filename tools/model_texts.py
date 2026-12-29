@@ -124,7 +124,7 @@ class Texts:
 
 def packed(pose):
     """The other way round from unpack()"""
-    turn, (x, y, z) = [-angle // 16 & 0xFF for angle in pose[:3]], [place & 0x1FFF for place in pose[3:]]
+    turn, (x, y, z) = [-angle // 16 & 0xFF for angle in pose[:3]], (pose[3] & 0x3FFF, pose[4] & 0x1FFF, pose[5] & 0x1FFF)
     return x >> 6 << 24 | turn[0] << 16 | turn[1] << 8 | turn[2], (x & 0x3F) << 26 | y << 13 | z
 
 
