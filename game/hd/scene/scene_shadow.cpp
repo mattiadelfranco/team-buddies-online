@@ -1,6 +1,5 @@
 // scene_shadow.cpp - soft round shadows on the ground (scene_shadow.h)
 #include "scene_shadow.h"
-#include "game/battle/weapons/shots.h"
 #include <algorithm>
 #include <cmath>
 #include <functional>

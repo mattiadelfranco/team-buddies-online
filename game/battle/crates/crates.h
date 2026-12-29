@@ -41,6 +41,7 @@ void make_black(CPU* c, u32 crate);                // a mission's
 u32 take_place(CPU* c);                            // a free place of the list, for begin; 0 when it is full
 void give_back_place(CPU* c, u32 crate);
 void move(CPU* c, u32 crate);                      // its step
+u64 vblanks_since_landing(u32 crate);              // since it last came to rest on the ground; more than any wait when it never did
 void out_of_vehicle(CPU* c, u32 crate);
 void fall_from_sky(CPU* c, u32 crate);             // it begins to, from where it is
 void pad_scatter_above(CPU* c, u32 pad, u32 pile);  // what stands on top of the pile flies off

@@ -2,20 +2,15 @@
 // body with one outline
 #include "scene_dust.h"
 #include "game/hd/effects/effect_shapes.h"
+#include "game/battle/crates/crates.h"
 #include "game/battle/memory/game_records.h"
 #include <algorithm>
 #include <cmath>
-
-extern u64 g_dbg_frames;                     // sched.cpp: vblanks
 
 namespace scene {
 namespace {
 
 using effect_shapes::Rgb, effect_shapes::Shapes, effect_shapes::TAU, effect_shapes::V3, effect_shapes::Watcher, effect_shapes::hex;
-
-struct Landing { u32 crate; u64 at; };
-std::vector<Landing> s_landings;
-constexpr u64 SEEN_FOR = 34;                   // vblanks
 
 struct Ball { V3 middle; float radius; };
 
@@ -140,23 +135,15 @@ std::vector<Ball> puffs(V3 on_ground, float gone) {
 
 // How far the dust of that crate is, 1 when it has none
 float dust_gone(u32 the_crate) {
-    for (const Landing& landing : s_landings)
-        if (landing.crate == the_crate && g_dbg_frames - landing.at < SEEN_FOR) return (float)(g_dbg_frames - landing.at) / SEEN_FOR;
-    return 1;
+    constexpr u64 SEEN_FOR = 34;               // vblanks
+    return (float)std::min(crates::vblanks_since_landing(the_crate), SEEN_FOR) / SEEN_FOR;
 }
 
 } // namespace
 
-void note_landing(u32 the_crate) {
-    const auto is_past = [&](const Landing& landing) { return landing.crate == the_crate || g_dbg_frames - landing.at > SEEN_FOR; };
-    s_landings.erase(std::remove_if(s_landings.begin(), s_landings.end(), is_past), s_landings.end());
-    s_landings.push_back({the_crate, g_dbg_frames});
-}
-
 void add_dust(const Scene& scene, Drawing& drawing) {
     constexpr float DARK_LINE = 1.16f, LIGHT_LINE = .65f;   // round all the puffs, in lines of a picture of 240
     constexpr u32 ITS_DUST = 128;                  // a number that none of the crate's parts has
-    if (s_landings.empty()) return;
     const Watcher watcher(scene.camera);
     for (const Thing& thing : scene.things) {
         if (thing.kind != KIND_CRATE || thing.is_only_shadow) continue;
