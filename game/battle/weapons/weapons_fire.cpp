@@ -2,6 +2,7 @@
 // life is another family, shots_*.cpp), the ammunition they take, the push backwards and the sound.
 //
 // Each routine here stands for one of the game's (recomp/weapons.inc) and leaves the same memory.
+#include "game/battle/buddies/units.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
@@ -23,7 +24,6 @@ constexpr u32 VEHICLE_79 = 79;
 constexpr u32 SPECIES_NOT_PUSHED = 11;            // the only vehicles that a shot of theirs does not push back
 
 constexpr u32 AMMUNITION_USED = 0;                // what
-const u32 ROUTINE_END_POWERUP = ra(0x80061020u);  // (a unit)
 
 // ---- places in the table of routines of a unit or a vehicle, beside those of shots.h
 constexpr u32 USES_AMMO = 11;                     // (how much)
@@ -79,7 +79,7 @@ void die_of_armageddon(CPU* c, u32 owner, u32 the_shot) {
     constexpr u32 ENDING = 0x30000, ALL_LIFE = 999;
     copy_place(shot::place.at(the_shot, 0), owner + unit::POSITION);
     powerup_drop(owner);                             // the port's own power-ups
-    call_game(c, ROUTINE_END_POWERUP, owner);
+    unit_end_powerup(owner);
     bodies::set_ending(owner, ENDING);
     type_of_thing(owner).lose_life(c, owner, ALL_LIFE);
 }

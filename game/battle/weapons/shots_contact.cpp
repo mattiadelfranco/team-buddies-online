@@ -19,9 +19,6 @@
 namespace shots {
 namespace {
 
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_FIND_TARGET = ra(0x8005A480u);  // (a unit, how far, how near, to each side, kinds, 0, 0): a thing or 0
-
 constexpr u32 ONE_TURN_MASK = 4095;
 
 constexpr u32 kind_bit(ThingKind kind) { return 1u << kind; }
@@ -88,9 +85,10 @@ bool scenery_takes_blows(u32 one) {
 
 // a blow that missed may still grab a stunned unit right in front of who strikes
 void grab_in_front(CPU* c, u32 striker) {
-    constexpr u32 REACH = 1024, TO_EACH_SIDE = 1000;
+    constexpr u32 REACH = 1024;
+    constexpr s32 TO_EACH_SIDE = 1000;
     constexpr u32 WALKERS = kind_bit(KIND_UNIT) | kind_bit(KIND_SEVEN) | kind_bit(KIND_EIGHT);
-    const u32 found = call_game(c, ROUTINE_FIND_TARGET, {striker, REACH, REACH, TO_EACH_SIDE, WALKERS, 0, 0});
+    const u32 found = unit_best_target(c, {striker, REACH, REACH, TO_EACH_SIDE, WALKERS, 0, 0});
     if (found && stunned(found)) grab(c, striker, found);
 }
 
