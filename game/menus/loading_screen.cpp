@@ -1,11 +1,12 @@
 // loading_screen.cpp - the picture shown while a battle loads: LOADING, the map's name, Buddies at a pile of crates and how
 // far the disc is. It begins and ends with the game's own (SYS 8003A6CC, 8003ABB8, 8003B070; recomp/region_pal.inc), which it
-// covers. A mission's, which lists its tasks, stays the game's.
+// covers.
 //
 // All but the bar is painted once, by a thread of its own as it takes longer than a frame may; the screen is black until then.
 #include "loading_screen.h"
-#include "hd_front.h"
 #include "hd_sheet.h"
+#include "map_names.h"
+#include "game/hud/game_text.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
 #include <algorithm>
@@ -122,18 +123,15 @@ std::shared_ptr<const VecPic> picture_now() {
 
 // ---------------------------------------------------------------- the game's loading, from its hooks
 // map: the battle's, -1 none yet. Painted from here on, before the disc has given the game's own
-void loading_screen_begins(int map, bool mission) {
+void loading_screen_begins(int map) {
     s_stage = OFF;
-    if (mission) return;
-    hd_menu_levels();
+    static const char* const LOADING[] = {"LOADING", "CARICARE", "CARGANDO"};   // by hd_language()
     const int language = hd_language();
-    constexpr int LOADING = 1100, FIRST_CARD = 15;   // hd_menu_words.inc
-    s_words.title = hd_menu_word(LOADING, language);
+    s_words.title = LOADING[language];
     s_words.map.clear();
     if (map >= 0) {
-        const int cover = cd_map_cover((u32)map, s_words.map);
-        if (const char* name = cover < 0 ? nullptr : hd_menu_word(FIRST_CARD + cover, language)) s_words.map = name;
-        if (s_words.map.empty() && pack_on()) return;   // a picture its author drew: the game shows it
+        if (!cd_added_map_picked(s_words.map)) s_words.map = name_of_disc_map(map, language);
+        else if (s_words.map.empty()) return;           // a picture its author drew: the game shows it
     }
     s_stage = READING;
     s_part = 0;
