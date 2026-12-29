@@ -26,7 +26,8 @@ bool painted(Rgb c);                           // white or black, as the lines o
 // The kinds of picture: P plain; walls: R rock, T tall rock, M mud, S sand or snow, I ice, C cobbles, H hedge; W liquid, G gravel,
 // D pebbles, L leaves, B b O stone, Q paving, V p wood, t stairs, X windows, N metal, K kerb, r road, c concrete, s ripples, Z stripes,
 // j bridge, Y wall of logs, w the ends of logs on plain ground, f flowers, o d small things on plain ground, l lines, y hazard stripes,
-// u m plates, h hole, a arrow, A a pad; ? not known
+// u m plates, h hole, a arrow, A a pad; ? not known; + a picture that a level brings whole, which says nothing of the ground: that goes
+// on under it as it is beside
 struct TileKind { uint64_t hash; char kind; };
 
 // A picture that is drawn anew from simple shapes, one of them. what: l a log, c its end with the rings, i ice, n snow, k the dark

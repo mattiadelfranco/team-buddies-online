@@ -211,7 +211,7 @@ void lay_materials() {
             }
             continue;
         }
-        if (l.kind == 'A') continue; // a pad shows its team, not the ground
+        if (is(l.kind, "A+")) continue; // a pad shows its team, not the ground
         for (int c = 0; c < 4; c++) {
             const int t = s.turn[z][x][c];
             int m = -1, w = 3;
@@ -2199,7 +2199,7 @@ void bank_up(int x, int z) {
 // A button that has been stepped on, a lamp that lights: the game has given a square another picture or palette.
 void look_again(u32 tiles, int i) {
     Look& l = s.look[i / N][i % N];
-    if (s_neon || is(l.kind, "WA?")) return;
+    if (s_neon || is(l.kind, "WA?+")) return;
     const HdTileShown o = hd_tile_shown(tiles, (u32)i);
     const Look& now = read_look(o.number);
     const bool same = l.emblem && now.emblem && l.emblem->what == now.emblem->what; // another picture of the same lamp
