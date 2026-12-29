@@ -1,6 +1,7 @@
 // models_meshes.cpp - the rewrite, family OURS_MODELS: a model from its file (mesh_file). A file has a mesh for each
 // distance it is seen from, the finest first, and the game keeps only one of them; the scenery keeps two, whole and wrecked.
 #include "game/battle/memory/battle_storage.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include "figures.h"
 #include "models.h"
 #include "game/battle/pictures/thing_pictures.h"
@@ -157,6 +158,7 @@ Kept kept_of(u32 count) {
 
 void put_picture(u32 part, u32 picture, u32 palette) {
     const PicturePlace place = place_of(picture, palette);
+    mesh_part::picture.set(part, (u16)thing_pictures::number_of(picture));
     mesh_part::picture_palette.set(part, place.palette);
     mesh_part::picture_page.set(part, place.page);
     mesh_part::picture_begins.set(part, (u16)((place.x & 0xFF) | place.y << 8));

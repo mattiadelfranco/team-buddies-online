@@ -71,7 +71,6 @@ const u32 BATTLE_CLOCK = ra(0x800C048Cu);            // in steps
 const u32 MILLISECONDS = ra(0x800C0490u);            // how long the battle has lasted
 const u32 BATTLE_WAITS = ra(0x800C0460u);            // not 0: while its only player looks about
 const u32 TURNS = ra(0x800C0464u);                   // how many there have been
-const u32 TURNS_PAUSED = ra(0x800C04ACu);
 const u32 MATCH_STATE = ra(0x800C0480u);
 constexpr u32 PLAYING = 1;
 const u32 OPTIONS = ra(0x8004A9C4u);                 // namespace options
@@ -279,7 +278,6 @@ void start_the_clock(CPU* c) {
     wait_for_screen(c);
     pictures::begin_rhythm();
     mem_write32(MATCH_STATE, PLAYING);
-    mem_write32(TURNS_PAUSED, 0);
     mem_write32(TURNS, 0);
     constexpr s16 NO_TIME_LIMIT = -1;
     const bool for_points = setup::points_limit(MATCH_SETUP) >= 0;
@@ -359,7 +357,7 @@ void battle::load(CPU* c) {
     set_up_scenery(c);
     mem_write32(COUNTED_PICTURE, thing_pictures::record_of(name_of_counted_picture()));
     mem_write32(SONG_IS_CHOSEN, 0);
-    begin_battle_pads();
+    read_battle_pads();
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)

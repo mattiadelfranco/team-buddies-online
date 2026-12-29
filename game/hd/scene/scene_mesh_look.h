@@ -25,7 +25,7 @@ struct MeshStyle {
     HdPaint paint = {};                        // of a vehicle in colours of its own
 };
 
-// Adds the part to what is drawn. To be asked while the video memory has the part's picture
+// Adds the part to what is drawn
 void add_mesh(Drawing& drawing, const PlacedPart& part, const MeshStyle& style);
 void add_mesh(Drawing& drawing, const PlacedMesh& mesh, const MeshStyle& style);   // the same for a shape that is not the disc's
 bool shows_pictures_of_level(const PlacedPart& part);   // it has some in place of the disc's: they are made for the disc's shape

@@ -78,6 +78,7 @@ const FpsOverlay* notice_overlay(int window_w, int window_h); // nullptr while t
 // Online and in the launcher's battle against the computer it is this player's alone and the battle goes on; in the
 // other battles the game waits while it is open.
 void online_pause_input();                                       // every frame, before netplay_sync: the local pad
+void online_pause_pads();                                        // every frame, after it: the menu opens when a player's pad is missing
 const FpsOverlay* online_pause_overlay(int window_w, int window_h); // the menu, or the menu button; nullptr: neither
 bool online_pause_open();                                        // the menu is open
 bool battle_over();                                              // the battle has ended, its last screen is up
@@ -127,7 +128,7 @@ const int BUILD_ROWS = 7;
 struct BuildIcon {
     int w = 0, h = 0;
     std::vector<u32> px;
-    int toy = -1;       // the toy it stands for, the name of its sprite and the CRC-32 of the sprite's words in VRAM (hd_item)
+    int toy = -1;       // the toy it stands for, the name of its sprite and the CRC-32 of its dots (hd_item)
     char name[9] = {};
     u32 crc = 0;
 };

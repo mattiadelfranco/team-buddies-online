@@ -1,6 +1,7 @@
 // battle_music.cpp - see battle_music.h.
 #include "battle_music.h"
 #include "game/battle/sounds/heard.h"
+#include "game/battle/sounds/sound_routines.h"
 #include "game/console/psx.h"
 #include "game/data/disc_songs.h"
 #include "game/online/snapshot.h"
@@ -28,7 +29,6 @@ struct Piece {
 
 struct Player {
     Request asked{};
-    bool is_paused = false;
     DiscSong of_disc;                                // one of these two is open, or there is no music
     Mp3 of_level;                                    // the level's music.mp3, which goes on from its beginning by itself
     u64 place = 0;                                   // so many values of the disc's song were read,
@@ -104,7 +104,7 @@ void go_on_by_one(Player& player) {
 }  // namespace
 
 void battle_music_add(s32* both, int count) {
-    if (!s_player || s_player->is_paused || !s_player->has_song()) return;
+    if (!s_player || !s_player->has_song()) return;
     Player& player = *s_player;
     const double step = (double)player.rate() / SPU_RATE;
     for (int i = 0; i < count; i++) {
@@ -127,17 +127,6 @@ void music::play(const char* file, u32 number, Times times) {
 
 void music::stop() { s_player.reset(); }
 
-void music::pause() {
-    if (s_player) s_player->is_paused = true;
-}
-
-void music::go_on() {
-    if (s_player) s_player->is_paused = false;
-}
-
-// SYS 8003EA50 (): the pause's menu lets the music go on
-void music_goes_on(CPU*) { music::go_on(); }
-
 // SYS 8003E9CC ()
 void music_stops(CPU*) { music::stop(); }
 
@@ -152,7 +141,6 @@ void battle_music_snap(Snap& s) {
     if (!is_asked) return;
     Player& player = *s_player;
     s.value(player.asked);
-    s.value(player.is_paused);
     s.value(player.place);
     s.value(player.rest_left);
     s.value(player.piece);

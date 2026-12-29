@@ -14,5 +14,3 @@ REC_API u32 mouse_aim_step(u32 u, u32 turn);
 // buddy_pick.cpp: a unit with its pad read; the buddy a player goes on to, instead of `next`
 REC_API void buddy_pick_unit(u32 u);
 REC_API u32 buddy_pick_next(u32 player, u32 next);
-// battle_pads.cpp, as a pause ends (OURS_TURN): which pads the battle is played with
-REC_API void battle_pads_begin(CPU* c);

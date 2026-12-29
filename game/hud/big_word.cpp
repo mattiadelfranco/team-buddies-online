@@ -16,7 +16,6 @@ namespace big_word {
 namespace {
 
 const u32 PICTURES = ra(0x800C0424u);                // -> each of them, in the order of the names
-const u32 MATCH_STATE = ra(0x800C0480u);
 
 const char* const NAMES[] = {"READYX", "GOX", "EXCLAIMX", "YOUX", "YOUWINX", "YOULOSEX", "TIME_UP", "DRAWX"};
 
@@ -27,11 +26,6 @@ u32 picture_of(Word word) {
 }
 
 Word word_of(u32 a_view) { return (Word)view::word(a_view); }
-
-bool is_paused() {
-    constexpr u32 PAUSED = 2;
-    return mem_read32(MATCH_STATE) == PAUSED;
-}
 
 void show_picture(Word word, u32 a_view) {
     view::word_picture.set(a_view, word == NONE ? 0 : picture_of(word));
@@ -91,7 +85,6 @@ void go_on(u32 a_view) {
     const Word word = word_of(a_view);
     show_picture(word, a_view);
     if (word == READY || word == GO) start_count(a_view);
-    if (is_paused()) return;
     if (is_of_an_ending(word) && has_table()) count_up(a_view);
     else count_down(a_view);
 }

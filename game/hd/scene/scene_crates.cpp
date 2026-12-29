@@ -76,9 +76,8 @@ Mesh box_of(const Vector& crates, s32 crate_side, bool is_pile) {
 // ---------------------------------------------------------------- a crate, a pile
 Look look_of(u32 the_crate) {
     constexpr u32 AS_PAINTED = 0x808080;
-    const u32 its_look = crate::look(the_crate);
-    return {picture_place::page(its_look), picture_place::palette(its_look), (u8)picture_place::x(its_look), (u8)picture_place::y(its_look),
-            AS_PAINTED, false};
+    const thing_pictures::Number picture_of_all = thing_pictures::find("UNICRATE");
+    return {picture_of_all, picture_place::palette(crate::look(the_crate)), 0, AS_PAINTED, false};
 }
 
 // Its middle is half a crate over where it stands. One that is out of shape leans that way, and is higher or lower; one that
