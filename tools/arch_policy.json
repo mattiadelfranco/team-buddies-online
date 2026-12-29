@@ -9,14 +9,6 @@
       "allowed": ["server/"]
     },
     {
-      "id": "recomp-alone",
-      "why": "the recompiler is one program built from recomp/ alone, before anything else exists; recomp/module is compiled with what it writes (rec_funcs.h)",
-      "kind": "includes",
-      "sources": ["recomp/*"],
-      "generated": ["rec_funcs.h"],
-      "allowed": ["recomp/"]
-    },
-    {
       "id": "shared-alone",
       "why": "shared/ is in both programs, the game and the launcher: it needs the standard library, the system and third_party/ only",
       "kind": "includes",
@@ -26,7 +18,7 @@
     },
     {
       "id": "battle",
-      "why": "the rules of a battle come out the same on every PC of a match: they know its memory, how its data is written (converter/measures.h) and the bridge to the game's own code, not how it is drawn, heard, sent to the others or played on this machine",
+      "why": "the rules of a battle come out the same on every PC of a match: they know its memory, how its data is written (converter/measures.h) and the console it was written for, not how it is drawn, heard, sent to the others or played on this machine",
       "kind": "includes",
       "sources": ["game/battle/*"],
       "search": ["."],
@@ -38,8 +30,7 @@
       "kind": "includes",
       "sources": ["game/*"],
       "exempt": ["game/tests/*"],
-      "search": [".", "game/recompiled"],
-      "generated": ["rec_funcs.h"],
+      "search": ["."],
       "allowed": ["game/app/", "game/audio/", "game/battle/", "game/console/", "game/data/", "game/hd/", "game/hud/", "game/menus/", "game/online/", "game/platform/",
                   "game/recompiled/", "game/renderer/", "shared/", "server/tbmatch_proto.h", "converter/game_data.h", "converter/measures.h", "third_party/"]
     },
@@ -62,7 +53,7 @@
       "id": "windows-headers",
       "why": "Linux and macOS compile everything but the folders called windows (tools/sources.sh); elsewhere Windows headers sit behind _WIN32 or _MSC_VER",
       "kind": "guarded_headers",
-      "sources": ["game/*", "shared/*", "launcher/*/*", "server/*", "recomp/*", "converter/*"],
+      "sources": ["game/*", "shared/*", "launcher/*/*", "server/*", "converter/*"],
       "exempt": ["game/platform/windows/*", "launcher/windows/*", "launcher/boot/boot_win.cpp"],
       "guards": ["_WIN32", "_MSC_VER"],
       "headers": ["windows.h", "winsock2.h", "ws2tcpip.h", "commdlg.h", "bcrypt.h", "xaudio2.h", "winhttp.h",
@@ -78,17 +69,6 @@
       "sources": ["game/*.cpp"],
       "low": "80010000",
       "high": "80200000"
-    },
-    {
-      "id": "gone-routines",
-      "why": "the battle's two programs of the disc, ENG and GAME, are not recompiled any more: every routine of theirs is a function of ours, called by its name. A call by their addresses ends the game (game/console/cpu.cpp). The console's libraries, below them, are still called so",
-      "kind": "gone_routines",
-      "sources": ["game/*"],
-      "exempt": ["game/tests/*", "game/recompiled/*", "game/console/*"],
-      "calls": ["call_game", "rt_call"],
-      "addresses_table": "game/recompiled/region_pal.inc",
-      "low": "80051954",
-      "high": "8011A7E4"
     }
   ],
   "baseline": {

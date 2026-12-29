@@ -1,3 +1,0 @@
-// What rec.h uses of <cstring>, from the compiler itself (see cstdint).
-#pragma once
-#define memcpy __builtin_memcpy

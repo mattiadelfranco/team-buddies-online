@@ -16,7 +16,6 @@
 #include "game/battle/sounds/sound_steps.h"
 #include "game/battle/input/battle_pads.h"
 #include "game/console/psx.h"
-#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
@@ -110,7 +109,6 @@ void count_turn() { mem_write32(TURNS, mem_read32(TURNS) + 1); }
 bool battle::is_decided_by_rules() { return mem_read32(RULES_ARE_DONE) != 0; }
 
 void battle::take_turn(CPU* c) {
-    const InsideTheStep step(c, INSIDE_THE_TURN);
     count_turn();
     end_music_play();
     read_pads();
@@ -172,7 +170,6 @@ bool match_is_left() { return mem_read32(MATCH_STATE) == LEAVING; }
 bool match_is_decided() { return battle::is_decided_by_rules() || is_over(); }
 
 void match_turn_rules(CPU* c) {
-    const InsideTheStep step(c, INSIDE_THE_TURN);
     count_turn();
     run_rules(c);
     picture_for_rules(c);

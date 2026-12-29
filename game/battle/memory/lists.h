@@ -6,7 +6,6 @@
 #pragma once
 #include "game_records.h"
 #include "lists_routines.h"
-#include "game/recompiled/game_call.h"
 
 namespace lists {
 

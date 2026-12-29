@@ -13,16 +13,16 @@ echo "$SOURCE" | grep -Eq '^https://[^[:space:]|&]+$' || { echo "bad source url 
 NAME=TeamBuddies-$VERSION-win
 DIST=${DIST:-$ROOT/dist}
 
-# the binaries must exist and be newer than every runtime source. It does
-# not hold the game's code (tools/build_clangcl.sh engine): the launcher makes that
-# from the player's disc with maker/ (tools/package_maker.sh, which takes LLVM, LLD, TOOL_LIBS and STORY)
+# the binaries must exist and be newer than every source of theirs. The launcher makes
+# the game's data from the player's disc with maker/ (tools/package_maker.sh, which takes LLVM, LLD, TOOL_LIBS and STORY)
 GAMES="TeamBuddiesEU.exe"
 for f in $GAMES TeamBuddiesLauncher.exe SDL3.dll; do
     [ -f "$OUT/$f" ] || { echo "missing $OUT/$f - tools/build_clangcl.sh engine makes the game, tools/build_clangcl.sh launcher the launcher"; exit 1; }; done
 for g in $GAMES; do
     newer=$(find "$ROOT/game" "$ROOT/shared" -type f -newer "$OUT/$g" | head -n 1)
     [ -z "$newer" ] || { echo "$newer is newer than $g - build it again"; exit 1; }
-    grep -aq "The game is not ready yet" "$OUT/$g" || { echo "$g holds the game's code - build it with the engine mode"; exit 1; }
+    # the game that tests run on stops where a rule does not hold (rely_on, game/console/psx.h)
+    ! grep -aq "This does not hold" "$OUT/$g" || { echo "$g is the one for tests - build it with the engine mode"; exit 1; }
 done
 newer=$(find "$ROOT/launcher" "$ROOT/shared" "$ROOT/CHANGELOG.md" -type f -newer "$OUT/TeamBuddiesLauncher.exe" | head -n 1)
 [ -z "$newer" ] || { echo "$newer is newer than the launcher - run tools/build_clangcl.sh launcher first"; exit 1; }

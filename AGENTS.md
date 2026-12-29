@@ -8,23 +8,22 @@ Read `CONTEXT.md` next: where code goes and who owns what. Keep this file under 
 
 ## Commands
 - One disc is supported: the European SCES-02986. The USA one and SCES-01923 no longer are.
-- No disc image here, so no full build: `sh tools/check.sh full` is the check (syntax-only compile of every
-  non-Windows source, warnings as errors; architecture rules). Seconds.
+- `sh tools/check.sh full` is the check, without a disc image: syntax-only compile of every non-Windows source,
+  warnings as errors; architecture rules. Minutes.
 - `sh tools/check.sh fast` before a commit. One-time: `git config --local core.hooksPath .githooks`.
-- Full build only with the disc: `./build_mac.sh` (macOS), `./build.sh` (Linux), `build.bat` (Windows).
+- Build: `./build_mac.sh` (macOS), `./build.sh` (Linux), `build.bat` (Windows). To run, the game needs the disc once.
 - Architecture rules: `python3 tools/check_arch.py`; their tests `python3 -m unittest discover -s tools/tests`.
 
 ## Priority
 1. The checks in the repo (`tools/check.sh`, CI). 2. Boundaries in `CONTEXT.md`. 3. This file. 4. The code nearby.
 
 ## Rules for every change
-- Nothing from the game in the repository: no disc files, no code from `generated/`, no extracted data.
+- Nothing from the game in the repository: no disc files, no code of its programs, no extracted data.
   The owner's exceptions: how the game's maps are laid out, and their rules (`levels/README.md`), and the numbers of
   weapons, shots, vehicles, units, toys, power-ups and recipes (`values/README.md`).
 - Small diffs, no unrequested refactors, no new dependencies.
-- Online play needs the same game build and the same float results on every platform: never feed `misses.txt` into
-  a normal build (move a real find into `extra_seeds_pal.txt`), keep `-fwrapv -fno-strict-aliasing` and macOS's
-  `-ffp-contract=off`.
+- Online play needs the same game build and the same float results on every platform: keep
+  `-fwrapv -fno-strict-aliasing` and macOS's `-ffp-contract=off`.
 - A change that alters what the peers compute or send bumps `PROTO` in `game/online/netplay.cpp` with a comment line
   saying why, like the ones there; a change to the server's messages bumps `VERSION` in `server/tbmatch_proto.h`.
 - A new file goes in the folder of what it is for (`CONTEXT.md`). The builds find it there by themselves.

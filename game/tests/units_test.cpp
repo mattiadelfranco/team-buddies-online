@@ -4,7 +4,6 @@
 #include "game/battle/items/item_routines.h"
 #include "game/battle/physics/body_routines.h"
 #include "game/battle/maths/calculations.h"
-#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include "ai_test.h"
 #include "routine_test.h"
@@ -20,6 +19,10 @@ constexpr u32 NO_POWERUP = 0xFFFF, FIRST_POWERUP = 62, POWERUPS = 23;   // as to
 constexpr s32 MAP_HALF = 64 * 512 / 2;               // map units from the middle of the smallest map to its edge
 constexpr s32 WHOLE_16_MIN = -32768, WHOLE_16_MAX = 32767;
 
+
+// Each kind of record that acts in its own way has a table of the game's routines, 8 bytes each: how far into the record the part
+// begins that the routine works on, then the routine
+u32 routine_in(u32 routines, u32 number) { return mem_read32(routines + number * 8 + 4); }
 
 // A unit that is gone leaves its numbers in its place, but its table of routines is one without any
 bool is_there(u32 place) { return unit::type(place) && routine_in(unit::routines(place), thing::KIND); }
