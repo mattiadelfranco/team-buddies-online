@@ -1449,16 +1449,19 @@ static void audio_push(s16 l, s16 r) {
     if (s_audio.size() > 44100) s_audio.pop_front();
 }
 
-// The song a sector of TEAMBUDM.XA belongs to: track 0 plays in the menus and over a mission's words, track 6 in the
-// story's level selection. A new story comes there from the words with track 0 still on: that is the selection's too.
+// The song a sector belongs to. The tracks of TEAMBUDG.XA are the levels'. Of TEAMBUDM.XA, track 0 plays in the menus and over a
+// mission's words, track 6 in the story's level selection, 4 with the credits, 5 in the training, 7 with the bosses, 1 to 3 at an end.
+// A new story comes there from the words with track 0 still on: that is the selection's too.
 static bool s_song_park;        // the level selection was drawn since the game last chose a track
 void cd_story_map() { s_song_park = true; }
 static MenuSong menu_song(u32 lba, u8 chan) {
     static u32 at = 0, sectors = 0;
     static bool found = false;
     if (u32 size = 0; !found) { found = true; if (cd_find_file("TEAMBUDM.XA", at, size)) sectors = (size + 2047) / 2048; }
-    if (lba < at || lba >= at + sectors || (chan != 0 && chan != 6)) return SONG_NONE;
-    return chan == 6 || s_song_park ? SONG_WORLDS : SONG_MENU;
+    if (lba >= s_music_lba && lba < s_music_lba + s_music_sectors) return chan < 8 ? (MenuSong)(SONG_BATTLE + chan) : SONG_NONE;
+    if (lba < at || lba >= at + sectors || chan > 7) return SONG_NONE;
+    static const MenuSong SONGS[] = {SONG_MENU, SONG_VICTORY, SONG_DEFEAT, SONG_LAST_SECONDS, SONG_CREDITS, SONG_VR, SONG_WORLDS, SONG_SPECIAL};
+    return chan == 0 && s_song_park ? SONG_WORLDS : SONGS[chan];
 }
 
 void cd_get_audio(s16* out, s32* heard, int frames) {

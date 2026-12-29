@@ -4,6 +4,7 @@
 #include "mp3.h"
 #include <algorithm>
 #include <cstdio>
+#include <string>
 #include <vector>
 
 namespace {
@@ -15,17 +16,26 @@ const float kOut = 1.f / (kRate / 4);      // to anything else
 
 struct Song {
     const char* file;
-    float gain;                            // as loud as the track it stands for (EBU R128, measured on both)
+    float gain;                            // as loud as the track it stands for, or, in the levels, as all of them are on average
+    bool of_levels = true;                 // the newer game's file, not this program's
+    bool once = false;                     // silent after its end, as its track is
     bool tried = false;
     Mp3 mp3;
     std::vector<s16> l, r;
     size_t at = 0;
 
+    std::string path() const {
+        if (!of_levels) return hd_file(file);
+        const std::string own = g_base_dir + "sounds" + PATH_SEP + file; // a build from the sources; a release has them in maker/
+        FILE* f = fopen(own.c_str(), "rb");
+        if (f) fclose(f);
+        return f ? own : g_base_dir + "maker" + PATH_SEP + file;
+    }
     bool ready() {
         if (tried) return mp3.is_open();
         tried = true;
         std::vector<u8> bytes;
-        if (FILE* f = fopen(hd_file(file).c_str(), "rb")) {
+        if (FILE* f = fopen(path().c_str(), "rb")) {
             u8 part[65536];
             for (size_t n; (n = fread(part, 1, sizeof part, f)) > 0;) bytes.insert(bytes.end(), part, part + n);
             fclose(f);
@@ -39,7 +49,13 @@ struct Song {
         if (at == l.size()) {
             l.resize(kBlock);
             r.resize(kBlock);
-            mp3.read(l.data(), r.data(), kBlock); // from the top again after its end
+            if (once) {
+                const size_t got = mp3.read_once(l.data(), r.data(), kBlock);
+                std::fill(l.begin() + got, l.end(), (s16)0);
+                std::fill(r.begin() + got, r.end(), (s16)0);
+            } else {
+                mp3.read(l.data(), r.data(), kBlock); // from the top again after its end
+            }
             at = 0;
         }
         outl += (s32)(l[at] * gain * level);
@@ -47,7 +63,14 @@ struct Song {
         at++;
     }
 };
-Song s_songs[] = {{"music-menu.mp3", 1.07f}, {"music-worlds.mp3", 1.4f}};
+const float kLevels = 1.5f;
+Song s_songs[] = {                         // in the order of MenuSong
+    {"music-menu.mp3", 1.23f, false}, {"music-worlds.mp3", 1.4f, false}, {"music-credits.mp3", 1.4f, false},
+    {"vr-training.mp3", kLevels}, {"special-levels.mp3", kLevels},
+    {"last-seconds.mp3", kLevels, true, true}, {"victory.mp3", kLevels, true, true}, {"defeat.mp3", kLevels, true, true},
+    {"battle-hill.mp3", kLevels}, {"country-vile.mp3", kLevels}, {"a-nile-ation.mp3", kLevels}, {"flock-rocking-bleats.mp3", kLevels},
+    {"sub-zero-hero.mp3", kLevels}, {"chinese-burn.mp3", kLevels}, {"inflammable-cannibals.mp3", kLevels}, {"luna.mp3", kLevels},
+};
 
 MenuSong s_on = SONG_NONE, s_want = SONG_NONE; // what is heard, what should be
 float s_level;                                 // its fade, 0-1

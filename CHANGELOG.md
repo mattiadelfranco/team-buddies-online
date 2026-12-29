@@ -4,6 +4,8 @@
 
 - For the releases after this one: this game can run as their Story Mode, from a folder of its own (`--story`), with the same settings
   and saves. Settings that this version does not know stay in `teambuddies.ini`.
+- **New music in the whole story**: menus, level selection, levels, their ends and the credits. The levels' songs are the newer game's files,
+  read from the launcher's folder.
 
 ### Fixed
 - The game starts in the **language chosen in the launcher**, also with a story saved in another one: the save's language took its
