@@ -5,6 +5,7 @@
 // gets TIMED: it smokes and shakes for three seconds more, and then blows up. BOSS alone says itself when it goes.
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+#include "game/battle/buddies/units.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
@@ -30,9 +31,6 @@ const u32 SETUP = ra(0x8004B394u);                // how the match was set up (s
 const u32 USUAL_TEMPERATURE = ra(0x800B57C8u);    // in degrees
 const u32 MILLISECONDS = ra(0x800C0490u);         // how long the battle has lasted: the clock minds go by
 const u32 MARKED_BY_WRECKS = ra(0x800BCAD0u);     // -> what stands in the way of a mission until four of vehicle 79 blew up
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_GET_OUT = ra(0x80057D94u);      // (a unit)
 
 constexpr u32 COUNTS_WRECKS = 79, SHOT_DOWN_IN_MISSION = 82, TAKES_CREW_ALONG = 74, SHIELDED_IN_MISSION = 8;   // vehicles, by number
 constexpr s32 A_DEGREE = 64;                      // of vehicle::warmth
@@ -100,7 +98,7 @@ void throw_riders_out(CPU* c, u32 the_vehicle) {
     for (u32 seat = 0; seat < vehicle::MOST_SEATS; seat++) {
         const u32 rider = vehicle::seats(the_vehicle, seat);
         if (!rider) continue;
-        call_game(c, ROUTINE_GET_OUT, rider);
+        unit_get_out(c, rider);
         if (vehicle::number(the_vehicle) == TAKES_CREW_ALONG) type_of_thing(rider).end(c, rider, true);
     }
 }
