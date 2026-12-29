@@ -314,7 +314,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     splinters of a shaking house without a shape begin at the height that the game has; the numbers of the walker, the boss, the
 //     aeroplane and the mission's turret come from a file made from the disc (game data 4); the effects' routines are functions,
 //     called directly by crates and items: some words under the stack pointer are others
-const u16 PROTO = 137; // 4: the frames of a load take no input (netplay_sync);
+// 138: a battle's pads are read by the port as the players hold them at that moment (battle_pads.h), one or two pictures sooner
+//     than the game's drivers had them
+const u16 PROTO = 138; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
