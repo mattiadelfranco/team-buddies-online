@@ -1,0 +1,905 @@
+# All that a crate can hold. The recipes name them by their numbers here.
+#
+# kind: 0 a power-up, 1 a vehicle, 2 a weapon, 3 a Buddy
+# number: which one of that kind: a record of vehicles.txt, weapons.txt or units.txt
+# picture: the picture for it
+
+[0]   # BIKE
+kind 1
+number 1
+picture 8
+
+[1]   # MOTORBIKE
+kind 1
+number 2
+picture 13
+
+[2]   # BABY TANK
+kind 1
+number 0
+picture 24
+
+[3]   # BABY GATLING TANK
+kind 1
+number 3
+picture 26
+
+[4]   # BABY TANDEM TANK
+kind 1
+number 6
+picture 23
+
+[5]   # MEDIUM TANK
+kind 1
+number 4
+picture 31
+
+[6]   # BABY STEALTH TANK
+kind 1
+number 11
+picture 28
+
+[7]   # KILLER TANK
+kind 1
+number 12
+picture 29
+
+[8]   # STEALTH BOMBER
+kind 1
+number 9
+picture 17
+
+[9]   # JEEP
+kind 1
+number 14
+picture 9
+
+[10]   # SUPER TANK
+kind 1
+number 13
+picture 33
+
+[11]   # MICROLITE
+kind 1
+number 10
+picture 16
+
+[12]   # TYRANT TANK
+kind 1
+number 5
+picture 35
+
+[13]   # SNOWMOBILE
+kind 1
+number 16
+picture 21
+
+[14]   # BABY ICE TANK
+kind 1
+number 17
+picture 25
+
+[15]   # PLANE
+kind 1
+number 8
+picture 15
+
+[16]   # FLYING SAUCER
+kind 1
+number 7
+picture 19
+
+[17]   # LASER BIKE
+kind 1
+number 15
+picture 10
+
+[18]   # BABY HOVER TANK
+kind 1
+number 18
+picture 27
+
+[19]   # SUPER HOVER TANK
+kind 1
+number 19
+picture 34
+
+[20]   # MRLS
+kind 1
+number 20
+picture 14
+
+[21]   # ROCKET
+kind 1
+number 21
+picture 18
+
+[22]   # MEDIUM TANDEM TANK
+kind 1
+number 22
+picture 30
+
+[23]   # MEDIUM STEALTH TANK
+kind 1
+number 23
+picture 32
+
+[24]   # SNOWBIKE
+kind 1
+number 24
+picture 20
+
+[25]   # FROST SAUCER
+kind 1
+number 25
+picture 22
+
+[26]   # MECH WALKER
+kind 1
+number 26
+picture 11
+
+[27]   # MOON BUGGY
+kind 1
+number 27
+picture 12
+
+[28]   # INFUNTRY
+kind 3
+number 1
+picture 2
+
+[29]   # STEALTHY
+kind 3
+number 4
+picture 6
+
+[30]   # COMMANDO
+kind 3
+number 0
+picture 0
+
+[31]   # KUNG FU
+kind 3
+number 2
+picture 3
+
+[32]   # NINJA
+kind 3
+number 33
+picture 5
+
+[33]   # CYBORG
+kind 3
+number 31
+picture 1
+
+[34]   # MEDIC
+kind 3
+number 3
+picture 4
+
+[35]   # SUPER
+kind 3
+number 5
+picture 7
+
+[36]   # PISTOL
+kind 2
+number 0
+picture 62
+
+[37]   # SHOTGUN
+kind 2
+number 4
+picture 55
+
+[38]   # UZI 9MM
+kind 2
+number 1
+picture 59
+
+[39]   # GRENADES
+kind 2
+number 2
+picture 45
+
+[40]   # BAZOOKA
+kind 2
+number 15
+picture 37
+
+[41]   # BLUNDERBUSS
+kind 2
+number 17
+picture 38
+
+[42]   # POCKET MISSILE
+kind 2
+number 16
+picture 53
+
+[43]   # GATLING GUN
+kind 2
+number 7
+picture 44
+
+[44]   # SUPER SHOTGUN
+kind 2
+number 38
+picture 56
+
+[45]   # LONGBOW
+kind 2
+number 12
+picture 39
+
+[46]   # FIREBALL
+kind 2
+number 23
+picture 41
+
+[47]   # FLAME THROWER
+kind 2
+number 8
+picture 42
+
+[48]   # TIME BOMB
+kind 2
+number 5
+picture 58
+
+[49]   # PAINT GUN
+kind 2
+number 25
+picture 52
+
+[50]   # MINE MACHINE
+kind 2
+number 6
+picture 50
+
+[51]   # LASER
+kind 2
+number 9
+picture 47
+
+[52]   # LASER RIFLE
+kind 2
+number 22
+picture 48
+
+[53]   # PULSE RIFLE
+kind 2
+number 18
+picture 54
+
+[54]   # DAM BUSTER
+kind 2
+number 20
+picture 40
+
+[55]   # SNOWBALL
+kind 2
+number 24
+picture 60
+
+[56]   # ICE GUN
+kind 2
+number 10
+picture 46
+
+[57]   # 4-PACK MISSILE
+kind 2
+number 3
+picture 43
+
+[58]   # TAZAR
+kind 2
+number 21
+picture 57
+
+[59]   # LIGHTNING GUN
+kind 2
+number 14
+picture 49
+
+[60]   # POWER ORB GUN
+kind 2
+number 19
+picture 51
+
+[61]   # ARMAGEDDON BARREL
+kind 2
+number 11
+picture 36
+
+[62]   # SUGAR
+kind 0
+number 0
+picture 76
+
+[63]   # AMMO
+kind 0
+number 1
+picture 75
+
+[64]   # SPEED UP
+kind 0
+number 3
+picture 71
+
+[65]   # GUN FRENZY
+kind 0
+number 4
+picture 74
+
+[66]   # PUMPED UP
+kind 0
+number 5
+picture 67
+
+[67]   # AMMO CACHE
+kind 0
+number 6
+picture 62
+
+[68]   # SHIELD
+kind 0
+number 7
+picture 70
+
+[69]   # JET PACK
+kind 0
+number 8
+picture 65
+
+[70]   # ROCKET BOOTS
+kind 0
+number 9
+picture 69
+
+[71]   # BIG SLAP
+kind 0
+number 10
+picture 64
+
+[72]   # BASE REPAIR
+kind 0
+number 11
+picture 63
+
+[73]   # TELEPORTER
+kind 0
+number 12
+picture 72
+
+[74]   # GUN FRENZY
+kind 0
+number 13
+picture 74
+
+[75]   # SUPER VISION
+kind 0
+number 14
+picture 7
+
+[76]   # FLOATER
+kind 0
+number 15
+picture 7
+
+[77]   # BREAK WEAPON
+kind 0
+number 16
+picture 7
+
+[78]   # FREEZE
+kind 0
+number 17
+picture 7
+
+[79]   # PHREAK
+kind 0
+number 18
+picture 7
+
+[80]   # FISHY
+kind 0
+number 19
+picture 7
+
+[81]   # HEAVY BOOTS
+kind 0
+number 20
+picture 7
+
+[82]   # LASER EYES
+kind 2
+number 37
+picture 7
+
+[83]   # RANDOM
+kind 0
+number 22
+picture 68
+
+[84]   # RUBBISH
+kind 0
+number 21
+picture 77
+
+[85]   # GOLF CART
+kind 1
+number 28
+picture 8
+
+[86]   # TRACTOR DISCOVERED
+kind 1
+number 29
+picture -1
+
+[87]   # TURRET 1
+kind 1
+number 30
+picture -1
+
+[88]   # TURRET CANNON (AUTO)
+kind 1
+number 31
+picture -1
+
+[89]   # GATLING TURRET
+kind 1
+number 32
+picture -1
+
+[90]   # GATLING TURRET (AUTO)
+kind 1
+number 33
+picture -1
+
+[91]   # ANKH
+kind 2
+number 42
+picture 61
+
+[92]   # HOMING TURRET (AUTO)
+kind 1
+number 34
+picture -1
+
+[93]   # FLAME TURRET
+kind 1
+number 35
+picture -1
+
+[94]   # FLAME TURRET (AUTO)
+kind 1
+number 36
+picture -1
+
+[95]   # ICE TURRET
+kind 1
+number 37
+picture -1
+
+[96]   # ICE TURRET (AUTO)
+kind 1
+number 38
+picture -1
+
+[97]   # LASER TURRET
+kind 1
+number 39
+picture -1
+
+[98]   # LASER TURRET (AUTO)
+kind 1
+number 40
+picture -1
+
+[99]   # FOURPACK TURRET
+kind 1
+number 41
+picture -1
+
+[100]   # FOURPACK TURRET (AUTO)
+kind 1
+number 42
+picture -1
+
+[101]   # DEATHRAY TURRET
+kind 1
+number 43
+picture -1
+
+[102]   # DEATHRAY TURRET (AUTO)
+kind 1
+number 44
+picture -1
+
+[103]   # HOMING TURRET
+kind 1
+number 45
+picture -1
+
+[104]   # SUPER INFUNTRY
+kind 3
+number 42
+picture 2
+
+[105]   # SUPER MEDIC
+kind 3
+number 41
+picture 4
+
+[106]   # SUPER COMMANDO
+kind 3
+number 36
+picture 0
+
+[107]   # SUPER NINJA
+kind 3
+number 37
+picture 5
+
+[108]   # SUPER CYBORG
+kind 3
+number 38
+picture 1
+
+[109]   # SUPER SUPER BUDDIE
+kind 3
+number 39
+picture 7
+
+[110]   # SUPER STEALTH
+kind 3
+number 40
+picture 6
+
+[111]   # SUPER KUNG FU
+kind 3
+number 43
+picture 3
+
+[112]   # UZI 12MM
+kind 2
+number 50
+picture 59
+
+[113]   # SUPER GRENADES
+kind 2
+number 51
+picture 45
+
+[114]   # SUPAZOOKA
+kind 2
+number 52
+picture 37
+
+[115]   # SHOTGUN UPGRADE
+kind 2
+number 53
+picture 55
+
+[116]   # TIME BOMB UPGRADE
+kind 2
+number 54
+picture 58
+
+[117]   # GATLING CANNON
+kind 2
+number 55
+picture 44
+
+[118]   # POCKET ROCKET
+kind 2
+number 56
+picture 53
+
+[119]   # SUPER POCKET ROCKET
+kind 2
+number 57
+picture 53
+
+[120]   # NAPALM GRENADE
+kind 2
+number 58
+picture 45
+
+[121]   # SUPER NAPALM GRENADE
+kind 2
+number 59
+picture 45
+
+[122]   # FLAMEJET
+kind 2
+number 60
+picture 42
+
+[123]   # THUNDERBALL
+kind 2
+number 61
+picture 41
+
+[124]   # CLUSTER GRENADE
+kind 2
+number 62
+picture 50
+
+[125]   # SUPER CLUSTER GRENADE
+kind 2
+number 63
+picture 50
+
+[126]   # 4-PACK ROCKET
+kind 2
+number 64
+picture 43
+
+[127]   # SUPER 4-PACK ROCKET
+kind 2
+number 65
+picture 43
+
+[128]   # LIQUID NITRO GUN
+kind 2
+number 66
+picture 45
+
+[129]   # ICE GRENADE
+kind 2
+number 67
+picture 45
+
+[130]   # SUPER ICE GRENADE
+kind 2
+number 68
+picture 45
+
+[131]   # MULTI ORB GUN
+kind 2
+number 69
+picture 51
+
+[132]   # TAZAR UPGRADE
+kind 2
+number 70
+picture 57
+
+[133]   # SCATTER BOMB
+kind 2
+number 71
+picture 45
+
+[134]   # SUPER SCATTER BOMB
+kind 2
+number 72
+picture 45
+
+[135]   # SUPER 4-PACK MISSILE
+kind 2
+number 73
+picture 43
+
+[136]   # POCKET MISSILE UPGRADE
+kind 2
+number 74
+picture 53
+
+[137]   # LIGHTNING GRENADE
+kind 2
+number 75
+picture 45
+
+[138]   # SUPER LIGHTNING GRENADE
+kind 2
+number 76
+picture 45
+
+[139]   # KRYPTO LIGHT GUN
+kind 2
+number 77
+picture 49
+
+[140]   # PULSE CANNON
+kind 2
+number 78
+picture 54
+
+[141]   # SUPER DAM BUSTER
+kind 2
+number 79
+picture 40
+
+[142]   # LASER CANNON
+kind 2
+number 80
+picture 48
+
+[143]   # FROZEN SCIENTIST
+kind 3
+number 44
+picture -1
+
+[144]   # BABY ROCKET TANK
+kind 1
+number 46
+picture 62
+
+[145]   # BABY TANDEM GATLING TANK
+kind 1
+number 47
+picture 62
+
+[146]   # BABY STEALTH ICE TANK FLAME
+kind 1
+number 48
+picture 62
+
+[147]   # BABY STEALTH ROCKET TANK
+kind 1
+number 49
+picture 62
+
+[148]   # BABY STEALTH GATLING TANK
+kind 1
+number 50
+picture 62
+
+[149]   # BABY ICE TANK ROCKET
+kind 1
+number 51
+picture 62
+
+[150]   # BABY ICE TANK FLAME
+kind 1
+number 52
+picture 62
+
+[151]   # BABY HOVER TANK ROCKET
+kind 1
+number 53
+picture 62
+
+[152]   # BABY HOVER TANK FLAME
+kind 1
+number 54
+picture 62
+
+[153]   # MEDIUM STEALTH ROCKET TANK
+kind 1
+number 55
+picture 62
+
+[154]   # MEDIUM STEALTH ICE TANK
+kind 1
+number 56
+picture 62
+
+[155]   # MEDIUM STEALTH FLAME TANK
+kind 1
+number 57
+picture 61
+
+[156]   # MEDIUM ICE TANK
+kind 1
+number 58
+picture 62
+
+[157]   # MEDIUM ROCKET ICE TANK
+kind 1
+number 59
+picture 62
+
+[158]   # MEDIUM TANDEM ROCKET TANK
+kind 1
+number 60
+picture 61
+
+[159]   # MEDIUM FLAME TANK
+kind 1
+number 61
+picture 62
+
+[160]   # MEDIUM ROCKET TANK
+kind 1
+number 62
+picture 62
+
+[161]   # SUPER HOVER ROCKET TANK
+kind 1
+number 63
+picture 61
+
+[162]   # SUPER HOVER TANK FLAME
+kind 1
+number 64
+picture 61
+
+[163]   # SUPER HOMING MISSILE TANK
+kind 1
+number 65
+picture 62
+
+[164]   # SUPER ROCKET TANK
+kind 1
+number 66
+picture 61
+
+[165]   # SUPER FLAME TANK
+kind 1
+number 67
+picture 62
+
+[166]   # TYRANT TANK ROCKET
+kind 1
+number 68
+picture 63
+
+[167]   # TYRANT TANK FLAME
+kind 1
+number 69
+picture 63
+
+[168]   # KILLER TANK ROCKET
+kind 1
+number 70
+picture 62
+
+[169]   # KILLER TANK FLAME
+kind 1
+number 71
+picture 62
+
+[170]   # KILLER HOMING MISSILE TANK
+kind 1
+number 72
+picture 62
+
+[171]   # BUS
+kind 1
+number 73
+picture -1
+
+[172]   # TANDEM PLAME
+kind 1
+number 74
+picture -1
+
+[173]   # SUPER STEALTH BOMBER
+kind 1
+number 75
+picture 63
+
+[174]   # COPTER GUNSHIP
+kind 1
+number 76
+picture 62
+
+[175]   # HARRIER
+kind 1
+number 77
+picture 62
+
+[176]   # STEALTH HARRIER
+kind 1
+number 78
+picture 36
+
+[177]   # V BOSS TANK SHEEP SUCKING
+kind 1
+number 80
+picture -1
+
+[178]   # BADDIE
+kind 3
+number 52
+picture -1
+
+[179]   # MECHWALKER UPGRADE
+kind 1
+number 83
+picture 62
