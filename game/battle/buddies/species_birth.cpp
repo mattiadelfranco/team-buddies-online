@@ -172,7 +172,7 @@ u32 biped_begin(CPU* c, u32 one, bool in_battle) {
     biped::action.set(one, 0);
     biped::can_carry.set(one, 0);
     steered_by_computer(c, one);
-    give_body(c, one);
+    give_body(one);
     return one;
 }
 
@@ -185,7 +185,7 @@ u32 puncher_begin(CPU* c, u32 one, bool in_battle) {
 u32 careful_puncher_begin(CPU* c, u32 one, bool in_battle) {
     puncher_begin(c, one, in_battle);
     become(one, CAREFUL_PUNCHER);
-    give_body(c, one);
+    give_body(one);
     return one;
 }
 

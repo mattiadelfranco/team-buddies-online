@@ -3,7 +3,9 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/physics/bodies.h"
+#include "game/data/buddy_numbers.h"
 #include "units.h"
+#include <iterator>
 
 namespace {
 
@@ -13,15 +15,8 @@ const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a ne
 const u32 ROUTINE_SHOW_CLOUD = ra(0x80086228u);      // (an effect, -> where, -> its speed or 0, which look, size, 3, colour, colour at its end)
 const u32 ROUTINE_WARM = ra(0x80076714u);            // (a thing, degrees, 0): halfway from its warmth to that;
                                                      // (a thing, 64ths of a degree, 1): so much is added
-const u32 FEET_DOWN = ra(0x8005196Cu);               // in which frames of a walk each foot comes down, three rows (foot_row)
 const u32 LAVA_TEMPERATURE = ra(0x800B57F0u);        // in degrees
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
-
-namespace foot_row {
-constexpr u32 SIZE = 6, ROWS = 3;
-constexpr Field<s16> walks{0};                       // for which of the walks (activity)
-constexpr Field<s16> one{2}, other{4};               // frames
-}
 
 // ---------------------------------------------------------------- the game's numbers
 // kinds of ground (unit::ground), named after what they do; the game has only numbers
@@ -52,12 +47,13 @@ void cool(CPU* c, u32 buddy, s32 by) {
 // Each foot has its sound, in the frame it comes down in
 void sound_steps(u32 buddy, s16 one_foot, s16 other_foot) {
     const u32 walk = unit::busy(buddy, unit::LEGS);
-    for (u32 i = 0; i < foot_row::ROWS; i++) {
-        const u32 row = FEET_DOWN + i * foot_row::SIZE;
-        if (!(walk & (u32)(s32)foot_row::walks(row))) continue;
+    const auto& feet_down = buddy_numbers().feet_down;
+    for (u32 row = 0; row < std::size(feet_down); row += 3) {
+        const u32 its_walks = feet_down[row];
+        if (!(walk & its_walks)) continue;
         const s16 frame = unit::frame(buddy, unit::LEGS);
-        const bool is_one = frame == foot_row::one(row);
-        if (!is_one && frame != foot_row::other(row)) return;
+        const bool is_one = frame == feet_down[row + 1];
+        if (!is_one && frame != feet_down[row + 2]) return;
         sounds::play((u32)(is_one ? one_foot : other_foot), unit::x.at(buddy), STEP_LOUDNESS);
         return;
     }
