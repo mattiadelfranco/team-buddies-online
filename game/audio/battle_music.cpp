@@ -58,16 +58,20 @@ bool open_song_of_level(Player& player, const tbmap::Map& level) {
 }
 
 void open_song(Player& player) {
+    std::string file = player.asked.file;
     u32 number = player.asked.number;
-    const tbmap::Map* const level = std::string(player.asked.file) == SONGS_OF_BATTLES ? custom_levels::picked() : nullptr;
+    const tbmap::Map* const level = file == SONGS_OF_BATTLES || file == own_sounds::SONG_OF_MAP ? custom_levels::picked() : nullptr;
     if (level && open_song_of_level(player, *level)) return;
-    if (level && level->music >= 0) number = (u32)level->music;
+    if (level && level->music >= 0) {
+        file = SONGS_OF_BATTLES;
+        number = (u32)level->music;
+    }
     constexpr float AS_LOUD_AS_THE_DISCS = 1.5f;     // our songs are 1 to 6 dB softer than those they stand for, some 3.5 on average
-    if (player.ours.open(own_sounds::song_in_place_of(player.asked.file, number))) {
+    if (player.ours.open(own_sounds::song_in_place_of(file, number))) {
         player.loudness = AS_LOUD_AS_THE_DISCS;
         return;
     }
-    if (!player.of_disc.open(player.asked.file, number)) plog("music: there is no song %u of %s\n", number, player.asked.file);
+    if (!player.of_disc.open(file, number)) plog("music: there is no song %u of %s\n", number, file.c_str());
 }
 
 // ---------------------------------------------------------------- its values

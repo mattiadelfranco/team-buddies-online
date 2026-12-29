@@ -1,5 +1,5 @@
 // own_sounds.h - the port's own sounds of the battles (sounds/): the effects, a WAV file each, and the songs, an MP3 file each.
-// effects.txt and songs.txt say in place of which of the disc's each is heard. The effects are read once, as the game starts, a song
+// effects.txt and songs.txt say in place of which of the disc's each is heard, and which map has a song of its own. The effects are read once, as the game starts, a song
 // when it is played. What has none of ours is the disc's: what the Buddies say and sing.
 #pragma once
 #include "disc_sounds.h"
@@ -12,5 +12,7 @@ u64 hash();                                           // of the effects and the 
 
 std::shared_ptr<const DiscSound> in_place_of(u32 file, u32 place);   // none: that sound is the disc's
 std::vector<uint8_t> song_in_place_of(const std::string& file, u32 number);   // an MP3; empty: that song is the disc's
+inline constexpr char SONG_OF_MAP[] = "map";          // the `file` of the song that is a map's own, whose `number` is the map's
+bool has_song_of_map(u32 map);
 
 } // namespace own_sounds
