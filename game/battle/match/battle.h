@@ -15,11 +15,12 @@ void play(CPU* c);                   // it is loaded and played until it is left
 void load(CPU* c);
 void make_ready(CPU* c);             // all that it holds, before the level is read; the teams take the colours chosen for them
 void bring_people(CPU* c);           // the players get their views, and all that is there from the start comes
-void read_words(CPU* c);             // of the battle; the pause menu will open at its beginning
+void read_words();                   // words.cpp: of the battle; the pause menu will open at its beginning
 
 // ---- playing
 void take_turn(CPU* c);
 void step(CPU* c);                   // of all that it holds. While the battle waits only the units and the effects go on
+void look_with_every_camera(u32 mode);   // camera::Mode, as if every player had chosen it in the options
 void begin_messages();               // the text in the middle of the screen: where it is, and that there is none
 void step_message();                 // one stays for three seconds, then the next one comes or none
 void chatter(CPU* c);                // when all have been silent for a while, one of player 1's team says something

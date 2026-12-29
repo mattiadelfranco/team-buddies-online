@@ -2,22 +2,21 @@
 // or is put back beside it, and lands on another unit's head to that one's harm.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/calculations.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/bodies.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_TOUCHED_BODIES = ra(0x8006CD34u);  // (kinds of thing, a body, -> where to list the bodies it is in, 1) -> how many
-const u32 ROUTINE_BACK_IN_PLACE = ra(0x80076970u);   // (a unit): if it was launched it is not any more
 const u32 ROUTINE_UNIT_IN_VIEW = ra(0x80079E54u);    // (a team) -> its unit that a view follows, 0 none
 const u32 ROUTINE_OPEN_CRATE = ra(0x800E6CB4u);      // (a crate, who opened it)
-const u32 ROUTINE_SET_TOUCHED = ra(0x80075788u);     // (a unit, a thing or 0): unit::touched, with its ties
 const u32 ROUTINE_ROLL_OVER = ra(0x800787D4u);       // (a unit, whom it comes down on): the push both take from it
 const u32 ROUTINE_SLIDE_OFF = ra(0x8009205Cu);       // (scenery, -> a place on it, -> the speed to add to, -> the speed it has)
 const u32 ROUTINE_EDGE_AT = ra(0x80080F24u);         // (a body, an angle) -> how far its edge is from its middle that way
 const u32 ROUTINE_BODY_FOLLOWS = ra(0x80081BE8u);    // (a unit): its body goes where it is
-const u32 ROUTINE_TIE = ra(0x800725A4u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
-const u32 ROUTINE_PUT_DOWN_AT = ra(0x800ABA10u);     // (a unit, -> the place its load would come down at)
+const u32 ROUTINE_TIE = ra(0x800725A4u);             // (who points, at what)
 const u32 ROUTINE_TOP_OF_PAD = ra(0x800E9AC8u);      // (a stacking pad, -> a place over it) -> how high what lies there reaches
 
 // ---------------------------------------------------------------- the game's numbers
@@ -78,7 +77,7 @@ void arrive_on(CPU* c, u32 buddy, u32 thing) {
     if (!(unit::state_flags(buddy) & unit::JUST_BORN) || kind_of(c, thing) == KIND_UNIT) return;
     drop_state(buddy, unit::JUST_BORN | unit::HELPLESS);
     unit::body_flags.set(buddy, (unit::body_flags(buddy) | unit::ON_FOOT) & ~unit::SPUN);
-    call_game(c, ROUTINE_BACK_IN_PLACE, buddy);
+    bodies::end_launch(c, buddy);
     const u32 followed = call_game(c, ROUTINE_UNIT_IN_VIEW, unit::team(buddy));
     if (followed) give_view_back(c, followed);
 }
@@ -138,7 +137,7 @@ void put_beside(CPU* c, u32 buddy, u32 other_body) {
 
 void meet(CPU* c, u32 buddy, u32 other_body) {
     const u32 thing = body::thing(other_body);
-    call_game(c, ROUTINE_SET_TOUCHED, buddy, thing);
+    lists::touch(buddy, thing);
     if (top_of(other_body) < position::y(buddy + unit::LAST_PLACE)) return put_beside(c, buddy, other_body);
     unit::y.set(buddy, top_of(other_body) - 1);
     if (kind_of(c, thing) == KIND_UNIT) return bounce_off(c, buddy, thing);
@@ -176,16 +175,16 @@ bool is_on_map(s16 x, s16 z) {
 
 void stand_on(CPU* c, u32 one, u32 thing) {
     unit::body_flags.set(one, ((unit::body_flags(one) & ~unit::IN_AIR) | unit::ON_THING) & ~unit::SPUN);
-    call_game(c, ROUTINE_BACK_IN_PLACE, one);
+    bodies::end_launch(c, one);
     const u32 before = unit::stands_on(one);
     unit::speed_y.set(one, 0);
-    if (before) call_game(c, ROUTINE_UNTIE, one, before);
+    if (before) lists::watch_once_less(one, before);
     call_game(c, ROUTINE_TIE, one, thing);
     unit::stands_on.set(one, thing);
 }
 
-void stand_on_nothing(CPU* c, u32 one) {
-    if (const u32 before = unit::stands_on(one)) call_game(c, ROUTINE_UNTIE, one, before);
+void stand_on_nothing(u32 one) {
+    if (const u32 before = unit::stands_on(one)) lists::watch_once_less(one, before);
     unit::stands_on.set(one, 0);
 }
 
@@ -193,7 +192,7 @@ void stand_on_nothing(CPU* c, u32 one) {
 bool bump_into_things(CPU* c, u32 buddy) {
     Touched touched(c, buddy);
     if (!touched.count()) {
-        stand_on_nothing(c, buddy);
+        stand_on_nothing(buddy);
         return false;
     }
     const Bump bump = find_bump(c, buddy, touched);
@@ -217,7 +216,7 @@ void hold_load_over_pad(CPU* c, u32 buddy) {
     c->r[29] -= position::SIZE;
     const u32 place = c->r[29];
     clear_vector(place);
-    call_game(c, ROUTINE_PUT_DOWN_AT, buddy, place);
+    unit_place_to_put_down(c, buddy, place);
     const u32 its_pad = team::pad(unit::team(buddy));
     const s32 from_x = position::x(place) - pad::x(its_pad), from_z = position::z(place) - pad::z(its_pad);
     if (from_x > 0 && from_x < (u16)pad::width(its_pad) && from_z > 0 && from_z < (u16)pad::depth(its_pad)) {

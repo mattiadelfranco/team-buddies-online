@@ -2,10 +2,12 @@
 // that touches it.
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
-#include "shots.h"
 #include "game/battle/maths/calculations.h"
-#include "game/recompiled/region.h"
+#include "game/battle/memory/lists.h"
 #include "game/battle/memory/team_table.h"
+#include "game/battle/physics/bodies.h"
+#include "game/recompiled/region.h"
+#include "shots.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -16,13 +18,9 @@ namespace {
 const u32 ROUTINE_SECTOR_OF = ra(0x8006C3B8u);     // (-> a place, 0): -> its sector, 0 off the map
 const u32 ROUTINE_SECTORS_AROUND = ra(0x8006C948u); // (-> a sector, -> a list): how many it put there: it and those next to it
 const u32 ROUTINE_IS_ALLY = ra(0x800799C0u);       // (a team, a unit): 1 if the unit is in a team on its side
-const u32 ROUTINE_POINTS_AT = ra(0x800725A4u);     // (a record, a thing): the record is to hear when the thing ends
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (-> a place)
 const u32 ROUTINE_IS_STEEP = ra(0x800A9858u);      // (x, z): 1 where the square of ground is too steep to go up
-const u32 ROUTINE_END_LAUNCH = ra(0x80076970u);    // (a thing): it is no longer on its way through the air, if it was
 const u32 ROUTINE_SHOW = ra(0x80084868u);          // (which of the ready-made effects, -> a place, -> a direction or 0)
-const u32 ROUTINE_FOLLOW_VELOCITY = ra(0x8010A1D4u); // (a shot): follow_velocity
-const u32 ROUTINE_STOP = ra(0x8010A6D8u);          // (a shot): stop
 
 const u32 MAP_NUMBER = ra(0x8004B394u) + 6;        // 16 bits: which map the battle is on
 
@@ -129,7 +127,7 @@ void follow_ground(CPU* c, u32 the_shot) {
 
     const Vector place = get(shot::place, the_shot);
     if (call_game(c, ROUTINE_IS_STEEP, (u32)place.x, (u32)place.z)) shot::speed.set(the_shot, 0);
-    call_game(c, ROUTINE_FOLLOW_VELOCITY, the_shot);
+    follow_velocity(the_shot);
     if (!shot::speed(the_shot)) clear_flag(shot::state, the_shot, shot::GOING);
 }
 
@@ -172,7 +170,7 @@ bool bounces_on(u32 the_shot) {
 
 void bounce(CPU* c, u32 the_shot) {
     turn_up(the_shot);
-    call_game(c, ROUTINE_FOLLOW_VELOCITY, the_shot);
+    follow_velocity(the_shot);
     if (shot::speed(the_shot) >= shot::thrust(the_shot)) {
         const s32 speed = speed_along_heading(the_shot);
         shot::thrust.set(the_shot, (u16)speed);
@@ -180,9 +178,9 @@ void bounce(CPU* c, u32 the_shot) {
     }
     set_flag(shot::body_flags, the_shot, shot::BOUNCED);
     clear_flag(shot::body_flags, the_shot, shot::UNKNOWN_200);
-    call_game(c, ROUTINE_END_LAUNCH, the_shot);
+    bodies::end_launch(c, the_shot);
     if (bounces_on(the_shot)) return;
-    call_game(c, ROUTINE_STOP, the_shot);
+    stop(the_shot);
     if (shot_type::flags(shot::type(the_shot)) & shot_type::ENDS_ON_TOUCH) end_fuse(the_shot);
 }
 
@@ -190,7 +188,7 @@ void bounce(CPU* c, u32 the_shot) {
 void land(CPU* c, u32 the_shot) {
     constexpr u32 SHOW_DUST = 15;                  // of ROUTINE_SHOW
     call_game(c, ROUTINE_SHOW, SHOW_DUST, shot::place.at(the_shot, 0), 0);
-    call_game(c, ROUTINE_STOP, the_shot);
+    stop(the_shot);
     if (shot::state(the_shot) & shot::HAS_FUSE) set_flag(shot::state, the_shot, shot::GOING);
     else clear_flag(shot::state, the_shot, shot::GOING);
     if (!(shot_type::flags(shot::type(the_shot)) & shot_type::ENDS_ON_TOUCH)) return;
@@ -201,33 +199,9 @@ void land(CPU* c, u32 the_shot) {
 
 }
 
-// GAME 801085F8: the best thing for a shot to go for among those of one list, if it is better than what was found so far.
-// in: the shot, the first thing of the list, the best so far (0 none), where its score is. out: the best now, and its score
-u32 best_in_list(CPU* c) {
-    const u32 the_shot = c->r[4];
-    const u32 first = c->r[5];
-    const u32 score_at = c->r[7];
-    const Found best = best_of_list(c, the_shot, first, {c->r[6], mem_read32(score_at)});
-    mem_write32(score_at, best.score);
-    return best.thing;
-}
-
-// GAME 80108AB0: the same among all the things of a sector that a shot can go for.
-// in: the shot, the sector, the best so far (0 none), where its score is. out: the best now, and its score
-u32 best_in_sector(CPU* c) {
-    const u32 the_shot = c->r[4];
-    const u32 the_sector = c->r[5];
-    const u32 score_at = c->r[7];
-    const Found best = best_of_sector(c, the_shot, the_sector, {c->r[6], mem_read32(score_at)});
-    mem_write32(score_at, best.score);
-    return best.thing;
-}
-
-// GAME 80108B4C: the best thing for a shot to go for in its sector and the ones around it.
-// in: the shot. out: the thing, 0 none
-u32 find_prey(CPU* c) {
+// The best thing for a shot to go for in its sector and the ones around it.
+u32 find_prey(CPU* c, u32 the_shot) {
     constexpr u32 MOST_SECTORS = 9;
-    const u32 the_shot = c->r[4];
     const u32 its_sector = call_game(c, ROUTINE_SECTOR_OF, shot::place.at(the_shot, 0));
     if (!its_sector) return 0;
     const StackRoom list(c, MOST_SECTORS * 4);
@@ -237,12 +211,10 @@ u32 find_prey(CPU* c) {
     return best.thing;
 }
 
-// GAME 8010D160: what a shot of the vehicle of choose_prey goes for when it finds nothing: the first Buddy of the first
+// What a shot of the vehicle of choose_prey goes for when it finds nothing: the first Buddy of the first
 // team, the player. One time in four only if the Buddy is not too far.
-// in: the shot. out: the Buddy, or 0
-u32 player_as_prey(CPU* c) {
+u32 player_as_prey(u32 the_shot) {
     constexpr u32 FULL_ROUND_MASK = 4095, ONE_IN_FOUR = 1024;
-    const u32 the_shot = c->r[4];
     const u32 player = team::units(team_at(0), 0);
     if (!player) return 0;
     if ((random_number() & FULL_ROUND_MASK) >= ONE_IN_FOUR) return player;
@@ -252,27 +224,23 @@ u32 player_as_prey(CPU* c) {
     return (u32)(x * x + z * z) > distance * distance ? 0 : player;
 }
 
-// GAME 8010852C: a shot chooses what it goes for.
-// in: the shot. out: the thing, 0 none
-u32 choose_prey(CPU* c) {
+// A shot chooses what it goes for.
+u32 choose_prey(CPU* c, u32 the_shot) {
     constexpr u32 MAP_OF_THE_BOSS = 30, BOSS = 81; // the one vehicle whose shots never give up on the player
-    const u32 the_shot = c->r[4];
     const u32 owner = shot::owner(the_shot);
     if (!owner) return 0;
-    u32 prey = find_prey(c);
+    u32 prey = find_prey(c, the_shot);
     if (!prey && mem_read16(MAP_NUMBER) == MAP_OF_THE_BOSS && kind_of_thing(c, owner) == KIND_VEHICLE &&
         vehicle::number(owner) == BOSS)
-        prey = call_game(c, ra(0x8010D160u), the_shot);
-    if (prey) call_game(c, ROUTINE_POINTS_AT, the_shot, prey);
+        prey = player_as_prey(the_shot);
+    if (prey) lists::start_to_watch(the_shot, prey);
     return prey;
 }
 
-// GAME 80108C54: what the ground does to a shot after its step. In the air nothing; one that is in the ground comes back to
+// What the ground does to a shot after its step. In the air nothing; one that is in the ground comes back to
 // its surface, and there it follows it, bounces, lies or ends, each kind in its way.
-// in: the shot
-void meet_ground(CPU* c) {
+void meet_ground(CPU* c, u32 the_shot) {
     constexpr s32 DEEP = 51;
-    const u32 the_shot = c->r[4];
     const u32 type = shot::type(the_shot);
     s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, shot::place.at(the_shot, 0));
     if (shot_type::bounce(type) && shot::speed(the_shot) >= shot::thrust(the_shot))
@@ -290,5 +258,21 @@ void meet_ground(CPU* c) {
     if (shot_type::bounce(type)) bounce(c, the_shot);
     else land(c, the_shot);
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/shots.inc)
+namespace {
+// the score of the best so far is kept in the game's memory
+Found with_score(u32 thing, u32 score_at) { return {thing, mem_read32(score_at)}; }
+u32 keep_score(const Found& best, u32 score_at) {
+    mem_write32(score_at, best.score);
+    return best.thing;
+}
+}
+u32 choose_prey(CPU* c) { return choose_prey(c, c->r[4]); }                                                 // GAME 8010852C
+u32 best_in_list(CPU* c) { return keep_score(best_of_list(c, c->r[4], c->r[5], with_score(c->r[6], c->r[7])), c->r[7]); }   // GAME 801085F8
+u32 best_in_sector(CPU* c) { return keep_score(best_of_sector(c, c->r[4], c->r[5], with_score(c->r[6], c->r[7])), c->r[7]); }   // GAME 80108AB0
+u32 find_prey(CPU* c) { return find_prey(c, c->r[4]); }                                                     // GAME 80108B4C
+void meet_ground(CPU* c) { meet_ground(c, c->r[4]); }                                                       // GAME 80108C54
+u32 player_as_prey(CPU* c) { return player_as_prey(c->r[4]); }                                              // GAME 8010D160
 
 }

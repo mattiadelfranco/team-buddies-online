@@ -1,19 +1,16 @@
 // unit_birth.cpp - the rewrite's units family: a new unit, before it is given its type, its team and its place.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/models/figures.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_MAKE_THING = ra(0x800757DCu);      // (a record, is it in the battle): what all things have, at rest
 const u32 ROUTINE_MAKE_MIND = ra(0x800CCA4Cu);       // (a mind): without orders
 const u32 ROUTINE_START_MIND = ra(0x800CCA78u);      // (a mind, its unit): it begins to think
-const u32 ROUTINE_SET_CONTROL = ra(0x80057FB4u);     // (a unit, unit::BY_PLAYER or BY_COMPUTER, 0)
-const u32 ROUTINE_NEW_DRAWN = ra(0x800ADA68u);       // () -> the record of what is drawn for a thing (figure)
-const u32 ROUTINE_MAKE_DRAWN = ra(0x800ADAD8u);      // (that record, for which ThingKind, which of that kind)
 const u32 ROUTINE_BODY_OFFSET = ra(0x8007E978u);     // (a body, -> the way from the thing's position to its middle)
-const u32 ROUTINE_NEW_BONES = ra(0x800ADF94u);       // () -> the bones of an animated figure, all at rest
 const u32 ROUTINE_MEASURE_BODY = ra(0x800E32D8u);    // (a unit_type, a unit of it): notes how big its body is, if no other has told
 const u32 ROUTINE_SQUARE_PLACE = ra(0x800E939Cu);    // (a stacking pad, -> the middle of one of its squares, which)
 const u32 ROUTINE_NEW_PLACED_UNIT = ra(0x80071440u); // (a type) -> a new unit of the level's own
@@ -154,10 +151,10 @@ void begin_on_no_ground(CPU* c, u32 buddy) {
     unit::powerup.set(buddy, -1);
 }
 
-void give_picture(CPU* c, u32 buddy) {
-    const u32 picture = call_game(c, ROUTINE_NEW_DRAWN);
+void give_picture(u32 buddy) {
+    const u32 picture = figures::take_figure();
     figure::model.set(picture, 0);
-    call_game(c, ROUTINE_MAKE_DRAWN, picture, KIND_UNIT, FIRST_TYPE);
+    figures::draw_as(picture, KIND_UNIT, FIRST_TYPE);
     figure::bones.set(picture, 0);
     unit::skeleton.set(buddy, picture);
 }
@@ -230,7 +227,7 @@ void come_back_at_place(u32 buddy, u32 place) {
 
 void begin_any_unit(CPU* c, u32 one, u32 in_battle) {
     const u32 mind = one + unit::MIND;
-    call_game(c, ROUTINE_MAKE_THING, one, in_battle);
+    lists::begin_thing(c, one, in_battle != 0);
     call_game(c, ROUTINE_MAKE_MIND, mind);
     begin_in_battle(one);
     begin_with_empty_hands(one);
@@ -260,27 +257,25 @@ void give_body(CPU* c, u32 one) {
     call_game(c, ROUTINE_BODY_OFFSET, one + unit::BODY, WAY_TO_MIDDLE);
 }
 
-// ---------------------------------------------------------------- the routines
-// ENG 8005EFA8 (a record of a unit, 1: it is in the battle) -> the same: makes a unit of it, a Buddy without type or team
-u32 unit_begin(CPU* c) {
-    const u32 buddy = c->r[4], in_battle = c->r[5];
-    begin_any_unit(c, buddy, in_battle);
+// A record of a unit becomes a Buddy without type or team -> the same
+u32 unit_begin(CPU* c, u32 buddy, bool is_in_battle) {
+    begin_any_unit(c, buddy, is_in_battle);
     begin_what_buddies_have(buddy);
     powerup_drop(buddy);                             // the port's own power-ups
     unit::routines.set(buddy, ROUTINES_OF_A_BUDDY);
     unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::ON_FOOT);
-    call_game(c, ROUTINE_SET_CONTROL, buddy, unit::BY_PLAYER);
-    give_picture(c, buddy);
+    unit_set_control(c, buddy, unit::BY_PLAYER);
+    give_picture(buddy);
     give_body(c, buddy);
     call_game(c, ROUTINE_FLASH, buddy);
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::JUST_BORN);
     return buddy;
 }
 
-// ENG 8005D5F4 (unit with a picture): finds the bones it takes, strikes and is turned by, by their names in its model, and
-// which of all of them move with the upper part of its body; the others are its legs'
-void unit_find_bones(CPU* c) {
-    const u32 buddy = c->r[4], its_mesh = model::mesh(figure::model(unit::skeleton(buddy)));
+// Finds the bones it takes, strikes and is turned by, by their names in the model of its picture, and which of all of
+// them move with the upper part of its body; the others are its legs'
+void unit_find_bones(u32 buddy) {
+    const u32 its_mesh = model::mesh(figure::model(unit::skeleton(buddy)));
     const u32 count = (u32)(s32)mesh::part_count(its_mesh);
     u32 upper = 0;
     for (u32 number = 0; number < count; number++) {
@@ -292,17 +287,17 @@ void unit_find_bones(CPU* c) {
     unit::bones.set(buddy, unit::LEGS, ((1u << count) - 1) & ~upper);
 }
 
-// ENG 8005AC4C (unit): its picture is made anew, as its type now has it, with nothing it is in the middle of
-void unit_new_picture(CPU* c) {
-    const u32 buddy = c->r[4], type = unit::type(buddy);
-    if (unit::skeleton(buddy)) free_picture(c, unit::skeleton(buddy));
-    const u32 picture = call_game(c, ROUTINE_NEW_DRAWN), kind = kind_of(c, buddy);
+// Its picture is made anew, as its type now has it, with nothing it is in the middle of
+void unit_new_picture(CPU* c, u32 buddy) {
+    const u32 type = unit::type(buddy);
+    if (unit::skeleton(buddy)) free_picture(unit::skeleton(buddy));
+    const u32 picture = figures::take_figure(), kind = kind_of(c, buddy);
     figure::model.set(picture, 0);
     figure::bones.set(picture, 0);
     const bool has_own_number = unit_type::model(type) == unit_type::NOTHING;
-    call_game(c, ROUTINE_MAKE_DRAWN, picture, kind, has_own_number ? (u16)unit_type::number(type) : (u16)unit_type::model(type));
+    figures::draw_as(picture, kind, has_own_number ? (u16)unit_type::number(type) : (u16)unit_type::model(type));
     unit::skeleton.set(buddy, picture);
-    figure::bones.set(picture, call_game(c, ROUTINE_NEW_BONES));
+    figure::bones.set(picture, figures::take_bones());
     for (u32 part = 0; part < unit::PARTS; part++) {
         unit::busy.set(buddy, part, 0);
         unit::busy_next.set(buddy, part, 0);
@@ -312,20 +307,20 @@ void unit_new_picture(CPU* c) {
     call_game(c, ROUTINE_MEASURE_BODY, type, buddy);
 }
 
-// ENG 8005469C (unit, team): it is of that team, and stands on its pad; without a pad in the middle of the map
-void unit_set_team(CPU* c) {
+// It is of that team, and stands on its pad; without a pad in the middle of the map
+void unit_set_team(CPU* c, u32 buddy, u32 its_team) {
     constexpr u32 MIDDLE_SQUARE = 4;                 // of the pad's three by three
-    const u32 buddy = c->r[4], its_team = c->r[5], its_pad = team::pad(its_team);
+    const u32 its_pad = team::pad(its_team);
     unit::team.set(buddy, its_team);
     clear_vector(buddy + unit::POSITION);
     if (its_pad) call_game(c, ROUTINE_SQUARE_PLACE, its_pad, buddy + unit::POSITION, MIDDLE_SQUARE);
 }
 
-// ENG 8005EDA0 (unit_return): a unit the level placed is back where it was, on the round that begins nearest to there. If
+// A unit the level placed (waiting: its unit_return) is back where it was, on the round that begins nearest to there. If
 // there are too many units it does not come any more
-void unit_come_back(CPU* c) {
+void unit_come_back(CPU* c, u32 waiting) {
     constexpr u32 PUFFS = 8;
-    const u32 waiting = c->r[4], number = unit_return::type(waiting);
+    const u32 number = unit_return::type(waiting);
     if (const u32 buddy = call_game(c, ROUTINE_NEW_PLACED_UNIT, number)) {
         const u32 type = mem_read32(UNIT_TYPES + 4 * number);
         unit::type.set(buddy, type);
@@ -338,3 +333,10 @@ void unit_come_back(CPU* c) {
     }
     call_game(c, ROUTINE_FREE_RETURN, waiting);
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+u32 unit_begin(CPU* c) { return unit_begin(c, c->r[4], c->r[5] != 0); }   // ENG 8005EFA8
+void unit_find_bones(CPU* c) { unit_find_bones(c->r[4]); }   // ENG 8005D5F4
+void unit_new_picture(CPU* c) { unit_new_picture(c, c->r[4]); }   // ENG 8005AC4C
+void unit_set_team(CPU* c) { unit_set_team(c, c->r[4], c->r[5]); }   // ENG 8005469C
+void unit_come_back(CPU* c) { unit_come_back(c, c->r[4]); }   // ENG 8005EDA0
