@@ -259,8 +259,10 @@ bool has_voice_of_its_type(u32 type) {
     return !setup::versus(MATCH_SETUP) || (type >= FIRST_THAT_IS_NO_MEMBER && !types::is_in(SPECIES, type));
 }
 
+// The teams whose colour is known while the battle is loaded, the first four
 template <class Look> void each_team(Look look) {
-    for (u32 number = 0; number < setup::teams(MATCH_SETUP); number++) look(sounds::people_of_colour(setup::colours(MATCH_SETUP, number)));
+    const u32 teams = std::min<u32>(setup::teams(MATCH_SETUP), setup::colours.count);
+    for (u32 number = 0; number < teams; number++) look(sounds::people_of_colour(setup::colours(MATCH_SETUP, number)));
 }
 
 void choose_speakers(const Marks& units) {
