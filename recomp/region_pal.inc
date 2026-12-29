@@ -135,7 +135,7 @@ static Patch k_patches[] = {
     // the gun still. No step, no sound
     {"GAME", 0x800F4B8Cu, nullptr, "if (!c->r[5]) goto L_800F4BC0;"},
     {"GAME", 0x800F4BB4u, nullptr, "if (!c->r[5]) goto L_800F4BC0;"},
-    {"SYS", 0x800432DCu, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
+    {"SYS", 0x800432DCu, "mem_write16(", "extra_off(); mem_write16("},
     // the units (buddies and ghosts): the game has 16 places at 80110058 and no RAM after them. They are at TEAM_UNITS
     // (places_routines.h). Every routine of the game's own that finds a unit from its place number (80110058 + place * 932) gets
     // the new address, and the loops over all of them the new count.

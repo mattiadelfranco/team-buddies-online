@@ -29,6 +29,7 @@ void mem_reset() {
 }
 
 // ---------------------------------------------------------------- dispatch
+// The battles use neither the sound chip, nor the CD drive, nor the decoder of the films: there is nothing at their registers
 u32 hw_read(u32 p, int size) {
     if (p >= 0x1F801000 && p < 0x1F801024) return memctrl[(p - 0x1F801000) >> 2];
     if (p >= 0x1F801040 && p < 0x1F801050) return sio_read(p - 0x1F801040);
@@ -38,19 +39,7 @@ u32 hw_read(u32 p, int size) {
     if (p >= 0x1F801074 && p < 0x1F801078) return g_imask >> ((p & 3) * 8);
     if (p >= 0x1F801080 && p < 0x1F801100) return dma_read(p - 0x1F801080) >> ((p & 3) * 8);
     if (p >= 0x1F801100 && p < 0x1F801130) return timers_read(p - 0x1F801100);
-    if (p >= 0x1F801800 && p < 0x1F801804) {
-        if (size == 1) return cd_read(p & 3);
-        u32 v = 0;
-        for (int i = 0; i < size; i++) v |= (u32)cd_read((p + i) & 3) << (i * 8);
-        return v;
-    }
     if (p == 0x1F801810 || p == 0x1F801814) return gpu_read(p & 0xF);
-    if (p == 0x1F801820 || p == 0x1F801824) return mdec_read(p & 0xF);
-    if (p >= 0x1F801C00 && p < 0x1F802000) {
-        if (size == 4) return spu_read(p - 0x1F801C00) | ((u32)spu_read(p - 0x1F801C00 + 2) << 16);
-        u16 v = spu_read((p - 0x1F801C00) & ~1u);
-        return size == 1 ? (p & 1 ? v >> 8 : v & 0xFF) : v;
-    }
     if (p >= 0x1F802000 && p < 0x1F802080) return s_exp2[p & 0x7F];
     log_once("hwr", "unhandled hw read %08X (size %d)\n", p, size);
     return 0;
@@ -87,18 +76,7 @@ void hw_write(u32 p, u32 v, int size) {
         return;
     }
     if (p >= 0x1F801100 && p < 0x1F801130) { timers_write(p - 0x1F801100, v); return; }
-    if (p >= 0x1F801800 && p < 0x1F801804) {
-        for (int i = 0; i < size && i < 4; i++) cd_write((p + i) & 3, (u8)(v >> (i * 8)));
-        return;
-    }
     if (p == 0x1F801810 || p == 0x1F801814) { gpu_write(p & 0xF, v); return; }
-    if (p == 0x1F801820 || p == 0x1F801824) { mdec_write(p & 0xF, v); return; }
-    if (p >= 0x1F801C00 && p < 0x1F802000) {
-        u32 off = p - 0x1F801C00;
-        if (size == 4) { spu_write(off, (u16)v); spu_write(off + 2, (u16)(v >> 16)); }
-        else spu_write(off & ~1u, (u16)v);
-        return;
-    }
     if (p >= 0x1F802000 && p < 0x1F802080) {
         s_exp2[p & 0x7F] = (u8)v;
         if (p == 0x1F802023 || p == 0x1F802080) plog("%c", (char)v); // debug UART

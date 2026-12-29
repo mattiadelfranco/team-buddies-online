@@ -77,9 +77,9 @@ struct Settings {
     bool true_color = true;    // skip 15-bit dithering in the hardware renderer
     double cpu_cpi = 1.0;      // emulated CPU cycles per instruction (lower = faster CPU; 2.0 = the original)
     int volume = 100;          // percent, up to 200: above 100 is louder than the original (peaks softened)
-    int music_volume = 100;    // online, percent, 0-100: the music (the disc's streamed sound) under volume (battle menu)
-    int effects_volume = 100;  // online, percent, 0-100: the sound effects (the sound chip's voices) under volume
-    bool smooth_sound = true;  // cubic instead of linear sample interpolation, for the speakers only (spu.cpp)
+    int music_volume = 100;    // online, percent, 0-100: the music under volume (battle menu)
+    int effects_volume = 100;  // online, percent, 0-100: the sound effects under volume
+    bool smooth_sound = true;  // cubic instead of linear sample interpolation, for the speakers only (battle_voices.cpp)
     bool multitap = false;     // emulate a multitap in port 1 (4 players)
     bool vibration = true;     // controller rumble
     BattleOptions battle;

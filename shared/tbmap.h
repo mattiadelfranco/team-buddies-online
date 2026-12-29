@@ -106,7 +106,7 @@ inline const BattleType& type_of_mode(u32 mode) {
 
 struct Image { int w = 0, h = 0; std::vector<u32> rgba; };   // RGBA8 (r in the low byte), straight alpha
 
-// format 2: one battle BATTLE SELECT offers on the level (a record of its map table, cdrom.cpp)
+// format 2: one battle BATTLE SELECT offers on the level (a record of its map table, battle_list.cpp)
 struct Battle {
     u32 mode = 0;              // one Mode
     int players = 4;           // the most players (2 to 6)

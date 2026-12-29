@@ -87,7 +87,7 @@ empty one with the editor open on its AI section (`?go=ai`), **Edit** opens one 
    (`launcher/services/editor_key.inc`, made and used by `tools/sign_editor.sh`); `editor_latest` / `editor_download` in `update.cpp` and
    `update_linux.cpp`): the editor and a Python of its own with numpy and Pillow, unpacked into `leveleditor/`
    next to the launcher (`editor/`, `python/`). A newer release shows an Update button.
-2. The game copies the disc's files the editor reads (`--editor-data <dir>`, `game/console/cdrom.cpp`: BUDDIES.DAT and the
+2. The game copies the disc's files the editor reads (`--editor-data <dir>`, `game/app/launcher_files.cpp`: BUDDIES.DAT and the
    code files, no mkpsxiso) into `leveleditor/data/<disc code>/`, and the editor's `prepare.py` unpacks the levels and
    draws their terrain (the first time: a minute). The editor only reads that folder.
 3. The map goes into an empty `leveleditor/work/` (`TB_EDITOR_WORK`): `tb_tbmap.py --new <entry> --name ...` copies one
@@ -123,7 +123,7 @@ Make one from a folder with `python tools/tbmap_pack.py <folder> <file.tbmap>`; 
 ## How the game loads it
 
 The game asks for its files by number, and gets them from `game_data/`, made from the disc once (`game/data/disc_files.cpp`). While a
-package is picked, its files take the place of the base map's (`replace_disc_file`, called by `pack_pick` in `game/console/cdrom.cpp`).
+package is picked, its files take the place of the base map's (`replace_disc_file`, `game/data/custom_levels.cpp`).
 Nothing is written to the disc image or to `game_data/`.
 
 The emulated console has 16 MB of RAM (`game/recompiled/rec.h`): the game is told so at start and its heap takes the room
