@@ -12,6 +12,44 @@
 #include <string>
 #include <vector>
 
+// a line of a notice in the launcher's language, also online, where the game itself runs in English: only this machine draws it
+std::string in_players_language(const std::string& line) {
+    static const char* const k_words[][3] = {
+#include "notice_words.inc"
+    };
+    const int lang = g_settings.language;
+    if (lang < 1 || lang > 2) return line;
+    for (const auto& w : k_words) {
+        std::string parts[4]; // what stands in the {}s
+        size_t n = 0, at = 0;
+        const std::string en = w[0];
+        bool same = true;
+        for (size_t p = 0; same;) {
+            const size_t next = en.find("{}", p);
+            const std::string lit = en.substr(p, next == std::string::npos ? next : next - p);
+            const size_t found = n == 0 ? (line.compare(0, lit.size(), lit) == 0 ? 0 : std::string::npos)
+                                 : lit.empty() ? line.size() : line.find(lit, at + 1);
+            same = found != std::string::npos;
+            if (!same) break;
+            if (n > 0) parts[n - 1] = in_players_language(line.substr(at, found - at));
+            at = found + lit.size();
+            if (next == std::string::npos) { same = at == line.size(); break; }
+            p = next + 2;
+            same = ++n < 5 && at < line.size();
+        }
+        if (!same) continue;
+        std::string s;
+        size_t k = 0;
+        for (const char* c = w[lang]; *c; c++) {
+            if (c[0] == '{' && c[1] == '}') { s += parts[k++]; c++; }
+            else if ((u8)*c >= 0xC2 && (u8)*c <= 0xC3 && c[1]) { s += (char)(((u8)c[0] & 3) << 6 | ((u8)c[1] & 0x3F)); c++; } // the port's letters are Latin-1
+            else s += *c;
+        }
+        return s;
+    }
+    return line;
+}
+
 namespace {
 
 // layout in units; a letter takes 6 at most
@@ -38,44 +76,6 @@ FpsOverlay s_overlay;
 
 int text_w(const std::string& s) { return std::max(0, (int)s.size() * ADV - 1); }
 
-// a line of a notice in the launcher's language, also online, where the game itself runs in English: only this machine draws it
-std::string own_words(const std::string& line) {
-    static const char* const k_words[][3] = {
-#include "notice_words.inc"
-    };
-    const int lang = g_settings.language;
-    if (lang < 1 || lang > 2) return line;
-    for (const auto& w : k_words) {
-        std::string parts[4]; // what stands in the {}s
-        size_t n = 0, at = 0;
-        const std::string en = w[0];
-        bool same = true;
-        for (size_t p = 0; same;) {
-            const size_t next = en.find("{}", p);
-            const std::string lit = en.substr(p, next == std::string::npos ? next : next - p);
-            const size_t found = n == 0 ? (line.compare(0, lit.size(), lit) == 0 ? 0 : std::string::npos)
-                                 : lit.empty() ? line.size() : line.find(lit, at + 1);
-            same = found != std::string::npos;
-            if (!same) break;
-            if (n > 0) parts[n - 1] = line.substr(at, found - at);
-            at = found + lit.size();
-            if (next == std::string::npos) { same = at == line.size(); break; }
-            p = next + 2;
-            same = ++n < 5 && at < line.size();
-        }
-        if (!same) continue;
-        std::string s;
-        size_t k = 0;
-        for (const char* c = w[lang]; *c; c++) {
-            if (c[0] == '{' && c[1] == '}') { s += parts[k++]; c++; }
-            else if ((u8)*c >= 0xC2 && (u8)*c <= 0xC3 && c[1]) { s += (char)(((u8)c[0] & 3) << 6 | ((u8)c[1] & 0x3F)); c++; } // the port's letters are Latin-1
-            else s += *c;
-        }
-        return s;
-    }
-    return line;
-}
-
 // the text before the first line break is the message, the rest its explanation (dimmed); long lines wrap at words
 std::vector<Line> layout(const char* text) {
     std::vector<Line> out;
@@ -83,7 +83,7 @@ std::vector<Line> layout(const char* text) {
     std::string para;
     for (const char* p = text;; p++) {
         if (*p && *p != '\n') { para += *p; continue; }
-        para = own_words(para);
+        para = in_players_language(para);
         std::string line;
         for (size_t i = 0; i <= para.size();) {
             size_t end = para.find(' ', i);

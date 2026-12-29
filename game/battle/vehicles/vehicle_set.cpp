@@ -24,9 +24,6 @@ const u32 TOY_RECORDS = ra(0x800BC32Cu), TOY_COUNT = ra(0x800BC328u);
 const u32 VEHICLE_POOL = ra(0x80117EF4u);                 // -> the vehicles of the battle, one after the other
 const u32 LIKE_LAST = 77, LIKE_MECH = 83;                 // 78 to 82 are the missions': their code looks for their numbers
 
-// vehicles whose sounds the game loads by their number (SYS 8003F6BC)
-const u32 BUS = 73, TANDEM_PLANE = 74, MECH_WALKER = 26;
-
 const u32 WORD_GUN = 1, WORD_SECOND_GUN = 2;              // the row's numbers of the weapons it has, -1 none
 const u32 NO_GUN = 0xFFFFFFFF;
 
@@ -262,8 +259,8 @@ void vehicle_engine_end(u32 type) {
 u32 vehicle_toy(u32 number) { return number != s_making && has_toy(s_making) ? s_making : number; }
 
 int vehicle_of_object(u32 object) {
-    const u32 pool = mem_read32(VEHICLE_POOL);
-    const bool in_pool = pool && object >= pool && object < pool + vehicles_most() * vehicle_size();
+    const u32 pool = mem_read32(VEHICLE_POOL) & RAM_MASK, at = object & RAM_MASK;
+    const bool in_pool = pool && at >= pool && at < pool + vehicles_most() * vehicle_size();
     const u32 type = in_pool ? vehicle::type(object) : 0;
     return type ? (int)vehicle_type::number(type) : -1;
 }
@@ -272,24 +269,4 @@ const VehicleLook* vehicle_look(u32 object) {
     if (vehicles().empty() || vehicle_of_object(object) < 0) return nullptr;
     const u32 number = vehicle_number(vehicle::type(object));
     return is_new(number) ? &vehicles()[number - VEHICLES_DISC].look : nullptr;
-}
-
-// SYS 8003F6BC (s2 the marks of the sounds to load, a byte each): the loop over the disc's 84 vehicles is done; what it
-// marks for each one in the battle, for the new ones
-void vehicle_sounds(CPU* c) {
-    const u32 marks = c->r[18];
-    for (u32 number = VEHICLES_DISC; number < vehicle_count(); number++) {
-        const u32 type = mem_read32(type_place(number)), like = vehicle_like(number);
-        if (!type) continue;
-        if (vehicle_type::gun_part(type) >= 0) mem_write8(marks + 10, 1);
-        const s16 engine = vehicle_type::engine_sound(type);
-        if (engine >= 0) mem_write8(marks + (u32)engine, 1);
-        if (like == BUS) mem_write8(marks + 18, 1);
-        if (like == TANDEM_PLANE) {
-            mem_write8(marks + 19, 1);
-            mem_write8(marks + 20, 1);
-        }
-        if (like == MECH_WALKER || like == LIKE_MECH)
-            for (u32 step = 12; step < 15; step++) mem_write8(marks + step, 1);
-    }
 }

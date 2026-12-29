@@ -3,6 +3,7 @@
 // (keyboard map, controllers, scripted test input) and the hotkeys.
 #pragma once
 #include "game/console/psx.h"
+#include "shared/game_exit.h"
 
 // ---------------------------------------------------------------- provided by each platform layer
 long long plat_ticks();               // monotonic clock
@@ -21,13 +22,10 @@ bool plat_mouse(int& x, int& y, bool& left); // the pointer over the focused win
 u16 bind_bit(int a);                  // the pad button of BindAction a (0 for fast-forward)
 bool bind_key_held(int a);            // one of BindAction a's keys is held
 bool bind_mouse_held(int a);          // the same, of its mouse buttons alone (not the wheel)
-// team_name.cpp: TEAM EDIT's name is typed on the keyboard. The buttons its keys are for now (used: a key was pressed), once a
-// vblank; and whether key k is one of them, and so none of the pad's
-u16 team_name_poll(bool focus, bool& used);
-bool team_name_key(int k);
 extern bool g_pad_fast;               // a controller holds the fast-forward button (gamepad_poll)
 
 // ---------------------------------------------------------------- shared (platform_common.cpp)
+[[noreturn]] void graphics_end(GameExit code, const char* fmt, ...); // the game can't be drawn: why goes to the log, the launcher tells the player
 bool hidden_run();                    // TB_HIDDEN: no window, sound or message boxes (test harness)
 void hotkey(int f, bool shift = false); // F1..F12 pressed (f = 1..12), with Shift held or not
 void platform_mouse_wheel(int notches); // the wheel turned: > 0 up (away from the player), < 0 down
@@ -73,6 +71,8 @@ void notice_show(const char* text, int seconds = 6);
 // one chip that changes in place (a wait's countdown), text as in notice_show: shown while it is set again (it goes
 // by itself 2 s after the last time); nullptr or "" takes it away (it fades out)
 void notice_status(const char* text);
+// words of the port's own over the picture in the launcher's language, as Latin-1 (notice_words.inc); English when it has none
+std::string in_players_language(const std::string& english);
 const FpsOverlay* notice_overlay(int window_w, int window_h); // nullptr while there is none
 
 // --- online_pause.cpp: the battle's pause menu (START or the menu button over the picture, keys, pad or mouse) ---

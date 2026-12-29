@@ -229,6 +229,104 @@ u32 step_seat_mark(CPU* c) {
     return GOES_ON;
 }
 
+// ---------------------------------------------------------------- the mark over a head
+namespace {
+
+constexpr s32 ABOVE_THE_TOP = 256, ABOVE_THE_FEET = 750;
+
+// What an order looks like over the thing it is about
+OrderPicture picture_of(s32 order) {
+    switch (order) {
+    case 261: case 267: case 269: case 271: case 573: return DEFEND;
+    case 263: return BUILD;
+    default: return ATTACK;
+    }
+}
+
+s32 over_top_of(u32 whom) { return physics::top_of(whom + thing::BODY) - ABOVE_THE_TOP; }
+s32 over_head_of(u32 buddy) { return thing::y(buddy) - ABOVE_THE_FEET; }
+
+void begin_order(u32 mark, u32 whom, s32 order) {
+    constexpr u16 LASTS = 100;
+    over_head_mark::steps.set(mark, LASTS);
+    over_head_mark::says.set(mark, over_head_mark::SAYS_NOTHING);
+    seen_effect::y.set(mark, (u16)over_top_of(whom));
+    seen_effect::look.set(mark, picture_of(order));
+}
+
+void begin_bubble(CPU* c, u32 mark, u32 whom, u16 says) {
+    constexpr u16 LASTS = 50, BUBBLE_SIZE = 307;
+    over_head_mark::steps.set(mark, LASTS);
+    over_head_mark::says.set(mark, says);
+    seen_effect::size.set(mark, BUBBLE_SIZE);
+    seen_effect::y.set(mark, (u16)over_head_of(whom));
+    seen_effect::look.set(mark, 0);
+    if (kind_of_thing(c, whom) == KIND_UNIT) unit::bubble.set(whom, mark);
+}
+
+// Up and down between the thing and the mark's highest
+void swing(u32 mark) {
+    constexpr s32 STEP = 32, OVER_ITS_PLACE = 256;
+    const u32 rises = over_head_mark::rises(mark);
+    const s16 up = (s16)(over_head_mark::swing(mark) + (rises ? STEP : -STEP));
+    over_head_mark::swing.set(mark, up);
+    if (up <= 0 || up >= over_head_mark::highest(mark)) over_head_mark::rises.set(mark, 1 - rises);
+    seen_effect::drawn_aside.set(mark, 0, (s16)(-OVER_ITS_PLACE - up));
+    seen_effect::drawn_aside.set(mark, 1, (s16)-up);
+}
+
+} // namespace
+
+// ENG 8008C87C (a mark, -> the team whose order it is or 0, -> its place, how it mixes, and on the stack: whom it is over, how high
+// it swings, an order or, below 0, the icon of what the buddy says, all its bits turned over) -> the mark
+u32 begin_over_head(CPU* c) {
+    const u32 mark = c->r[4], its_team = c->r[5], at = c->r[6];
+    const s32 blend = std::max((s32)(s8)c->r[7], effects::HIDES_WHAT_IS_BEHIND);
+    const u32 whom = effects::stacked_argument(c, 0), highest = effects::stacked_argument(c, 1);
+    const s32 order = (s32)effects::stacked_argument(c, 2);
+    if (!mark) return mark;
+    constexpr u16 WHOLE = 256;
+    effects::begin_any(mark, at, blend, OVER_HEAD);
+    seen_effect::colour.set(mark, GREY);
+    seen_effect::size.set(mark, WHOLE);
+    seen_effect::turn.set(mark, 0);
+    seen_effect::flags.set(mark, seen_effect::flags(mark) | seen_effect::GOES_ON);
+    over_head_mark::team.set(mark, its_team);
+    over_head_mark::whom.set(mark, whom);
+    over_head_mark::swing.set(mark, 0);
+    over_head_mark::highest.set(mark, (s16)highest);
+    over_head_mark::rises.set(mark, 1);
+    if (order >= 0) begin_order(mark, whom, order);
+    else begin_bubble(c, mark, whom, (u16)~order);
+    return mark;
+}
+
+// ENG 8008C7B4 (a mark over a head, flags: FREE_ITS_PLACE)
+void end_over_head(CPU* c) {
+    const u32 mark = c->r[4], flags = c->r[5];
+    if (const u32 its_team = over_head_mark::team(mark)) team::order_mark.set(its_team, 0);
+    const u32 whom = over_head_mark::whom(mark);
+    const bool is_bubble = over_head_mark::says(mark) != over_head_mark::SAYS_NOTHING;
+    if (is_bubble && whom && !is_gone(whom) && kind_of_thing(c, whom) == KIND_UNIT) unit::bubble.set(whom, 0);
+    end(c, mark, flags);
+}
+
+// ENG 8008CAC0 (a mark over a head) -> the steps it still has, 0: it is over
+u32 step_over_head(CPU* c) {
+    const u32 mark = c->r[4], whom = over_head_mark::whom(mark);
+    if (is_gone(whom)) {
+        over_head_mark::steps.set(mark, 0);
+        return IS_OVER;
+    }
+    copy_place(mark, whom + thing::POSITION);
+    const bool is_unit = kind_of_thing(c, whom) == KIND_UNIT;
+    seen_effect::y.set(mark, (u16)(is_unit ? over_head_of(whom) : over_top_of(whom)));
+    const u16 steps = (u16)(over_head_mark::steps(mark) - 1);
+    over_head_mark::steps.set(mark, steps);
+    if (over_head_mark::says(mark) == over_head_mark::SAYS_NOTHING) swing(mark);
+    return steps;
+}
+
 // ---------------------------------------------------------------- a mark that rises
 // ENG 8008E2B0 (a mark) -> 0: it is over. It rises from a thing, grows and fades, as the numbers of its way say.
 u32 step_rising_mark(CPU* c) {

@@ -6,7 +6,7 @@ const u32 EVERY_FAMILY = ~0u;
 const struct { const char* name; u32 bit; } FAMILY_NAMES[] = {
     {"rules", OURS_RULES}, {"crates", OURS_CRATES}, {"shots", OURS_SHOTS}, {"weapons", OURS_WEAPONS},
     {"vehicles", OURS_VEHICLES}, {"units", OURS_UNITS}, {"teams", OURS_TEAMS}, {"ai", OURS_AI},
-    {"physics", OURS_PHYSICS}, {"battle", OURS_BATTLE}, {"view", OURS_VIEW}, {"tutorial", OURS_TUTORIAL},
+    {"physics", OURS_PHYSICS}, {"battle", OURS_BATTLE}, {"view", OURS_VIEW},
     {"lists", OURS_LISTS}, {"effects", OURS_EFFECTS}, {"start", OURS_START}, {"types", OURS_TYPES},
     {"turn", OURS_TURN}, {"ground", OURS_GROUND}, {"scenery", OURS_SCENERY}, {"bodies", OURS_BODIES},
     {"models", OURS_MODELS}, {"species", OURS_SPECIES}, {"sounds", OURS_SOUNDS}, {"all", EVERY_FAMILY}};
@@ -53,7 +53,7 @@ u32 ours_families(const char* list) {
     return on;
 }
 
-// TB_OURS (test harness) adds the families it names to those that are on for everyone (rec.h, OURS_FOR_ALL): "tutorial",
+// TB_OURS (test harness) adds the families it names to those that are on for everyone (rec.h, OURS_FOR_ALL),
 // or "all". Those of everyone are never off: they keep the records of the teams (team_table.h) in a place and a shape
 // the game's own routines do not know.
 u32 g_ours = OURS_FOR_ALL | ours_families(getenv("TB_OURS"));

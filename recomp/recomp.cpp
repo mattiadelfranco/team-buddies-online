@@ -1028,6 +1028,8 @@ int main(int argc, char** argv) {
         imgs.push_back(im);
     }
 
+    // Not for the battles: the films before the menus, the menus, the story's park and the lessons. The story has a game of its own
+    static const char* const k_left_out[] = {"MPLR", "MNU", "ROT", "TUTO"};
     // overlays (Team Buddies OVERLAY.DAT: 0x30-byte entries, then a function table)
     std::vector<u8> ovl = disc.read("OVERLAY.DAT");
     std::vector<u32> ovl_funcs;
@@ -1037,6 +1039,7 @@ int main(int argc, char** argv) {
         size_t s = nm.find_first_not_of('\\');
         nm = nm.substr(s, nm.find(';') - s);
         u32 load = *(u32*)&ovl[p + 0x20], size = *(u32*)&ovl[p + 0x24];
+        if (g_patches && std::count(std::begin(k_left_out), std::end(k_left_out), nm.substr(0, nm.find('.')))) continue;
         std::vector<u8> d = disc.read(nm.c_str());
         if (d.empty()) { printf("overlay %s not on disc, skipped\n", nm.c_str()); continue; }
         Image im;

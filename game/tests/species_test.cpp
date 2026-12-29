@@ -238,7 +238,6 @@ void ghost_and_bodies(RoutineCase& test) {
     set(test, unit::in_hand, ghost, (s32)test.pick(weapons));
     if (test.chance(50)) test.set32(END_FLAGS, test.random(65536));
     set(test, unit::state_flags, ghost, (s32)(unit::ALL_SHOWN | (test.chance(80) ? 0 : test.pick({unit::JUST_BORN, unit::DYING}))));
-    if (test.chance(30)) set(test, setup::tutorial, SETUP, 1);
     u32 its_view = unit::view(ghost);                // without one the game writes where nothing is (come_back)
     for (const u32 one : things_of(KIND_UNIT))
         if (!its_view) its_view = unit::view(one);

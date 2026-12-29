@@ -20,6 +20,7 @@ THE_START, THE_MATCH = 1, 2
 WANT, WAIT, DONE, FAILED = 1, 2, 3, 4
 NO_FRAME = 0xFFFFFFFF
 KEEP, LOADING = 1, 1
+OWN_TICK, TICK = 4, 16683       # RefOpenFlags; the tick of a game that asks for none
 HERE, AWAY, CATCHING, LOST, OUT = 1, 2, 3, 4, 5
 F_OUT = 4
 HELD = 420          # TBM_REF_KEEP_FRAMES below
@@ -215,7 +216,7 @@ class Battles(unittest.TestCase):
             return
         self.port = tbmatch_server.start(self, self.exe, os.path.join(self.dir.name, "pass.key"))
 
-    def battle(self, n=2, keep=True, player=Player, flags=KEEP):
+    def battle(self, n=2, keep=True, player=Player, flags=KEEP, tick=None):
         g = [player(self.port, PRIVATE)]
         for _ in range(n - 1):
             g.append(player(self.port, JOIN, g[0].code))
@@ -225,10 +226,11 @@ class Battles(unittest.TestCase):
             p.say(BIND)
             p.pad = i + 1
         time.sleep(0.1)
-        g[0].referee(bytes([OPEN, n, flags]) if keep else bytes([OPEN, n]))
+        flags |= OWN_TICK if tick else 0
+        g[0].referee(bytes([OPEN, n, flags] if keep else [OPEN, n]) + (struct.pack("<I", tick) if tick else b""))
         g[0].say(START)
         self.run_for(g, 0.5)
-        self.assertEqual(g[0].ok, struct.pack("<BBI", OK, n, 16683) + (bytes([flags]) if keep else b""))
+        self.assertEqual(g[0].ok, struct.pack("<BBI", OK, n, tick or TICK) + (bytes([flags]) if keep else b""))
         return g
 
     def run_for(self, players, seconds, until=lambda: False):

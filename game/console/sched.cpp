@@ -385,12 +385,11 @@ static void dma_run(int n) {
             g_gpu_packet = at; // frame interpolation matches primitives by the order the game built them
             const u32* veil = hd_src_veil(at);
             if (veil && veil[0] == at) gpu_hd_veil(true);     // a see-through model: all of it as one
-            if (hd_fx_due(at, true)) gpu_hd_fx(at, true);    // the HD look's effects (hd_effect.cpp)
             g_gpu_word_at = at + 4;
             if (cnt) gpu_dma_write(buf.data(), (int)cnt);
             g_gpu_word_at = 0;
             if (veil && veil[1] == at) gpu_hd_veil(false);
-            if (hd_fx_due(at, false)) gpu_hd_fx(at, false);
+            if (hd_fx_due(at)) gpu_hd_fx(at);                 // the HD look's effects (hd_effect.cpp)
             g_gpu_packet = 0;
         };
         auto begin_world = [&](u32 at) { // after the packet that gives a battle's view its part of the screen
@@ -522,6 +521,8 @@ u32 dma_read(u32 off) {
     }
     return 0;
 }
+
+bool dma_draws() { return (s_dma[2].chcr & 0x01000000u) != 0; }
 
 void dma_write(u32 off, u32 v) {
     off &= ~3u;

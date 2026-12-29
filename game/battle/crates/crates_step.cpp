@@ -3,7 +3,7 @@
 //
 // Each step of the battle moves every crate in its turn, takes away those that are over, and then sees to what falls from
 // the sky: a mission's black crate first, the drop zones' crates after it. A mission may also have a whole pile dropped
-// over a pad, crate by crate, and the tutorial asks whether a pile grows as it told the player.
+// over a pad, crate by crate.
 #include "crates.h"
 #include "game/console/psx.h"
 #include <algorithm>
@@ -172,65 +172,6 @@ u32 drop_pile(CPU* c, u32 pad, u32 order, bool only_one) {
     return 0;
 }
 
-// Watches where the crates of a pile stand, one after the other: can they still become the box that was ordered?
-class PileSoFar {
-public:
-    explicit PileSoFar(Box ordered) : box(ordered) {}
-    // Call it for each crate on the pad. False: this one stands where the pile would not have it.
-    bool takes(Square square) {
-        const bool is_square = box.wide >= 2 && box.deep >= 2;
-        if (!is_square && !in_line(square)) return false;
-        return box.high >= 2 || square.y == 0;
-    }
-
-private:
-    // A pile one crate wide or deep may stand along either side of the pad: the second crate that is not over the first
-    // decides, and the others follow it.
-    bool in_line(Square square) {
-        if (!begun) {
-            begun = true;
-            first = square;
-            return true;
-        }
-        if (square.x == first.x && square.z == first.z) return true;
-        if (box.wide == 1 && box.deep == 1) return false;
-        if (!turned) {
-            turned = true;
-            along_z = square.x == first.x;
-        }
-        return along_z ? square.x == first.x : square.z == first.z;
-    }
-
-    Box box;
-    bool begun = false;                           // `first` is known
-    bool turned = false;                          // `along_z` is known
-    bool along_z = false;
-    Square first = {};
-};
-
-// Do the crates on a pad fit the pile that was ordered, as far as it has come? With finished they must all be there.
-// The tutorial's pads have two squares each way.
-bool pad_follows_order(u32 pad, Box box, u32 blue_wanted, bool finished) {
-    const u32 side = 2;
-    PileSoFar pile(box);
-    u32 crates = 0;
-    u32 blue_found = 0;
-    for (u32 x = 0; x < side; x++)
-        for (u32 y = 0; y < side; y++)
-            for (u32 z = 0; z < side; z++) {
-                const u32 crate = pad::places(pad, square_number(x, y, z));
-                if (!crate) continue;
-                crates++;
-                if ((crate::flags(crate) & crate::COLOURS) == crate::BLUE) {
-                    if (!blue_wanted) return false;
-                    blue_found = 1;
-                }
-                if (!pile.takes({x, y, z})) return false;
-            }
-    if (blue_found != blue_wanted) return false;
-    return !finished || crates == box.wide * box.high * box.deep;
-}
-
 // Who carried the crate is gone: it flies out of the hands in some direction.
 void fly_from_lost_holder(CPU* c, u32 crate) {
     const u32 full_turn = 4096;
@@ -356,18 +297,6 @@ void crate_thing_gone(CPU* c) {
     if (gone == crate::holder(crate)) fly_from_lost_holder(c, crate);
     else if (gone == crate::vehicle(crate)) out_of_vehicle(c, crate);
     call_game(c, ENG_FORGET_TOUCHED, crate, gone);
-}
-
-// GAME 800E94C4: does a pad hold the pile the tutorial asked for, or the beginning of it? Takes the pad, the order's number,
-// 1 when there must be a blue crate in it and 0 when there must be none, and whether it must be finished. Gives 1 or 0.
-void crate_pad_follows_order(CPU* c) {
-    const u32 pad = c->r[4];
-    const u32 order = c->r[5] & 0xFFFF;
-    const u32 blue_wanted = c->r[6];
-    const bool finished = c->r[7] != 0;
-    Box box;
-    box_of_order(c, order, box);
-    c->r[2] = pad_follows_order(pad, box, blue_wanted, finished);
 }
 
 // GAME 800EA0C8: a crate that a drop zone is linked to is gone: one less lies there. Takes the zone and the crate.

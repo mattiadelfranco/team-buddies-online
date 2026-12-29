@@ -14,8 +14,6 @@ namespace {
 const u32 MOVESETS = ra(0x800BCAE4u);              // -> the first of the battle
 const u32 WEAPON_TYPES = ra(0x8011A528u);          // -> the type (weapon_type) of each weapon, by its number
 
-const u32 ROUTINE_END_LOADING = ra(0x8003D084u);   // (): waits until it is there
-
 // ---------------------------------------------------------------- reading them
 // The category of a clip by the flags that say what kind of move it is
 struct CategoryFlag { u16 flag; u32 category; };
@@ -146,7 +144,6 @@ void read_moves(CPU* c) {
     const u32 movesets = battle_storage::take((u32)types.size() * moveset::SIZE);
     for (u32 at = movesets; at < movesets + types.size() * moveset::SIZE; at += 4) mem_write32(at, 0);
     mem_write32(MOVESETS, movesets);
-    shots::call_game(c, ROUTINE_END_LOADING);
 
     u32 buddy_moves = 0;
     for (u32 i = 0; i < types.size(); i++) {

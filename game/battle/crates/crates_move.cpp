@@ -14,6 +14,9 @@
 #include "game/console/psx.h"
 #include <algorithm>
 #include <cstdlib>
+#include <unordered_map>
+
+extern u64 g_dbg_frames;                          // sched.cpp: vblanks
 
 using namespace crates;
 
@@ -408,9 +411,12 @@ void shape_at_rest(CPU* c, u32 crate) {
     }
 }
 
+// The vblank each crate last came to rest at. The game keeps no such time, and no rule reads this
+std::unordered_map<u32, u64> s_landed_at;
+
 void come_to_rest(CPU* c, u32 crate, bool slid) {
     const s16 squashed = -512;
-    hd_fx_landed(crate);                          // the HD version's dust
+    s_landed_at[crate] = g_dbg_frames;
     crate::lean_speed.set(crate, 1, squashed);
     if (slid) {
         const Direction slid_to = direction_at(thing::heading(crate));
@@ -475,6 +481,11 @@ void fall_or_fly(CPU* c, u32 crate, bool slid) {
 } // namespace
 
 namespace crates {
+u64 vblanks_since_landing(u32 crate) {
+    const auto landing = s_landed_at.find(crate);
+    return landing == s_landed_at.end() ? ~0ull : g_dbg_frames - landing->second;
+}
+
 void move(CPU* c, u32 crate) {
     const s16 push_off_pad = 10;
     mem_write32(crate + crate::POSITION_BEFORE, mem_read32(crate + crate::POSITION));

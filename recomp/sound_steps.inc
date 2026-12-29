@@ -18,4 +18,5 @@
     SOUNDS(0x80040278u, sound_of_menu),
     SOUNDS(0x8003EBF0u, sound_people),
     SOUNDS(0x8003F408u, sound_voice_of_shot),
+    SOUNDS(0x8003DA74u, sounds_load),   // (game/battle/sounds/battle_sounds_load.cpp)
 #undef SOUNDS

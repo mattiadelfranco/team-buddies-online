@@ -55,8 +55,10 @@ void plat_yield() { YieldProcessor(); }
 void plat_debug_out(const char* s) { if (IsDebuggerPresent()) OutputDebugStringA(s); }
 void plat_error_box(const char* s) { MessageBoxA(nullptr, s, "Team Buddies", MB_OK | MB_ICONERROR); }
 static void graphics_work();
+static void graphics_forget();
 void plat_exit(int code) {
-    if (!sdl_lost()) graphics_work(); // an end before TRIAL_FRAMES that the graphics are not to blame for
+    if (code == EXIT_NO_GRAPHICS) graphics_forget();
+    else if (code != EXIT_GRAPHICS_LOST) graphics_work(); // an end before TRIAL_FRAMES that the graphics are not to blame for
     ExitProcess(code);
 }
 bool plat_focused() { return s_focus; }
@@ -236,6 +238,12 @@ static void graphics_work() {
     else remove(trial_path().c_str());
 }
 
+// no step works: the next start tries them all again, the player may have a new driver by then
+static void graphics_forget() {
+    s_trial = false;
+    remove(trial_path().c_str());
+}
+
 // the step to begin with, from the file an earlier start left
 static int trial_read() {
     FILE* f = fopen(trial_path().c_str(), "r");
@@ -310,7 +318,7 @@ Renderer* renderer_create_hardware(u16* vram) {
             if (Renderer* r = renderer_create_sdlgpu(vram)) return r;
         plog("gpu: no renderer with %s\n", k_steps[s_step]);
         sdl_present_shutdown();
-        if (!graphics_start(s_step + 1)) fatal("Windows gives the game no way to draw into its window (%s).", SDL_GetError());
+        if (!graphics_start(s_step + 1)) graphics_end(EXIT_NO_GRAPHICS, "Windows gives no way to draw into the window (%s)", SDL_GetError());
     }
     if (s_step == GPU_PLAIN) notice_show("Simple graphics\nNeither Direct3D 12 nor Vulkan starts on this PC. A newer graphics driver may help.", 10);
     return nullptr;
@@ -593,7 +601,7 @@ bool platform_init() {
     if (!hidden) size_for_dpi(); // hidden test runs keep window_width x window_height pixels
     if (hidden) SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
     else if (!launcher_background()) ShowWindow(s_hwnd, SW_SHOW); // --background: shown when the match begins
-    if (!graphics_init()) fatal("Windows gives the game no way to draw into its window (%s).", SDL_GetError());
+    if (!graphics_init()) graphics_end(EXIT_NO_GRAPHICS, "Windows gives no way to draw into the window (%s)", SDL_GetError());
     if (hidden) {
         plog("hidden test run: no window, no sound, low priority\n");
     } else if (g_settings.display != DISPLAY_WINDOW && !launcher_background()) { // --background: at the match
