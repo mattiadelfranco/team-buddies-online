@@ -134,10 +134,7 @@ static void ev_vblank(int id) {
              g_dbg_frames, g_cycles, g_dbg_exceptions, g_dbg_bios, g_dbg_last_bios, g_istat, g_imask, g_cpu.cop0[12],
              d.w, d.h, d.x, d.y, d.enabled ? "" : " off", d.depth24 ? " 24bit" : "");
         extern int g_dbg_audio_peak;
-        extern int g_dbg_xa_peak, g_dbg_cdvol;
-        plog("    audio peak %d xa %d cdmix %05X spu cdvol %04X/%04X main %04X/%04X cnt %04X\n", g_dbg_audio_peak, g_dbg_xa_peak,
-             g_dbg_cdvol, spu_read(0x1B0), spu_read(0x1B2), spu_read(0x180), spu_read(0x182), spu_read(0x1AA));
-        g_dbg_xa_peak = 0;
+        plog("    audio peak %d\n", g_dbg_audio_peak);
         g_dbg_audio_peak = 0;
         // wall-clock speed and the share spent drawing/presenting (pacing sleep included in present)
         static auto t0 = std::chrono::steady_clock::now() - std::chrono::seconds(1);
@@ -319,7 +316,6 @@ void timers_write(u32 off, u32 v) {
 struct DmaCh { u32 madr, bcr, chcr; };
 static DmaCh s_dma[7];
 static u32 s_dpcr = 0x07654321, s_dicr = 0;
-static bool s_mdec_out_pending = false;
 
 static void dicr_update() {
     bool m = (s_dicr & 0x8000) || ((s_dicr & 0x800000) && ((s_dicr >> 16) & (s_dicr >> 24) & 0x7F));
@@ -356,19 +352,6 @@ static void dma_run(int n) {
 
     u32 words = sync == 0 ? ((c.bcr & 0xFFFF) ? (c.bcr & 0xFFFF) : 0x10000) : (c.bcr & 0xFFFF) * (c.bcr >> 16);
     switch (n) {
-    case 0: { // MDEC in
-        std::vector<u32> buf(words);
-        for (u32 k = 0; k < words; k++) { buf[k] = r32(addr); addr += step; }
-        mdec_dma_in(buf.data(), (int)words);
-        break;
-    }
-    case 1: { // MDEC out
-        if (!mdec_out_ready()) { s_mdec_out_pending = true; return; }
-        std::vector<u32> buf(words);
-        mdec_dma_out(buf.data(), (int)words);
-        for (u32 k = 0; k < words; k++) { w32(addr, buf[k]); addr += step; }
-        break;
-    }
     case 2:
         if (from_ram) {
             std::vector<u32> buf(words);
@@ -378,27 +361,6 @@ static void dma_run(int n) {
             for (u32 k = 0; k < words; k++) { w32(addr, gpu_read_data()); addr += step; }
         }
         break;
-    case 3: { // CD-ROM: never write past the sector data actually waiting in the fifo
-        u32 cd_fifo_remaining();
-        u32 avail = (cd_fifo_remaining() + 3) / 4;
-        if (sync == 0 && (c.bcr & 0xFFFF) == 0) avail = 0; // CdGetSector(buf, 0) after the last sector
-        if (words > avail) { log_once("dma3clamp", "dma3: request of %u words clamped to %u\n", words, avail); words = avail; }
-        for (u32 k = 0; k < words; k++) { w32(addr, cd_dma_read()); addr += step; }
-        break;
-    }
-        break;
-    case 4: { // SPU: a transfer past the top of RAM goes on at its start (RAM addresses wrap), never past g_ram
-        u64 left = (u64)words * 4;
-        for (u32 at = addr; left;) {
-            const u32 room = RAM_BYTES - at, n = left < room ? (u32)left : room;
-            if (from_ram) spu_dma_write(g_ram + at, n);
-            else spu_dma_read(g_ram + at, n);
-            left -= n;
-            at = (at + n) & RAM_MASK & ~3u;
-        }
-        addr += words * 4;
-        break;
-    }
     case 6: // ordering table clear
         for (u32 k = 0; k < words; k++) {
             w32(addr, k == words - 1 ? 0x00FFFFFF : ((addr - 4) & RAM_MASK));
@@ -406,7 +368,7 @@ static void dma_run(int n) {
         }
         break;
     default:
-        log_once("dma5", "DMA channel %d not supported\n", n);
+        log_once("dma", "DMA channel %d: nothing is there\n", n);
         break;
     }
     c.madr = addr & 0xFFFFFF;
@@ -419,9 +381,6 @@ static void dma_try(int n) {
     if (!(c.chcr & 0x01000000)) return;
     u32 sync = (c.chcr >> 9) & 3;
     if (sync == 0 && !(c.chcr & 0x10000000)) return;
-    if (g_settings.log_level >= 3 && n != 2)
-        plog("dma%d start madr=%08X bcr=%08X chcr=%08X dpcr=%08X [loader: sectors=%d bytes=%d dest=%08X]\n", n, c.madr, c.bcr, c.chcr, s_dpcr,
-             (s32)r32(0x8001020C), (s32)r32(0x80010214), r32(0x8001021C));
     if (!((s_dpcr >> (n * 4 + 3)) & 1)) return;
     dma_run(n);
 }
@@ -430,11 +389,6 @@ void dma_init() {
     memset(s_dma, 0, sizeof s_dma);
     s_dpcr = 0x07654321;
     s_dicr = 0;
-    s_mdec_out_pending = false;
-}
-
-void dma_mdec_ready() {
-    if (s_mdec_out_pending) { s_mdec_out_pending = false; dma_try(1); }
 }
 
 u32 dma_read(u32 off) {
@@ -498,5 +452,4 @@ void sched_snap(Snap& s) {
     s.value(s_dma);
     s.value(s_dpcr);
     s.value(s_dicr);
-    s.value(s_mdec_out_pending);
 }

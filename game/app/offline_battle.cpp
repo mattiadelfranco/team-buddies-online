@@ -3,6 +3,7 @@
 // battle_start.cpp. The battles of an online session are session_battle.cpp's.
 #include "game/battle/match/battle_start.h"
 #include "game/battle/match/pictures.h"
+#include "game/data/battle_maps.h"
 #include "game/menus/waiting_screen.h"
 #include "shared/tbmap.h"
 #include <algorithm>
@@ -32,7 +33,7 @@ void quick_seats() {
 
 int quick_map() {
     if (g_quick.map_id.empty()) return g_quick.map;
-    const int level = cd_pack_file_by_id(g_quick.map_id);
+    const int level = battle_maps::row_of_level(g_quick.map_id);
     if (level < 0) plog("quick battle: no custom level %s: the first map instead\n", g_quick.map_id.c_str());
     return std::max(level, 0);
 }

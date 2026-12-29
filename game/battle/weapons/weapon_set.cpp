@@ -8,6 +8,7 @@
 #include "weapon_set.h"
 #include "game/battle/crates/big_pad_routines.h"
 #include "game/data/disc_files.h"
+#include "game/data/bundles.h"
 #include "game/battle/memory/game_records.h"
 #include <algorithm>
 #include <cstdio>
@@ -1015,7 +1016,6 @@ const WeaponLook* weapon_set_look_of(int weapon) {
 // folders of the weapons its toys are, and makes those weapons. Two more are wanted there: the weapon a trial battle
 // gives (--battle-now give=), and for a shot drawn as another's model a weapon of the game's that fires that other
 // shot, whose folder has the model. Their toys go to places of the list no battle fills; no crate gives them.
-std::vector<u8> cd_config_file(const std::string& name);   // cdrom.cpp
 static const u32 LIST = ra(0x80117E94u), LIST_PLACES = 18, FREE[] = {11, 14, 15, 16};   // as hidden_toys.cpp
 static const u32 TOY_RECORDS = ra(0x800BC32Cu), TOY_BYTES = 24;   // the table in RAM: 24 bytes a toy
 
@@ -1097,7 +1097,7 @@ void weapon_set_battle_toys() {
     if (given >= 0 && !add(given)) plog("weapons: give=%d: no toy is that weapon, so the battle does not load it\n", g_quick.give);
     if (!models) return;
     // the disc's weapons: the shot each fires (word 11 of its 25) and whether it has a folder (word 0)
-    static const std::vector<u8> disc = cd_config_file("WEAPONS.BIN");
+    static const std::vector<u8> disc = disc_table("WEAPONS.BIN");
     if (disc.size() < 4 + 100 * (size_t)WEAPONS) return;
     auto word = [&](int weapon, int n) { s32 v; memcpy(&v, &disc[4 + 100 * (size_t)weapon + 4 * (size_t)n], 4); return (int)v; };
     auto shot_of = [&](int weapon) {   // as the battle's set has it
