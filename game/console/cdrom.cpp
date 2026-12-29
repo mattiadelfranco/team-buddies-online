@@ -956,7 +956,6 @@ static const Pack* pack_by_hash(u64 hash) {
     return nullptr;
 }
 bool cd_has_pack(u64 hash) { return pack_by_hash(hash) != nullptr; }
-bool cd_pack_weapons(u64 hash) { const Pack* p = pack_by_hash(hash); return p && !p->map.weapons.empty(); }
 // the package's file as it is on disk (to send it), false if it is gone or changed since the start
 bool cd_pack_file(u64 hash, std::vector<u8>& out) {
     out.clear();

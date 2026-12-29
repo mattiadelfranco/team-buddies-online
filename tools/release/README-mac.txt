@@ -21,8 +21,8 @@ START
   4. Battles can be played then. Story Mode is a game of its own, made in the background after that: its page in the
      launcher shows how far it is. Settings: the launcher, teambuddies.ini in the same folder (written at the first
      start) and the hotkeys (PLAYING.md).
-  Needs a Mac with Apple silicon (M1 or later) and macOS 26 or newer; tested only on macOS 27.2. The hardware renderer
-  draws with Vulkan through MoltenVK (included); the original 1x software renderer is the fallback.
+  Needs a Mac with Apple silicon (M1 or later) and macOS 26 or newer; tested only on macOS 27.2. The game draws
+  with Vulkan through MoltenVK (included).
   Keys: F11 is taken by macOS (Show Desktop), so toggle fullscreen with Option+Return. On a MacBook keyboard
   hold Fn for the F-key hotkeys (F9 = online play) unless "Use F1, F2, etc. keys as standard function keys" is on.
 

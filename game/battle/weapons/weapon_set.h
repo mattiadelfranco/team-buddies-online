@@ -8,8 +8,6 @@
 #include "game/battle/items/powerup_set.h"
 #include "game/console/psx.h"
 
-// A set is played with the HD graphics alone (settings_hd): the launcher asks for them before a battle with one, and
-// online the host cannot start while a player has them off (netplay.cpp).
 // The set of g_settings.weapon_set (TB_WEAPONS: another file) is read and checked; none, or one that is refused (a
 // line in the log says why), leaves the game's own weapons.
 void weapon_set_init();
@@ -33,7 +31,6 @@ const u32 WEAPON_SET_MAX_NUMBERS = 1024 * 1024;
 struct HostSet {                               // for the waiting room's thread
     u32 change = ~0u;                          // the count of weapon_set_change this one is from
     std::vector<u8> numbers;
-    bool custom = false;                       // it changes the game: the HD graphics are needed
 };
 bool weapon_set_host(HostSet& set);            // false: the same as the last time
 bool weapon_set_numbers_ok(const std::vector<u8>& numbers, std::string& err);

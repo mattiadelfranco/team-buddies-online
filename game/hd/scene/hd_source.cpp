@@ -123,10 +123,10 @@ std::string hd_file(const char* name) {
     return g_base_dir + PATH_SEP + "maker" + PATH_SEP + name;
 }
 
-// The setting hd_graphics, with the hardware renderer, which alone draws it. A map that is not square keeps the
-// original look: the painters count one side.
+// Every battle, with the hardware renderer, which alone draws the HD look. A map that is not square keeps the original look:
+// the painters count one side.
 bool hd_on() {
-    return settings_hd(g_settings) && MAP_W == MAP_H;   // the setting can come on while the game runs (launcher_link.cpp: "hd")
+    return settings_hd(g_settings) && MAP_W == MAP_H;
 }
 
 float hd_ink() {

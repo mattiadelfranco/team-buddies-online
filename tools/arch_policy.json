@@ -94,8 +94,7 @@
       "game/battle/match/battle_load.cpp: game/hud/big_word.h",
       "game/battle/match/match_turn.cpp: game/online/match_pads.h",
       "game/battle/teams/six.cpp: game/platform/platform_common.h",
-      "game/battle/teams/team_end.cpp: game/hud/big_word.h",
-      "game/battle/weapons/weapon_set.cpp: game/platform/platform_common.h"
+      "game/battle/teams/team_end.cpp: game/hud/big_word.h"
     ],
     "tests-last": [
       "game/console/gpu.cpp: game/tests/hd_left.h",
