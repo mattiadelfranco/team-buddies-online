@@ -93,7 +93,7 @@ void throw_aside(CPU* c, u32 the_vehicle, const Touch& touch) {
     const Vector from = vector_at(the_vehicle + vehicle::POSITION);
     const u32 away = maths::angle_of(body::x(touch.its_part) - from.x, body::z(touch.its_part) - from.z);
     const s32 pace = (s16)vehicle::pace(the_vehicle);
-    call_method(c, touch.thing, THROW, away & 0xFFFF, (u16)pace, (u32)(s16)(-2 * pace));
+    call_own(c, touch.thing, THROW, away & 0xFFFF, (u16)pace, (u32)(s16)(-2 * pace));
 }
 
 void meet_crate(CPU* c, u32 the_vehicle, const Touch& touch) {
@@ -107,7 +107,7 @@ void meet_crate(CPU* c, u32 the_vehicle, const Touch& touch) {
     if (!touch.comes_closer()) return;
     if ((crate::flags(the_crate) & crate::COLOURS) == crate::BLACK) {
         call_game(c, ROUTINE_OPEN_CRATE, the_crate, 0);
-        call_method(c, the_crate, END, ENDS_OPENED);
+        call_own(c, the_crate, END, ENDS_OPENED);
         return;
     }
     if (!is_loose(c, the_vehicle, the_crate)) return;
@@ -134,7 +134,7 @@ void meet_the_light(CPU* c, u32 the_vehicle) {
     const Touched touched(c, the_vehicle, LIGHT);
     for (u32 i = 0; i < touched.count(); i++) {
         const Touch touch = touched[i];
-        if (call_method(c, touch.thing, KIND) == KIND_CRATE) meet_crate(c, the_vehicle, touch);
+        if (call_own(c, touch.thing, KIND) == KIND_CRATE) meet_crate(c, the_vehicle, touch);
         else meet_unit(c, the_vehicle, touch);
     }
 }
@@ -241,7 +241,7 @@ void meet_the_heavy(CPU* c, u32 the_vehicle) {
     for (u32 i = 0; i < touched.count() && !touch.comes_closer(); i++) touch = touched[i];
     if (!touch.comes_closer()) return;
 
-    const u32 kind = call_method(c, touch.thing, KIND);
+    const u32 kind = call_own(c, touch.thing, KIND);
     if (kind != KIND_CRATE || crate::on_pad(touch.thing) != crate::NO_PAD) {
         if (top_of(touch.its_part) >= vehicle::lowest(the_vehicle)) return bounce_up(the_vehicle);
         if (kind == KIND_VEHICLE && top_of(touch.own_part) >= vehicle::lowest(touch.thing)) return;   // that one bounces, off this one
@@ -252,7 +252,7 @@ void meet_the_heavy(CPU* c, u32 the_vehicle) {
     call_game(c, ROUTINE_SET_TOUCHED, the_vehicle, touch.thing);
     stop_between(c, the_vehicle, touch);
     vehicle::moves.set(the_vehicle, vehicle::JUST_WOKEN);
-    call_method(c, the_vehicle, FIND_TURN);
+    call_own(c, the_vehicle, FIND_TURN);
 }
 
 }  // namespace

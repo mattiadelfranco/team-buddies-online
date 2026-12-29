@@ -43,8 +43,7 @@ void drop_flag(u32 buddy, u32 flags) { unit::state_flags.set(buddy, unit::state_
 u32 type_number(u32 buddy) { return unit_type::number(unit::type(buddy)); }
 
 void count_for_team(CPU* c, u32 buddy, u32 what, u32 how_many) {
-    c->r[6] = how_many;
-    call_game(c, ROUTINE_COUNT_FOR_TEAM, unit::team(buddy), what);
+    call_game(c, ROUTINE_COUNT_FOR_TEAM, unit::team(buddy), what, how_many);
 }
 
 // ---------------------------------------------------------------- what goes by itself

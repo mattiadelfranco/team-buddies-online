@@ -24,14 +24,14 @@
 namespace bodies {
 
 using maths::random_number;
-using shots::call_game, shots::call_method, shots::clear_flag, shots::copy_place, shots::kind_of_thing, shots::set_flag,
+using shots::clear_flag, shots::copy_place, shots::kind_of_thing, shots::set_flag,
     shots::StackRoom, shots::Vector, shots::vector_at, shots::write_vector;
 
 // Routines of a thing's table beyond those of shots::Method
-constexpr shots::Method STANDS_ALONE = (shots::Method)5;      // 0: a vehicle carries it, and turns it
-constexpr shots::Method TAKE_HARM = (shots::Method)9;         // (how much)
-constexpr shots::Method WARMTH_KEPT = (shots::Method)10;      // -> unit_type::warmth_kept, or the same of another thing
-constexpr shots::Method PUT_DOWN = (shots::Method)25;         // of a unit: what it carries
+constexpr u32 STANDS_ALONE = 5;                               // 0: a vehicle carries it, and turns it
+constexpr u32 TAKE_HARM = 9;                                  // (how much)
+constexpr u32 WARMTH_KEPT = 10;                               // -> unit_type::warmth_kept, or the same of another thing
+constexpr u32 PUT_DOWN = 25;                                  // of a unit: what it carries
 
 constexpr u32 A_TURN = 4096, HALF_A_TURN = 2048, QUARTER_TURN = 1024;
 constexpr u32 ANGLE_MASK = A_TURN - 1;

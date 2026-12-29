@@ -59,11 +59,11 @@ u32 loaded_count() { return mem_read16(LOADED_COUNT); }
 bool room_is_used_up() { return mem_read32(LAST_ADDRESS) > ROOM_ENDS; }
 
 // -> one of the disc's files, by its number
-u32 read_file(CPU* c, u32 number) { return shots::call_game(c, ra(0x8003D234u), number, battle_storage::ABOVE); }
+u32 read_file(CPU* c, u32 number) { return call_game(c, ra(0x8003D234u), number, battle_storage::ABOVE); }
 
 // Loads a file of sounds: those that are marked, a byte each from `marks` on, 0: all of them -> how many the file has
 constexpr u32 ALL = 0;
-u32 load(CPU* c, u32 file, u32 marks) { return shots::call_game(c, ra(0x8003DC8Cu), file, marks); }
+u32 load(CPU* c, u32 file, u32 marks) { return call_game(c, ra(0x8003DC8Cu), file, marks); }
 
 void forget_loaded_sounds() {
     const u32 LOADED_SOUNDS = ra(0x80049E60u);       // (loaded_sound)

@@ -10,7 +10,6 @@
 
 namespace battle_files {
 
-using shots::call_game;
 const u32 MATCH_SETUP = ra(0x8004B394u);         // namespace setup
 
 struct FilePart {

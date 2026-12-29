@@ -1,49 +1,31 @@
-// units.h - shared by the files of the units family (units.cpp and unit_*.cpp): calling a routine of the game, the
-// game's arithmetic on directions, and what one file asks of another.
+// units.h - shared by the files of the units family (units.cpp and unit_*.cpp): the game's arithmetic on directions, and
+// what one file asks of another.
 #pragma once
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/own_routines.h"
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
 
-// ---------------------------------------------------------------- calling the game's routines
-constexpr u32 STACK_FOR_CALL = 24;             // what a routine may use of its caller's stack, as the console's compiler left it
-
-inline u32 call_game(CPU* c, u32 routine, u32 first = 0, u32 second = 0) {
-    c->r[4] = first;
-    c->r[5] = second;
-    c->r[29] -= STACK_FOR_CALL;
-    rt_call(c, routine);
-    c->r[29] += STACK_FOR_CALL;
-    return c->r[2];
-}
-
-// Each type of thing has a table of its own routines (thing::routines), 8 bytes each: what is added to the thing's
-// address, then the routine. These are where some of them stand in it.
+// Each type of thing has a table of its own routines (own_routines.h). These are the numbers of some of them.
 namespace own_routine {
-inline constexpr Field<u32> END{12}, KIND{28}, SORT{36}, LEAVE_CONTROL{52}, HIT{60}, TAKE_HARM{76}, HIDDEN_FROM{100}, DIE{108}, TURN{116};
-inline constexpr Field<u32> DYING_STEP{124};
-inline constexpr Field<u32> IDLE_MOVE{132}, NO_PUSH{236};
-inline constexpr Field<u32> NEW_PICTURE{140};  // (): its picture is made anew, as its type now has it
-inline constexpr Field<u32> SPEND_AMMUNITION{92}; // (how much)
-inline constexpr Field<u32> AIM{148}, BLOW{156}, HOLD_LOAD{172}, HURT_STEP{212};   // (1: it keeps its facing); -> the move of the blow;
-inline constexpr Field<u32> STEER{220}, SIDESTEP{228}, OPEN_CRATE{260};            // what it carries goes along with its hands
-inline constexpr Field<u32> SAY{164};          // (which sound, how loud, 0)
-inline constexpr Field<u32> FIND_BONES{180};   // (): after a new picture
-inline constexpr Field<u32> TAKE_ORDER{196};   // (who gives it, order, vote)
-inline constexpr Field<u32> PUT_DOWN{204}, HOP{244}, LIFT{252}; // a unit's only
-inline constexpr Field<u32> ARRIVE{284};       // a unit's only: a step of its way into the battle; -> 1: it is in it
-inline constexpr Field<u32> OPEN_AS_ANIMAL{284}, TOSS_AS_ANIMAL{292}, SMASH_AS_ANIMAL{300};   // of an animal on two legs only: with a crate
-inline constexpr Field<u32> THROW{100};        // a crate's only: (the angle, how fast, how fast upwards)
-inline constexpr Field<u32> FIRE{116};         // a shot's only: (its type, who sends it)
-inline constexpr Field<u32> HARM{108}, IS_BLOW{132}, LAUNCH{164}; // a shot's only: the life it takes; whether it is a blow, not a shot;
+inline constexpr u32 END = 1, KIND = 3, SORT = 4, LEAVE_CONTROL = 6, HIT = 7, TAKE_HARM = 9, HIDDEN_FROM = 12, DIE = 13, TURN = 14;
+inline constexpr u32 DYING_STEP = 15;
+inline constexpr u32 IDLE_MOVE = 16, NO_PUSH = 29;
+inline constexpr u32 NEW_PICTURE = 17;         // (): its picture is made anew, as its type now has it
+inline constexpr u32 SPEND_AMMUNITION = 11;       // (how much)
+inline constexpr u32 AIM = 18, BLOW = 19, HOLD_LOAD = 21, HURT_STEP = 26;          // (1: it keeps its facing); -> the move of the blow;
+inline constexpr u32 STEER = 27, SIDESTEP = 28, OPEN_CRATE = 32;                   // what it carries goes along with its hands
+inline constexpr u32 SAY = 20;                 // (which sound, how loud, 0)
+inline constexpr u32 FIND_BONES = 22;          // (): after a new picture
+inline constexpr u32 TAKE_ORDER = 24;          // (who gives it, order, vote)
+inline constexpr u32 PUT_DOWN = 25, HOP = 30, LIFT = 31;        // a unit's only
+inline constexpr u32 ARRIVE = 35;              // a unit's only: a step of its way into the battle; -> 1: it is in it
+inline constexpr u32 OPEN_AS_ANIMAL = 35, TOSS_AS_ANIMAL = 36, SMASH_AS_ANIMAL = 37;          // of an animal on two legs only: with a crate
+inline constexpr u32 THROW = 12;               // a crate's only: (the angle, how fast, how fast upwards)
+inline constexpr u32 FIRE = 14;                // a shot's only: (its type, who sends it)
+inline constexpr u32 HARM = 13, IS_BLOW = 16, LAUNCH = 20;        // a shot's only: the life it takes; whether it is a blow, not a shot;
                                                // (who strikes, the bone it strikes with, which part of its body moves)
-}
-
-inline u32 call_own(CPU* c, u32 one, const Field<u32>& routine, u32 argument = 0) {
-    const u32 routines = thing::routines(one);
-    const s32 adjust = (s16)mem_read16(routine.at(routines) - 4);
-    return call_game(c, routine(routines), one + adjust, argument);
 }
 
 inline ThingKind kind_of(CPU* c, u32 one) { return (ThingKind)call_own(c, one, own_routine::KIND); }
@@ -52,16 +34,12 @@ constexpr u32 SORT_BUDDY = 1;                  // what SORT answers: a unit of t
 constexpr u32 LOUDEST = 4095;
 // -> 0: it says something else already
 inline u32 say(CPU* c, u32 buddy, u32 sound) {
-    c->r[6] = LOUDEST;
-    c->r[7] = 0;
-    return call_own(c, buddy, own_routine::SAY, sound);
+    return call_own(c, buddy, own_routine::SAY, sound, LOUDEST);
 }
 
 // The crate in its arms flies off the way the unit looks; the unit still points at it
 inline void fling_carried(CPU* c, u32 buddy, u32 speed, s32 upwards) {
-    c->r[6] = speed;
-    c->r[7] = (u32)upwards;
-    call_own(c, unit::carries(buddy), own_routine::THROW, (u16)unit::facing(buddy));
+    call_own(c, unit::carries(buddy), own_routine::THROW, (u16)unit::facing(buddy), speed, (u32)upwards);
 }
 
 constexpr s16 SHIELD = 68;                     // a power-up, as a toy

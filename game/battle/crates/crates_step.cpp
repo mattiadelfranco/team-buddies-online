@@ -37,7 +37,7 @@ const u32 FREED_WITH_THE_REST = 3;                // for METHOD_END, as the game
 
 u32 crate_at(u32 place) { return crates_at() + place * crate::SIZE; }
 
-void give(CPU* c, u32 crate) { call_method(c, crate, METHOD_END, FREED_WITH_THE_REST); }
+void give(CPU* c, u32 crate) { call_own(c, crate, METHOD_END, FREED_WITH_THE_REST); }
 
 // Takes the crate out of the battle when it is over. Gives whether it was.
 bool end_when_over(CPU* c, u32 crate) {
@@ -178,7 +178,7 @@ void fly_from_lost_holder(CPU* c, u32 crate) {
     const u32 speed = 30;
     const u32 speed_down = (u32)-60;
     crate::holder.set(crate, 0);
-    call_method(c, crate, METHOD_THROW, random_number() % full_turn, speed, speed_down);
+    call_own(c, crate, METHOD_THROW, random_number() % full_turn, speed, speed_down);
 }
 } // namespace
 

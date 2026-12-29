@@ -69,12 +69,12 @@ template <class Distance> Seen nearest_to_middle(u32 kinds, const Vector& near_p
 // With no thing in sight, the nearest zone that a team can take: whether it is nearer to the middle than `seen`
 bool sees_zone(CPU* c, u32 near_place, const Seen& seen) {
     constexpr u32 ANY = ~0u;
-    const u32 zone = shots::call_game(c, ROUTINE_NEAREST_ZONE, near_place, sensor::ZONE_TO_TAKE, ANY, ANY);
+    const u32 zone = call_game(c, ROUTINE_NEAREST_ZONE, near_place, sensor::ZONE_TO_TAKE, ANY, ANY);
     if (!zone) return false;
     const shots::StackRoom place(c, position::SIZE);
     position::x.set(place.address(), sensor::middle_x(zone));
     position::z.set(place.address(), sensor::middle_z(zone));
-    position::y.set(place.address(), (s16)shots::call_game(c, ROUTINE_GROUND_HEIGHT, place.address()));
+    position::y.set(place.address(), (s16)call_game(c, ROUTINE_GROUND_HEIGHT, place.address()));
     const u32 distance = distance_from_middle(place.address());
     if (distance >= seen.distance || distance >= IN_THE_MIDDLE) return false;
     shots::copy_place(PLACE_IN_SIGHT, place.address());
@@ -99,7 +99,7 @@ bool a_zone_was_in_sight() { return (s16)position::half_6(PLACE_IN_SIGHT) == HIG
 u32 thing_in_sight(CPU* c) {
     const u32 the_view = c->r[4], kinds = c->r[5], near_place = c->r[6];
     if (!the_view) return 0;
-    shots::call_game(c, ROUTINE_SET_CAMERA, view::camera(the_view));
+    call_game(c, ROUTINE_SET_CAMERA, view::camera(the_view));
     load_matrix();
     const Seen seen = nearest_to_middle(kinds, vector_at(near_place), distance_from_middle);
     if (!seen.what.thing) return sees_zone(c, near_place, seen), 0;

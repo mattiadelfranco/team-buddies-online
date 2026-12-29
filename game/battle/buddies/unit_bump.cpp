@@ -42,9 +42,7 @@ public:
     ~Touched() { cpu_->r[29] += TOUCHES_MOST * 4; }
     Touched(const Touched&) = delete;
     void look() {                                    // once more, from where it is now
-        cpu_->r[6] = list_;
-        cpu_->r[7] = 1;
-        count_ = call_game(cpu_, ROUTINE_TOUCHED_BODIES, WHAT_STANDS, buddy_ + unit::BODY);
+        count_ = call_game(cpu_, ROUTINE_TOUCHED_BODIES, WHAT_STANDS, buddy_ + unit::BODY, list_, 1);
     }
     u32 count() const { return count_; }
     u32 operator[](u32 index) const { return mem_read32(list_ + index * 4); }
@@ -119,9 +117,7 @@ void bounce_off(CPU* c, u32 buddy, u32 other) {
 // A sloping top pushes off who stands on it
 void slide_off(CPU* c, u32 buddy, u32 thing) {
     if (kind_of(c, thing) != KIND_SCENERY || !(scenery::flags(thing) & scenery::SLOPING)) return;
-    c->r[6] = unit::thrown_x.at(buddy);
-    c->r[7] = unit::speed_x.at(buddy);
-    call_game(c, ROUTINE_SLIDE_OFF, thing, unit::x.at(buddy));
+    call_game(c, ROUTINE_SLIDE_OFF, thing, unit::x.at(buddy), unit::thrown_x.at(buddy), unit::speed_x.at(buddy));
 }
 
 // ---------------------------------------------------------------- beside it

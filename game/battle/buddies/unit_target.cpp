@@ -50,8 +50,8 @@ u32 body_radius(CPU* c, u32 one) { return call_game(c, ROUTINE_BODY_RADIUS, one 
 
 // ---------------------------------------------------------------- what may be a target
 bool unit_is_target(CPU* c, u32 one, const Search& search) {
-    c->r[6] = 0;                                     // the routine's third argument: no exceptions
-    if (call_own(c, one, own_routine::HIDDEN_FROM, search.seeker)) return false;
+    constexpr u32 NO_EXCEPTIONS = 0;
+    if (call_own(c, one, own_routine::HIDDEN_FROM, search.seeker, NO_EXCEPTIONS)) return false;
     if (unit::state_flags(one) & unit::DYING) return false;
     if (unit_type::number(unit::type(one)) == NEVER_A_TARGET) return false;
     const u32 team = unit::team(one);
@@ -62,7 +62,6 @@ bool unit_is_target(CPU* c, u32 one, const Search& search) {
 
 // A hidden vehicle is one only for those who know who is in it
 bool vehicle_is_target(CPU* c, u32 one, u32 seeker) {
-    c->r[6] = 0;
     if (!call_own(c, one, own_routine::HIDDEN_FROM, seeker)) return true;
     const u32 driver = vehicle::driver(one);
     return driver && unit::team(driver) == unit::team(seeker);
@@ -101,9 +100,7 @@ u32 best_target(CPU* c, Search search) {
     constexpr u32 ROOM = MOST_SECTORS * 4 + 4;       // on the stack, for the list of sectors
     c->r[29] -= ROOM;
     const u32 sectors = c->r[29];
-    c->r[6] = sectors;
-    c->r[7] = MOST_SECTORS;
-    const s32 sector_count = (s16)call_game(c, ROUTINE_SECTORS_AROUND, thing::x.at(search.seeker), search.most);
+    const s32 sector_count = (s16)call_game(c, ROUTINE_SECTORS_AROUND, thing::x.at(search.seeker), search.most, sectors, MOST_SECTORS);
 
     const s32 seekers_radius = kind_of(c, search.seeker) == KIND_UNIT ? (s32)body_radius(c, search.seeker) : 0;
     const unit_sight::Sight sight = unit_sight::sight_of(search.seeker, seekers_radius, search.most, search.near, search.half_angle);

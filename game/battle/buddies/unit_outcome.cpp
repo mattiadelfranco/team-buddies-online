@@ -96,8 +96,7 @@ void stop_fighting(CPU* c, u32 buddy) {
     stop_sneaking(c, buddy);
     const u32 its_mind = buddy + unit::MIND;
     call_game(c, ROUTINE_CLEAR_MIND, its_mind, 1);
-    c->r[6] = ATTITUDE_STEPS;
-    call_game(c, ROUTINE_SET_ATTITUDE, its_mind, GOES_INTO_SIGHT);
+    call_game(c, ROUTINE_SET_ATTITUDE, its_mind, GOES_INTO_SIGHT, ATTITUDE_STEPS);
     mind::attitude_given.set(its_mind, GOES_INTO_SIGHT);
     let_player_only_watch(c, unit::team(buddy));
 }
@@ -128,9 +127,7 @@ u32 sad_move(CPU* c, u32 buddy) {
         return unit::state_flags(buddy) & unit::HELPLESS ? cry : sob;
     for (u32 which = 0; which < TEARS; which++) {
         const u32 mark = call_game(c, ROUTINE_NEW_MARK);
-        c->r[6] = which;
-        c->r[7] = HOW_MUCH;
-        call_game(c, ROUTINE_SHOW_PAIN, mark, buddy);
+        call_game(c, ROUTINE_SHOW_PAIN, mark, buddy, which, HOW_MUCH);
     }
     return cry;
 }
@@ -173,13 +170,12 @@ void show_feelings(CPU* c, u32 buddy, const Outcome& outcome) {
 
 // What stands between it and the camera in front of it is taken away
 void clear_line_of_sight(CPU* c, u32 buddy) {
-    constexpr u32 FIFTH = 16;                        // where a routine finds what does not fit in the registers
+    constexpr u32 NO_HEIGHT = 0;                     // the routine takes one, of no use here
     const u32 its_view = unit::view(buddy), its_camera = its_view ? view::camera(its_view) : 0;
     if (!its_camera || camera::mode(its_camera) != camera::LOOKS_AT_FACE) return;
-    mem_write32(c->r[29] - STACK_FOR_CALL + FIFTH, 0);          // a height, of no use here
-    c->r[6] = its_camera + camera::POSITION;
-    c->r[7] = buddy;
-    if (const u32 between = call_game(c, ROUTINE_FIRST_IN_LINE, 1u << KIND_SCENERY | physics::AS_HIGH_AS_IT_IS, buddy + unit::POSITION))
+    const u32 what = 1u << KIND_SCENERY | physics::AS_HIGH_AS_IT_IS;
+    if (const u32 between = call_game(c, ROUTINE_FIRST_IN_LINE,
+                                      {what, buddy + unit::POSITION, its_camera + camera::POSITION, buddy, NO_HEIGHT}))
         call_own(c, between, own_routine::END, FREE_ITS_PLACE);
 }
 

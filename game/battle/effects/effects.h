@@ -20,7 +20,7 @@
 namespace effects {
 
 using maths::random_number;
-using shots::call_game, shots::cosine, shots::sine, shots::StackRoom, shots::Vector, shots::vector_at,
+using shots::cosine, shots::sine, shots::StackRoom, shots::Vector, shots::vector_at,
     shots::write_vector;
 
 constexpr u32 PLACE_BYTES = 8;                     // a place is three numbers of 16 bits, and two bytes that no one looks at

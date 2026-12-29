@@ -161,9 +161,7 @@ void read_objects(CPU* c, u32 some_rule, Reader& script) {
         rule::shown_x.set(some_rule, x);
         rule::shown_z.set(some_rule, z);
         put_on_ground(c, place, x, z);
-        c->r[6] = 0;
-        c->r[7] = ANY_DISTANCE;
-        call_game(c, ROUTINE_NEAREST_SCENERY, place + FOUND_AT, place);
+        call_game(c, ROUTINE_NEAREST_SCENERY, place + FOUND_AT, place, 0, ANY_DISTANCE);
         const u32 object = mem_read32(place + FOUND_AT);
         rule::objects.set(some_rule, i, object);
         call_game(c, ROUTINE_POINTS_AT, some_rule, object);
@@ -206,8 +204,7 @@ void read_crate_zones(CPU* c, u32 some_rule, Reader& script) {
     const u32 count = rule::crate_zone_count(some_rule);
     for (u32 i = 0; i < count; i++) rule::crate_zones.set(some_rule, i, 0);
     for (u32 i = 0; i < count; i++, script.go_on(2)) {
-        c->r[6] = script.word(1);
-        const u32 the_zone = call_game(c, ROUTINE_NEAREST_CRATE_ZONE, some_rule, script.word(0));
+        const u32 the_zone = call_game(c, ROUTINE_NEAREST_CRATE_ZONE, some_rule, script.word(0), script.word(1));
         rule::crate_zones.set(some_rule, i, the_zone);
         if (rule::mode(some_rule) == rule::START_CRATE_ZONE) zone::closed.set(the_zone, 1);   // until then
     }

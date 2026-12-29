@@ -459,9 +459,8 @@ void take_pose(CPU* c, u32 buddy, u32 part) {
     const u32 its_clip = unit::clip(buddy, part), its_gait = unit::walk(buddy, part);
     if (!unit::bones(buddy, part) || (!its_clip && !its_gait)) return;
     const u32 file = its_clip ? clip::poses(its_clip) : gait::poses(its_gait);
-    c->r[6] = figure::bones(unit::skeleton(buddy));
-    c->r[7] = unit::bones(buddy, part);
-    call_game(c, ROUTINE_POSE, mem_read32(POSE_FILES + 4 * file), (u16)unit::frame(buddy, part));
+    call_game(c, ROUTINE_POSE, mem_read32(POSE_FILES + 4 * file), (u16)unit::frame(buddy, part), figure::bones(unit::skeleton(buddy)),
+              unit::bones(buddy, part));
     unit::last_busy.set(buddy, mem_read32(STEPS_NOW));
 }
 
@@ -608,7 +607,6 @@ void unit_hands_overhead(CPU* c) {
     unit::frame.set(buddy, unit::UPPER, last);
     unit::frame_first.set(buddy, unit::UPPER, last);
     unit::frame_last.set(buddy, unit::UPPER, last);
-    c->r[6] = figure::bones(unit::skeleton(buddy));
-    c->r[7] = unit::bones(buddy, unit::UPPER);
-    call_game(c, ROUTINE_POSE, mem_read32(POSE_FILES + 4 * clip::poses(the_clip)), (u16)last);
+    call_game(c, ROUTINE_POSE, mem_read32(POSE_FILES + 4 * clip::poses(the_clip)), (u16)last, figure::bones(unit::skeleton(buddy)),
+              unit::bones(buddy, unit::UPPER));
 }

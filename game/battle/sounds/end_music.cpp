@@ -88,7 +88,7 @@ void write_name(CPU* c, u32 name, const SongFile& file) {
     const u32 language = mem_read32(LANGUAGE);
     mem_write8(name, 0);
     if (language < std::size(ENDINGS_OF_NAME))
-        shots::call_game(c, ROUTINE_FORMAT_TEXT, name, NAME_AND_ENDING, file.name, ENDINGS_OF_NAME[language]);
+        call_game(c, ROUTINE_FORMAT_TEXT, name, NAME_AND_ENDING, file.name, ENDINGS_OF_NAME[language]);
 }
 
 void play_song(CPU* c, const Song& song) {

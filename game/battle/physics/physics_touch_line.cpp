@@ -39,7 +39,7 @@ Vector axis_of(CPU* c, u32 pillar) {
     if (!is_tilted(pillar)) return upright;
     constexpr u32 MATRIX_BYTES = 24;
     const shots::StackRoom matrix(c, MATRIX_BYTES);
-    shots::call_game(c, ROUTINE_MATRIX_OF_ANGLES, body::angles.at(pillar, 0), matrix.address());
+    call_game(c, ROUTINE_MATRIX_OF_ANGLES, body::angles.at(pillar, 0), matrix.address());
     return shots::turned(Fields<s16>(0, 9), matrix.address(), upright, {0, 0, 0});
 }
 

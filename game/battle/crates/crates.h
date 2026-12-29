@@ -9,6 +9,7 @@
 // The hooks that put these routines in the game's place are in recomp/crates.inc.
 #pragma once
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/own_routines.h"
 #include "game/console/psx.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
@@ -53,19 +54,15 @@ bool join_neighbours(CPU* c, u32 crate);           // false: nothing fits any mo
 s16 top_of(u32 body);                              // the height of its highest point
 void leave_all(CPU* c, u32 crate);                 // no pad, no count of blue crates and no list of the game has it any more
 
-// Calls a routine of the game. What it answers, r2, comes back.
-u32 call_game(CPU* c, u32 routine, u32 first, u32 second = 0, u32 third = 0, u32 fourth = 0);
-
 // Things have some routines each kind has its own version of: the thing's table says which. These are places in the table.
 enum Method : u32 {
-    METHOD_END = 8,                                // (its memory too): the thing ends
-    METHOD_KIND = 24,                              // (): what it is, a ThingKind (game_records.h)
-    METHOD_SET_HOLDER = 88,                        // (holder): a unit takes it, 0 lets it go
-    METHOD_THROW = 96,                             // (direction, speed, speed down): it flies off
-    METHOD_FORCE = 104,                            // (): how hard it hits a crate
-    METHOD_SHOT_SORT = 128                         // (): of a shot, whether it was fired or is a blow or a blast
+    METHOD_END = 1,                                // (its memory too): the thing ends
+    METHOD_KIND = 3,                               // (): what it is, a ThingKind (game_records.h)
+    METHOD_SET_HOLDER = 11,                        // (holder): a unit takes it, 0 lets it go
+    METHOD_THROW = 12,                             // (direction, speed, speed down): it flies off
+    METHOD_FORCE = 13,                             // (): how hard it hits a crate
+    METHOD_SHOT_SORT = 16                          // (): of a shot, whether it was fired or is a blow or a blast
 };
-u32 call_method(CPU* c, u32 thing, Method method, u32 first = 0, u32 second = 0, u32 third = 0);
 
 using ::StackRoom;
 

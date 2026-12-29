@@ -13,7 +13,6 @@
 #include <iterator>
 
 namespace types {
-using shots::call_game;
 
 // ---- the tables of the types: by number the address of each, 0 for one the battle does not have
 const u32 VEHICLE_TABLE = ra(0x8011A3C0u);         // the disc's; those of the vehicles a set adds are elsewhere (vehicle_slot)
