@@ -411,6 +411,7 @@ void platform_restart_hide();         // the console starts, or starts again: ru
 void platform_restart_shown();        // ...up to the wait for a battle (battle_start.cpp), then the game shows again
 bool platform_restart_hidden();       // this frame is on that way (gpu.cpp: the window keeps its last picture)
 bool gpu_frame_flat();                // widescreen 2D: the frame shown has no 3D (shown at 4:3)
+void gpu_frame_has_world();           // this frame has a view that the port draws by itself: it is 3D, whatever the game projected
 // hud_source.cpp: the port draws something of its own in the place of the packet going to the GPU, set by sched.cpp around each
 // packet of a list; gpu.cpp leaves such a primitive out
 extern bool g_hud_src;

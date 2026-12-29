@@ -275,7 +275,7 @@ static Hook k_entry_hooks[] = {
 #include "view.inc"
 #include "ai.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp) and the words of a battle (hd_words.cpp)
-    {"ENG", 0x800A59B8u, "hd_src_view(c->r[4], c->r[6]); hud_src_view(c->r[4], c->r[5], c->r[6]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
+    {"ENG", 0x800A59B8u, "hd_src_view(c->r[4], c->r[6]); hud_src_view(c->r[4], c->r[5], c->r[6]); hd_word_place(HD_AT_VIEW, c->r[4]); if (ours(OURS_DRAWN) && draw_view(c)) return;"},
     {"ENG", 0x80096D90u, "hd_src_part();"},
     {"ENG", 0x8009B0F0u, "hd_src_part();"},
     {"ENG", 0x8009B988u, "hd_src_part();"},
@@ -325,11 +325,11 @@ static Hook k_entry_hooks[] = {
     // The battle HUD, which the port draws from the battle's records: none of the game's own routines for it runs.
     // Read as the game comes to them (hud_views.cpp): the round radar, the map of 3 or 4 views, the teams' scores, the signs of
     // Domination's zones with one view and with more, the match timer
-    {"ENG", 0x8008B7E0u, "hud_radar(c); return;"},
+    {"ENG", 0x8008B7E0u, "hud_radar(c->r[4], (s32)c->r[5]); return;"},
     {"ENG", 0x8008C1F0u, "hud_map(c); return;"},
-    {"ENG", 0x80094C28u, "hud_scores(c); return;"},
-    {"ENG", 0x800A6CB4u, "hud_zones(c); return;"},
-    {"ENG", 0x800A6E60u, "hud_zones_of_view(c); return;"},
+    {"ENG", 0x80094C28u, "hud_scores(c->r[4]); return;"},
+    {"ENG", 0x800A6CB4u, "hud_zones(); return;"},
+    {"ENG", 0x800A6E60u, "hud_zones_of_view(c->r[5]); return;"},
     {"ENG", 0x800944F4u, "hud_timer(c); return;"},
     // Read as the view begins: what a team builds and its pods (hud_team.cpp), a counter and the big enemies of missions 4, 14, 22
     // and 30 (hud_counters.cpp), the text at the foot of the screen (hd_words.cpp), the big word (big_word.cpp)

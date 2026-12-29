@@ -149,24 +149,24 @@ void read_zones() {
 }  // namespace
 
 // ENG 8008B7E0 (a view, the angle its camera looks at)
-void hud_radar(CPU* c) {
-    read_radar(c->r[4], (s32)c->r[5]);
+void hud_radar(u32 a_view, s32 heading) {
+    read_radar(a_view, heading);
 }
 // ENG 8008C1F0 ()
 void hud_map(CPU*) {
     read_map();
 }
 // ENG 80094C28 (the team of the view's player)
-void hud_scores(CPU* c) {
-    read_scores(c->r[4]);
+void hud_scores(u32 own_team) {
+    read_scores(own_team);
 }
 // ENG 800A6CB4 (), with one view on the screen
-void hud_zones(CPU*) {
+void hud_zones() {
     read_zones();
 }
 // ENG 800A6E60 (a part of the screen, its view), with more
-void hud_zones_of_view(CPU* c) {
-    if (view::unit(c->r[5])) read_zones();
+void hud_zones_of_view(u32 a_view) {
+    if (view::unit(a_view)) read_zones();
 }
 // ENG 800944F4 (minutes, seconds, where): the match timer
 void hud_timer(CPU* c) {

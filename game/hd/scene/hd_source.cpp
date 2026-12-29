@@ -177,6 +177,15 @@ static std::optional<SceneCamera> camera_a_frame_before(const SceneCamera& camer
     return before->second.seen;
 }
 
+static float shade_of(u32 object);
+static Tree tree_of(u32 object, float size) { return {hd_mid() + (s16)mem_read16(object + 8) / 512.f, hd_mid() + (s16)mem_read16(object + 12) / 512.f, size}; }
+
+// A tree that burns down while it is seen gets a smaller shade, and one that is gone has none
+static void note_tree(u32 object) {
+    if (const float size = shade_of(object); size > 0) s_trees[object] = tree_of(object, size);
+    else if (const auto known = s_trees.find(object); known != s_trees.end()) known->second.size = 0;
+}
+
 static void note_battle_view(u32 part_of_screen, u32 view) {
     const scene::Scene scene = scene::of_view(part_of_screen, view);
     scene_check_view_begins(scene);
@@ -189,7 +198,10 @@ static void note_battle_view(u32 part_of_screen, u32 view) {
     hd_words_over_things(scene::numbers_over_things(scene));
     noted.seen.things = things;
     s_port_draws.clear();
-    for (const scene::Thing& one : scene.things) s_port_draws[one.at & RAM_MASK] = scene::port_draws(one);
+    for (const scene::Thing& one : scene.things) {
+        s_port_draws[one.at & RAM_MASK] = scene::port_draws(one);
+        if (one.kind == KIND_SCENERY) note_tree(one.at);
+    }
 }
 
 void hd_src_view(u32 part_of_screen, u32 view) {
@@ -254,7 +266,6 @@ static float shade_of(u32 object) {
     return mem_read32(object + TYPE) == STANDS ? WHOLE : STUMPS;
 }
 
-static Tree tree_of(u32 object, float size) { return {hd_mid() + (s16)mem_read16(object + 8) / 512.f, hd_mid() + (s16)mem_read16(object + 12) / 512.f, size}; }
 
 // A shade that waits for its tree to come into view arrives in pieces: all of a new map's trees are looked for at once, by
 // the address of its own that every object of the scenery holds. What the game has not in use is passed over, and so is one
@@ -293,8 +304,6 @@ void hd_src_object(u32 object) {
     const auto by_port = s_port_draws.find(object & RAM_MASK);
     const scene::PortDraws drawn = by_port == s_port_draws.end() ? scene::PortDraws::NOTHING : by_port->second;
     if (drawn == scene::PortDraws::ITS_MODEL) s_replaced.insert(s_obj); else s_replaced.erase(s_obj);
-    if (const float size = s_obj ? shade_of(object) : 0; size > 0) s_trees[object] = tree_of(object, size);
-    else if (object) { auto t = s_trees.find(object); if (t != s_trees.end()) t->second.size = 0; }
     if (drawn == scene::PortDraws::ALL_OF_IT) {
         s_obj = 0;
         hd_fx_leave_out_thing();
