@@ -1,5 +1,6 @@
 // species_animals.cpp - the rewrite, family OURS_SPECIES: what animals on four legs and on two do alike. The game has most of
 // it twice, once for each: here it is once, with what differs. And what more than one of the species_*.cpp needs.
+#include "game/battle/sounds/battle_sounds.h"
 #include "species.h"
 
 namespace species {
@@ -261,7 +262,7 @@ u32 begin_to_die(CPU* c, u32 one) {
 void four_die(CPU* c) {
     const u32 one = c->r[4];
     if (is_dying(one)) return;
-    if (const u32 cry = unit::said(one)) ask(c, ROUTINE_STOP_SOUND, cry);
+    if (const u32 cry = unit::said(one)) sounds::stop(cry);
     const u32 its_clip = begin_to_die(c, one);
     clear_vector(unit::speed_x.at(one));
     if (its_clip) play_death(one, its_clip);

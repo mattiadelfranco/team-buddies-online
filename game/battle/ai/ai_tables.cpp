@@ -3,6 +3,7 @@
 // ATTITUDE has the states, one file for each type of mind, PERCEPT the senses and ACTION the orders. A file is a row for
 // each and, before the rows, the lists they have (game_records.h, attitude_file and those after it). In memory every record
 // points to its own part of one block with all the lists.
+#include "game/battle/memory/battle_storage.h"
 #include "ai.h"
 
 namespace ai {
@@ -27,9 +28,6 @@ constexpr u32 QUESTION_SIZE = 8;
 
 // texts
 constexpr u32 DEBUG_FILE = ra(0x800C424Cu);             // how the files begin that the developers' tools left unfinished
-constexpr u32 NAME_OF_LISTS = ra(0x800C4254u);
-constexpr u32 NAME_OF_LISTS_OF_TIME = ra(0x800C4264u);
-constexpr u32 NAME_OF_ORDER_PARTS = ra(0x800C4770u);
 constexpr u32 ORDERS_ARE_DEBUG = ra(0x800C4744u);
 
 constexpr u32 HALF_BYTES = 2, WORD_BYTES = 4;
@@ -61,13 +59,13 @@ void fill_no_ways(u32 of_state) {
     mind_state::next_states.set(of_state, 0);
 }
 
-void load_states(CPU* c, u32 file, u32 type_of_mind) {
+void load_states(u32 file, u32 type_of_mind) {
     const u32 LISTS_OF_A_WAY = 3;
     const u32 count = attitude_file::states(file) & 0xFFFF;
     const u32 all_ways = attitude_file::ways(file);
     const u32 lists_bytes = LISTS_OF_A_WAY * HALF_BYTES * all_ways;
     mem_write16(STATE_COUNTS + HALF_BYTES * type_of_mind, (u16)count);
-    const u32 states = take_battle_memory(c, count * mind_state::SIZE + lists_bytes);
+    const u32 states = battle_storage::take(count * mind_state::SIZE + lists_bytes);
     mem_write32(STATE_TABLES + WORD_BYTES * type_of_mind, states);
 
     u32 way = file + attitude_file::LISTS;
@@ -149,15 +147,15 @@ void set_question(u32 of_sense, u32 number) {
 }
 
 // GAME 800C868C
-void load_senses(CPU* c, u32 file) {
+void load_senses(u32 file) {
     const u32 count = percept_file::senses(file);
     const u32 all_points = percept_file::points(file);
     const u32 all_parts = percept_file::parts(file);
     mem_write32(SENSE_COUNT, count);
-    const u32 senses = take_battle_memory(c, count * sense::SIZE);
+    const u32 senses = battle_storage::take(count * sense::SIZE);
     mem_write32(SENSES, senses);
 
-    const u32 in_memory = take_battle_memory(c, 2 * WORD_BYTES * all_points + WORD_BYTES * all_parts, NAME_OF_LISTS);
+    const u32 in_memory = battle_storage::take(2 * WORD_BYTES * all_points + WORD_BYTES * all_parts);
     ListCopy lists = {file + percept_file::LISTS, in_memory};
     u32 row = first_row(file);
     for (u32 i = 0; i < count; i++) {
@@ -205,7 +203,7 @@ void replace_sense(u32 one, u32 row, u32 round, ListCopy& lists, u32 seconds) {
 }
 
 // GAME 800C88FC: the file has a set of four for each level of difficulty.
-void replace_senses_of_time(CPU* c, u32 file, u32 which_set) {
+void replace_senses_of_time(u32 file, u32 which_set) {
     ListCopy lists = {file + percept_file::LISTS, 0};
     u32 row = first_row(file);
     for (u32 skipped = 0; skipped < which_set * SENSES_OF_TIME_COUNT; skipped++) {
@@ -215,7 +213,7 @@ void replace_senses_of_time(CPU* c, u32 file, u32 which_set) {
 
     u32 bytes = 0;
     for (u32 i = 0; i < SENSES_OF_TIME_COUNT; i++) bytes += bytes_in_file(row + percept_file::row::SIZE * i);
-    lists.to = take_battle_memory(c, bytes, NAME_OF_LISTS_OF_TIME);
+    lists.to = battle_storage::take(bytes);
 
     const u32 seconds = seconds_of_battle();
     for (u32 i = 0; i < SENSES_OF_TIME_COUNT; i++) {
@@ -226,14 +224,14 @@ void replace_senses_of_time(CPU* c, u32 file, u32 which_set) {
 }
 
 // ------------------------------------------------------------------ the orders
-void load_orders(CPU* c, u32 file) {
+void load_orders(u32 file) {
     const u32 count = action_file::orders(file);
     const u32 all_parts = action_file::parts(file);
     mem_write32(ORDER_COUNT, count);
-    const u32 orders = take_battle_memory(c, count * order_row::SIZE);
+    const u32 orders = battle_storage::take(count * order_row::SIZE);
     mem_write32(ORDERS, orders);
 
-    u32 list = take_battle_memory(c, HALF_BYTES * all_parts, NAME_OF_ORDER_PARTS);
+    u32 list = battle_storage::take(HALF_BYTES * all_parts);
     u32 part = file + action_file::LISTS;
     u32 row = part + action_file::part::SIZE * all_parts;
     for (u32 i = 0; i < count; i++) {
@@ -261,15 +259,15 @@ void load_orders(CPU* c, u32 file) {
 using namespace ai;
 
 // GAME 800C84D8 (an ATTITUDE file, the type of mind it is for)
-void ai_load_states(CPU* c) { load_states(c, c->r[4], c->r[5]); }
+void ai_load_states(CPU* c) { load_states(c->r[4], c->r[5]); }
 
 // GAME 800C868C (the PERCEPT file)
-void ai_load_senses(CPU* c) { load_senses(c, c->r[4]); }
+void ai_load_senses(CPU* c) { load_senses(c->r[4]); }
 
 // GAME 800C88FC (a file of senses, which four of it) -> 0
 u32 ai_load_senses_of_time(CPU* c) {
     const u32 file = c->r[4], which_set = c->r[5];
-    if (!is_debug_file(c, file)) replace_senses_of_time(c, file, which_set);
+    if (!is_debug_file(c, file)) replace_senses_of_time(file, which_set);
     return 0;
 }
 
@@ -280,5 +278,5 @@ void ai_set_question(CPU* c) { set_question(c->r[4], c->r[5]); }
 void ai_load_orders(CPU* c) {
     const u32 file = c->r[4];
     if (is_debug_file(c, file)) call(c, routine::SAY_TO_DEVELOPERS, ORDERS_ARE_DEBUG);
-    load_orders(c, file);
+    load_orders(file);
 }

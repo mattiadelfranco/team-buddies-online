@@ -1,6 +1,7 @@
 // mode_load.cpp - the rewrite's rules family: a level's mission script is loaded. Its head says how many records of each sort
 // follow (script_head); then they come one after the other, each behind the number of its sort. What becomes of a sensor, a
 // rule or an ending is in mode_script.cpp; the level editor's docs/FORMATS.md, "Mission script", describes the file.
+#include "game/battle/memory/battle_storage.h"
 #include "game/battle/map/level_parts.h"
 #include "game/battle/teams/teams.h"
 #include <algorithm>
@@ -215,11 +216,9 @@ void show_counter(CPU* c, u32 head) {
 }
 
 // ---------------------------------------------------------------- the file
-const u32 ROUTINE_KEEP_MEMORY = ra(0x8003D754u);     // (which end of it): what is taken there from now on ...
-const u32 ROUTINE_GIVE_MEMORY = ra(0x8003D7B4u);     // (which end of it): ... is free again
 const u32 ROUTINE_READ_FILE = ra(0x8003D234u);       // (which of the disc's files, at which end of the memory) -> where it is
 const u32 ROUTINE_END_LOADING = ra(0x8003D084u);     // (): waits until it is there
-constexpr u32 LAST_END = 1, FIRST_SCRIPT_FILE = 559;
+constexpr u32 FIRST_SCRIPT_FILE = 559;
 
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the battle is decided. No one wins or loses the tutorial
 const u32 POWERUPS_STOPPED = ra(0x800BC23Cu);        // not 0: none comes by itself (timed_powerups.cpp)
@@ -235,8 +234,8 @@ constexpr u32 MAP_OF_SPECIAL_CRATES = 4, MAP_OF_GIVEN_ZONES = 37;
 // first mission (toy::BELL), which the story's own game plays
 void mode_script_load(CPU* c) {
     mem_write32(RULES_ARE_DONE, setup::tutorial(MATCH_SETUP));
-    call_game(c, ROUTINE_KEEP_MEMORY, LAST_END);
-    const u32 file = call_game(c, ROUTINE_READ_FILE, (u32)(s16)(FIRST_SCRIPT_FILE + setup::mission(MATCH_SETUP)), LAST_END);
+    const battle_storage::ForAWhile memory;
+    const u32 file = call_game(c, ROUTINE_READ_FILE, (u32)(s16)(FIRST_SCRIPT_FILE + setup::mission(MATCH_SETUP)), battle_storage::ABOVE);
     const u32 head = file + script_head::BEGINS;
     call_game(c, ROUTINE_END_LOADING);
     const u32 map = setup::map(MATCH_SETUP);
@@ -249,7 +248,6 @@ void mode_script_load(CPU* c) {
     script_loaded(head);
     do_start_actions(c, head);
     call_game(c, ROUTINE_CLOCKS_IN_STEPS);
-    call_game(c, ROUTINE_GIVE_MEMORY, LAST_END);
     show_counter(c, head);
     mem_write32(POWERUPS_STOPPED, script_head::powerups_come(head) == 0);
     if (map == MAP_OF_GIVEN_ZONES) call_game(c, ROUTINE_GIVE_FIRST_ZONES);

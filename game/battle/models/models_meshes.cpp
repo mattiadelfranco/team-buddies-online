@@ -1,5 +1,6 @@
 // models_meshes.cpp - the rewrite, family OURS_MODELS: a model from its file (mesh_file). A file has a mesh for each
 // distance it is seen from, the finest first, and the game keeps only one of them; the scenery keeps two, whole and wrecked.
+#include "game/battle/memory/battle_storage.h"
 #include "models.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/buddies/units.h"
@@ -8,13 +9,9 @@
 namespace models {
 namespace {
 
-const u32 ROOM_LEFT = ra(0x8004949Cu);             // how much memory is free, in bytes
 const u32 WITH_EVERY_MESH = ra(0x800BD970u);       // not 0: what is read now are the models of the scenery (ground_level.cpp)
 const u32 MATCH_SETUP = ra(0x8004B394u);           // namespace setup
-const u32 NAME_OF_MEMORY = ra(0x80053F40u);
 
-const u32 ROUTINE_TAKE_MEMORY = ra(0x8003D44Cu);   // (bytes, which end of it, a name) -> memory until the battle ends
-const u32 ROUTINE_TRIM_MEMORY = ra(0x8003D68Cu);   // (what was taken last, bytes): it gives back what is beyond those
 const u32 ROUTINE_UNPACK_PLACE = ra(0x800B1778u);  // (two packed numbers, -> its angles, -> its middle)
 const u32 ROUTINE_BONE_OF_ANGLES = ra(0x800B0E84u);   // (-> three angles, -> the 3 x 3 matrix to make of them)
 const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu);  // (its name, 1: it may be lacking) -> it, 0 none
@@ -173,11 +170,11 @@ void put_picture(u32 part, u32 picture, u32 palette) {
 // ENG 8009EA9C (a file) -> its model in the battle's memory, 0 when the file has no mesh
 u32 read_model(CPU* c) {
     const u32 file = c->r[4], count = model::mesh_count(file);
-    const u32 made = shots::call_game(c, ROUTINE_TAKE_MEMORY, mem_read32(ROOM_LEFT), 0, NAME_OF_MEMORY);
+    const u32 made = battle_storage::take_all_below();
     const Kept kept = kept_of(count);
     model::mesh_count.set(file, (u16)(kept.last - kept.first + 1));
     if (!mesh_file::has_meshes(file)) {
-        shots::call_game(c, ROUTINE_TRIM_MEMORY, made, 0);
+        battle_storage::keep_of_last(0);
         return 0;
     }
 
@@ -191,7 +188,7 @@ u32 read_model(CPU* c) {
         place += 4;
         to = read.after_mesh;
     }
-    shots::call_game(c, ROUTINE_TRIM_MEMORY, made, to - made);
+    battle_storage::keep_of_last(to - made);
     return made;
 }
 

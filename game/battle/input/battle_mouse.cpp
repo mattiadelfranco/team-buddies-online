@@ -23,6 +23,7 @@
 // 0FFF the angle (0 along +z, 1024 along +x).
 // The mouse aims once it was moved or clicked in the battle, until a controller is used: a player with the keyboard alone
 // has the game's own controls.
+#include "game/battle/maths/calculations.h"
 #include "game/platform/platform_common.h"
 #include "shared/keys.h"
 #include "game/battle/memory/game_records.h"
@@ -47,7 +48,6 @@ const u16 HELD_R1 = 0x0008, HELD_R2 = 0x0100, STATE_STRAFE = 0x0010; // the game
 // the crates, crates_most() of them (GAME 800E2E1C): +80 flags, +108 / +112 place, +184 state, +192 kind (21 a crate, 0 a free
 // place), +196 the stacking pad it is on (FACEFACE: none), +232 what holds it.
 const u32 NO_PAD = 0xFACEFACEu;
-const u32 SINES = ra(0x80014E9Cu); // the game's table: s16 sine, s16 cosine (4096 = 1) for each of 4096 angles
 const u32 VIEW_MATRIX = 0x1F800384u; // the view being built: its camera as a GTE MATRIX
 const int DOUBLE_CLICK_FRAMES = 20, PRESS_FRAMES = 4; // from press to press (a third of a second); how long Circle is held
 const int CHEST = 128, NEAR = 48; // the chest's height; the pointer closer to the buddy than this keeps the last angle
@@ -212,7 +212,7 @@ void mouse_aim_unit(u32 u) {
         angle = mem_read16(u + UNIT_FACING) & 4095;
     }
     if ((w & AIM_MOVE) && (mem_read16(u + UNIT_DIR) || mem_read16(u + UNIT_DIR + 2))) {
-        const int s = s16_at(SINES + 4 * (u32)angle), c = s16_at(SINES + 4 * (u32)angle + 2);
+        const int s = maths::sine(angle), c = maths::cosine(angle);
         const int x = s16_at(u + UNIT_PAD_DIR), z = s16_at(u + UNIT_PAD_DIR + 2);
         mem_write16(u + UNIT_DIR, (u16)((c * x + s * z) >> 12));
         mem_write16(u + UNIT_DIR + 2, (u16)((c * z - s * x) >> 12));
@@ -222,7 +222,8 @@ void mouse_aim_unit(u32 u) {
     mem_write16(u + UNIT_FACING, (u16)angle);
     mem_write16(u + UNIT_FACING2, (u16)angle);
     if (!mem_read16(u + UNIT_DIR) && !mem_read16(u + UNIT_DIR + 2)) mem_write16(u + UNIT_WALK, (u16)angle);
-    mem_write32(u + UNIT_SINCOS, mem_read32(SINES + 4 * (u32)angle));
+    mem_write16(u + UNIT_SINCOS, (u16)maths::sine(angle));
+    mem_write16(u + UNIT_SINCOS + 2, (u16)maths::cosine(angle));
     mem_write16(u + UNIT_STATE, mem_read16(u + UNIT_STATE) | STATE_STRAFE);
     s_aimed = u;
     if (held & HELD_R1) return; // held by the player: nothing to take back

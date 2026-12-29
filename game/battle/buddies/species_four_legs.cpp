@@ -1,5 +1,6 @@
 // species_four_legs.cpp - the rewrite, family OURS_SPECIES: animals on four legs: their body, their steps, their blows and
 // what they carry on their back. What they do as those on two legs do is in species_animals.cpp.
+#include "game/battle/sounds/battle_sounds.h"
 #include "species.h"
 #include <cstdlib>
 #include <cstring>
@@ -15,7 +16,6 @@ const u32 ROUTINE_SHOW_STEAM = ra(0x8008D1DCu);       // (an effect, who gives i
 const u32 ROUTINE_MAKE_BLAST = ra(0x8010DF64u);       // (a place of the list of shots, 1) -> an explosion
 const u32 ROUTINE_MAKE_CRATER = ra(0x800AC1F0u);      // (-> a place, how wide, how deep, how much it hurts)
 const u32 ROUTINE_BURST_OF_LIGHT = ra(0x800871F0u);   // (a small effect, how it looks, -> its place, its size, 0)
-const u32 ROUTINE_SHOT_SOUND = ra(0x8004033Cu);       // (which of a weapon's, -> where, how loud, the weapon's number)
 const u32 SHOT_TYPES = ra(0x8011A698u);               // for each row of PROJECTILES.BIN, -> the type made of it
 
 // ---------------------------------------------------------------- its body
@@ -86,7 +86,7 @@ void show_blast(CPU* c, u32 place, u32 blast_type) {
     const u32 reach = shot_type::reach(blast_type);
     ask(c, ROUTINE_MAKE_CRATER, place, reach, CRATER_DEPTH, shot_type::damage(blast_type) * HURTS_A_DAMAGE);
     shots::call_game(c, ROUTINE_BURST_OF_LIGHT, {ask(c, ROUTINE_NEW_SPARK), LOOK, place, reach, 0});
-    ask(c, ROUTINE_SHOT_SOUND, shots::SOUND_OF_HIT, place, shots::ONE, NUMBER_OF_WEAPON);
+    sounds::play_of_weapon(sounds::HIT, place, NUMBER_OF_WEAPON);
 }
 
 // Steam comes out of the nose of one species while it stands in its idle move

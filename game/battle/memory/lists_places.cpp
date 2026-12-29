@@ -7,16 +7,13 @@
 // The rows of all lists are cut one after the other from one store, taken from the memory as the battle is loaded.
 //
 // Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
+#include "battle_storage.h"
 #include "lists.h"
 #include "game/recompiled/region.h"
 
 namespace lists {
 namespace {
 
-const u32 ROUTINE_TAKE_MEMORY = ra(0x8003D44Cu);   // (bytes, at which end, its name) -> where it is
-const u32 ROUTINE_TRIM_MEMORY = ra(0x8003D68Cu);   // (what was taken last, bytes): it gives back what is beyond those
-constexpr u32 FIRST_END = 0;
-const u32 STORE_NAME = ra(0x800535ACu);            // the text the game calls the store by
 
 const u32 STORE = ra(0x800BE830u);                 // -> the store
 const u32 STORE_NEXT = ra(0x800BE828u);            // -> what of it is not given out yet
@@ -81,7 +78,7 @@ void forget_rows(CPU* c) { forget_rows_of(c->r[4]); }
 // ENG 80074870 (how many places): takes the store with room for the rows of so many
 void store_begin(CPU* c) {
     const u32 places = c->r[4];
-    const u32 store = call_game(c, ROUTINE_TAKE_MEMORY, places * ENTRIES, FIRST_END, STORE_NAME);
+    const u32 store = battle_storage::take(places * ENTRIES);
     mem_write32(STORE, store);
     mem_write32(STORE_NEXT, store);
     mem_write32(STORE_LEFT, places);
@@ -89,7 +86,7 @@ void store_begin(CPU* c) {
 }
 
 // ENG 800748D4 (): all lists are laid out; the memory goes back that none of them has asked for
-void store_trim(CPU* c) { call_game(c, ROUTINE_TRIM_MEMORY, mem_read32(STORE), mem_read32(STORE_USED) * ENTRIES); }
+void store_trim(CPU* c) { battle_storage::keep_of_last(mem_read32(STORE_USED) * ENTRIES); }
 
 // ENG 8007490C (a list, how many places): lay_out_list
 void lay_out(CPU* c) {

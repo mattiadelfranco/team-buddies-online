@@ -1,4 +1,5 @@
 // unit_voice.cpp - the rewrite's units family: what a unit says, one thing at a time, and what it calls out to the others: a taunt, a boast.
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
@@ -7,12 +8,10 @@
 
 namespace {
 
-const u32 ROUTINE_START_SOUND = ra(0x8003FEF4u);     // (which, -> where, how loud, who says it) -> it (played_sound)
 const u32 CLOCK = ra(0x800BDF9Cu);                   // the battle's, for when something happened
 const u32 LAST_CHEER = ra(0x800B29E8u);              // for each team, what that clock said when one of it last cheered
 
 const u32 ROUTINE_SHUFFLE = ra(0x8004054Cu);         // (-> a row of bytes, how many)
-const u32 ROUTINE_PEOPLE_OF_COLOUR = ra(0x8003EBF0u);   // (a colour) -> the people that has it, 0 to 7
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 const u32 CALLS_DRAWN = ra(0x8004A634u);             // for each team, how many of its bag of calls it has drawn, a byte
@@ -75,7 +74,7 @@ u32 draw_call(CPU* c, u32 number) {
 u32 random_of(u32 count) { return (maths::random_number() & 0xFF) * count >> 8; }
 
 u32 say_name(CPU* c, u32 buddy, u32 colour) {
-    return say(c, buddy, call_game(c, ROUTINE_PEOPLE_OF_COLOUR, colour) + FIRST_NAME_VOICE);
+    return say(c, buddy, sounds::people_of_colour(colour) + FIRST_NAME_VOICE);
 }
 
 // -> its sound, 0: it has none of these voices, or it is saying something else
@@ -135,14 +134,12 @@ void unit_boast_of_death(CPU* c) {
     say(c, buddy, ANY_WEAPON);
 }
 
-// ENG 8005D884 (unit, which sound, how loud, -> where, 0: where it stands) -> 0: it says nothing, for it is still speaking
+// ENG 8005D884 (unit, which sound, how loud, -> where, 0: where it stands) -> its sound, 0: it says nothing, or is still speaking
 u32 unit_say(CPU* c) {
     const u32 buddy = c->r[4], sound = c->r[5], loudness = c->r[6], place = c->r[7];
     if (sound == CHEER && !may_cheer(buddy)) return 0;
     if (is_speaking(buddy)) return 0;
-    c->r[6] = (u32)(s32)(s16)loudness;
-    c->r[7] = buddy;
-    const u32 said = call_game(c, ROUTINE_START_SOUND, (u32)(s32)(s16)sound, place ? place : unit::x.at(buddy));
+    const u32 said = sounds::play_voice(c, sound, place ? place : unit::x.at(buddy), (s16)loudness, buddy);
     unit::said.set(buddy, said);
     unit::said_which.set(buddy, (u16)played_sound::serial(said));
     return said;

@@ -74,8 +74,6 @@ const u32 HINT = ra(0x800C0498u), HINT_SINCE = ra(0x800C045Cu);   // the text at
 inline u32 text_of_level(u32 which) { return mem_read32(mem_read32(TEXTS_AT) + which); }
 
 // ---- the game's routines that more than one file calls
-const u32 ROUTINE_STOP_SOUND = ra(0x8003E4B4u);
-const u32 ROUTINE_START_SOUND = ra(0x800401ECu); // (a sound's number, a place, how loud): the sound, 0 none
 const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);  // (a thing): what made it invisible is over
 const u32 ROUTINE_SOUND_OF_TURNING = ra(0x800F59E4u); // (a vehicle): `sound_of_turning`
 
@@ -133,7 +131,7 @@ struct Legs {                                    // where the record has what wa
     void begin(u32 the_vehicle, walker::Part part, u32 move, AtTheEnd at_the_end, Direction direction) const;
     void step(u32 the_vehicle, walker::Part part) const;     // a frame on
     bool is_at_end(u32 the_vehicle, walker::Part part) const;
-    void sound_of_steps(CPU* c, u32 the_vehicle) const;
+    void sound_of_steps(u32 the_vehicle) const;
     void move_as_driven(u32 the_vehicle) const;              // as its driver's wishes have it: it gets up and walks
     void crouch(u32 the_vehicle) const;                      // with no driver, by getting up backwards
 private:

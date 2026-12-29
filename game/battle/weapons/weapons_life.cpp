@@ -95,7 +95,7 @@ u32 make(CPU* c) {
 void end(CPU* c) {
     const u32 the_weapon = c->r[4], flags = c->r[5];
     weapon::routines.set(the_weapon, WEAPON_ROUTINES);
-    stop_sound(c, the_weapon);
+    stop_sound(the_weapon);
     stop_drawing(c, the_weapon);
     weapon::owner.set(the_weapon, 0);
     call_game(c, ROUTINE_THING_LEAVES, the_weapon);
