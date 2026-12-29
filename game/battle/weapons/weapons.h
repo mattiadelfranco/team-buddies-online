@@ -1,14 +1,12 @@
 // weapons.h - what the rewrite's weapons_*.cpp share (family OURS_WEAPONS, recomp/weapons.inc). A weapon is the thing in
 // someone's hands or on a vehicle; its fields and those of its type are in game_records.h (weapon, weapon_type). What
-// flies out of it is another family, OURS_SHOTS: the ways to call the game's routines are the same, from shots.h.
+// flies out of it is another family, OURS_SHOTS (shots.h).
 #pragma once
 #include "game/battle/sounds/battle_sounds.h"
 #include "shots.h"
 #include "game/recompiled/region.h"
 
 namespace weapons {
-using shots::call_game;
-using shots::call_method;
 using shots::kind_of_thing;
 
 // weapons with something of their own in the code
@@ -56,7 +54,7 @@ inline void stop_sound(u32 the_weapon) {
 inline u32 kind_of_owner(CPU* c, u32 the_weapon) { return kind_of_thing(c, weapon::owner(the_weapon)); }
 inline u32 person_of_owner(CPU* c, u32 the_weapon) {
     const u32 owner = weapon::owner(the_weapon);
-    return call_method(c, thing::routines(owner), shots::PERSON, owner);
+    return call_own(c, owner, shots::PERSON);
 }
 constexpr u32 WALKS = 1;                         // person_of_owner of all that walk
 

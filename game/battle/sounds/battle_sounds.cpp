@@ -101,8 +101,8 @@ void show_sign(CPU* c, u32 which, u32 speaker) {
     const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);  // () -> its record, 0 when there are too many
     const u32 ROUTINE_MAKE_MARK = ra(0x8008C87Cu);   // (a record, a team or 0, a place, 1, a thing, how high over it, the sign)
     constexpr u32 NO_TEAM = 0, UNKNOWN_1 = 1, HEIGHT = 256;
-    const u32 effect = shots::call_game(c, ROUTINE_NEW_EFFECT);
-    shots::call_game(c, ROUTINE_MAKE_MARK, {effect, NO_TEAM, speaker + unit::POSITION, UNKNOWN_1, speaker, HEIGHT, (u32)sign});
+    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
+    call_game(c, ROUTINE_MAKE_MARK, {effect, NO_TEAM, speaker + unit::POSITION, UNKNOWN_1, speaker, HEIGHT, (u32)sign});
 }
 
 }  // namespace

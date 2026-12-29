@@ -27,18 +27,7 @@ using maths::Vector;
 using shots::clear_flag;
 using shots::set_flag;
 
-// ---------------------------------------------------------------- calling the game's routines
-// The registers stay as they were
-inline u32 ask(CPU* c, u32 routine, u32 first = 0, u32 second = 0, u32 third = 0, u32 fourth = 0) {
-    return shots::call_game(c, routine, first, second, third, fourth);
-}
-// One of the routines in the table of who is asked
-inline u32 ask_own(CPU* c, u32 one, const Field<u32>& routine, u32 first = 0, u32 second = 0, u32 third = 0) {
-    const u32 routines = thing::routines(one);
-    const s32 adjust = (s16)mem_read16(routine.at(routines) - 4);
-    return ask(c, routine(routines), one + adjust, first, second, third);
-}
-inline void end_for_good(CPU* c, u32 thing) { ask_own(c, thing, own_routine::END, shots::END_FOR_GOOD); }
+inline void end_for_good(CPU* c, u32 thing) { call_own(c, thing, own_routine::END, shots::END_FOR_GOOD); }
 
 // ---------------------------------------------------------------- the game's routines and places that several of them use
 const u32 ROUTINE_BEGIN_BUDDY = ra(0x8005EFA8u);      // (a record, is it in the battle): unit_begin

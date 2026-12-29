@@ -87,7 +87,7 @@ void step_lava(CPU* c) {
 
     const StackRoom room(c, effects::PLACE_BYTES);
     write_vector(room.address(), place);
-    place.y = (s32)shots::call_game(c, effects::ROUTINE_GROUND_HEIGHT, room.address());
+    place.y = (s32)call_game(c, effects::ROUTINE_GROUND_HEIGHT, room.address());
     write_vector(room.address(), place);
     constexpr u32 PUFFS = 4, PUFF = 6, RED = 0xC0;     // red with more or less green
     for (u32 i = 0; i < PUFFS; i++) {
@@ -113,22 +113,22 @@ void drop_gravestone(CPU* c) {
     if (scenery::flags(one) & scenery::GRAVESTONE) {
         const u32 ROUTINE_SHOW_FLASH = ra(0x80087178u);     // (an effect, -> a place, its size, how much smaller it gets)
         const u32 ROUTINE_MAKE_BODY_SINGLE = ra(0x80081BE0u);
-        shots::call_game(c, ROUTINE_SHOW_FLASH, effects::take_small_effect(c), one + thing::POSITION, 500, 250);
-        shots::call_game(c, ROUTINE_MAKE_BODY_SINGLE, one);
+        call_game(c, ROUTINE_SHOW_FLASH, effects::take_small_effect(c), one + thing::POSITION, 500, 250);
+        call_game(c, ROUTINE_MAKE_BODY_SINGLE, one);
     }
     scenery::flags.set(one, scenery::flags(one) | scenery::GRAVESTONE | scenery::FALLS);
     write_vector(one + thing::POSITION, {place.x, place.y - ABOVE, place.z});
     write_vector(one + thing::ANGLES, {0, (s32)(random_number() % 4096), 0});
     const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u);   // (-> three angles, -> the 3 x 3 matrix to make of them)
-    shots::call_game(c, ROUTINE_MATRIX_OF_ANGLES, one + thing::ANGLES, scenery::turned.at(one, 0));
+    call_game(c, ROUTINE_MATRIX_OF_ANGLES, one + thing::ANGLES, scenery::turned.at(one, 0));
     thing::skeleton.set(one, mem_read32(GRAVESTONE_MODEL));
     const u32 ROUTINE_MEASURE_SCENERY = ra(0x8008FC98u);    // (one): its body is made from its model
-    shots::call_game(c, ROUTINE_MEASURE_SCENERY, one);
+    call_game(c, ROUTINE_MEASURE_SCENERY, one);
     scenery::shown_colour.set(one, (s16)colour);
     scenery::own_colour.set(one, (s16)colour);
     thing::speed.set(one, 1, 0);
     const u32 ROUTINE_START_MOVING = ra(0x80091A50u);       // (a piece of scenery): it takes a step with the others from now on
-    shots::call_game(c, ROUTINE_START_MOVING, one);
+    call_game(c, ROUTINE_START_MOVING, one);
 }
 
 } // namespace terrain

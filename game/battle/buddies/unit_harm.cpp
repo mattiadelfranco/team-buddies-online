@@ -67,8 +67,7 @@ void stay_stunned(CPU* c, u32 buddy) {
     if (unit::stunned_steps(buddy) % STARS_EVERY) return;
     for (u32 angle = 0; angle <= (u32)ANGLE_MASK; angle += STARS_APART) {
         const u32 mark = call_game(c, ROUTINE_NEW_MARK);
-        c->r[6] = angle;
-        call_game(c, ROUTINE_SHOW_STAR, mark, buddy);
+        call_game(c, ROUTINE_SHOW_STAR, mark, buddy, angle);
     }
 }
 
@@ -76,9 +75,7 @@ void show_pain(CPU* c, u32 buddy, s32 life_left) {
     const u16 how_much = (u16)(PAIN_MOST - (life_left >> 1));
     for (u32 which = 0; which < PAIN_MARKS; which++) {
         const u32 mark = call_game(c, ROUTINE_NEW_MARK);
-        c->r[6] = which;
-        c->r[7] = how_much;
-        call_game(c, ROUTINE_SHOW_PAIN, mark, buddy);
+        call_game(c, ROUTINE_SHOW_PAIN, mark, buddy, which, how_much);
     }
 }
 

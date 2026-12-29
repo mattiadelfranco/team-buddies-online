@@ -119,7 +119,7 @@ void show_ground_in_way(CPU* c, const Vector& ground) {
     const shots::StackRoom room(c, position::SIZE);
     const auto show = [&](s32 height, u32 tint) {
         shots::write_vector(room.address(), {ground.x, height, ground.z});
-        shots::call_game(c, ROUTINE_SHOW_PICTURE, {room.address(), SIZE, PICTURE, OWN_COLOURS, tint});
+        call_game(c, ROUTINE_SHOW_PICTURE, {room.address(), SIZE, PICTURE, OWN_COLOURS, tint});
     };
     show(ground.y, RED);
     show(height_under(ground), WHITE);

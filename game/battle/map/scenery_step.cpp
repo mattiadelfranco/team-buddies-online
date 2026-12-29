@@ -24,7 +24,7 @@ void fall(CPU* c, u32 one) {
         if (speed < COMES_TO_REST_BELOW) clear_flag(scenery::flags, one, scenery::FALLS);
         else scenery::speed_y.set(one, (s16)(-speed / 4));   // it bounces
     }
-    shots::call_game(c, ROUTINE_BODY_FOLLOWS, one);
+    call_game(c, ROUTINE_BODY_FOLLOWS, one);
 }
 
 // ---------------------------------------------------------------- swinging
@@ -58,7 +58,7 @@ void swing(u32 one, u32 axis) {
 
 // Pressed flat it is as much wider as it is lower. -> whether it still springs
 bool spring_up(CPU* c, u32 one) {
-    shots::call_game(c, ROUTINE_MATRIX_OF_ANGLES, one + thing::ANGLES, thing::turned.at(one, 0));
+    call_game(c, ROUTINE_MATRIX_OF_ANGLES, one + thing::ANGLES, thing::turned.at(one, 0));
     swing(one, scenery::STRETCHED);
     if (!(thing::body_flags(one) & scenery::SQUASHED)) return false;
     const s32 higher = scenery::bend(one, scenery::STRETCHED);
@@ -79,7 +79,7 @@ void blink(u32 one) {
 }
 
 // ---------------------------------------------------------------- smoke
-void show_smoke(CPU* c, u32 place) { shots::call_game(c, ROUTINE_SHOW, SMOKE, place, 0); }
+void show_smoke(CPU* c, u32 place) { call_game(c, ROUTINE_SHOW, SMOKE, place, 0); }
 
 // A wreck smokes, first much and with a glow, then less, then no more. -> whether it still does
 bool smoke_on(CPU* c, u32 one) {
@@ -146,7 +146,7 @@ s32 random_below(s32 number) {
     return number ? drawn % number : 0;
 }
 
-s32 reach_ahead(CPU* c, u32 its_body) { return (s16)shots::call_game(c, ROUTINE_EDGE_AT, its_body, 0); }
+s32 reach_ahead(CPU* c, u32 its_body) { return (s16)call_game(c, ROUTINE_EDGE_AT, its_body, 0); }
 
 // From somewhere along one of its four walls
 void smoke_from_a_wall(CPU* c, u32 one) {
@@ -221,8 +221,8 @@ bool step(CPU* c, u32 one) {
     }
     if (has(one, scenery::GRAVESTONE)) return at_rest;
 
-    shots::call_game(c, ROUTINE_WARM_STEP, one);
-    if (shots::call_game(c, ROUTINE_FLASH_STEP, one)) at_rest = false;
+    call_game(c, ROUTINE_WARM_STEP, one);
+    if (call_game(c, ROUTINE_FLASH_STEP, one)) at_rest = false;
     if (has(one, scenery::BLINKS) && scenery::blink_steps(one)) {
         blink(one);
         at_rest = false;
@@ -231,7 +231,7 @@ bool step(CPU* c, u32 one) {
 
     if (has(one, scenery::WRECKED)) return !smoke_on(c, one);
     if (has(one, scenery::BASE)) {
-        const s32 life = (s32)shots::call_game(c, ROUTINE_LIFE_LEFT, one);
+        const s32 life = (s32)call_game(c, ROUTINE_LIFE_LEFT, one);
         if (life < HURT) {
             at_rest = false;
             shake(c, one, life);

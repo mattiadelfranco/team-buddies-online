@@ -88,7 +88,7 @@ void step_body(CPU* c, u32 one) {
     }
     if (thing::speed(one, 0) || thing::speed(one, 1) || thing::speed(one, 2)) set_flag(thing::body_flags, one, unit::MOVED);
 
-    if (kind_of_thing(c, one) != KIND_WEAPON && call_method(c, thing::routines(one), STANDS_ALONE, one))
+    if (kind_of_thing(c, one) != KIND_WEAPON && call_own(c, one, STANDS_ALONE))
         call_game(c, ROUTINE_MATRIX_OF_ANGLES, one + thing::ANGLES, thing::turned.at(one, 0));
     call_game(c, ROUTINE_CHANGE_SECTOR, one, 0);
     call_game(c, ROUTINE_BODY_FOLLOWS, one);
@@ -140,7 +140,7 @@ void flatten(CPU* c, u32 buddy, s32 ground) {
         sounds::play(SOUND, buddy + unit::POSITION, HOW_LOUD);
     }
     unit::lean_speed.set(buddy, unit::LEAN_UP, 0);
-    if (call_game(c, ROUTINE_CARRIES, buddy)) call_method(c, unit::routines(buddy), PUT_DOWN, buddy);
+    if (call_game(c, ROUTINE_CARRIES, buddy)) call_own(c, buddy, PUT_DOWN);
     if (unit::grabbed(buddy)) call_game(c, ROUTINE_GRAB, buddy, 0);
     if (unit::held_by(buddy)) call_game(c, ROUTINE_GRAB, unit::held_by(buddy), 0);
 }

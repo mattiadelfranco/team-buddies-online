@@ -10,8 +10,7 @@ namespace {
 const u32 ROUTINE_ADD = ra(0x8007AA5Cu);             // team_count_up, below
 
 void count_up(CPU* c, u32 team, u32 what) {
-    c->r[6] = 1;
-    call_game(c, ROUTINE_ADD, team, what);
+    call_game(c, ROUTINE_ADD, team, what, 1);
 }
 
 // The awards of the results, in the order of the game's pictures for them

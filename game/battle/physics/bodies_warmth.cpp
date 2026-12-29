@@ -31,7 +31,7 @@ s32 warmth_after_step(CPU* c, u32 one, s32 around) {
     constexpr s32 WARMS_SLOWLY_BELOW = -19150;        // so cold it stays for a while: 1 in a step
     const s32 warmth = thing::warmth(one);
     if (warmth < WARMS_SLOWLY_BELOW) return warmth + 1;
-    const u32 kept = call_method(c, thing::routines(one), WARMTH_KEPT, one);
+    const u32 kept = call_own(c, one, WARMTH_KEPT);
     return (s32)((u32)(warmth - around) * kept) / 4096 + around;
 }
 
@@ -65,7 +65,7 @@ void burn(CPU* c, u32 one) {
     thing::burnt.set(one, thing::burnt(one) % A_POINT);
     show_flame(c, one, at_edge, 0x808080, (u32)(warmth / A_DEGREE + 64) & 0xFFFF, 20);
     show_flame(c, one, {-at_edge.x / 2, top - thing::y(one) - OVER_TOP, -at_edge.z / 2}, 0x505050, 400, 10);
-    call_method(c, thing::routines(one), TAKE_HARM, one, lost);
+    call_own(c, one, TAKE_HARM, lost);
     if (kind_of_thing(c, one) != KIND_UNIT) return;
     call_game(c, ROUTINE_FEEL_PAIN, one + unit::MIND, lost);
     set_ending(one, unit::BURNT);

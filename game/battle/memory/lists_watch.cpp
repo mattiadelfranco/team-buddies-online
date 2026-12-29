@@ -29,7 +29,7 @@ const u32 WHO_WATCHES_IT = ra(0x800BF734u);        // -> the chain of those that
 const u32 BARE_ROUTINES = ra(0x800535B8u);         // the table of routines (watcher::routines) of one that is nothing more yet
 const u32 LINK_ROUTINES = ra(0x800535D8u);         // watch_link::routines
 const u32 ROUTINE_FREE_MEMORY = ra(0x80022FDCu);   // (what was taken): it can be used again
-constexpr shots::Method FORGET = (shots::Method)2; // (a thing): it is no more
+constexpr u32 FORGET = 2; // (a thing): it is no more
 
 // Where a table has its word for a number. NO_NUMBER gives the word before the table: the game does not look
 u32 row_of(u32 table, u32 number) { return watched_table(table) + number * 4; }
@@ -154,7 +154,7 @@ void tell_all(CPU* c, u32 what) {
     if (!ends) return;
     for (u32 link = list_ends::first(ends); link; link = watch_link::next(link)) {
         const u32 who = watch_link::other(link);
-        shots::call_method(c, watcher::routines(who), FORGET, who, what);
+        call_method(c, watcher::routines(who), FORGET, who, what);
     }
 }
 

@@ -31,10 +31,8 @@ void bring(CPU* c, u32 toy, u32 at, bool once) {
     position::z.set(place, powerup_place::z(at));
     position::y.set(place, ground_height(c, place));
     position::half_6.set(place, 0);                  // no one reads it; the game copied along what lay there
-    c->r[6] = 0;
     call_game(c, ROUTINE_EFFECT_AT, PUFF, place);
-    c->r[6] = place;
-    const u32 an_item = call_game(c, ROUTINE_PUT_ITEM, toy, 0);
+    const u32 an_item = call_game(c, ROUTINE_PUT_ITEM, toy, 0, place);
     if (an_item && once) item::steps_left.set(an_item, STAYS);
 }
 

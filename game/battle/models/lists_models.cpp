@@ -14,7 +14,6 @@
 
 namespace figures {
 
-using lists::call_game;
 
 namespace {
 

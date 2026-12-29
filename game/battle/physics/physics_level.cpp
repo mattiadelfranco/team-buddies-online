@@ -11,7 +11,6 @@
 namespace physics {
 namespace {
 
-using shots::call_game;
 using shots::vector_at;
 
 constexpr u32 LONGEST_NAME = 32;

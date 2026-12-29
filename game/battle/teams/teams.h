@@ -34,9 +34,7 @@ void show_colour_of(u32 one, u32 a_team);             // the same file
 // with `seen` its view follows one
 const u32 ROUTINE_FILL_TEAM = ra(0x80079F40u);
 inline void fill_team(CPU* c, u32 a_team, u32 least, bool steered, bool seen) {
-    c->r[6] = steered;
-    c->r[7] = seen;
-    call_game(c, ROUTINE_FILL_TEAM, a_team, least);
+    call_game(c, ROUTINE_FILL_TEAM, a_team, least, steered, seen);
 }
 
 bool is_shown_as_winner(u32 number);                 // team_end.cpp: the results name this team among the winners
@@ -57,7 +55,6 @@ private:
 
 const u32 ROUTINE_SET_CONTROL = ra(0x80057FB4u);     // (a unit, unit::BY_PLAYER or BY_COMPUTER, 0)
 inline void set_control(CPU* c, u32 one, u32 by) {
-    c->r[6] = 0;
     call_game(c, ROUTINE_SET_CONTROL, one, by);
 }
 
