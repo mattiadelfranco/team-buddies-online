@@ -2,10 +2,8 @@
 // flat faces, and flat faces with pictures of the port's own.
 //
 // The routines that write a model's faces are hooked (hd_source.cpp): which model it is (by a hash of its data), the
-// matrix it is seen with, the light, the palette. The buddies are hd_buddy.cpp's.
-#include "game/hd/buddies/buddy_pose.h"
+// matrix it is seen with, the light, the palette. The Buddies are drawn from the scene (scene_buddies.h).
 #include "game/hd/buddies/hd_buddy.h"
-#include "hd_order.h"
 #include "hd_kept.h"
 #include "game/hd/ground/hd_world.h"
 #include "game/battle/vehicles/vehicle_set.h"
@@ -41,23 +39,17 @@ Rgb deep(Rgb c, float k = 1) { auto f = [k](float v) { v /= 255; return 255 * k 
 
 // ---------------------------------------------------------------- one model as it was drawn
 struct Seen {
-    bool pole = false, near_ = false; u32 object = 0; int team = -1; int arm = -1; // hd_arms.cpp's
-    HdBuddy buddy;
-    u32 ridden = 0; int view = 0; // the vehicle it is of or in, and which view it is in
-    int group = 0; u32 unit = 0; // the buddy's whose it is, or who has it
+    bool pole = false, near_ = false; int team = -1; int arm = -1; // hd_arms.cpp's
     int age = 0, drawn = 0; // where on the screen its view is, 0: not yet
-    u32 lo = 0, hi = 0, model = 0, col = 0;
+    u32 lo = 0, hi = 0;
     u16 clut = 0, page = 0; int u = 0, v = 0;
     double m[3][3], at[3];
-    V3 light;
-    float ox = 0, oy = 0, h = 0, wide = 1, bright = 1;
+    float ox = 0, oy = 0, h = 0, wide = 1;
 };
 std::vector<Seen> s_built, s_sent;
 bool hd_model_disc(const Seen& s) { return s.arm >= 0 && hd_arm_when(s.arm) == HdArm::FIRST; }
 struct Limb { u32 lo, hi; double at[3]; int age; bool water = false, bowl = false; };
 std::vector<Limb> s_limbs; // every part of every model, for what stands around an island's hole
-struct Hull { u32 model, ridden; int view, age; double m[3][3], at[3]; };
-std::vector<Hull> s_hulls; // the parts of vehicles that somebody is in
 Seen s_open;
 bool s_on;
 
@@ -169,21 +161,18 @@ static void tell_vehicle_part(int number, u32 mesh, u32 hash) {
 }
 
 u32 hd_mesh_hash(u32 mesh) { return hash_of(mesh); }
-void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) {
+void hd_model_open(u32 model, u32 clut, u32 page, u32 pos, u32 object) {
     s_on = false;
     const u32 hash = hash_of(model);
-    const HdBuddy buddy = hd_buddy_part(hash);
     static const bool tell = getenv("TB_HD_DUMP") != nullptr;
     if (const int number = tell ? vehicle_of_object(object) : -1; number >= 0) tell_vehicle_part(number, model, hash);
-    if (tell) { static std::map<u32, u32> told; if (told.insert({hash, model}).second) plog("model %08X hash %08X buddy %d\n", model, hash, (int)buddy.part); }
+    if (tell) { static std::map<u32, u32> told; if (told.insert({hash, model}).second) plog("model %08X hash %08X buddy %d\n", model, hash, (int)hd_buddy_part_of(hash)); }
     Seen s;
-    s.buddy = buddy; s.group = hd_buddy_group(); s.unit = s.group ? object : 0; s.lo = pos; s.model = model; s.col = col & 0xFFFFFF;
+    s.lo = pos;
     s.clut = (u16)(clut >> 16); s.page = (u16)page; s.u = clut & 255; s.v = clut >> 8 & 255;
     auto half = [](u32 reg, int k) { const u32 w = gte_read_ctrl(reg + (u32)k / 2); return (double)(s16)(k & 1 ? w >> 16 : w); };
     for (int k = 0; k < 9; k++) s.m[k / 3][k % 3] = half(0, k) / 4096;
     for (int k = 0; k < 3; k++) s.at[k] = gte_fine_tr(k);
-    buddy_pose(buddy, s.m, s.at);
-    s.light = unit({(float)half(8, 0), (float)half(8, 1), (float)half(8, 2)});
     s.ox = (float)((s32)gte_read_ctrl(24) / 65536.0); s.oy = (float)((s32)gte_read_ctrl(25) / 65536.0);
     s.h = (float)(gte_read_ctrl(26) & 0xFFFF);
     s.wide = g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.f : 1.f;
@@ -197,15 +186,8 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) 
     }
     s.near_ = hash == 0xC26660ABu;
     s.pole = hash == 0x6F32AFB5u; // a base's flag
-    if (s.arm >= 0 && hd_arm_world(s.arm)) { s.object = object; s.team = team_of_base(object); }
+    if (s.arm >= 0 && hd_arm_world(s.arm)) s.team = team_of_base(object);
     if (s_limbs.size() < 4096) s_limbs.push_back({pos, pos, {s.at[0], s.at[1], s.at[2]}, 0, hash == 0x6B7365CEu || hash == 0x3B5C3A05u || hash == 0xDF3DC8B5u, hash == 0x5618E8C5u});
-    s.view = hd_src_views();
-    s.ridden = hd_buddy_ridden();
-    if (s.ridden && !buddy.part && s_hulls.size() < 1024) {
-        Hull h{model, s.ridden, s.view, 0, {}, {}};
-        for (int r = 0; r < 3; r++) { h.at[r] = s.at[r]; for (int c = 0; c < 3; c++) h.m[r][c] = s.m[r][c]; }
-        s_hulls.push_back(h);
-    }
     s_hill_open = hill_of(hash);
     if (s_hill_open) {
         Hill h;
@@ -221,7 +203,7 @@ void hd_model_open(u32 model, u32 clut, u32 page, u32 col, u32 pos, u32 object) 
         for (int r = 0; r < 3; r++) h.foot[r] = s.m[r][0] * foot + s.at[r];
         s_hills.push_back(h);
     }
-    if (s.arm < 0 && !buddy.part) return;
+    if (s.arm < 0) return;
     s_open = s;
     s_on = true;
 }
@@ -244,71 +226,10 @@ void hd_model_forget(u32 lo, u32 hi) { // the packets there are written over
     s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](const Seen& s) { return s.lo >= lo && s.lo < hi; }), s_built.end());
     s_limbs.erase(std::remove_if(s_limbs.begin(), s_limbs.end(), [&](const Limb& l) { return l.lo >= lo && l.lo < hi; }), s_limbs.end());
 }
-// How high the opening that a body comes out of is on it: where the body's middle goes through a face of the vehicle, the highest.
-// The game sorts the faces of the two, and its body goes down into the hull; the port's, in one piece, ends at the rim.
-static float rim_of(const Seen& body) {
-    double best = 0;
-    for (const Hull& h : s_hulls) {
-        if (h.ridden != body.ridden || h.view != body.view) continue;
-        double back[3][3], from[3], along[3];
-        const double (&m)[3][3] = h.m;
-        const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-        if (std::fabs(det) < 1e-9) continue;
-        for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) {
-            const int a = (c + 1) % 3, e = (c + 2) % 3, d = (r + 1) % 3, f = (r + 2) % 3;
-            back[r][c] = (m[a][d] * m[e][f] - m[a][f] * m[e][d]) / det;
-        }
-        for (int r = 0; r < 3; r++) {
-            from[r] = along[r] = 0;
-            for (int c = 0; c < 3; c++) { from[r] += back[r][c] * (body.at[c] - h.at[c]); along[r] += back[r][c] * body.m[c][0]; }
-        }
-        double corner[64][3] = {};
-        auto face = [&](int i, int j, int k) {
-            double p[3], q[3], n[3], o[3];
-            for (int r = 0; r < 3; r++) { p[r] = corner[j][r] - corner[i][r]; q[r] = corner[k][r] - corner[i][r]; o[r] = from[r] - corner[i][r]; }
-            for (int r = 0; r < 3; r++) n[r] = along[(r + 1) % 3] * q[(r + 2) % 3] - along[(r + 2) % 3] * q[(r + 1) % 3];
-            const double d = p[0] * n[0] + p[1] * n[1] + p[2] * n[2];
-            if (std::fabs(d) < 1e-6) return;
-            const double u = (o[0] * n[0] + o[1] * n[1] + o[2] * n[2]) / d;
-            for (int r = 0; r < 3; r++) n[r] = o[(r + 1) % 3] * p[(r + 2) % 3] - o[(r + 2) % 3] * p[(r + 1) % 3];
-            const double v = (along[0] * n[0] + along[1] * n[1] + along[2] * n[2]) / d, x = (q[0] * n[0] + q[1] * n[1] + q[2] * n[2]) / d;
-            if (u < 0 || v < 0 || u + v > 1) return;
-            if (x < 250) best = std::max(best, x);
-        };
-        u32 a = h.model; // as the game reads it (ENG 800AFBF8)
-        for (int guard = 0; guard < 4096; guard++) {
-            const u32 w = mem_read32(a);
-            if (!w) break;
-            const int f[4] = {(int)(w & 63), (int)(w >> 6 & 63), (int)(w >> 12 & 63), (int)(w >> 18 & 63)};
-            if (!(w >> 31)) {
-                static const u32 AT[3][3] = {{4, 6, 36}, {8, 10, 16}, {12, 14, 18}};
-                for (int k = 0; k < 3; k++) for (int r = 0; r < 3; r++) corner[f[k]][r] = (s16)mem_read16(a + AT[k][r]);
-                a += 40;
-                continue;
-            }
-            face(f[0], f[1], f[2]);
-            if (f[3]) face(f[1], f[2], f[3]);
-            a += w >> 30 & 1 ? 12 : 4;
-        }
-    }
-    return best > 0 ? (float)(std::lround(best / 4) * 4) : 0.f;
-}
-
 void hd_model_list() { // a list goes out: which of the models noted are in it is asked packet by packet
     s_sent.clear();
     for (Seen& s : s_built) if (s.age < 100) s_sent.push_back(s);
     std::sort(s_sent.begin(), s_sent.end(), [](const Seen& a, const Seen& b) { return a.lo < b.lo; });
-    std::unordered_map<int, const Seen*> bodies; // hands move with theirs
-    for (const Seen& s : s_sent) if (s.buddy.part == HdBuddy::BODY) bodies[s.buddy.group] = &s;
-    if (!s_hulls.empty()) {
-        for (Seen& s : s_sent) if (s.buddy.part == HdBuddy::BODY && s.ridden) s.buddy.rim = rim_of(s);
-    }
-    for (Seen& s : s_sent) {
-        auto b = bodies.find(s.buddy.group);
-        if (b == bodies.end()) continue;
-        s.buddy.rim = b->second->buddy.rim;
-        for (int r = 0; r < 3; r++) { s.buddy.bat[r] = b->second->at[r]; for (int c = 0; c < 3; c++) s.buddy.bm[r][c] = b->second->m[r][c]; }
-    }
 }
 HdArm hd_model_arm(int which) {
     const int arm = s_sent[(size_t)which].arm;
@@ -430,7 +351,6 @@ int hd_model_stands(int which, u32 addr) {
     return 0;
 }
 void hd_model_sent() {
-    s_hulls.erase(std::remove_if(s_hulls.begin(), s_hulls.end(), [](Hull& h) { return ++h.age > 2; }), s_hulls.end());
     s_hills.erase(std::remove_if(s_hills.begin(), s_hills.end(), [](Hill& h) { return ++h.age > 2; }), s_hills.end());
     std::unordered_map<u32, bool> gone;
     for (const Seen& s : s_sent) if (s.age == 100) gone[s.lo] = true;
@@ -447,7 +367,7 @@ bool all_white(u16 clut) { // hit, or giving an order: every colour of the palet
 }
 const u16* palette_at(u16 clut) { return gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16; }
 Rgb colour_in(const u16* p, int place) { return {(p[place] & 31) * 255 / 31.f, (p[place] >> 5 & 31) * 255 / 31.f, (p[place] >> 10 & 31) * 255 / 31.f}; }
-Rgb team_in(const u16* p, float* how_far = nullptr) { // the team with a colour of its own in the palette; how_far: from that colour
+Rgb team_in(const u16* p, float& how_far) { // the team with a colour of its own in the palette; how_far: from that colour
     Rgb team = TEAMS[0];
     float best = 1e9f;
     for (Rgb t : TEAMS) for (int i = 1; i < 16; i++) {
@@ -455,7 +375,7 @@ Rgb team_in(const u16* p, float* how_far = nullptr) { // the team with a colour 
         const float d = std::fabs(c.r - t.r) + std::fabs(c.g - t.g) + std::fabs(c.b - t.b);
         if (d < best) { best = d; team = t; }
     }
-    if (how_far) *how_far = best;
+    how_far = best;
     return team;
 }
 Rgb most_vivid_in(const u16* p) {
@@ -464,24 +384,28 @@ Rgb most_vivid_in(const u16* p) {
     for (int i = 2; i < 16; i++) if (vivid(colour_in(p, i)) > vivid(most)) most = colour_in(p, i);
     return most;
 }
+// What the port's drawing `arm` wears for a thing with this palette: its team's colours, and one of ours that is nobody's - a lamp on
+// or off, a bench of one park or the other - the colour that its palette is there for
+void colours_of_palette(int arm, u16 clut, Rgb& cloth, Rgb& band) {
+    constexpr float A_TEAMS = 20;                  // the palettes' rounding of a team's colour is less than that
+    const u16* p = palette_at(clut);
+    float how_far = 0;
+    team_of(team_in(p, how_far), cloth, band);
+    if (how_far <= A_TEAMS || !hd_arm_loose(arm)) return;
+    cloth = most_vivid_in(p);
+    band = by(cloth, 0.64f);
+}
 void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out) {
     HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {s_light.x, s_light.y, s_light.z}, 1.5f * line_w / s.h * (float)s.at[2], all_white(s.clut), turn, {}};
-    const u16* p = palette_at(s.clut);
     Rgb cloth, band;
-    float how_far = 0;
-    team_of(team_in(p, &how_far), cloth, band);
-    constexpr float A_TEAMS = 20;                  // the palettes' rounding of a team's colour is less than that
-    if (how_far > A_TEAMS && hd_arm_loose(s.arm)) { // nobody's, a lamp on or off, a bench of one park or the other: the colour its palette is there for
-        cloth = most_vivid_in(p);
-        band = by(cloth, 0.64f);
-    }
+    colours_of_palette(s.arm, s.clut, cloth, band);
     if (s.team >= 0) { // a world's base is as its buddies are
         const u8 (&own)[2][3] = hd_buddy_team(s.team);
         cloth = {(float)own[0][0], (float)own[0][1], (float)own[0][2]};
         band = s.team == 8 ? by(cloth, 0.8f) : Rgb{(float)own[1][0], (float)own[1][1], (float)own[1][2]}; // the yellow buddies' dark one is brown
     }
     // the rings of a flag's pole: the palette has their colour in its tenth place, and a yellow no team's is
-    if (s.pole) cloth = band = colour_in(p, 9);
+    if (s.pole) cloth = band = colour_in(palette_at(s.clut), 9);
     if (hd_model_disc(s)) { // the story map's eight, a palette each: the icing, and the patches on it
         static const Rgb OF[8][2] = {{{240, 188, 74}, {214, 152, 48}}, {{98, 184, 74}, {60, 146, 62}}, {{244, 248, 253}, {204, 220, 238}}, {{66, 160, 88}, {36, 122, 72}},
                                      {{132, 200, 74}, {82, 162, 58}}, {{178, 206, 70}, {138, 170, 46}}, {{92, 204, 130}, {48, 166, 102}}, {{236, 224, 190}, {206, 188, 148}}};
@@ -495,95 +419,22 @@ void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out) {
 }
 } // namespace
 
-void hd_team_of_palette(u16 palette, float (&cloth)[3], float (&band)[3]) {
+void hd_arm_colours(int which, u16 palette, float (&cloth)[3], float (&band)[3]) {
     Rgb of_cloth, of_band;
-    team_of(team_in(palette_at(palette)), of_cloth, of_band);
+    colours_of_palette(which, palette, of_cloth, of_band);
     cloth[0] = of_cloth.r; cloth[1] = of_cloth.g; cloth[2] = of_cloth.b;
     band[0] = of_band.r; band[1] = of_band.g; band[2] = of_band.b;
 }
 
-// ---------------------------------------------------------------- what is before what of a buddy and the things it has
-static void place_of(Seen& s) {
-    HdBuddy& b = s.buddy;
-    for (int r = 0; r < 3; r++) { b.at[r] = s.at[r]; for (int c = 0; c < 3; c++) b.m[r][c] = s.m[r][c]; }
-    b.ox = s.ox; b.oy = s.oy; b.h = s.h; b.wide = s.wide;
-}
-static std::vector<hd_order::Cut> s_cuts;
-static std::vector<HdTurn> s_plan; // the parts of buddies in this list, as they are drawn
-
-static hd_order::Thing thing_of(const HdTurn& t) {
-    Seen& s = s_sent[(size_t)t.which];
-    if (s.arm < 0) place_of(s);
-    hd_order::Thing o;
-    o.round = s.arm < 0 ? &s.buddy : nullptr;
-    o.model = s.arm; o.turn = t.turn;
-    for (int r = 0; r < 3; r++) { o.at[r] = s.at[r]; for (int c = 0; c < 3; c++) o.m[r][c] = s.m[r][c]; }
-    o.ox = s.ox; o.oy = s.oy; o.h = s.h; o.wide = s.wide;
-    return o;
-}
-
-void hd_model_order(std::vector<HdTurn>& turns) {
-    s_cuts.clear();
-    s_plan.clear();
-    std::map<int, std::vector<HdTurn>> groups;
-    for (const HdTurn& t : turns) if (const int g = s_sent[(size_t)t.which].group) groups[g].push_back(t);
-    turns.erase(std::remove_if(turns.begin(), turns.end(), [](const HdTurn& t) { return s_sent[(size_t)t.which].group != 0; }), turns.end());
-    for (auto& g : groups) {
-        std::vector<HdTurn>& own = g.second;
-        std::stable_sort(own.begin(), own.end(), [](const HdTurn& a, const HdTurn& b) { return a.at < b.at; });
-        std::vector<hd_order::Thing> things;
-        for (const HdTurn& t : own) things.push_back(thing_of(t));
-        // where they go in the list: the body stays, the others move as little as that order asks for
-        std::vector<HdTurn> o;
-        std::vector<bool> placed(own.size());
-        size_t body = 0;
-        for (const hd_order::Piece& piece : hd_order::of(things)) {
-            HdTurn t = own[piece.of];
-            placed[piece.of] = true;
-            if (things[piece.of].round && things[piece.of].round->part == HdBuddy::BODY) body = o.size();
-            if (!piece.cut.empty()) { t.cut = (int)s_cuts.size(); s_cuts.push_back(piece.cut); }
-            o.push_back(t);
-        }
-        for (size_t i = body; i-- > 0;) o[i].at = std::min(o[i].at, o[i + 1].at);
-        for (size_t i = body + 1; i < o.size(); i++) o[i].at = std::max(o[i].at, o[i - 1].at);
-        for (size_t i = 0; i < own.size(); i++) if (!placed[i]) o.push_back(own[i]);
-        turns.insert(turns.end(), o.begin(), o.end());
-        s_plan.insert(s_plan.end(), o.begin(), o.end());
-    }
-}
-
 // a weapon or a thing, the faces turned away left out
-const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn, int cut) {
+const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn) {
     static HdShown out;
-    if (cut >= 0) { // a piece of it: worked out here, and cut on the screen, where w is on a line with the corners' x * w and y * w
-        hd_model_draw(which, line_w, view, turn);
-        hd_order::cut(out, s_cuts[(size_t)cut]);
-        return out;
-    }
     out.clear();
     if (which < 0 || which >= (int)s_sent.size()) return out;
-    s_sent[(size_t)which].drawn = view;
-    const Seen& s = s_sent[(size_t)which];
-    if (s.arm >= 0) {
-        draw_arm(s, line_w, turn, out);
-        if (s.group && s.unit) out.who = s.unit ^ (u32)(s.arm + 1) << 2;
-        return out;
-    }
-    return out;
-}
-
-// the model as it is seen now, for hd_buddy_draw(); null: nothing to draw
-const HdBuddy* hd_model_shown(int which, float line_w, int view) {
-    if (which < 0 || which >= (int)s_sent.size()) return nullptr;
     Seen& s = s_sent[(size_t)which];
     s.drawn = view;
-    HdBuddy& b = s.buddy;
-    if (b.part == HdBuddy::HIDDEN) return nullptr;
-    place_of(s);
-    b.line = line_w;
-    b.light[0] = s_light.x; b.light[1] = s_light.y; b.light[2] = s_light.z;
-    hd_buddy_lit(b, s.col, all_white(s.clut));
-    return &b;
+    if (s.arm >= 0) draw_arm(s, line_w, turn, out);
+    return out;
 }
 
 // ---------------------------------------------------------------- pictures: flat faces painted with exact shapes
@@ -1387,21 +1238,8 @@ float hd_picture_light(const HdVertex (&q)[3], int game) {
     return lit(n, 0.62f);
 }
 
-// the glow the game draws on a hat: the bodies drawn here have none
-bool hd_model_glow(float x, float y, float size) {
-    for (const Seen& s : s_sent) {
-        if (s.buddy.part != HdBuddy::BODY) continue;
-        double c[3];
-        for (int r = 0; r < 3; r++) c[r] = s.m[r][0] * 290 + s.at[r];
-        if (c[2] < 16) continue;
-        const float k = (float)(s.h / c[2]);
-        if (std::hypot((x - (s.ox + (float)c[0] * k * s.wide)) / s.wide, y - (s.oy + (float)c[1] * k)) < 200 * k && size < 200 * k) return true;
-    }
-    return false;
-}
-
-// the parts of a unit already drawn when its shade comes: they go over it again
-std::vector<HdTurn> hd_model_over(const HdVertex (&q)[4], int view) {
+// the models already drawn when their shade comes: they go over it again
+std::vector<int> hd_model_over(const HdVertex (&q)[4], int view) {
     std::vector<int> o;
     float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
     for (const HdVertex& v : q) { x0 = std::min(x0, v.x); x1 = std::max(x1, v.x); y0 = std::min(y0, v.y); y1 = std::max(y1, v.y); }
@@ -1414,68 +1252,10 @@ std::vector<HdTurn> hd_model_over(const HdVertex (&q)[4], int view) {
         o.push_back((int)i);
     }
     std::stable_sort(o.begin(), o.end(), [](int a, int b) { return s_sent[(size_t)a].at[2] > s_sent[(size_t)b].at[2]; });
-    std::vector<HdTurn> turns;
-    std::unordered_set<int> done; // a buddy's all at once
-    for (int i : o) {
-        const int g = s_sent[(size_t)i].group;
-        if (!g) turns.push_back({i, 0, HdPacket::WHOLE});
-        else if (done.insert(g).second) for (const HdTurn& t : s_plan) if (s_sent[(size_t)t.which].group == g && std::find(o.begin(), o.end(), t.which) != o.end()) turns.push_back(t);
-    }
-    return turns;
+    return o;
 }
 
 // the shade under a unit or a crate, for the game's blot of 32 texels: the mock-up's soft round one, a little away from the light
-int hd_model_group(int which) { return s_sent[(size_t)which].group; }
-
-// The game places a unit's round shade (its "blot") on the screen by numbers of its own, so nothing says how far away it is.
-// This works it out from the buddy the blot belongs to: the one it lies straight under. Each corner's w becomes its distance.
-// False: no buddy is over it, or the view's camera is not known.
-bool hd_model_shade_far(HdVertex (&corners)[4]) {
-    if (!s_world) return false;
-    const float UNIT = 1 / 4096.f;            // one of the game's units of length, in w's
-    const float STANDING = 70 * UNIT;         // a standing buddy's body over its blot, as it sways: 45 to 91
-    const float LOWEST = -70 * UNIT;          // it can seem under the blot, whose place is a rough one
-    const float ASIDE = 120 * UNIT;           // how far beside the body's upright line the blot may be: a body leans, by 47 asleep
-    const float UNDER_FEET = 0.99f;           // nearer than the ground (GROUND_BACK puts that farther away), farther than the feet
-    const double NEAREST = 16;                // closer to the camera a part is not drawn
-    HdVertex middle = corners[0];
-    middle.x = (corners[0].x + corners[1].x + corners[2].x + corners[3].x) / 4;
-    middle.y = (corners[0].y + corners[1].y + corners[2].y + corners[3].y) / 4;
-    middle.w = 1;
-    auto place_of = [&](const Seen& part) { // in the view
-        HdVertex on_screen = middle;
-        on_screen.x = (float)(part.ox + part.at[0] * part.h / part.at[2] * part.wide);
-        on_screen.y = (float)(part.oy + part.at[1] * part.h / part.at[2]);
-        on_screen.w = (float)part.at[2] * UNIT;
-        return seen_at(on_screen);
-    };
-    // where the line from the camera through the blot's middle passes the upright line through a body
-    const V3 ray = seen_at(middle), aside = unit(cross(ray, s_up)), across = cross(ray, aside);
-    float best = 1e9f, level = 0; // level: how high the blot lies, from the camera
-    int buddy = 0;
-    for (const Seen& part : s_sent) {
-        if (part.buddy.part != HdBuddy::BODY || part.at[2] < NEAREST) continue;
-        const V3 body = place_of(part);
-        const float over = dot(body, across) / dot(s_up, across), beside = std::fabs(dot(body, aside));
-        const float unlike = std::fabs(over - STANDING) + beside;
-        if (beside > ASIDE || over < LOWEST || unlike >= best) continue;
-        best = unlike; // of several, the one whose place is most like a standing buddy's
-        level = dot(body, s_up) - over;
-        buddy = part.group;
-    }
-    if (best == 1e9f) return false;
-    for (const Seen& part : s_sent) { // never over its feet
-        const bool boot = part.buddy.part >= HdBuddy::BOOT && part.buddy.part <= HdBuddy::BOOT_FAR_LEFT;
-        if (boot && part.group == buddy && part.at[2] >= NEAREST) level = std::min(level, dot(place_of(part), s_up));
-    }
-    for (HdVertex& corner : corners) { // on the level ground there
-        corner.w = 1;
-        corner.w = level / dot(seen_at(corner), s_up) * UNDER_FEET;
-        if (!(corner.w > 0)) return false;
-    }
-    return true;
-}
-
 const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4]) {
     static std::vector<HdVertex> out;
     out.clear();

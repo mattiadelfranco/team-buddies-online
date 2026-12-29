@@ -66,5 +66,10 @@ bool hd_solid_ahead(const HdSolid& s, const HdBodySeen& how); // all of it is be
 bool hd_solid_box(const HdSolid& s, const HdBodySeen& how, float (&box)[4]); // it lies within: x0 y0 x1 y1 on the screen; false: not known, some of it is too near
 void hd_solid_run(const HdShown& s, const HdShown::Run& r, std::vector<HdVertex>& out); // its triangles, worked out on the processor
 void hd_solid_all(const HdShown& s, std::vector<HdVertex>& out);      // ... of all runs
+
+// A thing flashes in a colour: white when it is hit, red, green or yellow when an order is about it
+struct HdFlash { u8 r = 255, g = 255, b = 255; bool is_white() const { return r == 255 && g == 255 && b == 255; } };
+HdFlash hd_flash_of(u32 light);                 // the light the game puts on it then (800BCB74: white hit, red to attack, green to defend, yellow to build), 0x80 being all
+void hd_flash_in(HdShown& s, HdFlash colour);   // what was drawn all white, in that colour: on the processor, the card has only white
 HdBodySeen hd_seen_between(const HdBodySeen& a, const HdBodySeen& b, float t);
 void hd_seen_ride(const HdBodySeen& from, const HdBodySeen& to, HdVertex* v, size_t n); // triangles seen as in `from`, as they are in `to`

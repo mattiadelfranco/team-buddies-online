@@ -74,4 +74,3 @@
     {"GAME", 0x800EA85Cu, "mem_read16", "type_if_ball"},
     {"GAME", 0x800EAAD4u, "mem_read16", "type_if_ball"},
     {"GAME", 0x800EB65Cu, "mem_read16", "type_if_ball"},
-    {"SYS", 0x8003F7A0u, "mem_read16", "type_if_ball"},

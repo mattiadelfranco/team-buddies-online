@@ -112,7 +112,7 @@ Place place_of(u32 a_view, u32 its_picture) {
 }  // namespace big_word
 
 // ENG 800A5EA4 (view::word, 0: the one it has; a view): the port draws the word itself (hd_words.cpp)
-bool view_big_word(CPU* c) {
+void view_big_word(CPU* c) {
     using namespace big_word;
     constexpr u32 FIND_PICTURES = 1;                      // in the place of a word, and no view
     const u32 word = c->r[4], a_view = c->r[5];
@@ -122,5 +122,4 @@ bool view_big_word(CPU* c) {
         darken_behind_results(a_view);
         go_on(a_view);
     }
-    return true;
 }

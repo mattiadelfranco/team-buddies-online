@@ -6,6 +6,7 @@
 // Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/lists.h"
+#include "game/data/disc_files.h"
 #include "figures.h"
 #include "models.h"
 #include "game/recompiled/region.h"
@@ -21,8 +22,6 @@ const u32 MODEL_COUNT = ra(0x800C05D4u);           // u16
 const u32 MODELS = ra(0x800BE0E4u);                // -> each model, by its number; 0 none
 const u32 MODEL_ROWS = ra(0x800BE56Cu);            // for each kind of thing -> its row of numbers of models, s16; 0 none
 
-const u32 ROUTINE_READ_FILE = ra(0x8003D234u);     // (which of the disc's files, at which end of the memory) -> where it will be
-const u32 ROUTINE_END_LOADING = ra(0x8003D084u);   // (): waits until it is there
 const u32 ROUTINE_MAKE_MODEL = ra(0x8009EA9Cu);    // (a model as the disc has it, nothing, 0) -> the model
 const u32 ROUTINE_COLOURS = ra(0x800413A4u);       // (a named_picture) -> its colour_table, 0 none
 
@@ -120,8 +119,7 @@ u32 model_numbered(s16 number) { return number == NO_MODEL ? 0 : mem_read32(MODE
 u32 model_of(u32 kind, u32 which) { return model_numbered(number_of_model(kind, which)); }
 
 s16 read_models(CPU* c, s16 which_file) {
-    const u32 file = call_game(c, ROUTINE_READ_FILE, (u32)(s32)which_file, battle_storage::ABOVE);
-    call_game(c, ROUTINE_END_LOADING);
+    const u32 file = load_disc_file((u32)(s32)which_file, battle_storage::ABOVE);
     if (parted_file::mark(file) == parted_file::MARK) {
         for (u32 number = 0; number < parted_file::count(file); number++)
             add_model(call_game(c, ROUTINE_MAKE_MODEL, parted_file::part(file, number)));

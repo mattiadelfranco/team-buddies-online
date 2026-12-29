@@ -106,15 +106,14 @@ void follow_in_view(CPU* c, u32 a_view, u32 one) {
 }
 
 // ENG 800A0130 (a unit that is gone): each view that followed it goes to another, or shows no one
-bool team_views_leave(CPU* c) {
+void team_views_leave(CPU* c) {
     const u32 gone = c->r[4];
     for (u32 i = 0; i < view_count(); i++)
         if (view::unit(view_at(i)) == gone) leave_for_another(c, i, gone);
-    return true;
 }
 
 // ENG 800A0454 (), once a step: a player who asked, or whose unit is dying, goes on to the next one of the team
-bool team_views_step(CPU* c) {
+void team_views_step(CPU* c) {
     for (u32 i = 0; i < view_count(); i++) {
         const u32 a_view = view_at(i);
         if (const u32 wait = view::wait_steps(a_view)) {
@@ -123,5 +122,4 @@ bool team_views_step(CPU* c) {
         }
         if (view::wants_next(a_view)) go_on_to_next(c, i, a_view);
     }
-    return true;
 }

@@ -6,7 +6,6 @@
     {"GAME", 0x800EC2E0u, "if (rules_are_ours()) { mode_map_sensor(c); return; }"},
     {"GAME", 0x800EC4F4u, "if (rules_are_ours()) { mode_count_vehicles(c); return; }"},
     {"GAME", 0x800EC59Cu, "if (rules_are_ours()) { mode_count_items(c); return; }"},
-    {"GAME", 0x800EC824u, "if (mem_read32(SCRIPT_HAS_PARTS)) { mode_zones_at(c); return; }"},
     {"GAME", 0x800EC964u, "if (rules_are_ours()) { mode_count_unit(c); return; }"},
     {"GAME", 0x800ECC2Cu, "if (rules_are_ours()) { mode_count_vehicle(c); return; }"},
     {"GAME", 0x800ECCACu, "if (rules_are_ours()) { mode_count_item(c); return; }"},
@@ -22,7 +21,7 @@
     // a turn of the match, which the rules are a part of (game/battle/match/match_turn.cpp)
     {"ENG", 0x800A512Cu, "if (ours(OURS_TURN)) { match_turn(c); return; }"},
     // what a level says of the ways on its map (game/battle/map/level_ways.cpp). ENG 800821A4 and 80082D08 are parts of these that nothing
-    // else calls. ENG 80082140 and 80082180 the compiler made, for the start of the program
+    // else calls.
 #define RULES(module, address, mine) {module, address, "if (ours_run(c, OURS_RULES, " #address ", " #mine ")) return;"}
     RULES("ENG", 0x80081DDCu, level_outlines_read),
     RULES("ENG", 0x80081ED0u, level_rounds_read),
@@ -58,6 +57,9 @@
     RULES("ENG", 0x80083C14u, timed_powerups_begin),
     RULES("ENG", 0x8008397Cu, timed_powerups_read),
     RULES("ENG", 0x80083C40u, timed_powerups_step),
+    // what others ask of the sensors
+    RULES("GAME", 0x800EC824u, mode_zones_at),
+    RULES("GAME", 0x800ECE48u, mode_sensor_takes_type),
     // the special crates, one of them the ball of Bomb Ball (game/battle/crates/special_crates.cpp). GAME 800EB08C, 800EB188, 800EB3A0 and
     // 800EB544 are parts of the step
     RULES("GAME", 0x800EA678u, special_crate_record),
