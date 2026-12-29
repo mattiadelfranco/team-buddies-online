@@ -35,4 +35,4 @@ const ByTable BY_TABLE{0};
 
 // No family has types of its own yet. The first one that does puts them here: its marks are looked for before BY_TABLE answers.
 const Thing& type_of_thing(u32) { return BY_TABLE; }
-const Watcher& type_of_watcher(u32) { return BY_TABLE; }
+const Observer& type_of_observer(u32) { return BY_TABLE; }
