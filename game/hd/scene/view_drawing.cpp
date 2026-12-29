@@ -8,11 +8,12 @@
 #include "view_drawing.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"
-#include "game/battle/weapons/shots.h"   // call_game, kind_of_thing
+#include "game/battle/weapons/shots.h"   // kind_of_thing
 #include "game/console/picture_packets.h"
 #include "game/hd/ground/hd_world.h"     // hd_on
 #include "game/hud/big_word.h"
 #include "game/hud/hud_results.h"
+#include "game/recompiled/game_call.h"
 #include "game/recompiled/rec.h"
 
 namespace view_drawing {
@@ -70,7 +71,7 @@ void draw(CPU* c, u32 part_of_screen, u32 its_camera, u32 view) {
     darken_behind_results(view);
     big_word::go_on(view);
     read_panels(c, its_camera, view);
-    shots::call_game(c, ROUTINE_TAKE_PART_OF_SCREEN, part_of_screen);
+    call_game(c, ROUTINE_TAKE_PART_OF_SCREEN, part_of_screen);
     put_scene_in_picture();
 }
 
