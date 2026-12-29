@@ -12,7 +12,7 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/memory/team_table.h"
 #include "game/battle/physics/physics.h"
-#include "game/console/custom_level_routines.h"
+#include "game/data/custom_level_routines.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/map/scenery.h"
 #include "game/battle/physics/bodies.h"

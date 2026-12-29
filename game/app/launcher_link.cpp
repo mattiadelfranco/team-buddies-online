@@ -11,7 +11,7 @@
 // The battles (every 2 s; battle_list.cpp): "TBMAPS 1 map:type/most,type/most;map:..." (BATTLE SELECT's maps:
 // each record's battle type as the records hold it and the most players) and "TBTEXT 1 limits=a|b|.. toys=a|b|.."
 // (the rows' words in the game's text, in English; seconds=: what the limits stand for, points=: the score that POINTS
-// stands for in each battle type), and what the toys are ("TBTOYS", "TBNAMES": cdrom.cpp cd_toys_lines). The host's launcher answers with "battle TYPE MAP LIMIT TOYS"
+// stands for in each battle type), and what the toys are ("TBTOYS", "TBNAMES": launcher_toys.cpp). The host's launcher answers with "battle TYPE MAP LIMIT TOYS"
 // (netplay_set_battle: it comes with START) or "battle off", and "rules RADAR STATS REFEREE" (netplay_set_rules: the
 // host's rules for the match, MatchRules; REFEREE 1: the match server as input referee). When a session ends: "TBBYE 1 why".
 // The host's or the solo player's own set, what the crates build and the weapons that needs: "weapons STAMP FILES"
@@ -43,6 +43,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include "launcher_files.h"
 #include "game/battle/match/battle_program.h"
 #include "game/battle/match/battle_list.h"
 #include "game/battle/match/match_turn.h"
@@ -344,7 +345,7 @@ void launcher_link_tick() {
     const long long t = now_ms();
     if (!netplay_active() && t - s_maps_ms >= 2000) { // the battles, for the launcher's choice
         s_maps_ms = t;
-        const std::string ml = battle_list_lines() + "\n" + cd_toys_lines();
+        const std::string ml = battle_list_lines() + "\n" + launcher_toys();
         for (size_t at = 0; at < ml.size();) { // one datagram a line: TBMAPS, TBTEXT, TBPACKS, TBBUDDIES, TBARMED, TBTOYS, TBNAMES
             size_t nl = ml.find('\n', at);
             if (nl == std::string::npos) nl = ml.size();

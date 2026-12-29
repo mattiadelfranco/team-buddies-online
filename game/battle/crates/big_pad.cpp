@@ -11,13 +11,12 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/console/psx.h"
+#include "game/data/custom_levels.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 #include "big_pad_routines.h"
 #include "crates.h"
-
-const std::vector<std::pair<int, int>>* pack_big_pad();   // cdrom.cpp: the picked level's crates, null when its pads are the game's
 
 namespace {
 const u32 TOYS = ra(0x80117E94u), GAME_PLACES = 18;      // a pointer to each toy's record, 0 none
@@ -116,7 +115,10 @@ bool too_many(u32 toy) {
 }
 } // namespace
 
-bool big_pad() { return pack_big_pad() != nullptr; }
+bool big_pad() {
+    const tbmap::Map* const level = custom_levels::picked();
+    return level && level->big_pads;
+}
 u32 big_pad_width(u32 width) { return big_pad() ? (u32)BIG : width; }
 u32 big_pad_more() { return big_pad() ? MORE_PLACES : 0; }
 
@@ -125,11 +127,11 @@ u32 big_pad_toy(u32 at) { return big_pad() && at >= TOYS + 4 * GAME_PLACES ? BIG
 
 // the battle's toys were read: the big piles' are added
 void big_pad_toys() {
-    const auto* crates = pack_big_pad();
-    if (!crates) return;
+    if (!big_pad()) return;
+    const std::vector<std::pair<int, int>>& crates = custom_levels::picked()->crates;
     for (u32 i = 0; i < MORE_PLACES; i++) mem_write32(BIG_PAD_TOYS + 4 * i, 0);
     for (u32 i = 0; i < NEW_PILES; i++) {
-        const auto& pair = (*crates)[NEW_PILES + i];
+        const auto& pair = crates[NEW_PILES + i];
         mem_write32(BIG_PAD_TOYS + 4 * i, mem_read32(TOY_RECORDS) + (u32)pair.first * TOY_BYTES);
         mem_write32(BIG_PAD_TOYS + 4 * (i + MEGA), mem_read32(TOY_RECORDS) + (u32)pair.second * TOY_BYTES);
     }

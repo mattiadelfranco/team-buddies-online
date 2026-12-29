@@ -4,7 +4,7 @@
 #include "ground_load.h"
 #include "scenery.h"
 #include "game/battle/buddies/units.h"
-#include "game/console/custom_level_routines.h"
+#include "game/data/custom_level_routines.h"
 #include "game/battle/maths/matrices.h"
 #include "game/battle/models/figures.h"
 #include "game/battle/pictures/thing_pictures.h"
