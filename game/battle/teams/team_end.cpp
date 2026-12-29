@@ -6,6 +6,11 @@
 #include "game/hud/big_word.h"
 #include "game/battle/sounds/end_music.h"
 #include "teams.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/map/level_parts.h"
+#include "game/battle/memory/unit_places.h"
+#include "game/battle/rules/rules.h"
 
 namespace {
 
@@ -17,17 +22,6 @@ const u32 MESSAGE = ra(0x800C049Cu);                 // the text on the screen
 const u32 LIST_OF_UNITS = ra(0x8010C230u);
 const u32 PAD_ROWS = ra(0x8004A904u), PAD_ROW_BYTES = 16, PADS_BY_CONSOLE = 4;
 const u32 LAST_PLACE = ra(0x800B5804u);              // s16: which of the places in LEVEL_PLACES the end is seen at
-const u32 LEVEL_PLACES = 4;                          // a part of the level (ROUTINE_LEVEL_PART): how many, then a position each
-
-// the game's routines
-const u32 ROUTINE_STEP_ENDING = ra(0x800F09E0u);     // (an ending): it is reached if its conditions hold
-const u32 ROUTINE_RESET = ra(0x80072788u);           // (a condition): what it looks at starts again, where it is one of time
-const u32 ROUTINE_LIMIT_REACHED = ra(0x800F02C0u);   // () -> 1: the time or the points are up
-const u32 ROUTINE_LEVEL_PART = ra(0x800ABD04u);      // (part) -> what the level says there
-const u32 ROUTINE_FIRST_UNIT = ra(0x800E38E8u), ROUTINE_NEXT_UNIT = ra(0x800E3D7Cu);   // of all, unit_list.cpp
-const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);       // () -> room for a small effect, 0 when there is none
-const u32 ROUTINE_PUFF = ra(0x80087178u);            // (that room, a place, how wide, how high)
-const u32 ROUTINE_SET_CAMERA_MODE = ra(0x800A1F9Cu); // (a camera, camera::mode)
 
 // ---------------------------------------------------------------- the teams that have won
 
@@ -128,8 +122,8 @@ void stop_motors() {
 // ---------------------------------------------------------------- the picture at the end
 
 // The place of the level that the end is seen at, 0: it has none
-u32 last_place(CPU* c) {
-    const u32 places = call_game(c, ROUTINE_LEVEL_PART, LEVEL_PLACES);
+u32 last_place() {
+    const u32 places = part_of_level(level_part::PLACES);
     return places + 4 + (u32)(s32)(s16)mem_read16(LAST_PLACE) * position::SIZE;
 }
 
@@ -139,15 +133,15 @@ void keep_on_map(u32 one, const Field<s16>& along, const Field<s16>& on_map) {
     if ((at < 0 ? -at : at) > most) along.set(one, at > 0 ? (s16)most : on_map(MAP_LEAST));
 }
 
-void bring_near(CPU* c, u32 one, u32 middle, u32 angle) {
+void bring_near(u32 one, u32 middle, u32 angle) {
     constexpr s32 NEAR = 0x3FFFFF;                   // squared
     const u32 place = one + thing::POSITION;
     const s32 x = (s16)map_sub16((u16)position::x(place), (u16)position::x(middle));
     const s32 z = (s16)map_sub16((u16)position::z(place), (u16)position::z(middle));
     if ((s32)((u32)(x * x) + (u32)(z * z)) <= NEAR) return;
-    const u32 spark = call_game(c, ROUTINE_NEW_SPARK);
-    constexpr u32 WIDE = 512, HIGH = 256;
-    call_game(c, ROUTINE_PUFF, spark, place, WIDE, HIGH);
+    constexpr u32 SIZE = 512;
+    constexpr s32 ABOVE = 256;
+    effects::make_mark_at(effects::take_small_effect(), place, SIZE, ABOVE);
     const bool alone = game_list::used(LIST_OF_UNITS) == 1;
     const s32 aside_x = alone ? 0 : maths::sine((s32)angle) >> 1, aside_z = alone ? 0 : maths::cosine((s32)angle) >> 1;
     position::x.set(place, (s16)(position::x(middle) + aside_x));
@@ -173,8 +167,8 @@ void see_from_afar(CPU* c, u32 a_view) {
     if (setup::map(MATCH_SETUP) == MAP_OF_VEHICLE)
         if (const u32 driver = teams::first_member(team_at(1)))
             if (const u32 its_vehicle = unit::vehicle(driver)) place = its_vehicle + thing::POSITION;
-    if (!place && mem_read32(call_game(c, ROUTINE_LEVEL_PART, LEVEL_PLACES))) place = last_place(c);
-    call_game(c, ROUTINE_SET_CAMERA_MODE, its_camera, camera::LOOKS_AT_PLACE);
+    if (!place && mem_read32(part_of_level(level_part::PLACES))) place = last_place();
+    view_ours::set_mode(its_camera, camera::LOOKS_AT_PLACE);
     camera::place.set(its_camera, place);
     battle::look_with_every_camera(camera::LOOKS_AT_PLACE);
 }
@@ -195,7 +189,7 @@ void look_at_bonus_goals(CPU* c) {
     while (place != game_list::END) {
         const u32 some_ending = mem_read32(ENDINGS) + place * ending::SIZE;
         place = game_list::next(ENDING_LIST, place);
-        if (ending::type(some_ending) == ending::BONUS) call_game(c, ROUTINE_STEP_ENDING, some_ending);
+        if (ending::type(some_ending) == ending::BONUS) rules::step_ending(c, some_ending);
     }
 }
 
@@ -209,18 +203,18 @@ void gather_units(CPU* c) {
     }
     constexpr u32 ALL_ROUND = 4096;
     const u32 apart = ALL_ROUND / units;
-    u32 one = call_game(c, ROUTINE_FIRST_UNIT), angle = 0;
-    const u32 middle = last_place(c);
+    u32 one = first_of(buddy_places()), angle = 0;
+    const u32 middle = last_place();
     for (u32 i = 0; i < units; i++) {
         angle = (angle + apart) % ALL_ROUND;
-        if (!(unit::state_flags(one) & unit::DYING)) bring_near(c, one, middle, angle);
-        one = call_game(c, ROUTINE_NEXT_UNIT, one);
+        if (!(unit::state_flags(one) & unit::DYING)) bring_near(one, middle, angle);
+        one = next_of(buddy_places(), one);
     }
 }
 
 void end_battle(CPU* c, u32 some_ending) {
     stop_motors();
-    for (u32 i = 0; i < ending::condition_count(some_ending); i++) call_game(c, ROUTINE_RESET, ending::conditions(some_ending, i));
+    for (u32 i = 0; i < ending::condition_count(some_ending); i++) rules::do_action(ending::conditions(some_ending, i));
     look_at_bonus_goals(c);
     mem_write32(RULES_ARE_DONE, 1);
     gather_units(c);
@@ -240,7 +234,7 @@ void end_battle(CPU* c, u32 some_ending) {
 
 void show_lost(CPU* c, u32 some_ending, u32 number) {
     if (number >= players_in_battle()) return;
-    const bool time_is_up = call_game(c, ROUTINE_LIMIT_REACHED) && !setup::all_points(MATCH_SETUP) &&
+    const bool time_is_up = rules::limit_reached() && !setup::all_points(MATCH_SETUP) &&
                             setup::has(MATCH_SETUP, battle_trait::IS_MISSION);
     big_word::say(time_is_up ? big_word::TIME_IS_UP : big_word::LOST, view_of(number));
     set_flag_before_the_end(battle_end::OVER | battle_end::PLAYER_LOST);
