@@ -128,12 +128,12 @@ void Effects::add_effect(u32 effect) {
     if (is_too_near(place)) return;
     const u32 kind = seen_effect::routines(effect);
     const u8 look = seen_effect::look(effect);
-    const bool goes_with_thing = kind == marks::GLOW && glow::whom(effect);
-    if (kind == marks::STAR_ROUND_HEAD) { stars_of_[star::whom(effect)] = effect; return; }   // drawn once for each unit, not star by star
-    if (kind == marks::STAR) { in_ice_.insert(star::whom(effect)); return; }
+    const bool goes_with_thing = kind == effect_types::GLOW.mark && glow::whom(effect);
+    if (kind == effect_types::STAR_ROUND_HEAD.mark) { stars_of_[star::whom(effect)] = effect; return; }   // drawn once for each unit, not star by star
+    if (kind == effect_types::STAR.mark) { in_ice_.insert(star::whom(effect)); return; }
     if (look >= FLAME_FIRST && look <= FLAME_LAST) { add_flame_on(effect, goes_with_thing ? glow::whom(effect) : 0); return; }
     if (look == SMOKE_1 || look == SMOKE_2) { add_smoke_of(effect); return; }
-    if (look == SPARK && kind == effects::FLASH_ROUTINES) { add_flash(effect); return; }
+    if (look == SPARK && kind == effect_types::FLASH.mark) { add_flash(effect); return; }
 
     const bool is_on_shot = goes_with_thing && kinds_.count(glow::whom(effect)) && kinds_[glow::whom(effect)] == KIND_SHOT;
     const V3 way = is_on_shot ? way_of(glow::whom(effect)) : V3{0, -1, 0};
@@ -206,7 +206,7 @@ void Effects::add_smoke_of(u32 effect) {
     const Rgb colour = colour_of(seen_effect::colour(effect));
     const float most = strongest(colour);
     Smoke smoke{};
-    smoke.is_grown = seen_effect::routines(effect) == effects::CLOUD_ROUTINES;
+    smoke.is_grown = seen_effect::routines(effect) == effect_types::CLOUD.mark;
     smoke.seed = seed_of(effect);
     if (seen_effect::blend(effect) == seen_effect::TAKEN_AWAY) smoke.of = Smoke::SOOT;
     else if (colour.r > 2 * colour.b) smoke.of = Smoke::FIRE;
@@ -258,7 +258,7 @@ void Effects::add_flash(u32 effect) {
     sprite.turned = 0;
     sprite.size *= .84f * std::min(1.f, strongest(colour_of(seen_effect::colour(effect))) / FULL_COLOUR);
     const auto leaves_here = [&](u32 one) {
-        return small_effect::routines(one) == effects::BOLT_ROUTINES && small_effect::age(one) && small_effect::look(one) < effects::BOLT_LOOKS &&
+        return small_effect::routines(one) == small_effect_types::BOLT.mark && small_effect::age(one) && small_effect::look(one) < effects::BOLT_LOOKS &&
                BOLTS[small_effect::look(one)].drawing == BEAM && len(beginning_of(one) - sprite.at) < BESIDE;
     };
     const auto beam = std::find_if(scene_.small_effects.begin(), scene_.small_effects.end(), leaves_here);
@@ -337,10 +337,10 @@ void Effects::add_glow_at_edge(u32 glow) {
 
 void Effects::add_small_effect(u32 effect) {
     const u32 kind = small_effect::routines(effect);
-    if (kind == effects::BURST_ROUTINES) add_wave(effect);
-    else if (kind == effects::GLOW_ROUTINES) add_glow_at_edge(effect);
-    else if (kind == effects::BOLT_ROUTINES) add_bolt(effect);
-    else if (kind == effects::PIECE_ROUTINES) {
+    if (kind == small_effect_types::BURST.mark) add_wave(effect);
+    else if (kind == small_effect_types::EDGE_GLOW.mark) add_glow_at_edge(effect);
+    else if (kind == small_effect_types::BOLT.mark) add_bolt(effect);
+    else if (kind == small_effect_types::PIECE.mark) {
         const V3 speed = place_at(small_effect::speed.at(effect, 0));
         const Shard shard = {place_at(effect), speed, colour_of(small_effect::colour(effect)), small_effect::age(effect), small_effect::look(effect)};
         add(effect, shard.at, [&](Shapes& shapes) { add_shard(shapes, shard); });

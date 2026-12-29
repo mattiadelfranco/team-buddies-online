@@ -4,11 +4,11 @@
 // There are two lists of them. An effect is one picture that always faces the camera and moves: a puff, a flash, a cloud,
 // a feather, a spark (seen_effect and the records after it in game_records.h). A small effect lies on the ground or is made
 // of a few triangles: a mark on the ground, a burst of light, a glow at the map's edge, a flying piece, a bolt
-// (small_effect). A record is taken from its list, made by the routine of its kind, stepped once in every step of the
-// rules through its kind's table, and given back when its step says that it is over.
+// (small_effect). A record is taken from its list, made into an effect of some type, stepped once in every step of the
+// rules in the way of its type (effect_types.h), and given back when its step says that it is over.
 //
 // The rules see effects too: most are made only where a view looks, and making one draws numbers by chance.
-// Drawing them is not here: the third routine in each kind's table is still the game's own.
+// Drawing them is not here: game/hd/scene does it from what the records say.
 #pragma once
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
@@ -16,6 +16,7 @@
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 #include "effect_routines.h"
+#include "effect_types.h"
 #include <vector>
 
 namespace effects {
@@ -57,7 +58,8 @@ void lay_out_lists();                              // a battle is being prepared
 void take_memory();                                // and there is memory for the records of the effects
 void step_all(CPU* c);                             // a step of all that is seen
 
-// The end of a record, whatever its kind. `frees_place`: its place in the list is free again
+// The end of a record. `frees_place`: its place in the list is free again. A star and what is over a head have more to end, which
+// Effect::end does too
 void end_effect(u32 effect, bool frees_place);
 void end_small_effect(u32 effect, bool frees_place);
 // The game says so with a bit
@@ -67,12 +69,6 @@ inline bool frees_its_place(u32 flags) { return flags & FREE_ITS_PLACE; }
 // The records in use, in the order in which the game steps and draws them. Only read
 std::vector<u32> effects_there_are();
 std::vector<u32> small_effects_there_are();
-
-// The kinds' tables, by which a record says of what kind it is (seen_effect::routines, small_effect::routines)
-const u32 PUFF_ROUTINES = ra(0x80053A5Cu), FLASH_ROUTINES = ra(0x80053A84u), SPARK_ROUTINES = ra(0x80053AE4u),
-          FEATHER_ROUTINES = ra(0x80053B0Cu), CLOUD_ROUTINES = ra(0x80053B34u);
-const u32 GLOW_ROUTINES = ra(0x80053C0Cu), PIECE_ROUTINES = ra(0x80053BECu), BOLT_ROUTINES = ra(0x80053BCCu);   // of small effects
-const u32 BURST_ROUTINES = ra(0x80053C2Cu);        // that of the marks and bursts, which every small effect ends with
 
 // A number by chance, all 32 bits of it, from a row of its own: what is drawn here changes nothing for the rules, which have
 // theirs (random_number)
@@ -85,7 +81,7 @@ u32 seen_chance();
 // What they have in common. `blend`: how it mixes with what is behind it (seen_effect::blend), or that it does not
 constexpr s32 HIDES_WHAT_IS_BEHIND = -1;
 inline s32 blend_of_byte(u32 byte) { return (s8)byte < 0 ? HIDES_WHAT_IS_BEHIND : (s8)byte; }
-void begin_any(u32 effect, u32 at, s32 blend, u32 routines);
+void begin_any(u32 effect, u32 at, s32 blend, const Effect& type);
 
 // `course`: -> how it grows and fades, puff_course; flash_course
 u32 make_puff_at(u32 effect, u32 at, s32 blend, u32 course);

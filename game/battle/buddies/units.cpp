@@ -11,15 +11,13 @@
 #include "game/recompiled/region.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/map/ground.h"
+#include "game/data/buddy_numbers.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the ground
-// The game's table of how the ground takes a unit: rows of four 16-bit numbers, copied into the unit as they are
-// (unit::grip and the three after it).
-const u32 FOOTINGS = ra(0x800BD918u);
-constexpr u32 FOOTING_BYTES = 8;
+// The rows of BuddyNumbers::footings, how the ground takes a unit
 enum FootingRow : u32 {
     FOOTING_GROUND = 0,       // nine rows by the kind of ground
     FOOTING_AIR = 8,          // the ninth kind is also how a unit moves while in the air
@@ -64,11 +62,11 @@ u32 note_ground(u32 buddy) {
 }
 
 void take_footing(u32 buddy, u32 row) {
-    const u32 footing = FOOTINGS + row * FOOTING_BYTES;
-    unit::grip.set(buddy, mem_read16(footing));
-    unit::push_share.set(buddy, mem_read16(footing + 2));
-    unit::brake_share.set(buddy, mem_read16(footing + 4));
-    unit::top_share.set(buddy, mem_read16(footing + 6));
+    const u16* const footing = buddy_numbers().footings + row * BuddyNumbers::OF_A_FOOTING;
+    unit::grip.set(buddy, footing[0]);
+    unit::push_share.set(buddy, footing[1]);
+    unit::brake_share.set(buddy, footing[2]);
+    unit::top_share.set(buddy, footing[3]);
 }
 
 // What a unit's hands let it run at

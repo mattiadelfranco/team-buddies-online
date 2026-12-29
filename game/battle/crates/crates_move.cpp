@@ -40,7 +40,6 @@ const u32 IN_A_CARRIED_CRATES_WAY = 1 << KIND_UNIT | 1 << KIND_CRATE | 1 << KIND
 const u32 IN_A_LANDED_CRATES_WAY = 1 << KIND_VEHICLE | 1 << KIND_SCENERY;
 
 // Routines of the game that are called from here.
-const u32 ENG_ON_SQUARE = ra(0x80075994u);        // (thing, 0): notes which square of ground it is on now
 const u32 ENG_GROUND_HEIGHT = ra(0x800A91BCu);    // (a place): the ground's height there
 const u32 ENG_THINGS_MET = ra(0x8006CA58u);       // (kinds, body, where to write them): the things it touches: how many
 const u32 ENG_THINGS_AT = ra(0x8006DAACu);        // (kinds, place, where to write them, which not)
@@ -58,7 +57,7 @@ Vector read_vector(u32 at) { return {position::x(at), position::y(at), position:
 
 void sound_at(u32 sound, u32 crate) { sounds::play(sound, crate + crate::POSITION); }
 
-u32 kind_of(CPU* c, u32 thing) { return call_own(c, thing, METHOD_KIND); }
+ThingKind kind_of(CPU* c, u32 thing) { return type_of_thing(thing).kind(c, thing); }
 
 // The console keeps the low 32 bits of a product.
 s32 product(s32 a, s32 b) { return (s32)((u32)a * (u32)b); }
@@ -500,7 +499,7 @@ void move(CPU* c, u32 crate) {
     if (state & crate::CARRIED) look_ahead_of_holder(c, crate);
     else if (state & crate::IN_VEHICLE) follow_vehicle(c, crate);
     else fall_or_fly(c, crate, slid);
-    call_game(c, ENG_ON_SQUARE, crate, 0);
+    physics::change_sector(c, crate);
     if (crate::flags(crate) & crate::PUT_ON_PAD) join_neighbours(c, crate);
 }
 } // namespace crates

@@ -37,12 +37,6 @@ const u32 MATCH_SETUP = ra(0x8004B394u);          // how the match was set up in
 const u32 JOINS = ra(0x80119C2Cu);                // a byte for each two shapes: the axes along which they become one pile
 const u32 SHAPES = 42;                            // in a row of it, from crate::SINGLE on
 
-// The tables of the routines a thing's kind has of its own.
-const u32 THING_ROUTINES = ra(0x800535F0u);       // of a thing of no kind yet
-const u32 CRATE_ROUTINES = ra(0x800C63D0u);
-const u32 PAD_ROUTINES = ra(0x800C6440u);
-const u32 ZONE_ROUTINES = ra(0x800C64A0u);
-
 // Where each part of a level begins: these are the parts' numbers, for ENG_LEVEL_PART.
 const u32 LEVEL_PADS = 0;
 const u32 LEVEL_ZONES = 12;
@@ -50,9 +44,6 @@ const u32 LEVEL_BLACK_SQUARES = 52;
 
 // Routines of the game that are called from here.
 const u32 ENG_LEVEL_PART = ra(0x800ABD04u);       // (part): the address of what the level says there
-const u32 ENG_LINKED_END = ra(0x80074AD0u);       // (thing, free its memory too)
-const u32 ENG_THING_END = ra(0x800758DCu);        // (thing, free its memory too)
-const u32 ENG_ON_SQUARE = ra(0x80075994u);        // (thing, leave): which things are on a square of ground: this one is
 const u32 ENG_BODY_SIZE = ra(0x8007EBD0u);        // (body, three sides): of a box
 const u32 ENG_GROUND_HEIGHT = ra(0x800A91BCu);    // (a place): the ground's height there
 const u32 ENG_MARK_TILE = ra(0x800A5500u);        // (x, z, on): the ground's tile there is a pad's
@@ -63,10 +54,10 @@ u32 level_part(CPU* c, u32 part) { return call_game(c, ENG_LEVEL_PART, part); }
 
 // --------------------------------------------------------------- the records, when the program is loaded or left
 
-// Each record from the last to the first is asked to end, by the routine of its own kind.
+// Each record from the last to the first ends, in the way of its type: one that is over already is of none.
 void records_end(CPU* c, u32 first, u32 count, u32 size) {
-    const u32 not_its_memory = 0;
-    for (u32 i = count; i-- > 0;) call_own(c, first + i * size, METHOD_END, not_its_memory);
+    const bool place_too = false;
+    for (u32 i = count; i-- > 0;) type_of_observer(first + i * size).end(c, first + i * size, place_too);
 }
 
 // --------------------------------------------------------------- the pads
@@ -195,7 +186,7 @@ void pad_begin(CPU* c, u32 number, u32 in_level) {
     lay_out_pad(c, pad, things.base, things.sign);
     const u32 colour = team::colour(team_at(number));
     if (things.base) {
-        call_game(c, ENG_ON_SQUARE, pad, 0);
+        physics::change_sector(c, pad);
         const bool has_no_colour = scenery::flags(things.base) & scenery::NO_TEAM_COLOUR;
         scenery::base.set(things.base, pad);
         show_team_colour(things.base, has_no_colour ? 0 : colour);
@@ -261,7 +252,7 @@ void zone_record_begin(u32 zone) {
     const u16 pause = 60;
     const s32 whole_battle = -1;
     lists::make_bare(zone);
-    thing::routines.set(zone, ZONE_ROUTINES);
+    thing::routines.set(zone, DROP_ZONE.mark);
     lists::join_anew(zone);
     for (u32 colour = 0; colour < zone::COLOURS; colour++) {
         zone::dropping.set(zone, colour, 1);
@@ -352,9 +343,8 @@ void pads_begin(CPU* c) {
 
 void record_begin(CPU* c, u32 crate) {
     lists::make_bare(crate);
-    thing::routines.set(crate, THING_ROUTINES);
     physics::make_new(crate + crate::BODY);
-    thing::routines.set(crate, CRATE_ROUTINES);
+    thing::routines.set(crate, CRATE.mark);
 }
 
 void records(CPU* c, bool begin_them, u32 who_asks) {
@@ -371,7 +361,7 @@ void records(CPU* c, bool begin_them, u32 who_asks) {
 
 void pad_record_begin(CPU* c, u32 pad) {
     lists::begin_thing(c, pad, false);
-    thing::routines.set(pad, PAD_ROUTINES);
+    thing::routines.set(pad, PAD.mark);
     lay_out_pad(c, pad, 0, 0);
 }
 
@@ -384,14 +374,14 @@ void pad_records(CPU* c, bool begin_them, u32 who_asks) {
     for (u32 i = 0; i < PAD_PLACES; i++) pad_record_begin(c, pad_at(i));
 }
 
-void pad_end(CPU* c, u32 pad, bool free_memory) {
-    thing::routines.set(pad, PAD_ROUTINES);
-    call_game(c, ENG_THING_END, pad, free_memory);
+void pad_end(CPU* c, u32 pad) {
+    thing::routines.set(pad, PAD.mark);
+    lists::end_thing(c, pad);
 }
 
-void zone_end(CPU* c, u32 zone, bool free_memory) {
-    thing::routines.set(zone, ZONE_ROUTINES);
-    call_game(c, ENG_LINKED_END, zone, free_memory);
+void zone_end(u32 zone) {
+    thing::routines.set(zone, DROP_ZONE.mark);
+    lists::end_bare(zone);
 }
 
 // The set of toys: its name in 4 bytes, then two numbers of 16 bits for each of six shapes, what the red pile gives and what
@@ -432,7 +422,7 @@ void crate_pads_begin(CPU* c) { pads_begin(c); }                                
 void crate_pad_records(CPU* c) { pad_records(c, c->r[4] != 0, c->r[5]); }            // GAME 800E65D8
 u32 crate_record_begin(CPU* c) { record_begin(c, c->r[4]); return c->r[4]; }         // GAME 800E66C0
 u32 crate_pad_record_begin(CPU* c) { pad_record_begin(c, c->r[4]); return c->r[4]; } // GAME 800E9288
-void crate_pad_end(CPU* c) { pad_end(c, c->r[4], c->r[5] & 1); }                     // GAME 800E9374
-void crate_zone_end(CPU* c) { zone_end(c, c->r[4], c->r[5] & 1); }                   // GAME 800E9D30
+void crate_pad_end(CPU* c) { pad_end(c, c->r[4]); }                                  // GAME 800E9374
+void crate_zone_end(CPU* c) { zone_end(c->r[4]); }                                   // GAME 800E9D30
 void crate_toys_begin(CPU* c) { toys_begin(c->r[4]); }                               // GAME 800EA2DC
 u32 crate_any_toy(CPU* c) { return any_toy(c->r[4]); }                               // GAME 800EA584
