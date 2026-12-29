@@ -537,6 +537,7 @@ void hd_load_begin(int map, bool mission) {
     s_loading = true;
     s_load_over = 0;
     s_load_since = g_dbg_frames;
+    if (m.task >= 0) plog("mission %d: loading\n", m.task);
     ask(s_load, 0, 0);
 }
 
@@ -551,6 +552,7 @@ void hd_load_end(CPU* c, u32 vsync) {
         m.bars.clear();
         m.pics.push_back({246, 0, 0, 0, 0});
         platform_loading_reset(); // at normal pace
+        plog("mission %d: loaded, waiting for Continue\n", m.task);
         for (bool held = true;;) { // a button held since before counts once let go
             const u16 now = (g_pads[0].buttons | g_pads[1].buttons) & (PAD_CROSS | PAD_START);
             if (now && !held) break;
@@ -562,6 +564,7 @@ void hd_load_end(CPU* c, u32 vsync) {
             rt_call(c, vsync);
             *c = saved;
         }
+        plog("mission %d: Continue pressed\n", m.task);
     }
     s_load_over = 1;
 }
@@ -587,7 +590,10 @@ void hd_front_list_end() {
 }
 
 void hd_front_frame() {
-    if (s_loading && s_load_over == 2) s_loading = false;
+    if (s_loading && s_load_over == 2) {
+        s_loading = false;
+        if (s_load.m.task >= 0) plog("mission %d: its first frame is drawn\n", s_load.m.task);
+    }
     s_on = s_any_sent;
     if (s_on) std::swap(s_shown, s_sent);
     s_any_sent = false;
