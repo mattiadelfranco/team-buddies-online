@@ -39,6 +39,9 @@ void end_thing(CPU* c, u32 one);
 void take_out_of_battle(CPU* c, u32 one);  // all that watch it forget it, and it is in no sector of the map
 void touch(u32 one, u32 other);            // what it bumps into, and so watches, instead of what it did before; 0 nothing
 
+// The flags the old form of an end is given
+inline bool frees_memory(u32 flags) { return (flags & 1) != 0; }
+
 inline void clear_words(u32 from, u32 bytes) {
     for (u32 address = from; address < from + bytes; address += 4) mem_write32(address, 0);
 }
