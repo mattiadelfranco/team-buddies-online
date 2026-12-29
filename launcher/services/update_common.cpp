@@ -1,7 +1,8 @@
-// update_common.cpp - the updater's text handling, the same on both systems: versions, tags, GitHub's JSON,
+// update_common.cpp - the updater's text handling, the same on every system: versions, tags, GitHub's JSON,
 // SHA256SUMS.txt and the CHANGELOG.md version.
 #include "update.h"
 #include "update_impl.h"
+#include "launcher/boot/version.h"
 #include "shared/tbmap.h"
 #include <algorithm>
 #include <cctype>
@@ -41,55 +42,26 @@ bool maker_program(const std::string& rel) {
     return rel.compare(0, 10, "maker/bin/") == 0 || rel == "maker/make_game";
 }
 
-std::vector<int> version_parts(const std::wstring& v) {
-    std::vector<int> p;
-    size_t i = !v.empty() && (v[0] == L'v' || v[0] == L'V') ? 1 : 0;
-    while (i < v.size() && iswdigit(v[i]) && p.size() < 8) {
-        int n = 0;
-        while (i < v.size() && iswdigit(v[i])) n = std::min(n * 10 + (v[i++] - L'0'), 1000000);
-        p.push_back(n);
-        if (i < v.size() && v[i] == L'.') i++;
-        else break;
-    }
-    return p;
+static bool version_of(const std::wstring& v, Version& out) {
+    const std::wstring w = without_v(v);
+    std::string text;
+    for (wchar_t c : w) text += c > 0 && c < 127 ? (char)c : '?';
+    return version_read(text.c_str(), &out) && text.find_first_of(" \r\n") == std::string::npos;
 }
 
 bool valid_tag(const std::wstring& t) {
-    if (t.empty() || t.size() > 40 || version_parts(t).empty()) return false;
-    for (wchar_t c : t)
-        if (!((c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || c == L'.' || c == L'-' || c == L'+' || c == L'_'))
-            return false;
-    return true;
+    Version v;
+    return version_of(t, v);
+}
+
+bool is_beta(const std::wstring& version) {
+    Version v;
+    return version_of(version, v) && v.beta != DEFINITIVE;
 }
 
 std::wstring without_v(const std::wstring& t) { return !t.empty() && (t[0] == L'v' || t[0] == L'V') ? t.substr(1) : t; }
 
 std::string ascii(const std::wstring& w) { return std::string(w.begin(), w.end()); }
-
-// \" and \\ are unescaped, nothing else
-std::string json_field(const std::string& j, const char* key) {
-    int depth = 0;
-    bool value = false; // after "key": at depth 1
-    std::string s, last_key;
-    for (size_t i = 0; i < j.size(); i++) {
-        const char c = j[i];
-        if (c == '"') {
-            s.clear();
-            for (i++; i < j.size() && j[i] != '"'; i++) {
-                if (j[i] == '\\' && i + 1 < j.size()) i++;
-                s += j[i];
-            }
-            if (depth != 1) continue;
-            if (!value) last_key = s;
-            else if (last_key == key) return s;
-            else value = false;
-        } else if (c == ':' && depth == 1) value = true;
-        else if (c == ',' && depth == 1) value = false;
-        else if (c == '{' || c == '[') depth++;
-        else if (c == '}' || c == ']') depth--;
-    }
-    return "";
-}
 
 bool read_releases(const std::string& json, std::vector<Release>& list) {
     using tbmap::Json;
@@ -106,10 +78,10 @@ bool read_releases(const std::string& json, std::vector<Release>& list) {
     return true;
 }
 
-std::wstring newest_release(const std::vector<Release>& list, const std::wstring& oldest) {
+std::wstring newest_release(const std::vector<Release>& list, const std::wstring& oldest, bool prereleases) {
     std::wstring newest;
     for (const Release& r : list)
-        if (!r.prerelease && !update_newer(oldest, r.tag) && (newest.empty() || update_newer(r.tag, newest))) newest = r.tag;
+        if ((prereleases || !r.prerelease) && !update_newer(oldest, r.tag) && (newest.empty() || update_newer(r.tag, newest))) newest = r.tag;
     return newest;
 }
 
@@ -157,7 +129,7 @@ std::string changelog_version(const std::string& text) {
 
 // ---------------------------------------------------------------- a release's notes, for the launcher's pop-up
 namespace {
-const size_t kNoteChars = 16384; // of GitHub's text decoded: plenty for 4 KB of notes, a bound on the work
+const size_t kNoteChars = 16384; // of a release's text: plenty for 4 KB of notes, a bound on the work
 const size_t kLineChars = 1024;  // of one line
 
 void put_utf8(std::string& o, char32_t c) {
@@ -185,71 +157,6 @@ char32_t get_utf8(const std::string& s, size_t& i) {
     }
     const char32_t least[4] = {0, 0x80, 0x800, 0x10000};
     return v < least[n] || v > 0x10FFFF || (v >= 0xD800 && v < 0xE000) ? 0xFFFD : v;
-}
-
-// four hex digits at j[i] (i moves past them)
-bool hex4(const std::string& j, size_t& i, size_t e, char32_t& v) {
-    if (i > e || e - i < 4) return false;
-    v = 0;
-    for (int k = 0; k < 4; k++) {
-        const char h = j[i + k];
-        const int d = h >= '0' && h <= '9' ? h - '0' : h >= 'a' && h <= 'f' ? h - 'a' + 10 : h >= 'A' && h <= 'F' ? h - 'A' + 10 : -1;
-        if (d < 0) return false;
-        v = v << 4 | (char32_t)d;
-    }
-    i += 4;
-    return true;
-}
-
-// the JSON string j[i, e) (between its quotes), escapes decoded
-std::u32string json_decode(const std::string& j, size_t i, size_t e) {
-    std::u32string o;
-    while (i < e && o.size() < kNoteChars) {
-        if (j[i] != '\\') { o += get_utf8(j, i); continue; }
-        if (++i >= e) break;
-        const char c = j[i++];
-        if (c == 'n') o += U'\n';
-        else if (c == 't') o += U'\t';
-        else if (c == 'r') o += U'\r';
-        else if (c == 'b' || c == 'f') {}
-        else if (c == 'u') {
-            char32_t v;
-            if (!hex4(j, i, e, v)) { o += 0xFFFD; continue; }
-            if (v >= 0xD800 && v < 0xDC00) { // the first half of a pair
-                char32_t lo = 0;
-                const size_t back = i;
-                if (e - i >= 6 && j[i] == '\\' && j[i + 1] == 'u' && (i += 2, hex4(j, i, e, lo)) && lo >= 0xDC00 && lo < 0xE000)
-                    v = 0x10000 + ((v - 0xD800) << 10) + (lo - 0xDC00);
-                else { i = back; v = 0xFFFD; }
-            } else if (v >= 0xDC00 && v < 0xE000) v = 0xFFFD;
-            o += v;
-        } else o += (char32_t)(unsigned char)c; // \" \\ \/ (and anything else) as itself
-    }
-    return o;
-}
-
-// the string value of key in the outermost object, decoded; false if there is none (or it is not a string)
-bool json_text(const std::string& j, const char* key, std::u32string& out) {
-    int depth = 0;
-    bool value = false; // after "key": at depth 1
-    std::string last_key;
-    for (size_t i = 0; i < j.size(); i++) {
-        const char c = j[i];
-        if (c == '"') {
-            const size_t a = ++i;
-            for (; i < j.size() && j[i] != '"'; i++)
-                if (j[i] == '\\') i++;
-            const size_t e = std::min(i, j.size());
-            if (depth != 1) continue;
-            if (!value) { last_key = j.substr(a, e - a); continue; }
-            value = false;
-            if (last_key == key) { out = json_decode(j, a, e); return true; }
-        } else if (c == ':' && depth == 1) value = true;
-        else if (c == ',' && depth == 1) value = false;
-        else if (c == '{' || c == '[') depth++;
-        else if (c == '}' || c == ']') depth--;
-    }
-    return false;
 }
 
 // never drawn: control characters, and the invisible ones (zero-width, joiners, direction marks and overrides,
@@ -364,15 +271,16 @@ std::string plain_notes(const std::u32string& body, size_t max_bytes, bool versi
 }
 } // namespace
 
-std::string release_notes(const std::string& json, size_t max_bytes) {
+std::string release_notes(const std::string& markdown, size_t max_bytes) {
     std::u32string body;
-    return json_text(json, "body", body) ? plain_notes(body, max_bytes, false) : "";
+    for (size_t i = 0; i < markdown.size() && body.size() < kNoteChars;) body += get_utf8(markdown, i);
+    return plain_notes(body, max_bytes, false);
 }
 
 std::string changelog_notes(const std::string& md, const std::wstring& installed, const std::wstring& tag,
                             size_t max_bytes) {
     const size_t kKeptChars = 65536; // of the sections wanted, decoded: far more than max_bytes of text
-    const bool known = !version_parts(installed).empty();
+    const bool known = valid_tag(installed);
     std::u32string kept;
     bool in = false, fence = false, has_tag = false;
     size_t p = 0;
@@ -406,11 +314,10 @@ std::wstring changelog_path(const std::wstring& tag) {
 } // namespace upd
 
 bool update_newer(const std::wstring& a, const std::wstring& b) {
-    std::vector<int> x = upd::version_parts(a), y = upd::version_parts(b);
-    size_t n = std::max(x.size(), y.size());
-    x.resize(n);
-    y.resize(n);
-    return x > y;
+    Version x, y;
+    return upd::version_of(a, x) && (!upd::version_of(b, y) || version_newer(&x, &y));
 }
 
-std::wstring update_release_page() { return std::wstring(L"https://github.com/") + upd::kRepo + L"/releases/latest"; }
+std::wstring update_release_page(const std::wstring& tag) {
+    return std::wstring(L"https://github.com/") + upd::kRepo + L"/releases/tag/" + tag;
+}

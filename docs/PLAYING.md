@@ -23,6 +23,10 @@ Everything the game writes stays in its folder: `teambuddies.ini`, `teambuddies.
 `screenshots\`, `aicache\`. The launcher offers new versions; you can also unpack one over the old one by hand.
 Settings and saves are kept.
 
+Version 0.20, its betas too, lives beside the versions before it: it has a folder of its own (`docs/BUILDING.md` says where) and never
+changes theirs. The first time it opens it copies the saves, the maps, the texture pictures, the settings and the account found there;
+from then on each version keeps its own. A beta offers the next betas and then the definitive version, which goes on with the same saves.
+
 The launcher's Death Match maps include Four Fords and The Great Flood, two maps the game builds when it starts
 from the disc's own art (2-4 players). If they can't be built, the list has the game's own maps only.
 

@@ -1,6 +1,8 @@
 // boot_mac.c - the program of Team Buddies.app (tools/package_app_mac.sh). The app holds the package's files; they live
 // in the player's data folder, where the launcher's updates change them. They are put there only when that folder has
 // none, when a copy was cut short, or when this app's version is newer; then this program becomes the launcher.
+#include "install.h"
+#include "version.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <dirent.h>
 #include <errno.h>
@@ -14,7 +16,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define DATA_DIR "Library/Application Support/Team Buddies Online"
+#define DATA_DIR "Library/Application Support/" INSTALL_FOLDER
 #define FILES "../Resources/game/files" // from this program's folder
 #define P (PATH_MAX + 300)
 
@@ -72,25 +74,17 @@ static int copy_dir(const char* from, const char* to) {
     return ok;
 }
 
-static int version(const char* changelog, int v[3]) { // its first "## x.y.z", as the updater reads it
-    char line[512];
-    int ok = 0;
+static int version(const char* changelog, Version* v) {
     FILE* f = fopen(changelog, "r");
-    while (f && !ok && fgets(line, sizeof line, f)) ok = sscanf(line, "## %d.%d.%d", v, v + 1, v + 2) == 3;
+    const int ok = f && version_of_changelog(f, v);
     if (f) fclose(f);
     return ok;
-}
-
-static int newer(const int a[3], const int b[3]) {
-    for (int i = 0; i < 3; i++)
-        if (a[i] != b[i]) return a[i] > b[i];
-    return 0;
 }
 
 int main(void) {
     static char raw[PATH_MAX], me[PATH_MAX], files[P], home[PATH_MAX], half[P], exe[P], log[P], mine_log[P];
     struct stat st;
-    int have[3], mine[3];
+    Version have, mine;
     uint32_t n = sizeof raw;
     if (_NSGetExecutablePath(raw, &n) || !realpath(raw, me)) return fail("No program path.");
     *strrchr(me, '/') = 0;
@@ -104,8 +98,8 @@ int main(void) {
     snprintf(exe, sizeof exe, "%s/TeamBuddiesLauncher", home);
     snprintf(log, sizeof log, "%s/CHANGELOG.md", home);
     snprintf(mine_log, sizeof mine_log, "%s/CHANGELOG.md", files);
-    if (!version(mine_log, mine)) return fail("The app isn't whole: download it again.");
-    if (!version(log, have) || stat(exe, &st) || !stat(half, &st) || newer(mine, have)) {
+    if (!version(mine_log, &mine)) return fail("The app isn't whole: download it again.");
+    if (!version(log, &have) || stat(exe, &st) || !stat(half, &st) || version_newer(&mine, &have)) {
         FILE* f = fopen(half, "w");
         if (!f || fclose(f)) return fail("Can't write to the data folder.");
         if (!copy_dir(files, home)) return fail(g_err);

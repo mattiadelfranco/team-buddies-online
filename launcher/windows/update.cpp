@@ -1,5 +1,5 @@
 // update.cpp - the launcher's updates from GitHub releases (Windows).
-// The check asks api.github.com for the latest release (drafts and pre-releases are never "latest"). An install
+// The check asks api.github.com for the releases, and takes the newest for this build (update_latest). An install
 // downloads the release's SHA256SUMS.txt, its signature SHA256SUMS.txt.sig and TeamBuddies-<version>-win.zip,
 // and puts the new files in place only when the signature is good for the public key compiled in
 // (release_key.inc; tools/release_key.ps1 and tools/sign_release.ps1), the zip's SHA-256 is the signed one, the
@@ -333,26 +333,29 @@ bool swap_in(const std::wstring& dir, const std::wstring& staging, std::vector<s
 } // namespace
 
 // ---------------------------------------------------------------- the interface
-bool update_latest(std::wstring& tag, std::wstring& err, std::string* notes, const std::wstring& installed) {
-    tag.clear();
-    if (notes) notes->clear();
+// a repository's releases, as GitHub lists them
+static bool release_list(const wchar_t* repo, std::vector<Release>& list, std::wstring& err) {
     std::string body;
     DWORD status = 0;
-    const std::wstring latest = std::wstring(L"/repos/") + kRepo + L"/releases/latest";
-    if (!http_get(api_host(), latest, API_JSON, 1 << 20, status, &body)) {
+    if (!http_get(api_host(), releases_path(repo), API_JSON, kReleasesBytes, status, &body)) {
         err = T(L"couldn't reach GitHub");
         return false;
     }
-    if (status == 404) return true; // nothing released yet
     if (status != 200) {
         err = status == 403 || status == 429 ? T(L"GitHub is limiting requests, try again later") : TF(L"GitHub answered {0}", {std::to_wstring(status)});
         return false;
     }
-    std::wstring t = widen_utf8(json_field(body, "tag_name"));
-    if (!valid_tag(t)) {
-        err = T(L"GitHub's answer named no version");
-        return false;
-    }
+    if (!read_releases(body, list)) { err = T(L"GitHub's answer named no version"); return false; }
+    return true;
+}
+
+bool update_latest(std::wstring& tag, std::wstring& err, std::string* notes, const std::wstring& installed) {
+    tag.clear();
+    if (notes) notes->clear();
+    std::vector<Release> list;
+    if (!release_list(kRepo, list, err)) return false;
+    const std::wstring t = newest_release(list, L"", is_beta(installed));
+    if (t.empty()) return true; // nothing released yet
     if (notes) { // what changed since this build: the CHANGELOG at that tag, as the Patch notes page shows it
         std::string md;
         DWORD st = 0;
@@ -361,7 +364,8 @@ bool update_latest(std::wstring& tag, std::wstring& err, std::string* notes, con
             *notes = changelog_notes(md, installed, t, kChangelogBytes);
         update_log(L"notes: %ls (CHANGELOG.md: status %d, %d bytes)",
                    notes->empty() ? L"the release's" : L"the CHANGELOG's", (int)st, (int)md.size());
-        if (notes->empty()) *notes = release_notes(body, 4096); // none for this tag: the release's own
+        for (const Release& r : list) // none for this tag: the release's own
+            if (notes->empty() && r.tag == t) *notes = release_notes(r.notes, 4096);
     }
     tag = t;
     return true;
@@ -442,22 +446,6 @@ bool update_install(const std::wstring& dir, const std::wstring& tag, UpdateProg
     progress.gate = UPG_IDLE;
     if (!swapped) return false;
     update_log(L"installed %ls (%d files)", ver.c_str(), (int)files.size());
-    return true;
-}
-
-// a repository's releases, as GitHub lists them
-static bool release_list(const wchar_t* repo, std::vector<Release>& list, std::wstring& err) {
-    std::string body;
-    DWORD status = 0;
-    if (!http_get(api_host(), releases_path(repo), API_JSON, kReleasesBytes, status, &body)) {
-        err = T(L"couldn't reach GitHub");
-        return false;
-    }
-    if (status != 200) {
-        err = status == 403 || status == 429 ? T(L"GitHub is limiting requests, try again later") : TF(L"GitHub answered {0}", {std::to_wstring(status)});
-        return false;
-    }
-    if (!read_releases(body, list)) { err = T(L"GitHub's answer named no version"); return false; }
     return true;
 }
 

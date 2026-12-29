@@ -8,7 +8,9 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 VERSION=${1:?usage: package_app_linux.sh <version>}
 DIST=${DIST:-$ROOT/dist}
 ARCHIVE=TeamBuddies-$VERSION-linux-x86_64
-NAME=Team-Buddies-Online-Linux.AppImage
+echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-beta[1-9][0-9]*)?$' || { echo "bad version: $VERSION"; exit 1; }
+# a beta has a name of its own: it is kept beside the definitive release's
+case $VERSION in *-beta*) TITLE="Team Buddies Beta" NAME=Team-Buddies-Online-Beta-Linux.AppImage ;; *) TITLE="Team Buddies" NAME=Team-Buddies-Online-Linux.AppImage ;; esac
 RUNTIME_URL=https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
 RUNTIME_SHA=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
 [ -f "$DIST/$ARCHIVE.tar.xz" ] || { echo "missing $DIST/$ARCHIVE.tar.xz - run tools/package_linux.sh first"; exit 1; }
@@ -23,7 +25,8 @@ mkdir "$D"
 tar -C "$STAGE" -xJf "$DIST/$ARCHIVE.tar.xz"
 mv "$STAGE/$ARCHIVE" "$D/files"
 tr -d '\r' < "$D/files/CHANGELOG.md" | grep -Eq "^## $VERSION( |\$)" || { echo "the archive's CHANGELOG.md does not name $VERSION: AppRun goes by it"; exit 1; }
-cp "$ROOT/tools/appimage/AppRun" "$ROOT/tools/appimage/TeamBuddies.desktop" "$D/"
+cp "$ROOT/tools/appimage/AppRun" "$D/"
+sed "s|{TITLE}|$TITLE|" "$ROOT/tools/appimage/TeamBuddies.desktop" > "$D/TeamBuddies.desktop"
 chmod 755 "$D/AppRun"
 python3 - "$ROOT/shared/app.ico" "$D/TeamBuddies.png" <<'PY' # the icon's largest picture, a PNG
 import struct, sys

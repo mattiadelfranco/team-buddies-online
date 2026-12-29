@@ -38,7 +38,7 @@ How the build works: `docs/BUILDING.md`.
   to be given to anybody.
 - `launcher/` — `TeamBuddiesLauncher`: settings, disc choice, patch notes, signed updates, the community's maps (`community*`). `launcher/pages/`,
   `launcher/ui/` (drawing, words), `launcher/services/` (network, updates, making the game), `launcher/windows/`, `launcher/sdl/`
-  (Linux and macOS); `launcher/boot/` the start programs of the one-file Windows and Mac releases.
+  (Linux and macOS); `launcher/boot/` the start programs of the one-file Windows and Mac releases, with the folder they install in (`install.h`) and how versions compare (`version.h`).
 - `server/` — `tbmatch`, matchmaking and relay for online play; `tbmatch_proto.h` is its protocol.
 - `tools/` — scripts: checks, shaders, packaging and signing releases, disc tools.
 
