@@ -176,6 +176,7 @@ void sound_of_engine(u32 the_vehicle);
 
 // ---- one that moves (vehicles_wheels.cpp)
 u32 make_moving(CPU* c, u32 the_vehicle, u32 number, u32 place);
+void face(u32 the_vehicle, u16 angle);                  // it stands turned that way from the beginning, its wheels too
 bool step_moving(CPU* c, u32 the_vehicle);              // -> false: it is no more
 void turn_gun(u32 the_vehicle);
 void before_steps(u32 the_vehicle);

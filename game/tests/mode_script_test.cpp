@@ -3,6 +3,7 @@
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
+#include "ai_test.h"
 #include "routine_test.h"
 
 namespace {
@@ -347,6 +348,21 @@ void a_scenery_record(RoutineCase& test) {
     test.set32(scenery_change_in_file::x.at(file), (u32)(thing::x(object) + (s32)MAP_HX) >> 8);
     test.set32(scenery_change_in_file::z.at(file), (u32)((s32)MAP_HZ - thing::z(object)) >> 8);
 }
+void burnt_places_record(RoutineCase& test) {
+    const u32 file = any_record(test);
+    if (test.skipped()) return;
+    const u32 places = test.random(4);
+    Script script(test, file, 0);
+    script.word(places);
+    for (u32 i = 0; i < places; i++) script.half_tiles().word(test.random(12)).word(test.random(100));
+}
+void a_vehicle_turned_record(RoutineCase& test) {
+    constexpr u32 TURN = 4096;
+    const u32 file = any_record(test);
+    if (test.skipped()) return;
+    if (ai_test::vehicles_in_battle().empty()) return test.skip();
+    Script(test, file, 0).word(test.random(2 * TURN)).half_tiles();
+}
 void a_steam_record(RoutineCase& test) {
     constexpr u32 TURN = 4096;
     const u32 file = any_record(test);
@@ -402,6 +418,8 @@ const RoutineTests tests(OURS_RULES, {
     {"mode_load_type_change", ra(0x80071920u), NO_ANSWER, a_type_record},
     {"mode_load_condition", ra(0x80071A94u), NO_ANSWER, a_condition_record},
     {"mode_load_ending", ra(0x80071C04u), NO_ANSWER, an_ending_record},
+    {"mode_load_burnt_places", ra(0x80071AECu), NO_ANSWER, burnt_places_record},
+    {"mode_load_vehicle_turned", ra(0x80071EFCu), NO_ANSWER, a_vehicle_turned_record},
     {"mode_load_scenery_change", ra(0x800720B8u), NO_ANSWER, a_scenery_record},
     {"mode_load_steam", ra(0x800721ECu), NO_ANSWER, a_steam_record},
     {"mode_condition_on_counter", ra(0x800728F8u), ANSWERS, a_new_condition},
