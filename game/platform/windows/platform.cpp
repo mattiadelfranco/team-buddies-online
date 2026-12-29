@@ -12,7 +12,6 @@
 #include <atomic>
 #include <timeapi.h>
 #include "game/platform/platform_common.h"
-#include "game/tests/hd_left.h"
 #include "game/platform/sdl_platform.h"
 #include <ctime>
 #include <string>
@@ -215,8 +214,8 @@ static void set_screen_mode(bool on) {
 // ---------------------------------------------------------------- SDL draws into the game's own window
 // Its input, sound and messages stay the ones of this file. What SDL draws with is the first of these that works; a
 // start that ended before TRIAL_FRAMES frames (a driver that crashed or hung) makes the next one begin a step further.
-enum { GPU_D3D12, GPU_VULKAN, GPU_PLAIN, GPU_STEPS }; // plain: no hardware renderer, only the software one's picture
-static const char* const k_steps[GPU_STEPS] = {"d3d12", "vulkan", "plain"};
+enum { GPU_D3D12, GPU_VULKAN, GPU_STEPS };
+static const char* const k_steps[GPU_STEPS] = {"d3d12", "vulkan"};
 static SDL_Window* s_sdl_window; // s_hwnd, wrapped
 SDL_Window* sdl_window() { return s_sdl_window; }
 
@@ -266,7 +265,7 @@ static int trial_read() {
     }
     if (pid) {
         plog("gpu: the game stopped while starting with %s\n", k_steps[step]);
-        step = std::min(step + 1, (int)GPU_PLAIN);
+        step++; // past the last one, nothing is left to draw with
         since = now;
     }
     s_step_since = since;
@@ -281,7 +280,6 @@ static bool graphics_start(int step) {
         s_trial = true;
         trial_write(step, GetCurrentProcessId());
         if (fail && strstr(fail, k_steps[step])) plog("gpu: %s fails (TB_GPU_FAIL)\n", k_steps[step]);
-        else if (step == GPU_PLAIN) { if (sdl_plain_init()) return true; }
         else {
             sdl_present_init(step == GPU_D3D12);
             if (sdl_gpu()) return true;
@@ -299,6 +297,7 @@ static bool graphics_init() {
     s_sdl_window = SDL_CreateWindowWithProperties(p);
     SDL_DestroyProperties(p);
     if (!s_sdl_window) return false;
+    if (undrawn_run()) return true;
     int first = trial_read();
     if (const char* force = getenv("TB_GPU_API")) // test harness: one of k_steps to begin with
         for (int i = 0; i < GPU_STEPS; i++)
@@ -314,7 +313,6 @@ static bool graphics_init() {
 }
 
 Renderer* renderer_create_hardware(u16* vram) {
-    if (g_settings.renderer != 1) return nullptr;
     while (sdl_gpu()) {
         static const char* const fail = getenv("TB_GPU_FAIL"); // "renderer": SDL GPU starts, its renderer does not
         if (!fail || !strstr(fail, "renderer"))
@@ -323,17 +321,15 @@ Renderer* renderer_create_hardware(u16* vram) {
         sdl_present_shutdown();
         if (!graphics_start(s_step + 1)) graphics_end(EXIT_NO_GRAPHICS, "Windows gives no way to draw into the window (%s)", SDL_GetError());
     }
-    if (s_step == GPU_PLAIN) notice_show("Simple graphics\nNeither Direct3D 12 nor Vulkan starts on this PC. A newer graphics driver may help.", 10);
     return nullptr;
 }
 
 void platform_reshow(bool shot) {
-    if (sdl_gpu()) sdl_reshow(shot);
-    else sdl_plain_reshow(shot);
+    sdl_reshow(shot);
 }
 
 static void present_image(const u32* rgba, int w, int h, int stride, bool enabled, bool movie) {
-    if (!sdl_present_image(rgba, w, h, stride, enabled, movie)) sdl_plain_image(rgba, w, h, stride, enabled);
+    sdl_present_image(rgba, w, h, stride, enabled, movie);
     platform_frame_pace();
     platform_pump();
 }
@@ -646,7 +642,6 @@ static DWORD WINAPI watchdog(void*) {
 u32 g_watch_lo, g_watch_len;
 
 void watch_hit(u32 a, u32 v, int size) {
-    if (hd_left_wrote(a)) return;
     static const long long from = getenv("TB_WATCH_FROM") ? atoll(getenv("TB_WATCH_FROM")) : 0; // from that vblank on
     if ((long long)g_dbg_frames < from) return;
     static int hits = 0;

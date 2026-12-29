@@ -1,8 +1,5 @@
-// hd_model.cpp - trial of the HD look (TB_HD): the models drawn as shapes of the port's own, in place of the game's few
-// flat faces, and flat faces with pictures of the port's own.
-//
-// The routines that write a model's faces are hooked (hd_source.cpp): which model it is (by a hash of its data), the
-// matrix it is seen with, the light, the palette. The Buddies are drawn from the scene (scene_buddies.h).
+// hd_model.cpp - what the game's models and pictures are to the HD look: by which number a mesh is known, the colours of a team, and
+// the pictures of the port's own that flat faces show in place of the game's.
 #include "game/hd/buddies/hd_buddy.h"
 #include "hd_kept.h"
 #include "game/hd/ground/hd_world.h"
@@ -13,7 +10,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <deque>
-#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -38,18 +34,8 @@ const Rgb K_INK = {13, 13, 14}, K_WHITE = {255, 255, 255};
 Rgb by(Rgb c, float k) { return {std::min(255.f, c.r * k), std::min(255.f, c.g * k), std::min(255.f, c.b * k)}; }
 Rgb deep(Rgb c, float k = 1) { auto f = [k](float v) { v /= 255; return 255 * k * (0.52f * v * v + 0.10f * v); }; return {f(c.r), f(c.g), f(c.b)}; } // its own shade: darker and fuller
 
-// ---------------------------------------------------------------- one model as it was drawn
-struct Seen {
-    bool pole = false; int team = -1; int arm = -1; // hd_arms.cpp's
-    int age = 0, drawn = 0; // where on the screen its view is, 0: not yet
-    u32 lo = 0, hi = 0;
-    u16 clut = 0, page = 0; int u = 0, v = 0;
-    double m[3][3], at[3];
-    float ox = 0, oy = 0, h = 0, wide = 1;
-};
-std::vector<Seen> s_built, s_sent;
-Seen s_open;
-bool s_on;
+// One of the game's pictures: its palette, its page, and where it starts in that
+struct GamePicture { u16 clut = 0, page = 0; int u = 0, v = 0; };
 
 u32 hash_of(u32 a) {
     u32 h = 2166136261u;
@@ -77,7 +63,7 @@ template <class Each> void each_corner(u32 mesh, const Each& each) {
         at += CORNERS_BYTES;
     }
 }
-Rgb texel(const Seen& s, int u, int v) { // of the picture it is drawn with, now
+Rgb texel(const GamePicture& s, int u, int v) { // of the picture it is drawn with, now
     const u16* vr = gpu_vram();
     u += s.u; v += s.v;
     const int tx = (s.page & 15) * 64, ty = (s.page >> 4 & 1) * 256, cx = (s.clut & 63) * 16, cy = s.clut >> 6 & 511;
@@ -114,28 +100,10 @@ void team_of(Rgb c, Rgb& cloth, Rgb& band) {
     band = {cloth.r * 0.64f, cloth.g * 0.52f, cloth.b * 0.72f};
 }
 
-// The mock-up's light: one direction in the world, for all; from low where a face is turned away to 1.03. The view's camera
-// (hd_source.cpp) says how the world lies in it: its x and z axes; up is square to both.
+// The mock-up's light: one direction in the world, for all
 const V3 LIGHT = {-0.683f, 0.75f, -0.347f};
-struct Eye { float ox = 0, oy = 0, x = 0, y = 1; } s_eye; // how many pixels wide and high a thing as big as its distance is
-V3 s_light = unit({-0.683f, -0.75f, -0.347f}), s_x, s_up, s_z;
-bool s_world = false;
-float lit(V3 n, float low) { return low + (1.03f - low) * smooth(-0.35f, 0.85f, dot(n, s_light)); }
-V3 seen_at(const HdVertex& v) { return {(v.x - s_eye.ox) * v.w / s_eye.x, (v.y - s_eye.oy) * v.w / s_eye.y, v.w}; } // from the screen back to the view
 
 } // namespace
-
-void hd_model_camera(const HdView& c) {
-    if (s_eye.x <= 0) return;
-    auto axis = [&](int k) { const double* a[3] = {c.m[0], c.m[1], c.m[2]}; return unit({(float)((a[0][k] - s_eye.ox * a[2][k]) / s_eye.x), (float)((a[1][k] - s_eye.oy * a[2][k]) / s_eye.y), (float)a[2][k]}); };
-    s_x = axis(0); s_z = axis(2); s_up = unit(cross(s_x, s_z));
-    if (s_up.y > 0) s_up = s_up * -1;
-    s_light = unit(s_x * LIGHT.x + s_up * LIGHT.y + s_z * LIGHT.z);
-    s_world = true;
-    static const bool tell = getenv("TB_HD_DUMP") != nullptr;
-    static int told = 0;
-    if (tell && told++ % 20000 == 0) plog("axes x %.2f %.2f %.2f up %.2f %.2f %.2f z %.2f %.2f %.2f light %.2f %.2f %.2f\n", s_x.x, s_x.y, s_x.z, s_up.x, s_up.y, s_up.z, s_z.x, s_z.y, s_z.z, s_light.x, s_light.y, s_light.z);
-}
 
 void hd_model_light(const double (&world)[3][4], float (&light)[3]) {
     const double from[3] = {LIGHT.x, -LIGHT.y, LIGHT.z}; // in the game's world down is more
@@ -146,16 +114,13 @@ void hd_model_light(const double (&world)[3][4], float (&light)[3]) {
     }
 }
 
-// Whose base it is, by the game's number of the colour (hd_buddy_team); -1: not known. The mountain's has no colour of its team in the palette.
-static int team_of_base(u32 object) {
-    if (!hd_in_ram(object)) return -1;
-    const u32 side = mem_read32(object + 0xBC), team = hd_in_ram(side) ? mem_read32(side + 0x144) : 0, colour = hd_in_ram(team) ? mem_read32(team) : team_colours::NOBODY;
-    return team_colours::is_a_teams((int)colour) ? (int)colour : -1;
-}
-
 // For who makes a model for a vehicle (tools/hd_textured_obj.py): the hash of each of its meshes and the box it lies in
-static void tell_vehicle_part(int number, u32 mesh, u32 hash) {
+void hd_tell_vehicle_part(u32 vehicle, u32 mesh) {
+    static const bool tell = getenv("TB_HD_DUMP") != nullptr;
     static std::set<std::pair<int, u32>> told;
+    if (!tell) return;
+    const int number = vehicle_of_object(vehicle);
+    const u32 hash = hash_of(mesh);
     if (!told.insert({number, hash}).second) return;
     int lowest[3] = {32767, 32767, 32767}, highest[3] = {-32768, -32768, -32768};
     each_corner(mesh, [&](const int (&corner)[3]) {
@@ -168,61 +133,6 @@ static void tell_vehicle_part(int number, u32 mesh, u32 hash) {
 }
 
 u32 hd_mesh_hash(u32 mesh) { return hash_of(mesh); }
-void hd_model_open(u32 model, u32 clut, u32 page, u32 pos, u32 object) {
-    s_on = false;
-    const u32 hash = hash_of(model);
-    static const bool tell = getenv("TB_HD_DUMP") != nullptr;
-    if (const int number = tell ? vehicle_of_object(object) : -1; number >= 0) tell_vehicle_part(number, model, hash);
-    if (tell) { static std::map<u32, u32> told; if (told.insert({hash, model}).second) plog("model %08X hash %08X buddy %d\n", model, hash, (int)hd_buddy_part_of(hash)); }
-    Seen s;
-    s.lo = pos;
-    s.clut = (u16)(clut >> 16); s.page = (u16)page; s.u = clut & 255; s.v = clut >> 8 & 255;
-    auto half = [](u32 reg, int k) { const u32 w = gte_read_ctrl(reg + (u32)k / 2); return (double)(s16)(k & 1 ? w >> 16 : w); };
-    for (int k = 0; k < 9; k++) s.m[k / 3][k % 3] = half(0, k) / 4096;
-    for (int k = 0; k < 3; k++) s.at[k] = gte_fine_tr(k);
-    s.ox = (float)((s32)gte_read_ctrl(24) / 65536.0); s.oy = (float)((s32)gte_read_ctrl(25) / 65536.0);
-    s.h = (float)(gte_read_ctrl(26) & 0xFFFF);
-    s.wide = g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.f : 1.f;
-    // the game squeezes the picture through the matrix, a row for each direction: the rows' lengths say how much
-    auto len = [&](int r) { return (float)std::sqrt(s.m[r][0] * s.m[r][0] + s.m[r][1] * s.m[r][1] + s.m[r][2] * s.m[r][2]); };
-    if (len(2) > 0) s_eye = {s.ox, s.oy, s.h * s.wide * len(0) / len(2), s.h * len(1) / len(2)};
-    s.arm = hd_arm_of_vehicle(hash, object);
-    if (s.arm < 0) {
-        const int ports = hd_arm_of(hash, model);
-        s.arm = hd_arm_painted(ports, model, object, hash, -1);
-    }
-    s.pole = hash == 0x6F32AFB5u; // a base's flag
-    if (s.arm >= 0 && hd_arm_world(s.arm)) s.team = team_of_base(object);
-    if (s.arm < 0) return;
-    s_open = s;
-    s_on = true;
-}
-
-void hd_model_close(u32 pos) {
-    if (!s_on) return;
-    s_on = false;
-    s_open.hi = pos;
-    if (pos > s_open.lo && s_built.size() < 2048) s_built.push_back(s_open);
-}
-
-void hd_model_forget(u32 lo, u32 hi) { // the packets there are written over
-    s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](const Seen& s) { return s.lo >= lo && s.lo < hi; }), s_built.end());
-}
-void hd_model_list() { // a list goes out: which of the models noted are in it is asked packet by packet
-    s_sent.clear();
-    for (Seen& s : s_built) if (s.age < 100) s_sent.push_back(s);
-    std::sort(s_sent.begin(), s_sent.end(), [](const Seen& a, const Seen& b) { return a.lo < b.lo; });
-}
-HdArm hd_model_arm(int which) {
-    const int arm = s_sent[(size_t)which].arm;
-    return arm < 0 ? HdArm::NO : hd_arm_when(arm);
-}
-int hd_model_of(u32 addr) {
-    auto s = std::upper_bound(s_sent.begin(), s_sent.end(), addr, [](u32 a, const Seen& b) { return a < b.lo; });
-    if (s == s_sent.begin() || addr >= (--s)->hi) return -1;
-    s->age = 100;
-    return (int)(s - s_sent.begin());
-}
 // Where the camera is, by the axes of what it sees; false: it sees that squeezed flat, and there is no such place
 bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3]) {
     const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
@@ -236,19 +146,7 @@ bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3])
     }
     return true;
 }
-void hd_model_sent() {
-    std::unordered_map<u32, bool> gone;
-    for (const Seen& s : s_sent) if (s.age == 100) gone[s.lo] = true;
-    s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](Seen& s) { return gone.count(s.lo) || ++s.age > 2; }), s_built.end());
-}
-
 namespace {
-bool eye_of(const Seen& s, double (&eye)[3]) { return hd_eye_by(s.m, s.at, eye); }
-bool all_white(u16 clut) { // hit, or giving an order: every colour of the palette is white for a moment
-    const u16* p = gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16;
-    for (int i = 1; i < 16; i++) if ((p[i] & 0x7FFF) != 0x7FFF) return false;
-    return true;
-}
 const u16* palette_at(u16 clut) { return gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16; }
 Rgb colour_in(const u16* p, int place) { return {(p[place] & 31) * 255 / 31.f, (p[place] >> 5 & 31) * 255 / 31.f, (p[place] >> 10 & 31) * 255 / 31.f}; }
 Rgb team_in(const u16* p, float& how_far) { // the team with a colour of its own in the palette; how_far: from that colour
@@ -279,22 +177,6 @@ void colours_of_palette(int arm, u16 clut, Rgb& cloth, Rgb& band) {
     cloth = most_vivid_in(p);
     band = by(cloth, 0.64f);
 }
-void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out) {
-    HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {s_light.x, s_light.y, s_light.z}, 1.5f * line_w / s.h * (float)s.at[2], all_white(s.clut), turn, {}};
-    Rgb cloth, band;
-    colours_of_palette(s.arm, s.clut, cloth, band);
-    if (s.team >= 0) { // a world's base is as its buddies are
-        const u8 (&own)[2][3] = hd_buddy_team(s.team);
-        cloth = {(float)own[0][0], (float)own[0][1], (float)own[0][2]};
-        band = s.team == team_colours::YELLOW ? by(cloth, 0.8f) : Rgb{(float)own[1][0], (float)own[1][1], (float)own[1][2]}; // the yellow buddies' dark one is brown
-    }
-    // the rings of a flag's pole: the palette has their colour in its tenth place, and a yellow no team's is
-    if (s.pole) cloth = band = colour_in(palette_at(s.clut), 9);
-    const Rgb* two[2] = {&cloth, &band};
-    for (int i = 0; i < 2; i++) { v.team[i][0] = two[i]->r; v.team[i][1] = two[i]->g; v.team[i][2] = two[i]->b; }
-    if (!eye_of(s, v.eye)) return;
-    hd_arm_draw(s.arm, v, out);
-}
 } // namespace
 
 void hd_arm_colours(int which, u16 palette, float (&cloth)[3], float (&band)[3]) {
@@ -302,17 +184,6 @@ void hd_arm_colours(int which, u16 palette, float (&cloth)[3], float (&band)[3])
     colours_of_palette(which, palette, of_cloth, of_band);
     cloth[0] = of_cloth.r; cloth[1] = of_cloth.g; cloth[2] = of_cloth.b;
     band[0] = of_band.r; band[1] = of_band.g; band[2] = of_band.b;
-}
-
-// a weapon or a thing, the faces turned away left out
-const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn turn) {
-    static HdShown out;
-    out.clear();
-    if (which < 0 || which >= (int)s_sent.size()) return out;
-    Seen& s = s_sent[(size_t)which];
-    s.drawn = view;
-    if (s.arm >= 0) draw_arm(s, line_w, turn, out);
-    return out;
 }
 
 // ---------------------------------------------------------------- pictures: flat faces painted with exact shapes
@@ -631,7 +502,7 @@ const QuarterThing* quarter_thing(Sheet sheet) {
     for (const QuarterThing& t : QUARTER_THINGS) if (t.sheet == sheet) return &t;
     return nullptr;
 }
-Sheet sheet_of(const Seen& s, int u, int v, int size = 64) { // by some points of the picture, whatever its palette
+Sheet sheet_of(const GamePicture& s, int u, int v, int size = 64) { // by some points of the picture, whatever its palette
     const u16* vr = gpu_vram();
     const int tx = (s.page & 15) * 64, ty = (s.page >> 4 & 1) * 256;
     u32 h = 2166136261u;
@@ -694,16 +565,14 @@ std::unordered_set<int> s_one_colour; // pictures of one colour
 std::unordered_set<int> s_widens; // of the things on the maps but the trees and houses
 std::unordered_map<int, std::array<int, 2>> s_gaps; // those with nothing between their shapes: in which rows
 std::unordered_set<int> s_half; // four sheets in one
-std::unordered_set<int> s_scenery; // all that scenery_picture and robot_picture made
 // The great robot's four sheets make one picture, the towers' too, and some of their faces go across them.
-int robot_picture(Seen& s, int at, bool tower) { // at: where they are in the page
+int robot_picture(GamePicture& s, int at, bool tower) { // at: where they are in the page
     s.u = at; s.v = 128;
     const bool flash = std::min(texel(s, 1, 63).g, tower ? texel(s, 4, 10).b : texel(s, 1, 40).g) > 200;
     const size_t had = s_pictures.size();
     const int n = number(398 + !tower, hd_ground_virtual(), {(float)flash, 0, 0}, {});
     if (n < 0 || s_pictures.size() == had) return n;
     s_half.insert(n);
-    s_scenery.insert(n);
     for (int k = 0; k < 4; k++) {
         const float x = k & 1 ? 64.f : 0, y = k & 2 ? 64.f : 0;
         s.u = at + (k & 1 ? 64 : 0); s.v = k & 2 ? 192 : 128;
@@ -714,7 +583,7 @@ int robot_picture(Seen& s, int at, bool tower) { // at: where they are in the pa
     }
     return n;
 }
-int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
+int scenery_picture(GamePicture& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     const int x0 = u0 & 63, y0 = v0 & 63, x1 = u1 & 63, y1 = v1 & 63, w = x1 - x0, h = y1 - y0;
     if (sheet == LANTERN && x1 <= 31 && y0 >= 32) sheet = HUT; // side by side in one picture
     if (sheet == PALM && (x1 > 31 || y1 > 31)) return -1; // the rest of these two is other things'
@@ -738,7 +607,6 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
     const size_t had = s_pictures.size();
     const int n = plain ? number(sheet > FARMHOUSE ? 391 : 390, own, {std::round(one.r), std::round(one.g), std::round(one.b)}, {}) : number(400 + sheet, own + 2 * end, {(float)(key & 0xFFFF), (float)(key >> 16), 0}, {(float)moved_u, (float)moved_v, 0});
     if (n < 0 || s_pictures.size() == had) return n;
-    s_scenery.insert(n);
     Canvas g{s_pictures.back(), 0, 0};
     Gear q{{{g, [&](float x, float y) { return by(texel(s, (int)x, (int)y), glow); }, flash ? K_WHITE : K_INK}}};
     if (plain) { g.rect(-1, -1, 66, 66, one); s_one_colour.insert(n); if (sheet > FARMHOUSE) s_widens.insert(n); }
@@ -852,13 +720,12 @@ int scenery_picture(Seen& s, Sheet sheet, int u0, int v0, int u1, int v1) {
 
 bool hd_picture_plain(int n) { return s_one_colour.count(n) != 0; }
 bool hd_picture_widens(int n) { return s_widens.count(n) != 0; }
-bool hd_picture_scenery(int n) { return s_scenery.count(n) != 0; }
 bool hd_picture_half(int n) { return s_half.count(n) != 0; }
 bool hd_picture_open(int n, int v) { const auto g = s_gaps.find(n); return g != s_gaps.end() && (v & 63) >= g->second[0] && (v & 63) <= g->second[1]; }
 
 // the picture for a face drawn with this page, palette and part of the page; -1: the game's own stays
 int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx, float ly, HdPaint own) {
-    Seen s;
+    GamePicture s;
     s.page = (u16)page; s.clut = (u16)clut;
     auto is = [](Rgb c, int r, int g, int b) { return std::fabs(c.r - r) + std::fabs(c.g - g) + std::fabs(c.b - b) < 24; };
     int n = -1;
@@ -1008,62 +875,4 @@ const HdPiece& hd_picture_piece(int n, const int (&uv)[3][2]) {
         for (const Dot& corner : c) put(corner);
     }
     return o;
-}
-
-float hd_picture_light(const HdVertex (&q)[3], int game) {
-    if (!s_world || q[0].w <= 0 || q[1].w <= 0 || q[2].w <= 0) return 0.62f + 0.41f * smooth(0.f, 0.75f, ((float)game / 128 - 0.35f) / 0.65f);
-    const V3 a = seen_at(q[0]);
-    V3 n = unit(cross(seen_at(q[1]) - a, seen_at(q[2]) - a));
-    if (dot(n, a) > 0) n = n * -1; // it is seen, so it is turned here
-    return lit(n, 0.62f);
-}
-
-// the models already drawn when their shade comes: they go over it again
-std::vector<int> hd_model_over(const HdVertex (&q)[4], int view) {
-    std::vector<int> o;
-    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-    for (const HdVertex& v : q) { x0 = std::min(x0, v.x); x1 = std::max(x1, v.x); y0 = std::min(y0, v.y); y1 = std::max(y1, v.y); }
-    const float w = x1 - x0, h = y1 - y0;
-    for (size_t i = 0; i < s_sent.size(); i++) {
-        const Seen& s = s_sent[i];
-        if (s.drawn != view || s.at[2] < 16) continue;
-        const float x = (float)(s.ox + s.at[0] * s.h / s.at[2] * s.wide), y = (float)(s.oy + s.at[1] * s.h / s.at[2]);
-        if (!(x > x0 - w * 0.3f && x < x1 + w * 0.3f && y > y0 - h && y < y1 + h * 0.3f)) continue;
-        o.push_back((int)i);
-    }
-    std::stable_sort(o.begin(), o.end(), [](int a, int b) { return s_sent[(size_t)a].at[2] > s_sent[(size_t)b].at[2]; });
-    return o;
-}
-
-// the shade under a unit or a crate, for the game's blot of 32 texels: the mock-up's soft round one, a little away from the light
-const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4]) {
-    static std::vector<HdVertex> out;
-    out.clear();
-    const float SIZE = 0.60f; // from its middle, in sides of the game's blot
-    HdVertex c[4] = {q[0], q[1], q[2], q[3]};
-    if (s_world) {
-        const V3 side = seen_at(q[1]) - seen_at(q[0]), off = unit(s_x * -LIGHT.x + s_z * -LIGHT.z) * (0.14f * SIZE * std::sqrt(dot(side, side)));
-        for (HdVertex& v : c) {
-            const V3 p = seen_at(v) + off;
-            if (p.z <= 0) return out;
-            v.x = s_eye.ox + p.x / p.z * s_eye.x; v.y = s_eye.oy + p.y / p.z * s_eye.y; v.w = p.z;
-        }
-    }
-    auto at = [&](int ring, int k) {
-        static const float FAR_[4] = {0, 0.16f, 0.62f, 1}, DARK[4] = {1, 1, 0.655f, 0};
-        const float a = k * 0.2617994f, r = SIZE * FAR_[ring], u = 0.5f + r * std::cos(a), v = 0.5f + r * std::sin(a), f = DARK[ring];
-        const float m[4] = {(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v};
-        HdVertex o{};
-        float x = 0, y = 0;
-        for (int i = 0; i < 4; i++) { x += m[i] * c[i].x * c[i].w; y += m[i] * c[i].y * c[i].w; o.w += m[i] * c[i].w; }
-        o.x = x / o.w; o.y = y / o.w;
-        o.r = (u8)(52 * f); o.g = (u8)(58 * f); o.b = (u8)(40 * f); // taken away
-        return o;
-    };
-    for (int k = 0; k < 24; k++) for (int i = 0; i < 3; i++) {
-        const HdVertex a = at(i, k), b = at(i, k + 1), d = at(i + 1, k), e = at(i + 1, k + 1);
-        for (const HdVertex& v : {a, d, e}) out.push_back(v);
-        if (i) for (const HdVertex& v : {a, e, b}) out.push_back(v);
-    }
-    return out;
 }

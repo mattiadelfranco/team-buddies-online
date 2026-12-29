@@ -4,6 +4,7 @@
 //
 // What becomes of the toy when it comes out is battle_toy_out.cpp's.
 #include "game/battle/memory/game_records.h"
+#include "game/battle/crates/crates.h"
 #include "game/battle/map/level_parts.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/memory/stack_room.h"
@@ -204,7 +205,6 @@ void begin_battle(CPU* c) { call_game(c, ROUTINE_LAY_OUT_LIST, LIST, item_places
 
 // ENG 80071650 (): the weapons and the vehicles that the level has lying there from the start
 void lay_down_the_levels(CPU* c) {
-    const u32 BLACK_KINDS = ra(0x800B57F4u);         // u8 for each toy the level may name: the pile that gives it
     const u32 TOYS_OF_PILES = ra(0x8011A328u);       // -> the toy each pile gives (battle_toy)
     if (setup::has(MATCH_SETUP, battle_trait::BARE_GROUND)) return;
     const u32 part = part_of_level(c, level_part::LYING_TOYS), count = level_part::count(part);
@@ -214,7 +214,7 @@ void lay_down_the_levels(CPU* c) {
         const u32 record = part + level_part::RECORDS + i * lying_toy::SIZE;
         position::first_half.set(place, position::first_half(record));
         position::second_half.set(place, position::second_half(record));
-        const u32 pile = mem_read8(BLACK_KINDS + (s32)lying_toy::which(record));
+        const u32 pile = crates::pile_of_black((u32)(s32)lying_toy::which(record));
         position::y.set(place, (s16)ground_height(c, place));
         lay_down(c, mem_read32(battle_toy(TOYS_OF_PILES + 4 * hidden_toy_place(record, pile))), place);
     }

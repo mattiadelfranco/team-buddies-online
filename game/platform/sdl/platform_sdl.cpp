@@ -2,7 +2,6 @@
 // (controllers: gamepad.cpp), audio, presentation through the SDL GPU API (sdl_present.cpp), crash and hang
 // reports. What it shares with the Win32 layer is in platform_common.cpp.
 #include "game/platform/platform_common.h"
-#include "game/tests/hd_left.h"
 #include "game/recompiled/rec.h"
 #include "shared/files.h"
 #include "game/platform/sdl_platform.h"
@@ -176,7 +175,7 @@ bool platform_pump() {
 }
 
 // ---------------------------------------------------------------- presentation
-// software renderer frames and the 24-bit movies; with the GPU presenter (sdl_present.cpp) they go to the
+// the 24-bit movies; with the GPU presenter (sdl_present.cpp) they go to the
 // window like the hardware renderer's, otherwise (no GPU) only screenshots are taken
 static void present_image(const u32* rgba, int w, int h, int stride, bool enabled, bool movie) {
     if (!sdl_present_image(rgba, w, h, stride, enabled, movie)) {
@@ -192,7 +191,6 @@ void platform_present_movie(const u32* rgba, int w, int h, int stride, bool enab
 void platform_reshow(bool shot) { sdl_reshow(shot); }
 
 Renderer* renderer_create_hardware(u16* vram) {
-    if (g_settings.renderer != 1) return nullptr;
     Renderer* r = renderer_create_sdlgpu(vram);
     if (!r) plog("gpu: no hardware renderer\n");
     return r;
@@ -332,7 +330,6 @@ void platform_log_stack_here() {
 }
 
 void watch_hit(u32 a, u32 v, int size) {
-    if (hd_left_wrote(a)) return;
     static const long long from = getenv("TB_WATCH_FROM") ? atoll(getenv("TB_WATCH_FROM")) : 0; // from that vblank on
     if ((long long)g_dbg_frames < from) return;
     static int hits = 0;

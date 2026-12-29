@@ -70,7 +70,7 @@ enum : u32 {
     OURS_BATTLE = 1 << 10, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13,
     OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18,
     OURS_BODIES = 1 << 19, OURS_MODELS = 1 << 20,
-    OURS_SPECIES = 1 << 21, OURS_SOUNDS = 1 << 22, OURS_DRAWN = 1 << 23
+    OURS_SPECIES = 1 << 21, OURS_SOUNDS = 1 << 22
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN

@@ -7,7 +7,7 @@ enum DisplayMode { DISPLAY_WINDOW = 0, DISPLAY_BORDERLESS, DISPLAY_FULLSCREEN };
 enum AspectMode { ASPECT_4_3 = 0, ASPECT_16_9, ASPECT_STRETCH, ASPECT_WIDE, ASPECT_PIXELS, ASPECT_COUNT };
 const int FRAME_RATE_MONITOR = -1;
 const int SCALE_SCREEN = 0; // resolution_scale = screen
-// anti-aliasing (hardware renderer): FXAA filters the picture; MSAA smooths polygon edges; SSAA also shades
+// anti-aliasing (hardware renderer; SSAA the story's alone): FXAA filters the picture; MSAA smooths polygon edges; SSAA also shades
 // every sample, so textures are smoothed too
 enum AntiAlias { AA_OFF = 0, AA_FXAA, AA_MSAA2, AA_MSAA4, AA_SSAA2, AA_SSAA4, AA_COUNT };
 extern const char* const k_aa_names[AA_COUNT]; // ini values
@@ -17,7 +17,7 @@ inline int aa_samples(int m) {
 inline bool aa_per_sample(int m) { return m == AA_SSAA2 || m == AA_SSAA4; }
 // texture filtering (hardware renderer): the original's nearest texels, bilinear blending, xBR, which redraws
 // the pixel art's edges smooth at any size (letters, sprites, textures), or AI: xBR, and 2D art (sprites, the
-// menus' pictures) redrawn at 4x by a small neural network on the CPU (ai_upscale.cpp)
+// menus' pictures) redrawn at 4x by a small neural network on the CPU. The last two are the story's alone
 enum TexFilter { TEX_NEAREST = 0, TEX_BILINEAR, TEX_XBR, TEX_AI, TEX_COUNT };
 extern const char* const k_tex_filter_names[TEX_COUNT]; // ini values
 
@@ -30,7 +30,6 @@ struct Bindings {
 
 struct Settings {
     std::string disc;          // path to the .cue (or .bin)
-    int renderer = 1;          // the battles' game: 1 = hardware; 0 = software, for tests alone (TB_RENDERER). Not in the file
     // Story Mode's game (branch stable-0.19) reads the same file. How it draws, which only the launcher sets here
     int story_renderer = 1;    // renderer: 0 = software, 1 = hardware
     bool story_hd = false;     // hd_graphics: the new look (BETA), with the hardware renderer only
@@ -107,20 +106,14 @@ struct Settings {
 extern Settings g_settings;
 // Battles are always drawn in the HD look: shapes in plain colours, not textures, where the options made for the original's
 // pixels do nothing or harm. These give what counts there; the settings keep the player's choice for the story.
-inline bool settings_hd(const Settings& s) { return s.renderer == 1; }
 // SSAA smooths textures too: over plain colours it is MSAA at a higher price
 inline int settings_aa(const Settings& s) {
-    if (!settings_hd(s)) return s.anti_aliasing;
     return s.anti_aliasing == AA_SSAA2 ? (int)AA_MSAA2 : s.anti_aliasing == AA_SSAA4 ? (int)AA_MSAA4 : s.anti_aliasing;
 }
-// xBR and AI redraw pixel art: only what the game still draws itself is left for them
-inline int settings_tex_filter(const Settings& s) { return settings_hd(s) && s.texture_filter > TEX_BILINEAR ? (int)TEX_BILINEAR : s.texture_filter; }
-// the HD ground is drawn at once: what the game draws is told to be before a hill or behind it by its fine place alone
-inline bool settings_pgxp(const Settings& s) { return s.pgxp || settings_hd(s); }
-// 15-bit colour shows as bands in the HD shades, which have no dithering
-inline bool settings_true_color(const Settings& s) { return s.true_color || settings_hd(s); }
+// what the game still draws with its own textures (the menus' pictures) is smoothed or left as it is: xBR and AI are the story's
+inline bool settings_smooth_textures(const Settings& s) { return s.texture_filter != TEX_NEAREST; }
 // whole-number zoom keeps the original's pixels all one size
-inline int settings_aspect(const Settings& s) { return settings_hd(s) && s.aspect == ASPECT_PIXELS ? (int)ASPECT_16_9 : s.aspect; }
+inline int settings_aspect(const Settings& s) { return s.aspect == ASPECT_PIXELS ? (int)ASPECT_16_9 : s.aspect; }
 const int NICKNAME_MAX = 15;
 // a nickname as the settings and the online session keep it: printable ASCII (space to ~), spaces at either end
 // and doubled inside dropped, at most NICKNAME_MAX characters

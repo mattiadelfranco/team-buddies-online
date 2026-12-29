@@ -2,7 +2,7 @@
 // fixed on the screen (or stars), and a brown strip under the rim when the camera is outside. In their place: a wall with a
 // picture (sfondo-<world>.png in the TB_HD folder, a strip that repeats sideways; sfondo.png where that is missing) around
 // the map, close to its rim. Where the camera is outside there is no wall: rows of bushes in the colours of the map's world.
-// Placed by the game's own camera, read when a view's drawing begins (hd_source.cpp).
+// Placed by the game's own camera, read when a view's drawing begins (battle_views.cpp).
 // A virtual map keeps the game's sky, and has earth under its rim (scene_rim.cpp).
 #include "game/hd/models/hd_kept.h"
 #include "hd_paint.h"
@@ -117,7 +117,7 @@ bool show(int world) {
 bool hd_back_on() {
     static int on = -1;
     if (on < 0) {
-        on = hd_on() && g_renderer->hd() && show(HD_GREEN);
+        on = hd_on() && show(HD_GREEN);
         if (hd_on() && !on) plog("hd backdrop: no picture, or not with this renderer\n");
     }
     return on != 0;

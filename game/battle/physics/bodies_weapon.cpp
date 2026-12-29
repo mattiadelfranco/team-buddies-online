@@ -2,6 +2,9 @@
 // falls to the ground again. What a weapon does is in weapons_*.cpp.
 #include "bodies.h"
 #include "game/battle/weapons/weapons.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/items/items.h"
 
 namespace bodies {
 namespace {
@@ -72,7 +75,6 @@ void hop_and_vanish(u32 its_item) {
 }  // namespace
 
 u32 drop_weapon(CPU* c, u32 buddy, bool throws) {
-    const u32 ROUTINE_TOY_FOR = ra(0x800EA494u);     // (which weapon, from 0): the toy
     constexpr u32 MAP_OF_THE_BOMB = 15, BOMB = 60;   // there this weapon is always thrown, and it is for everyone
     const u32 the_weapon = unit::in_hand(buddy);
     if (!the_weapon) return 0;
@@ -80,8 +82,8 @@ u32 drop_weapon(CPU* c, u32 buddy, bool throws) {
     if (model_of(buddy) == model_of(the_weapon)) return 0;     // a part of its body
 
     unit::takes_nothing.set(buddy, PICKS_NOTHING_UP);
-    const u32 its_toy = call_game(c, ROUTINE_TOY_FOR, weapon::game_number(the_weapon) - 1);
-    const u32 its_item = call_game(c, ROUTINE_PUT_ITEM, its_toy, 0, buddy + unit::POSITION);
+    const u32 its_toy = crates::toy_of_pile(weapon::game_number(the_weapon) - 1, false);
+    const u32 its_item = items::put(c, its_toy, 0, buddy + unit::POSITION);
     const bool is_bomb = mem_read16(MISSION) == MAP_OF_THE_BOMB && weapons::number_of(the_weapon) == BOMB;
     if (its_item) {
         set_flag(item::state, its_item, item::IN_AIR);
@@ -100,7 +102,6 @@ u32 drop_weapon(CPU* c, u32 buddy, bool throws) {
 }
 
 void take_weapon(CPU* c, u32 one, u32 number, bool is_used, bool drops_old) {
-    const u32 ROUTINE_SET_ATTITUDE = ra(0x800CCD58u);   // (a mind, an attitude, for how many steps)
     constexpr u32 HAS_A_BARREL = 6, FOR_STEPS = 75;
     if (unit::in_hand(one)) {
         if (drops_old) drop_weapon(c, one, false);
@@ -121,7 +122,7 @@ void take_weapon(CPU* c, u32 one, u32 number, bool is_used, bool drops_old) {
     if (weapons::number_of(unit::in_hand(one)) != weapons::ARMAGEDDON_BARREL) return;
     if (kind_of_thing(c, one) != KIND_UNIT || unit::control(one) != unit::BY_COMPUTER) return;
     const u32 its_mind = one + unit::MIND;
-    call_game(c, ROUTINE_SET_ATTITUDE, its_mind, HAS_A_BARREL, FOR_STEPS);
+    ai::enter_state(its_mind, HAS_A_BARREL, FOR_STEPS);
     mind::attitude_given.set(its_mind, HAS_A_BARREL);
 }
 

@@ -306,7 +306,11 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 133: the units', the shots', the weapons' and the vehicles' routines call one another directly, which leaves other bytes under the
 //     stack pointer, and a battle no longer sets words of the console's sound and CD libraries as it loads
 // 134: collisions and bodies call each other directly: what is left under the stack differs
-const u16 PROTO = 134; // 4: the frames of a load take no input (netplay_sync);
+// 135: the numbers of the computer's Buddies, the crates, the round of a battle and the models' files come from files made from the
+//     disc (game data 3)
+// 136: the game's own drawing of a view does not run (view_drawing.cpp): its packets, and what only they need, are not in the memory;
+//     the ground, the levels and the scenery call each other directly: what is left under the stack differs
+const u16 PROTO = 136; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -1652,7 +1656,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     const std::vector<u8>& wset_file = set.numbers;
     u64 wset = 0;
     // the players' Buddy packs: each sends its own here, and gets the others' from here
-    BuddyShare looks(settings_hd(g_settings));
+    BuddyShare looks(g_renderer->hd());
     u64 look[MAX_PLAYERS] = {};       // those that are here, for the Lobby
     u32 look_bytes[MAX_PLAYERS] = {};
     // the host's animations that count in the rules
@@ -2119,7 +2123,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     u64 moves = 0;
     s_session_moves.clear();
     // the players' Buddy packs (Lobby.look), only when they can be seen here
-    const bool see = settings_hd(g_settings);
+    const bool see = g_renderer->hd();
     BuddyShare looks(see);
     u64 look[MAX_PLAYERS] = {};
     memset(have, 0, sizeof have);

@@ -183,7 +183,7 @@ Optional pictures drawn by the hardware renderer in place of the game's texels w
 - `<hash>`: 16 lower-case hex digits, the 64-bit hash of the texels it replaces. The renderer hashes the 64 x 64 texel
   square of the texture page that holds what a primitive draws (or the primitive's own box when it crosses squares),
   with 6 texels of its edge repeated around it, as straight RGBA8 colours after the CLUT
-  (`ai_up::hash`, `game/renderer/ai_upscale.cpp`). Do not compute it by hand: run the game with
+  (`texpack::hash`, `game/renderer/texpack.cpp`). Do not compute it by hand: run the game with
   `TB_TEXTURE_DUMP=<folder>` and it writes every square it draws as `<hash>.png`; redraw those and keep their names.
 - The PNG: 8-bit grey, grey + alpha, RGB, RGBA or palette (1 to 8 bits), not interlaced, any size: it covers the same
   square, scaled (a 256 x 256 picture over a 64 x 64 square shows its detail at resolution scale 4).

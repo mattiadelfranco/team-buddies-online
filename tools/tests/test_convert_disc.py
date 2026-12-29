@@ -59,6 +59,40 @@ SUNG = [name + language for name in ("MPW", "SPL", "SPW") for language in ("", "
 MUSIC = {"TEAMBUDG.XA": songs(range(2), 1), "TEAMBUDM.XA": songs(range(3), 4), **{name + ".XA": songs((0, 30, 31), 4) for name in SUNG}}
 
 
+MAIN_AT = 0x80010000
+PROGRAMS = {"SYS.BIN": (0x80038F80, 0x10000), "MNU.BIN": (0x80051800, 0x100), "ENG.BIN": (0x80051800, 0x6EC00), "GAME.BIN": (0x800C4200, 0x57000)}
+TABLES = {                                          # of program_tables.cpp: file, name, address, kind, how many
+    "minds": [("senses_of_time", 0x8010E664, "H", 4), ("item_after", 0x800BC054, "b", 19), ("sounds_to_say", 0x8010E69C, "H", 18)],
+    "crates": [("pile_of_sides", 0x80118A84, "h", 43), ("sides_of_item", 0x80118ADC, "I", 19), ("sides_of_black", 0x80118B28, "I", 2),
+               ("pile_of_black", 0x800B57F4, "B", 10)],
+    "match": [("seconds_of_silence", 0x8004788C, "H", 1), ("phrases", 0x800478EC, "H", 7), ("beside_meeting", 0x80053470, "h", 3)],
+    "models": [("folders_with_dress", 0x800BD8C0, "H", 7)],
+}
+
+
+def made_up(kind, count):
+    """Numbers of that kind, the first of them the largest or, where there are any, one below 0."""
+    first = -1 if kind.islower() else 256 ** struct.calcsize(kind) - 1
+    return [first, *range(count - 1)]
+
+
+NUMBERS = {at: struct.pack("<%d%s" % (count, kind), *made_up(kind, count)) for rows in TABLES.values() for _, at, kind, count in rows}
+NUMBERS_FILES = {subject: "".join("%s %s\n" % (name, " ".join(map(str, made_up(kind, count)))) for name, _, kind, count in rows)
+                 for subject, rows in TABLES.items()}
+
+def programs():
+    """The game's programs, with NUMBERS in the ones of a battle, and their list."""
+    files, rows = {"SCES_029.86": bytes(24) + struct.pack("<I", MAIN_AT) + bytes(2020) + bytes(0x40000)}, b""
+    for name, (at, size) in PROGRAMS.items():
+        body = bytearray(b"\xaa" * size)
+        for address, data in NUMBERS.items():
+            if name != "MNU.BIN" and at <= address < at + size:
+                body[address - at:address - at + len(data)] = data
+        files[name] = bytes(body) + b"not loaded"
+        rows += struct.pack("<16s4x4x4x4xII8x", b"\\" + name.encode() + b";1", at, size)
+    return {**files, "OVERLAY.DAT": rows.ljust(0x400, b"\0")}
+
+
 def wav(values, ears, rate, after=b""):
     head = b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, ears, rate, rate * ears * 2, ears * 2, 16) + b"data" + struct.pack("<I", len(values))
     return b"RIFF" + struct.pack("<I", len(head + values + after)) + head + values + after
@@ -128,8 +162,8 @@ class ConvertDisc(unittest.TestCase):
         self.said = done.stdout
         return done.returncode
 
-    def disc(self, boot="SCES_029.86", dat=None):
-        return image({"SYSTEM.CNF": b"BOOT = cdrom:\\" + boot.encode() + b";1\r\n", "BUDDIES.DAT": archive(ENTRIES) if dat is None else dat, **MUSIC})
+    def disc(self, boot="SCES_029.86", dat=None, **others):
+        return image({"SYSTEM.CNF": b"BOOT = cdrom:\\" + boot.encode() + b";1\r\n", "BUDDIES.DAT": archive(ENTRIES) if dat is None else dat, **MUSIC, **programs(), **others})
 
     def read(self, name):
         with open(os.path.join(self.data, name), "rb") as f:
@@ -140,7 +174,7 @@ class ConvertDisc(unittest.TestCase):
         for number, entry in enumerate(ENTRIES):
             self.assertEqual(self.read("entries/%04d.bin" % number), entry)
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 2")
+        self.assertEqual(lines[0], "TBDATA 3")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])
@@ -165,13 +199,23 @@ class ConvertDisc(unittest.TestCase):
         for name in SUNG:
             self.assertEqual(sorted(os.listdir(os.path.join(self.data, "music", name))), ["00.wav", "30.wav"])
 
+    def test_numbers_of_the_programs(self):
+        self.assertEqual(self.convert(self.disc()), 0, self.said)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.data, "numbers"))), sorted(name + ".txt" for name in NUMBERS_FILES))
+        for name, text in NUMBERS_FILES.items():
+            self.assertEqual(self.read("numbers/%s.txt" % name).decode(), text)
+
+    def test_a_program_that_is_cut_short(self):
+        self.assertEqual(self.convert(self.disc(**{"GAME.BIN": b"short"})), DISC_FAILED, self.said)
+        self.assertEqual(self.convert(self.disc(**{"OVERLAY.DAT": bytes(0x400)})), DISC_FAILED, self.said)
+
     def test_again_over_old_data_and_what_a_stopped_run_left(self):
         for old in (self.data, self.data + ".new"):
             os.makedirs(old)
             with open(os.path.join(old, "old.bin"), "w"):
                 pass
         self.assertEqual(self.convert(self.disc()), 0, self.said)
-        self.assertEqual(sorted(os.listdir(self.data)), ["entries", "files.txt", "music", "sounds"])
+        self.assertEqual(sorted(os.listdir(self.data)), ["entries", "files.txt", "music", "numbers", "sounds"])
         self.assertFalse(os.path.exists(self.data + ".new"))
 
     def test_a_disc_that_cannot_be_read_leaves_the_old_data(self):

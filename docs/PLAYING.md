@@ -48,7 +48,7 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `window_width`, `window_height` | window size for `display = window` (default 1600 × 900; a window larger than the screen opens smaller, in the same shape) |
 | `fullscreen_resolution` | `desktop` or `WIDTHxHEIGHT` (e.g. `1920x1080`): the screen's mode for `display = fullscreen`, at the desktop's refresh rate when the monitor has it at that size; a size the monitor lacks keeps the desktop's |
 | `vsync` | `true` / `false` (always on under macOS) |
-| `show_fps` | `true` / `false`: an FPS counter in the top-left corner (Shift+F10), one small line like `VULKAN 144FPS 6.94MS RAM 718MB`: what draws the picture (`DX12`, `VULKAN` or `SOFTWARE`), the frames shown per second (in-between frames included), the time one frame takes and the game's memory; `VRAM` where the system reports it |
+| `show_fps` | `true` / `false`: an FPS counter in the top-left corner (Shift+F10), one small line like `VULKAN 144FPS 6.94MS RAM 718MB`: what draws the picture (`DX12` or `VULKAN`; in Story Mode `SOFTWARE` too), the frames shown per second (in-between frames included), the time one frame takes and the game's memory; `VRAM` where the system reports it |
 | `timing_log` | `true` / `false`: a line a second in `timing.txt`, beside `teambuddies.ini`: pictures shown, the longest wait between two, the time the game worked and waited, what the HD graphics and the in-between frames cost; before them the processor, the graphics card, the window and the graphics settings. Send it with a report of a slow game: it holds no names and no paths |
 | `show_ping` | `true` / `false`: online, the other players' ping in the top-right corner (see Online play) |
 | `frame_rate` | `original` (gameplay runs at 30), a rate such as `60`, `120`, `144`, `240` (up to 500), or `monitor` (its refresh rate): in-between frames are drawn, the game keeps its speed; with `vsync` at most the monitor's rate (hardware renderer, F10) |
@@ -138,7 +138,7 @@ hot-pluggable) are players 1–4; the first shares player 1 with the keyboard. B
 between PlayStation, Xbox and keyboard glyphs to match the device you last used.
 
 Hotkeys: F1 anti-aliasing, F2/F3 internal resolution, F4 widescreen hack, F5 smooth output, F6 aspect ratio,
-F7 texture filtering, F8 true color, F9 online play, F10 frame rate (original / the configured rate),
+F7 texture filtering, F8 true color (Story Mode), F9 online play, F10 frame rate (original / the configured rate),
 Shift+F10 FPS counter, F11 or Alt+Enter fullscreen, F12 screenshot (`screenshots\`), hold Tab (or the key set for fast-forward) to fast-forward.
 Online, Shift+F1 to F4 are quick chat (below).
 
