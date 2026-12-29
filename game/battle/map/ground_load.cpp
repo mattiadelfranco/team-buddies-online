@@ -10,6 +10,7 @@
 #include "game/battle/pictures/thing_pictures.h"
 #include "game/battle/physics/physics.h"
 #include "game/battle/models/models.h"
+#include "game/battle/items/timed_powerups.h"
 #include <algorithm>
 
 namespace terrain {
@@ -52,7 +53,7 @@ void empty_scenery(CPU* c) {
 }
 
 // It stands upright: one that the file has upside down is turned half round instead
-void place_scenery(CPU* c, u32 one, u32 in_file, u32 names) {
+void place_scenery(u32 one, u32 in_file, u32 names) {
     namespace piece = scenery_in_file;
     constexpr s32 UPSIDE_DOWN = 500, HALF_ROUND = 2048;
     const u32 turn = abs(piece::tilt(in_file)) > UPSIDE_DOWN ? angle_kept(HALF_ROUND - piece::turned(in_file)) : piece::turned(in_file);
@@ -73,7 +74,7 @@ void read_scenery(CPU* c, Reader& file, u32 name_count) {
     for (u32 i = 0; i < mem_read16(SCENERY_COUNT); i++) {
         u32 in_file = g_six || six_hill() ? six_added_scenery(i) : 0;
         if (!in_file) in_file = file.pass(scenery_in_file::SIZE);
-        place_scenery(c, at_place(i), in_file, names);
+        place_scenery(at_place(i), in_file, names);
     }
 }
 
@@ -232,9 +233,8 @@ void load_terrain(CPU* c, u32 terrain_file) {
     make_bodies(c);
 
     constexpr u32 LEVEL_FORMAT = 8;                    // the level's own file is read from after the name of its format on
-    const u32 ROUTINE_READ_TIMED_POWERUPS = ra(0x80083C14u);   // (), timed_powerups.cpp
     mem_write32(LEVEL, mem_read32(LEVEL) + LEVEL_FORMAT);
-    call_game(c, ROUTINE_READ_TIMED_POWERUPS);
+    timed_powerups::begin(c);
 }
 
 const u32 WAYS_OF_AREAS = ra(0x800C04D4u);             // for each of the areas -> its area_ways, 0 when it has none

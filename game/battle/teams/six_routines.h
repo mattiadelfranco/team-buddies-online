@@ -23,7 +23,6 @@ REC_API void six_bases(CPU* c);
 REC_API u32 six_zones(u32 list);
 struct CrateRows { u32 count, first, table; };   // so many rows of a table from that one on, one for each drop zone
 CrateRows six_crate_rows(CrateRows of_map);   // the battle type's crate settings, with rows for the added zones
-REC_API void six_crates(CPU* c);
 REC_API void six_before_spawn();         // the setup says how many teams there are, and their colours
 u32 six_first_units(u32 of_level, u32 row);   // the level's first units for so many teams -> a table whose only row has a slot for every team
 REC_API void six_spawn(CPU* c);
@@ -36,7 +35,7 @@ REC_API void six_camera_all(u32 mode);
 REC_API void six_motors_off();
 // the most buddies a team can have in this battle, 4 as in the game to 12 (tbmap.h, MOST_MEMBERS; six.cpp)
 REC_API extern s32 g_team_max;
-REC_API void team_max_battle(u32 begins);
+void team_max_battle();
 inline bool team_has_room(u32 members) { return members < (u32)g_team_max; }
 // what the minds of a team's buddies (a computer's, and a player's own that build by themselves) are told of its size. The
 // game's weights are for 4: from 3 on building comes last, who guards in a vehicle never returns to it, and a weapon nobody
