@@ -1,4 +1,4 @@
-// platform.cpp - Win32 window, keyboard (+ SDL3 controllers, gamepad.cpp), XAudio2; SDL draws into the window (sdl/): SDL GPU on
+// platform.cpp - Win32 window, keyboard (+ SDL3 controllers, gamepad.cpp); SDL draws into the window (sdl/): SDL GPU on
 // Direct3D 12 or Vulkan, or a plain picture on a PC with neither.
 // What the Linux (SDL3) platform layer shares with this one is in platform_common.cpp: logging, screenshots,
 // frame pacing, input and the hotkeys.
@@ -6,8 +6,6 @@
 #define NOMINMAX
 #include <windows.h>
 #include <dxgi1_6.h>
-#include <xaudio2.h>
-#include <mmdeviceapi.h>
 #include <algorithm>
 #include <atomic>
 #include <timeapi.h>
@@ -19,7 +17,6 @@
 #include <vector>
 
 #pragma comment(lib, "dxgi.lib")
-#pragma comment(lib, "xaudio2.lib")
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "winmm.lib")
@@ -444,123 +441,6 @@ bool platform_pump() {
     return true;
 }
 
-// ---------------------------------------------------------------- audio
-static IXAudio2* s_xa;
-static IXAudio2MasteringVoice* s_master;
-static IXAudio2SourceVoice* s_src;
-static const int AUDIO_BUFS = 32; // a ring of AUDIO_CHUNK blocks: at most AUDIO_MOST (21 blocks) + 1 are queued
-static s16 s_abuf[AUDIO_BUFS][AUDIO_CHUNK * 2];
-static int s_abuf_i, s_afill;
-static double s_aratio = 1.0; // the voice plays this much faster (platform_audio_step)
-
-// Audio survives device loss and default-device switches (headset plugged/unplugged): XAudio2 reports
-// a critical error, the MMDevice notifier reports a new default device; both just flag a rebuild that
-// platform_audio_push() performs on the emulation thread.
-static std::atomic<bool> s_audio_reset{false};
-
-struct AudioEngineCallback : IXAudio2EngineCallback {
-    // declared as the SDK declares them (STDMETHOD_ adds __declspec(nothrow), which clang wants on overrides too)
-    STDMETHOD_(void, OnProcessingPassStart)() override {}
-    STDMETHOD_(void, OnProcessingPassEnd)() override {}
-    STDMETHOD_(void, OnCriticalError)(HRESULT) override { s_audio_reset = true; } // XAudio2 thread: flag only
-};
-static AudioEngineCallback s_audio_cb;
-
-struct DeviceNotifier : IMMNotificationClient {
-    ULONG STDMETHODCALLTYPE AddRef() override { return 1; }
-    ULONG STDMETHODCALLTYPE Release() override { return 1; }
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** out) override {
-        if (riid == __uuidof(IUnknown) || riid == __uuidof(IMMNotificationClient)) { *out = this; return S_OK; }
-        *out = nullptr;
-        return E_NOINTERFACE;
-    }
-    HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow flow, ERole role, LPCWSTR) override {
-        if (flow == eRender && role == eConsole) s_audio_reset = true;
-        return S_OK;
-    }
-    HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR, DWORD) override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR) override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR, const PROPERTYKEY) override { return S_OK; }
-};
-static DeviceNotifier s_dev_notifier;
-
-static void audio_shutdown() {
-    if (s_src) { s_src->DestroyVoice(); s_src = nullptr; }
-    if (s_master) { s_master->DestroyVoice(); s_master = nullptr; }
-    if (s_xa) { s_xa->UnregisterForCallbacks(&s_audio_cb); s_xa->Release(); s_xa = nullptr; }
-}
-
-static bool audio_init() {
-    if (hidden_run()) return false; // silent
-    static bool notifier = false;
-    if (!notifier) {
-        notifier = true;
-        IMMDeviceEnumerator* en = nullptr;
-        if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&en))))
-            en->RegisterEndpointNotificationCallback(&s_dev_notifier); // kept for the process lifetime
-    }
-    if (FAILED(XAudio2Create(&s_xa, 0, XAUDIO2_DEFAULT_PROCESSOR))) { s_xa = nullptr; return false; }
-    s_xa->RegisterForCallbacks(&s_audio_cb);
-    if (FAILED(s_xa->CreateMasteringVoice(&s_master))) { s_master = nullptr; audio_shutdown(); return false; }
-    WAVEFORMATEX wf = {};
-    wf.wFormatTag = WAVE_FORMAT_PCM;
-    wf.nChannels = 2;
-    wf.nSamplesPerSec = 44100;
-    wf.wBitsPerSample = 16;
-    wf.nBlockAlign = 4;
-    wf.nAvgBytesPerSec = 44100 * 4;
-    if (FAILED(s_xa->CreateSourceVoice(&s_src, &wf))) { s_src = nullptr; audio_shutdown(); return false; }
-    s_aratio = 1.0;
-    s_src->Start(0);
-    return true;
-}
-
-// rebuild after a device change; with no device, retry every ~2 s so plugging one in works
-static void audio_recover() {
-    static ULONGLONG next_try = 0;
-    if (s_audio_reset.exchange(false)) { plog("audio: device changed or lost, reopening\n"); audio_shutdown(); next_try = 0; }
-    ULONGLONG now = GetTickCount64();
-    if (s_src || now < next_try) return;
-    next_try = now + 2000;
-    if (audio_init()) plog("audio: output opened\n");
-}
-
-int platform_audio_queued() {
-    if (!s_src) return 0;
-    XAUDIO2_VOICE_STATE vs;
-    s_src->GetState(&vs, XAUDIO2_VOICE_NOSAMPLESPLAYED);
-    return (int)vs.BuffersQueued * AUDIO_CHUNK;
-}
-
-int g_dbg_audio_peak;
-void platform_audio_push(const s16* stereo, int frames) {
-    for (int i = 0; i < frames * 2; i++) { int a = stereo[i] < 0 ? -stereo[i] : stereo[i]; if (a > g_dbg_audio_peak) g_dbg_audio_peak = a; }
-    if (!s_src || s_audio_reset) audio_recover();
-    if (!s_src) return;
-    for (int i = 0; i < frames; i++) {
-        s_abuf[s_abuf_i][s_afill * 2] = stereo[i * 2];
-        s_abuf[s_abuf_i][s_afill * 2 + 1] = stereo[i * 2 + 1];
-        if (++s_afill == AUDIO_CHUNK) {
-            s_afill = 0;
-            const AudioStep st = platform_audio_step(platform_audio_queued());
-            if (st.ratio != s_aratio && SUCCEEDED(s_src->SetFrequencyRatio((float)st.ratio))) s_aratio = st.ratio;
-            static const s16 zero[AUDIO_CHUNK * 2] = {}; // silence: the same block queued as often as needed
-            XAUDIO2_BUFFER b = {};
-            b.AudioBytes = AUDIO_CHUNK * 4;
-            for (int k = 0; k < st.silence / AUDIO_CHUNK; k++) {
-                b.pAudioData = (const BYTE*)zero;
-                s_src->SubmitSourceBuffer(&b);
-            }
-            if (st.take) {
-                b.pAudioData = (const BYTE*)s_abuf[s_abuf_i];
-                s_src->SubmitSourceBuffer(&b);
-                s_abuf_i = (s_abuf_i + 1) % AUDIO_BUFS;
-            }
-        }
-    }
-}
-
 // ---------------------------------------------------------------- hang watchdog (debugging aid)
 #include <dbghelp.h>
 #pragma comment(lib, "dbghelp.lib")
@@ -728,7 +608,7 @@ bool platform_init() {
         s_full_mode = g_settings.display;
         set_fullscreen(true);
     }
-    if (!hidden && !audio_init()) plog("audio: XAudio2 unavailable, running without sound\n");
+    audio_output_open();
     g_gpu_widescreen_hack = g_settings.widescreen;
     return true;
 }
@@ -738,7 +618,5 @@ void platform_shutdown() {
     set_screen_mode(false);
     sdl_present_shutdown();
     sdl_plain_shutdown();
-    if (s_src) s_src->DestroyVoice();
-    if (s_master) s_master->DestroyVoice();
-    if (s_xa) s_xa->Release();
+    audio_output_close();
 }
