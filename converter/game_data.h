@@ -16,7 +16,7 @@ constexpr char FOLDER[] = "game_data";
 constexpr char LIST[] = "files.txt";
 
 // Goes up with every change to what the converter writes: the data made by another version is made again
-constexpr int VERSION = 3;
+constexpr int VERSION = 2;
 
 inline std::string first_line_of_list() { return "TBDATA " + std::to_string(VERSION) + "\n"; }
 
