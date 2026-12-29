@@ -1,9 +1,13 @@
 // thing_pictures_test.cpp - test harness: the pictures of a battle's things (game/battle/pictures/thing_pictures.h) beside the
 // same ones in the console's video memory, dot by dot and colour by colour. It goes when nothing reads them there any more.
+#include "game/battle/map/ground_look.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/pictures/thing_pictures.h"
 #include "game/console/psx.h"
+#include "game/hd/ground/hd_tiles.h"
 #include "game/recompiled/region.h"
+#include <algorithm>
 #include <unordered_map>
 #include <vector>
 
@@ -65,6 +69,35 @@ u32 different_colours(const Picture& ours, u32 record) {
     return different;
 }
 
+// What the HD ground takes each square for (hd_tiles.h) beside the 64 x 64 dots that its record points at
+u32 different_dots_of(u32 square, const HdTile& tile) {
+    const terrain::SquarePicture place = terrain::picture_in(square);
+    const u32 left = *std::min_element(place.across.begin(), place.across.end()) / HD_TILE * HD_TILE;
+    const u32 top = *std::min_element(place.down.begin(), place.down.end()) / HD_TILE * HD_TILE;
+    u32 different = 0;
+    for (u32 y = 0; y < HD_TILE; y++)
+        for (u32 x = 0; x < HD_TILE; x++) {
+            constexpr u32 IN_WORD = 4;
+            different += tile.dots[y][x] != (video_memory(place.page_x + (left + x) / IN_WORD, place.page_y + top + y) >> x % IN_WORD * 4 & 15);
+        }
+    return different;
+}
+
+// And its row of colours, one of those that the port made for its teams' pads too
+void compare_ground(u32 step) {
+    const u32 squares = mem_read32(terrain::SQUARES);
+    for (u32 i = 0; i < MAP_W * MAP_H; i++) {
+        const u32 number = ground_square::palette(squares + i * ground_square::SIZE);
+        if (!number) continue;                         // a square that shows nothing
+        const HdTile tile = hd_tile(hd_tile_shown(squares, i).number);
+        if (const u32 dots = different_dots_of(squares + i * ground_square::SIZE, tile)) fatal("pictures test: square %u has %u other dots at step %u", i, dots, step);
+        const auto& ours = tile.colours;
+        for (u32 colour = 0; colour < thing_pictures::IN_ROW; colour++)
+            if (ours[colour] != video_memory(number % thing_pictures::NEXT_ROW * thing_pictures::IN_ROW + colour, number / thing_pictures::NEXT_ROW))
+                fatal("pictures test: row %u of square %u has another colour %u at step %u", number, i, colour, step);
+    }
+}
+
 } // namespace
 
 // bench.cpp, before every step: looked at again now and then, for neither copy is to change once the battle is loaded. The
@@ -91,5 +124,6 @@ void thing_pictures_test(u32 step) {
         const u32 dots = different_dots(*ours[i], record, owners), colours = dots_in_word(record) == 4 ? different_colours(*ours[i], record) : 0;
         if (dots || colours) fatal("pictures test: %s has %u other dots and %u other colours at step %u", ours[i]->name.c_str(), dots, colours, step);
     }
+    compare_ground(step);
     plog("pictures test: step %u, all %u of the video memory are as ours, which are %u\n", step, count, thing_pictures::count());
 }

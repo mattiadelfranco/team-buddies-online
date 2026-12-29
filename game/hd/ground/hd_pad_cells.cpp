@@ -1,7 +1,7 @@
 // hd_pad_cells.cpp - the pads of 3 x 3 crates, known by their pictures. A file of its own because the ground (hd_land.cpp) and the
 // things (hd_model.cpp) both ask, and the level editor builds each without the other.
+#include "hd_tiles.h"
 #include "hd_world.h"
-#include "game/console/psx.h"
 
 namespace {
 // the pictures such a pad is made of (the level editor's: tools/tb_padart.py, _big_cells()), by what they show: the pad's corner,
@@ -29,12 +29,8 @@ const PadCell* pad_cell(u64 hash) { for (const PadCell& c : PAD_CELLS) if (c.has
 
 bool hd_pad_cell(u64 hash) { return pad_cell(hash) != nullptr; }
 
-int hd_pad_part(u32 page, int u0, int v0, bool& lit) {
-    const int px = (int)(page & 15) * 64 + (u0 & 192) / 4, py = (int)(page >> 4 & 1) * 256 + (v0 & 192);
-    const u16* vr = gpu_vram();
-    u64 h = 0xCBF29CE484222325ull;
-    for (int v = 0; v < 64; v++) for (int u = 0; u < 64; u++) h = (h ^ (vr[((py + v) & 511) * 1024 + ((px + u / 4) & 1023)] >> ((u & 3) * 4) & 15)) * 0x100000001B3ull;
-    const PadCell* c = pad_cell(h);
+int hd_pad_part(const HdTile& tile, bool& lit) {
+    const PadCell* const c = pad_cell(hd_tile_hash(tile));
     if (c) lit = c->lit;
     return c ? c->part : -1;
 }
