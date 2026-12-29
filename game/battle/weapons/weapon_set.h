@@ -73,6 +73,12 @@ u16 weapon_set_marks(u32 number, u16 marks);
 struct ShotRow { u32 row, kind; };                // the addresses of its record and of the word with its class
 ShotRow weapon_set_shot_row(u32 number, const ShotRow& of_disc);
 
+// The number by which the game tells the weapons whose shots leave level, whatever the aim's height
+u32 weapon_set_thrown_as(u32 weapon_number);
+// The game's table of toys, as the battle's set has it: TOYS.BIN before the table is made of it, and the names at the end
+void weapon_set_change_toys(u32 file);
+void weapon_set_name_toys();
+
 // Much of what a shot does and how it looks is not in its record: the game picks it by the shot's number. A shot that a
 // set makes or changes has a number of its own there, so whoever picks by the number asks here which of the game's shots
 // it is to be taken for.
