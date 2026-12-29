@@ -37,6 +37,11 @@ def records(data):
     return out
 
 
+def stands_for(record):
+    """The start of a record: its mesh, and the letters of the model's name where two models share that mesh"""
+    return record[:10]
+
+
 def groups():
     return sorted(m.name for m in pkgutil.iter_modules(models.__path__))
 
