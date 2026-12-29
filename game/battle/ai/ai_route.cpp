@@ -95,7 +95,7 @@ u32 follow(CPU* c, u32 of_route, u32 along) {
 // said, as the game does.
 u32 join_round(CPU* c, u32 of_route, u32 from, u32 to, u32 what, u32 near, u32 away) {
     const u32 its_body = what + thing::BODY;
-    const u32 inside = call(c, routine::PLACE_IN_BODY, its_body, from, 1);
+    const u32 inside = call_game(c, routine::PLACE_IN_BODY, its_body, from, 1);
     const u32 count = route::count(of_route);
     if (count == 0) return inside;
 
@@ -103,7 +103,7 @@ u32 join_round(CPU* c, u32 of_route, u32 from, u32 to, u32 what, u32 near, u32 a
     const u32 spot_place = room.address();
     const u32 meets_at = room.address() + position::SIZE;
     const auto seen_from = [&](u32 place) {
-        return inside || !call(c, routine::LINE_MEETS_BODY, its_body, place, spot_place, meets_at);
+        return inside || !call_game(c, routine::LINE_MEETS_BODY, its_body, place, spot_place, meets_at);
     };
     u32 first = NONE, last = NONE;
     u32 to_first = ~0u, to_last = ~0u; // how far those are, squared

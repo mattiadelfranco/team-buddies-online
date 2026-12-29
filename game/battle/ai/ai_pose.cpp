@@ -20,7 +20,7 @@ u32 shown_by(const Job& job) { return order_row::time(goal::order_row(job.of_goa
 u32 clip_to_play(const Job& job) {
     const u32 moves = unit_type::moves(unit::type(job.buddy));
     const u32 place = shown_by(job) & 0xFFFF, category = shown_by(job) >> 16;
-    return call(job.c, routine::FIND_CLIP, moves, place, category);
+    return call_game(job.c, routine::FIND_CLIP, moves, place, category);
 }
 
 // GAME 800E1230: both parts of its body begin it. A part that is in the middle of it already goes on from there
@@ -55,8 +55,8 @@ bool has_played(const Job& job) {
 void show_mark(const Job& job) {
     const u32 HEIGHT = 256, NO_TEAM = 0, UNKNOWN_MINUS_1 = ~0u;
     const u32 sign = 0 - shown_by(job);             // below 0: a sign, not an order
-    const u32 made = call(job.c, routine::NEW_EFFECT);
-    call_with_more(job.c, routine::MAKE_ORDER_MARK, made, NO_TEAM, place_of(job.buddy), UNKNOWN_MINUS_1, job.buddy, HEIGHT, sign);
+    const u32 made = call_game(job.c, routine::NEW_EFFECT);
+    call_game(job.c, routine::MAKE_ORDER_MARK, {made, NO_TEAM, place_of(job.buddy), UNKNOWN_MINUS_1, job.buddy, HEIGHT, sign});
 }
 
 } // namespace

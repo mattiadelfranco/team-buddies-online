@@ -89,7 +89,7 @@ u32 distance_to_fire(const Job& job) { return attack_reach(job.of_mind) * 8 / 12
 
 // To a place beside something, that much away from it
 void drive_beside(const Job& job, u32 what, u32 distance) {
-    walk_past(job.c, job.of_mind, what);
+    walk_past(job.of_mind, what);
     const StackRoom beside(job.c, position::SIZE);
     stand_beside(job.c, job.of_goal, beside.address(), {job.buddy, place_of(what), (s32)distance, what, NO_SIZE});
     find_way_to_drive(job, beside.address());
@@ -113,7 +113,7 @@ void drive_off_pad(const Job& job) {
     const s32 FOUR_SQUARES = 2048;
     const u32 THAT_FLY = 1u << vehicle::PLANE | 1u << vehicle::SAUCER | 1u << vehicle::HELICOPTER | 1u << vehicle::HELICOPTER_TOO;
     const u32 its_vehicle = unit::vehicle(job.buddy);
-    walk_past(job.c, job.of_mind, its_vehicle);
+    walk_past(job.of_mind, its_vehicle);
     const StackRoom beside(job.c, position::SIZE);
     place_beside_pad(job, beside.address(), FOUR_SQUARES);
     const bool flies = 1u << (vehicle::species(its_vehicle) % 32) & THAT_FLY;
@@ -125,7 +125,7 @@ void drive_off_pad(const Job& job) {
 void drive_to_zone_near(const Job& job, u32 place) {
     const StackRoom zone(job.c, position::SIZE);
     clear_place(zone.address());
-    call(job.c, routine::NEAREST_ZONE, zone.address(), place);
+    call_game(job.c, routine::NEAREST_ZONE, zone.address(), place);
     make_on_the_way(job.c, job.of_goal, DRIVE_AND_LOOK_AGAIN, zone.address());
 }
 
@@ -148,14 +148,14 @@ void begin_to_drive(const Job& job) {
     case BESIDE_PAD: return drive_beside_pad(job);
     case OFF_PAD: return drive_off_pad(job);
     case LOOK_AGAIN: case LOOK_AGAIN_TOO:
-        walk_past(job.c, of_mind, unit::vehicle(job.buddy));
+        walk_past(of_mind, unit::vehicle(job.buddy));
         find_way_to_drive(job, path_next(of_mind));
         return;
     case TO_ENEMY: return drive_beside(job, job.enemy, distance_to_fire(job) + half_width(job.c, job.enemy));
     case TO_THING_248: return drive_beside(job, mind::thing_248(of_mind), distance_to_fire(job) + half_width(job.c, job.enemy));
     case TO_FRIEND: return drive_beside(job, mind::friend_unit(of_mind), distance_to_fire(job));
     case FETCH_CRATE:
-        walk_past(job.c, of_mind, mind::crate(of_mind));
+        walk_past(of_mind, mind::crate(of_mind));
         find_way_to_drive(job, place_of(mind::crate(of_mind)));
         return;
     case TO_POINT: find_way_to_drive(job, of_mind + mind::POINT); return;
@@ -181,9 +181,9 @@ void get_in(const Job& job, s8 seat) {
 }
 
 void find_vehicle(const Job& job) {
-    const u32 nearest = call(job.c, routine::NEAREST_VEHICLE, place_of(job.buddy), unit::vehicle(job.buddy));
-    watch(job.c, job.of_mind, mind::vehicle, nearest);
-    walk_past(job.c, job.of_mind, nearest);
+    const u32 nearest = call_game(job.c, routine::NEAREST_VEHICLE, place_of(job.buddy), unit::vehicle(job.buddy));
+    watch(job.of_mind, mind::vehicle, nearest);
+    walk_past(job.of_mind, nearest);
     goal_finish_well(job.c, job.of_goal);
 }
 
@@ -201,9 +201,9 @@ void make_rounds(const Job& job) {
     drive_to_step(job);
     if (pace_of(its_vehicle) > vehicle_type::speed(vehicle::type(its_vehicle))) let_go_of_gas(job.buddy);
     const StackRoom front(job.c, position::SIZE);
-    call(job.c, routine::MIDDLE_OF_SIDE, its_vehicle, FRONT, front.address());
+    call_game(job.c, routine::MIDDLE_OF_SIDE, its_vehicle, FRONT, front.address());
     if (!within(AT_THE_STEP, path_next(job.of_mind), front.address())) return;
-    call(job.c, routine::NEXT_POINT, job.buddy, path_next(job.of_mind));
+    call_game(job.c, routine::NEXT_POINT, job.buddy, path_next(job.of_mind));
     set_point(job.of_mind, path_next(job.of_mind));
 }
 
@@ -421,7 +421,7 @@ bool can_turn_vehicle(const Job& job) {
 bool is_at_the_gun(u32 buddy, u32 its_vehicle, CPU* c) {
     const u32 its_type = vehicle::type(its_vehicle);
     if (!vehicle::gunner_ready(its_vehicle) || vehicle_type::gun_part(its_type) < 0) return false;
-    return (s32)call(c, routine::SEAT_OF, its_vehicle, buddy) == vehicle_type::gunner_seat(its_type);
+    return (s32)call_game(c, routine::SEAT_OF, its_vehicle, buddy) == vehicle_type::gunner_seat(its_type);
 }
 
 bool gunner_looks_at_enemy(const Job& job) {
@@ -520,7 +520,7 @@ u32 ai_vehicle_make_to_place(CPU* c) {
 void ai_vehicle_destroy(CPU* c) {
     const u32 of_goal = goal_behind(c->r[4]);
     const u32 how = c->r[5];
-    goal_destroy(c, of_goal, how);
+    goal_destroy(of_goal, lists::frees_memory(how));
 }
 
 // GAME 800DD588 and 800DE820: over, and its place is off the path

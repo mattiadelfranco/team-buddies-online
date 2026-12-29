@@ -32,7 +32,7 @@ constexpr u32 ORDERS_ARE_DEBUG = ra(0x800C4744u);
 
 constexpr u32 HALF_BYTES = 2, WORD_BYTES = 4;
 
-bool is_debug_file(CPU* c, u32 file) { return call(c, routine::COMPARE_TEXTS, file, DEBUG_FILE) == 0; }
+bool is_debug_file(CPU* c, u32 file) { return call_game(c, routine::COMPARE_TEXTS, file, DEBUG_FILE) == 0; }
 
 // ------------------------------------------------------------------ the states
 constexpr u32 TYPES_OF_MIND = 62;
@@ -287,6 +287,6 @@ void ai_set_question(CPU* c) { set_question(c->r[4], c->r[5]); }
 // GAME 800CEB14 (the ACTION file)
 void ai_load_orders(CPU* c) {
     const u32 file = c->r[4];
-    if (is_debug_file(c, file)) call(c, routine::SAY_TO_DEVELOPERS, ORDERS_ARE_DEBUG);
+    if (is_debug_file(c, file)) call_game(c, routine::SAY_TO_DEVELOPERS, ORDERS_ARE_DEBUG);
     load_orders(file);
 }
