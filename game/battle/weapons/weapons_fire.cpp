@@ -5,9 +5,10 @@
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
-#include "game/battle/teams/teams.h"
-#include "game/battle/physics/physics.h"
 #include "game/battle/effects/effects.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/vehicles/vehicle_types.h"
 #include "weapons.h"
 #include <algorithm>
 
@@ -25,9 +26,7 @@ constexpr u32 AMMUNITION_USED = 0;                // what
 const u32 ROUTINE_END_POWERUP = ra(0x80061020u);  // (a unit)
 
 // ---- places in the table of routines of a unit or a vehicle, beside those of shots.h
-constexpr u32 LOSES_LIFE = 9;                     // (how much)
 constexpr u32 USES_AMMO = 11;                     // (how much)
-constexpr u32 IS_PUSHED_BACK = 16;                // of a vehicle: (the sine and the cosine of the angle it shot at)
 
 bool has_type_flag(u32 the_weapon, u32 flag) { return weapon_type::flags(weapon::type(the_weapon)) & flag; }
 
@@ -82,7 +81,7 @@ void die_of_armageddon(CPU* c, u32 owner, u32 the_shot) {
     powerup_drop(owner);                             // the port's own power-ups
     call_game(c, ROUTINE_END_POWERUP, owner);
     bodies::set_ending(owner, ENDING);
-    call_own(c, owner, LOSES_LIFE, ALL_LIFE);
+    type_of_thing(owner).lose_life(c, owner, ALL_LIFE);
 }
 
 // The speed at which a shot thrown at this tilt comes down at the target: what the way there and its height ask for, and
@@ -120,15 +119,14 @@ bool is_thrown(u32 number) {
     return std::find(std::begin(THROWN), std::end(THROWN), number) != std::end(THROWN);
 }
 
-void push_back(CPU* c, u32 the_weapon, u32 last_made) {
+void push_back(CPU* c, u32 the_weapon) {
     const u32 owner = weapon::owner(the_weapon), kind = kind_of_owner(c, the_weapon);
     if (kind == KIND_UNIT) {
         const s32 recoil = weapon_type::recoil(weapon::type(the_weapon));
         unit::thrown_x.set(owner, (u16)(unit::thrown_x(owner) - (unit::facing_sine(owner) * recoil >> 12)));
         unit::thrown_z.set(owner, (u16)(unit::thrown_z(owner) - (unit::facing_cosine(owner) * recoil >> 12)));
     } else if (kind == KIND_VEHICLE && vehicle::species(owner) != SPECIES_NOT_PUSHED) {
-        const s32 around = angle_of_shot(last_made);
-        call_own(c, owner, IS_PUSHED_BACK, (u32)sine(around), (u32)cosine(around));
+        vehicles_ours::type_of_vehicle(owner).kick_back(owner);
     }
 }
 
@@ -200,7 +198,7 @@ bool fire(CPU* c, u32 the_weapon) {
         const u16 next = (u16)(weapon::barrel(the_weapon) + 1);
         weapon::barrel.set(the_weapon, next < weapon::barrel_count(the_weapon) ? next : 0);
     }
-    push_back(c, the_weapon, the_shot);
+    push_back(c, the_weapon);
     if (kind_of_owner(c, the_weapon) == KIND_UNIT && is_thrown(number_of(the_weapon))) throw_at_target(the_weapon, the_shot);
     sound_shot(the_weapon);
     count_shot(c, the_weapon);

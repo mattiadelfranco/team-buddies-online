@@ -21,7 +21,6 @@ constexpr u32 MIDDLE_OF_SIDE = ra(0x800FAC88u);     // vehicle, which side, wher
 constexpr u32 BATTLE_TIME = ra(0x800C0490u);        // how long the battle has lasted, in thousandths of a second
 
 // The tables of the routines of the goals that are made with a place
-constexpr u32 METHODS_DRIVE_TO_PLACE = ra(0x800C55FCu), METHODS_FLY_TO_PLACE = ra(0x800C571Cu);
 
 // The sorts of goals, by what it is to do
 enum Drive : u32 {
@@ -247,8 +246,24 @@ bool is_off_pad(const Job& job) {
     return !within(FOUR_SQUARES, middle.address(), place_of(job.buddy));
 }
 
+struct Driving : Goal {
+    using Goal::Goal;
+    void begin(CPU* c, u32 made, u32 order, u32 of_mind) const override;
+    bool is_possible(const Job& job) const override;
+    bool is_done(const Job& job) const override;
+    bool begin_to_act(const Job& job) const override { return always_done(job, begin_to_drive); }    // GAME 800DA14C
+    bool act(const Job& job) const override { return always_done(job, drive); }                      // GAME 800DA79C
+    bool is_stuck(const Job& job) const override;
+    bool get_free(const Job& job) const override;
+};
+
+struct DriveToPlace final : Driving {
+    using Driving::Driving;
+    bool finish(const Job& job, bool well) const override { return finish_with_place(job.c, job.of_goal, well); }
+};
+
 // GAME 800DAB5C
-bool has_driven(const Job& job) {
+bool Driving::is_done(const Job& job) const {
     const u32 THREE_QUARTERS = 12;                  // of its reach, in sixteenths
     const u32 its_vehicle = unit::vehicle(job.buddy);
     switch (job.sort()) {
@@ -290,7 +305,7 @@ bool can_carry_crate(const Job& job) {
 }
 
 // GAME 800DAEFC. The game's fault: to go beside its pad it looks at the vehicle it is after, which it may not have.
-bool can_drive(const Job& job) {
+bool Driving::is_possible(const Job& job) const {
     const u32 wanted = mind::vehicle(job.of_mind);
     switch (job.sort()) {
     case TO_ENEMYS_ZONE: return has_base(job.c, job.enemy);
@@ -319,7 +334,7 @@ bool is_moving(const Job& job) {
 
 // GAME 800DB250: it slides on a slope, or stands against some of the scenery. When that is in the place it is to go to there
 // is no use in trying on.
-bool is_stuck(const Job& job) {
+bool Driving::is_stuck(const Job& job) const {
     const u32 A_MOMENT = 500;                       // thousandths of a second
     const u32 FOR_GOOD = 0x7FFFFFFF;
     const u32 its_vehicle = unit::vehicle(job.buddy);
@@ -333,7 +348,7 @@ bool is_stuck(const Job& job) {
 }
 
 // GAME 800DB3E0: goes back for a while, or on when it went back already
-bool get_free(const Job& job) {
+bool Driving::get_free(const Job& job) const {
     const u32 TRIES_AS_BEFORE = 5, GIVES_UP = 15;
     const u32 stuck = mind::stuck(job.of_mind);
     const u32 buddy = job.buddy;
@@ -385,8 +400,16 @@ void suck_in(const Job& job) {
     look_at(job, place_of(job.enemy));
 }
 
+struct TurnVehicle final : Driving {
+    using Driving::Driving;
+    void begin(CPU* c, u32 made, u32 order, u32 of_mind) const override;
+    bool is_possible(const Job& job) const override;
+    bool is_done(const Job& job) const override;
+    bool act(const Job& job) const override;
+};
+
 // GAME 800DC8BC
-u32 turn_vehicle(const Job& job) {
+bool TurnVehicle::act(const Job& job) const {
     switch (order_row::number(goal::order_row(job.of_goal))) {
     case AT_ENEMY: look_at(job, place_of(job.enemy)); break;
     case AT_FRIEND: look_at(job, place_of(mind::friend_unit(job.of_mind))); break;
@@ -399,7 +422,7 @@ u32 turn_vehicle(const Job& job) {
 }
 
 // GAME 800DCBF8
-bool can_turn_vehicle(const Job& job) {
+bool TurnVehicle::is_possible(const Job& job) const {
     const s32 LONG_ENOUGH = 250;                    // thoughts left
     if (!unit::vehicle(job.buddy)) return false;
     switch (order_row::number(goal::order_row(job.of_goal))) {
@@ -427,7 +450,7 @@ bool gunner_looks_at_enemy(const Job& job) {
 }
 
 // GAME 800DCCE4
-bool has_turned_vehicle(const Job& job) {
+bool TurnVehicle::is_done(const Job& job) const {
     switch (order_row::number(goal::order_row(job.of_goal))) {
     case AT_ENEMY:
         if (is_at_the_gun(job)) return gunner_looks_at_enemy(job);
@@ -455,8 +478,23 @@ void fly_to_thing(const Job& job, u32 what) { fly_to(job, place_of(what)); }
 
 void fly_to_step(const Job& job) { fly_to(job, path_next(job.of_mind)); }
 
+struct Flying : Driving {
+    using Driving::Driving;
+    void begin(CPU* c, u32 made, u32 order, u32 of_mind) const override;
+    bool is_possible(const Job& job) const override;
+    bool is_done(const Job& job) const override;
+    bool act(const Job& job) const override { return always_done(job, fly); }
+    bool get_free(const Job&) const override { return true; }
+};
+
+struct FlyToPlace final : Flying {
+    using Flying::Flying;
+    bool act(const Job& job) const override { return always_done(job, fly_to_step); }                // GAME 800DE800
+    bool finish(const Job& job, bool well) const override { return finish_with_place(job.c, job.of_goal, well); }
+};
+
 // GAME 800DD9E0: it goes round, or after a friend, until its time is up
-bool has_flown(const Job& job) {
+bool Flying::is_done(const Job& job) const {
     const u32 NEAR = 1024 * 1024;
     switch (job.sort()) {
     case FLY_TO_ENEMY: return within(NEAR, place_of(job.enemy), place_of(job.buddy));
@@ -468,7 +506,7 @@ bool has_flown(const Job& job) {
 }
 
 // GAME 800DD86C
-bool can_fly(const Job& job) {
+bool Flying::is_possible(const Job& job) const {
     if (!unit::vehicle(job.buddy)) return false;
     switch (job.sort()) {
     case FLY_TO_ENEMY: return job.enemy != 0;
@@ -479,12 +517,9 @@ bool can_fly(const Job& job) {
 }
 
 // ------------------------------------------------------------------ in memory
-// These goals share a part with two others, so their memory begins with a pointer to a pointer to them (goal_behind)
 // Makes one that goes to a place, which it puts on its mind's path. -> the goal
-u32 construct_with_place(u32 memory, u32 methods, u32 order, u32 of_mind, u32 place) {
-    const u32 made = behind_two_pointers(memory);
-    goal_construct(made);
-    goal::routines.set(made, methods);
+u32 construct_with_place(u32 memory, const Goal& type, u32 order, u32 of_mind, u32 place) {
+    const u32 made = goal_make_of(memory, type);
     path_add(of_mind, place);
     goal_begin(made, order, of_mind);
     return made;
@@ -495,37 +530,43 @@ void give_time(u32 made, s16 time) {
     if (!as_any_goal) goal::time.set(made, time);
 }
 
-} // namespace
-
 // GAME 800DA018
-void vehicle_begin(CPU* c, u32 made, u32 order, u32 of_mind) {
+void Driving::begin(CPU* c, u32 made, u32 order, u32 of_mind) const {
     goal_begin(made, order, of_mind);
     give_time(made, time_to_drive({c, made}));
 }
 
 // GAME 800DC888
-void vehicle_turn_begin(CPU*, u32 made, u32 order, u32 of_mind) {
+void TurnVehicle::begin(CPU*, u32 made, u32 order, u32 of_mind) const {
     const u32 THOUGHTS = 256;
     goal_begin(made, order, of_mind);
     goal::time.set(made, THOUGHTS);
 }
 
 // GAME 800DD730
-void fly_begin(CPU* c, u32 made, u32 order, u32 of_mind) {
+void Flying::begin(CPU* c, u32 made, u32 order, u32 of_mind) const {
     goal_begin(made, order, of_mind);
     give_time(made, time_to_fly({c, made}));
 }
 
+} // namespace
+
+const Goal& DRIVE = Driving{ra(0x800C56BCu), Layout::BEHIND_TWO_POINTERS};
+const Goal& DRIVE_TO_PLACE = DriveToPlace{ra(0x800C55FCu), Layout::BEHIND_TWO_POINTERS};
+const Goal& TURN_VEHICLE = TurnVehicle{ra(0x800C565Cu), Layout::BEHIND_TWO_POINTERS};
+const Goal& FLY = Flying{ra(0x800C577Cu), Layout::BEHIND_TWO_POINTERS};
+const Goal& FLY_TO_PLACE = FlyToPlace{ra(0x800C571Cu), Layout::BEHIND_TWO_POINTERS};
+
 // GAME 800DD234
 u32 vehicle_make_to_place(CPU*, u32 memory, u32 order, u32 of_mind, u32 place) {
-    const u32 made = construct_with_place(memory, METHODS_DRIVE_TO_PLACE, order, of_mind, place);
+    const u32 made = construct_with_place(memory, DRIVE_TO_PLACE, order, of_mind, place);
     goal::time.set(made, time_to_walk(place_of(mind::unit(of_mind)), path_next(of_mind)));
     return memory;
 }
 
 // GAME 800DE400
 u32 fly_make_to_place(CPU*, u32 memory, u32 order, u32 of_mind, u32 place) {
-    construct_with_place(memory, METHODS_FLY_TO_PLACE, order, of_mind, place);
+    construct_with_place(memory, FLY_TO_PLACE, order, of_mind, place);
     return memory;
 }
 
@@ -534,19 +575,19 @@ u32 fly_make_to_place(CPU*, u32 memory, u32 order, u32 of_mind, u32 place) {
 // ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-void ai_vehicle_begin(CPU* c) { vehicle_begin(c, goal_behind(c->r[4]), c->r[5], c->r[6]); }      // GAME 800DA018
-u32 ai_vehicle_act(CPU* c) { return always_done(Job{c, goal_behind(c->r[4])}, drive); }          // GAME 800DA79C
-u32 ai_vehicle_is_done(CPU* c) { return has_driven({c, goal_behind(c->r[4])}); }                 // GAME 800DAB5C
-u32 ai_vehicle_is_possible(CPU* c) { return can_drive({c, goal_behind(c->r[4])}); }              // GAME 800DAEFC
-u32 ai_vehicle_is_stuck(CPU* c) { return is_stuck({c, goal_behind(c->r[4])}); }                  // GAME 800DB250
-u32 ai_vehicle_get_free(CPU* c) { return get_free({c, goal_behind(c->r[4])}); }                  // GAME 800DB3E0
-u32 ai_vehicle_turn_act(CPU* c) { return turn_vehicle({c, goal_behind(c->r[4])}); }              // GAME 800DC8BC
-u32 ai_vehicle_turn_is_done(CPU* c) { return has_turned_vehicle({c, goal_behind(c->r[4])}); }    // GAME 800DCCE4
-u32 ai_vehicle_turn_is_possible(CPU* c) { return can_turn_vehicle({c, goal_behind(c->r[4])}); }  // GAME 800DCBF8
-void ai_fly_begin(CPU* c) { fly_begin(c, goal_behind(c->r[4]), c->r[5], c->r[6]); }              // GAME 800DD730
-u32 ai_fly_act(CPU* c) { return always_done(Job{c, goal_behind(c->r[4])}, fly); }                // GAME 800DD910
-u32 ai_fly_is_done(CPU* c) { return has_flown({c, goal_behind(c->r[4])}); }                      // GAME 800DD9E0
-u32 ai_fly_is_possible(CPU* c) { return can_fly({c, goal_behind(c->r[4])}); }                    // GAME 800DD86C
+void ai_vehicle_begin(CPU* c) { DRIVE.begin(c, goal_behind(c->r[4]), c->r[5], c->r[6]); }                // GAME 800DA018
+u32 ai_vehicle_act(CPU* c) { return DRIVE.act({c, goal_behind(c->r[4])}); }                              // GAME 800DA79C
+u32 ai_vehicle_is_done(CPU* c) { return DRIVE.is_done({c, goal_behind(c->r[4])}); }                      // GAME 800DAB5C
+u32 ai_vehicle_is_possible(CPU* c) { return DRIVE.is_possible({c, goal_behind(c->r[4])}); }              // GAME 800DAEFC
+u32 ai_vehicle_is_stuck(CPU* c) { return DRIVE.is_stuck({c, goal_behind(c->r[4])}); }                    // GAME 800DB250
+u32 ai_vehicle_get_free(CPU* c) { return DRIVE.get_free({c, goal_behind(c->r[4])}); }                    // GAME 800DB3E0
+u32 ai_vehicle_turn_act(CPU* c) { return TURN_VEHICLE.act({c, goal_behind(c->r[4])}); }                  // GAME 800DC8BC
+u32 ai_vehicle_turn_is_done(CPU* c) { return TURN_VEHICLE.is_done({c, goal_behind(c->r[4])}); }          // GAME 800DCCE4
+u32 ai_vehicle_turn_is_possible(CPU* c) { return TURN_VEHICLE.is_possible({c, goal_behind(c->r[4])}); }  // GAME 800DCBF8
+void ai_fly_begin(CPU* c) { FLY.begin(c, goal_behind(c->r[4]), c->r[5], c->r[6]); }                      // GAME 800DD730
+u32 ai_fly_act(CPU* c) { return FLY.act({c, goal_behind(c->r[4])}); }                                    // GAME 800DD910
+u32 ai_fly_is_done(CPU* c) { return FLY.is_done({c, goal_behind(c->r[4])}); }                            // GAME 800DD9E0
+u32 ai_fly_is_possible(CPU* c) { return FLY.is_possible({c, goal_behind(c->r[4])}); }                    // GAME 800DD86C
 
 // GAME 800D9ED4, 800DC738, 800DD0D8, 800DD5E0, 800DE2A4 and 800E1494
 void ai_vehicle_destroy(CPU* c) { goal_destroy(goal_behind(c->r[4]), lists::frees_memory(c->r[5])); }
@@ -564,13 +605,13 @@ u32 ai_fly_turn_to_angle(CPU* c) {
 }
 
 // GAME 800DA14C
-u32 ai_vehicle_begin_to_act(CPU* c) { return always_done(Job{c, goal_behind(c->r[4])}, begin_to_drive); }
+u32 ai_vehicle_begin_to_act(CPU* c) { return DRIVE.begin_to_act({c, goal_behind(c->r[4])}); }
 
 // GAME 800DD588 and 800DE820
-u32 ai_vehicle_finish(CPU* c) { return finish_with_place(c, goal_behind(c->r[4]), c->r[5] != 0); }
+u32 ai_vehicle_finish(CPU* c) { return DRIVE_TO_PLACE.finish({c, goal_behind(c->r[4])}, c->r[5] != 0); }
 
 // GAME 800DC888
-void ai_vehicle_turn_begin(CPU* c) { vehicle_turn_begin(c, goal_behind(c->r[4]), c->r[5], c->r[6]); }
+void ai_vehicle_turn_begin(CPU* c) { TURN_VEHICLE.begin(c, goal_behind(c->r[4]), c->r[5], c->r[6]); }
 
 // GAME 800DE800 and 800DDC28
-u32 ai_fly_to_step_act(CPU* c) { return always_done(Job{c, goal_behind(c->r[4])}, fly_to_step); }
+u32 ai_fly_to_step_act(CPU* c) { return FLY_TO_PLACE.act({c, goal_behind(c->r[4])}); }

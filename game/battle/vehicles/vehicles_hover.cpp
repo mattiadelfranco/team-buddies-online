@@ -15,7 +15,6 @@ using shots::vector_at;
 
 namespace {
 
-const u32 HOVER_ROUTINES = ra(0x800C709Cu), SAUCER_ROUTINES = ra(0x800C6FB4u);
 
 // ---------------------------------------------------------------- the parts of steer_hover()
 s32 drive_of_hover(u32 the_vehicle, u32 type) {
@@ -41,16 +40,12 @@ s16 turning_of_hover(u32 the_vehicle, u32 type) {
 // ------------------------------------------------------------------ a hovercraft
 u32 make_hover(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     make_moving(c, the_vehicle, number, place);
-    vehicle::routines.set(the_vehicle, HOVER_ROUTINES);
+    vehicle::routines.set(the_vehicle, HOVERCRAFT.mark);
     hovering::turns_by.set(the_vehicle, 0);
     set_grip(the_vehicle, {500, 500, NEVER_SLIDES, NEVER_SLIDES});
     return the_vehicle;
 }
 
-// END
-void end_hover(CPU* c, u32 the_vehicle, bool free_its_place) { end_as(c, the_vehicle, HOVER_ROUTINES, end_moving, free_its_place); }
-
-// STEERS
 void steer_hover(u32 the_vehicle) {
     constexpr s32 FORCE_OF_TURNING = 201;        // in 32nds
     const u32 type = vehicle::type(the_vehicle);
@@ -71,17 +66,14 @@ u32 make_saucer(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     const u32 its_body = the_vehicle + vehicle::BODY;
     make_hover(c, the_vehicle, number, place);
     const u32 type = vehicle::type(the_vehicle);
-    vehicle::routines.set(the_vehicle, SAUCER_ROUTINES);
+    vehicle::routines.set(the_vehicle, SAUCER.mark);
     make_round(its_body, body::BALL, (u16)(vehicle_type::box(type, 0) / 2));
     physics::set_offset(its_body, type + vehicle_type::BOX_MIDDLE);
     body::thing.set(its_body, the_vehicle);
     return the_vehicle;
 }
 
-// END
-void end_saucer(CPU* c, u32 the_vehicle, bool free_its_place) { end_as(c, the_vehicle, SAUCER_ROUTINES, end_hover, free_its_place); }
-
-// STEERS: it stays level, whatever moved its wheels.
+// It stays level, whatever moved its wheels.
 void steer_saucer(u32 the_vehicle) {
     constexpr u32 IN_THE_MIDDLE = 4;             // the wheel that is there
     const u32 type = vehicle::type(the_vehicle);
@@ -91,7 +83,7 @@ void steer_saucer(u32 the_vehicle) {
     steer_hover(the_vehicle);
 }
 
-// STAY_ON_GROUND: it floats: pulled to its height over the ground, the slower the faster it gets there.
+// It floats: pulled to its height over the ground, the slower the faster it gets there.
 void float_over_ground(u32 the_vehicle) {
     constexpr u32 WHEELS = 5;
     constexpr s32 FLOATS_AT = 500, PULL = 4, HELD_BACK = 137;    // the last in 512ths of its velocity
@@ -104,11 +96,11 @@ void float_over_ground(u32 the_vehicle) {
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
 u32 make_saucer(CPU* c) { return make_saucer(c, c->r[4], c->r[5], c->r[6]); }     // GAME 800FD818
-void end_saucer(CPU* c) { end_saucer(c, c->r[4], shots::frees_place(c->r[5])); }  // GAME 800FD8A0
+void end_saucer(CPU* c) { end(c, c->r[4], shots::frees_place(c->r[5])); }         // GAME 800FD8A0
 void steer_saucer(CPU* c) { steer_saucer(c->r[4]); }                              // GAME 800FD8F4
 void float_over_ground(CPU* c) { float_over_ground(c->r[4]); }                    // GAME 800FDA00
 u32 make_hover(CPU* c) { return make_hover(c, c->r[4], c->r[5], c->r[6]); }       // GAME 800FDAB8
-void end_hover(CPU* c) { end_hover(c, c->r[4], shots::frees_place(c->r[5])); }    // GAME 800FDB08
+void end_hover(CPU* c) { end(c, c->r[4], shots::frees_place(c->r[5])); }          // GAME 800FDB08
 void steer_hover(CPU* c) { steer_hover(c->r[4]); }                                // GAME 800FDB5C
 void stop_turning(CPU* c) { stop_turning(c->r[4]); }                              // GAME 800FDDD0
 void steer_walker(CPU* c) { steer_hover(c->r[4]); }                               // GAME 800FE214

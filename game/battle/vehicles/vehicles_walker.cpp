@@ -21,7 +21,6 @@ using shots::vector_at;
 
 namespace {
 
-const u32 WALKER_ROUTINES = ra(0x800C7184u);
 const u32 POSES_AT = ra(0x8011A518u);             // -> the file of its poses
 const u32 WHICH_KICK = ra(0x8011989Cu);           // each kick turns all its bits over; it begins as 1, so it is never 0
 
@@ -99,7 +98,7 @@ void hit_with_foot(CPU* c, u32 the_vehicle, u32 place) {
     vehicle::ramming.set(the_vehicle, vehicle::RAMS_HARD);
     for (const u32 one : touched) {
         if (one == the_vehicle) continue;
-        call_own(c, one, IS_HIT, the_vehicle);
+        type_of_thing(one).be_hit(c, one, the_vehicle);
         walker::has_hit.set(the_vehicle, 1);
     }
     vehicle::ramming.set(the_vehicle, 0);
@@ -145,7 +144,7 @@ u32 make_walker(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     constexpr s16 HOLDS = shots::ONE;
     const u32 its_body = the_vehicle + vehicle::BODY;
     make_hover(c, the_vehicle, number, place);
-    vehicle::routines.set(the_vehicle, WALKER_ROUTINES);
+    vehicle::routines.set(the_vehicle, ON_LEGS.mark);
     make_foot(the_vehicle);
     make_round(its_body, body::PILLAR, RADIUS);
     body::pillar_height.set(its_body, HEIGHT);
@@ -163,12 +162,10 @@ u32 make_walker(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     return the_vehicle;
 }
 
-// END
 void end_walker(CPU* c, u32 the_vehicle, bool free_its_place) {
-    vehicle::routines.set(the_vehicle, WALKER_ROUTINES);
     lists::take_out_of_battle(c, the_vehicle);
     physics::end_body(the_vehicle + walker::FOOT, false);
-    end_as(c, the_vehicle, WALKER_ROUTINES, end_hover, free_its_place);
+    end(c, the_vehicle, free_its_place);
 }
 
 // ------------------------------------------------------------------ its legs
@@ -182,7 +179,7 @@ void step_moves(CPU* c, u32 the_vehicle) {
     }
 }
 
-// PLACE_PARTS: what its legs do, by themselves or as its driver wants.
+// What its legs do, by themselves or as its driver wants.
 void move_legs(CPU* c, u32 the_vehicle) {
     sound_of_legs(the_vehicle);
     remember_pose(the_vehicle);

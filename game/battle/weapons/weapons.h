@@ -57,7 +57,7 @@ inline void stop_sound(u32 the_weapon) {
 inline u32 kind_of_owner(CPU* c, u32 the_weapon) { return kind_of_thing(c, weapon::owner(the_weapon)); }
 inline u32 person_of_owner(CPU* c, u32 the_weapon) {
     const u32 owner = weapon::owner(the_weapon);
-    return call_own(c, owner, shots::PERSON);
+    return type_of_thing(owner).sort(c, owner);
 }
 constexpr u32 WALKS = 1;                         // person_of_owner of all that walk
 
@@ -70,6 +70,7 @@ void give_back_place(u32 the_weapon);
 u32 make(CPU* c, u32 the_weapon, bool battle_knows);    // of no type yet, with no owner and not seen. -> the same
 u32 make_unused(CPU* c, u32 the_weapon);                // puts in order a place that no weapon has used yet, as the battle is loaded. -> the same
 void end(CPU* c, u32 the_weapon, bool free_its_place);  // it is silent, nothing is drawn for it and the battle no longer knows of it
+extern const Thing& WEAPON;                             // the type of all of them (things.h)
 void give_to(u32 the_weapon, u32 owner);                // a unit or a vehicle; 0: it stays whose it is
 
 // ---- in the hands of its owner (weapons_hold.cpp)

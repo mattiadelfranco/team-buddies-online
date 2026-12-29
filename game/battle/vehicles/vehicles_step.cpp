@@ -10,6 +10,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/weapons/shot_types.h"
 #include "game/battle/weapons/weapons.h"
 #include "game/battle/ai/minds.h"
 #include "game/battle/map/scenery.h"
@@ -100,7 +101,7 @@ void throw_riders_out(CPU* c, u32 the_vehicle) {
         const u32 rider = vehicle::seats(the_vehicle, seat);
         if (!rider) continue;
         call_game(c, ROUTINE_GET_OUT, rider);
-        if (vehicle::number(the_vehicle) == TAKES_CREW_ALONG) call_own(c, rider, END, shots::END_FOR_GOOD);
+        if (vehicle::number(the_vehicle) == TAKES_CREW_ALONG) type_of_thing(rider).end(c, rider, true);
     }
 }
 
@@ -150,7 +151,7 @@ void hit_all_near(CPU* c, u32 the_vehicle) {
     body::radius_squared.set(blast, radius * radius);
     physics::put_middle_at(blast, vehicle::stands_at.at(the_vehicle, 0));
 
-    for (const u32 one : physics::things_touching(KINDS, blast)) call_own(c, one, IS_HIT, the_vehicle);
+    for (const u32 one : physics::things_touching(KINDS, blast)) type_of_thing(one).be_hit(c, one, the_vehicle);
     physics::end_body(blast, true);
 }
 
@@ -163,16 +164,15 @@ bool can_be_hurt(u32 the_vehicle) {
 void flash(u32 the_vehicle) { bodies::begin_flash(the_vehicle, thing::HURT, 1); }
 
 void rammed(CPU* c, u32 the_vehicle, u32 by) {
-    call_own(c, the_vehicle, LOSES_LIFE, harm_of_ramming(by));
+    bodies::lose_life(the_vehicle, (s32)harm_of_ramming(by));
     flash(the_vehicle);
 }
 
 // Of the crates only the ball of Bomb Ball does anything
 void struck_by_ball(CPU* c, u32 the_vehicle, u32 ball) {
-    constexpr u32 HARM = 30;
-    constexpr s32 DEGREES = 200;
+    constexpr s32 HARM = 30, DEGREES = 200;
     if (!(crate::flags(ball) & crate::BALL)) return;
-    call_own(c, the_vehicle, LOSES_LIFE, HARM);
+    bodies::lose_life(the_vehicle, HARM);
     bodies::go_halfway_to(the_vehicle, DEGREES);
     flash(the_vehicle);
 }
@@ -198,8 +198,8 @@ void struck_by_shot(CPU* c, u32 the_vehicle, u32 the_shot) {
     constexpr u32 THROWS_CREW_OUT = 50;
     const u32 who_fired = shot::owner(the_shot), type = shot::type(the_shot);
     if (who_fired == the_vehicle) return;
-    const u32 harm = call_own(c, the_shot, HARM_OF_SHOT);
-    if (can_be_hurt(the_vehicle)) call_own(c, the_vehicle, LOSES_LIFE, harm);
+    const u32 harm = shots::type_of_shot(the_shot).harm(the_shot);
+    if (can_be_hurt(the_vehicle)) bodies::lose_life(the_vehicle, (s32)harm);
     effects::show_hit(c, the_shot);
     const u32 number = shots::known_as(type, ShotAspect::BEHAVIOUR);
     if (number < WITHOUT_FLASH_FROM || number > WITHOUT_FLASH_TO) flash(the_vehicle);

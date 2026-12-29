@@ -102,8 +102,18 @@ void fire_going_back(u32 buddy) {
     unit::walk_z.set(buddy, -FULL);
 }
 
+struct Fighting final : Goal {
+    using Goal::Goal;
+    void begin(CPU* c, u32 made, u32 order, u32 of_mind) const override;
+    bool is_possible(const Job& job) const override;
+    bool is_done(const Job& job) const override;
+    bool act(const Job& job) const override;
+    bool is_stuck(const Job& job) const override;
+    bool get_free(const Job& job) const override;
+};
+
 // GAME 800D8900. Those that only choose someone are over right away.
-void act(const Job& job) {
+void do_a_bit(const Job& job) {
     const u16 FIRST = 1, SECOND = 2;
     const u32 attacker = mind::attacker(job.of_mind);
     switch (job.sort()) {
@@ -139,6 +149,8 @@ void act(const Job& job) {
     goal_finish_well(job.c, job.of_goal);
 }
 
+bool Fighting::act(const Job& job) const { return always_done(job, do_a_bit); }
+
 // ------------------------------------------------------------------ whether it is done, and can be
 // A vehicle no one sits in any more, a unit that is dead
 bool is_beaten(const Job& job) {
@@ -158,7 +170,7 @@ bool has_fired_enough(const Job& job) {
 }
 
 // GAME 800D8D14: the others end by themselves
-bool is_done(const Job& job) {
+bool Fighting::is_done(const Job& job) const {
     switch (job.sort()) {
     case GO_UP_AND_AIM: return may_hit(job);
     case FIRE_WHILE_IT_HITS: return !may_hit(job);
@@ -171,7 +183,7 @@ bool is_done(const Job& job) {
 bool may_fire(const Job& job) { return what_it_carries(job.c, job.buddy) || (job.enemy && may_hit(job)); }
 
 // GAME 800D8EA8
-bool is_possible(const Job& job) {
+bool Fighting::is_possible(const Job& job) const {
     const u32 attacker = mind::attacker(job.of_mind);
     const bool another_hurt_it = attacker && attacker != job.buddy;
     switch (job.sort()) {
@@ -188,7 +200,7 @@ bool is_possible(const Job& job) {
 
 // ------------------------------------------------------------------ when it gets nowhere
 // GAME 800D9148: it has come so near that it only pushes against its enemy
-bool is_stuck(const Job& job) {
+bool Fighting::is_stuck(const Job& job) const {
     mind::stuck.set(job.of_mind, mind::stuck(job.of_mind) + 1);
     if (job.sort() == GO_UP_AND_AIM && (touches(job.c, job.buddy, job.enemy) || touches(job.c, job.enemy, job.buddy))) return true;
     mind::stuck.set(job.of_mind, 0);
@@ -196,7 +208,7 @@ bool is_stuck(const Job& job) {
 }
 
 // GAME 800D91E4: it steps back, with a jump when only the enemy touches it and not the other way round
-u32 get_free(const Job& job) {
+bool Fighting::get_free(const Job& job) const {
     const bool it_touches = touches(job.c, job.buddy, job.enemy);
     if (!it_touches && !touches(job.c, job.enemy, job.buddy)) return goal_get_free(job.c, job.of_goal);
     step_away_from(job.of_goal, job.enemy);
@@ -204,22 +216,24 @@ u32 get_free(const Job& job) {
     return true;
 }
 
-} // namespace
-
 // GAME 800D8834
-void fight_begin(CPU* c, u32 made, u32 order, u32 of_mind) {
+void Fighting::begin(CPU* c, u32 made, u32 order, u32 of_mind) const {
     goal_begin(made, order, of_mind);
     get_ready({c, made});
 }
+
+} // namespace
+
+const Goal& FIGHT = Fighting{ra(0x800C51DCu)};
 
 } // namespace ai
 
 // ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-void ai_fight_begin(CPU* c) { fight_begin(c, c->r[4], c->r[5], c->r[6]); }  // GAME 800D8834
-u32 ai_fight_act(CPU* c) { return always_done(Job{c, c->r[4]}, act); }      // GAME 800D8900
-u32 ai_fight_is_done(CPU* c) { return is_done({c, c->r[4]}); }              // GAME 800D8D14
-u32 ai_fight_is_possible(CPU* c) { return is_possible({c, c->r[4]}); }      // GAME 800D8EA8
-u32 ai_fight_is_stuck(CPU* c) { return is_stuck({c, c->r[4]}); }            // GAME 800D9148
-u32 ai_fight_get_free(CPU* c) { return get_free({c, c->r[4]}); }            // GAME 800D91E4
+void ai_fight_begin(CPU* c) { FIGHT.begin(c, c->r[4], c->r[5], c->r[6]); }    // GAME 800D8834
+u32 ai_fight_act(CPU* c) { return FIGHT.act({c, c->r[4]}); }                  // GAME 800D8900
+u32 ai_fight_is_done(CPU* c) { return FIGHT.is_done({c, c->r[4]}); }          // GAME 800D8D14
+u32 ai_fight_is_possible(CPU* c) { return FIGHT.is_possible({c, c->r[4]}); }  // GAME 800D8EA8
+u32 ai_fight_is_stuck(CPU* c) { return FIGHT.is_stuck({c, c->r[4]}); }        // GAME 800D9148
+u32 ai_fight_get_free(CPU* c) { return FIGHT.get_free({c, c->r[4]}); }        // GAME 800D91E4
