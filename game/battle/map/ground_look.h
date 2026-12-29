@@ -4,7 +4,9 @@
 #pragma once
 #include "ground.h"
 #include "square_picture.h"
+#include "shared/ground/known_tiles.h"
 #include <array>
+#include <optional>
 
 namespace terrain {
 
@@ -28,5 +30,9 @@ SquareLook look_of(Cell of);
 SquarePicture picture_of(Cell of);                     // these two alone
 SquareLight light_of(Cell of);
 SquarePicture picture_in(u32 square);                  // of a ground_square
+
+// The game's picture that has this place among those of the ground, from the left. null: the level has pictures of its own
+const ground::KnownTile* known_picture(u32 place);
+std::optional<int> colour_of_pad(u32 colours);         // of the team that a pad's squares have this row of colours for (colour_pad)
 
 } // namespace terrain

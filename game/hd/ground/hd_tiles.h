@@ -1,15 +1,16 @@
-// hd_tiles.h - what the squares of the ground show: each has a piece of 64 x 64 dots of one big picture (TILES), turned one way or
-// another, in a row of sixteen colours. The HD ground knows by it what lies there. The level editor, which has these files without
-// the battle's, brings a hd_tiles.cpp of its own.
+// hd_tiles.h - what the squares of the ground show: each has one of the pictures that lie side by side in a big one (TILES), turned one
+// way or another, in a row of sixteen colours. The HD ground knows by it what lies there: a picture of the game's by its name alone, one
+// that a level brings by its dots. The level editor, which has these files without the battle's, brings a hd_tiles.cpp of its own.
 #pragma once
 #include "game/battle/map/square_picture.h"
 #include "game/recompiled/rec.h"
+#include "shared/ground/neon_look.h"
+#include "shared/ground/pad_look.h"
 #include "shared/ground/tile_look.h"
 #include <array>
 #include <tuple>
 
 constexpr int HD_TILE = ground::TILE;           // dots along each side
-using HdTile = ground::Tile;
 
 // Which one: how many pieces from the left and from the top of the picture, and the number of the row of colours
 struct HdTileNumber {
@@ -20,7 +21,9 @@ inline bool operator<(const HdTileNumber& a, const HdTileNumber& b) {
 }
 
 HdTileNumber hd_tile_of(const terrain::SquarePicture& shown);
-HdTile hd_tile(const HdTileNumber& number);    // all of colour 0 where the picture has nothing
+ground::TileLook hd_tile_look(const HdTileNumber& number);
+ground::NeonLook hd_neon_look(const HdTileNumber& number);
+ground::PadLook hd_pad_look(const HdTileNumber& number);
 u32 hd_tiles_battle();                         // changes when the numbers begin to stand for another battle's
 
 // The same for one of the squares in the battle's memory (ground_square, the first at `squares`), and which corner of the piece

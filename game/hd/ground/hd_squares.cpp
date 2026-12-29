@@ -104,7 +104,7 @@ int own_picture_of(const HdSquare& square, const PicturePart& part) {
     const bool is_whole = part.right - part.left == HD_TILE - 1 && part.bottom - part.top == HD_TILE - 1;
     if (!is_whole) return -1;
     const Towards light = light_in(square.picture);
-    return hd_pad_picture_of(hd_tile(hd_tile_of(square.picture)), light.across, light.down);
+    return hd_pad_picture_of(hd_pad_look(hd_tile_of(square.picture)), light.across, light.down);
 }
 
 // The port's own drawing of a pad, with the ground under it

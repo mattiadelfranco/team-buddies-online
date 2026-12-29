@@ -3,11 +3,27 @@
 #include "game/battle/map/ground.h"
 #include "game/battle/map/ground_look.h"
 #include "game/battle/pictures/thing_pictures.h"
+#include "shared/team_colours.h"
 #include <algorithm>
 
 namespace {
 
 constexpr u32 PIECES_IN_SHEET = 256 / HD_TILE;
+
+const ground::KnownTile* known_in(const HdTileNumber& number) {
+    return number.colours == thing_pictures::NO_ROW ? nullptr : terrain::known_picture(number.across);
+}
+
+// All of colour 0 where the picture has nothing
+ground::Tile dots_of(const HdTileNumber& number) {
+    ground::Tile tile;
+    tile.colours = thing_pictures::row(number.colours);
+    const thing_pictures::Picture& tiles = thing_pictures::picture(thing_pictures::find("TILES"));
+    const u32 left = number.across * HD_TILE, top = number.down * HD_TILE;
+    if (number.colours == thing_pictures::NO_ROW || left + HD_TILE > tiles.width || top + HD_TILE > tiles.height) return tile;
+    for (u32 y = 0; y < HD_TILE; y++) std::copy_n(tiles.dots.begin() + (top + y) * tiles.width + left, HD_TILE, tile.dots[y].begin());
+    return tile;
+}
 
 } // namespace
 
@@ -24,14 +40,25 @@ HdTileShown hd_tile_shown(u32 squares, u32 number) {
     return shown;
 }
 
-HdTile hd_tile(const HdTileNumber& number) {
-    HdTile tile;
-    tile.colours = thing_pictures::row(number.colours);
-    const thing_pictures::Picture& tiles = thing_pictures::picture(thing_pictures::find("TILES"));
-    const u32 left = number.across * HD_TILE, top = number.down * HD_TILE;
-    if (number.colours == thing_pictures::NO_ROW || left + HD_TILE > tiles.width || top + HD_TILE > tiles.height) return tile;
-    for (u32 y = 0; y < HD_TILE; y++) std::copy_n(tiles.dots.begin() + (top + y) * tiles.width + left, HD_TILE, tile.dots[y].begin());
-    return tile;
+ground::TileLook hd_tile_look(const HdTileNumber& number) {
+    const ground::KnownTile* const known = known_in(number);
+    return known ? ground::look_of(*known) : ground::look_of(dots_of(number));
+}
+
+ground::NeonLook hd_neon_look(const HdTileNumber& number) {
+    const ground::KnownTile* const known = known_in(number);
+    return known ? ground::neon_look_of(*known) : ground::neon_look_of(dots_of(number));
+}
+
+// A pad that is a team's shows its picture in a row of colours that the game has for the teams (terrain::colour_pad)
+ground::PadLook hd_pad_look(const HdTileNumber& number) {
+    const ground::KnownTile* const known = known_in(number);
+    ground::PadLook look = known ? ground::pad_look_of(*known) : ground::pad_look_of(dots_of(number));
+    if (const std::optional<int> colour = terrain::colour_of_pad(number.colours)) {
+        const bool is_a_teams = team_colours::is_a_teams(*colour) && *colour != team_colours::GREY;
+        look.team = is_a_teams ? *colour : ground::PadLook::NO_TEAM;
+    }
+    return look;
 }
 
 u32 hd_tiles_battle() { return thing_pictures::battle(); }

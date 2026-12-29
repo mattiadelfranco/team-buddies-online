@@ -70,127 +70,127 @@ squares 64 64
 36 40 40 36 11 36 36 11 36 40 40 36 11 24 24 20 20 8 8 20 20 8 8 8 8 8 32 32 8 8 32 36 36 36 32 8 8 32 32 8 8 8 8 8 32 32 36 36 36 32 8 8 8 8 11 11 11 36 36 11 11 36 40 40 36
 36 36 36 36 36 40 40 36 36 36 36 36 11 24 24 20 20 20 20 20 20 8 8 8 8 32 36 36 32 32 32 36 36 36 32 32 32 36 36 32 8 8 8 32 36 36 36 36 36 32 8 8 8 8 11 11 36 40 40 36 36 36 36 36 36
 
-# The parts of the level's big picture on the ground, numbered from 0: column, row (64 pixels each), palette
+# The pictures of the ground on this map, numbered from 0, by their names (shared/ground/known_tiles.inc)
 [pictures]
-7 0 69
-8 0 58
-6 1 52
-13 0 105
-12 0 28
-12 1 12
-3 0 33
-13 0 110
-3 2 38
-8 0 29
-10 3 98
-10 2 9
-12 0 104
-12 0 91
-6 1 65
-8 0 76
-3 2 45
-14 2 24
-6 1 17
-10 2 37
-13 0 109
-3 2 5
-2 2 18
-10 3 22
-2 1 26
-11 2 102
-2 2 30
-2 2 10
-10 2 97
-10 3 87
-0 1 4
-5 3 61
-4 2 50
-8 2 80
-12 3 35
-2 1 1
-13 1 111
-14 3 117
-14 3 60
-4 1 49
-12 1 106
-14 2 116
-14 2 55
-12 1 48
-0 3 3
-9 2 32
-0 3 11
-9 2 90
-14 1 85
-10 1 40
-8 3 81
-10 1 96
-8 3 19
-14 1 115
-13 2 112
-11 3 103
-1 1 15
-15 0 118
-0 0 0
-4 3 51
-12 3 108
-14 3 57
-14 3 62
-6 3 6
-7 2 13
-8 1 25
-9 0 34
-9 1 41
-10 0 43
-11 0 56
-1 2 16
-2 0 23
-2 3 31
-3 1 42
-3 3 46
-5 0 53
-5 2 59
-9 3 93
-11 1 101
-12 2 107
-13 3 113
-0 2 7
-1 0 14
-1 3 21
-6 3 68
-7 2 72
-8 1 77
-9 0 82
-9 1 86
-10 0 92
-11 0 100
-6 3 64
-7 2 70
-8 1 74
-9 0 79
-9 1 83
-10 0 88
-11 0 95
-14 0 114
-4 0 2
-5 1 8
-6 0 20
-6 2 27
-7 1 36
-7 3 44
-14 0 39
-4 0 47
-5 1 54
-6 0 63
-6 2 67
-7 1 71
-7 3 75
-6 3 66
-7 2 73
-8 1 78
-9 0 84
-9 1 89
-10 0 94
-11 0 99
+plain_05.9
+cliff_05.3
+cliff_02.3
+plain_03.3
+rock_11.1
+hedge_01.1
+hedge_02.1
+plain_03.2
+cliff_09.1
+cliff_05.1
+rock_09.7
+rock_33.7
+rock_11.7
+rock_11.3
+cliff_02.2
+cliff_05.2
+cliff_09.3
+hedge_05.1
+cliff_02.1
+rock_33.1
+plain_03.7
+cliff_09.2
+flowers_01.7
+rock_09.1
+stone_06.5
+stone_09.1
+flowers_01.1
+flowers_01.5
+rock_33.3
+rock_09.4
+stone_39.1
+mud_04.5
+mud_01.5
+mud_05.1
+light_15.3
+stone_06.2
+stone_41.1
+pad_04.4
+pad_04.2
+small_things_10.1
+hedge_01.4
+hedge_05.4
+hedge_05.2
+hedge_01.2
+rock_25.2
+rock_05.1
+rock_25.1
+rock_05.2
+flowers_02.1
+rock_26.1
+pebbles_15.1
+rock_26.2
+pebbles_15.2
+flowers_02.2
+stone_04.1
+stone_49.1
+stone_51.1
+stone_26.1
+bridge_01.1
+mud_07.3
+light_15.4
+pad_04.1
+pad_04.3
+pad_06.4
+pad_02.4
+pad_07.4
+pad_01.4
+pad_09.4
+pad_08.4
+pad_05.4
+mixed_23.1
+mixed_08.1
+mixed_36.1
+mixed_27.1
+mixed_60.1
+mixed_58.1
+mixed_48.1
+mixed_13.3
+mixed_09.3
+mixed_25.3
+mixed_42.3
+mixed_30.3
+mixed_37.3
+mixed_41.3
+pad_06.2
+pad_02.2
+pad_07.2
+pad_01.2
+pad_09.2
+pad_08.2
+pad_05.2
+pad_06.1
+pad_02.1
+pad_07.1
+pad_01.1
+pad_09.1
+pad_08.1
+pad_05.1
+mixed_05.4
+mixed_34.4
+mixed_55.4
+mixed_19.4
+liquid_03.4
+mixed_32.4
+mixed_35.4
+mixed_05.3
+mixed_34.3
+mixed_55.3
+mixed_19.3
+liquid_03.3
+mixed_32.3
+mixed_35.3
+pad_06.3
+pad_02.3
+pad_07.3
+pad_01.3
+pad_09.3
+pad_08.3
+pad_05.3
 
 # What each square shows: a picture's number, and which way it lies (a to h)
 [squares]

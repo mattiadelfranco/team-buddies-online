@@ -42,7 +42,7 @@ const Look& read_look(const HdTileNumber& number) {
     if (read_in != hd_tiles_battle()) read.clear();
     read_in = hd_tiles_battle();
     auto it = read.find(number);
-    if (it == read.end()) it = read.emplace(number, look_of(hd_tile(number))).first;
+    if (it == read.end()) it = read.emplace(number, hd_tile_look(number)).first;
     return it->second;
 }
 
