@@ -8,11 +8,9 @@ namespace terrain {
 void read_level(CPU* c, s32 file_number);      // the level of a battle, from that file of the disc (ground_level.cpp)
 
 void copy_words(u32 to, u32 from, u32 count);
-u32 palette_of(CPU* c, u32 its_picture);               // -> palette
 
-// The terrain's file: how big the map is, the scenery, the vehicles the level wants, the ground. `tiles`: the number of the picture
-// that its squares show parts of
-void load_terrain(CPU* c, u32 file, u32 tiles);
+// The terrain's file: how big the map is, the scenery, the vehicles the level wants, the ground
+void load_terrain(CPU* c, u32 file);
 void load_kinds(u32 file, u32 bytes);          // the kinds of ground, four to a square, then for each area its ways to others
 constexpr u32 NO_AREA = 0xFFFF;
 u32 area_between(u32 from, u32 to);            // the area to go through from one to another, NO_AREA: there is no way

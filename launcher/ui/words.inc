@@ -365,7 +365,6 @@ W(L"Battle over. {0} picks the next one.", L"Battaglia finita. {0} sceglie la pr
 W(L"Looking for a room...", L"Cerco una stanza...", L"Buscando una sala...")
 W(L"Asking the server for a room...", L"Chiedo una stanza al server...", L"Pidiendo una sala al servidor...")
 W(L"Connecting to the host...", L"Mi collego a chi ospita...", L"Conectando con el anfitrión...")
-W(L"Getting the host's memory cards: ", L"Ricevo le memory card di chi ospita: ", L"Recibiendo las memory cards del anfitrión: ")
 W(L"Getting the host's map: ", L"Ricevo la mappa di chi ospita: ", L"Recibiendo el mapa del anfitrión: ")
 W(L"Pick who plays and the battle, then start.", L"Scegli chi gioca e la battaglia, poi inizia.", L"Elige quién juega y la batalla, y empieza.")
 W(L"Waiting for {0} to start.", L"Aspettiamo che {0} inizi.", L"Esperando a que {0} empiece.")

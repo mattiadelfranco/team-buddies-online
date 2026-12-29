@@ -1,10 +1,9 @@
 // ground_moving.cpp - the rewrite, family OURS_GROUND: what moves on the ground by itself (ground.h): the squares that show one
 // picture after another, a crate pad's too, and the bubbles of lava.
 #include "ground.h"
-#include "team_palettes.h"
 #include "game/battle/camera/view_routines.h"
 #include "game/battle/crates/big_pad_routines.h"
-#include "shared/team_colours.h"
+#include "game/battle/pictures/team_colour_rows.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/maths/matrices.h"
@@ -16,8 +15,8 @@ namespace {
 
 void show_frame(u32 the_square, u32 frame) {
     for (u32 i = 0; i < ground_square::CORNERS; i++) ground_square::picture_at.set(the_square, i, ground_square::picture_at(frame, i));
-    ground_square::palette.set(the_square, ground_square::palette(frame));
-    ground_square::page.set(the_square, ground_square::page(frame));
+    ground_square::colours.set(the_square, ground_square::colours(frame));
+    ground_square::sheet.set(the_square, ground_square::sheet(frame));
 }
 
 // The first frame of the next round. When it turns round, the last one was seen already
@@ -57,10 +56,9 @@ void step_moving_squares() {
 }
 
 // Its squares are two by two, and all of them move; a wide pad of the port's has three by three (big_pad.cpp)
-void colour_pad(CPU* c, u32 pad, u32 colour) {
-    const u32 first_palette = mem_read16(FIRST_PALETTE);
-    if (team_colours::is_of_port((int)colour)) team_palettes::make_for(c, first_palette);
-    const u32 palette = team_palettes::in_colour(first_palette, colour);
+void colour_pad(u32 pad, u32 colour) {
+    const thing_pictures::Number with_colours = thing_pictures::find("PADCLUTS");
+    const u32 colours = team_colour_rows::in_colour(with_colours, thing_pictures::picture(with_colours).first_row, colour);
     const Cell first = square_with(pad::x(pad), pad::z(pad));
     const auto is_in = [](u32 place, u32 first_place) {
         const u32 of_two = big_pad_tile(place, first_place);
@@ -71,7 +69,7 @@ void colour_pad(CPU* c, u32 pad, u32 colour) {
         const u32 one = mem_read32(MOVING_SQUARES) + (u32)i * moving_square::SIZE, number = moving_square::square(one);
         if (!is_in(number % MAP_W, (u32)first.column) || !is_in(number / MAP_W, (u32)first.row)) continue;
         for (u32 frame = 0; frame < moving_square::frames(one); frame++)
-            ground_square::palette.set(frame_numbered(moving_square::first_frame(one) + frame), (u16)palette);
+            ground_square::colours.set(frame_numbered(moving_square::first_frame(one) + frame), (u16)colours);
     }
 }
 
@@ -125,7 +123,7 @@ void drop_gravestone(CPU* c, s32 colour, const Vector& place) {
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/ground.inc)
 void step_moving_squares(CPU*) { step_moving_squares(); }                                                   // ENG 800A921C
-void colour_pad(CPU* c) { colour_pad(c, c->r[4], c->r[5]); }                                                // ENG 800A7AB0
+void colour_pad(CPU* c) { colour_pad(c->r[4], c->r[5]); }                                                // ENG 800A7AB0
 void drop_gravestone(CPU* c) {                                                                              // ENG 800A7BA4
     const s32 colour = (s32)c->r[4];                   // a team's, -1 none
     drop_gravestone(c, colour == -1 ? 0 : colour, vector_at(c->r[5]));

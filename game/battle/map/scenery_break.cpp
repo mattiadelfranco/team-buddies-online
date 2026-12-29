@@ -6,15 +6,12 @@
 #include "game/battle/items/items.h"
 #include "game/battle/match/messages.h"
 #include "game/data/map_numbers.h"
+#include "game/battle/buddies/species.h"
 #include "scenery.h"
 
 namespace scenery_ours {
 namespace {
 
-const u32 ROUTINE_COUNT_WRECK = ra(0x8007AA14u); // (a team or 0, a thing it has broken)
-const u32 ROUTINE_COME_OUT = ra(0x8006BCC0u);    // (a unit that is in a thing of the scenery)
-const u32 ROUTINE_FLYING_SPARK = ra(0x800874C0u); // (a small effect, a place, its colour): it flies off upwards, anywhere
-const u32 ROUTINE_PLACE_FOR_CRATE = ra(0x800E4744u); // (): a free place in the list of crates
 const u32 CRATE_LIST = ra(0x8011603Cu);          // the list (game_list) of the crates on the map
 
 constexpr u32 BASE_BREAKS = 20;             // a sound
@@ -37,7 +34,7 @@ void burst(CPU* c, u32 one) {
     for (u32 i = 0; i < size / SIZE_OF_A_SPLINTER; i++) {
         const u32 colour = colour_of(colours[random_number() % thing_pictures::IN_ROW]);
         const u32 splinter = effects::take_small_effect(c);
-        call_game(c, ROUTINE_FLYING_SPARK, splinter, one + thing::BODY + body::POSITION, colour);
+        effects::make_piece_at(splinter, one + thing::BODY + body::POSITION, colour);
     }
 }
 
@@ -54,7 +51,7 @@ void scatter_leaves(CPU* c, u32 one) {
         const Vector way = {out * shots::sine(around) >> 12, -shots::cosine(from_upright) - 15, out * shots::cosine(around) >> 12};
         write_vector(speed, way);
         write_vector(place, {thing::x(one) + (way.x * radius >> 13), middle_height(its_body), thing::z(one) + (way.z * radius >> 13)});
-        call_game(c, ROUTINE_SHOW, LEAVES, place, speed);
+        effects::show_at(c, LEAVES, place, speed);
     }
 }
 
@@ -146,7 +143,7 @@ void let_crates_out(CPU* c, u32 one) {
     u32 angle = 0;
     for (u32 left = scenery::hidden_crates(one); left; left--) {
         if (game_list::used(CRATE_LIST) >= crates_dropped_most()) continue;
-        const u32 out = crates::begin(c, call_game(c, ROUTINE_PLACE_FOR_CRATE), true);
+        const u32 out = crates::begin(c, crates::take_place(c), true);
         if (!out) continue;
         const u32 its_body = out + crate::BODY;
         body::shape.set(its_body, body::PILLAR);
@@ -183,8 +180,8 @@ void warn_other_chargers(u32 one) {
 }
 
 void break_down(CPU* c, u32 one) {
-    call_game(c, ROUTINE_COUNT_WRECK, scenery::attacker(one), one);
-    if (const u32 inside = scenery::inhabitant(one)) call_game(c, ROUTINE_COME_OUT, inside);
+    teams::count_wreck(scenery::attacker(one), one);
+    if (const u32 inside = scenery::inhabitant(one)) species::house_animal_comes_out(c, inside);
     if (mem_read32(HANGAR_AT) == one) mem_write32(HANGAR_AT, 0);
     let_crates_out(c, one);
     burst(c, one);

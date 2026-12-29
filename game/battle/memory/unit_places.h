@@ -43,7 +43,7 @@ inline u32 next_of(const UnitPlaces& places, u32 one) {
 namespace unit_places {
 
 // ---- as the battle's code comes into memory, and as a battle starts
-void make_units(CPU* c);                             // the units the program keeps for good, one in each place
+void make_units();                             // the units the program keeps for good, one in each place
 void begin_lists();                                  // no place is taken
 void set_edges(s16 least_x, s16 least_z, s16 most_x, s16 most_z);   // the part of the map a unit can be on
 

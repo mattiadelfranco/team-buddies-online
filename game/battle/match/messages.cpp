@@ -14,12 +14,12 @@ const u32 BOX = ra(0x800C0454u), SCREEN = ra(0x8004905Cu);   // screen_box: wher
 }  // namespace
 
 void messages::begin() {
-    constexpr s32 FROM_SIDE = 48, FROM_TOP = 192, NARROWER = 112, HIGH = 32;
+    constexpr s32 FROM_SIDE = 48, FROM_TOP = 192, WIDE = 528, HIGH = 32;
     mem_write32(SHOWN, 0);
     mem_write32(NEXT, 0);
     screen_box::left.set(BOX, (s16)(screen_box::left(SCREEN) + FROM_SIDE));
     screen_box::top.set(BOX, (s16)(screen_box::top(SCREEN) + FROM_TOP));
-    screen_box::wide.set(BOX, (s16)(screen_box::wide(SCREEN) - NARROWER));
+    screen_box::wide.set(BOX, WIDE);                 // not from the screen's own width, which is set later in the loading
     screen_box::high.set(BOX, HIGH);
 }
 

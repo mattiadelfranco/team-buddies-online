@@ -1,15 +1,10 @@
 // ai_fight.cpp - the goals of a Buddy in a fight (sorts 101 to 108, 217, 218 and 227; ai.h): whom it fights and whom it
 // helps, and firing until it can't hit any more.
 #include "ai.h"
+#include "game/battle/vehicles/vehicles.h"
 
 namespace ai {
 namespace {
-
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 OTHER_OF_COMPUTER = ra(0x80079D78u);  // team, unit: another member the computer steers, 0 none
-constexpr u32 TAKEN_SEATS = ra(0x800F5A38u);        // vehicle: how many sit in it
-}
 
 // The sorts of goals
 enum Fight : u32 {
@@ -47,7 +42,7 @@ bool may_hit_with_weapon(const Job& job) {
     const u32 ALL_ITS_REACH = 0, IT_CAN = 1;
     const u16 MISSES_TOO_LONG = 2;
     if (unit::target(job.buddy) == job.enemy)
-        return can_hit(job.c, job.of_mind, ALL_ITS_REACH) == IT_CAN && unit::not_hit_steps(job.buddy) < MISSES_TOO_LONG;
+        return can_hit(job.of_mind, ALL_ITS_REACH) == IT_CAN && unit::not_hit_steps(job.buddy) < MISSES_TOO_LONG;
     if (!(unit::state_flags(job.buddy) & unit::TARGET_IN_REACH)) return false;
     if (faces_thing(job.buddy, job.enemy)) return true;
     set_in_reach(job.buddy, false);
@@ -125,7 +120,7 @@ void do_a_bit(const Job& job) {
         go_up_and_aim(job);
         break;
     case HELP_ANOTHER:
-        go_with(job, call_game(job.c, routine::OTHER_OF_COMPUTER, unit::team(job.buddy), job.buddy));
+        go_with(job, teams::member_of_computer(unit::team(job.buddy), job.buddy));
         break;
     case GO_WITH_ATTACKER:
         go_with(job, attacker);
@@ -155,7 +150,7 @@ bool Fighting::act(const Job& job) const { return always_done(job, do_a_bit); }
 // A vehicle no one sits in any more, a unit that is dead
 bool is_beaten(const Job& job) {
     switch (sort_of(job.c, job.enemy)) {
-    case thing::VEHICLE: return call_game(job.c, routine::TAKEN_SEATS, job.enemy) == 0;
+    case thing::VEHICLE: return vehicles_ours::taken_seats(job.enemy) == 0;
     case thing::UNIT: return (unit::state_flags(job.enemy) & unit::GONE) != 0;
     default: return false;
     }
@@ -163,7 +158,7 @@ bool is_beaten(const Job& job) {
 
 // With something in its hands it can't fire yet, and goes on until they are empty
 bool has_fired_enough(const Job& job) {
-    if (!may_hit(job)) return what_it_carries(job.c, job.buddy) == 0;
+    if (!may_hit(job)) return !unit_carries(job.buddy);
     if (!is_beaten(job)) return false;
     enemy_forget(job.of_mind);
     return true;
@@ -180,7 +175,7 @@ bool Fighting::is_done(const Job& job) const {
     }
 }
 
-bool may_fire(const Job& job) { return what_it_carries(job.c, job.buddy) || (job.enemy && may_hit(job)); }
+bool may_fire(const Job& job) { return unit_carries(job.buddy) || (job.enemy && may_hit(job)); }
 
 // GAME 800D8EA8
 bool Fighting::is_possible(const Job& job) const {
@@ -191,7 +186,7 @@ bool Fighting::is_possible(const Job& job) const {
     case TURN_ON_ATTACKER: return another_hurt_it;
     case FIRE_AT_ENEMY: return may_fire(job);
     case FIRE_WHILE_IT_HITS:
-        return what_it_carries(job.c, job.buddy) || (job.enemy && kind_of(job.c, job.enemy) == KIND_VEHICLE && may_hit(job));
+        return unit_carries(job.buddy) || (job.enemy && kind_of(job.c, job.enemy) == KIND_VEHICLE && may_hit(job));
     case GO_UP_AND_AIM: return enemy_in_sight(job.c, job.of_mind);
     case FIRE_FIRST_WEAPON: case FIRE_SECOND_WEAPON: return unit::vehicle(job.buddy) && may_fire(job);
     default: return true;
@@ -202,15 +197,15 @@ bool Fighting::is_possible(const Job& job) const {
 // GAME 800D9148: it has come so near that it only pushes against its enemy
 bool Fighting::is_stuck(const Job& job) const {
     mind::stuck.set(job.of_mind, mind::stuck(job.of_mind) + 1);
-    if (job.sort() == GO_UP_AND_AIM && (touches(job.c, job.buddy, job.enemy) || touches(job.c, job.enemy, job.buddy))) return true;
+    if (job.sort() == GO_UP_AND_AIM && (bodies::is_beside(job.buddy, job.enemy) || bodies::is_beside(job.enemy, job.buddy))) return true;
     mind::stuck.set(job.of_mind, 0);
     return false;
 }
 
 // GAME 800D91E4: it steps back, with a jump when only the enemy touches it and not the other way round
 bool Fighting::get_free(const Job& job) const {
-    const bool it_touches = touches(job.c, job.buddy, job.enemy);
-    if (!it_touches && !touches(job.c, job.enemy, job.buddy)) return goal_get_free(job.c, job.of_goal);
+    const bool it_touches = bodies::is_beside(job.buddy, job.enemy);
+    if (!it_touches && !bodies::is_beside(job.enemy, job.buddy)) return goal_get_free(job.c, job.of_goal);
     step_away_from(job.of_goal, job.enemy);
     if (!it_touches) press(job.buddy, unit::JUMP_BUTTON);
     return true;

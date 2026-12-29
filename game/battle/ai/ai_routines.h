@@ -252,6 +252,7 @@ REC_API bool big_pad_sides(u32 order, u32& wide, u32& high, u32& deep);
 REC_API bool big_pad_shape(CPU* c);
 REC_API u32 big_pad_weapon(u32 weapon);
 REC_API bool big_pad_red(u32 order);
-REC_API bool big_pad_done(CPU* c);
 REC_API u32 big_pad_break(u32 unit, u32 crate);
-REC_API bool big_pad_put(CPU* c);
+// ... which square is next, and where a Buddy puts its crate: asked by ai_pad.cpp, not by the recompiled code
+bool big_pad_missing_square(u32 team, u32& square);
+bool big_pad_choose_square(u32 team, u32 unit, u32 of_mind);

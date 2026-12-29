@@ -227,6 +227,7 @@ struct TargetSearch {
     u32 spared_team;                                 // its units and its base are no targets
 };
 u32 unit_best_target(CPU* c, const TargetSearch& search);   // -> 0 none (unit_target.cpp)
+u32 take_target(CPU* c, u32 buddy, u32 target);        // aims at it from now on, or at nothing with 0 -> how good a one it is
 u32 unit_pick_target(CPU* c, u32 buddy);               // for a player's -> take_target's verdict
 bool unit_face_target(u32 buddy);                      // -> it has one
 u32 unit_strike(CPU* c, u32 buddy);                    // -> which move it strikes with, activity

@@ -16,8 +16,6 @@ namespace {
 
 enum TunnelKind : u32 { DOOR = 0, HOLE = 1, LIGHTNING = 2, BOLT_FROM_SKY = 3, THROWS = 4, LIFTS = 5, ONE_WAY_DOOR = 64 };
 
-const u32 ROUTINE_BOLT = ra(0x80087574u);            // (a small effect, -> from where, -> to where, its width, how it looks, 0)
-const u32 ROUTINE_RING_OF_LIGHT = ra(0x80087474u);   // (a small effect, -> a place, its size, which)
 
 constexpr u32 SOUND_OF_DOOR = 30, SOUND_OF_FLIGHT = 31;
 constexpr s32 SKY = 4096;                            // so high over a place
@@ -84,14 +82,14 @@ void show_coloured_puffs(CPU* c, u32 one) {
     }
 }
 
-void show_bolt(CPU* c, u32 from, u32 to, u32 width, u32 look) {
-    call_game(c, ROUTINE_BOLT, {effects::take_small_effect(c), from, to, width, look, 0});
+void show_bolt(u32 from, u32 to, u32 width, u32 look) {
+    effects::make_bolt_at(effects::take_small_effect(), from, to, width, look, false);
 }
 void show_bolt_from_sky(CPU* c, u32 one) {
     constexpr u32 WIDTH = 320, LOOK = 8;
     Place sky(c);
     sky.set({thing::x(one), thing::y(one) - SKY, thing::z(one)});
-    show_bolt(c, sky.address(), place_of(one), WIDTH, LOOK);
+    show_bolt(sky.address(), place_of(one), WIDTH, LOOK);
 }
 
 // ---------------------------------------------------------------- the teleport power-up
@@ -110,7 +108,6 @@ void put_in_a_crate_zone(u32 one) {
 }
 
 void step_by_powerup(CPU* c, u32 one, u32 step) {
-    const u32 ROUTINE_END_POWERUP = ra(0x80061020u); // (a unit)
     constexpr u32 VANISHES = 10, IS_SENT = 20, APPEARS = 35;
     if (step < VANISHES) {
         show_coloured_puffs(c, one);
@@ -122,7 +119,7 @@ void step_by_powerup(CPU* c, u32 one, u32 step) {
     } else if (step >= APPEARS) {
         appear(c, one);
         powerup_drop(one);                           // the port's own power-ups
-        call_game(c, ROUTINE_END_POWERUP, one);
+        unit_end_powerup(one);
         stand_still(one);
         leave_tunnel(one);
         set_flag(thing::body_flags, one, unit::IN_AIR | unit::JUMPED);
@@ -139,9 +136,9 @@ bool is_heavy(u32 one) {
 struct Way { s32 x, z, height, length_squared; };          // from it to the other end; twice the height
 
 // As fast upwards as it goes along, just enough to come down there
-void throw_off(CPU* c, u32 one, const Way& way, s32 length) {
+void throw_off(u32 one, const Way& way, s32 length) {
     constexpr u32 RING_SIZE = 1000, RING = 2;
-    call_game(c, ROUTINE_RING_OF_LIGHT, effects::take_small_effect(c), place_of(one), RING_SIZE, RING);
+    effects::make_glow_at(effects::take_small_effect(), place_of(one), RING_SIZE, RING);
     sounds::play(SOUND_OF_FLIGHT, place_of(one));
     stand_still(one);
     set_flag(thing::body_flags, one, unit::IN_AIR | unit::JUMPED);
@@ -175,19 +172,18 @@ bool heavy_one_arrives(CPU* c, u32 one, u32 end, const Way& way) {
 
 // out: false when it has taken its whole step already
 bool step_thrown(CPU* c, u32 one, u32 end) {
-    const u32 ROUTINE_UNIT_STEP = ra(0x80056AB4u);   // (a unit)
     const Vector there = level::middle_of_tunnel(other_end_of(end));
     Way way = {(s16)(there.x - thing::x(one)), (s16)(there.z - thing::z(one)), (s16)((there.y - thing::y(one)) * 2), 0};
     way.length_squared = way.x * way.x + way.z * way.z;
     const s32 length = maths::square_root(way.length_squared);
-    if (!(thing::body_flags(one) & unit::LAUNCHED)) throw_off(c, one, way, length);
+    if (!(thing::body_flags(one) & unit::LAUNCHED)) throw_off(one, way, length);
     set_flag(thing::body_flags, one, unit::LAUNCHED);
     if (!is_heavy(one)) {
         clear_flag(unit::effect_flags, one, unit::TELEPORTS);
         return true;
     }
     if (heavy_one_arrives(c, one, end, way)) return true;
-    call_game(c, ROUTINE_UNIT_STEP, one);
+    unit_step(one);
     physics::change_sector(c, one);
     return false;
 }
@@ -196,7 +192,6 @@ bool step_thrown(CPU* c, u32 one, u32 end) {
 void step_lifted(CPU* c, u32 one, u32 end, u32 step) {
     constexpr u32 IS_UP = 16, IS_OVER = 32, UP_A_STEP = 256, SHOW_SPARKS = 7;
     constexpr s16 DOWN = 6400;
-    const u32 ROUTINE_SHOW = ra(0x80084868u);        // (which of the ready-made effects, -> a place, 0)
     const bool has_lightning = tunnel::kind(end) == LIGHTNING;
     Place start(c);
     if (step <= IS_UP) {
@@ -205,8 +200,8 @@ void step_lifted(CPU* c, u32 one, u32 end, u32 step) {
         draw_near(one, start.get());
         put_on_ground(one, -(s32)(step * UP_A_STEP));
         if (has_lightning) {
-            call_game(c, ROUTINE_SHOW, SHOW_SPARKS, start.address());
-            call_game(c, ROUTINE_SHOW, SHOW_SPARKS, place_of(one));
+            effects::show_at(c, SHOW_SPARKS, start.address(), 0);
+            effects::show_at(c, SHOW_SPARKS, place_of(one), 0);
         }
     } else if (step < IS_OVER) {
         const Vector from = level::middle_of_tunnel(end), to = level::middle_of_tunnel(other_end_of(end));
@@ -237,7 +232,7 @@ void step_lifted(CPU* c, u32 one, u32 end, u32 step) {
     if (!has_lightning) return;
     Place over_it(c);
     over_it.set({start.get().x, start.get().y - SKY, start.get().z});
-    show_bolt(c, start.address(), over_it.address(), 200, 1);
+    show_bolt(start.address(), over_it.address(), 200, 1);
 }
 
 // ---------------------------------------------------------------- BOLT_FROM_SKY: a bolt strikes it, and it is over there

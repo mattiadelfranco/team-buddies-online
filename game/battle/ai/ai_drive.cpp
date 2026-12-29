@@ -10,10 +10,6 @@
 namespace ai {
 namespace {
 
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-}
-
 constexpr s32 ALL_BUT_AHEAD = 4000;                 // of WHOLE: from that on it goes there
 
 void steer(u32 buddy, bool to_the_right) { unit::pad_x.set(buddy, to_the_right ? FULL : -FULL); }

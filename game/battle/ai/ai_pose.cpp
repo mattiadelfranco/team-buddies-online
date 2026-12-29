@@ -1,16 +1,11 @@
 // ai_pose.cpp - the goals with which a mind changes how its unit looks (ai.h): a move of its body (sort 242), the gait it runs
 // with (243), one of its flags (244) or a mark over its head (10). What each shows is where other orders have their time.
 #include "ai.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/effects/marks.h"
 
 namespace ai {
 namespace {
-
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 FIND_CLIP = ra(0x80095F4Cu);          // moveset, a place, a category, 0: the move there
-constexpr u32 NEW_EFFECT = ra(0x80084314u);         // (): the record of a new effect, 0 when there are too many
-constexpr u32 MAKE_ORDER_MARK = ra(0x8008C87Cu);    // record, team, place, -1, thing, height, order: the mark over it
-}
 
 const u32 BATTLE_CLOCK = ra(0x800C048Cu);           // in steps
 
@@ -20,7 +15,7 @@ u32 shown_by(const Job& job) { return order_row::time(goal::order_row(job.of_goa
 u32 clip_to_play(const Job& job) {
     const u32 moves = unit_type::moves(unit::type(job.buddy));
     const u32 place = shown_by(job) & 0xFFFF, category = shown_by(job) >> 16;
-    return call_game(job.c, routine::FIND_CLIP, moves, place, category);
+    return find_clip(moves, place & 0xFFFF, category & 0xFFFF);
 }
 
 struct PlayAMove final : Goal {
@@ -61,7 +56,7 @@ bool PlayAMove::is_done(const Job& job) const {
 }
 
 // GAME 800E1314: only with empty hands
-bool PlayAMove::is_possible(const Job& job) const { return !what_it_carries(job.c, job.buddy); }
+bool PlayAMove::is_possible(const Job& job) const { return !unit_carries(job.buddy); }
 
 // GAME 800E1204
 void PlayAMove::begin(CPU*, u32 made, u32 order, u32 of_mind) const {
@@ -87,10 +82,11 @@ bool has_enemy(const Job& job) { return job.enemy != 0; }
 // GAME 800E2B1C: one at a time
 void show_mark(const Job& job) {
     if (unit::bubble(job.buddy)) return;
-    const u32 HEIGHT = 256, NO_TEAM = 0, UNKNOWN_MINUS_1 = ~0u;
-    const u32 sign = 0 - shown_by(job);             // below 0: a sign, not an order
-    const u32 made = call_game(job.c, routine::NEW_EFFECT);
-    call_game(job.c, routine::MAKE_ORDER_MARK, {made, NO_TEAM, place_of(job.buddy), UNKNOWN_MINUS_1, job.buddy, HEIGHT, sign});
+    const u32 NO_TEAM = 0;
+    const s16 HEIGHT = 256;
+    const s32 sign = -(s32)shown_by(job);           // below 0: a sign, not an order
+    marks::begin_over_head(job.c, effects::take_effect(),
+                           {NO_TEAM, place_of(job.buddy), effects::HIDES_WHAT_IS_BEHIND, job.buddy, HEIGHT, sign});
 }
 
 } // namespace

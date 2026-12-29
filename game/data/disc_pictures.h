@@ -7,8 +7,12 @@
 
 namespace disc_pictures {
 
+// In dots, on sheets of 256 x 256, sixteen side by side in a row
+struct Place { u32 left = 0, top = 0; };
+
 struct Picture {
     u32 width = 0, height = 0;                       // in dots
+    Place place;                                     // where its file wants it among the others: the console had all on such sheets
     std::vector<u8> dots;                            // row after row: the place of its colour in a row of colours
     // Rows of colours, one after the other: a picture can have several, and be drawn with any of them. Empty when the
     // file has none, as those that are drawn with the colours of another

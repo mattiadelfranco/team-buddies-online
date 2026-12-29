@@ -9,6 +9,7 @@
 #include "game/battle/maths/matrices.h"
 #include "game/battle/vehicles/vehicles.h"
 #include "game/battle/crates/crates.h"
+#include "game/battle/buddies/species.h"
 
 namespace scenery_ours {
 namespace {
@@ -16,15 +17,8 @@ namespace {
 // What the names of its parts begin with
 constexpr std::string_view SHUTTER = "shutter", DOOR = "door", PLACE_OF_TURRET = "attach_turret";
 
-const u32 ROUTINE_NEW_PLACED_UNIT = ra(0x80071440u); // (a type) -> a new unit of the level's own
-const u32 ROUTINE_EQUIP = ra(0x8005B490u);       // (a unit): what its type comes with
-const u32 ROUTINE_SET_TEAM = ra(0x8005469Cu);    // (a unit, a team): it is that team's, and stands on its pad
-const u32 ROUTINE_ADD_MEMBER = ra(0x80078D34u);  // (a team, a unit)
 const u32 STATE_TABLES = ra(0x80119968u);        // for each type of mind, -> its states
-const u32 ROUTINE_TAKE_SHOT = ra(0x80106E34u);   // (): a free place in the list of shots, 0 none
-const u32 ROUTINE_MAKE_PUDDLE = ra(0x8010E1A0u); // (that place, 1): a shot of the kind that lies on the ground
 const u32 PUDDLE_OF_FIRE = ra(0x8011A7B8u);      // -> its type (shot_type)
-const u32 ROUTINE_MAKE_BOLT = ra(0x80087574u);   // (a small effect, from where, to where, its width, how it looks, 1)
 
 constexpr s32 UNITS_OF_A_GROUP = 4;              // it builds no more for a group with so many
 constexpr u32 RECIPE = 11, CRATES_OF_A_UNIT = 8; // what comes down, and how many crates that is
@@ -132,7 +126,7 @@ void send_out_units(CPU* c, u32 one) {
         copy_place(place, one + thing::BODY + body::POSITION);
         write_vector(place, {middle.x + ahead.x, middle.y, middle.z + ahead.z});
         write_vector(box, {SPREAD, SPREAD, SPREAD});
-        call_game(c, ROUTINE_SHOW, DOOR_BLAST, place, box);
+        effects::show_at(c, DOOR_BLAST, place, box);
     }
     team::captain.set(team_of_hangar(1), 0);
     team::build_item.set(team_of_hangar(1), RECIPE);
@@ -157,7 +151,7 @@ void smoke_from_hole(CPU* c, u32 hole) {
 void spit_fire(CPU* c, u32 one, u32 hole) {
     constexpr u32 BOLT_WIDTH = 150, BOLT_LOOK = 4;
     constexpr s16 PACE = 4;
-    const u32 place = call_game(c, ROUTINE_TAKE_SHOT), puddle = call_game(c, ROUTINE_MAKE_PUDDLE, place, 1);
+    const u32 place = shots::take_place(), puddle = shots::make_puddle(c, place, true);
     if (!puddle) return;
     shots::launch_puddle(c, puddle, mem_read32(PUDDLE_OF_FIRE), 0);
 
@@ -168,7 +162,7 @@ void spit_fire(CPU* c, u32 one, u32 hole) {
     const u32 lands = room.address();
     const s32 x = from.x + (out_x * share >> 12), z = from.z + (out_z * share >> 12);
     write_vector(lands, {x, terrain::height_at(x, z), z});
-    call_game(c, ROUTINE_MAKE_BOLT, {effects::take_small_effect(c), hole, lands, BOLT_WIDTH, BOLT_LOOK, 1});
+    effects::make_bolt_at(effects::take_small_effect(), hole, lands, BOLT_WIDTH, BOLT_LOOK, true);
 
     copy_place(shot::place.at(puddle, 0), lands);
     shots::set(shot::velocity, puddle, {0, PACE, 0});
@@ -214,18 +208,18 @@ u32 team_of_hangar(u32 from_the_end) {
 }
 
 u32 new_guard(CPU* c, u32 type, u32 group) {
-    const u32 guard = call_game(c, ROUTINE_NEW_PLACED_UNIT, type);
+    const u32 guard = species::new_placed_unit(c, type);
     type_of_unit(guard).new_picture(guard);
-    call_game(c, ROUTINE_EQUIP, guard);
+    unit_equip(c, guard);
     const u32 its_mind = guard + unit::MIND, mind_type = unit_type::number(unit::type(guard));
     mind::type.set(its_mind, (u16)mind_type);
     mind::state_row.set(its_mind, mem_read32(STATE_TABLES + 4 * mind_type));
-    call_game(c, ROUTINE_SET_TEAM, guard, group);
+    unit_set_team(guard, group);
     return guard;
 }
 
 void join_group(CPU* c, u32 guard, u32 group) {
-    call_game(c, ROUTINE_ADD_MEMBER, group, guard);
+    teams::add_member(group, guard);
     unit_set_control(c, guard, unit::BY_COMPUTER);
     unit::colour.set(guard, 0);
 }
@@ -247,7 +241,7 @@ void begin_hangar(u32 one) {
 void mount_turrets(CPU* c, u32 one) {
     const s32 facing = thing::facing(one);
     for_each_part_called(one, PLACE_OF_TURRET, [&](u32 part, u32) {
-        const u32 its_turret = call_game(c, ROUTINE_NEW_VEHICLE, TURRET, one + thing::POSITION);
+        const u32 its_turret = vehicles_ours::create(c, TURRET, one + thing::POSITION);
         if (!its_turret) return;
         turret::team.set(its_turret, (s16)place_of_team(team_of_hangar(1)));
         const Vector at = shots::get(mesh_part::middle, part);

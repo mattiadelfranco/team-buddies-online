@@ -115,7 +115,6 @@ u32 gpu_vram_changed(int x, int y, int w, int h) {
         for (int i = x >> 6; i <= (x + w - 1) >> 6; i++) at = std::max(at, s_touch[j & 7][i & 15]);
     return at;
 }
-const u16* gpu_vram_shared() { return s_vram_shared; }
 
 void gpu_init() {
     s_vram = new u16[1024 * 512];
@@ -800,16 +799,6 @@ static void finish_upload() {
     shared_write(s_up_x, s_up_y, s_up_w, s_up_h, s_up_buf.data());
     // what the renderer draws may differ (cdrom.cpp: Four Fords' loading picture); the shared VRAM has the game's
     g_renderer->vram_write(s_up_x, s_up_y, s_up_w, s_up_h, s_up_buf.data(), st);
-    icons_vram_changed();
-    hd_text_vram_changed();
-}
-
-// A rectangle of VRAM written from outside the GP0 stream (cdrom.cpp: the Four Fords label): what a finished upload
-// does, without touching a command or an upload the game has under way
-void gpu_vram_write(int x, int y, int w, int h, const u16* data) {
-    w2_flush();
-    shared_write(x, y, w, h, data);
-    g_renderer->vram_write(x, y, w, h, data, st);
     icons_vram_changed();
     hd_text_vram_changed();
 }
