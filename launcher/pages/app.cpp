@@ -15,6 +15,7 @@
 #include "launcher/services/community.h"
 #include "community_page.h"
 #include "account_page.h"
+#include "disc_question.h"
 #include "graphics_notice.h"
 #include "launcher/services/graphics_check.h"
 #include "launcher/services/story_game.h"
@@ -381,6 +382,7 @@ static std::wstring make_cue(const std::wstring& bin) {
 
 // a file that can't be the disc
 static void disc_problem(const std::wstring& title, const std::wstring& what) {
+    if (disc_question_is_open()) { disc_question_refused(title, what); return; }
     snack(title + L". " + what);
     plat::redraw();
 }
@@ -423,6 +425,7 @@ void app_disc_chosen(const std::wstring& picked) {
         return;
     }
     save();
+    if (disc_question_is_open()) disc_question_found();
     plat::redraw();
 }
 
@@ -788,7 +791,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_STARS_ROW = 1210, // + 6 * the team + the stars, 0 to 5: 72 of them
     ID_TOYS_TILE = 1100, // + choice: the toys picker's tiles
     ID_DLG = 900, ID_DLG_SKIP, ID_DLG_LATER, ID_DLG_UPDATE, ID_DLG_NOTES, // the update pop-up
-    // 920 to 923: graphics_notice.cpp
+    // 920 to 923: graphics_notice.cpp; 930 and 931: disc_question.cpp
     ID_BACK_ASK = 924, ID_BACK_ASK_YES, ID_BACK_ASK_NO, // the pop-up that asks whether to go back to the match
     ID_HD = 910, ID_ROOM_TAB = 912, ID_MAX = 916, ID_MUSIC,                                                          // the footer's HD switch, the story's
 };
@@ -3660,6 +3663,22 @@ static void back_ask_draw() {
     request_frame();
 }
 
+// With the CD or without: asked until it is answered. The CD of an earlier version that can't be found stays in the settings: its
+// drive may only be unplugged
+static bool disc_question_shows() { return disc_question_is_open() && !s_dlg && !s_game && !s_room; }
+static void disc_question_ask() {
+    if (g_settings.disc_asked) return;
+    disc_question_open(s_disc.state == 1, s_disc.state == 0 ? L"" : s_disc.title + L": " + s_disc.detail);
+}
+static void disc_question() {
+    const DiscQuestionWay way = disc_question_draw();
+    if (way == DISC_WAY_NONE) return;
+    if (way == DISC_WAY_CHOOSE) { choose_disc(); return; }
+    disc_question_close();
+    g_settings.disc_asked = true;
+    save();
+}
+
 // Leave and, for who picks the battle, the way on; they end at right. y: the way on's top, 48 high
 static void room_actions(float right, float y, const RoomView& v) {
     using namespace ui;
@@ -3763,7 +3782,7 @@ static void page_room() {
 }
 
 void app_char(wchar_t c) {
-    if (s_dlg) return; // a pop-up is over the page
+    if (s_dlg || disc_question_shows()) return; // a pop-up is over the page
     if (s_set_open) { set_char(c); return; }
     if (s_page == 3 && s_room && !s_rv.solo) { // the room's chat (the game runs in the background meanwhile)
         if (!s_chat_on) return;
@@ -5095,6 +5114,7 @@ static void dlg_test() {
 
 
 bool app_key_nav(int key) {
+    if (disc_question_shows()) { disc_question_key(key); return true; }
     if (!s_dlg) return false;
     s_dlg_keys = true;
     if (key == NK_NEXT) s_dlg_focus = (s_dlg_focus + 1) % 3; // the focus stays in the pop-up
@@ -5232,8 +5252,8 @@ static void draw() {
     pics_tick({});   // the maps' pictures, made once a launcher run
     const bool asks = s_page == 6 && community_modal();
     if (!s_room) s_rv = solo_here() ? solo_view() : RoomView();
-    if ((s_page == 3 || s_page == 5) && !s_game && !s_dlg) graphics_notice_battles();
-    ui::set_modal(s_dlg || graphics_notice_shows() || back_ask_shows() || s_picker || s_toys_open || s_set_open || s_stars_open || asks || (s_page == 7 && account_modal()));
+    if ((s_page == 3 || s_page == 5) && !s_game && !s_dlg && !disc_question_shows()) graphics_notice_battles();
+    ui::set_modal(s_dlg || disc_question_shows() || graphics_notice_shows() || back_ask_shows() || s_picker || s_toys_open || s_set_open || s_stars_open || asks || (s_page == 7 && account_modal()));
     if (s_page != 3 && !s_room) online_tick(); // the ONLINE page was left: its list and its typing stop
     if (s_page != 1 || s_tab != 4) s_cap_action = -1; // the Buttons tab was left while a key slot waited
     look::set_ground(page_ground());
@@ -5262,6 +5282,7 @@ static void draw() {
     ui::modal_drawing(false);
     if (!s_dlg) graphics_notice();
     if (!graphics_notice_shows()) back_ask_draw();
+    if (disc_question_shows()) disc_question();
     update_dialog();
     ui::modal_drawing(true); // the title bar's minimize and close work under the pop-up too
     title_bar();
@@ -5820,6 +5841,27 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
         s_maps = maps;
         s_disc = disc;
     }
+    { // with the CD or without: the question, after a CD that is gone, the files to look for, one that isn't it, the CD there
+        const DiscInfo disc = s_disc;
+        disc_question_open(false, L"");
+        ui::snapshot(dir + L"launcher_cd_ask.png", draw, 2);
+        disc_question_key(NK_NEXT);
+        disc_question_key(NK_RIGHT);
+        ui::snapshot(dir + L"launcher_cd_ask_keys.png", draw, 2);
+        disc_question_open(false, T(L"Disc image not found") + std::wstring(L": D:\\Games\\Team Buddies\\Team Buddies.cue"));
+        ui::snapshot(dir + L"launcher_cd_ask_gone.png", draw, 2);
+        disc_question_refused(L"", L"");
+        ui::snapshot(dir + L"launcher_cd_find.png", draw, 2);
+        s_disc.state = 2;
+        disc_problem(T(kOldDiscTitle), old_disc_detail(k_old_discs[0]) + L".");
+        ui::snapshot(dir + L"launcher_cd_find_refused.png", draw, 2);
+        disc_question_found();
+        ui::snapshot(dir + L"launcher_cd_found.png", draw, 2);
+        disc_question_open(true, L"");
+        ui::snapshot(dir + L"launcher_cd_already.png", draw, 2);
+        disc_question_close();
+        s_disc = disc;
+    }
     { // the Story Mode page's other faces: no disc, another game, the game running, a controller
         const DiscInfo disc = s_disc;
         const std::vector<std::wstring> pads = s_pads;
@@ -6034,6 +6076,7 @@ void app_init(const AppStart& st) {
 
 void app_start() {
     back_ask_look();
+    disc_question_ask();
     if (getenv("TB_DISCORD_PIPE") || !(getenv("TB_INI") || getenv("TB_HIDDEN"))) { // as the game: test runs leave the real one alone
         s_since = plat::now_seconds();
         discord_ipc_start(s_since);
@@ -6106,7 +6149,7 @@ void app_activated() {
 
 void app_key_enter() {
     if (s_set_open) return;
-    if (s_dlg) { app_key_nav(NK_CHOOSE); return; } // the pop-up's focused button
+    if (s_dlg || disc_question_shows()) { app_key_nav(NK_CHOOSE); return; } // the pop-up's focused button
     if (s_page == 3 && s_room && !s_rv.solo) { // the room: Enter says the chat line
         if (s_chat_on) chat_send();
         plat::redraw();
