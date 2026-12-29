@@ -122,7 +122,7 @@ u32 folder_of_unit(u32 type) {
 
 template <class File> void read_file(CPU* c, u32 folder, File file) {
     constexpr int POINTS = 5;
-    each_part_on_disc(c, folder, [c, &file](const FilePart& part) { file.read(c, part); });
+    each_part_on_disc(folder, [c, &file](const FilePart& part) { file.read(c, part); });
     loading::go_on(POINTS);
 }
 

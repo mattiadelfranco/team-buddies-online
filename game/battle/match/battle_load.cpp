@@ -2,6 +2,7 @@
 // out, and everything that counts, moves or is drawn is set back to its start. It says how far it is (loading_progress.h).
 #include "loading_progress.h"
 #include "game/battle/memory/battle_storage.h"
+#include "game/data/disc_files.h"
 #include "game/hud/big_word.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"
@@ -11,16 +12,6 @@
 #include <iterator>
 
 namespace {
-
-// ---------------------------------------------------------------- memory and files
-const u32 ROUTINE_READ_FILE = ra(0x8003D0CCu);       // (which of the disc's files, at which end of the memory) -> where it is
-const u32 ROUTINE_END_LOADING = ra(0x8003D084u);     // (): waits until it is there
-
-u32 read_file(CPU* c, u32 number) {
-    const u32 file = call_game(c, ROUTINE_READ_FILE, number, battle_storage::ABOVE);
-    call_game(c, ROUTINE_END_LOADING);
-    return file;
-}
 
 void call_each(CPU* c, std::initializer_list<u32> routines) {
     for (const u32 routine : routines) call_game(c, routine);
@@ -194,7 +185,7 @@ constexpr u32 FILE_LEVELS = 956, FILE_BALL_MINDS = 958, FIRST_MINDS_FILE = 959;
 void read_level(CPU* c) {
     enum Part : u32 { LEVELS, UNITS, VEHICLES, WEAPONS, SHOTS, MOVES };
     const battle_storage::ForAWhile memory;
-    const u32 file = read_file(c, FILE_LEVELS);
+    const u32 file = load_disc_file(FILE_LEVELS, battle_storage::ABOVE);
     call_game(c, LAY_LEVEL_OUT, setup::map(MATCH_SETUP), parted_file::part(file, LEVELS));
     call_game(c, LIST_UNIT_TYPES, parted_file::part(file, UNITS));
     weapon_set_crates();                             // the toys are known, the vehicles' models not loaded yet
@@ -211,7 +202,7 @@ void read_level(CPU* c) {
 
 void read_minds(CPU* c) {
     const bool ball = setup::has(MATCH_SETUP, battle_trait::BALL);
-    call_game(c, READ_MINDS, read_file(c, ball ? FILE_BALL_MINDS : FIRST_MINDS_FILE + setup::map(MATCH_SETUP)));
+    call_game(c, READ_MINDS, load_disc_file(ball ? FILE_BALL_MINDS : FIRST_MINDS_FILE + setup::map(MATCH_SETUP), battle_storage::ABOVE));
 }
 
 // ---------------------------------------------------------------- models and effects

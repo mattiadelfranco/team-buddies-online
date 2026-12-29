@@ -1,6 +1,7 @@
 // team_start.cpp - the rewrite's teams family: who is in a battle as it begins. Each team gets its pad and its first
 // units, the groups of units a level places become teams of their own, and who is whose enemy is settled.
 #include "game/battle/memory/battle_storage.h"
+#include "game/data/disc_files.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
 #include "teams.h"
@@ -11,8 +12,6 @@ namespace {
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_LEVEL_PART = ra(0x800ABD04u);      // (part) -> what the level says there
 const u32 LEVEL_UNITS = 24;                          // the number of the part with the units it places (placed_units)
-const u32 ROUTINE_LOAD_FILE = ra(0x8003D234u);       // (which of the disc's files, at which end of the memory) -> where it will be
-const u32 ROUTINE_END_LOADING = ra(0x8003D084u);     // (): waits until it is there
 const u32 FILE_FIRST_UNITS = 957;                    // namespace first_units
 const u32 ROUTINE_ADD_ENEMY = ra(0x80078F20u), ROUTINE_ADD_ALLY = ra(0x80079004u);   // (a team, another)
 const u32 ROUTINE_REMOVE_ENEMY = ra(0x80078F7Cu);
@@ -363,8 +362,7 @@ bool team_begin_battle(CPU* c) {
     u32 row_number = c->r[4] & BY_THE_CONSOLE;
     if (g_six) six_before_spawn(c);
     const battle_storage::ForAWhile memory;
-    u32 file = call_game(c, ROUTINE_LOAD_FILE, FILE_FIRST_UNITS, battle_storage::ABOVE);
-    call_game(c, ROUTINE_END_LOADING);
+    u32 file = load_disc_file(FILE_FIRST_UNITS, battle_storage::ABOVE);
     if (g_six || six_hill()) {                               // it puts rows of its own in the place of the file's
         const u32 S0 = 16, S1 = 17, s0_before = c->r[S0], s1_before = c->r[S1];
         c->r[S0] = row_number;
