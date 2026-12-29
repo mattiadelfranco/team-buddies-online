@@ -138,7 +138,7 @@ void meet_things_on_four_legs(CPU* c, u32 one) {
     call_game(c, ROUTINE_SET_TOUCHED, one, 0);
     if (!(unit::body_flags(one) & unit::MOVED)) return;
     Found things(c, one, ROUTINE_TOUCHED_THINGS);
-    if (!things.count()) return stand_on_nothing(c, one);
+    if (!things.count()) return stand_on_nothing(one);
     u32 met = 0;
     for (u32 i = 0; i < things.count(); i++) {
         const Feels how = feels(c, one, things[i]);
@@ -160,7 +160,7 @@ void meet_things_on_two_legs(CPU* c, u32 one) {
     call_game(c, ROUTINE_SET_TOUCHED, one, 0);
     if (!(unit::body_flags(one) & unit::MOVED)) return;
     Found bodies(c, one, ROUTINE_TOUCHED_BODIES);
-    if (!bodies.count()) return stand_on_nothing(c, one);
+    if (!bodies.count()) return stand_on_nothing(one);
     u32 met = 0;
     for (u32 i = 0; i < bodies.count(); i++) {
         const u32 thing = body::thing(bodies[i]);

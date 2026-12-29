@@ -3,6 +3,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/stack_room.h"
 #include "game/battle/teams/teams.h"
+#include "game/battle/memory/lists.h"
 #include "units.h"
 #include <cstdlib>
 
@@ -14,8 +15,6 @@ const u32 ROUTINE_TAKE_CRATE = ra(0x800E6904u);      // (the crate, a unit)
 const u32 ROUTINE_CRATE_RESTS = ra(0x800E75A4u);     // (the crate, whether it slid): it has come down
 const u32 ROUTINE_LET_CRATE_GO = ra(0x800E69D0u);    // (the crate, -> where) -> how high it came to be
 const u32 ROUTINE_OPEN_CRATE = ra(0x800E6CB4u);      // (the crate, who opened it)
-const u32 ROUTINE_PUT_DOWN_AT = ra(0x800ABA10u);     // (a unit, -> the place its load would come down at)
-const u32 ROUTINE_TIE = ra(0x80074B30u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr s32 AS_HIGH_AS_IT = 512;                   // a crate no further up or down than this can be lifted,
@@ -51,7 +50,7 @@ void stop_falling(CPU* c, u32 the_crate) {
 
 void take_in_arms(CPU* c, u32 buddy, u32 the_crate) {
     call_game(c, ROUTINE_TAKE_CRATE, the_crate, buddy);
-    call_game(c, ROUTINE_TIE, buddy, the_crate);
+    lists::start_to_watch(buddy, the_crate);
     unit::carries.set(buddy, the_crate);
 }
 
@@ -78,10 +77,9 @@ void kick_away(CPU* c, u32 buddy, u32 the_crate) {
 
 }  // namespace
 
-// ---------------------------------------------------------------- the routines
-// ENG 80061064 (unit) -> 1: it has the crate in front of it in its arms
-u32 unit_lift_crate(CPU* c) {
-    const u32 buddy = c->r[4], the_crate = crate_ahead(c, buddy);
+// -> it has the crate in front of it in its arms
+bool unit_lift_crate(CPU* c, u32 buddy) {
+    const u32 the_crate = crate_ahead(c, buddy);
     const bool lifted = the_crate && can_be_lifted(buddy, the_crate);
     const bool caught = the_crate && !lifted && can_be_caught(buddy, the_crate);
     if (caught) stop_falling(c, the_crate);
@@ -89,15 +87,14 @@ u32 unit_lift_crate(CPU* c) {
     return lifted || caught;
 }
 
-// ENG 800611FC (unit that carries something) -> how high that came to be, for the move its arms make
-u32 unit_put_down(CPU* c) {
-    const u32 buddy = c->r[4];
+// It puts down what it carries -> how high that came to be, for the move its arms make
+u32 unit_put_down(CPU* c, u32 buddy) {
     StackRoom place(c, position::SIZE);
-    call_game(c, ROUTINE_PUT_DOWN_AT, buddy, place.address());
+    unit_place_to_put_down(c, buddy, place.address());
     const u32 load = unit::carries(buddy);
     position::y.set(place.address(), crate::y(load));
     unit::body_flags.set(load, unit::body_flags(load) | unit::SHOWN);
-    call_game(c, ROUTINE_UNTIE, buddy, load);
+    lists::watch_once_less(buddy, load);
     unit::walk_angle.set(load, (u16)unit::facing(buddy));
     const u32 height = call_game(c, ROUTINE_LET_CRATE_GO, load, place.address());
     unit::carries.set(buddy, 0);
@@ -106,9 +103,9 @@ u32 unit_put_down(CPU* c) {
     return height;
 }
 
-// ENG 80061280 (unit) -> 1: it has opened the crate or the pile in front of it
-u32 unit_open_crate(CPU* c) {
-    const u32 buddy = c->r[4], the_crate = crate_ahead(c, buddy);
+// -> it has opened the crate or the pile in front of it
+bool unit_open_crate(CPU* c, u32 buddy) {
+    const u32 the_crate = crate_ahead(c, buddy);
     if (!the_crate || !can_open(buddy, the_crate)) return 0;
     const bool stays = crate::flags(the_crate) & crate::STAYS, opens = !stays && may_open(buddy, the_crate);
     if (stays) kick_away(c, buddy, the_crate);
@@ -118,3 +115,8 @@ u32 unit_open_crate(CPU* c) {
     }
     return opens;
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+u32 unit_lift_crate(CPU* c) { return unit_lift_crate(c, c->r[4]); }   // ENG 80061064
+u32 unit_put_down(CPU* c) { return unit_put_down(c, c->r[4]); }   // ENG 800611FC
+u32 unit_open_crate(CPU* c) { return unit_open_crate(c, c->r[4]); }   // ENG 80061280

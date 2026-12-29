@@ -4,6 +4,7 @@
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
+#include "game/battle/memory/lists.h"
 #include "units.h"
 
 namespace {
@@ -13,11 +14,9 @@ const u32 ROUTINE_COUNT_FOR_TEAM = ra(0x8007AA5Cu);  // (a team, what, how many)
 const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it does so itself)
 const u32 ROUTINE_ROB = ra(0x80065088u);             // (a unit): unit::robbed_by gets its weapon, if it is near and looks at it
 const u32 ROUTINE_NEAREST_VEHICLE = ra(0x800F27D0u); // (-> a place, 0) -> the nearest vehicle
-const u32 ROUTINE_HOLD_CAUGHT = ra(0x8006319Cu);     // (a unit): the one it holds up goes along with its hands
 const u32 ROUTINE_ROUND = ra(0x80055600u);           // (a unit): unit_round
 const u32 ROUTINE_SHOW_OUTCOME = ra(0x80063E3Cu);    // (a unit): the battle is over, it is glad or sad about it
 const u32 ROUTINE_END_POWERUP = ra(0x80061020u);     // (a unit)
-const u32 ROUTINE_SET_TOUCHED = ra(0x80075788u);     // (a unit, a thing or 0): unit::touched, with its ties
 const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
 const u32 ROUTINE_HEIGHT_UNDER = ra(0x800AB6B0u);    // (-> a place) -> the ground's height there
 
@@ -206,7 +205,7 @@ void take_turn(CPU* c, u32 buddy) {
     throw_weapon_away(c, buddy);
     if (unit::robbed_by(buddy)) call_game(c, ROUTINE_ROB, buddy);
     if (is_taken_along(c, buddy)) return;
-    call_game(c, ROUTINE_HOLD_CAUGHT, buddy);
+    unit_hold_up(c, buddy);
     if (unit::effect_flags(buddy) & unit::TELEPORTS) {
         call_game(c, ROUTINE_ROUND, buddy);
         return;
@@ -220,7 +219,7 @@ void take_turn(CPU* c, u32 buddy) {
     show_outcome(c, buddy);
     wear_powerup_off(c, buddy);
     call_game(c, ROUTINE_ROUND, buddy);
-    call_game(c, ROUTINE_SET_TOUCHED, buddy, 0);
+    lists::touch(buddy, 0);
     if (unit::body_flags(buddy) & unit::MOVED) {
         if (bump_into_things(c, buddy)) return;
         hold_load_over_pad(c, buddy);

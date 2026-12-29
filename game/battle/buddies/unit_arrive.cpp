@@ -1,12 +1,12 @@
 // unit_arrive.cpp - the rewrite's units family: a unit's way into the battle. Most are simply there. The first one of a
 // player's team may greet (unit_type::GREETS): it hops down onto the ground and dances, and its player steers it only then.
 #include "game/battle/memory/game_records.h"
+#include "game/battle/physics/bodies.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_BACK_IN_PLACE = ra(0x80076970u);   // (a unit): if it was launched it is not any more
 const u32 ROUTINE_UNIT_IN_VIEW = ra(0x80079E54u);    // (a team) -> its unit that a view follows, 0 none
 const u32 ROUTINE_SET_CAMERA = ra(0x800A0AA0u);      // (a view): its camera's distance, on foot or in a vehicle
 const u32 ROUTINE_HEIGHT_UNDER = ra(0x800AB6B0u);    // (-> a place) -> the ground's height there
@@ -93,7 +93,7 @@ void end_dance(CPU* c, u32 buddy, u32 watched) {
         unit::busy_next.set(buddy, part, 0);
         unit::clip.set(buddy, part, 0);
     }
-    call_game(c, ROUTINE_BACK_IN_PLACE, buddy);
+    bodies::end_launch(c, buddy);
     if (watched && mind::dances_until(buddy + unit::MIND) < mem_read32(BATTLE_CLOCK)) give_view_back(c, watched);
 }
 
@@ -117,7 +117,7 @@ bool dance(CPU* c, u32 buddy, u32 watched, u32 its_dance) {
 
 void arrive_without_dance(CPU* c, u32 buddy, u32 watched) {
     drop_flags(unit::body_flags, buddy, unit::SPUN);
-    call_game(c, ROUTINE_BACK_IN_PLACE, buddy);
+    bodies::end_launch(c, buddy);
     drop_flags(unit::state_flags, buddy, unit::JUST_BORN);
     if (watched && view::unit(unit::view(watched)) != watched) look_as_in_battle(c, watched);
     drop_flags(unit::state_flags, buddy, unit::HELPLESS);
@@ -143,18 +143,20 @@ bool greet(CPU* c, u32 buddy) {
 void arrive_at_once(CPU* c, u32 buddy) {
     drop_flags(unit::state_flags, buddy, unit::JUST_BORN | unit::HELPLESS);
     drop_flags(unit::body_flags, buddy, unit::SPUN);
-    call_game(c, ROUTINE_BACK_IN_PLACE, buddy);
+    bodies::end_launch(c, buddy);
     if (const u32 watched = call_game(c, ROUTINE_UNIT_IN_VIEW, unit::team(buddy))) give_view_back(c, watched);
     say(c, buddy, GREETING_VOICE);
 }
 
 }  // namespace
 
-// ENG 800636AC (unit, JUST_BORN): a step of its way into the battle -> 1: it is in it
-u32 unit_arrive(CPU* c) {
-    const u32 buddy = c->r[4];
+// A step of its way into the battle -> it is in it
+bool unit_arrive(CPU* c, u32 buddy) {
     call_out(c, buddy);
     const bool all_the_way = greets(buddy);
     if (!all_the_way) arrive_at_once(c, buddy);
     return all_the_way ? greet(c, buddy) : 1;
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+u32 unit_arrive(CPU* c) { return unit_arrive(c, c->r[4]); }   // ENG 800636AC
