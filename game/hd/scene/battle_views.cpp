@@ -133,18 +133,19 @@ private:
 };
 
 void draw_world(HdView& world, const GpuDrawState& state, float left, float top) {
-    const u32 GROUND = ra(0x800BB3F4u);    // -> the tile table
-    const u32 VERTICES = ra(0x800BB3E4u);  // -> the ground's vertices
-    if (HdCard::on()) {
-        hd_buddy_ahead();                  // HD graphics turned on since the start
-        g_hd_land_made = [](size_t points, size_t corners) { g_renderer->hd_ahead(points, corners); };
-    }
-    if (hd_ground_ready(mem_read32(GROUND), mem_read32(VERTICES))) paint_tree_shades();
+    if (HdCard::on()) hd_buddy_ahead();    // HD graphics turned on since the start
+    if (look_at_ground()) paint_tree_shades();
     else world.ground = nullptr;
     WorldDrawing(world, state, left, top).draw();
 }
 
 } // namespace
+
+bool look_at_ground() {
+    const u32 SQUARES = ra(0x800BB3F4u), CORNERS = ra(0x800BB3E4u);   // -> the first
+    if (HdCard::on()) g_hd_land_made = [](size_t points, size_t corners) { g_renderer->hd_ahead(points, corners); };
+    return hd_ground_ready(mem_read32(SQUARES), mem_read32(CORNERS));
+}
 
 void keep_battle_view(u32 part_of_screen, u32 its_camera, u32 view) {
     Kept kept = {};

@@ -321,6 +321,7 @@ void battle::load(CPU* c) {
     set_up_scenery();
     mem_write32(SONG_IS_CHOSEN, 0);
     read_battle_pads();
+    look_at_new_ground();
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
