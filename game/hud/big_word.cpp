@@ -16,22 +16,13 @@
 namespace big_word {
 namespace {
 
-const u32 PICTURES = ra(0x800C0424u);                // -> each of them, in the order of the names
-
-const char* const NAMES[] = {"READYX", "GOX", "EXCLAIMX", "YOUX", "YOUWINX", "YOULOSEX", "TIME_UP", "DRAWX"};
-
-// Two pictures that no word has stand between GO and YOU WIN
-u32 picture_of(Word word) {
-    const u32 place = word <= GO ? word - READY : word;
-    return mem_read32(PICTURES + place * 4);
+// The disc's picture of a word is as high as the word stands on the screen
+int height_of(Word word) {
+    const char* const NAMES[] = {"", "", "READYX", "GOX", "YOUWINX", "YOULOSEX", "TIME_UP", "DRAWX"};
+    return (int)thing_pictures::picture(thing_pictures::find(NAMES[word])).height;
 }
 
 Word word_of(u32 a_view) { return (Word)view::word(a_view); }
-
-void show_picture(Word word, u32 a_view) {
-    view::word_picture.set(a_view, word == NONE ? 0 : picture_of(word));
-    view::second_word_picture.set(a_view, 0);
-}
 
 // READY and GO stay for so many pictures
 void start_count(u32 a_view) {
@@ -52,7 +43,6 @@ void count_down(u32 a_view) {
     view::word_steps.set(a_view, steps - 1);
     if (steps > 1) return;
     const Word word = word_of(a_view);
-    show_picture(NONE, a_view);
     if (!is_of_an_ending(word)) view::word.set(a_view, word == READY ? GO : NONE);
 }
 
@@ -68,14 +58,6 @@ bool makes_room(u32 a_view) {
 
 }  // namespace
 
-void find_pictures() {
-    u32 to = PICTURES;
-    for (const char* name : NAMES) {
-        mem_write32(to, thing_pictures::record_of(name));
-        to += 4;
-    }
-}
-
 void say(Word word, u32 a_view) {
     view::word.set(a_view, (u8)word);
     if (is_of_an_ending(word)) view::word_steps.set(a_view, 0);
@@ -84,7 +66,6 @@ void say(Word word, u32 a_view) {
 
 void go_on(u32 a_view) {
     const Word word = word_of(a_view);
-    show_picture(word, a_view);
     if (word == READY || word == GO) start_count(a_view);
     if (is_of_an_ending(word) && has_table()) count_up(a_view);
     else count_down(a_view);
@@ -93,7 +74,7 @@ void go_on(u32 a_view) {
 Place place_of(u32 a_view, u32 its_picture) {
     constexpr int STARTS = 75, STEPS = 8;                 // of view::word_steps: it begins to go up, and how long that takes
     const int screen = with_free_line(view_picture::high(its_picture));
-    const int high = named_picture::high(picture_of(word_of(a_view))), steps = view::word_steps(a_view);
+    const int high = height_of(word_of(a_view)), steps = view::word_steps(a_view);
     int top = (screen - high) / 2;
     if (is_of_an_ending(word_of(a_view)) && steps >= STARTS && makes_room(a_view)) {
         const int top_above = (screen / 2 - high) / 2, gone = std::min(steps - STARTS, STEPS);
@@ -107,10 +88,8 @@ Place place_of(u32 a_view, u32 its_picture) {
 // ENG 800A5EA4 (view::word, 0: the one it has; a view): the port draws the word itself (hd_words.cpp)
 void view_big_word(CPU* c) {
     using namespace big_word;
-    constexpr u32 FIND_PICTURES = 1;                      // in the place of a word, and no view
     const u32 word = c->r[4], a_view = c->r[5];
-    if (word == FIND_PICTURES) find_pictures();
-    else if (word) say((Word)word, a_view);
+    if (word) say((Word)word, a_view);
     else {
         darken_behind_results(a_view);
         go_on(a_view);

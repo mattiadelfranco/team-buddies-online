@@ -6,33 +6,18 @@
 // changes hands. At its end its place is free for the next one.
 #include "crates.h"
 #include "game/battle/buddies/units.h"
-#include "game/battle/map/ground_load.h"
 #include "game/battle/maths/calculations.h"
 #include "game/console/psx.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/models/figures.h"
-#include "game/battle/models/models.h"
 #include "game/battle/physics/physics.h"
-#include "game/recompiled/game_call.h"
-#include <iterator>
 
 using namespace crates;
 
 namespace {
 const u32 BLUE_CRATES = ra(0x80119C10u);          // how many blue crates the battle has, for the computer's teams
 
-// The looks of a crate: the same picture in other colours.
-const u32 LOOK_RED = 0;
-const u32 LOOK_BLUE = 1;
-const u32 LOOK_BLACK = 2;
-
-const u32 LOOKS = ra(0x800C00C8u);                // where the pictures of the three colours are (picture_place)
-u32 look_at(u32 look) { return LOOKS + look * picture_place::SIZE; }
-
-void set_colour(u32 crate, u32 colour, u32 look) {
-    crate::flags.set(crate, (crate::flags(crate) & ~crate::COLOURS) | colour);
-    crate::look.set(crate, look_at(look));
-}
+void set_colour(u32 crate, u32 colour) { crate::flags.set(crate, (crate::flags(crate) & ~crate::COLOURS) | colour); }
 
 void count_blue(s32 more) { mem_write32(BLUE_CRATES, mem_read32(BLUE_CRATES) + (u32)more); }
 
@@ -55,21 +40,6 @@ void leave_pad(u32 crate) {
 } // namespace
 
 namespace crates {
-// The picture has a row of colours for each look, and then the same three again for the last maps
-void find_looks(CPU* c, bool others) {
-    const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu), NAME = ra(0x80053ED8u);    // (its name, 1: it may be lacking) -> it, 0 none
-    constexpr u32 NEXT_ROW = 64;                  // in picture_place::palette
-    constexpr struct { u32 look, row; } LOOKS_IN_PICTURE[] = {{LOOK_RED, 0}, {LOOK_BLACK, 1}, {LOOK_BLUE, 2}};
-    const u32 picture = call_game(c, ROUTINE_FIND_PICTURE, NAME, 0);
-    if (!picture) return;
-    const u32 first_row = others ? (u32)std::size(LOOKS_IN_PICTURE) : 0;
-    for (const auto& one : LOOKS_IN_PICTURE) {
-        const u32 place = look_at(one.look);
-        models::set_picture_place(place, picture, terrain::palette_of(c, picture));
-        picture_place::palette.set(place, (u16)(picture_place::palette(place) + (first_row + one.row) * NEXT_ROW));
-    }
-}
-
 Direction direction_at(u32 angle) { return {maths::sine((s32)angle), maths::cosine((s32)angle)}; }
 
 void zone_forget(u32 crate) {
@@ -102,12 +72,11 @@ u32 begin(CPU* c, u32 place, bool in_battle) {
     for (u32 way = 0; way < 3; way++) crate::lean_speed.set(crate, way, 0);
     crate::holder.set(crate, 0);
     crate::vehicle.set(crate, 0);
-    crate::look.set(crate, look_at(LOOK_RED));
     return crate;
 }
 
 // A mission's crate, which is kicked open where it lies.
-void make_black(u32 crate) { set_colour(crate, crate::BLACK, LOOK_BLACK); }
+void make_black(u32 crate) { set_colour(crate, crate::BLACK); }
 
 // It stops where it is and falls.
 void out_of_vehicle(u32 crate) {
@@ -121,7 +90,7 @@ void out_of_vehicle(u32 crate) {
 
 // One that is blue already is counted again: the game's own mistake.
 void make_blue(u32 crate) {
-    set_colour(crate, crate::BLUE, LOOK_BLUE);
+    set_colour(crate, crate::BLUE);
     count_blue(1);
 }
 

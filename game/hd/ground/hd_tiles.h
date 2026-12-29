@@ -18,8 +18,7 @@ struct HdTile {
 
 // Which one: how many pieces from the left and from the top of the picture, and the number of the row of colours
 struct HdTileNumber {
-    s32 across = 0;
-    u32 down = 0, colours = 0;
+    u32 across = 0, down = 0, colours = 0;     // 0: a square that shows nothing
 };
 inline bool operator<(const HdTileNumber& a, const HdTileNumber& b) {
     return std::tie(a.across, a.down, a.colours) < std::tie(b.across, b.down, b.colours);

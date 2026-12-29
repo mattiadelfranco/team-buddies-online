@@ -12,7 +12,6 @@
     TYPES(0x80107588u, shot_from_row),
     // what a vehicle's model says (types_models.cpp)
     TYPES(0x800F5D78u, finish_vehicles),
-    TYPES(0x800F6870u, find_propellers),
     // the moves and the colours of a weapon (types_poses.cpp)
     TYPES(0x801031C4u, set_weapon_colours),
     TYPES(0x8010341Cu, set_weapon_moves),

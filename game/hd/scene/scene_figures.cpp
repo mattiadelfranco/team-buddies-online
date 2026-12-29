@@ -1,6 +1,7 @@
 // scene_figures.cpp - the units that have no Buddy's body, as they are drawn (scene_figures.h). The game does it in
 // ENG 8009CFAC, called by ENG 8009916C.
 #include "scene_figures.h"
+#include "game/battle/pictures/team_colour_rows.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "scene_buddies.h"
 #include "scene_mesh_look.h"
@@ -38,8 +39,8 @@ Dress dress_of_back(u32 one) {
 
 PlacedPart back_of(u32 one, const Who& who, u32 part, const Place& place) {
     PlacedPart back = placed_part(who, part, place, dress_of_back(one));
-    // In the cold the game takes a row of colours after its own, as many on as its team's colour is
-    if (is_cold(one) && !unit::flashes(one)) back.look.picture_colours += unit::own_colour(one);
+    // In the cold the game takes the row of colours of its own team
+    if (is_cold(one) && !unit::flashes(one)) back.look.picture_colours = team_colour_rows::in_colour(back.look.picture, back.look.picture_colours, unit::own_colour(one));
     return back;
 }
 
