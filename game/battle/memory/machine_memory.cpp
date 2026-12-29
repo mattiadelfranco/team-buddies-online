@@ -19,14 +19,11 @@ using maths::RANDOM_SEED;
 
 constexpr Range MACHINE[] = {
     {0x80000000u, 0x8000A000u},                      // the console's kernel. Six teams have their bases and more after it (six.cpp)
-    {ra(0x80010000u), RANDOM_SEED},                     // the console's libraries
+    {ra(0x80010000u), RANDOM_SEED},                 // the console's libraries
     {RANDOM_SEED + 4, LIBRARIES_END},
-    {ra(0x80043CFCu), ra(0x80043D10u)},              // which of the two pictures is being made, and where its commands begin
     {ra(0x800478FCu), ra(0x80047900u)},              // the music: how long the songs of its file are,
     {ra(0x80047960u), ra(0x80047972u)},              // what the CD was asked for, and what it answered
     {ra(0x80048A48u), ra(0x80048A84u)},
-    {ra(0x80049050u), ra(0x80049198u)},              // the two pictures: their state, where the next command goes
-    {ra(0x8004D950u), ra(0x80051954u)},              // the drawing commands put in order, 2048 rows of them
 };
 
 // The program and what was taken from below for this battle. Nothing is taken from the top in one, and its end does not move
@@ -38,13 +35,6 @@ Range by_the_game() {
 // The stack, which grows down from the port's own memory, and that memory
 constexpr u32 STACK_BYTES = 0x10000;
 constexpr Range STACK_AND_PORT = {PORT_RAM - STACK_BYTES, 0x80000000u + RAM_BYTES};
-
-// The drawing commands of both pictures, one after the other, in the space the game took for them when the battle was loaded
-Range drawing_commands() {
-    const u32 FIRST = ra(0x80043D00u), BYTES_OF_ONE = ra(0x80049084u), PICTURES = 2;
-    const u32 from = whole_address(mem_read32(FIRST));
-    return {from, from + mem_read32(BYTES_OF_ONE) * PICTURES};
-}
 
 template <class T> Range place_of(const Field<T>& field, u32 record) { return {field.at(record), field.at(record) + (u32)sizeof(T)}; }
 
@@ -66,7 +56,6 @@ void add_notes_in_models(std::vector<Range>& ranges) {
 
 std::vector<Range> machine_ranges() {
     std::vector<Range> ranges(std::begin(MACHINE), std::end(MACHINE));
-    ranges.push_back(drawing_commands());
     for (u32 i = 0; i < crates_most(); i++) ranges.push_back(place_of(crate::parachute_y, crates_at() + i * crate::SIZE));
     add_notes_in_models(ranges);
     std::sort(ranges.begin(), ranges.end(), [](const Range& a, const Range& b) { return a.from < b.from; });

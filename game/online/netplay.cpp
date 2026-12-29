@@ -357,9 +357,11 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 159: the endings of a battle have a place for each of the twelve teams
 //     the texts and their row of addresses are no longer in the battle's memory, so what is loaded after them stands elsewhere
 //     a frame is the port's own: a session's snapshot no longer has the console's clock, pads' driver and kernel
-// 160: of the disc's models and pictures a battle has the measures alone (game data 10), so what is loaded after them lies further
+// 160: the rules of the battles and when crates fall come from our texts, which count in the data's fingerprint
+//     the console's rooms for drawing commands are no longer taken from a battle's memory, and a snapshot has no picture memory
+// 161: of the disc's models and pictures a battle has the measures alone (game data 11), so what is loaded after them lies further
 //     back; the splinters of what breaks have colours of the port's
-const u16 PROTO = 160; // 4: the frames of a load take no input (netplay_sync);
+const u16 PROTO = 161; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

@@ -44,8 +44,6 @@ const Taken GUNS = {ra(0x801198D8u), 28, 2 * 64};
 const Taken SHOTS = {ra(0x801198F8u), 70, 256};
 const Taken EFFECTS = {ra(0x800BC240u), 120, 512};
 
-const u32 MORE_PICTURE_BYTES = 1024 * 1024;   // the game's 145,600 were short of 3,108 in the fullest battle that was tried
-
 const u32 NPC_LIST = ra(0x8010E6DCu), NPC_SIZE = 904;   // the other placed units, at NPC_UNITS
 const u32 MINDS = ra(0x8010E67Cu);   // what the units' minds have in hand: 960 places the battle takes from the heap
 const u32 MIND_PLACES = 960, MORE_MIND_PLACES = 3840;
@@ -164,7 +162,6 @@ u32 effects_most() { return game_list::places(EFFECTS.list); }
 
 // ENG 800A45C4: the bytes for one picture's drawing commands, which the game asks for twice and fills without looking at the
 // end. With every list full they are more than it asks for, and ran over the models that come after them.
-u32 picture_bytes(u32 game_bytes) { return g_battle_more ? MORE_PICTURE_BYTES : game_bytes; }
 
 u32 item_places() {   // ENG 800729B0
     if (!g_battle_more) return GAME_ITEMS;

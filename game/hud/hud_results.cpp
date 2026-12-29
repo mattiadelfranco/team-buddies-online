@@ -2,13 +2,11 @@
 //
 // Under YOU WIN, YOU LOSE or DRAW the game writes a table (ENG 800A5EA4, its second half): after a Death Match the awards of
 // the player's team, else the points of every team, and below the Buddies that the player's team has killed of each. What
-// stands here is what that routine decides, for as many teams as the battle has; hd_words.cpp draws it. The shade behind it is the
-// console's own drawing, a part of the scene.
+// stands here is what that routine decides, for as many teams as the battle has; hd_words.cpp draws it. The world is darker behind it.
 #include "hud_results.h"
 #include "battle_words.h"
 #include "big_word.h"
 #include "game/battle/memory/game_records.h"
-#include "game/console/picture_packets.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
 #include "game/battle/teams/teams.h"
@@ -17,8 +15,6 @@
 
 namespace {
 
-const u32 DRAW_BUFFER = ra(0x80042F50u);             // -> the one of the two that is drawn in now,
-const u32 SECOND_BUFFER = ra(0x80049088u);           // and the second of them
 const u32 BATTLE_END = ra(0x800C0468u);              // namespace battle_end
 
 // ---------------------------------------------------------------- where things go
@@ -50,7 +46,7 @@ u32 colour_of(u32 number) { return team_colours::as_in_game(team_colours::of((in
 bool flashes(u32 number) {
     constexpr u32 ONE_WINNER = 1;
     return (battle_end::state(BATTLE_END) & battle_end::WINNERS) == ONE_WINNER && battle_end::winner(BATTLE_END) == (int)number &&
-           mem_read32(DRAW_BUFFER) == SECOND_BUFFER;
+           battle_end::turns(BATTLE_END) % 2;
 }
 
 // A row with a number for each team; its words stand two pixels higher than the numbers
@@ -108,13 +104,7 @@ bool results_are_shown(u32 a_view) {
            view::word_steps(a_view) >= BEGINS;
 }
 
-void darken_behind_results(u32 a_view) {
-    if (!results_are_shown(a_view)) return;
-    constexpr u32 TAKEN_FROM_WHAT_IS_THERE = 0xE1000240, RECTANGLE_SEE_THROUGH = 0x62000000, AT_THE_CORNER = 0;
-    const u32 WIDE = 0x1F8003F4u, HIGH = 0x1F8003F6u;    // of the view, a pixel more than is seen of it
-    const u32 shade = brightness_at(view::word_steps(a_view)) * 0x010101, size = (mem_read16(HIGH) + 1u) << 16 | (mem_read16(WIDE) + 1u);
-    draw_over_scene({TAKEN_FROM_WHAT_IS_THERE, RECTANGLE_SEE_THROUGH | shade, AT_THE_CORNER, size});
-}
+u8 darkness_behind_results(u32 a_view) { return results_are_shown(a_view) ? (u8)brightness_at(view::word_steps(a_view)) : 0; }
 
 ResultsTable results_table_of(u32 a_view, u32 its_picture) {
     ResultsTable table;

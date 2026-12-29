@@ -1,0 +1,69 @@
+TBRULES 1
+
+# Done as the battle begins
+[start]
+start 1
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 taken of teams teams 0 zone 68 73 2 2
+1 taken of teams switch 0 teams 0 zone 14 83 2 2
+2 taken of teams switch 0 teams 0 zone 94 31 2 2
+3 taken of teams switch 0 teams 0 zone 44 13 2 2
+4 alive switch 0 types 47
+5 alive teams 0
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0 send units
+  do raise 4 by 1
+  object 64 64
+
+rule 1
+  when 0 just taken
+  do message 20
+  do raise 1 by 1
+  black crate 2 at 113 113
+  animation 0
+  animation 1
+
+rule 2
+  when 1 just taken
+  do message 20
+  do raise 2 by 1
+  black crate 3 at 15 112
+  animation 1
+  animation 2
+
+rule 3
+  when 2 just taken
+  do message 20
+  do raise 3 by 1
+  black crate 7 at 113 14
+  animation 2
+  animation 3
+
+rule 4
+  when 3 just taken
+  do message 20
+  black crate 8 at 15 14
+  animation 3
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+won
+  when 4 is 0
+  teams 0
+  opens 16
+  text of the prize 35
+
+lost
+  when 5 is 0
+  teams 0
+
+# Ground that a rule changes, numbered from 0: x, z, wide, deep in squares, then the first and last picture before and after
+[animations]
+34 37 1 1 0 0 1 1
+7 42 1 1 1 1 0 0
+47 16 1 1 1 1 0 0
+22 7 1 1 1 1 0 0

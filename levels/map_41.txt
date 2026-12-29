@@ -1020,6 +1020,15 @@ closed
 1920 -8576 -1085 -3784
 6272 -8576 1448 -3496
 
+# When crates fall, a line for each crate zone, normal and mega ones: how many as the battle begins, then from and to
+# when (steps of 25 a second; to: 0 none at all, below 0 without an end), a crate every so many steps, the most in the zone
+[crate times]
+normal 0 0 -30 120 6 mega 0 0 0 0 0
+normal 0 0 -30 120 6 mega 0 0 0 0 0
+normal 0 0 -30 120 6 mega 0 0 0 0 0
+normal 0 0 -30 120 6 mega 0 0 0 0 0
+normal 0 0 0 0 0 mega 0 900 -30 300 3
+
 # The edges of high land, each with its outline's number. A corner: x, height, z, the way out from the edge to the next
 # corner (x, z, 4096 long), and the outline's points nearest to both. After the last one, the edges near each part of the
 # map of 8 x 8 squares: its number, then theirs

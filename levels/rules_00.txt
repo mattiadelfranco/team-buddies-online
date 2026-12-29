@@ -1,0 +1,36 @@
+TBRULES 1
+time 600000
+powerups off
+
+# Done as the battle begins
+[start]
+start 1
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 alive teams 0 1
+1 clock
+2 alive teams 0
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+won
+  when 0 is 1
+  opens 0
+  text when won 34
+
+lost
+  when 1 is 599999
+  when 0 above 1
+  teams 0
+  text when lost 35
+
+lost
+  when 2 is 0
+  teams 0
+  text when won 52
+
+# In Capture, how long after it died a unit is back: its type, steps of 25 a second
+[units back]
+27 120
+26 150

@@ -59,6 +59,26 @@ LEVEL_FILES = [b"ground", b"pictures", b"models!!", b"places", b"terrain", b"edg
 for level in LEVELS:
     ENTRIES[level] = files_together(LEVEL_FILES)
 ENTRIES[LOBBY] = files_together(LEVEL_FILES)
+RULES = range(559, 559 + 54)
+for number in RULES:
+    ENTRIES[number] = b"rules"
+
+
+def settings(zeros_for=()):
+    """Of 48 maps, each with a time for power-ups, with two toys, and two for crates; those of some maps with zeros"""
+    records, powerups, toys, crates = struct.pack("<I", 48), b"", b"", b""
+    for number in range(48):
+        kept = number not in zeros_for
+        records += bytes([number + 1]) * 100 + struct.pack("<7I", 1, number, 9, 9, 2, 2 * number, 9)
+        powerups += struct.pack("<7I", 1, 2, 3, 4, 1, 2 * number, 2) if kept else bytes(28)
+        toys += struct.pack("<2I", 66, 67) if kept else bytes(8)
+        crates += struct.pack("<20I", *range(1, 21)) if kept else bytes(80)
+    return records + struct.pack("<2I", 48, 96) + powerups + toys + struct.pack("<I", 96) + crates
+
+
+SETTINGS = (955, 956)
+for number in SETTINGS:
+    ENTRIES[number] = files_together([settings(), b"units"])
 ENTRIES[424] = bank([(11025, BLOCK_THAT_ENDS), (8000, BLOCK_THAT_REPEATS)])
 
 
@@ -242,10 +262,10 @@ class ConvertDisc(unittest.TestCase):
     def test_every_entry_as_it_is_and_the_list(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
         for number, entry in enumerate(ENTRIES):
-            if number not in (*LEVELS, *ALONE):
+            if number not in (*LEVELS, *RULES, *SETTINGS, *ALONE):
                 self.assertEqual(self.read("entries/%04d.bin" % number), entry)
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 10")
+        self.assertEqual(lines[0], "TBDATA 11")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])
@@ -268,6 +288,20 @@ class ConvertDisc(unittest.TestCase):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
         for number in LEVELS:
             self.assertEqual(self.read("entries/%04d.bin" % number), files_together(LEVEL_FILES[:3]))
+
+    def test_the_rules_and_the_times_are_left_out(self):
+        self.assertEqual(self.convert(self.disc()), 0, self.said)
+        for number in RULES:
+            self.assertEqual(self.read("entries/%04d.bin" % number), b"")
+        without = files_together([settings(zeros_for=[number for number in range(46) if number != 33]), b"units"])
+        for number in SETTINGS:
+            self.assertEqual(self.read("entries/%04d.bin" % number), without)
+
+    def test_damaged_settings(self):
+        for damaged in (b"", b"BIND", files_together([settings()])[:400], files_together([settings()[:9000]]), files_together([b"\x30"])):
+            entries = [*ENTRIES[:SETTINGS[0]], damaged, *ENTRIES[SETTINGS[0] + 1:]]
+            self.assertEqual(self.convert(self.disc(dat=archive(entries))), DISC_FAILED)
+            self.assertIn("settings", self.said)
 
     def test_a_damaged_level(self):
         for damaged in (b"", b"BIND", files_together(LEVEL_FILES[:6]), files_together(LEVEL_FILES)[:300]):

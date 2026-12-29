@@ -1,0 +1,125 @@
+TBRULES 1
+shown 14 of 5
+
+# Done as the battle begins
+[start]
+mark 3
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 alive teams 0 1
+1 inside types 8 zone 96 8 4 4
+2 clock
+3 inside types 8 zone 40 24 4 4
+4 clock
+5 inside types 8 zone 16 66 4 4
+6 clock
+7 inside types 8 zone 33 112 4 4
+8 clock
+9 inside types 8 zone 109 112 4 4
+10 clock
+11 inside of animals types 35 zone 80 13 2 2 zone 50 115 2 2 zone 4 60 2 2 zone 38 13 2 2
+12 inside of animals types 35 zone 90 114 2 2
+13 alive switch 0 types 35
+14 counter
+15 alive vehicles 73
+16 clock
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0
+  do start 2
+  when 1 is 1
+
+rule 1 send units
+  when 2 is 4000
+  do stop 2
+  do raise 13 by 1
+  units 1 of 35 at 102 14
+
+rule 2
+  when 3 is 1
+  do start 4
+
+rule 3 send units
+  when 4 is 4000
+  do stop 4
+  do raise 13 by 1
+  units 1 of 35 at 46 30
+
+rule 4
+  when 5 is 1
+  do start 6
+
+rule 5 send units
+  when 6 is 4000
+  do stop 6
+  do raise 13 by 1
+  units 1 of 35 at 22 72
+
+rule 6
+  when 7 is 1
+  do start 8
+
+rule 7 send units
+  when 8 is 4000
+  do stop 8
+  do raise 13 by 1
+  units 1 of 35 at 39 118
+
+rule 8
+  when 9 is 1
+  do start 10
+
+rule 9 send units
+  when 10 is 4000
+  do stop 10
+  do raise 13 by 1
+  units 1 of 35 at 115 118
+
+rule 10 take units
+  do message 2
+  when 11 is 1
+  do add 1 to 14
+  do lower 13 by 1
+  units 1 of 35
+  ready 10
+
+rule 11 take units
+  do message 2
+  when 12 is 1
+  do lower 13 by 1
+  do add 1 to 14
+  units 1 of 35
+
+rule 12
+  when 14 is 5
+  do message 20
+  black crate 3 at 60 69
+
+rule 13
+  when 0 is 1
+  do start 16
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+lost
+  when 13 below switch 13
+  teams 0
+  text when lost 40
+
+lost
+  when 15 is 0
+  teams 0
+  text when lost 41
+
+won
+  when 16 above 1000
+  teams 0
+  opens 5
+  text when won 34
+  text of the prize 6
+
+won
+  when 0 is 1
+  teams 1

@@ -44,7 +44,6 @@ static int s_fps = -1, s_hundredths = 0; // -1: not measured yet
 static int s_ram_mb = -1, s_vram_mb = -1; // read with the rate, twice a second; -1: not known
 int platform_private_mb();
 
-void fps_game_frame() {} // the game's own rate is no longer shown
 
 void fps_frame_presented() {
     timing_picture();

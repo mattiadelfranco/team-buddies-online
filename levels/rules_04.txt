@@ -1,0 +1,111 @@
+TBRULES 1
+time 450000
+shown 0 of 3
+
+# Done as the battle begins
+[start]
+mark 5
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 inside types 22 zone 59 58 10 10
+1 alive teams 0
+2 alive teams 1 3 2
+3 alive teams 1
+4 alive teams 2
+5 alive teams 3
+6 alive types 22
+7 counter
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0 start crates
+  when 0 is 1
+  do message 19
+  crate zone 15 99
+
+rule 1
+  when 0 is 1
+  do message 1
+
+rule 2 start crates
+  when 0 is 2
+  do message 19
+  crate zone 23 113
+  black crate 0 at 83 80
+
+rule 3
+  when 0 is 2
+  do message 20
+
+rule 4
+  when 0 is 2
+  do message 1
+
+rule 5 start crates
+  when 0 is 3
+  crate zone 14 103
+
+rule 6
+  when 0 is 3
+  do message 1
+
+rule 7
+  do add 1 to 7
+  object 11 12
+
+rule 8
+  do add 1 to 7
+  object 117 12
+
+rule 9
+  do add 1 to 7
+  object 117 116
+
+rule 10 stop crates
+  when 3 is 0
+  crate zone 104 113
+  crate zone 115 103
+
+rule 11 stop crates
+  when 4 is 0
+  crate zone 105 18
+  crate zone 103 8
+
+rule 12 stop crates
+  when 5 is 0
+  crate zone 17 24
+  crate zone 28 13
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+won
+  when 1 is 0
+  teams 1 2 3
+
+won
+  when 0 is 3
+  when 2 is 0
+  teams 0
+  opens 4
+  text of the prize 4
+
+lost
+  when 6 below 3
+  teams 0
+  text when lost 51
+
+lost
+  when 1 is 0
+  teams 0
+
+bonus
+  when 0 is 3
+  when 2 is 0
+  when 7 is 3
+  teams 0
+
+# Of a team, or from 4 on of a team's animals: whose enemies and allies they are from the beginning
+[teams]
+4 enemies 1 2 3 allies 0
+0 enemies 1 2 3 allies 4

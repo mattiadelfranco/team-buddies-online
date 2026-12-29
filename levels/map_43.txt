@@ -953,6 +953,23 @@ open
 128 7040 4
 -7040 128 4
 
+# When they come, a line for each place: once or again and again, every so many seconds, from and to when (0: without an
+# end), the toys, one of them by chance
+[powerup times]
+once 15 10 0 66
+once 15 10 0 67
+once 30 25 0 65
+once 15 10 0 83
+once 25 20 0 64 68 69 70 72 73
+
+# When crates fall, a line for each crate zone, normal and mega ones: how many as the battle begins, then from and to
+# when (steps of 25 a second; to: 0 none at all, below 0 without an end), a crate every so many steps, the most in the zone
+[crate times]
+normal 1 0 -30 60 6 mega 0 0 -30 900 1
+normal 1 0 -30 60 6 mega 0 0 -30 900 1
+normal 1 0 -30 60 6 mega 0 0 -30 900 1
+normal 1 0 -30 60 6 mega 0 0 -30 900 1
+
 # The edges of high land, each with its outline's number. A corner: x, height, z, the way out from the edge to the next
 # corner (x, z, 4096 long), and the outline's points nearest to both. After the last one, the edges near each part of the
 # map of 8 x 8 squares: its number, then theirs

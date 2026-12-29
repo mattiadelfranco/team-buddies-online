@@ -1,0 +1,56 @@
+TBRULES 1
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 taken of teams switch 1 teams 0 3 2 1 zone 62 11 2 2
+1 clock
+2 taken of teams switch 1 teams 0 3 2 1 zone 64 113 2 2
+3 clock
+4 alive teams 0 3 2 1
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0
+  when 0 just taken
+  do lower 0 by 1
+  do start 1
+  black crate 0 at 63 64
+  animation 0
+  ready 1
+
+rule 1
+  when 1 is 60000
+  do stop 1
+  do raise 0 by 1
+  animation 0
+  ready 0
+
+rule 2
+  when 2 just taken
+  do start 3
+  do lower 2 by 1
+  black crate 1 at 63 65
+  animation 1
+  ready 3
+
+rule 3
+  when 3 is 60000
+  do stop 3
+  do raise 2 by 1
+  animation 1
+  ready 2
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+won
+  when 4 is 1
+
+# In Capture, how long after it died a unit is back: its type, steps of 25 a second
+[units back]
+7 600
+19 300
+
+# Ground that a rule changes, numbered from 0: x, z, wide, deep in squares, then the first and last picture before and after
+[animations]
+31 6 1 1 0 0 1 1
+32 57 1 1 0 0 1 1
