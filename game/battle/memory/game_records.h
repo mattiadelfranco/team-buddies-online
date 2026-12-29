@@ -478,6 +478,7 @@ inline constexpr Field<u32> next_command{0};      // where the next command goes
 inline constexpr Field<u32> commands_used{4};     // and set to 0 with it
 inline constexpr Field<u32> shown{8};             // from here: which part of the picture memory is on the screen
 inline constexpr Field<u16> screen_x{16}, screen_y{18};   // meanwhile, and where on the television
+inline constexpr Field<s16> drawn_x{28}, drawn_y{30};     // where in the picture memory it is drawn
 inline constexpr Field<u32> own_command{56};      // from here: the command that says where in the picture memory it is drawn
 inline constexpr Field<u32> list{120};            // -> its list of commands
 }
@@ -2325,20 +2326,6 @@ namespace voice_habit {
 inline constexpr u32 SIZE = 4;
 inline constexpr Field<u8> pause{2};              // for how many seconds no one says it again, at least
 inline constexpr Field<s8> sign{3};               // below 0: the sign that is shown over who says it
-}
-
-// What the console's sound library is told of the sound chip as a whole. `which` says what of it counts.
-namespace sound_chip_order {
-inline constexpr u32 SIZE = 40;
-inline constexpr Field<u32> which{0};
-inline constexpr u32 LOUDNESS = 0x3, LOUDNESS_KIND = 0xC, CD_LOUDNESS = 0xC0, CD_REVERB = 0x100, CD_HEARD = 0x200;
-inline constexpr Field<s16> left{4};
-inline constexpr Field<s16> right{6};
-inline constexpr Field<u32> loudness_kinds{8};
-inline constexpr Field<s16> cd_left{16};
-inline constexpr Field<s16> cd_right{18};
-inline constexpr Field<u32> cd_reverb{20};
-inline constexpr Field<u32> cd_heard{24};
 }
 
 // ------------------------------------------------------------------ what a level says of units and teams

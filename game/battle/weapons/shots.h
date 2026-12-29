@@ -24,6 +24,7 @@ inline s32 apart(s32 place, s32 from) { return (s16)map_sub16((u32)place, (u32)f
 inline Vector vector_at(u32 address) {
     return {(s16)mem_read16(address), (s16)mem_read16(address + 2), (s16)mem_read16(address + 4)};
 }
+inline Vector vector_of(const s16 (&numbers)[3]) { return {numbers[0], numbers[1], numbers[2]}; }   // of a table of game/data/
 inline void write_vector(u32 address, const Vector& v) {
     mem_write16(address, (u16)v.x);
     mem_write16(address + 2, (u16)v.y);

@@ -7,9 +7,8 @@
 // of the battle, for the rules ask whether a sound is still being played, and the sound chip's answer is another one on each
 // machine and when a step is played again
 const u32 PLAYED_SOUNDS = PORT_RAM + 0x7F100;        // the list of them (game_records.h, played_sound): 24 of 24 bytes
-REC_API void sounds_clear(CPU* c);                   // the game's routines; what each is for is in sound_steps.cpp and battle_voices.cpp
+REC_API void sounds_clear(CPU* c);                   // the game's routines; what each is for is in sound_steps.cpp
 REC_API void sounds_end(CPU* c);
-REC_API void sounds_prepare(CPU* c);
 REC_API void sounds_step(CPU* c);
 REC_API void sounds_mute(CPU* c);
 REC_API void sounds_unmute(CPU* c);
