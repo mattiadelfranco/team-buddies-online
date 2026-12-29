@@ -115,4 +115,6 @@ std::vector<uint8_t> song_in_place_of(const std::string& file, u32 number) {
     return found == s_songs.end() ? std::vector<uint8_t>() : bytes_of(found->second);
 }
 
+bool has_song_of_map(u32 map) { return s_songs.count(SONG_OF_MAP + ("/" + std::to_string(map))) != 0; }
+
 }  // namespace own_sounds
