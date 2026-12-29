@@ -23,6 +23,7 @@ static_assert(MARKS_ABOVE + MOST_MARKS * marked_end::SIZE <= STORAGE_LISTS + STO
 
 const Pile FROM_BELOW = {ra(0x80046F70u), BLOCKS_BELOW, MOST_BLOCKS_BELOW, MARKS_BELOW};
 const Pile FROM_ABOVE = {ra(0x80046D18u), BLOCKS_ABOVE, MOST_BLOCKS_ABOVE, MARKS_ABOVE};
+const u32 SPACE_BEGINS = ra(0x80031170u), SPACE_BYTES = ra(0x80031174u);
 const u32 FREE_BYTES = ra(0x8004949Cu);           // how much is between the two ends
 
 const Pile& pile_of(End end) { return end == BELOW ? FROM_BELOW : FROM_ABOVE; }
@@ -37,20 +38,24 @@ void move_to(const Pile& pile, u32 address) {
     mem_write32(FREE_BYTES, space.to - space.from);
 }
 
-// The console says at the start where the space for what is loaded begins and how large it is
-void begin() {
-    const u32 SPACE_BEGINS = ra(0x80031170u), SPACE_BYTES = ra(0x80031174u);
+} // namespace
+
+void lay_out(u32 from, u32 to) {
     constexpr u32 WITHOUT_HIGH_BITS = 0x00FFFFFF;
-    const u32 from = mem_read32(SPACE_BEGINS) & WITHOUT_HIGH_BITS;
+    mem_write32(SPACE_BEGINS, from & WITHOUT_HIGH_BITS);
+    mem_write32(SPACE_BYTES, (to & WITHOUT_HIGH_BITS) - (from & WITHOUT_HIGH_BITS));
+}
+
+void begin() {
+    const u32 from = mem_read32(SPACE_BEGINS);
     for (const Pile& pile : {FROM_BELOW, FROM_ABOVE}) {
         storage_end::blocks.set(pile.state, 0);
         storage_end::marks.set(pile.state, 0);
     }
     move_to(FROM_BELOW, from);
     move_to(FROM_ABOVE, from + (mem_read32(SPACE_BYTES) & ~3u));
+    memset(g_scratch, 0, sizeof g_scratch);
 }
-
-} // namespace
 
 Space free_space() { return {storage_end::at(FROM_BELOW.state), storage_end::at(FROM_ABOVE.state)}; }
 
@@ -140,11 +145,8 @@ template <class Do> void at_end(u32 which, Do&& act) {
 
 } // namespace
 
-// SYS 8003D3B4 (): nothing is taken any more. The console's fast memory is cleared with it
-void storage_begin(CPU*) {
-    battle_storage::begin();
-    memset(g_scratch, 0, sizeof g_scratch);
-}
+// SYS 8003D3B4 ()
+void storage_begin(CPU*) { battle_storage::begin(); }
 
 // SYS 8003D44C (bytes, which end, a name that no one reads) -> the memory, 0 none
 void storage_take(CPU* c) {

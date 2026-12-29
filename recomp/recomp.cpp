@@ -1028,8 +1028,9 @@ int main(int argc, char** argv) {
         imgs.push_back(im);
     }
 
-    // Not for the battles: the films before the menus, the menus, the story's park and the lessons. The story has a game of its own
-    static const char* const k_left_out[] = {"MPLR", "MNU", "ROT", "TUTO"};
+    // Not for the battles: the question about the language, the films before the menus, the menus, the story's park
+    // and the lessons. The story has a game of its own
+    static const char* const k_left_out[] = {"LNG", "MPLR", "MNU", "ROT", "TUTO"};
     // overlays (Team Buddies OVERLAY.DAT: 0x30-byte entries, then a function table)
     std::vector<u8> ovl = disc.read("OVERLAY.DAT");
     std::vector<u32> ovl_funcs;

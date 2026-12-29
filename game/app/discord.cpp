@@ -5,6 +5,7 @@
 #include "shared/discord_ipc.h"
 #include "game/platform/platform_common.h"
 #include "shared/tbmap.h"
+#include "game/battle/match/battle_program.h"
 #include "game/menus/waiting_screen.h"
 #include <cstdlib>
 #include <cstring>
@@ -20,19 +21,19 @@ const char* battle_type(int t) {
     return t >= 0 && t < tbmap::BATTLE_TYPE_COUNT ? tbmap::BATTLE_TYPES[t].title : "";
 }
 
-// where the player is: a battle has the overlay GAME. false while something loads (the last place stays)
-bool where(const std::string& ov, Place& p) {
+// where the player is. false on the way to a battle (the last place stays)
+bool where(Place& p) {
     if (netplay_active()) {
         const BattleSetup b = netplay_battle();
         if (session_between_battles()) p = {"Online", "Choosing a battle"};
-        else if (ov == "GAME") p = {"Online battle", b.on ? battle_type(b.type) : ""};
+        else if (battle_is_loaded()) p = {"Online battle", b.on ? battle_type(b.type) : ""};
         else return false;
         const int n = netplay_players().count;
         if (n > 1) p.state += (p.state.empty() ? "" : ", ") + std::to_string(n) + " players";
         return true;
     }
     if (waiting_screen_shown()) p = netplay_lobby().stage != LOBBY_OFF ? Place{"Online", "In a waiting room"} : Place{"Choosing a battle", ""};
-    else if (ov == "GAME") p = g_quick.on ? Place{"Offline Battle", battle_type(g_quick.type)} : Place{"In battle", ""};
+    else if (battle_is_loaded()) p = g_quick.on ? Place{"Offline Battle", battle_type(g_quick.type)} : Place{"In battle", ""};
     else return false;
     return true;
 }
@@ -53,10 +54,6 @@ void discord_start(int argc, char** argv) {
 void discord_tick() {
     static unsigned n;
     if (n++ % 30) return;
-    const std::string ov = rec_loaded_overlays();
-    static std::string last_ov = "-";
-    if (ov != last_ov && g_settings.log_level >= 2) plog("overlay: %s (vblank %u)\n", ov.empty() ? "none" : ov.c_str(), n);
-    last_ov = ov;
     if (!s_on) return;
     const std::string log = discord_ipc_log();
     if (!log.empty()) plog("%s", log.c_str());
@@ -64,7 +61,7 @@ void discord_tick() {
     static int held;
     static bool unseen; // the window was not up: what it comes with shows at once
     Place p;
-    const bool known = where(ov, p);
+    const bool known = where(p);
     if (launcher_background()) { // the launcher's window is up, and so is its status
         discord_ipc_hide();
         unseen = true;
