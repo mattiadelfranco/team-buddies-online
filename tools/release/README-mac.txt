@@ -1,14 +1,14 @@
 Team Buddies - native PC port {VERSION} for macOS
 =================================================
 
-A native 64-bit macOS port of Team Buddies (PlayStation, 2000), for the European disc
-SCES-02986 (En/Es/It). Other discs are not supported.
-Bring your own disc: this package contains no game data.
+A native 64-bit macOS port of Team Buddies (PlayStation, 2000).
+Online and Offline Battle need no disc. Story Mode, and the Buddies' voices in battles, need your own
+copy of the European disc SCES-02986 (En/Es/It). Other discs are not supported.
+This package holds no files from the disc.
 Needs a Mac with Apple Silicon (M1 or later) and macOS 26 or newer.
 
-EXPERIMENTAL: this Mac version is new. The game plays, but it has had little testing. Online play with
-a Windows PC works (tested both direct and through the server's relay); with a Linux PC it has not been
-tested yet. If something goes wrong, please report it with teambuddies.log.
+EXPERIMENTAL: this Mac version has had little testing. If something goes wrong, please report it with
+teambuddies.log.
 
 START
   1. Unpack this package into a folder you can write to:
@@ -16,10 +16,11 @@ START
   2. macOS blocks programs it has not checked. This one is signed only locally (not notarized), so once, in
      Terminal, in that folder:
        xattr -dr com.apple.quarantine .
-  3. Run ./TeamBuddiesLauncher from Terminal in that folder and choose your disc image (the .cue).
-     The launcher makes the game from it, once: it takes a minute or less, and nothing is downloaded or installed. It also checks for updates and installs them.
-  4. Battles can be played then. Story Mode is a game of its own, made in the background after that: its page in the
-     launcher shows how far it is. Settings: the launcher, teambuddies.ini in the same folder (written at the first
+  3. Run ./TeamBuddiesLauncher from Terminal in that folder. It asks whether you have the disc: without it, battles
+     can be played at once. It also checks for updates and installs them.
+  4. With the disc, choose its image (the .cue). The launcher makes the voices and Story Mode from it in the background,
+     once, while no game is open: the Story Mode page shows how far it is.
+     Settings: the launcher, teambuddies.ini in the same folder (written at the first
      start) and the hotkeys (PLAYING.md).
   Needs a Mac with Apple silicon (M1 or later) and macOS 26 or newer; tested only on macOS 27.2. The game draws
   with Vulkan through MoltenVK (included).
@@ -30,7 +31,7 @@ FILES
   TeamBuddiesLauncher disc, settings, patch notes, updates
   TeamBuddiesEU       the battles' game; the launcher starts it
   TeamBuddies         the launcher again, for older shortcuts
-  maker/              what makes the games from your disc, with a compiler of its own
+  maker/              what makes the voices and Story Mode from your disc, with a compiler of its own
   story/              Story Mode's game, once the launcher has made it
   libSDL3.0.dylib     window, sound, controllers and Vulkan (SDL 3)
   libMoltenVK.dylib   Vulkan on top of Metal (MoltenVK)
@@ -45,10 +46,10 @@ FILES
 
 LEGAL
   This is a fan project. It is not made, endorsed or supported by the game's developer or
-  publishers, or anyone who holds rights to the game. It contains no game data: no disc image, no
-  files from the disc, no graphics, sound, music or movies. What the
-  game needs of them is made on your computer from your disc image: the folder game_data and, for Story Mode,
-  story/TeamBuddiesEU.code. You need your own copy of the disc. Don't share those files. The project sells nothing.
+  publishers, or anyone who holds rights to the game. It contains no disc image, no
+  files from the disc, no graphics, sound, music or movies. What
+  Story Mode and the voices need of them is made on your computer from your own disc image: the folder game_data
+  and story/TeamBuddiesEU.code. Don't share those files. The project sells nothing.
 
   This port is free software under the GNU General Public License, version 3 or later (LICENSE).
   Source code: {SOURCE}

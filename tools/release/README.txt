@@ -1,17 +1,18 @@
 Team Buddies - native PC port {VERSION}
 =======================================
 
-A native 64-bit Windows port of Team Buddies (PlayStation, 2000), for the European disc
-SCES-02986 (En/Es/It). Other discs are not supported.
-Bring your own disc: this package contains no game data.
+A native 64-bit Windows port of Team Buddies (PlayStation, 2000).
+Online and Offline Battle need no disc. Story Mode, and the Buddies' voices in battles, need your own
+copy of the European disc SCES-02986 (En/Es/It). Other discs are not supported.
+This package holds no files from the disc.
 
 START
   1. Unzip this package into a folder you can write to (not Program Files).
-  2. Run TeamBuddiesLauncher.exe.
-  3. Choose the .cue of your disc image. The launcher makes the game from it, once: it takes
-     less than a minute on most computers. Nothing is downloaded or installed.
-     Battles can be played then. Story Mode is a game of its own, made in the background
-     after that: its page shows how far it is.
+  2. Run TeamBuddiesLauncher.exe. It asks whether you have the disc: without it, battles can
+     be played at once.
+  3. With the disc, choose the .cue of its image. The launcher makes the voices and Story Mode
+     from it in the background, once, while no game is open: the Story Mode page shows
+     how far it is.
   Needs Windows 10/11 64-bit and a graphics card with Direct3D 12 or Vulkan
   (without one only Story Mode runs, in its original look).
   The programs aren't code-signed, so Windows may show "Windows protected your PC":
@@ -21,9 +22,9 @@ FILES
   TeamBuddiesLauncher.exe   settings, disc choice, patch notes and Play
   TeamBuddiesEU.exe         the battles' game; the launcher starts it
   TeamBuddies.exe           the launcher again, for older shortcuts
-  maker\                    what makes the games from your disc, with a compiler of its own
+  maker\                    what makes the voices and Story Mode from your disc, with a compiler of its own
   story\                    Story Mode's game, once the launcher has made it
-  SDL3.dll                  controllers
+  SDL3.dll                  sound and controllers
   PLAYING.md                settings, controls, hotkeys, online play
   CHANGELOG.md              what changed in each version
   LICENSE, licenses\        the licences of this port and of the code it uses
@@ -34,10 +35,10 @@ FILES
 
 LEGAL
   This is a fan project. It is not made, endorsed or supported by the game's developer or
-  publishers, or anyone who holds rights to the game. It contains no game data: no disc image, no
+  publishers, or anyone who holds rights to the game. It contains no disc image, no
   files from the disc, no graphics, sound, music or movies. What
-  the game needs of them is made on your computer from your disc image: the folder game_data and, for Story
-  Mode, story\TeamBuddiesEU.code. You need your own copy of the disc. Don't share those files. The project sells nothing.
+  Story Mode and the voices need of them is made on your computer from your own disc image: the folder
+  game_data and story\TeamBuddiesEU.code. Don't share those files. The project sells nothing.
 
   This port is free software under the GNU General Public License, version 3 or later (LICENSE).
   Source code: {SOURCE}

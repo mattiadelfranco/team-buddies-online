@@ -1,21 +1,22 @@
 Team Buddies - native PC port {VERSION} for Linux
 =================================================
 
-A native 64-bit Linux port of Team Buddies (PlayStation, 2000), for the European disc
-SCES-02986 (En/Es/It). Other discs are not supported.
-Bring your own disc: this package contains no game data.
+A native 64-bit Linux port of Team Buddies (PlayStation, 2000).
+Online and Offline Battle need no disc. Story Mode, and the Buddies' voices in battles, need your own
+copy of the European disc SCES-02986 (En/Es/It). Other discs are not supported.
+This package holds no files from the disc.
 
-EXPERIMENTAL: this Linux version has not been tested with a real disc yet. If something goes wrong,
-please report it with teambuddies.log.
+EXPERIMENTAL: this Linux version has had little testing. If something goes wrong, please report it with
+teambuddies.log.
 
 START
   1. Unpack this package into a folder you can write to:
        tar xf TeamBuddies-{VERSION}-linux-x86_64.tar.xz
-  2. Run ./TeamBuddiesLauncher from that folder and choose your disc image (the .cue). The launcher
-     makes the game from it, once: it takes less than a minute on most computers, and nothing is downloaded or installed. It also
-     checks for updates and installs them.
-  3. Battles can be played then. Story Mode is a game of its own, made in the background after that: its page in the
-     launcher shows how far it is. Settings: the launcher, teambuddies.ini in the same folder (written at the first
+  2. Run ./TeamBuddiesLauncher from that folder. It asks whether you have the disc: without it, battles can be
+     played at once. It also checks for updates and installs them.
+  3. With the disc, choose its image (the .cue). The launcher makes the voices and Story Mode from it in the background,
+     once, while no game is open: the Story Mode page shows how far it is.
+     Settings: the launcher, teambuddies.ini in the same folder (written at the first
      start) and the hotkeys (PLAYING.md).
   Needs x86-64 Linux with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later) on X11 or
   Wayland. The game draws with Vulkan (Mesa, NVIDIA or AMD drivers); without it only Story Mode runs, in its
@@ -25,7 +26,7 @@ FILES
   TeamBuddiesLauncher  disc, settings, patch notes, updates
   TeamBuddiesEU     the battles' game; the launcher starts it
   TeamBuddies       the launcher again, for older shortcuts
-  maker/            what makes the games from your disc, with a compiler of its own
+  maker/            what makes the voices and Story Mode from your disc, with a compiler of its own
   story/            Story Mode's game, once the launcher has made it
   libSDL3.so.0      window, sound, controllers and Vulkan (SDL 3)
   PLAYING.md        settings, controls, hotkeys, online play
@@ -39,10 +40,10 @@ FILES
 
 LEGAL
   This is a fan project. It is not made, endorsed or supported by the game's developer or
-  publishers, or anyone who holds rights to the game. It contains no game data: no disc image, no
-  files from the disc, no graphics, sound, music or movies. What the
-  game needs of them is made on your computer from your disc image: the folder game_data and, for Story Mode,
-  story/TeamBuddiesEU.code. You need your own copy of the disc. Don't share those files. The project sells nothing.
+  publishers, or anyone who holds rights to the game. It contains no disc image, no
+  files from the disc, no graphics, sound, music or movies. What
+  Story Mode and the voices need of them is made on your computer from your own disc image: the folder game_data
+  and story/TeamBuddiesEU.code. Don't share those files. The project sells nothing.
 
   This port is free software under the GNU General Public License, version 3 or later (LICENSE).
   Source code: {SOURCE}
