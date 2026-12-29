@@ -112,7 +112,7 @@ void mark_enemy(const Job& job, u32 order) {
     const u32 mark = call_game(job.c, routine::MAKE_ORDER_MARK, {made, its_team, job.enemy + thing::POSITION,
                                                                            UNKNOWN_MINUS_1, job.enemy, HEIGHT, order});
     team::order_mark.set(its_team, mark);
-    method(job.c, job.enemy, thing::routines.offset, thing::POINTED_OUT, order, 0);
+    type_of_thing(job.enemy).point_out(job.c, job.enemy, order, 0);
     call_game(job.c, routine::COUNT_ORDER, its_team, order);
 }
 

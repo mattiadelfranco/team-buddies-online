@@ -15,6 +15,7 @@
 #pragma once
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/memory/things.h"
 #include "game/recompiled/game_call.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
@@ -49,9 +50,8 @@ inline u32 method(CPU* c, u32 object, u32 methods_at, u32 number, u32 a1 = 0, u3
     return call_method(c, mem_read32(object + methods_at), number, object, a1, a2, a3);
 }
 
-// What a thing answers through its own table: a ThingKind, and a thing::Sort
-inline u32 kind_of(CPU* c, u32 what) { return method(c, what, thing::routines.offset, thing::KIND); }
-inline u32 sort_of(CPU* c, u32 what) { return method(c, what, thing::routines.offset, thing::SORT); }
+inline u32 kind_of(CPU* c, u32 what) { return type_of_thing(what).kind(c, what); }      // a ThingKind
+inline u32 sort_of(CPU* c, u32 what) { return type_of_thing(what).sort(c, what); }      // a thing::Sort
 
 // Routines of the game's that more than one of the files asks
 inline u32 what_it_carries(CPU* c, u32 buddy) { return call_game(c, ra(0x800546F8u), buddy); }                    // 0 nothing
