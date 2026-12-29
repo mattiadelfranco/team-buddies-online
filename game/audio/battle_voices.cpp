@@ -66,7 +66,6 @@ Ears loudness_of(u32 sound) {
 struct Voice {
     std::shared_ptr<const DiscSound> sound;          // none: it is silent
     s16 number = 0;                                  // which loaded_sound that is
-    u32 wait = 0;                                    // so many values are heard of others before it begins
     u64 at = 0;                                      // which of its values comes next, and
     u32 part = 0;                                    // how much of the way there is behind, in 4096ths
     u32 pitch = 0;                                   // how far it goes for each value that is heard, in the same
@@ -87,32 +86,20 @@ void follow(Voice& voice, u32 sound) {
     voice.ears = loudness_of(sound);
 }
 
-// The console did not begin all sounds of a step at once: some came a moment after the others, and it is heard. Several of one
-// kind that begin in the same step, as when a team is hit, would be as many times as loud if they began together, and thin if
-// each came after the one before. So every second one waits
-class Beginnings {
-public:
-    u32 next_wait() { return count_++ % 2 ? A_MOMENT : 0; }
-private:
-    static constexpr u32 A_MOMENT = 32;              // values, less than a thousandth of a second
-    u32 count_ = 0;
-};
-
-void start_voice(u32 sound, Beginnings& beginnings) {
+void start_voice(u32 sound) {
     Voice& voice = voice_of(sound);
     voice = Voice{};
     voice.number = played_sound::number(sound);
     voice.sound = sound_of(voice.number);
-    voice.wait = beginnings.next_wait();
     follow(voice, sound);
 }
 
 void silence_voice(u32 sound) { voice_of(sound).sound.reset(); }
 
-void carry_out_order(u32 sound, Beginnings& beginnings) {
+void carry_out_order(u32 sound) {
     if (played_sound::order(sound) == played_sound::TO_STOP) silence_voice(sound);
     if (is_over(sound)) return;
-    if (played_sound::order(sound) >= 0) start_voice(sound, beginnings);
+    if (played_sound::order(sound) >= 0) start_voice(sound);
     follow(voice_of(sound), sound);
 }
 
@@ -140,16 +127,13 @@ void go_on(Voice& voice) {
 
 void battle_voices_add(s32* both, int count) {
     const bool smooth = g_settings.smooth_sound;
-    for (Voice& voice : s_voices) {
-        const int silent = (int)std::min<u32>(voice.wait, (u32)count);
-        voice.wait -= (u32)silent;
-        for (int i = silent; i < count && voice.sound; i++) {
+    for (Voice& voice : s_voices)
+        for (int i = 0; i < count && voice.sound; i++) {
             const s32 value = value_between(voice, smooth);
             both[2 * i] += value * voice.ears.left >> 14;
             both[2 * i + 1] += value * voice.ears.right >> 14;
             go_on(voice);
         }
-    }
 }
 
 void sounds_silence() {
@@ -186,8 +170,7 @@ void set_loudness_of_chip(CPU* c) {
 
 void sounds_play(CPU* c) {
     set_loudness_of_chip(c);
-    Beginnings beginnings;
-    for (u32 place = 0; place < played_sound::COUNT; place++) carry_out_order(sounds::played(place), beginnings);
+    for (u32 place = 0; place < played_sound::COUNT; place++) carry_out_order(sounds::played(place));
     call_game(c, ROUTINE_MUSIC_STEP);
 }
 
@@ -226,13 +209,12 @@ HeardSounds sounds_heard() {
 
 u32 sounds_put_right(const HeardSounds& before) {
     u32 changed = 0;
-    Beginnings beginnings;
     for (u32 number = 0; number < played_sound::COUNT; number++) {
         const u32 sound = sounds::played(number);
         const HeardSounds::Sound now = heard_now(sound);
         if (is_same(before.places[number], now)) continue;
         changed++;
-        if (now.is_heard && can_begin_late(sound)) start_voice(sound, beginnings);
+        if (now.is_heard && can_begin_late(sound)) start_voice(sound);
         else if (before.places[number].is_heard) silence_voice(sound);
     }
     return changed;
@@ -247,7 +229,6 @@ void battle_voices_snap(Snap& s) {
         bool is_heard = voice.sound != nullptr;
         s.value(is_heard);
         s.value(voice.number);
-        s.value(voice.wait);
         s.value(voice.at);
         s.value(voice.part);
         s.value(voice.pitch);
