@@ -16,7 +16,6 @@
 #include "game/battle/sounds/sound_steps.h"
 #include "game/battle/input/battle_pads.h"
 #include "game/console/psx.h"
-#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
@@ -40,7 +39,8 @@ void read_pads() {
     read_battle_pads();
 }
 
-u16 pressed_on(u32 a_pad) { return controller::pressed(PAD_ROWS + a_pad * controller::SIZE); }
+u32 pad_row(u32 number) { return PAD_ROWS + number * controller::SIZE; }
+u16 pressed_on(u32 number) { return controller::pressed(pad_row(number)); }
 
 // ---------------------------------------------------------------- the rules
 
@@ -110,7 +110,6 @@ void count_turn() { mem_write32(TURNS, mem_read32(TURNS) + 1); }
 bool battle::is_decided_by_rules() { return mem_read32(RULES_ARE_DONE) != 0; }
 
 void battle::take_turn(CPU* c) {
-    const InsideTheStep step(c, INSIDE_THE_TURN);
     count_turn();
     end_music_play();
     read_pads();
@@ -159,12 +158,22 @@ void battle::play(CPU* c) {
 // ---------------------------------------------------------------- a turn played again (match_turn.h)
 
 GamePads pads_of_turn() {
-    GamePads pads;
-    memcpy(pads.bytes, g_ram + (PAD_ROWS & RAM_MASK), sizeof pads.bytes);
-    return pads;
+    GamePads turn;
+    for (u32 i = 0; i < PAD_COUNT; i++) {
+        const u32 row = pad_row(i);
+        turn.pads[i] = {controller::buttons(row), controller::stick_x(row), controller::stick_y(row)};
+    }
+    return turn;
 }
 
-void put_pads_of_turn(const GamePads& pads) { memcpy(g_ram + (PAD_ROWS & RAM_MASK), pads.bytes, sizeof pads.bytes); }
+void put_pads_of_turn(const GamePads& turn) {
+    for (u32 i = 0; i < PAD_COUNT; i++) {
+        const u32 row = pad_row(i);
+        controller::buttons.set(row, turn.pads[i].buttons);
+        controller::stick_x.set(row, turn.pads[i].stick_x);
+        controller::stick_y.set(row, turn.pads[i].stick_y);
+    }
+}
 
 u32 turns_played() { return mem_read32(TURNS); }
 bool match_is_played() { return mem_read32(MATCH_STATE) == PLAYING; }
@@ -172,7 +181,6 @@ bool match_is_left() { return mem_read32(MATCH_STATE) == LEAVING; }
 bool match_is_decided() { return battle::is_decided_by_rules() || is_over(); }
 
 void match_turn_rules(CPU* c) {
-    const InsideTheStep step(c, INSIDE_THE_TURN);
     count_turn();
     run_rules(c);
     picture_for_rules(c);

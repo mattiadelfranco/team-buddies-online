@@ -9,6 +9,7 @@
 #include "game/data/disc_files.h"
 #include "game/data/disc_image.h"
 #include "game/data/made_maps.h"
+#include "game/data/the_disc.h"
 #include "game/hud/hud_hd.h"
 #include "shared/files.h"
 #include "shared/tbmap.h"
@@ -192,8 +193,8 @@ int launcher_editor_data(const std::string& where) {
     int written = 1;
     for (const char* name : {"SYSTEM.CNF", "SYS.BIN", "ENG.BIN", "GAME.BIN", "OVERLAY.DAT"})
         written += disc_image::copy_file(name, folder + PATH_SEP + name);
-    const std::string disc = std::string(game_code()) + "\n";
+    const std::string disc = std::string(the_disc::CODE) + "\n";
     write_file(where + PATH_SEP + "disc.txt", disc.data(), disc.size());
-    plog("editor data: %d files of %s in %s\n", written, game_code(), folder.c_str());
+    plog("editor data: %d files of %s in %s\n", written, the_disc::CODE, folder.c_str());
     return written;
 }

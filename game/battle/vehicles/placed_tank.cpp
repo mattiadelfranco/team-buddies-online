@@ -4,8 +4,8 @@
 // PLACED_TOYS there: a tank that follows the toys: a record of the PND's list of placed vehicles and
 // turrets with PLACED_TOYS in its last field (0 in every level of the game) places the vehicle this battle's crates
 // build, not the one its type names. Without the port, or on an older build of it, the type's own vehicle is there.
-// The list's reader (ENG 800A5AC8) puts each vehicle's index in the game's own list and the recompiler's patch there
-// marks the ones to change; once the battle's toys are known, and before the vehicles' models are loaded (GAME
+// The list's reader (ENG 800A5AC8) puts each vehicle's index in the game's own list and
+// marks the ones to change (vehicle_routines.h); once the battle's toys are known, and before the vehicles' models are loaded (GAME
 // 800F46B0 reads the same list), placed_tanks gives them their index. The vehicle is one the crates have already, so it
 // takes none of the places for kinds of vehicles a battle has.
 #include "game/battle/map/map_size_routines.h"

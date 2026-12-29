@@ -1,24 +1,23 @@
 // powerup_routines.h - power-ups: those of a set, and those a level gives by the clock.
-// What the recompiled code calls of it (game/recompiled/routines.h)
 #pragma once
 #include "game/recompiled/rec.h"
 
-REC_API void timed_powerups_begin(CPU* c);           // timed_powerups.cpp
-REC_API void timed_powerups_read(CPU* c);
-REC_API void timed_powerups_step(CPU* c);
+void timed_powerups_begin(CPU* c);           // timed_powerups.cpp
+void timed_powerups_read(CPU* c);
+void timed_powerups_step(CPU* c);
 
 // power-ups made of effects (powerup_set.cpp): the effects of up to 256 units, 64 bytes each
 const u32 POWERUP_STATE = PORT_RAM + 0x6C000, POWERUP_STATE_BYTES = 0x4000;
-REC_API extern s32 g_powerups;   // this battle has such power-ups; 0: the game's own rules, and nothing is written
-REC_API void powerup_battle();
-REC_API bool powerup_take(CPU* c);
-REC_API void powerup_tick(u32 unit);
-REC_API void powerup_drop(u32 unit);
-REC_API u32 powerup_among(u32 unit, u32 own, u32 first, u32 second, u32 third);
-REC_API u32 powerup_ticks(u32 unit, u32 toy);
-REC_API u32 powerup_speed_of(u32 unit, u32 speed);
-REC_API u32 powerup_reload_of(u32 unit, u32 ticks);
-REC_API u32 powerup_damage_of(u32 unit, u32 damage);
+extern s32 g_powerups;   // this battle has such power-ups; 0: the game's own rules, and nothing is written
+void powerup_battle();
+bool powerup_take(CPU* c);
+void powerup_tick(u32 unit);
+void powerup_drop(u32 unit);
+u32 powerup_among(u32 unit, u32 own, u32 first, u32 second, u32 third);
+u32 powerup_ticks(u32 unit, u32 toy);
+u32 powerup_speed_of(u32 unit, u32 speed);
+u32 powerup_reload_of(u32 unit, u32 ticks);
+u32 powerup_damage_of(u32 unit, u32 damage);
 int powerup_toy_shown(u32 unit);
 // What the game's code asks of a unit, answered with the effects it has. In a battle without such power-ups each gives
 // back what the game had. The two fields are unit::powerup and unit::powerup_ticks of game_records.h, which includes this file.

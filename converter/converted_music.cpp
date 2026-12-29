@@ -74,16 +74,18 @@ private:
     std::vector<uint8_t> bytes_;
 };
 
-void convert_songs(DiscImage& disc, GameFiles& files, const FileOfSongs& songs) {
+void convert_songs(DiscImage& disc, GameFiles& files, const FileOfSongs& songs, const std::function<void(double)>& so_far) {
     const DiscFile file = disc.find(std::string(songs.name) + ".XA");
     const std::vector<Song> found = look_for_songs(disc, file, songs);
     std::vector<std::unique_ptr<SongBeingWritten>> written(CHANNELS);
     for (uint32_t channel = 0; channel < CHANNELS; channel++)
         if (found[channel].sectors)
             written[channel] = std::make_unique<SongBeingWritten>(files, game_data::song_name(songs.name, channel), found[channel]);
+    double read = 0;
     each_sector(disc, file, [&](const uint8_t* raw) {
         const SectorOfMusic sector = look_at_sector(raw);
         if (is_wanted(songs, sector)) written[sector.channel]->add(raw);
+        so_far((read += DiscImage::DATA_BYTES) / file.bytes);
     });
     for (const auto& song : written)
         if (song) song->finish();
@@ -91,8 +93,14 @@ void convert_songs(DiscImage& disc, GameFiles& files, const FileOfSongs& songs) 
 
 }  // namespace
 
-void convert_music(DiscImage& disc, GameFiles& files) {
-    for (const FileOfSongs& songs : FILES_OF_SONGS) convert_songs(disc, files, songs);
+void convert_music(DiscImage& disc, GameFiles& files, const std::function<void(double)>& so_far) {
+    double all = 0, done = 0;                        // bytes
+    for (const FileOfSongs& songs : FILES_OF_SONGS) all += disc.find(std::string(songs.name) + ".XA").bytes;
+    for (const FileOfSongs& songs : FILES_OF_SONGS) {
+        const double bytes = disc.find(std::string(songs.name) + ".XA").bytes;
+        convert_songs(disc, files, songs, [&](double of_these) { so_far((done + of_these * bytes) / all); });
+        done += bytes;
+    }
 }
 
 }  // namespace converter

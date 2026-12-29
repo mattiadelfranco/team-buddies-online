@@ -2,7 +2,6 @@
 // (routine_test.h). Each takes bodies of the battle's things and draws at random what the routine reads.
 #include "game/battle/physics/physics_routines.h"
 #include "game/battle/physics/physics.h"
-#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
 

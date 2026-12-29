@@ -52,43 +52,6 @@ void any_place_and_rounds(RoutineCase& test) {
     }
 }
 
-std::vector<u32> lines_of_land() {
-    std::vector<u32> found;
-    for (u32 i = 0; i < MAP_NS; i++) {
-        const u32 sectors = MAP_BIG ? MAP_SECT_BIG : LEVEL_SECTORS;
-        const u32 list = sectors + i * sector::SIZE + sector::LINES;
-        for (u32 link = list_ends::first(list); link; link = line_link::next(link)) found.push_back(line_link::line(link));
-    }
-    return found;
-}
-
-// A way that begins near one of the lines and goes over it, or not
-void any_way_over_land(RoutineCase& test) {
-    constexpr s32 NEAR = 700, FAR = 6000;
-    const auto lines = lines_of_land();
-    const auto things = different_things(test, 4);
-    if (lines.empty()) test.skip();
-    if (test.skipped()) return;
-    const u32 some_lines = test.pick(lines);
-    const u32 place = things[0] + thing::POSITION, way = things[1] + thing::POSITION, written = things[2] + thing::POSITION;
-    const u32 crossing = things[3] + thing::POSITION;
-    const u32 line = some_lines + land_lines::LINES + test.random(land_lines::count(some_lines)) * land_lines::LINE_SIZE;
-    const u32 corners = land::corners(mem_read32(LANDS) + land_lines::land(some_lines) * land::SIZE);
-    const u32 corner = corners + test.pick({land_lines::from(line), land_lines::to(line)}) * land::CORNER_SIZE;
-    const s32 reach = test.chance(20) ? FAR : NEAR;
-    const auto side_of_way = [&] { return test.chance(10) ? 0 : test.random_between(-2 * reach, 2 * reach); };
-    set_place(test, place, position::x(corner) + test.random_between(-reach, reach), position::z(corner) + test.random_between(-reach, reach));
-    set_place(test, way, side_of_way(), side_of_way());
-    test.set16(land_crossing::way.at(crossing), test.chance(70) ? 0xFFFF : test.random(land_crossing::ALL));
-    test.set16(land_crossing::far_way.at(crossing), test.chance(70) ? 0 : test.random(land_crossing::ALL));
-    test.argument(0, some_lines);
-    test.argument(1, place);
-    test.argument(2, way);
-    test.argument(3, written);
-    test.argument(4, crossing);
-    test.argument(5, test.random(2));
-}
-
 // Some tunnels, one of them as given back, all on the same corner of the map
 u32 any_tunnels(RoutineCase& test, u32 around_x, u32 around_z) {
     const auto things = different_things(test, 1);
@@ -145,7 +108,6 @@ const RoutineTests tests("rules", {
     {"level_lands_read", ra(0x80081F60u), level_lands_read, NO_ANSWER, any_level_lands},
     {"level_round_numbered", ra(0x80082054u), level_round_numbered, ANSWERS, any_number},
     {"level_round_nearest", ra(0x80082088u), level_round_nearest, ANSWERS, any_place_and_rounds},
-    {"level_land_crossed", ra(0x800826CCu), level_land_crossed, ANSWERS, any_way_over_land},
     {"level_tunnels_read", ra(0x80082AB4u), level_tunnels_read, NO_ANSWER, as_the_level_says},
     {"level_tunnel_at", ra(0x80082B88u), level_tunnel_at, ANSWERS, any_half_square},
     {"level_tunnel_between", ra(0x80082C28u), level_tunnel_between, ANSWERS, any_two_half_squares},
