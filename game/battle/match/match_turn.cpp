@@ -42,8 +42,6 @@ const u32 ROUTINE_COUNT_PADS = ra(0x80041B3Cu);      // (how many are needed, 0)
 const u32 ROUTINE_MOVE_GROUND = ra(0x800A921Cu);     // (): the pictures of the ground that move, water and the like
 const u32 ROUTINE_MAKE_BUBBLES = ra(0x800A9034u);    // (): over the lava, on a block that some view sees
 const u32 ROUTINE_PICTURE = ra(0x800A2EF0u);         // (): draws every view and waits for the screen
-const u32 ROUTINE_SOUNDS = ra(0x8003DEC4u);          // (): their step, sound_steps.cpp
-const u32 ROUTINE_MUTE_SOUNDS = ra(0x8003F35Cu);     // ()
 
 bool has_ended() { return mem_read32(RULES_ARE_DONE) != 0; }
 
@@ -55,19 +53,19 @@ void go_to(State state) {
 // ---------------------------------------------------------------- pausing
 
 // a_view: of the player who asked for it, 0: a pad is missing
-void pause(CPU* c, u32 a_view) {
+void pause(u32 a_view) {
     go_to(PAUSED);
     mem_write32(PAUSED_BY_PLAYER, a_view != 0);
     mem_write32(PAUSING_VIEW, a_view);
     music::pause();                                  // the pause's menu lets it go on (music_goes_on)
-    call_game(c, ROUTINE_MUTE_SOUNDS);
+    sounds::mute();
 }
 
 void read_pads(CPU* c) {
     if (netplay_plays_by_steps()) return;            // they were put there at the fixed point (match_pads.cpp)
     const u32 players = setup::players(MATCH_SETUP);
     const bool one_is_gone = call_game(c, ROUTINE_READ_PADS) != 0;
-    if (one_is_gone || call_game(c, ROUTINE_COUNT_PADS, players) < players) pause(c, 0);
+    if (one_is_gone || call_game(c, ROUTINE_COUNT_PADS, players) < players) pause(0);
 }
 
 u16 pressed_on(u32 a_pad) { return controller::pressed(PAD_ROWS + a_pad * controller::SIZE); }
@@ -75,7 +73,7 @@ u16 pressed_on(u32 a_pad) { return controller::pressed(PAD_ROWS + a_pad * contro
 void pause_if_asked(CPU* c) {
     for (u32 i = 0; i < setup::views(MATCH_SETUP); i++) {
         const u32 a_view = view_at(i);
-        if (view::unit(a_view) && pressed_on(view::pad(a_view)) & START_BUTTON && !has_ended()) pause(c, a_view);
+        if (view::unit(a_view) && pressed_on(view::pad(a_view)) & START_BUTTON && !has_ended()) pause(a_view);
     }
 }
 
@@ -152,7 +150,7 @@ void battle::take_turn(CPU* c) {
     call_game(c, ROUTINE_PICTURE);
     pause_if_asked(c);
     end_music_step();
-    call_game(c, ROUTINE_SOUNDS);
+    sounds::step();
     leave_when_over();
     hurry_music();
 }
@@ -167,7 +165,7 @@ void wait_while_paused(CPU* c) {
     const bool one_is_gone = call_game(c, ROUTINE_READ_PADS) != 0;
     if (one_is_gone) mem_write32(PAUSING_VIEW, 0);
     call_game(c, ROUTINE_PICTURE);
-    call_game(c, ROUTINE_SOUNDS);
+    sounds::step();
     const u32 turns = mem_read32(TURNS_PAUSED) + 1;
     mem_write32(TURNS_PAUSED, turns == COUNT_TO ? COUNT_FROM : turns);
 }
