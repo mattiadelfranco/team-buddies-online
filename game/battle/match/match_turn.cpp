@@ -39,7 +39,8 @@ void read_pads() {
     read_battle_pads();
 }
 
-u16 pressed_on(u32 a_pad) { return controller::pressed(PAD_ROWS + a_pad * controller::SIZE); }
+u32 pad_row(u32 number) { return PAD_ROWS + number * controller::SIZE; }
+u16 pressed_on(u32 number) { return controller::pressed(pad_row(number)); }
 
 // ---------------------------------------------------------------- the rules
 
@@ -156,12 +157,22 @@ void battle::play(CPU* c) {
 // ---------------------------------------------------------------- a turn played again (match_turn.h)
 
 GamePads pads_of_turn() {
-    GamePads pads;
-    memcpy(pads.bytes, g_ram + (PAD_ROWS & RAM_MASK), sizeof pads.bytes);
-    return pads;
+    GamePads turn;
+    for (u32 i = 0; i < PAD_COUNT; i++) {
+        const u32 row = pad_row(i);
+        turn.pads[i] = {controller::buttons(row), controller::stick_x(row), controller::stick_y(row)};
+    }
+    return turn;
 }
 
-void put_pads_of_turn(const GamePads& pads) { memcpy(g_ram + (PAD_ROWS & RAM_MASK), pads.bytes, sizeof pads.bytes); }
+void put_pads_of_turn(const GamePads& turn) {
+    for (u32 i = 0; i < PAD_COUNT; i++) {
+        const u32 row = pad_row(i);
+        controller::buttons.set(row, turn.pads[i].buttons);
+        controller::stick_x.set(row, turn.pads[i].stick_x);
+        controller::stick_y.set(row, turn.pads[i].stick_y);
+    }
+}
 
 u32 turns_played() { return mem_read32(TURNS); }
 bool match_is_played() { return mem_read32(MATCH_STATE) == PLAYING; }

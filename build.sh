@@ -6,6 +6,7 @@
 #   ./build.sh launcher   build only the launcher
 # The disc image is looked up next to this folder ("../Team Buddies.cue") unless DISC is set. SDL3 comes from
 # SDL3_DIR (an install prefix; its libSDL3.so.0 is copied next to the game) or else from pkg-config.
+# BOT=1 (test only, never for players): the game can also play by itself, game/online/online_bot.h.
 set -eu
 ROOT=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$ROOT/build-linux}
@@ -30,6 +31,7 @@ fi
 # through other types, as they do when MSVC builds them
 CFLAGS="-std=c++17 -O2 -g0 -fwrapv -fno-strict-aliasing -DNDEBUG -Wall -Wno-unknown-pragmas -Wno-unused-function \
 -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-label -Wno-sign-compare -Wno-format-truncation -Wno-vexing-parse"
+[ -z "${BOT:-}" ] || CFLAGS="$CFLAGS -DTB_BOT"
 
 # compile <folder> <extra flags> <files...>: one object each, in parallel; stops at the first error
 compile() {
@@ -43,7 +45,10 @@ compile() {
 
 MODE=${1:-all}
 PLAYERS=""
-if [ "$MODE" = engine ]; then PLAYERS=-DTB_PLAYERS OBJ=$OUT/engine-$GAME; fi
+if [ "$MODE" = engine ]; then
+    [ -z "${BOT:-}" ] || { echo "BOT=1 is for tests: \"engine\" builds what players get"; exit 1; }
+    PLAYERS=-DTB_PLAYERS OBJ=$OUT/engine-$GAME
+fi
 mkdir -p "$OBJ"
 
 if [ "$MODE" != launcher ]; then

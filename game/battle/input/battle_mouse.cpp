@@ -150,6 +150,8 @@ u16 word_of_unit(u32 u) {
 
 } // namespace
 
+u16 mouse_aim_at(int angle) { return (u16)(AIM_SET | AIM_ON | angle); }
+
 void battle_mouse_input() {
     const bool here = in_battle() && !netplay_warping(), open = online_pause_open(), battle = here && !open;
     const bool held = battle && plat_focused() && bind_mouse_held(BA_R1), pressed = held && !s_prev;

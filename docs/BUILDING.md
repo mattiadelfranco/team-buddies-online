@@ -103,7 +103,7 @@ Windows builds stop when the Direct3D 12 ones were not made from the HLSL at han
 
 ## How it works
 
-1. At the first start `convert_disc` reads the disc once and writes `game_data/`: levels, pictures, sounds, music and the tables of
+1. `convert_disc` reads the disc once and writes `game_data/`: levels, pictures, sounds, music and the tables of
    numbers of the game's programs. None of the programs' code is taken.
 2. The game reads `game_data/` and `levels/`. Every routine of a battle is a C++ function in `game/battle/`, written to do the same as
    the one the disc has: a comment beside it says which (`ENG 800A5EA4`, `GAME 800E939C`: the program and the address).
@@ -141,6 +141,11 @@ vblanks, `TB_SHOT_AT` / `TB_SHOT_DIR` save screenshots, `TB_HIDDEN` runs without
 fast-forwards. On Windows `TB_GPU_API` (`d3d12`, `vulkan`, `plain`) picks what draws, and `TB_GPU_FAIL` (a list of those
 names, or `renderer`) makes them fail, to see the game take the next one. With `log_level = 2` the log has a RAM fingerprint per second: emulation must stay deterministic,
 so the same input gives the same fingerprints whatever the graphics settings.
+
+**An online battle by yourself.** Build with `BOT=1` (`BOT=1 ./build_mac.sh`), open a room in that build's launcher and run
+`python3 tools/online_bot.py CODE --game <build folder>/TeamBuddiesEU --disc <disc.cue>`: a player called BOT joins and plays
+against you. It is the same game once more, unseen, with nobody at the pad (`game/online/online_bot.h`); `--lag` and `--loss` make its
+connection a bad one. Never package a build made with `BOT=1`: in a player's hands it is a way to cheat.
 
 ## Release package
 
