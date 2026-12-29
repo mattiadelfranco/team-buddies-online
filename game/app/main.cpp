@@ -7,11 +7,16 @@
 #include <sys/resource.h>
 #include "shared/platform_compat.h"
 #endif
+#include "launcher_files.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/platform/platform_common.h"
 #include "game/console/psx.h"
+#include "game/data/battle_maps.h"
 #include "game/data/disc_files.h"
+#include "game/data/disc_image.h"
 #include "game/battle/match/battle_program.h"
+#include "game/app/story_options.h"
+#include "game/audio/battle_sound.h"
 #include "game/battle/sounds/heard.h"
 #include "game/battle/weapons/weapon_set.h"
 #include "game/hd/buddies/buddy_pack.h"
@@ -90,22 +95,27 @@ static void raise_stack_limit() {
 }
 #endif
 
-// this player's saves, for the options in them: savedata/SCES-02986/*.bin (TB_CARD_DIR: test harness)
-void cards_open_own() {
-    const char* cd = getenv("TB_CARD_DIR");
-    card_init(cd ? cd : g_base_dir + "savedata");
+// The first time, the options that the player had chosen in the story's game (TB_CARD_DIR, test harness: where its saves are)
+static void take_over_story_options() {
+    if (g_settings.battle_chosen) return;
+    const char* folder = getenv("TB_CARD_DIR");
+    if (story_options(folder ? folder : g_base_dir + "savedata", g_settings.battle)) plog("the battles' options are taken from the story's save\n");
+    g_settings.battle_chosen = true;
 }
 
-static void ev_spu(int id) {
-    sched_repeat(id, 768 * 32, ev_spu);
-    spu_tick(32);
+// The sound goes on with the console's clock, a few values at a time
+constexpr int SOUND_VALUES = 32;
+constexpr u64 SOUND_EVERY = CPU_HZ / SOUND_RATE * SOUND_VALUES;
+static void ev_sound(int id) {
+    sched_repeat(id, SOUND_EVERY, ev_sound);
+    battle_sound_play(SOUND_VALUES);
 }
 
 // the console switched on: the disc's executable loaded and the clock running
 static void power_on(const std::vector<u8>& exe) {
     bios_boot(exe);
     sched_start();
-    sched_set(EV_SPU, 768 * 32, ev_spu);
+    sched_set(EV_SOUND, SOUND_EVERY, ev_sound);
 }
 
 // soft reset (an online session starting or ending): everything as at power-on, in the order of a fresh boot,
@@ -118,11 +128,9 @@ static void machine_reset(const std::vector<u8>& exe) {
     dma_init();
     gte_init();
     gpu_power_on();
-    spu_init();
     sounds_silence();
     music::stop();
-    mdec_init();
-    cd_init();
+    battle_maps::pick_none();   // a battle after it says its map again
     bios_init();
     sio_reset();
     interp_reset();
@@ -179,26 +187,24 @@ int main(int argc, char** argv) {
     dma_init();
     gte_init();
     gpu_init();
-    spu_init();
-    mdec_init();
-    cd_init();
     bios_init();
-    cards_open_own();
+    take_over_story_options();
     texpack::init(g_base_dir);   // texture pictures: textures/ next to the game
     weapon_set_init();           // the weapon set of the settings, if any
     buddy_pack_init();           // and its Buddy pack
 
     if (!disc_files_open()) fatal("The game's files are not ready: open the launcher and choose your disc.\n(%s%s)", g_base_dir.c_str(), "game_data");
-    if (!cd_open(g_settings.disc)) fatal("Cannot open the disc image:\n%s", g_settings.disc.c_str());
+    if (!disc_image::open(g_settings.disc)) fatal("Cannot open the disc image:\n%s", g_settings.disc.c_str());
+    battle_maps::open();
     if (strcmp(game_code(), "SCES-02986") != 0)   // a generated/ folder of another disc: region_pal.inc's addresses are not its
         fatal("This program was recompiled from %s: only SCES-02986 is supported.", game_code());
     // the disc must carry the executable this build was recompiled from (SYSTEM.CNF: BOOT=cdrom:\SCES_029.86;1)
-    std::vector<u8> cnf = cd_read_file("SYSTEM.CNF");
+    std::vector<u8> cnf = disc_image::read_file("SYSTEM.CNF");
     std::string cs(cnf.begin(), cnf.end());
     if (cs.find(game_exe()) == std::string::npos)
         fatal("This disc is not Team Buddies (Europe, %s).\nPlease select the correct disc image.", game_code());
     if (!pictures) settings_save(ini); // the disc path is remembered only once it is known to be the game
-    std::vector<u8> exe = cd_read_file(game_exe());
+    std::vector<u8> exe = disc_image::read_file(game_exe());
     if (exe.size() < 0x800) fatal("Cannot read %s from the disc", game_exe());
     // the recompiled code must match the executable on the disc
     {
@@ -229,11 +235,11 @@ int main(int argc, char** argv) {
             fclose(f);
             return 0;
         }
-    // --map-pictures DIR: the launcher's map picker asks for each map from above (cdrom.cpp); the game ends, no window
+    // --map-pictures DIR: the launcher's map picker asks for each map from above; the game ends, no window
     for (int i = 1; i + 1 < argc; i++)
-        if (!strcmp(argv[i], "--map-pictures")) return cd_map_pictures(argv[i + 1]) > 0 ? 0 : 1;
-    for (int i = 1; i + 1 < argc; i++) // --editor-data DIR: the level editor's files from the disc (cdrom.cpp)
-        if (!strcmp(argv[i], "--editor-data")) return cd_editor_data(argv[i + 1]) > 0 ? 0 : 1;
+        if (!strcmp(argv[i], "--map-pictures")) return launcher_map_pictures(argv[i + 1]) > 0 ? 0 : 1;
+    for (int i = 1; i + 1 < argc; i++) // --editor-data DIR: the level editor's files from the disc
+        if (!strcmp(argv[i], "--editor-data")) return launcher_editor_data(argv[i + 1]) > 0 ? 0 : 1;
     { void platform_start_watchdog(); platform_start_watchdog(); } // before the window and the graphics: a start that hangs there says where
     launcher_link_start(argc, argv); // before the window: --background creates it hidden
     if (!platform_init()) fatal("Cannot create the game window");

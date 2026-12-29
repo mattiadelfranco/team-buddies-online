@@ -53,9 +53,6 @@ const u32 BATTLE_TIME = ra(0x800C0490u);         // in ms
 const u32 TEMPERATURE = ra(0x800B57C8u);         // of the place, in degrees
 constexpr s32 A_DEGREE = 64;                     // of thing::warmth
 
-// ---- routines of other families that more than one file calls, by their addresses
-const u32 ROUTINE_SHOW = ra(0x80084868u);            // (which of the ready-made effects, -> a place, -> its speed or 0)
-const u32 ROUTINE_NEW_VEHICLE = ra(0x800F23F4u);     // (its number, -> a place): a vehicle that stands there
 constexpr u32 LEAVES = 21, SMOKE = 20;               // two of the ready-made effects
 
 inline Vector place_of(u32 one) { return shots::vector_at(one + thing::POSITION); }

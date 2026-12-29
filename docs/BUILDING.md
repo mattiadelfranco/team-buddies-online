@@ -87,7 +87,7 @@ go to `savedata/SCES-02986/`) and runs at the PAL rate (the display mode the gam
 `gen-TeamBuddiesEU/`). `extra_seeds_pal.txt` holds the code the recompiler misses. `RECOMP_FLAGS=--no-patches` recompiles a
 disc plain, without any patch table, to study it. A game built whole like this keeps every routine of the game's; the
 players' game (`engine` and its `.code`) leaves out those that a family of the rewrite on for everyone replaces
-(`game/recompiled/rec.h`, `OURS_FOR_ALL`), so the tests that run the game's own beside ours need a whole one. The extra maps are built from the disc's archive (`cdrom.cpp`: the level
+(`game/recompiled/rec.h`, `OURS_FOR_ALL`), so the tests that run the game's own beside ours need a whole one. The extra maps are built from the disc's archive (`game/data/made_maps.cpp`: the level
 block starts at entry 513) but keep Quarry's loading picture.
 
 **Shaders:** `game/renderer/shaders/*.hlsl` are the one source of all the renderers. After editing them run
@@ -174,7 +174,8 @@ after an update that changes them (`VERSION` in `converter/game_data.h`, `maker/
 take it in `STORY=<archive>` and put it whole in `maker/`, with its hash in `maker/story.id`. On the player's PC the launcher has
 `make_game` unpack it into `story/` and make its code in the background, once the battles' game is there (`launcher/services/story_game.cpp`), and
 starts it as `story/TeamBuddiesEU --story <the launcher's folder>`: the settings and the saves stay where they always were. The story's
-game alone writes the saves; the battles' game reads the player's options from them (`game/console/card.cpp`).
+game alone writes the saves; the battles' game reads the player's options from them once, the first time (`game/app/story_options.cpp`).
+From then on they are the `battle_*` lines of `teambuddies.ini`.
 In a build of one's own without `maker/`, Story Mode works once that branch is built into `story/` beside the launcher
 (`OUT=<build folder>/story` with `./build.sh` or `./build_mac.sh` there).
 

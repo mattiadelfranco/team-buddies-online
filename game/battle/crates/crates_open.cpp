@@ -18,7 +18,9 @@
 #include "game/battle/vehicles/vehicles.h"
 #include "game/battle/weapons/shot_types.h"
 #include "game/battle/effects/effects.h"
-#include "game/recompiled/game_call.h"
+#include "game/battle/map/level.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/teams/teams.h"
 #include <algorithm>
 
 using namespace crates;
@@ -32,14 +34,8 @@ const u32 FULL_TURN = 4096;
 const u32 BLUE_KINDS = 7;                         // a pile with a blue crate in it is of a kind this much further on
 const u32 HIDDEN_TOY = (u32)-2;                   // for toy_of_pile: no pile
 
-// Routines of the game that are called from here.
-const u32 ENG_AREA_AT = ra(0x80082B88u);          // (x, z in squares of 256, 0): the closed area of the map there, 0 none
-const u32 ENG_AREA_MIDDLE = ra(0x800830C4u);      // (area, where to write its middle)
-const u32 ENG_BODY_MEETS = ra(0x8006D21Cu);       // (kinds of things, body, two rooms to work in, 3): what is in its way, 0 none
-const u32 ENG_COUNT_FOR_TEAM = ra(0x8007AA5Cu);   // (team, what: team_count::Counted, how many)
 const u32 SOUND_PUT_DOWN = 5;
 const u32 SOUND_OPENED = 6;
-
 
 void sound_at(u32 sound, u32 crate) { sounds::play(sound, crate + crate::POSITION); }
 
@@ -55,24 +51,20 @@ u16 map_square(s32 along, s32 half_the_map) { return (u16)((along + half_the_map
 // Something is in the way, or the place is one where no crate may stay: the crate hops away. True when it did.
 bool hop_away(CPU* c, u32 crate) {
     const u32 kinds_in_the_way = 72;
-    const u32 how = 3;
     const s16 speed_down_from_a_thing = -60;
     const s16 speed_out_of_an_area = 60;
     const s16 speed_down_out_of_an_area = -80;
-    const StackRoom stack(c, 304);
-    const u32 middle = stack.at(280);
 
     const u32 square_x = map_square(crate::x(crate), (s32)MAP_HX);
     const u32 square_z = map_square(crate::z(crate), (s32)MAP_HZ);
-    const u32 area = call_game(c, ENG_AREA_AT, square_x, square_z, 0);
-    if (call_game(c, ENG_BODY_MEETS, {kinds_in_the_way, crate + crate::BODY, stack.at(152), stack.at(24), how})) {
+    const u32 area = level::tunnel_at(square_x, square_z);
+    if (!physics::parts_touching(kinds_in_the_way, crate + crate::BODY).empty()) {
         fly_off(c, crate, 0, 0, speed_down_from_a_thing);
         return true;
     }
     if (!area) return false;
-    call_game(c, ENG_AREA_MIDDLE, area, middle);
     // the game means the direction away from the middle, but takes the way along z for both numbers
-    const u32 along_z = (u32)(position::z(middle) - crate::z(crate));
+    const u32 along_z = (u32)(level::middle_of_tunnel(area).z - crate::z(crate));
     const u32 direction = maths::angle_of(along_z, along_z) & 0xFFFF;
     fly_off(c, crate, (u16)direction, speed_out_of_an_area, speed_down_out_of_an_area);
     return true;
@@ -87,10 +79,10 @@ struct Opening {
     u32 box;                                      // the crate's sides in squares, three s16 for the effects
 };
 
-void count_for_team(CPU* c, const Opening& opening) {
+void count_for_team(const Opening& opening) {
     if (!opening.who) return;
     const bool pile = crate::on_pad(opening.crate) != crate::NO_PAD;
-    call_game(c, ENG_COUNT_FOR_TEAM, unit::team(opening.who), pile ? team_count::PILES_OPENED : team_count::LOOSE_CRATES_OPENED, 1);
+    teams::count_up(unit::team(opening.who), pile ? team_count::PILES_OPENED : team_count::LOOSE_CRATES_OPENED, 1);
 }
 
 void open_loose(CPU* c, const Opening& opening, effects::Show effect, u32 toys) {
@@ -212,7 +204,7 @@ u32 force_of(CPU* c, u32 hitter) {
 // It rocks where it stands. The game adds the part along z to its height's number, not to z's: so does this.
 void nudge(u32 crate, u32 direction, s32 force) {
     const s32 share = 64;
-    const Direction away = direction_at(direction);
+    const Direction away = crates::direction_at(direction);
     crate::lean_speed.set(crate, 0, (s16)(crate::lean_speed(crate, 0) - away.sine * force / share));
     crate::lean_speed.set(crate, 1, (s16)(crate::lean_speed(crate, 1) - away.cosine * force / share));
 }
@@ -321,7 +313,7 @@ void open(CPU* c, u32 crate, u32 who) {
     position::x.set(opening.box, (s16)box.wide);
     position::y.set(opening.box, (s16)box.high);
     position::z.set(opening.box, (s16)box.deep);
-    count_for_team(c, opening);
+    count_for_team(opening);
     if (turret_kits::is_kit(crate)) turret_kits::open_as_black(crate);
     const u32 colour = crate::flags(crate) & crate::COLOURS;
     if (colour == crate::BLUE) open_blue(c, opening);

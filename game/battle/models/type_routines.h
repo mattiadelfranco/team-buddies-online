@@ -14,7 +14,6 @@ REC_API void vehicle_from_row(CPU* c);
 REC_API void weapon_from_row(CPU* c);
 REC_API void shot_from_row(CPU* c);
 REC_API void finish_vehicles(CPU* c);
-REC_API void find_propellers(CPU* c);
 REC_API void set_weapon_colours(CPU* c);
 REC_API void set_weapon_moves(CPU* c);
 REC_API void begin_vehicle_list(CPU* c);

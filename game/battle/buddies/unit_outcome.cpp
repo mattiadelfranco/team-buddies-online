@@ -14,11 +14,11 @@
 #include "game/battle/effects/effects.h"
 #include "game/battle/effects/marks.h"
 #include "units.h"
+#include "game/battle/camera/view_routines.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_IS_IN_VIEW = ra(0x8008E7E8u);      // (-> a place) -> whether a player sees it
 const u32 LAST_PLACE = ra(0x800B5804u);              // s16: which of the places in LEVEL_PLACES the end is seen at
 constexpr u32 LEVEL_PLACES = 4;                      // a part of the level: how many, then a position each
 
@@ -95,14 +95,12 @@ void stop_fighting(CPU* c, u32 buddy) {
 }
 
 // ---------------------------------------------------------------- it goes where it can be seen
-bool is_in_view(CPU* c, u32 place) { return call_game(c, ROUTINE_IS_IN_VIEW, place) != 0; }
-
 // As long as nobody sees it, it goes from one place of its path to the next in no time
 void skip_to_where_it_is_seen(CPU* c, u32 buddy) {
     const u32 its_mind = buddy + unit::MIND;
     while (mind::path_top(its_mind) >= 0) {
         const u32 next = its_mind + mind::PATH + (u32)mind::path_top(its_mind) * position::SIZE;
-        if (is_in_view(c, next)) break;
+        if (view_blocks::holds(next)) break;
         position::first_half.set(buddy + unit::POSITION, position::first_half(next));
         position::second_half.set(buddy + unit::POSITION, position::second_half(next));
         unit_round(c, buddy);                        // on the way it takes that place off its path
@@ -188,7 +186,7 @@ void unit_show_outcome(CPU* c, u32 buddy) {
         if (!shows_nothing(buddy)) stop_fighting(c, buddy);
         return;
     }
-    if (is_in_view(c, buddy + unit::POSITION)) show_feelings(c, buddy, is_glad ? GLAD : SAD);
+    if (view_blocks::holds(buddy + unit::POSITION)) show_feelings(c, buddy, is_glad ? GLAD : SAD);
     else skip_to_where_it_is_seen(c, buddy);
     clear_line_of_sight(c, buddy);
 }

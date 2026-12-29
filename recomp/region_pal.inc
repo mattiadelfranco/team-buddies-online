@@ -11,8 +11,7 @@ static const RetHook k_return_hooks[] = {
 };
 
 // More than four players (game/battle/teams/six.cpp, switch g_six). The game's tables hold four, so its code is patched
-// here: with g_six off every patched statement computes what the game's own code does (offline: also the two
-// bases_online lines, which act only online and on custom levels with fixed starts).
+// here: with g_six off every patched statement computes what the game's own code does.
 // A patch changes the C emitted for one instruction: `from` (once in it) becomes `to`; without `from`, `to` runs
 // after the instruction.
 static Patch k_patches[] = {
@@ -33,10 +32,6 @@ static Patch k_patches[] = {
     // the teams' first units: a copy with a row for every team, which has a base for each (also on Battle Hill
     // online with 3 or 4 teams: six_hill, set at the level's objects by six_hill_level)
     {"ENG", 0x8007113Cu, nullptr, "if (g_six) c->r[21] = 0;"},
-    // online, every battle: the order in which the teams get the bases (six.cpp: bases_online); 8006EC18 is on the way
-    // of every battle type, 8006ED48 after the loop over the teams
-    {"ENG", 0x80071144u, nullptr, "if (netplay_active() || pack_fixed_starts()) c->r[21] = bases_online(c->r[21]);"},
-    {"ENG", 0x80071274u, nullptr, "if (netplay_active()) bases_online_end();"},
     // the count of player teams at a battle's start
     {"ENG", 0x800A49B8u, "0x2u", "(g_six ? 0x6u : 0x2u)"},
     {"ENG", 0x800A49D0u, "mem_write32(", "if (!g_six) mem_write32("},
@@ -49,7 +44,6 @@ static Patch k_patches[] = {
     // pads
     // the options of a player (button layout, vibration, cameras): players 5 and 6 have their own copy
     {"SYS", 0x80043708u, "c->r[2] + 12u", "c->r[2] + 12u + (g_six ? six_options(c->r[4]) : 0u)"},
-    {"SYS", 0x80043568u, nullptr, "if (g_six) six_options_init();"},
     {"SYS", 0x80043AA0u, "< 0x4u", "< (g_six ? 6u : 4u)"},
     {"SYS", 0x80043AB4u, "c->r[2] + c->r[5]", "c->r[2] + c->r[5] + (g_six ? six_options(c->r[5]) : 0u)"},
     {"SYS", 0x80043AC0u, nullptr, "if (g_six) six_camera_all(c->r[4]);"},
@@ -136,7 +130,7 @@ static Patch k_patches[] = {
     // the gun still. No step, no sound
     {"GAME", 0x800F4B8Cu, nullptr, "if (!c->r[5]) goto L_800F4BC0;"},
     {"GAME", 0x800F4BB4u, nullptr, "if (!c->r[5]) goto L_800F4BC0;"},
-    {"SYS", 0x800432DCu, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
+    {"SYS", 0x800432DCu, "mem_write16(", "extra_off(); mem_write16("},
     // the units (buddies and ghosts): the game has 16 places at 80110058 and no RAM after them. They are at TEAM_UNITS
     // (places_routines.h). Every routine of the game's own that finds a unit from its place number (80110058 + place * 932) gets
     // the new address, and the loops over all of them the new count.
@@ -227,16 +221,10 @@ static Hook k_entry_hooks[] = {
 #include "view.inc"
 #include "ai.inc"
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
-    // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
-    {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},
-    {"ENG", 0x80079370u, "if (big_pad_put(c)) return;"},
-    // ... and the same on the game's own pads (game/battle/ai/ai_pad.cpp)
+    // the computer's teams: is an order's pile complete, where to put a crate (game/battle/ai/ai_pad.cpp)
     {"ENG", 0x80079260u, "if (ours_run(c, OURS_AI, 0x80079260u, ai_empty_square)) return;"},
     {"ENG", 0x80079370u, "if (ours_run(c, OURS_AI, 0x80079370u, ai_choose_square)) return;"},
-    {"ENG", 0x8007057Cu, "if (g_six) six_crates(c);"},
     {"ENG", 0x8007075Cu, "if (g_six) six_before_spawn();"},
-    // the battle's code is in memory: the lists of units are made (a0 1) or unmade (0), here and nowhere else
-    {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
     {"ENG", 0x800A5EA4u, "if (ours_run(c, OURS_BATTLE, 0x800A5EA4u, view_big_word)) return;"},
 #include "crates.inc"
 #include "units.inc"

@@ -26,7 +26,7 @@ struct Flash final : Effect {
 };
 struct Spark final : Effect {
     using Effect::Effect;
-    bool step(CPU* c, u32 effect) const override { return effects::step_spark(c, effect); }
+    bool step(CPU* c, u32 effect) const override { return effects::step_spark(effect); }
 };
 struct Feather final : Effect {
     using Effect::Effect;
@@ -55,10 +55,6 @@ struct SeatMark final : Effect {
     using Effect::Effect;
     bool step(CPU*, u32 mark) const override { return marks::step_seat_mark(mark); }
 };
-struct RisingMark final : Effect {
-    using Effect::Effect;
-    bool step(CPU*, u32 mark) const override { return marks::step_rising_mark(mark); }
-};
 struct Glow final : Effect {
     using Effect::Effect;
     bool step(CPU* c, u32 mark) const override { return marks::step_glow(c, mark); }
@@ -80,7 +76,7 @@ struct EdgeGlow final : SmallEffect {
 };
 struct Piece final : SmallEffect {
     using SmallEffect::SmallEffect;
-    bool step(CPU* c, u32 effect) const override { return effects::step_piece(c, effect); }
+    bool step(CPU* c, u32 effect) const override { return effects::step_piece(effect); }
 };
 struct Bolt final : SmallEffect {
     using SmallEffect::SmallEffect;
@@ -100,12 +96,11 @@ const Effect& PUFF_OF_THING = PuffOfThing{ra(0x80053C9Cu)};
 const Effect& STAR = Star{ra(0x80053CECu)};
 const Effect& STAR_ROUND_HEAD = StarRoundHead{ra(0x80053CC4u)};
 const Effect& SEAT_MARK = SeatMark{ra(0x80053D14u)};
-const Effect& RISING_MARK = RisingMark{ra(0x80053D3Cu)};
 const Effect& GLOW = Glow{ra(0x80053D64u)};
 const Effect& OVER_HEAD = OverHead{ra(0x80053C74u)};
 
 static std::vector<const Effect*> all() {
-    return {&IS_OVER, &PUFF, &FLASH, &SPARK, &FEATHER, &CLOUD, &PUFF_OF_THING, &STAR, &STAR_ROUND_HEAD, &SEAT_MARK, &RISING_MARK, &GLOW, &OVER_HEAD};
+    return {&IS_OVER, &PUFF, &FLASH, &SPARK, &FEATHER, &CLOUD, &PUFF_OF_THING, &STAR, &STAR_ROUND_HEAD, &SEAT_MARK, &GLOW, &OVER_HEAD};
 }
 } // namespace effect_types
 

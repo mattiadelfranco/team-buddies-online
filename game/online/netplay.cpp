@@ -8,13 +8,12 @@
 //
 // Session: TeamBuddies.exe --host [port]   or   --join <address>[:port]   (optional --delay N)
 //   1. client -> HELLO (protocol, build, disc fingerprint, its LAN address); the host checks it, gives it the
-//      next free player number (2-6) and answers WELCOME with the settings that change emulation (CPU speed,
-//      widescreen hack). The client measures the ping.
-//   2. host -> its memory cards (everyone plays with them, in memory only)
-//   3. lobby: the host keeps sending every client the player list with addresses (as the host sees them, and
+//      next free player number (2-6) and answers WELCOME with the settings that count for everyone (CPU speed,
+//      widescreen hack, the battles' options). The client measures the ping.
+//   2. lobby: the host keeps sending every client the player list with addresses (as the host sees them, and
 //      each one's LAN address); the clients punch holes to each other (PUNCH both ways at once). A client
 //      sends READY with its pings and which players it reaches both ways.
-//   4. the host presses Start (2-6 players): START with the input delay, the number of players, the multitap
+//   3. the host presses Start (2-6 players): START with the input delay, the number of players, the multitap
 //      (3-4 players: all pads in port 1, as the game wants for 4 humans; 5-6: g_six, six.cpp) and the pairs of clients that could not
 //      reach each other: their input goes through the host, which forwards it. Everyone boots at frame 0.
 //   Every 120 frames each machine adds a RAM fingerprint to its input; any mismatch, a player leaving or going
@@ -26,11 +25,11 @@
 // server in match_server (server/tbmatch, protocol in server/tbmatch_proto.h; --server overrides it) for a room. Its
 // member 0 then hosts as above and the others join it; the server passes on the packets of players who cannot
 // reach each other directly (see "matchmaking server" below).
-// The waiting room: steps 1-3 run on a thread of their own while the game keeps running (it shows s_lobby, see
+// The waiting room: steps 1 and 2 run on a thread of their own while the game keeps running (it shows s_lobby, see
 // waiting_screen.cpp); that thread owns the socket until it ends. When the host starts,
 // every machine restarts the emulated console in place (soft reset, main.cpp) and netplay_machine_reset() puts the
-// session's settings, cards and first inputs in, so every game begins at power-on. Leaving restarts it the same
-// way with this machine's own cards and settings.
+// session's settings and first inputs in, so every game begins at power-on. Leaving restarts it the same
+// way with this machine's own settings.
 // Windows: Winsock; elsewhere POSIX sockets. The F9 dialog and message boxes:
 // netplay_ui.cpp (Windows), netplay_ui_sdl.cpp (the SDL build).
 // Test harness: TB_NET_ROLLBACK=0 (the battles wait for the others' pads), TB_NET_START=n (host starts once n players are ready; hidden runs: 2), TB_NET_BLOCK=2-3[,2-4] (those clients
@@ -80,7 +79,9 @@ const SOCKET INVALID_SOCKET = -1;
 #include <string>
 #include <thread>
 #include <vector>
-#include "game/console/custom_level_routines.h"
+#include "game/data/battle_maps.h"
+#include "game/data/custom_levels.h"
+#include "game/data/made_maps.h"
 #include "game/console/psx.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/data/disc_files.h"
@@ -104,7 +105,6 @@ const SOCKET INVALID_SOCKET = -1;
 extern bool g_gpu_widescreen_hack; // gte.cpp
 extern u64 g_dbg_frames;           // sched.cpp
 void np_message(const char* text, bool warning); // a message box (any thread)
-void cards_open_own();                           // main.cpp: this machine's own memory cards
 std::string port_forward(int port, bool add, const std::string& local_ip, int* renew_s, int owner,
                          const std::function<bool()>& wanted); // port_forward.cpp
 
@@ -345,11 +345,20 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 153: a part of the screen no longer keeps the addresses of the game's routines that move and draw it
 // 154: the first stop of a unit's round is our own function
 //     scenery, rules and minds as types of ours
-const u16 PROTO = 154; // 4: the frames of a load take no input (netplay_sync);
+// 155: a battle's records have the port's numbers of a picture and its colours, not the console's page and palette
+//     the minds call the other parts by their functions, which leaves other remains on the console's stack
+//     the battles' options go in the WELCOME and no memory card is sent
+// 156: a weapon whose look is not on the disc (folder 0) no longer breaks the battle's memory
+//     the orders of the bases, the courses of puffs and flashes and the light of a map come from files made from the disc (game data 8)
+// 157: the crates and effects leave other values below the stack: they call the ground, the bodies and the teams by their functions
+//     the WELCOME no longer says the speed of the console's processor, and the computer's teams are no longer kept at four by it
+// 158: how the game's maps are laid out comes from our texts, and the data's fingerprint has them in it
+//     the snapshot no longer has the sound chip, the CD drive and the film decoder, which the battles did not use
+const u16 PROTO = 158; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
-                      // 9: 5 or 6 players: the emulated CPU gets more time per vblank (SIX_CPI)
+                      // 9: 5 or 6 players: the emulated CPU gets more time per vblank
                       // 10: 5 or 6 players: Death Match maps 1-6 as their map variants (six.cpp: variant)
                       // 11: the host's analog_stick for every player (Welcome: analog; sio.cpp)
                       // 12: 3 or 4 players: Battle Hill's Death Match, with bases for teams 3 and 4 (six.cpp: s_hill)
@@ -362,10 +371,9 @@ const u16 PROTO = 154; // 4: the frames of a load take no input (netplay_sync);
                       //     the host's custom level goes to every player before the start (Lobby / Ready / Start .pack,
                       //     P_PACKNEED, P_PACK), the session sees that one alone (cd_session_pack)
                       // 23: the game's loads read 8 times as fast (cdrom.cpp: FAST_READ): their frames are fewer
-const double SIX_CPI = 1.0; // 5-6 players: the session's CPU, cycles per instruction (the console: 2; 1.5 can hang a load)
 const int DEFAULT_PORT = 7845;
 const int MAX_PLAYERS = 6;   // 5 and 6: g_six, a second multitap in port 2 (six.cpp, sio.cpp)
-const int CARD_BYTES = 128 * 1024, CHUNK = 1024, CHUNKS = 2 * CARD_BYTES / CHUNK;
+const int CHUNK = 1024;       // bytes of a file (a level, a weapon set, a Buddy pack) that go in one packet
 const int RING = 1024;          // input history per player (frames)
 const int HASH_EVERY = 120;     // frames between RAM fingerprints
 const u32 PEER_TIMEOUT = 10000;
@@ -381,7 +389,7 @@ const u32 LOOK_ASK_EVERY = 100; // ms between the host's requests for the chunks
 const u32 LOOK_WAIT = 15000;    // the host pressed Start: how long the players' Buddy packs may still take to go round
 const u16 NO_RTT = 0xFFFF;
 
-enum : u8 { P_HELLO = 1, P_WELCOME, P_REJECT, P_CARD, P_NEED, P_READY, P_START, P_INPUT, P_BYE, P_LOBBY, P_PUNCH,
+enum : u8 { P_HELLO = 1, P_WELCOME, P_REJECT, P_READY, P_START, P_INPUT, P_BYE, P_LOBBY, P_PUNCH,
             P_EMOTE, P_PING, P_PACKNEED, P_PACK, P_CHAT };
 
 #pragma pack(push, 1)
@@ -392,11 +400,9 @@ struct Hdr { u32 magic; u8 type; };
 const int NAME_BYTES = NICKNAME_MAX + 1;
 // about (both): what that machine runs, to say what does not match; an older game's is zero-filled (proto 0)
 struct Hello { Hdr h; u16 proto; u64 build, disc; u32 t; u32 id; NetAddr lan; char name[NAME_BYTES]; tbm::About about; };
-struct Welcome { Hdr h; u16 proto; u8 widescreen; double cpi; u32 t_echo; u8 slot; u8 analog; };
+struct Welcome { Hdr h; u16 proto; u8 widescreen; u32 t_echo; u8 slot; u8 analog; BattleOptions battle; };
 // same: tbm::SameFlags, with about when the game or the disc differs (else about is 0)
 struct Reject { Hdr h; char reason[120]; u8 same; tbm::About about; };
-struct CardChunk { Hdr h; u16 index; u8 data[CHUNK]; };
-struct Need { Hdr h; u8 bits[CHUNKS / 8]; };
 // delay: the client's --delay (0 = automatic); direct: bit j = player j answered its punches;
 // rtt: best round trips in ms to the host and to each player (NO_RTT = none). rev in all three: the room's revision
 // (up by one whenever a player comes, goes or moves up): the host counts a READY, and a client takes START, only
@@ -538,7 +544,6 @@ u8 s_deaf_rep[MAX_PLAYERS];     // the host: what each client said about the pla
 u32 s_deaf_at = 0;              // ... the first of it came, at this time; 0: nothing to decide)
 bool s_deaf_held = false;       // ... a tie keeps it gathering (logged once)
 u32 s_drop_at[MAX_PLAYERS], s_bye_at[MAX_PLAYERS]; // when it was dropped; when it was last told so
-double s_saved_cpi; bool s_saved_widescreen, s_saved_multitap, s_saved_analog;
 std::atomic<bool> s_upnp_done{false};
 std::mutex s_upnp_mx;          // s_upnp_info, s_upnp_gen and s_upnp_port: the UPnP thread writes, the main thread reads
 std::condition_variable& s_upnp_cv = *new std::condition_variable; // wakes a waiting renewal (never destroyed: the
@@ -562,19 +567,16 @@ bool s_worker_ok = false;      // written by the lobby thread before s_worker_do
 thread_local bool t_lobby = false; // this is the lobby thread
 u64 s_disc = 0;                // the disc's executable, fingerprinted
 bool s_listed = false;         // --listed: the room is one the server's room list shows (FIND mode PUBLIC)
-// the host: what its players get, as it was when the lobby began (the game may write its cards meanwhile)
-double s_snap_cpi = 2.0;
-bool s_snap_widescreen = false;
-bool s_snap_analog = true;
-std::vector<u8> s_snap_card[2];
-// the session's settings (the host's) and, on a client, the host's memory cards: put in by the soft reset
-struct SessionSettings { double cpi; bool widescreen, multitap, analog; } s_session = {2.0, false, false, true};
-std::vector<u8> s_rx_cards;
+// The settings that are the same on every machine of a session: the host's
+struct SessionSettings { bool widescreen = false, multitap = false, analog = true; BattleOptions battle; };
+SessionSettings s_session;     // the session's: put in by the soft reset
+SessionSettings s_offered;     // the host: what its players get, as it was when the lobby began
+SessionSettings s_own;         // this machine's own, while the session's are in their place (s_settings_applied)
 bool s_pending_start = false;   // the lobby is done: the next soft reset begins the session
 // the session's first frames, power-on to its first battle: every machine runs them by itself as fast as it can, unseen
 // (the window keeps the waiting room's picture), with pads made up the same way everywhere; the lockstep begins there
 bool s_warp = false;
-bool s_pending_offline = false; // the player left: the next soft reset gives this machine its own cards and settings
+bool s_pending_offline = false; // the player left: the next soft reset gives this machine its own settings
 bool s_party_over = false;      // the session ended between battles: leave at the next netplay_sync
 // --exit-after-session (the launcher's ONLINE page starts the game so): leaving the waiting room or the session closes
 // the game instead of restarting it offline, and the launcher shows again
@@ -595,8 +597,7 @@ static std::string s_room_set;       // what the launcher shows of the room's se
 static std::vector<u8> s_session_wset;   // the session's weapon set (the host's numbers, Start.wset), empty: none
 static u32 s_exit_at = 0; // a session that ended mid-game: the game closes at this now_ms() (0: not due)
 int s_ghosts = 0;               // a session that ended in mid-match: the pads of players 2 to this stay plugged in (keep_ghosts)
-bool s_settings_applied = false; // s_saved_* hold this machine's own settings
-bool s_foreign_cards = false;   // the cards in use are not this machine's own
+bool s_settings_applied = false;
 
 template <class F> void publish(F f) { std::lock_guard<std::mutex> lk(s_lobby_mtx); f(s_lobby); }
 void room_set(const std::vector<u8>& numbers) {
@@ -689,7 +690,7 @@ bool blocked(int a, int b) {
     return (mask[a] >> b) & 1;
 }
 
-template <class T> void init_hdr(T& p, u8 type) { memset(&p, 0, sizeof p); p.h.magic = MAGIC; p.h.type = type; }
+template <class T> void init_hdr(T& p, u8 type) { p = T{}; p.h.magic = MAGIC; p.h.type = type; }
 
 // Quick chat: a few fixed messages, a chip on every machine of the room or the session. It is not part of the
 // inputs and the game never sees it, so it cannot put anyone out of step; a copy without it ignores P_EMOTE.
@@ -1319,8 +1320,7 @@ int recv_one(u8* buf, int cap, sockaddr_in& from) {
 }
 // a packet of type T from buf (shorter packets are zero-filled: older/newer versions stay readable)
 template <class T> T read_pkt(const u8* buf, int n) {
-    T p;
-    memset(&p, 0, sizeof p);
+    T p{};
     memcpy(&p, buf, n < (int)sizeof p ? n : sizeof p);
     return p;
 }
@@ -1553,28 +1553,25 @@ int delay_for_rtt(u32 rtt) {
     return d < 2 ? 2 : d > 12 ? 12 : d;
 }
 
-// the session's settings in place of this machine's (saved once, however many sessions follow)
-void apply_session_settings(double cpi, bool widescreen, bool multitap, bool analog) {
-    if (!s_settings_applied) {
-        s_saved_cpi = g_settings.cpu_cpi;
-        s_saved_widescreen = g_settings.widescreen;
-        s_saved_multitap = g_settings.multitap;
-        s_saved_analog = g_settings.analog_stick;
-        s_settings_applied = true;
-    }
-    g_settings.cpu_cpi = cpi;
-    g_settings.widescreen = widescreen;
-    g_gpu_widescreen_hack = widescreen;
-    g_settings.multitap = multitap; // 2 players: one per port; 3-4: all in a multitap in port 1
-    g_settings.analog_stick = analog; // every machine emulates the same pad (digital or analog)
+SessionSettings settings_in_use() {
+    return {g_settings.widescreen, g_settings.multitap, g_settings.analog_stick, g_settings.battle};
+}
+void use_settings(const SessionSettings& settings) {
+    g_settings.widescreen = settings.widescreen;
+    g_gpu_widescreen_hack = settings.widescreen;
+    g_settings.multitap = settings.multitap; // 2 players: one per port; 3-4: all in a multitap in port 1
+    g_settings.analog_stick = settings.analog; // every machine emulates the same pad (digital or analog)
+    g_settings.battle = settings.battle;
+}
+// the session's settings in place of this machine's (kept once, however many sessions follow)
+void apply_session_settings(const SessionSettings& session) {
+    if (!s_settings_applied) s_own = settings_in_use();
+    s_settings_applied = true;
+    use_settings(session);
 }
 void restore_settings() {
     if (!s_settings_applied) return;
-    g_settings.cpu_cpi = s_saved_cpi;
-    g_settings.widescreen = s_saved_widescreen;
-    g_gpu_widescreen_hack = s_saved_widescreen;
-    g_settings.multitap = s_saved_multitap;
-    g_settings.analog_stick = s_saved_analog;
+    use_settings(s_own);
     s_settings_applied = false;
 }
 
@@ -1594,9 +1591,9 @@ void welcome(const sockaddr_in& to, u32 t_echo, int slot) {
     Welcome w;
     init_hdr(w, P_WELCOME);
     w.proto = PROTO;
-    w.cpi = s_snap_cpi;
-    w.widescreen = s_snap_widescreen;
-    w.analog = s_snap_analog;
+    w.widescreen = s_offered.widescreen;
+    w.analog = s_offered.analog;
+    w.battle = s_offered.battle;
     w.t_echo = t_echo;
     w.slot = (u8)slot;
     send_to(w, to);
@@ -1642,21 +1639,6 @@ void ask_look(BuddyShare& share, u64 look, u32 every, const sockaddr_in& to) {
 // a client answers with this once it is through with all the packs the host announced
 u64 looks_hash(const u64 (&look)[MAX_PLAYERS]) { return fnv(look, sizeof look); }
 
-void send_cards(const Need& nd, const sockaddr_in& to) {
-    const std::vector<u8>* cards[2] = {&s_snap_card[0], &s_snap_card[1]};
-    int sent = 0;
-    for (int i = 0; i < CHUNKS && sent < 48; i++) {
-        if (!(nd.bits[i / 8] & (1 << (i % 8)))) continue;
-        CardChunk c;
-        init_hdr(c, P_CARD);
-        c.index = (u16)i;
-        const std::vector<u8>& img = *cards[i / (CARD_BYTES / CHUNK)];
-        size_t off = (size_t)(i % (CARD_BYTES / CHUNK)) * CHUNK;
-        if (img.size() >= off + CHUNK) memcpy(c.data, &img[off], CHUNK);
-        send_to(c, to);
-        sent++;
-    }
-}
 Start s_start_pkt; // the host's START, sent again to a client that still says READY
 
 bool host_session(int port, int forced_delay, u64 disc) {
@@ -1668,7 +1650,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     // TB_NET_START=n: start by itself once n players are ready (test runs, which cannot press Start: 2 by default)
     static int auto_start = getenv("TB_NET_START") ? atoi(getenv("TB_NET_START")) : hidden_run() ? 2 : 0;
     Client cl[MAX_PLAYERS] = {}; // [0] unused: the host
-    const int cap = (std::min)(cd_most_teams(), MAX_PLAYERS); // more than four only when a custom level here has the bases for them
+    const int cap = (std::min)(battle_maps::most_teams(), MAX_PLAYERS); // more than four only when a custom level here has the bases for them
     u32 host_id = (u32)std::random_device{}() | 1, last_lobby = 0, start_at = 0, last_punch = 0;
     s_mm.id = host_id;
     u16 rev = 1; // the room's revision (Ready, Lobby, Start): a change goes out in a LOBBY at once
@@ -1706,9 +1688,11 @@ bool host_session(int port, int forced_delay, u64 disc) {
         const u32 now = now_ms();
         int count = 1, ready = 1;
         bool can_start = false;
-        if (const u64 want = s_battle_pick.on ? cd_pack_hash(s_battle_pick.map) : 0; want != pack) {
+        const tbmap::Map* const level = s_battle_pick.on ? battle_maps::custom_level(s_battle_pick.map) : nullptr;
+        if (const u64 want = level ? level->hash : 0; want != pack) {
             pack = want;
-            if (pack && !cd_pack_file(pack, pack_file)) {
+            if (pack) pack_file = custom_levels::package((u32)custom_levels::with_hash(pack));
+            if (pack && pack_file.empty()) {
                 plog("netplay: the battle's custom level is gone or changed since the game started: not sent\n");
                 pack = 0;
             }
@@ -1817,9 +1801,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
             }
             if (!k) continue;
             cl[k].last_rx = now;
-            if (type == P_NEED && n >= (int)sizeof(Need)) {
-                send_cards(read_pkt<Need>(buf, n), from);
-            } else if (type == P_PACKNEED && n >= (int)sizeof(PackNeed)) {
+            if (type == P_PACKNEED && n >= (int)sizeof(PackNeed)) {
                 const PackNeed pn = read_pkt<PackNeed>(buf, n);
                 const std::vector<u8>* file = pack && pn.pack == pack ? &pack_file : wset && pn.pack == wset ? &wset_file : nullptr;
                 if (moves && pn.pack == moves) file = &moves_file;
@@ -2019,7 +2001,8 @@ bool host_session(int port, int forced_delay, u64 disc) {
         plog("netplay: input delay %d (set by hand) is below the %d this ping needs: expect waits\n", s_delay,
              std::min<int>(delay_for_rtt(worst), MAX_DELAY));
     s_slot = 0;
-    s_session = {s_snap_cpi, s_snap_widescreen, s_players >= 3, s_snap_analog}; // the host's own, as its players got them
+    s_session = s_offered;
+    s_session.multitap = s_players >= 3;
     init_hdr(s_start_pkt, P_START);
     s_start_pkt.delay = (u8)s_delay;
     s_start_pkt.players = (u8)s_players;
@@ -2041,7 +2024,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     s_start_pkt.moves = moves;
     s_session_moves = moves_file;
     for (int k = 0; k < MAX_PLAYERS; k++) s_session_look[k] = looks.pack(look[k]);
-    if (pack) s_battle.map = (u8)cd_session_pack_file(); // the session's BATTLE SELECT has that level alone, there
+    if (pack) s_battle.map = (u8)battle_maps::first_custom_row(); // the session's BATTLE SELECT has that level alone, there
     s_start_pkt.battle = battle_bytes(s_battle);
     if (s_battle.on) plog("netplay: the battle from the launcher: type %d, map %d, limit %d, toys %d\n", s_battle.type, s_battle.map, s_battle.limit, s_battle.toys);
     { std::lock_guard<std::mutex> lk(s_pick_mtx); s_rules = s_rules_pick; }
@@ -2132,13 +2115,12 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     u16 lobby_rev = 0;      // the room's revision that LOBBY came with (0: none yet)
     u8 buf[2048];
     sockaddr_in from;
-    // phases: 0 hello until 5 welcomes (the ping), 1 memory cards, 2 ready until start
-    int phase = 0, welcomes = 0, missing = CHUNKS;
+    // hello until 5 welcomes (the ping), then in the room: ready until start
+    bool in_room = false;
+    int welcomes = 0;
     u32 best = 0xFFFFFFFF, t0 = now_ms(), last_send = 0, last_punch = 0, last_rx = now_ms(), last_hello = 0;
-    double cpi = 2.0;
-    bool widescreen = false, analog = true, started = false;
-    static std::vector<u8> img(2 * CARD_BYTES);
-    static bool have[CHUNKS];
+    SessionSettings offered; // by the host, in its WELCOME
+    bool started = false;
     // the host's custom level (Lobby.pack): had here already, or coming in chunks
     u64 pack = 0, pack_have = 0;
     std::vector<u8> pack_buf;
@@ -2161,7 +2143,6 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     const bool see = g_renderer->hd();
     BuddyShare looks(see);
     u64 look[MAX_PLAYERS] = {};
-    memset(have, 0, sizeof have);
     Start st = {};
     auto send_punch = [&](int j, const sockaddr_in& to, u32 t, u32 t_echo) {
         Punch p;
@@ -2175,26 +2156,25 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     };
     while (!started) {
         const u32 now = now_ms();
-        if (phase == 0 && s_mm.on) set_title("Team Buddies - Connecting to %s...", hostname.c_str());
-        else if (phase == 0) set_title("Team Buddies - Connecting to %s:%d...", hostname.c_str(), port);
-        else if (phase == 1) set_title("Team Buddies - You are player %d. Receiving memory cards (%d%%)...", me + 1, (CHUNKS - missing) * 100 / CHUNKS);
+        if (!in_room && s_mm.on) set_title("Team Buddies - Connecting to %s...", hostname.c_str());
+        else if (!in_room) set_title("Team Buddies - Connecting to %s:%d...", hostname.c_str(), port);
         else set_title("Team Buddies - You are player %d. Waiting for the host to start (%d/%d players)...", me + 1, count ? count : 2,
                        slots);
         publish([&](LobbyInfo& L) { // what this client knows: its own ping to the host, who else is in
-            const bool getting = phase == 2 && pack && pack_have != pack && !pack_buf.empty();
-            L.stage = phase == 0 ? LOBBY_CONNECTING : phase == 1 ? LOBBY_CARDS : getting ? LOBBY_MAP : LOBBY_WAITING;
+            const bool getting = in_room && pack && pack_have != pack && !pack_buf.empty();
+            L.stage = !in_room ? LOBBY_CONNECTING : getting ? LOBBY_MAP : LOBBY_WAITING;
             L.host = false;
             L.slots = slots;
             L.quick = s_mm.on && s_mm.quick;
             L.code = s_mm.on && !s_mm.quick ? s_mm.code : "";
             L.address = s_mm.on ? "" : hostname + ":" + std::to_string(port);
-            L.count = phase == 0 ? 0 : count ? count : 2;
-            L.me = phase == 0 ? -1 : me;
-            L.percent = getting ? (int)((pack_got.size() - pack_missing) * 100 / pack_got.size()) : (CHUNKS - missing) * 100 / CHUNKS;
+            L.count = !in_room ? 0 : count ? count : 2;
+            L.me = !in_room ? -1 : me;
+            L.percent = getting ? (int)((pack_got.size() - pack_missing) * 100 / pack_got.size()) : 0;
             L.can_start = false;
             for (int k = 0; k < MAX_PLAYERS; k++) {
                 L.slot[k] = k >= L.count ? LOBBY_SLOT_EMPTY : k == 0 ? LOBBY_SLOT_READY : k != me ? LOBBY_SLOT_IN
-                          : phase == 2 ? LOBBY_SLOT_READY : LOBBY_SLOT_JOINING;
+                          : in_room ? LOBBY_SLOT_READY : LOBBY_SLOT_JOINING;
                 L.ping[k] = k == me && L.count && best < NO_RTT ? (int)best : -1;
             }
         });
@@ -2204,11 +2184,11 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
             if (have_host) { Hdr bye = {MAGIC, P_BYE}; for (int i = 0; i < 3; i++) send_to(bye, host); }
             return false;
         }
-        // P_NEED (the card's chunks still missing) again once the last answer had time to come: 1.5x the ping
+        // a file's chunks are asked for again once the last answer had time to come: 1.5x the ping
         const u32 need_every = best < NO_RTT ? std::clamp<u32>(best * 3 / 2, 60, 1000) : 60;
-        // to the host: what this phase needs (also the keep-alive). Matchmaking: a HELLO every second after that
+        // to the host: what it asks for (also the keep-alive). Matchmaking: a HELLO every second after that
         // too, so the host keeps the address this player really uses (it may have seen it at several).
-        if ((phase == 0 && now - last_send > 150) || (s_mm.on && have_host && now - last_hello > 1000)) {
+        if ((!in_room && now - last_send > 150) || (s_mm.on && have_host && now - last_hello > 1000)) {
             Hello hi;
             init_hdr(hi, P_HELLO);
             hi.proto = PROTO;
@@ -2222,15 +2202,9 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
             sockaddr_in to[5];
             const int n = have_host ? (to[0] = host, 1) : candidates(to);
             for (int i = 0; i < n; i++) send_to(hi, to[i]);
-            if (phase == 0) last_send = now;
+            if (!in_room) last_send = now;
             last_hello = now;
-        } else if (phase == 1 && now - last_send > need_every) {
-            Need nd;
-            init_hdr(nd, P_NEED);
-            for (int i = 0; i < CHUNKS; i++) if (!have[i]) nd.bits[i / 8] |= (u8)(1 << (i % 8));
-            send_to(nd, host);
-            last_send = now;
-        } else if (phase == 2 && pack && pack_have != pack && pack_missing && now - pack_last > need_every) {
+        } else if (in_room && pack && pack_have != pack && pack_missing && now - pack_last > need_every) {
             // the custom level's chunks still missing, from the first of them on
             PackNeed pn;
             init_hdr(pn, P_PACKNEED);
@@ -2241,7 +2215,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 if (!pack_got[pn.first + i]) pn.bits[i / 8] |= (u8)(1 << (i % 8));
             send_to(pn, host);
             pack_last = now;
-        } else if (phase == 2 && wset && wset_have != wset && wset_missing && now - wset_last > need_every) {
+        } else if (in_room && wset && wset_have != wset && wset_missing && now - wset_last > need_every) {
             PackNeed pn;
             init_hdr(pn, P_PACKNEED);
             pn.pack = wset;
@@ -2251,7 +2225,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 if (!wset_got[pn.first + i]) pn.bits[i / 8] |= (u8)(1 << (i % 8));
             send_to(pn, host);
             wset_last = now;
-        } else if (phase == 2 && now - last_send > 100) {
+        } else if (in_room && now - last_send > 100) {
             for (u64 hash : look) ask_look(looks, hash, need_every, host);
             ask_look(moves_share, moves, need_every, host);
             Ready r;
@@ -2352,23 +2326,14 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 Welcome w = read_pkt<Welcome>(buf, n);
                 u32 rtt = now_ms() - w.t_echo;
                 if (rtt < best) best = rtt;
-                cpi = w.cpi;
-                widescreen = w.widescreen != 0;
-                analog = w.analog != 0;
+                offered = {w.widescreen != 0, false, w.analog != 0, battle_options_kept(w.battle)};
                 if (!welcomes) { me = w.slot; plog("netplay: joined as player %d\n", me + 1); }
-                if (phase == 0 && ++welcomes >= 5) {
-                    phase = 1;
+                if (!in_room && ++welcomes >= 5) {
+                    in_room = true;
                     last_send = 0;
                     plog("netplay: connected, ping %u ms\n", best);
                 }
-                if (phase == 0) last_send = 0; // next ping right away
-            } else if (type == P_CARD && phase == 1 && n >= (int)sizeof(CardChunk)) {
-                CardChunk ch = read_pkt<CardChunk>(buf, n);
-                if (ch.index < CHUNKS && !have[ch.index]) {
-                    memcpy(&img[(size_t)ch.index * CHUNK], ch.data, CHUNK);
-                    have[ch.index] = true;
-                    missing--;
-                }
+                if (!in_room) last_send = 0; // next ping right away
             } else if (type == P_PACKNEED && n >= (int)sizeof(PackNeed)) { // the host asks for this machine's Buddy pack
                 const PackNeed pn = read_pkt<PackNeed>(buf, n);
                 if (buddy_pack_hash() && pn.pack == buddy_pack_hash()) send_chunks(buddy_pack_file(), pn, host);
@@ -2445,7 +2410,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                     pack_got.clear();
                     pack_missing = 0;
                     s_rx_pack.clear();
-                    if (pack && cd_has_pack(pack)) pack_have = pack;
+                    if (pack && custom_levels::with_hash(pack) != custom_levels::NONE) pack_have = pack;
                     else if (pack && lb.pack_bytes && lb.pack_bytes <= tbmap::MAX_PACKAGE_BYTES) {
                         pack_buf.assign(lb.pack_bytes, 0);
                         pack_got.assign((lb.pack_bytes + CHUNK - 1) / CHUNK, false);
@@ -2511,7 +2476,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                         if (ml.sin_addr.s_addr) rm[j].lan = ml;
                     }
                 }
-            } else if (type == P_START && n >= (int)sizeof(Start) && phase == 2) {
+            } else if (type == P_START && n >= (int)sizeof(Start) && in_room) {
                 // a copy first: the same batch may hold another START, a broken one too; taken only for the room
                 // this machine knows, as the player it is there
                 const Start got = read_pkt<Start>(buf, n);
@@ -2520,11 +2485,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                     got.delay >= 1 && got.delay <= MAX_DELAY) { st = got; started = true; }
             }
         }
-        if (phase == 1 && !missing) { // the cards go in with the soft reset (the game is running on its own now)
-            phase = 2;
-            last_send = 0;
-        }
-        if (phase == 0 && !welcomes && s_mm.on) {
+        if (!in_room && !welcomes && s_mm.on) {
             // the relay is tried last: give it the same time as a direct connection
             if (!info_at && now - t0 > PEER_TIMEOUT) { fail("The matchmaking server stopped answering. Try again."); return false; }
             // a fresh reading: info_at was taken after `now`, a tick later in some loops (now - info_at wrapped around)
@@ -2532,7 +2493,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 fail("No answer from the host of the room, not even through the matchmaking server.");
                 return false;
             }
-        } else if (phase == 0 && !welcomes && now - t0 > PEER_TIMEOUT) {
+        } else if (!in_room && !welcomes && now - t0 > PEER_TIMEOUT) {
             fail("No answer from the host. Check the address, that the host is waiting, and the host's port forward / firewall.");
             return false;
         }
@@ -2574,8 +2535,8 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     for (int j = 1; j < s_players; j++)
         if (j != s_slot) plog("netplay: player %d: %s\n", j + 1, relayed(s_slot, j) ? "relayed through the host" : addr_str(s_to[j]).c_str());
     for (int j = 0; j < s_players; j++) if (s_has_to[j] && virt_slot(s_to[j]) >= 0) s_mm.relayed = true;
-    s_session = {cpi, widescreen, st.multitap != 0, analog};
-    s_rx_cards = img;
+    s_session = offered;
+    s_session.multitap = st.multitap != 0;
     return true;
 }
 
@@ -2674,7 +2635,7 @@ bool match_session(int mode, const std::string& code, const std::string& server,
 // match (REF_SYNC, below).
 const u32 REJOIN_EVERY_MS = 500;              // the server is asked for the seat this often
 const u32 SAVED_SESSION_TOUCH_MS = 60000;
-const size_t SAVED_SESSION_MOST = 64u << 20;  // more than two memory cards, a weapon set and a Buddy pack's moves take
+const size_t SAVED_SESSION_MOST = 64u << 20;  // more than a weapon set and a Buddy pack's moves take
 
 std::string saved_session_path() { return g_ini_path + ".match"; }
 
@@ -2707,10 +2668,6 @@ void saved_session_snap(Snap& s) {
     s.value(s_ref_frame_us);
     s.list(s_session_wset);
     s.list(s_session_moves);
-    s.section("CARD");
-    s.list(s_rx_cards);
-    s.list(s_snap_card[0]);
-    s.list(s_snap_card[1]);
 }
 
 void save_session() {
@@ -2748,8 +2705,7 @@ bool load_session() {
     if (!unpack_bytes(packed, bytes, SAVED_SESSION_MOST)) return false;
     Snap s(bytes, true);
     saved_session_snap(s);
-    const bool cards = s_slot == 0 || s_rx_cards.size() == (size_t)CARD_BYTES * 2;
-    return s.ok && s_players >= 2 && s_players <= MAX_PLAYERS && s_slot >= 0 && s_slot < s_players && cards;
+    return s.ok && s_players >= 2 && s_players <= MAX_PLAYERS && s_slot >= 0 && s_slot < s_players;
 }
 
 // The lobby thread of --rejoin: the seat in the room, and with it all a session needs to begin.
@@ -2822,9 +2778,9 @@ tbm::BattleSeen battle_that_begins() {
     b.state = tbm::BATTLE_RUNS;
     b.type = (u8)setup::battle_type(MATCH_SETUP);
     const u32 map = setup::chosen_map(MATCH_SETUP);
-    const std::string level = cd_pack_id(map);
-    b.map = level.empty() ? (u8)map : tbm::MAP_CUSTOM;
-    memcpy(b.level, level.data(), std::min(level.size(), sizeof b.level));
+    const tbmap::Map* const level = battle_maps::custom_level(map);
+    b.map = level ? tbm::MAP_CUSTOM : (u8)map;
+    if (level) memcpy(b.level, level->id.data(), std::min(level->id.size(), sizeof b.level));
     for (int j = 0; j < s_players; j++) b.players += !gone(j);
     b.computers = (u8)std::max(0, (int)setup::teams(MATCH_SETUP) - s_players);   // teams_in_battle counts the map's empty bases too
     return b;
@@ -3651,7 +3607,7 @@ static void lobby_poll() {
     if (cancelled) publish([](LobbyInfo& L) { L = LobbyInfo{}; });
 }
 
-// the next soft reset begins the session: everyone at power-on with the same settings, cards and first inputs
+// the next soft reset begins the session: everyone at power-on with the same settings and first inputs
 static void activate() {
     s_active = true;
     s_warp = true;
@@ -3755,11 +3711,7 @@ static void start_lobby(const Plan& p) {
     s_slot = 0;
     s_players = 2;
     s_delay = 3;
-    // what the host's players get: this machine's own settings and its cards as they are now
-    s_snap_cpi = s_settings_applied ? s_saved_cpi : g_settings.cpu_cpi;
-    s_snap_widescreen = s_settings_applied ? s_saved_widescreen : g_settings.widescreen;
-    s_snap_analog = s_settings_applied ? s_saved_analog : g_settings.analog_stick;
-    for (int k = 0; k < 2; k++) s_snap_card[k] = card_image(k);
+    s_offered = s_settings_applied ? s_own : settings_in_use();   // what the host's players get
     s_cancel = false;
     s_start_req = false;
     s_emote_req = 0;
@@ -3780,11 +3732,11 @@ static void start_lobby(const Plan& p) {
     s_worker = std::thread(lobby_thread, p.mode, p.target, p.server, p.port, p.delay);
 }
 
-// the disc's fingerprint: its executable, Four Fords and the custom levels (cdrom.cpp), and the files made from it
+// the disc's fingerprint: its executable, the port's own maps (made_maps.h), and the files made from it
 // (disc_files.h: an edited disc image has others): only machines with the same levels play together
 static u64 disc_id(const std::vector<u8>& exe) {
     u64 d = fnv(exe.data(), exe.size());
-    if (const u64 h = extra_level_hash()) d = fnv(&h, sizeof h, d);
+    if (const u64 h = made_maps::hash()) d = fnv(&h, sizeof h, d);
     const u64 dat = disc_files_hash();
     return fnv(&dat, sizeof dat, d);
 }
@@ -3806,7 +3758,7 @@ bool netplay_start(int argc, char** argv, const std::vector<u8>& exe) {
 
 bool netplay_lobby_held() { return s_lobby_from_args && s_worker.joinable(); }
 
-bool netplay_needs_leave() { return s_active || s_settings_applied || s_foreign_cards; }
+bool netplay_needs_leave() { return s_active || s_settings_applied; }
 
 const char* online_start(OnlineMode mode, const std::string& address) {
     static std::string why;
@@ -3894,34 +3846,15 @@ void netplay_machine_reset() {
     s_ghosts = 0;
     if (s_pending_start) {
         s_pending_start = false;
-        // 5 or 6 players (six.cpp): the busy frames of Bomb-Ball with 18 units need more than the console's CPU time,
-        // so the session's CPU runs at SIX_CPI cycles per instruction, whatever the host's setting. Every machine works
-        // it out from the number of players alone; cpi() only multiplies or divides by it
-        const double cpi = s_players >= 5 ? SIX_CPI : s_session.cpi;
-        apply_session_settings(cpi, s_session.widescreen, s_session.multitap, s_session.analog);
+        apply_session_settings(s_session);
         six_session(s_players);
-        if (s_players >= 5) plog("six: CPU %.3g cycles per instruction (the host's setting %.3g)\n", cpi, s_session.cpi);
-        if (s_slot != 0) { // the host's cards, in memory only
-            card_replace(0, &s_rx_cards[0]);
-            card_replace(1, &s_rx_cards[CARD_BYTES]);
-            s_foreign_cards = true;
-        } else {
-            for (int k = 0; k < 2; k++)
-                if (s_snap_card[k].size() == (size_t)CARD_BYTES && card_image(k) != s_snap_card[k]) {
-                    // saved in the waiting room: on disk, but the session plays the cards its players got
-                    card_replace(k, s_snap_card[k].data());
-                    s_foreign_cards = true;
-                    plog("netplay: card %d changed in the waiting room: the session uses it as the players got it\n", k + 1);
-                }
-        }
         if (s_ref_want && s_mm.on) save_session();
-        s_rx_cards = std::vector<u8>();
         weapon_set_session(s_session_wset);   // the host's weapon set, on every machine
         room_set(s_session_wset);
         buddy_rules_session(&s_session_moves);
         s_session_look[s_slot] = BUDDY_PACK_OWN; // also one that is too large to send
         buddy_pack_session(s_session_look, s_players);
-        cd_session_pack(s_session_pack, std::move(s_rx_pack), false); // BATTLE SELECT: the session's custom level alone
+        battle_maps::offer_for_session(s_session_pack, s_rx_pack);
         s_rx_pack.clear();
         publish([](LobbyInfo& L) {   // the waiting room is over; what the room is called and who is in it stay the session's
             LobbyInfo session;
@@ -3946,15 +3879,10 @@ void netplay_machine_reset() {
         s_session_moves.clear();
         buddy_rules_session(nullptr);
         buddy_pack_session(nullptr, 0);
-        cd_session_pack(0, {}, true); // every custom level of this machine again
+        battle_maps::offer_all();   // every custom level of this machine again
         if (s_exit_after) { plog("netplay: the session is over: back to the launcher\n"); platform_request_quit(); }
         restore_settings();
         six_session(0);
-        if (s_foreign_cards) {
-            cards_open_own();
-            s_foreign_cards = false;
-            plog("netplay: this machine's own memory cards again\n");
-        }
     }
     if (!s_active) six_session(0);   // the reset that a battle on this PC with five or six teams comes and goes with
 }

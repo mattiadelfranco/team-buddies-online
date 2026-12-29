@@ -1,11 +1,10 @@
-"""What flies: the plane and the biplane, the microlite, the helicopter and the two jump jets. Of the second stealth bomber only the
-wheels are here, which it shares with the first: its body keeps the picture it has."""
+"""What flies: the plane and the biplane, the microlite, the helicopter and the two jump jets, and the two stealth bombers,
+which share their shape and their wheels."""
 import math
-from hd_arms import cross, sub
-from shapes.palette import DARK, ENAMEL, HULL, LEAD, PALE, PANEL, STEALTH, YELLOW, flat
+from shapes.palette import BRIGHT_METAL, DARK, DIM_METAL, ENAMEL, HULL, LEAD, METAL, NIGHT, PALE, PANEL, STEALTH, YELLOW, flat
 from shapes.solid import MIDDLE, block, both, lofted, part, rod, slab, turned_on
 from shapes.tank_parts import TILTED
-from shapes.vehicle_parts import opening, wheel
+from shapes.vehicle_parts import lying_on, opening, wheel
 
 ASKEW = ((0, 1, 0), (0.025, 0, -1), (1, 0, 0.025))
 LEANING = ((0, 0.976, -0.219), (0, 0.219, 0.976), (-1, 0, 0))     # how the wheels under a plane lie
@@ -135,38 +134,77 @@ def jump_jet(hull, panel, **only):
 
 
 # ---------------------------------------------------------------- the stealth plane
-def lying_on(look, outline, a, b, c, thick=6):
-    """A mark seen from above as an outline [(x, z)...], on the plane through three points"""
-    n = cross(sub(b, a), sub(c, a))
-    height = lambda x, z: a[1] - (n[0] * (x - a[0]) + n[2] * (z - a[2])) / n[1]
-    return slab(flat(look), "y", outline, -30, thick).each(lambda p: (p[0], p[1] + height(p[0], p[2]), p[2]), lambda w: w)
+TIP, HUMP = 722, 270         # how far ahead the nose ends, and where it begins
+SLOPE = ((-190, 163, -136), (190, 163, -136), (0, -14, -312))     # behind the seat, down to the tail
+SEAT = leaning(opening(MIDDLE, 124), -17.5, 116, 130)
+
+
+def across_nose(z):
+    """The nose there: always the same shape, smaller and smaller"""
+    size = max((TIP + 22 - z) / (TIP + 22 - HUMP), 0.05)
+    return [(x * size, -56 + (y + 56) * size) for x, y in ((-192, -62), (192, -62), (192, -34), (118, 66), (0, 170), (-118, 66), (-192, -34))]
+
+
+def arrowhead(hull, *nose_):
+    """A flat wing like an arrow's head; on it the back, high behind the seat, and before the seat a hump that runs out into the nose.
+    nose_: its colours from the hump on, each (look, back, front, how round its ends are)"""
+    rim = [(-81, 548), (81, 548), (594, -500), (560, -520), (196, -514), (80, -306), (-80, -306), (-196, -514), (-560, -520), (-594, -500)]
+    back_ = lambda half, top, y: [(-half, -40), (half, -40), (top, y), (-top, y)]
+    middle = lofted(hull, "z", [(-312, back_(92, 76, -14)), (-136, back_(300, 190, 163)), (-40, back_(330, 190, 167)), (290, back_(206, 114, 62))], 34)
+    ridge = lofted(hull, "z", [(-506, [(150, -44), (226, -44), (191, -24)]), (-136, [(60, -44), (414, -44), (190, 165)]), (30, [(60, -44), (350, -44), (150, 120)])], 34)
+    return [slab(hull, "y", rim, -63, -24, 14, 24), middle, *both(ridge),
+            *(lofted(look, "z", [(back, across_nose(back)), (front, across_nose(front))], 24, end) for look, back, front, end in nose_)]
 
 
 def stealth():
-    """A flat wing like an arrow's head; on it the back, high behind the seat, and before the seat a hump that runs out into the nose"""
-    TIP, HUMP = 722, 270
-    rim = [(-81, 548), (81, 548), (594, -500), (560, -520), (196, -514), (80, -306), (-80, -306), (-196, -514), (-560, -520), (-594, -500)]
-
-    def across(z):                                               # the nose there: always the same shape, smaller and smaller
-        size = max((TIP + 22 - z) / (TIP + 22 - HUMP), 0.05)
-        return [(x * size, -56 + (y + 56) * size) for x, y in ((-192, -62), (192, -62), (192, -34), (118, 66), (0, 170), (-118, 66), (-192, -34))]
-    nose_ = lambda look, back, front, end=5: lofted(look, "z", [(back, across(back)), (front, across(front))], 24, end)
-    back_ = lambda half, top, y: [(-half, -40), (half, -40), (top, y), (-top, y)]
-    middle = lofted(STEALTH, "z", [(-312, back_(92, 76, -14)), (-136, back_(300, 190, 163)), (-40, back_(330, 190, 167)), (290, back_(206, 114, 62))], 34)
-    ridge = lofted(STEALTH, "z", [(-506, [(150, -44), (226, -44), (191, -24)]), (-136, [(60, -44), (414, -44), (190, 165)]), (30, [(60, -44), (350, -44), (150, 120)])], 34)
-    slope = ((-190, 163, -136), (190, 163, -136), (0, -14, -312))
     side = ((230, 50, -290), (360, -24, -300), (270, 74, -170))          # from the back's side over to the wing
     pane = lambda by: [(-150 - by, -146 + by), (150 + by, -146 + by), (74 + by, -286 - by), (-74 - by, -286 - by)]
     cos, sin = math.cos(math.radians(-14)), math.sin(math.radians(-14))
     arrow = lambda by: [(-24 - by, 112 + by), (24 + by, 112 + by), (24 + by, -26 + by), (66 + 2 * by, -26 + by), (0, -128 - 1.8 * by), (-66 - 2 * by, -26 + by), (-24 - by, -26 + by)]
     pointer = lambda by: [(284 + 0.88 * (x * cos - z * sin), -276 + 0.88 * (x * sin + z * cos)) for x, z in arrow(by)]
-    return {"body": part(0x9D481954, MIDDLE, [slab(STEALTH, "y", rim, -63, -24, 14, 24), middle, *both(ridge), nose_(STEALTH, HUMP, 536, 10), nose_(flat(DARK), 524, 588), nose_(YELLOW, 578, TIP, 8),
-                                             lying_on(DARK, pane(16), *slope, 12), lying_on(YELLOW, pane(0), *slope, 16),
-                                             *both(lying_on(DARK, pointer(18), *side, 10), lying_on(PALE, pointer(0), *side, 14)),
-                                             leaning(opening(MIDDLE, 124), -17.5, 116, 130)]),
+    return {"body": part(0x9D481954, MIDDLE, [*arrowhead(STEALTH, (STEALTH, HUMP, 536, 10), (flat(DARK), 524, 588, 5), (YELLOW, 578, TIP, 8)),
+                                             lying_on(DARK, pane(16), *SLOPE, 12), lying_on(YELLOW, pane(0), *SLOPE, 16),
+                                             *both(lying_on(DARK, pointer(18), *side, 10), lying_on(PALE, pointer(0), *side, 14)), SEAT]),
             "front wheel": part(0x292DC64A, (0, -171, 494), wheel((0, -171, 494), 94, 50)),
             "back wheels": part(0x12705BD4, (364, -171, -362), wheel((364, -171, -362), 94, 50))}
 
 
+def screw(x, z, r, plane, thick):
+    """One of the screws that hold the metal bands: a head with a slot in it"""
+    ring_ = lambda r: [(x + r * math.cos(k * math.pi / 8), z + r * math.sin(k * math.pi / 8)) for k in range(16)]
+    slot = [(x + r * (a * 0.8 - b * 0.55), z + r * (a * 0.55 + b * 0.8)) for a, b in ((-0.8, -0.16), (0.8, -0.16), (0.8, 0.16), (-0.8, 0.16))]
+    return [lying_on(look, outline, *plane, thick + more) for look, outline, more in ((DARK, ring_(r * 1.3), 0), (BRIGHT_METAL, ring_(r), 3), (DARK, slot, 6))]
+
+
+def second_stealth():
+    """The same plane in night blue metal: light runs over it in bands, and bands with screws hold the nose and the wings"""
+    WING = ((0, -24, 0), (100, -24, 0), (0, -24, 100))
+    RIDGE = ((226, -44, -506), (414, -44, -136), (190, 165, -136))        # from the back's side down to the wing
+    FLANK = ((330, -40, -40), (190, 167, -40), (206, -40, 290))           # beside the seat
+    TOP = ((-190, 165, -136), (190, 165, -136), (0, 167, -40))
+    NOSE = tuple((x, y, z) for z, (x, y) in ((380, across_nose(380)[4]), (380, across_nose(380)[3]), (420, across_nose(420)[3])))
+    INNER = ((150, -44, -506), (60, -44, -136), (190, 165, -136))         # and down to the gap between the wings
+
+    def shine(plane, wide, narrow, thick):
+        between = [tuple((a + b) / 2 for a, b in zip(p, q)) for p, q in zip(wide, narrow)]
+        return [lying_on(look, outline, *plane, thick + 3 * k) for k, (look, outline) in enumerate(((DIM_METAL, wide), (METAL, between), (BRIGHT_METAL, narrow)))]
+    pane = lambda by: [(-150 - 1.6 * by, -150 + by), (150 + 1.6 * by, -150 + by), (0, -276 - 1.6 * by)]
+    wings = [lying_on(DARK, [(196, -512), (242, -512), (408, -152), (372, -152)], *WING, 5),
+             *shine(WING, [(306, -506), (478, -508), (540, -400), (452, -218)], [(376, -506), (406, -506), (500, -316), (484, -284)], 4),
+             lying_on(DARK, [(224, -482), (372, -186), (296, -186), (200, -430)], *RIDGE, 6),
+             lying_on(METAL, [(222, -466), (362, -194), (308, -194), (210, -420)], *RIDGE, 10),
+             *shine(RIDGE, [(200, -330), (200, -360), (292, -156), (214, -156)], [(200, -342), (200, -350), (262, -156), (244, -156)], 5),
+             lying_on(DARK, [(92, -306), (188, -486), (188, -396), (146, -306)], *INNER, 6),
+             lying_on(METAL, [(108, -316), (182, -462), (182, -402), (140, -316)], *INNER, 10),
+             *(q for x, z in ((127, -336), (160, -408)) for q in screw(x, z, 14, INNER, 13)),
+             *(q for x, z in ((236, -402), (276, -318), (316, -234)) for q in screw(x, z, 17, RIDGE, 13)),
+             *shine(FLANK, [(164, 56), (136, 136), (244, 186), (278, 96)], [(156, 82), (146, 110), (254, 158), (266, 126)], 5),
+             *(q for x in (36, 84) for q in screw(x, 380, 19, NOSE, 5))]
+    return {"body": part(0xBC43C83D, MIDDLE, [*arrowhead(NIGHT, (NIGHT, HUMP, 330, 5), (METAL, 322, 440, 5), (flat(DARK), 432, 466, 5), (NIGHT, 458, TIP, 8)), *both(*wings),
+                                             *shine(TOP, [(-180, -128), (180, -128), (180, -56), (-180, -56)], [(-180, -106), (180, -106), (180, -82), (-180, -82)], 4),
+                                             lying_on(DARK, pane(18), *SLOPE, 12), lying_on(METAL, pane(0), *SLOPE, 16),
+                                             lying_on(DARK, [(-26, -224), (-14, -232), (26, -176), (14, -168)], *SLOPE, 19), SEAT])}
+
+
 MODELS = {"plane": plane, "biplane": biplane, "microlite": microlite, "helicopter": helicopter, "jump jet": lambda: jump_jet(HULL, PANEL),
-          "stealth jump jet": lambda: jump_jet(YELLOW, STEALTH, only=("STEA", 1216)), "stealth plane": stealth}
+          "stealth jump jet": lambda: jump_jet(YELLOW, STEALTH, only=("STEA", 1216)), "stealth plane": stealth, "second stealth plane": second_stealth}

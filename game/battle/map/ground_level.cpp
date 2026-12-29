@@ -20,24 +20,25 @@ thing_pictures::InFile picture_in(u32 file, u32 number) {
     return {parted_file::part(file, number), parted_file::bytes(row), row};
 }
 
-void add_pictures(CPU* c, u32 file) {
+void add_pictures(u32 file) {
     const u32 count = parted_file::count(file);
-    for (u32 i = 0; i < count; i++) thing_pictures::add(c, picture_in(file, i), thing_pictures::SeeThrough::AS_IN_FILE);
+    for (u32 i = 0; i < count; i++) thing_pictures::add(picture_in(file, i), thing_pictures::SeeThrough::AS_IN_FILE);
 }
 
-// The big picture that the squares of the ground take theirs from. It has a name and a place of its own -> its number
-u32 add_tiles(CPU* c, u32 file) {
+// The big picture that the squares of the ground take theirs from. It has a name and a place of its own
+void add_tiles(u32 file) {
+    constexpr disc_pictures::Place BELOW_THE_OTHERS = {2560, 256};
     const u32 NAME = ra(0x80054204u);
     thing_pictures::InFile tiles = picture_in(file, TILES);
     tiles.name_at = NAME;
-    return thing_pictures::add(c, tiles, thing_pictures::SeeThrough::EVERY_COLOUR, {false, PLACE_OF_TILES});
+    thing_pictures::add(tiles, thing_pictures::SeeThrough::EVERY_COLOUR, BELOW_THE_OTHERS);
 }
 
-void add_models(CPU* c, u32 models) {
+void add_models(u32 models) {
     const u32 WITH_EVERY_MESH = ra(0x800BD970u);       // set: the models that are read keep what they look like in ruins
     mem_write32(WITH_EVERY_MESH, 1);
     const u32 count = parted_file::count(models);
-    for (u32 i = 0; i < count; i++) figures::add_model(models::read_model(c, parted_file::part(models, i)));
+    for (u32 i = 0; i < count; i++) figures::add_model(models::read_model(parted_file::part(models, i)));
     mem_write32(WITH_EVERY_MESH, 0);
 }
 
@@ -51,12 +52,10 @@ u32 copy_to_stay(u32 file, u32 the_record) {
 
 void read_level(CPU* c, s32 file_number) {
     const u32 LEVEL_FILE = ra(0x800BE004u);
-    mem_write32(FIRST_PALETTE, palette::number(palette_of(c, thing_pictures::record_of("PADCLUTS"))));
-
     const u32 file = load_disc_file((u32)file_number, battle_storage::ABOVE);
-    const u32 tiles = add_tiles(c, file);
-    add_pictures(c, parted_file::part(file, PICTURES));
-    add_models(c, parted_file::part(file, MODELS));
+    add_tiles(file);
+    add_pictures(parted_file::part(file, PICTURES));
+    add_models(parted_file::part(file, MODELS));
     mem_write32(LEVEL_FILE, copy_to_stay(file, parted_file::row(file, LEVEL)));
 
     // What was read so far is not needed any more: the records of the rest move up to just before the terrain, and the memory
@@ -68,10 +67,10 @@ void read_level(CPU* c, s32 file_number) {
     const auto moved_record = [&](Part part) { return records + (part - TERRAIN) * parted_file::ROW_BYTES; };
 
     const u32 outlines = copy_to_stay(file, moved_record(OUTLINES));
-    load_terrain(c, terrain_file, tiles & 0xFFFF);
+    load_terrain(c, terrain_file);
     const u32 kinds = moved_record(KINDS_OF_GROUND);
     load_kinds(file + parted_file::begins(kinds), parted_file::bytes(kinds));
-    six_more_land(c);
+    six_more_land();
     level::read_outlines(outlines);
 }
 

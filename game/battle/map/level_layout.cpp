@@ -7,10 +7,12 @@
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
-#include "game/console/custom_level_routines.h"
+#include "game/battle/teams/six_routines.h"
+#include "game/data/custom_level_routines.h"
 #include "game/battle/crates/crates.h"
 #include "game/battle/items/timed_powerups.h"
 #include "game/battle/items/toys.h"
+#include "game/data/map_numbers.h"
 #include <algorithm>
 
 namespace level {
@@ -26,22 +28,19 @@ const u32 HIDDEN_TOYS = ra(0x8011A334u);             // -> the toys that the map
 constexpr u32 HIDDEN_TOY_PLACES = 2;
 
 // ---------------------------------------------------------------- how a battle's settings become its map's
-// (how many, the first one's row, -> zone_row): read_crate_zones, below. By its address, for with more teams than the game has the
-// port puts the rows of their zones after the level's before it runs (six_crates, six.cpp), and only does so there
-const u32 ROUTINE_READ_ZONES = ra(0x8007057Cu);
 constexpr u32 WORLD_SHIFT = 2;                       // a world has four maps
 
 // ---------------------------------------------------------------- the light on the map
 const u32 LIGHTS = ra(0x800BE7ACu);                  // namespace lights
-const u32 SUN_DIRECTION = ra(0x800B57D8u), SUN_COLOUR = ra(0x800B57D0u), SHADE = ra(0x800B57E0u);   // three s16 each
 
 // Of a level's three lights only the first, the sun, is given a place and a colour
 void light_the_map() {
+    const MapNumbers& map = map_numbers();
     constexpr u32 COUNT = 3;                         // of lights, of colours, and of numbers in a direction
     for (u32 i = 0; i < COUNT; i++) {
-        lights::towards.set(LIGHTS, i, (s16)mem_read16(SUN_DIRECTION + i * 2));
-        lights::colours.set(LIGHTS, i * COUNT, (s16)mem_read16(SUN_COLOUR + i * 2));
-        lights::shade.set(LIGHTS, i, mem_read16(SHADE + i * 2));
+        lights::towards.set(LIGHTS, i, map.sun_towards[i]);
+        lights::colours.set(LIGHTS, i * COUNT, map.sun_colour[i]);
+        lights::shade.set(LIGHTS, i, map.shade[i]);
     }
     terrain::light_corners();
 }
@@ -152,7 +151,9 @@ void lay_out(CPU* c, u32 map, u32 settings) {
     for (u32 i = 0; i < level_row::motion.count; i++) mem_write32(LEVEL_MOTION + i * 4, level_row::motion(row, i));
 
     begin_zones(level_row::pause(row));
-    call_game(c, ROUTINE_READ_ZONES, level_row::zone_count(row), level_row::first_zone(row), zone_rows);
+    CrateRows drops{level_row::zone_count(row), level_row::first_zone(row), zone_rows};
+    if (g_six) drops = six_crate_rows(drops);        // more teams than the game has: with rows for their zones too
+    read_crate_zones(c, drops.count, drops.first, drops.table);
     light_the_map();
     mem_write32(WORD_112, level_row::word_112(row));
     mem_write32(WORD_108, level_row::word_108(row));

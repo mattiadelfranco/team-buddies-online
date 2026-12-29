@@ -70,7 +70,7 @@ u32 make_unused(CPU* c, u32 the_weapon) {
 
 // A new weapon, of no type yet, with no owner and not seen.
 u32 make(CPU* c, u32 the_weapon, bool battle_knows) {
-    lists::begin_thing(c, the_weapon, battle_knows);
+    lists::begin_thing(the_weapon, battle_knows);
     weapon::routines.set(the_weapon, WEAPON.mark);
     clear_weapon(the_weapon);
     weapon::model.set(the_weapon, 0);
@@ -90,7 +90,7 @@ void end(CPU* c, u32 the_weapon, bool free_its_place) {
     stop_drawing(the_weapon);
     weapon::owner.set(the_weapon, 0);
     lists::take_out_of_battle(c, the_weapon);
-    lists::end_thing(c, the_weapon);
+    lists::end_thing(the_weapon);
     if (free_its_place) give_back_place(the_weapon);
 }
 

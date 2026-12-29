@@ -98,9 +98,6 @@
     "tests-last": [
     ],
     "game-addresses": [
-      "game/console/sched.cpp: 0x8001020C",
-      "game/console/sched.cpp: 0x80010214",
-      "game/console/sched.cpp: 0x8001021C"
     ]
   }
 }

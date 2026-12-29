@@ -1852,7 +1852,7 @@ static void page_settings() {
                 use_language();
             }
         }
-        // CPU speed (cpu_cycles_per_instruction) and smooth sound are set in the ini only
+        // Story Mode's CPU speed (cpu_cycles_per_instruction) and smooth sound are set in the ini only
         Rc vr = row(2, T(L"Volume"), T(L"Music, voices and effects. 100% is how the game shipped."), 280);
         int vol = s.volume;
         Rc track = {vr.x + 10, vr.y, vr.w - 70, vr.h};
@@ -2237,7 +2237,7 @@ static int solo_map_teams() {
 }
 // the host's battle to its game, again every 2 s (the game may have missed one): it goes with START
 // ---------------------------------------------------------------- the maps' pictures and the map picker
-// Each map from above, as the game draws it (--map-pictures, game/console/cdrom.cpp: map_<n>.png, custom_<id>.png, made
+// Each map from above, as the game draws it (--map-pictures, game/app/launcher_files.h: map_<n>.png, custom_<id>.png, made
 // once per disc in mappics/<disc code>/ and again when a custom level has none yet), shown by the map picker: the
 // game's maps and the custom levels apart, a tile each.
 static bool read_all(const std::wstring& path, std::vector<unsigned char>& out, long long most);
@@ -3164,7 +3164,7 @@ static void rules_send(bool now = false) {
 
 static const size_t kChatMost = 80;
 // the game passes chat on from the waiting room (its stages 3, 4 and 8) and between battles
-static bool chat_live(const RoomView& v) { return !v.solo && (v.stage == 3 || v.stage == 4 || v.stage == 8 || v.between); }
+static bool chat_live(const RoomView& v) { return !v.solo && (v.stage == 4 || v.stage == 8 || v.between); }
 static void chat_send() {
     if (s_chat.empty() || !chat_live(s_rv)) return; // not now: the line stays in the box
     room_link_send(("chat " + s_chat).c_str());
@@ -3192,7 +3192,6 @@ static std::wstring room_status(const RoomView& v) {
     switch (v.stage) {
     case 1: return v.quick ? T(L"Looking for a room...") : T(L"Asking the server for a room...");
     case 2: return T(L"Connecting to the host...");
-    case 3: return T(L"Getting the host's memory cards: ") + std::to_wstring(v.percent) + L"%";
     case 8: return T(L"Getting the host's map: ") + std::to_wstring(v.percent) + L"%";
     case 4:
         if (v.solo) return graphics_notice_line().empty() ? T(L"Pick who plays and the battle, then start.") : graphics_notice_line();
@@ -3439,7 +3438,7 @@ static void chat_section(Rc r, const RoomView& v) {
     const float extra = std::max(0.0f, (r.w - 3 * 6 - sum) / 4);
     float x = r.x;
     for (int i = 0; i < 4; i++) {
-        if (button_tonal(ID_ONL_EMOTE + i, {x, log.b() + 8, ws[i] + extra, qh}, T(kEmote[i]), 0, v.stage == 4 || v.stage == 3)) room_link_send(("emote " + std::to_string(i + 1)).c_str());
+        if (button_tonal(ID_ONL_EMOTE + i, {x, log.b() + 8, ws[i] + extra, qh}, T(kEmote[i]), 0, v.stage == 4)) room_link_send(("emote " + std::to_string(i + 1)).c_str());
         x += ws[i] + extra + 6;
     }
     if (clicked(ID_ONL_CHAT, in)) s_chat_on = true;
@@ -3987,7 +3986,7 @@ static MapRow map_row(const std::wstring& path, const std::wstring& file) {
     if (!read_all(path, bytes, tbmap::MAX_PACKAGE_BYTES)) err = "can't be read, or it is over " + std::to_string(tbmap::MAX_PACKAGE_BYTES >> 20) + " MB";
     else tbmap::parse(bytes, plat::to_utf8(file), m, err);
     r.bytes = (long long)bytes.size();
-    const size_t fn = file.size();   // the game's rule (game/console/cdrom.cpp from_host)
+    const size_t fn = file.size();   // the game's rule (game/data/maps_folder.h)
     if (fn >= 23 && !file.compare(fn - 6, 6, L".tbmap") && file[fn - 23] == L'-' && !bytes.empty()) {
         unsigned long long h = 0;
         bool hex = true;
@@ -4028,7 +4027,7 @@ static void maps_scan() {
     s_maps.clear();
     s_maps_confirm = -1;
     for (const std::wstring& f : plat::list_files(maps_dir(), L".tbmap")) s_maps.push_back(map_row(maps_dir() + f, f));
-    // of two packages with one id the game keeps the first (game/console/cdrom.cpp cd_packs): this machine's own in the
+    // of two packages with one id the game keeps the first (game/data/maps_folder.h): this machine's own in the
     // order of their names' UTF-8 bytes (the game's list_files, the same on every system), then the copies from a
     // host, the newest first. The other shows as left out
     std::stable_sort(s_maps.begin(), s_maps.end(), [](const MapRow& a, const MapRow& b) { return plat::to_utf8(a.file) < plat::to_utf8(b.file); });
@@ -4112,7 +4111,7 @@ void app_file_dropped(const std::wstring& path) {
 // The level editor (upd::kEditorRepo) runs in the browser from a small Python server. Its release for this system
 // (editor_download, update.cpp) holds the editor and a Python of its own with numpy and Pillow, so nothing is to be
 // installed: the launcher unpacks it into leveleditor/ (editor/, python/), has the game copy the disc's files the
-// editor reads (--editor-data, game/console/cdrom.cpp) into leveleditor/data/<disc code>/, runs the editor's prepare.py
+// editor reads (--editor-data, game/app/launcher_files.h) into leveleditor/data/<disc code>/, runs the editor's prepare.py
 // (once it unpacks the levels and draws their terrain; then it only looks), and starts editor_server.py on a local
 // port with TB_EDITOR_DATA (that folder) and TB_PORT_MAPS (the maps folder: Export .tbmap lands there), then opens
 // the browser. The Maps page's Edit puts a custom level back into the editor (tb_tbmap.py --import) and opens it.

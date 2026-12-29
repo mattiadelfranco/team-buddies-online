@@ -4,12 +4,13 @@
 #include "ground_load.h"
 #include "scenery.h"
 #include "game/battle/buddies/units.h"
-#include "game/console/custom_level_routines.h"
+#include "game/data/custom_level_routines.h"
 #include "game/battle/maths/matrices.h"
 #include "game/battle/models/figures.h"
 #include "game/battle/pictures/thing_pictures.h"
 #include "game/battle/physics/physics.h"
 #include "game/battle/models/models.h"
+#include "game/battle/items/timed_powerups.h"
 #include <algorithm>
 
 namespace terrain {
@@ -40,13 +41,6 @@ u32 figure_of(const std::string& name) {
     return the_figure;
 }
 
-// The picture "Sediment", if the level has one
-void find_sediment(CPU* c) {
-    const u32 SEDIMENT = ra(0x800C04C8u);
-    const u32 its_picture = thing_pictures::record_of("SEDIMENT");
-    if (its_picture) models::set_picture_place(SEDIMENT, its_picture, palette_of(c, its_picture));
-}
-
 void empty_scenery(CPU* c) {
     constexpr u32 COUNT_BYTES = 8;                     // before the first: how many there is room for
     const u32 places = scenery_ours::count() + scenery::GRAVESTONES;
@@ -59,7 +53,7 @@ void empty_scenery(CPU* c) {
 }
 
 // It stands upright: one that the file has upside down is turned half round instead
-void place_scenery(CPU* c, u32 one, u32 in_file, u32 names) {
+void place_scenery(u32 one, u32 in_file, u32 names) {
     namespace piece = scenery_in_file;
     constexpr s32 UPSIDE_DOWN = 500, HALF_ROUND = 2048;
     const u32 turn = abs(piece::tilt(in_file)) > UPSIDE_DOWN ? angle_kept(HALF_ROUND - piece::turned(in_file)) : piece::turned(in_file);
@@ -80,7 +74,7 @@ void read_scenery(CPU* c, Reader& file, u32 name_count) {
     for (u32 i = 0; i < mem_read16(SCENERY_COUNT); i++) {
         u32 in_file = g_six || six_hill() ? six_added_scenery(i) : 0;
         if (!in_file) in_file = file.pass(scenery_in_file::SIZE);
-        place_scenery(c, at_place(i), in_file, names);
+        place_scenery(at_place(i), in_file, names);
     }
 }
 
@@ -105,21 +99,9 @@ void read_placed_vehicles(Reader& file) {
 }
 
 // ---------------------------------------------------------------- the pictures of the squares
-// They are parts of one big picture, the file "TILES" that is loaded with the level
-struct Tiles {
-    s32 x;                                             // where it begins in the console's video memory
-    u32 page_bits;                                     // of ground_square::page, those that all of its parts have
-    s32 palette_x, palette_y;
-};
-Tiles tiles_of(CPU* c, u32 number) {
-    const u32 its_picture = ra(0x80049964u) + number * named_picture::SIZE;
-    const u32 its_palette = palette_of(c, its_picture);
-    const u32 y = (u32)(s32)named_picture::y(its_picture);
-    return {named_picture::x(its_picture), (y & 0x100) >> 4 | (y & 0x200) << 2, palette::x(its_palette), palette::y(its_palette)};
-}
-
-// A picture in the file: where it begins, which colours, and how far from there the corners are, 0 to 255 along each side
-void read_square_picture(u32 one, u32 in_file, const Tiles& tiles) {
+// They are parts of one big picture, the file "TILES" that is loaded with the level. In the file: where a part begins, which of its
+// rows of colours, and how far from there the corners are, 0 to 255 along each side
+void read_square_picture(u32 one, u32 in_file, u32 first_row) {
     using namespace square_in_file;
     if (picture_x(in_file) == NO_PICTURE) return;
     const u32 x = picture_x(in_file), y = picture_y(in_file);
@@ -129,11 +111,9 @@ void read_square_picture(u32 one, u32 in_file, const Tiles& tiles) {
     ground_square::picture_at.set(one, 1, place(x + far_x_across, y + far_x_down));
     ground_square::picture_at.set(one, 2, place(x + far_z_across, y + far_z_down));
     ground_square::picture_at.set(one, 3, place(x + far_x_across + far_z_across, y + far_x_down + far_z_down));
-
-    constexpr u32 PIXELS_IN_A_WORD = 4, WORDS_IN_A_PAGE = 64, VIDEO_MEMORY_WIDE = 1024;
-    const u32 its_word = (u32)(tiles.x + (s32)(x / PIXELS_IN_A_WORD)) % VIDEO_MEMORY_WIDE;
-    ground_square::page.set(one, (u16)(its_word / WORDS_IN_A_PAGE | tiles.page_bits));
-    ground_square::palette.set(one, (u16)((u32)(tiles.palette_y + (s32)palette_row(in_file)) << 6 | ((u32)tiles.palette_x >> 4 & 0x3F)));
+    constexpr u32 SHEET = 256;
+    ground_square::sheet.set(one, (u16)(x / SHEET));
+    ground_square::colours.set(one, (u16)(first_row + palette_row(in_file)));
 }
 
 // ---------------------------------------------------------------- the squares
@@ -146,24 +126,24 @@ void read_heights(Reader& file, u32 count) {
     }
 }
 
-void read_squares(Reader& file, const Tiles& tiles) {
+void read_squares(Reader& file, u32 first_row) {
     const u32 squares = mem_read32(SQUARES);
     for (u32 i = 0; i < MAP_W * MAP_H; i++) {
         const u32 one = squares + i * ground_square::SIZE, in_file = file.pass(square_in_file::SIZE);
         ground_square::shape.set(one, square_in_file::shape(in_file));
-        read_square_picture(one, in_file, tiles);
+        read_square_picture(one, in_file, first_row);
     }
 }
 
 // The pictures of the squares that move, then the squares. The pads that the port adds for more teams are such squares too: there is
 // room for them after the level's own (six.cpp)
-void read_moving_squares(Reader& file, const Tiles& tiles) {
+void read_moving_squares(Reader& file, u32 first_row) {
     mem_write32(MOVING_SQUARES, 0);
     mem_write32(MOVING_COUNT, 0);
     mem_write32(FRAMES_OF_ALL, 0);
     const s32 frames = std::max<s32>((s16)file.number(), 0);
     if (frames) mem_write32(FRAMES_OF_ALL, battle_storage::take((u32)frames * ground_square::SIZE));
-    for (s32 i = 0; i < frames; i++) read_square_picture(frame_numbered((u32)i), file.pass(square_in_file::FRAME_SIZE), tiles);
+    for (s32 i = 0; i < frames; i++) read_square_picture(frame_numbered((u32)i), file.pass(square_in_file::FRAME_SIZE), first_row);
 
     const u32 count = file.number();
     mem_write32(MOVING_COUNT, count);
@@ -181,7 +161,7 @@ void read_moving_squares(Reader& file, const Tiles& tiles) {
     }
 }
 
-void read_net(CPU* c, Reader& file, u32 tiles_number) {
+void read_net(Reader& file) {
     const u32 squares = MAP_W * MAP_H, corners = (MAP_W + 1) * (MAP_H + 1), blocks = MAP_BW * MAP_BH;
     mem_write32(CORNERS, battle_storage::take(corners * ground_corner_point::SIZE));
     mem_write32(HIGHEST_OF_BLOCKS, battle_storage::take(blocks * 2));
@@ -192,12 +172,12 @@ void read_net(CPU* c, Reader& file, u32 tiles_number) {
     mem_write32(SQUARES, battle_storage::take(squares * ground_square::SIZE));
     for (u32 i = 0; i < squares * ground_square::SIZE; i += 4) mem_write32(mem_read32(SQUARES) + i, 0);
     mem_write32(CORNER_DIRECTIONS, battle_storage::take(corners * CORNER_DIRECTION_BYTES, battle_storage::ABOVE));
-    const Tiles tiles = tiles_of(c, tiles_number);
-    read_squares(file, tiles);
+    const u32 first_row = thing_pictures::picture(thing_pictures::find("TILES")).first_row;
+    read_squares(file, first_row);
     fold_squares();
     direct_squares();
     file.pass(squares * 4);                            // four bytes for each square that nothing reads
-    read_moving_squares(file, tiles);
+    read_moving_squares(file, first_row);
 }
 
 // The bodies of the houses and of all that stands on the ground, which physics_level.cpp makes in one room of its own
@@ -226,23 +206,17 @@ void keep_lava_and_mud() {
 
 } // namespace
 
-u32 palette_of(CPU* c, u32 its_picture) {
-    const u32 ROUTINE_PALETTE = ra(0x800413A4u);       // (a picture) -> its colours
-    return call_game(c, ROUTINE_PALETTE, its_picture);
-}
-
 void copy_words(u32 to, u32 from, u32 count) {
     for (u32 i = 0; i < count; i++) mem_write32(to + i * 4, mem_read32(from + i * 4));
 }
 
 // ENG 800A8EA8, 800A940C, 800A9744 and 800AB218 are parts of it
-void load_terrain(CPU* c, u32 terrain_file, u32 tiles_number) {
+void load_terrain(CPU* c, u32 terrain_file) {
     constexpr u32 FORMAT = 4;                          // the file begins with the name of its format
     const u32 LEVEL = ra(0x800BE004u), MODEL_COUNT = ra(0x800C04D0u), WIDE = ra(0x800C0508u), DEEP = ra(0x800C050Cu);
     Reader file = {terrain_file};
     map_size_level(file.at);
     mem_write32(GRAVESTONE_MODEL, figure_of("GRAVE1"));
-    find_sediment(c);
     use_part(0, 0, MAP_BW, MAP_BH);
 
     file.pass(FORMAT);
@@ -255,13 +229,12 @@ void load_terrain(CPU* c, u32 terrain_file, u32 tiles_number) {
     if (g_six || six_hill_level()) six_objects(file.at, models);
     read_scenery(c, file, models);
     read_placed_vehicles(file);
-    read_net(c, file, tiles_number);
+    read_net(file);
     make_bodies(c);
 
     constexpr u32 LEVEL_FORMAT = 8;                    // the level's own file is read from after the name of its format on
-    const u32 ROUTINE_READ_TIMED_POWERUPS = ra(0x80083C14u);   // (), timed_powerups.cpp
     mem_write32(LEVEL, mem_read32(LEVEL) + LEVEL_FORMAT);
-    call_game(c, ROUTINE_READ_TIMED_POWERUPS);
+    timed_powerups::begin(c);
 }
 
 const u32 WAYS_OF_AREAS = ra(0x800C04D4u);             // for each of the areas -> its area_ways, 0 when it has none
@@ -290,7 +263,7 @@ u32 area_between(u32 from, u32 to) {
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/ground.inc)
-void read_terrain(CPU* c) { load_terrain(c, c->r[4], c->r[5] & 0xFFFF); }                                    // ENG 800A7FBC
+void read_terrain(CPU* c) { load_terrain(c, c->r[4]); }                                    // ENG 800A7FBC
 void read_kinds(CPU* c) { load_kinds(c->r[4], c->r[5]); }                                                   // ENG 800A8AB0
 u32 area_between(CPU* c) { return area_between(c->r[4] & 0xFF, c->r[5] & 0xFF); }                           // ENG 800A8B6C
 

@@ -31,7 +31,6 @@ namespace {
 const u32 CFG = ra(0x8004B394u);        // u16 +0 views, +2 players, +18 battle type, u32 +8 split layout (0: one view)
 const u32 CLOCK = ra(0x800BDF9Cu);      // ticks of the battle
 const u32 SCREEN_W = ra(0x80046B2Cu), SCREEN_H = ra(0x80046B2Eu);
-const u32 COUNTED_PICTURE = ra(0x800C04A4u); // -> the game's picture of what the map is about, its name first
 
 struct View {
     bool map = false;                       // the shared map: only blips and alarm
@@ -65,13 +64,13 @@ View& begin() {
 
 s16 rs16(u32 a) { return (s16)mem_read16(a); }
 
-// the sign of the map's zones, by the picture the game would take
+// the sign of the map's zones: what the map is about
 HdIcon icon_of_zones() {
-    constexpr u32 LONGEST_NAME = 8;
-    const u32 picture = mem_read32(COUNTED_PICTURE);
-    std::string name;
-    for (u32 i = 0; picture && i < LONGEST_NAME && mem_read8(picture + i); i++) name += (char)mem_read8(picture + i);
-    return name == "ANKH" ? HD_ANKH : name == "RUBBISH" ? HD_BIN : name == "LANT_ICO" ? HD_LANTERN : HD_KEY;
+    switch (setup::map(MATCH_SETUP)) {
+    case 1: case 45: return HD_BIN;
+    case 19: case 37: return HD_LANTERN;
+    default: return HD_ANKH;
+    }
 }
 
 } // namespace

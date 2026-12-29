@@ -73,6 +73,17 @@ void add_solid(u32 the_shot, const Solid& solid, Drawing& drawing) {
     drawing.power_up({the_shot, 0}, enlarged(place_pointing({(double)place.x, (double)place.y, (double)place.z}, top), solid.size), solid.which);
 }
 
+// ---------------------------------------------------------------- missiles and bombs
+// The port's models of them (tools/shapes/models/shots.py) are painted in the colour of the weapon they come from
+Tint painted_for(u32 the_shot) {
+    constexpr float PAINTS[][3] = {{206, 34, 26}, {34, 58, 176}, {112, 196, 206}, {186, 28, 186}, {84, 22, 132}, {112, 18, 18}};   // by shot_type::palettes_on
+    const u32 its_type = shot::type(the_shot);
+    const u32 which = its_type ? (u32)shot_type::palettes_on(its_type) : 0;
+    Tint tint;
+    if (which < std::size(PAINTS)) std::copy(std::begin(PAINTS[which]), std::end(PAINTS[which]), tint.cloth);
+    return tint;
+}
+
 // ---------------------------------------------------------------- lines of light
 using effect_shapes::Rgb, effect_shapes::Shapes, effect_shapes::V3, effect_shapes::Watcher;
 
@@ -139,7 +150,7 @@ std::vector<PlacedPart> parts_of_shot(u32 the_shot) {
     const Place place = place_turned(shot::turned.at(the_shot, 0), vector_at(shot::place.at(the_shot, 0)));
     const u32 its_type = shot::type(the_shot);
     Dress dress;
-    dress.palettes_on = its_type ? shot_type::palettes_on(its_type) : 0;
+    dress.rows_on = its_type ? shot_type::palettes_on(its_type) : 0;
     return parts_at_rest(the_shot, mesh_of(the_shot), place, dress);
 }
 
@@ -165,7 +176,7 @@ void add_shots(const Scene& scene, Drawing& drawing) {
         const bool is_of_set = std::any_of(parts.begin(), parts.end(), [&](const PlacedPart& part) { return port_model_of(part, fired_by).is_of_set; });
         const Solid* const solid = is_of_set ? nullptr : solid_of(thing.at);
         if (solid) add_solid(thing.at, *solid, drawing);
-        else for (const PlacedPart& part : parts) add_part(part, fired_by, drawing);
+        else for (const PlacedPart& part : parts) add_part(part, fired_by, drawing, painted_for(thing.at));
         add_line(thing.at, watcher, drawing);
     }
 }
