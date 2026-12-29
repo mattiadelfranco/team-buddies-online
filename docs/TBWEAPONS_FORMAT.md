@@ -72,7 +72,7 @@ Times are in game ticks, 25 a second. Angles count 4096 to a full turn. Distance
 
 ### A weapon's colours
 
-A set is played with the **HD graphics** alone (the setting `hd_graphics`): there every weapon is a drawing of the port's
+Battles are drawn in the **HD look**: there every weapon is a drawing of the port's
 own, in flat colours, and a set can give it other ones.
 
 ```json
@@ -283,11 +283,6 @@ don't meet, and makes one `weapons.json` of it all. A toy of a file that is gone
   vehicles come from the cube of eight crates: the first from the plain one, the second from the one with a mega crate
   among them, and any other has no pile.
   A level with its own set says in its `crates` what gives them.
-
-- A set needs the HD graphics. The launcher asks to turn them on before a battle with custom weapons (a set, or a
-  custom level's own), and the running game turns them on at once (`hd` on the launcher's link). Online a player who has
-  them off stays in the room, marked for everyone, and the host cannot start until all have them on. A battle started
-  by hand with a set and without them does not begin.
 - In a room of the launcher, `weapons <stamp> <files>` on its link puts other files (`.tbset` or `.tbweapons`) in place of
   those, until the battle starts; online the players already there get them too.
 - `weapon_set = <path to the file>` in `teambuddies.ini`, or the `TB_WEAPONS` variable for one run.

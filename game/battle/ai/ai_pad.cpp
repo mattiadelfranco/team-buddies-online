@@ -30,7 +30,7 @@ Pile pile_to_build(CPU* c, u32 of_team) {
     const u32 WIDTH = 0, HEIGHT = 2, DEPTH = 4;
     const StackRoom room(c, position::SIZE);
     const u32 item = team::build_item(of_team) & 0xFFFF;
-    call(c, routine::PILE_OF_ITEM, item, room.address() + WIDTH, room.address() + HEIGHT, room.address() + DEPTH);
+    call_game(c, routine::PILE_OF_ITEM, item, room.address() + WIDTH, room.address() + HEIGHT, room.address() + DEPTH);
     return {mem_read16(room.address() + WIDTH), mem_read16(room.address() + HEIGHT), mem_read16(room.address() + DEPTH)};
 }
 
@@ -49,6 +49,15 @@ u32 empty_square(u32 of_team, const Pile& pile) {
             if (found != given_last) return found;
         }
     }
+    return found;
+}
+
+// ENG 80079260: the number of a square of the team's pad (pad::places) where a crate is missing, which the team keeps too;
+// NO_SQUARE: none, or no pad
+u32 missing_square(CPU* c, u32 of_team) {
+    if (!team::pad(of_team)) return NO_SQUARE;
+    const u32 found = empty_square(of_team, pile_to_build(c, of_team));
+    team::empty_square.set(of_team, found);
     return found;
 }
 
@@ -197,10 +206,11 @@ void tell_mind(CPU* c, u32 of_mind, u32 its_pad, u32 place, const Pile& pile) {
 
     const StackRoom room(c, position::SIZE);
     write_standing_place(room.address(), its_pad, place, pile);
-    position::y.set(room.address(), (s16)call(c, routine::GROUND_HEIGHT, room.address()));
+    position::y.set(room.address(), (s16)call_game(c, routine::GROUND_HEIGHT, room.address()));
     set_point(of_mind, room.address());
 }
 
+// ENG 80079370: tells a unit's mind which square to fill, and from where
 void choose_square(CPU* c, u32 of_team, u32 buddy, u32 of_mind) {
     const u32 its_pad = team::pad(of_team);
     if (!its_pad) return mind::pad_square.set(of_mind, NO_SQUARE);
@@ -218,15 +228,16 @@ void show_item(CPU* c, u32 of_team) {
     const s32 height = (s32)pile_to_build(c, of_team).height * SQUARE;
     const StackRoom room(c, position::SIZE);
     const u32 place = room.address();
-    call(c, routine::SQUARE_MIDDLE, team::pad(of_team), place, PAD_MIDDLE);
-    position::y.set(place, (s16)((s32)call(c, routine::GROUND_HEIGHT, place) - height));
+    call_game(c, routine::SQUARE_MIDDLE, team::pad(of_team), place, PAD_MIDDLE);
+    position::y.set(place, (s16)((s32)call_game(c, routine::GROUND_HEIGHT, place) - height));
     position::half_6.set(place, 0);
-    const u32 effect = call(c, routine::NEW_EFFECT);
-    call_with_more(c, routine::SHOW_ICON, effect, place, 0, RISING, SIZE, (u32)toy::icon(toy_of_item), GREY, 0u);
+    const u32 effect = call_game(c, routine::NEW_EFFECT);
+    call_game(c, routine::SHOW_ICON, {effect, place, 0, RISING, SIZE, (u32)toy::icon(toy_of_item), GREY, 0u});
 }
 
 } // namespace
 
+// ENG 80079BB8
 void build_next_item(CPU* c, u32 of_team, u32 buddy) {
     const u32 STEPS_UNTIL_IT_SAYS = 50;
     const s8 next = (s8)mem_read8(ITEM_AFTER + team::build_item(of_team));
@@ -240,20 +251,9 @@ void build_next_item(CPU* c, u32 of_team, u32 buddy) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ in the place of the game's routines
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-// ENG 80079260 (a team) -> the number of a square of its pad (pad::places) where a crate is missing, ~0 none
-u32 ai_empty_square(CPU* c) {
-    const u32 of_team = c->r[4];
-    if (!team::pad(of_team)) return NO_SQUARE;
-    const u32 found = empty_square(of_team, pile_to_build(c, of_team));
-    team::empty_square.set(of_team, found);
-    return found;
-}
-
-// ENG 80079370 (a team, one of its units, the unit's mind): tells the mind which square to fill, and from where
-void ai_choose_square(CPU* c) { choose_square(c, c->r[4], c->r[5], c->r[6]); }
-
-// ENG 80079BB8 (a team, the unit that wants it)
-void ai_build_next_item(CPU* c) { build_next_item(c, c->r[4], c->r[5]); }
+u32 ai_empty_square(CPU* c) { return missing_square(c, c->r[4]); }              // ENG 80079260
+void ai_choose_square(CPU* c) { choose_square(c, c->r[4], c->r[5], c->r[6]); }  // ENG 80079370
+void ai_build_next_item(CPU* c) { build_next_item(c, c->r[4], c->r[5]); }       // ENG 80079BB8

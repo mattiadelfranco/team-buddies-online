@@ -149,7 +149,6 @@ u32 gpu_read_data();
 void gpu_dma_write(const u32* words, int n);
 void gpu_vblank();
 u16* gpu_vram();
-bool gpu_go_hardware(); // from the software renderer to the hardware one as the game runs; false: there is none
 // when VRAM's own copy (gpu_vram) was last written: the renderer tells of every rectangle it changes; a stamp taken before a
 // rectangle was read is still at least gpu_vram_changed() of it for as long as its words are the same
 void gpu_vram_touch(int x, int y, int w, int h);
@@ -296,7 +295,6 @@ bool cd_find_file(const char* name, u32& lba, u32& size);
 std::vector<u8> cd_read_file(const char* name);
 // CD-DA / XA output at 44.1 kHz, stereo: as the console has it, and as it is heard (menu_music.h's songs in it), which can pass 16 bits
 void cd_get_audio(s16* out, s32* heard, int frames);
-void cd_file_asked(u32 number);   // the game is about to get this file of the disc's (disc_files.h)
 
 // ------------------------------------------------------------------ spu
 void spu_init();
@@ -305,9 +303,7 @@ void spu_write(u32 off, u16 v);
 void spu_dma_write(const u8* src, u32 bytes);
 void spu_dma_read(u8* dst, u32 bytes);
 void spu_tick(int samples);
-// how many samples (SPU_RATE a second) pass until a voice started now with the sample at `address` is silent
-constexpr u32 SPU_RATE = 44100, SPU_NEVER_SILENT = 0xFFFFFFFFu;
-u32 spu_samples_until_silent(int voice, u32 address, u32 pitch);
+constexpr u32 SPU_RATE = 44100;   // values a second for each ear
 
 // ------------------------------------------------------------------ mdec
 void mdec_init();
@@ -409,29 +405,27 @@ void launcher_link_bye(const char* why); // a session ended: why, for the launch
 void platform_reshow(bool shot);      // the last picture again with the chips as they are now (a wait: no frame, no
                                       // pacing, not counted); shot: saved as a screenshot (test harness)
 void platform_loading_sound(const s16* stereo, int frames); // fast loading: never through audible sound
-bool platform_loading_frame();        // the frame that begins now is part of a load (the same on every machine online)
-void platform_file_loaded();          // the game got a file: a load is under way
-void platform_loading_reset();        // no load is under way: an online session begins, or the launcher is waited for
 bool platform_loading_hold();         // fast loading: this frame is not shown (the loading screen is, 30 times a second)
 void platform_restart_hide();         // the console starts, or starts again: run unseen, unpaced and silent...
 void platform_restart_shown();        // ...up to the wait for a battle (battle_start.cpp), then the game shows again
 bool platform_restart_hidden();       // this frame is on that way (gpu.cpp: the window keeps its last picture)
-u64 gpu_flips();                      // frames the game has shown so far (its display start moved)
 bool gpu_frame_flat();                // widescreen 2D: the frame shown has no 3D (shown at 4:3)
-// hud_source.cpp: which of the battle HUD's pieces the packet going to the GPU is (HUD_SRC_*, hud_routines.h),
-// set by sched.cpp around each packet of a list; gpu.cpp leaves such a primitive out
-extern int g_hud_src, g_hud_src_kind; // g_hud_src_kind: a counter's, 0 health, 1 ammo, 3 a mission's
+void gpu_frame_has_world();           // this frame has a view that the port draws by itself: it is 3D, whatever the game projected
+// hud_source.cpp: the port draws something of its own in the place of the packet going to the GPU, set by sched.cpp around each
+// packet of a list; gpu.cpp leaves such a primitive out
+extern bool g_hud_src;
 extern int g_hud_mark; // the packet is part of a marker over a unit (the target ring): which one, 0 none. Drawn, as the world's
-bool hud_src_open(); // a piece of the HUD is being drawn
 void hud_src_view_opens(); // a view begins, the world and the HUD: its packets go from here
 void hud_src_view_end();   // to here
-int hud_src_packet(u32 addr);
+bool hud_src_packet(u32 addr);
+int hud_src_mark(u32 addr); // the packet's g_hud_mark
 void hud_src_list_end();
 bool online_shows_radar();
 bool online_hides_on_radar(u32 unit); // the unit of another player, whose place the host's rules keep to that player
 bool online_split_whole();       // online: a match of several views, each machine showing its own whole
-// hud_modern.cpp: the text of a counter, or of the match timer, as the game formatted it
-void hud_modern_text(bool timer, const char* text);
+// hud_modern.cpp: a view of the frame being built has counters; the text of the match timer
+void hud_modern_counters();
+void hud_modern_timer(const std::string& text);
 // build_hud.cpp: its boxes are shown (hud_views.cpp then does not draw what the team builds); where the pods'
 // top left is (below zero: their top right, the boxes go there), fractions of the picture
 bool build_hud_boxes_shown();
@@ -542,6 +536,7 @@ std::string cd_toys_lines();                  // what each choice of toys makes,
 namespace tbmap { struct Map; }
 int cd_made_from(u32 file);                      // the disc's map that one of the port's own two is made from, -1: it is none of them
 const tbmap::Map* cd_custom_level(u32 file);    // the custom level at a BATTLE SELECT file, null none
+const tbmap::Map* cd_level_picked();            // the custom level the next battle is on, null none
 std::vector<u8> cd_battle_table();              // the battles of the disc's maps, as it has them (battle_list.cpp)
 std::string cd_pack_id(u32 file);              // the custom level's id at a BATTLE SELECT file, "" none
 int cd_map_pictures(const std::string& dir);    // --map-pictures: each map from above, as PNGs
@@ -603,7 +598,6 @@ void netplay_machine_reset(); // during the soft reset: a session starting gets 
 // file, and the session's (or, end, all of them again) at the machine reset; the session's at this file
 u64 cd_pack_hash(u32 file);
 bool cd_has_pack(u64 hash);
-bool cd_pack_weapons(u64 hash);   // that one has a weapon set of its own
 bool cd_pack_file(u64 hash, std::vector<u8>& out);
 void cd_session_pack(u64 hash, std::vector<u8>&& got, bool end);
 u32 cd_session_pack_file();
@@ -623,8 +617,6 @@ struct LobbyInfo {
     std::string name[6];                // nicknames ("" = none chosen, or not known yet)
     bool reg[6] = {};                   // registered (NetPlayer.reg)
     bool can_start = false;             // the host may press START
-    bool custom = false;                // the battle to come has custom weapons (a weapon set): played with the HD graphics alone
-    bool no_hd[6] = {};                 // that player has them off: no START until all have them on
 };
 LobbyInfo netplay_lobby();     // a copy, any time
 void netplay_lobby_start();    // the host: START

@@ -203,6 +203,7 @@ void stop_at_others_of_row(CPU* c, u32 crate, u32 place) {
     }
 }
 
+// In a row with the vehicle's other crates.
 void follow_vehicle(CPU* c, u32 crate) {
     const u32 vehicle = crate::vehicle(crate);
     const u32 place = call_game(c, GAME_PLACE_AMONG_CRATES, vehicle, crate);
@@ -414,25 +415,6 @@ void shape_at_rest(CPU* c, u32 crate) {
 // The vblank each crate last came to rest at. The game keeps no such time, and no rule reads this
 std::unordered_map<u32, u64> s_landed_at;
 
-void come_to_rest(CPU* c, u32 crate, bool slid) {
-    const s16 squashed = -512;
-    s_landed_at[crate] = g_dbg_frames;
-    crate::lean_speed.set(crate, 1, squashed);
-    if (slid) {
-        const Direction slid_to = direction_at(thing::heading(crate));
-        crate::lean_speed.set(crate, 0, (s16)(crate::lean_speed(crate, 0) - slid_to.sine / 4));
-        crate::lean_speed.set(crate, 2, (s16)(crate::lean_speed(crate, 2) - slid_to.cosine / 4));
-    }
-    stand_upright(crate);
-    crate::push.set(crate, 0);
-    set_flags(crate, 0, crate::REFUSED | crate::TUMBLES | crate::PARACHUTE);
-    u32 layer = 0;
-    put_on_pad(c, crate, layer);
-    sound_at(crate::flags(crate) & crate::BLACK ? SOUND_BLACK_LANDS : SOUND_LANDS, crate);
-    if (!(crate::flags(crate) & (crate::REFUSED | crate::MEETS_ONLY_CRATES))) settle(c, crate);
-    shape_at_rest(c, crate);
-}
-
 // ------------------------------------------------------------------ a step
 
 // One of the three numbers of its lean goes back to where it is at rest, past it, and back again, less each time.
@@ -486,6 +468,25 @@ u64 vblanks_since_landing(u32 crate) {
     return landing == s_landed_at.end() ? ~0ull : g_dbg_frames - landing->second;
 }
 
+void come_to_rest(CPU* c, u32 crate, bool slid) {
+    const s16 squashed = -512;
+    s_landed_at[crate] = g_dbg_frames;
+    crate::lean_speed.set(crate, 1, squashed);
+    if (slid) {
+        const Direction slid_to = direction_at(thing::heading(crate));
+        crate::lean_speed.set(crate, 0, (s16)(crate::lean_speed(crate, 0) - slid_to.sine / 4));
+        crate::lean_speed.set(crate, 2, (s16)(crate::lean_speed(crate, 2) - slid_to.cosine / 4));
+    }
+    stand_upright(crate);
+    crate::push.set(crate, 0);
+    set_flags(crate, 0, crate::REFUSED | crate::TUMBLES | crate::PARACHUTE);
+    u32 layer = 0;
+    put_on_pad(c, crate, layer);
+    sound_at(crate::flags(crate) & crate::BLACK ? SOUND_BLACK_LANDS : SOUND_LANDS, crate);
+    if (!(crate::flags(crate) & (crate::REFUSED | crate::MEETS_ONLY_CRATES))) settle(c, crate);
+    shape_at_rest(c, crate);
+}
+
 void move(CPU* c, u32 crate) {
     const s16 push_off_pad = 10;
     mem_write32(crate + crate::POSITION_BEFORE, mem_read32(crate + crate::POSITION));
@@ -508,34 +509,9 @@ void move(CPU* c, u32 crate) {
 }
 } // namespace crates
 
-// GAME 800E7008: the step of a crate that a vehicle has taken along: it follows, in a row with the others. Takes the crate.
-void crate_follow_vehicle(CPU* c) {
-    const u32 crate = c->r[4];
-    follow_vehicle(c, crate);
-}
-
-// GAME 800E75A4: a crate comes to rest where it is. Takes the crate, and whether it slid (its push) as it came down.
-void crate_come_to_rest(CPU* c) {
-    const u32 crate = c->r[4];
-    const bool slid = c->r[5] != 0;
-    come_to_rest(c, crate, slid);
-}
-
-// GAME 800E78D8: the step of a crate under its parachute. Takes the crate.
-void crate_swing_down(CPU* c) {
-    const u32 crate = c->r[4];
-    swing_down(c, crate);
-}
-
-// GAME 800E7A4C: a crate's step. Takes the crate.
-void crate_move(CPU* c) {
-    const u32 crate = c->r[4];
-    move(c, crate);
-}
-
-// GAME 800E8EDC: a crate that a vehicle has taken along stops when it moves into another one of the row. Takes the two.
-void crate_stop_at(CPU* c) {
-    const u32 crate = c->r[4];
-    const u32 other = c->r[5];
-    stop_at(c, crate, other);
-}
+// ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
+void crate_follow_vehicle(CPU* c) { follow_vehicle(c, c->r[4]); }           // GAME 800E7008
+void crate_come_to_rest(CPU* c) { come_to_rest(c, c->r[4], c->r[5] != 0); } // GAME 800E75A4
+void crate_swing_down(CPU* c) { swing_down(c, c->r[4]); }                   // GAME 800E78D8
+void crate_move(CPU* c) { move(c, c->r[4]); }                               // GAME 800E7A4C
+void crate_stop_at(CPU* c) { stop_at(c, c->r[4], c->r[5]); }                // GAME 800E8EDC

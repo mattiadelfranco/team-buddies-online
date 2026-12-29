@@ -106,15 +106,6 @@ u64 BattleReplay::fingerprint(u32 step) const {
     return print;
 }
 
-u32 BattleReplay::put_sounds_right(CPU* c) {
-    const TimeStandsStill no_time_passes;
-    const CPU at_fixed_point = *c;
-    const InsideTheStep step(c, INSIDE_THE_TURN);
-    const u32 changed = sounds_put_right(c, heard_);
-    *c = at_fixed_point;
-    return changed;
-}
-
 // ---------------------------------------------------------------- the test harness
 namespace {
 
@@ -163,7 +154,7 @@ void battle_replay_test_step() {
             if (again != turn - back) replay.keep(again);
             replay.play_again(&g_cpu, [&] { put_pads_of_turn(played_with[again % TURNS_KEPT]); });
         }
-        sounds_changed += replay.put_sounds_right(&g_cpu);
+        sounds_changed += replay.put_sounds_right();
         constexpr u32 BETWEEN_REPORTS = 500;
         if (++corrections % BETWEEN_REPORTS == 0)
             plog("battle replay: went back %u times, %u steps each; %u sounds were not the same\n", corrections, back, sounds_changed);

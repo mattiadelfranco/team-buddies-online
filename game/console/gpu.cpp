@@ -41,8 +41,6 @@ static void set_display_mode(u32 mode) {
     }
 }
 static bool s_disp_off = true;
-static u64 s_flips; // frames the game has shown (display start moved)
-u64 gpu_flips() { return s_flips; }
 static void w2_vblank(); // widescreen 2D (below)
 static void text_flush(); // a line of letters held (below)
 static void w2_flip();
@@ -146,25 +144,6 @@ void gpu_power_on() {
         g_renderer->vram_write(0, 0, 1024, 512, s_vram, st);
         g_renderer->flush();
     }
-}
-
-// The hardware renderer in the software one's place as the game runs (launcher_link.cpp "hd": the HD graphics need it), on
-// the game's thread between two frames: it starts from the VRAM the software one drew into. false: this machine has none
-bool gpu_go_hardware() {
-    if (g_settings.renderer == 1) return true;
-    if (g_settings.no_hardware) return false;
-    g_settings.renderer = 1;
-    Renderer* r = renderer_create_hardware(s_vram);
-    if (!r) {
-        g_settings.renderer = 0;
-        g_settings.no_hardware = true;
-        return false;
-    }
-    delete g_renderer;
-    g_renderer = r;
-    interp_reset();
-    plog("gpu: from the software renderer to the hardware one\n");
-    return true;
 }
 
 void gpu_reset() {
@@ -287,15 +266,23 @@ static std::vector<W2Group> s_w2g;         // their groups
 static int s_w2_flat_run, s_w2_vbl;        // frames in a row without 3D; vblanks since the last frame
 static bool s_w2_flat;                     // the frame shown has no 3D
 
-static bool w2_frame3d() { return g_gte_mark_n[0] + g_gte_mark_n[1] >= 64; } // 3D for this frame or the last one
+static bool s_w2_world, s_w2_world_before; // the port drew the world by itself in this frame, in the last one
+
+void gpu_frame_has_world() { s_w2_world = true; }
+static bool w2_frame3d() { // 3D for this frame or the last one
+    return s_w2_world || s_w2_world_before || g_gte_mark_n[0] + g_gte_mark_n[1] >= 64;
+}
 
 // a frame shown (or 4 vblanks without one: screens drawn in place): whether it had 3D, and the older marks make room
 static void w2_flip() {
     s_w2_vbl = 0;
     g_gte_frame++; // PGXP: what RTPS / RTPT left before the last frame is stale
     hud_modern_frame();
+    const bool is_3d = w2_frame3d();
+    s_w2_world_before = s_w2_world;
+    s_w2_world = false;
     if (!g_wide2d) return;
-    s_w2_flat_run = w2_frame3d() ? 0 : s_w2_flat_run + 1;
+    s_w2_flat_run = is_3d ? 0 : s_w2_flat_run + 1;
     s_w2_flat = s_w2_flat_run >= 2; // two in a row: one odd frame does not switch
     g_gte_mark_cur ^= 1;
     g_gte_mark_n[g_gte_mark_cur] = 0;
@@ -745,7 +732,7 @@ void gpu_hd_ground(const HdView& seen) {
     // a pad lies over what an explosion leaves on the ground, and a hill before it hides it
     hd_ground_stretch(seen, {seen.ground->pads, seen.ground->all.size()}, DEEP_ON_GROUND);
     if (seen.things) seen.things->show_on_ground(before, (float)s_offx, (float)s_offy, st);
-    if (!seen.backdrop || seen.own) return;
+    if (!seen.backdrop || seen.own_sky) return;
     HdView strip = seen;
     strip.strip = true;
     hd_backdrop(strip, hd_deep(st, DEEP_SOLID, DEEP_STRIP));
@@ -822,7 +809,6 @@ static void draw_polygon() {
         if (h.fx) return; // the port draws it
         if (h.obj) hd_thing = DEEP_MODEL + h.obj;
         if (h.veil) semi = false; // between gpu_hd_veil()'s two calls
-        if (h.strip && tex) hd_tile = HD_STRIP;
         const int hd_view = 1 + (s_offy & 1023) * 1024 + (s_offx & 1023);
         int box[4] = {255, 255, 0, 0}; // of the picture
         for (int k = 0; k < n; k++) { box[0] = std::min<int>(box[0], v[k].u); box[1] = std::min<int>(box[1], v[k].v); box[2] = std::max<int>(box[2], v[k].u); box[3] = std::max<int>(box[3], v[k].v); }
@@ -1161,7 +1147,6 @@ void gpu_gp1(u32 v) {
         if (s_disp_x != ox || s_disp_y != oy) { // a finished frame is shown
             interp_flip(gpu_display());
             fps_game_frame();
-            s_flips++;
             w2_flip();
         }
         if (gpu_tracing()) {
@@ -1254,7 +1239,6 @@ void gpu_snap(Snap& s) {
     s.value(g_cycles_per_line);
     s.value(g_lines_per_frame);
     s.value(s_disp_off);
-    s.value(s_flips);
     s.value(s_dma_dir);
     s.value(s_irq);
     s.value(s_field);
