@@ -153,7 +153,7 @@ void take_place_of_level(const Job& job) {
     walk_past(job.of_mind, 0);
 }
 
-// GAME 800E01D4: false when it did not go well
+// False when it did not go well
 bool take_place(const Job& job) {
     set_point(job.of_mind, NO_POINT);
     switch (job.order()) {
@@ -174,7 +174,9 @@ bool take_place(const Job& job) {
     }
 }
 
-// GAME 800E0028. When there is nowhere to go, it forgets where it was going too, but for the zone of the team in the lead
+// GAME 800E01D4
+u32 act(const Job& job) { return goal_method(job.c, job.of_goal, goal::FINISH, take_place(job)); }
+
 bool there_is_a_place(const Job& job) {
     switch (job.order()) {
     case ANOTHERS_ZONE: return call_game(job.c, routine::ZONES_NOT_OF, sensor::ZONE_TO_TAKE, number_of_its_team(job)) != 0;
@@ -186,21 +188,19 @@ bool there_is_a_place(const Job& job) {
     }
 }
 
-} // namespace
-} // namespace ai
-
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
-using namespace ai;
-
-u32 ai_place_act(CPU* c) {
-    const Job job = {c, c->r[4]};
-    return goal_method(c, job.of_goal, goal::FINISH, take_place(job));
-}
-
-u32 ai_place_is_possible(CPU* c) {
-    const Job job = {c, c->r[4]};
-    if (job.order() == LEADERS_ZONE) return call_game(c, routine::TEAM_IN_THE_LEAD) != unit::team(job.buddy);
+// GAME 800E0028. When there is nowhere to go, it forgets where it was going too, but for the zone of the team in the lead
+bool is_possible(const Job& job) {
+    if (job.order() == LEADERS_ZONE) return call_game(job.c, routine::TEAM_IN_THE_LEAD) != unit::team(job.buddy);
     if (there_is_a_place(job)) return true;
     set_point(job.of_mind, NO_POINT);
     return false;
 }
+
+} // namespace
+} // namespace ai
+
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+using namespace ai;
+
+u32 ai_place_act(CPU* c) { return act({c, c->r[4]}); }                  // GAME 800E01D4
+u32 ai_place_is_possible(CPU* c) { return is_possible({c, c->r[4]}); }  // GAME 800E0028

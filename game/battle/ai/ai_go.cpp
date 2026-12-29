@@ -335,13 +335,13 @@ s16 time_for_path(CPU* c, u32 of_mind, u32 least) {
 } // namespace
 
 // GAME 800D2014 with 800D2124
-void go_make(CPU* c, u32 memory, u32 order, u32 of_mind) {
+u32 go_make(u32 memory, u32 order, u32 of_mind) {
     const u32 WAIT_TO_LAND = 104; // an order
     const s16 TIME_TO_LAND = 20;
-    (void)c;
     const u32 made = construct(memory, METHODS);
     goal_begin(made, order, of_mind);
     if (order == WAIT_TO_LAND) goal::time.set(made, TIME_TO_LAND);
+    return memory;
 }
 
 // GAME 800D490C and 800D7968: a goal that puts a place on its mind's path, and has the time to get there
@@ -350,13 +350,19 @@ u32 make_with_place(CPU* c, u32 memory, u32 methods, u32 order, u32 of_mind, u32
     path_add(of_mind, place);
     goal_begin(made, order, of_mind);
     goal::time.set(made, time_for_path(c, of_mind, least_time));
-    return made;
+    return memory;
 }
 
 // GAME 800D4708
-void go_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place) {
+u32 go_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place) {
     const u32 LEAST_TIME = 30;
-    make_with_place(c, memory, METHODS_WITH_PLACE, order, of_mind, place, LEAST_TIME);
+    return make_with_place(c, memory, METHODS_WITH_PLACE, order, of_mind, place, LEAST_TIME);
+}
+
+// GAME 800D48C4
+bool finish_with_place(CPU* c, u32 one, bool well) {
+    path_drop(goal::mind(one));
+    return goal_finish(c, one, well);
 }
 
 // Each member steps off to another side of it
@@ -372,49 +378,21 @@ void go_beside_pad(CPU* c, u32 of_goal, u32 buddy) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 // The game gives them the address where the goal's address is.
 using namespace ai;
 
-u32 ai_go_make(CPU* c) {
-    const u32 memory = c->r[4];
-    const u32 order = c->r[6];
-    const u32 of_mind = c->r[7];
-    go_make(c, memory, order, of_mind);
-    return memory;
-}
+u32 ai_go_make(CPU* c) { return go_make(c->r[4], c->r[6], c->r[7]); }          // GAME 800D2014
+u32 ai_go_begin_to_act(CPU* c) { return begin({c, goal_at(c->r[4])}); }        // GAME 800D2170
+u32 ai_go_act(CPU* c) { return always_done(Trip{c, goal_at(c->r[4])}, act); }  // GAME 800D2B4C
+u32 ai_go_is_done(CPU* c) { return is_done({c, goal_at(c->r[4])}); }           // GAME 800D2C0C
+u32 ai_go_is_possible(CPU* c) { return is_possible({c, goal_at(c->r[4])}); }   // GAME 800D2E28
 
-u32 ai_go_make_to_place(CPU* c) {
-    const u32 memory = c->r[4];
-    const u32 order = c->r[6];
-    const u32 of_mind = c->r[7];
-    const u32 place = argument_on_stack(c, 4);
-    go_make_to_place(c, memory, order, of_mind, place);
-    return memory;
-}
+// GAME 800D4708
+u32 ai_go_make_to_place(CPU* c) { return go_make_to_place(c, c->r[4], c->r[6], c->r[7], argument_on_stack(c, 4)); }
 
-// GAME 800D1F14 and 800D45E8
-void ai_go_destroy(CPU* c) {
-    const u32 of_goal = mem_read32(c->r[4]);
-    const u32 how = c->r[5];
-    goal_destroy(of_goal, lists::frees_memory(how));
-}
+// GAME 800D1F14, 800D45E8, 800D6158 and 800D7624
+void ai_go_destroy(CPU* c) { goal_destroy(goal_at(c->r[4]), lists::frees_memory(c->r[5])); }
 
-u32 ai_go_begin_to_act(CPU* c) { return begin({c, mem_read32(c->r[4])}); }
-
-u32 ai_go_act(CPU* c) {
-    act({c, mem_read32(c->r[4])});
-    return true;
-}
-
-u32 ai_go_is_done(CPU* c) { return is_done({c, mem_read32(c->r[4])}); }
-u32 ai_go_is_possible(CPU* c) { return is_possible({c, mem_read32(c->r[4])}); }
-
-// GAME 800D48C4: over, and its place is off the path
-u32 ai_go_finish(CPU* c) {
-    const u32 of_goal = mem_read32(c->r[4]);
-    const u32 well = c->r[5];
-    const StackRoom place(c, position::SIZE);
-    path_take(goal::mind(of_goal), place.address());
-    return goal_finish(c, of_goal, well);
-}
+// GAME 800D48C4 and 800D7920
+u32 ai_go_finish(CPU* c) { return finish_with_place(c, goal_at(c->r[4]), c->r[5] != 0); }

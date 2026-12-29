@@ -37,6 +37,18 @@ bool is_debug_file(CPU* c, u32 file) { return call_game(c, routine::COMPARE_TEXT
 // ------------------------------------------------------------------ the states
 constexpr u32 TYPES_OF_MIND = 62;
 
+} // namespace
+
+// GAME 800C8444
+void forget_states() {
+    for (u32 type = 0; type < TYPES_OF_MIND; type++) {
+        mem_write16(STATE_COUNTS + HALF_BYTES * type, 0);
+        mem_write32(STATE_TABLES + WORD_BYTES * type, 0);
+    }
+}
+
+namespace {
+
 // The three lists of a state, one after the other: the order, the sense and the next state of each of its ways.
 // -> what comes after them in the file
 u32 fill_ways(u32 of_state, u32 way, u32 count, u32 lists) {
@@ -61,6 +73,9 @@ void fill_no_ways(u32 of_state) {
     mind_state::next_states.set(of_state, 0);
 }
 
+} // namespace
+
+// GAME 800C84D8
 void load_states(u32 file, u32 type_of_mind) {
     const u32 LISTS_OF_A_WAY = 3;
     const u32 count = attitude_file::states(file) & 0xFFFF;
@@ -84,6 +99,8 @@ void load_states(u32 file, u32 type_of_mind) {
         row += attitude_file::state::SIZE;
     }
 }
+
+namespace {
 
 // ------------------------------------------------------------------ the senses
 // Where the next list is read from, and where it goes
@@ -142,11 +159,14 @@ u32 place_of_question(u32 number) {
     return 0;
 }
 
+// GAME 800C8CC8
 void set_question(u32 of_sense, u32 number) {
     const u32 entry = QUESTIONS + QUESTION_SIZE * place_of_question(number);
     mem_write32(sense::adjust.at(of_sense), mem_read32(entry));
     sense::routine.set(of_sense, mem_read32(entry + WORD_BYTES));
 }
+
+} // namespace
 
 // GAME 800C868C
 void load_senses(u32 file) {
@@ -176,6 +196,8 @@ void load_senses(u32 file) {
     }
 }
 
+namespace {
+
 // ------------------------------------------------------------------ the senses of time
 u32 bytes_in_file(u32 row) {
     const u32 its_count = percept_file::row::count(row);
@@ -204,7 +226,7 @@ void replace_sense(u32 one, u32 row, u32 round, ListCopy& lists, u32 seconds) {
     fill_parts(one, its_count, lists);
 }
 
-// GAME 800C88FC: the file has a set of four for each level of difficulty.
+// The file has a set of four for each level of difficulty
 void replace_senses_of_time(u32 file, u32 which_set) {
     ListCopy lists = {file + percept_file::LISTS, 0};
     u32 row = first_row(file);
@@ -225,8 +247,17 @@ void replace_senses_of_time(u32 file, u32 which_set) {
     }
 }
 
+} // namespace
+
+// GAME 800C88FC
+void load_senses_of_time(CPU* c, u32 file, u32 which_four) {
+    if (!is_debug_file(c, file)) replace_senses_of_time(file, which_four);
+}
+
 // ------------------------------------------------------------------ the orders
-void load_orders(u32 file) {
+// GAME 800CEB14
+void load_orders(CPU* c, u32 file) {
+    if (is_debug_file(c, file)) call_game(c, routine::SAY_TO_DEVELOPERS, ORDERS_ARE_DEBUG);
     const u32 count = action_file::orders(file);
     const u32 all_parts = action_file::parts(file);
     mem_write32(ORDER_COUNT, count);
@@ -254,39 +285,14 @@ void load_orders(u32 file) {
     }
 }
 
-} // namespace
 } // namespace ai
 
-// ------------------------------------------------------------------ in the place of the game's routines
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-// GAME 800C8444 (): a battle is loaded, no type of mind has its states yet
-void ai_forget_states(CPU*) {
-    for (u32 type = 0; type < TYPES_OF_MIND; type++) {
-        mem_write16(STATE_COUNTS + HALF_BYTES * type, 0);
-        mem_write32(STATE_TABLES + WORD_BYTES * type, 0);
-    }
-}
-
-// GAME 800C84D8 (an ATTITUDE file, the type of mind it is for)
-void ai_load_states(CPU* c) { load_states(c->r[4], c->r[5]); }
-
-// GAME 800C868C (the PERCEPT file)
-void ai_load_senses(CPU* c) { load_senses(c->r[4]); }
-
-// GAME 800C88FC (a file of senses, which four of it) -> 0
-u32 ai_load_senses_of_time(CPU* c) {
-    const u32 file = c->r[4], which_set = c->r[5];
-    if (!is_debug_file(c, file)) replace_senses_of_time(file, which_set);
-    return 0;
-}
-
-// GAME 800C8CC8 (a sense, the number of its question)
-void ai_set_question(CPU* c) { set_question(c->r[4], c->r[5]); }
-
-// GAME 800CEB14 (the ACTION file)
-void ai_load_orders(CPU* c) {
-    const u32 file = c->r[4];
-    if (is_debug_file(c, file)) call_game(c, routine::SAY_TO_DEVELOPERS, ORDERS_ARE_DEBUG);
-    load_orders(file);
-}
+void ai_forget_states(CPU*) { forget_states(); }                                            // GAME 800C8444
+void ai_load_states(CPU* c) { load_states(c->r[4], c->r[5]); }                              // GAME 800C84D8
+void ai_load_senses(CPU* c) { load_senses(c->r[4]); }                                       // GAME 800C868C
+u32 ai_load_senses_of_time(CPU* c) { return load_senses_of_time(c, c->r[4], c->r[5]), 0; }  // GAME 800C88FC
+void ai_set_question(CPU* c) { set_question(c->r[4], c->r[5]); }                            // GAME 800C8CC8
+void ai_load_orders(CPU* c) { load_orders(c, c->r[4]); }                                    // GAME 800CEB14

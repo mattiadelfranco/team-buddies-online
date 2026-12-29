@@ -273,32 +273,19 @@ s16 time_for(u32 order) {
 }
 
 } // namespace
-} // namespace ai
-
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
-using namespace ai;
 
 // GAME 800D4A68
-void ai_carry_begin(CPU* c) {
-    const u32 of_goal = c->r[4];
-    const u32 order = c->r[5];
-    const u32 of_mind = c->r[6];
-    goal_begin(of_goal, order, of_mind);
-    const s16 time = time_for(order_row::number(goal::order_row(of_goal)));
-    if (time) goal::time.set(of_goal, (u32)time);
-}
+void carry_begin(CPU*, u32 made, u32 order, u32 of_mind) { goal_begin_with_time(made, order, of_mind, time_for); }
 
-u32 ai_carry_begin_to_act(CPU* c) {
-    begin_to_act({c, c->r[4]});
-    return true;
-}
+} // namespace ai
 
-u32 ai_carry_act(CPU* c) {
-    act({c, c->r[4]});
-    return true;
-}
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+using namespace ai;
 
-u32 ai_carry_is_done(CPU* c) { return is_done({c, c->r[4]}); }
-u32 ai_carry_is_possible(CPU* c) { return is_possible({c, c->r[4]}); }
-u32 ai_carry_is_stuck(CPU* c) { return is_stuck({c, c->r[4]}); }
-u32 ai_carry_get_free(CPU* c) { return get_free({c, c->r[4]}); }
+void ai_carry_begin(CPU* c) { carry_begin(c, c->r[4], c->r[5], c->r[6]); }                 // GAME 800D4A68
+u32 ai_carry_begin_to_act(CPU* c) { return always_done(Task{c, c->r[4]}, begin_to_act); }  // GAME 800D4AFC
+u32 ai_carry_act(CPU* c) { return always_done(Task{c, c->r[4]}, act); }                    // GAME 800D4E5C
+u32 ai_carry_is_done(CPU* c) { return is_done({c, c->r[4]}); }                             // GAME 800D5134
+u32 ai_carry_is_possible(CPU* c) { return is_possible({c, c->r[4]}); }                     // GAME 800D5408
+u32 ai_carry_is_stuck(CPU* c) { return is_stuck({c, c->r[4]}); }                           // GAME 800D5304
+u32 ai_carry_get_free(CPU* c) { return get_free({c, c->r[4]}); }                           // GAME 800D556C
