@@ -4,12 +4,13 @@
 // picture (800CD06C; 800CD160 for one wider than a texture page), one for a line of text (800CD9AC) and one for OPTIONS'
 // bars (800C9938). Their entries are hooked (recomp/region_pal.inc) and what they are asked for is kept, with the span of
 // RAM the frame's primitives went to. When the list that holds them goes out and its picture is shown, that is the menu
-// drawn over it. Whatever is not such a list - the loading pictures, the films, the memory card's questions, a battle -
-// has none, so it stays as the game draws it. Everything here only reads the emulated memory.
-// The same way a mission's words and GET READY (HD_BRIEFING: ROT 800CDA38 and its copy in MNU) and the park (HD_PARK: ROT
-// 800C4AA8, over its 3D scene): there the game's texts, buttons and turning arrows are left out of the list by the packets
-// their routines wrote (hud_source.cpp), and only when ours were ready as the list went out. The loading pictures
-// (HD_LOADING) have no list: they begin and end with the game's routines (SYS 8003A6CC, 8003ABB8, 8003B070).
+// drawn over it. Whatever is not such a list - the loading pictures, the films, a battle - has none, so it stays as the
+// game draws it. Everything here only reads the emulated memory.
+// The same way a mission's words and GET READY (HD_BRIEFING: ROT 800CDA38 and its copy in MNU), the memory card's questions
+// (HD_CARD: SYS 8003B1D8, a loop of its own with a list at every turn) and the park (HD_PARK: ROT 800C4AA8, over its 3D
+// scene): there the game's texts, buttons and turning arrows are left out of the list by the packets their routines wrote
+// (hud_source.cpp), and only when ours were ready as the list went out. The loading pictures (HD_LOADING) have no list:
+// they begin and end with the game's routines (SYS 8003A6CC, 8003ABB8, 8003B070).
 #include "hd_front.h"
 #include "hud_hd.h"
 #include "icon_atlas.h"
@@ -58,9 +59,10 @@ Frame s_built;                 // being built
 std::vector<Frame> s_waiting;  // built, their lists not sent yet
 Frame s_sent, s_shown;         // of the list going out, of the picture shown
 bool s_any_sent, s_on;
+bool s_list;                   // a list, whose ever, went out since the last picture
 bool s_queued;                 // the last of s_waiting is this frame's
 bool s_park_ready;             // the park's words are drawn: the game's can be left out
-int s_page, s_title = -1;      // HD_BRIEFING or HD_PARK while its frame is built; the briefing's index
+int s_page, s_title = -1;      // HD_BRIEFING, HD_PARK or HD_CARD while its frame is built; the briefing's index
 u32 s_text_lo, s_turn_lo, s_medal_lo; // a text, an arrow or a medal being written, 0: none
 Frame s_load;                  // the loading picture
 bool s_loading;
@@ -208,7 +210,7 @@ void hd_front_ask_end(int x, int y, int w, int h) {
 void hd_front_reset() { // the game starts again: what it was building or loading never comes
     s_buffer = 0;
     s_page = 0;
-    s_queued = s_loading = s_any_sent = s_on = false;
+    s_queued = s_loading = s_any_sent = s_on = s_list = false;
     s_waiting.clear();
 }
 
@@ -344,6 +346,8 @@ void hd_page_briefing(CPU* c) { // its window: s16 x, y, w, h on the routine's s
     for (int i = 0; i < 4; i++) s_built.m.win[i] = (float)(s16)mem_read16(c->r[29] + 32 + 2 * (u32)i);
 }
 
+void hd_page_card() { page_begin(HD_CARD); }
+
 void hd_page_park(u32 names) {
     page_begin(HD_PARK);
     s_names = names;
@@ -442,8 +446,21 @@ void hd_text_read(CPU* c, std::vector<HdMenuText>& texts, std::vector<HdMenuPic>
     }
 }
 
+// a text of the memory card's questions. The answers begin at x 100, one under the other; the one in use is written twice,
+// first with a shine, then two lines higher without
+static void card_text(CPU* c) {
+    const bool choice = (s16)c->r[5] == 100, shine = mem_read32(c->r[29] + 24) != 0;
+    std::vector<HdMenuText>& all = s_built.m.texts;
+    const size_t first = all.size();
+    hd_text_read(c, all, s_built.m.pics, 0xFFFFFF, nullptr);
+    if (!choice) return;
+    if (!shine && first && all.size() > first && all[first - 1].selected && all[first - 1].s == all[first].s) { all.resize(first); return; }
+    for (size_t i = first; i < all.size(); i++) all[i].choice = true, all[i].selected = shine;
+}
+
 void hd_page_text(CPU* c) {
     if (!s_page) return;
+    if (s_page == HD_CARD) { card_text(c); return; }
     s_text_lo = prim_pos();
     s_built.blocks.push_back(s_built.m.texts.size());
     hd_text_read(c, s_built.m.texts, s_built.m.pics, s_page == HD_PARK && c->r[4] == s_names ? 0xFFD84A : 0xFFFFFF, s_page == HD_BRIEFING ? s_built.m.win : nullptr);
@@ -586,6 +603,7 @@ bool hd_front_packet(u32 addr) {
 }
 
 void hd_front_list_end() {
+    s_list = true;
     while (!s_waiting.empty() && ++s_waiting.front().age > 3) s_waiting.erase(s_waiting.begin());
 }
 
@@ -594,9 +612,11 @@ void hd_front_frame() {
         s_loading = false;
         if (s_load.m.task >= 0) plog("mission %d: its first frame is drawn\n", s_load.m.task);
     }
-    s_on = s_any_sent;
-    if (s_on) std::swap(s_shown, s_sent);
-    s_any_sent = false;
+    // while the memory card is read or written (SAVING...) the game sends nothing more: its words stay until it does
+    const bool stays = s_on && !s_list && s_shown.m.state == HD_CARD;
+    s_on = s_any_sent || stays;
+    if (s_any_sent) std::swap(s_shown, s_sent);
+    s_any_sent = s_list = false;
 }
 
 // ---------------------------------------------------------------- over the picture

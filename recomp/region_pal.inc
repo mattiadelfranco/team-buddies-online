@@ -268,6 +268,9 @@ static Patch k_patches[] = {
     {"MNU", 0x800C5C50u, nullptr, "hd_front_begin();"},
     {"MNU", 0x800C5D54u, nullptr, "hd_front_end();"},
     // a mission's words and GET READY (the same routine in both overlays), the park; the loading pictures' bar
+    // the memory card's questions, a list of their own at every turn of their loop
+    {"SYS", 0x8003B240u, nullptr, "hd_page_card();"},
+    {"SYS", 0x8003B3D0u, nullptr, "hd_page_end();"},
     {"ROT", 0x800CD948u, nullptr, "hd_page_wrap(c);"},
     {"MNU", 0x800C4578u, nullptr, "hd_page_wrap(c);"},
     {"ROT", 0x800CDBA4u, nullptr, "hd_page_briefing(c);"},

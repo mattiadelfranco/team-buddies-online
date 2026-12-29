@@ -79,13 +79,13 @@ struct HdMenuPic {
     const u32* px = nullptr;  // the game's picture, for one the port has no drawing of
     int pw = 0, ph = 0;
 };
-struct HdMenuText { std::string s; float x, y, w, h; bool selected = false; u32 colour = 0xFFFFFF; int align = 0; bool scroll = false;
-                    int typed = 0; }; // the letters' box; align: -1 left, 1 right; scroll: cut at HdMenu::win; typed: the name on TEAM EDIT, see HD_NAME
+struct HdMenuText { std::string s; float x, y, w, h; bool selected = false; u32 colour = 0xFFFFFF; int align = 0; bool scroll = false, choice = false;
+                    int typed = 0; }; // the letters' box; align: -1 left, 1 right; scroll: cut at HdMenu::win; choice: an answer of HD_CARD's; typed: the name on TEAM EDIT, see HD_NAME
 enum { HD_NAME = 1, HD_NAME_CHOSEN = 2, HD_NAME_MARK = 4 };                                             // it is the row in use; its last letter is marked now
 struct HdMenuBar { float x, y, w, h, value; };                                                       // 0 to 1
 // screens of the other overlays, numbers of the port's own: a mission's words (GET READY too), the park and the awards (only
-// the words, over the game's 3D scene) and a loading picture
-enum { HD_BRIEFING = 100, HD_PARK, HD_LOADING };
+// the words, over the game's 3D scene), a loading picture and the memory card's questions
+enum { HD_BRIEFING = 100, HD_PARK, HD_LOADING, HD_CARD };
 constexpr float HD_BRIEFING_SIZE = 40, HD_BRIEFING_WIDE = 1110; // its letters and its lines, 1440 to the screen
 struct HdMenu {
     int state = -1;           // the game's number of the screen (800D18B4) or one of those; -1: another one, text only

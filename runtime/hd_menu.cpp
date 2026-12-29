@@ -86,6 +86,7 @@ std::vector<std::string> lines_of(const std::string& s) {
 struct Sheet { // drawing in units, the menu's left edge at 0
     VecPic& p;
     float u, ox;
+    float side = 0; // where the window's left edge is: the screen's name and the buttons keep to it in a wide window
     float X(float x) const { return ox + x * u; }
     // a line of text round (x, y), as large as `size` and no wider than `room`
     void text(const std::string& s, float x, float y, float size, float room, u32 colour = WHITE, float rim = 0.19f) {
@@ -453,9 +454,9 @@ void count_scene(Sheet& s, int n, float w, float h) {
 
 } // namespace
 
-// on black: the story's first screens, a mission's words, the loading pictures
+// on black: the story's first screens, a mission's words, the loading pictures, the memory card's questions
 bool hd_menu_dark(const HdMenu& m) {
-    return m.state == HOME || m.state == GAME_SELECT || m.state == TEAM_EDIT || m.state == HD_LOADING || (m.state == HD_BRIEFING && m.win[1] < 80);
+    return m.state == HOME || m.state == GAME_SELECT || m.state == TEAM_EDIT || m.state == HD_LOADING || m.state == HD_CARD || (m.state == HD_BRIEFING && m.win[1] < 80);
 }
 
 namespace {
@@ -476,7 +477,6 @@ void ground(VecPic& p, int w, int h, const HdMenu& m, float u, float ox) {
             };
             vec_rect(s, 0, 0, (float)w, (float)h, 0, 0x000000);
             if (m.state == HD_BRIEFING) window(m.win[0] * SX - 20, m.win[1] * SY - 22, m.win[2] * SX + 40, m.win[3] * SY + 44);
-            else if (m.state == GAME_SELECT) window(150 * SX, 66 * SY, 340 * SX, 90 * SY);
             else if (m.state == HD_LOADING && m.task < 0) loading_scene(c);
             p = s;
             return;
@@ -508,7 +508,7 @@ void arrow(Sheet& s, bool right, float x, float y, bool chosen) {
     s.path(d, x, y, 1, 0xFFEC8A, 0xE0281E, 12);
 }
 
-const float PROMPT_X = 116, PROMPT_ROOM = 212; // the buttons and their words at the left: a column clear of every panel
+const float PROMPT_X = 116, PROMPT_ROOM = 184; // the buttons and their words at the left: a column clear of every panel
 bool prompt(float middle, float y) { return middle < 100 && y >= 50; }
 
 void picture(Sheet& s, const HdMenuPic& q, const HdMenu& m) {
@@ -522,7 +522,7 @@ void picture(Sheet& s, const HdMenuPic& q, const HdMenu& m) {
         }
         if (m.state == OPTIONS) mx = std::max(mx, 166 * SX + 44); // the longest word's stays on the panel
     }
-    if (((q.n >= 246 && q.n < 254) || q.n == 278 || q.n == 279) && m.state != HD_PARK && prompt(q.x + q.w / 2, q.y)) mx = PROMPT_X;
+    if (((q.n >= 246 && q.n < 254) || q.n == 278 || q.n == 279) && m.state != HD_PARK && prompt(q.x + q.w / 2, q.y)) mx = s.side + PROMPT_X;
     if (m.state == TEAM_SELECT && q.n >= 47 && q.n < 56) y += CARD_DOWN, h -= CARD_DOWN;
     const char* t = q.name.empty() ? word(q.n, m.lang) : q.name.c_str();
     const std::string key = q.name + std::to_string(q.n) + "/" + std::to_string(m.lang) + "/" + std::to_string((int)w) + "x" + std::to_string((int)h);
@@ -554,7 +554,7 @@ void picture(Sheet& s, const HdMenuPic& q, const HdMenu& m) {
         if (q.toy >= 0 && hd_item(s.p, q.toy, q.sprite, q.crc, s.X(mx - side / 2), (my - side / 2) * s.u, side * s.u)) return;
         if (q.px) vec_image(s.p, q.px, q.pw, q.ph, s.X(mx - side / 2), (my - side / 2) * s.u, side * s.u, side * s.u);
     } else if (q.n >= 238 && q.n < 246) { // the screen's name
-        if (t) stamp(s, key, 32, 56, 236, 112, [&](Sheet& b) { b.plate(0, TOP, 236, lines_of(t).size() > 1 ? 112.f : 92.f, 26, PLATE_RED); b.words(t, 118, TOP + (lines_of(t).size() > 1 ? 56 : 46), lines_of(t).size() > 1 ? 48 : 56, 204); });
+        if (t) stamp(s, key, s.side + 32, 56, 236, 112, [&](Sheet& b) { b.plate(0, TOP, 236, lines_of(t).size() > 1 ? 112.f : 92.f, 26, PLATE_RED); b.words(t, 118, TOP + (lines_of(t).size() > 1 ? 56 : 46), lines_of(t).size() > 1 ? 48 : 56, 204); });
     } else if (q.n >= 320 && q.n < 360) { // a lesson of the training, from 330 on one that is not chosen; what is counted, from 350 on the chosen one
         const float cw = 152, ch = 126;
         const bool dim = q.n >= 330 && q.n < 340, chosen = q.n < 330 || q.n >= 350;
@@ -591,6 +591,22 @@ void team_name(Sheet& s, const HdMenuText& t) {
     vec_rect(s.p, s.X(x), (my + 29) * s.u, last * s.u, 6 * s.u, 2 * s.u, YELLOW);
 }
 
+// GAME SELECT: the saved game with its team's picture and NEW GAME, or below what can be done with the one chosen (in the
+// game's smaller letters), each on a plate of its own
+const float SAVE_WIDE = 690, SAVE_ROW = 16; // a game's plate; the height of its letters, in the game's pixels
+float save_wide(const HdMenuText& t) { return t.h < SAVE_ROW ? 420 : SAVE_WIDE; }
+void save_plates(Sheet& s, const HdMenu& m) {
+    for (const HdMenuText& t : m.texts) {
+        if (prompt(t.x + t.w / 2, t.y)) continue;
+        const float my = (t.y + t.h / 2) * SY, w = save_wide(t), x = 720 - w / 2;
+        float h = t.h < SAVE_ROW ? 62 : 110, rim = t.h < SAVE_ROW ? 7 : 13;
+        for (const HdMenuPic& q : m.pics)
+            if (q.n >= 266 && q.n < 275 && q.y < t.y && t.y < q.y + q.h) h = q.h * SY + 44;
+        if (t.selected) s.plate(x - rim, my - h / 2 - rim, w + 2 * rim, h + 2 * rim, 26 + rim, PLATE_GOLD);
+        s.plate(x, my - h / 2, w, h, 26, PLATE_NIGHT);
+    }
+}
+
 // a line of the screen's text: in the game's place, but as large and as wide as this drawing has room for
 void line(Sheet& s, const HdMenuText& t, int state, float win_x) {
     if (t.typed) { team_name(s, t); return; }
@@ -598,7 +614,7 @@ void line(Sheet& s, const HdMenuText& t, int state, float win_x) {
     float mx = middle * SX, my = (t.y + t.h / 2) * SY, size = std::clamp(t.h * SY * 1.35f, 34.f, 64.f), room = std::max(t.w * SX * 1.1f, 60.f);
     int align = t.align;
     float edge = align < 0 ? left : right;
-    if (state != HD_PARK && state != HD_BRIEFING && prompt(middle, t.y)) mx = PROMPT_X, room = PROMPT_ROOM, size = 38, align = 0;
+    if (state != HD_PARK && state != HD_BRIEFING && prompt(middle, t.y)) mx = s.side + PROMPT_X, room = PROMPT_ROOM, size = 38, align = 0;
     else if (state == CONTROL && t.y > 78 && t.y < 190) { // the pad's labels, all of one size
         align = middle < 320 ? 1 : -1;
         edge = align > 0 ? 476 : 992;
@@ -613,7 +629,7 @@ void line(Sheet& s, const HdMenuText& t, int state, float win_x) {
     } else if (state == TEAM_SELECT) size = 38, room = 330, my -= 9;
     else if (state == HD_BRIEFING) size = HD_BRIEFING_SIZE, room = t.scroll ? HD_BRIEFING_WIDE + 10 : 2 * (win_x * SX - 32 - mx);
     else if (state == HD_PARK && t.y > 225) room = std::min(room, 290.f); // the row of buttons
-    else if (state == GAME_SELECT) size = 60, room = 640;
+    else if (state == GAME_SELECT) size = t.h < SAVE_ROW ? 46.f : 60.f, room = align ? SAVE_WIDE / 2 + 720 - 40 - left : save_wide(t) - 60;
     else if (state == TEAM_EDIT) { // what is wrong with the name
         size = 54, room = 440;
         const float w = std::max(396.f, std::min(room, vec_text_width(t.s, size)) + 70);
@@ -627,6 +643,34 @@ void line(Sheet& s, const HdMenuText& t, int state, float win_x) {
     const float tw = std::min(room, vec_text_width(t.s, size));
     if (align) mx = align < 0 ? edge + tw / 2 : edge - tw / 2;
     s.text(t.s, mx, my, size, room, t.selected ? YELLOW : t.colour);
+}
+
+// the memory card's question on a plate, its lines as the game breaks them, and under it the answers, each on its own;
+// the lot in the middle of the window
+void card_question(Sheet& s, const HdMenu& m) {
+    const float line = 1.2f, pad = 44, gap = 44, step = 96; // the game's lines, in ours; the answers' distance
+    float size = 48, most = 0, y0 = 1e9f, y1 = 0;
+    int answers = 0;
+    for (const HdMenuText& t : m.texts) {
+        if (t.choice) { answers++; continue; }
+        most = std::max(most, vec_text_width(t.s, size));
+        y0 = std::min(y0, t.y);
+        y1 = std::max(y1, t.y + t.h);
+    }
+    const float words = std::max(0.f, y1 - y0) * SY * line, below = answers ? gap + (float)answers * step : 0;
+    size *= std::min(1.f, 1200 / std::max(1.f, most));
+    const float k = std::min(1.f, 1000 / (words + 2 * pad + below)), w = std::max(700.f, std::min(most, 1200.f) + 2 * pad); // one too long is drawn smaller
+    const float top = 540 - (words + 2 * pad + below) * k / 2;
+    float y = top + (words + 2 * pad + gap + step / 2) * k;
+    if (words > 0) s.plate(720 - w / 2, top, w, (words + 2 * pad) * k, 26, PLATE_NIGHT);
+    for (const HdMenuText& t : m.texts) {
+        if (!t.choice) { s.text(t.s, 720, top + (pad + (t.y + t.h / 2 - y0) * SY * line) * k, size * k, 1200, t.colour); continue; }
+        const float h = 74 * k;
+        if (t.selected) s.plate(720 - 210 - 9, y - h / 2 - 9, 420 + 18, h + 18, 35, PLATE_GOLD);
+        s.plate(720 - 210, y - h / 2, 420, h, 26, PLATE_NIGHT);
+        s.text(t.s, 720, y, 50 * k, 370, t.selected ? YELLOW : t.colour);
+        y += step * k;
+    }
 }
 
 // a mission's tasks on a plate, each in as many lines as it takes; the extra ones smaller and set in, as in the game's picture
@@ -688,10 +732,12 @@ void hd_menu(VecPic& p, int w, int h, const HdMenu& m) {
     if (u != s_stamp_u) { s_stamps.clear(); s_stamp_u = u; }
     if (m.state == HD_PARK) p.size(w, h); // the game's scene shows through
     else ground(p, w, h, m, u, ox);
-    Sheet s{p, u, ox};
+    Sheet s{p, u, ox, m.state >= 0 && m.state < HD_BRIEFING ? -ox / u : 0};
+    if (m.state == HD_CARD) { card_question(s, m); return; }
     const float down = m.state == TEAM_SELECT ? CARD_DOWN : 0;
     // the arrows' red outline goes under the arrow, whichever the game draws first
     if (m.sel[2] > 0) s.plate(m.sel[0] * SX - 16, m.sel[1] * SY - 14 + down, m.sel[2] * SX + 32, m.sel[3] * SY + 28 - down, 40, PLATE_GOLD);
+    if (m.state == GAME_SELECT) save_plates(s, m);
     const bool ask = m.ask[2] > 0;
     const size_t pics = ask ? m.ask_pics : m.pics.size(), texts = ask ? m.ask_texts : m.texts.size();
     if (m.state != HD_LOADING) for (size_t i = 0; i < pics; i++) if (m.pics[i].n < 256 || m.pics[i].n > 257) picture(s, m.pics[i], m);
