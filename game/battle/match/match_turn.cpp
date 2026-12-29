@@ -10,7 +10,6 @@
 #include "pictures.h"
 #include "game/battle/sounds/end_music.h"
 #include "game/battle/sounds/heard.h"
-#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/sounds/sound_steps.h"
 #include "game/online/match_pads.h"
 #include "game/console/psx.h"
@@ -183,9 +182,9 @@ void clear_up(CPU* c) {
     pictures::wait_until_drawn(c);
     pictures::wait_for_vblank(c);
     pictures::count_from_here();
-    sounds::end();
+    sounds_end(c);
     music::stop();
-    sounds::unload();
+    sounds_unload(c);
     setup::cheats.set(MATCH_SETUP, 0);
     battle_storage::back_to_mark(battle_storage::ABOVE);
     battle_storage::back_to_mark(battle_storage::BELOW);
@@ -234,7 +233,7 @@ void match_turn_rules(CPU* c) {
     count_turn();
     run_rules(c);
     picture_for_rules(c);
-    if (has_ended()) sounds::mute();                 // as the picture does (ENG 800A33A4)
+    if (has_ended()) sounds_mute(c);                 // as the picture does (ENG 800A33A4)
     end_music_step();
     sounds_count();
     leave_when_over();

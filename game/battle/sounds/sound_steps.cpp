@@ -81,14 +81,16 @@ void sounds_count() {
     for_each_place(take_order);
 }
 
-void sounds::step(CPU* c) {
+// SYS 8003DEC4: the step of the sounds, the last thing in each step of a battle and in each picture of the menus
+void sounds_step(CPU* c) {
     sounds_count();
     sounds_play(c);
 }
 
 // ---------------------------------------------------------------- the list as a whole
 
-void sounds::clear() {
+// SYS 8003E204: nothing is played, as a battle or the menus are loaded and when a battle is left
+void sounds_clear(CPU*) {
     for (u32 number = 0; number < played_sound::COUNT; number++) {
         const u32 sound = sounds::played(number);
         for (u32 at = 0; at < played_sound::SIZE; at += sizeof(u32)) mem_write32(sound + at, 0);
@@ -100,21 +102,24 @@ void sounds::clear() {
     }
 }
 
-void sounds::end() {
+// SYS 8003E454: a battle is left, and all of it is silent at once
+void sounds_end(CPU* c) {
     sounds_silence();
-    clear();
+    sounds_clear(c);
 }
 
-// The turn's own step of the sounds comes after it. The game made that step here as well: a sound would then be counted twice in
-// one turn
-void sounds::mute() {
+// SYS 8003F35C: nothing is heard any more, from the turn's own step of the sounds on, which comes after it. A pause begins
+// with it, and the picture of a battle that has ended asks for it in every turn. The game made that step here as well: a
+// sound would then be counted twice in one turn
+void sounds_mute(CPU*) {
     for_each_place([](u32 sound) {
         played_sound::loudness_kept.set(sound, played_sound::loudness(sound));
         played_sound::loudness.set(sound, 0);
     });
 }
 
-void sounds::unmute() {
+// SYS 8003F3B4: the pause is over, and the next turn's step lets them be heard
+void sounds_unmute(CPU*) {
     for_each_place([](u32 sound) { played_sound::loudness.set(sound, played_sound::loudness_kept(sound)); });
 }
 
@@ -154,10 +159,3 @@ void sounds::stop(u32 sound) {
     played_sound::pitch.set(sound, played_sound::OVER);
     played_sound::to_start.set(sound, played_sound::TO_STOP);
 }
-
-// ---- still called by their addresses (recomp/sound_steps.inc)
-void sounds_step(CPU* c) { sounds::step(c); }        // SYS 8003DEC4
-void sounds_clear(CPU*) { sounds::clear(); }         // SYS 8003E204
-void sounds_end(CPU*) { sounds::end(); }             // SYS 8003E454
-void sounds_mute(CPU*) { sounds::mute(); }           // SYS 8003F35C
-void sounds_unmute(CPU*) { sounds::unmute(); }       // SYS 8003F3B4

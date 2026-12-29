@@ -4,7 +4,6 @@
 #include "game/recompiled/rec.h"
 
 void sounds_play(CPU* c);                            // the machine's half of the step of the sounds (sound_steps.cpp)
-void sounds_set_loudness(CPU* c);                    // how loud all of it is, as the player chose; a battle was loaded
 void sounds_silence();                               // every sound that is heard stops at once
 
 namespace music {

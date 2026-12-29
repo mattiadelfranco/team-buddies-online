@@ -396,7 +396,8 @@ void load_voices(SoundRoom& room, const Marks& needed) {
 
 }  // namespace
 
-void sounds::load(CPU* c) {
+// SYS 8003DA74 (): a battle's sounds are loaded, and none is being played yet
+void sounds_load(CPU* c) {
     forget_loaded_sounds();
     forget_what_was_said();
     const Present present = look_what_is_there();
@@ -407,12 +408,9 @@ void sounds::load(CPU* c) {
     load_of_vehicles(room);
     load_of_weapons(room, present.weapons);
     load_voices(room, voices);
-    clear();
-    sounds_set_loudness(c);
+    sounds_clear(c);
+    sounds_prepare(c);
 }
 
-void sounds::unload() { forget_loaded_sounds(); }
-
-// ---- still called by their addresses (recomp/sound_steps.inc)
-void sounds_load(CPU* c) { sounds::load(c); }        // SYS 8003DA74
-void sounds_unload(CPU*) { sounds::unload(); }       // SYS 8003DB44
+// SYS 8003DB44 (): a battle is left, and its sounds are not needed any more
+void sounds_unload(CPU*) { forget_loaded_sounds(); }
