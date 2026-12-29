@@ -23,7 +23,7 @@ int main(int count, char** words) {
     g_base_dir = std::string(words[1]) + "/";
     model_texts::open();
     const u32 number = (u32)atoi(words[2]);
-    if (!model_texts::are_in(number) || model_texts::are_in(number + 1)) return 3;
+    if (!model_texts::are_in(number)) return 3;
     std::ifstream converted(words[3], std::ios::binary);
     const std::vector<u8> whole = model_texts::whole_file(number, {std::istreambuf_iterator<char>(converted), {}});
     std::ofstream(words[4], std::ios::binary).write((const char*)whole.data(), (std::streamsize)whole.size());

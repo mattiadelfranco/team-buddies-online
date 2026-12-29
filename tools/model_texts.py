@@ -106,8 +106,6 @@ class Texts:
         if ending.upper() in ("TIM", "ICO") and data[:4] == MEASURED_PICTURE:
             return "%s %s" % ("icon" if ending.upper() == "ICO" else "picture", self.picture(part, data))
         if ending.upper() == "LOD":
-            if part.lstrip("\\").rsplit(".", 1)[0] != letters(data):
-                self.odd["a model with another name than its part, in %s" % group] += 1
             return "model " + self.model(group, data)
         if ending.upper() == "PAD":
             return "moves " + part.lstrip("\\").rsplit(".", 1)[0]

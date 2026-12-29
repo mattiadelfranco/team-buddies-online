@@ -237,8 +237,8 @@ std::vector<u8> whole_file(u32 number, const std::vector<u8>& converted) {
         (thing.kind == Thing::MODEL ? models : pictures).push_back(all.back());
     }
     if (!game_data::is_level(number)) return measures::together(all);
-    // Of a level these are the files of its things: one with the pictures, one with the models
-    return measures::together({{"PICTURES.BND", measures::together(pictures)}, {"MODELS.BND", measures::together(models)}});
+    // Of a level these are the files of its things, which level_gen.cpp asks for by their names
+    return measures::together({{"TIM.BND", measures::together(pictures)}, {"MDL.BND", measures::together(models)}});
 }
 
 } // namespace model_texts

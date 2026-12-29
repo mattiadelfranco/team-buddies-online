@@ -97,7 +97,7 @@ class ModelTexts(unittest.TestCase):
 
     def test_a_level_has_its_pictures_and_its_models_apart(self):
         self.texts.file(LEVEL, "scenery", bind(OF_UNIT[:1] + OF_UNIT[3:4]))
-        self.assertEqual(self.read(LEVEL)[::2], (True, bind([("PICTURES.BND", bind(OF_UNIT[:1])), ("MODELS.BND", bind(OF_UNIT[3:4]))])))
+        self.assertEqual(self.read(LEVEL)[::2], (True, bind([("TIM.BND", bind(OF_UNIT[:1])), ("MDL.BND", bind(OF_UNIT[3:4]))])))
 
     def test_a_file_without_things(self):
         self.texts.file(UNIT, "units", bind([]))
