@@ -318,7 +318,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     than the game's drivers had them
 // 139: the port starts the battles itself: a session's first frames are fewer, and the memory outside a battle is not what the disc's
 //     main program left
-const u16 PROTO = 139; // 4: the frames of a load take no input (netplay_sync);
+// 140: a battle's sounds no longer call the console's sound libraries: what is left under the stack differs; the numbers of the
+//     sounds, the boss's weapon, new and bursting units and the things of a map come from files made from the disc (game data 5)
+const u16 PROTO = 140; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
