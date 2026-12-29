@@ -1,5 +1,6 @@
 // battle_start.cpp - a battle begins without the game's menus: what the launcher, the command line or the host of a session
 // asked for is written where the menus leave it (battle_setup.cpp), and the game goes on as if they had been left.
+#include "battle.h"
 #include "battle_routines.h"
 #include "battle_start.h"
 #include "battle_list.h"
@@ -74,11 +75,11 @@ void write_next_battle(const BattleSetup& battle, int players, const std::vector
     battle_pick(players + battle.cpus, battle.buddies, battle.more != 0);
 }
 
-// SYS 8003A7E4 () -> what comes after the menus: here the next battle is waited for in their place
-void battle_start(CPU* c) {
-    constexpr u32 A_BATTLE_FOLLOWS = 1;
+void battle::wait_for_next(CPU* c) {
     platform_restart_shown();
     if (netplay_active()) session_battle_start(c);
     else offline_battle_start(c);
-    c->r[2] = A_BATTLE_FOLLOWS;
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/battle_start.inc)
+u32 battle_start(CPU* c) { battle::wait_for_next(c); return game_program::PLAYS_BATTLE; }     // SYS 8003A7E4

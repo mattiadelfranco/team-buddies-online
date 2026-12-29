@@ -16,4 +16,11 @@ void count_from_here();
 // From now on a picture waits as a battle's do
 void begin_rhythm();
 
+// What is done with the picture that was made
+enum What : u32 { SCREEN_ON = 1, DRAW = 2, WIPE = 4 };
+void show_and_draw(CPU* c, u32 what);
+void go_to_next(CPU* c, u32 what);    // the picture made is finished and shown when its time has come, and the next begins
+void begin_list(CPU* c);              // of the picture being made: it is empty,
+void begin_commands();                // and so is the room for its commands
+
 }  // namespace pictures
