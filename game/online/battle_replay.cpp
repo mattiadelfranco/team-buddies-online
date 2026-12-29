@@ -1,6 +1,6 @@
 // battle_replay.cpp - playing steps of a battle a second time, unseen (battle_replay.h).
 #include "battle_replay.h"
-#include "game/battle/memory/machine_memory.h"
+#include "game/battle/memory/battle_memory.h"
 #include "game/console/psx.h"
 #include "snapshot.h"
 #include "game/battle/teams/teams.h"
