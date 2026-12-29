@@ -1,5 +1,6 @@
 // vehicles_turret.cpp - turrets. A turret is a vehicle that stands still and has only a
 // gun. One with a seat turns as who sits in it wants; one without looks for an enemy by itself, every second or so.
+// It never shoots through its own team's base: the game's did, and hurt it.
 //
 // What one mission has the player destroy (GOAL_OF_MISSION) is of the same species, though it does not shoot: a shield of
 // light keeps everything out while the scenery that powers it stands.
@@ -10,6 +11,7 @@
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/memory/pad_table.h"
 #include "game/battle/memory/team_table.h"
 #include "game/battle/physics/physics.h"
 #include "game/data/custom_level_routines.h"
@@ -22,6 +24,7 @@
 #include "game/battle/memory/unit_places.h"
 #include "game/data/vehicle_numbers.h"
 #include "vehicles.h"
+#include <algorithm>
 
 namespace vehicles_ours {
 using shots::ONE;
@@ -43,6 +46,23 @@ constexpr s32 STEEPEST = ROUND / 8, STEEPEST_UP = ROUND - STEEPEST;   // no gun 
 
 bool is_goal_of_mission(u32 the_turret) { return vehicle_type::number(vehicle::type(the_turret)) == GOAL_OF_MISSION; }
 
+// ---- its team and that team's base
+// 0 none
+u32 team_of_turret(u32 the_turret) {
+    const s32 number = turret::team(the_turret);
+    return number < 0 ? 0 : team_at((u32)number);
+}
+
+// Whether its own team's base stands between it and a place. The gun turns round the turret's middle, so the line begins
+// there, as high as the muzzle
+bool own_base_before(u32 the_turret, const Vector& place) {
+    const u32 its_team = team_of_turret(the_turret), its_pad = its_team ? team::pad(its_team) : 0;
+    const u32 its_base = its_pad ? pad::base_thing(its_pad) : 0;
+    if (!its_base) return false;
+    const Vector gun = {thing::x(the_turret), weapon::muzzle(vehicle::weapon(the_turret), 1), thing::z(the_turret)};
+    return physics::line_touches(physics::line_between(gun, place), its_base + thing::BODY);
+}
+
 // ---- the parts of nearest_enemy()
 // The nearest of those that are offered to it. It takes no account of how high they are
 struct Nearest {
@@ -61,6 +81,7 @@ bool is_hidden(u32 one) {
     const u32 its_vehicle = unit::vehicle(one);
     return its_vehicle ? hidden_from(its_vehicle, 0, false) : type_of_unit(one).hidden_from(one, 0, false);
 }
+Vector place_of(u32 one) { return vector_at(one + thing::POSITION); }
 bool is_gone(u32 one) { return unit::state_flags(one) & unit::GONE; }
 
 // Three types of unit in the missions, and whoever sits in the boss, are never shot at
@@ -172,8 +193,7 @@ void choose_target(CPU* c, u32 the_turret) {
         lists::watch_once_less(the_turret, before);
         turret::target.set(the_turret, 0);
     }
-    const s32 its_team = turret::team(the_turret);
-    u32 target = nearest_enemy(c, the_turret, its_team < 0 ? 0 : team_at((u32)its_team));
+    u32 target = nearest_enemy(c, the_turret, team_of_turret(the_turret));
     const u32 by_chance = maths::random_number() & BY_CHANCE;
     turret::waits.set(the_turret, (u16)(by_chance + (target ? AT_LEAST : AT_LEAST_ALONE)));
     if (target && shots::kind_of_thing(c, target) == KIND_UNIT && unit::vehicle(target)) target = unit::vehicle(target);
@@ -189,13 +209,27 @@ bool guarded_in_the_way(u32 the_turret, u32 target) {
                                  guarded + thing::BODY);
 }
 
+// Where its gun points now, as far off as the target but no further than it shoots. The gun follows the target step by step:
+// on the way to a new one it can pass over the base
+Vector pointed_at(u32 the_turret, u32 target) {
+    const s32 x = shots::apart(thing::x(target), thing::x(the_turret)), z = shots::apart(thing::z(target), thing::z(the_turret));
+    const s32 reach = weapon_type::reach(weapon::type(vehicle::weapon(the_turret)));
+    const s32 away = std::min(maths::square_root((u32)(x * x) + (u32)(z * z)), reach);
+    const s32 up = shots::sine(vehicle::tilt(the_turret)) * away >> 12;
+    const Vector way = shots::turned_around({0, -up, away}, (s16)thing::heading(the_turret));
+    const Vector gun = shots::get(weapon::muzzle, vehicle::weapon(the_turret));
+    return {thing::x(the_turret) + way.x, gun.y + way.y, thing::z(the_turret) + way.z};
+}
+
 u32 goal_of_its_own(CPU* c, u32 the_turret) {
     const u16 waits = (u16)(turret::waits(the_turret) - 1);
     turret::waits.set(the_turret, waits);
     if ((s16)waits <= 0) choose_target(c, the_turret);
     const u32 target = turret::target(the_turret);
-    if (!target || guarded_in_the_way(the_turret, target)) stop_shooting(the_turret, NO_GUNNER);
-    else begin_to_shoot(c, the_turret, NO_GUNNER);
+    if (!target || guarded_in_the_way(the_turret, target) || own_base_before(the_turret, pointed_at(the_turret, target)))
+        stop_shooting(the_turret, NO_GUNNER);
+    else
+        begin_to_shoot(c, the_turret, NO_GUNNER);
     return target;
 }
 
@@ -277,14 +311,15 @@ void turret_is_hit(CPU* c, u32 the_turret, u32 what) {
     is_hit(c, the_turret, what);
 }
 
-// Whom one without a seat shoots at: the nearest that is not of its team, a Buddy or a unit of the level's.
+// Whom one without a seat shoots at: the nearest that is not of its team nor behind its base, a Buddy or a unit of the level's.
 u32 nearest_enemy(CPU* c, u32 the_turret, u32 its_team) {
     if (mem_read32(MATCH_IS_OVER)) return 0;
     Nearest nearest(the_turret);
     if (const u32 first = first_of(buddy_places())) {
         u32 one = first;
         do {
-            if (!on_its_side(its_team, one) && !is_hidden(one) && !is_spared(one) && !is_gone(one)) nearest.offer(one);
+            if (!on_its_side(its_team, one) && !is_hidden(one) && !is_spared(one) && !is_gone(one) && !own_base_before(the_turret, place_of(one)))
+                nearest.offer(one);
             one = next_of(buddy_places(), one);
         } while (one != first);
     }
@@ -292,7 +327,7 @@ u32 nearest_enemy(CPU* c, u32 the_turret, u32 its_team) {
         u32 one = first;
         do {
             const bool is_enemy = !its_team || teams::unit_is_enemy(its_team, one);
-            if (is_enemy && !is_hidden(one) && !is_gone(one)) nearest.offer(one);
+            if (is_enemy && !is_hidden(one) && !is_gone(one) && !own_base_before(the_turret, place_of(one))) nearest.offer(one);
             one = next_of(placed_unit_places(), one);
         } while (one != first);
     }
