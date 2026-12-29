@@ -19,27 +19,22 @@ from shapes import models, solid
 
 
 def records(data):
-    """[(the mesh it stands for, the record)...] of a file of drawings"""
+    """[((the mesh it stands for, the letters of the model it is only for), the record)...] of a file of drawings"""
     magic, count = struct.unpack_from("<4sI", data)
     assert magic == b"TBHA", "not a file of drawings"
     out, at = [], 8
     for _ in range(count):
         first = at
-        mesh, _, _, flags, looks, corners, nodes = struct.unpack_from("<IH4s4H", data, at)
+        mesh, _, letters, flags, looks, corners, nodes = struct.unpack_from("<IH4s4H", data, at)
         at += 18 + (32 if flags & LAST else 0) + 5 * looks + 12 * corners
         for _ in range(nodes):
             faces, = struct.unpack_from("<H", data, at + 20)
             at += 24
             for _ in range(faces):
                 at += 2 + 2 * data[at + 1]
-        out.append((mesh, data[first:at]))
+        out.append(((mesh, letters), data[first:at]))
     assert at == len(data), "more in the file than its drawings"
     return out
-
-
-def stands_for(record):
-    """The start of a record: its mesh, and the letters of the model's name where two models share that mesh"""
-    return record[:10]
 
 
 def groups():

@@ -1,6 +1,6 @@
 """Statues, temples and what is Japanese: the original's simple shape and parts, with round edges."""
 import math
-from shapes.palette import (AMBER, CLAY, CLAY_INSIDE, CONCRETE, DARK, GLASS_DULL, INK, JADE, JADE_DARK, JADE_NIGHT, JADE_PALE, LACQUER,
+from shapes.palette import (AMBER, CLAY, CLAY_INSIDE, CONCRETE, DARK, GLASS_DULL, LINE, JADE, JADE_DARK, JADE_NIGHT, JADE_PALE, LACQUER,
                             LACQUER_DARK, MARBLE, MARBLE_SHADE, OCHRE, PALE, ROOF_GREEN, SAND, SAND_LIGHT, SAND_SHADE, SAND_WORN, SLATE,
                             SLATE_DARK, SLATE_JADE, SLATE_WARM, STEEL, STONE_WHITE, TEAM, TOTEM, TOTEM_DARK, TOTEM_STONE, WOOD_PALE,
                             flat)
@@ -26,8 +26,8 @@ def needle(half, share):
     top = 1294
     rows = [(0, 221, (-0.58, 0.58)), (221, 442, (0,)), (442, 657, (-0.34, 0.34)), (657, 930, (0,)), (930, top, ())]
     pieces = [pillar(SAND, half, (low, high), 16) for low, high, _ in rows]
-    joints = [through(INK, rect(at * half - 6, at * half + 6, low, high), half + 1) for low, high, joint in rows for at in joint]
-    beds = [pillar(INK, half + 1, (low - 7, low + 7), 0) for low, _, _ in rows[1:]]
+    joints = [through(LINE, rect(at * half - 6, at * half + 6, low, high), half + 1) for low, high, joint in rows for at in joint]
+    beds = [pillar(LINE, half + 1, (low - 7, low + 7), 0) for low, _, _ in rows[1:]]
     return [narrowed(p, 0, top, share, half) for p in pieces + beds + all_round(joints)] + [pyramid(SAND, half * share, (top, 1472))]
 
 
@@ -112,21 +112,21 @@ def sphinx_body():
     back = [(-306, 430), (306, 430), (96, 716), (-96, 716)]
     grown = [(-309, 432), (309, 432), (97, 719), (-97, 719)]
     lean = lambda p: (p[0], p[1], p[2] - max(0, p[1] - 430) * 0.85 * (p[2] - 265) / 1151)
-    upper = [slab(SAND, "z", back, 265, 1410, 20, 24, 3), *(slab(INK, "z", grown, z, z + 12, 0, 20, 3) for z in (560, 900, 1200)),
-             block(INK, (-207, 207), (568, 580), (280, 1412), 1)]
-    lower = [narrowed(p, 0, 440, 0.94, 338) for p in (block(SAND, (-338, 338), (0, 440), (320, 1416), 22), block(INK, (-340, 340), (214, 226), (330, 1418), 1))]
+    upper = [slab(SAND, "z", back, 265, 1410, 20, 24, 3), *(slab(LINE, "z", grown, z, z + 12, 0, 20, 3) for z in (560, 900, 1200)),
+             block(LINE, (-207, 207), (568, 580), (280, 1412), 1)]
+    lower = [narrowed(p, 0, 440, 0.94, 338) for p in (block(SAND, (-338, 338), (0, 440), (320, 1416), 22), block(LINE, (-340, 340), (214, 226), (330, 1418), 1))]
     return lower + [p.each(lean, lambda n: n) for p in upper]
 
 
 def leg(x, half, share, side, lines):
     """A leg as it is seen from its side, narrower upwards about its own middle, and the lines between its stones"""
-    pieces = [slab(SAND, "x", side, -half, half, 26, 40, 3)] + [slab(INK, "x", line, -half - 2, half + 2) for line in lines]
+    pieces = [slab(SAND, "x", side, -half, half, 26, 40, 3)] + [slab(LINE, "x", line, -half - 2, half + 2) for line in lines]
     return [narrowed(p, 0, 440, share, half).moved(x) for p in pieces]
 
 
 def sphinx():
     paw = leg(541, 264, 0.74, [(-842, 0), (-816, 250), (-730, 352), (336, 440), (336, 0)], [rect(-770, 330, 176, 188), rect(-250, -238, 188, 400), rect(-812, -700, 250, 262)])
-    toes = [slab(INK, "x", [(-846, 6), (-820, 236), (-740, 260), (-740, 6)], x - 8, x + 8) for x in (-118, 0, 118)]
+    toes = [slab(LINE, "x", [(-846, 6), (-820, 236), (-740, 260), (-740, 6)], x - 8, x + 8) for x in (-118, 0, 118)]
     paw += [narrowed(p, 0, 440, 0.74, 264).moved(541) for p in toes]
     hind = leg(475, 216, 0.84, [(703, 0), (846, 438), (1398, 438), (1416, 0)], [rect(790, 1408, 318, 330)])
     other = lambda pieces: [p.mirrored() for p in pieces]
@@ -199,7 +199,7 @@ def lantern():
 
 def stone_lantern():
     foot = [pillar(JADE, 145, (0, 84), 12, 0.95), pillar(JADE, 137, (78, 214), 10, 0.6)]
-    panel = all_round([through(INK, rect(-122, 122, 14, 70), 144), through(flat(JADE), rect(-110, 110, 24, 60), 146)])
+    panel = all_round([through(LINE, rect(-122, 122, 14, 70), 144), through(flat(JADE), rect(-110, 110, 24, 60), 146)])
     tower = [pillar(JADE, 122, (204, 578), 14)]
     for y in range(214, 578, 86):
         tower += all_round([through(flat(JADE_DARK), rect(-122, 122, y, y + 38), 123)])
@@ -222,7 +222,7 @@ def pagoda():
                    pillar(SLATE_JADE, ring, (bend - 14, end), 8, inner / ring)]
         teeth = round(eaves / 56)
         places = [eaves * 0.95 * (2 * k + 1 - teeth) / teeth for k in range(teeth)]
-        pieces += all_round([through(INK, [(x - 24, high), (x + 24, high), (x, high + 36)], eaves + 2) for x in places])
+        pieces += all_round([through(LINE, [(x - 24, high), (x + 24, high), (x, high + 36)], eaves + 2) for x in places])
     return whole(0xCD0BF965, pieces + [pillar(LACQUER, 190, (1756, 1862), 14, 0.78)])
 
 
@@ -233,7 +233,7 @@ def baddie():
             block(SLATE_DARK, (-172, 172), (288, 334), (-164, 169), 10)]
     visor = block(DARK, (-172, 172), (428, 540), (40, 171), 10)
     eyes = both(front(flat(SLATE_WARM), [(22, 436), (22, 470), (92, 526), (92, 436)], 10, 3), front(flat(PALE), [(56, 446), (56, 484), (78, 498), (78, 446)], 13, 2))
-    seam = [front(INK, [(-32, 412), (32, 412), (6, 380), (6, 334), (-6, 334), (-6, 380)], 3), front(INK, rect(-5, 5, 130, 288), 2)]
+    seam = [front(LINE, [(-32, 412), (32, 412), (6, 380), (6, 334), (-6, 334), (-6, 380)], 3), front(LINE, rect(-5, 5, 130, 288), 2)]
     buckle = [front(DARK, rect(-60, 60, 246, 316), 12, 6, 14), front(flat(SLATE), rect(-46, 46, 258, 304), 18, 5, 10)]
     arm = both(slab(SLATE, "z", [(150, 356), (258, 300), (286, 204), (150, 182)], -62, 62, 26, 30))
     boots = both(block(SLATE_DARK, (66, 252), (0, 134), (-160, 238), 26)) + [block(SLATE_DARK, (-120, 120), (10, 134), (-160, 170), 16)]
@@ -245,7 +245,7 @@ def thinker():
     column = [turned_on(MARBLE, "y", MIDDLE, [(0, 184), (34, 212), (392, 212)], 14, 24), turned_on(MARBLE, "y", MIDDLE, [(372, 284), (528, 284)], 18, 24)]
     ring = turned_on(flat(MARBLE_SHADE), "y", MIDDLE, [(376, 287), (398, 287)], 0, 24)
     flutes = [block(flat(MARBLE_SHADE), (-17, 17), (70, 350), (190, 214), 1).turned("y", 30 * k) for k in range(12)]
-    studs = [turned_on(look, "z", (0, 462, 0), [(270, r), (out, r)], 0, 12).turned("y", 30 * k + 15) for k in range(12) for look, r, out in ((INK, 36, 287), (flat(MARBLE_SHADE), 27, 290))]
+    studs = [turned_on(look, "z", (0, 462, 0), [(270, r), (out, r)], 0, 12).turned("y", 30 * k + 15) for k in range(12) for look, r, out in ((LINE, 36, 287), (flat(MARBLE_SHADE), 27, 290))]
     lean = lambda p: p.turned("z", 9).turned("x", -18).moved(0, 640, 46)
     body = lean(turned_on(MARBLE, "y", MIDDLE, [(-20, 78), (40, 130), (150, 146), (330, 138), (416, 96), (446, 44)], 60, 24))
     hands = [lean(turned_on(MARBLE, "x", (x, 118, z), [(-50, 42), (0, 64), (50, 42)], 24, 18)) for x, z in ((148, 20), (-150, -10))]
@@ -264,7 +264,7 @@ def booth():
     """A photo booth: a red curtain under a yellow sign, on its back"""
     back = lambda look, x, y, out, r=0: block(look, x, y, (-128 - out, -110), r)
     curtain = both(back(flat(LACQUER), (4, 228), (200, 598), 7, 4), *(back(flat(LACQUER_DARK), (x, x + 18), (200, 598), 10, 2) for x in range(26, 220, 44)))
-    return whole(0x604EA38D, [block(CONCRETE, (-256, 256), (0, 768), (-128, 128), 22), back(INK, (-240, 240), (180, 712), 3, 1), *curtain,
+    return whole(0x604EA38D, [block(CONCRETE, (-256, 256), (0, 768), (-128, 128), 22), back(LINE, (-240, 240), (180, 712), 3, 1), *curtain,
                               back(OCHRE, (-240, 240), (612, 700), 16, 14)])
 
 
@@ -286,22 +286,22 @@ def teeth(columns, w, low, high):
 
 def square_eyes(half, y):
     """Two square eyes, a wide mouth with two rows of teeth"""
-    eyes = [q for x in (-66, 66) for q in ((INK, rect(x - 56, x + 56, 232, 344), 16, 1), (flat(SAND_SHADE), rect(x - 46, x + 46, 244, 332), 12, 3),
+    eyes = [q for x in (-66, 66) for q in ((LINE, rect(x - 56, x + 56, 232, 344), 16, 1), (flat(SAND_SHADE), rect(x - 46, x + 46, 244, 332), 12, 3),
                                            (flat(GLASS_DULL), rect(x - 30, x + 30, 262, 314), 6, 5))]
     mouth = [(-166, 34), (166, 34), (166, 92), (112, 194), (-112, 194), (-166, 92)]
-    return features(half, y, *eyes, (INK, [(u * 1.05, 114 + (v - 114) * 1.1) for u, v in mouth], 8, 1), (flat(TOTEM_DARK), mouth, 6, 3),
+    return features(half, y, *eyes, (LINE, [(u * 1.05, 114 + (v - 114) * 1.1) for u, v in mouth], 8, 1), (flat(TOTEM_DARK), mouth, 6, 3),
                     *teeth((-108, -36, 36, 108), 30, 48, 100), *teeth((-72, 0, 72), 30, 116, 172))
 
 
 def round_eyes(half, y, eye=(42, 62), apart=92, mouth=150, nose=False, look=None):
     """Two round eyes, a mouth with one row of teeth, and maybe two nostrils between the eyes"""
     look, (w, h) = look or OCHRE, eye
-    eyes = [q for x in (-apart, apart) for q in ((INK, oval(x, 276, w + 10, h + 10), 0, 1), (flat(SAND_SHADE), oval(x, 276, w, h), 0, 3),
+    eyes = [q for x in (-apart, apart) for q in ((LINE, oval(x, 276, w + 10, h + 10), 0, 1), (flat(SAND_SHADE), oval(x, 276, w, h), 0, 3),
                                                  (flat(look), oval(x, 276, w * 0.68, h * 0.72), 0, 5))]
     lips = [(-mouth, 40), (mouth, 40), (mouth, 118), (mouth - 30, 160), (30 - mouth, 160), (-mouth, 118)]
     step = (2 * mouth - 50) / 4
-    nostrils = [(INK, rect(x - 13, x + 13, 240, 312), 6, 1) for x in (-22, 22)] if nose else []
-    return features(half, y, *eyes, *nostrils, (INK, [(u * 1.05, 100 + (v - 100) * 1.14) for u, v in lips], 8, 1), (flat(TOTEM_DARK), lips, 6, 3),
+    nostrils = [(LINE, rect(x - 13, x + 13, 240, 312), 6, 1) for x in (-22, 22)] if nose else []
+    return features(half, y, *eyes, *nostrils, (LINE, [(u * 1.05, 100 + (v - 100) * 1.14) for u, v in lips], 8, 1), (flat(TOTEM_DARK), lips, 6, 3),
                     *teeth([step * k for k in (-1.5, -0.5, 0.5, 1.5)], step * 0.42, 62, 128))
 
 

@@ -35,7 +35,7 @@ struct Corner { float p[3], n[3], out[3]; }; // out: its way for the ink around 
 struct Face { u8 look; bool turned; u16 n; u32 first; u32 seen = 0, ink = 0, halo = 0; }; // turned: against its node's plane; seen, ink, halo: where its triangles begin in Arm::order, as it is, grown, and grown more
 struct Node { float n[3], d; int front, back; u32 first, faces; };
 struct Arm {
-    u32 hash = 0, at = 0; char tag[4] = {}; // of two things with one mesh: four letters of the name the loaded model keeps, `at` - 2 before it
+    u32 hash = 0, at = 0; char tag[4] = {}; // of two things with one mesh: four letters of the name the loaded model keeps (is_of_name)
     bool halo = false;                      // a white line around the black one
     bool world = false;                     // a base of one world: a team's look has how much of its colour in `r`, the others take the surroundings' tone
     HdArm when = HdArm::AMID;
@@ -367,6 +367,17 @@ struct Bits {
     }
 };
 
+// Whether the model this mesh is of has the drawing's four letters in its name. They stand `at` - 2 bytes before the mesh
+// in the model the game loaded; in the disc's file, which the level editor reads, some words nearer.
+bool is_of_name(u32 mesh, const Arm& a) {
+    for (int back = a.at - 2; back >= 4; back -= 4) {
+        u32 k = 0;
+        while (k < 4 && (char)mem_read8(mesh - (u32)back + k) == a.tag[k]) k++;
+        if (k == 4) return true;
+    }
+    return false;
+}
+
 } // namespace
 
 int hd_arm_of(u32 hash, u32 mesh) {
@@ -379,9 +390,7 @@ int hd_arm_of(u32 hash, u32 mesh) {
         const Arm& a = s_arms[(size_t)i->second];
         if (a.loose && !g_renderer->hd_textured()) continue;
         if (!a.at) { plain = i->second; continue; }
-        bool same = true;
-        for (u32 k = 0; k < 4; k++) same = same && (char)mem_read8(mesh - a.at + 2 + k) == a.tag[k];
-        if (same) return i->second;
+        if (is_of_name(mesh, a)) return i->second;
         first = i->second;
     }
     return plain >= 0 ? plain : first;
