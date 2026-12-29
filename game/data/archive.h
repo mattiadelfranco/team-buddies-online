@@ -8,7 +8,6 @@ inline constexpr u32 BATTLES = 4;                    // which battles each map h
 inline constexpr u32 TEXT = 13;                      // the game's words, in English
 inline constexpr u32 LEVELS = 513, LEVEL_COUNT = 46; // the maps, a bundle each
 inline constexpr u32 MISSIONS = LEVELS + LEVEL_COUNT;   // the script of each mission's rules
-inline constexpr u32 LOADING_PICTURES = 664;         // of the maps, with their names in English
 inline constexpr u32 TABLES = 954;                   // the game's tables (bundle: TOYS.BIN, the crate recipes, WEAPONS.BIN...)
 inline constexpr u32 MAP_SETTINGS = 955;             // of every map, its crate zones and timed power-ups among them (bundle: LEVELS.BIN)
 inline constexpr u32 UNIT_NUMBERS = 959;             // of map 0's units (bundle of ST*.BIN), then of each map after it
