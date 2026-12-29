@@ -11,7 +11,6 @@ int hd_language();       // 0 English, 1 Italian, 2 Spanish, as shown
 
 // What the game's routine is asked for: where the text starts, the lines between which it is seen, its colour
 struct HdTextAsked { u32 font; int x, y; u32 text; int top, bottom; u32 rgb; };
-HdTextAsked hd_text_asked(const CPU* c);
 
 struct HdTextPart {      // of a line: all of it, or what stands before or after a button
     std::string s;
