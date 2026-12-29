@@ -121,15 +121,19 @@ ThingKind kind_in_view(const Scene& scene, u32 thing) {
     return found == scene.things.end() ? KIND_SCENERY : found->kind;   // its ring is not in the picture either
 }
 
+// A turret is higher than its body: what hangs over that is inside it, and would only show through its open top
+bool hides_pointer(u32 target, ThingKind kind) { return kind == KIND_VEHICLE && vehicle::species(target) == vehicle::TURRET; }
+
 void add_ring(const Scene& scene, const Watcher& watcher, Drawing& drawing) {
     enum Part : u32 { ON_GROUND = 1200, POINTER };   // of the target: numbers that nothing else drawn of it has
     constexpr float OF_ITS_WIDTH = 1.55f, ROOM = 90, SMALLEST = 200, LARGEST = 450;
     const u32 target = unit::target(scene.unit);
     if (!target || unit::state(scene.unit) & unit::FACES_FREELY) return;
+    const ThingKind kind = kind_in_view(scene, target);
     const Measured its_size = measured(target);
     Ring ring;
     ring.size = std::clamp(its_size.half_wide * OF_ITS_WIDTH + ROOM, SMALLEST, LARGEST);
-    ring.side = side_of(scene.unit, {target, kind_in_view(scene, target)});
+    ring.side = side_of(scene.unit, {target, kind});
     ring.is_locked = unit::buttons_held(scene.unit) & unit::KEEP_FACING;
     const V3 middle = its_size.middle;
     if (ring_is_over(scene.unit, target, its_size, watcher.eye, ring.size)) {
@@ -142,7 +146,7 @@ void add_ring(const Scene& scene, const Watcher& watcher, Drawing& drawing) {
     Shapes ground(watcher);
     aim_drawings::add_ring_on_ground(ground, middle, ring);
     for (Triangles& triangles : ground.all) drawing.on_ground({target, ON_GROUND}, std::move(triangles));
-    if (!ring.is_locked) return;
+    if (!ring.is_locked || hides_pointer(target, kind)) return;
     const V3 top = middle + V3{0, its_size.half_high, 0};
     Shapes pointer(watcher);
     aim_drawings::add_pointer(pointer, top, ring);
