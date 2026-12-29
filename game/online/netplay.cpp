@@ -1655,7 +1655,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
     const std::vector<u8>& wset_file = set.numbers;
     u64 wset = 0;
     // the players' Buddy packs: each sends its own here, and gets the others' from here
-    BuddyShare looks(settings_hd(g_settings));
+    BuddyShare looks(g_renderer->hd());
     u64 look[MAX_PLAYERS] = {};       // those that are here, for the Lobby
     u32 look_bytes[MAX_PLAYERS] = {};
     // the host's animations that count in the rules
@@ -2122,7 +2122,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     u64 moves = 0;
     s_session_moves.clear();
     // the players' Buddy packs (Lobby.look), only when they can be seen here
-    const bool see = settings_hd(g_settings);
+    const bool see = g_renderer->hd();
     BuddyShare looks(see);
     u64 look[MAX_PLAYERS] = {};
     memset(have, 0, sizeof have);

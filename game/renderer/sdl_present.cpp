@@ -22,7 +22,7 @@ static int s_vsync = -1;               // the present mode set for g_settings.vs
 static SDL_GPUTexture* s_shot;         // screenshots: the frame drawn again at the window's size, read back
 static SDL_GPUTransferBuffer* s_shot_dl;
 static int s_shot_w, s_shot_h;
-static SDL_GPUTexture* s_image;        // CPU-made pictures (software renderer, 24-bit movies)
+static SDL_GPUTexture* s_image;        // CPU-made pictures (24-bit movies)
 static SDL_GPUTransferBuffer* s_image_up;
 static int s_image_w, s_image_h;
 static SDL_GPUGraphicsPipeline* s_pipe_ov_window, * s_pipe_ov_shot; // the FPS counter's chip (premultiplied alpha)
