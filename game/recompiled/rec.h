@@ -2055,8 +2055,6 @@ enum { HD_AT_NONE, HD_AT_VIEW, HD_AT_SCREEN };
 REC_API void hd_word_place(int at, u32 view);
 REC_API void hd_word_view_end(CPU* c);
 REC_API void hd_word_screen_end(CPU* c);
-REC_API void hd_word_world(bool on);
-REC_API void hd_word_world_end(CPU* c);
 REC_API void hd_word_line(CPU* c);
 REC_API void hd_word_box(int x, int y, int wide, int h);
 REC_API void hd_word_box_end(CPU* c);
@@ -2109,15 +2107,15 @@ REC_API void hd_src_ground_end(CPU* c);
 REC_API void hd_src_sky();            // the game's sky of shaded cells begins
 REC_API void hd_src_far();            // the game's backdrop, or the strip under the rim, begins...
 REC_API void hd_src_far_end(CPU* c);  // ...and ends
-// hd_effect.cpp (the same trial): a thing on the ground, a sprite at a place, the sight, a wave, a puff, a crate that has landed
+// hd_effect.cpp (the same trial): a thing on the ground, a sprite at a place, a wave, a puff, a crate that has landed
 REC_API void hd_fx_sprite(CPU* c);
 REC_API void hd_fx_sprite_end(CPU* c);
 REC_API void hd_fx_shade(CPU* c);
 REC_API void hd_fx_shade_end(CPU* c);
 REC_API void hd_fx_ring(CPU* c);
 REC_API void hd_fx_ring_end(CPU* c);
-REC_API void hd_fx_sight(CPU* c);
-REC_API void hd_fx_sight_end(CPU* c);
+REC_API void hd_fx_mark();            // the game marks something over a view, which the port draws from the battle's memory
+REC_API void hd_fx_mark_end(CPU* c);
 REC_API void hd_fx_chosen(u32 corners);
 REC_API void hd_fx_chosen_end(CPU*);
 REC_API void hd_fx_effect(u32 effect);   // the game draws one of its effects (effects.h), which the port draws from the battle's memory
@@ -2125,14 +2123,8 @@ REC_API void hd_fx_small_effect(u32 effect);
 REC_API void hd_fx_effect_end(CPU* c);
 REC_API void hd_fx_leave_out_thing(); // the crates a pad waits for, which the port draws from the battle's memory
 REC_API void hd_fx_next_crates_end(CPU* c);
-// hd_over.cpp: a mark on the picture begins and ends: the binoculars' corners; the health of the one a medic or a mechanic aims at
-REC_API void hd_over_sight(CPU* c);
-REC_API void hd_over_sight_end(CPU* c);
-REC_API void hd_over_bar(CPU* c, u32 colours);
-REC_API void hd_over_bar_end(CPU* c);
 // a routine that both the HD look and the marks hook has one return hook: the ends of both (hd_source.cpp)
 REC_API void hd_all_view_end(CPU* c);
-REC_API void hd_all_sight_end(CPU* c);
 // battle_mouse.cpp: the mouse aims: a view's camera set; a unit with its pad read, before its pose and at the end of its
 // update; the target the game found for it; the way it walks from where it looks
 REC_API void mouse_aim_view(u32 player);

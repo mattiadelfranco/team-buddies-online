@@ -1,11 +1,10 @@
-// hd_effect.cpp - trial of the HD look (TB_HD): power-ups, shield, sight, explosions, smoke and dust drawn as shapes of the
+// hd_effect.cpp - trial of the HD look (TB_HD): power-ups, shield, explosions, smoke and dust drawn as shapes of the
 // port's own, in the place, size and time the game gives them.
 //
 // As hd_source.cpp does for the models: the game's routines that draw them are hooked (recomp/region_pal.inc), what they
 // draw and where they write it is noted, nothing is written into the game's memory. When the list goes out the game's
-// packets are left out and the port's shapes are drawn at the last of them. What lies on the ground (shadows, the marks of
-// explosions, the sight's ring) is cut into the ground's squares, each piece drawn right after its square, so that hills and models cover it as they do the
-// ground.
+// packets are left out and the port's shapes are drawn at the last of them. What lies on the ground (shadows) is cut into the
+// ground's squares, each piece drawn right after its square, so that hills and models cover it as they do the ground.
 // European build: where things are in memory is in NOTE-EFFETTI.md on the branch hd-tutto.
 #include "game/hd/models/hd_kept.h"
 #include "game/hd/models/hd_solid.h"
@@ -23,7 +22,6 @@
 #include <map>
 #include <unordered_map>
 
-extern u64 g_dbg_frames; // sched.cpp: vblanks
 
 using namespace hd;
 
@@ -82,14 +80,14 @@ View view_now() {
 V3 at_pos(u32 a) { return {(float)(s16)mem_read16(a), (float)-(s16)mem_read16(a + 2), (float)(s16)mem_read16(a + 4)}; }
 float ground(float x, float z) { return -hd_ground_height(x, z); } // up is more
 
-enum Kind { SIGHT, AURA, RING, CHOSEN, SHADE, SHINE, LEFT_OUT, LEFT_OUT_THING };   // SHINE: a spot of light the port's buddies do not have
+enum Kind { AURA, RING, CHOSEN, SHADE, SHINE, LEFT_OUT, LEFT_OUT_THING };   // SHINE: a spot of light the port's buddies do not have
 struct Fx {
     Kind kind;
     View view;
     int views;               // the view's number
     V3 at;
     float size = 0;
-    int what = 0;            // which power-up; sight: 1 locked, 2 one's own, 4 nobody's, 8 over the target; smoke: 1 dark
+    int what = 0;            // which power-up; smoke: 1 dark
     float high = 0;
     V3 to{};                 // where it flies; a beam: its end
     V3 up{};                 // a ring: its other way out
@@ -394,120 +392,6 @@ void draw_mark(const View& v, V3 p, const Mark& m) {
 }
 
 // ---------------------------------------------------------------- the effects
-const float ITEM_K = 122; // the game's icon is 256 high
-float turning() { return (float)(g_dbg_frames % 400) * TAU / 400; }
-
-// the sight: four pieces and four arrows on the ground round the target, a pointer over a locked one
-const Rgb (&sight_colours(int what))[4] {
-    static const Rgb C[3][4] = {{hex(0x8c1206), hex(0xe62c16), hex(0xff5c34), hex(0xffc2a4)}, {hex(0x0a4a94), hex(0x1f97e6), hex(0x62c6f6), hex(0xd8f6ff)},
-                                {hex(0xa05c04), hex(0xf5b01c), hex(0xffd22e), hex(0xfff3ae)}};
-    return C[what & 2 ? 1 : what & 4 ? 2 : 0]; // as in the game: another side's red, one's own blue, nobody's yellow
-}
-void bodies(const View& v, const std::vector<std::pair<const Solid*, std::function<V3(V3)>>>& all, const Rgb (&c)[4], float unit_size) { // one line around all, then each
-    for (int pass = 0; pass < 2; pass++) for (const auto& [s, to] : all) for (const Hull& h : s->hulls) {
-        const V3 mid = to({0, 0, 0});
-        const float w = v.line(mid, (pass ? 3.4f : 6.5f) * PX) / unit_size;
-        for (size_t i = 0; i < h.t.size(); i++) {
-            const auto& t = h.t[i];
-            V3 p[3];
-            for (int k = 0; k < 3; k++) p[k] = to(h.p[(size_t)t[(size_t)k]] + h.out[(size_t)t[(size_t)k]] * w);
-            if (dot(to(h.face[i]) - mid, v.eye - p[0]) >= 0) continue;
-            const Rgb q = c[pass ? 3 : 0];
-            tri(v, p[0], q, p[1], q, p[2], q);
-        }
-    }
-    std::vector<int> order;
-    for (const auto& [s, to] : all) {
-        const V3 mid = to({0, 0, 0});
-        std::vector<std::pair<float, int>> far_;
-        for (int i = 0; i < (int)s->t.size(); i++) {
-            const Tri& t = s->t[(size_t)i];
-            const V3 p = to(t.p[0]);
-            if (!t.ink && dot(to(t.face) - mid, v.eye - p) > 0) far_.push_back({-len(v.eye - to((t.p[0] + t.p[1] + t.p[2]) * (1 / 3.f))), i});
-        }
-        std::sort(far_.begin(), far_.end());
-        for (const auto& k : far_) {
-            const Tri& t = s->t[(size_t)k.second];
-            const float l = .5f + .5f * dot(unit(to(t.face) - mid), LIGHT);
-            const Rgb q = bright(mix(c[1], c[2], smooth(.45f, .95f, l)), lin(.72f, 1, smooth(.2f, .7f, l)));
-            tri(v, to(t.p[0]), q, to(t.p[1]), q, to(t.p[2]), q);
-        }
-    }
-}
-void draw_sight_ring(const Fx& f) {
-    static const Solid arc_ = [] {
-        std::vector<P2> q;
-        const float A = .52f;
-        for (int i = 0; i <= 16; i++) { const float a = PI / 2 - A + 2 * A * (float)i / 16; q.push_back({std::cos(a), std::sin(a)}); }
-        for (int i = 0; i <= 16; i++) { const float a = PI / 2 + A - 2 * A * (float)i / 16; q.push_back({.8f * std::cos(a), .8f * std::sin(a)}); }
-        return slab(q, .12f, .03f);
-    }(), tip = slab({{0, .60f}, {.19f, .92f}, {-.19f, .92f}}, .12f, .03f);
-    std::vector<std::pair<const Solid*, std::function<V3(V3)>>> all;
-    const float turn = f.what & 1 ? turning() : 0;
-    const float y = ground(f.at.x, f.at.z);
-    for (int i = 0; i < 8; i++) {
-        const float a = (float)i * PI / 4 + turn, c = std::cos(a), s = std::sin(a);
-        all.push_back({i % 2 ? &tip : &arc_, [=, &f](V3 p) { return V3{f.at.x + (c * p.x - s * p.y) * f.size, y + 6 + (p.z + .08f) * f.size, f.at.z + (s * p.x + c * p.y) * f.size}; }});
-    }
-    part(0);
-    bodies(f.view, all, sight_colours(f.what), f.size);
-}
-// The same ring at the middle of a target that would hide it, facing the screen and in front of all. Flat, its triangles always in
-// one order, which the pictures between two of the game's need (interp.cpp).
-void draw_sight_over(const Fx& f) {
-    const V3 z = unit(f.view.eye - f.at), x = unit(cross({0, 1, 0}, z)), up = cross(z, x);
-    const Rgb (&c)[4] = sight_colours(f.what);
-    const float turn = f.what & 1 ? turning() : 0;
-    const size_t from = s_out.size();
-    part(0);
-    auto spot = [&](float a, float r, int pass) {
-        const float s = std::sin(a) * r;
-        put(f.view, f.at + (x * (std::cos(a) * r) + up * s) * f.size, pass == 0 ? c[0] : pass == 1 ? c[3] : mix(c[1], c[2], smooth(-.6f, .9f, s)));
-    };
-    for (int pass = 0; pass < 3; pass++) {
-        const float w = pass < 2 ? f.view.line(f.at, (pass ? 3.4f : 6.5f) * PX) / f.size : 0;
-        for (int i = 0; i < 4; i++) {
-            const float a = PI / 2 + turn + (float)i * PI / 2, A = .52f + w, in = .8f - w, out = 1 + w;
-            for (int k = 0; k < 12; k++) {
-                const float p = a - A + 2 * A * (float)k / 12, q = p + 2 * A / 12;
-                spot(p, in, pass); spot(p, out, pass); spot(q, out, pass);
-                spot(p, in, pass); spot(q, out, pass); spot(q, in, pass);
-            }
-            const float b = a + PI / 4, low = .60f - 1.96f * w, high = .92f + w, side = .19f + 1.58f * w, r = std::hypot(high, side), d = std::atan2(side, high);
-            spot(b, low, pass); spot(b - d, r, pass); spot(b + d, r, pass);
-        }
-    }
-    for (size_t i = from; i < s_out.size(); i++) s_out[i].w = .05f;
-}
-void draw_sight_pointer(const Fx& f) {
-    static const Solid drop = [] { // four sides, a point below: two pyramids' worth of a turned profile
-        Solid s;
-        Hull h;
-        const float P[2] = {.06f, .20f};
-        h.p = {{0, -.40f, 0}};
-        for (float y : P) for (int i = 0; i < 4; i++) { const float a = (float)i * PI / 2; h.p.push_back({.30f * std::sin(a), y, .30f * std::cos(a)}); }
-        for (int i = 0; i < 4; i++) { const int a = 1 + i, b = 1 + (i + 1) % 4; h.t.push_back({0, b, a}); h.t.push_back({a, b, b + 4}); h.t.push_back({a, b + 4, a + 4}); }
-        h.t.push_back({5, 6, 7}); h.t.push_back({5, 7, 8});
-        for (auto& t : h.t) {
-            V3 n = unit(cross(h.p[(size_t)t[1]] - h.p[(size_t)t[0]], h.p[(size_t)t[2]] - h.p[(size_t)t[0]]));
-            if (dot(n, h.p[(size_t)t[0]] + h.p[(size_t)t[1]] + h.p[(size_t)t[2]]) < 0) n = n * -1;
-            h.face.push_back(n);
-            Tri q{};
-            for (int k = 0; k < 3; k++) { q.p[k] = h.p[(size_t)t[(size_t)k]]; q.n[k] = n; }
-            q.face = n;
-            s.t.push_back(q);
-        }
-        for (V3 p : h.p) h.out.push_back(unit(p));
-        s.parts.push_back({{255, 255, 255}, 1});
-        s.hulls.push_back(h);
-        return s;
-    }();
-    const float t = turning(), c = std::cos(t + .6f), s = std::sin(t + .6f), k = f.size, y = f.high + k * (.52f + .09f * std::sin((float)(g_dbg_frames % 50) * TAU / 50));
-    part(0);
-    bodies(f.view, {{&drop, [=, &f](V3 p) { return V3{f.at.x + (c * p.x - s * p.z) * k, y + p.y * k, f.at.z + (s * p.x + c * p.z) * k}; }}}, sight_colours(f.what), k);
-}
-
-// ---------------------------------------------------------------- what is shot
 void draw_aura(const Fx& f) { // the light behind a Mega buddy: the shape of the game's SPARK, a round glow with a ray up and one down, without its square
     static const float TURN[8] = {0, 4, 9, 15, 23, 36, 53, 72}; // from the ray, degrees
     static const float FAR_[9] = {0, .19f, .25f, .31f, .375f, .44f, .53f, .63f, .72f}, LIT[9] = {31, 30, 28, 24, 18, 12, 6, 2, 0};
@@ -601,13 +485,6 @@ void draw_shade(const Fx& f) {
         const V3 there = way.y < 0 ? eye + way * ((middle.y - eye.y) / way.y) : middle;
         return on_ground(there.x, there.z);
     });
-}
-void lay(const Fx& f) { // the part of it on the ground
-    switch (f.kind) {
-    case SHADE: draw_shade(f); break;
-    case SIGHT: draw_sight_ring(f); break;
-    default: break;
-    }
 }
 void cut_squares(int views) {
     struct C { V3 p; Rgb c; float a; };
@@ -713,54 +590,6 @@ void hd_fx_ring(CPU* c) { // from radius a0 to a1, colours a2 and a3: the one th
 }
 void hd_fx_ring_end(CPU*) { if (s_open && s_now.kind == RING) close(); }
 
-// The rings of now: whose the target is, and whether it hides a ring on the ground, settled when it becomes the target.
-struct Aimed { bool over; int side; u64 when; };
-static std::map<std::pair<u32, u32>, Aimed> s_aimed; // by player and target
-static Aimed* s_aim;
-static bool hides_ring(const View& v, V3 foot, float round, float high, float ring) { // more than a quarter of it, from the eye
-    int hidden = 0;
-    for (int k = 0; k < 32; k++) {
-        const V3 p = foot + V3{std::cos((float)k * TAU / 32), 0, std::sin((float)k * TAU / 32)} * ring, way = unit(v.eye - p);
-        for (float d = 0; way.y * d < high && d < 3 * ring; d += std::max(8.f, round / 4)) {
-            const V3 q = p + way * d - foot;
-            if (q.x * q.x + q.z * q.z < round * round) { hidden++; break; }
-        }
-    }
-    return hidden > 8;
-}
-void hd_fx_sight(CPU* c) { // round the target a1; a2: 0 it can be locked, 1 it is, 2 no target
-    if (!s_view || s_open) return;
-    if (!c->r[5] || (c->r[6] & 0xFFFF) > 1) return;
-    const u32 box = c->r[5] + 104, kind = mem_read32(box + 16);
-    auto half = [&](u32 o) { return (float)(s16)mem_read16(box + o); };
-    const V3 o = at_pos(c->r[5] + 8), mid = {o.x, -half(6), o.z};
-    const float up = kind == 0 ? half(52) : kind == 1 ? half(54) / 2 : kind == 3 ? half(50) / 2 : 128, wide = kind <= 1 ? half(52) : std::max(half(48), half(52)) * .6f;
-    open(SIGHT, mid);
-    s_now.size = std::clamp(wide * 1.55f + 90, 200.f, 450.f); // a larger target hides it
-    s_now.high = mid.y + up;
-    s_now.what = (int)(c->r[6] & 1);
-    for (auto a = s_aimed.begin(); a != s_aimed.end();) a = g_dbg_frames - a->second.when > 30 || g_dbg_frames < a->second.when ? s_aimed.erase(a) : std::next(a);
-    const auto [a, fresh] = s_aimed.try_emplace({c->r[4], c->r[5]}, Aimed{});
-    s_aim = &a->second;
-    s_aim->when = g_dbg_frames;
-    if (fresh) s_aim->over = hides_ring(s_now.view, mid - V3{0, up, 0}, kind == 3 ? (half(48) + half(52)) * .275f : wide, 2 * up, s_now.size * .9f);
-    if (!s_aim->over) return;
-    // as large as the game's: 32 of its 256 lines, locked it comes and goes between 27 and 39
-    const float lines = s_now.what & 1 ? 33.f + 5.7f * std::sin((float)(mem_read32(ra(0x800C048Cu)) & 63) * TAU / 64) : 32.f;
-    s_now.what |= 8;
-    s_now.size = s_now.view.line(mid, lines / 2 * 240 / (float)gpu_display().h);
-}
-void hd_fx_sight_end(CPU*) {
-    if (!s_open || s_now.kind != SIGHT) return;
-    if (prim_pos() > s_now.lo && s_aim) { // its colour says whose the target is; a locked one's flashes, white every fourth time
-        const u32 k = mem_read32(0x80000000u | (s_now.lo + 4));
-        const bool r = k & 0x80, g = k & 0x8000, b = k & 0x800000;
-        if (!(r && g && b)) s_aim->side = b ? 2 : g ? 4 : 0;
-        s_now.what |= s_aim->side;
-    }
-    close();
-}
-
 // The game draws one of its effects: the port draws those from the battle's memory (scene_effects.h), so the packets are left out.
 // The story map, which is no battle's view, keeps the game's
 static void leave_out() { if (s_view && !s_open && hd_src_in_battle_view()) open(LEFT_OUT, {0, 0, 0}); }
@@ -776,6 +605,10 @@ void hd_fx_effect_end(CPU*) {
     scene_check_effect_ends();
     if (s_open && s_now.kind == LEFT_OUT) close();
 }
+
+// The marks over a view are drawn from there too (scene_aim.h, scene_numbers.h)
+void hd_fx_mark() { leave_out(); }
+void hd_fx_mark_end(CPU*) { if (s_open && s_now.kind == LEFT_OUT) close(); }
 
 void hd_fx_chosen(u32 corners) { // ROT 800C6964, the frame round the chosen crate: the eight corners of the crate, in the world
     if (!s_view || s_open) return;
@@ -799,6 +632,7 @@ void hd_fx_leave_out_thing() {
     if (s_view) open(LEFT_OUT_THING, {0, 0, 0});
 }
 void hd_fx_thing_ends() { if (s_open && s_now.kind == LEFT_OUT_THING) close(); }
+bool hd_fx_leaves_out() { return s_open && (s_now.kind == LEFT_OUT || s_now.kind == LEFT_OUT_THING); }
 void hd_fx_next_crates_end(CPU*) { hd_fx_thing_ends(); }
 void hd_fx_object(u32 object, int number) { // that crate drawn, as model `number`
     if (!s_view) return;
@@ -850,17 +684,16 @@ void hd_fx_sent(const std::function<std::pair<u32, u32>(int)>& first_last) {
             continue;
         }
         if (f.age != 100) continue;
-        if (f.kind == CHOSEN || (f.kind == SIGHT && f.what & 8)) { due(i); continue; }
-        if (f.kind != SHADE && (f.kind != SIGHT || (f.what & 1))) due(i);
+        if (f.kind == CHOSEN) { due(i); continue; }
         s_flat.clear();
         s_lay = true;
-        lay(f);
+        draw_shade(f);
         s_lay = false;
         const auto before = s_cameras.find(f.views - hd_src_views_of_a_frame()); // every view of a frame has a list of its own: this one's, a frame before
         if (g_interp_on && before != s_cameras.end() && len(before->second.eye - f.view.eye) < 1500)
             for (Flat& t : s_flat) {
                 t.was = &before->second;
-                if (f.kind == SHADE) t.came = f.to;
+                t.came = f.to;
             }
         cut_squares(f.views);
     }
@@ -926,7 +759,6 @@ const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, bool before, const HdVerte
             const Fx& f = s_sent[(size_t)k.fx];
             const size_t drawn = s_out.size();
             switch (f.kind) {
-            case SIGHT: if (f.what & 8) draw_sight_over(f); else draw_sight_pointer(f); break;
             case AURA: draw_aura(f); break;
             case CHOSEN: draw_chosen(f); break;
             case RING: draw_ring(f, k.how != BEHIND); break;

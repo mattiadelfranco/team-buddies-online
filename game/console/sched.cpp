@@ -360,8 +360,6 @@ static void dma_run(int n) {
         const bool tr = dma_trace && gpu_tracing();
         if (tr) plog("dma list @%08X\n", addr);
         const bool views = view_list_begin(); // online: the list may hold another player's view
-        hd_over_list_begin();                  // the marks over things (hd_over.cpp)
-        static std::vector<HdVertex> mark;
         gpu_hd_list();
         { const TimingScope timing(TIME_LIST); hd_src_list(addr); } // the HD look: what each packet is (hd_source.cpp)
         const HdView* in_world = nullptr;      // the view that began and whose world has not all been drawn
@@ -370,12 +368,6 @@ static void dma_run(int n) {
             buf.resize(cnt);
             for (u32 k = 0; k < cnt; k++) buf[k] = r32(at + 4 + k * 4);
             g_gpu_skip_draw = views && cnt && view_packet(at, buf.data(), cnt);
-            // asked for the ones left out too: a mark that counts as not sent would take the next frame's packets
-            if (cnt && hd_over_packet(at, mark) && !g_gpu_skip_draw) {
-                g_gpu_packet = at;
-                gpu_hd_model(mark);
-                g_gpu_skip_draw = true;
-            }
             const HdView* const view = cnt && !g_gpu_skip_draw ? hd_src_view_at(at) : nullptr;
             if (view && view->islands) gpu_hd_backdrop(*view); // the story map's first packet is one of its things
             if (cnt && !g_gpu_skip_draw) g_gpu_skip_draw = hd_src_hidden(at);
@@ -419,7 +411,6 @@ static void dma_run(int n) {
         g_hud_src = HUD_SRC_NONE;
         g_hud_mark = 0;
         hud_src_list_end();
-        hd_over_list_end();
         if (views) view_list_end();
         c.madr = 0x00FFFFFF;
         dma_finish(n);

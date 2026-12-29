@@ -15,6 +15,7 @@ namespace effect_shapes {
 using hd::Rgb, hd::V3, hd::hex, hd::mix, hd::unit, hd::cross, hd::dot, hd::len;
 
 constexpr float PI = 3.14159265f, TAU = 2 * PI;
+constexpr float LINE_OF_DRAWINGS = 0.8f / 4.4f;    // lines of a 240 line picture for a dot of the drawings, whose ink was 4.4 wide
 const V3 LIGHT = unit({-0.683f, 0.75f, -0.347f});  // where the light comes from, the same in every battle
 
 // ---------------------------------------------------------------- numbers
@@ -40,6 +41,7 @@ public:
     V3 eye;
     float ahead(V3 at) const;                      // how far before the camera it is, below 0 behind
     float lines(V3 at, float count) const;         // how long so many lines, of a picture of 240, are there
+    float across() const;                          // how many of the picture's dots across are as long as one of them down
     // Nothing of a square card at `at` that faces the watcher and reaches `reach` from its middle is in the picture
     bool misses(V3 at, float reach) const;
     // How a picture there lies: to its right and upwards as it is seen, turned by an angle the other way round from a clock
@@ -52,7 +54,7 @@ private:
     Seen seen(V3 at) const;
     SceneCamera camera_;
     Card along_picture_{};
-    double height_ = 1;                            // how long one upwards is in the camera's own matrix
+    double width_ = 1, height_ = 1;                // how long one to the right and one upwards are in the camera's own matrix
 };
 
 // ---------------------------------------------------------------- triangles

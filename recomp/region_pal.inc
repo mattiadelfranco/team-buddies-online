@@ -8,7 +8,7 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x800ACF08u, "rt_hook_frustum_planes"},
     {"ENG", 0x80055600u, "mouse_aim_unit_end"},   // a unit's update (battle_mouse.cpp)
     // the HD look: a view, a part of a model, what lies beyond the rim (hd_source.cpp); the HUD, the words and the marks the
-    // port draws (hd_words.cpp, hd_over.cpp). A routine has one hook: hd_all_* run the ends of both
+    // port draws (hd_words.cpp). A routine has one hook: hd_all_* run the ends of both
     {"ENG", 0x800A59B8u, "hd_all_view_end"},
     {"ENG", 0x80098F30u, "hd_src_objects_end"},
     {"ENG", 0x80096D90u, "hd_src_part_end"},
@@ -22,16 +22,17 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x8008CC70u, "hd_fx_effect_end"},
     {"ROT", 0x800C6964u, "hd_fx_chosen_end"},
     {"ENG", 0x8008E858u, "hd_fx_effect_end"},
-    {"ENG", 0x8009F798u, "hd_all_sight_end"},
-    {"ENG", 0x80094E9Cu, "hd_over_bar_end"},
+    {"ENG", 0x8009F798u, "hd_fx_mark_end"},
+    {"ENG", 0x800A069Cu, "hd_fx_mark_end"},
+    {"ENG", 0x8009CE94u, "hd_fx_mark_end"},
     // and the effects (hd_effect.cpp): sprite, ring, wave, beam, what flies
     {"GAME", 0x801044B4u, "weapon_set_weapon_end"},
     {"ENG", 0x800742E8u, "weapon_set_names_end"},   // the toys' names: a weapon set's   // a weapon made for a battle: the marks a weapon set gives it
     {"ENG", 0x800A2EF0u, "hd_word_screen_end"},
     {"TUTO", 0x8011C468u, "hd_word_screen_end"},
     {"ENG", 0x800B04D0u, "hd_word_box_end"},
-    {"ENG", 0x80097690u, "hd_word_world_end"},
-    {"ENG", 0x80097720u, "hd_word_world_end"},
+    {"ENG", 0x80097690u, "hd_fx_mark_end"},
+    {"ENG", 0x80097720u, "hd_fx_mark_end"},
     {"ENG", 0x8008F188u, "hd_fx_sprite_end"},
     {"ENG", 0x8008EDC0u, "hd_fx_shade_end"},
     {"ENG", 0x8008EE84u, "hd_fx_shade_end"},
@@ -357,8 +358,7 @@ static Hook k_entry_hooks[] = {
 #include "models.inc"
 #include "view.inc"
 #include "ai.inc"
-    // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
-    // on the picture (hd_over.cpp)
+    // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp) and the words of a battle (hd_words.cpp)
     {"ENG", 0x800A59B8u, "hd_src_view(c->r[4], c->r[6]); hud_src_view(c->r[4], c->r[5], c->r[6]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
     {"ENG", 0x80096D90u, "hd_src_part();"},
     {"ENG", 0x8009B0F0u, "hd_src_part();"},
@@ -375,7 +375,12 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8008EDC0u, "hd_fx_shade(c);"},
     {"ENG", 0x8008EE84u, "hd_fx_shade(c);"},
     {"ENG", 0x80088398u, "hd_fx_ring(c);"},
-    {"ENG", 0x8009F798u, "hd_over_sight(c); hd_fx_sight(c);"},
+    // what the game marks over a view (scene_aim.h, scene_numbers.h): the sight, the life of whom one can heal, the black bands, seconds
+    {"ENG", 0x8009F798u, "hd_fx_mark();"},
+    {"ENG", 0x800A069Cu, "hd_fx_mark();"},
+    {"ENG", 0x8009CE94u, "hd_fx_mark();"},
+    {"ENG", 0x80097690u, "hd_fx_mark();"},
+    {"ENG", 0x80097720u, "hd_fx_mark();"},
     {"ENG", 0x800889C4u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8008E858u, "hd_fx_effect(c->r[4]);"},
     {"ENG", 0x8008CC70u, "hd_fx_effect(c->r[4]);"},
@@ -413,8 +418,6 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800A2EF0u, "hd_word_place(HD_AT_SCREEN, 0);"},
     {"TUTO", 0x8011C468u, "hd_word_place(HD_AT_SCREEN, 0);"},
     {"ENG", 0x800B04D0u, "{ const u32 q = c->r[4]; hd_word_box((s16)mem_read16(q) - 16, (s16)mem_read16(q + 2) - 8, (s16)mem_read16(q + 4) + 32, (s16)mem_read16(q + 6) + 16); }"},
-    {"ENG", 0x80097690u, "hd_word_world(true);"},
-    {"ENG", 0x80097720u, "hd_word_world(true);"},
     {"ENG", 0x80094480u, "hd_word_number(c);"},
     {"ENG", 0x8008EF48u, "hd_page_medal(c);"},
     // LOADING; a level's picture (8004D8C8, the level: +6 its map, +28 0 a battle); the bar goes
@@ -438,7 +441,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80095534u, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095288u, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095740u, "hud_src_enter(HUD_SRC_BARS, 0);"},
-    {"ENG", 0x80094E9Cu, "hud_src_bar(c); if (c->r[31] == 0x800A0A7Cu) hd_over_bar(c, 0x800BCAA8u);"},
+    {"ENG", 0x80094E9Cu, "hud_src_bar(c);"},
     {"ENG", 0x800940D8u, "hud_src_enter(HUD_SRC_STATS, c->r[4]);"},
     {"ENG", 0x800945A8u, "hud_src_enter(HUD_SRC_STATS_ICON, c->r[4]);"},
     {"ENG", 0x800944F4u, "hud_src_enter(HUD_SRC_TIMER, c->r[4]);"},
