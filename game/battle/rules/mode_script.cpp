@@ -2,10 +2,13 @@
 // endings (game_records.h; where they are: mode_lists.cpp, what they do: mode_rules.cpp). The script itself, record by record,
 // is described in the level editor's docs/FORMATS.md, "Mission script": here, what of it goes where.
 #include "rules.h"
-#include "game/battle/map/level_parts.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/map/ground.h"
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/physics/physics.h"
 #include "game/battle/teams/teams.h"
+#include "game/battle/vehicles/vehicles.h"
 
 namespace {
 
@@ -18,11 +21,6 @@ const u32 TEAMS_THAT_SCORE = ra(0x800C04B0u);        // how many teams the battl
 
 const u32 SENSOR_ROUTINES = ra(0x800C6558u);         // the tables of the routines of a sensor (sensor::routines),
 const u32 ZONE_SENSOR_ROUTINES = ra(0x800C6538u);    // of one with zones,
-const u32 RULE_ROUTINES = ra(0x800C6598u);           // and of a rule (rule::routines)
-
-const u32 ROUTINE_NEAREST_SCENERY = ra(0x800ABD20u); // (where it goes, -> a place, 0, how far at most)
-const u32 ROUTINE_NEAREST_VEHICLE = ra(0x800F27D0u); // (-> a place, 0) -> it
-const u32 ROUTINE_BODY_RADIUS = ra(0x80081428u);     // (a body)
 
 // The script's lists, one after the other: each reads its numbers and goes on
 class Reader {
@@ -46,10 +44,10 @@ s16 from_far_end(u32 z) { return (s16)(MAP_HZ - (z << HALF_TILE_SHIFT)); }
 u32 last_half_tile() { return MAP_H * 2 - 1; }
 s16 row_from_near_end(u32 z) { return (s16)(((last_half_tile() - z) << HALF_TILE_SHIFT) - MAP_HZ); }
 
-void put_on_ground(CPU* c, u32 place, s16 x, s16 z) {
+void put_on_ground(u32 place, s16 x, s16 z) {
     position::x.set(place, x);
     position::z.set(place, z);
-    position::y.set(place, (s16)ground_height(c, place));
+    position::y.set(place, (s16)view_ours::height_under(shots::vector_at(place)));
 }
 
 // ---------------------------------------------------------------- the sensors
@@ -140,18 +138,15 @@ void read_zones(u32 some_sensor, Reader script) {
 // ---------------------------------------------------------------- the rules
 // The scenery it switches or that must be wrecked first. What the rule gives is shown in the middle of them; the game has the
 // last one's place only, and divides that
-void read_objects(CPU* c, u32 some_rule, Reader& script) {
-    constexpr u32 ANY_DISTANCE = 0x7FFFFFFF, FOUND_AT = 8;
-    const StackRoom room(c, 2 * position::SIZE);
-    const u32 place = room.address();
+void read_objects(u32 some_rule, Reader& script) {
+    constexpr u32 ANY_DISTANCE = 0x7FFFFFFF;
     const u32 count = rule::object_count(some_rule);
     for (u32 i = 0; i < count; i++, script.go_on(2)) {
         const s16 x = across(script.word(0)), z = from_far_end(script.word(1));
         rule::shown_x.set(some_rule, x);
         rule::shown_z.set(some_rule, z);
-        put_on_ground(c, place, x, z);
-        call_game(c, ROUTINE_NEAREST_SCENERY, place + FOUND_AT, place, 0, ANY_DISTANCE);
-        const u32 object = mem_read32(place + FOUND_AT);
+        const s32 height = view_ours::height_under({x, 0, z});
+        const u32 object = terrain::nearest_target({x, height, z}, 0, ANY_DISTANCE).thing;
         rule::objects.set(some_rule, i, object);
         lists::start_to_watch(some_rule, object);
     }
@@ -167,12 +162,12 @@ bool waits_for_zone(u32 some_rule) {
 }
 
 // What stands in a zone to take is a little slimmer, so that one can get round it
-void slim_objects(CPU* c, u32 some_rule) {
+void slim_objects(u32 some_rule) {
     constexpr u32 KEPT = 1845;                       // of 2048
     for (u32 i = 0; i < rule::object_count(some_rule); i++) {
         const u32 its_body = rule::objects(some_rule, i) + thing::BODY;
         if (body::shape(its_body) != body::PILLAR) continue;
-        const u32 radius = (call_game(c, ROUTINE_BODY_RADIUS, its_body) * KEPT >> 11) & 0xFFFF;
+        const u32 radius = ((u32)physics::radius_of(its_body) * KEPT >> 11) & 0xFFFF;
         body::radius.set(its_body, (u16)radius);
         body::radius_squared.set(its_body, radius * radius);
     }
@@ -182,8 +177,8 @@ void read_vehicles(CPU* c, u32 some_rule, Reader& script) {
     const StackRoom room(c, position::SIZE);
     const u32 place = room.address();
     for (u32 i = 0; i < rule::vehicle_count(some_rule); i++, script.go_on(2)) {
-        put_on_ground(c, place, across(script.word(0)), row_from_near_end(script.word(1)));
-        const u32 the_vehicle = call_game(c, ROUTINE_NEAREST_VEHICLE, place, 0);
+        put_on_ground(place, across(script.word(0)), row_from_near_end(script.word(1)));
+        const u32 the_vehicle = vehicles_ours::nearest(place, 0);
         rule::vehicles.set(some_rule, i, the_vehicle);
         lists::start_to_watch(some_rule, the_vehicle);
     }
@@ -200,10 +195,10 @@ void read_crate_zones(u32 some_rule, Reader& script) {
 }
 
 // Of what it brings: which type, how many and where
-void read_sent(CPU* c, u32 sent, Reader& script) {
+void read_sent(u32 sent, Reader& script) {
     rule_sends::type.set(sent, script.half(0));
     rule_sends::count.set(sent, script.half(1));
-    put_on_ground(c, sent + rule_sends::PLACE, across(script.word(2)), from_far_end(script.word(3)));
+    put_on_ground(sent + rule_sends::PLACE, across(script.word(2)), from_far_end(script.word(3)));
     script.go_on(4);
 }
 
@@ -227,14 +222,14 @@ void read_strengths(u32 some_rule, Reader& script) {
 }
 
 // Objects that a rule switches on are off until then
-void begin_objects(CPU* c, u32 some_rule) {
+void begin_objects(u32 some_rule) {
     constexpr u32 MAP_THEY_LIE_DOWN = 45, MAP_THEY_WAIT = 29;
     const u32 mode = rule::mode(some_rule), map = setup::map(MATCH_SETUP);
     if (mode == rule::PAINT_OBJECTS) {
         rules::paint_for_nobody(some_rule);
     } else if (mode == rule::OBJECTS_ON) {
         if (setup::has(MATCH_SETUP, battle_trait::HELD_ZONES)) {
-            if (map == MAP_THEY_LIE_DOWN) rules::turn_objects(c, some_rule);
+            if (map == MAP_THEY_LIE_DOWN) rules::turn_objects(some_rule);
         } else if (map != MAP_THEY_WAIT) {
             rule::state.set(some_rule, rule::DONE);
         }
@@ -359,19 +354,19 @@ void read_rule_lists(CPU* c, u32 one, u32 file) {
         rule::unit_types.set(one, i, script.half(0));
         rule::unit_counts.set(one, i, script.half(1));
     }
-    for (u32 i = 0; i < rule::place_unit_count(one); i++) read_sent(c, rule::units_sent(one, i), script);
+    for (u32 i = 0; i < rule::place_unit_count(one); i++) read_sent(rule::units_sent(one, i), script);
     for (u32 i = 0; i < rule::condition_count(one); i++, script.go_on(1))
         rule::conditions.set(one, i, mem_read32(CONDITIONS) + script.half(0) * condition::SIZE);
-    read_objects(c, one, script);
-    if (rule::object_count(one) && waits_for_zone(one)) slim_objects(c, one);
+    read_objects(one, script);
+    if (rule::object_count(one) && waits_for_zone(one)) slim_objects(one);
     read_vehicles(c, one, script);
     read_black_crates(one, script);
     for (u32 i = 0; i < rule::animation_count(one); i++, script.go_on(1))
         rule::animations.set(one, i, mem_read32(GROUND_ANIMATIONS) + script.half(0) * GROUND_ANIMATION_BYTES);
     for (u32 i = 0; i < rule::ready_count(one); i++, script.go_on(1)) rule::ready_as_in_script.set(one, i, script.word(0));
     read_strengths(one, script);
-    for (u32 i = 0; i < rule::sent_vehicle_count(one); i++) read_sent(c, rule::vehicles_sent(one, i), script);
-    begin_objects(c, one);
+    for (u32 i = 0; i < rule::sent_vehicle_count(one); i++) read_sent(rule::vehicles_sent(one, i), script);
+    begin_objects(one);
 }
 
 // ---------------------------------------------------------------- the endings
@@ -402,17 +397,11 @@ void add_loss_without_units() {
     if (setup::has(MATCH_SETUP, battle_trait::IS_MISSION)) ending::unlock_options.set(one, ending::TEXT_WHEN_LOST, TEXT_NO_UNITS);
 }
 
-// In the story the script says when, else the players do, unless they chose no limit
+// The players say when, or the script if they chose no limit
 void add_end_of_time(u32 head, u32 by_points) {
     constexpr u32 MILLISECONDS_IN_A_STEP = 40;
-    const bool story = setup::story(MATCH_SETUP) != 0;
-    u32 milliseconds;
-    if (story || setup::time_limit(MATCH_SETUP) < 0) {
-        milliseconds = script_head::milliseconds(head);
-        if (story) setup::time_limit.set(MATCH_SETUP, (s16)(milliseconds / MILLISECONDS_IN_A_STEP));
-    } else {
-        milliseconds = (u32)setup::time_limit(MATCH_SETUP) * MILLISECONDS_IN_A_STEP;
-    }
+    const s32 chosen = setup::time_limit(MATCH_SETUP);
+    const u32 milliseconds = chosen < 0 ? script_head::milliseconds(head) : (u32)chosen * MILLISECONDS_IN_A_STEP;
     const u32 is_up = condition_on_clock(condition::ABOVE, milliseconds);
     mem_write32(LIMIT_CONDITION, is_up);
     if (setup::points_limit(MATCH_SETUP) < 0) {

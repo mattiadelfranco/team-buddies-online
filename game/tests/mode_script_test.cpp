@@ -236,7 +236,6 @@ void any_time(RoutineCase& test) {
     test.argument(0, things[0]);
     test.argument(1, test.chance(30) ? test.random(9) : 0);
     test.set32(script_head::milliseconds.at(things[0]), test.random(6000000));
-    test.set32(setup::story.at(SETUP), test.random(2));
     test.set16(setup::time_limit.at(SETUP), test.chance(30) ? (u32)-1 : test.random(30000));
     test.set16(setup::points_limit.at(SETUP), (u32)test.random_between(-2, 3));
 }

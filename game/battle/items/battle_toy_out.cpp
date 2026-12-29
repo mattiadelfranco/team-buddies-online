@@ -95,7 +95,6 @@ void vehicle_comes(CPU* c, const Toy& it) {
     constexpr u32 POWERUPS_INSTEAD = 12;
     if (!room_for_vehicle()) return scatter_powerups(c, it.place, POWERUPS_INSTEAD);
     turret_joins(vehicles_ours::create(c, toy::number(it.toy), it.place), it.who);
-    if (it.who && unit::control(it.who) == unit::BY_PLAYER) toys::tell_name(it.toy, false);
 }
 
 // ---------------------------------------------------------------- a Buddy
@@ -134,7 +133,6 @@ void buddy_comes(CPU* c, const Toy& it) {
     const u32 one = new_member(c, it, a_team);
     step_back_from(it.who, it.place);
     look_at_new_member(c, it.who, one);
-    if (team::number(a_team) < setup::players(MATCH_SETUP)) toys::tell_name(it.toy, false);
 }
 
 // -> whether it stays on the ground, in the record that was made ready for it

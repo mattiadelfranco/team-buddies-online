@@ -9,7 +9,6 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/crates/crates.h"
-#include "game/battle/items/toys.h"
 #include "game/data/vehicle_numbers.h"
 #include "vehicles.h"
 #include <algorithm>
@@ -34,22 +33,16 @@ constexpr s32 ROUND = 4096;                       // a full turn
 constexpr u32 ANGLE_MASK = ROUND - 1;
 
 // ---- the parts of seat_taken()
-// A player is told the name of what they got into. In two missions the first of a certain vehicle says what it is for
-void tell_name(u32 the_vehicle) {
-    struct Mission { u16 map; u32 number, text; };
-    constexpr Mission HINT_BELOW = {24, 78, 920}, MESSAGE_ABOVE = {20, 14, 964};
-    const u32 toy = vehicle_type::toy(vehicle::type(the_vehicle)), map = setup::map(SETUP), number = vehicle::number(the_vehicle);
-    const auto is_first = [&](const Mission& one) { return map == one.map && number == one.number && !toy::name_shown(toy); };
-    if (is_first(HINT_BELOW)) {
+// On two maps a certain vehicle says what it is for
+void tell_what_it_is_for(u32 the_vehicle) {
+    struct Told { u16 map; u32 number, text; };
+    constexpr Told HINT_BELOW = {24, 78, 920}, MESSAGE_ABOVE = {20, 14, 964};
+    const auto is_told = [the_vehicle](const Told& one) { return setup::map(SETUP) == one.map && vehicle::number(the_vehicle) == one.number; };
+    if (is_told(HINT_BELOW)) {
         mem_write32(HINT_SINCE, mem_read32(BATTLE_CLOCK));
         mem_write32(HINT, text_of_level(HINT_BELOW.text));
     }
-    if (is_first(MESSAGE_ABOVE)) {
-        toys::tell_name(toy, true);
-        mem_write32(MESSAGE, text_of_level(MESSAGE_ABOVE.text));
-        return;
-    }
-    toys::tell_name(toy, false);
+    if (is_told(MESSAGE_ABOVE)) mem_write32(MESSAGE, text_of_level(MESSAGE_ABOVE.text));
 }
 
 // ---- the parts of place_seats()
@@ -211,7 +204,7 @@ void seat_taken(u32 the_vehicle, u32 rider, u32 seat) {
     lists::start_to_watch(the_vehicle, rider);
     vehicle::seats.set(the_vehicle, seat, rider);
     vehicle::riders.set(the_vehicle, vehicle::riders(the_vehicle) + 1);
-    if (setup::players(SETUP) == 1 && unit::control(rider) == unit::BY_PLAYER) tell_name(the_vehicle);
+    if (setup::players(SETUP) == 1 && unit::control(rider) == unit::BY_PLAYER) tell_what_it_is_for(the_vehicle);
 
     if (seat == DRIVERS_SEAT) {
         vehicle::driver.set(the_vehicle, rider);

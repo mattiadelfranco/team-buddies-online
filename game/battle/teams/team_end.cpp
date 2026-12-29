@@ -1,6 +1,7 @@
-// team_end.cpp - the end of a battle: who has won and who has lost, what their screens show then, and what a mission that
-// was won opens. GAME 800F0114-800F22F8, hooked in recomp/teams.inc. The rules that decide that it ends: mode_rules.cpp.
+// team_end.cpp - the end of a battle: who has won and who has lost, and what their screens show then.
+// GAME 800F0114-800F22F8, hooked in recomp/teams.inc. The rules that decide that it ends: mode_rules.cpp.
 #include "game/battle/map/map_size_routines.h"
+#include "game/battle/match/battle.h"
 #include "game/battle/maths/calculations.h"
 #include "game/hud/big_word.h"
 #include "game/battle/sounds/end_music.h"
@@ -13,7 +14,6 @@ const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the level's rules
 const u32 BATTLE_END = ra(0x800C0468u);              // namespace battle_end
 const u32 TEXTS = ra(0x80046B14u), MISSION_TEXTS = 892;   // -> the level's texts; in there the addresses of the mission's
 const u32 MESSAGE = ra(0x800C049Cu);                 // the text on the screen
-const u32 MILLISECONDS = ra(0x800C0490u);            // how long the battle has lasted
 const u32 LIST_OF_UNITS = ra(0x8010C230u);
 const u32 PAD_ROWS = ra(0x8004A904u), PAD_ROW_BYTES = 16, PADS_BY_CONSOLE = 4;
 const u32 LAST_PLACE = ra(0x800B5804u);              // s16: which of the places in LEVEL_PLACES the end is seen at
@@ -28,10 +28,6 @@ const u32 ROUTINE_FIRST_UNIT = ra(0x800E38E8u), ROUTINE_NEXT_UNIT = ra(0x800E3D7
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);       // () -> room for a small effect, 0 when there is none
 const u32 ROUTINE_PUFF = ra(0x80087178u);            // (that room, a place, how wide, how high)
 const u32 ROUTINE_SET_CAMERA_MODE = ra(0x800A1F9Cu); // (a camera, camera::mode)
-const u32 ROUTINE_CAMERA_OPTION = ra(0x80043A94u);   // (camera::mode, a player or -1 for all): as if chosen in the options
-const u32 ROUTINE_PROGRESS = ra(0x800431E4u);        // () -> what the story's player has done so far (progress)
-const u32 ROUTINE_MARK_MISSION = ra(0x800430A4u);    // (progress, a mission, 0: it is won, 1: with all it asks for besides)
-const u32 ROUTINE_KEEP_BEST = ra(0x80043048u);       // (the mission's row in there, a mission_result, was it won)
 
 // ---------------------------------------------------------------- the teams that have won
 
@@ -180,21 +176,7 @@ void see_from_afar(CPU* c, u32 a_view) {
     if (!place && mem_read32(call_game(c, ROUTINE_LEVEL_PART, LEVEL_PLACES))) place = last_place(c);
     call_game(c, ROUTINE_SET_CAMERA_MODE, its_camera, camera::LOOKS_AT_PLACE);
     camera::place.set(its_camera, place);
-    call_game(c, ROUTINE_CAMERA_OPTION, camera::LOOKS_AT_PLACE, ~0u);
-}
-
-// ---------------------------------------------------------------- the story
-
-bool is_bit_set(u32 word, u32 bit) { return bit < 32 && word >> bit & 1; }
-
-bool all_missions_won(CPU* c, u32 some_ending) {
-    for (u32 i = 0; i < ending::mission_count(some_ending); i++)
-        if (!is_bit_set(progress::won(call_game(c, ROUTINE_PROGRESS)), ending::missions(some_ending, i))) return false;
-    return true;
-}
-
-void mark_mission(CPU* c, u32 its_progress, u32 how) {
-    call_game(c, ROUTINE_MARK_MISSION, its_progress, setup::map(MATCH_SETUP), how);
+    battle::look_with_every_camera(camera::LOOKS_AT_PLACE);
 }
 
 }  // namespace
@@ -282,64 +264,6 @@ void see_the_winner(CPU* c, u32 losers) {
     }
 }
 
-// The bonus goals of the mission open more; a mission that has none counts as done with all of them
-void keep_progress(CPU* c, u32 some_ending) {
-    if (!setup::story(MATCH_SETUP)) return;
-    if (is_shown_as_winner(0)) {
-        const u32 its_progress = call_game(c, ROUTINE_PROGRESS);
-        mark_mission(c, its_progress, progress::WON);
-        open(c, some_ending, its_progress);
-        u32 bonus_goals = 0;
-        for (u32 place = game_list::first(ENDING_LIST); place != game_list::END;) {
-            const u32 other = mem_read32(ENDINGS) + place * ending::SIZE, type = ending::type(other);
-            place = game_list::next(ENDING_LIST, place);
-            if (type != ending::BONUS && type != ending::SPENT) continue;
-            bonus_goals++;
-            if (type == ending::BONUS) continue;
-            open(c, other, its_progress);
-            mark_mission(c, call_game(c, ROUTINE_PROGRESS), progress::WON_WITH_BONUS);
-        }
-        if (!bonus_goals) mark_mission(c, call_game(c, ROUTINE_PROGRESS), progress::WON_WITH_BONUS);
-    }
-    keep_result(c);
-}
-
-void open(CPU* c, u32 some_ending, u32 its_progress) {
-    const s32 text = text_number(some_ending, ending::TEXT_WHEN_WON), text_of_prize = text_number(some_ending, ending::TEXT_OF_PRIZE);
-    if (text_of_prize != NO_TEXT) {
-        const auto& kept = ending::type(some_ending) == ending::SPENT ? setup::bonus_prize_text : setup::prize_text;
-        kept.set(MATCH_SETUP, (u16)text_of_prize);
-    }
-    if (text != NO_TEXT) setup::end_text.set(MATCH_SETUP, (u16)text);
-    if (!all_missions_won(c, some_ending)) return;
-    for (u32 i = 0; i < ending::unlock_count(some_ending); i++) {
-        const u32 what = ending::unlocks(some_ending, i), word = what < 32 ? 0 : 1, bit = 1u << (what & 31);
-        progress::opened.set(its_progress, word, progress::opened(its_progress, word) | bit);
-    }
-}
-
-// All of it is numbers of one byte, which go round
-void keep_result(CPU* c) {
-    constexpr u32 ROOM = mission_result::SIZE;
-    const StackRoom stack(c, ROOM);
-    const u32 result = stack.address();
-    for (u32 at = 0; at < 8; at++) mem_write8(result + at, 0);
-    setup::map_of_result.set(MATCH_SETUP, setup::map(MATCH_SETUP));
-    const auto add = [result](const Field<u8>& to, u32 more) { to.set(result, (u8)(to(result) + more)); };
-    using namespace team_count;
-    for (u32 i = 0; i < TEAMS_BY_GAME; i++) {
-        add(i == 0 ? mission_result::own_killed : mission_result::enemies_killed, kills(counts_of(0), i));
-        if (i != 0) add(mission_result::killed_by_enemies, kills(counts_of(i), 0));
-        add(mission_result::scenery_wrecked, counted(counts_of(i), SCENERY_WRECKED));
-        add(mission_result::others_killed, counted(counts_of(i), OTHERS_KILLED) + counted(counts_of(i), GHOSTS_KILLED));
-    }
-    add(mission_result::bases_wrecked, counted(counts_of(0), BASES_WRECKED));
-    mission_result::seconds.set(result, mem_read32(MILLISECONDS) / 1000);
-    mission_result::best_seconds.set(result, ~0u);
-    const u32 row = call_game(c, ROUTINE_PROGRESS) + progress::MISSIONS + setup::map(MATCH_SETUP) * mission_result::SIZE;
-    call_game(c, ROUTINE_KEEP_BEST, row, result, is_shown_as_winner(0));
-}
-
 bool no_player_left() {
     u32 left = 0;
     for (u32 i = 0; i < players_in_battle(); i++)
@@ -362,7 +286,4 @@ void team_show_winners(CPU* c) {                                             // 
 void team_show_lost(CPU* c) { teams::show_lost(c, c->r[4], c->r[5]); }       // GAME 800F1148
 void team_play_end_music(CPU* c) { teams::play_end_music(c->r[5]); }         // GAME 800F1460: the ending in r4 says nothing here
 void team_see_the_winner(CPU* c) { teams::see_the_winner(c, c->r[5]); }      // GAME 800F1524: nor here
-void team_keep_progress(CPU* c) { teams::keep_progress(c, c->r[4]); }        // GAME 800F1A50
-void team_open(CPU* c) { teams::open(c, c->r[4], c->r[5]); }                 // GAME 800F1C48: what it opened is written nowhere else, nobody read it
-void team_keep_result(CPU* c) { teams::keep_result(c); }                     // GAME 800F2090
 u32 team_no_player_left(CPU*) { return teams::no_player_left(); }            // GAME 800F2280
