@@ -31,7 +31,6 @@ const u32 ENG_EXPLOSION = ra(0x80084868u);        // (which one, place, 0)
 const u32 EXPLOSION_OF_CRATE = 10;
 const u32 ENG_BODY_MOVE = ra(0x80080EF4u);        // (body, position): its middle is there now
 const u32 ENG_FORGET_TOUCHED = ra(0x80076954u);   // (thing, other): the thing no longer notes that it touched the other
-const u32 GAME_ORDER_BOX = ra(0x800E4C50u);       // (order, three addresses): 0 when there is no such pile
 const u32 GAME_SPECIAL_CRATES_STEP = ra(0x800EAA9Cu);   // (): the step of the crates that carry a mission's thing
 
 const u32 FREED_WITH_THE_REST = 3;                // for METHOD_END, as the game always asks it
@@ -66,7 +65,7 @@ void drop_black_one(CPU* c) {
     const u32 crate = begin(c, take_place(c), true);
     if (!crate) return;
 
-    make_black(c, crate);
+    make_black(crate);
     const Ground middle = middle_of_map_square(square);
     crate::x.set(crate, (s16)middle.x);
     crate::y.set(crate, height);
@@ -87,6 +86,8 @@ void drop_black_one(CPU* c) {
 }
 
 // While the list is full nothing at all falls, and the zones' clocks stand still too.
+// Port changes inside: maps larger than the game's (MAP_W, MAP_H); up to 200 crates with the extended limits
+// (crates_most).
 void step_of_the_sky(CPU* c) {
     if (game_list::used(LIST) >= crates_most()) return;
     const u32 wait = mem_read16(BLACK_WAIT);
@@ -106,19 +107,6 @@ u32 distance_squared(u32 one_place, u32 other_place) {
     return (u32)(along_x * along_x) + (u32)(along_y * along_y) + (u32)(along_z * along_z);
 }
 
-// The box of a pile that was ordered. False when there is no such order.
-bool box_of_order(CPU* c, u32 order, Box& box) {
-    const StackRoom room(c, 24);                  // 16 bytes for the routine, then its three answers of 16 bits
-    const u32 wide_at = room.at(16);
-    const u32 high_at = room.at(18);
-    const u32 deep_at = room.at(20);
-    const bool known = call_game(c, GAME_ORDER_BOX, order, wide_at, high_at, deep_at) != 0;
-    box.wide = mem_read16(wide_at);
-    box.high = mem_read16(high_at);
-    box.deep = mem_read16(deep_at);
-    return known;
-}
-
 // The higher in the pile a crate is to lie, the higher it starts; from the second layer on all start alike.
 s32 height_to_fall_from(u32 layer) {
     const s32 lowest = 768;
@@ -131,7 +119,7 @@ u32 crate_over_pad(CPU* c, u32 pad, Square square, bool blue) {
     if (game_list::used(LIST) >= crates_dropped_most()) return 0;
     const u32 crate = begin(c, take_place(c), true);
     if (!crate) return 0;
-    if (blue) make_blue(c, crate);
+    if (blue) make_blue(crate);
 
     // the farther from the pad's corner, the faster it goes up first: so they do not all come down at once
     const s32 speed_for_each_square = -640;
@@ -157,22 +145,6 @@ bool is_order_of_blue_pile(u32 order) {
     return order >= first_blue && order != red_among_them;
 }
 
-// Drops the crates of a pile over the squares that are still free, from the top layer down and from the far corner to
-// the near one. With only_one it stops at the first, and gives it; otherwise it gives 0.
-u32 drop_pile(CPU* c, u32 pad, u32 order, bool only_one) {
-    Box box;
-    if (!box_of_order(c, order, box)) return 0;
-    const bool blue = is_order_of_blue_pile(order);
-    for (u32 y = box.high; y-- > 0;)
-        for (u32 x = box.wide; x-- > 0;)
-            for (u32 z = box.deep; z-- > 0;) {
-                if (pad::places(pad, square_number(x, y, z))) continue;
-                const u32 crate = crate_over_pad(c, pad, {x, y, z}, blue);
-                if (crate && only_one) return crate;
-            }
-    return 0;
-}
-
 // Who carried the crate is gone: it flies out of the hands in some direction.
 void fly_from_lost_holder(CPU* c, u32 crate) {
     const u32 full_turn = 4096;
@@ -184,6 +156,7 @@ void fly_from_lost_holder(CPU* c, u32 crate) {
 } // namespace
 
 namespace crates {
+// Port changes inside: up to 200 crates with the extended limits (crates_most, crates_at).
 u32 take_place(CPU* c) {
     if (game_list::used(LIST) >= crates_most()) return 0;
     const s16 place = (s16)call_game(c, ENG_LIST_TAKE, LIST);
@@ -193,25 +166,9 @@ u32 take_place(CPU* c) {
 }
 
 void give_back_place(CPU* c, u32 crate) { call_game(c, ENG_LIST_GIVE_BACK, LIST, (u32)(s32)crate::place(crate)); }
-} // namespace crates
 
-// GAME 800E4744: takes a free place of the crates' list. Takes nothing. Gives the crate that will be there, 0 when the list
-// is full.
-// Port changes inside: up to 200 crates with the extended limits (crates_most, crates_at).
-void crate_take_place(CPU* c) {
-    const u32 crate = take_place(c);
-    c->r[2] = crate;
-}
-
-// GAME 800E47B0: a crate's place in the list is free again. Takes the crate.
-void crate_give_back_place(CPU* c) {
-    const u32 crate = c->r[4];
-    give_back_place(c, crate);
-}
-
-// GAME 800E47D8: a step of the battle for all the crates. Takes nothing.
 // Port change inside: the crates are elsewhere with the extended limits (crates_at).
-void crate_step_all(CPU* c) {
+void step_all(CPU* c) {
     u32 place = game_list::first(LIST);
     while (place != game_list::END) {
         const u32 crate = crate_at(place);
@@ -224,12 +181,8 @@ void crate_step_all(CPU* c) {
     call_game(c, GAME_SPECIAL_CRATES_STEP, 0);
 }
 
-// GAME 800E490C: all crates leave the battle. Takes whether they do so at the next step, each with an explosion, or at once,
-// and whether a mission's black one stays.
 // Port change inside: the crates are elsewhere with the extended limits (crates_at).
-void crate_remove_all(CPU* c) {
-    const bool with_a_bang = c->r[4] != 0;
-    const bool black_stays = c->r[5] != 0;
+void remove_all(CPU* c, bool with_a_bang, bool black_stays) {
     u32 place = game_list::first(LIST);
     while (place != game_list::END) {
         const u32 crate = crate_at(place);
@@ -241,21 +194,9 @@ void crate_remove_all(CPU* c) {
     }
 }
 
-// GAME 800E49E8: a step of what falls from the sky, a mission's black crate and the drop zones' crates. Takes nothing.
-// Port changes inside: maps larger than the game's (MAP_W, MAP_H); up to 200 crates with the extended limits
-// (crates_most).
-void crate_step_sky(CPU* c) { step_of_the_sky(c); }
-
-// GAME 800E4CA8: the crate nearest to a place. Takes where to write it, the place, and the squares of two distances: only
-// crates farther than the first and nearer than the second count, 0 for the second is no end. Gives the square of its
-// distance, the greatest number when there is none (and then nothing is written).
 // Port changes inside: maps larger than the game's (map_sub16); the crates are elsewhere with the extended limits
 // (crates_at).
-void crate_nearest(CPU* c) {
-    const u32 found_at = c->r[4];
-    const u32 from_place = c->r[5];
-    const u32 farther_than = c->r[6];
-    const u32 nearer_than = c->r[7];
+u32 nearest_crate(u32 found_at, u32 from_place, u32 farther_than, u32 nearer_than) {
     u32 nearest_distance = 0xFFFFFFFF;
     for (u32 place = game_list::first(LIST); place != game_list::END; place = game_list::next(LIST, place)) {
         const u32 crate = crate_at(place);
@@ -266,64 +207,64 @@ void crate_nearest(CPU* c) {
             mem_write32(found_at, crate);
         }
     }
-    c->r[2] = nearest_distance;
+    return nearest_distance;
 }
 
-// GAME 800E4FA8: a mission's black crate was opened: the next one falls after a while. Takes nothing. Gives the
-// shape of the pile whose toy the opened one gives, one of two at random.
-void crate_black_opened(CPU* c) {
+u32 black_opened() {
     const u16 steps_to_the_next = 125;
     if (mem_read16(BLACK_SQUARE_COUNT)) mem_write32(BLACK_DUE, 1);
     mem_write16(BLACK_WAIT, steps_to_the_next);
     mem_write32(BLACK_CRATE, 0);
     const u32 which = random_number() & 1;
-    c->r[2] = mem_read32(BLACK_SHAPES + 4 * which);
+    return mem_read32(BLACK_SHAPES + 4 * which);
 }
 
-// GAME 800E500C: drops the crates of a pile over a pad. Takes the pad, the order's number, and whether to drop only the
-// first crate there is a free square for. Gives that crate, 0 when it was not asked for or there is none.
+// Over the squares that are still free, from the top layer down and from the far corner to the near one.
 // Port change inside: up to 195 crates with the extended limits (crates_dropped_most).
-void crate_drop_pile(CPU* c) {
-    const u32 pad = c->r[4];
-    const u32 order = order_in_table(c->r[5]);
-    const bool only_one = c->r[6] != 0;
-    c->r[2] = drop_pile(c, pad, order, only_one);
+u32 drop_pile(CPU* c, u32 pad, u32 order, bool only_one) {
+    order = order_in_table(order);
+    const Box box = box_of_order(order);
+    if (!box.wide) return 0;
+    const bool blue = is_order_of_blue_pile(order);
+    for (u32 y = box.high; y-- > 0;)
+        for (u32 x = box.wide; x-- > 0;)
+            for (u32 z = box.deep; z-- > 0;) {
+                if (pad::places(pad, square_number(x, y, z))) continue;
+                const u32 crate = crate_over_pad(c, pad, {x, y, z}, blue);
+                if (crate && only_one) return crate;
+            }
+    return 0;
 }
 
-// GAME 800E85F8: a thing of the battle that this crate is linked to is gone. Takes the crate and the thing.
 // The game also looks for a place beside a lost holder here, and then makes no use of it: that is left out.
-void crate_thing_gone(CPU* c) {
-    const u32 crate = c->r[4];
-    const u32 gone = c->r[5];
+void thing_gone(CPU* c, u32 crate, u32 gone) {
     if (gone == crate::holder(crate)) fly_from_lost_holder(c, crate);
     else if (gone == crate::vehicle(crate)) out_of_vehicle(c, crate);
     call_game(c, ENG_FORGET_TOUCHED, crate, gone);
 }
 
-// GAME 800EA0C8: a crate that a drop zone is linked to is gone: one less lies there. Takes the zone and the crate.
-void crate_zone_lost_one(CPU* c) {
-    const u32 zone = c->r[4];
-    const u32 crate = c->r[5];
+void zone_lost_one(u32 zone, u32 crate) {
     const u32 colour = crate::flags(crate) & crate::BLUE ? 1 : 0;
     zone::waiting.set(zone, colour, (u16)(zone::waiting(zone, colour) - 1));
 }
+} // namespace crates
 
-// What the game asks of any thing, and crates, pads and drop zones always answer alike. None takes anything.
+// ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
+u32 crate_take_place(CPU* c) { return take_place(c); }                                  // GAME 800E4744
+void crate_give_back_place(CPU* c) { give_back_place(c, c->r[4]); }                     // GAME 800E47B0
+void crate_step_all(CPU* c) { step_all(c); }                                            // GAME 800E47D8
+void crate_remove_all(CPU* c) { remove_all(c, c->r[4] != 0, c->r[5] != 0); }            // GAME 800E490C
+void crate_step_sky(CPU* c) { step_of_the_sky(c); }                                     // GAME 800E49E8
+u32 crate_nearest(CPU* c) { return nearest_crate(c->r[4], c->r[5], c->r[6], c->r[7]); } // GAME 800E4CA8
+u32 crate_black_opened(CPU*) { return black_opened(); }                                 // GAME 800E4FA8
+u32 crate_drop_pile(CPU* c) { return drop_pile(c, c->r[4], c->r[5], c->r[6] != 0); }    // GAME 800E500C
+void crate_thing_gone(CPU* c) { thing_gone(c, c->r[4], c->r[5]); }                      // GAME 800E85F8
+void crate_zone_lost_one(CPU* c) { zone_lost_one(c->r[4], c->r[5]); }                   // GAME 800EA0C8
 
-// GAME 800E68F4: a crate's kind.
-void crate_kind(CPU* c) { c->r[2] = KIND_CRATE; }
-
-// GAME 800E68FC: a crate's sort, as the computer's teams sort things.
-void crate_sort(CPU* c) { c->r[2] = thing::CRATE; }
-
-// GAME 800E8C1C: a crate says no.
-void crate_says_no(CPU* c) { c->r[2] = 0; }
-
-// GAME 800E9C04: a pad's kind.
-void crate_pad_kind(CPU* c) { c->r[2] = KIND_PAD; }
-
-// GAME 800E9C0C: a pad's sort.
-void crate_pad_sort(CPU* c) { c->r[2] = thing::PAD; }
-
-// GAME 800E9D28: a pad says no.
-void crate_pad_says_no(CPU* c) { c->r[2] = 0; }
+// What the game asks of any thing, and crates and pads always answer alike
+u32 crate_kind(CPU*) { return KIND_CRATE; }                                             // GAME 800E68F4
+u32 crate_sort(CPU*) { return thing::CRATE; }                                           // GAME 800E68FC, as the computer's teams sort things
+u32 crate_says_no(CPU*) { return 0; }                                                   // GAME 800E8C1C
+u32 crate_pad_kind(CPU*) { return KIND_PAD; }                                           // GAME 800E9C04
+u32 crate_pad_sort(CPU*) { return thing::PAD; }                                         // GAME 800E9C0C
+u32 crate_pad_says_no(CPU*) { return 0; }                                               // GAME 800E9D28

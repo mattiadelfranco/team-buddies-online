@@ -4,8 +4,12 @@
 #include "game/battle/map/level_parts.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
+#include "items.h"
+#include "timed_powerups.h"
+#include "toys.h"
 #include <algorithm>
 
+namespace timed_powerups {
 namespace {
 
 const u32 PLACE_COUNT = ra(0x800BC218u), PLACES = ra(0x800BC21Cu);       // -> powerup_place
@@ -14,9 +18,7 @@ const u32 STOPPED = ra(0x800BC23Cu);                 // not 0: no power-up comes
 const u32 CLOCK = ra(0x800BFEF8u);                   // in steps, since the level was read
 constexpr u32 STEPS_IN_A_SECOND = 25;
 
-const u32 ROUTINE_TOY_NUMBERED = ra(0x8007409Cu);    // (which) -> toy
 const u32 ROUTINE_EFFECT_AT = ra(0x80084868u);       // (which, -> a place, -> a box or 0)
-const u32 ROUTINE_PUT_ITEM = ra(0x800729E0u);        // (toy, for which unit or 0, -> a place) -> item, 0: there was no room
 
 u32 timer_at(u32 number) { return mem_read32(TIMERS) + number * powerup_timer::SIZE; }
 
@@ -32,7 +34,7 @@ void bring(CPU* c, u32 toy, u32 at, bool once) {
     position::y.set(place, ground_height(c, place));
     position::half_6.set(place, 0);                  // no one reads it; the game copied along what lay there
     call_game(c, ROUTINE_EFFECT_AT, PUFF, place);
-    const u32 an_item = call_game(c, ROUTINE_PUT_ITEM, toy, 0, place);
+    const u32 an_item = items::put(c, toy, 0, place);
     if (an_item && once) item::steps_left.set(an_item, STAYS);
 }
 
@@ -91,19 +93,16 @@ void add_place(u32 timer, u32 place) {
 
 }  // namespace
 
-// ENG 80083C14 (): as the level is read
-void timed_powerups_begin(CPU* c) {
+void begin(CPU* c) {
     read_places(c);
     mem_write32(CLOCK, 0);
     mem_write32(STOPPED, 0);
 }
 
-// ENG 8008397C (how many timers, -> timer_row for each, -> the numbers of all their toys, one after the other). The places
-// are shared out in their order, and there are never more timers than places.
-void timed_powerups_read(CPU* c) {
+// The places are shared out in their order, and there are never more timers than places.
+void read_timers(u32 asked, u32 rows, u32 toys_of_all) {
     constexpr u32 TOY_BYTES = 4;
-    const u32 asked = c->r[4], rows = c->r[5];
-    u32 next_toy = c->r[6];
+    u32 next_toy = toys_of_all;
     const u32 count = std::min(asked, mem_read32(PLACE_COUNT));
     mem_write32(TIMER_COUNT, count);
     mem_write32(TIMERS, count ? battle_storage::take(count * powerup_timer::SIZE) : 0);
@@ -116,7 +115,7 @@ void timed_powerups_read(CPU* c) {
         const u32 timer = timer_at(i), row = rows + i * timer_row::SIZE;
         set_times(timer, row);
         for (u32 toy = 0; toy < timer_row::toy_count(row); toy++) {
-            add_toy(timer, call_game(c, ROUTINE_TOY_NUMBERED, mem_read16(next_toy)));
+            add_toy(timer, toys::numbered(mem_read16(next_toy)));
             next_toy += TOY_BYTES;
         }
         for (u32 place = 0; place < timer_row::place_count(row); place++) {
@@ -126,8 +125,7 @@ void timed_powerups_read(CPU* c) {
     }
 }
 
-// ENG 80083C40 (): the timers' step
-void timed_powerups_step(CPU* c) {
+void step(CPU* c) {
     if (mem_read32(STOPPED)) return;
     const u32 now = mem_read32(CLOCK) + 1;
     mem_write32(CLOCK, now);
@@ -140,3 +138,10 @@ void timed_powerups_step(CPU* c) {
         if (is_time) time_is_up(c, timer);
     }
 }
+
+}  // namespace timed_powerups
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+void timed_powerups_begin(CPU* c) { timed_powerups::begin(c); }                              // ENG 80083C14
+void timed_powerups_read(CPU* c) { timed_powerups::read_timers(c->r[4], c->r[5], c->r[6]); } // ENG 8008397C
+void timed_powerups_step(CPU* c) { timed_powerups::step(c); }                                // ENG 80083C40

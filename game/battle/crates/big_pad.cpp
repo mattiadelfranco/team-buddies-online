@@ -15,6 +15,7 @@
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 #include "big_pad_routines.h"
+#include "crates.h"
 
 const std::vector<std::pair<int, int>>* pack_big_pad();   // cdrom.cpp: the picked level's crates, null when its pads are the game's
 
@@ -35,8 +36,6 @@ const u32 FLAGS = 184, SHAPE = 192, ON_PAD = 196, PLACE = 200, BODY = 104, BODY_
 const u32 JUST_PUT = 1, REFUSED = 2, GOES = 4, BLUE = 0x40, STILL = 0x100;
 
 const u32 ENG_MARK_TILE = ra(0x800A5500u);     // a0, a1 = x, z, a2 = 1: the ground's tile there is a pad's, 0: no more
-const u32 GAME_FILL = ra(0x800E3908u);         // a0 = a pad, a1 = a pile: its squares hold a2
-const u32 GAME_MAKE_BLUE = ra(0x800E6C94u);    // a0 = a crate
 const u32 ENG_BODY_SIZE = ra(0x8007EBD0u);     // a0 = a body, a1 = its three sides
 const u32 ENG_BODY_OFFSET = ra(0x8007E978u);   // a0 = a body, a1 = its centre from its place
 
@@ -240,8 +239,8 @@ bool big_pad_join(CPU* c, u32 crate) {
     mem_write16(one + SHAPE, (u16)(b.w | b.h << 2 | b.d << 4));
     mem_write16(one + X, (u16)(at16(pad + PAD_X) + b.x * SQUARE + b.w * HALF));
     mem_write16(one + Z, (u16)(at16(pad + PAD_Z) + b.z * SQUARE + b.d * HALF));
-    call(c, GAME_FILL, pad, one, one);
-    if (blue && !(mem_read32(one + FLAGS) & BLUE)) call(c, GAME_MAKE_BLUE, one, 0, 0);
+    crates::pad_fill(pad, one, one);
+    if (blue && !(mem_read32(one + FLAGS) & BLUE)) crates::make_blue(one);
     if (!(mem_read32(one + FLAGS) & STILL)) mem_write32(one + FLAGS, mem_read32(one + FLAGS) | JUST_PUT);
     mem_write32(one + BODY + BODY_KIND, BOX);
     const int side[3] = {b.w * SQUARE - 20, b.h * SQUARE - 20, b.d * SQUARE - 20};

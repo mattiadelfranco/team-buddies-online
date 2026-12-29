@@ -7,12 +7,13 @@
 #include "game/battle/memory/stack_room.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
+#include "game/battle/crates/crates.h"
+#include "items.h"
+#include "toys.h"
 
+namespace items {
 namespace {
 
-const u32 ROUTINE_TOY = ra(0x8007409Cu);             // (toy::row) -> the toy
-const u32 ROUTINE_TELL_NAME = ra(0x800744E8u);       // (a toy, whether as a hint): shows a player its name, the first time only
-const u32 ROUTINE_TOY_COMES_OUT = ra(0x800704B4u);   // (a toy, for which unit, -> a place) -> the item it is, 0 none
 const u32 ROUTINE_NEW_FIGURE = ra(0x800ADA68u);      // () -> a figure
 const u32 ROUTINE_SHOW_MODEL = ra(0x800ADAD8u);      // (a figure, a group of models, which of them)
 const u32 ROUTINE_NEW_VEHICLE = ra(0x800F23F4u);     // (its number, -> a place) -> a vehicle that stands there
@@ -45,8 +46,7 @@ void scatter_powerups(CPU* c, u32 place, u32 count) {
     const u32 first_angle = maths::random_number();
     for (u32 i = 0; i < count; i++) {
         const u32 which = maths::random_number() & 1 ? toy::FIRST_POWERUP : toy::FIRST_POWERUP + 1;
-        const u32 toy = call_game(c, ROUTINE_TOY, which);
-        const u32 one = call_game(c, ROUTINE_TOY_COMES_OUT, toy, 0, place);
+        const u32 one = put(c, toys::numbered(which), 0, place);
         if (!one) continue;
         thing::heading.set(one, (u16)((first_angle + i * FULL_CIRCLE / count) & ANGLE_MASK));
         item::push.set(one, SPEED);
@@ -95,7 +95,7 @@ void vehicle_comes(CPU* c, const Toy& it) {
     constexpr u32 POWERUPS_INSTEAD = 12;
     if (!room_for_vehicle()) return scatter_powerups(c, it.place, POWERUPS_INSTEAD);
     turret_joins(call_game(c, ROUTINE_NEW_VEHICLE, toy::number(it.toy), it.place), it.who);
-    if (it.who && unit::control(it.who) == unit::BY_PLAYER) call_game(c, ROUTINE_TELL_NAME, it.toy, 0);
+    if (it.who && unit::control(it.who) == unit::BY_PLAYER) toys::tell_name(it.toy, false);
 }
 
 // ---------------------------------------------------------------- a Buddy
@@ -134,7 +134,7 @@ void buddy_comes(CPU* c, const Toy& it) {
     const u32 one = new_member(c, it, a_team);
     step_back_from(it.who, it.place);
     look_at_new_member(c, it.who, one);
-    if (team::number(a_team) < setup::players(MATCH_SETUP)) call_game(c, ROUTINE_TELL_NAME, it.toy, 0);
+    if (team::number(a_team) < setup::players(MATCH_SETUP)) toys::tell_name(it.toy, false);
 }
 
 // -> whether it stays on the ground, in the record that was made ready for it
@@ -154,7 +154,6 @@ bool comes_out(CPU* c, const Toy& it) {
 // ---------------------------------------------------------------- the toys that a loose crate hides
 constexpr s32 WHOLE = 4096;                          // of a share
 const u32 ROUTINE_HEALTH_SHARE = ra(0x800768E4u);    // (a thing) -> how much of its life is left, of 4096
-const u32 ROUTINE_TOY_OF_PILE = ra(0x800EA494u);     // (which pile, whether the second of its two) -> the toy
 const u32 POWERUPS = ra(0x800BFEF4u);                // -> powerup_row for each
 
 // What the unit that opened it is short of: the shares by which a heart or ammunition is drawn
@@ -167,10 +166,10 @@ Needs needs_of(CPU* c, u32 who) {
 }
 
 // A heart or ammunition, the more likely the more it is needed
-u32 draw_hidden_toy(CPU* c, const Needs& needs) {
+u32 draw_hidden_toy(const Needs& needs) {
     constexpr u32 HIDDEN_PILE = (u32)-2, EVEN_CHANCE = 250;   // so much for each, whatever is needed
     const u32 drawn = maths::random_number() % (needs.life + needs.ammunition + 2 * EVEN_CHANCE);
-    return call_game(c, ROUTINE_TOY_OF_PILE, HIDDEN_PILE, drawn >= needs.life + EVEN_CHANCE);
+    return crates::toy_of_pile(HIDDEN_PILE, drawn >= needs.life + EVEN_CHANCE);
 }
 
 // What it needs after this heart. The game means what is still missing and works out what it will have: a unit that is not
@@ -184,15 +183,17 @@ u32 needs_after_heart(u32 who, u32 a_heart) {
     return will_have * (u32)WHOLE / (u32)life;
 }
 
+}  // namespace
+
 // The first of them lies in the middle, the others round it
-void hidden_toys_come_out(CPU* c, u32 who, u32 middle, u32 count) {
+void hidden_toys_out(CPU* c, u32 who, u32 middle, u32 count) {
     constexpr u32 FIRST_ANGLE = 512, AWAY_SHIFT = 4, BADLY_HURT = WHOLE / 2;
     const u32 between = count < 2 ? (u32)WHOLE : (u32)WHOLE / (count - 1);
     Needs needs = needs_of(c, who);
     const StackRoom room(c, position::SIZE);
     const u32 place = room.address();
     for (u32 left = count; left-- > 0;) {
-        const u32 a_toy = draw_hidden_toy(c, needs);
+        const u32 a_toy = draw_hidden_toy(needs);
         copy_position(place, middle);
         if (left) {
             const Flat away = direction_at(FIRST_ANGLE + left * between);
@@ -200,18 +201,14 @@ void hidden_toys_come_out(CPU* c, u32 who, u32 middle, u32 count) {
             position::z.set(place, (s16)(position::z(place) + (away.z >> AWAY_SHIFT)));
         }
         if (toy::row(a_toy) == toy::HEART && needs.life < BADLY_HURT) needs.life = needs_after_heart(who, a_toy);
-        call_game(c, ROUTINE_TOY_COMES_OUT, a_toy, who, place);
+        put(c, a_toy, who, place);
     }
 }
 
-}  // namespace
+bool toy_becomes_item(CPU* c, u32 one, u32 a_toy, u32 who, u32 place) { return comes_out(c, {a_toy, one, who, place}); }
 
-// ENG 800731E8 (the unit that opened it, -> a place, how many): the toys a loose crate hides
-void battle_hidden_toys_out(CPU* c) { hidden_toys_come_out(c, c->r[4], c->r[5], c->r[6]); }
+}  // namespace items
 
-// ENG 80073640 (an item's record, a toy, the unit that opened the crate or 0, -> a place) -> 1: the item stays; 0: the
-// toy is no item, and who called gives the record back
-u32 battle_toy_out(CPU* c) {
-    const Toy it = {c->r[5], c->r[4], c->r[6], c->r[7]};
-    return comes_out(c, it);
-}
+// ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
+void battle_hidden_toys_out(CPU* c) { items::hidden_toys_out(c, c->r[4], c->r[5], c->r[6]); } // ENG 800731E8
+u32 battle_toy_out(CPU* c) { return items::toy_becomes_item(c, c->r[4], c->r[5], c->r[6], c->r[7]); } // ENG 80073640
