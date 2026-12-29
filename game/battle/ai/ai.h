@@ -50,7 +50,6 @@ inline u32 method(CPU* c, u32 object, u32 methods_at, u32 number, u32 a1 = 0, u3
     return call_method(c, mem_read32(object + methods_at), number, object, a1, a2, a3);
 }
 
-inline u32 kind_of(CPU* c, u32 what) { return type_of_thing(what).kind(c, what); }      // a ThingKind
 inline u32 sort_of(CPU* c, u32 what) { return type_of_thing(what).sort(c, what); }      // a thing::Sort
 
 // Routines of the game's that more than one of the files asks
