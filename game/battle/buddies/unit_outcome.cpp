@@ -104,6 +104,7 @@ void skip_to_where_it_is_seen(CPU* c, u32 buddy) {
         position::first_half.set(buddy + unit::POSITION, position::first_half(next));
         position::second_half.set(buddy + unit::POSITION, position::second_half(next));
         unit_round(c, buddy);                        // on the way it takes that place off its path
+        if (unit::effect_flags(buddy) & unit::TELEPORTS) return;   // on its way through a tunnel: it has to come out first
     }
     mind::attitude_given.set(its_mind, IS_IN_SIGHT);
 }
