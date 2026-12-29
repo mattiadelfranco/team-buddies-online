@@ -316,7 +316,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     called directly by crates and items: some words under the stack pointer are others
 // 138: a battle's pads are read by the port as the players hold them at that moment (battle_pads.h), one or two pictures sooner
 //     than the game's drivers had them
-const u16 PROTO = 138; // 4: the frames of a load take no input (netplay_sync);
+// 139: the record of every vehicle has room for the boss's (mode_lists.cpp): what the memory has after them lies further on
+const u16 PROTO = 139; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
