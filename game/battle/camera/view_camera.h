@@ -23,6 +23,9 @@ void move_camera(CPU* c, u32 the_camera, u32 followed);
 // random numbers of the battle's.
 void go_on(CPU* c, u32 part_of_screen, u32 its_camera, u32 view);
 
+// Which blocks of the map the view sees once its camera has moved, drawn or not: the rules and the sounds ask for them (view_blocks.cpp)
+void find_what_is_seen(u32 view);
+
 // ---- the views, the cameras and the parts of the screen as a battle begins (view_start.cpp)
 void clear_views();                                // the game's code comes into memory: nothing is in them
 void begin_first_view();                           // no view has a player yet,

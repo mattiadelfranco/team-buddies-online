@@ -342,7 +342,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     a battle's load no longer notes where the console's pictures are (battle_load.cpp)
 //     on a level whose third recipe gives no Buddy the teams begin with plain Buddies
 // 152: the camera makes no marks for the console where the ground is in its way (view_ground.cpp)
-const u16 PROTO = 152; // 4: the frames of a load take no input (netplay_sync);
+// 153: a part of the screen no longer keeps the addresses of the game's routines that move and draw it
+// 154: the first stop of a unit's round is our own function
+//     scenery, rules and minds as types of ours
+const u16 PROTO = 154; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -1024,7 +1027,7 @@ struct RefSession {
     // with a server that keeps seats (REF_KEEP):
     bool keep = false;              // it does (REF_SEATS comes)
     bool own_seat_lost = false;     // this machine can no longer catch up: it misses more than the server holds, or it differs
-    bool desync_seen = false;       // another player's game was found to differ; that player leaves
+    u8 out_of_step = 0;             // bits of the other players whose game was found to differ, until they have the match again
     u8 seat[MAX_PLAYERS] = {};      // every player's tbm::SeatState, as last heard
     u32 seats_frame = 0;            // the server's frame in the newest REF_SEATS
     u32 away_at[MAX_PLAYERS] = {};  // when a player's seat was called empty (ms; 0: it is not)
@@ -1094,6 +1097,7 @@ void seat_changed(int player, u8 before, u8 now_is) {
     // Somebody can go away again before having caught up. That is said once, but the wait for them starts again.
     const bool was_told = s_ref.away_at[player] != 0;
     char text[96];
+    if (now_is == tbm::SEAT_CATCHING || now_is == tbm::SEAT_HERE) s_ref.out_of_step &= (u8)~(1 << player);
     if (now_is == tbm::SEAT_AWAY && before != now_is) s_ref.away_at[player] = std::max<u32>(now_ms(), 1); // 0 means "not away"
     if (now_is == tbm::SEAT_AWAY && !was_told) {
         plog("netplay: player %d is away: its seat is kept\n", player + 1);
@@ -1102,7 +1106,6 @@ void seat_changed(int player, u8 before, u8 now_is) {
                  (others_play_on ? SEAT_KEPT_LONG_MS : SEAT_KEPT_MS) / 60000);
         notice_show(text);
     } else if (now_is == tbm::SEAT_HERE && was_told) {
-        s_ref.desync_seen = false;
         s_ref.away_at[player] = 0;
         s_ref.seat_expired &= (u8)~(1 << player);
         plog("netplay: player %d plays again\n", player + 1);
@@ -1112,7 +1115,7 @@ void seat_changed(int player, u8 before, u8 now_is) {
         s_peer_hash_frame[player] = 0;  // its fingerprints so far are of a match it is about to give up
         s_ref.desync_at = 0;
         if (was_told) return;
-        s_ref.desync_seen = true;       // it was here all along, so it is the server's desync vote
+        s_ref.out_of_step |= (u8)(1 << player); // it was here all along, so it is the server's desync vote
         s_ref.away_at[player] = std::max<u32>(now_ms(), 1);
         plog("netplay: player %d fell out of step: it gets the match again\n", player + 1);
         snprintf(text, sizeof text, "Player %d fell out of step\nIt gets the match again", player + 1);
@@ -4566,7 +4569,7 @@ static bool players_out(const tbm::RefDecided& d) {
         bool others = false;
         for (int j = 0; j < s_players; j++) if (j != s_slot && !gone(j)) others = true;
         if (!others) {
-            end_session(s_ref.desync_seen ? "the players fell out of step" : "the other players left", nullptr, BYE_LOST);
+            end_session(s_ref.out_of_step & bit ? "the players fell out of step" : "the other players left", nullptr, BYE_LOST);
             return false;
         }
     }

@@ -32,7 +32,6 @@ u32 part_count() { return view_count() + 1; }     // the last is never taken
 u32 part_at(u32 number) { return (g_six ? 0x8000AF00u : ra(0x800C051Cu)) + number * view_picture::SIZE; }
 
 const u32 VIEWS_TAKEN = ra(0x800BD148u);          // u16: how many views have a player
-const u32 ROUTINE_STEP_VIEW = ra(0x800A5898u), ROUTINE_DRAW_VIEW = ra(0x800A59B8u);
 
 // ---------------------------------------------------------------- the buttons
 const u32 LAYOUTS = ra(0x80048F68u);              // the ready-made ones, a view::buttons each
@@ -110,8 +109,6 @@ void give_views() {
         clear_view(one);
         view::player.set(one, (u16)number);
         share_out_screen(part, true, number);
-        view_picture::step.set(part, ROUTINE_STEP_VIEW);
-        view_picture::draw.set(part, ROUTINE_DRAW_VIEW);
         begin_camera(its_camera, number);
         view::camera.set(one, its_camera);
         view::picture.set(one, part);

@@ -2,6 +2,7 @@
 #pragma once
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
+#include <algorithm>
 
 const u32 PICTURE = ra(0x80042F50u);                 // -> namespace picture
 // A view's packets are kept by how far away they are; here the nearest, over the whole scene
@@ -18,6 +19,18 @@ template <u32 WORDS> u32 write_packet(const u32 (&content)[WORDS]) {
     picture::next_packet.set(the_picture, packet + (WORDS + 1) * 4);
     for (u32 i = 0; i < WORDS; i++) mem_write32(packet + 4 + i * 4, content[i]);
     return packet;
+}
+
+// What is drawn after these commands is cut to this part of the video memory, and its places are counted from that corner
+struct DrawnIn { u32 commands[4]; };
+inline DrawnIn only_drawn_in(s32 left, s32 top, s32 wide, s32 high, s32 corner_x, s32 corner_y) {
+    constexpr s32 VIDEO_WIDE = 1024, VIDEO_HIGH = 512;
+    enum Command : u32 { CUT_FROM = 0xE3000000, CUT_TO = 0xE4000000, COUNT_FROM = 0xE5000000, NOTHING = 0 };
+    const auto cut = [](u32 command, s32 x, s32 y) {   // 10 bits for each
+        return command | (u32)std::clamp(y, 0, VIDEO_HIGH - 1) << 10 | (u32)std::clamp(x, 0, VIDEO_WIDE - 1);
+    };
+    const u32 count_from = COUNT_FROM | ((u32)corner_y & 0x7FF) << 11 | ((u32)corner_x & 0x7FF);
+    return {{cut(CUT_FROM, left, top), cut(CUT_TO, left + wide - 1, top + high - 1), count_from, NOTHING}};
 }
 
 // Before the others of the picture's front
