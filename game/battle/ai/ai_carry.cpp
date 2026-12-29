@@ -59,7 +59,7 @@ bool is_on_crate(const Task& task) {
     const u32 ONLY_HALF = 1;
     const StackRoom room(task.c, position::SIZE);
     const u32 half = room.address();
-    call(task.c, routine::CRATE_HALF_SIZE, task.its_crate, half, ONLY_HALF);
+    call_game(task.c, routine::CRATE_HALF_SIZE, task.its_crate, half, ONLY_HALF);
     const s32 across = size_of(crate::x(task.its_crate) - unit::x(task.buddy));
     const s32 along = size_of(crate::z(task.its_crate) - unit::z(task.buddy));
     if (across > position::x(half) + ROOM || along > position::z(half) + ROOM) return false;
@@ -72,11 +72,11 @@ u32 half_between(s32 a, s32 b) { return (u32)(a + ((b - a) >> 1)); }
 void step_off_crate(const Task& task) {
     const s32 A_SQUARE = 512;
     const u32 crate_at = task.its_crate + crate::POSITION;
-    walk_past(task.c, task.of_mind, task.its_crate);
+    walk_past(task.of_mind, task.its_crate);
     const StackRoom room(task.c, 3 * position::SIZE);
     const u32 half_size = room.address(), beside = half_size + position::SIZE, half_way = beside + position::SIZE;
     const u32 ONLY_HALF = 1;
-    call(task.c, routine::CRATE_HALF_SIZE, task.its_crate, half_size, ONLY_HALF);
+    call_game(task.c, routine::CRATE_HALF_SIZE, task.its_crate, half_size, ONLY_HALF);
     stand_beside(task.c, task.of_goal, beside, {task.buddy, crate_at, A_SQUARE, mind::other_crate(task.of_mind), half_size});
     position::x.set(half_way, half_between(position::x(crate_at), position::x(beside)));
     position::y.set(half_way, half_between(position::y(crate_at), position::y(beside)));
@@ -88,10 +88,10 @@ void step_off_crate(const Task& task) {
 
 void go_for_crate(const Task& task) {
     const u32 crate_at = task.its_crate + crate::POSITION;
-    if (call(task.c, routine::GROUND_KIND, crate_at) & GROUND_IS_A_WALL) {
+    if (call_game(task.c, routine::GROUND_KIND, crate_at) & GROUND_IS_A_WALL) {
         goal_make(task.c, task.of_goal, GO_FOR_CRATE);
         goal_make(task.c, task.of_goal, TURN_A_LITTLE);
-        watch_crate(task.c, task.of_mind, 0);
+        watch_crate(task.of_mind, 0);
         return;
     }
     if (is_on_crate(task)) step_off_crate(task);
@@ -109,7 +109,7 @@ void begin_to_act(const Task& task) {
         make_on_the_way(task.c, task.of_goal, GO_AS_IT_IS, task.of_mind + mind::POINT);
         break;
     case WALK_UP_TO_CRATE:
-        walk_past(task.c, task.of_mind, task.its_crate);
+        walk_past(task.of_mind, task.its_crate);
         goal_started(task.of_goal);
         break;
     default: goal_started(task.of_goal);
@@ -120,8 +120,8 @@ void begin_to_act(const Task& task) {
 void find_toy(const Task& task) {
     const u32 WITHIN_SQUARED = 0x02400000, NO_LIMIT_KNOWN = 0;
     const u32 toy = nearest_thing(task.c, task.buddy, kind_bit(KIND_TOY), 0, WITHIN_SQUARED, NO_LIMIT_KNOWN);
-    watch_item(task.c, task.of_mind, toy);
-    walk_past(task.c, task.of_mind, mind::item(task.of_mind));
+    watch_item(task.of_mind, toy);
+    walk_past(task.of_mind, mind::item(task.of_mind));
 }
 
 // It throws once it is on its way down, or when it has hardly any time left
@@ -145,12 +145,12 @@ void act(const Task& task) {
     const u32 USE_OR_UNLOAD = unit::vehicle(task.buddy) ? UNLOAD_BUTTON : (u32)unit::USE_BUTTON;
     switch (task.order()) {
     case CHOOSE_SQUARE:
-        call(task.c, routine::CHOOSE_SQUARE, unit::team(task.buddy), task.buddy, task.of_mind);
+        call_game(task.c, routine::CHOOSE_SQUARE, unit::team(task.buddy), task.buddy, task.of_mind);
         break;
     case PUT_DOWN: case EMPTY_ITS_HANDS: return press(task.buddy, USE_OR_UNLOAD);
     case TAKE_CRATE:
         press(task.buddy, unit::USE_BUTTON);
-        return walk_past(task.c, task.of_mind, task.its_crate);
+        return walk_past(task.of_mind, task.its_crate);
     case WALK_UP_TO_CRATE:
         release_pad(task.of_mind);
         return walk_to(task.buddy, task.its_crate);
@@ -178,12 +178,12 @@ bool has_empty_hands(u32 buddy) {
 bool has_put_down(const Task& task) {
     if (!unit::carries(task.buddy)) return true;
     const u32 its_pad = team::pad(unit::team(task.buddy));
-    return call(task.c, routine::CRATE_ON_PAD, its_pad, mind::pad_place(task.of_mind)) != 0;
+    return call_game(task.c, routine::CRATE_ON_PAD, its_pad, mind::pad_place(task.of_mind)) != 0;
 }
 
 bool has_taken_crate(const Task& task) {
     if (!unit::carries(task.buddy)) return false;
-    walk_past(task.c, task.of_mind, unit::carries(task.buddy));
+    walk_past(task.of_mind, unit::carries(task.buddy));
     return true;
 }
 
@@ -192,7 +192,7 @@ u32 is_done(const Task& task) {
     switch (task.order()) {
     case PUT_DOWN: return has_put_down(task);
     case TAKE_CRATE: return has_taken_crate(task);
-    case WALK_UP_TO_CRATE: return call(task.c, routine::IS_AT_HAND, task.its_crate, task.buddy);
+    case WALK_UP_TO_CRATE: return call_game(task.c, routine::IS_AT_HAND, task.its_crate, task.buddy);
     case EMPTY_ITS_HANDS: case JUMP_AND_THROW_FAR: case JUMP_AND_THROW: return has_empty_hands(task.buddy);
     default: return false;
     }
@@ -201,7 +201,7 @@ u32 is_done(const Task& task) {
 // A pile, or a crate someone has, is not to be had: it is forgotten
 bool can_take_crate(const Task& task) {
     if (crate::sides(task.its_crate) == crate::SINGLE && !is_carried(task.its_crate)) return true;
-    watch_crate(task.c, task.of_mind, 0);
+    watch_crate(task.of_mind, 0);
     return false;
 }
 
@@ -233,7 +233,7 @@ bool is_stuck(const Task& task) {
         mind::stuck.set(task.of_mind, 0);
         return false;
     }
-    const bool walks = (s32)call(task.c, routine::STEP_LENGTH, task.buddy) >= unit::pace(task.buddy);
+    const bool walks = (s32)call_game(task.c, routine::STEP_LENGTH, task.buddy) >= unit::pace(task.buddy);
     goal::time.set(task.of_goal, (u32)(walks ? left - 1 : left + 1));
     if (walks) mind::stuck.set(task.of_mind, 0);
     return !walks;

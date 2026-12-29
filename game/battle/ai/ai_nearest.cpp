@@ -70,7 +70,7 @@ u32 nearest_treasured(CPU* c, u32 own_team, u32 place) {
     for (u32 number = 0; number < mem_read32(TEAM_COUNT); number++) {
         const u32 of_team = team_at(number);
         if (of_team == own_team) continue;
-        const u32 treasured = call(c, FIRST_OF_ITS_GROUP, of_team);
+        const u32 treasured = call_game(c, FIRST_OF_ITS_GROUP, of_team);
         if (treasured) nearest.take_if_nearer(treasured, distance_squared(treasured + unit::POSITION, place));
     }
     return nearest.unit;

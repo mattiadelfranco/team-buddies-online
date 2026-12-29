@@ -54,12 +54,12 @@ struct Walk {
 };
 
 bool in_air(u32 buddy) { return (unit::body_flags(buddy) & unit::IN_AIR) != 0; }
-s32 step_length(const Walk& walk) { return (s32)call(walk.c, routine::STEP_LENGTH, walk.buddy); }
+s32 step_length(const Walk& walk) { return (s32)call_game(walk.c, routine::STEP_LENGTH, walk.buddy); }
 
 // Seen from above, whether a place is inside a thing's body
 bool is_inside(CPU* c, u32 what, u32 place) {
     const u32 ALONG_X_AND_Z = 5;
-    return (call(c, routine::PLACE_IN_BODY, what + thing::BODY, place) & ALONG_X_AND_Z) == ALONG_X_AND_Z;
+    return (call_game(c, routine::PLACE_IN_BODY, what + thing::BODY, place) & ALONG_X_AND_Z) == ALONG_X_AND_Z;
 }
 
 // ------------------------------------------------------------------ walking
@@ -67,7 +67,7 @@ bool is_inside(CPU* c, u32 what, u32 place) {
 bool jumps_over_area(const Walk& walk, u32 area) {
     const s32 RIGHT_THERE = 128;
     const StackRoom middle(walk.c, position::SIZE);
-    call(walk.c, routine::AREA_MIDDLE, area, middle.address());
+    call_game(walk.c, routine::AREA_MIDDLE, area, middle.address());
     const Flat off = way_between_on_a_small_map(flat_at(path_next(walk.of_mind)), flat_at(middle.address()));
     return size_of(off.x) > RIGHT_THERE || size_of(off.z) > RIGHT_THERE;
 }
@@ -81,7 +81,7 @@ bool hops_up_slope(const Walk& walk) {
     position::z.set(next.address(), (u32)(unit::z(buddy) + (unit::speed_z(buddy) >> STEP_SHIFT)));
     if (!on_the_map(walk.c, next.address())) return false;
     const Flat there = flat_at(next.address());
-    if (!call(walk.c, routine::GROUND_IS_STEEP, (u32)there.x, (u32)there.z)) return false;
+    if (!call_game(walk.c, routine::GROUND_IS_STEEP, (u32)there.x, (u32)there.z)) return false;
     if (unit::stands_on(buddy) || unit::body_flags(buddy) & (unit::IN_AIR | unit::JUMPED)) return false;
     return unit_type::number(unit::type(buddy)) != GHOST;
 }
@@ -89,7 +89,7 @@ bool hops_up_slope(const Walk& walk) {
 // On two kinds of ground it hops all the time, if its type springs up well enough
 bool should_jump(const Walk& walk) {
     const u32 HOPPED_ON = 4, HOPPED_ON_TOO = 7, SPRINGS_WELL = 3975;
-    const u32 area = call(walk.c, routine::AREA_AHEAD, walk.buddy, HALF_A_SQUARE);
+    const u32 area = call_game(walk.c, routine::AREA_AHEAD, walk.buddy, HALF_A_SQUARE);
     if (area && unit::effect_flags(walk.buddy) & unit::MAY_GO_IN) return jumps_over_area(walk, area);
     const u32 ground = unit::ground(walk.buddy);
     if (ground == HOPPED_ON || ground == HOPPED_ON_TOO) return unit_type::warmth_kept(unit::type(walk.buddy)) >= SPRINGS_WELL;
@@ -295,13 +295,13 @@ u32 is_done(const Walk& walk) {
 // ------------------------------------------------------------------ whether it can, and whether it gets on
 bool can_go_to_crate(const Walk& walk) {
     if (!(unit::effect_flags(walk.buddy) & unit::TELEPORTS)) return true;
-    watch_crate(walk.c, walk.of_mind, 0);
+    watch_crate(walk.of_mind, 0);
     return false;
 }
 
 bool has_point_to_itself(const Walk& walk) {
     const u32 point = walk.of_mind + mind::POINT;
-    if (!call(walk.c, routine::MEMBER_AT_POINT, unit::team(walk.buddy), point, walk.buddy)) return true;
+    if (!call_game(walk.c, routine::MEMBER_AT_POINT, unit::team(walk.buddy), point, walk.buddy)) return true;
     set_point(walk.of_mind, NO_POINT);
     return false;
 }
@@ -333,7 +333,7 @@ bool makes_no_way(const Walk& walk) {
 
 bool bumps_into_box(const Walk& walk) {
     const u32 touched = unit::touched(walk.buddy);
-    return touched && call(walk.c, routine::HAS_SHAPE, touched + thing::BODY, body::BOX);
+    return touched && call_game(walk.c, routine::HAS_SHAPE, touched + thing::BODY, body::BOX);
 }
 
 // GAME 800D6F00: while it gets nowhere the goal's time stands still. ai_walks: the port's own count of how long it has
