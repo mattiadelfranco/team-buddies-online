@@ -30,15 +30,15 @@ template <class List> bool is_in(const List& list, u32 number) { return std::fin
 inline bool is_in(std::initializer_list<u32> list, u32 number) { return std::find(list.begin(), list.end(), number) != list.end(); }
 
 // ---- the type of one number, whose place is in the table, from its row (types_rows.cpp)
-void fill_vehicle(CPU* c, u32 number, u32 row);
+void fill_vehicle(u32 number, u32 row);
 void fill_weapon(u32 number, u32 row);
 void fill_shot(u32 number, u32 row, u32 kind);   // kind: the address of its word after the rows
 
 // A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
 
 // ---- which types a battle needs, each of them made from its row, in this order (types_needed.cpp)
-void list_vehicles(CPU* c, u32 file);              // file: the disc's rows of each
-void list_weapons(CPU* c, u32 file);
+void list_vehicles(u32 file);                      // file: the disc's rows of each
+void list_weapons(u32 file);
 void list_shots(u32 file);
 
 // ---- once the models and the moves are read

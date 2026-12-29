@@ -51,6 +51,9 @@ using Begin = u32(CPU* c, u32 record, bool in_battle);
 Begin plain_buddy_begin, commando_begin, cyborg_begin, ninja_begin, medic_begin, sneak_begin, superbuddy_begin, ghost_begin;
 Begin quadruped_begin, kicker_begin, pack_animal_begin;
 Begin biped_begin, puncher_begin, careful_puncher_begin, house_animal_begin, fighter_begin;
+// A place in the memory becomes a record of an animal, not in the battle yet. -> the same
+u32 quadruped_make_bare(CPU* c, u32 one);
+u32 biped_make_bare(CPU* c, u32 one);
 // It is no more. free_memory: its place in memory can be another's
 void ghost_end(CPU* c, u32 ghost, bool free_memory);
 void quadruped_end(CPU* c, u32 one, bool free_memory);

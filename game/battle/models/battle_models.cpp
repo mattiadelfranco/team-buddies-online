@@ -10,6 +10,7 @@
 // has the numbers of the models, and each model that is read is put there (lists_models.cpp).
 #include "battle_parts.h"
 #include "game/battle/match/loading_progress.h"
+#include "game/battle/items/toys.h"
 #include "game/data/model_numbers.h"
 #include "models.h"
 #include "types.h"
@@ -292,10 +293,9 @@ void read_ball(CPU* c) {
 
 // ENG 800A401C, with 800A370C, 800A37D0 for each file ()
 void read_models(CPU* c) {
-    const u32 SHARE_ICONS = ra(0x800741A0u);         // (): units that look alike have the same picture over a pile
     begin_rows();
     read_units(c);
-    call_game(c, SHARE_ICONS);
+    toys::share_icons();                             // units that look alike have the same picture over a pile
     read_weapons(c);
     read_vehicles(c);
     read_ball(c);
