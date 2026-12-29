@@ -1,6 +1,8 @@
 // species_buddies.cpp - the rewrite, family OURS_SPECIES: what cyborgs, ninjas, medics and the Buddies that sneak do in a way
 // of their own. All the rest they do as a plain Buddy.
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/physics/bodies.h"
 #include "species.h"
 
 namespace species {
@@ -72,28 +74,26 @@ static void view_leaves_arrived(CPU* c, u32 arrived) {
     if (const u32 followed = call_game(c, ROUTINE_UNIT_IN_VIEW, unit::team(arrived))) view_goes_back_from(c, arrived, followed);
 }
 
-// ENG 80065358 (cyborg on its way into the battle) -> 1: it is in it. It forms out of flashes. The game means to shake the view
-// once it is there, but only while it is still helpless, which it no longer is: that never happens, and is left out here
-u32 cyborg_arrive(CPU* c) {
-    const u32 cyborg = c->r[4];
+// It forms out of flashes. The game means to shake the view once it is there, but only while it is still helpless, which it
+// no longer is: that never happens, and is left out here
+bool cyborg_arrive(CPU* c, u32 cyborg) {
     if (call_game(c, ROUTINE_ARRIVE, cyborg)) {
         view_leaves_arrived(c, cyborg);
-        return 1;
+        return true;
     }
     set_flag(unit::state_flags, cyborg, unit::JUST_BORN | unit::HELPLESS);
     set_flag(unit::body_flags, cyborg, unit::SPUN);
     flash_as_it_forms(c, cyborg);
-    return 0;
+    return false;
 }
 
-// ENG 8006566C (cyborg): a step of one that is hurt; with little life left it gives off flashes, the larger the less it has.
+// With little life left it gives off flashes, the larger the less it has.
 // With more, the game forgets that it was just hurt instead of when the last flash was: that count goes on where it was
-void cyborg_hurt_step(CPU* c) {
+void cyborg_hurt_step(CPU* c, u32 cyborg) {
     constexpr s32 LITTLE_LIFE = 100;
     constexpr u16 STEPS_BETWEEN = 8;
     constexpr s32 LARGEST = 31, HEIGHT_MASK = 0xFF;
     constexpr u32 LASTS = 2;
-    const u32 cyborg = c->r[4];
     const s32 left = life_left(cyborg);
     if (left >= LITTLE_LIFE) return unit::hurt_shown.set(cyborg, 0);
     unit::pain_steps.set(cyborg, unit::pain_steps(cyborg) + 1);
@@ -111,26 +111,24 @@ void cyborg_hurt_step(CPU* c) {
 }
 
 // ---------------------------------------------------------------- a ninja
-// ENG 80065890 (ninja) -> 1: it has picked up the crate in front of it, or struck one it cannot carry
-u32 ninja_lift(CPU* c) {
-    const u32 ninja = c->r[4];
-    if (call_game(c, ROUTINE_LIFT, ninja)) return 1;
+// Whether it has picked up the crate in front of it, or struck one it cannot carry
+bool ninja_lift(CPU* c, u32 ninja) {
+    if (call_game(c, ROUTINE_LIFT, ninja)) return true;
     u32 crate = 0;
-    if (!first_crate_ahead(c, ninja, [](u32) { return true; }, crate)) return 0;
+    if (!first_crate_ahead(c, ninja, [](u32) { return true; }, crate)) return false;
     const u32 blow = call_game(c, ROUTINE_MAKE_BLOW_OF_NINJA, call_game(c, ROUTINE_TAKE_PLACE), 1);
     call_own(c, blow, own_routine::LAUNCH, ninja, unit::striking_bones(ninja, 0), unit::UPPER);
     call_own(c, crate, own_routine::HIT, blow);
     say(c, ninja, HURTS_ANOTHER);
-    return 1;
+    return true;
 }
 
-// ENG 800659B0 (ninja) -> which move it strikes with (activity): both hands, both hands again, both feet. For the kick only
-// the second foot strikes: the first has done so when the ninja jumped (ninja_hop)
-u32 ninja_strike(CPU* c) {
+// Both hands, both hands again, both feet. For the kick only the second foot strikes: the first has done so when the ninja
+// jumped (ninja_hop)
+u32 ninja_strike(CPU* c, u32 ninja) {
     constexpr u32 BLOWS = 3, KICK = 2;
     constexpr u32 MOVES[BLOWS] = {activity::BLOW_1, activity::BLOW_2, activity::KICK};
     constexpr u32 SWISH = 28;
-    const u32 ninja = c->r[4];
     if (is_late_for_next_blow(ninja) || unit::next_blow(ninja) >= BLOWS) unit::next_blow.set(ninja, 0);
     const u32 which = unit::next_blow(ninja);
     const Bones bones = which == KICK ? feet_of(ninja) : hands_of(ninja);
@@ -144,34 +142,32 @@ u32 ninja_strike(CPU* c) {
     return MOVES[which];
 }
 
-// ENG 80065B88 (ninja) -> the move of its legs: it jumps with a kick
-u32 ninja_hop(CPU* c) {
-    const u32 ninja = c->r[4];
+// It jumps with a kick
+u32 ninja_hop(CPU* c, u32 ninja) {
     call_game(c, ROUTINE_HOP, ninja);
     throw_blow(c, ninja, feet_of(ninja).second, unit::LEGS);
     return activity::KICK;
 }
 
-// ENG 80065C0C (ninja on its way into the battle) -> 1: it is in it. Its hands leave a trail where they went in the last step
-u32 ninja_arrive(CPU* c) {
-    constexpr u32 PLACE = 8, ANSWER = 16;             // of what ROUTINE_POSE_OF_BONE writes
+// Its hands leave a trail where they went in the last step
+bool ninja_arrive(CPU* c, u32 ninja) {
+    constexpr u32 PLACE = 8, ANSWER = 16;             // of what write_pose_of_bone writes
     constexpr u32 SIZE = 150, LASTS = 6;
-    const u32 ninja = c->r[4];
-    if (call_game(c, ROUTINE_ARRIVE, ninja)) return 1;
+    if (call_game(c, ROUTINE_ARRIVE, ninja)) return true;
     const s32 frame = unit::frame(ninja, unit::UPPER);
-    if (!unit::clip(ninja, unit::UPPER) || frame <= unit::frame_first(ninja, unit::UPPER)) return 0;
+    if (!unit::clip(ninja, unit::UPPER) || frame <= unit::frame_first(ninja, unit::UPPER)) return false;
 
     const StackRoom room(c, 2 * ANSWER);
     const u32 before = room.address(), now = room.at(ANSWER);
     const u32 poses = pose_file_of(ninja);
     for (u32 hand = 0; hand < unit::hands.count; hand++) {
-        call_game(c, ROUTINE_POSE_OF_BONE, poses, (u16)(frame - 1), before, unit::striking_bones(ninja, hand));
-        call_game(c, ROUTINE_POSE_OF_BONE, poses, (u16)frame, now, unit::striking_bones(ninja, hand));
+        figures::write_pose_of_bone(c, poses, (u16)(frame - 1), unit::striking_bones(ninja, hand), before);
+        figures::write_pose_of_bone(c, poses, (u16)frame, unit::striking_bones(ninja, hand), now);
         for (const u32 place : {before + PLACE, now + PLACE})
             shots::write_vector(place, shots::turned(unit::turned, ninja, shots::vector_at(place), shots::vector_at(ninja + unit::POSITION)));
         show_spark(c, before + PLACE, now + PLACE, SIZE, LASTS);
     }
-    return 0;
+    return false;
 }
 
 // ---------------------------------------------------------------- a medic
@@ -193,11 +189,11 @@ void treat(CPU* c, u32 medic, u32 held) {
 
 }  // namespace
 
-// ENG 80065F28 (medic) -> which move it does (activity): it strikes with both hands, or treats whom it holds
-u32 medic_strike(CPU* c) {
+// It strikes with both hands, or treats whom it holds
+u32 medic_strike(CPU* c, u32 medic) {
     constexpr u32 PUMPING = 40;
     constexpr s32 PUMPING_LOUDNESS = 3400;
-    const u32 medic = c->r[4], held = unit::grabbed(medic);
+    const u32 held = unit::grabbed(medic);
     if (held) {
         treat(c, medic, held);
         if (!unit::long_sound(medic)) unit::long_sound.set(medic, sounds::play(PUMPING, unit::x.at(medic), PUMPING_LOUDNESS));
@@ -211,11 +207,10 @@ u32 medic_strike(CPU* c) {
     return held ? activity::BLOW_2 : activity::BLOW_1;
 }
 
-// ENG 80066144 (medic): its step. The sound of its treatment ends when it holds no one; the game forgets which sound that was
-// just before it stops it, so that it plays to its end
-void medic_step(CPU* c) {
+// The sound of its treatment ends when it holds no one; the game forgets which sound that was just before it stops it, so
+// that it plays to its end
+void medic_step(CPU* c, u32 medic) {
     constexpr u32 NO_SOUND = 0;
-    const u32 medic = c->r[4];
     call_game(c, ROUTINE_TURN, medic);
     if (unit::grabbed(medic) || !unit::long_sound(medic)) return;
     unit::long_sound.set(medic, 0);
@@ -223,18 +218,28 @@ void medic_step(CPU* c) {
 }
 
 // ---------------------------------------------------------------- one that sneaks
-// ENG 80066268 (Buddy that sneaks, on its way into the battle) -> 1: it is in it. Nobody sees it arrive
-u32 sneak_arrive(CPU* c) {
+// Nobody sees it arrive
+bool sneak_arrive(CPU* c, u32 sneak) {
     constexpr u16 HALF_WAY_TO_INVISIBLE = 60;         // of unit::unseen_steps
-    const u32 sneak = c->r[4];
     if (!call_game(c, ROUTINE_ARRIVE, sneak)) {
         unit::unseen_steps.set(sneak, HALF_WAY_TO_INVISIBLE);
         set_flag(unit::effect_flags, sneak, unit::OUT_OF_SIGHT);
-        return 0;
+        return false;
     }
-    call_game(c, ROUTINE_SHOW_AGAIN, sneak);
+    bodies::come_in_sight(c, sneak);
     view_leaves_arrived(c, sneak);
-    return 1;
+    return true;
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+u32 cyborg_arrive(CPU* c) { return cyborg_arrive(c, c->r[4]); }    // ENG 80065358
+void cyborg_hurt_step(CPU* c) { cyborg_hurt_step(c, c->r[4]); }    // ENG 8006566C
+u32 ninja_lift(CPU* c) { return ninja_lift(c, c->r[4]); }          // ENG 80065890
+u32 ninja_strike(CPU* c) { return ninja_strike(c, c->r[4]); }      // ENG 800659B0
+u32 ninja_hop(CPU* c) { return ninja_hop(c, c->r[4]); }            // ENG 80065B88
+u32 ninja_arrive(CPU* c) { return ninja_arrive(c, c->r[4]); }      // ENG 80065C0C
+u32 medic_strike(CPU* c) { return medic_strike(c, c->r[4]); }      // ENG 80065F28
+void medic_step(CPU* c) { medic_step(c, c->r[4]); }                // ENG 80066144
+u32 sneak_arrive(CPU* c) { return sneak_arrive(c, c->r[4]); }      // ENG 80066268
 
 }  // namespace species
