@@ -1,6 +1,7 @@
 // ground_moving.cpp - what moves on the ground by itself (ground.h): the squares that show one
 // picture after another, a crate pad's too, and the bubbles of lava.
 #include "ground.h"
+#include "ground_look.h"
 #include "game/battle/camera/view_routines.h"
 #include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/pictures/team_colour_rows.h"
@@ -48,6 +49,8 @@ void step_square(u32 one) {
     now.set(one, (u16)at);
 }
 
+constexpr char COLOURS_OF_PADS[] = "PADCLUTS";         // a picture without dots: a row for each team
+
 } // namespace
 
 void step_moving_squares() {
@@ -57,7 +60,7 @@ void step_moving_squares() {
 
 // Its squares are two by two, and all of them move; a wide pad of the port's has three by three (big_pad.cpp)
 void colour_pad(u32 pad, u32 colour) {
-    const thing_pictures::Number with_colours = thing_pictures::find("PADCLUTS");
+    const thing_pictures::Number with_colours = thing_pictures::find(COLOURS_OF_PADS);
     const u32 colours = team_colour_rows::in_colour(with_colours, thing_pictures::picture(with_colours).first_row, colour);
     const Cell first = square_with(pad::x(pad), pad::z(pad));
     const auto is_in = [](u32 place, u32 first_place) {
@@ -71,6 +74,11 @@ void colour_pad(u32 pad, u32 colour) {
         for (u32 frame = 0; frame < moving_square::frames(one); frame++)
             ground_square::colours.set(frame_numbered(moving_square::first_frame(one) + frame), (u16)colours);
     }
+}
+
+std::optional<int> colour_of_pad(u32 colours) {
+    const std::optional<u32> colour = team_colour_rows::colour_of(thing_pictures::find(COLOURS_OF_PADS), colours);
+    return colour ? std::optional<int>((int)*colour) : std::nullopt;
 }
 
 void step_lava(CPU* c) {                               // ENG 800A9034

@@ -367,9 +367,12 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 163: the effects are our own sounds (sounds/), of which some last longer or shorter; they count in the data's fingerprint
 // 164: the fingerprint of a battle is over all of its memory, with no place of the console's left out, and a snapshot has no register of its processor
 //     where a place is seen is worked out with a plain division, and a snapshot holds no register of the geometry unit
-// 165: what the Buddies say no longer depends on the disc: how long and how often is a number of ours (values/voices.txt), any of them may
+// 165: the pictures of the disc's menus and story are no longer among the game's files, whose fingerprint the players compare
+//     a square of the ground has its picture's place among the map's own, no longer among the disc's (game data 14)
+// 166: what the Buddies say no longer depends on the disc: how long and how often is a number of ours (values/voices.txt), any of them may
 //     be said in every battle, and which recording is heard, if any, is each machine's own; no sound is left out for want of room
-const u16 PROTO = 165; // 4: the frames of a load take no input (netplay_sync);
+//     the memory a battle begins with is of numbers of ours, not the disc's programs, and the fingerprint is of what the rules read alone
+const u16 PROTO = 166; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

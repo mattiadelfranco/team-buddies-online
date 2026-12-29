@@ -1,5 +1,5 @@
-// neon_tints.inc - the same for the pictures of the virtual maps: the colour on each side of its lines, the light near a border and what
-// lies away from it, the water from dark to light. Sorted.
+// known_neon.inc - the colours of the game's pictures of the virtual maps' ground, by their hashes as in known_tiles.inc: the colour on
+// each side of its lines, the light near a border and what lies away from it, the water from dark to light. Sorted.
 {0x0AFF75FC81EF3338ull, 0xB576E2EE8759B096ull, {BOTTLE, BOTTLE}, {}, {{NAVY}, {NAVY}, {BLUE, 65}, {STORM}, {RIVER, 115}, {MIST}, {FROST}}},
 {0x141322BD0338D11Dull, 0x33A9B94B3E7D50F0ull, {DEEP_YELLOW, DEEP_YELLOW}, {}, {}},
 {0x141322BD0338D11Dull, 0x4914E986CC00B35Aull, {DEEP_GREEN, DEEP_GREEN}, {}, {}},

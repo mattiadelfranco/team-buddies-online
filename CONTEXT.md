@@ -31,8 +31,8 @@ How the build works: `docs/BUILDING.md`.
   - `game/console/` — what is left of the PlayStation: its memory and a few chips. `game/recompiled/` — `rec.h` (memory, and the registers through which
     some routines still take their arguments) and `ra()`. `game/tests/` — each routine of a battle against what an earlier game did.
 - `shared/` — what the game and the launcher both need: settings, `.tbmap` packages, files, MP3, Discord.
-  `shared/ground/` — what the picture on a square of the ground says: which kind of ground it is, and its colours, ours
-  (`tints.inc` the palette, `tile_tints.inc` which picture has which).
+  `shared/ground/` — what lies on a square of the ground, and its colours, ours: the game's pictures by names (`known_tiles.inc`, the palette
+  `tints.inc`), a level's own by its dots.
 - `launcher/` — `TeamBuddiesLauncher`: settings, disc choice, patch notes, signed updates, the community's maps (`community*`). `launcher/pages/`,
   `launcher/ui/` (drawing, words), `launcher/services/` (network, updates, making the game), `launcher/windows/`, `launcher/sdl/`
   (Linux and macOS); `launcher/boot/` the start programs of the one-file Windows and Mac releases.

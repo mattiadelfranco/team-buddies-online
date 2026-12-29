@@ -70,84 +70,84 @@ squares 64 64
 27 27 24 27 27 24 24 27 27 24 24 27 27 27 27 24 24 24 27 27 24 24 27 27 24 24 27 27 24 0 0 0 0 0 0 0 24 27 27 24 24 27 27 24 24 27 27 24 24 24 27 27 27 27 24 24 27 27 24 24 27 27 24 27 27
 27 27 24 27 27 24 24 27 27 24 24 27 27 27 27 24 24 24 27 27 24 24 27 27 24 24 27 27 24 0 0 0 0 0 0 0 24 27 27 24 24 27 27 24 24 27 27 24 24 24 27 27 27 27 24 24 27 27 24 24 27 27 24 27 27
 
-# The parts of the level's big picture on the ground, numbered from 0: column, row (64 pixels each), palette
+# The pictures of the ground on this map, numbered from 0, by their names (shared/ground/known_tiles.inc)
 [pictures]
-7 2 38
-6 2 42
-6 2 31
-7 2 23
-6 1 67
-5 3 65
-5 1 58
-7 3 37
-3 3 7
-4 2 49
-7 1 71
-5 3 43
-6 3 69
-1 3 27
-5 1 24
-5 3 32
-7 2 72
-7 3 20
-6 2 3
-6 1 47
-5 1 14
-5 3 16
-7 2 62
-7 3 73
-4 2 54
-6 2 68
-8 1 75
-5 1 63
-3 0 44
-3 3 48
-6 1 25
-8 1 17
-8 1 19
-8 1 18
-2 1 33
-2 3 39
-3 2 46
-4 1 53
-5 0 61
-6 0 66
-7 0 70
-8 0 74
-0 1 2
-0 2 5
-0 0 0
-0 3 8
-1 0 11
-1 1 13
-1 2 26
-2 0 28
-2 2 34
-3 1 45
-4 0 50
-4 3 55
-5 2 64
-1 2 22
-2 0 30
-2 2 36
-3 1 41
-4 0 52
-4 3 57
-5 2 60
-1 2 4
-2 0 6
-2 2 1
-3 1 9
-4 0 10
-4 3 12
-5 2 15
-1 2 21
-2 0 29
-2 2 35
-3 1 40
-4 0 51
-4 3 56
-5 2 59
+light_22.7
+light_09.5
+light_09.6
+light_22.8
+light_21.6
+light_05.7
+light_12.8
+light_13.4
+light_07.5
+light_02.3
+light_14.1
+light_05.8
+light_01.1
+light_15.6
+light_12.1
+light_05.1
+light_22.1
+light_13.1
+light_09.1
+light_21.7
+light_12.4
+light_05.4
+light_22.4
+light_13.3
+light_02.1
+light_09.3
+pad_04.4
+light_12.5
+light_06.1
+light_07.6
+light_21.3
+pad_04.2
+pad_04.1
+pad_04.3
+mixed_05.6
+mixed_34.6
+mixed_55.6
+mixed_19.6
+liquid_03.6
+mixed_32.6
+mixed_35.6
+mixed_16.1
+mixed_45.1
+mixed_15.1
+mixed_14.1
+mixed_10.1
+mixed_03.1
+mixed_02.1
+pad_06.2
+pad_02.2
+pad_07.2
+pad_01.2
+pad_09.2
+pad_08.2
+pad_05.2
+pad_06.1
+pad_02.1
+pad_07.1
+pad_01.1
+pad_09.1
+pad_08.1
+pad_05.1
+pad_06.4
+pad_02.4
+pad_07.4
+pad_01.4
+pad_09.4
+pad_08.4
+pad_05.4
+pad_06.3
+pad_02.3
+pad_07.3
+pad_01.3
+pad_09.3
+pad_08.3
+pad_05.3
 
 # What each square shows: a picture's number, and which way it lies (a to h)
 [squares]

@@ -19,6 +19,8 @@ SECTOR, RAW_SECTOR, RAW_HEAD = 2048, 2352, 24
 FIRST_ENTRY = 513
 SETTINGS_ENTRY = 955                             # of all the maps: its first part is LEVELS.BIN
 MAPS = [number for number in range(46) if number != 33]   # that one is the lobby, which nothing opens
+KNOWN_TILES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "shared", "ground", "known_tiles.inc")
+LISTED = b"PMAS"                                 # how the ground's pictures begin in a level that was made of a text
 NO_WAY_ON = 46340                                # the distance after the last point of a line that ends
 
 
@@ -81,15 +83,43 @@ TURNS = [(0, (63, 0, 0, 63)), (0, (0, 63, 63, 0)), (1, (0, 63, -63, 0)), (1, (-6
          (2, (63, 0, 0, -63)), (2, (0, -63, 63, 0)), (3, (-63, 0, 0, -63)), (3, (0, -63, -63, 0))]
 
 
+def hash_of(numbers):
+    """The one that shared/ground/tile_look.cpp knows a picture by"""
+    value = 0xCBF29CE484222325
+    for number in numbers:
+        value = (value ^ number) * 0x100000001B3 & 0xFFFFFFFFFFFFFFFF
+    return value
+
+
 class Pictures:
     """The cells of the level's big picture that its squares show, each with a palette: numbered as they come."""
-    def __init__(self):
-        self.known = {}
+    def __init__(self, file):
+        self.file, self.known = file, {}
 
     def token(self, x, y, sides, palette):
         turn = TURNS.index(((x % 64 == 63) + 2 * (y % 64 == 63), sides))
         cell = (x // 64, y // 64, palette)
         return "%d%s" % (self.known.setdefault(cell, len(self.known)), "abcdefgh"[turn])
+
+    def names(self):
+        with open(KNOWN_TILES, encoding="utf-8") as table:
+            name_of = {(int(dots, 16), int(colours, 16)): name for name, dots, colours in
+                       re.findall(r'^{"([^"]+)", 0x([0-9A-F]+)ull, 0x([0-9A-F]+)ull', table.read(), re.MULTILINE)}
+        hashes = self.listed if self.file[:4] == LISTED else self.measured
+        return [name_of[hashes(cell)] for cell in self.known]
+
+    def listed(self, cell):
+        """Of a file that the game made of a text (game/data/ground_pictures.cpp)"""
+        return struct.unpack_from("<QQ", self.file, 32 + 16 * cell[0])
+
+    def measured(self, cell):
+        """Of the disc's .TIM: its colours, then its dots, two a byte"""
+        across, down, palette = cell
+        size, _, _, in_row, _ = struct.unpack_from("<I4H", self.file, 8)
+        colours = struct.unpack_from("<%dH" % in_row, self.file, 20 + 2 * in_row * palette)
+        wide, dots = struct.unpack_from("<H", self.file, 8 + size + 8)[0] * 2, self.file[8 + size + 12:]
+        rows = (dots[(down * 64 + row) * wide + across * 32:][:32] for row in range(64))
+        return hash_of(dot for row in rows for pair in row for dot in (pair & 15, pair >> 4)), hash_of(colour & 0x7FFF for colour in colours)
 
 
 class Text:
@@ -110,7 +140,7 @@ def rows(values, wide):
     return [spaced(values[at:at + wide]) for at in range(0, len(values), wide)]
 
 
-def terrain(text, data):
+def terrain(text, data, ground):
     file = Reader(data, 4)
     model_count, thing_count, wide, deep = file.take("4H")
     wide, deep = wide - 1, deep - 1
@@ -118,7 +148,7 @@ def terrain(text, data):
     things = [file.take("I4h2hi") for _ in range(thing_count)]
     vehicles = [file.take("10h") for _ in range(file.number())]
     heights = file.take("%dh" % ((wide + 1) * (deep + 1)))
-    pictures, squares, folds = Pictures(), [], []
+    pictures, squares, folds = Pictures(ground), [], []
     for place in range(wide * deep):
         x, y, *sides, palette, _, fold = file.take("HB4bB16sI")
         squares.append(pictures.token(x, y, tuple(sides), palette))
@@ -138,8 +168,8 @@ def terrain(text, data):
 
     text.lines.append("squares %d %d" % (wide, deep))
     text.section("heights", "How high the corners of the squares are, 8 as high as a square is wide: a row of corners a line", rows(heights, wide + 1))
-    text.section("pictures", "The parts of the level's big picture on the ground, numbered from 0: column, row (64 pixels each), palette",
-                 [spaced(cell) for cell in pictures.known])
+    text.section("pictures", "The pictures of the ground on this map, numbered from 0, by their names (shared/ground/known_tiles.inc)",
+                 pictures.names())
     text.section("squares", "What each square shows: a picture's number, and which way it lies (a to h)", rows(squares, wide))
     text.section("folds", "The squares not folded along the diagonal that is nearer to level: column, row, fold (0 or 3)", folds)
     text.section("frames", "The pictures of the squares that move, numbered from 0 on, 16 a line", rows(frames, 16))
@@ -276,7 +306,7 @@ def level_text(bind, settings, number):
     parts = list(parts_of(bind))
     text = Text()
     text.lines += ["TBLEVEL 1", "name " + parts[3][0].rsplit(".", 1)[0]]
-    wide, deep = terrain(text, parts[4][1])
+    wide, deep = terrain(text, parts[4][1], parts[0][1])
     kinds(text, parts[6][1], wide, deep)
     placements(text, parts[3][1], wide)
     times(text, settings, number)

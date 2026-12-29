@@ -1,7 +1,7 @@
 // neon_look.cpp - see neon_look.h
 #include "neon_look.h"
+#include "known_tiles.h"
 #include "tile_look.h"
-#include "tints.h"
 
 namespace ground {
 namespace {
@@ -70,9 +70,8 @@ char neon_kind(uint64_t hash) {
 }
 
 NeonLook neon_look_of(const Tile& tile) {
-    NeonLook look = measured_neon_look_of(tile);
-    tint(look, hash_of(tile.dots), hash_of(tile.colours));
-    return look;
+    const KnownTile* const known = known_tile(hash_of(tile.dots), hash_of(tile.colours));
+    return known ? neon_look_of(*known) : measured_neon_look_of(tile);
 }
 
 NeonLook measured_neon_look_of(const Tile& tile) {
