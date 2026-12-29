@@ -2448,6 +2448,8 @@ inline constexpr u8 NO_PAD = 40;
 namespace options {
 inline constexpr Field<u16> language{0};
 inline constexpr Fields<u32> buttons{12, 4};       // for each player, which layout of the pad: view::buttons
+inline constexpr Fields<u32> vibration{28, 4};     // for each player, 1: his pad shakes
+inline constexpr Field<u16> music{92}, effects{94}, speech{96};   // how loud, 2048 at most
 inline constexpr Field<s16> other_music{100};     // not 0: the battles' songs come from the second file of them
 inline constexpr Fields<u16> team_colours{102, 4}; // the teams as TEAM SELECT had them last: their colours,
 inline constexpr Fields<u8> behind_in_vehicle{80, 4};   // for each player, not 0: in a vehicle the camera follows from behind;

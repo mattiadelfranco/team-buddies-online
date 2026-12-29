@@ -1,6 +1,7 @@
 // settings.h - teambuddies.ini, shared by the game and the launcher (no other runtime dependencies).
 #pragma once
 #include "keys.h"
+#include <cstdint>
 #include <string>
 
 enum DisplayMode { DISPLAY_WINDOW = 0, DISPLAY_BORDERLESS, DISPLAY_FULLSCREEN };
@@ -27,6 +28,20 @@ struct Bindings {
     int pad[BA_COUNT];            // PadInput, -1 = none
     Bindings() { bind_defaults(key, pad); }
 };
+
+// How battles are played, as the battle's menu sets it. Online the host's are everybody's, and go to them as they are here:
+// bytes alone, the same in every build
+struct BattleOptions {
+    static constexpr int PLAYERS = 6, CONTROL_TYPES = 3;
+    struct Player {
+        uint8_t controls = 0;       // CONTROLS: 0 type A, 1 B, 2 C
+        uint8_t vibration = 1;      // the pads shake; with Settings::vibration, which is this PC's
+        uint8_t autoswitch = 1;     // in a vehicle the camera follows from behind
+    } player[PLAYERS];
+    uint8_t music = 50, effects = 100, speech = 100;   // percent
+};
+// the same with what is out of range brought back into it: they come from a file or from another PC
+BattleOptions battle_options_kept(BattleOptions options);
 
 struct Settings {
     std::string disc;          // path to the .cue (or .bin)
@@ -67,6 +82,9 @@ struct Settings {
     bool smooth_sound = true;  // cubic instead of linear sample interpolation, for the speakers only (spu.cpp)
     bool multitap = false;     // emulate a multitap in port 1 (4 players)
     bool vibration = true;     // controller rumble
+    BattleOptions battle;
+    bool battle_chosen = false; // `battle` is this player's: false until the game has looked for the story's save, whose options
+                               // it takes over once (game/app/story_options.h); not in the ini until then
     bool analog_stick = true;  // the pad is a DualShock in analog mode: the left stick steers in any direction
     bool mouse_aim = false;    // battle: player 1's buddy looks where the mouse points (battle_mouse.cpp); once it is moved
     bool aim_assist = true;    // the buddy finds a target by himself, as in the original; false: he fires where he looks

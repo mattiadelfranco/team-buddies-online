@@ -50,7 +50,7 @@ struct TimingScope { // from here to the end of the block
 #include "shared/tbmap.h"
 
 // ------------------------------------------------------------------ scheduler (CPU-cycle based)
-enum EventId { EV_VBLANK, EV_TIMER0, EV_TIMER1, EV_TIMER2, EV_CDROM_CMD, EV_CDROM_READ, EV_CDROM_SEEK, EV_SPU, EV_DMA, EV_CARD, EV_MDEC, EV_SIO, EV_COUNT };
+enum EventId { EV_VBLANK, EV_TIMER0, EV_TIMER1, EV_TIMER2, EV_CDROM_CMD, EV_CDROM_READ, EV_CDROM_SEEK, EV_SPU, EV_DMA, EV_MDEC, EV_SIO, EV_COUNT };
 typedef void (*EventFn)(int id);
 void sched_init();
 void sched_start();
@@ -314,7 +314,7 @@ void mdec_dma_in(const u32* words, int n);
 void mdec_dma_out(u32* words, int n);
 bool mdec_out_ready();
 
-// ------------------------------------------------------------------ pads / memory cards
+// ------------------------------------------------------------------ pads
 enum PadButton {
     PAD_SELECT = 0x0001, PAD_L3 = 0x0002, PAD_R3 = 0x0004, PAD_START = 0x0008,
     PAD_UP = 0x0010, PAD_RIGHT = 0x0020, PAD_DOWN = 0x0040, PAD_LEFT = 0x0080,
@@ -364,10 +364,6 @@ int free_team_colour(u32 used, int want); // a colour for a team (team_colours.h
 extern int g_six_pick[2];        // the colours of players 5 and 6 in a session (-1: none yet)
 u32 sio_read(u32 off);
 void sio_write(u32 off, u32 v);
-void card_init(const std::string& root); // the savedata folder: its saves are read, never written
-bool card_read_frame(int slot, int frame, u8* out128);
-bool card_write_frame(int slot, int frame, const u8* in128);
-bool card_present(int slot);
 
 // ------------------------------------------------------------------ platform
 bool platform_init();
@@ -495,8 +491,6 @@ int gamepad_first_family();
 int gamepad_family_of(int player, int first); // the InputDevice family of that player's controller, or -1 (first: as for gamepad_poll)
 int gamepad_count();               // the controllers plugged in
 void gamepad_close_ranks();        // the players of the controllers from the first on, none left out for one unplugged
-const std::vector<u8>& card_image(int slot);
-void card_replace(int slot, const u8* data128k);
 
 // ------------------------------------------------------------------ online play (netplay.cpp)
 bool netplay_start(int argc, char** argv, const std::vector<u8>& exe); // --host / --join ...: opens the waiting room (true)
@@ -584,7 +578,7 @@ double netplay_ref_hz();      // the input referee's clock in Hz, 0 without one:
 bool online_battle_running(); // online_pause.cpp: an online battle runs (from the game's state: alike everywhere)
 bool netplay_warping();       // a session's first frames: run unseen, unpaced and silent up to its first battle
 void netplay_log_stats();     // log_level 2, with the speed line: the waits for the other players' inputs
-void netplay_machine_reset(); // during the soft reset: a session starting gets its settings, cards and inputs
+void netplay_machine_reset(); // during the soft reset: a session starting gets its settings and inputs
 // the waiting room (the game keeps running; everyone in: the game restarts into the session)
 // online custom levels (cdrom.cpp): the package at a BATTLE SELECT file (0 none), whether this machine has one, its
 // file, and the session's (or, end, all of them again) at the machine reset; the session's at this file
@@ -594,7 +588,8 @@ bool cd_pack_file(u64 hash, std::vector<u8>& out);
 void cd_session_pack(u64 hash, std::vector<u8>&& got, bool end);
 u32 cd_session_pack_file();
 
-enum LobbyStage { LOBBY_OFF, LOBBY_SEARCHING, LOBBY_CONNECTING, LOBBY_CARDS, LOBBY_WAITING, LOBBY_STARTING, LOBBY_LEAVING, LOBBY_FAILED,
+// the launcher knows them by their numbers (TBROOM, launcher_link.cpp)
+enum LobbyStage { LOBBY_OFF, LOBBY_SEARCHING, LOBBY_CONNECTING, LOBBY_WAITING = 4, LOBBY_STARTING, LOBBY_LEAVING, LOBBY_FAILED,
                   LOBBY_MAP };   // LOBBY_MAP: a client gets the host's custom level (percent)
 enum LobbySlot { LOBBY_SLOT_EMPTY, LOBBY_SLOT_JOINING, LOBBY_SLOT_IN, LOBBY_SLOT_READY };
 struct LobbyInfo {
@@ -602,7 +597,7 @@ struct LobbyInfo {
     bool host = false, quick = false; // this machine hosts; Quick Match
     std::string code, address, error; // room code; the host's address; why it failed
     std::string note;                   // a private room without the matchmaking server: why there is no room code
-    int count = 0, me = 0, percent = 0; // players in; this machine's slot (-1 not yet); the host's cards received
+    int count = 0, me = 0, percent = 0; // players in; this machine's slot (-1 not yet); how much of the host's level is here
     int slots = 4;                      // how many players the room takes
     int ping[6] = {-1, -1, -1, -1, -1, -1}; // ms, -1 unknown
     int slot[6] = {};                   // LobbySlot
