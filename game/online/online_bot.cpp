@@ -6,6 +6,7 @@
 #ifdef TB_BOT
 #include "online_bot.h"
 #include "game/battle/map/ground.h"
+#include "game/battle/match/battle_program.h"
 #include "game/platform/platform_common.h"
 #include "game/battle/memory/team_table.h"
 #include "game/battle/teams/teams.h"
@@ -338,7 +339,7 @@ Hands play(u32 me) {
 }
 
 bool in_battle() {
-    return mem_read32(BATTLE_STATE) == 1 && rec_loaded_overlays().find("GAME") != std::string::npos && !netplay_warping() && !battle_over();
+    return mem_read32(BATTLE_STATE) == 1 && battle_is_loaded() && !netplay_warping() && !battle_over();
 }
 
 }

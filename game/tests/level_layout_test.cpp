@@ -1,5 +1,6 @@
 // level_layout_test.cpp - test harness: the cases on which level_layout.cpp is compared with the game's own routines
 // (routine_test.h). The levels' settings are gone once a battle has begun: a case makes some of its own.
+#include "game/battle/map/level_routines.h"
 #include "ai_test.h"
 #include "game/battle/map/level_parts.h"
 #include "routine_test.h"
@@ -84,11 +85,16 @@ void settings_of_the_levels(RoutineCase& test) {
     test.argument(1, file);
 }
 
-const RoutineTests tests(OURS_BATTLE, {
-    {"level_lay_out", ra(0x800702F4u), NO_ANSWER, settings_of_the_levels},
-    {"crate_zone_rows_read", ra(0x8007057Cu), NO_ANSWER, zones_of_a_map},
-    {"level_hidden_toys_read", ra(0x800713B4u), NO_ANSWER, a_row_with_toys},
-    {"level_places_choose", ra(0x800717A0u), NO_ANSWER, some_places},
+void a_world(RoutineCase& test) {
+    test.argument(0, test.random(9));
+}
+
+const RoutineTests tests("battle", {
+    {"level_lay_out", ra(0x800702F4u), level_lay_out, NO_ANSWER, settings_of_the_levels},
+    {"crate_zone_rows_read", ra(0x8007057Cu), crate_zone_rows_read, NO_ANSWER, zones_of_a_map},
+    {"level_hidden_toys_read", ra(0x800713B4u), level_hidden_toys_read, NO_ANSWER, a_row_with_toys},
+    {"level_places_choose", ra(0x800717A0u), level_places_choose, NO_ANSWER, some_places},
+    {"level_backdrop_begin", ra(0x80097090u), level_backdrop_begin, NO_ANSWER, a_world},
 });
 
 }  // namespace

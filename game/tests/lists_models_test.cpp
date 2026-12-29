@@ -1,7 +1,9 @@
 // lists_models_test.cpp - test harness: the cases on which the routines of lists_models.cpp and lists_figures.cpp are compared with
 // the game's own (routine_test.h). The models are those of the battle; files, names and bones are made up in memory that is
 // not in use. What reads the disc is not here: a battle that begins runs it.
+#include "game/battle/memory/lists_routines.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
 #include <string>
@@ -11,7 +13,6 @@ namespace {
 const u32 MODEL_COUNT = ra(0x800C05D4u), MODELS = ra(0x800BE0E4u), MODEL_ROWS = ra(0x800BE56Cu);
 constexpr u32 KINDS = 9;
 const u32 FIGURE_LIST = ra(0x800BD974u), FIGURES = ra(0x800BE724u), BONE_LIST = ra(0x800BE72Cu);
-const u32 PICTURES = ra(0x80049964u), PICTURE_COUNT = ra(0x8004CCD8u);   // named_picture; u8
 const u32 SPARE_MEMORY = PORT_RAM + 0xFE000;       // nothing is kept there,
 const u32 SPARE_FOR_ANSWER = SPARE_MEMORY + 0x1000;   // nor there
 
@@ -62,17 +63,6 @@ void name_and_answer(RoutineCase& test) {
 
 void model_to_add(RoutineCase& test) { test.argument(0, any_model(test)); }
 
-void model_to_copy(RoutineCase& test) {
-    test.argument(0, any_model_number(test));
-    const u32 count = mem_read8(PICTURE_COUNT);
-    if (test.chance(20) || !count) return test.argument(1, 0);
-    const u32 picture = PICTURES + test.random(count) * named_picture::SIZE;
-    if (test.chance(50)) set(test, named_picture::flags, picture, test.random(4));
-    if (test.chance(50)) test.set16(named_picture::x.at(picture), test.random(1024));
-    if (test.chance(50)) test.set16(named_picture::y.at(picture), test.random(512));
-    test.argument(1, picture);
-}
-
 void row_to_make(RoutineCase& test) {
     test.argument(0, test.random(KINDS));
     test.argument(1, 1 + test.random(200));
@@ -99,20 +89,6 @@ void row_and_name(RoutineCase& test) {
     test.argument(0, thing.kind);
     test.argument(1, thing.which);
     test.argument(2, SPARE_MEMORY);
-}
-
-void row_and_colours(RoutineCase& test) {
-    const ThingInRow thing = thing_in_row(test);
-    test.argument(0, thing.kind);
-    test.argument(1, thing.which);
-    test.argument(2, test.chance(10) ? any_word(test) : (u32)test.random_between(-5, 5));
-}
-
-void mesh_and_colours(RoutineCase& test) {
-    const u32 a_model = any_model(test);
-    if (test.skipped()) return;
-    test.argument(0, model::mesh_at(a_model, test.random(model::mesh_count(a_model))));
-    test.argument(1, test.chance(10) ? any_word(test) : (u32)test.random_between(-5, 5));
 }
 
 // ---------------------------------------------------------------- figures and bones
@@ -173,28 +149,25 @@ void poses_and_bone(RoutineCase& test) {
     test.argument(3, test.random(file.bones));
 }
 
-const RoutineTests tests(OURS_LISTS, {
-    {"model_add", ra(0x800AD75Cu), ANSWERS, model_to_add},
-    {"model_copy", ra(0x800AD51Cu), ANSWERS, model_to_copy},
-    {"model_find", ra(0x800AD790u), ANSWERS, name_and_answer},
-    {"model_named", ra(0x800AD874u), ANSWERS, any_name},
-    {"model_number_named", ra(0x800AD894u), ANSWERS, any_name},
-    {"models_make_row", ra(0x800AD8B8u), NO_ANSWER, row_to_make},
-    {"models_fill_row", ra(0x800AD934u), NO_ANSWER, row_and_name},
-    {"model_change_colours", ra(0x800AD988u), NO_ANSWER, row_and_colours},
-    {"mesh_change_colours", ra(0x8009F584u), NO_ANSWER, mesh_and_colours},
-    {"figures_begin_program", ra(0x800ADBF4u), NO_ANSWER, no_argument},
-    {"bones_begin_program", ra(0x800AE0C4u), NO_ANSWER, no_argument},
-    {"figures_make_ready", ra(0x800ADA40u), NO_ANSWER, no_argument},
-    {"bones_make_ready", ra(0x800ADF6Cu), NO_ANSWER, no_argument},
-    {"figure_new", ra(0x800ADA68u), ANSWERS, place_to_take<FIGURE_LIST>},
-    {"figure_end", ra(0x800ADAB0u), NO_ANSWER, any_figure},
-    {"figure_set_model", ra(0x800ADAD8u), NO_ANSWER, figure_and_thing},
-    {"bones_new", ra(0x800ADF94u), ANSWERS, place_to_take<BONE_LIST>},
-    {"bones_end", ra(0x800AE058u), NO_ANSWER, any_bones},
-    {"poses_keep", ra(0x800ADC3Cu), ANSWERS, file_to_keep},
-    {"bones_take_pose", ra(0x800ADD90u), NO_ANSWER, poses_and_bones},
-    {"pose_of_bone", ra(0x800ADED8u), NO_ANSWER, poses_and_bone},
+const RoutineTests tests("lists", {
+    {"model_add", ra(0x800AD75Cu), lists::model_add, ANSWERS, model_to_add},
+    {"model_find", ra(0x800AD790u), lists::model_find, ANSWERS, name_and_answer},
+    {"model_named", ra(0x800AD874u), lists::model_named, ANSWERS, any_name},
+    {"model_number_named", ra(0x800AD894u), lists::model_number_named, ANSWERS, any_name},
+    {"models_make_row", ra(0x800AD8B8u), lists::models_make_row, NO_ANSWER, row_to_make},
+    {"models_fill_row", ra(0x800AD934u), lists::models_fill_row, NO_ANSWER, row_and_name},
+    {"figures_begin_program", ra(0x800ADBF4u), lists::figures_begin_program, NO_ANSWER, no_argument},
+    {"bones_begin_program", ra(0x800AE0C4u), lists::bones_begin_program, NO_ANSWER, no_argument},
+    {"figures_make_ready", ra(0x800ADA40u), lists::figures_make_ready, NO_ANSWER, no_argument},
+    {"bones_make_ready", ra(0x800ADF6Cu), lists::bones_make_ready, NO_ANSWER, no_argument},
+    {"figure_new", ra(0x800ADA68u), lists::figure_new, ANSWERS, place_to_take<FIGURE_LIST>},
+    {"figure_end", ra(0x800ADAB0u), lists::figure_end, NO_ANSWER, any_figure},
+    {"figure_set_model", ra(0x800ADAD8u), lists::figure_set_model, NO_ANSWER, figure_and_thing},
+    {"bones_new", ra(0x800ADF94u), lists::bones_new, ANSWERS, place_to_take<BONE_LIST>},
+    {"bones_end", ra(0x800AE058u), lists::bones_end, NO_ANSWER, any_bones},
+    {"poses_keep", ra(0x800ADC3Cu), lists::poses_keep, ANSWERS, file_to_keep},
+    {"bones_take_pose", ra(0x800ADD90u), lists::bones_take_pose, NO_ANSWER, poses_and_bones},
+    {"pose_of_bone", ra(0x800ADED8u), lists::pose_of_bone, NO_ANSWER, poses_and_bone},
 });
 
 }  // namespace

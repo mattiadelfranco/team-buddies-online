@@ -29,7 +29,7 @@
 </p>
 
 > [!IMPORTANT]
-> **You bring the disc.** Nothing from the game is included: you need an image (`.cue` and `.bin`) of your own copy of the
+> **You bring the disc.** The game's code, pictures, models and sounds are not included: you need an image (`.cue` and `.bin`) of your own copy of the
 > European disc **SCES-02986**, the one in English, Spanish and Italian. No other disc works.
 
 ## See it move
@@ -50,7 +50,7 @@ teams' doors.
 
 | | What you need |
 |---|---|
-| **Windows** | Windows 10 or 11, 64-bit. A graphics card with Direct3D 12 or Vulkan; without one you get the original picture, with no HD |
+| **Windows** | Windows 10 or 11, 64-bit. A graphics card with Direct3D 12 or Vulkan; without one only Story Mode runs, in its original look |
 | **Mac** (experimental) | Apple Silicon (M1 or later), macOS 26 or newer |
 | **Linux** (experimental) | 64-bit PC, Ubuntu 22.04, Debian 12 or newer, X11 or Wayland, Vulkan drivers. Allow the file to run as a program first |
 
@@ -66,8 +66,8 @@ The programs have no paid Windows or Apple certificate, so the system may ask yo
 Press **Quick Match**, type a friend's five-letter code, or open a room of your own. You wait in the launcher, talk, choose
 the battle, and the game opens for everybody at once. Each player has a whole screen.
 
-- **Up to 4 players** on the game's own maps, **up to 6** on custom maps with a base for everyone. The host can add
-  computer teams.
+- **Up to 4 players** on the game's own maps, **up to 6** on custom maps with a base for everyone. The host can add computer
+  teams, up to twelve teams in all on a map with that many bases.
 - **Custom maps travel by themselves**: whoever lacks the host's map gets it before the start.
 - **No ports to open.** The project's server finds the players and passes their data along where a direct connection fails.
 - **A name of your own**: sign in with Discord to keep a nickname nobody else can take, or just play as a guest.
@@ -93,10 +93,10 @@ its own, which gets ready in the background the first time.
   <img src="https://www.tbonline.it/img/forum/02-boss-hd.jpg" width="49%" alt="A boss mission with the HD graphics on, the boss's health at the top right">
 </p>
 
-**HD graphics (BETA)** redraw the ground, scenery, buddies, vehicles, weapons and effects. They are off until you turn on
-the switch at the bottom of the launcher. They only change the picture, so players with and without them share the same rooms.
+**HD graphics (BETA)** redraw the ground, scenery, buddies, vehicles, weapons and effects. Online and Offline Battle are always
+in HD. Story Mode keeps the original look until you turn on the switch on its page.
 
-With HD on or off, the menus, the letters and the battle display are drawn at your screen's own resolution.
+In either look, the menus, the letters and the battle display are drawn at your screen's own resolution.
 
 | | In 2000 | Here |
 |---|---|---|
@@ -116,7 +116,7 @@ With HD on or off, the menus, the letters and the battle display are drawn at yo
 The [level editor](https://github.com/mattiadelfranco/teambuddies-level-editor) opens from the launcher's **Maps** page, which
 downloads it with everything it needs. Start from one of the game's maps, from flat ground, or tell an AI what you want.
 
-- Maps up to **120×120** tiles (the game's own are 64×64), for up to 6 teams.
+- Maps up to **120×120** tiles (the game's own are 64×64), for up to 12 teams.
 - You decide the crates, what they build, the rules, the turrets, the ground that burns or freezes, and the **music**.
 - The **Community** page has the maps other players shared, each one checked before it shows. Yours can be there too. Only the
   changes travel: every launcher puts the map together from its owner's disc.
@@ -209,8 +209,8 @@ Something else? Ask on [Discord](https://discord.gg/WtsFn2d9ad), or open an
 | System | Command | Tools |
 |---|---|---|
 | Windows | `build.bat` | Visual Studio 2022 Build Tools (C++) |
-| Linux | `./build.sh` | GCC or Clang, SDL 3.4 |
-| macOS | `./build_mac.sh` | Apple clang, SDL 3.4, MoltenVK |
+| Linux | `./build.sh` | GCC or Clang, SDL 3.4.4 or newer |
+| macOS | `./build_mac.sh` | Apple clang, SDL 3.4.4 or newer, MoltenVK |
 
 You need the disc here too. Every step is in [docs/BUILDING.md](docs/BUILDING.md), and [CONTEXT.md](CONTEXT.md) explains what
 each folder is for.

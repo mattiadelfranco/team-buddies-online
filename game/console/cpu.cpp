@@ -1,4 +1,5 @@
 // cpu.cpp - dispatch between recompiled functions, the fallback interpreter, COP0 and syscalls.
+#include "game/data/custom_level_routines.h"
 #include "psx.h"
 #include "game/online/snapshot.h"
 #include "game/recompiled/region.h"
@@ -7,9 +8,6 @@
 #include <mutex>
 
 CPU g_cpu;
-u64 g_cycles;
-u64 g_next_event;
-int g_exception_depth;
 
 static std::unordered_map<u32, std::vector<int>> s_index;
 static std::vector<char> s_img_shared;
@@ -18,9 +16,6 @@ void cpu_reset() {
     memset(&g_cpu, 0, sizeof g_cpu);
     g_cpu.cop0[12] = 0x40000000; // COP2 usable, interrupts off until the game enables them
     g_cpu.cop0[15] = 0x00000002;
-    g_cycles = 0;
-    g_next_event = 0;
-    g_exception_depth = 0;
 }
 
 void cpu_init() {
@@ -57,17 +52,6 @@ static bool image_active(int img) {
     for (int k = 0; k < im.nchk; k++)
         if (ram32(im.chk[k].a) != im.chk[k].w) return false;
     return true;
-}
-
-std::string rec_loaded_overlays() {
-    std::string s;
-    for (int i = 0; i < g_rec_image_count; i++) {
-        if (!s_img_shared[i] || !image_active(i)) continue;
-        std::string n = g_rec_images[i].name;
-        if (!s.empty()) s += ' ';
-        s += n.substr(0, n.find('.'));
-    }
-    return s;
 }
 
 struct LookupCache { u32 addr; const std::vector<int>* v; };
@@ -122,24 +106,13 @@ static void note_miss(u32 pc) {
 // ---------------------------------------------------------------- calls
 void rt_call(CPU* c, u32 a) {
     u32 p = a & 0x1FFFFFFF;
-    if (p == 0xA0 || p == 0xB0 || p == 0xC0) { rt_bios(c, p); return; }
     if (p < 0x10000) {
-        // kernel area: entries of the fake A0/B0/C0 tables map back to the HLE kernel
-        if (p >= 0x1000 && p < 0x1C00) {
-            u32 vec = p < 0x1400 ? 0xA0 : p < 0x1800 ? 0xB0 : 0xC0;
-            c->r[9] = (p - (vec == 0xA0 ? 0x1000 : vec == 0xB0 ? 0x1400 : 0x1800)) >> 2;
-            rt_bios(c, vec);
-            return;
-        }
-        char key[32];
-        snprintf(key, sizeof key, "kcall%X", p);
-        log_once(key, "call into kernel memory %08X ignored (ra=%08X a0=%08X v0=%08X v1=%08X tbl=%08X %08X %08X %08X %08X)\n", a, c->r[31], c->r[4], c->r[2], c->r[3], mem_read32(ra(0x800198D8u)), mem_read32(ra(0x800198DCu)), mem_read32(ra(0x800198E0u)), mem_read32(ra(0x800198E4u)), mem_read32(ra(0x800198E8u)));
+        rt_bios(c, p);
         return;
     }
-    if (c->r[31] == ra(0x8001C204u)) online_menu_frame(c); // online_menu.cpp: DrawOTag, the frame's list is linked
     RecFn fn = rec_lookup(a);
     if (fn) {
-        // online_view.cpp: the match loop (f_SYS_80039C64) calls its next step; a view builds its scene / its HUD
+        // online_view.cpp: the match loop (f_SYS_80039C64) calls its next step
         if (c->r[31] == ra(0x80039CC4u)) {
             view_match_step();
             // a snapshot that was put back brought its own step (loading, playing...): the loop had read it into v0
@@ -149,18 +122,16 @@ void rt_call(CPU* c, u32 a) {
                 if (!fn) { interp_call(c, a); return; }
             }
         }
-        const bool view = g_view_filter && (a == ra(0x800A3360u) || a == ra(0x800A3480u));
-        if (view) view_build_begin(c->r[4]);
-        const bool menus = a == ra(0x800C35B4u); // battle_start.cpp: the menus' frame (f_MNU_800C35B4, from SYS)
-        if (menus) menus_frame();
-        // No demo: the menus' loop (f_SYS_80039BAC) counts the frames without a button press in s0 and, at 1800
-        // (30 s), leaves the menus to play a recorded battle. The count starts again on every frame here.
-        if (menus && c->r[31] == ra(0x80039C24u)) c->r[16] = 0;
-        draw_probe_call(c, a, fn);
-        if (view) view_build_end();
+        fn(c);
         return;
     }
     interp_call(c, a);
+}
+
+// The console's own part of the memory, with the routines it had there for its games: no battle asks for any
+void rt_bios(CPU* c, u32 a) {
+    plog("a call to %08X, the console's own routines (ra=%08X t1=%08X)\n", a, c->r[31], c->r[9]);
+    rely_on(false, "a battle calls none of the console's own routines");
 }
 
 void rt_jump(CPU* c, u32 t, u32 ra_entry) {
@@ -188,7 +159,6 @@ void rt_syscall(CPU* c, u32 pc) {
         break;
     case 2: // ExitCriticalSection
         c->cop0[12] = sr | 0x401;
-        irq_update();
         break;
     case 3: // ChangeThreadSubFunction
         c->r[2] = 1;
@@ -200,11 +170,6 @@ void rt_syscall(CPU* c, u32 pc) {
 
 // ---------------------------------------------------------------- cop0
 u32 cop0_read(CPU* c, u32 r) {
-    if (r == 13) {
-        u32 v = c->cop0[13] & ~0x400u;
-        if (g_istat & g_imask) v |= 0x400;
-        return v;
-    }
     if (r == 15) return 2;
     return c->cop0[r & 31];
 }
@@ -215,27 +180,11 @@ void cop0_write(CPU* c, u32 r, u32 v) {
         return;
     }
     c->cop0[r & 31] = v;
-    if (r == 12) irq_update();
 }
 
 void cop0_rfe(CPU* c) {
     u32 sr = c->cop0[12];
     c->cop0[12] = (sr & ~0xFu) | ((sr >> 2) & 0xF);
-    irq_update();
-}
-
-// ---------------------------------------------------------------- events
-static bool s_reset_requested = false;
-void machine_request_reset() { s_reset_requested = true; g_next_event = 0; }
-bool machine_reset_requested() { return s_reset_requested; }
-
-void rt_events(CPU* c) {
-    sched_run();
-    if (s_reset_requested) { // this vblank is complete (presented): leave the game for main() to restart it
-        s_reset_requested = false;
-        throw SoftReset{};
-    }
-    if (irq_take_now(c)) bios_irq_exception(c);
 }
 
 // ---------------------------------------------------------------- interpreter (fallback for code not found statically)
@@ -321,9 +270,9 @@ static bool is_control(u32 i) {
     return op >= 1 && op <= 7;
 }
 
-// A custom level is data from anyone, and a pointer gone wrong could lead into it: while one is picked, only the game's own
-// programs run here (the executable and the overlays that are loaded), never what lies elsewhere in RAM.
-static bool in_game_code(u32 pc) {
+// What of the game's own code still runs: the console's libraries, in the executable and in SYS. The two programs of a battle
+// (ENG and GAME) are in the memory for their data alone.
+static bool in_libraries(u32 pc) {
     pc = 0x80000000u | (pc & RAM_MASK);
     static int last = 0;
     for (int k = 0; k < g_rec_image_count; k++) {
@@ -334,18 +283,26 @@ static bool in_game_code(u32 pc) {
     return false;
 }
 
+// Someone calls an address without code: a routine of a battle's programs, which the port should have called by its name, or a
+// pointer gone wrong. The game cannot go on, but while a custom level is on: that is data from anyone, and what it leads to is
+// left out. The game the tests run on stops there too
+static void routine_is_missing(u32 pc, u32 called_from) {
+#ifdef TB_ENGINE
+    if (pack_on()) {
+        log_once("custom level code", "a call to %08X, outside the game's code, ignored: a custom level is on (ra=%08X)\n", pc, called_from);
+        return;
+    }
+#endif
+    fatal("The game called a routine that is not there (%08X, from %08X).", pc, called_from);
+}
+
 void interp_call(CPU* c, u32 pc) {
-    const bool guard = pack_on();
-    if (!guard || in_game_code(pc)) note_miss(pc);
+    if (in_libraries(pc)) note_miss(pc);
     const u32 ra_entry = c->r[31];
     int bad = 0;
     for (;;) {
-        if (guard && !in_game_code(pc)) {
-            log_once("custom level code", "a call to %08X, outside the game's code, ignored: a custom level is on (ra=%08X)\n", pc, ra_entry);
-            return;
-        }
+        if (!in_libraries(pc)) { routine_is_missing(pc, ra_entry); return; }
         u32 i = mem_read32(pc);
-        CYCLES(1);
         u32 op = i >> 26, rs = (i >> 21) & 31, rt = (i >> 16) & 31;
         if (!is_control(i)) {
             exec_simple(c, pc, i);
@@ -354,7 +311,6 @@ void interp_call(CPU* c, u32 pc) {
         }
         u32 d = mem_read32(pc + 4);
         if (is_control(d)) { if (++bad < 4) plog("interpreter: branch in delay slot at %08X\n", pc); d = 0; }
-        CYCLES(1);
         if (op == 0) {
             u32 t = c->r[rs];
             if ((i & 63) == 9) {
@@ -389,7 +345,6 @@ void interp_call(CPU* c, u32 pc) {
             }
             exec_simple(c, pc + 4, d);
             if (RecFn fn = rec_lookup(t)) { fn(c); return; }
-            if (t <= pc) SAFEPOINT();
             pc = t;
             continue;
         }
@@ -413,21 +368,12 @@ void interp_call(CPU* c, u32 pc) {
             pc += 8;
             continue;
         }
-        if (t <= pc) SAFEPOINT();
         pc = t;
     }
 }
 
-void cpu_run(u32 pc) {
-    rt_call(&g_cpu, pc);
-    plog("game main returned\n");
-}
-
-// snapshot.h: the processor's registers and its clock
+// snapshot.h: the processor's registers
 void cpu_snap(Snap& s) {
     s.section("CPU ");
     s.value(g_cpu);
-    s.value(g_cycles);
-    s.value(g_next_event);
-    s.value(g_exception_depth);
 }

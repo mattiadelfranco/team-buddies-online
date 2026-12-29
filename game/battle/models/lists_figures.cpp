@@ -1,12 +1,18 @@
-// lists_figures.cpp - the rewrite, family OURS_LISTS: the figures of a battle, a record for each thing that is drawn as a model
+// lists_figures.cpp - the figures of a battle, a record for each thing that is drawn as a model
 // (game_records.h, figure): which model it is, and for one that moves by itself where its bones are. The places of both, of
 // the figures and of the rows of bones, are given out by lists (lists_places.cpp). And the files of poses that bones move by.
 //
-// Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
+#include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/weapons/shots.h"
+#include "figures.h"
 #include "game/recompiled/region.h"
 
-namespace lists {
+namespace figures {
+
+using lists::forget_rows_of, lists::lay_out_list, lists::take, lists::give_back;
+
 namespace {
 
 const u32 FIGURE_LIST = ra(0x800BD974u);           // game_list
@@ -16,20 +22,12 @@ constexpr u32 FIGURE_COUNT_OF_GAME = 290;
 const u32 BONE_LIST = ra(0x800BE72Cu);             // game_list; the rows of bones are at figures_at()
 
 const u32 POSE_FILES = ra(0x800BE728u);            // how many are kept
-const u32 ROUTINE_TAKE_MEMORY = ra(0x8003D44Cu);   // (bytes, at which end, its name) -> where it is
-constexpr u32 FOR_BATTLE = 0;
-const u32 NAME_OF_POSES = ra(0x800542B4u);         // a text, by which the game calls what it takes for them
 
-const u32 ROUTINE_UNPACK_POSE = ra(0x800B1778u);   // (a pose's two words, -> three angles, -> a position)
-const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B0E84u);   // (-> three angles, -> the 3 x 3 matrix to make of them)
-constexpr u32 POSITION_BYTES = 8;                  // of the angles too
 constexpr s16 ONE = 4096;                          // in a matrix
-constexpr u32 LAST_ANGLE = 4095;                   // a turn has 4096
 
-// What a file says of a bone in a frame. The files count angles the other way round.
-void read_pose(CPU* c, u32 pose, u32 angles, u32 place) {
-    call_game(c, ROUTINE_UNPACK_POSE, mem_read32(pose), mem_read32(pose + 4), angles, place);
-    for (u32 axis = 0; axis < 3; axis++) mem_write16(angles + axis * 2, (u16)((0u - mem_read16(angles + axis * 2)) & LAST_ANGLE));
+maths::BoneRest pose_in(u32 file, u32 bone_number, u16 frame) {
+    const u32 pose = pose_file::frame_at(file, bone_number, frame);
+    return pose_of_file(mem_read32(pose), mem_read32(pose + 4));
 }
 
 void at_rest(u32 one_bone) {
@@ -43,8 +41,7 @@ void at_rest(u32 one_bone) {
 } // namespace
 
 // ---------------------------------------------------------------- the places
-// ENG 800ADBF4 (): the game's program begins, there is no figure
-void figures_begin_program(CPU*) {
+void begin_program_of_figures() {
     forget_rows_of(FIGURE_LIST);
     for (u32 i = 0; i < FIGURE_COUNT_OF_GAME; i++) {
         const u32 one = FIGURES_OF_GAME + i * figure::SIZE;
@@ -53,75 +50,89 @@ void figures_begin_program(CPU*) {
     }
 }
 
-// ENG 800AE0C4 (): the same for the bones
-void bones_begin_program(CPU*) { forget_rows_of(BONE_LIST); }
+void begin_program_of_bones() { forget_rows_of(BONE_LIST); }
 
-// ENG 800ADA40 (): a battle is being loaded, all places are free
-void figures_make_ready(CPU*) {
+void begin_battle_of_figures() {
     lay_out_list(FIGURE_LIST, FIGURE_COUNT_OF_GAME);
     model_places();
 }
 
-// ENG 800ADF6C (): the same for the bones
-void bones_make_ready(CPU*) { lay_out_list(BONE_LIST, figure_places()); }
+void begin_battle_of_bones() { lay_out_list(BONE_LIST, figure_places()); }
 
-// ENG 800ADA68 () -> a figure of nothing yet: what it had before is still there
-u32 figure_new(CPU*) {
+u32 take_figure() {
     const u32 place = take(FIGURE_LIST), one = mem_read32(FIGURES) + place * figure::SIZE;
     figure::place.set(one, (u16)place);
     return one;
 }
 
-// ENG 800ADAB0 (a figure): it is no more
-void figure_end(CPU* c) { give_back(FIGURE_LIST, figure::place(c->r[4])); }
+void give_back_figure(u32 one) { give_back(FIGURE_LIST, figure::place(one)); }
 
-// ENG 800ADF94 () -> a row of bones, all at rest; where they are is still what it was
-u32 bones_new(CPU*) {
+u32 take_bones() {
     const u32 place = take(BONE_LIST), row = figures_at() + place * bone_row::SIZE;
     bone_row::place.set(row, (u16)place);
     for (u32 number = 0; number < bone_row::BONES; number++) at_rest(row + number * bone::SIZE);
     return row;
 }
 
-// ENG 800AE058 (a row of bones): it is no more
-void bones_end(CPU* c) { give_back(BONE_LIST, bone_row::place(c->r[4])); }
+void give_back_bones(u32 row) { give_back(BONE_LIST, bone_row::place(row)); }
 
-// ENG 800ADAD8 (a figure, a kind of thing, which of them): it is drawn as that
-void figure_set_model(CPU* c) {
-    const u32 one = c->r[4], kind = c->r[5], which = (u16)c->r[6];
-    figure::model.set(one, model_of(kind, which));
-}
+void draw_as(u32 one, u32 kind, u16 which) { figure::model.set(one, model_of(kind, which)); }
 
 // ---------------------------------------------------------------- the poses
-// ENG 800ADC3C (a file as it was read, its bytes) -> where it is kept for the battle; 0: it is no file of poses
-u32 poses_keep(CPU* c) {
-    const u32 file = c->r[4], bytes = c->r[5];
+maths::BoneRest pose_of_file(u32 first, u32 second) {
+    constexpr s32 LAST_ANGLE = 4095;               // a turn has 4096
+    maths::BoneRest pose = maths::bone_rest(first, second);
+    for (s32* const angle : {&pose.angles.x, &pose.angles.y, &pose.angles.z}) *angle = -*angle & LAST_ANGLE;
+    return pose;
+}
+
+void lay_bone(u32 one_bone, const maths::BoneRest& pose) {
+    maths::write_matrix(bone::turn.at(one_bone, 0), maths::turning_z_last(pose.angles));
+    bone::place.set(one_bone, 0, pose.place.x);
+    bone::place.set(one_bone, 1, pose.place.y);
+    bone::place.set(one_bone, 2, pose.place.z);
+}
+
+u32 keep_poses(u32 file, u32 bytes) {
     if (mem_read32(file) != pose_file::MAGIC) return 0;
-    const u32 kept = call_game(c, ROUTINE_TAKE_MEMORY, bytes, FOR_BATTLE, NAME_OF_POSES);
+    const u32 kept = battle_storage::take(bytes);
     for (u32 i = 0; i < bytes / 4; i++) mem_write32(kept + i * 4, mem_read32(file + i * 4));
     mem_write32(POSE_FILES, mem_read32(POSE_FILES) + 1);
     return kept;
 }
 
-// ENG 800ADD90 (a file of poses, a frame, the first of a row of bones, which bones, a bit each): puts them as that frame has them
-void bones_take_pose(CPU* c) {
-    const u32 file = c->r[4], frame = (u16)c->r[5], first_bone = c->r[6];
-    const u32 which = c->r[7] & ((1u << pose_file::bones(file)) - 1);
-    const StackRoom room(c, 2 * POSITION_BYTES);
-    const u32 angles = room.address(), place = room.at(POSITION_BYTES);
-    for (u32 number = 0; which >> number; number++) {
-        if (!(which >> number & 1)) continue;
-        const u32 one_bone = first_bone + number * bone::SIZE;
-        read_pose(c, pose_file::frame_at(file, number, frame), angles, place);
-        call_game(c, ROUTINE_MATRIX_OF_ANGLES, angles, one_bone);
-        for (u32 axis = 0; axis < 3; axis++) bone::place.set(one_bone, axis, (s16)mem_read16(place + axis * 2));
-    }
+void pose_bones(u32 file, u16 frame, u32 first_bone, u32 bones) {
+    const u32 which = bones & ((1u << pose_file::bones(file)) - 1);
+    for (u32 number = 0; which >> number; number++)
+        if (which >> number & 1) lay_bone(first_bone + number * bone::SIZE, pose_in(file, number, frame));
 }
 
-// ENG 800ADED8 (a file of poses, a frame, where to write three angles and after them a position, a bone): how that frame has it
-void pose_of_bone(CPU* c) {
-    const u32 file = c->r[4], frame = (u16)c->r[5], answer = c->r[6], number = c->r[7];
-    read_pose(c, pose_file::frame_at(file, number, frame), answer, answer + POSITION_BYTES);
+void write_pose_of_bone(u32 file, u16 frame, u32 bone_number, u32 to) {
+    constexpr u32 PLACE = 8;
+    const maths::BoneRest pose = pose_in(file, bone_number, frame);
+    shots::write_vector(to, pose.angles);
+    shots::write_vector(to + PLACE, pose.place);
+    for (const u32 vector : {to, to + PLACE}) mem_write16(vector + 6, 1);   // the fourth number of each, which nothing reads
 }
+
+} // namespace figures
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+namespace lists {
+
+using namespace figures;
+
+void figures_begin_program(CPU*) { begin_program_of_figures(); }   // ENG 800ADBF4
+void bones_begin_program(CPU*) { begin_program_of_bones(); }       // ENG 800AE0C4
+void figures_make_ready(CPU*) { begin_battle_of_figures(); }       // ENG 800ADA40
+void bones_make_ready(CPU*) { begin_battle_of_bones(); }           // ENG 800ADF6C
+u32 figure_new(CPU*) { return take_figure(); }                     // ENG 800ADA68
+void figure_end(CPU* c) { give_back_figure(c->r[4]); }             // ENG 800ADAB0
+u32 bones_new(CPU*) { return take_bones(); }                       // ENG 800ADF94
+void bones_end(CPU* c) { give_back_bones(c->r[4]); }               // ENG 800AE058
+void figure_set_model(CPU* c) { draw_as(c->r[4], c->r[5], (u16)c->r[6]); }   // ENG 800ADAD8
+u32 poses_keep(CPU* c) { return keep_poses(c->r[4], c->r[5]); }    // ENG 800ADC3C
+void bones_take_pose(CPU* c) { pose_bones(c->r[4], (u16)c->r[5], c->r[6], c->r[7]); }   // ENG 800ADD90
+void pose_of_bone(CPU* c) { write_pose_of_bone(c->r[4], (u16)c->r[5], c->r[7], c->r[6]); }   // ENG 800ADED8
 
 } // namespace lists

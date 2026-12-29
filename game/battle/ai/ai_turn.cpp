@@ -2,18 +2,11 @@
 // 226, 245 and 246), takes over what a friend has in mind (sort 7), and does what only some of them can (sort 237): a medic
 // that pumps up its enemy, a ninja's blow, the ship of a mission.
 #include "ai.h"
+#include "game/battle/vehicles/vehicles.h"
+#include "game/battle/buddies/species_types.h"
 
 namespace ai {
 namespace {
-
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 FIND_MARKED = ra(0x80093038u);        // place, mark, one that does not count, 1: the nearest scenery with it; 0: the farthest
-constexpr u32 BREAK_SCENERY = ra(0x80090820u);      // scenery
-constexpr u32 SEND_INTO = ra(0x800931C8u);          // scenery, unit: the unit goes there
-constexpr u32 FLY_TO_PLACE = ra(0x80101F7Cu);       // vehicle, place
-constexpr u32 FLY_TO_THING = ra(0x801020FCu);       // vehicle, thing
-}
 
 constexpr u32 NO_SQUARE = ~0u;
 
@@ -32,18 +25,29 @@ constexpr bool AWAY = true;
 // It turns by pushing the stick, but what moves it otherwise goes on
 void keep_push(u32 buddy) { unit::effect_flags.set(buddy, unit::effect_flags(buddy) | unit::KEEP_PUSH); }
 
+struct Turning final : Goal {
+    using Goal::Goal;
+    void begin(CPU* c, u32 made, u32 order, u32 of_mind) const override;
+    bool is_possible(const Job& job) const override;
+    bool is_done(const Job& job) const override;
+    bool act(const Job& job) const override;
+    bool is_stuck(const Job& job) const override;
+    bool get_free(const Job& job) const override;
+};
+
 // GAME 800D7B04
 void turn(const Job& job) {
     const u32 whose_friend = mind::friend_unit(job.of_mind);
     switch (job.sort()) {
-    case TO_FRIEND: return walk_to(job.c, job.buddy, whose_friend);
-    case FROM_FRIEND: return walk_to(job.c, job.buddy, whose_friend, AWAY);
+    case TO_FRIEND: return walk_to(job.buddy, whose_friend);
+    case FROM_FRIEND: return walk_to(job.buddy, whose_friend, AWAY);
     case TO_ENEMY:
-        walk_to(job.c, job.buddy, job.enemy);
+        walk_to(job.buddy, job.enemy);
         keep_push(job.buddy);
-        return take_target(job.c, job.buddy, job.enemy);
+        take_target(job.c, job.buddy, job.enemy);
+        return;
     case FROM_ENEMY:
-        walk_to(job.c, job.buddy, job.enemy, AWAY);
+        walk_to(job.buddy, job.enemy, AWAY);
         return keep_push(job.buddy);
     case TO_PAD_SQUARE:
         walk_to_pad_square(job.c, job.of_goal, job.buddy);
@@ -54,9 +58,11 @@ void turn(const Job& job) {
     }
 }
 
+bool Turning::act(const Job& job) const { return always_done(job, turn); }
+
 // GAME 800D7CC4: whether it has turned there. Any of the two squares it has in mind will do: where it goes, and where
 // its crate is to go from there.
-bool has_turned(const Job& job) {
+bool Turning::is_done(const Job& job) const {
     const u32 whose_friend = mind::friend_unit(job.of_mind);
     const u32 square = mind::pad_square(job.of_mind);
     switch (job.sort()) {
@@ -67,14 +73,14 @@ bool has_turned(const Job& job) {
         return faces_thing(job.buddy, job.enemy);
     case FROM_ENEMY: return faces_thing(job.buddy, job.enemy, AWAY);
     case TO_PAD_SQUARE:
-        return square == NO_SQUARE || stands_at_square(job.c, job.buddy, square) ||
-               stands_at_square(job.c, job.buddy, mind::pad_place(job.of_mind));
+        return square == NO_SQUARE || unit_is_at_square(job.c, job.buddy, square) ||
+               unit_is_at_square(job.c, job.buddy, mind::pad_place(job.of_mind));
     default: return false;
     }
 }
 
 // GAME 800D7E1C: whether there is what it is to turn to
-bool can_turn(const Job& job) {
+bool Turning::is_possible(const Job& job) const {
     switch (job.sort()) {
     case TO_FRIEND: case FROM_FRIEND: return mind::friend_unit(job.of_mind) != 0;
     case TO_ENEMY: case FROM_ENEMY: return job.enemy != 0;
@@ -84,18 +90,19 @@ bool can_turn(const Job& job) {
 }
 
 // GAME 800D7EC0: in front of its pad it counts as stuck from the first thought, so that it soon steps back
-bool turn_is_stuck(const Job& job) {
+bool Turning::is_stuck(const Job& job) const {
     const bool at_pad = job.sort() == TO_PAD_SQUARE;
     mind::stuck.set(job.of_mind, at_pad ? mind::stuck(job.of_mind) + 1 : 0);
     return at_pad;
 }
 
 // GAME 800D7F20: a step back, along z, looking where it looks
-void step_back(const Job& job) {
-    if (job.sort() != TO_PAD_SQUARE) return;
+bool Turning::get_free(const Job& job) const {
+    if (job.sort() != TO_PAD_SQUARE) return true;
     press(job.buddy, unit::KEEP_FACING);
     unit::walk_x.set(job.buddy, 0);
     unit::walk_z.set(job.buddy, -FULL);
+    return true;
 }
 
 // ------------------------------------------------------------------ it takes over what a friend has in mind
@@ -110,11 +117,11 @@ void take_over(const Job& job) {
     const u32 whose_friend = mind::friend_unit(job.of_mind);
     const u32 its_mind = whose_friend + unit::MIND;
     switch (job.order()) {
-    case ITS_ENEMY: return watch(job.c, job.of_mind, mind::enemy, mind::enemy(its_mind));
-    case ITS_CRATE: return watch_crate(job.c, job.of_mind, mind::crate(its_mind));
-    case ITS_ITEM: return watch_item(job.c, job.of_mind, mind::item(its_mind));
-    case ITS_VEHICLE: return watch(job.c, job.of_mind, mind::vehicle, mind::vehicle(its_mind));
-    case ITS_THING_248: return watch(job.c, job.of_mind, mind::thing_248, mind::thing_248(its_mind));
+    case ITS_ENEMY: return watch(job.of_mind, mind::enemy, mind::enemy(its_mind));
+    case ITS_CRATE: return watch_crate(job.of_mind, mind::crate(its_mind));
+    case ITS_ITEM: return watch_item(job.of_mind, mind::item(its_mind));
+    case ITS_VEHICLE: return watch(job.of_mind, mind::vehicle, mind::vehicle(its_mind));
+    case ITS_THING_248: return watch(job.of_mind, mind::thing_248, mind::thing_248(its_mind));
     case WHERE_IT_GOES: return set_point(job.of_mind, whose_friend + unit::BOUND_FOR);
     }
 }
@@ -133,7 +140,7 @@ constexpr u32 GO_UP_TO_ENEMY = 655, LOOK_FOR_ENEMY = 171;
 
 constexpr u32 PUMP_BUTTON = 0x2000;                 // one of unit::ACT_BUTTONS
 
-// GAME 800D8198: how long it may take, 0: as long as any goal
+// How long it may take, 0: as long as any goal
 s16 time_for(u32 order) {
     switch (order) {
     case LET_GO: case CATCH: return 25;
@@ -156,30 +163,46 @@ void fight_its_own_way(const Job& job) {
     }
 }
 
+struct UseSkill final : Goal {
+    using Goal::Goal;
+    void begin(CPU* c, u32 made, u32 order, u32 of_mind) const override;
+    bool is_possible(const Job& job) const override;
+    bool is_done(const Job& job) const override;
+    bool begin_to_act(const Job& job) const override;
+    bool act(const Job& job) const override;
+};
+
+// GAME 800D8220
+bool UseSkill::begin_to_act(const Job& job) const {
+    if (job.order() == OWN_WAY_TO_FIGHT) fight_its_own_way(job);
+    else goal_started(job.of_goal);
+    return true;
+}
+
 // Asked about no one in particular: whether nobody sees it
 bool is_hidden(const Job& job) {
     const u32 ANYONE = 0;
-    return method(job.c, job.buddy, unit::routines.offset, thing::HIDDEN_FROM, ANYONE) != 0;
+    return type_of_unit(job.buddy).hidden_from(job.buddy, ANYONE, false);
 }
 
 // One that hides in the scenery of a mission goes over to the piece of it farthest away; the last one breaks. The game
 // does it here, where it only asks whether that can be, and the order itself does nothing more.
 bool hides_elsewhere(const Job& job) {
     const u32 HIDING_PLACE = 0x2000;                // a flag of that scenery
-    const u32 ALL_COUNT = 0, FARTHEST = 0;
-    const u32 found = call(job.c, routine::FIND_MARKED, job.buddy + unit::POSITION, HIDING_PLACE, ALL_COUNT, FARTHEST);
-    const u32 standing = scenery_left(job.c, HIDING_PLACE);
+    const u32 ALL_COUNT = 0;
+    const u32 found = scenery_ours::find(shots::vector_at(job.buddy + unit::POSITION), HIDING_PLACE, ALL_COUNT, scenery_ours::Which::FURTHEST);
+    const u32 standing = scenery_ours::count_with(HIDING_PLACE);
     if (!found) return false;
     if (is_hidden(job)) {
         const bool is_last = standing < 2;
-        if (is_last) call(job.c, routine::BREAK_SCENERY, found);
-        else call(job.c, routine::SEND_INTO, found, job.buddy);
+        if (is_last) scenery_ours::break_down(job.c, found);
+        else scenery_ours::bring_beside(job.c, found, job.buddy);
     }
     return is_hidden(job);
 }
 
 // GAME 800D8314
-bool can_use_skill(const Job& job) {
+bool UseSkill::is_possible(const Job& job) const {
     switch (job.order()) {
     case OWN_WAY_TO_FIGHT: case STRIKE: case FLY_TO_POINT: return true;
     case PUMP_UP: case LET_GO: return unit::grabbed(job.buddy) != 0;
@@ -197,8 +220,8 @@ bool has_flown(u32 its_vehicle) {
     return true;
 }
 
-// GAME 800D8504. The game does not look whether the pumped up unit is still in its hands: can_use_skill comes first.
-bool has_used_skill(const Job& job) {
+// GAME 800D8504. The game does not look whether the pumped up unit is still in its hands: is_possible comes first.
+bool UseSkill::is_done(const Job& job) const {
     const u16 PUMPED_UP = 3896;
     switch (job.order()) {
     case LET_GO: return unit::grabbed(job.buddy) == 0;
@@ -211,7 +234,7 @@ bool has_used_skill(const Job& job) {
 }
 
 // GAME 800D8678: false for an order that is none of these
-bool use_skill(const Job& job) {
+bool UseSkill::act(const Job& job) const {
     const bool every_other_thought = goal::time(job.of_goal) & 1;
     switch (job.order()) {
     case LET_GO: case STRIKE:
@@ -221,87 +244,59 @@ bool use_skill(const Job& job) {
         if (every_other_thought) press(job.buddy, PUMP_BUTTON);
         return true;
     case CATCH:
-        walk_to(job.c, job.buddy, job.enemy);
+        walk_to(job.buddy, job.enemy);
         press(job.buddy, unit::FIRE_BUTTON);
         take_target(job.c, job.buddy, job.enemy);
         return true;
     case FLY_TO_POINT:
-        call(job.c, routine::FLY_TO_PLACE, unit::vehicle(job.buddy), job.of_mind + mind::POINT);
+        vehicles_ours::leap(unit::vehicle(job.buddy), job.of_mind + mind::POINT);
         return true;
     case FLY_TO_ENEMY:
-        call(job.c, routine::FLY_TO_THING, unit::vehicle(job.buddy), job.enemy);
+        vehicles_ours::leap_at_unit(unit::vehicle(job.buddy), job.enemy);
         return true;
     case HIDE_ELSEWHERE: return true;
     default: return false;
     }
 }
 
+// GAME 800D7AC4
+void Turning::begin(CPU*, u32 made, u32 order, u32 of_mind) const {
+    const u32 TIME_AT_PAD = 15;
+    goal_begin(made, order, of_mind);
+    if (order_row::sort(goal::order_row(made)) == TO_PAD_SQUARE) goal::time.set(made, TIME_AT_PAD);
+}
+
+// GAME 800D8198
+void UseSkill::begin(CPU*, u32 made, u32 order, u32 of_mind) const { goal_begin_with_time(made, order, of_mind, time_for); }
+
 } // namespace
+
+const Goal& TURN = Turning{ra(0x800C511Cu)};
+const Goal& TAKE_OVER = OneDeedWhenPossible<take_over, has_friend>{ra(0x800C50BCu)};
+const Goal& USE_SKILL = UseSkill{ra(0x800C517Cu)};
+
+// GAME 800D7FDC: `about` is a friend
+void take_over_begin(u32 made, u32 order, u32 of_mind, u32 about) {
+    goal_begin(made, order, of_mind);
+    watch(of_mind, mind::friend_unit, about);
+}
+
 } // namespace ai
 
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 using namespace ai;
 
-// GAME 800D7AC4
-void ai_turn_begin(CPU* c) {
-    const u32 of_goal = c->r[4];
-    const u32 order = c->r[5];
-    const u32 of_mind = c->r[6];
-    const u32 TIME_AT_PAD = 15;
-    goal_begin(of_goal, order, of_mind);
-    if (order_row::sort(goal::order_row(of_goal)) == TO_PAD_SQUARE) goal::time.set(of_goal, TIME_AT_PAD);
-}
-
-u32 ai_turn_act(CPU* c) {
-    turn({c, c->r[4]});
-    return true;
-}
-
-u32 ai_turn_get_free(CPU* c) {
-    step_back({c, c->r[4]});
-    return true;
-}
-
-u32 ai_turn_is_done(CPU* c) { return has_turned({c, c->r[4]}); }
-u32 ai_turn_is_possible(CPU* c) { return can_turn({c, c->r[4]}); }
-u32 ai_turn_is_stuck(CPU* c) { return turn_is_stuck({c, c->r[4]}); }
-
-// GAME 800D7FDC: the order is about a friend
-void ai_take_over_begin(CPU* c) {
-    const u32 of_goal = c->r[4];
-    const u32 order = c->r[5];
-    const u32 of_mind = c->r[6];
-    const u32 about = c->r[7];
-    goal_begin(of_goal, order, of_mind);
-    watch(c, goal::mind(of_goal), mind::friend_unit, about);
-}
-
-u32 ai_take_over_act(CPU* c) {
-    const Job job = {c, c->r[4]};
-    take_over(job);
-    return goal_finish_well(c, job.of_goal);
-}
-
-// GAME 800D8018
-u32 ai_take_over_is_possible(CPU* c) { return mind::friend_unit(goal::mind(c->r[4])) != 0; }
-
-void ai_skill_begin(CPU* c) {
-    const u32 of_goal = c->r[4];
-    const u32 order = c->r[5];
-    const u32 of_mind = c->r[6];
-    goal_begin(of_goal, order, of_mind);
-    const s16 time = time_for(order_row::number(goal::order_row(of_goal)));
-    if (time) goal::time.set(of_goal, (u32)time);
-}
-
-// GAME 800D8220
-u32 ai_skill_begin_to_act(CPU* c) {
-    const Job job = {c, c->r[4]};
-    if (job.order() == OWN_WAY_TO_FIGHT) fight_its_own_way(job);
-    else goal_started(job.of_goal);
-    return true;
-}
-
-u32 ai_skill_act(CPU* c) { return use_skill({c, c->r[4]}); }
-u32 ai_skill_is_done(CPU* c) { return has_used_skill({c, c->r[4]}); }
-u32 ai_skill_is_possible(CPU* c) { return can_use_skill({c, c->r[4]}); }
+void ai_turn_begin(CPU* c) { TURN.begin(c, c->r[4], c->r[5], c->r[6]); }                  // GAME 800D7AC4
+u32 ai_turn_act(CPU* c) { return TURN.act({c, c->r[4]}); }                                // GAME 800D7B04
+u32 ai_turn_get_free(CPU* c) { return TURN.get_free({c, c->r[4]}); }                      // GAME 800D7F20
+u32 ai_turn_is_done(CPU* c) { return TURN.is_done({c, c->r[4]}); }                        // GAME 800D7CC4
+u32 ai_turn_is_possible(CPU* c) { return TURN.is_possible({c, c->r[4]}); }                // GAME 800D7E1C
+u32 ai_turn_is_stuck(CPU* c) { return TURN.is_stuck({c, c->r[4]}); }                      // GAME 800D7EC0
+void ai_take_over_begin(CPU* c) { take_over_begin(c->r[4], c->r[5], c->r[6], c->r[7]); }  // GAME 800D7FDC
+u32 ai_take_over_act(CPU* c) { return TAKE_OVER.act({c, c->r[4]}); }                      // GAME 800D802C
+u32 ai_take_over_is_possible(CPU* c) { return TAKE_OVER.is_possible({c, c->r[4]}); }      // GAME 800D8018 and 800DEA60
+void ai_skill_begin(CPU* c) { USE_SKILL.begin(c, c->r[4], c->r[5], c->r[6]); }            // GAME 800D8198
+u32 ai_skill_begin_to_act(CPU* c) { return USE_SKILL.begin_to_act({c, c->r[4]}); }        // GAME 800D8220
+u32 ai_skill_act(CPU* c) { return USE_SKILL.act({c, c->r[4]}); }                          // GAME 800D8678
+u32 ai_skill_is_done(CPU* c) { return USE_SKILL.is_done({c, c->r[4]}); }                  // GAME 800D8504
+u32 ai_skill_is_possible(CPU* c) { return USE_SKILL.is_possible({c, c->r[4]}); }          // GAME 800D8314

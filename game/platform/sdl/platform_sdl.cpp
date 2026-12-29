@@ -2,7 +2,6 @@
 // (controllers: gamepad.cpp), audio, presentation through the SDL GPU API (sdl_present.cpp), crash and hang
 // reports. What it shares with the Win32 layer is in platform_common.cpp.
 #include "game/platform/platform_common.h"
-#include "game/tests/hd_left.h"
 #include "game/recompiled/rec.h"
 #include "shared/files.h"
 #include "game/platform/sdl_platform.h"
@@ -176,7 +175,7 @@ bool platform_pump() {
 }
 
 // ---------------------------------------------------------------- presentation
-// software renderer frames and the 24-bit movies; with the GPU presenter (sdl_present.cpp) they go to the
+// the 24-bit movies; with the GPU presenter (sdl_present.cpp) they go to the
 // window like the hardware renderer's, otherwise (no GPU) only screenshots are taken
 static void present_image(const u32* rgba, int w, int h, int stride, bool enabled, bool movie) {
     if (!sdl_present_image(rgba, w, h, stride, enabled, movie)) {
@@ -192,9 +191,8 @@ void platform_present_movie(const u32* rgba, int w, int h, int stride, bool enab
 void platform_reshow(bool shot) { sdl_reshow(shot); }
 
 Renderer* renderer_create_hardware(u16* vram) {
-    if (g_settings.renderer != 1) return nullptr;
     Renderer* r = renderer_create_sdlgpu(vram);
-    if (!r) plog("gpu: using the software renderer\n");
+    if (!r) plog("gpu: no hardware renderer\n");
     return r;
 }
 // SDL GPU does not report video memory: the FPS counter leaves it out
@@ -278,7 +276,7 @@ void platform_audio_push(const s16* stereo, int frames) {
 
 // ---------------------------------------------------------------- crash and hang reports (debugging aids)
 u32 g_watch_lo, g_watch_len;
-extern u64 g_dbg_frames, g_dbg_exceptions;
+extern u64 g_dbg_frames;
 
 int platform_private_mb() {
 #ifdef __linux__
@@ -332,7 +330,6 @@ void platform_log_stack_here() {
 }
 
 void watch_hit(u32 a, u32 v, int size) {
-    if (hd_left_wrote(a)) return;
     static const long long from = getenv("TB_WATCH_FROM") ? atoll(getenv("TB_WATCH_FROM")) : 0; // from that vblank on
     if ((long long)g_dbg_frames < from) return;
     static int hits = 0;
@@ -345,18 +342,17 @@ static std::atomic<u32> s_alive; // platform_watchdog_alive
 void platform_watchdog_alive() { s_alive.fetch_add(1, std::memory_order_relaxed); }
 
 static void watchdog() {
-    u64 last = 0, last_frames = 0;
+    u64 last_frames = 0;
     u32 last_alive = 0;
     int stuck = 0;
     bool dumped = false;
     for (;;) {
         SDL_Delay(1000);
-        // progress = frames advance and interrupts keep being taken, or a wait on purpose goes round (netplay waiting
+        // progress = frames advance, or a wait on purpose goes round (netplay waiting
         // for a player logs that itself; a wait that hangs stops going round, and then this still fires)
         const u32 alive = s_alive.load(std::memory_order_relaxed);
-        bool moving = (g_dbg_frames != last_frames && g_dbg_exceptions != last) || alive != last_alive;
+        bool moving = g_dbg_frames != last_frames || alive != last_alive;
         last_frames = g_dbg_frames;
-        last = g_dbg_exceptions;
         last_alive = alive;
         if (moving) { stuck = 0; dumped = false; continue; }
         if (++stuck < 3 || dumped) continue;
@@ -462,10 +458,4 @@ bool platform_init() {
     if (!hidden && !audio_init()) plog("audio: unavailable (%s), running without sound\n", SDL_GetError());
     g_gpu_widescreen_hack = g_settings.widescreen;
     return true;
-}
-
-void platform_shutdown() {
-    if (s_audio) { SDL_DestroyAudioStream(s_audio); s_audio = nullptr; }
-    sdl_present_shutdown();
-    if (s_window) { SDL_DestroyWindow(s_window); s_window = nullptr; }
 }

@@ -1,19 +1,18 @@
-// types_rows.cpp - the rewrite, family OURS_TYPES: a type of vehicle, of weapon or of shot from its row of numbers on the
+// types_rows.cpp - a type of vehicle, of weapon or of shot from its row of numbers on the
 // disc. A weapon set may put numbers of its own in the place of some (weapon_set.cpp, vehicle_set.cpp).
 //
 // A row says most of what a type is. The rest the game's authors wrote in the code, by the number of the vehicle, weapon
 // or shot; here that stands in tables.
 //
-// Each routine here stands for one of the game's (recomp/types.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
+#include "game/battle/sounds/battle_sounds.h"
 #include "types.h"
 #include "game/battle/vehicles/vehicle_set.h"
+#include "game/battle/items/toys.h"
 #include <algorithm>
 
 namespace types {
 namespace {
-
-const u32 ROUTINE_FIND_TOY = ra(0x80074584u);      // (toy::kind, which of that kind) -> the toy, 0 none
-const u32 ROUTINE_VOICE = ra(0x8003F408u);         // (a type of shot) -> shot_type::voice
 
 // ---------------------------------------------------------------- vehicles
 // Speeds are in 64ths in a row, angles in 4096ths
@@ -162,7 +161,7 @@ void set_propeller(u32 type, u32 number) {
 // ---------------------------------------------------------------- weapons and shots
 const u32 LONG_SOUNDS[] = {8, 9, 10, 14, 19, 37, 42, 45, 46, 60, 66, 69, 77, 82, 87};
 const u32 BETTER_WEAPONS[] = {38, 50, 51, 52, 53, 54, 55, 57, 59, 60, 61, 63, 65, 66, 68, 69, 70, 72, 73, 74, 76, 77, 78, 79, 80};
-const u32 SHOTS_WITH_UNKNOWN_200[] = {4, 8, 9, 13, 24, 25, 28, 29, 31, 34, 38, 43, 45, 46, 69, 71};
+const u32 SHOTS_WITH_SMOKE[] = {4, 8, 9, 13, 24, 25, 28, 29, 31, 34, 38, 43, 45, 46, 69, 71};
 
 constexpr u32 PUSH_UNIT = 64;                      // recoil and push are in 64ths of what they are in a type
 
@@ -172,13 +171,13 @@ u16 weapon_marks_by_number(u32 number) {
     return (is_in(BETTER_WEAPONS, number) ? weapon_type::BETTER : 0) | (is_in(LONG_SOUNDS, number) ? weapon_type::LONG_SOUND : 0);
 }
 
-void fill_vehicle(CPU* c, u32 number, u32 disc_row) {
+void fill_vehicle(u32 number, u32 disc_row) {
     const u32 type = vehicle_type_of(number), row = vehicle_row_of(number, disc_row);
     const u32 like = vehicle_like(number);         // what the code knows it as
     const u32 species = vehicle_row::species(row);
     vehicle_type::number.set(type, like);
     vehicle_type::species.set(type, species);
-    vehicle_type::toy.set(type, call_game(c, ROUTINE_FIND_TOY, toy::VEHICLE, vehicle_toy(like)));
+    vehicle_type::toy.set(type, toys::find(toy::VEHICLE, vehicle_toy(like)));
     copy_numbers(type, row);
     work_out_turning(type);
     clear_parts(type);
@@ -223,7 +222,7 @@ void fill_weapon(u32 number, u32 disc_row) {
     t::flags.set(type, weapon_set_marks(number, marks));
 }
 
-void fill_shot(CPU* c, u32 number, u32 disc_row, u32 disc_kind) {
+void fill_shot(u32 number, u32 disc_row, u32 disc_kind) {
     namespace r = shot_row;
     namespace t = shot_type;
     const ShotRow of_set = weapon_set_shot_row(number, {disc_row, disc_kind});
@@ -257,16 +256,14 @@ void fill_shot(CPU* c, u32 number, u32 disc_row, u32 disc_kind) {
     t::half_60.set(type, (u16)r::half_60(row));
     t::palettes_on.set(type, (s32)r::word_76(row));
     const bool ends_on_touch = kind != t::FUSED && kind != t::FUSED_TOO;
-    const u32 by_number = is_in(SHOTS_WITH_UNKNOWN_200, number) ? t::UNKNOWN_200 : 0;
-    t::flags.set(type, r::flags(row) | (ends_on_touch ? t::ENDS_ON_TOUCH : 0) | by_number);
-    t::voice.set(type, (u16)call_game(c, ROUTINE_VOICE, type));
+    const u32 smoke = is_in(SHOTS_WITH_SMOKE, weapon_set_shot_known_as(number, ShotAspect::TRAIL)) ? t::LEAVES_SMOKE : 0;
+    t::flags.set(type, r::flags(row) | (ends_on_touch ? t::ENDS_ON_TOUCH : 0) | smoke);
+    t::voice.set(type, (u16)sounds::voice_of_shot(type));
 }
 
-// GAME 800F6E58 (a vehicle's number, its row)
-void vehicle_from_row(CPU* c) { fill_vehicle(c, c->r[4] & 0xFFFFu, c->r[5]); }
-// GAME 801044B4 (a weapon's number, its row)
-void weapon_from_row(CPU* c) { fill_weapon(c->r[4], c->r[5]); }
-// GAME 80107588 (a shot's number, its row, where its kind is)
-void shot_from_row(CPU* c) { fill_shot(c, c->r[4], c->r[5], c->r[6]); }
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void vehicle_from_row(CPU* c) { fill_vehicle((u16)c->r[4], c->r[5]); }   // GAME 800F6E58
+void weapon_from_row(CPU* c) { fill_weapon(c->r[4], c->r[5]); }             // GAME 801044B4
+void shot_from_row(CPU* c) { fill_shot(c->r[4], c->r[5], c->r[6]); }        // GAME 80107588
 
 } // namespace types

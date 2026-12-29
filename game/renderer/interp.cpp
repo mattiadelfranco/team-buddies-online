@@ -7,6 +7,7 @@
 #include "game/console/psx.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/hd/models/hd_scene.h"
+#include "game/hd/models/hd_textured.h"
 #include "game/hd/ground/hd_world.h"
 #include <algorithm>
 #include <chrono>
@@ -14,8 +15,7 @@
 #include <unordered_map>
 
 bool g_interp_on = false;
-u32 g_gpu_packet = 0;
-extern u64 g_dbg_frames; // sched.cpp
+extern u64 g_dbg_frames; // next_frame.cpp
 
 namespace {
 enum Kind : u8 { K_POLY, K_RECT, K_LINE, K_FILL, K_BUDDY }; // K_BUDDY: w, h = the drawing offset, color = which of the frame's
@@ -29,7 +29,7 @@ struct Prim {
     u32 color;            // rectangle / fill colour
     GpuDrawState st;
     Vertex v[4];
-    u64 order;            // the order the game built it: packet address, then position in the stream
+    u64 order;            // among all that is drawn
     u64 key;              // what it is: texture page, palette, texture coordinates, viewport...
     float cx, cy;         // centre, relative to the frame's display origin
     float bw, bh;         // bounding box size
@@ -41,7 +41,6 @@ struct Prim {
     float dx[4], dy[4];   // per vertex: where it was in the previous frame, relative (in-between frames move it back
                           // by that times 1 - t)
     bool on_screen;       // draws into the displayed buffer
-    bool still;           // the port's own 2D drawing (g_gpu_flat2d): never matched, drawn where it is
 };
 
 // the HD trial: what a view has beyond the map's rim, and shapes of the port's own; drawn before prims[at]
@@ -59,6 +58,7 @@ struct Extra {
     s8 veil = 0;              // Renderer::hd_veil() instead: 1 begins, -1 ends
     HdStretch squares = {};   // of the ground of a view, which is extras[view]; none: something else
     size_t view = 0;
+    HdPictured pictured = {}; // v has this picture; none: only its colours
 };
 
 struct Frame {
@@ -68,7 +68,7 @@ struct Frame {
     void clear() { prims.clear(); extras.clear(); buddies.clear(); }
     int ox = 0, oy = 0, dw = 640, dh = 240; // display rectangle this frame was shown in
     long long c = 0;                        // vblank from which the original game shows it
-    float matched = 0;                      // share of its on-screen primitives, and squares of the ground, found in the frame before it
+    float matched = 0;                      // share of its on-screen primitives, squares of the ground and parts of Buddies found in the frame before it
 };
 
 const size_t MAX_PRIMS = 60000;  // per frame; a runaway frame just stops being recorded
@@ -117,10 +117,9 @@ Prim* push(Kind k) {
     p.color = 0;
     p.match = -1;
     p.inherit = false;
-    p.still = g_gpu_flat2d;
     p.how = 0;
     for (int k = 0; k < 4; k++) p.dx[k] = p.dy[k] = 0;
-    p.order = (u64)g_gpu_packet << 24 | (s_rec.prims.size() - 1);
+    p.order = s_rec.prims.size() - 1;
     return &p;
 }
 
@@ -309,6 +308,29 @@ bool is_another_place(const std::vector<Motion>& motions) { // the camera did no
     return is_cut(median(dx), median(dy));
 }
 
+// The same part of the same Buddy, in the same view, in the frame before; null: it was not there
+const HdBuddy* buddy_before(const Frame& A, const Frame& B, const Prim& now) {
+    const HdBuddy& part = B.buddies[now.color];
+    for (const Prim& then : A.prims) {
+        if (then.kind != K_BUDDY || then.w - A.ox != now.w - B.ox || then.h - A.oy != now.h - B.oy) continue;
+        const HdBuddy& one = A.buddies[then.color];
+        if (one.unit == part.unit && one.part == part.part) return &one;
+    }
+    return nullptr;
+}
+
+// The parts of Buddies in all views, and those of them that were in the frame before
+struct BuddiesFound { size_t drawn = 0, found = 0; };
+BuddiesFound match_buddies(const Frame& A, const Frame& B) {
+    BuddiesFound buddies;
+    for (const Prim& one : B.prims) {
+        if (one.kind != K_BUDDY) continue;
+        buddies.drawn++;
+        if (buddy_before(A, B, one)) buddies.found++;
+    }
+    return buddies;
+}
+
 // The ground in all views: how many squares are on the screen, and how those moved that were found in the frame before
 struct GroundFound {
     size_t on_screen = 0;
@@ -346,7 +368,7 @@ GroundFound match_views(const Frame& A, Frame& B) {
 void match() {
     std::vector<Prim>& A = s_prev.prims;
     std::vector<Prim>& B = s_cur.prims;
-    auto matchable = [](const Prim& p) { return p.on_screen && p.kind != K_FILL && p.kind != K_BUDDY && !p.still; };
+    auto matchable = [](const Prim& p) { return p.on_screen && p.kind != K_FILL && p.kind != K_BUDDY; };
     static std::vector<int> oa, ob, rank_a;
     oa.clear();
     ob.clear();
@@ -708,8 +730,9 @@ void match() {
         b.how = 4;
     }
     // The ground is most of the picture: a frame whose few other things are new is still the same place
-    const size_t on_screen = ob.size() + ground.on_screen;
-    s_matched = on_screen ? (float)((size_t)matched + squares_found) / (float)on_screen : 0;
+    const BuddiesFound buddies = match_buddies(s_prev, s_cur);
+    const size_t on_screen = ob.size() + ground.on_screen + buddies.drawn;
+    s_matched = on_screen ? (float)((size_t)matched + squares_found + buddies.found) / (float)on_screen : 0;
     displacements(s_prev, s_cur);
     rigid_parts(B, ob); // 5.
 
@@ -768,7 +791,7 @@ void match_extras(const Frame& A, Frame& B) {
         b.match = -1;
         for (int i = 0; i < (int)A.extras.size() && b.was.empty() && !b.squares.until; i++) {
             const Extra& a = A.extras[i];
-            if (a.veil || b.veil || taken[i] || !a.was.empty() || a.back || a.squares.until || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.shown.empty() != b.shown.empty() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
+            if (a.veil || b.veil || taken[i] || !a.was.empty() || a.back || a.squares.until || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.pictured.picture != b.pictured.picture || a.shown.empty() != b.shown.empty() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
             float most = 0;
             if (!b.shown.empty()) {
                 if (a.shown.who != b.shown.who || (!b.shown.who && a.shown.runs[0].solid != b.shown.runs[0].solid) || a.shown.seen.size() != b.shown.seen.size()) continue;
@@ -860,10 +883,11 @@ void draw_extra(const Frame& A, const Frame& B, const Extra& b, float t, int dx,
         for (u8 HdVertex::* c : {&HdVertex::r, &HdVertex::g, &HdVertex::b}) v[k].*c = (u8)((float)(p.*c) + (float)(v[k].*c - p.*c) * std::min(t, 1.f) + .5f); // it fades too
         v[k].x = p.x + (v[k].x - p.x) * t; v[k].y = p.y + (v[k].y - p.y) * t; v[k].w = p.w + (v[k].w - p.w) * std::min(t, 1.f);
     }
-    g_renderer->hd_model(v.data(), (int)v.size(), b.ox + dx, b.oy + dy, st, b.semi, b.over);
+    if (b.pictured.picture) g_renderer->hd_pictured(v.data(), b.pictured, b.ox + dx, b.oy + dy, st, b.semi);
+    else g_renderer->hd_model(v.data(), (int)v.size(), b.ox + dx, b.oy + dy, st, b.semi, b.over);
 }
 
-bool too_big(const Vertex& a, const Vertex& b, const Vertex& c) { // the GPU drops these (gpu.cpp does the same)
+bool too_big(const Vertex& a, const Vertex& b, const Vertex& c) {
     s32 x0 = std::min(a.x, std::min(b.x, c.x)), x1 = std::max(a.x, std::max(b.x, c.x));
     s32 y0 = std::min(a.y, std::min(b.y, c.y)), y1 = std::max(a.y, std::max(b.y, c.y));
     return x1 - x0 >= 1024 || y1 - y0 >= 512;
@@ -879,24 +903,6 @@ void draw(const Frame& A, const Frame& B, float t) {
         const Step step = step_back(mx, my, t);
         ox = step.x;
         oy = step.y;
-    };
-    // the HD trial: a model's ink comes before its first face (gpu.cpp), here around where its faces are now
-    static std::unordered_map<int, std::vector<const Prim*>> models;
-    models.clear();
-    if (hd_on())
-        for (const Prim& b : B.prims) if (b.on_screen && b.st.hd_obj && b.kind == K_POLY) models[b.st.hd_obj].push_back(&b);
-    const DisplayInfo& dd = gpu_display();
-    const float iy = hd_ink() * dd.h / 240.f;
-    const float ix = iy * dd.w * 3 / (dd.h * 4.f) * (g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.f : 1.f);
-    auto ink = [&](const Prim& b, const GpuDrawState& st) {
-        if (!b.st.hd_line) return;
-        VertexF v[4];
-        for (int k = 0; k < b.n; k++) {
-            float mx, my;
-            move(b.dx[k], b.dy[k], mx, my);
-            v[k] = VertexF{b.v[k].x + b.v[k].px + mx + dx, b.v[k].y + b.v[k].py + my + dy, 0, 0, 0, 0, 0, b.v[k].pw};
-        }
-        if (!too_big(b.v[0], b.v[1], b.v[2])) g_renderer->hd_ink(v, b.n, ix, iy, st, b.st.hd_line);
     };
     size_t extra = 0;
     for (const Prim& b : B.prims) {
@@ -918,27 +924,10 @@ void draw(const Frame& A, const Frame& B, float t) {
         GpuDrawState st = b.st; // the clip rectangle moves along to the buffer on screen
         st.clip_x1 = (s16)(st.clip_x1 + dx); st.clip_x2 = (s16)(st.clip_x2 + dx);
         st.clip_y1 = (s16)(st.clip_y1 + dy); st.clip_y2 = (s16)(st.clip_y2 + dy);
-        if (st.w2m) { // a marker over a unit is narrowed about its own middle: that moves along with it
-            float sum = 0, mx, my;
-            for (int k = 0; k < b.n; k++) { move(b.dx[k], b.dy[k], mx, my); sum += mx; }
-            st.w2c += sum / b.n;
-        }
-        if (b.st.hd_obj && iy > 0) {
-            auto m = models.find(b.st.hd_obj);
-            if (m != models.end()) {
-                for (const Prim* p : m->second) ink(*p, st);
-                models.erase(m);
-            }
-        }
         switch (b.kind) {
-        case K_BUDDY: { // the same part of the same one, in the same view, then
+        case K_BUDDY: {
             const HdBuddy& now = B.buddies[b.color];
-            const HdBuddy* then = nullptr;
-            for (const Prim& q : A.prims) {
-                if (q.kind != K_BUDDY || q.w - A.ox != b.w - B.ox || q.h - A.oy != b.h - B.oy) continue;
-                const HdBuddy& o = A.buddies[q.color];
-                if (o.unit == now.unit && o.part == now.part) { then = &o; break; }
-            }
+            const HdBuddy* then = buddy_before(A, B, b);
             const HdBuddy mid = then ? hd_buddy_between(*then, now, t) : now;
             g_renderer->hd_buddy(mid, (float)(b.w + dx), (float)(b.h + dy), st);
             break;
@@ -972,7 +961,7 @@ void draw(const Frame& A, const Frame& B, float t) {
 }
 } // namespace
 
-// ---------------------------------------------------------------- recording (gpu.cpp, only while g_interp_on)
+// ---------------------------------------------------------------- recording (only while g_interp_on)
 void interp_rec_poly(const Vertex* v, int n, int flags, const GpuDrawState& st) {
     Prim* p = push(K_POLY);
     if (!p) return;
@@ -1041,6 +1030,11 @@ void interp_rec_squares(const HdStretch& stretch, float ox, float oy, const GpuD
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over, const HdVertex* was) {
     if (s_rec.extras.size() < MAX_EXTRAS) s_rec.extras.push_back({s_rec.prims.size(), false, semi, ox, oy, st, {}, v, -1, over, was ? std::vector<HdVertex>(was, was + v.size()) : std::vector<HdVertex>(), {}});
 }
+void interp_rec_pictured(const std::vector<HdVertex>& v, const HdPictured& shown, float ox, float oy, const GpuDrawState& st, bool semi) {
+    if (s_rec.extras.size() >= MAX_EXTRAS) return;
+    interp_rec_model(v, ox, oy, st, semi);
+    s_rec.extras.back().pictured = shown;
+}
 void interp_rec_veil(bool begin, const GpuDrawState& st) {
     s_rec.extras.push_back({s_rec.prims.size(), false, false, 0, 0, st, {}, {}, -1, 0, {}, {}, (s8)(begin ? 1 : -1)}); // the end of one that began, however many there are
 }
@@ -1077,8 +1071,8 @@ int target_fps() {
 }
 
 // One picture per vblank only fits the screen when the game follows it. When it does not (online, or a screen the
-// game cannot follow), 59.84 vblanks/s (online 59.94) against 60 refreshes shows one picture in ~375 (~1000) for
-// two refreshes: a hitch every ~6 s (~17 s). With V-Sync at the screen's own rate each refresh then gets the
+// game cannot follow), 49.75 vblanks/s against 50 refreshes shows one picture in ~200 for two refreshes: a hitch
+// every ~4 s. With V-Sync at the screen's own rate each refresh then gets the
 // moment it is shown instead (the unlocked path at the refresh rate). TB_DRIFT_BLEND=0: the old way (test harness).
 static bool drift_blend(int fps) {
     static const bool off = getenv("TB_DRIFT_BLEND") && !atoi(getenv("TB_DRIFT_BLEND"));
@@ -1086,7 +1080,7 @@ static bool drift_blend(int fps) {
            !platform_follows_screen();
 }
 
-// The European disc has 49.75 vblanks a second offline: one picture for each is not the 60 asked for, and comes unevenly on
+// The game has 49.75 vblanks a second: one picture for each is not the 60 asked for, and comes unevenly on
 // any faster screen (120, 144, 165 Hz). Not where the screen itself shows fewer than that with V-Sync.
 static bool above_vblanks(int fps) {
     return fps > platform_vblank_hz() * 1.05 && (!settings_vsync(g_settings) || platform_refresh_hz() >= fps);

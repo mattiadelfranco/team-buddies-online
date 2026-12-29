@@ -1,17 +1,21 @@
 // hud_modern.cpp - the battle HUD's overlays over the picture, at the window's own resolution, in the look of hud_hd.h: the
-// front end's screens (hd_front.cpp), what each view shows (hud_views.cpp), a battle's words (hd_words.cpp), online the
-// player list and the nicknames over the buddies, the MENU button and the build boxes.
+// what each view shows (hud_views.cpp), a battle's words (hd_words.cpp), online the player list and the nicknames over the
+// buddies, the MENU button and the build boxes.
 //
-// The game's routines that draw its own HUD are found at their source (hud_source.cpp): their primitives never reach the
+// The game's routines that draw its own HUD are found at their source (recomp/region_pal.inc): their primitives never reach the
 // screen. Presentation only: nothing emulated reads any of this.
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
+#include "game/battle/match/battle_program.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/rec.h"
 #include "game/platform/platform_common.h"
+#include "hud_counters.h"
 #include "hud_hd.h"
 #include "hud_views.h"
-#include "game/menus/hd_front.h"
+#include "hd_words.h"
+#include "game/menus/loading_screen.h"
+#include "game/menus/waiting_screen.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -25,18 +29,17 @@ static bool s_battle, s_battle_next; // the battle HUD (health or ammo) was seen
 static bool s_timer, s_timer_next;   // and the match timer, its text
 static std::string s_time, s_time_next;
 
-bool hud_battle() { return s_battle; }
 
-// a counter's text or the timer's, as the game formatted it (hud_source.cpp): with a counter the battle HUD is there
-// (hud_battle: hud_scale and the margins apply)
-void hud_modern_text(bool timer, const char* text) {
-    if (!timer) s_battle_next = true;
-    else { s_timer_next = true; s_time_next = text; }
+// a view has counters: the battle HUD is there
+void hud_modern_counters() { s_battle_next = true; }
+void hud_modern_timer(const std::string& text) {
+    s_timer_next = true;
+    s_time_next = text;
 }
 
 void hud_modern_frame() {
     hud_view_frame();
-    hd_front_frame();
+    loading_screen_frame();
     hd_words_frame();
     s_battle = s_battle_next;
     s_timer = s_timer_next;
@@ -54,14 +57,7 @@ static FpsOverlay s_list_ov;
 
 // the margin every HUD piece keeps from the picture's edges, in window pixels, as of the last overlay drawn
 static int s_margin = 0;
-static double s_vw = 0, s_vh = 0;
-
-bool hud_modern_margin(int area_w, int area_h, float& mx, float& my) {
-    if (s_margin <= 0 || s_vw <= 0 || s_vh <= 0) return false;
-    mx = (float)(s_margin * area_w / s_vw); // VRAM pixels, as the picture shows the drawing area
-    my = (float)(s_margin * area_h / s_vh);
-    return true;
-}
+static double s_vh = 0;                             // how high the picture was then
 
 static void show(FpsOverlay& o, const VecPic& p) { // an overlay of hud_hd.cpp's
     o.rgba = p.px.data();
@@ -75,8 +71,7 @@ static void show(FpsOverlay& o, const VecPic& p) { // an overlay of hud_hd.cpp's
 // machine's own in yellow), a heart with the health of the buddy it steers and a pod with how many of its team's buddies are
 // in the battle (for the other players only when the host's rules say so: netplay_rules().stats), and its ping (green, yellow,
 // red as it grows; orange while this machine waits for its input; "OUT" once it left). Every machine runs the whole
-// match, so the teams and the units are in its own RAM: the view's player (links, +8) has the health the HUD shows as
-// u16 +0x68 and steers a unit (+0) whose team is +792 (the unit's own +176 stays at its full health); a team has its colour at +0 and its buddies in the battle at +84. It takes
+// match, so the teams and the units are in its own RAM: the view's player (links, +8) steers a unit (+0) whose team is +792; a team has its colour at +0 and its buddies in the battle at +84. It takes
 // the place of the ping chip (fps_counter.cpp). TB_HUD_PLAYERS (tests, offline): "Mattia*:34,Luca:118:8:60:3,
 // Ada!:0:2:0:0" (name, * this machine, ! out; ping under 0 not known; team colour, health, buddies, else the match's
 // player in that place) stands in.
@@ -99,7 +94,7 @@ u32 links() { return g_six ? 0x8000B000u : ra(0x800BB37Cu); } // per view 12 byt
 } // namespace
 
 // a nickname as the font's Latin-1 letters (the launcher writes UTF-8: two-byte letters up to U+00FF become one byte)
-static std::string latin1(const char* s) {
+std::string latin1(const char* s) {
     std::string r;
     for (const u8* p = (const u8*)s; *p; p++) {
         if ((p[0] == 0xC2 || p[0] == 0xC3) && (p[1] & 0xC0) == 0x80) { r += (char)(((p[0] & 3) << 6) | (p[1] & 0x3F)); p++; }
@@ -124,9 +119,9 @@ static void read_team(int k, Row& r) {
     else team = last_team[k]; // between two buddies: the team it had
     if (!in_ram(team)) return;
     r.known = true;
-    r.colour = (int)(team::colour(team) & 15);
+    r.colour = (int)team::colour(team);
     r.buddies = (int)team::alive(team);
-    r.health = in_ram(pl) ? std::max(0, (int)(s16)mem_read16(pl + 0x68)) : 0; // the HUD's own number
+    r.health = in_ram(pl) ? life_shown(pl) : 0;
 }
 
 static std::vector<Row> rows_now() {
@@ -198,7 +193,8 @@ int hud_modern_overlays(int ww, int wh, const FpsOverlay** out) {
     s_panel_on = false;
     buddy_pick_pods({}); // until the pods are drawn
     if (ww <= 0 || wh <= 0) return 0;
-    if (const FpsOverlay* menu = hd_front_overlay(ww, wh)) { out[0] = menu; return 1; } // the front end: no battle
+    if (const FpsOverlay* loading = loading_screen_overlay(ww, wh)) { out[0] = loading; return 1; }
+    if (const FpsOverlay* waiting = waiting_screen_overlay(ww, wh)) { out[0] = waiting; return 1; }
     double vw, vh;
     picture_size(ww, wh, 240, vw, vh);
     const int px0 = (int)std::floor((ww - vw) / 2), py0 = (int)std::floor((wh - vh) / 2);
@@ -206,7 +202,6 @@ int hud_modern_overlays(int ww, int wh, const FpsOverlay** out) {
     const bool views = hud_views_shown();
     if (!s_battle && !s_timer && !views) return 0;
     s_margin = (int)std::lround(34 * hud_hd_unit(vh));
-    s_vw = vw;
     s_vh = vh;
     if (views) hud_view_overlays(px0, py0, vw, vh, s_timer ? s_time.c_str() : nullptr, out + 1);
     if (!s_battle || !build_panel(rows_now())) return 0;
@@ -285,18 +280,12 @@ const FpsOverlay* hud_modern_build_box(int ww, int wh, const BuildBoxView& v, co
         p.size(W, H);
         const float r = 18 * u;
         auto box = [&](int x, int y, bool lit) { hd_plate(p, (float)x, (float)y, (float)cell, (float)cell, r, u, lit ? PLATE_GOLD : PLATE_NIGHT, lit ? 1 : 0.86f); };
-        // the picture of row i: the port's crate, else the item's, or the map's own picture
+        // the picture of row i: the crate, else the item's, or its number while the map is not loaded
         auto item = [&](int i, int x, int y) {
-            const BuildIcon& b = icons.icon[i];
             if (i == 0) hd_icon(p, HD_CRATE, (float)x + pad, (float)y + pad, (float)C);
-            else if (hd_item(p, b.toy, b.name, b.crc, (float)x + pad, (float)y + pad, (float)C, v.team)) {}
-            else if (b.w > 0) {
-                BuildIcon cut = b;
-                if (!build_icon_crop(cut)) return;
-                const float z = (float)C / std::max(cut.w, cut.h), bw = cut.w * z, bh = cut.h * z;
-                vec_image(p, cut.px.data(), cut.w, cut.h, x + pad + (C - bw) / 2, y + pad + (C - bh) / 2, bw, bh);
-            } else {
-                const std::string t = std::to_string(i); // not found: its number
+            else if (icons.row[i].toy >= 0) hd_item(p, icons.row[i], (float)x + pad, (float)y + pad, (float)C, v.team);
+            else {
+                const std::string t = std::to_string(i);
                 vec_text(p, t, x + (cell - vec_text_width(t, 48 * u)) / 2, y + cell * 0.68f, 48 * u, 9 * u);
             }
         };
@@ -401,7 +390,7 @@ int nametag_overlays(int ww, int wh, const FpsOverlay** out) {
             if (!end) break;
             p = end + 1;
         }
-    if (names.empty() || ww <= 0 || wh <= 0 || rec_loaded_overlays().find("GAME") == std::string::npos) return 0;
+    if (names.empty() || ww <= 0 || wh <= 0 || !battle_is_loaded()) return 0;
     if (!test && !netplay_active()) return 0;
     const DisplayInfo d = gpu_display();
     if (d.w <= 0 || d.h <= 0) return 0;

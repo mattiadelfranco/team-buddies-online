@@ -1,5 +1,6 @@
 // ai_ways_test.cpp - test harness: the cases on which the routines of ai_aim.cpp and ai_route.cpp are compared with the
 // game's own (routine_test.h).
+#include "game/battle/ai/ai_routines.h"
 #include "ai_test.h"
 #include <algorithm>
 
@@ -43,7 +44,6 @@ u32 mind_with_an_enemy(RoutineCase& test) {
     const u32 its_vehicle = test.chance(30) ? one_or_none(test, vehicles) : 0;
     const u32 weapon_of_vehicle = test.chance(70) ? unit::in_hand(test.pick(units)) : 0;
     test.argument(0, of_mind);
-    test.left_in_s3(test.random(2));
     set(test, mind::enemy, of_mind, enemy);
     set(test, unit::vehicle, buddy, its_vehicle);
     const u32 held = test.chance(70) ? unit::in_hand(test.pick(units)) : 0;
@@ -203,19 +203,19 @@ void route_places_and_ground_end(RoutineCase& test) {
     near_and_away(test);
 }
 
-const RoutineTests tests(OURS_AI, {
-    {"choose_firing", ra(0x800CDBE8u), NO_ANSWER, mind_to_choose},
-    {"press_to_fire", ra(0x800CDD3Cu), NO_ANSWER, mind_that_fires},
-    {"hits_from", ra(0x800CDF00u), ANSWERS, mind_unit_and_thing},
-    {"can_hit", ra(0x800CDF60u), ANSWERS, mind_and_part_of_reach},
-    {"choose_by_aim", ra(0x800CCBE4u), ANSWERS, mind_that_votes_on_aim},
-    {"route_join_round", ra(0x800CE1ACu), ANSWERS, route_places_and_thing},
-    {"route_join_along", ra(0x800CE450u), ANSWERS, route_places_and_ground_end},
-    {"route_step_round", ra(0x800CE64Cu), ANSWERS, route_number_and_by},
-    {"route_follow", ra(0x800CE68Cu), ANSWERS, route_and_ground_end},
-    {"route_shorter_way", ra(0x800CE7A0u), ANSWERS, route_and_two_numbers},
-    {"route_place_of_point", ra(0x800CE910u), ANSWERS, route_number_and_place_to_write},
-    {"route_next_of_round", ra(0x800CE9B0u), ANSWERS, route_number_and_by},
+const RoutineTests tests("ai", {
+    {"choose_firing", ra(0x800CDBE8u), ai_choose_firing, NO_ANSWER, mind_to_choose},
+    {"press_to_fire", ra(0x800CDD3Cu), ai_press_to_fire, NO_ANSWER, mind_that_fires},
+    {"hits_from", ra(0x800CDF00u), ai_hits_from, ANSWERS, mind_unit_and_thing},
+    {"can_hit", ra(0x800CDF60u), ai_can_hit, ANSWERS, mind_and_part_of_reach},
+    {"choose_by_aim", ra(0x800CCBE4u), ai_mind_choose, ANSWERS, mind_that_votes_on_aim},
+    {"route_join_round", ra(0x800CE1ACu), ai_route_join_round, ANSWERS, route_places_and_thing},
+    {"route_join_along", ra(0x800CE450u), ai_route_join_along, ANSWERS, route_places_and_ground_end},
+    {"route_step_round", ra(0x800CE64Cu), ai_route_step_round, ANSWERS, route_number_and_by},
+    {"route_follow", ra(0x800CE68Cu), ai_route_follow, ANSWERS, route_and_ground_end},
+    {"route_shorter_way", ra(0x800CE7A0u), ai_route_shorter_way, ANSWERS, route_and_two_numbers},
+    {"route_place_of_point", ra(0x800CE910u), ai_route_place_of_point, ANSWERS, route_number_and_place_to_write},
+    {"route_next_of_round", ra(0x800CE9B0u), ai_route_next_of_round, ANSWERS, route_number_and_by},
 });
 
 }  // namespace

@@ -84,6 +84,18 @@ std::vector<Change> read_tape(const char* path) {
     return tape;
 }
 
+// The pads the file has spoken of are as it said last. The motors are the battle's to run
+void put_pads() {
+    for (int pad = 0; pad < PADS; pad++) {
+        if (!s_taken[pad]) continue;
+        const u8 motor_small = g_pads[pad].motor_small;
+        const u8 motor_big = g_pads[pad].motor_big;
+        g_pads[pad] = s_now[pad];
+        g_pads[pad].motor_small = motor_small;
+        g_pads[pad].motor_big = motor_big;
+    }
+}
+
 // TB_PLAY: the pads become what the file says they were at this step
 void play(const char* path) {
     static const std::vector<Change> tape = read_tape(path);
@@ -94,14 +106,7 @@ void play(const char* path) {
         s_now[change.pad] = change.state;
         s_taken[change.pad] = true;
     }
-    for (int pad = 0; pad < PADS; pad++) {
-        if (!s_taken[pad]) continue;
-        const u8 motor_small = g_pads[pad].motor_small;
-        const u8 motor_big = g_pads[pad].motor_big;
-        g_pads[pad] = s_now[pad];
-        g_pads[pad].motor_small = motor_small;
-        g_pads[pad].motor_big = motor_big;
-    }
+    put_pads();
 }
 
 // TB_REC: every pad that is not what it was a frame ago gets a line
@@ -137,7 +142,7 @@ void record(const char* path) {
 void pad_tape_args(int argc, char** argv) {
     int word = 1;
     while (word < argc && strcmp(argv[word], "--battle-now") != 0) word++;
-    // its words are the "key=value" ones that follow it (battle_start.cpp, quick_battle_args)
+    // its words are the "key=value" ones that follow it (offline_battle.cpp, quick_battle_args)
     for (word++; word < argc && strchr(argv[word], '=') && argv[word][0] != '-'; word++) {
         s_battle += " ";
         s_battle += argv[word];
@@ -163,7 +168,8 @@ void pad_tape() {
     s_frames++;
 }
 
-// snapshot.h: a battle put back to an earlier step is played from that step of the file again
+// snapshot.h: a battle put back to an earlier step is played from that step of the file again. Its
+// next turn reads the pads before the file is asked for them once more
 void pad_tape_snap(Snap& s) {
     s.section("TAPE");
     s.value(s_step);
@@ -171,4 +177,5 @@ void pad_tape_snap(Snap& s) {
     s.value(s_next);
     s.value(s_now);
     s.value(s_taken);
+    put_pads();
 }

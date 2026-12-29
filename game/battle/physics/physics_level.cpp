@@ -1,7 +1,9 @@
-// physics_level.cpp - the rewrite, family OURS_PHYSICS: the bodies that the level's things have beyond their own. Whoever made a
+// physics_level.cpp - the bodies that the level's things have beyond their own. Whoever made a
 // house gave some parts of its mesh a name that says for what shape they stand: each becomes a part of the house's body.
-// Each routine here stands for one of the game's (recomp/physics.inc) and leaves the same memory, the game's mistakes
+// All of it leaves the same memory as the game's own routines did, the game's mistakes
 // included: online play and the recorded results depend on every number.
+#include "game/battle/memory/battle_storage.h"
+#include "game/battle/memory/names.h"
 #include "physics.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
@@ -10,15 +12,9 @@
 namespace physics {
 namespace {
 
-using shots::call_game;
 using shots::vector_at;
 
 constexpr u32 LONGEST_NAME = 32;
-constexpr u32 LAST_OF_LEVEL = 1;                                 // body_end's bit: the body goes back to those of the level
-
-const u32 ROUTINE_MEMORY = ra(0x8003D44Cu);                      // (bytes, 0, -> a name): memory for this battle
-const u32 ROUTINE_SHRINK_MEMORY = ra(0x8003D68Cu);               // (the last memory given, bytes): it keeps no more than those
-const u32 NAME_OF_MEMORY = ra(0x8005370Cu);
 
 const u32 BODIES_USED = ra(0x800BFEC4u);                         // how many of the level's bodies are taken
 const u32 BODIES = ra(0x800BFEC8u);                              // -> the first. The game looks nowhere whether one is left
@@ -26,18 +22,12 @@ constexpr u32 BODIES_MOST = 290;
 constexpr u32 BEFORE_BODIES = 8;                                 // bytes, of which the first four say how many there are
 
 // What the name of a part of a mesh has in it for each shape, in the order in which the game looks
-struct NamedShape { u32 name, shape; };
+struct NamedShape { std::string_view name; u32 shape; };
 const NamedShape NAMED_SHAPES[] = {
-    {ra(0x80053720u), body::BOX},
-    {ra(0x80053728u), body::PILLAR},
-    {ra(0x80053730u), body::BALL},
+    {"bound_b", body::BOX},
+    {"bound_c", body::PILLAR},
+    {"bound_s", body::BALL},
 };
-
-u32 take_body() {
-    const u32 used = mem_read32(BODIES_USED);
-    mem_write32(BODIES_USED, used + 1);
-    return mem_read32(BODIES) + used * body::SIZE;
-}
 
 void give_back(u32 the_body) {
     const u32 used = mem_read32(BODIES_USED);
@@ -46,12 +36,12 @@ void give_back(u32 the_body) {
 }
 
 // A mistake of the game's, kept: a letter that does not fit is not tried again as the first, so AAB is not found in AAAB
-bool has_within(u32 longer, u32 name) {
+bool has_within(u32 longer, std::string_view name) {
     u32 fitting = 0;                                             // letters of the name found so far, one after the other
     for (u32 i = 0; i < LONGEST_NAME; i++) {
-        const bool fits = mem_read8(name + fitting) == mem_read8(longer + i);
+        const bool fits = (u8)name[fitting] == mem_read8(longer + i);
         fitting = fits ? fitting + 1 : 0;
-        if (fits && !mem_read8(name + fitting)) return true;
+        if (fitting == name.size()) return true;
     }
     return false;
 }
@@ -70,11 +60,11 @@ void set_radius(u32 the_body, s32 radius) {
     body::radius_squared.set(the_body, (u32)(u16)radius * (u16)radius);
 }
 
-void set_shape(CPU* c, u32 the_body, u32 shape, const Bounds& bounds) {
+void set_shape(u32 the_body, u32 shape, const Bounds& bounds) {
     const Vector size = bounds.size();
     body::shape.set(the_body, shape);
     if (shape == body::BOX) {
-        set_box(c, the_body, (u32)size.x, (u32)size.y, (u32)size.z);
+        set_box(the_body, (u32)size.x, (u32)size.y, (u32)size.z);
     } else if (shape == body::PILLAR) {
         set_radius(the_body, std::max(size.x / 2, size.z / 2));
         body::pillar_height.set(the_body, (u16)size.y);
@@ -96,38 +86,31 @@ u32 shape_of_part(u32 part) {
 
 }  // namespace
 
-// ENG 80081480 (): makes room for the level's bodies. -> 1
-u32 level_bodies_begin(CPU* c) {
+void begin_level_bodies() {
     mem_write32(BODIES_USED, 0);
-    const u32 memory = call_game(c, ROUTINE_MEMORY, BEFORE_BODIES + BODIES_MOST * body::SIZE, 0, NAME_OF_MEMORY);
+    const u32 memory = battle_storage::take(BEFORE_BODIES + BODIES_MOST * body::SIZE);
     mem_write32(memory, BODIES_MOST);
     const u32 first = memory + BEFORE_BODIES;
     for (u32 i = 0; i < BODIES_MOST; i++) make_new(first + i * body::SIZE);
     mem_write32(BODIES, first);
-    return 1;
 }
 
-// ENG 8008152C (): the level is there: of that room only what is taken stays, and one more
-void level_bodies_shrink(CPU* c) {
+void keep_used_level_bodies() {
     const u32 kept = mem_read32(BODIES_USED) + 1;
-    call_game(c, ROUTINE_SHRINK_MEMORY, mem_read32(BODIES) - BEFORE_BODIES, BEFORE_BODIES + kept * body::SIZE);
+    battle_storage::keep_of_last(BEFORE_BODIES + kept * body::SIZE);
 }
 
-// ENG 80081508 (): -> a body from those kept for the level's things
-u32 body_of_level(CPU*) { return take_body(); }
-
-// ENG 8007CBDC (body, bits): the end of a body. With LAST_OF_LEVEL its place is free again, if it was the last one taken
-void body_end(CPU* c) {
-    if (c->r[5] & LAST_OF_LEVEL) give_back(c->r[4]);
+u32 take_level_body() {
+    const u32 used = mem_read32(BODIES_USED);
+    mem_write32(BODIES_USED, used + 1);
+    return mem_read32(BODIES) + used * body::SIZE;
 }
 
-// ENG 80081598 (-> a name, -> a longer one of at most 32 letters): -> 1 if the longer one has the name in it
-u32 name_within(CPU* c) { return has_within(c->r[5], c->r[4]); }
+void end_body(u32 the_body, bool is_of_level) {
+    if (is_of_level) give_back(the_body);
+}
 
-// ENG 800815E8 (thing, which mesh of its model): makes its body from the parts of the mesh that stand for a shape. -> 1 if there
-// are any. One alone is the whole body; of more the body is a box around the whole mesh, and they are its parts
-u32 body_of_mesh(CPU* c) {
-    const u32 one = c->r[4], which = c->r[5];
+bool make_body_of_mesh(u32 one, u32 which) {
     const u32 whole = one + thing::BODY;
     const u32 its_model = figure::model(thing::skeleton(one));
     const u32 its_mesh = model::mesh_at(its_model, which);
@@ -140,24 +123,31 @@ u32 body_of_mesh(CPU* c) {
         const u32 part = mesh::parts(its_mesh) + (u32)i * mesh_part::SIZE;
         const u32 shape = shape_of_part(part);
         if (shape == body::NONE) continue;
-        const u32 added = take_body();
+        const u32 added = take_level_body();
         make_new(added);
         body::next.set(last, added);
-        set_shape(c, added, shape, bounds_at(mesh_part::low_corner, mesh_part::high_corner, part));
+        set_shape(added, shape, bounds_at(mesh_part::low_corner, mesh_part::high_corner, part));
         body::thing.set(added, one);
         last = added;
         made++;
     }
     body::next.set(last, 0);
-    if (!made) return 0;
+    if (!made) return false;
     if (made == 1) {
         for (u32 i = 0; i < body::SIZE; i += 4) mem_write32(whole + i, mem_read32(last + i));
         give_back(last);
-        return 1;
+        return true;
     }
-    set_shape(c, whole, body::BOX, bounds_at(mesh::low_corner, mesh::high_corner, its_mesh));
+    set_shape(whole, body::BOX, bounds_at(mesh::low_corner, mesh::high_corner, its_mesh));
     body::thing.set(whole, one);
-    return 1;
+    return true;
 }
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 level_bodies_begin(CPU*) { begin_level_bodies(); return 1; }                    // ENG 80081480
+void level_bodies_shrink(CPU*) { keep_used_level_bodies(); }                        // ENG 8008152C
+u32 body_of_level(CPU*) { return take_level_body(); }                               // ENG 80081508
+void body_end(CPU* c) { end_body(c->r[4], (c->r[5] & 1) != 0); }                    // ENG 8007CBDC
+u32 body_of_mesh(CPU* c) { return make_body_of_mesh(c->r[4], c->r[5]); }            // ENG 800815E8
 
 }  // namespace physics

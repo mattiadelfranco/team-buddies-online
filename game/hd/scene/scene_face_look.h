@@ -18,7 +18,7 @@ struct PaintedFace {
         std::array<float, 3> at, normal;       // in the part's own axes; the normal is 1 long
         OnPainting on;
     };
-    std::vector<Corner> corners;               // 3 or 4, as MeshFace's. Seen from the side that (b - a) x (c - a) points to
+    std::vector<Corner> corners;               // 3 or 4, as MeshFace's. Seen from the side that (c - a) x (b - a) points to
     u32 painting = 0;                          // of FaceLooks
     float dimmest = 0.62f;                     // how light it is where it is turned away from the light
     bool is_outlined = true;
@@ -30,7 +30,7 @@ class Paintings {
 public:
     // What tells one from another: what kind it is, and numbers with their meaning for that kind
     using Name = std::array<u32, 6>;
-    enum Kind : u32 { PLAIN, DRAWN, FROM_VIDEO, CROWN, BURNT, TRIMMED, FLOWER };
+    enum Kind : u32 { PLAIN, DRAWN, OF_GAME, CROWN, BURNT, TRIMMED, FLOWER };
 
     u32 plain(u32 rgb);                        // of one colour, 0xRRGGBB
     // `make` is asked for it when there is none of that name yet
@@ -53,16 +53,18 @@ private:
 
 Rgb8 toned(Rgb8 colour, const MeshStyle& style);
 Rgb8 own_colour(const Look& look, const MeshStyle& style);   // of the faces without a picture
-Rgb8 colour_of_palette(const Look& look, u32 number);
-bool is_of_one_colour(const Look& look);       // what is hit is so for a moment: its palette has only white
+// A picture as large as that, in units of the painting's own, in the light that the faces have
+Painting painting_of_picture(std::shared_ptr<HdPicture> picture, float width, float height, const MeshStyle& style);
 inline u32 packed(Rgb8 colour) { return (u32)colour[0] << 16 | (u32)colour[1] << 8 | colour[2]; }
 inline HdPoint painted(float x, float y, Rgb8 colour) { return {x, y, colour[0], colour[1], colour[2]}; }
+
+bool level_has_pictures_for(const Mesh& mesh, const Look& look);   // of its own (texpack.h): they are shown, not the port's
 
 // The faces of a mesh, each with what is on it
 std::vector<PaintedFace> faces_as_drawn(const Mesh& mesh, const Look& look, const MeshStyle& style, Paintings& paintings);
 // The same for one of the looks in plain colours (scene_plants.cpp), with what grows on it
 std::vector<PaintedFace> faces_of_plant(const Mesh& mesh, const Look& look, const MeshStyle& style, Paintings& paintings);
-// A face with its corners where the mesh has them, and nothing on it yet
+// A face with its corners where the mesh has them, in one light all over, and nothing on it yet
 PaintedFace bare_face(const Mesh& mesh, const MeshFace& face);
 
 }

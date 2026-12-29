@@ -4,7 +4,6 @@
 // A vehicle's model is a row of parts that stand where they are at rest. Some of them turn or fold for themselves: which ones,
 // its type says; how far, its record. A walker and the boss have legs: there each part has a frame of its own in the record.
 #include "scene_vehicles.h"
-#include "game/battle/physics/bodies.h"
 #include "game/battle/physics/physics.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/camera/view_camera.h"
@@ -18,7 +17,6 @@ namespace {
 constexpr double ONE = 4096;                     // the game's matrices count in this,
 constexpr double TURN = 4096;                    // and so do its angles, to a whole turn
 constexpr u32 AXES = 3, MOVE = 3;
-const u32 COLOUR_TABLES = ra(0x8004A690u);        // colour_table
 const u32 BATTLE_TIME = ra(0x800C0490u);          // how long the battle has lasted, in thousandths of a second
 
 Place turned_by(double angle, u32 from_axis, u32 to_axis) {
@@ -111,11 +109,11 @@ Place place_in_vehicle(u32 one, u32 part, u32 record) {
 }
 
 // The picture of a track runs with it, round and round over the same few dots
-u8 track_picture_x(u32 one, u32 track) {
+int track_picture_moved(u32 one, u32 track) {
     constexpr s32 SLOWER = 20;                   // the track's own count goes so much faster
     constexpr s32 DOTS = 8;
     const s32 run = tracked::at(one, track) / SLOWER;
-    return (u8)(vehicle_type::track_pictures(vehicle::type(one), track) + (DOTS - 1 - (run & (DOTS - 1))));
+    return DOTS - 1 - (run & (DOTS - 1));
 }
 
 // ---------------------------------------------------------------- how it looks
@@ -139,12 +137,12 @@ struct Drawn {                                   // a vehicle, and what is gathe
     explicit Drawn(u32 a_vehicle)
         : one(a_vehicle), its_mesh(model::mesh_at(figure::model(vehicle::model(a_vehicle)), 0)), place(place_of(a_vehicle)) {}
     u32 count() const { return (u32)mesh::part_count(its_mesh); }
-    u32 record(u32 part) const { return mesh::parts(its_mesh) + mesh_part::SIZE * part; }
+    u32 record(u32 part) const { return mesh_part::of(its_mesh, part); }
     // A flash colours a part once: of one that is drawn more than once, only the first. What it colours is not seen through
-    PlacedPart& add(u32 part, const Place& in_vehicle, bool is_see_through, s32 palettes_on = 0) {
+    PlacedPart& add(u32 part, const Place& in_vehicle, bool is_see_through, s32 rows_on = 0) {
         const bool is_first = std::none_of(parts.begin(), parts.end(), [&](const PlacedPart& other) { return other.who.part == part; });
         const u32 flash = is_first ? thing::flash(one) : 0;
-        parts.push_back(placed_part({one, part}, record(part), place * in_vehicle, {palettes_on, flash}));
+        parts.push_back(placed_part({one, part}, its_mesh, part, place * in_vehicle, {rows_on, flash}));
         if (is_see_through && !flash) parts.back().look.is_see_through = true;
         return parts.back();
     }
@@ -157,7 +155,7 @@ void add_most_species(Drawn& drawn) {
         if (species == FLAPPING && !vehicle::driver(one) && (part == LEFT_FLAP_MANNED || part == RIGHT_FLAP_MANNED)) continue;
         PlacedPart& added = drawn.add(part, place_in_vehicle(one, part, drawn.record(part)), hides || is_disc_of_blades(one, part), (s16)thing::colour(one));
         for (u32 track = 0; species == vehicle::TRACKS && track < vehicle_type::track_parts.count; track++)
-            if ((s32)part == vehicle_type::track_parts(vehicle::type(one), track)) added.look.picture_x = track_picture_x(one, track);
+            if ((s32)part == vehicle_type::track_parts(vehicle::type(one), track)) added.look.picture_moved = track_picture_moved(one, track);
     }
 }
 
@@ -171,12 +169,8 @@ void add_rider(Drawn& drawn) {
         for (const u32 column : {1u, 2u}) in_vehicle.m[row][column] *= -1;
     in_vehicle.m[2][MOVE] += ABOVE;
     constexpr u32 HEAD = 0, NO_FLASH = 0;        // a flash of its walker leaves it as it is
-    const u32 head = mesh::parts(model::mesh_at(figure::model(thing::skeleton(rider)), 0)) + mesh_part::SIZE * HEAD;
-    drawn.parts.push_back(placed_part({rider, HEAD}, head, drawn.place * in_vehicle, {(s16)thing::colour(rider), NO_FLASH}));
-    // One who is colder than the place has a palette of its own, which the cold has changed
-    constexpr s32 DEGREE = 64;
-    if (thing::warmth(rider) < bodies::usual_temperature() * DEGREE)
-        drawn.parts.back().look.picture_palette = colour_table::code(COLOUR_TABLES + colour_table::SIZE * unit::palette(rider));
+    const u32 its_body = model::mesh_at(figure::model(thing::skeleton(rider)), 0);
+    drawn.parts.push_back(placed_part({rider, HEAD}, its_body, HEAD, drawn.place * in_vehicle, {(s16)thing::colour(rider), NO_FLASH}));
 }
 
 void add_walker(Drawn& drawn) {
@@ -215,7 +209,7 @@ std::vector<PlacedPart> parts_of_vehicle(u32 one) {
     default: add_most_species(drawn);
     }
     std::vector<PlacedPart>& parts = drawn.parts;
-    parts.erase(std::remove_if(parts.begin(), parts.end(), [](const PlacedPart& part) { return !mem_read32(part.polygons); }), parts.end());
+    parts.erase(std::remove_if(parts.begin(), parts.end(), [](const PlacedPart& part) { return !part.shape; }), parts.end());
     return std::move(parts);
 }
 
@@ -241,24 +235,15 @@ Propeller propeller_of(u32 one) {
     return propeller;
 }
 
-VehicleShadow shadow_of_vehicle(u32 one, bool is_only_shadow) {
-    constexpr double REACH = 250, FULL = 128;    // the game's colours count to this
-    constexpr s32 DARKEST = 40, OF_HIDDEN = 12;
+bool has_shadow(u32 one) {
+    constexpr s32 DARKEST = 40;                  // the game's is lighter near the ground and high above it, down to nothing
     constexpr s32 NEAR = 100, HIGH = 200;        // how high its underside is
+    if (vehicle::off_map(one)) return false;
     const u32 its_body = one + vehicle::BODY;
-    const shots::Vector where = shots::vector_at(is_only_shadow ? one + thing::POSITION : its_body + body::POSITION);
-    if (!is_only_shadow && vehicle::off_map(one)) return {};
-    const s32 ground = view_ours::height_under(where);
-    s32 darkness = OF_HIDDEN;
-    if (!is_only_shadow) {
-        const s32 height = ground - physics::bottom_of(its_body);
-        if (height < 0) return {};
-        darkness = DARKEST;
-        if (height > HIGH) darkness -= (height - HIGH) / 64;
-        else if (height < NEAR) darkness -= (NEAR - height) / 2;
-        if (darkness < 0) return {};
-    }
-    return {true, (double)where.x, (double)ground, (double)where.z, REACH, darkness / FULL};
+    const s32 height = view_ours::height_under(shots::vector_at(its_body + body::POSITION)) - physics::bottom_of(its_body);
+    if (height < 0) return false;
+    if (height > HIGH) return (height - HIGH) / 64 < DARKEST;
+    return height >= NEAR || (NEAR - height) / 2 < DARKEST;
 }
 
 } // namespace scene

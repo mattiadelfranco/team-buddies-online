@@ -12,7 +12,6 @@
 #include <atomic>
 #include <timeapi.h>
 #include "game/platform/platform_common.h"
-#include "game/tests/hd_left.h"
 #include "game/platform/sdl_platform.h"
 #include <ctime>
 #include <string>
@@ -58,8 +57,10 @@ void plat_yield() { YieldProcessor(); }
 void plat_debug_out(const char* s) { if (IsDebuggerPresent()) OutputDebugStringA(s); }
 void plat_error_box(const char* s) { MessageBoxA(nullptr, s, "Team Buddies", MB_OK | MB_ICONERROR); }
 static void graphics_work();
+static void graphics_forget();
 void plat_exit(int code) {
-    if (!sdl_lost()) graphics_work(); // an end before TRIAL_FRAMES that the graphics are not to blame for
+    if (code == EXIT_NO_GRAPHICS) graphics_forget();
+    else if (code != EXIT_GRAPHICS_LOST) graphics_work(); // an end before TRIAL_FRAMES that the graphics are not to blame for
     ExitProcess(code);
 }
 bool plat_focused() { return s_focus; }
@@ -213,8 +214,8 @@ static void set_screen_mode(bool on) {
 // ---------------------------------------------------------------- SDL draws into the game's own window
 // Its input, sound and messages stay the ones of this file. What SDL draws with is the first of these that works; a
 // start that ended before TRIAL_FRAMES frames (a driver that crashed or hung) makes the next one begin a step further.
-enum { GPU_D3D12, GPU_VULKAN, GPU_PLAIN, GPU_STEPS }; // plain: no hardware renderer, only the software one's picture
-static const char* const k_steps[GPU_STEPS] = {"d3d12", "vulkan", "plain"};
+enum { GPU_D3D12, GPU_VULKAN, GPU_STEPS };
+static const char* const k_steps[GPU_STEPS] = {"d3d12", "vulkan"};
 static SDL_Window* s_sdl_window; // s_hwnd, wrapped
 SDL_Window* sdl_window() { return s_sdl_window; }
 
@@ -239,6 +240,12 @@ static void graphics_work() {
     else remove(trial_path().c_str());
 }
 
+// no step works: the next start tries them all again, the player may have a new driver by then
+static void graphics_forget() {
+    s_trial = false;
+    remove(trial_path().c_str());
+}
+
 // the step to begin with, from the file an earlier start left
 static int trial_read() {
     FILE* f = fopen(trial_path().c_str(), "r");
@@ -258,7 +265,7 @@ static int trial_read() {
     }
     if (pid) {
         plog("gpu: the game stopped while starting with %s\n", k_steps[step]);
-        step = std::min(step + 1, (int)GPU_PLAIN);
+        step++; // past the last one, nothing is left to draw with
         since = now;
     }
     s_step_since = since;
@@ -273,7 +280,6 @@ static bool graphics_start(int step) {
         s_trial = true;
         trial_write(step, GetCurrentProcessId());
         if (fail && strstr(fail, k_steps[step])) plog("gpu: %s fails (TB_GPU_FAIL)\n", k_steps[step]);
-        else if (step == GPU_PLAIN) { if (sdl_plain_init()) return true; }
         else {
             sdl_present_init(step == GPU_D3D12);
             if (sdl_gpu()) return true;
@@ -291,6 +297,7 @@ static bool graphics_init() {
     s_sdl_window = SDL_CreateWindowWithProperties(p);
     SDL_DestroyProperties(p);
     if (!s_sdl_window) return false;
+    if (undrawn_run()) return true;
     int first = trial_read();
     if (const char* force = getenv("TB_GPU_API")) // test harness: one of k_steps to begin with
         for (int i = 0; i < GPU_STEPS; i++)
@@ -306,26 +313,23 @@ static bool graphics_init() {
 }
 
 Renderer* renderer_create_hardware(u16* vram) {
-    if (g_settings.renderer != 1) return nullptr;
     while (sdl_gpu()) {
         static const char* const fail = getenv("TB_GPU_FAIL"); // "renderer": SDL GPU starts, its renderer does not
         if (!fail || !strstr(fail, "renderer"))
             if (Renderer* r = renderer_create_sdlgpu(vram)) return r;
         plog("gpu: no renderer with %s\n", k_steps[s_step]);
         sdl_present_shutdown();
-        if (!graphics_start(s_step + 1)) fatal("Windows gives the game no way to draw into its window (%s).", SDL_GetError());
+        if (!graphics_start(s_step + 1)) graphics_end(EXIT_NO_GRAPHICS, "Windows gives no way to draw into the window (%s)", SDL_GetError());
     }
-    if (s_step == GPU_PLAIN) notice_show("Simple graphics\nNeither Direct3D 12 nor Vulkan starts on this PC. A newer graphics driver may help.", 10);
     return nullptr;
 }
 
 void platform_reshow(bool shot) {
-    if (sdl_gpu()) sdl_reshow(shot);
-    else sdl_plain_reshow(shot);
+    sdl_reshow(shot);
 }
 
 static void present_image(const u32* rgba, int w, int h, int stride, bool enabled, bool movie) {
-    if (!sdl_present_image(rgba, w, h, stride, enabled, movie)) sdl_plain_image(rgba, w, h, stride, enabled);
+    sdl_present_image(rgba, w, h, stride, enabled, movie);
     platform_frame_pace();
     platform_pump();
 }
@@ -564,7 +568,7 @@ int platform_private_mb() {
     GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pmc, sizeof pmc);
     return (int)(pmc.PrivateUsage >> 20);
 }
-extern u64 g_dbg_frames, g_dbg_exceptions;
+extern u64 g_dbg_frames;
 static HANDLE s_main_thread;
 
 // symbolized stack of a thread (from its context) into the log
@@ -586,8 +590,8 @@ static void log_stack(HANDLE thread, CONTEXT ctx) {
         if (SymFromAddr(proc, sf.AddrPC.Offset, &disp, si)) plog("  %s+0x%llX\n", si->Name, disp);
         else plog("  %016llX\n", sf.AddrPC.Offset);
     }
-    plog("  cpu: ra=%08X sp=%08X v0=%08X a0=%08X a1=%08X sr=%08X istat=%03X imask=%03X frame=%llu\n", g_cpu.r[31], g_cpu.r[29],
-         g_cpu.r[2], g_cpu.r[4], g_cpu.r[5], g_cpu.cop0[12], g_istat, g_imask, g_dbg_frames);
+    plog("  cpu: ra=%08X sp=%08X v0=%08X a0=%08X a1=%08X frame=%llu\n", g_cpu.r[31], g_cpu.r[29],
+         g_cpu.r[2], g_cpu.r[4], g_cpu.r[5], g_dbg_frames);
 }
 
 // debugging aid: where the emulation thread is right now (native frames name the recompiled functions)
@@ -608,19 +612,17 @@ static std::atomic<u32> s_alive; // platform_watchdog_alive
 void platform_watchdog_alive() { s_alive.fetch_add(1, std::memory_order_relaxed); }
 
 static DWORD WINAPI watchdog(void*) {
-    u64 last = 0;
     u32 last_alive = 0;
     int stuck = 0;
     bool dumped = false;
     for (;;) {
         Sleep(1000);
-        // progress = frames advance and interrupts keep being taken, or a wait on purpose goes round (netplay waiting
+        // progress = frames advance, or a wait on purpose goes round (netplay waiting
         // for a player logs that itself; a wait that hangs stops going round, and then this still fires)
         static u64 last_frames;
         const u32 alive = s_alive.load(std::memory_order_relaxed);
-        bool moving = (g_dbg_frames != last_frames && g_dbg_exceptions != last) || alive != last_alive;
+        bool moving = g_dbg_frames != last_frames || alive != last_alive;
         last_frames = g_dbg_frames;
-        last = g_dbg_exceptions;
         last_alive = alive;
         if (moving) { stuck = 0; dumped = false; continue; }
         if (++stuck < 3 || dumped) continue;
@@ -638,7 +640,6 @@ static DWORD WINAPI watchdog(void*) {
 u32 g_watch_lo, g_watch_len;
 
 void watch_hit(u32 a, u32 v, int size) {
-    if (hd_left_wrote(a)) return;
     static const long long from = getenv("TB_WATCH_FROM") ? atoll(getenv("TB_WATCH_FROM")) : 0; // from that vblank on
     if ((long long)g_dbg_frames < from) return;
     static int hits = 0;
@@ -713,7 +714,7 @@ bool platform_init() {
     if (!hidden) size_for_dpi(); // hidden test runs keep window_width x window_height pixels
     if (hidden) SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
     else if (!launcher_background()) ShowWindow(s_hwnd, SW_SHOW); // --background: shown when the match begins
-    if (!graphics_init()) fatal("Windows gives the game no way to draw into its window (%s).", SDL_GetError());
+    if (!graphics_init()) graphics_end(EXIT_NO_GRAPHICS, "Windows gives no way to draw into the window (%s)", SDL_GetError());
     if (hidden) {
         plog("hidden test run: no window, no sound, low priority\n");
     } else if (g_settings.display != DISPLAY_WINDOW && !launcher_background()) { // --background: at the match
@@ -723,14 +724,4 @@ bool platform_init() {
     if (!hidden && !audio_init()) plog("audio: XAudio2 unavailable, running without sound\n");
     g_gpu_widescreen_hack = g_settings.widescreen;
     return true;
-}
-
-void platform_shutdown() {
-    graphics_work();
-    set_screen_mode(false);
-    sdl_present_shutdown();
-    sdl_plain_shutdown();
-    if (s_src) s_src->DestroyVoice();
-    if (s_master) s_master->DestroyVoice();
-    if (s_xa) s_xa->Release();
 }

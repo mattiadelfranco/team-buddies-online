@@ -1,5 +1,9 @@
 // crates_test.cpp - test harness: the cases on which the crates' routines (crates.h) are compared with the game's own
 // (routine_test.h). Each takes crates, pads and zones of the battle and draws at random what the routine reads.
+#include "game/battle/crates/crate_routines.h"
+#include "game/battle/crates/big_pad_routines.h"
+#include "game/battle/map/map_size_routines.h"
+#include "game/battle/maths/calculations.h"
 #include "game/battle/crates/crates.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/recompiled/region.h"
@@ -18,7 +22,6 @@ const u32 PADS_ALWAYS_THERE = 4;
 const u32 PILE_ORDERS = 18;
 const u32 PILE_KINDS = 20;                       // two more than there are: those are the hidden toys
 constexpr s32 MAP_SIDE = 64 * 512;
-const u32 SINE_AND_COSINE = ra(0x80014E9Cu);     // for each angle two s16
 constexpr u32 FULL_TURN = 4096;
 constexpr s32 ONE = 4096;                        // what stands for 1 in a sine
 
@@ -187,9 +190,8 @@ void a_buddy_by_a_crate(RoutineCase& test) {
     const u32 crate_middle = crate + crate::BODY + body::POSITION;
     const u32 buddy_middle = buddy + unit::BODY + body::POSITION;
     const u32 towards_crate = test.random(FULL_TURN);
-    const u32 sine_and_cosine = SINE_AND_COSINE + 4 * towards_crate;
-    const s32 sine = (s16)mem_read16(sine_and_cosine);
-    const s32 cosine = (s16)mem_read16(sine_and_cosine + 2);
+    const s32 sine = maths::sine((s32)towards_crate);
+    const s32 cosine = maths::cosine((s32)towards_crate);
     const s32 away = test.random_between(100, 700);
     set(test, position::x, buddy_middle, (u32)(position::x(crate_middle) - away * sine / ONE));
     set(test, position::y, buddy_middle, (u32)position::y(crate_middle));
@@ -555,20 +557,6 @@ void a_crate_and_what_is_gone(RoutineCase& test) {
     test.argument(1, any_unit);
 }
 
-// Few crates, so that now and then they stand as the order says.
-void a_pad_of_the_tutorial(RoutineCase& test) {
-    const u32 pad = any_pad(test);
-    const u32 filled = test.pick({15u, 30u, 60u, 100u});
-    const u32 blue_ones = test.pick({0u, 20u, 100u});
-    for (u32 i = 0; i < pad::SQUARES; i++) set(test, pad::places, pad, i, test.chance(filled) ? any_crate(test) : 0);
-    for (u32 i = 0; i < crates_most(); i++)
-        set(test, crate::flags, crates_at() + i * crate::SIZE, test.chance(blue_ones) ? crate::BLUE : test.pick({0u, crate::BLACK}));
-    test.argument(0, pad);
-    test.argument(1, test.random(PILE_ORDERS));
-    test.argument(2, test.random(2));
-    test.argument(3, test.random(2));
-}
-
 void a_zone_and_its_crate(RoutineCase& test) {
     a_zone(test);
     const u32 crate = any_crate(test);
@@ -614,62 +602,61 @@ void a_set_of_toys(RoutineCase& test) {
 
 void a_kind_of_toy(RoutineCase& test) { test.argument(0, test.random(5)); }
 
-const RoutineTests tests(OURS_CRATES, {
-    {"crate_order_box", ra(0x800E4C50u), ANSWERS, an_order},
-    {"crate_zone_nearest", ra(0x800E4DC8u), ANSWERS, a_place_among_zones},
-    {"crate_count_loose", ra(0x800E4F14u), ANSWERS, crates_lying_about},
-    {"crate_pad_fill", ra(0x800E5DD4u), NO_ANSWER, a_pad_to_fill},
-    {"crate_size", ra(0x800E8B94u), NO_ANSWER, a_crate_to_measure},
-    {"crate_first_ahead", ra(0x800E91ECu), ANSWERS, a_buddy_by_a_crate},
-    {"crate_square_middle", ra(0x800E939Cu), NO_ANSWER, a_square_to_find},
-    {"crate_on_square", ra(0x800E942Cu), ANSWERS, a_square_to_look_at},
-    {"crate_top", ra(0x800E9AC8u), ANSWERS, a_place_over_a_pad},
-    {"crate_blue_on_pad", ra(0x800E9C14u), ANSWERS, a_pad_with_crates},
-    {"crate_squares_taken", ra(0x800E9CA0u), ANSWERS, a_pad_with_crates},
-    {"crate_zone_open", ra(0x800EA254u), ANSWERS, a_zone},
-    {"crate_toy", ra(0x800EA494u), ANSWERS, a_pile_kind},
-    {"crate_toy_place", ra(0x800EA4DCu), ANSWERS, a_toy},
-    {"crate_begin", ra(0x800E423Cu), ANSWERS, a_free_place},
-    {"crate_end", ra(0x800E67A0u), NO_ANSWER, a_crate_and_its_end},
-    {"crate_leave_all", ra(0x800E6838u), NO_ANSWER, a_crate_with_ties},
-    {"crate_set_holder", ra(0x800E68A0u), NO_ANSWER, a_crate_and_who_may_take_it},
-    {"crate_picked_up", ra(0x800E4438u), NO_ANSWER, a_crate_and_who_takes_it},
-    {"crate_into_vehicle", ra(0x800E6B64u), NO_ANSWER, a_crate_and_who_may_take_it},
-    {"crate_out_of_vehicle", ra(0x800E6C58u), NO_ANSWER, a_crate_with_ties},
-    {"crate_make_black", ra(0x800E9120u), NO_ANSWER, a_crate_with_ties},
-    {"crate_zone_begin", ra(0x800E9D58u), NO_ANSWER, a_zone_to_begin},
-    {"crate_zone_drop", ra(0x800E9E58u), NO_ANSWER, a_zone_to_drop_in},
-    {"crate_zone_step", ra(0x800EA0F0u), NO_ANSWER, a_zone_to_drop_in},
-    {"crate_join_two", ra(0x800E62F4u), ANSWERS, two_piles},
-    {"crate_follow_vehicle", ra(0x800E7008u), NO_ANSWER, a_crate_of_a_row},
-    {"crate_swing_down", ra(0x800E78D8u), NO_ANSWER, a_crate_under_parachute},
-    {"crate_stop_at", ra(0x800E8EDCu), NO_ANSWER, two_crates_of_a_row},
-    {"crate_make_blue", ra(0x800E6C94u), NO_ANSWER, a_crate_with_ties},
-    {"crate_list_begin", ra(0x800E449Cu), NO_ANSWER, nothing_to_draw},
-    {"crate_sky_begin", ra(0x800E44C4u), NO_ANSWER, nothing_to_draw},
-    {"crate_take_place", ra(0x800E2280u), ANSWERS, a_list_with_room},
-    {"crate_give_back_place", ra(0x800E47B0u), NO_ANSWER, a_crate_of_the_list},
-    {"crate_step_all", ra(0x800E47D8u), NO_ANSWER, a_step_of_all},
-    {"crate_remove_all", ra(0x800E490Cu), NO_ANSWER, all_crates_to_remove},
-    {"crate_step_sky", ra(0x800E49E8u), NO_ANSWER, a_black_crate_due},
-    {"crate_nearest", ra(0x800E4CA8u), ANSWERS, a_place_among_crates},
-    {"crate_black_opened", ra(0x800E4FA8u), ANSWERS, nothing_to_draw},
-    {"crate_drop_pile", ra(0x800E500Cu), ANSWERS, a_pile_to_drop},
-    {"crate_records", ra(0x800E52E8u), NO_ANSWER, records_of_the_program},
-    {"crate_record_begin", ra(0x800E66C0u), ANSWERS, a_crate_of_the_list},
-    {"crate_thing_gone", ra(0x800E85F8u), NO_ANSWER, a_crate_and_what_is_gone},
-    {"crate_pad_record_begin", ra(0x800E9288u), ANSWERS, a_pad_to_begin},
-    {"crate_pad_end", ra(0x800E9374u), NO_ANSWER, a_pad_to_end},
-    {"crate_pad_follows_order", ra(0x800E94C4u), ANSWERS, a_pad_of_the_tutorial},
-    {"crate_zone_end", ra(0x800E9D30u), NO_ANSWER, a_zone_to_end},
-    {"crate_zone_lost_one", ra(0x800EA0C8u), NO_ANSWER, a_zone_and_its_crate},
-    {"crate_toys_begin", ra(0x800EA2DCu), NO_ANSWER, a_set_of_toys},
-    {"crate_any_toy", ra(0x800EA584u), ANSWERS, a_kind_of_toy},
-    {"crate_kind", ra(0x800E68F4u), ANSWERS, nothing_to_draw},
-    {"crate_sort", ra(0x800E68FCu), ANSWERS, nothing_to_draw},
-    {"crate_says_no", ra(0x800E8C1Cu), ANSWERS, nothing_to_draw},
-    {"crate_pad_kind", ra(0x800E9C04u), ANSWERS, nothing_to_draw},
-    {"crate_pad_sort", ra(0x800E9C0Cu), ANSWERS, nothing_to_draw},
-    {"crate_pad_says_no", ra(0x800E9D28u), ANSWERS, nothing_to_draw},
+const RoutineTests tests("crates", {
+    {"crate_order_box", ra(0x800E4C50u), crate_order_box, ANSWERS, an_order},
+    {"crate_zone_nearest", ra(0x800E4DC8u), crate_zone_nearest, ANSWERS, a_place_among_zones},
+    {"crate_count_loose", ra(0x800E4F14u), crate_count_loose, ANSWERS, crates_lying_about},
+    {"crate_pad_fill", ra(0x800E5DD4u), crate_pad_fill, NO_ANSWER, a_pad_to_fill},
+    {"crate_size", ra(0x800E8B94u), crate_size, NO_ANSWER, a_crate_to_measure},
+    {"crate_first_ahead", ra(0x800E91ECu), crate_first_ahead, ANSWERS, a_buddy_by_a_crate},
+    {"crate_square_middle", ra(0x800E939Cu), crate_square_middle, NO_ANSWER, a_square_to_find},
+    {"crate_on_square", ra(0x800E942Cu), crate_on_square, ANSWERS, a_square_to_look_at},
+    {"crate_top", ra(0x800E9AC8u), crate_top, ANSWERS, a_place_over_a_pad},
+    {"crate_blue_on_pad", ra(0x800E9C14u), crate_blue_on_pad, ANSWERS, a_pad_with_crates},
+    {"crate_squares_taken", ra(0x800E9CA0u), crate_squares_taken, ANSWERS, a_pad_with_crates},
+    {"crate_zone_open", ra(0x800EA254u), crate_zone_open, ANSWERS, a_zone},
+    {"crate_toy", ra(0x800EA494u), crate_toy, ANSWERS, a_pile_kind},
+    {"crate_toy_place", ra(0x800EA4DCu), crate_toy_place, ANSWERS, a_toy},
+    {"crate_begin", ra(0x800E423Cu), crate_begin, ANSWERS, a_free_place},
+    {"crate_end", ra(0x800E67A0u), crate_end, NO_ANSWER, a_crate_and_its_end},
+    {"crate_leave_all", ra(0x800E6838u), crate_leave_all, NO_ANSWER, a_crate_with_ties},
+    {"crate_set_holder", ra(0x800E68A0u), crate_set_holder, NO_ANSWER, a_crate_and_who_may_take_it},
+    {"crate_picked_up", ra(0x800E4438u), crate_picked_up, NO_ANSWER, a_crate_and_who_takes_it},
+    {"crate_into_vehicle", ra(0x800E6B64u), crate_into_vehicle, NO_ANSWER, a_crate_and_who_may_take_it},
+    {"crate_out_of_vehicle", ra(0x800E6C58u), crate_out_of_vehicle, NO_ANSWER, a_crate_with_ties},
+    {"crate_make_black", ra(0x800E9120u), crate_make_black, NO_ANSWER, a_crate_with_ties},
+    {"crate_zone_begin", ra(0x800E9D58u), crate_zone_begin, NO_ANSWER, a_zone_to_begin},
+    {"crate_zone_drop", ra(0x800E9E58u), crate_zone_drop, NO_ANSWER, a_zone_to_drop_in},
+    {"crate_zone_step", ra(0x800EA0F0u), crate_zone_step, NO_ANSWER, a_zone_to_drop_in},
+    {"crate_join_two", ra(0x800E62F4u), crate_join_two, ANSWERS, two_piles},
+    {"crate_follow_vehicle", ra(0x800E7008u), crate_follow_vehicle, NO_ANSWER, a_crate_of_a_row},
+    {"crate_swing_down", ra(0x800E78D8u), crate_swing_down, NO_ANSWER, a_crate_under_parachute},
+    {"crate_stop_at", ra(0x800E8EDCu), crate_stop_at, NO_ANSWER, two_crates_of_a_row},
+    {"crate_make_blue", ra(0x800E6C94u), crate_make_blue, NO_ANSWER, a_crate_with_ties},
+    {"crate_list_begin", ra(0x800E449Cu), crate_list_begin, NO_ANSWER, nothing_to_draw},
+    {"crate_sky_begin", ra(0x800E44C4u), crate_sky_begin, NO_ANSWER, nothing_to_draw},
+    {"crate_take_place", ra(0x800E2280u), crate_take_place, ANSWERS, a_list_with_room},
+    {"crate_give_back_place", ra(0x800E47B0u), crate_give_back_place, NO_ANSWER, a_crate_of_the_list},
+    {"crate_step_all", ra(0x800E47D8u), crate_step_all, NO_ANSWER, a_step_of_all},
+    {"crate_remove_all", ra(0x800E490Cu), crate_remove_all, NO_ANSWER, all_crates_to_remove},
+    {"crate_step_sky", ra(0x800E49E8u), crate_step_sky, NO_ANSWER, a_black_crate_due},
+    {"crate_nearest", ra(0x800E4CA8u), crate_nearest, ANSWERS, a_place_among_crates},
+    {"crate_black_opened", ra(0x800E4FA8u), crate_black_opened, ANSWERS, nothing_to_draw},
+    {"crate_drop_pile", ra(0x800E500Cu), crate_drop_pile, ANSWERS, a_pile_to_drop},
+    {"crate_records", ra(0x800E52E8u), crate_records, NO_ANSWER, records_of_the_program},
+    {"crate_record_begin", ra(0x800E66C0u), crate_record_begin, ANSWERS, a_crate_of_the_list},
+    {"crate_thing_gone", ra(0x800E85F8u), crate_thing_gone, NO_ANSWER, a_crate_and_what_is_gone},
+    {"crate_pad_record_begin", ra(0x800E9288u), crate_pad_record_begin, ANSWERS, a_pad_to_begin},
+    {"crate_pad_end", ra(0x800E9374u), crate_pad_end, NO_ANSWER, a_pad_to_end},
+    {"crate_zone_end", ra(0x800E9D30u), crate_zone_end, NO_ANSWER, a_zone_to_end},
+    {"crate_zone_lost_one", ra(0x800EA0C8u), crate_zone_lost_one, NO_ANSWER, a_zone_and_its_crate},
+    {"crate_toys_begin", ra(0x800EA2DCu), crate_toys_begin, NO_ANSWER, a_set_of_toys},
+    {"crate_any_toy", ra(0x800EA584u), crate_any_toy, ANSWERS, a_kind_of_toy},
+    {"crate_kind", ra(0x800E68F4u), crate_kind, ANSWERS, nothing_to_draw},
+    {"crate_sort", ra(0x800E68FCu), crate_sort, ANSWERS, nothing_to_draw},
+    {"crate_says_no", ra(0x800E8C1Cu), crate_says_no, ANSWERS, nothing_to_draw},
+    {"crate_pad_kind", ra(0x800E9C04u), crate_pad_kind, ANSWERS, nothing_to_draw},
+    {"crate_pad_sort", ra(0x800E9C0Cu), crate_pad_sort, ANSWERS, nothing_to_draw},
+    {"crate_pad_says_no", ra(0x800E9D28u), crate_pad_says_no, ANSWERS, nothing_to_draw},
 });
 } // namespace

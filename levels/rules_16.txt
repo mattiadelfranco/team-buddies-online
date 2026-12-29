@@ -1,0 +1,74 @@
+TBRULES 1
+time 300000
+
+# Done as the battle begins
+[start]
+start 0
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 clock
+1 inside of teams teams 0 zone 16 59 2 2
+2 alive teams 1 2
+3 counter
+4 alive teams 0
+5 goal of teams owner 0 teams 1 2 zone 42 51 6 6
+6 goal of teams owner 0 teams 1 2 zone 42 71 6 6
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0
+  when 1 is 1
+  do message 20
+  black crate 0 at 13 25
+  animation 0
+
+rule 1
+  do message 4
+  do add 1 to 3
+  object 45 75
+
+rule 2
+  do message 4
+  do add 1 to 3
+  object 45 55
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+lost
+  when 3 is 2
+  teams 0
+  text when lost 44
+
+won
+  when 4 is 0
+  teams 1 2
+
+won
+  when 2 is 0
+  do add 300000 to 0
+  teams 0
+  opens 10
+  missions 13
+  text of the prize 15
+
+won
+  when 0 above 299999
+  when 3 below 2
+  teams 0
+  opens 10
+  missions 13
+  text of the prize 15
+
+bonus
+  when 0 above 299998
+  when 3 is 0
+
+# Of a team, or from 4 on of a team's animals: whose enemies and allies they are from the beginning
+[teams]
+2 builds 11 pile 11 enemies 0 allies 1
+1 builds 13 pile 13 enemies 0 allies 2
+
+# Ground that a rule changes, numbered from 0: x, z, wide, deep in squares, then the first and last picture before and after
+[animations]
+8 30 1 1 0 0 1 1

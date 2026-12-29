@@ -1,5 +1,5 @@
 """Tests of tools/same_run.py: reading a file of fingerprints and telling a passing difference from one that stays."""
-import os, struct, sys, tempfile, unittest
+import contextlib, io, os, struct, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import same_run
@@ -110,7 +110,7 @@ class SameRun(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             log = os.path.join(folder, "log.txt")
             with open(log, "w") as f:
-                f.write("rewrite: families 004 run as the port's own code (TB_OURS)\n")
+                f.write("netplay: PROTO 1, game build 1\n")
             self.assertIsNone(same_run.not_started(log))
             with open(log, "a") as f:
                 f.write("weapons: a battle with a weapon set needs the HD graphics, which are off: not started\n")
@@ -122,6 +122,18 @@ class SameRun(unittest.TestCase):
 
     def test_parse_skip(self):
         self.assertEqual(same_run.parse_skip(["80012000-80013000"]), [(0x80012000, 0x80013000)])
+
+    def test_one_game_against_itself_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            games = [os.path.join(folder, name) for name in "ab"]
+            for game in games:
+                with open(game, "wb") as f:
+                    f.write(b"the same program")
+            told = io.StringIO()
+            with contextlib.redirect_stderr(told), self.assertRaises(SystemExit) as refused:
+                same_run.main(games + ["disc.cue"])
+            self.assertEqual(refused.exception.code, 2)
+            self.assertIn("one and the same", told.getvalue())
 
 
 if __name__ == "__main__":

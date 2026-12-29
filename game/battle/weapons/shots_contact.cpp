@@ -1,32 +1,23 @@
-// shots_contact.cpp - the rewrite, family OURS_SHOTS: what a shot touches as it flies, whom a blow, an explosion and a
+// shots_contact.cpp - what a shot touches as it flies, whom a blow, an explosion and a
 // puddle touch, and the steps of these three. None of the three flies: a blow goes with the hand or the foot that
 // strikes, an explosion lasts one step, and a puddle lies on the ground until it has burnt out (what each is:
 // shots_life.cpp).
 //
-// Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
-#include "shots.h"
+// Each routine here stands for one of the game's and leaves the same memory.
+#include "game/battle/buddies/units.h"
+#include "game/battle/maths/calculations.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/physics.h"
 #include "game/recompiled/region.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/map/ground.h"
+#include "shot_types.h"
+#include "shots.h"
 #include <algorithm>
 #include <cstdlib>
 
 namespace shots {
 namespace {
-
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_FIND_TOUCHED = ra(0x8006CA58u); // (kinds of thing, a body, where to list them): how many things it touches
-const u32 ROUTINE_FIND_TARGET = ra(0x8005A480u);  // (a unit, how far, how near, to each side, kinds, 0, 0): a thing or 0
-const u32 ROUTINE_GRAB = ra(0x8005B35Cu);         // (a unit, the unit it grabs)
-const u32 ROUTINE_SHAKE = ra(0x8005E174u);        // (who strikes, who is struck): what the blow of its type does besides
-const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);    // (a body, where its middle comes)
-const u32 ROUTINE_POINTS_AT = ra(0x800725A4u);    // (a record, a thing): the record is to hear when the thing ends
-const u32 ROUTINE_FLY = ra(0x80109E78u);          // (a shot): stay_on_map, 0 at the edge of the map
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (-> a place)
-const u32 ROUTINE_GROUND_KIND = ra(0x800AC6C4u);  // (-> a place)
-const u32 ROUTINE_BODY_RADIUS = ra(0x80081428u);  // (a body)
-const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);    // (): the record of a small effect, 0 when there are too many
-const u32 ROUTINE_MAKE_SPARK = ra(0x80087574u);   // (a small effect, from where, to where, its size, ...)
-const u32 ROUTINE_SHOW = ra(0x80084868u);         // (which of the ready-made effects, -> a place, -> a direction or 0)
-const u32 SINE_AND_COSINE = ra(0x80014E9Cu);      // for each of 4096 angles two s16, 4096 = 1
 
 constexpr u32 ONE_TURN_MASK = 4095;
 
@@ -34,27 +25,10 @@ constexpr u32 kind_bit(ThingKind kind) { return 1u << kind; }
 constexpr u32 UNITS_AND_CRATES = kind_bit(KIND_UNIT) | kind_bit(KIND_CRATE);
 constexpr u32 ALL_THINGS = UNITS_AND_CRATES | kind_bit(KIND_TOY) | kind_bit(KIND_VEHICLE) | kind_bit(KIND_SCENERY);
 
-// The things a shot's body touches, in the order the game finds them. The list is on the game's stack while this lives.
-class Touched {
-public:
-    Touched(CPU* c, u32 kinds, u32 the_shot) : cpu_(c), stack_(c->r[29]) {
-        c->r[29] -= TOUCHES_MOST * 4;
-        list_ = c->r[29];
-        count_ = call_game(c, ROUTINE_FIND_TOUCHED, kinds, the_shot + thing::BODY, list_);
-    }
-    ~Touched() { cpu_->r[29] = stack_; }
-    Touched(const Touched&) = delete;
-    u32 count() const { return count_; }
-    u32 operator[](u32 index) const { return mem_read32(list_ + index * 4); }
+// The things a shot's body touches
+std::vector<u32> touched_by(u32 kinds, u32 the_shot) { return physics::things_touching(kinds, the_shot + thing::BODY); }
 
-private:
-    CPU* cpu_;
-    u32 stack_, list_ = 0, count_ = 0;
-};
-
-void hit(CPU* c, u32 one, u32 the_shot) { call_method(c, thing::routines(one), IS_HIT, one, the_shot); }
-bool touch(CPU* c, u32 the_shot) { return call_method(c, shot::routines(the_shot), TOUCH, the_shot, HIT_THEM); }
-void move(CPU* c, u32 the_shot) { call_method(c, shot::routines(the_shot), MOVE, the_shot); }
+void hit(CPU* c, u32 one, u32 the_shot) { type_of_thing(one).be_hit(c, one, the_shot); }
 bool stunned(u32 one) { return unit::state_flags(one) & unit::STUNNED; }
 
 // Two words, as the game copies a place: the two bytes after its three numbers go with it
@@ -85,26 +59,22 @@ BlowOfType blow_of_type(u32 type) {
     default: return {UNITS_AND_CRATES, false};
     }
 }
-// those whose blow does something of its own to a unit instead of only hurting it (ROUTINE_SHAKE)
+// those whose blow does something of its own to a unit instead of only hurting it (unit_throw)
 bool shakes_units(u32 type) {
     return type == 0 || type == 5 || type == 31 || type == 36 || type == 38 || type == 39;
 }
 bool strikes_sparks(u32 type) { return type == 31 || type == 38; }
 
-void show_sparks(CPU* c, u32 blow, u32 struck) {
-    for (const u32 size : {125u, 50u}) {
-        const u32 effect = call_game(c, ROUTINE_NEW_SPARK);
-        constexpr u32 LASTS = 2, STAYS = 0;       // STAYS: it does not follow what it starts from
-        call_game(c, ROUTINE_MAKE_SPARK,
-                  {effect, shot::place.at(blow, 0), struck + thing::BODY + body::POSITION, size, LASTS, STAYS});
-    }
+void show_sparks(u32 blow, u32 struck) {
+    for (const u16 width : {125, 50})
+        effects::make_bolt_at(effects::take_small_effect(), shot::place.at(blow, 0), struck + thing::BODY + body::POSITION, width, effects::JUMPS_2, false);
 }
 
 // A blow on a unit. out: whether the unit is spared the blow itself, because it was grabbed out of another's hands
 bool strike_unit(CPU* c, u32 striker, u32 struck) {
-    if (shakes_units(unit_type::number(unit::type(striker)))) call_game(c, ROUTINE_SHAKE, striker, struck);
+    if (shakes_units(unit_type::number(unit::type(striker)))) unit_throw(c, striker, struck);
     if (!stunned(struck) || !unit::held_by(struck)) return false;
-    call_game(c, ROUTINE_GRAB, striker, struck);
+    grab(c, striker, struck);
     return true;
 }
 
@@ -115,15 +85,16 @@ bool scenery_takes_blows(u32 one) {
 
 // a blow that missed may still grab a stunned unit right in front of who strikes
 void grab_in_front(CPU* c, u32 striker) {
-    constexpr u32 REACH = 1024, TO_EACH_SIDE = 1000;
+    constexpr u32 REACH = 1024;
+    constexpr s32 TO_EACH_SIDE = 1000;
     constexpr u32 WALKERS = kind_bit(KIND_UNIT) | kind_bit(KIND_SEVEN) | kind_bit(KIND_EIGHT);
-    const u32 found = call_game(c, ROUTINE_FIND_TARGET, {striker, REACH, REACH, TO_EACH_SIDE, WALKERS, 0, 0});
-    if (found && stunned(found)) call_game(c, ROUTINE_GRAB, striker, found);
+    const u32 found = unit_best_target(c, {striker, REACH, REACH, TO_EACH_SIDE, WALKERS, 0, 0});
+    if (found && stunned(found)) grab(c, striker, found);
 }
 
 // ---- a puddle
 constexpr u32 WATER = 3, GROUND_KIND_MASK = 31;
-constexpr u32 SHOW_STEAM = 18, SHOW_SMOKE = 20;   // of ROUTINE_SHOW
+constexpr u32 SHOW_STEAM = 18, SHOW_SMOKE = 20;   // of effects::Show
 
 bool burns(u32 puddle) { return shot_type::temperature(shot::type(puddle)) > 0; }
 s32 steps_left(u32 puddle) { return shot_type::fuse(shot::type(puddle)) - shot::age(puddle); }
@@ -132,7 +103,7 @@ s32 steps_left(u32 puddle) { return shot_type::fuse(shot::type(puddle)) - shot::
 void fall(CPU* c, u32 puddle) {
     constexpr s16 SLIDE = 3;
     set_flag(shot::body_flags, puddle, shot::FALLS);
-    if (call_game(c, ROUTINE_FLY, puddle)) {
+    if (stay_on_map(c, puddle)) {
         shot::speed.set(puddle, std::max<s16>(shot::speed(puddle), 1));
         move(c, puddle);
         return;
@@ -147,25 +118,25 @@ void fall(CPU* c, u32 puddle) {
 
 // Where the next flame is, at random within the puddle: written on the stack. out: its address
 u32 place_for_flame(CPU* c, u32 puddle, const PlaceWords& middle) {
-    const u32 direction = SINE_AND_COSINE + (random_number(c) & ONE_TURN_MASK) * 4;
-    const s32 radius = (s32)call_game(c, ROUTINE_BODY_RADIUS, puddle + thing::BODY);
-    const s32 away = radius * (s32)(random_number(c) & ONE_TURN_MASK) >> 12;
+    const s32 direction = (s32)(random_number() & ONE_TURN_MASK);
+    const s32 radius = physics::radius_of(puddle + thing::BODY);
+    const s32 away = radius * (s32)(random_number() & ONE_TURN_MASK) >> 12;
     const u32 at = c->r[29] - SCRATCH;
     write_words(at, middle);
     const Vector from = vector_at(at);
-    write_vector(at, {from.x + (away * (s16)mem_read16(direction) >> 12), from.y,
-                      from.z + (away * (s16)mem_read16(direction + 2) >> 12)});
+    write_vector(at, {from.x + (away * maths::sine(direction) >> 12), from.y,
+                      from.z + (away * maths::cosine(direction) >> 12)});
     return at;
 }
 
 // red to yellow for one that burns, blue to light blue for one that freezes; it gets smaller in the puddle's last steps
-void show_puddle_flame(CPU* c, u32 puddle, u32 at) {
-    constexpr u32 BURNING = 0x0000C0, FREEZING = 0xC00000, LOOK = 6;
-    const u32 green = random_number(c) & 127;
+void show_puddle_flame(u32 puddle, u32 at) {
+    constexpr u32 BURNING = 0x0000C0, FREEZING = 0xC00000;
+    const u32 green = random_number() & 127;
     const u32 colour = (burns(puddle) ? BURNING : FREEZING) | green << 8;
     const s32 left = steps_left(puddle);
     const s32 size = left < 16 ? 64 : left <= 100 ? left * 4 : 400;
-    show_flame(c, at, LOOK, (u32)size, colour, QUARTERED);
+    show_flame(at, effects::SPLASH, (u32)size, colour, QUARTERED);
 }
 
 // a step of a puddle on the ground: it hits what stands in it and shows a flame
@@ -179,11 +150,11 @@ void burn(CPU* c, u32 puddle) {
     shot::reach.set(puddle, (u16)reach);
     shot::reach_squared.set(puddle, reach * reach);
     shot::age.set(puddle, (u16)(shot::age(puddle) + 1));
-    touch(c, puddle);
+    blast_touches(c, puddle, true);
 
     const u32 flame_at = place_for_flame(c, puddle, middle);
-    show_puddle_flame(c, puddle, flame_at);
-    if (!burns(puddle)) show_puddle_flame(c, puddle, flame_at);   // ice shows two
+    show_puddle_flame(puddle, flame_at);
+    if (!burns(puddle)) show_puddle_flame(puddle, flame_at);      // ice shows two
 }
 
 // ---- a shot against what it flies into
@@ -215,15 +186,11 @@ void land_on(u32 the_shot, u32 the_body) {
 
 }
 
-// GAME 8010B484: what a shot touches where it is. One without an explosion hits it here; the others at their end.
-// in: the shot. out: 1 if it touches anything
-u32 shot_touches(CPU* c) {
-    const u32 the_shot = c->r[4];
-    const Touched touched(c, ALL_THINGS, the_shot);
+// What a shot touches where it is. One without an explosion hits it here; the others at their end.
+bool shot_touches(CPU* c, u32 the_shot) {
     bool has_touched = false;
     u32 lands_on = 0;                              // -> the body of the last thing it came down on
-    for (u32 i = 0; i < touched.count(); i++) {
-        const u32 one = touched[i];
+    for (const u32 one : touched_by(ALL_THINGS, the_shot)) {
         if (goes_through(c, the_shot, one)) continue;
         const u32 type = shot::type(the_shot);
         if (shot_type::reach(type) <= SMALLEST_REACH && (shot_type::flags(type) & shot_type::ENDS_ON_TOUCH)) hit(c, one, the_shot);
@@ -231,48 +198,35 @@ u32 shot_touches(CPU* c) {
         const u32 its_body = one + thing::BODY;
         if (top_of(its_body) >= shot::last_place(the_shot, 1)) lands_on = its_body;   // it was above it a step ago
     }
-    if (!has_touched) return 0;
+    if (!has_touched) return false;
     if (shot::state(the_shot) & shot::HAS_FUSE) set_flag(shot::state, the_shot, shot::FUSE_BURNS);
     set_flag(shot::body_flags, the_shot, shot::FALLS);
     if (lands_on) land_on(the_shot, lands_on);
-    return 1;
+    return true;
 }
 
-// GAME 8010D2F4: the damage a blow does: its striker's own. An upgraded one does 5 more.
-// in: the blow. out: the damage, 0 to 255
-u32 blow_damage(CPU* c) {
+// The damage a blow does: its striker's own. An upgraded one does 5 more.
+u32 blow_damage(u32 blow) {
     constexpr u32 WITHOUT_STRIKER = 2, MORE_WHEN_UPGRADED = 5;
-    const u32 blow = c->r[4];
     const u32 striker = shot::owner(blow);
     const u32 usual = striker ? unit_type::blow_damage(unit::type(striker)) : WITHOUT_STRIKER;
     return (shot::state(blow) & shot::UPGRADED ? usual + MORE_WHEN_UPGRADED : usual) & 0xFF;
 }
 
-// GAME 8010D8F0, 8010DD18, 8010DF08: which of the three sorts of blow it is.
-// out: 1, 2, 3
-u32 sort_of_blow(CPU*) { return 1; }
-u32 sort_of_second_blow(CPU*) { return 2; }
-u32 sort_of_third_blow(CPU*) { return 3; }
-
-// GAME 8010D334: a unit strikes a blow.
-// in: the blow, who strikes, the bone it strikes with, which of its two moves is the blow (unit::UPPER, LEGS)
-void strike(CPU* c) {
-    const u32 blow = c->r[4];
-    const u32 striker = c->r[5];
+// A unit strikes a blow.
+void strike(CPU* c, u32 blow, u32 striker, u32 bone_number, s16 which_move) {
     shot::type.set(blow, 0);
     shot::owner.set(blow, striker);
-    shot::striking_bone.set(blow, c->r[6] & 0xFFFF);
-    shot::striking_move.set(blow, (s16)c->r[7]);
-    call_method(c, shot::routines(blow), FIRST_PLACE, blow);
+    shot::striking_bone.set(blow, bone_number & 0xFFFF);
+    shot::striking_move.set(blow, which_move);
+    first_place(blow);
     set_flag(shot::state, blow, shot::GOING);
-    call_game(c, ROUTINE_POINTS_AT, blow, shot::owner(blow));
+    lists::start_to_watch(blow, shot::owner(blow));
 }
 
-// GAME 8010D39C: the size of a blow and where it begins: a ball as wide as the hand or the foot that strikes. The bone's
+// The size of a blow and where it begins: a ball as wide as the hand or the foot that strikes. The bone's
 // turn is not looked at yet, only where the striker stands and faces; the first step puts it right.
-// in: the blow
-void first_place(CPU* c) {
-    const u32 blow = c->r[4];
+void first_place(u32 blow) {
     const u32 striker = shot::owner(blow);
     const u32 part = striking_part(blow);
     s32 widest = 0;
@@ -286,13 +240,11 @@ void first_place(CPU* c) {
     const u32 place_at = shot::place.at(blow, 0);
     write_words(place_at, words_at(mesh_part::middle.at(part, 0)));
     write_vector(place_at, {middle.x + unit::x(striker), middle.y + unit::y(striker), middle.z + unit::z(striker)});
-    call_game(c, ROUTINE_MOVE_BODY, blow + thing::BODY, place_at);
+    physics::put_middle_at(blow + thing::BODY, place_at);
 }
 
-// GAME 8010D704: a blow moves with the bone that strikes. One that leaves the map ends where it was.
-// in: the blow
-void move_blow(CPU* c) {
-    const u32 blow = c->r[4];
+// A blow moves with the bone that strikes. One that leaves the map ends where it was.
+void move_blow(u32 blow) {
     const u32 striker = shot::owner(blow);
     const u32 place_at = shot::place.at(blow, 0);
     const PlaceWords before = words_at(place_at);
@@ -308,57 +260,44 @@ void move_blow(CPU* c) {
         clear_flag(shot::state, blow, shot::GOING);
         write_words(place_at, before);
     }
-    call_game(c, ROUTINE_MOVE_BODY, blow + thing::BODY, place_at);
+    physics::put_middle_at(blow + thing::BODY, place_at);
 }
 
-// GAME 8010D5A0: a step of a blow. It ends when it has hit, or with the move of who strikes.
-// in: the blow. out: not 0 while it goes on
-u32 step_blow(CPU* c) {
-    const u32 blow = c->r[4];
-    if (!shot::owner(blow)) return 0;
-    const bool has_hit = touch(c, blow);
+// A step of a blow. It ends when it has hit, or with the move of who strikes.
+bool step_blow(CPU* c, u32 blow) {
+    if (!shot::owner(blow)) return false;
+    const bool has_hit = type_of_shot(blow).hit_what_it_touches(c, blow);
     const u32 striker = shot::owner(blow);
     const u32 its_move = (u32)(s32)shot::striking_move(blow);
     if (has_hit || unit::frame(striker, its_move) == unit::frame_last(striker, its_move)) {
         clear_flag(shot::state, blow, shot::GOING);
-        const bool person = call_method(c, unit::routines(striker), PERSON, striker) == 1;
+        const bool person = type_of_thing(striker).sort(c, striker) == thing::UNIT;
         if (person && !unit::grabbed(striker)) grab_in_front(c, striker);
     } else if (shot::state(blow) & shot::GOING) {
-        move(c, blow);
+        move_blow(blow);
     }
     return (shot::state(blow) & shot::GOING) != 0;
 }
 
-// GAME 8010DC0C: the sparks between a blow and a vehicle it hits, a big one and a small one.
-// in: the blow, what it hits
-void spark(CPU* c) {
-    show_sparks(c, c->r[4], c->r[5]);
-}
-
-// GAME 8010D8F8: a blow hits what it touches. What that is depends on the type of who strikes.
+// A blow hits what it touches. What that is depends on the type of who strikes.
 // (A mistake of the game's, kept: whether a thing is spared is decided anew for a unit, a crate and a toy, but a vehicle,
 // and a piece of scenery that takes no blows, are spared if the thing before them in the list was.)
-// in: the blow, HIT_THEM. out: 1 if it hit anything
-u32 blow_touches(CPU* c) {
-    const u32 blow = c->r[4];
-    const u32 what_to_do = c->r[5];
+bool blow_touches(CPU* c, u32 blow, bool hit_them) {
     const u32 striker = shot::owner(blow);
     BlowOfType its = {UNITS_AND_CRATES, false};
     if (striker && kind_of_thing(c, striker) == KIND_UNIT) its = blow_of_type(unit_type::number(unit::type(striker)));
 
-    const Touched touched(c, its.kinds, blow);
-    if (what_to_do != HIT_THEM) return 0;
+    if (!hit_them) return false;
     bool has_hit = false;
     bool spared = its.spares_at_first;
-    for (u32 i = 0; i < touched.count(); i++) {
-        const u32 one = touched[i];
+    for (const u32 one : touched_by(its.kinds, blow)) {
         if (one == shot::owner(blow)) continue;
         switch (kind_of_thing(c, one)) {
         case KIND_UNIT:
             spared = strike_unit(c, striker, one);
             break;
         case KIND_VEHICLE:
-            if (strikes_sparks(unit_type::number(unit::type(striker)))) call_game(c, ra(0x8010DC0Cu), blow, one);
+            if (strikes_sparks(unit_type::number(unit::type(striker)))) show_sparks(blow, one);
             break;
         case KIND_SCENERY:
             if (scenery_takes_blows(one)) spared = false;
@@ -373,21 +312,16 @@ u32 blow_touches(CPU* c) {
     return has_hit;
 }
 
-// GAME 8010DDA8: the third sort of blow, on what it touches: a stunned unit is grabbed, and no one of the own team is hurt.
-// in: the blow, HIT_THEM. out: 1 if it touched anything, hurt or not
-u32 third_blow_touches(CPU* c) {
-    const u32 blow = c->r[4];
-    const u32 what_to_do = c->r[5];
-    const Touched touched(c, UNITS_AND_CRATES, blow);
-    if (what_to_do != HIT_THEM) return 0;
+// The third sort of blow, on what it touches: a stunned unit is grabbed, and no one of the own team is hurt.
+bool third_blow_touches(CPU* c, u32 blow, bool hit_them) {
+    if (!hit_them) return false;
     bool has_touched = false;
-    for (u32 i = 0; i < touched.count(); i++) {
-        const u32 one = touched[i];
+    for (const u32 one : touched_by(UNITS_AND_CRATES, blow)) {
         if (one == shot::owner(blow)) continue;
         has_touched = true;
         bool own_team = false;
         if (kind_of_thing(c, one) == KIND_UNIT) {
-            if (stunned(one)) call_game(c, ROUTINE_GRAB, shot::owner(blow), one);
+            if (stunned(one)) grab(c, shot::owner(blow), one);
             own_team = team::number(unit::team(one)) == team::number(unit::team(shot::owner(blow)));
         }
         if (!own_team) hit(c, one, blow);
@@ -395,45 +329,49 @@ u32 third_blow_touches(CPU* c) {
     return has_touched;
 }
 
-// GAME 8010E010: the only step of an explosion: it hits all it touches.
-// in: the explosion. out: 0, it is over
-u32 step_blast(CPU* c) {
-    touch(c, c->r[4]);
-    return 0;
-}
+// The only step of an explosion: it hits all it touches.
+void step_blast(CPU* c, u32 blast) { blast_touches(c, blast, true); }
 
-// GAME 8010E04C: an explosion or a puddle hits all it touches, whoever it is, but for the one thing in `locked`.
-// in: the explosion, HIT_THEM. out: 0, always
-u32 blast_touches(CPU* c) {
-    const u32 blast = c->r[4];
-    const u32 what_to_do = c->r[5];
-    const Touched touched(c, ALL_THINGS, blast);
-    if (what_to_do != HIT_THEM) return 0;
-    for (u32 i = 0; i < touched.count(); i++) {
-        const u32 one = touched[i];
+// An explosion or a puddle hits all it touches, whoever it is, but for the one thing in `locked`.
+void blast_touches(CPU* c, u32 blast, bool hit_them) {
+    if (!hit_them) return;
+    for (const u32 one : touched_by(ALL_THINGS, blast))
         if (one != shot::spares(blast)) hit(c, one, blast);
-    }
-    return 0;
 }
 
-// GAME 8010E298: a step of a puddle. It falls to the ground and burns there, or freezes, until its time is over; water
+// A step of a puddle. It falls to the ground and burns there, or freezes, until its time is over; water
 // puts a fire out at once.
-// in: the puddle. out: 1 while it goes on
-u32 step_puddle(CPU* c) {
-    const u32 puddle = c->r[4];
+bool step_puddle(CPU* c, u32 puddle) {
     const u32 place_at = shot::place.at(puddle, 0);
-    const s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, place_at);
+    const s32 ground = terrain::ground_under(puddle);
     if (shot::place(puddle, 1) < ground) {        // up is negative
         fall(c, puddle);
-    } else if (burns(puddle) && (call_game(c, ROUTINE_GROUND_KIND, place_at) & GROUND_KIND_MASK) == WATER) {
-        call_game(c, ROUTINE_SHOW, SHOW_STEAM, place_at, 0);
-        return 0;
+    } else if (burns(puddle) && (terrain::kind_at(get(shot::place, puddle)) & GROUND_KIND_MASK) == WATER) {
+        effects::show_at(c, SHOW_STEAM, place_at, 0);
+        return false;
     } else {
         burn(c, puddle);
     }
-    if (steps_left(puddle) > 0) return 1;
-    if (burns(puddle)) call_game(c, ROUTINE_SHOW, SHOW_SMOKE, place_at, 0);
-    return 0;
+    if (steps_left(puddle) > 0) return true;
+    if (burns(puddle)) effects::show_at(c, SHOW_SMOKE, place_at, 0);
+    return false;
 }
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 shot_touches(CPU* c) { return shot_touches(c, c->r[4]); }                                   // GAME 8010B484
+u32 blow_damage(CPU* c) { return blow_damage(c->r[4]); }                                        // GAME 8010D2F4
+void strike(CPU* c) { strike(c, c->r[4], c->r[5], c->r[6], (s16)c->r[7]); }                     // GAME 8010D334
+void first_place(CPU* c) { first_place(c->r[4]); }                                              // GAME 8010D39C
+u32 step_blow(CPU* c) { return step_blow(c, c->r[4]); }                                         // GAME 8010D5A0
+void move_blow(CPU* c) { move_blow(c->r[4]); }                                                  // GAME 8010D704
+u32 sort_of_blow(CPU*) { return (u32)BlowSort::FIRST; }                                         // GAME 8010D8F0
+u32 blow_touches(CPU* c) { return blow_touches(c, c->r[4], c->r[5] == HIT_THEM); }              // GAME 8010D8F8
+void spark(CPU* c) { show_sparks(c->r[4], c->r[5]); }                                           // GAME 8010DC0C
+u32 sort_of_second_blow(CPU*) { return (u32)BlowSort::SECOND; }                                 // GAME 8010DD18
+u32 third_blow_touches(CPU* c) { return third_blow_touches(c, c->r[4], c->r[5] == HIT_THEM); }  // GAME 8010DDA8
+u32 sort_of_third_blow(CPU*) { return (u32)BlowSort::THIRD; }                                   // GAME 8010DF08
+u32 step_blast(CPU* c) { step_blast(c, c->r[4]); return 0; }                                    // GAME 8010E010
+u32 blast_touches(CPU* c) { blast_touches(c, c->r[4], c->r[5] == HIT_THEM); return 0; }         // GAME 8010E04C
+u32 step_puddle(CPU* c) { return step_puddle(c, c->r[4]); }                                     // GAME 8010E298
 
 }

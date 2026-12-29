@@ -9,10 +9,15 @@
 // who steps on the pad. An order that can't be finished (no crates, an enemy at the pad, squares out of reach) becomes the
 // best pile that is already there. Teams with a player in them, and the game's own pads, are left as they are.
 // What a team waits for is kept in the port's RAM, after the toys of the big piles.
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/console/psx.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
+#include "game/battle/vehicles/turret_kit.h"
+#include "ai_routines.h"
 
 namespace {
 const u32 ORDER = 4, ASKED = 8, CELL = 12, NUMBER = 52, MEMBERS = 56, LIST = 80, COUNT = 84, PAD = 216;   // of a team
@@ -24,8 +29,6 @@ const u32 STATE = 80, NOT_FREE = 0x100C, FLAGS = 184, BLUE = 0x40, NOT_PLAIN = 0
 const u32 ON_PAD = 196, PLACE = 200, NO_PAD = 0xFACEFACEu;
 const u32 TOYS = ra(0x80117E94u), CLASS = 4, VEHICLE = 1, WEAPON = 2;   // the battle's toys; a toy's class, 3: a buddy
 const u32 CLOCK = ra(0x800BDF9Cu);             // milliseconds
-const u32 GAME_RANDOM = ra(0x80020984u);       // 0 to 32767
-const u32 ENG_GROUND = ra(0x800A91BCu);        // a0 = a place: the ground's height there
 
 const u32 WAITS = BIG_PAD_TOYS + 0x40, WAIT_BYTES = 12;   // per team: since when its pad has had as many crates, how many, the order
 const u32 PATIENCE = 25000, NO_CRATES = 8000, TO_JOIN = 1500;  // so long without a new crate, with none left to bring, for full squares to be one pile
@@ -175,7 +178,7 @@ u32 waited(u32 team, u32 pad) {
 
 // The table of states gives the unit's team an order: the pile it is to build. A big pile of the same kind of toy may take
 // its place, by chance as the game's own choices
-u32 big_pad_order(CPU* c, u32 team, u32 order) {
+u32 big_pad_order(u32 team, u32 order) {
     const u32 pad = ai_pad(team);
     const Pile* old = pile_of(order);
     if (!pad || !old || order != old->order || is_new(order) || attacked(team, pad)) return order;
@@ -191,19 +194,15 @@ u32 big_pad_order(CPU* c, u32 team, u32 order) {
         if (!toy) continue;
         // a turret arms the team: the game's own piles that give one are its weapons' too
         const u32 kind = mem_read32(toy + CLASS);
-        const bool turret = turret_toy(toy);
-        if (turret ? buddy || vehicle || !turret_room(team) : buddy ? kind <= WEAPON : kind != (vehicle ? VEHICLE : WEAPON)) continue;
+        const bool turret = turret_kits::is_turret(toy);
+        if (turret ? buddy || vehicle || !turret_kits::has_room(team) : buddy ? kind <= WEAPON : kind != (vehicle ? VEHICLE : WEAPON)) continue;
         const Pile& p = *pile_of(o);
         const Box b = best_box(pad, p);
         const int more = p.w * p.h * p.d - b.there;
         if (b.w && more <= around + COMING && more <= hands) can[n++] = o;
     }
     if (n == 1) return order;
-    const CPU keep = *c;
-    rec_lookup(GAME_RANDOM)(c);
-    const u32 pick = c->r[2] % n;
-    *c = keep;
-    return can[pick];
+    return can[maths::random_number() % n];
 }
 
 // an order as the table of states knows it: a new one's kind, by the toy it builds
@@ -212,7 +211,7 @@ u32 big_pad_known(u32 order) {
     const Pile* p = pile_of(order);
     const u32 mega = p && order != p->order ? MEGA : 0, toy = p ? mem_read32(big_pad_toy(TOYS + 4 * (order - 1))) : 0;
     const u32 kind = toy ? mem_read32(toy + CLASS) : VEHICLE;
-    return mega + (kind == WEAPON || (toy && turret_toy(toy)) ? 6 : kind == VEHICLE ? 11 : 7);
+    return mega + (kind == WEAPON || turret_kits::is_turret(toy) ? 6 : kind == VEHICLE ? 11 : 7);
 }
 
 // The weapon a buddy has, as the table of states knows it. Its builder with a weapon goes on to an order by the few that
@@ -221,23 +220,32 @@ u32 big_pad_weapon(u32 weapon) {
     return big_pad() && (weapon == 5 || weapon == 7 || (weapon >= 10 && weapon != 13)) ? 9 : weapon;
 }
 
-// ... its sides (GAME 800E4C50: a0 = the order, a1, a2, a3 = room for its width, height and depth). false: a game's order
+// ... its sides. false: a game's order
+bool big_pad_sides(u32 order, u32& wide, u32& high, u32& deep) {
+    const Pile* const pile = big_pad() && is_new(order) ? pile_of(order) : nullptr;
+    if (!pile) return false;
+    wide = (u32)pile->w;
+    high = (u32)pile->h;
+    deep = (u32)pile->d;
+    return true;
+}
+// ... for GAME 800E4C50: a0 = the order, a1, a2, a3 = room for them
 bool big_pad_shape(CPU* c) {
-    const Pile* p = big_pad() && is_new(c->r[4] & 0xFFFF) ? pile_of(c->r[4] & 0xFFFF) : nullptr;
-    if (!p) return false;
-    mem_write16(c->r[5], (u16)p->w);
-    mem_write16(c->r[6], (u16)p->h);
-    mem_write16(c->r[7], (u16)p->d);
+    u32 wide, high, deep;
+    if (!big_pad_sides(c->r[4] & 0xFFFF, wide, high, deep)) return false;
+    mem_write16(c->r[5], (u16)wide);
+    mem_write16(c->r[6], (u16)high);
+    mem_write16(c->r[7], (u16)deep);
     return true;
 }
 
 // ... true: a red one, that can become blue
 bool big_pad_red(u32 order) { return big_pad() && is_new(order) && pile_of(order) && order == pile_of(order)->order; }
 
-// Is the order's pile complete (ENG 80079260: a0 = the team; v0 = the square to fill next, -1 when it is). false: the game's
-// own answer is good
-bool big_pad_done(CPU* c) {
-    const u32 team = c->r[4], pad = ai_pad(team), order = mem_read32(team + ORDER);
+// The square to fill next for the order's pile, ~0u when it is complete. false: the pad is not such a one, or the order is none
+// of these (ai::missing_square)
+bool big_pad_missing_square(u32 team, u32& square) {
+    const u32 pad = ai_pad(team), order = mem_read32(team + ORDER);
     const Pile* p = pile_of(order);
     if (!pad || !p) return false;
     u32 next = LAST;
@@ -249,8 +257,8 @@ bool big_pad_done(CPU* c) {
             settle_for_less(team, pad);
         if (mem_read32(team + ORDER) == order || !mem_read32(team + ORDER)) next = 0;
     }
-    c->r[2] = next == LAST ? ~0u : next;
-    mem_write32(team + CELL, c->r[2]);
+    square = next == LAST ? ~0u : next;
+    mem_write32(team + CELL, square);
     return true;
 }
 
@@ -261,11 +269,11 @@ u32 big_pad_break(u32 unit, u32 crate) {
     return at < 0 ? crate : crate_at(pad, at % 3, 0, at / 3);
 }
 
-// Where a buddy puts the crate it holds (ENG 80079370: a0 = its team, a1 = the buddy, a2 = its mind): the square it is to
+// Where a buddy puts the crate it holds, told to its mind: the square it is to
 // face and the one that is filled then, and where to stand for it: beside the pad, or on a free square at its edge for the
-// middle one. false: the game's own answer is good
-bool big_pad_put(CPU* c) {
-    const u32 team = c->r[4], unit = c->r[5], agent = c->r[6], pad = ai_pad(team);
+// middle one. false: not on such a pad (ai::choose_square)
+bool big_pad_choose_square(u32 team, u32 unit, u32 agent) {
+    const u32 pad = ai_pad(team);
     const Pile* p = pile_of(mem_read32(team + ORDER));
     if (!pad || !p) return false;
     static const int SIDES[4][2] = {{0, -1}, {-1, 0}, {1, 0}, {0, 1}};
@@ -293,15 +301,9 @@ bool big_pad_put(CPU* c) {
     mem_write32(agent + AGENT_FACE, (u32)cell);
     if (cell < 0) return true;
     mem_write32(agent + AGENT_FILLS, (u32)cell);
-    const CPU keep = *c;
     const u32 at = agent + AGENT_STAND;
     mem_write16(at, (u16)sx);
     mem_write16(at + 4, (u16)sz);
-    c->r[4] = at;
-    c->r[31] = ra(0x800E4B20u);
-    c->r[29] -= 32;
-    rec_lookup(ENG_GROUND)(c);
-    mem_write16(at + 2, (u16)c->r[2]);
-    *c = keep;
+    mem_write16(at + 2, (u16)view_ours::height_under(shots::vector_at(at)));
     return true;
 }

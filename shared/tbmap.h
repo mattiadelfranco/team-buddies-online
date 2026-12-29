@@ -10,7 +10,7 @@
 //   level.bind      the level: the BIND of a BUDDIES.DAT level entry (TIM, TIM.BND, MDL.BND, PLD, PND, CL2, PTH),
 //   or level/       the same files one by one, put together in that order (by their extensions).
 //   textures/       <hash>.png: pictures drawn in place of the game's texels while the level is picked (texpack.h).
-//   music.mp3       the level's own battle music, played in place of the game's track (cdrom.cpp, mp3.h).
+//   music.mp3       the level's own battle music, played in place of the game's track (game/audio/battle_music.cpp).
 // id: a-z 0-9 . - _, no dot first or last, not a Windows device name (con, nul, com1...): it names the file in maps/.
 // Any other file is kept for later formats and the launcher (preview.png ...) and ignored here.
 // No code from a package ever runs: it is data the game reads as one of its own levels.
@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -33,7 +34,7 @@ typedef int64_t s64;
 const int FORMAT = 2;                       // the newest manifest format this build reads (docs/TBMAP_FORMAT.md)
 const u32 MAX_LEVEL_BYTES = 8u << 20;       // a level's BIND, at most (main RAM is 16 MB, rec.h)
 const u32 MAX_PACKAGE_BYTES = 32u << 20;    // a .tbmap file, at most
-const u32 MOST_TEAMS = 12;                  // in a battle, each with a base
+inline constexpr int MOST_TEAMS = 12;              // in a battle, each with a base
 const u32 MOST_GROUPS = 8;                  // of the units a level places; each is a team to the game (team_table.h)
 // A PNG is small on disk and big once read (4 bytes a pixel): a picture is at most PNG_MAX_SIDE on each side, and the
 // pictures of one level (its textures/ and loading.png) at most MAX_LEVEL_PIXELS together (4 such pictures, 64 MB
@@ -46,9 +47,27 @@ const u64 MAX_LEVEL_PIXELS = 4ull * PNG_MAX_SIDE * PNG_MAX_SIDE;
 const size_t MAX_HD_FILES = 256;
 const u32 MAX_HD_BYTES = 8u << 20;
 
+// The strength stars of a battle's teams, 0 to 5 each, by the team's number. What hits a team's buddies does 1 / (stars + 1) of
+// its damage, a point at least (ENG 8005B54C). As text, between the game and its launcher: a digit a team
+inline constexpr int MOST_STARS = 5;
+using TeamStars = std::array<u8, MOST_TEAMS>;
+inline std::string stars_as_text(const TeamStars& stars) {
+    std::string text;
+    for (const u8 of_team : stars) text += (char)('0' + of_team);
+    return text;
+}
+inline bool stars_from_text(const std::string& text, TeamStars& stars) {   // the teams that are not said have none
+    if (text.size() > stars.size() || text.find_first_not_of("012345") != std::string::npos) return false;
+    stars = {};
+    for (size_t i = 0; i < text.size(); i++) stars[i] = (u8)(text[i] - '0');
+    return true;
+}
+
 // How many Buddies a team of a battle can have at most, once for the game, the rooms, the levels and the launcher: the battle
 // or its level picks a number from the first, which is the game's own, to the second (six.cpp, g_team_max)
 inline constexpr int FEWEST_MEMBERS = 4, MOST_MEMBERS = 12;
+// More buddies in all than six teams of six build, carry and watch more than the original limits have room for
+constexpr bool needs_extended_limits(int teams, int members) { return teams * members > 6 * 6; }
 inline constexpr bool members_allowed(int most) { return most >= FEWEST_MEMBERS && most <= MOST_MEMBERS; }
 
 enum Mode : u32 { DEATHMATCH = 1, BOMBBALL = 2, DOMINATION = 4, CAPTURE = 8 };
@@ -85,7 +104,9 @@ inline const BattleType& type_of_mode(u32 mode) {
     return BATTLE_TYPES[0];
 }
 
-// format 2: one battle BATTLE SELECT offers on the level (a record of its map table, cdrom.cpp)
+struct Image { int w = 0, h = 0; std::vector<u32> rgba; };   // RGBA8 (r in the low byte), straight alpha
+
+// format 2: one battle BATTLE SELECT offers on the level (a record of its map table, battle_list.cpp)
 struct Battle {
     u32 mode = 0;              // one Mode
     int players = 4;           // the most players (2 to 6)
@@ -130,8 +151,7 @@ struct Map {
     int team_max = 0;          // format 2: "buddies": the most a team can have (FEWEST_MEMBERS to MOST_MEMBERS); 0 not said
     std::vector<std::pair<u32, std::vector<u8>>> rules;          // format 2: rules/<type>.bin, a mission script per Mode
     std::vector<std::pair<std::string, std::vector<u8>>> units;  // format 2: units/ST*.BIN, unit stats by file name
-    std::vector<u32> loading;  // format 2: loading.png's pixels (RGBA8), loading_w x loading_h; empty none
-    int loading_w = 0, loading_h = 0;
+    std::shared_ptr<const Image> loading;   // format 2: loading.png, without what is seen through; nullptr none
     std::vector<u8> weapons;   // weapons.json: the level's own weapon set (docs/TBWEAPONS_FORMAT.md, read by weapon_set.cpp); empty none
     int music = -1;            // format 2: the battle music, one of the game's 8 tracks (TEAMBUDG.XA's channels); -1 the base map's
     std::vector<u8> song;      // music.mp3: the level's own battle music, in place of the track above; empty none
@@ -175,6 +195,8 @@ std::vector<std::string> list(const std::string& dir);
 // after the table, each next one 4-byte aligned after a 4-byte gap, the same
 // gap at the end.
 std::vector<u8> make_bind(const std::vector<std::pair<std::string, std::vector<u8>>>& files);
+// The files of one, by name, as they are there. False when it is not one.
+bool read_bind(const std::vector<u8>& bind, std::vector<std::pair<std::string, std::vector<u8>>>& files);
 
 // A JSON text (a manifest, what the maps server answers). False when it is not one.
 struct Json {
@@ -196,11 +218,6 @@ u64 fnv(const u8* p, size_t n, u64 h = 1469598103934665603ull);
 // Raw deflate data (RFC 1951) into out, at most limit bytes. False for damaged data or more than limit.
 bool inflate(const u8* in, size_t n, std::vector<u8>& out, size_t limit);
 u32 crc32(const u8* p, size_t n, u32 c = 0);
-
-struct Image { int w = 0, h = 0; std::vector<u32> rgba; };   // RGBA8 (r in the low byte), straight alpha
-// pixels (RGBA8) scaled to w x h (nearest) as a 15-bit TIM, the game's loading pictures' kind (640 x 512);
-// black stays black (0 would be transparent)
-std::vector<u8> make_tim(const std::vector<u32>& rgba, int pw, int ph, int w, int h);
 
 // PNG (8-bit gray, gray+alpha, RGB, RGBA; palette of 1-8 bits; not interlaced) into img. False for another kind.
 bool png_read(const u8* data, size_t n, Image& img, u32 max_side = PNG_MAX_SIDE);

@@ -54,6 +54,7 @@ int main(int argc, char** argv) {
         };
         std::vector<u8> back;
         tbmap::Map a, b;
+        const auto same_loading = [&] { return !a.loading || !b.loading ? a.loading == b.loading : a.loading->w == b.loading->w && a.loading->rgba == b.loading->rgba; };
         if (!make(map, disc, made, err) || !build(r, disc, beside, back, err) || !tbmap::parse(map, "", a, err) || !tbmap::parse(back, "", b, err) ||
             !is_clean(r, disc, beside, err)) {
             printf("FAILED %s: %s\n", argv[i], err.c_str());
@@ -61,7 +62,7 @@ int main(int argc, char** argv) {
             continue;
         }
         if (a.level != b.level || a.rules != b.rules || a.id != b.id || a.name != b.name || a.zones != b.zones || a.crates != b.crates || a.modes != b.modes ||
-            a.loading != b.loading || a.song.empty() != b.song.empty() || a.textures.size() != b.textures.size()) {
+            !same_loading() || a.song.empty() != b.song.empty() || a.textures.size() != b.textures.size()) {
             printf("FAILED %s: not the same level\n", argv[i]);
             bad++;
             continue;

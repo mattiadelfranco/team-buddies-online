@@ -635,15 +635,13 @@ static std::string branch_cond(u32 i) {
     return "false";
 }
 
-// The patch tables: hooks run when a game function returns (declared in game/recompiled/rec.h), patches to the C emitted for
-// one instruction, hooks at a function's entry and after a call, tables moved to free RAM. They hold the addresses
-// of one build of the game, SCES-02986 (region_pal.inc); select_region refuses another.
+// The patch tables: patches to the C emitted for one instruction, hooks at a function's entry, tables moved to free RAM. They
+// hold the addresses of one build of the game, SCES-02986 (region_pal.inc); select_region refuses another.
 // --no-patches: no set at all: the game recompiles plain, without the port's additions.
-struct RetHook { const char* img; u32 entry; const char* hook; };
 // A patch changes the C emitted for one instruction: `from` (once in it) becomes `to`; without `from`, `to` runs
 // after the instruction. With g_six off every patched statement computes what the game's own code does.
 struct Patch { const char* img; u32 addr; const char* from; const char* to; int used; };
-// code run at a function's entry, and after the call (jal) at an address
+// code run at a function's entry (declared in game/recompiled/routines.h's files)
 struct Hook { const char* img; u32 addr; const char* code; int used; };
 // Tables with room for four, moved to free RAM (layout: game/battle/teams/six.cpp): in every function that holds one of a
 // Move's `at`, "register + imm" (the table's address, its upper half in the register) becomes `to`.
@@ -658,20 +656,15 @@ template <class T> struct Span {
     T* begin() const { return p; }
     T* end() const { return p + n; }
 };
-static Span<const RetHook> k_return_hooks;
 static Span<Patch> k_patches;
-static Span<Hook> k_entry_hooks, k_call_hooks;
+static Span<Hook> k_entry_hooks;
 static Span<const MoveImm> k_move_imm;
 static Span<Move> k_moves;
-static Span<const u32> k_move_keep;
 #define REGION_TABLES(ns) \
-    k_return_hooks = {ns::k_return_hooks, sizeof ns::k_return_hooks / sizeof ns::k_return_hooks[0]}; \
     k_patches = {ns::k_patches, sizeof ns::k_patches / sizeof ns::k_patches[0]}; \
     k_entry_hooks = {ns::k_entry_hooks, sizeof ns::k_entry_hooks / sizeof ns::k_entry_hooks[0]}; \
-    k_call_hooks = {ns::k_call_hooks, sizeof ns::k_call_hooks / sizeof ns::k_call_hooks[0]}; \
     k_move_imm = {ns::k_move_imm, sizeof ns::k_move_imm / sizeof ns::k_move_imm[0]}; \
-    k_moves = {ns::k_moves, sizeof ns::k_moves / sizeof ns::k_moves[0]}; \
-    k_move_keep = {ns::k_move_keep, sizeof ns::k_move_keep / sizeof ns::k_move_keep[0]};
+    k_moves = {ns::k_moves, sizeof ns::k_moves / sizeof ns::k_moves[0]};
 // the tables of the build the boot executable names; false = no tables for it
 static bool select_region(const std::string& boot) {
     if (boot == "SCES_029.86") { REGION_TABLES(pal); return true; }
@@ -702,8 +695,6 @@ struct Emitter {
                 if (all.count(m.at[k])) { m.seen[k]++; sets.insert(m.set); }
         }
         if (sets.empty()) return;
-        if (id == "ENG")
-            for (u32 k : k_move_keep) if (all.count(k)) patch_fail("a function with a moved table also holds", id, k, fname(ii, f->entry));
         for (const auto& im : k_move_imm) {
             if (!sets.count(im.set)) continue;
             char pat[64], to[64];
@@ -792,21 +783,15 @@ struct Emitter {
         }
         const bool escapes = lw_ra && !sw_ra;
         const std::string unwind = "if (c->escape) { if (c->escape == ra_entry) c->escape = 0; return; }";
-        std::string ret_hook;
-        if (g_patches)
-            for (const auto& h : k_return_hooks)
-                if (im.id == h.img && f->entry == h.entry) ret_hook = std::string(h.hook) + "(c);";
         find_moves(all);
         o << "void " << fname(ii, f->entry) << "(CPU* c) {\n";
         if (g_patches)
             for (Hook& h : k_entry_hooks)
                 if (im.id == h.img && f->entry == h.addr) { o << "    " << h.code << "\n"; h.used++; }
         o << "    const u32 ra_entry = c->r[31]; (void)ra_entry;\n";
-        o << "    SAFEPOINT();\n";
         if (f->entry != order.front()) o << "    goto L_" << H(f->entry) << ";\n";
 
         u32 fall = f->entry == order.front() ? f->entry : 0; // address control falls into next
-        bool block_start = true;
         for (size_t k = 0; k < order.size(); k++) {
             u32 a = order[k];
             bool dslot_only = f->dslots.count(a) && !f->visited.count(a);
@@ -819,21 +804,7 @@ struct Emitter {
                 is_label = true;
             }
             if (fall && fall != a) { o << "    goto L_" << H(fall) << ";\n"; labels.insert(fall); }
-            if (is_label) { o << "L_" << H(a) << ":;\n"; block_start = true; }
-            if (block_start) {
-                // count instructions to the end of this block
-                int n = 0;
-                for (size_t q = k; q < order.size(); q++) {
-                    u32 b = order[q];
-                    if (q > k && (labels.count(b) || (b != order[q - 1] + 4))) break;
-                    if (f->dslots.count(b) && !f->visited.count(b)) { n++; continue; }
-                    n++;
-                    Kind kk = classify(im.w(b));
-                    if (kk != K_NORMAL && kk != K_SYSCALL && kk != K_BREAK) { n++; break; }
-                }
-                o << "    CYCLES(" << n << ");\n";
-                block_start = false;
-            }
+            if (is_label) { o << "L_" << H(a) << ":;\n"; }
             u32 i = im.w(a);
             Kind kind = classify(i);
             comment(a, i);
@@ -882,7 +853,6 @@ struct Emitter {
                 }
                 std::string jump;
                 if (!im.valid(t)) jump = "{ rt_jump(c, 0x" + H(t) + "u, " + (need_ra ? "ra_entry" : "c->r[31]") + "); return; }";
-                else if (t <= a) jump = "{ SAFEPOINT(); goto L_" + H(t) + "; }";
                 else jump = "goto L_" + H(t) + ";";
                 if (always) {
                     line(delay_code(a));
@@ -895,7 +865,6 @@ struct Emitter {
                     line("}");
                     fall = a + 8;
                 }
-                block_start = true;
                 break;
             }
             case K_J: {
@@ -904,7 +873,6 @@ struct Emitter {
                 line(delay_code(a));
                 auto it = f->tail.find(a);
                 if (it != f->tail.end()) { line(call_to(t)); line("return;"); }
-                else if (t <= a) line("SAFEPOINT(); goto L_" + H(t) + ";");
                 else line("goto L_" + H(t) + ";");
                 fall = 0;
                 break;
@@ -916,11 +884,7 @@ struct Emitter {
                 line(delay_code(a));
                 line(call_to(t));
                 line(unwind);
-                if (g_patches)
-                    for (Hook& h : k_call_hooks)
-                        if (im.id == h.img && a == h.addr) { line(h.code); h.used++; }
                 fall = a + 8;
-                block_start = true;
                 break;
             }
             case K_JR: {
@@ -930,12 +894,10 @@ struct Emitter {
                 if (rs == 31 && escapes) {
                     line("{ const u32 t = c->r[31];");
                     line(delay_code(a), 2);
-                    line(ret_hook, 2);
                     line("if (t != ra_entry) c->escape = t;", 2);
                     line("return; }", 2);
                 } else if (rs == 31) {
                     line(delay_code(a));
-                    line(ret_hook);
                     line("return;");
                 } else if (OP(prev) == 9 && RS(prev) == 0 && RT(prev) == rs) {
                     u32 t = (u32)SIMM(prev);
@@ -966,7 +928,6 @@ struct Emitter {
                 line("rt_call(c, t); }", 2);
                 line(unwind);
                 fall = a + 8;
-                block_start = true;
                 break;
             }
             }
@@ -1028,6 +989,10 @@ int main(int argc, char** argv) {
         imgs.push_back(im);
     }
 
+    // Not translated: the two programs of a battle (ENG and GAME), which are the port's own code now and only lend their data;
+    // and the question about the language, the films before the menus, the menus, the story's park and the lessons, which no
+    // battle shows. The story has a game of its own
+    static const char* const k_left_out[] = {"ENG", "GAME", "LNG", "MPLR", "MNU", "ROT", "TUTO"};
     // overlays (Team Buddies OVERLAY.DAT: 0x30-byte entries, then a function table)
     std::vector<u8> ovl = disc.read("OVERLAY.DAT");
     std::vector<u32> ovl_funcs;
@@ -1037,6 +1002,7 @@ int main(int argc, char** argv) {
         size_t s = nm.find_first_not_of('\\');
         nm = nm.substr(s, nm.find(';') - s);
         u32 load = *(u32*)&ovl[p + 0x20], size = *(u32*)&ovl[p + 0x24];
+        if (g_patches && std::count(std::begin(k_left_out), std::end(k_left_out), nm.substr(0, nm.find('.')))) continue;
         std::vector<u8> d = disc.read(nm.c_str());
         if (d.empty()) { printf("overlay %s not on disc, skipped\n", nm.c_str()); continue; }
         Image im;
@@ -1119,7 +1085,7 @@ int main(int argc, char** argv) {
     // final pass and emission
     std::string hdr = out + "/rec_funcs.h";
     std::ofstream fh(hdr);
-    fh << "// generated by recomp - do not edit\n#pragma once\n#include \"rec.h\"\n\n";
+    fh << "// generated by recomp - do not edit\n#pragma once\n#include \"routines.h\"\n\n";
     std::ostringstream table;
     table << "// generated by recomp - do not edit\n#include \"rec_funcs.h\"\n\n";
     std::ostringstream listing;
@@ -1209,7 +1175,6 @@ int main(int argc, char** argv) {
     if (g_patches) {
         for (const Patch& p : k_patches) if (!p.used) patch_fail("never emitted", p.img, p.addr, p.to);
         for (const Hook& h : k_entry_hooks) if (!h.used) patch_fail("no function starts here", h.img, h.addr, h.code);
-        for (const Hook& h : k_call_hooks) if (!h.used) patch_fail("no call here", h.img, h.addr, h.code);
         for (const Move& m : k_moves)
             for (size_t k = 0; k < m.at.size(); k++) if (!m.seen[k]) patch_fail("never emitted", m.img, m.at[k], "moved table");
     }

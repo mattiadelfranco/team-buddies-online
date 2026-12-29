@@ -4,23 +4,13 @@
 //
 // They too come in two kinds: one takes a place along and puts it on the path, and takes it off when it is over.
 #include "ai.h"
+#include "game/battle/map/level.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/physics/physics.h"
 
 namespace ai {
 namespace {
 
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 AREA_AHEAD = ra(0x8005D96Cu);         // unit, distance: the area it would come into, 0 none
-constexpr u32 STEP_LENGTH = ra(0x80075F88u);        // unit: how far its last step took it, along x and z together
-constexpr u32 MEMBER_AT_POINT = ra(0x80079EB8u);    // team, place, unit: another member that has this place in mind, 0 none
-constexpr u32 PLACE_IN_BODY = ra(0x800808ACu);      // body, place, 0: a bit for each axis along which it is within
-constexpr u32 HAS_SHAPE = ra(0x80081124u);          // body, shape: it, or a part of it, has that shape
-constexpr u32 AREA_MIDDLE = ra(0x800830C4u);        // area, where to write it
-constexpr u32 GROUND_IS_STEEP = ra(0x800A9858u);    // x, z
-}
-
-constexpr u32 METHODS_WITH_PLACE = ra(0x800C4FFCu); // the table of the second kind's routines
-constexpr u32 NO_POINT = ra(0x8010E674u);           // a place, what a mind's point is when it has none
 constexpr u32 TOO_NEAR_TO_AIM = ra(0x8010E698u);    // 1: the last asked stands too near to its enemy. One for them all
 
 // The sorts, by what they walk to
@@ -53,22 +43,36 @@ struct Walk {
     u32 sort() const { return order_row::sort(goal::order_row(of_goal)); }
 };
 
+struct StraightOn : Goal {
+    using Goal::Goal;
+    void begin(CPU* c, u32 made, u32 order, u32 of_mind) const override;
+    bool is_possible(const Job& job) const override;
+    bool is_done(const Job& job) const override;
+    bool begin_to_act(const Job& job) const override;
+    bool act(const Job& job) const override;
+    bool is_stuck(const Job& job) const override;
+};
+
+struct StraightToPlace final : StraightOn {
+    using StraightOn::StraightOn;
+    bool finish(const Job& job, bool well) const override { return finish_with_place(job.c, job.of_goal, well); }
+};
+
 bool in_air(u32 buddy) { return (unit::body_flags(buddy) & unit::IN_AIR) != 0; }
-s32 step_length(const Walk& walk) { return (s32)call(walk.c, routine::STEP_LENGTH, walk.buddy); }
+s32 step_length(const Walk& walk) { return (s32)bodies::length_of_step(walk.buddy); }
 
 // Seen from above, whether a place is inside a thing's body
-bool is_inside(CPU* c, u32 what, u32 place) {
+bool is_inside(u32 what, u32 place) {
     const u32 ALONG_X_AND_Z = 5;
-    return (call(c, routine::PLACE_IN_BODY, what + thing::BODY, place) & ALONG_X_AND_Z) == ALONG_X_AND_Z;
+    return (physics::what_holds(what + thing::BODY, place, false, 0) & ALONG_X_AND_Z) == ALONG_X_AND_Z;
 }
 
 // ------------------------------------------------------------------ walking
 // What it steps into next does something to it: it jumps over, unless the place it goes to is right there
 bool jumps_over_area(const Walk& walk, u32 area) {
     const s32 RIGHT_THERE = 128;
-    const StackRoom middle(walk.c, position::SIZE);
-    call(walk.c, routine::AREA_MIDDLE, area, middle.address());
-    const Flat off = way_between_on_a_small_map(flat_at(path_next(walk.of_mind)), flat_at(middle.address()));
+    const shots::Vector middle = level::middle_of_tunnel(area);
+    const Flat off = way_between_on_a_small_map(flat_at(path_next(walk.of_mind)), {middle.x, middle.z});
     return size_of(off.x) > RIGHT_THERE || size_of(off.z) > RIGHT_THERE;
 }
 
@@ -79,9 +83,9 @@ bool hops_up_slope(const Walk& walk) {
     const StackRoom next(walk.c, position::SIZE);
     position::x.set(next.address(), (u32)(unit::x(buddy) + (unit::speed_x(buddy) >> STEP_SHIFT)));
     position::z.set(next.address(), (u32)(unit::z(buddy) + (unit::speed_z(buddy) >> STEP_SHIFT)));
-    if (!on_the_map(walk.c, next.address())) return false;
+    if (!on_the_map(next.address())) return false;
     const Flat there = flat_at(next.address());
-    if (!call(walk.c, routine::GROUND_IS_STEEP, (u32)there.x, (u32)there.z)) return false;
+    if (!terrain::is_too_steep((u32)there.x, (u32)there.z)) return false;
     if (unit::stands_on(buddy) || unit::body_flags(buddy) & (unit::IN_AIR | unit::JUMPED)) return false;
     return unit_type::number(unit::type(buddy)) != GHOST;
 }
@@ -89,7 +93,7 @@ bool hops_up_slope(const Walk& walk) {
 // On two kinds of ground it hops all the time, if its type springs up well enough
 bool should_jump(const Walk& walk) {
     const u32 HOPPED_ON = 4, HOPPED_ON_TOO = 7, SPRINGS_WELL = 3975;
-    const u32 area = call(walk.c, routine::AREA_AHEAD, walk.buddy, HALF_A_SQUARE);
+    const u32 area = unit_tunnel_ahead(walk.buddy, HALF_A_SQUARE);
     if (area && unit::effect_flags(walk.buddy) & unit::MAY_GO_IN) return jumps_over_area(walk, area);
     const u32 ground = unit::ground(walk.buddy);
     if (ground == HOPPED_ON || ground == HOPPED_ON_TOO) return unit_type::warmth_kept(unit::type(walk.buddy)) >= SPRINGS_WELL;
@@ -130,14 +134,14 @@ void turn_stick_with_unit(u32 buddy) {
 void walk_to_where_it_hits(const Walk& walk) {
     const u32 WHOLE_REACH = 0, TOO_NEAR = ~0u;
     if (mem_read32(TOO_NEAR_TO_AIM)) {
-        walk_to(walk.c, walk.buddy, walk.enemy);
+        walk_to(walk.buddy, walk.enemy);
         if (!faces_thing(walk.buddy, walk.enemy)) return;
         press(walk.buddy, unit::FIRE_BUTTON | unit::KEEP_FACING);
         unit::walk_z.set(walk.buddy, -FULL);
         return;
     }
     walk_to_next_place(walk);
-    if (can_hit(walk.c, walk.of_mind, WHOLE_REACH) == TOO_NEAR) turn_stick_with_unit(walk.buddy);
+    if (can_hit(walk.of_mind, WHOLE_REACH) == TOO_NEAR) turn_stick_with_unit(walk.buddy);
 }
 
 void come_down(const Walk& walk) {
@@ -158,9 +162,9 @@ bool is_blocked(const Walk& walk, u32 direction) {
     position::x.set(there, (u32)(position::x(here) + (position::x(direction) >> HALF_SQUARE_SHIFT)));
     position::y.set(there, (u32)(position::y(here) + (position::y(direction) >> HALF_SQUARE_SHIFT)));
     position::z.set(there, (u32)(position::z(here) + (position::z(direction) >> HALF_SQUARE_SHIFT)));
-    if (!on_the_map(walk.c, there)) return true;
-    const u32 what = first_in_line(walk.c, walk.of_goal, here, there, KINDS, HEIGHT, NOTHING_IGNORED);
-    if (what && !touches(walk.c, walk.buddy, what)) return true;
+    if (!on_the_map(there)) return true;
+    const u32 what = first_in_line(walk.of_goal, here, there, KINDS, HEIGHT, NOTHING_IGNORED);
+    if (what && !bodies::is_beside(walk.buddy, what)) return true;
     return mem_read32(LEDGE_CROSSED) != 0;
 }
 
@@ -175,8 +179,8 @@ void write_direction(u32 to, u32 angle) {
 // Its path is a single direction here, with the angle of it. Where that way is blocked it turns an eighth to the one side,
 // or if that is free, and the first is not, to the other.
 void walk_at_random(const Walk& walk) {
-    const StackRoom room(walk.c, 3 * position::SIZE);
-    const u32 one_side = room.address(), other_side = one_side + position::SIZE, taken_off = other_side + position::SIZE;
+    const StackRoom room(walk.c, 2 * position::SIZE);
+    const u32 one_side = room.address(), other_side = one_side + position::SIZE;
     if (mind::path_top(walk.of_mind) == -1) {
         const u32 ALONG_X = 4096;
         position::first_half.set(one_side, ALONG_X);
@@ -193,12 +197,12 @@ void walk_at_random(const Walk& walk) {
         write_direction(other_side, angle - EIGHTH_TURN);
         if (!is_blocked(walk, other_side)) chosen = other_side;
     }
-    path_take(walk.of_mind, taken_off);
+    path_drop(walk.of_mind);
     path_add(walk.of_mind, chosen);
 }
 
 // GAME 800D652C: one thought's worth of it
-void act(const Walk& walk) {
+void do_a_bit(const Walk& walk) {
     switch (walk.sort()) {
     case TO_WHERE_IT_HITS: return walk_to_where_it_hits(walk);
     case LANDS: return come_down(walk);
@@ -221,6 +225,8 @@ void act(const Walk& walk) {
     }
 }
 
+bool StraightOn::act(const Job& job) const { return always_done(Walk{job.c, job.of_goal}, do_a_bit); }
+
 // ------------------------------------------------------------------ whether it is there
 // Within reach of the place, and no more where its own shots burst. The game's fault: it takes how wide they burst for the
 // square of that, so any distance is enough.
@@ -235,12 +241,12 @@ bool is_out_of_blast(const Walk& walk) {
 bool touches_crate(const Walk& walk) {
     const u32 touched = unit::touched(walk.buddy), its_crate = mind::crate(walk.of_mind);
     if (!touched || !its_crate) return false;
-    return touched == its_crate || is_inside(walk.c, its_crate, place_of(touched));
+    return touched == its_crate || is_inside(its_crate, place_of(touched));
 }
 
 bool can_hit_from_here(const Walk& walk) {
     const u32 MOST_OF_ITS_REACH = 12, NO = 0, TOO_NEAR = ~0u;
-    const u32 answer = can_hit(walk.c, walk.of_mind, MOST_OF_ITS_REACH);
+    const u32 answer = can_hit(walk.of_mind, MOST_OF_ITS_REACH);
     if (answer == NO) return next_step_within(walk.of_mind, QUARTER_SQUARED);
     if (answer != TOO_NEAR) return true;
     mem_write32(TOO_NEAR_TO_AIM, 1);
@@ -265,11 +271,12 @@ bool counts_what_it_bumps_into(u32 sort) {
 }
 
 // GAME 800D6A44. One that was just sent somewhere by a teleport or a launching pad goes on from there.
-u32 is_done(const Walk& walk) {
+bool StraightOn::is_done(const Job& job) const {
+    const Walk walk{job.c, job.of_goal};
     const u32 TWO_AND_A_HALF_SQUARED = 1280 * 1280, A_LITTLE_OFF_SQUARED = 640 * 640, EXACTLY_SQUARED = 16 * 16;
     if (unit::effect_flags(walk.buddy) & unit::JUST_SENT) return true;
     const u32 sort = walk.sort(), touched = unit::touched(walk.buddy);
-    if (touched && counts_what_it_bumps_into(sort) && is_inside(walk.c, touched, path_next(walk.of_mind))) return true;
+    if (touched && counts_what_it_bumps_into(sort) && is_inside(touched, path_next(walk.of_mind))) return true;
     switch (sort) {
     case TO_WHERE_IT_HITS: return can_hit_from_here(walk);
     case INTO_ZONE: {
@@ -278,7 +285,7 @@ u32 is_done(const Walk& walk) {
     }
     case TO_CRATE: return next_step_within(walk.of_mind, QUARTER_SQUARED) || touches_crate(walk);
     case TO_A_POINT_OF_ITS_OWN: case SLOWLY: return next_step_within(walk.of_mind, QUARTER_SQUARED);
-    case AHEAD: return (u32)step_length(walk);
+    case AHEAD: return step_length(walk) != 0;
     case TO_FRIEND: return within(A_LITTLE_OFF_SQUARED, place_of(mind::friend_unit(walk.of_mind)), place_of(walk.buddy));
     case INTO_ENEMY: return touched == walk.enemy || next_step_within(walk.of_mind, QUARTER_SQUARED);
     case OUT_OF_BLAST: return is_out_of_blast(walk);
@@ -295,19 +302,20 @@ u32 is_done(const Walk& walk) {
 // ------------------------------------------------------------------ whether it can, and whether it gets on
 bool can_go_to_crate(const Walk& walk) {
     if (!(unit::effect_flags(walk.buddy) & unit::TELEPORTS)) return true;
-    watch_crate(walk.c, walk.of_mind, 0);
+    watch_crate(walk.of_mind, 0);
     return false;
 }
 
 bool has_point_to_itself(const Walk& walk) {
     const u32 point = walk.of_mind + mind::POINT;
-    if (!call(walk.c, routine::MEMBER_AT_POINT, unit::team(walk.buddy), point, walk.buddy)) return true;
-    set_point(walk.of_mind, NO_POINT);
+    if (!teams::member_bound_for(unit::team(walk.buddy), point, walk.buddy)) return true;
+    forget_point(walk.of_mind);
     return false;
 }
 
 // GAME 800D6FF8
-bool is_possible(const Walk& walk) {
+bool StraightOn::is_possible(const Job& job) const {
+    const Walk walk{job.c, job.of_goal};
     switch (walk.sort()) {
     case TO_WHERE_IT_HITS:
         mem_write32(TOO_NEAR_TO_AIM, 0);
@@ -333,12 +341,13 @@ bool makes_no_way(const Walk& walk) {
 
 bool bumps_into_box(const Walk& walk) {
     const u32 touched = unit::touched(walk.buddy);
-    return touched && call(walk.c, routine::HAS_SHAPE, touched + thing::BODY, body::BOX);
+    return touched && physics::has_shape(touched + thing::BODY, body::BOX);
 }
 
 // GAME 800D6F00: while it gets nowhere the goal's time stands still. ai_walks: the port's own count of how long it has
 // been at one place (ai_detour.cpp).
-bool is_stuck(const Walk& walk) {
+bool StraightOn::is_stuck(const Job& job) const {
+    const Walk walk{job.c, job.of_goal};
     const bool slides = (unit::state_flags(walk.buddy) & unit::SLIDING) != 0;
     if (!makes_no_way(walk) && !bumps_into_box(walk) && !slides) {
         mind::stuck.set(walk.of_mind, ai_walks(walk.buddy, 0));
@@ -349,53 +358,46 @@ bool is_stuck(const Walk& walk) {
     return true;
 }
 
-} // namespace
-} // namespace ai
-
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
-// The game gives them the address where the goal's address is.
-using namespace ai;
-
-namespace {
-Walk walk_of(CPU* c) { return {c, mem_read32(c->r[4])}; }
-}
-
-// GAME 800D6464
-void ai_step_begin(CPU* c) {
-    const u32 THOUGHT = 40; // thousandths of a second
-    const u32 of_goal = mem_read32(c->r[4]);
-    const u32 order = c->r[5];
-    const u32 of_mind = c->r[6];
-    goal_begin(of_goal, order, of_mind);
-    const u32 row = goal::order_row(of_goal);
-    if (order_row::sort(row) == AT_RANDOM) goal::time.set(of_goal, order_row::time(row) / THOUGHT);
-}
-
-// GAME 800D7750 with 800D7968
-u32 ai_step_make_to_place(CPU* c) {
-    const u32 LEAST_TIME = 60;
-    const u32 memory = c->r[4];
-    const u32 order = c->r[6];
-    const u32 of_mind = c->r[7];
-    const u32 place = argument_on_stack(c, 4);
-    make_with_place(c, memory, METHODS_WITH_PLACE, order, of_mind, place, LEAST_TIME);
-    return memory;
-}
-
 // GAME 800D64CC: who sits in a vehicle gets out first
-u32 ai_step_begin_to_act(CPU* c) {
-    const u32 GET_OUT = 214; // an order
-    const Walk walk = walk_of(c);
-    if (unit::vehicle(walk.buddy)) goal_make(c, walk.of_goal, GET_OUT);
+bool StraightOn::begin_to_act(const Job& job) const {
+    const Walk walk{job.c, job.of_goal};
+    const u32 GET_OUT = 214;                        // an order
+    if (unit::vehicle(walk.buddy)) goal_make(walk.c, walk.of_goal, GET_OUT);
     else goal_started(walk.of_goal);
     return true;
 }
 
-u32 ai_step_act(CPU* c) {
-    act(walk_of(c));
-    return true;
+// GAME 800D6464
+void StraightOn::begin(CPU*, u32 made, u32 order, u32 of_mind) const {
+    const u32 THOUGHT = 40;                         // thousandths of a second
+    goal_begin(made, order, of_mind);
+    const u32 row = goal::order_row(made);
+    if (order_row::sort(row) == AT_RANDOM) goal::time.set(made, order_row::time(row) / THOUGHT);
 }
 
-u32 ai_step_is_done(CPU* c) { return is_done(walk_of(c)); }
-u32 ai_step_is_possible(CPU* c) { return is_possible(walk_of(c)); }
-u32 ai_step_is_stuck(CPU* c) { return is_stuck(walk_of(c)); }
+} // namespace
+
+const Goal& WALK = StraightOn{ra(0x800C505Cu), Layout::BEHIND_A_POINTER};
+const Goal& WALK_TO_PLACE = StraightToPlace{ra(0x800C4FFCu), Layout::BEHIND_A_POINTER};
+
+// GAME 800D7750 with 800D7968
+u32 step_make_to_place(CPU* c, u32 memory, u32 order, u32 of_mind, u32 place) {
+    const u32 LEAST_TIME = 60;
+    return make_with_place(memory, WALK_TO_PLACE, order, of_mind, place, LEAST_TIME);
+}
+
+} // namespace ai
+
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
+// The game gives them the address where the goal's address is.
+using namespace ai;
+
+void ai_step_begin(CPU* c) { WALK.begin(c, goal_at(c->r[4]), c->r[5], c->r[6]); }      // GAME 800D6464
+u32 ai_step_begin_to_act(CPU* c) { return WALK.begin_to_act({c, goal_at(c->r[4])}); }  // GAME 800D64CC
+u32 ai_step_act(CPU* c) { return WALK.act({c, goal_at(c->r[4])}); }                    // GAME 800D652C
+u32 ai_step_is_done(CPU* c) { return WALK.is_done({c, goal_at(c->r[4])}); }            // GAME 800D6A44
+u32 ai_step_is_possible(CPU* c) { return WALK.is_possible({c, goal_at(c->r[4])}); }    // GAME 800D6FF8
+u32 ai_step_is_stuck(CPU* c) { return WALK.is_stuck({c, goal_at(c->r[4])}); }          // GAME 800D6F00
+
+// GAME 800D7750
+u32 ai_step_make_to_place(CPU* c) { return step_make_to_place(c, c->r[4], c->r[6], c->r[7], argument_on_stack(c, 4)); }

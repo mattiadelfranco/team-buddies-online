@@ -1,26 +1,26 @@
 // scene_model.cpp - what is drawn of a thing that has one of the disc's models (scene_model.h)
 #include "scene_model.h"
 #include "game/battle/memory/game_records.h"
-#include "game/recompiled/region.h"
+#include "game/battle/pictures/team_colour_rows.h"
+#include "game/data/model_numbers.h"
 
 namespace scene {
-PlacedPart placed_part(const Who& who, u32 part, const Place& place, const Dress& dress) {
-    const u32 PALETTE_OF_FLASHES = ra(0x8004A698u);        // u16: where the palette of one colour is
-    const u32 COLOURS_OF_FLASHES = ra(0x800BCB74u);        // a colour for each thing::flash, as mesh_part::plain_colour
-    constexpr s32 PALETTE_APART = 64;                      // from one palette to the one below it in the video memory
+PlacedPart placed_part(const Who& who, u32 its_mesh, u32 number, const Place& place, const Dress& dress) {
     constexpr u32 SEE_THROUGH = 0x02000000, ITS_COLOURS = 0xFFFFFF;   // of a plain colour
 
-    PlacedPart placed = {who, place, mesh_part::polygons(part), {}};
+    const u32 part = mesh_part::of(its_mesh, number);
+    PlacedPart placed = {who, place, mesh_part::shape(part), its_mesh, {}};
     Look& look = placed.look;
-    look.picture_page = mesh_part::picture_page(part);
-    look.picture_palette = mesh_part::picture_palette(part);
-    look.picture_x = (u8)mesh_part::picture_begins(part);
-    look.picture_y = (u8)(mesh_part::picture_begins(part) >> 8);
+    look.picture = mesh_part::picture(part);
+    look.picture_colours = mesh_part::picture_colours(part);
     u32 colour = mesh_part::plain_colour(part);
-    if (mesh_part::half_50(part)) look.picture_palette = (u16)(look.picture_palette + dress.palettes_on * PALETTE_APART);
-    if (dress.flash) {
-        look.picture_palette = mem_read16(PALETTE_OF_FLASHES);
-        colour = mem_read32(COLOURS_OF_FLASHES + (dress.flash - 1) * 4);
+    if (mesh_part::half_50(part)) {
+        look.picture_colours = team_colour_rows::in_colour(look.picture, look.picture_colours, dress.team_colour) + (u32)dress.rows_on;
+    }
+    look.is_hit = dress.flash != 0;
+    if (look.is_hit) {
+        look.picture_colours = thing_pictures::WHITE_ROW;
+        colour = model_numbers().colour_of_flash[dress.flash - 1];
     }
     look.plain_colour = colour & ITS_COLOURS;
     look.is_see_through = (colour & SEE_THROUGH) != 0;
@@ -31,17 +31,11 @@ std::vector<PlacedPart> parts_at_rest(u32 thing, u32 its_mesh, const Place& plac
     std::vector<PlacedPart> parts;
     if (!its_mesh) return parts;
     for (u32 number = 0; number < (u32)mesh::part_count(its_mesh); number++) {
-        const u32 part = mesh::parts(its_mesh) + number * mesh_part::SIZE;
-        if (!mem_read32(mesh_part::polygons(part))) continue;
-        parts.push_back(placed_part({thing, number}, part, place * place_of_bone(part + mesh_part::AT_REST), dress));
+        const u32 part = mesh_part::of(its_mesh, number);
+        if (!mesh_part::shape(part)) continue;
+        parts.push_back(placed_part({thing, number}, its_mesh, number, place * place_of_bone(part + mesh_part::AT_REST), dress));
     }
     return parts;
-}
-
-std::vector<PlacedMesh> with_meshes(const std::vector<PlacedPart>& parts) {
-    std::vector<PlacedMesh> meshes;
-    for (const PlacedPart& part : parts) meshes.push_back({part.who, part.place, mesh_at(part.polygons), part.look});
-    return meshes;
 }
 
 } // namespace scene

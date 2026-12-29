@@ -8,8 +8,8 @@
 #include "game/battle/effects/effects.h"
 #include "game/hd/ground/hd_paint.h"
 #include "game/battle/effects/marks.h"
+#include "game/battle/memory/things.h"
 #include "scene_marks.h"
-#include "scene_named_picture.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -34,8 +34,9 @@ int seed_of(u32 record) { return (int)(record >> 2 & 255) + 3; }   // a drawing'
 // The pictures of the effects, by their numbers in the game (seen_effect::look)
 enum Look : u8 {
     SMOKE_1 = 0, SMOKE_2 = 1, SOFT_LIGHT = 3, SPARK = 4, FIVE_POINTS = 5, POP = 6, TEAR = 9, SPRAY = 10,
-    FIREBALL_FIRST = 24, FIREBALL_LAST = 31, LEAF = 32, FLAME_FIRST = 33, FLAME_LAST = 40, EARTH = 41, BONES = 42,
-    RISES_FIRST = 71, BULLET_PICTURE = 73, RISES_LAST = 84, HEART_PICTURE = 85, BUDDY_BIT = 87, GROUND_BURST = 88, SHEEP_WOOL = 89, MEAT = 90
+    FLAME_OF_SUPER_VISION = 16, FIREBALL_FIRST = 24, FIREBALL_LAST = 31, LEAF = 32, FLAME_FIRST = 33, FLAME_LAST = 40, EARTH = 41, BONES = 42,
+    RISES_FIRST = 71, BULLET_PICTURE = 73, SPIKED_BALL = 80, RISES_LAST = 84, HEART_PICTURE = 85, BUDDY_BIT = 87, GROUND_BURST = 88, SHEEP_WOOL = 89, MEAT = 90,
+    RUBBISH_FIRST = 91, RUBBISH_LAST = 94           // one of the bells, which are rubbish on the map That's Rubbish
 };
 
 // ---------------------------------------------------------------- one view's effects
@@ -58,20 +59,20 @@ private:
         for (Triangles& triangles : shapes.all)
             if (!triangles.corners.empty()) drawing_.see_through({record, first_part++}, {middle.x, -middle.y, middle.z}, std::move(triangles));
     }
+    // what it leaves on the ground
     template <class Draw> void add_on_ground(u32 record, const Draw& draw) {
         Shapes shapes(watcher_);
         draw(shapes);
         constexpr u32 GROUND_PARTS = 64;           // numbers that no part in the air has
         u32 part = GROUND_PARTS;
         for (Triangles& triangles : shapes.all)
-            if (!triangles.corners.empty()) drawing_.on_ground({record, part++}, std::move(triangles));
+            if (!triangles.corners.empty()) drawing_.under_pads({record, part++}, std::move(triangles));
     }
     bool is_too_near(V3 place) const { return watcher_.ahead(place) < NEAREST; }
     bool is_seen(u32 thing) const { return kinds_.count(thing) != 0; }
 
     void add_effect(u32 effect);
     void add_flame_on(u32 effect, u32 whom);
-    void add_with_its_picture(u32 effect, const Sprite& sprite);
     void add_smoke_of(u32 effect);
     void add_flash(u32 effect);
     void add_small_effect(u32 effect);
@@ -110,10 +111,13 @@ Sprite sprite_of(u32 effect, const Watcher& watcher) {
     return sprite;
 }
 
-// What the pictures of things that rise from a pad or from who takes them show, from RISES_FIRST on; POWERS: not a thing of these
+// What the pictures of things that rise from a pad or from who takes them show, from RISES_FIRST on; POWERS: not a thing of these.
+// The disc has no picture for super vision: its toy has the number of a flame's
 hd::Power risen(u8 look) {
+    if (look == FLAME_OF_SUPER_VISION) return hd::SUPER_VISION;
+    if (look >= RUBBISH_FIRST && look <= RUBBISH_LAST) return (hd::Power)(hd::BANANA_SKIN + look - RUBBISH_FIRST);
     static const hd::Power WHAT[] = {hd::AMMO_CACHE, hd::BASE_REPAIR, hd::POWERS, hd::JET_PACK, hd::ROUND, hd::PUMPED_UP, hd::RANDOM, hd::ROCKET_BOOTS,
-                                     hd::SHIELD, hd::POWERS, hd::TELEPORTER, hd::SUPER_VISION, hd::GUN_FRENZY, hd::AMMO};
+                                     hd::SHIELD, hd::SPEED_UP, hd::TELEPORTER, hd::SUPER_VISION, hd::GUN_FRENZY, hd::AMMO};
     return look >= RISES_FIRST && look <= RISES_LAST ? WHAT[look - RISES_FIRST] : hd::POWERS;
 }
 
@@ -127,26 +131,29 @@ void Effects::add_effect(u32 effect) {
     if (is_too_near(place)) return;
     const u32 kind = seen_effect::routines(effect);
     const u8 look = seen_effect::look(effect);
-    const bool goes_with_thing = kind == marks::GLOW && glow::whom(effect);
-    if (kind == marks::STAR_ROUND_HEAD) { stars_of_[star::whom(effect)] = effect; return; }   // drawn once for each unit, not star by star
-    if (kind == marks::STAR) { in_ice_.insert(star::whom(effect)); return; }
+    const bool goes_with_thing = kind == effect_types::GLOW.mark && glow::whom(effect);
+    if (kind == effect_types::STAR_ROUND_HEAD.mark) { stars_of_[star::whom(effect)] = effect; return; }   // drawn once for each unit, not star by star
+    if (kind == effect_types::STAR.mark) { in_ice_.insert(star::whom(effect)); return; }
     if (look >= FLAME_FIRST && look <= FLAME_LAST) { add_flame_on(effect, goes_with_thing ? glow::whom(effect) : 0); return; }
     if (look == SMOKE_1 || look == SMOKE_2) { add_smoke_of(effect); return; }
-    if (look == SPARK && kind == effects::FLASH_ROUTINES) { add_flash(effect); return; }
+    if (look == SPARK && kind == effect_types::FLASH.mark) { add_flash(effect); return; }
 
-    const bool is_on_shot = goes_with_thing && kinds_.count(glow::whom(effect)) && kinds_[glow::whom(effect)] == KIND_SHOT;
+    // Asked of the thing itself: a shot that is only a light has no model, and is not among those of the view
+    const bool is_on_shot = goes_with_thing && kind_of(&g_cpu, glow::whom(effect)) == KIND_SHOT;
     const V3 way = is_on_shot ? way_of(glow::whom(effect)) : V3{0, -1, 0};
     const float size = (float)(s16)seen_effect::size(effect);
-    if (look == BULLET_PICTURE) {
+    const bool is_ball = look == SPIKED_BALL && is_on_shot;   // of a better weapon; as a sign it is that of who runs faster
+    if (look == BULLET_PICTURE || is_ball) {
+        constexpr float OF_BULLET = .8f, OF_BALL = .57f;   // of its picture
         add(effect, place, [&](Shapes& shapes) {
-            effect_shapes::add_solid_along(shapes, hd::BULLET, place, size * .8f, way);
+            effect_shapes::add_solid_along(shapes, is_ball ? hd::SPIKED_BULLET : hd::BULLET, place, size * (is_ball ? OF_BALL : OF_BULLET), way);
         });
         return;
     }
     if (look >= FIREBALL_FIRST && look <= FIREBALL_LAST) { add(effect, place, [&](Shapes& shapes) { add_fireball(shapes, place, way, size * .42f); }); return; }
     if (look == SOFT_LIGHT && is_on_shot) {
         constexpr u32 THROWN[] = {19, 42};         // the types of shot that are thrown and shine; of the others a ball of fire has its light already
-        const u32 type = shot_type::number(shot::type(glow::whom(effect)));
+        const u32 type = shots::known_as(shot::type(glow::whom(effect)), ShotAspect::TRAIL);
         if (std::find(std::begin(THROWN), std::end(THROWN), type) == std::end(THROWN)) return;
     }
 
@@ -170,15 +177,8 @@ void Effects::add_effect(u32 effect) {
     case MEAT: draw_figure(CHOP); return;
     default: break;
     }
+    // the game gives its effects no other look
     if (const hd::Power what = risen(look); what != hd::POWERS) add(effect, sprite.at, [&](Shapes& shapes) { add_risen(shapes, sprite, what); });
-    else add_with_its_picture(effect, sprite);
-}
-
-// One the port has no drawing for keeps the picture it has in video memory, as the game lays it on (ENG 8008E858)
-void Effects::add_with_its_picture(u32 effect, const Sprite& sprite) {
-    const bool is_half_seen = seen_effect::primitive(effect) & seen_effect::SEE_THROUGH;
-    const PictureOnCard picture = {seen_effect::look(effect), sprite.at, sprite.size, seen_effect::colour(effect), is_half_seen, seen_effect::blend(effect)};
-    drawing_.pictured({effect, 0}, {sprite.at.x, -sprite.at.y, sprite.at.z}, picture_on(watcher_.card_along_picture(sprite.turned), picture));
 }
 
 // One of the flames of who burns, or of a thing on fire
@@ -205,7 +205,7 @@ void Effects::add_smoke_of(u32 effect) {
     const Rgb colour = colour_of(seen_effect::colour(effect));
     const float most = strongest(colour);
     Smoke smoke{};
-    smoke.is_grown = seen_effect::routines(effect) == effects::CLOUD_ROUTINES;
+    smoke.is_grown = seen_effect::routines(effect) == effect_types::CLOUD.mark;
     smoke.seed = seed_of(effect);
     if (seen_effect::blend(effect) == seen_effect::TAKEN_AWAY) smoke.of = Smoke::SOOT;
     else if (colour.r > 2 * colour.b) smoke.of = Smoke::FIRE;
@@ -257,7 +257,7 @@ void Effects::add_flash(u32 effect) {
     sprite.turned = 0;
     sprite.size *= .84f * std::min(1.f, strongest(colour_of(seen_effect::colour(effect))) / FULL_COLOUR);
     const auto leaves_here = [&](u32 one) {
-        return small_effect::routines(one) == effects::BOLT_ROUTINES && small_effect::age(one) && small_effect::look(one) < effects::BOLT_LOOKS &&
+        return small_effect::routines(one) == small_effect_types::BOLT.mark && small_effect::age(one) && small_effect::look(one) < effects::BOLT_LOOKS &&
                BOLTS[small_effect::look(one)].drawing == BEAM && len(beginning_of(one) - sprite.at) < BESIDE;
     };
     const auto beam = std::find_if(scene_.small_effects.begin(), scene_.small_effects.end(), leaves_here);
@@ -336,10 +336,10 @@ void Effects::add_glow_at_edge(u32 glow) {
 
 void Effects::add_small_effect(u32 effect) {
     const u32 kind = small_effect::routines(effect);
-    if (kind == effects::BURST_ROUTINES) add_wave(effect);
-    else if (kind == effects::GLOW_ROUTINES) add_glow_at_edge(effect);
-    else if (kind == effects::BOLT_ROUTINES) add_bolt(effect);
-    else if (kind == effects::PIECE_ROUTINES) {
+    if (kind == small_effect_types::BURST.mark) add_wave(effect);
+    else if (kind == small_effect_types::EDGE_GLOW.mark) add_glow_at_edge(effect);
+    else if (kind == small_effect_types::BOLT.mark) add_bolt(effect);
+    else if (kind == small_effect_types::PIECE.mark) {
         const V3 speed = place_at(small_effect::speed.at(effect, 0));
         const Shard shard = {place_at(effect), speed, colour_of(small_effect::colour(effect)), small_effect::age(effect), small_effect::look(effect)};
         add(effect, shard.at, [&](Shapes& shapes) { add_shard(shapes, shard); });

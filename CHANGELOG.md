@@ -3,15 +3,31 @@
 ## Unreleased
 
 ### Added
+- **New 3D models of our own** for the HD look, as simple as the originals but with round edges: all the tanks, the motorbike, the jeep,
+  the bicycle, the laser bike, the snowmobile, the golf cart, the moon buggy, the bulldozer, the bus,
+  the hovers, the saucers, the walkers, the big boss, the planes, the microlite, the jump jets, the helicopter and both stealth bombers,
+  with the missiles and bombs they carry. They are as large as before and drive the same,
+  but now their wheels roll and their tracks run as they go.
+  The animals, the ghost and the other characters are ours too, in flat comic tones like the Buddies. The **trees, palms, cactuses, rocks,
+  snow and the moon's mushrooms** have them as well, and so do the **houses, the church, the post office, the farm, the windmill, the dog house, the tent and the
+  mechs' hall**: all stand where they stood, and a map full of trees is drawn faster.
+  The statues, the temples, what is Japanese, the furniture and the small things have them too.
+  So do the pair of Buddies in the biplane, the four glass towers, the mittens of who throws snowballs,
+  the hangar, the house of cake, the building with the sphere, the generator, the charger, and the pillars, doors
+  and ruins of the story's square. The frozen scientist is round like the Buddies and wears the drawing he had.
 - **Story Mode is a game of its own**: it opens the game as it was in 0.19, with its menus, its look and your saves, while Online and
   Offline Battle run in the new one. The first time, battles are ready first and the story gets ready in the background: its page
   shows how far it is. Custom weapons and Buddy packs are for battles only. It takes about 80 MB more on the disk.
 - The **launcher in Italian and Spanish**: *Language* (Settings, Game) is now one setting for the launcher and the game, and the
   launcher changes at once. During online play the port's notices and the match's menu are in it too. *Ask every time* is gone
-  from it. The patch notes, the names of maps and weapons and the level editor stay in English.
+  from it. The names of the weapons, vehicles and Buddies that crates can hold are translated too. The patch notes, the names of maps
+  and the level editor stay in English.
 - **Strength stars** in the launcher, for Offline Battle and rooms online: a handicap to even out a match. Each team gets 0 to 5, and
   the pop-up says what each number does, from full damage down to a sixth. The host gives them and everyone in the room sees them. All
   teams start with none. Online: every player needs this version.
+- **Battles of up to twelve teams**, players and computer teams together, in every type of battle, on custom levels with that many
+  bases (*Computer teams* in Offline Battle and in rooms online; six of them people). More than 36 Buddies in all bring the
+  extended limits. Online: every player needs this version.
 - **Battle limits** in the launcher, for Offline Battle and rooms online: *Original* keeps the game's own, *Extended* leaves room
   for up to 200 crates on the map instead of 45, 64 vehicles and turrets instead of 18, 256 shots in the air instead of 70, 192
   things on the ground to pick up instead of 48, and more smoke and sparks, without slowing the battle down. The host picks. How
@@ -23,8 +39,7 @@
   (`weapon_set` in `teambuddies.ini`); a custom level can bring its own in its `.tbmap`; online the host's set is everyone's. A set can
   also give a weapon **its own colours** and **its own 3D model** (`tools/hd_arm_obj.py` makes one from an OBJ file, `tools/hd_textured_obj.py` one with a **picture on it**, as round and detailed as you like), and add up to four
   **new weapons** that replace none of the game's, for the crates of a custom level; a weapon can fire a shot that is seen as another weapon's (a Gatling that throws grenades), and what it fires can have a look of its own in flight too. A new weapon can have a **picture of its own** in the HUD. Several sets can be on at once, and their new weapons come from the crates of any battle: two crates side by side, four in a square. A set can also have
-  **new power-ups** made of effects that combine (docs/POWERUPS.md). Sets are played with the **HD graphics** only: the launcher asks to turn them
-  on before such a battle (also when the game runs with the software renderer, without a restart), and an online room starts once every player has them on. The launcher has a **Weapons** page: every weapon you made or added (also by dropping a `.tbweapons` file on the window), with an *Edit* button that opens the weapon workshop of the level editor on it.
+  **new power-ups** made of effects that combine (docs/POWERUPS.md). The launcher has a **Weapons** page: every weapon you made or added (also by dropping a `.tbweapons` file on the window), with an *Edit* button that opens the weapon workshop of the level editor on it.
   You bring them into battles with **sets of your own**: a set says what each pile of crates builds, the bigger piles of the 3 x 3 pads too, from your weapons and the game's weapons, vehicles and Buddies, and starts from any of the game's sets. Yours are on top of the *Toys* of Offline Battle and of the rooms you host, where everyone plays with it. Online: every player needs
   this version.
 - **HD models in custom levels** (docs/TBMAP_FORMAT.md, `hd/`): a level can bring 3D models of its own with a picture on them, made in
@@ -54,6 +69,15 @@
   while two or more others play on. In a room made through the match server, with a battle picked in the launcher.
 
 ### Changed
+- **The sounds, voices and music of battles** are ordinary sound files now, which the launcher makes from your disc together with the game,
+  in every language. They take about 670 MB more on the disk. The songs of some maps no longer run on into a piece of another one at
+  their end, and a custom level's own music goes round without a gap.
+- **Online and Offline Battle are always in HD**, on a graphics card with Direct3D 12 or Vulkan. Where neither starts, the launcher says so
+  before you play and what to do about it; if the graphics card stops during a battle, the game closes and the launcher tells you
+  why. **Story Mode** keeps its choice between the original look and HD: the switch is on its page, and the renderer, the texture
+  filters and the rest of the original look are in Settings, *Story*. Online: every player needs this version.
+- **A battle loads sooner**, and the loading screen stays until the ground is there, with a bar that goes to its end. A custom level's own
+  `loading.png` is shown as sharp as it was drawn, no longer cut down to the console's colours and size.
 - **Offline Battle** opens at once: the page shows the battles without the game waiting unseen behind it, and *Start battle* opens
   the game straight on the one you picked. *Set up battle* is gone: the choices are there as soon as you open the page.
 - **HD graphics know how far away things are**: what is nearer hides what is behind it, also when the game draws them the other way

@@ -1,5 +1,6 @@
 // hud_hd.h - the battle HUD's pieces (hud_hd.cpp); hud_modern.cpp places them
 #pragma once
+#include "toy_picture.h"
 #include "vector_art.h"
 
 float hud_hd_unit(double picture_h); // window pixels a unit of the drawings: 1080 units are the picture's height at hud_scale 100
@@ -23,6 +24,7 @@ void hd_counters(VecPic& p, float u, const HdCounter* c, int n);
 void hd_timer(VecPic& p, float u, const std::string& text);
 void hd_menu_button(VecPic& p, float u, bool hot);
 void hd_name(VecPic& p, float u, const std::string& name, u32 colour);
+std::string latin1(const char* utf8); // hud_modern.cpp: a nickname as the letters of the port's font
 
 struct HdRow { std::string name, ping; u32 name_rgb, ping_rgb; int team, health, buddies; bool out; }; // health < 0: not shown
 void hd_players(VecPic& p, float u, const std::vector<HdRow>& rows);
@@ -35,12 +37,8 @@ struct HdPod {
     bool hit = false;         // the white flash
     float puff = -1;          // gone up in a puff: 0 just now to 1 over; the capsule is not drawn
     HdIcon badge = HD_NONE;
-    HdIcon item = HD_NONE;    // what it carries: one of the port's icons, or the game's picture
-    const u32* item_px = nullptr;
-    int item_w = 0, item_h = 0;
-    int toy = -1;             // or its toy id, tried first, with the sprite's name and CRC (hd_item)
-    const char* sprite = nullptr;
-    u32 crc = 0;
+    HdIcon item = HD_NONE;    // what it carries: one of the port's icons,
+    ToyPicture toy;           // or a toy (hd_item), tried first
 };
 // A row holds six capsules; a larger team has two rows of smaller ones, the last six on top. All in units of hd_pods_unit
 const int HD_PODS_IN_ROW = 6;
@@ -64,54 +62,11 @@ struct HdBlip {
 // radius: half its width; square: the whole map for 3 or 4 players on one screen; alarm: this player's base is hit
 void hd_radar(VecPic& p, float u, float radius, const std::vector<HdBlip>& blips, bool alarm = false, bool square = false);
 
-// hd_items.cpp: a toy's picture by its id; false: not known. For the ids with more than one: the name of its sprite and
-// the CRC-32 (zlib) of the sprite's words in VRAM, row by row, low byte first (0: not known)
-bool hd_item(VecPic& p, int toy, const char* sprite, u32 crc, float x, float y, float size, int team = 0);
+// hd_items.cpp: a toy's picture; false: there is no such toy
+bool hd_item(VecPic& p, const ToyPicture& its, float x, float y, float size, int team = 0);
 bool hd_picture(VecPic& p, const char* name, float x, float y, float size, bool mega = false); // by the port's own name for it
 void hd_buddy(VecPic& p, float x, float y, float k, int team, bool dim = false); // the whole of one, 140 x 190, its feet at the bottom
 
-// hd_menu.cpp: the game's menus (front end). What the game's own routines were asked to draw in a frame,
-// in the game's places (640 x 256), drawn again over the whole window; the words of its pictures are the port's
-struct HdMenuPic {
-    int n;                    // the game's number of the picture
-    float x, y, w, h;         // its top left corner and size
-    int toy = -1;             // a toy's picture (57 to 237): its id, with the sprite's name and CRC (hd_item)
-    const char* sprite = nullptr;
-    u32 crc = 0;
-    std::string name;         // a map's name plate with a name of its own (the players' maps)
-    std::string key;          // a button's (246 to 253): the key that stands for it; empty: the pad's button,
-                              // drawn from px when that is set (another kind of pad)
-    const u32* px = nullptr;  // the game's picture, for one the port has no drawing of
-    int pw = 0, ph = 0;
-};
-struct HdMenuText { std::string s; float x, y, w, h; bool selected = false; u32 colour = 0xFFFFFF; int align = 0; bool scroll = false;
-                    int typed = 0; }; // the letters' box; align: -1 left, 1 right; scroll: cut at HdMenu::win; typed: the name on TEAM EDIT, see HD_NAME
-enum { HD_NAME = 1, HD_NAME_CHOSEN = 2, HD_NAME_MARK = 4 };                                             // it is the row in use; its last letter is marked now
-struct HdMenuBar { float x, y, w, h, value; };                                                       // 0 to 1
-// screens of the other overlays, numbers of the port's own: a mission's words (GET READY too), the park and the awards (only
-// the words, over the game's 3D scene) and a loading picture
-enum { HD_BRIEFING = 100, HD_PARK, HD_LOADING };
-constexpr float HD_BRIEFING_SIZE = 40, HD_BRIEFING_WIDE = 1110; // its letters and its lines, 1440 to the screen
-struct HdMenu {
-    int state = -1;           // the game's number of the screen (800D18B4) or one of those; -1: another one, text only
-    int title = -1;           // HD_BRIEFING, HD_LOADING: the number of its title's words (hd_menu_words.inc)
-    std::string name;         // HD_LOADING: the map, when there is one
-    float win[4] = {};        // HD_BRIEFING: the window its words scroll in (x, y, w, h)
-    int task = -1;            // HD_LOADING: the mission whose tasks are listed (hd_tasks.inc)
-    int lang = 0;             // 0 English, 1 Italian, 2 Spanish
-    std::vector<HdMenuPic> pics;
-    std::vector<HdMenuText> texts;
-    std::vector<HdMenuBar> bars;
-    float sel[4] = {};        // the box in the gold frame (x, y, w, h), w = 0: none
-};
-const char* hd_menu_word(int n, int lang); // of hd_menu_words.inc or the disc's level names; nullptr: none
-void hd_menu_levels();                      // reads those names, the first time
-std::string hd_two_lines(std::string s);
-float hd_button(VecPic& p, float u, const HdMenuPic& q, float x, float y); // one of its buttons round x, y; returns its width in pixels; h 0: only that
-void hd_menu(VecPic& p, int w, int h, const HdMenu& m); // the window's size; call it when something changed, not each frame
-bool hd_menu_dark(const HdMenu& m); // its ground is black
-// hd_medal.cpp: the story's medals, in the game's order: complete, all of it, wrong brothers, sheep sucker, mad mechs, pound, moon, incomplete
-bool hd_medal(VecPic& p, int n, float x, float y, float size);
 void hd_boss(VecPic& p, float u, const std::string& word, const std::vector<float>& bosses, const std::vector<float>& others); // a mission's boss, or two, how full from 0 to 1, and the smaller ones with it
 
 // hd_say.cpp: the battle's big words (GO!!, YOU LOSE), a letter each: its middle, its height (a capital's) and its turn, in pixels

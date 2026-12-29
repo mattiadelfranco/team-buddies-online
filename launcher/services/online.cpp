@@ -467,6 +467,15 @@ int room_link_open() {
     return ntohs(a.sin_port);
 }
 
+std::vector<std::string> room_link_args(int port) {
+#ifdef _WIN32
+    const long number = (long)GetCurrentProcessId();
+#else
+    const long number = (long)getpid();
+#endif
+    return {"--background", "--control", std::to_string(port), "--launcher", std::to_string(number)};
+}
+
 bool room_link_poll(RoomView& v) {
     if (s_link == INVALID_SOCKET) return false;
     char buf[8192];
@@ -526,12 +535,9 @@ bool room_link_poll(RoomView& v) {
         else if (k == "players") r.players = i;
         else if (k == "pick") {
             const std::vector<std::string> p = split(val, ',');
-            for (size_t j = 0; j < p.size() && j < 9; j++) r.pick[j] = atoi(p[j].c_str());
+            for (size_t j = 0; j < p.size() && j < std::size(r.pick); j++) r.pick[j] = atoi(p[j].c_str());
         }
-        else if (k == "custom") r.custom = i != 0;
-        else if (k == "nohd") parse_list(val, r.no_hd);
-        else if (k == "hd") r.hd = i != 0;
-        else if (k == "canhd") r.can_hd = i != 0;
+        else if (k == "stars") tbmap::stars_from_text(val, r.stars);
         else if (k == "slot") parse_list(val, r.slot);
         else if (k == "ping") parse_list(val, r.ping);
         else if (k == "regs") { // an older game does not say: guests

@@ -26,21 +26,6 @@ void clear_leftovers() {
     memset(g_scratch, 0, view_ours::DISTANCE_TO_PICTURE % sizeof g_scratch);
 }
 
-// Nothing the console does by itself comes in between while this lives, and its clock does not move
-class TimeStandsStill {
-public:
-    TimeStandsStill() : cycles_(g_cycles), next_event_(g_next_event) { g_next_event = ~0ull; }
-    ~TimeStandsStill() {
-        g_cycles = cycles_;
-        g_next_event = next_event_;
-    }
-    TimeStandsStill(const TimeStandsStill&) = delete;
-    TimeStandsStill& operator=(const TimeStandsStill&) = delete;
-
-private:
-    u64 cycles_, next_event_;
-};
-
 }  // namespace
 
 void battle_save(std::vector<u8>& bytes) {
@@ -86,7 +71,6 @@ void BattleReplay::put_back(u32 step) {
 }
 
 void BattleReplay::play_again(CPU* c, const std::function<void()>& put_pads) {
-    const TimeStandsStill no_time_passes;
     const CPU at_fixed_point = *c;
     put_pads();
     match_turn_rules(c);
@@ -104,15 +88,6 @@ u64 BattleReplay::fingerprint(u32 step) const {
         print = (print ^ word) * FACTOR;
     }
     return print;
-}
-
-u32 BattleReplay::put_sounds_right(CPU* c) {
-    const TimeStandsStill no_time_passes;
-    const CPU at_fixed_point = *c;
-    const InsideTheStep step(c, INSIDE_THE_TURN);
-    const u32 changed = sounds_put_right(c, heard_);
-    *c = at_fixed_point;
-    return changed;
 }
 
 // ---------------------------------------------------------------- the test harness
@@ -163,7 +138,7 @@ void battle_replay_test_step() {
             if (again != turn - back) replay.keep(again);
             replay.play_again(&g_cpu, [&] { put_pads_of_turn(played_with[again % TURNS_KEPT]); });
         }
-        sounds_changed += replay.put_sounds_right(&g_cpu);
+        sounds_changed += replay.put_sounds_right();
         constexpr u32 BETWEEN_REPORTS = 500;
         if (++corrections % BETWEEN_REPORTS == 0)
             plog("battle replay: went back %u times, %u steps each; %u sounds were not the same\n", corrections, back, sounds_changed);

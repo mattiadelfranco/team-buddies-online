@@ -1,8 +1,10 @@
-// view_camera.cpp - the rewrite, family OURS_VIEW: how a view's camera moves. In each of its modes it has a place it looks
+// view_camera.cpp - how a view's camera moves. In each of its modes it has a place it looks
 // at (its focus) and wants to be so far behind that, so high over it and on a certain side of it; a step brings it a part
 // of the way there. The rules ask what a view sees and a shaking camera takes random numbers, so online play depends on it.
 #include "view_camera.h"
+#include "game/battle/maths/calculations.h"
 #include "game/console/psx.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/battle/buddies/units.h"
 #include "view_frame.h"
 #include <algorithm>
@@ -12,7 +14,6 @@ namespace {
 
 using shots::Vector;
 
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);     // (x, z) -> the angle of that direction
 const u32 PAD_OF_PLAYER_1 = ra(0x8004A904u);      // u32, PAD_UP and the like
 constexpr s32 WHOLE_TURN = 4096;
 constexpr s32 VIEW_APART = WHOLE_TURN / camera::VIEWS;
@@ -27,16 +28,6 @@ Vector turned_and_moved(const Vector& v, u32 angle, const Vector& by) {
     return {clamp_16(by.x + ((way.z * x + way.x * z) >> 12)), clamp_16(by.y + y), clamp_16(by.z + ((way.z * z - way.x * x) >> 12))};
 }
 
-// The same turn and move in the console's geometry unit, for the next thing that is drawn
-void load_turn_and_move(u32 angle, const Vector& by) {
-    constexpr u32 ONE_IN_MATRIX = 4096, LOW_HALF = 0xFFFF;
-    const Flat way = direction_at(angle);
-    const u32 rows[] = {(u32)way.z & LOW_HALF, (u32)way.x & LOW_HALF, ONE_IN_MATRIX, (u32)-way.x & LOW_HALF, (u32)way.z & LOW_HALF};
-    u32 control = 0;                              // its first five registers are the turn, two numbers each; then comes the move
-    for (const u32 numbers : rows) gte_write_ctrl(control++, numbers);
-    for (const s32 number : {by.x, by.y, by.z}) gte_write_ctrl(control++, (u32)number);
-}
-
 // On a big map a place can stand past the edge, at the one number of 16 bits that cannot be negated: one more, then
 Vector kept_negatable(const Vector& v) {
     if (!MAP_BIG) return v;
@@ -48,7 +39,7 @@ s32 bound(u32 of) { return (s16)mem_read16(of); }
 // ---------------------------------------------------------------- the modes
 // Where it looks at a unit's face, from in front of it. When the ground is in the way there, or the place is off the map,
 // it is the unit that turns.
-Vector look_at_face(CPU* c, u32 the_camera, u32 followed, Picture picture) {
+Vector look_at_face(u32 the_camera, u32 followed) {
     constexpr u32 TURN_OF_UNIT = 64;
     constexpr s32 HIGHEST = -5120, UP = 256;
     const auto turn_unit = [&] {
@@ -73,13 +64,7 @@ Vector look_at_face(CPU* c, u32 the_camera, u32 followed, Picture picture) {
     camera::turn_wanted.set(the_camera, (facing + HALF_TURN) & ANGLE_MASK);
     camera::flags.set(the_camera, camera::GOES_AT_ONCE);
 
-    if (const std::optional<Vector> ground = ground_between(shots::vector_at(the_camera + camera::POSITION), stands)) {
-        if (picture == IS_DRAWN) {
-            // The game shows it with the unit's turn and place still loaded and not the camera's, so on the screen it is
-            // anywhere but there
-            load_turn_and_move(facing, stands);
-            show_ground_in_way(c, *ground);
-        }
+    if (ground_between(shots::vector_at(the_camera + camera::POSITION), stands)) {
         if (camera::up_wanted(the_camera) < HIGHEST) turn_unit();
         else camera::up_wanted.set(the_camera, camera::up_wanted(the_camera) - UP);
     }
@@ -110,7 +95,7 @@ struct Aim {
     bool moves = true;          // whether it goes after that at all
 };
 
-Aim aim(CPU* c, u32 the_camera, u32 followed, Picture picture) {
+Aim aim(u32 the_camera, u32 followed) {
     // With nothing to follow it keeps the focus it has. With something, a mode without a word on it leaves none.
     Aim to = {followed ? NOWHERE : shots::vector_at(the_camera + camera::FOCUS)};
     const auto look_from_chosen_side = [&] { camera::turn_wanted.set(the_camera, camera::angle(the_camera) * VIEW_APART); };
@@ -148,7 +133,7 @@ Aim aim(CPU* c, u32 the_camera, u32 followed, Picture picture) {
         to.focus = shots::vector_at(camera::place(the_camera));
         break;
     case camera::LOOKS_AT_FACE:
-        to.focus = look_at_face(c, the_camera, followed, picture);
+        to.focus = look_at_face(the_camera, followed);
         break;
     default: break;
     }
@@ -197,26 +182,26 @@ void go_at_once(u32 the_camera, u32 followed, const Vector& to) {
 }
 
 // Its eye and its angles, from what it looks at and how far from that it is
-void put_eye(CPU* c, u32 the_camera) {
+void put_eye(u32 the_camera) {
     const u32 eye = the_camera + camera::POSITION;
     shots::copy_place(the_camera + camera::LAST_POSITION, eye);
     shots::copy_place(the_camera + camera::LAST_ANGLES, camera::angles.at(the_camera, 0));
     const s32 up = camera::up(the_camera), back = camera::back(the_camera);
     const u32 turn = (u32)camera::turn(the_camera);
     shots::write_vector(eye, kept_negatable(turned_and_moved({0, up, -back}, turn, shots::vector_at(the_camera + camera::FOCUS))));
-    const u32 tilt = shots::call_game(c, ROUTINE_ANGLE_OF, (u32)up, (u32)back);
+    const u32 tilt = maths::angle_of(up, back);
     camera::tilt.set(the_camera, (s32)tilt);
     shots::set(camera::angles, the_camera, {(s32)tilt, (s32)turn, 0});
 }
 
-void shake(CPU* c, u32 the_camera) {
+void shake(u32 the_camera) {
     constexpr s32 PART_OF_ANGLE = 2;              // as a shift
     const u16 steps = camera::shaking_steps(the_camera);
     if (!steps) return;
     camera::shaking_steps.set(the_camera, (u16)(steps - 1));
     const s32 size = (s16)camera::shaking(the_camera);
     if (!size) return;
-    const auto either_way = [&] { return (s32)shots::random_number(c) % size - size / 2; };
+    const auto either_way = [&] { return (s32)maths::random_number() % size - size / 2; };
     const u32 eye = the_camera + camera::POSITION;
     for (const Field<s16>& number : {position::x, position::y, position::z}) number.set(eye, (s16)(number(eye) + either_way()));
     camera::angles.set(the_camera, 2, (s16)(camera::angles(the_camera, 2) + (either_way() >> PART_OF_ANGLE)));
@@ -227,8 +212,8 @@ struct Manner { s32 speed, back, up; };           // both speeds: 4096 is at onc
 
 } // namespace
 
-void move_camera(CPU* c, u32 the_camera, u32 followed, Picture picture) {
-    Aim to = aim(c, the_camera, followed, picture);
+void move_camera(CPU* c, u32 the_camera, u32 followed) {
+    Aim to = aim(the_camera, followed);
     const s32 least_x = bound(LEAST_X), end_x = bound(END_X), least_z = bound(LEAST_Z), end_z = bound(END_Z);
     if (camera::flags(the_camera) & camera::LOOKS_ABOUT) {
         to.focus.x = looked_about(to.focus.x, camera::about_x, the_camera, least_x, end_x);
@@ -239,10 +224,10 @@ void move_camera(CPU* c, u32 the_camera, u32 followed, Picture picture) {
     if (to.moves) {
         if (camera::flags(the_camera) & camera::GOES_AT_ONCE) go_at_once(the_camera, followed, to.focus);
         else glide(the_camera, to.focus);
-        put_eye(c, the_camera);
+        put_eye(the_camera);
     }
-    shake(c, the_camera);
-    find_matrices(c, the_camera);
+    shake(the_camera);
+    find_matrices(the_camera);
 }
 
 void set_mode(u32 of, u32 mode) {
@@ -273,17 +258,12 @@ void set_mode(u32 of, u32 mode) {
     }
 }
 
-// ---------------------------------------------------------------- the game's routines
-// ENG 800A1F9C (a camera, camera::Mode)
-void set_camera_mode(CPU* c) { set_mode(c->r[4], c->r[5]); }
-
-// ENG 800A2098 (a camera, what it follows or 0): one step of it
-void step_camera(CPU* c) { move_camera(c, c->r[4], c->r[5], IS_DRAWN); }
-
-// ENG 800A2AD8 (a camera, -> where to write what it is to look at, the unit it follows)
-void aim_at_face(CPU* c) {
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void set_camera_mode(CPU* c) { set_mode(c->r[4], c->r[5]); }                    // ENG 800A1F9C
+void step_camera(CPU* c) { move_camera(c, c->r[4], c->r[5]); }                  // ENG 800A2098
+void aim_at_face(CPU* c) {                                                      // ENG 800A2AD8 (.., -> where to write what it looks at, ..)
     const u32 to = c->r[5];
-    shots::write_vector(to, look_at_face(c, c->r[4], c->r[6], IS_DRAWN));
+    shots::write_vector(to, look_at_face(c->r[4], c->r[6]));
 }
 
 } // namespace view_ours

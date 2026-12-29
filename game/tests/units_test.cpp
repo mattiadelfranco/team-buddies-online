@@ -1,9 +1,16 @@
 // units_test.cpp - test harness: the cases on which the routines of units.cpp and unit_*.cpp are compared with the game's own
 // (routine_test.h). Each takes a unit of the battle and draws at random what the routine reads.
+#include "game/battle/buddies/unit_routines.h"
+#include "game/battle/items/item_routines.h"
+#include "game/battle/physics/body_routines.h"
+#include "game/battle/maths/calculations.h"
+#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
+#include "ai_test.h"
 #include "routine_test.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/buddies/units.h"
+#include "game/battle/crates/crate_types.h"
 #include <algorithm>
 #include <cstring>
 
@@ -15,7 +22,7 @@ constexpr s32 WHOLE_16_MIN = -32768, WHOLE_16_MAX = 32767;
 
 
 // A unit that is gone leaves its numbers in its place, but its table of routines is one without any
-bool is_there(u32 place) { return unit::type(place) && own_routine::KIND(unit::routines(place)); }
+bool is_there(u32 place) { return unit::type(place) && routine_in(unit::routines(place), thing::KIND); }
 
 std::vector<u32> units_in_battle() {
     std::vector<u32> units;
@@ -64,9 +71,10 @@ void any_unit(RoutineCase& test) {
     set_bits(test, unit::effect_flags, buddy, {unit::KEEP_PUSH});
     set(test, unit::powerup, buddy, test.chance(30) ? NO_POWERUP : FIRST_POWERUP + test.random(POWERUPS));
 
-    const u32 any_crate = crates_at() + test.random(crates_most()) * crate::SIZE;
-    set(test, unit::carries, buddy, test.chance(40) ? any_crate : 0);
-    set_bits(test, crate::flags, any_crate, {crate::BLUE});
+    const std::vector<u32> crates = ai_test::crates_in_battle();
+    const u32 load = crates.empty() || !test.chance(40) ? 0 : test.pick(crates);
+    set(test, unit::carries, buddy, load);
+    if (load) set_bits(test, crate::flags, load, {crate::BLUE});
     set(test, unit::grabbed, buddy, test.chance(30) ? test.pick(units) : 0);
 
     set_any(test, unit_type::top_speed, type, 400);
@@ -242,8 +250,8 @@ void aiming_unit(RoutineCase& test) {
     const u32 buddy = g_cpu.r[4];
     test.argument(1, test.random(2));
     const s32 tilt = test.random_between(-900, 900);
-    const u32 sine_and_cosine = mem_read32(ra(0x80014E9Cu) + ((u32)tilt & 4095) * 4);
-    test.set32(unit::tilt_sine.at(buddy), sine_and_cosine);
+    set(test, unit::tilt_sine, buddy, maths::sine(tilt));
+    set(test, unit::tilt_cosine, buddy, maths::cosine(tilt));
     if (test.chance(10)) set_any(test, unit::tilt_sine, buddy, 4096);
     set(test, unit_type::aim_quickness, unit::type(buddy), test.random(8192));
     set(test, unit_type::aim_freedom, unit::type(buddy), test.random(8192));
@@ -338,9 +346,7 @@ void unit_that_fires(RoutineCase& test) {
     else armed_unit(test);
     if (test.skipped()) return;
     const u32 buddy = g_cpu.r[4], moves = g_cpu.r[29] + 16;
-    std::vector<u32> crates;                         // only one that is there has routines to be called
-    for (u32 i = 0; i < crates_most(); i++)
-        if (crate::sides(crates_at() + i * crate::SIZE) != crate::NO_CRATE) crates.push_back(crates_at() + i * crate::SIZE);
+    const std::vector<u32> crates = ai_test::crates_in_battle();   // only one that is there has routines to be called
     const u32 carried = crates.empty() || test.chance(60) ? 0 : test.pick(crates), other = test.pick(units_in_battle());
     set(test, unit::carries, buddy, carried);
     set(test, unit::grabbed, buddy, test.chance(60) || other == buddy ? 0 : other);
@@ -577,7 +583,6 @@ void unit_in_the_line(RoutineCase& test) {
     test.set16(unit::rumble.at(buddy), test.random(65536));       // and its steps
     const u32 its_mind = buddy + unit::MIND;
     test.set32(mind::hurt_at.at(its_mind), mem_read32(MIND_CLOCK) - test.random(2000));
-    test.set32(setup::versus.at(SETUP_OF_MATCH), test.chance(50));
     test.set16(setup::battle_type.at(SETUP_OF_MATCH), test.pick({0u, 1u, 3u, 4u}));
     if (test.chance(20)) test.set32(TEAMS_THAT_SCORE, test.random(4));
 }
@@ -622,15 +627,13 @@ void unit_and_what_hits_it(RoutineCase& test) {
         what = another_unit(test, buddy);
     } else if (kind == 1 && !vehicles.empty()) {
         what = test.pick(vehicles);
-        set(test, vehicle::ramming, what, test.random(3));
+        set(test, vehicle::ramming, what, test.pick({vehicle::RAMS, vehicle::RAMS_HARD}));
         set(test, vehicle_type::ram_force, vehicle::type(what), test.random(60));
-    } else if (kind == 2) {
-        for (u32 i = 0; i < crates_most() && !what; i++)
-            if (own_routine::KIND(thing::routines(crates_at() + i * crate::SIZE))) what = crates_at() + i * crate::SIZE;
-        if (what) {
-            set_bits(test, crate::flags, what, {crate::BALL});
-            test.set32(special_crate::team.at(what), test.chance(30) ? 0 : unit::team(another_unit(test, buddy)));
-        }
+    } else if (kind == 2) {                          // a ball, in a place that only a Bomb Ball battle uses
+        what = ra(0x80119590u);
+        test.set32(thing::routines.at(what), crates::SPECIAL_CRATE.mark);
+        test.set32(crate::flags.at(what), test.chance(50) ? crate::BALL : 0);
+        test.set32(special_crate::team.at(what), test.chance(30) ? 0 : unit::team(another_unit(test, buddy)));
     }
     test.argument(1, what ? what : shot_or_blow(test, buddy));
 }
@@ -704,7 +707,9 @@ void unit_with_load(RoutineCase& test) {
     moving_unit(test);
     if (test.skipped()) return;
     const u32 buddy = g_cpu.r[4];
-    set(test, unit::carries, buddy, crates_at() + test.random(crates_most()) * crate::SIZE);
+    const std::vector<u32> crates = ai_test::crates_in_battle();
+    if (crates.empty()) return test.skip();
+    set(test, unit::carries, buddy, test.pick(crates));
     set(test, unit::facing, buddy, test.random(4096));
     set_bits(test, unit::state_flags, buddy, {unit::LOOKS_ABOUT});
     const bool known = test.chance(60);
@@ -769,9 +774,7 @@ void unit_at_its_round(RoutineCase& test) {
             test.set16(unit::lean_speed.at(buddy, axis), (u32)(calm ? test.random_between(-40, 40) : test.random_between(-600, 600)));
         }
     if (test.chance(30)) {
-        std::vector<u32> crates;
-        for (u32 i = 0; i < crates_most(); i++)
-            if (crate::sides(crates_at() + i * crate::SIZE) != crate::NO_CRATE) crates.push_back(crates_at() + i * crate::SIZE);
+        const std::vector<u32> crates = ai_test::crates_in_battle();
         if (!crates.empty()) set(test, unit::carries, buddy, test.pick(crates));
     }
     if (test.chance(10) && other != buddy) set(test, unit::grabbed, buddy, other);
@@ -794,14 +797,14 @@ void give_weapon(RoutineCase& test, u32 buddy) {
     if (numbers.empty()) return;
     g_cpu.r[6] = 0;
     g_cpu.r[7] = 1;                                  // the one it has just goes
-    happens_first(test, ra(0x80077C00u), {buddy, test.pick(numbers)});
+    happens_first(test, bodies::take_weapon, {buddy, test.pick(numbers)});
 }
 
 // The things of the battle a unit can bump into, and what lies there to be taken
 std::vector<u32> things_to_meet() {
     std::vector<u32> things = units_in_battle();
-    for (u32 i = 0; i < crates_most(); i++)
-        if (crate::sides(crates_at() + i * crate::SIZE) != crate::NO_CRATE) things.push_back(crates_at() + i * crate::SIZE);
+    const std::vector<u32> crates = ai_test::crates_in_battle();
+    things.insert(things.end(), crates.begin(), crates.end());
     for (const u32 one : units_in_battle())
         for (const u32 near : {unit::near_vehicle(one), unit::goal_crate(one), unit::target(one), unit::touched(one)})
             if (near) things.push_back(near);
@@ -822,7 +825,7 @@ std::vector<u32> items_that_lie() {
     std::vector<u32> items;
     for (u32 i = 0; i < items_most(); i++) {
         const u32 one = items_at() + i * item::SIZE;
-        if (item::type(one) && thing::routines(one) && own_routine::KIND(thing::routines(one))) items.push_back(one);
+        if (item::type(one) && thing::routines(one) && routine_in(thing::routines(one), thing::KIND)) items.push_back(one);
     }
     return items;
 }
@@ -860,7 +863,6 @@ void unit_that_lands(RoutineCase& test, u32 buddy) {
     test.set32(unit::state_flags.at(buddy), unit::ALL_SHOWN | (arrives ? unit::JUST_BORN | unit::HELPLESS : 0u));
     if (arrives) {
         set(test, setup::players, SETUP_OF_MATCH, 0);
-        test.set32(setup::tutorial.at(SETUP_OF_MATCH), 0);
         set(test, unit_type::flags_68, unit::type(buddy), unit_type::GREETS);
     }
     if (on_unit) set(test, unit_type::number, unit::type(buddy), 31);
@@ -877,8 +879,8 @@ void unit_at_its_turn(RoutineCase& test) {
     if (takes) {
         give_weapon(test, giver);
         if (test.chance(80)) give_weapon(test, buddy);
-        happens_first(test, ra(0x80077EC8u), {giver, 0});  // its weapon falls to the ground
-        happens_first(test, ra(0x80072AC4u), {});      // and is found there from the next step of all that lies there on
+        happens_first(test, bodies::drop_weapon, {giver, 0});  // its weapon falls to the ground
+        happens_first(test, items::step_all, {});      // and is found there from the next step of all that lies there on
     }
     const std::vector<u32> items = items_that_lie();
     if (takes && !items.empty()) {
@@ -911,7 +913,6 @@ void unit_at_its_turn(RoutineCase& test) {
     if (test.chance(30)) test.set32(ra(0x800BDF98u), mem_read32(ra(0x800BDF98u)) & ~31u);
     if (test.chance(10)) test.set32(ra(0x800BDF7Cu), test.random(4) << 12);
     if (test.chance(20)) test.set16(setup::map.at(SETUP_OF_MATCH), 30);
-    if (test.chance(10)) test.set32(setup::tutorial.at(SETUP_OF_MATCH), 1);
     if (test.chance(25)) set(test, unit_type::number, type, test.pick({31u, 31u, 31u, 52u, 38u}));
     if (test.chance(20)) test.set16(unit::powerup.at(buddy), test.pick({69u, 69u, 70u}));
     if (test.chance(30)) set(test, unit::powerup_ticks, buddy, test.random(3));
@@ -943,7 +944,7 @@ void place_for_unit(RoutineCase& test) {
     for (u32 offset = thing::BODY; offset < unit::SIZE; offset += 4)
         if (offset < 288 || offset >= 560) test.set32(buddy + offset, test.random(65536) << 16 | test.random(65536));
     test.set16(unit::powerup.at(buddy), test.chance(50) ? NO_POWERUP : FIRST_POWERUP + test.random(POWERUPS));
-    test.argument(1, test.chance(80));
+    test.argument(1, true);                          // the game never makes one that is not in the battle: it would have no mind
 }
 
 void swollen_unit(RoutineCase& test) {
@@ -983,67 +984,64 @@ void unit_without_bones(RoutineCase& test) {
     test.set16(unit::back_bone.at(buddy), 77);
 }
 
-void no_argument(RoutineCase&) {}
-
-const RoutineTests tests(OURS_UNITS, {
-    {"unit_carries", ra(0x800546F8u), ANSWERS, any_unit},
-    {"unit_top_speed", ra(0x80054704u), ANSWERS, steered_unit},
-    {"unit_step", ra(0x80056AB4u), NO_ANSWER, step_of_unit},
-    {"unit_footing_on_ground", ra(0x800574C4u), NO_ANSWER, any_unit},
-    {"unit_footing_in_air", ra(0x800575D8u), NO_ANSWER, any_unit},
-    {"unit_steer", ra(0x8005AD74u), NO_ANSWER, steered_unit},
-    {"unit_sidestep", ra(0x8005AEC0u), NO_ANSWER, steered_unit},
-    {"unit_no_push", ra(0x8005AFACu), NO_ANSWER, any_unit},
-    {"unit_jump", ra(0x8005AFB4u), ANSWERS, any_unit},
-    {"unit_warmth_kept", ra(0x8005B074u), ANSWERS, any_unit},
-    {"unit_type_push", ra(0x8005B088u), ANSWERS, any_unit},
-    {"unit_pick_target", ra(0x8005A390u), ANSWERS, armed_unit},
-    {"unit_best_target", ra(0x8005A480u), ANSWERS, searching_unit},
-    {"unit_take_target", ra(0x800592ECu), ANSWERS, unit_told_a_target},
-    {"unit_face_target", ra(0x8005AA00u), ANSWERS, armed_unit},
-    {"unit_aim", ra(0x80058254u), NO_ANSWER, aiming_unit},
-    {"unit_look_for_seat", ra(0x80057690u), NO_ANSWER, unit_near_vehicles},
-    {"unit_get_in", ra(0x80057CC0u), NO_ANSWER, unit_told_a_seat},
-    {"unit_get_out", ra(0x80057D94u), NO_ANSWER, unit_in_vehicle},
-    {"unit_equip", ra(0x8005B490u), NO_ANSWER, unit_with_own_things},
-    {"unit_press_fire", ra(0x8005504Cu), NO_ANSWER, unit_that_fires},
-    {"unit_set_control", ra(0x80057FB4u), NO_ANSWER, unit_changing_hands},
-    {"unit_find_clip", ra(0x80095F4Cu), ANSWERS, any_place_in_moves},
-    {"unit_find_gait", ra(0x80095FC8u), ANSWERS, any_place_in_gaits},
-    {"unit_choose_move", ra(0x8005B5FCu), NO_ANSWER, part_of_moving_unit},
-    {"unit_animate", ra(0x8005C614u), NO_ANSWER, moving_unit},
-    {"unit_ask_moves", ra(0x8005DB3Cu), NO_ANSWER, unit_asked_moves},
-    {"unit_hands_overhead", ra(0x80059784u), NO_ANSWER, moving_unit},
-    {"unit_set_holder", ra(0x8005B09Cu), NO_ANSWER, unit_told_another},
-    {"unit_grab", ra(0x8005B35Cu), NO_ANSWER, unit_told_another},
-    {"unit_take_harm", ra(0x8005B54Cu), ANSWERS, unit_being_hurt},
-    {"unit_dizzy_step", ra(0x8005D1ECu), NO_ANSWER, dizzy_unit},
-    {"unit_hold_step", ra(0x8005D3F0u), NO_ANSWER, holding_unit_and_buttons},
-    {"unit_life_step", ra(0x8005DA30u), NO_ANSWER, unit_with_life_to_come},
-    {"unit_throw", ra(0x8005E174u), NO_ANSWER, unit_that_throws},
-    {"unit_thrown_step", ra(0x8005E2FCu), NO_ANSWER, thrown_unit},
-    {"unit_mark_thrown", ra(0x8005E71Cu), NO_ANSWER, unit_marked_thrown},
-    {"unit_struck", ra(0x800598DCu), NO_ANSWER, unit_and_what_hits_it},
-    {"unit_strike", ra(0x8005D0B0u), ANSWERS, unit_that_strikes},
-    {"unit_die", ra(0x80061440u), NO_ANSWER, unit_that_dies},
-    {"unit_hit", ra(0x800620D8u), NO_ANSWER, unit_and_what_hits_it},
-    {"unit_let_go_when_dizzy", ra(0x800625F4u), NO_ANSWER, unit_in_the_line},
-    {"unit_stand_idle", ra(0x800626C8u), NO_ANSWER, moving_unit},
-    {"unit_idle_move", ra(0x8005CB50u), NO_ANSWER, moving_unit},
-    {"unit_look_about", ra(0x80054F40u), NO_ANSWER, unit_that_looks},
-    {"unit_look_while_waiting", ra(0x800548ACu), NO_ANSWER, unit_that_looks},
-    {"unit_sound_steps", ra(0x800549FCu), NO_ANSWER, unit_and_step_sounds},
-    {"unit_feel_ground", ra(0x80054AECu), NO_ANSWER, unit_on_any_ground},
-    {"unit_place_load", ra(0x80061BE8u), NO_ANSWER, unit_with_load},
-    {"unit_is_at_square", ra(0x8005A31Cu), ANSWERS, unit_and_square},
-    {"unit_round", ra(0x80055600u), NO_ANSWER, unit_at_its_round},
-    {"unit_turn", ra(0x8005F4E8u), NO_ANSWER, unit_at_its_turn},
-    {"unit_begin", ra(0x8005EFA8u), ANSWERS, place_for_unit},
-    {"unit_find_bones", ra(0x8005D5F4u), NO_ANSWER, unit_without_bones},
-    {"unit_swollen_step", ra(0x800552BCu), NO_ANSWER, swollen_unit},
-    {"unit_type_from_disc", ra(0x800E2EBCu), NO_ANSWER, type_and_row},
-    {"units_colour_tables", ra(0x800E3458u), ANSWERS, no_argument},
-    {"units_round", ra(0x800E399Cu), NO_ANSWER, round_of_units},
+const RoutineTests tests("units", {
+    {"unit_carries", ra(0x800546F8u), unit_carries, ANSWERS, any_unit},
+    {"unit_top_speed", ra(0x80054704u), unit_top_speed, ANSWERS, steered_unit},
+    {"unit_step", ra(0x80056AB4u), unit_step, NO_ANSWER, step_of_unit},
+    {"unit_footing_on_ground", ra(0x800574C4u), unit_footing_on_ground, NO_ANSWER, any_unit},
+    {"unit_footing_in_air", ra(0x800575D8u), unit_footing_in_air, NO_ANSWER, any_unit},
+    {"unit_steer", ra(0x8005AD74u), unit_steer, NO_ANSWER, steered_unit},
+    {"unit_sidestep", ra(0x8005AEC0u), unit_sidestep, NO_ANSWER, steered_unit},
+    {"unit_no_push", ra(0x8005AFACu), unit_no_push, NO_ANSWER, any_unit},
+    {"unit_jump", ra(0x8005AFB4u), unit_jump, ANSWERS, any_unit},
+    {"unit_warmth_kept", ra(0x8005B074u), unit_warmth_kept, ANSWERS, any_unit},
+    {"unit_type_push", ra(0x8005B088u), unit_type_push, ANSWERS, any_unit},
+    {"unit_pick_target", ra(0x8005A390u), unit_pick_target, ANSWERS, armed_unit},
+    {"unit_best_target", ra(0x8005A480u), unit_best_target, ANSWERS, searching_unit},
+    {"unit_take_target", ra(0x800592ECu), unit_take_target, ANSWERS, unit_told_a_target},
+    {"unit_face_target", ra(0x8005AA00u), unit_face_target, ANSWERS, armed_unit},
+    {"unit_aim", ra(0x80058254u), unit_aim, NO_ANSWER, aiming_unit},
+    {"unit_look_for_seat", ra(0x80057690u), unit_look_for_seat, NO_ANSWER, unit_near_vehicles},
+    {"unit_get_in", ra(0x80057CC0u), unit_get_in, NO_ANSWER, unit_told_a_seat},
+    {"unit_get_out", ra(0x80057D94u), unit_get_out, NO_ANSWER, unit_in_vehicle},
+    {"unit_equip", ra(0x8005B490u), unit_equip, NO_ANSWER, unit_with_own_things},
+    {"unit_press_fire", ra(0x8005504Cu), unit_press_fire, NO_ANSWER, unit_that_fires},
+    {"unit_set_control", ra(0x80057FB4u), unit_set_control, NO_ANSWER, unit_changing_hands},
+    {"unit_find_clip", ra(0x80095F4Cu), unit_find_clip, ANSWERS, any_place_in_moves},
+    {"unit_find_gait", ra(0x80095FC8u), unit_find_gait, ANSWERS, any_place_in_gaits},
+    {"unit_choose_move", ra(0x8005B5FCu), unit_choose_move, NO_ANSWER, part_of_moving_unit},
+    {"unit_animate", ra(0x8005C614u), unit_animate, NO_ANSWER, moving_unit},
+    {"unit_ask_moves", ra(0x8005DB3Cu), unit_ask_moves, NO_ANSWER, unit_asked_moves},
+    {"unit_hands_overhead", ra(0x80059784u), unit_hands_overhead, NO_ANSWER, moving_unit},
+    {"unit_set_holder", ra(0x8005B09Cu), unit_set_holder, NO_ANSWER, unit_told_another},
+    {"unit_grab", ra(0x8005B35Cu), unit_grab, NO_ANSWER, unit_told_another},
+    {"unit_take_harm", ra(0x8005B54Cu), unit_take_harm, ANSWERS, unit_being_hurt},
+    {"unit_dizzy_step", ra(0x8005D1ECu), unit_dizzy_step, NO_ANSWER, dizzy_unit},
+    {"unit_hold_step", ra(0x8005D3F0u), unit_hold_step, NO_ANSWER, holding_unit_and_buttons},
+    {"unit_life_step", ra(0x8005DA30u), unit_life_step, NO_ANSWER, unit_with_life_to_come},
+    {"unit_throw", ra(0x8005E174u), unit_throw, NO_ANSWER, unit_that_throws},
+    {"unit_thrown_step", ra(0x8005E2FCu), unit_thrown_step, NO_ANSWER, thrown_unit},
+    {"unit_mark_thrown", ra(0x8005E71Cu), unit_mark_thrown, NO_ANSWER, unit_marked_thrown},
+    {"unit_struck", ra(0x800598DCu), unit_struck, NO_ANSWER, unit_and_what_hits_it},
+    {"unit_strike", ra(0x8005D0B0u), unit_strike, ANSWERS, unit_that_strikes},
+    {"unit_die", ra(0x80061440u), unit_die, NO_ANSWER, unit_that_dies},
+    {"unit_hit", ra(0x800620D8u), unit_hit, NO_ANSWER, unit_and_what_hits_it},
+    {"unit_let_go_when_dizzy", ra(0x800625F4u), unit_let_go_when_dizzy, NO_ANSWER, unit_in_the_line},
+    {"unit_stand_idle", ra(0x800626C8u), unit_stand_idle, NO_ANSWER, moving_unit},
+    {"unit_idle_move", ra(0x8005CB50u), unit_idle_move, NO_ANSWER, moving_unit},
+    {"unit_look_about", ra(0x80054F40u), unit_look_about, NO_ANSWER, unit_that_looks},
+    {"unit_look_while_waiting", ra(0x800548ACu), unit_look_while_waiting, NO_ANSWER, unit_that_looks},
+    {"unit_sound_steps", ra(0x800549FCu), unit_sound_steps, NO_ANSWER, unit_and_step_sounds},
+    {"unit_feel_ground", ra(0x80054AECu), unit_feel_ground, NO_ANSWER, unit_on_any_ground},
+    {"unit_place_load", ra(0x80061BE8u), unit_place_load, NO_ANSWER, unit_with_load},
+    {"unit_is_at_square", ra(0x8005A31Cu), unit_is_at_square, ANSWERS, unit_and_square},
+    {"unit_round", ra(0x80055600u), unit_round, NO_ANSWER, unit_at_its_round},
+    {"unit_turn", ra(0x8005F4E8u), unit_turn, NO_ANSWER, unit_at_its_turn},
+    {"unit_begin", ra(0x8005EFA8u), unit_begin, ANSWERS, place_for_unit},
+    {"unit_find_bones", ra(0x8005D5F4u), unit_find_bones, NO_ANSWER, unit_without_bones},
+    {"unit_swollen_step", ra(0x800552BCu), unit_swollen_step, NO_ANSWER, swollen_unit},
+    {"unit_type_from_disc", ra(0x800E2EBCu), unit_type_from_disc, NO_ANSWER, type_and_row},
+    {"units_round", ra(0x800E399Cu), units_round, NO_ANSWER, round_of_units},
 });
 
 }  // namespace

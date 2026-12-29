@@ -1,7 +1,9 @@
 // shots_test.cpp - test harness: the cases on which the routines of shots_*.cpp are compared with the game's own
 // (routine_test.h). A battle often has no shot in the air, so each case makes one up: three places of the list of shots
 // stand for the shot, for its type and for the places and directions a routine is given. All is put back after a case.
+#include "game/battle/weapons/shot_routines.h"
 #include "game/recompiled/region.h"
+#include "game/battle/vehicles/vehicle_types.h"
 #include "routine_test.h"
 #include "game/battle/weapons/shots.h"
 
@@ -350,14 +352,9 @@ void sector_to_search(RoutineCase& test) {
 
 // A vehicle where the battle has none on the map: what the shots ask of one, and nothing else
 u32 made_up_vehicle(RoutineCase& test) {
-    constexpr u32 PLACES = 3, TABLE = 560, TYPE = 512;   // it is longer than a shot; its table and its type lie within it
-    const u32 vehicle_at = place_in_list(shots_most() - 3 - PLACES), table = vehicle_at + TABLE;
-    const u32 ANSWERS_3 = ra(0x8010DF08u);         // sort_of_third_blow, and KIND_VEHICLE is 3
-    for (const u32 entry : {shots::KIND, shots::PERSON, shots::IS_HIT}) {
-        test.set32(table + entry * 8, 0);
-        test.set32(table + entry * 8 + 4, ANSWERS_3);
-    }
-    test.set32(thing::routines.at(vehicle_at), table);
+    constexpr u32 PLACES = 3, TYPE = 512;                // it is longer than a shot; its type lies within it
+    const u32 vehicle_at = place_in_list(shots_most() - 3 - PLACES);
+    test.set32(thing::routines.at(vehicle_at), vehicles_ours::types().front()->mark);
     test.set32(vehicle::type.at(vehicle_at), vehicle_at + TYPE);
     test.set32(vehicle::gunner.at(vehicle_at), 0);
     set_vector(test, vehicle_at + thing::BODY + body::POSITION, WHOLE_16_MAX);
@@ -602,74 +599,75 @@ void shot_that_touches(RoutineCase& test) {
 // what the battle has at this step
 void nothing_to_prepare(RoutineCase&) {}
 
-const RoutineTests tests(OURS_SHOTS, {
-    {"damage", ra(0x80108500u), ANSWERS, any_shot},
-    {"burn_fuse", ra(0x80108BE8u), ANSWERS, any_shot},
-    {"direction", ra(0x80109938u), NO_ANSWER, vector_in_registers},
-    {"slow_by_drag", ra(0x80109CC0u), NO_ANSWER, any_shot},
-    {"gain_speed", ra(0x8010A050u), NO_ANSWER, any_shot},
-    {"lose_speed", ra(0x8010A140u), NO_ANSWER, any_shot},
-    {"follow_velocity", ra(0x8010A1D4u), NO_ANSWER, any_shot},
-    {"stop", ra(0x8010A6D8u), NO_ANSWER, any_shot},
-    {"angles_to_look_along", ra(0x8010A73Cu), NO_ANSWER, vector_in_registers},
-    {"bend_path", ra(0x8010A8CCu), NO_ANSWER, shot_with_heading},
-    {"square_to_both", ra(0x8010AB3Cu), ANSWERS, two_directions},
-    {"send_off", ra(0x8010C12Cu), NO_ANSWER, shot_to_send_off},
-    {"add_push", ra(0x8010C194u), NO_ANSWER, shot_that_hits},
-    {"take_place", ra(0x80106E34u), ANSWERS, nothing_to_prepare},
-    {"make_and_launch", ra(0x80106EA0u), ANSWERS, weapon_that_fires},
-    {"step_all", ra(0x80106F58u), NO_ANSWER, nothing_to_prepare},
-    {"give_place_back", ra(0x80107024u), NO_ANSWER, shot_to_end},
-    {"make", ra(0x8010779Cu), ANSWERS, any_place},
-    {"make_unused", ra(0x801077FCu), ANSWERS, any_place},
-    {"end", ra(0x80107868u), NO_ANSWER, shot_to_end},
-    {"tell_kind", ra(0x80107930u), ANSWERS, any_shot},
-    {"tell_sort", ra(0x80107938u), ANSWERS, any_shot},
-    {"launch", ra(0x80107988u), ANSWERS, shot_to_launch},
-    {"forget", ra(0x80109C40u), NO_ANSWER, shot_that_forgets},
-    {"leave_battle", ra(0x8010A030u), NO_ANSWER, shot_to_end},
-    {"end_blow", ra(0x8010D230u), NO_ANSWER, shot_to_end},
-    {"make_blow", ra(0x8010D284u), ANSWERS, any_place},
-    {"end_second_blow", ra(0x8010DC90u), NO_ANSWER, shot_to_end},
-    {"make_second_blow", ra(0x8010DCE4u), ANSWERS, any_place},
-    {"end_third_blow", ra(0x8010DD20u), NO_ANSWER, shot_to_end},
-    {"make_third_blow", ra(0x8010DD74u), ANSWERS, any_place},
-    {"end_blast", ra(0x8010DF10u), NO_ANSWER, shot_to_end},
-    {"make_blast", ra(0x8010DF64u), ANSWERS, any_place},
-    {"forget_striker", ra(0x8010DBCCu), NO_ANSWER, shot_that_forgets},
-    {"launch_blast", ra(0x8010DFE0u), ANSWERS, shot_to_launch},
-    {"end_puddle", ra(0x8010E104u), NO_ANSWER, shot_to_end},
-    {"make_puddle", ra(0x8010E1A0u), ANSWERS, any_place},
-    {"launch_puddle", ra(0x8010E1E0u), ANSWERS, shot_to_launch},
-    {"blow_damage", ra(0x8010D2F4u), ANSWERS, any_blow},
-    {"strike", ra(0x8010D334u), NO_ANSWER, blow_to_strike},
-    {"first_place", ra(0x8010D39Cu), NO_ANSWER, any_blow},
-    {"step_blow", ra(0x8010D5A0u), ANSWERS, any_blow},
-    {"move_blow", ra(0x8010D704u), NO_ANSWER, any_blow},
-    {"sort_of_blow", ra(0x8010D8F0u), ANSWERS, any_blow},
-    {"blow_touches", ra(0x8010D8F8u), ANSWERS, any_blow},
-    {"spark", ra(0x8010DC0Cu), NO_ANSWER, blow_on_thing},
-    {"sort_of_second_blow", ra(0x8010DD18u), ANSWERS, any_blow},
-    {"third_blow_touches", ra(0x8010DDA8u), ANSWERS, any_third_blow},
-    {"sort_of_third_blow", ra(0x8010DF08u), ANSWERS, any_blow},
-    {"step_blast", ra(0x8010E010u), ANSWERS, any_blast},
-    {"blast_touches", ra(0x8010E04Cu), ANSWERS, any_blast},
-    {"step_puddle", ra(0x8010E298u), ANSWERS, any_puddle},
-    {"best_in_list", ra(0x801085F8u), ANSWERS, list_to_search},
-    {"best_in_sector", ra(0x80108AB0u), ANSWERS, sector_to_search},
-    {"find_prey", ra(0x80108B4Cu), ANSWERS, any_seeker},
-    {"meet_ground", ra(0x80108C54u), NO_ANSWER, shot_at_ground},
-    {"seek", ra(0x801091C0u), NO_ANSWER, shot_that_seeks},
-    {"stay_on_map", ra(0x80109E78u), ANSWERS, any_flying},
-    {"move", ra(0x8010A264u), NO_ANSWER, any_flying},
-    {"place_body", ra(0x8010B7E0u), NO_ANSWER, any_flying},
-    {"leave_fire", ra(0x8010C2E4u), NO_ANSWER, any_flying},
-    {"step", ra(0x80107B3Cu), ANSWERS, shot_with_step},
-    {"leave_weapon", ra(0x8010B81Cu), NO_ANSWER, shot_that_leaves},
-    {"burst", ra(0x8010CBE8u), NO_ANSWER, shot_that_bursts},
-    {"step_ray", ra(0x8010AC74u), ANSWERS, any_ray},
-    {"strike_at_once", ra(0x8010C390u), NO_ANSWER, any_beam},
-    {"shot_touches", ra(0x8010B484u), ANSWERS, shot_that_touches},
+const RoutineTests tests("shots", {
+    {"damage", ra(0x80108500u), shots::damage, ANSWERS, any_shot},
+    {"burn_fuse", ra(0x80108BE8u), shots::burn_fuse, ANSWERS, any_shot},
+    {"direction", ra(0x80109938u), shots::direction, NO_ANSWER, vector_in_registers},
+    {"slow_by_drag", ra(0x80109CC0u), shots::slow_by_drag, NO_ANSWER, any_shot},
+    {"gain_speed", ra(0x8010A050u), shots::gain_speed, NO_ANSWER, any_shot},
+    {"lose_speed", ra(0x8010A140u), shots::lose_speed, NO_ANSWER, any_shot},
+    {"follow_velocity", ra(0x8010A1D4u), shots::follow_velocity, NO_ANSWER, any_shot},
+    {"stop", ra(0x8010A6D8u), shots::stop, NO_ANSWER, any_shot},
+    {"angles_to_look_along", ra(0x8010A73Cu), shots::angles_to_look_along, NO_ANSWER, vector_in_registers},
+    {"bend_path", ra(0x8010A8CCu), shots::bend_path, NO_ANSWER, shot_with_heading},
+    {"square_to_both", ra(0x8010AB3Cu), shots::square_to_both, ANSWERS, two_directions},
+    {"send_off", ra(0x8010C12Cu), shots::send_off, NO_ANSWER, shot_to_send_off},
+    {"add_push", ra(0x8010C194u), shots::add_push, NO_ANSWER, shot_that_hits},
+    {"take_place", ra(0x80106E34u), shots::take_place, ANSWERS, nothing_to_prepare},
+    {"make_and_launch", ra(0x80106EA0u), shots::make_and_launch, ANSWERS, weapon_that_fires},
+    {"step_all", ra(0x80106F58u), shots::step_all, NO_ANSWER, nothing_to_prepare},
+    {"give_place_back", ra(0x80107024u), shots::give_place_back, NO_ANSWER, shot_to_end},
+    {"make", ra(0x8010779Cu), shots::make, ANSWERS, any_place},
+    {"make_unused", ra(0x801077FCu), shots::make_unused, ANSWERS, any_place},
+    {"end", ra(0x80107868u), shots::end, NO_ANSWER, shot_to_end},
+    {"tell_kind", ra(0x80107930u), shots::tell_kind, ANSWERS, any_shot},
+    {"is_no_blow", ra(0x8010C114u), shots::is_no_blow, ANSWERS, any_shot},
+    {"tell_sort", ra(0x80107938u), shots::tell_sort, ANSWERS, any_shot},
+    {"launch", ra(0x80107988u), shots::launch, ANSWERS, shot_to_launch},
+    {"forget", ra(0x80109C40u), shots::forget, NO_ANSWER, shot_that_forgets},
+    {"leave_battle", ra(0x8010A030u), shots::leave_battle, NO_ANSWER, shot_to_end},
+    {"end_blow", ra(0x8010D230u), shots::end_blow, NO_ANSWER, shot_to_end},
+    {"make_blow", ra(0x8010D284u), shots::make_blow, ANSWERS, any_place},
+    {"end_second_blow", ra(0x8010DC90u), shots::end_second_blow, NO_ANSWER, shot_to_end},
+    {"make_second_blow", ra(0x8010DCE4u), shots::make_second_blow, ANSWERS, any_place},
+    {"end_third_blow", ra(0x8010DD20u), shots::end_third_blow, NO_ANSWER, shot_to_end},
+    {"make_third_blow", ra(0x8010DD74u), shots::make_third_blow, ANSWERS, any_place},
+    {"end_blast", ra(0x8010DF10u), shots::end_blast, NO_ANSWER, shot_to_end},
+    {"make_blast", ra(0x8010DF64u), shots::make_blast, ANSWERS, any_place},
+    {"forget_striker", ra(0x8010DBCCu), shots::forget_striker, NO_ANSWER, shot_that_forgets},
+    {"launch_blast", ra(0x8010DFE0u), shots::launch_blast, ANSWERS, shot_to_launch},
+    {"end_puddle", ra(0x8010E104u), shots::end_puddle, NO_ANSWER, shot_to_end},
+    {"make_puddle", ra(0x8010E1A0u), shots::make_puddle, ANSWERS, any_place},
+    {"launch_puddle", ra(0x8010E1E0u), shots::launch_puddle, ANSWERS, shot_to_launch},
+    {"blow_damage", ra(0x8010D2F4u), shots::blow_damage, ANSWERS, any_blow},
+    {"strike", ra(0x8010D334u), shots::strike, NO_ANSWER, blow_to_strike},
+    {"first_place", ra(0x8010D39Cu), shots::first_place, NO_ANSWER, any_blow},
+    {"step_blow", ra(0x8010D5A0u), shots::step_blow, ANSWERS, any_blow},
+    {"move_blow", ra(0x8010D704u), shots::move_blow, NO_ANSWER, any_blow},
+    {"sort_of_blow", ra(0x8010D8F0u), shots::sort_of_blow, ANSWERS, any_blow},
+    {"blow_touches", ra(0x8010D8F8u), shots::blow_touches, ANSWERS, any_blow},
+    {"spark", ra(0x8010DC0Cu), shots::spark, NO_ANSWER, blow_on_thing},
+    {"sort_of_second_blow", ra(0x8010DD18u), shots::sort_of_second_blow, ANSWERS, any_blow},
+    {"third_blow_touches", ra(0x8010DDA8u), shots::third_blow_touches, ANSWERS, any_third_blow},
+    {"sort_of_third_blow", ra(0x8010DF08u), shots::sort_of_third_blow, ANSWERS, any_blow},
+    {"step_blast", ra(0x8010E010u), shots::step_blast, ANSWERS, any_blast},
+    {"blast_touches", ra(0x8010E04Cu), shots::blast_touches, ANSWERS, any_blast},
+    {"step_puddle", ra(0x8010E298u), shots::step_puddle, ANSWERS, any_puddle},
+    {"best_in_list", ra(0x801085F8u), shots::best_in_list, ANSWERS, list_to_search},
+    {"best_in_sector", ra(0x80108AB0u), shots::best_in_sector, ANSWERS, sector_to_search},
+    {"find_prey", ra(0x80108B4Cu), shots::find_prey, ANSWERS, any_seeker},
+    {"meet_ground", ra(0x80108C54u), shots::meet_ground, NO_ANSWER, shot_at_ground},
+    {"seek", ra(0x801091C0u), shots::seek, NO_ANSWER, shot_that_seeks},
+    {"stay_on_map", ra(0x80109E78u), shots::stay_on_map, ANSWERS, any_flying},
+    {"move", ra(0x8010A264u), shots::move, NO_ANSWER, any_flying},
+    {"place_body", ra(0x8010B7E0u), shots::place_body, NO_ANSWER, any_flying},
+    {"leave_fire", ra(0x8010C2E4u), shots::leave_fire, NO_ANSWER, any_flying},
+    {"step", ra(0x80107B3Cu), shots::step, ANSWERS, shot_with_step},
+    {"leave_weapon", ra(0x8010B81Cu), shots::leave_weapon, NO_ANSWER, shot_that_leaves},
+    {"burst", ra(0x8010CBE8u), shots::burst, NO_ANSWER, shot_that_bursts},
+    {"step_ray", ra(0x8010AC74u), shots::step_ray, ANSWERS, any_ray},
+    {"strike_at_once", ra(0x8010C390u), shots::strike_at_once, NO_ANSWER, any_beam},
+    {"shot_touches", ra(0x8010B484u), shots::shot_touches, ANSWERS, shot_that_touches},
 });
 
 }

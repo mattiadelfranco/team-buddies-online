@@ -15,19 +15,19 @@
 //   8000CC00 the crate settings of the battle type, with rows for the added zones: 40 bytes each
 // The teams' first units, the level's row with a slot for every team, are in the port's own memory (FIRST_UNITS).
 // A battle has as many teams as its map has bases, at most (its record in BATTLE SELECT's list; a custom level's by its
-// own bases, cdrom.cpp maps_table): battle_start.cpp and launcher_link.cpp see to it. So five to twelve teams play on custom
+// own bases, battle_list.cpp): battle_start.cpp and launcher_link.cpp see to it. So five to twelve teams play on custom
 // levels with that many, and no base is added; adding them (homes, the map variants) is left to the test harness below.
 // g_six must not change while a match runs: it is set at the machine reset that starts or ends an online session
 // (six_session), on with 5 or 6 players, or a battle on this PC with 5 to 12 teams, 1 to 4 players and computer teams
-// (six_offline, battle_start.cpp quick_resolve): there the players, their views and pads stay the game's own (s_mixed).
+// (six_offline, offline_battle.cpp quick_resolve): there the players, their views and pads stay the game's own (s_mixed).
 // Online with 2 to 4 players and computer teams, 5 to 12 teams in all, it is the same battle, but no reset lies before
 // the match: every machine turns g_six on as it begins, and off when it is over (six_online_teams).
-// With 5 or 6 players online: their pads are in a second multitap in port 2 (sio.cpp), pad slots 4 and 5.
+// With 5 or 6 players online: their pads are in a second multitap in port 2 (battle_pads.cpp), pad slots 4 and 5.
 // The battle's record knows four players; six_humans makes the match one of all the session's players,
 // a team each.
 // A battle's most buddies a team (g_team_max): 4 in the game, up to 12 here (tbmap.h, MOST_MEMBERS), the places a team has for its members. The
 // battle's own choice (battle_pick: the launcher's), else the custom level's ("buddies"), else 4. There are places for the
-// units of any number of teams (rec.h, TEAM_UNITS).
+// units of any number of teams (places_routines.h, TEAM_UNITS).
 //
 // A custom level made from a map for two teams, with 3 or 4 bases (six_hill_level, six_hill; g_six stays off): its teams 3
 // and 4 get first units; nothing else of the above.
@@ -38,12 +38,21 @@
 // work as the level's zone `like`, TB_SIX_SWAP=0 or 2: teams 1 and 2 (or 3 and 4) start at the added bases, TB_SIX_AUTO=1: players 3 to 6 walk and fight by themselves, 2: all six
 // chase each other, TB_SIX_VIEW=0..5 or "cycle": the view shown, TB_SIX_LOG=1: where the players are,
 // TB_SIX_BUDDIES=n: a crate with a buddy for a team every n steps, TB_SIX_KILL=n: a unit of teams 1 to 3 dies every n steps.
+#include "game/data/custom_level_routines.h"
+#include "game/data/custom_levels.h"
+#include "game/data/made_maps.h"
+#include "game/recompiled/game_call.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/console/psx.h"
 #include "game/platform/platform_common.h"
+#include "game/battle/items/items.h"
+#include "order_of_bases.h"
+#include "game/battle/map/ground_load.h"
+#include "game/battle/match/battle_options.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/battle/memory/team_table.h"
+#include "shared/team_colours.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -68,12 +77,12 @@ const u32 FIRST_UNITS = PORT_RAM + 0xEA000, FIRST_UNITS_BYTES = 0x4000;   // lai
 const u32 LAST_CRATE_STEP = FIRST_UNITS + FIRST_UNITS_BYTES, LAST_KILL_STEP = LAST_CRATE_STEP + 4;
 const u32 OPTIONS = ra(0x8004A9C4u), OPTIONS6 = 0x8000B340u;   // a player: u32 +12 button layout, +28 vibration, u8 +80 +84 camera
 const u32 GROUND = ra(0x800BB3F4u), FRAMES = ra(0x800BB3FCu), ANIMS = ra(0x800BB400u), ANIM_COUNT = ra(0x800BB404u), PAD_FRAMES = 0x8000B400u;
-const u32 PADS = ra(0x8004A904u), PAD_STATUS = ra(0x8004A994u), PAD_FLAGS = ra(0x8004A98Cu);   // 16 bytes a pad; a byte a pad
+const u32 PADS = ra(0x8004A904u);   // 16 bytes a pad
 const u32 MATCH_STEP = ra(0x800BDF98u);   // how many steps of the battle there have been
 const u32 OBJECTS = ra(0x800BB40Cu), OBJECT_COUNT = ra(0x800BE000u), OBJECT_SIZE = 244, SECTIONS = ra(0x800BE004u), RECORDS = 0x8000C000u;
 const u32 HEIGHTS = ra(0x800BB3E4u);   // the ground's vertices: 65 x 65, 8 bytes each, s16 +0 height
 const u32 UNITS = ra(0x8010C230u);   // the list of units (buddies and ghosts): u32 +4 in use
-int s_team_max = 0, s_team_max_map = -1;   // battle_pick: 0 none
+int s_team_max = 0;   // battle_pick: 0 none
 const u32 GHOSTS = ra(0x8004AA6Cu);  // the battle's GHOSTS (a Death Match's lives, 0 = OFF), as BATTLE SELECT's START set it
 const u32 ZONES = 0x8000C400u, ZONES_SIZE = 0x800, CRATES = 0x8000CC00u, CRATES_ROW = 40, MAX_ZONES = 16;
 const int PAD_OF[6] = {0, 4, 1, 2, 3, 5};   // test harness: player -> pad slot (players 1 and 2 keep the real pads)
@@ -97,23 +106,21 @@ bool more_than_the_game_has(int teams) { return teams > (int)TEAMS_BY_GAME && te
 bool one_player() { return mem_read16(CFG + 2) < 2 && !s_mixed; }
 
 // the teams that are not in the battle's record (test harness: 3 and up; a session: 5 and up) get a colour no other team has:
-// in a session the one session_battle.cpp picked for its player, if it is still free. There are eight; once each has its
-// team, those after it begin with them again
+// in a session the one session_battle.cpp picked for its player, if it is still free
 void colours() {
     u32 used = 0;
     const int own = s_session || s_mixed || s_hill_teams ? 4 : 2;
-    for (int i = 0; i < own; i++) used |= 1u << (team::colour(team_at(i)) & 15);
+    for (int i = 0; i < own; i++) used |= 1u << team::colour(team_at(i));
     for (int i = own; i < teams(); i++) {
         const int picked = i < s_session && i - own < 2 ? g_six_pick[i - own] : -1;
-        int k = six_colour(used, picked, 1);
-        if (k < 0) k = six_colour(used = 0, picked, 1);
+        const int k = free_team_colour(used, picked);
         used |= 1u << k;
         team::colour.set(team_at(i), (u32)k);
     }
     if (s_session) {   // for the tests: the colours in the match against the ones picked
         char s[48];
         int n = 0;
-        for (int i = 0; i < teams() && n < 40; i++) n += snprintf(s + n, sizeof s - n, " %u", team::colour(team_at(i)) & 15);
+        for (int i = 0; i < teams() && n < 40; i++) n += snprintf(s + n, sizeof s - n, " %u", team::colour(team_at(i)));
         plog("six: team colours%s (picked %d, %d)\n", s, g_six_pick[0], g_six_pick[1]);
     }
 }
@@ -230,7 +237,7 @@ struct MapVariant {
 #include "game/battle/map/map_variants.inc"
 
 const MapVariant* variant() {
-    if (mem_read16(CFG + 18) != 1 || extra_on() || pack_on()) return nullptr;   // Four Fords, custom levels: their base map's level too
+    if (mem_read16(CFG + 18) != 1 || made_maps::picked() || pack_on()) return nullptr;   // Four Fords, custom levels: their base map's level too
     const u16 level = mem_read16(CFG + 16);
     if (!g_six) return nullptr;
     for (const MapVariant& v : VARIANTS)
@@ -242,7 +249,7 @@ const MapVariant* variant() {
 // and what their drop zones are like
 int homes(int x, int z, Home* h, int* houses, int* like = nullptr, int* side = nullptr) {
     int n = 0, k = 0, l = 0, s = 0;
-    if (extra_on()) { x = 0; z = extra_index() == 2 ? 512 : 0; }
+    if (made_maps::picked()) { x = 0; z = made_maps::picked() == made_maps::GREAT_FLOOD ? 512 : 0; }
     for (const Map& q : MAPS)
         if (q.x == x && q.z == z) {
             for (n = 0; n < HOMES && (q.home[n].x || q.home[n].z); n++) h[n] = q.home[n];
@@ -304,8 +311,6 @@ int ground(int x, int z, const s16* hs = nullptr) {   // hs: heights of our own 
     return (p * (512 - fz) + q * fz) >> 18;
 }
 
-u64 s_match_at;   // the vblank after the last step of a match: the menus must not see the test pads
-
 u32 unit_of(int i) { return mem_read32(HUMANS + i * HUMAN_SIZE); }
 int ux(u32 u) { return (s16)mem_read16(u + 8); }
 int uy(u32 u) { return (s16)mem_read16(u + 12); }
@@ -340,12 +345,17 @@ u32 chase(int i, u32 n, u32 other) {
 // whether the battle's type has this (battle_trait)
 } // namespace
 
-// The team colours are 0 to 8; TEAM SELECT never gives 3, the grey of a team that is off.
-int six_colour(u32 used, int want, int dir) {
-    int k = want < 0 || want > 8 ? 0 : want;
-    for (int i = 0; i < 9; i++, k = (k + (dir < 0 ? 8 : 1)) % 9)
-        if (k != 3 && !((used >> k) & 1)) return k;
-    return -1;
+static_assert(std::size(team_colours::OF_TEAMS) == MOST_TEAMS, "a colour for each");
+// The first colour from `want` on, in the order that teams get them, that is not among those used; past the last of the disc's
+// come its first ones, and the port's only when all of those are used
+int free_team_colour(u32 used, int want) {
+    using namespace team_colours;
+    const auto is_free = [used](int colour) { return !(used >> colour & 1); };
+    const auto of_port = std::find_if(std::begin(OF_TEAMS), std::end(OF_TEAMS), is_of_port);
+    const auto wanted = std::lower_bound(std::begin(OF_TEAMS), of_port, want);
+    auto found = std::find_if(wanted, of_port, is_free);
+    if (found == of_port) found = std::find_if(std::begin(OF_TEAMS), std::end(OF_TEAMS), is_free);
+    return found == std::end(OF_TEAMS) ? -1 : *found;
 }
 
 // netplay.cpp, at the machine reset that starts an online session (its players) or ends one (0). A session decides
@@ -363,7 +373,7 @@ void six_session(int players) {
     if (s_session) plog("six: a session of %d players\n", s_session);
 }
 
-// battle_start.cpp, a battle on this PC with more teams than the game has (0: it is over), before the machine
+// offline_battle.cpp, a battle on this PC with more teams than the game has (0: it is over), before the machine
 // reset that comes with it
 void six_offline(int teams) {
     s_mixed_next = more_than_the_game_has(teams) ? teams : 0;
@@ -372,26 +382,18 @@ void six_offline(int teams) {
 
 int six_mixed_teams() { return s_mixed; }
 
-// battle_start.cpp: the battle that begins on BATTLE SELECT's map `map` has at most `most` buddies a team
-// (0: the map's own), and the extended limits or not: more than six a team need them, for what so many build and carry. Both count while that map is picked: battle_menu, every frame of the menus (-1: not in BATTLE
-// SELECT but on the main menu, the way to a story mission). Online every machine does both on the same frame.
-void battle_pick(int map, int most, bool more) {
+// battle_start.cpp: the battle that begins has `teams` teams of at most `most` buddies (0: the map's own), and the extended
+// limits or not: a battle of many buddies has them anyway (tbmap.h). Online every machine does it on the same frame.
+void battle_pick(int teams, int most, bool more) {
     s_team_max = tbmap::members_allowed(most) ? most : 0;
-    s_team_max_map = map;
-    constexpr int MOST_WITHOUT_MORE = 6;
-    more |= s_team_max > MOST_WITHOUT_MORE;
+    more |= tbmap::needs_extended_limits(teams, std::max(s_team_max, tbmap::FEWEST_MEMBERS));
     if (more && !g_battle_more) plog("six: the next battle has the extended limits\n");
     g_battle_more = more;
 }
-void battle_menu(int map) {
-    if (map == s_team_max_map) return;
-    s_team_max = 0;
-    g_battle_more = 0;
-}
-// GAME 800E4230: the battle's lists of units are about to be made (1), or unmade (0) where they were made
-void team_max_battle(u32 begins) {
-    if (!begins) return;
-    const int own = pack_team_max();
+// The battle's lists of units are about to be made
+void team_max_battle() {
+    const tbmap::Map* const level = custom_levels::picked();
+    const int own = level ? level->team_max : 0;
     g_team_max = s_team_max ? s_team_max : own ? own : tbmap::FEWEST_MEMBERS;
     if (g_team_max != tbmap::FEWEST_MEMBERS) plog("six: at most %d buddies a team in this battle\n", (int)g_team_max);
 }
@@ -411,16 +413,23 @@ void six_online_teams(int teams) {
     s_mixed = want;
     s_hill_teams = 0;
     g_six = want != 0;
-    if (want) six_options_init();
+    if (want) put_options_in_memory(g_settings.battle);   // the fifth and sixth player's too
     plog("six: online, %d teams in the next battle%s\n", want, want ? "" : ": the game's own again");
 }
 
+// Is the battle on a custom level made from a map with first units for two teams alone?
+static bool made_for_two_teams() {
+    constexpr int FOR_TWO[] = {0, 34, 37, 45};
+    const tbmap::Map* const level = custom_levels::picked();
+    return level && std::find(std::begin(FOR_TWO), std::end(FOR_TWO), level->base) != std::end(FOR_TWO);
+}
+
 // ENG 800A5BC0, the level's objects (before six_objects): is this a custom level made from a map with first units for two
-// teams (Battle Hill's), with more bases than that, played by 3 or 4 teams? Then the hooks of the added bases (recomp.cpp)
-// run with six_hill() until the next level, for the first units alone: the level has a base and a house for every team.
+// teams (Battle Hill's), with more bases than that, played by 3 or 4 teams? Then what is done for the added bases
+// is done with six_hill() until the next level, for the first units alone: the level has a base and a house for every team.
 bool six_hill_level() {
     s_hill_teams = 0;
-    if (!pack_two_teams()) return false;
+    if (!made_for_two_teams()) return false;
     const int bases = (int)mem_read32(base_list(8)), t = std::min((int)mem_read16(CFG + 4), std::min(bases, 4));
     if (t < 3) return false;
     s_hill_teams = t;
@@ -442,7 +451,7 @@ u8 s_new[4096], s_pure[4096];       // cells, from make_more_land() for ground_t
 
 bool more_land_on() {
     static const char* const e = hidden_run() ? getenv("TB_MORE_LAND") : nullptr;
-    if (extra_on() || pack_on()) return false;   // a custom level keeps the ground it was made with
+    if (made_maps::picked() || pack_on()) return false;   // a custom level keeps the ground it was made with
     return (g_six || (e && *e == '1')) && mem_read16(CFG + 16) == CHOCKS_WAHAY;
 }
 
@@ -644,34 +653,15 @@ bool variant_ground() {
 }
 } // namespace
 
-// the level loader's own steps, run again on the new grids (generated code, looked up by address: a build of another
-// region has no function of these names, and never gets here since its recompiled code carries no hooks)
-const u32 ENG_HEIGHT_BOUNDS = ra(0x800A7FBCu);   // the heights' bounds: a0, a1 = the 8 x 8 blocks' lowest and highest, a2 = the heights
-const u32 ENG_CELL_LIGHT = ra(0x800A74C0u);      // the light of the cells, from the heights and the tiles
-
 // ENG 800A5A88, loading a level: after the zone map (800A65BC). The heights, their bounds, the tiles, the animated cells
-// and the light (800A5AC8) are in already: change the grids, then work out the bounds and the light again. The CPU's
-// registers are as they were after, so the loader goes on as if nothing had happened.
-void six_more_land(CPU* c) {
+// and the light (800A5AC8) are in already: change the grids, then work out the bounds and the light again.
+void six_more_land() {
     const bool more = more_land_on() && make_more_land();
     if (more) ground_tiles();
     const bool var = variant_ground();   // after more land: the variant was laid out on the map with it
     if (!more && !var) return;
-    u32 r[32];
-    memcpy(r, c->r, sizeof r);
-    const u32 hi = c->hi, lo = c->lo;
-    c->r[4] = mem_read32(ra(0x800BB3ECu));
-    c->r[5] = mem_read32(ra(0x800BB3E8u));
-    c->r[6] = mem_read32(HEIGHTS);
-    const RecFn bounds = rec_lookup(ENG_HEIGHT_BOUNDS), light = rec_lookup(ENG_CELL_LIGHT);
-    if (!bounds || !light) { plog("six: the level loader's steps are not in this build\n"); memcpy(c->r, r, sizeof r); return; }
-    c->r[31] = ra(0x800A5A90u);
-    bounds(c);
-    c->r[31] = ra(0x800A5A90u);
-    light(c);
-    memcpy(c->r, r, sizeof r);
-    c->hi = hi;
-    c->lo = lo;
+    terrain::measure_all_blocks(mem_read32(ra(0x800BB3ECu)), mem_read32(ra(0x800BB3E8u)), mem_read32(HEIGHTS));
+    terrain::direct_squares();
 }
 
 // ENG 800A5BC0, the level's objects: their count has been stored; the names of the models (32 bytes each) and the
@@ -703,7 +693,7 @@ void six_objects(u32 names, u32 models) {
     homes((s16)mem_read16(list + 4), (s16)mem_read16(list + 6), h, &n);
     if (n > teams() - (int)bases) n = teams() - (int)bases;
     for (const auto& t : FORDS_TREES)   // Four Fords: room for the added houses, base 6's pad in view
-        if (extra_index() == 1 && t[0] < n)
+        if (made_maps::picked() == made_maps::FOUR_FORDS && t[0] < n)
             for (int i = 0; i < s_own_objects; i++) {
                 const u32 r = recs + (u32)i * 20;
                 if (mem_read16(r + 4) != (u16)((t[1] + 16384) >> 6) || mem_read16(r + 8) != (u16)((16384 - t[2]) >> 6)) continue;
@@ -761,7 +751,7 @@ void house_flat(int x, int z) {
 void six_ground() {
     for (int k = 0; k < s_houses * 2; k++) {
         const u32 o = object(s_own_objects + k);
-        if (!(k & 1) && extra_on()) house_flat((s16)mem_read16(o + 8), (s16)mem_read16(o + 12));
+        if (!(k & 1) && made_maps::picked()) house_flat((s16)mem_read16(o + 8), (s16)mem_read16(o + 12));
         mem_write16(o + 10, (u16)ground((s16)mem_read16(o + 8), (s16)mem_read16(o + 12)));
         plog("six: added %s at %d,%d,%d turn %u\n", k & 1 ? "flag pole" : "house", (s16)mem_read16(o + 8), (s16)mem_read16(o + 10),
              (s16)mem_read16(o + 12), mem_read16(o + 18));
@@ -784,23 +774,23 @@ void six_ground() {
     }
     plog("six: map variant: %d objects to the new ground\n", lifted);
 }
-// GAME 800E3214: the house (s4) and the flag pole (s6) the game found for base s3
-void six_house(CPU* c) {
-    const int k = c->r[19] < PAD_PLACES ? s_home_of[c->r[19]] : -1;
-    if (k >= 0) { c->r[20] = object(s_own_objects + k * 2); c->r[22] = object(s_own_objects + k * 2 + 1); }
-    else if (const MapVariant* v = variant(); v && c->r[19] < v->own && c->r[19] < 4) {   // the ones laid out for it
-        const s16* p = v->idx[c->r[19]];
-        if (p[0] >= 0 && p[0] < s_own_objects && p[1] >= 0 && p[1] < s_own_objects) { c->r[20] = object(p[0]); c->r[22] = object(p[1]); }
+// GAME 800E3214: the game has found a house and a flag pole for that base
+BaseThings six_house(u32 base, BaseThings found) {
+    const int k = base < PAD_PLACES ? s_home_of[base] : -1;
+    if (k >= 0) return {object(s_own_objects + k * 2), object(s_own_objects + k * 2 + 1)};
+    if (const MapVariant* v = variant(); v && base < v->own && base < 4) {   // the ones laid out for it
+        const s16* p = v->idx[base];
+        if (p[0] >= 0 && p[0] < s_own_objects && p[1] >= 0 && p[1] < s_own_objects) return {object(p[0]), object(p[1])};
     }
+    return found;
 }
 
-// GAME 800E2F58: the map's base list (s5) is replaced by a copy with a base for every team
-void six_bases(CPU* c) {
-    const u32 a = c->r[21];
-    const u32 n = mem_read32(a);
+// GAME 800E2F58
+u32 six_bases(u32 map_list) {
+    const u32 n = mem_read32(map_list);
     s16 p[PAD_PLACES][4] = {};
     for (u32 i = 0; i < n && i < PAD_PLACES; i++)
-        for (int k = 0; k < 4; k++) p[i][k] = (s16)mem_read16(a + 4 + i * 8 + k * 2);
+        for (int k = 0; k < 4; k++) p[i][k] = (s16)mem_read16(map_list + 4 + i * 8 + k * 2);
     Home h[HOMES];
     int houses = 0;
     const int known = homes(p[0][0], p[0][1], h, &houses);
@@ -850,8 +840,8 @@ void six_bases(CPU* c) {
         plog("six: base %u at %d,%d%s\n", i, p[i][0], p[i][1], i < n ? "" : " (added)");
         if (i >= n) { base_flat(p[i]); base_pad(i - n, p[0], p[i]); }
     }
-    c->r[21] = BASES;
     colours();
+    return BASES;
 }
 
 // GAME 800E2034: the level's crate drop zones (u16 count, then for each u32 n and n ground cells, u16, in pairs). On a
@@ -917,27 +907,24 @@ u32 six_zones(u32 list) {
     s_zones = (int)add; s_own_zones = (int)own; s_like = like;
     return ZONES;
 }
-// ENG 8006E050: the battle type's crate settings (a0 rows from row a1 of the table a2, a row for each of the level's
-// drop zones): the added zones get those of zone s_like
-void six_crates(CPU* c) {
-    if (!s_zones) return;
-    const u32 own = (u32)s_own_zones, from = c->r[6] + c->r[5] * CRATES_ROW;
-    if (c->r[4] != own) { plog("six: %u crate rows for %u drop zones\n", c->r[4], own); return; }
+// ENG 8006E050: the added zones get the rows of zone s_like
+CrateRows six_crate_rows(CrateRows of_map) {
+    if (!s_zones) return of_map;
+    const u32 own = (u32)s_own_zones, from = of_map.table + of_map.first * CRATES_ROW;
+    if (of_map.count != own) { plog("six: %u crate rows for %u drop zones\n", of_map.count, own); return of_map; }
     for (u32 k = 0; k < own + (u32)s_zones; k++)
         for (u32 b = 0; b < CRATES_ROW; b += 4)
             mem_write32(CRATES + k * CRATES_ROW + b, mem_read32(from + (k < own ? k : (u32)s_like) * CRATES_ROW + b));
-    c->r[4] = own + (u32)s_zones; c->r[5] = 0; c->r[6] = CRATES;
+    return {own + (u32)s_zones, 0, CRATES};
 }
 
 // ENG 8006E230: the teams' first units
-void six_before_spawn(CPU*) { mem_write16(CFG + 4, (u16)teams()); colours(); }
+void six_before_spawn() { mem_write16(CFG + 4, (u16)teams()); colours(); }
 
-// after the call at ENG 8006E274: the level's table of first units (s1; row s0 = one team count) is replaced by one
-// row with a slot for every team; teams the level has no slot for take the slots of the others in turn
-void six_spawn(CPU* c) {
-    const u32 a = c->r[17], row = c->r[16];
-    const u32 rows = mem_read32(a), n2 = mem_read32(a + 4);
-    const u32 re = a + 8 + row * 8, sl = a + 8 + rows * 8, rec = sl + n2 * 8;
+// after the call at ENG 8006E274. Teams the level has no slot for take the slots of the others in turn
+u32 six_first_units(u32 of_level, u32 row) {
+    const u32 rows = mem_read32(of_level), n2 = mem_read32(of_level + 4);
+    const u32 re = of_level + 8 + row * 8, sl = of_level + 8 + rows * 8, rec = sl + n2 * 8;
     const u32 have = mem_read32(re), idx = mem_read32(re + 4);
     const u32 t = teams();
     mem_write32(FIRST_UNITS, 1); mem_write32(FIRST_UNITS + 4, t);
@@ -951,31 +938,25 @@ void six_spawn(CPU* c) {
             for (u32 b = 0; b < 16; b += 4) mem_write32(nrec + (first + k) * 16 + b, mem_read32(rec + (f + k) * 16 + b));
         first += cnt;
     }
-    c->r[17] = FIRST_UNITS; c->r[16] = 0;
+    return FIRST_UNITS;
 }
 
-// ENG 8006EC10: the teams keep their order (the game's shuffle table knows four)
-void six_perm(CPU* c) { c->r[21] = 0; }
-
 // Online, every battle (2 to 6 players, every battle type): the teams get the bases in an order drawn for that battle.
-// ENG 8006EB4C gives team i base s5[i] (a byte each) when s5 is set and base i when not; the game itself sets s5 only
+// teams::take_pads (team_start.cpp) gives team i base order[i] when there is an order and base i when not; offline there is one only
 // for a Death Match and battle type 3, from a table of 2 or 24 orders. The loop gives each base its team (team +216,
 // base +324), the colour of the base's pad (800A55BC), house and flag pole (base +312, +316); the first units, the
 // cameras and the crate drop zones go by the team's base from there on. Any of the bases can be drawn: in a battle of
 // two on a map with four, any two of the four; with g_six also the ones six_bases added.
 // The seed is the lockstep frame, the same on every machine at this point of the game and a new one for every battle;
 // the order comes from an integer hash and a Fisher-Yates shuffle of its own (a library's shuffle is not the same on
-// Windows, Linux and the Mac). Offline nothing here runs: the recompiled code calls it only while netplay_active().
+// Windows, Linux and the Mac). Offline nothing here runs, but for a level that says where its teams start:
 // A custom level with "starts": "fixed" (docs/TBMAP_FORMAT.md) has no draw, online or off: team n gets base n, so the
 // base its maker gave player 1 is player 1's and allies start where they were put. Offline that is the game's own order
-// (s5 = 0), in place of the one it drew.
+// (none), in place of the one it drew.
 // Test harness, hidden runs only (TB_HIDDEN): TB_BASES=<number> draws with that seed instead, TB_BASES=2,0,1 gives
 // team 1 base 2, team 2 base 0, team 3 base 1 (a different base for every team, else it is drawn as usual).
 namespace {
 const u32 TEAM_COUNT = ra(0x800BDFBCu);
-const u32 ORDER = 0x8000A1F0u;     // a byte for each of PAD_PLACES: team -> base, s5 of the loop
-const u32 NO_HOUSE = 0x8000A100u;  // what the loop colours for a base without a house or a flag pole (+70, +72)
-u32 s_no_house;                    // the bases that got NO_HOUSE (bit a base), for bases_online_end
 
 u32 mix(u32 x) {   // an integer hash (lowbias32): the same on every machine and compiler
     x ^= x >> 16; x *= 0x7FEB352Du; x ^= x >> 15; x *= 0x846CA68Bu; x ^= x >> 16;
@@ -983,7 +964,7 @@ u32 mix(u32 x) {   // an integer hash (lowbias32): the same on every machine and
 }
 
 // TB_BASES (test harness): an order of the bases for the teams (true), or its number as the seed
-bool forced(u32 bases, u32 teams, u8* order, u32* seed) {
+bool forced(u32 bases, u32 teams, OrderOfBases& order, u32* seed) {
     static const char* const e = hidden_run() ? getenv("TB_BASES") : nullptr;
     if (!e || !*e) return false;
     if (!strchr(e, ',')) { *seed = (u32)strtoul(e, nullptr, 10); return false; }
@@ -1008,57 +989,41 @@ bool forced(u32 bases, u32 teams, u8* order, u32* seed) {
 }
 } // namespace
 
-// ENG 8006EC18, before the loop over the teams (v1 = their count)
-void bases_online(CPU* c) {
+// Before the teams get their pads (team_start.cpp)
+std::optional<OrderOfBases> bases_online(const std::optional<OrderOfBases>& drawn) {
     const u32 bases = pads_in_battle(), teams = mem_read32(TEAM_COUNT);
-    s_no_house = 0;
     const bool level_order = pack_fixed_starts();
     if (!netplay_active()) {   // only for level_order
-        c->r[21] = 0;
         plog("bases: %u teams, %u bases: the level's order\n", teams, bases);
-        return;
+        return std::nullopt;
     }
     if (bases < 2 || bases > PAD_PLACES || teams < 1 || teams > bases) {
         plog("bases: %u teams, %u bases: the game's own order\n", teams, bases);
-        return;
+        return drawn;
     }
-    u8 order[PAD_PLACES];
-    for (u32 i = 0; i < PAD_PLACES; i++) order[i] = (u8)i;
+    OrderOfBases order = each_its_own();
     u32 seed = mix(netplay_frame() * 0x9E3779B1u + 0x7F4A7C15u);
     const bool fixed = level_order || forced(bases, teams, order, &seed);
     if (!fixed) {
         u32 s = seed;
         for (u32 i = bases - 1; i > 0; i--) {   // Fisher-Yates
             s = mix(s + 0x9E3779B9u);
-            const u32 j = s % (i + 1);
-            const u8 t = order[i]; order[i] = order[j]; order[j] = t;
+            std::swap(order[i], order[s % (i + 1)]);
         }
     }
-    for (u32 i = 0; i < PAD_PLACES; i++) mem_write8(ORDER + i, order[i]);
-    c->r[21] = ORDER;
     char s[320];
     int n = 0;
     for (u32 i = 0; i < teams && n < 280; i++) {
         const u32 base = pad_at(order[i]);
         n += snprintf(s + n, sizeof s - n, " %u:%u@%d,%d", i + 1, order[i], pad::x(base), pad::z(base));
-        for (const Field<u32>& thing : {pad::base_thing, pad::base_sign})
-            if (!thing(base)) { thing.set(base, NO_HOUSE); s_no_house |= 1u << order[i]; }
     }
-    plog("bases: frame %u, %s %08X, %u of %u bases, team:base@x,z%s%s\n", netplay_frame(), level_order ? "the level's order" : fixed ? "TB_BASES" : "seed", seed,
-         teams, bases, s, s_no_house ? " (some without a house)" : "");
-}
-
-// ENG 8006ED48, after the loop: a base without a house or a flag pole has none again
-void bases_online_end(CPU*) {
-    for (u32 i = 0; i < PAD_PLACES; i++)
-        if ((s_no_house >> i) & 1)
-            for (const Field<u32>& thing : {pad::base_thing, pad::base_sign})
-                if (thing(pad_at(i)) == NO_HOUSE) thing.set(pad_at(i), 0);
-    s_no_house = 0;
+    plog("bases: frame %u, %s %08X, %u of %u bases, team:base@x,z%s\n", netplay_frame(), level_order ? "the level's order" : fixed ? "TB_BASES" : "seed", seed,
+         teams, bases, s);
+    return order;
 }
 
 // ENG 800A1FD4: the match's setup, before anything is built for it
-void six_humans(CPU*) {
+void six_humans() {
     if (one_player()) return;
     if (s_mixed) {   // the players, their views and the split screen as the menus set them
         mem_write16(CFG + 4, (u16)teams());
@@ -1073,23 +1038,22 @@ void six_humans(CPU*) {
 }
 
 // ENG 800A2758: which pad a player reads
-void six_pad_index(CPU*) {
+void six_pad_index() {
     if (mem_read16(CFG + 2) < 2 || s_mixed) return;
     for (int i = s_session ? 0 : 2; i < humans(); i++)   // a session: player n has pad slot n (both multitaps)
         mem_write32(HUMANS + i * HUMAN_SIZE + 12, (mem_read32(HUMANS + i * HUMAN_SIZE + 12) & 0xFFFFu) | (u32)(s_session ? i : PAD_OF[i]) << 16);
 }
 
-// SYS 80040A04, after the game read the pads: the pads of players 3 to 6. Without TB_SIX_AUTO they hold nothing;
-// with it each walks its own way and presses its own buttons, the same in every run.
-void six_pads() {
+// The pads of players 3 to 6 of the test harness (battle_pads.cpp). Without TB_SIX_AUTO nothing is held on them; with it each
+// player walks its own way and presses its own buttons, the same in every run.
+bool six_tests_play() { return g_six && !s_session && !s_mixed; }   // else they have real pads
+
+void six_test_pads(AllPads& rows) {
     static const char* e = getenv("TB_SIX_AUTO");
     static const bool log = getenv("TB_SIX_LOG") != nullptr;
-    static u32 was[6];
-    if (s_session || s_mixed || !s_match_at || g_dbg_frames > s_match_at + 10) return;   // a session has real pads
     const bool autop = e && (*e == '1' || *e == '2');
     const u32 n = mem_read32(MATCH_STEP);
     for (int i = e && *e == '2' ? 0 : 2; i < humans(); i++) {
-        const u32 a = PADS + PAD_OF[i] * 16;
         u32 b = 0;
         if (autop) {
             static const u32 dir[8] = {0x10, 0x10 | 0x20, 0x20, 0x20 | 0x40, 0x40, 0x40 | 0x80, 0x80, 0x80 | 0x10};
@@ -1103,50 +1067,20 @@ void six_pads() {
         }
         if (log && g_dbg_frames % 30 < 2)
             if (const u32 u = unit_of(i)) plog("six: player %d at %d,%d held %02X\n", i, ux(u), uy(u), b & 0xFF);
-        mem_write32(a, b | (b & ~was[i]) << 16);   // held, and new presses
-        was[i] = b;
-        mem_write8(a + 14, b & 0x80 ? 0 : b & 0x20 ? 255 : 128);   // the stick follows the direction buttons
-        mem_write8(a + 15, b & 0x10 ? 0 : b & 0x40 ? 255 : 128);
-        mem_write8(PAD_STATUS + PAD_OF[i], 0x74);
-        mem_write8(PAD_FLAGS + PAD_OF[i], mem_read8(PAD_FLAGS) & ~0xCu);
+        rows[PAD_OF[i]] = PadState{true, (u16)b, 0x80, 0x80, 0x80, 0x80, 0, 0};
     }
 }
 
 // The options have room for four players. Rows 5 and 6 at the same offsets in the copy at OPTIONS6 do not overlap;
 // this is what to add to the address of a row.
 u32 six_options(u32 player) { return player - 4 < 2 ? OPTIONS6 - OPTIONS : 0; }
-// SYS 800427C8, where the game sets its four up: standard buttons, no vibration, the cameras as it has them
-void six_options_init() {
-    for (u32 p = 4; p < 6; p++) {
-        mem_write32(OPTIONS6 + 12 + p * 4, 0);
-        mem_write32(OPTIONS6 + 28 + p * 4, 0);
-        mem_write8(OPTIONS6 + 80 + p, 1);
-        mem_write8(OPTIONS6 + 84 + p, 0);
-    }
-}
 // SYS 80042CE8 without a player: the camera of all (the end of a battle)
 void six_camera_all(u32 mode) { for (u32 p = 4; p < 6; p++) mem_write8(OPTIONS6 + 84 + p, (u8)mode); }
 // GAME 800EE6E0, ENG 800A2658: the game stops the motors of pads 1 to 4
 void six_motors_off() { for (u32 p = 4; p < 6; p++) { mem_write8(PADS + p * 16 + 12, 0); mem_write8(PADS + p * 16 + 13, 0); } }
 
-// MNU 800CC0C0, BATTLE SELECT's list of maps is in (file 2): for each map from +4 a u16 count and a u16 first record,
-// records of 4 bytes (most players, battle type, u16 level). Battle Hill's death match (map 0: 2, 1, level 1) is for
-// two players, its bases; the test harness (TB_SIX) has it say four, as the other maps' do.
-void six_menu_maps() {
-    const u32 a = mem_read32(ra(0x800CDBB4u)) & RAM_MASK, t = 0x80000000u | a;
-    if (!a || a >= RAM_BYTES - 0x1000) return;
-    const bool open = s_env;
-    const u32 n = mem_read16(t + 4), first = mem_read16(t + 6), from = open ? 2 : 4, to = open ? 4 : 2;
-    for (u32 k = 0; k < n && k < 8; k++) {
-        const u32 r = t + (first + k) * 4;
-        if (r >= 0x80000000u + RAM_BYTES - 4 || mem_read8(r) != from || mem_read8(r + 1) != 1 || mem_read16(r + 2) != 1) continue;
-        mem_write8(r, to);
-        plog("six: Battle Hill is for %d players\n", to);
-    }
-}
-
 // ENG 8006D3C8, before a placed unit (PLD block 6) gets its place: is a pool full, the list of units or the placed
-// units' (NPC_UNITS, rec.h)? Each list: u32 places, u32 in use. Then the unit is left out, as the game does no check.
+// units' (NPC_UNITS, places_routines.h)? Each list: u32 places, u32 in use. Then the unit is left out, as the game does no check.
 bool unit_pools_full(u32 type) {
     if (placed_units_full(type)) return true;
     if (mem_read32(UNITS + 4) < mem_read32(UNITS)) return false;
@@ -1177,13 +1111,8 @@ static void buddies(CPU* c) {
     const u32 who = team::steered(a_team) ? team::steered(a_team) : first == game_list::END ? 0 : team::units(a_team, first);
     u32 k = 0;
     while (k < items && mem_read32(item + k * 24 + 4) != 3) k++;
-    RecFn open = rec_lookup(ra(0x800704B4u));
-    if (!who || !team::alive(a_team) || k == items || !open) return;
-    const CPU keep = *c;
-    c->r[4] = item + k * 24; c->r[5] = who | 0x80000000u; c->r[6] = (who | 0x80000000u) + 8;
-    c->r[29] -= 64;
-    open(c);
-    *c = keep;
+    if (!who || !team::alive(a_team) || k == items) return;
+    items::put(c, item + k * toy::SIZE, who | 0x80000000u, (who | 0x80000000u) + thing::POSITION);
     char s[96];
     int n = 0;
     for (int i = 0; i < teams() && n < 80; i++) n += snprintf(s + n, sizeof s - n, " %u%s", team::alive(team_at(i)), team::lost(team_at(i)) ? "g" : "");
@@ -1204,13 +1133,12 @@ static void kill() {
     plog("six: a unit of team %u dies: units %u, its team %u, ghosts left %d\n", t, mem_read32(UNITS + 4), n, team::ghosts_left(a_team));
 }
 
-// GAME 800EE51C, the check of an objective (a0). A Death Match's counter only counts the level's own teams, so its end
+// GAME 800EE51C, the check of an objective. A Death Match's counter only counts the level's own teams, so its end
 // is decided here: not before one team is left; then the level's conditions are made to pass (sticky flag +20).
-bool six_not_over(CPU* c) {
-    const u32 a = c->r[4];
+bool six_not_over(CPU* c, u32 objective) {
     if (s_buddies) buddies(c);
     if (s_kill) kill();
-    if (one_player() || mem_read32(a + 4) != 5 || (s16)mem_read16(a + 10) != -1) return false;
+    if (one_player() || mem_read32(objective + 4) != 5 || (s16)mem_read16(objective + 10) != -1) return false;
     constexpr u32 LOST = 16;   // the lower half: who is in the battle, the upper: who has lost
     int left = 0;
     u32 state = 0;
@@ -1225,13 +1153,12 @@ bool six_not_over(CPU* c) {
         plog("six: teams in the battle %02X, lost %02X: %d left (frame %u)\n", state & 0xFFFF, state >> LOST, left, (unsigned)g_dbg_frames);
     }
     if (left > 1) return true;
-    for (u32 i = 0; i < mem_read16(a + 8) && i < 8; i++) mem_write32((mem_read32(a + 12 + i * 4) | 0x80000000u) + 20, 1);
+    for (u32 i = 0; i < mem_read16(objective + 8) && i < 8; i++) mem_write32((mem_read32(objective + 12 + i * 4) | 0x80000000u) + 20, 1);
     return false;
 }
 
 // online_view.cpp, at every step of a match. true: a match of several players without a session (test harness)
 bool six_match_step() {
-    s_match_at = g_dbg_frames + 1;
     return !s_session && !s_mixed && mem_read16(CFG) >= 2;
 }
 u32 six_view() {
@@ -1239,4 +1166,11 @@ u32 six_view() {
     if (!e || !*e) return 0;
     if (*e == 'c') return (u32)(g_dbg_frames / 60) % (u32)humans();
     return (u32)atoi(e);
+}
+
+// ---------------------------------------------------------------- the old forms: who calls them has the values in registers yet
+void six_pad_index(CPU*) { six_pad_index(); }                            // battle_load.cpp
+void six_spawn(CPU* c) {                                                 // ENG 800707A0 (the same)
+    c->r[17] = six_first_units(c->r[17], c->r[16]);
+    c->r[16] = 0;
 }

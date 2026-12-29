@@ -32,13 +32,17 @@ Ends with 0 when the battles are the same, 1 when they are not, 2 when a run fai
 battle or began it on another map (its log says "not started" or "no custom level"). The folder of the runs is kept
 with --keep, in a temporary place otherwise.
 """
-import argparse, os, random, shutil, struct, subprocess, sys, tempfile
+import argparse, filecmp, os, random, shutil, struct, subprocess, sys, tempfile
 
 MAGIC = b"TBBENCH1"
 # SCES-02986. The main program (libraries: vblank and line counters, the CD's and the sound's state, the lists of what
 # to draw) and a few words of SYS: all that differed, over 3000 steps of a battle, between a console's CPU at half, at its
 # own and at twice its speed, while every other byte of the 16 MB stayed the same. 80049190 is how many vblanks the picture
 # before took, which only four views on a map of 120 x 120 showed.
+# 80000000-80000A00, 80001F34 and 8004CCD8-8004CF98 are what the console's start and its driver of the pads left, up to version 153
+# of the online protocol: the names PLAYER 1 to 4 and the buttons of a layout of one's own too, and 8004D944, a word of the battle's
+# setup, none of which anyone reads any more. Among them are the pads' rows, which said on a battle's first step only that the
+# sticks are at rest: what the players hold is compared by what the battle does with it.
 # 8000001C is what the game writes, without a place for it, when an effect is shown while the list of the effects is full: nothing
 # reads it, and the port's own code (game/battle/effects/effects_kinds.cpp) does not write it.
 # The seed of the random numbers lies among the libraries' words and is the rules': it is compared.
@@ -51,17 +55,23 @@ MAGIC = b"TBBENCH1"
 RANDOM_SEED = 0x80013EE0
 SKIP = [(0x8000D000, RANDOM_SEED), (RANDOM_SEED + 4, 0x80038F80), (0x80043D04, 0x80043D08), (0x80043D0C, 0x80043D10),
         (0x80048A4C, 0x80048A54), (0x80048A80, 0x80048A84), (0x80049050, 0x80049084), (0x80049190, 0x80049194),
-        (0x8004D950, 0x8004D954), (0x800BD8D4, 0x800BD8D8), (0x8000001C, 0x80000020), (0x80F75200, 0x80F75400)]
+        (0x8004D950, 0x8004D954), (0x800BD8D4, 0x800BD8D8), (0x80F75200, 0x80F75400),
+        (0x80000000, 0x80000A00), (0x80001F34, 0x80001F40), (0x8004CCD8, 0x8004CD2C), (0x8004CE44, 0x8004CED8),
+        (0x8004CEFC, 0x8004CF00), (0x8004CF24, 0x8004CF44), (0x8004CF64, 0x8004CF98),
+        (0x8004D944, 0x8004D946)]
 # --no-drawing: the lists of what to draw and the packets in them (the second place is theirs with the extended limits),
-# where the next packet goes, and in the record of each view what its panels remember of the last picture: the game's four
-# views, and the six of a battle of more teams, elsewhere (game/battle/teams/teams.h, view_at)
-VIEWS, VIEWS_OF_SIX, VIEW_SIZE, PANELS_BEGIN, PANELS_END = 0x800BCC58, 0x8000A400, 316, 28, 304
+# where the next packet goes, and in the record of each view the game's own panels, but for the three values the port keeps
+# there (view::shown_unit, shown_goal and shown_sensor, game/battle/memory/game_records.h): the game's four views, and the
+# six of a battle of more teams, elsewhere (game/battle/teams/teams.h, view_at)
+VIEWS, VIEWS_OF_SIX, VIEW_SIZE = 0x800BCC58, 0x8000A400, 316
+PANELS = [(28, 92), (96, 170), (176, 304)]
 DRAWING = [(0x80049050, 0x80049200), (0x8004D900, 0x8004FA00), (0x800514B4, 0x800514BC), (0x80051940, 0x80051960),
            (0x8011A7E4, 0x80161964), (0x8021A7E4, 0x80261964)]
 for first, count in ((VIEWS, 4), (VIEWS_OF_SIX, 6)):
-    DRAWING += [(view + PANELS_BEGIN, view + PANELS_END) for view in range(first, first + count * VIEW_SIZE, VIEW_SIZE)]
+    DRAWING += [(view + begin, view + end) for view in range(first, first + count * VIEW_SIZE, VIEW_SIZE) for begin, end in PANELS]
 DEAD_STACK = 0x10000  # game/tests/bench.cpp: so much under the stack pointer is no one's
-INI = ["renderer = software", "resolution_scale = 1", "anti_aliasing = off", "aspect = 4:3", "hd_graphics = false",
+INI = ["resolution_scale = 1", "anti_aliasing = off", "aspect = 4:3",
+       "renderer = software", "hd_graphics = false",  # read by older builds; newer ones take TB_RENDERER (run)
        "language = english", "window_width = 640", "window_height = 480", "frame_rate = original"]
 
 
@@ -203,6 +213,7 @@ def run(game, disc, folder, battle, frames, ini, env, skip, dump=None):
         e.setdefault("SDL_VIDEODRIVER", "offscreen")
         e.setdefault("SDL_AUDIODRIVER", "dummy")
     bench = os.path.join(folder, "bench.bin")
+    e.setdefault("TB_RENDERER", "software")
     e.update({"TB_HIDDEN": "1", "TB_TURBO": "1", "TB_FRAMES": str(frames), "TB_BENCH": bench,
               "TB_BENCH_SKIP": ",".join("%08X-%08X" % s for s in skip),
               "TB_INI": os.path.join(folder, "teambuddies.ini"), "TB_CARD_DIR": folder,
@@ -247,9 +258,12 @@ def main(argv):
     snap.add_argument("--rollback", type=int, choices=range(1, 9))
     o = p.parse_args(argv)
     skip = SKIP + (DRAWING if o.no_drawing else []) + parse_skip(o.skip)
-    folder = os.path.abspath(o.keep) if o.keep else tempfile.mkdtemp(prefix="same_run_")  # each game runs in its own
     sides = [(o.game_a, [s.replace("=", " = ", 1) for s in o.set_a], o.env_a),
              (o.game_b, [s.replace("=", " = ", 1) for s in o.set_b], o.env_b)]
+    one_way = not (o.snapshot or o.snapshot_file or o.rollback)      # with these side b plays another way
+    if one_way and sides[0][1:] == sides[1][1:] and filecmp.cmp(o.game_a, o.game_b, shallow=False):
+        p.error("the two games are one and the same, and so are their settings: nothing to compare. Was the second one compiled again?")
+    folder = os.path.abspath(o.keep) if o.keep else tempfile.mkdtemp(prefix="same_run_")  # each game runs in its own
     try:
         play = os.path.abspath(o.tape) if o.tape else None
         if o.monkey is not None:

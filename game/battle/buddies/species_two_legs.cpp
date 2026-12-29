@@ -1,12 +1,14 @@
-// species_two_legs.cpp - the rewrite, family OURS_SPECIES: animals on two legs, and the people of the missions: their steps
+// species_two_legs.cpp - animals on two legs, and the people of the missions: their steps
 // and their blows. What they do as those on four legs do is in species_animals.cpp.
 #include "species.h"
+#include "game/battle/match/battle.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/weapons/weapons.h"
 
 namespace species {
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_LAST_MEETING = ra(0x800722A4u);     // (a unit): what one species does in its mission
 const u32 SETUP = ra(0x8004B394u);                    // how the match was set up (setup)
 
 constexpr u32 BOSS_MISSION_MAP = 4;
@@ -18,8 +20,8 @@ void cry(CPU* c, u32 one) {
     if (species == QUIET) cries.chance = 5;
     if (species == unit_type::BOSS) cries.chance = 0;
     if (species == unit_type::BOSS && setup::map(SETUP) == BOSS_MISSION_MAP) cries = {500, 6500};
-    if ((random_number(c) & 0xFFF) >= cries.chance) return;
-    ask_own(c, one, own_routine::SAY, ANIMAL_CRY, cries.loudness);
+    if ((random_number() & 0xFFF) >= cries.chance) return;
+    type_of_unit(one).say(c, one, ANIMAL_CRY, cries.loudness);
 }
 
 // In how many steps of the battle, one less than a power of 2, one that is hurt flickers once
@@ -36,7 +38,7 @@ void flicker(CPU* c, u32 one) {
     constexpr u32 HURT_BELOW = 90, DYING_BELOW = 11;
     if (unit::vehicle(one)) return;
     if (unit::ground(one) == SHOWS_ON) {
-        ask(c, ROUTINE_SHOW_AGAIN, one);
+        bodies::come_in_sight(c, one);
         biped::flags.set(one, biped::flags(one) | biped::IN_SIGHT);
         return;
     }
@@ -47,18 +49,18 @@ void flicker(CPU* c, u32 one) {
     if ((u32)left < DYING_BELOW) unit_type::sneaks.set(type, 0);      // from now on none of its species hides
     if (mem_read32(STEPS_NOW) & flickers_once_in(left) || !is_in_the_dark(one)) return;
     biped::flags.set(one, biped::flags(one) | biped::IN_SIGHT);
-    ask(c, ROUTINE_SHOW_AGAIN, one);
+    bodies::come_in_sight(c, one);
 }
 
 void meet_boss(CPU* c, u32 one) {
-    if (!unit::vehicle(one)) ask(c, ROUTINE_LAST_MEETING, one);
+    if (!unit::vehicle(one)) battle::last_meeting(c, one);
 }
 
 // Without a weapon it is always ready to strike; with one, once that could shoot again
 void get_ready(CPU* c, u32 one) {
     const u32 its_weapon = unit::in_hand(one);
     if (!its_weapon) set_flag(unit::state_flags, one, unit::AIM_ARRIVED | unit::AIM_POSSIBLE);
-    else if (!ask(c, ROUTINE_WEAPON_READY, its_weapon)) return;
+    else if (!weapons::may_fire(c, its_weapon)) return;
     unit::state.set(one, unit::state(one) & ~unit::PRESS_USED);
 }
 
@@ -69,39 +71,29 @@ void step_on_two_legs(CPU* c, u32 one) {
     if (type_number(one) == MEETS_BOSS) meet_boss(c, one);
     if (type_number(one) == FLICKERS) flicker(c, one);
     get_ready(c, one);
-    ask(c, ROUTINE_ROUND, one);
+    unit_round(c, one);
     meet_things_on_two_legs(c, one);
 }
 
-// ENG 8006B03C (animal on two legs): its step
-void two_step(CPU* c) { step_on_two_legs(c, c->r[4]); }
-
-// ENG 8006BE58 (one of the species that hides): whether it is seen now
-void two_flicker(CPU* c) { flicker(c, c->r[4]); }
-
-// ENG 8006BF84 (one of the species of the last mission): it looks whether it has met the boss
-void two_meet_boss(CPU* c) { meet_boss(c, c->r[4]); }
-
-// ENG 80069A8C and 8006A090 (animal on two legs) -> the move it strikes with (activity): both hands at once
-u32 two_strike(CPU* c) {
-    throw_both(c, c->r[4], hands_of(c->r[4]), unit::UPPER);
+// Both hands at once
+u32 two_strike(CPU* c, u32 one) {
+    throw_both(c, one, hands_of(one), unit::UPPER);
     return activity::BLOW_1;
 }
 
-// ENG 80069C60 (animal on two legs) -> the same, and it is heard
-u32 two_strike_loud(CPU* c) {
-    const u32 one = c->r[4];
+// The same, and it is heard
+u32 two_strike_loud(CPU* c, u32 one) {
     throw_both(c, one, hands_of(one), unit::UPPER);
     say(c, one, STRIKES);
     return activity::BLOW_1;
 }
 
-// ENG 8006C100 (fighter) -> the same: both hands, both hands again, both feet, as far as it has moves for that. The game has
-// blows without bones for one that has more than three; none has
-u32 fighter_strike(CPU* c) {
+// Both hands, both hands again, both feet, as far as it has moves for that. The game has blows without bones for one that has
+// more than three; none has
+u32 fighter_strike(CPU* c, u32 one) {
     constexpr u32 BLOWS = 3, KICK = 2;
     constexpr u32 MOVES[BLOWS] = {activity::BLOW_1, activity::BLOW_2, activity::KICK};
-    const u32 one = c->r[4], moves_it_has = moveset::clips(unit_type::moves(unit::type(one)), moveset::KICK);
+    const u32 moves_it_has = moveset::clips(unit_type::moves(unit::type(one)), moveset::KICK);
     if (is_late_for_next_blow(one) || unit::next_blow(one) >= moves_it_has) unit::next_blow.set(one, 0);
     if (!moves_it_has) return 0;
     const u32 which = unit::next_blow(one);
@@ -110,5 +102,13 @@ u32 fighter_strike(CPU* c) {
     go_on_to_next_blow(one);
     return which < BLOWS ? MOVES[which] : 0;
 }
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 two_strike(CPU* c) { return two_strike(c, c->r[4]); }              // ENG 80069A8C, 8006A090
+u32 two_strike_loud(CPU* c) { return two_strike_loud(c, c->r[4]); }    // ENG 80069C60
+void two_step(CPU* c) { step_on_two_legs(c, c->r[4]); }                // ENG 8006B03C
+void two_flicker(CPU* c) { flicker(c, c->r[4]); }                      // ENG 8006BE58
+void two_meet_boss(CPU* c) { meet_boss(c, c->r[4]); }                  // ENG 8006BF84
+u32 fighter_strike(CPU* c) { return fighter_strike(c, c->r[4]); }      // ENG 8006C100
 
 }  // namespace species

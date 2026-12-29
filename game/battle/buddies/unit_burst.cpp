@@ -1,25 +1,21 @@
-// unit_burst.cpp - the rewrite's units family: the last moment of a unit. A Buddy bursts and its hands fly away
+// unit_burst.cpp - the last moment of a unit. A Buddy bursts and its hands fly away
 // (unit_dying.cpp has the steps before and after); whatever else walks falls down and is gone in a burst of debris.
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/stack_room.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/effects/effects.h"
+#include "game/data/buddy_numbers.h"
 #include "units.h"
+#include "shared/team_colours.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_TAKE_PLACE = ra(0x80106E34u);      // () -> a free place of the list of shots
-const u32 ROUTINE_MAKE_SHOT = ra(0x8010779Cu);       // (that place, 1: the battle is to know of it) -> the shot
-const u32 ROUTINE_SEND_OFF = ra(0x8010C12Cu);        // (a shot, -> its direction, how fast)
-const u32 ROUTINE_TIE = ra(0x80074B30u);             // (who points, at what): it learns when that is gone
-const u32 ROUTINE_WARM_STEP = ra(0x80076214u);       // (a thing): its warmth goes on towards that of the place it is in
-const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud)
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
-const u32 ROUTINE_MAKE_SPARK = ra(0x80086F1Cu);      // (an effect, -> where, -> how it moves, its size) -> the same, 0 none
-const u32 ROUTINE_RANDOM = ra(0x80020984u);
 const u32 LIST_OF_SHOTS = ra(0x801198F8u);           // (game_list)
 const u32 TYPE_OF_FLYING_HAND = ra(0x80119918u);     // a shot_type that no file has
-const u32 TEAM_COLOURS = ra(0x800BCAA8u);            // a word for each colour of a team
-const u32 COLOURS_OF_TYPES = ra(0x800B28F0u);        // and for each type of unit
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 HANDS = 2, HAND_SPEED = 128;
@@ -30,7 +26,7 @@ constexpr u8 PIECE_OF_BODY = 87;                     // of seen_effect::look
 constexpr u32 SOUND_OF_END = 2;
 
 // A number by chance; `power_of_two` is how many there are
-s32 random_below(CPU* c, u32 power_of_two) { return (s32)(call_game(c, ROUTINE_RANDOM) & (power_of_two - 1)); }
+s32 random_below(u32 power_of_two) { return (s32)(maths::random_number() & (power_of_two - 1)); }
 
 u32 ending_of(u32 buddy) { return unit::effect_flags(buddy) & unit::ENDING; }
 
@@ -44,25 +40,21 @@ void write_place(u32 at, Space place) {
 // One piece that flies this way -> it, 0 when there are too many effects
 u32 throw_piece(CPU* c, Space from, Space speed) {
     constexpr s32 SMALLEST = 150;
-    const StackRoom room(c, 2 * position::SIZE);
-    const u32 place = room.address(), way = room.at(position::SIZE);
-    write_place(place, from);
-    write_place(way, speed);
-    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-    const s32 size = SMALLEST + random_below(c, 64);
-    c->r[6] = way;
-    c->r[7] = (u32)size;
-    return call_game(c, ROUTINE_MAKE_SPARK, effect, place);
+    const StackRoom place(c, position::SIZE);
+    write_place(place.address(), from);
+    const u32 effect = effects::take_effect();
+    const s32 size = SMALLEST + random_below(64);
+    return effects::make_spark_at(effect, place.address(), {(s16)speed.x, (s16)speed.y, (s16)speed.z}, (u32)size);
 }
 
 // Splinters fly every way. The game wants them to begin anywhere within the body, but that has no size any more: two of the
 // numbers it draws for each are of no use
 void throw_splinters(CPU* c, Space middle) {
     for (u32 i = 0; i < PIECES_OF_ICE; i++) {
-        const Flat way = direction_at((u32)random_below(c, ANGLE_MASK + 1));
-        call_game(c, ROUTINE_RANDOM);
-        call_game(c, ROUTINE_RANDOM);
-        const s32 speed = random_below(c, 64), upwards = 15 + random_below(c, 64);
+        const Flat way = direction_at((u32)random_below(ANGLE_MASK + 1));
+        maths::random_number();
+        maths::random_number();
+        const s32 speed = random_below(64), upwards = 15 + random_below(64);
         throw_piece(c, middle, {speed * way.x >> 12, -upwards, speed * way.z >> 12});
     }
 }
@@ -71,12 +63,12 @@ void throw_splinters(CPU* c, Space middle) {
 void throw_debris(CPU* c, Space lower_end, u32 colour) {
     constexpr u32 HALF_AS_BRIGHT = 0x7F7F7F;
     for (u32 i = 0; i < PIECES; i++) {
-        const Flat way = direction_at((u32)random_below(c, ANGLE_MASK + 1));
-        const s32 down = random_below(c, 4096) * WIDTH_OF_DEBRIS >> 12;
+        const Flat way = direction_at((u32)random_below(ANGLE_MASK + 1));
+        const s32 down = random_below(4096) * WIDTH_OF_DEBRIS >> 12;
         const Space from = {lower_end.x + (WIDTH_OF_DEBRIS * way.x >> 12), lower_end.y + down, lower_end.z + (WIDTH_OF_DEBRIS * way.z >> 12)};
-        s32 speed = random_below(c, 64);
-        speed += random_below(c, 64);
-        const s32 upwards = 15 + random_below(c, 128);
+        s32 speed = random_below(64);
+        speed += random_below(64);
+        const s32 upwards = 15 + random_below(128);
         const u32 piece = throw_piece(c, from, {speed * way.x >> 12, -upwards, speed * way.z >> 12});
         if (!piece) continue;
         seen_effect::primitive.set(piece, (u8)(seen_effect::primitive(piece) & ~seen_effect::SEE_THROUGH));
@@ -122,17 +114,15 @@ Space place_of_hand(u32 buddy, u32 hand) {
 // It flies as a shot does that no one sees: what is drawn is the unit's own hand, which goes where that is
 void let_hand_fly(CPU* c, u32 buddy, u32 hand, Space direction) {
     const bool has_room = game_list::used(LIST_OF_SHOTS) < shots_most();
-    const u32 flying = has_room ? call_game(c, ROUTINE_MAKE_SHOT, call_game(c, ROUTINE_TAKE_PLACE), 1) : 0;
+    const u32 flying = has_room ? shots::make(c, shots::take_place(), true) : 0;
     unit::lost_hands.set(buddy, hand, flying);
     if (!flying) return;
-    c->r[6] = buddy;
-    call_own(c, flying, own_routine::FIRE, TYPE_OF_FLYING_HAND);
+    shots::launch(flying, TYPE_OF_FLYING_HAND, buddy);
     const StackRoom way(c, position::SIZE);
     write_place(way.address(), direction);
-    c->r[6] = HAND_SPEED;
-    call_game(c, ROUTINE_SEND_OFF, flying, way.address());
+    shots::send_off(flying, way.address(), HAND_SPEED);
     shot::body_flags.set(flying, shot::body_flags(flying) & ~shot::SHOWN);
-    call_game(c, ROUTINE_TIE, buddy, flying);
+    lists::start_to_watch(buddy, flying);
     write_place(flying + unit::POSITION, place_of_hand(buddy, hand));
 }
 
@@ -161,7 +151,32 @@ void be_in_a_move(u32 buddy) {
     unit::frame.set(buddy, unit::LEGS, 0);
 }
 
-void burst(CPU* c, u32 buddy) {
+// ---------------------------------------------------------------- what else walks
+bool still_falls(u32 buddy, u32 its_fall) {
+    return its_fall && unit::clip(buddy, unit::UPPER) == its_fall && unit::frame(buddy, unit::UPPER) < (u16)clip::last(its_fall);
+}
+
+}  // namespace
+
+// One step of a unit that is dying and is no Buddy, until it lies there
+void unit_fall_and_vanish(CPU* c, u32 buddy) {
+    constexpr u32 LIGHT = 3, SIZE_OF_LIGHT = 256;
+    type_of_unit(buddy).no_push(buddy);
+    unit::speed_z.set(buddy, 0);
+    unit::speed_x.set(buddy, 0);
+    unit::pace.set(buddy, 0);
+    const u32 its_fall = find_clip(unit_type::moves(unit::type(buddy)), 0, moveset::DEATH);
+    bodies::step_warmth(c, buddy);
+    if (still_falls(buddy, its_fall)) return;
+    unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::REMOVED);
+    sounds::play(SOUND_OF_END, buddy + unit::POSITION);
+    show_burst_of_light(buddy + unit::BODY + body::POSITION, LIGHT, SIZE_OF_LIGHT);
+    const u32 its_colour = buddy_numbers().colour_of_debris[unit_type::number(unit::type(buddy))];
+    throw_debris(c, lower_end_of(buddy + unit::BODY), colour_of_debris(buddy, its_colour));
+}
+
+// It bursts, in the way its effect_flags say (unit::ENDING)
+void unit_burst(CPU* c, u32 buddy) {
     const u32 its_body = buddy + unit::BODY;
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::DYING);
     lose_body(its_body);
@@ -174,40 +189,9 @@ void burst(CPU* c, u32 buddy) {
     case unit::UNSEEN: return;
     case unit::IN_PIECES: return throw_splinters(c, middle);
     }
-    throw_debris(c, middle, colour_of_debris(buddy, mem_read32(TEAM_COLOURS + 4 * team::colour(unit::team(buddy)))));
+    throw_debris(c, middle, colour_of_debris(buddy, team_colours::as_in_game(team_colours::of((int)team::colour(unit::team(buddy))).plain)));
 }
 
-// ---------------------------------------------------------------- what else walks
-bool still_falls(u32 buddy, u32 its_fall) {
-    return its_fall && unit::clip(buddy, unit::UPPER) == its_fall && unit::frame(buddy, unit::UPPER) < (u16)clip::last(its_fall);
-}
-
-void fall_and_vanish(CPU* c, u32 buddy) {
-    constexpr u32 LIGHT = 3, SIZE_OF_LIGHT = 256;
-    call_own(c, buddy, own_routine::NO_PUSH);
-    unit::speed_z.set(buddy, 0);
-    unit::speed_x.set(buddy, 0);
-    unit::pace.set(buddy, 0);
-    const u32 its_fall = find_clip(unit_type::moves(unit::type(buddy)), 0, moveset::DEATH);
-    call_game(c, ROUTINE_WARM_STEP, buddy);
-    if (still_falls(buddy, its_fall)) return;
-    unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::REMOVED);
-    c->r[6] = LOUDEST;
-    call_game(c, ROUTINE_SOUND, SOUND_OF_END, buddy + unit::POSITION);
-    show_burst_of_light(c, buddy + unit::BODY + body::POSITION, LIGHT, SIZE_OF_LIGHT);
-    const u32 its_colour = mem_read32(COLOURS_OF_TYPES + 4 * unit_type::number(unit::type(buddy)));
-    throw_debris(c, lower_end_of(buddy + unit::BODY), colour_of_debris(buddy, its_colour));
-}
-
-}  // namespace
-
-// ---------------------------------------------------------------- the routines
-// ENG 80064678 (unit): it bursts, in the way its effect_flags say (unit::ENDING)
-void unit_burst(CPU* c) {
-    burst(c, c->r[4]);
-}
-
-// ENG 8005CD88 (a unit that is dying, no Buddy): one step of it, until it lies there
-void unit_fall_step(CPU* c) {
-    fall_and_vanish(c, c->r[4]);
-}
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void unit_burst(CPU* c) { unit_burst(c, c->r[4]); }          // ENG 80064678
+void unit_fall_step(CPU* c) { unit_fall_and_vanish(c, c->r[4]); }  // ENG 8005CD88

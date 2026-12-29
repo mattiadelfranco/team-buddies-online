@@ -5,6 +5,7 @@
 // Lengths are in units: 1080 are the picture's height with hud_scale = 100. Drawing only: nothing emulated is written.
 #include "hud_hd.h"
 #include "game/platform/platform_common.h"
+#include "shared/team_colours.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -17,14 +18,12 @@ namespace {
 const u32 INK = 0x0D0D0E, WHITE = 0xFFFFFF;
 
 struct Shades { u32 deep, base, light; };
-// a team's colour (team +0: 0 blue, 1 brown, 2 green, 3 grey, 4 orange, 5 pink, 6 purple, 7 red, 8 yellow; else none)
+// a team's colour, else nobody's
 Shades team_of(int t) {
-    static const Shades k[9] = {{0x1F55A8, 0x3A78CF, 0x8DBCF2}, {0x5E3410, 0xB0702A, 0xE8AB62}, {0x3E6A22, 0x78B03C, 0xC0E688},
-                                {0x43464E, 0x7C808C, 0xBCC0CA}, {0xA04A08, 0xF08018, 0xFFBE78}, {0xA03860, 0xF07AA0, 0xFFC0D4},
-                                {0x581A80, 0x963CC8, 0xD49AF0}, {0x96201C, 0xDE3E20, 0xFF9A76}, {0xA07810, 0xEECE1E, 0xFFF09A}};
     if (t == HD_WHITE) return {0x9AA0A8, 0xFFFFFF, 0xFFFFFF};
     if (t == HD_RED) return {0x8A100C, 0xFF2A1E, 0xFFB0A0};
-    return t >= 0 && t < 9 ? k[t] : Shades{0x4A4C52, 0x8A8C94, 0xC4C6CC};
+    const team_colours::TeamColour& its = team_colours::of(t);
+    return {its.deep, its.base, its.light};
 }
 
 struct Pen { // drawings in a square of 100
@@ -275,7 +274,7 @@ void hd_plate(VecPic& p, float x, float y, float w, float h, float r, float u, H
     static const Shades k[] = {{0x06140B, 0x143A22, 0x2F7A45}, {0x7A5200, 0xF2B90F, 0xFFEC8A}, {0x1D5C22, 0x3D8F2C, 0x8FD45C}, {0x5C1210, 0xC9302A, 0xF58A6A}};
     const Shades& c = k[kind];
     // painted whole on a sheet of its own, then laid down: one see-through sheet, not three
-    static thread_local VecPic s; // hd_front.cpp paints on a thread of its own
+    static thread_local VecPic s; // hd_words.cpp paints on a thread of its own
     const int X = (int)std::floor(x), Y = (int)std::floor(y);
     s.size((int)std::ceil(x + w) - X, (int)std::ceil(y + h) - Y);
     const float ox = x - X, oy = y - Y;
@@ -383,12 +382,8 @@ void pod_puff(VecPic& p, float u, float x, float y, float over) {
 void pod(VecPic& p, float u, float x, float y, const HdPod& q) {
     static const Shades FLASH = {0xD8DCE0, 0xFFFFFF, 0xFFFFFF};
     capsule(p, x * u, (y + 3) * u, u, q.hit ? FLASH : team_of(q.team), q.hit ? 1 : q.full, q.hot ? 0xFFD84A : INK);
-    if (q.toy >= 0 && hd_item(p, q.toy, q.sprite, q.crc, (x + 15) * u, (y + 75) * u, 44 * u, q.team)) {}
+    if (q.toy.toy >= 0 && hd_item(p, q.toy, (x + 15) * u, (y + 75) * u, 44 * u, q.team)) {}
     else if (q.item != HD_NONE) hd_icon(p, q.item, (x + 15) * u, (y + 75) * u, 44 * u, q.team);
-    else if (q.item_px && q.item_w > 0 && q.item_h > 0) {
-        const float z = 46.f / std::max(q.item_w, q.item_h), w = q.item_w * z, h = q.item_h * z;
-        vec_image(p, q.item_px, q.item_w, q.item_h, (x + 37 - w / 2) * u, (y + 98 - h / 2) * u, w * u, h * u);
-    }
     if (q.badge != HD_NONE) hd_icon(p, q.badge, (x + 33) * u, y * u, 50 * u); // on its shoulder
     if (q.steered || q.hot) { // white: who the click would steer
         Pen m{p, {x * u, (y + 3) * u, u}};

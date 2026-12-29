@@ -1,15 +1,15 @@
-// physics_touch_line.cpp - the rewrite, family OURS_PHYSICS: whether a line touches a body, which is how the game looks along
-// a shot's or a unit's way. Each routine here stands for one of the game's (recomp/physics.inc) and gives the same answer,
+// physics_touch_line.cpp - whether a line touches a body, which is how the game looks along
+// a shot's or a unit's way. All of it gives the same answers as the game's own routines did,
 // the game's mistakes included: online play and the recorded results depend on it.
 #include "physics.h"
-#include "game/recompiled/region.h"
+#include "game/battle/maths/matrices.h"
 #include <algorithm>
 #include <cstdlib>
 #include <utility>
 
 namespace physics {
 // ---------------------------------------------------------------- a line and a ball
-// ENG 800B13D4: what is left of a way without the part that goes along a direction. A mistake of the game's, kept: it writes
+// What is left of a way without the part that goes along a direction. A mistake of the game's, kept: it writes
 // the x in the place of the z too
 Vector mistaken_way_aside(const Vector& way, const Vector& direction) {
     const auto within_16_bits = [](s32 number) { return std::clamp(number, -32768, 32767); };
@@ -24,7 +24,6 @@ namespace {
 
 constexpr s32 ONE = 4096;
 constexpr u32 AXES = 3;
-const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u);            // (-> three angles, -> the 3 x 3 matrix to make of them)
 
 s32 along_axis(const Vector& v, const Vector& axis) { return dot(v, axis) >> 12; }
 bool is_zero(const Vector& v) { return !v.x && !v.y && !v.z; }
@@ -34,13 +33,9 @@ bool is_zero(const Vector& v) { return !v.x && !v.y && !v.z; }
 // The one place where ours is not the game's: for a tilted pillar the game works out its matrix, forgets to load it, and
 // turns by whichever one the console's coprocessor was last given, for something else. Nothing of ours loads any, so this
 // turns by the pillar's own. No battle that was tried had a tilted pillar near a line.
-Vector axis_of(CPU* c, u32 pillar) {
+Vector axis_of(u32 pillar) {
     const Vector upright = {0, -ONE, 0};
-    if (!is_tilted(pillar)) return upright;
-    constexpr u32 MATRIX_BYTES = 24;
-    const shots::StackRoom matrix(c, MATRIX_BYTES);
-    shots::call_game(c, ROUTINE_MATRIX_OF_ANGLES, body::angles.at(pillar, 0), matrix.address());
-    return shots::turned(Fields<s16>(0, 9), matrix.address(), upright, {0, 0, 0});
+    return is_tilted(pillar) ? maths::turned(maths::turning(angles_of(pillar)), upright, {0, 0, 0}) : upright;
 }
 
 // The line runs square to the pillar's axis: it is as far as the nearest of its places. `start` is from the pillar's middle
@@ -166,30 +161,21 @@ Vector place_in_world(u32 box, const Vector& seen) {
     return {middle.x + row(0, 3, 6), middle.y + row(5, 4, 7), middle.z + row(2, 1, 8)};
 }
 
-// the two arguments of a routine as the line and the other body, whichever comes first
-struct LineAndBody { u32 line, other; };
-LineAndBody line_first(CPU* c) {
-    LineAndBody both = {c->r[4], c->r[5]};
-    if (body::shape(both.line) != body::LINE) std::swap(both.line, both.other);
-    return both;
-}
-
 }  // namespace
 
-// ENG 8007D0C8. A mistake of the game's, kept: what it means to ask is whether the nearest place is on the line at all, and it
+// A mistake of the game's, kept: what it means to ask is whether the nearest place is on the line at all, and it
 // compares how far aside the ball is with the length of the line. Near the line's end it never looks.
-bool line_touches_ball(CPU* c, const Line& line, u32 ball) {
+bool line_touches_ball(const Line& line, u32 ball) {
     const s32 radius = radius_of(ball);
     const Vector way = way_between_on_a_small_map(line.from, middle_of(ball));
     if (squared(way) <= (u32)product(radius, radius)) return true;
-    const s32 aside = along_axis(way, shots::direction_of(c, mistaken_way_aside(way, line.direction)));
+    const s32 aside = along_axis(way, shots::direction_of(mistaken_way_aside(way, line.direction)));
     return abs(aside) <= radius && aside <= line.length;
 }
 
-// ENG 8007FCB8
-bool line_touches_pillar(CPU* c, const Line& line, u32 pillar) {
+bool line_touches_pillar(const Line& line, u32 pillar) {
     if (!line.length) return false;
-    const Vector axis = axis_of(c, pillar);
+    const Vector axis = axis_of(pillar);
     const Vector start = way_between_on_a_small_map(middle_of(pillar), line.from);
     if (is_zero(start)) return true;
 
@@ -202,7 +188,7 @@ bool line_touches_pillar(CPU* c, const Line& line, u32 pillar) {
         // it runs along the axis. A mistake of the game's, kept: it touches only if it begins just as high as the middle
         return !start_height && squared(start) <= (u32)product(radius, radius);
     }
-    const Vector across_direction = shots::direction_of(c, across);
+    const Vector across_direction = shots::direction_of(across);
     if (!slope) return level_line_touches_pillar(line, pillar, start, axis);
 
     const s32 whole = (s32)((u32)product(abs(slope), line.length) >> 12);
@@ -217,7 +203,6 @@ bool line_touches_pillar(CPU* c, const Line& line, u32 pillar) {
     return abs(along_axis(start, to_side)) <= radius;
 }
 
-// ENG 8007D318
 bool line_touches_box(const Line& line, u32 box, u32 write_place_at) {
     const SeenLine seen = seen_from_box(line, box);
     const s32 half[AXES] = {body::box_width(box) / 2, body::box_height(box) / 2, body::box_depth(box) / 2};
@@ -236,37 +221,33 @@ bool line_touches_box(const Line& line, u32 box, u32 write_place_at) {
     return true;
 }
 
-bool line_touches(CPU* c, const Line& line, u32 the_body, u32 write_place_at) {
+bool line_touches(const Line& line, u32 the_body, u32 write_place_at) {
     switch (body::shape(the_body)) {
-    case body::BALL:   return line_touches_ball(c, line, the_body);
-    case body::PILLAR: return line_touches_pillar(c, line, the_body);
+    case body::BALL:   return line_touches_ball(line, the_body);
+    case body::PILLAR: return line_touches_pillar(line, the_body);
     case body::BOX:    return line_touches_box(line, the_body, write_place_at);
     default:           return false;
     }
 }
 
-// ---------------------------------------------------------------- the game's routines
-u32 ball_and_line(CPU* c) {
-    const LineAndBody both = line_first(c);
-    return line_touches_ball(c, line_of(both.line), both.other);
-}
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+namespace {
 
-u32 pillar_and_line(CPU* c) {
-    const LineAndBody both = line_first(c);
-    return line_touches_pillar(c, line_of(both.line), both.other);
+// Two bodies, one of which is a line, in any order
+struct LineAndBody { Line line; u32 other; };
+LineAndBody line_first(u32 one, u32 other) {
+    if (body::shape(one) != body::LINE) std::swap(one, other);
+    return {line_of(one), other};
 }
+bool ball_touches(const LineAndBody& both) { return line_touches_ball(both.line, both.other); }
+bool pillar_touches(const LineAndBody& both) { return line_touches_pillar(both.line, both.other); }
+bool box_touches(const LineAndBody& both, u32 write_place_at) { return line_touches_box(both.line, both.other, write_place_at); }
 
-// (body, body, where to write the place at which the line enters the box, or 0)
-u32 line_and_box(CPU* c) {
-    const LineAndBody both = line_first(c);
-    return line_touches_box(line_of(both.line), both.other, c->r[6]);
-}
+}  // namespace
 
-// ENG 80080DE0 (body, -> where a line begins, -> where it ends, where to write the place at which it enters a box, or 0):
-// -> 1 if the line touches the body. Only a box writes the place
-u32 line_meets_body(CPU* c) {
-    const Line line = line_between(c, shots::vector_at(c->r[5]), shots::vector_at(c->r[6]));
-    return line_touches(c, line, c->r[4], c->r[7]);
-}
+u32 ball_and_line(CPU* c) { return ball_touches(line_first(c->r[4], c->r[5])); }                       // ENG 8007D0C8
+u32 pillar_and_line(CPU* c) { return pillar_touches(line_first(c->r[4], c->r[5])); }                   // ENG 8007FCB8
+u32 line_and_box(CPU* c) { return box_touches(line_first(c->r[4], c->r[5]), c->r[6]); }                // ENG 8007D318
+u32 line_meets_body(CPU* c) { return line_touches(line_between(shots::vector_at(c->r[5]), shots::vector_at(c->r[6])), c->r[4], c->r[7]); }   // ENG 80080DE0
 
 }  // namespace physics

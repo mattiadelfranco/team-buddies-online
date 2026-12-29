@@ -1,21 +1,16 @@
-// unit_crates.cpp - the rewrite's units family: a unit lifts the crate in front of it, puts it down, or opens it.
+// unit_crates.cpp - a unit lifts the crate in front of it, puts it down, or opens it.
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/stack_room.h"
 #include "game/battle/teams/teams.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/crates/crates.h"
 #include "units.h"
 #include <cstdlib>
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines used here
-const u32 ROUTINE_FIRST_AHEAD = ra(0x8005A480u);     // (a unit, how far, how near, to each side, kinds, one that does not count, 0): the thing, or 0
-const u32 ROUTINE_TAKE_CRATE = ra(0x800E6904u);      // (the crate, a unit)
-const u32 ROUTINE_CRATE_RESTS = ra(0x800E75A4u);     // (the crate, whether it slid): it has come down
-const u32 ROUTINE_LET_CRATE_GO = ra(0x800E69D0u);    // (the crate, -> where) -> how high it came to be
-const u32 ROUTINE_OPEN_CRATE = ra(0x800E6CB4u);      // (the crate, who opened it)
-const u32 ROUTINE_PUT_DOWN_AT = ra(0x800ABA10u);     // (a unit, -> the place its load would come down at)
-const u32 ROUTINE_TIE = ra(0x80074B30u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
-const u32 ROUTINE_RANDOM = ra(0x800209DCu);
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr s32 AS_HIGH_AS_IT = 512;                   // a crate no further up or down than this can be lifted,
@@ -23,16 +18,7 @@ constexpr s32 AS_HIGH_AS_IT_FOR_STAYING = 256;       // and one that joins no pi
 
 u32 crate_ahead(CPU* c, u32 buddy) {
     constexpr u32 HOW_FAR = 640, TO_EACH_SIDE = 900, CRATES = 1u << KIND_CRATE;
-    StackRoom room(c, 8 * 4);                        // three of its seven arguments go there
-    c->r[6] = 0;
-    c->r[7] = TO_EACH_SIDE;
-    mem_write32(room.at(16), CRATES);
-    mem_write32(room.at(20), 0);
-    mem_write32(room.at(24), 0);
-    c->r[4] = buddy;
-    c->r[5] = HOW_FAR;
-    rt_call(c, ROUTINE_FIRST_AHEAD);
-    return c->r[2];
+    return unit_best_target(c, {buddy, HOW_FAR, 0, TO_EACH_SIDE, CRATES, 0, 0});
 }
 
 // Between the middles of their bodies
@@ -55,12 +41,12 @@ void stop_falling(CPU* c, u32 the_crate) {
     crate::state.set(the_crate, crate::state(the_crate) & ~crate::LOOSE);
     clear_vector(the_crate + crate::SPEED);
     crate::flags.set(the_crate, crate::flags(the_crate) & ~crate::PARACHUTE);
-    call_game(c, ROUTINE_CRATE_RESTS, the_crate, 0);
+    crates::come_to_rest(c, the_crate, false);
 }
 
 void take_in_arms(CPU* c, u32 buddy, u32 the_crate) {
-    call_game(c, ROUTINE_TAKE_CRATE, the_crate, buddy);
-    call_game(c, ROUTINE_TIE, buddy, the_crate);
+    crates::picked_up(c, the_crate, buddy);
+    lists::start_to_watch(buddy, the_crate);
     unit::carries.set(buddy, the_crate);
 }
 
@@ -79,20 +65,17 @@ bool may_open(u32 buddy, u32 the_crate) {
 // What joins no pile is not opened but kicked away: the ball, and its fuse burns from then on
 void kick_away(CPU* c, u32 buddy, u32 the_crate) {
     constexpr u32 MOST = 63, LEAST_UPWARDS = 3;
-    const u32 speed = call_game(c, ROUTINE_RANDOM) & MOST;
-    const s32 upwards = -(s32)((call_game(c, ROUTINE_RANDOM) + LEAST_UPWARDS) & MOST);   // which can still be none
-    c->r[6] = speed;
-    c->r[7] = (u32)upwards;
-    call_own(c, the_crate, own_routine::THROW, (u16)unit::facing(buddy));
+    const u32 speed = maths::random_number() & MOST;
+    const s32 upwards = -(s32)((maths::random_number() + LEAST_UPWARDS) & MOST);   // which can still be none
+    crates::fly_off(c, the_crate, (u16)unit::facing(buddy), (s16)speed, (s16)upwards);
     crate::flags.set(the_crate, crate::flags(the_crate) | crate::LIT);
 }
 
 }  // namespace
 
-// ---------------------------------------------------------------- the routines
-// ENG 80061064 (unit) -> 1: it has the crate in front of it in its arms
-u32 unit_lift_crate(CPU* c) {
-    const u32 buddy = c->r[4], the_crate = crate_ahead(c, buddy);
+// -> it has the crate in front of it in its arms
+bool unit_lift_crate(CPU* c, u32 buddy) {
+    const u32 the_crate = crate_ahead(c, buddy);
     const bool lifted = the_crate && can_be_lifted(buddy, the_crate);
     const bool caught = the_crate && !lifted && can_be_caught(buddy, the_crate);
     if (caught) stop_falling(c, the_crate);
@@ -100,32 +83,36 @@ u32 unit_lift_crate(CPU* c) {
     return lifted || caught;
 }
 
-// ENG 800611FC (unit that carries something) -> how high that came to be, for the move its arms make
-u32 unit_put_down(CPU* c) {
-    const u32 buddy = c->r[4];
+// It puts down what it carries -> how high that came to be, for the move its arms make
+u32 unit_put_down(CPU* c, u32 buddy) {
     StackRoom place(c, position::SIZE);
-    call_game(c, ROUTINE_PUT_DOWN_AT, buddy, place.address());
+    unit_place_to_put_down(buddy, place.address());
     const u32 load = unit::carries(buddy);
     position::y.set(place.address(), crate::y(load));
     unit::body_flags.set(load, unit::body_flags(load) | unit::SHOWN);
-    call_game(c, ROUTINE_UNTIE, buddy, load);
+    lists::watch_once_less(buddy, load);
     unit::walk_angle.set(load, (u16)unit::facing(buddy));
-    const u32 height = call_game(c, ROUTINE_LET_CRATE_GO, load, place.address());
+    const u32 height = crates::put_down(c, load, place.address());
     unit::carries.set(buddy, 0);
     unit::holds_up.set(buddy, 0);
     clear_vector(buddy + unit::CARRIED_AT);
     return height;
 }
 
-// ENG 80061280 (unit) -> 1: it has opened the crate or the pile in front of it
-u32 unit_open_crate(CPU* c) {
-    const u32 buddy = c->r[4], the_crate = crate_ahead(c, buddy);
+// -> it has opened the crate or the pile in front of it
+bool unit_open_crate(CPU* c, u32 buddy) {
+    const u32 the_crate = crate_ahead(c, buddy);
     if (!the_crate || !can_open(buddy, the_crate)) return 0;
     const bool stays = crate::flags(the_crate) & crate::STAYS, opens = !stays && may_open(buddy, the_crate);
     if (stays) kick_away(c, buddy, the_crate);
     if (opens) {
-        call_game(c, ROUTINE_OPEN_CRATE, the_crate, buddy);
-        call_own(c, the_crate, own_routine::END, FREE_ITS_PLACE);
+        crates::open(c, the_crate, buddy);
+        type_of_thing(the_crate).end(c, the_crate, true);
     }
     return opens;
 }
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 unit_lift_crate(CPU* c) { return unit_lift_crate(c, c->r[4]); }   // ENG 80061064
+u32 unit_put_down(CPU* c) { return unit_put_down(c, c->r[4]); }   // ENG 800611FC
+u32 unit_open_crate(CPU* c) { return unit_open_crate(c, c->r[4]); }   // ENG 80061280

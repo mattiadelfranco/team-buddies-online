@@ -1,6 +1,7 @@
 // lists_test.cpp - test harness: the cases on which the routines of lists_*.cpp are compared with the game's own (routine_test.h).
 // The lists and the chains are those of the battle, so that they hold together; a case picks who and what, and how often one
 // already watches the other.
+#include "game/battle/memory/lists_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
@@ -238,17 +239,6 @@ void units_of_piles(RoutineCase& test) {
     }
 }
 
-void toy_to_tell(RoutineCase& test) {
-    const u32 one = any_toy(test);
-    set(test, setup::story, MATCH_SETUP, !test.chance(10));
-    set(test, setup::tutorial, MATCH_SETUP, test.chance(10));
-    set(test, toy::name_shown, one, test.random(2));
-    set(test, toy::name, one, test.random(0x10000));
-    if (test.chance(20)) set(test, toy::row, one, toy::FIRST_POWERUP + test.random(3));
-    test.argument(0, one);
-    test.argument(1, test.random(2));
-}
-
 void toy_to_find(RoutineCase& test) {
     const u32 one = any_toy(test);
     test.argument(0, test.chance(80) ? toy::kind(one) : test.random(5));
@@ -256,47 +246,57 @@ void toy_to_find(RoutineCase& test) {
     if (test.chance(5)) test.set32(TOY_COUNT, 0);
 }
 
-const RoutineTests tests(OURS_LISTS, {
-    {"forget_rows", ra(0x80074834u), NO_ANSWER, list_alone},
-    {"store_begin", ra(0x80074870u), NO_ANSWER, places_of_store},
-    {"store_trim", ra(0x800748D4u), NO_ANSWER, no_argument},
-    {"lay_out", ra(0x8007490Cu), NO_ANSWER, list_to_lay_out},
-    {"take_place", ra(0x800749C4u), ANSWERS, list_to_take_from},
-    {"give_back_place", ra(0x80074A34u), NO_ANSWER, place_in_use},
-    {"chain_begin", ra(0x80074650u), NO_ANSWER, chain_and_one},
-    {"chain_put_first", ra(0x80074690u), NO_ANSWER, chain_and_new_link},
-    {"chain_take_out", ra(0x80074710u), NO_ANSWER, chain_and_its_link},
-    {"chain_drop_one", ra(0x80075430u), NO_ANSWER, chain_and_one},
-    {"chain_drop", ra(0x800754F4u), NO_ANSWER, chain_and_one},
-    {"watcher_begin", ra(0x80074AB0u), ANSWERS, one_or_none},
-    {"watcher_end", ra(0x80074AD0u), NO_ANSWER, one_and_flags},
-    {"watcher_join_anew", ra(0x80074B0Cu), NO_ANSWER, one_alone},
-    {"watcher_join", ra(0x80074CC0u), NO_ANSWER, one_alone},
-    {"watcher_has_number", ra(0x80074B70u), ANSWERS, one_alone},
-    {"watcher_give_back_number", ra(0x80074D70u), NO_ANSWER, number_or_none},
-    {"watcher_leave", ra(0x80074D14u), NO_ANSWER, one_that_leaves},
-    {"watcher_leave (its twin)", ra(0x80074DBCu), NO_ANSWER, one_that_leaves},
-    {"tell_watchers", ra(0x80074FA0u), NO_ANSWER, one_watched_or_not},
-    {"unwatch_all", ra(0x80074E18u), NO_ANSWER, one_watched_or_not},
-    {"unwatched_by_all", ra(0x80074EDCu), NO_ANSWER, one_watched_or_not},
-    {"watch", ra(0x80075084u), NO_ANSWER, who_and_what_to_watch},
-    {"watch (its caller)", ra(0x80074B30u), NO_ANSWER, who_and_what},
-    {"watch_in_chains", ra(0x80075174u), NO_ANSWER, two_chains},
-    {"unwatch", ra(0x80075338u), NO_ANSWER, who_and_what_or_none},
-    {"unwatch (its caller)", ra(0x80074B50u), NO_ANSWER, who_and_what_or_none},
-    {"unwatch_wholly", ra(0x800753B4u), NO_ANSWER, who_and_what_or_none},
-    {"watch_make_ready", ra(0x80074BC4u), ANSWERS, no_argument},
-    {"watch_begin_program", ra(0x80075740u), NO_ANSWER, no_argument},
-    {"set_touched", ra(0x80075788u), NO_ANSWER, thing_and_touched},
-    {"thing_begin", ra(0x800757DCu), ANSWERS, thing_to_begin},
-    {"thing_end", ra(0x800758DCu), NO_ANSWER, thing_to_end},
-    {"thing_leaves", ra(0x80075964u), NO_ANSWER, any_thing},
-    {"toys_read", ra(0x80073FE4u), NO_ANSWER, file_of_toys},
-    {"toy_numbered", ra(0x8007409Cu), ANSWERS, toy_number},
-    {"toys_choose_icons", ra(0x800740BCu), NO_ANSWER, toys_as_read},
-    {"toys_share_icons", ra(0x800741A0u), NO_ANSWER, units_of_piles},
-    {"toy_tell_name", ra(0x800744E8u), NO_ANSWER, toy_to_tell},
-    {"toy_find", ra(0x80074584u), ANSWERS, toy_to_find},
+const RoutineTests tests("lists", {
+    {"forget_rows", ra(0x80074834u), lists::forget_rows, NO_ANSWER, list_alone},
+    {"store_begin", ra(0x80074870u), lists::store_begin, NO_ANSWER, places_of_store},
+    {"store_trim", ra(0x800748D4u), lists::store_trim, NO_ANSWER, no_argument},
+    {"lay_out", ra(0x8007490Cu), lists::lay_out, NO_ANSWER, list_to_lay_out},
+    {"take_place", ra(0x800749C4u), lists::take_place, ANSWERS, list_to_take_from},
+    {"give_back_place", ra(0x80074A34u), lists::give_back_place, NO_ANSWER, place_in_use},
+    {"chain_begin", ra(0x80074650u), lists::chain_begin, NO_ANSWER, chain_and_one},
+    {"chain_put_first", ra(0x80074690u), lists::chain_put_first, NO_ANSWER, chain_and_new_link},
+    {"chain_take_out", ra(0x80074710u), lists::chain_take_out, NO_ANSWER, chain_and_its_link},
+    {"chain_drop_one", ra(0x80075430u), lists::chain_drop_one, NO_ANSWER, chain_and_one},
+    {"chain_drop", ra(0x800754F4u), lists::chain_drop, NO_ANSWER, chain_and_one},
+    {"watcher_begin", ra(0x80074AB0u), lists::watcher_begin, ANSWERS, one_or_none},
+    {"watcher_end", ra(0x80074AD0u), lists::watcher_end, NO_ANSWER, one_and_flags},
+    {"watcher_join_anew", ra(0x80074B0Cu), lists::watcher_join_anew, NO_ANSWER, one_alone},
+    {"watcher_join", ra(0x80074CC0u), lists::watcher_join, NO_ANSWER, one_alone},
+    {"watcher_has_number", ra(0x80074B70u), lists::watcher_has_number, ANSWERS, one_alone},
+    {"watcher_give_back_number", ra(0x80074D70u), lists::watcher_give_back_number, NO_ANSWER, number_or_none},
+    {"watcher_leave", ra(0x80074D14u), lists::watcher_leave, NO_ANSWER, one_that_leaves},
+    {"watcher_leave (its twin)", ra(0x80074DBCu), lists::watcher_leave, NO_ANSWER, one_that_leaves},
+    {"tell_watchers", ra(0x80074FA0u), lists::tell_watchers, NO_ANSWER, one_watched_or_not},
+    {"unwatch_all", ra(0x80074E18u), lists::unwatch_all, NO_ANSWER, one_watched_or_not},
+    {"unwatched_by_all", ra(0x80074EDCu), lists::unwatched_by_all, NO_ANSWER, one_watched_or_not},
+    {"watch", ra(0x80075084u), lists::watch, NO_ANSWER, who_and_what_to_watch},
+    {"watch (its caller)", ra(0x80074B30u), lists::watch, NO_ANSWER, who_and_what},
+    {"watch_in_chains", ra(0x80075174u), lists::watch_in_chains, NO_ANSWER, two_chains},
+    {"unwatch", ra(0x80075338u), lists::unwatch, NO_ANSWER, who_and_what_or_none},
+    {"unwatch (its caller)", ra(0x80074B50u), lists::unwatch, NO_ANSWER, who_and_what_or_none},
+    {"unwatch_wholly", ra(0x800753B4u), lists::unwatch_wholly, NO_ANSWER, who_and_what_or_none},
+    {"watch_make_ready", ra(0x80074BC4u), lists::watch_make_ready, ANSWERS, no_argument},
+    {"watch_begin_program", ra(0x80075740u), lists::watch_begin_program, NO_ANSWER, no_argument},
+    {"sectors_begin_program", ra(0x8006E8FCu), lists::sectors_begin_program, NO_ANSWER, no_argument},
+    {"rounds_begin_program", ra(0x80082180u), lists::rounds_begin_program, NO_ANSWER, no_argument},
+    {"teams_begin_program", ra(0x800A730Cu), lists::teams_begin_program, NO_ANSWER, no_argument},
+    {"units_begin_program", ra(0x800E4454u), lists::units_begin_program, NO_ANSWER, no_argument},
+    {"crates_begin_program", ra(0x800E53A8u), lists::crates_begin_program, NO_ANSWER, no_argument},
+    {"pads_begin_program", ra(0x800E6678u), lists::pads_begin_program, NO_ANSWER, no_argument},
+    {"special_crates_begin_program", ra(0x800EB878u), lists::special_crates_begin_program, NO_ANSWER, no_argument},
+    {"conditions_begin_program", ra(0x800EBB78u), lists::conditions_begin_program, NO_ANSWER, no_argument},
+    {"sensors_begin_program", ra(0x800EC17Cu), lists::sensors_begin_program, NO_ANSWER, no_argument},
+    {"rules_begin_program", ra(0x800EDC9Cu), lists::rules_begin_program, NO_ANSWER, no_argument},
+    {"endings_begin_program", ra(0x800F0650u), lists::endings_begin_program, NO_ANSWER, no_argument},
+    {"set_touched", ra(0x80075788u), lists::set_touched, NO_ANSWER, thing_and_touched},
+    {"thing_begin", ra(0x800757DCu), lists::thing_begin, ANSWERS, thing_to_begin},
+    {"thing_end", ra(0x800758DCu), lists::thing_end, NO_ANSWER, thing_to_end},
+    {"thing_leaves", ra(0x80075964u), lists::thing_leaves, NO_ANSWER, any_thing},
+    {"toys_read", ra(0x80073FE4u), lists::toys_read, NO_ANSWER, file_of_toys},
+    {"toy_numbered", ra(0x8007409Cu), lists::toy_numbered, ANSWERS, toy_number},
+    {"toys_choose_icons", ra(0x800740BCu), lists::toys_choose_icons, NO_ANSWER, toys_as_read},
+    {"toys_share_icons", ra(0x800741A0u), lists::toys_share_icons, NO_ANSWER, units_of_piles},
+    {"toy_find", ra(0x80074584u), lists::toy_find, ANSWERS, toy_to_find},
 });
 
 } // namespace

@@ -7,16 +7,9 @@
 // Kinds. From the toys and the placed vehicles the game makes three lists on its stack, never looking whether they are
 // full: the kinds of vehicles (GAME 800F6B44, 8 places), of weapons (80103DF0, 40) and of shots (80107214, 40). In a
 // battle with more than they are made for they are in the port's RAM; in any other one they stay where the game has them.
-//
-// Memory. Each model is a block of the game's memory, and what its allocator (SYS 8003D44C) knows of the blocks from the
-// bottom up is a list of 150, most of them taken before the first vehicle: past those it gave no more memory, and the
-// battle stayed a black screen. The ones after are in the port's RAM.
-//
-// Pictures. What is left of the console's limits is the room for the models' pictures: 152 in the game's table (SYS
-// 80040BE4), whose count comes right after it in memory, and the pages of the video memory before the ones that hold the
-// battle's words ("GO!"). A model whose picture finds no room gets one that is there already.
 #include <algorithm>
 #include <vector>
+#include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
 #include "game/recompiled/rec.h"
@@ -33,31 +26,6 @@ const u32 PLACED_BYTES = 8, PLACED_KIND = 6;
 
 const u32 STACK_VEHICLES = 8, STACK_WEAPONS = 12;        // toys that the lists on the game's stack are sure to hold
 const u32 LIST_IN_FRAME = 16;                            // where each of the three lists is in its routine's stack frame
-
-const u32 BLOCKS = ra(0x80046F70u) + 8, BLOCK_BYTES = 16, GAME_BLOCKS = 150;   // the allocator's list from the bottom up
-const u32 BLOCKS_END = BLOCKS + GAME_BLOCKS * BLOCK_BYTES;
-
-const u32 PICTURES = ra(0x80049964u), PICTURE_BYTES = 24, GAME_PICTURES = 152;   // the table of the pictures loaded
-const u32 PICTURE_WIDTH = 12, PICTURE_HEIGHT = 14;       // in a picture's record; the width in words of 4 pixels
-const u32 PICTURE_COUNT = ra(0x8004CCD8u);
-const u32 PICTURE_FINDS_ROOM = 2;                        // the loader's flag: anywhere, not where the file says
-const u32 PAGES_TAKEN = ra(0x8004A684u), PAGE_ROOM = 20; // pages of 32 x 128 words, 12 in a row; the words are in the 21st on
-const u32 NEXT_QUARTER = ra(0x8004A688u);                // the next free quarter (16 x 64) of the pages already taken
-const u32 NEXT_SIXTEENTH = ra(0x8004A68Cu);              // the next free piece of 8 x 32 of the quarters already taken
-const u32 NONE_FREE = 0xFFFF;
-
-const u32 TIM_FLAGS = 4, TIM_HAS_COLOURS = 8, TIM_FIRST_BLOCK = 8;   // of a picture's file (TIM)
-const u32 TIM_WIDTH = 8, TIM_HEIGHT = 10;                // in its block of pixels
-
-u32 picture_at(u32 number) { return PICTURES + number * PICTURE_BYTES; }
-
-// has the video memory room for one more picture of this size?
-bool picture_fits(u32 width, u32 height) {
-    if (mem_read16(PICTURE_COUNT) >= GAME_PICTURES) return false;
-    if (width <= 8 && height <= 32 && mem_read16(NEXT_SIXTEENTH) != NONE_FREE) return true;
-    if (width <= 16 && height <= 64 && mem_read16(NEXT_QUARTER) != NONE_FREE) return true;
-    return mem_read8(PAGES_TAKEN) < PAGE_ROOM;
-}
 } // namespace
 
 u32 battle_toys_more() { return big_pad_more() + mem_read32(MORE_TOYS_COUNT); }
@@ -111,21 +79,4 @@ u32 battle_toys_of(u32 toy_class) {
 u32 battle_list(u32 frame) {
     const bool long_one = battle_toys_of(toy::VEHICLE) > STACK_VEHICLES || battle_toys_of(toy::WEAPON) > STACK_WEAPONS;
     return long_one ? BATTLE_LIST - LIST_IN_FRAME : frame;
-}
-
-u32 memory_block(u32 address) {
-    return address < BLOCKS_END ? address : MORE_BLOCKS + (address - BLOCKS_END);
-}
-
-u32 battle_picture(u32 found, u32 tim, u32 flags) {
-    if (found || !(flags & PICTURE_FINDS_ROOM)) return found;
-    const bool colours = mem_read32(tim + TIM_FLAGS) & TIM_HAS_COLOURS;
-    const u32 pixels = tim + TIM_FIRST_BLOCK + (colours ? mem_read32(tim + TIM_FIRST_BLOCK) : 0);   // after the block of colours
-    const u32 width = mem_read16(pixels + TIM_WIDTH), height = mem_read16(pixels + TIM_HEIGHT);
-    if (picture_fits(width, height)) return 0;
-    // the last one of the same size: most likely another vehicle's, and the model's corners stay inside it
-    u32 other = mem_read16(PICTURE_COUNT) - 1;
-    while (other > 0 && (mem_read16(picture_at(other) + PICTURE_WIDTH) != width || mem_read16(picture_at(other) + PICTURE_HEIGHT) != height)) other--;
-    plog("no room for one more picture of a model: picture %u in its place\n", other);
-    return picture_at(other);
 }

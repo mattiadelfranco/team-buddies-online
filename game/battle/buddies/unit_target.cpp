@@ -1,29 +1,31 @@
-// unit_target.cpp - the rewrite's units family: whom a unit has as its target. A player's Buddy gets the best one in
+// unit_target.cpp - whom a unit has as its target. A player's Buddy gets the best one in
 // front of it when its player asks for one (R1); the computer picks its units' targets itself and only has them taken here.
 //
 // A target is a pointer in the unit, and the game must know of it: when a thing goes, whoever points at it is told.
 // So every pointer is tied when it is set and untied when it is dropped.
+#include "game/battle/input/input_routines.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/calculations.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/vehicles/vehicles.h"
+#include "unit_sight.h"
 #include "units.h"
 #include <algorithm>
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);        // (x, z) -> the angle of that direction
-const u32 ROUTINE_SECTORS_AROUND = ra(0x8006E5E8u);  // (-> a place, how far, -> a list, its room) -> how many sectors it put there
-const u32 ROUTINE_BODY_RADIUS = ra(0x80081428u);     // (a body) -> how far it reaches from its middle
-const u32 ROUTINE_PAD_UNDER = ra(0x800E91B0u);       // (a crate) -> the pad it stands on, 0 none
-const u32 ROUTINE_TIE = ra(0x800725A4u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 FISTS_REACH = 1024;                    // how far a unit with empty hands finds a target,
 constexpr s32 FISTS_ANGLE = 1000;                    // and how far to each side: nearly a quarter turn
 constexpr u32 NEVER_A_TARGET = 34;                   // the type of unit that no search finds
-constexpr u32 BEHIND_SHIFT = 5;                      // a search starts a 32nd of 4096 behind the unit, so that it finds what touches it
 constexpr s32 BASE_COMES_LATER = 1024;               // the handicap of a piece of scenery that is no base; next to nothing
-constexpr u32 MOST_SECTORS = 25;
+constexpr s32 MOST_SECTORS = 25;
 
 // what a unit is told of the target it took: the computer's mind goes by it
 enum Verdict : u32 {
@@ -35,23 +37,12 @@ enum Verdict : u32 {
 };
 
 constexpr u32 kind_bit(ThingKind kind) { return 1u << kind; }
-constexpr u32 BASES_ONLY = 0x400;                    // of the scenery only the bases; with KIND_SCENERY's own bit it says nothing
 
-struct Search {
-    u32 seeker;
-    u32 most, near;                                  // how far it looks; and so near, the direction does not matter
-    s32 half_angle;                                  // how far to each side of its facing
-    u32 kinds;                                       // a bit for each kind of thing, and BASES_ONLY
-    u32 own_pad;                                     // given one: no crate that stands on it, no one of the own team, no other pad
-    u32 spared_team;                                 // its units and its base are no targets
-};
-
-u32 body_radius(CPU* c, u32 one) { return call_game(c, ROUTINE_BODY_RADIUS, one + thing::BODY); }
+u32 body_radius(u32 one) { return physics::radius_of(one + thing::BODY); }
 
 // ---------------------------------------------------------------- what may be a target
-bool unit_is_target(CPU* c, u32 one, const Search& search) {
-    c->r[6] = 0;                                     // the routine's third argument: no exceptions
-    if (call_own(c, one, own_routine::HIDDEN_FROM, search.seeker)) return false;
+bool unit_is_target(CPU* c, u32 one, const TargetSearch& search) {
+    if (type_of_unit(one).hidden_from(one, search.seeker, false)) return false;
     if (unit::state_flags(one) & unit::DYING) return false;
     if (unit_type::number(unit::type(one)) == NEVER_A_TARGET) return false;
     const u32 team = unit::team(one);
@@ -62,8 +53,7 @@ bool unit_is_target(CPU* c, u32 one, const Search& search) {
 
 // A hidden vehicle is one only for those who know who is in it
 bool vehicle_is_target(CPU* c, u32 one, u32 seeker) {
-    c->r[6] = 0;
-    if (!call_own(c, one, own_routine::HIDDEN_FROM, seeker)) return true;
+    if (!vehicles_ours::hidden_from(one, seeker, false)) return true;
     const u32 driver = vehicle::driver(one);
     return driver && unit::team(driver) == unit::team(seeker);
 }
@@ -76,15 +66,15 @@ bool scenery_is_target(u32 one, bool bases_only, u32 spared_team) {
     return !bases_only && !(scenery::flags(one) & scenery::NO_TARGET);
 }
 
-bool crate_is_target(CPU* c, u32 one, u32 own_pad) {
-    if (crate::on_pad(one) != crate::NO_PAD && call_game(c, ROUTINE_PAD_UNDER, one) == own_pad) return false;
+bool crate_is_target(u32 one, u32 own_pad) {
+    if (crate::on_pad(one) != crate::NO_PAD && crates::pad_of(one) == own_pad) return false;
     return !crate::holder(one) && !(crate::state(one) & crate::IN_VEHICLE);
 }
 
-bool is_target(CPU* c, u32 one, ThingKind kind, bool bases_only, const Search& search) {
+bool is_target(CPU* c, u32 one, ThingKind kind, bool bases_only, const TargetSearch& search) {
     switch (kind) {
     case KIND_UNIT:    return unit_is_target(c, one, search);
-    case KIND_CRATE:   return crate_is_target(c, one, search.own_pad);
+    case KIND_CRATE:   return crate_is_target(one, search.own_pad);
     case KIND_VEHICLE: return vehicle_is_target(c, one, search.seeker);
     case KIND_SCENERY: return scenery_is_target(one, bases_only, search.spared_team);
     case KIND_PAD:     return one == search.own_pad;
@@ -93,68 +83,26 @@ bool is_target(CPU* c, u32 one, ThingKind kind, bool bases_only, const Search& s
 }
 
 // ---------------------------------------------------------------- which of them is the best
-// A search looks along the seeker's facing from a little behind it.
-struct Sight {
-    Flat from, way;                                  // where from, and the direction with a length of 4096
-    s32 side_for_ahead;                              // how far to the side a target may be for each step ahead, 4096 = 1
-    u32 most_squared, near_squared;
-};
-
-Sight sight_of(const Search& search) {
-    const u32 seeker_body = search.seeker + thing::BODY;
-    const Flat way = direction_at(unit::facing(search.seeker)), edge = direction_at(search.half_angle);
-    Sight sight;
-    sight.from = {(s16)(body::x(seeker_body) - (way.x >> BEHIND_SHIFT)), (s16)(body::z(seeker_body) - (way.z >> BEHIND_SHIFT))};
-    sight.way = way;
-    sight.side_for_ahead = edge.z ? (edge.x << 12) / edge.z : 0;   // a quarter turn has no such number; no search asks for one
-    sight.most_squared = search.most * search.most;
-    sight.near_squared = search.near ? search.near * search.near : 1;
-    return sight;
-}
-
-constexpr s32 OUT_OF_SIGHT = 0x7FFFFFFF;
-
-// How far off a thing is, the less the better: the way ahead to it, and the way to its side twice. 4096 to a map unit.
-s32 distance_in_sight(CPU* c, const Sight& sight, const Search& search, u32 one) {
-    const u32 its_body = one + thing::BODY;
-    const Flat to = {(s16)(body::x(its_body) - sight.from.x), (s16)(body::z(its_body) - sight.from.z)};
-    const u32 distance_squared = (u32)dot(to, to);
-    if (distance_squared > sight.most_squared) return OUT_OF_SIGHT;
-
-    s32 ahead = dot(to, sight.way);
-    if (kind_of(c, search.seeker) == KIND_UNIT) ahead -= (s32)(body_radius(c, search.seeker) << 12);
-    if (ahead < 0) return OUT_OF_SIGHT;
-    const s32 across = product(to.x, sight.way.z) - product(to.z, sight.way.x), aside = across < 0 ? -across : across;
-    const bool within_angle = product(ahead >> 12, sight.side_for_ahead) >= aside;
-    if (!within_angle && distance_squared > sight.near_squared) return OUT_OF_SIGHT;
-    return ahead + aside * 2;
-}
-
 // The best target, 0 none
-u32 best_target(CPU* c, Search search) {
+u32 best_target(CPU* c, TargetSearch search) {
     const bool bases_only = (search.kinds & (BASES_ONLY | kind_bit(KIND_SCENERY))) == BASES_ONLY;
     if (bases_only) search.kinds = (search.kinds & ~BASES_ONLY) | kind_bit(KIND_SCENERY);
 
-    constexpr u32 ROOM = MOST_SECTORS * 4 + 4;       // on the stack, for the list of sectors
-    c->r[29] -= ROOM;
-    const u32 sectors = c->r[29];
-    c->r[6] = sectors;
-    c->r[7] = MOST_SECTORS;
-    const s32 sector_count = (s16)call_game(c, ROUTINE_SECTORS_AROUND, thing::x.at(search.seeker), search.most);
+    const std::vector<u32> sectors = physics::sectors_within(shots::vector_at(thing::x.at(search.seeker)), (s32)search.most, MOST_SECTORS);
 
-    const Sight sight = sight_of(search);
+    const s32 seekers_radius = kind_of(c, search.seeker) == KIND_UNIT ? (s32)body_radius(search.seeker) : 0;
+    const unit_sight::Sight sight = unit_sight::sight_of(search.seeker, seekers_radius, search.most, search.nearby, search.half_angle);
     u32 best = 0;
-    s32 best_distance = OUT_OF_SIGHT;
+    s32 best_distance = unit_sight::OUT_OF_SIGHT;
     for (u32 list = 0; search.kinds >> list; list++) {
         if (!(search.kinds >> list & 1)) continue;
-        for (s32 i = sector_count - 1; i >= 0; i--) {
-            const u32 here = mem_read32(sectors + (u32)i * 4);
-            for (u32 one = sector::first(here, list); one; one = thing::next_in_sector(one)) {
+        for (auto here = sectors.rbegin(); here != sectors.rend(); ++here) {
+            for (u32 one = sector::first(*here, list); one; one = thing::next_in_sector(one)) {
                 if (one == search.seeker) continue;
                 const ThingKind kind = kind_of(c, one);
                 if (!is_target(c, one, kind, bases_only, search)) continue;
-                s32 distance = distance_in_sight(c, sight, search, one);
-                if (distance == OUT_OF_SIGHT) continue;
+                s32 distance = unit_sight::distance_to(sight, one);
+                if (distance == unit_sight::OUT_OF_SIGHT) continue;
                 if (kind == KIND_SCENERY && !(scenery::flags(one) & scenery::BASE)) distance += BASE_COMES_LATER;
                 if (distance >= best_distance) continue;
                 best = one;
@@ -162,7 +110,6 @@ u32 best_target(CPU* c, Search search) {
             }
         }
     }
-    c->r[29] += ROOM;
     return best;
 }
 
@@ -179,7 +126,7 @@ u32 kinds_for(u32 weapon_targets) {
 }
 
 // The search of a unit for a target of its own, by what it has in its hands
-Search own_search(u32 buddy) {
+TargetSearch own_search(u32 buddy) {
     const u32 weapon = unit::in_hand(buddy), own_team = unit::team(buddy);
     if (!weapon) {
         const u32 kinds = kind_bit(KIND_UNIT) | kind_bit(KIND_SEVEN) | kind_bit(KIND_EIGHT);
@@ -193,9 +140,9 @@ Search own_search(u32 buddy) {
 // ---------------------------------------------------------------- taking a target
 // From just before the unit, where its hands are, to a place. An original defect: the game adds the way to the hands
 // where it should take it off, so it measures from as far behind the unit.
-Space from_hands_to(CPU* c, u32 buddy, Space to_target) {
+Space from_hands_to(u32 buddy, Space to_target) {
     const Flat way = direction_at(unit::facing(buddy));
-    const s32 radius = (s32)body_radius(c, buddy);
+    const s32 radius = (s32)body_radius(buddy);
     return {to_target.x + (product(radius, way.x) >> 12), to_target.y, to_target.z + (product(radius, way.z) >> 12)};
 }
 
@@ -205,10 +152,10 @@ Space middle_of_body(u32 one) {
     return {body::x(its_body), body::y(its_body), body::z(its_body)};
 }
 
-Verdict judge_for_weapon(CPU* c, u32 buddy, u32 weapon, u32 target) {
+Verdict judge_for_weapon(u32 buddy, u32 weapon, u32 target) {
     if (!keeps_reach(buddy)) set_in_reach(buddy, false);
     const Space to_target = {thing::x(target) - unit::x(buddy), thing::y(target) - unit::y(buddy), thing::z(target) - unit::z(buddy)};
-    const u32 distance_squared = length_squared(from_hands_to(c, buddy, to_target));
+    const u32 distance_squared = length_squared(from_hands_to(buddy, to_target));
     const u32 most = weapon_type::lock_most(weapon::type(weapon)), reach = (u32)reach_of(weapon);
     if (distance_squared > most * most) return BEYOND_WEAPON;
     if (distance_squared < reach * reach) set_in_reach(buddy, true);
@@ -236,12 +183,14 @@ bool is_stunned_unit(CPU* c, u32 one) {
 void set_target(CPU* c, u32 buddy, u32 target) {
     const u32 before = unit::target(buddy);
     if (target == before || target == unit::vehicle(buddy)) return;
-    if (before) call_game(c, ROUTINE_UNTIE, buddy, before);
+    if (before) lists::watch_once_less(buddy, before);
     unit::target.set(buddy, target);
-    call_game(c, ROUTINE_TIE, buddy, target);
+    lists::start_to_watch(buddy, target);
     if (unit::state_flags(buddy) & unit::TARGET_IN_REACH && is_stunned_unit(c, target))
         unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::TARGET_STUNNED);
 }
+
+}  // namespace
 
 // Makes a thing the unit's target, or none with 0, and says how good a one it is
 u32 take_target(CPU* c, u32 buddy, u32 target) {
@@ -251,17 +200,19 @@ u32 take_target(CPU* c, u32 buddy, u32 target) {
         verdict = judge_for_fists(c, buddy, target);
     } else if (target) {
         if (kind_of(c, target) == KIND_UNIT && unit::vehicle(target)) target = unit::vehicle(target);   // the weapon must break that first
-        verdict = judge_for_weapon(c, buddy, weapon, target);
+        verdict = judge_for_weapon(buddy, weapon, target);
     }
     unit::state_flags.set(buddy, unit::state_flags(buddy) & ~unit::TARGET_STUNNED);
     if (target) {
         set_target(c, buddy, target);
     } else {
-        if (unit::target(buddy)) let_target_go(c, buddy);
+        if (unit::target(buddy)) let_target_go(buddy);
         if (!keeps_reach(buddy)) set_in_reach(buddy, false);
     }
     return verdict;
 }
+
+namespace {
 
 // ---------------------------------------------------------------- facing it
 void face(u32 buddy, s32 angle) {
@@ -270,13 +221,13 @@ void face(u32 buddy, s32 angle) {
 }
 
 // Turns a unit to its target at once and notes whether it is in reach
-void face_target(CPU* c, u32 buddy, u32 target) {
+void face_target(u32 buddy, u32 target) {
     const s32 from_target_x = (s16)map_sub16((u16)unit::x(buddy), (u16)thing::x(target));
     const s32 from_target_z = (s16)map_sub16((u16)unit::z(buddy), (u16)thing::z(target));
-    const u32 angle_back = call_game(c, ROUTINE_ANGLE_OF, (u32)from_target_x, (u32)from_target_z);
+    const u32 angle_back = maths::angle_of(from_target_x, from_target_z);
     face(buddy, (s32)(angle_back + HALF_TURN) & ANGLE_MASK);
 
-    const u32 distance_squared = length_squared(from_hands_to(c, buddy, {-from_target_x, 0, -from_target_z}));
+    const u32 distance_squared = length_squared(from_hands_to(buddy, {-from_target_x, 0, -from_target_z}));
     const u32 weapon = unit::in_hand(buddy), reach = weapon ? (u32)reach_of(weapon) : (u32)ARMS_LENGTH;
     if (distance_squared < reach * reach) set_in_reach(buddy, true);
     else if (!keeps_reach(buddy)) set_in_reach(buddy, false);
@@ -295,6 +246,41 @@ void face_ahead(u32 buddy) {
 
 }  // namespace
 
+// ---------------------------------------------------------------- how a search looks (unit_sight.h)
+namespace unit_sight {
+
+Sight sight_of(u32 seeker, s32 its_radius, u32 most, u32 near, s32 half_angle) {
+    constexpr u32 BEHIND_SHIFT = 5;                  // it starts a 32nd of 4096 behind the unit, so that it finds what touches it
+    const u32 seeker_body = seeker + thing::BODY;
+    const Flat way = direction_at(unit::facing(seeker)), edge = direction_at(half_angle);
+    Sight sight;
+    sight.from_x = (s16)(body::x(seeker_body) - (way.x >> BEHIND_SHIFT));
+    sight.from_z = (s16)(body::z(seeker_body) - (way.z >> BEHIND_SHIFT));
+    sight.way_x = way.x;
+    sight.way_z = way.z;
+    sight.begins = its_radius;
+    sight.side_for_ahead = edge.z ? (edge.x << 12) / edge.z : 0;   // a quarter turn has no such number; no search asks for one
+    sight.most_squared = most * most;
+    sight.near_squared = near ? near * near : 1;
+    return sight;
+}
+
+s32 distance_to(const Sight& sight, u32 one) {
+    const u32 its_body = one + thing::BODY;
+    const Flat to = {(s16)(body::x(its_body) - sight.from_x), (s16)(body::z(its_body) - sight.from_z)}, way = {sight.way_x, sight.way_z};
+    const u32 distance_squared = (u32)dot(to, to);
+    if (distance_squared > sight.most_squared) return OUT_OF_SIGHT;
+
+    const s32 ahead = dot(to, way) - (s32)((u32)sight.begins << 12);
+    if (ahead < 0) return OUT_OF_SIGHT;
+    const s32 across = product(to.x, way.z) - product(to.z, way.x), aside = across < 0 ? -across : across;
+    const bool within_angle = product(ahead >> 12, sight.side_for_ahead) >= aside;
+    if (!within_angle && distance_squared > sight.near_squared) return OUT_OF_SIGHT;
+    return ahead + aside * 2;
+}
+
+}  // namespace unit_sight
+
 // ---------------------------------------------------------------- what the aim uses too (units.h)
 void set_in_reach(u32 buddy, bool in_reach) {
     const u32 state = unit::state_flags(buddy);
@@ -305,38 +291,33 @@ s32 reach_of(u32 weapon) {
     return (s32)std::max<u32>(weapon_type::lock_least(weapon::type(weapon)), ARMS_LENGTH);
 }
 
-void let_target_go(CPU* c, u32 buddy) {
-    call_game(c, ROUTINE_UNTIE, buddy, unit::target(buddy));
+void let_target_go(u32 buddy) {
+    lists::watch_once_less(buddy, unit::target(buddy));
     unit::target.set(buddy, 0);
     unit::aim_returns.set(buddy, 1);
 }
 
-// ---------------------------------------------------------------- the routines
-// ENG 8005A390 (unit) -> take_target's verdict: a player's Buddy takes the best target in front of it
-u32 unit_pick_target(CPU* c) {
-    const u32 buddy = c->r[4];
+// -> take_target's verdict: a player's Buddy takes the best target in front of it
+u32 unit_pick_target(CPU* c, u32 buddy) {
     const u32 found = mouse_aim_target(buddy, best_target(c, own_search(buddy)));   // the mouse may have it otherwise (battle_mouse.cpp)
     return take_target(c, buddy, found);
 }
 
-// ENG 8005A480 (unit, how far, how near is near, the half angle, on the stack: kinds, the own pad, the spared team)
-// -> the best target, 0 none
-u32 unit_best_target(CPU* c) {
-    const u32 on_stack = c->r[29] + 16;
-    const Search search = {c->r[4], c->r[5], c->r[6], (s16)c->r[7], mem_read32(on_stack), mem_read32(on_stack + 4), mem_read32(on_stack + 8)};
-    return best_target(c, search);
-}
+u32 unit_best_target(CPU* c, const TargetSearch& search) { return best_target(c, search); }
 
-// ENG 800592EC (unit, target or 0) -> the verdict
-u32 unit_take_target(CPU* c) {
-    const u32 buddy = c->r[4], target = c->r[5];
-    return take_target(c, buddy, target);
-}
-
-// ENG 8005AA00 (unit) -> 1 if it has a target: turns it to that, or to where it walks
-u32 unit_face_target(CPU* c) {
-    const u32 buddy = c->r[4], target = unit::target(buddy);
-    if (target) face_target(c, buddy, target);
+// It turns to its target, or to where it walks without one -> it has one
+bool unit_face_target(u32 buddy) {
+    const u32 target = unit::target(buddy);
+    if (target) face_target(buddy, target);
     else face_ahead(buddy);
     return target != 0;
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 unit_pick_target(CPU* c) { return unit_pick_target(c, c->r[4]); }   // ENG 8005A390
+u32 unit_face_target(CPU* c) { return unit_face_target(c->r[4]); }   // ENG 8005AA00
+u32 unit_take_target(CPU* c) { return take_target(c, c->r[4], c->r[5]); }   // ENG 800592EC
+u32 unit_best_target(CPU* c) {   // ENG 8005A480
+    const u32 on_stack = c->r[29] + 16;
+    return unit_best_target(c, {c->r[4], c->r[5], c->r[6], (s16)c->r[7], mem_read32(on_stack), mem_read32(on_stack + 4), mem_read32(on_stack + 8)});
 }

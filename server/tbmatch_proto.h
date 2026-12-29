@@ -62,7 +62,8 @@
 //   HISTORY and HISTORY_PAGE too: no game sends or gets them.
 //   REJOIN and REF_KEEP as well: an older server drops them (ask with the short REF_OPEN then), an older game never asks.
 //   BATTLE, BATTLES and BATTLES_PAGE too: an older server drops them, and an older game's matches have no battles.
-//   REF_TIMED_INPUTS came last: a server before it grants REF_KEEP alone, and the inputs then go without their frames.
+//   REF_TIMED_INPUTS too: a server before it grants REF_KEEP alone, and the inputs then go without their frames.
+//   REF_OWN_TICK came last: an older server drops a REF_OPEN with it (ask without it then), an older game never asks.
 //
 // TICKET, COOKIE, MEMBER KEY
 //   ticket: random nonzero u64 the game picks per search. Every server reply echoes it; ignore
@@ -490,11 +491,15 @@ const int REF_FRAMES_MAX = 12;   // decided frames in one REF_FRAME
 // Not on the wire: a limit for the server, which sends at most REF_WIN (tbmatch.cpp) frames past a game's need.
 const uint32_t REF_CLIENT_HOLD = 64;
 const int REF_REPEAT = 15;       // ticks a missing input is replaced by the last one before the player is idle
+// How long a frame of the game lasts. A game says it when it opens the referee (REF_OWN_TICK), and the server keeps that
+// pace for the whole session. One that does not say it, 0.19 and before, gets REF_TICK_US, 59.94 frames a second.
 const uint32_t REF_TICK_US = 16683;
+const uint32_t REF_TICK_LEAST_US = 10000, REF_TICK_MOST_US = 40000;   // another one is malformed
 enum RefType : uint8_t { REF_OPEN = 1, REF_OK, REF_IN, REF_FRAME, REF_BYE, REF_SEATS, REF_SYNC, REF_SYNC_STATE };
 enum RefOpenFlags : uint8_t {
     REF_KEEP = 1,        // seats are kept, see RefSeats
-    REF_TIMED_INPUTS = 2 // a game may say which frame each input is for (REF_TIMED)
+    REF_TIMED_INPUTS = 2, // a game may say which frame each input is for (REF_TIMED)
+    REF_OWN_TICK = 4     // the message is a RefOpenTick
 };
 enum RefInFlags : uint8_t {
     REF_LOADING = 1,     // the game is in a load: hold the clock
@@ -530,6 +535,10 @@ struct RefOpenEx {     // REF_OPEN with flags; answered by RefOkEx. An older ser
     uint8_t players;
     uint8_t flags;     // RefOpenFlags
 };
+struct RefOpenTick {   // REF_OPEN with REF_OWN_TICK; answered by RefOkEx
+    RefOpenEx open;
+    uint32_t tick_us;
+};
 struct RefOkEx {
     uint8_t type;
     uint8_t players;
@@ -538,8 +547,8 @@ struct RefOkEx {
 };
 // With REF_KEEP a player who goes silent, falls behind or loads for too long is not out: its seat is kept until it says
 // goodbye (REF_BYE, LEAVE) or the room ends. Meanwhile its input is "idle" in the decided frames, the same on every machine.
-// The server holds the last frames (2 minutes): a game that comes back within them runs what it missed and plays again
-// once it is level. While nobody is heard the clock stands; after 60 s with nobody who can go on, everyone is out.
+// The server holds the last frames (2 minutes, more at a slower pace): a game that comes back within them runs what it
+// missed and plays again once it is level. While nobody is heard the clock stands; after 60 s with nobody who can go on, everyone is out.
 enum SeatState : uint8_t {
     SEAT_HERE = 1,
     SEAT_AWAY,         // nothing comes from it
@@ -631,7 +640,7 @@ static_assert(sizeof(Error) == 15, "wire size");
 static_assert(sizeof(Heartbeat) == 41, "wire size");
 static_assert(sizeof(MemberReq) == 35, "wire size");
 static_assert(sizeof(Rejoin) == 43 && sizeof(Joined) <= 3 * sizeof(Rejoin), "wire size, amplification");
-static_assert(sizeof(RefOpenEx) == 3 && sizeof(RefOkEx) == 7 && sizeof(RefSeats) == 16, "wire size");
+static_assert(sizeof(RefOpenEx) == 3 && sizeof(RefOpenTick) == 7 && sizeof(RefOkEx) == 7 && sizeof(RefSeats) == 16, "wire size");
 static_assert(sizeof(RefSync) == 17 && sizeof(RefSyncState) == 12, "wire size");
 static_assert(sizeof(Room) == 113, "wire size");
 static_assert(sizeof(RelayOk) == 27, "wire size");
@@ -765,7 +774,7 @@ inline std::string about_disc(const About& a) { // "USA disc (SLUS-00869)", "" =
 // Why `mine` can't join a room whose host runs `host`, and what to do about it; same: SameFlags
 inline std::string about_mismatch(const About& mine, const About& host, uint8_t same) {
     if (!host.proto) { // a game from before About: 0.15.0 or older
-        if (same & SAME_BUILD) return "The host's disc image is not the same as yours: you both need the same copy of the game's disc.";
+        if (same & SAME_BUILD) return "The host's game data is not the same as yours: you both need the same disc, and the same numbers in the folder values.";
         return same & SAME_DISC ? "The host has an older version of the game: they need to update."
                                 : "The host has an older version of the game, and maybe another disc: they need to update.";
     }
@@ -787,7 +796,7 @@ inline std::string about_mismatch(const About& mine, const About& host, uint8_t 
             s += newer ? "The host has a newer build of the game: update to play together."
                        : "The host has an older build of the game: they need to update.";
     } else if (s.empty()) {
-        s = same & SAME_BUILD ? "The host's disc image is not the same as yours: you both need the same copy of the game's disc."
+        s = same & SAME_BUILD ? "The host's game data is not the same as yours: you both need the same disc, and the same numbers in the folder values."
                               : "The host has another build of the same version: you both need the released one.";
     }
     return s;

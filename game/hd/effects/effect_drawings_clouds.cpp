@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
-extern u64 g_dbg_frames;                           // sched.cpp: vblanks
+extern u64 g_dbg_frames;                           // next_frame.cpp: vblanks
 
 namespace effect_drawings {
 

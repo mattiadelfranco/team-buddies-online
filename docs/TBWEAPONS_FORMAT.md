@@ -72,7 +72,7 @@ Times are in game ticks, 25 a second. Angles count 4096 to a full turn. Distance
 
 ### A weapon's colours
 
-A set is played with the **HD graphics** alone (the setting `hd_graphics`): there every weapon is a drawing of the port's
+Battles are drawn in the **HD look**: there every weapon is a drawing of the port's
 own, in flat colours, and a set can give it other ones.
 
 ```json
@@ -154,7 +154,7 @@ random numbers, so a set with other sounds may play a battle out differently, th
 | `knockback` | 0 to 511 | how hard it pushes what it hits |
 | `child_shot`, `child_count` | 0 to 85, 0 to 8 | the shots it frees when it goes off, and how many |
 | `model_like` | 0 to 81 | the game's shot whose model it is drawn as while it flies. A new shot without it has the model of the shot it is `like`. When no weapon of the battle has that model in its folder, the game adds to the battle a weapon of its own that fires that shot, which no crate gives |
-| `trail_like`, `launch_effect_like`, `end_effect_like` | 0 to 81 | the shot whose effect it has: what it leaves behind as it flies, what shows where it leaves the weapon, what shows where it ends. The game picks the three by the shot's number |
+| `trail_like`, `launch_effect_like`, `end_effect_like` | 0 to 81 | the shot whose effect it has: what it leaves behind as it flies, what shows where it leaves the weapon, what shows where it ends. The game picks the three by the shot's number. Without `trail_like` a shot with a `model_like` flies with the trail of that one: some of the game's shots have no model and are nothing but their light |
 
 A shot whose children lead back to it refuses the set.
 
@@ -183,13 +183,13 @@ new shots (82 to 85) and 4 new toys (180 to 183).
   and no battle of the disc uses (weapons 29, 34, 35, 47; shots 35, 44, 45, 71; toys 36, 45, 49, 55): those numbers
   themselves are refused in a set.
 - A new weapon that fires the game's own shot of the weapon it is like looks and sounds as that one in every way.
-  With a new shot, what the game's code ties to a shot's number and is not a field of this page (the smoke a rocket
-  leaves, for one) is missing.
+  A new shot does too: what the game's code ties to a shot's number (the smoke of a rocket, the line of light of a pulse
+  rifle, whom a shot spares) follows the shot it is `like`, or the shot of `model_like`, `trail_like`,
+  `launch_effect_like` and `end_effect_like` for what is seen of it.
 - A weapon's `hd_models` and `hd_textured` are for the model of its shot too, by that mesh's hash: a rocket, a grenade
   or a shell in flight is drawn as the set has it for the weapon that fired it, in place of the shape the HD look
-  draws for those (`game/hd/effects/hd_effect.cpp`). Without one the shot is that shape, whatever `hd_colors` says.
-- Two weapons with one folder are told apart in a Buddy's hands, where each has its own HD look; on the ground they
-  have the game's.
+  draws for those (`game/hd/scene/scene_shots.cpp`). Without one the shot is that shape, whatever `hd_colors` says.
+- Two weapons with one folder each have their own HD look, in a Buddy's hands and on the ground.
 
 ### New vehicles
 
@@ -282,11 +282,6 @@ don't meet, and makes one `weapons.json` of it all. A toy of a file that is gone
   vehicles come from the cube of eight crates: the first from the plain one, the second from the one with a mega crate
   among them, and any other has no pile.
   A level with its own set says in its `crates` what gives them.
-
-- A set needs the HD graphics. The launcher asks to turn them on before a battle with custom weapons (a set, or a
-  custom level's own), and the running game turns them on at once (`hd` on the launcher's link). Online a player who has
-  them off stays in the room, marked for everyone, and the host cannot start until all have them on. A battle started
-  by hand with a set and without them does not begin.
 - In a room of the launcher, `weapons <stamp> <files>` on its link puts other files (`.tbset` or `.tbweapons`) in place of
   those, until the battle starts; online the players already there get them too.
 - `weapon_set = <path to the file>` in `teambuddies.ini`, or the `TB_WEAPONS` variable for one run.

@@ -1,5 +1,5 @@
 // netplay_ui.cpp - the small native windows of online play: the "Online" dialog (F9) that opens the waiting room
-// as host or client (the room itself is drawn in the game: online_menu.cpp), and message boxes.
+// as host or client (the room itself is drawn in the game: waiting_screen.cpp), and message boxes.
 #define NOMINMAX
 #include <windows.h>
 #include <cstdlib>
@@ -74,7 +74,7 @@ void netplay_dialog() {
     }
     if (netplay_needs_leave()) {
         if (ask_yes(netplay_active() ? "You are playing online. Leave the session? The game restarts offline."
-                                     : "The online session is over. Restart the game offline, with your own settings and memory cards?"))
+                                     : "The online session is over. Restart the game offline, with your own settings?"))
             netplay_leave();
         return;
     }

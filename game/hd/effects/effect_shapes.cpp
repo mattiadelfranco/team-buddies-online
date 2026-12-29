@@ -11,7 +11,6 @@ namespace effect_shapes {
 namespace {
 
 constexpr double ONE = 4096;                       // the game's matrices count in this
-constexpr float LINE_OF_DRAWINGS = 0.8f / 4.4f;    // lines of a 240 line picture for a dot of the drawings, whose ink was 4.4 wide
 constexpr float NEARLY_UP = 0.01f;                 // a way that is never quite straight up, so that something is across it
 const Rgb INK = {13, 13, 14};
 const Rgb NOTHING = {0, 0, 0}, ALL = {255, 255, 255};
@@ -53,6 +52,7 @@ Watcher::Watcher(const SceneCamera& camera) : eye{}, camera_(camera) {
         return V3{of(0), -of(1), of(2)};
     };
     along_picture_ = {unit(side(0)), unit(side(1)) * -1};
+    width_ = len(side(0));
     height_ = len(side(1));
 }
 
@@ -68,6 +68,8 @@ float Watcher::lines(V3 at, float count) const {
     if (height_ <= 0) return 0;
     return (float)(count * gpu_display().h / 240.0 * std::max(NEAREST, seen(at).ahead * ONE) / height_);
 }
+
+float Watcher::across() const { return height_ > 0 ? (float)(width_ / height_) : 1; }
 
 bool Watcher::misses(V3 at, float reach) const {
     constexpr double NEAREST = 16 / ONE, BORDER = 4;
@@ -288,9 +290,31 @@ std::vector<SoftCorner> cut_where_ground_bends(const std::vector<SoftCorner>& co
     return out;
 }
 
-void add_ground_mark(Shapes& shapes, V3 at, const GroundMark& mark) {
-    constexpr float NOT_SEEN = .004f, ABOVE = 3;   // it lies that high over the ground
+std::vector<SoftCorner> laid_on_ground(const std::vector<SoftCorner>& corners) {
+    constexpr float ABOVE = 3;                     // the ground, so that it is not hidden by it
+    std::vector<SoftCorner> laid = cut_where_ground_bends(corners);
+    for (SoftCorner& corner : laid) corner.at.y = ground_under(corner.at.x, corner.at.z) + ABOVE;
+    return laid;
+}
+
+namespace {
+// Rings round `at` on the ground, from the innermost out, and how it looks on each
+struct GroundRing { float radius; Soft look; };
+void add_ground_rings(Shapes& shapes, V3 at, const std::vector<GroundRing>& rings) {
     constexpr int SIDES = 48;
+    SoftNet net(rings.size(), SIDES + 1);
+    for (size_t ring = 0; ring < rings.size(); ring++) for (int side = 0; side <= SIDES; side++) {
+        const float angle = (float)(side % SIDES) * TAU / SIDES, radius = rings[ring].radius;
+        net.at(ring, (size_t)side) = {{at.x + radius * std::cos(angle), 0, at.z + radius * std::sin(angle)}, rings[ring].look};
+    }
+    shapes.add_soft(laid_on_ground(net.triangles()));
+}
+} // namespace
+
+void add_ground_band(Shapes& shapes, V3 at, float inner, float outer, Soft look) { add_ground_rings(shapes, at, {{inner, look}, {outer, look}}); }
+
+void add_ground_mark(Shapes& shapes, V3 at, const GroundMark& mark) {
+    constexpr float NOT_SEEN = .004f;
     std::vector<float> rings;                      // their radii, where the look bends
     if (mark.disc_covers > NOT_SEEN) for (const float share : {0.f, .45f, .6f, .725f, .86f, 1.f}) rings.push_back(share * mark.disc);
     if (mark.ring_covers > NOT_SEEN) for (const float off : {-3.2f, -2.1f, -1.1f, 0.f, .5f, 1.f}) rings.push_back(std::max(0.f, mark.ring + off * mark.ring_width));
@@ -301,14 +325,9 @@ void add_ground_mark(Shapes& shapes, V3 at, const GroundMark& mark) {
         const Soft disc = layer(mark.disc_colour, mark.disc > 0 ? mark.disc_covers * (1 - smooth(.45f, 1, radius / mark.disc)) : 0);
         return over(layer(mark.ring_colour, mark.ring_covers * (1 - (off > 0 ? smooth(0, 1, off) : smooth(0, 3.2f, -off)))), disc);
     };
-    SoftNet net(rings.size(), SIDES + 1);
-    for (size_t ring = 0; ring < rings.size(); ring++) for (int side = 0; side <= SIDES; side++) {
-        const float angle = (float)(side % SIDES) * TAU / SIDES, x = at.x + rings[ring] * std::cos(angle), z = at.z + rings[ring] * std::sin(angle);
-        net.at(ring, (size_t)side) = {{x, 0, z}, look(rings[ring])};
-    }
-    std::vector<SoftCorner> corners = cut_where_ground_bends(net.triangles());
-    for (SoftCorner& corner : corners) corner.at.y = ground_under(corner.at.x, corner.at.z) + ABOVE;
-    shapes.add_soft(corners);
+    std::vector<GroundRing> looks;
+    for (const float radius : rings) looks.push_back({radius, look(radius)});
+    add_ground_rings(shapes, at, looks);
 }
 
 // ---------------------------------------------------------------- jets

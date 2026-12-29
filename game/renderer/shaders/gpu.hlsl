@@ -30,41 +30,35 @@ CBUFFER Draw : register(b0 UBO) {
     int pass_mode;     // 0 = all texels, 1 = opaque texels only, 2 = semi-transparent texels only
     float src_factor;
     int scale;
-    int true_color;
+    int smooth_textures; // bilinear, else the nearest texel
     float4 rect;       // upload/fill: x0 y0 x1 y1 in render target pixels
     float4 fill_color;
-    int filter;        // bilinear texture filtering
-    int samples;       // samples per pixel of the render target (MSAA / SSAA)
     int2 copy_off;     // copies: source position minus destination position, render target pixels
+    int2 unused;
 };
 SLOT(0) Texture2D<float4> vram : register(t0 FRAG);
 SLOT(2) Texture2D<float4> icons : register(t2 FRAG);   // button glyph atlas, premultiplied (icon_atlas.cpp)
 SLOT(4) Texture2D<float4> picture : register(t4 FRAG); // FXAA input
 SLOT(5) Texture2D<float4> glyphs : register(t5 FRAG);  // HD letters (hd_text.cpp): coverage, opacity, fill, fill position
-SLOT(7) Texture2D<float4> xcache : register(t7 FRAG);  // xBR cache (gpu_hw.h): texels redrawn by xBR, premultiplied
+SLOT(7) Texture2D<float4> cells : register(t7 FRAG);   // pictures shown in place of texels (texpack.h, gpu_hw.h), premultiplied
 static const float HD_K = 12.0, HD_PAD = 1.0, HD_ATLAS = 4096.0; // HD_TEXT_K, HD_TEXT_PAD (psx.h), GLYPH_ATLAS
 // (its width; the height grows from a quarter of it: v is scaled by 4, 2 or 1, exact in floating point)
 SLOT(0) SamplerState vram_smp : register(s0 FRAG);
 SLOT(2) SamplerState icon_smp : register(s2 FRAG);
 SLOT(4) SamplerState picture_smp : register(s4 FRAG);
 SLOT(5) SamplerState glyphs_smp : register(s5 FRAG);
-SLOT(7) SamplerState xcache_smp : register(s7 FRAG);
+SLOT(7) SamplerState cells_smp : register(s7 FRAG);
 
-// box: the texels the primitive uses (u0 v0 u1 v1); filters read no neighbours outside it, so a letter never
-// picks up the edge of the next one in the font. xc: its xBR cache cell (x | y << 14, flag 128)
-struct VSIn { float2 pos : AT(0, POSITION); float4 col : AT(1, COLOR); float2 uv : AT(2, TEXCOORD); uint2 attr : AT(3, ATTR); uint4 box : AT(4, BOX); uint xc : AT(5, XC);
+// box: the texels the primitive uses (u0 v0 u1 v1); smoothing reads no neighbours outside it, so a letter never
+// picks up the edge of the next one in the font. cell: its picture's cell (x | y << 14, flag 128)
+struct VSIn { float2 pos : AT(0, POSITION); float4 col : AT(1, COLOR); float2 uv : AT(2, TEXCOORD); uint2 attr : AT(3, ATTR); uint4 box : AT(4, BOX); uint cell : AT(5, CELL);
               float w : AT(6, PW); }; // w: perspective (PGXP), else 1
 struct VSOut { float4 pos : SV_Position; float4 col : COLOR; float2 uv : TEXCOORD0; nointerpolation uint2 attr : ATTR; nointerpolation uint4 box : BOX;
-               nointerpolation uint xc : XC; };
-// SSAA builds this file with PER_SAMPLE: colours and texture coordinates are taken at every sample. Otherwise
-// at the centroid of the covered samples, so a pixel on a polygon's edge (MSAA) never reads texels from outside it.
-#ifdef PER_SAMPLE
-#define AA_AT sample
-#else
-#define AA_AT centroid
-#endif
-struct PSIn { float4 pos : SV_Position; AA_AT float4 col : COLOR; AA_AT float2 uv : TEXCOORD0; nointerpolation uint2 attr : ATTR; nointerpolation uint4 box : BOX;
-              nointerpolation uint xc : XC; };
+               nointerpolation uint cell : CELL; };
+// Colours and texture coordinates are taken at the centroid of the covered samples, so a pixel on a polygon's edge (MSAA)
+// never reads texels from outside it.
+struct PSIn { float4 pos : SV_Position; centroid float4 col : COLOR; centroid float2 uv : TEXCOORD0; nointerpolation uint2 attr : ATTR; nointerpolation uint4 box : BOX;
+              nointerpolation uint cell : CELL; };
 
 // What the HD look's depth buffer holds (gpu_sdlgpu.cpp): this over the distance w, so nearer is more, up to 1 at 16 of
 // the game's units, and a floating point buffer tells things apart as well far away as close by. No other pass looks at it.
@@ -77,7 +71,7 @@ VSOut vs_main(VSIn i) {
     o.uv = i.uv;
     o.attr = i.attr;
     o.box = i.box;
-    o.xc = i.xc;
+    o.cell = i.cell;
     return o;
 }
 
@@ -86,8 +80,6 @@ uint enc(float4 c) {
     return v.r | (v.g << 5) | (v.b << 10) | (c.a > 0.5 ? 0x8000u : 0u);
 }
 float4 at(int2 n, int2 sub) { return vram.Load(int3((n & int2(1023, 511)) * scale + sub, 0)); }
-
-static const int dither[16] = { -4, 0, -3, 1, 2, -2, 3, -1, -3, 1, -4, 0, 3, -1, 2, -2 };
 
 // one texel through the texture window, page and palette; sub = position inside an upscaled texel
 float4 texel(int2 uvi, int2 sub, uint texpage, uint clut, uint win) {
@@ -108,13 +100,13 @@ float4 texel(int2 uvi, int2 sub, uint texpage, uint clut, uint win) {
     return at(int2(tpx + u, tpy + v), sub);
 }
 
-// a texel for the filters: kept inside the primitive's box, colour premultiplied by opacity (transparent = 0)
+// a texel for the smoothing: kept inside the primitive's box, colour premultiplied by opacity (transparent = 0)
 float4 tx(int2 p, int4 box, uint texpage, uint clut, uint win) {
     float4 s = texel(clamp(p, box.xy, box.zw), int2(0, 0), texpage, clut, win);
     float op = enc(s) == 0 ? 0.0 : 1.0;
     return float4(s.rgb * op, op);
 }
-// the semi-transparency bit of a filtered pixel whose own texel is transparent (a filter's picture reaches a
+// the semi-transparency bit of a smoothed pixel whose own texel is transparent (the smoothing, or a picture, reaches a
 // little into it): that of the nearest texel that is not, so a see-through sprite's edge blends as the sprite
 // does (it was drawn opaque: dark dots around the zone circle and the shadows)
 bool edge_stp(int2 uvi, float2 fr, int4 box, uint texpage, uint clut, uint win) {
@@ -127,93 +119,13 @@ bool edge_stp(int2 uvi, float2 fr, int4 box, uint texpage, uint clut, uint win) 
     }
     return false;
 }
-// brightness for xBR's edge tests (48 = its weight for luma); transparency counts as a colour of its own
-float lum(float4 c) { return c.a > 0.5 ? dot(c.rgb, float3(0.299, 0.587, 0.114)) * 48.0 : 200.0; }
-float4 wdist(float4 a, float4 b, float4 c, float4 d, float4 e, float4 f, float4 g, float4 h) {
-    return abs(a - b) + abs(a - c) + abs(d - e) + abs(d - f) + 4.0 * abs(g - h);
-}
-bool4 near_eq(float4 a, float4 b) { return abs(a - b) < 15.0; }
-
-// xBR-lv2 by Hyllian (MIT licence: licenses/xBR-lv2.txt), free scale: the texel E under the sample and its
-// neighbours decide, per corner, whether an edge crosses E at 45 (or 30 / 60) degrees, and the part of E beyond
-// it takes the neighbour's colour. Pixel art keeps hard, smooth edges at any size instead of blocks (nearest) or
-// blur (bilinear). w = texels per pixel.
-//      A1 B1 C1
-//   A0 A  B  C  C4
-//   D0 D  E  F  F4
-//   G0 G  H  I  I4
-//      G5 H5 I5
-float4 xbr(float2 uv, float w, int4 box, uint texpage, uint clut, uint win) {
-    int2 e = (int2)floor(uv);
-    float2 fp = uv - e;
-#define T(dx, dy) tx(e + int2(dx, dy), box, texpage, clut, win)
-    float4 E = T(0, 0), B = T(0, -1), D = T(-1, 0), F = T(1, 0), H = T(0, 1);
-    float4 b = float4(lum(B), lum(D), lum(H), lum(F));
-    // every rule needs E to differ from a side neighbour: inside a flat patch E stays (5 texels read, not 21)
-    [branch] if (all(b == lum(E).xxxx)) return E;
-    float4 A1 = T(-1, -2), B1 = T(0, -2), C1 = T(1, -2);
-    float4 A0 = T(-2, -1), A = T(-1, -1), C = T(1, -1), C4 = T(2, -1);
-    float4 D0 = T(-2, 0), F4 = T(2, 0);
-    float4 G0 = T(-2, 1), G = T(-1, 1), I = T(1, 1), I4 = T(2, 1);
-    float4 G5 = T(-1, 2), H5 = T(0, 2), I5 = T(1, 2);
-#undef T
-    float4 c = float4(lum(C), lum(A), lum(G), lum(I));
-    float4 ee = lum(E).xxxx;
-    float4 d = b.yzwx, f = b.wxyz, g = c.zwxy, h = b.zwxy, ii = c.wxyz;
-    float4 i4 = float4(lum(I4), lum(C1), lum(A0), lum(G5));
-    float4 i5 = float4(lum(I5), lum(C4), lum(A1), lum(G0));
-    float4 h5 = float4(lum(H5), lum(F4), lum(B1), lum(D0));
-    float4 f4 = h5.yzwx;
-    // edge lines through E, per corner (bottom right, top right, top left, bottom left)
-    const float4 Ao = float4(1.0, -1.0, -1.0, 1.0), Bo = float4(1.0, 1.0, -1.0, -1.0), Co = float4(1.5, 0.5, -0.5, 0.5);
-    const float4 Bx = float4(0.5, 2.0, -0.5, -2.0), Cx = float4(1.0, 1.0, -0.5, 0.0);
-    const float4 By = float4(2.0, 0.5, -2.0, -0.5), Cy = float4(2.0, 0.0, -1.0, 0.5);
-    const float4 Ci = float4(0.25, 0.25, 0.25, 0.25);
-    float4 fx = Ao * fp.y + Bo * fp.x, fx_left = Ao * fp.y + Bx * fp.x, fx_up = Ao * fp.y + By * fp.x;
-    // anti-aliased edge: about one screen pixel wide, whatever the magnification
-    float dl = clamp(w, 0.02, 0.5);
-    float4 delta = dl.xxxx, deltaL = float4(0.5, 1.0, 0.5, 1.0) * dl, deltaU = deltaL.yxwz;
-    bool4 r0 = ee != f && ee != h;
-    bool4 r1 = r0 && (!near_eq(f, b) && !near_eq(h, d) || near_eq(ee, ii) && !near_eq(f, i4) && !near_eq(h, i5) || near_eq(ee, g) || near_eq(ee, c));
-    bool4 r2l = ee != g && d != g, r2u = ee != c && b != c;
-    float4 wd1 = wdist(ee, c, g, ii, h5, f4, h, f), wd2 = wdist(h, d, i5, f, i4, b, ee, ii);
-    bool4 edri = wd1 <= wd2 && r0, edr = wd1 < wd2 && r1;
-    bool4 edr_l = 2.0 * abs(f - g) <= abs(h - c) && r2l && edr, edr_u = abs(f - g) >= 2.0 * abs(h - c) && r2u && edr;
-    float4 fx45i = saturate((fx + delta - Co - Ci) / (2.0 * delta)) * edri;
-    float4 fx45 = saturate((fx + delta - Co) / (2.0 * delta)) * edr;
-    float4 fx30 = saturate((fx_left + deltaL - Cx) / (2.0 * deltaL)) * edr_l;
-    float4 fx60 = saturate((fx_up + deltaU - Cy) / (2.0 * deltaU)) * edr_u;
-    bool4 px = abs(ee - f) <= abs(ee - h);
-    float4 m = max(max(fx30, fx60), max(fx45, fx45i));
-    float4 r1c = lerp(E, px.x ? F : H, m.x);
-    r1c = lerp(r1c, px.z ? D : B, m.z);
-    float4 r2c = lerp(E, px.y ? B : F, m.y);
-    r2c = lerp(r2c, px.w ? H : D, m.w);
-    float3 d1 = abs(E.rgb - r1c.rgb) + abs(E.a - r1c.a), d2 = abs(E.rgb - r2c.rgb) + abs(E.a - r2c.a);
-    return dot(d1, 1) <= dot(d2, 1) ? r2c : r1c;
-}
-
-// the xBR cache (gpu_hw.h): a cell of the atlas holds xbr() of a primitive's box of texels at `scale` pixels per
-// texel, drawn once by vs_bake / ps_bake (positions in atlas pixels, rect.x = its side); ps_main samples it
-VSOut vs_bake(VSIn i) {
-    VSOut o;
-    o.pos = float4(i.pos.x / rect.x * 2.0 - 1.0, 1.0 - i.pos.y / rect.x * 2.0, 0, 1);
-    o.col = i.col;
-    o.uv = i.uv;
-    o.attr = i.attr;
-    o.box = i.box;
-    o.xc = i.xc;
-    return o;
-}
-float4 ps_bake(PSIn i) : SV_Target {
-    return xbr(i.uv, 1.0 / scale, (int4)i.box, i.attr.x & 0xFFFF, i.attr.x >> 16, i.attr.y & 0xFFFFF);
-}
-float4 cached(float2 uv, int4 box, uint xc) {
+// the picture in place of a primitive's box of texels: its cell holds it at `scale` pixels per texel
+float4 pictured(float2 uv, int4 box, uint cell) {
     float2 sz = float2(box.zw - box.xy + 1) * scale;
     float2 p = clamp((uv - float2(box.xy)) * scale, 0.5, sz - 0.5); // never a neighbouring cell's pixels
     uint w, h;
-    xcache.GetDimensions(w, h);
-    return xcache.SampleLevel(xcache_smp, (float2(xc & 0x3FFF, xc >> 14) + p) / float2(w, h), 0);
+    cells.GetDimensions(w, h);
+    return cells.SampleLevel(cells_smp, (float2(cell & 0x3FFF, cell >> 14) + p) / float2(w, h), 0);
 }
 
 float4 ps_main(PSIn i) : SV_Target {
@@ -221,7 +133,6 @@ float4 ps_main(PSIn i) : SV_Target {
     uint win = i.attr.y & 0xFFFFF, flags = i.attr.y >> 20;
     float3 rgb = i.col.rgb;
     float mask = (flags & 8) ? 1.0 : 0.0;
-    float2 duv = fwidth(i.uv); // texels per pixel (before any branch: derivatives need all four pixels)
     if (flags & 16) {
         // replaced button prompt: texpage = atlas slot, clut = sprite size in texels, uv relative to the sprite
         float2 sz = float2(clut & 255, clut >> 8);
@@ -238,10 +149,10 @@ float4 ps_main(PSIn i) : SV_Target {
             // HD letter (hd_text.cpp): box = its cell in the glyph atlas, uv relative to the sprite, win = the
             // palette entries of its rim (low 4 bits) and of the letter; coverage blends the two, opacity cuts out.
             // A gradient letter (win bit 16): its fill from entries f0 (bits 8-11) to f0 + n (n: bits 12-15) by position
-            float2 cell = float2(i.box.x | (i.box.y << 8), i.box.z | (i.box.w << 8));
+            float2 letter = float2(i.box.x | (i.box.y << 8), i.box.z | (i.box.w << 8));
             uint gw, gh;
             glyphs.GetDimensions(gw, gh);
-            float2 guv = (cell + (i.uv + HD_PAD) * HD_K) / HD_ATLAS;
+            float2 guv = (letter + (i.uv + HD_PAD) * HD_K) / HD_ATLAS;
             guv.y *= (float)(4096u / max(gh, 1u));
             float4 g = glyphs.Sample(glyphs_smp, guv);
             if (g.y < 0.5) discard;
@@ -263,21 +174,12 @@ float4 ps_main(PSIn i) : SV_Target {
             uint tv = enc(t);
             stp = (tv & 0x8000) != 0;
             int4 box = (int4)i.box;
-            // flag 128: the xBR cache's cell for these texels, drawn at `scale` pixels per texel; seen more than
-            // twice as close as that, xBR runs here for its sharper edges
-            bool cell = (flags & 128) && max(duv.x, duv.y) * scale >= 0.5;
-            // filter 1 bilinear (small sprites such as letters stay sharp: flag 32), 2 xBR (for them too); 15-bit
-            // textures, which may be pictures the game rendered at the upscaled resolution, are never redrawn by xBR
-            // (with a cell they are texture_filtering = ai's: the cell holds the AI picture)
-            int mode = filter == 1 && (flags & 32) ? 0 : filter == 2 && ((texpage >> 7) & 3) >= 2 && !cell ? 1 : filter;
-            if (mode == 2) {
-                float4 x;
-                [branch] if (cell) x = cached(i.uv, box, i.xc);
-                else x = xbr(i.uv, max(duv.x, duv.y), box, texpage, clut, win);
+            if (flags & 128) {
+                float4 x = pictured(i.uv, box, i.cell);
                 if (x.a < 0.5) discard;
                 t.rgb = x.rgb / x.a;
                 if (tv == 0) stp = edge_stp(uvi, fr, box, texpage, clut, win);
-            } else if (mode == 1) {
+            } else if (smooth_textures && !(flags & 32)) { // small sprites such as letters stay sharp: flag 32
                 // bilinear between the four nearest texels; transparent texels carry no weight
                 float2 uc = i.uv - 0.5;
                 int2 b = (int2)floor(uc);
@@ -299,14 +201,6 @@ float4 ps_main(PSIn i) : SV_Target {
         else rgb = saturate(t.rgb * i.col.rgb * (255.0 / 128.0));
         if (stp) mask = 1.0;
     }
-    if (!true_color) {
-        float3 c8 = rgb * 255.0;
-        if (flags & 4) {
-            int2 p = (int2)(i.pos.xy) / scale;
-            c8 = clamp(c8 + dither[(p.y & 3) * 4 + (p.x & 3)], 0, 255);
-        }
-        rgb = floor(c8 / 8.0) / 31.0;
-    }
     return float4(rgb * src_factor, mask);
 }
 
@@ -318,7 +212,16 @@ float4 ps_textured(PSIn i) : SV_Target {
     float3 rgb = i.col.g > 0.5 ? 1.0 : texel.rgb;
     rgb = lerp(rgb, float3(191, 230, 250) / 255.0, i.col.a);
     rgb = saturate(rgb * i.col.r);
-    if (!true_color) rgb = floor(rgb * 255.0 / 8.0) / 31.0; // as ps_main without its dither
+    uint flags = i.attr.y >> 20;
+    return float4(rgb * src_factor, (flags & 8) ? 1.0 : 0.0);
+}
+
+// triangles with a picture of the port's own (HdPictured), bound in the button prompts' place; col: the light on it, 128 leaves
+// the picture as it is. At an edge the dots that are see-through are mixed in: what is left is the colour of the others
+float4 ps_picture(PSIn i) : SV_Target {
+    float4 texel = icons.Sample(icon_smp, i.uv);
+    if (texel.a < 0.5) discard;
+    float3 rgb = saturate(texel.rgb / texel.a * i.col.rgb * (255.0 / 128.0));
     uint flags = i.attr.y >> 20;
     return float4(rgb * src_factor, (flags & 8) ? 1.0 : 0.0);
 }
@@ -500,7 +403,7 @@ VSOut vs_ground(GroundIn i) {
     o.uv = 0;
     o.attr = uint2(0, i.how.y);
     o.box = 0;
-    o.xc = 0;
+    o.cell = 0;
     return o;
 }
 
@@ -525,7 +428,7 @@ VSOut vs_model(ModelIn i) {
     o.uv = 0;
     o.attr = uint2(0, model_attr);
     o.box = 0;
-    o.xc = 0;
+    o.cell = 0;
     return o;
 }
 
@@ -547,7 +450,7 @@ VSOut vs_body(BodyIn i) {
     o.uv = 0;
     o.attr = uint2(0, body_attr.x);
     o.box = 0;
-    o.xc = 0;
+    o.cell = 0;
     bool edge = i.rgbs.a == 4; // the line: its far side, grown
     precise float before = dot(i.face.xyz, body_eye.xyz) - i.face.w * 512.0; // the same for all of a cell
     if ((before > 0) == edge) return o;
@@ -580,7 +483,7 @@ VSOut vs_solid(BodyIn i) {
     o.uv = 0;
     o.attr = uint2(0, body_attr.x);
     o.box = 0;
-    o.xc = 0;
+    o.cell = 0;
     if (kind == 7) { // the backdrop's picture, which is bound in the button prompts' place: a cell of it, all of that
         o.uv = i.outwards.xy;
         o.attr = uint2(i.rgbs.r | 0x1010000u, body_attr.x | (19u << 20));

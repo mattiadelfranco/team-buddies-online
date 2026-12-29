@@ -1,7 +1,7 @@
-// lists_watch.cpp - the rewrite, family OURS_LISTS: who watches whom. Things of a battle keep each other's address: a shot its
+// lists_watch.cpp - who watches whom. Things of a battle keep each other's address: a shot its
 // owner, a unit its target, a mind what it goes for. Before a thing's record is used for something else all of those must
 // forget it. So whoever keeps an address says that it watches that thing, and when a thing leaves the battle it tells
-// those that watch it (their routine FORGET).
+// those that watch it (Observer::forget).
 //
 // Whoever watches or is watched has a number (watcher::number), a place of the list NUMBERS. For each number there are two chains
 // of links: who it watches and who watches it. When A watches B there is a link for B in A's first chain and one for A in
@@ -9,8 +9,10 @@
 //
 // The lists, the tables and the links are longer in some battles (model_places.cpp, battle_lists.cpp).
 //
-// Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory, the game's mistakes included.
+// Each routine here stands for one of the game's and leaves the same memory, the game's mistakes included.
 #include "lists.h"
+#include "things.h"
+#include "game/battle/ai/ai_routines.h"
 #include "game/recompiled/region.h"
 
 namespace lists {
@@ -26,11 +28,7 @@ const u32 WATCHERS = ra(0x800BE834u);              // three tables, a u32 for ea
 const u32 WHAT_IT_WATCHES = ra(0x800BEFB4u);       // -> the chain (list_ends) of those that this one watches, 0 none
 const u32 WHO_WATCHES_IT = ra(0x800BF734u);        // -> the chain of those that watch it, 0 none
 
-const u32 BARE_ROUTINES = ra(0x800535B8u);         // the table of routines (watcher::routines) of one that is nothing more yet
 const u32 LINK_ROUTINES = ra(0x800535D8u);         // watch_link::routines
-const u32 ROUTINE_FREE_MEMORY = ra(0x80022FDCu);   // (what was taken): it can be used again
-constexpr shots::Method FORGET = (shots::Method)2; // (a thing): it is no more
-constexpr u32 FREE_MEMORY_TOO = 1;                 // the bit of the flags an end is given
 
 // Where a table has its word for a number. NO_NUMBER gives the word before the table: the game does not look
 u32 row_of(u32 table, u32 number) { return watched_table(table) + number * 4; }
@@ -99,11 +97,13 @@ void drop_one(u32 ends, u32 other) {
 }
 
 // ---------------------------------------------------------------- watching
-void join(u32 one) {
-    if (is_known(one)) return;
+// Gives it a number unless it has one. -> whether it has one now
+bool join(u32 one) {
+    if (is_known(one)) return true;
     const u32 number = take(NUMBERS);
     watcher::number.set(one, number);
     mem_write32(row_of(WATCHERS, number), one);
+    return is_known(one);
 }
 
 void give_back_number(u32 number) {
@@ -153,7 +153,7 @@ void tell_all(CPU* c, u32 what) {
     if (!ends) return;
     for (u32 link = list_ends::first(ends); link; link = watch_link::next(link)) {
         const u32 who = watch_link::other(link);
-        shots::call_method(c, watcher::routines(who), FORGET, who, what);
+        type_of_observer(who).forget(c, who, what);
     }
 }
 
@@ -175,15 +175,15 @@ void take_out(u32 ends, u32 link) {
     else list_ends::first.set(ends, next);
 }
 
-void make_bare(u32 one) {
-    watcher::routines.set(one, BARE_ROUTINES);
+u32 make_bare(u32 one) {
+    watcher::routines.set(one, BARE.mark);
     if (one) watcher::number.set(one, watcher::NO_NUMBER);
+    return one;
 }
 
-void end_bare(CPU* c, u32 one, u32 flags) {
-    watcher::routines.set(one, BARE_ROUTINES);
+void end_bare(u32 one) {
+    watcher::routines.set(one, BARE.mark);
     watcher::number.set(one, watcher::NO_NUMBER);
-    if (flags & FREE_MEMORY_TOO) call_game(c, ROUTINE_FREE_MEMORY, one);
 }
 
 void join_anew(u32 one) {
@@ -208,76 +208,7 @@ void start_to_watch(u32 who, u32 what) {
 
 void watch_once_less(u32 who, u32 what) { unlink_both(who, what, drop_one); }
 
-// ---------------------------------------------------------------- the game's routines: chains
-// ENG 80074650 (a chain): it is empty
-void chain_begin(CPU* c) { make_empty(c->r[4]); }
-
-// ENG 80074690 (a chain, a link)
-void chain_put_first(CPU* c) { put_first(c->r[4], c->r[5]); }
-
-// ENG 80074710 (a chain, a link of it)
-void chain_take_out(CPU* c) { take_out(c->r[4], c->r[5]); }
-
-// ENG 80075430 (a chain, whom): one time less; the link goes when none is left
-void chain_drop_one(CPU* c) { drop_one(c->r[4], c->r[5]); }
-
-// ENG 800754F4 (a chain, whom): the link goes, however many times it counts
-void chain_drop(CPU* c) { drop(c->r[4], c->r[5]); }
-
-// ---------------------------------------------------------------- the game's routines: one that watches or is watched
-// ENG 80074AB0 (one, or 0 by mistake) -> the same: it has no number and is of no type yet
-u32 watcher_begin(CPU* c) {
-    const u32 one = c->r[4];
-    make_bare(one);
-    return one;
-}
-
-// ENG 80074AD0 (one, flags)
-void watcher_end(CPU* c) { end_bare(c, c->r[4], c->r[5]); }
-
-// ENG 80074CC0 (one): gives it a number unless it has one
-void watcher_join(CPU* c) { join(c->r[4]); }
-
-// ENG 80074B0C (one)
-void watcher_join_anew(CPU* c) { join_anew(c->r[4]); }
-
-// ENG 80074B70 (one) -> 1 with a number, which it gets when it has none
-u32 watcher_has_number(CPU* c) {
-    const u32 one = c->r[4];
-    join(one);
-    return is_known(one);
-}
-
-// ENG 80074D70 (a number, or NO_NUMBER): someone else can have it
-void watcher_give_back_number(CPU* c) { give_back_number(c->r[4]); }
-
-// ENG 80074D14 and 80074DBC (one), which are the same twice
-void watcher_leave(CPU* c) { leave(c, c->r[4]); }
-
-// ENG 80074FA0 (a thing)
-void tell_watchers(CPU* c) { tell_all(c, c->r[4]); }
-
-// ENG 80074E18 (one): it watches no one any more
-void unwatch_all(CPU* c) { stop_watching(c->r[4]); }
-
-// ENG 80074EDC (a thing): no one watches it any more
-void unwatched_by_all(CPU* c) { stop_being_watched(c->r[4]); }
-
-// ENG 80074B30 and 80075084 (who, what): it watches that from now on, or once more
-void watch(CPU* c) { start_to_watch(c->r[4], c->r[5]); }
-
-// ENG 80075174 (who, what, the chain of those that watch `what`, the chain of those that `who` watches)
-void watch_in_chains(CPU* c) { link_both(c->r[4], c->r[5], c->r[6], c->r[7]); }
-
-// ENG 80074B50 and 80075338 (who, what or 0): it watches that one time less
-void unwatch(CPU* c) { watch_once_less(c->r[4], c->r[5]); }
-
-// ENG 800753B4 (who, what or 0): it does not watch that any more
-void unwatch_wholly(CPU* c) { unlink_both(c->r[4], c->r[5], drop); }
-
-// ---------------------------------------------------------------- the game's routines: all of them
-// ENG 80075740 (), as the game's program starts
-void watch_begin_program(CPU*) {
+void begin_program_of_watchers() {
     for (const u32 list : {NUMBERS, LINKS, ENDS}) clear_words(game_list::next_row.at(list), 3 * 4);   // no rows yet
     const u32 links = ra(0x800B7CD4u), all_ends = ra(0x800BA254u);
     clear_words(links, LINK_COUNT * watch_link::SIZE);
@@ -285,9 +216,9 @@ void watch_begin_program(CPU*) {
     clear_words(all_ends, ENDS_COUNT * ENDS_SIZE);
 }
 
-// ENG 80074BC4 () -> 1: before a battle no one watches anyone. The game empties only half of the chains' ends; the others
-// were emptied as they were given back, or as its program started. Then the lists that this battle has longer
-u32 watch_make_ready(CPU*) {
+// The game empties only half of the chains' ends; the others were emptied as they were given back, or as its program started.
+// Then the lists that this battle has longer
+void begin_battle_of_watchers() {
     lay_out_list(NUMBERS, NUMBER_COUNT);
     lay_out_list(LINKS, LINK_COUNT);
     lay_out_list(ENDS, ENDS_COUNT);
@@ -302,6 +233,31 @@ u32 watch_make_ready(CPU*) {
     link_places();
     ai_detour_reset();
     powerup_battle();
+}
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void chain_begin(CPU* c) { make_empty(c->r[4]); }                  // ENG 80074650
+void chain_put_first(CPU* c) { put_first(c->r[4], c->r[5]); }      // ENG 80074690
+void chain_take_out(CPU* c) { take_out(c->r[4], c->r[5]); }        // ENG 80074710
+void chain_drop_one(CPU* c) { drop_one(c->r[4], c->r[5]); }        // ENG 80075430
+void chain_drop(CPU* c) { drop(c->r[4], c->r[5]); }                // ENG 800754F4
+u32 watcher_begin(CPU* c) { return make_bare(c->r[4]); }           // ENG 80074AB0
+void watcher_end(CPU* c) { end_bare(c->r[4]); }                   // ENG 80074AD0
+void watcher_join(CPU* c) { join(c->r[4]); }                       // ENG 80074CC0
+void watcher_join_anew(CPU* c) { join_anew(c->r[4]); }             // ENG 80074B0C
+u32 watcher_has_number(CPU* c) { return join(c->r[4]); }           // ENG 80074B70
+void watcher_give_back_number(CPU* c) { give_back_number(c->r[4]); }   // ENG 80074D70
+void watcher_leave(CPU* c) { leave(c, c->r[4]); }                  // ENG 80074D14 and 80074DBC, the same twice
+void tell_watchers(CPU* c) { tell_all(c, c->r[4]); }               // ENG 80074FA0
+void unwatch_all(CPU* c) { stop_watching(c->r[4]); }               // ENG 80074E18
+void unwatched_by_all(CPU* c) { stop_being_watched(c->r[4]); }     // ENG 80074EDC
+void watch(CPU* c) { start_to_watch(c->r[4], c->r[5]); }           // ENG 80074B30 and 80075084
+void watch_in_chains(CPU* c) { link_both(c->r[4], c->r[5], c->r[6], c->r[7]); }   // ENG 80075174
+void unwatch(CPU* c) { watch_once_less(c->r[4], c->r[5]); }        // ENG 80074B50 and 80075338
+void unwatch_wholly(CPU* c) { unlink_both(c->r[4], c->r[5], drop); }   // ENG 800753B4
+void watch_begin_program(CPU*) { begin_program_of_watchers(); }    // ENG 80075740
+u32 watch_make_ready(CPU*) {                                       // ENG 80074BC4
+    begin_battle_of_watchers();
     return 1;
 }
 

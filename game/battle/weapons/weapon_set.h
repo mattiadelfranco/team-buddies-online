@@ -8,8 +8,6 @@
 #include "game/battle/items/powerup_set.h"
 #include "game/console/psx.h"
 
-// A set is played with the HD graphics alone (settings_hd): the launcher asks for them before a battle with one, and
-// online the host cannot start while a player has them off (netplay.cpp).
 // The set of g_settings.weapon_set (TB_WEAPONS: another file) is read and checked; none, or one that is refused (a
 // line in the log says why), leaves the game's own weapons.
 void weapon_set_init();
@@ -23,7 +21,7 @@ void weapon_set_crates_picked(bool picked);
 std::string weapon_set_words(const std::vector<u8>& numbers);
 // the place in the game's table of weapon number `weapon` of a set: a new one's (89 to 92), or the number itself
 int weapon_set_place(int weapon);
-// The custom level that is picked has this weapons.json (empty: none), or none is picked any more (cdrom.cpp)
+// The custom level that is picked has this weapons.json (empty: none), or none is picked any more (custom_levels.cpp)
 void weapon_set_level(const std::vector<u8>& numbers, const std::string& level);
 // A set from its bytes, for a check without the game: false with err set when it is not a usable set.
 bool weapon_set_check(const std::vector<u8>& bytes, std::string& err);
@@ -33,7 +31,6 @@ const u32 WEAPON_SET_MAX_NUMBERS = 1024 * 1024;
 struct HostSet {                               // for the waiting room's thread
     u32 change = ~0u;                          // the count of weapon_set_change this one is from
     std::vector<u8> numbers;
-    bool custom = false;                       // it changes the game: the HD graphics are needed
 };
 bool weapon_set_host(HostSet& set);            // false: the same as the last time
 bool weapon_set_numbers_ok(const std::vector<u8>& numbers, std::string& err);
@@ -63,9 +60,30 @@ const std::vector<struct NewVehicle>* weapon_set_vehicles();
 // colours times the alpha, r in the low byte; null: none, the port's drawing or the game's picture.
 const u32* weapon_set_toy_picture(int toy, int& side);
 
-// The type of a weapon or of a shot is made from its record by the rewrite (types_rows.cpp) or by the game (rec.h, the
-// hooks): the record to make it from, and a weapon's marks (weapon_type::flags), as the battle's set has them.
+// The weapon whose sounds a weapon has: another one when the set says so (battle_sounds.cpp)
+u32 weapon_set_sounds_of(u32 weapon);
+
+// The type of a weapon or of a shot is made from its record in types_rows.cpp: the record to make it from, and a weapon's marks (weapon_type::flags), as the battle's set has them.
 u32 weapon_set_weapon_row(u32 number, u32 row);
 u16 weapon_set_marks(u32 number, u16 marks);
 struct ShotRow { u32 row, kind; };                // the addresses of its record and of the word with its class
 ShotRow weapon_set_shot_row(u32 number, const ShotRow& of_disc);
+
+// The number by which the game tells the weapons whose shots leave level, whatever the aim's height
+u32 weapon_set_thrown_as(u32 weapon_number);
+// The game's table of toys, as the battle's set has it: TOYS.BIN before the table is made of it
+void weapon_set_change_toys(u32 file);
+
+// Much of what a shot does and how it looks is not in its record: the game picks it by the shot's number. A shot that a
+// set makes or changes has a number of its own there, so whoever picks by the number asks here which of the game's shots
+// it is to be taken for.
+enum class ShotAspect {
+    BEHAVIOUR,       // what it does: whom it spares, how it leaves its weapon, how it leaps
+    DRAWN_AS,        // its model, or the line of light it is
+    TRAIL,           // the light that flies with it, the smoke and the flames behind it
+    LAUNCH_EFFECT,   // what shows where it leaves its weapon
+    END_EFFECT,      // what shows where it ends
+};
+u32 weapon_set_shot_known_as(u32 number, ShotAspect aspect);   // the number itself: the set says nothing of it
+// The place of its model among the loaded ones, for a shot with the model of another: before it is drawn
+void weapon_set_place_shot_model(u32 number);

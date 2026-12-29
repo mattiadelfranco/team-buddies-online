@@ -1,41 +1,15 @@
-// scenery_life.cpp - the rewrite, family OURS_SCENERY: how a thing of the scenery begins and ends, and what it answers when
-// asked what it is. Most of these are in its table of routines (thing::routines).
+// scenery_life.cpp - how a thing of the scenery begins and ends, and what it answers when
+// asked what it is, as other things are (things.h).
+#include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/physics/bodies.h"
 #include "scenery.h"
 
 namespace scenery_ours {
-namespace {
 
-const u32 ROUTINES_OF_SCENERY = ra(0x80053E54u); // the table of routines of a thing of the scenery
-const u32 ROUTINE_MAKE_THING = ra(0x800757DCu);  // (a record, whether the battle is to know of it): what all things have, at rest
-const u32 ROUTINE_END_THING = ra(0x800758DCu);   // (a thing, free its memory too)
-const u32 ROUTINE_LEAVE = ra(0x80075964u);       // (a thing): no list and no one's pointer has it any more
-const u32 ROUTINE_OUT_OF_TOUCH = ra(0x80081BE0u); // (a thing): nothing can touch it any more
-const u32 ROUTINE_FORGET = ra(0x80076954u);      // (a thing, one that ends): it no longer notes that it touched that
-const u32 ROUTINE_FLASH_FOR_ORDER = ra(0x800767FCu);   // (a thing, which order, how many steps): it flashes, the way that order has
-
-} // namespace
-
-void leave_battle(CPU* c, u32 one) {
-    if (has(one, scenery::BASE)) {
-        if (const u32 its_team = team_of_base(one)) {
-            const u32 siren = siren_sound_at(team::number(its_team));
-            if (const u32 sound = mem_read32(siren)) {
-                shots::call_game(c, ROUTINE_STOP_SOUND, sound);
-                mem_write32(siren, 0);
-            }
-        }
-    }
-    shots::call_game(c, ROUTINE_OUT_OF_TOUCH, one);
-    stop_moving(one);
-    shots::call_game(c, ROUTINE_LEAVE, one);
-}
-
-// ENG 8008F8A8 (a record, whether the battle is to know of it) -> the same: a thing of the scenery without a model yet
-u32 make(CPU* c) {
-    const u32 one = c->r[4];
+void make(CPU* c, u32 one, bool in_battle) {
     constexpr u32 RADIUS = 256, HEIGHT = 512;
-    shots::call_game(c, ROUTINE_MAKE_THING, one, c->r[5]);
-    thing::routines.set(one, ROUTINES_OF_SCENERY);
+    lists::begin_thing(one, in_battle);
+    thing::routines.set(one, SCENERY.mark);
     set_flag(thing::body_flags, one, thing::IN_BATTLE);
 
     const u32 its_body = one + thing::BODY;
@@ -60,62 +34,90 @@ u32 make(CPU* c) {
     scenery::last_pile.set(one, 0);
     scenery::door_open.set(one, 0);
     scenery::shutter_open.set(one, 0);
-    return one;
 }
 
-// ENG 8008F954 (it)
-void end(CPU* c) {
-    const u32 one = c->r[4];
+namespace {
+
+struct Scenery final : Thing {
+    using Thing::Thing;
+    void end(CPU* c, u32 one, bool free_memory) const override;
+    void forget(CPU* c, u32 one, u32 gone) const override;
+    ThingKind kind(CPU*, u32) const override { return KIND_SCENERY; }
+    u32 sort(CPU* c, u32 one) const override;
+    void leave_battle(CPU* c, u32 one) const override;
+    void be_hit(CPU* c, u32 one, u32 by) const override { take_blow(c, one, by); }
+    void point_out(CPU* c, u32 one, u32 order, u32 steps) const override;
+    u32 warmth_kept(CPU*, u32 one) const override { return (u16)scenery_type::warmth_kept(scenery::type(one)); }
+};
+
+// Its record stays: all the scenery of a level is in one row
+void Scenery::end(CPU* c, u32 one, bool) const {
     clear_flag(thing::body_flags, one, thing::IN_BATTLE);
-    thing::routines.set(one, ROUTINES_OF_SCENERY);
+    thing::routines.set(one, mark);
     leave_battle(c, one);
-    shots::call_game(c, ROUTINE_END_THING, one, 0);
+    lists::end_thing(one);
 }
 
-// ENG 8008F9DC (it)
-void leave(CPU* c) { leave_battle(c, c->r[4]); }
+// Something it may point at is no more
+void Scenery::forget(CPU* c, u32 one, u32 gone) const {
+    if (scenery::falling_pile(one) == gone) scenery::falling_pile.set(one, 0);
+    if (scenery::inhabitant(one) == gone) scenery::inhabitant.set(one, 0);
+    Thing::forget(c, one, gone);
+}
 
-// ENG 8008F9A0 () -> what sort of record it is
-u32 tell_kind(CPU*) { return KIND_SCENERY; }
-
-// ENG 8008F9A8 (it) -> what the computer takes it for (thing::Sort)
-u32 tell_sort(CPU* c) {
+u32 Scenery::sort(CPU*, u32 one) const {
     constexpr u32 SORT_OF_FLAGGED = 13;
-    const u32 flags = scenery::flags(c->r[4]);
+    const u32 flags = scenery::flags(one);
     return flags & scenery::BASE ? thing::BUILT : flags & scenery::SORT_13 ? SORT_OF_FLAGGED : thing::STRUCTURE;
 }
 
-// ENG 80091DDC (it) -> what it is worth
-u32 tell_points(CPU* c) { return (u16)scenery_type::points(scenery::type(c->r[4])); }
-
-// ENG 80091DF0 (it, something it pointed at): that is no more
-void forget(CPU* c) {
-    const u32 one = c->r[4], gone = c->r[5];
-    if (scenery::falling_pile(one) == gone) scenery::falling_pile.set(one, 0);
-    if (scenery::inhabitant(one) == gone) scenery::inhabitant.set(one, 0);
-    shots::call_game(c, ROUTINE_FORGET, one, gone);
+// Nothing meets it any more and it takes no more steps
+void Scenery::leave_battle(CPU* c, u32 one) const {
+    if (has(one, scenery::BASE)) {
+        if (const u32 its_team = team_of_base(one); can_have_siren(its_team)) {
+            const u32 siren = siren_sound_at(team::number(its_team));
+            if (const u32 sound = mem_read32(siren)) {
+                sounds::stop(sound);
+                mem_write32(siren, 0);
+            }
+        }
+    }
+    physics::make_single(one);
+    stop_moving(one);
+    Thing::leave_battle(c, one);
 }
 
-// ENG 80092030 (it, which order, how many steps): a player's order is about it, and it flashes to show that
-void is_ordered_about(CPU* c) {
-    const u32 one = c->r[4];
-    shots::call_game(c, ROUTINE_FLASH_FOR_ORDER, one, c->r[5], c->r[6]);
+// It takes steps for as long as it flashes
+void Scenery::point_out(CPU* c, u32 one, u32 order, u32 steps) const {
+    Thing::point_out(c, one, order, steps);
     start_moving(one);
 }
 
-// ENG 80091FC4 (it, a unit or 0): the unit is inside from now on
-void comes_in(CPU* c) {
-    const u32 one = c->r[4], who = c->r[5];
+} // namespace
+
+const Thing& SCENERY = Scenery{ra(0x80053E54u)};
+
+void let_in(u32 one, u32 who) {
     scenery::inhabitant.set(one, who);
     if (who) lists::start_to_watch(one, who);
 }
 
-// ENG 80091FEC (it, a unit): the unit is no longer inside, if it was
-void goes_out(CPU* c) {
-    const u32 one = c->r[4], who = c->r[5];
+void let_out(u32 one, u32 who) {
     if (!who || scenery::inhabitant(one) != who) return;
     lists::watch_once_less(one, who);
     scenery::inhabitant.set(one, 0);
 }
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 make(CPU* c) { return make(c, c->r[4], c->r[5] != 0), c->r[4]; }                                        // ENG 8008F8A8
+void end(CPU* c) { SCENERY.end(c, c->r[4], false); }                                                        // ENG 8008F954
+void leave(CPU* c) { SCENERY.leave_battle(c, c->r[4]); }                                                    // ENG 8008F9DC
+u32 tell_kind(CPU*) { return KIND_SCENERY; }                                                                // ENG 8008F9A0
+u32 tell_sort(CPU* c) { return SCENERY.sort(c, c->r[4]); }                                                  // ENG 8008F9A8
+u32 tell_warmth_kept(CPU* c) { return SCENERY.warmth_kept(c, c->r[4]); }                                         // ENG 80091DDC
+void forget(CPU* c) { SCENERY.forget(c, c->r[4], c->r[5]); }                                                // ENG 80091DF0
+void is_ordered_about(CPU* c) { SCENERY.point_out(c, c->r[4], c->r[5], c->r[6]); }                          // ENG 80092030
+void comes_in(CPU* c) { let_in(c->r[4], c->r[5]); }                                                         // ENG 80091FC4
+void goes_out(CPU* c) { let_out(c->r[4], c->r[5]); }                                                        // ENG 80091FEC
 
 } // namespace scenery_ours

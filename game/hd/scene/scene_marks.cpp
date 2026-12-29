@@ -13,7 +13,7 @@ using effect_shapes::V3, effect_shapes::Watcher;
 using mark_drawings::Strip, mark_drawings::Strips;
 
 // The pictures of the effects that are marks, by their numbers in the game (seen_effect::look)
-enum Look : u8 { ATTACK = 7, BUILD = 22, DEFEND = 23, GLOBE = 41 };
+constexpr u8 GLOBE = 41;
 
 // ---------------------------------------------------------------- the button over a seat
 // Which device a player has in hand: the last one used, or the one chosen in the settings; when several play here, their own
@@ -65,14 +65,14 @@ struct Mark {
 
 // As large as the game's picture of it, and drawn aside as that is
 void add_strips(u32 effect, const Mark& mark, const Watcher& watcher, Drawing& drawing) {
-    constexpr float A_ROW = .533f;                 // of a dot's width, 1 over its height: the game counts aside in dots, and half as many rows
     const V3 place = {(float)seen_effect::place(effect, 0), -(float)seen_effect::place(effect, 1), (float)seen_effect::place(effect, 2)};
     const V3 to_eye = watcher.eye - place;
     const float distance = effect_shapes::len(to_eye), nearer = seen_effect::size(effect) / 2.f / distance;
     if (nearer >= 1) return;
     // The game takes it to be nearer by half its size, so that who has it over the head does not cover it: there it is smaller by as much
     const V3 at = place + to_eye * nearer;
-    const float scale = 1 - nearer, aside = seen_effect::drawn_aside(effect, 0), down = (float)seen_effect::drawn_aside(effect, 1) / 2 / A_ROW;
+    const float scale = 1 - nearer, aside = seen_effect::drawn_aside(effect, 0);
+    const float down = (float)seen_effect::drawn_aside(effect, 1) / 2 / mark_drawings::A_ROW;   // it counts half as many rows as dots
     const Watcher::Card card = watcher.card_along_picture();
     const auto corner = [&](float across, float below, const Strip& strip) {
         const V3 there = at + card.right * ((across * mark.size + aside) * scale) - card.up * (((below - mark.middle) * mark.size + down) * scale);
@@ -95,8 +95,8 @@ Mark mark_of(u32 effect) {
     const u32 kind = seen_effect::routines(effect);
     const u8 look = seen_effect::look(effect);
     const float size = (float)(s16)seen_effect::size(effect);
-    if (kind == marks::SEAT_MARK) return {&seat_mark_of(effect), size * FILLS_THE_PICTURE, MIDDLE};
-    if (kind == effects::CLOUD_ROUTINES && cloud_effect::kind(effect) == effects::DARK_RING) {   // over a pad: the thing just chosen, or all things
+    if (kind == effect_types::SEAT_MARK.mark) return {&seat_mark_of(effect), size * FILLS_THE_PICTURE, MIDDLE};
+    if (kind == effect_types::CLOUD.mark && cloud_effect::kind(effect) == effects::DARK_RING) {   // over a pad: the thing just chosen, or all things
         constexpr float GLOBE_IS_LARGER = 1.14f, THING_IS_SMALLER = .74f;   // the game's pictures leave a border, more or less of it
         if (look == GLOBE) {
             const auto draw = [](VecPic& picture, float x, float y) { hd_icon(picture, HD_GLOBE, x - mark_drawings::POINTS / 2.f, y - mark_drawings::POINTS / 2.f, mark_drawings::POINTS); };
@@ -104,11 +104,11 @@ Mark mark_of(u32 effect) {
         }
         return {mark_drawings::made_thing(look, seen_effect::place(effect, 0), seen_effect::place(effect, 2)), size * THING_IS_SMALLER * FILLS_THE_PICTURE, MIDDLE};
     }
-    if (kind == marks::OVER_HEAD) {
+    if (kind == effect_types::OVER_HEAD.mark) {
         constexpr float ABOVE_ITS_POINT = .657f;   // the bubble's: its place is just over the head
         if (const u16 icon = over_head_mark::says(effect); icon != over_head_mark::SAYS_NOTHING) return {mark_drawings::bubble_with(icon), size, ABOVE_ITS_POINT};
-        if (look == ATTACK || look == BUILD || look == DEFEND)
-            return {&mark_drawings::order(look == ATTACK ? HD_ATTACK : look == BUILD ? HD_BUILD : HD_DEFEND), size * FILLS_THE_PICTURE, MIDDLE};
+        if (look == marks::ATTACK || look == marks::BUILD || look == marks::DEFEND)
+            return {&mark_drawings::order(look == marks::ATTACK ? HD_ATTACK : look == marks::BUILD ? HD_BUILD : HD_DEFEND), size * FILLS_THE_PICTURE, MIDDLE};
     }
     return {nullptr, 0, 0};
 }

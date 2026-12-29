@@ -1,17 +1,16 @@
-// unit_types.cpp - the rewrite's units family: what is laid out for the units before a battle begins, the numbers of each
-// type of them and a table of colours for each one.
+// unit_types.cpp - what is laid out for the units before a battle begins: the numbers of each
+// type of them.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/unit_places.h"
+#include "game/battle/items/toys.h"
+#include "game/recompiled/game_call.h"
 #include "units.h"
 #include <algorithm>
 
 namespace {
 
-const u32 ROUTINE_FIND_TOY = ra(0x80074584u);        // (toy::kind, which of that kind) -> the toy (toy), 0 none
-const u32 ROUTINE_TAKE_PALETTES = ra(0x80040A98u);   // (how many) -> the number of the first of so many free colour tables
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
-const u32 COLOUR_TABLES = ra(0x8004815Cu);           // where each is (colour_table)
 
 constexpr u32 TOY_BUDDY = 3;                         // toy::kind
 constexpr u32 USUAL_STUN_LIMIT = 40, STUN_UNIT = 64; // the disc has the limit in 64ths of what the game counts
@@ -104,39 +103,14 @@ void prepare_boss(u32 type) {
     unit_type::warmth_kept.set(type, (u16)(kept + std::min(kept + MORE, MOST)));
 }
 
-// ---------------------------------------------------------------- a table of colours for each unit
-// The numbers of the tables go up from table to table, and their places in picture memory with them: a row each, 256 rows
-// to a column, from the picture memory's right edge on
-void place_colour_table(u32 number) {
-    constexpr u32 FIRST_COLUMN = 992, FIRST_ROW = 256, ROWS = 256, COLOURS = 16;
-    const u32 table = COLOUR_TABLES + number * colour_table::SIZE;
-    const u32 x = FIRST_COLUMN + number / ROWS * COLOURS, y = FIRST_ROW + number % ROWS;
-    colour_table::x.set(table, (u16)x);
-    colour_table::y.set(table, (u16)y);
-    colour_table::width.set(table, COLOURS);
-    colour_table::height.set(table, 1);
-    colour_table::code.set(table, (u16)(y << 6 | (x >> 4 & 0x3F)));
-    colour_table::number.set(table, (u16)number);
-}
-
-// The last unit of a list gets the first of the tables -> the number that comes after its own
-u32 give_colour_tables(const UnitPlaces& units, u32 number) {
-    for (u32 place = units.count; place-- > 0; number = (u16)(number + 1)) {
-        unit::palette.set(units.at(place), (u16)number);
-        place_colour_table(number);
-    }
-    return number;
-}
-
 }  // namespace
 
-// ---------------------------------------------------------------- the routines
-// GAME 800E2EBC (the number of a type, -> its row of BUDDIES.BIN): makes the numbers its units have in this battle
-void unit_type_from_disc(CPU* c) {
+// row: -> the type's row of BUDDIES.BIN. Makes the numbers its units have in this battle
+void unit_type_from_disc(u32 number, u32 row) {
     constexpr u32 BOSS_MAP = 4;
-    const u32 number = c->r[4], row = c->r[5], type = mem_read32(UNIT_TYPES + 4 * number);
+    const u32 type = mem_read32(UNIT_TYPES + 4 * number);
     unit_type::number.set(type, number);
-    unit_type::toy.set(type, call_game(c, ROUTINE_FIND_TOY, TOY_BUDDY, number));
+    unit_type::toy.set(type, toys::find(TOY_BUDDY, number));
     set_speeds(type, row);
     set_fighting(type, row);
     const u32 limit = unit_row::stun_limit(row);
@@ -148,13 +122,5 @@ void unit_type_from_disc(CPU* c) {
     if (number == unit_type::BOSS && setup::map(SETUP) == BOSS_MAP) prepare_boss(type);
 }
 
-// GAME 800E3458 -> 1: gives every place for a unit a table of colours of its own, for the teams' units, the map's animals
-// and those the level placed
-u32 units_colour_tables(CPU* c) {
-    const UnitPlaces all[] = {buddy_places(), animal_unit_places(), placed_unit_places()};
-    u32 count = 0;
-    for (const UnitPlaces& units : all) count += units.count;
-    u32 number = (u16)call_game(c, ROUTINE_TAKE_PALETTES, count);
-    for (const UnitPlaces& units : all) number = give_colour_tables(units, number);
-    return 1;
-}
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void unit_type_from_disc(CPU* c) { unit_type_from_disc(c->r[4], c->r[5]); }   // GAME 800E2EBC

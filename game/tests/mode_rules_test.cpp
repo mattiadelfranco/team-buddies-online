@@ -1,6 +1,8 @@
 // mode_rules_test.cpp - test harness: the cases on which the routines of mode_rules.cpp are compared with the game's own
 // (routine_test.h). They try what no level of the disc asks for: every operation on every sensor, every kind of sensor
 // on every unit. The records are the battle's own, with what the routine reads drawn at random.
+#include "game/battle/rules/rule_routines.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
@@ -8,6 +10,7 @@
 
 namespace {
 
+const u32 A_LIST = PORT_RAM + 0x7A000;                // nothing uses it
 const u32 SENSORS = ra(0x8011A37Cu), SENSOR_COUNT = ra(0x801197BCu);
 const u32 RULES = ra(0x8011A384u), RULE_COUNT = ra(0x8011A380u);
 const u32 ENDINGS = ra(0x801197F0u), ENDING_COUNT = ra(0x801197F4u);
@@ -161,6 +164,36 @@ void sensor_alone(RoutineCase& test) {
     any_sensor(test, type);
 }
 
+// A sensor and a type it may look for
+void sensor_and_type(RoutineCase& test) {
+    const u32 type = mem_read16(unit::type(test.pick(units())));
+    any_sensor(test, type);
+    test.argument(1, type);
+}
+
+// A unit's place, with some zones laid round it.
+void place_in_zones(RoutineCase& test) {
+    const u32 some_unit = test.pick(units());
+    const s32 x = (thing::x(some_unit) + MAP_HX) / 256, z = (thing::z(some_unit) + MAP_HZ) / 256;
+    u32 room = 2;                                  // zones it is in at most: the game's has no place of its own for a third
+    for (const u32 some_sensor : sensors()) {
+        const bool around = room && test.chance(40);
+        set(test, sensor::on, some_sensor, test.chance(30) ? 0 : (u32)test.random_between(-1, 2));
+        set(test, sensor::mode, some_sensor, test.random(3));
+        if (!around) continue;
+        room--;
+        set(test, sensor::zone_count, some_sensor, test.random(5));
+        for (u32 i = 0; i < 4; i++) {
+            test.set16(sensor::zone_left.at(some_sensor, i), (u32)(x - test.random_between(-1, 3)));
+            test.set16(sensor::zone_right.at(some_sensor, i), (u32)(x + test.random_between(-1, 3)));
+            test.set16(sensor::zone_top.at(some_sensor, i), (u32)(z - test.random_between(-1, 3)));
+            test.set16(sensor::zone_bottom.at(some_sensor, i), (u32)(z + test.random_between(-1, 3)));
+        }
+    }
+    test.argument(0, some_unit + thing::POSITION);
+    test.argument(1, A_LIST);
+}
+
 // Some of the sensors as they never were, so that rules start and endings hold
 void any_moment(RoutineCase& test) {
     for (const u32 some_sensor : sensors())
@@ -169,13 +202,15 @@ void any_moment(RoutineCase& test) {
         if (test.chance(30)) set(test, condition::always_true, some_condition, 1);
 }
 
-const RoutineTests tests(OURS_RULES, {
-    {"mode_condition", ra(0x80072528u), ANSWERS, any_condition},
-    {"mode_count_vehicle", ra(0x800ECC2Cu), NO_ANSWER, sensor_and_vehicle},
-    {"mode_count_vehicles", ra(0x800EC4F4u), NO_ANSWER, sensor_alone},
-    {"mode_count_item", ra(0x800ECCACu), NO_ANSWER, sensor_and_item},
-    {"mode_count_items", ra(0x800EC59Cu), NO_ANSWER, sensor_alone},
-    {"mode_rules", ra(0x800ED5D8u), NO_ANSWER, any_moment},
+const RoutineTests tests("rules", {
+    {"mode_condition", ra(0x80072528u), mode_condition, ANSWERS, any_condition},
+    {"mode_count_vehicle", ra(0x800ECC2Cu), mode_count_vehicle, NO_ANSWER, sensor_and_vehicle},
+    {"mode_count_vehicles", ra(0x800EC4F4u), mode_count_vehicles, NO_ANSWER, sensor_alone},
+    {"mode_count_item", ra(0x800ECCACu), mode_count_item, NO_ANSWER, sensor_and_item},
+    {"mode_count_items", ra(0x800EC59Cu), mode_count_items, NO_ANSWER, sensor_alone},
+    {"mode_zones_at", ra(0x800EC824u), mode_zones_at, ANSWERS, place_in_zones},
+    {"mode_sensor_takes_type", ra(0x800ECE48u), mode_sensor_takes_type, ANSWERS, sensor_and_type},
+    {"mode_rules", ra(0x800ED5D8u), mode_rules, NO_ANSWER, any_moment},
 });
 
 }  // namespace

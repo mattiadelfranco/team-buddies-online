@@ -3,8 +3,8 @@
 //
 // The game gives a unit one place for a power-up that lasts (unit::powerup, the toy it came from, and
 // unit::powerup_ticks), and each power-up is a piece of its code (unit_powerup.cpp, by the toy's number). That stays as it is.
-// Beside it the effects of these power-ups are kept in the port's memory (POWERUP_STATE, rec.h), and where the game asks a
-// unit's place for one of its own power-ups (recomp/powerup.inc) an effect of the same kind answers too: so a unit can
+// Beside it the effects of these power-ups are kept in the port's memory (POWERUP_STATE, powerup_routines.h), and where the game asks a
+// unit's place for one of its own power-ups an effect of the same kind answers too: so a unit can
 // have a shield and be faster. The other effects are numbers: speed, damage taken, time between shots, life each second.
 //
 // Online every machine must work out the same, so all that changes is in the game's memory and in whole numbers. Without
@@ -12,11 +12,13 @@
 #include "powerup_set.h"
 #include <algorithm>
 #include <cstdlib>
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
-#include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/weapon_set.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/physics/bodies.h"
 
 s32 g_powerups = 0;
 
@@ -72,14 +74,7 @@ const int LONGEST_SECONDS = 1000;
 const int TICKS_PER_SECOND = 25;
 const u32 UNTIL_DEATH = 0xFFFF;                             // as the ticks left: they are not counted down
 
-// ------------------------------------------------------------------ the game's routines used here
-const u32 GIVE_LIFE = ra(0x80075FD0u);         // (thing, points)
-const u32 GIVE_AMMO = ra(0x80077BD4u);         // (unit, rounds)
-const u32 CHILL = ra(0x80076714u);             // (unit, points below 0, 0): colder by so much, until it is a block of ice
-const u32 SET_ATTITUDE = ra(0x800CCD58u);      // (mind, attitude, how strongly)
-const u32 PLAY_SOUND = ra(0x800402E0u);        // (sound, position, volume)
-
-const u32 POWERUP_SOUND = 11, FULL_VOLUME = 4095;
+const u32 POWERUP_SOUND = 11;
 const s32 POWERUP_CHILL = -300;                // the game's freeze gives it twice
 const u32 POWERUP_ATTITUDE_STRENGTH = 75;
 
@@ -209,18 +204,6 @@ bool read_powerup_number(const std::string& key, int& out) {
 // ------------------------------------------------------------------ giving effects to a unit
 bool in_ram(u32 address) { return address >= 0x80000000u && address < 0x80000000u + RAM_BYTES && !(address & 3); }
 
-// calls a routine of the game in the middle of another one, which finds its registers as they were
-void call_game(CPU* c, u32 routine, u32 first, u32 second, u32 third) {
-    const u32 STACK_ROOM = 64;   // the caller's own words at its stack pointer stay out of the routine's way
-    const CPU before = *c;
-    c->r[4] = first;
-    c->r[5] = second;
-    c->r[6] = third;
-    c->r[29] -= STACK_ROOM;
-    rt_call(c, routine);
-    *c = before;
-}
-
 // The place for a new effect in a unit's record: that of the same effect from the same toy, which so starts again, or
 // else the one nearest its end. A free place has no ticks left, so it comes first.
 u32 place_for(u32 unit_record, u32 toy, u32 kind) {
@@ -234,7 +217,7 @@ u32 place_for(u32 unit_record, u32 toy, u32 kind) {
 }
 
 // an effect that lasts begins on a unit
-void begin_effect(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
+void begin_effect(u32 unit, u32 toy, const PowerupEffect& given) {
     u32 unit_record = record_of(unit);
     if (!unit_record) unit_record = record_of(0);
     if (!unit_record) return;
@@ -252,51 +235,51 @@ void begin_effect(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
     const bool strong = kind == toy::SHIELD || kind == toy::GUN_FRENZY;
     if (strong && unit::control(unit) == unit::BY_COMPUTER) {
         const u32 its_mind = unit + unit::MIND;
-        call_game(c, SET_ATTITUDE, its_mind, mind::ON_THE_ATTACK, POWERUP_ATTITUDE_STRENGTH);
+        ai::enter_state(its_mind, mind::ON_THE_ATTACK, POWERUP_ATTITUDE_STRENGTH);
         mind::attitude_given.set(its_mind, mind::ON_THE_ATTACK);
     }
 }
 
 // as the game's own (heal_base, unit_powerup.cpp): what stands at the team's base has the base's life
-void heal_base(CPU* c, u32 unit, u32 points) {
+void heal_base(u32 unit, u32 points) {
     const u32 team = unit::team(unit);
     const u32 pad = in_ram(team) ? team::pad(team) : 0;
     const u32 base_thing = in_ram(pad) ? pad::base_thing(pad) : 0;
-    if (in_ram(base_thing)) call_game(c, GIVE_LIFE, base_thing, points, 0);
+    if (in_ram(base_thing)) bodies::heal(base_thing, points);
 }
 
-void give_effect(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
+void give_effect(u32 unit, u32 toy, const PowerupEffect& given) {
     const u32 amount = (u32)given.amount;
     switch (given.kind) {
     case HEAL:
-        call_game(c, GIVE_LIFE, unit, amount, 0);
+        bodies::heal(unit, given.amount);
         break;
     case AMMO:
-        call_game(c, GIVE_AMMO, unit, amount, 0);
+        bodies::add_ammunition(unit, amount);
         break;
     case BASE_LIFE:
-        heal_base(c, unit, amount);
+        heal_base(unit, amount);
         break;
     case FREEZE:     // twice, as the game's own (freeze, unit_powerup.cpp)
-        call_game(c, CHILL, unit, (u32)POWERUP_CHILL, 0);
-        call_game(c, CHILL, unit, (u32)POWERUP_CHILL, 0);
+        bodies::go_halfway_to(unit, POWERUP_CHILL);
+        bodies::go_halfway_to(unit, POWERUP_CHILL);
         break;
     case TELEPORT:   // as the game's own (unit_powerup.cpp): the unit's next steps do the rest
         unit::leaving_steps.set(unit, 0);
         unit::effect_flags.set(unit, unit::effect_flags(unit) | unit::TELEPORTS);
         break;
     default:
-        begin_effect(c, unit, toy, given);
+        begin_effect(unit, toy, given);
     }
 }
 
 // the same effect for the others of the unit's team
-void give_effect_to_mates(CPU* c, u32 unit, u32 toy, const PowerupEffect& given) {
+void give_effect_to_mates(u32 unit, u32 toy, const PowerupEffect& given) {
     const u32 team = unit::team(unit);
     if (!in_ram(team)) return;
     for (u32 i = 0; i < team::UNIT_PLACES; i++) {
         const u32 mate = team::units(team, i);
-        if (mate != unit && in_ram(mate) && unit::team(mate) == team) give_effect(c, mate, toy, given);
+        if (mate != unit && in_ram(mate) && unit::team(mate) == team) give_effect(mate, toy, given);
     }
 }
 
@@ -377,23 +360,23 @@ int powerup_look(int toy) {
 }
 
 // What is left to the caller is the sign with the toy's picture
-bool powerup_take_of_set(CPU* c, u32 unit, u32 toy) {
+bool powerup_take_of_set(u32 unit, u32 toy) {
     if (!g_powerups) return false;
     const auto found = s_toys.find((int)toy);
     if (found == s_toys.end()) return false;
 
     for (const PowerupEffect& given : found->second.effects) {
-        give_effect(c, unit, toy, given);
+        give_effect(unit, toy, given);
         // the team has one base: its life comes once, not once for each buddy
-        if (given.team && given.kind != BASE_LIFE) give_effect_to_mates(c, unit, toy, given);
+        if (given.team && given.kind != BASE_LIFE) give_effect_to_mates(unit, toy, given);
     }
-    call_game(c, PLAY_SOUND, POWERUP_SOUND, unit::x.at(unit), FULL_VOLUME);
+    sounds::play(POWERUP_SOUND, unit::x.at(unit));
     plog("powerups: unit %08X takes toy %u\n", unit, toy);
     return true;
 }
 
 // ENG 80060864, in the game's own routine (unit_powerup.cpp has the port's): the unit is in s1, the toy's number in s3
-bool powerup_take(CPU* c) { return powerup_take_of_set(c, c->r[17], c->r[19]); }
+bool powerup_take(CPU* c) { return powerup_take_of_set(c->r[17], c->r[19]); }
 
 // ENG 8005F8E0: a unit's step, where the game counts its own power-up down
 void powerup_tick(u32 unit) {

@@ -1,4 +1,4 @@
-// unit_aim.cpp - the rewrite's units family: how a unit with a weapon aims it. Its feet stand as it faces; its body turns
+// unit_aim.cpp - how a unit with a weapon aims it. Its feet stand as it faces; its body turns
 // on them towards the target, and its arms tilt up or down with the weapon. Both go only so far, and a step at a time.
 //
 // The game keeps an aim as directions, never as angles: a pair of numbers, the sine and the cosine, or three with the
@@ -6,13 +6,15 @@
 //
 // Without a target the aim goes straight ahead. A unit that loses its target gets there step by step (aim_returns).
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/calculations.h"
+#include "game/battle/maths/matrices.h"
+#include "game/battle/weapons/shots.h"
 #include "units.h"
 #include <algorithm>
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines used here
-const u32 ROUTINE_ROTATION = ra(0x800B1000u);        // (-> three angles, -> a 3 x 3 matrix) writes their rotation there
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr s32 WHOLE = 4096;                          // a sine or a cosine: 1
@@ -40,8 +42,8 @@ Space seen_from_outside(Flat ahead, Space way) { return seen_from({-ahead.x, ahe
 Space cut_to_16_bits(Space way) { return {(s16)way.x, (s16)way.y, (s16)way.z}; }
 
 // The same direction with a length of 4096
-Space direction_of(CPU* c, Space way) {
-    const InverseRoot root = inverse_root(c, length_squared(way));
+Space direction_of(Space way) {
+    const maths::InverseRoot root = maths::inverse_root(length_squared(way));
     return cut_to_16_bits({root.of(way.x), root.of(way.y), root.of(way.z)});
 }
 
@@ -101,13 +103,13 @@ void aim_ahead(Aim& aim) {
 }
 
 // Where the unit wants to aim, before any limit. A weapon that is not aimed from its muzzle is held straight ahead.
-Aim wanted_aim(CPU* c, u32 buddy, u32 weapon, bool holds_on) {
+Aim wanted_aim(u32 buddy, u32 weapon, bool holds_on) {
     Aim aim;
     aim.facing = direction_at((u32)unit::facing(buddy));
     unit::facing_sine.set(buddy, (s16)aim.facing.x);
     unit::facing_cosine.set(buddy, (s16)aim.facing.z);
-    aim.distance = (s32)c->r[30];                    // an original defect: what the game has here for an aim that goes ahead is
-                                                     // whatever its caller left in this register; see hold_within_reach
+    aim.distance = WHOLE;                            // of an aim that goes ahead, which is as long as a direction. The game forgot
+                                                     // to set it there, and had whatever its caller left in the register
     const u32 type = weapon::type(weapon);
     if (!has_target(buddy) || returns(buddy) || !(weapon_type::flags(type) & weapon_type::FROM_THE_MUZZLE)) {
         unit::aim_returns.set(buddy, 1);
@@ -117,26 +119,26 @@ Aim wanted_aim(CPU* c, u32 buddy, u32 weapon, bool holds_on) {
     }
 
     aim.to = way_to_target(buddy, weapon);
-    aim.way = direction_of(c, aim.to);
+    aim.way = direction_of(aim.to);
     const Space over_ground = {aim.to.x, 0, aim.to.z};
     aim.distance_squared = length_squared(over_ground);
     if (aim.distance_squared > (u32)square((s32)weapon_type::lock_most(type)) && !holds_on) {
         aim_ahead(aim);
         clear_state(buddy, unit::AIM_ARRIVED | unit::AIM_POSSIBLE);
-        let_target_go(c, buddy);
+        let_target_go(buddy);
         return aim;
     }
-    aim.round = direction_of(c, over_ground);
+    aim.round = direction_of(over_ground);
     aim.distance = dot({aim.to.x, aim.to.z}, {aim.round.x, aim.round.z}) >> 12;
     return aim;
 }
 
 // The target seems to be where the body can turn to, as far away and as high as it is
-void aim_beside_target(CPU* c, Aim& aim) {
+void aim_beside_target(Aim& aim) {
     aim.to.x = product(aim.round.x, aim.distance) >> 12;
     aim.to.z = product(aim.round.z, aim.distance) >> 12;
     aim.distance_squared = length_squared(aim.to);
-    aim.way = direction_of(c, aim.to);
+    aim.way = direction_of(aim.to);
 }
 
 void aim_along_body(Aim& aim) {
@@ -159,27 +161,27 @@ bool hold_turn(Aim& aim, Flat limit) {
 
 // The weapon reaches only so far round. A target further round than that is let go, unless it is a good way off and
 // either in range or held on to.
-void hold_within_reach(CPU* c, u32 buddy, u32 weapon, Aim& aim, bool holds_on) {
+void hold_within_reach(u32 buddy, u32 weapon, Aim& aim, bool holds_on) {
     const u32 type = weapon::type(weapon), own_type = unit::type(buddy);
     if (!hold_turn(aim, limit_at(weapon_type::aim_round(type), unit_type::aim_freedom(own_type), MOST_ROUND))) return;
     clear_state(buddy, unit::AIM_ARRIVED | unit::AIM_POSSIBLE);
     const bool in_range = aim.distance_squared < (u32)square((s32)weapon_type::lock_most(type));
     if (has_target(buddy) && aim.distance_squared > (u32)square(reach_of(weapon)) && (in_range || holds_on)) {
-        aim_beside_target(c, aim);
+        aim_beside_target(aim);
         return;
     }
     aim_along_body(aim);
-    if (has_target(buddy)) let_target_go(c, buddy);
+    if (has_target(buddy)) let_target_go(buddy);
     unit::aim_returns.set(buddy, 1);
 }
 
 // and turns only so far in one step
-void hold_to_step(CPU* c, u32 buddy, u32 weapon, Aim& aim, Flat step) {
+void hold_to_step(u32 buddy, u32 weapon, Aim& aim, Flat step) {
     if (!hold_turn(aim, step)) return;
     clear_state(buddy, unit::AIM_ARRIVED);
     const u32 most = (u32)square((s32)weapon_type::lock_most(weapon::type(weapon)));
     const bool out_of_reach = aim.distance_squared > (u32)square(reach_of(weapon));
-    if (has_target(buddy) && out_of_reach && aim.distance_squared < most) aim_beside_target(c, aim);
+    if (has_target(buddy) && out_of_reach && aim.distance_squared < most) aim_beside_target(aim);
     else aim_along_body(aim);
 }
 
@@ -197,7 +199,7 @@ Flat wanted_tilt(u32 buddy, Aim& aim, Flat limit) {
 }
 
 // One step from the tilt the arms have now towards the wanted one, no more
-Flat stepped_tilt(CPU* c, u32 buddy, Aim& aim, Flat wanted, Flat step) {
+Flat stepped_tilt(u32 buddy, Aim& aim, Flat wanted, Flat step) {
     Space now = {0, (s16)-unit::tilt_sine(buddy), unit::tilt_cosine(buddy)};
     if (dot(wanted, {now.y, now.z}) >> 12 >= step.z) {
         aim.kept++;
@@ -205,7 +207,7 @@ Flat stepped_tilt(CPU* c, u32 buddy, Aim& aim, Flat wanted, Flat step) {
     }
     clear_state(buddy, unit::AIM_ARRIVED);
     const s32 too_long = dot({now.y, now.z}, {now.y, now.z}) - WHOLE * WHOLE;
-    if (too_long > LENGTH_IS_RIGHT || too_long < -LENGTH_IS_RIGHT) now = direction_of(c, now);
+    if (too_long > LENGTH_IS_RIGHT || too_long < -LENGTH_IS_RIGHT) now = direction_of(now);
     const s32 down = now.y < wanted.x ? step.x : -step.x;
     return {held_to_16_bits(((s64)step.z * now.y + (s64)down * now.z) >> 12),
             held_to_16_bits(((s64)step.z * now.z - (s64)down * now.y) >> 12)};
@@ -226,9 +228,10 @@ void hold_aim(u32 buddy, Flat round, Flat tilt) {
 }
 
 // A unit that does not aim: its body and its weapon stand as its feet do
-void hold_still(CPU* c, u32 buddy, u32 weapon) {
-    call_game(c, ROUTINE_ROTATION, buddy + unit::ANGLES, unit::body_turn.at(buddy, 0));
-    if (weapon) call_game(c, ROUTINE_ROTATION, buddy + unit::ANGLES, weapon + weapon::TURN);
+void hold_still(u32 buddy, u32 weapon) {
+    const maths::Matrix as_its_feet = maths::turning(shots::vector_at(buddy + unit::ANGLES));
+    maths::write_matrix(unit::body_turn.at(buddy, 0), as_its_feet);
+    if (weapon) maths::write_matrix(weapon + weapon::TURN, as_its_feet);
     clear_state(buddy, unit::AIM_ARRIVED | unit::AIM_POSSIBLE);
     const Flat facing = direction_at((u32)unit::facing(buddy));
     unit::facing_sine.set(buddy, (s16)facing.x);
@@ -236,31 +239,32 @@ void hold_still(CPU* c, u32 buddy, u32 weapon) {
     if (!has_target(buddy) && !unit::goal_unit(buddy)) set_in_reach(buddy, false);
 }
 
-void aim_weapon(CPU* c, u32 buddy, u32 weapon, bool holds_on) {
+void aim_weapon(u32 buddy, u32 weapon, bool holds_on) {
     const u32 type = weapon::type(weapon), own_type = unit::type(buddy);
-    Aim aim = wanted_aim(c, buddy, weapon, holds_on);
+    Aim aim = wanted_aim(buddy, weapon, holds_on);
     const bool out_of_reach = aim.distance_squared > (u32)square(reach_of(weapon)) && !(unit::busy(buddy, unit::UPPER) & activity::BLOWS);
     if (!has_target(buddy) || out_of_reach) set_in_reach(buddy, false);
 
     const Flat step = limit_at(weapon_type::aim_step(type), unit_type::aim_quickness(own_type), MOST_STEP);
-    hold_within_reach(c, buddy, weapon, aim, holds_on);
-    hold_to_step(c, buddy, weapon, aim, step);
+    hold_within_reach(buddy, weapon, aim, holds_on);
+    hold_to_step(buddy, weapon, aim, step);
     const Flat most_tilt = limit_at(weapon_type::aim_up(type), unit_type::aim_freedom(own_type), MOST_TILT);
-    const Flat tilt = stepped_tilt(c, buddy, aim, wanted_tilt(buddy, aim, most_tilt), step);
+    const Flat tilt = stepped_tilt(buddy, aim, wanted_tilt(buddy, aim, most_tilt), step);
     if (returns(buddy) && aim.kept == LIMITS) unit::aim_returns.set(buddy, 0);
     hold_aim(buddy, {aim.round.x, aim.round.z}, tilt);
 }
 
 }  // namespace
 
-// ENG 80058254 (unit, 1 if its player holds on to the target): the aim of a unit, once a step
-void unit_aim(CPU* c) {
-    const u32 buddy = c->r[4];
-    const bool holds_on = c->r[5] != 0;
+// The aim of a unit, once a step. holds_on: its player keeps it on the target
+void unit_aim(u32 buddy, bool holds_on) {
     const u32 weapon = unit::in_hand(buddy);
     const bool of_use_to_fists = unit::state_flags(buddy) & unit::TARGET_STUNNED;   // such a one it can catch
-    if (has_target(buddy) && !weapon && !of_use_to_fists) let_target_go(c, buddy);
+    if (has_target(buddy) && !weapon && !of_use_to_fists) let_target_go(buddy);
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::AIM_ARRIVED | unit::AIM_POSSIBLE);
-    if (weapon && (has_target(buddy) || returns(buddy))) aim_weapon(c, buddy, weapon, holds_on);
-    else hold_still(c, buddy, weapon);
+    if (weapon && (has_target(buddy) || returns(buddy))) aim_weapon(buddy, weapon, holds_on);
+    else hold_still(buddy, weapon);
 }
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void unit_aim(CPU* c) { unit_aim(c->r[4], c->r[5] != 0); }   // ENG 80058254

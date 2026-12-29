@@ -1,4 +1,4 @@
-// mode_rules.cpp - the engine of a match's rules, in the port's own code (rec.h, "the rewrite": OURS_RULES).
+// mode_rules.cpp - the engine of a match's rules.
 //
 // A level's mission script says how a match goes: SENSORS count things (units in a zone, animals left, time), CONDITIONS
 // compare them, a RULE whose conditions all hold brings crates or units and gives points, an ENDING whose conditions all
@@ -9,11 +9,17 @@
 // The game's own code still reads the script, and still does what a rule asks of the rest of the game: units, crates
 // and objects that come or go, the points on the screen, the end screen. Only whole numbers, only the game's RAM and
 // once per step of the rules: every player's game works out the same.
-#include "game/battle/memory/game_records.h"
+#include "rules.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/map/map_size_routines.h"
+#include "game/battle/match/messages.h"
 #include "game/console/psx.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
+#include "game/battle/memory/stack_room.h"
 #include "game/battle/memory/team_table.h"
+#include "game/battle/teams/teams.h"
+#include <algorithm>
 
 namespace {
 // ---------------------------------------------------------------- where the game keeps things
@@ -30,54 +36,14 @@ const u32 ENDING_LIST = ra(0x801197D8u), ENDINGS = ra(0x801197F0u), ENDING_COUNT
 const u32 MATCH_IS_OVER = ra(0x80117364u);
 const u32 LIMIT_CONDITION = ra(0x801197FCu);       // the condition that holds when a battle's time or points are up
 
-const u32 VEHICLE_LIST = ra(0x8011736Cu), VEHICLES = ra(0x80117EF4u), VEHICLE_SIZE = ra(0x8011A38Cu);
+const u32 VEHICLE_LIST = ra(0x8011736Cu), VEHICLE_RECORDS = ra(0x80117EF4u), VEHICLE_SIZE = ra(0x8011A38Cu);
 const u32 ITEM_LIST = ra(0x800B5874u);             // the items themselves: items_at()
 
 const u32 PLAYER = ra(0x800BD878u);                // the player whose view is worked on ...
 const u32 PLAYER_OF_SIX = 0x8000B008u;             // ... which a match of 5 or 6 keeps here (recomp/region_pal.inc, k_move_imm)
 const Field<u16> player_number{206};               // what SET_PLAYER_NUMBER writes
-const u32 TEXTS = ra(0x80046B14u);                 // the level's texts
-const u32 MISSION_TEXTS = 892;                     // in there: the addresses of the mission's
-const u32 MESSAGE = ra(0x800C049Cu);               // the text on the screen
 
 const u32 TYPE_NEVER_COUNTED = 0x22, TYPE_THAT_STOPS = 0x35;     // two types of unit that sensors treat apart
-
-// the game's own routines called from here
-const u32 ADD_POINTS = ra(0x80078B84u);            // team, points, 1: shown on the screen
-const u32 START_ANIMATION = ra(0x800969E8u);
-const u32 SWITCH_CRATE_ZONES = ra(0x800EEA04u);    // the rule, for these six
-const u32 SEND_UNITS_IN = ra(0x800EEB08u);
-const u32 BRING_VEHICLES_IN = ra(0x800EEEC0u);
-const u32 SWITCH_OBJECTS = ra(0x800EF4F8u);
-const u32 DROP_BLACK_CRATES = ra(0x800EF270u);
-const u32 TAKE_UNIT_AWAY = ra(0x800EF110u);        // and the unit; returns 0 while it is still leaving
-const u32 NO_HUMAN_TEAM_LEFT = ra(0x800F2280u);
-const u32 LIMIT_REACHED = ra(0x800F02C0u);         // does LIMIT_CONDITION hold?
-const u32 END_MATCH = ra(0x800F0BA4u);             // the ending, for these three
-const u32 SHOW_RESULT = ra(0x800F1A50u);
-const u32 LET_GO_OF_ENDING = ra(0x800F06C8u);
-
-// Calls a routine of the game as its own code does. A MIPS routine may keep its arguments in the caller's stack, so it
-// gets a few words there.
-u32 call_game(CPU* c, u32 routine, u32 a0 = 0, u32 a1 = 0, u32 a2 = 0) {
-    const u32 ROOM = 32;
-    c->r[4] = a0;
-    c->r[5] = a1;
-    c->r[6] = a2;
-    c->r[29] -= ROOM;
-    rt_call(c, routine);
-    c->r[29] += ROOM;
-    return c->r[2];
-}
-
-const u32 SENSOR_STEP = 16, IS_WHAT = 32;          // places in the tables of routines of sensors and units
-
-// A routine from the table of a sensor or a unit. An entry says how far into the object the part starts that the routine
-// works on (s16), then, 4 bytes on, where the routine is.
-u32 call_method(CPU* c, u32 object, u32 table, u32 which) {
-    const u32 entry = table + which;
-    return call_game(c, mem_read32(entry + 4), object + (s16)mem_read16(entry));
-}
 
 void add(const Field<u16>& field, u32 record, u32 more) { field.set(record, (u16)(field(record) + more)); }
 void add(const Field<s16>& field, u32 record, u32 more) { field.set(record, (s16)(field(record) + more)); }
@@ -85,7 +51,7 @@ void add(const Field<s16>& field, u32 record, u32 more) { field.set(record, (s16
 u32 rule_at(u32 place) { return mem_read32(RULES) + place * rule::SIZE; }
 
 // ---------------------------------------------------------------- parts
-// A record whose lists are too long for it goes on in others of its kind (rec.h, PART_AFTER). What it counts, whether it
+// A record whose lists are too long for it goes on in others of its kind (rule_routines.h, PART_AFTER). What it counts, whether it
 // runs or is done, whose a zone is: all that is the first one's; from the others only their lists are read.
 
 enum Kind : u32 { A_RULE, A_SENSOR, AN_ENDING };   // as split_script numbers them
@@ -149,9 +115,11 @@ s32 total(u32 some_sensor) {
 
 // ---------------------------------------------------------------- conditions and actions
 
+}  // namespace
+
 // ENG 80072528: does the condition hold? One that is an action always does. A sensor that is off makes every
 // comparison fail.
-bool condition_holds(u32 some_condition) {
+bool rules::condition_holds(u32 some_condition) {
     using namespace condition;
     if (is_new_operation(some_condition)) return new_operation_holds(some_condition);
     if (always_true(some_condition)) return true;
@@ -178,7 +146,7 @@ bool condition_holds(u32 some_condition) {
 
 // ENG 80072788: does what the condition's record asks for, if it is an action. A sensor that is off can only be
 // switched on.
-void do_action(u32 some_condition) {
+void rules::do_action(u32 some_condition) {
     using namespace condition;
     if (is_new_operation(some_condition)) return new_operation_act(some_condition);
     const u32 a = sensor_a(some_condition);
@@ -213,10 +181,12 @@ void do_action(u32 some_condition) {
         player_number.set(mem_read32(g_six ? PLAYER_OF_SIX : PLAYER), number);
         break;
     case SHOW_MESSAGE:
-        mem_write32(MESSAGE, mem_read32(mem_read32(TEXTS) + MISSION_TEXTS + number * 4));
+        messages::tell(number);
         break;
     }
 }
+
+namespace {
 
 // ---------------------------------------------------------------- sensors: what they count
 
@@ -264,9 +234,8 @@ bool count_by_type(u32 some_sensor, u32 some_unit) {
 
 // any team will do: is the unit one of those the sensor is about, the teams' Buddies or the animals?
 bool is_wanted(CPU* c, u32 some_sensor, u32 some_unit) {
-    const u32 A_BUDDY = 1;
     const u32 who = sensor::who(some_sensor);
-    const bool buddy = call_method(c, some_unit, unit::routines(some_unit), IS_WHAT) == A_BUDDY;
+    const bool buddy = is_teams_buddy(c, some_unit);
     return who == sensor::EVERYBODY || who == (buddy ? sensor::TEAMS : sensor::ANIMALS);
 }
 
@@ -292,8 +261,10 @@ void keep_unit(u32 some_sensor, u32 some_unit) {
     mem_write32(counted_unit_place(some_sensor, index * 4), some_unit);
 }
 
+}  // namespace
+
 // GAME 800EC964: counts the unit if it is one the sensor looks for, by its type or else by its team
-void count_unit(CPU* c, u32 some_sensor, u32 some_unit) {
+void rules::count_unit(CPU* c, u32 some_sensor, u32 some_unit) {
     if (is_left_out(some_sensor, some_unit)) return;
     const u32 mode = sensor::mode(some_sensor);
     if (count_by_type(some_sensor, some_unit)) {
@@ -306,7 +277,7 @@ void count_unit(CPU* c, u32 some_sensor, u32 some_unit) {
 }
 
 // GAME 800ECC2C
-void count_vehicle(u32 some_sensor, u32 some_vehicle) {
+void rules::count_vehicle(u32 some_sensor, u32 some_vehicle) {
     const u32 type = (u16)vehicle_type::number(vehicle::type(some_vehicle));
     if (!is_listed(some_sensor, sensor::vehicles_listed, sensor::vehicles, type)) return;
     const bool by_health = sensor::mode(some_sensor) == sensor::VEHICLE_HEALTH;
@@ -314,24 +285,26 @@ void count_vehicle(u32 some_sensor, u32 some_vehicle) {
 }
 
 // GAME 800EC4F4
-void count_vehicles(u32 some_sensor) {
+void rules::count_vehicles(u32 some_sensor) {
     sensor::vehicles_in.set(some_sensor, 0);
     for (u32 place = game_list::first(VEHICLE_LIST); place != game_list::END; place = game_list::next(VEHICLE_LIST, place))
-        count_vehicle(some_sensor, mem_read32(VEHICLES) + place * mem_read32(VEHICLE_SIZE));
+        count_vehicle(some_sensor, mem_read32(VEHICLE_RECORDS) + place * mem_read32(VEHICLE_SIZE));
 }
 
 // GAME 800ECCAC
-void count_item(u32 some_sensor, u32 some_item) {
+void rules::count_item(u32 some_sensor, u32 some_item) {
     const u32 type = mem_read16(item::type(some_item));
     if (is_listed(some_sensor, sensor::items_listed, sensor::items, type)) add(sensor::count, some_sensor, 1);
 }
 
 // GAME 800EC59C
-void count_items(u32 some_sensor) {
+void rules::count_items(u32 some_sensor) {
     sensor::count.set(some_sensor, 0);
     for (u32 place = game_list::first(ITEM_LIST); place != game_list::END; place = game_list::next(ITEM_LIST, place))
         count_item(some_sensor, items_at() + place * item::SIZE);
 }
+
+namespace {
 
 // ---------------------------------------------------------------- sensors: their step
 
@@ -356,7 +329,7 @@ void count_team_units(CPU* c, u32 some_sensor, u32 some_team) {
     const u32 first = team::units(some_team, game_list::first(team::members.at(some_team)));
     u32 some_unit = first;
     do {
-        count_unit(c, some_sensor, some_unit);
+        rules::count_unit(c, some_sensor, some_unit);
         some_unit = unit_after(some_team, some_unit);
     } while (some_unit != first);
 }
@@ -373,8 +346,42 @@ void count_units_on_map(CPU* c, u32 some_sensor) {
         if (looks_at_team(some_sensor, number)) count_team_units(c, some_sensor, team_at(number));
 }
 
+// the number of the only bit set, or nobody
+u32 only_team_met(u32 teams_met) {
+    u32 number = 0;
+    while (!(teams_met >> number & 1)) number++;
+    return teams_met >> number == 1 ? number : NOBODY;
+}
+
+}  // namespace
+
+// GAME 800ECFB8: the team that has the zone to itself, or nobody
+u32 rules::team_alone_in_zone(u32 some_sensor) {
+    if (!sensor::mode(some_sensor)) return NOBODY;
+    if (const u32 teams_met = sensor::teams_met(some_sensor)) return only_team_met(teams_met);
+    const u32 units = sensor::units_in(some_sensor);
+    if (!units) return NOBODY;
+    const u32 number = team::number(unit::team(counted_unit(some_sensor, units - 1)));
+    for (u32 i = 0; i + 1 < units; i++)
+        if (team::number(unit::team(counted_unit(some_sensor, i))) != number) return NOBODY;
+    return number;
+}
+
+// ---------------------------------------------------------------- the two types of sensor
+namespace rules {
+namespace {
+
+struct MapSensor final : Sensor {
+    using Sensor::Sensor;
+    void step(CPU* c, u32 some_sensor) const override;
+};
+struct ZoneSensor final : Sensor {
+    using Sensor::Sensor;
+    void step(CPU* c, u32 some_sensor) const override;
+};
+
 // GAME 800EC2E0: a step of a sensor without a zone, which counts what there is on the whole map
-void step_map_sensor(CPU* c, u32 some_sensor) {
+void MapSensor::step(CPU* c, u32 some_sensor) const {
     switch (sensor::mode(some_sensor)) {
     case sensor::NOTHING:
         break;
@@ -390,28 +397,9 @@ void step_map_sensor(CPU* c, u32 some_sensor) {
     }
 }
 
-// the number of the only bit set, or nobody
-u32 only_team_met(u32 teams_met) {
-    u32 number = 0;
-    while (!(teams_met >> number & 1)) number++;
-    return teams_met >> number == 1 ? number : NOBODY;
-}
-
-// GAME 800ECFB8: the team that has the zone to itself, or nobody
-u32 team_alone_in_zone(u32 some_sensor) {
-    if (!sensor::mode(some_sensor)) return NOBODY;
-    if (const u32 teams_met = sensor::teams_met(some_sensor)) return only_team_met(teams_met);
-    const u32 units = sensor::units_in(some_sensor);
-    if (!units) return NOBODY;
-    const u32 number = team::number(unit::team(counted_unit(some_sensor, units - 1)));
-    for (u32 i = 0; i + 1 < units; i++)
-        if (team::number(unit::team(counted_unit(some_sensor, i))) != number) return NOBODY;
-    return number;
-}
-
 // GAME 800ED134: a step of a sensor with zones. The units inside have already counted themselves in, each in its own
 // step (ENG 80055600); here the zone gets its owner, and the counts start again.
-void step_zone_sensor(u32 some_sensor) {
+void ZoneSensor::step(CPU*, u32 some_sensor) const {
     const u32 alone = team_alone_in_zone(some_sensor);
     if (alone != NOBODY && sensor::mode(some_sensor) != sensor::GOAL) sensor::owner.set(some_sensor, alone);
 
@@ -427,6 +415,20 @@ void step_zone_sensor(u32 some_sensor) {
     sensor::units_in.set(some_sensor, 0);
     sensor::vehicles_in.set(some_sensor, 0);
 }
+
+} // namespace
+
+const Sensor& MAP_SENSOR = MapSensor{ra(0x800C6558u)};
+const Sensor& ZONE_SENSOR = ZoneSensor{ra(0x800C6538u)};
+
+const Sensor& type_of_sensor(u32 one) {
+    static const Behaviours<Sensor> k_types("sensor", {&MAP_SENSOR, &ZONE_SENSOR}, MAP_SENSOR);
+    return k_types.marked(sensor::routines(one));
+}
+
+} // namespace rules
+
+namespace {
 
 // ---------------------------------------------------------------- points
 
@@ -455,16 +457,6 @@ u32 clock_of(u32 some_rule) {
     return clock;
 }
 
-// GAME 800ED448 and 800ED494: the rules one after the other, round and round
-u32 first_rule() {
-    const u32 place = game_list::first(RULE_LIST);
-    return !mem_read16(RULE_COUNT) || place == game_list::END ? 0 : rule_at(place);
-}
-u32 rule_after(u32 some_rule) {
-    const u32 place = some_rule ? game_list::next(RULE_LIST, (u32)(s32)rule::place(some_rule)) : game_list::END;
-    return place == game_list::END ? first_rule() : rule_at(place);
-}
-
 // The zone whose owner gets the rule's points. A rule about the zone itself names it. One that gives points as time goes
 // by only names a clock: then it is the zone of the rule that starts that clock, the other one that uses it.
 u32 find_points_zone(u32 some_rule) {
@@ -472,12 +464,12 @@ u32 find_points_zone(u32 some_rule) {
     u32 about_zone = condition_with(some_rule, capture ? condition::EQUALS : condition::ZONE_JUST_TAKEN);
     if (!about_zone) {
         const u32 clock = clock_of(some_rule);
-        const u32 first = first_rule();
+        const u32 first = rules::first_rule();
         u32 other = first;
         do {
             about_zone = is_part(A_RULE, other) ? 0 : condition_with(other, condition::ZONE_JUST_TAKEN);
             if (about_zone && other != some_rule && uses_sensor(other, clock)) break;
-            other = rule_after(other);
+            other = rules::rule_after(other);
         } while (other != first);
     }
     return condition::sensor_a(about_zone);
@@ -492,7 +484,7 @@ void give_points(CPU* c, u32 some_rule) {
     if (owner < 0) return;
     for (s32 number = 0; number < (s32)mem_read32(SCORE_TEAM_COUNT); number++) {
         const s32 points = number == owner ? rule::owner_points(some_rule) : rule::other_points(some_rule);
-        call_game(c, ADD_POINTS, team_at((u32)number), (u32)points, 1);
+        teams::add_points(team_at((u32)number), (u32)points, true);
     }
 }
 
@@ -503,37 +495,31 @@ bool keeps_units(u32 some_sensor) {
     return mode == sensor::IN_ZONES || mode == sensor::TEMPERATURE_ZONE || mode == sensor::GOAL;
 }
 
-// asks every unit the sensor counted to leave; false while one is still there. The game's own asked the first one twice and
-// the last one never, which so stayed on the map
-bool take_counted_units_away(CPU* c, u32 some_rule, u32 some_sensor) {
-    bool all_gone = true;
-    for (u32 i = 0; i < sensor::units_in(some_sensor); i++)
-        if (!call_game(c, TAKE_UNIT_AWAY, some_rule, counted_unit(some_sensor, i))) all_gone = false;
-    return all_gone;
+// The game's own asked the first one twice and the last one never, which so stayed on the map
+void take_counted_units_away(CPU* c, u32 some_sensor) {
+    for (u32 i = 0; i < sensor::units_in(some_sensor); i++) rules::take_unit_away(c, counted_unit(some_sensor, i));
 }
 
 // GAME 800EEFA0
 void take_units_away(CPU* c, u32 some_rule) {
-    bool all_gone = true;
     each_condition_of_rule(some_rule, [&](u32 some_condition) {
         const u32 some_sensor = condition::sensor_a(some_condition);
-        if (keeps_units(some_sensor) && !take_counted_units_away(c, some_rule, some_sensor)) all_gone = false;
+        if (keeps_units(some_sensor)) take_counted_units_away(c, some_sensor);
         return true;
     });
-    if (all_gone) rule::state.set(some_rule, (rule::state(some_rule) & ~rule::RUNNING) | rule::DONE);
+    rule::state.set(some_rule, (rule::state(some_rule) & ~rule::RUNNING) | rule::DONE);
 }
 
-// Has the game do what a rule asks, with the lists of the rule and then with those of its parts. The game looks at the
-// state of the record it is given.
-void call_for_parts(CPU* c, u32 routine, u32 some_rule) {
+// Does what a rule asks with the lists of the rule and then with those of its parts, which are in the same state
+template <class Do> void with_parts(u32 some_rule, Do what) {
     each_part(A_RULE, some_rule, [&](u32 part) {
         if (part != some_rule) rule::state.set(part, rule::state(some_rule));
-        call_game(c, routine, part);
+        what(part);
         return true;
     });
 }
 
-// what the rule is for: it starts it at one step and is done at the next, or once the units have left
+// what the rule is for: it starts it at one step and is done at the next
 void do_main_effect(CPU* c, u32 some_rule) {
     const u32 state = rule::state(some_rule);
     const bool running = (state & rule::RUNNING) != 0;
@@ -541,13 +527,13 @@ void do_main_effect(CPU* c, u32 some_rule) {
     case rule::START_CRATE_ZONE:
     case rule::STOP_CRATE_ZONE:
         rule::state.set(some_rule, running ? rule::DONE : rule::RUNNING);
-        if (!running) call_for_parts(c, SWITCH_CRATE_ZONES, some_rule);
+        if (!running) with_parts(some_rule, rules::switch_crate_zones);
         break;
     case rule::OBJECTS_ON:
     case rule::OBJECTS_OFF:
     case rule::PAINT_OBJECTS:
         rule::state.set(some_rule, running ? rule::DONE : rule::RUNNING);
-        if (!running) call_for_parts(c, SWITCH_OBJECTS, some_rule);
+        if (!running) with_parts(some_rule, [c](u32 part) { rules::switch_objects(c, part); });
         break;
     case rule::SEND_UNITS:
     case rule::BRING_VEHICLES:
@@ -557,7 +543,8 @@ void do_main_effect(CPU* c, u32 some_rule) {
             break;
         }
         rule::state.set(some_rule, state | rule::RUNNING);
-        call_for_parts(c, rule::mode(some_rule) == rule::BRING_VEHICLES ? BRING_VEHICLES_IN : SEND_UNITS_IN, some_rule);
+        if (rule::mode(some_rule) == rule::BRING_VEHICLES) with_parts(some_rule, [c](u32 part) { rules::bring_vehicles(c, part); });
+        else with_parts(some_rule, [c](u32 part) { rules::send_units(c, part); });
         break;
     case rule::TAKE_UNITS_AWAY:
         if (running) take_units_away(c, some_rule);
@@ -569,10 +556,10 @@ void do_main_effect(CPU* c, u32 some_rule) {
 }
 
 // GAME 800EF3F8
-void start_animations(CPU* c, u32 some_rule) {
+void start_animations(u32 some_rule) {
     if (rule::state(some_rule) != rule::DONE) return;
     each_part(A_RULE, some_rule, [&](u32 part) {
-        for (u32 i = 0; i < rule::animation_count(part); i++) call_game(c, START_ANIMATION, rule::animations(part, i));
+        for (u32 i = 0; i < rule::animation_count(part); i++) terrain::start_animation(rule::animations(part, i));
         return true;
     });
 }
@@ -606,15 +593,15 @@ void make_rules_ready(u32 some_rule) {
 bool is_done(u32 some_rule) { return (rule::state(some_rule) & rule::DONE) != 0; }
 
 // GAME 800EE834: a rule whose conditions hold, or that goes on from the step before
-void run_rule(CPU* c, u32 some_rule) {
+void run_whole_rule(CPU* c, u32 some_rule) {
     do_main_effect(c, some_rule);
     if (is_done(some_rule))
         each_condition_of_rule(some_rule, [&](u32 some_condition) {
-            do_action(some_condition);
+            rules::do_action(some_condition);
             return true;
         });
-    call_for_parts(c, DROP_BLACK_CRATES, some_rule);
-    start_animations(c, some_rule);
+    with_parts(some_rule, [c](u32 part) { rules::drop_black_crates(c, part); });
+    start_animations(some_rule);
     set_strengths(some_rule);
     if (!is_done(some_rule)) return;
     give_points(c, some_rule);
@@ -641,7 +628,7 @@ bool can_start(u32 some_rule) {
     const u32 mode = rule::mode(some_rule);
     const bool switches_objects = mode == rule::OBJECTS_ON || mode == rule::OBJECTS_OFF || mode == rule::PAINT_OBJECTS;
     return (switches_objects || objects_are_gone(some_rule)) && vehicles_are_gone(some_rule) &&
-           each_condition_of_rule(some_rule, condition_holds);
+           each_condition_of_rule(some_rule, rules::condition_holds);
 }
 
 // GAME 800EE6D8
@@ -651,7 +638,7 @@ void step_rule(CPU* c, u32 some_rule) {
         rule::state.set(some_rule, 0);
     }
     const bool running = (rule::state(some_rule) & rule::RUNNING) != 0;
-    if (running || can_start(some_rule)) run_rule(c, some_rule);
+    if (running || can_start(some_rule)) run_whole_rule(c, some_rule);
 }
 
 // ---------------------------------------------------------------- endings
@@ -695,15 +682,6 @@ s32 best_points(u32 some_ending, u32 teams, bool most) {
     return best;
 }
 
-// an ending with nothing in it yet (GAME 800F0698)
-void clear_ending(u32 some_ending) {
-    ending::condition_count.set(some_ending, 0);
-    ending::team_count.set(some_ending, 0);
-    ending::unlock_count.set(some_ending, 0);
-    ending::mission_count.set(some_ending, 0);
-    for (u32 i = 0; i < 3; i++) ending::unlock_options.set(some_ending, i, ending::NO_OPTION);
-}
-
 void copy_unlocks(u32 from, u32 to) {
     ending::unlock_count.set(to, ending::unlock_count(from));
     ending::unlock_options.set(to, 0, ending::unlock_options(from, 0));
@@ -713,18 +691,17 @@ void copy_unlocks(u32 from, u32 to) {
     for (u32 i = 0; i < ending::mission_count(from); i++) ending::missions.set(to, i, ending::missions(from, i));
 }
 
-// GAME 800F1E00: the time or the points are up. Who has the most points wins (or the fewest, loses): the game is given
-// an ending made up for that, with those teams alone. It stands on the game's stack, where the game's own made it.
+// GAME 800F1E00: the time or the points are up. Who has the most points wins (or the fewest, loses): there is an ending made up
+// for that, with those teams alone. What is done as a match ends takes it by its address, on the stack.
 void end_by_points(CPU* c, u32 some_ending) {
-    const u32 STACK = 112, MADE_AT = 16;
-    c->r[29] -= STACK;
-    const u32 made = c->r[29] + MADE_AT;
+    const StackRoom room(c, ending::SIZE);
+    const u32 made = room.address();
     const bool most = ending::type(some_ending) == ending::MOST_POINTS;
     const bool all = ending::team_count(some_ending) == -1;
     const u32 teams = all ? mem_read16(SCORE_TEAM_COUNT) : (u16)ending::team_count(some_ending);
     const s32 best = best_points(some_ending, teams, most);
 
-    clear_ending(made);
+    rules::clear_ending(made);
     ending::type.set(made, most ? ending::WIN : ending::LOSE);
     u32 chosen = 0;
     for (u32 i = 0; i < teams; i++) {
@@ -734,20 +711,15 @@ void end_by_points(CPU* c, u32 some_ending) {
         ending::team_count.set(made, chosen + 1);
         ending::teams.set(made, chosen++, ending::teams(some_ending, i));
     }
-    if (chosen) {
-        copy_unlocks(some_ending, made);
-        call_game(c, END_MATCH, made);
-        call_game(c, SHOW_RESULT, made);
-    }
-    const u32 NOT_IN_THE_LIST = 2;                 // an odd number would give its place in the list of endings back
-    call_game(c, LET_GO_OF_ENDING, made, NOT_IN_THE_LIST);
-    c->r[29] += STACK;
+    if (!chosen) return;
+    copy_unlocks(some_ending, made);
+    teams::end_battle(c, made);
 }
 
 bool ending_holds(CPU* c, u32 some_ending) {
     // a Death Match ends at once when only computers are left
-    if (setup::has(SETUP, battle_trait::ENDS_WITHOUT_PLAYERS) && call_game(c, NO_HUMAN_TEAM_LEFT, some_ending)) return true;
-    return each_condition_of_ending(some_ending, condition_holds);
+    if (setup::has(SETUP, battle_trait::ENDS_WITHOUT_PLAYERS) && teams::no_player_left()) return true;
+    return each_condition_of_ending(some_ending, rules::condition_holds);
 }
 
 // has a team of the ending units left? (added up in 16 bits, as in the game)
@@ -763,7 +735,7 @@ bool someone_is_alive(u32 some_ending) {
 }
 
 // GAME 800F09E0
-void step_ending(CPU* c, u32 some_ending) {
+void step_whole_ending(CPU* c, u32 some_ending) {
     if (ending::type(some_ending) == ending::SPENT || !ending_holds(c, some_ending)) return;
     const u32 type = ending::type(some_ending);
     const bool for_the_beaten = type == ending::LOSE || type == ending::FEWEST_POINTS;   // dead teams can lose, not win
@@ -771,15 +743,14 @@ void step_ending(CPU* c, u32 some_ending) {
     switch (type) {
     case ending::WIN:
     case ending::LOSE:
-        call_game(c, END_MATCH, some_ending);
-        call_game(c, SHOW_RESULT, some_ending);
+        teams::end_battle(c, some_ending);
         break;
     case ending::BONUS:
         ending::type.set(some_ending, ending::SPENT);
         break;
     case ending::MOST_POINTS:
     case ending::FEWEST_POINTS:
-        if (call_game(c, LIMIT_REACHED)) end_by_points(c, some_ending);
+        if (rules::limit_reached()) end_by_points(c, some_ending);
         break;
     }
 }
@@ -798,25 +769,9 @@ bool is_in_a_zone(u32 some_sensor, s32 x, s32 z) {
 }
 
 // the half-tile, counted from the map's corner, of a place counted from its middle
-s32 half_tile(s32 place) { return (place + 16384) / 256; }
+s32 half_tile(s32 place, s32 half_the_map) { return (place + half_the_map) / 256; }
 
-// GAME 800EC824: lists the sensors with a zone that this place is in; how many. Only for a level with parts: the game's
-// own would list a part as well.
-u32 list_zones_at(u32 place, u32 list) {
-    const s32 x = half_tile((s16)mem_read16(place));
-    const s32 z = half_tile((s16)mem_read16(place + 4));
-    u32 found = 0;
-    for (u32 i = 0; i < mem_read16(SENSOR_COUNT); i++) {
-        const u32 some_sensor = mem_read32(SENSORS) + i * sensor::SIZE;
-        if (!sensor::mode(some_sensor) || !sensor::on(some_sensor) || is_part(A_SENSOR, some_sensor)) continue;
-        if (is_in_a_zone(some_sensor, x, z)) mem_write32(zone_here_place(list, found++ * 4), some_sensor);
-    }
-    return found;
-}
 }  // namespace
-
-// ---------------------------------------------------------------- in the place of the game's routines (recomp/mode_rules.inc)
-// The arguments are where the game's code leaves them: a0 in r[4], a1 in r[5]; what is returned goes in r[2].
 
 // A sensor's record has room for 12 of the units it counted. The others have theirs here, a row for each sensor; the sensors
 // after the last row share it, so that one of them with more than 12 units may take one for another, and does no harm.
@@ -851,74 +806,48 @@ u32 script_loaded(u32 level_header) {
     return level_header;
 }
 
-void mode_zones_at(CPU* c) {               // GAME 800EC824: a0 a place, a1 where to list the zones it is in; how many
-    const u32 place = c->r[4], list = c->r[5];
-    c->r[2] = list_zones_at(place, list);
-}
-void mode_team_alone(CPU* c) {             // GAME 800ECFB8: a0 a sensor with zones; the team alone in it, or -1
-    const u32 some_sensor = c->r[4];
-    c->r[2] = team_alone_in_zone(some_sensor);
-}
-void mode_condition(CPU* c) {              // ENG 80072528: a0 a condition; 1 if it holds
-    const u32 some_condition = c->r[4];
-    c->r[2] = condition_holds(some_condition);
-}
-void mode_action(CPU* c) {                 // ENG 80072788: a0 a condition
-    const u32 some_condition = c->r[4];
-    do_action(some_condition);
-}
-void mode_count_unit(CPU* c) {             // GAME 800EC964: a0 a sensor, a1 a unit
-    const u32 some_sensor = c->r[4], some_unit = c->r[5];
-    count_unit(c, some_sensor, some_unit);
-}
-void mode_count_vehicles(CPU* c) {         // GAME 800EC4F4: a0 a sensor
-    const u32 some_sensor = c->r[4];
-    count_vehicles(some_sensor);
-}
-void mode_count_vehicle(CPU* c) {          // GAME 800ECC2C: a0 a sensor, a1 a vehicle
-    const u32 some_sensor = c->r[4], some_vehicle = c->r[5];
-    count_vehicle(some_sensor, some_vehicle);
-}
-void mode_count_items(CPU* c) {            // GAME 800EC59C: a0 a sensor
-    const u32 some_sensor = c->r[4];
-    count_items(some_sensor);
-}
-void mode_count_item(CPU* c) {             // GAME 800ECCAC: a0 a sensor, a1 an item
-    const u32 some_sensor = c->r[4], some_item = c->r[5];
-    count_item(some_sensor, some_item);
-}
-void mode_map_sensor(CPU* c) {             // GAME 800EC2E0: a0 a sensor without a zone
-    const u32 some_sensor = c->r[4];
-    step_map_sensor(c, some_sensor);
-}
-void mode_zone_sensor(CPU* c) {            // GAME 800ED134: a0 a sensor with zones
-    const u32 some_sensor = c->r[4];
-    step_zone_sensor(some_sensor);
-}
-void mode_run_rule(CPU* c) {               // GAME 800EE834: a0 a rule
-    const u32 some_rule = c->r[4];
-    if (!is_part(A_RULE, some_rule)) run_rule(c, some_rule);
-}
-void mode_ending(CPU* c) {                 // GAME 800F09E0: a0 an ending
-    const u32 some_ending = c->r[4];
-    if (!is_part(AN_ENDING, some_ending)) step_ending(c, some_ending);
+namespace rules {
+
+std::vector<u32> zones_at(u32 place) {
+    const s32 x = half_tile(position::x(place), MAP_HX), z = half_tile(position::z(place), MAP_HZ);
+    std::vector<u32> found;
+    for (u32 i = 0; i < mem_read16(SENSOR_COUNT); i++) {
+        const u32 some_sensor = mem_read32(SENSORS) + i * sensor::SIZE;
+        if (!sensor::mode(some_sensor) || !sensor::on(some_sensor) || is_part(A_SENSOR, some_sensor)) continue;
+        if (is_in_a_zone(some_sensor, x, z)) found.push_back(some_sensor);
+    }
+    return found;
 }
 
-// The three below run once per step of the match (ENG 800A6A8C): first the endings, then the rules, then the sensors.
+bool looks_for_type(u32 some_sensor, u32 type) {
+    return !sensor::types_listed(some_sensor) || is_listed(some_sensor, sensor::types_listed, sensor::types, type);
+}
+
+void run_rule(CPU* c, u32 some_rule) {
+    if (!is_part(A_RULE, some_rule)) run_whole_rule(c, some_rule);
+}
+
+void step_ending(CPU* c, u32 some_ending) {
+    if (is_part(AN_ENDING, some_ending)) return;
+    if (g_six && six_not_over(c, some_ending)) return;   // with 5 or 6 teams the port decides a Death Match's end
+    step_whole_ending(c, some_ending);
+}
+
+// The three below run once per step of the match (battle_steps.cpp): first the endings, then the rules, then the sensors.
 // The place after is read before the record is worked on, for it may leave the list.
 
-void mode_sensors(CPU* c) {                // GAME 800EBEB0
+void step_sensors(CPU* c) {
     if (!mem_read16(SENSOR_COUNT)) return;
     u32 place = game_list::first(SENSOR_LIST);
     while (place != game_list::END) {
         const u32 some_sensor = mem_read32(SENSORS) + place * sensor::SIZE;
         place = game_list::next(SENSOR_LIST, place);
         if (is_part(A_SENSOR, some_sensor)) continue;
-        call_method(c, some_sensor, sensor::routines(some_sensor), SENSOR_STEP);
+        type_of_sensor(some_sensor).step(c, some_sensor);
     }
 }
 
-void mode_rules(CPU* c) {                  // GAME 800ED5D8
+void step_rules(CPU* c) {
     if (!mem_read16(RULE_COUNT) || mem_read32(MATCH_IS_OVER)) return;
     u32 place = game_list::first(RULE_LIST);
     while (place != game_list::END) {
@@ -928,16 +857,44 @@ void mode_rules(CPU* c) {                  // GAME 800ED5D8
     }
 }
 
-void mode_endings(CPU* c) {                // GAME 800F0038
+void step_endings(CPU* c) {
     if (!mem_read16(ENDING_COUNT) || mem_read32(MATCH_IS_OVER)) return;
     check_points_limit();
     u32 place = game_list::first(ENDING_LIST);
     while (place != game_list::END && !mem_read32(MATCH_IS_OVER)) {
         const u32 some_ending = mem_read32(ENDINGS) + place * ending::SIZE;
         place = game_list::next(ENDING_LIST, place);
-        if (is_part(AN_ENDING, some_ending)) continue;
-        c->r[4] = some_ending;             // six_not_over reads it there: with 5 or 6 teams the port decides a Death Match's end
-        if (g_six && six_not_over(c)) continue;
         step_ending(c, some_ending);
     }
 }
+
+}  // namespace rules
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+namespace {
+
+// Where the caller wants them, the first two; the others where all find them (zone_here_place) -> how many
+u32 list_zones(const std::vector<u32>& zones, u32 list) {
+    for (size_t i = 0; i < zones.size(); i++) mem_write32(zone_here_place(list, (u32)i * 4), zones[i]);
+    return (u32)zones.size();
+}
+
+}  // namespace
+
+u32 mode_zones_at(CPU* c) { return list_zones(rules::zones_at(c->r[4]), c->r[5]); }           // GAME 800EC824
+u32 mode_sensor_takes_type(CPU* c) { return rules::looks_for_type(c->r[4], (u16)c->r[5]); }   // GAME 800ECE48
+u32 mode_team_alone(CPU* c) { return rules::team_alone_in_zone(c->r[4]); }                    // GAME 800ECFB8
+u32 mode_condition(CPU* c) { return rules::condition_holds(c->r[4]); }                        // ENG 80072528
+void mode_action(CPU* c) { rules::do_action(c->r[4]); }                                       // ENG 80072788
+void mode_count_unit(CPU* c) { rules::count_unit(c, c->r[4], c->r[5]); }                      // GAME 800EC964
+void mode_count_vehicles(CPU* c) { rules::count_vehicles(c->r[4]); }                          // GAME 800EC4F4
+void mode_count_vehicle(CPU* c) { rules::count_vehicle(c->r[4], c->r[5]); }                   // GAME 800ECC2C
+void mode_count_items(CPU* c) { rules::count_items(c->r[4]); }                                // GAME 800EC59C
+void mode_count_item(CPU* c) { rules::count_item(c->r[4], c->r[5]); }                         // GAME 800ECCAC
+void mode_map_sensor(CPU* c) { rules::MAP_SENSOR.step(c, c->r[4]); }                          // GAME 800EC2E0
+void mode_zone_sensor(CPU* c) { rules::ZONE_SENSOR.step(c, c->r[4]); }                        // GAME 800ED134
+void mode_run_rule(CPU* c) { rules::run_rule(c, c->r[4]); }                                   // GAME 800EE834
+void mode_ending(CPU* c) { rules::step_ending(c, c->r[4]); }                                  // GAME 800F09E0
+void mode_sensors(CPU* c) { rules::step_sensors(c); }                                         // GAME 800EBEB0
+void mode_rules(CPU* c) { rules::step_rules(c); }                                             // GAME 800ED5D8
+void mode_endings(CPU* c) { rules::step_endings(c); }                                         // GAME 800F0038

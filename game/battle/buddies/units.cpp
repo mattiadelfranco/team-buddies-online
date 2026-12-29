@@ -1,4 +1,4 @@
-// units.cpp - the rewrite's units family (rec.h, OURS_UNITS; TB_OURS=units): how a Buddy, or any other unit on foot,
+// units.cpp - how a Buddy, or any other unit on foot,
 // moves. The game's records stay as they are: every routine here leaves in RAM what the game's own leaves there.
 //
 // How a unit moves. Its type says how fast it is, the ground under it how well its feet hold. Whoever steers it, a pad
@@ -7,17 +7,17 @@
 //
 // The game's numbers: 4096 angles to a turn; a share where 4096 is all of it; places in map units, 512 to a tile.
 #include "game/console/psx.h"
+#include "game/battle/maths/calculations.h"
 #include "game/recompiled/region.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/map/ground.h"
+#include "game/data/buddy_numbers.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the ground
-// The game's table of how the ground takes a unit: rows of four 16-bit numbers, copied into the unit as they are
-// (unit::grip and the three after it).
-const u32 FOOTINGS = ra(0x800BD918u);
-constexpr u32 FOOTING_BYTES = 8;
+// The rows of BuddyNumbers::footings, how the ground takes a unit
 enum FootingRow : u32 {
     FOOTING_GROUND = 0,       // nine rows by the kind of ground
     FOOTING_AIR = 8,          // the ninth kind is also how a unit moves while in the air
@@ -32,13 +32,9 @@ constexpr u32 FISHY_MOST_GRIP = 350;   // and on any other it slips
 constexpr s16 TOY_SPEED = 64, TOY_JET_PACK = 69, TOY_ROCKET_BOOTS = 70, TOY_PHREAK = 79, TOY_FISHY = 80, TOY_HEAVY_BOOTS = 81;
 
 // ---------------------------------------------------------------- the game's routines and tables used here
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);  // (x, z) -> the angle of that direction
-const u32 ROUTINE_GROUND_AT = ra(0x800AC6C4u); // (-> a place) -> the kind of ground there, with flags above it
 
-const u32 ROUTINE_INVERSE_ROOT = ra(0x80022BACu); // (n, -> factor, -> shift) -> -1 if n is 0
-
-s32 steered_angle(CPU* c, u32 buddy) {
-    const u32 angle = call_game(c, ROUTINE_ANGLE_OF, (u32)(s32)unit::walk_x(buddy), (u32)(s32)unit::walk_z(buddy));
+s32 steered_angle(u32 buddy) {
+    const u32 angle = maths::angle_of(unit::walk_x(buddy), unit::walk_z(buddy));
     return (s32)angle & ANGLE_MASK;
 }
 
@@ -58,19 +54,19 @@ void set_push(u32 buddy) {
 }
 
 // Notes the kind of ground under a unit; one the game has no numbers for counts as plain ground
-u32 note_ground(CPU* c, u32 buddy) {
-    u32 kind = call_game(c, ROUTINE_GROUND_AT, unit::x.at(buddy)) & GROUND_KIND_MASK;
+u32 note_ground(u32 buddy) {
+    u32 kind = terrain::kind_at(shots::vector_at(unit::x.at(buddy))) & GROUND_KIND_MASK;
     if (kind >= GROUND_KINDS) kind = 0;
     unit::ground.set(buddy, kind);
     return kind;
 }
 
 void take_footing(u32 buddy, u32 row) {
-    const u32 footing = FOOTINGS + row * FOOTING_BYTES;
-    unit::grip.set(buddy, mem_read16(footing));
-    unit::push_share.set(buddy, mem_read16(footing + 2));
-    unit::brake_share.set(buddy, mem_read16(footing + 4));
-    unit::top_share.set(buddy, mem_read16(footing + 6));
+    const u16* const footing = buddy_numbers().footings + row * BuddyNumbers::OF_A_FOOTING;
+    unit::grip.set(buddy, footing[0]);
+    unit::push_share.set(buddy, footing[1]);
+    unit::brake_share.set(buddy, footing[2]);
+    unit::top_share.set(buddy, footing[3]);
 }
 
 // What a unit's hands let it run at
@@ -86,17 +82,6 @@ u32 speed_by_hands(u32 buddy) {
 }  // namespace
 
 // ---------------------------------------------------------------- what the other files use too (units.h)
-InverseRoot inverse_root(CPU* c, u32 number) {
-    constexpr u32 ROOM = 8;                          // on the stack, for the two answers
-    c->r[29] -= ROOM;
-    const u32 factor_at = c->r[29], shift_at = factor_at + 4;
-    c->r[6] = shift_at;
-    const bool found = (s32)call_game(c, ROUTINE_INVERSE_ROOT, number, factor_at) >= 0;
-    const InverseRoot root = {(s32)mem_read32(factor_at), mem_read32(shift_at) & 31};
-    c->r[29] += ROOM;
-    return found ? root : InverseRoot{0, 0};
-}
-
 u32 top_speed_of(u32 buddy) {
     u32 speed = speed_by_hands(buddy);
     if (unit::buttons_held(buddy) & unit::WALK_SLOWLY) speed /= 2;
@@ -106,8 +91,8 @@ u32 top_speed_of(u32 buddy) {
     return powerup_speed(buddy, speed);
 }
 
-void find_footing_on_ground(CPU* c, u32 buddy) {
-    const u32 kind = note_ground(c, buddy);
+void find_footing_on_ground(u32 buddy) {
+    const u32 kind = note_ground(buddy);
     const bool rocket_boots = (s16)powerup_slot(buddy, TOY_ROCKET_BOOTS) == TOY_ROCKET_BOOTS;
     take_footing(buddy, rocket_boots ? (u32)FOOTING_ROCKET_BOOTS : FOOTING_GROUND + kind);
 
@@ -126,47 +111,25 @@ void find_footing_on_ground(CPU* c, u32 buddy) {
     }
 }
 
-void find_footing_in_air(CPU* c, u32 buddy) {
-    note_ground(c, buddy);
+void find_footing_in_air(u32 buddy) {
+    note_ground(buddy);
     const s16 toy = (s16)powerup_slot(buddy, TOY_ROCKET_BOOTS, TOY_JET_PACK);
     const FootingRow row = toy == TOY_ROCKET_BOOTS ? FOOTING_ROCKET_BOOTS : toy == TOY_JET_PACK ? FOOTING_JET_PACK : FOOTING_AIR;
     take_footing(buddy, row);
 }
 
-// ---------------------------------------------------------------- the routines
-// ENG 800546F8 (unit) -> 1 if it carries a crate
-u32 unit_carries(CPU* c) {
-    const u32 buddy = c->r[4];
+// It carries a crate
+bool unit_carries(u32 buddy) {
     return unit::carries(buddy) != 0;
 }
 
-// ENG 80054704 (unit) -> top_speed_of
-u32 unit_top_speed(CPU* c) {
-    const u32 buddy = c->r[4];
-    return top_speed_of(buddy);
-}
-
-// ENG 800574C4 (unit)
-void unit_footing_on_ground(CPU* c) {
-    const u32 buddy = c->r[4];
-    find_footing_on_ground(c, buddy);
-}
-
-// ENG 800575D8 (unit)
-void unit_footing_in_air(CPU* c) {
-    const u32 buddy = c->r[4];
-    find_footing_in_air(c, buddy);
-}
-
-// ENG 8005AFAC (unit): nobody steers it, so nothing pushes it
-void unit_no_push(CPU* c) {
-    const u32 buddy = c->r[4];
+// Nobody steers it, so nothing pushes it
+void unit_no_push(u32 buddy) {
     unit::push.set(buddy, 0);
 }
 
-// ENG 8005AFB4 (unit) -> 0x8000: it jumps, straight up from level ground, away from a slope it is sliding down
-u32 unit_jump(CPU* c) {
-    const u32 buddy = c->r[4];
+// It jumps -> 0x8000, straight up from level ground, away from a slope it is sliding down
+u32 unit_jump(u32 buddy) {
     const s32 jump = unit_type::jump(unit::type(buddy));
     if (unit::state_flags(buddy) & unit::SLIDING) {   // up is negative, a jump too: hence the minus
         unit::thrown_x.set(buddy, unit::thrown_x(buddy) - (u32)(product(unit::slope_x(buddy), jump) >> 6));
@@ -180,27 +143,17 @@ u32 unit_jump(CPU* c) {
     return 0x8000;
 }
 
-// ENG 80064658 (a unit of the teams) -> the same: it jumps as any unit does
-u32 unit_hop(CPU* c) {
-    return unit_jump(c);
-}
-
-// ENG 8005B074 (unit) -> its type's warmth_kept
-u32 unit_warmth_kept(CPU* c) {
-    const u32 buddy = c->r[4];
+u32 unit_warmth_kept(u32 buddy) {
     return unit_type::warmth_kept(unit::type(buddy));
 }
 
-// ENG 8005B088 (unit) -> its type's push
-u32 unit_type_push(CPU* c) {
-    const u32 buddy = c->r[4];
+u32 unit_type_push(u32 buddy) {
     return unit_type::push(unit::type(buddy));
 }
 
-// ENG 8005AD74 (unit): steered, it walks the way it is steered and turns to look there
-void unit_steer(CPU* c) {
-    const u32 buddy = c->r[4];
-    const s32 wanted = steered_angle(c, buddy);
+// Steered, it walks the way it is steered and turns to look there
+void unit_steer(u32 buddy) {
+    const s32 wanted = steered_angle(buddy);
     const s32 most = unit_type::turn(unit::type(buddy));
     unit::walk_angle.set(buddy, (u32)wanted);
     unit::facing_wanted.set(buddy, (u32)wanted);
@@ -211,12 +164,24 @@ void unit_steer(CPU* c) {
     else set_push(buddy);
 }
 
-// ENG 8005AEC0 (unit): steered while it aims, it walks that way and goes on looking where it did. The computer steers
+// Steered while it aims, it walks that way and goes on looking where it did. The computer steers
 // its units by where they look, a pad by the map.
-void unit_sidestep(CPU* c) {
-    const u32 buddy = c->r[4];
-    s32 angle = steered_angle(c, buddy);
+void unit_sidestep(u32 buddy) {
+    s32 angle = steered_angle(buddy);
     if (unit::control(buddy) == unit::BY_COMPUTER) angle = (unit::facing(buddy) + angle) & ANGLE_MASK;
     unit::walk_angle.set(buddy, (u32)angle);
     set_push(buddy);
 }
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 unit_carries(CPU* c) { return unit_carries(c->r[4]); }   // ENG 800546F8
+void unit_no_push(CPU* c) { unit_no_push(c->r[4]); }   // ENG 8005AFAC
+u32 unit_jump(CPU* c) { return unit_jump(c->r[4]); }   // ENG 8005AFB4
+u32 unit_warmth_kept(CPU* c) { return unit_warmth_kept(c->r[4]); }   // ENG 8005B074
+u32 unit_type_push(CPU* c) { return unit_type_push(c->r[4]); }   // ENG 8005B088
+void unit_steer(CPU* c) { unit_steer(c->r[4]); }   // ENG 8005AD74
+void unit_sidestep(CPU* c) { unit_sidestep(c->r[4]); }   // ENG 8005AEC0
+u32 unit_top_speed(CPU* c) { return top_speed_of(c->r[4]); }   // ENG 80054704
+void unit_footing_on_ground(CPU* c) { find_footing_on_ground(c->r[4]); }   // ENG 800574C4
+void unit_footing_in_air(CPU* c) { find_footing_in_air(c->r[4]); }   // ENG 800575D8
+u32 unit_hop(CPU* c) { return unit_jump(c); }   // ENG 80064658, the same of a unit of the teams

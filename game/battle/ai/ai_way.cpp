@@ -8,20 +8,15 @@
 // one it is made for: the numbers below are rows of the disc's ACTION table, which gives the sort of goal and how it
 // moves. A place is the address of a `position`.
 #include "ai.h"
+#include "game/battle/map/map_size_routines.h"
+#include "game/battle/maths/calculations.h"
+#include "game/battle/map/level.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/map/ground_load.h"
 #include <initializer_list>
 
 namespace ai {
 namespace {
-
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 ANGLE_OF = ra(0x80022E5Cu);           // z, x: here the angle from the other axis
-constexpr u32 PLACE_IN_BODY = ra(0x800808ACu);      // body, place, 1: a bit for each axis along which it is within
-constexpr u32 HALF_WIDTH = ra(0x80080F24u);         // body, angle: how far it reaches from its middle
-constexpr u32 MIDDLE_OF_AREA = ra(0x800830C4u);     // area, where to write it
-constexpr u32 AREA_BETWEEN = ra(0x800A8B6Cu);       // area, area: the one to go through, NO_LINK
-constexpr u32 GROUND_KIND = ra(0x800AC6C4u);        // place: the kind of ground there, with flags above it
-}
 
 constexpr u32 AREAS = ra(0x800BFEE8u), AREA_SIZE = 28;   // -> the level's areas of the ground
 constexpr u32 SHAPE_AT_LEDGE = ra(0x800BE7E0u);     // -> the ground_shape whose end first_in_line met
@@ -111,10 +106,10 @@ void corners_of_box(u32 its_body, const Sides& sides, u32 from, Flat direction) 
 }
 
 // The same of a ball or a pillar: to each side as far as it is wide
-void sides_of_round(CPU* c, u32 its_body, const Sides& sides, Flat direction) {
+void sides_of_round(u32 its_body, const Sides& sides, Flat direction) {
     const u32 NO_ANGLE = 0;
     const Flat aside = {direction.z, (s16)-direction.x};
-    const s32 half_width = (s16)call(c, routine::HALF_WIDTH, its_body, NO_ANGLE);
+    const s32 half_width = (s16)physics::reach_at(its_body, (s16)NO_ANGLE);
     const auto put = [&](u32 side, s32 by) {
         const s32 x = body::x(its_body) + (product(aside.x, by) >> 12);
         const s32 z = body::z(its_body) + (product(aside.z, by) >> 12);
@@ -128,11 +123,11 @@ void sides_of_round(CPU* c, u32 its_body, const Sides& sides, Flat direction) {
 
 // GAME 800D427C: the places to the left and to the right of a thing for one that comes from `from` along `direction`, a
 // little away from it. False for a thing without a shape.
-bool two_sides(CPU* c, u32 what, const Sides& sides, u32 from, Flat direction) {
+bool two_sides(u32 what, const Sides& sides, u32 from, Flat direction) {
     const u32 SIXTEENTH = 4; // to shift by: of the direction, which is 8 squares long, half a square
     const u32 its_body = what + thing::BODY;
     switch (body::shape(its_body)) {
-    case body::BALL: case body::PILLAR: sides_of_round(c, its_body, sides, direction); break;
+    case body::BALL: case body::PILLAR: sides_of_round(its_body, sides, direction); break;
     case body::BOX: corners_of_box(its_body, sides, from, direction); break;
     default: return false;
     }
@@ -153,7 +148,7 @@ bool side_is_free(CPU* c, u32 of_goal, u32 buddy, u32 side) {
     const u32 SOLID = kind_bit(KIND_CRATE) | kind_bit(KIND_VEHICLE) | kind_bit(KIND_SCENERY);
     if (thing_at(c, buddy, side, SOLID, NONE_IGNORED)) return false;
     if (path_goes_through(goal::mind(of_goal), side)) return false;
-    return on_the_map(c, side);
+    return on_the_map(side);
 }
 
 u32 product_of_places(u32 a, u32 b) {
@@ -181,23 +176,23 @@ bool free_side(CPU* c, u32 of_goal, u32 buddy, u32 from, const Sides& sides, u32
     const u32 ONLY_LINES = kind_bit(9);
     bool left = side_is_free(c, of_goal, buddy, sides.left);
     bool right = side_is_free(c, of_goal, buddy, sides.right);
-    if (first_in_line(c, of_goal, from, sides.left, ONLY_LINES, EYES, NONE_IGNORED)) left = false;
-    if (first_in_line(c, of_goal, from, sides.right, ONLY_LINES, EYES, NONE_IGNORED)) right = false;
+    if (first_in_line(of_goal, from, sides.left, ONLY_LINES, EYES, NONE_IGNORED)) left = false;
+    if (first_in_line(of_goal, from, sides.right, ONLY_LINES, EYES, NONE_IGNORED)) right = false;
     return take_side(from, sides, left, right, to);
 }
 
 // ------------------------------------------------------------------ straight there
 // Nothing in the way, neither a thing nor where the ground ends
-bool line_is_free(CPU* c, u32 of_goal, u32 from, u32 to) {
-    return !first_in_line(c, of_goal, from, to, IN_THE_WAY, EYES, NONE_IGNORED) && !mem_read32(LEDGE_CROSSED);
+bool line_is_free(u32 of_goal, u32 from, u32 to) {
+    return !first_in_line(of_goal, from, to, IN_THE_WAY, EYES, NONE_IGNORED) && !mem_read32(LEDGE_CROSSED);
 }
 
 // Goes by way of a corner, if the unit can get there
 bool go_by_corner(CPU* c, u32 of_goal, u32 from, u32 corner, u32 to) {
-    if (!line_is_free(c, of_goal, from, corner)) return false;
-    if (call(c, routine::GROUND_KIND, corner) & GROUND_IS_A_WALL) return false;
+    if (!line_is_free(of_goal, from, corner)) return false;
+    if (kind_of_ground(corner) & GROUND_IS_A_WALL) return false;
     const u32 order = goal::order(of_goal);
-    const u32 rest = line_is_free(c, of_goal, corner, to) ? order_along(order) : order;
+    const u32 rest = line_is_free(of_goal, corner, to) ? order_along(order) : order;
     make_on_the_way(c, of_goal, rest, to);
     make_on_the_way(c, of_goal, ai_passes(order_along(order)), corner);
     return true;
@@ -244,9 +239,9 @@ constexpr u32 NEAR_A_POINT = 128 * 128; // so near a route's point (squared) it 
 bool stands_inside(CPU* c, u32 buddy, u32 what) {
     const u32 SORT_WITHOUT_INSIDE = 9;  // nothing is known to be of that sort
     const u32 WITHIN_ON_THE_GROUND = 5; // along x and along z
-    const u32 EACH_PART_OF_IT = 1;
+    const bool EACH_PART_OF_IT = true;
     if (sort_of(c, what) == SORT_WITHOUT_INSIDE) return false;
-    const u32 within_it = call(c, routine::PLACE_IN_BODY, what + thing::BODY, place_of(buddy), EACH_PART_OF_IT);
+    const u32 within_it = physics::what_holds(what + thing::BODY, place_of(buddy), EACH_PART_OF_IT, 0);
     return (within_it & WITHIN_ON_THE_GROUND) == WITHIN_ON_THE_GROUND;
 }
 
@@ -273,7 +268,7 @@ bool go_round(CPU* c, u32 of_goal, u32 buddy, u32 from, u32 to, u32 what, Flat d
     const Sides sides = {place + position::SIZE, place + 2 * position::SIZE};
     clear_place(sides.left);
     clear_place(sides.right);
-    if (!two_sides(c, what, sides, from, direction)) return false;
+    if (!two_sides(what, sides, from, direction)) return false;
     if (!free_side(c, of_goal, buddy, from, sides, place)) return false;
     go_by(c, of_goal, place, to);
     return true;
@@ -282,20 +277,20 @@ bool go_round(CPU* c, u32 of_goal, u32 buddy, u32 from, u32 to, u32 what, Flat d
 } // namespace
 
 // The point to go to first along where the ground ends, 0 none. The unit keeps which end it follows, and how far it is.
-u32 join_ledge(CPU* c, u32 buddy, u32 from, u32 near, u32 away) {
+u32 join_ledge(u32 buddy, u32 from, u32 near, u32 away) {
     const u32 of_route = ground_shape::route(mem_read32(SHAPE_AT_LEDGE));
     const u32 followed = buddy + unit::FOLLOWS;
     if (ground_end::shape(LEDGE) == ground_end::shape(followed))
-        return method(c, of_route, route::routines.offset, route::FOLLOW, followed);
+        return follow(of_route, followed);
     for (u32 i = 0; i < ground_end::SIZE; i += 4) mem_write32(followed + i, mem_read32(LEDGE + i));
-    return join_along(c, of_route, from, followed, near, away);
+    return join_along(of_route, from, followed, near, away);
 }
 
 namespace {
 
 bool go_along_ledge(CPU* c, u32 of_goal, u32 buddy, u32 from, u32 to) {
     const u32 ON_THE_LINE = 0;
-    const u32 point = join_ledge(c, buddy, from, NEAR_A_POINT, ON_THE_LINE);
+    const u32 point = join_ledge(buddy, from, NEAR_A_POINT, ON_THE_LINE);
     if (!point) return false;
     const StackRoom place(c, position::SIZE);
     clear_place(place.address());
@@ -322,17 +317,17 @@ bool may_go_on(u32 buddy, u32 ground) {
 }
 
 // The area to go through to get from one to another, 0 none needed or none known
-u32 area_on_the_way(CPU* c, u32 from, u32 to) {
+u32 area_on_the_way(u32 from, u32 to) {
     const u32 NO_LINK = 0xFFFF;
     if (from == NO_AREA || to == NO_AREA || from == to) return 0;
-    const u32 between = call(c, routine::AREA_BETWEEN, from, to);
+    const u32 between = terrain::area_between(from & 0xFF, to & 0xFF);
     return between == NO_LINK ? 0 : mem_read32(AREAS) + AREA_SIZE * (between & 0xFF);
 }
 
 } // namespace
 
-Flat direction_of(CPU* c, Flat way) {
-    const Flat turned = direction_at(call(c, routine::ANGLE_OF, (u32)way.z, (u32)way.x));
+Flat direction_of(Flat way) {
+    const Flat turned = direction_at(maths::angle_of(way.z, way.x));
     return {turned.z, turned.x};
 }
 
@@ -340,22 +335,22 @@ namespace {
 
 // GAME 800D36A4
 bool plan(CPU* c, u32 of_goal, u32 buddy, u32 from, u32 to) {
-    const Flat direction = direction_of(c, way_between(flat_at(from), flat_at(to)));
+    const Flat direction = direction_of(way_between(flat_at(from), flat_at(to)));
 
     const StackRoom room(c, position::SIZE);
     const u32 first = room.address();
     clear_place(first);
-    const u32 area_here = area_of_ground(call(c, routine::GROUND_KIND, from));
+    const u32 area_here = area_of_ground(kind_of_ground(from));
     if (area_here != NO_AREA) {
-        const u32 ground_there = call(c, routine::GROUND_KIND, to);
+        const u32 ground_there = kind_of_ground(to);
         if (!may_go_on(buddy, ground_there)) return false;
-        if (const u32 through = area_on_the_way(c, area_here, area_of_ground(ground_there))) {
-            call(c, routine::MIDDLE_OF_AREA, through, first);
+        if (const u32 through = area_on_the_way(area_here, area_of_ground(ground_there))) {
+            shots::write_vector(first, level::middle_of_tunnel(through));
             go_by(c, of_goal, first, to);
             return true;
         }
     }
-    const u32 what = first_in_line(c, of_goal, from, to, IN_THE_WAY, EYES, NONE_IGNORED);
+    const u32 what = first_in_line(of_goal, from, to, IN_THE_WAY, EYES, NONE_IGNORED);
     // the port's: a unit that got stuck looks closer (ai_detour.cpp)
     if (ai_detour(buddy, from, to, first)) {
         make_on_the_way(c, of_goal, goal::order(of_goal), to);
@@ -379,42 +374,21 @@ bool find_way(CPU* c, u32 of_goal, u32 buddy, u32 from, u32 to) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 // The game's take the goal as an address where its address is.
 using namespace ai;
 
-u32 ai_way_find(CPU* c) {
-    const u32 of_goal = mem_read32(c->r[4]);
-    const u32 buddy = c->r[5];
-    const u32 from = c->r[6];
-    const u32 to = c->r[7];
-    return find_way(c, of_goal, buddy, from, to);
-}
+u32 ai_way_find(CPU* c) { return find_way(c, goal_at(c->r[4]), c->r[5], c->r[6], c->r[7]); }      // GAME 800D3624
+u32 ai_way_order_beside(CPU* c) { return order_beside(goal::order(goal_at(c->r[4]))); }           // GAME 800D3484
+u32 ai_way_order_along(CPU* c) { return order_along(goal::order(goal_at(c->r[4]))); }             // GAME 800D354C
+u32 ai_way_go_straight(CPU* c) { return go_straight(c, goal_at(c->r[4]), c->r[6], c->r[7]), 1; }  // GAME 800D3B24
 
-u32 ai_way_order_beside(CPU* c) { return order_beside(goal::order(mem_read32(c->r[4]))); }
-u32 ai_way_order_along(CPU* c) { return order_along(goal::order(mem_read32(c->r[4]))); }
-
-u32 ai_way_go_straight(CPU* c) {
-    const u32 of_goal = mem_read32(c->r[4]);
-    const u32 from = c->r[6];
-    const u32 to = c->r[7];
-    go_straight(c, of_goal, from, to);
-    return 1;
-}
-
+// GAME 800D4018
 u32 ai_way_free_side(CPU* c) {
-    const u32 of_goal = mem_read32(c->r[4]);
-    const u32 buddy = c->r[5];
-    const u32 from = c->r[6];
-    const Sides sides = {c->r[7], argument_on_stack(c, 4)};
-    const u32 to = argument_on_stack(c, 5);
-    return free_side(c, of_goal, buddy, from, sides, to);
+    return free_side(c, goal_at(c->r[4]), c->r[5], c->r[6], {c->r[7], argument_on_stack(c, 4)}, argument_on_stack(c, 5));
 }
 
+// GAME 800D427C
 u32 ai_way_two_sides(CPU* c) {
-    const u32 what = c->r[5];
-    const Sides sides = {c->r[6], c->r[7]};
-    const u32 from = argument_on_stack(c, 4);
-    const u32 direction = argument_on_stack(c, 5);
-    return two_sides(c, what, sides, from, flat_at(direction));
+    return two_sides(c->r[5], {c->r[6], c->r[7]}, argument_on_stack(c, 4), flat_at(argument_on_stack(c, 5)));
 }

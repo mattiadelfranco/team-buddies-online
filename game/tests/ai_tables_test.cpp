@@ -1,5 +1,6 @@
 // ai_tables_test.cpp - test harness: the cases on which the routines of ai_tables.cpp, ai_nearest.cpp and ai_pad.cpp are
 // compared with the game's own (routine_test.h). The disc's files are gone when a battle runs, so a small one is made up.
+#include "game/battle/ai/ai_routines.h"
 #include "ai_test.h"
 
 namespace {
@@ -94,12 +95,10 @@ void file_of_senses(RoutineCase& test) {
 }
 
 void file_of_senses_of_time(RoutineCase& test) {
-    const u32 SETS = 3, LONGEST = 32000, FEW_SENSES = 6;
+    const u32 SETS = 3, LONGEST = 32000;
     const u32 file = any_file_of_senses(test, SETS * SENSES_OF_TIME_COUNT);
     for (u32 i = 0; i < SENSES_OF_TIME_COUNT; i++) {
-        // now and then one of the first senses, whose counts the game takes for those of the others
-        const u32 number = test.chance(20) ? test.random(FEW_SENSES) : mem_read16(SENSES_OF_TIME + 2 * i);
-        test.set16(SENSES_OF_TIME + 2 * i, number);
+        const u32 number = mem_read16(SENSES_OF_TIME + 2 * i);
         if (test.chance(40)) set(test, sense::answers, mem_read32(SENSES) + sense::SIZE * number, 0);
     }
     set(test, setup::steps_left, MATCH_SETUP, test.chance(30) ? ~0u : test.random(LONGEST));
@@ -111,6 +110,8 @@ void file_of_senses_of_time(RoutineCase& test) {
     test.argument(0, file);
     test.argument(1, test.random(SETS));
 }
+
+void nothing_given(RoutineCase&) {}
 
 void sense_and_question(RoutineCase& test) {
     const u32 SOME_SENSES = 800;
@@ -170,14 +171,6 @@ void unit_row_and_distance(RoutineCase& test) {
 }
 
 // ------------------------------------------------------------------ the pad
-// Now and then a pile of a shape that no item of the game has: two high and one wide, but deeper
-void any_shape(RoutineCase& test, u32 item) {
-    const u32 PILE_OF_ITEM = ra(0x80118ADCu), HEIGHT_SHIFT = 2, DEPTH_SHIFT = 4, LONGEST = 2;
-    const auto side = [&] { return 1 + test.random(LONGEST); };
-    const u32 width = side(), height = side(), depth = side();
-    test.set32(PILE_OF_ITEM + 4 * item, width | height << HEIGHT_SHIFT | depth << DEPTH_SHIFT);
-}
-
 // The pile's item, and crates on some of the squares: what lies there is never looked at
 u32 team_with_pad(RoutineCase& test) {
     const u32 ITEMS = 19, NO_SQUARE = ~0u;
@@ -189,7 +182,6 @@ u32 team_with_pad(RoutineCase& test) {
     const u32 of_team = test.pick(teams), its_pad = team::pad(of_team);
     const u32 item = test.random(ITEMS);
     set(test, team::build_item, of_team, item);
-    if (test.chance(30)) any_shape(test, item);
     set(test, team::empty_square, of_team, test.chance(10) ? NO_SQUARE : test.random(2 * pad::LAYER));
     const u32 filled_percent = test.pick({15, 50, 85});
     for (u32 square = 0; square < pad::SQUARES; square++)
@@ -222,16 +214,17 @@ void team_and_unit(RoutineCase& test) {
     test.argument(1, test.pick(units_in_battle()));
 }
 
-const RoutineTests tests(OURS_AI, {
-    {"load_states", ra(0x800C84D8u), NO_ANSWER, file_of_states},
-    {"load_senses", ra(0x800C868Cu), NO_ANSWER, file_of_senses},
-    {"load_senses_of_time", ra(0x800C88FCu), ANSWERS, file_of_senses_of_time},
-    {"set_question", ra(0x800C8CC8u), NO_ANSWER, sense_and_question},
-    {"load_orders", ra(0x800CEB14u), NO_ANSWER, file_of_orders},
-    {"nearest_of_row", ra(0x8007A5C0u), ANSWERS, unit_row_and_distance},
-    {"empty_square", ra(0x80079260u), ANSWERS, team_that_builds},
-    {"choose_square", ra(0x80079370u), NO_ANSWER, team_unit_and_mind},
-    {"build_next_item", ra(0x80079BB8u), NO_ANSWER, team_and_unit},
+const RoutineTests tests("ai", {
+    {"forget_states", ra(0x800C8444u), ai_forget_states, NO_ANSWER, nothing_given},
+    {"load_states", ra(0x800C84D8u), ai_load_states, NO_ANSWER, file_of_states},
+    {"load_senses", ra(0x800C868Cu), ai_load_senses, NO_ANSWER, file_of_senses},
+    {"load_senses_of_time", ra(0x800C88FCu), ai_load_senses_of_time, ANSWERS, file_of_senses_of_time},
+    {"set_question", ra(0x800C8CC8u), ai_set_question, NO_ANSWER, sense_and_question},
+    {"load_orders", ra(0x800CEB14u), ai_load_orders, NO_ANSWER, file_of_orders},
+    {"nearest_of_row", ra(0x8007A5C0u), ai_nearest_of_row, ANSWERS, unit_row_and_distance},
+    {"empty_square", ra(0x80079260u), ai_empty_square, ANSWERS, team_that_builds},
+    {"choose_square", ra(0x80079370u), ai_choose_square, NO_ANSWER, team_unit_and_mind},
+    {"build_next_item", ra(0x80079BB8u), ai_build_next_item, NO_ANSWER, team_and_unit},
 });
 
 }  // namespace

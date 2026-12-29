@@ -1,5 +1,6 @@
 // ai_fight_test.cpp - test harness: the cases on which the routines of ai_turn.cpp, ai_fight.cpp and ai_team_orders.cpp are
 // compared with the game's own (routine_test.h).
+#include "game/battle/ai/ai_routines.h"
 #include "ai_test.h"
 
 namespace {
@@ -219,7 +220,6 @@ void goal_that_fights(RoutineCase& test) {
     if (test.skipped() || !who.aims.enemy) return test.skip();
     any_state_of_enemy(test, who.aims.enemy);
     set_sort(test, who.of_goal, k_fights);
-    test.left_in_s3(NOT_IN_A_VOTE);
 }
 
 // The guns of a vehicle are for one that sits in it
@@ -281,46 +281,46 @@ void goal_to_give_an_order(RoutineCase& test) {
 
 void goal_and_its_mind(RoutineCase& test) { any_fighter(test); }
 
-const RoutineTests tests(OURS_AI, {
-    {"turn_destroy", ra(0x800D7A74u), NO_ANSWER, goal_and_how},
-    {"turn_begin", ra(0x800D7AC4u), NO_ANSWER, goal_to_begin_to_turn},
-    {"turn_act", ra(0x800D7B04u), ANSWERS, goal_that_turns},
-    {"turn_is_done", ra(0x800D7CC4u), ANSWERS, goal_that_turns},
-    {"turn_is_possible", ra(0x800D7E1Cu), ANSWERS, goal_to_turn},
-    {"turn_is_stuck", ra(0x800D7EC0u), ANSWERS, goal_to_turn},
-    {"turn_get_free", ra(0x800D7F20u), ANSWERS, goal_to_turn},
-    {"take_over_destroy", ra(0x800D7F8Cu), NO_ANSWER, goal_and_how},
-    {"take_over_begin", ra(0x800D7FDCu), NO_ANSWER, goal_order_mind_and_friend},
-    {"take_over_is_possible", ra(0x800D8018u), ANSWERS, goal_to_take_over},
-    {"take_over_act", ra(0x800D802Cu), ANSWERS, goal_that_takes_over},
-    {"skill_destroy", ra(0x800D8148u), NO_ANSWER, goal_and_how},
-    {"skill_begin", ra(0x800D8198u), NO_ANSWER, goal_to_begin_a_skill},
-    {"skill_begin_to_act", ra(0x800D8220u), ANSWERS, goal_for_a_skill},
-    {"skill_is_possible", ra(0x800D8314u), ANSWERS, goal_for_a_skill},
-    {"skill_is_done", ra(0x800D8504u), ANSWERS, goal_with_a_skill_at_work},
-    {"skill_act", ra(0x800D8678u), ANSWERS, goal_that_uses_a_skill},
-    {"fight_destroy", ra(0x800D87E4u), NO_ANSWER, goal_and_how},
-    {"fight_begin", ra(0x800D8834u), NO_ANSWER, goal_to_begin_to_fight},
-    {"fight_act", ra(0x800D8900u), ANSWERS, goal_that_fires},
-    {"fight_is_done", ra(0x800D8D14u), ANSWERS, goal_that_fights},
-    {"fight_is_possible", ra(0x800D8EA8u), ANSWERS, goal_to_fight},
-    {"fight_is_stuck", ra(0x800D9148u), ANSWERS, goal_that_fights},
-    {"fight_get_free", ra(0x800D91E4u), ANSWERS, goal_that_fights},
-    {"state_destroy", ra(0x800D947Cu), NO_ANSWER, goal_and_how},
-    {"state_act", ra(0x800D94CCu), ANSWERS, goal_to_change_state},
-    {"say_destroy", ra(0x800D962Cu), NO_ANSWER, goal_and_how},
-    {"say_act", ra(0x800D967Cu), ANSWERS, goal_to_say},
-    {"nothing_destroy", ra(0x800D96F8u), NO_ANSWER, goal_and_how},
-    {"nothing_act", ra(0x800D9748u), ANSWERS, a_goal},
-    {"team_order_destroy", ra(0x800D9784u), NO_ANSWER, goal_and_how},
-    {"free_member_destroy", ra(0x800D9858u), NO_ANSWER, goal_and_how},
-    {"order_friend_destroy", ra(0x800D992Cu), NO_ANSWER, goal_and_how},
-    {"order_friend_act", ra(0x800D9B30u), ANSWERS, goal_to_give_an_order},
-    {"order_team_destroy", ra(0x800D9B80u), NO_ANSWER, goal_and_how},
-    {"keep_attitude_destroy", ra(0x800D9D94u), NO_ANSWER, goal_and_how},
-    {"keep_attitude_act", ra(0x800D9DE4u), ANSWERS, goal_and_its_mind},
-    {"drop_attitude_destroy", ra(0x800D9E3Cu), NO_ANSWER, goal_and_how},
-    {"drop_attitude_act", ra(0x800D9E8Cu), ANSWERS, goal_and_its_mind},
+const RoutineTests tests("ai", {
+    {"turn_destroy", ra(0x800D7A74u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"turn_begin", ra(0x800D7AC4u), ai_turn_begin, NO_ANSWER, goal_to_begin_to_turn},
+    {"turn_act", ra(0x800D7B04u), ai_turn_act, ANSWERS, goal_that_turns},
+    {"turn_is_done", ra(0x800D7CC4u), ai_turn_is_done, ANSWERS, goal_that_turns},
+    {"turn_is_possible", ra(0x800D7E1Cu), ai_turn_is_possible, ANSWERS, goal_to_turn},
+    {"turn_is_stuck", ra(0x800D7EC0u), ai_turn_is_stuck, ANSWERS, goal_to_turn},
+    {"turn_get_free", ra(0x800D7F20u), ai_turn_get_free, ANSWERS, goal_to_turn},
+    {"take_over_destroy", ra(0x800D7F8Cu), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"take_over_begin", ra(0x800D7FDCu), ai_take_over_begin, NO_ANSWER, goal_order_mind_and_friend},
+    {"take_over_is_possible", ra(0x800D8018u), ai_take_over_is_possible, ANSWERS, goal_to_take_over},
+    {"take_over_act", ra(0x800D802Cu), ai_take_over_act, ANSWERS, goal_that_takes_over},
+    {"skill_destroy", ra(0x800D8148u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"skill_begin", ra(0x800D8198u), ai_skill_begin, NO_ANSWER, goal_to_begin_a_skill},
+    {"skill_begin_to_act", ra(0x800D8220u), ai_skill_begin_to_act, ANSWERS, goal_for_a_skill},
+    {"skill_is_possible", ra(0x800D8314u), ai_skill_is_possible, ANSWERS, goal_for_a_skill},
+    {"skill_is_done", ra(0x800D8504u), ai_skill_is_done, ANSWERS, goal_with_a_skill_at_work},
+    {"skill_act", ra(0x800D8678u), ai_skill_act, ANSWERS, goal_that_uses_a_skill},
+    {"fight_destroy", ra(0x800D87E4u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"fight_begin", ra(0x800D8834u), ai_fight_begin, NO_ANSWER, goal_to_begin_to_fight},
+    {"fight_act", ra(0x800D8900u), ai_fight_act, ANSWERS, goal_that_fires},
+    {"fight_is_done", ra(0x800D8D14u), ai_fight_is_done, ANSWERS, goal_that_fights},
+    {"fight_is_possible", ra(0x800D8EA8u), ai_fight_is_possible, ANSWERS, goal_to_fight},
+    {"fight_is_stuck", ra(0x800D9148u), ai_fight_is_stuck, ANSWERS, goal_that_fights},
+    {"fight_get_free", ra(0x800D91E4u), ai_fight_get_free, ANSWERS, goal_that_fights},
+    {"state_destroy", ra(0x800D947Cu), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"state_act", ra(0x800D94CCu), ai_state_act, ANSWERS, goal_to_change_state},
+    {"say_destroy", ra(0x800D962Cu), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"say_act", ra(0x800D967Cu), ai_say_act, ANSWERS, goal_to_say},
+    {"nothing_destroy", ra(0x800D96F8u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"nothing_act", ra(0x800D9748u), ai_goal_act_nothing, ANSWERS, a_goal},
+    {"team_order_destroy", ra(0x800D9784u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"free_member_destroy", ra(0x800D9858u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"order_friend_destroy", ra(0x800D992Cu), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"order_friend_act", ra(0x800D9B30u), ai_order_friend_act, ANSWERS, goal_to_give_an_order},
+    {"order_team_destroy", ra(0x800D9B80u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"keep_attitude_destroy", ra(0x800D9D94u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"keep_attitude_act", ra(0x800D9DE4u), ai_keep_attitude_act, ANSWERS, goal_and_its_mind},
+    {"drop_attitude_destroy", ra(0x800D9E3Cu), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"drop_attitude_act", ra(0x800D9E8Cu), ai_drop_attitude_act, ANSWERS, goal_and_its_mind},
 });
 
 }  // namespace

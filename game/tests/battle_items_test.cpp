@@ -1,5 +1,6 @@
 // battle_items_test.cpp - test harness: the cases on which battle_items.cpp and the hidden toys of battle_toy_out.cpp are
 // compared with the game's own routines (routine_test.h). Seldom does much lie on the ground, so a case puts it there first.
+#include "game/battle/items/item_routines.h"
 #include "ai_test.h"
 #include "routine_test.h"
 #include "game/battle/teams/teams.h"
@@ -32,8 +33,6 @@ u32 any_toy(RoutineCase& test) {
 
 void any_battle(RoutineCase& test) {
     set(test, setup::battle_type, MATCH_SETUP, test.random(BATTLE_TYPES_BY_GAME));
-    set(test, setup::story, MATCH_SETUP, test.random(2));
-    set(test, setup::bells, MATCH_SETUP, test.random(2));
     set(test, setup::players, MATCH_SETUP, test.random(2));
 }
 
@@ -70,7 +69,7 @@ std::vector<u32> some_items(RoutineCase& test) {
         const u32 was[] = {position::first_half(place), position::second_half(place)};
         for (const Field<s16>& number : {position::x, position::y, position::z})
             number.set(place, (s16)(number(beside + thing::POSITION) + test.random_between(-1500, 1500)));
-        happens_first(test, PUT, {a_toy, 0, place});
+        happens_first(test, items::put, {a_toy, 0, place});
         position::first_half.set(place, was[0]);
         position::second_half.set(place, was[1]);
     }
@@ -155,20 +154,20 @@ void level_with_toys(RoutineCase& test) {
 
 void nothing_to_draw(RoutineCase&) {}
 
-const RoutineTests item_tests(OURS_BATTLE, {
-    {"items_lay_down_the_levels", ra(0x80071650u), NO_ANSWER, level_with_toys},
-    {"items_lay_out_list", ra(0x800729B0u), ANSWERS, nothing_to_draw},
-    {"items_put", PUT, ANSWERS, toy_to_put},
-    {"items_step_all", ra(0x80072AC4u), NO_ANSWER, items_to_step},
-    {"items_nearest_between", ra(0x80072C18u), ANSWERS, place_to_look_from},
-    {"items_nearest_of_sorts", ra(0x80072D5Cu), ANSWERS, sorts_to_look_for},
-    {"items_hidden_toys", ra(0x800731E8u), NO_ANSWER, crate_to_open},
-    {"items_prepare", ra(0x80073498u), NO_ANSWER, nothing_to_draw},
-    {"items_end", ra(0x800735E4u), NO_ANSWER, item_to_end},
-    {"items_tell_kind", ra(0x80073548u), ANSWERS, item_to_end},
-    {"items_tell_sort", ra(0x80073550u), ANSWERS, item_to_end},
-    {"items_tell_warmth_kept", ra(0x80073FDCu), ANSWERS, item_to_end},
-    {"items_hit", ra(0x80073BDCu), NO_ANSWER, item_to_end},
+const RoutineTests item_tests("battle", {
+    {"items_lay_down_the_levels", ra(0x80071650u), items::lay_down_the_levels, NO_ANSWER, level_with_toys},
+    {"items_lay_out_list", ra(0x800729B0u), items::lay_out_list, ANSWERS, nothing_to_draw},
+    {"items_put", PUT, items::put, ANSWERS, toy_to_put},
+    {"items_step_all", ra(0x80072AC4u), items::step_all, NO_ANSWER, items_to_step},
+    {"items_nearest_between", ra(0x80072C18u), items::nearest_between, ANSWERS, place_to_look_from},
+    {"items_nearest_of_sorts", ra(0x80072D5Cu), items::nearest_of_sorts, ANSWERS, sorts_to_look_for},
+    {"items_hidden_toys", ra(0x800731E8u), battle_hidden_toys_out, NO_ANSWER, crate_to_open},
+    {"items_prepare", ra(0x80073498u), items::prepare, NO_ANSWER, nothing_to_draw},
+    {"items_end", ra(0x800735E4u), items::end, NO_ANSWER, item_to_end},
+    {"items_tell_kind", ra(0x80073548u), items::tell_kind, ANSWERS, item_to_end},
+    {"items_tell_sort", ra(0x80073550u), items::tell_sort, ANSWERS, item_to_end},
+    {"items_tell_warmth_kept", ra(0x80073FDCu), items::tell_warmth_kept, ANSWERS, item_to_end},
+    {"items_hit", ra(0x80073BDCu), items::hit, NO_ANSWER, item_to_end},
 });
 
 }  // namespace

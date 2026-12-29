@@ -1,5 +1,6 @@
 // ai_find_test.cpp - test harness: the cases on which the routines of ai_find.cpp, ai_place.cpp and ai_pose.cpp are compared
 // with the game's own (routine_test.h): a mind with one of their orders, and everything that order may look for.
+#include "game/battle/ai/ai_routines.h"
 #include "ai_test.h"
 #include <algorithm>
 
@@ -197,7 +198,10 @@ void goal_that_goes(RoutineCase& test) {
     const u32 one = any_traveller(test);
     if (!one) return;
     const u32 buddy = mind::unit(goal::mind(one));
-    std::vector<u32> places = {2, 5, 121, 135, 148, 184, 492, 615, 626, 0};
+    std::vector<u32> places = {2, 5, 121, 135, 148, 492, 615, 626, 0};
+    // The goal of its own: not of a team beyond the game's four, whose number the original takes for a group's (FIRST_GROUP)
+    const u32 OWN_GOAL = 184;
+    if (team::number(unit::team(buddy)) < TEAMS_BY_GAME) places.push_back(OWN_GOAL);
     if (mem_read32(AREA_COUNT)) places.push_back(NEAREST_GROUND);
     if (!routes.empty()) {
         places.insert(places.end(), STOPS.begin(), STOPS.end());
@@ -205,7 +209,6 @@ void goal_that_goes(RoutineCase& test) {
     }
     set_number(test, one, places);
     if (test.chance(70)) now_and_then_taken(test, buddy);
-    if (test.chance(20)) set(test, team::number, unit::team(buddy), TEAMS_BY_GAME + test.random(TEAMS_BY_GAME));
 }
 
 // ------------------------------------------------------------------ how it looks
@@ -242,7 +245,7 @@ void goal_with_a_mark(RoutineCase& test) {
     const u32 one = any_goal(test);
     if (test.skipped() || !goal::order_row(one)) return test.skip();
     set(test, order_row::time, goal::order_row(one), test.random(SIGNS));
-    set(test, unit::word_884, mind::unit(goal::mind(one)), test.chance(20));
+    set(test, unit::bubble, mind::unit(goal::mind(one)), test.chance(20));
 }
 
 // ------------------------------------------------------------------ all of them
@@ -258,49 +261,49 @@ void goal_and_how(RoutineCase& test) {
     test.argument(1, test.random(4));
 }
 
-const RoutineTests tests(OURS_AI, {
-    {"find_friend_is_possible", ra(0x800DF694u), ANSWERS, goal_to_find_friend},
-    {"find_enemy_is_possible", ra(0x800DFB74u), ANSWERS, goal_to_find_enemy},
-    {"find_item_act", ra(0x800E062Cu), ANSWERS, goal_to_find_item},
-    {"find_item_is_possible", ra(0x800E0600u), ANSWERS, goal_to_find_item},
-    {"find_thing_act", ra(0x800E0804u), ANSWERS, goal_to_find_thing},
-    {"find_thing_is_possible", ra(0x800E06F0u), ANSWERS, goal_that_may_find_thing},
-    {"find_what_it_looks_at_act", ra(0x800E0DF4u), ANSWERS, goal_of_the_pad},
-    {"find_vehicle_act", ra(0x800E1040u), ANSWERS, goal_to_find_vehicle},
-    {"find_vehicle_is_possible", ra(0x800E0FC8u), ANSWERS, goal_to_find_vehicle},
-    {"enemy_as_friend_act", ra(0x800E0A04u), ANSWERS, goal_to_find_friend},
-    {"enemy_as_friend_is_possible", ra(0x800E0A54u), ANSWERS, goal_to_find_friend},
-    {"enemy_as_item_act", ra(0x800E0B18u), ANSWERS, goal_to_find_friend},
-    {"enemy_as_item_is_possible", ra(0x800E0B68u), ANSWERS, goal_to_find_friend},
-    {"enemy_as_crate_act", ra(0x800E0C0Cu), ANSWERS, goal_to_find_friend},
-    {"enemy_as_crate_is_possible", ra(0x800E0C5Cu), ANSWERS, goal_to_find_friend},
-    {"enemy_as_vehicle_act", ra(0x800E0D00u), ANSWERS, goal_to_find_friend},
-    {"enemy_as_vehicle_is_possible", ra(0x800E0D50u), ANSWERS, goal_to_find_friend},
-    {"place_act", ra(0x800E01D4u), ANSWERS, goal_that_goes},
-    {"place_is_possible", ra(0x800E0028u), ANSWERS, goal_that_may_go},
-    {"play_begin", ra(0x800E1204u), NO_ANSWER, goal_order_and_mind},
-    {"play_act", ra(0x800E1230u), ANSWERS, goal_with_a_move},
-    {"play_is_done", ra(0x800E1340u), ANSWERS, goal_with_a_move},
-    {"play_is_possible", ra(0x800E1314u), ANSWERS, goal_with_flags},
-    {"gait_act", ra(0x800E1440u), ANSWERS, goal_with_flags},
-    {"flags_act", ra(0x800E2A4Cu), ANSWERS, goal_with_flags},
-    {"flags_is_possible", ra(0x800E2AB8u), ANSWERS, goal_with_flags},
-    {"mark_act", ra(0x800E2B1Cu), ANSWERS, goal_with_a_mark},
-    {"find_friend_destroy", ra(0x800DF388u), NO_ANSWER, goal_and_how},
-    {"find_enemy_destroy", ra(0x800DF734u), NO_ANSWER, goal_and_how},
-    {"place_destroy", ra(0x800DFC24u), NO_ANSWER, goal_and_how},
-    {"find_item_destroy", ra(0x800E05B0u), NO_ANSWER, goal_and_how},
-    {"find_thing_destroy", ra(0x800E06A0u), NO_ANSWER, goal_and_how},
-    {"enemy_as_friend_destroy", ra(0x800E09B4u), NO_ANSWER, goal_and_how},
-    {"enemy_as_item_destroy", ra(0x800E0AC8u), NO_ANSWER, goal_and_how},
-    {"enemy_as_crate_destroy", ra(0x800E0BBCu), NO_ANSWER, goal_and_how},
-    {"enemy_as_vehicle_destroy", ra(0x800E0CB0u), NO_ANSWER, goal_and_how},
-    {"find_what_it_looks_at_destroy", ra(0x800E0DA4u), NO_ANSWER, goal_and_how},
-    {"find_vehicle_destroy", ra(0x800E0F78u), NO_ANSWER, goal_and_how},
-    {"play_destroy", ra(0x800E11B4u), NO_ANSWER, goal_and_how},
-    {"gait_destroy", ra(0x800E13F0u), NO_ANSWER, goal_and_how},
-    {"flags_destroy", ra(0x800E29FCu), NO_ANSWER, goal_and_how},
-    {"mark_destroy", ra(0x800E2ACCu), NO_ANSWER, goal_and_how},
+const RoutineTests tests("ai", {
+    {"find_friend_is_possible", ra(0x800DF694u), ai_find_friend_is_possible, ANSWERS, goal_to_find_friend},
+    {"find_enemy_is_possible", ra(0x800DFB74u), ai_find_enemy_is_possible, ANSWERS, goal_to_find_enemy},
+    {"find_item_act", ra(0x800E062Cu), ai_find_item_act, ANSWERS, goal_to_find_item},
+    {"find_item_is_possible", ra(0x800E0600u), ai_find_item_is_possible, ANSWERS, goal_to_find_item},
+    {"find_thing_act", ra(0x800E0804u), ai_find_thing_act, ANSWERS, goal_to_find_thing},
+    {"find_thing_is_possible", ra(0x800E06F0u), ai_find_thing_is_possible, ANSWERS, goal_that_may_find_thing},
+    {"find_what_it_looks_at_act", ra(0x800E0DF4u), ai_find_what_it_looks_at_act, ANSWERS, goal_of_the_pad},
+    {"find_vehicle_act", ra(0x800E1040u), ai_find_vehicle_act, ANSWERS, goal_to_find_vehicle},
+    {"find_vehicle_is_possible", ra(0x800E0FC8u), ai_find_vehicle_is_possible, ANSWERS, goal_to_find_vehicle},
+    {"enemy_as_friend_act", ra(0x800E0A04u), ai_enemy_as_friend_act, ANSWERS, goal_to_find_friend},
+    {"enemy_as_friend_is_possible", ra(0x800E0A54u), ai_enemy_as_friend_is_possible, ANSWERS, goal_to_find_friend},
+    {"enemy_as_item_act", ra(0x800E0B18u), ai_enemy_as_item_act, ANSWERS, goal_to_find_friend},
+    {"enemy_as_item_is_possible", ra(0x800E0B68u), ai_enemy_as_item_is_possible, ANSWERS, goal_to_find_friend},
+    {"enemy_as_crate_act", ra(0x800E0C0Cu), ai_enemy_as_crate_act, ANSWERS, goal_to_find_friend},
+    {"enemy_as_crate_is_possible", ra(0x800E0C5Cu), ai_enemy_as_crate_is_possible, ANSWERS, goal_to_find_friend},
+    {"enemy_as_vehicle_act", ra(0x800E0D00u), ai_enemy_as_vehicle_act, ANSWERS, goal_to_find_friend},
+    {"enemy_as_vehicle_is_possible", ra(0x800E0D50u), ai_enemy_as_vehicle_is_possible, ANSWERS, goal_to_find_friend},
+    {"place_act", ra(0x800E01D4u), ai_place_act, ANSWERS, goal_that_goes},
+    {"place_is_possible", ra(0x800E0028u), ai_place_is_possible, ANSWERS, goal_that_may_go},
+    {"play_begin", ra(0x800E1204u), ai_play_begin, NO_ANSWER, goal_order_and_mind},
+    {"play_act", ra(0x800E1230u), ai_play_act, ANSWERS, goal_with_a_move},
+    {"play_is_done", ra(0x800E1340u), ai_play_is_done, ANSWERS, goal_with_a_move},
+    {"play_is_possible", ra(0x800E1314u), ai_play_is_possible, ANSWERS, goal_with_flags},
+    {"gait_act", ra(0x800E1440u), ai_gait_act, ANSWERS, goal_with_flags},
+    {"flags_act", ra(0x800E2A4Cu), ai_flags_act, ANSWERS, goal_with_flags},
+    {"flags_is_possible", ra(0x800E2AB8u), ai_flags_is_possible, ANSWERS, goal_with_flags},
+    {"mark_act", ra(0x800E2B1Cu), ai_mark_act, ANSWERS, goal_with_a_mark},
+    {"find_friend_destroy", ra(0x800DF388u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"find_enemy_destroy", ra(0x800DF734u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"place_destroy", ra(0x800DFC24u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"find_item_destroy", ra(0x800E05B0u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"find_thing_destroy", ra(0x800E06A0u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"enemy_as_friend_destroy", ra(0x800E09B4u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"enemy_as_item_destroy", ra(0x800E0AC8u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"enemy_as_crate_destroy", ra(0x800E0BBCu), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"enemy_as_vehicle_destroy", ra(0x800E0CB0u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"find_what_it_looks_at_destroy", ra(0x800E0DA4u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"find_vehicle_destroy", ra(0x800E0F78u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"play_destroy", ra(0x800E11B4u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"gait_destroy", ra(0x800E13F0u), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"flags_destroy", ra(0x800E29FCu), ai_goal_destroy, NO_ANSWER, goal_and_how},
+    {"mark_destroy", ra(0x800E2ACCu), ai_goal_destroy, NO_ANSWER, goal_and_how},
 });
 
 }  // namespace

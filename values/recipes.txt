@@ -1,0 +1,927 @@
+# What the crates build on each map, by the map's number: records of toys.txt, -1 nothing.
+# The shapes are the six the disc has recipes for, in its order; blue: the same shape with a blue crate among them.
+#
+
+[0]
+shape_1 38   # UZI 9MM
+shape_1_blue 112   # UZI 12MM
+shape_2 39   # GRENADES
+shape_2_blue 113   # SUPER GRENADES
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 40   # BAZOOKA
+shape_4_blue 114   # SUPAZOOKA
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 2   # BABY TANK
+shape_6_blue 3   # BABY GATLING TANK
+
+[1]
+shape_1 38   # UZI 9MM
+shape_1_blue 112   # UZI 12MM
+shape_2 39   # GRENADES
+shape_2_blue 113   # SUPER GRENADES
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 40   # BAZOOKA
+shape_4_blue 114   # SUPAZOOKA
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 2   # BABY TANK
+shape_6_blue 3   # BABY GATLING TANK
+
+[2]
+shape_1 38   # UZI 9MM
+shape_1_blue 112   # UZI 12MM
+shape_2 39   # GRENADES
+shape_2_blue 113   # SUPER GRENADES
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 40   # BAZOOKA
+shape_4_blue 114   # SUPAZOOKA
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 3   # BABY GATLING TANK
+shape_6_blue 144   # BABY ROCKET TANK
+
+[3]
+shape_1 37   # SHOTGUN
+shape_1_blue 115   # SHOTGUN UPGRADE
+shape_2 48   # TIME BOMB
+shape_2_blue 116   # TIME BOMB UPGRADE
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 43   # GATLING GUN
+shape_4_blue 117   # GATLING CANNON
+shape_5 34   # MEDIC
+shape_5_blue 105   # SUPER MEDIC
+shape_6 144   # BABY ROCKET TANK
+shape_6_blue 145   # BABY TANDEM GATLING TANK
+
+[4]
+shape_1 40   # BAZOOKA
+shape_1_blue 114   # SUPAZOOKA
+shape_2 15   # PLANE
+shape_2_blue 117   # GATLING CANNON
+shape_3 30   # COMMANDO
+shape_3_blue 30   # COMMANDO
+shape_4 42   # POCKET MISSILE
+shape_4_blue 136   # POCKET MISSILE UPGRADE
+shape_5 30   # COMMANDO
+shape_5_blue 30   # COMMANDO
+shape_6 2   # BABY TANK
+shape_6_blue 2   # BABY TANK
+
+[5]
+shape_1 37   # SHOTGUN
+shape_1_blue 115   # SHOTGUN UPGRADE
+shape_2 48   # TIME BOMB
+shape_2_blue 116   # TIME BOMB UPGRADE
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 43   # GATLING GUN
+shape_4_blue 117   # GATLING CANNON
+shape_5 34   # MEDIC
+shape_5_blue 105   # SUPER MEDIC
+shape_6 144   # BABY ROCKET TANK
+shape_6_blue 4   # BABY TANDEM TANK
+
+[6]
+shape_1 37   # SHOTGUN
+shape_1_blue 115   # SHOTGUN UPGRADE
+shape_2 48   # TIME BOMB
+shape_2_blue 116   # TIME BOMB UPGRADE
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 43   # GATLING GUN
+shape_4_blue 117   # GATLING CANNON
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 144   # BABY ROCKET TANK
+shape_6_blue 4   # BABY TANDEM TANK
+
+[7]
+shape_1 118   # POCKET ROCKET
+shape_1_blue 119   # SUPER POCKET ROCKET
+shape_2 120   # NAPALM GRENADE
+shape_2_blue 121   # SUPER NAPALM GRENADE
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 47   # FLAME THROWER
+shape_4_blue 122   # FLAMEJET
+shape_5 32   # NINJA
+shape_5_blue 107   # SUPER NINJA
+shape_6 5   # MEDIUM TANK
+shape_6_blue 22   # MEDIUM TANDEM TANK
+
+[8]
+shape_1 118   # POCKET ROCKET
+shape_1_blue 119   # SUPER POCKET ROCKET
+shape_2 120   # NAPALM GRENADE
+shape_2_blue 121   # SUPER NAPALM GRENADE
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 47   # FLAME THROWER
+shape_4_blue 122   # FLAMEJET
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 5   # MEDIUM TANK
+shape_6_blue 158   # MEDIUM TANDEM ROCKET TANK
+
+[9]
+shape_1 118   # POCKET ROCKET
+shape_1_blue 119   # SUPER POCKET ROCKET
+shape_2 120   # NAPALM GRENADE
+shape_2_blue 121   # SUPER NAPALM GRENADE
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 47   # FLAME THROWER
+shape_4_blue 122   # FLAMEJET
+shape_5 32   # NINJA
+shape_5_blue 107   # SUPER NINJA
+shape_6 160   # MEDIUM ROCKET TANK
+shape_6_blue 153   # MEDIUM STEALTH ROCKET TANK
+
+[10]
+shape_1 118   # POCKET ROCKET
+shape_1_blue 119   # SUPER POCKET ROCKET
+shape_2 120   # NAPALM GRENADE
+shape_2_blue 121   # SUPER NAPALM GRENADE
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 47   # FLAME THROWER
+shape_4_blue 122   # FLAMEJET
+shape_5 34   # MEDIC
+shape_5_blue 105   # SUPER MEDIC
+shape_6 159   # MEDIUM FLAME TANK
+shape_6_blue 155   # MEDIUM STEALTH FLAME TANK
+
+[11]
+shape_1 46   # FIREBALL
+shape_1_blue 123   # THUNDERBALL
+shape_2 124   # CLUSTER GRENADE
+shape_2_blue 125   # SUPER CLUSTER GRENADE
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 126   # 4-PACK ROCKET
+shape_4_blue 127   # SUPER 4-PACK ROCKET
+shape_5 32   # NINJA
+shape_5_blue 107   # SUPER NINJA
+shape_6 12   # TYRANT TANK
+shape_6_blue 7   # KILLER TANK
+
+[12]
+shape_1 46   # FIREBALL
+shape_1_blue 123   # THUNDERBALL
+shape_2 124   # CLUSTER GRENADE
+shape_2_blue 125   # SUPER CLUSTER GRENADE
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 126   # 4-PACK ROCKET
+shape_4_blue 127   # SUPER 4-PACK ROCKET
+shape_5 33   # CYBORG
+shape_5_blue 108   # SUPER CYBORG
+shape_6 166   # TYRANT TANK ROCKET
+shape_6_blue 168   # KILLER TANK ROCKET
+
+[13]
+shape_1 46   # FIREBALL
+shape_1_blue 123   # THUNDERBALL
+shape_2 124   # CLUSTER GRENADE
+shape_2_blue 125   # SUPER CLUSTER GRENADE
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 126   # 4-PACK ROCKET
+shape_4_blue 127   # SUPER 4-PACK ROCKET
+shape_5 33   # CYBORG
+shape_5_blue 108   # SUPER CYBORG
+shape_6 167   # TYRANT TANK FLAME
+shape_6_blue 169   # KILLER TANK FLAME
+
+[14]
+shape_1 124   # CLUSTER GRENADE
+shape_1_blue 131   # MULTI ORB GUN
+shape_2 114   # SUPAZOOKA
+shape_2_blue 114   # SUPAZOOKA
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 117   # GATLING CANNON
+shape_4_blue 117   # GATLING CANNON
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 177   # V BOSS TANK SHEEP SUCKING
+shape_6_blue 30   # COMMANDO
+
+[15]
+shape_1 56   # ICE GUN
+shape_1_blue 128   # LIQUID NITRO GUN
+shape_2 129   # ICE GRENADE
+shape_2_blue 130   # SUPER ICE GRENADE
+shape_3 32   # NINJA
+shape_3_blue 107   # SUPER NINJA
+shape_4 60   # POWER ORB GUN
+shape_4_blue 131   # MULTI ORB GUN
+shape_5 29   # STEALTHY
+shape_5_blue 110   # SUPER STEALTH
+shape_6 149   # BABY ICE TANK ROCKET
+shape_6_blue 157   # MEDIUM ROCKET ICE TANK
+
+[16]
+shape_1 56   # ICE GUN
+shape_1_blue 128   # LIQUID NITRO GUN
+shape_2 129   # ICE GRENADE
+shape_2_blue 130   # SUPER ICE GRENADE
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 60   # POWER ORB GUN
+shape_4_blue 131   # MULTI ORB GUN
+shape_5 29   # STEALTHY
+shape_5_blue 110   # SUPER STEALTH
+shape_6 150   # BABY ICE TANK FLAME
+shape_6_blue 154   # MEDIUM STEALTH ICE TANK
+
+[17]
+shape_1 56   # ICE GUN
+shape_1_blue 128   # LIQUID NITRO GUN
+shape_2 129   # ICE GRENADE
+shape_2_blue 130   # SUPER ICE GRENADE
+shape_3 34   # MEDIC
+shape_3_blue 105   # SUPER MEDIC
+shape_4 60   # POWER ORB GUN
+shape_4_blue 131   # MULTI ORB GUN
+shape_5 32   # NINJA
+shape_5_blue 107   # SUPER NINJA
+shape_6 14   # BABY ICE TANK
+shape_6_blue 156   # MEDIUM ICE TANK
+
+[18]
+shape_1 56   # ICE GUN
+shape_1_blue 128   # LIQUID NITRO GUN
+shape_2 129   # ICE GRENADE
+shape_2_blue 130   # SUPER ICE GRENADE
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 60   # POWER ORB GUN
+shape_4_blue 131   # MULTI ORB GUN
+shape_5 33   # CYBORG
+shape_5_blue 108   # SUPER CYBORG
+shape_6 146   # BABY STEALTH ICE TANK FLAME
+shape_6_blue 157   # MEDIUM ROCKET ICE TANK
+
+[19]
+shape_1 58   # TAZAR
+shape_1_blue 132   # TAZAR UPGRADE
+shape_2 133   # SCATTER BOMB
+shape_2_blue 134   # SUPER SCATTER BOMB
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 57   # 4-PACK MISSILE
+shape_4_blue 135   # SUPER 4-PACK MISSILE
+shape_5 32   # NINJA
+shape_5_blue 107   # SUPER NINJA
+shape_6 151   # BABY HOVER TANK ROCKET
+shape_6_blue 161   # SUPER HOVER ROCKET TANK
+
+[20]
+shape_1 58   # TAZAR
+shape_1_blue 132   # TAZAR UPGRADE
+shape_2 133   # SCATTER BOMB
+shape_2_blue 135   # SUPER 4-PACK MISSILE
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 57   # 4-PACK MISSILE
+shape_4_blue 135   # SUPER 4-PACK MISSILE
+shape_5 29   # STEALTHY
+shape_5_blue 110   # SUPER STEALTH
+shape_6 152   # BABY HOVER TANK FLAME
+shape_6_blue 162   # SUPER HOVER TANK FLAME
+
+[21]
+shape_1 58   # TAZAR
+shape_1_blue 132   # TAZAR UPGRADE
+shape_2 133   # SCATTER BOMB
+shape_2_blue 134   # SUPER SCATTER BOMB
+shape_3 29   # STEALTHY
+shape_3_blue 110   # SUPER STEALTH
+shape_4 57   # 4-PACK MISSILE
+shape_4_blue 135   # SUPER 4-PACK MISSILE
+shape_5 35   # SUPER
+shape_5_blue 109   # SUPER SUPER BUDDIE
+shape_6 18   # BABY HOVER TANK
+shape_6_blue 19   # SUPER HOVER TANK
+
+[22]
+shape_1 136   # POCKET MISSILE UPGRADE
+shape_1_blue 114   # SUPAZOOKA
+shape_2 133   # SCATTER BOMB
+shape_2_blue 134   # SUPER SCATTER BOMB
+shape_3 106   # SUPER COMMANDO
+shape_3_blue 30   # COMMANDO
+shape_4 57   # 4-PACK MISSILE
+shape_4_blue 135   # SUPER 4-PACK MISSILE
+shape_5 106   # SUPER COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 174   # COPTER GUNSHIP
+shape_6_blue 174   # COPTER GUNSHIP
+
+[23]
+shape_1 42   # POCKET MISSILE
+shape_1_blue 136   # POCKET MISSILE UPGRADE
+shape_2 137   # LIGHTNING GRENADE
+shape_2_blue 138   # SUPER LIGHTNING GRENADE
+shape_3 34   # MEDIC
+shape_3_blue 105   # SUPER MEDIC
+shape_4 59   # LIGHTNING GUN
+shape_4_blue 139   # KRYPTO LIGHT GUN
+shape_5 33   # CYBORG
+shape_5_blue 108   # SUPER CYBORG
+shape_6 168   # KILLER TANK ROCKET
+shape_6_blue 164   # SUPER ROCKET TANK
+
+[24]
+shape_1 42   # POCKET MISSILE
+shape_1_blue 136   # POCKET MISSILE UPGRADE
+shape_2 137   # LIGHTNING GRENADE
+shape_2_blue 138   # SUPER LIGHTNING GRENADE
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 59   # LIGHTNING GUN
+shape_4_blue 139   # KRYPTO LIGHT GUN
+shape_5 33   # CYBORG
+shape_5_blue 108   # SUPER CYBORG
+shape_6 7   # KILLER TANK
+shape_6_blue 10   # SUPER TANK
+
+[25]
+shape_1 42   # POCKET MISSILE
+shape_1_blue 136   # POCKET MISSILE UPGRADE
+shape_2 137   # LIGHTNING GRENADE
+shape_2_blue 138   # SUPER LIGHTNING GRENADE
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 59   # LIGHTNING GUN
+shape_4_blue 139   # KRYPTO LIGHT GUN
+shape_5 35   # SUPER
+shape_5_blue 109   # SUPER SUPER BUDDIE
+shape_6 169   # KILLER TANK FLAME
+shape_6_blue 165   # SUPER FLAME TANK
+
+[26]
+shape_1 42   # POCKET MISSILE
+shape_1_blue 136   # POCKET MISSILE UPGRADE
+shape_2 137   # LIGHTNING GRENADE
+shape_2_blue 138   # SUPER LIGHTNING GRENADE
+shape_3 29   # STEALTHY
+shape_3_blue 110   # SUPER STEALTH
+shape_4 59   # LIGHTNING GUN
+shape_4_blue 139   # KRYPTO LIGHT GUN
+shape_5 33   # CYBORG
+shape_5_blue 108   # SUPER CYBORG
+shape_6 170   # KILLER HOMING MISSILE TANK
+shape_6_blue 163   # SUPER HOMING MISSILE TANK
+
+[27]
+shape_1 38   # UZI 9MM
+shape_1_blue 112   # UZI 12MM
+shape_2 39   # GRENADES
+shape_2_blue 113   # SUPER GRENADES
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 40   # BAZOOKA
+shape_4_blue 114   # SUPAZOOKA
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 3   # BABY GATLING TANK
+shape_6_blue 144   # BABY ROCKET TANK
+
+[28]
+shape_1 52   # LASER RIFLE
+shape_1_blue 142   # LASER CANNON
+shape_2 54   # DAM BUSTER
+shape_2_blue 141   # SUPER DAM BUSTER
+shape_3 33   # CYBORG
+shape_3_blue 108   # SUPER CYBORG
+shape_4 53   # PULSE RIFLE
+shape_4_blue 140   # PULSE CANNON
+shape_5 35   # SUPER
+shape_5_blue 109   # SUPER SUPER BUDDIE
+shape_6 26   # MECH WALKER
+shape_6_blue 179   # MECHWALKER UPGRADE
+
+[29]
+shape_1 52   # LASER RIFLE
+shape_1_blue 142   # LASER CANNON
+shape_2 54   # DAM BUSTER
+shape_2_blue 141   # SUPER DAM BUSTER
+shape_3 34   # MEDIC
+shape_3_blue 105   # SUPER MEDIC
+shape_4 53   # PULSE RIFLE
+shape_4_blue 140   # PULSE CANNON
+shape_5 33   # CYBORG
+shape_5_blue 108   # SUPER CYBORG
+shape_6 26   # MECH WALKER
+shape_6_blue 179   # MECHWALKER UPGRADE
+
+[30]
+shape_1 52   # LASER RIFLE
+shape_1_blue 142   # LASER CANNON
+shape_2 178   # BADDIE
+shape_2_blue 141   # SUPER DAM BUSTER
+shape_3 106   # SUPER COMMANDO
+shape_3_blue 30   # COMMANDO
+shape_4 53   # PULSE RIFLE
+shape_4_blue 140   # PULSE CANNON
+shape_5 178   # BADDIE
+shape_5_blue 178   # BADDIE
+shape_6 16   # FLYING SAUCER
+shape_6_blue 16   # FLYING SAUCER
+
+[31]
+shape_1 52   # LASER RIFLE
+shape_1_blue 142   # LASER CANNON
+shape_2 54   # DAM BUSTER
+shape_2_blue 141   # SUPER DAM BUSTER
+shape_3 32   # NINJA
+shape_3_blue 107   # SUPER NINJA
+shape_4 53   # PULSE RIFLE
+shape_4_blue 140   # PULSE CANNON
+shape_5 33   # CYBORG
+shape_5_blue 108   # SUPER CYBORG
+shape_6 26   # MECH WALKER
+shape_6_blue 179   # MECHWALKER UPGRADE
+
+[32]
+shape_1 38   # UZI 9MM
+shape_1_blue 112   # UZI 12MM
+shape_2 39   # GRENADES
+shape_2_blue 113   # SUPER GRENADES
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 40   # BAZOOKA
+shape_4_blue 114   # SUPAZOOKA
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 2   # BABY TANK
+shape_6_blue 2   # BABY TANK
+
+[33]
+shape_1 38   # UZI 9MM
+shape_1_blue 112   # UZI 12MM
+shape_2 39   # GRENADES
+shape_2_blue 113   # SUPER GRENADES
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 40   # BAZOOKA
+shape_4_blue 114   # SUPAZOOKA
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 2   # BABY TANK
+shape_6_blue 3   # BABY GATLING TANK
+
+[34]
+shape_1 38   # UZI 9MM
+shape_1_blue 112   # UZI 12MM
+shape_2 37   # SHOTGUN
+shape_2_blue 46   # FIREBALL
+shape_3 32   # NINJA
+shape_3_blue 107   # SUPER NINJA
+shape_4 40   # BAZOOKA
+shape_4_blue 123   # THUNDERBALL
+shape_5 33   # CYBORG
+shape_5_blue 107   # SUPER NINJA
+shape_6 2   # BABY TANK
+shape_6_blue 5   # MEDIUM TANK
+
+[35]
+shape_1 38   # UZI 9MM
+shape_1_blue 112   # UZI 12MM
+shape_2 39   # GRENADES
+shape_2_blue 113   # SUPER GRENADES
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 40   # BAZOOKA
+shape_4_blue 114   # SUPAZOOKA
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 2   # BABY TANK
+shape_6_blue 3   # BABY GATLING TANK
+
+[36]
+shape_1 38   # UZI 9MM
+shape_1_blue 112   # UZI 12MM
+shape_2 39   # GRENADES
+shape_2_blue 113   # SUPER GRENADES
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 40   # BAZOOKA
+shape_4_blue 114   # SUPAZOOKA
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 2   # BABY TANK
+shape_6_blue 3   # BABY GATLING TANK
+
+[37]
+shape_1 38   # UZI 9MM
+shape_1_blue 112   # UZI 12MM
+shape_2 39   # GRENADES
+shape_2_blue 113   # SUPER GRENADES
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 40   # BAZOOKA
+shape_4_blue 114   # SUPAZOOKA
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 2   # BABY TANK
+shape_6_blue 3   # BABY GATLING TANK
+
+[38]
+shape_1 38   # UZI 9MM
+shape_1_blue 112   # UZI 12MM
+shape_2 39   # GRENADES
+shape_2_blue 113   # SUPER GRENADES
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 40   # BAZOOKA
+shape_4_blue 114   # SUPAZOOKA
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 2   # BABY TANK
+shape_6_blue 3   # BABY GATLING TANK
+
+[39]
+shape_1 38   # UZI 9MM
+shape_1_blue 112   # UZI 12MM
+shape_2 39   # GRENADES
+shape_2_blue 113   # SUPER GRENADES
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 40   # BAZOOKA
+shape_4_blue 114   # SUPAZOOKA
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 2   # BABY TANK
+shape_6_blue 3   # BABY GATLING TANK
+
+[40]
+shape_1 38   # UZI 9MM
+shape_1_blue 112   # UZI 12MM
+shape_2 39   # GRENADES
+shape_2_blue 113   # SUPER GRENADES
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 40   # BAZOOKA
+shape_4_blue 114   # SUPAZOOKA
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 2   # BABY TANK
+shape_6_blue 3   # BABY GATLING TANK
+
+[41]
+shape_1 38   # UZI 9MM
+shape_1_blue 112   # UZI 12MM
+shape_2 39   # GRENADES
+shape_2_blue 113   # SUPER GRENADES
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 40   # BAZOOKA
+shape_4_blue 114   # SUPAZOOKA
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 2   # BABY TANK
+shape_6_blue 3   # BABY GATLING TANK
+
+[42]
+shape_1 37   # SHOTGUN
+shape_1_blue 115   # SHOTGUN UPGRADE
+shape_2 48   # TIME BOMB
+shape_2_blue 116   # TIME BOMB UPGRADE
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 43   # GATLING GUN
+shape_4_blue 117   # GATLING CANNON
+shape_5 34   # MEDIC
+shape_5_blue 105   # SUPER MEDIC
+shape_6 144   # BABY ROCKET TANK
+shape_6_blue 4   # BABY TANDEM TANK
+
+[43]
+shape_1 118   # POCKET ROCKET
+shape_1_blue 119   # SUPER POCKET ROCKET
+shape_2 120   # NAPALM GRENADE
+shape_2_blue 121   # SUPER NAPALM GRENADE
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 47   # FLAME THROWER
+shape_4_blue 122   # FLAMEJET
+shape_5 32   # NINJA
+shape_5_blue 107   # SUPER NINJA
+shape_6 5   # MEDIUM TANK
+shape_6_blue 153   # MEDIUM STEALTH ROCKET TANK
+
+[44]
+shape_1 46   # FIREBALL
+shape_1_blue 123   # THUNDERBALL
+shape_2 124   # CLUSTER GRENADE
+shape_2_blue 125   # SUPER CLUSTER GRENADE
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 126   # 4-PACK ROCKET
+shape_4_blue 127   # SUPER 4-PACK ROCKET
+shape_5 33   # CYBORG
+shape_5_blue 108   # SUPER CYBORG
+shape_6 166   # TYRANT TANK ROCKET
+shape_6_blue 168   # KILLER TANK ROCKET
+
+[45]
+shape_1 56   # ICE GUN
+shape_1_blue 128   # LIQUID NITRO GUN
+shape_2 129   # ICE GRENADE
+shape_2_blue 130   # SUPER ICE GRENADE
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 60   # POWER ORB GUN
+shape_4_blue 131   # MULTI ORB GUN
+shape_5 29   # STEALTHY
+shape_5_blue 110   # SUPER STEALTH
+shape_6 14   # BABY ICE TANK
+shape_6_blue 153   # MEDIUM STEALTH ROCKET TANK
+
+[46]
+shape_1 58   # TAZAR
+shape_1_blue 132   # TAZAR UPGRADE
+shape_2 133   # SCATTER BOMB
+shape_2_blue 134   # SUPER SCATTER BOMB
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 57   # 4-PACK MISSILE
+shape_4_blue 135   # SUPER 4-PACK MISSILE
+shape_5 35   # SUPER
+shape_5_blue 109   # SUPER SUPER BUDDIE
+shape_6 18   # BABY HOVER TANK
+shape_6_blue 162   # SUPER HOVER TANK FLAME
+
+[47]
+shape_1 42   # POCKET MISSILE
+shape_1_blue 136   # POCKET MISSILE UPGRADE
+shape_2 137   # LIGHTNING GRENADE
+shape_2_blue 138   # SUPER LIGHTNING GRENADE
+shape_3 33   # CYBORG
+shape_3_blue 108   # SUPER CYBORG
+shape_4 59   # LIGHTNING GUN
+shape_4_blue 139   # KRYPTO LIGHT GUN
+shape_5 29   # STEALTHY
+shape_5_blue 110   # SUPER STEALTH
+shape_6 170   # KILLER HOMING MISSILE TANK
+shape_6_blue 165   # SUPER FLAME TANK
+
+[48]
+shape_1 52   # LASER RIFLE
+shape_1_blue 142   # LASER CANNON
+shape_2 54   # DAM BUSTER
+shape_2_blue 141   # SUPER DAM BUSTER
+shape_3 33   # CYBORG
+shape_3_blue 108   # SUPER CYBORG
+shape_4 53   # PULSE RIFLE
+shape_4_blue 140   # PULSE CANNON
+shape_5 35   # SUPER
+shape_5_blue 109   # SUPER SUPER BUDDIE
+shape_6 26   # MECH WALKER
+shape_6_blue 179   # MECHWALKER UPGRADE
+
+[49]
+shape_1 46   # FIREBALL
+shape_1_blue 123   # THUNDERBALL
+shape_2 120   # NAPALM GRENADE
+shape_2_blue 121   # SUPER NAPALM GRENADE
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 47   # FLAME THROWER
+shape_4_blue 122   # FLAMEJET
+shape_5 32   # NINJA
+shape_5_blue 107   # SUPER NINJA
+shape_6 159   # MEDIUM FLAME TANK
+shape_6_blue 167   # TYRANT TANK FLAME
+
+[50]
+shape_1 58   # TAZAR
+shape_1_blue 132   # TAZAR UPGRADE
+shape_2 137   # LIGHTNING GRENADE
+shape_2_blue 138   # SUPER LIGHTNING GRENADE
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 59   # LIGHTNING GUN
+shape_4_blue 139   # KRYPTO LIGHT GUN
+shape_5 33   # CYBORG
+shape_5_blue 108   # SUPER CYBORG
+shape_6 144   # BABY ROCKET TANK
+shape_6_blue 160   # MEDIUM ROCKET TANK
+
+[51]
+shape_1 39   # GRENADES
+shape_1_blue 113   # SUPER GRENADES
+shape_2 124   # CLUSTER GRENADE
+shape_2_blue 125   # SUPER CLUSTER GRENADE
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 120   # NAPALM GRENADE
+shape_4_blue 121   # SUPER NAPALM GRENADE
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 2   # BABY TANK
+shape_6_blue 5   # MEDIUM TANK
+
+[52]
+shape_1 129   # ICE GRENADE
+shape_1_blue 130   # SUPER ICE GRENADE
+shape_2 137   # LIGHTNING GRENADE
+shape_2_blue 138   # SUPER LIGHTNING GRENADE
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 133   # SCATTER BOMB
+shape_4_blue 134   # SUPER SCATTER BOMB
+shape_5 29   # STEALTHY
+shape_5_blue 110   # SUPER STEALTH
+shape_6 2   # BABY TANK
+shape_6_blue 5   # MEDIUM TANK
+
+[53]
+shape_1 40   # BAZOOKA
+shape_1_blue 114   # SUPAZOOKA
+shape_2 43   # GATLING GUN
+shape_2_blue 117   # GATLING CANNON
+shape_3 34   # MEDIC
+shape_3_blue 105   # SUPER MEDIC
+shape_4 47   # FLAME THROWER
+shape_4_blue 122   # FLAMEJET
+shape_5 33   # CYBORG
+shape_5_blue 108   # SUPER CYBORG
+shape_6 144   # BABY ROCKET TANK
+shape_6_blue 160   # MEDIUM ROCKET TANK
+
+[54]
+shape_1 126   # 4-PACK ROCKET
+shape_1_blue 127   # SUPER 4-PACK ROCKET
+shape_2 60   # POWER ORB GUN
+shape_2_blue 131   # MULTI ORB GUN
+shape_3 32   # NINJA
+shape_3_blue 107   # SUPER NINJA
+shape_4 53   # PULSE RIFLE
+shape_4_blue 140   # PULSE CANNON
+shape_5 33   # CYBORG
+shape_5_blue 108   # SUPER CYBORG
+shape_6 166   # TYRANT TANK ROCKET
+shape_6_blue 168   # KILLER TANK ROCKET
+
+[55]
+shape_1 118   # POCKET ROCKET
+shape_1_blue 119   # SUPER POCKET ROCKET
+shape_2 133   # SCATTER BOMB
+shape_2_blue 134   # SUPER SCATTER BOMB
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 126   # 4-PACK ROCKET
+shape_4_blue 127   # SUPER 4-PACK ROCKET
+shape_5 32   # NINJA
+shape_5_blue 107   # SUPER NINJA
+shape_6 168   # KILLER TANK ROCKET
+shape_6_blue 164   # SUPER ROCKET TANK
+
+[56]
+shape_1 42   # POCKET MISSILE
+shape_1_blue 136   # POCKET MISSILE UPGRADE
+shape_2 133   # SCATTER BOMB
+shape_2_blue 134   # SUPER SCATTER BOMB
+shape_3 32   # NINJA
+shape_3_blue 107   # SUPER NINJA
+shape_4 57   # 4-PACK MISSILE
+shape_4_blue 135   # SUPER 4-PACK MISSILE
+shape_5 29   # STEALTHY
+shape_5_blue 110   # SUPER STEALTH
+shape_6 170   # KILLER HOMING MISSILE TANK
+shape_6_blue 163   # SUPER HOMING MISSILE TANK
+
+[57]
+shape_1 51   # LASER
+shape_1_blue 51   # LASER
+shape_2 91   # ANKH
+shape_2_blue 91   # ANKH
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 61   # ARMAGEDDON BARREL
+shape_4_blue 61   # ARMAGEDDON BARREL
+shape_5 33   # CYBORG
+shape_5_blue 108   # SUPER CYBORG
+shape_6 151   # BABY HOVER TANK ROCKET
+shape_6_blue 161   # SUPER HOVER ROCKET TANK
+
+[58]
+shape_1 37   # SHOTGUN
+shape_1_blue 115   # SHOTGUN UPGRADE
+shape_2 40   # BAZOOKA
+shape_2_blue 114   # SUPAZOOKA
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 126   # 4-PACK ROCKET
+shape_4_blue 127   # SUPER 4-PACK ROCKET
+shape_5 35   # SUPER
+shape_5_blue 109   # SUPER SUPER BUDDIE
+shape_6 11   # MICROLITE
+shape_6_blue 15   # PLANE
+
+[59]
+shape_1 38   # UZI 9MM
+shape_1_blue 112   # UZI 12MM
+shape_2 40   # BAZOOKA
+shape_2_blue 114   # SUPAZOOKA
+shape_3 34   # MEDIC
+shape_3_blue 105   # SUPER MEDIC
+shape_4 59   # LIGHTNING GUN
+shape_4_blue 139   # KRYPTO LIGHT GUN
+shape_5 35   # SUPER
+shape_5_blue 109   # SUPER SUPER BUDDIE
+shape_6 15   # PLANE
+shape_6_blue 174   # COPTER GUNSHIP
+
+[60]
+shape_1 118   # POCKET ROCKET
+shape_1_blue 136   # POCKET MISSILE UPGRADE
+shape_2 133   # SCATTER BOMB
+shape_2_blue 134   # SUPER SCATTER BOMB
+shape_3 30   # COMMANDO
+shape_3_blue 106   # SUPER COMMANDO
+shape_4 57   # 4-PACK MISSILE
+shape_4_blue 135   # SUPER 4-PACK MISSILE
+shape_5 35   # SUPER
+shape_5_blue 109   # SUPER SUPER BUDDIE
+shape_6 174   # COPTER GUNSHIP
+shape_6_blue 175   # HARRIER
+
+[61]
+shape_1 133   # SCATTER BOMB
+shape_1_blue 134   # SUPER SCATTER BOMB
+shape_2 59   # LIGHTNING GUN
+shape_2_blue 139   # KRYPTO LIGHT GUN
+shape_3 32   # NINJA
+shape_3_blue 107   # SUPER NINJA
+shape_4 53   # PULSE RIFLE
+shape_4_blue 140   # PULSE CANNON
+shape_5 35   # SUPER
+shape_5_blue 109   # SUPER SUPER BUDDIE
+shape_6 175   # HARRIER
+shape_6_blue 176   # STEALTH HARRIER
+
+[62]
+shape_1 58   # TAZAR
+shape_1_blue 132   # TAZAR UPGRADE
+shape_2 40   # BAZOOKA
+shape_2_blue 114   # SUPAZOOKA
+shape_3 33   # CYBORG
+shape_3_blue 108   # SUPER CYBORG
+shape_4 52   # LASER RIFLE
+shape_4_blue 142   # LASER CANNON
+shape_5 29   # STEALTHY
+shape_5_blue 110   # SUPER STEALTH
+shape_6 8   # STEALTH BOMBER
+shape_6_blue 176   # STEALTH HARRIER
+
+[63]
+shape_1 46   # FIREBALL
+shape_1_blue 123   # THUNDERBALL
+shape_2 60   # POWER ORB GUN
+shape_2_blue 131   # MULTI ORB GUN
+shape_3 34   # MEDIC
+shape_3_blue 105   # SUPER MEDIC
+shape_4 57   # 4-PACK MISSILE
+shape_4_blue 135   # SUPER 4-PACK MISSILE
+shape_5 29   # STEALTHY
+shape_5_blue 110   # SUPER STEALTH
+shape_6 6   # BABY STEALTH TANK
+shape_6_blue 153   # MEDIUM STEALTH ROCKET TANK
+
+[64]
+shape_1 51   # LASER
+shape_1_blue 51   # LASER
+shape_2 52   # LASER RIFLE
+shape_2_blue 142   # LASER CANNON
+shape_3 34   # MEDIC
+shape_3_blue 105   # SUPER MEDIC
+shape_4 53   # PULSE RIFLE
+shape_4_blue 140   # PULSE CANNON
+shape_5 33   # CYBORG
+shape_5_blue 108   # SUPER CYBORG
+shape_6 179   # MECHWALKER UPGRADE
+shape_6_blue 16   # FLYING SAUCER
+
+[65]
+shape_1 38   # UZI 9MM
+shape_1_blue 112   # UZI 12MM
+shape_2 43   # GATLING GUN
+shape_2_blue 117   # GATLING CANNON
+shape_3 28   # INFUNTRY
+shape_3_blue 104   # SUPER INFUNTRY
+shape_4 126   # 4-PACK ROCKET
+shape_4_blue 127   # SUPER 4-PACK ROCKET
+shape_5 30   # COMMANDO
+shape_5_blue 106   # SUPER COMMANDO
+shape_6 0   # BIKE
+shape_6_blue 1   # MOTORBIKE

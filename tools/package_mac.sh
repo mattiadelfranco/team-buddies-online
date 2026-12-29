@@ -66,9 +66,11 @@ sh "$ROOT/tools/package_maker.sh" "$D" "$OUT"
 # maker/ like the TeamBuddies copy above is the launcher: the launchers up to 0.17.0 install no package with a folder
 # hd/. Newer ones take hd/<name> too: a later release can move them there. They are not in maker/id.txt.
 for f in "$ROOT"/hd/*; do case "$f" in *.md) ;; *) cp "$f" "$D/maker/" ;; esac; done
+cp "$ROOT"/levels/*.txt "$D/maker/"            # the game's maps and their rules, there for the same reason
+for f in "$ROOT"/values/*.txt; do cp "$f" "$D/maker/values_$(basename "$f")"; done   # the battles' numbers (values/), as hd/
 MAKER=$(cd "$D" && find maker -type f)
 find "$D" -type f -exec chmod 644 {} +
-for f in $GAMES TeamBuddies TeamBuddiesLauncher maker/make_game maker/recomp maker/bin/clang maker/bin/ld64.lld; do chmod 755 "$D/$f"; done
+(cd "$D" && chmod 755 $GAMES TeamBuddies TeamBuddiesLauncher maker/make_game maker/recomp maker/bin/*) # maker/bin/ holds only programs
 
 # exactly these files, nothing else
 { printf '%s\n' $GAMES TeamBuddies TeamBuddiesLauncher libSDL3.0.dylib libMoltenVK.dylib CHANGELOG.md LICENSE PLAYING.md README.txt $MAKER; ls "$ROOT/licenses" | sed 's|^|licenses/|'; } | sort > "$STAGE/expected"

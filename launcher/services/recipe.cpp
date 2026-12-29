@@ -315,7 +315,7 @@ bool Disc::open(std::string& err) {
             if (at + 33 + len > 2048) break;
             const std::string name((const char*)s + at + 33, len);
             if (name.compare(0, 11, "BUDDIES.DAT") == 0) { m_dat = word(s + at + 2); m_dat_size = word(s + at + 10); }
-            else if (name.compare(0, 11, "SCES_029.86") == 0) m_levels = 513; // the levels' first entry (DAT_LEVELS in game/console/cdrom.cpp)
+            else if (name.compare(0, 11, "SCES_029.86") == 0) m_levels = 513; // the levels' first entry (archive::LEVELS in game/data/archive.h)
         }
     }
     if (!m_dat || !m_levels) { err = "this is not a Team Buddies disc the game knows"; return false; }
@@ -470,7 +470,7 @@ bool make(const std::vector<u8>& package, const Source& disc, Made& out, std::st
         out.media.emplace_back(what, std::move(d));
         return true;
     };
-    if (!m.loading.empty() && !add(0, 0, named(k_loading))) return false;
+    if (m.loading && !add(0, 0, named(k_loading))) return false;
     if (!m.song.empty() && !add(1, 0, m.song)) return false;
     std::sort(m.textures.begin(), m.textures.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
     for (size_t i = 0; i < m.textures.size(); i++)

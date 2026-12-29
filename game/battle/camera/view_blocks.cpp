@@ -1,10 +1,10 @@
-// view_blocks.cpp - the rewrite, family OURS_VIEW: which blocks of the map a view sees. A block is 8 x 8 squares of
+// view_blocks.cpp - which blocks of the map a view sees. A block is 8 x 8 squares of
 // ground. What is drawn goes by it, and so do the rules (ENG 8008E7E8: is this place in view): an effect nobody could
 // see is not made, and one that is made takes random numbers. So every machine must find the same blocks.
 //
 // They are kept in one way for every size of map: a bit for each block, as many whole rows of blocks as fit in a word.
 // The game had two words for the 64 blocks of its maps, in the scratchpad (1F8003F8) and at 800C0444; nothing looks at
-// those any more, its routines that did come here (recomp/map_size.inc).
+// those any more, its routines that did come here.
 #include "game/hud/big_word.h"
 #include "view_camera.h"
 #include "view_frame.h"
@@ -79,6 +79,18 @@ void find_blocks(view_ours::BlockHeight height) {
 }
 
 } // namespace
+
+// What the game finds out of a view before the first thing it draws of its scene, and nothing of what comes after
+void view_ours::find_what_is_seen(u32 view) {
+    const u32 VIEW_BEING_BUILT = ra(0x800C04B4u);   // the rules read it too: a unit near a vehicle asks whose view it is (ENG 80057690)
+    const u32 SKY_PARTS = 0x1F800380u;              // u16, a bit for each part of the sky that shows
+    const u16 NO_PART = 0, EVERY_PART = 0xFFFF;
+    mem_write32(VIEW_BEING_BUILT, view);
+    find_blocks(view_ours::AS_ITS_GROUND);
+    // a camera that looks past the whole map sees nothing but sky
+    mem_write16(SKY_PARTS, view_blocks::any() ? NO_PART : EVERY_PART);
+    view_blocks::add_to_all_views();
+}
 
 bool view_ours::Blocks::has(u32 number) const {
     const u32 in_word = rows_in_word() * MAP_BW;
@@ -166,34 +178,20 @@ bool holds(u32 place) {
 
 } // namespace view_blocks
 
-// ---------------------------------------------------------------- the game's routines
-// ENG 800A75EC (0: each block is as high as its ground, else as high as what may stand or fly over it)
-void view_ours::find_blocks_in_view(CPU* c) { find_blocks(c->r[4] ? AS_THINGS_OVER_IT : AS_ITS_GROUND); }
-
-// In place of ENG 800A59B8 (where the view lies on the screen, its camera, the view), which draws a view's scene: only
-// what it finds out before the first thing it draws
-void view_blocks_only(CPU* c) {
-    const u32 VIEW_BEING_BUILT = ra(0x800C04B4u);   // the rules read it too: a unit near a vehicle asks whose view it is (ENG 80057690)
-    const u32 SKY_PARTS = 0x1F800380u;              // u16, a bit for each part of the sky that shows
-    const u16 NO_PART = 0, EVERY_PART = 0xFFFF;
-    mem_write32(VIEW_BEING_BUILT, c->r[6]);
-    find_blocks(view_ours::AS_ITS_GROUND);
-    // a camera that looks past the whole map sees nothing but sky
-    mem_write16(SKY_PARTS, view_blocks::any() ? NO_PART : EVERY_PART);
-    view_blocks::add_to_all_views();
-}
-
-// In place of ENG 800A2EF0, which draws a step of the battle and waits for the screen: every view's camera moves as it does
-// there, for the player's stick means what the camera makes of it, it is found out which blocks are seen, and a word like
+// ---------------------------------------------------------------- a picture that is not drawn
+// In place of battle::make_picture, which draws a step and waits for the screen: every view's camera moves as it does there,
+// for the player's stick means what the camera makes of it, it is found out which blocks are seen, and a word like
 // READY or YOU WIN has been there for a picture more: a turn that goes another way the second time can end with another word
 void picture_for_rules(CPU* c) {
     view_blocks::forget_all_views();
     for (u32 i = 0; i < setup::views(MATCH_SETUP); i++) {
         const u32 link = view_link_at(i);
-        view_ours::go_on(c, view_link::picture(link), view_link::camera(link), view_link::view(link), view_ours::NOT_DRAWN);
-        c->r[6] = view_link::view(link);
-        view_blocks_only(c);
+        view_ours::go_on(c, view_link::picture(link), view_link::camera(link), view_link::view(link));
+        view_ours::find_what_is_seen(view_link::view(link));
         big_word::go_on(view_link::view(link));
     }
     view_blocks::give_all_views();
 }
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void view_ours::find_blocks_in_view(CPU* c) { find_blocks(c->r[4] ? AS_THINGS_OVER_IT : AS_ITS_GROUND); }      // ENG 800A75EC

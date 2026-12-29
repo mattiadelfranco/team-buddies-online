@@ -10,12 +10,16 @@
 // the pads in a battle), and the buddy's place in the team's list
 // in the four shape buttons. After netplay_sync every machine takes it off that player's pad and
 // carries it out at the same frame. It waits up to a second for the game to allow the change (thrown about, the 6 ticks).
+#include "game/battle/match/battle_program.h"
+#include "game/battle/buddies/units.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/physics/bodies.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/online/snapshot.h"
 #include "game/battle/weapons/weapon_set.h"
+#include "input_routines.h"
 #include <mutex>
 #include <map>
 
@@ -47,7 +51,7 @@ BuddyPods s_pods;
 int s_hot = -1;
 
 bool in_battle() {
-    return mem_read32(BATTLE_STATE) == 1 && rec_loaded_overlays().find("GAME") != std::string::npos;
+    return mem_read32(BATTLE_STATE) == 1 && battle_is_loaded();
 }
 
 int pod_at(int x, int y) { // s_mx held; its index, -1 none
@@ -118,30 +122,13 @@ void buddy_pick_apply(AllPads& pads, int frames) {
     }
 }
 
-// ---------------------------------------------------------------- the game's code calls these (recomp/region_pal.inc)
-// calls one of the game's own routines in the middle of another, which finds its registers as they were
-static void call_between(u32 routine, u32 a0, u32 a1, u32 a2, u32 a3) {
-    CPU* c = &g_cpu;
-    const CPU keep = *c;
-    c->r[29] -= 128;
-    c->r[4] = a0;
-    c->r[5] = a1;
-    c->r[6] = a2;
-    c->r[7] = a3;
-    c->r[31] = ra(0x80055BD8u);
-    rt_call(c, routine);
-    for (int i = 0; i < 32; i++) c->r[i] = keep.r[i];
-    c->hi = keep.hi;
-    c->lo = keep.lo;
-    c->escape = keep.escape;
-}
-
+// ---------------------------------------------------------------- what the battle asks of it
 // the weapon asked for goes into the unit's hands, as the game does it when a Buddy picks one up
 static void give_weapon(u32 u) {
     if (g_quick.give < 0 || !g_quick.on || netplay_active() || unit_of_player(0) != u) return;
     int& ticks = s_steered[u];
     if (ticks > GIVE_TICK || ++ticks <= GIVE_TICK || mem_read32(u + UNIT_IN_HAND)) return;
-    call_between(ra(0x80077C00u), u, (u32)weapon_set_place(g_quick.give), 0, 1);
+    bodies::take_weapon(&g_cpu, u, (u8)weapon_set_place(g_quick.give), false, true);
     plog("give: weapon %d to a Buddy of player 1, now holding %08X\n", g_quick.give, mem_read32(u + UNIT_IN_HAND));
 }
 
@@ -153,7 +140,7 @@ static void give_ride(u32 u) {
     for (u32 place = game_list::first(VEHICLES); place != game_list::END; place = game_list::next(VEHICLES, place)) {
         const u32 one = mem_read32(RECORDS_AT) + place * vehicle_size();
         if (vehicle::number(one) != (u32)g_quick.ride || vehicle::riders(one)) continue;
-        call_between(ra(0x80057CC0u), u, one, DRIVERS_SEAT, 0);
+        unit_get_in(u, one, DRIVERS_SEAT);
         plog("ride: a Buddy of player 1 into vehicle %d at %08X\n", g_quick.ride, one);
         return;
     }

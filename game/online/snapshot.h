@@ -10,9 +10,9 @@
 // It can be put back only in the battle it was taken in (same program, same level loaded, same teams), in the run it
 // was taken in or in another one that has reached a step of that battle.
 //
-// Not kept: the memory cards (a battle does not use them), a custom level's own song (it plays on from where it is),
+// Not kept: a custom level's own song (it plays on from where it is),
 // what the sound device still has to play, the notes for fine screen positions (they are checked against the value
-// before use). What is seen comes back with the picture memory.
+// before use), and what is seen: the window keeps its picture until the next step draws one.
 #pragma once
 #include "game/console/psx.h"
 #include <deque>
@@ -67,16 +67,10 @@ struct Snap {
 // each module's values, in the order they are kept
 void cpu_snap(Snap& s);
 void mem_snap(Snap& s);
-void sched_snap(Snap& s);   // the events, interrupts, timers and DMA
 void gte_snap(Snap& s);
-void sio_snap(Snap& s);
-void bios_snap(Snap& s);
-void spu_snap(Snap& s);
-void gpu_snap(Snap& s);
-void cd_snap(Snap& s);
-void mdec_snap(Snap& s);
+void battle_voices_snap(Snap& s);   // after the memory: the voices' sounds are known by it
+void battle_music_snap(Snap& s);
 void pad_tape_snap(Snap& s); // test harness: where a played file of pads is
-void platform_loading_snap(Snap& s); // whether a load is under way
 void netplay_snap(Snap& s); // the session's frame, and who is out of it
 void online_series_snap(Snap& s); // who won the session's battles so far
 void session_battle_snap(Snap& s); // the session's battle, and whose its teams are

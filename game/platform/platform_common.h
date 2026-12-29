@@ -3,6 +3,8 @@
 // (keyboard map, controllers, scripted test input) and the hotkeys.
 #pragma once
 #include "game/console/psx.h"
+#include "shared/game_exit.h"
+#include "game/hud/toy_picture.h"
 
 // ---------------------------------------------------------------- provided by each platform layer
 long long plat_ticks();               // monotonic clock
@@ -21,14 +23,12 @@ bool plat_mouse(int& x, int& y, bool& left); // the pointer over the focused win
 u16 bind_bit(int a);                  // the pad button of BindAction a (0 for fast-forward)
 bool bind_key_held(int a);            // one of BindAction a's keys is held
 bool bind_mouse_held(int a);          // the same, of its mouse buttons alone (not the wheel)
-// team_name.cpp: TEAM EDIT's name is typed on the keyboard. The buttons its keys are for now (used: a key was pressed), once a
-// vblank; and whether key k is one of them, and so none of the pad's
-u16 team_name_poll(bool focus, bool& used);
-bool team_name_key(int k);
 extern bool g_pad_fast;               // a controller holds the fast-forward button (gamepad_poll)
 
 // ---------------------------------------------------------------- shared (platform_common.cpp)
+[[noreturn]] void graphics_end(GameExit code, const char* fmt, ...); // the game can't be drawn: why goes to the log, the launcher tells the player
 bool hidden_run();                    // TB_HIDDEN: no window, sound or message boxes (test harness)
+bool undrawn_run();                   // TB_RENDERER=software: nothing is drawn (tests on a machine without a graphics card)
 void hotkey(int f, bool shift = false); // F1..F12 pressed (f = 1..12), with Shift held or not
 void platform_mouse_wheel(int notches); // the wheel turned: > 0 up (away from the player), < 0 down
 void poll_input();                    // keyboard, controllers and scripted input -> g_pads, at every pump
@@ -71,12 +71,15 @@ void notice_show(const char* text, int seconds = 6);
 // one chip that changes in place (a wait's countdown), text as in notice_show: shown while it is set again (it goes
 // by itself 2 s after the last time); nullptr or "" takes it away (it fades out)
 void notice_status(const char* text);
+// words of the port's own over the picture in the launcher's language, as Latin-1 (notice_words.inc); English when it has none
+std::string in_players_language(const std::string& english);
 const FpsOverlay* notice_overlay(int window_w, int window_h); // nullptr while there is none
 
 // --- online_pause.cpp: the battle's pause menu (START or the menu button over the picture, keys, pad or mouse) ---
 // Online and in the launcher's battle against the computer it is this player's alone and the battle goes on; in the
 // other battles the game waits while it is open.
 void online_pause_input();                                       // every frame, before netplay_sync: the local pad
+void online_pause_pads();                                        // every frame, after it: the menu opens when a player's pad is missing
 const FpsOverlay* online_pause_overlay(int window_w, int window_h); // the menu, or the menu button; nullptr: neither
 bool online_pause_open();                                        // the menu is open
 bool battle_over();                                              // the battle has ended, its last screen is up
@@ -122,21 +125,11 @@ struct BuildBoxView {
     bool operator==(const BuildBoxView& o) const { return row == o.row && hot == o.hot && team == o.team && auto_on == o.auto_on && list == o.list; }
 };
 const int BUILD_ROWS = 7;
-// the game's pictures as read from VRAM (premultiplied RGBA, w x h texels; empty: not found): 0 the crate's face,
-// 1-6 the items of rows 1-6, 7 the free build globe
-struct BuildIcon {
-    int w = 0, h = 0;
-    std::vector<u32> px;
-    int toy = -1;       // the toy it stands for, the name of its sprite and the CRC-32 of the sprite's words in VRAM (hd_item)
-    char name[9] = {};
-    u32 crc = 0;
-};
-const int BUILD_ICONS = 8;
-bool build_icon_crop(BuildIcon& i); // without its empty border, so that every item fills its place alike; false: nothing in it
-bool build_hud_rising(int sprite, int x, int z, BuildIcon& out, int& team); // the item's picture that goes up from the pad near (x, z), and its team
-bool build_hud_toy_picture(int toy, BuildIcon& out);   // the game's picture of a toy, cropped (this map's: false if it has none)
-bool build_hud_item_picture(int item, BuildIcon& out); // of the item a team builds (1 to 11)
-struct BuildIcons { BuildIcon icon[BUILD_ICONS]; unsigned version = 0; };
+// the picture that the battle has for a toy
+ToyPicture build_hud_rising(int sprite, int x, int z, int& team); // of the item that goes up from the pad near (x, z), and its team
+ToyPicture build_hud_toy_picture(int toy);
+ToyPicture build_hud_item_picture(int item);                      // of the item a team builds (1 to 11)
+struct BuildIcons { ToyPicture row[BUILD_ROWS]; unsigned version = 0; }; // of the rows' items; the first has none
 struct BuildBoxRects { int x[2 + BUILD_ROWS], y[2 + BUILD_ROWS], w[2 + BUILD_ROWS], h[2 + BUILD_ROWS]; int n = 0; }; // window pixels
 // hud_modern.cpp: the boxes ending at anchor[0] (x), centred on anchor[1]..anchor[2] (y), fractions of the picture
 const FpsOverlay* hud_modern_build_box(int ww, int wh, const BuildBoxView& v, const BuildIcons& icons, const float anchor[3],

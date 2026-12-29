@@ -1,5 +1,5 @@
 // module.cpp - compiled with the recompiled code into the library that TB_ENGINE programs load (game_module.cpp). It
-// must need nothing but rec.h and the compiler: players have no system headers (tools/build_module.sh).
+// must need nothing but routines.h and the compiler: players have no system headers (tools/build_module.sh).
 #include "rec_funcs.h"
 
 #ifdef _WIN32

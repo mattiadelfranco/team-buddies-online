@@ -4,7 +4,11 @@
 // The game keeps both files as records of 32-bit numbers (25 a weapon, 27 a shot and a class word after the last
 // shot) and turns the ones a battle needs into its own structures (GAME 801044B4, 80107588). The set names the numbers
 // it changes; the record the game reads is then a copy with them, in the port's memory. Nothing of the disc is in a set.
+#include "weapon_routines.h"
 #include "weapon_set.h"
+#include "game/battle/crates/big_pad_routines.h"
+#include "game/data/disc_files.h"
+#include "game/data/bundles.h"
 #include "game/battle/memory/game_records.h"
 #include <algorithm>
 #include <cstdio>
@@ -12,7 +16,6 @@
 #include <cstring>
 #include <map>
 #include <mutex>
-#include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "shared/settings.h"
@@ -23,17 +26,17 @@
 namespace {
 
 const int WEAPONS = 89, SHOTS = 82, WEAPON_WORDS = 25, SHOT_WORDS = 27, CLASS = SHOT_WORDS;   // CLASS: the shot's class word
-// not numbers of the record: the weapon whose sounds this one has (weapon_set_sound), and two things the game decides by
+// not numbers of the record: the weapon whose sounds this one has (weapon_set_sounds_of), and two things the game decides by
 // the weapon's number when it makes it for a battle (weapon_set_weapon_end)
 const int SOUND = -2, LASTING = -3, UPGRADED = -4, THROWN = -5;   // THROWN: weapon_set_thrown
-// and of a shot: the shots whose effects it has, which the game picks by the shot's number (weapon_set_effect)
+// and of a shot: the shots whose effects it has, which the game picks by the shot's number (weapon_set_shot_known_as)
 const int TRAIL = -6, LAUNCH = -7, END = -8;
 // and the folder of the game's files a weapon looks like (weapon_set_weapon)
 const int FOLDER = -9, FOLDERS = 62;
 // A new weapon, shot or toy, one that takes no place of the game's: its number in a set is past the game's last, and it
 // is kept at a place the game's tables have and no battle of the disc uses. LIKE: the game's one its record starts as.
 const int NEW = tbmap::NEW_TOYS, LIKE = -10;
-// and of a shot: the game's shot whose model it is drawn as while it flies (weapon_set_trail)
+// and of a shot: the game's shot whose model it is drawn as while it flies (weapon_set_shot_known_as)
 const int MODEL = -11;
 const int k_new_weapons[NEW] = {29, 34, 35, 47}, k_new_shots[NEW] = {35, 44, 45, 71};
 const int k_new_toys[NEW] = {tbmap::toy_place(180), tbmap::toy_place(181), tbmap::toy_place(182), tbmap::toy_place(183)};
@@ -523,7 +526,6 @@ static void host_set() {
     std::lock_guard<std::mutex> lock(s_host_mtx);
     s_host.change++;
     s_host.numbers = s_numbers;
-    s_host.custom = s_on;
 }
 static void set_read(const std::string& list);
 void weapon_set_init() {
@@ -783,20 +785,13 @@ static std::vector<int> vehicle_icons(u32 file) {
     return icons;
 }
 
-// ENG 80073FE4 (a0: TOYS.BIN: class, number in its class, picture) makes the game's table of toys. A weapon toy of the
+// The game's table of toys is about to be made from TOYS.BIN (class, number in its class, picture). A weapon toy of the
 // game's becomes the set's weapon, a vehicle's the set's vehicle, with its picture.
-void weapon_set_toys(CPU* c) {
+void weapon_set_change_toys(u32 file) {
     folders_back();   // a battle begins: the index as the game has it
-    // A set is played with the HD graphics alone: what it makes of a weapon's look is drawn there. The launcher asks
-    // for them before such a battle, and online no START comes while a player has them off (netplay.cpp). A battle
-    // started by hand without them does not begin.
-    if (!netplay_active() && (s_level || (g_quick.on && s_on)) && !settings_hd(g_settings)) {
-        plog("weapons: a battle with a weapon set needs the HD graphics, which are off: not started\n");
-        platform_request_quit();
-    }
     const Toys* toys = toys_now();
     if (!toys) return;
-    const u32 file = c->r[4], count = mem_read32(file);
+    const u32 count = mem_read32(file);
     const std::vector<int> icons = vehicle_icons(file);   // before any toy is changed
     for (const auto& [id, toy] : *toys) {
         const u32 at = file + FILE_TOYS + FILE_TOY_BYTES * (u32)id;
@@ -816,6 +811,7 @@ void weapon_set_toys(CPU* c) {
         if (icon >= 0) mem_write32(at + FILE_ICON, (u32)icon);
     }
 }
+void weapon_set_toys(CPU* c) { weapon_set_change_toys(c->r[4]); }   // ENG 80073FE4
 
 std::map<int, PowerupToy> weapon_set_powerups() {
     std::map<int, PowerupToy> out;
@@ -824,47 +820,23 @@ std::map<int, PowerupToy> weapon_set_powerups() {
     return out;
 }
 
-// The end of ENG 800742E8, which gives the toys of the battle their names in the game's language, 32 bytes each
-// (+16 of a toy's 24 bytes in the table at ENG 800BE820): the set's names over them.
-void weapon_set_names_end(CPU*) {
-    const Toys* toys = toys_now();
-    if (!toys) return;
-    const u32 table = mem_read32(ra(0x800BC32Cu)), count = mem_read32(ra(0x800BC328u)), setting = mem_read32(ra(0x8004A9C4u));
-    const int lang = setting == 2 || setting == 4 ? 2 : setting == 1 || setting == 3 ? 1 : 0;   // as the routine picks its text
-    if (!table) return;
-    for (const auto& [id, toy] : *toys) {
-        const u32 name = (u32)id < count ? mem_read32(table + 24 * (u32)id + 16) : 0;
-        const std::string& own = toy.name[lang].empty() && toy.fresh ? toy.name[0] : toy.name[lang];   // a new toy: never the place's name
-        if (!name || own.empty()) continue;
-        const std::string text = "_C" + own + "\n";   // as the game's own: its mark for a centred line first
-        for (size_t i = 0; i <= text.size(); i++) mem_write8(name + (u32)i, (u8)text.c_str()[i]);
-    }
-}
-
 // A weapon's model in hand, its Buddy's poses and its toy's files are a folder of BUDDIES.DAT, entry FOLDER_ENTRY + the
 // first number of the weapon's record. The game has more folders than weapons that use them. For a weapon the set gives
-// another folder, the entry of its own in the game's copy of the BUDDIES.DAT index (sector and size, 8 bytes an entry)
-// says where the other one is, until the next battle's toys are read (weapon_set_toys).
-static const u32 DAT_INDEX = ra(0x80043B60u), FOLDER_ENTRY = 1059;
-static std::map<u32, std::pair<u32, u32>> s_folder_was;   // the index entries changed, as the game had them
+// another folder, the game gets the other one's file for its own (disc_files.h), until the next battle's toys are read
+// (weapon_set_toys).
+static const u32 FOLDER_ENTRY = 1059;
+static std::vector<u32> s_folders_changed;   // the files that are another folder's
 
 static void folders_back() {
-    for (const auto& [entry, was] : s_folder_was) {
-        mem_write32(DAT_INDEX + 8 * entry, was.first);
-        mem_write32(DAT_INDEX + 8 * entry + 4, was.second);
-    }
-    s_folder_was.clear();
+    for (const u32 file : s_folders_changed) restore_disc_file(file);
+    s_folders_changed.clear();
 }
 
 static void folder_from(u32 own, u32 other) {
-    if (own >= (u32)FOLDERS || own == other) return;
-    const u32 at = DAT_INDEX + 8 * (FOLDER_ENTRY + own), from = DAT_INDEX + 8 * (FOLDER_ENTRY + other);
-    const auto was = s_folder_was.find(FOLDER_ENTRY + other);   // the other one's own place, if it was changed too
-    const u32 sector = was != s_folder_was.end() ? was->second.first : mem_read32(from);
-    const u32 size = was != s_folder_was.end() ? was->second.second : mem_read32(from + 4);
-    s_folder_was.emplace(FOLDER_ENTRY + own, std::make_pair(mem_read32(at), mem_read32(at + 4)));
-    mem_write32(at, sector);
-    mem_write32(at + 4, size);
+    std::vector<u8> bytes;
+    if (own >= (u32)FOLDERS || own == other || !disc_file(FOLDER_ENTRY + other, bytes)) return;
+    replace_disc_file(FOLDER_ENTRY + own, std::move(bytes));
+    s_folders_changed.push_back(FOLDER_ENTRY + own);
 }
 
 // Weapon `number` is about to be made from this record of WEAPONS.BIN: the one to make it from, with the set's numbers
@@ -902,15 +874,19 @@ void weapon_set_weapon_end(CPU* c) {   // the end of GAME 801044B4 (a2 the weapo
     weapon_type::flags.set(type, weapon_set_marks(weapon::number(type), weapon_type::flags(type)));
 }
 
-// GAME 8010BA54, where a shot leaves (s4 the weapon, v0 its number): the game throws the shots of some weapons, the
-// grenades' and the like, at the weapon's own angle whatever the aim's height, and picks them by number. v0 becomes
-// the grenades' number for a weapon the set has thrown, and one that is not thrown for a weapon it has not.
-void weapon_set_thrown(CPU* c) {
-    const std::vector<Change>* changes = changes_of(false, (int)weapon::number(c->r[20]));
-    if (!changes) return;
-    if (const int like = like_of(changes); like >= 0) c->r[2] = (u32)like;   // a new weapon: as the one it is like, unless the set says
-    for (const Change& ch : *changes) if (ch.word == THROWN) c->r[2] = ch.value ? 2u : 0u;
+// The game throws the shots of some weapons, the grenades' and the like, at the weapon's own angle whatever the aim's
+// height, and picks them by number: the grenades' for a weapon the set has thrown, and one that is not thrown for a weapon
+// it has not.
+u32 weapon_set_thrown_as(u32 number) {
+    constexpr u32 GRENADES = 2, NOT_THROWN = 0;
+    const std::vector<Change>* changes = changes_of(false, (int)number);
+    if (!changes) return number;
+    if (const int like = like_of(changes); like >= 0) number = (u32)like;   // a new weapon: as the one it is like, unless the set says
+    for (const Change& ch : *changes) if (ch.word == THROWN) number = ch.value ? GRENADES : NOT_THROWN;
+    return number;
 }
+// where a shot leaves: s4 the weapon's type, v0 its number
+void weapon_set_thrown(CPU* c) { c->r[2] = weapon_set_thrown_as(weapon::number(c->r[20])); }   // GAME 8010BA54
 
 // The same for a shot, from its record in PROJECTILES.BIN and its class word
 ShotRow weapon_set_shot_row(u32 number, const ShotRow& of_disc) {
@@ -928,48 +904,53 @@ void weapon_set_shot(CPU* c) {   // GAME 80107588
     c->r[6] = of_set.kind;
 }
 
-// The effects of a shot are the game's choice by the shot's number, in three places that have just read it: v1 at GAME
-// 8010BE04, what a shot leaves behind as it flies; a0 at ENG 800859BC, what shows where it leaves the weapon; v1 at
-// GAME 8010C83C, what shows where it ends. The set gives a shot the number of the shot whose effect it has.
-static void effect_of(u32& number, int which) {
-    if (const std::vector<Change>* changes = changes_of(true, (int)number))
-    {
-        for (const Change& ch : *changes) if (ch.word == which) { number = (u32)ch.value; return; }
-        if (const int like = like_of(changes); like >= 0) number = (u32)like;   // a new shot: those of the one it is like
+// The fields of a set that say which of the game's shots a shot is taken for in this aspect, the first that is there. What
+// it is drawn as comes before what it is like for its trail too: some of the game's shots are nothing but their light.
+static std::vector<int> words_of(ShotAspect aspect) {
+    switch (aspect) {
+    case ShotAspect::BEHAVIOUR: return {LIKE};
+    case ShotAspect::DRAWN_AS: return {MODEL, LIKE};
+    case ShotAspect::TRAIL: return {TRAIL, MODEL, LIKE};
+    case ShotAspect::LAUNCH_EFFECT: return {LAUNCH, LIKE};
+    case ShotAspect::END_EFFECT: return {END, LIKE};
     }
+    return {};
 }
-// The game's shot whose model in flight shot `shot` has by the set, -1: its own. A new shot: that of the one it is like.
+u32 weapon_set_shot_known_as(u32 number, ShotAspect aspect) {
+    const std::vector<Change>* changes = changes_of(true, (int)number);
+    if (!changes) return number;
+    for (const int word : words_of(aspect))
+        for (const Change& ch : *changes) if (ch.word == word) return (u32)ch.value;
+    return number;
+}
+// The game's shot whose model in flight shot `shot` has by the set, -1: its own
 static int model_of(int shot) {
-    const std::vector<Change>* changes = changes_of(true, shot);
-    if (!changes) return -1;
-    for (const Change& ch : *changes) if (ch.word == MODEL) return ch.value;
-    return like_of(changes);
+    const int model = (int)weapon_set_shot_known_as((u32)shot, ShotAspect::DRAWN_AS);
+    return model == shot ? -1 : model;
 }
 
 // The model a shot is drawn as in flight is the game's choice by the shot's number: a table of a place in the list of
 // loaded models for each shot, which the loader of a weapon's folder fills for that weapon's shot (ENG 800A37D0).
 // A shot the set gives another's model gets that one's place, here where one leaves its weapon.
 static const u32 MODEL_RECORDS = ra(0x800BE0E4u), MODEL_KINDS = ra(0x800BE56Cu), KIND_WEAPONS = 16, KIND_SHOTS = 20;
-static void shot_model(int shot) {
-    const int model = model_of(shot);
+void weapon_set_place_shot_model(u32 number) {
+    const int model = model_of((int)number);
     const u32 of_shots = mem_read32(MODEL_KINDS + KIND_SHOTS);
-    if (model < 0 || shot >= SHOTS || !of_shots) return;
+    if (model < 0 || number >= (u32)SHOTS || !of_shots) return;
     const s16 place = (s16)mem_read16(of_shots + 2 * (u32)model);
-    if (place > 0) mem_write16(of_shots + 2 * (u32)shot, (u16)place);
+    if (place > 0) mem_write16(of_shots + 2 * number, (u16)place);
 }
 
-void weapon_set_trail(CPU* c) {
-    shot_model((int)c->r[3]);
-    effect_of(c->r[3], TRAIL);
+// The same for the game's own routines, which have just read the shot's number into v1: where a shot gets what it leaves
+// behind as it flies, and where it ends.
+void weapon_set_trail(CPU* c) {   // GAME 8010BE04
+    weapon_set_place_shot_model(c->r[3]);
+    c->r[3] = weapon_set_shot_known_as(c->r[3], ShotAspect::TRAIL);
 }
-u32 weapon_set_launch_effect_of(u32 number) {
-    effect_of(number, LAUNCH);
-    return number;
-}
-void weapon_set_end_effect(CPU* c) { effect_of(c->r[3], END); }
+void weapon_set_end_effect(CPU* c) { c->r[3] = weapon_set_shot_known_as(c->r[3], ShotAspect::END_EFFECT); }   // GAME 8010C83C
 
 // The weapon whose sounds a weapon has: another one's when the set says so
-static u32 sounds_of(u32 weapon) {
+u32 weapon_set_sounds_of(u32 weapon) {
     if (const std::vector<Change>* changes = changes_of(false, (int)weapon))
     {
         for (const Change& ch : *changes) if (ch.word == SOUND) return (u32)ch.value;
@@ -977,14 +958,6 @@ static u32 sounds_of(u32 weapon) {
     }
     return weapon;
 }
-
-// SYS 8004033C (a3 the weapon): every sound of a weapon, the shot's, the one that lasts while it fires, the hit's, is
-// chosen there by the weapon's number alone.
-void weapon_set_sound(CPU* c) { c->r[7] = sounds_of(c->r[7] & 0xFFFFu); }
-
-// SYS 8003F8A0: a battle loads the sounds of its weapons only. v1 is where the game reads which sounds weapon a1
-// needs, in the table at a3 of a byte a weapon: those of the weapon it sounds like.
-void weapon_set_sound_load(CPU* c) { c->r[3] = c->r[7] + sounds_of(c->r[5]); }
 
 // The weapon a mesh that is drawn belongs to, -1 none. The game keeps what it loaded of each folder of its files in one
 // piece, a model's meshes after the folder's record: the table at ENG 800C05D8 has the records, the one at 800C0A60 + 16
@@ -1043,7 +1016,6 @@ const WeaponLook* weapon_set_look_of(int weapon) {
 // folders of the weapons its toys are, and makes those weapons. Two more are wanted there: the weapon a trial battle
 // gives (--battle-now give=), and for a shot drawn as another's model a weapon of the game's that fires that other
 // shot, whose folder has the model. Their toys go to places of the list no battle fills; no crate gives them.
-std::vector<u8> cd_config_file(const std::string& name);   // cdrom.cpp
 static const u32 LIST = ra(0x80117E94u), LIST_PLACES = 18, FREE[] = {11, 14, 15, 16};   // as hidden_toys.cpp
 static const u32 TOY_RECORDS = ra(0x800BC32Cu), TOY_BYTES = 24;   // the table in RAM: 24 bytes a toy
 
@@ -1125,7 +1097,7 @@ void weapon_set_battle_toys() {
     if (given >= 0 && !add(given)) plog("weapons: give=%d: no toy is that weapon, so the battle does not load it\n", g_quick.give);
     if (!models) return;
     // the disc's weapons: the shot each fires (word 11 of its 25) and whether it has a folder (word 0)
-    static const std::vector<u8> disc = cd_config_file("WEAPONS.BIN");
+    static const std::vector<u8> disc = disc_table("WEAPONS.BIN");
     if (disc.size() < 4 + 100 * (size_t)WEAPONS) return;
     auto word = [&](int weapon, int n) { s32 v; memcpy(&v, &disc[4 + 100 * (size_t)weapon + 4 * (size_t)n], 4); return (int)v; };
     auto shot_of = [&](int weapon) {   // as the battle's set has it

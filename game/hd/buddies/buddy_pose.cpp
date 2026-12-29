@@ -15,7 +15,7 @@
 #include <cstdlib>
 #include <unordered_map>
 
-extern u64 g_dbg_frames; // sched.cpp: vblanks
+extern u64 g_dbg_frames; // next_frame.cpp: vblanks
 
 namespace {
 
@@ -236,7 +236,7 @@ void doing_a_clip(u32 clip_at, float frame, Doing& doing) {
 Doing doing_of(u32 buddy, bool moved) {
     Doing doing;
     const bool dying = unit::state_flags(buddy) & unit::DYING, in_ice = unit::body_flags(buddy) & unit::IN_ICE;
-    if (hd_buddy_ridden() || dying || in_ice) return doing;
+    if (unit::vehicle(buddy) || dying || in_ice) return doing;
     const float frame = unit::frame(buddy, unit::UPPER);
     if (const u32 clip_at = unit::clip(buddy, unit::UPPER); in_ram(clip_at)) {
         doing_a_clip(clip_at, frame, doing);

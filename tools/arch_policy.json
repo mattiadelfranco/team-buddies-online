@@ -26,11 +26,11 @@
     },
     {
       "id": "battle",
-      "why": "the rules of a battle come out the same on every PC of a match: they know its memory and the bridge to the game's own code, not how it is drawn, heard, sent to the others or played on this machine",
+      "why": "the rules of a battle come out the same on every PC of a match: they know its memory, how its data is written (converter/measures.h) and the bridge to the game's own code, not how it is drawn, heard, sent to the others or played on this machine",
       "kind": "includes",
       "sources": ["game/battle/*"],
       "search": ["."],
-      "allowed": ["game/battle/", "game/recompiled/", "game/console/", "shared/"]
+      "allowed": ["game/battle/", "game/data/", "game/recompiled/", "game/console/", "shared/", "converter/measures.h"]
     },
     {
       "id": "tests-last",
@@ -40,12 +40,12 @@
       "exempt": ["game/tests/*"],
       "search": [".", "game/recompiled"],
       "generated": ["rec_funcs.h"],
-      "allowed": ["game/app/", "game/battle/", "game/console/", "game/hd/", "game/hud/", "game/menus/", "game/online/", "game/platform/",
-                  "game/recompiled/", "game/renderer/", "shared/", "server/tbmatch_proto.h", "converter/game_data.h", "third_party/"]
+      "allowed": ["game/app/", "game/audio/", "game/battle/", "game/console/", "game/data/", "game/hd/", "game/hud/", "game/menus/", "game/online/", "game/platform/",
+                  "game/recompiled/", "game/renderer/", "shared/", "server/tbmatch_proto.h", "converter/game_data.h", "converter/measures.h", "third_party/"]
     },
     {
       "id": "converter-alone",
-      "why": "the converter is one program built from converter/ alone, which runs before the game does; the others share only game_data.h with it, the names and version of what it writes",
+      "why": "the converter is one program built from converter/ alone, which runs before the game does; the others share only two headers with it: game_data.h, the names and version of what it writes, and measures.h, how the measures of a model and a picture are taken, which the game does for the levels of the players",
       "kind": "includes",
       "sources": ["converter/*"],
       "allowed": ["converter/"]
@@ -76,9 +76,19 @@
       "kind": "addresses",
       "requires": "game/recompiled/region.h",
       "sources": ["game/*.cpp"],
-      "exempt": ["game/console/bios.cpp"],
       "low": "80010000",
       "high": "80200000"
+    },
+    {
+      "id": "gone-routines",
+      "why": "the battle's two programs of the disc, ENG and GAME, are not recompiled any more: every routine of theirs is a function of ours, called by its name. A call by their addresses ends the game (game/console/cpu.cpp). The console's libraries, below them, are still called so",
+      "kind": "gone_routines",
+      "sources": ["game/*"],
+      "exempt": ["game/tests/*", "game/recompiled/*", "game/console/*"],
+      "calls": ["call_game", "rt_call"],
+      "addresses_table": "game/recompiled/region_pal.inc",
+      "low": "80051954",
+      "high": "8011A7E4"
     }
   ],
   "baseline": {
@@ -92,27 +102,12 @@
       "game/battle/input/buddy_pick.cpp: game/platform/platform_common.h",
       "game/battle/input/buddy_pick.cpp: game/online/snapshot.h",
       "game/battle/match/battle_load.cpp: game/hud/big_word.h",
-      "game/battle/match/match_turn.cpp: game/online/match_pads.h",
       "game/battle/teams/six.cpp: game/platform/platform_common.h",
-      "game/battle/teams/team_end.cpp: game/hud/big_word.h",
-      "game/battle/weapons/weapon_set.cpp: game/platform/platform_common.h"
+      "game/battle/teams/team_end.cpp: game/hud/big_word.h"
     ],
     "tests-last": [
-      "game/audio/menu_music.cpp: game/audio/menu_music.h",
-      "game/console/cdrom.cpp: game/audio/menu_music.h",
-      "game/console/gpu.cpp: game/tests/hd_left.h",
-      "game/hd/effects/hd_effect.cpp: game/tests/scene_check.h",
-      "game/hd/scene/hd_source.cpp: game/tests/hd_left.h",
-      "game/hd/scene/hd_source.cpp: game/tests/scene_check.h",
-      "game/platform/platform_common.cpp: game/tests/hd_left.h",
-      "game/platform/platform_common.cpp: game/tests/scene_check.h",
-      "game/platform/sdl/platform_sdl.cpp: game/tests/hd_left.h",
-      "game/platform/windows/platform.cpp: game/tests/hd_left.h"
     ],
     "game-addresses": [
-      "game/console/sched.cpp: 0x8001020C",
-      "game/console/sched.cpp: 0x80010214",
-      "game/console/sched.cpp: 0x8001021C"
     ]
   }
 }

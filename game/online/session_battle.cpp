@@ -3,15 +3,15 @@
 // (launcher_link_input), so every machine takes it at the same frame and writes the same battle.
 // Player n + 1 has team n and pad n. The first four teams are in the battle's record, the others six.cpp's.
 #include "game/battle/match/battle_start.h"
+#include "game/battle/match/next_frame.h"
 #include "game/recompiled/region.h"
 #include "snapshot.h"
 #include "shared/tbmap.h"
 #include "game/battle/buddies/units.h"
+#include "game/menus/waiting_screen.h"
 #include <algorithm>
 
 namespace {
-
-const u32 NEXT_VBLANK = ra(0x800205ACu);             // (0): waits for it
 
 enum Stage : u32 { ARRIVING, WAITING, PLAYING };
 
@@ -29,15 +29,15 @@ int players_of_session() {
     return n;
 }
 
-BattleSetup battle_in(const PadState& pad, u16 stars) {
+BattleSetup battle_in(const PadState& pad, const tbmap::TeamStars& stars) {
     BattleSetup battle;
     battle.on = 1;
     battle.type = (u8)(pad.lx >> 6);
     battle.map = (u8)(pad.lx & 63);
     battle.limit = (u8)(pad.ly >> 5);
     battle.toys = (u8)(pad.ly & 31);
-    battle.cpus = (u8)(pad.buttons & 7);
-    battle.more = (u8)(pad.buttons >> 3 & 1);
+    battle.cpus = (u8)(pad.buttons & next_battle::CPUS);
+    battle.more = (u8)((pad.buttons & next_battle::EXTENDED) != 0);
     battle.buddies = next_battle::buddies_of(pad.ry);
     battle.stars = stars;
     return battle;
@@ -48,25 +48,24 @@ bool can_be_played(const BattleSetup& battle, int players) {
            most_teams_of(battle.map, battle.type) >= players;
 }
 
-// The host's next battle, a frame of its pad; the frame before said the stars, if a team has any
-BattleSetup wait_for_host(CPU* c, int players) {
-    u16 stars = 0;
-    for (;; call_game(c, NEXT_VBLANK)) {
+// The host's next battle, a frame of its pad; the two frames before said the stars, if a team has any
+BattleSetup wait_for_host(int players) {
+    tbmap::TeamStars stars = {};
+    for (;; next_frame()) {
+        waiting_screen_frame(THE_HOSTS_NEXT_BATTLE);
         const PadState& pad = g_pads[0];
         if (!next_battle_pad(pad)) continue;
-        if (pad.ry == next_battle::STARS) { stars = (u16)((pad.lx << 8 | pad.ly) % STARS_END); continue; }
+        if (pad.ry == next_battle::STARS) { next_battle::read_stars(pad, stars, 0); continue; }
+        if (pad.ry == next_battle::MORE_STARS) { next_battle::read_stars(pad, stars, next_battle::STARS_IN_PAD); continue; }
         const BattleSetup battle = battle_in(pad, stars);
         if (can_be_played(battle, players)) return battle;
         plog("session: map %d has no battle of type %d for %d players: another one is waited for\n", battle.map, battle.type, players);
-        stars = 0;
+        stars = {};
     }
 }
 
-// More than four teams need the CPU time that five or six players get (SIX_CPI). A session's setting may not give it, and
-// stays the same from its start
 int computers_beside(int players, const BattleSetup& battle) {
-    const int places = players > TEAMS_IN_RECORD || g_settings.cpu_cpi <= 1.0 ? TEAMS_AT_MOST : TEAMS_IN_RECORD;
-    return std::clamp(std::min(most_teams_of(battle.map, battle.type), places) - players, 0, (int)battle.cpus);
+    return std::clamp(std::min(most_teams_of(battle.map, battle.type), TEAMS_AT_MOST) - players, 0, (int)battle.cpus);
 }
 
 // Of two to four players, one who left has a team of the computer's in the next battle. Of five or six, a team that stands still
@@ -83,7 +82,7 @@ void colour_players_beyond(const std::vector<BattleTeam>& teams, int players) {
     for (const BattleTeam& team : teams) taken |= 1u << team.colour;
     for (int i = TEAMS_IN_RECORD; i < players; i++) {
         int& colour = g_six_pick[i - TEAMS_IN_RECORD];
-        colour = six_colour(taken, colour, 1);
+        colour = free_team_colour(taken, colour);
         taken |= 1u << colour;
     }
 }
@@ -92,14 +91,15 @@ bool is_computer(int team) { return s_now.computers >> team & 1; }
 
 }  // namespace
 
-void session_battle_start(CPU* c) {
+void session_battle_start() {
     const bool first = s_now.stage == ARRIVING;
     s_now.stage = WAITING;
     six_online_teams(0);
     online_series_menus();
-    call_game(c, NEXT_VBLANK);                       // from here on the frames are the session's own, with everyone's pads
+    next_frame();                    // from here on the frames are the session's own, with everyone's pads
     const int players = players_of_session();
-    const BattleSetup battle = first ? netplay_battle() : wait_for_host(c, players);
+    const BattleSetup battle = first ? netplay_battle() : wait_for_host(players);
+    waiting_screen_gone();
 
     s_now.players = players;
     s_now.battle = battle;
@@ -110,11 +110,11 @@ void session_battle_start(CPU* c) {
     for (int i = 0; i < (int)teams.size(); i++)
         if (is_computer(i)) teams[i].by = BattleTeam::COMPUTER;
     colour_players_beyond(teams, players);
-    write_next_battle(s_now.battle, teams);
+    write_next_battle(s_now.battle, players, teams);
     six_online_teams(s_now.teams);
     s_now.stage = PLAYING;
-    plog("session: battle: type %d, map %d, limit %d, toys %d, %d players, %d computer teams, buddies %d, stars %d, limits %d\n",
-         battle.type, battle.map, battle.limit, battle.toys, players, s_now.battle.cpus, battle.buddies, battle.stars, battle.more);
+    plog("session: battle: type %d, map %d, limit %d, toys %d, %d players, %d computer teams, buddies %d, stars %s, limits %d\n",
+         battle.type, battle.map, battle.limit, battle.toys, players, s_now.battle.cpus, battle.buddies, tbmap::stars_as_text(battle.stars).c_str(), battle.more);
 }
 
 void session_battle_reset() { s_now = SessionBattle(); }

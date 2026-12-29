@@ -24,7 +24,7 @@ bool side_is_free(const Job& job, u32 side) {
     const u32 SOLID = kind_bit(KIND_CRATE) | kind_bit(KIND_VEHICLE) | kind_bit(KIND_SCENERY) | kind_bit(GROUND);
     if (thing_at(job.c, job.buddy, side, SOLID, NONE_IGNORED)) return false;
     if (path_goes_through(job.of_mind, side)) return false;
-    return on_the_map(job.c, side) && !mem_read32(GROUND_IN_THE_WAY);
+    return on_the_map(side) && !mem_read32(GROUND_IN_THE_WAY);
 }
 
 // The goal that is carried out first is made last
@@ -56,7 +56,7 @@ bool go_past_a_side(const Job& job, u32 what, Flat direction, u32 to) {
     const Sides sides = {place + position::SIZE, place + 2 * position::SIZE};
     clear_place(sides.left);
     clear_place(sides.right);
-    if (!two_sides(job.c, what, sides, from, direction)) return false;
+    if (!two_sides(what, sides, from, direction)) return false;
     const bool left = side_is_free(job, sides.left);
     const bool right = side_is_free(job, sides.right);
     if (!take_side(from, sides, left, right, place)) return false;
@@ -80,7 +80,7 @@ bool drive_round(const Job& job, u32 what, Flat direction, u32 to) {
 
 bool drive_along_ledge(const Job& job, u32 to) {
     const bool MARKED = true;
-    const u32 point = join_ledge(job.c, job.buddy, joins_from(job), NEAR_A_POINT, OFF_THE_LINE);
+    const u32 point = join_ledge(job.buddy, joins_from(job), NEAR_A_POINT, OFF_THE_LINE);
     if (!point) return false;
     go_by_point(job, point, to, MARKED);
     return true;
@@ -115,10 +115,10 @@ void go_straight_there(const Job& job, u32 to) {
 // GAME 800DB580 and 800DB5B8
 bool find_way_to_drive(const Job& job, u32 to) {
     const u32 from = place_of(job.buddy);
-    const Flat direction = direction_of(job.c, way_between(flat_at(from), flat_at(to)));
+    const Flat direction = direction_of(way_between(flat_at(from), flat_at(to)));
     const bool in_a_saucer = vehicle::species(unit::vehicle(job.buddy)) == vehicle::SAUCER;
     const u32 in_the_way = in_a_saucer ? kind_bit(KIND_SCENERY) : kind_bit(KIND_SCENERY) | kind_bit(GROUND);
-    const u32 what = first_in_line(job.c, job.of_goal, from, to, in_the_way, EYES, NONE_IGNORED);
+    const u32 what = first_in_line(job.of_goal, from, to, in_the_way, EYES, NONE_IGNORED);
     if (what) return drive_round(job, what, direction, to);
     if (mem_read32(LEDGE_CROSSED)) return drive_along_ledge(job, to);
     go_straight_there(job, to);

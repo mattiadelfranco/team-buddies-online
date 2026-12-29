@@ -2,10 +2,12 @@
 // fixed on the screen (or stars), and a brown strip under the rim when the camera is outside. In their place: a wall with a
 // picture (sfondo-<world>.png in the TB_HD folder, a strip that repeats sideways; sfondo.png where that is missing) around
 // the map, close to its rim. Where the camera is outside there is no wall: rows of bushes in the colours of the map's world.
-// Placed by the game's own camera, read when a view's drawing begins (hd_source.cpp).
+// Placed by the game's own camera, read when a view's drawing begins (battle_views.cpp).
+// A virtual map keeps the game's sky, and has earth under its rim (scene_rim.cpp).
 #include "game/hd/models/hd_kept.h"
 #include "hd_paint.h"
 #include "hd_world.h"
+#include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "shared/tbmap.h"
 #include <algorithm>
@@ -84,13 +86,12 @@ const struct World { const char* name; u8 c[5][3]; } WORLDS[HD_WORLDS] = { // th
 int s_world = -1; // the picture the renderer has
 double s_tall = HIGH; // ... its height in squares, by its proportions
 bool s_own;       // a virtual map: the game's sky
-bool s_strip;     // ... and the renderer has the picture of the strip under its rim
-bool load(const std::string& name, bool toned = true) {
+bool load(const std::string& name) {
     std::ifstream f(hd_file(name.c_str()), std::ios::binary);
     const std::vector<u8> png((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     tbmap::Image img;
     if (png.empty() || !tbmap::png_read(png.data(), png.size(), img, 8192)) return false;
-    if (toned && hd_env_toned()) for (u32& c : img.rgba) {
+    if (hd_env_toned()) for (u32& c : img.rgba) {
         u8 q[3] = {(u8)c, (u8)(c >> 8), (u8)(c >> 16)};
         hd_env_tone(q[0], q[1], q[2]);
         c = (c & 0xFF000000u) | q[0] | (u32)q[1] << 8 | (u32)q[2] << 16;
@@ -116,7 +117,7 @@ bool show(int world) {
 bool hd_back_on() {
     static int on = -1;
     if (on < 0) {
-        on = hd_on() && g_renderer->hd() && show(HD_GREEN);
+        on = hd_on() && show(HD_GREEN);
         if (hd_on() && !on) plog("hd backdrop: no picture, or not with this renderer\n");
     }
     return on != 0;
@@ -124,9 +125,9 @@ bool hd_back_on() {
 
 int hd_back_world() { return s_world; }
 bool hd_back_own() { return s_own; }
-bool hd_back_strip() { return s_own && s_strip; }
 
-void hd_back_map() {
+// Another map takes the backdrop of its own world
+static void look_at_map() {
     const u32 tiles = mem_read32(GROUND), vertices = mem_read32(VERTICES);
     if (!tiles || !vertices) return;
     // another map: a while without a battle's picture (loading, a menu), or most of the heights or of the pictures are others
@@ -146,23 +147,38 @@ void hd_back_map() {
     old.swap(now);
     const int world = std::max(hd_land_world(tiles), 0);
     s_own = world == HD_VIRTUAL;
-    if (s_own) {
-        s_strip = load("fascia-vr.png", false);
-        if (s_strip) s_world = -1; // the backdrop's picture made room for it
-        plog("hd backdrop: virtual map, %s\n", s_strip ? "fascia-vr.png" : "no fascia-vr.png: the game's strip");
-    } else if (world != s_world) show(world);
+    if (s_own) plog("hd backdrop: virtual map, the game's sky\n");
+    else if (world != s_world) show(world);
+}
+
+// Its colours are made when the level is loaded (ENG 80097090)
+static HdOwnSky game_sky(u32 part_of_screen) {
+    constexpr int ROUNDED_UP = 7;              // the cells reach the end of what is seen of the view, and mostly a little beyond
+    const u32 COLOURS = ra(0x800C00E8u);
+    HdOwnSky sky;
+    sky.cell_wide = (view_picture::shown_wide(part_of_screen) + ROUNDED_UP) / HD_SKY_CELLS;
+    sky.cell_high = (view_picture::shown_high(part_of_screen) + ROUNDED_UP) / HD_SKY_CELLS;
+    for (u32 i = 0; i < sky.colours.size(); i++) sky.colours[i] = mem_read32(COLOURS + i * 4);
+    return sky;
+}
+
+void hd_back_note(u32 part_of_screen, HdView& view) {
+    if (!hd_back_on()) return;
+    look_at_map();
+    view.backdrop = true;
+    if (s_own) view.own_sky = game_sky(part_of_screen);
 }
 
 // The game's sky as it draws it: 8 x 8 shaded cells fixed on the screen, cut in two as it cuts them. The whole of it: the game
 // leaves out the cells its own 4:3 picture would not show, and in 16:9 these showed what an older picture had left there.
-static void own_sky(const HdView& cam, std::vector<HdBackVertex>& o) {
+static void own_sky(const HdOwnSky& sky, std::vector<HdBackVertex>& o) {
     o.clear();
-    for (int x = 0; x < 8; x++) for (int y = 0; y < 8; y++) {
+    for (int x = 0; x < HD_SKY_CELLS; x++) for (int y = 0; y < HD_SKY_CELLS; y++) {
         auto at = [&](int i, int j) {
-            const u32 c = cam.sky[(y + j) * 9 + x + i];
-            return HdBackVertex{(float)((x + i) * cam.cell[0]), (float)((y + j) * cam.cell[1]), 1, 0, 0, {(u8)c, (u8)(c >> 8), (u8)(c >> 16)}, -1};
+            const u32 c = sky.colours[(size_t)((y + j) * (HD_SKY_CELLS + 1) + x + i)];
+            return HdBackVertex{(float)((x + i) * sky.cell_wide), (float)((y + j) * sky.cell_high), 1, 0, 0, {(u8)c, (u8)(c >> 8), (u8)(c >> 16)}, -1};
         };
-        const int l = x < 4 ? 0 : 1; // the cut leans the other way on the right
+        const int l = x < HD_SKY_CELLS / 2 ? 0 : 1; // the cut leans the other way on the right
         for (const auto& v : {at(l, 0), at(1 - l, 0), at(l, 1), at(1 - l, 0), at(l, 1), at(1 - l, 1)}) o.push_back(v);
     }
 }
@@ -488,10 +504,8 @@ static void seen_around(const HdView& cam, const double (&box)[4], HdShown& out)
 void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st) {
     static std::vector<HdBackVertex> back;
     if (!cam.backdrop) return;
-    if (cam.islands) { hd_sky_draw(cam, ox, oy, st); return; }
-    if (cam.own) {
-        if (cam.cell[0] <= 0) return;
-        own_sky(cam, back);
+    if (cam.own_sky) {
+        own_sky(*cam.own_sky, back);
         g_renderer->hd_back(back.data(), (int)back.size(), ox, oy, st);
         return;
     }

@@ -4,6 +4,7 @@
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"   // Vector
+#include "view_routines.h"
 
 namespace view_ours {
 
@@ -18,7 +19,10 @@ constexpr s32 ONE = 4096;                         // 1, in a matrix or a directi
 // The part of the map that is played on, s16 each
 const u32 LEAST_X = ra(0x800BE008u), LEAST_Z = ra(0x800BE010u), END_X = ra(0x800BE01Cu), END_Z = ra(0x800BE024u);
 
-void find_matrices(CPU* c, u32 the_camera);       // how to turn and move the world for a camera
+void find_matrices(u32 the_camera);               // how to turn and move the world for a camera
+// The place of a part on the screen, and how wide and how high its camera sees. which: of the parts, when the players share the
+// screen; else it is the whole of it
+void share_out_screen(u32 part_of_screen, bool players_share_it, u32 which);
 void make_ready(CPU* c, u32 part_of_screen);      // to be drawn in: cut to the screen, its four sides found
 // The sides of the view that a ball is wholly outside of, a bit for each Side; its middle is as WORLD_TO_CAMERA gives it
 u32 sides_outside(const shots::Vector& middle, s32 radius);

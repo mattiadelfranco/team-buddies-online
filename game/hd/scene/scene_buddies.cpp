@@ -16,12 +16,13 @@ enum WornFigure : u32 { JET_PACK, GOGGLES, SKATES, ROCKET_BOOTS, FAST_BOOTS };
 
 u32 worn_figure(WornFigure which) { return mem_read32(WORN_FIGURES + which * 4); }
 u32 mesh_of(u32 its_figure) { return model::mesh(figure::model(its_figure)); }
-u32 part_of(u32 its_mesh, u32 number) { return mesh::parts(its_mesh) + number * mesh_part::SIZE; }
 
 void add(Pieces& pieces, BuddyPiece::Of of, u32 its_mesh, u32 number, const Place& place) {
-    const u32 part = part_of(its_mesh, number);
-    if (mem_read32(mesh_part::polygons(part))) pieces.push_back({of, number, part, place});
+    if (mesh_part::shape(mesh_part::of(its_mesh, number))) pieces.push_back({of, its_mesh, number, place});
 }
+
+// These have no model of their own: what the game keeps as theirs is the whole model of who has them
+bool comes_out_of_body(u32 the_weapon) { return weapons::is_part_of_body(weapons::number_of(the_weapon)); }
 
 bool is_barrel(u32 the_weapon) { return weapon::number(weapon::type(the_weapon)) == weapons::ARMAGEDDON_BARREL; }
 
@@ -60,7 +61,7 @@ Held held_by(u32 buddy) {
         held.is_in_hand = true;
     }
     const u32 the_weapon = unit::in_hand(buddy);
-    if (!the_weapon) return held;
+    if (!the_weapon || comes_out_of_body(the_weapon)) return held;
     held.is_on_body = is_barrel(the_weapon);
     if (held.is_in_hand || !(weapon::flags(the_weapon) & weapon::SHOWN || held.is_on_body)) return held;
     const bool hands_are_full = unit::carries(buddy) || unit::grabbed(buddy);
@@ -85,7 +86,7 @@ u32 worn_on_body(u32 buddy, const Held& held) {    // -> its figure, 0 nothing
     const u32 worn = powerup_slot(buddy, toy::SUPER_VISION, toy::JET_PACK);
     if (worn == toy::SUPER_VISION) return worn_figure(GOGGLES);
     if (worn != toy::JET_PACK) return 0;
-    const bool back_is_taken = held.its_mesh && mem_read32(mesh_part::polygons(part_of(held.its_mesh, 0)));
+    const bool back_is_taken = held.its_mesh && mesh_part::shape(mesh_part::of(held.its_mesh, 0));
     return back_is_taken ? 0 : worn_figure(JET_PACK);
 }
 
@@ -94,11 +95,11 @@ void add_arms(Pieces& pieces, u32 buddy, const UnitPose& pose, const Held& held)
     const u32 own_mesh = mesh_of(unit::skeleton(buddy));
     for (u32 bone = RIGHT_PALM; bone <= LEFT_FINGERS; bone++) add(pieces, BuddyPiece::ITS_OWN, own_mesh, bone, pose.of_own(bone));
     if (!held.its_mesh || !held.is_in_hand) return;
-    add(pieces, BuddyPiece::HELD, held.its_mesh, held.part_in_hand, pose.of(RIGHT_PALM, part_of(held.its_mesh, held.part_in_hand)));
+    add(pieces, BuddyPiece::HELD, held.its_mesh, held.part_in_hand, pose.of(RIGHT_PALM, mesh_part::of(held.its_mesh, held.part_in_hand)));
 }
 
 void add_body(Pieces& pieces, u32 buddy, const UnitPose& pose, const Held& held) {
-    const auto on_body = [&](BuddyPiece::Of of, u32 its_mesh) { add(pieces, of, its_mesh, 0, pose.of(BODY_BONE, part_of(its_mesh, 0))); };
+    const auto on_body = [&](BuddyPiece::Of of, u32 its_mesh) { add(pieces, of, its_mesh, 0, pose.of(BODY_BONE, mesh_part::of(its_mesh, 0))); };
     if (held.its_mesh) on_body(BuddyPiece::HELD, held.its_mesh);
     if (!held.is_on_body) on_body(BuddyPiece::ITS_OWN, mesh_of(unit::skeleton(buddy)));
     if (const u32 worn = worn_on_body(buddy, held)) on_body(BuddyPiece::WORN, mesh_of(worn));
@@ -108,7 +109,7 @@ void add_legs(Pieces& pieces, u32 buddy, const UnitPose& pose) {
     const u32 boots = boots_of(buddy);
     const u32 its_mesh = mesh_of(boots ? boots : unit::skeleton(buddy));
     for (u32 bone = LEFT_HEEL; bone <= RIGHT_TOES; bone++)
-        add(pieces, boots ? BuddyPiece::WORN : BuddyPiece::ITS_OWN, its_mesh, bone, pose.of(bone, part_of(its_mesh, bone)));
+        add(pieces, boots ? BuddyPiece::WORN : BuddyPiece::ITS_OWN, its_mesh, bone, pose.of(bone, mesh_part::of(its_mesh, bone)));
 }
 
 // ---------------------------------------------------------------- the second model of a type
@@ -130,12 +131,17 @@ void add_second_model(Pieces& pieces, u32 buddy, const UnitPose& pose) {
     if (!shows_second_model(buddy)) return;
     const u32 its_mesh = mesh_of(unit_type::second_figure(unit::type(buddy)));
     for (s32 part = 0; part < mesh::part_count(its_mesh); part++)
-        add(pieces, BuddyPiece::BESIDE, its_mesh, (u32)part, pose.of_second_model((u32)part, part_of(its_mesh, (u32)part)));
+        add(pieces, BuddyPiece::BESIDE, its_mesh, (u32)part, pose.of_second_model((u32)part, mesh_part::of(its_mesh, (u32)part)));
 }
 
 } // namespace
 
 bool is_buddy(u32 a_unit) { return moveset::body_sort(unit_type::moves(unit::type(a_unit))) == moveset::BUDDY_BODY; }
+
+bool holds_in_hand(u32 buddy) {
+    const Held held = held_by(buddy);
+    return held.its_mesh && held.is_in_hand;
+}
 
 std::vector<BuddyPiece> pieces_of_buddy(u32 buddy) {
     Pieces pieces;

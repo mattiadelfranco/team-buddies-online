@@ -1,5 +1,5 @@
 // netplay_ui_sdl.cpp - online play's dialogs in the SDL build (netplay_ui.cpp is Windows'): F9 asks to host or
-// join and opens the waiting room (drawn in the game: online_menu.cpp); message boxes.
+// join and opens the waiting room (drawn in the game: waiting_screen.cpp); message boxes.
 #include "game/platform/sdl_platform.h"
 #include "game/platform/platform_common.h"
 #include "shared/platform_compat.h"
@@ -109,7 +109,7 @@ void netplay_dialog() {
     if (netplay_needs_leave()) {
         if (choose("Team Buddies online",
                    netplay_active() ? "You are playing online. Leave the session? The game restarts offline."
-                                    : "The online session is over. Restart the game offline, with your own settings and memory cards?",
+                                    : "The online session is over. Restart the game offline, with your own settings?",
                    {"Leave", "Keep playing"}) == 0)
             netplay_leave();
         return;

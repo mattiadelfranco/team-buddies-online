@@ -9,21 +9,12 @@ static u32 FLAG;
 static u8 s_unr[0x101];
 bool g_gpu_widescreen_hack = false;
 int g_gpu_widescreen_q16 = 49152; // horizontal squeeze of projected X: 3/4 = 16:9, smaller for wider windows
-// widescreen 2D (gpu.cpp): how many screen positions RTPS / RTPT produced for this frame and the last one, so the
-// renderer can tell a frame with the 3D world from one without. Nothing emulated reads them.
-bool g_wide2d = false;
-u32 g_gte_mark_n[2];
-int g_gte_mark_cur;
-bool g_pgxp = false;
-u32 g_gte_frame = 2;
-// PGXP by address (rec.h): the notes, a page of 1024 words at a time, made when first needed. SXY0-2's are the last
-// page's words at FINE_GTE.
+// PGXP by address (rec.h): the notes, a page of 1024 words at a time, made when first needed.
 PgxpFine* g_fine_page[FINE_WORDS >> 10];
 u32 g_fine_src[32];
 static PgxpFine s_gte_notes[1024]; // the page of the scratchpad and the GTE's registers
 static PgxpFine* const s_dnote = s_gte_notes + (fine_slot(FINE_GTE) & 1023);       // of the data registers
 static PgxpFine* const s_cnote = s_gte_notes + (fine_slot(FINE_GTE + 128) & 1023); // of the control registers
-static PgxpFine* fine_sxy() { return s_dnote + 12; }
 // what a register's value lost, when the note on it is of that value: its lower half's (or its own), its upper half's
 static double lost(const PgxpFine& f, u32 value, bool upper = false) { return f.gen && f.value == value ? (upper ? f.dy : f.dx) : 0; }
 double pgxp_word(u32 addr) {
@@ -31,17 +22,11 @@ double pgxp_word(u32 addr) {
     const PgxpFine* f = fine_at(addr, v);
     return (double)(s32)v + (f ? f->dx : 0);
 }
-double gte_fine_tr(int k) { return (double)(s32)C[5 + k] + lost(s_cnote[5 + k], C[5 + k]); }
 void fine_put(u32 slot, const PgxpFine& f) {
     PgxpFine*& pg = g_fine_page[slot >> 10];
     if (!pg) pg = new PgxpFine[1024]();
     pg[slot & 1023] = f;
 }
-const PgxpFine* pgxp_at(u32 addr, u32 value) {
-    const PgxpFine* f = fine_screen_at(addr, value);
-    return f && g_gte_frame - f->gen <= 1 ? f : nullptr;
-}
-
 // The game skips anything outside its view frustum. f_ENG_800AAA14 builds the four planes from the camera's field
 // of view into the scratchpad (x, y, z as s16, 8 bytes each): 0 and 1 are the left and right sides (y = 0), 2 and 3
 // top and bottom. The widescreen hack shows more to the sides, so the side planes open up by the same factor: the
@@ -69,7 +54,7 @@ static void widen_side_plane(u32 off) {
     memcpy(g_scratch + off + 4, &nz, 2);
 }
 
-void rt_hook_frustum_planes(CPU*) {
+void widen_view_planes() {
     if (!g_gpu_widescreen_hack || g_gpu_widescreen_q16 >= 65536) return;
     widen_side_plane(0x3C4);
     widen_side_plane(0x3CC);
@@ -148,11 +133,8 @@ static void push_sxy(s32 x, s32 y) {
     if (x > 0x3FF) { x = 0x3FF; FLAG |= F_SX; }
     if (y < -0x400) { y = -0x400; FLAG |= F_SY; }
     if (y > 0x3FF) { y = 0x3FF; FLAG |= F_SY; }
-    g_gte_mark_n[g_gte_mark_cur]++;
     D[12] = D[13]; D[13] = D[14];
     D[14] = ((u32)x & 0xFFFF) | ((u32)y << 16);
-    PgxpFine* f = fine_sxy();
-    f[0] = f[1]; f[1] = f[2]; f[2].gen = 0;
 }
 
 static u32 unr_divide(u32 h, u32 sz3) {
@@ -187,29 +169,6 @@ static void interp_color(s64 m1, s64 m2, s64 m3, int shift, bool lm) {
     for (int i = 0; i < 3; i++) set_mac_ir(i + 1, (s64)IR(i + 1) * IR(0) + in[i], shift, lm);
 }
 
-// PGXP: where RTPS / RTPT would put the vertex without rounding (camera space before it is cut to whole units, with
-// what the translation and the vertex had lost before, a float divide), noted on SXY2 as the offset from the integer
-// position the game gets. Reads the GTE only; no note when the integer result was clamped, saturated or the divide
-// overflowed (the integers are all there is then).
-static void pgxp_put(const s64* r, const double* more, int shift, bool lm, s64 sx, s64 sy) {
-    const s32 ix = (s32)(sx >> 16), iy = (s32)(sy >> 16);
-    if (ix < -0x400 || ix > 0x3FF || iy < -0x400 || iy > 0x3FF) return;
-    const s64 sz = r[2] >> 12;
-    const u32 h = C[26] & 0xFFFF;
-    if (sz <= 0 || sz > 0xFFFF || h >= (u32)sz * 2) return;
-    const double d = 1.0 / (double)(1 << shift), x = ((double)r[0] + more[0]) * d, y = ((double)r[1] + more[1]) * d;
-    if (x < (lm ? 0.0 : -32768.0) || x > 32767.0 || y < (lm ? 0.0 : -32768.0) || y > 32767.0) return;
-    const double z = ((double)r[2] + more[2]) / 4096.0;
-    if (z <= 0) return;
-    double px = x * h / z, py = y * h / z;
-    if (g_gpu_widescreen_hack) px = px * g_gpu_widescreen_q16 / 65536.0;
-    px += (double)(s32)C[24] / 65536.0;
-    py += (double)(s32)C[25] / 65536.0;
-    const float dx = (float)(px - ix), dy = (float)(py - iy);
-    if (!(dx > -2.0f && dx < 3.0f && dy > -2.0f && dy < 3.0f)) return; // far from the game's own value: not used
-    fine_sxy()[2] = PgxpFine{D[14], g_gte_frame, dx, dy, (float)(z / 4096.0)};
-}
-
 static void rtp(int n, int shift, bool lm, bool last) {
     s32 tr[3] = {(s32)C[5], (s32)C[6], (s32)C[7]};
     s32 v[3] = {VX(n), VY(n), VZ(n)};
@@ -239,13 +198,6 @@ static void rtp(int n, int shift, bool lm, bool last) {
     sx = chkmac0(sx + (s32)C[24]);
     s64 sy = chkmac0((s64)q * IR(2) + (s32)C[25]);
     push_sxy((s32)(sx >> 16), (s32)(sy >> 16));
-    {   // what the translation and the vertex lost before they came here (a model's place worked out by MVMVA)
-        const double fv[3] = {lost(s_dnote[n * 2], D[n * 2]), lost(s_dnote[n * 2], D[n * 2], true), lost(s_dnote[n * 2 + 1], D[n * 2 + 1])};
-        double more[3];
-        for (int i = 0; i < 3; i++)
-            more[i] = lost(s_cnote[5 + i], C[5 + i]) * 4096.0 + M(0, i * 3) * fv[0] + M(0, i * 3 + 1) * fv[1] + M(0, i * 3 + 2) * fv[2];
-        pgxp_put(r, more, shift, lm, sx, sy);
-    }
     if (last) {
         s64 dq = chkmac0((s64)q * (s16)C[27] + (s32)C[28]);
         D[24] = (u32)(s32)dq;
@@ -293,8 +245,8 @@ static void fine_mvmva(u32 op, const double* in) {
         for (int j = 0; j < 3; j++) acc += (double)M(mx * 8, i * 3 + j) * (v[j] + in[j]);
         const double f = acc / (double)(1 << shift) - (double)MAC(i + 1);
         if (!(f > -8.0 && f < 8.0)) continue; // overflowed: the whole number is all there is
-        s_dnote[25 + i] = PgxpFine{D[25 + i], 1, (float)f, 0, 0};
-        if (IR(i + 1) == MAC(i + 1)) s_dnote[9 + i] = PgxpFine{D[9 + i], 1, (float)f, 0, 0};
+        s_dnote[25 + i] = PgxpFine{D[25 + i], 1, (float)f, 0};
+        if (IR(i + 1) == MAC(i + 1)) s_dnote[9 + i] = PgxpFine{D[9 + i], 1, (float)f, 0};
     }
 }
 
@@ -452,7 +404,7 @@ void gte_write_data(u32 r, u32 v) {
     switch (r & 31) {
     case 1: case 3: case 5: case 8: case 9: case 10: case 11: D[r] = (u32)(s32)(s16)v; break;
     case 7: case 16: case 17: case 18: case 19: D[r] = v & 0xFFFF; break;
-    case 15: { D[12] = D[13]; D[13] = D[14]; D[14] = v; PgxpFine* f = fine_sxy(); f[0] = f[1]; f[1] = f[2]; f[2].gen = 0; break; }
+    case 15: D[12] = D[13]; D[13] = D[14]; D[14] = v; break;
     case 28:
         D[28] = v & 0x7FFF;
         setIR(1, (v & 0x1F) << 7);

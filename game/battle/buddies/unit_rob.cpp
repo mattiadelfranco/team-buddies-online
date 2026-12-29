@@ -1,21 +1,20 @@
-// unit_rob.cpp - the rewrite's units family: thieves. Some units take the weapon of whom they strike, a few steps after the
+// unit_rob.cpp - thieves. Some units take the weapon of whom they strike, a few steps after the
 // blow and only from in front of them; from who has a worse one than theirs they take ammunition instead.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/calculations.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/weapons/weapons.h"
+#include "game/battle/items/toys.h"
+#include "game/battle/physics/bodies.h"
 #include "units.h"
+#include "game/battle/camera/view_routines.h"
 #include <algorithm>
 #include <cstdlib>
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_TIE = ra(0x80074B30u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);        // (x, z) -> the angle of that direction
-const u32 ROUTINE_WEAPON_NUMBER = ra(0x80105BA4u);   // (a weapon) -> which weapon of the game it is
-const u32 ROUTINE_GIVE_WEAPON = ra(0x80077C00u);     // (a unit, the weapon's number, not 0: a used one, 1: the one it has just goes)
-const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it dies) -> the item that lies there now, 0 none
-const u32 ROUTINE_ADD_AMMUNITION = ra(0x80077BD4u);  // (a unit, how much)
-const u32 ROUTINE_IS_IN_VIEW = ra(0x8008E7E8u);      // (-> a place) -> whether a player sees it
-const u32 ROUTINE_TOY = ra(0x8007409Cu);             // (toy::row) -> the toy
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 
 // ---------------------------------------------------------------- the game's numbers
@@ -50,24 +49,22 @@ bool takes_weapon(u32 robbed, u32 thief) {
 }
 
 void take_weapon(CPU* c, u32 robbed, u32 thief) {
-    constexpr u32 OWN_JUST_GOES = 1;
-    const u32 number = (u8)call_game(c, ROUTINE_WEAPON_NUMBER, unit::in_hand(robbed));
-    c->r[6] = 0;
-    c->r[7] = OWN_JUST_GOES;
-    call_game(c, ROUTINE_GIVE_WEAPON, thief, number);
-    if (const u32 lying = call_game(c, ROUTINE_LET_WEAPON_GO, robbed, 0)) item::flags.set(lying, item::flags(lying) | item::TAKEN);
+    constexpr bool DROPS_OWN = true;
+    const u32 number = (u8)weapons::number_of(unit::in_hand(robbed));
+    bodies::take_weapon(c, thief, (u8)number, false, DROPS_OWN);
+    if (const u32 lying = bodies::drop_weapon(c, robbed, false)) item::flags.set(lying, item::flags(lying) | item::TAKEN);
     say(c, thief, WEAPON_VOICE);
 }
 
 void show_ammunition_sign(CPU* c, u32 place) {
     constexpr u32 AMMUNITION = 63, MOVEMENT = 2, GREY = 0x0F0F0F;
-    if (call_game(c, ROUTINE_IS_IN_VIEW, place)) show_sign(c, place, toy::icon(call_game(c, ROUTINE_TOY, AMMUNITION)), MOVEMENT, GREY);
+    if (view_blocks::holds(place)) show_sign(c, place, toy::icon(toys::numbered(AMMUNITION)), MOVEMENT, GREY);
 }
 
 void take_ammunition(CPU* c, u32 robbed, u32 thief) {
     const u32 taken = std::min<u32>(unit::ammo(robbed), MOST_AMMUNITION);
-    call_game(c, ROUTINE_ADD_AMMUNITION, thief, taken);
-    call_own(c, robbed, own_routine::SPEND_AMMUNITION, taken);
+    bodies::add_ammunition(thief, taken);
+    type_of_unit(robbed).use_ammunition(robbed, taken);
     show_ammunition_sign(c, unit::x.at(robbed));
     say(c, thief, AMMUNITION_VOICE);
 }
@@ -78,37 +75,36 @@ void rob(CPU* c, u32 robbed, u32 thief) {
 }
 
 // The thief looks at it from near
-bool can_reach(CPU* c, u32 thief, u32 robbed) {
+bool can_reach(u32 thief, u32 robbed) {
     const auto from_thief = [&](const Field<s16>& along) { return (s32)(s16)map_sub16((u16)along(robbed), (u16)along(thief)); };
     const Space way = {from_thief(unit::x), from_thief(unit::y), from_thief(unit::z)};
     if (length_squared(way) > NEAR_SQUARED) return false;
-    const s32 angle = (s32)call_game(c, ROUTINE_ANGLE_OF, (u32)way.x, (u32)way.z) & ANGLE_MASK;
+    const s32 angle = maths::angle_of(way.x, way.z) & ANGLE_MASK;
     return std::abs(angle - unit::facing(thief)) < IN_FRONT;   // the game does not see that a whole turn is none
 }
 
 }  // namespace
 
-// ENG 80064DE8 (unit, who struck it): a thief will have its weapon
-void unit_begin_robbery(CPU* c) {
-    const u32 robbed = c->r[4], thief = c->r[5], before = unit::robbed_by(robbed);
+// It was struck by this one: if that is a thief, it will have the weapon
+void unit_begin_robbery(u32 robbed, u32 thief) {
+    const u32 before = unit::robbed_by(robbed);
     if (is_of_type(robbed, BULKY, BULKY_PLACED) || !is_of_type(thief, THIEF, THIEF_PLACED) || thief == before) return;
-    if (before) call_game(c, ROUTINE_UNTIE, robbed, before);
-    call_game(c, ROUTINE_TIE, robbed, thief);
+    if (before) lists::watch_once_less(robbed, before);
+    lists::start_to_watch(robbed, thief);
     unit::robbed_by.set(robbed, thief);
     unit::robbed_since.set(robbed, mem_read32(STEPS_NOW));
 }
 
-// ENG 80064E94 (unit that a thief has struck): the thief takes its weapon, or ammunition
-void unit_rob(CPU* c) {
-    const u32 robbed = c->r[4];
-    rob(c, robbed, unit::robbed_by(robbed));
-}
-
-// ENG 80065088 (unit that a thief has struck): one step of that, until the thief has it or is too far away
-void unit_robbery_step(CPU* c) {
-    const u32 robbed = c->r[4], thief = unit::robbed_by(robbed);
+// One step of a unit that a thief has struck, until the thief has it or is too far away
+void unit_robbery_step(CPU* c, u32 robbed) {
+    const u32 thief = unit::robbed_by(robbed);
     if (mem_read32(STEPS_NOW) - unit::robbed_since(robbed) < STEPS_TO_ROB) return;
-    if (can_reach(c, thief, robbed)) rob(c, robbed, thief);
-    call_game(c, ROUTINE_UNTIE, robbed, thief);
+    if (can_reach(thief, robbed)) rob(c, robbed, thief);
+    lists::watch_once_less(robbed, thief);
     unit::robbed_by.set(robbed, 0);
 }
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void unit_begin_robbery(CPU* c) { unit_begin_robbery(c->r[4], c->r[5]); }   // ENG 80064DE8
+void unit_robbery_step(CPU* c) { unit_robbery_step(c, c->r[4]); }   // ENG 80065088
+void unit_rob(CPU* c) { rob(c, c->r[4], unit::robbed_by(c->r[4])); }   // ENG 80064E94

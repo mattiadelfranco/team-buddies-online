@@ -1,9 +1,13 @@
-// unit_moves.cpp - the rewrite's units family: the moves of a unit's body. What it is asked to do in a step becomes a clip
+// unit_moves.cpp - the moves of a unit's body. What it is asked to do in a step becomes a clip
 // or a walk for the upper part of its body and one for its legs, and their frames go on one at a time.
 //
 // The frames count in the rules: a move ends when its last frame has been shown, and where the hands are says where the
 // crate is. Which frames a move has comes from its clip or gait (game_records.h), which a Buddy pack may have changed.
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/weapons/weapons.h"
+#include "game/battle/map/ground.h"
 #include "units.h"
 #include <initializer_list>
 
@@ -21,10 +25,6 @@ u32 find_clip(u32 moves, u32 place, u32 category) {
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu);   // (-> a place) -> the ground's height there
-const u32 ROUTINE_WEAPON_READY = ra(0x80105A04u);    // (what is in a hand) -> not 0: it could shoot now
-const u32 ROUTINE_POSE = ra(0x800ADD90u);            // (a pose file, a frame, -> the first bone's matrix, which bones)
-const u32 ROUTINE_RANDOM = ra(0x80020984u);
 const u32 POSE_FILES = ra(0x800BFFECu);              // -> each pose file in memory
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 
@@ -175,7 +175,7 @@ void stand(const Part& p) {
         unit::last_busy.set(p.buddy, mem_read32(STEPS_NOW));
         unit::busy.set(p.buddy, p.part, 0);
     } else if (may_idle(p.buddy)) {
-        call_own(p.c, p.buddy, own_routine::IDLE_MOVE);
+        type_of_unit(p.buddy).idle_move(p.buddy);
     } else {
         unit::walk.set(p.buddy, p.part, 0);
         unit::clip.set(p.buddy, p.part, 0);
@@ -205,10 +205,10 @@ void do_nothing(const Part& p) {
 }
 
 // ---------------------------------------------------------------- walking
-bool flies(CPU* c, u32 buddy) {
+bool flies(u32 buddy) {
     const u32 type = unit_type::number(unit::type(buddy));
     if (type != SUPERBUDDY && type != OTHER_SUPERBUDDY) return false;
-    return unit::y(buddy) < (s32)call_game(c, ROUTINE_GROUND_HEIGHT, unit::x.at(buddy));   // up is negative
+    return unit::y(buddy) < terrain::ground_under(buddy);   // up is negative
 }
 
 // Its back moves with its hands, or with its legs in one way of running
@@ -231,7 +231,7 @@ void run(const Part& p) {
     }
     share_out_back(p.buddy);
     u32 number = unit::gait_number(p.buddy);
-    if (flies(p.c, p.buddy)) number = has_arms_full(p.buddy) ? GAIT_FLYING_LADEN : GAIT_FLYING;
+    if (flies(p.buddy)) number = has_arms_full(p.buddy) ? GAIT_FLYING_LADEN : GAIT_FLYING;
     const u32 its_gait = find_gait(p.moves, number, 0);
     if (now == its_gait && unit::busy(p.buddy, p.part) == activity::RUN) walk_another_round(p, its_gait);
     else begin_walk(p, its_gait);
@@ -262,7 +262,7 @@ void walk_backwards(const Part& p) {
 
 void run_laden(const Part& p) {
     unit::clip.set(p.buddy, p.part, 0);
-    const u32 number = flies(p.c, p.buddy) ? GAIT_FLYING_LADEN : GAIT_LADEN;
+    const u32 number = flies(p.buddy) ? GAIT_FLYING_LADEN : GAIT_LADEN;
     walk_with(p, find_gait(p.moves, number, 0), activity::RUN_LADEN);
 }
 
@@ -374,11 +374,13 @@ void choose_gait_number(CPU* c, u32 buddy) {
     if (unit::grabbed(buddy)) unit::gait_number.set(buddy, unit::HOLDING_GAIT);
     const u32 in_hand = unit::in_hand(buddy);
     if (in_hand && unit_type::number(unit::type(buddy)) == WALKS_BY_WEAPON)
-        unit::gait_number.set(buddy, call_game(c, ROUTINE_WEAPON_READY, in_hand) != 0);
+        unit::gait_number.set(buddy, weapons::may_fire(c, in_hand));
 }
 
+}  // namespace
+
 // The move of one part of it is over, or is cut short: the one for what it is asked to do next
-void choose_move(CPU* c, u32 buddy, u32 part) {
+void unit_choose_move(CPU* c, u32 buddy, u32 part) {
     const u32 in_hand = unit::in_hand(buddy);
     const Part p = {c, buddy, part, unit_type::moves(unit::type(buddy)), in_hand && !unit::grabbed(buddy) ? weapon::type(in_hand) : 0};
     unit::forwards.set(buddy, part, 1);
@@ -396,8 +398,10 @@ void choose_move(CPU* c, u32 buddy, u32 part) {
     begin_activity(p, unit::busy_next(buddy, part));
 }
 
+namespace {
+
 void go_to_next(CPU* c, u32 buddy, u32 part) {
-    choose_move(c, buddy, part);
+    unit_choose_move(c, buddy, part);
     unit::busy.set(buddy, part, unit::busy_next(buddy, part));
     unit::busy_next.set(buddy, part, 0);
 }
@@ -411,7 +415,7 @@ void end_lookout_of_player(CPU* c, u32 buddy) {
         unit::clip.set(buddy, part, 0);
         unit::busy.set(buddy, part, 0);
     }
-    for (u32 part = 0; part < unit::PARTS; part++) choose_move(c, buddy, part);
+    for (u32 part = 0; part < unit::PARTS; part++) unit_choose_move(c, buddy, part);
 }
 
 // What it carried is gone: no more moves with it, except the few that end by themselves
@@ -455,13 +459,11 @@ void begin_what_cannot_wait(CPU* c, u32 buddy) {
 }
 
 // ---------------------------------------------------------------- one frame
-void take_pose(CPU* c, u32 buddy, u32 part) {
+void take_pose(u32 buddy, u32 part) {
     const u32 its_clip = unit::clip(buddy, part), its_gait = unit::walk(buddy, part);
     if (!unit::bones(buddy, part) || (!its_clip && !its_gait)) return;
     const u32 file = its_clip ? clip::poses(its_clip) : gait::poses(its_gait);
-    c->r[6] = figure::bones(unit::skeleton(buddy));
-    c->r[7] = unit::bones(buddy, part);
-    call_game(c, ROUTINE_POSE, mem_read32(POSE_FILES + 4 * file), (u16)unit::frame(buddy, part));
+    figures::pose_bones(mem_read32(POSE_FILES + 4 * file), (u16)unit::frame(buddy, part), figure::bones(unit::skeleton(buddy)), unit::bones(buddy, part));
     unit::last_busy.set(buddy, mem_read32(STEPS_NOW));
 }
 
@@ -474,7 +476,7 @@ bool frame_goes_on(u32 buddy, u32 part) {
 }
 
 void move_part(CPU* c, u32 buddy, u32 part) {
-    take_pose(c, buddy, part);
+    take_pose(buddy, part);
     if (!frame_goes_on(buddy, part)) go_to_next(c, buddy, part);
     if ((s16)powerup_slot(buddy, TOY_PHREAK) == TOY_PHREAK) frame_goes_on(buddy, part);
 }
@@ -536,25 +538,8 @@ void ask_hands(u32 buddy, u32 asked, u32 all) {
 
 }  // namespace
 
-// ---------------------------------------------------------------- the routines
-// ENG 80095F4C (a kind of unit's moves, a place, a category) -> the clip there
-u32 unit_find_clip(CPU* c) {
-    return find_clip(c->r[4], c->r[5] & 0xFFFF, c->r[6] & 0xFFFF);
-}
-
-// ENG 80095FC8 (a kind of unit's moves, a place, which of the two sorts) -> the gait there, 0 none
-u32 unit_find_gait(CPU* c) {
-    return find_gait(c->r[4], c->r[5] & 0xFFFF, c->r[6] & 0xFFFF);
-}
-
-// ENG 8005B5FC (unit, unit::UPPER or LEGS): the move for what that part of it is asked to do next
-void unit_choose_move(CPU* c) {
-    choose_move(c, c->r[4], c->r[5] & 0xFF);
-}
-
-// ENG 8005C614 (unit): one step of its moves: its bones take the pose of the frame, the frame goes on
-void unit_animate(CPU* c) {
-    const u32 buddy = c->r[4];
+// One step of its moves: its bones take the pose of the frame, the frame goes on
+void unit_animate(CPU* c, u32 buddy) {
     if (!figure::bones(unit::skeleton(buddy))) return;
     const u32 in_hand = unit::in_hand(buddy);
     end_lookout_of_player(c, buddy);
@@ -566,9 +551,8 @@ void unit_animate(CPU* c) {
     for (u32 part = 0; part < unit::PARTS; part++) move_part(c, buddy, part);
 }
 
-// ENG 8005DB3C (unit, activity in 16 bits): what it is to do from this step on, one thing for each part of its body
-void unit_ask_moves(CPU* c) {
-    const u32 buddy = c->r[4], all = c->r[5] & 0xFFFF;
+// all: activity, what it is to do from this step on, one thing for each part of its body
+void unit_ask_moves(u32 buddy, u16 all) {
     u32 asked = all;
     if (leaps_with_whole_body(buddy) && asked & activity::KICK) asked &= ~(activity::RUN | activity::BACKWARDS);
     if (ask_blows(buddy, asked, all) || ask_shot(buddy, asked) || ask_legs(buddy, asked, all)) return;
@@ -576,29 +560,28 @@ void unit_ask_moves(CPU* c) {
     ask_hands(buddy, asked & ~seen_to, all);
 }
 
-// ENG 800626C8 (unit): it stands with nothing to do, in the first of its idle moves
-void unit_stand_idle(CPU* c) {
-    const u32 buddy = c->r[4];
+// It stands with nothing to do, in the first of its idle moves
+void unit_stand_idle(u32 buddy) {
     begin_idle(buddy, moveset::chain(unit_type::moves(unit::type(buddy)), moveset::IDLE));
     unit::last_busy.set(buddy, mem_read32(STEPS_NOW));
 }
 
-// ENG 8005CB50 (unit): the same in any of its idle moves; one it is in already goes on, and on foot so does a move that repeats
-void unit_idle_move(CPU* c) {
-    const u32 buddy = c->r[4], now = unit::clip(buddy, unit::UPPER);
+// The same in any of its idle moves; one it is in already goes on, and on foot so does a move that repeats
+void unit_idle_move(u32 buddy) {
+    const u32 now = unit::clip(buddy, unit::UPPER);
     if (now && clip::flags(now) & clip::REPEATS && !unit::vehicle(buddy)) return;
     unit::last_busy.set(buddy, mem_read32(STEPS_NOW));
     for (u32 part = 0; part < unit::PARTS; part++) unit::walk.set(buddy, part, 0);
     if (now && clip::flags(now) & clip::IDLE) return;
 
-    const u32 moves = unit_type::moves(unit::type(buddy)), number = call_game(c, ROUTINE_RANDOM);
+    const u32 moves = unit_type::moves(unit::type(buddy)), number = maths::random_number();
     const u32 idle_moves = moveset::clips(moves, moveset::IDLE);
     begin_idle(buddy, idle_moves ? find_clip(moves, number % idle_moves, moveset::IDLE) : 0);
 }
 
-// ENG 80059784 (unit): with its load up over its head, its hands are there at once
-void unit_hands_overhead(CPU* c) {
-    const u32 buddy = c->r[4], UP = 1;
+// With its load up over its head, its hands are there at once
+void unit_hands_overhead(u32 buddy) {
+    constexpr u32 UP = 1;
     if (unit::holds_up(buddy) != UP) return;
     const u32 the_clip = find_clip(unit_type::moves(unit::type(buddy)), LADEN_OVERHEAD, moveset::LADEN);
     unit::clip.set(buddy, unit::UPPER, the_clip);
@@ -608,7 +591,15 @@ void unit_hands_overhead(CPU* c) {
     unit::frame.set(buddy, unit::UPPER, last);
     unit::frame_first.set(buddy, unit::UPPER, last);
     unit::frame_last.set(buddy, unit::UPPER, last);
-    c->r[6] = figure::bones(unit::skeleton(buddy));
-    c->r[7] = unit::bones(buddy, unit::UPPER);
-    call_game(c, ROUTINE_POSE, mem_read32(POSE_FILES + 4 * clip::poses(the_clip)), (u16)last);
+    figures::pose_bones(mem_read32(POSE_FILES + 4 * clip::poses(the_clip)), (u16)last, figure::bones(unit::skeleton(buddy)), unit::bones(buddy, unit::UPPER));
 }
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void unit_animate(CPU* c) { unit_animate(c, c->r[4]); }   // ENG 8005C614
+void unit_ask_moves(CPU* c) { unit_ask_moves(c->r[4], (u16)c->r[5]); }   // ENG 8005DB3C
+void unit_stand_idle(CPU* c) { unit_stand_idle(c->r[4]); }   // ENG 800626C8
+void unit_idle_move(CPU* c) { unit_idle_move(c->r[4]); }   // ENG 8005CB50
+void unit_hands_overhead(CPU* c) { unit_hands_overhead(c->r[4]); }   // ENG 80059784
+u32 unit_find_clip(CPU* c) { return find_clip(c->r[4], c->r[5] & 0xFFFF, c->r[6] & 0xFFFF); }   // ENG 80095F4C
+u32 unit_find_gait(CPU* c) { return find_gait(c->r[4], c->r[5] & 0xFFFF, c->r[6] & 0xFFFF); }   // ENG 80095FC8
+void unit_choose_move(CPU* c) { unit_choose_move(c, c->r[4], c->r[5] & 0xFF); }   // ENG 8005B5FC

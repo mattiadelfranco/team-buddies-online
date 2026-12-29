@@ -1,9 +1,8 @@
 // platform_common.cpp - the part of the platform layer that is the same on Windows and Linux (platform_common.h):
 // logging, screenshots, the picture's aspect, frame pacing, input and the hotkeys.
 #include "platform_common.h"
-#include "game/tests/hd_left.h"
-#include "game/tests/scene_check.h"
 #include "game/online/snapshot.h"
+#include "game/battle/match/loading_progress.h"
 #include "shared/files.h"
 #include <algorithm>
 #include <chrono>
@@ -71,6 +70,10 @@ bool hidden_run() {
     static const bool h = getenv("TB_HIDDEN") != nullptr;
     return h;
 }
+bool undrawn_run() {
+    static const bool undrawn = getenv("TB_RENDERER") && !strcmp(getenv("TB_RENDERER"), "software");
+    return undrawn;
+}
 
 void fatal(const char* fmt, ...) {
     char buf[4096];
@@ -81,6 +84,16 @@ void fatal(const char* fmt, ...) {
     plog("FATAL: %s\n", buf);
     if (!hidden_run()) plat_error_box(buf);
     plat_exit(1);
+}
+
+void graphics_end(GameExit code, const char* fmt, ...) {
+    char why[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(why, sizeof why, fmt, ap);
+    va_end(ap);
+    plog("gpu: the game ends, it can't be drawn: %s (exit code %d)\n", why, code);
+    plat_exit(code);
 }
 
 // ---------------------------------------------------------------- screenshots (uncompressed PNG)
@@ -133,13 +146,13 @@ void write_png(const std::string& path, const u8* rgba, int w, int h, int pitch)
 static bool s_shot_request;
 static int s_shot_counter;
 // counted from boot (the soft reset that starts or ends an online session counts from 0 again, so test scripts
-// and the intro skip line up with a fresh boot)
+// line up with a fresh boot)
 static int s_shot_frame = 0, s_input_frame = 0;
-static int s_intro_phase = -1, s_intro_quiet = 0, s_intro_tick = 0; // -1 = not set up yet
+AllPads g_pads;
+
 void platform_common_reset() {
     s_shot_frame = s_input_frame = 0;
-    s_intro_phase = -1;
-    s_intro_quiet = s_intro_tick = 0;
+    for (PadState& pad : g_pads) pad = PadState{};
 }
 
 // test harness: TB_SHOT_VBLANK="7000:16" saves the first 16 presents from vblank 7000 on (in-between frames
@@ -213,8 +226,6 @@ void shot_save(const u8* rgba, int w, int h, int pitch) {
 // size of the picture inside a ww x wh window for the aspect setting; native_h = the game's own line count
 void picture_size(int ww, int wh, int native_h, double& vw, double& vh) {
     fit_picture(g_settings, ww, wh, native_h, netplay_active(), vw, vh);
-    // widescreen 2D: a frame without 3D (menus, loading screens, movies) at 4:3 in the middle
-    if (gpu_frame_flat() && g_settings.aspect != ASPECT_STRETCH) vw *= g_gpu_widescreen_q16 / 65536.0;
 }
 
 // widescreen hack strength: 3/4 for 16:9; "wide" follows the window's shape (offline only, it changes the 3D maths)
@@ -253,40 +264,18 @@ static bool s_fast;
 bool platform_fast() { return s_fast; }
 
 // ---------------------------------------------------------------- fast loading
-// While the game reads the disc it runs unpaced, so a loading screen goes by in a second or two. Both of its loaders
-// (the file loader at 8001A39C and the level loader's CD wait at 8003C330) wait on bit 0 of 0x80010218: a file read
-// is under way. A level load is many reads with up to ~20 frames of unpacking between them, so the boost lasts until
-// the flag has been clear for LOAD_HOLD frames, or until the game shows a new frame with the flag clear (it does not
-// during a load, and does at once when the match or menu starts, so the first frame after a load is at normal pace).
-// Pacing, picture and sound only: the game itself runs exactly as at normal speed. Nothing audible is lost: a frame
-// with sound in it (music still playing over a short read, the first sound of a match) ends the boost until it is silent.
-// Online too: there the frames of a load (platform_loading_frame) are part of the protocol, see netplay_sync. They
-// follow from the game's own state alone, so they are the same frames on every machine; this machine's setting and
-// its sound only decide how fast it goes through them.
-// Offline a load also keeps its long quiet stretches: a battle of one player against the computer works up to ~460
-// frames at a time between reads, showing nothing (about 13 seconds at normal pace). There the boost lasts until the
-// game shows a frame, LOAD_SOLO_MOST frames at most after the last read.
-static const int LOAD_HOLD = 24;
-static int s_load_quiet = LOAD_HOLD;
-static const int LOAD_SOLO_MOST = 1800;
-static int s_load_solo = LOAD_SOLO_MOST; // the same count for offline: frames since the last read, while nothing is shown
-static u64 s_load_flips;
+// While a battle loads (loading_progress.h) the game runs unpaced, so the loading screen goes by at once. Pacing, picture and
+// sound only: the game itself runs exactly as at normal speed. Nothing audible is lost: a frame with sound in it (music still
+// playing) ends the boost until it is silent. Online too: this machine's setting and its sound only decide how fast it goes
+// through the frames of a load, which are the same on every machine (netplay_sync).
 static bool s_loading;
 static bool s_load_sound; // the game made an audible sound since the last frame
 static const int LOAD_SILENT = 32; // a peak (of 32768) that counts as silence: about -60 dB, the end of a reverb tail
 static long long s_load_shown; // when the last frame of a fast load was shown
 
 static void loading_tick() {
-    const u64 flips = gpu_flips();
-    if (g_ram[0x10218] & 1) s_load_quiet = s_load_solo = 0;
-    else {
-        if (s_load_quiet < LOAD_HOLD) s_load_quiet = flips != s_load_flips ? LOAD_HOLD : s_load_quiet + 1;
-        if (s_load_solo < LOAD_SOLO_MOST) s_load_solo = flips != s_load_flips ? LOAD_SOLO_MOST : s_load_solo + 1;
-    }
-    s_load_flips = flips;
     const bool was = s_loading;
-    const bool load = netplay_active() ? s_load_quiet < LOAD_HOLD : s_load_solo < LOAD_SOLO_MOST;
-    s_loading = g_settings.fast_loading && load && !s_load_sound;
+    s_loading = g_settings.fast_loading && loading::is_under_way() && !s_load_sound;
     s_load_sound = false;
     extern u64 g_dbg_frames;
     if (s_loading != was && g_settings.log_level >= 2)
@@ -294,26 +283,7 @@ static void loading_tick() {
              s_freq ? plat_ticks() * 1000 / s_freq : 0LL);
 }
 
-// Is the frame that begins now part of a load? The rule above without the setting and the sound: online every
-// machine must say the same of every frame. Changing it (or LOAD_HOLD) changes the online protocol (netplay.cpp PROTO).
-bool platform_loading_frame() { return s_load_quiet < LOAD_HOLD; }
-
-// an online session begins (the machine was just reset, on every player's side): no load is under way
-void platform_loading_reset() {
-    s_load_quiet = LOAD_HOLD;
-    s_load_solo = LOAD_SOLO_MOST;
-    s_load_flips = gpu_flips();
-}
-
-// Which frames are a load's is part of the battle: online they take no decided frame.
-void platform_loading_snap(Snap& s) {
-    s.section("LOAD");
-    s.value(s_load_quiet);
-    s.value(s_load_solo);
-    s.value(s_load_flips);
-}
-
-// the sound of this frame, as the game made it (spu.cpp)
+// the sound of this frame, as the battle gives it (battle_sound.cpp)
 void platform_loading_sound(const s16* stereo, int frames) {
     for (int i = 0; i < frames * 2 && !s_load_sound; i++) s_load_sound = stereo[i] > LOAD_SILENT || stereo[i] < -LOAD_SILENT;
 }
@@ -373,37 +343,28 @@ bool platform_loading_hold() {
     return false;
 }
 
-// ---------------------------------------------------------------- the way to the main menu, unseen
-// Leaving a session restarts the game (its memory, settings and cards were the session's) and HOME then says
-// why (online_menu_reopen). The way there (boot and title, about 1400 frames) runs like a
-// session's first frames: unpaced, silent and unseen. The window keeps its last picture for a moment and then shows
-// the main menu, so leaving looks like going back a screen. Meanwhile the pads are let go and the intro is
-// skipped (taps of Start, whatever the setting). RESTART_MOST frames at most: past them the game shows as it is.
-// With skip_intro the start of the program runs the same way (main.cpp), up to HOME: no logo or movie is seen, the
-// window is black for a moment and then shows the main menu. The European disc asks for the language on the way
-// (the LNG overlay) unless language picks one or a save has one (rt_language): that screen waits for the player, so it is shown, at
-// the game's pace and with the pads.
-static const int RESTART_MOST = 3000;
-static int s_restart_left;     // frames still to run unseen (0: not hiding)
-static bool s_restart_wait;    // a screen that waits for the player is up: shown, the count stands still
+// ---------------------------------------------------------------- the way to the first battle, unseen
+// As the console starts, or starts again (leaving a session does that: its memory, settings and cards were the session's), the
+// game takes some frames before it asks for a battle (battle_program.cpp). They run like a session's first frames: unpaced,
+// silent and unseen. The window is black, or keeps its last picture, for a moment. Meanwhile the pads are let go.
+static bool s_restarts;
+static int s_restart_frames;
 static long long s_restart_t0; // when it began
 void platform_restart_hide() {
-    s_restart_left = RESTART_MOST;
-    s_restart_wait = false;
+    s_restarts = true;
+    s_restart_frames = 0;
     s_restart_t0 = plat_ticks();
 }
 void platform_restart_shown() {
-    if (!s_restart_left) return;
-    plog("restart: the main menu after %d frames, %lld ms\n", RESTART_MOST - s_restart_left,
+    if (!s_restarts) return;
+    plog("restart: ready for a battle after %d frames, %lld ms\n", s_restart_frames,
          s_freq ? (plat_ticks() - s_restart_t0) * 1000 / s_freq : 0LL);
-    s_restart_left = 0;
-    s_restart_wait = false;
+    s_restarts = false;
 }
-bool platform_restart_hidden() { return s_restart_left > 0 && !s_restart_wait; }
+bool platform_restart_hidden() { return s_restarts; }
 
-// language (settings.h); a session's games all take English, so they compute the same. So does a game the launcher
-// runs unseen when the setting is to ask: nobody could answer
-int rt_language() { return netplay_active() || (g_settings.language < 0 && launcher_background()) ? 0 : g_settings.language; }
+// language (settings.h); a session's games all take English, so they compute the same
+int rt_language() { return netplay_active() ? 0 : g_settings.language; }
 
 // netplay, a machine ahead of the others: the frames to come are due this much later
 void platform_pace_shift(int us) { if (s_freq) s_next += s_freq * us / 1000000; }
@@ -460,24 +421,23 @@ static void wait_until(long long t) {
     }
 }
 
-// The game's vblank rate (59.84 Hz) is a little off a 60 Hz screen's (or 120, 240): by its own clock one frame in
-// about 380 stays up for two refreshes. With vsync, offline, the game follows the screen instead (0.27% faster
-// on a 60.00 Hz screen) and the sound is played that much faster with it (platform_pace_ratio). Online every
-// machine runs at the same rate: the input referee's clock (59.94 Hz, its tick) when the session has one, so
-// that no machine falls a frame behind it every ~600 (a frame caught up: a picture not shown), else the game's
+// The game's vblank rate (49.75 Hz) is a little off a 50 Hz screen's (or 100, 150): by its own clock one frame in
+// about 200 stays up for two refreshes. With vsync, offline, the game follows such a screen instead (0.5% faster
+// on a 50.00 Hz one) and the sound is played that much faster with it (platform_pace_ratio). Online every
+// machine runs at the same rate: the input referee's clock when the session has one, so that no machine falls
+// behind it (the host asked for the game's own, GAME_FRAME_US; an older server keeps to 59.94 Hz), else the game's
 // own rate. TB_PACE_LOCK=0 (test harness): the screen is never followed.
 static bool s_follow; // pace_hz follows the screen
 static double pace_hz() {
-    const double game = (double)CPU_HZ / (double)cycles_per_frame();
     static const bool off = getenv("TB_PACE_LOCK") && !atoi(getenv("TB_PACE_LOCK"));
-    double hz = game;
+    double hz = FRAMES_A_SECOND;
     const double ref = netplay_ref_hz();
     s_follow = false;
     if (ref > 0) hz = ref;
     else if (!off && !netplay_active() && settings_vsync(g_settings)) {
         const double screen = platform_refresh_exact(); // 0: no window on a screen
-        const double n = std::round(screen / game);     // refreshes per vblank
-        if (n >= 1 && std::fabs(screen / n / game - 1.0) < 0.005) hz = screen / n, s_follow = true;
+        const double n = std::round(screen / FRAMES_A_SECOND);     // refreshes per vblank
+        if (n >= 1 && std::fabs(screen / n / FRAMES_A_SECOND - 1.0) < 0.005) hz = screen / n, s_follow = true;
     }
     static double last = 0; // the emulation thread only: the pacing and the sound push (platform_pace_ratio)
     if (hz != last) {
@@ -488,7 +448,7 @@ static double pace_hz() {
     return hz;
 }
 double platform_vblank_hz() { return pace_hz(); }
-double platform_pace_ratio() { return pace_hz() / ((double)CPU_HZ / (double)cycles_per_frame()); }
+double platform_pace_ratio() { return pace_hz() / FRAMES_A_SECOND; }
 bool platform_follows_screen() {
     pace_hz();
     return s_follow;
@@ -626,9 +586,6 @@ void platform_quit_if_requested() {
     netplay_shutdown();
     settings_save(g_ini_path);
     gamepad_shutdown(); // stops rumble
-    ours_report();
-    hd_left_report();
-    scene_check_report();
     plog("quit\n");
     plat_exit(0);
 }
@@ -694,7 +651,6 @@ static void mouse_hud_tick() {
 // ("Wheel" is also the wheel's click, unless that has an action of its own)
 bool bind_key_held(int a) {
     for (int k : g_settings.bind.key[a]) {
-        if (team_name_key(k)) continue;
         const int m = key_mouse(k);
         if (m >= 1 && m <= 5 && s_mouse_on_hud[m]) continue;
         if (m == 6 ? wheel_held(0) || wheel_held(1) || (s_wheel_click && !s_mouse_on_hud[2]) : m == 7 ? wheel_held(0) : m == 8 ? wheel_held(1) : k >= 0 && plat_key(k))
@@ -735,21 +691,21 @@ void player_commands_apply(AllPads& pads, int frames) {
     build_hud_apply(pads);
 }
 
+InputDevice g_input_device = DEV_PLAYSTATION;
+
 void poll_input() {
     for (int p = 0; p < 8; p++) { g_pads[p].buttons = 0; g_pads[p].connected = false; g_pads[p].lx = g_pads[p].ly = g_pads[p].rx = g_pads[p].ry = 0x80; }
     g_pads[0].connected = true; // keyboard is always player 1
     const bool focus = plat_focused();
     wheel_tick();
     mouse_hud_tick();
-    bool typed;
-    g_pads[0].buttons |= team_name_poll(focus, typed);
     if (focus) {
         for (int a = 0; a < BA_FAST; a++) if (bind_key_held(a)) g_pads[0].buttons |= bind_bit(a);
     }
     // button prompts follow whichever device was used last (or the ini choice)
     static u16 prev_kb = 0;
     const u16 kb = g_pads[0].buttons; // keyboard only, controllers are added below
-    const bool kb_used = mouse_moved() || typed || (kb & ~prev_kb) != 0;
+    const bool kb_used = mouse_moved() || (kb & ~prev_kb) != 0;
     prev_kb = kb;
     // controllers (SDL3); the first one shares player 1 with the keyboard (or is player 2: g_pad_first)
     int pad_family = gamepad_poll(g_pad_first);
@@ -772,11 +728,8 @@ void poll_input() {
     const bool turbo = turbo_until == 1 || (long long)g_dbg_frames < turbo_until;
     // online: everyone runs at real speed, but for a session's unseen first frames and its loads
     loading_tick();
-    if (s_restart_left > 0 && netplay_active()) s_restart_left = 0; // a session began on the way: its start is its own
-    if (s_restart_left > 0) {
-        s_restart_wait = rt_language() < 0 && rec_loaded_overlays() == "LNG";
-        if (!s_restart_wait && --s_restart_left == 0) plog("restart: shown before the main menu came\n");
-    }
+    if (netplay_active()) s_restarts = false; // a session began on the way: its start is its own
+    if (s_restarts) s_restart_frames++;
     s_fast = netplay_warping() || netplay_rushing() || platform_restart_hidden() || s_loading ||
              (!netplay_active() && (turbo || (focus && (bind_key_held(BA_FAST) || g_pad_fast))));
 
@@ -860,24 +813,8 @@ void poll_input() {
         g_pads[pad].rx = cur ? cur->st[2] : 0x80;
         g_pads[pad].ry = cur ? cur->st[3] : 0x80;
     }
-    if (platform_restart_hidden()) // the way to the main menu, unseen: nothing pressed
+    if (platform_restart_hidden()) // the way to the first battle, unseen: nothing pressed
         for (PadState& p : g_pads) { p.buttons = 0; p.lx = p.ly = p.rx = p.ry = 0x80; }
-    // skip_intro: tap Start while the boot logos and intro movies (24-bit MDEC frames) play. Ends once a
-    // non-movie screen has stayed up for 7 s after a movie (the title), or 60 s after boot. Online the taps
-    // are this player's own input, so both games see them.
-    int &intro_phase = s_intro_phase, &intro_quiet = s_intro_quiet, &intro_tick = s_intro_tick; // 0 before, 1 in movies, 2 done
-    if (intro_phase < 0) intro_phase = g_settings.skip_intro || s_restart_left > 0 ? 0 : 2;
-    if (intro_phase < 2) {
-        DisplayInfo d = gpu_display();
-        if (d.depth24 && d.enabled) {
-            intro_phase = 1;
-            intro_quiet = 0;
-            if (intro_tick++ % 16 < 6) g_pads[0].buttons |= PAD_START;
-        } else if (s_restart_left > 0) { // on the unseen way to the main menu: its movies are all tapped through
-        } else if ((intro_phase == 1 && ++intro_quiet > 420) || frame > 3600) {
-            intro_phase = 2;
-        }
-    }
     launcher_solo_pads(); // the launcher's Offline Battle: its players' pads alone
     online_pause_input(); // online battle: START opens this machine's own menu, the game never pauses
     battle_mouse_input(); // a double click on a crate breaks it; where the mouse aims goes out in the right stick
@@ -889,6 +826,7 @@ void poll_input() {
 #endif
     pad_tape(); // test harness: this frame's pads to a file (TB_REC), or from one (TB_PLAY)
     netplay_sync(); // online: replaces the pads with both players' input for this frame
+    online_pause_pads(); // the battle waits for a player whose pad is missing
     if (!netplay_plays_by_steps()) player_commands_apply(g_pads, 1);
     launcher_link_tick();
     discord_tick();
@@ -926,11 +864,9 @@ void hotkey(int f, bool shift) {
         plog("anti-aliasing %s\n", k_aa_names[g_settings.anti_aliasing]);
         break;
     case 7:
-        g_settings.texture_filter = (settings_tex_filter(g_settings) + 1) % TEX_COUNT;
-        if (settings_tex_filter(g_settings) != g_settings.texture_filter) g_settings.texture_filter = TEX_NEAREST;
+        g_settings.texture_filter = settings_smooth_textures(g_settings) ? TEX_NEAREST : TEX_BILINEAR;
         plog("texture filtering %s\n", k_tex_filter_names[g_settings.texture_filter]);
         break;
-    case 8: if (!settings_hd(g_settings)) g_settings.true_color = !g_settings.true_color; break;
     case 10: { // original <-> the rate chosen in the ini (60 if none)
         static int last_on = 60;
         if (g_settings.frame_rate != 0) { last_on = g_settings.frame_rate; g_settings.frame_rate = 0; }

@@ -3,20 +3,14 @@
 // One order, FIGHT_FROM_THE_AIR, only makes smaller ones by the plane it sits in: get away from the enemy, turn to it, dive at
 // it. The others carry those out, with the ways to fly of ai_fly.cpp; the plane with bombs drops them as it passes over.
 #include "ai.h"
+#include "game/battle/map/map_size_routines.h"
+#include "game/battle/maths/calculations.h"
+#include "game/battle/crates/special_crates.h"
 #include <initializer_list>
 
 namespace ai {
 namespace {
 
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 ANGLE_OF = ra(0x80022E5Cu);           // x, z: the angle of that direction
-constexpr u32 SQUARE_ROOT = ra(0x80023180u);
-constexpr u32 ROUTE_PLACE = ra(0x800CE910u);        // route, which of its points, where to write it; 0: it has no such point
-constexpr u32 DROP_BLACK_CRATE = ra(0x800EA9A8u);   // place, steps until it goes: only when the last was a while ago
-}
-
-constexpr u32 SINE_AND_COSINE = ra(0x80014E9Cu);    // for each angle two s16, 4096 = 1
 constexpr u32 LOWEST_TO_SHOOT = ra(0x800C0514u);    // s16, a height, up is negative: a plane does not shoot from lower down
 constexpr u32 BATTLE_CLOCK = ra(0x800C048Cu);       // in steps
 constexpr u32 WAIT_FOR_CRATE = ra(0x8011A374u);     // s32: steps until the next black crate can fall
@@ -67,18 +61,28 @@ void write_place_away_from(const Job& job, u32 to, u32 from) {
         copy_place(place, from);
         position::x.set(place, (s16)(position::x(from) + way.x));
         position::z.set(place, (s16)(position::z(from) + way.z));
-        if (on_the_map(job.c, place)) return copy_place(to, place);
+        if (on_the_map(place)) return copy_place(to, place);
     }
 }
 
 // Near the end of the round its enemy makes; false when that makes none
 bool write_place_of_round(const Job& job, u32 to) {
-    const u32 LAST_BUT_ONE = 0xFFFF;
-    return call(job.c, routine::ROUTE_PLACE, unit::route(job.enemy), LAST_BUT_ONE, to) != 0;
+    return place_of_point(unit::route(job.enemy), LAST_BUT_ONE, to);
 }
 
+struct FlyAPlane final : Goal {
+    using Goal::Goal;
+    void begin(CPU* c, u32 made, u32 order, u32 of_mind) const override;
+    bool is_possible(const Job& job) const override;
+    bool is_done(const Job& job) const override;
+    bool begin_to_act(const Job& job) const override;
+    bool act(const Job& job) const override;
+    bool is_stuck(const Job& job) const override { return DRIVE.is_stuck(job); }
+    bool get_free(const Job&) const override { return true; }
+};
+
 // GAME 800E1E78, what each does before its first bit. False: it can't be done
-bool begin(const Job& job) {
+bool FlyAPlane::begin_to_act(const Job& job) const {
     if (!job.enemy) return false;
     if (job.order() == FIGHT_FROM_THE_AIR) {
         for (const u32 order : orders_to_fight(job)) goal_make(job.c, job.of_goal, order);
@@ -124,11 +128,11 @@ WayDown way_down_to(const Job& job, u32 place) {
 
 // GAME 800E196C: the line its gun points down along comes to the ground beyond the enemy, or little before it
 bool gun_reaches(const Job& job, u32 what) {
-    const u32 ANGLE_MASK = 4095, A_LITTLE = 512 * 512;
+    const u32 A_LITTLE = 512 * 512;
     const WayDown to = way_down_to(job, place_of(what));
     if (to.down < 0) return false;
-    const u32 angle = vehicle_type::pitch(vehicle::type(its_plane(job))) & ANGLE_MASK;
-    const s32 sine = (s16)half_at(SINE_AND_COSINE, 2 * angle), cosine = (s16)half_at(SINE_AND_COSINE, 2 * angle + 1);
+    const s32 angle = vehicle_type::pitch(vehicle::type(its_plane(job)));
+    const s32 sine = maths::sine(angle), cosine = maths::cosine(angle);
     if (!sine) return false;                        // the game would stop here: no plane has its gun level
     const s32 ahead = to.down * cosine / sine;
     return (u32)dot(to.way, to.way) < (u32)product(ahead, ahead) + A_LITTLE;
@@ -154,7 +158,7 @@ bool is_over(const Job& job, u32 place) {
 // ------------------------------------------------------------------ it drops a crate
 void drop_at(const Job& job, u32 place, s16 height, u32 steps) {
     position::y.set(place, height);
-    call(job.c, routine::DROP_BLACK_CRATE, place, steps);
+    special_crates::put(job.c, place, steps);
 }
 
 // GAME 800E1BF8: from where its gun is, over a place. For the boss one more, two points before the last of its round
@@ -170,7 +174,7 @@ void drop_over(const Job& job, u32 target) {
     position::z.set(place, position::z(target));
     if (!enemy_is_the_boss(job)) return drop_at(job, place, height, OVER_OTHERS);
     const u32 its_round = unit::route(job.enemy);
-    call(job.c, routine::ROUTE_PLACE, its_round, (u16)(route::count(its_round) - FROM_THE_END), on_round);
+    place_of_point(its_round, (u16)(route::count(its_round) - FROM_THE_END), on_round);
     drop_at(job, on_round, height, ON_ITS_ROUND);
     mem_write32(WAIT_FOR_CRATE, 0);
     drop_at(job, place, height, OVER_THE_BOSS);
@@ -198,16 +202,16 @@ void strafe(const Job& job) {
 // GAME 800E15E4: a helicopter hangs in the air, and shoots once it points at the enemy
 void turn_and_shoot(const Job& job) {
     const WayDown to = way_down_to(job, place_of(job.enemy));
-    const u32 angle = call(job.c, routine::ANGLE_OF, (u32)to.way.x, (u32)to.way.z);
-    const u32 distance = call(job.c, routine::SQUARE_ROOT, (u32)dot(to.way, to.way));
-    const u32 pitch = call(job.c, routine::ANGLE_OF, (u32)to.down, distance);
+    const u32 angle = maths::angle_of(to.way.x, to.way.z);
+    const u32 distance = maths::square_root(dot(to.way, to.way));
+    const u32 pitch = maths::angle_of(to.down, distance);
     if (!turn_to_angle(job.buddy, its_plane(job), (s16)angle, (s16)pitch)) return;
     if (!unit::pad_z(job.buddy)) press(job.buddy, unit::CLIMB_BUTTON);
     press(job.buddy, unit::FIRE_BUTTON);
 }
 
 // GAME 800E221C
-void act(const Job& job) {
+void do_a_bit(const Job& job) {
     switch (job.order()) {
     case GET_AWAY:
         fly_to(job, path_next(job.of_mind));
@@ -235,20 +239,19 @@ void act(const Job& job) {
     }
 }
 
+bool FlyAPlane::act(const Job& job) const { return always_done(job, do_a_bit); }
+
 // ------------------------------------------------------------------ and when it is over
 // GAME 800E18C8 and 800E1844
 bool flies_straight_at(const Job& job, u32 what) {
     const s32 ALMOST = 3700;                        // of WHOLE
     const s32 up = (s16)map_sub16((u32)thing::y(what), (u32)thing::y(job.buddy));
     const Flat way = way_between(flat_at(place_of(job.buddy)), flat_at(place_of(what)));
-    return shares_of(job.c, its_plane(job), way, up).ahead > ALMOST;
+    return shares_of(its_plane(job), way, up).ahead > ALMOST;
 }
 
 bool has_passed(const Job& job, u32 what) {
-    const StackRoom way(job.c, position::SIZE);
-    const Flat to = way_between(flat_at(place_of(its_plane(job))), flat_at(place_of(what)));
-    write_place(way.address(), to.x, 0, to.z);
-    return share_ahead(its_plane(job), way.address()) < 0;
+    return share_ahead(its_plane(job), way_between(flat_at(place_of(its_plane(job))), flat_at(place_of(what)))) < 0;
 }
 
 bool has_passed_or_is_near(const Job& job) {
@@ -259,7 +262,7 @@ bool has_passed_or_is_near(const Job& job) {
 bool has_come_to_step(const Job& job, u32 near) { return within(near, path_next(job.of_mind), place_of(job.buddy)); }
 
 // GAME 800E27A0
-u32 is_done(const Job& job) {
+bool FlyAPlane::is_done(const Job& job) const {
     const u32 WHOLE_REACH = 0;
     const s32 HARDLY_LEANS = 200;
     switch (job.order()) {
@@ -272,14 +275,14 @@ u32 is_done(const Job& job) {
         const bool has_path = mind::path_top(job.of_mind) != -1;
         return !has_path || !job.enemy || has_come_to_step(job, NEAR);
     }
-    case COME_NEARER: return can_hit(job.c, job.of_mind, WHOLE_REACH);
+    case COME_NEARER: return can_hit(job.of_mind, WHOLE_REACH);
     case FIGHT_FROM_THE_AIR: case TO_THE_MIDDLE: return false;
     default: return true;
     }
 }
 
 // GAME 800E26D4
-bool is_possible(const Job& job) {
+bool FlyAPlane::is_possible(const Job& job) const {
     if (!its_plane(job)) return false;
     switch (job.order()) {
     case GET_AWAY: case TURN_TO_ENEMY: case STRAFE: case LET_SHOTS_FALL: case BOMB: case TURN_ON_THE_SPOT: case COME_NEARER:
@@ -299,25 +302,21 @@ s16 time_for(u32 order) {
     }
 }
 
+// GAME 800E1D18
+void FlyAPlane::begin(CPU*, u32 made, u32 order, u32 of_mind) const { goal_begin_with_time(made, order, of_mind, time_for); }
+
 } // namespace
+
+const Goal& FLY_A_PLANE = FlyAPlane{ra(0x800C613Cu), Layout::BEHIND_TWO_POINTERS};
+
 } // namespace ai
 
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
+// ------------------------------------------------------------------ as the game called them, with their arguments in the registers (game/tests)
 // Such a goal is behind two pointers (Layout in ai_goal_make.cpp), as those of ai_vehicle.cpp.
 using namespace ai;
 
-void ai_plane_begin(CPU* c) {                       // GAME 800E1D18
-    const u32 of_goal = goal_behind(c->r[4]), order = c->r[5], of_mind = c->r[6];
-    goal_begin(of_goal, order, of_mind);
-    goal::time.set(of_goal, time_for(Job{c, of_goal}.order()));
-}
-
-u32 ai_plane_begin_to_act(CPU* c) { return begin({c, goal_behind(c->r[4])}); }
-
-u32 ai_plane_act(CPU* c) {
-    act({c, goal_behind(c->r[4])});
-    return true;
-}
-
-u32 ai_plane_is_done(CPU* c) { return is_done({c, goal_behind(c->r[4])}); }
-u32 ai_plane_is_possible(CPU* c) { return is_possible({c, goal_behind(c->r[4])}); }
+void ai_plane_begin(CPU* c) { FLY_A_PLANE.begin(c, goal_behind(c->r[4]), c->r[5], c->r[6]); }      // GAME 800E1D18
+u32 ai_plane_begin_to_act(CPU* c) { return FLY_A_PLANE.begin_to_act({c, goal_behind(c->r[4])}); }  // GAME 800E1E78
+u32 ai_plane_act(CPU* c) { return FLY_A_PLANE.act({c, goal_behind(c->r[4])}); }                    // GAME 800E221C
+u32 ai_plane_is_done(CPU* c) { return FLY_A_PLANE.is_done({c, goal_behind(c->r[4])}); }            // GAME 800E27A0
+u32 ai_plane_is_possible(CPU* c) { return FLY_A_PLANE.is_possible({c, goal_behind(c->r[4])}); }    // GAME 800E26D4

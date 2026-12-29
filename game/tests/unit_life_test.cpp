@@ -1,6 +1,7 @@
 // unit_life_test.cpp - test harness: the cases on which the routines of unit_orders.cpp, unit_route.cpp, unit_voice.cpp,
 // unit_end.cpp and those of unit_birth.cpp and unit_harm.cpp that came with them are compared with the game's own
 // (routine_test.h). units_test.cpp has the others of the family.
+#include "game/battle/buddies/unit_routines.h"
 #include "ai_test.h"
 #include "game/battle/memory/unit_places.h"
 #include "game/battle/buddies/units.h"
@@ -221,29 +222,30 @@ void unit_that_returns(RoutineCase& test) {
     set(test, position::z, place, (u32)test.random_between(-MAP_HALF, MAP_HALF - 1));
 }
 
-const RoutineTests tests(OURS_UNITS, {
-    {"unit_is_on_foot", ra(0x80057CB4u), ANSWERS, one_unit},
-    {"unit_kind", ra(0x8005F420u), ANSWERS, one_unit},
-    {"unit_sort", ra(0x8005F428u), ANSWERS, one_unit},
-    {"unit_pain_step", ra(0x80056978u), NO_ANSWER, unit_in_pain},
-    {"unit_give_order", ra(0x800580E4u), ANSWERS, unit_that_orders},
-    {"unit_take_order", ra(0x80058170u), ANSWERS, unit_that_is_told},
-    {"unit_hidden_from", ra(0x8005CCFCu), ANSWERS, unit_looked_at},
-    {"unit_say", ra(0x8005D884u), ANSWERS, unit_that_speaks},
-    {"unit_nearest_stop", ra(0x8005DE30u), NO_ANSWER, unit_on_round},
-    {"unit_next_stop", ra(0x8005DF68u), NO_ANSWER, unit_on_round},
-    {"unit_any_stop", ra(0x8005E098u), NO_ANSWER, unit_on_round},
-    {"unit_tunnel_ahead", ra(0x8005D96Cu), ANSWERS, unit_before_tunnel},
-    {"unit_set_team", ra(0x8005469Cu), NO_ANSWER, unit_for_a_team},
-    {"unit_new_picture", ra(0x8005AC4Cu), NO_ANSWER, unit_for_a_picture},
-    {"unit_come_back", ra(0x8005EDA0u), NO_ANSWER, unit_that_returns},
-    {"unit_make_bare", ra(0x8005EF4Cu), ANSWERS, one_unit},
-    {"unit_end_as_walker", ra(0x80054834u), NO_ANSWER, walker_and_flags},
-    {"unit_end", ra(0x8005F368u), NO_ANSWER, unseen_unit_and_flags},
-    {"unit_end_common", ra(0x800651B0u), NO_ANSWER, unseen_unit_and_flags},
-    {"unit_leave", ra(0x8005F430u), NO_ANSWER, one_unit},
-    {"unit_forget_as_walker", ra(0x80059818u), NO_ANSWER, unit_and_thing_gone},
-    {"unit_forget", ra(0x8005F450u), NO_ANSWER, unit_and_thing_gone},
+const RoutineTests tests("units", {
+    {"unit_is_on_foot", ra(0x80057CB4u), unit_is_on_foot, ANSWERS, one_unit},
+    {"unit_kind", ra(0x8005F420u), unit_kind, ANSWERS, one_unit},
+    {"unit_sort", ra(0x8005F428u), unit_sort, ANSWERS, one_unit},
+    {"unit_pain_step", ra(0x80056978u), unit_pain_step, NO_ANSWER, unit_in_pain},
+    {"unit_give_order", ra(0x800580E4u), unit_give_order, ANSWERS, unit_that_orders},
+    {"unit_take_order", ra(0x80058170u), unit_take_order, ANSWERS, unit_that_is_told},
+    {"unit_hidden_from", ra(0x8005CCFCu), unit_hidden_from, ANSWERS, unit_looked_at},
+    {"unit_say", ra(0x8005D884u), unit_say, ANSWERS, unit_that_speaks},
+    {"unit_nearest_stop", ra(0x8005DE30u), unit_nearest_stop, NO_ANSWER, unit_on_round},
+    {"unit_next_stop", ra(0x8005DF68u), unit_next_stop, NO_ANSWER, unit_on_round},
+    {"unit_any_stop", ra(0x8005E098u), unit_any_stop, NO_ANSWER, unit_on_round},
+    {"unit_first_stop", ra(0x8005E128u), unit_first_stop, NO_ANSWER, unit_on_round},
+    {"unit_tunnel_ahead", ra(0x8005D96Cu), unit_tunnel_ahead, ANSWERS, unit_before_tunnel},
+    {"unit_set_team", ra(0x8005469Cu), unit_set_team, NO_ANSWER, unit_for_a_team},
+    {"unit_new_picture", ra(0x8005AC4Cu), unit_new_picture, NO_ANSWER, unit_for_a_picture},
+    {"unit_come_back", ra(0x8005EDA0u), unit_come_back, NO_ANSWER, unit_that_returns},
+    {"unit_make_bare", ra(0x8005EF4Cu), unit_make_bare, ANSWERS, one_unit},
+    {"unit_end_as_walker", ra(0x80054834u), unit_end_as_walker, NO_ANSWER, walker_and_flags},
+    {"unit_end", ra(0x8005F368u), unit_end, NO_ANSWER, unseen_unit_and_flags},
+    {"unit_end_common", ra(0x800651B0u), unit_end_common, NO_ANSWER, unseen_unit_and_flags},
+    {"unit_leave", ra(0x8005F430u), unit_leave, NO_ANSWER, one_unit},
+    {"unit_forget_as_walker", ra(0x80059818u), unit_forget_as_walker, NO_ANSWER, unit_and_thing_gone},
+    {"unit_forget", ra(0x8005F450u), unit_forget, NO_ANSWER, unit_and_thing_gone},
 });
 
 }  // namespace

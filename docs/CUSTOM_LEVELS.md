@@ -87,7 +87,7 @@ empty one with the editor open on its AI section (`?go=ai`), **Edit** opens one 
    (`launcher/services/editor_key.inc`, made and used by `tools/sign_editor.sh`); `editor_latest` / `editor_download` in `update.cpp` and
    `update_linux.cpp`): the editor and a Python of its own with numpy and Pillow, unpacked into `leveleditor/`
    next to the launcher (`editor/`, `python/`). A newer release shows an Update button.
-2. The game copies the disc's files the editor reads (`--editor-data <dir>`, `game/console/cdrom.cpp`: BUDDIES.DAT and the
+2. The game copies the disc's files the editor reads (`--editor-data <dir>`, `game/app/launcher_files.cpp`: BUDDIES.DAT and the
    code files, no mkpsxiso) into `leveleditor/data/<disc code>/`, and the editor's `prepare.py` unpacks the levels and
    draws their terrain (the first time: a minute). The editor only reads that folder.
 3. The map goes into an empty `leveleditor/work/` (`TB_EDITOR_WORK`): `tb_tbmap.py --new <entry> --name ...` copies one
@@ -115,16 +115,16 @@ players on this PC and computer teams. The battles to pick come from the disc an
 (`game/battle/match/battle_list.cpp`; the launcher reads them from `battles.txt`, written with the maps' pictures); its Start opens
 the game (`--solo`, `game/app/launcher_link.cpp`) and plays the one picked, as
 `--battle-now players=<1-4> map=<BATTLE SELECT map, or a custom level's id> type=<0-3|auto> cpus=<0-3|auto>
-limit=<0-4> toys=<0-24|map> buddies=<4-12|map>` does (`game/battle/match/battle_start.cpp`: the battle begins
-without the game's menus; after it they are the game's own).
+limit=<0-4> toys=<0-24|map> buddies=<4-12|map>` does (`game/app/offline_battle.cpp`: the battle begins
+without the game's menus, and after it the game waits for the next one).
 
 Make one from a folder with `python tools/tbmap_pack.py <folder> <file.tbmap>`; `--show <file.tbmap>` lists one.
 
 ## How the game loads it
 
-The level is not copied into the disc image. While a package is picked, the base map's entry in the game's copy of
-the `BUDDIES.DAT` index (SYS, `0x800450E4` on SCES-02986) points at sectors past the end of the disc, and the CD
-emulation serves them from the package (`game/console/cdrom.cpp`, `cd_packs`), four times as fast as the disc.
+The game asks for its files by number, and gets them from `game_data/`, made from the disc once (`game/data/disc_files.cpp`). While a
+package is picked, its files take the place of the base map's (`replace_disc_file`, `game/data/custom_levels.cpp`).
+Nothing is written to the disc image or to `game_data/`.
 
 The emulated console has 16 MB of RAM (`game/recompiled/rec.h`): the game is told so at start and its heap takes the room
 above the console's 2 MB, so a level can be many MB (a package at most 32 MB, its level 8 MB). 16 MB is the most the
@@ -164,8 +164,8 @@ own (in the order of their file names' bytes, on every system), then the host co
 launcher's Maps page shows the other as left out. `maps/` keeps one host copy an id: when one is saved the other
 copies of that id from a host are deleted, except one the game has loaded, which goes at the next start, where a host
 copy whose id is taken is deleted. A package that cannot be parsed is left out and kept. Start waits until everyone has it. During the session
-BATTLE SELECT offers that level alone, at file 48 and at the same sectors on every machine, so every game computes
-the same (`cd_session_pack`); after the session each machine has all its own levels again.
+BATTLE SELECT offers that level alone, at file 48 on every machine, so every game computes
+the same (`battle_maps::offer_for_session`); after the session each machine has all its own levels again.
 
 ## Limits for now
 

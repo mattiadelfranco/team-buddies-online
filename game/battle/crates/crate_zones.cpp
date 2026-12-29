@@ -1,4 +1,4 @@
-// crate_zones.cpp - the crate zones of a custom level with settings of its own ("zones", cdrom.cpp zones_levels) drop
+// crate_zones.cpp - the crate zones of a custom level with settings of its own ("zones", custom_levels.cpp zones_levels) drop
 // their crates as often as the settings say. The game's own code (GAME 800EA0F0 runs a zone each tick, 800E9E58 drops; ours: crates_zones.cpp)
 // makes fewer of them, in three ways that the recompiler's patches change here, on those levels only:
 // - a crate that finds no room (`max` waiting, or 40 on the map, 195 with the extended limits) was lost and the next one
@@ -10,6 +10,7 @@
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/battle/memory/game_records.h"
+#include "crate_routines.h"
 
 namespace {
 const u32 CRATES_IN_USE = ra(0x80113BACu);

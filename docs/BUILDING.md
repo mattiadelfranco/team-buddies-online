@@ -1,10 +1,12 @@
 # Building
 
 Building needs your own disc image of *Team Buddies* (Europe, SCES-02986): the recompiler reads the game's
-executables from it. Nothing from the game is in this repository.
+executables from it, and `converter/` makes `game_data/` of its data, beside the program, which reads only that
+(`runtime` makes it again too, when the disc image is there). Nothing from the game is in this repository but how its
+maps are laid out and their rules (`levels/README.md`).
 
 Stack: C++17, MSVC (Visual Studio 2022 Build Tools, C++ workload + Windows SDK), XAudio2, Direct2D/DirectWrite
-(launcher), SDL3 3.4 for controllers and the renderer (`third_party/SDL3`, zlib
+(launcher), SDL3 3.4.4 or newer for controllers and the renderer (`third_party/SDL3`, zlib
 licence; `SDL3.dll` is copied next to the exe).
 
 ```
@@ -20,9 +22,11 @@ Set `DISC=path\to\game.cue` to use another location for the disc image, `GEN` fo
 a test build of the Linux code paths (SDL3 platform layer, Vulkan renderer) on Windows; it is not shipped.
 
 The Windows game draws with the SDL GPU renderer of Linux and macOS (`game/renderer/gpu_sdlgpu.cpp`, `sdl_present.cpp`) in a
-Win32 window; sound and input are Win32 too. It takes the first of these that starts: Direct3D 12, Vulkan, and for a PC with
-neither the software renderer's picture through SDL's 2D renderer (`sdl_plain.cpp`), without high resolution and HD. A start
-that died early makes the next one begin a step further for a week (`<ini>.gpu`, `platform.cpp`).
+Win32 window; sound and input are Win32 too. It takes the first of these that starts: Direct3D 12, Vulkan. A start that died early makes the next one begin a step further for a week (`<ini>.gpu`, `platform.cpp`). On every system
+a game that can't be drawn ends with a code of `shared/game_exit.h`, and the launcher tells the player: 40 when no hardware
+renderer starts, 41 when the graphics card goes away or refuses every frame. The launcher asks before a battle with
+`--check-graphics`, which ends with 0 or 40. On a machine without a card, tests set `TB_RENDERER=software`:
+the battle runs and nothing of it is drawn (`game/renderer/undrawn.cpp`).
 
 **Windows programs built on Linux (clang-cl), for testing:** `tools/build_clangcl.sh` builds the same Windows
 game and launcher on Linux, with the same sources and switches as `build.bat`, using LLVM's `clang-cl`,
@@ -42,7 +46,7 @@ tools/build_clangcl.sh launcher   # rebuild only the launcher
 `CXX` (the host compiler for the recompiler) can be set. It adds `-fwrapv` and `-ffp-contract=off` to build.bat's
 switches, so the game runs the same as the MSVC build and plays online with it.
 
-**Linux:** GCC or Clang (C++17) and SDL 3.4 (`pkg-config sdl3`, or `SDL3_DIR` = its install prefix, whose
+**Linux:** GCC or Clang (C++17) and SDL 3.4.4 or newer (`pkg-config sdl3`, or `SDL3_DIR` = its install prefix, whose
 `libSDL3.so.0` is then copied next to the game). The window, sound, controllers and the Vulkan renderer (SDL
 GPU) come from SDL3. The launcher (`TeamBuddiesLauncher`) draws with SDL3 too; it opens the system's libcurl
 and libcrypto only when it updates.
@@ -72,7 +76,7 @@ for updates it uses the system's libcurl, CommonCrypto and Security.framework.
 are copied next to the game and everything is signed ad hoc (not notarized). It builds with `-ffp-contract=off`
 so arm64 rounds floats like x86 and online play stays in step with Windows and Linux.
 
-**What belongs to the disc.** The port's patches and hooks (five and six players, the online menus, the extra maps) are in
+**What belongs to the disc.** The port's patches and hooks in the console's libraries are in
 `recomp/region_pal.inc`; the recompiler takes only the disc they are for. The runtime's RAM addresses are in
 `game/recompiled/region_pal.inc`. The port was born on the USA build (SLUS-00869), so the runtime still names a place by its address
 there and `ra(address)` (`game/recompiled/region.h`) gives SCES-02986's; the USA disc itself is no longer supported. The runtime takes the disc its recompiled code names (`game_exe()`, `game_code()` in `rec.h`: the saves
@@ -81,9 +85,8 @@ go to `savedata/SCES-02986/`) and runs at the PAL rate (the display mode the gam
 
 `GAME` names the game's file, `TeamBuddiesEU` unless set, and the folders of its objects (`obj-TeamBuddiesEU/`,
 `gen-TeamBuddiesEU/`). `extra_seeds_pal.txt` holds the code the recompiler misses. `RECOMP_FLAGS=--no-patches` recompiles a
-disc plain, without any patch table, to study it. A game built whole like this keeps every routine of the game's; the
-players' game (`engine` and its `.code`) leaves out those that a family of the rewrite on for everyone replaces
-(`game/recompiled/rec.h`, `OURS_FOR_ALL`), so the tests that run the game's own beside ours need a whole one. The extra maps are built from the disc's archive (`cdrom.cpp`: the level
+disc plain, without any patch table, to study it. The battles' two
+programs are not recompiled: they are code of ours, in `game/battle/`. The extra maps are built from the disc's archive (`game/data/made_maps.cpp`: the level
 block starts at entry 513) but keep Quarry's loading picture.
 
 **Shaders:** `game/renderer/shaders/*.hlsl` are the one source of all the renderers. After editing them run
@@ -98,13 +101,14 @@ Windows builds stop when the Direct3D 12 ones were not made from the HLSL at han
 |---|---|
 | `recomp/` | The recompiler: reads the executables from the disc image and writes C++ to `generated/` |
 | `converter/` | `convert_disc`: makes the game's data files (`game_data/`) from the disc, once, on the player's PC |
+| `levels/` | How the game's maps are laid out and their rules, texts which the game reads beside `game_data/` (`levels/README.md`) |
 | `game/battle/` | The rules of a battle, a folder for each subject (`ai`, `buddies`, `crates`, `weapons`, `vehicles`, `teams`, `rules`, `map`...) |
 | `game/hd/`, `game/hud/`, `game/menus/` | How a battle looks, what is read over it, and the game's menus drawn again |
 | `game/renderer/` | From triangles to the window (SDL GPU), with the HLSL in `shaders/` and what `tools/build_shaders.py` makes of it |
 | `game/online/` | Rooms, the match over the network, rollback, UPnP |
 | `game/platform/` | Window, audio, input: `windows/` (Win32) and `sdl/` (SDL3: Linux, macOS) |
 | `game/console/`, `game/recompiled/` | Native replacement of the PS1 hardware and kernel, and the bridge to the recompiled code |
-| `game/tests/` | The port beside the original game, routine by routine |
+| `game/tests/` | The routines of a battle, one by one, against what an earlier game did (`tools/same_routines.py`) |
 | `shared/` | What the game and the launcher both need |
 | `launcher/` | `TeamBuddiesLauncher`: settings, disc choice, patch notes and Play (Direct2D on Windows, SDL3 on Linux and macOS) |
 | `server/` | `tbmatch`, the matchmaking and relay server for online play (Linux: `g++ -std=c++17 -O2 -static -o tbmatch tbmatch.cpp`; `sudo sh server/install.sh` runs it as a systemd service) |
@@ -117,7 +121,10 @@ Windows builds stop when the Direct3D 12 ones were not made from the HLSL at han
 1. `recomp` parses `SYSTEM.CNF` and `OVERLAY.DAT` to find the main executable and its code overlays (SYS,
    ENG, GAME, MNU, ROT, MPLR, TUTO), discovers functions (call targets, function pointers in data, jump
    tables) and emits one C++ function per MIPS function.
-2. Overlays that share an address (GAME/MNU/ROT/MPLR) are told apart at run time by checking which one is
+   The battles' programs (ENG, GAME) are left out, since their routines are functions of ours, and so are the menus,
+   the story's map and the tutorial (MNU, MPLR, ROT, TUTO): the port has its own way into a battle, and the story runs on
+   a game of its own.
+2. Overlays that share an address are told apart at run time by checking which one is
    currently in memory.
 3. Code the recompiler missed runs in a fallback interpreter and is logged to `misses.txt`. Every build feeds
    the hand-written `extra_seeds_pal.txt` back into the recompiler; `build.bat misses` (`./build.sh misses`,
@@ -172,7 +179,8 @@ after an update that changes them (`VERSION` in `converter/game_data.h`, `maker/
 take it in `STORY=<archive>` and put it whole in `maker/`, with its hash in `maker/story.id`. On the player's PC the launcher has
 `make_game` unpack it into `story/` and make its code in the background, once the battles' game is there (`launcher/services/story_game.cpp`), and
 starts it as `story/TeamBuddiesEU --story <the launcher's folder>`: the settings and the saves stay where they always were. The story's
-game alone writes the saves; the battles' game reads the player's options from them (`game/console/card.cpp`).
+game alone writes the saves; the battles' game reads the player's options from them once, the first time (`game/app/story_options.cpp`).
+From then on they are the `battle_*` lines of `teambuddies.ini`.
 In a build of one's own without `maker/`, Story Mode works once that branch is built into `story/` beside the launcher
 (`OUT=<build folder>/story` with `./build.sh` or `./build_mac.sh` there).
 

@@ -1,4 +1,4 @@
-// view_ground.cpp - the rewrite, family OURS_VIEW: the ground as a camera has to do with it. How high it is under a place,
+// view_ground.cpp - the ground as a camera has to do with it. How high it is under a place,
 // whether a place is on the map at all, and whether the ground stands between two places.
 //
 // The ground is a net of squares 512 wide with a height at each corner, down is more. A square is flat, or folded along
@@ -7,6 +7,7 @@
 #include "view_camera.h"
 #include "view_frame.h"
 #include "game/battle/buddies/units.h"
+#include "game/recompiled/game_call.h"
 
 namespace view_ours {
 namespace {
@@ -112,42 +113,23 @@ std::optional<Vector> ground_between(const Vector& from, const Vector& to) {
     return std::nullopt;
 }
 
-// Two pictures the game puts where the ground is in the way: a dark red one on the line, a white one on the ground there
-void show_ground_in_way(CPU* c, const Vector& ground) {
-    const u32 ROUTINE_SHOW_PICTURE = ra(0x8008F188u);   // (-> a place, how big, which picture, its colours or OWN_COLOURS, a tint)
-    const u32 SIZE = 128, PICTURE = 5, OWN_COLOURS = ~0u, RED = 0x0000FF, WHITE = 0xFFFFFF;
-    const shots::StackRoom room(c, position::SIZE);
-    const auto show = [&](s32 height, u32 tint) {
-        shots::write_vector(room.address(), {ground.x, height, ground.z});
-        shots::call_game(c, ROUTINE_SHOW_PICTURE, {room.address(), SIZE, PICTURE, OWN_COLOURS, tint});
-    };
-    show(ground.y, RED);
-    show(height_under(ground), WHITE);
-}
+bool is_on_map(const Vector& place) { return abs(place.x) < (s32)MAP_HX && abs(place.z) < (s32)MAP_HZ; }
 
-// ---------------------------------------------------------------- the game's routines
-// ENG 800AB6B0 (-> a place)
-u32 ground_height(CPU* c) { return (u32)height_under(shots::vector_at(c->r[4])); }
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 ground_height(CPU* c) { return (u32)height_under(shots::vector_at(c->r[4])); }     // ENG 800AB6B0
+u32 is_on_map(CPU* c) { return is_on_map(shots::vector_at(c->r[4])); }                 // ENG 800ABCBC
 
-// ENG 800ABCBC (-> a place): whether it is on the map, whose very edge does not count
-u32 is_on_map(CPU* c) {
-    const Vector place = shots::vector_at(c->r[4]);
-    return abs(place.x) < (s32)MAP_HX && abs(place.z) < (s32)MAP_HZ;
-}
-
-// ENG 800AC7B8 (-> a place, -> another): whether the ground is in the way
+// The next two are called by nothing any more, and stay to be held beside the original, which also drew a mark there
+// ENG 800AC7B8 (-> a place, -> another)
 u32 is_ground_between(CPU* c) {
-    const std::optional<Vector> ground = ground_between(shots::vector_at(c->r[4]), shots::vector_at(c->r[5]));
-    if (ground) show_ground_in_way(c, *ground);
-    return ground.has_value();
+    return ground_between(shots::vector_at(c->r[4]), shots::vector_at(c->r[5])).has_value();
 }
 
-// ENG 800ACABC (-> a place on such a line, Crossing): whether it is in the ground; it is then put on it
+// ENG 800ACABC (-> a place on such a line, Crossing): it is put on the ground when it is in it
 u32 is_in_ground(CPU* c) {
     const u32 at = c->r[4];
     const std::optional<Vector> ground = ground_at((Crossing)c->r[5], shots::vector_at(at));
     if (!ground) return 0;
-    show_ground_in_way(c, *ground);
     position::y.set(at, (s16)height_under(*ground));
     return 1;
 }

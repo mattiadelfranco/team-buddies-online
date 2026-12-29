@@ -1,30 +1,24 @@
-// unit_birth.cpp - the rewrite's units family: a new unit, before it is given its type, its team and its place.
+// unit_birth.cpp - a new unit, before it is given its type, its team and its place.
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/random_numbers.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/buddies/species.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/memory/unit_places.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/map/level.h"
+#include "game/data/buddy_numbers.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_MAKE_THING = ra(0x800757DCu);      // (a record, is it in the battle): what all things have, at rest
-const u32 ROUTINE_MAKE_MIND = ra(0x800CCA4Cu);       // (a mind): without orders
-const u32 ROUTINE_START_MIND = ra(0x800CCA78u);      // (a mind, its unit): it begins to think
-const u32 ROUTINE_SET_CONTROL = ra(0x80057FB4u);     // (a unit, unit::BY_PLAYER or BY_COMPUTER, 0)
-const u32 ROUTINE_NEW_DRAWN = ra(0x800ADA68u);       // () -> the record of what is drawn for a thing (figure)
-const u32 ROUTINE_MAKE_DRAWN = ra(0x800ADAD8u);      // (that record, for which ThingKind, which of that kind)
-const u32 ROUTINE_BODY_OFFSET = ra(0x8007E978u);     // (a body, -> the way from the thing's position to its middle)
-const u32 ROUTINE_NEW_BONES = ra(0x800ADF94u);       // () -> the bones of an animated figure, all at rest
-const u32 ROUTINE_MEASURE_BODY = ra(0x800E32D8u);    // (a unit_type, a unit of it): notes how big its body is, if no other has told
-const u32 ROUTINE_SQUARE_PLACE = ra(0x800E939Cu);    // (a stacking pad, -> the middle of one of its squares, which)
-const u32 ROUTINE_NEW_PLACED_UNIT = ra(0x80071440u); // (a type) -> a new unit of the level's own
-const u32 ROUTINE_JOIN_AS_PLACED = ra(0x800E31FCu);  // (a unit, the number of a team): it gets all that a placed unit of that team has
-const u32 ROUTINE_NEAREST_ROUTE = ra(0x80082088u);   // (-> a place) -> the round that begins nearest to it
-const u32 ROUTINE_FREE_RETURN = ra(0x800E38C0u);     // (a unit_return): its place in the list can be taken again
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
-const u32 ROUTINE_RANDOM = ra(0x80020984u);
-const u32 ROUTINE_FLASH = ra(0x80076790u);           // (a thing, 0 it does not, 0)
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
-const u32 ROUTINES_OF_A_BUDDY = ra(0x80051E34u);     // the table of routines (own_routine) of a unit of the teams
-const u32 WAY_TO_MIDDLE = ra(0x80051DB4u);           // a position: half the height of a new unit's body, upwards
 
 constexpr s16 WHOLE = 4096;                          // 1, in a matrix and for a sine
 constexpr u16 NONE_YET = 0xFFFF;
@@ -126,7 +120,7 @@ void clear_the_rest(u32 buddy) {
     unit::tunnel.set(buddy, 0);
     ground_end::shape.set(buddy + unit::FOLLOWS, 0);
     ground_end::direction.set(buddy + unit::FOLLOWS, 0);
-    unit::word_884.set(buddy, 0);
+    unit::bubble.set(buddy, 0);
 }
 
 // What only a Buddy has: an animal's record goes on in its own way
@@ -148,17 +142,16 @@ void begin_what_buddies_have(u32 buddy) {
 
 // The ground under a unit that is nowhere yet: how it takes its feet stays from here, the kind of ground does not. The game
 // asks for that before the unit has lost the power-up of who had its place in the list before
-void begin_on_no_ground(CPU* c, u32 buddy) {
-    find_footing_on_ground(c, buddy);
+void begin_on_no_ground(u32 buddy) {
+    find_footing_on_ground(buddy);
     unit::ground.set(buddy, 0);
     unit::powerup.set(buddy, -1);
 }
 
-void give_picture(CPU* c, u32 buddy) {
-    const u32 picture = call_game(c, ROUTINE_NEW_DRAWN);
+void give_picture(u32 buddy) {
+    const u32 picture = figures::take_figure();
     figure::model.set(picture, 0);
-    c->r[6] = FIRST_TYPE;
-    call_game(c, ROUTINE_MAKE_DRAWN, picture, KIND_UNIT);
+    figures::draw_as(picture, KIND_UNIT, FIRST_TYPE);
     figure::bones.set(picture, 0);
     unit::skeleton.set(buddy, picture);
 }
@@ -202,16 +195,16 @@ bool note_bone(u32 buddy, u32 part, u32 number, BoneUse use) {
 }
 
 // ---------------------------------------------------------------- coming back
-u32 random_below(CPU* c, u32 power_of_two) { return call_game(c, ROUTINE_RANDOM) & (power_of_two - 1); }
+u32 random_below(u32 power_of_two) { return maths::random_number() & (power_of_two - 1); }
 
 // A puff, blue or yellow, somewhere over the place it stands at
-void show_puff_of_return(CPU* c, u32 buddy) {
+void show_puff_of_return(u32 buddy) {
     constexpr u32 PUFF = 6, BLUE = 0xB0B080, YELLOW = 0x80B0B0, DARK = 0x3F3F3F;
-    call_game(c, ROUTINE_RANDOM);                    // the game draws a number here and does not use it
-    const u32 colour = random_below(c, 2) ? BLUE | random_below(c, 128) : YELLOW | random_below(c, 128) << 16;
-    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT), size = 120 + random_below(c, 64);
-    const u32 shown = show_cloud(c, effect, unit::x.at(buddy), 0, {PUFF, size, colour, colour >> 2 & DARK});
-    if (shown) position::y.set(shown, (s16)(position::y(shown) - random_below(c, 512)));
+    maths::random_number();                    // the game draws a number here and does not use it
+    const u32 colour = random_below(2) ? BLUE | random_below(128) : YELLOW | random_below(128) << 16;
+    const u32 effect = effects::take_effect(), size = 120 + random_below(64);
+    const u32 shown = show_cloud(effect, unit::x.at(buddy), 0, {PUFF, size, colour, colour >> 2 & DARK});
+    if (shown) position::y.set(shown, (s16)(position::y(shown) - random_below(512)));
 }
 
 void copy_place(u32 to, u32 from) {
@@ -231,8 +224,8 @@ void come_back_at_place(u32 buddy, u32 place) {
 
 void begin_any_unit(CPU* c, u32 one, u32 in_battle) {
     const u32 mind = one + unit::MIND;
-    call_game(c, ROUTINE_MAKE_THING, one, in_battle);
-    call_game(c, ROUTINE_MAKE_MIND, mind);
+    lists::begin_thing(one, in_battle != 0);
+    ai::mind_make(mind);
     begin_in_battle(one);
     begin_with_empty_hands(one);
     begin_looking_ahead(one);
@@ -241,9 +234,9 @@ void begin_any_unit(CPU* c, u32 one, u32 in_battle) {
     begin_unhurt(one);
     begin_silent(one);
     clear_the_rest(one);
-    begin_on_no_ground(c, one);
+    begin_on_no_ground(one);
     if (!in_battle) return;
-    call_game(c, ROUTINE_START_MIND, mind, one);
+    ai::mind_start(mind, one);
     unit::type.set(one, mem_read32(UNIT_TYPES + 4 * FIRST_TYPE));
 }
 
@@ -256,34 +249,30 @@ void give_body_size(u32 one) {
     body::pillar_height.set(body, HEIGHT);
 }
 
-void give_body(CPU* c, u32 one) {
+void give_body(u32 one) {
     give_body_size(one);
-    call_game(c, ROUTINE_BODY_OFFSET, one + unit::BODY, WAY_TO_MIDDLE);
+    physics::set_offset(one + unit::BODY, shots::vector_of(buddy_numbers().middle_of_body));
 }
 
-// ---------------------------------------------------------------- the routines
-// ENG 8005EFA8 (a record of a unit, 1: it is in the battle) -> the same: makes a unit of it, a Buddy without type or team
-u32 unit_begin(CPU* c) {
-    const u32 buddy = c->r[4], in_battle = c->r[5];
-    begin_any_unit(c, buddy, in_battle);
+// A record of a unit becomes a Buddy without type or team -> the same
+u32 unit_begin(CPU* c, u32 buddy, bool is_in_battle) {
+    begin_any_unit(c, buddy, is_in_battle);
     begin_what_buddies_have(buddy);
     powerup_drop(buddy);                             // the port's own power-ups
-    unit::routines.set(buddy, ROUTINES_OF_A_BUDDY);
+    unit::routines.set(buddy, species::BUDDY.mark);
     unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::ON_FOOT);
-    c->r[6] = 0;
-    call_game(c, ROUTINE_SET_CONTROL, buddy, unit::BY_PLAYER);
-    give_picture(c, buddy);
-    give_body(c, buddy);
-    c->r[6] = 0;
-    call_game(c, ROUTINE_FLASH, buddy, 0);
+    unit_set_control(c, buddy, unit::BY_PLAYER);
+    give_picture(buddy);
+    give_body(buddy);
+    bodies::begin_flash(buddy, 0, 0);
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::JUST_BORN);
     return buddy;
 }
 
-// ENG 8005D5F4 (unit with a picture): finds the bones it takes, strikes and is turned by, by their names in its model, and
-// which of all of them move with the upper part of its body; the others are its legs'
-void unit_find_bones(CPU* c) {
-    const u32 buddy = c->r[4], its_mesh = model::mesh(figure::model(unit::skeleton(buddy)));
+// Finds the bones it takes, strikes and is turned by, by their names in the model of its picture, and which of all of
+// them move with the upper part of its body; the others are its legs'
+void unit_find_bones(u32 buddy) {
+    const u32 its_mesh = model::mesh(figure::model(unit::skeleton(buddy)));
     const u32 count = (u32)(s32)mesh::part_count(its_mesh);
     u32 upper = 0;
     for (u32 number = 0; number < count; number++) {
@@ -295,51 +284,56 @@ void unit_find_bones(CPU* c) {
     unit::bones.set(buddy, unit::LEGS, ((1u << count) - 1) & ~upper);
 }
 
-// ENG 8005AC4C (unit): its picture is made anew, as its type now has it, with nothing it is in the middle of
-void unit_new_picture(CPU* c) {
-    const u32 buddy = c->r[4], type = unit::type(buddy);
-    if (unit::skeleton(buddy)) free_picture(c, unit::skeleton(buddy));
-    const u32 picture = call_game(c, ROUTINE_NEW_DRAWN), kind = kind_of(c, buddy);
+// Its picture is made anew, as its type now has it, with nothing it is in the middle of
+void unit_new_picture(u32 buddy) {
+    const u32 type = unit::type(buddy);
+    if (unit::skeleton(buddy)) free_picture(unit::skeleton(buddy));
+    const u32 picture = figures::take_figure();
     figure::model.set(picture, 0);
     figure::bones.set(picture, 0);
     const bool has_own_number = unit_type::model(type) == unit_type::NOTHING;
-    c->r[6] = has_own_number ? (u16)unit_type::number(type) : (u16)unit_type::model(type);
-    call_game(c, ROUTINE_MAKE_DRAWN, picture, kind);
+    figures::draw_as(picture, KIND_UNIT, has_own_number ? (u16)unit_type::number(type) : (u16)unit_type::model(type));
     unit::skeleton.set(buddy, picture);
-    figure::bones.set(picture, call_game(c, ROUTINE_NEW_BONES));
+    figure::bones.set(picture, figures::take_bones());
     for (u32 part = 0; part < unit::PARTS; part++) {
         unit::busy.set(buddy, part, 0);
         unit::busy_next.set(buddy, part, 0);
         unit::frame.set(buddy, part, -1);
     }
-    call_own(c, buddy, own_routine::FIND_BONES);
-    call_game(c, ROUTINE_MEASURE_BODY, type, buddy);
+    type_of_unit(buddy).find_bones(buddy);
+    unit_type_measure(type, buddy);
 }
 
-// ENG 8005469C (unit, team): it is of that team, and stands on its pad; without a pad in the middle of the map
-void unit_set_team(CPU* c) {
+// It is of that team, and stands on its pad; without a pad in the middle of the map
+void unit_set_team(u32 buddy, u32 its_team) {
     constexpr u32 MIDDLE_SQUARE = 4;                 // of the pad's three by three
-    const u32 buddy = c->r[4], its_team = c->r[5], its_pad = team::pad(its_team);
+    const u32 its_pad = team::pad(its_team);
     unit::team.set(buddy, its_team);
     clear_vector(buddy + unit::POSITION);
-    c->r[6] = MIDDLE_SQUARE;
-    if (its_pad) call_game(c, ROUTINE_SQUARE_PLACE, its_pad, buddy + unit::POSITION);
+    if (its_pad) crates::square_middle(its_pad, buddy + unit::POSITION, MIDDLE_SQUARE);
 }
 
-// ENG 8005EDA0 (unit_return): a unit the level placed is back where it was, on the round that begins nearest to there. If
+// A unit the level placed (waiting: its unit_return) is back where it was, on the round that begins nearest to there. If
 // there are too many units it does not come any more
-void unit_come_back(CPU* c) {
+void unit_come_back(CPU* c, u32 waiting) {
     constexpr u32 PUFFS = 8;
-    const u32 waiting = c->r[4], number = unit_return::type(waiting);
-    if (const u32 buddy = call_game(c, ROUTINE_NEW_PLACED_UNIT, number)) {
+    const u32 number = unit_return::type(waiting);
+    if (const u32 buddy = species::new_placed_unit(c, number & 0xFFFF)) {
         const u32 type = mem_read32(UNIT_TYPES + 4 * number);
         unit::type.set(buddy, type);
         unit::life.set(buddy, (s16)unit_type::life(type));
-        call_game(c, ROUTINE_JOIN_AS_PLACED, buddy, unit_return::team(waiting));
+        teams::give_unit(c, buddy, (u16)unit_return::team(waiting));
         come_back_at_place(buddy, waiting + unit_return::POSITION);
-        unit::route.set(buddy, call_game(c, ROUTINE_NEAREST_ROUTE, waiting + unit_return::POSITION));
+        unit::route.set(buddy, level::nearest_round(shots::vector_at(waiting + unit_return::POSITION)));
         unit::route_place.set(buddy, 0);
-        for (u32 i = 0; i < PUFFS; i++) show_puff_of_return(c, buddy);
+        for (u32 i = 0; i < PUFFS; i++) show_puff_of_return(buddy);
     }
-    call_game(c, ROUTINE_FREE_RETURN, waiting);
+    unit_places::return_is_over(waiting);
 }
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+u32 unit_begin(CPU* c) { return unit_begin(c, c->r[4], c->r[5] != 0); }   // ENG 8005EFA8
+void unit_find_bones(CPU* c) { unit_find_bones(c->r[4]); }   // ENG 8005D5F4
+void unit_new_picture(CPU* c) { unit_new_picture(c->r[4]); }   // ENG 8005AC4C
+void unit_set_team(CPU* c) { unit_set_team(c->r[4], c->r[5]); }   // ENG 8005469C
+void unit_come_back(CPU* c) { unit_come_back(c, c->r[4]); }   // ENG 8005EDA0

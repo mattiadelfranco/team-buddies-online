@@ -1,10 +1,12 @@
-// types_models.cpp - the rewrite, family OURS_TYPES: what a type of vehicle learns from its model, once that is read: where
+// types_models.cpp - what a type of vehicle learns from its model, once that is read: where
 // its seats are, which parts of it are tracks, wheels and a gun, and how large it is. The model says it by the names of its
 // parts: "hole_1" is the first seat, "track_2" the second track. Where its wheels touch the ground no model says: a table
 // does, by the vehicle's number.
 //
-// Each routine here stands for one of the game's (recomp/types.inc) and leaves the same memory.
+// Each routine here stands for one of the game's and leaves the same memory.
+#include "game/recompiled/game_call.h"
 #include "types.h"
+#include "models.h"
 #include <algorithm>
 #include <cstring>
 #include <string>
@@ -16,12 +18,6 @@ namespace {
 
 const u32 MODEL_PLACES_AT = ra(0x800C0A6Cu);       // -> for each number of a vehicle its place in MODELS, s16
 const u32 MODELS = ra(0x800BE0E4u);                // -> the models of the battle
-const u32 PROPELLER_PICTURE = ra(0x8011A3B8u), FLAT_PROPELLER_PICTURE = ra(0x8011A3B0u);
-
-const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu);  // (its name, 1) -> it, 0 it is not loaded
-const u32 ROUTINE_PALETTE = ra(0x800413A4u);       // (a picture) -> its colours
-const u32 ROUTINE_SET_PICTURE = ra(0x8009F4ECu);   // (where, a picture, its colours): that can be drawn from there
-const u32 NAME_OF_PROPELLER = ra(0x800C69ACu), NAME_OF_FLAT_PROPELLER = ra(0x800C69B4u);   // "PROP1" and "PROP2"
 
 // ---------------------------------------------------------------- the parts
 // How far something goes to each side
@@ -84,7 +80,6 @@ void look_at_part(u32 type, u32 number, u32 part, u32 place, Found& found) {
     } else if (begins(name, "track")) {
         const u32 track = place_in_name(name);
         vehicle_type::track_parts.set(type, track, (s16)place);
-        vehicle_type::track_pictures.set(type, track, mesh_part::picture_begins(part));
         found.body.take_in(part);
     } else if (begins(name, "wheel")) {
         vehicle_type::wheel_parts.set(type, place_in_name(name), (s16)place);
@@ -196,14 +191,9 @@ void learn_from_model(u32 type, u32 number, u32 its_mesh) {
     set_wheels(type, vehicle_type::number(type));
 }
 
-void load_propeller(CPU* c, u32 name, u32 to) {
-    if (const u32 picture = call_game(c, ROUTINE_FIND_PICTURE, name, 1)) call_game(c, ROUTINE_SET_PICTURE, to, picture, call_game(c, ROUTINE_PALETTE, picture));
-}
-
 } // namespace
 
-// GAME 800F5D78 ()
-void finish_vehicles(CPU*) {
+void finish_vehicles() {
     for (u32 number = 0; number < vehicle_count(); number++) {
         const u32 type = vehicle_type_of(number);
         if (!type || !vehicle_type::model(type)) continue;
@@ -213,10 +203,7 @@ void finish_vehicles(CPU*) {
     }
 }
 
-// GAME 800F6870 (): the pictures of a propeller that turns, from ahead and from above
-void find_propellers(CPU* c) {
-    load_propeller(c, NAME_OF_PROPELLER, PROPELLER_PICTURE);
-    load_propeller(c, NAME_OF_FLAT_PROPELLER, FLAT_PROPELLER_PICTURE);
-}
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void finish_vehicles(CPU*) { finish_vehicles(); }     // GAME 800F5D78
 
 } // namespace types

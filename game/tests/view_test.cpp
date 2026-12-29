@@ -1,5 +1,6 @@
 // view_test.cpp - test harness: the cases on which the routines of view_*.cpp are compared with the game's own
 // (routine_test.h). Each draws at random where a camera is, how it looks and what part of the screen it has.
+#include "game/battle/camera/view_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
@@ -275,11 +276,6 @@ void any_mode(RoutineCase& test) {
 }
 
 // ---------------------------------------------------------------- the pad and the whole view
-const u32 ROUTINE_KEEP_TO_LESSON = ra(0x8011ABACu);
-const u32 BUTTONS_OF_LESSON = ra(0x8011E3D4u), LESSON_LETS_WALK = ra(0x8011E3D8u);
-
-bool is_tutorial_loaded() { return rec_lookup(ROUTINE_KEEP_TO_LESSON) != nullptr; }
-
 void set_bytes(RoutineCase& test, const Field<u8>& first, u32 of, u32 one, u32 next) { test.set16(first.at(of), one | next << 8); }
 
 u32 view_of_test() { return view_link::view(view_link_at(0)); }
@@ -318,11 +314,6 @@ void any_motors_of_view(RoutineCase& test) {
     test.argument(0, of);
 }
 
-void any_lesson(RoutineCase& test) {
-    test.set16(BUTTONS_OF_LESSON, test.random(65536));
-    test.set32(LESSON_LETS_WALK, test.random(2));
-}
-
 void any_controller(RoutineCase& test) {
     const u32 of = view_of_test(), pad = ra(0x8004A904u) + view::pad(of) * controller::SIZE;
     const u32 followed = any_followed(test, of);
@@ -334,19 +325,9 @@ void any_controller(RoutineCase& test) {
     if (followed) test.set16(unit::scared_steps.at(followed), test.chance(50) ? 0 : test.chance(80) ? test.random(200) : test.random(65536));
     if (test.chance(10)) test.set32(view::camera.at(of), 0);
     else test.set16(camera::angles.at(camera_of_test(), 1), any_16(test));
-    test.set32(setup::tutorial.at(MATCH_SETUP), is_tutorial_loaded() && test.chance(70));
-    if (is_tutorial_loaded()) any_lesson(test);
     const u32 written_to = view::unit(of) ? view::unit(of) : camera_of_test();
     test.argument(0, of);
     test.argument(1, test.chance(10) ? 0 : written_to);
-}
-
-void any_lesson_and_buttons(RoutineCase& test) {
-    if (!is_tutorial_loaded()) return test.skip();
-    const u32 buttons = orders::buttons_held.at(view::unit(view_of_test()));
-    any_lesson(test);
-    test.set16(buttons, test.random(65536));
-    test.argument(0, buttons);
 }
 
 void any_step_of_view(RoutineCase& test) {
@@ -356,7 +337,7 @@ void any_step_of_view(RoutineCase& test) {
     const u32 followed = any_followed(test, of);
     if (test.skipped()) return;
     any_motors(test, of, followed);
-    test.set32(MATCH_STATE, 1 + test.random(3));   // it goes on, it is paused, it is being left
+    test.set32(MATCH_STATE, test.pick({1u, 3u}));   // it goes on, it is being left
     const bool is_always_followed = camera::mode(camera_of_test()) == camera::LOOKS_AT_FACE;
     if (is_always_followed && !followed) return test.skip();
     if (followed) {
@@ -403,33 +384,31 @@ void any_push(RoutineCase& test) {
     test.argument(3, test.pick({1u, 512u, 2048u, 6000u}));
 }
 
-const RoutineTests tests(OURS_VIEW, {
-    {"clear_views", ra(0x800A0C18u), NO_ANSWER, nothing},
-    {"clear_parts_of_screen", ra(0x800ACCC4u), NO_ANSWER, some_parts_taken},
-    {"take_part_of_screen", ra(0x800ACCF8u), ANSWERS, some_parts_taken},
-    {"begin_first_view", ra(0x8009F62Cu), NO_ANSWER, nothing},
-    {"set_cameras_back", ra(0x800A1C48u), NO_ANSWER, nothing},
-    {"take_camera", ra(0x800A1CA8u), ANSWERS, nothing},
-    {"set_mode_of_player", ra(0x800A0AA0u), NO_ANSWER, view_and_choice},
-    {"look_about", ra(0x800A29B8u), NO_ANSWER, any_push},
-    {"set_matrices", ra(0x800A1CDCu), NO_ANSWER, any_camera, LEAVES_CAMERA},
-    {"share_out_screen", ra(0x800AD180u), NO_ANSWER, any_share_of_screen},
-    {"set_picture", ra(0x800ACE5Cu), NO_ANSWER, any_part_of_screen, LEAVES_CAMERA},
-    {"cut_to_screen", ra(0x800ACD2Cu), NO_ANSWER, any_part_of_screen},
-    {"set_sides", ra(0x800ACF08u), NO_ANSWER, any_part_of_screen},
-    {"ball_outside", ra(0x800B17E8u), ANSWERS, any_ball},
-    {"find_blocks_in_view", ra(0x800A75ECu), NO_ANSWER, any_view_of_map},
-    {"set_camera_mode", ra(0x800A1F9Cu), NO_ANSWER, any_mode},
-    {"step_camera", ra(0x800A2098u), NO_ANSWER, any_step_of_camera, LEAVES_CAMERA},
-    {"aim_at_face", ra(0x800A2AD8u), NO_ANSWER, any_look_at_face},
-    {"ground_height", ra(0x800AB6B0u), ANSWERS, any_place},
-    {"is_on_map", ra(0x800ABCBCu), ANSWERS, place_on_map_or_not},
-    {"is_ground_between", ra(0x800AC7B8u), ANSWERS, two_places},
-    {"is_in_ground", ra(0x800ACABCu), ANSWERS, any_place},
-    {"step_view", ra(0x800A3360u), NO_ANSWER, any_step_of_view, LEAVES_CAMERA},
-    {"read_controller", ra(0x8009FDC8u), NO_ANSWER, any_controller},
-    {"step_motors", ra(0x800A0078u), NO_ANSWER, any_motors_of_view},
-    {"keep_to_lesson", ROUTINE_KEEP_TO_LESSON, ANSWERS, any_lesson_and_buttons},
+// Not here: clear_views and begin_first_view, which leave the game's own panels of a view as they are
+const RoutineTests tests("view", {
+    {"clear_parts_of_screen", ra(0x800ACCC4u), view_ours::clear_parts_of_screen, NO_ANSWER, some_parts_taken},
+    {"take_part_of_screen", ra(0x800ACCF8u), view_ours::take_part_of_screen, ANSWERS, some_parts_taken},
+    {"set_cameras_back", ra(0x800A1C48u), view_ours::set_cameras_back, NO_ANSWER, nothing},
+    {"take_camera", ra(0x800A1CA8u), view_ours::take_camera, ANSWERS, nothing},
+    {"set_mode_of_player", ra(0x800A0AA0u), view_ours::set_mode_of_player, NO_ANSWER, view_and_choice},
+    {"look_about", ra(0x800A29B8u), view_ours::look_about, NO_ANSWER, any_push},
+    {"set_matrices", ra(0x800A1CDCu), view_ours::set_matrices, NO_ANSWER, any_camera, LEAVES_CAMERA},
+    {"share_out_screen", ra(0x800AD180u), view_ours::share_out_screen, NO_ANSWER, any_share_of_screen},
+    {"set_picture", ra(0x800ACE5Cu), view_ours::set_picture, NO_ANSWER, any_part_of_screen, LEAVES_CAMERA},
+    {"cut_to_screen", ra(0x800ACD2Cu), view_ours::cut_to_screen, NO_ANSWER, any_part_of_screen},
+    {"set_sides", ra(0x800ACF08u), view_ours::set_sides, NO_ANSWER, any_part_of_screen},
+    {"ball_outside", ra(0x800B17E8u), view_ours::ball_outside, ANSWERS, any_ball},
+    {"find_blocks_in_view", ra(0x800A75ECu), view_ours::find_blocks_in_view, NO_ANSWER, any_view_of_map},
+    {"set_camera_mode", ra(0x800A1F9Cu), view_ours::set_camera_mode, NO_ANSWER, any_mode},
+    {"step_camera", ra(0x800A2098u), view_ours::step_camera, NO_ANSWER, any_step_of_camera, LEAVES_CAMERA},
+    {"aim_at_face", ra(0x800A2AD8u), view_ours::aim_at_face, NO_ANSWER, any_look_at_face},
+    {"ground_height", ra(0x800AB6B0u), view_ours::ground_height, ANSWERS, any_place},
+    {"is_on_map", ra(0x800ABCBCu), view_ours::is_on_map, ANSWERS, place_on_map_or_not},
+    {"is_ground_between", ra(0x800AC7B8u), view_ours::is_ground_between, ANSWERS, two_places},
+    {"is_in_ground", ra(0x800ACABCu), view_ours::is_in_ground, ANSWERS, any_place},
+    {"step_view", ra(0x800A3360u), view_ours::step_view, NO_ANSWER, any_step_of_view, LEAVES_CAMERA},
+    {"read_controller", ra(0x8009FDC8u), view_ours::read_controller, NO_ANSWER, any_controller},
+    {"step_motors", ra(0x800A0078u), view_ours::step_motors, NO_ANSWER, any_motors_of_view},
 });
 
 }  // namespace

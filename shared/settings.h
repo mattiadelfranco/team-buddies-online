@@ -1,13 +1,14 @@
 // settings.h - teambuddies.ini, shared by the game and the launcher (no other runtime dependencies).
 #pragma once
 #include "keys.h"
+#include <cstdint>
 #include <string>
 
 enum DisplayMode { DISPLAY_WINDOW = 0, DISPLAY_BORDERLESS, DISPLAY_FULLSCREEN };
 enum AspectMode { ASPECT_4_3 = 0, ASPECT_16_9, ASPECT_STRETCH, ASPECT_WIDE, ASPECT_PIXELS, ASPECT_COUNT };
 const int FRAME_RATE_MONITOR = -1;
 const int SCALE_SCREEN = 0; // resolution_scale = screen
-// anti-aliasing (hardware renderer): FXAA filters the picture; MSAA smooths polygon edges; SSAA also shades
+// anti-aliasing (hardware renderer; SSAA the story's alone): FXAA filters the picture; MSAA smooths polygon edges; SSAA also shades
 // every sample, so textures are smoothed too
 enum AntiAlias { AA_OFF = 0, AA_FXAA, AA_MSAA2, AA_MSAA4, AA_SSAA2, AA_SSAA4, AA_COUNT };
 extern const char* const k_aa_names[AA_COUNT]; // ini values
@@ -17,7 +18,7 @@ inline int aa_samples(int m) {
 inline bool aa_per_sample(int m) { return m == AA_SSAA2 || m == AA_SSAA4; }
 // texture filtering (hardware renderer): the original's nearest texels, bilinear blending, xBR, which redraws
 // the pixel art's edges smooth at any size (letters, sprites, textures), or AI: xBR, and 2D art (sprites, the
-// menus' pictures) redrawn at 4x by a small neural network on the CPU (ai_upscale.cpp)
+// menus' pictures) redrawn at 4x by a small neural network on the CPU. The last two are the story's alone
 enum TexFilter { TEX_NEAREST = 0, TEX_BILINEAR, TEX_XBR, TEX_AI, TEX_COUNT };
 extern const char* const k_tex_filter_names[TEX_COUNT]; // ini values
 
@@ -28,10 +29,26 @@ struct Bindings {
     Bindings() { bind_defaults(key, pad); }
 };
 
+// How battles are played, as the battle's menu sets it. Online the host's are everybody's, and go to them as they are here:
+// bytes alone, the same in every build
+struct BattleOptions {
+    static constexpr int PLAYERS = 6, CONTROL_TYPES = 3;
+    struct Player {
+        uint8_t controls = 0;       // CONTROLS: 0 type A, 1 B, 2 C
+        uint8_t vibration = 1;      // the pads shake; with Settings::vibration, which is this PC's
+        uint8_t autoswitch = 1;     // in a vehicle the camera follows from behind
+    } player[PLAYERS];
+    uint8_t music = 50, effects = 100, speech = 100;   // percent
+};
+// the same with what is out of range brought back into it: they come from a file or from another PC
+BattleOptions battle_options_kept(BattleOptions options);
+
 struct Settings {
     std::string disc;          // path to the .cue (or .bin)
-    int renderer = 1;          // 0 = software, 1 = hardware
-    bool no_hardware = false;  // renderer is 0 only because the hardware one did not start: not saved
+    // Story Mode's game (branch stable-0.19) reads the same file. How it draws, which only the launcher sets here
+    int story_renderer = 1;    // renderer: 0 = software, 1 = hardware
+    double story_cpi = 1.0;    // cpu_cycles_per_instruction: lower = faster CPU, 2.0 = the original
+    bool story_hd = false;     // hd_graphics: the new look (BETA), with the hardware renderer only
     int scale = SCALE_SCREEN;  // internal resolution multiplier for the hardware renderer (1-8), or SCALE_SCREEN:
                                // the smallest that fills the picture on screen (sharp HUD at any window size)
     int window_w = 1600, window_h = 900; // 16:9; a window larger than the screen opens smaller, same shape
@@ -45,12 +62,11 @@ struct Settings {
                                // FRAME_RATE_MONITOR = the monitor's refresh rate (hardware renderer)
     bool frame_low_latency = false; // with in-between frames: one vblank less behind (interp.cpp pick); ini only
     int anti_aliasing = AA_OFF;
-    bool aa_chosen = false;    // the player picked an anti-aliasing, or the launcher turned it on with HD: it does not do so again
+    bool aa_chosen = false;    // the player picked an anti-aliasing, or the launcher turned it on for the HD look: it does not do so again
     bool widescreen = true;    // GTE widescreen hack (16:9 out of the box; the HUD stays in the corners: widescreen_2d)
-    bool widescreen_2d = true; // with it: frames without 3D at 4:3, the HUD at its proper width (gpu.cpp)
-    bool hd_graphics = false;  // the HD graphics (BETA): hardware renderer only, read when the game starts
-    int hud_scale = 75;        // the HUD's size in percent (50-100), each piece shrunk towards its corner (gpu.cpp)
-    bool pgxp = true;          // steadier 3D: sub-pixel vertices, perspective-correct textures (gte.cpp, gpu.cpp)
+    bool widescreen_2d = true; // with it: frames without 3D at 4:3, the HUD at its proper width (the story's game)
+    int hud_scale = 75;        // the HUD's size in percent (50-100), each piece shrunk towards its corner (hud_hd.cpp)
+    bool pgxp = true;          // steadier 3D: sub-pixel vertices, perspective-correct textures (the story's game)
     int aspect = ASPECT_16_9;  // 16:9 stretches; wide fills the window's shape; pixels = whole-number scaling
     bool bilinear = false;     // smooth output when upscaling the final image
     int texture_filter = TEX_NEAREST;
@@ -60,20 +76,21 @@ struct Settings {
                                       // -1 = no limit, 0 = off
     bool ai_disk_cache_clear = false; // true: aicache/ emptied once at start (then saved as false)
     bool true_color = true;    // skip 15-bit dithering in the hardware renderer
-    double cpu_cpi = 1.0;      // emulated CPU cycles per instruction (lower = faster CPU; 2.0 = the original)
     int volume = 100;          // percent, up to 200: above 100 is louder than the original (peaks softened)
-    int music_volume = 100;    // online, percent, 0-100: the music (the disc's streamed sound) under volume (battle menu)
-    int effects_volume = 100;  // online, percent, 0-100: the sound effects (the sound chip's voices) under volume
-    bool smooth_sound = true;  // cubic instead of linear sample interpolation, for the speakers only (spu.cpp)
+    int music_volume = 100;    // online, percent, 0-100: the music under volume (battle menu)
+    int effects_volume = 100;  // online, percent, 0-100: the sound effects under volume
+    bool smooth_sound = true;  // cubic instead of linear sample interpolation, for the speakers only (battle_voices.cpp)
     bool multitap = false;     // emulate a multitap in port 1 (4 players)
     bool vibration = true;     // controller rumble
+    BattleOptions battle;
+    bool battle_chosen = false; // `battle` is this player's: false until the game has looked for the story's save, whose options
+                               // it takes over once (game/app/story_options.h); not in the ini until then
     bool analog_stick = true;  // the pad is a DualShock in analog mode: the left stick steers in any direction
     bool mouse_aim = false;    // battle: player 1's buddy looks where the mouse points (battle_mouse.cpp); once it is moved
     bool aim_assist = true;    // the buddy finds a target by himself, as in the original; false: he fires where he looks
     bool move_to_aim = false;  // with mouse_aim: up walks to the pointer, left and right sidestep; false: the screen's ways
     bool skip_intro = true;    // the story opens at the main menu, its logos and intro movies unseen (battles always do)
-    int language = 0;          // the European disc's language, by its screen's order: 0 English, 1 Italian, 2 Spanish;
-                               // -1 = that screen asks at every start
+    int language = 0;          // the European disc's language: 0 English, 1 Italian, 2 Spanish
     bool fast_loading = true;  // while the game reads the disc it runs unpaced (the loading screens go by quickly)
     bool check_updates = true; // the launcher looks for a newer release on GitHub when it opens
     int launcher_width = 0, launcher_height = 0; // the launcher's window as it was left, 0: its own size
@@ -105,22 +122,16 @@ struct Settings {
     Bindings bind;
 };
 extern Settings g_settings;
-// The HD graphics are shapes in plain colours, not textures, so with them on the options made for the original's pixels
-// do nothing or harm. These give what counts; the settings keep the player's choice for when HD is off again.
-inline bool settings_hd(const Settings& s) { return s.hd_graphics && s.renderer == 1; }
+// Battles are always drawn in the HD look: shapes in plain colours, not textures, where the options made for the original's
+// pixels do nothing or harm. These give what counts there; the settings keep the player's choice for the story.
 // SSAA smooths textures too: over plain colours it is MSAA at a higher price
 inline int settings_aa(const Settings& s) {
-    if (!settings_hd(s)) return s.anti_aliasing;
     return s.anti_aliasing == AA_SSAA2 ? (int)AA_MSAA2 : s.anti_aliasing == AA_SSAA4 ? (int)AA_MSAA4 : s.anti_aliasing;
 }
-// xBR and AI redraw pixel art: only what the game still draws itself is left for them
-inline int settings_tex_filter(const Settings& s) { return settings_hd(s) && s.texture_filter > TEX_BILINEAR ? (int)TEX_BILINEAR : s.texture_filter; }
-// the HD ground is drawn at once: what the game draws is told to be before a hill or behind it by its fine place alone
-inline bool settings_pgxp(const Settings& s) { return s.pgxp || settings_hd(s); }
-// 15-bit colour shows as bands in the HD shades, which have no dithering
-inline bool settings_true_color(const Settings& s) { return s.true_color || settings_hd(s); }
+// what the game still draws with its own textures (the menus' pictures) is smoothed or left as it is: xBR and AI are the story's
+inline bool settings_smooth_textures(const Settings& s) { return s.texture_filter != TEX_NEAREST; }
 // whole-number zoom keeps the original's pixels all one size
-inline int settings_aspect(const Settings& s) { return settings_hd(s) && s.aspect == ASPECT_PIXELS ? (int)ASPECT_16_9 : s.aspect; }
+inline int settings_aspect(const Settings& s) { return s.aspect == ASPECT_PIXELS ? (int)ASPECT_16_9 : s.aspect; }
 const int NICKNAME_MAX = 15;
 // a nickname as the settings and the online session keep it: printable ASCII (space to ~), spaces at either end
 // and doubled inside dropped, at most NICKNAME_MAX characters

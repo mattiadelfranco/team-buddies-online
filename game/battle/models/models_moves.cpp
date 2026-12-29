@@ -1,8 +1,9 @@
-// models_moves.cpp - the rewrite, family OURS_MODELS: the moves of the kinds of unit, from the disc's file of them
+// models_moves.cpp - the moves of the kinds of unit, from the disc's file of them
 // (moves_file), and what the game takes from them for the weapons nobody holds in a hand: fists, a ghost's blow, a boss's kick.
 //
 // A clip says a pose file by its place among those in memory. As the moves are read no pose file is there yet, so they count
 // from 0; once the files are read their first one's place is added to each.
+#include "game/battle/memory/battle_storage.h"
 #include "models.h"
 #include "game/battle/buddies/units.h"
 #include <vector>
@@ -12,12 +13,6 @@ namespace {
 
 const u32 MOVESETS = ra(0x800BCAE4u);              // -> the first of the battle
 const u32 WEAPON_TYPES = ra(0x8011A528u);          // -> the type (weapon_type) of each weapon, by its number
-
-const u32 ROUTINE_TAKE_MEMORY = ra(0x8003D44Cu);   // (bytes, which end of it, a name) -> memory until the battle ends
-const u32 ROUTINE_KEEP_MEMORY = ra(0x8003D754u);   // (which end of it): what is taken there from now on ...
-const u32 ROUTINE_GIVE_MEMORY = ra(0x8003D7B4u);   // (which end of it): ... is free again
-const u32 ROUTINE_END_LOADING = ra(0x8003D084u);   // (): waits until it is there
-constexpr u32 LAST_END = 1;
 
 // ---------------------------------------------------------------- reading them
 // The category of a clip by the flags that say what kind of move it is
@@ -110,13 +105,13 @@ void take_frames_of(u32 taker, u32 giver) {
 }
 
 // A weapon that is no more than a kick: it is shot with one of the kicks of these moves, any of them
-void shoot_with_a_kick(CPU* c, u32 its_type, u32 moves, u32 poses) {
+void shoot_with_a_kick(u32 its_type, u32 moves, u32 poses) {
     const u32 shoot = take_clip();
     weapon_type::shoot.set(its_type, shoot);
     weapon_type::hold.set(its_type, moveset::poses(moves));
     clip::poses.set(shoot, (u16)poses);
     if (const u32 kicks = moveset::clips(moves, moveset::KICK))
-        take_frames_of(shoot, find_clip(moves, random_number(c) % kicks, moveset::KICK));
+        take_frames_of(shoot, find_clip(moves, random_number() % kicks, moveset::KICK));
 }
 
 void add_to_poses(u32 moves, u32 first) {
@@ -142,15 +137,11 @@ void count_poses_from(u32 first, u32 buddy_moves) {
 
 } // namespace
 
-// ENG 800958A4 (the file of moves)
-void read_moves(CPU* c) {
-    const u32 file = c->r[4];
+void read_moves(u32 file) {
     const std::vector<u32> types = types_with_moves();
-    const u32 movesets = shots::call_game(c, ROUTINE_TAKE_MEMORY, (u32)types.size() * moveset::SIZE);
+    const u32 movesets = battle_storage::take((u32)types.size() * moveset::SIZE);
     for (u32 at = movesets; at < movesets + types.size() * moveset::SIZE; at += 4) mem_write32(at, 0);
-    shots::call_game(c, ROUTINE_KEEP_MEMORY, LAST_END);
     mem_write32(MOVESETS, movesets);
-    shots::call_game(c, ROUTINE_END_LOADING);
 
     u32 buddy_moves = 0;
     for (u32 i = 0; i < types.size(); i++) {
@@ -162,23 +153,21 @@ void read_moves(CPU* c) {
         if (moveset_row::flags(row) & moveset::MOVES_OF_THE_FIRST) unit_type::moves.set(type, buddy_moves);
         else read_moveset(unit_type::moves(type), file, row, buddy_moves);
     }
-    shots::call_game(c, ROUTINE_GIVE_MEMORY, LAST_END);
     give_moves_of_others();
 }
 
-// ENG 800962AC (), once the pose files and the types of weapons are there
-void finish_moves(CPU* c) {
+void finish_moves() {
     constexpr u32 FISTS[] = {86, 87}, GHOST_BLOW = 40, SUPER_KICK = 37;      // numbers of weapons
     constexpr u32 SUPERBUDDY = 5, SECOND_KICK = 1;
     const auto weapon_of = [](u32 number) { return mem_read32(WEAPON_TYPES + number * 4); };
     const u32 first = mem_read32(FIRST_UNIT_POSES), buddy_moves = unit_type::moves(unit_type_of(unit_type::BUDDY));
 
     for (const u32 fist : FISTS)
-        if (const u32 type = weapon_of(fist)) shoot_with_a_kick(c, type, buddy_moves, moveset::poses(buddy_moves) + first);
+        if (const u32 type = weapon_of(fist)) shoot_with_a_kick(type, buddy_moves, moveset::poses(buddy_moves) + first);
     const u32 ghost = unit_type_of(unit_type::BUDDY_GHOST);
     if (ghost && unit_type::in_battle(ghost)) {
         const u32 moves = unit_type::moves(ghost), type = weapon_of(GHOST_BLOW);
-        if (type) shoot_with_a_kick(c, type, moves, moveset::poses(moves) + first);
+        if (type) shoot_with_a_kick(type, moves, moveset::poses(moves) + first);
     }
 
     if ((s32)first > 0) count_poses_from(first, buddy_moves);
@@ -191,10 +180,8 @@ void finish_moves(CPU* c) {
     }
 }
 
-// ENG 80096638 (the number of an order, a unit): it shows that it takes the order. Two orders have no move for that
-void show_order(CPU* c) {
-    constexpr u32 SILENT_ORDERS[] = {253, 267};
-    const u32 order = c->r[4], one = c->r[5];
+void show_order(u32 order, u32 one) {
+    constexpr u32 SILENT_ORDERS[] = {253, 267};    // no move shows them
     for (const u32 silent : SILENT_ORDERS)
         if (order == silent) return;
     const u32 shown = find_clip(unit_type::moves(unit::type(one)), 0, moveset::ORDER);
@@ -207,5 +194,10 @@ void show_order(CPU* c) {
         unit::frame_last.set(one, part, clip::last(shown));
     }
 }
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void read_moves(CPU* c) { read_moves(c->r[4]); }               // ENG 800958A4
+void finish_moves(CPU*) { finish_moves(); }                    // ENG 800962AC
+void show_order(CPU* c) { show_order(c->r[4], c->r[5]); }      // ENG 80096638
 
 } // namespace models

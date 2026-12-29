@@ -56,6 +56,7 @@ cl %CFLAGS% /MP /c "%GEN%\*.cpp" /Fo"%GENOBJ%\\" || exit /b 1
 
 :runtime
 call :shaders || exit /b 1
+call :data || exit /b 1
 echo === compiling runtime
 rem with the SDL GPU renderer of Linux and macOS, which draws with Direct3D 12 here, or else Vulkan
 call :sources game sdl
@@ -73,7 +74,11 @@ xcopy /d /y /q "%ROOT%third_party\SDL3\lib\x64\SDL3.dll" "%ROOT%build\" >nul || 
 rem the HD look's own files (the setting hd_graphics) beside the game
 xcopy /d /y /q "%ROOT%hd\*.png" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\hd_arms.dat" "%ROOT%build\hd\" >nul || exit /b 1
+xcopy /d /y /q "%ROOT%hd\shapes_*.dat" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\*.mp3" "%ROOT%build\hd\" >nul || exit /b 1
+rem how the game's maps are laid out
+xcopy /d /y /q "%ROOT%levels\*.txt" "%ROOT%build\levels\" >nul || exit /b 1
+xcopy /d /y /q "%ROOT%values\*.txt" "%ROOT%build\values\" >nul || exit /b 1
 echo === done: %ROOT%build\%GAME%.exe
 
 :launcher
@@ -90,6 +95,7 @@ echo === done: %ROOT%build\TeamBuddiesLauncher.exe
 exit /b 0
 
 :sdl
+call :data || exit /b 1
 echo === compiling runtime (SDL3 platform layer, SDL GPU renderer)
 if not exist "%ROOT%build\sdl" mkdir "%ROOT%build\sdl"
 del /q "%ROOT%build\sdl\*.obj" 2>nul
@@ -101,8 +107,21 @@ xcopy /d /y /q "%ROOT%third_party\SDL3\lib\x64\SDL3.dll" "%ROOT%build\" >nul || 
 rem the HD look's own files (the setting hd_graphics) beside the game
 xcopy /d /y /q "%ROOT%hd\*.png" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\hd_arms.dat" "%ROOT%build\hd\" >nul || exit /b 1
+xcopy /d /y /q "%ROOT%hd\shapes_*.dat" "%ROOT%build\hd\" >nul || exit /b 1
 xcopy /d /y /q "%ROOT%hd\*.mp3" "%ROOT%build\hd\" >nul || exit /b 1
+rem how the game's maps are laid out
+xcopy /d /y /q "%ROOT%levels\*.txt" "%ROOT%build\levels\" >nul || exit /b 1
+xcopy /d /y /q "%ROOT%values\*.txt" "%ROOT%build\values\" >nul || exit /b 1
 echo === done: %ROOT%build\TeamBuddiesSDL.exe
+exit /b 0
+
+rem the game's data files from the disc (converter\), build\game_data\, as the launcher has them made for a player
+:data
+if not exist "%DISC%" (echo note: no disc image "%DISC%": build\game_data is left as it is & exit /b 0)
+echo === making the game's data files from "%DISC%"
+if not exist "%ROOT%build\converter" mkdir "%ROOT%build\converter"
+cl %CFLAGS% "%ROOT%converter\*.cpp" /Fo"%ROOT%build\converter\\" /Fe"%ROOT%build\convert_disc.exe" || exit /b 1
+"%ROOT%build\convert_disc.exe" "%DISC%" "%ROOT%build." || exit /b 1
 exit /b 0
 
 rem :sources <game or launcher> <the folders left out: sdl or windows> - writes build\sources.rsp, the sources cl compiles

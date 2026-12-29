@@ -335,20 +335,6 @@ bool inflate(const u8* in, size_t n, std::vector<u8>& out, size_t limit) {
     return inf.run();
 }
 
-std::vector<u8> make_tim(const std::vector<u32>& rgba, int pw, int ph, int w, int h) {
-    std::vector<u8> out(20 + (size_t)w * h * 2, 0);
-    const u32 head[5] = {0x10, 2, 12 + (u32)(w * h * 2), 0, (u32)w | (u32)h << 16};
-    memcpy(out.data(), head, 20);
-    for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++) {
-            const u32 c = rgba[(size_t)(y * ph / h) * pw + (size_t)(x * pw / w)];
-            u16 v = (u16)(((c >> 3) & 31) | (((c >> 11) & 31) << 5) | (((c >> 19) & 31) << 10));
-            if (!v) v = 0x8000;
-            memcpy(&out[20 + 2 * ((size_t)y * w + x)], &v, 2);
-        }
-    return out;
-}
-
 bool unzip_each(const std::vector<u8>& zip, u32 max_files, u64 max_bytes,
                 const std::function<bool(const std::string&, u32, std::vector<u8>&)>& fn, std::string& err) {
     const size_t n = zip.size();
@@ -433,6 +419,23 @@ std::vector<u8> make_bind(const std::vector<std::pair<std::string, std::vector<u
     while (out.size() & 3) out.push_back(0);
     out.insert(out.end(), 4, 0);
     return out;
+}
+
+bool read_bind(const std::vector<u8>& bind, std::vector<std::pair<std::string, std::vector<u8>>>& files) {
+    files.clear();
+    if (bind.size() < 8 || memcmp(bind.data(), "BIND", 4)) return false;
+    u32 count;
+    memcpy(&count, &bind[4], 4);
+    if (count >= 512 || bind.size() < 8 + 40 * (size_t)count) return false;
+    for (u32 i = 0; i < count; i++) {
+        const char* name = (const char*)&bind[8 + 40 * i];
+        u32 at, size;
+        memcpy(&at, &bind[8 + 40 * i + 32], 4);
+        memcpy(&size, &bind[8 + 40 * i + 36], 4);
+        if ((u64)at + size > bind.size()) return false;
+        files.emplace_back(std::string(name, strnlen(name, 32)), std::vector<u8>(bind.begin() + at, bind.begin() + at + size));
+    }
+    return true;
 }
 
 // a whole number from lo to hi: the range is checked on the double first, so a later cast to an integer is defined
@@ -686,8 +689,8 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
             if (!bt.mode) { err = "manifest.json: a battle's \"type\" must be deathmatch, bombball, domination or capture"; return false; }
             if (out.modes & bt.mode) { err = "manifest.json: two battles of the same type"; return false; }
             if (const Json* pl = b.get("players")) {
-                if (!whole_in(*pl, 2, 6)) {
-                    err = "manifest.json: a battle's \"players\" must be 2 to 6";
+                if (!whole_in(*pl, 2, MOST_TEAMS)) {
+                    err = "manifest.json: a battle's \"players\" must be 2 to " + std::to_string(MOST_TEAMS);
                     return false;
                 }
                 bt.players = (int)pl->num;
@@ -739,14 +742,13 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
     }
     // the PLD, the fourth file: u32 +8 where block 0, the bases, starts; their count is 8 further on
     const u8* pld = &out.level[rd32(&out.level[8 + 40 * 3 + 32])];
-    out.bases = (int)std::min(rd32(pld + rd32(pld + 8) + 8), MOST_TEAMS);
+    out.bases = (int)std::min<u32>(rd32(pld + rd32(pld + 8) + 8), MOST_TEAMS);
     for (Battle& b : out.battles) b.players = std::min(b.players, std::max(out.bases, 2));
-    if (loading) {   // the loading picture: made a TIM when the disc's size is known (cdrom.cpp)
+    if (loading) {
         Image img;
         if (!png_read(loading->data(), loading->size(), img) || img.w < 1 || img.h < 1) { err = "loading.png is not a PNG this game reads"; return false; }
-        out.loading = std::move(img.rgba);
-        out.loading_w = img.w;
-        out.loading_h = img.h;
+        for (u32& colour : img.rgba) colour |= 0xFF000000u;   // it fills the screen: nothing is behind it
+        out.loading = std::make_shared<const Image>(std::move(img));
     }
     out.hash = fnv(bytes.data(), bytes.size());
     return true;

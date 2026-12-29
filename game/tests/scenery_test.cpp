@@ -1,6 +1,8 @@
 // scenery_test.cpp - test harness: the cases on which the routines of scenery_*.cpp and marks.cpp are compared with the game's
 // own (routine_test.h). The things are those of the battle, some of them made to be of a kind it does not have: a beacon, a
 // charger, a wreck. The marks are made up, in memory nothing uses.
+#include "game/battle/effects/mark_routines.h"
+#include "game/battle/map/scenery_routines.h"
 #include "game/battle/effects/marks.h"
 #include "routine_test.h"
 #include "game/battle/map/scenery.h"
@@ -214,7 +216,6 @@ void thing_to_measure(RoutineCase& test) {
     if (!one) return;
     test.argument(0, one);
     set(test, scenery::flags, one, scenery::flags(one) ^ (test.chance(30) ? test.pick({scenery::GRAVESTONE, scenery::WRECKED, scenery::BODY_OF_PARTS}) : 0));
-    if (test.chance(20)) test.set32(setup::tutorial.at(MATCH_SETUP), 1);
 }
 
 void file_of_types(RoutineCase& test) {
@@ -371,13 +372,16 @@ u32 followed(RoutineCase& test) {
     return whom;
 }
 
-void mark_and_flags(RoutineCase& test) {
+// -> the mark
+u32 mark_with_flags(RoutineCase& test) {
     whole_mark(test);
     const bool gives_back = game_list::used(EFFECT_LIST) && test.chance(50);
     const u32 mark = gives_back ? mem_read32(EFFECTS_AT) + 64 * game_list::first(EFFECT_LIST) : A_MARK;
     test.argument(0, mark);
     test.argument(1, gives_back ? 1 + 2 * test.random(2) : 2 * test.random(2));
+    return mark;
 }
+void mark_and_flags(RoutineCase& test) { mark_with_flags(test); }
 
 void puff_to_begin(RoutineCase& test) {
     whole_mark(test);
@@ -444,17 +448,35 @@ void seat_mark_to_step(RoutineCase& test) {
     set(test, unit::near_seat, buddy, test.chance(90) ? seat : 0);
 }
 
-void rising_to_step(RoutineCase& test) {
+void mark_over_head_to_begin(RoutineCase& test) {
+    whole_mark(test);
+    const u32 whom = followed(test);
+    if (!whom) return;
+    test.argument(0, A_MARK);
+    test.argument(1, test.chance(50) ? team_at(0) : 0);
+    test.argument(2, whom + thing::POSITION);
+    test.argument(3, (u32)test.random_between(-2, 3));
+    test.argument(4, whom);
+    test.argument(5, test.random(400));
+    test.argument(6, test.chance(50) ? test.random_between(258, 272) : test.chance(20) ? 573u : ~test.random(40));
+}
+
+void mark_over_head(RoutineCase& test) {
+    const u32 mark = mark_with_flags(test);
+    set(test, over_head_mark::whom, mark, test.chance(90) ? followed(test) : 0);
+    set(test, over_head_mark::team, mark, test.chance(50) ? team_at(0) : 0);
+    set(test, over_head_mark::says, mark, test.chance(50) ? over_head_mark::SAYS_NOTHING : test.random(40));
+}
+
+void mark_over_head_to_step(RoutineCase& test) {
     whole_mark(test);
     test.argument(0, A_MARK);
-    set(test, rising_mark::whom, A_MARK, followed(test));
-    set(test, rising_mark::way, A_MARK, A_WAY);
-    set(test, puff_course::rise, A_WAY, test.random(40));
-    set(test, puff_course::last_size, A_WAY, test.random(600));
-    set(test, puff_course::size_step, A_WAY, test.random(40));
-    set(test, puff_course::colour_loss, A_WAY, test.random(0x40404));
-    set(test, seen_effect::size, A_MARK, test.random(600));
-    set(test, seen_effect::colour, A_MARK, test.random(0x808080));
+    set(test, over_head_mark::whom, A_MARK, followed(test));
+    set(test, over_head_mark::says, A_MARK, test.chance(70) ? over_head_mark::SAYS_NOTHING : test.random(40));
+    set(test, over_head_mark::steps, A_MARK, test.random(100));
+    set(test, over_head_mark::swing, A_MARK, (u32)test.random_between(-32, 300));
+    set(test, over_head_mark::highest, A_MARK, 256);
+    set(test, over_head_mark::rises, A_MARK, test.random(2));
 }
 
 void glow_to_begin(RoutineCase& test) {
@@ -501,57 +523,59 @@ void flags_to_count(RoutineCase& test) {
     test.argument(0, test.chance(50) ? 1u << test.random(16) : test.random(0x10000) | test.random(4) << 16);
 }
 
-const RoutineTests tests(OURS_SCENERY, {
-    {"comes_in", ra(0x80091FC4u), NO_ANSWER, who_comes_or_goes},
-    {"goes_out", ra(0x80091FECu), NO_ANSWER, who_comes_or_goes},
-    {"count_with", ra(0x80093158u), ANSWERS, flags_to_count},
-    {"begin_puff", ra(0x8008D1DCu), ANSWERS, puff_to_begin},
-    {"step_puff", ra(0x8008D374u), ANSWERS, puff_to_step},
-    {"end_mark", ra(0x8008D320u), NO_ANSWER, mark_and_flags},
-    {"end_mark (a glow's)", ra(0x8008E384u), NO_ANSWER, mark_and_flags},
-    {"end_mark (any)", ra(0x8008E7ACu), NO_ANSWER, mark_and_flags},
-    {"end_star", ra(0x8008D454u), NO_ANSWER, mark_and_flags},
-    {"begin_star", ra(0x8008D4ACu), ANSWERS, star_to_begin},
-    {"step_star", ra(0x8008D7E8u), ANSWERS, star_to_step},
-    {"begin_star_round_head", ra(0x8008DAC0u), ANSWERS, star_to_begin},
-    {"step_star_round_head", ra(0x8008DD2Cu), ANSWERS, star_to_step},
-    {"begin_seat_mark", ra(0x8008DF68u), ANSWERS, seat_to_mark},
-    {"step_seat_mark", ra(0x8008E040u), ANSWERS, seat_mark_to_step},
-    {"step_rising_mark", ra(0x8008E2B0u), ANSWERS, rising_to_step},
-    {"make_glow", ra(0x8008E3D8u), ANSWERS, glow_to_begin},
-    {"step_glow", ra(0x8008E604u), ANSWERS, glow_to_step},
-    {"make", ra(0x8008F8A8u), ANSWERS, new_record},
-    {"end", ra(0x8008F954u), NO_ANSWER, one_thing},
-    {"tell_sort", ra(0x8008F9A8u), ANSWERS, one_thing},
-    {"leave", ra(0x8008F9DCu), NO_ANSWER, one_thing},
-    {"tell_points", ra(0x80091DDCu), ANSWERS, one_thing},
-    {"forget", ra(0x80091DF0u), NO_ANSWER, thing_and_gone},
-    {"is_ordered_about", ra(0x80092030u), NO_ANSWER, thing_and_order},
-    {"begin_level", ra(0x800907FCu), NO_ANSWER, no_argument},
-    {"read_types", ra(0x80093A44u), NO_ANSWER, file_of_types},
-    {"set_type", ra(0x8008FA7Cu), NO_ANSWER, thing_and_type},
-    {"measure", ra(0x8008FC98u), NO_ANSWER, thing_to_measure},
-    {"ruin_bases", ra(0x80092CB4u), NO_ANSWER, battle_with_goals},
-    {"choose_gifts", ra(0x800935D0u), NO_ANSWER, gifts_of_types},
-    {"moves", ra(0x80091A50u), NO_ANSWER, one_in_chain_or_not},
-    {"moves_no_more", ra(0x80091AA8u), NO_ANSWER, one_in_chain_or_not},
-    {"step_all", ra(0x80091B0Cu), NO_ANSWER, all_that_step},
-    {"step_one", ra(0x8008FF44u), ANSWERS, one_thing},
-    {"swing_one", ra(0x800938B4u), NO_ANSWER, one_axis},
-    {"spring_one", ra(0x80093840u), ANSWERS, one_thing},
-    {"is_hit", ra(0x80091130u), NO_ANSWER, hit_by_anything},
-    {"breaks (a hangar)", ra(0x80090820u), NO_ANSWER, one_hangar},
-    {"lets_crates_out", ra(0x80091E38u), NO_ANSWER, one_thing},
-    {"chargers_warned", ra(0x8009355Cu), NO_ANSWER, a_charger_among_others},
-    {"becomes_hangar", ra(0x80092150u), NO_ANSWER, one_hangar},
-    {"mount_turrets", ra(0x8009226Cu), NO_ANSWER, one_hangar},
-    {"leave_hole", ra(0x80092978u), NO_ANSWER, hangar_and_wreck},
-    {"hangar_steps", ra(0x80092418u), NO_ANSWER, one_hangar},
-    {"holes_step", ra(0x800929D4u), NO_ANSWER, one_hangar},
-    {"bring_beside", ra(0x800931C8u), NO_ANSWER, unit_and_beacon},
-    {"find_with", ra(0x80093038u), ANSWERS, place_and_flags},
-    {"first_met", ra(0x80091C64u), ANSWERS, line_through_special},
-    {"push_off", ra(0x8009205Cu), NO_ANSWER, someone_on_top},
+const RoutineTests tests("scenery", {
+    {"comes_in", ra(0x80091FC4u), scenery_ours::comes_in, NO_ANSWER, who_comes_or_goes},
+    {"goes_out", ra(0x80091FECu), scenery_ours::goes_out, NO_ANSWER, who_comes_or_goes},
+    {"count_with", ra(0x80093158u), scenery_ours::count_with, ANSWERS, flags_to_count},
+    {"begin_puff", ra(0x8008D1DCu), marks::begin_puff, ANSWERS, puff_to_begin},
+    {"step_puff", ra(0x8008D374u), marks::step_puff, ANSWERS, puff_to_step},
+    {"end_mark", ra(0x8008D320u), marks::end_mark, NO_ANSWER, mark_and_flags},
+    {"end_mark (a glow's)", ra(0x8008E384u), marks::end_mark, NO_ANSWER, mark_and_flags},
+    {"end_mark (any)", ra(0x8008E7ACu), marks::end_mark, NO_ANSWER, mark_and_flags},
+    {"end_star", ra(0x8008D454u), marks::end_star, NO_ANSWER, mark_and_flags},
+    {"begin_star", ra(0x8008D4ACu), marks::begin_star, ANSWERS, star_to_begin},
+    {"step_star", ra(0x8008D7E8u), marks::step_star, ANSWERS, star_to_step},
+    {"begin_star_round_head", ra(0x8008DAC0u), marks::begin_star_round_head, ANSWERS, star_to_begin},
+    {"step_star_round_head", ra(0x8008DD2Cu), marks::step_star_round_head, ANSWERS, star_to_step},
+    {"begin_seat_mark", ra(0x8008DF68u), marks::begin_seat_mark, ANSWERS, seat_to_mark},
+    {"step_seat_mark", ra(0x8008E040u), marks::step_seat_mark, ANSWERS, seat_mark_to_step},
+    {"begin_over_head", ra(0x8008C87Cu), marks::begin_over_head, ANSWERS, mark_over_head_to_begin},
+    {"end_over_head", ra(0x8008C7B4u), marks::end_over_head, NO_ANSWER, mark_over_head},
+    {"step_over_head", ra(0x8008CAC0u), marks::step_over_head, ANSWERS, mark_over_head_to_step},
+    {"make_glow", ra(0x8008E3D8u), marks::make_glow, ANSWERS, glow_to_begin},
+    {"step_glow", ra(0x8008E604u), marks::step_glow, ANSWERS, glow_to_step},
+    {"make", ra(0x8008F8A8u), scenery_ours::make, ANSWERS, new_record},
+    {"end", ra(0x8008F954u), scenery_ours::end, NO_ANSWER, one_thing},
+    {"tell_sort", ra(0x8008F9A8u), scenery_ours::tell_sort, ANSWERS, one_thing},
+    {"leave", ra(0x8008F9DCu), scenery_ours::leave, NO_ANSWER, one_thing},
+    {"tell_warmth_kept", ra(0x80091DDCu), scenery_ours::tell_warmth_kept, ANSWERS, one_thing},
+    {"forget", ra(0x80091DF0u), scenery_ours::forget, NO_ANSWER, thing_and_gone},
+    {"is_ordered_about", ra(0x80092030u), scenery_ours::is_ordered_about, NO_ANSWER, thing_and_order},
+    {"begin_level", ra(0x800907FCu), scenery_ours::begin_level, NO_ANSWER, no_argument},
+    {"read_types", ra(0x80093A44u), scenery_ours::read_types, NO_ANSWER, file_of_types},
+    {"set_type", ra(0x8008FA7Cu), scenery_ours::set_type, NO_ANSWER, thing_and_type},
+    {"measure", ra(0x8008FC98u), scenery_ours::measure, NO_ANSWER, thing_to_measure},
+    {"ruin_bases", ra(0x80092CB4u), scenery_ours::ruin_bases, NO_ANSWER, battle_with_goals},
+    {"choose_gifts", ra(0x800935D0u), scenery_ours::choose_gifts, NO_ANSWER, gifts_of_types},
+    {"moves", ra(0x80091A50u), scenery_ours::moves, NO_ANSWER, one_in_chain_or_not},
+    {"moves_no_more", ra(0x80091AA8u), scenery_ours::moves_no_more, NO_ANSWER, one_in_chain_or_not},
+    {"step_all", ra(0x80091B0Cu), scenery_ours::step_all, NO_ANSWER, all_that_step},
+    {"step_one", ra(0x8008FF44u), scenery_ours::step_one, ANSWERS, one_thing},
+    {"swing_one", ra(0x800938B4u), scenery_ours::swing_one, NO_ANSWER, one_axis},
+    {"spring_one", ra(0x80093840u), scenery_ours::spring_one, ANSWERS, one_thing},
+    {"is_hit", ra(0x80091130u), scenery_ours::is_hit, NO_ANSWER, hit_by_anything},
+    {"breaks (a hangar)", ra(0x80090820u), scenery_ours::breaks, NO_ANSWER, one_hangar},
+    {"lets_crates_out", ra(0x80091E38u), scenery_ours::lets_crates_out, NO_ANSWER, one_thing},
+    {"chargers_warned", ra(0x8009355Cu), scenery_ours::chargers_warned, NO_ANSWER, a_charger_among_others},
+    {"becomes_hangar", ra(0x80092150u), scenery_ours::becomes_hangar, NO_ANSWER, one_hangar},
+    {"mount_turrets", ra(0x8009226Cu), scenery_ours::mount_turrets, NO_ANSWER, one_hangar},
+    {"leave_hole", ra(0x80092978u), scenery_ours::leave_hole, NO_ANSWER, hangar_and_wreck},
+    {"hangar_steps", ra(0x80092418u), scenery_ours::hangar_steps, NO_ANSWER, one_hangar},
+    {"holes_step", ra(0x800929D4u), scenery_ours::holes_step, NO_ANSWER, one_hangar},
+    {"bring_beside", ra(0x800931C8u), scenery_ours::bring_beside, NO_ANSWER, unit_and_beacon},
+    {"find_with", ra(0x80093038u), scenery_ours::find_with, ANSWERS, place_and_flags},
+    {"first_met", ra(0x80091C64u), scenery_ours::first_met, ANSWERS, line_through_special},
+    {"push_off", ra(0x8009205Cu), scenery_ours::push_off, NO_ANSWER, someone_on_top},
 });
 
 } // namespace

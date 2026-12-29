@@ -1,21 +1,17 @@
-// scenery_hit.cpp - the rewrite, family OURS_SCENERY: something hits a thing of the scenery: a shot, a vehicle that rams it, the
+// scenery_hit.cpp - something hits a thing of the scenery: a shot, a vehicle that rams it, the
 // ball of a Bomb Ball battle.
+#include "game/battle/sounds/battle_sounds.h"
 #include "scenery.h"
+#include "game/battle/maths/calculations.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/weapons/shot_types.h"
 
 namespace scenery_ours {
 namespace {
 
-const u32 ROUTINE_FLASH = ra(0x80076790u);       // (a thing, 1, 1)
-const u32 ROUTINE_WARM = ra(0x80076714u);        // (a thing, degrees, 0): halfway from its warmth to that
-const u32 ROUTINE_SPARKS_OF_SHOT = ra(0x8008591Cu);   // (a kind of thing, a shot): what is seen of a shot on one of that kind
 
-// Places in the table of a thing's routines that shots::Method does not have
-constexpr auto SORT = (shots::Method)thing::SORT;
-constexpr shots::Method LOSES_LIFE = (shots::Method)9;     // (how much)
-constexpr shots::Method HARM_OF_SHOT = (shots::Method)13;  // a shot's: how much life it takes
-
-void hurt(CPU* c, u32 one, s32 harm) { shots::call_method(c, thing::routines(one), LOSES_LIFE, one, (u32)harm); }
-s32 harm_of(CPU* c, u32 the_shot) { return (s32)shots::call_method(c, shot::routines(the_shot), HARM_OF_SHOT, the_shot); }
+void hurt(CPU* c, u32 one, s32 harm) { SCENERY.lose_life(c, one, (u32)harm); }
+s32 harm_of(u32 the_shot) { return (s32)shots::type_of_shot(the_shot).harm(the_shot); }
 bool is_unharmed(u32 one) { return is_of_type_with(one, scenery_type::UNHARMED); }
 
 // The team sees in its corner of the screen that something happened to its base
@@ -46,24 +42,25 @@ bool is_hurt_by(u32 one, s32 shot_temperature) {
 
 // Another team, one that a player steers someone of, is told by a siren that its base is attacked
 void start_siren(CPU* c, u32 the_base, u32 owner) {
-    constexpr u32 SIREN = 0, QUIETLY = 20;
-    const u32 sort = shots::call_method(c, thing::routines(owner), SORT, owner);
+    constexpr u32 SIREN = 0;
+    constexpr s32 QUIETLY = 20;
+    const u32 sort = type_of_thing(owner).sort(c, owner);
     const u32 attacker = sort == thing::UNIT ? unit::team(owner) : sort == thing::VEHICLE ? team_of_gunner(owner) : 0;
     const u32 its_team = team_of_base(the_base);
     if (!attacker || !its_team || attacker == its_team || !team::steered(its_team)) return;
     const u32 number = team::number(its_team);
     if (mem_read16(siren_steps_at(number))) return;
-    mem_write32(siren_sound_at(number), shots::call_game(c, ROUTINE_SOUND, SIREN, the_base + thing::POSITION, QUIETLY));
+    mem_write32(siren_sound_at(number), sounds::play(SIREN, the_base + thing::POSITION, QUIETLY));
     mem_write16(siren_steps_at(number), 1);
 }
 
 // -> how hard it was hit
 s32 harm_by_shot(CPU* c, u32 one, u32 the_shot) {
-    s32 harm = harm_of(c, the_shot);
+    s32 harm = harm_of(the_shot);
     const s32 shot_temperature = shot_type::temperature(shot::type(the_shot));
     if (is_hurt_by(one, shot_temperature)) hurt(c, one, harm);
     if (shot_temperature != (s32)mem_read32(TEMPERATURE)) {
-        shots::call_game(c, ROUTINE_WARM, one, (u32)shot_temperature, 0);
+        bodies::go_halfway_to(one, shot_temperature);
         harm = std::max(harm, shot_temperature / 16);
     }
     if (has(one, scenery::BASE)) {
@@ -85,11 +82,10 @@ s32 hit_by_shot(CPU* c, u32 one, u32 the_shot) {
     }
     if (owner && shots::kind_of_thing(c, owner) == KIND_UNIT) {
         const u32 number = unit_type::number(unit::type(owner));
-        const bool is_buddy = shots::call_method(c, thing::routines(owner), SORT, owner) == thing::UNIT;
-        if (is_buddy && unit::goal_unit(owner) == one) unit::not_hit_steps.set(owner, 0);
-        else if (number == SHAKES_ALL || number == SHAKES_ALL_TOO) harm = harm_of(c, the_shot);
+        if (is_teams_buddy(c, owner) && unit::goal_unit(owner) == one) unit::not_hit_steps.set(owner, 0);
+        else if (number == SHAKES_ALL || number == SHAKES_ALL_TOO) harm = harm_of(the_shot);
     }
-    shots::call_game(c, ROUTINE_SPARKS_OF_SHOT, shots::kind_of_thing(c, one), the_shot);
+    effects::show_hit(c, the_shot);
     return harm;
 }
 
@@ -132,16 +128,14 @@ void shed_leaves(CPU* c, u32 one, const Vector& blow, s32 harm) {
     write_vector(place, {thing::x(one) + (blow.x * radius >> 12), middle_height(its_body), thing::z(one) + (blow.z * radius >> 12)});
     write_vector(speed, blow);
     for (u32 leaf = left / LIFE_OF_A_LEAF; leaf < (left + (u32)harm) / LIFE_OF_A_LEAF; leaf++)
-        shots::call_game(c, ROUTINE_SHOW, LEAVES, place, speed);
+        effects::show_at(c, LEAVES, place, speed);
 }
 
 } // namespace
 
-// ENG 80091130 (it, what hits it)
-void is_hit(CPU* c) {
-    const u32 one = c->r[4], what = c->r[5];
+void take_blow(CPU* c, u32 one, u32 what) {
     if (life_left(one) <= 0 || has(one, scenery::NO_TARGET | scenery::ON_SHARED_MAP)) return;
-    shots::call_game(c, ROUTINE_FLASH, one, 1, 1);
+    bodies::begin_flash(one, thing::HURT, 1);
     start_moving(one);
 
     s32 harm = 0;
@@ -153,10 +147,13 @@ void is_hit(CPU* c) {
     if (life_left(one) <= 0) return break_down(c, one);
     if (harm <= 0 || has(one, scenery::STIFF)) return;
     const s32 way_x = thing::x(one) - thing::x(what), way_z = thing::z(one) - thing::z(what);
-    const s32 angle = (s32)shots::call_game(c, ROUTINE_ANGLE_OF, (u32)way_x, (u32)way_z);
+    const s32 angle = maths::angle_of(way_x, way_z);
     const Vector blow = {-shots::sine(angle), 0, -shots::cosine(angle)};
     set_swinging(one, blow, harm);
     if (!has(one, scenery::WRECKED) && is_of_type_with(one, scenery_type::SHEDS_LEAVES)) shed_leaves(c, one, blow, harm);
 }
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void is_hit(CPU* c) { take_blow(c, c->r[4], c->r[5]); }                                                      // ENG 80091130
 
 } // namespace scenery_ours

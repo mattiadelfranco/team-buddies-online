@@ -1,14 +1,11 @@
 // ai_fly.cpp - how the computer flies a plane or a helicopter (ai.h). The stick to the sides leans it into a turn, and back
 // takes it up. A plane never stops: a place inside the circle it turns in it has to leave behind first.
 #include "ai.h"
+#include "game/battle/map/map_size_routines.h"
+#include "game/battle/maths/calculations.h"
 
 namespace ai {
 namespace {
-
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-constexpr u32 ANGLE_OF = ra(0x80022E5Cu);           // x, z: the angle of that direction
-}
 
 constexpr u32 TURN_SHIFT = 5;                       // flying::rolls_by is in 32nds
 constexpr u32 ONE_SHIFT = 12;                       // a direction is 4096 long
@@ -77,7 +74,7 @@ void turn_plane(u32 buddy, u32 its_vehicle, Shares way) {
 void fly_plane(const Job& job, u32 its_vehicle, Flat way, u32 place) {
     take_off(job.buddy, its_vehicle);
     if (has_to_climb(its_vehicle, job.enemy)) push_back(job.buddy);
-    const Shares shares = shares_of(job.c, its_vehicle, way);
+    const Shares shares = shares_of(its_vehicle, way);
     const bool to_the_right = shares.aside > 0;
     if (is_in_its_circle(its_vehicle, to_the_right, place)) lean(job.buddy, !to_the_right);
     else turn_plane(job.buddy, its_vehicle, shares);
@@ -93,7 +90,7 @@ void fly_helicopter(const Job& job, u32 its_vehicle, Flat way) {
         unit::buttons_held.set(job.buddy, unit::CLIMB_BUTTON);
         unit::pad_z.set(job.buddy, FULL);
     } else {
-        const u32 angle = call(job.c, routine::ANGLE_OF, (u32)way.x, (u32)way.z);
+        const u32 angle = maths::angle_of(way.x, way.z);
         if (turn_to_angle(job.buddy, its_vehicle, (s32)angle, LEVEL)) unit::buttons_held.set(job.buddy, unit::GAS_BUTTON);
     }
 }
@@ -142,7 +139,7 @@ void fly_round(const Job& job, u32 what) {
     if (what) {
         const Flat way = way_between(flat_at(place_of(its_vehicle)), flat_at(place_of(what)));
         const s32 up = (s16)map_sub16((u32)thing::y(what), (u32)thing::y(its_vehicle));
-        to_the_right = shares_of(job.c, its_vehicle, way, up).aside >= 0;
+        to_the_right = shares_of(its_vehicle, way, up).aside >= 0;
     }
     lean(job.buddy, to_the_right);
     push_back(job.buddy);

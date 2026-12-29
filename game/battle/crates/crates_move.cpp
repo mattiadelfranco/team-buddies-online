@@ -1,4 +1,4 @@
-// crates_move.cpp - the rewrite of the crates (crates.h), sixth part: how a crate moves, and what it runs into.
+// crates_move.cpp - how a crate moves, and what it runs into.
 //
 // At each step of the battle a crate falls and slides by its own speed, as every thing does. What follows depends on what
 // it is doing: it hangs over the head of a unit that carries it, is drawn along behind a vehicle, swings down under its
@@ -7,11 +7,22 @@
 //
 // The port's changes to the game's own routines that are part of these: maps larger than the game's (map_size.inc), and
 // on a custom level's pads of 3 x 3 squares, piles three squares wide, which a crate can come down on (big_pad.cpp).
+#include "game/battle/sounds/battle_sounds.h"
+#include "big_pad_routines.h"
 #include "crates.h"
+#include "game/battle/maths/calculations.h"
 #include "game/battle/physics/physics.h"
 #include "game/console/psx.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/vehicles/vehicles.h"
 #include <algorithm>
 #include <cstdlib>
+#include <unordered_map>
+#include <vector>
+
+extern u64 g_dbg_frames;                          // next_frame.cpp: vblanks
 
 using namespace crates;
 
@@ -30,38 +41,16 @@ const u32 IN_A_FALLING_CRATES_WAY = 1 << KIND_UNIT | 1 << KIND_CRATE | 1 << KIND
 const u32 IN_A_CARRIED_CRATES_WAY = 1 << KIND_UNIT | 1 << KIND_CRATE | 1 << KIND_SCENERY;
 const u32 IN_A_LANDED_CRATES_WAY = 1 << KIND_VEHICLE | 1 << KIND_SCENERY;
 
-// Routines of the game that are called from here.
-const u32 ENG_THING_MOVES = ra(0x80075AC8u);      // (thing): its step by its own speed: it slides, falls, comes to the ground
-const u32 ENG_ON_SQUARE = ra(0x80075994u);        // (thing, 0): notes which square of ground it is on now
-const u32 ENG_LAUNCH_ENDS = ra(0x80076970u);      // (thing): it is on its feet again after unit::LAUNCHED
-const u32 ENG_GROUND_HEIGHT = ra(0x800A91BCu);    // (a place): the ground's height there
-const u32 ENG_ANGLE_OF = ra(0x80022E5Cu);         // (along x, along z): the angle of that direction
-const u32 ENG_THINGS_MET = ra(0x8006CA58u);       // (kinds, body, where to write them): the things it touches: how many
-const u32 ENG_THINGS_AT = ra(0x8006DAACu);        // (kinds, place, where to write them, which not)
-const u32 ENG_BODY_MEETS = ra(0x8006D21Cu);       // (kinds, body, two rooms to work in, 3): what is in its way, 0 none
-const u32 ENG_BODY_REACH = ra(0x80080F24u);       // (body, angle): how far it reaches from its middle
-const u32 ENG_BODY_MOVE = ra(0x80080EF4u);        // (body, position): its middle is there now
-const u32 ENG_BODY_TURN = ra(0x80081318u);        // (body, angles)
-const u32 ENG_BODY_OFFSET = ra(0x8007E978u);      // (body, vector): body::OFFSET
-const u32 ENG_EFFECT_AT = ra(0x80084868u);        // (which, place, 0)
-const u32 EFFECT_LOOSE_CRATE_OPENS = 13;
-const u32 EXE_INVERSE_ROOT = ra(0x80022BACu);     // (number, where to write a factor, and a shift): 4096 / its square root
-const u32 EXE_ROOT = ra(0x80023180u);             // (number): its square root
-const u32 GAME_PLACE_AMONG_CRATES = ra(0x800F57C4u);   // (vehicle, crate): which of the crates it has taken along, -1 none
-const u32 SYS_SOUND = ra(0x800402E0u);            // (sound, place, loudness)
 const u32 SOUND_BOUNCES = 4;
 const u32 SOUND_LANDS = 5;
 const u32 SOUND_BLACK_LANDS = 29;
-const u32 FULL_LOUDNESS = 4095;
 
 struct Vector {
     s16 x, y, z;
 };
 Vector read_vector(u32 at) { return {position::x(at), position::y(at), position::z(at)}; }
 
-void sound_at(CPU* c, u32 sound, u32 crate) { call_game(c, SYS_SOUND, sound, crate + crate::POSITION, FULL_LOUDNESS); }
-
-u32 kind_of(CPU* c, u32 thing) { return call_method(c, thing, METHOD_KIND); }
+void sound_at(u32 sound, u32 crate) { sounds::play(sound, crate + crate::POSITION); }
 
 // The console keeps the low 32 bits of a product.
 s32 product(s32 a, s32 b) { return (s32)((u32)a * (u32)b); }
@@ -84,18 +73,13 @@ void shape_as_ball(u32 crate) {
     body::radius_squared.set(body, radius * radius);
 }
 
-void shape_as_pillar(CPU* c, u32 crate, u32 radius, u32 height) {
+void shape_as_pillar(u32 crate, u32 radius, u32 height) {
     const u32 body = crate + crate::BODY;
-    const StackRoom stack(c, 32);
-    const u32 vector = stack.at(16);
     body::shape.set(body, body::PILLAR);
     body::radius.set(body, (u16)radius);
     body::radius_squared.set(body, radius * radius);
     body::pillar_height.set(body, (u16)height);
-    position::x.set(vector, 0);
-    position::y.set(vector, (s16)(-(s32)height / 2));
-    mem_write32(vector + 4, 0);
-    call_game(c, ENG_BODY_OFFSET, body, vector);
+    physics::set_offset(body, {0, -(s32)height / 2, 0});
 }
 
 void keep_on_map(u32 crate) {
@@ -136,32 +120,27 @@ s16 drawn_speed(s16 speed, s32 too_far, s32 direction) {
 }
 
 // The crate is drawn towards what is ahead of it in the row, to stay as far from it as crates in a row are.
-void draw_along(CPU* c, u32 crate, Vector ahead) {
+void draw_along(u32 crate, Vector ahead) {
     const s32 distance_in_row = 300;
     const s16 x = (s16)(crate::x(crate) - ahead.x);
     const s16 y = (s16)(crate::y(crate) - ahead.y);
     const s16 z = (s16)(crate::z(crate) - ahead.z);
     // z before x and the sign turned round: the angle from x on, not from z on, since its side goes ahead, not its front
-    crate::facing.set(crate, (s16)-(s32)call_game(c, ENG_ANGLE_OF, (u32)(s32)z, (u32)(s32)x));
+    crate::facing.set(crate, (s16)-maths::angle_of(z, x));
 
-    const StackRoom stack(c, 32);
-    const u32 factor_at = stack.at(16);
-    const u32 shift_at = stack.at(20);
     const u32 distance_squared = (u32)(x * x) + (u32)(y * y) + (u32)(z * z);
-    call_game(c, EXE_INVERSE_ROOT, distance_squared, factor_at, shift_at);
-    const s32 factor = (s32)mem_read32(factor_at);
-    const u32 shift = mem_read32(shift_at) % 32;
-    const s32 too_far = (s16)(call_game(c, EXE_ROOT, distance_squared) - distance_in_row);
-    crate::speed_x.set(crate, drawn_speed(crate::speed_x(crate), too_far, product(x, factor) >> shift));
-    crate::speed_y.set(crate, drawn_speed(crate::speed_y(crate), too_far, product(y, factor) >> shift));
-    crate::speed_z.set(crate, drawn_speed(crate::speed_z(crate), too_far, product(z, factor) >> shift));
+    const maths::InverseRoot to_direction = maths::inverse_root(distance_squared);
+    const s32 too_far = (s16)(maths::square_root(distance_squared) - distance_in_row);
+    crate::speed_x.set(crate, drawn_speed(crate::speed_x(crate), too_far, to_direction.of(x)));
+    crate::speed_y.set(crate, drawn_speed(crate::speed_y(crate), too_far, to_direction.of(y)));
+    crate::speed_z.set(crate, drawn_speed(crate::speed_z(crate), too_far, to_direction.of(z)));
     crate::x.set(crate, (s16)(crate::x(crate) + crate::speed_x(crate)));
     crate::y.set(crate, (s16)(crate::y(crate) + crate::speed_y(crate)));
     crate::z.set(crate, (s16)(crate::z(crate) + crate::speed_z(crate)));
 }
 
-void stay_above_ground(CPU* c, u32 crate) {
-    const s32 ground = (s32)call_game(c, ENG_GROUND_HEIGHT, crate + crate::POSITION);
+void stay_above_ground(u32 crate) {
+    const s32 ground = terrain::ground_under(crate);
     if (ground < crate::y(crate)) crate::y.set(crate, (s16)ground);
 }
 
@@ -181,50 +160,51 @@ void stay_behind(u32 crate, u32 vehicle, Vector hook) {
 }
 
 // The crate stops when it moves into another one of the row.
-void stop_at(CPU* c, u32 crate, u32 other) {
+void stop_at(u32 crate, u32 other) {
     const u32 body = crate + crate::BODY;
     const u32 other_body = other + crate::BODY;
     const s32 way_x = body::x(body) - body::x(other_body);
     const s32 way_z = body::z(body) - body::z(other_body);
-    const Direction away = direction_at(call_game(c, ENG_ANGLE_OF, (u32)way_x, (u32)way_z));
+    const Direction away = direction_at(maths::angle_of(way_x, way_z));
     const s32 speed_x = crate::speed_x(crate) - crate::speed_x(other);
     const s32 speed_z = crate::speed_z(crate) - crate::speed_z(other);
     const bool comes_nearer = (s32)((u32)product(speed_x, away.sine) + (u32)product(speed_z, away.cosine)) < 0;
-    if (!comes_nearer || !physics::bodies_touch(c, body, other_body)) return;
+    if (!comes_nearer || !physics::bodies_touch(body, other_body)) return;
     crate::speed_x.set(crate, 0);
     crate::speed_z.set(crate, 0);
 }
 
 // The crates of a row have a shape only while they are compared with each other.
-void stop_at_others_of_row(CPU* c, u32 crate, u32 place) {
+void stop_at_others_of_row(u32 crate, u32 place) {
     const u32 vehicle = crate::vehicle(crate);
     for (u32 other_place = 0; other_place < vehicle::crates(vehicle); other_place++) {
         if (other_place == place) continue;
         const u32 other = vehicle::crate_at(vehicle, other_place);
         body::shape.set(other + crate::BODY, body::PILLAR);
-        stop_at(c, crate, other);
+        stop_at(crate, other);
         body::shape.set(other + crate::BODY, body::NONE);
     }
 }
 
-void follow_vehicle(CPU* c, u32 crate) {
+// In a row with the vehicle's other crates.
+void follow_vehicle(u32 crate) {
     const u32 vehicle = crate::vehicle(crate);
-    const u32 place = call_game(c, GAME_PLACE_AMONG_CRATES, vehicle, crate);
+    const u32 place = (u32)vehicles_ours::which_crate(vehicle, crate);
     const Vector hook = hook_of(vehicle);
     // a crate that is not in the row, place -1, follows what lies two words before the row, as in the game
     const Vector ahead = place ? read_vector(vehicle::crate_at(vehicle, place - 1) + crate::POSITION) : hook;
-    draw_along(c, crate, ahead);
-    stay_above_ground(c, crate);
+    draw_along(crate, ahead);
+    stay_above_ground(crate);
     body::shape.set(crate + crate::BODY, body::PILLAR);
     stay_behind(crate, vehicle, hook);
-    stop_at_others_of_row(c, crate, place);
+    stop_at_others_of_row(crate, place);
     body::shape.set(crate + crate::BODY, body::NONE);
     keep_on_map(crate);
 }
 
 // ------------------------------------------------------------------ under its parachute
 
-void swing_down(CPU* c, u32 crate) {
+void swing_down(u32 crate) {
     const u16 swing_a_step = 80;                  // of FULL_TURN
     const s32 calms_down_from = 1200;             // above the ground
     const u16 calms_down_by = 10;                 // a step
@@ -241,7 +221,7 @@ void swing_down(CPU* c, u32 crate) {
     crate::x.set(crate, (s16)(crate::landing_x(crate) - aside_x));
     crate::z.set(crate, (s16)(crate::landing_z(crate) + aside_z));
 
-    const s32 ground = (s32)call_game(c, ENG_GROUND_HEIGHT, crate + crate::POSITION);
+    const s32 ground = terrain::ground_under(crate);
     if (crate::y(crate) - ground > -calms_down_from) {
         const u16 less = (u16)(swing - calms_down_by);
         crate::swing.set(crate, less);
@@ -260,18 +240,17 @@ void swing_down(CPU* c, u32 crate) {
 // ------------------------------------------------------------------ in a unit's hands
 
 // Where something stands in front of the unit, at the place the crate would be, it holds the crate up over its head.
-void look_ahead_of_holder(CPU* c, u32 crate) {
+void look_ahead_of_holder(u32 crate) {
     const s32 distance = 185;                     // of 2048, times 4096
     const s16 higher = 300;
     const u32 holder = crate::holder(crate);
     const Direction ahead = direction_at((u32)unit::facing(holder));
-    const StackRoom stack(c, 160);
     mem_write32(PLACE_AHEAD, mem_read32(holder + crate::POSITION));
     mem_write32(PLACE_AHEAD + 4, mem_read32(holder + crate::POSITION + 4));
     position::x.set(PLACE_AHEAD, (s16)(position::x(PLACE_AHEAD) + (ahead.sine * distance >> 11)));
     position::y.set(PLACE_AHEAD, (s16)(position::y(PLACE_AHEAD) - higher));
     position::z.set(PLACE_AHEAD, (s16)(position::z(PLACE_AHEAD) + (ahead.cosine * distance >> 11)));
-    const bool full = call_game(c, ENG_THINGS_AT, IN_A_CARRIED_CRATES_WAY, PLACE_AHEAD, stack.at(16), crate);
+    const bool full = !physics::things_at(IN_A_CARRIED_CRATES_WAY, PLACE_AHEAD, crate).empty();
     unit::holds_up.set(crate::holder(crate), full);
 }
 
@@ -284,12 +263,12 @@ void fly_up_from(u32 crate, u32 other) {
     shape_as_ball(crate);
 }
 
-void bounce_off_crate(CPU* c, u32 crate, u32 other) {
+void bounce_off_crate(u32 crate, u32 other) {
     crate::speed_y.set(crate, BOUNCE_SPEED);
-    sound_at(c, SOUND_BOUNCES, crate);
+    sound_at(SOUND_BOUNCES, crate);
     if (!crate::push(crate)) {
         crate::push.set(crate, BOUNCE_PUSH);
-        thing::heading.set(crate, (u16)(random_number(c) % FULL_TURN));
+        thing::heading.set(crate, (u16)(random_number() % FULL_TURN));
     }
     fly_up_from(crate, other);
 }
@@ -311,17 +290,17 @@ void come_down_on_pads_crate(CPU* c, u32 crate, u32 other) {
     }
     to_middle_of_square(crate);
     if (!near_middle_of(crate, other)) {
-        bounce_off_crate(c, crate, other);
+        bounce_off_crate(crate, other);
         return;
     }
     set_state(crate, crate::LANDS, crate::SPUN);
-    call_game(c, ENG_LAUNCH_ENDS, crate);
+    bodies::end_launch(c, crate);
     crate::push.set(crate, 0);
     set_state(crate, 0, crate::LOOSE);
 }
 
 // The angle and the speed it leaves with, off a unit, a vehicle or a piece of scenery.
-void turn_back_up(CPU* c, u32 crate, u32 other, u32 kind) {
+void turn_back_up(u32 crate, u32 other, u32 kind) {
     const s32 fastest_up = -9600;
     if (kind == KIND_VEHICLE && vehicle::number(other) == vehicle::FLINGS_CRATES) {
         const u32 quarter_turn = 1024;
@@ -335,14 +314,14 @@ void turn_back_up(CPU* c, u32 crate, u32 other, u32 kind) {
     if (crate::push(crate)) return;
     const u32 way_x = (u32)(crate::x(crate) - thing::x(other));
     const u32 way_z = (u32)(crate::z(crate) - thing::z(other));
-    thing::heading.set(crate, (u16)(call_game(c, ENG_ANGLE_OF, way_x, way_z) % FULL_TURN));
+    thing::heading.set(crate, (u16)(maths::angle_of(way_x, way_z) % FULL_TURN));
 }
 
-void bounce_off(CPU* c, u32 crate, u32 other, u32 kind) {
-    turn_back_up(c, crate, other, kind);
+void bounce_off(u32 crate, u32 other, u32 kind) {
+    turn_back_up(crate, other, kind);
     crate::push.set(crate, BOUNCE_PUSH);
     set_state(crate, crate::LOOSE, 0);
-    sound_at(c, SOUND_BOUNCES, crate);
+    sound_at(SOUND_BOUNCES, crate);
     fly_up_from(crate, other);
     set_flags(crate, crate::TUMBLES, 0);
 }
@@ -350,8 +329,8 @@ void bounce_off(CPU* c, u32 crate, u32 other, u32 kind) {
 void come_down_on(CPU* c, u32 crate, u32 other) {
     crate::y.set(crate, (s16)(top_of(other + crate::BODY) - 1));
     const u32 kind = kind_of(c, other);
-    if (kind != KIND_CRATE) bounce_off(c, crate, other, kind);
-    else if (crate::on_pad(other) == crate::NO_PAD) bounce_off_crate(c, crate, other);
+    if (kind != KIND_CRATE) bounce_off(crate, other, kind);
+    else if (crate::on_pad(other) == crate::NO_PAD) bounce_off_crate(crate, other);
     else come_down_on_pads_crate(c, crate, other);
 }
 
@@ -365,8 +344,8 @@ void run_into(CPU* c, u32 crate, u32 other) {
     }
     const u32 way_x = (u32)(crate::x(crate) - thing::x(other));
     const u32 way_z = (u32)(crate::z(crate) - thing::z(other));
-    const Direction away = direction_at(call_game(c, ENG_ANGLE_OF, way_x, way_z));
-    const s32 reach = (s32)(call_game(c, ENG_BODY_REACH, other_body, 0) + call_game(c, ENG_BODY_REACH, body, 0));
+    const Direction away = direction_at(maths::angle_of(way_x, way_z));
+    const s32 reach = physics::reach_at(other_body, 0) + physics::reach_at(body, 0);
     crate::x.set(crate, (s16)(thing::x(other) + (product(away.sine, reach) >> 12)));
     crate::z.set(crate, (s16)(thing::z(other) + (product(away.cosine, reach) >> 12)));
     thing::heading.set(crate, (u16)(thing::heading(crate) + HALF_TURN));
@@ -375,15 +354,13 @@ void run_into(CPU* c, u32 crate, u32 other) {
 void fly(CPU* c, u32 crate) {
     const u32 body = crate + crate::BODY;
     const u32 in_its_way = crate::flags(crate) & crate::MEETS_ONLY_CRATES ? 1u << KIND_CRATE : IN_A_FALLING_CRATES_WAY;
-    const StackRoom stack(c, 160);
-    const u32 things_at = stack.at(16);
-    if (call_game(c, ENG_THINGS_MET, in_its_way, body, things_at)) {
-        const u32 other = mem_read32(things_at);
+    if (const std::vector<u32> met = physics::things_touching(in_its_way, body); !met.empty()) {
+        const u32 other = met.front();
         const bool was_above = top_of(other + crate::BODY) >= crate::y_before(crate);
         const bool is_below = top_of(body) < crate::y_before(other);
         if (was_above) come_down_on(c, crate, other);
         else if (is_below) run_into(c, crate, other);
-        call_game(c, ENG_BODY_MOVE, body, crate + crate::POSITION);
+        physics::put_middle_at(body, crate + crate::POSITION);
     }
     keep_on_map(crate);
 }
@@ -392,48 +369,29 @@ void fly(CPU* c, u32 crate) {
 
 // It goes to the middle of its square. A crate that would stand in a house or a vehicle there is lost.
 void settle(CPU* c, u32 crate) {
-    const u32 how = 3;
-    const StackRoom stack(c, 296);
     to_middle_of_square(crate);
-    mem_write32(stack.at(16), how);
-    if (!call_game(c, ENG_BODY_MEETS, IN_A_LANDED_CRATES_WAY, crate + crate::BODY, stack.at(152), stack.at(24))) return;
+    if (physics::parts_touching(IN_A_LANDED_CRATES_WAY, crate + crate::BODY).empty()) return;
     set_flags(crate, crate::OVER, 0);
-    call_game(c, ENG_EFFECT_AT, EFFECT_LOOSE_CRATE_OPENS, crate + crate::POSITION, 0);
+    effects::show_at(c, effects::RED_CRATE, crate + crate::POSITION, 0);
 }
 
-void shape_at_rest(CPU* c, u32 crate) {
+void shape_at_rest(u32 crate) {
     const u32 body = crate + crate::BODY;
     const u32 two_each_way = 2 | 2 << 2 | 2 << 4;
-    call_game(c, ENG_BODY_TURN, body, crate + crate::ANGLES);
+    physics::turn_to(body, shots::vector_at(crate + crate::ANGLES));
     if (crate::flags(crate) & crate::BLACK) {     // black crates are twice as big
         crate::sides.set(crate, two_each_way);
-        shape_as_pillar(c, crate, SQUARE, 2 * SQUARE);
+        shape_as_pillar(crate, SQUARE, 2 * SQUARE);
     } else if (crate::sides(crate) == crate::SINGLE) {
-        shape_as_pillar(c, crate, SQUARE / 2, SQUARE);
+        shape_as_pillar(crate, SQUARE / 2, SQUARE);
     } else {
-        shape_as_box(c, crate);
-        call_game(c, ENG_BODY_MOVE, body, crate + crate::POSITION);
+        shape_as_box(crate);
+        physics::put_middle_at(body, crate + crate::POSITION);
     }
 }
 
-void come_to_rest(CPU* c, u32 crate, bool slid) {
-    const s16 squashed = -512;
-    hd_fx_landed(crate);                          // the HD version's dust
-    crate::lean_speed.set(crate, 1, squashed);
-    if (slid) {
-        const Direction slid_to = direction_at(thing::heading(crate));
-        crate::lean_speed.set(crate, 0, (s16)(crate::lean_speed(crate, 0) - slid_to.sine / 4));
-        crate::lean_speed.set(crate, 2, (s16)(crate::lean_speed(crate, 2) - slid_to.cosine / 4));
-    }
-    stand_upright(crate);
-    crate::push.set(crate, 0);
-    set_flags(crate, 0, crate::REFUSED | crate::TUMBLES | crate::PARACHUTE);
-    u32 layer = 0;
-    put_on_pad(c, crate, layer);
-    sound_at(c, crate::flags(crate) & crate::BLACK ? SOUND_BLACK_LANDS : SOUND_LANDS, crate);
-    if (!(crate::flags(crate) & (crate::REFUSED | crate::MEETS_ONLY_CRATES))) settle(c, crate);
-    shape_at_rest(c, crate);
-}
+// The vblank each crate last came to rest at. The game keeps no such time, and no rule reads this
+std::unordered_map<u32, u64> s_landed_at;
 
 // ------------------------------------------------------------------ a step
 
@@ -466,16 +424,16 @@ void tumble(u32 crate) {
 }
 
 // A crate that gives nothing does not come to the ground: a little above it, falling, it goes with a bang.
-void burst_near_ground(CPU* c, u32 crate) {
+void burst_near_ground(u32 crate) {
     const s32 near = 768;
     if (crate::speed_y(crate) < 0) return;
     const s32 height = crate::y(crate);
-    const s32 ground = (s32)call_game(c, ENG_GROUND_HEIGHT, crate + crate::POSITION);
+    const s32 ground = terrain::ground_under(crate);
     if (height + near >= ground) set_flags(crate, crate::OVER | crate::WITH_A_BANG, 0);
 }
 
 void fall_or_fly(CPU* c, u32 crate, bool slid) {
-    if (crate::flags(crate) & crate::PARACHUTE) swing_down(c, crate);
+    if (crate::flags(crate) & crate::PARACHUTE) swing_down(crate);
     else if (crate::state(crate) & crate::MOVED) fly(c, crate);
     if (!(crate::state(crate) & crate::LANDS)) return;
     come_to_rest(c, crate, slid);
@@ -483,6 +441,30 @@ void fall_or_fly(CPU* c, u32 crate, bool slid) {
 } // namespace
 
 namespace crates {
+u64 vblanks_since_landing(u32 crate) {
+    const auto landing = s_landed_at.find(crate);
+    return landing == s_landed_at.end() ? ~0ull : g_dbg_frames - landing->second;
+}
+
+void come_to_rest(CPU* c, u32 crate, bool slid) {
+    const s16 squashed = -512;
+    s_landed_at[crate] = g_dbg_frames;
+    crate::lean_speed.set(crate, 1, squashed);
+    if (slid) {
+        const Direction slid_to = direction_at(thing::heading(crate));
+        crate::lean_speed.set(crate, 0, (s16)(crate::lean_speed(crate, 0) - slid_to.sine / 4));
+        crate::lean_speed.set(crate, 2, (s16)(crate::lean_speed(crate, 2) - slid_to.cosine / 4));
+    }
+    stand_upright(crate);
+    crate::push.set(crate, 0);
+    set_flags(crate, 0, crate::REFUSED | crate::TUMBLES | crate::PARACHUTE);
+    u32 layer = 0;
+    put_on_pad(c, crate, layer);
+    sound_at(crate::flags(crate) & crate::BLACK ? SOUND_BLACK_LANDS : SOUND_LANDS, crate);
+    if (!(crate::flags(crate) & (crate::REFUSED | crate::MEETS_ONLY_CRATES))) settle(c, crate);
+    shape_at_rest(crate);
+}
+
 void move(CPU* c, u32 crate) {
     const s16 push_off_pad = 10;
     mem_write32(crate + crate::POSITION_BEFORE, mem_read32(crate + crate::POSITION));
@@ -490,49 +472,24 @@ void move(CPU* c, u32 crate) {
     const bool refused = crate::flags(crate) & crate::REFUSED;
     const bool slid = crate::push(crate) != 0;
     if (refused) set_state(crate, crate::LOOSE, 0);
-    call_game(c, ENG_THING_MOVES, crate);
-    if (crate::flags(crate) & crate::GIVES_NOTHING) burst_near_ground(c, crate);
+    bodies::step_body(c, crate);
+    if (crate::flags(crate) & crate::GIVES_NOTHING) burst_near_ground(crate);
     if (crate::flags(crate) & crate::TUMBLES) tumble(crate);
     if (crate::flags(crate) & crate::REFUSED) crate::push.set(crate, push_off_pad);
     for (u32 way = 0; way < 3; way++) spring_back(crate, way);
 
     const u32 state = crate::state(crate);
-    if (state & crate::CARRIED) look_ahead_of_holder(c, crate);
-    else if (state & crate::IN_VEHICLE) follow_vehicle(c, crate);
+    if (state & crate::CARRIED) look_ahead_of_holder(crate);
+    else if (state & crate::IN_VEHICLE) follow_vehicle(crate);
     else fall_or_fly(c, crate, slid);
-    call_game(c, ENG_ON_SQUARE, crate, 0);
+    physics::change_sector(c, crate);
     if (crate::flags(crate) & crate::PUT_ON_PAD) join_neighbours(c, crate);
 }
 } // namespace crates
 
-// GAME 800E7008: the step of a crate that a vehicle has taken along: it follows, in a row with the others. Takes the crate.
-void crate_follow_vehicle(CPU* c) {
-    const u32 crate = c->r[4];
-    follow_vehicle(c, crate);
-}
-
-// GAME 800E75A4: a crate comes to rest where it is. Takes the crate, and whether it slid (its push) as it came down.
-void crate_come_to_rest(CPU* c) {
-    const u32 crate = c->r[4];
-    const bool slid = c->r[5] != 0;
-    come_to_rest(c, crate, slid);
-}
-
-// GAME 800E78D8: the step of a crate under its parachute. Takes the crate.
-void crate_swing_down(CPU* c) {
-    const u32 crate = c->r[4];
-    swing_down(c, crate);
-}
-
-// GAME 800E7A4C: a crate's step. Takes the crate.
-void crate_move(CPU* c) {
-    const u32 crate = c->r[4];
-    move(c, crate);
-}
-
-// GAME 800E8EDC: a crate that a vehicle has taken along stops when it moves into another one of the row. Takes the two.
-void crate_stop_at(CPU* c) {
-    const u32 crate = c->r[4];
-    const u32 other = c->r[5];
-    stop_at(c, crate, other);
-}
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void crate_follow_vehicle(CPU* c) { follow_vehicle(c->r[4]); }              // GAME 800E7008
+void crate_come_to_rest(CPU* c) { come_to_rest(c, c->r[4], c->r[5] != 0); } // GAME 800E75A4
+void crate_swing_down(CPU* c) { swing_down(c->r[4]); }                      // GAME 800E78D8
+void crate_move(CPU* c) { move(c, c->r[4]); }                               // GAME 800E7A4C
+void crate_stop_at(CPU* c) { stop_at(c->r[4], c->r[5]); }                // GAME 800E8EDC

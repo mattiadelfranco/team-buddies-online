@@ -4,30 +4,22 @@
 // of Domination's zones (ENG 800A6CB4, 800A6E60), which the port does not show. What stands here is what those routines decide:
 // what has a mark, of which kind and in whose colour. Everything here only reads.
 #include "hud_radar.h"
-#include "game/battle/memory/game_records.h"
+#include "battle_things.h"
+#include "hud_counters.h"
 #include "game/recompiled/rec.h"
 #include "game/battle/teams/teams.h"
-#include "game/battle/memory/unit_places.h"
+#include "shared/team_colours.h"
 #include <initializer_list>
 
 namespace {
 
 using Marks = std::vector<RadarMark>;
+using namespace battle_things;
 
 // ---------------------------------------------------------------- the lists of the battle
 const u32 BALLS = ra(0x80119590u), BALL_LIST = ra(0x80119574u);   // special crates, the ball is one
-const u32 VEHICLES = ra(0x80117EF4u), VEHICLE_LIST = ra(0x8011736Cu), VEHICLE_BYTES = ra(0x8011A38Cu);
-const u32 RULES = ra(0x8011A384u), RULE_LIST = ra(0x801197C0u);
 const u32 SCENERY = ra(0x800BD900u);                 // -> the first of the scenery,
 const u32 SCENERY_COUNT = ra(0x800C04F4u);           // s16: and how much there is
-
-template <class Use> void for_each(u32 list, u32 records, u32 record_bytes, Use use) {
-    for (u32 place = game_list::first(list); place != game_list::END; place = game_list::next(list, place)) use(records + place * record_bytes);
-}
-template <class Use> void for_each(const UnitPlaces& units, Use use) { for_each(units.list, units.first, units.size, use); }
-template <class Use> void for_each_buddy(Use use) { for_each(buddy_places(), use); }
-template <class Use> void for_each_placed(Use use) { for_each(placed_unit_places(), use); }
-template <class Use> void for_each_animal(Use use) { for_each(animal_unit_places(), use); }
 
 bool on_one_of(std::initializer_list<u32> maps) {
     for (const u32 map : maps)
@@ -45,8 +37,7 @@ int colour_of(u32 a_team) { return (int)team::colour(a_team); }
 
 // What shows a team's colour or, with one of the others, that it is nobody's
 int team_or_nobody(u32 colour) {
-    constexpr u32 NOBODY = 3, COLOURS = 9;
-    return colour == NOBODY || colour >= COLOURS ? HD_GREY : (int)colour;
+    return colour == team_colours::GREY || !team_colours::is_a_teams((int)colour) ? HD_GREY : (int)colour;
 }
 
 bool is_out_of_sight(u32 one) { return (unit::effect_flags(one) & unit::OUT_OF_SIGHT) != 0; }
@@ -82,7 +73,7 @@ int colour_of_lit(u32 object) {
 }
 
 template <class Use> void for_first_objects(rule::Mode mode, Use use) {
-    for_each(RULE_LIST, mem_read32(RULES), rule::SIZE, [&](u32 a_rule) {
+    for_each_rule([&](u32 a_rule) {
         if (rule::mode(a_rule) != mode || !rule::object_count(a_rule)) return;
         if (const u32 object = rule::objects(a_rule, 0)) use(object);
     });
@@ -123,32 +114,24 @@ void add_placed(Marks& marks, u32 viewer) {
     });
 }
 
-// In the four missions with a big enemy: the enemies' vehicles, and what guards one of them
+// In the four missions with a big enemy: the enemies' vehicles, and what the turrets of one of them guard
 void add_enemies(Marks& marks) {
     constexpr u32 MACHINE = 74, BOSS = 81;
-    const u32 GUARD = ra(0x800BCAD0u);               // -> it, 0 none
-    for_each(VEHICLE_LIST, mem_read32(VEHICLES), mem_read32(VEHICLE_BYTES), [&](u32 one) {
+    for_each_vehicle([&](u32 one) {
         const u32 number = vehicle_type::number(vehicle::type(one));
         if (number == BOSS || number == MACHINE) marks.push_back(mark_of(one, HdBlip::TARGET, HD_WHITE, SHOWN_OUTSIDE));
         if (number == vehicle::FLINGS_CRATES) marks.push_back(mark_of(one, HdBlip::TARGET, HD_RED, SHOWN_OUTSIDE));
     });
-    if (const u32 guard = mem_read32(GUARD)) marks.push_back(mark_of(guard, HdBlip::TARGET, HD_WHITE, SHOWN_OUTSIDE));
+    if (const u32 hangar = guarded()) marks.push_back(mark_of(hangar, HdBlip::TARGET, HD_WHITE, SHOWN_OUTSIDE));
 }
 
 // ---------------------------------------------------------------- the bases
 bool is_a_teams(u32 a_pad) { return pad::team(a_pad) && team::pad(pad::team(a_pad)) == a_pad; }
 
-// The tutorial goes on in one part of its map at a time
-bool is_in_tutorials_part(u32 a_pad) {
-    const s16 x = pad::x(a_pad), z = pad::z(a_pad);
-    return x > (s16)mem_read16(ra(0x800C04FCu)) && z > (s16)mem_read16(ra(0x800C0504u)) &&
-           x < (s16)mem_read16(ra(0x800C0510u)) && z < (s16)mem_read16(ra(0x800C0518u));
-}
-
 void add_bases(Marks& marks) {
     for (u32 i = 0; i < pads_in_battle(); i++) {
         const u32 a_pad = pad_at(i);
-        if (!is_a_teams(a_pad) || (setup::tutorial(MATCH_SETUP) && !is_in_tutorials_part(a_pad))) continue;
+        if (!is_a_teams(a_pad)) continue;
         const HdBlip::Kind kind = pad::off(a_pad) ? HdBlip::BASE_LOST : HdBlip::BASE;
         marks.push_back({kind, colour_of(pad::team(a_pad)), pad::x(a_pad), pad::z(a_pad), SHOWN_OUTSIDE});
     }
@@ -162,7 +145,7 @@ Marks marks_of_radar(u32 viewer) {
     add_buddies(marks, viewer);
     for_each_animal([&](u32 one) { marks.push_back(mark_of_placed(one)); });
     add_placed(marks, viewer);
-    if (on_one_of({4, 14, 22, 30})) add_enemies(marks);
+    if (is_mission_of_big_enemies()) add_enemies(marks);
     else add_bases(marks);
     add_zones(marks);
     return marks;

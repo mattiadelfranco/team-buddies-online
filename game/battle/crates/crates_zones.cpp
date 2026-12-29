@@ -1,4 +1,4 @@
-// crates_zones.cpp - the rewrite of the crates (crates.h), third part: the drop zones, where crates fall from the sky.
+// crates_zones.cpp - the drop zones, where crates fall from the sky.
 //
 // A zone drops its red and its blue crates by two clocks of its own. Each time one runs out a crate falls on a square drawn
 // at random, if there is room for one more: in the zone, where so many may lie untouched, and in the battle's list. A crate
@@ -6,7 +6,9 @@
 //
 // A custom level's zones may have settings of their own: crate_zones.cpp says how those differ, and zone_wait is its part here.
 #include "crates.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/console/psx.h"
+#include "game/battle/memory/lists.h"
 #include <algorithm>
 
 using namespace crates;
@@ -19,9 +21,9 @@ u32 square_in_zone(u32 zone, u32 index) { return mem_read16(zone::squares(zone) 
 
 // A zone without squares is a level's mistake. The console does not stop at a division by zero, it leaves the number as it is,
 // and the crate falls wherever the memory there says.
-u32 any_square(CPU* c, u32 zone) {
+u32 any_square(u32 zone) {
     const u32 count = zone::square_count(zone);
-    const u32 number = random_number(c);
+    const u32 number = random_number();
     return square_in_zone(zone, count ? number % count : number);
 }
 
@@ -47,7 +49,7 @@ void slow_down_at_the_end(u32 zone, u32 colour) {
 void drop_one(CPU* c, u32 zone, u32 colour) {
     const s32 height = -4000;
     zone::fallen.set(zone, colour, (u16)(zone::fallen(zone, colour) + 1));
-    const u32 square = any_square(c, zone);
+    const u32 square = any_square(zone);
     if (game_list::used(LIST) >= crates_dropped_most()) return;
     const u32 crate = begin(c, take_place(c), true);
     if (!crate) return;
@@ -58,19 +60,11 @@ void drop_one(CPU* c, u32 zone, u32 colour) {
     crate::z.set(crate, (s16)middle.z);
     choose_the_way_down(zone, crate);
     crate::zone.set(crate, zone);
-    fall_from_sky(c, crate);
-    if (colour == 1) make_blue(c, crate);
-    call_game(c, ENG_LINK, zone, crate);
+    fall_from_sky(crate);
+    if (colour == 1) make_blue(crate);
+    lists::start_to_watch(zone, crate);
     zone::waiting.set(zone, colour, (u16)(zone::waiting(zone, colour) + 1));
     slow_down_at_the_end(zone, colour);
-}
-
-void drop(CPU* c, u32 zone, u32 how_many, u32 colour) {
-    // the game takes one off before it looks whether any is left, so 0 stands for 65536
-    for (u32 left = how_many ? how_many : 0x10000; left > 0; left--) {
-        if (zone::waiting(zone, colour) >= zone::most(zone, colour)) return;
-        drop_one(c, zone, colour);
-    }
 }
 
 // Is it time for this colour's crates to fall? Once begun they go on until their time, or their supply, is over.
@@ -95,6 +89,7 @@ Ground middle_of_map_square(u32 number) {
     return middle;
 }
 
+// Port change inside: maps larger than the game's (MAP_W, MAP_H).
 void zone_begin(u32 zone, u32 squares, u32 count) {
     const u32 place = zone + zone::POSITION;
     const u16 most_at_first = 5;
@@ -123,6 +118,17 @@ void zone_begin(u32 zone, u32 squares, u32 count) {
     zone::reach.set(zone, (s16)std::max(half_x, half_z));
 }
 
+// Port changes inside: maps larger than the game's (MAP_W, MAP_H); up to 195 crates with the extended limits
+// (crates_dropped_most).
+void zone_drop(CPU* c, u32 zone, u32 how_many, u32 colour) {
+    // the game takes one off before it looks whether any is left, so 0 stands for 65536
+    for (u32 left = how_many ? how_many : 0x10000; left > 0; left--) {
+        if (zone::waiting(zone, colour) >= zone::most(zone, colour)) return;
+        drop_one(c, zone, colour);
+    }
+}
+
+// Port change inside: a custom level's own settings (zone_wait), by which a crate waits for room instead of being lost.
 void zone_step(CPU* c, u32 zone, u32 at_a_time) {
     for (u32 colour = 0; colour < zone::COLOURS; colour++) {
         const bool dropping = is_dropping(zone, colour);
@@ -132,38 +138,14 @@ void zone_step(CPU* c, u32 zone, u32 at_a_time) {
         if (steps_left) {
             zone::steps_left.set(zone, colour, (u16)(steps_left - 1));
         } else {
-            drop(c, zone, at_a_time, colour);
+            zone_drop(c, zone, at_a_time, colour);
             zone::steps_left.set(zone, colour, zone::pause(zone, colour));
         }
     }
 }
 } // namespace crates
 
-// GAME 800E9D58: makes a zone out of its squares: where its middle is, how far it reaches, no crate in it yet.
-// Takes the zone, where its squares are, how many.
-// Port change inside: maps larger than the game's (MAP_W, MAP_H).
-void crate_zone_begin(CPU* c) {
-    const u32 zone = c->r[4];
-    const u32 squares = c->r[5];
-    const u32 count = c->r[6] & 0xFFFF;
-    zone_begin(zone, squares, count);
-}
-
-// GAME 800E9E58: drops crates in a zone, as many as asked while there is room. Takes the zone, how many, the colour (0 red,
-// 1 blue).
-// Port changes inside: maps larger than the game's (MAP_W, MAP_H); up to 195 crates with the extended limits
-// (crates_dropped_most).
-void crate_zone_drop(CPU* c) {
-    const u32 zone = c->r[4];
-    const u32 how_many = c->r[5] & 0xFFFF;
-    const u32 colour = c->r[6];
-    drop(c, zone, how_many, colour);
-}
-
-// GAME 800EA0F0: a zone's part in a step of the battle. Takes the zone, and how many crates fall at a time.
-// Port change inside: a custom level's own settings (zone_wait), by which a crate waits for room instead of being lost.
-void crate_zone_step(CPU* c) {
-    const u32 zone = c->r[4];
-    const u32 at_a_time = c->r[5] & 0xFFFF;
-    zone_step(c, zone, at_a_time);
-}
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void crate_zone_begin(CPU* c) { zone_begin(c->r[4], c->r[5], c->r[6] & 0xFFFF); }  // GAME 800E9D58
+void crate_zone_drop(CPU* c) { zone_drop(c, c->r[4], c->r[5] & 0xFFFF, c->r[6]); } // GAME 800E9E58
+void crate_zone_step(CPU* c) { zone_step(c, c->r[4], c->r[5] & 0xFFFF); }          // GAME 800EA0F0

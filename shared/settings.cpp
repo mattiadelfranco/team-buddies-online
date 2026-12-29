@@ -95,6 +95,61 @@ static std::string settings_of_others(const std::string& path, const std::string
     return lines;
 }
 
+BattleOptions battle_options_kept(BattleOptions options) {
+    for (BattleOptions::Player& player : options.player) {
+        if (player.controls >= BattleOptions::CONTROL_TYPES) player.controls = 0;
+        player.vibration = player.vibration != 0;
+        player.autoswitch = player.autoswitch != 0;
+    }
+    for (uint8_t* level : {&options.music, &options.effects, &options.speech}) *level = std::min<uint8_t>(*level, 100);
+    return options;
+}
+
+// ---------------------------------------------------------------- the battles' options: a line for each, a value for each player
+static const char* const k_control_types[BattleOptions::CONTROL_TYPES] = {"a", "b", "c"};
+static const char* const k_off_on[2] = {"off", "on"};
+
+template <size_t COUNT>
+static void parse_players(const std::string& line, const char* const (&names)[COUNT], BattleOptions& options, uint8_t BattleOptions::Player::*what) {
+    std::istringstream values(line);
+    std::string value;
+    for (BattleOptions::Player& player : options.player) {
+        if (!std::getline(values, value, ',')) return;
+        for (size_t i = 0; i < COUNT; i++) if (trim(value) == names[i]) player.*what = (uint8_t)i;
+    }
+}
+
+template <size_t COUNT>
+static std::string players_line(const char* const (&names)[COUNT], const BattleOptions& options, uint8_t BattleOptions::Player::*what) {
+    std::string line;
+    for (const BattleOptions::Player& player : options.player) line += (line.empty() ? "" : ", ") + std::string(names[player.*what]);
+    return line;
+}
+
+static void parse_battle_options(const std::map<std::string, std::string>& values, BattleOptions& options) {
+    const auto line = [&](const char* name) { const auto its = values.find(name); return its == values.end() ? std::string() : its->second; };
+    const auto level = [&](const char* name, uint8_t& to) { if (values.count(name)) to = (uint8_t)std::clamp(atoi(line(name).c_str()), 0, 100); };
+    parse_players(line("battle_controls"), k_control_types, options, &BattleOptions::Player::controls);
+    parse_players(line("battle_vibration"), k_off_on, options, &BattleOptions::Player::vibration);
+    parse_players(line("battle_autoswitch"), k_off_on, options, &BattleOptions::Player::autoswitch);
+    level("battle_music", options.music);
+    level("battle_effects", options.effects);
+    level("battle_speech", options.speech);
+}
+
+static std::string battle_options_lines(const BattleOptions& options) {
+    std::ostringstream f;
+    f << "; battles, as their menu sets them. For players 1 to 6: the type of controls (a, b or c), vibration, and whether the\n";
+    f << "; camera goes behind a vehicle by itself; then the sound levels in percent, 0-100. Online the host's count for everybody\n";
+    f << "battle_controls = " << players_line(k_control_types, options, &BattleOptions::Player::controls) << "\n";
+    f << "battle_vibration = " << players_line(k_off_on, options, &BattleOptions::Player::vibration) << "\n";
+    f << "battle_autoswitch = " << players_line(k_off_on, options, &BattleOptions::Player::autoswitch) << "\n";
+    f << "battle_music = " << (int)options.music << "\n";
+    f << "battle_effects = " << (int)options.effects << "\n";
+    f << "battle_speech = " << (int)options.speech << "\n";
+    return f.str();
+}
+
 void settings_load(const std::string& path) {
     std::ifstream f(path);
     std::map<std::string, std::string> kv = read_values(f);
@@ -102,7 +157,7 @@ void settings_load(const std::string& path) {
     auto I = [&](const char* k, int& v) { if (kv.count(k)) v = atoi(kv[k].c_str()); };
     auto B = [&](const char* k, bool& v) { if (kv.count(k)) v = kv[k] == "1" || kv[k] == "true" || kv[k] == "yes"; };
     if (kv.count("disc")) s.disc = kv["disc"];
-    if (kv.count("renderer")) s.renderer = kv["renderer"] == "software" ? 0 : 1;
+    if (kv.count("renderer")) s.story_renderer = kv["renderer"] == "software" ? 0 : 1;
     if (kv.count("resolution_scale")) s.scale = kv["resolution_scale"] == "screen" ? SCALE_SCREEN : std::clamp(atoi(kv["resolution_scale"].c_str()), 1, 8);
     I("window_width", s.window_w);
     I("window_height", s.window_h);
@@ -138,7 +193,7 @@ void settings_load(const std::string& path) {
     }
     B("widescreen_hack", s.widescreen);
     B("widescreen_2d", s.widescreen_2d);
-    B("hd_graphics", s.hd_graphics);
+    B("hd_graphics", s.story_hd);
     B("anti_aliasing_chosen", s.aa_chosen);
     I("hud_scale", s.hud_scale);
     // versions with the original HUD wrote hud_style, and always the 100 that was their default: today's default instead, once
@@ -159,7 +214,7 @@ void settings_load(const std::string& path) {
     I("ai_disk_cache_mb", s.ai_disk_cache_mb);
     B("ai_disk_cache_clear", s.ai_disk_cache_clear);
     B("true_color", s.true_color);
-    if (kv.count("cpu_cycles_per_instruction")) s.cpu_cpi = atof(kv["cpu_cycles_per_instruction"].c_str());
+    if (kv.count("cpu_cycles_per_instruction")) s.story_cpi = atof(kv["cpu_cycles_per_instruction"].c_str());
     I("volume", s.volume);
     I("music_volume", s.music_volume);
     I("effects_volume", s.effects_volume);
@@ -170,9 +225,11 @@ void settings_load(const std::string& path) {
     // 3: the picture cache has no limit by default; an ini that holds the old default gets the new one once
     if (ini_version < 3 && s.ai_disk_cache_mb == 256) s.ai_disk_cache_mb = -1;
     // 4: the CPU is twice as fast by default (less slowdown); the 2 every older version wrote gets it once
-    if (ini_version < 4 && s.cpu_cpi == 2.0) s.cpu_cpi = 1.0;
+    if (ini_version < 4 && s.story_cpi == 2.0) s.story_cpi = 1.0;
     B("multitap", s.multitap);
     B("vibration", s.vibration);
+    s.battle_chosen = kv.count("battle_controls") != 0;
+    parse_battle_options(kv, s.battle);
     B("analog_stick", s.analog_stick);
     B("mouse_aim", s.mouse_aim);
     if (ini_version < 7) s.mouse_aim = false; // 7: off by default; only builds before a release had written it, as on
@@ -184,7 +241,6 @@ void settings_load(const std::string& path) {
         if (v == "english") s.language = 0;
         else if (v == "italian") s.language = 1;
         else if (v == "spanish") s.language = 2;
-        else if (v == "ask") s.language = -1;
     }
     B("fast_loading", s.fast_loading);
     B("check_updates", s.check_updates);
@@ -248,7 +304,7 @@ void settings_load(const std::string& path) {
     s.hud_scale = std::clamp(s.hud_scale, 50, 100);
     s.xbr_cache_mb = std::clamp(s.xbr_cache_mb, 0, 1024);
     s.ai_disk_cache_mb = std::clamp(s.ai_disk_cache_mb, -1, 1 << 20);   // -1: no limit
-    if (!(s.cpu_cpi >= 0.25 && s.cpu_cpi <= 8.0)) s.cpu_cpi = 1.0;
+    if (!(s.story_cpi >= 0.25 && s.story_cpi <= 8.0)) s.story_cpi = 1.0;
     if (s.online_port < 1 || s.online_port > 65535) s.online_port = 7845;
     // a host name or IP, optionally with :port (it ends up on a command line)
     if (s.match_server.size() > 255 ||
@@ -267,8 +323,8 @@ bool settings_save(const std::string& path) {
         f << "; ini_version: the format of this file (an older one gets a changed default once)\n";
         f << "ini_version = " << INI_VERSION << "\n";
         f << "disc = " << s.disc << "\n\n";
-        f << "; renderer: hardware (upscaled) or software (original 1x)\n";
-        f << "renderer = " << (s.renderer || s.no_hardware ? "hardware" : "software") << "\n";
+        f << "; renderer, for Story Mode alone: hardware (upscaled) or software (original 1x)\n";
+        f << "renderer = " << (s.story_renderer ? "hardware" : "software") << "\n";
         f << "; internal resolution multiplier for the hardware renderer (1-8), or screen: the smallest that fills the\n";
         f << "; picture on your screen (or in the window, as it resizes); F2/F3 in game\n";
         f << "resolution_scale = " << (s.scale == SCALE_SCREEN ? std::string("screen") : std::to_string(s.scale)) << "\n";
@@ -295,20 +351,20 @@ bool settings_save(const std::string& path) {
         f << "; sooner, and the frames between are drawn a little ahead of it, guessed from its motion\n";
         f << "frame_rate_low_latency = " << b(s.frame_low_latency) << "\n";
         f << "; anti_aliasing (hardware renderer, F1): off, fxaa, msaa2x/4x (polygon edges), ssaa2x/4x (edges and\n";
-        f << "; textures; with hd_graphics the same as msaa)\n";
+        f << "; textures; in battles, and with hd_graphics, the same as msaa)\n";
         f << "anti_aliasing = " << k_aa_names[std::clamp(s.anti_aliasing, 0, AA_COUNT - 1)] << "\n";
-        f << "; false: the first time HD graphics are turned on in the launcher, msaa comes on with them if it is off\n";
+        f << "; false: the launcher turns msaa on once, if it is off\n";
         f << "anti_aliasing_chosen = " << b(s.aa_chosen) << "\n";
         f << "; aspect: 4:3, 16:9, wide (fills the window's shape), stretch or pixels (whole-number scaling;\n";
-        f << "; 16:9 with hd_graphics) (F6)\n";
+        f << "; 16:9 in battles and with hd_graphics) (F6)\n";
         f << "aspect = " << k_aspect_names[std::clamp(s.aspect, 0, ASPECT_COUNT - 1)] << "\n";
         f << "; widen the 3D view for wide screens (F4)\n";
         f << "widescreen_hack = " << b(s.widescreen) << "\n";
         f << "; with the widescreen hack: menus, loading screens and movies at 4:3, the HUD at its proper width\n";
         f << "; near the screen's edges (hardware renderer)\n";
         f << "widescreen_2d = " << b(s.widescreen_2d) << "\n";
-        f << "; hd_graphics (BETA): the game drawn in the new HD look (hardware renderer)\n";
-        f << "hd_graphics = " << b(s.hd_graphics) << "\n";
+        f << "; hd_graphics (BETA), for Story Mode alone: drawn in the new HD look (hardware renderer). Battles always are\n";
+        f << "hd_graphics = " << b(s.story_hd) << "\n";
         f << "; hud_scale: the battle HUD's size in percent (50-100), each piece towards its own corner\n";
         f << "hud_scale = " << s.hud_scale << "\n";
         f << "; steadier 3D models: vertices placed between pixels, textures drawn with perspective (hardware renderer)\n";
@@ -318,7 +374,7 @@ bool settings_save(const std::string& path) {
         f << "; texture_filtering (F7): off (the original's sharp texels), bilinear (blended; small sprites such as\n";
         f << "; text stay sharp), xbr (pixel art redrawn with smooth edges at any size) or ai (xbr, and menus,\n";
         f << "; pictures and sprites redrawn by a small neural network on the CPU; xbr until each one is ready);\n";
-        f << "; with hd_graphics xbr and ai are drawn as bilinear\n";
+        f << "; in battles, and with hd_graphics, xbr and ai are drawn as bilinear\n";
         f << "texture_filtering = " << k_tex_filter_names[std::clamp(s.texture_filter, 0, TEX_COUNT - 1)] << "\n";
         f << "; MB of video memory for textures xbr (or ai) has redrawn, kept instead of redrawn every frame\n";
         f << "; (hardware renderer); 0 = off (ai then works as xbr)\n";
@@ -331,10 +387,10 @@ bool settings_save(const std::string& path) {
         f << "; movies (hardware renderer): sharp (block edges smoothed, scaled to the screen with sharp edges) or\n";
         f << "; off (as the original: scaled as they are)\n";
         f << "fmv_filter = " << (s.fmv_sharp ? "sharp" : "off") << "\n";
-        f << "; render without the PS1's 15-bit dithering (always so with hd_graphics)\n";
+        f << "; render without the PS1's 15-bit dithering (always so in battles and with hd_graphics)\n";
         f << "true_color = " << b(s.true_color) << "\n";
-        f << "; emulated CPU speed: 1.0 = default (less slowdown), 2.0 = the original, lower = faster CPU\n";
-        f << "cpu_cycles_per_instruction = " << s.cpu_cpi << "\n";
+        f << "; emulated CPU speed, for Story Mode alone: 1.0 = default (less slowdown), 2.0 = the original, lower = faster CPU\n";
+        f << "cpu_cycles_per_instruction = " << s.story_cpi << "\n";
         f << "; volume in percent, 0-200: above 100 is louder than the original\n";
         f << "volume = " << s.volume << "\n";
         f << "; online: the music and the sound effects, in percent of volume, 0-100 (also in the battle's menu)\n";
@@ -346,6 +402,7 @@ bool settings_save(const std::string& path) {
         f << "multitap = " << b(s.multitap) << "\n";
         f << "; controller rumble\n";
         f << "vibration = " << b(s.vibration) << "\n";
+        if (s.battle_chosen) f << battle_options_lines(battle_options_kept(s.battle));
         f << "; the controller's left stick steers in any direction (off: like the d-pad, 8 directions)\n";
         f << "analog_stick = " << b(s.analog_stick) << "\n";
         f << "; battle, keyboard and mouse: the buddy looks where the mouse points; aim_assist = false: he does not look for a\n";
@@ -355,8 +412,8 @@ bool settings_save(const std::string& path) {
         f << "move_to_aim = " << b(s.move_to_aim) << "\n";
         f << "; Story Mode opens at the main menu: its logos and intro movies are not shown (battles never show them)\n";
         f << "skip_intro = " << b(s.skip_intro) << "\n";
-        f << "; the European disc's language: english, italian or spanish (its language screen is not shown), or ask\n";
-        f << "language = " << (s.language == 1 ? "italian" : s.language == 2 ? "spanish" : s.language < 0 ? "ask" : "english") << "\n";
+        f << "; the European disc's language: english, italian or spanish\n";
+        f << "language = " << (s.language == 1 ? "italian" : s.language == 2 ? "spanish" : "english") << "\n";
         f << "; loading screens go by as fast as the PC can run the game (it still reads the whole disc file)\n";
         f << "fast_loading = " << b(s.fast_loading) << "\n";
         f << "; the launcher looks for a newer release on GitHub when it opens\n";

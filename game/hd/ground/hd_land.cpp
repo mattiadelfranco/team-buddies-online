@@ -10,6 +10,7 @@
 #include "hd_props.h"
 #include "hd_drawn.h"
 #include "hd_emblem.h"
+#include "hd_tiles.h"
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -90,7 +91,7 @@ bool painted(Rgb c) { return std::min({c.r, c.g, c.b}) > 225 || std::max({c.r, c
 
 // The lines painted on a road or a pitch, as exact shapes: rows and columns that are line from side to side, then every
 // piece left over as a straight line or as an arc of a circle, whichever fits it.
-void read_plate(const u8 (&t)[64][64], const Rgb (&pal)[16], Look& l) {
+void read_plate(const HdTileDots& t, const Rgb (&pal)[16], Look& l) {
     auto at = [&](float r, bool round) { // the mean colour that far from the middle
         Rgb c = {};
         int n = 0;
@@ -123,7 +124,7 @@ void read_plate(const u8 (&t)[64][64], const Rgb (&pal)[16], Look& l) {
     for (int k = 0; k < 5; k++) l.ring[k] = at((side - 2) * (1 - 0.22f * k), l.round);
 }
 
-std::vector<Mark> read_marks(const u8 (&t)[64][64], const Rgb (&pal)[16]) {
+std::vector<Mark> read_marks(const HdTileDots& t, const Rgb (&pal)[16]) {
     std::vector<Mark> marks;
     static thread_local bool on[64][64];
     int light = 0, count = 0;
@@ -180,33 +181,27 @@ std::vector<Mark> read_marks(const u8 (&t)[64][64], const Rgb (&pal)[16]) {
     return marks;
 }
 
-const Look& read_look(int px, int py, u16 clut) { // the 64 x 64 square at that word and row of video memory
+const Look& read_look(const HdTileNumber& number) {
     static std::map<std::pair<u64, u64>, Look> known; // by what it shows and its colours
-    // a liquid's pictures come round again many times a second: the one read there last is the same for as long as nothing
-    // has written to its words or its colours'
-    struct Read { const Look* look = nullptr; u32 at = 0; };
-    static std::map<u64, Read> read;
-    const int cx = (clut & 63) * 16, cy = clut >> 6 & 511;
-    const bool whole = px >= 0 && py >= 0 && px + 16 <= 1024 && py + 64 <= 512 && cx + 16 <= 1024; // none wraps round
-    Read* was = whole ? &read[(u64)clut << 32 | (u64)(u32)py << 16 | (u32)px] : nullptr;
-    if (was && was->look && std::max(gpu_vram_changed(px, py, 16, 64), gpu_vram_changed(cx, cy, 16, 1)) <= was->at) return *was->look;
-    const u32 read_at = gpu_vram_now();
-    const u16* vr = gpu_vram();
-    u8 t[64][64];
-    u64 h = 0xCBF29CE484222325ull, hc = h;
-    for (int v = 0; v < 64; v++) for (int u = 0; u < 64; u++) {
-        t[v][u] = vr[((py + v) & 511) * 1024 + ((px + u / 4) & 1023)] >> ((u & 3) * 4) & 15;
-        h = (h ^ t[v][u]) * 0x100000001B3ull;
-    }
+    // a liquid's pictures come round again many times a second
+    static std::map<HdTileNumber, const Look*> read;
+    static u32 read_in = 0;                    // hd_tiles_battle()
+    if (read_in != hd_tiles_battle()) read.clear();
+    read_in = hd_tiles_battle();
+    if (const auto was = read.find(number); was != read.end()) return *was->second;
+    const HdTile tile = hd_tile(number);
+    const auto& t = tile.dots;
+    const u64 h = hd_tile_hash(tile);
+    u64 hc = 0xCBF29CE484222325ull;
     Rgb pal[16];
     for (int i = 0; i < 16; i++) {
-        const u16 c = vr[(clut >> 6 & 511) * 1024 + (((clut & 63) * 16 + i) & 1023)];
+        const u16 c = tile.colours[(size_t)i];
         hc = (hc ^ c) * 0x100000001B3ull;
         pal[i] = {(c & 31) * 8.f, (c >> 5 & 31) * 8.f, (c >> 10 & 31) * 8.f};
     }
     auto [it, fresh] = known.try_emplace({h, hc});
     Look& l = it->second;
-    if (was) *was = {&l, read_at};
+    read[number] = &l;
     if (!fresh) return l;
     l.kind = hd_pad_cell(h) ? 'A' : kind_of(k_cells, h, '?');
     l.thing = kind_of(k_things, h, ' ');
@@ -222,7 +217,7 @@ const Look& read_look(int px, int py, u16 clut) { // the 64 x 64 square at that 
     for (const Emblem& e : k_emblems) if (e.hash == h) l.emblem = &e;
     if (l.emblem) {
         auto own = std::make_shared<Picture>();
-        std::memcpy(own->t, t, sizeof t);
+        for (size_t v = 0; v < t.size(); v++) std::copy(t[v].begin(), t[v].end(), own->t[v]);
         std::copy(pal, pal + 16, own->pal);
         l.picture = own;
         if (l.kind == '?') l.kind = l.emblem->kind;
@@ -2420,22 +2415,6 @@ void lay_things() {
 
 std::vector<std::array<HdPiece, 4>> s_pieces;
 
-struct Shown { int px, py; u16 clut; u8 turn[4]; }; // the picture a square has: where it lies in video memory, its palette, and which corner is where
-Shown shown_at(u32 tiles, int i) {
-    static const u32 AT[4] = {8, 12, 0, 4}; // where each corner's place in the picture is
-    const u32 t = tiles + (u32)i * 16;
-    const u16 page = mem_read16(t + 6);
-    Shown o{0, 0, mem_read16(t + 2), {}};
-    int u0 = 255, v0 = 255;
-    for (int c = 0; c < 4; c++) {
-        const u16 uv = mem_read16(t + AT[c]);
-        u0 = std::min(u0, uv & 255); v0 = std::min(v0, uv >> 8);
-        o.turn[c] = (u8)(((uv & 63) > 31) + 2 * ((uv >> 8 & 63) > 31));
-    }
-    o.px = (page & 15) * 64 + (u0 >> 6) * 16; o.py = (page >> 4 & 1) * 256 + (v0 & 192);
-    return o;
-}
-
 // A row of corner pictures along a straight bank (Four Fords and the 48th map have them) is that bank, not saw teeth.
 void straighten(int x, int z) {
     Look& l = s.look[z][x];
@@ -2480,27 +2459,27 @@ void bank_up(int x, int z) {
 void look_again(u32 tiles, int i) {
     Look& l = s.look[i / N][i % N];
     if (s_neon || is(l.kind, "WA?")) return;
-    const Shown o = shown_at(tiles, i);
-    const Look& now = read_look(o.px, o.py, o.clut);
+    const HdTileShown o = hd_tile_shown(tiles, (u32)i);
+    const Look& now = read_look(o.number);
     const bool same = l.emblem && now.emblem && l.emblem->what == now.emblem->what; // another picture of the same lamp
     if (!same && (now.kind != l.kind || (!l.emblem && l.drawn < 0 && l.wide <= 0))) return; // what an explosion leaves
     const char kind = l.kind;
     l = now;
     l.kind = kind;
-    std::memcpy(s.turn[i / N][i % N], o.turn, 4);
+    std::copy(o.turn.begin(), o.turn.end(), s.turn[i / N][i % N]);
     straighten(i % N, i / N);
     for (HdPiece& q : s_pieces[(size_t)i]) q.stale = true;
 }
 
 void read_map(u32 tiles, u32 vertices) {
     for (int i = 0; i < C * C; i++) s.h[i / C][i % C] = -(s16)mem_read16(vertices + (u32)i * 8) / 512.f;
-    std::map<std::pair<u32, u32>, Look> looks;
+    std::map<HdTileNumber, Look> looks;
     s_pads.clear();
     for (int i = 0; i < N * N; i++) {
-        const Shown o = shown_at(tiles, i);
-        std::memcpy(s.turn[i / N][i % N], o.turn, 4);
-        auto [it, fresh] = looks.try_emplace({(u32)o.py << 16 | (u32)o.px, o.clut});
-        if (fresh) it->second = read_look(o.px, o.py, o.clut);
+        const HdTileShown o = hd_tile_shown(tiles, (u32)i);
+        std::copy(o.turn.begin(), o.turn.end(), s.turn[i / N][i % N]);
+        auto [it, fresh] = looks.try_emplace(o.number);
+        if (fresh) it->second = read_look(o.number);
         s.look[i / N][i % N] = it->second;
         if (it->second.kind == 'A') s_pads.push_back(i);
     }
@@ -2549,7 +2528,7 @@ std::vector<s16> s_old;
 std::vector<u32> s_shown, s_last;
 std::vector<u64> s_pictures; // with the place in the page
 int s_clock = -1; // the first square of a liquid the game gives its next picture: others go at another pace
-// The loaded map's side (hd_on() lets only square maps through): another one than last time is another map
+// The loaded map's side (every map is square): another one than last time is another map
 void size_now() {
     const int n = std::min((int)MAP_W, MAXN);
     if (n == N) return;
@@ -2609,24 +2588,20 @@ int hd_land_world(u32 tiles) {
         {HD_SPACE, {192, 168, 104}}, {HD_SPACE, {224, 192, 120}},
     };
     // the two virtual maps, squares of coloured light, are told by their blue: a world with no backdrop of ours
-    auto virtual_ = [](u16 clut) {
-        const u16* pal = gpu_vram() + (clut >> 6 & 511) * 1024 + (clut & 63) * 16;
+    auto virtual_ = [](const HdTileNumber& number) {
+        const HdTile tile = hd_tile(number);
         int n = 0;
-        for (int i = 0; i < 16; i++) for (const u16 c : {0x2C40, 0x3481, 0x40E4, 0x4D68}) n += (pal[i] & 0x7FFF) == c;
+        for (int i = 0; i < 16; i++) for (const u16 c : {0x2C40, 0x3481, 0x40E4, 0x4D68}) n += (tile.colours[(size_t)i] & 0x7FFF) == c;
         return n >= 3;
     };
-    std::map<u64, std::array<u8, HD_WORLDS + 1>> pictures; // how many corners of each picture are of each world
+    std::map<HdTileNumber, std::array<u8, HD_WORLDS + 1>> pictures; // how many corners of each picture are of each world
     int votes[HD_WORLDS + 1] = {};
     for (int i = 0; i < N * N; i++) {
-        const u32 t = tiles + (u32)i * 16;
-        const u16 clut = mem_read16(t + 2), page = mem_read16(t + 6);
-        int u0 = 255, v0 = 255;
-        for (u32 c = 0; c < 4; c++) { const u16 uv = mem_read16(t + c * 4); u0 = std::min(u0, uv & 255); v0 = std::min(v0, uv >> 8); }
-        const int px = (page & 15) * 64 + (u0 >> 6) * 16, py = (page >> 4 & 1) * 256 + (v0 & 192);
-        auto [it, fresh] = pictures.try_emplace((u64)clut << 32 | (u32)py << 16 | (u32)px);
-        if (fresh && virtual_(clut)) it->second[HD_VIRTUAL] = 4;
+        const HdTileNumber number = hd_tile_shown(tiles, (u32)i).number;
+        auto [it, fresh] = pictures.try_emplace(number);
+        if (fresh && virtual_(number)) it->second[HD_VIRTUAL] = 4;
         else if (fresh) {
-            const Look l = read_look(px, py, clut);
+            const Look l = read_look(number);
             for (int c = 0; c < 4; c++) for (const auto& o : OWN) if (l.plain[c] && apart(l.corner[c], o.game) < 12) it->second[(size_t)o.world]++;
         }
         for (int w = 0; w <= HD_WORLDS; w++) votes[w] += it->second[(size_t)w];

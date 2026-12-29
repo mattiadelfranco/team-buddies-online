@@ -1,17 +1,20 @@
-// hud_views.h - the battle HUD (its pieces: hud_hd.h), a view at a time: hud_views.cpp reads what the game shows
-// while it builds each view, hud_source.cpp says which of it the list going out holds, and it is drawn over the picture
+// hud_views.h - the battle HUD (its pieces: hud_hd.h), a view at a time: hud_views.cpp reads what there is to
+// show of each view, battle_views.cpp says which of them are drawn in a picture, and it is drawn over that picture
 #pragma once
 #include "game/console/psx.h"
 struct FpsOverlay;
 
-int hud_view_now();                                  // the number of the view being built (hud_source.cpp keeps it with its primitives)
-void hud_view_enter(int src, u32 a0);                // a routine of the HUD begins (HUD_SRC_*, rec.h), with its a0
-void hud_view_leave(int src, u32 a0);                // and ends
-void hud_view_bar(int h, float full); // a mission's health bar
-void hud_view_text(int counter, const char* text);   // a counter's number, by its kind: 0 health, 1 ammo, 3 what a mission counts
-void hud_view_reaches_screen(int view);              // the list going out has a packet of that view
-void hud_view_sent(int view, int src);               // the list going out shows this piece of that view
-void hud_view_list_end();
+void hud_read_view(u32 its_picture, u32 its_camera, u32 view); // a view begins: what the HUD shows of it (view 0: no player's)
+int hud_view_now();                                  // its number
+void hud_view_reaches_screen(int view);              // it is in the picture that is drawn now
+// What the view being drawn shows besides (view_drawing.cpp)
+void hud_radar(u32 a_view, s32 heading);             // the angle its camera looks at
+void hud_scores(u32 own_team);
+void hud_zones();                                    // the signs of Domination's zones: with one view
+void hud_zones_of_view(u32 a_view);                  // and with more
+// What the views share (over_views.cpp)
+void hud_map();                                      // three or four views have one map, in place of their radars
+void hud_clock(int seconds_left);                    // how long the battle still goes on
 void hud_view_frame();                               // a frame was shown
 float hud_view_boxes_unit(double vh);                 // the build boxes' unit: smaller in split screen, like their view
 int hud_view_rows();                                  // how many counters the first view has: 2 (health, ammo), 3 with the team's base

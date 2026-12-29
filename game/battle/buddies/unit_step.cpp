@@ -1,7 +1,9 @@
-// unit_step.cpp - the rewrite's units family: the step of a unit on foot (units.cpp says how a unit moves). Once for
+// unit_step.cpp - the step of a unit on foot (units.cpp says how a unit moves). Once for
 // every step of the rules it turns the unit, works out its speed from its legs, the ground and what others did to it,
 // and moves it. Its height is not touched here: the unit's round does that after the step.
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/calculations.h"
+#include "game/battle/effects/effects.h"
 #include "units.h"
 #include <algorithm>
 
@@ -16,8 +18,6 @@ constexpr s32 KEPT_SLIDING = 125, KEPT_OVER_GROUND = 625; // those two speeds as
 constexpr s32 WHOLE = 4096;                          // a share: all of it
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_NEW_EDGE_GLOW = ra(0x800843E4u);   // () -> a free place for the glow, 0 none
-const u32 ROUTINE_SHOW_EDGE_GLOW = ra(0x80087264u);  // (the place, x, y, z, its size)
 constexpr u32 EDGE_GLOW_SIZE = 1024;
 
 // ---------------------------------------------------------------- small helpers
@@ -31,8 +31,8 @@ void set_speed(u32 buddy, Flat speed) {
 }
 
 // The same direction with a length of 4096
-Flat direction_of(CPU* c, Flat way) {
-    const InverseRoot root = inverse_root(c, (u32)dot(way, way));
+Flat direction_of(Flat way) {
+    const maths::InverseRoot root = maths::inverse_root(dot(way, way));
     return {root.of(way.x), root.of(way.z)};
 }
 
@@ -65,10 +65,10 @@ void throw_up(u32 buddy) {
     if (unit::speed_y(buddy) < 0) take_off(buddy);
 }
 
-void find_footing(CPU* c, u32 buddy) {
+void find_footing(u32 buddy) {
     const bool on_thing = unit::body_flags(buddy) & unit::ON_THING;
-    if (leaves_ground(buddy) && !on_thing) find_footing_in_air(c, buddy);
-    else find_footing_on_ground(c, buddy);
+    if (leaves_ground(buddy) && !on_thing) find_footing_in_air(buddy);
+    else find_footing_on_ground(buddy);
 }
 
 // How much speed a unit loses in a step when its legs do not push that way
@@ -116,7 +116,7 @@ void throw_over_ground(u32 buddy) {
 }
 
 // On a slope too steep to stand on: it is pushed down, cannot climb, and takes off when it gets too fast
-void slide(CPU* c, u32 buddy) {
+void slide(u32 buddy) {
     const Flat slope = {unit::slope_x(buddy), unit::slope_z(buddy)};   // the way down
     Flat speed = speed_of(buddy);
     set_speed(buddy, {speed.x + slope.x / 2, speed.z + slope.z / 2});
@@ -127,7 +127,7 @@ void slide(CPU* c, u32 buddy) {
         if (unit::body_flags(buddy) & unit::ON_THING) {
             clear_vector(unit::speed_x.at(buddy));
         } else {                                      // takes away the part of its speed that climbs
-            const Flat straight_down = direction_of(c, slope);
+            const Flat straight_down = direction_of(slope);
             down = dot(speed, straight_down) >> 12;
             set_speed(buddy, {speed.x - (product(straight_down.x, down) >> 12), speed.z - (product(straight_down.z, down) >> 12)});
         }
@@ -140,8 +140,8 @@ void slide(CPU* c, u32 buddy) {
 }
 
 // Whatever drives it, a unit has a greatest speed. Answers the direction it goes in.
-Flat limit_speed(CPU* c, u32 buddy) {
-    const Flat speed = speed_of(buddy), direction = direction_of(c, speed);
+Flat limit_speed(u32 buddy) {
+    const Flat speed = speed_of(buddy), direction = direction_of(speed);
     const bool sliding = unit::state_flags(buddy) & unit::SLIDING;
     const s32 kept = sliding ? KEPT_SLIDING : KEPT_OVER_GROUND;
     if ((u32)dot(speed, speed) > (sliding ? MOST_SLIDING : MOST_OVER_GROUND))
@@ -188,40 +188,37 @@ void turn_back(u32 buddy, const Field<s16>& place, const Field<s16>& speed, s32 
     }
 }
 
-void stay_on_map(CPU* c, u32 buddy) {
+void stay_on_map(u32 buddy) {
     const s32 least_x = position::x(MAP_LEAST), least_z = position::z(MAP_LEAST), most_x = position::x(MAP_MOST), most_z = position::z(MAP_MOST);
     const s32 x = unit::x(buddy), z = unit::z(buddy);
     if (x > least_x && x < most_x && z > least_z && z < most_z) return;
-    show_edge_glow(c, x, unit::y(buddy), z);
+    show_edge_glow(x, unit::y(buddy), z);
     turn_back(buddy, unit::x, unit::speed_x, least_x, most_x);
     turn_back(buddy, unit::z, unit::speed_z, least_z, most_z);
 }
 
 }  // namespace
 
-void show_edge_glow(CPU* c, s32 x, s32 y, s32 z) {
-    const u32 glow = call_game(c, ROUTINE_NEW_EDGE_GLOW);
-    constexpr u32 FIFTH_ARGUMENT = 16;                // on the stack, above the room of the first four
-    c->r[6] = (u32)y;
-    c->r[7] = (u32)z;
-    mem_write32(c->r[29] - STACK_FOR_CALL + FIFTH_ARGUMENT, EDGE_GLOW_SIZE);
-    call_game(c, ROUTINE_SHOW_EDGE_GLOW, glow, (u32)x);
+void show_edge_glow(s32 x, s32 y, s32 z) {
+    effects::make_edge_glow_at(effects::take_small_effect(), {(s16)x, (s16)y, (s16)z}, EDGE_GLOW_SIZE);
 }
 
-// ENG 80056AB4 (unit): one step of a unit on foot
-void unit_step(CPU* c) {
-    const u32 buddy = c->r[4];
+// One step of a unit on foot
+void unit_step(u32 buddy) {
     if (unit::state_flags(buddy) & (unit::CAUGHT | unit::STEPLESS)) return;
     turn(buddy);
     weaken_throw(buddy);
     throw_up(buddy);
-    find_footing(c, buddy);
+    find_footing(buddy);
 
     const Flat way = direction_at(unit::walk_angle(buddy));
     if (!(unit::body_flags(buddy) & unit::LAUNCHED)) walk(buddy, way);
     throw_over_ground(buddy);
-    if (unit::state_flags(buddy) & unit::SLIDING) slide(c, buddy);
-    const Flat direction = limit_speed(c, buddy);
+    if (unit::state_flags(buddy) & unit::SLIDING) slide(buddy);
+    const Flat direction = limit_speed(buddy);
     move(buddy, way, direction);
-    stay_on_map(c, buddy);
+    stay_on_map(buddy);
 }
+
+// ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)
+void unit_step(CPU* c) { unit_step(c->r[4]); }   // ENG 80056AB4

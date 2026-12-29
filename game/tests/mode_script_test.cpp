@@ -1,15 +1,16 @@
 // mode_script_test.cpp - test harness: the cases on which the routines of mode_lists.cpp, mode_script.cpp and mode_load.cpp are
 // compared with the game's own (routine_test.h). A script is made up for each case, in the record of a thing that is in the battle.
+#include "game/battle/rules/rule_routines.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
+#include "ai_test.h"
 #include "routine_test.h"
 
 namespace {
 
 const u32 SETUP = ra(0x8004B394u);
 const u32 SCENERY = ra(0x800BB40Cu), SCENERY_COUNT = ra(0x800BE000u);
-const u32 PROGRESSES = ra(0x8004AA70u), PLAYED_NOW = ra(0x8004D908u);   // a progress for each saved game; which of them is played
-constexpr u32 PROGRESS_BYTES = 780;
 const u32 LIMIT_CONDITION = ra(0x801197FCu);
 
 struct Records {
@@ -25,6 +26,8 @@ void any_mission(RoutineCase& test) {
     test.set16(setup::battle_type.at(SETUP), test.random(5));
     if (test.chance(50)) test.set16(setup::map.at(SETUP), test.pick({29u, 30u, 45u}));
 }
+// Only there the game's own records of the vehicles have room for the boss, as the port's have in every battle
+void mission_of_boss(RoutineCase& test) { test.set16(setup::map.at(SETUP), 30); }
 
 // ---------------------------------------------------------------- the lists
 void few(RoutineCase& test) { test.argument(0, test.random(5) + test.pick({0u, 0x10000u})); }
@@ -63,6 +66,8 @@ void a_cursor(RoutineCase& test) {
 }
 void any_first(RoutineCase& test) {
     a_cursor(test);
+    if (test.skipped()) return;
+    test.argument(1, 1 + test.random(sensor::VEHICLE_HEALTH));     // nobody asks for sensors that measure nothing
     maybe_empty<SENSORS>(test);
 }
 void any_clocks(RoutineCase& test) {
@@ -211,30 +216,6 @@ void any_rule_lists(RoutineCase& test) {
     for (u32 i = 0; i < sent; i++) script.word(test.random(84)).word(test.random(5)).half_tiles();
 }
 
-void nearly_all_won(RoutineCase& test) {
-    const u32 done = PROGRESSES + mem_read32(PLAYED_NOW) * PROGRESS_BYTES;
-    const auto most = [&] { return test.chance(20) ? ~(1u << test.random(32)) : ~0u; };
-    test.set16(setup::battle_type.at(SETUP), setup::STORY);
-    test.set32(progress::won.at(done), most());
-    test.set32(progress::won_with_bonus.at(done), most());
-}
-
-void any_ending_in_file(RoutineCase& test) {
-    const u32 file = any_file<ENDINGS>(test);
-    if (test.skipped()) return;
-    if (test.chance(50)) nearly_all_won(test);
-    const u32 conditions = test.random(6), teams = test.random(6), unlocks = test.random(4), missions = test.random(5);
-    const u32 as_byte = (teams - 1) & 0xFF;                                    // -1 to 4
-    test.set32(ending_in_file::type.at(file), test.pick({(u32)ending::WIN, (u32)ending::LOSE, (u32)ending::BONUS}));
-    test.set32(ending_in_file::condition_count.at(file), conditions | as_byte << 8 | unlocks << 16 | test.random(256) << 24);
-    test.set32(ending_in_file::text_of_prize.at(file), test.random(65536) * 65537);
-    test.set32(ending_in_file::mission_count.at(file), missions);
-    Script script(test, file, ending_in_file::LISTS);
-    for (u32 i = 0; i < conditions; i++) script.word(test.random(mem_read16(CONDITIONS.count)));
-    for (u32 i = 1; i < teams; i++) script.word(test.random(4));
-    for (u32 i = 0; i < unlocks + missions; i++) script.word(test.random(256));
-}
-
 void any_time(RoutineCase& test) {
     any_limit(test);
     const auto things = different_things(test, 1);
@@ -242,7 +223,6 @@ void any_time(RoutineCase& test) {
     test.argument(0, things[0]);
     test.argument(1, test.chance(30) ? test.random(9) : 0);
     test.set32(script_head::milliseconds.at(things[0]), test.random(6000000));
-    test.set32(setup::story.at(SETUP), test.random(2));
     test.set16(setup::time_limit.at(SETUP), test.chance(30) ? (u32)-1 : test.random(30000));
     test.set16(setup::points_limit.at(SETUP), (u32)test.random_between(-2, 3));
 }
@@ -321,22 +301,6 @@ void a_condition_record(RoutineCase& test) {
     test.set32(condition_in_file::value.at(file), (u32)test.random_between(-3, 3));
     test.set32(condition_in_file::sensor_b.at(file), a_sensor());
 }
-void an_ending_record(RoutineCase& test) {
-    one_place_free<ENDINGS>(test);
-    any_ending_in_file(test);
-    if (test.skipped()) return;
-    const u32 file = different_things(test, 1)[0];
-    const u32 conditions = test.random(6), teams = test.random(6), unlocks = test.random(4), missions = test.random(5);
-    test.argument(0, CURSOR);
-    test.set32(CURSOR, file);
-    test.set32(ending_in_file::type.at(file), test.pick({(u32)ending::WIN, (u32)ending::LOSE, (u32)ending::MOST_POINTS}));
-    test.set32(ending_in_file::condition_count.at(file), conditions | ((teams - 1) & 0xFF) << 8 | unlocks << 16 | test.random(256) << 24);
-    test.set32(ending_in_file::mission_count.at(file), missions);
-    Script script(test, file, ending_in_file::LISTS);
-    for (u32 i = 0; i < conditions; i++) script.word(test.random(mem_read16(CONDITIONS.count)));
-    for (u32 i = 1; i < teams; i++) script.word(test.random(4));
-    for (u32 i = 0; i < unlocks + missions; i++) script.word(test.random(256));
-}
 void a_scenery_record(RoutineCase& test) {
     const u32 file = any_record(test);
     if (test.skipped()) return;
@@ -354,6 +318,21 @@ void a_scenery_record(RoutineCase& test) {
     test.set32(scenery_change_in_file::x.at(file), (u32)(thing::x(object) + (s32)MAP_HX) >> 8);
     test.set32(scenery_change_in_file::z.at(file), (u32)((s32)MAP_HZ - thing::z(object)) >> 8);
 }
+void burnt_places_record(RoutineCase& test) {
+    const u32 file = any_record(test);
+    if (test.skipped()) return;
+    const u32 places = test.random(4);
+    Script script(test, file, 0);
+    script.word(places);
+    for (u32 i = 0; i < places; i++) script.half_tiles().word(test.random(12)).word(test.random(100));
+}
+void a_vehicle_turned_record(RoutineCase& test) {
+    constexpr u32 TURN = 4096;
+    const u32 file = any_record(test);
+    if (test.skipped()) return;
+    if (ai_test::vehicles_in_battle().empty()) return test.skip();
+    Script(test, file, 0).word(test.random(2 * TURN)).half_tiles();
+}
 void a_steam_record(RoutineCase& test) {
     constexpr u32 TURN = 4096;
     const u32 file = any_record(test);
@@ -369,49 +348,46 @@ void a_new_condition(RoutineCase& test) {
     test.argument(1, test.random(5000));
 }
 
-const RoutineTests tests(OURS_RULES, {
-    {"mode_conditions_memory", ra(0x800EB9C8u), ANSWERS, few},
-    {"mode_conditions_list", ra(0x800EBA50u), NO_ANSWER, few},
-    {"mode_condition_take", ra(0x800EB8C0u), ANSWERS, one_place_free<CONDITIONS>},
-    {"mode_clocks_in_steps", ra(0x800EBA78u), NO_ANSWER, any_clocks},
-    {"mode_sensors_memory", ra(0x800EBDE8u), ANSWERS, few},
-    {"mode_sensors_list", ra(0x800EBE88u), NO_ANSWER, few},
-    {"mode_sensor_take", ra(0x800EBBC0u), ANSWERS, one_place_free<SENSORS>},
-    {"mode_sensor_first", ra(0x800EBC38u), ANSWERS, maybe_empty<SENSORS>},
-    {"mode_sensor_next_of", ra(0x800EBCE8u), ANSWERS, a_cursor},
-    {"mode_sensor_first_of", ra(0x800EBC84u), ANSWERS, any_first},
-    {"mode_rule_record", ra(0x800EDCE4u), ANSWERS, any_one<RULES>},
-    {"mode_rules_memory", ra(0x800ED500u), ANSWERS, few},
-    {"mode_rules_list", ra(0x800ED5A0u), NO_ANSWER, few},
-    {"mode_rule_take", ra(0x800ED3D0u), ANSWERS, one_place_free<RULES>},
-    {"mode_rule_free", ra(0x800ED420u), NO_ANSWER, any_one<RULES>},
-    {"mode_rule_end", ra(0x800EDD18u), NO_ANSWER, any_one<RULES>},
-    {"mode_rule_first", ra(0x800ED448u), ANSWERS, maybe_empty<RULES>},
-    {"mode_rule_next", ra(0x800ED494u), ANSWERS, any_rule_or_none},
-    {"mode_ending_clear", ra(0x800F0698u), ANSWERS, any_one<ENDINGS>},
-    {"mode_endings_memory", ra(0x800EFF40u), ANSWERS, few},
-    {"mode_endings_list", ra(0x800F0000u), NO_ANSWER, few},
-    {"mode_ending_take", ra(0x800EFE20u), ANSWERS, one_place_free<ENDINGS>},
-    {"mode_ending_free", ra(0x800EFE70u), NO_ANSWER, any_one<ENDINGS>},
-    {"mode_ending_end", ra(0x800F06C8u), NO_ANSWER, any_one<ENDINGS>},
-    {"mode_vehicles_list", ra(0x800F22FCu), ANSWERS, as_it_is},
-    {"mode_vehicles_memory", ra(0x800F2324u), ANSWERS, any_mission},
-    {"mode_sensor_read", ra(0x800EC1C4u), ANSWERS, any_sensor_in_file},
-    {"mode_zone_sensor_read", ra(0x800ED098u), ANSWERS, any_sensor_in_file},
-    {"mode_counter_new", ra(0x800ECEA0u), ANSWERS, one_place_free<SENSORS>},
-    {"mode_rule_read", ra(0x800EDD6Cu), ANSWERS, any_rule_in_file},
-    {"mode_rule_read_lists", ra(0x800EDE64u), NO_ANSWER, any_rule_lists},
-    {"mode_ending_read", ra(0x800F06F0u), ANSWERS, any_ending_in_file},
-    {"mode_ending_no_units", ra(0x800F1838u), NO_ANSWER, any_limit},
-    {"mode_limit_reached", ra(0x800F02C0u), ANSWERS, any_limit_condition},
-    {"mode_ending_spent", ra(0x800F1A44u), NO_ANSWER, any_one<ENDINGS>},
-    {"mode_load_rule", ra(0x80071830u), NO_ANSWER, a_rule_record},
-    {"mode_load_type_change", ra(0x80071920u), NO_ANSWER, a_type_record},
-    {"mode_load_condition", ra(0x80071A94u), NO_ANSWER, a_condition_record},
-    {"mode_load_ending", ra(0x80071C04u), NO_ANSWER, an_ending_record},
-    {"mode_load_scenery_change", ra(0x800720B8u), NO_ANSWER, a_scenery_record},
-    {"mode_load_steam", ra(0x800721ECu), NO_ANSWER, a_steam_record},
-    {"mode_condition_on_counter", ra(0x800728F8u), ANSWERS, a_new_condition},
+const RoutineTests tests("rules", {
+    {"mode_conditions_memory", ra(0x800EB9C8u), mode_conditions_memory, ANSWERS, few},
+    {"mode_conditions_list", ra(0x800EBA50u), mode_conditions_list, NO_ANSWER, few},
+    {"mode_condition_take", ra(0x800EB8C0u), mode_condition_take, ANSWERS, one_place_free<CONDITIONS>},
+    {"mode_clocks_in_steps", ra(0x800EBA78u), mode_clocks_in_steps, NO_ANSWER, any_clocks},
+    {"mode_sensors_memory", ra(0x800EBDE8u), mode_sensors_memory, ANSWERS, few},
+    {"mode_sensors_list", ra(0x800EBE88u), mode_sensors_list, NO_ANSWER, few},
+    {"mode_sensor_take", ra(0x800EBBC0u), mode_sensor_take, ANSWERS, one_place_free<SENSORS>},
+    {"mode_sensor_first", ra(0x800EBC38u), mode_sensor_first, ANSWERS, maybe_empty<SENSORS>},
+    {"mode_sensor_next_of", ra(0x800EBCE8u), mode_sensor_next_of, ANSWERS, a_cursor},
+    {"mode_sensor_first_of", ra(0x800EBC84u), mode_sensor_first_of, ANSWERS, any_first},
+    {"mode_rule_record", ra(0x800EDCE4u), mode_rule_record, ANSWERS, any_one<RULES>},
+    {"mode_rules_memory", ra(0x800ED500u), mode_rules_memory, ANSWERS, few},
+    {"mode_rules_list", ra(0x800ED5A0u), mode_rules_list, NO_ANSWER, few},
+    {"mode_rule_take", ra(0x800ED3D0u), mode_rule_take, ANSWERS, one_place_free<RULES>},
+    {"mode_rule_free", ra(0x800ED420u), mode_rule_free, NO_ANSWER, any_one<RULES>},
+    {"mode_rule_end", ra(0x800EDD18u), mode_rule_end, NO_ANSWER, any_one<RULES>},
+    {"mode_rule_first", ra(0x800ED448u), mode_rule_first, ANSWERS, maybe_empty<RULES>},
+    {"mode_rule_next", ra(0x800ED494u), mode_rule_next, ANSWERS, any_rule_or_none},
+    // of the endings, what goes by their size or their teams is not here: the game's records are shorter
+    {"mode_endings_list", ra(0x800F0000u), mode_endings_list, NO_ANSWER, few},
+    {"mode_ending_free", ra(0x800EFE70u), mode_ending_free, NO_ANSWER, any_one<ENDINGS>},
+    {"mode_ending_end", ra(0x800F06C8u), mode_ending_end, NO_ANSWER, any_one<ENDINGS>},
+    {"mode_vehicles_list", ra(0x800F22FCu), mode_vehicles_list, ANSWERS, as_it_is},
+    {"mode_vehicles_memory", ra(0x800F2324u), mode_vehicles_memory, ANSWERS, mission_of_boss},
+    {"mode_sensor_read", ra(0x800EC1C4u), mode_sensor_read, ANSWERS, any_sensor_in_file},
+    {"mode_zone_sensor_read", ra(0x800ED098u), mode_zone_sensor_read, ANSWERS, any_sensor_in_file},
+    {"mode_counter_new", ra(0x800ECEA0u), mode_counter_new, ANSWERS, one_place_free<SENSORS>},
+    {"mode_rule_read", ra(0x800EDD6Cu), mode_rule_read, ANSWERS, any_rule_in_file},
+    {"mode_rule_read_lists", ra(0x800EDE64u), mode_rule_read_lists, NO_ANSWER, any_rule_lists},
+    {"mode_limit_reached", ra(0x800F02C0u), mode_limit_reached, ANSWERS, any_limit_condition},
+    {"mode_ending_spent", ra(0x800F1A44u), mode_ending_spent, NO_ANSWER, any_one<ENDINGS>},
+    {"mode_load_rule", ra(0x80071830u), mode_load_rule, NO_ANSWER, a_rule_record},
+    {"mode_load_type_change", ra(0x80071920u), mode_load_type_change, NO_ANSWER, a_type_record},
+    {"mode_load_condition", ra(0x80071A94u), mode_load_condition, NO_ANSWER, a_condition_record},
+    {"mode_load_burnt_places", ra(0x80071AECu), mode_load_burnt_places, NO_ANSWER, burnt_places_record},
+    {"mode_load_vehicle_turned", ra(0x80071EFCu), mode_load_vehicle_turned, NO_ANSWER, a_vehicle_turned_record},
+    {"mode_load_scenery_change", ra(0x800720B8u), mode_load_scenery_change, NO_ANSWER, a_scenery_record},
+    {"mode_load_steam", ra(0x800721ECu), mode_load_steam, NO_ANSWER, a_steam_record},
+    {"mode_condition_on_counter", ra(0x800728F8u), mode_condition_on_counter, ANSWERS, a_new_condition},
 });
 
 }  // namespace

@@ -13,19 +13,19 @@ and go on later. After some updates it does it again by itself.
 
 There are two games. **Online** and **Offline Battle** run in one, `TeamBuddiesEU`, which is ready first. **Story Mode** runs in another,
 in the folder `story\`: the game as it was in version 0.19. The launcher makes it in the background after the first, while no game is open; its
-page shows how far it is. They share the settings; only the story writes the saves.
+page shows how far it is. They share the settings; only the story writes the saves. Battles are always drawn in the new HD look, on a
+graphics card with Direct3D 12 or Vulkan: the launcher says so when this PC can't. The story has a look of its own to pick, original or HD.
 
-The Linux and macOS versions are experimental. On Linux without Vulkan drivers the game falls back to the software
-renderer. On macOS run `xattr -dr com.apple.quarantine .` once in Terminal in the game's folder after unpacking
+The Linux and macOS versions are experimental. On Linux battles need Vulkan drivers; without them
+only Story Mode runs, with its software renderer. On macOS run `xattr -dr com.apple.quarantine .` once in Terminal in the game's folder after unpacking
 (the build isn't notarized).
 
 Everything the game writes stays in its folder: `teambuddies.ini`, `teambuddies.log` (the story's: `story\teambuddies.log`), `savedata\`,
 `screenshots\`, `aicache\`. The launcher offers new versions; you can also unpack one over the old one by hand.
 Settings and saves are kept.
 
-Battle Select's Death Match list ends with Four Fords and The Great Flood, two maps the game builds when it starts
-from the disc's own art (2-4 players offline, up to 6 online). If they can't be built, the list has the game's own
-maps only.
+The launcher's Death Match maps include Four Fords and The Great Flood, two maps the game builds when it starts
+from the disc's own art (2-4 players). If they can't be built, the list has the game's own maps only.
 
 ## Saves
 
@@ -34,45 +34,48 @@ PlayStation file name and holding its raw 8 KB blocks. The game sees an ordinary
 files; the previous version of a save it overwrites or deletes goes to `backup\`. Old `memcards\cardN.mcd`
 images are split into files on the first start and kept as `cardN.mcd.migrated`.
 
+The story alone uses them. What the pause menu of a battle sets (controls, vibration, camera, sound levels) is in
+`teambuddies.ini`, in the `battle_` lines; the first time, it is taken from the story's save.
+
 ## Settings (`teambuddies.ini`)
 
 The launcher's Settings page writes these; the file can also be edited by hand.
 
 | Key | Values |
 |---|---|
-| `renderer` | `hardware` (upscaled: Direct3D 12 on Windows, or Vulkan where the PC lacks it; Vulkan on Linux and macOS) or `software` (original 1x) |
+| `renderer` | Story Mode only (battles are always `hardware`): `hardware` (upscaled: Direct3D 12 on Windows, or Vulkan where the PC lacks it; Vulkan on Linux and macOS) or `software` (original 1x) |
 | `resolution_scale` | 1–8 (internal resolution multiplier; above the window's size it is averaged down, like supersampling), or `screen` (default): the smallest that fills the picture on your screen (in a window, the window's, as it resizes) |
-| `anti_aliasing` | `off`, `fxaa`, `msaa2x`/`4x` (polygon edges), `ssaa2x`/`4x` (edges and textures; with `hd_graphics` the same as `msaa`) (hardware renderer, F1). The `8x` ones of older versions count as `4x` |
-| `anti_aliasing_chosen` | `false` (default): the first time HD graphics are turned on in the launcher, `msaa` comes on with them if `anti_aliasing` is `off`; then `true` |
+| `anti_aliasing` | `off`, `fxaa`, `msaa2x`/`4x` (polygon edges), `ssaa2x`/`4x` (edges and textures; in battles and with `hd_graphics` the same as `msaa`) (hardware renderer, F1). The `8x` ones of older versions count as `4x` |
+| `anti_aliasing_chosen` | `false` (default): the launcher turns `msaa` on the next time it opens if `anti_aliasing` is `off`; then `true` |
 | `display` | `window`, `borderless`, `fullscreen` (exclusive) |
 | `window_width`, `window_height` | window size for `display = window` (default 1600 × 900; a window larger than the screen opens smaller, in the same shape) |
 | `fullscreen_resolution` | `desktop` or `WIDTHxHEIGHT` (e.g. `1920x1080`): the screen's mode for `display = fullscreen`, at the desktop's refresh rate when the monitor has it at that size; a size the monitor lacks keeps the desktop's |
 | `vsync` | `true` / `false` (always on under macOS) |
-| `show_fps` | `true` / `false`: an FPS counter in the top-left corner (Shift+F10), one small line like `VULKAN 144FPS 6.94MS RAM 718MB`: what draws the picture (`DX12`, `VULKAN` or `SOFTWARE`), the frames shown per second (in-between frames included), the time one frame takes and the game's memory; `VRAM` where the system reports it |
+| `show_fps` | `true` / `false`: an FPS counter in the top-left corner (Shift+F10), one small line like `VULKAN 144FPS 6.94MS RAM 718MB`: what draws the picture (`DX12` or `VULKAN`; in Story Mode `SOFTWARE` too), the frames shown per second (in-between frames included), the time one frame takes and the game's memory; `VRAM` where the system reports it |
 | `timing_log` | `true` / `false`: a line a second in `timing.txt`, beside `teambuddies.ini`: pictures shown, the longest wait between two, the time the game worked and waited, what the HD graphics and the in-between frames cost; before them the processor, the graphics card, the window and the graphics settings. Send it with a report of a slow game: it holds no names and no paths |
 | `show_ping` | `true` / `false`: online, the other players' ping in the top-right corner (see Online play) |
 | `frame_rate` | `original` (gameplay runs at 30), a rate such as `60`, `120`, `144`, `240` (up to 500), or `monitor` (its refresh rate): in-between frames are drawn, the game keeps its speed; with `vsync` at most the monitor's rate (hardware renderer, F10) |
 | `frame_rate_low_latency` | `true`: with in-between frames, the picture one refresh less behind (default `false`) |
-| `aspect` | `4:3`, `16:9` (default), `wide` (the window's shape), `stretch`, `pixels` (whole-number scaling; `16:9` with `hd_graphics`) |
+| `aspect` | `4:3`, `16:9` (default), `wide` (the window's shape), `stretch`, `pixels` (whole-number scaling; `16:9` in battles and with `hd_graphics`) |
 | `widescreen_hack` | widens the 3D view (to 16:9, or to the window's shape with `aspect = wide`); use it with `aspect = 16:9` or `wide`: with `stretch` in a 4:3 window the 3D looks squeezed (default `true`; the HUD stays in the screen's corners, see `widescreen_2d`) |
 | `widescreen_2d` | with `widescreen_hack`: screens without 3D stay 4:3, the HUD keeps its width (default `true`) |
-| `hd_graphics` | BETA. `true`: the game drawn in the new HD look; `false` (default): as on the PlayStation. The switch is at the bottom of the launcher; the game reads it when it starts (hardware renderer) |
+| `hd_graphics` | BETA, Story Mode only (battles are always HD). `true`: drawn in the new HD look; `false` (default): as on the PlayStation. The switch is on the launcher's Story Mode page and in Settings, Story; the game reads it when it starts (hardware renderer) |
 | `hud_scale` | the battle HUD's size in percent, 50–100 (default `75`): every piece gets smaller towards its own corner or edge |
 | `pgxp` | steadier 3D: corners between pixels, textures in perspective (default `true`; hardware renderer) |
-| `texture_filtering` | `off` (original texels), `bilinear` (small sprites such as text stay sharp), `xbr` (pixel art redrawn with smooth edges; heavy above 4x resolution), `ai` (`xbr`, and menus, pictures and sprites redrawn by a small neural network on the CPU; `xbr` until each one is ready) (F7). With `hd_graphics`, `xbr` and `ai` are drawn as `bilinear` |
+| `texture_filtering` | `off` (original texels), `bilinear` (small sprites such as text stay sharp), `xbr` (pixel art redrawn with smooth edges; heavy above 4x resolution), `ai` (`xbr`, and menus, pictures and sprites redrawn by a small neural network on the CPU; `xbr` until each one is ready) (F7). For Story Mode: in battles and with `hd_graphics`, `xbr` and `ai` are drawn as `bilinear` |
 | `xbr_cache_mb` | MB of video memory keeping what `xbr`/`ai` redrew (default `64`; `0` = off, `ai` works as `xbr`) |
-| `ai_disk_cache_mb` | MB of disk for the pictures `texture_filtering = ai` has redrawn, kept in `aicache\` so they show at once next time (default `-1` = no limit, it only stops when the disk has under 1 GB free; a number = at most that many MB; `0` = off). Deleting the folder is safe; the launcher's Graphics tab shows its size and empties it (Clear) |
+| `ai_disk_cache_mb` | MB of disk for the pictures `texture_filtering = ai` has redrawn, kept in `aicache\` so they show at once next time (default `-1` = no limit, it only stops when the disk has under 1 GB free; a number = at most that many MB; `0` = off). Deleting the folder is safe; the launcher's Settings, Story show its size and empty it (Clear cache) |
 | `ai_disk_cache_clear` | `true`: the game empties `aicache\` once when it starts, then sets this back to `false` |
 | `fmv_filter` | `sharp`: movies deblocked and scaled with sharp edges (default), or `off` (hardware renderer) |
-| `true_color` | render without the PS1's 15-bit dithering (always so with `hd_graphics`) |
+| `true_color` | render without the PS1's 15-bit dithering (always so in battles and with `hd_graphics`) |
 | `smooth_output` | bilinear filtering of the final image |
-| `cpu_cycles_per_instruction` | 1.0 = default (less slowdown), 2.0 = original speed, lower = faster CPU |
+| `cpu_cycles_per_instruction` | Story Mode only: 1.0 = default (less slowdown), 2.0 = original speed, lower = faster CPU |
 | `multitap` | emulate a multitap on port 1 (4 players); the launcher's Offline Battle has it whatever this says |
 | `volume` | 0–200 (percent): 100 is the original loudness; above it is louder, with the loudest peaks rounded off instead of crackling |
 | `vibration` | controller rumble |
 | `analog_stick` | `true` / `false`: the controller works as a DualShock in analog mode, so the left stick walks in any direction (default `true`); `false`: 8 directions, the stick works like the d-pad. Online the host's setting counts for every player |
 | `skip_intro` | `true` / `false`: Story Mode opens at the main menu, the logos and intro movies are neither shown nor heard (default `true`; the launcher's Story Mode page has the switch, battles never show them; the European disc still asks for the language) |
-| `language` | the European disc's language: `english`, `italian` or `spanish` (the game starts in it, its language screen is not shown; default `english`), or `ask` (the screen asks at every start). Online every player's game runs in English and shows its text in this language |
+| `language` | the European disc's language: `english`, `italian` or `spanish` (default `english`). Online every player's game runs in English and shows its text in this language |
 | `fast_loading` | `true` / `false`: loading screens run as fast as the PC allows, online too (default `true`) |
 | `check_updates` | `true` / `false`: the launcher asks GitHub for a newer release when it opens; "Update now" installs a signed one and keeps settings and saves |
 | `discord_presence` | `true` / `false`: your Discord status says *Team Buddies Online* and what you are doing, from when the launcher opens (an online room and how many are in it, Offline Battle, Story Mode, the menus), with links to the website and the Discord server; needs the Discord app running on the same PC. Discord does not show you your own buttons, only your friends see them |
@@ -138,7 +141,7 @@ hot-pluggable) are players 1–4; the first shares player 1 with the keyboard. B
 between PlayStation, Xbox and keyboard glyphs to match the device you last used.
 
 Hotkeys: F1 anti-aliasing, F2/F3 internal resolution, F4 widescreen hack, F5 smooth output, F6 aspect ratio,
-F7 texture filtering, F8 true color, F9 online play, F10 frame rate (original / the configured rate),
+F7 texture filtering, F8 true color (Story Mode), F9 online play, F10 frame rate (original / the configured rate),
 Shift+F10 FPS counter, F11 or Alt+Enter fullscreen, F12 screenshot (`screenshots\`), hold Tab (or the key set for fast-forward) to fast-forward.
 Online, Shift+F1 to F4 are quick chat (below).
 
@@ -148,9 +151,9 @@ The launcher's *Offline Battle* page sets up a battle on this PC, for friends, c
 4, one more than the controllers plugged in at most. With fewer controllers than players, player 1 has the keyboard and
 the controllers go to the others; with one for each, player 1 has both the keyboard and the first controller. *Computer
 teams*: how many (*Auto* fills the map). A map has room for as many teams as it has bases, players and computer teams
-together: 2 to 4 on the game's own maps, up to 6 on a custom level whose maker placed that many. Then the battle type,
+together: 2 to 4 on the game's own maps, up to 12 on a custom level whose maker placed that many. Then the battle type,
 map (the ones with enough bases), limit and toys (*Map's default*: the ones made for that map, or those of the
-world it is from), *Max buddies* (the most a team can have: 4 as in the original, up to 12; more than 6 bring the extended limits; it starts at what the
+world it is from), *Max buddies* (the most a team can have: 4 as in the original, up to 12; more than 36 Buddies in all bring the extended limits; it starts at what the
 map says) and *Start battle*: the game opens
 straight in it, the screen split between the players, and the page comes back when the battle ends.
 
@@ -189,11 +192,14 @@ it; *Leave* ends the session.
 
 ### Waiting room
 
-A room opened with F9 or the command line has its waiting room in the game, on the main menu. It shows the room
-code, each player's ping and who is ready, and the progress while the host's memory cards are sent. The host is
+A room opened with F9 or the command line has its waiting room in the game's window. It shows the room
+code, each player's name, ping and who is ready, and the progress while a level of the host's is sent. The host is
 player 1; the others become players 2-6 in the order they join. When everyone is ready the host presses the start
 button shown on screen; the screen says *STARTING* for a moment while every PC gets ready. The leave button shown
 on screen leaves the waiting room.
+
+The same window says why a session ended, and, when the game was opened without the launcher, that battles are
+chosen in the launcher.
 
 Quick chat: L1 says GG, R1 WAIT, L2 GO and R2 THANKS in the waiting room;
 Shift+F1 to F4 say the same at any time, battles included. Everyone sees it at the top of the screen for a few
@@ -204,7 +210,7 @@ seconds.
 - The battles of a room are picked in the launcher, by its host: the battle type, map, limit and toys, the computer
   teams (as many as the map has bases for), the most buddies a team can have and the teams' strength stars. A team
   with stars takes less damage: half with one, a sixth with five. Every map, battle type and toy is open online,
-  whatever your story progress (your save is not changed). The game's own Battle Select and Team Select are not shown.
+  whatever your story progress (your save is not changed). The game's own menus are not in the battles' game.
 - A room opened with F9 or the command line has no battle picked: it plays a Death Match on the first map with a base
   for everyone, and plays it again when it is over. The waiting room says so.
 - A player who leaves turns into a computer team from the next battle (with 2 to 4 players).
@@ -218,7 +224,7 @@ seconds.
 - Every battle starts with the teams' bases shuffled.
 - With 3 or more players the multitap is turned on for everyone.
 - A map has room for as many players as it has bases, computer teams included: 2 on Battle Hill, 4 at most on the
-  game's other maps, up to 6 on a custom level with that many. A room takes a 5th and a 6th player only when its host has
+  game's other maps, up to 6 on a custom level with that many (and up to 12 teams, with the computer's). A room takes a 5th and a 6th player only when its host has
   such a level, and starts only on a map with a base for everyone.
 - With 5 or 6 players every battle type can be played. Players 5 and 6 have their own colours.
 - The two boxes at the top right, left of your team's pods (where the game shows its build icon), give your team its
@@ -272,7 +278,7 @@ seconds.
   match as it is from one of the others, during a battle, and plays again.
 - The same goes for a player whose **game closed by itself** (a crash, the PC switched off): the launcher
   asks whether to go back to the match, and the game (`--rejoin`) takes its place again and gets the match from one of the others. Who leaves the match or closes the
-  window is out, and so is who was in a battle picked in the game's own menus instead of the launcher.
+  window is out.
 - The same happens when a player's **game falls out of step** with the others' in a battle: that player waits about ten
   seconds while the match comes from another player, the others play on. After the fourth time in five minutes, that player is
   out.
