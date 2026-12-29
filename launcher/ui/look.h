@@ -24,5 +24,6 @@ void scrim(float a = 1);                          // over the window, behind a d
 void seat(Rc r, int team, bool on);              // a player's place in a room
 void art(const char* name, Rc r, float alpha = 1, u32 tint = 0); // a picture of launcher/art, whole inside r, on its lower edge; tint: all in one colour
 void buddy(int seat, Rc r, u32 empty = 0);       // the buddy of a seat; -1: nobody's, a shadow (in the text's colour, or in empty)
-extern const u32 kTeam[6], kTeamInk[6];          // their colours, and the same to write with on a board
+inline constexpr int TEAMS = 8;                          // the teams' colours; in a battle of more they come again
+extern const u32 kTeam[TEAMS], kTeamInk[TEAMS];          // their colours, and the same to write with on a board
 } // namespace look

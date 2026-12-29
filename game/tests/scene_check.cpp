@@ -2,20 +2,23 @@
 //
 // TB_SCENE_CHECK=FILE: with the HD look on, each view's squares and things are compared as its drawing ends. When the game
 // quits the file tells how many both have, how many only the game has (missing) and how many only the scene has (extra),
-// and the first ones of each kind. Nothing of it changes the game's memory or what is drawn.
+// and the first ones of each kind. The parts of the models are compared one by one (scene_check_scenery.h). Nothing of it changes
+// the game's memory or what is drawn.
 #include "scene_check.h"
 #include "scene_check_parts.h"
 #include "game/battle/map/ground.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/hd/scene/scene.h"
-#include "scene_check_effects.h"
 #include "game/hd/scene/scene_buddies.h"
+#include "scene_check_effects.h"
 #include "scene_check_packets.h"
+#include "scene_check_scenery.h"
 #include "scene_check_vehicles.h"
 #include "game/hd/scene/scene_crates.h"
 #include "game/hd/scene/scene_figures.h"
 #include "game/hd/scene/scene_pose.h"
+#include "game/hd/scene/scene_scenery.h"
 #include "game/hd/scene/scene_shots.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/camera/view_frame.h"
@@ -57,6 +60,7 @@ struct View {
 };
 View s_view;
 bool s_in_view;
+scene::PartsCheck s_parts;
 
 // The list of its sector it is in tells its kind; to ask the thing itself would run a routine of the game's
 u32 kind_now() {
@@ -281,6 +285,32 @@ void compare_things() {
     for (const auto& [one, drawn] : left) scene_check_count(kind_name(drawn.kind), MISSING, of_thing(one).text);
 }
 
+// What is special about a thing of the scenery, so that the counts tell whether each such case has been seen
+std::string scenery_case(u32 one) {
+    const u32 flags = scenery::flags(one);
+    const struct { bool is; const char* name; } cases[] = {
+        {(flags & scenery::HANGAR) && scenery::door_open(one), "a hangar's open door"},
+        {(flags & scenery::HANGAR) && scenery::shutter_open(one), "a hangar's open shutter"},
+        {(flags & scenery::HANGAR) != 0, "a hangar"},
+        {thing::flash(one) != 0, "flashing"},
+        {scenery::bend(one, 0) || scenery::bend(one, 1), "bent"},
+        {(flags & scenery::WRECKED) != 0, "wrecked"},
+        {(flags & scenery::BASE_SIGN) != 0, "a base's sign"},
+        {(flags & scenery::BASE) != 0, "a base"},
+        {(flags & (scenery::SHOWS_COLOUR | scenery::GRAVESTONE)) != 0, "in a team's colour"}};
+    for (const auto& each : cases)
+        if (each.is) return std::string(", ") + each.name;
+    return "";
+}
+
+void compare_parts() {
+    s_parts.compare([](scene::PartFound found, u32 one, const std::string& text) {
+        const Outcome outcome = found == scene::PartFound::SAME ? BOTH : found == scene::PartFound::DIFFERENT ? DIFFERENT
+                              : found == scene::PartFound::NOT_OURS ? MISSING : of_thing(one).extra();
+        scene_check_count("part of the scenery" + scenery_case(one), outcome, text);
+    });
+}
+
 void compare_all_effects() {
     for (const EffectCompared& one : compare_effects(s_view.scene, s_view.effects)) {
         Places places;                       // one of which no more than the border is seen counts as beyond
@@ -298,6 +328,7 @@ void scene_check_view_begins(const scene::Scene& scene) {
     s_view = View();
     s_view.scene = scene;
     s_scenes++;
+    s_parts.view_begins(scene::scenery_of(s_view.scene));
     s_in_view = true;
 }
 
@@ -306,6 +337,7 @@ void scene_check_view_ends() {
     thing_ends();
     compare_squares();
     compare_things();
+    compare_parts();
     compare_all_effects();
     s_in_view = false;
 }
@@ -331,12 +363,14 @@ void scene_check_effect_ends() {
     if (s_in_view) s_view.effects.ends(next_packet());
 }
 
-void scene_check_mesh(u32 polygons) {
+void scene_check_mesh(CPU* c) {
     if (!s_in_view) return;
     s_view.has_mesh = true;
-    if (!s_view.thing || kind_now() != KIND_UNIT) return;
-    if (scene::is_buddy(s_view.thing)) s_view.parts.push_back({polygons, place_in_geometry_unit()});
-    else compare_part(s_view.thing, polygons);
+    if (!s_view.thing) return;
+    s_parts.part_is_drawn(c, s_view.thing);
+    if (kind_now() != KIND_UNIT) return;
+    if (scene::is_buddy(s_view.thing)) s_view.parts.push_back({c->r[4], place_in_geometry_unit()});
+    else compare_part(s_view.thing, c->r[4]);
 }
 
 // ---------------------------------------------------------------- the report
@@ -348,6 +382,7 @@ void scene_check_report() {
         return;
     }
     fprintf(file, "map %u, %u views, %llu scenes\n", setup::map(MATCH_SETUP), setup::views(MATCH_SETUP), (unsigned long long)s_scenes);
+    fprintf(file, "the same parts are at most %.2f of the game's units apart\n", s_parts.most_apart());
     fprintf(file, "parts of units: at most %.1f from where the game drew them\n", s_furthest_part);
     for (const auto& [what, counted] : s_counts) {
         fprintf(file, "%s:", what.c_str());
