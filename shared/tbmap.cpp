@@ -327,6 +327,17 @@ std::string text(const Json& m, const char* k, size_t most) {
     return s;
 }
 
+// The number a picture of textures/ is named by: 16 lower-case hex digits. False: it isn't one
+bool picture_number(const std::string& digits, u64& number) {
+    if (digits.size() != 16) return false;
+    number = 0;
+    for (const char c : digits) {
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+        number = number << 4 | (u64)(c <= '9' ? c - '0' : c - 'a' + 10);
+    }
+    return true;
+}
+
 }  // namespace
 
 bool inflate(const u8* in, size_t n, std::vector<u8>& out, size_t limit) {
@@ -511,14 +522,8 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
         }
         else if (rel.compare(0, 6, "level/") == 0 && rel.find('/', 6) == std::string::npos) parts.push_back(f);
         else if (rel.compare(0, 9, "textures/") == 0 && rel.size() == 9 + 20 && rel.compare(25, 4, ".png") == 0) {
-            u64 h = 0;
-            bool hex = true;
-            for (size_t i = 9; i < 25; i++) {
-                const char c = rel[i];
-                hex &= (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-                h = h << 4 | (u64)(c <= '9' ? c - '0' : c - 'a' + 10);
-            }
-            if (hex) out.textures.emplace_back(h, f.second);
+            u64 number;
+            if (picture_number(rel.substr(9, 16), number)) out.textures.emplace_back(number, f.second);
         }
     }
     // the pictures' sizes, before any is read (PNG_MAX_SIDE, MAX_LEVEL_PIXELS)
@@ -579,6 +584,11 @@ bool parse(const std::vector<u8>& bytes, const std::string& file, Map& out, std:
     out.base = (int)base->num;
     if (const Json* mf = m.get("made_from"))   // only shown (the launcher): a value it can't use is left out
         if (whole_in(*mf, 0, 47)) out.made_from = (int)mf->num;
+    if (const Json* pictures = m.get("ground_pictures"))   // only how they look: what isn't understood is left out
+        for (const auto& [name, about] : pictures->obj) {
+            u64 number;
+            if (picture_number(name, number) && text(about, "edges", 8) == "soft") out.blended.push_back(number);
+        }
     auto mode_of = [](const Json& v) -> u32 {
         return v.kind == Json::STR ? mode_of_key(lower(v.str)) : 0;
     };

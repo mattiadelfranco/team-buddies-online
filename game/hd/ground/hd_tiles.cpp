@@ -3,6 +3,7 @@
 #include "game/battle/map/ground.h"
 #include "game/battle/map/ground_look.h"
 #include "game/battle/pictures/thing_pictures.h"
+#include "game/hd/models/picture_part.h"
 #include "shared/team_colours.h"
 #include <algorithm>
 
@@ -25,6 +26,12 @@ ground::Tile dots_of(const HdTileNumber& number) {
     return tile;
 }
 
+// Whether the level, or the player's folder textures/, has a picture to show in place of it
+bool is_replaced(const HdTileNumber& number) {
+    const int left = number.across * HD_TILE, top = number.down * HD_TILE;
+    return has_picture_instead({thing_pictures::find("TILES"), number.colours, left, top, left + HD_TILE - 1, top + HD_TILE - 1});
+}
+
 } // namespace
 
 HdTileNumber hd_tile_of(const terrain::SquarePicture& shown) {
@@ -42,7 +49,10 @@ HdTileShown hd_tile_shown(u32 squares, u32 number) {
 
 ground::TileLook hd_tile_look(const HdTileNumber& number) {
     const ground::KnownTile* const known = known_in(number);
-    return known ? ground::look_of(*known) : ground::look_of(dots_of(number));
+    if (known) return ground::look_of(*known);
+    ground::TileLook look = ground::look_of(dots_of(number));
+    if (look.kind == '?' && is_replaced(number)) look.kind = '+';
+    return look;
 }
 
 ground::NeonLook hd_neon_look(const HdTileNumber& number) {
