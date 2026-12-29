@@ -26,6 +26,7 @@ How the build works: `docs/BUILDING.md`.
     texts, `levels/` (`level_texts.h`); the effects and songs of battles are our own, `sounds/` (`own_sounds.h`).
     The numbers of weapons, shots, vehicles, units, toys, power-ups and recipes are ours to change, in `values/*.txt`: they take the
     place of the disc's (`battle_values.h`). A change there changes the battles: `PROTO` stays, the game compares the numbers by itself.
+    How units, weapons and walking vehicles move is in `animations/*.txt` (`animations.h`), under the same rule.
   - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.
   - `game/platform/` — window, sound, pads: `game/platform/windows/`, and `game/platform/sdl/` for Linux and macOS.
   - `game/console/` — what is left of the PlayStation: its memory and a few chips. `game/recompiled/` — `rec.h` (memory, and the registers through which

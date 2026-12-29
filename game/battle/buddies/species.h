@@ -31,7 +31,6 @@ using shots::set_flag;
 inline void end_for_good(CPU* c, u32 thing) { type_of_thing(thing).end(c, thing, true); }
 
 // ---------------------------------------------------------------- the places in memory that several of them use
-const u32 POSE_FILES = ra(0x800BFFECu);               // -> each pose file in memory
 const u32 STEPS_NOW = ra(0x800BDF98u);                // the steps of the rules since the battle began
 
 // ---------------------------------------------------------------- how they begin and end (species_birth.cpp)
@@ -66,7 +65,7 @@ bool first_crate_ahead(CPU* c, u32 one, bool (*is_wanted)(u32 crate), u32& found
 void view_goes_back(CPU* c, u32 followed);            // from whom it showed arriving, to whom the player steers (species_buddies.cpp)
 void view_goes_back_from(CPU* c, u32 arrived, u32 followed);      // if it does show that one
 void put_load_away(u32 one);                          // it does not point at what it carries any more
-u32 pose_file_of(u32 one);                            // the file with all its poses
+u32 animation_of(u32 one);                            // with all its poses
 void show_spark(u32 from, u32 to, u16 width, u32 look);   // a flash between two places (effects::BoltLook)
 
 // ---------------------------------------------------------------- blows

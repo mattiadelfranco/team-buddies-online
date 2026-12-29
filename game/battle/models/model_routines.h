@@ -25,7 +25,6 @@ u32 make_room(CPU* c);
 u32 new_clip(CPU* c);
 u32 new_gait(CPU* c);
 void free_gait(CPU* c);
-void read_moves(CPU* c);
 void finish_moves(CPU* c);
 void show_order(CPU* c);
 u32 read_model(CPU* c);

@@ -16,7 +16,6 @@ namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
-const u32 POSE_FILES = ra(0x800BFFECu);              // -> each pose file in memory
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 
 // ---------------------------------------------------------------- the game's numbers
@@ -137,8 +136,8 @@ void show_next_frame(u32 buddy) {
     s32 frame = (s16)(unit::frame(buddy, unit::UPPER) + 1);
     if ((frame >= FIRST_STUCK && frame < LAST_FRAME) || frame >= NOT_REACHED) frame = LAST_FRAME;
     unit::frame.set(buddy, unit::UPPER, (s16)frame);
-    const u32 pose_number = moveset::poses(unit_type::moves(unit::type(buddy)));
-    figures::pose_bones(mem_read32(POSE_FILES + 4 * pose_number), (u16)frame, figure::bones(unit::skeleton(buddy)), ALL_BUT_FIRST);
+    const u32 its_place = moveset::poses(unit_type::moves(unit::type(buddy)));
+    figures::pose_bones(figures::animation_at(its_place), (u16)frame, figure::bones(unit::skeleton(buddy)), ALL_BUT_FIRST);
 }
 
 // Where a hand that flies is from the unit, in the unit's own axes; one that has come down is nowhere, and none is drawn
