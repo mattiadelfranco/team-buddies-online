@@ -21,8 +21,8 @@
 #include "battle_replay.h"
 #include "snapshot.h"
 #include "game/recompiled/region.h"
-#include "game/menus/hd_front.h"
 #include "game/menus/loading_screen.h"
+#include "game/menus/waiting_screen.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
 #include "game/battle/teams/teams.h"
@@ -296,8 +296,8 @@ bool online_split_whole() { return g_view_filter && rd16(CFG + 2) >= 2; }
 
 // soft reset (an online session starting or ending): the new run starts with nothing filtered
 void online_view_reset() {
-    hd_front_reset();
     loading_screen_reset();
+    waiting_screen_gone();
     s_series = Series{};
     g_view_filter = false;
     g_gpu_skip_draw = false;

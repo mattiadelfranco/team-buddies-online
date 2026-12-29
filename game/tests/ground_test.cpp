@@ -111,7 +111,6 @@ void explosion(RoutineCase& test) {
     if (test.skipped()) return;
     shots::Vector place = place_in(test, middle);
     if (test.chance(70)) place.y = ground_corner_point::height(terrain::corner(middle)) + test.random_between(-300, 300);
-    if (test.chance(10)) test.set32(setup::tutorial.at(ra(0x8004B394u)), 1);
     set_place(test, at, place);
     test.argument(0, at);
     test.argument(1, (u32)(test.chance(5) ? test.random_between(-2, 1) : test.random_between(100, 2500)));

@@ -52,7 +52,6 @@
     {"GAME", 0x800E9374u, "if (ours(OURS_CRATES)) { crate_pad_end(c); return; }"},
     {"GAME", 0x800E939Cu, "if (ours(OURS_CRATES)) { crate_square_middle(c); return; }"},
     {"GAME", 0x800E942Cu, "if (ours(OURS_CRATES)) { crate_on_square(c); return; }"},
-    {"GAME", 0x800E94C4u, "if (ours(OURS_CRATES)) { crate_pad_follows_order(c); return; }"},
     {"GAME", 0x800E96E4u, "if (ours(OURS_CRATES)) { crate_scatter_above(c); return; }"},
     {"GAME", 0x800E98ACu, "if (ours(OURS_CRATES)) { crate_pad_destroyed(c); return; }"},
     {"GAME", 0x800E9AC8u, "if (ours(OURS_CRATES)) { crate_top(c); return; }"},

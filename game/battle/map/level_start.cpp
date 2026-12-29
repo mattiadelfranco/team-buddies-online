@@ -1,22 +1,27 @@
 // level_start.cpp - the rewrite's rules family: what the levels' own files say, read as a battle is loaded. The toys and
 // the power-ups, how the computer decides, the scenery, and what the battle's own script asks for.
 #include "game/battle/memory/battle_storage.h"
+#include "game/data/disc_files.h"
 #include "level_parts.h"
 #include "game/battle/teams/teams.h"
 
 namespace {
 
 // ---------------------------------------------------------------- a file of several parts, found by their names
-const u32 ROUTINE_FIND_PART = ra(0x8003D000u);       // (file, -> a name) -> the part's row, 0 none
+bool same_name(u32 a, u32 b) {
+    for (;; a++, b++) {
+        if (mem_read8(a) != mem_read8(b)) return false;
+        if (!mem_read8(a)) return true;
+    }
+}
 
-u32 part_named(CPU* c, u32 file, u32 name) {
-    const u32 row = call_game(c, ROUTINE_FIND_PART, file, name);
-    return row ? file + parted_file::begins(row) : 0;
+u32 part_named(u32 file, u32 name) {                 // -> where it is, 0 the file has none of that name
+    for (u32 number = 0; number < parted_file::count(file); number++)
+        if (same_name(parted_file::row(file, number), name)) return parted_file::part(file, number);
+    return 0;
 }
 
 // ---------------------------------------------------------------- the levels' common file
-const u32 ROUTINE_READ_FILE = ra(0x8003D234u);       // (which of the disc's files, at which end of the memory) -> where it is
-const u32 ROUTINE_END_LOADING = ra(0x8003D084u);     // (): waits until it is there
 constexpr u32 FILE_COMMON = 954;
 
 // the names of its parts, and who reads each
@@ -32,7 +37,7 @@ constexpr u32 FIRST_SCRIPT = 10;                     // the parts from here on a
 constexpr u32 ATTITUDES_WITHOUT_PLAYERS = 25;        // the computer plays alone: it decides as on this map
 
 void read_part(CPU* c, u32 file, u32 name, u32 reader) {
-    if (const u32 part = part_named(c, file, name)) call_game(c, reader, part);
+    if (const u32 part = part_named(file, name)) call_game(c, reader, part);
 }
 
 // ---------------------------------------------------------------- how the units of a battle decide
@@ -73,13 +78,12 @@ u32 new_figure(CPU* c, WornModel model) {
 void level_common_read(CPU* c) {
     const u32 map = c->r[4];
     const battle_storage::ForAWhile memory;
-    const u32 file = call_game(c, ROUTINE_READ_FILE, FILE_COMMON, battle_storage::ABOVE);
-    call_game(c, ROUTINE_END_LOADING);
+    const u32 file = load_disc_file(FILE_COMMON, battle_storage::ABOVE);
     if (parted_file::mark(file) == parted_file::MARK) {
         read_part(c, file, NAME_TOYS, READ_TOYS);
         read_part(c, file, NAME_POWERUPS, READ_POWERUPS);
         read_part(c, file, NAME_SENSES, READ_SENSES);
-        if (const u32 part = part_named(c, file, NAME_ATTITUDES))
+        if (const u32 part = part_named(file, NAME_ATTITUDES))
             call_game(c, READ_ATTITUDES, part, setup::players(MATCH_SETUP) ? map : ATTITUDES_WITHOUT_PLAYERS);
         call_game(c, SENSES_ARE_READ);
         read_part(c, file, NAME_ORDERS, READ_ORDERS);

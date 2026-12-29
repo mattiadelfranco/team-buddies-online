@@ -200,7 +200,7 @@ void mark_tiles(CPU* c, u32 pad) {
 
 // In the level a pad is its first corner and its two sides; the game reads the sides, and makes every pad two squares wide
 // and deep all the same.
-void pad_begin(CPU* c, u32 number, u32 in_level, bool with_bases) {
+void pad_begin(CPU* c, u32 number, u32 in_level) {
     const u16 side = (u16)big_pad_width(2 * SQUARE);
     const u32 pad = pad_at(number);
     pad::x.set(pad, (s16)mem_read16(in_level));
@@ -210,8 +210,7 @@ void pad_begin(CPU* c, u32 number, u32 in_level, bool with_bases) {
     pad::depth.set(pad, (s16)side);
     for (u32 i = 0; i < pad::SQUARES; i++) pad::places.set(pad, i, 0);
 
-    BaseThings things = things_of_base(c, number, pad);
-    if (!with_bases) things = {0, 0};
+    const BaseThings things = things_of_base(c, number, pad);
     lay_out_pad(c, pad, things.base, things.sign);
     const u32 colour = team::colour(team_at(number));
     if (things.base) {
@@ -365,12 +364,11 @@ void crate_sky_begin(CPU* c) {
 // Port changes inside: bases of its own (six_bases, six_house); pads of 3 x 3 squares (big_pad_width, big_pad_tiles); maps
 // larger than the game's (map_sub16).
 void crate_pads_begin(CPU* c) {
-    const bool with_bases = !setup::tutorial(MATCH_SETUP);
     const u32 in_level = pads_of_level(c);
-    const u32 pads = with_bases ? mem_read32(in_level) : 2;
+    const u32 pads = mem_read32(in_level);
     const u32 bytes_each = 8;
     mem_write32(LEVEL_PAD_COUNT, pads);
-    for (u32 i = 0; i < pads; i++) pad_begin(c, i, in_level + 4 + i * bytes_each, with_bases);
+    for (u32 i = 0; i < pads; i++) pad_begin(c, i, in_level + 4 + i * bytes_each);
     joins_begin();
 }
 

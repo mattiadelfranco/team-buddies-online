@@ -2180,7 +2180,7 @@ static const struct { int map; const wchar_t* name; } kMapNames[] = {
     {34, L"Footie Loose"}, {42, L"Flog Raw"}, {43, L"Slippery Pop Shot"}, {44, L"Moon Goes Boom"},
     {35, L"Virtual Brutality"}, {36, L"A Nile-ation"}, {37, L"Chinese Burn"}, {45, L"That's Rubbish"},
     {38, L"The Running Lamb"}, {39, L"Radjy Goo Goo Choppa"}, {40, L"Hot Doggie"}, {41, L"Pork Scratchin'"},
-    {46, L"Four Fords"}, {47, L"The 48th map"}};
+    {46, L"Four Fords"}, {47, L"The Great Flood"}};
 // the story's levels and the tutorial (the same numbering, entry 512 + n), which a new custom map can start from: the
 // level editor makes them battle maps (tb_tbmap.py --new). Their names as their files have them.
 static const struct { int map; const wchar_t* name; } kStoryNames[] = {

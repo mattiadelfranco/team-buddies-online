@@ -1,6 +1,6 @@
 // hud_modern.cpp - the battle HUD's overlays over the picture, at the window's own resolution, in the look of hud_hd.h: the
-// front end's screens (hd_front.cpp), what each view shows (hud_views.cpp), a battle's words (hd_words.cpp), online the
-// player list and the nicknames over the buddies, the MENU button and the build boxes.
+// what each view shows (hud_views.cpp), a battle's words (hd_words.cpp), online the player list and the nicknames over the
+// buddies, the MENU button and the build boxes.
 //
 // The game's routines that draw its own HUD are found at their source (hud_source.cpp): their primitives never reach the
 // screen. Presentation only: nothing emulated reads any of this.
@@ -11,8 +11,9 @@
 #include "game/platform/platform_common.h"
 #include "hud_hd.h"
 #include "hud_views.h"
-#include "game/menus/hd_front.h"
+#include "hd_words.h"
 #include "game/menus/loading_screen.h"
+#include "game/menus/waiting_screen.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -37,7 +38,6 @@ void hud_modern_text(bool timer, const char* text) {
 
 void hud_modern_frame() {
     hud_view_frame();
-    hd_front_frame();
     loading_screen_frame();
     hd_words_frame();
     s_battle = s_battle_next;
@@ -101,7 +101,7 @@ u32 links() { return g_six ? 0x8000B000u : ra(0x800BB37Cu); } // per view 12 byt
 } // namespace
 
 // a nickname as the font's Latin-1 letters (the launcher writes UTF-8: two-byte letters up to U+00FF become one byte)
-static std::string latin1(const char* s) {
+std::string latin1(const char* s) {
     std::string r;
     for (const u8* p = (const u8*)s; *p; p++) {
         if ((p[0] == 0xC2 || p[0] == 0xC3) && (p[1] & 0xC0) == 0x80) { r += (char)(((p[0] & 3) << 6) | (p[1] & 0x3F)); p++; }
@@ -201,7 +201,7 @@ int hud_modern_overlays(int ww, int wh, const FpsOverlay** out) {
     buddy_pick_pods({}); // until the pods are drawn
     if (ww <= 0 || wh <= 0) return 0;
     if (const FpsOverlay* loading = loading_screen_overlay(ww, wh)) { out[0] = loading; return 1; }
-    if (const FpsOverlay* menu = hd_front_overlay(ww, wh)) { out[0] = menu; return 1; } // the front end: no battle
+    if (const FpsOverlay* waiting = waiting_screen_overlay(ww, wh)) { out[0] = waiting; return 1; }
     double vw, vh;
     picture_size(ww, wh, 240, vw, vh);
     const int px0 = (int)std::floor((ww - vw) / 2), py0 = (int)std::floor((wh - vh) / 2);

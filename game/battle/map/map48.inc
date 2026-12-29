@@ -1,5 +1,5 @@
 // map48.inc - the 48th map: its design (level_gen: the whole map after "map:", 32 lines of 32, north first) and
-// its name in BATTLE SELECT and on its loading picture (level_label, level_loading: 1 or 2 words of
+// its name, also on its loading picture (level_loading: 1 or 2 words of
 // A D E F G L O R S T U), and the camera of its loading picture (LevelView: eye, at, focal). Our own data.
 static const char* const k_map48_name[2] = {"GREAT", "FLOOD"};
 static const LevelView k_map48_view = {{1734, 7644, -11886}, {-1500, 256, -3000}, 879};
