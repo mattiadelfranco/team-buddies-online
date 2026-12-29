@@ -36,6 +36,21 @@ constexpr u32 FIRST_WEAPON = 0, BUDDY = 2, OTHER_BUDDY = 6, STRONG_BUDDY = 9, OT
 constexpr u32 MAP_OF_LONE_TEAM = 14, MAP_OF_THREE_TEAMS = 22, MAP_OF_VEHICLE = 30;
 
 u32 toy_of_pile(u32 pile) { return mem_read32(TOYS_OF_PILES + 4 * pile); }
+
+// The number of what the pile gives, if it is of that toy::kind. In the game these piles always are; a level's own recipes can
+// give anything there, a turret too, whose number is that of something else
+constexpr u32 GIVES_NONE = ~0u;
+u32 number_given(u32 pile, u32 kind) {
+    const u32 its_toy = toy_of_pile(pile);
+    return its_toy && toy::kind(its_toy) == kind ? toy::number(its_toy) : GIVES_NONE;
+}
+
+// The type of the Buddies a team begins with: those the pile gives, or else the plain ones, which every battle has
+u32 type_to_begin_with(u32 pile) {
+    const u32 type = number_given(pile, toy::BUDDY);
+    return type == GIVES_NONE ? unit_type::BUDDY : type;
+}
+
 u32 all_groups() { return mem_read32(GROUP_COUNT); }
 u32 map_number() { return setup::map(MATCH_SETUP); }
 
@@ -199,7 +214,7 @@ void show_team_at_base(u32 a_pad, s16 colour) {
 // A mission's level says of what type the units are, everywhere else they are the Buddies that the battle's piles give
 u32 type_of_first(u32 row) {
     const bool as_level_says = setup::word_12(MATCH_SETUP) == setup::NONE && setup::players(MATCH_SETUP) < 2;
-    return as_level_says ? first_unit::type(row) : (u16)toy::number(toy_of_pile(BUDDY));
+    return as_level_says ? first_unit::type(row) : (u16)type_to_begin_with(BUDDY);
 }
 
 // The units of a team stand round the middle of its pad. By a mistake of the game the fourth stands where the second does
@@ -266,11 +281,10 @@ struct Kinds { u32 usual = 0, other = 0; };
 
 Kinds kinds_of_members(u32 a_team) {
     Kinds kinds;
-    const auto is_of = [](u32 type, u32 pile) { return type == toy::number(toy_of_pile(pile)); };
     place_where(a_team, MEMBERS, [&](u32 one) {
         const u32 type = unit_type::number(unit::type(one));
-        if (is_of(type, BUDDY) || is_of(type, STRONG_BUDDY)) kinds.usual++;
-        else if (is_of(type, OTHER_BUDDY) || is_of(type, OTHER_STRONG_BUDDY)) kinds.other++;
+        if (type == type_to_begin_with(BUDDY) || type == number_given(STRONG_BUDDY, toy::BUDDY)) kinds.usual++;
+        else if (type == type_to_begin_with(OTHER_BUDDY) || type == number_given(OTHER_STRONG_BUDDY, toy::BUDDY)) kinds.other++;
         return false;
     });
     return kinds;
@@ -395,7 +409,7 @@ void fill(CPU* c, u32 a_team, u32 wanted, bool to_steer, bool to_show) {
     while (kinds.usual + kinds.other < wanted) {
         const bool usual = kinds.usual < 2;
         if (usual || !kinds.other) {
-            one = species::new_buddy(c, (u16)toy::number(toy_of_pile(usual ? BUDDY : OTHER_BUDDY)));
+            one = species::new_buddy(c, (u16)type_to_begin_with(usual ? BUDDY : OTHER_BUDDY));
             (usual ? kinds.usual : kinds.other)++;
         }
         join_team(c, a_team, one);
@@ -409,7 +423,8 @@ void fill(CPU* c, u32 a_team, u32 wanted, bool to_steer, bool to_show) {
         const u32 number = team::number(a_team) & 0xFF;
         if (to_show && number < MOST_PLAYERS) show_in_view(c, one, view_at(number));   // no team after those has a view
         to_show = false;
-        if (!goes_unarmed(unit_type::number(unit::type(one)))) give_weapon(c, one, toy::number(toy_of_pile(FIRST_WEAPON)));
+        const u32 weapon = number_given(FIRST_WEAPON, toy::WEAPON);
+        if (weapon != GIVES_NONE && !goes_unarmed(unit_type::number(unit::type(one)))) give_weapon(c, one, weapon);
     }
 }
 
