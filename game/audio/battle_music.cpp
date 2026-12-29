@@ -5,11 +5,13 @@
 #include "game/console/psx.h"
 #include "game/data/custom_levels.h"
 #include "game/data/disc_songs.h"
+#include "game/data/own_sounds.h"
 #include "game/online/snapshot.h"
 #include "shared/mp3.h"
 #include "shared/tbmap.h"
 #include <algorithm>
 #include <cstdio>
+#include <iterator>
 #include <memory>
 #include <string>
 
@@ -30,16 +32,15 @@ struct Piece {
 
 struct Player {
     Request asked{};
-    DiscSong of_disc;                                // one of these two is open, or there is no music
-    Mp3 of_level;                                    // the level's music.mp3, which goes on from its beginning by itself
-    u64 place = 0;                                   // so many values of the disc's song were read,
-    u64 rest_left = 0;                               // and after its end so many are silent before it begins again
+    Mp3 ours;                                        // one of these two is open, or there is no music: the port's song or the level's,
+    DiscSong of_disc;                                // or what the disc has, which is only sung once
+    u64 place = 0;                                   // so many values of it were read
     Piece piece;
     double part = 0;                                 // how much of the way from the value before to the next one is behind
     s16 before[2] = {}, next[2] = {};                // for the left ear and the right
 
-    bool has_song() const { return of_level.is_open() || of_disc.rate(); }
-    int rate() const { return of_level.is_open() ? of_level.rate() : of_disc.rate(); }
+    bool has_song() const { return ours.is_open() || of_disc.rate(); }
+    int rate() const { return ours.is_open() ? ours.rate() : of_disc.rate(); }
 };
 std::unique_ptr<Player> s_player;                    // none: nothing was asked for
 
@@ -50,7 +51,7 @@ constexpr char SONGS_OF_BATTLES[] = "TEAMBUDG";
 
 bool open_song_of_level(Player& player, const tbmap::Map& level) {
     if (level.song.empty()) return false;
-    if (player.of_level.open(level.song)) return true;
+    if (player.ours.open(level.song)) return true;
     plog("music: %s: its music.mp3 can't be read, the game's song plays\n", level.name.c_str());
     return false;
 }
@@ -60,37 +61,25 @@ void open_song(Player& player) {
     const tbmap::Map* const level = std::string(player.asked.file) == SONGS_OF_BATTLES ? custom_levels::picked() : nullptr;
     if (level && open_song_of_level(player, *level)) return;
     if (level && level->music >= 0) number = (u32)level->music;
+    if (player.ours.open(own_sounds::song_in_place_of(player.asked.file, number))) return;
     if (!player.of_disc.open(player.asked.file, number)) plog("music: there is no song %u of %s\n", number, player.asked.file);
 }
 
 // ---------------------------------------------------------------- its values
 
-// The console's drive looked only now and then whether a song was over, and then had to find its beginning: between the two
-// there were 5 to 8 seconds without a sound. The music is meant to be heard with them
-constexpr u64 SECONDS_OF_REST = 6;
-
-void read_of_disc(Player& player, Piece& piece) {
-    size_t got = 0;
-    if (!player.rest_left) {
-        got = player.of_disc.read(piece.left, piece.right, Piece::VALUES);
-        player.place += got;
-        if (got < Piece::VALUES) player.rest_left = SECONDS_OF_REST * (u64)player.of_disc.rate();
-    }
-    const size_t silent = Piece::VALUES - got;
-    std::fill_n(piece.left + got, silent, (s16)0);
-    std::fill_n(piece.right + got, silent, (s16)0);
-    if (!silent || player.asked.times == music::ONCE) return;
-    player.rest_left -= std::min<u64>(player.rest_left, silent);
-    if (player.rest_left) return;
-    player.of_disc.go_to(0);
-    player.place = 0;
-}
-
 void read_piece(Player& player) {
     Piece& piece = player.piece;
-    if (player.of_level.is_open()) player.of_level.read(piece.left, piece.right, Piece::VALUES);
-    else read_of_disc(player, piece);
     piece.next = 0;
+    if (player.ours.is_open() && player.asked.times == music::AGAIN_AND_AGAIN) {
+        player.ours.read(piece.left, piece.right, Piece::VALUES);   // on from its beginning, without a pause
+        player.place = player.ours.place();
+        return;
+    }
+    const size_t got = player.ours.is_open() ? player.ours.read_once(piece.left, piece.right, Piece::VALUES)
+                                             : player.of_disc.read(piece.left, piece.right, Piece::VALUES);
+    player.place += got;
+    std::fill(piece.left + got, std::end(piece.left), (s16)0);
+    std::fill(piece.right + got, std::end(piece.right), (s16)0);
 }
 
 void go_on_by_one(Player& player) {
@@ -133,7 +122,7 @@ void music_stops(CPU*) { music::stop(); }
 
 // ---------------------------------------------------------------- the snapshot (snapshot.h)
 
-// The disc's song goes on where it was. The level's own begins again, after the piece that was read of it
+// The song goes on where it was
 void battle_music_snap(Snap& s) {
     s.section("MUSI");
     bool is_asked = s_player != nullptr;
@@ -143,12 +132,12 @@ void battle_music_snap(Snap& s) {
     Player& player = *s_player;
     s.value(player.asked);
     s.value(player.place);
-    s.value(player.rest_left);
     s.value(player.piece);
     s.value(player.part);
     s.value(player.before);
     s.value(player.next);
     if (!s.loading || !s.ok) return;
     open_song(player);
-    if (player.of_disc.rate()) player.of_disc.go_to(player.place);
+    if (player.ours.is_open()) player.ours.go_to(player.place);
+    else if (player.of_disc.rate()) player.of_disc.go_to(player.place);
 }

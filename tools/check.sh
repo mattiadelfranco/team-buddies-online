@@ -33,10 +33,10 @@ fi
 BAD=$(printf '%s\n' "$FILES" | grep -iE '\.(cue|bin|iso|img|ccd|sub|mdf|mds|chd|ecm|pbp|mcd)$|^(generated|generated-[^/]*|disc|build|build-[^/]*)/|(^|/)(rec_region\.h|misses\.txt)$' || true)
 [ -z "$BAD" ] || fail "files from the disc or the build:
 $BAD"
-# anything over 5 MB outside third_party/ (the largest tracked file elsewhere is 1.5 MB)
+# anything over 5 MB outside third_party/ and the songs (the largest tracked file elsewhere is 1.5 MB)
 BIG=$(printf '%s\n' "$FILES" | while IFS= read -r f; do
     [ -f "$f" ] || continue
-    case "$f" in third_party/*) continue ;; esac
+    case "$f" in third_party/* | sounds/*.mp3) continue ;; esac
     [ "$(wc -c < "$f")" -le 5242880 ] || echo "$f"
 done)
 [ -z "$BIG" ] || fail "files over 5 MB outside third_party/:

@@ -12,6 +12,7 @@ namespace own_sounds {
 namespace {
 
 std::map<std::pair<u32, u32>, std::shared_ptr<const DiscSound>> s_sounds;   // by the disc's file and the place in it
+std::map<std::string, std::string> s_songs;          // the name of ours, by the disc's file and the number in it
 u64 s_hash;
 
 // In sounds/ beside the program (a build from the sources), or in maker/, where a release has them: the launchers take no package with
@@ -25,9 +26,13 @@ std::string path_of(const std::string& name) {
     fatal("A file of the game is missing or damaged:\n%s\nInstall the game again.", path_of(name).c_str());
 }
 
-std::vector<u8> read(const std::string& name) {
+std::vector<u8> bytes_of(const std::string& name) {
     std::ifstream file(path_of(name), std::ios::binary);
-    std::vector<u8> bytes{std::istreambuf_iterator<char>(file), {}};
+    return {std::istreambuf_iterator<char>(file), {}};
+}
+
+std::vector<u8> read(const std::string& name) {
+    std::vector<u8> bytes = bytes_of(name);
     if (bytes.empty()) damaged(name);
     for (const u8 byte : bytes) s_hash = (s_hash ^ byte) * 1099511628211ull;
     return bytes;
@@ -42,30 +47,56 @@ std::shared_ptr<const DiscSound> sound_in(const std::string& name) {
     return std::make_shared<const DiscSound>(std::move(sound));
 }
 
-// A line of the list: its name, the disc's sounds it stands for (file/place, one or more), where it is heard
-void read_line(const std::string& line) {
-    std::istringstream parts(line);
-    std::string name, places;
-    std::getline(parts, name, '|');
-    std::getline(parts, places, '|');
-    name = name.substr(name.rfind('/') + 1);          // the kind before it is for who makes the sounds
-    name = name.substr(0, name.find_last_not_of(' ') + 1);
-    const std::shared_ptr<const DiscSound> sound = sound_in(name + ".wav");
-    std::istringstream each(places);
-    u32 file, place;
-    for (char slash; each >> file >> slash >> place;) s_sounds[{file, place}] = sound;
+// A line of a list: a name, what of the disc's it stands for, one or more, and where it is heard
+struct Line { std::string name; std::vector<std::string> places; };
+
+std::vector<Line> read_list(const std::string& name) {
+    const std::vector<u8> bytes = read(name);
+    std::istringstream list(std::string(bytes.begin(), bytes.end()));
+    std::vector<Line> lines;
+    for (std::string text; std::getline(list, text);) {
+        if (text.empty() || text[0] == '#') continue;
+        std::istringstream parts(text);
+        std::string first, places;
+        std::getline(parts, first, '|');
+        std::getline(parts, places, '|');
+        Line line;
+        std::istringstream(first.substr(first.rfind('/') + 1)) >> line.name;   // the kind before it is for who makes the sounds
+        std::istringstream each(places);
+        for (std::string place; each >> place;) line.places.push_back(place);
+        lines.push_back(line);
+    }
+    return lines;
+}
+
+void open_effects() {
+    s_sounds.clear();
+    for (const Line& line : read_list("effects.txt")) {
+        const std::shared_ptr<const DiscSound> sound = sound_in(line.name + ".wav");
+        for (const std::string& its : line.places) {
+            unsigned file, place;
+            if (sscanf(its.c_str(), "%u/%u", &file, &place) != 2) damaged("effects.txt");
+            s_sounds[{file, place}] = sound;
+        }
+    }
+}
+
+void open_songs() {
+    s_songs.clear();
+    for (const Line& line : read_list("songs.txt")) {
+        const std::string name = line.name + ".mp3";
+        if (!file_exists(path_of(name))) damaged(name);
+        for (const std::string& its : line.places) s_songs[its] = name;
+    }
 }
 
 }  // namespace
 
 void open() {
     s_hash = 14695981039346656037ull;                 // FNV-1a, 64 bits
-    s_sounds.clear();
-    const std::vector<u8> bytes = read("effects.txt");
-    std::istringstream list(std::string(bytes.begin(), bytes.end()));
-    for (std::string line; std::getline(list, line);)
-        if (!line.empty() && line[0] != '#') read_line(line);
-    plog("own sounds: in place of %zu of the disc, fnv %016llx\n", s_sounds.size(), (unsigned long long)s_hash);
+    open_effects();
+    open_songs();
+    plog("own sounds: in place of %zu sounds and %zu songs of the disc, fnv %016llx\n", s_sounds.size(), s_songs.size(), (unsigned long long)s_hash);
 }
 
 u64 hash() { return s_hash; }
@@ -73,6 +104,11 @@ u64 hash() { return s_hash; }
 std::shared_ptr<const DiscSound> in_place_of(u32 file, u32 place) {
     const auto found = s_sounds.find({file, place});
     return found == s_sounds.end() ? nullptr : found->second;
+}
+
+std::vector<uint8_t> song_in_place_of(const std::string& file, u32 number) {
+    const auto found = s_songs.find(file + "/" + std::to_string(number));
+    return found == s_songs.end() ? std::vector<uint8_t>() : bytes_of(found->second);
 }
 
 }  // namespace own_sounds

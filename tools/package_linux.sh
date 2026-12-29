@@ -45,7 +45,7 @@ sh "$ROOT/tools/package_maker.sh" "$D" "$OUT"
 # hd/. Newer ones take hd/<name> too: a later release can move them there. They are not in maker/id.txt.
 for f in "$ROOT"/hd/*; do case "$f" in *.md) ;; *) cp "$f" "$D/maker/" ;; esac; done
 cp "$ROOT"/levels/*.txt "$D/maker/"            # the game's maps and their rules, there for the same reason
-cp "$ROOT"/sounds/*.txt "$ROOT"/sounds/*.wav "$D/maker/"   # and our own sounds
+cp "$ROOT"/sounds/*.txt "$ROOT"/sounds/*.wav "$ROOT"/sounds/*.mp3 "$D/maker/"   # and our own sounds
 MAKER=$(cd "$D" && find maker -type f)
 find "$D" -type f -exec chmod 644 {} +
 (cd "$D" && chmod 755 $GAMES TeamBuddies TeamBuddiesLauncher maker/make_game maker/recomp maker/bin/*) # maker/bin/ holds only programs
