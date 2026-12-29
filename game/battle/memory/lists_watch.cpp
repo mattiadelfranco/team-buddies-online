@@ -29,7 +29,6 @@ const u32 WHO_WATCHES_IT = ra(0x800BF734u);        // -> the chain of those that
 
 const u32 BARE_ROUTINES = ra(0x800535B8u);         // the table of routines (watcher::routines) of one that is nothing more yet
 const u32 LINK_ROUTINES = ra(0x800535D8u);         // watch_link::routines
-const u32 ROUTINE_FREE_MEMORY = ra(0x80022FDCu);   // (what was taken): it can be used again
 constexpr u32 FORGET = 2; // (a thing): it is no more
 
 // Where a table has its word for a number. NO_NUMBER gives the word before the table: the game does not look
@@ -183,10 +182,9 @@ u32 make_bare(u32 one) {
     return one;
 }
 
-void end_bare(CPU* c, u32 one, bool free_memory) {
+void end_bare(u32 one) {
     watcher::routines.set(one, BARE_ROUTINES);
     watcher::number.set(one, watcher::NO_NUMBER);
-    if (free_memory) call_game(c, ROUTINE_FREE_MEMORY, one);
 }
 
 void join_anew(u32 one) {
@@ -245,7 +243,7 @@ void chain_take_out(CPU* c) { take_out(c->r[4], c->r[5]); }        // ENG 800747
 void chain_drop_one(CPU* c) { drop_one(c->r[4], c->r[5]); }        // ENG 80075430
 void chain_drop(CPU* c) { drop(c->r[4], c->r[5]); }                // ENG 800754F4
 u32 watcher_begin(CPU* c) { return make_bare(c->r[4]); }           // ENG 80074AB0
-void watcher_end(CPU* c) { end_bare(c, c->r[4], frees_memory(c->r[5])); }   // ENG 80074AD0
+void watcher_end(CPU* c) { end_bare(c->r[4]); }                   // ENG 80074AD0
 void watcher_join(CPU* c) { join(c->r[4]); }                       // ENG 80074CC0
 void watcher_join_anew(CPU* c) { join_anew(c->r[4]); }             // ENG 80074B0C
 u32 watcher_has_number(CPU* c) { return join(c->r[4]); }           // ENG 80074B70
