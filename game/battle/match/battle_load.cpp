@@ -351,7 +351,7 @@ u32 name_of_counted_picture() {
 }  // namespace
 
 void battle::load(CPU* c) {
-    if (g_six) six_humans(c);                        // a battle of more than four: how many play
+    if (g_six) six_humans();                         // a battle of more than four: how many play
     const InsideTheStep step(c, ra(0x800A4594u));
     const loading::Load load(setup::map(MATCH_SETUP));
     leave_the_menus(c);
