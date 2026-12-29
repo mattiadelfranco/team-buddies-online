@@ -1163,6 +1163,7 @@ struct Ref {
     bool split_logged = false; // a desync without a majority was logged (once a room)
     uint32_t tx[ROOM_SLOTS] = {}; // sequence of what it sends, per member
     uint64_t opened = 0, next = 0, hold = 0;
+    bool waits = false;   // REF_KEEP: nobody plays, and the clock stands for who catches up
     Sync sync;
     uint32_t syncs = 0;
     RefPlayer p[REF_PLAYERS];
@@ -1747,7 +1748,20 @@ void on_ref(RoomS& r, int slot, uint32_t pkt, const uint8_t* b, size_t n) {
     }
     if (f.keep && f.running) ref_back(r, f, in.player);
     // the clock stands (not started, held, or free): answer here, the tick will not
-    if ((!f.running || f.hold || g_ref_free) && now - p.sent > REF_REPLY_US) ref_frames(r, f, in.player, now);
+    if ((!f.running || f.hold || f.waits || g_ref_free) && now - p.sent > REF_REPLY_US) ref_frames(r, f, in.player, now);
+}
+
+// Nobody plays, but somebody who holds the match is running the frames it missed: a slow PC, say, when the other player has
+// just been closed. The clock stands until it is level, or a PC slower than the clock would never be, and who needs the match
+// would have nobody to get it from. Not for one that runs no frame any more.
+bool ref_waits(const Ref& f, uint64_t now) {
+    bool one_catches_up = false;
+    for (int k = 0; k < f.players; k++) {
+        const RefPlayer& p = f.p[k];
+        if (p.plays()) return false;
+        one_catches_up |= p.catching && !p.gone && !p.away && !p.lost && !p.fresh && now - p.moved < REF_SILENT_US;
+    }
+    return one_catches_up;
 }
 
 // too far behind, or loading for too long: out; with REF_KEEP the others go on and it plays again once it is level
@@ -1795,6 +1809,12 @@ uint64_t ref_service() {
                 ++it;
                 continue;
             }
+        }
+        f.waits = f.keep && ref_waits(f, now);
+        if (f.waits) {
+            f.next = now;
+            ++it;
+            continue;
         }
         bool loading = false, ready = true;
         int playing = 0;
