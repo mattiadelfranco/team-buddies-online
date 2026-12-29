@@ -4,6 +4,7 @@
 // A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
 #pragma once
 #include "game/battle/maths/matrices.h"
+#include <string>
 
 namespace figures {
 
@@ -13,12 +14,13 @@ s16 add_model(u32 a_model);                             // -> its number from no
 s16 read_models(CPU* c, s16 which_file);                // the model that is in a file of the disc, or all of them. -> the number of the last
 s16 add_copy(CPU* c, s16 number, u32 picture);          // of that model, with the picture (named_picture) on all its parts and called as it
                                                         // is; 0: with none, called as the first. -> the number of the copy
-s16 find_model(u32 name);                               // NO_MODEL: none has that name
+std::string name_at(u32 address);                       // a name in the game's memory -> in capitals, as the models have theirs
+s16 find_model(const std::string& name);                // in capitals. NO_MODEL: none has that name
 u32 model_numbered(s16 number);                         // 0: NO_MODEL, or none
 
 // ---- which model each kind of thing (model_kind) is drawn as: the first of the kind, the second ...
 void make_row(u32 kind, u16 count);                     // so many of the kind, with no model for any of them yet
-void fill_row(u32 kind, s16 which, u32 name);           // that one is drawn as the model of that name
+void fill_row(u32 kind, s16 which, const std::string& name);   // that one is drawn as the model of that name
 u32 model_of(u32 kind, u32 which);                      // 0: none
 void change_colours_of(u32 kind, u16 which, s16 tables);   // its model has the colours so many colour tables further on
 

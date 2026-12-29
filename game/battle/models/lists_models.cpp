@@ -28,20 +28,13 @@ s16 number_of_model(u32 kind, u32 which) {
     return row ? (s16)mem_read16(row + which * 2) : NO_MODEL;
 }
 
-// A name as the models have theirs, in capital letters
-std::string name_at(u32 address) {
+std::string letters_at(u32 address) {
     std::string name;
     while (name.size() < model::NAME_BYTES) {
         const char letter = (char)mem_read8(address + (u32)name.size());
         if (!letter) break;
         name += letter;
     }
-    return name;
-}
-
-std::string in_capitals(std::string name) {
-    for (char& letter : name)
-        if (letter >= 'a' && letter <= 'z') letter = (char)(letter - 'a' + 'A');
     return name;
 }
 
@@ -89,7 +82,7 @@ void change_colours(u32 a_mesh, s16 tables) {
 
 // The game's routine tells both the number, which it writes, and the model
 u32 find_model_and_tell(u32 name, u32 number_at) {
-    const s16 number = find_model(name);
+    const s16 number = find_model(name_at(name));
     mem_write16(number_at, (u16)number);
     return model_numbered(number);
 }
@@ -103,11 +96,17 @@ s16 add_model(u32 a_model) {
     return (s16)number;
 }
 
-s16 find_model(u32 name) {
-    const std::string wanted = in_capitals(name_at(name));
+std::string name_at(u32 address) {
+    std::string name = letters_at(address);
+    for (char& letter : name)
+        if (letter >= 'a' && letter <= 'z') letter = (char)(letter - 'a' + 'A');
+    return name;
+}
+
+s16 find_model(const std::string& name) {
     for (u32 number = 0; number < mem_read16(MODEL_COUNT); number++) {
         const u32 a_model = mem_read32(MODELS + number * 4);
-        if (a_model && name_at(a_model + model::NAME) == wanted) return (s16)number;
+        if (a_model && letters_at(a_model + model::NAME) == name) return (s16)number;
     }
     return NO_MODEL;
 }
@@ -146,7 +145,7 @@ void make_row(u32 kind, u16 count) {
     mem_write32(MODEL_ROWS + kind * 4, row);
 }
 
-void fill_row(u32 kind, s16 which, u32 name) {
+void fill_row(u32 kind, s16 which, const std::string& name) {
     const u32 row = mem_read32(MODEL_ROWS + kind * 4);
     mem_write16(row + (u32)(s32)which * 2, (u16)find_model(name));
 }
@@ -167,10 +166,10 @@ u32 models_read(CPU* c) { return (u32)(s32)read_models(c, (s16)c->r[4]); }   // 
 u32 model_copy(CPU* c) { return (u32)(s32)add_copy(c, (s16)c->r[4], c->r[5]); }   // ENG 800AD51C
 u32 model_add(CPU* c) { return (u32)(s32)add_model(c->r[4]); }     // ENG 800AD75C
 u32 model_find(CPU* c) { return find_model_and_tell(c->r[4], c->r[5]); }   // ENG 800AD790
-u32 model_named(CPU* c) { return model_numbered(find_model(c->r[4])); }   // ENG 800AD874
-u32 model_number_named(CPU* c) { return (u32)(s32)find_model(c->r[4]); }   // ENG 800AD894
+u32 model_named(CPU* c) { return model_numbered(find_model(name_at(c->r[4]))); }   // ENG 800AD874
+u32 model_number_named(CPU* c) { return (u32)(s32)find_model(name_at(c->r[4])); }   // ENG 800AD894
 void models_make_row(CPU* c) { make_row(c->r[4], (u16)c->r[5]); }  // ENG 800AD8B8
-void models_fill_row(CPU* c) { fill_row(c->r[4], (s16)c->r[5], c->r[6]); }   // ENG 800AD934
+void models_fill_row(CPU* c) { fill_row(c->r[4], (s16)c->r[5], name_at(c->r[6])); }   // ENG 800AD934
 void model_change_colours(CPU* c) { change_colours_of(c->r[4], (u16)c->r[5], (s16)c->r[6]); }   // ENG 800AD988
 void mesh_change_colours(CPU* c) { change_colours(c->r[4], (s16)c->r[5]); }   // ENG 8009F584
 

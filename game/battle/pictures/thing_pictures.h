@@ -23,6 +23,7 @@ struct Picture : disc_pictures::Picture {
     u32 left = 0, top = 0;
     u16 page = 0;                                    // what the renderer calls that place in the video memory, with how it is mixed
     u32 first_row = 0;                               // the number of its first row of colours (row)
+    u32 record = 0;                                  // -> the game's record of it (named_picture)
 };
 
 // The highest bit of a colour lets what is behind be seen, where the thing that wears the picture is one to be seen through
@@ -58,6 +59,9 @@ void add_row(u32 number, const Row& colours);        // one that the port made (
 Number find(const std::string& name);                // NONE: there is none
 Number number_of(u32 in_game);                       // that of the game's record of it (named_picture); 0 -> NONE
 const Picture& picture(Number number);               // NONE: an empty one
+// The game's record of it (named_picture), for what still draws from the video memory. 0: there is none
+u32 record_of(const std::string& name);
+std::string name_at(u32 address);                    // a name as the game's memory has it -> as Picture::name is written
 
 // ---- its dots
 // Which of its sixteen colours the dot has that lies so far from the picture's first one. Faces of the disc's models go over their

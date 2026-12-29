@@ -51,9 +51,8 @@ bool needs_mind(u32 type) {
 const u32 POWERUP_COUNT = ra(0x800BFEF0u), POWERUPS = ra(0x800BFEF4u);
 const u32 WORN = ra(0x800BC228u);                    // -> a figure for each of them
 enum WornModel : u32 { JETPACK = 1, ROCKET_BOOTS, SKATES, GOGGLES, FAST_BOOTS };
-const struct { WornModel model; u32 name; } WORN_NAMES[] = {
-    {JETPACK, ra(0x80053784u)}, {ROCKET_BOOTS, ra(0x8005378Cu)}, {SKATES, ra(0x80053794u)},
-    {GOGGLES, ra(0x8005379Cu)}, {FAST_BOOTS, ra(0x800537A4u)},
+const struct { WornModel model; const char* name; } WORN_NAMES[] = {
+    {JETPACK, "JETPACK"}, {ROCKET_BOOTS, "RBOOTS"}, {SKATES, "SKATES"}, {GOGGLES, "GOGGLES"}, {FAST_BOOTS, "FBOOTS"},
 };
 constexpr WornModel WORN_IN_ORDER[] = {JETPACK, GOGGLES, SKATES, ROCKET_BOOTS, FAST_BOOTS};   // as WORN has them
 

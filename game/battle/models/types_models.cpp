@@ -5,6 +5,7 @@
 //
 // Each routine here stands for one of the game's (recomp/types.inc) and leaves the same memory.
 #include "types.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include "models.h"
 #include <algorithm>
 #include <cstring>
@@ -19,9 +20,7 @@ const u32 MODEL_PLACES_AT = ra(0x800C0A6Cu);       // -> for each number of a ve
 const u32 MODELS = ra(0x800BE0E4u);                // -> the models of the battle
 const u32 PROPELLER_PICTURE = ra(0x8011A3B8u), FLAT_PROPELLER_PICTURE = ra(0x8011A3B0u);
 
-const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu);  // (its name, 1) -> it, 0 it is not loaded
 const u32 ROUTINE_PALETTE = ra(0x800413A4u);       // (a picture) -> its colours
-const u32 NAME_OF_PROPELLER = ra(0x800C69ACu), NAME_OF_FLAT_PROPELLER = ra(0x800C69B4u);   // "PROP1" and "PROP2"
 
 // ---------------------------------------------------------------- the parts
 // How far something goes to each side
@@ -196,8 +195,8 @@ void learn_from_model(u32 type, u32 number, u32 its_mesh) {
     set_wheels(type, vehicle_type::number(type));
 }
 
-void load_propeller(CPU* c, u32 name, u32 to) {
-    if (const u32 picture = call_game(c, ROUTINE_FIND_PICTURE, name, 1)) models::set_picture_place(to, picture, call_game(c, ROUTINE_PALETTE, picture));
+void load_propeller(CPU* c, const char* name, u32 to) {
+    if (const u32 picture = thing_pictures::record_of(name)) models::set_picture_place(to, picture, call_game(c, ROUTINE_PALETTE, picture));
 }
 
 } // namespace
@@ -214,8 +213,8 @@ void finish_vehicles() {
 
 // GAME 800F6870 (): the pictures of a propeller that turns, from ahead and from above
 void find_propellers(CPU* c) {
-    load_propeller(c, NAME_OF_PROPELLER, PROPELLER_PICTURE);
-    load_propeller(c, NAME_OF_FLAT_PROPELLER, FLAT_PROPELLER_PICTURE);
+    load_propeller(c, "PROP1", PROPELLER_PICTURE);
+    load_propeller(c, "PROP2", FLAT_PROPELLER_PICTURE);
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/types.inc)
