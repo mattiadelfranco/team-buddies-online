@@ -71,7 +71,8 @@ How the build works: `docs/BUILDING.md`.
   `tools/hd_shapes.py`. Seats, muzzles and sizes stay the game's: the rules read them from the disc.
 - A setting: `shared/settings.h` / `settings.cpp`, which the game and the launcher share.
 - Words the launcher shows: `T(L"...")` or `TF` in the code, their Italian and Spanish in `launcher/ui/words.inc` (`words.h`).
-- A notice over the game's picture (`notice_show`): English in the code, Italian and Spanish in `game/hud/notice_words.inc`.
+- A notice over the game's picture (`notice_show`) and the words of a battle (`game/hud/battle_words.cpp`, `game/menus/map_names.cpp`): English in
+  the code, Italian and Spanish in `game/hud/notice_words.inc`. A message of a battle: its number in `game/battle/match/messages.h`.
 
 ## Reference files
 - Game RAM addresses as named constants: the top of `game/battle/teams/six.cpp` and `game/online/online_view.cpp`.

@@ -12,6 +12,7 @@
 #include "rules.h"
 #include "game/battle/map/ground.h"
 #include "game/battle/map/map_size_routines.h"
+#include "game/battle/match/messages.h"
 #include "game/console/psx.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
@@ -41,9 +42,6 @@ const u32 ITEM_LIST = ra(0x800B5874u);             // the items themselves: item
 const u32 PLAYER = ra(0x800BD878u);                // the player whose view is worked on ...
 const u32 PLAYER_OF_SIX = 0x8000B008u;             // ... which a match of 5 or 6 keeps here (recomp/region_pal.inc, k_move_imm)
 const Field<u16> player_number{206};               // what SET_PLAYER_NUMBER writes
-const u32 TEXTS = ra(0x80046B14u);                 // the level's texts
-const u32 MISSION_TEXTS = 892;                     // in there: the addresses of the mission's
-const u32 MESSAGE = ra(0x800C049Cu);               // the text on the screen
 
 const u32 TYPE_NEVER_COUNTED = 0x22, TYPE_THAT_STOPS = 0x35;     // two types of unit that sensors treat apart
 
@@ -183,7 +181,7 @@ void rules::do_action(u32 some_condition) {
         player_number.set(mem_read32(g_six ? PLAYER_OF_SIX : PLAYER), number);
         break;
     case SHOW_MESSAGE:
-        mem_write32(MESSAGE, mem_read32(mem_read32(TEXTS) + MISSION_TEXTS + number * 4));
+        messages::tell(number);
         break;
     }
 }

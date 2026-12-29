@@ -15,8 +15,8 @@
 #include "game/data/disc_files.h"
 #include "game/data/disc_image.h"
 #include "game/battle/match/battle_program.h"
+#include "game/battle/match/next_frame.h"
 #include "game/app/story_options.h"
-#include "game/audio/battle_sound.h"
 #include "game/battle/sounds/heard.h"
 #include "game/battle/weapons/weapon_set.h"
 #include "game/hd/buddies/buddy_pack.h"
@@ -103,41 +103,21 @@ static void take_over_story_options() {
     g_settings.battle_chosen = true;
 }
 
-// The sound goes on with the console's clock, a few values at a time
-constexpr int SOUND_VALUES = 32;
-constexpr u64 SOUND_EVERY = CPU_HZ / SOUND_RATE * SOUND_VALUES;
-static void ev_sound(int id) {
-    sched_repeat(id, SOUND_EVERY, ev_sound);
-    battle_sound_play(SOUND_VALUES);
-}
-
-// the console switched on: the disc's executable loaded and the clock running
-static void power_on(const std::vector<u8>& exe) {
-    bios_boot(exe);
-    sched_start();
-    sched_set(EV_SOUND, SOUND_EVERY, ev_sound);
-}
-
-// soft reset (an online session starting or ending): everything as at power-on, in the order of a fresh boot,
-// with the disc, the window and the renderer kept
-static void machine_reset(const std::vector<u8>& exe) {
+// The game starts again (an online session starting or ending): everything as at its start, in the same order, with the disc,
+// the window and the renderer kept
+static void machine_reset() {
     mem_reset();
     cpu_reset();
-    sched_init();
-    timers_init();
-    dma_init();
     gte_init();
     gpu_power_on();
     sounds_silence();
     music::stop();
     battle_maps::pick_none();   // a battle after it says its map again
-    bios_init();
-    sio_reset();
+    frames_start_again();
     interp_reset();
     online_view_reset();
     platform_common_reset();
     netplay_machine_reset(); // the session's settings, cards and input delay (or this machine's own again)
-    power_on(exe);
     plog("soft reset: game restarted\n");
 }
 
@@ -182,12 +162,8 @@ int main(int argc, char** argv) {
 
     mem_init();
     cpu_init();
-    sched_init();
-    timers_init();
-    dma_init();
     gte_init();
     gpu_init();
-    bios_init();
     take_over_story_options();
     texpack::init(g_base_dir);   // texture pictures: textures/ next to the game
     weapon_set_init();           // the weapon set of the settings, if any
@@ -257,15 +233,14 @@ int main(int argc, char** argv) {
     pad_tape_args(argc, argv);
     quick_battle_args(argc, argv); // --battle-now: a battle on this PC (offline_battle.cpp)
     platform_restart_hide();
-    power_on(exe);
     plog("starting game\n");
     if (!ours_start()) return 2;
     for (;;) {
         try {
-            battle_program(&g_cpu);
+            battle_program(&g_cpu, exe);
         } catch (SoftReset&) {
             platform_restart_hide();
-            machine_reset(exe);
+            machine_reset();
         }
     }
 }

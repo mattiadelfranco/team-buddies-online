@@ -22,33 +22,14 @@ Renderer* g_renderer;
 static GpuDrawState st;
 static u32 s_e1;              // last GP0(E1) value
 static s16 s_offx, s_offy;
-static bool s_tex_disable_allowed;
 
 // display
-static u32 s_disp_x, s_disp_y, s_hrange = 0xC60260, s_vrange = 0x3FC10, s_dmode;
-u32 g_cycles_per_line = NTSC_TIMING.cycles_per_line, g_lines_per_frame = NTSC_TIMING.lines_per_frame;   // until the game says otherwise (GP1(08h))
-
-// GP1(08h), and 0 at a reset: the display mode, and with its bit 3 the video timing (PAL 50 Hz / NTSC 60 Hz).
-// The timing is part of what the game computes (cycles a frame), so a reset puts it back to NTSC like the
-// rest of the GPU: online every machine then switches to PAL at the same frame, when the game asks.
-static void set_display_mode(u32 mode) {
-    s_dmode = mode;
-    const bool pal = (s_dmode & 0x08) != 0;
-    const VideoTiming timing = pal ? PAL_TIMING : NTSC_TIMING;
-    if (timing.cycles_per_frame() != cycles_per_frame()) {
-        g_cycles_per_line = timing.cycles_per_line;
-        g_lines_per_frame = timing.lines_per_frame;
-        plog("gpu: %s video mode, %u lines a frame (%.2f Hz)\n", pal ? "PAL" : "NTSC", timing.lines_per_frame, (double)CPU_HZ / (double)cycles_per_frame());
-    }
-}
+static u32 s_disp_x, s_disp_y, s_vrange = 0x3FC10, s_dmode;
 static bool s_disp_off = true;
 static void w2_vblank(); // widescreen 2D (below)
 static void text_flush(); // a line of letters held (below)
 static void w2_flip();
 static void w2_flush(bool world = false);
-static u32 s_dma_dir;
-static bool s_irq;
-static u32 s_field;
 
 // command assembly
 static u32 s_cmd[64];
@@ -61,17 +42,12 @@ static bool s_polyline;
 static bool s_upload;
 static int s_up_x, s_up_y, s_up_w, s_up_h, s_up_n, s_up_total;
 static std::vector<u16> s_up_buf;
-// VRAM -> CPU transfer
-static bool s_download;
-static int s_dn_x, s_dn_y, s_dn_w, s_dn_h, s_dn_i, s_dn_total;
-static u32 s_gpuread;
 
 // VRAM as the game's commands alone make it: uploads, fills and copies, nothing drawn. s_vram is not the same on
 // every machine of an online session: the renderer puts what it drew (at its own scale) into it, and online each
 // machine leaves out the other players' views. A game read of VRAM that differs makes the games diverge (Bomb-Ball:
 // debris takes its colours from 16 VRAM pixels), so in a session the game reads from here.
 static u16* s_vram_shared;
-static bool s_dn_shared;      // the read under way comes from s_vram_shared
 
 static u16& shared_px(int x, int y) { return s_vram_shared[(y & 511) * 1024 + (x & 1023)]; }
 
@@ -127,19 +103,14 @@ void gpu_init() {
 void gpu_power_on() {
     memset(s_vram, 0, 1024 * 512 * 2);
     memset(s_vram_shared, 0, 1024 * 512 * 2);
-    s_dn_shared = false;
     icons_vram_changed(); // the HD text / icon lookups keyed on the old VRAM are stale now
     hd_text_vram_changed();
     gpu_reset();
-    s_tex_disable_allowed = false;
-    s_field = 0;
     memset(s_cmd, 0, sizeof s_cmd);
     s_cmd_need = 0;
     s_polyline = false;
     s_up_x = s_up_y = s_up_w = s_up_h = s_up_n = s_up_total = 0;
     s_up_buf.clear();
-    s_dn_x = s_dn_y = s_dn_w = s_dn_h = s_dn_i = s_dn_total = 0;
-    s_gpuread = 0;
     if (g_renderer) {
         g_renderer->vram_write(0, 0, 1024, 512, s_vram, st);
         g_renderer->flush();
@@ -152,44 +123,11 @@ void gpu_reset() {
     s_e1 = 0;
     s_offx = s_offy = 0;
     s_disp_x = s_disp_y = 0;
-    s_hrange = 0xC60260; s_vrange = 0x3FC10;
-    set_display_mode(0);   // NTSC timing again: every machine of an online session must count the same cycles a frame
+    s_vrange = 0x3FC10;
+    s_dmode = 0;
     s_disp_off = true;
-    s_dma_dir = 0;
-    s_irq = false;
     s_cmd_len = 0;
-    s_upload = s_download = false;
-}
-
-static u32 gpustat() {
-    u32 v = s_e1 & 0x7FF;
-    if (st.set_mask) v |= 1u << 11;
-    if (st.check_mask) v |= 1u << 12;
-    v |= 1u << 13;                         // interlace field (always "odd" when not interlaced)
-    if (s_e1 & 0x800) v |= 1u << 15;
-    v |= ((s_dmode >> 6) & 1) << 16;
-    v |= (s_dmode & 3) << 17;
-    v |= ((s_dmode >> 2) & 1) << 19;
-    v |= ((s_dmode >> 3) & 1) << 20;
-    v |= ((s_dmode >> 4) & 1) << 21;
-    v |= ((s_dmode >> 5) & 1) << 22;
-    if (s_disp_off) v |= 1u << 23;
-    if (s_irq) v |= 1u << 24;
-    v |= 1u << 26;                         // ready for command
-    if (s_download) v |= 1u << 27;         // ready to send VRAM
-    v |= 1u << 28;                         // ready for DMA block
-    v |= s_dma_dir << 29;
-    switch (s_dma_dir) {
-    case 1: case 2: v |= 1u << 25; break;
-    case 3: if (s_download) v |= 1u << 25; break;
-    }
-    // even/odd line: toggles per scanline (or per field when interlaced)
-    u64 line = (cpu_now() / g_cycles_per_line) % g_lines_per_frame;
-    bool interlaced = (s_dmode & 0x24) == 0x24;
-    if (interlaced) { if (s_field) v |= 1u << 31; v &= ~(1u << 13); if (s_field) v |= 1u << 13; }
-    else if (line & 1) v |= 1u << 31;
-    if (line >= 240) v &= ~(1u << 31);
-    return v;
+    s_upload = false;
 }
 
 DisplayInfo gpu_display() {
@@ -210,7 +148,6 @@ DisplayInfo gpu_display() {
 
 void gpu_vblank() {
     w2_vblank();
-    s_field ^= 1;
     if (g_renderer) {
         static bool held = false;
         // an online session starting: the game runs ahead, the window keeps its picture (so does the restart after
@@ -505,7 +442,7 @@ static void text_flush() {
     // the game writes some lines right to left: in reading order (they are one batch, nothing between them)
     std::stable_sort(s_line.begin(), s_line.end(), [](const TextLetter& a, const TextLetter& b) { return a.p.v[0].x < b.p.v[0].x; });
     const HdGlyph& g0 = *s_line[0].g;
-    const float space = hd_text_space(g0), closer = g0.vem * g0.vsq * 0.05f; // closer: what a line too long loses a letter
+    const float space = hd_text_space(g0);
     // words: letters closer than a few pixels to the one before
     std::vector<int> word_of(s_line.size());
     int words = 0;
@@ -519,7 +456,7 @@ static void text_flush() {
         word_of[i] = words;
     }
     const int x0 = s_line.front().p.v[0].x, x1 = s_line.back().p.v[0].x + s_line.back().p.w;
-    const GpuDrawState ds = s_line[0].p.ds; // a copy: a longer translation makes the line grow
+    const GpuDrawState& ds = s_line[0].p.ds;
     const int cx = (ds.clip_x1 + ds.clip_x2 + 1) / 2, aw = ds.clip_x2 - ds.clip_x1 + 1;
     const bool centred = std::abs((x0 + x1) / 2 - cx) * 25 <= aw && (x1 - x0) * 2 < aw; // a label, a title: not a paragraph
     // the baseline: the most common bottom of the game's letters
@@ -531,66 +468,13 @@ static void text_flush() {
         for (j = i; j < bottoms.size() && bottoms[j] == bottoms[i]; j++) {}
         if ((int)(j - i) > best) { best = (int)(j - i); base = bottoms[i]; }
     }
-    // the shown language (hd_text.cpp): a line of the game's English text set in the player's language instead, at the
-    // same place, in letters like the game's first one
-    bool translated = false;
-    {
-        std::string letters;
-        for (const TextLetter& t : s_line) letters += t.g->code ? (char)t.g->code : '\1';
-        if (const std::string* local = hd_text_translate(letters)) {
-            std::vector<int> ids;
-            bool ok = true;
-            for (char c : *local)
-                if (c != ' ') ok &= (ids.push_back(hd_text_like(s_line[0].p.ds.glyph, (u8)c, 0)), ids.back() >= 0);
-            if (ok && !ids.empty()) {
-                translated = true;
-                const W2Prim first = s_line[0].p;
-                s_line.clear();
-                word_of.clear();
-                words = 0;
-                size_t k = 0;
-                for (size_t i = 0; i < local->size(); i++) {
-                    if ((*local)[i] == ' ') { if (!word_of.empty() && (i + 1 < local->size() && (*local)[i + 1] != ' ')) words++; continue; }
-                    W2Prim p = first;
-                    p.ds.glyph = (s16)ids[k++];
-                    s_line.push_back({p, nullptr});
-                    word_of.push_back(words);
-                }
-            }
-            for (TextLetter& t : s_line) t.g = hd_text_glyph(t.p.ds.glyph); // new letters may have moved the list
-        }
-    }
     float total = words * space;
     for (size_t i = 0; i < s_line.size(); i++) total += s_line[i].g->vadv;
-    float start = centred ? (x0 + x1) * 0.5f - total / 2 : (float)x0;
-    // a translation longer than the room the game's drawing area leaves it: letters a little closer, and if that
-    // is still too long the area widened for this line, so the whole word shows (the game's box is only where it
-    // draws, nothing else is cut by it)
-    float squeeze = 0;
-    const float lo = (float)ds.clip_x1, hi = (float)(ds.clip_x2 + 1);
-    auto fits = [&] { return start >= lo && start + total <= hi; };
-    if (translated && !fits() && s_line.size() > 1) {
-        squeeze = closer;
-        total -= squeeze * (s_line.size() - 1);
-        start = centred ? (x0 + x1) * 0.5f - total / 2 : (float)x0;
-    }
-    // a left-set translation longer than the English line: centred on where the English was, and its right end no
-    // further than a few pixels past the English one (the game may draw something right after it, HOME's tiles)
-    if (translated && !centred && total > x1 - x0) {
-        if (!squeeze && s_line.size() > 1) { squeeze = closer; total -= squeeze * (s_line.size() - 1); }
-        start = (x0 + x1) * 0.5f - total / 2;
-        start = std::min(start, x1 + 4.f - total);
-        start = std::max(start, lo);
-    }
-    const bool widen = translated && !fits();
+    const float start = centred ? (x0 + x1) * 0.5f - total / 2 : (float)x0;
     for (size_t i = 0; i < s_line.size(); i++) {
         if (i > 0 && word_of[i] != word_of[i - 1]) pen += space;
         W2Prim p = s_line[i].p;
         const HdGlyph& g = *s_line[i].g;
-        if (widen) {
-            p.ds.clip_x1 = (s16)std::min<int>(p.ds.clip_x1, (int)std::floor(start));
-            p.ds.clip_x2 = (s16)std::max<int>(p.ds.clip_x2, (int)std::ceil(start + total));
-        }
         const int q = (int)std::lround((start + pen) * 4); // the pen, quarters of a texel
         const float adv = g.vadv;
         p.v[0].x = (q >> 2) - g.vleft;
@@ -599,7 +483,7 @@ static void text_flush() {
         p.h = g.vh;
         p.ds.glyph = (s16)hd_text_like(p.ds.glyph, g.code, q & 3); // may move the list g is in
         for (TextLetter& t : s_line) t.g = hd_text_glyph(t.p.ds.glyph);
-        pen += adv - squeeze;
+        pen += adv;
         w2_submit(p);
     }
     s_line.clear();
@@ -692,7 +576,6 @@ static void draw_polygon() {
     if (g_gpu_skip_draw) return; // online: another player's view; a word that the port writes (the state above is still set, as the game expects)
     pgxp_apply(v, n, xy_at, xy_w, !g_gpu_flat2d);
     int flags = (tex ? PF_TEXTURED : 0) | (semi ? PF_SEMI : 0) | (raw && tex ? PF_RAW : 0) | (gouraud ? PF_GOURAUD : 0);
-    if (tex && (s_e1 & 0x800) && s_tex_disable_allowed) flags &= ~PF_TEXTURED;
     GpuDrawState ds = st;
     if (tex) {
         int u0 = 255, v0 = 255, u1 = 0, v1 = 0, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20);
@@ -802,7 +685,7 @@ static void exec_command() {
         g_renderer->fill(x, y, fw, fh, w & 0xFFFFFF);
         break;
     }
-    case 0x1F: s_irq = true; irq_raise(IRQ_GPU); break;
+    case 0x1F: break;                              // the console's chip would call its processor
     case 0xE1: s_e1 = w & 0x3FFF; st.texpage = (u16)s_e1; break;
     case 0xE2: st.tex_mask_x = w & 0x1F; st.tex_mask_y = (w >> 5) & 0x1F; st.tex_off_x = (w >> 10) & 0x1F; st.tex_off_y = (w >> 15) & 0x1F; break;
     case 0xE3: st.clip_x1 = w & 0x3FF; st.clip_y1 = (w >> 10) & 0x1FF; break;
@@ -830,17 +713,6 @@ static void exec_command() {
             s_up_n = 0;
             s_up_buf.resize(s_up_total + 1);
             s_upload = true;
-        } else if (c >= 0xC0 && c < 0xE0) {
-            u32 xy = s_cmd[1], wh = s_cmd[2];
-            s_dn_x = xy & 0x3FF; s_dn_y = (xy >> 16) & 0x1FF;
-            s_dn_w = (((wh & 0x3FF) - 1) & 0x3FF) + 1;
-            s_dn_h = ((((wh >> 16) & 0x1FF) - 1) & 0x1FF) + 1;
-            s_dn_total = s_dn_w * s_dn_h;
-            s_dn_i = 0;
-            if (gpu_tracing()) plog("  read %d,%d %dx%d\n", s_dn_x, s_dn_y, s_dn_w, s_dn_h);
-            s_dn_shared = netplay_active();
-            if (!s_dn_shared) g_renderer->vram_read(s_dn_x, s_dn_y, s_dn_w, s_dn_h);
-            s_download = true;
         }
         break;
     }
@@ -926,11 +798,11 @@ void gpu_screen_on(bool on) {
     s_disp_off = !on;
 }
 
-void gpu_set_screen(ScreenWidth wide, int high, bool pal) {
-    constexpr u32 PAL = 0x08, SECOND_LINE_AT = 10;
+void gpu_set_screen(ScreenWidth wide, int high) {
+    constexpr u32 SECOND_LINE_AT = 10;
     w2_flush();
     s_vrange = (u32)high << SECOND_LINE_AT;
-    set_display_mode((u32)wide | (pal ? PAL : 0));
+    s_dmode = (u32)wide;
 }
 
 void gpu_wipe(int x, int y, int w, int h) {
@@ -938,50 +810,6 @@ void gpu_wipe(int x, int y, int w, int h) {
     gpu_gp0(FILL_WITH_BLACK);
     gpu_gp0((u32)y << 16 | (u32)x);
     gpu_gp0((u32)h << 16 | (u32)w);
-}
-
-void gpu_gp1(u32 v) {
-    w2_flush();
-    u32 c = (v >> 24) & 0x3F;
-    switch (c) {
-    case 0x00: gpu_reset(); break;
-    case 0x01: s_cmd_len = 0; s_upload = false; break;
-    case 0x02: s_irq = false; break;
-    case 0x03: s_disp_off = v & 1; break;
-    case 0x04: s_dma_dir = v & 3; break;
-    case 0x05: gpu_show(v & 0x3FE, (v >> 10) & 0x1FF); break;
-    case 0x06: s_hrange = v & 0xFFFFFF; break;
-    case 0x07: s_vrange = v & 0xFFFFF; break;
-    case 0x08: set_display_mode(v & 0x7F); break;
-    case 0x09: s_tex_disable_allowed = v & 1; break;
-    case 0x10: case 0x11: case 0x12: case 0x13: case 0x14: case 0x15: case 0x16: case 0x17:
-    case 0x18: case 0x19: case 0x1A: case 0x1B: case 0x1C: case 0x1D: case 0x1E: case 0x1F:
-        switch (v & 7) {
-        case 2: s_gpuread = st.tex_mask_x | (st.tex_mask_y << 5) | (st.tex_off_x << 10) | (st.tex_off_y << 15); break;
-        case 3: s_gpuread = st.clip_x1 | (st.clip_y1 << 10); break;
-        case 4: s_gpuread = st.clip_x2 | (st.clip_y2 << 10); break;
-        case 5: s_gpuread = ((u32)s_offx & 0x7FF) | (((u32)s_offy & 0x7FF) << 11); break;
-        case 7: s_gpuread = 2; break;
-        }
-        break;
-    default: break;
-    }
-}
-
-u32 gpu_read_data() {
-    if (!s_download) return s_gpuread;
-    const u16* src = s_dn_shared ? s_vram_shared : s_vram;
-    u32 v = 0;
-    for (int k = 0; k < 2; k++) {
-        if (s_dn_i < s_dn_total) {
-            int x = (s_dn_x + s_dn_i % s_dn_w) & 1023, y = (s_dn_y + s_dn_i / s_dn_w) & 511;
-            v |= (u32)src[y * 1024 + x] << (16 * k);
-            s_dn_i++;
-        }
-    }
-    if (s_dn_i >= s_dn_total) s_download = false;
-    s_gpuread = v;
-    return v;
 }
 
 void gpu_dma_write(const u32* words, int n) {
@@ -1032,16 +860,6 @@ void gpu_draw_list(u32 addr) {
     if (views) view_list_end();
 }
 
-u32 gpu_read(u32 off) {
-    if (off == 0) return gpu_read_data();
-    return gpustat();
-}
-
-void gpu_write(u32 off, u32 v) {
-    if (off == 0) gpu_gp0(v);
-    else gpu_gp1(v);
-}
-
 // snapshot.h: the picture memory and what the game last told the graphics chip. Saving first asks the renderer for
 // the picture memory as it is now (a hardware renderer keeps it on the video card); loading gives it all back to the
 // renderer, and drops the frames kept for the in-between pictures, which are of another moment.
@@ -1057,18 +875,11 @@ void gpu_snap(Snap& s) {
     s.value(s_e1);
     s.value(s_offx);
     s.value(s_offy);
-    s.value(s_tex_disable_allowed);
     s.value(s_disp_x);
     s.value(s_disp_y);
-    s.value(s_hrange);
     s.value(s_vrange);
     s.value(s_dmode);
-    s.value(g_cycles_per_line);
-    s.value(g_lines_per_frame);
     s.value(s_disp_off);
-    s.value(s_dma_dir);
-    s.value(s_irq);
-    s.value(s_field);
     s.value(s_cmd);
     s.value(s_cmd_at);
     s.value(s_cmd_len);
@@ -1082,14 +893,6 @@ void gpu_snap(Snap& s) {
     s.value(s_up_n);
     s.value(s_up_total);
     s.list(s_up_buf);
-    s.value(s_download);
-    s.value(s_dn_x);
-    s.value(s_dn_y);
-    s.value(s_dn_w);
-    s.value(s_dn_h);
-    s.value(s_dn_i);
-    s.value(s_dn_total);
-    s.value(s_gpuread);
     if (s.loading && s.ok) {
         GpuDrawState plain{};   // no mask bit set or checked: the words go in as they are
         plain.clip_x2 = VRAM_WIDTH - 1;

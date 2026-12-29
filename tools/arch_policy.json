@@ -76,7 +76,6 @@
       "kind": "addresses",
       "requires": "game/recompiled/region.h",
       "sources": ["game/*.cpp"],
-      "exempt": ["game/console/bios.cpp"],
       "low": "80010000",
       "high": "80200000"
     }

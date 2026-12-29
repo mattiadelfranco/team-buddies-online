@@ -7,7 +7,7 @@
 #include "scene_shadow.h"
 #include <cmath>
 
-extern u64 g_dbg_frames;                     // sched.cpp: vblanks
+extern u64 g_dbg_frames;                     // next_frame.cpp: vblanks
 
 namespace scene {
 namespace {

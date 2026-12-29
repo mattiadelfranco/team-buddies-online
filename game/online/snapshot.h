@@ -67,10 +67,7 @@ struct Snap {
 // each module's values, in the order they are kept
 void cpu_snap(Snap& s);
 void mem_snap(Snap& s);
-void sched_snap(Snap& s);   // the events, interrupts, timers and DMA
 void gte_snap(Snap& s);
-void sio_snap(Snap& s);
-void bios_snap(Snap& s);
 void battle_voices_snap(Snap& s);   // after the memory: the voices' sounds are known by it
 void battle_music_snap(Snap& s);
 void gpu_snap(Snap& s);
