@@ -19,8 +19,6 @@ const u32 GROUND_ANIMATIONS = ra(0x800BCB44u);       // -> the first animation o
 constexpr u32 GROUND_ANIMATION_BYTES = 208;
 const u32 TEAMS_THAT_SCORE = ra(0x800C04B0u);        // how many teams the battle has
 
-const u32 SENSOR_ROUTINES = ra(0x800C6558u);         // the tables of the routines of a sensor (sensor::routines),
-const u32 ZONE_SENSOR_ROUTINES = ra(0x800C6538u);    // of one with zones,
 
 // The script's lists, one after the other: each reads its numbers and goes on
 class Reader {
@@ -88,7 +86,7 @@ void read_what_it_looks_for(u32 some_sensor, u32 file) {
 // Its head, of one with zones or without
 void read_head(u32 some_sensor, u32 file) {
     constexpr u16 NOT_COUNTED_YET = 666;
-    sensor::routines.set(some_sensor, SENSOR_ROUTINES);
+    sensor::routines.set(some_sensor, rules::MAP_SENSOR.mark);
     sensor::zone_count.set(some_sensor, (u16)sensor_in_file::zone_count(file));
     sensor::count.set(some_sensor, sensor_in_file::types_listed(file) ? NOT_COUNTED_YET : 0);
     sensor::on.set(some_sensor, (s16)sensor_in_file::on(file));
@@ -265,7 +263,7 @@ void read_sensor_lists(u32 one, u32 file) { read_what_it_looks_for(one, file); }
 void read_zone_sensor(u32 some_sensor, u32 file) {
     constexpr s32 IN_64THS = 64, STEPS_IN_A_SECOND = 25;
     read_head(some_sensor, file);
-    sensor::routines.set(some_sensor, ZONE_SENSOR_ROUTINES);
+    sensor::routines.set(some_sensor, ZONE_SENSOR.mark);
     const u32 mode = sensor::mode(some_sensor);
     const s32 strength = (s32)sensor_in_file::strength(file);
     if (mode == sensor::HEALTH_ZONE) sensor::strength.set(some_sensor, (u32)(product(strength, IN_64THS) / STEPS_IN_A_SECOND));
@@ -293,7 +291,7 @@ void read_zone_sensor_lists(u32 some_sensor, u32 file) {
 
 u32 new_counter() {
     const u32 one = take_sensor();
-    sensor::routines.set(one, SENSOR_ROUTINES);
+    sensor::routines.set(one, MAP_SENSOR.mark);
     sensor::on.set(one, sensor::ALWAYS_ON);
     for (const auto& number : {sensor::zone_count, sensor::count, sensor::units_in, sensor::types_listed, sensor::vehicles_in})
         number.set(one, 0);
@@ -310,7 +308,7 @@ u32 new_counter() {
 
 u32 new_clock() {
     const u32 one = take_sensor();
-    sensor::routines.set(one, SENSOR_ROUTINES);
+    sensor::routines.set(one, MAP_SENSOR.mark);
     sensor::on.set(one, sensor::ALWAYS_ON);
     for (const auto& number : {sensor::zone_count, sensor::units_in, sensor::types_listed, sensor::teams_in, sensor::vehicles_in,
                                sensor::count})

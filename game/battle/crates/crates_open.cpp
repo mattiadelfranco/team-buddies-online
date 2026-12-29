@@ -18,6 +18,7 @@
 #include "game/battle/vehicles/vehicles.h"
 #include "game/battle/weapons/shot_types.h"
 #include "game/battle/effects/effects.h"
+#include "game/recompiled/game_call.h"
 #include <algorithm>
 
 using namespace crates;
@@ -184,8 +185,6 @@ void open_black(CPU* c, const Opening& opening) {
 }
 
 // ------------------------------------------------------------------ hit
-
-ThingKind kind_of(CPU* c, u32 thing) { return type_of_thing(thing).kind(c, thing); }
 
 // Only this sort of shot does anything to a pile.
 bool breaks_piles(CPU* c, u32 hitter) {

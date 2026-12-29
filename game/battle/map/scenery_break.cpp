@@ -17,8 +17,6 @@ const u32 ROUTINE_FLYING_SPARK = ra(0x800874C0u); // (a small effect, a place, i
 const u32 ROUTINE_PLACE_FOR_CRATE = ra(0x800E4744u); // (): a free place in the list of crates
 const u32 CRATE_LIST = ra(0x8011603Cu);          // the list (game_list) of the crates on the map
 
-constexpr u32 LEAVE_BATTLE = 6;                            // places in the table of a thing's routines:
-constexpr u32 THROW = 12;                                  // a crate's: (an angle, how fast, how fast upwards)
 constexpr u32 BASE_BREAKS = 20;             // a sound
 
 
@@ -99,7 +97,7 @@ void break_base_of(CPU* c, u32 one, u32 its_team) {
     terrain::make_crater(place_of(one), 1000, 3000, 0);
     terrain::make_crater(place_of(one), 500, 0, 400);
     const u32 its_pad = scenery::base(one), sign = pad::base_sign(its_pad);
-    if (!has(one, scenery::NO_TEAM_COLOUR) && sign) call_own(c, sign, LEAVE_BATTLE);
+    if (!has(one, scenery::NO_TEAM_COLOUR) && sign) SCENERY.leave_battle(c, sign);
     if (!has(one, scenery::CHARGER)) crates::pad_destroyed(c, its_pad);
 }
 
@@ -142,8 +140,9 @@ void let_owner_out(CPU* c, u32 one) {
 } // namespace
 
 void let_crates_out(CPU* c, u32 one) {
-    constexpr u32 RADIUS = 128, HEIGHT = 256, SPEED = 60, IN_BATTLE = 0x10;
-    constexpr s32 UPWARDS = -150, ABOVE = 256, BETWEEN_TWO = 256;
+    constexpr u32 RADIUS = 128, HEIGHT = 256, IN_BATTLE = 0x10;
+    constexpr s16 SPEED = 60, UPWARDS = -150;
+    constexpr s32 ABOVE = 256, BETWEEN_TWO = 256;
     u32 angle = 0;
     for (u32 left = scenery::hidden_crates(one); left; left--) {
         if (game_list::used(CRATE_LIST) >= crates_dropped_most()) continue;
@@ -158,7 +157,7 @@ void let_crates_out(CPU* c, u32 one) {
         crate::facing.set(out, (s16)(crate::facing(out) + BETWEEN_TWO));
         copy_place(out + crate::POSITION, one + thing::POSITION);
         crate::y.set(out, (s16)(body::y(one + thing::BODY) - ABOVE));
-        call_own(c, out, THROW, angle, SPEED, (u32)UPWARDS);
+        crates::fly_off(c, out, (u16)angle, SPEED, UPWARDS);
         set_flag(crate::state, out, crate::LOOSE | IN_BATTLE);
         physics::body_follows(out);
         angle = (angle + BETWEEN_TWO) & 0xFFF;
@@ -211,7 +210,7 @@ void break_down(CPU* c, u32 one) {
 
     const bool leaves_a_wreck = model::mesh_count(figure::model(thing::skeleton(one))) >= 2;
     if (leaves_a_wreck) become_a_wreck(c, one);
-    else call_own(c, one, LEAVE_BATTLE);
+    else SCENERY.leave_battle(c, one);
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/scenery.inc)

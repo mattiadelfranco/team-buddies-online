@@ -16,6 +16,7 @@
 #include "game/console/psx.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/vehicles/turret_kit.h"
+#include "game/recompiled/game_call.h"
 
 using namespace crates;
 

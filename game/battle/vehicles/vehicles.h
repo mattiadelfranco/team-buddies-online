@@ -20,9 +20,6 @@ const u32 BOSS_WEAPON_AT = ra(0x8011A68Cu);      // -> the weapon that BOMBER or
 // vehicles with something of their own in the code, by their number
 constexpr u32 BOMBER = 80, BOSS = 81;
 
-// A routine of the game that is still asked for by its number in the table of what it is about, until the crates have types of ours
-constexpr u32 THROW = 12;                        // (an angle, how fast, how fast upwards)
-
 // a position, a velocity: the two bytes after its three numbers go with them, as the game clears one
 inline void clear_position(u32 at) {
     mem_write32(at, 0);

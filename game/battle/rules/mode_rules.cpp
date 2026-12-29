@@ -13,7 +13,6 @@
 #include "game/battle/map/ground.h"
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/match/messages.h"
-#include "game/battle/memory/own_routines.h"
 #include "game/console/psx.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
@@ -45,10 +44,6 @@ const u32 PLAYER_OF_SIX = 0x8000B008u;             // ... which a match of 5 or 
 const Field<u16> player_number{206};               // what SET_PLAYER_NUMBER writes
 
 const u32 TYPE_NEVER_COUNTED = 0x22, TYPE_THAT_STOPS = 0x35;     // two types of unit that sensors treat apart
-
-// the game's own routines called from here
-
-const u32 SENSOR_STEP = 2;                         // its place in a sensor's table of routines
 
 void add(const Field<u16>& field, u32 record, u32 more) { field.set(record, (u16)(field(record) + more)); }
 void add(const Field<s16>& field, u32 record, u32 more) { field.set(record, (s16)(field(record) + more)); }
@@ -360,8 +355,33 @@ u32 only_team_met(u32 teams_met) {
 
 }  // namespace
 
+// GAME 800ECFB8: the team that has the zone to itself, or nobody
+u32 rules::team_alone_in_zone(u32 some_sensor) {
+    if (!sensor::mode(some_sensor)) return NOBODY;
+    if (const u32 teams_met = sensor::teams_met(some_sensor)) return only_team_met(teams_met);
+    const u32 units = sensor::units_in(some_sensor);
+    if (!units) return NOBODY;
+    const u32 number = team::number(unit::team(counted_unit(some_sensor, units - 1)));
+    for (u32 i = 0; i + 1 < units; i++)
+        if (team::number(unit::team(counted_unit(some_sensor, i))) != number) return NOBODY;
+    return number;
+}
+
+// ---------------------------------------------------------------- the two types of sensor
+namespace rules {
+namespace {
+
+struct MapSensor final : Sensor {
+    using Sensor::Sensor;
+    void step(CPU* c, u32 some_sensor) const override;
+};
+struct ZoneSensor final : Sensor {
+    using Sensor::Sensor;
+    void step(CPU* c, u32 some_sensor) const override;
+};
+
 // GAME 800EC2E0: a step of a sensor without a zone, which counts what there is on the whole map
-void rules::step_map_sensor(CPU* c, u32 some_sensor) {
+void MapSensor::step(CPU* c, u32 some_sensor) const {
     switch (sensor::mode(some_sensor)) {
     case sensor::NOTHING:
         break;
@@ -377,21 +397,9 @@ void rules::step_map_sensor(CPU* c, u32 some_sensor) {
     }
 }
 
-// GAME 800ECFB8: the team that has the zone to itself, or nobody
-u32 rules::team_alone_in_zone(u32 some_sensor) {
-    if (!sensor::mode(some_sensor)) return NOBODY;
-    if (const u32 teams_met = sensor::teams_met(some_sensor)) return only_team_met(teams_met);
-    const u32 units = sensor::units_in(some_sensor);
-    if (!units) return NOBODY;
-    const u32 number = team::number(unit::team(counted_unit(some_sensor, units - 1)));
-    for (u32 i = 0; i + 1 < units; i++)
-        if (team::number(unit::team(counted_unit(some_sensor, i))) != number) return NOBODY;
-    return number;
-}
-
 // GAME 800ED134: a step of a sensor with zones. The units inside have already counted themselves in, each in its own
 // step (ENG 80055600); here the zone gets its owner, and the counts start again.
-void rules::step_zone_sensor(u32 some_sensor) {
+void ZoneSensor::step(CPU*, u32 some_sensor) const {
     const u32 alone = team_alone_in_zone(some_sensor);
     if (alone != NOBODY && sensor::mode(some_sensor) != sensor::GOAL) sensor::owner.set(some_sensor, alone);
 
@@ -407,6 +415,18 @@ void rules::step_zone_sensor(u32 some_sensor) {
     sensor::units_in.set(some_sensor, 0);
     sensor::vehicles_in.set(some_sensor, 0);
 }
+
+} // namespace
+
+const Sensor& MAP_SENSOR = MapSensor{ra(0x800C6558u)};
+const Sensor& ZONE_SENSOR = ZoneSensor{ra(0x800C6538u)};
+
+const Sensor& type_of_sensor(u32 one) {
+    static const Behaviours<Sensor> k_types("sensor", {&MAP_SENSOR, &ZONE_SENSOR}, MAP_SENSOR);
+    return k_types.marked(sensor::routines(one));
+}
+
+} // namespace rules
 
 namespace {
 
@@ -823,7 +843,7 @@ void step_sensors(CPU* c) {
         const u32 some_sensor = mem_read32(SENSORS) + place * sensor::SIZE;
         place = game_list::next(SENSOR_LIST, place);
         if (is_part(A_SENSOR, some_sensor)) continue;
-        call_method(c, sensor::routines(some_sensor), SENSOR_STEP, some_sensor);
+        type_of_sensor(some_sensor).step(c, some_sensor);
     }
 }
 
@@ -871,8 +891,8 @@ void mode_count_vehicles(CPU* c) { rules::count_vehicles(c->r[4]); }            
 void mode_count_vehicle(CPU* c) { rules::count_vehicle(c->r[4], c->r[5]); }                   // GAME 800ECC2C
 void mode_count_items(CPU* c) { rules::count_items(c->r[4]); }                                // GAME 800EC59C
 void mode_count_item(CPU* c) { rules::count_item(c->r[4], c->r[5]); }                         // GAME 800ECCAC
-void mode_map_sensor(CPU* c) { rules::step_map_sensor(c, c->r[4]); }                          // GAME 800EC2E0
-void mode_zone_sensor(CPU* c) { rules::step_zone_sensor(c->r[4]); }                           // GAME 800ED134
+void mode_map_sensor(CPU* c) { rules::MAP_SENSOR.step(c, c->r[4]); }                          // GAME 800EC2E0
+void mode_zone_sensor(CPU* c) { rules::ZONE_SENSOR.step(c, c->r[4]); }                        // GAME 800ED134
 void mode_run_rule(CPU* c) { rules::run_rule(c, c->r[4]); }                                   // GAME 800EE834
 void mode_ending(CPU* c) { rules::step_ending(c, c->r[4]); }                                  // GAME 800F09E0
 void mode_sensors(CPU* c) { rules::step_sensors(c); }                                         // GAME 800EBEB0

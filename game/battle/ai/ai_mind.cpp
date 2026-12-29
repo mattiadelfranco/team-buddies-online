@@ -10,7 +10,6 @@ namespace {
 
 constexpr u32 STATE_TABLES = ra(0x80119968u);   // for each type of mind, -> its states
 constexpr u32 NO_STEP = ra(0x8010E66Cu);        // the place that means "no next step"
-constexpr u32 MIND_METHODS = ra(0x800C46CCu);   // the table of methods of a mind
 
 // The points an order is carried out with. A way out of the state needs as many to take its place.
 const s32 VOTE_AT_START = 75;
@@ -223,7 +222,7 @@ void attach(u32 of_mind, u32 buddy, u32 first) {
 // GAME 800CCF24: makes the record of a mind, but for the last order it had. -> the same
 u32 make_record(u32 of_mind) {
     lists::make_bare(of_mind);
-    mind::routines.set(of_mind, MIND_METHODS);
+    mind::routines.set(of_mind, MIND.mark);
     for (const Field<u32> link : k_watched) link.set(of_mind, 0);
     mind::unit.set(of_mind, 0);
     mind::hurt_at.set(of_mind, 0);
@@ -247,7 +246,7 @@ u32 mind_make(u32 of_mind) {
 
 // GAME 800CCF9C
 void mind_end(CPU* c, u32 of_mind) {
-    mind::routines.set(of_mind, MIND_METHODS);
+    mind::routines.set(of_mind, MIND.mark);
     if (mind::root_goal(of_mind)) {
         drop_goals(of_mind);
         const u32 root = mind::root_goal(of_mind);
@@ -256,6 +255,15 @@ void mind_end(CPU* c, u32 of_mind) {
     lists::leave(c, of_mind);
     lists::end_bare(of_mind);
 }
+
+namespace {
+struct Mind final : Observer {
+    using Observer::Observer;
+    void end(CPU* c, u32 one, bool) const override { mind_end(c, one); }
+    void forget(CPU*, u32 one, u32 gone) const override { forget_thing(one, gone); }
+};
+} // namespace
+const Observer& MIND = Mind{ra(0x800C46CCu)};
 
 // GAME 800CCA78: it is of the first type of mind, in the state of one with nothing to do
 void mind_start(u32 of_mind, u32 buddy) {

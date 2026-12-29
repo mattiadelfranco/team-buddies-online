@@ -34,6 +34,8 @@ struct ArmedThing : Thing {
     virtual bool hidden_from(u32 one, u32 who, bool even_laden) const;  // who: a unit, 0 anyone. even_laden: whatever it carries
 };
 
+// What watches or is watched before it is anything else, and again once it has ended
+extern const Observer& BARE;
 // What a record is before it is of a type, and what an armed one is again as it ends: no one asks it what it is
 extern const Thing& ANY_THING;
 extern const ArmedThing& ANY_ARMED;
@@ -41,6 +43,8 @@ extern const ArmedThing& ANY_ARMED;
 const Thing& type_of_thing(u32 one);
 const ArmedThing& type_of_armed(u32 one);
 const Observer& type_of_observer(u32 one);
+
+inline ThingKind kind_of(CPU* c, u32 one) { return type_of_thing(one).kind(c, one); }
 
 // Is it a unit of a team, and not one that the level placed?
 inline bool is_teams_buddy(CPU* c, u32 one) { return type_of_thing(one).sort(c, one) == thing::UNIT; }

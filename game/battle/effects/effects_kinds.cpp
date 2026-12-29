@@ -3,6 +3,7 @@
 // flies, falls and shrinks on the ground.
 #include "effects.h"
 #include "game/battle/camera/view_routines.h"
+#include "game/recompiled/game_call.h"
 
 namespace effects {
 namespace {

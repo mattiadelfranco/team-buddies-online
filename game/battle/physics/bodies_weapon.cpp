@@ -5,6 +5,7 @@
 #include "game/battle/ai/minds.h"
 #include "game/battle/crates/crates.h"
 #include "game/battle/items/items.h"
+#include "game/recompiled/game_call.h"
 
 namespace bodies {
 namespace {

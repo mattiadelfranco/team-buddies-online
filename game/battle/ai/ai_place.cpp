@@ -1,6 +1,7 @@
 // ai_place.cpp - the goal with which a mind picks the place its next orders take it to (sort 45, ai.h), by the number of the
 // order: a zone of the level, a stop of its round, or one of the places the level lists. Over with its first bit.
 #include "ai.h"
+#include "game/battle/buddies/units.h"
 #include "game/battle/memory/team_table.h"
 
 namespace ai {
@@ -17,9 +18,6 @@ constexpr u32 GROUND_HEIGHT = ra(0x800AB6B0u);      // place
 constexpr u32 TEAM_IN_THE_LEAD = ra(0x800A6C58u);   // (): the team with the most points
 constexpr u32 NEAREST_AREA = ra(0x80083100u);       // place: the nearest open tunnel (level_ways.cpp), 0 none
 constexpr u32 AREA_MIDDLE = ra(0x800830C4u);        // tunnel, where to write it
-constexpr u32 NEAREST_STOP = ra(0x8005DE30u);       // unit, where to write it: the stops of the round it makes: the nearest,
-constexpr u32 NEXT_STOP = ra(0x8005DF68u);          // the next,
-constexpr u32 FIRST_STOP = ra(0x8005E128u);         // and the first
 }
 
 constexpr u32 AREA_COUNT = ra(0x800BFEECu);         // how many tunnels the level has
@@ -132,9 +130,10 @@ void take_own_goal(const Job& job) {
 }
 
 // ------------------------------------------------------------------ the goal
-void take_place_by_routine(const Job& job, u32 routine) {
+// write_stop: which stop of the round it makes
+void take_stop(const Job& job, void (*write_stop)(CPU* c, u32 buddy, u32 where_to_write)) {
     const NewPlace place(job.c);
-    call_game(job.c, routine, job.buddy, place.address());
+    write_stop(job.c, job.buddy, place.address());
     set_point(job.of_mind, place.address());
 }
 
@@ -167,9 +166,9 @@ bool take_place(const Job& job) {
     case LISTED_AT_60: return take_place_near_pad(job, PLACES_AT_60);
     case NEAREST_GROUND: take_middle_of_area(job); return true;
     case PLACE_OF_THE_LEVEL: take_place_of_level(job); return true;
-    case STOP_NEAR: take_place_by_routine(job, routine::NEAREST_STOP); return true;
-    case STOP_NEXT: take_place_by_routine(job, routine::NEXT_STOP); return true;
-    case STOP_FIRST: take_place_by_routine(job, routine::FIRST_STOP); return true;
+    case STOP_NEAR: take_stop(job, unit_nearest_stop); return true;
+    case STOP_NEXT: take_stop(job, unit_next_stop); return true;
+    case STOP_FIRST: take_stop(job, unit_first_stop); return true;
     case NOWHERE: default: return true;
     }
 }

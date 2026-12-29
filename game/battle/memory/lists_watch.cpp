@@ -28,7 +28,6 @@ const u32 WATCHERS = ra(0x800BE834u);              // three tables, a u32 for ea
 const u32 WHAT_IT_WATCHES = ra(0x800BEFB4u);       // -> the chain (list_ends) of those that this one watches, 0 none
 const u32 WHO_WATCHES_IT = ra(0x800BF734u);        // -> the chain of those that watch it, 0 none
 
-const u32 BARE_ROUTINES = ra(0x800535B8u);         // the table of routines (watcher::routines) of one that is nothing more yet
 const u32 LINK_ROUTINES = ra(0x800535D8u);         // watch_link::routines
 
 // Where a table has its word for a number. NO_NUMBER gives the word before the table: the game does not look
@@ -177,13 +176,13 @@ void take_out(u32 ends, u32 link) {
 }
 
 u32 make_bare(u32 one) {
-    watcher::routines.set(one, BARE_ROUTINES);
+    watcher::routines.set(one, BARE.mark);
     if (one) watcher::number.set(one, watcher::NO_NUMBER);
     return one;
 }
 
 void end_bare(u32 one) {
-    watcher::routines.set(one, BARE_ROUTINES);
+    watcher::routines.set(one, BARE.mark);
     watcher::number.set(one, watcher::NO_NUMBER);
 }
 

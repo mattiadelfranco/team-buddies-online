@@ -5,6 +5,7 @@
 // There are two of this sort: one works its place out, the other is given it when it is made and puts it on its mind's
 // path. They share all but how they are made and how they end.
 #include "ai.h"
+#include "game/battle/buddies/units.h"
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/maths/calculations.h"
 
@@ -14,9 +15,6 @@ namespace {
 namespace routine {
 // the game's routines these call: what each takes, and what it answers
 constexpr u32 PACE_OF = ra(0x80054704u);            // unit: how fast it walks with what it carries
-constexpr u32 NEAREST_POINT = ra(0x8005DE30u);      // unit, where to write it: the points of the round it makes: the nearest,
-constexpr u32 NEXT_POINT = ra(0x8005DF68u);         // the next,
-constexpr u32 RANDOM_POINT = ra(0x8005E098u);       // or any
 constexpr u32 NUMBER_IN_TEAM = ra(0x800791FCu);     // team, unit
 constexpr u32 PLACE_IN_BODY = ra(0x800808ACu);      // body, place, 1: a bit for each axis along which it is within
 constexpr u32 GROUND_HEIGHT = ra(0x800AB6B0u);      // place
@@ -121,11 +119,6 @@ bool go_to_pad(const Trip& trip, u32 place, u32 whose) {
     return go_as_it_is(trip, place);
 }
 
-bool go_to_point_of_round(const Trip& trip, u32 place, u32 which) {
-    call_game(trip.c, which, trip.buddy, place);
-    return go_as_it_is(trip, place);
-}
-
 bool turn_round(const Trip& trip) {
     unit::route_way.set(trip.buddy, (u16)-unit::route_way(trip.buddy));
     return true;
@@ -213,10 +206,16 @@ bool Go::begin_to_act(const Job& job) const {
         walk_past(of_mind, mind::vehicle(of_mind));
         return find_way_to(trip, place_of(mind::vehicle(of_mind)));
     case 134: case 457: case 628: return find_way_to(trip, of_mind + mind::POINT);
-    case 404: return go_to_point_of_round(trip, place, routine::NEAREST_POINT);
-    case 405: return go_to_point_of_round(trip, place, routine::NEXT_POINT);
+    case 404:
+        unit_nearest_stop(trip.c, trip.buddy, place);
+        return go_as_it_is(trip, place);
+    case 405:
+        unit_next_stop(trip.c, trip.buddy, place);
+        return go_as_it_is(trip, place);
     case 406: return turn_round(trip);
-    case 407: return go_to_point_of_round(trip, place, routine::RANDOM_POINT);
+    case 407:
+        unit_any_stop(trip.buddy, place);
+        return go_as_it_is(trip, place);
     case 419: return go_as_it_is(trip, place_of(mind::thing_244(of_mind)));
     case 420: return go_beside_thing(trip, place, mind::thing_248(of_mind));
     case 630: return go_away_from_special_crate(trip, place);

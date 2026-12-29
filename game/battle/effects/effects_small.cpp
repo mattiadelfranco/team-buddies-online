@@ -1,5 +1,6 @@
 // effects_small.cpp - the rewrite, family OURS_EFFECTS: the small effects (effects.h): marks on the ground and bursts of
 // light, the glow where something meets the edge of the map, pieces that fly off, and bolts from one place to another.
+#include "game/recompiled/game_call.h"
 #include "effects.h"
 #include <algorithm>
 #include <cstdlib>
