@@ -478,6 +478,7 @@ inline constexpr Field<u32> next_command{0};      // where the next command goes
 inline constexpr Field<u32> commands_used{4};     // and set to 0 with it
 inline constexpr Field<u32> shown{8};             // from here: which part of the picture memory is on the screen
 inline constexpr Field<u16> screen_x{16}, screen_y{18};   // meanwhile, and where on the television
+inline constexpr Field<s16> drawn_x{28}, drawn_y{30};     // where in the picture memory it is drawn
 inline constexpr Field<u32> own_command{56};      // from here: the command that says where in the picture memory it is drawn
 inline constexpr Field<u32> list{120};            // -> its list of commands
 }

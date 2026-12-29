@@ -28,13 +28,16 @@ template <u32 WORDS> void draw_in_front(const u32 (&content)[WORDS]) {
     mem_write32(front, (first & ~PACKET_ADDRESS) | packet);
 }
 
-// Over the scene of the view that is being drawn, below what was drawn there until now
-template <u32 WORDS> void draw_over_scene(const u32 (&content)[WORDS]) {
-    const u32 packet = write_packet(content), first = mem_read32(NEAREST_DRAWN_FIRST);
-    if (!first) mem_write32(NEAREST_DRAWN_LAST, packet);
+// In the scene of the view that is being drawn, so far away: over what is farther, below what was drawn there until now
+template <u32 WORDS> void draw_in_scene(u32 distance, const u32 (&content)[WORDS]) {
+    const u32 its_last = NEAREST_DRAWN_LAST + distance * DISTANCE_SIZE, its_first = NEAREST_DRAWN_FIRST + distance * DISTANCE_SIZE;
+    const u32 packet = write_packet(content), first = mem_read32(its_first);
+    if (!first) mem_write32(its_last, packet);
     mem_write32(packet, first | WORDS << 24);
-    mem_write32(NEAREST_DRAWN_FIRST, packet);
+    mem_write32(its_first, packet);
 }
+template <u32 WORDS> void draw_over_scene(const u32 (&content)[WORDS]) { draw_in_scene(0, content); }
+template <u32 WORDS> void draw_before_scene(const u32 (&content)[WORDS]) { draw_in_scene(DISTANCES - 1, content); }
 
 // A view's scene has no packets yet
 inline void begin_scene_packets() {
