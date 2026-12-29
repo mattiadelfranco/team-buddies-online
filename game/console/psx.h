@@ -121,16 +121,14 @@ void timers_hblank_reset();
 
 // ------------------------------------------------------------------ cpu / dispatch
 void cpu_init();
-void cpu_run(u32 pc);
 RecFn rec_lookup(u32 addr);
-std::string rec_loaded_overlays(); // the overlays loaded where they share memory (MNU, ROT, MPLR, GAME), space-separated
 void interp_call(CPU* c, u32 pc);
 void wait_for_event(CPU* c);           // the game has nothing to do until the console's next event, a vblank or another
 extern int g_exception_depth;
 
 // ------------------------------------------------------------------ bios (HLE kernel)
 void bios_init();
-void bios_boot(const std::vector<u8>& exe);
+void bios_boot(const std::vector<u8>& exe);   // the executable is put in the memory
 void bios_irq_exception(CPU* c);
 void bios_vblank();
 struct ExceptionReturn {};
@@ -368,7 +366,6 @@ bool card_present(int slot);
 
 // ------------------------------------------------------------------ platform
 bool platform_init();
-void platform_shutdown();
 bool platform_pump();                // false when the user closed the window
 int platform_refresh_hz();            // the monitor the window is on
 double platform_refresh_exact();    // the same, not rounded; 0 when the game has no window on a screen

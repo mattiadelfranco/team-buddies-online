@@ -24,6 +24,7 @@
 // (BUILDANY), the crate's face sprite 58 (UNICRATE); every map loads its own pictures for the items.
 // Shown in a running battle when the player has a team, not while the battle's menu is open nor once the battle has
 // ended (battle_over, online_pause.cpp).
+#include "game/battle/match/battle_program.h"
 #include "game/battle/crates/big_pad_routines.h"
 #include "game/menus/loading_screen.h"
 #include "game/platform/platform_common.h"
@@ -267,7 +268,7 @@ bool build_hud_item_picture(int item, BuildIcon& out) { return sprite_picture(it
 void build_hud_input() {
     // all four directions at once is how a command is written: a real one is no direction
     for (PadState& p : g_pads) if ((p.buttons & DPAD) == DPAD) p.buttons &= (u16)~DPAD;
-    const bool battle = mem_read32(BATTLE_STATE) == 1 && rec_loaded_overlays().find("GAME") != std::string::npos &&
+    const bool battle = mem_read32(BATTLE_STATE) == 1 && battle_is_loaded() &&
                         !netplay_warping() && !battle_over();
     const u32 team = battle && !online_pause_open() ? my_team() : 0;
     int mx = -1, my = -1;
@@ -323,7 +324,7 @@ void build_hud_input() {
 
 // a command in any player's input is taken off that pad and done for that player's team
 void build_hud_apply(AllPads& pads) {
-    const bool battle = mem_read32(BATTLE_STATE) == 1 && rec_loaded_overlays().find("GAME") != std::string::npos;
+    const bool battle = mem_read32(BATTLE_STATE) == 1 && battle_is_loaded();
     for (int p = 0; p < 8; p++) {
         PadState& pad = pads[p];
         if ((pad.buttons & DPAD) != DPAD) continue;

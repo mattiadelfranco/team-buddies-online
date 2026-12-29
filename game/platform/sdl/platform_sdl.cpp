@@ -463,9 +463,3 @@ bool platform_init() {
     g_gpu_widescreen_hack = g_settings.widescreen;
     return true;
 }
-
-void platform_shutdown() {
-    if (s_audio) { SDL_DestroyAudioStream(s_audio); s_audio = nullptr; }
-    sdl_present_shutdown();
-    if (s_window) { SDL_DestroyWindow(s_window); s_window = nullptr; }
-}

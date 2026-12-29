@@ -178,7 +178,6 @@ static Patch k_patches[] = {
     // the gun still. No step, no sound
     {"GAME", 0x800F4B8Cu, nullptr, "if (!c->r[5]) goto L_800F4BC0;"},
     {"GAME", 0x800F4BB4u, nullptr, "if (!c->r[5]) goto L_800F4BC0;"},
-    {"EXE", 0x8001A234u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     {"SYS", 0x800432DCu, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     // the units (buddies and ghosts): the game has 16 places at 80110058 and no RAM after them. They are at TEAM_UNITS
     // (places_routines.h). Every routine of the game's own that finds a unit from its place number (80110058 + place * 932) gets
@@ -340,14 +339,10 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80095740u, "return;"},
     {"ENG", 0x800B0D94u, "return;"},
     {"ENG", 0x800A5EA4u, "if (ours_run(c, OURS_BATTLE, 0x800A5EA4u, view_big_word)) return;"},
-    // the boot's question about the language: the game asks (LNG) only when it has none yet, 5; a save made before has one,
-    // and without a pad it takes English. With a language set (rt_language) it has that one, and does not ask
-    {"SYS", 0x8003AD9Cu, "if (rt_language() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language());"},
 #include "crates.inc"
 #include "units.inc"
 #include "teams.inc"
 #include "battle_steps.inc"
-#include "battle_start.inc"
 #include "battle_storage.inc"
 #include "mode_rules.inc"
 #include "sound_steps.inc"
@@ -355,9 +350,6 @@ static Hook k_entry_hooks[] = {
 #include "pictures.inc"
 };
 static Hook k_call_hooks[] = {
-    // a story's save is loaded, over the game's options: the first word is the language it was made in, and the one set
-    // (rt_language) takes its place
-    {"SYS", 0x8003C4C8u, "if (rt_language() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language());"},
     {"ENG", 0x800707A0u, "if (g_six || six_hill()) six_spawn(c);"},
     // the battle's toys are known, the vehicles' models not loaded yet: what the crates of the player's own set build,
     // the placed tanks that follow the toys, the

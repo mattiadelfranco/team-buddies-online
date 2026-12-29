@@ -34,6 +34,7 @@
 #include "game/hud/hud_hd.h"
 #include "game/menus/loading_screen.h"
 #include "game/platform/platform_common.h"
+#include "game/battle/match/battle_program.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
 #include <array>
@@ -306,7 +307,7 @@ void draw_menu(const View& v, int ww, int wh) {
 
 // ---------------------------------------------------------------- input
 int current_mode() {
-    if (mem_read32(BATTLE_STATE) != 1 || rec_loaded_overlays().find("GAME") == std::string::npos) return M_NONE;
+    if (mem_read32(BATTLE_STATE) != 1 || !battle_is_loaded()) return M_NONE;
     if (battle_over()) return M_NONE;
     if (netplay_active()) return netplay_warping() ? M_NONE : M_ONLINE;
     return launcher_solo_battle() ? M_SOLO : M_WAIT;
@@ -441,8 +442,7 @@ void menu_step(u16 now, u16 edge, bool have_mouse, int mx, int my, bool click, b
 bool online_pause_open() { return s_open; }
 
 bool battle_over() {
-    return rec_loaded_overlays().find("GAME") != std::string::npos &&
-           ((mem_read32(END_FLAGS) & 0x2000) != 0 || mem_read32(RULES_DONE) != 0);
+    return battle_is_loaded() && ((mem_read32(END_FLAGS) & 0x2000) != 0 || mem_read32(RULES_DONE) != 0);
 }
 
 // the MENU button is drawn and the pointer is on it (window pixels)
@@ -459,8 +459,7 @@ bool hud_mouse(int& x, int& y, bool& left) { return scripted_mouse(x, y, left) |
 
 // the battle runs online (from the game's own state: the same on every machine at the same frame)
 bool online_battle_running() {
-    return netplay_active() && !netplay_warping() && mem_read32(BATTLE_STATE) == 1 &&
-           rec_loaded_overlays().find("GAME") != std::string::npos;
+    return netplay_active() && !netplay_warping() && mem_read32(BATTLE_STATE) == 1 && battle_is_loaded();
 }
 
 // every pump, before netplay_sync: this machine's pads go through the menu

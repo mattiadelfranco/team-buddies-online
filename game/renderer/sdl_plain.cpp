@@ -21,13 +21,6 @@ bool sdl_plain_init() {
     return true;
 }
 
-void sdl_plain_shutdown() {
-    if (s_r) SDL_DestroyRenderer(s_r); // its textures too
-    s_r = nullptr;
-    s_image = {};
-    for (Pic& p : s_ov) p = {};
-}
-
 static bool sized(Pic& p, int w, int h, SDL_BlendMode blend) {
     if (p.tex && p.w == w && p.h == h) return true;
     if (p.tex) SDL_DestroyTexture(p.tex);

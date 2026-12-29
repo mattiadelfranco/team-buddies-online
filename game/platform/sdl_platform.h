@@ -33,6 +33,5 @@ const int SDL_OVERLAYS = 11 + HUD_OVERLAYS;
 void sdl_overlays(int ww, int wh, const FpsOverlay** out);
 // sdl_plain.cpp: a CPU-made picture to the window without a GPU device (Windows); false: that does not work either
 bool sdl_plain_init();
-void sdl_plain_shutdown();
 bool sdl_plain_image(const u32* rgba, int w, int h, int stride, bool enabled);
 void sdl_plain_reshow(bool shot);

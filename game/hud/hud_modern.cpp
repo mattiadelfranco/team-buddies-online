@@ -6,6 +6,7 @@
 // screen. Presentation only: nothing emulated reads any of this.
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
+#include "game/battle/match/battle_program.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/rec.h"
 #include "game/platform/platform_common.h"
@@ -404,7 +405,7 @@ int nametag_overlays(int ww, int wh, const FpsOverlay** out) {
             if (!end) break;
             p = end + 1;
         }
-    if (names.empty() || ww <= 0 || wh <= 0 || rec_loaded_overlays().find("GAME") == std::string::npos) return 0;
+    if (names.empty() || ww <= 0 || wh <= 0 || !battle_is_loaded()) return 0;
     if (!test && !netplay_active()) return 0;
     const DisplayInfo d = gpu_display();
     if (d.w <= 0 || d.h <= 0) return 0;

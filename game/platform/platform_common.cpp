@@ -340,32 +340,26 @@ bool platform_loading_hold() {
 
 // ---------------------------------------------------------------- the way to the first battle, unseen
 // As the console starts, or starts again (leaving a session does that: its memory, settings and cards were the session's), the
-// game takes some 300 frames before it asks for a battle (battle_start.cpp). They run like a session's first frames: unpaced,
-// silent and unseen. The window is black, or keeps its last picture, for a moment. Meanwhile the pads are let go. RESTART_MOST
-// frames at most: past them the game shows as it is.
-// The European disc asks for the language on the way (the LNG overlay) unless language picks one or a save has one
-// (rt_language): that screen waits for the player, so it is shown, at the game's pace and with the pads.
-static const int RESTART_MOST = 3000;
-static int s_restart_left;     // frames still to run unseen (0: not hiding)
-static bool s_restart_wait;    // a screen that waits for the player is up: shown, the count stands still
+// game takes some frames before it asks for a battle (battle_program.cpp). They run like a session's first frames: unpaced,
+// silent and unseen. The window is black, or keeps its last picture, for a moment. Meanwhile the pads are let go.
+static bool s_restarts;
+static int s_restart_frames;
 static long long s_restart_t0; // when it began
 void platform_restart_hide() {
-    s_restart_left = RESTART_MOST;
-    s_restart_wait = false;
+    s_restarts = true;
+    s_restart_frames = 0;
     s_restart_t0 = plat_ticks();
 }
 void platform_restart_shown() {
-    if (!s_restart_left) return;
-    plog("restart: ready for a battle after %d frames, %lld ms\n", RESTART_MOST - s_restart_left,
+    if (!s_restarts) return;
+    plog("restart: ready for a battle after %d frames, %lld ms\n", s_restart_frames,
          s_freq ? (plat_ticks() - s_restart_t0) * 1000 / s_freq : 0LL);
-    s_restart_left = 0;
-    s_restart_wait = false;
+    s_restarts = false;
 }
-bool platform_restart_hidden() { return s_restart_left > 0 && !s_restart_wait; }
+bool platform_restart_hidden() { return s_restarts; }
 
-// language (settings.h); a session's games all take English, so they compute the same. So does a game the launcher
-// runs unseen when the setting is to ask: nobody could answer
-int rt_language() { return netplay_active() || (g_settings.language < 0 && launcher_background()) ? 0 : g_settings.language; }
+// language (settings.h); a session's games all take English, so they compute the same
+int rt_language() { return netplay_active() ? 0 : g_settings.language; }
 
 // netplay, a machine ahead of the others: the frames to come are due this much later
 void platform_pace_shift(int us) { if (s_freq) s_next += s_freq * us / 1000000; }
@@ -731,11 +725,8 @@ void poll_input() {
     const bool turbo = turbo_until == 1 || (long long)g_dbg_frames < turbo_until;
     // online: everyone runs at real speed, but for a session's unseen first frames and its loads
     loading_tick();
-    if (s_restart_left > 0 && netplay_active()) s_restart_left = 0; // a session began on the way: its start is its own
-    if (s_restart_left > 0) {
-        s_restart_wait = rt_language() < 0 && rec_loaded_overlays() == "LNG";
-        if (!s_restart_wait && --s_restart_left == 0) plog("restart: shown before the game was ready for a battle\n");
-    }
+    if (netplay_active()) s_restarts = false; // a session began on the way: its start is its own
+    if (s_restarts) s_restart_frames++;
     s_fast = netplay_warping() || netplay_rushing() || platform_restart_hidden() || s_loading ||
              (!netplay_active() && (turbo || (focus && (bind_key_held(BA_FAST) || g_pad_fast))));
 

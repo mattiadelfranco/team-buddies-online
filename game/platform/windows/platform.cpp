@@ -732,13 +732,3 @@ bool platform_init() {
     g_gpu_widescreen_hack = g_settings.widescreen;
     return true;
 }
-
-void platform_shutdown() {
-    graphics_work();
-    set_screen_mode(false);
-    sdl_present_shutdown();
-    sdl_plain_shutdown();
-    if (s_src) s_src->DestroyVoice();
-    if (s_master) s_master->DestroyVoice();
-    if (s_xa) s_xa->Release();
-}
