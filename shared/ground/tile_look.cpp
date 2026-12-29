@@ -315,7 +315,7 @@ TileLook recognised(uint64_t picture, uint64_t colours) {
 }
 
 TileLook look_of(const Tile& tile) {
-    const KnownTile* const known = known_tile(hash_of(tile.dots), hash_of(tile.colours));
+    const KnownTile* const known = known_tile(tile);
     return known ? look_of(*known) : measured_look_of(tile);
 }
 

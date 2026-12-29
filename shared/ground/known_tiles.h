@@ -4,12 +4,14 @@
 // (tile_look.h) and keeps its own colours.
 #pragma once
 #include "colours.h"
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 namespace ground {
 
+struct Tile;
 struct TileLook;
 struct NeonLook;
 
@@ -41,6 +43,14 @@ struct KnownTile {
 
 const KnownTile* known_tile(const std::string& name);                  // null: there is none
 const KnownTile* known_tile(uint64_t picture, uint64_t colours);
+const KnownTile* known_tile(const Tile& tile);                         // the disc's picture, or the drawing of ours that stands for it
+struct KnownTiles {                                                    // some that follow each other in the table
+    const KnownTile *first, *last;
+    const KnownTile* begin() const { return first; }
+    const KnownTile* end() const { return last; }
+};
+KnownTiles known_tiles();                                              // all, in the order of the hashes
+KnownTiles known_tiles_of(uint64_t picture);                           // one picture in each of its rows of colours
 TileLook look_of(const KnownTile& tile);
 NeonLook neon_look_of(const KnownTile& tile);
 

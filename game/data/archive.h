@@ -14,5 +14,6 @@ inline constexpr u32 TYPES = 956;                    // of units, vehicles, weap
 inline constexpr u32 FIRST_UNITS = 957;              // who each team begins with
 inline constexpr u32 BALL_MINDS = 958;               // how who plays Bomb Ball decides (bundle)
 inline constexpr u32 UNIT_NUMBERS = 959;             // how map 0's units decide (bundle of ST*.BIN), then of each map after it
+inline constexpr u32 LAST = 1269;                    // of its files
 
 }  // namespace archive
