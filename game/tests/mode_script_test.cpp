@@ -9,8 +9,6 @@ namespace {
 
 const u32 SETUP = ra(0x8004B394u);
 const u32 SCENERY = ra(0x800BB40Cu), SCENERY_COUNT = ra(0x800BE000u);
-const u32 PROGRESSES = ra(0x8004AA70u), PLAYED_NOW = ra(0x8004D908u);   // a progress for each saved game; which of them is played
-constexpr u32 PROGRESS_BYTES = 780;
 const u32 LIMIT_CONDITION = ra(0x801197FCu);
 
 struct Records {
@@ -214,18 +212,9 @@ void any_rule_lists(RoutineCase& test) {
     for (u32 i = 0; i < sent; i++) script.word(test.random(84)).word(test.random(5)).half_tiles();
 }
 
-void nearly_all_won(RoutineCase& test) {
-    const u32 done = PROGRESSES + mem_read32(PLAYED_NOW) * PROGRESS_BYTES;
-    const auto most = [&] { return test.chance(20) ? ~(1u << test.random(32)) : ~0u; };
-    test.set16(setup::battle_type.at(SETUP), setup::STORY);
-    test.set32(progress::won.at(done), most());
-    test.set32(progress::won_with_bonus.at(done), most());
-}
-
 void any_ending_in_file(RoutineCase& test) {
     const u32 file = any_file<ENDINGS>(test);
     if (test.skipped()) return;
-    if (test.chance(50)) nearly_all_won(test);
     const u32 conditions = test.random(6), teams = test.random(6), unlocks = test.random(4), missions = test.random(5);
     const u32 as_byte = (teams - 1) & 0xFF;                                    // -1 to 4
     test.set32(ending_in_file::type.at(file), test.pick({(u32)ending::WIN, (u32)ending::LOSE, (u32)ending::BONUS}));

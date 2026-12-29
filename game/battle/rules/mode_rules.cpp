@@ -50,8 +50,7 @@ const u32 TYPE_NEVER_COUNTED = 0x22, TYPE_THAT_STOPS = 0x35;     // two types of
 const u32 ADD_POINTS = ra(0x80078B84u);            // team, points, 1: shown on the screen
 const u32 START_ANIMATION = ra(0x800969E8u);
 const u32 NO_HUMAN_TEAM_LEFT = ra(0x800F2280u);
-const u32 END_MATCH = ra(0x800F0BA4u);             // the ending, for these two
-const u32 SHOW_RESULT = ra(0x800F1A50u);
+const u32 END_MATCH = ra(0x800F0BA4u);             // (the ending)
 
 const u32 SENSOR_STEP = 2, IS_WHAT = 4;            // places in the tables of routines of sensors and units
 
@@ -677,7 +676,6 @@ void copy_unlocks(u32 from, u32 to) {
     for (u32 i = 0; i < ending::mission_count(from); i++) ending::missions.set(to, i, ending::missions(from, i));
 }
 
-// GAME 800F1E00: the time or the points are up. Who has the most points wins (or the fewest, loses): the game is given
 // GAME 800F1E00: the time or the points are up. Who has the most points wins (or the fewest, loses): there is an ending made up
 // for that, with those teams alone. What the game does as a match ends takes it by its address, on its stack.
 void end_by_points(CPU* c, u32 some_ending) {
@@ -701,7 +699,6 @@ void end_by_points(CPU* c, u32 some_ending) {
     if (!chosen) return;
     copy_unlocks(some_ending, made);
     call_game(c, END_MATCH, made);
-    call_game(c, SHOW_RESULT, made);
 }
 
 bool ending_holds(CPU* c, u32 some_ending) {
@@ -732,7 +729,6 @@ void step_whole_ending(CPU* c, u32 some_ending) {
     case ending::WIN:
     case ending::LOSE:
         call_game(c, END_MATCH, some_ending);
-        call_game(c, SHOW_RESULT, some_ending);
         break;
     case ending::BONUS:
         ending::type.set(some_ending, ending::SPENT);

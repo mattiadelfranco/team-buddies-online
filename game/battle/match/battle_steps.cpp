@@ -88,10 +88,8 @@ const u32 MEETING_PLACE = ra(0x800B5804u);           // s16: where among the wor
 const u32 APART = ra(0x80053470u);                   // a position: how far each of the two stands from there
 constexpr s16 NEARER = 1280;                         // and both so much towards the lower edge of the map
 constexpr s16 FACES_LEFT = 3072, FACES_RIGHT = 1024;
-constexpr u32 EVERY_PLAYER = ~0u;
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
 const u32 ROUTINE_SET_CAMERA_MODE = ra(0x800A1F9Cu); // (a camera, camera::mode)
-const u32 ROUTINE_CAMERA_OPTION = ra(0x80043A94u);   // (camera::mode, a player or -1 for all): as if chosen in the options
 
 void stand_beside(CPU* c, u32 one, u32 middle, s32 side) {
     const u32 place = one + thing::POSITION;
@@ -105,7 +103,7 @@ void look_at_place(CPU* c, u32 a_camera, u32 place) {
     for (u32 i = 0; i < camera::angles_by_words.count; i++) camera::angles_by_words.set(a_camera, i, 0);
     camera::turn.set(a_camera, 0);
     camera::turn_wanted.set(a_camera, 0);
-    call_game(c, ROUTINE_CAMERA_OPTION, camera::LOOKS_AT_PLACE, EVERY_PLAYER);
+    battle::look_with_every_camera(camera::LOOKS_AT_PLACE);
     camera::place.set(a_camera, place);
 }
 

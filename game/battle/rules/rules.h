@@ -117,6 +117,6 @@ void read_zone_sensor(u32 one, u32 file);
 void read_zone_sensor_lists(u32 one, u32 file);
 void read_rule(u32 one, u32 file);
 void read_rule_lists(CPU* c, u32 one, u32 file);
-void read_ending(CPU* c, u32 one, u32 file);
+void read_ending(u32 one, u32 file);
 
 }  // namespace rules
