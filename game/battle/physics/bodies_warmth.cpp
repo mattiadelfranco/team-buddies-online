@@ -2,8 +2,9 @@
 // towards the temperature of the place it is in: that of the map, or of a zone of the rules that freezes or warms. Above 50
 // degrees a thing burns and loses life, and at 100 below 0 it is a block of ice.
 #include "bodies.h"
+#include "game/battle/rules/rules.h"
 #include "game/battle/effects/marks.h"
-#include "physics.h"
+#include "game/battle/ai/minds.h"
 #include <cstdlib>
 
 namespace bodies {
@@ -14,13 +15,10 @@ constexpr s32 COLDEST = -300 * A_DEGREE;
 constexpr s32 COLD_AS_ICE = -100 * A_DEGREE;
 
 // The temperature of the last of the rules' zones a place is in that has one, or else the map's
-s32 warmth_of_place(CPU* c, u32 place) {
-    const u32 ROUTINE_ZONES_AT = ra(0x800EC824u);     // (-> a place, -> where to list them): how many of the rules' zones it is in
-    const StackRoom list(c, 8);                       // for two; the port has a place of its own for more (zone_here_place)
-    for (u32 left = call_game(c, ROUTINE_ZONES_AT, place, list.address()); left; left--) {
-        const u32 zone = mem_read32(zone_here_place(list.address(), (left - 1) * 4));
-        if (sensor::mode(zone) == sensor::TEMPERATURE_ZONE) return (s32)sensor::strength(zone) * A_DEGREE;
-    }
+s32 warmth_of_place(u32 place) {
+    const std::vector<u32> zones = rules::zones_at(place);
+    for (auto zone = zones.rbegin(); zone != zones.rend(); ++zone)
+        if (sensor::mode(*zone) == sensor::TEMPERATURE_ZONE) return (s32)sensor::strength(*zone) * A_DEGREE;
     return usual_temperature() * A_DEGREE;
 }
 
@@ -46,7 +44,6 @@ void show_flame(CPU* c, u32 one, const Vector& aside, u32 colour, u32 size, s32 
 
 // It burns: the hotter, the sooner it loses the next point of its life, and then flames come out of it
 void burn(CPU* c, u32 one) {
-    const u32 ROUTINE_FEEL_PAIN = ra(0x800CD96Cu);    // (a mind, how much)
     constexpr u32 BURNT_A_DEGREE = 54, A_POINT = 4096;
     constexpr s32 OUT_OF_BODY = 32, OVER_TOP = 128;
     const s32 warmth = thing::warmth(one);
@@ -54,7 +51,7 @@ void burn(CPU* c, u32 one) {
 
     // a place at the edge of its body, at any height; drawn by chance in every step, also when no flame comes of it
     const u32 its_body = one + thing::BODY;
-    const s32 radius = (s16)(call_game(c, ra(0x80081428u), its_body) + OUT_OF_BODY);
+    const s32 radius = (s16)(physics::radius_of(its_body) + OUT_OF_BODY);
     const Direction way = direction_at(random_number());
     const s32 top = physics::top_of(its_body);
     const s32 height = (s32)(random_number() & ANGLE_MASK);
@@ -67,7 +64,7 @@ void burn(CPU* c, u32 one) {
     show_flame(c, one, {-at_edge.x / 2, top - thing::y(one) - OVER_TOP, -at_edge.z / 2}, 0x505050, 400, 10);
     call_own(c, one, TAKE_HARM, lost);
     if (kind_of_thing(c, one) != KIND_UNIT) return;
-    call_game(c, ROUTINE_FEEL_PAIN, one + unit::MIND, lost);
+    ai::feel_pain(one + unit::MIND, lost);
     set_ending(one, unit::BURNT);
 }
 }  // namespace
@@ -76,7 +73,7 @@ void step_warmth(CPU* c, u32 one) {
     constexpr s32 NEAR = 4 * A_DEGREE;                // a cold thing that is so near is as warm as its place
     clear_flag(thing::body_flags, one, unit::IN_ICE);
     const bool is_unit = kind_of_thing(c, one) == KIND_UNIT;
-    const s32 around = is_unit ? warmth_of_place(c, one + thing::POSITION) : usual_temperature() * A_DEGREE;
+    const s32 around = is_unit ? warmth_of_place(one + thing::POSITION) : usual_temperature() * A_DEGREE;
 
     const bool shielded = is_unit && (s16)powerup_slot(one, toy::SHIELD) == (s32)toy::SHIELD;
     if (shielded || (thing::warmth(one) == around && around == usual_temperature() * A_DEGREE)) {
@@ -95,23 +92,20 @@ void step_warmth(CPU* c, u32 one) {
     else if (warmth <= COLD_AS_ICE) set_flag(thing::body_flags, one, unit::IN_ICE);
 }
 
-// ENG 80076214: a step of a thing's warmth. in: the thing
-void warmth_step(CPU* c) { step_warmth(c, c->r[4]); }
-
-// ENG 80076714: something hot or cold touches a thing.
-// in: the thing, how much; 0: that is a temperature in degrees, and the thing's goes halfway to it; not 0: it is added
-void take_heat(CPU* c) {
-    const u32 one = c->r[4];
-    const s32 heat = (s32)c->r[5];
-    s32 warmth = thing::warmth(one);
-    if (c->r[6]) {
-        warmth += heat;
-    } else {
-        if (warmth <= COLD_AS_ICE && heat < 0) return;
-        warmth = (warmth + heat * A_DEGREE) >> 1;
-        const s32 hottest = (s32)mem_read32(HOTTEST);
-        if (warmth >> 6 > hottest) warmth = hottest * A_DEGREE;
-    }
-    thing::warmth.set(one, warmth >> 6 < -99 ? COLDEST : warmth);
+namespace {
+void set_warmth(u32 one, s32 warmth) { thing::warmth.set(one, warmth >> 6 < -99 ? COLDEST : warmth); }
 }
+
+void add_warmth(u32 one, s32 more) { set_warmth(one, thing::warmth(one) + more); }
+
+void go_halfway_to(u32 one, s32 degrees) {
+    if (thing::warmth(one) <= COLD_AS_ICE && degrees < 0) return;
+    const s32 warmth = (thing::warmth(one) + degrees * A_DEGREE) >> 1;
+    const s32 hottest = (s32)mem_read32(HOTTEST);
+    set_warmth(one, warmth >> 6 > hottest ? hottest * A_DEGREE : warmth);
+}
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/bodies.inc)
+void warmth_step(CPU* c) { step_warmth(c, c->r[4]); }                                   // ENG 80076214
+void take_heat(CPU* c) { c->r[6] ? add_warmth(c->r[4], (s32)c->r[5]) : go_halfway_to(c->r[4], (s32)c->r[5]); }   // ENG 80076714
 }  // namespace bodies

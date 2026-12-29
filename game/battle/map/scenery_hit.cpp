@@ -3,12 +3,11 @@
 #include "game/battle/sounds/battle_sounds.h"
 #include "scenery.h"
 #include "game/battle/maths/calculations.h"
+#include "game/battle/physics/bodies.h"
 
 namespace scenery_ours {
 namespace {
 
-const u32 ROUTINE_FLASH = ra(0x80076790u);       // (a thing, 1, 1)
-const u32 ROUTINE_WARM = ra(0x80076714u);        // (a thing, degrees, 0): halfway from its warmth to that
 const u32 ROUTINE_SPARKS_OF_SHOT = ra(0x8008591Cu);   // (a kind of thing, a shot): what is seen of a shot on one of that kind
 
 // Places in the table of a thing's routines that shots::Method does not have
@@ -66,7 +65,7 @@ s32 harm_by_shot(CPU* c, u32 one, u32 the_shot) {
     const s32 shot_temperature = shot_type::temperature(shot::type(the_shot));
     if (is_hurt_by(one, shot_temperature)) hurt(c, one, harm);
     if (shot_temperature != (s32)mem_read32(TEMPERATURE)) {
-        call_game(c, ROUTINE_WARM, one, (u32)shot_temperature, 0);
+        bodies::go_halfway_to(one, shot_temperature);
         harm = std::max(harm, shot_temperature / 16);
     }
     if (has(one, scenery::BASE)) {
@@ -140,11 +139,9 @@ void shed_leaves(CPU* c, u32 one, const Vector& blow, s32 harm) {
 
 } // namespace
 
-// ENG 80091130 (it, what hits it)
-void is_hit(CPU* c) {
-    const u32 one = c->r[4], what = c->r[5];
+void take_blow(CPU* c, u32 one, u32 what) {
     if (life_left(one) <= 0 || has(one, scenery::NO_TARGET | scenery::ON_SHARED_MAP)) return;
-    call_game(c, ROUTINE_FLASH, one, 1, 1);
+    bodies::begin_flash(one, thing::HURT, 1);
     start_moving(one);
 
     s32 harm = 0;
@@ -161,5 +158,8 @@ void is_hit(CPU* c) {
     set_swinging(one, blow, harm);
     if (!has(one, scenery::WRECKED) && is_of_type_with(one, scenery_type::SHEDS_LEAVES)) shed_leaves(c, one, blow, harm);
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/scenery.inc)
+void is_hit(CPU* c) { take_blow(c, c->r[4], c->r[5]); }                                                      // ENG 80091130
 
 } // namespace scenery_ours

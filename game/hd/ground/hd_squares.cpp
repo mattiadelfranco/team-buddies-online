@@ -202,12 +202,6 @@ HdWorldPlace hd_middle_of(const HdSquare& square) {
     return {(one.x + other.x) / 2, (one.y + other.y) / 2, (one.z + other.z) / 2};
 }
 
-std::optional<HdTexels> hd_left_to_game(const HdSquare& square) {
-    if (hd_ground_has(square.number) || is_replaced(square)) return std::nullopt;
-    const HdTexels texels = texels_of(square.picture);
-    return own_picture_of(square, texels) >= 0 ? std::nullopt : std::optional<HdTexels>(texels);
-}
-
 void hd_squares_draw(const HdSquares& squares, HdStretch stretch, const HdSeenAt& seen_at, float ox, float oy, const GpuDrawState& state) {
     for (size_t i = stretch.from; i < stretch.until; i++) {
         const HdSquare& square = squares.all[i];

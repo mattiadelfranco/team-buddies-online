@@ -86,11 +86,8 @@ void measure_all_blocks(u32 write_highest, u32 write_lowest, u32 corners) {
     mem_write16(LOWEST_OF_ALL, (u16)lowest_of_all);
 }
 
-// ENG 800AA4B0 (-> where to write how high each block goes, -> and how low, -> the corners)
-void measure_blocks(CPU* c) { measure_all_blocks(c->r[4], c->r[5], c->r[6]); }
-
-// ENG 800A96A0 (): a square whose corners do not lie in one plane is folded, the other way if the level's file says so
-void fold_squares(CPU*) {
+// A square whose corners do not lie in one plane is folded, the other way if the level's file says so
+void fold_squares() {
     for_each_square([](Cell at) {
         const u32 one = square(at);
         const Heights of = heights_of(at);
@@ -100,8 +97,8 @@ void fold_squares(CPU*) {
     });
 }
 
-// ENG 800A99B4 (): which way each square leans, and each corner. ENG 800A7354 and 800A73E8 are parts of it
-void direct_squares(CPU*) {
+// ENG 800A7354 and 800A73E8 are parts of it
+void direct_squares() {
     for_each_square([&](Cell at) {
         const u32 one = square(at);
         const IntoGround directions = directions_into(heights_of(at), ground_square::shape(one));
@@ -121,8 +118,7 @@ void direct_squares(CPU*) {
     });
 }
 
-// ENG 800A8BE0 (): how light each corner is, from the way the ground leans there and the lights of the level
-void light_corners(CPU*) {
+void light_corners() {
     constexpr u32 GREY = 0x808080;
     const maths::Lights level_lights = lights_of_level();
     for_each_corner([&](Cell at) {
@@ -131,5 +127,11 @@ void light_corners(CPU*) {
     });
     choose_folds();
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/ground.inc)
+void measure_blocks(CPU* c) { measure_all_blocks(c->r[4], c->r[5], c->r[6]); }                              // ENG 800AA4B0
+void fold_squares(CPU*) { fold_squares(); }                                                                 // ENG 800A96A0
+void direct_squares(CPU*) { direct_squares(); }                                                             // ENG 800A99B4
+void light_corners(CPU*) { light_corners(); }                                                               // ENG 800A8BE0
 
 } // namespace terrain

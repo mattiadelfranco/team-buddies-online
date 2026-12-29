@@ -4,13 +4,12 @@
 
 namespace scenery_ours {
 
-u32 find(u32 place, u32 flags, u32 but_not, Which which) {
-    const Vector from = shots::vector_at(place);
+u32 find(const Vector& place, u32 flags, u32 but_not, Which which) {
     const bool nearest = which == Which::NEAREST;
     u32 found = 0, best = nearest ? ~0u : 0;
     for_each([&](u32 one) {
         if (watcher::number(one) == watcher::NO_NUMBER || one == but_not || !has(one, flags)) return;
-        const u32 distance = physics::squared(physics::way_between(shots::vector_at(one + thing::POSITION), from));
+        const u32 distance = physics::squared(physics::way_between(place_of(one), place));
         if (nearest ? distance >= best : distance <= best) return;
         found = one;
         best = distance;
@@ -18,56 +17,50 @@ u32 find(u32 place, u32 flags, u32 but_not, Which which) {
     return found;
 }
 
-// ENG 80093038 (-> a place, any of these flags, one that does not count, 1: the nearest; 0: the furthest) -> it, 0 none
-u32 find_with(CPU* c) { return find(c->r[4], c->r[5], c->r[6], c->r[7] ? Which::NEAREST : Which::FURTHEST); }
-
-// ENG 80091C64 (what was met so far or 0, -> from, -> to, -> the square of how far that is, and on the stack: one that does not
-// count, how high over each the line goes) -> what the line meets first now. Only what has a body of a shape of its own is asked
-u32 first_met(CPU* c) {
-    const u32 from = c->r[5], to = c->r[6], distance_at = c->r[7];
-    const u32 but_not = mem_read32(c->r[29] + 16), height = mem_read32(c->r[29] + 20);
-    u32 met = c->r[4];
-    const StackRoom room(c, 2 * position::SIZE);
-    const u32 line_from = room.address(), line_to = room.at(position::SIZE);
-    copy_place(line_from, from);
-    copy_place(line_to, to);
+physics::Nearest first_met(physics::Nearest so_far, const Vector& from, const Vector& to, u32 but_not, u32 height) {
+    physics::Nearest met = so_far;
     for (u32 i = 0; i < mem_read32(SPECIAL_COUNT); i++) {
         const u32 one = mem_read32(SPECIAL + 4 * i), its_body = one + thing::BODY;
-        if (one == but_not || one == met) continue;
+        if (one == but_not || one == met.thing) continue;
         const s16 level = (s16)((u32)thing::y(one) + height);
-        position::y.set(line_from, level);
-        position::y.set(line_to, level);
-        const physics::Line line = physics::line_between(shots::vector_at(line_from), shots::vector_at(line_to));
-        if (!physics::line_touches(c, line, its_body)) continue;
-        const u32 distance = physics::squared(physics::way_between(shots::vector_at(from), physics::middle_of(its_body)));
-        if (distance >= mem_read32(distance_at)) continue;
-        mem_write32(distance_at, distance);
-        met = one;
+        if (!physics::line_touches(physics::line_between({from.x, level, from.z}, {to.x, level, to.z}), its_body)) continue;
+        const u32 distance = physics::squared(physics::way_between(from, physics::middle_of(its_body)));
+        if (distance < met.distance_squared) met = {one, distance};
     }
     return met;
 }
 
-// ENG 8009205C (it, -> where someone stands on it, -> their push, -> the way they go): something that swings pushes them, the
-// more the higher they are, unless they go against it
-void push_off(CPU* c) {
-    const u32 one = c->r[4], push = c->r[6];
-    const Vector place = shots::vector_at(c->r[5]), going = shots::vector_at(c->r[7]);
+Vector pushed_off(u32 one, const Vector& place, const Vector& push, const Vector& going) {
     const s32 up = shots::apart(place.y, thing::y(one));
-    const auto pushed = [&](const Field<s16>& side, u32 axis, s32 way) {
+    const auto pushed = [&](s32 before, u32 axis, s32 way) {
         const s32 more = (s16)(scenery::lean(one, axis) * up >> 6);
         const bool against = (more < 0 && way > 0) || (more > 0 && way < 0);
-        if (!against) side.set(push, (s16)(side(push) + more));
+        return against ? before : (s16)(before + more);
     };
-    pushed(position::x, 0, going.x);
-    pushed(position::z, 1, going.z);
+    return {pushed(push.x, 0, going.x), push.y, pushed(push.z, 1, going.z)};
 }
 
-// ENG 80093158 (any of these flags) -> how many have one. The computer's units ask for beacons with it
-u32 count_with(CPU* c) {
-    const u32 flags = c->r[4] & 0xFFFF;
+u32 count_with(u32 flags) {
     u32 number = 0;
     for_each([&](u32 one) { number += watcher::number(one) != watcher::NO_NUMBER && has(one, flags); });
     return number;
+}
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/scenery.inc)
+u32 find_with(CPU* c) {                                                                                      // ENG 80093038
+    return find(shots::vector_at(c->r[4]), c->r[5], c->r[6], c->r[7] ? Which::NEAREST : Which::FURTHEST);
+}
+u32 count_with(CPU* c) { return count_with(c->r[4] & 0xFFFF); }                                             // ENG 80093158
+u32 first_met(CPU* c) {                                                                                      // ENG 80091C64
+    const u32 distance_at = c->r[7];
+    const physics::Nearest met = first_met({c->r[4], mem_read32(distance_at)}, shots::vector_at(c->r[5]), shots::vector_at(c->r[6]),
+                                           physics::argument_on_stack(c, 4), physics::argument_on_stack(c, 5));
+    mem_write32(distance_at, met.distance_squared);
+    return met.thing;
+}
+void push_off(CPU* c) {                                                                                      // ENG 8009205C
+    const u32 push = c->r[6];
+    write_vector(push, pushed_off(c->r[4], shots::vector_at(c->r[5]), shots::vector_at(push), shots::vector_at(c->r[7])));
 }
 
 } // namespace scenery_ours
