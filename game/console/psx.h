@@ -1,5 +1,7 @@
 // psx.h - internal interfaces between the native runtime modules.
 #pragma once
+#include "game/battle/match/outside_routines.h"
+#include "game/battle/teams/six_routines.h"
 #include "game/recompiled/rec.h"
 #include <cstdio>
 #include <string>
@@ -416,7 +418,7 @@ void platform_restart_shown();        // ...up to the wait for a battle (battle_
 bool platform_restart_hidden();       // this frame is on that way (gpu.cpp: the window keeps its last picture)
 u64 gpu_flips();                      // frames the game has shown so far (its display start moved)
 bool gpu_frame_flat();                // widescreen 2D: the frame shown has no 3D (shown at 4:3)
-// hud_source.cpp: which of the battle HUD's pieces the packet going to the GPU is (HUD_SRC_*, rec.h),
+// hud_source.cpp: which of the battle HUD's pieces the packet going to the GPU is (HUD_SRC_*, hud_routines.h),
 // set by sched.cpp around each packet of a list; gpu.cpp leaves such a primitive out
 extern int g_hud_src, g_hud_src_kind; // g_hud_src_kind: a counter's, 0 health, 1 ammo, 3 a mission's
 extern int g_hud_mark; // the packet is part of a marker over a unit (the target ring): which one, 0 none. Drawn, as the world's

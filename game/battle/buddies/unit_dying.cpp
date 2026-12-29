@@ -1,4 +1,5 @@
 // unit_dying.cpp - the rewrite's units family: how a unit that has died goes: it swells and bursts, and its hands fly away.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
 #include "units.h"

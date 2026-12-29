@@ -4,6 +4,7 @@
 //
 // Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
 #include "game/battle/memory/battle_storage.h"
+#include "game/battle/weapons/weapon_routines.h"
 #include "game/data/disc_files.h"
 #include "game/battle/memory/lists.h"
 #include "game/recompiled/region.h"

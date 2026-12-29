@@ -4,6 +4,7 @@
 // back one by one but the last block of an end; whole loads go back together, to where their end stood when it was marked.
 #pragma once
 #include "game/recompiled/rec.h"
+#include "storage_routines.h"
 
 namespace battle_storage {
 

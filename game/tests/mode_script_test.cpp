@@ -1,5 +1,6 @@
 // mode_script_test.cpp - test harness: the cases on which the routines of mode_lists.cpp, mode_script.cpp and mode_load.cpp are
 // compared with the game's own (routine_test.h). A script is made up for each case, in the record of a thing that is in the battle.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"

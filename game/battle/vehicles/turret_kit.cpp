@@ -10,6 +10,8 @@
 // A turret from a crate fights for the team that broke the crate: the game gives a team only to the ones placed on the
 // map, and one without shoots at everybody, its builder first.
 // The kit is a crate of the game's pool; its flags (+184) hold what is in it, in bits a red crate leaves unused.
+#include "game/battle/crates/big_pad_routines.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/console/psx.h"

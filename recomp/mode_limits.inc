@@ -1,4 +1,4 @@
-    // Lists of a match's rules with room for four, which go on elsewhere from the fifth on (game/recompiled/rec.h, match_list_place).
+    // Lists of a match's rules with room for four, which go on elsewhere from the fifth on (rule_routines.h, match_list_place).
     // The actions a level does as it starts: the loader keeps their numbers on its stack, and reads the level's file there
     {"ENG", 0x8006FFFCu, "c->r[7] + c->r[4]", "start_action_place(c->r[7], c->r[4], c->r[17])"},
     {"ENG", 0x800701E8u, "c->r[18] + c->r[2]", "start_action_place(c->r[18], c->r[2], c->r[17])"},

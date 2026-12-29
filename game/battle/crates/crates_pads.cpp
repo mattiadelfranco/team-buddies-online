@@ -9,6 +9,7 @@
 // and on a custom level's pads of 3 x 3 squares only piles in line join, more than two can become one at a time, and the
 // long piles give toys of their own (big_pad.cpp).
 #include "game/battle/sounds/battle_sounds.h"
+#include "big_pad_routines.h"
 #include "crates.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/console/psx.h"

@@ -1,8 +1,11 @@
 // battle_load.cpp - the rewrite's battle family: a battle is loaded. All it needs is read from the disc, the level is laid
 // out, and everything that counts, moves or is drawn is set back to its start. It says how far it is (loading_progress.h).
+#include "battle_routines.h"
 #include "loading_progress.h"
+#include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/battle_storage.h"
 #include "pictures.h"
+#include "game/battle/weapons/weapon_routines.h"
 #include "game/data/disc_files.h"
 #include "game/hud/big_word.h"
 #include "game/battle/memory/game_records.h"

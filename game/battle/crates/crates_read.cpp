@@ -5,6 +5,8 @@
 // for each routine of the game they replace: it takes its arguments from the registers r4 to r7 and gives its result in
 // r2, as the game's code expects.
 #include "crates.h"
+#include "game/battle/ai/ai_routines.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
