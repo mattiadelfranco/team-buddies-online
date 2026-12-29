@@ -286,3 +286,23 @@ TIN_DARK = paint(104, 102, 108, 0.7)
 TIN_LIGHT = paint(230, 230, 230, 0.62)
 MECH_YELLOW = paint(210, 204, 14, 0.6)
 MECH_DOOR = paint(108, 106, 128, 0.64)
+
+# the last ones: the biplane's crew, glass towers, mittens
+JACKET = paint(28, 92, 32)                # the crew of the biplane
+JACKET_DARK = paint(12, 44, 18)
+SCARF = paint(226, 206, 20, 0.66)
+SCARF_EDGE = paint(142, 66, 14)
+HAT_BLACK = paint(24, 24, 28, 0.8)
+HAT_SHEEN = paint(66, 68, 80, 0.8)
+TOWER_GLASS = paint(44, 60, 92, 0.66)     # the towers' panes, their rims and the light on them
+TOWER_RIM = paint(84, 92, 168, 0.66)
+TOWER_LIGHT = paint(196, 196, 214, 0.7)
+TOWER_YELLOW = paint(226, 208, 18, 0.64)
+TOWER_OCHRE = paint(150, 104, 10, 0.66)
+TOWER_PALE = paint(246, 236, 130, 0.7)
+TOWER_GREY = paint(176, 176, 194, 0.64)
+TOWER_WHITE = paint(232, 232, 240, 0.7)
+SKY_DARK = paint(70, 84, 142, 0.8)        # their skylights
+SKY_MIDDLE = paint(112, 118, 186, 0.8)
+SKY_LIGHT = paint(182, 182, 214, 0.8)
+MITTEN = paint(212, 14, 10, 0.6)

@@ -79,6 +79,13 @@ def ball(look, at, r, sides=24):
     return turned_on(look, "y", at, [(-r, r), (r, r)], r, sides, steps=8)
 
 
+def patch(look, place, across, up, columns=4, rows=4):
+    """A piece of a round thing's skin. place(turn, height) gives a point of it and the way out there; across, up: from where to where"""
+    grid = [[place(across[0] + (across[1] - across[0]) * c / columns, up[0] + (up[1] - up[0]) * r / rows) for c in range(columns + 1)] for r in range(rows + 1)]
+    quads = [(grid[r][c], grid[r][c + 1], grid[r + 1][c + 1], grid[r + 1][c]) for r in range(rows) for c in range(columns)]
+    return Piece(look, [([p for p, _ in three], [n for _, n in three]) for a, b, c, d in quads for three in ((a, b, c), (a, c, d))])
+
+
 def disc(u, v, w, h=None, n=16):
     """The outline of a round or oval thing"""
     h = w if h is None else h
