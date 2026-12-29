@@ -4,11 +4,14 @@
 // A weapon set (weapon_set.cpp) can change how a weapon's shots are thrown, and which of the game's shots one is taken for.
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
+#include "game/battle/maths/calculations.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/physics/physics.h"
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/vehicles/vehicles.h"
+#include "game/recompiled/region.h"
 #include "shots.h"
 #include "weapon_routines.h"
-#include "game/battle/maths/calculations.h"
-#include "game/recompiled/region.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -16,24 +19,13 @@ namespace shots {
 namespace {
 
 // ---- the game's routines used here, with what they take
-const u32 ROUTINE_SEAT_OF = ra(0x800F3170u);       // (a vehicle, a unit): its seat's number, -1 none
 const u32 ROUTINE_TURN_OF_ANGLES = ra(0x800B1000u); // (-> three angles, -> the 3 x 3 matrix to make of them)
 const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);    // (): the record of a new effect, 0 when there are too many
 const u32 ROUTINE_MAKE_GLOW = ra(0x8008E3D8u);     // (an effect, the thing it stays with, ...): the effect
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);     // (): the record of a small effect, 0 when there are too many
 const u32 ROUTINE_MAKE_BURST_OF_LIGHT = ra(0x800871F0u); // (a small effect, how it looks, -> its place, its size, 0)
-const u32 ROUTINE_NEW_DRAWN = ra(0x800ADA68u);     // (): the record of what is drawn for a thing
-const u32 ROUTINE_MAKE_DRAWN = ra(0x800ADAD8u);    // (what is drawn, what kind of thing it is for, which of that kind)
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (-> a place)
-const u32 ROUTINE_BODY_RADIUS = ra(0x80081428u);   // (a body)
 // ours, each of them a routine of the game's too
-const u32 ROUTINE_TAKE_PLACE = ra(0x80106E34u);
-const u32 ROUTINE_MAKE_SHOT = ra(0x8010779Cu);     // (where, whether the battle is to know of it)
-const u32 ROUTINE_MAKE_PUDDLE = ra(0x8010E1A0u);   // the same
-const u32 ROUTINE_ANGLES_TO_LOOK_ALONG = ra(0x8010A73Cu);
-const u32 ROUTINE_CHOOSE_PREY = ra(0x8010852Cu);   // (a shot): a thing, 0 none
-const u32 ROUTINE_PLACE_BODY = ra(0x8010B7E0u);
-const u32 ROUTINE_STRIKE_AT_ONCE = ra(0x8010C390u); // (a shot that is a beam)
 
 const u32 SHOTS_LIST = ra(0x801198F8u);
 const u32 SHOT_TYPES = ra(0x8011A698u);            // for each row of PROJECTILES.BIN, -> the type made of it
@@ -47,15 +39,8 @@ u32 number_of(u32 the_shot) { return shot_type::number(shot::type(the_shot)) & 0
 
 // ---- leaving a weapon
 // Whether the shots of a weapon leave level, however the weapon is held: grenades, bombs and the like
-bool leaves_level(CPU* c, u32 weapon_numbers) {
-    constexpr u32 V0 = 2, S4 = 20;                 // where weapon_set_thrown finds the number and the weapon
-    const CPU before = *c;
-    c->r[S4] = weapon_numbers;
-    c->r[V0] = weapon::number(weapon_numbers);
-    weapon_set_thrown(c);
-    const u32 number = c->r[V0];
-    *c = before;
-    switch (number) {
+bool leaves_level(u32 weapon_number) {
+    switch (weapon_set_thrown_as(weapon_number)) {
     case 2: case 5: case 51: case 54: case 58: case 59: case 62: case 63: case 67: case 68: case 71: case 72: case 75: case 76:
         return true;
     default:
@@ -76,8 +61,8 @@ s32 pace_of_shooter(CPU* c, u32 who, u32 held) {
     }
     const u32 ride = unit::vehicle(who);
     if (!ride) return unit::pace(who);
-    const u32 seat = call_game(c, ROUTINE_SEAT_OF, ride, who);
-    return pace_along(ride, vehicle::seat_facing(ride, seat));
+    const s32 seat = vehicles_ours::seat_of(ride, who);
+    return pace_along(ride, vehicle::seat_facing(ride, (u32)seat));
 }
 
 // a part of a velocity; the game rounds what is a little below nothing to nothing
@@ -91,7 +76,7 @@ void aim(CPU* c, u32 the_shot, u32 who, u32 held, s32 aside) {
     const u32 numbers = weapon::type(held);
     s32 pace = pace_of_shooter(c, who, held);
     s32 tilt = (s32)weapon_type::tilt(numbers);
-    if (leaves_level(c, numbers)) tilt = pace = 0;
+    if (leaves_level(weapon::number(numbers))) tilt = pace = 0;
     if (known_as(shot::type(the_shot), ShotAspect::BEHAVIOUR) == WAVING) {
         const s32 now = (s32)mem_read32(CLOCK);
         aside = cosine(now * 128) >> 4;
@@ -110,8 +95,8 @@ void aim(CPU* c, u32 the_shot, u32 who, u32 held, s32 aside) {
 
 // its model looks where it goes; models stand upright, so a quarter of a turn is taken off
 void turn_model(CPU* c, u32 the_shot) {
-    const u32 heading_at = shot::heading.at(the_shot, 0), angles_at = shot::angles.at(the_shot, 0);
-    call_game(c, ROUTINE_ANGLES_TO_LOOK_ALONG, the_shot, mem_read32(heading_at), mem_read32(heading_at + 4), angles_at);
+    const u32 angles_at = shot::angles.at(the_shot, 0);
+    write_angles_to_look_along(get(shot::heading, the_shot), angles_at);
     mem_write16(angles_at, (u16)(mem_read16(angles_at) - QUARTER_TURN));
     mem_write16(angles_at + 2, (u16)((QUARTER_TURN - mem_read16(angles_at + 2)) & (ONE - 1)));
     call_game(c, ROUTINE_TURN_OF_ANGLES, angles_at, shot::turned.at(the_shot, 0));
@@ -123,11 +108,11 @@ void give_model(CPU* c, u32 the_shot) {
     const u32 type = shot::type(the_shot);
     if (known_as(type, ShotAspect::DRAWN_AS) == WITHOUT_MODEL || shot_type::beam(type) || shot_type::seeks_aside(type)) return;
     weapon_set_place_shot_model(number_of(the_shot));
-    const u32 drawn = call_game(c, ROUTINE_NEW_DRAWN);
+    const u32 drawn = figures::take_figure();
     const u32 kind = kind_of_thing(c, the_shot);
     drawn_thing::mesh.set(drawn, 0);
     drawn_thing::figure.set(drawn, 0);
-    call_game(c, ROUTINE_MAKE_DRAWN, drawn, kind, number_of(the_shot));
+    figures::draw_as(drawn, kind, number_of(the_shot));
     shot::model.set(the_shot, drawn);
 }
 
@@ -180,8 +165,7 @@ u32 angle_between(s32 count) {
 
 u32 new_child(CPU* c, u32 child_type) {
     if (game_list::used(SHOTS_LIST) >= shots_most()) return 0;
-    const u32 maker = shot_type::kind(child_type) == shot_type::PUDDLE ? ROUTINE_MAKE_PUDDLE : ROUTINE_MAKE_SHOT;
-    return call_game(c, maker, call_game(c, ROUTINE_TAKE_PLACE), 1);
+    return shot_type::kind(child_type) == shot_type::PUDDLE ? make_puddle(c, take_place(), true) : make(c, take_place(), true);
 }
 
 // one of the shots that another bursts into
@@ -197,7 +181,7 @@ void send_child(CPU* c, u32 parent, u32 child_type, const Vector& ahead, u32 ang
     const u32 from = shot::place.at(parent, 0), to = shot::place.at(child, 0);
     mem_write32(to, mem_read32(from));                     // two words, as everywhere the game copies a place
     mem_write32(to + 4, mem_read32(from + 4));
-    call_game(c, ROUTINE_PLACE_BODY, child);
+    place_body(c, child);
     shot::weapon.set(child, shot::weapon(parent));
 }
 
@@ -212,11 +196,8 @@ void show_burst(CPU* c, u32 child_type, u32 place_at) {
 
 }
 
-// GAME 8010B81C: a shot that was made and launched leaves the weapon in its owner's hands.
-// in: the shot, the angle it leaves at to one side
-void leave_weapon(CPU* c) {
-    const u32 the_shot = c->r[4];
-    const s32 aside = (s16)c->r[5];
+// A shot that was made and launched leaves the weapon in its owner's hands.
+void leave_weapon(CPU* c, u32 the_shot, s32 aside) {
     const u32 who = shot::owner(the_shot), held = unit::in_hand(who), type = shot::type(the_shot);
     const u32 place_at = shot::place.at(the_shot, 0), last_at = shot::last_place.at(the_shot, 0);
     for (u32 word = 0; word < 8; word += 4) {
@@ -230,19 +211,17 @@ void leave_weapon(CPU* c) {
     if (give_glow(c, the_shot)) clear_flag(shot::body_flags, the_shot, shot::SHOWN);
     else give_model(c, the_shot);
     if (shot_type::beam(type)) {
-        call_game(c, ROUTINE_STRIKE_AT_ONCE, the_shot);
+        strike_at_once(c, the_shot);
         clear_flag(shot::body_flags, the_shot, shot::SHOWN);
     }
     if (shot_type::kind(type) == shot_type::SEEKER) {
-        shot::prey.set(the_shot, call_game(c, ROUTINE_CHOOSE_PREY, the_shot));
+        shot::prey.set(the_shot, choose_prey(c, the_shot));
         shot::choose_again.set(the_shot, (s16)shot_type::choose_every(type));
     }
 }
 
-// GAME 8010CBE8: the end of a shot that bursts into others: they leave in a half circle before it, or a puddle stays.
-// in: the shot
-void burst(CPU* c) {
-    const u32 the_shot = c->r[4];
+// The end of a shot that bursts into others: they leave in a half circle before it, or a puddle stays.
+void burst(CPU* c, u32 the_shot) {
     const u32 type = shot::type(the_shot), place_at = shot::place.at(the_shot, 0);
     if (shot_type::child(type) < 0) return;
     play_sound(sounds::BURST, the_shot);
@@ -252,7 +231,7 @@ void burst(CPU* c) {
     const u32 child_type = mem_read32(SHOT_TYPES + (u32)shot_type::child(type) * 4);
     const bool all_light = shot_type::seeks_aside(child_type);
     const s32 height = shot::place(the_shot, 1) - ground;
-    const s32 radius = (s32)call_game(c, ROUTINE_BODY_RADIUS, the_shot + thing::BODY);
+    const s32 radius = physics::radius_of(the_shot + thing::BODY);
     constexpr s32 CLEAR_OF_GROUND = 64;
     u32 speed = shot_type::top_speed(child_type);
     if (height + radius >= 0) shot::place.set(the_shot, 1, (s16)(ground - (radius + CLEAR_OF_GROUND)));
@@ -270,5 +249,9 @@ void burst(CPU* c) {
         show_burst(c, child_type, place_at);
     }
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/shots.inc)
+void leave_weapon(CPU* c) { leave_weapon(c, c->r[4], (s16)c->r[5]); }  // GAME 8010B81C
+void burst(CPU* c) { burst(c, c->r[4]); }                              // GAME 8010CBE8
 
 }

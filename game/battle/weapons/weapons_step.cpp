@@ -16,11 +16,6 @@ namespace {
 // ---- the game's routines used here, with what they take
 const u32 ROUTINE_GIVE_AMMO = ra(0x80077BD4u);    // (a unit or a vehicle, how much)
 const u32 ROUTINE_ENTER_SECTOR = ra(0x80075994u); // (a thing, 0): it is in the list of the sector it is over now
-const u32 ROUTINE_STEP = ra(0x80105518u);         // (a weapon): `step` below. 0: it is to end
-const u32 ROUTINE_FIRE = ra(0x80104C8Cu);         // (a weapon): weapons_fire.cpp. 1: it has shot
-const u32 ROUTINE_PLACE_MUZZLE = ra(0x80106218u); // (a weapon): weapons_aim.cpp, as the next two
-const u32 ROUTINE_PULL_IN = ra(0x80106758u);
-const u32 ROUTINE_SHOW_READY = ra(0x80106B44u);
 
 void count_down(const Field<u16>& steps, u32 the_weapon) {
     if (steps(the_weapon)) steps.set(the_weapon, (u16)(steps(the_weapon) - 1));
@@ -45,7 +40,7 @@ void step_of_armageddon(CPU* c, u32 the_weapon) {
         count_down(weapon::countdown, the_weapon);
         if (!weapon::countdown(the_weapon)) {
             call_game(c, ROUTINE_GIVE_AMMO, weapon::owner(the_weapon), weapon_type::ammo_a_shot(type));
-            call_game(c, ROUTINE_FIRE, the_weapon);
+            fire(c, the_weapon);
         }
     }
     if (weapon::long_sound(the_weapon)) move_sound(the_weapon);
@@ -71,7 +66,7 @@ void step_of_sound(u32 the_weapon) {
     if (!owner || !unit::ammo(owner) || weapon::pause(the_weapon)) weapon::sound_ends.set(the_weapon, 1);
 }
 
-void step_of_waits(CPU* c, u32 the_weapon) {
+void step_of_waits(u32 the_weapon) {
     if (!weapon::countdown(the_weapon)) {
         count_down(weapon::pause, the_weapon);
         return;
@@ -122,41 +117,42 @@ void show_as_owner(CPU* c, u32 the_weapon) {
 
 }
 
-// GAME 801030CC: the step of all the weapons of the battle. One that says it is over ends.
-void step_all(CPU* c) {
+void step_every_weapon(CPU* c) {
     for (u32 place = game_list::first(LIST); place != game_list::END; place = game_list::next(LIST, place)) {
         const u32 the_weapon = mem_read32(RECORDS_AT) + place * weapon::SIZE;
-        if (!call_game(c, ROUTINE_STEP, the_weapon)) call_method(c, weapon::routines(the_weapon), END, the_weapon, END_FOR_GOOD);
+        step(c, the_weapon);
     }
 }
 
-// GAME 80105518: the step of one.
-// in: the weapon. out: 1, it goes on
-u32 step(CPU* c) {
-    const u32 the_weapon = c->r[4], owner = weapon::owner(the_weapon);
+// The step of one.
+void step(CPU* c, u32 the_weapon) {
+    const u32 owner = weapon::owner(the_weapon);
     if (number_of(the_weapon) == ARMAGEDDON_BARREL && owner) {
         step_of_armageddon(c, the_weapon);
-        return 1;
+        return;
     }
     step_of_sound(the_weapon);
-    step_of_waits(c, the_weapon);
+    step_of_waits(the_weapon);
 
     bool may_leave = true;
     if (owner && person_of_owner(c, the_weapon) == WALKS) {
         may_leave = move_has_come_so_far(the_weapon);
         if (weapon::fires(the_weapon) && waits_for_move(the_weapon) && move_was_dropped(owner)) weapon::fires.set(the_weapon, 0);
     }
-    if (weapon::fires(the_weapon) && (may_leave || !waits_for_move(the_weapon)) && call_game(c, ROUTINE_FIRE, the_weapon))
+    if (weapon::fires(the_weapon) && (may_leave || !waits_for_move(the_weapon)) && fire(c, the_weapon))
         weapon::fires.set(the_weapon, 0);
     end_burst(c, the_weapon);
     weapon::waits.set(the_weapon, (u16)(weapon::countdown(the_weapon) + weapon::pause(the_weapon)));
 
     show_as_owner(c, the_weapon);
-    call_game(c, ROUTINE_PLACE_MUZZLE, the_weapon);
-    call_game(c, ROUTINE_PULL_IN, the_weapon);
-    if (weapon::pause(the_weapon) == 1 && number_of(the_weapon) == BOSS_WEAPON) call_game(c, ROUTINE_SHOW_READY, the_weapon);
+    place_muzzle(c, the_weapon);
+    pull_in(c, the_weapon);
+    if (weapon::pause(the_weapon) == 1 && number_of(the_weapon) == BOSS_WEAPON) show_ready(c, the_weapon);
     call_game(c, ROUTINE_ENTER_SECTOR, the_weapon, 0);
-    return 1;
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/weapons.inc)
+void step_all(CPU* c) { step_every_weapon(c); }   // GAME 801030CC
+u32 step(CPU* c) { step(c, c->r[4]); return 1; }  // GAME 80105518
 
 }

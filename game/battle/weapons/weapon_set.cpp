@@ -784,13 +784,13 @@ static std::vector<int> vehicle_icons(u32 file) {
     return icons;
 }
 
-// ENG 80073FE4 (a0: TOYS.BIN: class, number in its class, picture) makes the game's table of toys. A weapon toy of the
+// The game's table of toys is about to be made from TOYS.BIN (class, number in its class, picture). A weapon toy of the
 // game's becomes the set's weapon, a vehicle's the set's vehicle, with its picture.
-void weapon_set_toys(CPU* c) {
+void weapon_set_change_toys(u32 file) {
     folders_back();   // a battle begins: the index as the game has it
     const Toys* toys = toys_now();
     if (!toys) return;
-    const u32 file = c->r[4], count = mem_read32(file);
+    const u32 count = mem_read32(file);
     const std::vector<int> icons = vehicle_icons(file);   // before any toy is changed
     for (const auto& [id, toy] : *toys) {
         const u32 at = file + FILE_TOYS + FILE_TOY_BYTES * (u32)id;
@@ -810,6 +810,7 @@ void weapon_set_toys(CPU* c) {
         if (icon >= 0) mem_write32(at + FILE_ICON, (u32)icon);
     }
 }
+void weapon_set_toys(CPU* c) { weapon_set_change_toys(c->r[4]); }   // ENG 80073FE4
 
 std::map<int, PowerupToy> weapon_set_powerups() {
     std::map<int, PowerupToy> out;
@@ -818,9 +819,9 @@ std::map<int, PowerupToy> weapon_set_powerups() {
     return out;
 }
 
-// The end of ENG 800742E8, which gives the toys of the battle their names in the game's language, 32 bytes each
+// After the game has given the toys of the battle their names in the game's language, 32 bytes each
 // (+16 of a toy's 24 bytes in the table at ENG 800BE820): the set's names over them.
-void weapon_set_names_end(CPU*) {
+void weapon_set_name_toys() {
     const Toys* toys = toys_now();
     if (!toys) return;
     const u32 table = mem_read32(ra(0x800BC32Cu)), count = mem_read32(ra(0x800BC328u)), setting = mem_read32(ra(0x8004A9C4u));
@@ -834,6 +835,7 @@ void weapon_set_names_end(CPU*) {
         for (size_t i = 0; i <= text.size(); i++) mem_write8(name + (u32)i, (u8)text.c_str()[i]);
     }
 }
+void weapon_set_names_end(CPU*) { weapon_set_name_toys(); }   // the end of ENG 800742E8
 
 // A weapon's model in hand, its Buddy's poses and its toy's files are a folder of BUDDIES.DAT, entry FOLDER_ENTRY + the
 // first number of the weapon's record. The game has more folders than weapons that use them. For a weapon the set gives
@@ -889,15 +891,19 @@ void weapon_set_weapon_end(CPU* c) {   // the end of GAME 801044B4 (a2 the weapo
     weapon_type::flags.set(type, weapon_set_marks(weapon::number(type), weapon_type::flags(type)));
 }
 
-// GAME 8010BA54, where a shot leaves (s4 the weapon, v0 its number): the game throws the shots of some weapons, the
-// grenades' and the like, at the weapon's own angle whatever the aim's height, and picks them by number. v0 becomes
-// the grenades' number for a weapon the set has thrown, and one that is not thrown for a weapon it has not.
-void weapon_set_thrown(CPU* c) {
-    const std::vector<Change>* changes = changes_of(false, (int)weapon::number(c->r[20]));
-    if (!changes) return;
-    if (const int like = like_of(changes); like >= 0) c->r[2] = (u32)like;   // a new weapon: as the one it is like, unless the set says
-    for (const Change& ch : *changes) if (ch.word == THROWN) c->r[2] = ch.value ? 2u : 0u;
+// The game throws the shots of some weapons, the grenades' and the like, at the weapon's own angle whatever the aim's
+// height, and picks them by number: the grenades' for a weapon the set has thrown, and one that is not thrown for a weapon
+// it has not.
+u32 weapon_set_thrown_as(u32 number) {
+    constexpr u32 GRENADES = 2, NOT_THROWN = 0;
+    const std::vector<Change>* changes = changes_of(false, (int)number);
+    if (!changes) return number;
+    if (const int like = like_of(changes); like >= 0) number = (u32)like;   // a new weapon: as the one it is like, unless the set says
+    for (const Change& ch : *changes) if (ch.word == THROWN) number = ch.value ? GRENADES : NOT_THROWN;
+    return number;
 }
+// where a shot leaves: s4 the weapon's type, v0 its number
+void weapon_set_thrown(CPU* c) { c->r[2] = weapon_set_thrown_as(weapon::number(c->r[20])); }   // GAME 8010BA54
 
 // The same for a shot, from its record in PROJECTILES.BIN and its class word
 ShotRow weapon_set_shot_row(u32 number, const ShotRow& of_disc) {
