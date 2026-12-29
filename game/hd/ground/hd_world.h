@@ -46,11 +46,8 @@ void hd_model_spot(u32 lo, u32 hi); // of the story map: a part that another rou
 void hd_model_forget(u32 lo, u32 hi);
 void hd_model_list();          // a list goes out
 int hd_model_of(u32 addr);     // the model this packet is a face of, -1
-enum class HdArm { NO, FIRST, AMID, BELT, LAST, STUCK, GROUND }; // when it is drawn: before all else that stands on it, in the middle of the game's faces, in two halves around a body, after them all (a turret's body), as one with the body before it (its barrel)
+enum class HdArm { NO, FIRST, AMID, BELT, GROUND }; // when it is drawn: before all else that stands on it, in the middle of the game's faces, in two halves around a body
 HdArm hd_model_arm(int which); // ... is one of hd_arms.cpp's
-struct HdLimb { u32 lo, hi; double up; bool seated; }; // a part of any model: its packets; its height in a turret; the trunk of a buddy sitting there
-std::vector<HdLimb> hd_model_limbs(int turret);
-bool hd_model_joined(int which); // a barrel: it is drawn with its body, which is `which` - 1
 void hd_model_sent();
 // The parts of the buddies that come with the game's packets, in the order that hd_order.h finds
 struct HdTurn { int which; size_t at; HdPacket::Turn turn; int cut = -1; }; // at: the place in the list, by its packets; cut: which piece, -1: all of it
@@ -83,11 +80,7 @@ int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by);   /
                                              // `which` -1, a mesh without a drawing (a shot in flight, fired by that weapon or -1): the set's own for it, or -1
 int hd_arm_of_vehicle(u32 hash, u32 object); // the weapon set's own model for that mesh of a new vehicle's, -1
 bool hd_arm_textured(int which);             // it has a picture on it: it cannot be cut, and needs not be
-// stuck: another one's triangles as this gave them; they are cut where they go through this one, and each piece drawn at its place
-bool hd_arm_draw(int which, const HdArmView& view, HdShown& out, const std::vector<HdVertex>* stuck = nullptr);
-void hd_arm_under(int which, const HdArmView& view, std::vector<HdVertex>& tris, std::vector<HdVertex>& under); // those under a turret's body go there
-bool hd_arm_hood(int which, const HdArmView& view, std::vector<HdVertex>& tris); // only what is in front of who sits in it stays; false: from there it hides nothing of them
-double hd_arm_up(int which, const double (&at)[3]);
+bool hd_arm_draw(int which, const HdArmView& view, HdShown& out);
 struct HdArmDot { float at[3], n[3], area; };
 const std::vector<HdArmDot>& hd_arm_dots(int which); // spread over all its faces, each for as much of them
 
