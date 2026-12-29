@@ -1,7 +1,6 @@
 // spu.cpp - Sound Processing Unit: 24 ADPCM voices, ADSR, reverb, CD audio mixing.
 #include "psx.h"
-#include "game/audio/battle_music.h"
-#include "game/audio/battle_voices.h"
+#include "game/audio/battle_sound.h"
 #include "game/online/snapshot.h"
 #include <algorithm>
 #include <cmath>
@@ -250,22 +249,17 @@ static s32 cubic(const Voice& v, s32 frac) {
 void spu_tick(int samples) {
     static std::vector<s16> out;
     static std::vector<s16> cd;
-    static std::vector<s32> heard, battle;
+    static std::vector<s32> battle;
     out.resize(samples * 2);
     cd.resize(samples * 2);
-    heard.resize(samples * 2);
     battle.assign(samples * 2, 0);
-    battle_voices_add(battle.data(), samples);
-    cd_get_audio(cd.data(), heard.data(), samples);
-    battle_music_add(heard.data(), samples);
+    battle_sound_add(battle.data(), samples);
+    cd_get_audio(cd.data(), samples);
     u16 cnt = spucnt();
     u32 pmon = R(0x190) | ((u32)R(0x192) << 16);
     u32 non = R(0x194) | ((u32)R(0x196) << 16);
     u32 eon = R(0x198) | ((u32)R(0x19A) << 16);
     const bool smooth = g_settings.smooth_sound;
-    // online the game's own levels are the match's: each player's are these (the battle's menu, online_pause.cpp)
-    const bool own = netplay_active();
-    const int fx = own ? g_settings.effects_volume : 100, music = own ? g_settings.music_volume : 100;
     for (int n = 0; n < samples; n++) {
         // noise generator
         int nshift = (cnt >> 10) & 0xF, nstep = ((cnt >> 8) & 3) + 4;
@@ -312,10 +306,6 @@ void spu_tick(int samples) {
                 if (++v.buf_pos >= 28) { next_block(v, i); if (v.phase == PH_OFF) break; }
             }
         }
-        // the settings' effects and music levels: what is heard only (the reverb's input and the capture buffers,
-        // which the game can read, keep the emulated samples)
-        l = (l + battle[n * 2]) * fx / 100;
-        r = (r + battle[n * 2 + 1]) * fx / 100;
         // CD audio input
         s32 cl = cd[n * 2], cr = cd[n * 2 + 1];
         *(s16*)(s_ram + 0x000 + s_capture_pos) = (s16)cl;
@@ -323,18 +313,20 @@ void spu_tick(int samples) {
         s_capture_pos = (s_capture_pos + 2) & 0x3FF;
         if (cnt & 1) {
             s32 xl = (cl * (s16)R(0x1B0)) >> 15, xr = (cr * (s16)R(0x1B2)) >> 15;
-            l += (s32)(((s64)heard[n * 2] * (s16)R(0x1B0)) >> 15) * music / 100;
-            r += (s32)(((s64)heard[n * 2 + 1] * (s16)R(0x1B2)) >> 15) * music / 100;
+            l += xl;
+            r += xr;
             if (cnt & 4) { rl += xl; rr += xr; }
         }
         // reverb at 22.05 kHz
         s_rev_phase = !s_rev_phase;
         if (s_rev_phase) reverb(std::clamp(rl, -32768, 32767), std::clamp(rr, -32768, 32767));
-        l += s_rev_out_l * fx / 100;
-        r += s_rev_out_r * fx / 100;
+        l += s_rev_out_l;
+        r += s_rev_out_r;
         l = (l * vol(R(0x180))) >> 15;
         r = (r * vol(R(0x182))) >> 15;
         if (!(cnt & 0x4000) || !(cnt & 0x8000)) l = r = 0;
+        l += battle[n * 2];                          // which the port plays itself, past the chip
+        r += battle[n * 2 + 1];
         if (g_settings.volume <= 100) {
             l = l * g_settings.volume / 100;
             r = r * g_settings.volume / 100;

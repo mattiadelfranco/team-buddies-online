@@ -11,5 +11,5 @@ Everything here is drawn by this project; no picture, model or code of the game 
 - `shapes_<group>.dat`: our own models of vehicles and other things, in the same format, written by `tools/hd_shapes.py` from
   `tools/shapes/models/<group>.py`.
 - `menu-*.png`: the pictures of three of the home screen's buttons, modelled and rendered by `tools/home_art.cpp`; used in both looks.
-- `music-menu.mp3`, `music-worlds.mp3`: the songs of the menus (and the launcher, which has it built in) and of the story's level
-  selection, composed by mattiadelfranco; played in both looks (`game/audio/menu_music.cpp`).
+- `music-menu.mp3`: the launcher's song, built in it, composed by mattiadelfranco. That of the story's level selection is on the story's
+  branch, `stable-0.19`.
