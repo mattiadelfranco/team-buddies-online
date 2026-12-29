@@ -3293,7 +3293,7 @@ static void battle_section(Rc r, const RoomView& v) {
         return;
     }
     if (!c.have) { // online its game tells them; offline the run that reads the disc for the maps' pictures
-        if (v.solo && s_pics_state == 0) { wait(T(L"The battles on your disc couldn't be read. Send us teambuddies.log on Discord.")); return; }
+        if (v.solo && s_pics_state == 0) { wait(T(L"The battles couldn't be read. Install the game again.")); return; }
         const bool late = !v.solo && plat::ticks_ms() - s_room_at > 40000;
         wait(late ? T(L"Still the same? Send us teambuddies.log on Discord.") : T(L"Reading the game's battles..."));
         return;
@@ -4738,7 +4738,7 @@ static void page_maps() {
     if (map_card(ID_ED_AI, {x + 16 + 2 * (tw + 10), 168, tw, 76}, T(L"With AI"), T(L"Say what you want, an AI makes it."), "ai", can_edit)) ed_new_ai();
     float y = 276; // under the board
     if (!ed_disc_ok()) { // why the cards are off
-        const std::wstring why = T(L"Choose your disc, down in the corner, to make and play maps.");
+        const std::wstring why = T(L"The level editor still needs your disc: choose it on the Story Mode page. Playing maps doesn't.");
         const Rc r = {x, y, w, 44};
         look::board(r, 12);
         icon(ic::info, {r.x + 16, r.y, 20, r.h - 5}, col::tertiary);
@@ -4969,7 +4969,7 @@ static void page_weapons() {
         const Rc r = {x, y, w, 44};
         look::board(r, 12);
         icon(ic::info, {r.x + 16, r.y, 20, r.h - 5}, col::tertiary);
-        text(T(L"Choose your disc, down in the corner, to make and play weapons."), {r.x + 48, r.y, r.w - 60, r.h - 5}, F_BODY_SMALL, col::on_surface);
+        text(T(L"The workshop still needs your disc: choose it on the Story Mode page. Playing with weapons doesn't."), {r.x + 48, r.y, r.w - 60, r.h - 5}, F_BODY_SMALL, col::on_surface);
         y += 56;
     }
     if (editor_strip({x, y, w, 56})) y += 66;
@@ -4998,7 +4998,7 @@ static void page_weapons() {
     y += 46;
     look::use_ground();
     const std::wstring say = s_weapons_tab == 0 ? T(L"Always here for you. To play with one, put it in a set, or in the crates of a level of yours in the level editor.")
-                           : room_battles().toy_names.empty() ? T(L"One moment: the launcher is reading from your disc what the crates can build.")
+                           : room_battles().toy_names.empty() ? T(L"One moment: the launcher is reading what the crates can build.")
                                                               : T(L"Pick one in Offline Battle or in a room you host, under Toys. Everyone in the room plays with it.");
     text(say, {x, y, w, 40}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
     y += text_height(say, F_BODY_SMALL, w) + 10;
