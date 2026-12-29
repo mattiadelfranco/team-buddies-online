@@ -7,7 +7,6 @@
 #include "game/data/archive.h"
 #include "game/data/battle_maps.h"
 #include "game/data/disc_files.h"
-#include "game/data/disc_texts.h"
 #include "shared/tbmap.h"
 #include <algorithm>
 
@@ -79,7 +78,7 @@ std::vector<BattleOffered> battles_of_made(u32 made_from) {
     return battles;
 }
 
-// A name or a word of the game goes in a line without what separates them there
+// The name of a level goes in a line without what separates them there
 std::string in_a_line(const std::string& words) {
     std::string out;
     for (const char ch : words) out += ch == ' ' || ch == '|' || ch == '/' || ch == '\n' ? '_' : ch;
@@ -98,19 +97,19 @@ std::string map_line(u32 map, const std::vector<BattleOffered>& battles) {
     return std::to_string(map) + ":" + joined(records, ",") + ";";
 }
 
-// What the rows of BATTLE SELECT say, in English (the launcher has them in its own languages), and what they stand for
+// How long a battle lasts and what its crates give, as the launcher's rows say them: in English, it has them in its own languages
+const std::vector<std::string> LENGTHS = {"INFINITE", "SHORT", "MEDIUM", "LONG", "POINTS"};
+const std::vector<std::string> SETS_OF_TOYS = {
+    "WORLD1", "WORLD2", "WORLD3", "WORLD4", "WORLD5", "WORLD6", "WORLD7", "WORLD8", "FLAME", "LIGHTNING", "GRENADES1", "GRENADES2",
+    "HEAVY1", "HEAVY2", "ROCKET", "MISSILE", "SPECIAL", "FLYING1", "FLYING2", "FLYING3", "FLYING4", "STEALTH1", "STEALTH2", "SPACE", "BIKES",
+};
+
+// Those words, and what the lengths stand for
 std::string words_line() {
-    constexpr size_t FIRST_LENGTH = 160, FIRST_TOYS = FIRST_LENGTH + BATTLE_LENGTHS, TOYS = 25;   // of the text's lines
-    const std::vector<std::string> text = disc_texts::lines(0);
-    if (text.size() < FIRST_TOYS + TOYS) return "";
-    std::vector<std::string> lengths, seconds, toys, points;
-    for (u32 i = 0; i < BATTLE_LENGTHS; i++) {
-        lengths.push_back(in_a_line(text[FIRST_LENGTH + i]));
-        seconds.push_back(std::to_string(battle_length_seconds(i)));
-    }
-    for (size_t i = 0; i < TOYS; i++) toys.push_back(in_a_line(text[FIRST_TOYS + i]));
+    std::vector<std::string> seconds, points;
+    for (u32 i = 0; i < (u32)LENGTHS.size(); i++) seconds.push_back(std::to_string(battle_length_seconds(i)));
     for (u32 type = 0; type < (u32)tbmap::BATTLE_TYPE_COUNT; type++) points.push_back(std::to_string(battle_points_to_win(type)));
-    return "TBTEXT 1 limits=" + joined(lengths, "|") + " toys=" + joined(toys, "|") + " seconds=" + joined(seconds, "|") +
+    return "TBTEXT 1 limits=" + joined(LENGTHS, "|") + " toys=" + joined(SETS_OF_TOYS, "|") + " seconds=" + joined(seconds, "|") +
            " points=" + joined(points, "|");
 }
 
@@ -124,8 +123,7 @@ std::vector<BattleOffered> battles_offered(u32 map) {
 
 std::string battle_list_lines() {
     constexpr u32 MAPS_MOST = 64;   // the launcher takes as many
-    const std::string words = words_line();
-    if (maps_of_disc().empty() || words.empty()) return "";
+    if (maps_of_disc().empty()) return "";
     std::string maps, names, most_buddies;
     std::vector<std::string> armed;
     for (u32 map = 0; map < MAPS_MOST; map++) {
@@ -139,5 +137,5 @@ std::string battle_list_lines() {
         if (level->team_max) most_buddies += number + ":" + std::to_string(level->team_max) + ";";
         if (!level->weapons.empty()) armed.push_back(number);
     }
-    return "TBMAPS 1 " + maps + "\n" + words + "\nTBPACKS 1 " + names + "\nTBBUDDIES 1 " + most_buddies + "\nTBARMED 1 " + joined(armed, ",");
+    return "TBMAPS 1 " + maps + "\n" + words_line() + "\nTBPACKS 1 " + names + "\nTBBUDDIES 1 " + most_buddies + "\nTBARMED 1 " + joined(armed, ",");
 }

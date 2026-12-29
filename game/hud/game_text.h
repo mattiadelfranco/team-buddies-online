@@ -1,4 +1,4 @@
-// game_text.h - the game's texts as the port writes them again (game_text.cpp): their lines, and the buttons among the words
+// game_text.h - the texts of a battle as the port writes them (game_text.cpp): their lines, and the buttons among the words
 #pragma once
 #include "game/console/psx.h"
 #include <string>
@@ -6,11 +6,11 @@
 struct CPU;
 struct VecPic;
 
-int hd_text_language();  // hd_text.cpp: the language shown while the game runs in English, 0 none
 int hd_language();       // 0 English, 1 Italian, 2 Spanish, as shown
 
-// What the game's routine is asked for: where the text starts, the lines between which it is seen, its colour
-struct HdTextAsked { u32 font; int x, y; u32 text; int top, bottom; u32 rgb; };
+// A text in the player's language, Latin-1: '\n' begins a line, "_x" is a button (game_text.cpp). Where it starts, or in the middle of
+// the screen's width; the lines between which it is seen; its colour, red lowest
+struct HdTextAsked { u32 font; std::string text; int x, y; bool centred; int top, bottom; u32 rgb; };
 
 struct HdTextPart {      // of a line: all of it, or what stands before or after a button
     std::string s;
@@ -24,8 +24,7 @@ struct HdTextButton {
     std::string key;               // the key that stands for it now; empty: a pad's button
     const u32* picture = nullptr;  // of a pad of another kind, ICON_CELL each way; nullptr: the port draws the PlayStation's
 };
-// pad: the record of the player's choice of buttons, 0 none
-void hd_text_read(const HdTextAsked& asked, std::vector<HdTextPart>& texts, std::vector<HdTextButton>& buttons, u32 pad = 0);
+void hd_text_read(const HdTextAsked& asked, std::vector<HdTextPart>& texts, std::vector<HdTextButton>& buttons);
 
 IconId hd_icon_of(u32 pad_button);        // PAD_*; ICON_NONE: one that no text names
 void hd_text_button_now(HdTextButton& b); // key and picture, for what the player holds now

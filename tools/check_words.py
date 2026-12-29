@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """The launcher's words (launcher/ui/words.h): each one in T(), TF() or N_() has its Italian and its Spanish in
 launcher/ui/words.inc, with the same {0}, {1}..., the same line breaks and the same spaces at its ends; and words.inc has none that
-the code no longer uses. The game's notices (game/hud/notice_words.inc) have both too, with as many {}. Standard library only: python3 tools/check_words.py"""
+the code no longer uses. The game's notices (game/hud/notice_words.inc) have both too, with as many {}, and so do
+the names and messages of the battles. Standard library only: python3 tools/check_words.py"""
 import re
 import sys
 from pathlib import Path
 
 LAUNCHER = Path(__file__).resolve().parent.parent / "launcher"
+GAME = LAUNCHER.parent / "game"
+OF_BATTLES = "hud/battle_words.cpp", "menus/map_names.cpp"
 ONE = r'L"(?:[^"\\\n]|\\.)*"'
 LITERAL = ONE + r"(?:\s*" + ONE + ")*"  # C++ joins neighbours
 USE = re.compile(r"\b(?:T|TF|N_)\(\s*(" + LITERAL + ")")
@@ -46,13 +49,23 @@ def main():
     battle_types = (LAUNCHER.parent / "shared/tbmap.h").read_text(encoding="utf-8").split("BATTLE_TYPES[] = {")[1].split("};")[0]
     for title in re.findall(r'\{"([^"]+)"', battle_types):  # said() shows them
         used.setdefault(title, "../shared/tbmap.h")
+    names = re.findall(r'"([^"]+)"', (GAME / "battle/items/toy_names.h").read_text(encoding="utf-8").split("NAMES[] = {")[1])
+    for name in names:  # said() shows them, as online.cpp take_names writes them
+        used.setdefault(re.sub(r"(?<=[^ ])[A-Z]", lambda capital: capital[0].lower(), name), "../game/battle/items/toy_names.h")
     bad += [f"{where}: no translation in words.inc: {english}" for english, where in used.items() if english not in rows]
     bad += [f"words.inc:{n}: no longer in the code: {english}" for english, (n, kind) in rows.items()
             if kind == "W" and english not in used]
-    for n, line in enumerate((LAUNCHER.parent / "game/hud/notice_words.inc").read_text(encoding="utf-8").splitlines(), 1):
+    noticed = set()
+    for n, line in enumerate((GAME / "hud/notice_words.inc").read_text(encoding="utf-8").splitlines(), 1):
         words = re.fullmatch(r'\{"((?:[^"\\]|\\.)+)", "((?:[^"\\]|\\.)+)", "((?:[^"\\]|\\.)+)"\},', line)
         if not line.startswith("//") and (not words or len({w.count("{}") for w in words.groups()}) > 1):
             bad.append(f"notice_words.inc:{n}: not {{English, Italian, Spanish}} with as many {{}} in each")
+        elif words:
+            noticed.add(words[1])
+    for path in OF_BATTLES:  # the words that the game finds by a number
+        for table in re.findall(r"\[\] = \{\n(.*?)\n\};", (GAME / path).read_text(encoding="utf-8"), re.S):
+            bad += [f"{path}: no translation in notice_words.inc: {english}" for english in re.findall(r'"((?:[^"\\]|\\.)+)"', table)
+                    if english not in noticed]
     for line in bad:
         print(line)
     return 1 if bad else 0

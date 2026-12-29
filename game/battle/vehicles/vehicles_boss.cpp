@@ -9,6 +9,7 @@
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "game/battle/buddies/units.h"
 #include "game/battle/maths/calculations.h"
+#include "game/battle/match/messages.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/models/figures.h"
 #include "game/battle/physics/bodies.h"
@@ -560,9 +561,7 @@ void step_legs_of_boss(CPU* c, u32 the_boss) {
 // ------------------------------------------------------------------ what is told of it
 // A text on the screen says that it wants its crew
 void announce() {
-    constexpr u32 ITS_TEXT = 940;
-    const u32 MESSAGE = ra(0x800C049Cu);         // the text on the screen
-    mem_write32(MESSAGE, text_of_level(ITS_TEXT));
+    messages::tell(messages::BADDIES_REFORMING);
 }
 
 // GAME 80102EF0: the first Buddy that no player steers, 0 none

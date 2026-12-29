@@ -505,7 +505,7 @@ static void text_flush() {
     // the game writes some lines right to left: in reading order (they are one batch, nothing between them)
     std::stable_sort(s_line.begin(), s_line.end(), [](const TextLetter& a, const TextLetter& b) { return a.p.v[0].x < b.p.v[0].x; });
     const HdGlyph& g0 = *s_line[0].g;
-    const float space = hd_text_space(g0), closer = g0.vem * g0.vsq * 0.05f; // closer: what a line too long loses a letter
+    const float space = hd_text_space(g0);
     // words: letters closer than a few pixels to the one before
     std::vector<int> word_of(s_line.size());
     int words = 0;
@@ -519,7 +519,7 @@ static void text_flush() {
         word_of[i] = words;
     }
     const int x0 = s_line.front().p.v[0].x, x1 = s_line.back().p.v[0].x + s_line.back().p.w;
-    const GpuDrawState ds = s_line[0].p.ds; // a copy: a longer translation makes the line grow
+    const GpuDrawState& ds = s_line[0].p.ds;
     const int cx = (ds.clip_x1 + ds.clip_x2 + 1) / 2, aw = ds.clip_x2 - ds.clip_x1 + 1;
     const bool centred = std::abs((x0 + x1) / 2 - cx) * 25 <= aw && (x1 - x0) * 2 < aw; // a label, a title: not a paragraph
     // the baseline: the most common bottom of the game's letters
@@ -531,66 +531,13 @@ static void text_flush() {
         for (j = i; j < bottoms.size() && bottoms[j] == bottoms[i]; j++) {}
         if ((int)(j - i) > best) { best = (int)(j - i); base = bottoms[i]; }
     }
-    // the shown language (hd_text.cpp): a line of the game's English text set in the player's language instead, at the
-    // same place, in letters like the game's first one
-    bool translated = false;
-    {
-        std::string letters;
-        for (const TextLetter& t : s_line) letters += t.g->code ? (char)t.g->code : '\1';
-        if (const std::string* local = hd_text_translate(letters)) {
-            std::vector<int> ids;
-            bool ok = true;
-            for (char c : *local)
-                if (c != ' ') ok &= (ids.push_back(hd_text_like(s_line[0].p.ds.glyph, (u8)c, 0)), ids.back() >= 0);
-            if (ok && !ids.empty()) {
-                translated = true;
-                const W2Prim first = s_line[0].p;
-                s_line.clear();
-                word_of.clear();
-                words = 0;
-                size_t k = 0;
-                for (size_t i = 0; i < local->size(); i++) {
-                    if ((*local)[i] == ' ') { if (!word_of.empty() && (i + 1 < local->size() && (*local)[i + 1] != ' ')) words++; continue; }
-                    W2Prim p = first;
-                    p.ds.glyph = (s16)ids[k++];
-                    s_line.push_back({p, nullptr});
-                    word_of.push_back(words);
-                }
-            }
-            for (TextLetter& t : s_line) t.g = hd_text_glyph(t.p.ds.glyph); // new letters may have moved the list
-        }
-    }
     float total = words * space;
     for (size_t i = 0; i < s_line.size(); i++) total += s_line[i].g->vadv;
-    float start = centred ? (x0 + x1) * 0.5f - total / 2 : (float)x0;
-    // a translation longer than the room the game's drawing area leaves it: letters a little closer, and if that
-    // is still too long the area widened for this line, so the whole word shows (the game's box is only where it
-    // draws, nothing else is cut by it)
-    float squeeze = 0;
-    const float lo = (float)ds.clip_x1, hi = (float)(ds.clip_x2 + 1);
-    auto fits = [&] { return start >= lo && start + total <= hi; };
-    if (translated && !fits() && s_line.size() > 1) {
-        squeeze = closer;
-        total -= squeeze * (s_line.size() - 1);
-        start = centred ? (x0 + x1) * 0.5f - total / 2 : (float)x0;
-    }
-    // a left-set translation longer than the English line: centred on where the English was, and its right end no
-    // further than a few pixels past the English one (the game may draw something right after it, HOME's tiles)
-    if (translated && !centred && total > x1 - x0) {
-        if (!squeeze && s_line.size() > 1) { squeeze = closer; total -= squeeze * (s_line.size() - 1); }
-        start = (x0 + x1) * 0.5f - total / 2;
-        start = std::min(start, x1 + 4.f - total);
-        start = std::max(start, lo);
-    }
-    const bool widen = translated && !fits();
+    const float start = centred ? (x0 + x1) * 0.5f - total / 2 : (float)x0;
     for (size_t i = 0; i < s_line.size(); i++) {
         if (i > 0 && word_of[i] != word_of[i - 1]) pen += space;
         W2Prim p = s_line[i].p;
         const HdGlyph& g = *s_line[i].g;
-        if (widen) {
-            p.ds.clip_x1 = (s16)std::min<int>(p.ds.clip_x1, (int)std::floor(start));
-            p.ds.clip_x2 = (s16)std::max<int>(p.ds.clip_x2, (int)std::ceil(start + total));
-        }
         const int q = (int)std::lround((start + pen) * 4); // the pen, quarters of a texel
         const float adv = g.vadv;
         p.v[0].x = (q >> 2) - g.vleft;
@@ -599,7 +546,7 @@ static void text_flush() {
         p.h = g.vh;
         p.ds.glyph = (s16)hd_text_like(p.ds.glyph, g.code, q & 3); // may move the list g is in
         for (TextLetter& t : s_line) t.g = hd_text_glyph(t.p.ds.glyph);
-        pen += adv - squeeze;
+        pen += adv;
         w2_submit(p);
     }
     s_line.clear();

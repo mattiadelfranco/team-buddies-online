@@ -7,6 +7,7 @@
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "game/battle/buddies/units.h"
 #include "game/battle/effects/effects.h"
+#include "game/battle/match/messages.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/physics/bodies.h"
@@ -104,13 +105,12 @@ void throw_riders_out(CPU* c, u32 the_vehicle) {
 }
 
 void tell_mission(u32 the_vehicle) {
-    constexpr u32 MAP = 28, TEXT = 932;
+    constexpr u32 MAP = 28;
     const u32 number = vehicle::number(the_vehicle);
     if (number == COUNTS_WRECKS) {
         scenery_ours::leave_hole(mem_read32(MARKED_BY_WRECKS), the_vehicle);
     } else if (number == SHOT_DOWN_IN_MISSION && setup::map(SETUP) == MAP) {
-        mem_write32(HINT_SINCE, mem_read32(BATTLE_CLOCK));
-        mem_write32(HINT, text_of_level(TEXT));
+        messages::tell_at_once(messages::GENERATOR_DESTROYED);
     }
 }
 
