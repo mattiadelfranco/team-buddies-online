@@ -27,14 +27,14 @@ const int WEAPONS = 89, SHOTS = 82, WEAPON_WORDS = 25, SHOT_WORDS = 27, CLASS = 
 // not numbers of the record: the weapon whose sounds this one has (weapon_set_sounds_of), and two things the game decides by
 // the weapon's number when it makes it for a battle (weapon_set_weapon_end)
 const int SOUND = -2, LASTING = -3, UPGRADED = -4, THROWN = -5;   // THROWN: weapon_set_thrown
-// and of a shot: the shots whose effects it has, which the game picks by the shot's number (weapon_set_effect)
+// and of a shot: the shots whose effects it has, which the game picks by the shot's number (weapon_set_shot_known_as)
 const int TRAIL = -6, LAUNCH = -7, END = -8;
 // and the folder of the game's files a weapon looks like (weapon_set_weapon)
 const int FOLDER = -9, FOLDERS = 62;
 // A new weapon, shot or toy, one that takes no place of the game's: its number in a set is past the game's last, and it
 // is kept at a place the game's tables have and no battle of the disc uses. LIKE: the game's one its record starts as.
 const int NEW = tbmap::NEW_TOYS, LIKE = -10;
-// and of a shot: the game's shot whose model it is drawn as while it flies (weapon_set_trail)
+// and of a shot: the game's shot whose model it is drawn as while it flies (weapon_set_shot_known_as)
 const int MODEL = -11;
 const int k_new_weapons[NEW] = {29, 34, 35, 47}, k_new_shots[NEW] = {35, 44, 45, 71};
 const int k_new_toys[NEW] = {tbmap::toy_place(180), tbmap::toy_place(181), tbmap::toy_place(182), tbmap::toy_place(183)};
@@ -922,45 +922,50 @@ void weapon_set_shot(CPU* c) {   // GAME 80107588
     c->r[6] = of_set.kind;
 }
 
-// The effects of a shot are the game's choice by the shot's number, in three places that have just read it: v1 at GAME
-// 8010BE04, what a shot leaves behind as it flies; a0 at ENG 800859BC, what shows where it leaves the weapon; v1 at
-// GAME 8010C83C, what shows where it ends. The set gives a shot the number of the shot whose effect it has.
-static void effect_of(u32& number, int which) {
-    if (const std::vector<Change>* changes = changes_of(true, (int)number))
-    {
-        for (const Change& ch : *changes) if (ch.word == which) { number = (u32)ch.value; return; }
-        if (const int like = like_of(changes); like >= 0) number = (u32)like;   // a new shot: those of the one it is like
+// The fields of a set that say which of the game's shots a shot is taken for in this aspect, the first that is there. What
+// it is drawn as comes before what it is like for its trail too: some of the game's shots are nothing but their light.
+static std::vector<int> words_of(ShotAspect aspect) {
+    switch (aspect) {
+    case ShotAspect::BEHAVIOUR: return {LIKE};
+    case ShotAspect::DRAWN_AS: return {MODEL, LIKE};
+    case ShotAspect::TRAIL: return {TRAIL, MODEL, LIKE};
+    case ShotAspect::LAUNCH_EFFECT: return {LAUNCH, LIKE};
+    case ShotAspect::END_EFFECT: return {END, LIKE};
     }
+    return {};
 }
-// The game's shot whose model in flight shot `shot` has by the set, -1: its own. A new shot: that of the one it is like.
+u32 weapon_set_shot_known_as(u32 number, ShotAspect aspect) {
+    const std::vector<Change>* changes = changes_of(true, (int)number);
+    if (!changes) return number;
+    for (const int word : words_of(aspect))
+        for (const Change& ch : *changes) if (ch.word == word) return (u32)ch.value;
+    return number;
+}
+// The game's shot whose model in flight shot `shot` has by the set, -1: its own
 static int model_of(int shot) {
-    const std::vector<Change>* changes = changes_of(true, shot);
-    if (!changes) return -1;
-    for (const Change& ch : *changes) if (ch.word == MODEL) return ch.value;
-    return like_of(changes);
+    const int model = (int)weapon_set_shot_known_as((u32)shot, ShotAspect::DRAWN_AS);
+    return model == shot ? -1 : model;
 }
 
 // The model a shot is drawn as in flight is the game's choice by the shot's number: a table of a place in the list of
 // loaded models for each shot, which the loader of a weapon's folder fills for that weapon's shot (ENG 800A37D0).
 // A shot the set gives another's model gets that one's place, here where one leaves its weapon.
 static const u32 MODEL_RECORDS = ra(0x800BE0E4u), MODEL_KINDS = ra(0x800BE56Cu), KIND_WEAPONS = 16, KIND_SHOTS = 20;
-static void shot_model(int shot) {
-    const int model = model_of(shot);
+void weapon_set_place_shot_model(u32 number) {
+    const int model = model_of((int)number);
     const u32 of_shots = mem_read32(MODEL_KINDS + KIND_SHOTS);
-    if (model < 0 || shot >= SHOTS || !of_shots) return;
+    if (model < 0 || number >= (u32)SHOTS || !of_shots) return;
     const s16 place = (s16)mem_read16(of_shots + 2 * (u32)model);
-    if (place > 0) mem_write16(of_shots + 2 * (u32)shot, (u16)place);
+    if (place > 0) mem_write16(of_shots + 2 * number, (u16)place);
 }
 
-void weapon_set_trail(CPU* c) {
-    shot_model((int)c->r[3]);
-    effect_of(c->r[3], TRAIL);
+// The same for the game's own routines, which have just read the shot's number into v1: where a shot gets what it leaves
+// behind as it flies, and where it ends.
+void weapon_set_trail(CPU* c) {   // GAME 8010BE04
+    weapon_set_place_shot_model(c->r[3]);
+    c->r[3] = weapon_set_shot_known_as(c->r[3], ShotAspect::TRAIL);
 }
-u32 weapon_set_launch_effect_of(u32 number) {
-    effect_of(number, LAUNCH);
-    return number;
-}
-void weapon_set_end_effect(CPU* c) { effect_of(c->r[3], END); }
+void weapon_set_end_effect(CPU* c) { c->r[3] = weapon_set_shot_known_as(c->r[3], ShotAspect::END_EFFECT); }   // GAME 8010C83C
 
 // The weapon whose sounds a weapon has: another one's when the set says so
 u32 weapon_set_sounds_of(u32 weapon) {

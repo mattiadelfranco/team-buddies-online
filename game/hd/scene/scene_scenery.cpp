@@ -121,7 +121,8 @@ Tint tint_of(u32 one, const PlacedPart& part, int port_model) {
     constexpr float DARK_BAND = 0.8f;          // the yellow team's band is brown on a Buddy; on a base it is the cloth's, darker
     Tint tint;
     tint.is_white = is_of_one_colour(part.look);
-    hd_team_of_palette(part.look.picture_palette, tint.cloth, tint.band);
+    if (tint.is_white) tint.flash = hd_flash_of(part.look.plain_colour);
+    hd_arm_colours(port_model, part.look.picture_palette, tint.cloth, tint.band);
     if (!hd_arm_world(port_model)) return tint;
     const u32 its_base = scenery::base(one), its_team = its_base ? base::team(its_base) : 0;
     const int colour = its_team ? (int)team::colour(its_team) : team_colours::NOBODY;
@@ -139,6 +140,7 @@ Tint tint_of_pole(const PlacedPart& part) {
     constexpr u32 RINGS = 9;                   // which colour of the palette
     Tint tint;
     tint.is_white = is_of_one_colour(part.look);
+    if (tint.is_white) tint.flash = hd_flash_of(part.look.plain_colour);
     const Rgb8 rings = colour_of_palette(part.look, RINGS);
     for (u32 i = 0; i < 3; i++) tint.cloth[i] = tint.band[i] = rings[i];
     return tint;

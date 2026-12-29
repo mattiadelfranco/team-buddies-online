@@ -24,13 +24,16 @@ def records(data):
     out, at = [], 8
     for _ in range(count):
         first = at
-        mesh, _, _, _, looks, corners, nodes = struct.unpack_from("<IH4s4H", data, at)
+        mesh, _, _, flags, looks, corners, nodes = struct.unpack_from("<IH4s4H", data, at)
         at += 18 + 5 * looks + 12 * corners
         for _ in range(nodes):
             faces, = struct.unpack_from("<H", data, at + 20)
             at += 24
             for _ in range(faces):
                 at += 2 + 2 * data[at + 1]
+        if flags & solid.ROW:
+            _, times, steps, _ = struct.unpack_from("<3Hf", data, at)
+            at += 10 + 24 * times * steps
         out.append((mesh, data[first:at]))
     assert at == len(data), "more in the file than its drawings"
     return out

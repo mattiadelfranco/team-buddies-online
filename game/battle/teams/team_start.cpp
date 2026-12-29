@@ -195,6 +195,15 @@ u32 draw_order() {
     return ORDERS_OF_FOUR + 4 * (u32)((s32)drawn % 24);
 }
 
+// A battle with fewer than four pads draws for two teams, and the order says nothing of a third: it keeps the pad of its number.
+// The game read a 0 there, and the third team took the first pad from the one that had drawn it
+u32 number_of_pad(u32 order, u32 team_number) {
+    constexpr u32 ORDERS = 2, BYTES = 4, DRAWN = 2;
+    const bool is_of_two = order - ORDERS_OF_TWO < ORDERS * BYTES;
+    if (!order || (is_of_two && team_number >= DRAWN)) return team_number;
+    return mem_read8(order + team_number);
+}
+
 // six.cpp: with more than four teams none is drawn here, and online every machine draws the same one, or the level's own
 u32 order_of_pads(CPU* c) {
     const u32 S5 = 21, before = c->r[S5];                    // where those routines look for it, and leave it
@@ -347,7 +356,7 @@ void team_take_pads(CPU* c) {
     for (u32 i = 0; i < teams_in_battle(); i++) {
         const u32 a_team = team_at(i);
         set_number(a_team, i);
-        const u32 a_pad = pad_at(order ? mem_read8(order + i) : i), colour = team::colour(a_team);
+        const u32 a_pad = pad_at(number_of_pad(order, i)), colour = team::colour(a_team);
         call_game(c, ROUTINE_SET_PAD, a_team, a_pad);
         if (order) show_team_at_base(a_pad, (s16)colour);
         team::ghosts_left.set(a_team, (s16)mem_read16(GHOSTS_OF_BATTLE));

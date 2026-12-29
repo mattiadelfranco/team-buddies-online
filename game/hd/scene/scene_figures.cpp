@@ -43,9 +43,10 @@ PlacedPart back_of(u32 one, const Who& who, u32 part, const Place& place) {
 }
 
 // The same for a model of the port's
-Tint tint_of_back(u32 one) {
+Tint tint_of_back(u32 one, const Look& look) {
     Tint tint;
     tint.is_white = unit::flashes(one);
+    if (tint.is_white) tint.flash = hd_flash_of(look.plain_colour);
     tint.is_cold = is_cold(one);
     if (!can_be_captured(one)) return tint;
     const u8 (&of_catcher)[2][3] = hd_buddy_team((int)colour_of_its_catcher(one));
@@ -55,7 +56,7 @@ Tint tint_of_back(u32 one) {
 }
 
 void add_part_of_figure(u32 one, const PlacedPart& part, Drawing& drawing) {
-    const Tint tint = part.who.part == unit::back_bone(one) ? tint_of_back(one) : Tint{};
+    const Tint tint = part.who.part == unit::back_bone(one) ? tint_of_back(one, part.look) : Tint{};
     if (!add_port_model(part, NO_WEAPON, tint, drawing)) add_mesh(drawing, part, {});
 }
 

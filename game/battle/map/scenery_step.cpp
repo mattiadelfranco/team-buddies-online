@@ -194,7 +194,7 @@ s32 loudness_of_siren(u32 steps) {
 bool sound_siren(u32 one) {
     constexpr u32 IS_OVER = 670;
     const u32 its_team = team_of_base(one);
-    if (!its_team) return false;
+    if (!can_have_siren(its_team)) return false;
     const u32 number = team::number(its_team), sound_at = siren_sound_at(number), steps_at = siren_steps_at(number);
     const u32 sound = mem_read32(sound_at), steps = mem_read16(steps_at);
     if (!sound) return false;
