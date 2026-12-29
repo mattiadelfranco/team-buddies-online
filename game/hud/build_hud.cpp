@@ -25,6 +25,7 @@
 // Shown in a running battle when the player has a team, not while the battle's menu is open nor once the battle has
 // ended (battle_over, online_pause.cpp).
 #include "game/battle/crates/big_pad_routines.h"
+#include "game/data/mind_numbers.h"
 #include "game/menus/loading_screen.h"
 #include "game/platform/platform_common.h"
 #include "game/battle/memory/team_table.h"
@@ -37,7 +38,7 @@
 
 namespace {
 
-const u32 NEXT_ITEM = ra(0x800B9B60u), BATTLE_STATE = ra(0x800BDF8Cu);
+const u32 BATTLE_STATE = ra(0x800BDF8Cu);
 const u32 SPRITES = ra(0x80049964u), CLUTS = ra(0x8004815Cu);
 const int ITEMS[BUILD_ROWS] = {0, 1, 2, 3, 6, 7, 11}; // the chain's order from NONE
 const int SPRITE_GLOBE = 41, SPRITE_CRATE = 58;
@@ -338,7 +339,8 @@ void build_hud_apply(AllPads& pads) {
             // stacking pad, the unit's nod), from the item before the one picked in the chain: straight to it
             const int to = ITEMS[cmd - CMD_ITEM];
             int from = -1;
-            for (int i = 0; i < 32 && from < 0; i++) if ((s8)mem_read8(NEXT_ITEM + (u32)i) == to) from = i;
+            const auto& after = mind_numbers().item_after;
+            if (const auto* one = std::find(std::begin(after), std::end(after), to); one != std::end(after)) from = (int)(one - after);
             team::free_build.set(team, 0); // a pick ends free build, as an L2 tap does
             if (from >= 0 && unit) {
                 team::build_item.set(team, (u32)from);

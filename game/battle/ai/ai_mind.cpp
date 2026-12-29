@@ -3,13 +3,13 @@
 // ai::think is what the game calls for every unit, step after step. The rest are the small routines the orders use to
 // look into the mind and to change it.
 #include "ai.h"
+#include <limits>
 
 namespace ai {
 namespace {
 
 constexpr u32 STATE_TABLES = ra(0x80119968u);   // for each type of mind, -> its states
 constexpr u32 NO_STEP = ra(0x8010E66Cu);        // the place that means "no next step"
-constexpr u32 NO_POINT = ra(0x8010E674u);       // ... and "no place in mind"
 constexpr u32 MIND_METHODS = ra(0x800C46CCu);   // the table of methods of a mind
 
 // The points an order is carried out with. A way out of the state needs as many to take its place.
@@ -194,7 +194,7 @@ void forget_all(u32 of_mind) {
     path_clear(of_mind);
     watch(of_mind, mind::thing_244, 0);
     watch(of_mind, mind::thing_248, 0);
-    set_point(of_mind, NO_POINT);
+    forget_point(of_mind);
     mind::time_36.set(of_mind, 0);
     mind::area.set(of_mind, 0);
     mind::zone.set(of_mind, 0);
@@ -393,6 +393,19 @@ u32 pain_now(u32 of_mind) {
 
 // GAME 800CDB50
 void set_point(u32 of_mind, u32 at) { copy_place(of_mind + mind::POINT, at); }
+
+// A mind without a place in it has one at a height, down, that no place has
+constexpr s16 HEIGHT_OF_NO_POINT = std::numeric_limits<s16>::max();
+
+void forget_point(u32 of_mind) {
+    const u32 point = of_mind + mind::POINT;
+    position::x.set(point, 0);
+    position::y.set(point, HEIGHT_OF_NO_POINT);
+    position::z.set(point, 0);
+    position::half_6.set(point, 0);
+}
+
+bool has_point(u32 of_mind) { return position::y(of_mind + mind::POINT) != HEIGHT_OF_NO_POINT; }
 
 // GAME 800CD380 and its eight copies, one for each link: puts a thing in the mind and tells the game to clear the link
 // should the thing go.

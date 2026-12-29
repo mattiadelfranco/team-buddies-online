@@ -1,6 +1,9 @@
 // bodies_life.cpp - the rewrite, family OURS_BODIES (bodies.h): the life of a thing, the ammunition of a unit, how a thing
 // flashes, and how the record of a unit or a vehicle ends.
 #include "bodies.h"
+#include "game/battle/items/items.h"
+#include "game/battle/items/toys.h"
+#include "game/battle/memory/lists.h"
 #include <algorithm>
 
 namespace bodies {
@@ -96,12 +99,11 @@ void forget_touched(u32 one, u32 other) {
 }
 
 void drop_bell(CPU* c, u32 one) {
-    const u32 ROUTINE_TOY_NUMBERED = ra(0x8007409Cu); // (which) -> toy
     constexpr u16 PACE = 20;
     constexpr s16 UPWARDS = -10560;
     if (!(thing::body_flags(one) & thing::HOLDS_BELL)) return;
     clear_flag(thing::body_flags, one, thing::HOLDS_BELL);
-    const u32 bell = call_game(c, ROUTINE_PUT_ITEM, call_game(c, ROUTINE_TOY_NUMBERED, toy::BELL), 0, one + thing::POSITION);
+    const u32 bell = items::put(c, toys::numbered(toy::BELL), 0, one + thing::POSITION);
     if (!bell) return;
     thing::heading.set(bell, (u16)(random_number() & ANGLE_MASK));
     thing::pace.set(bell, PACE);
@@ -109,13 +111,13 @@ void drop_bell(CPU* c, u32 one) {
 }
 
 void end_armed_thing(CPU* c, u32 one, u32 flags) {
-    const u32 ROUTINE_END_THING = ra(0x800758DCu), ROUTINES = ra(0x80053668u);   // the table of one that is no more than that
+    const u32 ROUTINES = ra(0x80053668u);   // the table of one that is no more than that
     thing::routines.set(one, ROUTINES);
     if (const u32 its_weapon = unit::in_hand(one)) {
         call_method(c, weapon::routines(its_weapon), shots::END, its_weapon, shots::END_FOR_GOOD);
         unit::in_hand.set(one, 0);
     }
-    call_game(c, ROUTINE_END_THING, one, flags);
+    lists::end_thing(c, one, lists::frees_memory(flags));
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/bodies.inc)

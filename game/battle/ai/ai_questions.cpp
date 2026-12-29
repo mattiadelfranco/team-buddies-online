@@ -52,7 +52,6 @@ constexpr u32 COLD_SCALE = ra(0x800B5800u);         // how much each degree belo
 constexpr u32 BASES_ARE_SAFE = ra(0x8004D8DCu);     // not 0 in the battles where a base can't be lost
 constexpr u32 MISSION = ra(0x8004D8CEu);            // u16, its number
 constexpr u32 WORD_80119C10 = ra(0x80119C10u);
-constexpr u32 NO_POINT = ra(0x8010E674u);           // the place that means "no place in mind"
 
 // who asks, for the length of one question
 struct Asker {
@@ -723,7 +722,7 @@ Answer point_near(const Asker& me) {
 
 // GAME 800CBB48: the point that stands for none is known by its height
 Answer point_there(const Asker& me) {
-    return position::y(me.mind + mind::POINT) != position::y(NO_POINT);
+    return has_point(me.mind);
 }
 
 // GAME 800CBEA8

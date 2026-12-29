@@ -107,7 +107,7 @@ Item model_seen(size_t of, const Thing& thing, const std::vector<HdRound>& parts
     if (parts.empty() || thing.at[2] < NEAREST || !hd_eye_by(thing.m, thing.at, eye)) return o;
     for (const HdArmDot& d : hd_arm_dots(thing.model)) {
         const bool is_far = d.at[1] * eye[1] + d.at[2] * eye[2] < 0;
-        if (thing.turn != HdPacket::WHOLE && is_far != (thing.turn == HdPacket::FAR_SIDE)) continue; // the other half's
+        if (thing.turn != HdHalf::WHOLE && is_far != (thing.turn == HdHalf::FAR_SIDE)) continue; // the other half's
         const float to[3] = {(float)eye[0] - d.at[0], (float)eye[1] - d.at[1], (float)eye[2] - d.at[2]};
         const float away = std::sqrt(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]);
         const float seen = d.area * (to[0] * d.n[0] + to[1] * d.n[1] + to[2] * d.n[2]) / away;

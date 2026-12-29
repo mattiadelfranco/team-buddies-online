@@ -131,6 +131,7 @@ Tint tint_of(const Look& look, int port_model) {
 
 // The model its weapon set brings for the part, or the port's own, or else the disc's shape
 void add_solid_part(Drawing& drawing, const PlacedPart& part, const MeshStyle& style) {
+    hd_tell_vehicle_part(part.who.at, part.polygons);
     const int of_its_set = hd_arm_of_vehicle(hd_mesh_hash(part.polygons), part.who.at);
     const int port_model = of_its_set != PortModel::NONE ? of_its_set : port_model_of(part, NO_WEAPON).number;
     if (port_model != PortModel::NONE) drawing.port_model(part.who, rolled(part), port_model, tint_of(part.look, port_model), track_gone(part));

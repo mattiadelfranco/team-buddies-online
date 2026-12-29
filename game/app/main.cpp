@@ -7,7 +7,6 @@
 #include <sys/resource.h>
 #include "shared/platform_compat.h"
 #endif
-#include "game/renderer/ai_upscale.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/platform/platform_common.h"
 #include "game/console/psx.h"
@@ -162,13 +161,7 @@ int main(int argc, char** argv) {
     g_ini_path = getenv("TB_INI") ? std::string(getenv("TB_INI")) : g_base_dir + "teambuddies.ini";
     const std::string& ini = g_ini_path;
     settings_load(ini);
-    if (const char* r = getenv("TB_RENDERER"); r && !strcmp(r, "software")) g_settings.renderer = 0; // tests on a machine without a graphics card
     if (graphics) check_graphics(argc, argv);
-    if (g_settings.ai_disk_cache_clear && !pictures) { // once: the switch saved back as false
-        ai_up::clear_disk();
-        g_settings.ai_disk_cache_clear = false;
-        settings_save(ini);
-    }
 #ifdef _WIN32
     // release builds have no console; log_level >= 2 opens one for the live log
     if (g_settings.log_level >= 2 && !getenv("TB_HIDDEN") && AllocConsole()) { FILE* f; freopen_s(&f, "CONOUT$", "w", stdout); }
@@ -245,11 +238,12 @@ int main(int argc, char** argv) {
     if (!platform_init()) fatal("Cannot create the game window");
     g_renderer = nullptr;
     icon_atlas_build(); // keyboard / Xbox button glyphs
-    g_renderer = renderer_create_hardware(gpu_vram());
-    if (!g_renderer) {
-        if (g_settings.renderer == 1) graphics_end(EXIT_NO_GRAPHICS, "no hardware renderer starts");
-        g_renderer = renderer_create_software(gpu_vram()); // TB_RENDERER=software: the test runs of machines without a card
-    } else if (settings_hd(g_settings)) hd_buddy_ahead();
+    if (undrawn_run()) g_renderer = renderer_create_undrawn(gpu_vram());
+    else {
+        g_renderer = renderer_create_hardware(gpu_vram());
+        if (!g_renderer) graphics_end(EXIT_NO_GRAPHICS, "no hardware renderer starts");
+        hd_buddy_ahead();
+    }
     netplay_start(argc, argv, exe); // --host / --join ...: the waiting room opens while the game boots
     discord_start(argc, argv);
 
