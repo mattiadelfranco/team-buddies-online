@@ -65,6 +65,9 @@
   while two or more others play on. In a room made through the match server, with a battle picked in the launcher.
 
 ### Changed
+- **The sounds, voices and music of battles** are ordinary sound files now, which the launcher makes from your disc together with the game,
+  in every language. They take about 670 MB more on the disk. The songs of some maps no longer run on into a piece of another one at
+  their end, and a custom level's own music goes round without a gap.
 - **A battle loads sooner**, and the loading screen stays until the ground is there, with a bar that goes to its end. A custom level's own
   `loading.png` is shown as sharp as it was drawn, no longer cut down to the console's colours and size.
 - **Offline Battle** opens at once: the page shows the battles without the game waiting unseen behind it, and *Start battle* opens
