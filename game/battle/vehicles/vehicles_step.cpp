@@ -290,7 +290,7 @@ void smoke(CPU* c, u32 the_vehicle) {
 void is_hit(CPU* c, u32 the_vehicle, u32 what) {
     constexpr u32 MISSION_MAP = 4;                       // where vehicle 8 cannot be hurt, nor 74 by the ball
     const u32 number = vehicle::number(the_vehicle), map = setup::map(SETUP);
-    if (number == BOMBER) weapons::take_hold(c, mem_read32(BOSS_WEAPON_AT), 0);
+    if (number == BOMBER) weapons::take_hold(c, vehicle::third_weapon(the_vehicle), 0);
     else if (map == MISSION_MAP && number == SHIELDED_IN_MISSION) return;
     if (hides(the_vehicle)) {
         bodies::come_in_sight(c, the_vehicle);

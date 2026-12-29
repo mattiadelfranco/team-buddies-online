@@ -34,8 +34,6 @@ namespace ai {
 // ------------------------------------------------------------------ the game's data
 constexpr u32 CLOCK = ra(0x800BDF9Cu);          // the battle's clock, in thousandths of a second
 
-constexpr u32 STEERED_WEAPON = ra(0x8011A68Cu); // -> the weapon whose shots their gunner steers, 0 none in this battle
-
 inline u32 now() { return mem_read32(CLOCK); }
 // a routine's argument after its first four, which are in registers
 inline u32 argument_on_stack(CPU* c, u32 number) { return mem_read32(c->r[29] + 4 * number); }

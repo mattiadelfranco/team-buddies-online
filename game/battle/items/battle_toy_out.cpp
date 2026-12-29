@@ -22,9 +22,6 @@ namespace {
 
 constexpr u32 KEEPS_ITS_KIND = 52;                   // unit_type::number: a team of these gets more of them, whatever the toy
 
-const u32 VEHICLE_LIST = ra(0x8011736Cu);            // of the vehicles in the battle, and of the guns they have
-const u32 GUN_LIST = ra(0x801198D8u);
-constexpr u32 GUNS_OF_A_VEHICLE = 2;                 // at most
 
 // A toy on its way out of a crate
 struct Toy {
@@ -88,13 +85,9 @@ void powerup_lies(const Toy& it) {
 }
 
 // ---------------------------------------------------------------- a vehicle
-bool room_for_vehicle() {
-    return game_list::used(VEHICLE_LIST) < vehicles_most() && game_list::used(GUN_LIST) + GUNS_OF_A_VEHICLE < guns_most();
-}
-
 void vehicle_comes(CPU* c, const Toy& it) {
-    constexpr u32 POWERUPS_INSTEAD = 12;
-    if (!room_for_vehicle()) return scatter_powerups(c, it.place, POWERUPS_INSTEAD);
+    constexpr u32 POWERUPS_INSTEAD = 12, MOST_GUNS = 3;      // whichever vehicle it is
+    if (!room_for_vehicle(MOST_GUNS)) return scatter_powerups(c, it.place, POWERUPS_INSTEAD);
     turret_kits::fights_for(vehicles_ours::create(c, toy::number(it.toy), it.place), it.who);
 }
 
