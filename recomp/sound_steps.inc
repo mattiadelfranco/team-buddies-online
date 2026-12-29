@@ -9,6 +9,9 @@
     {"SYS", 0x8003E2F8u, "if (ours(OURS_SOUNDS)) { sound_start(c); return; }"},
     {"SYS", 0x8003E494u, "if (ours(OURS_SOUNDS)) { sound_move(c); return; }"},
     {"SYS", 0x8003E4B4u, "if (ours(OURS_SOUNDS)) { sound_stop(c); return; }"},
+    // the music of battles; what the CD plays, the menus' songs, is the game's own code's still (game/audio/battle_music.cpp)
+    {"SYS", 0x8003EA50u, "if (ours(OURS_SOUNDS) && music_goes_on(c)) return;"},
+    {"SYS", 0x8003E9CCu, "if (ours(OURS_SOUNDS)) music_stops(c);"},
     // then, family OURS_SOUNDS, those that choose which sound is meant (game/battle/sounds/battle_sounds.cpp). The port's own code calls
     // battle_sounds.h; these lines are for the routines of the game's own that still ask, those of the menus among them
 #define SOUNDS(address, mine) {"SYS", address, "if (ours_run(c, OURS_SOUNDS, " #address ", " #mine ")) return;"}

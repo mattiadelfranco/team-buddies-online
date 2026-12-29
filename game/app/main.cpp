@@ -12,6 +12,7 @@
 #include "game/platform/platform_common.h"
 #include "game/console/psx.h"
 #include "game/data/disc_files.h"
+#include "game/battle/sounds/heard.h"
 #include "game/battle/weapons/weapon_set.h"
 #include "game/hd/buddies/buddy_pack.h"
 #include "game/renderer/texpack.h"
@@ -119,6 +120,7 @@ static void machine_reset(const std::vector<u8>& exe) {
     gpu_power_on();
     spu_init();
     sounds_silence();
+    music::stop();
     mdec_init();
     cd_init();
     bios_init();

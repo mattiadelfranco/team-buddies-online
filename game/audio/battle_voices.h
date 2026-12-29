@@ -1,7 +1,7 @@
 // battle_voices.h - the sounds of a battle as they are heard: 24 voices, one for each place of the list of sounds
 // (game/battle/sounds/sound_steps.h), of which each plays a WAV file of the disc's.
 //
-// The step of the sounds tells the voices what to begin, how loud to be and when to stop (sounds_play, rec.h). Steps that
+// The step of the sounds tells the voices what to begin, how loud to be and when to stop (sounds_play, heard.h). Steps that
 // are played again (battle_replay.h) tell them nothing. Where those went another way than the first time, the list is not
 // what is heard any more. So: sounds_heard before the battle is put back, sounds_put_right once it stands again where it
 // stood. A sound that is the same goes on as it is, one that should not be there falls silent, one that was missing begins now.

@@ -7,6 +7,8 @@
 #include "game/battle/memory/battle_storage.h"
 #include "match_turn.h"
 #include "game/battle/sounds/end_music.h"
+#include "game/battle/sounds/heard.h"
+#include "game/battle/sounds/sound_steps.h"
 #include "game/online/match_pads.h"
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
@@ -41,11 +43,6 @@ const u32 ROUTINE_PICTURE = ra(0x800A2EF0u);         // (): draws every view and
 const u32 ROUTINE_SOUNDS = ra(0x8003DEC4u);          // (): their step, sound_steps.cpp
 const u32 ROUTINE_MUTE_SOUNDS = ra(0x8003F35Cu);     // ()
 
-// ---- the music, from the disc
-const u32 ROUTINE_STOP_MUSIC = ra(0x8003E9CCu);      // ()
-const u32 ROUTINE_LOAD_MUSIC = ra(0x8003E7C0u);      // (its file's name, which of the lists of songs' lengths is this file's)
-const u32 ROUTINE_PLAY_MUSIC = ra(0x8003E838u);      // (which song of the file, 0)
-
 bool is_tutorial() { return setup::tutorial(MATCH_SETUP) != 0; }
 bool has_ended() { return mem_read32(RULES_ARE_DONE) != 0; }
 
@@ -61,7 +58,7 @@ void pause(CPU* c, u32 a_view) {
     go_to(PAUSED);
     mem_write32(PAUSED_BY_PLAYER, a_view != 0);
     mem_write32(PAUSING_VIEW, a_view);
-    if (!is_tutorial()) call_game(c, ROUTINE_STOP_MUSIC);
+    if (!is_tutorial()) music::pause();              // the pause's menu lets it go on (music_goes_on)
     call_game(c, ROUTINE_MUTE_SOUNDS);
 }
 
@@ -111,14 +108,11 @@ bool count_time() {
 }
 
 // Shortly before the time is up the music is another one, which hurries
-void hurry_music(CPU* c) {
+void hurry_music() {
     constexpr s16 TURNS_IT_LASTS = 400;
-    const u32 SONGS_OF_BATTLES = ra(0x8003A390u);    // the file's name
-    constexpr u32 LENGTHS_OF_BATTLES = 1, HURRIED_SONG = 3;
+    constexpr u32 HURRIED_SONG = 3;
     if (is_tutorial() || setup::steps_left(MATCH_SETUP) != TURNS_IT_LASTS) return;
-    call_game(c, ROUTINE_STOP_MUSIC);
-    call_game(c, ROUTINE_LOAD_MUSIC, SONGS_OF_BATTLES, LENGTHS_OF_BATTLES);
-    call_game(c, ROUTINE_PLAY_MUSIC, HURRIED_SONG);
+    music::play("TEAMBUDM", HURRIED_SONG, music::ONCE);
 }
 
 // ---------------------------------------------------------------- leaving the battle
@@ -160,15 +154,15 @@ void count_turn() { mem_write32(TURNS, mem_read32(TURNS) + 1); }
 void match_turn(CPU* c) {
     const InsideTheStep step(c, INSIDE_THE_TURN);
     count_turn();
-    end_music_play(c);
+    end_music_play();
     read_pads(c);
     run_rules(c);
     call_game(c, ROUTINE_PICTURE);
     pause_if_asked(c);
-    end_music_step(c);
+    end_music_step();
     call_game(c, ROUTINE_SOUNDS);
     leave_when_over();
-    hurry_music(c);
+    hurry_music();
     c->r[2] = 0;
 }
 
@@ -199,7 +193,7 @@ void clear_up(CPU* c) {
     call_game(c, ROUTINE_WAIT_VBLANK);
     mem_write8(VBLANKS_OF_PICTURE, 0);
     sounds_end(c);
-    call_game(c, ROUTINE_STOP_MUSIC);
+    music::stop();
     sounds_unload(c);
     setup::cheats.set(MATCH_SETUP, 0);
     battle_storage::back_to_mark(battle_storage::ABOVE);
@@ -251,7 +245,7 @@ void match_turn_rules(CPU* c) {
     run_rules(c);
     picture_for_rules(c);
     if (has_ended()) sounds_mute(c);                 // as the picture does (ENG 800A33A4)
-    end_music_step(c);
+    end_music_step();
     sounds_count();
     leave_when_over();
 }

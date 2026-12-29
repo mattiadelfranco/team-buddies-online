@@ -4,6 +4,7 @@
 #include "battle_voices.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/sounds/heard.h"
 #include "game/battle/sounds/sound_steps.h"
 #include "game/battle/weapons/shots.h"
 #include "game/console/psx.h"

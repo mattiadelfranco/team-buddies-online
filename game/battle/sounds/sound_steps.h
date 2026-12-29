@@ -4,6 +4,8 @@
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 
+void sounds_count();                                 // the rules' half of the step of the sounds; the machine's is sounds_play (heard.h)
+
 namespace sounds {
 
 inline u32 played(u32 place) { return PLAYED_SOUNDS + place * played_sound::SIZE; }              // -> played_sound

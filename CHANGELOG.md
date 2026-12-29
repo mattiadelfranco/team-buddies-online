@@ -59,6 +59,9 @@
   while two or more others play on. In a room made through the match server, with a battle picked in the launcher.
 
 ### Changed
+- **The sounds, voices and music of battles** are ordinary sound files now, which the launcher makes from your disc together with the game,
+  in every language. They take about 670 MB more on the disk. The songs of some maps no longer run on into a piece of another one at
+  their end, and a custom level's own music goes round without a gap.
 - **Offline Battle** opens at once: the page shows the battles without the game waiting unseen behind it, and *Start battle* opens
   the game straight on the one you picked. *Set up battle* is gone: the choices are there as soon as you open the page.
 - **HD graphics know how far away things are**: what is nearer hides what is behind it, also when the game draws them the other way

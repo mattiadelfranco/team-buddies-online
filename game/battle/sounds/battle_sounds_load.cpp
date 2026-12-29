@@ -8,6 +8,7 @@
 // Which voices found room is part of the rules: one that is not there draws no random number and shows no sign. That is why
 // the order, the draws and the limit are the console's, on every machine.
 #include "battle_sounds.h"
+#include "heard.h"
 #include "sound_steps.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/game_records.h"

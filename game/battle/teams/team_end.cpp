@@ -290,7 +290,7 @@ bool team_show_lost(CPU* c) {
 bool team_play_end_music(CPU* c) {
     const u32 named = c->r[5], players = players_in_battle();
     const bool a_player = players && named & (players < 32 ? (1u << players) - 1 : ~0u);
-    end_music_begin(c, a_player);
+    end_music_begin(a_player);
     return true;
 }
 

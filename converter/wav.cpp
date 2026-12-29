@@ -54,12 +54,9 @@ std::vector<uint8_t> header_before(uint32_t values, const WavFormat& format, uin
     return bytes;
 }
 
-void add_values(std::vector<uint8_t>& bytes, const std::vector<int16_t>& values) {
-    bytes.reserve(bytes.size() + values.size() * VALUE_BYTES);
-    for (const int16_t value : values) add_number(bytes, (uint16_t)value, VALUE_BYTES);
-}
-
 }  // namespace
+
+std::vector<uint8_t> wav_header(uint32_t values, const WavFormat& format) { return header_before(values, format, 0); }
 
 std::vector<uint8_t> wav_file(const std::vector<int16_t>& values, const WavFormat& format, uint32_t repeats_from) {
     const bool repeats = repeats_from != NO_REPEAT;
@@ -67,6 +64,11 @@ std::vector<uint8_t> wav_file(const std::vector<int16_t>& values, const WavForma
     add_values(bytes, values);
     if (repeats) add_loop(bytes, repeats_from, (uint32_t)values.size() - 1, format.rate);
     return bytes;
+}
+
+void add_values(std::vector<uint8_t>& bytes, const std::vector<int16_t>& values) {
+    bytes.reserve(bytes.size() + values.size() * VALUE_BYTES);
+    for (const int16_t value : values) add_number(bytes, (uint16_t)value, VALUE_BYTES);
 }
 
 }  // namespace converter

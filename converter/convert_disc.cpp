@@ -27,6 +27,7 @@ int convert(const std::filesystem::path& cue, const std::filesystem::path& folde
         GameFiles files(folder / game_data::FOLDER);
         copy_entries(archive, files);
         convert_sounds(archive, files);
+        convert_music(disc, files);
         files.put_in_place();
         return DONE;
     } catch (const DiscError& error) {

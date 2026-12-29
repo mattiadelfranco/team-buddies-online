@@ -19,7 +19,7 @@ How the build works: `docs/BUILDING.md`.
     and move), `match` (a battle is loaded, played and ended), `input` (mouse), `tutorial`, `maths` (angles, directions, chance), `memory`
     (the records of all of them: `game_records.h`, the lists, the places).
   - `game/hd/` — how a battle looks: `scene` (what a view shows), `ground`, `models`, `buddies`, `effects`. `game/hud/` — what is read over it.
-    `game/menus/` — the game's menus drawn again. `game/audio/` — the songs.
+    `game/menus/` — the game's menus drawn again. `game/audio/` — sounds and music as they are heard.
   - `game/renderer/` — from triangles to the window; `game/renderer/shaders/` the HLSL and the `.inc` files made from it.
   - `game/data/` — the disc's data as the game gets it: the converter's files, or a custom level's or weapon set's in their place.
   - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.

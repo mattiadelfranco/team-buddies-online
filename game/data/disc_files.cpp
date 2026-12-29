@@ -85,6 +85,8 @@ std::vector<u8> converted_file(const std::string& name) {
     return read_checked(name, file->second);
 }
 
+std::string path_of_converted(const std::string& name) { return s_listed.count(name) ? path_of(name) : std::string(); }
+
 void replace_disc_file(u32 number, std::vector<u8> bytes) { s_replaced[number] = std::move(bytes); }
 void restore_disc_file(u32 number) { s_replaced.erase(number); }
 

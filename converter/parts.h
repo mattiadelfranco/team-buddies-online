@@ -9,5 +9,6 @@ namespace converter {
 
 void copy_entries(BuddiesDat& archive, GameFiles& files);   // copied_entries.cpp
 void convert_sounds(BuddiesDat& archive, GameFiles& files);   // converted_sounds.cpp
+void convert_music(DiscImage& disc, GameFiles& files);      // converted_music.cpp
 
 } // namespace converter

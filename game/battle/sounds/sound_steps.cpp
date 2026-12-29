@@ -12,6 +12,7 @@
 // are played again need only the first; what they order is then not heard.
 #include "sound_steps.h"
 #include "battle_sounds.h"
+#include "heard.h"
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
 #include <algorithm>

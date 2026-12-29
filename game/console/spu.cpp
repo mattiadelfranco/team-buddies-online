@@ -1,5 +1,6 @@
 // spu.cpp - Sound Processing Unit: 24 ADPCM voices, ADSR, reverb, CD audio mixing.
 #include "psx.h"
+#include "game/audio/battle_music.h"
 #include "game/audio/battle_voices.h"
 #include "game/online/snapshot.h"
 #include <algorithm>
@@ -256,6 +257,7 @@ void spu_tick(int samples) {
     battle.assign(samples * 2, 0);
     battle_voices_add(battle.data(), samples);
     cd_get_audio(cd.data(), heard.data(), samples);
+    battle_music_add(heard.data(), samples);
     u16 cnt = spucnt();
     u32 pmon = R(0x190) | ((u32)R(0x192) << 16);
     u32 non = R(0x194) | ((u32)R(0x196) << 16);

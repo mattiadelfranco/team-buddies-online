@@ -3,6 +3,7 @@
 #include "game/battle/memory/battle_storage.h"
 #include "game/hud/big_word.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/sounds/heard.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/camera/view_camera.h"
@@ -286,27 +287,25 @@ void battle_people(CPU* c) {
 
 namespace {
 
-const u32 ROUTINE_LOAD_MUSIC = ra(0x8003E7C0u);      // (its file's name, which of the disc's music)
-const u32 ROUTINE_PLAY_MUSIC = ra(0x8003E838u);      // (which song of the file, 1: again and again)
+const u32 ROUTINE_STOP_MUSIC = ra(0x8003E9CCu);      // (): the menus' too, which the CD plays
 const u32 SONG_OF_LEVEL = ra(0x800BE808u);           // u8
-const u32 MISSION_MUSIC = ra(0x80053FE0u), GAME_MUSIC = ra(0x80053FF0u), OTHER_MUSIC = ra(0x80054000u);   // names of files
 
-struct Music { u32 file, folder, song; };
+struct Song { const char* file; u32 number; };
 
-Music music_of_battle() {
+Song song_of_battle() {
     constexpr u32 FINALE = 32, FINALE_SONG = 5, BOSS_MAPS[] = {4, 14, 30}, BOSS_SONG = 7;
     const u32 map = setup::map(MATCH_SETUP);
-    if (map == FINALE) return {MISSION_MUSIC, 0, FINALE_SONG};
+    if (map == FINALE) return {"TEAMBUDM", FINALE_SONG};
     for (const u32 boss_map : BOSS_MAPS)
-        if (map == boss_map) return {MISSION_MUSIC, 0, BOSS_SONG};
-    if (!options::other_music(OPTIONS)) return {GAME_MUSIC, 0, mem_read8(SONG_OF_LEVEL)};
-    return {OTHER_MUSIC, 2, mem_read8(SONG_OF_LEVEL)};
+        if (map == boss_map) return {"TEAMBUDM", BOSS_SONG};
+    return {"TEAMBUDG", mem_read8(SONG_OF_LEVEL)};
 }
 
 void play_music(CPU* c) {
-    const Music music = music_of_battle();
-    call_game(c, ROUTINE_LOAD_MUSIC, music.file, music.folder);
-    call_game(c, ROUTINE_PLAY_MUSIC, music.song, 1);
+    call_game(c, ROUTINE_STOP_MUSIC);
+    if (options::other_music(OPTIONS)) return;       // a second file of songs, which this disc does not have
+    const Song song = song_of_battle();
+    music::play(song.file, song.number, music::AGAIN_AND_AGAIN);
 }
 
 constexpr u32 VBLANKS_FOR_A_PICTURE = 2;            // 25 pictures a second

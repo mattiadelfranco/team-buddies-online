@@ -1,6 +1,7 @@
-// converted_sound_check.cpp - converter/sound_samples.* and wav.* on made-up sounds (test_converted_sound.py).
+// converted_sound_check.cpp - converter/sound_samples.*, music_tracks.* and wav.* on made-up sounds (test_converted_sound.py).
 // A sample is right when it gives what the sound chip would play, value for value and through many rounds of a repeated
 // part. The chip is written here a second time, the plain way: block after block, following its marks.
+#include "../../converter/music_tracks.h"
 #include "../../converter/sound_samples.h"
 #include "../../converter/wav.h"
 #include <cstdio>
@@ -88,20 +89,60 @@ void check_samples() {
     expect(converter::read_sound_sample(endless.data(), 0).values.empty(), "a sample of nothing");
 }
 
-// ---------------------------------------------------------------- files
+// ---------------------------------------------------------------- music
 
-void check_wav_file() {
+Bytes made_up_sector(uint8_t coding) {
+    Bytes raw(converter::RAW_SECTOR_BYTES);
+    for (uint8_t& byte : raw) byte = any_byte();
+    raw[16] = 1;
+    raw[17] = 5;
+    raw[18] = 0x64;
+    raw[19] = coding;
+    return raw;
+}
+
+// Every second value of four bits belongs to the other ear when there are two
+void check_music() {
+    for (const bool two_ears : {true, false}) {
+        converter::SongReader reader;
+        Values values, wanted;
+        Two before[2];
+        for (int sector = 0; sector < 5; sector++) {
+            const Bytes raw = made_up_sector(two_ears ? 1 : 4);
+            const converter::SectorOfMusic about = converter::look_at_sector(raw.data());
+            expect(about.is_sound && about.file == 1 && about.channel == 5, "a sector's channel");
+            expect(about.two_ears == two_ears && about.rate == (two_ears ? 37800 : 18900), "a sector's rate and ears");
+            reader.read(raw.data(), values);
+            for (int group = 0; group < 18; group++) {
+                const uint8_t* at = &raw[24 + group * 128];
+                Values ears[2];
+                for (int unit = 0; unit < 8; unit++) {
+                    const int ear = two_ears ? unit % 2 : 0;
+                    for (int i = 0; i < 28; i++)
+                        ears[ear].push_back(decoded(at[16 + i * 4 + unit / 2] >> (unit % 2 * 4) & 15, at[4 + unit] & 0x3F, 4, before[ear]));
+                }
+                for (size_t i = 0; i < ears[0].size(); i++) {
+                    wanted.push_back(ears[0][i]);
+                    if (two_ears) wanted.push_back(ears[1][i]);
+                }
+            }
+        }
+        expect(values == wanted, two_ears ? "music for two ears" : "music for one ear");
+    }
+}
+
+void check_header() {
     const uint8_t WANTED[] = {'R', 'I', 'F', 'F', 0x2C, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 2, 0,
-                              0xA8, 0x93, 0, 0, 0xA0, 0x4E, 2, 0, 4, 0, 16, 0, 'd', 'a', 't', 'a', 8, 0, 0, 0,
-                              1, 0, 0xFE, 0xFF, 3, 0, 0xFC, 0xFF};
-    const std::vector<uint8_t> file = converter::wav_file({1, -2, 3, -4}, {2, 37800});
-    expect(file.size() == sizeof WANTED && !std::memcmp(file.data(), WANTED, sizeof WANTED), "a WAV file");
+                              0xA8, 0x93, 0, 0, 0xA0, 0x4E, 2, 0, 4, 0, 16, 0, 'd', 'a', 't', 'a', 8, 0, 0, 0};
+    const std::vector<uint8_t> header = converter::wav_header(4, {2, 37800});
+    expect(header.size() == sizeof WANTED && !std::memcmp(header.data(), WANTED, sizeof WANTED), "the header of a WAV file");
 }
 
 }  // namespace
 
 int main() {
     check_samples();
-    check_wav_file();
+    check_music();
+    check_header();
     return s_wrong != 0;
 }
