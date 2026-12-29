@@ -164,18 +164,17 @@ const std::vector<HdVertex>& hd_model_shade(const HdVertex (&q)[4]);
 std::vector<int> hd_model_over(const HdVertex (&q)[4], int view);
 void hd_ground_glow(float& x, float& z); // hd_ground.cpp: towards the light on borders
 
-// hd_effect.cpp: the sight, the shadows of figures, in place of the game's packets for them (HdPacket::fx)
+// hd_effect.cpp: the shadows of figures, in place of the game's packets for them (HdPacket::fx)
 struct HdEffectPart { int from, n, how; float a; bool ground; int solid = -1; }; // vertices; 0 plain, 1 added, 2 taken away, 3 see-through, `a` of it covers, 4 what is there times it; solid: not vertices but hd_fx_solid()'s
-const HdShown& hd_fx_solid(int which);       // one of those hd_fx_draw() just gave
+const HdShown& hd_fx_solid(int which);       // one of those hd_fx_on_square() just gave
 void hd_fx_view(bool on);
 void hd_fx_leave_out_thing();                  // what the game draws from here on is a thing that the port draws from the battle's memory...
 void hd_fx_thing_ends();                       // ...until here
+bool hd_fx_leaves_out();                       // what the game draws now is something that the port draws from the battle's memory
 void hd_fx_forget(u32 lo, u32 hi);
 void hd_fx_list();                             // a list goes out...
 int hd_fx_packet(u32 addr);                    // ...with these packets (the view's number, 0: none of them)...
 void hd_fx_sent();                             // ...and no more
-bool hd_fx_due(u32 addr);                      // something is drawn after that packet
-const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, const HdVertex*& v, const HdVertex*& was); // was: for the parts on the `ground`, which move with it
-const std::vector<HdEffectPart>& hd_fx_on_square(int view, int square, const HdVertex*& v, const HdVertex*& was); // what lies on a square of a view
+// What lies on a square of a view; was: for the parts on the `ground`, which move with it
+const std::vector<HdEffectPart>& hd_fx_on_square(int view, int square, const HdVertex*& v, const HdVertex*& was);
 bool hd_fx_lies_on(int view, int square);
-void gpu_hd_fx(u32 addr);                      // gpu.cpp

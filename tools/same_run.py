@@ -32,7 +32,7 @@ Ends with 0 when the battles are the same, 1 when they are not, 2 when a run fai
 battle or began it on another map (its log says "not started" or "no custom level"). The folder of the runs is kept
 with --keep, in a temporary place otherwise.
 """
-import argparse, os, random, shutil, struct, subprocess, sys, tempfile
+import argparse, filecmp, os, random, shutil, struct, subprocess, sys, tempfile
 
 MAGIC = b"TBBENCH1"
 # SCES-02986. The main program (libraries: vblank and line counters, the CD's and the sound's state, the lists of what
@@ -247,9 +247,12 @@ def main(argv):
     snap.add_argument("--rollback", type=int, choices=range(1, 9))
     o = p.parse_args(argv)
     skip = SKIP + (DRAWING if o.no_drawing else []) + parse_skip(o.skip)
-    folder = os.path.abspath(o.keep) if o.keep else tempfile.mkdtemp(prefix="same_run_")  # each game runs in its own
     sides = [(o.game_a, [s.replace("=", " = ", 1) for s in o.set_a], o.env_a),
              (o.game_b, [s.replace("=", " = ", 1) for s in o.set_b], o.env_b)]
+    one_way = not (o.snapshot or o.snapshot_file or o.rollback)      # with these side b plays another way
+    if one_way and sides[0][1:] == sides[1][1:] and filecmp.cmp(o.game_a, o.game_b, shallow=False):
+        p.error("the two games are one and the same, and so are their settings: nothing to compare. Was the second one compiled again?")
+    folder = os.path.abspath(o.keep) if o.keep else tempfile.mkdtemp(prefix="same_run_")  # each game runs in its own
     try:
         play = os.path.abspath(o.tape) if o.tape else None
         if o.monkey is not None:

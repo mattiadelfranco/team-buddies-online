@@ -11,7 +11,6 @@ namespace effect_shapes {
 namespace {
 
 constexpr double ONE = 4096;                       // the game's matrices count in this
-constexpr float LINE_OF_DRAWINGS = 0.8f / 4.4f;    // lines of a 240 line picture for a dot of the drawings, whose ink was 4.4 wide
 constexpr float NEARLY_UP = 0.01f;                 // a way that is never quite straight up, so that something is across it
 const Rgb INK = {13, 13, 14};
 const Rgb NOTHING = {0, 0, 0}, ALL = {255, 255, 255};
@@ -53,6 +52,7 @@ Watcher::Watcher(const SceneCamera& camera) : eye{}, camera_(camera) {
         return V3{of(0), -of(1), of(2)};
     };
     along_picture_ = {unit(side(0)), unit(side(1)) * -1};
+    width_ = len(side(0));
     height_ = len(side(1));
 }
 
@@ -68,6 +68,8 @@ float Watcher::lines(V3 at, float count) const {
     if (height_ <= 0) return 0;
     return (float)(count * gpu_display().h / 240.0 * std::max(NEAREST, seen(at).ahead * ONE) / height_);
 }
+
+float Watcher::across() const { return height_ > 0 ? (float)(width_ / height_) : 1; }
 
 bool Watcher::misses(V3 at, float reach) const {
     constexpr double NEAREST = 16 / ONE, BORDER = 4;

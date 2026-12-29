@@ -3,8 +3,8 @@
 //
 // The world is in the scene (scene.h), which is noted as the view begins (hd_src_view) and drawn where the view's first packet is
 // (hd_src_view_opens). The panels, the big word and the table of the results are read from the records in the same way.
-// What the port still learns while the game's routines run is not seen with this family on: the counters, the sight, the bars of
-// health, the number over a lit ball, the ring round a Gun Frenzy's body and the black bands of an ending. So it is not on for everyone.
+// What the port still learns while the game's routines run is not seen with this family on: the counters and the pictures beside
+// them. So it is not on for everyone.
 #include "view_drawing.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"

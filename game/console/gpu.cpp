@@ -668,7 +668,7 @@ void gpu_hd_veil(bool begin) {
     if (g_interp_on) interp_rec_veil(begin, st);
 }
 
-// The HD trial's effects that are drawn after a packet (hd_effect.cpp)
+// The HD trial's effects that lie on a square of the ground (hd_effect.cpp)
 static void hd_effect_parts(const std::vector<HdEffectPart>& parts, const HdVertex* v, const HdVertex* was, int thing) {
     if (parts.empty()) return;
     w2_flush(true);
@@ -685,12 +685,6 @@ static void hd_effect_parts(const std::vector<HdEffectPart>& parts, const HdVert
         g_renderer->hd_model(v + p.from, p.n, (float)s_offx, (float)s_offy, ds, semi, over);
         if (g_interp_on) interp_rec_model({v + p.from, v + p.from + p.n}, (float)s_offx, (float)s_offy, ds, semi, over, p.ground ? was + p.from : nullptr);
     }
-}
-void gpu_hd_fx(u32 addr) {
-    if (g_gpu_skip_draw || !g_renderer->hd()) return;
-    const HdVertex *v, *was;
-    const std::vector<HdEffectPart>& parts = hd_fx_draw(addr, v, was);
-    hd_effect_parts(parts, v, was, DEEP_ON_GROUND);
 }
 
 // The HD trial (hd_world.h): before the first face of a model, ink behind all of it: every face it has in this list grown
@@ -868,7 +862,7 @@ static void draw_polygon() {
     int hd_thing = DEEP_LOOSE;
     if (g_gpu_packet && hd_on() && g_renderer->hd()) {
         const HdPacket h = hd_src_packet(g_gpu_packet);
-        if (h.fx) return; // an effect the port draws (gpu_hd_fx)
+        if (h.fx) return; // the port draws it
         if (h.obj) hd_thing = DEEP_MODEL + h.obj;
         if (h.veil) semi = false; // between gpu_hd_veil()'s two calls
         if (h.strip && tex) hd_tile = HD_STRIP;
@@ -981,15 +975,6 @@ static void draw_polygon() {
     w2_submit(W2Prim{W2_POLY, (u8)n, false, false, flags, {v[0], v[1], v[2], v[3]}, 0, 0, 0, ds});
 }
 
-void gpu_hd_model(const std::vector<HdVertex>& v) {
-    if (v.empty()) return;
-    text_flush();
-    w2_flush(true);
-    const GpuDrawState seen = hd_deep(st, DEEP_SEEN, DEEP_LOOSE);
-    g_renderer->hd_model(v.data(), (int)v.size(), (float)s_offx, (float)s_offy, seen);
-    if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, seen);
-}
-
 static void draw_rect() {
     u32 cmd = s_cmd[0] >> 24;
     bool tex = cmd & 0x04, semi = cmd & 0x02, raw = cmd & 0x01;
@@ -1000,7 +985,7 @@ static void draw_rect() {
     u8 u = 0, vv = 0;
     if (tex) { u32 uv = s_cmd[i++]; u = (u8)uv; vv = (u8)(uv >> 8); st.clut = (u16)(uv >> 16); }
     if (g_gpu_skip_draw || g_hud_src) return;
-    if (g_gpu_packet && hd_on() && g_renderer->hd() && hd_src_packet(g_gpu_packet).fx) return; // of a mark the port draws (gpu_hd_fx)
+    if (g_gpu_packet && hd_on() && g_renderer->hd() && hd_src_packet(g_gpu_packet).fx) return; // the port draws it
     s32 w, h;
     switch (size) {
     case 0: { u32 wh = s_cmd[i++]; w = wh & 0x3FF; h = (wh >> 16) & 0x1FF; break; }
@@ -1027,7 +1012,7 @@ static void draw_rect() {
 static void draw_line_seg(u32 c0, u32 xy0, u32 c1, u32 xy1, bool semi, bool gouraud, u32 at0, u32 at1) {
     text_flush();
     if (g_gpu_skip_draw || g_hud_src) return;
-    if (g_gpu_packet && hd_on() && g_renderer->hd() && hd_src_packet(g_gpu_packet).fx) return; // of a shot the port draws (gpu_hd_fx)
+    if (g_gpu_packet && hd_on() && g_renderer->hd() && hd_src_packet(g_gpu_packet).fx) return; // the port draws it
     Vertex a, b;
     a.x = sx11(xy0) + s_offx; a.y = sx11(xy0 >> 16) + s_offy;
     b.x = sx11(xy1) + s_offx; b.y = sx11(xy1 >> 16) + s_offy;

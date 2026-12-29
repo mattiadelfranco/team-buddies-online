@@ -426,12 +426,6 @@ void hud_src_view_opens(); // a view begins, the world and the HUD: its packets 
 void hud_src_view_end();   // to here
 int hud_src_packet(u32 addr);
 void hud_src_list_end();
-// hd_over.cpp: the marks on the picture. A packet of the list going out that is part of one is left out (true), and with the
-// first of them out holds the port's drawing of it, for gpu_hd_model
-void hd_over_list_begin();
-bool hd_over_packet(u32 addr, std::vector<HdVertex>& out);
-void hd_over_list_end();
-void gpu_hd_model(const std::vector<HdVertex>& v); // draws them where the list is now, in its drawing area
 bool online_shows_radar();
 bool online_hides_on_radar(u32 unit); // the unit of another player, whose place the host's rules keep to that player
 bool online_split_whole();       // online: a match of several views, each machine showing its own whole
