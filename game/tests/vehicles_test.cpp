@@ -114,7 +114,7 @@ void vehicle_to_end(RoutineCase& test) {
     if (test.chance(30)) set(test, vehicle::engine_sound, one, 0);
     const u32 walker = any_unit(test);
     if (test.chance(30)) set(test, vehicle::number, one, test.pick({vehicles_ours::BOMBER, vehicles_ours::BOSS}));
-    if (walker && test.chance(30)) test.set32(vehicles_ours::BOSS_WEAPON_AT, unit::in_hand(walker));
+    if (walker && test.chance(30)) set(test, vehicle::third_weapon, one, unit::in_hand(walker));
     if (walker && test.chance(20)) {
         set(test, vehicle::second_weapon, one, unit::in_hand(walker));
         if (vehicle::model(one)) set(test, drawn_thing::figure, vehicle::model(one), drawn_thing::figure(unit::skeleton(walker)));
@@ -336,7 +336,7 @@ void vehicle_to_shoot(RoutineCase& test) {
     if (test.chance(50)) set(test, unit_type::number, unit::type(goal), 32);      // a sheep
     if (test.chance(20)) set(test, unit::body_flags, goal, unit::PLANTED);
     const u32 third = test.pick(weapons);
-    test.set32(vehicles_ours::BOSS_WEAPON_AT, third);
+    set(test, vehicle::third_weapon, one, third);
     set(test, weapon::held_unit, third, test.chance(30) ? who : 0);
     if (test.chance(50)) set(test, weapon::waits, third, 0);
     set(test, boss::caught, one, test.chance(15));
@@ -453,7 +453,7 @@ void vehicle_and_what_hits(RoutineCase& test) {
     if (test.chance(40)) set(test, setup::map, SETUP, 4);
     set(test, boss::has_crew, one, test.chance(70));
     set(test, boss::is_mended, one, test.chance(30));
-    if (walker) test.set32(vehicles_ours::BOSS_WEAPON_AT, unit::in_hand(walker));
+    if (walker) set(test, vehicle::third_weapon, one, unit::in_hand(walker));
     const u32 shot = made_up_shot(test, test.chance(90) ? walker : one), ball = any_ball(test);
     test.argument(1, test.pick({shot, shot, shot, other, ball ? ball : other, walker ? walker : other}));
 }

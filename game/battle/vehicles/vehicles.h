@@ -15,10 +15,14 @@ using shots::vector_of;
 
 const u32 LIST = ra(0x8011736Cu);                // the vehicles of the battle (game_list)
 const u32 RECORDS_AT = ra(0x80117EF4u);          // -> the record of the first place
-const u32 BOSS_WEAPON_AT = ra(0x8011A68Cu);      // -> the weapon that BOMBER or BOSS has beside its own, 0 none
 
 // vehicles with something of their own in the code, by their number
 constexpr u32 BOMBER = 80, BOSS = 81;
+// The number of the weapon it has beside the two its type names (vehicle::third_weapon), NO_WEAPON for all others
+constexpr s32 third_weapon_of(u32 number) {
+    constexpr s32 SUCKS_THEM_IN = 81, PISTOL = 0;
+    return number == BOMBER ? SUCKS_THEM_IN : number == BOSS ? PISTOL : vehicle_type::NO_WEAPON;
+}
 
 // a position, a velocity: the two bytes after its three numbers go with them, as the game clears one
 inline void clear_position(u32 at) {

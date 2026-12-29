@@ -150,9 +150,7 @@ u32 vehicle_size() { return mem_read32(ra(0x8011A38Cu)); }          // GAME 800F
 u32 gun_places() { return places_for_battle(GUNS); }           // GAME 80102FD4, 80102FFC
 u32 guns_most() { return game_list::places(GUNS.list); }
 
-// The game asks this for what the crates give, not for the vehicles a level places, and takes a gun without looking whether
-// one is left. A vehicle has two guns at most.
-bool vehicles_full() { return game_list::full(LIVE_VEHICLES.list) || game_list::used(GUNS.list) + 2 > guns_most(); }
+bool room_for_vehicle(u32 guns) { return !game_list::full(LIVE_VEHICLES.list) && game_list::used(GUNS.list) + guns <= guns_most(); }
 
 u32 shot_places() { return places_for_battle(SHOTS); }         // GAME 80106D84, 80106DAC
 u32 shots_most() { return game_list::places(SHOTS.list); }

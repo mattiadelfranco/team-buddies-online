@@ -8,7 +8,6 @@ namespace {
 using namespace ai_test;
 
 constexpr u32 SENSES = ra(0x8010E65Cu), ENEMY_CAN_BE_HIT = 61;   // -> the senses; the question of one
-constexpr u32 STEERED_WEAPON = ra(0x8011A68Cu);
 
 void place_near(RoutineCase& test, u32 to_write, u32 near, s32 around) {
     set(test, position::x, to_write, position::x(near) + (u32)test.random_between(-around, around));
@@ -95,7 +94,7 @@ void mind_that_fires(RoutineCase& test) {
     set(test, mind::strafe_left, of_mind, test.random(3));
     set(test, mind::strafe_full, of_mind, test.random(30));
     const u32 some_weapon = unit::in_hand(test.pick(units_in_battle()));
-    test.set32(STEERED_WEAPON, test.chance(80) ? some_weapon : 0);
+    if (const u32 its_vehicle = unit::vehicle(mind::unit(of_mind))) set(test, vehicle::third_weapon, its_vehicle, test.chance(80) ? some_weapon : 0);
     if (some_weapon) set(test, weapon::held_unit, some_weapon, test.random(2));
 }
 

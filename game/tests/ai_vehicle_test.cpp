@@ -317,9 +317,8 @@ void memory_order_mind_and_place(RoutineCase& test) {
 
 // ------------------------------------------------------------------ it turns round
 void any_gun(RoutineCase& test, const Driver& who) {
-    const u32 STEERED_WEAPON = ra(0x8011A68Cu);
     const u32 some_weapon = unit::in_hand(test.pick(units_in_battle()));
-    test.set32(STEERED_WEAPON, some_weapon);
+    if (const u32 its_vehicle = unit::vehicle(who.buddy)) set(test, vehicle::third_weapon, its_vehicle, some_weapon);
     if (some_weapon) set(test, weapon::held_unit, some_weapon, test.random(2));
     if (test.chance(50)) set(test, unit::facing, who.buddy, test.random(ANGLES));
 }
