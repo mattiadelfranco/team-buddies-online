@@ -2,19 +2,16 @@
 // rows of kills, points and awards, PRESS X TO CONTINUE - in the port's letters.
 //
 // A view's big word (big_word.cpp), the table of the results (hud_results.cpp), the text at the foot of the screen and the numbers
-// over things of the world (scene_numbers.h) are read from the records as the view begins, and drawn with the view. The rest, PRESS X
-// (ENG 800A2EF0) and the like, is written by the game's routines, which are hooked
-// (recomp/region_pal.inc): a text with SYS 80042490, a number with ENG 80094480. What they are asked for is kept with the span
-// of RAM their packets went to; the packets are left out of the list that holds them, and the same words are drawn over its
-// picture. Everything here only reads the game's memory.
+// over things of the world (scene_numbers.h) are read from the records as the view begins, and drawn with the view. PRESS X is
+// written over all views, and goes with the list of the last. Everything here only reads the game's memory.
 #include "hd_words.h"
 #include "big_word.h"
 #include "game_text.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/teams/teams.h"
 #include "game/hd/ground/hd_world.h"
 #include "hud_hd.h"
 #include "hud_results.h"
-#include "hud_routines.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
@@ -31,13 +28,11 @@ extern u64 g_dbg_frames; // sched.cpp: vblanks
 
 namespace {
 
-const u32 DRAW_BUF = ra(0x80042F50u);   // -> the picture being made; its first word: where the next packet goes
 const u32 SCREEN_W = ra(0x80046B2Cu), SCREEN_H = ra(0x80046B2Eu);
 const float SX = 1440 / 640.f, SY = 1080 / 256.f; // units (1080: the picture's height) a pixel of the game's
 
-u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
-
 const u32 LINE_FONT = ra(0x800C0450u);                // -> the letters its lines are written in
+const u32 TEXTS = ra(0x80046B14u);                    // -> the level's texts, the address of each
 
 const u32 MESSAGE = ra(0x800C0498u);                  // -> the text at the foot of the screen, 0 none
 const u32 MESSAGE_BOX = ra(0x800C0454u);              // screen_box: where it stands
@@ -47,8 +42,6 @@ const float PROMPT_FOOT = 228; // online, the middle of the results' button line
 
 struct Word {
     int big = 0;              // big_word::Word, 0: a plain line
-    bool box = false;         // a night plate, h high
-    float wide = 0;           // the plate
     bool world = false;       // over a thing of the world: x goes with the picture's width
     std::string s;
     std::vector<HdTextPart> parts; // a line with buttons: its texts and them, from the left
@@ -59,22 +52,11 @@ struct Word {
     float alpha = 1;
     float at[4] = {0, 0, 1, 1};    // the view's part of the picture
 };
-struct Made { u32 lo, hi; std::vector<Word> words; int age = 0; };
 struct OfView { int number; std::vector<Word> words; };
-std::vector<Made> s_made;           // written, their list not sent yet
+std::vector<Word> s_way_on;         // the button that leaves the results, until the list being made is sent
 std::vector<NumberOver> s_over_things; // of the view that begins next
 std::deque<OfView> s_of_views;      // of the last views that began, those not sent yet
 std::vector<Word> s_next, s_shown;
-bool s_writing;                     // the game writes over the whole screen of a battle
-int s_lines;                        // calls left of a text drawn in three (chosen in a menu) or in one
-bool s_chosen;
-Made s_text, s_number, s_box; // being written: lo 0, none
-
-void keep(Made& m, u32 hi) {
-    m.hi = hi;
-    if (m.lo && m.hi > m.lo && s_made.size() < 256) s_made.push_back(std::move(m));
-    m = Made{};
-}
 
 void place(Word& w, u32 view) {
     if (!view) return;
@@ -86,7 +68,7 @@ void place(Word& w, u32 view) {
 float fade(u32 rgb) { return std::min(1.f, (float)std::max({rgb & 255, rgb >> 8 & 255, rgb >> 16 & 255}) / 0x7F); }
 
 // the lines of one of the game's texts
-void add_text(std::vector<Word>& to, const HdTextAsked& asked, u32 pad, bool chosen, u32 view) {
+void add_text(std::vector<Word>& to, const HdTextAsked& asked, u32 pad, u32 view) {
     std::vector<HdTextPart> texts;
     std::vector<HdTextButton> buttons;
     hd_text_read(asked, texts, buttons, pad);
@@ -110,10 +92,6 @@ void add_text(std::vector<Word>& to, const HdTextAsked& asked, u32 pad, bool cho
         w.y = y + w.h / 2;
         w.h *= 0.84f; // without their outline
         w.alpha = alpha;
-        if (chosen) w.colour = 0xFFD84A;
-        // online each machine shows one view whole, and the results' PRESS X TO CONTINUE, on the split line, would lie on that
-        // view's words: at the foot of the picture
-        if (!w.buttons.empty() && s_writing && online_split_whole() && std::fabs(y - (float)(mem_read16(SCREEN_H) / 2 - 6)) < 1) w.y = PROMPT_FOOT;
         place(w, view);
         to.push_back(std::move(w));
     }
@@ -155,7 +133,7 @@ void add_big_word(std::vector<Word>& to, u32 a_view, u32 its_picture) {
 void add_results(std::vector<Word>& to, u32 a_view, u32 its_picture) {
     const ResultsTable table = results_table_of(a_view, its_picture);
     const u32 grey = table.brightness * 0x010101;
-    for (const ResultsText& t : table.texts) add_text(to, {mem_read32(LINE_FONT), t.x, t.y, t.text, 0, table.high, grey}, 0, false, its_picture);
+    for (const ResultsText& t : table.texts) add_text(to, {mem_read32(LINE_FONT), t.x, t.y, t.text, 0, table.high, grey}, 0, its_picture);
     for (const ResultsNumber& n : table.numbers) to.push_back(number_word(n.value, n.x, n.y, n.colour, its_picture));
 }
 
@@ -165,60 +143,23 @@ void add_message(std::vector<Word>& to, u32 its_picture) {
     const u32 text = mem_read32(MESSAGE);
     if (!text) return;
     const int x = screen_box::left(MESSAGE_BOX) + FROM_LEFT, y = screen_box::top(MESSAGE_BOX) + FROM_TOP;
-    add_text(to, {mem_read32(LINE_FONT), x, y, text, 0, LOWEST, ITS_OWN_COLOUR}, mem_read32(BUTTONS_CHOSEN), false, its_picture);
+    add_text(to, {mem_read32(LINE_FONT), x, y, text, 0, LOWEST, ITS_OWN_COLOUR}, mem_read32(BUTTONS_CHOSEN), its_picture);
 }
 
 } // namespace
 
-static void write_from_here(bool writing) {
-    s_writing = writing;
-    s_lines = 0;
-    s_text = s_number = s_box = Made{};
+// In the middle at the foot of the picture, or between the views. Online each machine shows one view whole, and between two of them it
+// would lie on that view's words
+void hd_words_way_on() {
+    constexpr int MIDDLE = 270, AT_FOOT = 241, BETWEEN_VIEWS = 122, LOWEST = 256;
+    constexpr u32 PRESS_TO_GO_ON = 9, ITS_OWN_COLOUR = 0x808080;
+    const u32 text = mem_read32(mem_read32(TEXTS) + 4 * PRESS_TO_GO_ON);
+    const int y = setup::views(MATCH_SETUP) < 2 ? AT_FOOT : BETWEEN_VIEWS;
+    s_way_on.clear();
+    add_text(s_way_on, {mem_read32(LINE_FONT), MIDDLE, y, text, 0, LOWEST, ITS_OWN_COLOUR}, mem_read32(BUTTONS_CHOSEN), 0);
+    if (online_split_whole())
+        for (Word& line : s_way_on) line.y = PROMPT_FOOT;
 }
-void hd_word_screen_begins() { write_from_here(true); }
-void hd_word_screen_end(CPU*) { write_from_here(false); }
-
-// SYS 800422A4: a line of a menu; the chosen one is drawn a pixel up, a pixel down and in its place, on the stack whether it is
-void hd_word_line(CPU* c) {
-    s_chosen = mem_read32(c->r[29] + 24) != 0;
-    s_lines = s_chosen ? 3 : 1;
-}
-
-// the dark box of the pause menu, its frame included: the packets from here to hd_word_box_end
-void hd_word_box(int x, int y, int wide, int h) {
-    s_box = Made{};
-    if (!s_writing) return;
-    Word w;
-    w.box = true;
-    w.x = (float)x + (float)wide / 2;
-    w.wide = (float)wide;
-    w.y = (float)y + (float)h / 2;
-    w.h = (float)h;
-    s_box.lo = prim_pos();
-    s_box.words.push_back(std::move(w));
-}
-void hd_word_box_end(CPU*) { keep(s_box, prim_pos()); }
-
-void hd_word_text(CPU* c, u32 pad) { // pad: the player's choice of buttons
-    s_text = Made{};
-    if (!s_writing) return;
-    s_text.lo = prim_pos();
-    const bool chosen = s_lines > 0 && s_chosen;
-    if (s_lines > 0 && --s_lines > 0) return; // left out, drawn with the last
-    add_text(s_text.words, hd_text_asked(c), pad, chosen, 0);
-}
-
-void hd_word_text_end(u32 pos) { keep(s_text, pos); }
-
-// a number: a0 it, its place, on the stack the colour. Those over things of the world are not the game's (hd_words_over_things)
-void hd_word_number(CPU* c) {
-    s_number = Made{};
-    if (!s_writing) return;
-    s_number.lo = prim_pos();
-    s_number.words.push_back(number_word((s32)c->r[4], (s16)c->r[5], (s16)c->r[6], mem_read32(c->r[29] + 16), 0));
-}
-
-void hd_word_number_end() { keep(s_number, prim_pos()); }
 
 // ---------------------------------------------------------------- what a view says by itself
 void hd_words_over_things(std::vector<NumberOver> numbers) { s_over_things = std::move(numbers); }
@@ -246,20 +187,9 @@ void hd_words_view_reaches_screen(int number) {
 }
 
 // ---------------------------------------------------------------- the lists (sched.cpp)
-bool hd_words_packet(u32 addr) {
-    for (Made& m : s_made)
-        if (addr >= m.lo && addr < m.hi) {
-            // sent, another player's too (online): kept, it would take the packets the next frame writes in its place
-            if (!g_gpu_skip_draw && m.age < 100)
-                for (const Word& w : m.words) if (s_next.size() < HD_WORDS) s_next.push_back(w);
-            m.age = 100;
-            return true;
-        }
-    return false;
-}
-
 void hd_words_list_end() {
-    s_made.erase(std::remove_if(s_made.begin(), s_made.end(), [](Made& m) { return ++m.age > 3; }), s_made.end());
+    for (Word& word : s_way_on) if (s_next.size() < HD_WORDS) s_next.push_back(std::move(word));
+    s_way_on.clear();
 }
 
 void hd_words_frame() {
@@ -272,18 +202,10 @@ namespace {
 
 struct Drawn { VecPic p; float dx = 0, dy = 0; std::atomic<bool> ready{false}; }; // dx, dy: where the picture's corner goes from the word's place
 struct Slot { FpsOverlay o; std::shared_ptr<Drawn> d; std::vector<u32> px; std::string key, place; float alpha = 1; bool used = false; u64 shown = 0; }; // px: faded; place: of the word in the picture; shown: the vblank it was last in one
-const int BOXES = 2;
 Slot s_slot[HD_WORDS];
 
 // drawn round (0, 0) in a picture of its own: where that picture's corner goes from there
 void paint(Drawn& t, const Word& w, float u, float h, float room) {
-    if (w.box) {
-        t.p.size((int)std::ceil(w.wide * SX * u), (int)std::ceil(h));
-        t.dx = -t.p.w / 2.f;
-        t.dy = -t.p.h / 2.f;
-        hd_plate(t.p, 0, 0, (float)t.p.w, (float)t.p.h, 22 * u, u, PLATE_NIGHT, 0.86f);
-        return;
-    }
     const float m = std::ceil(h * 0.45f) + 2; // room for the outline
     if (w.big == 6) {
         h = std::min(h, room);
@@ -367,17 +289,16 @@ void hd_words_overlays(int px0, int py0, double vw, double vh, const FpsOverlay*
         if (w.world && (w.x < 0 || w.x > w.at[2] * 640 || w.y < 0 || w.y > w.at[3] * 256)) continue; // its thing is out of the view
         std::string key;
         auto put = [&](const auto& v) { key.append((const char*)&v, sizeof v); };
-        put(w.big); put(w.box); put(w.wide); put(h); put(w.align); put(w.colour); put((int)room);
+        put(w.big); put(h); put(w.align); put(w.colour); put((int)room);
         key += w.s;
         for (const HdTextPart& q : w.parts) { key += q.s; put(q.x); }
         for (const HdTextButton& q : w.buttons) { put(q.icon); put(q.x); put(g_input_device); }
         std::string place;
         for (const float v : {w.x, w.y, w.at[0], w.at[1]}) place.append((const char*)&v, sizeof v);
         Slot* t = nullptr;
-        auto fits = [&](const Slot& q) { return !q.used && (&q < s_slot + BOXES) == w.box; }; // drawn in the slots' order: plates first
-        for (Slot& q : s_slot) if (fits(q) && q.key == key) { t = &q; break; }
+        for (Slot& q : s_slot) if (!q.used && q.key == key) { t = &q; break; }
         if (!t) {
-            for (Slot& q : s_slot) if (fits(q) && (!t || (q.key.empty() && !t->key.empty()))) t = &q;
+            for (Slot& q : s_slot) if (!q.used && (!t || (q.key.empty() && !t->key.empty()))) t = &q;
             if (!t || room <= 0) continue;
             const Slot* same = nullptr; // another view's
             for (const Slot& q : s_slot) if (&q != t && q.key == key) same = &q;

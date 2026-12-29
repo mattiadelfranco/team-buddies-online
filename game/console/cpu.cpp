@@ -128,7 +128,7 @@ void rt_call(CPU* c, u32 a) {
     }
     RecFn fn = rec_lookup(a);
     if (fn) {
-        // online_view.cpp: the match loop (f_SYS_80039C64) calls its next step; a view builds its scene / its HUD
+        // online_view.cpp: the match loop (f_SYS_80039C64) calls its next step
         if (c->r[31] == ra(0x80039CC4u)) {
             view_match_step();
             // a snapshot that was put back brought its own step (loading, playing...): the loop had read it into v0
@@ -138,10 +138,7 @@ void rt_call(CPU* c, u32 a) {
                 if (!fn) { interp_call(c, a); return; }
             }
         }
-        const bool view = g_view_filter && (a == ra(0x800A3360u) || a == ra(0x800A3480u));
-        if (view) view_build_begin(c->r[4]);
         fn(c);
-        if (view) view_build_end();
         return;
     }
     interp_call(c, a);
