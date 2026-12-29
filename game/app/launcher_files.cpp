@@ -4,16 +4,17 @@
 #include "game/battle/match/battle_list.h"
 #include "game/console/psx.h"
 #include "game/data/archive.h"
-#include "game/data/bundles.h"
 #include "game/data/custom_levels.h"
-#include "game/data/disc_files.h"
 #include "game/data/disc_image.h"
 #include "game/data/made_maps.h"
 #include "game/data/the_disc.h"
+#include "game/hd/ground/hd_world.h"
 #include "game/hud/hud_hd.h"
 #include "shared/files.h"
 #include "shared/tbmap.h"
 #include <algorithm>
+#include <fstream>
+#include <iterator>
 
 namespace {
 
@@ -61,18 +62,8 @@ Image scaled(const Image& from, int w, int h) {
     return to;
 }
 
-// The lobby of the menus is among the disc's levels, and has no ground to walk on
-bool is_battle_map(const std::vector<u8>& level) {
-    Bundle files;
-    if (!tbmap::read_bind(level, files)) return false;
-    return std::any_of(files.begin(), files.end(), [](const auto& file) {
-        const std::string& name = file.first;
-        return name.size() >= 4 && name.compare(name.size() - 4, 4, ".CL2") == 0;
-    });
-}
-
+// A custom level's
 bool write_overview(const std::vector<u8>& level, const std::string& path) {
-    if (!is_battle_map(level)) return false;
     std::vector<u16> dots;
     std::string error;
     if (!level_overview(level, dots, error)) { plog("map pictures: %s: %s\n", path.c_str(), error.c_str()); return false; }
@@ -87,26 +78,39 @@ bool write_cover(const Image& picture, const std::string& path) {
     return picture.w > 0 && picture.h > 0 && write_png(path, scaled(picture, 160, 128));
 }
 
-// The disc's pictures of this kind (TIM, 16 bits a dot): a head of 16 bytes, how wide and high, the dots. Another kind: none
-Image picture_in(const std::vector<u8>& tim) {
-    constexpr size_t DOTS = 20;
-    const auto half = [&](size_t at) { return tim[at] | tim[at + 1] << 8; };
-    Image picture;
-    if (tim.size() < DOTS || tim[0] != 0x10 || (tim[4] & 7) != 2) return picture;
-    const int w = half(16), h = half(18);
-    if (tim.size() < DOTS + (size_t)w * h * 2) return picture;
-    picture.w = w;
-    picture.h = h;
-    for (size_t i = 0; i < (size_t)w * h; i++) picture.rgba.push_back(from_15_bits((u32)half(DOTS + 2 * i)));
-    return picture;
+// Our own photographs of the game's maps, in one picture: rows of so many, all of a size
+struct Sheet { const char* file; int across, down; };
+constexpr u32 LOBBY = 33;                             // the lobby of the menus is among the maps: its place in the picture is empty
+constexpr Sheet FROM_ABOVE = {"maps-above.png", 8, 6}, COVERS = {"map-covers.png", 6, 4};
+
+Image read_sheet(const Sheet& sheet) {
+    std::ifstream file(hd_file(sheet.file), std::ios::binary);
+    const std::vector<u8> png((std::istreambuf_iterator<char>(file)), {});
+    Image pictures;
+    if (!tbmap::png_read(png.data(), png.size(), pictures)) {
+        plog("map pictures: no %s\n", sheet.file);
+        return {};
+    }
+    return pictures;
+}
+
+Image picture_of(const Image& pictures, const Sheet& sheet, u32 number) {
+    Image one;
+    one.w = pictures.w / sheet.across;
+    one.h = pictures.h / sheet.down;
+    const u32 across = (u32)sheet.across;
+    for (int y = 0; y < one.h; y++) {
+        const auto from = pictures.rgba.begin() + (ptrdiff_t)(number / across * one.h + y) * pictures.w + number % across * one.w;
+        one.rgba.insert(one.rgba.end(), from, from + one.w);
+    }
+    return one;
 }
 
 int maps_from_above(const std::string& folder) {
     int written = 0;
-    std::vector<u8> level;
-    const auto of_row = [&](u32 row) { return folder + "map_" + std::to_string(row) + ".png"; };
-    for (u32 row = 0; row < archive::LEVEL_COUNT; row++) written += disc_file(archive::LEVELS + row, level) && write_overview(level, of_row(row));
-    for (u32 i = 0; i < made_maps::count(); i++) written += write_overview(made_maps::level(i), of_row(archive::LEVEL_COUNT + i));
+    if (const Image all = read_sheet(FROM_ABOVE); all.w)
+        for (u32 row = 0; row < archive::LEVEL_COUNT + made_maps::count(); row++)
+            if (row != LOBBY) written += write_png(folder + "map_" + std::to_string(row) + ".png", picture_of(all, FROM_ABOVE, row));
     for (u32 i = 0; i < custom_levels::count(); i++) {
         const tbmap::Map& own = custom_levels::level(i);
         written += write_overview(own.level, folder + "custom_" + own.id + ".png");
@@ -115,12 +119,12 @@ int maps_from_above(const std::string& folder) {
 }
 
 int covers(const std::string& folder) {
-    // the maps that have one, in the order of the pictures in the archive
-    static constexpr int MAPS[] = {0, 6, 11, 8, 17, 21, 25, 31, 34, 42, 43, 44, 38, 39, 40, 41, 35, 45, 36, 37};
+    // the maps with battles, in the order of the photographs
+    static constexpr int MAPS[] = {0, 6, 8, 11, 17, 21, 25, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47};
     int written = 0;
-    std::vector<u8> tim;
-    for (u32 i = 0; i < std::size(MAPS); i++)
-        written += disc_file(archive::LOADING_PICTURES + i, tim) && write_cover(picture_in(tim), folder + "cover_" + std::to_string(MAPS[i]) + ".png");
+    if (const Image all = read_sheet(COVERS); all.w)
+        for (u32 i = 0; i < std::size(MAPS); i++)
+            written += write_png(folder + "cover_" + std::to_string(MAPS[i]) + ".png", picture_of(all, COVERS, i));
     for (u32 i = 0; i < custom_levels::count(); i++) {
         const tbmap::Map& own = custom_levels::level(i);
         if (own.loading) written += write_cover(*own.loading, folder + "cover_custom_" + own.id + ".png");

@@ -2,8 +2,9 @@
 #pragma once
 #include <string>
 
-// --map-pictures DIR, for the choice of a map: each map from above, map_<row>.png and custom_<id>.png (160 x 120), and as its
-// loading picture has it, cover_<row>.png and cover_custom_<id>.png (160 x 128); the toys, toy_<number>.png; and battles.txt,
+// --map-pictures DIR, for the choice of a map: each map from above, map_<row>.png and custom_<id>.png, and as a battle there
+// looks, cover_<row>.png and cover_custom_<id>.png (a level's own loading picture). The game's maps are our photographs of the HD
+// look (hd/maps-above.png and hd/map-covers.png), nothing of the disc's. The toys, toy_<number>.png; and battles.txt,
 // what a running game tells the launcher of the battles and the toys. -> how many pictures
 int launcher_map_pictures(const std::string& folder);
 
