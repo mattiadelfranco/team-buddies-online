@@ -63,12 +63,4 @@ u32 in_colour(thing_pictures::Number picture, u32 row, u32 colour) {
     return colour < its.colours.size() / IN_ROW ? row + colour : row;      // few have one for what is nobody's
 }
 
-std::optional<u32> colour_of(thing_pictures::Number picture, u32 row) {
-    const thing_pictures::Picture& its = thing_pictures::picture(picture);
-    constexpr u32 OF_PORT = team_colours::COLOURS - team_colours::FIRST_OF_PORT;
-    if (its.first_of_port && row >= its.first_of_port && row - its.first_of_port < OF_PORT) return row - its.first_of_port + team_colours::FIRST_OF_PORT;
-    if (its.first_row && row >= its.first_row && row - its.first_row < its.colours.size() / IN_ROW) return row - its.first_row;
-    return {};
-}
-
 } // namespace team_colour_rows

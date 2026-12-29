@@ -1,6 +1,6 @@
 // disc_songs.cpp - see disc_songs.h. Only the WAV files that converter/wav.cpp writes are read: their values begin at one place.
 #include "disc_songs.h"
-#include "disc_files.h"
+#include "disc_voices.h"
 #include "converter/game_data.h"
 
 namespace {
@@ -9,7 +9,7 @@ constexpr size_t HEADER_BYTES = 44, EARS = 22, RATE = 24, VALUE_BYTES = sizeof(s
 
 bool DiscSong::open(const std::string& file, u32 number) {
     *this = DiscSong{};
-    const std::string path = path_of_converted(game_data::song_name(file, number));
+    const std::string path = disc_voices::path_of(game_data::song_name(file, number));
     if (path.empty()) return false;
     file_.reset(fopen(path.c_str(), "rb"));
     u8 header[HEADER_BYTES];

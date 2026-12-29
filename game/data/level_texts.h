@@ -1,6 +1,5 @@
 // level_texts.h - our texts of the game's maps and rules (levels/), beside the program: how a map is laid out, when crates fall there, what
-// the rules of a battle are. What the converter makes of the player's disc lacks those parts of some files; with the texts they are
-// whole, as the disc had them.
+// the rules of a battle are.
 #pragma once
 #include "game/recompiled/rec.h"
 #include <vector>
@@ -12,8 +11,9 @@ u64 hash();                                           // of all of them: online,
 
 std::vector<u8> with_times(const std::vector<u8>& settings);   // the settings of the maps (table_files.h) with when crates and power-ups fall
 
-// A file of the disc's archive by its number: whether some of it comes from the texts, and the whole of it from what was converted
+// A file by its number in the disc's archive: whether it is a level or the rules of one, and what the texts make of it, a level with its
+// things (model_texts.h)
 bool are_in(u32 number);
-std::vector<u8> whole_file(u32 number, const std::vector<u8>& converted);
+std::vector<u8> whole_file(u32 number);
 
 } // namespace level_texts

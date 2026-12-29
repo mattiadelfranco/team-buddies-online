@@ -47,7 +47,6 @@ picture BARREL
 icon BARREL                  what is shown of it on the screen
 model BARREL
 moves AGENT0                 how it moves: a file of animations/
-converted \PADCLUTS.TIM       what still comes from the disc, by its name there
 ```
 
 1005-1058 and 1205-1253 are units, 1059-1120 weapons, 1121-1204 vehicles, 513-558 the things on the maps, 0-2 what every battle has on its

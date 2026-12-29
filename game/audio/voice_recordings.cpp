@@ -2,7 +2,8 @@
 #include "voice_recordings.h"
 #include "game/battle/sounds/sound_steps.h"
 #include "game/console/psx.h"
-#include "game/data/disc_files.h"
+#include "game/data/disc_voices.h"
+#include "converter/game_data.h"
 #include <algorithm>
 #include <iterator>
 
@@ -16,8 +17,8 @@ using Ways = std::vector<Recording>;                 // in which one thing is sa
 class Language {
 public:
     Language(u32 list, u32 first_file) {
-        std::vector<u8> bytes;
-        if (!disc_file(list, bytes) || bytes.size() < WAYS + SPEAKERS * sound_texts::VOICES) return;
+        const std::vector<u8> bytes = disc_voices::file(game_data::entry_name(list));
+        if (bytes.size() < WAYS + SPEAKERS * sound_texts::VOICES) return;
         for (u32 people = 0; people < sounds::PEOPLES; people++) {
             const u32 speaker = FIRST_PEOPLE + people;
             Recording next = {first_file + bytes[2 * speaker] + (bytes[2 * speaker + 1] << 8), 0};
@@ -41,7 +42,7 @@ private:
 };
 
 const Language& spoken_language() {
-    static const Language LANGUAGES[] = {{19, 23}, {20, 136}, {21, 282}};   // as settings.h has them
+    static const Language LANGUAGES[] = {{game_data::VOICES_OF_LANGUAGES[0], 23}, {game_data::VOICES_OF_LANGUAGES[1], 136}, {game_data::VOICES_OF_LANGUAGES[2], 282}};   // as settings.h has them
     return LANGUAGES[std::clamp(g_settings.language, 0, (int)std::size(LANGUAGES) - 1)];
 }
 

@@ -61,7 +61,6 @@ class ModelTexts(unittest.TestCase):
 
     def setUp(self):
         self.texts = Texts()
-        self.converted = b""
 
     def read(self, number, change=None):
         """-> whether the texts were taken, what was said, and the file; change: (text, old, new) in one of them"""
@@ -73,27 +72,17 @@ class ModelTexts(unittest.TestCase):
                     text = text.replace(change[1], change[2], 1)
                 with open(os.path.join(folder, "models", name + ".txt"), "w", encoding="ascii") as file:
                     file.write(text)
-            paths = [os.path.join(folder, name) for name in ("converted", "whole")]
-            with open(paths[0], "wb") as file:
-                file.write(self.converted)
-            done = subprocess.run([self.program, folder, str(number), *paths], stdout=subprocess.PIPE, text=True)
+            whole = os.path.join(folder, "whole")
+            done = subprocess.run([self.program, folder, str(number), whole], stdout=subprocess.PIPE, text=True)
             if done.returncode:
                 return False, done.stdout, b""
-            with open(paths[1], "rb") as file:
+            with open(whole, "rb") as file:
                 return True, done.stdout, file.read()
 
     def test_a_thing_is_the_same_again(self):
         self.texts.file(UNIT, "units", bind(OF_UNIT))
         self.assertFalse(self.texts.odd)
         self.assertEqual(self.read(UNIT)[::2], (True, bind(OF_UNIT)))
-
-    def test_what_is_converted_still(self):
-        self.converted = bind([("\\COLOURS.BIN", b"colours")])
-        whole = bind([OF_UNIT[0], ("\\COLOURS.BIN", b"colours"), OF_UNIT[3]])
-        self.texts.file(0, "screen", whole)
-        self.assertEqual(self.read(0)[::2], (True, whole))
-        self.converted = b""
-        self.assertIn("lack \\COLOURS.BIN", self.read(0)[1])
 
     def test_a_level_has_its_pictures_and_its_models_apart(self):
         self.texts.file(LEVEL, "scenery", bind(OF_UNIT[:1] + OF_UNIT[3:4]))

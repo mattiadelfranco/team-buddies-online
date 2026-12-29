@@ -12,6 +12,7 @@
 #include "game/data/animations.h"
 #include "game/data/battle_maps.h"
 #include "game/data/disc_files.h"
+#include "game/data/disc_voices.h"
 #include "game/battle/match/battle_program.h"
 #include "game/battle/match/next_frame.h"
 #include "game/app/story_options.h"
@@ -122,7 +123,8 @@ int main(int argc, char** argv) {
     weapon_set_init();           // the weapon set of the settings, if any
     buddy_pack_init();           // and its Buddy pack
 
-    if (!disc_files_open()) fatal("The game's files are not ready: open the launcher and choose your disc.\n(%s%s)", g_base_dir.c_str(), "game_data");
+    disc_files_open();
+    disc_voices::open();
     battle_maps::open();
     animations::open();
     if (!pictures) settings_save(ini);

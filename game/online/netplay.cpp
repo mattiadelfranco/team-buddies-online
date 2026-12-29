@@ -376,6 +376,7 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     how the computer decides, who begins where and the maps' settings are texts of ours (values/), and so are the poses and moves (animations/)
 //     and so are the measures of the models and pictures, which bodies, hands and muzzles go by (models/)
 //     the disc's letters are no longer in the battle's memory: where the words stand is worked out with the port's own
+//     nothing that the rules read comes from the disc any more: the fingerprint is of our texts and sounds alone, whatever the player has
 const u16 PROTO = 167; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
@@ -3750,7 +3751,7 @@ static void start_lobby(const Plan& p) {
 }
 
 // the fingerprint of what battles are made from: the port's own maps (made_maps.h) and the game's files and texts
-// (disc_files.h). Only machines with the same play together, with a disc or without
+// (disc_files.h). Only machines with the same play together; a disc makes no difference
 static u64 data_id() {
     const u64 of_maps = made_maps::hash(), of_files = disc_files_hash();
     return fnv(&of_files, sizeof of_files, fnv(&of_maps, sizeof of_maps));

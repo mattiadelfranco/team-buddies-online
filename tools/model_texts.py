@@ -4,7 +4,7 @@
 
   model_texts.py GAME_DATA FOLDER
 
-GAME_DATA is what the converter made of the disc, with the measures in it (game/data/measures.h). It was run once to make the files of
+GAME_DATA is what the converter made of the disc up to its version 16 (converter/game_data.h): now it leaves only the voices. It was run once to make the files of
 this repository, which are the ones to change from then on. No shape, dot or colour of the disc goes into them. It ends with a count of
 what it wrote, and of what it found that the texts have no place for. Standard library only.
 """

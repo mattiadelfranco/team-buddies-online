@@ -1,5 +1,5 @@
-// converted_sounds.cpp - the battle's sounds and voices: each sample of the disc becomes a WAV file, in whose own terms it says
-// how fast it is played and from where it repeats.
+// converted_sounds.cpp - the Buddies' voices: each sample of the disc becomes a WAV file, in whose own terms it says how fast it is
+// played and from where it repeats.
 //
 // A bank is an entry of BUDDIES.DAT: u32 how many samples, a row of 20 bytes for each, then their blocks.
 #include "game_data.h"
@@ -9,10 +9,6 @@
 
 namespace converter {
 namespace {
-
-// The voices of three languages, then the sounds of battles, vehicles and weapons. Those of the menus have entries elsewhere
-constexpr uint32_t FIRST_BANK = 23, LAST_BANK = 512;
-constexpr uint32_t BANKS_OF_MENUS[] = {803, 1259};
 
 struct SampleRow { uint32_t first_byte, bytes; int rate; };
 constexpr uint32_t COUNT_BYTES = 4, ROW_BYTES = 20;
@@ -43,10 +39,10 @@ void convert_bank(uint32_t entry, const std::vector<uint8_t>& bank, GameFiles& f
 
 }  // namespace
 
-void convert_sounds(BuddiesDat& archive, GameFiles& files) {
+void convert_voices(BuddiesDat& archive, GameFiles& files) {
     std::string list;
-    for (uint32_t entry = FIRST_BANK; entry <= LAST_BANK; entry++) convert_bank(entry, archive.entry(entry), files, list);
-    for (const uint32_t entry : BANKS_OF_MENUS) convert_bank(entry, archive.entry(entry), files, list);
+    for (const uint32_t entry : game_data::VOICES_OF_LANGUAGES) files.add(game_data::entry_name(entry), archive.entry(entry));
+    for (uint32_t entry = game_data::FIRST_VOICES; entry <= game_data::LAST_VOICES; entry++) convert_bank(entry, archive.entry(entry), files, list);
     files.add(game_data::SOUND_LIST, std::vector<uint8_t>(list.begin(), list.end()));
 }
 

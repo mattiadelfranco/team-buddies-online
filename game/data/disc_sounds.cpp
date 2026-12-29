@@ -1,6 +1,6 @@
 // disc_sounds.cpp - see disc_sounds.h. Of a WAV file only what converter/wav.cpp writes is read.
 #include "disc_sounds.h"
-#include "disc_files.h"
+#include "disc_voices.h"
 #include "converter/game_data.h"
 #include "game/console/psx.h"
 #include <map>
@@ -39,8 +39,7 @@ namespace {
 // The list has a line for each sound: its file, its place there, its bytes on the console -> how many each file has
 std::map<u32, u32> read_list() {
     std::map<u32, u32> count;
-    if (path_of_converted(game_data::SOUND_LIST).empty()) return count;
-    const std::vector<u8> bytes = converted_file(game_data::SOUND_LIST);
+    const std::vector<u8> bytes = disc_voices::file(game_data::SOUND_LIST);
     std::istringstream lines(std::string(bytes.begin(), bytes.end()));
     for (u32 file, place, size; lines >> file >> place >> size;) count[file]++;
     return count;
@@ -50,7 +49,7 @@ std::map<u32, u32> read_list() {
 
 std::shared_ptr<const DiscSound> disc_sound(u32 file, u32 place) {
     std::shared_ptr<const DiscSound>& kept = s_kept[{file, place}];
-    if (!kept) kept = std::make_shared<const DiscSound>(read_sound(converted_file(game_data::sound_name(file, place))));
+    if (!kept) kept = std::make_shared<const DiscSound>(read_sound(disc_voices::file(game_data::sound_name(file, place))));
     return kept;
 }
 

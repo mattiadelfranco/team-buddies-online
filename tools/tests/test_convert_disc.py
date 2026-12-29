@@ -42,31 +42,10 @@ def bank(samples):
     return rows + body
 
 
-def files_together(files):
-    """A "BIND": files put together, each with its name."""
-    rows, body = b"", b""
-    for number, data in enumerate(files):
-        rows += struct.pack("<32sII", b"FILE%d" % number, 8 + 40 * len(files) + len(body), len(data))
-        body += data.ljust((len(data) + 3) // 4 * 4 + 4, b"\0")
-    return b"BIND" + struct.pack("<I", len(files)) + rows + body
-
-
-FIRST_LEVEL = 513
-LOBBY = FIRST_LEVEL + 33                            # nothing opens it
-LEVELS = [level for level in range(FIRST_LEVEL, FIRST_LEVEL + 46) if level != LOBBY]
-LEVEL_FILES = [b"ground", b"pictures", b"models!!", b"places", b"terrain", b"edges", b"kinds"]
-for level in LEVELS:
-    ENTRIES[level] = files_together(LEVEL_FILES)
-ENTRIES[LOBBY] = files_together(LEVEL_FILES)
-RULES = range(559, 559 + 54)
-for number in RULES:
-    ENTRIES[number] = b"rules"
-
-
-TABLES = (4, *range(954, 1005))                     # what things there are, how the computer decides: texts of ours, in values/
-for number in TABLES:
-    ENTRIES[number] = files_together([b"tables"])
-ENTRIES[424] = bank([(11025, BLOCK_THAT_ENDS), (8000, BLOCK_THAT_REPEATS)])
+LISTS = (19, 20, 21)                                 # of who says what, a language each
+for number in LISTS:
+    ENTRIES[number] = b"voices of %d" % number
+ENTRIES[23] = bank([(11025, BLOCK_THAT_ENDS), (8000, BLOCK_THAT_REPEATS)])
 
 
 def songs(channels, coding):
@@ -79,30 +58,6 @@ def songs(channels, coding):
     return made
 
 
-def bind(parts):
-    """Files put together: {name: bytes}, each at a whole word and with a 0 after it."""
-    rows, body, at = b"BIND" + struct.pack("<I", len(parts)), b"", 8 + 40 * len(parts)
-    for name, data in parts.items():
-        rows += struct.pack("<32s2I", name.encode(), at + len(body), len(data))
-        body += data.ljust((len(data) + 3) // 4 * 4 + 4, b"\0")
-    return rows + body
-
-
-PICTURE = struct.pack("<2I", 0x10, 8) + struct.pack("<I4H", 12 + 64, 0, 480, 16, 2) + bytes(64) + struct.pack("<I4H", 12 + 32, 320, 256, 4, 4) + bytes(32)
-OF_MENUS = (10, 12, *range(613, 664), *range(684, 954), *range(1254, 1269))
-for number in OF_MENUS:
-    ENTRIES[number] = b"" if number in (803, 1259) else PICTURE   # those two have the menus' sounds
-COVERS = range(664, 684)                             # the pictures of the maps' loading that the launcher shows
-for number in COVERS:
-    ENTRIES[number] = PICTURE
-THINGS = (3, *range(1005, 1254))                     # the ball; units, weapons and vehicles
-for number in THINGS:
-    ENTRIES[number] = files_together([PICTURE, b"model"])
-SCREEN = range(3)
-OF_SCREEN = {"\\A.TIM": PICTURE, "\\PADCLUTS.TIM": PICTURE, "\\B.LOD": b"model"}
-KEPT_OF_SCREEN = {name: OF_SCREEN[name] for name in ("\\PADCLUTS.TIM",)}
-for number in SCREEN:
-    ENTRIES[number] = bind(OF_SCREEN)
 SUNG = ["MPW", "MPW_L1", "MPW_L2"]
 MUSIC = {"TEAMBUDG.XA": songs(range(2), 1), **{name + ".XA": songs((0, 30, 31), 4) for name in SUNG}}
 
@@ -183,46 +138,25 @@ class ConvertDisc(unittest.TestCase):
         with open(os.path.join(self.data, name), "rb") as f:
             return f.read()
 
-    def test_every_entry_as_it_is_and_the_list(self):
+    def test_only_the_voices_and_the_list(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
-        for number, entry in enumerate(ENTRIES):
-            if number not in (*LEVELS, LOBBY, *RULES, *TABLES, *OF_MENUS, *THINGS, *SCREEN):
-                self.assertEqual(self.read("entries/%04d.bin" % number), entry)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.data, "entries"))), ["%04d.bin" % number for number in LISTS])
+        for number in LISTS:
+            self.assertEqual(self.read("entries/%04d.bin" % number), ENTRIES[number])
+        self.assertEqual(sorted(os.listdir(os.path.join(self.data, "sounds"))), ["0023", "list.txt"])
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 16")
+        self.assertEqual(lines[0], "TBDATA 17")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])
 
-    def test_what_our_texts_have_is_left_out(self):
-        self.assertEqual(self.convert(self.disc()), 0, self.said)
-        for number in (*LEVELS, LOBBY, *THINGS):
-            self.assertEqual(self.read("entries/%04d.bin" % number), b"")
-        for number in SCREEN:
-            self.assertEqual(self.read("entries/%04d.bin" % number), bind(KEPT_OF_SCREEN))
-
-    def test_a_file_of_several_that_is_cut_short(self):
-        entries = list(ENTRIES)
-        entries[0] = entries[0][:-20]
-        self.assertEqual(self.convert(self.disc(dat=archive(entries))), DISC_FAILED, self.said)
-
-    def test_the_rules_and_the_tables_are_left_out(self):
-        self.assertEqual(self.convert(self.disc()), 0, self.said)
-        for number in (*RULES, *TABLES):
-            self.assertEqual(self.read("entries/%04d.bin" % number), b"")
-
-    def test_what_the_menus_have_is_left_out(self):
-        self.assertEqual(self.convert(self.disc()), 0, self.said)
-        for number in OF_MENUS:
-            self.assertEqual(self.read("entries/%04d.bin" % number), b"")
-
     def test_sounds(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
-        self.assertEqual(self.read("sounds/0424/000.wav"), wav(VALUES, 1, 11025))
+        self.assertEqual(self.read("sounds/0023/000.wav"), wav(VALUES, 1, 11025))
         # the second round is the first that has a round before it, and all go on from there
         loop = b"smpl" + struct.pack("<I9I6I", 60, 0, 0, 125000, 60, 0, 0, 0, 1, 0, 0, 0, 28, 55, 0, 0)
-        self.assertEqual(self.read("sounds/0424/001.wav"), wav(VALUES * 2, 1, 8000, loop))
-        self.assertEqual(self.read("sounds/list.txt"), b"424 0 16\n424 1 16\n")
+        self.assertEqual(self.read("sounds/0023/001.wav"), wav(VALUES * 2, 1, 8000, loop))
+        self.assertEqual(self.read("sounds/list.txt"), b"23 0 16\n23 1 16\n")
 
     def test_music(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)

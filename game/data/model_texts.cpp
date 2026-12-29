@@ -5,7 +5,6 @@
 #include "converter/game_data.h"
 #include "game/console/psx.h"
 #include "shared/files.h"
-#include <algorithm>
 #include <charconv>
 #include <filesystem>
 #include <fstream>
@@ -21,7 +20,7 @@ using text_file::Line, text_file::Lines;
 
 // A line of files.txt: what the part of a file is, and its name in the other texts
 struct Thing {
-    enum Kind { PICTURE, ICON, MODEL, MOVES, CONVERTED } kind;
+    enum Kind { PICTURE, ICON, MODEL, MOVES } kind;
     std::string name;
 };
 
@@ -171,7 +170,7 @@ void read_models(const Lines& lines) {
 // ---------------------------------------------------------------- the files
 Thing thing_in(const Line& line) {
     static const std::map<std::string_view, Thing::Kind> KINDS = {
-        {"picture", Thing::PICTURE}, {"icon", Thing::ICON}, {"model", Thing::MODEL}, {"moves", Thing::MOVES}, {"converted", Thing::CONVERTED}};
+        {"picture", Thing::PICTURE}, {"icon", Thing::ICON}, {"model", Thing::MODEL}, {"moves", Thing::MOVES}};
     line.expect(2);
     const auto kind = KINDS.find(line.words[0]);
     if (kind == KINDS.end()) line.wrong("a file has pictures, icons, models and moves, not \"" + std::string(line.words[0]) + "\"");
@@ -198,18 +197,15 @@ void read_files(const Lines& lines) {                  // file 1005, and a line 
 }
 
 // ---------------------------------------------------------------- a file of the archive
-Part part_of(const Thing& thing, const std::vector<Part>& converted) {
+Part part_of(const Thing& thing) {
     const auto with_ending = [&](const char* ending) { return std::string(called(thing.name)) + ending; };
     switch (thing.kind) {
         case Thing::PICTURE: return {with_ending(".TIM"), s_pictures.at(thing.name)};
         case Thing::ICON: return {with_ending(".ICO"), s_pictures.at(thing.name)};
         case Thing::MODEL: return {with_ending(".LOD"), s_models.at(thing.name)};
-        case Thing::MOVES: return {with_ending(".PAD"), {}};
-        case Thing::CONVERTED: break;
+        case Thing::MOVES: break;
     }
-    const auto its = std::find_if(converted.begin(), converted.end(), [&](const Part& part) { return part.name == thing.name; });
-    if (its == converted.end()) fatal("The game's files lack %s: prepare the game again.", thing.name.c_str());
-    return *its;
+    return {with_ending(".PAD"), {}};
 }
 
 } // namespace
@@ -229,11 +225,10 @@ u64 hash() { return s_hash; }
 
 bool are_in(u32 number) { return s_files.count(number) != 0; }
 
-std::vector<u8> whole_file(u32 number, const std::vector<u8>& converted) {
-    std::vector<Part> there, pictures, models, all;
-    if (measures::is_bind(converted)) there = measures::parts_of(converted);
+std::vector<u8> whole_file(u32 number) {
+    std::vector<Part> pictures, models, all;
     for (const Thing& thing : s_files.at(number)) {
-        all.push_back(part_of(thing, there));
+        all.push_back(part_of(thing));
         (thing.kind == Thing::MODEL ? models : pictures).push_back(all.back());
     }
     if (!game_data::is_level(number)) return measures::together(all);

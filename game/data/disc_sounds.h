@@ -1,5 +1,5 @@
-// disc_sounds.h - the sounds of the disc as the converter made them, a WAV file each (game_data/sounds). The battles take the voices of
-// them; the effects are ours (own_sounds.h).
+// disc_sounds.h - the sounds of the disc as the converter made them, a WAV file each (disc_voices.h): the Buddies' voices. The effects are
+// ours (own_sounds.h).
 //
 // The disc has them in files: a sound is known by its file's number there and by its place in it.
 #pragma once

@@ -26,7 +26,7 @@ How the build works: `docs/BUILDING.md`.
     texts, `levels/` (`level_texts.h`); the effects and songs of battles are our own, `sounds/` (`own_sounds.h`).
     The numbers and tables of the battles are texts of ours, in `values/*.txt` (`battle_values.h`, `table_texts.h`, `numbers.h`), of which
     `table_files.h` makes the archive's files. A change there changes the battles: `PROTO` stays, the game compares the texts by itself.
-    What is only heard of the disc, the voices, may not be there (`game_data::is_only_heard`): no rule asks.
+    What is only heard of the disc, the voices, may not be there (`disc_voices.h`): no rule asks.
     How units, weapons and walking vehicles move is in `animations/*.txt` (`animations.h`), and what the models and pictures measure in
     `models/*.txt` (`model_texts.h`, `measures.h`), under the same rule.
   - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.

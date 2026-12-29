@@ -43,6 +43,7 @@ u32 battle();                                        // another number for each 
 constexpr u32 IN_ROW = 16, NO_ROW = 0, WHITE_ROW = 1;   // white: for what has just been hit
 using Row = std::array<u16, IN_ROW>;
 const Row& row(u32 number);                          // all 0: there is none
+u32 add_rows(const std::vector<Row>& added);         // of no picture in particular -> the number of the first
 
 Number find(const std::string& name);                // NONE: there is none
 const Picture& picture(Number number);               // NONE: an empty one

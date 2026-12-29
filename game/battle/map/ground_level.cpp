@@ -1,4 +1,4 @@
-// ground_level.cpp - a level is read from the disc (ground.h): its pictures, its models, what it says of
+// ground_level.cpp - a level is read (ground.h): its pictures, its models, what it says of
 // the battle, its ground. The level editor's docs/FORMATS.md describes the files.
 #include "game/battle/memory/battle_storage.h"
 #include "game/data/disc_files.h"
@@ -61,6 +61,7 @@ void read_level(CPU* c, s32 file_number) {
     const u32 LEVEL_FILE = ra(0x800BE004u);
     const u32 file = load_disc_file((u32)file_number, battle_storage::ABOVE);
     add_tiles(file);
+    make_pad_colours();
     add_pictures(parted_file::part(file, PICTURES));
     add_models(parted_file::part(file, MODELS));
     mem_write32(LEVEL_FILE, copy_to_stay(file, parted_file::row(file, LEVEL)));
