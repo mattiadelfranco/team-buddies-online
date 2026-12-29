@@ -254,17 +254,19 @@ void team_end_battle(CPU* c) {
 // results and on its own screen
 void team_show_winners(CPU* c) {
     const u32 some_ending = c->r[4], list = c->r[5], count = c->r[6];
+    const bool for_points = setup::all_points(MATCH_SETUP) != 0, is_draw = for_points && count >= 2;
     for (u32 left = count; left-- > 0;) {
         const u32 number = mem_read32(winner_place(list, left * 4));
         const u32 enemies = game_list::used(team_at(number) + team::ENEMY_LIST);
         if (players_in_battle() == 1 && number == 0 && !enemies) set_flag_before_the_end(battle_end::OVER | battle_end::NO_ENEMY_LEFT);
-        const bool for_points = setup::all_points(MATCH_SETUP) != 0;
         if (number < players_in_battle()) {
-            big_word::say(for_points && count >= 2 ? big_word::DRAW : big_word::WON, view_of(number));
+            big_word::say(is_draw ? big_word::DRAW : big_word::WON, view_of(number));
             show_text_of(some_ending);
         }
-        if (!for_points || count == 1) show_winner(number);
+        if (!is_draw) show_winner(number);
     }
+    // A draw has no winner and is an end all the same: the disc's game marked none there, and the battle was never left
+    if (is_draw) set_flag_before_the_end(battle_end::OVER);
 }
 
 // GAME 800F1148 (an ending, the number of a team that has lost)
