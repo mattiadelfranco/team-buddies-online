@@ -346,7 +346,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 155: a battle's records have the port's numbers of a picture and its colours, not the console's page and palette
 //     the minds call the other parts by their functions, which leaves other remains on the console's stack
 //     the battles' options go in the WELCOME and no memory card is sent
-const u16 PROTO = 155; // 4: the frames of a load take no input (netplay_sync);
+// 156: a weapon whose look is not on the disc (folder 0) no longer breaks the battle's memory
+//     the orders of the bases, the courses of puffs and flashes and the light of a map come from files made from the disc (game data 8)
+const u16 PROTO = 156; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
