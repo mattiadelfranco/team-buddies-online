@@ -2,8 +2,7 @@
 #include "game/console/psx.h"
 
 namespace {
-// "all": those that leave the memory as the game's own routines do. OURS_DRAWN does not, it leaves the game's drawing out: only by its name
-const u32 EVERY_FAMILY = ~(u32)OURS_DRAWN;
+const u32 EVERY_FAMILY = ~0u;
 const struct { const char* name; u32 bit; } FAMILY_NAMES[] = {
     {"rules", OURS_RULES}, {"crates", OURS_CRATES}, {"shots", OURS_SHOTS}, {"weapons", OURS_WEAPONS},
     {"vehicles", OURS_VEHICLES}, {"units", OURS_UNITS}, {"teams", OURS_TEAMS}, {"ai", OURS_AI},

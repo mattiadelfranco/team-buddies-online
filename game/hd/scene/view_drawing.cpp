@@ -3,8 +3,7 @@
 //
 // The world is in the scene (scene.h), which is noted as the view begins (hd_src_view) and drawn where the view's first packet is
 // (hd_src_view_opens). The panels, the big word and the table of the results are read from the records in the same way.
-// It is not on for everyone while the original look is still there: that one is the game's own drawing, and online the memory of
-// one who has it on and one who has not would differ.
+// It does the same whatever draws the picture, or nothing does (TB_RENDERER=software): online the memory is one.
 #include "view_drawing.h"
 #include "hd_scene_routines.h"
 #include "game/battle/input/input_routines.h"
@@ -12,7 +11,6 @@
 #include "game/battle/teams/teams.h"
 #include "game/battle/weapons/shots.h"   // kind_of_thing
 #include "game/console/picture_packets.h"
-#include "game/hd/ground/hd_world.h"     // hd_on
 #include "game/hud/big_word.h"
 #include "game/hud/hud_results.h"
 #include "game/hud/hud_routines.h"
@@ -70,12 +68,8 @@ void draw(CPU* c, u32 part_of_screen, u32 its_camera, u32 view) {
 
 } // namespace view_drawing
 
-// In place of ENG 800A59B8 (a part of the screen, its camera, its view), once the HD look and the HUD have begun the view. False:
-// the original look is on, whose drawing is the game's
-bool draw_view(CPU* c) {
-    const u32 view = c->r[6];
-    if (!hd_on() || !view) return false;
-    view_drawing::draw(c, c->r[4], c->r[5], view);
+// In place of ENG 800A59B8 (a part of the screen, its camera, its view), once the HD look and the HUD have begun the view
+void draw_view(CPU* c) {
+    view_drawing::draw(c, c->r[4], c->r[5], c->r[6]);
     hd_all_view_end(c);
-    return true;
 }

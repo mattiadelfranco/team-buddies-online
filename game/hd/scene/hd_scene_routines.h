@@ -6,7 +6,7 @@
 // hd_source.cpp (trial, TB_HD): a view's drawing, a square of the ground written, the object whose parts come next, a part
 REC_API void hd_src_view(u32 part_of_screen, u32 view);
 REC_API void hd_src_view_end(CPU* c);
-REC_API bool draw_view(CPU* c);       // view_drawing.cpp, OURS_DRAWN: the port draws the view and the game does not
+REC_API void draw_view(CPU* c);       // view_drawing.cpp, OURS_DRAWN: the port draws the view and the game does not
 REC_API void hd_src_square(u32 entry);
 REC_API void hd_src_object(u32 object);
 REC_API void hd_src_objects_end(CPU* c); // of some kinds

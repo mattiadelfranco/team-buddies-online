@@ -14,12 +14,12 @@
 #include <utility>
 #include <vector>
 
-// the loaded map's side in squares (64 on the game's own maps; hd_on() lets only square maps through) and its middle
+// the loaded map's side in squares (64 on the game's own maps; a level's is square too, tbmap_level.cpp) and its middle
 inline int hd_side() { return (int)MAP_W; }
 inline int hd_mid() { return (int)MAP_W / 2; }
 // That is where a record of the game can lie: past its kernel, a whole word. A big custom level's lie above the PlayStation's 2 MB
 inline bool hd_in_ram(u32 at) { return (at & 0x7FFFFFFF) >= 0x10000 && (at & 0x7FFFFFFF) < RAM_BYTES - 64 && !(at & 3); } // the game keeps some without the top bit
-bool hd_on();          // the HD look is on, and this map can take it (hd_source.cpp)
+bool hd_on();          // the HD look is on (hd_source.cpp)
 std::string hd_file(const char* name); // where one of its files is
 float hd_ink();        // the ink's width around models, in lines of a 240 line picture (TB_HD_INK), 0 = none
 

@@ -123,11 +123,8 @@ std::string hd_file(const char* name) {
     return g_base_dir + PATH_SEP + "maker" + PATH_SEP + name;
 }
 
-// Every battle, with the hardware renderer, which alone draws the HD look. A map that is not square keeps the original look:
-// the painters count one side.
-bool hd_on() {
-    return settings_hd(g_settings) && MAP_W == MAP_H;
-}
+// Every battle, with the hardware renderer, which alone draws the HD look
+bool hd_on() { return settings_hd(g_settings); }
 
 float hd_ink() {
     static const float w = getenv("TB_HD_INK") ? (float)atof(getenv("TB_HD_INK")) : 0.8f;
