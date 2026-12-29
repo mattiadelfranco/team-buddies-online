@@ -2737,6 +2737,21 @@ inline constexpr u32 SIZE = 16;
 inline constexpr Field<s32> colour{0}, life{4};
 inline constexpr Field<u32> x{8}, z{12};
 }
+namespace burnt_places_in_file {                  // where the ground is burnt from the beginning
+inline constexpr Field<s32> count{0};
+inline constexpr u32 PLACES = 4;                  // then so many of these, one after the other:
+}
+namespace burnt_place_in_file {
+inline constexpr u32 SIZE = 16;
+inline constexpr Field<u32> x{0}, z{4};
+inline constexpr Field<u32> reach{8};             // in half tiles too
+inline constexpr Field<s32> dark{12};             // from 64 on it is no darker
+}
+namespace vehicle_turned_in_file {
+inline constexpr u32 SIZE = 12;
+inline constexpr Field<u16> facing{0};
+inline constexpr Field<u32> x{4}, z{8};           // the vehicle nearest to this place
+}
 namespace steam_in_file {
 inline constexpr Field<u16> pairs{2};             // so many pairs of words more than in
 inline constexpr Field<u32> words{4};             // how long the rest is

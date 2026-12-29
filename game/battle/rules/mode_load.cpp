@@ -13,6 +13,7 @@
 #include "game/battle/physics/physics.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/teams/teams.h"
+#include "game/battle/vehicles/vehicles.h"
 #include <algorithm>
 
 namespace {
@@ -98,7 +99,7 @@ u32 new_condition(u32 operation, u32 value) {
 
 // ---------------------------------------------------------------- the sorts of records
 enum Sort : u32 {
-    RULE = 1, TYPE_CHANGE, SENSOR, CONDITION, WON, LOST, SORT_7, TEAM_ORDER, VEHICLE_TURNED, GROUND_ANIMATION,
+    RULE = 1, TYPE_CHANGE, SENSOR, CONDITION, WON, LOST, BURNT_PLACES, TEAM_ORDER, VEHICLE_TURNED, GROUND_ANIMATION,
     SCENERY_CHANGE, STEAM, BONUS, MOST_POINTS, FEWEST_POINTS                // from WON on where the numbers are those of ending::Type
 };
 
@@ -180,18 +181,38 @@ u32 load_steam(CPU* c, u32 file) {
     return line + (2 * steam_in_file::pairs(file) + steam_in_file::words(file)) * WORD;
 }
 
-// The sorts that only the story's missions have are read by the game's own code. It takes the place in the script from a word of the
-// memory, and leaves there where the next record begins
-u32 load_by_address(CPU* c, u32 routine, u32 record) {
-    const StackRoom room(c, 8);
-    mem_write32(room.address(), record);
-    call_game(c, routine, room.address());
-    return mem_read32(room.address());
+// in half tiles, as the file has them
+shots::Vector place_on_ground(u32 x, u32 z) {
+    shots::Vector place = {across(x), 0, from_far_end(z)};
+    place.y = view_ours::height_under(place);
+    return place;
+}
+
+// Places where the ground is burnt from the beginning, as by an explosion, but not dug out
+u32 load_burnt_places(u32 file) {
+    constexpr s32 DARKER_BY = 64, DARKEST = 4096, NOT_DUG_OUT = 0;
+    u32 one = file + burnt_places_in_file::PLACES;
+    for (s32 left = burnt_places_in_file::count(file); left > 0; left--) {
+        const u16 reach = (u16)(burnt_place_in_file::reach(one) << HALF_TILE_SHIFT);
+        const s32 dark = std::min(burnt_place_in_file::dark(one) * DARKER_BY, DARKEST);
+        terrain::make_crater(place_on_ground(burnt_place_in_file::x(one), burnt_place_in_file::z(one)), reach, dark, NOT_DUG_OUT);
+        one += burnt_place_in_file::SIZE;
+    }
+    return one;
+}
+
+// A vehicle of the level looks another way. When there is none the game changes the console's own memory instead; we change nothing
+u32 load_vehicle_turned(CPU* c, u32 file) {
+    constexpr u32 ANY = 0;
+    const StackRoom room(c, position::SIZE);
+    const u32 place = room.address();
+    shots::write_vector(place, place_on_ground(vehicle_turned_in_file::x(file), vehicle_turned_in_file::z(file)));
+    if (const u32 one = vehicles_ours::nearest(place, ANY)) vehicles_ours::face(one, vehicle_turned_in_file::facing(file));
+    return file + vehicle_turned_in_file::SIZE;
 }
 
 // -> where the next record begins
 u32 load_record(CPU* c, u32 record) {
-    const u32 READ_SORT_7 = ra(0x80071AECu), READ_VEHICLE_TURNED = ra(0x80071EFCu);
     const u32 file = record + WORD;
     switch (mem_read32(record)) {
     case RULE: return load_rule(c, file);
@@ -199,9 +220,9 @@ u32 load_record(CPU* c, u32 record) {
     case SENSOR: return load_sensor(file);
     case CONDITION: return load_condition(file);
     case WON: case LOST: case BONUS: case MOST_POINTS: case FEWEST_POINTS: return load_ending(record);
-    case SORT_7: return load_by_address(c, READ_SORT_7, record);
+    case BURNT_PLACES: return load_burnt_places(file);
     case TEAM_ORDER: return teams::carry_out_order(c, file);
-    case VEHICLE_TURNED: return load_by_address(c, READ_VEHICLE_TURNED, record);
+    case VEHICLE_TURNED: return load_vehicle_turned(c, file);
     case GROUND_ANIMATION: return load_ground_animation(file);
     case SCENERY_CHANGE: return load_scenery_change(c, file);
     case STEAM: return load_steam(c, file);
@@ -353,6 +374,8 @@ void mode_load_type_change(CPU* c) { go_on_to(c->r[4], load_type_change(file_at(
 void mode_load_sensor(CPU* c) { go_on_to(c->r[4], load_sensor(file_at(c->r[4]))); }           // ENG 80071984
 void mode_load_condition(CPU* c) { go_on_to(c->r[4], load_condition(file_at(c->r[4]))); }     // ENG 80071A94
 void mode_load_ending(CPU* c) { go_on_to(c->r[4], load_ending(mem_read32(c->r[4]))); }     // ENG 80071C04
+void mode_load_burnt_places(CPU* c) { go_on_to(c->r[4], load_burnt_places(file_at(c->r[4]))); }              // ENG 80071AEC
+void mode_load_vehicle_turned(CPU* c) { go_on_to(c->r[4], load_vehicle_turned(c, file_at(c->r[4]))); }       // ENG 80071EFC
 void mode_load_ground_animation(CPU* c) { go_on_to(c->r[4], load_ground_animation(file_at(c->r[4]))); }   // ENG 8007206C
 void mode_load_scenery_change(CPU* c) { go_on_to(c->r[4], load_scenery_change(c, file_at(c->r[4]))); }       // ENG 800720B8
 void mode_load_steam(CPU* c) { go_on_to(c->r[4], load_steam(c, file_at(c->r[4]))); }          // ENG 800721EC
