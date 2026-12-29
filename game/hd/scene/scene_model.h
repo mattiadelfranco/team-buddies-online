@@ -23,8 +23,9 @@ struct PlacedPart {
 
 // The colours a thing has over those of its model
 struct Dress {
-    s32 palettes_on = 0;                       // its team's colours: so many palettes after the model's own
+    s32 palettes_on = 0;                       // so many palettes after the model's own
     u32 flash = 0;                             // thing::flash: all of it in one colour, 0 not
+    u32 team_colour = 0;                       // the team whose colours it has; the model's own are the first one's
 };
 
 PlacedPart placed_part(const Who& who, u32 part, const Place& place, const Dress& dress);   // -> mesh_part

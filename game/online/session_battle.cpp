@@ -85,7 +85,7 @@ void colour_players_beyond(const std::vector<BattleTeam>& teams, int players) {
     for (const BattleTeam& team : teams) taken |= 1u << team.colour;
     for (int i = TEAMS_IN_RECORD; i < players; i++) {
         int& colour = g_six_pick[i - TEAMS_IN_RECORD];
-        colour = six_colour(taken, colour, 1);
+        colour = free_team_colour(taken, colour);
         taken |= 1u << colour;
     }
 }

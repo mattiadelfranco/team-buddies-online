@@ -7,6 +7,7 @@
 #include "hd_kept.h"
 #include "game/hd/ground/hd_world.h"
 #include "game/battle/vehicles/vehicle_set.h"
+#include "shared/team_colours.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -85,11 +86,29 @@ Rgb texel(const Seen& s, int u, int v) { // of the picture it is drawn with, now
     const u16 c = vr[cy * 1024 + ((cx + i) & 1023)];
     return {(c & 31) * 255 / 31.f, (c >> 5 & 31) * 255 / 31.f, (c >> 10 & 31) * 255 / 31.f};
 }
-const Rgb TEAMS[9] = {{0, 123, 255}, {189, 107, 66}, {156, 197, 82}, {255, 132, 16}, {255, 82, 82}, {181, 0, 230}, {189, 16, 0}, {239, 255, 0}, {115, 115, 132}};
+Rgb rgb_of(u32 colour) { return {(float)team_colours::red(colour), (float)team_colours::green(colour), (float)team_colours::blue(colour)}; }
+// A plain colour as a palette has it, 5 bits each of red, green and blue
+Rgb as_in_palette(u32 colour) {
+    const auto rounded = [](u8 part) { return (float)((part >> 3) * 255 / 31); };
+    return {rounded(team_colours::red(colour)), rounded(team_colours::green(colour)), rounded(team_colours::blue(colour))};
+}
+const std::vector<Rgb> TEAMS = [] { // the plain ones, as the palettes have them
+    std::vector<Rgb> all;
+    for (int colour : team_colours::OF_TEAMS) all.push_back(as_in_palette(team_colours::of(colour).plain));
+    all.push_back({115, 115, 132}); // a team that is off
+    return all;
+}();
 // the teams' colours, for the PlayStation's plain ones: the cloth's and the darker one of the face's band
 void team_of(Rgb c, Rgb& cloth, Rgb& band) {
     struct Team { Rgb game, cloth, band; };
     static const Team T[] = {{{0, 123, 255}, {56, 110, 182}, {34, 66, 130}}, {{255, 0, 0}, {222, 62, 32}, {150, 28, 34}}};
+    for (int colour = team_colours::FIRST_OF_PORT; colour < team_colours::COLOURS; colour++) { // no step makes these: they are as they are
+        const team_colours::TeamColour& its = team_colours::of(colour);
+        const Rgb plain = as_in_palette(its.plain);
+        if (c.r != plain.r || c.g != plain.g || c.b != plain.b) continue;
+        cloth = rgb_of(its.cloth); band = rgb_of(its.band);
+        return;
+    }
     for (const Team& t : T) if (std::fabs(c.r - t.game.r) + std::fabs(c.g - t.game.g) + std::fabs(c.b - t.game.b) < 100) { cloth = t.cloth; band = t.band; return; }
     cloth = {c.r * 0.76f + 34, c.g * 0.76f + 26, c.b * 0.62f + 26}; // the same step from plain to painted
     band = {cloth.r * 0.64f, cloth.g * 0.52f, cloth.b * 0.72f};
@@ -130,8 +149,8 @@ void hd_model_light(const double (&world)[3][4], float (&light)[3]) {
 // Whose base it is, by the game's number of the colour (hd_buddy_team); -1: not known. The mountain's has no colour of its team in the palette.
 static int team_of_base(u32 object) {
     if (!hd_in_ram(object)) return -1;
-    const u32 side = mem_read32(object + 0xBC), team = hd_in_ram(side) ? mem_read32(side + 0x144) : 0, colour = hd_in_ram(team) ? mem_read32(team) : 9;
-    return colour < 9 ? (int)colour : -1;
+    const u32 side = mem_read32(object + 0xBC), team = hd_in_ram(side) ? mem_read32(side + 0x144) : 0, colour = hd_in_ram(team) ? mem_read32(team) : team_colours::NOBODY;
+    return team_colours::is_a_teams((int)colour) ? (int)colour : -1;
 }
 
 // For who makes a model for a vehicle (tools/hd_textured_obj.py): the hash of each of its meshes and the box it lies in
@@ -267,7 +286,7 @@ void draw_arm(const Seen& s, float line_w, HdPacket::Turn turn, HdShown& out) {
     if (s.team >= 0) { // a world's base is as its buddies are
         const u8 (&own)[2][3] = hd_buddy_team(s.team);
         cloth = {(float)own[0][0], (float)own[0][1], (float)own[0][2]};
-        band = s.team == 8 ? by(cloth, 0.8f) : Rgb{(float)own[1][0], (float)own[1][1], (float)own[1][2]}; // the yellow buddies' dark one is brown
+        band = s.team == team_colours::YELLOW ? by(cloth, 0.8f) : Rgb{(float)own[1][0], (float)own[1][1], (float)own[1][2]}; // the yellow buddies' dark one is brown
     }
     // the rings of a flag's pole: the palette has their colour in its tenth place, and a yellow no team's is
     if (s.pole) cloth = band = colour_in(palette_at(s.clut), 9);
