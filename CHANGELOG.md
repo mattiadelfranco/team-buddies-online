@@ -6,6 +6,7 @@
   and saves. Settings that this version does not know stay in `teambuddies.ini`.
 - **New music in the whole story**: menus, level selection, levels, their ends and the credits. The levels' songs are the newer game's files,
   read from the launcher's folder.
+- Every line of `teambuddies.log` starts with the time, and the log says when a mission loads, waits for *Continue* and starts.
 
 ### Fixed
 - **Choosing the saved game** fits the window: the saved game, the new one and what can be done with it have a plate each, and the one in
