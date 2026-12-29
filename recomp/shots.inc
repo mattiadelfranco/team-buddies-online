@@ -24,6 +24,7 @@
     SHOT(0x801077FCu, make_unused),
     SHOT(0x80107868u, end),
     SHOT(0x80107930u, tell_kind),
+    SHOT(0x8010C114u, is_no_blow),
     SHOT(0x80107938u, tell_sort),
     SHOT(0x80107988u, launch),
     SHOT(0x80109C40u, forget),

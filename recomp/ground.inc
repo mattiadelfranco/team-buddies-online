@@ -29,6 +29,7 @@
     GROUND(0x800A7CECu, read_level),
     GROUND(0x800A7FBCu, read_terrain),
     GROUND(0x800A8AB0u, read_kinds),
+    GROUND(0x800A8B6Cu, area_between),
     GROUND(0x800AA4B0u, measure_blocks),
     GROUND(0x800A96A0u, fold_squares),
     GROUND(0x800A99B4u, direct_squares),

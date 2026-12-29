@@ -12,6 +12,7 @@
     WEAPON(0x80105B84u, leave_battle),
     WEAPON(0x80105C20u, set_owner),
     WEAPON(0x80105BA4u, number),
+    WEAPON(0x80105C78u, tell_kind),
     WEAPON(0x80105C48u, shot_speed),
     // what it is in the hands of its owner (weapons_hold.cpp)
     WEAPON(0x80104A7Cu, become),
