@@ -144,16 +144,16 @@ void decode(const thing_pictures::Picture& its, BuildIcon& out) {
 // the game thread's state
 int s_cmd = 0;        // a command to send with the next frame's input (CMD_*), 0: none
 bool s_list, s_mouse_prev;
-std::atomic<bool> s_boxes{false}; // shown: the game's build icon is left out (gpu.cpp)
+std::atomic<bool> s_boxes{false}; // shown
 int s_refresh;        // frames until the pictures are read again
-std::atomic<int> s_anchor_age{1000}; // frames since gpu.cpp saw the game's icon
+std::atomic<int> s_anchor_age{1000}; // frames since the pods were drawn (hud_views.cpp)
 
 // shared with the presenter
 std::mutex s_mx;
 BuildBoxView s_view;
 BuildIcons s_icons;
 bool s_shown;
-float s_anchor[3] = {-1, -1, -1}; // where the game's icon was (gpu.cpp), fractions of the picture
+float s_anchor[3] = {-1, -1, -1}; // where the pods were then, fractions of the picture
 BuildBoxRects s_rects;            // as last drawn
 
 void publish(bool shown, const BuildBoxView& v) {
@@ -354,7 +354,7 @@ void build_hud_anchor(float x0, float y0, float y1) {
 const FpsOverlay* build_hud_overlay(int window_w, int window_h) {
     if (window_w <= 0 || window_h <= 0) return nullptr;
     std::lock_guard<std::mutex> g(s_mx);
-    // the game's icon, where gpu.cpp saw it lately; else where the game puts it (left of the pods, at the top right)
+    // where the pods were lately, else at the top right
     const bool seen = s_anchor_age < 30;
     const float a[3] = {seen ? s_anchor[0] : 513.f / 640, seen ? s_anchor[1] : 17.f / 240, seen ? s_anchor[2] : 33.f / 240};
     const FpsOverlay* o = s_shown && !loading_screen_is_on() ? hud_modern_build_box(window_w, window_h, s_view, s_icons, a, s_rects) : nullptr;

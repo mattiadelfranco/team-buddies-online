@@ -15,7 +15,6 @@
 #include <unordered_map>
 
 bool g_interp_on = false;
-u32 g_gpu_packet = 0;
 extern u64 g_dbg_frames; // next_frame.cpp
 
 namespace {
@@ -30,7 +29,7 @@ struct Prim {
     u32 color;            // rectangle / fill colour
     GpuDrawState st;
     Vertex v[4];
-    u64 order;            // the order the game built it: packet address, then position in the stream
+    u64 order;            // among all that is drawn
     u64 key;              // what it is: texture page, palette, texture coordinates, viewport...
     float cx, cy;         // centre, relative to the frame's display origin
     float bw, bh;         // bounding box size
@@ -42,7 +41,6 @@ struct Prim {
     float dx[4], dy[4];   // per vertex: where it was in the previous frame, relative (in-between frames move it back
                           // by that times 1 - t)
     bool on_screen;       // draws into the displayed buffer
-    bool still;           // the port's own 2D drawing (g_gpu_flat2d): never matched, drawn where it is
 };
 
 // the HD trial: what a view has beyond the map's rim, and shapes of the port's own; drawn before prims[at]
@@ -119,10 +117,9 @@ Prim* push(Kind k) {
     p.color = 0;
     p.match = -1;
     p.inherit = false;
-    p.still = g_gpu_flat2d;
     p.how = 0;
     for (int k = 0; k < 4; k++) p.dx[k] = p.dy[k] = 0;
-    p.order = (u64)g_gpu_packet << 24 | (s_rec.prims.size() - 1);
+    p.order = s_rec.prims.size() - 1;
     return &p;
 }
 
@@ -371,7 +368,7 @@ GroundFound match_views(const Frame& A, Frame& B) {
 void match() {
     std::vector<Prim>& A = s_prev.prims;
     std::vector<Prim>& B = s_cur.prims;
-    auto matchable = [](const Prim& p) { return p.on_screen && p.kind != K_FILL && p.kind != K_BUDDY && !p.still; };
+    auto matchable = [](const Prim& p) { return p.on_screen && p.kind != K_FILL && p.kind != K_BUDDY; };
     static std::vector<int> oa, ob, rank_a;
     oa.clear();
     ob.clear();
@@ -890,7 +887,7 @@ void draw_extra(const Frame& A, const Frame& B, const Extra& b, float t, int dx,
     else g_renderer->hd_model(v.data(), (int)v.size(), b.ox + dx, b.oy + dy, st, b.semi, b.over);
 }
 
-bool too_big(const Vertex& a, const Vertex& b, const Vertex& c) { // the GPU drops these (gpu.cpp does the same)
+bool too_big(const Vertex& a, const Vertex& b, const Vertex& c) {
     s32 x0 = std::min(a.x, std::min(b.x, c.x)), x1 = std::max(a.x, std::max(b.x, c.x));
     s32 y0 = std::min(a.y, std::min(b.y, c.y)), y1 = std::max(a.y, std::max(b.y, c.y));
     return x1 - x0 >= 1024 || y1 - y0 >= 512;
@@ -964,7 +961,7 @@ void draw(const Frame& A, const Frame& B, float t) {
 }
 } // namespace
 
-// ---------------------------------------------------------------- recording (gpu.cpp, only while g_interp_on)
+// ---------------------------------------------------------------- recording (only while g_interp_on)
 void interp_rec_poly(const Vertex* v, int n, int flags, const GpuDrawState& st) {
     Prim* p = push(K_POLY);
     if (!p) return;

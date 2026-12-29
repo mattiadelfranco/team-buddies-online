@@ -89,23 +89,6 @@ struct HwRenderer : Renderer {
     int MS = 1;                    // samples per pixel of the render target (MSAA)
     int want_ms = 1;               // what the setting asked for when it was made (the GPU may give fewer)
     int want_s = 1;                // the same for S (may be smaller: video memory)
-    // HD letters (hd_text.cpp): reconstructions packed in rows of equal height, uploaded when first drawn. The
-    // atlas is GLYPH_ATLAS wide and starts GLYPH_FIRST high (the game's menus fill about a quarter of the
-    // square); it doubles in height, letters kept where they are, before a new row comes within GLYPH_EDGE of
-    // its bottom, so the mip levels a letter is drawn from see the same empty texels below it as in the square
-    static const int GLYPH_ATLAS = 4096, GLYPH_FIRST = 1024, GLYPH_EDGE = 64;
-    static_assert(HD_TEXT_K == 12 && HD_TEXT_PAD == 1, "gpu.hlsl's HD_K and HD_PAD");
-    static const int GLYPH_SRC_W = 64, GLYPH_SRC_H = 32;
-    static_assert(HD_TEXT_MAX_W + 2 * HD_TEXT_PAD + 4 <= GLYPH_SRC_W && HD_TEXT_MAX_H + 2 * HD_TEXT_PAD + 4 <= GLYPH_SRC_H,
-                  "hd_text_source's grid fits glyph_src");
-    bool glyph_ok = false;                       // the backend made the atlas
-    std::vector<u32> glyph_cell;                 // per glyph id: x | y << 16, ~0u = not in the atlas
-    struct Shelf { int y, h, x; };
-    std::vector<Shelf> glyph_shelves;
-    int glyph_top = 0;
-    int glyph_h = 0;                             // the atlas's height now (the backend sets it)
-    int glyph_most = GLYPH_ATLAS;                // the most it may grow to (less once glyph_grow failed)
-    bool glyph_mips = false;                     // top level changed since the mip chain was made
     int copy_off[2] = {0, 0};      // for the next constants (ps_copy / ps_copy_ms)
     HwBatch batch;
     int batch_kind = -1;          // 0 opaque, 1 blended, 2 two-pass
@@ -139,9 +122,6 @@ struct HwRenderer : Renderer {
     // ------------------------------------------------------------ the backend
     virtual void create_targets(int scale, int samples) = 0; // sets S, MS, want_s, want_ms
     virtual void sync_copy() = 0;                    // dirty tiles of the render target into the copy textures read from
-    virtual void glyph_clear() = 0;                  // the atlas emptied
-    virtual bool glyph_grow(int h) = 0;              // the atlas made h high, its top level kept; sets glyph_h
-    virtual void glyph_draw(const HdGlyph& g, int x, int y, int w, int h) = 0; // letter g reconstructed into a cell
     virtual void upload_pixels(int x, int y, int w, int h, const u32* rgba) = 0; // native pixels into the render target
     virtual void fill_rect(int x, int y, int w, int h, const float* col) = 0;
     virtual void copy_rect(int sx, int sy, int dx, int dy, int w, int h) = 0; // within the render target, no wrapping
@@ -189,57 +169,6 @@ struct HwRenderer : Renderer {
         return false;
     }
 
-    // ------------------------------------------------------------ HD letter atlas
-    void glyph_reset() {
-        glyph_clear();
-        glyph_cell.assign(glyph_cell.size(), ~0u);
-        glyph_shelves.clear();
-        glyph_top = 0;
-        glyph_mips = true;
-    }
-
-    bool glyph_alloc(int w, int h, int& x, int& y) {
-        const int gap = 8; // between cells, so a letter's coarse mip levels stay clear of the next
-        for (Shelf& s : glyph_shelves)
-            if (s.h == h && s.x + w <= GLYPH_ATLAS) { x = s.x; y = s.y; s.x += w + gap; return true; }
-        if (w > GLYPH_ATLAS) return false;
-        while (glyph_h < glyph_most && glyph_top + h + GLYPH_EDGE > glyph_h) { // grow it first
-            flush(); // the letters batched so far, from the atlas as it was
-            if (!glyph_grow(std::min(glyph_h * 2, glyph_most))) glyph_most = glyph_h;
-        }
-        if (glyph_top + h + (glyph_h < GLYPH_ATLAS ? GLYPH_EDGE : 0) > glyph_h) return false;
-        glyph_shelves.push_back({glyph_top, h, w + gap});
-        x = 0;
-        y = glyph_top;
-        glyph_top += h + gap;
-        return true;
-    }
-
-    // a letter's cell in the atlas (its reconstruction is uploaded the first time) and its rim / letter
-    // palette entries (+ a gradient letter's fill: first entry, entries after it, bit 16); false = the game's sprite
-    bool glyph_place(int id, u32& cell, u32& lohi) {
-        const HdGlyph* g = hd_text_glyph(id);
-        if (!g || !glyph_ok) return false;
-        if ((size_t)id >= glyph_cell.size()) glyph_cell.resize(id + 1, ~0u);
-        if (glyph_cell[id] == ~0u) {
-            const int gw = g->vw ? g->vw : g->w, gh = g->vw ? g->vh : g->h; // the port's font: the glyph's own sprite
-            const int w = (gw + 2 * HD_TEXT_PAD) * HD_TEXT_K, h = (gh + 2 * HD_TEXT_PAD) * HD_TEXT_K;
-            int x, y;
-            if (!glyph_alloc(w, h, x, y)) { // full: start over (primitives already batched read the old cells)
-                flush();
-                glyph_reset();
-                if (!glyph_alloc(w, h, x, y)) return false;
-            }
-            glyph_draw(*g, x, y, w, h);
-            glyph_cell[id] = (u32)x | (u32)y << 16;
-            glyph_mips = true;
-            if (g_settings.log_level >= 2) plog("hd text: letter %d (%dx%d texels) at %d,%d\n", id, g->w, g->h, x, y);
-        }
-        cell = glyph_cell[id];
-        lohi = g->lo | g->hi << 4 | (g->fill ? (u32)g->f0 << 8 | (u32)(g->f1 - g->f0) << 12 | 1u << 16 : 0u);
-        return true;
-    }
-
     // ------------------------------------------------------------ texture pictures (texpack.h)
     // A primitive whose texels have a picture in the pack shows that picture. It is looked for once by the hash of a square: the
     // 64 x 64 texels of the texture page that hold the primitive's box, or the box alone when it crosses one. The part for the box
@@ -275,6 +204,7 @@ struct HwRenderer : Renderer {
     std::unordered_map<Texels, Known, TexelsHash> known_pictures;
     std::vector<Cell> cells;
     std::unordered_map<u32, SameSize> cell_sizes; // per size: width | height << 16 (powers of two, 16 and up)
+    struct Shelf { int y, h, x; };
     std::vector<Shelf> cell_shelves;
     int cells_top = 0;
     bool cells_ok = false;       // the atlas is there
@@ -584,7 +514,7 @@ struct HwRenderer : Renderer {
         u32 f = ((flags & PF_TEXTURED) ? 1 : 0) | ((flags & PF_RAW) ? 2 : 0) | (st.set_mask ? 8 : 0) |
                 ((flags & HW_SHARP) ? 32 : 0);
         o.a1 = win | (f << 20);
-        if (st.icon >= 0 && (flags & PF_TEXTURED) && st.icon_w && st.icon_h) { // button prompt drawn from the glyph atlas (icons.cpp)
+        if (st.icon >= 0 && (flags & PF_TEXTURED) && st.icon_w && st.icon_h) { // a cell of the backdrop's picture (hd_back)
             o.a0 = (u32)st.icon | ((u32)(st.icon_w | (st.icon_h << 8)) << 16);
             o.a1 = win | ((f | 16) << 20);
             o.u -= st.icon_u;
@@ -594,11 +524,6 @@ struct HwRenderer : Renderer {
     }
 
     static VertexF vf(const Vertex& v) { return VertexF{(float)v.x + v.px, (float)v.y + v.py, v.r, v.g, v.b, v.u, v.v, v.pw}; }
-
-    // widescreen 2D (gpu.cpp): a HUD primitive's x, narrowed about its anchor, on whole pixels of the render target
-    float w2x(const GpuDrawState& st, float x) const { return std::round((st.w2c + (x - st.w2c) * st.w2k) * S) / S; }
-    float w2y(const GpuDrawState& st, float y) const { return std::round((st.w2cy + (y - st.w2cy) * st.w2ky) * S) / S; }
-    static bool w2on(const GpuDrawState& st) { return st.w2k != 1.f || st.w2ky != 1.f; }
 
     // ------------------------------------------------------------ the HD trial (hd_world.h)
     bool hd() const override { return true; }
@@ -1040,8 +965,7 @@ struct HwRenderer : Renderer {
         }
     }
 
-    // the backdrop: plain colours, or the picture hd_back_picture() was given, drawn through the shader's way for button
-    // prompts (10 x 2 cells) with the picture in their atlas's place
+    // the backdrop: plain colours, or the picture hd_back_picture() was given, of 10 x 2 cells
     bool batch_back = false;
     void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st) override {
         GpuDrawState s = st;
@@ -1074,11 +998,6 @@ struct HwRenderer : Renderer {
     // positions are floats: in-between frames place primitives between pixels
     void tri_f(const VertexF* v, int flags, const GpuDrawState& st) {
         if (st.hd_tile >= HD_PICTURE) { hd_picture(v, st); return; }
-        VertexF m[3];
-        if (w2on(st)) {
-            for (int k = 0; k < 3; k++) { m[k] = v[k]; m[k].x = w2x(st, v[k].x); m[k].y = w2y(st, v[k].y); }
-            v = m;
-        }
         float fx0 = std::min(v[0].x, std::min(v[1].x, v[2].x)), fx1 = std::max(v[0].x, std::max(v[1].x, v[2].x));
         float fy0 = std::min(v[0].y, std::min(v[1].y, v[2].y)), fy1 = std::max(v[0].y, std::max(v[1].y, v[2].y));
         prepare(flags, st, kind_of(flags), (int)std::floor(fx0), (int)std::floor(fy0), (int)std::ceil(fx1), (int)std::ceil(fy1));
@@ -1100,12 +1019,7 @@ struct HwRenderer : Renderer {
     }
 
     void rect_f(float x, float y, s32 w, s32 h, u8 r, u8 g, u8 b, u8 u0, u8 v0, int flags, const GpuDrawState& st, bool fx, bool fy) {
-        // edges (narrower for the HUD in widescreen, smaller with hud_scale, never under a pixel)
-        float xl = x, xr = x + w, yt = y, yb = y + h;
-        if (w2on(st)) {
-            xl = w2x(st, x); xr = std::max(w2x(st, x + w), xl + 1.0f / S);
-            yt = w2y(st, y); yb = std::max(w2y(st, y + h), yt + 1.0f / S);
-        }
+        const float xl = x, xr = x + w, yt = y, yb = y + h;
         prepare(flags, st, kind_of(flags), (int)std::floor(xl), (int)std::floor(yt), (int)std::ceil(xr) - 1, (int)std::ceil(yb) - 1);
         // texture filtering smears small sprites (the game's letters are 8x8 texels): those stay sharp, while
         // larger 2D art, like the main menu's 192x80 pictures, is smoothed with the 3D textures
@@ -1116,18 +1030,11 @@ struct HwRenderer : Renderer {
         const u32 bu0 = (u32)(int)std::min(ul, ur) & 255, bv0 = (u32)(int)std::min(vt, vb2) & 255;
         const u32 bu1 = std::min<u32>(255, bu0 + (u32)std::max(w, 1) - 1), bv1 = std::min<u32>(255, bv0 + (u32)std::max(h, 1) - 1);
         const u32 box = bu0 | bv0 << 8 | bu1 << 16 | bv1 << 24;
-        u32 cell = 0, lohi = 0;
-        const bool hd = st.glyph >= 0 && st.icon < 0 && (flags & PF_TEXTURED) && !fx && !fy && glyph_place(st.glyph, cell, lohi);
         u32 picture = 0;
-        const bool pictured = !hd && picture_cell(flags, st, box, picture);
+        const bool pictured = picture_cell(flags, st, box, picture);
         auto vert = [&](float px, float py, float u, float v) {
             HwVertex o = hv(px, py, r, g, b, u, v, flags, st, box);
-            if (hd) { // HD letter: its atlas cell, rim / letter palette entries, uv from the sprite's corner
-                o.box = cell;
-                o.a1 = lohi | (o.a1 & 0xFFF00000u) | (64u << 20);
-                o.u -= u0;
-                o.v -= v0;
-            } else if (pictured) {
+            if (pictured) {
                 o.cell = picture;
                 o.a1 |= 128u << 20;
             }
@@ -1148,15 +1055,6 @@ struct HwRenderer : Renderer {
     void line(const Vertex& a, const Vertex& b, int flags, const GpuDrawState& st) override { line_f(vf(a), vf(b), flags, st); }
 
     void line_f(const VertexF& a, const VertexF& b, int flags, const GpuDrawState& st) {
-        if (w2on(st)) { // widescreen 2D: the ends move, the line stays a pixel wide
-            VertexF ma = a, mb = b;
-            ma.x = w2x(st, a.x); ma.y = w2y(st, a.y);
-            mb.x = w2x(st, b.x); mb.y = w2y(st, b.y);
-            GpuDrawState s2 = st;
-            s2.w2k = s2.w2ky = 1.f;
-            line_f(ma, mb, flags, s2);
-            return;
-        }
         prepare(flags, st, kind_of(flags), (int)std::floor(std::min(a.x, b.x)), (int)std::floor(std::min(a.y, b.y)),
                 (int)std::ceil(std::max(a.x, b.x)), (int)std::ceil(std::max(a.y, b.y)));
         // expand the line into a quad one native pixel wide
@@ -1202,7 +1100,6 @@ struct HwRenderer : Renderer {
     void fill(int x, int y, int w, int h, u32 c) override {
         flush();
         if (w <= 0 || h <= 0) return;
-        gpu_vram_touch(x, y, w, h);
         u16 p = (u16)(((c & 0xFF) >> 3) | (((c >> 11) & 0x1F) << 5) | (((c >> 19) & 0x1F) << 10));
         for (int yy = 0; yy < h; yy++)
             for (int xx = 0; xx < w; xx++) shadow[((y + yy) & 511) * 1024 + ((x + xx) & 1023)] = p;
@@ -1214,7 +1111,6 @@ struct HwRenderer : Renderer {
 
     void vram_write(int x, int y, int w, int h, const u16* data, const GpuDrawState& st) override {
         flush();
-        gpu_vram_touch(x, y, w, h);
         u16 m = st.set_mask ? 0x8000 : 0;
         for (int yy = 0; yy < h; yy++)
             for (int xx = 0; xx < w; xx++) {
@@ -1231,7 +1127,6 @@ struct HwRenderer : Renderer {
         // and no resolve of the whole multisampled target
         if (sx == dx && sy == dy && !st.set_mask) return;
         flush();
-        gpu_vram_touch(dx, dy, w, h);
         // keep the CPU copy coherent
         std::vector<u16> tmp((size_t)w * h);
         for (int yy = 0; yy < h; yy++)
@@ -1256,13 +1151,11 @@ struct HwRenderer : Renderer {
 
     void vram_read(int x, int y, int w, int h) override {
         flush();
-        gpu_vram_touch(x, y, w, h); // the copy is brought up to date with what was drawn
         split(x, y, w, h, [&](int a, int b, int cw, int ch) { download(a, b, cw, ch); });
     }
 
     void rescale() {
         flush();
-        gpu_vram_touch(0, 0, 1024, 512);
         download(0, 0, 1024, 512);
         create_targets(render_scale(), aa_samples(settings_aa(g_settings)));
         memset(dirty, 0, sizeof dirty);
@@ -1272,7 +1165,6 @@ struct HwRenderer : Renderer {
 
     // ------------------------------------------------------------ in-between frames (interp.cpp)
     bool interp_supported() const override { return true; }
-    bool wide2d() const override { return true; }
     void interp_tri(const VertexF* v, int flags, const GpuDrawState& st) override { tri_f(v, flags, st); }
     void interp_rect(float x, float y, s32 w, s32 h, u8 r, u8 g, u8 b, u8 u0, u8 v0, int flags, const GpuDrawState& st, bool fx, bool fy) override {
         rect_f(x, y, w, h, r, g, b, u0, v0, flags, st, fx, fy);
