@@ -5,7 +5,11 @@
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/battle_storage.h"
 #include "game/data/disc_files.h"
-#include "game/battle/map/level_parts.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/crates/special_crates.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/physics/physics.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/teams/teams.h"
 #include <algorithm>
@@ -24,19 +28,18 @@ s16 from_far_end(u32 z) { return (s16)(MAP_HZ - (z << HALF_TILE_SHIFT)); }
 s16 row_from_near_end(u32 z) { return (s16)(((MAP_H * 2 - 1 - z) << HALF_TILE_SHIFT) - MAP_HZ); }
 
 const u32 SCENERY = ra(0x800BB40Cu), SCENERY_COUNT = ra(0x800BE000u);     // -> the first (scenery); s16
-const u32 ROUTINE_PLACE_IN_BODY = ra(0x800808ACu);   // (a body, -> a place, 1) -> a bit for each axis along which it is within
 
 // What of the scenery stands there, 0 nothing
 u32 scenery_at(CPU* c, s16 x, s16 z) {
-    constexpr u32 ALONG_THE_GROUND = 0x5;
+    constexpr u32 ALONG_THE_GROUND = 0x5, NOT_IN_A_LINE = 0;
     const StackRoom room(c, position::SIZE);
     const u32 place = room.address();
     position::x.set(place, x);
     position::z.set(place, z);
-    position::y.set(place, (s16)ground_height(c, place));
+    position::y.set(place, (s16)view_ours::height_under(shots::vector_at(place)));
     for (s32 i = 0; i < (s16)mem_read16(SCENERY_COUNT); i++) {
         const u32 object = mem_read32(SCENERY) + (u32)i * scenery::SIZE;
-        const u32 within = call_game(c, ROUTINE_PLACE_IN_BODY, object + thing::BODY, place, 1);
+        const u32 within = physics::what_holds(object + thing::BODY, place, true, NOT_IN_A_LINE);
         if ((within & ALONG_THE_GROUND) == ALONG_THE_GROUND) return object;
     }
     return 0;
@@ -142,17 +145,17 @@ u32 load_ending(u32 file) {
 }
 
 // A part of the ground whose picture changes
-u32 load_ground_animation(CPU* c, u32 file) {
-    const u32 ROUTINE_TAKE = ra(0x80096AC8u), ROUTINE_CLEAR = ra(0x8009679Cu), ROUTINE_READ = ra(0x800967D4u);
+u32 load_ground_animation(u32 file) {
     constexpr u32 WORDS = 8;
-    call_game(c, ROUTINE_READ, call_game(c, ROUTINE_CLEAR, call_game(c, ROUTINE_TAKE)), file);
+    const u32 one = terrain::new_animation();
+    terrain::empty_animation(one);
+    terrain::read_animation(one, file);
     return file + WORDS * WORD;
 }
 
 // Something of the scenery has the colour of a team, or more life or less than others of its type. When nothing stands there the
 // game changes the console's own memory instead; we change nothing
 u32 load_scenery_change(CPU* c, u32 file) {
-    const u32 ROUTINE_ADD_LIFE = ra(0x80075FF4u);    // (a thing, how much more it has when unhurt)
     const u32 object = scenery_at(c, across(scenery_change_in_file::x(file)), from_far_end(scenery_change_in_file::z(file)));
     const s32 colour = scenery_change_in_file::colour(file), life = scenery_change_in_file::life(file);
     if (object && colour >= 0) {
@@ -160,7 +163,7 @@ u32 load_scenery_change(CPU* c, u32 file) {
         scenery::shown_colour.set(object, (s16)colour);
         scenery::flags.set(object, scenery::flags(object) | scenery::SHOWS_COLOUR);
     }
-    if (object && life >= 0) call_game(c, ROUTINE_ADD_LIFE, object, (u32)(life - thing::life(object)));
+    if (object && life >= 0) bodies::change_whole_life(object, life - thing::life(object));
     return file + scenery_change_in_file::SIZE;
 }
 
@@ -199,7 +202,7 @@ u32 load_record(CPU* c, u32 record) {
     case SORT_7: return load_by_address(c, READ_SORT_7, record);
     case TEAM_ORDER: return load_by_address(c, READ_TEAM_ORDER, record);
     case VEHICLE_TURNED: return load_by_address(c, READ_VEHICLE_TURNED, record);
-    case GROUND_ANIMATION: return load_ground_animation(c, file);
+    case GROUND_ANIMATION: return load_ground_animation(file);
     case SCENERY_CHANGE: return load_scenery_change(c, file);
     case STEAM: return load_steam(c, file);
     default: return record;                          // left where it is, and with it all that follows
@@ -219,10 +222,9 @@ u32 read_records(CPU* c, u32 head) {
 }
 
 // ---------------------------------------------------------------- room for them
-const u32 LIST_GROUND_ANIMATIONS = ra(0x80096C94u), MAKE_GROUND_ANIMATIONS = ra(0x80096BE8u);   // (how many): their list, their memory
 const u32 MAKE_STEAM_SOURCES = ra(0x800842B8u);      // (how many): both
 
-template <class List, class Make> void make_room(List list, Make make, u32 count) {
+void make_room(void (*list)(u32), void (*make)(u32), u32 count) {
     list(count & 0xFFFF);
     if (count & 0xFFFF) make(count & 0xFFFF);
 }
@@ -253,8 +255,7 @@ void make_lists(CPU* c, u32 head) {
     make_room(rules::list_conditions, rules::make_conditions, script_head::condition_count(head));
     make_room(rules::list_rules, rules::make_rules, script_head::rule_count(head));
     make_room(rules::list_endings, rules::make_endings, endings);
-    make_room([c](u32 count) { call_game(c, LIST_GROUND_ANIMATIONS, count); }, [c](u32 count) { call_game(c, MAKE_GROUND_ANIMATIONS, count); },
-              script_head::ground_animation_count(head));
+    make_room(terrain::lay_out_animations, terrain::make_room_for_animations, script_head::ground_animation_count(head));
     call_game(c, MAKE_STEAM_SOURCES, (u32)script_head::steam_count(head));
 }
 
@@ -295,7 +296,6 @@ constexpr u32 FIRST_SCRIPT_FILE = 559;
 
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the battle is decided
 const u32 POWERUPS_STOPPED = ra(0x800BC23Cu);        // not 0: none comes by itself (timed_powerups.cpp)
-const u32 ROUTINE_SPECIAL_CRATES_WAIT = ra(0x800EA898u);     // ()
 const u32 ROUTINE_ALL_AGAINST_ALL = ra(0x800712A4u); // (): every team not told otherwise is the others' enemy
 constexpr u32 MAP_OF_SPECIAL_CRATES = 4, MAP_OF_GIVEN_ZONES = 37;
 
@@ -311,7 +311,7 @@ void load_script(CPU* c) {
     const u32 file = load_disc_file(FIRST_SCRIPT_FILE + setup::mission(MATCH_SETUP), battle_storage::ABOVE);
     const u32 head = file + script_head::BEGINS;
     const u32 map = setup::map(MATCH_SETUP);
-    if (setup::has(MATCH_SETUP, battle_trait::BALL) || map == MAP_OF_SPECIAL_CRATES) call_game(c, ROUTINE_SPECIAL_CRATES_WAIT);
+    if (setup::has(MATCH_SETUP, battle_trait::BALL) || map == MAP_OF_SPECIAL_CRATES) special_crates::wait_for_next();
 
     make_lists(c, head);
     const u32 by_points = read_records(c, head);
@@ -355,7 +355,7 @@ void mode_load_type_change(CPU* c) { go_on_to(c->r[4], load_type_change(file_at(
 void mode_load_sensor(CPU* c) { go_on_to(c->r[4], load_sensor(file_at(c->r[4]))); }           // ENG 80071984
 void mode_load_condition(CPU* c) { go_on_to(c->r[4], load_condition(file_at(c->r[4]))); }     // ENG 80071A94
 void mode_load_ending(CPU* c) { go_on_to(c->r[4], load_ending(mem_read32(c->r[4]))); }     // ENG 80071C04
-void mode_load_ground_animation(CPU* c) { go_on_to(c->r[4], load_ground_animation(c, file_at(c->r[4]))); }   // ENG 8007206C
+void mode_load_ground_animation(CPU* c) { go_on_to(c->r[4], load_ground_animation(file_at(c->r[4]))); }   // ENG 8007206C
 void mode_load_scenery_change(CPU* c) { go_on_to(c->r[4], load_scenery_change(c, file_at(c->r[4]))); }       // ENG 800720B8
 void mode_load_steam(CPU* c) { go_on_to(c->r[4], load_steam(c, file_at(c->r[4]))); }          // ENG 800721EC
 u32 mode_condition_on_counter(CPU* c) { return rules::condition_on_counter(c->r[4], c->r[5]); }   // ENG 800728F8

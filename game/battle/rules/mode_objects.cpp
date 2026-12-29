@@ -2,15 +2,16 @@
 // off, or paints in the colour of the team that has taken a zone. Some lie on their other side while they are off.
 #include "rules.h"
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/maths/matrices.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
+#include "game/battle/weapons/shots.h"
 
 namespace {
 
 const u32 SOUND_ON = ra(0x8004A640u);                // s16: the sounds of this level, below 0 none
 const u32 SOUND_OFF = ra(0x8004A664u);
-const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u); // (-> three angles, -> where the matrix goes)
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);       // () -> room for a small effect, 0 when there is none
 const u32 ROUTINE_PUFF = ra(0x80087178u);            // (that room, -> a place, how wide, how much higher)
 constexpr u32 MAP_WITH_PUFFS = 18;                   // on this map what is switched off goes up in smoke
@@ -23,27 +24,27 @@ void play_at(s16 sound, u32 object) {
     sounds::play((u32)sound, object + thing::POSITION);
 }
 
-void turn_over(CPU* c, u32 object) {
+void turn_over(u32 object) {
     const u16 tilt = (u16)((scenery::tilt(object) + HALF_TURN) & ANGLE_MASK);
     scenery::tilt.set(object, tilt);
     scenery::flags.set(object, scenery::flags(object) | scenery::WRECKED);
-    call_game(c, ROUTINE_MATRIX_OF_ANGLES, object + thing::ANGLES, object + thing::turned.offset);
+    maths::write_matrix(object + thing::turned.offset, maths::turning(shots::vector_at(object + thing::ANGLES)));
     const s32 height = scenery::height_turned(object);
     thing::y.set(object, (s16)(thing::y(object) + (tilt ? -height : height)));
 }
 
 // The sound of the change, at an object that is not yet as it is to be. The game turns all of the rule's over for each that
 // is tilted, not that one alone
-void announce(CPU* c, u32 some_rule, u32 object, s16 sound) {
+void announce(u32 some_rule, u32 object, s16 sound) {
     play_at(sound, object);
-    if (scenery::tilt(object)) rules::turn_objects(c, some_rule);
+    if (scenery::tilt(object)) rules::turn_objects(some_rule);
 }
 
-void switch_on(CPU* c, u32 some_rule) {
+void switch_on(u32 some_rule) {
     const s16 sound = sound_number(SOUND_OFF);       // the game has the two the other way round
     for (u32 i = 0; i < rule::object_count(some_rule); i++) {
         const u32 object = rule::objects(some_rule, i);
-        if ((scenery::flags(object) & scenery::WRECKED) || scenery::tilt(object)) announce(c, some_rule, object, sound);
+        if ((scenery::flags(object) & scenery::WRECKED) || scenery::tilt(object)) announce(some_rule, object, sound);
         scenery::flags.set(object, scenery::flags(object) & ~scenery::WRECKED);
     }
     rule::objects_off.set(some_rule, 0);
@@ -54,7 +55,7 @@ void switch_off(CPU* c, u32 some_rule) {
     const s16 sound = sound_number(SOUND_ON);
     for (u32 i = 0; i < rule::object_count(some_rule); i++) {
         const u32 object = rule::objects(some_rule, i);
-        if (!(scenery::flags(object) & scenery::WRECKED) || scenery::tilt(object)) announce(c, some_rule, object, sound);
+        if (!(scenery::flags(object) & scenery::WRECKED) || scenery::tilt(object)) announce(some_rule, object, sound);
         scenery::flags.set(object, scenery::flags(object) | scenery::WRECKED);
         if (setup::map(MATCH_SETUP) != MAP_WITH_PUFFS) continue;
         const u32 spark = call_game(c, ROUTINE_NEW_SPARK);
@@ -92,20 +93,20 @@ namespace rules {
 
 void switch_objects(CPU* c, u32 some_rule) {
     switch (rule::mode(some_rule)) {
-    case rule::OBJECTS_ON: return switch_on(c, some_rule);
+    case rule::OBJECTS_ON: return switch_on(some_rule);
     case rule::OBJECTS_OFF: return switch_off(c, some_rule);
     case rule::PAINT_OBJECTS: return paint(some_rule);
     default: return;
     }
 }
 
-void turn_objects(CPU* c, u32 some_rule) {
+void turn_objects(u32 some_rule) {
     for (u32 i = 0; i < rule::object_count(some_rule); i++)
-        if (const u32 object = rule::objects(some_rule, i)) turn_over(c, object);
+        if (const u32 object = rule::objects(some_rule, i)) turn_over(object);
 }
 
 }  // namespace rules
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
 void mode_switch_objects(CPU* c) { rules::switch_objects(c, c->r[4]); }                       // GAME 800EF4F8
-void mode_turn_objects(CPU* c) { rules::turn_objects(c, c->r[4]); }                           // GAME 800EF848
+void mode_turn_objects(CPU* c) { rules::turn_objects(c->r[4]); }                           // GAME 800EF848

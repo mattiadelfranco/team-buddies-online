@@ -10,7 +10,9 @@
 #include "match_turn.h"
 #include "pictures.h"
 #include "game/battle/sounds/end_music.h"
+#include "game/battle/map/ground.h"
 #include "game/battle/sounds/heard.h"
+#include "game/battle/sounds/sound_routines.h"
 #include "game/battle/sounds/sound_steps.h"
 #include "game/online/match_pads.h"
 #include "game/console/psx.h"
@@ -38,11 +40,7 @@ constexpr u16 START_BUTTON = 0x0008, CROSS_BUTTON = 0x4000;
 // ---- the routines a turn is made of
 const u32 ROUTINE_READ_PADS = ra(0x80041614u);       // () -> 1: one that is played with is gone
 const u32 ROUTINE_COUNT_PADS = ra(0x80041B3Cu);      // (how many are needed, 0) -> how many there are
-const u32 ROUTINE_MOVE_GROUND = ra(0x800A921Cu);     // (): the pictures of the ground that move, water and the like
-const u32 ROUTINE_MAKE_BUBBLES = ra(0x800A9034u);    // (): over the lava, on a block that some view sees
 const u32 ROUTINE_PICTURE = ra(0x800A2EF0u);         // (): draws every view and waits for the screen
-const u32 ROUTINE_SOUNDS = ra(0x8003DEC4u);          // (): their step, sound_steps.cpp
-const u32 ROUTINE_MUTE_SOUNDS = ra(0x8003F35Cu);     // ()
 
 bool has_ended() { return mem_read32(RULES_ARE_DONE) != 0; }
 
@@ -59,7 +57,7 @@ void pause(CPU* c, u32 a_view) {
     mem_write32(PAUSED_BY_PLAYER, a_view != 0);
     mem_write32(PAUSING_VIEW, a_view);
     music::pause();                                  // the pause's menu lets it go on (music_goes_on)
-    call_game(c, ROUTINE_MUTE_SOUNDS);
+    sounds_mute(c);
 }
 
 void read_pads(CPU* c) {
@@ -87,8 +85,8 @@ bool is_map_with_lava() {
 }
 
 void run_rules(CPU* c) {
-    call_game(c, ROUTINE_MOVE_GROUND);
-    if (is_map_with_lava()) call_game(c, ROUTINE_MAKE_BUBBLES);
+    terrain::step_moving_squares();
+    if (is_map_with_lava()) terrain::step_lava(c);
     if (mem_read32(MATCH_STATE) != PAUSED) battle::step(c);
 }
 
@@ -151,7 +149,7 @@ void battle::take_turn(CPU* c) {
     call_game(c, ROUTINE_PICTURE);
     pause_if_asked(c);
     end_music_step();
-    call_game(c, ROUTINE_SOUNDS);
+    sounds_step(c);
     leave_when_over();
     hurry_music();
 }
@@ -166,7 +164,7 @@ void wait_while_paused(CPU* c) {
     const bool one_is_gone = call_game(c, ROUTINE_READ_PADS) != 0;
     if (one_is_gone) mem_write32(PAUSING_VIEW, 0);
     call_game(c, ROUTINE_PICTURE);
-    call_game(c, ROUTINE_SOUNDS);
+    sounds_step(c);
     const u32 turns = mem_read32(TURNS_PAUSED) + 1;
     mem_write32(TURNS_PAUSED, turns == COUNT_TO ? COUNT_FROM : turns);
 }
