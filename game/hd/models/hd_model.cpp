@@ -2,6 +2,7 @@
 // the pictures of the port's own that flat faces show in place of the game's.
 #include "game/hd/buddies/hd_buddy.h"
 #include "hd_kept.h"
+#include "game/hd/ground/hd_tiles.h"
 #include "game/hd/ground/hd_world.h"
 #include "game/battle/vehicles/vehicle_set.h"
 #include "shared/team_colours.h"
@@ -723,41 +724,48 @@ bool hd_picture_widens(int n) { return s_widens.count(n) != 0; }
 bool hd_picture_half(int n) { return s_half.count(n) != 0; }
 bool hd_picture_open(int n, int v) { const auto g = s_gaps.find(n); return g != s_gaps.end() && (v & 63) >= g->second[0] && (v & 63) <= g->second[1]; }
 
-// the picture for a face drawn with this page, palette and part of the page; -1: the game's own stays
-int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, bool pad, float lx, float ly, HdPaint own) {
+// the picture for a square of a pad that shows this; -1: the game's own stays
+int hd_pad_picture_of(const HdTile& tile, float lx, float ly) {
+    auto is = [](Rgb c, int r, int g, int b) { return std::fabs(c.r - r) + std::fabs(c.g - g) + std::fabs(c.b - b) < 24; };
+    const auto rgb_of = [](u16 c) { return Rgb{(c & 31) * 255 / 31.f, (c >> 5 & 31) * 255 / 31.f, (c >> 10 & 31) * 255 / 31.f}; };
+    const auto shown = [&](int u, int v) { return rgb_of(tile.colours[tile.dots[(size_t)v][(size_t)u]]); };
+    int n = -1;
+    const size_t had = s_pictures.size();
+    bool lit = false;
+    const int part = hd_pad_part(tile, lit); // of 3 x 3 crates
+    const Rgb edge = part >= 0 ? rgb_of(tile.colours[4]) : shown(1, 1); // in all of those the border's colour is number 4: the middle shows none of it
+    if (const Rgb ball = shown(32, 16); part < 0 && std::max({edge.r, edge.g, edge.b}) < 16 && ball.r > 100 && ball.r == ball.g && ball.g == ball.b) { // the pad that makes bombs, of no team
+        n = number(3, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), {}, {});
+        if (n >= 0 && s_pictures.size() > had) paint_bomb_pad({s_pictures.back(), lx, ly});
+        return n;
+    }
+    Rgb team = edge, cloth, band; // the team whose colour the border has a dark shade of
+    float best = -1;
+    for (Rgb t : TEAMS) { const V3 a = unit({t.r, t.g, t.b}), b = unit({edge.r, edge.g, edge.b}); const float d = dot(a, b); if (d > best) { best = d; team = t; } }
+    team_of(team, cloth, band);
+    const bool own = hd_ground_virtual(); // the virtual maps' pads keep the game's colours and corners
+    const Rgb square = own ? mix(team, {255, 255, 255}, 0.22f) : is(team, 0, 123, 255) ? Rgb{30, 110, 206} : by(cloth, 0.96f), border = own ? edge : by(square, 0.70f); // its team's colour all over, as in the game
+    int lamp = 0; // the light in the holes: the game has a picture for each of its sizes
+    for (int u = 40; u < 56; u++) { const Rgb c = shown(u, 48); lamp += c.g > c.r + 40 && c.g > c.b + 40; }
+    { const float k = 1 / std::max(0.01f, std::hypot(lx, ly)); lx *= k; ly *= k; }
+    if (part >= 0) {
+        n = number(-1 - part * 2 - lit, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), square, border);
+        if (n >= 0 && s_pictures.size() > had) paint_wide_pad({s_pictures.back(), lx, ly}, part, border, square, lit ? 4.f : 0.f, own ? 3.f : 22.f);
+        return n;
+    }
+    n = number(16 + lamp, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), square, border);
+    if (n >= 0 && s_pictures.size() > had) paint_pad({s_pictures.back(), lx, ly}, border, square, (float)lamp / 2, own ? 3.f : 22.f);
+    return n;
+}
+
+// the picture for a face of a thing drawn with this page, palette and part of the page; -1: the game's own stays
+int hd_picture_of(u32 page, u32 clut, int u0, int v0, int u1, int v1, HdPaint own) {
     GamePicture s;
     s.page = (u16)page; s.clut = (u16)clut;
     auto is = [](Rgb c, int r, int g, int b) { return std::fabs(c.r - r) + std::fabs(c.g - g) + std::fabs(c.b - b) < 24; };
     int n = -1;
     const size_t had = s_pictures.size();
-    if (pad) {
-        if (u1 - u0 != 63 || v1 - v0 != 63) return -1;
-        bool lit = false;
-        const int part = hd_pad_part(page, u0, v0, lit); // of 3 x 3 crates
-        const u16 ground = gpu_vram()[(clut >> 6 & 511) * 1024 + (((clut & 63) * 16 + 4) & 1023)]; // in all of those the border's colour is number 4: the middle shows none of it
-        const Rgb edge = part >= 0 ? Rgb{(ground & 31) * 255 / 31.f, (ground >> 5 & 31) * 255 / 31.f, (ground >> 10 & 31) * 255 / 31.f} : texel(s, u0 + 1, v0 + 1);
-        if (const Rgb ball = texel(s, u0 + 32, v0 + 16); part < 0 && std::max({edge.r, edge.g, edge.b}) < 16 && ball.r > 100 && ball.r == ball.g && ball.g == ball.b) { // the pad that makes bombs, of no team
-            n = number(3, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), {}, {});
-            if (n >= 0 && s_pictures.size() > had) paint_bomb_pad({s_pictures.back(), lx, ly});
-            return n;
-        }
-        Rgb team = edge, cloth, band; // the team whose colour the border has a dark shade of
-        float best = -1;
-        for (Rgb t : TEAMS) { const V3 a = unit({t.r, t.g, t.b}), b = unit({edge.r, edge.g, edge.b}); const float d = dot(a, b); if (d > best) { best = d; team = t; } }
-        team_of(team, cloth, band);
-        const bool own = hd_ground_virtual(); // the virtual maps' pads keep the game's colours and corners
-        const Rgb square = own ? mix(team, {255, 255, 255}, 0.22f) : is(team, 0, 123, 255) ? Rgb{30, 110, 206} : by(cloth, 0.96f), border = own ? edge : by(square, 0.70f); // its team's colour all over, as in the game
-        int lamp = 0; // the light in the holes: the game has a picture for each of its sizes
-        for (int u = 40; u < 56; u++) { const Rgb c = texel(s, u0 + u, v0 + 48); lamp += c.g > c.r + 40 && c.g > c.b + 40; }
-        { const float k = 1 / std::max(0.01f, std::hypot(lx, ly)); lx *= k; ly *= k; }
-        if (part >= 0) {
-            n = number(-1 - part * 2 - lit, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), square, border);
-            if (n >= 0 && s_pictures.size() > had) paint_wide_pad({s_pictures.back(), lx, ly}, part, border, square, lit ? 4.f : 0.f, own ? 3.f : 22.f);
-            return n;
-        }
-        n = number(16 + lamp, (int)std::lround(lx * 10) * 100 + (int)std::lround(ly * 10), square, border);
-        if (n >= 0 && s_pictures.size() > had) paint_pad({s_pictures.back(), lx, ly}, border, square, (float)lamp / 2, own ? 3.f : 22.f);
-    } else if ((page & 0x1F) == 0x0D && u0 >= 64 && v0 >= 64 && u1 <= 127 && v1 <= 127 && u1 - u0 > 19 && v1 - v0 > 19) { // a big crate's face comes in quarters, or in thirds along a side of 3 crates
+    if ((page & 0x1F) == 0x0D && u0 >= 64 && v0 >= 64 && u1 <= 127 && v1 <= 127 && u1 - u0 > 19 && v1 - v0 > 19) { // a big crate's face comes in quarters, or in thirds along a side of 3 crates
         const Rgb c = texel(s, 96, 68), p = texel(s, 96, 96);
         const bool glass = c.b > c.r + 40, space = glass && p.r > 200 && p.g < 40, spent = glass && p.r < 90 && std::fabs(p.r - p.b) < 12, blue = glass && p.b > 200 && p.r < 40; // that world's: dark glass, a red middle, a blue or a grey one
         if (!space && !spent && !blue && (p.r < 200 || p.g < 180 || p.b > 40)) return -1;

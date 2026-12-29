@@ -7,13 +7,14 @@
 // Without a target the aim goes straight ahead. A unit that loses its target gets there step by step (aim_returns).
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/calculations.h"
+#include "game/battle/maths/matrices.h"
+#include "game/battle/weapons/shots.h"
 #include "units.h"
 #include <algorithm>
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines used here
-const u32 ROUTINE_ROTATION = ra(0x800B1000u);        // (-> three angles, -> a 3 x 3 matrix) writes their rotation there
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr s32 WHOLE = 4096;                          // a sine or a cosine: 1
@@ -227,9 +228,10 @@ void hold_aim(u32 buddy, Flat round, Flat tilt) {
 }
 
 // A unit that does not aim: its body and its weapon stand as its feet do
-void hold_still(CPU* c, u32 buddy, u32 weapon) {
-    call_game(c, ROUTINE_ROTATION, buddy + unit::ANGLES, unit::body_turn.at(buddy, 0));
-    if (weapon) call_game(c, ROUTINE_ROTATION, buddy + unit::ANGLES, weapon + weapon::TURN);
+void hold_still(u32 buddy, u32 weapon) {
+    const maths::Matrix as_its_feet = maths::turning(shots::vector_at(buddy + unit::ANGLES));
+    maths::write_matrix(unit::body_turn.at(buddy, 0), as_its_feet);
+    if (weapon) maths::write_matrix(weapon + weapon::TURN, as_its_feet);
     clear_state(buddy, unit::AIM_ARRIVED | unit::AIM_POSSIBLE);
     const Flat facing = direction_at((u32)unit::facing(buddy));
     unit::facing_sine.set(buddy, (s16)facing.x);
@@ -255,14 +257,14 @@ void aim_weapon(u32 buddy, u32 weapon, bool holds_on) {
 }  // namespace
 
 // The aim of a unit, once a step. holds_on: its player keeps it on the target
-void unit_aim(CPU* c, u32 buddy, bool holds_on) {
+void unit_aim(u32 buddy, bool holds_on) {
     const u32 weapon = unit::in_hand(buddy);
     const bool of_use_to_fists = unit::state_flags(buddy) & unit::TARGET_STUNNED;   // such a one it can catch
     if (has_target(buddy) && !weapon && !of_use_to_fists) let_target_go(buddy);
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::AIM_ARRIVED | unit::AIM_POSSIBLE);
     if (weapon && (has_target(buddy) || returns(buddy))) aim_weapon(buddy, weapon, holds_on);
-    else hold_still(c, buddy, weapon);
+    else hold_still(buddy, weapon);
 }
 
 // ---------------------------------------------------------------- still called by their addresses
-void unit_aim(CPU* c) { unit_aim(c, c->r[4], c->r[5] != 0); }   // ENG 80058254
+void unit_aim(CPU* c) { unit_aim(c->r[4], c->r[5] != 0); }   // ENG 80058254

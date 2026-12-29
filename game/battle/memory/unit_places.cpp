@@ -56,7 +56,7 @@ void make_units(CPU* c) {
     for (const UnitPlaces& places : {buddies, placed, animals, return_places()}) lists::forget_rows_of(places.list);
     for (u32 i = 0; i < animals.count; i++) species::quadruped_make_bare(c, animals.at(i));
     for (u32 i = 0; i < placed.count; i++) species::biped_make_bare(c, placed.at(i));
-    for (u32 i = 0; i < buddies.count; i++) unit_make_bare(c, buddies.at(i));
+    for (u32 i = 0; i < buddies.count; i++) unit_make_bare(buddies.at(i));
 }
 
 void begin_lists() {

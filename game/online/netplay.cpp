@@ -325,7 +325,9 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 142: weapons, shots and vehicles call the other parts directly: other leftovers stay in the dead part of the stack; every vehicle's
 //     record has room for the boss's, so what the memory has after the vehicles lies further on
 // 143: the rules of a battle call the other parts, the teams and the effects directly, which leaves other bytes under the stack
-const u16 PROTO = 143; // 4: the frames of a load take no input (netplay_sync);
+// 144: the units' routines take their room on the stack in one way and call one another directly, which leaves other bytes under
+//     the stack pointer
+const u16 PROTO = 144; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
