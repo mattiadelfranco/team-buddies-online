@@ -227,10 +227,7 @@ static Hook k_entry_hooks[] = {
 #include "view.inc"
 #include "ai.inc"
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
-    // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
-    {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},
-    {"ENG", 0x80079370u, "if (big_pad_put(c)) return;"},
-    // ... and the same on the game's own pads (game/battle/ai/ai_pad.cpp)
+    // the computer's teams: is an order's pile complete, where to put a crate (game/battle/ai/ai_pad.cpp)
     {"ENG", 0x80079260u, "if (ours_run(c, OURS_AI, 0x80079260u, ai_empty_square)) return;"},
     {"ENG", 0x80079370u, "if (ours_run(c, OURS_AI, 0x80079370u, ai_choose_square)) return;"},
     {"ENG", 0x8007057Cu, "if (g_six) six_crates(c);"},

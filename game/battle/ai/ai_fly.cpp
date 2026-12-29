@@ -7,10 +7,6 @@
 namespace ai {
 namespace {
 
-namespace routine {
-// the game's routines these call: what each takes, and what it answers
-}
-
 constexpr u32 TURN_SHIFT = 5;                       // flying::rolls_by is in 32nds
 constexpr u32 ONE_SHIFT = 12;                       // a direction is 4096 long
 

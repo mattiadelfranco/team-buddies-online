@@ -190,6 +190,8 @@ void set_target(CPU* c, u32 buddy, u32 target) {
         unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::TARGET_STUNNED);
 }
 
+}  // namespace
+
 // Makes a thing the unit's target, or none with 0, and says how good a one it is
 u32 take_target(CPU* c, u32 buddy, u32 target) {
     const u32 weapon = unit::in_hand(buddy);
@@ -209,6 +211,8 @@ u32 take_target(CPU* c, u32 buddy, u32 target) {
     }
     return verdict;
 }
+
+namespace {
 
 // ---------------------------------------------------------------- facing it
 void face(u32 buddy, s32 angle) {

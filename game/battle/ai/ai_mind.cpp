@@ -31,7 +31,6 @@ void forget_thing(u32 of_mind, u32 gone) {
         if (link(of_mind) == gone) link.set(of_mind, 0);
 }
 
-
 // ------------------------------------------------------------------ its goals
 // GAME 800CD878: all of them are over, and not because they were done
 void finish_goals(CPU* c, u32 of_mind) { goal_over(c, mind::root_goal(of_mind), false); }

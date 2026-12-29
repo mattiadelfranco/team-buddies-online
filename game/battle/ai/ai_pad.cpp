@@ -4,19 +4,13 @@
 // square to fill and from where. The pads here are the game's, of 2 x 2 squares; those of 3 x 3 are the port's own
 // (big_pad_ai.cpp), which answers before these do.
 #include "game/data/mind_numbers.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/effects/effects.h"
 #include "ai.h"
 #include <iterator>
 
 namespace ai {
 namespace {
-
-namespace routine {
-constexpr u32 PILE_OF_ITEM = ra(0x800E4C50u);       // item, where to write u16 how wide, high and deep its pile is
-constexpr u32 SQUARE_MIDDLE = ra(0x800E939Cu);      // pad, where to write it, which square
-constexpr u32 GROUND_HEIGHT = ra(0x800AB6B0u);      // place
-constexpr u32 NEW_EFFECT = ra(0x80084314u);         // (): the record of a new effect, 0 when there are too many
-constexpr u32 SHOW_ICON = ra(0x80086228u);          // effect, place, 0, how it moves; size, icon, colour, 0
-}
 
 constexpr u32 TOYS_OF_PILES = ra(0x8011A328u);      // -> the toy each item gives, from item 1 on
 constexpr s32 SQUARE = 256, HALF_SQUARE = SQUARE / 2;
@@ -27,12 +21,9 @@ struct Pile {
     u32 width, height, depth;                       // in crates: along x, up, along z
 };
 
-Pile pile_to_build(CPU* c, u32 of_team) {
-    const u32 WIDTH = 0, HEIGHT = 2, DEPTH = 4;
-    const StackRoom room(c, position::SIZE);
-    const u32 item = team::build_item(of_team) & 0xFFFF;
-    call_game(c, routine::PILE_OF_ITEM, item, room.address() + WIDTH, room.address() + HEIGHT, room.address() + DEPTH);
-    return {mem_read16(room.address() + WIDTH), mem_read16(room.address() + HEIGHT), mem_read16(room.address() + DEPTH)};
+Pile pile_to_build(u32 of_team) {
+    const crates::Box box = crates::box_of_order(team::build_item(of_team) & 0xFFFF);
+    return {box.wide, box.high, box.deep};
 }
 
 u32 square_number(u32 x, u32 z, u32 layer) { return x + pad::SIDE * z + pad::LAYER * layer; }
@@ -53,14 +44,19 @@ u32 empty_square(u32 of_team, const Pile& pile) {
     return found;
 }
 
+} // namespace
+
 // ENG 80079260: the number of a square of the team's pad (pad::places) where a crate is missing, which the team keeps too;
 // NO_SQUARE: none, or no pad
-u32 missing_square(CPU* c, u32 of_team) {
+u32 missing_square(u32 of_team) {
+    if (u32 on_big_pad; big_pad_missing_square(of_team, on_big_pad)) return on_big_pad;
     if (!team::pad(of_team)) return NO_SQUARE;
-    const u32 found = empty_square(of_team, pile_to_build(c, of_team));
+    const u32 found = empty_square(of_team, pile_to_build(of_team));
     team::empty_square.set(of_team, found);
     return found;
 }
+
+namespace {
 
 // ------------------------------------------------------------------ where to stand
 // There are eight places to put a crate from, two on each side of the pad, one before each square:
@@ -207,33 +203,38 @@ void tell_mind(CPU* c, u32 of_mind, u32 its_pad, u32 place, const Pile& pile) {
 
     const StackRoom room(c, position::SIZE);
     write_standing_place(room.address(), its_pad, place, pile);
-    position::y.set(room.address(), (s16)call_game(c, routine::GROUND_HEIGHT, room.address()));
+    position::y.set(room.address(), height_of_ground(room.address()));
     set_point(of_mind, room.address());
 }
 
+} // namespace
+
 // ENG 80079370: tells a unit's mind which square to fill, and from where
 void choose_square(CPU* c, u32 of_team, u32 buddy, u32 of_mind) {
+    if (big_pad_choose_square(of_team, buddy, of_mind)) return;
     const u32 its_pad = team::pad(of_team);
     if (!its_pad) return mind::pad_square.set(of_mind, NO_SQUARE);
-    const Pile pile = pile_to_build(c, of_team);
+    const Pile pile = pile_to_build(of_team);
     const u32 place = best_place(its_pad, pile, buddy);
     if (place == NO_SQUARE) mind::pad_square.set(of_mind, NO_SQUARE);
     else tell_mind(c, of_mind, its_pad, place, pile);
 }
 
+namespace {
+
 // ------------------------------------------------------------------ the next item
 // The icon of what it will give rises over the pile
 void show_item(CPU* c, u32 of_team) {
-    const u32 PAD_MIDDLE = 4, RISING = 11, SIZE = 512, GREY = 0x808080;
+    const u32 PAD_MIDDLE = 4, NO_SPEED = 0, GREY = 0x808080, KEEPS_COLOUR = 0;
+    const s32 SIZE = 512;
     const u32 toy_of_item = word_at(TOYS_OF_PILES, team::build_item(of_team) - 1);
-    const s32 height = (s32)pile_to_build(c, of_team).height * SQUARE;
+    const s32 height = (s32)pile_to_build(of_team).height * SQUARE;
     const StackRoom room(c, position::SIZE);
     const u32 place = room.address();
-    call_game(c, routine::SQUARE_MIDDLE, team::pad(of_team), place, PAD_MIDDLE);
-    position::y.set(place, (s16)((s32)call_game(c, routine::GROUND_HEIGHT, place) - height));
+    crates::square_middle(team::pad(of_team), place, PAD_MIDDLE);
+    position::y.set(place, (s16)(height_of_ground(place) - height));
     position::half_6.set(place, 0);
-    const u32 effect = call_game(c, routine::NEW_EFFECT);
-    call_game(c, routine::SHOW_ICON, {effect, place, 0, RISING, SIZE, (u32)toy::icon(toy_of_item), GREY, 0u});
+    effects::make_cloud_at(effects::take_effect(), place, NO_SPEED, {effects::DARK_RING, SIZE, (u8)toy::icon(toy_of_item), GREY, KEEPS_COLOUR});
 }
 
 // 0: none, as after the port's own items, the piles of a pad of 3 x 3
@@ -261,6 +262,6 @@ void build_next_item(CPU* c, u32 of_team, u32 buddy) {
 // ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-u32 ai_empty_square(CPU* c) { return missing_square(c, c->r[4]); }              // ENG 80079260
+u32 ai_empty_square(CPU* c) { return missing_square(c->r[4]); }              // ENG 80079260
 void ai_choose_square(CPU* c) { choose_square(c, c->r[4], c->r[5], c->r[6]); }  // ENG 80079370
 void ai_build_next_item(CPU* c) { build_next_item(c, c->r[4], c->r[5]); }       // ENG 80079BB8
