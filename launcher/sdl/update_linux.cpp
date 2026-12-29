@@ -669,23 +669,27 @@ bool update_install(const std::wstring& wdir, const std::wstring& wtag, UpdatePr
     return true;
 }
 
-bool editor_latest(std::wstring& tag, std::wstring& err) {
-    tag.clear();
+// a repository's releases, as GitHub lists them
+static bool release_list(const wchar_t* repo, std::vector<Release>& list, std::wstring& err) {
     if (!libs(err)) return false;
     std::string body;
     long status = 0;
-    if (!http_get(api_base() + "/repos/" + to_utf8(kEditorRepo) + "/releases/latest", API_JSON, 1 << 20, status, &body)) {
+    if (!http_get(api_base() + to_utf8(releases_path(repo)), API_JSON, kReleasesBytes, status, &body)) {
         err = T(L"couldn't reach GitHub");
         return false;
     }
-    if (status == 404) return true; // nothing released yet
     if (status != 200) {
         err = status == 403 || status == 429 ? T(L"GitHub is limiting requests, try again later") : TF(L"GitHub answered {0}", {std::to_wstring(status)});
         return false;
     }
-    const std::wstring t = from_utf8(json_field(body, "tag_name"));
-    if (!valid_tag(t)) { err = T(L"GitHub's answer named no version"); return false; }
-    tag = t;
+    if (!read_releases(body, list)) { err = T(L"GitHub's answer named no version"); return false; }
+    return true;
+}
+
+bool editor_newest(const std::wstring& oldest, std::wstring& tag, std::wstring& err) {
+    std::vector<Release> list;
+    if (!release_list(kEditorRepo, list, err)) return false;
+    tag = newest_release(list, oldest);
     return true;
 }
 

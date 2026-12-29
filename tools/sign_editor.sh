@@ -5,12 +5,14 @@
 #   tools/sign_editor.sh sign <private.pem> <dir>       writes <dir>/SHA256SUMS.txt.sig: base64 of the 64-byte ECDSA
 #                                                       P-256 signature (r then s) of <dir>/SHA256SUMS.txt, then checks
 #                                                       it against launcher/services/editor_key.inc the way the launcher will
+# An editor from 0.5.0 on is published without GitHub's "latest" mark (gh release create --latest=false): launchers up to 0.19
+# take the release that has it, which stays 0.4.3 (docs/CUSTOM_LEVELS.md).
 # Upload SHA256SUMS.txt.sig with the release's zips and SHA256SUMS.txt: the launcher installs no editor without it.
 set -eu
 die() { echo "sign_editor.sh: $*" >&2; exit 1; }
 command -v openssl >/dev/null || die "needs openssl"
 root=$(cd "$(dirname "$0")/.." && pwd)
-inc=${KEY_INC:-launcher/editor_key.inc}   # tools/sign_release.sh signs the game's releases with another key
+inc=${KEY_INC:-launcher/services/editor_key.inc}   # tools/sign_release.sh signs the game's releases with another key
 hex_of() { od -An -tx1 | tr -d ' \n'; }
 # hex digits on stdin -> those bytes (POSIX printf: octal escapes)
 unhex() { printf "$(sed 's/../& /g' | awk '{ for (i = 1; i <= NF; i++) printf "\\%03o", (index("0123456789abcdef", substr($i, 1, 1)) - 1) * 16 + index("0123456789abcdef", substr($i, 2, 1)) - 1 }')"; }
