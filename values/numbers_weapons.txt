@@ -1,0 +1,5 @@
+TBNUMBERS 1
+# Numbers of the battles: a table a line. What each is for: game/data/weapon_numbers.h.
+
+sparks_from_boss 0 0 -64
+sparks_to_boss 0 0 64

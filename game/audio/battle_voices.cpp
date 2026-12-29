@@ -1,12 +1,13 @@
 // battle_voices.cpp - see battle_voices.h.
 #include "battle_voices.h"
+#include "voice_recordings.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/sounds/heard.h"
 #include "game/battle/sounds/sound_steps.h"
 #include "game/battle/weapons/shots.h"
 #include "game/console/psx.h"
-#include "game/data/disc_sounds.h"
+#include "game/data/own_sounds.h"
 #include "game/online/snapshot.h"
 #include <algorithm>
 #include <cstdlib>
@@ -61,7 +62,8 @@ Ears loudness_of(u32 sound) {
 
 struct Voice {
     std::shared_ptr<const DiscSound> sound;          // none: it is silent
-    s16 number = 0;                                  // which loaded_sound that is
+    s16 number = 0;                                  // which sound that is (sound_steps.h),
+    u16 serial = 0;                                  // and which time it is played: a voice says a thing in more ways than one
     u64 at = 0;                                      // which of its values comes next, and
     u32 part = 0;                                    // how much of the way there is behind, in 4096ths
     u32 pitch = 0;                                   // how far it goes for each value that is heard, in the same
@@ -69,16 +71,23 @@ struct Voice {
 };
 Voice s_voices[played_sound::COUNT];
 
-std::shared_ptr<const DiscSound> sound_of(s16 number) {
-    const u32 loaded = sounds::loaded((u32)number);
-    return disc_sound(loaded_sound::file(loaded), loaded_sound::place(loaded));
+std::shared_ptr<const DiscSound> sound_of(const Voice& voice) {
+    if (!sounds::is_voice(voice.number)) return own_sounds::effect((u32)voice.number);
+    const sounds::SpokenVoice spoken = sounds::voice_numbered(voice.number);
+    return voice_recordings::one_of(spoken.people, spoken.which, voice.serial);
 }
 
 Voice& voice_of(u32 sound) { return s_voices[played_sound::voice(sound)]; }
 
+// A voice is heard as fast as it was recorded: the rules know nothing of its recording
+u32 pitch_of(const Voice& voice, u32 sound) {
+    if (sounds::is_voice(voice.number)) return voice.sound ? voice.sound->rate * played_sound::USUAL_PITCH / SOUND_RATE : 0;
+    return std::min<u32>((u16)played_sound::pitch(sound), played_sound::HIGHEST_PITCH);
+}
+
 // What the rules change while it is heard
 void follow(Voice& voice, u32 sound) {
-    voice.pitch = std::min<u32>((u16)played_sound::pitch(sound), played_sound::HIGHEST_PITCH);
+    voice.pitch = pitch_of(voice, sound);
     voice.ears = loudness_of(sound);
 }
 
@@ -86,7 +95,8 @@ void start_voice(u32 sound) {
     Voice& voice = voice_of(sound);
     voice = Voice{};
     voice.number = played_sound::number(sound);
-    voice.sound = sound_of(voice.number);
+    voice.serial = (u16)played_sound::serial(sound);
+    voice.sound = sound_of(voice);
     follow(voice, sound);
 }
 
@@ -134,6 +144,7 @@ void battle_voices_add(s32* both, int count) {
 
 void sounds_silence() {
     for (Voice& voice : s_voices) voice = Voice{};
+    forget_disc_sounds();
 }
 
 // ---------------------------------------------------------------- the machine's half of the step of the sounds (sound_steps.cpp)
@@ -186,17 +197,18 @@ u32 sounds_put_right(const HeardSounds& before) {
 
 // ---------------------------------------------------------------- the snapshot (snapshot.h)
 
-// The sound itself is found again by its number in the battle's memory, which is put back before
+// The sound itself is found again by its number. Another machine may have no recording of a voice, or one in another language
 void battle_voices_snap(Snap& s) {
     s.section("VOIC");
     for (Voice& voice : s_voices) {
         bool is_heard = voice.sound != nullptr;
         s.value(is_heard);
         s.value(voice.number);
+        s.value(voice.serial);
         s.value(voice.at);
         s.value(voice.part);
         s.value(voice.pitch);
         s.value(voice.ears);
-        if (s.loading) voice.sound = s.ok && is_heard ? sound_of(voice.number) : nullptr;
+        if (s.loading) voice.sound = s.ok && is_heard ? sound_of(voice) : nullptr;
     }
 }

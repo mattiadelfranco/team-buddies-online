@@ -76,6 +76,7 @@ void make_crater(const Vector& place, s32 reach, s32 dark, s32 deep);
 
 // ---- what moves on it (ground_moving.cpp)
 void step_moving_squares();                    // the squares whose picture moves
+void make_pad_colours();                       // those of the teams, as a level is read
 void colour_pad(u32 pad, u32 colour);          // the squares of a crate pad are drawn in the colour of a team
 void step_lava(CPU* c);                        // now and then a bubble bursts somewhere in the lava in view
 void drop_gravestone(CPU* c, s32 colour, const Vector& place);   // it comes down where a unit of that colour died

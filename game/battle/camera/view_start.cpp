@@ -32,13 +32,17 @@ u32 part_at(u32 number) { return (g_six ? 0x8000AF00u : ra(0x800C051Cu)) + numbe
 const u32 VIEWS_TAKEN = ra(0x800BD148u);          // u16: how many views have a player
 
 // ---------------------------------------------------------------- the buttons
-const u32 LAYOUTS = ra(0x80048F68u);              // the three to choose from, a view::buttons each
+// The three to choose from: for each button of the game's own, from its lowest bit, the one of the pad. They differ in what jumps, what
+// shoots and picks up, and what gets in, opens and strikes
+struct Layout { u16 jump, shoot, act; };
+constexpr Layout LAYOUTS[] = {{PAD_CROSS, PAD_SQUARE, PAD_CIRCLE}, {PAD_SQUARE, PAD_CROSS, PAD_CIRCLE}, {PAD_CIRCLE, PAD_CROSS, PAD_SQUARE}};
+const u32 LAYOUTS_IN_MEMORY = ra(0x80048F68u);    // a view::buttons each
 constexpr u32 LAYOUT_BYTES = 28;
 
 // The options of a player; those of players 5 and 6 are elsewhere, which is the port's (six.cpp)
 u32 options_of(u32 player) { return OPTIONS + (g_six ? six_options(player) : 0); }
 
-u32 buttons_of(u32 player) { return LAYOUTS + options::buttons(options_of(player), player) * LAYOUT_BYTES; }
+u32 buttons_of(u32 player) { return LAYOUTS_IN_MEMORY + options::buttons(options_of(player), player) * LAYOUT_BYTES; }
 
 // The camera is over the middle of the map, as long as there is no unit to follow, and each looks another way
 void begin_camera(u32 one, u32 number) {
@@ -98,6 +102,15 @@ void give_views() {
     }
 }
 
+void write_button_layouts() {
+    u32 to = LAYOUTS_IN_MEMORY;
+    for (const auto& [jump, shoot, act] : LAYOUTS)
+        for (const u16 button : {jump, shoot, shoot, u16(PAD_R1), u16(PAD_SELECT), u16(PAD_L1), u16(PAD_L2), u16(PAD_TRIANGLE), u16(PAD_R2), jump, act, act, act, act}) {
+            mem_write16(to, button);
+            to += sizeof button;
+        }
+}
+
 void clear_views() {
     for (u32 number = 0; number < view_count(); number++) clear_view(view_at(number));
 }
@@ -152,6 +165,7 @@ u32 take_camera(CPU*) { return take_camera(); }                            // EN
 void set_mode_of_player(CPU* c) { set_mode_of_player(c->r[4]); }           // ENG 800A0AA0
 void look_about(CPU* c) { look_about(c->r[4], (s32)c->r[5], (s32)c->r[6], c->r[7]); }   // ENG 800A29B8
 void begin_first_view(CPU*) { begin_first_view(); }                        // ENG 8009F62C
+void write_button_layouts(CPU*) { write_button_layouts(); }
 void clear_views(CPU*) { clear_views(); }                                  // ENG 800A0C18
 
 } // namespace view_ours

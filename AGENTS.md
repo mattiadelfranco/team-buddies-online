@@ -11,7 +11,7 @@ Read `CONTEXT.md` next: where code goes and who owns what. Keep this file under 
 - `sh tools/check.sh full` is the check, without a disc image: syntax-only compile of every non-Windows source,
   warnings as errors; architecture rules. Minutes.
 - `sh tools/check.sh fast` before a commit. One-time: `git config --local core.hooksPath .githooks`.
-- Build: `./build_mac.sh` (macOS), `./build.sh` (Linux), `build.bat` (Windows). To run, the game needs the disc once.
+- Build: `./build_mac.sh` (macOS), `./build.sh` (Linux), `build.bat` (Windows). Battles run without the disc.
 - Architecture rules: `python3 tools/check_arch.py`; their tests `python3 -m unittest discover -s tools/tests`.
 
 ## Priority
@@ -20,7 +20,7 @@ Read `CONTEXT.md` next: where code goes and who owns what. Keep this file under 
 ## Rules for every change
 - Nothing from the game in the repository: no disc files, no code of its programs, no extracted data.
   The owner's exceptions: how the game's maps are laid out, and their rules (`levels/README.md`), the numbers of
-  weapons, shots, vehicles, units, toys, power-ups and recipes (`values/README.md`), the poses and moves (`animations/README.md`), and
+  things, the maps' settings and how the computer decides (`values/README.md`), the poses and moves (`animations/README.md`), and
   the measures of the models and pictures (`models/README.md`).
 - Small diffs, no unrequested refactors, no new dependencies.
 - Online play needs the same game build and the same float results on every platform: keep
@@ -34,7 +34,7 @@ Read `CONTEXT.md` next: where code goes and who owns what. Keep this file under 
 
 ## Verify before calling it done
 1. `sh tools/check.sh full` passes with no new warnings and no new baseline entry.
-2. A change to game behaviour also needs a run with the disc; say so in the PR if you could not run it.
+2. A change to game behaviour also needs a battle run; say so in the PR if you could not run it.
 
 ## Git
 - One task, one branch, one PR to `main`; squash merge. Never push to `main` or force-push.

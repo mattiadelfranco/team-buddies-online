@@ -2,7 +2,6 @@
 #include "battle_words.h"
 #include "game/battle/match/messages.h"
 #include "game/console/psx.h"
-#include "game/data/disc_texts.h"
 #include "game/platform/platform_common.h"
 #include "shared/team_colours.h"
 #include <iterator>
@@ -68,7 +67,7 @@ constexpr const char* MESSAGES[] = {
     "TELEPORT DEACTIVATED",
     "EXEMPLARY PERFORMANCE!",
     "ALL OBJECTIVES MET!",
-    nullptr,   // of the disc: words_of_message()
+    "NOT THERE YET, BUDDIE!\nBACK TO THE TRAINING GROUND WITH YOU!",
     "TURQUOISE BASE DESTROYED",
     "MAGENTA BASE DESTROYED",
     "BURGUNDY BASE DESTROYED",
@@ -91,19 +90,9 @@ constexpr const char* AWARDS[] = {
     "BIGGLES!",
 };
 
-// The one message that is a whole sentence of the story's. A lesson says it, and the rules of a player's own level can: it is
-// read from the player's disc, which has it in English only
-const std::string& message_of_disc() {
-    constexpr size_t ITS_LINE = 280;
-    static const std::vector<std::string> lines = disc_texts::lines();
-    static const std::string message = ITS_LINE < lines.size() ? lines[ITS_LINE] : "";
-    return message;
-}
-
 }  // namespace
 
 std::string words_of_message(u32 number) {
-    if (number == messages::LAST_OF_LEVELS) return message_of_disc();
     return number < std::size(MESSAGES) ? in_players_language(MESSAGES[number]) : "";
 }
 

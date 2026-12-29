@@ -197,7 +197,7 @@ void read_minds() {
 
 // ---------------------------------------------------------------- models and effects
 void read_models(CPU* c) {
-    sounds::load();
+    sounds::begin_battle();
     toys::choose_icons();
     loading::go_on(10);
     battle_files::read_models(c);

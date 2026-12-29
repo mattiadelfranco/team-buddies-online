@@ -23,6 +23,7 @@ void step_view(CPU* c);
 void clear_parts_of_screen(CPU* c);
 u32 take_part_of_screen(CPU* c);
 void begin_first_view(CPU* c);
+void write_button_layouts(CPU* c);
 void clear_views(CPU* c);
 void set_cameras_back(CPU* c);
 u32 take_camera(CPU* c);

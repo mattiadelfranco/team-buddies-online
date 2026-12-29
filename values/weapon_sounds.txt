@@ -1,0 +1,51 @@
+TBWEAPONSOUNDS 1
+# Which sounds each group of weapons has: its number (group_of_weapon in numbers_sounds.txt), then their names. The groups that have
+# none are not here.
+
+0 shot
+1 shot loading hit
+2 shot loading hit
+3 shot loading hit
+4 shot loading hit
+5 shot loading hit
+7 shot loading hit
+8 shot loading hit
+9 shot loading hit
+10 shot loading hit
+11 shot hit
+13 shot hit
+14 shot loading hit
+15 shot loading hit
+16 shot loading hit
+18 shot loading hit
+19 shot loading hit falls burst
+20 shot loading hit
+21 shot loading hit
+22 shot loading hit
+23 shot loading hit
+26 shot loading hit
+27 shot hit
+28 shot hit
+29 shot loading hit
+30 shot loading
+31 shot loading
+32 hit
+36 shot loading hit
+37 shot loading hit
+39 shot loading hit
+42 shot loading hit
+43 shot loading hit
+44 shot loading hit
+45 shot loading hit
+46 shot loading hit
+48 shot loading hit
+49 shot loading hit
+56 shot loading hit falls
+58 shot loading hit burst
+62 shot loading hit
+64 shot loading hit falls
+67 shot loading hit burst
+71 shot loading hit burst
+75 shot loading burst
+81 shot loading burst
+85 hit

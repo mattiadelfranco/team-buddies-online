@@ -1690,8 +1690,8 @@ inline constexpr Field<u32> weight{20};
 // A question a mind asks about the world, made from a row of the disc's PERCEPT table (ai_senses.cpp).
 namespace sense {
 inline constexpr u32 SIZE = 28;
-inline constexpr Field<s16> adjust{0};            // what the game adds to the row's address before it asks: always 0
-inline constexpr Field<u32> routine{4};           // the game's routine that asks the question
+inline constexpr Field<u32> adjust{0};            // always 0
+inline constexpr Field<u32> question{4};          // which: its number in values/senses.txt
 inline constexpr Field<u16> point_count{8};       // the places its line goes through
 inline constexpr Field<u16> part_count{10};       // the senses it puts together
 inline constexpr Field<u32> answers{12};          // -> u32 for each place of the line: the answer...
@@ -2158,7 +2158,7 @@ inline constexpr u32 USUAL_PITCH = 4096, HIGHEST_PITCH = 0x3FFF;   // the consol
 inline constexpr s16 OVER = -1;                   // in `pitch`: nothing is played there any more, the place is free
 inline constexpr u32 POSITION = 4;                // where it is heard from, x, y and z
 inline constexpr Field<s16> loudness{10};
-inline constexpr Field<s16> to_start{12};         // the number of the sound (loaded_sound) that the next step starts, or:
+inline constexpr Field<s16> to_start{12};         // the number of the sound that the next step starts, or:
 inline constexpr s16 NOTHING = -1;                // it was started already;
 inline constexpr s16 TO_STOP = -2;                // the next step makes the voice silent
 inline constexpr Field<s16> serial{14};           // each new sound has another number, for its place in the list is used again
@@ -2166,7 +2166,7 @@ inline constexpr Field<u16> steps_left{16};       // of the battle, until it is 
 inline constexpr u16 NEVER_ENDS = 0xFFFF;         // in `steps_left`: its sample repeats, until the game stops it
 inline constexpr Field<s16> order{18};            // what `to_start` was in this step: what the sound chip is to be told
 inline constexpr Field<s16> loudness_kept{20};    // while the battle is paused, and nothing is heard
-inline constexpr Field<s16> number{22};           // which loaded_sound it is, once it was started
+inline constexpr Field<s16> number{22};           // which sound it is (sound_steps.h), once it was started
 }
 
 // The music after the end of the battle, as the rules order it (end_music.cpp)
@@ -2175,36 +2175,6 @@ inline constexpr Field<u16> what{0};
 enum What : u32 { JINGLE_FOR_PLAYER = 1, JINGLE_FOR_NO_PLAYER, SONG, NO_SONG, SILENCE };   // NO_SONG: the jingle goes on
 inline constexpr Field<u16> turns{2};             // of the match, since it was ordered
 inline constexpr Field<u16> song{4};              // which one (SONG)
-}
-
-// A sound that was loaded for the battle, in the list of them.
-namespace loaded_sound {
-inline constexpr u32 SIZE = 20;
-inline constexpr Field<u32> sample{0};            // where the console had it in the sound chip's memory, 0 not loaded
-inline constexpr Field<u32> bytes{4};             // that it took there
-inline constexpr Field<s16> pitch{8};
-inline constexpr Field<u16> file{12}, place{14};  // which sound of the disc it is (disc_sounds.h)
-inline constexpr Field<u32> length{16};           // so many values, as many as the disc would have for its time, or:
-inline constexpr u32 ENDLESS = ~0u;               // it repeats
-}
-// Weapons share groups of up to five sounds (sounds::WeaponSound). A battle loads those of its weapons only
-namespace weapon_sounds {
-inline constexpr u32 SIZE = 2;
-inline constexpr Field<u8> first{0};              // which loaded_sound the first of them is
-inline constexpr Field<u8> has{1};                // a bit for each of the five
-}
-// The things a unit says, 72 of them, once for each set of voices and once for all
-namespace voice_of_set {
-inline constexpr u32 SIZE = 4;
-inline constexpr u32 COUNT = 72;
-inline constexpr Field<u16> number{0};            // which loaded_sound it is
-inline constexpr Field<u16> is_loaded{2};         // 0: the battle did not ask the disc for it. Not 0 with a sample that found no room:
-                                                  // then it is said without a sound
-}
-namespace voice_habit {
-inline constexpr u32 SIZE = 4;
-inline constexpr Field<u8> pause{2};              // for how many seconds no one says it again, at least
-inline constexpr Field<s8> sign{3};               // below 0: the sign that is shown over who says it
 }
 
 // ------------------------------------------------------------------ what a level says of units and teams

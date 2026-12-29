@@ -4,12 +4,14 @@
 #include "ground_look.h"
 #include "game/battle/camera/view_routines.h"
 #include "game/battle/crates/big_pad_routines.h"
-#include "game/battle/pictures/team_colour_rows.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/maths/matrices.h"
 #include "game/battle/map/scenery.h"
 #include "game/battle/physics/physics.h"
+#include "shared/team_colours.h"
+#include <vector>
 
 namespace terrain {
 namespace {
@@ -49,7 +51,17 @@ void step_square(u32 one) {
     now.set(one, (u16)at);
 }
 
-constexpr char COLOURS_OF_PADS[] = "PADCLUTS";         // a picture without dots: a row for each team
+u32 s_pad_colours;                                     // the row of the first team's colour (team_colours.h), the others' after it
+
+// Sixteen shades of it, from the darkest to itself
+thing_pictures::Row shades_of(u32 colour) {
+    thing_pictures::Row shades;
+    for (u32 i = 0; i < thing_pictures::IN_ROW; i++) {
+        const auto shade = [&](u32 whole) { return whole * (i + 1) / thing_pictures::IN_ROW >> 3; };   // of 8 bits, 5
+        shades[i] = (u16)(shade(team_colours::red(colour)) | shade(team_colours::green(colour)) << 5 | shade(team_colours::blue(colour)) << 10);
+    }
+    return shades;
+}
 
 } // namespace
 
@@ -58,10 +70,15 @@ void step_moving_squares() {
     for (s32 i = 0; i < count; i++) step_square(mem_read32(MOVING_SQUARES) + (u32)i * moving_square::SIZE);
 }
 
+void make_pad_colours() {
+    std::vector<thing_pictures::Row> rows;
+    for (const team_colours::TeamColour& its : team_colours::ALL) rows.push_back(shades_of(its.plain));
+    s_pad_colours = thing_pictures::add_rows(rows);
+}
+
 // Its squares are two by two, and all of them move; a wide pad of the port's has three by three (big_pad.cpp)
 void colour_pad(u32 pad, u32 colour) {
-    const thing_pictures::Number with_colours = thing_pictures::find(COLOURS_OF_PADS);
-    const u32 colours = team_colour_rows::in_colour(with_colours, thing_pictures::picture(with_colours).first_row, colour);
+    const u32 colours = s_pad_colours + colour;
     const Cell first = square_with(pad::x(pad), pad::z(pad));
     const auto is_in = [](u32 place, u32 first_place) {
         const u32 of_two = big_pad_tile(place, first_place);
@@ -77,8 +94,8 @@ void colour_pad(u32 pad, u32 colour) {
 }
 
 std::optional<int> colour_of_pad(u32 colours) {
-    const std::optional<u32> colour = team_colour_rows::colour_of(thing_pictures::find(COLOURS_OF_PADS), colours);
-    return colour ? std::optional<int>((int)*colour) : std::nullopt;
+    const bool is_a_pads = colours >= s_pad_colours && colours - s_pad_colours < (u32)team_colours::COLOURS;
+    return is_a_pads ? std::optional<int>((int)(colours - s_pad_colours)) : std::nullopt;
 }
 
 void step_lava(CPU* c) {                               // ENG 800A9034

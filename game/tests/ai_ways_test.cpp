@@ -7,7 +7,7 @@
 namespace {
 using namespace ai_test;
 
-constexpr u32 SENSES = ra(0x8010E65Cu), ENEMY_CAN_BE_HIT = ra(0x800CB378u);   // -> the senses; the question of one
+constexpr u32 SENSES = ra(0x8010E65Cu), ENEMY_CAN_BE_HIT = 61;   // -> the senses; the question of one
 
 void place_near(RoutineCase& test, u32 to_write, u32 near, s32 around) {
     set(test, position::x, to_write, position::x(near) + (u32)test.random_between(-around, around));
@@ -107,7 +107,7 @@ void mind_that_votes_on_aim(RoutineCase& test) {
     for (u32 way = 0; way < mind_state::ways(state); way++) {
         const u32 row = mem_read32(SENSES) + sense::SIZE * ai::half_at(mind_state::senses(state), way);
         if (sense::point_count(row) < 2) continue;
-        set(test, sense::routine, row, ENEMY_CAN_BE_HIT);
+        set(test, sense::question, row, ENEMY_CAN_BE_HIT);
         set(test, sense::most, row, HIGHEST);
         test.set32(sense::answers(row), 0);
         test.set32(sense::answers(row) + SECOND, 1);

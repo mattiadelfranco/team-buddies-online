@@ -1,0 +1,4 @@
+TBNUMBERS 1
+# Numbers of the battles: a table a line. What each is for: game/data/match_numbers.h.
+
+beside_meeting 1024 0 0

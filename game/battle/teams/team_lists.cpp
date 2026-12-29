@@ -59,12 +59,6 @@ void show_free_build(CPU* c, u32 a_pad) {
 
 u32 team_first() { return team_at(0); }
 
-u32 team_colour_in_game(u32 place) {
-    const u32 DISC_TABLE = ra(0x800BCAA8u);        // a word for each colour of the disc
-    const int colour = (int)((place - DISC_TABLE) / 4);
-    return team_colours::is_of_port(colour) ? team_colours::as_in_game(team_colours::of(colour).plain) : mem_read32(place);
-}
-
 namespace teams {
 
 void make(u32 a_team) {

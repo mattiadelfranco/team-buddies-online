@@ -1,5 +1,5 @@
 // story_game.h - Story Mode's game: the 0.19 engine, a program of its own beside the battles' (folder story/). maker/make_game
-// makes it from the player's disc in the background, after the battles' game, so nobody waits for it to play a battle.
+// makes it from the player's disc in the background, after the battles' voices, so nobody waits for it to play a battle.
 #pragma once
 #include "game_maker.h"
 #include <string>

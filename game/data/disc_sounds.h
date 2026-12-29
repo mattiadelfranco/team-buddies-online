@@ -1,8 +1,7 @@
-// disc_sounds.h - the sounds and voices of the disc, as the converter made them: a WAV file each (game_data/sounds), or a sound of
-// ours in its place (own_sounds.h).
+// disc_sounds.h - the sounds of the disc as the converter made them, a WAV file each (disc_voices.h): the Buddies' voices. The effects are
+// ours (own_sounds.h).
 //
-// The disc has them in files, of which each is loaded as a whole or in part: a sound is known by its file's number there and
-// by its place in it.
+// The disc has them in files: a sound is known by its file's number there and by its place in it.
 #pragma once
 #include "game/recompiled/rec.h"
 #include <memory>
@@ -30,5 +29,4 @@ DiscSound read_sound(const std::vector<u8>& wav);
 std::shared_ptr<const DiscSound> disc_sound(u32 file, u32 place);
 void forget_disc_sounds();
 
-// For each sound of a file the bytes it took in the console's sound memory: that decides which of them a battle has
-const std::vector<u32>& console_bytes_of_sounds(u32 file);
+u32 disc_sounds_in(u32 file);                         // how many it has; 0 as well when the player has none of the disc's sounds

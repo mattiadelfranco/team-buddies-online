@@ -11,8 +11,8 @@ namespace model_texts {
 void open();                                          // reads all of the texts; one that is missing or wrong ends the program
 u64 hash();                                           // of all that they say, without the remarks: online, every player has to have the same
 
-// A file of the disc's archive by its number: whether its things come from the texts, and the whole of it from what was converted
+// A file by its number in the disc's archive: whether it is of such things, and what the texts make of it
 bool are_in(u32 number);
-std::vector<u8> whole_file(u32 number, const std::vector<u8>& converted);
+std::vector<u8> whole_file(u32 number);
 
 } // namespace model_texts

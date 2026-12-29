@@ -117,24 +117,24 @@ u32 mean_of_team(CPU* c, u32 of_sense, u32 of_mind, TooNear) {
 template <u32 POINTS> u32 always(CPU*, u32, u32, TooNear) { return POINTS; }
 
 struct Combination {
-    u32 routine; // the game's
+    u32 number; // as values/senses.txt has it
     u32 (*ask)(CPU* c, u32 of_sense, u32 of_mind, TooNear too_near);
 };
 constexpr Combination k_combinations[] = {
-    {ra(0x800CC398u), least_of_parts},
-    {ra(0x800CC460u), most_of_parts},
-    {ra(0x800CC52Cu), mean_of_parts},
-    {ra(0x800CC5ECu), lead_of_first},
-    {ra(0x800CC6ACu), lead_of_second},
-    {ra(0x800CC76Cu), least_of_team},
-    {ra(0x800CC850u), most_of_team},
-    {ra(0x800CC944u), mean_of_team},
-    {ra(0x800C9AD8u), always<0>},
-    {ra(0x800C9AE0u), always<0>},
-    {ra(0x800C9EC8u), always<25>},
-    {ra(0x800C9ED0u), always<50>},
-    {ra(0x800C9ED8u), always<75>},
-    {ra(0x800C9CF4u), always<100>},
+    {0, always<100>},
+    {5, always<0>},
+    {6, always<25>},
+    {7, always<50>},
+    {8, always<75>},
+    {12, always<0>},
+    {1001, least_of_parts},
+    {1002, most_of_parts},
+    {1003, mean_of_parts},
+    {1004, lead_of_first},
+    {1005, lead_of_second},
+    {2001, least_of_team},
+    {2002, most_of_team},
+    {2003, mean_of_team},
 };
 
 } // namespace
@@ -177,15 +177,15 @@ u32 distance_squared(u32 from, u32 to) {
 }
 
 // ------------------------------------------------------------------ asking
-// Asks a sense for a mind and gives the points. Its routine comes from the game's table of 115 (ai_tables.cpp), and each of
-// them is a question of ai_questions.cpp or a combination above.
+// Asks a sense for a mind and gives the points: by its number a question of ai_questions.cpp or one of those above. A number that is
+// none of these always gives all the points, as the first does.
 u32 sense_ask(CPU* c, u32 of_sense, u32 of_mind, TooNear too_near) {
-    const u32 routine = sense::routine(of_sense);
+    const u32 number = sense::question(of_sense);
     u32 points;
-    if (question_ask(c, routine, of_sense, of_mind, too_near, points)) return points;
+    if (question_ask(c, number, of_sense, of_mind, too_near, points)) return points;
     for (const Combination& combination : k_combinations)
-        if (combination.routine == routine) return combination.ask(c, of_sense, of_mind, too_near);
-    return 0;
+        if (combination.number == number) return combination.ask(c, of_sense, of_mind, too_near);
+    return FULL_POINTS;
 }
 
 // GAME 800C8C50: a sense's points for a mind, in a vote where another way out already has `to_beat`. If the most it

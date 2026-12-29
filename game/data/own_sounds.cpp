@@ -11,7 +11,8 @@
 namespace own_sounds {
 namespace {
 
-std::map<std::pair<u32, u32>, std::shared_ptr<const DiscSound>> s_sounds;   // by the disc's file and the place in it
+std::vector<std::shared_ptr<const DiscSound>> s_effects;
+std::map<std::pair<u32, u32>, s32> s_numbers;        // of the effects, by the disc's file and the place in it
 std::map<std::string, std::string> s_songs;          // the name of ours, by the disc's file and the number in it
 u64 s_hash;
 
@@ -70,13 +71,14 @@ std::vector<Line> read_list(const std::string& name) {
 }
 
 void open_effects() {
-    s_sounds.clear();
+    s_effects.clear();
+    s_numbers.clear();
     for (const Line& line : read_list("effects.txt")) {
-        const std::shared_ptr<const DiscSound> sound = sound_in(line.name + ".wav");
+        s_effects.push_back(sound_in(line.name + ".wav"));
         for (const std::string& its : line.places) {
             unsigned file, place;
             if (sscanf(its.c_str(), "%u/%u", &file, &place) != 2) damaged("effects.txt");
-            s_sounds[{file, place}] = sound;
+            s_numbers[{file, place}] = (s32)s_effects.size() - 1;
         }
     }
 }
@@ -96,15 +98,17 @@ void open() {
     s_hash = 14695981039346656037ull;                 // FNV-1a, 64 bits
     open_effects();
     open_songs();
-    plog("own sounds: in place of %zu sounds and %zu songs of the disc, fnv %016llx\n", s_sounds.size(), s_songs.size(), (unsigned long long)s_hash);
+    plog("own sounds: in place of %zu sounds and %zu songs of the disc, fnv %016llx\n", s_numbers.size(), s_songs.size(), (unsigned long long)s_hash);
 }
 
 u64 hash() { return s_hash; }
 
-std::shared_ptr<const DiscSound> in_place_of(u32 file, u32 place) {
-    const auto found = s_sounds.find({file, place});
-    return found == s_sounds.end() ? nullptr : found->second;
+s32 effect_in_place_of(u32 file, u32 place) {
+    const auto found = s_numbers.find({file, place});
+    return found == s_numbers.end() ? NONE : found->second;
 }
+
+const std::shared_ptr<const DiscSound>& effect(u32 number) { return s_effects.at(number); }
 
 std::vector<uint8_t> song_in_place_of(const std::string& file, u32 number) {
     const auto found = s_songs.find(file + "/" + std::to_string(number));

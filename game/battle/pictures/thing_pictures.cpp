@@ -23,16 +23,14 @@ void mark_see_through(std::vector<u16>& colours, SeeThrough see_through) {
         if (see_through == SeeThrough::EVERY_COLOUR || colour != BLACK) colour |= SEEN_THROUGH;
 }
 
-void add_rows(Picture& its) {
+void add_rows_of(Picture& its) {
     if (its.colours_in_row != IN_ROW) return;
     std::vector<Row> its_rows(its.colours.size() / IN_ROW);
     for (size_t i = 0; i < its_rows.size(); i++) std::copy_n(its.colours.begin() + (std::ptrdiff_t)(i * IN_ROW), IN_ROW, its_rows[i].begin());
-    its.first_row = (u32)rows.size();
-    rows.insert(rows.end(), its_rows.begin(), its_rows.end());
+    its.first_row = add_rows(its_rows);
     const std::vector<Row> of_port = team_colour_rows::of_port(its_rows);
     if (of_port.empty()) return;
-    its.first_of_port = (u32)rows.size();
-    rows.insert(rows.end(), of_port.begin(), of_port.end());
+    its.first_of_port = add_rows(of_port);
 }
 
 } // namespace
@@ -49,19 +47,25 @@ void forget_all() {
 
 Number add(const InFile& file, SeeThrough see_through, const std::optional<disc_pictures::Place>& place) {
     Picture added;
-    added.name = name_at(file.name_at);
+    added.name = file.name;
     if (const Number there = find(added.name)) return there;
     const u32 at = file.at & RAM_MASK, bytes = std::min(file.bytes, RAM_BYTES - at);    // a level somebody made can say any length
     if (!disc_pictures::read(g_ram + at, bytes, added)) plog("thing_pictures: %s cannot be read\n", added.name.c_str());
     added.place = place ? *place : places.place_of(added);
     mark_see_through(added.colours, see_through);
-    add_rows(added);
+    add_rows_of(added);
     all.push_back(std::move(added));
     return by_name[all.back().name] = count();
 }
 
 u32 count() { return (u32)all.size(); }
 u32 battle() { return battles; }
+
+u32 add_rows(const std::vector<Row>& added) {
+    const u32 first = (u32)rows.size();
+    rows.insert(rows.end(), added.begin(), added.end());
+    return first;
+}
 
 const Row& row(u32 number) {
     static const Row NONE = {};
