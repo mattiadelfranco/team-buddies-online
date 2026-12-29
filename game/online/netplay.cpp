@@ -342,7 +342,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     a battle's load no longer notes where the console's pictures are (battle_load.cpp)
 //     on a level whose third recipe gives no Buddy the teams begin with plain Buddies
 // 152: the camera makes no marks for the console where the ground is in its way (view_ground.cpp)
-const u16 PROTO = 152; // 4: the frames of a load take no input (netplay_sync);
+// 153: a part of the screen no longer keeps the addresses of the game's routines that move and draw it
+const u16 PROTO = 153; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
