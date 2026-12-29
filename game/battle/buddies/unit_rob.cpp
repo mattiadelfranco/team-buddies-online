@@ -8,13 +8,13 @@
 #include "game/battle/items/toys.h"
 #include "game/battle/physics/bodies.h"
 #include "units.h"
+#include "game/battle/camera/view_routines.h"
 #include <algorithm>
 #include <cstdlib>
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_IS_IN_VIEW = ra(0x8008E7E8u);      // (-> a place) -> whether a player sees it
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 
 // ---------------------------------------------------------------- the game's numbers
@@ -58,7 +58,7 @@ void take_weapon(CPU* c, u32 robbed, u32 thief) {
 
 void show_ammunition_sign(CPU* c, u32 place) {
     constexpr u32 AMMUNITION = 63, MOVEMENT = 2, GREY = 0x0F0F0F;
-    if (call_game(c, ROUTINE_IS_IN_VIEW, place)) show_sign(c, place, toy::icon(toys::numbered(AMMUNITION)), MOVEMENT, GREY);
+    if (view_blocks::holds(place)) show_sign(c, place, toy::icon(toys::numbered(AMMUNITION)), MOVEMENT, GREY);
 }
 
 void take_ammunition(CPU* c, u32 robbed, u32 thief) {

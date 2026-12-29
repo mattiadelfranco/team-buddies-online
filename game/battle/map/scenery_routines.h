@@ -9,7 +9,7 @@ REC_API void end(CPU* c);
 REC_API u32 tell_kind(CPU* c);
 REC_API u32 tell_sort(CPU* c);
 REC_API void leave(CPU* c);
-REC_API u32 tell_points(CPU* c);
+REC_API u32 tell_warmth_kept(CPU* c);
 REC_API void forget(CPU* c);
 REC_API void is_ordered_about(CPU* c);
 REC_API void begin_level(CPU* c);

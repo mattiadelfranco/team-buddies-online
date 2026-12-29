@@ -224,7 +224,7 @@ void come_back_at_place(u32 buddy, u32 place) {
 
 void begin_any_unit(CPU* c, u32 one, u32 in_battle) {
     const u32 mind = one + unit::MIND;
-    lists::begin_thing(c, one, in_battle != 0);
+    lists::begin_thing(one, in_battle != 0);
     ai::mind_make(mind);
     begin_in_battle(one);
     begin_with_empty_hands(one);

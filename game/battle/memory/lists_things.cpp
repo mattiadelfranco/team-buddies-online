@@ -7,15 +7,11 @@
 #include "game/battle/memory/things.h"
 #include "game/battle/models/figures.h"
 #include "game/recompiled/region.h"
+#include "game/battle/physics/physics.h"
 
 namespace lists {
 namespace {
 
-const u32 ROUTINE_BODY_BEGIN = ra(0x8007CBACu);    // (a body)
-const u32 ROUTINE_BODY_END = ra(0x8007CBDCu);      // (a body, flags)
-constexpr u32 NOT_OF_LEVEL = 2;                    // the flags of a body that is part of its thing's record
-const u32 ROUTINE_CHANGE_SECTOR = ra(0x80075994u); // (a thing, OUT_OF_ALL or 0): it is in the sector where it stands, or in none
-constexpr u32 OUT_OF_ALL = 1;
 
 const u32 TEMPERATURE = ra(0x800B57C8u);           // of the map, in degrees
 constexpr u32 PARTS_OF_DEGREE = 64;
@@ -52,10 +48,10 @@ void nothing_known_of_it(u32 one) {
 
 } // namespace
 
-u32 begin_thing(CPU* c, u32 one, bool in_battle) {
+u32 begin_thing(u32 one, bool in_battle) {
     make_bare(one);
     thing::routines.set(one, ANY_THING.mark);
-    call_game(c, ROUTINE_BODY_BEGIN, one + thing::BODY);
+    physics::make_new(one + thing::BODY);
     if (!one) return one;
 
     at_rest(one);
@@ -70,7 +66,7 @@ u32 begin_thing(CPU* c, u32 one, bool in_battle) {
     return one;
 }
 
-void end_thing(CPU* c, u32 one) {
+void end_thing(u32 one) {
     thing::routines.set(one, ANY_THING.mark);
     if (const u32 drawn = thing::skeleton(one)) {
         figure::model.set(drawn, 0);
@@ -81,13 +77,13 @@ void end_thing(CPU* c, u32 one) {
         figures::give_back_figure(drawn);
         thing::skeleton.set(one, 0);
     }
-    call_game(c, ROUTINE_BODY_END, one + thing::BODY, NOT_OF_LEVEL);
+    physics::end_body(one + thing::BODY, false);
     end_bare(one);
 }
 
 void take_out_of_battle(CPU* c, u32 one) {
     leave(c, one);
-    call_game(c, ROUTINE_CHANGE_SECTOR, one, OUT_OF_ALL);
+    physics::leave_sector(c, one);
 }
 
 void touch(u32 one, u32 other) {
@@ -97,8 +93,8 @@ void touch(u32 one, u32 other) {
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/lists.inc)
-u32 thing_begin(CPU* c) { return begin_thing(c, c->r[4], c->r[5] != 0); }   // ENG 800757DC
-void thing_end(CPU* c) { end_thing(c, c->r[4]); }                 // ENG 800758DC
+u32 thing_begin(CPU* c) { return begin_thing(c->r[4], c->r[5] != 0); }   // ENG 800757DC
+void thing_end(CPU* c) { end_thing(c->r[4]); }                 // ENG 800758DC
 void thing_leaves(CPU* c) { take_out_of_battle(c, c->r[4]); }      // ENG 80075964
 void set_touched(CPU* c) { touch(c->r[4], c->r[5]); }              // ENG 80075788
 

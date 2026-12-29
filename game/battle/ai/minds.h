@@ -2,6 +2,7 @@
 // ai.h says how a mind works; the deeds are in ai_mind.cpp, ai_goals.cpp and ai_tables.cpp.
 #pragma once
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/things.h"
 #include "game/recompiled/rec.h"
 
 namespace ai {
@@ -17,6 +18,7 @@ void load_orders(u32 file);                     // and the ACTION file
 void senses_ready(CPU* c);                      // the level's tables are read: works out the most points each sense can give
 
 // ---- its beginning and its end
+extern const Observer& MIND;                    // its type: it watches what it has in mind (things.h)
 u32 mind_make(u32 of_mind);                     // of no unit yet, without orders. -> the same
 void mind_start(u32 of_mind, u32 buddy);        // that unit's mind begins, with nothing to do
 void mind_end(CPU* c, u32 of_mind);   // its unit is gone
@@ -27,6 +29,9 @@ void enter_state(u32 of_mind, u32 state, s32 vote);     // `vote`: how many poin
 void give_order(CPU* c, u32 of_mind, u32 order, s32 vote);
 void give_order_about(CPU* c, u32 of_mind, u32 order, u32 about, s32 vote);    // "get that crate"
 void drop_order(CPU* c, u32 of_mind, bool and_pad);     // the one it has; and_pad: it lets go of its unit's buttons too
+
+// ---- the round that a unit of the level makes
+u32 next_of_round(u32 of_route, u32 number_at, u32 by_at);      // where its point's number and its direction are; both go on. -> the point
 
 // ---- what it feels and what it has in mind
 void feel_pain(u32 of_mind, u32 how_much);

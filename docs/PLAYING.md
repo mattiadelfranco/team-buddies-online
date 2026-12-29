@@ -34,6 +34,9 @@ PlayStation file name and holding its raw 8 KB blocks. The game sees an ordinary
 files; the previous version of a save it overwrites or deletes goes to `backup\`. Old `memcards\cardN.mcd`
 images are split into files on the first start and kept as `cardN.mcd.migrated`.
 
+The story alone uses them. What the pause menu of a battle sets (controls, vibration, camera, sound levels) is in
+`teambuddies.ini`, in the `battle_` lines; the first time, it is taken from the story's save.
+
 ## Settings (`teambuddies.ini`)
 
 The launcher's Settings page writes these; the file can also be edited by hand.
@@ -190,7 +193,7 @@ it; *Leave* ends the session.
 ### Waiting room
 
 A room opened with F9 or the command line has its waiting room in the game's window. It shows the room
-code, each player's name, ping and who is ready, and the progress while the host's memory cards are sent. The host is
+code, each player's name, ping and who is ready, and the progress while a level of the host's is sent. The host is
 player 1; the others become players 2-6 in the order they join. When everyone is ready the host presses the start
 button shown on screen; the screen says *STARTING* for a moment while every PC gets ready. The leave button shown
 on screen leaves the waiting room.

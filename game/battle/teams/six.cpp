@@ -44,7 +44,9 @@
 #include "game/recompiled/region.h"
 #include "game/console/psx.h"
 #include "game/platform/platform_common.h"
+#include "game/battle/items/items.h"
 #include "game/battle/map/ground_load.h"
+#include "game/battle/match/battle_options.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/battle/memory/team_table.h"
 #include "shared/team_colours.h"
@@ -385,9 +387,8 @@ void battle_pick(int teams, int most, bool more) {
     if (more && !g_battle_more) plog("six: the next battle has the extended limits\n");
     g_battle_more = more;
 }
-// GAME 800E4230: the battle's lists of units are about to be made (1), or unmade (0) where they were made
-void team_max_battle(u32 begins) {
-    if (!begins) return;
+// The battle's lists of units are about to be made
+void team_max_battle() {
     const int own = pack_team_max();
     g_team_max = s_team_max ? s_team_max : own ? own : tbmap::FEWEST_MEMBERS;
     if (g_team_max != tbmap::FEWEST_MEMBERS) plog("six: at most %d buddies a team in this battle\n", (int)g_team_max);
@@ -408,7 +409,7 @@ void six_online_teams(int teams) {
     s_mixed = want;
     s_hill_teams = 0;
     g_six = want != 0;
-    if (want) six_options_init();
+    if (want) put_options_in_memory(g_settings.battle);   // the fifth and sixth player's too
     plog("six: online, %d teams in the next battle%s\n", want, want ? "" : ": the game's own again");
 }
 
@@ -1080,15 +1081,6 @@ void six_test_pads(AllPads& rows) {
 // The options have room for four players. Rows 5 and 6 at the same offsets in the copy at OPTIONS6 do not overlap;
 // this is what to add to the address of a row.
 u32 six_options(u32 player) { return player - 4 < 2 ? OPTIONS6 - OPTIONS : 0; }
-// SYS 800427C8, where the game sets its four up: standard buttons, no vibration, the cameras as it has them
-void six_options_init() {
-    for (u32 p = 4; p < 6; p++) {
-        mem_write32(OPTIONS6 + 12 + p * 4, 0);
-        mem_write32(OPTIONS6 + 28 + p * 4, 0);
-        mem_write8(OPTIONS6 + 80 + p, 1);
-        mem_write8(OPTIONS6 + 84 + p, 0);
-    }
-}
 // SYS 80042CE8 without a player: the camera of all (the end of a battle)
 void six_camera_all(u32 mode) { for (u32 p = 4; p < 6; p++) mem_write8(OPTIONS6 + 84 + p, (u8)mode); }
 // GAME 800EE6E0, ENG 800A2658: the game stops the motors of pads 1 to 4
@@ -1127,8 +1119,7 @@ static void buddies(CPU* c) {
     u32 k = 0;
     while (k < items && mem_read32(item + k * 24 + 4) != 3) k++;
     if (!who || !team::alive(a_team) || k == items) return;
-    const u32 OPEN_ITEM = ra(0x800704B4u);   // (an item, a unit, -> where it stands)
-    call_game(c, OPEN_ITEM, item + k * 24, who | 0x80000000u, (who | 0x80000000u) + 8);
+    items::put(c, item + k * toy::SIZE, who | 0x80000000u, (who | 0x80000000u) + thing::POSITION);
     char s[96];
     int n = 0;
     for (int i = 0; i < teams() && n < 80; i++) n += snprintf(s + n, sizeof s - n, " %u%s", team::alive(team_at(i)), team::lost(team_at(i)) ? "g" : "");
@@ -1191,12 +1182,6 @@ void six_house(CPU* c) {                                                 // the 
     const BaseThings things = six_house(c->r[19], {c->r[20], c->r[22]});
     c->r[20] = things.house;
     c->r[22] = things.sign;
-}
-void six_crates(CPU* c) {                                                // ENG 8007057C (recomp/region_pal.inc)
-    const CrateRows rows = six_crate_rows({c->r[4], c->r[5], c->r[6]});
-    c->r[4] = rows.count;
-    c->r[5] = rows.first;
-    c->r[6] = rows.table;
 }
 void six_spawn(CPU* c) {                                                 // ENG 800707A0 (the same)
     c->r[17] = six_first_units(c->r[17], c->r[16]);

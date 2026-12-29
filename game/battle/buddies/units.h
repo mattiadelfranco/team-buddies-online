@@ -1,22 +1,14 @@
 // units.h - shared by the files of the units family (units.cpp and unit_*.cpp): the game's arithmetic on directions, and
 // what one file asks of another.
 #pragma once
+#include "game/battle/crates/crates.h"
 #include "game/battle/items/powerup_routines.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/game_records.h"
-#include "game/battle/memory/own_routines.h"
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
 #include "species_types.h"
 #include "unit_routines.h"
-
-// Some of the routines in the table a type of the game has (own_routines.h), for the families that have no types of ours yet
-namespace own_routine {
-inline constexpr u32 KIND = 3;
-inline constexpr u32 THROW = 12;               // a crate's only: (the angle, how fast, how fast upwards)
-}
-
-inline ThingKind kind_of(CPU* c, u32 one) { return type_of_thing(one).kind(c, one); }
 
 constexpr u32 LOUDEST = 4095;
 // -> 0: it says something else already
@@ -26,7 +18,7 @@ inline u32 say(CPU* c, u32 buddy, u32 sound) {
 
 // The crate in its arms flies off the way the unit looks; the unit still points at it
 inline void fling_carried(CPU* c, u32 buddy, u32 speed, s32 upwards) {
-    call_own(c, unit::carries(buddy), own_routine::THROW, (u16)unit::facing(buddy), speed, (u32)upwards);
+    crates::fly_off(c, unit::carries(buddy), (u16)unit::facing(buddy), (s16)speed, (s16)upwards);
 }
 
 constexpr s16 SHIELD = 68;                     // a power-up, as a toy
@@ -211,6 +203,7 @@ u32 unit_type_push(u32 buddy);                         // its type's: unit_type:
 u32 unit_warmth_kept(u32 buddy);                       // and unit_type::warmth_kept
 void unit_nearest_stop(CPU* c, u32 buddy, u32 where_to_write);     // of its route, a place is written: to begin with,
 void unit_next_stop(CPU* c, u32 buddy, u32 where_to_write);        // to go to now,
+void unit_first_stop(CPU* c, u32 buddy, u32 where_to_write);       // the one its round starts from,
 void unit_any_stop(u32 buddy, u32 where_to_write);                 // or any one
 u32 unit_tunnel_ahead(u32 buddy, s32 how_far);             // -> the open tunnel on its way, 0 none
 
@@ -234,6 +227,7 @@ struct TargetSearch {
     u32 spared_team;                                 // its units and its base are no targets
 };
 u32 unit_best_target(CPU* c, const TargetSearch& search);   // -> 0 none (unit_target.cpp)
+u32 take_target(CPU* c, u32 buddy, u32 target);        // aims at it from now on, or at nothing with 0 -> how good a one it is
 u32 unit_pick_target(CPU* c, u32 buddy);               // for a player's -> take_target's verdict
 bool unit_face_target(u32 buddy);                      // -> it has one
 u32 unit_strike(CPU* c, u32 buddy);                    // -> which move it strikes with, activity

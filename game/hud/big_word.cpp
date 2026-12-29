@@ -8,6 +8,7 @@
 #include "game/battle/pictures/thing_pictures.h"
 #include "hud_results.h"
 #include "hud_routines.h"
+#include "game/recompiled/game_call.h"
 #include "game/recompiled/rec.h"
 #include "game/battle/teams/teams.h"
 #include <algorithm>

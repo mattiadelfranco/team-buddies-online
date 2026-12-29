@@ -2,6 +2,7 @@
 // level's file has them: in each step two puffs from somewhere on the line, and a hiss in its middle.
 #include "game/battle/camera/view_routines.h"
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/recompiled/game_call.h"
 #include "effects.h"
 
 namespace effects {

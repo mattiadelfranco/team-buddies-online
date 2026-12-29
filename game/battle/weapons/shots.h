@@ -7,7 +7,6 @@
 #include "game/console/psx.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/game_records.h"
-#include "game/battle/memory/own_routines.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/stack_room.h"
 #include "game/battle/memory/things.h"
@@ -64,15 +63,6 @@ inline u32 known_as(u32 type, ShotAspect aspect) { return weapon_set_shot_known_
 
 constexpr u32 SCRATCH = 24;                // so far under the stack of a routine of ours there is room for a vector of its own
 
-// The table of the game's routines that a record's kind has (shot::routines ...): 8 bytes each, what is to be added to the
-// record's address before the call and then the routine. These are the places in it, for the families that still ask through it.
-enum Method : u32 {
-    END = 1,
-    KIND = 3,                              // what it is: a unit, a crate ... (ThingKind, units.h)
-    PERSON = 4,                            // of a unit: 1 for all that walk
-    IS_HIT = 7,                            // (what hits it)
-    IS_BLOW = 16,                          // 1: a blow, and not a shot
-};
 inline u32 kind_of_thing(CPU* c, u32 one) { return type_of_thing(one).kind(c, one); }
 
 using ::StackRoom;

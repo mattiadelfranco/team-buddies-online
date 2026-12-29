@@ -11,6 +11,7 @@
 // functions, stepped once for every step of the rules, and ended.
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
+#include "game/battle/effects/effect_types.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/models/figures.h"
 #include "game/recompiled/region.h"
@@ -76,7 +77,7 @@ void stop_drawing(CPU* c, u32 the_shot) {
     }
     const u32 trail = shot::trail(the_shot);
     if (trail) {
-        call_method(c, seen_effect::routines(trail), END, trail, END_FOR_GOOD);
+        effects::type_of_effect(trail).end(c, trail, true);
         shot::trail.set(the_shot, 0);
     }
 }
@@ -132,7 +133,7 @@ void step_every_shot(CPU* c) {
 
 // The game makes one even without a place for it, and then writes its type's mark where no record is.
 u32 make(CPU* c, u32 the_shot, bool battle_knows) {
-    lists::begin_thing(c, the_shot, battle_knows);
+    lists::begin_thing(the_shot, battle_knows);
     shot::routines.set(the_shot, SHOT.mark);
     if (!the_shot) return 0;
     clear_shot(the_shot);
@@ -165,7 +166,7 @@ void end(CPU* c, u32 the_shot, bool free_its_place) {
     shot::routines.set(the_shot, SHOT.mark);
     stop_drawing(c, the_shot);
     lists::take_out_of_battle(c, the_shot);
-    lists::end_thing(c, the_shot);
+    lists::end_thing(the_shot);
     if (free_its_place) give_back_place(the_shot);
 }
 
