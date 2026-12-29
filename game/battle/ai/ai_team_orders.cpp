@@ -83,8 +83,13 @@ u32 free_member(u32 buddy) {
     return found;
 }
 
+struct GoWithFreeMember final : Goal {
+    using Goal::Goal;
+    bool act(const Job& job) const override;
+};
+
 // GAME 800D98A8: with no one to go with it makes a smaller goal, and is to be started again when that is over
-u32 go_with_free_member(const Job& job) {
+bool GoWithFreeMember::act(const Job& job) const {
     const u32 member = free_member(job.buddy);
     if (!member) {
         goal_make(job.c, job.of_goal, LOOK_FOR_A_PLACE);
@@ -173,30 +178,50 @@ void have_friend_take_over(const Job& job) {
     if (order) tell(job, mind::friend_unit(job.of_mind), order);
 }
 
-u32 have_others_take_over(const Job& job, u32 order) {
-    order_others(job, order);
-    return goal_finish_well(job.c, job.of_goal);
-}
+struct OthersTakeOver final : Goal {
+    TakeOver what;
+    constexpr OthersTakeOver(u32 its_mark, TakeOver its_order) : Goal(its_mark), what(its_order) {}
+    bool act(const Job& job) const override {
+        return over_at_once(job, [this](const Job& at_work) { order_others(at_work, what); });
+    }
+};
 
 } // namespace
+
+const Goal& CHANGE_STATE = OneDeed<change_state>{ra(0x800C52FCu)};
+const Goal& SAY_SOMETHING = OneDeed<say>{ra(0x800C529Cu)};
+const Goal& SHOW_SIGN = OneDeed<show_sign>{ra(0x800C583Cu)};
+const Goal& SHOW_LOOK = OneDeed<show_look>{ra(0x800C57DCu)};
+const Goal& KEEP_ATTITUDE = OneDeed<keep_attitude>{ra(0x800C53BCu)};
+const Goal& DROP_ATTITUDE = OneDeed<drop_attitude>{ra(0x800C535Cu)};
+const Goal& ORDER_FRIEND = OneDeed<order_friend>{ra(0x800C547Cu)};
+const Goal& ORDER_TEAM = OneDeed<order_team>{ra(0x800C541Cu)};
+const Goal& GO_WITH_FREE_MEMBER = GoWithFreeMember{ra(0x800C54DCu)};
+const Goal& FRIEND_TAKES_OVER = OneDeedWhenPossible<have_friend_take_over, has_friend>{ra(0x800C5ADCu)};
+const Goal& OTHERS_TAKE_ENEMY = OthersTakeOver{ra(0x800C5A7Cu), MY_ENEMY};
+const Goal& OTHERS_TAKE_CRATE = OthersTakeOver{ra(0x800C59BCu), MY_CRATE};
+const Goal& OTHERS_TAKE_ITEM = OthersTakeOver{ra(0x800C595Cu), MY_ITEM};
+const Goal& OTHERS_TAKE_163 = OthersTakeOver{ra(0x800C5A1Cu), MY_163};
+const Goal& OTHERS_TAKE_THING_248 = OthersTakeOver{ra(0x800C589Cu), MY_THING_248};
+
 } // namespace ai
 
 // ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-u32 ai_state_act(CPU* c) { return over_at_once({c, c->r[4]}, change_state); }                              // GAME 800D94CC
-u32 ai_say_act(CPU* c) { return over_at_once({c, c->r[4]}, say); }                                         // GAME 800D967C
-u32 ai_free_member_act(CPU* c) { return go_with_free_member({c, c->r[4]}); }                               // GAME 800D98A8
-u32 ai_order_friend_act(CPU* c) { return over_at_once({c, c->r[4]}, order_friend); }                       // GAME 800D9B30
-u32 ai_order_team_act(CPU* c) { return over_at_once({c, c->r[4]}, order_team); }                           // GAME 800D9BD0
-u32 ai_keep_attitude_act(CPU* c) { return over_at_once({c, c->r[4]}, keep_attitude); }                     // GAME 800D9DE4
-u32 ai_drop_attitude_act(CPU* c) { return over_at_once({c, c->r[4]}, drop_attitude); }                     // GAME 800D9E8C
-u32 ai_sign_act(CPU* c) { return over_at_once({c, c->r[4]}, show_sign); }                                  // GAME 800DE8C8
-u32 ai_look_act(CPU* c) { return over_at_once({c, c->r[4]}, show_look); }                                  // GAME 800DE994
-u32 ai_tell_friend_act(CPU* c) { return over_at_once({c, c->r[4]}, have_friend_take_over); }               // GAME 800DEA74
-u32 ai_others_take_enemy_act(CPU* c) { return have_others_take_over({c, c->r[4]}, MY_ENEMY); }             // GAME 800DECB8
-u32 ai_others_take_crate_act(CPU* c) { return have_others_take_over({c, c->r[4]}, MY_CRATE); }             // GAME 800DED50
-u32 ai_others_take_item_act(CPU* c) { return have_others_take_over({c, c->r[4]}, MY_ITEM); }               // GAME 800DEDE8
-u32 ai_others_take_163_act(CPU* c) { return have_others_take_over({c, c->r[4]}, MY_163); }                 // GAME 800DEF18
-u32 ai_others_take_vehicle_act(CPU* c) { return have_others_take_over({c, c->r[4]}, MY_VEHICLE); }         // GAME 800DEE80
-u32 ai_others_take_thing_248_act(CPU* c) { return have_others_take_over({c, c->r[4]}, MY_THING_248); }     // GAME 800DEFB0
+u32 ai_state_act(CPU* c) { return CHANGE_STATE.act({c, c->r[4]}); }                                               // GAME 800D94CC
+u32 ai_say_act(CPU* c) { return SAY_SOMETHING.act({c, c->r[4]}); }                                                // GAME 800D967C
+u32 ai_free_member_act(CPU* c) { return GO_WITH_FREE_MEMBER.act({c, c->r[4]}); }                                  // GAME 800D98A8
+u32 ai_order_friend_act(CPU* c) { return ORDER_FRIEND.act({c, c->r[4]}); }                                        // GAME 800D9B30
+u32 ai_order_team_act(CPU* c) { return ORDER_TEAM.act({c, c->r[4]}); }                                            // GAME 800D9BD0
+u32 ai_keep_attitude_act(CPU* c) { return KEEP_ATTITUDE.act({c, c->r[4]}); }                                      // GAME 800D9DE4
+u32 ai_drop_attitude_act(CPU* c) { return DROP_ATTITUDE.act({c, c->r[4]}); }                                      // GAME 800D9E8C
+u32 ai_sign_act(CPU* c) { return SHOW_SIGN.act({c, c->r[4]}); }                                                   // GAME 800DE8C8
+u32 ai_look_act(CPU* c) { return SHOW_LOOK.act({c, c->r[4]}); }                                                   // GAME 800DE994
+u32 ai_tell_friend_act(CPU* c) { return FRIEND_TAKES_OVER.act({c, c->r[4]}); }                                    // GAME 800DEA74
+u32 ai_others_take_enemy_act(CPU* c) { return OTHERS_TAKE_ENEMY.act({c, c->r[4]}); }                              // GAME 800DECB8
+u32 ai_others_take_crate_act(CPU* c) { return OTHERS_TAKE_CRATE.act({c, c->r[4]}); }                              // GAME 800DED50
+u32 ai_others_take_item_act(CPU* c) { return OTHERS_TAKE_ITEM.act({c, c->r[4]}); }                                // GAME 800DEDE8
+u32 ai_others_take_163_act(CPU* c) { return OTHERS_TAKE_163.act({c, c->r[4]}); }                                  // GAME 800DEF18
+u32 ai_others_take_vehicle_act(CPU* c) { return OthersTakeOver(ra(0x800C58FCu), MY_VEHICLE).act({c, c->r[4]}); }  // GAME 800DEE80: no order has it
+u32 ai_others_take_thing_248_act(CPU* c) { return OTHERS_TAKE_THING_248.act({c, c->r[4]}); }                      // GAME 800DEFB0

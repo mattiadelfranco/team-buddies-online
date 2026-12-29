@@ -10,8 +10,7 @@ namespace {
 constexpr u32 STATE_TABLES = ra(0x80119968u);   // for each type of mind, -> its states
 constexpr u32 NO_STEP = ra(0x8010E66Cu);        // the place that means "no next step"
 constexpr u32 NO_POINT = ra(0x8010E674u);       // ... and "no place in mind"
-constexpr u32 MIND_METHODS = ra(0x800C46CCu);   // the tables of methods of a mind, and of the goal all others hang from
-constexpr u32 ROOT_GOAL_METHODS = ra(0x800C4B9Cu);
+constexpr u32 MIND_METHODS = ra(0x800C46CCu);   // the table of methods of a mind
 
 // The points an order is carried out with. A way out of the state needs as many to take its place.
 const s32 VOTE_AT_START = 75;
@@ -36,7 +35,7 @@ void forget_thing(u32 of_mind, u32 gone) {
 
 // ------------------------------------------------------------------ its goals
 // GAME 800CD878: all of them are over, and not because they were done
-void finish_goals(CPU* c, u32 of_mind) { goal_method(c, mind::root_goal(of_mind), goal::FINISH, false); }
+void finish_goals(CPU* c, u32 of_mind) { goal_over(c, mind::root_goal(of_mind), false); }
 
 // GAME 800CD5DC: the goal it is at, 0 none
 u32 first_goal(u32 of_mind) { return goal::child(mind::root_goal(of_mind)); }
@@ -51,13 +50,13 @@ bool start_next_goal(CPU* c, u32 of_mind) {
     const u32 next = goal_to_start(mind::root_goal(of_mind));
     if (!next) return false;
     if (goals_depth(mind::root_goal(of_mind)) >= TOO_DEEP) return false;
-    return goal_method(c, next, goal::START) != 0;
+    return goal_start(c, next);
 }
 
 // GAME 800CD59C: every goal is let go
-void drop_goals(CPU* c, u32 of_mind) {
+void drop_goals(u32 of_mind) {
     path_clear(of_mind);
-    goals_let_go(c, mind::root_goal(of_mind));
+    goals_let_go(mind::root_goal(of_mind));
     mind::word_180.set(of_mind, 1);
     ground_end::shape.set(mind::unit(of_mind) + unit::FOLLOWS, 0);
 }
@@ -84,7 +83,7 @@ void drop_order(CPU* c, u32 of_mind, bool and_pad) {
     mind::order.set(of_mind, 0);
     mind::stuck.set(of_mind, 0);
     if (and_pad) release_pad(of_mind);
-    drop_goals(c, of_mind);
+    drop_goals(of_mind);
     finish_goals(c, of_mind);
     mind::goal.set(of_mind, 0);
 }
@@ -163,7 +162,7 @@ void think(CPU* c, u32 of_mind) {
     const s32 best = choose(c, of_mind);
     const u32 acting = goal_acting(mind::root_goal(of_mind));
     if (acting) {
-        if (goal::time(acting) >= 0 && goal_method(c, acting, goal::STEP) != 0) return;
+        if (goal::time(acting) >= 0 && goal_step(c, acting)) return;
         mind::last_order.set(of_mind, goal::order(acting));
         drop_order(c, of_mind, true);
         return;
@@ -205,9 +204,7 @@ void forget_all(u32 of_mind) {
 // The goal all others hang from: made as any goal, but it is no order's
 u32 make_root_goal(u32 of_mind) {
     const u32 NO_ORDERS = 0;
-    const u32 root = goal_take_memory();
-    goal_construct(root);
-    goal::routines.set(root, ROOT_GOAL_METHODS);
+    const u32 root = goal_make_of(goal_take_memory(), ROOT);
     goal_begin(root, NO_ORDERS, of_mind);
     return root;
 }
@@ -250,12 +247,11 @@ u32 mind_make(u32 of_mind) {
 
 // GAME 800CCF9C
 void mind_end(CPU* c, u32 of_mind, bool free_memory) {
-    const u32 AND_FREE_IT = 3;
     mind::routines.set(of_mind, MIND_METHODS);
     if (mind::root_goal(of_mind)) {
-        drop_goals(c, of_mind);
+        drop_goals(of_mind);
         const u32 root = mind::root_goal(of_mind);
-        if (root) goal_method(c, root, goal::DESTROY, AND_FREE_IT);
+        if (root) goal_destroy(root, true);
     }
     lists::leave(c, of_mind);
     lists::end_bare(c, of_mind, free_memory);
@@ -431,30 +427,30 @@ void walk_past(u32 of_mind, u32 what) { watch(of_mind, mind::other_crate, what);
 // ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-u32 ai_mind_construct_fresh(CPU* c) { return mind_make(c->r[4]); }                                             // GAME 800CCA4C
-void ai_mind_start(CPU* c) { mind_start(c->r[4], c->r[5]); }                                                   // GAME 800CCA78
-void ai_mind_think(CPU* c) { think(c, c->r[4]); }                                                              // GAME 800CCACC
-u32 ai_mind_choose(CPU* c) { return (u32)choose(c, c->r[4]); }                                                 // GAME 800CCBE4
-void ai_mind_enter_state(CPU* c) { enter_state(c->r[4], c->r[5], (s32)c->r[6]); }                              // GAME 800CCD58
-void ai_mind_give_order(CPU* c) { give_order(c, c->r[4], (u16)c->r[5], (s32)c->r[6]); }                        // GAME 800CCDB8
-void ai_mind_give_order_about(CPU* c) { give_order_about(c, c->r[4], (u16)c->r[5], c->r[6], (s32)c->r[7]); }   // GAME 800CCE40
-void ai_mind_drop_order(CPU* c) { drop_order(c, c->r[4], c->r[5] != 0); }                                      // GAME 800CCED8
-u32 ai_mind_construct(CPU* c) { return make_record(c->r[4]); }                                                 // GAME 800CCF24
-void ai_mind_destroy(CPU* c) { mind_end(c, c->r[4], lists::frees_memory(c->r[5])); }                           // GAME 800CCF9C
-void ai_mind_attach(CPU* c) { attach(c->r[4], c->r[5], c->r[6]); }                                             // GAME 800CD024
-void ai_mind_forget_all(CPU* c) { forget_all(c->r[4]); }                                                       // GAME 800CD0E8
-void ai_mind_forget_thing(CPU* c) { forget_thing(c->r[4], c->r[5]); }                                          // GAME 800CD25C
-void ai_mind_release_pad(CPU* c) { release_pad(c->r[4]); }                                                     // GAME 800CD600
-u32 ai_mind_reach(CPU* c) { return attack_reach(c->r[4]); }                                                    // GAME 800CD66C
-u32 ai_mind_blast_radius(CPU* c) { return blast_radius(c->r[4]); }                                             // GAME 800CD6E4
-u32 ai_mind_path_next(CPU* c) { return path_next(c->r[4]); }                                                   // GAME 800CD72C
-u32 ai_mind_path_take(CPU* c) { return path_take(c->r[5], c->r[4]); }                                          // GAME 800CD758
-u32 ai_mind_path_add(CPU* c) { return path_add(c->r[4], c->r[5]); }                                            // GAME 800CD7C8
-void ai_mind_path_clear(CPU* c) { path_clear(c->r[4]); }                                                       // GAME 800CD80C
-u32 ai_mind_path_goes_through(CPU* c) { return path_goes_through(c->r[4], c->r[5]); }                          // GAME 800CD818
-u32 ai_mind_pain_now(CPU* c) { return pain_now(c->r[4]); }                                                     // GAME 800CD910
-void ai_mind_feel_pain(CPU* c) { feel_pain(c->r[4], c->r[5]); }                                                // GAME 800CD96C
-void ai_mind_set_point(CPU* c) { set_point(c->r[4], c->r[5]); }                                                // GAME 800CDB50
-u32 ai_mind_weapon_word_184(CPU* c) { return weapon_word_184(c->r[4]); }                                       // GAME 800CDBBC
+u32 ai_mind_construct_fresh(CPU* c) { return mind_make(c->r[4]); }                                            // GAME 800CCA4C
+void ai_mind_start(CPU* c) { mind_start(c->r[4], c->r[5]); }                                                  // GAME 800CCA78
+void ai_mind_think(CPU* c) { think(c, c->r[4]); }                                                             // GAME 800CCACC
+u32 ai_mind_choose(CPU* c) { return (u32)choose(c, c->r[4]); }                                                // GAME 800CCBE4
+void ai_mind_enter_state(CPU* c) { enter_state(c->r[4], c->r[5], (s32)c->r[6]); }                             // GAME 800CCD58
+void ai_mind_give_order(CPU* c) { give_order(c, c->r[4], (u16)c->r[5], (s32)c->r[6]); }                       // GAME 800CCDB8
+void ai_mind_give_order_about(CPU* c) { give_order_about(c, c->r[4], (u16)c->r[5], c->r[6], (s32)c->r[7]); }  // GAME 800CCE40
+void ai_mind_drop_order(CPU* c) { drop_order(c, c->r[4], c->r[5] != 0); }                                     // GAME 800CCED8
+u32 ai_mind_construct(CPU* c) { return make_record(c->r[4]); }                                                // GAME 800CCF24
+void ai_mind_destroy(CPU* c) { mind_end(c, c->r[4], lists::frees_memory(c->r[5])); }                          // GAME 800CCF9C
+void ai_mind_attach(CPU* c) { attach(c->r[4], c->r[5], c->r[6]); }                                            // GAME 800CD024
+void ai_mind_forget_all(CPU* c) { forget_all(c->r[4]); }                                                      // GAME 800CD0E8
+void ai_mind_forget_thing(CPU* c) { forget_thing(c->r[4], c->r[5]); }                                         // GAME 800CD25C
+void ai_mind_release_pad(CPU* c) { release_pad(c->r[4]); }                                                    // GAME 800CD600
+u32 ai_mind_reach(CPU* c) { return attack_reach(c->r[4]); }                                                   // GAME 800CD66C
+u32 ai_mind_blast_radius(CPU* c) { return blast_radius(c->r[4]); }                                            // GAME 800CD6E4
+u32 ai_mind_path_next(CPU* c) { return path_next(c->r[4]); }                                                  // GAME 800CD72C
+u32 ai_mind_path_take(CPU* c) { return path_take(c->r[5], c->r[4]); }                                         // GAME 800CD758
+u32 ai_mind_path_add(CPU* c) { return path_add(c->r[4], c->r[5]); }                                           // GAME 800CD7C8
+void ai_mind_path_clear(CPU* c) { path_clear(c->r[4]); }                                                      // GAME 800CD80C
+u32 ai_mind_path_goes_through(CPU* c) { return path_goes_through(c->r[4], c->r[5]); }                         // GAME 800CD818
+u32 ai_mind_pain_now(CPU* c) { return pain_now(c->r[4]); }                                                    // GAME 800CD910
+void ai_mind_feel_pain(CPU* c) { feel_pain(c->r[4], c->r[5]); }                                               // GAME 800CD96C
+void ai_mind_set_point(CPU* c) { set_point(c->r[4], c->r[5]); }                                               // GAME 800CDB50
+u32 ai_mind_weapon_word_184(CPU* c) { return weapon_word_184(c->r[4]); }                                      // GAME 800CDBBC
 // 800CD380 and its eight copies; `link`: which of the mind's links, by where it is in the record
 void ai_mind_watch(CPU* c, u32 link) { watch(c->r[4], Field<u32>{link}, c->r[5]); }

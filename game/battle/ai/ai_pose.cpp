@@ -23,8 +23,16 @@ u32 clip_to_play(const Job& job) {
     return call_game(job.c, routine::FIND_CLIP, moves, place, category);
 }
 
+struct PlayAMove final : Goal {
+    using Goal::Goal;
+    void begin(CPU* c, u32 made, u32 order, u32 of_mind) const override;
+    bool is_possible(const Job& job) const override;
+    bool is_done(const Job& job) const override;
+    bool act(const Job& job) const override;
+};
+
 // GAME 800E1230: both parts of its body begin it. A part that is in the middle of it already goes on from there
-void play(const Job& job) {
+bool PlayAMove::act(const Job& job) const {
     const u32 move = clip_to_play(job);
     const s16 first = clip::first(move), last = clip::last(move);
     for (u32 part = 0; part < unit::PARTS; part++) {
@@ -38,10 +46,11 @@ void play(const Job& job) {
         unit::frame_last.set(job.buddy, part, last);
         unit::busy.set(job.buddy, part, activity::IDLE);
     }
+    return true;
 }
 
 // GAME 800E1340: once it is all but at its end, or as soon as the unit moves
-bool has_played(const Job& job) {
+bool PlayAMove::is_done(const Job& job) const {
     const s32 ALL_BUT = 3;                          // frames
     const u32 move = clip_to_play(job);
     const bool plays_it = move == unit::clip(job.buddy, unit::UPPER);
@@ -52,7 +61,14 @@ bool has_played(const Job& job) {
 }
 
 // GAME 800E1314: only with empty hands
-bool can_play(const Job& job) { return !what_it_carries(job.c, job.buddy); }
+bool PlayAMove::is_possible(const Job& job) const { return !what_it_carries(job.c, job.buddy); }
+
+// GAME 800E1204
+void PlayAMove::begin(CPU*, u32 made, u32 order, u32 of_mind) const {
+    const s16 THOUGHTS = 75;
+    goal_begin(made, order, of_mind);
+    goal::time.set(made, THOUGHTS);
+}
 
 // ------------------------------------------------------------------ its gait and its flags
 // GAME 800E1440
@@ -79,23 +95,21 @@ void show_mark(const Job& job) {
 
 } // namespace
 
-// GAME 800E1204
-void play_begin(CPU*, u32 made, u32 order, u32 of_mind) {
-    const s16 THOUGHTS = 75;
-    goal_begin(made, order, of_mind);
-    goal::time.set(made, THOUGHTS);
-}
+const Goal& PLAY_A_MOVE = PlayAMove{ra(0x800C5FBCu)};
+const Goal& CHANGE_GAIT = OneDeed<change_gait>{ra(0x800C5F5Cu)};
+const Goal& CHANGE_FLAGS = OneDeedWhenPossible<change_flags, has_enemy>{ra(0x800C61FCu)};
+const Goal& SHOW_MARK = OneDeed<show_mark>{ra(0x800C619Cu)};
 
 } // namespace ai
 
 // ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-void ai_play_begin(CPU* c) { play_begin(c, c->r[4], c->r[5], c->r[6]); }       // GAME 800E1204
-u32 ai_play_act(CPU* c) { return always_done(Job{c, c->r[4]}, play); }         // GAME 800E1230
-u32 ai_play_is_done(CPU* c) { return has_played({c, c->r[4]}); }               // GAME 800E1340
-u32 ai_play_is_possible(CPU* c) { return can_play({c, c->r[4]}); }             // GAME 800E1314
-u32 ai_gait_act(CPU* c) { return over_at_once({c, c->r[4]}, change_gait); }    // GAME 800E1440
-u32 ai_flags_act(CPU* c) { return over_at_once({c, c->r[4]}, change_flags); }  // GAME 800E2A4C
-u32 ai_flags_is_possible(CPU* c) { return has_enemy({c, c->r[4]}); }           // GAME 800E2AB8
-u32 ai_mark_act(CPU* c) { return over_at_once({c, c->r[4]}, show_mark); }      // GAME 800E2B1C
+void ai_play_begin(CPU* c) { PLAY_A_MOVE.begin(c, c->r[4], c->r[5], c->r[6]); }      // GAME 800E1204
+u32 ai_play_act(CPU* c) { return PLAY_A_MOVE.act({c, c->r[4]}); }                    // GAME 800E1230
+u32 ai_play_is_done(CPU* c) { return PLAY_A_MOVE.is_done({c, c->r[4]}); }            // GAME 800E1340
+u32 ai_play_is_possible(CPU* c) { return PLAY_A_MOVE.is_possible({c, c->r[4]}); }    // GAME 800E1314
+u32 ai_gait_act(CPU* c) { return CHANGE_GAIT.act({c, c->r[4]}); }                    // GAME 800E1440
+u32 ai_flags_act(CPU* c) { return CHANGE_FLAGS.act({c, c->r[4]}); }                  // GAME 800E2A4C
+u32 ai_flags_is_possible(CPU* c) { return CHANGE_FLAGS.is_possible({c, c->r[4]}); }  // GAME 800E2AB8
+u32 ai_mark_act(CPU* c) { return SHOW_MARK.act({c, c->r[4]}); }                      // GAME 800E2B1C

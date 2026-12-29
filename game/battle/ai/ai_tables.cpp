@@ -9,11 +9,6 @@
 namespace ai {
 namespace {
 
-namespace routine {
-constexpr u32 COMPARE_TEXTS = ra(0x80023110u);          // two texts: 0 when they are the same
-constexpr u32 SAY_TO_DEVELOPERS = ra(0x8002099Cu);      // a text
-}
-
 constexpr u32 STATE_TABLES = ra(0x80119968u);           // for each type of mind, -> its states,
 constexpr u32 STATE_COUNTS = ra(0x80119A60u);           // and u16 how many it has
 constexpr u32 SENSES = ra(0x8010E65Cu);                 // -> the senses
@@ -28,11 +23,17 @@ constexpr u32 QUESTION_SIZE = 8;
 
 // texts
 constexpr u32 DEBUG_FILE = ra(0x800C424Cu);             // how the files begin that the developers' tools left unfinished
-constexpr u32 ORDERS_ARE_DEBUG = ra(0x800C4744u);
 
 constexpr u32 HALF_BYTES = 2, WORD_BYTES = 4;
 
-bool is_debug_file(CPU* c, u32 file) { return call_game(c, routine::COMPARE_TEXTS, file, DEBUG_FILE) == 0; }
+bool same_text(u32 one, u32 other) {
+    while (mem_read8(one) == mem_read8(other)) {
+        if (mem_read8(one) == 0) return true;
+        one++, other++;
+    }
+    return false;
+}
+bool is_debug_file(u32 file) { return same_text(file, DEBUG_FILE); }
 
 // ------------------------------------------------------------------ the states
 constexpr u32 TYPES_OF_MIND = 62;
@@ -250,14 +251,13 @@ void replace_senses_of_time(u32 file, u32 which_set) {
 } // namespace
 
 // GAME 800C88FC
-void load_senses_of_time(CPU* c, u32 file, u32 which_four) {
-    if (!is_debug_file(c, file)) replace_senses_of_time(file, which_four);
+void load_senses_of_time(u32 file, u32 which_four) {
+    if (!is_debug_file(file)) replace_senses_of_time(file, which_four);
 }
 
 // ------------------------------------------------------------------ the orders
-// GAME 800CEB14
-void load_orders(CPU* c, u32 file) {
-    if (is_debug_file(c, file)) call_game(c, routine::SAY_TO_DEVELOPERS, ORDERS_ARE_DEBUG);
+// GAME 800CEB14. The game also told its developers here when the file was one of theirs.
+void load_orders(u32 file) {
     const u32 count = action_file::orders(file);
     const u32 all_parts = action_file::parts(file);
     mem_write32(ORDER_COUNT, count);
@@ -290,9 +290,9 @@ void load_orders(CPU* c, u32 file) {
 // ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-void ai_forget_states(CPU*) { forget_states(); }                                            // GAME 800C8444
-void ai_load_states(CPU* c) { load_states(c->r[4], c->r[5]); }                              // GAME 800C84D8
-void ai_load_senses(CPU* c) { load_senses(c->r[4]); }                                       // GAME 800C868C
-u32 ai_load_senses_of_time(CPU* c) { return load_senses_of_time(c, c->r[4], c->r[5]), 0; }  // GAME 800C88FC
-void ai_set_question(CPU* c) { set_question(c->r[4], c->r[5]); }                            // GAME 800C8CC8
-void ai_load_orders(CPU* c) { load_orders(c, c->r[4]); }                                    // GAME 800CEB14
+void ai_forget_states(CPU*) { forget_states(); }                                         // GAME 800C8444
+void ai_load_states(CPU* c) { load_states(c->r[4], c->r[5]); }                           // GAME 800C84D8
+void ai_load_senses(CPU* c) { load_senses(c->r[4]); }                                    // GAME 800C868C
+u32 ai_load_senses_of_time(CPU* c) { return load_senses_of_time(c->r[4], c->r[5]), 0; }  // GAME 800C88FC
+void ai_set_question(CPU* c) { set_question(c->r[4], c->r[5]); }                         // GAME 800C8CC8
+void ai_load_orders(CPU* c) { load_orders(c->r[4]); }                                    // GAME 800CEB14
