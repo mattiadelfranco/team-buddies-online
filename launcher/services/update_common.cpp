@@ -37,7 +37,7 @@ bool maker_file(const std::string& rel) {
 }
 
 bool maker_program(const std::string& rel) {
-    return rel.compare(0, 10, "maker/bin/") == 0 || rel == "maker/make_game" || rel == "maker/recomp";
+    return rel.compare(0, 10, "maker/bin/") == 0 || rel == "maker/make_game";
 }
 
 std::vector<int> version_parts(const std::wstring& v) {

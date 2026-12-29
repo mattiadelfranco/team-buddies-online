@@ -46,9 +46,9 @@ FILES
 LEGAL
   This is a fan project. It is not made, endorsed or supported by the game's developer or
   publishers, or anyone who holds rights to the game. It contains no game data: no disc image, no
-  files from the disc, no graphics, sound, music or movies. TeamBuddiesEU
-  holds none of the game's code: it is made on your computer from your disc image (TeamBuddies*.code), which the
-  game also reads at every start. You need your own copy of the disc. Don't share the .code files. The project sells nothing.
+  files from the disc, no graphics, sound, music or movies. What the
+  game needs of them is made on your computer from your disc image: the folder game_data and, for Story Mode,
+  story/TeamBuddiesEU.code. You need your own copy of the disc. Don't share those files. The project sells nothing.
 
   This port is free software under the GNU General Public License, version 3 or later (LICENSE).
   Source code: {SOURCE}

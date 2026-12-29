@@ -1,12 +1,9 @@
-# Nothing from the game may be committed: no disc image, no files from the disc, no code translated from it.
+# Nothing from the game may be committed: no disc image, no files from the disc.
 
-# build output: TeamBuddies.exe holds the translated game code (it ships only in release zips)
+# build output
 /build/
 /build-linux/
 /build-linux-*/
-# recompiler output: the game's program translated to C++
-/generated/
-/generated-*/
 # files extracted from the disc
 /disc/
 game_data/

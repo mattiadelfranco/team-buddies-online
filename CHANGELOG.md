@@ -69,6 +69,8 @@
   while two or more others play on. In a room made through the match server, with a battle picked in the launcher.
 
 ### Changed
+- **Online and Offline Battle are ready in seconds** the first time and after an update: the launcher only takes the pictures, sounds and
+  levels from your disc, and no longer has to make a program of the disc's code. Story Mode still does, in the background. Online: every player needs this version.
 - **The sounds, voices and music of battles** are ordinary sound files now, which the launcher makes from your disc together with the game,
   in every language. They take about 670 MB more on the disk. The songs of some maps no longer run on into a piece of another one at
   their end, and a custom level's own music goes round without a gap.

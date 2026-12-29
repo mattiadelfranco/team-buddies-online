@@ -109,20 +109,6 @@ inline void fill_team(CPU* c, u32 a_team, u32 least, bool steered, bool seen) { 
 
 bool is_shown_as_winner(u32 number);                 // team_end.cpp: the results name this team among the winners
 
-// While a routine that the match loop calls runs. rt_call (cpu.cpp) knows the loop's own calls, each of which begins a step,
-// by their return address: here, as in the game, the calls inside the step have another
-class InsideTheStep {
-public:
-    InsideTheStep(CPU* c, u32 return_address) : cpu_(c), match_loop_(c->r[31]) { c->r[31] = return_address; }
-    ~InsideTheStep() { cpu_->r[31] = match_loop_; }
-    InsideTheStep(const InsideTheStep&) = delete;
-    InsideTheStep& operator=(const InsideTheStep&) = delete;
-
-private:
-    CPU* cpu_;
-    u32 match_loop_;
-};
-
 // Port change: the setup has colours for four teams, and the game would take the fifth's from what follows them, the first
 // one's stars. A team the menus did not set up has its colour in its own record (six.cpp)
 inline u32 colour_of_team(u32 number) {
