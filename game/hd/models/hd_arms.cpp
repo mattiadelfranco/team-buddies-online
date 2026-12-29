@@ -385,7 +385,6 @@ int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int of_weapon) {
     return painted;
 }
 
-bool hd_arm_loose(int which) { return s_arms[(size_t)which].loose; }
 bool hd_arm_world(int which) { return s_arms[(size_t)which].world; }
 HdArm hd_arm_when(int which) { return s_arms[(size_t)which].when; }
 

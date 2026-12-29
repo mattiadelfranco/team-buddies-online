@@ -16,7 +16,8 @@ PlacedPart placed_part(const Who& who, u32 part, const Place& place, const Dress
     if (mesh_part::half_50(part)) {
         look.picture_colours = team_colour_rows::in_colour(look.picture, look.picture_colours, dress.team_colour) + (u32)dress.rows_on;
     }
-    if (dress.flash) {
+    look.is_hit = dress.flash != 0;
+    if (look.is_hit) {
         look.picture_colours = thing_pictures::WHITE_ROW;
         colour = model_numbers().colour_of_flash[dress.flash - 1];
     }
