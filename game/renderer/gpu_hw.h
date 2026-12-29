@@ -623,7 +623,7 @@ struct HwRenderer : Renderer {
                 if (depth == 0) p = shadow[cy * 1024 + ((cx + ((row[(tpx + (u >> 2)) & 1023] >> ((u & 3) * 4)) & 15)) & 1023)];
                 else if (depth == 1) p = shadow[cy * 1024 + ((cx + ((row[(tpx + (u >> 1)) & 1023] >> ((u & 1) * 8)) & 255)) & 1023)];
                 else p = row[(tpx + u) & 1023];
-                ai_px[(size_t)y * W + x] = p ? rgb555_to_rgba(p) | 0xFF000000u : 0u;
+                ai_px[(size_t)y * W + x] = texpack::rgba_of_texel(p);
                 any |= p != 0;
             }
         }
