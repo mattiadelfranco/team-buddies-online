@@ -169,7 +169,7 @@ static void make_code(const fs::path& tools, const fs::path& kit, const fs::path
 #endif
     const fs::path clang = tools / "bin" / ("clang" + exe), lld = tools / "bin" / linker, recomp = kit / ("recomp" + exe);
     std::error_code e;
-    for (const fs::path& p : {clang, lld, recomp, src / "rec.h", kit / "id.txt"})
+    for (const fs::path& p : {clang, lld, recomp, src / "routines.h", kit / "id.txt"})
         if (!fs::exists(p, e)) fail("TOOLS", "missing " + p.lexically_relative(tools.parent_path()).generic_string());
     const std::string id = read_all(kit / "id.txt");
 

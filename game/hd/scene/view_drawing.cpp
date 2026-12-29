@@ -6,6 +6,8 @@
 // What the port still learns while the game's routines run is not seen with this family on: the counters and the pictures beside
 // them. So it is not on for everyone.
 #include "view_drawing.h"
+#include "hd_scene_routines.h"
+#include "game/battle/input/input_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/weapons/shots.h"   // kind_of_thing
@@ -13,8 +15,8 @@
 #include "game/hd/ground/hd_world.h"     // hd_on
 #include "game/hud/big_word.h"
 #include "game/hud/hud_results.h"
+#include "game/hud/hud_routines.h"
 #include "game/recompiled/game_call.h"
-#include "game/recompiled/rec.h"
 
 namespace view_drawing {
 namespace {

@@ -9,6 +9,7 @@
 // The game's own code still reads the script, and still does what a rule asks of the rest of the game: units, crates
 // and objects that come or go, the points on the screen, the end screen. Only whole numbers, only the game's RAM and
 // once per step of the rules: every player's game works out the same.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/own_routines.h"
 #include "game/console/psx.h"
@@ -66,7 +67,7 @@ void add(const Field<s16>& field, u32 record, u32 more) { field.set(record, (s16
 u32 rule_at(u32 place) { return mem_read32(RULES) + place * rule::SIZE; }
 
 // ---------------------------------------------------------------- parts
-// A record whose lists are too long for it goes on in others of its kind (rec.h, PART_AFTER). What it counts, whether it
+// A record whose lists are too long for it goes on in others of its kind (rule_routines.h, PART_AFTER). What it counts, whether it
 // runs or is done, whose a zone is: all that is the first one's; from the others only their lists are read.
 
 enum Kind : u32 { A_RULE, A_SENSOR, AN_ENDING };   // as split_script numbers them

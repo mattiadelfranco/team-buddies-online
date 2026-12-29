@@ -6,6 +6,7 @@
 #include "big_word.h"
 #include "game/battle/memory/game_records.h"
 #include "hud_results.h"
+#include "hud_routines.h"
 #include "game/recompiled/rec.h"
 #include "game/battle/teams/teams.h"
 #include <algorithm>

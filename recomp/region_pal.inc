@@ -2,7 +2,7 @@
 // look for are this disc's. First made from the USA build's tables by matching the two builds' functions, now edited by
 // hand (recomp --dis shows the code). Lines marked CHECK were not confirmed instruction by instruction.
 
-// Runtime hooks called when a game function returns (declared in game/recompiled/rec.h), for port options that change
+// Runtime hooks called when a game function returns (declared in game/recompiled/routines.h's files), for port options that change
 // what the game computes. ENG 800AAA14 builds the view frustum's planes; the widescreen hack opens the side ones.
 static const RetHook k_return_hooks[] = {
     {"ENG", 0x800ACF08u, "rt_hook_frustum_planes"},
@@ -31,8 +31,6 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x800B04D0u, "hd_word_box_end"},
     {"ENG", 0x80097690u, "hd_fx_mark_end"},
     {"ENG", 0x80097720u, "hd_fx_mark_end"},
-    {"ENG", 0x8008EDC0u, "hd_fx_shade_end"},
-    {"ENG", 0x8008EE84u, "hd_fx_shade_end"},
     {"ENG", 0x800889C4u, "hd_fx_effect_end"},
     {"ENG", 0x800892E0u, "hd_fx_effect_end"},
     {"ENG", 0x8008A570u, "hd_fx_effect_end"},
@@ -182,7 +180,7 @@ static Patch k_patches[] = {
     {"EXE", 0x8001A234u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     {"SYS", 0x800432DCu, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     // the units (buddies and ghosts): the game has 16 places at 80110058 and no RAM after them. They are at TEAM_UNITS
-    // (game/recompiled/rec.h). Every routine of the game's own that finds a unit from its place number (80110058 + place * 932) gets
+    // (places_routines.h). Every routine of the game's own that finds a unit from its place number (80110058 + place * 932) gets
     // the new address, and the loops over all of them the new count.
     {"ENG", 0x8008BAF0u, "c->r[2] + 9452u", "TEAM_UNITS"},
     {"ENG", 0x8008C24Cu, "c->r[2] + 9452u", "TEAM_UNITS"},
@@ -229,7 +227,7 @@ static Patch k_patches[] = {
     {"ENG", 0x8009456Cu, nullptr, "hud_src_text(c->r[29] + 24u);"},
     {"ENG", 0x80094444u, nullptr, "hud_src_text(c->r[16] + 40u);"},
     // Placed units (PLD block 6): the pool of buddies, humans and mechs a level places (types 7, 8, 10, 13, 18, 35,
-    // 46-48, 51-53, 56, 57; GAME 800E0F5C: 9 places of 904 bytes at 8010E090) has NPC_PLACES at NPC_UNITS (rec.h), in
+    // 46-48, 51-53, 56, 57; GAME 800E0F5C: 9 places of 904 bytes at 8010E090) has NPC_PLACES at NPC_UNITS (places_routines.h), in
     // every build, for custom levels with many: its base in the 10 functions that find a unit from its place, the cap
     // the pool is made with, the two loops over every place and the end of a third. Its ids are in the block above.
     {"ENG", 0x8008BC88u, "c->r[2] + 1316u", "NPC_UNITS"},
@@ -309,9 +307,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800AA5D0u, "hd_src_far();"},
     {"ENG", 0x80097458u, "hd_src_sky();"},
     {"ENG", 0x8009725Cu, "hd_src_far();"},
-    {"ENG", 0x800891CCu, "hd_fx_small_effect(c->r[4]);"},
-    {"ENG", 0x8008EDC0u, "hd_fx_shade(c);"},
-    {"ENG", 0x8008EE84u, "hd_fx_shade(c);"},
+    {"ENG", 0x800891CCu, "hd_fx_effect(c->r[4]);"},
     // called at 8009AE48 it is the ring of light that rises from a piece of scenery: the port's is in scene_scenery_effects.cpp
     {"ENG", 0x80088398u, "if (c->r[31] == 0x8009AE50u) hd_fx_leave_out_thing();"},
     // what the game marks over a view (scene_aim.h, scene_numbers.h): the sight, the life of whom one can heal, the black bands, seconds
@@ -320,11 +316,11 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8009CE94u, "hd_fx_mark();"},
     {"ENG", 0x80097690u, "hd_fx_mark();"},
     {"ENG", 0x80097720u, "hd_fx_mark();"},
-    {"ENG", 0x800889C4u, "hd_fx_small_effect(c->r[4]);"},
+    {"ENG", 0x800889C4u, "hd_fx_effect(c->r[4]);"},
     {"ENG", 0x8008E858u, "hd_fx_effect(c->r[4]);"},
     {"ENG", 0x8008CC70u, "hd_fx_effect(c->r[4]);"},
-    {"ENG", 0x800892E0u, "hd_fx_small_effect(c->r[4]);"},
-    {"ENG", 0x8008A570u, "hd_fx_small_effect(c->r[4]);"},
+    {"ENG", 0x800892E0u, "hd_fx_effect(c->r[4]);"},
+    {"ENG", 0x8008A570u, "hd_fx_effect(c->r[4]);"},
     {"ENG", 0x8009C6F4u, "hd_fx_leave_out_thing();"},
     {"ENG", 0x8009A820u, "hd_fx_leave_out_thing();"},   // the cloth of a base's flag: the port's is in scene_scenery_effects.cpp
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},

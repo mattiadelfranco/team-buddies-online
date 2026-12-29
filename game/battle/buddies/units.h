@@ -1,11 +1,13 @@
 // units.h - shared by the files of the units family (units.cpp and unit_*.cpp): the game's arithmetic on directions, and
 // what one file asks of another.
 #pragma once
+#include "game/battle/items/powerup_routines.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/own_routines.h"
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
+#include "unit_routines.h"
 
 // Each type of thing has a table of its own routines (own_routines.h). These are the numbers of some of them.
 namespace own_routine {

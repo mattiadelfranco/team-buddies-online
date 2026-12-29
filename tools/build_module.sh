@@ -41,7 +41,7 @@ FLAGS="--target=$TARGET $PIC -DTB_MODULE -std=c++17 -O2 -w -fwrapv -fno-strict-a
 echo "=== compiling it"
 export LLVM FLAGS ROOT GEN WORK
 printf '%s\0' "$GEN/"*.cpp "$ROOT/recomp/module/module.cpp" | xargs -0 -n 1 -P "$JOBS" sh -c \
-    '"$LLVM/bin/clang" $FLAGS -I"$ROOT/recomp/module/include" -I"$ROOT/game/recompiled" -I"$GEN" -c "$1" \
+    '"$LLVM/bin/clang" $FLAGS -I"$ROOT/recomp/module/include" -I"$ROOT" -I"$ROOT/game/recompiled" -I"$GEN" -c "$1" \
         -o "$WORK/obj/$(basename "${1%.cpp}").o" || exit 255' _
 
 echo "=== linking"

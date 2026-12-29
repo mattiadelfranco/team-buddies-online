@@ -1,6 +1,7 @@
 // shots.h - what the rewrite's shots_*.cpp share (family OURS_SHOTS, recomp/shots.inc). The fields of a shot and of its
 // type are in game_records.h.
 #pragma once
+#include "game/battle/map/map_size_routines.h"
 #include "game/console/psx.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/game_records.h"
@@ -8,6 +9,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/stack_room.h"
 #include "game/battle/weapons/weapon_set.h"
+#include "shot_routines.h"
 
 namespace shots {
 

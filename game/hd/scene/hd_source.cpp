@@ -14,10 +14,12 @@
 #include "game/battle/memory/battle_storage.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/hd/models/hd_card.h"
+#include "game/hud/hud_routines.h"
 #include "game/tests/hd_left.h"
 #include "game/hd/models/hd_scene.h"
 #include "game/hd/ground/hd_world.h"
 #include "game/recompiled/region.h"
+#include "hd_scene_routines.h"
 #include "scene.h"
 #include "game/tests/scene_check.h"
 #include "scene_numbers.h"
@@ -161,15 +163,16 @@ static View& note_view(const SceneCamera& camera) {
     return view;
 }
 
-// Every view of a frame has a list of its own, and they come in the same order in each frame
-int hd_src_views_of_a_frame() {
+// Every view of a frame has a list of its own, and they come in the same order in each frame: a view has the number it had a
+// frame before and these
+static int views_of_a_frame() {
     const u32 VIEWS = ra(0x8004B394u);         // u16: how many the battle has
     return std::max(1, (int)mem_read16(VIEWS));
 }
 
 static std::optional<SceneCamera> camera_a_frame_before(const SceneCamera& camera) {
     constexpr double ANOTHER_PLACE = 1500;     // the game's units: no camera moves so far in a frame
-    const auto before = s_last_views.find(s_views - hd_src_views_of_a_frame());
+    const auto before = s_last_views.find(s_views - views_of_a_frame());
     if (before == s_last_views.end()) return std::nullopt;
     const HdWorldPlace now = hd_eye_of(camera), then = hd_eye_of(before->second.seen);
     if (std::hypot(now.x - then.x, now.y - then.y, now.z - then.z) >= ANOTHER_PLACE) return std::nullopt;

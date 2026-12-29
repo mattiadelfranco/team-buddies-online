@@ -14,6 +14,7 @@
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
+#include "big_pad_routines.h"
 
 const std::vector<std::pair<int, int>>* pack_big_pad();   // cdrom.cpp: the picked level's crates, null when its pads are the game's
 

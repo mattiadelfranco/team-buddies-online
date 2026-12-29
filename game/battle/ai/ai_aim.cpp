@@ -1,5 +1,6 @@
 // ai_aim.cpp - whether a mind can hit what it fights from where it is, and how its unit fires at it (ai.h).
 #include "ai.h"
+#include "game/battle/map/map_size_routines.h"
 
 namespace ai {
 namespace {

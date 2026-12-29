@@ -6,6 +6,7 @@
 // begins now.
 #pragma once
 #include "game/battle/memory/game_records.h"
+#include "sound_routines.h"
 
 struct HeardSounds {
     struct Sound {

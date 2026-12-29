@@ -5,6 +5,7 @@
 // A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
 #pragma once
 #include "game_records.h"
+#include "lists_routines.h"
 #include "game/recompiled/game_call.h"
 
 namespace lists {

@@ -12,7 +12,9 @@
 // the game would draw its own (ENG 8008B7E0, 8008C1F0, 80094C28, 800A6CB4 and 800A6E60).
 // Eight missions have a third counter, what is done of what they ask for, with a picture of it: it goes above the two.
 // The base's health, below them, is the port's own: the game shows none (base_left).
+#include "hud_routines.h"
 #include "hud_views.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/recompiled/region.h"
 #include "game/recompiled/rec.h"
 #include "game/battle/memory/game_records.h"
