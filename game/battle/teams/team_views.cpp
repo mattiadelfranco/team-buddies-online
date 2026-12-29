@@ -47,7 +47,7 @@ void leave_for_another(CPU* c, u32 number, u32 gone) {
     if (!next) return;
     unit::view.set(next, its_view);
     if (mem_read32(team::number.at(unit::team(next))) == number)
-        set_control(c, next, number < setup::players(MATCH_SETUP) ? unit::BY_PLAYER : unit::BY_COMPUTER);
+        unit_set_control(c, next, number < setup::players(MATCH_SETUP) ? unit::BY_PLAYER : unit::BY_COMPUTER);
 }
 
 // The member after this one that is alive; itself when there is no other
@@ -62,7 +62,7 @@ u32 next_alive(u32 a_view, u32 now) {
 void let_computer_steer(CPU* c, u32 buddy) {
     unit::blink_steps.set(buddy, 0);
     unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::SHOWN);
-    set_control(c, buddy, unit::BY_COMPUTER);
+    unit_set_control(c, buddy, unit::BY_COMPUTER);
     unit::view.set(buddy, 0);
 }
 
@@ -77,7 +77,7 @@ void go_on_to_next(CPU* c, u32 number, u32 a_view) {
     const u32 its_view = view_at(number & NUMBER_KEPT);
     follow_in_view(c, its_view, next);
     unit::view.set(next, its_view);
-    set_control(c, next, unit::BY_PLAYER);
+    unit_set_control(c, next, unit::BY_PLAYER);
     view::wait_steps.set(a_view, WAIT_FOR_NEXT);
     team::steered.set(unit::team(next), next);
     unit::gait_number.set(next, 0);

@@ -72,6 +72,13 @@ template <class Case, class Do> void each_of_case(Case& one, Do part) {
 
 SavedStep::SavedStep(const std::string& folder, u32 step) : folder_(folder + "/step-" + std::to_string(step)) {}
 
+// With the address: one routine of ours can stand for several of the game's, which are tried one by one
+std::string SavedStep::path_of(const RoutineTest& test) const {
+    char address[16];
+    snprintf(address, sizeof address, "-%08X", test.routine);
+    return folder_ + "/" + test.name + address + ".cases";
+}
+
 void SavedStep::save(const SavedStart& start) const {
     std::error_code error;
     std::filesystem::create_directories(folder_, error);
