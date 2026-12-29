@@ -7,6 +7,7 @@
 #include "game/tests/hd_left.h"
 #include "game/hd/models/hd_scene.h"
 #include "game/hd/ground/hd_world.h"
+#include "game/menus/loading_screen.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -24,7 +25,7 @@ static bool s_tex_disable_allowed;
 
 // display
 static u32 s_disp_x, s_disp_y, s_hrange = 0xC60260, s_vrange = 0x3FC10, s_dmode;
-u32 g_cycles_per_line = 2152, g_lines_per_frame = 263;   // NTSC until the game says otherwise (GP1(08h))
+u32 g_cycles_per_line = NTSC_TIMING.cycles_per_line, g_lines_per_frame = NTSC_TIMING.lines_per_frame;   // until the game says otherwise (GP1(08h))
 
 // GP1(08h), and 0 at a reset: the display mode, and with its bit 3 the video timing (PAL 50 Hz / NTSC 60 Hz).
 // The timing is part of what the game computes (cycles a frame), so a reset puts it back to NTSC like the
@@ -32,11 +33,11 @@ u32 g_cycles_per_line = 2152, g_lines_per_frame = 263;   // NTSC until the game 
 static void set_display_mode(u32 mode) {
     s_dmode = mode;
     const bool pal = (s_dmode & 0x08) != 0;
-    const u32 cpl = pal ? 2168 : 2152, lpf = pal ? 314 : 263;
-    if (cpl != g_cycles_per_line || lpf != g_lines_per_frame) {
-        g_cycles_per_line = cpl;
-        g_lines_per_frame = lpf;
-        plog("gpu: %s video mode, %u lines a frame (%.2f Hz)\n", pal ? "PAL" : "NTSC", lpf, (double)CPU_HZ / (double)cycles_per_frame());
+    const VideoTiming timing = pal ? PAL_TIMING : NTSC_TIMING;
+    if (timing.cycles_per_frame() != cycles_per_frame()) {
+        g_cycles_per_line = timing.cycles_per_line;
+        g_lines_per_frame = timing.lines_per_frame;
+        plog("gpu: %s video mode, %u lines a frame (%.2f Hz)\n", pal ? "PAL" : "NTSC", timing.lines_per_frame, (double)CPU_HZ / (double)cycles_per_frame());
     }
 }
 static bool s_disp_off = true;
@@ -234,10 +235,11 @@ void gpu_vblank() {
     if (g_renderer) {
         static bool held = false;
         // an online session starting: the game runs ahead, the window keeps its picture (so does the restart after
-        // a session, up to the main menu; a fast load: most frames)
+        // a session, up to the wait for a battle; a fast load: most frames)
         // a frame run to catch up with the input referee: not shown either (a PC too slow to draw every
-        // frame shows fewer pictures and stays with the others)
-        if (netplay_warping() || netplay_rushing() || platform_restart_hidden() || platform_loading_hold() || launcher_background()) {
+        // frame shows fewer pictures and stays with the others). The loading screen is seen all the same, twice at least
+        const bool unseen = netplay_warping() || netplay_rushing() || platform_restart_hidden() || platform_loading_hold();
+        if (launcher_background() || (unseen && !loading_screen_due())) {
             g_renderer->flush();
             platform_hold_frame();
             held = true;
@@ -666,7 +668,7 @@ void gpu_hd_veil(bool begin) {
     if (g_interp_on) interp_rec_veil(begin, st);
 }
 
-// The HD trial's effects that are drawn before or after a packet (hd_effect.cpp)
+// The HD trial's effects that are drawn after a packet (hd_effect.cpp)
 static void hd_effect_parts(const std::vector<HdEffectPart>& parts, const HdVertex* v, const HdVertex* was, int thing) {
     if (parts.empty()) return;
     w2_flush(true);
@@ -684,22 +686,16 @@ static void hd_effect_parts(const std::vector<HdEffectPart>& parts, const HdVert
         if (g_interp_on) interp_rec_model({v + p.from, v + p.from + p.n}, (float)s_offx, (float)s_offy, ds, semi, over, p.ground ? was + p.from : nullptr);
     }
 }
-void gpu_hd_fx(u32 addr, bool before) {
+void gpu_hd_fx(u32 addr) {
     if (g_gpu_skip_draw || !g_renderer->hd()) return;
     const HdVertex *v, *was;
-    const std::vector<HdEffectPart>& parts = hd_fx_draw(addr, before, v, was);
+    const std::vector<HdEffectPart>& parts = hd_fx_draw(addr, v, was);
     hd_effect_parts(parts, v, was, DEEP_ON_GROUND);
 }
 
 // The HD trial (hd_world.h): before the first face of a model, ink behind all of it: every face it has in this list grown
 // by the ink's width. The model covers the inside, so the ink shows around it only; what the game draws later, being
 // nearer, covers the ink as it covers the model.
-static void hd_buddy(int which, int view, const GpuDrawState& st) { // a part of a buddy, with the line around it
-    const HdBuddy* b = hd_model_shown(which, hd_ink() * gpu_display().h / 240.f, view);
-    if (!b || !g_renderer->hd_buddy(*b, (float)s_offx, (float)s_offy, st)) return;
-    if (g_interp_on) interp_rec_buddy(*b, s_offx, s_offy, st);
-}
-
 // the lower part of a Japanese tree: leaves and flowers with nothing between them, which a line around the face would fill
 template <class W> static bool hd_hangs(W word, u32 i, int n, u32 per) {
     int box[4] = {255, 255, 0, 0};
@@ -827,16 +823,12 @@ static void hd_model_out(const GpuDrawState& st, const std::vector<HdVertex>& v,
     if (g_interp_on) interp_rec_model(v, (float)s_offx, (float)s_offy, st, semi);
 }
 
-static void hd_shape(int which, int view, const GpuDrawState& ds, HdPacket::Turn turn = HdPacket::WHOLE, int cut = -1) { // a weapon or a part of a buddy
-    const int buddy = hd_model_group(which); // with what it holds: the order they come in is worked out (hd_model_order)
-    const GpuDrawState st = hd_deep(ds, DEEP_SOLID, buddy ? DEEP_BUDDY + buddy : 0);
-    if (hd_model_arm(which) == HdArm::NO) hd_buddy(which, view, st);
-    else {
-        const HdShown& s = hd_model_draw(which, hd_ink() * gpu_display().h / 240.f, view, turn, cut);
-        if (s.empty()) return;
-        g_renderer->hd_shown(s, (float)s_offx, (float)s_offy, st);
-        if (g_interp_on) interp_rec_shown(s, (float)s_offx, (float)s_offy, st);
-    }
+static void hd_shape(int which, int view, const GpuDrawState& ds, HdPacket::Turn turn = HdPacket::WHOLE) {
+    const GpuDrawState st = hd_deep(ds, DEEP_SOLID, 0);
+    const HdShown& s = hd_model_draw(which, hd_ink() * gpu_display().h / 240.f, view, turn);
+    if (s.empty()) return;
+    g_renderer->hd_shown(s, (float)s_offx, (float)s_offy, st);
+    if (g_interp_on) interp_rec_shown(s, (float)s_offx, (float)s_offy, st);
 }
 
 // TB_HD_LEFT (hd_left.cpp): what goes to the renderer now is a packet of the game's, with the HD look on
@@ -894,20 +886,15 @@ static void draw_polygon() {
         const int hd_view = 1 + (s_offy & 1023) * 1024 + (s_offx & 1023);
         int box[4] = {255, 255, 0, 0}; // of the picture
         for (int k = 0; k < n; k++) { box[0] = std::min<int>(box[0], v[k].u); box[1] = std::min<int>(box[1], v[k].v); box[2] = std::max<int>(box[2], v[k].u); box[3] = std::max<int>(box[3], v[k].v); }
-        if (!h.obj && tex && semi && quad && (st.texpage >> 5 & 3) == 1 && st.clut == 0x413E && box[1] == 32 && box[3] <= 64 && box[2] <= 32 &&
-            hd_model_glow((v[0].x + v[1].x + v[2].x + v[3].x) / 4.f - s_offx, (v[0].y + v[1].y + v[2].y + v[3].y) / 4.f - s_offy, (float)std::abs(v[3].y - v[0].y))) return;
         if (!h.obj && tex && semi && quad && (st.texpage >> 5 & 3) == 2 && st.clut == 0x413E && box[1] == 32 && box[3] <= 64 && box[2] <= 32) {
             HdVertex q[4];
             for (int k = 0; k < 4; k++) q[k] = {v[k].x + v[k].px - s_offx, v[k].y + v[k].py - s_offy, v[k].pw > 0 ? v[k].pw : 1.f, 0, 0, 0};
             const bool deep = s_deep;
-            if (deep && q[0].w == 1) s_deep = hd_model_shade_far(q); // else as without a depth buffer
+            if (q[0].w == 1) s_deep = false;   // nothing says how far away it is
             const std::vector<HdVertex>& m = hd_model_shade(q);
             w2_flush(true);
             hd_model_out(hd_deep(st, DEEP_SEEN, DEEP_ON_GROUND), m, true);
-            if (!s_deep) for (const HdTurn& t : hd_model_over(q, hd_view)) {
-                if (deep && hd_model_group(t.which)) continue; // a buddy's parts come all at once then (draw_ops): one alone would cover the rest
-                if (!hd_src_veiled(t.which)) hd_shape(t.which, hd_view, st, t.turn, t.cut);
-            }
+            if (!s_deep) for (int which : hd_model_over(q, hd_view)) if (!hd_src_veiled(which)) hd_shape(which, hd_view, st);
             s_deep = deep;
             return;
         }
@@ -924,7 +911,7 @@ static void draw_polygon() {
                     w2_flush(true);
                     const std::vector<HdTurn>& own = hd_src_turns(g_gpu_packet);
                     if (own.empty()) hd_shape(h.model, hd_view, st, h.turn);
-                    for (const HdTurn& t : own) hd_shape(t.which, hd_view, st, t.turn, t.cut);
+                    for (const HdTurn& t : own) hd_shape(t.which, hd_view, st, t.turn);
                 }
                 return;
             }

@@ -1,8 +1,7 @@
 // shots_fire.cpp - the rewrite, family OURS_SHOTS: a shot leaves the weapon that fires it, and a shot that bursts sends
 // out others.
 //
-// Three of the port's functions for weapon sets (weapon_set.cpp) hang on these routines and on those of shots_ray.cpp:
-// they change the number by which the game picks what a shot looks like and how it is thrown, and are asked here too.
+// A weapon set (weapon_set.cpp) can change how a weapon's shots are thrown, and which of the game's shots one is taken for.
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
 #include "game/battle/sounds/battle_sounds.h"
@@ -92,7 +91,7 @@ void aim(CPU* c, u32 the_shot, u32 who, u32 held, s32 aside) {
     s32 pace = pace_of_shooter(c, who, held);
     s32 tilt = (s32)weapon_type::tilt(numbers);
     if (leaves_level(c, numbers)) tilt = pace = 0;
-    if (number_of(the_shot) == WAVING) {
+    if (known_as(shot::type(the_shot), ShotAspect::BEHAVIOUR) == WAVING) {
         const s32 now = (s32)mem_read32(CLOCK);
         aside = cosine(now * 128) >> 4;
         tilt = (sine(now * 256) - 256) >> 5;
@@ -121,7 +120,8 @@ void turn_model(CPU* c, u32 the_shot) {
 // The model it is drawn as, unless it is nothing but light
 void give_model(CPU* c, u32 the_shot) {
     const u32 type = shot::type(the_shot);
-    if (number_of(the_shot) == WITHOUT_MODEL || shot_type::beam(type) || shot_type::seeks_aside(type)) return;
+    if (known_as(type, ShotAspect::DRAWN_AS) == WITHOUT_MODEL || shot_type::beam(type) || shot_type::seeks_aside(type)) return;
+    weapon_set_place_shot_model(number_of(the_shot));
     const u32 drawn = call_game(c, ROUTINE_NEW_DRAWN);
     const u32 kind = kind_of_thing(c, the_shot);
     drawn_thing::mesh.set(drawn, 0);
@@ -141,15 +141,8 @@ void add_glow(CPU* c, u32 the_shot, const Glow& glow) {
 
 // Some shots are a light that flies and not a model. out: whether this is one. The last glow is the one it keeps
 bool give_glow(CPU* c, u32 the_shot) {
-    constexpr u32 V1 = 3;                          // where weapon_set_trail finds the shot's number
-    const CPU before = *c;
-    c->r[V1] = number_of(the_shot);
-    weapon_set_trail(c);
-    const u32 number = c->r[V1];
-    *c = before;
-
     constexpr u32 WHITE = 0x808080;
-    switch (number) {
+    switch (known_as(shot::type(the_shot), ShotAspect::TRAIL)) {
     case 23:
         add_glow(c, the_shot, {3, 0x002040, 250, 3, 0});
         add_glow(c, the_shot, {24, 0x204070, 320, 31, 1});

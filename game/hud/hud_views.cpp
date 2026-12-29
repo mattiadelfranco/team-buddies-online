@@ -20,7 +20,8 @@
 #include "hud_radar.h"
 #include "hud_team.h"
 #include "game/battle/teams/teams.h"
-#include "game/menus/hd_front.h"
+#include "hd_words.h"
+#include "game_text.h"
 #include "game/platform/platform_common.h"
 #include <algorithm>
 #include <cmath>

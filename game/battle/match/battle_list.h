@@ -7,6 +7,7 @@
 struct BattleOffered {
     u32 most_teams;     // the bases its map has
     u32 record;         // its type, by the number the game has for it (tbmap::BattleType)
+    u32 mission;        // the script with its rules, by its number on the disc
 };
 
 // The battles of the map with this number among the maps to choose from, the custom levels' after the game's; empty: none

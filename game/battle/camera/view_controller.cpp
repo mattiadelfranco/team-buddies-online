@@ -69,18 +69,6 @@ void read_stick(CPU* c, u32 view, u32 pad, u32 to) {
     orders::walk_z.set(to, (s16)stick.z);
 }
 
-// ---------------------------------------------------------------- the tutorial
-// A lesson lets the player do only what it is about
-const u32 BUTTONS_OF_LESSON = ra(0x8011E3D4u);    // u16, those that do something
-const u32 LESSON_LETS_WALK = ra(0x8011E3D8u);     // not 0: it does
-
-// -> whether the unit has to stay where it is
-bool keep_buttons_to_lesson(const Field<u16>& buttons, u32 of) {
-    buttons.set(of, buttons(of) & mem_read16(BUTTONS_OF_LESSON));
-    if (mem_read32(LESSON_LETS_WALK)) return false;
-    return !(buttons(of) & unit::LOOK_ABOUT);     // the stick that looks about is the one that walks
-}
-
 } // namespace
 
 void run_motors(u32 view) {
@@ -114,16 +102,6 @@ void read_controller(CPU* c) {
     const u32 pad = controller_of(view);
     orders::buttons_held.set(to, buttons_of_game(view, pad));
     read_stick(c, view, pad, to);
-    if (setup::tutorial(MATCH_SETUP) && keep_buttons_to_lesson(orders::buttons_held, to)) {
-        orders::walk_x.set(to, 0);
-        orders::walk_z.set(to, 0);
-    }
-}
-
-// TUTO 8011ABAC (-> the buttons held, u16) -> 1: the unit has to stay where it is
-u32 keep_to_lesson(CPU* c) {
-    constexpr Field<u16> BUTTONS{0};
-    return keep_buttons_to_lesson(BUTTONS, c->r[4]);
 }
 
 } // namespace view_ours

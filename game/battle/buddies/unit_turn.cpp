@@ -103,7 +103,6 @@ void stop_looking_about(u32 buddy) {
 
 void arrive(CPU* c, u32 buddy) {
     if (!(unit::state_flags(buddy) & unit::JUST_BORN)) return;
-    if (setup::tutorial(SETUP)) return drop_flag(buddy, unit::JUST_BORN);
     const bool has_arrived = call_own(c, buddy, own_routine::ARRIVE) != 0;
     if (!has_arrived || team::number(unit::team(buddy)) >= setup::players(SETUP)) return;
     const u32 type = unit::type(buddy);
@@ -111,7 +110,7 @@ void arrive(CPU* c, u32 buddy) {
 }
 
 void show_outcome(CPU* c, u32 buddy) {
-    if (mem_read32(END_FLAGS) & SHOWS_OUTCOME && !setup::tutorial(SETUP)) call_game(c, ROUTINE_SHOW_OUTCOME, buddy);
+    if (mem_read32(END_FLAGS) & SHOWS_OUTCOME) call_game(c, ROUTINE_SHOW_OUTCOME, buddy);
 }
 
 // ---------------------------------------------------------------- its power-up

@@ -20,7 +20,7 @@ using shots::Vector, shots::vector_at;
 bool is_dart(u32 the_shot) {
     constexpr u32 DARTS[] = {18, 22, 41, 63};
     const u32 its_type = shot::type(the_shot);     // 0: it is a blow
-    return its_type && std::find(std::begin(DARTS), std::end(DARTS), shot_type::number(its_type)) != std::end(DARTS);
+    return its_type && std::find(std::begin(DARTS), std::end(DARTS), shots::known_as(its_type, ShotAspect::DRAWN_AS)) != std::end(DARTS);
 }
 
 u32 mesh_of(u32 the_shot) {
@@ -38,7 +38,7 @@ constexpr Solid SOLIDS[] = {
 
 const Solid* solid_of(u32 the_shot) {
     const u32 its_figure = shot::model(the_shot), its_model = its_figure ? figure::model(its_figure) : 0;
-    if (!its_model) return nullptr;
+    if (!its_model || is_dart(the_shot)) return nullptr;   // a dart is its light alone, whatever model it has
     const auto has_name = [&](const Solid& solid) {
         const std::string name = solid.model;
         for (u32 i = 0; i < name.size(); i++)
@@ -123,7 +123,7 @@ void add_line(u32 the_shot, const Watcher& watcher, Drawing& drawing) {
     Shapes shapes(watcher);
     if (line.kind == LineOfLight::TRACER) add_tracer(shapes, above(line.from), above(line.to));
     else {
-        const u32 type = shot_type::number(shot::type(the_shot));
+        const u32 type = shots::known_as(shot::type(the_shot), ShotAspect::DRAWN_AS);
         const auto look = std::find_if(std::begin(DARTS_LOOK), std::end(DARTS_LOOK), [&](const Dart& dart) { return dart.type == type; });
         if (look != std::end(DARTS_LOOK)) add_dart(shapes, *look, above(line.from), above(line.to));
     }
