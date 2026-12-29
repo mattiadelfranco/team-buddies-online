@@ -61,7 +61,8 @@ DRAWING = [(0x80049050, 0x80049200), (0x8004D900, 0x8004FA00), (0x800514B4, 0x80
 for first, count in ((VIEWS, 4), (VIEWS_OF_SIX, 6)):
     DRAWING += [(view + PANELS_BEGIN, view + PANELS_END) for view in range(first, first + count * VIEW_SIZE, VIEW_SIZE)]
 DEAD_STACK = 0x10000  # game/tests/bench.cpp: so much under the stack pointer is no one's
-INI = ["renderer = software", "resolution_scale = 1", "anti_aliasing = off", "aspect = 4:3", "hd_graphics = false",
+INI = ["resolution_scale = 1", "anti_aliasing = off", "aspect = 4:3",
+       "renderer = software", "hd_graphics = false",  # read by older builds; newer ones take TB_RENDERER (run)
        "language = english", "window_width = 640", "window_height = 480", "frame_rate = original"]
 
 
@@ -203,6 +204,7 @@ def run(game, disc, folder, battle, frames, ini, env, skip, dump=None):
         e.setdefault("SDL_VIDEODRIVER", "offscreen")
         e.setdefault("SDL_AUDIODRIVER", "dummy")
     bench = os.path.join(folder, "bench.bin")
+    e.setdefault("TB_RENDERER", "software")
     e.update({"TB_HIDDEN": "1", "TB_TURBO": "1", "TB_FRAMES": str(frames), "TB_BENCH": bench,
               "TB_BENCH_SKIP": ",".join("%08X-%08X" % s for s in skip),
               "TB_INI": os.path.join(folder, "teambuddies.ini"), "TB_CARD_DIR": folder,

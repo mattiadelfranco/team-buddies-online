@@ -149,7 +149,6 @@ u32 gpu_read_data();
 void gpu_dma_write(const u32* words, int n);
 void gpu_vblank();
 u16* gpu_vram();
-bool gpu_go_hardware(); // from the software renderer to the hardware one as the game runs; false: there is none
 // when VRAM's own copy (gpu_vram) was last written: the renderer tells of every rectangle it changes; a stamp taken before a
 // rectangle was read is still at least gpu_vram_changed() of it for as long as its words are the same
 void gpu_vram_touch(int x, int y, int w, int h);
@@ -599,7 +598,6 @@ void netplay_machine_reset(); // during the soft reset: a session starting gets 
 // file, and the session's (or, end, all of them again) at the machine reset; the session's at this file
 u64 cd_pack_hash(u32 file);
 bool cd_has_pack(u64 hash);
-bool cd_pack_weapons(u64 hash);   // that one has a weapon set of its own
 bool cd_pack_file(u64 hash, std::vector<u8>& out);
 void cd_session_pack(u64 hash, std::vector<u8>&& got, bool end);
 u32 cd_session_pack_file();
@@ -619,8 +617,6 @@ struct LobbyInfo {
     std::string name[6];                // nicknames ("" = none chosen, or not known yet)
     bool reg[6] = {};                   // registered (NetPlayer.reg)
     bool can_start = false;             // the host may press START
-    bool custom = false;                // the battle to come has custom weapons (a weapon set): played with the HD graphics alone
-    bool no_hd[6] = {};                 // that player has them off: no START until all have them on
 };
 LobbyInfo netplay_lobby();     // a copy, any time
 void netplay_lobby_start();    // the host: START
