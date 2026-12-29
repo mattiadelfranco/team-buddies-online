@@ -1,4 +1,4 @@
-// scene_named_picture.h - one of the game's named pictures, as it is in video memory, on a square that faces the camera: for what
+// scene_named_picture.h - one of the battle's pictures (thing_pictures.h), on a square that faces the camera: for what
 // the port has no drawing for
 #pragma once
 #include "game/hd/effects/effect_shapes.h"

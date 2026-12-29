@@ -224,6 +224,7 @@ struct HdVertex { float x, y, w; u8 r, g, b; };  // the HD trial's own shapes: t
 struct HdBackVertex { float x, y, w, u, v; u8 rgb[3]; s8 cell; }; // the HD trial's backdrop: triangles, cell of its picture (-1 plain colours)
 struct HdBuddy; // hd_buddy.h
 struct HdShown; // hd_kept.h
+struct HdPictured; // hd_textured.h
 struct Renderer {
     virtual ~Renderer() {}
     virtual void triangle(const Vertex* v, int flags, const GpuDrawState& st) = 0;
@@ -241,6 +242,8 @@ struct Renderer {
     virtual void hd_wait() {}                     // until no ground piece is still being read for what was drawn so far
     // ink behind a model: a face of it (n 3 or 4) grown by ix, iy, black
     virtual void hd_model(const HdVertex* v, int n, float dx, float dy, const GpuDrawState& st, bool semi = false, float over = 0) {} // over: so much of them covers what is there
+    // the same with a picture, times their colours: 128 leaves it as it is. semi: mixed with what is there as the texture page says
+    virtual void hd_pictured(const HdVertex* v, const HdPictured& shown, float dx, float dy, const GpuDrawState& st, bool semi = false) {}
     virtual bool hd_buddy(const HdBuddy& b, float dx, float dy, const GpuDrawState& st) { return false; } // a part of one (hd_buddy.h); false: nothing of it is seen
     virtual bool hd_back_picture(const u32* rgba, int w, int h) { return false; } // the backdrop's picture; false: cannot draw it
     virtual void hd_back(const HdBackVertex* v, int n, float dx, float dy, const GpuDrawState& st) {}
@@ -258,7 +261,6 @@ struct Renderer {
     virtual bool interp_ready(const DisplayInfo& d) { return false; } // target available for this display
     virtual bool interp_begin(const DisplayInfo& d) { return false; } // starts from the displayed buffer's pixels
     virtual void hd_square(const VertexF* v, const GpuDrawState& st) {} // a triangle of the HD ground's square st.hd_tile, v[].u: the square's corners (hd_squares.cpp)
-    virtual bool has_texture_picture(u16 page, u16 palette, const int (&box)[4]) { return false; } // textures/ has one to show in place of those texels (texpack.h)
     virtual void interp_tri(const VertexF* v, int flags, const GpuDrawState& st) {}
     virtual void interp_rect(float x, float y, s32 w, s32 h, u8 r, u8 g, u8 b, u8 u, u8 v, int flags, const GpuDrawState& st, bool flipx, bool flipy) {}
     virtual void interp_line(const VertexF& a, const VertexF& b, int flags, const GpuDrawState& st) {}

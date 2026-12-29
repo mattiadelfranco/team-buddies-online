@@ -216,6 +216,16 @@ float4 ps_textured(PSIn i) : SV_Target {
     return float4(rgb * src_factor, (flags & 8) ? 1.0 : 0.0);
 }
 
+// triangles with a picture of the port's own (HdPictured), bound in the button prompts' place; col: the light on it, 128 leaves
+// the picture as it is. At an edge the dots that are see-through are mixed in: what is left is the colour of the others
+float4 ps_picture(PSIn i) : SV_Target {
+    float4 texel = icons.Sample(icon_smp, i.uv);
+    if (texel.a < 0.5) discard;
+    float3 rgb = saturate(texel.rgb / texel.a * i.col.rgb * (255.0 / 128.0));
+    uint flags = i.attr.y >> 20;
+    return float4(rgb * src_factor, (flags & 8) ? 1.0 : 0.0);
+}
+
 // full-rect helpers for uploads and fills
 float4 vs_rect(uint id : SV_VertexID) : SV_Position {
     float2 p = float2(id & 1, id >> 1);
