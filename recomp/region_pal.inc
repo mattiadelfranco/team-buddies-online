@@ -300,7 +300,6 @@ static Hook k_entry_hooks[] = {
 #include "vehicles_ours.inc"
 #include "types.inc"
 #include "physics.inc"
-#include "tutorial.inc"
 #include "effects.inc"
 #include "bodies.inc"
 #include "ground.inc"

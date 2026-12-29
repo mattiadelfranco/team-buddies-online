@@ -162,7 +162,6 @@ const u32 OPTIONS = ra(0x8004A9C4u);                 // namespace options
 const u32 ROUTINE_READ_PICTURES = ra(0x800A35ECu);   // (options::language): the pictures of the screen, those with words in it
 const u32 FIND_DIGITS = ra(0x80094DECu), FIND_BUBBLES = ra(0x8007BA00u), FIND_TARGETS = ra(0x8009F6B4u);   // among those pictures
 const u32 FIND_RADAR = ra(0x8008C728u), FIND_DEMO_SIGN = ra(0x8008F7E0u);
-const u32 READ_TUTORIAL = ra(0x8011B22Cu), BEGIN_TUTORIAL = ra(0x8011B444u);
 const u32 ROUTINE_READ_GROUND = ra(0x800A7CECu);     // (a file): the map's ground and what stands on it
 const u32 MAKE_BATTLE_READY = ra(0x800A69D0u);       // battle_steps.cpp
 constexpr u32 VIEWS_WITH_RADAR = 2;                  // at most
@@ -172,7 +171,6 @@ void read_pictures(CPU* c) {
     call_game(c, ROUTINE_READ_PICTURES, options::language(OPTIONS));
     call_each(c, {FIND_DIGITS, FIND_BUBBLES, FIND_TARGETS});
     if (setup::views(MATCH_SETUP) <= VIEWS_WITH_RADAR) call_game(c, FIND_RADAR);
-    if (setup::tutorial(MATCH_SETUP)) call_game(c, READ_TUTORIAL);
 }
 
 // Until the battle is made ready, which gives them those chosen in the menus
@@ -279,7 +277,7 @@ const u32 LOAD_SCRIPT = ra(0x8006FDA8u);             // (): what the level asks 
 void battle_people(CPU* c) {
     if (g_six) six_pad_index(c);                     // the port's: which pad each of six players has
     view_ours::give_views(c);
-    if (!setup::tutorial(MATCH_SETUP)) call_game(c, ROUTINE_BEGIN_TEAMS, setup::map(MATCH_SETUP));
+    call_game(c, ROUTINE_BEGIN_TEAMS, setup::map(MATCH_SETUP));
     call_each(c, {PLACE_UNITS, LAY_TOYS_DOWN, PLACE_VEHICLES, LOAD_SCRIPT});
 }
 
@@ -318,7 +316,6 @@ void start_the_clock(CPU* c) {
     mem_write32(MATCH_STATE, PLAYING);
     mem_write32(TURNS_PAUSED, 0);
     mem_write32(TURNS, 0);
-    if (setup::tutorial(MATCH_SETUP)) call_game(c, BEGIN_TUTORIAL);
     constexpr s16 NO_TIME_LIMIT = -1;
     const bool for_points = setup::points_limit(MATCH_SETUP) >= 0;
     setup::steps_left.set(MATCH_SETUP, for_points ? NO_TIME_LIMIT : setup::time_limit(MATCH_SETUP));
@@ -327,7 +324,6 @@ void start_the_clock(CPU* c) {
 void say_ready(CPU* c) {
     big_word::find_pictures(c);
     buddy_rules_battle();                            // the battle has been laid out: a Buddy pack's animations that count
-    if (setup::tutorial(MATCH_SETUP)) return;
     for (u32 i = 0; i < setup::players(MATCH_SETUP); i++) big_word::say(big_word::READY, view_link::view(view_link_at(i)));
 }
 

@@ -84,9 +84,9 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 // arguments from the registers and RAM as the game's does and leaves the same RAM, in the same layout; the game's own
 // runs while its family is off. Declare such a routine here, below, under its family's name: the game's code library
 // is compiled with this header alone.
-// A family that is finished and proven is on for everyone (OURS_FOR_ALL, below), and never off again. TB_OURS="tutorial"
-// or "all" turns more of them on (test harness).
-// tools/same_run.py GAME GAME DISC --env-b TB_OURS=tutorial is the proof that a family not yet on for everyone leaves
+// A family that is finished and proven is on for everyone (OURS_FOR_ALL, below), and never off again. TB_OURS, a
+// list of families or "all", turns more of them on (test harness).
+// tools/same_run.py GAME GAME DISC --env-b TB_OURS=FAMILY is the proof that a family not yet on for everyone leaves
 // the memory the game's own leaves; for a change to one that is on for everyone, the game built before it:
 // tools/same_run.py BEFORE AFTER DISC. A game does not start with a word in TB_OURS that changes nothing (ours.cpp).
 // tools/same_routines.py is the second, routine by routine on cases drawn at random: a family lists its routines and
@@ -97,7 +97,7 @@ bool placed_units_full(u32 type);   // the same, for one that a rule sends
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
-    OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
+    OURS_BATTLE = 1 << 10, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
     OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18,
     OURS_BODIES = 1 << 19, OURS_MODELS = 1 << 20,
     OURS_SPECIES = 1 << 21, OURS_SOUNDS = 1 << 22
@@ -274,7 +274,6 @@ REC_API void crate_thing_gone(CPU* c);
 REC_API void crate_says_no(CPU* c);
 REC_API void crate_pad_record_begin(CPU* c);
 REC_API void crate_pad_end(CPU* c);
-REC_API void crate_pad_follows_order(CPU* c);
 REC_API void crate_pad_kind(CPU* c);
 REC_API void crate_pad_sort(CPU* c);
 REC_API void crate_pad_says_no(CPU* c);
@@ -878,7 +877,7 @@ REC_API bool team_no_player_left(CPU* c);
 // OURS_START: how a battle begins, without the game's menus (battle_start.cpp), and the loop that plays it until it is left
 // (match_turn.cpp); recomp/battle_start.inc
 REC_API void battle_start(CPU* c);
-REC_API bool match_play(CPU* c);
+REC_API void match_play(CPU* c);
 
 // OURS_BATTLE: what a battle holds is made ready, and the round of it all once a step
 // its routines (battle_steps.cpp, recomp/battle_steps.inc):
@@ -1039,14 +1038,6 @@ REC_API void direct_squares(CPU* c);
 REC_API void light_corners(CPU* c);
 }
 
-// OURS_TUTORIAL: the lessons, as their script tells them (recomp/tutorial.inc, game/battle/tutorial/tutorial_*.cpp)
-namespace tutorial {
-REC_API void begin_lesson(CPU* c);
-REC_API u32 ask(CPU* c);
-REC_API void step(CPU* c);
-REC_API void use_pads(CPU* c);
-}
-
 // OURS_EFFECTS: what is seen of a battle beside its things: smoke, sparks, flashes, craters, bolts (recomp/effects.inc)
 namespace effects {
 // effects_lists.cpp
@@ -1173,7 +1164,6 @@ REC_API void set_mode_of_player(CPU* c);
 REC_API void look_about(CPU* c);
 REC_API void read_controller(CPU* c);
 REC_API void step_motors(CPU* c);
-REC_API u32 keep_to_lesson(CPU* c);
 }
 
 // OURS_LISTS: the lists the things of a battle are kept in, who watches whom, what all things have, the toys,
