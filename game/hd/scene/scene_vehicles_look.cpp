@@ -124,7 +124,8 @@ MeshStyle style_of(u32 one) {
 Tint tint_of(const Look& look, int port_model) {
     Tint tint;
     hd_arm_colours(port_model, look.picture_palette, tint.cloth, tint.band);
-    tint.is_white = is_of_one_colour(look);      // it is hit
+    tint.is_white = is_of_one_colour(look);      // it is hit, or an order is about it
+    if (tint.is_white) tint.flash = hd_flash_of(look.plain_colour);
     return tint;
 }
 
