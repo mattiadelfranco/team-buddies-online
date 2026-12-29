@@ -35,16 +35,18 @@ template <class Look> void each_part_on_disc(u32 file_number, Look look) {
     battle_storage::give_back(file, battle_storage::ABOVE);
 }
 
-// A picture as the disc has it becomes one of the battle's -> its number among them
-inline u16 add_picture(CPU* c, const FilePart& part) {
-    return (u16)thing_pictures::add(c, {part.at, part.bytes, part.name_at}, thing_pictures::SeeThrough::ALL_BUT_BLACK);
+// A picture as the disc has it becomes one of the battle's
+inline thing_pictures::Number add_picture(const FilePart& part) {
+    return thing_pictures::add({part.at, part.bytes, part.name_at}, thing_pictures::SeeThrough::ALL_BUT_BLACK);
 }
+// The one that stands for a toy (toy::icon)
+inline void add_icon(u32 the_toy, const FilePart& part) { toy::icon.set(the_toy, (u16)thing_pictures::place_of(add_picture(part))); }
 
 // A model as the disc has it becomes one of the battle's -> its number among them
-inline s16 add_model(CPU* c, const FilePart& part) { return figures::add_model(models::read_model(c, part.at)); }
+inline s16 add_model(const FilePart& part) { return figures::add_model(models::read_model(part.at)); }
 
 // ---- as a battle is loaded
-void read_pictures(CPU* c, u32 file);            // what every battle has on its screen, from that one of the disc's files (battle_pictures.cpp)
+void read_pictures(u32 file);                    // what every battle has on its screen, from that one of the disc's files (battle_pictures.cpp)
 void read_models(CPU* c);                        // what its things look like (battle_models.cpp)
 
 } // namespace battle_files

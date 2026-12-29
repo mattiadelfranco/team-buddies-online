@@ -22,8 +22,6 @@ void clear_view(u32 a_view) {
     view::picture.set(a_view, 0);
     view::word.set(a_view, 0);
     view::word_steps.set(a_view, 0);
-    view::word_picture.set(a_view, 0);
-    view::second_word_picture.set(a_view, 0);
 }
 
 // ---------------------------------------------------------------- the parts of the screen, one for each view

@@ -139,10 +139,10 @@ struct Drawn {                                   // a vehicle, and what is gathe
     u32 count() const { return (u32)mesh::part_count(its_mesh); }
     u32 record(u32 part) const { return mesh::parts(its_mesh) + mesh_part::SIZE * part; }
     // A flash colours a part once: of one that is drawn more than once, only the first. What it colours is not seen through
-    PlacedPart& add(u32 part, const Place& in_vehicle, bool is_see_through, s32 palettes_on = 0) {
+    PlacedPart& add(u32 part, const Place& in_vehicle, bool is_see_through, s32 rows_on = 0) {
         const bool is_first = std::none_of(parts.begin(), parts.end(), [&](const PlacedPart& other) { return other.who.part == part; });
         const u32 flash = is_first ? thing::flash(one) : 0;
-        parts.push_back(placed_part({one, part}, record(part), place * in_vehicle, {palettes_on, flash}));
+        parts.push_back(placed_part({one, part}, record(part), place * in_vehicle, {rows_on, flash}));
         if (is_see_through && !flash) parts.back().look.is_see_through = true;
         return parts.back();
     }
