@@ -294,7 +294,12 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 128: the teams from the ninth on have colours of their own (shared/team_colours.h), and what their palettes need of the memory;
 //     the frame round a pad's next crate has its team's own colour
 // 129: the port's routines call the game's in one way (game_call.h), which leaves other bytes under the stack pointer
-const u16 PROTO = 129; // 4: the frames of a load take no input (netplay_sync);
+// 130: a battle's sounds and music are files of ours, played by the port (game/audio/): the sound chip and the CD are asked for
+//     nothing, the list of loaded sounds says which file each is and how long it lasts, and an engine's pitch is kept with its sound;
+//     which frames are a load's is said by the load itself (loading_progress.h), no more by how long ago a file was read; the HUD's
+//     panels in a view's record no longer move, and the game's packets for the HUD are not built; battles are always in the HD look:
+//     Ready and Lobby no longer say who has it off, nor that the battle has custom weapons
+const u16 PROTO = 130; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
