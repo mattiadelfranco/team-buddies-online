@@ -58,8 +58,3 @@ bool six_not_over(CPU* c, u32 objective);   // a Death Match goes on: more than 
 
 REC_API bool six_match_step();
 REC_API u32 six_view();
-
-// online, every battle: the teams' bases in a drawn order (six.cpp); called from the recompiler's patches only while
-// netplay_active() or pack_fixed_starts()
-REC_API u32 bases_online(u32 of_game);   // the order the game drew, 0 none -> the one that counts: a byte for each team, or 0
-REC_API void bases_online_end();

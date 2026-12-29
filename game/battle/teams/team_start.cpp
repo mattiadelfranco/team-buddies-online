@@ -3,9 +3,11 @@
 #include "game/battle/memory/battle_storage.h"
 #include "game/console/custom_level_routines.h"
 #include "game/data/disc_files.h"
+#include "game/data/team_numbers.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
 #include "teams.h"
+#include "order_of_bases.h"
 #include "game/battle/buddies/species.h"
 #include "game/battle/camera/view_camera.h"
 #include "game/battle/crates/crates.h"
@@ -15,6 +17,7 @@
 #include "game/battle/vehicles/vehicles.h"
 #include "game/battle/map/team_palettes.h"
 #include "game/battle/buddies/units.h"
+#include <algorithm>
 
 namespace {
 
@@ -24,7 +27,6 @@ const u32 LIST_OF_CRATES = ra(0x8011603Cu);          // namespace game_list
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 STATE_TABLES = ra(0x80119968u);            // for each type of mind, -> its states
 const u32 GHOSTS_OF_BATTLE = ra(0x8004AA6Cu);        // how many ghosts a team has, as the menus set it
-const u32 ORDERS_OF_FOUR = ra(0x800B580Cu), ORDERS_OF_TWO = ra(0x800B586Cu);   // which team gets which pad: four bytes for each order
 const u32 TOYS_OF_PILES = ra(0x8011A328u);           // -> the toy (toy) each pile gives, by the pile's number
 
 constexpr u32 BY_THE_CONSOLE = 0xFFFF;               // it counts teams and units in 16 bits
@@ -178,32 +180,31 @@ void begin_lone_team(CPU* c) {
 
 // ---------------------------------------------------------------- the pads
 
-// Death Match and Domination draw which team gets which pad. -> a byte for each team, 0 none: each its own
-u32 draw_order() {
-    if (!setup::has(MATCH_SETUP, battle_trait::SHUFFLED_TEAMS)) return 0;
+// Death Match and Domination draw which team gets which pad; none elsewhere. A battle with fewer than four pads draws for two
+// teams, and the order says nothing of a third: it keeps the pad of its number. The game read a 0 there, and the third team took
+// the first pad from the one that had drawn it
+std::optional<OrderOfBases> draw_order() {
+    if (!setup::has(MATCH_SETUP, battle_trait::SHUFFLED_TEAMS)) return std::nullopt;
     const u32 drawn = maths::random_number();
-    if (pads_in_battle() < 4) return ORDERS_OF_TWO + 4 * (drawn & 1);
-    return ORDERS_OF_FOUR + 4 * (u32)((s32)drawn % 24);
-}
-
-// A battle with fewer than four pads draws for two teams, and the order says nothing of a third: it keeps the pad of its number.
-// The game read a 0 there, and the third team took the first pad from the one that had drawn it
-u32 number_of_pad(u32 order, u32 team_number) {
-    constexpr u32 ORDERS = 2, BYTES = 4, DRAWN = 2;
-    const bool is_of_two = order - ORDERS_OF_TWO < ORDERS * BYTES;
-    if (!order || (is_of_two && team_number >= DRAWN)) return team_number;
-    return mem_read8(order + team_number);
+    const bool for_four = pads_in_battle() >= 4;
+    const u8* const row = for_four ? team_numbers().orders_of_four + TeamNumbers::IN_AN_ORDER * (drawn % TeamNumbers::OF_FOUR)
+                                   : team_numbers().orders_of_two + TeamNumbers::IN_AN_ORDER * (drawn % TeamNumbers::OF_TWO);
+    OrderOfBases order = each_its_own();
+    std::copy_n(row, for_four ? 4 : 2, order.begin());
+    return order;
 }
 
 // With more than four teams what is drawn here does not count: the game's orders know four. Online every machine draws the
 // same one, or takes the level's own (six.cpp)
-u32 order_of_pads() {
-    const u32 drawn = draw_order(), order = g_six ? 0 : drawn;
+std::optional<OrderOfBases> order_of_pads() {
+    std::optional<OrderOfBases> order = draw_order();
+    if (g_six) order.reset();
     return netplay_active() || pack_fixed_starts() ? bases_online(order) : order;
 }
 
 void show_team_at_base(u32 a_pad, s16 colour) {
     for (const u32 scenery : {pad::base_thing(a_pad), pad::base_sign(a_pad)}) {
+        if (!scenery) continue;                      // a level can leave out either
         scenery::own_colour.set(scenery, colour);
         scenery::shown_colour.set(scenery, colour);
     }
@@ -336,18 +337,17 @@ void place_level_units(CPU* c) {
 }
 
 void take_pads(CPU* c) {
-    const u32 order = order_of_pads();
+    const std::optional<OrderOfBases> order = order_of_pads();
     for (u32 i = 0; i < teams_in_battle(); i++) {
         const u32 a_team = team_at(i);
         set_number(a_team, i);
-        const u32 a_pad = pad_at(number_of_pad(order, i)), colour = team::colour(a_team);
+        const u32 a_pad = pad_at(order ? (*order)[i] : i), colour = team::colour(a_team);
         set_pad(c, a_team, a_pad);
         if (order) show_team_at_base(a_pad, (s16)colour);
         team::ghosts_left.set(a_team, (s16)mem_read16(GHOSTS_OF_BATTLE));
         constexpr u32 COLOUR_OF_OTHERS = 7;
         if (map_number() == MAP_OF_VEHICLE && i != 0) team::colour.set(a_team, COLOUR_OF_OTHERS);
     }
-    if (netplay_active()) bases_online_end();
 }
 
 void begin_battle(CPU* c, u32 row_number) {
