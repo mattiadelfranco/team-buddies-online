@@ -329,7 +329,7 @@ u32 name_of_counted_picture() {
 // ENG 800A4568 () -> 0: a battle is loaded
 u32 battle_load(CPU* c) {
     const InsideTheStep step(c, ra(0x800A4594u));
-    loading::begin(setup::map(MATCH_SETUP));
+    const loading::Load load(setup::map(MATCH_SETUP));
     leave_the_menus(c);
     begin_counting(c);
     loading::go_on(20);
@@ -358,7 +358,6 @@ u32 battle_load(CPU* c) {
     read_models(c);
     battle_storage::back_to_mark(battle_storage::ABOVE);     // all that was taken there since the loading began
     count_teams();
-    loading::end();
     call_game(c, ROUTINE_SET_SCREEN, BATTLE_SCREEN);
     call_each(c, {CLEAR_PARTS_OF_SCREEN, SET_CAMERAS_BACK, BEGIN_FIRST_VIEW});
     battle_people(c);

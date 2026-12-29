@@ -4,6 +4,7 @@
 #include "game/tests/hd_left.h"
 #include "game/tests/scene_check.h"
 #include "game/online/snapshot.h"
+#include "game/battle/match/loading_progress.h"
 #include "shared/files.h"
 #include <algorithm>
 #include <chrono>
@@ -258,66 +259,23 @@ static bool s_fast;
 bool platform_fast() { return s_fast; }
 
 // ---------------------------------------------------------------- fast loading
-// While the game reads the disc it runs unpaced, so a loading screen goes by in a second or two. Both of its loaders
-// (the file loader at 8001A39C and the level loader's CD wait at 8003C330) wait on bit 0 of 0x80010218: a file read
-// is under way. A level load is many reads with up to ~20 frames of unpacking between them, so the boost lasts until
-// the flag has been clear for LOAD_HOLD frames, or until the game shows a new frame with the flag clear (it does not
-// during a load, and does at once when the match or menu starts, so the first frame after a load is at normal pace).
-// Pacing, picture and sound only: the game itself runs exactly as at normal speed. Nothing audible is lost: a frame
-// with sound in it (music still playing over a short read, the first sound of a match) ends the boost until it is silent.
-// Online too: there the frames of a load (platform_loading_frame) are part of the protocol, see netplay_sync. They
-// follow from the game's own state alone, so they are the same frames on every machine; this machine's setting and
-// its sound only decide how fast it goes through them.
-// Offline a load also keeps its long quiet stretches: a battle of one player against the computer works up to ~460
-// frames at a time between reads, showing nothing (about 13 seconds at normal pace). There the boost lasts until the
-// game shows a frame, LOAD_SOLO_MOST frames at most after the last read.
-static const int LOAD_HOLD = 24;
-static int s_load_quiet = LOAD_HOLD;
-static const int LOAD_SOLO_MOST = 1800;
-static int s_load_solo = LOAD_SOLO_MOST; // the same count for offline: frames since the last read, while nothing is shown
-static u64 s_load_flips;
+// While a battle loads (loading_progress.h) the game runs unpaced, so the loading screen goes by at once. Pacing, picture and
+// sound only: the game itself runs exactly as at normal speed. Nothing audible is lost: a frame with sound in it (music still
+// playing) ends the boost until it is silent. Online too: this machine's setting and its sound only decide how fast it goes
+// through the frames of a load, which are the same on every machine (netplay_sync).
 static bool s_loading;
 static bool s_load_sound; // the game made an audible sound since the last frame
 static const int LOAD_SILENT = 32; // a peak (of 32768) that counts as silence: about -60 dB, the end of a reverb tail
 static long long s_load_shown; // when the last frame of a fast load was shown
 
 static void loading_tick() {
-    const u64 flips = gpu_flips();
-    if (g_ram[0x10218] & 1) s_load_quiet = s_load_solo = 0;
-    else {
-        if (s_load_quiet < LOAD_HOLD) s_load_quiet = flips != s_load_flips ? LOAD_HOLD : s_load_quiet + 1;
-        if (s_load_solo < LOAD_SOLO_MOST) s_load_solo = flips != s_load_flips ? LOAD_SOLO_MOST : s_load_solo + 1;
-    }
-    s_load_flips = flips;
     const bool was = s_loading;
-    const bool load = netplay_active() ? s_load_quiet < LOAD_HOLD : s_load_solo < LOAD_SOLO_MOST;
-    s_loading = g_settings.fast_loading && load && !s_load_sound;
+    s_loading = g_settings.fast_loading && loading::is_under_way() && !s_load_sound;
     s_load_sound = false;
     extern u64 g_dbg_frames;
     if (s_loading != was && g_settings.log_level >= 2)
         plog("fast loading %s at vblank %llu (%lld ms)\n", s_loading ? "on" : "off", (unsigned long long)g_dbg_frames,
              s_freq ? plat_ticks() * 1000 / s_freq : 0LL);
-}
-
-// Is the frame that begins now part of a load? The rule above without the setting and the sound: online every
-// machine must say the same of every frame. Changing it (or LOAD_HOLD) changes the online protocol (netplay.cpp PROTO).
-bool platform_loading_frame() { return s_load_quiet < LOAD_HOLD; }
-
-// an online session begins (the machine was just reset, on every player's side): no load is under way
-void platform_file_loaded() { s_load_quiet = s_load_solo = 0; }
-
-void platform_loading_reset() {
-    s_load_quiet = LOAD_HOLD;
-    s_load_solo = LOAD_SOLO_MOST;
-    s_load_flips = gpu_flips();
-}
-
-// Which frames are a load's is part of the battle: online they take no decided frame.
-void platform_loading_snap(Snap& s) {
-    s.section("LOAD");
-    s.value(s_load_quiet);
-    s.value(s_load_solo);
-    s.value(s_load_flips);
 }
 
 // the sound of this frame, as the game made it (spu.cpp)
