@@ -8,6 +8,10 @@
 #include "game/battle/map/map_size_routines.h"
 #include "game/data/crate_numbers.h"
 #include "game/console/psx.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/physics/physics.h"
 #include <algorithm>
 
 using namespace crates;
@@ -25,12 +29,6 @@ const u32 BLACK_SQUARES = ra(0x80119C1Cu);        // the address of those square
 const u32 BLACK_CRATE = ra(0x80119C20u);          // -> the one in the battle, 0 none
 
 // Routines of the game that are called from here.
-const u32 ENG_LIST_TAKE = ra(0x800749C4u);        // (list): the number of a free place, which is in use from now on
-const u32 ENG_LIST_GIVE_BACK = ra(0x80074A34u);   // (list, number)
-const u32 ENG_EXPLOSION = ra(0x80084868u);        // (which one, place, 0)
-const u32 EXPLOSION_OF_CRATE = 10;
-const u32 ENG_BODY_MOVE = ra(0x80080EF4u);        // (body, position): its middle is there now
-const u32 ENG_FORGET_TOUCHED = ra(0x80076954u);   // (thing, other): the thing no longer notes that it touched the other
 const u32 GAME_SPECIAL_CRATES_STEP = ra(0x800EAA9Cu);   // (): the step of the crates that carry a mission's thing
 
 const u32 FREED_WITH_THE_REST = 3;                // for METHOD_END, as the game always asks it
@@ -43,7 +41,7 @@ void give(CPU* c, u32 crate) { call_own(c, crate, METHOD_END, FREED_WITH_THE_RES
 bool end_when_over(CPU* c, u32 crate) {
     const u32 flags = crate::flags(crate);
     if (!(flags & crate::OVER)) return false;
-    if (flags & crate::WITH_A_BANG) call_game(c, ENG_EXPLOSION, EXPLOSION_OF_CRATE, crate + crate::POSITION, 0);
+    if (flags & crate::WITH_A_BANG) effects::show_at(c, effects::RED_PILE, crate + crate::POSITION, 0);
     give(c, crate);
     return true;
 }
@@ -75,7 +73,7 @@ void drop_black_one(CPU* c) {
     crate::flags.set(crate, crate::flags(crate) | crate::PARACHUTE);
 
     const u32 body = crate + crate::BODY;
-    call_game(c, ENG_BODY_MOVE, body, crate + crate::POSITION);
+    physics::put_middle_at(body, crate + crate::POSITION);
     body::shape.set(body, body::BALL);
     body::radius.set(body, radius);
     body::radius_squared.set(body, radius * radius);
@@ -159,13 +157,13 @@ namespace crates {
 // Port changes inside: up to 200 crates with the extended limits (crates_most, crates_at).
 u32 take_place(CPU* c) {
     if (game_list::used(LIST) >= crates_most()) return 0;
-    const s16 place = (s16)call_game(c, ENG_LIST_TAKE, LIST);
+    const s16 place = (s16)lists::take(LIST);
     const u32 crate = crate_at((u32)(s32)place);
     crate::place.set(crate, place);
     return crate;
 }
 
-void give_back_place(CPU* c, u32 crate) { call_game(c, ENG_LIST_GIVE_BACK, LIST, (u32)(s32)crate::place(crate)); }
+void give_back_place(u32 crate) { lists::give_back(LIST, (u32)(s32)crate::place(crate)); }
 
 // Port change inside: the crates are elsewhere with the extended limits (crates_at).
 void step_all(CPU* c) {
@@ -239,8 +237,8 @@ u32 drop_pile(CPU* c, u32 pad, u32 order, bool only_one) {
 // The game also looks for a place beside a lost holder here, and then makes no use of it: that is left out.
 void thing_gone(CPU* c, u32 crate, u32 gone) {
     if (gone == crate::holder(crate)) fly_from_lost_holder(c, crate);
-    else if (gone == crate::vehicle(crate)) out_of_vehicle(c, crate);
-    call_game(c, ENG_FORGET_TOUCHED, crate, gone);
+    else if (gone == crate::vehicle(crate)) out_of_vehicle(crate);
+    bodies::forget_touched(crate, gone);
 }
 
 void zone_lost_one(u32 zone, u32 crate) {
@@ -251,7 +249,7 @@ void zone_lost_one(u32 zone, u32 crate) {
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
 u32 crate_take_place(CPU* c) { return take_place(c); }                                  // GAME 800E4744
-void crate_give_back_place(CPU* c) { give_back_place(c, c->r[4]); }                     // GAME 800E47B0
+void crate_give_back_place(CPU* c) { give_back_place(c->r[4]); } // GAME 800E47B0
 void crate_step_all(CPU* c) { step_all(c); }                                            // GAME 800E47D8
 void crate_remove_all(CPU* c) { remove_all(c, c->r[4] != 0, c->r[5] != 0); }            // GAME 800E490C
 void crate_step_sky(CPU* c) { step_of_the_sky(c); }                                     // GAME 800E49E8
