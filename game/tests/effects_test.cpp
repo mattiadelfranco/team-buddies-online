@@ -10,13 +10,13 @@ namespace {
 
 const u32 FREE_MEMORY = PORT_RAM + 0x7A000;          // nothing uses it (0x6000 bytes)
 const u32 MADE_UP_EFFECT = FREE_MEMORY, MADE_UP_PLACE = FREE_MEMORY + 0x100, MADE_UP_VECTOR = FREE_MEMORY + 0x110;
-const u32 MADE_UP_COURSE = FREE_MEMORY + 0x120, MADE_UP_SHOT = FREE_MEMORY + 0x200, MADE_UP_TYPE = FREE_MEMORY + 0x400;
+const u32 MADE_UP_SHOT = FREE_MEMORY + 0x200, MADE_UP_TYPE = FREE_MEMORY + 0x400;
 const u32 MADE_UP_ROW = FREE_MEMORY + 0x500, MADE_UP_SOURCES = FREE_MEMORY + 0x600;
 const u32 EFFECT_LIST = ra(0x800BC240u), SMALL_LIST = ra(0x800BC258u), SOURCE_LIST = ra(0x800BC270u);
 const u32 EFFECTS_AT = ra(0x800BFF00u), SOURCES_AT = ra(0x800BFEFCu), SOURCE_BYTES = ra(0x800BFF08u);
-const u32 CHANCE = ra(0x800BC8C8u), GROWING_FLASH = ra(0x800BC8ECu);
+const u32 CHANCE = ra(0x800BC8C8u), FIRST_FLASH = ra(0x800BC8CCu);
 const u32 FIRST_COURSE = ra(0x800BC90Cu);            // the game's own rows for puffs, one after the other
-constexpr u32 COURSES = 10, COURSE_BYTES = 24;
+constexpr u32 COURSES = 10, COURSE_BYTES = 24, FLASHES = 3, FLASH_BYTES = 16;
 
 template <class T> void set(RoutineCase& test, const Field<T>& field, u32 record, u32 value) {
     if constexpr (sizeof(T) == 1) {
@@ -75,16 +75,8 @@ void sometimes_full(RoutineCase& test) {
 
 // ---------------------------------------------------------------- the effects
 
-u32 a_course(RoutineCase& test) {
-    if (test.chance(50)) return FIRST_COURSE + test.random(COURSES) * COURSE_BYTES;
-    set(test, puff_course::size, MADE_UP_COURSE, test.random(600));
-    set(test, puff_course::colour, MADE_UP_COURSE, test.random(0x1000000));
-    set(test, puff_course::rise, MADE_UP_COURSE, (u32)test.random_between(-40, 40));
-    set(test, puff_course::last_size, MADE_UP_COURSE, (u32)test.random_between(-10, 500));
-    set(test, puff_course::size_step, MADE_UP_COURSE, (u32)test.random_between(-30, 30));
-    set(test, puff_course::colour_loss, MADE_UP_COURSE, test.random(0x202020));
-    return MADE_UP_COURSE;
-}
+// A row that the record can name: those of the disc
+u32 a_course(RoutineCase& test) { return FIRST_COURSE + test.random(COURSES) * COURSE_BYTES; }
 
 void new_puff(RoutineCase& test) {
     new_one(test, seen_effect::SIZE);
@@ -99,14 +91,7 @@ void a_puff(RoutineCase& test) {
     set(test, seen_effect::colour, puff, test.random(test.chance(50) ? 0x1000000 : 0x202020));
 }
 
-u32 a_flash_course(RoutineCase& test) {
-    if (test.chance(30)) return GROWING_FLASH;
-    set(test, flash_course::brightens, MADE_UP_COURSE, test.random(5));
-    set(test, flash_course::lasts, MADE_UP_COURSE, test.random(12));
-    set(test, flash_course::gain, MADE_UP_COURSE, test.random(0x1000000));
-    set(test, flash_course::loss, MADE_UP_COURSE, test.random(0x404040));
-    return MADE_UP_COURSE;
-}
+u32 a_flash_course(RoutineCase& test) { return FIRST_FLASH + test.random(FLASHES) * FLASH_BYTES; }
 void new_flash(RoutineCase& test) {
     new_one(test, seen_effect::SIZE);
     test.argument(2, test.random(1000));

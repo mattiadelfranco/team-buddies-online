@@ -26,6 +26,11 @@ V3 place_of(u32 the_item) {
 }
 
 // ---------------------------------------------------------------- a weapon
+int weapon_it_is(u32 the_item) {
+    const u32 its_toy = item::type(the_item);
+    return toy::kind(its_toy) == toy::WEAPON ? (int)toy::number(its_toy) : NO_WEAPON;
+}
+
 // It turns round its own middle, not round the point its model is made from. Its first part's place in the model is then
 // added as the camera sees it, so that a weapon is always as far to that side of the picture (ENG 800A1960)
 Place turning_on_itself(const Place& place, u32 its_mesh, const SceneCamera& camera) {
@@ -106,7 +111,7 @@ void add_items(const Scene& scene, Drawing& drawing) {
             add_power_up(thing.at, solid, watcher, drawing);
             add_what_is_under_power_up(on_ground, place_of(thing.at), halo_of(solid));
         } else {
-            for (const PlacedPart& part : parts_of_item(thing.at, scene.camera)) add_part(part, NO_WEAPON, drawing);
+            for (const PlacedPart& part : parts_of_item(thing.at, scene.camera)) add_part(part, weapon_it_is(thing.at), drawing);
             const bool lies_there = thing::skeleton(thing.at) && !(item::state(thing.at) & item::IN_AIR);
             if (lies_there) add_halo(on_ground, place_of(thing.at), hex(HALO_OF_WEAPON), HALO_ROUND_WEAPON);
         }

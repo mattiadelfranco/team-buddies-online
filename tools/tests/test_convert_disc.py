@@ -42,6 +42,22 @@ def bank(samples):
     return rows + body
 
 
+def files_together(files):
+    """A "BIND": files put together, each with its name."""
+    rows, body = b"", b""
+    for number, data in enumerate(files):
+        rows += struct.pack("<32sII", b"FILE%d" % number, 8 + 40 * len(files) + len(body), len(data))
+        body += data.ljust((len(data) + 3) // 4 * 4 + 4, b"\0")
+    return b"BIND" + struct.pack("<I", len(files)) + rows + body
+
+
+FIRST_LEVEL = 513
+LOBBY = FIRST_LEVEL + 33                            # the one that stays as it is
+LEVELS = [level for level in range(FIRST_LEVEL, FIRST_LEVEL + 46) if level != LOBBY]
+LEVEL_FILES = [b"ground", b"pictures", b"models!!", b"places", b"terrain", b"edges", b"kinds"]
+for level in LEVELS:
+    ENTRIES[level] = files_together(LEVEL_FILES)
+ENTRIES[LOBBY] = files_together(LEVEL_FILES)
 ENTRIES[424] = bank([(11025, BLOCK_THAT_ENDS), (8000, BLOCK_THAT_REPEATS)])
 
 
@@ -80,7 +96,10 @@ TABLES = {                                          # of program_tables.cpp: fil
                ("colour_of_debris", 0x800B28F0, "I", 62),
                ("footings", 0x800BD918, "H", 44),
                ("surprises", 0x800B29F8, "B", 8)],
-    "map": [("sides_of_parted_body", 0x80053E24, "H", 3), ("middle_of_hidden_crate", 0x80053E2C, "h", 3)],
+    "map": [("sides_of_parted_body", 0x80053E24, "H", 3), ("middle_of_hidden_crate", 0x80053E2C, "h", 3),
+            ("sun_towards", 0x800B57D8, "h", 3), ("sun_colour", 0x800B57D0, "h", 3), ("shade", 0x800B57E0, "h", 3)],
+    "teams": [("orders_of_four", 0x800B580C, "B", 96), ("orders_of_two", 0x800B586C, "B", 8)],
+    "effects": [("puffs", 0x800BC90C, "I", 60), ("flashes", 0x800BC8CC, "I", 12)],
 }
 
 
@@ -186,12 +205,24 @@ class ConvertDisc(unittest.TestCase):
     def test_every_entry_as_it_is_and_the_list(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
         for number, entry in enumerate(ENTRIES):
-            self.assertEqual(self.read("entries/%04d.bin" % number), entry)
+            if number not in LEVELS:
+                self.assertEqual(self.read("entries/%04d.bin" % number), entry)
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 7")
+        self.assertEqual(lines[0], "TBDATA 9")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])
+
+    def test_a_level_without_how_its_map_is_laid_out(self):
+        self.assertEqual(self.convert(self.disc()), 0, self.said)
+        for number in LEVELS:                       # but for the empty bytes after the last of the files
+            self.assertEqual(self.read("entries/%04d.bin" % number), files_together(LEVEL_FILES[:3])[:-4])
+
+    def test_a_damaged_level(self):
+        for damaged in (b"", b"BIND", files_together(LEVEL_FILES[:6]), files_together(LEVEL_FILES)[:300]):
+            entries = [*ENTRIES[:FIRST_LEVEL], damaged, *ENTRIES[FIRST_LEVEL + 1:]]
+            self.assertEqual(self.convert(self.disc(dat=archive(entries))), DISC_FAILED)
+            self.assertIn("level", self.said)
 
     def test_sounds(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)

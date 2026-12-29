@@ -16,11 +16,17 @@ constexpr char FOLDER[] = "game_data";
 constexpr char LIST[] = "files.txt";
 
 // Goes up with every change to what the converter writes: the data made by another version is made again
-constexpr int VERSION = 7;
+constexpr int VERSION = 9;
 
 inline std::string first_line_of_list() { return "TBDATA " + std::to_string(VERSION) + "\n"; }
 
-// A file of BUDDIES.DAT, the disc's archive, as the disc has it: the game knows them by their numbers
+// The levels are files of BUDDIES.DAT, a map each. The converter leaves out how the map is laid out: that is in texts of this
+// repository (levels/), but for the lobby, a map that nothing opens
+constexpr uint32_t FIRST_LEVEL = 513, MAPS = 46, LOBBY = 33;
+inline bool is_laid_out_by_text(uint32_t map) { return map < MAPS && map != LOBBY; }
+inline bool is_level(uint32_t number) { return number >= FIRST_LEVEL && is_laid_out_by_text(number - FIRST_LEVEL); }
+
+// A file of BUDDIES.DAT, the disc's archive, as the disc has it but for the levels: the game knows them by their numbers
 inline std::string entry_name(uint32_t number) {
     char name[32];
     std::snprintf(name, sizeof name, "entries/%04u.bin", (unsigned)number);

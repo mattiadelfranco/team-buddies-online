@@ -1,7 +1,7 @@
 // map_names.cpp - what the maps of the battles are called, in capitals and in the player's language, Latin-1. Most have the name
 // that a level of the disc has in its lists of names; the maps made for battles have none there, and theirs are here.
 #include "map_names.h"
-#include "game/console/psx.h"
+#include "game/data/disc_texts.h"
 #include <algorithm>
 #include <vector>
 
@@ -30,7 +30,7 @@ std::string name_of_disc_map(int map, int language) {
         if (own.map == map) return own.in[language];
     for (const LevelsName& one : AS_A_LEVEL) {
         if (one.map != map) continue;
-        const std::vector<std::string> names = cd_level_titles(language);
+        const std::vector<std::string> names = disc_texts::level_names(language);
         if ((size_t)one.level < names.size()) return in_two_lines(names[(size_t)one.level]);
     }
     return {};

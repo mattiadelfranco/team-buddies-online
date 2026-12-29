@@ -335,11 +335,11 @@ int hd_arm_of_vehicle(u32 hash, u32 object) {
 }
 bool hd_arm_textured(int which) { return s_arms[(size_t)which].loose || s_arms[(size_t)which].solid.picture; }
 
-int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by) {
+int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int of_weapon) {
     static std::unordered_map<u64, int> s_painted;
     if (which >= 0 && s_arms[(size_t)which].world) return which;
     const int held = hd_buddy_weapon(object);
-    const WeaponLook* look = held < 0 && fired_by >= 0 ? weapon_set_look_of(fired_by) : weapon_set_look(mesh, held);
+    const WeaponLook* look = held < 0 && of_weapon >= 0 ? weapon_set_look_of(of_weapon) : weapon_set_look(mesh, held);
     if (!look) return which;
     // A mesh the port has no drawing for is a shot in flight, which the scene draws (scene_shots.cpp): only a drawing of
     // the set's own for that mesh takes its place, there is nothing to colour.

@@ -1,9 +1,13 @@
 // battle_list.cpp - the battles there are to choose from: the game's maps, from the table BATTLE SELECT reads on the disc,
 // and the custom levels. It needs the disc alone, not the game running: the launcher has the list from the run that makes
-// the maps' pictures too (cdrom.cpp cd_map_pictures), so that a battle can be chosen before the game is started.
+// the maps' pictures too (launcher_files.h), so that a battle can be chosen before the game is started.
 #include "battle_list.h"
 #include "battle_setup.h"
 #include "game/console/psx.h"
+#include "game/data/archive.h"
+#include "game/data/battle_maps.h"
+#include "game/data/disc_files.h"
+#include "game/data/disc_texts.h"
 #include "shared/tbmap.h"
 #include <algorithm>
 
@@ -15,7 +19,8 @@ constexpr size_t WORD = 4;
 constexpr u32 MAPS_IN_TABLE = 46;
 
 std::vector<std::vector<BattleOffered>> read_table() {
-    const std::vector<u8> table = cd_battle_table();
+    std::vector<u8> table;
+    disc_file(archive::BATTLES, table);
     const auto half = [&](size_t at) { return at + 2 <= table.size() ? (u32)(table[at] | table[at + 1] << 8) : 0; };
     if (half(2) != MAPS_IN_TABLE) {
         plog("battle list: the disc's table of battles does not read as one\n");
@@ -96,7 +101,7 @@ std::string map_line(u32 map, const std::vector<BattleOffered>& battles) {
 // What the rows of BATTLE SELECT say, in English (the launcher has them in its own languages), and what they stand for
 std::string words_line() {
     constexpr size_t FIRST_LENGTH = 160, FIRST_TOYS = FIRST_LENGTH + BATTLE_LENGTHS, TOYS = 25;   // of the text's lines
-    const std::vector<std::string> text = cd_text_lines(0);
+    const std::vector<std::string> text = disc_texts::lines(0);
     if (text.size() < FIRST_TOYS + TOYS) return "";
     std::vector<std::string> lengths, seconds, toys, points;
     for (u32 i = 0; i < BATTLE_LENGTHS; i++) {
@@ -112,8 +117,8 @@ std::string words_line() {
 }  // namespace
 
 std::vector<BattleOffered> battles_offered(u32 map) {
-    if (const tbmap::Map* level = cd_custom_level(map)) return battles_of_level(*level);
-    if (const int made_from = cd_made_from(map); made_from >= 0) return battles_of_made((u32)made_from);
+    if (const tbmap::Map* level = battle_maps::custom_level(map)) return battles_of_level(*level);
+    if (const int made_from = battle_maps::made_from(map); made_from != battle_maps::NONE) return battles_of_made((u32)made_from);
     return map < maps_of_disc().size() ? maps_of_disc()[map] : std::vector<BattleOffered>{};
 }
 
@@ -127,7 +132,7 @@ std::string battle_list_lines() {
         const std::vector<BattleOffered> battles = battles_offered(map);
         if (battles.empty()) continue;
         maps += map_line(map, battles);
-        const tbmap::Map* level = cd_custom_level(map);
+        const tbmap::Map* level = battle_maps::custom_level(map);
         if (!level) continue;
         const std::string number = std::to_string(map);
         names += number + "=" + in_a_line(level->name) + "/" + level->id + "|";

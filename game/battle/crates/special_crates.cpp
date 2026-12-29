@@ -8,6 +8,9 @@
 #include "game/battle/teams/teams.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/memory/unit_places.h"
+#include "game/battle/ai/ai.h"
+#include "game/battle/map/ground.h"
 #include "game/battle/models/figures.h"
 #include "game/battle/rules/rules.h"
 #include "shared/team_colours.h"
@@ -23,16 +26,6 @@ const u32 BALL_PLACES = ra(0x8011958Cu);             // u16: how many the battle
 const u32 LAST_TAKEN = ra(0x8011A370u);              // the place that was taken last
 const u32 WAIT = ra(0x8011A374u);                    // s32: steps until the next one may come
 constexpr u32 MAP_WITH_SPECIAL_CRATES = 4;           // the mission's
-
-
-
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
-const u32 ROUTINE_FIRST_UNIT = ra(0x800E38E8u), ROUTINE_NEXT_UNIT = ra(0x800E3D7Cu);   // of all; after the last the first again
-const u32 ROUTINE_MIND_SEES = ra(0x800CD3D4u);       // (a mind, a crate)
-const u32 ROUTINE_ZONES_AT = ra(0x800EC824u);        // (-> a place, where to list them): how many sensors' zones it is in
-
-const u32 ROUTINE_MAKE_CRATER = ra(0x800AC1F0u);     // (-> a place, how wide, how deep, how much it hurts)
-const u32 ROUTINE_FIND_TOUCHED = ra(0x8006CA58u);    // (kinds of thing, a body, where to list them): how many it touches
 
 using shots::Vector;
 
@@ -57,12 +50,12 @@ void set_ball_body(u32 ball, u32 radius) {
 
 // ---------------------------------------------------------------- how it moves
 // As it hits the ground it comes back up with a quarter of its speed, its way turned a little by chance
-void bounce(CPU* c, u32 ball) {
+void bounce(u32 ball) {
     constexpr u32 LANDS = 24, LOUDNESS = 3000;
     constexpr u32 MOST_TURN = 64;                    // to each side
     const u32 place = place_of(ball);
     crate::speed_y.set(ball, (s16)(-(crate::speed_y(ball) * 1024) >> 12));
-    crate::y.set(ball, (s16)call_game(c, ROUTINE_GROUND_HEIGHT, place));
+    crate::y.set(ball, (s16)terrain::ground_under(ball));
     const u32 chance = maths::random_number();
     const Flat turn = direction_at((chance & (2 * MOST_TURN - 1)) - MOST_TURN);
     const s32 speed_z = crate::speed_z(ball);
@@ -96,12 +89,12 @@ void stay_on_map(u32 ball) {
     stop_at_edge(ball, crate::z, crate::speed_z, z);
 }
 
-void fall_or_lie(CPU* c, u32 ball) {
+void fall_or_lie(u32 ball) {
     constexpr s32 HARD = 4096;                       // it comes down faster than that
     const s32 speed = crate::speed_y(ball);
     if (speed > HARD) {
         const s32 comes_to = crate::y(ball) + (speed >> 6);
-        if ((s32)call_game(c, ROUTINE_GROUND_HEIGHT, place_of(ball)) < comes_to) bounce(c, ball);
+        if (terrain::ground_under(ball) < comes_to) bounce(ball);
     } else if (speed == 0 && setup::map(MATCH_SETUP) == MAP_WITH_SPECIAL_CRATES) {
         if (!(crate::state(ball) & crate::LOOSE)) light(ball);
     }
@@ -110,12 +103,10 @@ void fall_or_lie(CPU* c, u32 ball) {
 // ---------------------------------------------------------------- the goals
 // A goal counts when it comes in, not for as long as it lies there; but once more as it bursts
 void look_for_goals(CPU* c, u32 ball) {
-    constexpr u32 ROOM = 8;                          // for two; the others have a place of their own (zone_here_place)
     if (crate::state(ball) & crate::CARRIED) return;
-    const StackRoom room(c, ROOM);
-    const u32 zones = room.address();
-    for (u32 left = call_game(c, ROUTINE_ZONES_AT, place_of(ball), zones); left; left--) {
-        const u32 goal = mem_read32(zone_here_place(zones, (left - 1) * 4));
+    const std::vector<u32> zones = rules::zones_at(place_of(ball));
+    for (auto last_first = zones.rbegin(); last_first != zones.rend(); ++last_first) {
+        const u32 goal = *last_first;
         if (sensor::mode(goal) != sensor::GOAL || !special_crate::team(ball)) continue;
         const bool is_new = goal != special_crate::last_goal(ball);
         if (is_new || (s32)special_crate::steps_left(ball) <= 0) rules::ball_in_goal(c, goal, ball);
@@ -126,21 +117,16 @@ void look_for_goals(CPU* c, u32 ball) {
 // ---------------------------------------------------------------- its fuse
 void burst(CPU* c, u32 ball) {
     constexpr u32 BANG = 20;
-    constexpr u32 MARK = 2560, CRATER = 1280, DEPTH = 2000;
+    constexpr u32 MARK = 2560;
+    constexpr s32 BURNT = 1280, HOW_DARK = 2000, NOT_DUG_OUT = 0;
     constexpr u32 REACH = 2560;
     constexpr u32 REACHED = 1u << KIND_UNIT | 1u << KIND_CRATE | 1u << KIND_TOY | 1u << KIND_VEHICLE | 1u << KIND_SCENERY;
     const u32 place = place_of(ball);
     sounds::play_of_vehicle(BANG, place);
     effects::make_mark_at(effects::take_small_effect(), place, MARK, 0);
-    call_game(c, ROUTINE_MAKE_CRATER, place, CRATER, DEPTH, 0);
+    terrain::make_crater(shots::vector_at(place), BURNT, HOW_DARK, NOT_DUG_OUT);
     set_ball_body(ball, REACH);      // it hits all that is within reach
-    const StackRoom room(c, TOUCHES_MOST * 4);
-    const u32 touched = room.address();
-    const u32 count = call_game(c, ROUTINE_FIND_TOUCHED, REACHED, ball + crate::BODY, touched);
-    for (u32 i = 0; i < count; i++) {
-        const u32 one = mem_read32(touched + i * 4);
-        type_of_thing(one).be_hit(c, one, ball);
-    }
+    for (const u32 one : physics::things_touching(REACHED, ball + crate::BODY)) type_of_thing(one).be_hit(c, one, ball);
 }
 
 // The end of the fuse, lower and lower as it burns down
@@ -176,10 +162,10 @@ void show_fuse(CPU* c, u32 ball) {
     }
 }
 
-void burn(CPU* c, u32 ball) {
+void burn(u32 ball) {
     if (is_lit(ball)) {
         special_crate::steps_left.set(ball, special_crate::steps_left(ball) - 1);
-    } else if (!call_game(c, ROUTINE_FIRST_UNIT)) {  // no one is left to light it
+    } else if (!first_of(buddy_places())) {          // no one is left to light it
         special_crate::steps_left.set(ball, 1);
         light(ball);
     }
@@ -292,10 +278,10 @@ void set_holder(CPU* c, u32 ball, u32 holder) {
 }
 
 bool step(CPU* c, u32 ball) {
-    fall_or_lie(c, ball);
+    fall_or_lie(ball);
     stay_on_map(ball);
     crates::move(c, ball);
-    burn(c, ball);
+    burn(ball);
     look_for_goals(c, ball);
     const bool goes_on = (s32)special_crate::steps_left(ball) > 0;
     if (goes_on) show_fuse(c, ball);
@@ -303,12 +289,12 @@ bool step(CPU* c, u32 ball) {
     return goes_on;
 }
 
-void tell_minds(CPU* c, u32 ball) {
-    const u32 first_unit = call_game(c, ROUTINE_FIRST_UNIT);
+void tell_minds(u32 ball) {
+    const u32 first_unit = first_of(buddy_places());
     u32 one = first_unit;
     while (one) {
-        call_game(c, ROUTINE_MIND_SEES, one + unit::MIND, ball);
-        one = call_game(c, ROUTINE_NEXT_UNIT, one);
+        ai::watch_crate(one + unit::MIND, ball);
+        one = next_of(buddy_places(), one);
         if (one == first_unit) break;
     }
 }
@@ -332,4 +318,4 @@ u32 special_crate_time(CPU*) { return steps_left(); }                           
 u32 special_crate_team(CPU* c) { return special_crate::team(c->r[4]); }              // GAME 800EB2AC
 void special_crate_throw(CPU* c) { crates::fly_off(c, c->r[4], (u16)c->r[5], (s16)c->r[6], (s16)c->r[7]); } // GAME 800EB2B8, as any crate
 void special_crate_set_holder(CPU* c) { set_holder(c, c->r[4], c->r[5]); }           // GAME 800EB2E4
-void special_crate_tell_minds(CPU* c) { tell_minds(c, c->r[4]); }                    // GAME 800EB754
+void special_crate_tell_minds(CPU* c) { tell_minds(c->r[4]); }                       // GAME 800EB754

@@ -1,5 +1,6 @@
 """What many vehicles have: wheels, tracks, the opening a Buddy sits in, guns."""
 import math
+from hd_arms import cross, sub
 from shapes.palette import DARK, HULL, IRON, PALE, RUBBER, STEEL, TYRE, flat
 from shapes.solid import Row, along, around, block, rounded, slab, turned_on
 
@@ -65,3 +66,10 @@ def cannon(y, start, neck, end, r, half, bore, wide=None, apart=0, look=HULL, ba
 def mouth(at, bore):
     """The black hole of a gun that looks ahead and ends at `at`"""
     return turned_on(flat(DARK), "z", at, [(-8, bore), (1.5, bore)])
+
+
+def lying_on(look, outline, a, b, c, thick=6):
+    """A mark seen from above as an outline [(x, z)...], on the plane through three points"""
+    n = cross(sub(b, a), sub(c, a))
+    height = lambda x, z: a[1] - (n[0] * (x - a[0]) + n[2] * (z - a[2])) / n[1]
+    return slab(flat(look), "y", outline, -30, thick).each(lambda p: (p[0], p[1] + height(p[0], p[2]), p[2]), lambda w: w)
