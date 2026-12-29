@@ -1,0 +1,95 @@
+// thing_pictures_test.cpp - test harness: the pictures of a battle's things (game/battle/pictures/thing_pictures.h) beside the
+// same ones in the console's video memory, dot by dot and colour by colour. It goes when nothing reads them there any more.
+#include "game/battle/memory/game_records.h"
+#include "game/battle/pictures/thing_pictures.h"
+#include "game/console/psx.h"
+#include "game/recompiled/region.h"
+#include <unordered_map>
+#include <vector>
+
+namespace {
+
+using thing_pictures::Picture;
+
+const u32 PICTURES = ra(0x80049964u), PICTURE_COUNT = ra(0x8004CCD8u);   // named_picture; u16
+const u32 PALETTES = ra(0x8004815Cu);                                    // palette
+constexpr u32 NAME_LETTERS = 8, VIDEO_MEMORY_WIDE = 1024;
+
+std::string name_in_memory(u32 record) {
+    std::string name;
+    for (u32 i = 0; i < NAME_LETTERS && mem_read8(record + i); i++) name += (char)mem_read8(record + i);
+    return name;
+}
+
+u16 video_memory(u32 x, u32 y) { return gpu_vram_shared()[y * VIDEO_MEMORY_WIDE + x]; }
+
+// Which picture has each word of the video memory: the last one that was put there. Three of those that every battle reads,
+// which nothing draws (DEBUG, GOX, YES), lie partly under others: the disc's files give them the same places
+class Owners {
+public:
+    void take(u32 record, u32 words, u32 rows) {
+        for (u32 y = 0; y < rows; y++)
+            for (u32 x = 0; x < words; x++) owner_[place(record, x, y)] = record;
+    }
+    bool has(u32 record, u32 word, u32 row) const {
+        const auto its = owner_.find(place(record, word, row));
+        return its != owner_.end() && its->second == record;
+    }
+
+private:
+    static u32 place(u32 record, u32 word, u32 row) {
+        return ((u32)named_picture::y(record) + row) * VIDEO_MEMORY_WIDE + (u32)named_picture::x(record) + word;
+    }
+    std::unordered_map<u32, u32> owner_;
+};
+
+u32 dots_in_word(u32 record) { return (named_picture::flags(record) & named_picture::DEPTH) == named_picture::COLOURS_16 ? 4 : 2; }
+
+u32 different_dots(const Picture& ours, u32 record, const Owners& owners) {
+    const u32 left = (u32)named_picture::x(record), top = (u32)named_picture::y(record), in_word = dots_in_word(record), bits = 16 / in_word;
+    u32 different = 0;
+    for (u32 y = 0; y < ours.height; y++)
+        for (u32 x = 0; x < ours.width; x++) {
+            if (!owners.has(record, x / in_word, y)) continue;
+            const u32 word = video_memory(left + x / in_word, top + y);
+            different += ours.dots[y * ours.width + x] != (word >> x % in_word * bits & ((1u << bits) - 1));
+        }
+    return different;
+}
+
+u32 different_colours(const Picture& ours, u32 record) {
+    const u32 table = PALETTES + (u32)named_picture::palette(record) * palette::SIZE;
+    u32 different = 0;
+    for (u32 i = 0; i < ours.colours.size(); i++)
+        different += ours.colours[i] != video_memory((u32)palette::x(table) + i % ours.colours_in_row, (u32)palette::y(table) + i / ours.colours_in_row);
+    return different;
+}
+
+} // namespace
+
+// bench.cpp, before every step: looked at again now and then, for neither copy is to change once the battle is loaded. The
+// battle is loaded in the first of the steps
+void thing_pictures_test(u32 step) {
+    constexpr u32 STEPS_BETWEEN = 100;
+    const u32 count = mem_read16(PICTURE_COUNT);
+    if (step % STEPS_BETWEEN != 1) return;
+    Owners owners;
+    std::vector<const Picture*> ours;
+    for (u32 i = 0; i < count; i++) {
+        const u32 record = PICTURES + i * named_picture::SIZE;
+        const std::string name = name_in_memory(record);
+        ours.push_back(thing_pictures::find(name));
+        if (!ours[i]) fatal("pictures test: %s is only in the video memory", name.c_str());
+        const u32 words = named_picture::wide(record);
+        if (ours[i]->width != words * dots_in_word(record) || (u8)ours[i]->height != named_picture::high(record))
+            fatal("pictures test: %s has another size, %u x %u", name.c_str(), ours[i]->width, ours[i]->height);
+        owners.take(record, words, ours[i]->height);
+    }
+    for (u32 i = 0; i < count; i++) {
+        const u32 record = PICTURES + i * named_picture::SIZE;
+        // the colours of one with 256 are never in the video memory
+        const u32 dots = different_dots(*ours[i], record, owners), colours = dots_in_word(record) == 4 ? different_colours(*ours[i], record) : 0;
+        if (dots || colours) fatal("pictures test: %s has %u other dots and %u other colours at step %u", ours[i]->name.c_str(), dots, colours, step);
+    }
+    plog("pictures test: step %u, all %u of the video memory are as ours, which are %u\n", step, count, thing_pictures::count());
+}

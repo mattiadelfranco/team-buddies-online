@@ -4,6 +4,7 @@
 #include "game/battle/memory/battle_storage.h"
 #include "game/data/disc_files.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 #include "figures.h"
@@ -34,10 +35,9 @@ template <class Look> void each_part_on_disc(u32 file_number, Look look) {
     battle_storage::give_back(file, battle_storage::ABOVE);
 }
 
-// A picture as the disc has it goes into the video memory -> its number among the battle's (named_picture)
+// A picture as the disc has it becomes one of the battle's -> its number among them
 inline u16 add_picture(CPU* c, const FilePart& part) {
-    const u32 ROUTINE_ADD_PICTURE = ra(0x80040BE4u); // (it, its name, how: ground_load.h, 0, how it is found again)
-    return (u16)call_game(c, ROUTINE_ADD_PICTURE, {part.at, part.name_at, 2, 0, 2});
+    return (u16)thing_pictures::add(c, {part.at, part.bytes, part.name_at}, thing_pictures::SeeThrough::ALL_BUT_BLACK);
 }
 
 // A model as the disc has it becomes one of the battle's -> its number among them
