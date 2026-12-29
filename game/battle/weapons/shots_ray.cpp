@@ -26,7 +26,7 @@ constexpr u32 STRUCK_BY_RAYS = 1 << KIND_UNIT | 1 << KIND_CRATE | 1 << KIND_VEHI
 constexpr u32 FIRE_11 = 11, VIOLET = 40, WIDE_68 = 68, DOWNWARDS = 76;
 
 u32 number_of(u32 the_shot) { return known_as(shot::type(the_shot), ShotAspect::BEHAVIOUR); }
-void hit(CPU* c, u32 one, u32 the_shot) { call_own(c, one, IS_HIT, the_shot); }
+void hit(CPU* c, u32 one, u32 the_shot) { type_of_thing(one).be_hit(c, one, the_shot); }
 void show(CPU* c, u32 which, u32 place_at) { effects::show_at(c, which, place_at, 0); }
 
 void show_bolt(u32 from, u32 to, u16 width, u32 look, bool moves_along = false) {
@@ -106,7 +106,7 @@ void strike(CPU* c, u32 ray, u32 prey) {
     hit(c, prey, ray);
     if (number != WIDE_68 && number != FIRE_11 && number != DOWNWARDS) return;
     const u32 still_there = shot::prey(ray);               // 0 if that was its end
-    if (still_there && call_own(c, still_there, PERSON) == 1 && life_left(still_there) != life_before)
+    if (still_there && type_of_thing(still_there).sort(c, still_there) == thing::UNIT && life_left(still_there) != life_before)
         show_hurt(c, still_there);
 }
 
@@ -216,7 +216,7 @@ void explode(CPU* c, u32 beam) {
     if (game_list::used(SHOTS_LIST) >= shots_most()) return;
     const u32 blast = make_blast(c, take_place(), true);
     if (!blast) return;
-    call_own(c, blast, LAUNCH, shot::type(beam), shot::owner(beam));
+    launch_blast(blast, shot::type(beam), shot::owner(beam));
     physics::put_middle_at(blast + thing::BODY, shot::place.at(beam, 0));
     set_reach(blast, shot_type::reach(shot::type(beam)));
     copy_place(shot::place.at(blast, 0), shot::place.at(beam, 0));

@@ -7,8 +7,8 @@
 //             third is what a unit does to a stunned one, to grab it
 //   a blast   an explosion, for the one step it lasts
 //   a puddle  what burns or freezes on the ground for a while where a shot came down
-// A kind is known by its table of routines (shot::routines). A record is made by its kind's own routine, then launched
-// through the table, stepped once for every step of the rules, and ended through the table.
+// Each kind has a type (shot_types.h), and its record the mark of that. A record is made and launched by its kind's own
+// functions, stepped once for every step of the rules, and ended.
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
 #include "game/battle/memory/lists.h"
@@ -16,21 +16,16 @@
 #include "game/recompiled/region.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/physics/physics.h"
+#include "shot_types.h"
 #include "shots.h"
 #include <algorithm>
 
 namespace shots {
 namespace {
 
-// ---- the list, and the kinds' tables
+// ---- the list
 const u32 LIST = ra(0x801198F8u);
 const u32 RECORDS_AT = ra(0x8011A690u);          // -> the record of the first place
-const u32 SHOT_ROUTINES = ra(0x800C7F44u);
-const u32 BLOW_ROUTINES = ra(0x800C81E4u);
-const u32 SECOND_BLOW_ROUTINES = ra(0x800C8134u); // the one of ENG 80065890
-const u32 THIRD_BLOW_ROUTINES = ra(0x800C8084u);  // the one of ENG 800627E0
-const u32 BLAST_ROUTINES = ra(0x800C833Cu);
-const u32 PUDDLE_ROUTINES = ra(0x800C8294u);
 
 constexpr u32 HIT_PART = 104;                    // where in a record the part begins that says what it hits with
 constexpr s32 ONE = 4096;                        // one, for a share
@@ -56,18 +51,10 @@ void clear_shot(u32 the_shot) {
     shot::trail.set(the_shot, 0);
 }
 
-u32 routines_of(BlowSort sort) {
-    switch (sort) {
-    case BlowSort::SECOND: return SECOND_BLOW_ROUTINES;
-    case BlowSort::THIRD: return THIRD_BLOW_ROUTINES;
-    default: return BLOW_ROUTINES;
-    }
-}
-
 // what an explosion and a puddle have in common
-u32 make_round(CPU* c, u32 one, bool battle_knows, u32 routines) {
+u32 make_round(CPU* c, u32 one, bool battle_knows, const Shot& type) {
     make(c, one, battle_knows);
-    shot::routines.set(one, routines);
+    shot::routines.set(one, type.mark);
     if (!one) return 0;
     shot::model.set(one, 0);
     shot::shape.set(one, shot::SPHERE);
@@ -124,14 +111,12 @@ u32 take_place() {
 
 void give_back_place(u32 the_shot) { lists::give_back(LIST, (u32)(s32)shot::number(the_shot)); }
 
-// (A shot that could not be launched is ended at once, and yet given back. A launch never fails, so no one sees it.)
 u32 make_and_launch(CPU* c, u32 type, u32 shooter) {
     if (!type) return 0;
     const u32 the_shot = take_place();
     if (!the_shot) return 0;
     make(c, the_shot, true);
-    const bool launched = call_own(c, the_shot, LAUNCH, type, shooter);
-    if (!launched) call_own(c, the_shot, END, END_FOR_GOOD);
+    launch(the_shot, type, shooter);
     return the_shot;
 }
 
@@ -140,15 +125,15 @@ void step_every_shot(CPU* c) {
     while (number != game_list::END) {
         const u32 the_shot = record_of(number);
         number = game_list::next(LIST, number);   // before the step, which may free the place
-        const bool goes_on = call_own(c, the_shot, STEP);
-        if (!goes_on) call_own(c, the_shot, END, END_FOR_GOOD);
+        const bool goes_on = type_of_shot(the_shot).step(c, the_shot);
+        if (!goes_on) type_of_shot(the_shot).end(c, the_shot, true);
     }
 }
 
-// The game makes one even without a place for it, and then writes its table's address where no record is.
+// The game makes one even without a place for it, and then writes its type's mark where no record is.
 u32 make(CPU* c, u32 the_shot, bool battle_knows) {
     lists::begin_thing(c, the_shot, battle_knows);
-    shot::routines.set(the_shot, SHOT_ROUTINES);
+    shot::routines.set(the_shot, SHOT.mark);
     if (!the_shot) return 0;
     clear_shot(the_shot);
     shot::age.set(the_shot, 0);
@@ -159,7 +144,7 @@ u32 make(CPU* c, u32 the_shot, bool battle_knows) {
 u32 make_unused(CPU* c, u32 the_shot) {
     lists::make_bare(the_shot);
     physics::make_new(the_shot + HIT_PART);
-    shot::routines.set(the_shot, SHOT_ROUTINES);
+    shot::routines.set(the_shot, SHOT.mark);
     if (the_shot) clear_shot(the_shot);
     return the_shot;
 }
@@ -167,17 +152,17 @@ u32 make_unused(CPU* c, u32 the_shot) {
 u32 make_blow(CPU* c, u32 blow, bool battle_knows, BlowSort sort) {
     make(c, blow, battle_knows);
     if (blow) shot::model.set(blow, 0);
-    shot::routines.set(blow, routines_of(sort));
+    shot::routines.set(blow, blow_of(sort).mark);
     return blow;
 }
 
-u32 make_blast(CPU* c, u32 blast, bool battle_knows) { return make_round(c, blast, battle_knows, BLAST_ROUTINES); }
+u32 make_blast(CPU* c, u32 blast, bool battle_knows) { return make_round(c, blast, battle_knows, BLAST); }
 
-u32 make_puddle(CPU* c, u32 puddle, bool battle_knows) { return make_round(c, puddle, battle_knows, PUDDLE_ROUTINES); }
+u32 make_puddle(CPU* c, u32 puddle, bool battle_knows) { return make_round(c, puddle, battle_knows, PUDDLE); }
 
 // While it ends, a record is a plain shot, whatever it was.
 void end(CPU* c, u32 the_shot, bool free_its_place) {
-    shot::routines.set(the_shot, SHOT_ROUTINES);
+    shot::routines.set(the_shot, SHOT.mark);
     stop_drawing(c, the_shot);
     lists::take_out_of_battle(c, the_shot);
     lists::end_thing(c, the_shot);

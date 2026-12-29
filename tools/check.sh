@@ -136,6 +136,14 @@ TWICE=$(sh tools/sources.sh game sdl | sed 's|.*/||' | sort | uniq -d)
 [ -z "$TWICE" ] || fail "two sources with one name: $TWICE"
 check game "-Ithird_party/SDL3/include -I." $(sh tools/sources.sh game sdl)
 
+echo "=== what the game's code calls is declared where it is written"
+# Windows offers a routine (CPU*) to the game's code only when its file includes the declaration, which has REC_API
+UNDECLARED=$(sh tools/sources.sh game sdl | tr ' ' '\n' | xargs grep -l '(CPU\*' | xargs -n 1 -P "$JOBS" sh -c \
+    '$CXX $CFLAGS -Wno-error -Wmissing-declarations -Wmissing-prototypes -Ithird_party/SDL3/include -I. "$1" 2>&1' _ \
+    | grep -A 1 'no previous' | grep '(CPU' || true)
+[ -z "$UNDECLARED" ] || fail "include the family's NAME_routines.h:
+$UNDECLARED"
+
 mkdir "$TMP/module"
 printf '#pragma once\n#include "routines.h"\n' > "$TMP/module/rec_funcs.h"
 check "the game without the recompiled code" "-DTB_ENGINE -Ithird_party/SDL3/include -I. -Igame/recompiled -I$TMP/module" \

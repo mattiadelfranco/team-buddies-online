@@ -6,6 +6,10 @@
 // a team too.
 #include "game/battle/memory/game_records.h"
 #include "teams.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/map/ground.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/buddies/units.h"
 #include "shared/team_colours.h"
@@ -13,11 +17,6 @@
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_COLOUR_PAD = ra(0x800A7AB0u);      // (a pad, a colour): the ground under it is drawn in it
-const u32 ROUTINE_SQUARE_MIDDLE = ra(0x800E939Cu);   // (a pad, where to write the place, the square)
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect
-const u32 ROUTINE_SHOW_ICON = ra(0x80086228u);       // (an effect, -> a place, 0, its kind, size, icon, colour, 0)
 const u32 TEAM_ROUTINES = ra(0x800536D8u);           // the game's table of a team's routines
 
 constexpr u32 NO_SQUARE = ~0u;
@@ -26,7 +25,7 @@ constexpr s16 GHOSTS_FOR_EVER = -1, LAST_BOAST_AT_START = 32000;
 
 void give_pad(CPU* c, u32 a_team, u32 a_pad) {
     pad::team.set(a_pad, a_team);
-    call_game(c, ROUTINE_COLOUR_PAD, a_pad, team::colour(a_team));
+    terrain::colour_pad(c, a_pad, team::colour(a_team));
 }
 
 // Puts another team in a list of teams. -> false: there is no place
@@ -43,14 +42,15 @@ void nobodys_enemy_any_more(u32 a_team) {
 
 // An icon rises over the team's pad: from now on it builds what it likes
 void show_free_build(CPU* c, u32 a_pad) {
-    constexpr u32 PAD_MIDDLE = 4, HEIGHT = 256, RISING = 11, SIZE = 512, ICON = 41, GREY = 0x808080;
+    constexpr u32 PAD_MIDDLE = 4, HEIGHT = 256, GREY = 0x808080;
+    constexpr s32 SIZE = 512;
+    constexpr u8 ICON = 41;
     const StackRoom room(c, position::SIZE);
     const u32 place = room.address();
-    call_game(c, ROUTINE_SQUARE_MIDDLE, a_pad, place, PAD_MIDDLE);
-    position::y.set(place, (s16)(call_game(c, ROUTINE_GROUND_HEIGHT, place) - HEIGHT));
+    crates::square_middle(a_pad, place, PAD_MIDDLE);
+    position::y.set(place, (s16)(view_ours::height_under(shots::vector_at(place)) - HEIGHT));
     position::half_6.set(place, 0);                          // no one reads it; the game copied along what lay there
-    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-    call_game(c, ROUTINE_SHOW_ICON, {effect, place, 0, RISING, SIZE, ICON, GREY, 0});
+    effects::make_cloud_at(effects::take_effect(), place, 0, {effects::DARK_RING, SIZE, ICON, GREY, 0});
 }
 
 }  // namespace

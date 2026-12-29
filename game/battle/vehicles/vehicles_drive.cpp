@@ -13,7 +13,6 @@ using shots::vector_at;
 
 namespace {
 
-const u32 FOUR_WHEELS_ROUTINES = ra(0x800C6C24u), TWO_WHEELS_ROUTINES = ra(0x800C6D04u), TRACKED_ROUTINES = ra(0x800C6DE4u);
 
 // ---------------------------------------------------------------- the parts of steer_four_wheels()
 // Its engine and its brake. At its top speed neither does anything
@@ -111,17 +110,13 @@ void set_grip(u32 the_vehicle, const Grip& grip) {
 u32 make_four_wheels(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     constexpr s16 BEHIND_MIDDLE = -235;
     make_moving(c, the_vehicle, number, place);
-    vehicle::routines.set(the_vehicle, FOUR_WHEELS_ROUTINES);
+    vehicle::routines.set(the_vehicle, ON_FOUR_WHEELS.mark);
     vehicle::front_turned.set(the_vehicle, 0);
     shots::set(vehicle::from_middle, the_vehicle, {0, 0, BEHIND_MIDDLE});
     set_grip(the_vehicle, {3000, 500, 3000, 200});
     return the_vehicle;
 }
 
-// END
-void end_four_wheels(CPU* c, u32 the_vehicle, bool free_its_place) { end_as(c, the_vehicle, FOUR_WHEELS_ROUTINES, end_moving, free_its_place); }
-
-// STEERS
 void steer_four_wheels(u32 the_vehicle) {
     constexpr u32 NOT_DRIVEN = 76;               // its number: a helicopter that has come down
     const u32 type = vehicle::type(the_vehicle);
@@ -136,7 +131,6 @@ void steer_four_wheels(u32 the_vehicle) {
     vehicle::wheel_angle.set(the_vehicle, 1, (u16)front);
 }
 
-// TURN_RADIUS
 void turn_radius_of_wheels(u32 the_vehicle) {
     vehicle::turning_radius.set(the_vehicle, vehicle_type::turn_radius(vehicle::type(the_vehicle)));
 }
@@ -144,22 +138,19 @@ void turn_radius_of_wheels(u32 the_vehicle) {
 // ------------------------------------------------------------------ on two wheels, one before the other
 u32 make_two_wheels(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     make_four_wheels(c, the_vehicle, number, place);
-    vehicle::routines.set(the_vehicle, TWO_WHEELS_ROUTINES);
+    vehicle::routines.set(the_vehicle, ON_TWO_WHEELS.mark);
     set_grip(the_vehicle, {3000, 1500, 6000, 400});
     return the_vehicle;
 }
 
-// END
-void end_two_wheels(CPU* c, u32 the_vehicle, bool free_its_place) { end_as(c, the_vehicle, TWO_WHEELS_ROUTINES, end_four_wheels, free_its_place); }
-
-// STEERS: only the first of its wheels turns.
+// Only the first of its wheels turns.
 void steer_two_wheels(u32 the_vehicle) {
     steer_four_wheels(the_vehicle);
     vehicle::wheel_angle.set(the_vehicle, 0, vehicle::front_turned(the_vehicle));
     vehicle::wheel_angle.set(the_vehicle, 1, 0);
 }
 
-// FIND_AXES: its turn, from its two wheels: it never leans aside.
+// Its turn, from its two wheels: it never leans aside.
 void find_axes_of_two_wheels(u32 the_vehicle) {
     const Vector front = vector_at(vehicle::wheel_place(the_vehicle, 0)), back = vector_at(vehicle::wheel_place(the_vehicle, 1));
     const Vector to_the_front = {front.x - back.x, front.y - back.y, front.z - back.z};
@@ -172,7 +163,7 @@ void find_axes_of_two_wheels(u32 the_vehicle) {
 u32 make_tracked(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     constexpr u32 DRAWS_THEM_IN = 81;            // the number of the weapon that BOMBER has beside its own
     make_moving(c, the_vehicle, number, place);
-    vehicle::routines.set(the_vehicle, TRACKED_ROUTINES);
+    vehicle::routines.set(the_vehicle, ON_TRACKS.mark);
     set_grip(the_vehicle, {3000, 800, 4000, 300});
     for (u32 side = 0; side < 2; side++) {
         tracked::at.set(the_vehicle, side, 0);
@@ -182,10 +173,7 @@ u32 make_tracked(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     return the_vehicle;
 }
 
-// END
-void end_tracked(CPU* c, u32 the_vehicle, bool free_its_place) { end_as(c, the_vehicle, TRACKED_ROUTINES, end_moving, free_its_place); }
-
-// STEERS: it turns by driving one track harder than the other, so on the spot too.
+// It turns by driving one track harder than the other, so on the spot too.
 void steer_tracks(u32 the_vehicle) {
     const u32 type = vehicle::type(the_vehicle), wishes = vehicle::controls(the_vehicle);
     const s32 drive = drive_of_tracks(the_vehicle, type);
@@ -198,13 +186,13 @@ void steer_tracks(u32 the_vehicle) {
     for (u32 side = 0; side < 2; side++) turn_track(the_vehicle, side);
 }
 
-// TURN_RADIUS: from how fast it goes and how far it turns in a step.
+// From how fast it goes and how far it turns in a step.
 void turn_radius_of_tracks(u32 the_vehicle) {
     const s32 chord = chord_of(vehicle_type::steering(vehicle::type(the_vehicle)));
     vehicle::turning_radius.set(the_vehicle, chord > 0 ? (s16)(vehicle::driving_speed(the_vehicle) / chord) : 0);
 }
 
-// SOUND_OF_ENGINE: it works as hard as its tracks go fast.
+// It works as hard as its tracks go fast.
 void sound_of_tracks(u32 the_vehicle) {
     if (!vehicle::engine_sound(the_vehicle)) return;
     const auto how_fast = [the_vehicle](u32 side) { const s32 speed = tracked::speed(the_vehicle, side); return speed < 0 ? -speed : speed; };
@@ -215,15 +203,15 @@ void sound_of_tracks(u32 the_vehicle) {
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
 u32 make_four_wheels(CPU* c) { return make_four_wheels(c, c->r[4], c->r[5], c->r[6]); }     // GAME 800FBA64
-void end_four_wheels(CPU* c) { end_four_wheels(c, c->r[4], shots::frees_place(c->r[5])); }  // GAME 800FBAC8
+void end_four_wheels(CPU* c) { end(c, c->r[4], shots::frees_place(c->r[5])); }              // GAME 800FBAC8
 void steer_four_wheels(CPU* c) { steer_four_wheels(c->r[4]); }                              // GAME 800FBB1C
 void turn_radius_of_wheels(CPU* c) { turn_radius_of_wheels(c->r[4]); }                      // GAME 800FBE34
 u32 make_two_wheels(CPU* c) { return make_two_wheels(c, c->r[4], c->r[5], c->r[6]); }       // GAME 800FBE84
-void end_two_wheels(CPU* c) { end_two_wheels(c, c->r[4], shots::frees_place(c->r[5])); }    // GAME 800FBED8
+void end_two_wheels(CPU* c) { end(c, c->r[4], shots::frees_place(c->r[5])); }               // GAME 800FBED8
 void steer_two_wheels(CPU* c) { steer_two_wheels(c->r[4]); }                                // GAME 800FBF2C
 void find_axes_of_two_wheels(CPU* c) { find_axes_of_two_wheels(c->r[4]); }                  // GAME 800FBF5C
 u32 make_tracked(CPU* c) { return make_tracked(c, c->r[4], c->r[5], c->r[6]); }             // GAME 800FC0A0
-void end_tracked(CPU* c) { end_tracked(c, c->r[4], shots::frees_place(c->r[5])); }          // GAME 800FC174
+void end_tracked(CPU* c) { end(c, c->r[4], shots::frees_place(c->r[5])); }                  // GAME 800FC174
 void steer_tracks(CPU* c) { steer_tracks(c->r[4]); }                                        // GAME 800FC1C8
 void turn_radius_of_tracks(CPU* c) { turn_radius_of_tracks(c->r[4]); }                      // GAME 800FC520
 void sound_of_tracks(CPU* c) { sound_of_tracks(c->r[4]); }                                  // GAME 800FC5B0
