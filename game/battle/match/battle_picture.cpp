@@ -28,7 +28,7 @@ void battle::make_picture(CPU* c) {
         if (is_last) show_over_views();
         view_ours::go_on(c, part, camera, view);
         show_view(c, number, part, camera, view);
-        if (is_last) pictures::go_to_next(c, what);
+        if (is_last) pictures::go_to_next(what);
         else pictures::go_to_next_view(what);
     }
     if (is_decided_by_rules()) sounds::mute();
