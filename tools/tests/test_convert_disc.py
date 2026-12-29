@@ -80,7 +80,10 @@ TABLES = {                                          # of program_tables.cpp: fil
                ("colour_of_debris", 0x800B28F0, "I", 62),
                ("footings", 0x800BD918, "H", 44),
                ("surprises", 0x800B29F8, "B", 8)],
-    "map": [("sides_of_parted_body", 0x80053E24, "H", 3), ("middle_of_hidden_crate", 0x80053E2C, "h", 3)],
+    "map": [("sides_of_parted_body", 0x80053E24, "H", 3), ("middle_of_hidden_crate", 0x80053E2C, "h", 3),
+            ("sun_towards", 0x800B57D8, "h", 3), ("sun_colour", 0x800B57D0, "h", 3), ("shade", 0x800B57E0, "h", 3)],
+    "teams": [("orders_of_four", 0x800B580C, "B", 96), ("orders_of_two", 0x800B586C, "B", 8)],
+    "effects": [("puffs", 0x800BC90C, "I", 60), ("flashes", 0x800BC8CC, "I", 12)],
 }
 
 
@@ -188,7 +191,7 @@ class ConvertDisc(unittest.TestCase):
         for number, entry in enumerate(ENTRIES):
             self.assertEqual(self.read("entries/%04d.bin" % number), entry)
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 7")
+        self.assertEqual(lines[0], "TBDATA 8")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])

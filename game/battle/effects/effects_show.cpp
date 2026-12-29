@@ -4,23 +4,16 @@
 #include "effects.h"
 #include "game/battle/weapons/shot_types.h"
 #include "game/battle/camera/view_routines.h"
+#include "game/data/effect_numbers.h"
 
 namespace effects {
 namespace {
 
-// ---- the game's rows that say how a puff or a flash grows and fades (puff_course, flash_course)
-const u32 SMALL_FLASH = ra(0x800BC8CCu), BIG_FLASH = ra(0x800BC8DCu), GROWING_FLASH = ra(0x800BC8ECu);
-const u32 PUFF_OF_HIT = ra(0x800BC90Cu), PUFF_OF_MARK = ra(0x800BC924u);
-const u32 LIGHT_PUFF = ra(0x800BC93Cu), RED_PUFF = ra(0x800BC954u);
-const u32 SMALL_PUFF = ra(0x800BC96Cu);
-const u32 TRAIL_LIGHT = ra(0x800BC984u), TRAIL_RED = ra(0x800BC99Cu);
-const u32 THIN_SMOKE = ra(0x800BC9B4u), DARK_SMOKE = ra(0x800BC9CCu), SMOKE = ra(0x800BC9E4u);
-
 constexpr u8 STAR = 4;                             // a picture of a cloud and a flash
 constexpr u32 WHITE = 0xFFFFFF;
 
-void puff(u32 at, s32 blend, u32 course) { make_puff_at(take_effect(), at, blend, course); }
-void flash(u32 at, s32 size, u8 look, u32 course) { make_flash_at(take_effect(), at, size, look, course); }
+void puff(u32 at, s32 blend, PuffKind kind) { make_puff_at(take_effect(), at, blend, kind); }
+void flash(u32 at, s32 size, u8 look, FlashKind kind) { make_flash_at(take_effect(), at, size, look, kind); }
 void clouds(u32 at, u32 how_many, const CloudLook& look) {
     for (u32 i = 0; i < how_many; i++) make_cloud_at(take_effect(), at, 0, look);
 }
@@ -41,12 +34,12 @@ void show_trail(CPU* c, u32 at, u32 step_at) {
     }
 }
 
-// A mark that stands upright on its place, as large as the game's row says
+// A mark that stands upright on its place, as large as its row says
 void show_mark(CPU* c, u32 at) {
     constexpr u8 MARK_PICTURE = 88;
     const StackRoom room(c, PLACE_BYTES);
     copy_place(room.address(), at);
-    write_vector(room.address(), sum(vector_at(at), {0, -(puff_course::size(PUFF_OF_MARK) >> 1), 0}));
+    write_vector(room.address(), sum(vector_at(at), {0, -(effect_numbers().puffs[PUFF_OF_MARK].size >> 1), 0}));
     const u32 mark = make_puff_at(take_effect(), room.address(), seen_effect::ADDED, PUFF_OF_MARK);
     if (mark) seen_effect::look.set(mark, MARK_PICTURE);
 }
