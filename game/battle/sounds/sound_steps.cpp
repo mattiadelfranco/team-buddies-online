@@ -128,11 +128,13 @@ void set_position(u32 sound, u32 position) {
 }
 }  // namespace
 
-// The next step starts it
+// The next step starts it. One that found no room is not heard. Port change: the game knew that by its empty place in the
+// list; past the end of a full list it took what stands there in its memory for a sound
 u32 sounds::play_loaded(s32 number, u32 position, s16 loudness) {
-    const u32 loaded = sounds::loaded((u32)number);
-    const u32 sound = loaded_sound::sample(loaded) ? free_place() : 0;
+    if (number < 0 || (u32)number >= loaded_count()) return 0;
+    const u32 sound = free_place();
     if (!sound) return 0;
+    const u32 loaded = sounds::loaded((u32)number);
     const u16 serial = mem_read16(NEXT_SERIAL);
     mem_write16(NEXT_SERIAL, serial + 1);
     set_position(sound, position);
