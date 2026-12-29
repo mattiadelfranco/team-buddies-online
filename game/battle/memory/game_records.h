@@ -111,7 +111,7 @@ enum ThingKind : u32 {                         // what it says it is (its own ro
     KIND_CRATE = 1,
     KIND_TOY = 2,                              // what came out of a pile and lies there
     KIND_VEHICLE = 3,
-    KIND_FOUR = 4,                             // asked for in one place (bodies_move.cpp), but nothing is known to answer so
+    KIND_WEAPON = 4,                           // in someone's hands
     KIND_SHOT = 5,
     KIND_SCENERY = 6,                          // houses, trees and the bases
     KIND_SEVEN = 7, KIND_EIGHT = 8,            // the game asks for these two along with the units, but nothing answers so
@@ -158,6 +158,12 @@ inline constexpr Fields<u32> first{4, KINDS};     // -> the first of each kind, 
 inline constexpr Fields<u32> count{52, KINDS};    // how many of each kind
 inline constexpr u32 LINES = 100;                 // where the list begins of the lines in it at which the land ends (list_ends of line_link)
 }
+// The ways out of one of the level's areas of ground, in the file of the kinds of ground: a number of them, then each
+namespace area_ways {
+inline constexpr Field<u16> count{0};
+inline constexpr u32 FIRST = 4, SIZE = 4, AREAS = 8;   // so many areas a level has at most
+inline constexpr Field<u16> to{0}, through{2};    // of each: an area, and the one to go through to get there
+}
 // A list whose records have the next and the previous one as their first two numbers
 namespace list_ends {
 inline constexpr Field<u32> first{0}, last{4};    // -> records, 0 none
@@ -165,6 +171,7 @@ inline constexpr Field<u32> first{0}, last{4};    // -> records, 0 none
 namespace line_link {
 inline constexpr u32 SIZE = 16;
 inline constexpr Field<u32> next{0}, previous{4};   // -> links, 0 none
+inline constexpr Field<u32> routines{8};          // -> the table of its routines
 inline constexpr Field<u32> line{12};             // -> one of those lines, the part of it that is in this sector
 }
 
@@ -368,7 +375,7 @@ inline constexpr Field<u16> stunned_steps{852};   // for how many steps it is st
 inline constexpr Field<u16> dizzy{854};           // what the blows have added up to; at its type's stun_limit it is stunned
 inline constexpr Field<u32> struck_by{856};       // -> the team of the last that hit it, for the count of who killed whom
 inline constexpr u32 FOLLOWS = 860;               // where the end of the ground begins that it walks along (ground_end)
-inline constexpr Field<u32> word_884{884};
+inline constexpr Field<u32> bubble{884};         // -> the mark over its head with what it says (over_head_mark), 0 none
 inline constexpr u32 CARRIED_AT = 888;            // over its team's pad: where what it carries is held, a position; all 0: in its hands
 inline constexpr Field<u32> has_shouted{896};      // of a superbuddy on its way into the battle: 1, once it was high up
 inline constexpr Fields<u32> lost_hands{900, 2};  // dying: -> what each of its hands flies away with, a thing, 0 it has come down
@@ -454,6 +461,16 @@ inline constexpr Field<u32> picture{0}, camera{4}, view{8};   // -> its part of 
 // A box on the screen, in pixels
 namespace screen_box {
 inline constexpr Field<s16> left{0}, top{2}, wide{4}, high{6};
+}
+// One of the two pictures a battle is drawn in by turns
+namespace picture {
+inline constexpr u32 SIZE = 124;
+inline constexpr Field<u32> next_command{0};      // where the next command goes that draws something in it,
+inline constexpr Field<u32> commands_used{4};     // and set to 0 with it
+inline constexpr Field<u32> shown{8};             // from here: which part of the picture memory is on the screen
+inline constexpr Field<u16> screen_x{16}, screen_y{18};   // meanwhile, and where on the television
+inline constexpr Field<u32> own_command{56};      // from here: the command that says where in the picture memory it is drawn
+inline constexpr Field<u32> list{120};            // -> its list of commands
 }
 // The part of the screen that a view has
 namespace view_picture {
@@ -1360,6 +1377,7 @@ inline constexpr u32 WHEEL_PLACES = 612, WHEEL_SPEEDS = 660, WHEEL_LAST_PLACES =
 inline u32 wheel_place(u32 vehicle, u32 wheel) { return vehicle + WHEEL_PLACES + 8 * wheel; }
 inline u32 wheel_speed(u32 vehicle, u32 wheel) { return vehicle + WHEEL_SPEEDS + 8 * wheel; }     // in 64ths
 inline u32 wheel_last_place(u32 vehicle, u32 wheel) { return vehicle + WHEEL_LAST_PLACES + 8 * wheel; }
+inline constexpr Field<u32> word_776{776};       // cleared before every step; nothing is known to read it
 inline constexpr Fields<s16> wheel_drive{780, 6}; // how hard its engine, or its brake, moves it along the way it points
 inline constexpr Fields<u16> wheel_angle{792, 6}; // where it points, from where the vehicle looks
 inline constexpr Fields<u16> wheel_flags{804, 6};
@@ -1542,7 +1560,7 @@ inline constexpr Fields<u8> colour{4, 3};         // what it is lit with: red, g
 namespace ground_square {
 inline constexpr u32 SIZE = 16, CORNERS = 4;
 inline constexpr Field<u16> palette{2}, page{6};  // of its picture
-inline constexpr Fields<u16> picture_at{0, 4, 4}; // and where in it each of its corners is
+inline constexpr Fields<u16> picture_at{0, 4, 4}; // and where in it each of its corners is, the two far along z first
 inline constexpr Field<u16> shape{10};
 inline constexpr u32 FOLDED = 1;                  // it is two triangles, along the line from its first corner to its last,
 inline constexpr u32 OTHER_FOLD = 2;              // or with this too from the corner far along x to the one far along z
@@ -1582,7 +1600,7 @@ inline constexpr Fields<s16> pictures{200, 4};
 }
 // The same in the level's file
 namespace ground_animation_row {
-inline constexpr Field<u32> left{0}, near{4};     // its first column and row of the map, counted from the other end of z,
+inline constexpr Field<u32> left{0}, bottom{4};     // its first column and row of the map, counted from the other end of z,
 inline constexpr Field<u32> wide{8}, deep{12};    // and how many squares it is
 inline constexpr Fields<u32> pictures{16, 4};
 }
@@ -2087,18 +2105,22 @@ namespace steam_source {
 inline constexpr u32 SIZE = 32;
 inline constexpr Fields<s16> one_end{0, 3}, other_end{8, 3};
 inline constexpr Fields<s16> drift{16, 2};        // how fast its puffs go east and south at most
+inline constexpr Field<u32> word_20{20};          // from the file; nothing is known to read it
 inline constexpr Field<u32> sound{24};            // the one that plays there, 0 none
 inline constexpr Field<s16> number{28};           // its place in the list of sources
 }
 
-// what a buddy says or was told, over its head: a bubble with an icon in it, or a picture like any other's
+// The mark over a thing's head: what a buddy says, a bubble with an icon in it, or, over what an order is about, the order's
+// picture
 namespace over_head_mark {
+inline constexpr Field<u32> whom{32};             // -> the thing it is over
+inline constexpr Field<s16> swing{36};            // an order's picture goes up and down: how far up it is now,
+inline constexpr Field<s16> highest{38};          // and at most
+inline constexpr Field<u32> rises{40};            // 1: up now
+inline constexpr Field<u16> steps{44};            // it still has
 inline constexpr Field<u16> says{46};             // the icon's number,
-inline constexpr u16 SAYS_NOTHING = 0xFFFF;       // it is a picture
-}
-// The mark over what a player's order is about
-namespace order_mark {
-inline constexpr Field<u32> team{48};             // -> whose order it is, 0 no one's any more
+inline constexpr u16 SAYS_NOTHING = 0xFFFF;       // it is an order's picture
+inline constexpr Field<u32> team{48};             // -> whose order it is, 0 no one's
 }
 
 // ------------------------------------------------------------------ an object of the scenery
@@ -2142,9 +2164,8 @@ inline constexpr u32 ENDS_ON_TOUCH = 4;           // it explodes where it touche
 inline constexpr u32 SLOWS_TO_TURN = 8;           // one that seeks: it gains speed only when it goes for its target straight
 inline constexpr u32 GLIDES_ALONE = 16;           // one that seeks: with nothing to go for it slows down and comes down
 inline constexpr u32 MAKES_CRATER = 32;
-inline constexpr u32 UNKNOWN_200 = 0x200;         // some shots have it by their number; what looks at it is not known
 inline constexpr u32 FRIGHTENS = 0x80;            // whom it hits lets go of everything and runs away
-inline constexpr u32 LEAVES_SMOKE = 0x200;        // it leaves two puffs behind in each step
+inline constexpr u32 LEAVES_SMOKE = 0x200;        // it leaves two puffs behind in each step; some shots have it by their number
 inline constexpr Field<u16> seek_distance{36};    // how far away it finds what it seeks; the computer also takes it for how far the shot is good for
 inline constexpr Field<u16> seek_cone{38};        // how far to each side of its heading it finds it, as an angle
 inline constexpr Field<u16> choose_every{40};     // steps between two choices of what it seeks
@@ -2270,7 +2291,15 @@ inline constexpr Field<u16> file{4}, song{6};     // which song of which file (S
 namespace loaded_sound {
 inline constexpr u32 SIZE = 20;
 inline constexpr Field<u32> sample{0};            // where its sample begins in the sound chip's memory, 0 not loaded
+inline constexpr Field<u32> bytes{4};
 inline constexpr Field<s16> pitch{8};
+inline constexpr Field<u16> half_10{10};          // cleared before a battle's sounds are loaded; nothing is known to read it
+}
+// Weapons share groups of up to five sounds (sounds::WeaponSound). A battle loads those of its weapons only
+namespace weapon_sounds {
+inline constexpr u32 SIZE = 2;
+inline constexpr Field<u8> first{0};              // which loaded_sound the first of them is
+inline constexpr Field<u8> has{1};                // a bit for each of the five
 }
 // The things a unit says, 72 of them, once for each set of voices and once for all
 namespace voice_of_set {
@@ -2413,7 +2442,7 @@ inline constexpr Field<s16> battle_type{18};
 enum BattleType : s16 { STORY, DEATH_MATCH, CAPTURE, DOMINATION, BOMB_BALL };
 inline constexpr u32 MAP_EMPTY_TEAM_STAYS = 7;      // on this map a team without members stays an enemy to the others
 inline bool has(u32 setup, u32 trait) { return battle_type_has((u32)battle_type(setup), trait); } // battle_trait (rec.h)
-inline constexpr Field<u32> tutorial{20};         // not 0: two pads without bases and no mission, as the tutorial has
+inline constexpr Field<u32> tutorial{20};         // 0 in every battle; the lessons are in the story's own game
 inline constexpr Field<u32> story{28};            // not 0: the story is played: what is won is kept (progress), and on four of
                                                    // the maps the enemies of player 1 begin as units of another type
 inline constexpr Field<s16> steps_left{32};       // until time is up; below 0: it never is
@@ -2458,7 +2487,7 @@ inline constexpr Field<u32> state{8};
 inline constexpr u32 WINNERS = 0x3F;              // how many they are
 inline constexpr u32 PLAYER_LOST = 0x40, NO_ENEMY_LEFT = 0x80;   // no one had any enemy left
 inline constexpr u32 BELLS = 0xF00, A_BELL = 0x100;   // how many bells players have fetched, up to 15
-inline constexpr u32 TIME_IS_UP = 0x1000, OVER = 0x2000, TUTORIAL_IS_DONE = 0x4000;
+inline constexpr u32 TIME_IS_UP = 0x1000, OVER = 0x2000;
 inline constexpr Fields<s16> winners{0, 4};       // the first four of them
 inline constexpr Fields<s16> second_list{10, 4};  // emptied like the winners, and nothing read so far looks at it
 inline constexpr s16 NO_TEAM = -1;
@@ -2480,28 +2509,6 @@ inline constexpr Field<u8> enemies_killed{1}, own_killed{2};
 inline constexpr Field<u8> scenery_wrecked{3};    // by whatever team
 inline constexpr Field<u8> killed_by_enemies{5}, bases_wrecked{7};
 inline constexpr Field<u32> seconds{8}, best_seconds{12};
-}
-
-// ------------------------------------------------------------------ a lesson of the tutorial
-// What the tutorial keeps of the lesson it is in: one record. Its script is a text, commands and their numbers one after the
-// other; TUTO 8011AD58 reads the next one of them into `word` and `numbers`.
-namespace lesson {
-inline constexpr Field<s32> text{0};              // the text that is shown, 0 or less: none
-inline constexpr Field<u32> buttons{4};           // the buttons that do something, a bit each
-inline constexpr u32 ALWAYS_THERE = 0x10;         // of them: the one a lesson begins with
-inline constexpr Field<u32> directions{8};        // 1: the pad's directions do something
-inline constexpr Field<u32> script{12};           // -> what comes next in the script
-inline constexpr u32 WORD = 20;                   // where the command that is carried out begins, a text that ends with 0
-inline constexpr Field<u32> begins{100};          // -> where in the script this lesson begins
-inline constexpr Fields<s16> numbers{116, 8};     // what stood after the command,
-inline constexpr Field<u32> number_count{132};    // and how many of them
-inline constexpr Field<s32> steps_left{136};      // of the clock the script winds up
-// a bright ring with the screen dark around it, which points at what a text is about
-inline constexpr Field<s32> ring_x{140}, ring_y{144};
-inline constexpr Field<s32> darkness{148};        // of the screen around it, up to 255
-inline constexpr Field<s32> ring_size{152};
-inline constexpr Field<u32> ring_at{156};         // what it points at, 0 nothing (tutorial_ring.cpp)
-inline constexpr Field<u32> texts_shown{160};     // a bit for each text that is shown only once and has been
 }
 
 // ------------------------------------------------------------------ the picture that is being put together
@@ -2762,7 +2769,9 @@ namespace steam_in_file {
 inline constexpr Field<u16> pairs{2};             // so many pairs of words more than in
 inline constexpr Field<u32> words{4};             // how long the rest is
 inline constexpr u32 LINE = 8;                    // where that begins:
-inline constexpr Field<u32> one_x{0}, one_z{4}, other_x{8}, other_z{12};     // the ends of the line
+inline constexpr Field<u32> one_x{0}, one_z{4}, other_x{8}, other_z{12};     // the ends of the line,
+inline constexpr Field<u32> drifts_to{16};        // the angle its puffs go off at
+inline constexpr Field<u32> word_20{20};
 }
 namespace sensor_in_file {
 inline constexpr Field<u32> mode{4}, who{8};

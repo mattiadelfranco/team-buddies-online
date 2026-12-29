@@ -34,6 +34,12 @@ class Pieces(unittest.TestCase):
             for r in (0, 2):
                 self.assertAlmostEqual(volume(solid.turned_on(palette.STEEL, "x", (0, 0, 0), profile, r, loop=loop)) / whole, 1, delta=0.05)
 
+    def test_pads_go_on_to_where_the_next_ones_stood(self):
+        line = solid.rounded([(-300, 0), (300, 0), (300, 240), (-300, 240)], 80, 4)
+        places = lambda back: sorted(tuple(round(v, 6) for v in at) for at, _, _ in solid.along(line, 18, back))
+        self.assertEqual(places(0), places(1))
+        self.assertNotEqual(places(0), places(0.5))
+
     def test_outline_that_is_not_convex(self):
         corner = [(0, 0), (30, 0), (30, 10), (10, 10), (10, 30), (0, 30)]
         self.assertAlmostEqual(volume(solid.slab(palette.HULL, "x", corner, 0, 10)), 5000, places=2)

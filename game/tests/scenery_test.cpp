@@ -214,7 +214,6 @@ void thing_to_measure(RoutineCase& test) {
     if (!one) return;
     test.argument(0, one);
     set(test, scenery::flags, one, scenery::flags(one) ^ (test.chance(30) ? test.pick({scenery::GRAVESTONE, scenery::WRECKED, scenery::BODY_OF_PARTS}) : 0));
-    if (test.chance(20)) test.set32(setup::tutorial.at(MATCH_SETUP), 1);
 }
 
 void file_of_types(RoutineCase& test) {
@@ -371,13 +370,16 @@ u32 followed(RoutineCase& test) {
     return whom;
 }
 
-void mark_and_flags(RoutineCase& test) {
+// -> the mark
+u32 mark_with_flags(RoutineCase& test) {
     whole_mark(test);
     const bool gives_back = game_list::used(EFFECT_LIST) && test.chance(50);
     const u32 mark = gives_back ? mem_read32(EFFECTS_AT) + 64 * game_list::first(EFFECT_LIST) : A_MARK;
     test.argument(0, mark);
     test.argument(1, gives_back ? 1 + 2 * test.random(2) : 2 * test.random(2));
+    return mark;
 }
+void mark_and_flags(RoutineCase& test) { mark_with_flags(test); }
 
 void puff_to_begin(RoutineCase& test) {
     whole_mark(test);
@@ -442,6 +444,37 @@ void seat_mark_to_step(RoutineCase& test) {
     set(test, vehicle::seats, the_vehicle, seat, test.chance(90) ? 0 : buddy);
     set(test, unit::near_vehicle, buddy, test.chance(90) ? the_vehicle : 0);
     set(test, unit::near_seat, buddy, test.chance(90) ? seat : 0);
+}
+
+void mark_over_head_to_begin(RoutineCase& test) {
+    whole_mark(test);
+    const u32 whom = followed(test);
+    if (!whom) return;
+    test.argument(0, A_MARK);
+    test.argument(1, test.chance(50) ? team_at(0) : 0);
+    test.argument(2, whom + thing::POSITION);
+    test.argument(3, (u32)test.random_between(-2, 3));
+    test.argument(4, whom);
+    test.argument(5, test.random(400));
+    test.argument(6, test.chance(50) ? test.random_between(258, 272) : test.chance(20) ? 573u : ~test.random(40));
+}
+
+void mark_over_head(RoutineCase& test) {
+    const u32 mark = mark_with_flags(test);
+    set(test, over_head_mark::whom, mark, test.chance(90) ? followed(test) : 0);
+    set(test, over_head_mark::team, mark, test.chance(50) ? team_at(0) : 0);
+    set(test, over_head_mark::says, mark, test.chance(50) ? over_head_mark::SAYS_NOTHING : test.random(40));
+}
+
+void mark_over_head_to_step(RoutineCase& test) {
+    whole_mark(test);
+    test.argument(0, A_MARK);
+    set(test, over_head_mark::whom, A_MARK, followed(test));
+    set(test, over_head_mark::says, A_MARK, test.chance(70) ? over_head_mark::SAYS_NOTHING : test.random(40));
+    set(test, over_head_mark::steps, A_MARK, test.random(100));
+    set(test, over_head_mark::swing, A_MARK, (u32)test.random_between(-32, 300));
+    set(test, over_head_mark::highest, A_MARK, 256);
+    set(test, over_head_mark::rises, A_MARK, test.random(2));
 }
 
 void rising_to_step(RoutineCase& test) {
@@ -517,6 +550,9 @@ const RoutineTests tests(OURS_SCENERY, {
     {"step_star_round_head", ra(0x8008DD2Cu), ANSWERS, star_to_step},
     {"begin_seat_mark", ra(0x8008DF68u), ANSWERS, seat_to_mark},
     {"step_seat_mark", ra(0x8008E040u), ANSWERS, seat_mark_to_step},
+    {"begin_over_head", ra(0x8008C87Cu), ANSWERS, mark_over_head_to_begin},
+    {"end_over_head", ra(0x8008C7B4u), NO_ANSWER, mark_over_head},
+    {"step_over_head", ra(0x8008CAC0u), ANSWERS, mark_over_head_to_step},
     {"step_rising_mark", ra(0x8008E2B0u), ANSWERS, rising_to_step},
     {"make_glow", ra(0x8008E3D8u), ANSWERS, glow_to_begin},
     {"step_glow", ra(0x8008E604u), ANSWERS, glow_to_step},

@@ -2,6 +2,7 @@
 // out, and everything that counts, moves or is drawn is set back to its start. It says how far it is (loading_progress.h).
 #include "loading_progress.h"
 #include "game/battle/memory/battle_storage.h"
+#include "pictures.h"
 #include "game/data/disc_files.h"
 #include "game/hud/big_word.h"
 #include "game/battle/memory/game_records.h"
@@ -19,19 +20,14 @@ void call_each(CPU* c, std::initializer_list<u32> routines) {
 
 // ---------------------------------------------------------------- the screen
 const u32 ROUTINE_PICTURE_MEMORY = ra(0x8003C9CCu);  // (bytes): room for the drawing commands of a picture, twice
-const u32 ROUTINE_WAIT_DRAWN = ra(0x8001BC08u);      // (0): until all is drawn,
-const u32 ROUTINE_WAIT_VBLANK = ra(0x800205ACu);     // (0): and until the screen begins its next picture
 const u32 ROUTINE_SET_SCREEN = ra(0x8003C6FCu);      // (which size): and it is wiped
 const u32 MENUS_BAR_IS_SHOWN = ra(0x80043C60u);      // drawn over every picture by the game
-const u32 VBLANKS_OF_PICTURE = ra(0x8004906Cu);      // u8: how many there have been since the last picture,
-const u32 VBLANKS_WANTED = ra(0x80049074u);          // u8: how many there are to be, at least,
-const u32 VBLANKS_BEFORE = ra(0x80049190u);          // u8: and how many the one before took
 constexpr u32 BATTLE_PICTURE_BYTES = 0x238C0;
 constexpr u32 BATTLE_SCREEN = 4;
 
 void wait_for_screen(CPU* c) {
-    call_game(c, ROUTINE_WAIT_DRAWN, 0);
-    call_game(c, ROUTINE_WAIT_VBLANK, 0);
+    pictures::wait_until_drawn(c);
+    pictures::wait_for_vblank(c);
 }
 
 // What the menus showed is over, and there is room for the battle's pictures
@@ -41,7 +37,7 @@ void leave_the_menus(CPU* c) {
     battle_storage::mark(battle_storage::ABOVE);
     call_game(c, ROUTINE_PICTURE_MEMORY, picture_bytes(BATTLE_PICTURE_BYTES));
     wait_for_screen(c);
-    mem_write8(VBLANKS_OF_PICTURE, 0);
+    pictures::count_from_here();
 }
 
 // ---------------------------------------------------------------- what starts anew with every battle
@@ -143,7 +139,6 @@ const u32 OPTIONS = ra(0x8004A9C4u);                 // namespace options
 const u32 ROUTINE_READ_PICTURES = ra(0x800A35ECu);   // (options::language): the pictures of the screen, those with words in it
 const u32 FIND_DIGITS = ra(0x80094DECu), FIND_BUBBLES = ra(0x8007BA00u), FIND_TARGETS = ra(0x8009F6B4u);   // among those pictures
 const u32 FIND_RADAR = ra(0x8008C728u), FIND_DEMO_SIGN = ra(0x8008F7E0u);
-const u32 READ_TUTORIAL = ra(0x8011B22Cu), BEGIN_TUTORIAL = ra(0x8011B444u);
 const u32 ROUTINE_READ_GROUND = ra(0x800A7CECu);     // (a file): the map's ground and what stands on it
 const u32 MAKE_BATTLE_READY = ra(0x800A69D0u);       // battle_steps.cpp
 constexpr u32 VIEWS_WITH_RADAR = 2;                  // at most
@@ -153,7 +148,6 @@ void read_pictures(CPU* c) {
     call_game(c, ROUTINE_READ_PICTURES, options::language(OPTIONS));
     call_each(c, {FIND_DIGITS, FIND_BUBBLES, FIND_TARGETS});
     if (setup::views(MATCH_SETUP) <= VIEWS_WITH_RADAR) call_game(c, FIND_RADAR);
-    if (setup::tutorial(MATCH_SETUP)) call_game(c, READ_TUTORIAL);
 }
 
 // Until the battle is made ready, which gives them those chosen in the menus
@@ -208,7 +202,7 @@ void read_minds(CPU* c) {
 // ---------------------------------------------------------------- models and effects
 const u32 READ_SOUNDS = ra(0x8003DA74u), GIVE_TOYS_ICONS = ra(0x800740BCu), READ_MODELS = ra(0x800A401Cu);
 const u32 READ_CLIPS = ra(0x800962ACu);              // the units' moves
-const u32 FINISH_SHOT_TYPES = ra(0x80107180u), FINISH_WEAPON_TYPES = ra(0x8010341Cu), READ_WEAPON_MODELS = ra(0x801031C4u);
+const u32 FINISH_WEAPON_TYPES = ra(0x8010341Cu), READ_WEAPON_MODELS = ra(0x801031C4u);
 const u32 FINISH_VEHICLE_TYPES = ra(0x800F5D78u), FIND_PROPELLERS = ra(0x800F6870u), READ_POWERUP_MODELS = ra(0x8008364Cu);
 const u32 ROUTINE_READ_WORDS = ra(0x80043860u);      // (): the game's words, in the player's language
 const u32 PAUSE_PAGE = ra(0x800BC2A4u), PAUSE_ROW = ra(0x800BC2A0u);   // where the pause menu is: u32, and u16
@@ -231,7 +225,7 @@ void read_models(CPU* c) {
     loading::go_on(10);
     call_game(c, READ_MODELS);
     loading::go_on(10);
-    call_each(c, {READ_CLIPS, FINISH_SHOT_TYPES, FINISH_WEAPON_TYPES, READ_WEAPON_MODELS, FINISH_VEHICLE_TYPES, FIND_PROPELLERS,
+    call_each(c, {READ_CLIPS, FINISH_WEAPON_TYPES, READ_WEAPON_MODELS, FINISH_VEHICLE_TYPES, FIND_PROPELLERS,
                   READ_POWERUP_MODELS});
     loading::go_on(10);
     words_make_ready(c);
@@ -260,7 +254,7 @@ const u32 LOAD_SCRIPT = ra(0x8006FDA8u);             // (): what the level asks 
 void battle_people(CPU* c) {
     if (g_six) six_pad_index(c);                     // the port's: which pad each of six players has
     view_ours::give_views(c);
-    if (!setup::tutorial(MATCH_SETUP)) call_game(c, ROUTINE_BEGIN_TEAMS, setup::map(MATCH_SETUP));
+    call_game(c, ROUTINE_BEGIN_TEAMS, setup::map(MATCH_SETUP));
     call_each(c, {PLACE_UNITS, LAY_TOYS_DOWN, PLACE_VEHICLES, LOAD_SCRIPT});
 }
 
@@ -289,17 +283,12 @@ void play_music(CPU* c) {
     call_game(c, ROUTINE_PLAY_MUSIC, music.song, 1);
 }
 
-constexpr u32 VBLANKS_FOR_A_PICTURE = 2;            // 25 pictures a second
-
 void start_the_clock(CPU* c) {
     wait_for_screen(c);
-    mem_write8(VBLANKS_WANTED, VBLANKS_FOR_A_PICTURE);
-    mem_write8(VBLANKS_OF_PICTURE, 0);
-    mem_write8(VBLANKS_BEFORE, 0);
+    pictures::begin_rhythm();
     mem_write32(MATCH_STATE, PLAYING);
     mem_write32(TURNS_PAUSED, 0);
     mem_write32(TURNS, 0);
-    if (setup::tutorial(MATCH_SETUP)) call_game(c, BEGIN_TUTORIAL);
     constexpr s16 NO_TIME_LIMIT = -1;
     const bool for_points = setup::points_limit(MATCH_SETUP) >= 0;
     setup::steps_left.set(MATCH_SETUP, for_points ? NO_TIME_LIMIT : setup::time_limit(MATCH_SETUP));
@@ -308,7 +297,6 @@ void start_the_clock(CPU* c) {
 void say_ready(CPU* c) {
     big_word::find_pictures(c);
     buddy_rules_battle();                            // the battle has been laid out: a Buddy pack's animations that count
-    if (setup::tutorial(MATCH_SETUP)) return;
     for (u32 i = 0; i < setup::players(MATCH_SETUP); i++) big_word::say(big_word::READY, view_link::view(view_link_at(i)));
 }
 
@@ -339,7 +327,7 @@ u32 name_of_counted_picture() {
 }  // namespace
 
 // ENG 800A4568 () -> 0: a battle is loaded
-bool battle_load(CPU* c) {
+u32 battle_load(CPU* c) {
     const InsideTheStep step(c, ra(0x800A4594u));
     loading::begin(setup::map(MATCH_SETUP));
     leave_the_menus(c);
@@ -383,6 +371,5 @@ bool battle_load(CPU* c) {
     mem_write32(COUNTED_PICTURE, call_game(c, ROUTINE_FIND_PICTURE, name_of_counted_picture(), 1));
     mem_write32(SONG_IS_CHOSEN, 0);
     call_game(c, FINISH_LOADING);
-    c->r[2] = 0;
-    return true;
+    return 0;
 }

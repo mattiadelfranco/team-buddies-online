@@ -38,7 +38,7 @@ void fade(CPU* c, u32 ghost) {
 
 void show_outcome(CPU* c, u32 ghost) {
     constexpr u32 SHOWS_OUTCOME = 0x2000;
-    if (mem_read32(END_FLAGS) & SHOWS_OUTCOME && !setup::tutorial(SETUP)) ask(c, ROUTINE_SHOW_OUTCOME, ghost);
+    if (mem_read32(END_FLAGS) & SHOWS_OUTCOME) ask(c, ROUTINE_SHOW_OUTCOME, ghost);
 }
 
 // -> a new Buddy of the same type as the one it found, 0 none. Of one that is dying the body stays; one that is arriving

@@ -2,9 +2,10 @@
 // far the load is (loading_progress.h). A custom level's own picture, its loading.png, is shown in the place of all but the bar.
 // All but the bar is painted once.
 #include "loading_screen.h"
-#include "hd_front.h"
 #include "hd_sheet.h"
+#include "map_names.h"
 #include "game/battle/match/loading_progress.h"
+#include "game/hud/game_text.h"
 #include "game/hd/ground/hd_world.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
@@ -100,12 +101,10 @@ const VecPic& picture_now() {
 namespace {
 
 void begin(int map) {
-    hd_menu_levels();
+    static const char* const LOADING[] = {"LOADING", "CARICARE", "CARGANDO"};   // by hd_language()
     const int language = hd_language();
-    constexpr int LOADING = 1100, FIRST_CARD = 15;   // hd_menu_words.inc
-    s_shown.title = hd_menu_word(LOADING, language);
-    const int cover = cd_map_cover((u32)map, s_shown.map);
-    if (const char* name = cover < 0 ? nullptr : hd_menu_word(FIRST_CARD + cover, language)) s_shown.map = name;
+    s_shown.title = LOADING[language];
+    if (!cd_added_map_picked(s_shown.map)) s_shown.map = name_of_disc_map(map, language);
     s_shown.authors = cd_map_loading_picture();
     s_stage = READING;
     s_seen = OFF;

@@ -81,34 +81,32 @@ void fill_teams(CPU* c) {
 }  // namespace
 
 // GAME 800EAA9C (): the step of the special crates; with a ball in play the teams are filled every five seconds
-bool battle_ball_step(CPU* c) {
-    if (!setup::has(MATCH_SETUP, battle_trait::BALL) && !scripted()) return true;
-    if (!mem_read16(BALL_PLACES)) return true;
+void battle_ball_step(CPU* c) {
+    if (!setup::has(MATCH_SETUP, battle_trait::BALL) && !scripted()) return;
+    if (!mem_read16(BALL_PLACES)) return;
     u32 ball = step_balls(c);
     if (scripted()) {
         if (wait()) set_wait(wait() - 1);
-        return true;
+        return;
     }
     if (wait() > 0 || (wait() < 0 && wait() >= -FIVE_SECONDS)) {
         set_wait(wait() - 1);
-        return true;
+        return;
     }
     if (wait() == 0) ball = new_ball(c);
     set_wait(-1);
     fill_teams(c);
     if (ball) call_game(c, ROUTINE_TELL_MINDS, ball);
-    return true;
 }
 
 // GAME 800ECD10 (a goal's sensor, the ball): the team the ball counts for has brought it into a goal that is not its own
-bool battle_ball_in_goal(CPU* c) {
+void battle_ball_in_goal(CPU* c) {
     constexpr u32 POINTS = 1, POINTS_AS_IT_BURSTS = 5;
     const u32 goal = c->r[4], a_team = special_crate::team(c->r[5]);
-    if (!a_team || team::number(a_team) == (u32)sensor::owner(goal)) return true;
+    if (!a_team || team::number(a_team) == (u32)sensor::owner(goal)) return;
     // the game looks at the fuse of the first ball in the list, whichever came in
     const u32 first = game_list::first(BALL_LIST);
     const bool burning = first != game_list::END && (s32)special_crate::steps_left(ball_at(first)) > 0;
     c->r[6] = 1;
     call_game(c, ROUTINE_ADD_POINTS, a_team, burning ? POINTS : POINTS_AS_IT_BURSTS);
-    return true;
 }

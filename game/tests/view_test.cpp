@@ -275,11 +275,6 @@ void any_mode(RoutineCase& test) {
 }
 
 // ---------------------------------------------------------------- the pad and the whole view
-const u32 ROUTINE_KEEP_TO_LESSON = ra(0x8011ABACu);
-const u32 BUTTONS_OF_LESSON = ra(0x8011E3D4u), LESSON_LETS_WALK = ra(0x8011E3D8u);
-
-bool is_tutorial_loaded() { return rec_lookup(ROUTINE_KEEP_TO_LESSON) != nullptr; }
-
 void set_bytes(RoutineCase& test, const Field<u8>& first, u32 of, u32 one, u32 next) { test.set16(first.at(of), one | next << 8); }
 
 u32 view_of_test() { return view_link::view(view_link_at(0)); }
@@ -318,11 +313,6 @@ void any_motors_of_view(RoutineCase& test) {
     test.argument(0, of);
 }
 
-void any_lesson(RoutineCase& test) {
-    test.set16(BUTTONS_OF_LESSON, test.random(65536));
-    test.set32(LESSON_LETS_WALK, test.random(2));
-}
-
 void any_controller(RoutineCase& test) {
     const u32 of = view_of_test(), pad = ra(0x8004A904u) + view::pad(of) * controller::SIZE;
     const u32 followed = any_followed(test, of);
@@ -334,19 +324,9 @@ void any_controller(RoutineCase& test) {
     if (followed) test.set16(unit::scared_steps.at(followed), test.chance(50) ? 0 : test.chance(80) ? test.random(200) : test.random(65536));
     if (test.chance(10)) test.set32(view::camera.at(of), 0);
     else test.set16(camera::angles.at(camera_of_test(), 1), any_16(test));
-    test.set32(setup::tutorial.at(MATCH_SETUP), is_tutorial_loaded() && test.chance(70));
-    if (is_tutorial_loaded()) any_lesson(test);
     const u32 written_to = view::unit(of) ? view::unit(of) : camera_of_test();
     test.argument(0, of);
     test.argument(1, test.chance(10) ? 0 : written_to);
-}
-
-void any_lesson_and_buttons(RoutineCase& test) {
-    if (!is_tutorial_loaded()) return test.skip();
-    const u32 buttons = orders::buttons_held.at(view::unit(view_of_test()));
-    any_lesson(test);
-    test.set16(buttons, test.random(65536));
-    test.argument(0, buttons);
 }
 
 void any_step_of_view(RoutineCase& test) {
@@ -429,7 +409,6 @@ const RoutineTests tests(OURS_VIEW, {
     {"step_view", ra(0x800A3360u), NO_ANSWER, any_step_of_view, LEAVES_CAMERA},
     {"read_controller", ra(0x8009FDC8u), NO_ANSWER, any_controller},
     {"step_motors", ra(0x800A0078u), NO_ANSWER, any_motors_of_view},
-    {"keep_to_lesson", ROUTINE_KEEP_TO_LESSON, ANSWERS, any_lesson_and_buttons},
 });
 
 }  // namespace

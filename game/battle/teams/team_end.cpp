@@ -199,24 +199,23 @@ bool is_shown_as_winner(u32 number) {
 // ---------------------------------------------------------------- the routines
 
 // GAME 800F0114 (): the mission's bonus goals are looked at a last time
-bool team_look_at_bonus_goals(CPU* c) {
+void team_look_at_bonus_goals(CPU* c) {
     u32 place = game_list::first(ENDING_LIST);
     while (place != game_list::END) {
         const u32 some_ending = mem_read32(ENDINGS) + place * ending::SIZE;
         place = game_list::next(ENDING_LIST, place);
         if (ending::type(some_ending) == ending::BONUS) call_game(c, ROUTINE_STEP_ENDING, some_ending);
     }
-    return true;
 }
 
 // GAME 800F02FC (): the units that are left stand in a circle where the end is seen. With none left a player alone has lost;
 // with more players, or none, nobody has won
-bool team_gather_units(CPU* c) {
+void team_gather_units(CPU* c) {
     const u32 units = game_list::used(LIST_OF_UNITS);
     if (!units) {
         if (players_in_battle() == 1) set_flag_before_the_end(battle_end::OVER | battle_end::PLAYER_LOST);
         else show_winner(battle_end::NO_TEAM);
-        return true;
+        return;
     }
     constexpr u32 ALL_ROUND = 4096;
     const u32 apart = ALL_ROUND / units;
@@ -227,11 +226,10 @@ bool team_gather_units(CPU* c) {
         if (!(unit::state_flags(one) & unit::DYING)) bring_near(c, one, middle, angle);
         one = call_game(c, ROUTINE_NEXT_UNIT, one);
     }
-    return true;
 }
 
 // GAME 800F0BA4 (an ending whose conditions hold): the battle is over
-bool team_end_battle(CPU* c) {
+void team_end_battle(CPU* c) {
     const u32 some_ending = c->r[4];
     stop_motors();
     for (u32 i = 0; i < ending::condition_count(some_ending); i++) call_game(c, ROUTINE_RESET, ending::conditions(some_ending, i));
@@ -253,12 +251,11 @@ bool team_end_battle(CPU* c) {
     c->r[6] = winners.count;
     call_game(c, ROUTINE_SHOW_WINNERS, some_ending, winners.list);
     call_game(c, ROUTINE_GIVE_AWARDS, setup::teams(MATCH_SETUP));
-    return true;
 }
 
 // GAME 800F0F40 (an ending, -> the numbers of the teams that win, how many): from the last to the first, each on the
 // results and on its own screen
-bool team_show_winners(CPU* c) {
+void team_show_winners(CPU* c) {
     const u32 some_ending = c->r[4], list = c->r[5], count = c->r[6];
     for (u32 left = count; left-- > 0;) {
         const u32 number = mem_read32(winner_place(list, left * 4));
@@ -271,31 +268,28 @@ bool team_show_winners(CPU* c) {
         }
         if (!for_points || count == 1) show_winner(number);
     }
-    return true;
 }
 
 // GAME 800F1148 (an ending, the number of a team that has lost)
-bool team_show_lost(CPU* c) {
+void team_show_lost(CPU* c) {
     const u32 some_ending = c->r[4], number = c->r[5];
-    if (number >= players_in_battle()) return true;
+    if (number >= players_in_battle()) return;
     const bool time_is_up = call_game(c, ROUTINE_LIMIT_REACHED) && !setup::all_points(MATCH_SETUP) &&
                             setup::has(MATCH_SETUP, battle_trait::IS_MISSION);
     big_word::say(time_is_up ? big_word::TIME_IS_UP : big_word::LOST, view_of(number));
     set_flag_before_the_end(battle_end::OVER | battle_end::PLAYER_LOST);
     if (players_in_battle() == 1) show_text_of(some_ending);
-    return true;
 }
 
 // GAME 800F1460 (an ending, a bit for each team it names): one song if a player is among them, another if not
-bool team_play_end_music(CPU* c) {
+void team_play_end_music(CPU* c) {
     const u32 named = c->r[5], players = players_in_battle();
     const bool a_player = players && named & (players < 32 ? (1u << players) - 1 : ~0u);
     end_music_begin(c, a_player);
-    return true;
 }
 
 // GAME 800F1524 (an ending, a bit for each team that loses): the views of players whose team is gone get something to look at
-bool team_see_the_winner(CPU* c) {
+void team_see_the_winner(CPU* c) {
     const u32 losers = c->r[5];
     u32 winner = 0;
     while (winner < players_in_battle() && !is_shown_as_winner(winner)) winner++;
@@ -305,14 +299,13 @@ bool team_see_the_winner(CPU* c) {
         if (one_has_won) see_through_eyes_of(c, view_link_at(i), winner);
         else see_from_afar(c, view_of(i));
     }
-    return true;
 }
 
 // GAME 800F1A50 (the ending that ended a mission): if the player has won, that is kept with what it opens. Its bonus goals
 // open more; a mission that has none counts as done with all of them
-bool team_keep_progress(CPU* c) {
+void team_keep_progress(CPU* c) {
     const u32 some_ending = c->r[4];
-    if (!setup::story(MATCH_SETUP)) return true;
+    if (!setup::story(MATCH_SETUP)) return;
     constexpr u32 ROOM = 16;
     const StackRoom stack(c, ROOM);
     const u32 opened = stack.address(), rest = opened + 8;    // two words with a bit for each thing opened; nobody reads the rest
@@ -342,12 +335,11 @@ bool team_keep_progress(CPU* c) {
     }
     c->r[6] = rest;
     call_game(c, ROUTINE_KEEP_RESULT, some_ending, opened);
-    return true;
 }
 
 // GAME 800F1C48 (an ending that was reached, progress, -> two words for what is opened): its texts for the results, and
 // what it opens once the missions it asks for are won
-bool team_open(CPU* c) {
+void team_open(CPU* c) {
     const u32 some_ending = c->r[4], its_progress = c->r[5], opened = c->r[6];
     const s32 text = text_number(some_ending, ending::TEXT_WHEN_WON), text_of_prize = text_number(some_ending, ending::TEXT_OF_PRIZE);
     if (text_of_prize != NO_TEXT) {
@@ -355,18 +347,17 @@ bool team_open(CPU* c) {
         kept.set(MATCH_SETUP, (u16)text_of_prize);
     }
     if (text != NO_TEXT) setup::end_text.set(MATCH_SETUP, (u16)text);
-    if (!all_missions_won(c, some_ending)) return true;
+    if (!all_missions_won(c, some_ending)) return;
     for (u32 i = 0; i < ending::unlock_count(some_ending); i++) {
         const u32 what = ending::unlocks(some_ending, i), word = what < 32 ? 0 : 1, bit = 1u << (what & 31);
         progress::opened.set(its_progress, word, progress::opened(its_progress, word) | bit);
         mem_write32(opened + word * 4, mem_read32(opened + word * 4) | bit);
     }
-    return true;
 }
 
 // GAME 800F2090 (): what the mission's result is made of, kept if it is the best so far. All of it is numbers of one byte,
 // which go round
-bool team_keep_result(CPU* c) {
+void team_keep_result(CPU* c) {
     constexpr u32 ROOM = mission_result::SIZE;
     const StackRoom stack(c, ROOM);
     const u32 result = stack.address();
@@ -386,15 +377,13 @@ bool team_keep_result(CPU* c) {
     const u32 row = call_game(c, ROUTINE_PROGRESS) + progress::MISSIONS + setup::map(MATCH_SETUP) * mission_result::SIZE;
     c->r[6] = is_shown_as_winner(0);
     call_game(c, ROUTINE_KEEP_BEST, row, result);
-    return true;
 }
 
 // GAME 800F2280 () -> 1: none of the teams that players steer has a member left in the battle
-bool team_no_player_left(CPU* c) {
+u32 team_no_player_left(CPU* c) {
     u32 left = 0;
     for (u32 i = 0; i < players_in_battle(); i++)
         if (!team::lost(team_at(i))) left += team::alive(team_at(i));
     constexpr u32 BY_THE_CONSOLE = 0xFFFF;
-    c->r[2] = (left & BY_THE_CONSOLE) == 0;
-    return true;
+    return (left & BY_THE_CONSOLE) == 0;
 }

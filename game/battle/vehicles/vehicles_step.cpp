@@ -228,7 +228,7 @@ void struck_by_shot(CPU* c, u32 the_vehicle, u32 the_shot) {
     const u32 harm = call_method(c, the_shot, HARM_OF_SHOT);
     if (can_be_hurt(the_vehicle)) call_method(c, the_vehicle, LOSES_LIFE, harm);
     call_game(c, ROUTINE_SPARKS_OF_SHOT, call_method(c, the_vehicle, KIND), the_shot);
-    const u32 number = (u16)shot_type::number(type);
+    const u32 number = shots::known_as(type, ShotAspect::BEHAVIOUR);
     if (number < WITHOUT_FLASH_FROM || number > WITHOUT_FLASH_TO) flash(c, the_vehicle);
     const s32 degrees = shot_type::temperature(type);
     if (type && degrees != (s32)mem_read32(USUAL_TEMPERATURE) && can_be_hurt(the_vehicle))

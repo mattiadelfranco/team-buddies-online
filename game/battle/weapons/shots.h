@@ -6,6 +6,7 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/stack_room.h"
+#include "game/battle/weapons/weapon_set.h"
 #include <initializer_list>
 
 namespace shots {
@@ -50,6 +51,10 @@ Vector square(const Vector& a, const Vector& b);       // the vector square to t
 Vector direction_of(const Vector& v);          // v itself when it is zero
 // Writes the direction of v at `to`, or nothing when v is zero
 void write_direction(const Vector& v, u32 to);
+
+// The number of the game's shot that a type of shot is taken for: its own, or for one of a weapon set what the set says.
+// All that is picked by a shot's number goes by this.
+inline u32 known_as(u32 type, ShotAspect aspect) { return weapon_set_shot_known_as(shot_type::number(type) & 0xFFFF, aspect); }
 
 constexpr u32 SCRATCH = 24;                // so far under the stack of a routine of ours there is room for a vector of its own
 

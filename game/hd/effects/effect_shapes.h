@@ -111,6 +111,7 @@ void add_haze(Shapes& shapes, V3 at, float radius, Rgb middle, Rgb rim, float co
 // On the ground, round `at`: a disc that ends softly and a thin ring over it
 struct GroundMark { float disc; Rgb disc_colour; float disc_covers; float ring, ring_width; Rgb ring_colour; float ring_covers; };
 void add_ground_mark(Shapes& shapes, V3 at, const GroundMark& mark);
+void add_ground_band(Shapes& shapes, V3 at, float inner, float outer, Soft look);   // one look from the one radius to the other
 float ground_under(float x, float z);
 // The same triangles cut where the ground bends, along the borders of its squares and both their diagonals: with each corner
 // put on the ground, all of them lies on it

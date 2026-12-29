@@ -20,7 +20,6 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x8009725Cu, "hd_src_far_end"},
     {"ENG", 0x800891CCu, "hd_fx_effect_end"},
     {"ENG", 0x8008CC70u, "hd_fx_effect_end"},
-    {"ROT", 0x800C6964u, "hd_fx_chosen_end"},
     {"ENG", 0x8008E858u, "hd_fx_effect_end"},
     {"ENG", 0x8009F798u, "hd_all_sight_end"},
     {"ENG", 0x80094E9Cu, "hd_over_bar_end"},
@@ -28,21 +27,15 @@ static const RetHook k_return_hooks[] = {
     {"GAME", 0x801044B4u, "weapon_set_weapon_end"},
     {"ENG", 0x800742E8u, "weapon_set_names_end"},   // the toys' names: a weapon set's   // a weapon made for a battle: the marks a weapon set gives it
     {"ENG", 0x800A2EF0u, "hd_word_screen_end"},
-    {"TUTO", 0x8011C468u, "hd_word_screen_end"},
     {"ENG", 0x800B04D0u, "hd_word_box_end"},
     {"ENG", 0x80097690u, "hd_word_world_end"},
     {"ENG", 0x80097720u, "hd_word_world_end"},
-    {"ENG", 0x8008F188u, "hd_fx_sprite_end"},
     {"ENG", 0x8008EDC0u, "hd_fx_shade_end"},
     {"ENG", 0x8008EE84u, "hd_fx_shade_end"},
-    {"ENG", 0x80088398u, "hd_fx_ring_end"},
     {"ENG", 0x800889C4u, "hd_fx_effect_end"},
     {"ENG", 0x800892E0u, "hd_fx_effect_end"},
-    {"ENG", 0x8009A620u, "hd_fx_shots_end"},
     {"ENG", 0x8008A570u, "hd_fx_effect_end"},
-    {"ENG", 0x8009A238u, "hd_fx_piece_end"},
-    {"ENG", 0x8009C2B4u, "hd_fx_tracer_end"},
-    {"ENG", 0x8009C3B8u, "hd_fx_propeller_end"},
+    {"ENG", 0x8009C6F4u, "hd_fx_next_crates_end"},
 };
 
 // More than four players (game/battle/teams/six.cpp, switch g_six). The game's tables hold four, so its code is patched
@@ -52,22 +45,16 @@ static const RetHook k_return_hooks[] = {
 // after the instruction.
 static Patch k_patches[] = {
     // the HD trial: a square of the ground written, the loops over each kind of object (hd_source.cpp)
-    {"ENG", 0x800B1F30u, nullptr, "hd_src_square(c->r[6], c->r[7]);"},
+    {"ENG", 0x800B1F30u, nullptr, "hd_src_square(c->r[6]);"},
     {"ENG", 0x800991B8u, nullptr, "hd_src_object(c->r[17]);"},
     {"ENG", 0x800997D0u, nullptr, "hd_src_object(c->r[17]);"},
-    {"ENG", 0x80099B74u, nullptr, "hd_src_object(c->r[16]); hd_fx_item(c->r[16]);"},
-    {"ENG", 0x80099ED4u, nullptr, "hd_fx_item_end();"},
+    {"ENG", 0x80099B74u, nullptr, "hd_src_object(c->r[16]);"},
     {"ENG", 0x80099F48u, nullptr, "hd_src_object(c->r[16]);"},
     {"ENG", 0x8009A654u, nullptr, "hd_src_object(c->r[16]);"},
     {"ENG", 0x8009AB4Cu, nullptr, "hd_src_object(c->r[16]);"},
     // the pause menu's secret word that fulfils the goals gives points to the first team, which the port keeps elsewhere
     {"ENG", 0x800AE3BCu, nullptr, "c->r[4] = team_first();"},
-    // the HD look's effects that begin or end within a routine: a vehicle's propeller, each crate missing on a pad (hd_effect.cpp)
-    {"ENG", 0x8009C55Cu, nullptr, "hd_fx_propeller(c);"},
-    {"ENG", 0x8009CB14u, nullptr, "hd_fx_next_crate(c);"},
-    {"ENG", 0x8009CDECu, nullptr, "hd_fx_next_crate_end();"},
     // BATTLE SELECT's list of maps is in: online with 3-6 players Battle Hill too (six.cpp)
-    {"MNU", 0x800CE5D8u, nullptr, "six_menu_maps(); maps_table();"},
     // a weapon set's numbers (weapon_set.cpp): the record a weapon (a0, a1) or a shot (a0, a1, a2) is made from
     {"GAME", 0x801044B4u, nullptr, "weapon_set_weapon(c);"},
     {"GAME", 0x80107588u, nullptr, "weapon_set_shot(c);"},
@@ -76,7 +63,6 @@ static Patch k_patches[] = {
     {"GAME", 0x8010BE04u, nullptr, "weapon_set_trail(c);"},
     {"GAME", 0x8010C83Cu, nullptr, "weapon_set_end_effect(c);"},
     {"ENG", 0x80073FE4u, nullptr, "weapon_set_toys(c);"},   // TOYS.BIN (a0) with a weapon set's toys
-    {"SYS", 0x8003F8A0u, "c->r[2] =", "weapon_set_sound_load(c); c->r[2] ="},   // and loaded for the battle (v1)
     // the teams' first units: a copy with a row for every team, which has a base for each (also on Battle Hill
     // online with 3 or 4 teams: six_hill, set at the level's objects by six_hill_level)
     {"ENG", 0x8007113Cu, nullptr, "if (g_six) six_perm(c);"},
@@ -125,23 +111,6 @@ static Patch k_patches[] = {
     // wraps after it for death match (the other types' lists end at 45 as before), and wherever the menu looks a map
     // up (its levels, whether it is open, its name) file 46 is Quarry's (file 6), death match only; picking it stores
     // file 6 and has Quarry's level read from the built one
-    {"MNU", 0x800CB760u, "0x2Du", "extra_last_menu()"},
-    {"MNU", 0x800CBDECu, "0x2Du", "extra_last_menu()"},
-    {"MNU", 0x800CBE88u, "0x2Du", "extra_last_menu()"},
-    {"MNU", 0x800CE680u, "0x2Du", "extra_last(c->r[5])"},   // 800CC158 / 800CC280: the next / previous map of type a1
-    {"MNU", 0x800CE75Cu, "0x2Du", "extra_last(c->r[5])"},
-    {"MNU", 0x800CE7ACu, "0x2Du", "extra_last(c->r[5])"},
-    {"MNU", 0x800CE754u, "0x2Eu", "(extra_last(c->r[5]) + 1u)"},
-    {"MNU", 0x800CE878u, "0x2Eu", "(extra_last(c->r[5]) + 1u)"},
-    {"MNU", 0x800CE690u, "c->r[7] << 2", "extra_rec(c->r[7]) << 2"},
-    {"MNU", 0x800CE7B4u, "c->r[7] << 2", "extra_rec(c->r[7]) << 2"},
-    {"MNU", 0x800CE69Cu, "c->r[7] + c->r[17]", "extra_file(c->r[7]) + c->r[17]"},
-    {"MNU", 0x800CE7C0u, "c->r[7] + c->r[17]", "extra_file(c->r[7]) + c->r[17]"},
-    {"MNU", 0x800CE6E0u, "(u32)mem_read8((c->r[3] + 1u))", "extra_type(c->r[7], (u32)mem_read8((c->r[3] + 1u)))"},
-    {"MNU", 0x800CE804u, "(u32)mem_read8((c->r[3] + 1u))", "extra_type(c->r[7], (u32)mem_read8((c->r[3] + 1u)))"},
-    {"MNU", 0x800CE5F0u, "c->r[4] << 2", "extra_rec(c->r[4]) << 2"},
-    {"MNU", 0x800CB938u, "(u32)mem_read16((c->r[30] + 6278u))", "extra_file((u32)mem_read16((c->r[30] + 6278u)))"},
-    {"MNU", 0x800CB9E4u, "mem_write16(", "if (g_extra) extra_pick(c); mem_write16("},
     {"ENG", 0x800702FCu, "c->r[16] = c->r[5] + 0u;", "zones_levels(c); c->r[16] = c->r[5] + 0u;"},   // a custom level's crate zones
     // those drop as often as they are set to (crate_zones.cpp): the most crates of a stream
     {"ENG", 0x80070668u, nullptr, "c->r[2] = zone_budget(c->r[2]);"},
@@ -206,16 +175,8 @@ static Patch k_patches[] = {
     // the gun still. No step, no sound
     {"GAME", 0x800F4B8Cu, nullptr, "if (!c->r[5]) goto L_800F4BC0;"},
     {"GAME", 0x800F4BB4u, nullptr, "if (!c->r[5]) goto L_800F4BC0;"},
-    {"MNU", 0x800CC338u, nullptr, "if (g_extra) extra_label(c);"},
     {"EXE", 0x8001A234u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     {"SYS", 0x800432DCu, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
-    {"MNU", 0x800C5B54u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
-    {"MNU", 0x800C73CCu, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
-    {"MNU", 0x800CD900u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
-    {"ROT", 0x800C4BF0u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
-    {"ROT", 0x800C4C44u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
-    {"ROT", 0x800C4D20u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
-    {"ROT", 0x800CAD24u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     // the units (buddies and ghosts): the game has 16 places at 80110058 and no RAM after them. They are at TEAM_UNITS
     // (game/recompiled/rec.h). Every routine of the game's own that finds a unit from its place number (80110058 + place * 932) gets
     // the new address, and the loops over all of them the new count.
@@ -229,10 +190,6 @@ static Patch k_patches[] = {
     {"GAME", 0x800E40BCu, "c->r[2] + 9452u", "TEAM_UNITS"},
     {"GAME", 0x800E42E0u, "c->r[2] + 9452u", "TEAM_UNITS"},
     {"GAME", 0x800E4334u, "c->r[2] + 9452u", "TEAM_UNITS"},
-    {"TUTO", 0x8011C340u, "c->r[2] + 9452u", "TEAM_UNITS"},
-    {"TUTO", 0x8011C4ECu, "c->r[2] + 9452u", "TEAM_UNITS"},
-    {"TUTO", 0x8011D35Cu, "c->r[2] + 9452u", "TEAM_UNITS"},
-    {"TUTO", 0x8011D67Cu, "c->r[2] + 9452u", "TEAM_UNITS"},
     {"GAME", 0x800E3414u, "0x10u", "TEAM_UNIT_PLACES"},
     {"GAME", 0x800E3464u, "0x21u", "(TEAM_UNIT_PLACES + animals_now() + NPC_PLACES)"},   // and the placed units' (below)
     {"GAME", 0x800E346Cu, "0xFu", "(TEAM_UNIT_PLACES - 1u)"},
@@ -242,27 +199,9 @@ static Patch k_patches[] = {
     {"ENG", 0x8005629Cu, nullptr, "c->r[2] = mouse_aim_step(c->r[17], c->r[2]);"},
     // a player goes on to his next buddy (ENG 800A0454, s3 the player): the one whose pod was clicked (buddy_pick.cpp)
     {"ENG", 0x800A04E0u, nullptr, "c->r[16] = buddy_pick_next(c->r[19], c->r[16]);"},
-    // the menus the port draws (hd_front.cpp): their frame begins, and is built, before it is sent
-    {"MNU", 0x800C5C50u, nullptr, "hd_front_begin();"},
-    {"MNU", 0x800C5D54u, nullptr, "hd_front_end();"},
-    // a mission's words and GET READY (the same routine in both overlays), the park; the loading pictures' bar
-    {"ROT", 0x800CD948u, nullptr, "hd_page_wrap(c);"},
-    {"MNU", 0x800C4578u, nullptr, "hd_page_wrap(c);"},
-    {"ROT", 0x800CDBA4u, nullptr, "hd_page_briefing(c);"},
-    {"ROT", 0x800CE00Cu, nullptr, "hd_page_end();"},
-    {"MNU", 0x800C47D4u, nullptr, "hd_page_briefing(c);"},
-    {"MNU", 0x800C4C3Cu, nullptr, "hd_page_end();"},
-    {"ROT", 0x800C4A80u, nullptr, "hd_page_park(mem_read32(0x800CFC44u));"},
-    {"ROT", 0x800C4AF8u, nullptr, "hd_page_end();"},
-    {"ROT", 0x800C6718u, nullptr, "hd_page_prompt(c);"},
-    {"ROT", 0x800C6E44u, nullptr, "hd_fx_chosen(c->r[29]);"},
-    {"ROT", 0x800C8148u, nullptr, "hd_page_turn(c, 1);"},
-    {"ROT", 0x800C8158u, nullptr, "hd_page_turn(c, 2);"},
-    {"ENG", 0x8008F170u, nullptr, "hd_page_medal_end();"},
-    {"SYS", 0x80042BF8u, nullptr, "hd_page_text_end(c->r[9]);"},
+    // a battle's words (hd_words.cpp): a text and a number end
+    {"SYS", 0x80042BF8u, nullptr, "hd_word_text_end(c->r[9]);"},
     {"ENG", 0x800944DCu, nullptr, "hd_word_number_end();"},
-    {"TUTO", 0x8011C828u, nullptr, "hd_word_box(24, (s16)c->r[18] - 8, 616, (int)c->r[20] + (mem_read32(c->r[29] + 120u) ? 32 : 16));"},
-    {"TUTO", 0x8011CA14u, nullptr, "hd_word_box_end(c);"},
     // the battle HUD's routines just before they return, and the text a number was formatted into
     // (hud_source.cpp; their entries are in k_entry_hooks)
     {"ENG", 0x8007BF9Cu, nullptr, "hud_src_leave(HUD_SRC_ICON);"},
@@ -283,7 +222,6 @@ static Patch k_patches[] = {
     {"ENG", 0x8009459Cu, nullptr, "hud_src_leave(HUD_SRC_TIMER);"},
     {"ENG", 0x8009FD64u, nullptr, "hud_src_leave(HUD_SRC_MARK);"},
     {"ENG", 0x800A0A94u, nullptr, "hud_src_leave(HUD_SRC_MARK);"},
-    {"ROT", 0x800C6574u, nullptr, "hd_src_park_end();"},
     {"ENG", 0x8009456Cu, nullptr, "hud_src_text(c->r[29] + 24u);"},
     {"ENG", 0x80094444u, nullptr, "hud_src_text(c->r[16] + 40u);"},
     // Placed units (PLD block 6): the pool of buddies, humans and mechs a level places (types 7, 8, 10, 13, 18, 35,
@@ -309,12 +247,6 @@ static Patch k_patches[] = {
     {"ENG", 0x8006F8F4u, "c->r[4] = c->r[6] + 0u;", "if (unit_pools_full(c->r[6])) { c->r[17] = c->r[17] + 8u; goto L_8006FA8C; } c->r[4] = c->r[6] + 0u;"},
     {"ENG", 0x8006F9E8u, "c->r[2] = (u32)mem_read16((c->r[18] + 98u));", "if (mem_read16(c->r[18] + 98u) >= 8u) goto L_8006FA20; c->r[2] = (u32)mem_read16((c->r[18] + 98u));"},
     // HOME, the main menu, without its box 1, MULTI: playing with others starts in the launcher (online_menu.cpp)
-    {"MNU", 0x800C5F3Cu, "+ 1u", "+ (c->r[4] >> 1)"},   // right: OPTIONS to CONTROL alone
-    {"MNU", 0x800C5FB0u, "(u16)c->r[3]", "0u"},   // up: to SINGLE from both
-    {"MNU", 0x800C612Cu, "+ 4u", "+ (c->r[18] == 0u ? 8u : 4u)"},   // the boxes drawn: 0, 2, 3 (s2 the box, s1 and s0 its y and x)
-    {"MNU", 0x800C6150u, "+ 4u", "+ (c->r[18] == 0u ? 8u : 4u)"},
-    {"MNU", 0x800C6154u, "+ 1u", "+ (c->r[18] == 0u ? 2u : 1u)"},
-    {"MNU", 0x800C6160u, "+ 4u", "+ (c->r[18] == 2u ? 8u : 4u)"},
     // a turret built from crates (turret_kit.cpp): a kit is drawn as the turret in small
     {"ENG", 0x800998E8u, nullptr, "if (turret_kit_draw(c)) goto L_80099974;"},
     // and the toys after the 18 places of the battle's list, theirs and the hidden crates' (battle_toys.cpp): found, given a type
@@ -328,8 +260,6 @@ static Patch k_patches[] = {
     {"GAME", 0x800F6BB0u, "c->r[2]", "battle_toy(c->r[2])"},
     {"GAME", 0x80103F88u, nullptr, "c->r[16] += battle_toys_more();"},
     {"GAME", 0x80103FC0u, "c->r[2]", "battle_toy(c->r[2])"},
-    {"SYS", 0x8003ED9Cu, "0x11u", "0x11u + battle_toys_more()"},
-    {"SYS", 0x8003EDBCu, "c->r[2]", "battle_toy(c->r[2])"},
     // a thing of the scenery breaks: its splinters' colours come from its model, not from what is on the screen (scenery_colours.cpp)
     {"ENG", 0x80090934u, nullptr, "splinter_colours_at(c->r[19], c->r[29] + 16u);"},
     // the computer's teams build the big piles (big_pad_ai.cpp): the order the table of states gives, or made blue; the
@@ -354,7 +284,6 @@ static Hook k_entry_hooks[] = {
 #include "vehicles_ours.inc"
 #include "types.inc"
 #include "physics.inc"
-#include "tutorial.inc"
 #include "effects.inc"
 #include "bodies.inc"
 #include "ground.inc"
@@ -378,18 +307,15 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80097458u, "hd_src_sky();"},
     {"ENG", 0x8009725Cu, "hd_src_far();"},
     {"ENG", 0x800891CCu, "hd_fx_small_effect(c->r[4]);"},
-    {"ENG", 0x8008F188u, "hd_fx_sprite(c);"},
     {"ENG", 0x8008EDC0u, "hd_fx_shade(c);"},
     {"ENG", 0x8008EE84u, "hd_fx_shade(c);"},
-    {"ENG", 0x80088398u, "hd_fx_ring(c);"},
     {"ENG", 0x8009F798u, "hd_over_sight(c); hd_fx_sight(c);"},
     {"ENG", 0x800889C4u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8008E858u, "hd_fx_effect(c->r[4]);"},
     {"ENG", 0x8008CC70u, "hd_fx_effect(c->r[4]);"},
     {"ENG", 0x800892E0u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8008A570u, "hd_fx_small_effect(c->r[4]);"},
-    {"ENG", 0x8009A238u, "hd_fx_dart(c);"},
-    {"ENG", 0x8009C2B4u, "hd_fx_tracer(c);"},
+    {"ENG", 0x8009C6F4u, "hd_fx_leave_out_thing();"},
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
     {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},
@@ -403,28 +329,14 @@ static Hook k_entry_hooks[] = {
     // the battle's code is in memory: the lists of units are made (a0 1) or unmade (0), here and nowhere else
     {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
     {"GAME", 0x800F09E0u, "if (g_six && six_not_over(c)) return;"}, // a Death Match ends with one team left
-    {"MNU", 0x800CD06Cu, "hd_front_picture(c);"},
-    {"MNU", 0x800CD9ACu, "hd_front_text(c);"},
-    // the menus the port draws (hd_front.cpp): what a frame of the front end draws (with the two above)
-    {"MNU", 0x800CD160u, "hd_front_wide(c);"},
-    {"MNU", 0x800C9938u, "hd_front_bar(c);"},
-    // TEAM EDIT: the name typed on the keyboard (team_name.cpp)
-    {"MNU", 0x800C6B7Cu, "team_name_frame(c);"},
-    {"ROT", 0x800CE03Cu, "hd_page_title(c->r[4]);"},
-    {"MNU", 0x800C4C6Cu, "hd_page_title(c->r[4]);"},
-    {"ROT", 0x800CE708u, "hd_page_picture(c, 0x800CFDFCu);"},
-    {"MNU", 0x800C530Cu, "hd_page_picture(c, 0x800CF95Cu);"},
-    {"ROT", 0x800C7FE8u, "hd_page_turn(c, 0);"},
-    {"SYS", 0x80042490u, "hd_page_text(c); hd_word_text(c, mem_read32(0x800C04B4u));"},
-    // a battle's words (hd_words.cpp): who writes them, in a view or on the whole screen
+    // a battle's words (hd_words.cpp): a text; who writes them, in a view or on the whole screen
+    {"SYS", 0x80042490u, "hd_word_text(c, mem_read32(0x800C04B4u));"},
     {"SYS", 0x800422A4u, "hd_word_line(c);"},
     {"ENG", 0x800A2EF0u, "hd_word_place(HD_AT_SCREEN, 0);"},
-    {"TUTO", 0x8011C468u, "hd_word_place(HD_AT_SCREEN, 0);"},
     {"ENG", 0x800B04D0u, "{ const u32 q = c->r[4]; hd_word_box((s16)mem_read16(q) - 16, (s16)mem_read16(q + 2) - 8, (s16)mem_read16(q + 4) + 32, (s16)mem_read16(q + 6) + 16); }"},
     {"ENG", 0x80097690u, "hd_word_world(true);"},
     {"ENG", 0x80097720u, "hd_word_world(true);"},
     {"ENG", 0x80094480u, "hd_word_number(c);"},
-    {"ENG", 0x8008EF48u, "hd_page_medal(c);"},
     // the battle HUD: the build icon and the pods, a counter (health or ammo) and its icon, a number or the timer
     // (hud_source.cpp: their primitives are found by these, the port draws its own)
     {"ENG", 0x8007BAA4u, "if (ours(OURS_BATTLE)) return; hud_src_enter(HUD_SRC_ICON, c->r[4]);"}, // the port's own box: hud_team.cpp
@@ -437,7 +349,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800A6CB4u, "if (hud_zones(c)) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
     {"ENG", 0x800A6E60u, "if (hud_zones_of_view(c)) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
     // the upright health bars of missions 4, 14, 22 and 30, in the pods' place, and the routine that draws one
-    {"ENG", 0x800A5EA4u, "if (ours(OURS_BATTLE) && view_big_word(c)) return; hud_src_enter(HUD_SRC_WORD, 0);"},
+    {"ENG", 0x800A5EA4u, "if (ours_run(c, OURS_BATTLE, 0x800A5EA4u, view_big_word)) return; hud_src_enter(HUD_SRC_WORD, 0);"},
     {"ENG", 0x8009542Cu, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095534u, "hud_src_enter(HUD_SRC_BARS, 0);"},
     {"ENG", 0x80095288u, "hud_src_enter(HUD_SRC_BARS, 0);"},
@@ -449,10 +361,6 @@ static Hook k_entry_hooks[] = {
     // markers over units, drawn as the world's: the target ring, the health bar beside a unit
     {"ENG", 0x8009F798u, "hud_src_enter(HUD_SRC_MARK, c->r[4]);"},
     {"ENG", 0x800A069Cu, "hud_src_enter(HUD_SRC_MARK, c->r[4]);"},
-    {"ROT", 0x800C6234u, "hd_src_park();"},
-    {"ROT", 0x800CA604u, "hd_src_prop();"},
-    {"ROT", 0x800C682Cu, "hd_src_prop();"},
-    {"ROT", 0x800C9A0Cu, "hd_src_prop();"},
     // the boot's question about the language: the game asks (LNG) only when it has none yet, 5; a save made before has one,
     // and without a pad it takes English. With a language set (rt_language) it has that one, and does not ask
     {"SYS", 0x8003AD9Cu, "if (rt_language() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language());"},
@@ -465,6 +373,7 @@ static Hook k_entry_hooks[] = {
 #include "mode_rules.inc"
 #include "sound_steps.inc"
 #include "disc_files.inc"
+#include "pictures.inc"
 };
 static Hook k_call_hooks[] = {
     // a story's save is loaded, over the game's options: the first word is the language it was made in, and the one set
@@ -500,9 +409,7 @@ static const MoveImm k_move_imm[] = {
 };
 static Move k_moves[] = {
     {"ENG", 0, {0x80070240u, 0x80070B2Cu, 0x8007A14Cu, 0x8009F640u, 0x800A014Cu, 0x800A0468u, 0x800A0B58u, 0x800A4DA0u, 0x800A5250u}},
-    {"MNU", 0, {0x800CA04Cu, 0x800CB89Cu}},
     {"SYS", 0, {0x8003A9ECu, 0x8003A9F8u, 0x8003AA20u, 0x8003AAFCu}},
-    {"TUTO", 0, {0x8011B1D4u, 0x8011B96Cu, 0x8011C480u}},
     {"ENG", 1, {0x800A1C4Cu, 0x800A1CD0u}},
     {"ENG", 2, {0x800ACCD0u, 0x800ACD20u}},
     {"ENG", 3, {0x80063EF8u, 0x80064168u, 0x800723D0u, 0x800728C4u, 0x800A2F80u, 0x800A4B74u, 0x800A4D40u, 0x800A7274u}},
