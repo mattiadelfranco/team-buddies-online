@@ -30,7 +30,7 @@ def boxes(dat):
         raise ValueError("not a file of drawings")
     for _ in range(count):
         mesh, _at, _tag, flags, looks, corners, nodes = struct.unpack_from("<IH4s4H", dat, at)
-        at += 18 + (32 if flags & 4 else 0) + 5 * looks
+        at += 18 + 5 * looks
         pts = [struct.unpack_from("<3h", dat, at + 12 * i) for i in range(corners)]
         at += 12 * corners
         for _ in range(nodes):
