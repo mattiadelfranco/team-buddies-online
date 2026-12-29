@@ -1129,6 +1129,8 @@ inline constexpr u32 GIVES_NOTHING = 0x200;       // no toys come out for the cr
 inline constexpr u32 MEETS_ONLY_CRATES = 0x400;   // a mission's, falling: nothing else stops it, until something hits it
 inline constexpr u32 BLACK_GIVES = 0x3FF000;      // of a mission's black crate: a bit for each toy that may be inside, from
 inline constexpr u32 BLACK_GIVES_SHIFT = 12;      // this one on
+inline constexpr u32 HAS_TURRET = 0x400000;       // the port's own: a turret packed to be carried (turret_kit.h), and
+                                                  // BLACK_GIVES has 1 plus the kind of pile it is the toy of
 inline constexpr u32 COLOURS = BLUE | BLACK;      // its carrier more; no one can carry a BLACK one, a mission's
 inline constexpr u32 BALL = STAYS;                // so is the ball of a Bomb Ball battle
 inline constexpr u32 LIT = 0x800;                 // and its fuse burns

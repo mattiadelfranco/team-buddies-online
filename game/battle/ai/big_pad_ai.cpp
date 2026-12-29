@@ -15,6 +15,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
+#include "game/battle/vehicles/turret_kit.h"
 #include "ai_routines.h"
 
 namespace {
@@ -193,8 +194,8 @@ u32 big_pad_order(u32 team, u32 order) {
         if (!toy) continue;
         // a turret arms the team: the game's own piles that give one are its weapons' too
         const u32 kind = mem_read32(toy + CLASS);
-        const bool turret = turret_toy(toy);
-        if (turret ? buddy || vehicle || !turret_room(team) : buddy ? kind <= WEAPON : kind != (vehicle ? VEHICLE : WEAPON)) continue;
+        const bool turret = turret_kits::is_turret(toy);
+        if (turret ? buddy || vehicle || !turret_kits::has_room(team) : buddy ? kind <= WEAPON : kind != (vehicle ? VEHICLE : WEAPON)) continue;
         const Pile& p = *pile_of(o);
         const Box b = best_box(pad, p);
         const int more = p.w * p.h * p.d - b.there;
@@ -210,7 +211,7 @@ u32 big_pad_known(u32 order) {
     const Pile* p = pile_of(order);
     const u32 mega = p && order != p->order ? MEGA : 0, toy = p ? mem_read32(big_pad_toy(TOYS + 4 * (order - 1))) : 0;
     const u32 kind = toy ? mem_read32(toy + CLASS) : VEHICLE;
-    return mega + (kind == WEAPON || (toy && turret_toy(toy)) ? 6 : kind == VEHICLE ? 11 : 7);
+    return mega + (kind == WEAPON || turret_kits::is_turret(toy) ? 6 : kind == VEHICLE ? 11 : 7);
 }
 
 // The weapon a buddy has, as the table of states knows it. Its builder with a weapon goes on to an order by the few that
