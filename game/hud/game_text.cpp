@@ -40,11 +40,6 @@ IconId hd_icon_of(u32 pad_button) {
     return ICON_NONE;
 }
 
-HdTextAsked hd_text_asked(const CPU* c) {
-    const u32 sp = c->r[29];
-    return {c->r[4], (s16)c->r[5], (s16)c->r[6], c->r[7], (s16)mem_read16(sp + 16), (s16)mem_read16(sp + 20), mem_read32(sp + 28)};
-}
-
 void hd_text_read(const HdTextAsked& asked, std::vector<HdTextPart>& texts, std::vector<HdTextButton>& buttons, u32 pad) {
     const u32 glyphs = mem_read32(asked.font), rgb = asked.rgb;
     const int x0 = asked.x, top = asked.top, bottom = asked.bottom;

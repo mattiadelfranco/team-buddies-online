@@ -1,14 +1,12 @@
 // hud_views.cpp - the battle HUD: the radar, the buddies' pods, what is counted (health, ammunition, a mission's goal, the base) and the
-// scores, read from the battle's records as each view begins or as the game comes to where it would draw its own.
+// scores, read from the battle's records as each view begins.
 //
 // The game draws a view at a time (split screen: up to 4), and which of a frame's views reach the screen is known only
 // when its list goes out (online the other players' are left out), so what a view shows is kept as a record until then.
 // Everything here only reads the emulated memory: the simulation is the same with or without it.
-// As the view begins (ENG 800A59B8: the view, +0 its s16 x, y, w, h on the screen): the buddies' pods and what they build
-// (hud_team.cpp), the counters and the big enemies of four missions (hud_counters.cpp). In the places of the game's own (ENG 8008B7E0,
-// 8008C1F0, 80094C28, 800A6CB4 and 800A6E60): the radar, the map that 3 or 4 views share, the scores and the signs of
-// Domination's zones (hud_radar.cpp); and at ENG 800944F4 the match timer.
-#include "hud_routines.h"
+// As the view begins: the buddies' pods and what they build (hud_team.cpp), the counters and the big enemies of four missions
+// (hud_counters.cpp), and what view_drawing.cpp says it shows: the radar, the scores and the signs of Domination's zones
+// (hud_radar.cpp). What all views share (over_views.cpp): the map of 3 or 4 views and the clock.
 #include "hud_views.h"
 #include "hud_counters.h"
 #include "game/recompiled/region.h"
@@ -151,10 +149,7 @@ void read_zones() {
 void hud_radar(u32 a_view, s32 heading) {
     read_radar(a_view, heading);
 }
-// ENG 8008C1F0 ()
-void hud_map(CPU*) {
-    read_map();
-}
+void hud_map() { read_map(); }
 // ENG 80094C28 (the team of the view's player)
 void hud_scores(u32 own_team) {
     read_scores(own_team);
@@ -167,9 +162,8 @@ void hud_zones() {
 void hud_zones_of_view(u32 a_view) {
     if (view::unit(a_view)) read_zones();
 }
-// ENG 800944F4 (minutes, seconds, where): the match timer
-void hud_timer(CPU* c) {
-    const int minutes = (s32)c->r[4], seconds = (s32)c->r[5];
+void hud_clock(int seconds_left) {
+    const int minutes = seconds_left / 60, seconds = seconds_left % 60;
     hud_modern_timer(std::to_string(minutes) + (seconds < 10 ? ":0" : ":") + std::to_string(seconds));
 }
 

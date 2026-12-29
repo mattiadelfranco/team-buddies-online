@@ -290,20 +290,24 @@ std::vector<SoftCorner> cut_where_ground_bends(const std::vector<SoftCorner>& co
     return out;
 }
 
+std::vector<SoftCorner> laid_on_ground(const std::vector<SoftCorner>& corners) {
+    constexpr float ABOVE = 3;                     // the ground, so that it is not hidden by it
+    std::vector<SoftCorner> laid = cut_where_ground_bends(corners);
+    for (SoftCorner& corner : laid) corner.at.y = ground_under(corner.at.x, corner.at.z) + ABOVE;
+    return laid;
+}
+
 namespace {
 // Rings round `at` on the ground, from the innermost out, and how it looks on each
 struct GroundRing { float radius; Soft look; };
 void add_ground_rings(Shapes& shapes, V3 at, const std::vector<GroundRing>& rings) {
-    constexpr float ABOVE = 3;                     // it lies that high over the ground
     constexpr int SIDES = 48;
     SoftNet net(rings.size(), SIDES + 1);
     for (size_t ring = 0; ring < rings.size(); ring++) for (int side = 0; side <= SIDES; side++) {
         const float angle = (float)(side % SIDES) * TAU / SIDES, radius = rings[ring].radius;
         net.at(ring, (size_t)side) = {{at.x + radius * std::cos(angle), 0, at.z + radius * std::sin(angle)}, rings[ring].look};
     }
-    std::vector<SoftCorner> corners = cut_where_ground_bends(net.triangles());
-    for (SoftCorner& corner : corners) corner.at.y = ground_under(corner.at.x, corner.at.z) + ABOVE;
-    shapes.add_soft(corners);
+    shapes.add_soft(laid_on_ground(net.triangles()));
 }
 } // namespace
 
