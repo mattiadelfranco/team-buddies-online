@@ -49,41 +49,12 @@ void begin_list_with(u32 a_command, u32 words, u32 a_first) {
     mem_write32(a_first, (first & ~NEXT) | (a_command & NEXT));
 }
 
-void begin_commands() {
-    const u32 made = mem_read32(PICTURE_MADE);
-    picture::next_command.set(made, mem_read32(COMMANDS) + mem_read8(NUMBER_MADE) * mem_read32(COMMAND_BYTES));
-    picture::commands_used.set(made, 0);
-}
-
-void begin_list(CPU* c) {
-    const u32 list = LISTS + mem_read8(NUMBER_MADE) * LIST_BYTES;
-    picture::list.set(mem_read32(PICTURE_MADE), list & NEXT);
-    call_game(c, ROUTINE_CLEAR_LIST, list & NEXT, LIST_ENTRIES);
-}
-
 void take_the_other() {
     const u32 other = mem_read32(PICTURE_MADE) == PICTURES ? PICTURES + picture::SIZE : PICTURES;
     mem_write8(NUMBER_MADE, mem_read8(NUMBER_MADE) ^ 1);
     mem_write32(PICTURE_MADE, other);
     picture::screen_x.set(other, mem_read16(SCREEN));
     picture::screen_y.set(other, mem_read16(SCREEN + 2));
-}
-
-// ---------------------------------------------------------------- a picture is finished
-enum : u32 { SCREEN_ON = 1, DRAW = 2, WIPE = 4 };    // what is done with it
-
-// The part of the picture memory that this picture's record names comes on the screen: what was drawn there, a turn ago.
-// Then its own commands are drawn, in the other part, which its first command wipes if asked to
-void show_and_draw(CPU* c, u32 what) {
-    constexpr u32 WORDS = 6, WORDS_THAT_WIPE = 9;
-    const u32 made = mem_read32(PICTURE_MADE);
-    call_game(c, ROUTINE_SHOW, picture::shown.at(made));
-    call_game(c, ROUTINE_SCREEN_ON, what & SCREEN_ON);
-    if (!(what & DRAW)) return;
-    mem_write8(IS_BEING_DRAWN, 1);
-    const u32 first = picture::list(made) + (LIST_ENTRIES - 1) * 4;     // the last entry is the first to be drawn
-    begin_list_with(picture::own_command.at(made), what & WIPE ? WORDS_THAT_WIPE : WORDS, first);
-    call_game(c, ROUTINE_DRAW_LIST, picture::own_command.at(made));
 }
 
 void wait_for_vblanks(CPU* c) {
@@ -117,12 +88,36 @@ void pictures::begin_rhythm() {
     mem_write8(VBLANKS_BEFORE, 0);
 }
 
-// ---------------------------------------------------------------- the game's routines (rec.h)
+// ---------------------------------------------------------------- a picture is finished
 
-// SYS 8003CC50 (what is done with the picture made): it is finished and shown when its time has come, and the next begins
-void picture_next(CPU* c) {
-    const u32 what = c->r[4];
-    pictures::wait_until_drawn(c);
+// The part of the picture memory that this picture's record names comes on the screen: what was drawn there, a turn ago.
+// Then its own commands are drawn, in the other part, which its first command wipes if asked to
+void pictures::show_and_draw(CPU* c, u32 what) {
+    constexpr u32 WORDS = 6, WORDS_THAT_WIPE = 9;
+    const u32 made = mem_read32(PICTURE_MADE);
+    call_game(c, ROUTINE_SHOW, picture::shown.at(made));
+    call_game(c, ROUTINE_SCREEN_ON, what & SCREEN_ON);
+    if (!(what & DRAW)) return;
+    mem_write8(IS_BEING_DRAWN, 1);
+    const u32 first = picture::list(made) + (LIST_ENTRIES - 1) * 4;     // the last entry is the first to be drawn
+    begin_list_with(picture::own_command.at(made), what & WIPE ? WORDS_THAT_WIPE : WORDS, first);
+    call_game(c, ROUTINE_DRAW_LIST, picture::own_command.at(made));
+}
+
+void pictures::begin_commands() {
+    const u32 made = mem_read32(PICTURE_MADE);
+    picture::next_command.set(made, mem_read32(COMMANDS) + mem_read8(NUMBER_MADE) * mem_read32(COMMAND_BYTES));
+    picture::commands_used.set(made, 0);
+}
+
+void pictures::begin_list(CPU* c) {
+    const u32 list = LISTS + mem_read8(NUMBER_MADE) * LIST_BYTES;
+    picture::list.set(mem_read32(PICTURE_MADE), list & NEXT);
+    call_game(c, ROUTINE_CLEAR_LIST, list & NEXT, LIST_ENTRIES);
+}
+
+void pictures::go_to_next(CPU* c, u32 what) {
+    wait_until_drawn(c);
     wait_for_vblanks(c);
     show_and_draw(c, what);
     take_the_other();
@@ -130,11 +125,8 @@ void picture_next(CPU* c) {
     begin_commands();
 }
 
-// SYS 8003CB10 (what is done with it)
-void picture_show(CPU* c) { show_and_draw(c, c->r[4]); }
-
-// SYS 8003CC00 (): the list of the picture being made is empty
-void picture_begin_list(CPU* c) { begin_list(c); }
-
-// SYS 8003CBC8 (): and so is the room for its commands
-void picture_begin_commands(CPU*) { begin_commands(); }
+// ---------------------------------------------------------------- still called by their addresses (recomp/pictures.inc)
+void picture_next(CPU* c) { pictures::go_to_next(c, c->r[4]); }                               // SYS 8003CC50
+void picture_show(CPU* c) { pictures::show_and_draw(c, c->r[4]); }                            // SYS 8003CB10
+void picture_begin_list(CPU* c) { pictures::begin_list(c); }                                  // SYS 8003CC00
+void picture_begin_commands(CPU*) { pictures::begin_commands(); }                             // SYS 8003CBC8
