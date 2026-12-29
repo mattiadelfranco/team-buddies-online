@@ -307,10 +307,10 @@ void draw_menu(const View& v, int ww, int wh) {
         const Rect& bar = L.row[i];
         const float bx = (float)(bar.x - L.box.x), by = (float)(bar.y - L.box.y), my = by + bar.h / 2.f, bw = (float)bar.w;
         const bool sel = v.row == (int)i;
-        if (sel) hd_plate(p, bx, by, bw, (float)bar.h, 14 * u, u, PLATE_GOLD);
+        const bool can_be_picked = r != R_CONTINUE || v.without_pad == NO_PLAYER;
+        if (sel) hd_plate(p, bx, by, bw, (float)bar.h, 14 * u, u, can_be_picked ? PLATE_GOLD : PLATE_NIGHT);
         const std::string t = accented(row_text(r, v), v.lang);
         if (!slider(r) && !choice(r)) {
-            const bool can_be_picked = r != R_CONTINUE || v.without_pad == NO_PLAYER;
             hd_line(p, t, w / 2.f, my, 7 * k, bw - 8 * k, 0, can_be_picked ? 0xFFFFFF : 0x7C877F);
             continue;
         }
@@ -512,9 +512,15 @@ void look_for_pads() {
     if (s_without_pad != before && s_without_pad != NO_PLAYER) plog("pause menu: the pad of player %d is missing\n", s_without_pad + 1);
 }
 
+// The battle sets the motors again with its next turn (battle_pads.h)
+void stop_shaking() {
+    for (PadState& pad : g_pads) pad.motor_small = pad.motor_big = 0;
+}
+
 // The game waits: no frame runs until the menu closes
 void hold_until_closed() {
     s_holding = true;
+    stop_shaking();
     long long next_show = plat_ticks();
     while (s_open && !platform_quit_requested()) {
         platform_watchdog_alive();
