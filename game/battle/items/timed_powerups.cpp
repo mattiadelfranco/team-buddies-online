@@ -1,6 +1,7 @@
 // timed_powerups.cpp - the rewrite's rules family: the power-ups that come by themselves. A level lists places on its map;
 // the settings of the battle say how many timers there are, what each may bring and in which of the places, and how often.
 #include "game/battle/memory/battle_storage.h"
+#include "game/battle/map/ground.h"
 #include "game/battle/map/level_parts.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
@@ -19,7 +20,6 @@ const u32 STOPPED = ra(0x800BC23Cu);                 // not 0: no power-up comes
 const u32 CLOCK = ra(0x800BFEF8u);                   // in steps, since the level was read
 constexpr u32 STEPS_IN_A_SECOND = 25;
 
-
 u32 timer_at(u32 number) { return mem_read32(TIMERS) + number * powerup_timer::SIZE; }
 
 // ENG 80083798: it appears in a puff of smoke. One that comes only once stays until it is taken
@@ -30,7 +30,7 @@ void bring(CPU* c, u32 toy, u32 at, bool once) {
     clear_vector(place);
     position::x.set(place, powerup_place::x(at));
     position::z.set(place, powerup_place::z(at));
-    position::y.set(place, ground_height(c, place));
+    position::y.set(place, (s16)terrain::height_at(position::x(place), position::z(place)));
     position::half_6.set(place, 0);                  // no one reads it; the game copied along what lay there
     effects::show_at(c, effects::COLOURS, place, 0);
     const u32 an_item = items::put(c, toy, 0, place);

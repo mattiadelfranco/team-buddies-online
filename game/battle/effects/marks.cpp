@@ -286,25 +286,6 @@ u16 step_over_head(CPU* c, u32 mark) {
     return steps;
 }
 
-// ---------------------------------------------------------------- a mark that rises
-// It rises from a thing, grows and fades, as the numbers of its way say
-bool step_rising_mark(u32 mark) {
-    const u32 way = rising_mark::way(mark), whom = rising_mark::whom(mark);
-    rising_mark::steps.set(mark, (u16)(rising_mark::steps(mark) + 1));
-    rising_mark::up.set(mark, (s16)(rising_mark::up(mark) - puff_course::rise(way)));
-    if (is_gone(whom)) return IS_OVER;
-
-    seen_effect::x.set(mark, (u16)(thing::x(whom) + rising_mark::aside(mark)));
-    seen_effect::y.set(mark, (u16)(thing::y(whom) + rising_mark::up(mark)));
-    seen_effect::z.set(mark, (u16)(thing::z(whom) + rising_mark::ahead(mark)));
-    const u32 size = seen_effect::size(mark);
-    if ((s16)size < puff_course::last_size(way)) seen_effect::size.set(mark, (u16)((s32)size + puff_course::size_step(way)));
-    const u32 colour = seen_effect::colour(mark), fades = puff_course::colour_loss(way);
-    if (fades >= colour) return IS_OVER;
-    seen_effect::colour.set(mark, (colour - fades) & 0xFFFFFF);
-    return GOES_ON;
-}
-
 // ---------------------------------------------------------------- glows
 namespace {
 
@@ -392,7 +373,6 @@ u32  begin_over_head(CPU* c) {                                                  
 }
 void end_over_head(CPU* c) { end_over_head(c, c->r[4], effects::frees_its_place(c->r[5])); }               // ENG 8008C7B4
 u32  step_over_head(CPU* c) { return step_over_head(c, c->r[4]); }                                         // ENG 8008CAC0
-u32  step_rising_mark(CPU* c) { return step_rising_mark(c->r[4]); }                                        // ENG 8008E2B0
 u32  make_glow(CPU* c) {                                                                                   // ENG 8008E3D8
     const auto stacked = [c](u32 number) { return effects::stacked_argument(c, number); };
     const u32 mark = c->r[4];

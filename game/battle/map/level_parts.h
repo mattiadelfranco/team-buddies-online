@@ -3,6 +3,7 @@
 #include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include "game/battle/buddies/units.h"
+#include "ground.h"
 #include "level_routines.h"
 #include "ground.h"
 
@@ -27,5 +28,5 @@ inline u32 part_of_level(u32 part) {
 }
 inline u32 part_of_level(CPU*, level_part::Part part) { return part_of_level(part); }   // as the other families' files still ask for it
 
-// How high the ground is at a place, up is negative; as the other families' files still ask for it
+// The height of the ground there, up is negative. New code asks terrain::height_at
 inline s32 ground_height(CPU*, u32 place) { return terrain::height_at(position::x(place), position::z(place)); }

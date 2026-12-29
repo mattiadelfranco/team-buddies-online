@@ -194,7 +194,7 @@ void hold_load_over_pad(CPU* c, u32 buddy) {
     const u32 its_pad = team::pad(unit::team(buddy));
     const s32 from_x = position::x(place) - pad::x(its_pad), from_z = position::z(place) - pad::z(its_pad);
     if (from_x > 0 && from_x < (u16)pad::width(its_pad) && from_z > 0 && from_z < (u16)pad::depth(its_pad)) {
-        position::y.set(place, (s16)crates::top_of_pad(c, its_pad, place));
+        position::y.set(place, (s16)crates::top_of_pad(its_pad, place));
         mem_write32(held_at, mem_read32(place));
         mem_write32(held_at + 4, mem_read32(place + 4));
     } else {

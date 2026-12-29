@@ -39,8 +39,6 @@ void begin_over_head(CPU* c, u32 mark, const OverHead& says);
 u16 step_over_head(CPU* c, u32 mark);      // -> the steps it still has
 void end_over_head(CPU* c, u32 mark, bool frees_place);
 
-bool step_rising_mark(u32 mark);
-
 // A glow that stays with a thing
 struct Glow {
     u32 first_look, last_look;             // the pictures it goes through, one after the other
