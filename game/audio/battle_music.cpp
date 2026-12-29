@@ -1,4 +1,4 @@
-// battle_music.cpp - see battle_music.h. How loud the music is, the sound chip still decides (spu.cpp).
+// battle_music.cpp - see battle_music.h.
 #include "battle_music.h"
 #include "game/battle/sounds/heard.h"
 #include "game/console/psx.h"

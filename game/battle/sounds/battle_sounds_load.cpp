@@ -14,6 +14,7 @@
 #include "game/battle/memory/game_records.h"
 #include "game/data/disc_files.h"
 #include "game/data/disc_sounds.h"
+#include "game/data/sound_numbers.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
@@ -225,11 +226,10 @@ void set_loudness_of_weapons() {
 }
 
 void load_of_weapons(SoundRoom& room, Marks weapons) {
-    const u32 GROUP_OF_WEAPON = ra(0x80047890u);     // a byte for each weapon: whose sounds it has
     const u32 WEAPON_SOUNDS = ra(0x80047A14u);       // (weapon_sounds)
     constexpr u32 FILE_OF_GROUPS = 22, FIRST_FILE = 427;
     for (u32 number = 0; number < weapons.count(); number++)
-        if (weapons.has(number)) weapons.add(mem_read8(GROUP_OF_WEAPON + weapon_set_sounds_of(number)));
+        if (weapons.has(number)) weapons.add(sound_numbers().group_of_weapon[weapon_set_sounds_of(number)]);
 
     const std::vector<u8> has_sounds = game_file(FILE_OF_GROUPS);   // a byte for each group
     for (u32 group = 0; group < weapons.count(); group++) {
@@ -396,8 +396,7 @@ void load_voices(SoundRoom& room, const Marks& needed) {
 
 }  // namespace
 
-// SYS 8003DA74 (): a battle's sounds are loaded, and none is being played yet
-void sounds_load(CPU* c) {
+void sounds::load() {
     forget_loaded_sounds();
     forget_what_was_said();
     const Present present = look_what_is_there();
@@ -408,9 +407,11 @@ void sounds_load(CPU* c) {
     load_of_vehicles(room);
     load_of_weapons(room, present.weapons);
     load_voices(room, voices);
-    sounds_clear(c);
-    sounds_prepare(c);
+    clear();
 }
 
-// SYS 8003DB44 (): a battle is left, and its sounds are not needed any more
-void sounds_unload(CPU*) { forget_loaded_sounds(); }
+void sounds::unload() { forget_loaded_sounds(); }
+
+// ---- still called by their addresses (recomp/sound_steps.inc)
+void sounds_load(CPU*) { sounds::load(); }           // SYS 8003DA74
+void sounds_unload(CPU*) { sounds::unload(); }       // SYS 8003DB44

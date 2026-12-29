@@ -4,6 +4,7 @@
 // disc's tables that lead from the one to the other. Those of the voices and the weapons are filled as a battle is loaded.
 #include "battle_sounds.h"
 #include "game/battle/memory/game_records.h"
+#include "game/data/sound_numbers.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
@@ -42,7 +43,6 @@ u32 play_from(u32 list, u32 which, u32 position, s32 loudness) {
 
 // ---------------------------------------------------------------- the sounds of weapons
 // Weapons share groups of up to five sounds. A battle loads only those that its weapons have, one after the other
-const u32 GROUP_OF_WEAPON = ra(0x80047890u);         // a byte for each weapon
 const u32 WEAPON_SOUNDS = ra(0x80047A14u);           // (weapon_sounds)
 const u32 WEAPON_LOUDNESS = ra(0x80047AC8u);         // five bytes for each group, of 128
 constexpr u32 SOUNDS_OF_GROUP = 5, FULL_SHARE = 128;
@@ -62,7 +62,6 @@ const u32 FIRST_VOICE = ra(0x8004A674u);             // u16: the number of the f
 const u32 SECONDS_NOW = ra(0x8004A65Cu);             // u16: since the battle began
 const u32 SAID_AT = ra(0x80047988u);                 // u16 for each loaded voice: the second in which it was last said,
 const u32 ANYTHING_SAID_AT = ra(0x8004A668u);        // and any of them
-const u32 PEOPLES = ra(0x80047978u);                 // a byte for each of the disc's colours of a team: its people
 
 // What a unit is called up with to fight, and may always say
 constexpr u32 FIRST_ANSWER = 37, LAST_ANSWER = 39;
@@ -117,7 +116,7 @@ u32 sounds::play_of_weapon(u32 which, u32 position, u32 weapon_number, s32 loudn
     constexpr u32 THIRD = 2;
     constexpr s32 MOST_LOWER = 128;                  // and one less of the same higher, of 4096
     if (is_decided()) return 0;
-    const u32 group = mem_read8(GROUP_OF_WEAPON + weapon_set_sounds_of(weapon_number));
+    const u32 group = sound_numbers().group_of_weapon[weapon_set_sounds_of(weapon_number)];
     const u32 its_sounds = WEAPON_SOUNDS + group * weapon_sounds::SIZE;
     if (!(weapon_sounds::has(its_sounds) >> which & 1)) return 0;
 
@@ -150,7 +149,7 @@ u32 sounds::play_voice(CPU* c, u32 which, u32 position, s32 loudness, u32 speake
 }
 
 u32 sounds::people_of_colour(u32 colour) {
-    return mem_read8(PEOPLES + (team_colours::is_of_port((int)colour) ? team_colours::of((int)colour).alike : (int)colour));
+    return sound_numbers().people_of_colour[team_colours::is_of_port((int)colour) ? team_colours::of((int)colour).alike : (int)colour];
 }
 
 u32 sounds::voice_of_shot(u32 type) {

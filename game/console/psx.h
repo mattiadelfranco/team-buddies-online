@@ -286,8 +286,7 @@ void cd_dma_read_block(u8* dst, u32 bytes);
 bool cd_read_raw_sector(u32 lba, u8* out2352);
 bool cd_find_file(const char* name, u32& lba, u32& size);
 std::vector<u8> cd_read_file(const char* name);
-// CD-DA / XA output at 44.1 kHz, stereo: as the console has it, and as it is heard (menu_music.h's songs in it), which can pass 16 bits
-void cd_get_audio(s16* out, s32* heard, int frames);
+void cd_get_audio(s16* out, int frames);   // CD-DA / XA output at 44.1 kHz, stereo
 
 // ------------------------------------------------------------------ spu
 void spu_init();

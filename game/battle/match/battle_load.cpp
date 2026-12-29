@@ -14,8 +14,9 @@
 #include "game/data/disc_files.h"
 #include "game/hud/big_word.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/sounds/heard.h"
-#include "game/battle/sounds/sound_routines.h"
+#include "game/battle/sounds/sound_steps.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/map/team_palettes.h"
 #include "game/battle/buddies/units.h"
@@ -78,9 +79,9 @@ void clear_words(u32 from, u32 count) {
 }
 
 // Nothing is heard and no song is played, as the battle's own are still to be loaded
-void begin_sounds(CPU* c) {
+void begin_sounds() {
     music::stop();
-    sounds_clear(c);
+    sounds::clear();
     mem_write16(NEXT_SOUND, 0);
     mem_write16(SECONDS_FOR_VOICES, 0);
     mem_write32(SAME_IN_BOTH_EARS, setup::views(MATCH_SETUP) > 1);
@@ -101,7 +102,7 @@ void begin_counting(CPU* c) {
     battle::look_with_every_camera(camera::FROM_AFAR);
     call_game(c, ROUTINE_PICTURES_READY);
     mem_write8(NEXT_SMALL_PICTURE, 0);
-    begin_sounds(c);
+    begin_sounds();
     mem_write16(MODEL_COUNT, 0);
     clear_words(MODELS, MODELS_MOST);
     clear_words(MODEL_GROUPS, MODEL_GROUP_COUNT);
@@ -218,7 +219,7 @@ const u32 ROUTINE_FIND_CRATE_PICTURES = ra(0x8009AFB0u); // (how much further on
 constexpr u32 FIRST_MAP_OF_OTHER_CRATES = 29, LAST_MAP_OF_OTHER_CRATES = 31, OTHER_CRATE_COLOURS = 3;
 
 void read_models(CPU* c) {
-    sounds_load(c);
+    sounds::load();
     call_game(c, GIVE_TOYS_ICONS);
     loading::go_on(10);
     call_game(c, READ_MODELS);
