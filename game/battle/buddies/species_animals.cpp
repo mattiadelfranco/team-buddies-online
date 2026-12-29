@@ -5,6 +5,7 @@
 #include "game/battle/effects/effects.h"
 #include "game/battle/map/ground.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/models/figures.h"
 #include "game/battle/physics/physics.h"
 #include "species.h"
 
@@ -38,7 +39,7 @@ void put_load_away(u32 one) {
     unit::carries.set(one, 0);
 }
 
-u32 pose_file_of(u32 one) { return mem_read32(POSE_FILES + 4 * moveset::poses(unit_type::moves(unit::type(one)))); }
+u32 animation_of(u32 one) { return figures::animation_at(moveset::poses(unit_type::moves(unit::type(one)))); }
 
 void show_spark(u32 from, u32 to, u16 width, u32 look) {
     effects::make_bolt_at(effects::take_small_effect(), from, to, width, look, false);

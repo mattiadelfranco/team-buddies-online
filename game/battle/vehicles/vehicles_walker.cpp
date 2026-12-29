@@ -12,6 +12,7 @@
 #include "game/battle/effects/effects.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/map/ground.h"
+#include "game/data/animations.h"
 #include "game/data/vehicle_numbers.h"
 #include "vehicles.h"
 
@@ -21,7 +22,6 @@ using shots::vector_at;
 
 namespace {
 
-const u32 POSES_AT = ra(0x8011A518u);             // -> the file of its poses
 const u32 WHICH_KICK = ra(0x8011989Cu);           // each kick turns all its bits over; it begins as 1, so it is never 0
 
 u32 poses_of(u32 the_vehicle) { return the_vehicle + vehicle::LEG_FRAMES; }
@@ -175,7 +175,8 @@ void step_moves(CPU* c, u32 the_vehicle) {
         const u32 move = walker::moves(the_vehicle, part);
         LEGS_OF_WALKER.step(the_vehicle, part);
         if (part == walker::KICKING_LEG && move == walker::STANDS) continue;     // that leg does as the other move has it
-        figures::pose_bones(mem_read32(POSES_AT), walker::frame(the_vehicle, part), poses_of(the_vehicle), vehicle_numbers().walker_parts[move]);
+        static const u32 ANIMATION = animations::number_of("MECH");
+        figures::pose_bones(ANIMATION, walker::frame(the_vehicle, part), poses_of(the_vehicle), vehicle_numbers().walker_parts[move]);
     }
 }
 

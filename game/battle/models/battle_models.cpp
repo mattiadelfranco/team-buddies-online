@@ -3,7 +3,7 @@
 //   .TIM  pictures that the models after them have on
 //   .ICO  the picture that stands for it over a pile of crates
 //   .LOD  models: the first is the thing itself. After it come a weapon's or a vehicle's shots, or what a unit holds in some moves
-//   .PAD  poses (pose_file)
+//   .PAD  poses: only its name is looked at, which says the animation it moves by (game/data/animations.h)
 // Only what the battle can have is read: its types of unit, what the crates can give, what stands on the map.
 //
 // Things do not say a model but what they are, as its kind (model_kind) and which one of that kind. A row for each kind
@@ -11,6 +11,7 @@
 #include "battle_parts.h"
 #include "game/battle/match/loading_progress.h"
 #include "game/battle/items/toys.h"
+#include "game/data/animations.h"
 #include "game/data/model_numbers.h"
 #include "models.h"
 #include "types.h"
@@ -38,12 +39,16 @@ u32 figure_of_held(u32 which) {
 
 // ---------------------------------------------------------------- the poses
 const u32 LAST_UNIT_POSES = ra(0x800BCB20u), OTHER_WEAPON_POSES = ra(0x800BCB28u);   // as FIRST_UNIT_POSES; nothing is known to read the second
-const u32 POSE_FILE_COUNT = ra(0x800BE728u), POSE_FILES = ra(0x800BFFECu);           // -> each of them
-const u32 POSES_OF_WALKERS = ra(0x8011A518u), POSES_OF_BOSS = ra(0x8011A51Cu);       // -> those of the vehicles that walk
 constexpr s32 NOT_YET = -1;
 
-void keep_poses(u32 place, const FilePart& part) {
-    if (!mem_read32(place)) mem_write32(place, figures::keep_poses(part.at, pose_file::bytes(part.at)));
+// The parts are called as the animations are, \AGENT0.PAD
+u32 animation_of(const FilePart& part) {
+    const size_t begins = part.name.find_first_not_of('\\');
+    return animations::number_of(part.name.substr(begins, part.name.rfind('.') - begins));
+}
+
+void put_animation(u32 place, const FilePart& part) {
+    if (figures::animation_at(place) == animations::NONE) figures::put_animation(place, animation_of(part));
 }
 
 // ---------------------------------------------------------------- a unit
@@ -92,11 +97,11 @@ private:
 
     void read_poses(const FilePart& part) const {
         const auto at_least = [](u32 place, s32 number) { mem_write32(place, (u32)std::max((s32)mem_read32(place), number)); };
-        if ((s32)mem_read32(models::FIRST_UNIT_POSES) == NOT_YET) mem_write32(models::FIRST_UNIT_POSES, mem_read32(POSE_FILE_COUNT));
+        if ((s32)mem_read32(models::FIRST_UNIT_POSES) == NOT_YET) mem_write32(models::FIRST_UNIT_POSES, figures::animation_count());
         const u32 number = mem_read32(models::FIRST_UNIT_POSES) + moveset::poses(unit_type::moves(type));
         at_least(LAST_UNIT_POSES, (s32)mem_read32(models::FIRST_UNIT_POSES));
-        if (mem_read32(POSE_FILES + number * 4)) return;     // types can share their moves
-        keep_poses(POSE_FILES + number * 4, part);
+        if (figures::animation_at(number) != animations::NONE) return;   // types can share their moves
+        put_animation(number, part);
         at_least(LAST_UNIT_POSES, (s32)number);
     }
 };
@@ -176,7 +181,7 @@ private:
         }
         weapon_type::hold.set(type, (u16)hold);
         weapon_type::model.set(type, weapon_type::WANTED);
-        keep_poses(POSE_FILES + (mem_read32(models::FIRST_WEAPON_POSES) + hold) * 4, part);
+        put_animation(mem_read32(models::FIRST_WEAPON_POSES) + hold, part);
     }
 };
 
@@ -189,12 +194,9 @@ struct VehicleFile {
         if (sort == "TIM") add_picture(part);
         else if (sort == "ICO" && toy) add_icon(toy, part);
         else if (sort == "LOD" && type) read_model(c, part);
-        else if (sort == "PAD" && type) keep_poses(vehicle_type::number(type) == THE_BOSS ? POSES_OF_BOSS : POSES_OF_WALKERS, part);
     }
 
 private:
-    static constexpr u32 THE_BOSS = 81;
-
     // The type of the shots of a weapon, 0: there is no such weapon, or its shots have no model
     static u32 shot_with_look(s32 a_weapon) {
         if (a_weapon == vehicle_type::NO_WEAPON) return 0;
