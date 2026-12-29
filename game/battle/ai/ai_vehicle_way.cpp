@@ -115,7 +115,7 @@ void go_straight_there(const Job& job, u32 to) {
 // GAME 800DB580 and 800DB5B8
 bool find_way_to_drive(const Job& job, u32 to) {
     const u32 from = place_of(job.buddy);
-    const Flat direction = direction_of(job.c, way_between(flat_at(from), flat_at(to)));
+    const Flat direction = direction_of(way_between(flat_at(from), flat_at(to)));
     const bool in_a_saucer = vehicle::species(unit::vehicle(job.buddy)) == vehicle::SAUCER;
     const u32 in_the_way = in_a_saucer ? kind_bit(KIND_SCENERY) : kind_bit(KIND_SCENERY) | kind_bit(GROUND);
     const u32 what = first_in_line(job.c, job.of_goal, from, to, in_the_way, EYES, NONE_IGNORED);

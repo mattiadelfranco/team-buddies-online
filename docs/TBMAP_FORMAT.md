@@ -263,7 +263,7 @@ the pictures and shapes that take most of it are made half as fine until they fi
 
 | Key / file | Meaning |
 | --- | --- |
-| `battles` | The battles BATTLE SELECT offers on the level: 1 to 4, one per `type` (`deathmatch`, `bombball`, `domination`, `capture`). `players`: the most teams, players and computer teams together, 2 to 6 (default 4). The teams start at the level's own bases (PLD block 0), up to 6, and a battle never has more teams than those: a higher number counts as the bases. `rules`: the game's map (0 to 45) whose battle of that type gives the rules (its mission script: teams, alliances, win conditions, spawns); default the base map's, else the first of the game's maps with that type. With `battles`, `modes` is not used. |
+| `battles` | The battles BATTLE SELECT offers on the level: 1 to 4, one per `type` (`deathmatch`, `bombball`, `domination`, `capture`). `players`: the most teams, players and computer teams together, 2 to 12 (default 4; builds that know up to 6 refuse a level with more). The teams start at the level's own bases (PLD block 0), up to 12, and a battle never has more teams than those: a higher number counts as the bases. `rules`: the game's map (0 to 45) whose battle of that type gives the rules (its mission script: teams, alliances, win conditions, spawns); default the base map's, else the first of the game's maps with that type. With `battles`, `modes` is not used. |
 | `music` | The battle music: one of the game's 8 tracks, 0 to 7 (the channels of `TEAMBUDG.XA`; Battle Hill plays 0, Space City 7). |
 | `buddies` | The most buddies a team can have, 4 to 12 (builds before protocol 108 know up to 6 and turn a level with more down). It is what the launcher proposes for a battle on the level, for the one who starts it to change, and what counts when the battle is picked in the game's own menus. Missing: 4, as on the game's maps. Builds of the port that don't know it play with 4. |
 | `crates` | The 6 crates' toys: 6 pairs `[normal, mega]`, toy numbers 0 to 179 (`TOYS.BIN`'s order; the level editor's toy list names them), or 180 to 183 for a new toy of the level's own weapon set (PROTO 47). A turret (PROTO 33, European disc) comes out small in the player's hands, to put down and break where it is to stand. They are the level's default toys: the launcher's *Map's default*, and whatever BATTLE SELECT's TOYS row says when the battle is picked there. When the host chooses other toys in the launcher, those are used. Missing: the default is the toys of the base map's world. |
@@ -283,12 +283,12 @@ How the port does it (`game/console/cdrom.cpp`):
 - **battles**: BATTLE SELECT's map table (MNU file 2; per map a list of records: most players, battle type, mission)
   is copied to the port's RAM (`MAPS_TABLE`) with records of the level's own (`maps_table`). The mission of a record
   picks the script: BUDDIES.DAT entry levels + 46 + mission (559 + mission).
-- **crates**: the config bundle (the BIND whose first file is `TOYS.BIN`) is served with every `*_BT_*.BIN` recipe
+- **crates**: the config bundle (file 954, whose first part is `TOYS.BIN`) is served with every `*_BT_*.BIN` recipe
   (the TOYS row's 25 choices) replaced: `u32 6`, then 6 `u16` pairs. Not when the host chose other toys (`map_toys`).
 - **pad_size**: the pads' own list of crates has room for 3 x 3 squares, so the game's code goes on with the size changed;
   the toys of the new piles are places 18 to 30 of the battle's list, kept in the port's RAM (`game/battle/crates/big_pad.cpp`).
-- **zones**: the game reads every map's settings from `LEVELS.BIN` as a resource of its own (SYS `8003C378`,
-  resource 454), not through the BUDDIES.DAT index. Where it sets up a battle's crate zones (ENG
+- **zones**: the game reads every map's settings from `LEVELS.BIN`, a resource of its own (SYS `8003C378`,
+  resource 454). Where it sets up a battle's crate zones (ENG
   `800702F4`: a0 the map's record, a1 `LEVELS.BIN`) the port hands it a copy (`LEVELS_COPY` in the port's
   RAM) whose record for the base map points at the package's rows, appended after the game's own (`zones_levels`). The same routine reads the
   timed power-ups, so `powerups` go in that copy too.
@@ -298,10 +298,10 @@ How the port does it (`game/console/cdrom.cpp`):
 - **many vehicles and toys**: what runs out first is the room for the models' pictures in the PlayStation's video memory,
   about 20 different vehicles with few other toys. A model past it wears a picture of another one (a line in the log);
   the HD look does not use those pictures.
-- **rules, units**: served in place of the battle's mission script and of the base map's unit stats BIND (the BIND
-  whose first file is `STCOMMANDO.BIN` is map 0's, map n's is n entries after it).
+- **rules, units**: served in place of the battle's mission script and of the base map's unit stats BIND (file 959 is map 0's, map
+  n's is n files after it).
 - **loading.png**: made a 15-bit TIM (640 x 512, as the game's own) and given when the game loads its loading screen
-  (SYS `8003C4E0`, the first 640 x 512 picture after BATTLE SELECT's START).
+  (`cd_file_asked`: the first 640 x 512 picture after BATTLE SELECT's START).
 - **music**: the CD emulation decodes the level's channel of `TEAMBUDG.XA` instead of the one the game asked for.
 - **music.mp3**: `shared/mp3.cpp` (dr_mp3) decodes it; each sector of `TEAMBUDG.XA` the game would have heard
   plays as much of the song instead, so the song keeps the stream's pace and pauses with it. It starts again from
@@ -317,9 +317,8 @@ of the game changes. Online every player has the same package (its hash), so the
    A package that fails a check above is left out with a line in the log (`cd: custom level ... left out: <why>`).
 2. **BATTLE SELECT** lists them after the game's maps: the first package is file 48, the next 49 and so on. The
    name shows when the game's map-label letters have it (A D E F G H I L M N O P R S T U), else the base map's name.
-3. **When one is picked**, the base map's entry in the game's copy of the BUDDIES.DAT index (in RAM:
-   `0x800450E4`) points at sectors past the end of the disc, and the CD emulation serves the package's BIND
-   from there. Its pictures go to the renderer. Nothing is written to the disc image.
+3. **When one is picked**, the game gets the package's BIND for the base map's level file (`replace_disc_file`,
+   `game/data/disc_files.h`). Its pictures go to the renderer. Nothing is written to the disc image or to `game_data/`.
 4. **The launcher** (Maps page) lists the same folder: name, version, author, base map, battle types, level size,
    pictures; Add from file copies a package in as `<id>.tbmap` (replacing one with the same id), Remove deletes it,
    Play opens it against the computer, Edit opens it in the level editor.

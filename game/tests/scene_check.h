@@ -12,6 +12,6 @@ void scene_check_square(u32 number, bool is_folded, bool has_other_fold);   // i
 void scene_check_object(u32 object);         // what it writes from here on is of this thing, 0: of none
 void scene_check_effect(u32 record);         // what it writes until scene_check_effect_ends() is of this effect, or small effect
 void scene_check_effect_ends();
-void scene_check_mesh(u32 polygons);         // it writes a part of a model (mesh_part::polygons), by the geometry unit's matrix
+void scene_check_mesh(CPU* c);               // it writes a part of a model, as the registers and the geometry unit say
 
 void scene_check_report();                   // the game quits

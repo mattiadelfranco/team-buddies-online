@@ -3,6 +3,7 @@
 // One order, FIGHT_FROM_THE_AIR, only makes smaller ones by the plane it sits in: get away from the enemy, turn to it, dive at
 // it. The others carry those out, with the ways to fly of ai_fly.cpp; the plane with bombs drops them as it passes over.
 #include "ai.h"
+#include "game/battle/maths/calculations.h"
 #include <initializer_list>
 
 namespace ai {
@@ -10,8 +11,6 @@ namespace {
 
 namespace routine {
 // the game's routines these call: what each takes, and what it answers
-constexpr u32 ANGLE_OF = ra(0x80022E5Cu);           // x, z: the angle of that direction
-constexpr u32 SQUARE_ROOT = ra(0x80023180u);
 constexpr u32 ROUTE_PLACE = ra(0x800CE910u);        // route, which of its points, where to write it; 0: it has no such point
 constexpr u32 DROP_BLACK_CRATE = ra(0x800EA9A8u);   // place, steps until it goes: only when the last was a while ago
 }
@@ -198,9 +197,9 @@ void strafe(const Job& job) {
 // GAME 800E15E4: a helicopter hangs in the air, and shoots once it points at the enemy
 void turn_and_shoot(const Job& job) {
     const WayDown to = way_down_to(job, place_of(job.enemy));
-    const u32 angle = call(job.c, routine::ANGLE_OF, (u32)to.way.x, (u32)to.way.z);
-    const u32 distance = call(job.c, routine::SQUARE_ROOT, (u32)dot(to.way, to.way));
-    const u32 pitch = call(job.c, routine::ANGLE_OF, (u32)to.down, distance);
+    const u32 angle = maths::angle_of(to.way.x, to.way.z);
+    const u32 distance = maths::square_root(dot(to.way, to.way));
+    const u32 pitch = maths::angle_of(to.down, distance);
     if (!turn_to_angle(job.buddy, its_plane(job), (s16)angle, (s16)pitch)) return;
     if (!unit::pad_z(job.buddy)) press(job.buddy, unit::CLIMB_BUTTON);
     press(job.buddy, unit::FIRE_BUTTON);

@@ -327,7 +327,7 @@ void RoutineCase::argument(u32 number, u32 value) {
     else set32(cpu_->r[SP] + 4 * number, value);
 }
 
-void RoutineCase::left_in_s3(u32 value) { cpu_->r[S3] = value; }
+void RoutineCase::left_by_caller(Kept register_number, u32 value) { cpu_->r[register_number] = value; }
 
 void RoutineCase::set16(u32 address, u32 value) { changes_.push_back({address, 2, value & 0xFFFF}); }
 

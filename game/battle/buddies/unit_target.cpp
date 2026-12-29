@@ -4,13 +4,13 @@
 // A target is a pointer in the unit, and the game must know of it: when a thing goes, whoever points at it is told.
 // So every pointer is tied when it is set and untied when it is dropped.
 #include "game/battle/memory/game_records.h"
+#include "game/battle/maths/calculations.h"
 #include "units.h"
 #include <algorithm>
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_ANGLE_OF = ra(0x80022E5Cu);        // (x, z) -> the angle of that direction
 const u32 ROUTINE_SECTORS_AROUND = ra(0x8006E5E8u);  // (-> a place, how far, -> a list, its room) -> how many sectors it put there
 const u32 ROUTINE_BODY_RADIUS = ra(0x80081428u);     // (a body) -> how far it reaches from its middle
 const u32 ROUTINE_PAD_UNDER = ra(0x800E91B0u);       // (a crate) -> the pad it stands on, 0 none
@@ -273,7 +273,7 @@ void face(u32 buddy, s32 angle) {
 void face_target(CPU* c, u32 buddy, u32 target) {
     const s32 from_target_x = (s16)map_sub16((u16)unit::x(buddy), (u16)thing::x(target));
     const s32 from_target_z = (s16)map_sub16((u16)unit::z(buddy), (u16)thing::z(target));
-    const u32 angle_back = call_game(c, ROUTINE_ANGLE_OF, (u32)from_target_x, (u32)from_target_z);
+    const u32 angle_back = maths::angle_of(from_target_x, from_target_z);
     face(buddy, (s32)(angle_back + HALF_TURN) & ANGLE_MASK);
 
     const u32 distance_squared = length_squared(from_hands_to(c, buddy, {-from_target_x, 0, -from_target_z}));

@@ -22,7 +22,10 @@ public:
     template <class T> T pick(std::initializer_list<T> values) { return values.begin()[random((u32)values.size())]; }
     template <class T> T pick(const std::vector<T>& values) { return values[random((u32)values.size())]; }
     void argument(u32 number, u32 value);         // 0-3 in registers, 4-9 on the stack
-    void left_in_s3(u32 value);                   // what the caller had there: for the few routines that look at it by mistake
+    // What the caller had in one of the registers that are its own. A few of the game's routines look there by mistake; ours
+    // has a value of its own instead, and the case gives the game's the same
+    enum Kept : u32 { S0 = 16, S3 = 19, S7 = 23, FP = 30 };
+    void left_by_caller(Kept register_number, u32 value);
     void set16(u32 address, u32 value);
     void set32(u32 address, u32 value);         // both in RAM or in the scratchpad
     void skip() { skipped_ = true; }              // nothing in this battle to try the routine on
