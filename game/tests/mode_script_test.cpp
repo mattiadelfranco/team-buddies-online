@@ -64,6 +64,8 @@ void a_cursor(RoutineCase& test) {
 }
 void any_first(RoutineCase& test) {
     a_cursor(test);
+    if (test.skipped()) return;
+    test.argument(1, 1 + test.random(sensor::VEHICLE_HEALTH));     // nobody asks for sensors that measure nothing
     maybe_empty<SENSORS>(test);
 }
 void any_clocks(RoutineCase& test) {

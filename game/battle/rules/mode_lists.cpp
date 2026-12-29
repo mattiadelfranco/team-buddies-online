@@ -1,7 +1,9 @@
 // mode_lists.cpp - the rewrite's rules family: where the records of a level's mission script are (mode_rules.cpp tells what
 // they are for). There is an array of each kind, as long as the script asks, and a list of the places of it in use.
-#include "game/battle/memory/battle_storage.h"
+#include "rules.h"
 #include "game/battle/map/level_parts.h"
+#include "game/battle/memory/battle_storage.h"
+#include "game/battle/memory/lists.h"
 #include "game/battle/teams/teams.h"
 
 namespace {
@@ -28,17 +30,8 @@ const u32 LIMIT_CONDITION = ra(0x801197FCu);         // -> the condition that ho
 const u32 VEHICLE_LIST = ra(0x80119800u), VEHICLE_RECORDS = ra(0x8011A388u), VEHICLE_SIZE = ra(0x8011A38Cu);
 const u32 WORD_A518 = ra(0x8011A518u);               // the vehicles' too
 
-const u32 ROUTINE_LAY_OUT_LIST = ra(0x8007490Cu);    // (a list, how many places)
-const u32 ROUTINE_TAKE_PLACE = ra(0x800749C4u);      // (a list) -> the place taken
-const u32 ROUTINE_FREE_PLACE = ra(0x80074A34u);      // (a list, the place)
-const u32 ROUTINE_BEGIN_WATCHER = ra(0x80074AB0u);   // (a record): it can be told when a thing it points at ends
-const u32 ROUTINE_END_WATCHER = ra(0x80074AD0u);     // (it, 1: its memory too)
-
-u32 count_given(CPU* c) { return c->r[4] & 0xFFFF; }
-
-void lay_out(CPU* c, const Records& records, u32 count) { call_game(c, ROUTINE_LAY_OUT_LIST, records.list, count); }
-
-u32 take(CPU* c, const Records& records) { return call_game(c, ROUTINE_TAKE_PLACE, records.list) & 0xFFFF; }
+u32 take(const Records& records) { return lists::take(records.list); }
+void give_back(const Records& records, s16 place) { lists::give_back(records.list, (u32)(s32)place); }
 
 u32 first_of(const Records& records) {
     const u32 place = game_list::first(records.list);
@@ -52,23 +45,13 @@ u32 take_counted_memory(const Records& records, u32 count) {
     return memory + COUNT_BYTES;
 }
 
-void clear_ending(u32 some_ending) {
-    ending::condition_count.set(some_ending, 0);
-    ending::team_count.set(some_ending, ending::EVERY_TEAM);
-    ending::type.set(some_ending, ending::NONE);
-    ending::mission_count.set(some_ending, 0);
-    ending::unlock_count.set(some_ending, 0);
-    for (const u32 option : {ending::TEXT_WHEN_WON, ending::TEXT_WHEN_LOST, ending::TEXT_OF_PRIZE})
-        ending::unlock_options.set(some_ending, option, ending::NO_OPTION);
-}
-
 }  // namespace
 
+namespace rules {
+
 // ---------------------------------------------------------------- the conditions
-// GAME 800EB9C8 (how many)
-void mode_conditions_memory(CPU* c) {
+void make_conditions(u32 count) {
     constexpr s32 NO_VALUE = -1;
-    const u32 count = count_given(c);
     const u32 records = battle_storage::take(count * condition::SIZE);
     for (u32 i = 0; i < count; i++) {
         const u32 one = records + i * condition::SIZE;
@@ -80,21 +63,17 @@ void mode_conditions_memory(CPU* c) {
     }
     mem_write32(CONDITIONS.first, records);
     mem_write16(CONDITIONS.count, (u16)count);
-    c->r[2] = 1;
 }
 
-// GAME 800EBA50 (how many)
-void mode_conditions_list(CPU* c) { lay_out(c, CONDITIONS, count_given(c)); }
+void list_conditions(u32 count) { lists::lay_out_list(CONDITIONS.list, count); }
 
-// GAME 800EB8C0 () -> a free one, taken
-void mode_condition_take(CPU* c) {
-    const u32 place = take(c, CONDITIONS), one = CONDITIONS.at(place);
+u32 take_condition() {
+    const u32 place = take(CONDITIONS), one = CONDITIONS.at(place);
     condition::place.set(one, (u16)place);
-    c->r[2] = one;
+    return one;
 }
 
-// GAME 800EBA78 (): those about a clock have their value in milliseconds, and count steps from now on
-void mode_clocks_in_steps(CPU*) {
+void clocks_in_steps() {
     constexpr s32 STEPS_IN_A_SECOND = 25, MILLISECONDS = 1000;
     for (u32 place = game_list::first(CONDITIONS.list); place != game_list::END; place = game_list::next(CONDITIONS.list, place)) {
         const u32 one = CONDITIONS.at(place), operation = condition::operation(one);
@@ -105,9 +84,7 @@ void mode_clocks_in_steps(CPU*) {
 }
 
 // ---------------------------------------------------------------- the sensors
-// GAME 800EBDE8 (how many)
-void mode_sensors_memory(CPU* c) {
-    const u32 count = count_given(c);
+void make_sensors(u32 count) {
     const u32 records = battle_storage::take(count * sensor::SIZE);
     for (u32 i = 0; i < count; i++) {
         const u32 one = records + i * sensor::SIZE;
@@ -119,166 +96,157 @@ void mode_sensors_memory(CPU* c) {
     }
     mem_write32(SENSORS.first, records);
     mem_write16(SENSORS.count, (u16)count);
-    c->r[2] = 1;
 }
 
-// GAME 800EBE88 (how many)
-void mode_sensors_list(CPU* c) { lay_out(c, SENSORS, count_given(c)); }
+void list_sensors(u32 count) { lists::lay_out_list(SENSORS.list, count); }
 
-// GAME 800EBBC0 () -> a free one, taken
-void mode_sensor_take(CPU* c) {
-    const u32 place = take(c, SENSORS), one = SENSORS.at(place);
+u32 take_sensor() {
+    const u32 place = take(SENSORS), one = SENSORS.at(place);
     sensor::place.set(one, (s16)place);
-    c->r[2] = one;
+    return one;
 }
 
-// GAME 800EBC38 () -> the first in use, 0 none
-void mode_sensor_first(CPU* c) { c->r[2] = first_of(SENSORS); }
+u32 first_sensor() { return first_of(SENSORS); }
 
-// GAME 800EBCE8 (-> the place of one, a sensor::Mode) -> the next that measures that, 0 none; its place is written there
-void mode_sensor_next_of(CPU* c) {
-    const u32 cursor = c->r[4], mode = c->r[5];
-    u32 found = 0;
-    u32 place = game_list::next(SENSORS.list, mem_read32(cursor));
-    while (place != game_list::END) {
-        found = SENSORS.at(place);
-        if (sensor::mode(found) == mode) break;
-        place = game_list::next(SENSORS.list, (u32)(s32)sensor::place(found));
+u32 next_sensor_of(u32 place, u32 mode) {
+    while ((place = game_list::next(SENSORS.list, place)) != game_list::END) {
+        const u32 one = SENSORS.at(place);
+        if (sensor::mode(one) == mode) return one;
     }
-    mem_write32(cursor, place);
-    c->r[2] = place == game_list::END ? 0 : found;
+    return 0;
 }
 
-// GAME 800EBC84 (where its place goes, a sensor::Mode) -> the first that measures that, 0 none
-void mode_sensor_first_of(CPU* c) {
-    const u32 cursor = c->r[4], mode = c->r[5];
-    const u32 first = first_of(SENSORS);
-    mem_write32(cursor, game_list::first(SENSORS.list));
-    c->r[2] = first;
-    if (sensor::mode(first) != mode) mode_sensor_next_of(c);   // with no sensor at all the game asks the start of the memory
+u32 first_sensor_of(u32 mode) {
+    const u32 first = first_of(SENSORS);             // with no sensor at all the game asks the start of the memory
+    return sensor::mode(first) == mode ? first : next_sensor_of(game_list::first(SENSORS.list), mode);
 }
 
 // ---------------------------------------------------------------- the rules
-// GAME 800EDCE4 (its place in memory) -> it, made ready before any script
-void mode_rule_record(CPU* c) {
-    const u32 one = c->r[4];
-    call_game(c, ROUTINE_BEGIN_WATCHER, one);
+void begin_rule(u32 one) {
+    lists::make_bare(one);
     rule::routines.set(one, RULE_ROUTINES);
-    c->r[2] = one;
 }
 
-// GAME 800ED500 (how many)
-void mode_rules_memory(CPU* c) {
-    const u32 count = count_given(c);
+void make_rules(u32 count) {
     const u32 records = take_counted_memory(RULES, count);
-    for (u32 i = 0; i < count; i++) {
-        c->r[4] = records + i * rule::SIZE;
-        mode_rule_record(c);
-    }
+    for (u32 i = 0; i < count; i++) begin_rule(records + i * rule::SIZE);
     mem_write32(RULES.first, records);
-    c->r[2] = 1;
 }
 
-// GAME 800ED5A0 (how many)
-void mode_rules_list(CPU* c) {
-    const u32 count = count_given(c);
-    lay_out(c, RULES, count);
+void list_rules(u32 count) {
+    lists::lay_out_list(RULES.list, count);
     mem_write16(RULES.count, (u16)count);
 }
 
-// GAME 800ED3D0 () -> a free one, taken
-void mode_rule_take(CPU* c) {
-    const u32 place = take(c, RULES), one = RULES.at(place);
+u32 take_rule() {
+    const u32 place = take(RULES), one = RULES.at(place);
     rule::place.set(one, (s16)place);
-    c->r[2] = one;
+    return one;
 }
 
-// GAME 800ED420 (it): its place is free again
-void mode_rule_free(CPU* c) {
-    const u32 one = c->r[4];
-    call_game(c, ROUTINE_FREE_PLACE, RULES.list, (u32)(s32)rule::place(one));
-}
+void give_rule_back(u32 one) { give_back(RULES, rule::place(one)); }
 
-// GAME 800EDD18 (it, 1: its place too)
-void mode_rule_end(CPU* c) {
-    const u32 one = c->r[4];
-    const bool place_too = c->r[5] & 1;
+void end_rule(CPU* c, u32 one, bool place_too) {
     rule::routines.set(one, RULE_ROUTINES);
-    call_game(c, ROUTINE_END_WATCHER, one, 0);
-    if (place_too) call_game(c, ROUTINE_FREE_PLACE, RULES.list, (u32)(s32)rule::place(one));
+    lists::end_bare(c, one, false);
+    if (place_too) give_rule_back(one);
 }
 
-// GAME 800ED448 () -> the first in use, 0 none
-void mode_rule_first(CPU* c) { c->r[2] = first_of(RULES); }
+u32 first_rule() { return first_of(RULES); }
 
-// GAME 800ED494 (one or 0) -> the one after it; after the last, and after 0, the first
-void mode_rule_next(CPU* c) {
-    const u32 one = c->r[4];
+u32 rule_after(u32 one) {
     const u32 place = one ? game_list::next(RULES.list, (u32)(s32)rule::place(one)) : game_list::END;
-    c->r[2] = place == game_list::END ? first_of(RULES) : RULES.at(place);
+    return place == game_list::END ? first_rule() : RULES.at(place);
 }
 
 // ---------------------------------------------------------------- the endings
-// GAME 800F0698 (it) -> it, empty
-void mode_ending_clear(CPU* c) {
-    const u32 one = c->r[4];
-    clear_ending(one);
-    c->r[2] = one;
+void clear_ending(u32 one) {
+    ending::condition_count.set(one, 0);
+    ending::team_count.set(one, ending::EVERY_TEAM);
+    ending::type.set(one, ending::NONE);
+    ending::mission_count.set(one, 0);
+    ending::unlock_count.set(one, 0);
+    for (const u32 option : {ending::TEXT_WHEN_WON, ending::TEXT_WHEN_LOST, ending::TEXT_OF_PRIZE})
+        ending::unlock_options.set(one, option, ending::NO_OPTION);
 }
 
-// GAME 800EFF40 (how many)
-void mode_endings_memory(CPU* c) {
-    const u32 count = count_given(c);
+void make_endings(u32 count) {
     const u32 records = take_counted_memory(ENDINGS, count);
     for (u32 i = 0; i < count; i++) clear_ending(records + i * ending::SIZE);
     mem_write32(ENDINGS.first, records);
     mem_write16(ENDINGS.count, (u16)count);
     mem_write32(RULES_ARE_DONE, 0);
     mem_write32(LIMIT_CONDITION, 0);
-    c->r[2] = 1;
 }
 
-// GAME 800F0000 (how many)
-void mode_endings_list(CPU* c) {
-    const u32 count = count_given(c);
+void list_endings(u32 count) {
     mem_write16(ENDINGS.count, (u16)count);
     mem_write32(LIMIT_CONDITION, 0);
-    lay_out(c, ENDINGS, count);
+    lists::lay_out_list(ENDINGS.list, count);
 }
 
-// GAME 800EFE20 () -> a free one, taken
-void mode_ending_take(CPU* c) {
-    const u32 place = take(c, ENDINGS), one = ENDINGS.at(place);
+u32 take_ending() {
+    const u32 place = take(ENDINGS), one = ENDINGS.at(place);
     ending::place.set(one, (s16)place);
-    c->r[2] = one;
+    return one;
 }
 
-// GAME 800EFE70 (it): its place is free again
-void mode_ending_free(CPU* c) {
-    const u32 one = c->r[4];
-    call_game(c, ROUTINE_FREE_PLACE, ENDINGS.list, (u32)(s32)ending::place(one));
-}
+void give_ending_back(u32 one) { give_back(ENDINGS, ending::place(one)); }
 
-// GAME 800F06C8 (it, 1: its place too)
-void mode_ending_end(CPU* c) {
-    const u32 one = c->r[4];
-    const bool place_too = c->r[5] & 1;
-    if (place_too) call_game(c, ROUTINE_FREE_PLACE, ENDINGS.list, (u32)(s32)ending::place(one));
+void end_ending(u32 one, bool place_too) {
+    if (place_too) give_ending_back(one);
 }
 
 // ---------------------------------------------------------------- the vehicles, which are laid out with them
-// GAME 800F22FC ()
-void mode_vehicles_list(CPU* c) {
-    call_game(c, ROUTINE_LAY_OUT_LIST, VEHICLE_LIST, vehicle_places());
-    c->r[2] = 1;
-}
+void list_vehicles() { lists::lay_out_list(VEHICLE_LIST, vehicle_places()); }
 
-// GAME 800F2324 (): a vehicle's record is as long as the longest of any species
-void mode_vehicles_memory(CPU* c) {
+// A vehicle's record is as long as the longest of any species
+void make_vehicles() {
     constexpr u32 LONGEST = 1540, LONGEST_OF_THE_BOSS = 1832, MAP_OF_THE_BOSS = 30;
     const u32 size = setup::map(MATCH_SETUP) == MAP_OF_THE_BOSS ? LONGEST_OF_THE_BOSS : LONGEST;
     mem_write32(VEHICLE_SIZE, size);
     mem_write32(VEHICLE_RECORDS, battle_storage::take(size * vehicle_places()));
     mem_write32(WORD_A518, 0);
-    c->r[2] = 1;
 }
+
+}  // namespace rules
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+namespace {
+
+constexpr u32 DONE = 1;                              // what those that make something answer
+
+// Who goes through the sensors keeps the place of the one they are at
+u32 with_place_noted(u32 where, u32 one) {
+    mem_write32(where, one ? (u32)(s32)sensor::place(one) : game_list::END);
+    return one;
+}
+
+}  // namespace
+
+u32 mode_conditions_memory(CPU* c) { rules::make_conditions((u16)c->r[4]); return DONE; }     // GAME 800EB9C8
+void mode_conditions_list(CPU* c) { rules::list_conditions((u16)c->r[4]); }                   // GAME 800EBA50
+u32 mode_condition_take(CPU*) { return rules::take_condition(); }                             // GAME 800EB8C0
+void mode_clocks_in_steps(CPU*) { rules::clocks_in_steps(); }                                 // GAME 800EBA78
+u32 mode_sensors_memory(CPU* c) { rules::make_sensors((u16)c->r[4]); return DONE; }           // GAME 800EBDE8
+void mode_sensors_list(CPU* c) { rules::list_sensors((u16)c->r[4]); }                         // GAME 800EBE88
+u32 mode_sensor_take(CPU*) { return rules::take_sensor(); }                                   // GAME 800EBBC0
+u32 mode_sensor_first(CPU*) { return rules::first_sensor(); }                                 // GAME 800EBC38
+u32 mode_sensor_next_of(CPU* c) { return with_place_noted(c->r[4], rules::next_sensor_of(mem_read32(c->r[4]), c->r[5])); }   // GAME 800EBCE8
+u32 mode_sensor_first_of(CPU* c) { return with_place_noted(c->r[4], rules::first_sensor_of(c->r[5])); }                    // GAME 800EBC84
+u32 mode_rule_record(CPU* c) { rules::begin_rule(c->r[4]); return c->r[4]; }                  // GAME 800EDCE4
+u32 mode_rules_memory(CPU* c) { rules::make_rules((u16)c->r[4]); return DONE; }               // GAME 800ED500
+void mode_rules_list(CPU* c) { rules::list_rules((u16)c->r[4]); }                             // GAME 800ED5A0
+u32 mode_rule_take(CPU*) { return rules::take_rule(); }                                       // GAME 800ED3D0
+void mode_rule_free(CPU* c) { rules::give_rule_back(c->r[4]); }                               // GAME 800ED420
+void mode_rule_end(CPU* c) { rules::end_rule(c, c->r[4], (c->r[5] & 1) != 0); }               // GAME 800EDD18
+u32 mode_rule_first(CPU*) { return rules::first_rule(); }                                     // GAME 800ED448
+u32 mode_rule_next(CPU* c) { return rules::rule_after(c->r[4]); }                             // GAME 800ED494
+u32 mode_ending_clear(CPU* c) { rules::clear_ending(c->r[4]); return c->r[4]; }               // GAME 800F0698
+u32 mode_endings_memory(CPU* c) { rules::make_endings((u16)c->r[4]); return DONE; }           // GAME 800EFF40
+void mode_endings_list(CPU* c) { rules::list_endings((u16)c->r[4]); }                         // GAME 800F0000
+u32 mode_ending_take(CPU*) { return rules::take_ending(); }                                   // GAME 800EFE20
+void mode_ending_free(CPU* c) { rules::give_ending_back(c->r[4]); }                           // GAME 800EFE70
+void mode_ending_end(CPU* c) { rules::end_ending(c->r[4], (c->r[5] & 1) != 0); }              // GAME 800F06C8
+u32 mode_vehicles_list(CPU*) { rules::list_vehicles(); return DONE; }                         // GAME 800F22FC
+u32 mode_vehicles_memory(CPU*) { rules::make_vehicles(); return DONE; }                       // GAME 800F2324

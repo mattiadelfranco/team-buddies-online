@@ -21,8 +21,8 @@ REC_API void begin_vehicle_list(CPU* c);
 REC_API void begin_weapon_list(CPU* c);
 REC_API void begin_shot_list(CPU* c);
 REC_API void end_list(CPU* c);
-REC_API void weapons_list(CPU* c);
-REC_API void weapons_memory(CPU* c);
-REC_API void shots_list(CPU* c);
-REC_API void shots_memory(CPU* c);
+REC_API u32 weapons_list(CPU* c);
+REC_API u32 weapons_memory(CPU* c);
+REC_API u32 shots_list(CPU* c);
+REC_API u32 shots_memory(CPU* c);
 }

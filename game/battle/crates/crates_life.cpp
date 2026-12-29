@@ -74,6 +74,7 @@ void zone_forget(CPU* c, u32 crate) {
     crate::zone.set(crate, 0);
 }
 
+// A crate, red and at the origin, in a place of the list. Whoever calls gives it its position.
 u32 begin(CPU* c, u32 place, bool in_battle) {
     const u32 crate = place;
     const u16 swing_at_first = 128;
@@ -98,8 +99,10 @@ u32 begin(CPU* c, u32 place, bool in_battle) {
     return crate;
 }
 
-void make_black(CPU* c, u32 crate) { set_colour(crate, crate::BLACK, LOOK_BLACK); }
+// A mission's crate, which is kicked open where it lies.
+void make_black(u32 crate) { set_colour(crate, crate::BLACK, LOOK_BLACK); }
 
+// It stops where it is and falls.
 void out_of_vehicle(CPU* c, u32 crate) {
     const u32 vehicle = crate::vehicle(crate);
     clear_vector(crate + crate::SPEED);
@@ -109,7 +112,8 @@ void out_of_vehicle(CPU* c, u32 crate) {
     crate::state.set(crate, (crate::state(crate) & ~crate::IN_VEHICLE) | crate::LOOSE);
 }
 
-void make_blue(CPU* c, u32 crate) {
+// One that is blue already is counted again: the game's own mistake.
+void make_blue(u32 crate) {
     set_colour(crate, crate::BLUE, LOOK_BLUE);
     count_blue(1);
 }
@@ -128,25 +132,14 @@ void fall_from_sky(CPU* c, u32 crate) {
     crate::landing_z.set(crate, crate::z(crate));
 }
 
+// Undoes everything that ties the crate to the rest of the battle.
 void leave_all(CPU* c, u32 crate) {
     leave_pad(crate);
     if (crate::flags(crate) & crate::BLUE) count_blue(-1);
     call_game(c, ENG_THING_LEAVE, crate);
 }
-} // namespace crates
 
-// GAME 800E6708: makes a crate, red and at the origin, in a place of the list. Whoever calls gives it its position.
-// Takes the place, and whether the crate is part of the battle from now on. Gives the crate.
-void crate_begin(CPU* c) {
-    const u32 place = c->r[4];
-    const u32 in_battle = c->r[5];
-    c->r[2] = begin(c, place, in_battle);
-}
-
-// GAME 800E67A0: the end of a crate. Takes the crate, and what else to do: 1 gives its place in the list back.
-void crate_end(CPU* c) {
-    const u32 crate = c->r[4];
-    const bool place_too = c->r[5] & 1;
+void end(CPU* c, u32 crate, bool place_too) {
     thing::routines.set(crate, CRATE_ROUTINES);
     end_figure(c, crate);
     leave_all(c, crate);
@@ -154,26 +147,14 @@ void crate_end(CPU* c) {
     if (place_too) give_back_place(c, crate);
 }
 
-// GAME 800E6838: undoes everything that ties a crate to the rest of the battle. Takes the crate.
-void crate_leave_all(CPU* c) {
-    const u32 crate = c->r[4];
-    leave_all(c, crate);
-}
-
-// GAME 800E68A0: notes who holds a crate. Takes the crate, and the holder or 0. METHOD_SET_HOLDER of a crate.
-void crate_set_holder(CPU* c) {
-    const u32 crate = c->r[4];
-    const u32 holder = c->r[5];
+void set_holder(CPU* c, u32 crate, u32 holder) {
     const u32 before = crate::holder(crate);
     if (before) call_game(c, ENG_UNLINK, crate, before);
     if (holder) call_game(c, ENG_LINK, crate, holder);
     crate::holder.set(crate, holder);
 }
 
-// GAME 800E6904: a unit takes a crate in its hands. Takes the crate and the unit.
-void crate_picked_up(CPU* c) {
-    const u32 crate = c->r[4];
-    const u32 unit = c->r[5];
+void picked_up(CPU* c, u32 crate, u32 unit) {
     call_game(c, ENG_ON_SQUARE, crate, 1);
     call_own(c, crate, METHOD_SET_HOLDER, unit);
     zone_forget(c, crate);
@@ -181,11 +162,8 @@ void crate_picked_up(CPU* c) {
     crate::state.set(crate, (crate::state(crate) & ~crate::LOOSE) | crate::CARRIED);
 }
 
-// GAME 800E6B64: a vehicle takes a crate along. Takes the crate and the vehicle. A crate that is about to be removed stays
-// as it is.
-void crate_into_vehicle(CPU* c) {
-    const u32 crate = c->r[4];
-    const u32 vehicle = c->r[5];
+// A crate that is about to be removed stays as it is.
+void into_vehicle(CPU* c, u32 crate, u32 vehicle) {
     if (crate::flags(crate) & crate::OVER) return;
     call_game(c, ENG_ON_SQUARE, crate, 1);
     const u32 before = crate::vehicle(crate);
@@ -197,21 +175,15 @@ void crate_into_vehicle(CPU* c) {
     body::shape.set(crate + crate::BODY, body::NONE);
     crate::state.set(crate, (crate::state(crate) & ~crate::LOOSE) | crate::IN_VEHICLE);
 }
+} // namespace crates
 
-// GAME 800E6C58: a vehicle lets a crate go: it stops where it is and falls. Takes the crate.
-void crate_out_of_vehicle(CPU* c) {
-    const u32 crate = c->r[4];
-    out_of_vehicle(c, crate);
-}
-
-// GAME 800E9120: makes a crate black: one a mission drops, which is kicked open where it lies. Takes the crate.
-void crate_make_black(CPU* c) {
-    const u32 crate = c->r[4];
-    make_black(c, crate);
-}
-
-// GAME 800E9160: makes a crate blue. Takes the crate. One that is blue already is counted again: the game's own mistake.
-void crate_make_blue(CPU* c) {
-    const u32 crate = c->r[4];
-    make_blue(c, crate);
-}
+// ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
+u32 crate_begin(CPU* c) { return begin(c, c->r[4], c->r[5] != 0); }    // GAME 800E6708
+void crate_end(CPU* c) { end(c, c->r[4], c->r[5] & 1); }               // GAME 800E67A0
+void crate_leave_all(CPU* c) { leave_all(c, c->r[4]); }                // GAME 800E6838
+void crate_set_holder(CPU* c) { set_holder(c, c->r[4], c->r[5]); }     // GAME 800E68A0, METHOD_SET_HOLDER of a crate
+void crate_picked_up(CPU* c) { picked_up(c, c->r[4], c->r[5]); }       // GAME 800E6904
+void crate_into_vehicle(CPU* c) { into_vehicle(c, c->r[4], c->r[5]); } // GAME 800E6B64
+void crate_out_of_vehicle(CPU* c) { out_of_vehicle(c, c->r[4]); }      // GAME 800E6C58
+void crate_make_black(CPU* c) { make_black(c->r[4]); }                 // GAME 800E9120
+void crate_make_blue(CPU* c) { make_blue(c->r[4]); }                   // GAME 800E9160

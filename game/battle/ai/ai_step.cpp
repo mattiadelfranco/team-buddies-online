@@ -295,7 +295,7 @@ bool StraightOn::is_done(const Job& job) const {
     }
     case TO_CRATE: return next_step_within(walk.of_mind, QUARTER_SQUARED) || touches_crate(walk);
     case TO_A_POINT_OF_ITS_OWN: case SLOWLY: return next_step_within(walk.of_mind, QUARTER_SQUARED);
-    case AHEAD: return (u32)step_length(walk);
+    case AHEAD: return step_length(walk) != 0;
     case TO_FRIEND: return within(A_LITTLE_OFF_SQUARED, place_of(mind::friend_unit(walk.of_mind)), place_of(walk.buddy));
     case INTO_ENEMY: return touched == walk.enemy || next_step_within(walk.of_mind, QUARTER_SQUARED);
     case OUT_OF_BLAST: return is_out_of_blast(walk);

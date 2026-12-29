@@ -274,15 +274,10 @@ void set_mode(u32 of, u32 mode) {
     }
 }
 
-// ---------------------------------------------------------------- the game's routines
-// ENG 800A1F9C (a camera, camera::Mode)
-void set_camera_mode(CPU* c) { set_mode(c->r[4], c->r[5]); }
-
-// ENG 800A2098 (a camera, what it follows or 0): one step of it
-void step_camera(CPU* c) { move_camera(c, c->r[4], c->r[5], IS_DRAWN); }
-
-// ENG 800A2AD8 (a camera, -> where to write what it is to look at, the unit it follows)
-void aim_at_face(CPU* c) {
+// ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
+void set_camera_mode(CPU* c) { set_mode(c->r[4], c->r[5]); }                    // ENG 800A1F9C
+void step_camera(CPU* c) { move_camera(c, c->r[4], c->r[5], IS_DRAWN); }        // ENG 800A2098
+void aim_at_face(CPU* c) {                                                      // ENG 800A2AD8 (.., -> where to write what it looks at, ..)
     const u32 to = c->r[5];
     shots::write_vector(to, look_at_face(c, c->r[4], c->r[6], IS_DRAWN));
 }

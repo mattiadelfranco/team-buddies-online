@@ -47,7 +47,9 @@ void happens_first(RoutineCase& test, u32 routine, std::initializer_list<u32> ar
 // So many of the battle's things, no two of them the same; the case is skipped when there are not enough
 std::vector<u32> different_things(RoutineCase& test, u32 how_many);
 
-enum RoutineAnswer { ANSWERS, NO_ANSWER };        // whether what the routine leaves in v0 is its answer, or what happened to be there
+// Whether what the routine leaves in v0 is its answer, only whether that is 0 (the game says yes with whatever number was at
+// hand), or what happened to be there
+enum RoutineAnswer { ANSWERS, YES_OR_NO, NO_ANSWER };
 
 // Whether the camera a routine leaves in the geometry unit's control registers is compared too, with what is noted of
 // its place's lost fractions (rec.h, "fine screen positions"): without those the 3D world trembles

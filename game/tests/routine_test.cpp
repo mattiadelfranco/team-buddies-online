@@ -96,7 +96,7 @@ private:
             const Outcome ours = call(test.routine, g_ours | family, called_with);
             totals.cases++;
             if (wrote_beyond_stack(called_with, theirs)) totals.wrote++;
-            if (test.answer == ANSWERS) totals.answers.insert(theirs.cpu.r[V0]);
+            if (test.answer != NO_ANSWER) totals.answers.insert(answer_of(test, theirs));
             const std::vector<std::string> places = differences(test, called_with, theirs, ours);
             if (!places.empty() && totals.different++ < SHOWN_CASES) show(test, number, called_with, prepared, places);
         }
@@ -184,6 +184,11 @@ private:
         return start_.get() + number * PAGE;
     }
 
+    static u32 answer_of(const RoutineTest& test, const Outcome& left) {
+        const u32 answer = left.cpu.r[V0];
+        return test.answer == YES_OR_NO ? answer != 0 : answer;
+    }
+
     u32 word_after(const Outcome& left, u32 address) const {
         const u32 at = address & RAM_MASK;
         u32 word;
@@ -220,7 +225,9 @@ private:
             snprintf(line, sizeof line, "%s %08X: %08X, ours %08X", kind, where, game, port);
             places.push_back(line);
         };
-        if (test.answer == ANSWERS && theirs.cpu.r[V0] != ours.cpu.r[V0]) note("answer in register", V0, theirs.cpu.r[V0], ours.cpu.r[V0]);
+        if (test.answer != NO_ANSWER && answer_of(test, theirs) != answer_of(test, ours)) {
+            note("answer in register", V0, theirs.cpu.r[V0], ours.cpu.r[V0]);
+        }
         for (u32 i = S0; i <= FP; i++) {
             const bool kept = i <= S7 || i == SP || i == FP;   // what a routine gives back to its caller as it found it
             if (kept && theirs.cpu.r[i] != ours.cpu.r[i]) note("register", i, theirs.cpu.r[i], ours.cpu.r[i]);

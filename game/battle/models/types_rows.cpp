@@ -262,11 +262,9 @@ void fill_shot(u32 number, u32 disc_row, u32 disc_kind) {
     t::voice.set(type, (u16)sounds::voice_of_shot(type));
 }
 
-// GAME 800F6E58 (a vehicle's number, its row)
-void vehicle_from_row(CPU* c) { fill_vehicle(c, c->r[4] & 0xFFFFu, c->r[5]); }
-// GAME 801044B4 (a weapon's number, its row)
-void weapon_from_row(CPU* c) { fill_weapon(c->r[4], c->r[5]); }
-// GAME 80107588 (a shot's number, its row, where its kind is)
-void shot_from_row(CPU* c) { fill_shot(c->r[4], c->r[5], c->r[6]); }
+// ---------------------------------------------------------------- still called by their addresses (recomp/types.inc)
+void vehicle_from_row(CPU* c) { fill_vehicle(c, (u16)c->r[4], c->r[5]); }   // GAME 800F6E58
+void weapon_from_row(CPU* c) { fill_weapon(c->r[4], c->r[5]); }             // GAME 801044B4
+void shot_from_row(CPU* c) { fill_shot(c->r[4], c->r[5], c->r[6]); }        // GAME 80107588
 
 } // namespace types

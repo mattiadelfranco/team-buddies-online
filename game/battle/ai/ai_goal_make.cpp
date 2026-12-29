@@ -76,7 +76,8 @@ const Goal& type_for(u32 number) {
 
 // All of them: those of the sorts, and those that are made in a way of their own
 std::vector<const Goal*> all_types() {
-    std::vector<const Goal*> all = {&PLAIN, &TAKE_OVER, &GO, &GO_TO_PLACE, &WALK_TO_PLACE, &DRIVE_TO_PLACE, &FLY_TO_PLACE};
+    std::vector<const Goal*> all = {&NO_GOAL,     &PLAIN,         &TAKE_OVER,      &GO,
+                                     &GO_TO_PLACE, &WALK_TO_PLACE, &DRIVE_TO_PLACE, &FLY_TO_PLACE};
     for (const Sort& sort : sorts()) all.push_back(&sort.type);
     return all;
 }
@@ -84,7 +85,7 @@ std::vector<const Goal*> all_types() {
 } // namespace
 
 const Goal& type_of(u32 one) {
-    static const Behaviours<Goal> k_types(all_types(), NO_GOAL);
+    static const Behaviours<Goal> k_types("goal", all_types(), NO_GOAL);
     return k_types.marked(goal::routines(one));
 }
 

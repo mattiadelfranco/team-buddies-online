@@ -6,6 +6,7 @@
 #include "game/battle/memory/battle_storage.h"
 #include "big_pad_routines.h"
 #include "crates.h"
+#include "game/battle/items/toys.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/console/psx.h"
 #include "game/battle/memory/team_table.h"
@@ -62,32 +63,18 @@ const u32 ENG_MODELS_ROOM = ra(0x800AD8B8u);      // (group, how many): room for
 const u32 ENG_MODEL_FIND = ra(0x800AD934u);       // (group, place in it, its name)
 const u32 ENG_FIGURE_TAKE = ra(0x800ADA68u);      // (): a free place among the figures
 const u32 ENG_FIGURE_MODEL = ra(0x800ADAD8u);     // (figure, group, place in it): it draws that model
-const u32 ENG_TOY = ra(0x8007409Cu);              // (number): the record of the toy, of all the game has
 const u32 PARACHUTE_NAME = ra(0x800C6320u);
 
+constexpr u32 THE_PROGRAM = 0xFFFF;               // who asks for the records; for anyone else nothing is done
+
 u32 level_part(CPU* c, u32 part) { return call_game(c, ENG_LEVEL_PART, part); }
-u32 toy_record(CPU* c, u32 number) { return call_game(c, ENG_TOY, number); }
 
 // --------------------------------------------------------------- the records, when the program is loaded or left
-
-void make_crate_record(CPU* c, u32 crate) {
-    call_game(c, ENG_LINKED_BEGIN, crate);
-    thing::routines.set(crate, THING_ROUTINES);
-    call_game(c, ENG_BODY_BEGIN, crate + crate::BODY);
-    thing::routines.set(crate, CRATE_ROUTINES);
-}
 
 // Each record from the last to the first is asked to end, by the routine of its own kind.
 void records_end(CPU* c, u32 first, u32 count, u32 size) {
     const u32 not_its_memory = 0;
     for (u32 i = count; i-- > 0;) call_own(c, first + i * size, METHOD_END, not_its_memory);
-}
-
-void crates_prepare(CPU* c) {
-    game_list::next_row.set(LIST, 0);
-    game_list::previous_row.set(LIST, 0);
-    game_list::free_row.set(LIST, 0);
-    for (u32 i = 0; i < crate::PLACES; i++) make_crate_record(c, FIRST_RECORDS + i * crate::SIZE);
 }
 
 // --------------------------------------------------------------- the pads
@@ -347,25 +334,22 @@ void black_crate_begin(CPU* c) {
 }
 } // namespace
 
-// GAME 800E449C: the crates' list is made ready for a battle, empty. Takes nothing.
+namespace crates {
 // Port change inside: up to 200 crates with the extended limits (crate_places).
-void crate_list_begin(CPU* c) { call_game(c, ENG_LIST_BEGIN, LIST, crate_places()); }
+void list_begin(CPU* c) { call_game(c, ENG_LIST_BEGIN, LIST, crate_places()); }
 
-// GAME 800E44C4: what falls from the sky is made ready for a battle: the level's drop zones, a mission's black crate and the
-// parachute. Takes nothing.
 // Port change inside: battles of five and six teams have more zones than the level (six_zones).
-void crate_sky_begin(CPU* c) {
+void sky_begin(CPU* c) {
     zones_begin(c);
     parachute_begin(c);
     black_crate_begin(c);
     mem_write32(BLUE_CRATES, 0);
 }
 
-// GAME 800E53F0: the stacking pads are made ready for a battle, each with the things of its base that stand nearest, and the
-// table of the piles that can become one. Takes nothing.
+// Each pad with the things of its base that stand nearest; then the table of the piles that can become one.
 // Port changes inside: bases of its own (six_bases, six_house); pads of 3 x 3 squares (big_pad_width, big_pad_tiles); maps
 // larger than the game's (map_sub16).
-void crate_pads_begin(CPU* c) {
+void pads_begin(CPU* c) {
     const u32 in_level = pads_of_level(c);
     const u32 pads = mem_read32(in_level);
     const u32 bytes_each = 8;
@@ -374,93 +358,89 @@ void crate_pads_begin(CPU* c) {
     joins_begin();
 }
 
-// GAME 800E52E8: the crates' records are made, when the program is loaded (1), or ended when it is left (0). Takes which,
-// and a number that says it is the program itself that asks.
-void crate_records(CPU* c) {
-    const bool begin_them = c->r[4] != 0;
-    const u32 who_asks = c->r[5];
-    const u32 the_program = 0xFFFF;
-    if (who_asks != the_program) return;
-    if (begin_them) crates_prepare(c);
-    else records_end(c, FIRST_RECORDS, crate::PLACES, crate::SIZE);
+void record_begin(CPU* c, u32 crate) {
+    call_game(c, ENG_LINKED_BEGIN, crate);
+    thing::routines.set(crate, THING_ROUTINES);
+    call_game(c, ENG_BODY_BEGIN, crate + crate::BODY);
+    thing::routines.set(crate, CRATE_ROUTINES);
 }
 
-// GAME 800E65D8: the same for the pads' records.
-void crate_pad_records(CPU* c) {
-    const bool begin_them = c->r[4] != 0;
-    const u32 who_asks = c->r[5];
-    const u32 the_program = 0xFFFF;
-    if (who_asks != the_program) return;
+void records(CPU* c, bool begin_them, u32 who_asks) {
+    if (who_asks != THE_PROGRAM) return;
+    if (!begin_them) {
+        records_end(c, FIRST_RECORDS, crate::PLACES, crate::SIZE);
+        return;
+    }
+    game_list::next_row.set(LIST, 0);
+    game_list::previous_row.set(LIST, 0);
+    game_list::free_row.set(LIST, 0);
+    for (u32 i = 0; i < crate::PLACES; i++) record_begin(c, FIRST_RECORDS + i * crate::SIZE);
+}
+
+void pad_record_begin(CPU* c, u32 pad) {
+    call_game(c, ENG_THING_BEGIN, pad, 0);
+    thing::routines.set(pad, PAD_ROUTINES);
+    lay_out_pad(c, pad, 0, 0);
+}
+
+void pad_records(CPU* c, bool begin_them, u32 who_asks) {
+    if (who_asks != THE_PROGRAM) return;
     if (!begin_them) {
         records_end(c, PAD_TABLE, PAD_PLACES, pad::SIZE);
         return;
     }
-    for (u32 i = 0; i < PAD_PLACES; i++) {
-        c->r[4] = pad_at(i);
-        crate_pad_record_begin(c);
-    }
+    for (u32 i = 0; i < PAD_PLACES; i++) pad_record_begin(c, pad_at(i));
 }
 
-// GAME 800E66C0: makes a crate's record, for a crate that is in no battle yet. Takes the crate, and gives it.
-void crate_record_begin(CPU* c) {
-    const u32 crate = c->r[4];
-    make_crate_record(c, crate);
-    c->r[2] = crate;
-}
-
-// GAME 800E9288: makes a pad's record and lays the pad out over its squares. Takes the pad, and gives it.
-void crate_pad_record_begin(CPU* c) {
-    const u32 pad = c->r[4];
-    call_game(c, ENG_THING_BEGIN, pad, 0);
+void pad_end(CPU* c, u32 pad, bool free_memory) {
     thing::routines.set(pad, PAD_ROUTINES);
-    lay_out_pad(c, pad, 0, 0);
-    c->r[2] = pad;
+    call_game(c, ENG_THING_END, pad, free_memory);
 }
 
-// GAME 800E9374: a pad ends. Takes the pad, and whether to free its memory too.
-void crate_pad_end(CPU* c) {
-    const u32 pad = c->r[4];
-    const u32 its_memory_too = c->r[5];
-    thing::routines.set(pad, PAD_ROUTINES);
-    call_game(c, ENG_THING_END, pad, its_memory_too);
-}
-
-// GAME 800E9D30: a drop zone ends. Takes the zone, and whether to free its memory too.
-void crate_zone_end(CPU* c) {
-    const u32 zone = c->r[4];
-    const u32 its_memory_too = c->r[5];
+void zone_end(CPU* c, u32 zone, bool free_memory) {
     thing::routines.set(zone, ZONE_ROUTINES);
-    call_game(c, ENG_LINKED_END, zone, its_memory_too);
+    call_game(c, ENG_LINKED_END, zone, free_memory);
 }
 
-// GAME 800EA2DC: which toy each kind of pile gives in this battle. Takes the set of toys: its name in 4 bytes, then two
-// numbers of 16 bits for each of six shapes, what the red pile gives and what the blue one does, -1 for none.
+// The set of toys: its name in 4 bytes, then two numbers of 16 bits for each of six shapes, what the red pile gives and what
+// the blue one does, -1 for none.
 // The game also compares the name with "DEBUG" here, and then makes no use of it: that is left out.
-void crate_toys_begin(CPU* c) {
+void toys_begin(u32 toy_set) {
     const u32 shapes[] = {0, 1, 2, 5, 6, 10};     // the kinds of the red piles that give one; a blue one's is 7 further on
     const u32 blue_kinds = 7;
     const u32 no_toy = 0xFFFF;
     const u32 first_hidden = 62;                  // the numbers of the two hidden toys
-    const u32 numbers = c->r[4] + 4;
+    const u32 numbers = toy_set + 4;
     for (u32 kind = 0; kind < GAME_PILE_KINDS; kind++) mem_write32(PILE_TOYS + 4 * kind, 0);
     for (u32 i = 0; i < std::size(shapes); i++) {
         const u32 red = mem_read16(numbers + 4 * i);
         const u32 blue = mem_read16(numbers + 4 * i + 2);
-        mem_write32(PILE_TOYS + 4 * shapes[i], toy_record(c, red));
-        if (blue != no_toy) mem_write32(PILE_TOYS + 4 * (shapes[i] + blue_kinds), toy_record(c, blue));
+        mem_write32(PILE_TOYS + 4 * shapes[i], toys::numbered(red));
+        if (blue != no_toy) mem_write32(PILE_TOYS + 4 * (shapes[i] + blue_kinds), toys::numbered(blue));
     }
-    for (u32 i = 0; i < 2; i++) mem_write32(HIDDEN_TOYS + 4 * i, toy_record(c, first_hidden + i));
+    for (u32 i = 0; i < 2; i++) mem_write32(HIDDEN_TOYS + 4 * i, toys::numbered(first_hidden + i));
 }
 
-// GAME 800EA584: one of the battle's toys of a kind at random, each pile's as likely as the others'. Takes the kind
-// (toy::kind). Gives the toy's record, 0 when no pile gives one.
-void crate_any_toy(CPU* c) {
-    const u32 kind = c->r[4];
+u32 any_toy(u32 kind) {
     u32 toys[GAME_PILE_KINDS];
     u32 count = 0;
     for (u32 i = 0; i < GAME_PILE_KINDS; i++) {
         const u32 toy = mem_read32(PILE_TOYS + 4 * i);
         if (toy && toy::kind(toy) == kind) toys[count++] = toy;
     }
-    c->r[2] = count ? toys[random_number() % count] : 0;
+    return count ? toys[random_number() % count] : 0;
 }
+} // namespace crates
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/crates.inc)
+void crate_list_begin(CPU* c) { list_begin(c); }                                     // GAME 800E449C
+void crate_sky_begin(CPU* c) { sky_begin(c); }                                       // GAME 800E44C4
+void crate_records(CPU* c) { records(c, c->r[4] != 0, c->r[5]); }                    // GAME 800E52E8
+void crate_pads_begin(CPU* c) { pads_begin(c); }                                     // GAME 800E53F0
+void crate_pad_records(CPU* c) { pad_records(c, c->r[4] != 0, c->r[5]); }            // GAME 800E65D8
+u32 crate_record_begin(CPU* c) { record_begin(c, c->r[4]); return c->r[4]; }         // GAME 800E66C0
+u32 crate_pad_record_begin(CPU* c) { pad_record_begin(c, c->r[4]); return c->r[4]; } // GAME 800E9288
+void crate_pad_end(CPU* c) { pad_end(c, c->r[4], c->r[5] & 1); }                     // GAME 800E9374
+void crate_zone_end(CPU* c) { zone_end(c, c->r[4], c->r[5] & 1); }                   // GAME 800E9D30
+void crate_toys_begin(CPU* c) { toys_begin(c->r[4]); }                               // GAME 800EA2DC
+u32 crate_any_toy(CPU* c) { return any_toy(c->r[4]); }                               // GAME 800EA584

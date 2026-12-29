@@ -231,7 +231,7 @@ bool Carry::is_possible(const Job& job) const {
     case PUT_DOWN: return square != NO_SQUARE && stands_at_square(task.c, task.buddy, square);
     case TAKE_CRATE: return can_take_crate(task);
     case THROW_AT_CRATE: return !unit::carries(task.buddy);
-    case EMPTY_ITS_HANDS: return its_vehicle ? vehicle::crates(its_vehicle) : true;
+    case EMPTY_ITS_HANDS: return !its_vehicle || vehicle::crates(its_vehicle) != 0;
     case GO_TO_SQUARE: return square != NO_SQUARE;
     default: return true;
     }
