@@ -36,6 +36,7 @@ struct Player {
     DiscSong of_disc;                                // or what the disc has, which is only sung once
     u64 place = 0;                                   // so many values of it were read
     Piece piece;
+    float loudness = 1;                              // of the song, beside what its file has
     double part = 0;                                 // how much of the way from the value before to the next one is behind
     s16 before[2] = {}, next[2] = {};                // for the left ear and the right
 
@@ -61,7 +62,11 @@ void open_song(Player& player) {
     const tbmap::Map* const level = std::string(player.asked.file) == SONGS_OF_BATTLES ? custom_levels::picked() : nullptr;
     if (level && open_song_of_level(player, *level)) return;
     if (level && level->music >= 0) number = (u32)level->music;
-    if (player.ours.open(own_sounds::song_in_place_of(player.asked.file, number))) return;
+    constexpr float AS_LOUD_AS_THE_DISCS = 1.5f;     // our songs are 1 to 6 dB softer than those they stand for, some 3.5 on average
+    if (player.ours.open(own_sounds::song_in_place_of(player.asked.file, number))) {
+        player.loudness = AS_LOUD_AS_THE_DISCS;
+        return;
+    }
     if (!player.of_disc.open(player.asked.file, number)) plog("music: there is no song %u of %s\n", number, player.asked.file);
 }
 
@@ -99,7 +104,7 @@ void battle_music_add(s32* both, int count) {
     const double step = (double)player.rate() / SOUND_RATE;
     for (int i = 0; i < count; i++) {
         for (int ear = 0; ear < 2; ear++)
-            both[2 * i + ear] += (s32)(player.before[ear] + (player.next[ear] - player.before[ear]) * player.part);
+            both[2 * i + ear] += (s32)((player.before[ear] + (player.next[ear] - player.before[ear]) * player.part) * player.loudness);
         for (player.part += step; player.part >= 1; player.part--) go_on_by_one(player);
     }
 }
