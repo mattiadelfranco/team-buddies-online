@@ -10,6 +10,7 @@
 
 extern u64 g_dbg_frames;
 void numbers_test();   // numbers_test.cpp
+void thing_pictures_test(u32 step);   // thing_pictures_test.cpp
 
 namespace {
 const u32 BLOCK = 0x10000, BLOCKS = RAM_BYTES / BLOCK, DEAD_STACK = 0x10000;
@@ -68,6 +69,7 @@ void bench_step() {
         fwrite(head, 4, 2, file);
         plog("bench: fingerprints of every step to %s, %d ranges left out\n", path, (int)skip.size());
     }
+    thing_pictures_test(step);
     // TB_BENCH_DUMP=step: main RAM as that step finds it (step.bin in the shot folder)
     static const long dump_at = getenv("TB_BENCH_DUMP") ? atol(getenv("TB_BENCH_DUMP")) : -1;
     if ((long)step == dump_at) {
