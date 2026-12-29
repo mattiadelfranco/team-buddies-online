@@ -13,7 +13,7 @@
 #include "game/battle/sounds/heard.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/sounds/sound_steps.h"
-#include "game/online/match_pads.h"
+#include "game/battle/input/battle_pads.h"
 #include "game/console/psx.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
@@ -31,14 +31,10 @@ const u32 TURNS_PAUSED = ra(0x800C04ACu);            // the pause counts its own
 const u32 BATTLE_END = ra(0x800C0468u);              // namespace battle_end
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the level's rules decide nothing any more
 
-// ---- the pads, as SYS 80041614 leaves them (match_pads.h)
-const u32 PAD_KINDS = ra(0x8004A98Cu);               // what kind each is, u8
-constexpr u32 PAD_IS_USED = 0x5;      // both bits: it is there and someone plays with it
+// ---- the pads (battle_pads.h)
 constexpr u16 START_BUTTON = 0x0008, CROSS_BUTTON = 0x4000;
 
 // ---- the routines a turn is made of
-const u32 ROUTINE_READ_PADS = ra(0x80041614u);       // () -> 1: one that is played with is gone
-const u32 ROUTINE_COUNT_PADS = ra(0x80041B3Cu);      // (how many are needed, 0) -> how many there are
 const u32 ROUTINE_MOVE_GROUND = ra(0x800A921Cu);     // (): the pictures of the ground that move, water and the like
 const u32 ROUTINE_MAKE_BUBBLES = ra(0x800A9034u);    // (): over the lava, on a block that some view sees
 const u32 ROUTINE_PICTURE = ra(0x800A2EF0u);         // (): draws every view and waits for the screen
@@ -61,16 +57,14 @@ void pause(u32 a_view) {
     sounds::mute();
 }
 
-void read_pads(CPU* c) {
+void read_pads() {
     if (netplay_plays_by_steps()) return;            // they were put there at the fixed point (match_pads.cpp)
-    const u32 players = setup::players(MATCH_SETUP);
-    const bool one_is_gone = call_game(c, ROUTINE_READ_PADS) != 0;
-    if (one_is_gone || call_game(c, ROUTINE_COUNT_PADS, players) < players) pause(0);
+    if (read_battle_pads()) pause(0);
 }
 
 u16 pressed_on(u32 a_pad) { return controller::pressed(PAD_ROWS + a_pad * controller::SIZE); }
 
-void pause_if_asked(CPU* c) {
+void pause_if_asked() {
     for (u32 i = 0; i < setup::views(MATCH_SETUP); i++) {
         const u32 a_view = view_at(i);
         if (view::unit(a_view) && pressed_on(view::pad(a_view)) & START_BUTTON && !has_ended()) pause(a_view);
@@ -117,7 +111,7 @@ bool is_over() { return (battle_end::state(BATTLE_END) & battle_end::OVER) != 0;
 
 bool a_player_goes_on() {
     for (u32 i = 0; i < PAD_COUNT; i++)
-        if ((mem_read8(PAD_KINDS + i) & PAD_IS_USED) == PAD_IS_USED && pressed_on(i) & CROSS_BUTTON) return true;
+        if (pad_is_played(i) && pressed_on(i) & CROSS_BUTTON) return true;
     return false;
 }
 
@@ -145,10 +139,10 @@ void battle::take_turn(CPU* c) {
     const InsideTheStep step(c, INSIDE_THE_TURN);
     count_turn();
     end_music_play();
-    read_pads(c);
+    read_pads();
     run_rules(c);
     call_game(c, ROUTINE_PICTURE);
-    pause_if_asked(c);
+    pause_if_asked();
     end_music_step();
     sounds::step();
     leave_when_over();
@@ -162,8 +156,7 @@ namespace {
 // ENG 800A5800 (): one picture of a battle that is paused, with the game's menu or its word that a pad is missing
 void wait_while_paused(CPU* c) {
     constexpr u32 COUNT_FROM = 512, COUNT_TO = 1024;
-    const bool one_is_gone = call_game(c, ROUTINE_READ_PADS) != 0;
-    if (one_is_gone) mem_write32(PAUSING_VIEW, 0);
+    if (read_battle_pads()) mem_write32(PAUSING_VIEW, 0);
     call_game(c, ROUTINE_PICTURE);
     sounds::step();
     const u32 turns = mem_read32(TURNS_PAUSED) + 1;

@@ -249,7 +249,7 @@ u32 mind_make(u32 of_mind) {
 }
 
 // GAME 800CCF9C
-void mind_end(CPU* c, u32 of_mind, bool free_memory) {
+void mind_end(CPU* c, u32 of_mind) {
     const u32 AND_FREE_IT = 3;
     mind::routines.set(of_mind, MIND_METHODS);
     if (mind::root_goal(of_mind)) {
@@ -258,7 +258,7 @@ void mind_end(CPU* c, u32 of_mind, bool free_memory) {
         if (root) goal_method(c, root, goal::DESTROY, AND_FREE_IT);
     }
     lists::leave(c, of_mind);
-    lists::end_bare(c, of_mind, free_memory);
+    lists::end_bare(of_mind);
 }
 
 // GAME 800CCA78: it is of the first type of mind, in the state of one with nothing to do
@@ -453,7 +453,7 @@ void ai_mind_give_order(CPU* c) { give_order(c, c->r[4], (u16)c->r[5], (s32)c->r
 void ai_mind_give_order_about(CPU* c) { give_order_about(c, c->r[4], (u16)c->r[5], c->r[6], (s32)c->r[7]); }   // GAME 800CCE40
 void ai_mind_drop_order(CPU* c) { drop_order(c, c->r[4], c->r[5] != 0); }                                      // GAME 800CCED8
 u32 ai_mind_construct(CPU* c) { return make_record(c->r[4]); }                                                 // GAME 800CCF24
-void ai_mind_destroy(CPU* c) { mind_end(c, c->r[4], lists::frees_memory(c->r[5])); }                           // GAME 800CCF9C
+void ai_mind_destroy(CPU* c) { mind_end(c, c->r[4]); }                                                          // GAME 800CCF9C
 void ai_mind_attach(CPU* c) { attach(c->r[4], c->r[5], c->r[6]); }                                             // GAME 800CD024
 void ai_mind_forget_all(CPU* c) { forget_all(c->r[4]); }                                                       // GAME 800CD0E8
 void ai_mind_forget_thing(CPU* c) { forget_thing(c->r[4], c->r[5]); }                                          // GAME 800CD25C
