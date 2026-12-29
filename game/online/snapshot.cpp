@@ -25,7 +25,6 @@ void all_modules(Snap& s) {
     cd_snap(s);
     mdec_snap(s);
     pad_tape_snap(s);
-    platform_loading_snap(s);
     netplay_snap(s);
     online_series_snap(s);
     session_battle_snap(s);

@@ -93,6 +93,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include "game/platform/platform_common.h"
 #include "shared/files.h"
 #include "match_pieces.h"
+#include "game/battle/match/loading_progress.h"
 #include "game/battle/match/match_turn.h"
 #include "online_battle.h"
 #include "pack_bytes.h"
@@ -3680,7 +3681,6 @@ static void activate() {
     memset(s_arr, 0, sizeof s_arr);
     s_stat_t0_us = 0;
     s_sent_at = 0;
-    platform_loading_reset(); // the machine was just reset on every player's side: the same from here on
     // the first `delay` frames have no input from anyone yet: neutral pads
     NetInput neutral = {0, 0x80, 0x80, 0x80, 0x80};
     for (u32 f = 0; f < (u32)s_delay; f++)
@@ -4586,7 +4586,7 @@ static void ref_sync() {
     s_sync.lost_at = 0;
     sync_give();
     frame_hash();
-    if (platform_loading_frame()) { // no decided frame: neutral pads, as fast as this machine loads
+    if (loading::is_under_way()) { // no decided frame: neutral pads, as fast as this machine loads
         receive();
         if (!s_active) return;
         check_hashes();
@@ -4930,13 +4930,13 @@ void netplay_sync() {
     // 2. the RAM fingerprint
     frame_hash();
     s_deaf = s_slot ? deaf_mask(now_ms()) : 0;
-    // A frame of a load takes nobody's buttons: every pad is neutral. Which frames those are follows from the game's
-    // own state (platform_loading_frame), so every machine says the same of every frame. Such a frame waits for
+    // A frame of a load takes nobody's buttons: every pad is neutral. Which frames those are the
+    // load itself says (loading_progress.h), so every machine says the same of every frame. Such a frame waits for
     // nobody's input, and a machine goes through the load as fast as it can. Its own pad is still scheduled: the
     // first frames after the load use it. It may not get further ahead of another player than a packet's inputs
     // reach back: whatever that player still lacks of this one is then in every packet (and a dropped player's last
     // inputs fit in the one the host passes on).
-    const bool load = platform_loading_frame();
+    const bool load = loading::is_under_way();
     const u32 ahead_max = (u32)std::max<int>(1, IN_MAX - 2 - s_delay);
     const auto waits_for = [&](int j) {
         return load ? !dropped(j) && s_local_upto > s_rx_upto[j] + ahead_max : !have_input(j, s_frame);

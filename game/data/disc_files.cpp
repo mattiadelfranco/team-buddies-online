@@ -116,7 +116,6 @@ u32 load_disc_file(u32 number, battle_storage::End end) {
         memcpy(g_ram + at, file.data(), file.size());
         memset(g_ram + at + file.size(), 0, room - file.size());
     }
-    platform_file_loaded();
     return address;
 }
 

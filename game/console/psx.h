@@ -406,14 +406,10 @@ void launcher_link_bye(const char* why); // a session ended: why, for the launch
 void platform_reshow(bool shot);      // the last picture again with the chips as they are now (a wait: no frame, no
                                       // pacing, not counted); shot: saved as a screenshot (test harness)
 void platform_loading_sound(const s16* stereo, int frames); // fast loading: never through audible sound
-bool platform_loading_frame();        // the frame that begins now is part of a load (the same on every machine online)
-void platform_file_loaded();          // the game got a file: a load is under way
-void platform_loading_reset();        // no load is under way: an online session begins, or the launcher is waited for
 bool platform_loading_hold();         // fast loading: this frame is not shown (the loading screen is, 30 times a second)
 void platform_restart_hide();         // the console starts, or starts again: run unseen, unpaced and silent...
 void platform_restart_shown();        // ...up to the wait for a battle (battle_start.cpp), then the game shows again
 bool platform_restart_hidden();       // this frame is on that way (gpu.cpp: the window keeps its last picture)
-u64 gpu_flips();                      // frames the game has shown so far (its display start moved)
 bool gpu_frame_flat();                // widescreen 2D: the frame shown has no 3D (shown at 4:3)
 // hud_source.cpp: which of the battle HUD's pieces the packet going to the GPU is (HUD_SRC_*, hud_routines.h),
 // set by sched.cpp around each packet of a list; gpu.cpp leaves such a primitive out
