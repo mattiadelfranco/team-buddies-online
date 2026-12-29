@@ -177,8 +177,8 @@ void add_half_seen(Drawing& drawing, const PlacedMesh& placed) {
 // ----------------------------------------------------------------
 void add_mesh(Drawing& drawing, const PlacedPart& part, const MeshStyle& style) {
     if (!has_mesh(part.shape)) return;   // neither the level nor the port has a shape for it: nothing is seen
-    if (part.look.is_see_through) add_half_seen(drawing, {part.who, part.place, mesh_of(part.shape), part.look});
-    else drawing.solid(part.who, part.place, kept_solid(hash_of(part, style), part.look, style, [&] { return mesh_of(part.shape); }));
+    if (part.look.is_see_through) add_half_seen(drawing, {part.who, part.place, numbered_mesh(part.shape), part.look});
+    else drawing.solid(part.who, part.place, kept_solid(hash_of(part, style), part.look, style, [&] { return numbered_mesh(part.shape); }));
 }
 
 void add_mesh(Drawing& drawing, const PlacedMesh& mesh, const MeshStyle& style) {
@@ -199,7 +199,7 @@ bool shows_pictures_of_level(const PlacedPart& part) {
     }
     if (part.look.is_hit) return s_before_hit[part.shape];
     const auto [answer, is_new] = s_answers.try_emplace(hash_of(part, {}));
-    if (is_new) answer->second = level_has_pictures_for(mesh_of(part.shape), part.look);
+    if (is_new) answer->second = level_has_pictures_for(numbered_mesh(part.shape), part.look);
     return s_before_hit[part.shape] = answer->second;
 }
 

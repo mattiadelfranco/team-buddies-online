@@ -29,6 +29,6 @@ struct Mesh {
 };
 
 bool has_mesh(u32 shape);                      // by its number (mesh_part::shape)
-Mesh mesh_of(u32 shape);                       // the level's, or else the port's own; empty where there is none
+Mesh numbered_mesh(u32 shape);                 // the level's, or else the port's own; empty where there is none
 
 }

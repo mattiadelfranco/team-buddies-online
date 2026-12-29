@@ -73,7 +73,7 @@ Mesh read(const std::vector<u32>& words) {
 
 bool has_mesh(u32 shape) { return level_shapes::words_of(shape) || of_port().count(shape); }
 
-Mesh mesh_of(u32 shape) {
+Mesh numbered_mesh(u32 shape) {
     if (const std::vector<u32>* const words = level_shapes::words_of(shape)) return read(*words);
     const auto own = of_port().find(shape);
     return own != of_port().end() ? own->second : Mesh{};

@@ -11,14 +11,23 @@ using measures::Bytes, measures::Part;
 // The colours of a crate pad's squares. They are part of the ground, which is still drawn from the disc's pictures
 constexpr char COLOURS_OF_PADS[] = "PADCLUTS.TIM";
 
+void forget(const measures::Shape&) {}                           // the port has a drawing for each
+
 void measure(Part& part) {
-    const auto forget = [](const measures::Shape&) {};           // the port has a drawing for each
     if (part.ends_with(".LOD")) part.bytes = measures::of_model(part.bytes, forget);
     if (part.ends_with(COLOURS_OF_PADS)) return;
     if (part.ends_with(".TIM") || part.ends_with(".ICO")) part.bytes = measures::of_picture(part.bytes);
 }
 
 } // namespace
+
+Bytes measures_of_model(const Bytes& entry) {
+    try {
+        return measures::of_model(entry, forget);
+    } catch (const measures::NotAsExpected& error) {
+        throw DiscError(error.what());
+    }
+}
 
 Bytes with_measures(const Bytes& entry) {
     if (!measures::is_bind(entry)) return entry;
