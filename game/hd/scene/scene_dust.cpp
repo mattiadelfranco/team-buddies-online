@@ -6,6 +6,7 @@
 #include "game/battle/memory/game_records.h"
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace scene {
 namespace {
