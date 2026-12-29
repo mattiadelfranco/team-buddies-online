@@ -53,7 +53,7 @@ void begin_stack(CPU* c) {
 using Opener = void (*)(CPU*);
 constexpr Opener LISTS_OF_THE_PROGRAM[] = {
     lists::sectors_begin_program, items::prepare, lists::watch_begin_program, lists::rounds_begin_program, effects::prepare,
-    models::forget_lists, terrain::forget_animations, view_ours::clear_views, lists::teams_begin_program,
+    models::forget_lists, terrain::forget_animations, view_ours::write_button_layouts, view_ours::clear_views, lists::teams_begin_program,
     lists::figures_begin_program, lists::bones_begin_program};
 constexpr Opener LISTS_OF_A_BATTLE[] = {
     ai_goals_clear_list, lists::units_begin_program, lists::crates_begin_program, lists::pads_begin_program,

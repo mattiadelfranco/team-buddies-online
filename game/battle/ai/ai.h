@@ -73,8 +73,8 @@ u32 sense_most(CPU* c, u32 sense);                                      // the m
 u32 points_for(u32 sense, u32 answer);                                  // what a number is worth on a sense's line
 u32 distance_squared(u32 from, u32 to);                                 // between two places, on the ground
 
-// ai_questions.cpp: what the sense with this routine of the game's asks; the points go to `points`. False: not one of them
-bool question_ask(CPU* c, u32 routine, u32 sense, u32 of_mind, TooNear too_near, u32& points);
+// ai_questions.cpp: what a sense with this number asks; the points go to `points`. False: not one of them
+bool question_ask(CPU* c, u32 number, u32 sense, u32 of_mind, TooNear too_near, u32& points);
 u32 measured_from(u32 buddy);                           // -> the place its distances are measured from
 u32 frozen_percent(u32 buddy);                          // how far the cold has got with it, 0 not at all
 

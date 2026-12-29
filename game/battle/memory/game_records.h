@@ -1688,8 +1688,8 @@ inline constexpr Field<u32> weight{20};
 // A question a mind asks about the world, made from a row of the disc's PERCEPT table (ai_senses.cpp).
 namespace sense {
 inline constexpr u32 SIZE = 28;
-inline constexpr Field<s16> adjust{0};            // what the game adds to the row's address before it asks: always 0
-inline constexpr Field<u32> routine{4};           // the game's routine that asks the question
+inline constexpr Field<u32> adjust{0};            // always 0
+inline constexpr Field<u32> question{4};          // which: its number in values/senses.txt
 inline constexpr Field<u16> point_count{8};       // the places its line goes through
 inline constexpr Field<u16> part_count{10};       // the senses it puts together
 inline constexpr Field<u32> answers{12};          // -> u32 for each place of the line: the answer...

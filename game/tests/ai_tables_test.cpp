@@ -113,12 +113,6 @@ void file_of_senses_of_time(RoutineCase& test) {
 
 void nothing_given(RoutineCase&) {}
 
-void sense_and_question(RoutineCase& test) {
-    const u32 SOME_SENSES = 800;
-    test.argument(0, mem_read32(SENSES) + sense::SIZE * test.random(SOME_SENSES));
-    test.argument(1, any_question(test));
-}
-
 void file_of_orders(RoutineCase& test) {
     const u32 MOST_ORDERS = 8;
     const std::vector<u32> parts = any_counts(test, test.random(MOST_ORDERS));
@@ -219,7 +213,6 @@ const RoutineTests tests("ai", {
     {"load_states", ra(0x800C84D8u), ai_load_states, NO_ANSWER, file_of_states},
     {"load_senses", ra(0x800C868Cu), ai_load_senses, NO_ANSWER, file_of_senses},
     {"load_senses_of_time", ra(0x800C88FCu), ai_load_senses_of_time, ANSWERS, file_of_senses_of_time},
-    {"set_question", ra(0x800C8CC8u), ai_set_question, NO_ANSWER, sense_and_question},
     {"load_orders", ra(0x800CEB14u), ai_load_orders, NO_ANSWER, file_of_orders},
     {"nearest_of_row", ra(0x8007A5C0u), ai_nearest_of_row, ANSWERS, unit_row_and_distance},
     {"empty_square", ra(0x80079260u), ai_empty_square, ANSWERS, team_that_builds},
