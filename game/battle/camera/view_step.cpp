@@ -24,7 +24,7 @@ void go_on(CPU* c, u32 part_of_screen, u32 its_camera, u32 view) {
         else run_motors(view);
     }
     move_camera(c, its_camera, followed);
-    make_ready(c, part_of_screen);
+    make_ready(part_of_screen);
 }
 
 // ---------------------------------------------------------------- as the game called them, with their arguments in the registers (game/tests)

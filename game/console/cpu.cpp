@@ -1,7 +1,6 @@
 // cpu.cpp - dispatch between recompiled functions, the fallback interpreter, COP0 and syscalls.
 #include "game/data/custom_level_routines.h"
 #include "psx.h"
-#include "game/online/snapshot.h"
 #include "game/recompiled/region.h"
 #include <unordered_map>
 #include <unordered_set>
@@ -110,22 +109,8 @@ void rt_call(CPU* c, u32 a) {
         rt_bios(c, p);
         return;
     }
-    RecFn fn = rec_lookup(a);
-    if (fn) {
-        // online_view.cpp: the match loop (f_SYS_80039C64) calls its next step
-        if (c->r[31] == ra(0x80039CC4u)) {
-            view_match_step();
-            // a snapshot that was put back brought its own step (loading, playing...): the loop had read it into v0
-            if (c->r[2] != a) {
-                a = c->r[2];
-                fn = rec_lookup(a);
-                if (!fn) { interp_call(c, a); return; }
-            }
-        }
-        fn(c);
-        return;
-    }
-    interp_call(c, a);
+    if (const RecFn routine = rec_lookup(a)) routine(c);
+    else interp_call(c, a);
 }
 
 // The console's own part of the memory, with the routines it had there for its games: no battle asks for any
@@ -370,10 +355,4 @@ void interp_call(CPU* c, u32 pc) {
         }
         pc = t;
     }
-}
-
-// snapshot.h: the processor's registers
-void cpu_snap(Snap& s) {
-    s.section("CPU ");
-    s.value(g_cpu);
 }

@@ -83,6 +83,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include "game/data/custom_levels.h"
 #include "game/data/made_maps.h"
 #include "game/console/psx.h"
+#include "game/battle/camera/wide_picture.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/data/disc_files.h"
 #include "shared/tbmap.h"
@@ -102,7 +103,6 @@ const SOCKET INVALID_SOCKET = -1;
 #include "game/menus/waiting_screen.h"
 #include "server/tbmatch_proto.h"
 
-extern bool g_gpu_widescreen_hack; // gte.cpp
 extern u64 g_dbg_frames;           // next_frame.cpp
 void np_message(const char* text, bool warning); // a message box (any thread)
 std::string port_forward(int port, bool add, const std::string& local_ip, int* renew_s, int owner,
@@ -364,8 +364,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 162: the battles' two programs are no longer recompiled: every routine of theirs is a function of the port's
 //     the numbers of weapons, vehicles and units come from values/, and count in the data's fingerprint
 // 163: the effects are our own sounds (sounds/), of which some last longer or shorter; they count in the data's fingerprint
-// 164: the pictures of the disc's menus and story are no longer among the game's files, whose fingerprint the players compare
-const u16 PROTO = 164; // 4: the frames of a load take no input (netplay_sync);
+// 164: the fingerprint of a battle is over all of its memory, with no place of the console's left out, and a snapshot has no register of its processor
+//     where a place is seen is worked out with a plain division, and a snapshot holds no register of the geometry unit
+// 165: the pictures of the disc's menus and story are no longer among the game's files, whose fingerprint the players compare
+const u16 PROTO = 165; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -1039,7 +1041,6 @@ struct RefSession {
     // with a server that keeps seats (REF_KEEP):
     bool keep = false;              // it does (REF_SEATS comes)
     bool own_seat_lost = false;     // this machine can no longer catch up: it misses more than the server holds, or it differs
-    u8 out_of_step = 0;             // bits of the other players whose game was found to differ, until they have the match again
     u8 seat[MAX_PLAYERS] = {};      // every player's tbm::SeatState, as last heard
     u32 seats_frame = 0;            // the server's frame in the newest REF_SEATS
     u32 away_at[MAX_PLAYERS] = {};  // when a player's seat was called empty (ms; 0: it is not)
@@ -1109,7 +1110,6 @@ void seat_changed(int player, u8 before, u8 now_is) {
     // Somebody can go away again before having caught up. That is said once, but the wait for them starts again.
     const bool was_told = s_ref.away_at[player] != 0;
     char text[96];
-    if (now_is == tbm::SEAT_CATCHING || now_is == tbm::SEAT_HERE) s_ref.out_of_step &= (u8)~(1 << player);
     if (now_is == tbm::SEAT_AWAY && before != now_is) s_ref.away_at[player] = std::max<u32>(now_ms(), 1); // 0 means "not away"
     if (now_is == tbm::SEAT_AWAY && !was_told) {
         plog("netplay: player %d is away: its seat is kept\n", player + 1);
@@ -1127,10 +1127,10 @@ void seat_changed(int player, u8 before, u8 now_is) {
         s_peer_hash_frame[player] = 0;  // its fingerprints so far are of a match it is about to give up
         s_ref.desync_at = 0;
         if (was_told) return;
-        s_ref.out_of_step |= (u8)(1 << player); // it was here all along, so it is the server's desync vote
+        // Its game differed, or it was closed and is back before the server missed it: the seat does not say which
         s_ref.away_at[player] = std::max<u32>(now_ms(), 1);
-        plog("netplay: player %d fell out of step: it gets the match again\n", player + 1);
-        snprintf(text, sizeof text, "Player %d fell out of step\nIt gets the match again", player + 1);
+        plog("netplay: player %d gets the match again\n", player + 1);
+        snprintf(text, sizeof text, "Player %d gets the match again", player + 1);
         notice_show(text);
     }
 }
@@ -1569,7 +1569,7 @@ SessionSettings settings_in_use() {
 }
 void use_settings(const SessionSettings& settings) {
     g_settings.widescreen = settings.widescreen;
-    g_gpu_widescreen_hack = settings.widescreen;
+    wide_picture::is_on = settings.widescreen;
     g_settings.multitap = settings.multitap; // 2 players: one per port; 3-4: all in a multitap in port 1
     g_settings.analog_stick = settings.analog; // every machine emulates the same pad (digital or analog)
     g_settings.battle = settings.battle;
@@ -4508,7 +4508,7 @@ static bool players_out(const tbm::RefDecided& d) {
         bool others = false;
         for (int j = 0; j < s_players; j++) if (j != s_slot && !gone(j)) others = true;
         if (!others) {
-            end_session(s_ref.out_of_step & bit ? "the players fell out of step" : "the other players left", nullptr, BYE_LOST);
+            end_session("the other players left", nullptr, BYE_LOST);
             return false;
         }
     }

@@ -59,17 +59,12 @@ std::vector<u32> different_things(RoutineCase& test, u32 how_many);
 // hand), or what happened to be there
 enum RoutineAnswer { ANSWERS, YES_OR_NO, NO_ANSWER };
 
-// Whether the camera a routine leaves in the geometry unit's control registers is compared too, with what is noted of
-// its place's lost fractions (rec.h, "fine screen positions"): without those the 3D world trembles
-enum RoutineCamera { CAMERA_DOES_NOT_COUNT, LEAVES_CAMERA };
-
 struct RoutineTest {
     const char* name;                             // of our routine
     u32 routine;                                  // the address of the game's own it stands for: its cases are kept under it
     OurRoutine ours;
     RoutineAnswer answer;
     void (*prepare)(RoutineCase& test);
-    RoutineCamera camera = CAMERA_DOES_NOT_COUNT;
 };
 
 // A family's list; a static one puts itself among those that TB_ROUTINE_TEST can name

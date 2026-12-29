@@ -5,7 +5,7 @@
 
 // battle_mouse.cpp: the mouse aims: a view's camera set; a unit with its pad read, before its pose and at the end of its
 // update; the target the game found for it; the way it walks from where it looks
-REC_API void mouse_aim_view(u32 player);
+REC_API void mouse_aim_view(u32 the_view);
 REC_API void mouse_aim_unit(u32 u);
 REC_API u32 mouse_aim_pose(u32 u);
 REC_API void mouse_aim_unit_end(CPU* c);

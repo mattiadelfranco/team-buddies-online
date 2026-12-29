@@ -21,7 +21,8 @@
   <a href="https://www.youtube.com/@teambuddiesonline">YouTube</a> ·
   <a href="https://www.facebook.com/teambuddiesonline">Facebook</a> ·
   <a href="docs/PLAYING.md">Players' guide</a> ·
-  <a href="CHANGELOG.md">Change log</a>
+  <a href="CHANGELOG.md">Change log</a> ·
+  <a href="#use-of-ai">Use of AI</a>
 </p>
 
 <p align="center">
@@ -214,6 +215,14 @@ Something else? Ask on [Discord](https://discord.gg/WtsFn2d9ad), or open an
 
 You need the disc here too. Every step is in [docs/BUILDING.md](docs/BUILDING.md), and [CONTEXT.md](CONTEXT.md) explains what
 each folder is for.
+
+## Use of AI
+
+This project makes extensive use of generative AI. Most of the code added since the fork was written with
+[Claude Code](https://claude.com/claude-code), and so were 3D models, textures and texts, this page included.
+[Mattia Del Franco](https://github.com/mattiadelfranco) directs the work, makes the decisions and tests the game.
+
+**REAL Rating: 5**, self-assessed by Mattia with the official [REAL Rating](https://www.realgoodai.org/real-rating) questionnaire.
 
 ## Credits
 
