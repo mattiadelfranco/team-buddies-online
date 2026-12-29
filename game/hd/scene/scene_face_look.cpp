@@ -70,7 +70,13 @@ void put_drawing(PaintedFace& painted_face, const MeshFace& face, const Look& lo
         down[i] = (u8)(look.picture_y + face.picture[i].y) % texels;
     }
     const float size = HD_PICTURE_TEXEL / (is_double ? 2 : 1);
-    for (u32 i = 0; i < face.corner_count; i++) painted_face.corners[i].on = {(float)across[i] * size, (float)down[i] * size};
+    // Of one colour all over: a point of it is enough. Some faces lay a single texel along a whole roof, and a painting so wide and
+    // thin would be seen so small that the colours beside it on the sheet came through
+    const bool is_plain = hd_picture_plain(drawing);
+    for (u32 i = 0; i < face.corner_count; i++) {
+        const u32 shown = is_plain ? 0 : i;
+        painted_face.corners[i].on = {(float)across[shown] * size, (float)down[shown] * size};
+    }
     painted_face.painting = paintings.named({Paintings::DRAWN, (u32)drawing}, [&] {
         Painting painting;
         painting.shapes = hd_picture_shapes(drawing);

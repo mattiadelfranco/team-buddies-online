@@ -57,7 +57,7 @@ bool hd_eye_by(const double (&m)[3][3], const double (&at)[3], double (&eye)[3])
 HdArm hd_arm_when(int which);
 bool hd_arm_loose(int which);                // a shape of tools/shapes: its faces are in no order
 bool hd_arm_world(int which);                // a base of one world
-void hd_team_of_palette(u16 palette, float (&cloth)[3], float (&band)[3]); // its team's colours, for a thing that has a palette for each (hd_model.cpp)
+void hd_arm_colours(int which, u16 palette, float (&cloth)[3], float (&band)[3]); // what that drawing wears for a thing with this palette: its team's colours, or its own (hd_model.cpp)
 int hd_arm_of(u32 hash, u32 mesh);           // the drawing for this mesh of the game's, -1
 int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by);   // that drawing in the colours of the battle's weapon set, or the set's own, or itself.
                                              // `which` -1, a mesh without a drawing (a shot in flight, fired by that weapon or -1): the set's own for it, or -1
