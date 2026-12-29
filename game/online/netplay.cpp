@@ -332,7 +332,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     shots, the weapons and the vehicles find what they do through types of ours; the two pictures of a battle are laid out by the
 //     port, and the loading is 3 or 4 vblanks shorter
 // 146: the game's own pause and what it kept in the memory are gone
-const u16 PROTO = 146; // 4: the frames of a load take no input (netplay_sync);
+// 147: every part of a model has the number of its picture in the memory
+const u16 PROTO = 147; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
