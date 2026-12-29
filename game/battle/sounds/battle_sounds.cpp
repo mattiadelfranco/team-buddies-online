@@ -41,12 +41,6 @@ u32 play_from(u32 list, u32 which, u32 position, s32 loudness) {
 
 // ---------------------------------------------------------------- the sounds of weapons
 // Weapons share groups of up to five sounds. A battle loads only those that its weapons have, one after the other
-
-namespace weapon_sounds {                            // a group
-constexpr u32 SIZE = 2;
-constexpr Field<u8> first{0};                        // which loaded sound the first of them is
-constexpr Field<u8> has{1};                          // a bit for each of the five
-}
 const u32 GROUP_OF_WEAPON = ra(0x80047890u);         // a byte for each weapon
 const u32 WEAPON_SOUNDS = ra(0x80047A14u);           // (weapon_sounds)
 const u32 WEAPON_LOUDNESS = ra(0x80047AC8u);         // five bytes for each group, of 128

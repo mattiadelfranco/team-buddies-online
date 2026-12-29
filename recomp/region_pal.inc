@@ -63,7 +63,6 @@ static Patch k_patches[] = {
     {"GAME", 0x8010BE04u, nullptr, "weapon_set_trail(c);"},
     {"GAME", 0x8010C83Cu, nullptr, "weapon_set_end_effect(c);"},
     {"ENG", 0x80073FE4u, nullptr, "weapon_set_toys(c);"},   // TOYS.BIN (a0) with a weapon set's toys
-    {"SYS", 0x8003F8A0u, "c->r[2] =", "weapon_set_sound_load(c); c->r[2] ="},   // and loaded for the battle (v1)
     // the teams' first units: a copy with a row for every team, which has a base for each (also on Battle Hill
     // online with 3 or 4 teams: six_hill, set at the level's objects by six_hill_level)
     {"ENG", 0x8007113Cu, nullptr, "if (g_six) six_perm(c);"},
@@ -262,8 +261,6 @@ static Patch k_patches[] = {
     {"GAME", 0x800F6BB0u, "c->r[2]", "battle_toy(c->r[2])"},
     {"GAME", 0x80103F88u, nullptr, "c->r[16] += battle_toys_more();"},
     {"GAME", 0x80103FC0u, "c->r[2]", "battle_toy(c->r[2])"},
-    {"SYS", 0x8003ED9Cu, "0x11u", "0x11u + battle_toys_more()"},
-    {"SYS", 0x8003EDBCu, "c->r[2]", "battle_toy(c->r[2])"},
     // a thing of the scenery breaks: its splinters' colours come from its model, not from what is on the screen (scenery_colours.cpp)
     {"ENG", 0x80090934u, nullptr, "splinter_colours_at(c->r[19], c->r[29] + 16u);"},
     // the computer's teams build the big piles (big_pad_ai.cpp): the order the table of states gives, or made blue; the
