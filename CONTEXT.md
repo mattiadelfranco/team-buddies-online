@@ -27,14 +27,15 @@ How the build works: `docs/BUILDING.md`.
     `table_files.h` makes the archive's files. A change there changes the battles: `PROTO` stays, the game compares the texts by itself.
     Of the disc there are only the voices (`disc_voices.h`), which may not be there: no rule may ask for them, nor for anything else of the disc.
     How units, weapons and walking vehicles move is in `animations/*.txt` (`animations.h`), and what the models and pictures measure in
-    `models/*.txt` (`model_texts.h`, `measures.h`), under the same rule.
+    `models/*.txt` (`model_texts.h`, `shared/measures.h`), under the same rule.
   - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.
   - `game/platform/` — window, sound, pads: `game/platform/windows/`, and `game/platform/sdl/` for Linux and macOS.
   - `game/console/` — what is left of the PlayStation: its memory and a few chips. `game/recompiled/` — `rec.h` (memory, and the registers through which
     some routines still take their arguments) and `ra()`. `game/tests/` — each routine of a battle against what an earlier game did.
 - `shared/` — what the game and the launcher both need: settings, `.tbmap` packages, files, MP3, Discord.
   `shared/ground/` — what lies on a square of the ground, and its colours, ours: the game's pictures by names (`known_tiles.inc`, the palette
-  `tints.inc`), a level's own by its dots.
+  `tints.inc`), a level's own by its dots. `shared/level_of_ours.h` makes a level that has the disc's files into one with nothing of them,
+  to be given to anybody.
 - `launcher/` — `TeamBuddiesLauncher`: settings, disc choice, patch notes, signed updates, the community's maps (`community*`). `launcher/pages/`,
   `launcher/ui/` (drawing, words), `launcher/services/` (network, updates, making the game), `launcher/windows/`, `launcher/sdl/`
   (Linux and macOS); `launcher/boot/` the start programs of the one-file Windows and Mac releases.

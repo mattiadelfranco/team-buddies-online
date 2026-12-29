@@ -5193,7 +5193,7 @@ static CommunityApp community_app() {
     a.page = {content_x(), 0, content_w(), ui::H - kFooterH};
     for (const MapRow& m : s_maps)
         if (m.ok) a.maps.push_back({plat::to_utf8(m.id), m.file, m.name, m.modes + T(L"  \u00B7  based on ") + m.made_from, m.base_map, m.host});
-    a.can_make = s_disc.state == 1;
+    a.has_disc = s_disc.state == 1;
     a.can_play = !s_game;
     a.map_name = map_name;
     a.base_type = base_type;

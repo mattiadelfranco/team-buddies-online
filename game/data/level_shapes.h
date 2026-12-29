@@ -1,5 +1,5 @@
 // level_shapes.h - the shapes of the models that a level somebody made brings along. The battle's memory has the measures of a model
-// alone (game/data/measures.h), and the port has drawings for the disc's. A level can bring others, or have pictures of its own for the
+// alone (shared/measures.h), and the port has drawings for the disc's. A level can bring others, or have pictures of its own for the
 // disc's: then what is drawn of them are these shapes, in the level's pictures.
 #pragma once
 #include "game/recompiled/rec.h"

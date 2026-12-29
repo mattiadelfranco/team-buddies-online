@@ -1,6 +1,6 @@
 // level_shapes.cpp - see level_shapes.h
 #include "level_shapes.h"
-#include "measures.h"
+#include "shared/measures.h"
 #include "game/console/psx.h"
 #include <map>
 

@@ -1,9 +1,10 @@
 // picture_part.cpp - see picture_part.h
 #include "picture_part.h"
-#include "pad_names.h"
 #include "game/battle/map/ground_look.h"
 #include "game/renderer/texpack.h"
+#include "shared/ground/pad_names.h"
 #include "shared/ground/tile_look.h"
+#include "shared/picture_names.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -16,7 +17,7 @@ namespace {
 u16 colour_at(const PicturePart& which, int across, int down) {
     return thing_pictures::row(which.colours)[thing_pictures::dot(which.picture, across, down)];
 }
-u32 rgba_at(const PicturePart& which, int across, int down) { return texpack::rgba_of_texel(colour_at(which, across, down)); }
+u32 rgba_at(const PicturePart& which, int across, int down) { return picture_names::rgba_of(colour_at(which, across, down)); }
 
 bool is_among(Dots dots, u16 colour) {
     constexpr u16 SEEN_THROUGH = 0x8000;
@@ -59,13 +60,13 @@ u64 name_as_pad(const PicturePart& square) {
     ground::TileDots dots;
     for (int y = 0; y < ground::TILE; y++)
         for (int x = 0; x < ground::TILE; x++) dots[(size_t)y][(size_t)x] = thing_pictures::dot(square.picture, square.left + x, square.top + y);
-    return name_of_pad(ground::hash_of(dots), *colour);
+    return ground::name_of_pad(dots, *colour);
 }
 
 // What a picture in its place is named by
 u64 name_of(const PicturePart& square) {
     if (const u64 name = name_as_pad(square)) return name;
-    return texpack::hash(dots_of(square, texpack::PAD).data(), wide(square) + 2 * texpack::PAD, high(square) + 2 * texpack::PAD);
+    return picture_names::hash(dots_of(square, picture_names::PAD).data(), wide(square) + 2 * picture_names::PAD, high(square) + 2 * picture_names::PAD);
 }
 
 const texpack::Image* instead_of(const PicturePart& square) {

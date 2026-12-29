@@ -3,7 +3,7 @@
 // threads; the page reads a copy of what is known (community::view) at each repaint.
 //
 // Nothing that comes from the server is trusted. A map comes as a recipe (recipe.h) and pictures and music, each checked
-// against its SHA-256; the level is put together from the player's disc, must be the bytes the server says were approved
+// against its SHA-256; the level is put together from them, must be the bytes the server says were approved
 // and passes tbmap::parse before it is written to maps/. Its texts are only drawn.
 #pragma once
 #include <atomic>
@@ -19,6 +19,7 @@ struct Entry {                 // a map of the catalogue
     std::vector<std::string> modes;   // deathmatch, bombball, domination, capture; empty: the base map's
     bool hd = false;           // drawn for the HD graphics; it plays without them too
     int base = -1, downloads = 0, version = 0;
+    bool needs_disc = false;   // its recipe is of the first version (recipe.h): nobody has made it anew yet
     long long recipe_size = 0, media_size = 0;
     std::string package, recipe;      // SHA-256, lower-case hex
 };
@@ -39,13 +40,15 @@ struct Share {                 // a level made ready to be sent, for the author 
     std::string key;
     std::wstring name;
     int pictures = 0;
-    bool song = false, left_out = false;   // left_out: its units/ files, which are not shared
+    bool song = false;
+    int left_out = 0;          // files of the map that are not shared (recipe::Made)
     long long bytes = 0;
 };
-struct Review {                // a .tbreview from the server's panel (who approves maps), looked at with the disc
+struct Review {                // a .tbreview from the server's panel (who approves maps), put together and looked at
     std::wstring name, author, problem;    // problem: why it is not to be approved; empty: nothing found
     bool playable = false;
     std::string key;
+    std::wstring made_anew;    // of a map that needs the disc: the file beside the .tbreview with its recipe without it; empty: none
 };
 enum Job { NONE, GETTING, READYING, SENDING, WORKING };
 struct View {
@@ -71,7 +74,7 @@ struct View {
 struct Files {                 // where things are
     std::wstring dir;          // the launcher's folder: the sign-in is kept there
     std::wstring maps;         // maps/
-    std::wstring track;        // the disc's data track; empty: no disc
+    std::wstring track;        // the disc's data track, for the maps that need it; empty: no disc
 };
 void init(const Files& f, void (*changed)()); // changed: from any thread
 void files(const Files& f);

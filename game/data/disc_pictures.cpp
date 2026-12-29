@@ -1,7 +1,7 @@
 // disc_pictures.cpp - see disc_pictures.h. A .TIM is a header of two words, a block of colours when the second word says so,
 // and a block of dots. Everything is in the order of the console: the lowest byte first.
 #include "disc_pictures.h"
-#include "measures.h"
+#include "shared/measures.h"
 
 namespace disc_pictures {
 namespace {

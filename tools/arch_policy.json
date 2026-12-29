@@ -18,7 +18,7 @@
     },
     {
       "id": "battle",
-      "why": "the rules of a battle come out the same on every PC of a match: they know its memory, how its data is written (game/data/measures.h) and the console it was written for, not how it is drawn, heard, sent to the others or played on this machine",
+      "why": "the rules of a battle come out the same on every PC of a match: they know its memory, how its data is written (shared/measures.h) and the console it was written for, not how it is drawn, heard, sent to the others or played on this machine",
       "kind": "includes",
       "sources": ["game/battle/*"],
       "search": ["."],
