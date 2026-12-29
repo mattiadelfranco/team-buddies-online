@@ -7,11 +7,14 @@
 //   TB_ROUTINE_CASES=500           how many cases for each routine at each of those steps
 //   TB_ROUTINE_ONLY=unit_steer     this routine alone
 //   TB_ROUTINE_REPORT=file         a line for each routine and, under it, its first cases that differ
+//   TB_ROUTINE_SAVE=folder         keep there each case with what the game's own routine did (routine_saved.h)
+//   TB_ROUTINE_AGAINST=folder      compare ours with what was kept there: the game's own does not run, so the players' game,
+//                                  which has not got it, can be tested too
 //
 // After the last step the program ends: a battle that went through this is not one to play on.
 #include "game/battle/physics/physics.h"
 #include "game/recompiled/region.h"
-#include "routine_test.h"
+#include "routine_saved.h"
 #include <algorithm>
 #include <memory>
 #include <set>
@@ -32,7 +35,7 @@ constexpr u32 CONTROL_REGISTERS = 32, FIRST_OF_CAMERA_ON_SCREEN = 24, LAST_OF_CA
 // Where a camera's place is kept: in the two matrices of the scratchpad and in the geometry unit
 constexpr u32 CAMERA_PLACES[] = {0x1F800398, 0x1F80039C, 0x1F8003A0, 0x1F8003B8, 0x1F8003BC, 0x1F8003C0,
                                  FINE_GTE + 128 + 4 * 5, FINE_GTE + 128 + 4 * 6, FINE_GTE + 128 + 4 * 7};
-constexpr u32 CAMERA_NUMBERS = sizeof CAMERA_PLACES / sizeof *CAMERA_PLACES;
+static_assert(sizeof CAMERA_PLACES / sizeof *CAMERA_PLACES == CAMERA_NUMBERS, "");
 constexpr u32 PAGE = 4096, PAGES = RAM_BYTES / PAGE, SCRATCH_BYTES = sizeof g_scratch;
 constexpr u32 DEAD_STACK = 0x10000;       // as bench.cpp: so much under the stack pointer is no one's
 constexpr u32 ARGUMENT_HOME = 16;         // the caller's four words above it are the called routine's to use
@@ -60,9 +63,14 @@ constexpr float NOT_NOTED = -1000;
 
 struct Totals { u32 cases = 0, wrote = 0, different = 0; std::set<u32> answers; };
 
+// Where the cases are kept or taken from; null when they are not
+const char* const SAVE_IN = getenv("TB_ROUTINE_SAVE");
+const char* const AGAINST = getenv("TB_ROUTINE_AGAINST");
+
 class Comparison {
 public:
-    Comparison(FILE* report, u32 step) : report_(report), step_(step), start_(new u8[RAM_BYTES]) {
+    Comparison(FILE* report, u32 step) : report_(report), step_(step), saved_(AGAINST ? AGAINST : SAVE_IN ? SAVE_IN : "", step), start_(new u8[RAM_BYTES]) {
+        if (AGAINST) begin_from(saved_.load_start());
         memcpy(start_.get(), g_ram, RAM_BYTES);
         memcpy(start_scratch_, g_scratch, SCRATCH_BYTES);
         start_cpu_ = g_cpu;
@@ -70,11 +78,19 @@ public:
             gte_data_[i] = gte_read_data(i);
             gte_control_[i] = gte_read_ctrl(i);
         }
+        if (SAVE_IN) save_start();
     }
 
     void run(u32 family, const RoutineTest& test, u32 cases) {
         Totals totals;
-        for (u32 number = 0; number < cases; number++) one_case(family, test, number, totals);
+        if (AGAINST) {
+            if (!saved_.has(test)) return;   // a routine whose cases were not kept
+            for (const SavedCase& saved : saved_.load_cases(test)) saved_case(family, test, saved, totals);
+        } else {
+            for (u32 number = 0; number < cases; number++) one_case(family, test, number, totals);
+        }
+        if (SAVE_IN) saved_.save(test, to_save_);
+        to_save_.clear();
         fprintf(report_, "%s %s step %u: %u cases, %u changed memory, %u answers, %u different\n", totals.different ? "DIFFERENT" : "SAME",
                 test.name, step_, totals.cases, totals.wrote, (u32)totals.answers.size(), totals.different);
         fflush(report_);
@@ -93,14 +109,90 @@ private:
             change_start(prepared);
             // the families of everyone are on in both: they keep the teams where the game's own does not look (team_table.h)
             const Outcome theirs = call(test.routine, g_ours & ~family, called_with);
-            const Outcome ours = call(test.routine, g_ours | family, called_with);
-            totals.cases++;
-            if (wrote_beyond_stack(called_with, theirs)) totals.wrote++;
-            if (test.answer == ANSWERS) totals.answers.insert(theirs.cpu.r[V0]);
-            const std::vector<std::string> places = differences(test, called_with, theirs, ours);
-            if (!places.empty() && totals.different++ < SHOWN_CASES) show(test, number, called_with, prepared, places);
+            if (SAVE_IN) to_save_.push_back(as_saved(number, called_with, prepared, theirs));
+            compare_with_ours(family, test, number, called_with, prepared, theirs, totals);
         }
         undo_changes();
+    }
+
+    void saved_case(u32 family, const RoutineTest& test, const SavedCase& saved, Totals& totals) {
+        RoutineCase prepared(&g_cpu, 0);
+        for (const RoutineCase::Change& change : saved.changes) prepared.set(change);
+        change_start(prepared);
+        compare_with_ours(family, test, saved.number, saved.called_with, prepared, as_outcome(saved), totals);
+        undo_changes();
+    }
+
+    void compare_with_ours(u32 family, const RoutineTest& test, u32 number, const CPU& called_with, const RoutineCase& prepared, const Outcome& theirs, Totals& totals) {
+        const Outcome ours = call(test.routine, g_ours | family, called_with);
+        totals.cases++;
+        if (wrote_beyond_stack(called_with, theirs)) totals.wrote++;
+        if (test.answer == ANSWERS) totals.answers.insert(theirs.cpu.r[V0]);
+        const std::vector<std::string> places = differences(test, called_with, theirs, ours);
+        if (!places.empty() && totals.different++ < SHOWN_CASES) show(test, number, called_with, prepared, places);
+    }
+
+    // ---- to and from what is kept in files
+    void begin_from(const SavedStart& kept) {
+        memcpy(g_ram, kept.ram.data(), RAM_BYTES);
+        memcpy(g_scratch, kept.scratchpad, SCRATCH_BYTES);
+        g_cpu = kept.cpu;
+        std::copy(std::begin(kept.gte_data), std::end(kept.gte_data), gte_data_);
+        std::copy(std::begin(kept.gte_control), std::end(kept.gte_control), gte_control_);
+        restore_gte();
+    }
+
+    void save_start() const {
+        SavedStart start;
+        start.ram.assign(start_.get(), start_.get() + RAM_BYTES);
+        memcpy(start.scratchpad, start_scratch_, SCRATCH_BYTES);
+        start.cpu = start_cpu_;
+        std::copy(std::begin(gte_data_), std::end(gte_data_), start.gte_data);
+        std::copy(std::begin(gte_control_), std::end(gte_control_), start.gte_control);
+        saved_.save(start);
+    }
+
+    static void note_words(std::vector<SavedCase::Word>& words, u32 address, const u8* before, const u8* after, u32 bytes) {
+        for (u32 at = 0; at < bytes; at += 4) {
+            u32 value;
+            memcpy(&value, after + at, 4);
+            if (memcmp(before + at, after + at, 4) != 0) words.push_back({address + at, value});
+        }
+    }
+
+    SavedCase as_saved(u32 number, const CPU& called_with, const RoutineCase& prepared, const Outcome& theirs) const {
+        SavedCase saved;
+        saved.number = number;
+        saved.called_with = called_with;
+        saved.left_cpu = theirs.cpu;
+        saved.changes = prepared.changes();
+        for (const Page& page : theirs.pages) note_words(saved.left_words, page.number * PAGE, start_.get() + page.number * PAGE, page.bytes, PAGE);
+        note_words(saved.left_words, SCRATCHPAD, start_scratch_, theirs.scratch, SCRATCH_BYTES);
+        std::copy(std::begin(theirs.gte_control), std::end(theirs.gte_control), saved.left_gte_control);
+        std::copy(std::begin(theirs.lost), std::end(theirs.lost), saved.left_lost);
+        return saved;
+    }
+
+    // The words of a page stand one after the other, as as_saved noted them
+    Outcome as_outcome(const SavedCase& saved) const {
+        Outcome left;
+        left.cpu = saved.left_cpu;
+        std::copy(std::begin(saved.left_gte_control), std::end(saved.left_gte_control), left.gte_control);
+        std::copy(std::begin(saved.left_lost), std::end(saved.left_lost), left.lost);
+        memcpy(left.scratch, start_scratch_, SCRATCH_BYTES);
+        for (const SavedCase::Word& word : saved.left_words) {
+            if (is_in_scratchpad(word.address)) {
+                memcpy(left.scratch + (word.address - SCRATCHPAD), &word.value, 4);
+                continue;
+            }
+            const u32 number = word.address / PAGE;
+            if (left.pages.empty() || left.pages.back().number != number) {
+                left.pages.push_back({number, {}});
+                memcpy(left.pages.back().bytes, start_.get() + number * PAGE, PAGE);
+            }
+            memcpy(left.pages.back().bytes + word.address % PAGE, &word.value, 4);
+        }
+        return left;
     }
 
     // The case's own changes become part of what both routines start from; undo_changes() takes them back
@@ -272,10 +364,12 @@ private:
 
     FILE* report_;
     u32 step_;
+    SavedStep saved_;                    // of no use when no cases are kept or taken
+    std::vector<SavedCase> to_save_;
     std::unique_ptr<u8[]> start_;        // RAM as every call finds it
     u8 start_scratch_[SCRATCH_BYTES];
     CPU start_cpu_;
-    u32 gte_data_[32], gte_control_[32];
+    u32 gte_data_[GTE_NUMBERS], gte_control_[GTE_NUMBERS];
     std::vector<RoutineCase::Change> undo_;
 };
 
