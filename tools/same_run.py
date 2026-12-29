@@ -48,7 +48,7 @@ MAGIC = b"TBBENCH1"
 # The seed of the random numbers lies among the libraries' words and is the rules': it is compared.
 # 80043D04 is where a routine of SYS keeps a stack pointer: a routine of ours has no frame on the game's stack, so the
 # ones it calls stand higher on it than under the game's own.
-# 8000D000-80010000 is the stack of the interrupts (game/battle/memory/machine_memory.cpp): what they left there, no one reads.
+# 8000D000-80010000 is the stack of the interrupts: what they left there, no one reads.
 # 800BD8D4 is the vblank at which the music of a battle began again.
 # 80F75200 is BATTLE_LIST (game/recompiled/rec.h), what the game's routines of a battle's types use when their stack is too short for
 # a list of kinds: no one reads it afterwards, and the port's own code (game/battle/models/types_needed.cpp) does not need it.

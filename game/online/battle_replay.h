@@ -1,7 +1,7 @@
 // battle_replay.h - playing steps of a battle a second time, unseen: what the rollback of an online battle (rollback.h) asks
 // of the game.
 //
-// Before each step the battle is kept: the memory its rules read and write (machine_memory.h), about 5 MB, and not the whole
+// Before each step the battle is kept: the memory its rules read and write (battle_memory.h), about 5 MB, and not the whole
 // console as snapshot.h does. It can then be put back as it was before one of the last steps, and the rules of the steps
 // since be played again (match_turn.h), with other pads. No time passes on the console meanwhile.
 //
