@@ -4,9 +4,10 @@
 
 ### Added
 - **New 3D models of our own** for the HD look, as simple as the originals but with round edges: all the tanks, the motorbike, the jeep,
-  the bicycle, the laser bike, the snowmobile, the golf cart, the moon buggy, the bulldozer and the bus. They are as large as before and drive the same.
-  The animals on four legs are ours too, in flat comic tones like the Buddies. The **trees, palms, cactuses, rocks, snow and the moon's
-  mushrooms** have them as well, and so do the **houses, the church, the post office, the farm, the windmill, the dog house, the tent and the
+  the bicycle, the laser bike, the snowmobile, the golf cart, the moon buggy, the bulldozer, the bus,
+  the hovers, the saucers, the walkers, the big boss, the planes, the microlite, the jump jets and the helicopter. They are as large as before and drive the same.
+  The animals, the ghost and the other characters are ours too, in flat comic tones like the Buddies. The **trees, palms, cactuses, rocks,
+  snow and the moon's mushrooms** have them as well, and so do the **houses, the church, the post office, the farm, the windmill, the dog house, the tent and the
   mechs' hall**: all stand where they stood, and a map full of trees is drawn faster.
   The statues, the temples, what is Japanese, the furniture and the small things have them too.
 - **Story Mode is a game of its own**: it opens the game as it was in 0.19, with its menus, its look and your saves, while Online and
@@ -63,6 +64,8 @@
   while two or more others play on. In a room made through the match server, with a battle picked in the launcher.
 
 ### Changed
+- **A battle loads sooner**, and the loading screen stays until the ground is there, with a bar that goes to its end. A custom level's own
+  `loading.png` is shown as sharp as it was drawn, no longer cut down to the console's colours and size.
 - **Offline Battle** opens at once: the page shows the battles without the game waiting unseen behind it, and *Start battle* opens
   the game straight on the one you picked. *Set up battle* is gone: the choices are there as soon as you open the page.
 - **HD graphics know how far away things are**: what is nearer hides what is behind it, also when the game draws them the other way
