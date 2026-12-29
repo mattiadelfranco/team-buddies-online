@@ -5,13 +5,13 @@
 // Those that go somewhere look for the way when they begin, which makes the goals for its legs (ai_vehicle_way.cpp). A leg
 // is a goal of sort 206 to 209 or 115, made with the place it is to go to, and that is what does the driving.
 #include "ai.h"
+#include "game/battle/buddies/units.h"
 
 namespace ai {
 namespace {
 
 namespace routine {
 // the game's routines these call: what each takes, and what it answers
-constexpr u32 NEXT_POINT = ra(0x8005DF68u);         // unit, where to write it: the next point of the round it makes
 constexpr u32 NEAREST_ZONE = ra(0x800E4DC8u);       // where to write its middle, place: a drop zone with a crate, 0 none
 constexpr u32 NEAREST_VEHICLE = ra(0x800F27D0u);    // place, a vehicle that does not count
 constexpr u32 SEAT_OF = ra(0x800F3170u);            // vehicle, unit: the seat it is in, -1 none
@@ -196,7 +196,7 @@ void make_rounds(const Job& job) {
     const StackRoom front(job.c, position::SIZE);
     call_game(job.c, routine::MIDDLE_OF_SIDE, its_vehicle, FRONT, front.address());
     if (!within(AT_THE_STEP, path_next(job.of_mind), front.address())) return;
-    call_game(job.c, routine::NEXT_POINT, job.buddy, path_next(job.of_mind));
+    unit_next_stop(job.c, job.buddy, path_next(job.of_mind));
     set_point(job.of_mind, path_next(job.of_mind));
 }
 

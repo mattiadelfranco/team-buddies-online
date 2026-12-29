@@ -57,8 +57,6 @@ Vector read_vector(u32 at) { return {position::x(at), position::y(at), position:
 
 void sound_at(u32 sound, u32 crate) { sounds::play(sound, crate + crate::POSITION); }
 
-ThingKind kind_of(CPU* c, u32 thing) { return type_of_thing(thing).kind(c, thing); }
-
 // The console keeps the low 32 bits of a product.
 s32 product(s32 a, s32 b) { return (s32)((u32)a * (u32)b); }
 

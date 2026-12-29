@@ -16,8 +16,6 @@ inline constexpr u32 KIND = 3;
 inline constexpr u32 THROW = 12;               // a crate's only: (the angle, how fast, how fast upwards)
 }
 
-inline ThingKind kind_of(CPU* c, u32 one) { return type_of_thing(one).kind(c, one); }
-
 constexpr u32 LOUDEST = 4095;
 // -> 0: it says something else already
 inline u32 say(CPU* c, u32 buddy, u32 sound) {
@@ -211,6 +209,7 @@ u32 unit_type_push(u32 buddy);                         // its type's: unit_type:
 u32 unit_warmth_kept(u32 buddy);                       // and unit_type::warmth_kept
 void unit_nearest_stop(CPU* c, u32 buddy, u32 where_to_write);     // of its route, a place is written: to begin with,
 void unit_next_stop(CPU* c, u32 buddy, u32 where_to_write);        // to go to now,
+void unit_first_stop(CPU* c, u32 buddy, u32 where_to_write);       // the one its round starts from,
 void unit_any_stop(u32 buddy, u32 where_to_write);                 // or any one
 u32 unit_tunnel_ahead(u32 buddy, s32 how_far);             // -> the open tunnel on its way, 0 none
 
