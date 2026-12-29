@@ -1,7 +1,6 @@
 // machine_memory.cpp - the battle's part of the memory: all that the game uses but for the machine's places, named here.
 #include "battle_storage.h"
 #include "machine_memory.h"
-#include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
 #include "game/battle/teams/teams.h"
 #include <algorithm>
@@ -13,18 +12,8 @@ struct Range { u32 from, to; };                      // addresses; `to` is not i
 // Some pointers of the game leave out the bit that all the addresses here have
 constexpr u32 whole_address(u32 pointer) { return 0x80000000u | pointer; }
 
-// The random numbers' seed lies among the libraries' own words and is the battle's.
-constexpr u32 LIBRARIES_END = ra(0x80038F80u);
-using maths::RANDOM_SEED;
-
 constexpr Range MACHINE[] = {
-    {0x80000000u, 0x8000A000u},                      // the console's kernel. Six teams have their bases and more after it (six.cpp)
-    {ra(0x80010000u), RANDOM_SEED},                     // the console's libraries
-    {RANDOM_SEED + 4, LIBRARIES_END},
     {ra(0x80043CFCu), ra(0x80043D10u)},              // which of the two pictures is being made, and where its commands begin
-    {ra(0x800478FCu), ra(0x80047900u)},              // the music: how long the songs of its file are,
-    {ra(0x80047960u), ra(0x80047972u)},              // what the CD was asked for, and what it answered
-    {ra(0x80048A48u), ra(0x80048A84u)},
     {ra(0x80049050u), ra(0x80049198u)},              // the two pictures: their state, where the next command goes
     {ra(0x8004D950u), ra(0x80051954u)},              // the drawing commands put in order, 2048 rows of them
 };
