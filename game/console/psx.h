@@ -359,8 +359,7 @@ void six_offline(int teams);     // before the machine reset of a battle on this
 void six_online_teams(int teams); // online: the teams of the battle that begins, computer teams too (0: it is over)
 int six_mixed_teams();           // the teams of a battle with five or six and its players in the game's own record, 0 none
 void six_session(int players);   // at the machine reset that starts (its players) or ends (0) an online session
-int six_colour(u32 used, int want, int dir); // the team colour nearest to want, going dir (1, -1), that is not in the
-                                 // mask: one TEAM SELECT offers (0 to 8 without 3); -1: none left
+int free_team_colour(u32 used, int want); // a colour for a team (team_colours.h) that is not in the mask, `want` if it can be; -1: none left
 extern int g_six_pick[2];        // the colours of players 5 and 6 in a session (-1: none yet)
 u32 sio_read(u32 off);
 void sio_write(u32 off, u32 v);

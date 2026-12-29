@@ -10,6 +10,7 @@
 #include "game/console/psx.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
+#include "shared/team_colours.h"
 #include <algorithm>
 #include <cmath>
 
@@ -87,11 +88,12 @@ void hd_over_sight_end(CPU*) {
 }
 
 // beside the unit a medic or a mechanic aims at: a0 its place, a2 how full (of 4096); its team by the colour
-void hd_over_bar(CPU* c, u32 colours) {
+void hd_over_bar(CPU* c) {
     if (!idle()) return;
-    const u32 at = c->r[4], colour = mem_read32(c->r[29] + 16);
+    const u32 at = c->r[4], colour = mem_read32(c->r[29] + 16) & 0xFFFFFF;
     int team = 0;
-    while (team < 9 && mem_read32(colours + 4 * (u32)team) != colour) team++;
+    while (team < team_colours::COLOURS && team_colours::as_in_game(team_colours::of(team).plain) != colour) team++;
+    if (!team_colours::is_a_teams(team)) team = team_colours::NOBODY;
     begin(BAR, bar_mark(std::clamp((int)(c->r[6] * 32 / 4096), 0, 32), team));
     place_flat((float)(s16)mem_read16(at), (float)(s16)mem_read16(at + 2) - 16, 36);
     s_now.x += 4 * s_now.narrow;

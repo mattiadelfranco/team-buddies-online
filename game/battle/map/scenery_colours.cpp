@@ -7,12 +7,12 @@
 #include <algorithm>
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
+#include "team_palettes.h"
 
 namespace {
 
 // Where a palette is, as the graphics chip is told: x in units of 16 pixels, then y
 constexpr u32 PALETTE_X_BITS = 6, PALETTE_X_UNIT = 16, VRAM_LINE = 1024, VRAM_LINES = 512;
-constexpr u32 ONE_LINE_DOWN = 1 << PALETTE_X_BITS;   // the palettes of a base in the teams' colours are below each other
 
 u32 first_part(u32 thing) { return mesh::parts(model::mesh(figure::model(thing::skeleton(thing)))); }
 u32 part_count(u32 thing) { return (u16)mesh::part_count(model::mesh(figure::model(thing::skeleton(thing)))); }
@@ -25,7 +25,7 @@ u16 as_in_palette(u32 colour) {
 
 // From the pictures as they were loaded: the renderer's own copy differs where something was drawn
 void read_palette(u32 place, u16* colours) {
-    const u32 x = (place & (ONE_LINE_DOWN - 1)) * PALETTE_X_UNIT, y = (place >> PALETTE_X_BITS) % VRAM_LINES;
+    const u32 x = (place & ((1 << PALETTE_X_BITS) - 1)) * PALETTE_X_UNIT, y = (place >> PALETTE_X_BITS) % VRAM_LINES;
     memcpy(colours, gpu_vram_shared() + y * VRAM_LINE + x, SPLINTER_COLOURS * sizeof *colours);
 }
 
@@ -38,8 +38,8 @@ void splinter_colours(u32 thing, u16* colours) {
     for (u32 i = 0; i < count; i++) {
         const u32 part = parts + i * mesh_part::SIZE;
         if (const u32 palette = mesh_part::picture_palette(part)) {
-            const u32 line = scenery::flags(thing) & scenery::BASE ? (u32)scenery::own_colour(thing) : 0;
-            return read_palette(palette + line * ONE_LINE_DOWN, colours);
+            const u32 its_teams = scenery::flags(thing) & scenery::BASE ? (u32)scenery::own_colour(thing) : 0;
+            return read_palette(team_palettes::in_colour(palette, its_teams), colours);
         }
         if (const u32 colour = mesh_part::plain_colour(part) & 0xFFFFFF)
             return (void)std::fill_n(colours, SPLINTER_COLOURS, as_in_palette(colour));

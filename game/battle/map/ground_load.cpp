@@ -20,7 +20,7 @@ struct Reader {
 using scenery_ours::at_place;
 const u32 FIRST_SCENERY = scenery_ours::FIRST, SCENERY_COUNT = scenery_ours::COUNT;
 const u32 PLACED_VEHICLES = ra(0x800BB410u), PLACED_VEHICLE_COUNT = ra(0x800BB408u);
-const u32 NEXT_GRAVESTONE = ra(0x800C04C4u), MODEL_OF_GRAVESTONE = ra(0x800C04C0u);
+const u32 NEXT_GRAVESTONE = ra(0x800C04C4u);
 
 s32 along_x(s32 in_file) { return in_file * 64 - (s32)MAP_HX; }
 s32 along_z(s32 in_file) { return (s32)MAP_HZ - in_file * 64; }
@@ -250,7 +250,7 @@ void load_terrain(CPU* c, u32 terrain_file, u32 tiles_number) {
     Reader file = {terrain_file};
     map_size_level(file.at);
     const u32 NAME_OF_GRAVESTONE = ra(0x8005420Cu);
-    mem_write32(MODEL_OF_GRAVESTONE, figure_of(c, NAME_OF_GRAVESTONE));
+    mem_write32(GRAVESTONE_MODEL, figure_of(c, NAME_OF_GRAVESTONE));
     find_sediment(c);
     use_part(c, 0, 0, MAP_BW, MAP_BH);
 
