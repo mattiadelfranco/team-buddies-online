@@ -259,7 +259,9 @@ HdSolid loose_solid(const Arm& a, u32 cloth) {
     colours->h = 1;
     for (const Look& l : a.looks) {
         const u32 own = (u32)l.r << 16 | (u32)l.g << 8 | l.b, shown = l.team && cloth != NO_TEAM ? cloth : own;
-        colours->rgba.push_back(0xFF000000u | (shown & 255) << 16 | (shown & 0xFF00) | shown >> 16);
+        const float part = l.team == 2 && cloth != NO_TEAM ? 0.64f : 1; // the darker one: how much of the cloth's it keeps
+        const auto of = [&](u32 by) { return (u32)((float)(shown >> by & 255) * part); };
+        colours->rgba.push_back(0xFF000000u | of(0) << 16 | of(8) << 8 | of(16));
     }
     const u8 BLACK[3] = {14, 13, 13};
     const auto fans = [&](const std::function<u32(const Face&, u16)>& point) {
@@ -504,6 +506,7 @@ int hd_hill_mounds(int which, const std::function<bool(int, const std::array<std
     for (const Arm::Mound& m : s_arms[(size_t)which].mound) if ((only < 0 || m.which == only) && is(m.n, m.at)) return m.which;
     return -1;
 }
+bool hd_arm_loose(int which) { return s_arms[(size_t)which].loose; }
 bool hd_arm_world(int which) { return s_arms[(size_t)which].world; }
 HdArm hd_arm_when(int which) { return s_arms[(size_t)which].when; }
 
