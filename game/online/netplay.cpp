@@ -103,7 +103,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include "server/tbmatch_proto.h"
 
 extern bool g_gpu_widescreen_hack; // gte.cpp
-extern u64 g_dbg_frames;           // sched.cpp
+extern u64 g_dbg_frames;           // next_frame.cpp
 void np_message(const char* text, bool warning); // a message box (any thread)
 std::string port_forward(int port, bool add, const std::string& local_ip, int* renew_s, int owner,
                          const std::function<bool()>& wanted); // port_forward.cpp
@@ -367,7 +367,7 @@ const u16 PROTO = 155; // 4: the frames of a load take no input (netplay_sync);
                       // 23: the game's loads read 8 times as fast (cdrom.cpp: FAST_READ): their frames are fewer
 const double SIX_CPI = 1.0; // 5-6 players: the session's CPU, cycles per instruction (the console: 2; 1.5 can hang a load)
 const int DEFAULT_PORT = 7845;
-const int MAX_PLAYERS = 6;   // 5 and 6: g_six, a second multitap in port 2 (six.cpp, sio.cpp)
+const int MAX_PLAYERS = 6;   // 5 and 6: g_six, a second multitap in port 2 (six.cpp, battle_pads.cpp)
 const int CHUNK = 1024;       // bytes of a file (a level, a weapon set, a Buddy pack) that go in one packet
 const int RING = 1024;          // input history per player (frames)
 const int HASH_EVERY = 120;     // frames between RAM fingerprints

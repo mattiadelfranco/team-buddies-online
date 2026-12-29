@@ -49,88 +49,33 @@ struct TimingScope { // from here to the end of the block
 #include "shared/settings.h"
 #include "shared/tbmap.h"
 
-// ------------------------------------------------------------------ scheduler (CPU-cycle based)
-enum EventId { EV_VBLANK, EV_TIMER0, EV_TIMER1, EV_TIMER2, EV_SOUND, EV_SIO, EV_COUNT };
-typedef void (*EventFn)(int id);
-void sched_init();
-void sched_start();
-void sched_set(int id, u64 cpu_cycles_from_now, EventFn fn);
-void sched_repeat(int id, u64 period_cycles, EventFn fn); // relative to the previous deadline
-void sched_cancel(int id);
-bool sched_active(int id);
-u64 sched_remaining(int id);
-u64 cpu_now();             // current time in CPU cycles
-void sched_battle_step();  // a step of a battle: with the extended limits the CPU is faster
-void sched_run();
-
-const u64 CPU_HZ = 33868800;
-// Video timing, set by the game's display mode (GP1(08h) bit 3, gpu.cpp). A console starts with NTSC's, and the game, which is
-// the European one, asks for PAL's.
-struct VideoTiming {
-    u32 cycles_per_line, lines_per_frame;
-    constexpr u64 cycles_per_frame() const { return (u64)cycles_per_line * lines_per_frame; }
-    constexpr u32 frame_us() const { return (u32)((cycles_per_frame() * 1000000 + CPU_HZ / 2) / CPU_HZ); }
-};
-constexpr VideoTiming NTSC_TIMING = {2152, 263};     // 59.84 Hz
-constexpr VideoTiming PAL_TIMING = {2168, 314};      // 49.75 Hz
-constexpr u32 GAME_FRAME_US = PAL_TIMING.frame_us(); // how long a frame of the game lasts, offline and online
-extern u32 g_cycles_per_line, g_lines_per_frame;
-inline u64 cycles_per_frame() { return (u64)g_cycles_per_line * g_lines_per_frame; }
-
-// ------------------------------------------------------------------ interrupts
-enum { IRQ_VBLANK, IRQ_GPU, IRQ_DMA = 3, IRQ_TIMER0, IRQ_TIMER1, IRQ_TIMER2, IRQ_SIO0, IRQ_SIO1, IRQ_PIO = 10 };   // each is a bit of g_istat
-extern u32 g_istat, g_imask;
-void irq_raise(int n);
-void irq_update();       // re-evaluates whether an interrupt must be taken
-bool irq_take_now(const CPU* c);
+// ------------------------------------------------------------------ time
+// How long a frame of the game lasts, offline and online: as on a European console, in the ticks of its clock. 49.75 a second
+constexpr u64 CONSOLE_HZ = 33868800, FRAME_CYCLES = 2168 * 314;
+constexpr double FRAMES_A_SECOND = (double)CONSOLE_HZ / (double)FRAME_CYCLES;
+constexpr u32 GAME_FRAME_US = (u32)((FRAME_CYCLES * 1000000 + CONSOLE_HZ / 2) / CONSOLE_HZ);
 
 // ------------------------------------------------------------------ soft reset
 // Restarts the game inside the running process, as if the console were switched off and on again (an online
-// session starting or ending: every machine must start from the same state). Requested from the frame loop;
-// it takes effect after this vblank, when the next event check throws SoftReset out of the game to main().
+// session starting or ending: every machine must start from the same state). Whoever asks for it does so inside a frame, which
+// is finished first: then next_frame() throws SoftReset out of the game to main().
 struct SoftReset {};
 void machine_request_reset();
-bool machine_reset_requested();
 // the parts the reset puts back to power-on (each X_init above also calls them on a fresh boot)
 void mem_reset();
 void cpu_reset();
 void gpu_power_on();
-void sio_reset();
 void interp_reset();
 void online_view_reset();
 void platform_common_reset();
 
 // ------------------------------------------------------------------ memory / io
 void mem_init();
-u32 hw_read(u32 phys, int size);
-void hw_write(u32 phys, u32 v, int size);
-
-// ------------------------------------------------------------------ dma
-void dma_init();
-u32 dma_read(u32 off);
-void dma_write(u32 off, u32 v);
-bool dma_draws();                      // a picture from the disc is on its way to the graphics chip
-
-// ------------------------------------------------------------------ timers
-void timers_init();
-u32 timers_read(u32 off);
-void timers_write(u32 off, u32 v);
-void timers_vblank(bool start);
-void timers_hblank_reset();
 
 // ------------------------------------------------------------------ cpu / dispatch
 void cpu_init();
 RecFn rec_lookup(u32 addr);
 void interp_call(CPU* c, u32 pc);
-void wait_for_event(CPU* c);           // the game has nothing to do until the console's next event, a vblank or another
-extern int g_exception_depth;
-
-// ------------------------------------------------------------------ bios (HLE kernel)
-void bios_init();
-void bios_boot(const std::vector<u8>& exe);   // the executable is put in the memory
-void bios_irq_exception(CPU* c);
-void bios_vblank();
-struct ExceptionReturn {};
 
 // ------------------------------------------------------------------ gte
 void gte_init();
@@ -138,16 +83,12 @@ void gte_init();
 // ------------------------------------------------------------------ gpu
 void gpu_init();
 void gpu_reset();
-u32 gpu_read(u32 off);
-void gpu_write(u32 off, u32 v);
 void gpu_gp0(u32 v);
-void gpu_gp1(u32 v);
-u32 gpu_read_data();
 void gpu_dma_write(const u32* words, int n);
 void gpu_vblank();
 // What the port's own code tells the screen, without the chip's registers
 enum ScreenWidth : u32 { SCREEN_256, SCREEN_320, SCREEN_512, SCREEN_640 };
-void gpu_set_screen(ScreenWidth wide, int high, bool pal);   // and with pal how long a vblank is
+void gpu_set_screen(ScreenWidth wide, int high);
 void gpu_screen_on(bool on);
 void gpu_show(int x, int y);                          // the picture whose corner is there in VRAM comes on the screen
 void gpu_wipe(int x, int y, int w, int h);            // that part of VRAM is black; the width goes up to a multiple of 16, below 1024
@@ -318,7 +259,7 @@ static_assert(tbmap::MOST_TEAMS == 2 * STARS_IN_PAD);
 inline bool next_battle_pad(const PadState& p) { return p.rx == next_battle::MARK && p.ry >= next_battle::STARS && p.ry <= next_battle::LAST_SIGN; }
 using AllPads = PadState[8];
 extern AllPads g_pads;   // players 1-4: port 1 (a pad, or the multitap's slots); 5-8: a second multitap in port 2 (g_six)
-bool pads_multitap();            // the pads of players 1-4 are in a multitap in port 1 (sio.cpp)
+bool pads_multitap();            // the pads of players 1-4 are in a multitap in port 1 (battle_pads.cpp)
 // more than four players (six.cpp): on in an online session of 5 or 6; port 2 then holds a second multitap
 extern bool g_six;
 void battle_pick(int teams, int most, bool more); // the next battle's teams, their most buddies (0 the map's own) and its limits (BattleSetup.more)
@@ -330,8 +271,6 @@ void six_test_pads(AllPads& rows);   // the pads of the players that the tests a
 void six_session(int players);   // at the machine reset that starts (its players) or ends (0) an online session
 int free_team_colour(u32 used, int want); // a colour for a team (team_colours.h) that is not in the mask, `want` if it can be; -1: none left
 extern int g_six_pick[2];        // the colours of players 5 and 6 in a session (-1: none yet)
-u32 sio_read(u32 off);
-void sio_write(u32 off, u32 v);
 
 // ------------------------------------------------------------------ platform
 bool platform_init();

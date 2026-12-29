@@ -14,10 +14,7 @@ bool s_at_fixed_point = false;
 void all_modules(Snap& s) {
     cpu_snap(s);
     mem_snap(s);
-    sched_snap(s);
     gte_snap(s);
-    sio_snap(s);
-    bios_snap(s);
     battle_voices_snap(s);
     battle_music_snap(s);
     gpu_snap(s);

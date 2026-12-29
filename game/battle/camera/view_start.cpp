@@ -32,29 +32,13 @@ u32 part_at(u32 number) { return (g_six ? 0x8000AF00u : ra(0x800C051Cu)) + numbe
 const u32 VIEWS_TAKEN = ra(0x800BD148u);          // u16: how many views have a player
 
 // ---------------------------------------------------------------- the buttons
-const u32 LAYOUTS = ra(0x80048F68u);              // the ready-made ones, a view::buttons each
-const u32 OWN_LAYOUTS = ra(0x80048FBCu);          // and one for each player, made here of the buttons they chose
-const u32 CHOSEN_BUTTONS = ra(0x8004CF24u);       // for each player the number of a button of the pad, a u8 for each thing to do
-constexpr u32 LAYOUT_BYTES = 28, READY_MADE = 3, CHOICES = 8;
+const u32 LAYOUTS = ra(0x80048F68u);              // the three to choose from, a view::buttons each
+constexpr u32 LAYOUT_BYTES = 28;
 
 // The options of a player; those of players 5 and 6 are elsewhere, which is the port's (six.cpp)
 u32 options_of(u32 player) { return OPTIONS + (g_six ? six_options(player) : 0); }
 
-// What each of the game's own buttons is for is a choice of the player, but for one that is always the same
-u32 own_layout(u32 player) {
-    constexpr s32 FIXED = -1, FIXED_BUTTON = 1;
-    struct Button { u32 place; s32 choice; };
-    constexpr Button MADE_OF[] = {{0, 0}, {1, 1}, {2, 1}, {3, 2}, {4, FIXED}, {5, 3}, {6, 4}, {7, 5}, {8, 6}, {9, 0}, {10, 7}, {11, 7}, {12, 7}};
-    const u32 layout = OWN_LAYOUTS + player * LAYOUT_BYTES, chosen = CHOSEN_BUTTONS + player * CHOICES;
-    for (const Button& one : MADE_OF)
-        mem_write16(layout + one.place * 2, (u16)(one.choice == FIXED ? FIXED_BUTTON : 1u << (mem_read8(chosen + (u32)one.choice) & 31)));
-    return layout;
-}
-
-u32 buttons_of(u32 player) {
-    const u32 layout = options::buttons(options_of(player), player);
-    return (s32)layout < (s32)READY_MADE ? LAYOUTS + layout * LAYOUT_BYTES : own_layout(player);
-}
+u32 buttons_of(u32 player) { return LAYOUTS + options::buttons(options_of(player), player) * LAYOUT_BYTES; }
 
 // The camera is over the middle of the map, as long as there is no unit to follow, and each looks another way
 void begin_camera(u32 one, u32 number) {
