@@ -11,7 +11,7 @@ shape and a picture are a number, by which the port finds its own drawing (`hd/`
 - `game/data/model_texts.cpp` reads them, as the program starts; it says on which line a text is wrong.
 - Online, all players need the same ones: they count in the fingerprint of the game's data. The remarks may differ.
 - The rules go by them: where a hand or a muzzle is, how large a body is, what a blow hits.
-- The levels of the community and the weapon sets bring models of their own, which the game measures as it loads them (`game/data/measures.h`).
+- The levels of the community and the weapon sets bring models of their own, which the game measures as it loads them (`shared/measures.h`).
 
 ## The format
 

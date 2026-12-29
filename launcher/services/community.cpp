@@ -31,6 +31,7 @@ static void closesocket(SOCKET s) { close(s); }
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <cwchar>
 #include <deque>
 #include <filesystem>
 #include <functional>
@@ -83,6 +84,7 @@ std::string server() {
     return port > 0 && port <= 65535 ? pre + std::to_string(port) : kServer;
 }
 std::string api(const std::string& path) { return server() + "/api/v1/" + path; }
+const std::string kReads = "recipe=" + std::to_string(recipe::VERSION);   // the newest recipes this launcher reads: the server gives older ones without it
 
 void changed() { if (s_changed) s_changed(); }
 void news(const std::wstring& s) { { Lock l(s_mutex); s_news = s; } changed(); }
@@ -158,6 +160,7 @@ bool entry(const Json& j, Entry& e) {
     e.base = (int)number(j.get("base"), -1, 45);
     e.downloads = (int)number(j.get("downloads"), 0, 1000000000);
     e.version = (int)number(j.get("version"), 0, 1000000);
+    e.needs_disc = number(j.get("recipe_version"), recipe::VERSION_OF_DISC, recipe::VERSION) == recipe::VERSION_OF_DISC;
     e.recipe_size = number(j.get("recipe_size"), 0, recipe::MAX_RECIPE_BYTES);
     e.media_size = number(j.get("media_size"), 0, tbmap::MAX_PACKAGE_BYTES);
     return !e.id.empty() && !e.key.empty() && !e.package.empty() && !e.recipe.empty() && e.version > 0;
@@ -375,7 +378,7 @@ void list_page(int page) {
     changed();
     queue(ASKS, [a, page, run] {
         { Lock l(s_mutex); if (run != s_list_run) return; }
-        std::string url = api("maps?page=" + std::to_string(page) + "&sort=" + (a.popular ? "popular" : "new"));
+        std::string url = api("maps?page=" + std::to_string(page) + "&sort=" + (a.popular ? "popular" : "new") + "&" + kReads);
         if (!a.text.empty()) url += "&q=" + escaped(a.text);
         if (!a.mode.empty()) url += "&mode=" + a.mode;
         if (!a.graphics.empty()) url += "&graphics=" + a.graphics;
@@ -403,14 +406,14 @@ std::wstring do_get(const Entry& want, const std::wstring& instead_of) { // what
     Json j;
     int status;
     std::wstring err;
-    if (!ask("GET", api("maps/" + want.id), "", "", false, j, status, err)) return status == 404 ? T(L"This map is no longer in the catalogue") : err;
+    if (!ask("GET", api("maps/" + want.id + "?" + kReads), "", "", false, j, status, err)) return status == 404 ? T(L"This map is no longer in the catalogue") : err;
     Entry e; // as it is now: a newer version may be out
     if (!entry(j, e) || e.key != want.key) return T(kNoAnswer);
     { Lock l(s_mutex); s_view.total = e.recipe_size + e.media_size; }
     Track disc;
-    if (!disc.open(err)) return err;
+    if (e.needs_disc && !disc.open(err)) return err;
     http::Reply r;
-    if (!send_file("GET", api("maps/" + e.id + "/versions/" + std::to_string(e.version) + "/recipe"), "", "", recipe::MAX_RECIPE_BYTES, r, &s_done) || r.status != 200)
+    if (!send_file("GET", api("maps/" + e.id + "/versions/" + std::to_string(e.version) + "/recipe?" + kReads), "", "", recipe::MAX_RECIPE_BYTES, r, &s_done) || r.status != 200)
         return T(kNoAnswer);
     if (sha(r.body.data(), r.body.size()) != e.recipe) return T(L"The map didn't arrive whole. Try again.");
     bool answered = true;
@@ -601,16 +604,14 @@ std::wstring do_make(const std::wstring& file, const std::wstring& name) {
     { Lock l(s_mutex); path = s_files.maps + file; }
     Bytes b;
     if (!read_file(path, b, tbmap::MAX_PACKAGE_BYTES)) return T(L"The map can't be read");
-    Track disc;
-    if (!disc.open(err)) return err;
     recipe::Made made;
     tbmap::Map m;
     std::string why;
-    if (!tbmap::parse(b, "", m, why) || !recipe::make(b, disc.source, made, why)) return TF(L"This map can't be shared: {0}", {said(why)});
+    if (!tbmap::parse(b, "", m, why) || !recipe::make(b, made, why)) return TF(L"This map can't be shared: {0}", {said(why)});
     Share s;
     s.key = m.id;
     s.name = name;
-    s.left_out = !made.left_out.empty();
+    s.left_out = made.left_out;
     s.bytes = (long long)made.recipe.size();
     std::vector<std::pair<std::string, Bytes>> media;
     for (auto& f : made.media) {
@@ -676,7 +677,8 @@ std::wstring do_review(const std::wstring& path) {
     const Bytes* rec = find("recipe.tbrecipe");
     if (!rec) return T(L"This file to check can't be read");
     Track disc;
-    if (!disc.open(err)) return err;
+    const bool needs_disc = recipe::needs_disc(*rec);
+    if (needs_disc && !disc.open(err)) return err;
     const recipe::Fetch fetch = [&](const recipe::Media& m, Bytes& out) {
         const Bytes* f = find("media/" + hex(m.sha));
         if (f) out = *f;
@@ -690,7 +692,10 @@ std::wstring do_review(const std::wstring& path) {
         r.name = plat::from_utf8(m.name);
         r.author = plat::from_utf8(m.author);
         r.key = m.id;
-        if (!recipe::is_clean(*rec, disc.source, fetch, why)) r.problem = TF(L"It holds data of the disc, or it wasn't made by the launcher: {0}", {said(why)});
+        recipe::Made anew;
+        const std::wstring beside = path.substr(0, path.size() - wcslen(L".tbreview")) + L".tbrecipe";
+        if (needs_disc && recipe::make(package, anew, why) && write_file(beside, anew.recipe.data(), anew.recipe.size())) r.made_anew = beside;
+        else if (!recipe::is_clean(*rec, fetch, why)) r.problem = TF(L"It holds data of the disc, or it wasn't made by the launcher: {0}", {said(why)});
     } else r.problem = TF(L"It can't be put together: {0}", {said(why)});
     Lock l(s_mutex);
     s_review_package = std::move(package);

@@ -15,7 +15,7 @@ struct CommunityMap {              // a level in maps/ the game can read
 struct CommunityApp {
     Rc page;                       // the content's x and width, the window down to the bottom bar
     std::vector<CommunityMap> maps;
-    bool can_make = false;         // the disc is there: levels can be put together
+    bool has_disc = false;         // for the maps of the catalogue that still need it
     bool can_play = false;
     std::wstring (*map_name)(int) = nullptr;
     const wchar_t* (*base_type)(int) = nullptr;                     // the battle type of one of the game's maps

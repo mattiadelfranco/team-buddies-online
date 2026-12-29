@@ -6,7 +6,7 @@
 #include "models.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/buddies/units.h"
-#include "game/data/measures.h"
+#include "shared/measures.h"
 #include <algorithm>
 
 namespace models {

@@ -77,15 +77,6 @@ const Image* decode(u64 hash, Pic& p) {
 
 }  // namespace
 
-u64 hash(const u32* rgba, int w, int h) {
-    u64 x = 0x9E3779B97F4A7C15ull ^ ((u64)(u32)w << 32 | (u32)h);
-    for (size_t i = 0, n = (size_t)w * h; i < n; i++) {
-        x = (x ^ rgba[i]) * 0x100000001B3ull;
-        x ^= x >> 29;
-    }
-    return x ? x : 1;
-}
-
 void init(const std::string& base_dir) {
     const char* env = getenv("TB_TEXTURES");
     const std::string dir = env && *env ? std::string(env) : base_dir + "textures";

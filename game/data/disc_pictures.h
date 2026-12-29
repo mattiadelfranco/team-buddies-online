@@ -1,5 +1,5 @@
 // disc_pictures.h - a picture's file, read into what a drawing needs: which colour each dot has, and the colours. A level that somebody
-// made has whole ones (a .TIM file, as on the disc); of the disc's own the game's data has the measures alone (game/data/measures.h),
+// made has whole ones (a .TIM file, as on the disc); of the disc's own the game's data has the measures alone (shared/measures.h),
 // and then all dots are missing. Only this file's .cpp knows how either is written.
 #pragma once
 #include "game/recompiled/rec.h"
