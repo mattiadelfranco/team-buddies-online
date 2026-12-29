@@ -96,7 +96,7 @@ u32 number_of(const Who& who) { return who.at ? who.at ^ (who.part + 1) << 2 : 0
 // ---------------------------------------------------------------- triangles
 // As the camera's matrix gives a corner: x and y times the distance, and the distance; and what goes along with it, colour first
 struct Seen { double x, y, ahead; double with[8]; };
-constexpr u32 U = 3, V = 4, PLACE = 5;           // in `with`, behind the colour's three. PLACE: where it is in the world, three
+constexpr u32 ACROSS = 3, DOWN = 4, PLACE = 5;   // in `with`, behind the colour's three. The first two: in its picture; PLACE: where it is in the world, three
 
 Seen seen_at(const SceneCamera& camera, const float (&place)[AXES]) {
     const auto along = [&](u32 row) {
@@ -115,8 +115,8 @@ Seen seen_by(const SceneCamera& camera, const Corner& corner) {
 Seen seen_by(const SceneCamera& camera, const PicturedCorner& corner) {
     Seen seen = seen_at(camera, corner.at);
     std::copy(std::begin(corner.rgb), std::end(corner.rgb), seen.with);
-    seen.with[U] = corner.u;
-    seen.with[V] = corner.v;
+    seen.with[ACROSS] = corner.on.across;
+    seen.with[DOWN] = corner.on.down;
     return seen;
 }
 
@@ -145,6 +145,14 @@ template <class AnyCorner, class Each> void each_seen(const SceneCamera& camera,
     }
 }
 
+// How what is half seen through is mixed: in one of the console's four ways, which the renderer takes from the number of a texture page
+GpuDrawState mixed_in_way(u32 way, const GpuDrawState& state) {
+    constexpr u32 WAY_AT = 5, WAYS = 3 << WAY_AT;
+    GpuDrawState mixed = state;
+    mixed.texpage = (u16)((state.texpage & ~WAYS) | way << WAY_AT);
+    return mixed;
+}
+
 u8 whole(double number) { return (u8)(number + 0.5); }
 
 HdVertex plain_vertex(const Seen& seen) {
@@ -159,16 +167,6 @@ HdVertex plain_vertex_before(const SceneCamera& before, const Seen& now) {
     if (then.ahead * ONE < NEAREST) return plain_vertex(now);
     std::copy_n(now.with, PLACE, then.with);
     return plain_vertex(then);
-}
-
-Vertex pictured_vertex(const Seen& seen, float ox, float oy) {
-    const double x = seen.x / seen.ahead + ox, y = seen.y / seen.ahead + oy;
-    Vertex vertex = {(s32)std::floor(x), (s32)std::floor(y), whole(seen.with[0]), whole(seen.with[1]), whole(seen.with[2]), whole(seen.with[U]), whole(seen.with[V])};
-    vertex.px = (float)(x - vertex.x);
-    vertex.py = (float)(y - vertex.y);
-    vertex.pw = (float)seen.ahead;
-    vertex.gte = true;
-    return vertex;
 }
 
 // ---------------------------------------------------------------- what is out of the picture
@@ -443,9 +441,7 @@ void Drawing::show_triangles(const Triangles& triangles, const SceneCamera* befo
     });
     if (shown.empty()) return;
     const Blend blend = triangles.blend;
-    constexpr u32 MIXES = 0x60, ADDS = 1 << 5, TAKES_AWAY = 2 << 5;   // of a texture page: how what is half seen through is mixed
-    GpuDrawState mixed = state;
-    mixed.texpage = (u16)((state.texpage & ~MIXES) | (blend == Blend::ADDED ? ADDS : TAKES_AWAY));
+    const GpuDrawState mixed = mixed_in_way(blend == Blend::ADDED ? 1 : 2, state);
     const bool is_mixed = blend == Blend::ADDED || blend == Blend::TAKEN_AWAY;
     const float over = blend == Blend::COVERS ? triangles.share : blend == Blend::TIMES ? -1.f : 0;   // as Renderer::hd_model takes it
     g_renderer->hd_model(shown.data(), (int)shown.size(), ox, oy, mixed, is_mixed, over);
@@ -453,16 +449,24 @@ void Drawing::show_triangles(const Triangles& triangles, const SceneCamera* befo
 }
 
 void Drawing::show_pictured(const Pictured& pictured, float ox, float oy, const GpuDrawState& state) const {
-    GpuDrawState with_picture = state;
-    with_picture.texpage = pictured.page;
-    with_picture.clut = pictured.palette;
-    with_picture.tex_mask_x = with_picture.tex_mask_y = with_picture.tex_off_x = with_picture.tex_off_y = 0;
-    const int flags = PF_TEXTURED | PF_GOURAUD | (pictured.is_half_seen ? PF_SEMI : 0);
+    std::vector<HdVertex> corners;
+    HdPictured shown;
     each_seen(camera_, pictured.corners, [&](const Seen& a, const Seen& b, const Seen& c) {
-        const Vertex corners[3] = {pictured_vertex(a, ox, oy), pictured_vertex(b, ox, oy), pictured_vertex(c, ox, oy)};
-        g_renderer->triangle(corners, flags, with_picture);
-        if (g_interp_on) interp_rec_poly(corners, 3, flags, with_picture);
+        for (const Seen* corner : {&a, &b, &c}) {
+            corners.push_back(plain_vertex(*corner));
+            shown.corners.push_back({(float)corner->with[ACROSS], (float)corner->with[DOWN]});
+        }
     });
+    if (corners.empty()) return;
+    const auto show = [&](const std::shared_ptr<const HdPicture>& picture, bool is_mixed) {
+        if (!picture) return;
+        const GpuDrawState mixed = mixed_in_way(pictured.how_mixed, state);
+        shown.picture = picture;
+        g_renderer->hd_pictured(corners.data(), shown, ox, oy, mixed, is_mixed);
+        if (g_interp_on) interp_rec_pictured(corners, shown, ox, oy, mixed, is_mixed);
+    };
+    show(pictured.picture, false);
+    show(pictured.half_seen, true);
 }
 
 void Drawing::show_loose(const Loose& one, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const {
@@ -482,7 +486,7 @@ void Drawing::half_seen(const float (&middle)[3], Drawing whole) {
 }
 
 void Drawing::pictured(const Who& who, const float (&middle)[3], Pictured pictured) {
-    if (pictured.is_half_seen) see_through_.push_back({who, ahead_of(middle), std::move(pictured)});
+    if (pictured.half_seen) see_through_.push_back({who, ahead_of(middle), std::move(pictured)});
     else solid_pictured_.push_back(std::move(pictured));
 }
 
