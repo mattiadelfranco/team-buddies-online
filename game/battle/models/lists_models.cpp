@@ -6,17 +6,20 @@
 // Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/lists.h"
+#include "figures.h"
 #include "models.h"
 #include "game/recompiled/region.h"
 #include <string>
 
-namespace lists {
+namespace figures {
+
+using lists::call_game;
+
 namespace {
 
 const u32 MODEL_COUNT = ra(0x800C05D4u);           // u16
 const u32 MODELS = ra(0x800BE0E4u);                // -> each model, by its number; 0 none
 const u32 MODEL_ROWS = ra(0x800BE56Cu);            // for each kind of thing -> its row of numbers of models, s16; 0 none
-constexpr s16 NO_MODEL = -1;
 
 const u32 ROUTINE_READ_FILE = ra(0x8003D234u);     // (which of the disc's files, at which end of the memory) -> where it will be
 const u32 ROUTINE_END_LOADING = ra(0x8003D084u);   // (): waits until it is there
@@ -26,13 +29,6 @@ const u32 ROUTINE_COLOURS = ra(0x800413A4u);       // (a named_picture) -> its c
 s16 number_of_model(u32 kind, u32 which) {
     const u32 row = mem_read32(MODEL_ROWS + kind * 4);
     return row ? (s16)mem_read16(row + which * 2) : NO_MODEL;
-}
-
-s16 add_model(u32 a_model) {
-    const u32 number = mem_read16(MODEL_COUNT);
-    mem_write16(MODEL_COUNT, (u16)(number + 1));
-    mem_write32(MODELS + (u32)(s16)number * 4, a_model);
-    return (s16)number;
 }
 
 // A name as the models have theirs, in capital letters
@@ -51,17 +47,6 @@ std::string in_capitals(std::string name) {
         if (letter >= 'a' && letter <= 'z') letter = (char)(letter - 'a' + 'A');
     return name;
 }
-
-s16 find_model(u32 name) {
-    const std::string wanted = in_capitals(name_at(name));
-    for (u32 number = 0; number < mem_read16(MODEL_COUNT); number++) {
-        const u32 a_model = mem_read32(MODELS + number * 4);
-        if (a_model && name_at(a_model + model::NAME) == wanted) return (s16)number;
-    }
-    return NO_MODEL;
-}
-
-u32 model_numbered(s16 number) { return number == NO_MODEL ? 0 : mem_read32(MODELS + (u32)number * 4); }
 
 // ---------------------------------------------------------------- a copy of a model
 u32 bytes_of_parts(u32 a_mesh) { return (u32)(u16)mesh::part_count(a_mesh) * mesh_part::SIZE; }
@@ -105,16 +90,37 @@ void change_colours(u32 a_mesh, s16 tables) {
     }
 }
 
+// The game's routine tells both the number, which it writes, and the model
+u32 find_model_and_tell(u32 name, u32 number_at) {
+    const s16 number = find_model(name);
+    mem_write16(number_at, (u16)number);
+    return model_numbered(number);
+}
+
 } // namespace
+
+s16 add_model(u32 a_model) {
+    const u32 number = mem_read16(MODEL_COUNT);
+    mem_write16(MODEL_COUNT, (u16)(number + 1));
+    mem_write32(MODELS + (u32)(s16)number * 4, a_model);
+    return (s16)number;
+}
+
+s16 find_model(u32 name) {
+    const std::string wanted = in_capitals(name_at(name));
+    for (u32 number = 0; number < mem_read16(MODEL_COUNT); number++) {
+        const u32 a_model = mem_read32(MODELS + number * 4);
+        if (a_model && name_at(a_model + model::NAME) == wanted) return (s16)number;
+    }
+    return NO_MODEL;
+}
+
+u32 model_numbered(s16 number) { return number == NO_MODEL ? 0 : mem_read32(MODELS + (u32)number * 4); }
 
 u32 model_of(u32 kind, u32 which) { return model_numbered(number_of_model(kind, which)); }
 
-// ENG 800AD75C (a model) -> the number it has from now on
-u32 model_add(CPU* c) { return (u32)(s32)add_model(c->r[4]); }
-
-// ENG 800AD424 (which of the disc's files) -> the number of its last model: reads the model that is in it, or all of them
-u32 models_read(CPU* c) {
-    const u32 file = call_game(c, ROUTINE_READ_FILE, (u32)(s16)c->r[4], battle_storage::ABOVE);
+s16 read_models(CPU* c, s16 which_file) {
+    const u32 file = call_game(c, ROUTINE_READ_FILE, (u32)(s32)which_file, battle_storage::ABOVE);
     call_game(c, ROUTINE_END_LOADING);
     if (parted_file::mark(file) == parted_file::MARK) {
         for (u32 number = 0; number < parted_file::count(file); number++)
@@ -123,13 +129,11 @@ u32 models_read(CPU* c) {
         add_model(call_game(c, ROUTINE_MAKE_MODEL, file));
     }
     battle_storage::give_back(file, battle_storage::ABOVE);
-    return (u32)(s32)(s16)(mem_read16(MODEL_COUNT) - 1);
+    return (s16)(mem_read16(MODEL_COUNT) - 1);
 }
 
-// ENG 800AD51C (the number of a model, a named_picture or 0) -> the number of its copy, which has that picture on all its parts
-// and goes by the picture's name; with 0 it has none, and the name of the first
-u32 model_copy(CPU* c) {
-    const u32 a_model = mem_read32(MODELS + (u32)(s16)c->r[4] * 4), picture = c->r[5];
+s16 add_copy(CPU* c, s16 number, u32 picture) {
+    const u32 a_model = mem_read32(MODELS + (u32)(s32)number * 4);
     const u32 copy = battle_storage::take(bytes_of_model(a_model));
     copy_model(copy, a_model);
     put_picture_on_model(c, copy, picture);
@@ -137,45 +141,41 @@ u32 model_copy(CPU* c) {
         models::copy_words(copy + model::NAME, picture, mesh_part_file::PICTURE_BYTES);
         mem_write8(copy + model::NAME + mesh_part_file::PICTURE_BYTES, 0);
     }
-    return (u32)(s32)add_model(copy);
+    return add_model(copy);
 }
 
-// ENG 800AD790 (a name, where to write the number of the model that has it, NO_MODEL none does) -> that model, 0 none
-u32 model_find(CPU* c) {
-    const u32 answer = c->r[5];
-    const s16 number = find_model(c->r[4]);
-    mem_write16(answer, (u16)number);
-    return model_numbered(number);
-}
-
-// ENG 800AD874 (a name) -> the model that has it, 0 none
-u32 model_named(CPU* c) { return model_numbered(find_model(c->r[4])); }
-
-// ENG 800AD894 (a name) -> the number of the model that has it, NO_MODEL none does
-u32 model_number_named(CPU* c) { return (u32)(s32)find_model(c->r[4]); }
-
-// ENG 800AD8B8 (a kind of thing, how many of that kind there are): its row, with no model for any of them yet
-void models_make_row(CPU* c) {
-    const u32 kind = c->r[4], count = (u16)c->r[5];
+void make_row(u32 kind, u16 count) {
     const u32 row = battle_storage::take(count * 2);
     for (u32 which = 0; which < count; which++) mem_write16(row + which * 2, (u16)NO_MODEL);
     mem_write32(MODEL_ROWS + kind * 4, row);
 }
 
-// ENG 800AD934 (a kind of thing, which of them, a name): it is drawn as the model of that name
-void models_fill_row(CPU* c) {
-    const u32 row = mem_read32(MODEL_ROWS + c->r[4] * 4), which = (u32)(s16)c->r[5];
-    mem_write16(row + which * 2, (u16)find_model(c->r[6]));
+void fill_row(u32 kind, s16 which, u32 name) {
+    const u32 row = mem_read32(MODEL_ROWS + kind * 4);
+    mem_write16(row + (u32)(s32)which * 2, (u16)find_model(name));
 }
 
-// ENG 800AD988 (a kind of thing, which of them, how many colour tables further on): its model has those colours from now on
-void model_change_colours(CPU* c) {
-    const u32 a_model = model_of(c->r[4], (u16)c->r[5]);
-    const s16 tables = (s16)c->r[6];
+void change_colours_of(u32 kind, u16 which, s16 tables) {
+    const u32 a_model = model_of(kind, which);
     for (u32 i = 0; a_model && i < model::mesh_count(a_model); i++) change_colours(model::mesh_at(a_model, i), tables);
 }
 
-// ENG 8009F584 (a mesh, how many colour tables further on)
-void mesh_change_colours(CPU* c) { change_colours(c->r[4], (s16)c->r[5]); }
+} // namespace figures
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/lists.inc)
+namespace lists {
+
+using namespace figures;
+
+u32 models_read(CPU* c) { return (u32)(s32)read_models(c, (s16)c->r[4]); }   // ENG 800AD424
+u32 model_copy(CPU* c) { return (u32)(s32)add_copy(c, (s16)c->r[4], c->r[5]); }   // ENG 800AD51C
+u32 model_add(CPU* c) { return (u32)(s32)add_model(c->r[4]); }     // ENG 800AD75C
+u32 model_find(CPU* c) { return find_model_and_tell(c->r[4], c->r[5]); }   // ENG 800AD790
+u32 model_named(CPU* c) { return model_numbered(find_model(c->r[4])); }   // ENG 800AD874
+u32 model_number_named(CPU* c) { return (u32)(s32)find_model(c->r[4]); }   // ENG 800AD894
+void models_make_row(CPU* c) { make_row(c->r[4], (u16)c->r[5]); }  // ENG 800AD8B8
+void models_fill_row(CPU* c) { fill_row(c->r[4], (s16)c->r[5], c->r[6]); }   // ENG 800AD934
+void model_change_colours(CPU* c) { change_colours_of(c->r[4], (u16)c->r[5], (s16)c->r[6]); }   // ENG 800AD988
+void mesh_change_colours(CPU* c) { change_colours(c->r[4], (s16)c->r[5]); }   // ENG 8009F584
 
 } // namespace lists
