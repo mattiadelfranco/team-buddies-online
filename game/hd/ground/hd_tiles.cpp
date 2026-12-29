@@ -35,10 +35,3 @@ HdTile hd_tile(const HdTileNumber& number) {
 }
 
 u32 hd_tiles_battle() { return thing_pictures::battle(); }
-
-u64 hd_tile_hash(const HdTile& tile) {
-    u64 hash = 0xCBF29CE484222325ull;
-    for (const auto& row : tile.dots)
-        for (const u8 dot : row) hash = (hash ^ dot) * 0x100000001B3ull;
-    return hash;
-}

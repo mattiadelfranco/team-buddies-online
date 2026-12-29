@@ -1,5 +1,5 @@
 // hd_land.cpp - trial of the HD look (TB_HD): the ground of any map, painted by the port. What lies where is read from
-// the map the game has loaded: the heights, and what each square's picture shows (hd_cells.inc knows the game's own
+// the map the game has loaded: the heights, and what each square's picture shows (shared/ground/tile_kinds.inc knows the game's own
 // pictures by a hash; an unknown one counts by its colours). hd_ground.cpp paints the one map that has a plan by hand.
 //
 // Every quarter of a square gets a material, its picture's at that corner: two plain squares meet on the grid's line, and a
@@ -11,6 +11,7 @@
 #include "hd_drawn.h"
 #include "hd_emblem.h"
 #include "hd_tiles.h"
+#include "shared/ground/neon_look.h"
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -30,272 +31,19 @@ const int MAXN = 120, MAXC = MAXN + 1;
 int N = 64, C = N + 1;
 
 // ---------------------------------------------------------------- the game's pictures
-// kinds: P plain; walls: R rock, T tall rock, M mud, S sand or snow, I ice, C cobbles, H hedge; W liquid, G gravel, D pebbles,
-// L leaves, B b O stone, Q paving, V p wood, t stairs, X windows, N metal, K kerb, r road, c concrete, s ripples, Z stripes,
-// j bridge, Y wall of logs, w the ends of logs on plain ground, f flowers, o d small things on plain ground, l lines, y hazard stripes, u m plates, h hole, a arrow, A pad
-struct CellKind { u64 hash; char kind; };
-const CellKind k_cells[] = {
-#include "hd_cells.inc"
-};
-// what lies on it: P newspapers, M m mud, F prints, O o holes, U leaves on a pool, W splinters, S s stones, B b bones; Z z y a raked
-// garden: two sets of arcs, straight rows, one set of arcs; I ivy, J with berries; 1-5 the temple's sun, 5 its face
-const CellKind k_things[] = {
-#include "hd_things.inc"
-};
-// how rock and earth lie in their pictures: = a side with its top at the picture's; a, b a corner that stands out, high at the
-// picture's corner 0 or 1; c, d one that goes in, low at its corner 3 or 2
-const CellKind k_rocks[] = {
-#include "hd_rocks.inc"
-};
-const Drawn k_drawn[] = {
-#include "hd_drawn.inc"
-};
-const Emblem k_emblems[] = {
-#include "hd_emblem.inc"
-};
-template <size_t K> char kind_of(const CellKind (&cells)[K], u64 hash, char none) {
-    const CellKind* e = std::end(cells);
-    const CellKind* p = std::lower_bound(cells, e, hash, [](const CellKind& c, u64 h) { return c.hash < h; });
-    return p != e && p->hash == hash ? p->kind : none;
-}
 bool is(char k, const char* of) { return k && std::strchr(of, k); }
 const char *const NATURAL = "RTMSICH", *const BUILT = "BbOVptNXKjQmauY";
 
-struct Mark { V2 a, b; float r, w, from, to; bool light; }; // a painted line in a picture, 0..1 across it: from a to b, or with r > 0 an arc around a
-struct Look { // a picture with its colours
-    char kind = '?', thing = ' ', shape = ' '; // shape: of rock, see k_rocks
-    u64 palette = 0;
-    Rgb heart = {};      // of a flower
-    bool plain[4] = {};  // each corner of the picture (bit 0 right, bit 1 bottom): one colour there, and which
-    Rgb corner[4] = {};
-    Rgb mean = {};       // of what is not those colours
-    Rgb whole = {};      // the same with the fringe over a rock
-    bool along = false;  // its lines run left to right
-    std::vector<Mark> marks;
-    float wide = 0;      // of a plate or a lamp: how far its middle reaches, 0: it is none
-    bool round = false;
-    Rgb rim = {}, ring[5] = {}; // around it, and from its edge inwards
-    bool banded = false; // metal with a band of one colour along it
-    Rgb band = {};
-    const Emblem* emblem = nullptr; // what else it shows
-    std::shared_ptr<const Picture> picture; // the picture itself, for that
-    int drawn = -1;      // the first of its shapes in k_drawn
-    std::vector<Rgb> colours; // of those
-    Rgb dark = {}, light = {}; // of its wood
-    bool opens = false;  // one of them is a mouth
-};
-
-float apart(Rgb a, Rgb b) { return std::fabs(a.r - b.r) + std::fabs(a.g - b.g) + std::fabs(a.b - b.b); }
-
-bool painted(Rgb c) { return std::min({c.r, c.g, c.b}) > 225 || std::max({c.r, c.g, c.b}) < 50; }
-
-// The lines painted on a road or a pitch, as exact shapes: rows and columns that are line from side to side, then every
-// piece left over as a straight line or as an arc of a circle, whichever fits it.
-void read_plate(const HdTileDots& t, const Rgb (&pal)[16], Look& l) {
-    auto at = [&](float r, bool round) { // the mean colour that far from the middle
-        Rgb c = {};
-        int n = 0;
-        for (int v = 0; v < 64; v++) for (int u = 0; u < 64; u++) {
-            const float a = std::fabs(u - 31.5f), b = std::fabs(v - 31.5f), d = round ? std::hypot(a, b) : std::max(a, b);
-            if (std::fabs(d - r) > 1.6f) continue;
-            const Rgb& k = pal[t[v][u]];
-            c.r += k.r; c.g += k.g; c.b += k.b; n++;
-        }
-        return mul(c, 1.f / std::max(1, n));
-    };
-    const Rgb rim = at(30, false);
-    auto reach = [&](bool diagonal) { // from the edge inwards until something else begins
-        for (float d = 28; d > 4; d -= 1) {
-            Rgb c = {};
-            for (int k = 0; k < 4; k++) {
-                const float a = k & 1 ? d : -d, b = k & 2 ? d : -d, x = diagonal ? a : k & 1 ? 0 : b, y = diagonal ? b : k & 1 ? a : 0;
-                const Rgb& q = pal[t[(int)std::lround(31.5f + y)][(int)std::lround(31.5f + x)]];
-                c.r += q.r / 4; c.g += q.g / 4; c.b += q.b / 4;
-            }
-            if (apart(c, rim) > 70) return d;
-        }
-        return 0.f;
-    };
-    const float side = reach(false), corner = reach(true);
-    if (side < 10) return;
-    l.round = corner < side * 0.86f;
-    l.wide = std::min(side, 27.f) / 64;
-    l.rim = rim;
-    for (int k = 0; k < 5; k++) l.ring[k] = at((side - 2) * (1 - 0.22f * k), l.round);
-}
-
-std::vector<Mark> read_marks(const HdTileDots& t, const Rgb (&pal)[16]) {
-    std::vector<Mark> marks;
-    static thread_local bool on[64][64];
-    int light = 0, count = 0;
-    for (int v = 0; v < 64; v++) for (int u = 0; u < 64; u++) { on[v][u] = painted(pal[t[v][u]]); if (on[v][u]) { count++; light += pal[t[v][u]].r > 128; } }
-    if (!count || count > 2000) return marks;
-    const bool white = light * 2 > count;
-    for (int way = 0; way < 2; way++) for (int i = 0; i < 64; i++) { // way 0: rows
-        auto at = [&](int k, int j) -> bool& { return way ? on[j][k] : on[k][j]; };
-        auto full = [&](int k) { int n = 0; for (int j = 0; j < 64; j++) n += at(k, j); return n >= 58; };
-        if (!full(i)) continue;
-        int e = i;
-        while (e < 64 && full(e)) e++;
-        const float m = (i + e) / 128.f, w = (e - i) / 128.f;
-        marks.push_back(way ? Mark{{m, 0}, {m, 1}, 0, w, 0, 0, white} : Mark{{0, m}, {1, m}, 0, w, 0, 0, white});
-        for (int k = i; k < e; k++) for (int j = 0; j < 64; j++) at(k, j) = false;
-        i = e;
-    }
-    for (int v0 = 0; v0 < 64; v0++) for (int u0 = 0; u0 < 64; u0++) {
-        if (!on[v0][u0]) continue;
-        std::vector<V2> q = {{(float)u0, (float)v0}};
-        on[v0][u0] = false;
-        for (size_t i = 0; i < q.size(); i++) for (int k = 0; k < 9; k++) {
-            const int u = (int)q[i].x + k % 3 - 1, v = (int)q[i].z + k / 3 - 1;
-            if (u < 0 || v < 0 || u > 63 || v > 63 || !on[v][u]) continue;
-            on[v][u] = false;
-            q.push_back({(float)u, (float)v});
-        }
-        if (q.size() < 24) continue;
-        V2 m = {0, 0};
-        for (V2 p : q) { m.x += p.x / q.size(); m.z += p.z / q.size(); }
-        double xx = 0, xz = 0, zz = 0;
-        for (V2 p : q) { xx += (p.x - m.x) * (p.x - m.x); xz += (p.x - m.x) * (p.z - m.z); zz += (p.z - m.z) * (p.z - m.z); }
-        float ang = 0.5f * (float)std::atan2(2 * xz, xx - zz);
-        ang = std::round(ang / 0.7853982f) * 0.7853982f; // only straight and at 45 degrees
-        const V2 d = {std::cos(ang), std::sin(ang)};
-        float lo = 0, hi = 0, off = 0;
-        for (V2 p : q) { const float a = (p.x - m.x) * d.x + (p.z - m.z) * d.z; lo = std::min(lo, a); hi = std::max(hi, a); off = std::max(off, std::fabs((p.x - m.x) * d.z - (p.z - m.z) * d.x)); }
-        const float w = q.size() / (hi - lo + 1) / 2;
-        if (off < w + 2.5f) { marks.push_back({{(m.x + 0.5f + d.x * lo) / 64, (m.z + 0.5f + d.z * lo) / 64}, {(m.x + 0.5f + d.x * hi) / 64, (m.z + 0.5f + d.z * hi) / 64}, 0, w / 64, 0, 0, white}); continue; }
-        float best = std::max(3.2f, w + 1.8f), r = 0;
-        V2 c = {0, 0};
-        for (int j = -8; j <= 10; j++) for (int i = -8; i <= 10; i++) { // its middle lies on a corner, a side's middle or a square's
-            const V2 o = {i * 32.f, j * 32.f};
-            float a = 1e9f, b = 0;
-            for (V2 p : q) { const float e = std::hypot(p.x + 0.5f - o.x, p.z + 0.5f - o.z); a = std::min(a, e); b = std::max(b, e); }
-            if (a > 12 && (b - a) / 2 < best) { best = (b - a) / 2; r = (a + b) / 2; c = o; }
-        }
-        if (r == 0) continue;
-        const float mid = std::atan2(m.z + 0.5f - c.z, m.x + 0.5f - c.x);
-        float from = 0, to = 0;
-        for (V2 p : q) { float a = std::atan2(p.z + 0.5f - c.z, p.x + 0.5f - c.x) - mid; a -= 6.2831853f * std::round(a / 6.2831853f); from = std::min(from, a); to = std::max(to, a); }
-        marks.push_back({{c.x / 64, c.z / 64}, {}, r / 64, std::max(1.5f, best) / 64, mid + from, mid + to, white});
-    }
-    return marks;
-}
+using Look = TileLook;
 
 const Look& read_look(const HdTileNumber& number) {
-    static std::map<std::pair<u64, u64>, Look> known; // by what it shows and its colours
-    // a liquid's pictures come round again many times a second
-    static std::map<HdTileNumber, const Look*> read;
+    static std::map<HdTileNumber, Look> read;  // a liquid's pictures come round again many times a second
     static u32 read_in = 0;                    // hd_tiles_battle()
     if (read_in != hd_tiles_battle()) read.clear();
     read_in = hd_tiles_battle();
-    if (const auto was = read.find(number); was != read.end()) return *was->second;
-    const HdTile tile = hd_tile(number);
-    const auto& t = tile.dots;
-    const u64 h = hd_tile_hash(tile);
-    u64 hc = 0xCBF29CE484222325ull;
-    Rgb pal[16];
-    for (int i = 0; i < 16; i++) {
-        const u16 c = tile.colours[(size_t)i];
-        hc = (hc ^ c) * 0x100000001B3ull;
-        pal[i] = {(c & 31) * 8.f, (c >> 5 & 31) * 8.f, (c >> 10 & 31) * 8.f};
-    }
-    auto [it, fresh] = known.try_emplace({h, hc});
-    Look& l = it->second;
-    read[number] = &l;
-    if (!fresh) return l;
-    l.kind = hd_pad_cell(h) ? 'A' : kind_of(k_cells, h, '?');
-    l.thing = kind_of(k_things, h, ' ');
-    l.shape = kind_of(k_rocks, h, ' ');
-    l.palette = hc;
-    float most = -1; // the strongest colour in the middle of the picture's first flower
-    for (int v = 15; v < 22; v++) for (int u = 15; u < 22; u++) {
-        const Rgb& c = pal[t[v][u]];
-        const float d = std::max(c.r, c.b) - std::min({c.r, c.g, c.b}) - (c.g > std::max(c.r, c.b) ? 200.f : 0.f);
-        if (d > most) { most = d; l.heart = c; }
-    }
-    if (is(l.thing, "12345")) l.kind = 'd';
-    for (const Emblem& e : k_emblems) if (e.hash == h) l.emblem = &e;
-    if (l.emblem) {
-        auto own = std::make_shared<Picture>();
-        for (size_t v = 0; v < t.size(); v++) std::copy(t[v].begin(), t[v].end(), own->t[v]);
-        std::copy(pal, pal + 16, own->pal);
-        l.picture = own;
-        if (l.kind == '?') l.kind = l.emblem->kind;
-    }
-    for (int c = 0; c < 4; c++) {
-        int n[16] = {}, best = 0, near = 0;
-        for (int v = 0; v < 8; v++) for (int u = 0; u < 8; u++) n[t[c & 2 ? 63 - v : v][c & 1 ? 63 - u : u]]++;
-        for (int i = 1; i < 16; i++) if (n[i] > n[best]) best = i;
-        for (int i = 0; i < 16; i++) if (apart(pal[i], pal[best]) < 40) near += n[i];
-        l.plain[c] = near >= 50;
-        l.corner[c] = pal[best];
-    }
-    for (int i = (int)std::size(k_drawn); i--;) if (k_drawn[i].hash == h) l.drawn = i;
-    if (l.drawn >= 0) for (const Drawn* q = k_drawn + l.drawn; q != std::end(k_drawn) && q->hash == h; q++) {
-        l.opens |= q->what == 'h';
-        l.colours.push_back(q->colour >> 24 ? richer(pal[t[q->colour & 63][q->colour >> 8 & 63]], 1.1f, 0) : Rgb{(float)(q->colour >> 16 & 255), (float)(q->colour >> 8 & 255), (float)(q->colour & 255)});
-    }
-    if (l.drawn >= 0) { // the dark and the light of its wood
-        std::vector<int> all;
-        for (auto& row : t) for (u8 i : row) if (!(l.plain[0] && apart(pal[i], l.corner[0]) < 60) && !(l.plain[2] && apart(pal[i], l.corner[2]) < 60) && pal[i].b < pal[i].r) all.push_back(i);
-        std::sort(all.begin(), all.end(), [&](int a, int b) { return pal[a].r + pal[a].g + pal[a].b < pal[b].r + pal[b].g + pal[b].b; });
-        for (size_t i = 0; i < all.size(); i++) { Rgb& to = i < all.size() / 2 ? l.dark : l.light; const Rgb& c = pal[all[i]]; const float k = 1.f / std::max<size_t>(1, i < all.size() / 2 ? all.size() / 2 : all.size() - all.size() / 2); to.r += c.r * k; to.g += c.g * k; to.b += c.b * k; }
-    }
-    auto hole = [&](const Rgb& c) { return l.opens && c.r + c.g + c.b < 116; };
-    if (l.opens) for (int c = 0; c < 4; c++) l.plain[c] &= !hole(l.corner[c]);
-    double r = 0, g = 0, b = 0, across = 0, down = 0;
-    if (is(l.kind, "lr")) { for (int c = 0; c < 4; c++) l.plain[c] &= !painted(l.corner[c]); l.marks = read_marks(t, pal); }
-    if (l.kind == 'm') read_plate(t, pal, l);
-    int count = 0;
-    for (int pass = 0; pass < 2 && count < 64; pass++) {
-        r = g = b = 0; count = 0;
-        for (auto& row : t) for (u8 i : row) {
-            bool ground = false;
-            for (int c = 0; c < 4; c++) ground |= l.plain[c] && apart(pal[i], l.corner[c]) < 40;
-            if (l.emblem && l.emblem->what == E_SKULL && std::max(pal[i].r, pal[i].g) > pal[i].b + 40) continue; // the stone, not its gold
-            if (!pass && (hole(pal[i]) || (ground && !is(l.kind, "Qm")))) continue; // paving: with its border
-            r += pal[i].r; g += pal[i].g; b += pal[i].b; count++;
-        }
-    }
-    l.mean = {(float)(r / count), (float)(g / count), (float)(b / count)};
-    l.whole = l.mean;
-    if (l.shape != ' ') { // the rock alone, below the fringe over it; its hue from its lighter half, as all rock is brown in the cracks
-        std::vector<int> all;
-        for (int v = 0; v < 64; v++) for (int u = 0; u < 64; u++) {
-            const int i = is(l.shape, "bd") ? 63 - u : u, down = l.shape == '=' ? v : is(l.shape, "ab") ? i + v : i + v - 63;
-            if (down > 26 && down < 62) all.push_back(t[v][u]);
-        }
-        auto sum = [&](int i) { return pal[i].r + pal[i].g + pal[i].b; };
-        std::sort(all.begin(), all.end(), [&](int a, int b) { return sum(a) < sum(b); });
-        Rgb whole = {}, light = {};
-        for (size_t i = 0; i < all.size(); i++) { const Rgb& c = pal[all[i]]; whole = {whole.r + c.r, whole.g + c.g, whole.b + c.b}; if (i >= all.size() / 2) light = {light.r + c.r, light.g + c.g, light.b + c.b}; }
-        const float dark = std::max({whole.r, whole.g, whole.b}), bright = 2 * std::max({light.r, light.g, light.b, 0.5f});
-        l.mean = mul(light, (dark + bright) / bright / (float)all.size());
-    }
-    if (is(l.kind, "RT")) { // rock with a fringe of another colour over it: when enough of it is pink, it is that
-        Rgb pink = {};
-        int n = 0;
-        for (auto& row : t) for (u8 i : row) if (const Rgb& c = pal[i]; c.r > c.g + 30 && c.b > c.g * 0.8f && c.b > 40) { pink.r += c.r; pink.g += c.g; pink.b += c.b; n++; }
-        if (n * 5 > count && pink.b > pink.g * 0.98f && pink.r > pink.g * 1.7f && l.mean.b < l.mean.g * 0.9f) l.mean = mul(pink, 1.f / n);
-    }
-    if (l.kind == 'X') l.mean = pal[t[3][3]]; // a house: its plaster
-    if (l.kind == 'N') { // metal: the grey of its lighter parts, and the band apart from it
-        Rgb grey = {}, band = {};
-        int n = 0, k = 0;
-        for (auto& row : t) for (u8 i : row) {
-            const Rgb& c = pal[i];
-            const float high = std::max({c.r, c.g, c.b}), low = std::min({c.r, c.g, c.b});
-            if (high - low < 0.3f * high) { if (high > 110 && high < 240) { grey.r += c.r; grey.g += c.g; grey.b += c.b; n++; } }
-            else if (high > 150 && high - low > 0.75f * high) { band.r += c.r; band.g += c.g; band.b += c.b; k++; }
-        }
-        if (n > 300) l.mean = mul(grey, 1.f / n);
-        l.banded = n > 300 && k > 250;
-        if (l.banded) l.band = mul(band, 1.f / k);
-    }
-    for (int v = 0; v < 63; v++) for (int u = 0; u < 63; u++) { across += apart(pal[t[v][u]], pal[t[v][u + 1]]); down += apart(pal[t[v][u]], pal[t[v + 1][u]]); }
-    l.along = across < down;
-    if (l.kind == '?' && l.plain[0] && l.plain[1] && l.plain[2] && l.plain[3] && count < 64) l.kind = 'P';
-    return l;
+    auto it = read.find(number);
+    if (it == read.end()) it = read.emplace(number, look_of(hd_tile(number))).first;
+    return it->second;
 }
 
 // ---------------------------------------------------------------- colours
@@ -422,13 +170,6 @@ int material(char kind, Rgb c, bool make = true) { // its number in s.mats; made
 }
 
 bool beyond(const Look& l) { return l.emblem && half_ground(*l.emblem) && (l.kind != 'N' || apart(l.corner[3], {248, 248, 248}) > 24); } // not a station's white floor
-bool cobbled(const Look& l, int c, Rgb& mean) { // that corner of its picture is not one colour: the mean of its stones
-    int n[16] = {}, all = 0;
-    mean = {0, 0, 0};
-    for (int v = 0; v < 8; v++) for (int u = 0; u < 8; u++) n[l.picture->t[c & 2 ? 63 - v : v][c & 1 ? 63 - u : u] & 15]++;
-    for (int i = 0; i < 16; i++) { const Rgb& k = l.picture->pal[i]; mean = {mean.r + k.r * (float)n[i] / 64, mean.g + k.g * (float)n[i] / 64, mean.b + k.b * (float)n[i] / 64}; all = std::max(all, n[i]); }
-    return all <= 52;
-}
 void lay_decks() { // those pictures, and a station's plain white floor from there on
     std::vector<int> run;
     for (int i = 0; i < N * N; i++) {
@@ -453,7 +194,7 @@ void lay_materials() {
     static int own[MAXN][MAXN][4]; // of a wall of rock: what its own picture shows there
     for (auto& row : own) for (auto& q : row) for (int& m : q) m = -1;
     std::vector<Rgb> pebbly; // what a corner of a picture full of gravel looks like
-    Rgb pebbles = {}, stones;
+    Rgb pebbles = {};
     for (auto& row : s.look) for (const Look& l : row) if (l.kind == 'G') for (int c = 0; c < 4; c++) if (!l.plain[c]) {
         pebbles = l.mean;
         if (std::none_of(pebbly.begin(), pebbly.end(), [&](Rgb k) { return apart(k, l.corner[c]) < 1; })) pebbly.push_back(l.corner[c]);
@@ -464,7 +205,7 @@ void lay_materials() {
         const bool sure = !s.wall[z][x] && is(l.kind, "PdfKrsZWw"); // other pictures only show plain grounds that these have
         if (sure == (pass == 1)) continue;
         if (s.deck[z][x]) {
-            if (const int g = beyond(l) ? ground_corner(*l.emblem) : -1; g >= 0) for (int c = 0, m = cobbled(l, g, stones) ? material('G', stones) : material('P', l.corner[g]); c < 4 && m < MATS; c++) { // the ground beside it
+            if (const int g = beyond(l) ? ground_corner(*l.emblem) : -1; g >= 0) for (int c = 0, m = l.emblem_colours.on_cobbles ? material('G', l.emblem_colours.cobbles) : material('P', l.corner[g]); c < 4 && m < MATS; c++) { // the ground beside it
                 s.part[z][x][c] = m;
                 if (half_ground(*l.emblem) >> s.turn[z][x][c] & 1) votes[(size_t)((z + (c >> 1)) * C + x + (c & 1))][(size_t)m] += 3;
             }
@@ -1395,7 +1136,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
         const bool falls = steep > 0.3f && !is(look.kind, "ty");
         auto light = [&](V2 q) { return falls ? l * under(q) : shade(q); };
         const int fine = walls ? 10 : trees || pads || !level ? 4 : 1;
-        if (look.emblem) return emblem(p, *look.emblem, *look.picture, half_ground(*look.emblem) && beyond(look) ? s.mats[(size_t)s.part[z][x][0]].plain : look.mean, v, light, fine);
+        if (look.emblem) return emblem(p, *look.emblem, look.emblem_colours, half_ground(*look.emblem) && beyond(look) ? s.mats[(size_t)s.part[z][x][0]].plain : look.mean, v, light, fine);
         const float w = 1.f / (float)fine;
         for (int k = 0; k < fine * fine; k++) { const float i = (float)(k % fine) * w, j = (float)(k / fine) * w; p.add({{i, j}, {i + w, j}, {i + w, j + w}, {i, j + w}}, [&](V2 q) { return mul(DECK, light(q)); }); }
     };
@@ -2123,7 +1864,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
         auto light = [&](V2 q) { return s.wall[j][i] ? l * under(q) : shade(q); };
         for (V2& q : v) q = {q.x + i - x, q.z + j - z};
         const Rgb stone = s.wall[j][i] ? mix(w.high, w.glow, 0.3f) : there.mean;
-        if (there.drawn >= 0) draw(p, k_drawn + there.drawn, std::end(k_drawn), there.colours.data(), {there.dark, there.light, stone}, v, light);
+        if (there.drawn >= 0) draw(p, TILE_SHAPES + there.drawn, TILE_SHAPES_END, there.colours.data(), {there.dark, there.light, stone}, v, light);
         if (there.opens) { // what flows out of it: from in the dark as far as its banks run straight
             const int a = i - (int)up.x, b = j - (int)up.z; // the square at its foot
             const int r = a < 0 || b < 0 || a >= N || b >= N || s.wall[b][a] ? 0 : matter(a + 0.5f, b + 0.5f);
@@ -2155,7 +1896,7 @@ void paint(int x, int z, int out, HdPiece& piece) {
             }
         }
         if (!k && s.deck[j][i]) deck();
-        else if (!k && there.emblem) emblem(p, *there.emblem, *there.picture, stone, v, [&](V2 q) { return s.wall[j][i] ? 0.45f + 0.55f * light(q) : light(q); }); // in the shade it keeps some of its colour
+        else if (!k && there.emblem) emblem(p, *there.emblem, there.emblem_colours, stone, v, [&](V2 q) { return s.wall[j][i] ? 0.45f + 0.55f * light(q) : light(q); }); // in the shade it keeps some of its colour
     }
 }
 
@@ -2587,22 +2328,15 @@ int hd_land_world(u32 tiles) {
         {HD_TEMPLE, {96, 152, 40}}, {HD_TEMPLE, {120, 168, 24}},
         {HD_SPACE, {192, 168, 104}}, {HD_SPACE, {224, 192, 120}},
     };
-    // the two virtual maps, squares of coloured light, are told by their blue: a world with no backdrop of ours
-    auto virtual_ = [](const HdTileNumber& number) {
-        const HdTile tile = hd_tile(number);
-        int n = 0;
-        for (int i = 0; i < 16; i++) for (const u16 c : {0x2C40, 0x3481, 0x40E4, 0x4D68}) n += (tile.colours[(size_t)i] & 0x7FFF) == c;
-        return n >= 3;
-    };
     std::map<HdTileNumber, std::array<u8, HD_WORLDS + 1>> pictures; // how many corners of each picture are of each world
     int votes[HD_WORLDS + 1] = {};
     for (int i = 0; i < N * N; i++) {
         const HdTileNumber number = hd_tile_shown(tiles, (u32)i).number;
         auto [it, fresh] = pictures.try_emplace(number);
-        if (fresh && virtual_(number)) it->second[HD_VIRTUAL] = 4;
-        else if (fresh) {
+        if (fresh) {
             const Look l = read_look(number);
-            for (int c = 0; c < 4; c++) for (const auto& o : OWN) if (l.plain[c] && apart(l.corner[c], o.game) < 12) it->second[(size_t)o.world]++;
+            if (const char neon = neon_kind(l.hash); neon && neon != 'F') it->second[HD_VIRTUAL] = 4; // a world with no backdrop of ours
+            else for (int c = 0; c < 4; c++) for (const auto& o : OWN) if (l.plain[c] && apart(l.corner[c], o.game) < 12) it->second[(size_t)o.world]++;
         }
         for (int w = 0; w <= HD_WORLDS; w++) votes[w] += it->second[(size_t)w];
     }

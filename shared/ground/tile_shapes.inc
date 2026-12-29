@@ -1,5 +1,5 @@
-// hd_drawn.inc - pictures of the game drawn anew from simple shapes: walls of logs, windows, the mouths of caves, kerbs, fences,
-// crops, ripples in sand; by the picture's hash as in hd_cells.inc, in the order they are drawn. Each: what it is (hd_drawn.h), its
+// tile_shapes.inc - pictures of the game drawn anew from simple shapes: walls of logs, windows, the mouths of caves, kerbs, fences,
+// crops, ripples in sand; by the picture's hash as in tile_kinds.inc, in the order they are drawn. Each: what it is (TileShape), its
 // middle, half its length and width in the picture's 64 x 64, its turn in degrees and its colour; a colour from 0x1000000: that of the
 // picture itself at those two bytes, left and top; 0: the wood's or the wall's own.
 {0x08317D8B3A6A32CDull, 'q', 3.5f, 9, 3.5f, 0.8f, 0, 0x1000303},

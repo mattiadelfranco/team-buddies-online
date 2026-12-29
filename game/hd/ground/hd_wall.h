@@ -32,7 +32,7 @@ template <class L> void cobbles(Pen<L>& d, Rgb c) { // a square full of them, fo
         d.oval(q[0] - q[2] * 0.3f, q[1] - q[2] * 0.4f, q[2] * 0.3f, q[2] * 0.18f, mix(c, {255, 253, 242}, 0.7f), -0.7f);
     }
 }
-template <class L> void masonry(Pen<L>& d, EmblemKind what, int frame, const Picture& pic, Rgb ground) { // ground: what lies beside it, where its picture shows some
+template <class L> void masonry(Pen<L>& d, EmblemKind what, int frame, const EmblemColours& its, Rgb ground) { // ground: what lies beside it, where its picture shows some
     const float K = 0.70710678f;
     const V2 above = {0, -1};
     auto lighter = [](Rgb c, float k) { return mix(c, {255, 253, 242}, k); };
@@ -52,30 +52,7 @@ template <class L> void masonry(Pen<L>& d, EmblemKind what, int frame, const Pic
 
     switch (what) {
     case E_STONES: case E_COPING: case E_OCTAGON: { // cut stone
-        static const V2 FACE[] = {{10, 54}, {42, 36}, {42, 36}, {36, 14}, {42, 36}, {10, 10}, {20, 50}, {10, 54}}, TOP[] = {{32, 50}, {8, 32}, {4, 58}, {4, 58}};
-        const V2 at = what == E_STONES ? FACE[frame] : what == E_COPING ? TOP[frame] : V2{40, 30};
-        const Rgb face = what == E_STONES && frame == 0 ? pic.most(44) : pic.at((int)at.x, (int)at.z), shine = lighter(face, 0.82f);
-        int n[16] = {};
-        for (auto& row : pic.t) for (u8 i : row) n[i & 15]++;
-        const bool gold = what == E_STONES && frame == 7; // a gold skull will be on it
-        const int beside = half_ground({0, what, frame, 0}), g = ground_corner({0, what, frame, 0});
-        const Rgb lies = pic.pal[pic.t[g & 2 ? 62 : 1][g & 1 ? 62 : 1]];
-        auto of_ground = [&](Rgb c) { const float k = (lies.r + lies.g + lies.b) / std::max(1.f, c.r + c.g + c.b); return std::fabs(c.r * k - lies.r) + std::fabs(c.g * k - lies.g) + std::fabs(c.b * k - lies.b) < 90; }; // that, or it in the shade
-        int same = 0;
-        for (int k = 0; k < 36; k++) same += pic.t[g & 2 ? 63 - k / 6 : k / 6][g & 1 ? 63 - k % 6 : k % 6] == pic.t[g & 2 ? 62 : 1][g & 1 ? 62 : 1];
-        const bool plain = beside && same > 30; // else it is cobbles, whose colours are those of the joints
-        auto tone = [&](float want, int least) { // the picture's own shade nearest to that between black and its stone
-            const float grey = (face.r + face.g + face.b) * want;
-            Rgb best = mul(face, want);
-            float off = 1e9f;
-            for (int i = 0; i < 16; i++) {
-                const Rgb& c = pic.pal[i];
-                const float o = std::fabs(c.r + c.g + c.b - grey);
-                if (n[i] >= least && o < off && !(plain && of_ground(c)) && !(gold && c.r > c.b + 50)) { off = o; best = c; }
-            }
-            return best;
-        };
-        const Rgb joint = tone(0.22f, 80), side = tone(0.56f, 60);
+        const Rgb face = its.stone, shine = lighter(face, 0.82f), joint = its.joint, side = its.side;
         auto stone = [&](const Poly& q, V2 up = {0, -1}) {
             const Poly a = inset(q, 0.8f), b = inset(q, 2), c = inset(q, 2.7f);
             if (a.size() < 3) return;
@@ -91,7 +68,7 @@ template <class L> void masonry(Pen<L>& d, EmblemKind what, int frame, const Pic
         auto dent = [&](float x, float z, V2 up = {0, -1}) {
             const float lean = std::atan2(up.x, -up.z);
             d.oval(x - up.x * 1.2f, z - up.z * 1.2f, 3.3f, 2.4f, shine, lean);
-            d.oval(x, z, 3.3f, 2.3f, mul(tone(0.6f, 20), 0.86f), lean);
+            d.oval(x, z, 3.3f, 2.3f, mul(its.dent, 0.86f), lean);
             d.oval(x - up.x * 0.8f, z - up.z * 0.8f, 2.4f, 1.5f, mul(face, 0.86f), lean);
         };
         auto lit = [&](V2 a, V2 b) { d.line(a, b, 1.7f, shine); };
@@ -282,21 +259,14 @@ template <class L> void masonry(Pen<L>& d, EmblemKind what, int frame, const Pic
     }
     case E_HOUSE: { // small bricks of many colours
         const Rgb dark = {58, 36, 18};
-        auto brick = [&](const Poly& q, V2 up, float r = 1.8f) { // its colour the mean of what its picture has there
+        auto brick = [&](const Poly& q, V2 up, float r = 1.8f) { // of one of the wall's three colours by where it is, the same where it goes on in the next square
             const Poly body = inset(q, 1.6f);
             if (body.size() < 3) return;
-            float x0 = 64, x1 = 0, z0 = 64, z1 = 0;
-            for (const V2& e : body) { x0 = std::min(x0, e.x); x1 = std::max(x1, e.x); z0 = std::min(z0, e.z); z1 = std::max(z1, e.z); }
-            Rgb c = {0, 0, 0};
-            float n = 0;
-            for (int v = std::max(0, (int)z0); v < std::min(64.f, z1); v++) for (int u = std::max(0, (int)x0); u < std::min(64.f, x1); u++) {
-                bool in = true;
-                for (size_t i = 0; i < body.size() && in; i++) in = turn_of(body[i], body[(i + 1) % body.size()], {(float)u + 0.5f, (float)v + 0.5f}) >= 0;
-                const Rgb& k = pic.pal[pic.t[v][u]];
-                if (in && k.r + k.g + k.b > 200) { c = {c.r + k.r, c.g + k.g, c.b + k.b}; n++; }
-            }
-            if (!n) return;
-            c = richer(mul(c, 1 / n), 1.15f, 0);
+            V2 middle = {0, 0};
+            for (const V2& e : q) middle = {middle.x + e.x / (float)q.size(), middle.z + e.z / (float)q.size()};
+            static const u8 WHICH[] = {0, 1, 0, 2, 1, 0, 2, 1};
+            const int across = ((int)std::lround(middle.x) + 64) % 64 / 8, down = ((int)std::lround(middle.z) + 64) % 64 / 8;
+            Rgb c = its.bricks[WHICH[(across + 3 * down) % 8]];
             const bool warm = c.r > c.b + 100; // the yellow ones have orange sides
             if (warm) c = mix(c, {248, 186, 24}, 0.6f);
             const Poly a = inset(q, 0.8f), b = inset(q, 1.9f);
@@ -324,7 +294,7 @@ template <class L> void masonry(Pen<L>& d, EmblemKind what, int frame, const Pic
                 band(48.5f, 56, -80, -29), band(48.5f, 63.6f, -29, 2.6f), band(48.5f, 56, 2.6f, 25), band(48.5f, 56, 25, 80), band(56, 63.6f, -80, -29), band(56, 63.6f, 2.6f, 41), band(56, 63.6f, 41, 80)}) brick(q, up);
             return;
         case 2: { // its upper edge across a paving
-            const Rgb brown = pic.at(24, 16), tan = pic.at(62, 11);
+            const Rgb brown = its.part[0], tan = its.part[1];
             sheet(brown);
             for (const Poly& q : {band(-60, 16.5f, -80, 80), Poly{{48.5f, -20}, {90, -20}, {90, 20}, {48.5f, 20}}, Poly{{-20, 48.5f}, {20, 48.5f}, {20, 90}, {-20, 90}}}) { d.convex(q, dark); d.convex(inset(q, 0.9f), tan); }
             d.convex(band(48, 220, -40.5f, 40.5f), dark); d.convex(band(78, 220, -160, 160), dark);
@@ -344,7 +314,7 @@ template <class L> void masonry(Pen<L>& d, EmblemKind what, int frame, const Pic
         }
         case 5: // a path between two rows on end
             sheet(dark);
-            d.box(0, 16.4f, 64, 47.6f, 0, pic.at(32, 32));
+            d.box(0, 16.4f, 64, 47.6f, 0, its.part[0]);
             ends(-16, 15.6f, -9); ends(48.4f, 80, -9);
             return;
         default: // along a road
@@ -456,7 +426,7 @@ template <class L> void masonry(Pen<L>& d, EmblemKind what, int frame, const Pic
         return;
     }
     default: { // E_COUNTRY: field stone under the grass's edge; frame: 0 a wall, 1 with its stones level, 2 with an end, 3 on a slant
-        const Rgb cream = pic.at(frame == 2 ? 40 : frame == 1 ? 32 : frame == 3 ? 6 : 32, frame == 2 ? 28 : frame == 1 ? 40 : frame == 3 ? 44 : 28), seam = mul(cream, 0.52f), rim = mul(ground, 0.62f);
+        const Rgb cream = its.part[0], seam = mul(cream, 0.52f), rim = mul(ground, 0.62f);
         auto block = [&](const Poly& q, V2 up = {0, -1}) {
             const Poly b = inset(q, 2.6f);
             d.convex(soft(inset(q, 1), 2.8f), mix(seam, cream, 0.45f));
