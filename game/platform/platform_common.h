@@ -3,6 +3,7 @@
 // (keyboard map, controllers, scripted test input) and the hotkeys.
 #pragma once
 #include "game/console/psx.h"
+#include "shared/game_exit.h"
 
 // ---------------------------------------------------------------- provided by each platform layer
 long long plat_ticks();               // monotonic clock
@@ -28,6 +29,7 @@ bool team_name_key(int k);
 extern bool g_pad_fast;               // a controller holds the fast-forward button (gamepad_poll)
 
 // ---------------------------------------------------------------- shared (platform_common.cpp)
+[[noreturn]] void graphics_end(GameExit code, const char* fmt, ...); // the game can't be drawn: why goes to the log, the launcher tells the player
 bool hidden_run();                    // TB_HIDDEN: no window, sound or message boxes (test harness)
 void hotkey(int f, bool shift = false); // F1..F12 pressed (f = 1..12), with Shift held or not
 void platform_mouse_wheel(int notches); // the wheel turned: > 0 up (away from the player), < 0 down

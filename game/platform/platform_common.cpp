@@ -83,6 +83,16 @@ void fatal(const char* fmt, ...) {
     plat_exit(1);
 }
 
+void graphics_end(GameExit code, const char* fmt, ...) {
+    char why[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(why, sizeof why, fmt, ap);
+    va_end(ap);
+    plog("gpu: the game ends, it can't be drawn: %s (exit code %d)\n", why, code);
+    plat_exit(code);
+}
+
 // ---------------------------------------------------------------- screenshots (uncompressed PNG)
 static u32 crc32_png(const u8* d, size_t n, u32 c = 0xFFFFFFFF) {
     static u32 t[256];
