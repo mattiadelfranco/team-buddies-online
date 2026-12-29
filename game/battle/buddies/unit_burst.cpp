@@ -6,14 +6,13 @@
 #include "game/battle/memory/stack_room.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/effects/effects.h"
 #include "units.h"
 #include "shared/team_colours.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
-const u32 ROUTINE_MAKE_SPARK = ra(0x80086F1Cu);      // (an effect, -> where, -> how it moves, its size) -> the same, 0 none
 const u32 LIST_OF_SHOTS = ra(0x801198F8u);           // (game_list)
 const u32 TYPE_OF_FLYING_HAND = ra(0x80119918u);     // a shot_type that no file has
 const u32 COLOURS_OF_TYPES = ra(0x800B28F0u);        // and for each type of unit
@@ -41,13 +40,11 @@ void write_place(u32 at, Space place) {
 // One piece that flies this way -> it, 0 when there are too many effects
 u32 throw_piece(CPU* c, Space from, Space speed) {
     constexpr s32 SMALLEST = 150;
-    const StackRoom room(c, 2 * position::SIZE);
-    const u32 place = room.address(), way = room.at(position::SIZE);
-    write_place(place, from);
-    write_place(way, speed);
-    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
+    const StackRoom place(c, position::SIZE);
+    write_place(place.address(), from);
+    const u32 effect = effects::take_effect();
     const s32 size = SMALLEST + random_below(64);
-    return call_game(c, ROUTINE_MAKE_SPARK, effect, place, way, (u32)size);
+    return effects::make_spark_at(c, effect, place.address(), {(s16)speed.x, (s16)speed.y, (s16)speed.z}, (u32)size);
 }
 
 // Splinters fly every way. The game wants them to begin anywhere within the body, but that has no size any more: two of the
@@ -171,7 +168,7 @@ void fall_and_vanish(CPU* c, u32 buddy) {
     if (still_falls(buddy, its_fall)) return;
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::REMOVED);
     sounds::play(SOUND_OF_END, buddy + unit::POSITION);
-    show_burst_of_light(c, buddy + unit::BODY + body::POSITION, LIGHT, SIZE_OF_LIGHT);
+    show_burst_of_light(buddy + unit::BODY + body::POSITION, LIGHT, SIZE_OF_LIGHT);
     const u32 its_colour = mem_read32(COLOURS_OF_TYPES + 4 * unit_type::number(unit::type(buddy)));
     throw_debris(c, lower_end_of(buddy + unit::BODY), colour_of_debris(buddy, its_colour));
 }

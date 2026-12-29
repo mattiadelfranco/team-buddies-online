@@ -10,17 +10,15 @@
 #include "game/battle/ai/minds.h"
 #include "game/battle/map/level_parts.h"
 #include "game/battle/vehicles/vehicles.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/effects/marks.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_MEMBER_OF_PLAYER = ra(0x80079DECu); // (a team) -> its unit that its player steers, 0 none
 const u32 ROUTINE_IS_IN_VIEW = ra(0x8008E7E8u);      // (-> a place) -> whether a player sees it
 const u32 ROUTINE_CAMERA_OPTION = ra(0x80043A94u);   // (camera::mode, a player or -1 for all): as if chosen in the options
-const u32 ROUTINE_FIRST_IN_LINE = ra(0x8006E238u);   // (kinds, from, to, a thing to ignore; how high) -> the first thing between
-const u32 ROUTINE_NEW_MARK = ra(0x80084314u);        // () -> a free place for a mark on the screen, 0 none
-const u32 ROUTINE_SHOW_PAIN = ra(0x8008D1DCu);       // (a mark, a unit, which of the four round its head, how much of it)
 const u32 LAST_PLACE = ra(0x800B5804u);              // s16: which of the places in LEVEL_PLACES the end is seen at
 constexpr u32 LEVEL_PLACES = 4;                      // a part of the level: how many, then a position each
 
@@ -69,7 +67,7 @@ void look_at_the_end(CPU* c, u32 its_camera) {
 
 void let_player_only_watch(CPU* c, u32 a_team) {
     const u32 number = mem_read32(team::number.at(a_team));
-    const u32 steered = call_game(c, ROUTINE_MEMBER_OF_PLAYER, a_team);
+    const u32 steered = teams::member_of_player(a_team);
     const u32 its_camera = number < setup::players(MATCH_SETUP) ? view::camera(view_link::view(view_link_at(number))) : 0;
     if (steered) set_control(c, steered, unit::BY_COMPUTER);
     if (its_camera) look_at_the_end(c, its_camera);
@@ -115,15 +113,14 @@ void skip_to_where_it_is_seen(CPU* c, u32 buddy) {
 
 // ---------------------------------------------------------------- what it shows
 // It sobs once and then cries, over and over, with tears round its head from the second time on
-u32 sad_move(CPU* c, u32 buddy) {
+u32 sad_move(u32 buddy) {
     constexpr u32 TEARS = 4, HOW_MUCH = 20;
     const u32 moves = unit_type::moves(unit::type(buddy));
     const u32 sob = find_clip(moves, 0, moveset::DEFEAT), cry = find_clip(moves, 1, moveset::DEFEAT);
     if (cry != unit::clip(buddy, unit::UPPER) && cry != unit::clip(buddy, unit::LEGS))
         return unit::state_flags(buddy) & unit::HELPLESS ? cry : sob;
     for (u32 which = 0; which < TEARS; which++) {
-        const u32 mark = call_game(c, ROUTINE_NEW_MARK);
-        call_game(c, ROUTINE_SHOW_PAIN, mark, buddy, which, HOW_MUCH);
+        marks::begin_puff(effects::take_effect(), buddy, which, HOW_MUCH);
     }
     return cry;
 }
@@ -155,7 +152,7 @@ bool is_in_the_middle(u32 buddy, u16 kind) {
 
 void show_feelings(CPU* c, u32 buddy, const Outcome& outcome) {
     if (is_in_the_middle(buddy, outcome.kind)) return;
-    const u32 its_move = outcome.category == moveset::DEFEAT ? sad_move(c, buddy) : glad_move(buddy);
+    const u32 its_move = outcome.category == moveset::DEFEAT ? sad_move(buddy) : glad_move(buddy);
     if (!its_move) return;
     play_whole_body(buddy, its_move);
     if (unit::state_flags(buddy) & unit::HELPLESS) return;
@@ -166,12 +163,11 @@ void show_feelings(CPU* c, u32 buddy, const Outcome& outcome) {
 
 // What stands between it and the camera in front of it is taken away
 void clear_line_of_sight(CPU* c, u32 buddy) {
-    constexpr u32 NO_HEIGHT = 0;                     // the routine takes one, of no use here
     const u32 its_view = unit::view(buddy), its_camera = its_view ? view::camera(its_view) : 0;
     if (!its_camera || camera::mode(its_camera) != camera::LOOKS_AT_FACE) return;
     const u32 what = 1u << KIND_SCENERY | physics::AS_HIGH_AS_IT_IS;
-    if (const u32 between = call_game(c, ROUTINE_FIRST_IN_LINE,
-                                      {what, buddy + unit::POSITION, its_camera + camera::POSITION, buddy, NO_HEIGHT}))
+    if (const u32 between = physics::first_thing_on_way(what, shots::vector_at(buddy + unit::POSITION),
+                                                        shots::vector_at(its_camera + camera::POSITION), buddy, std::nullopt))
         call_own(c, between, own_routine::END, FREE_ITS_PLACE);
 }
 

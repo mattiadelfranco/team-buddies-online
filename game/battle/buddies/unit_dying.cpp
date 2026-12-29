@@ -6,17 +6,15 @@
 #include "game/battle/models/figures.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/memory/unit_places.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/buddies/species.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);       // (): the record of a small effect, 0 when there are too many
-const u32 ROUTINE_MAKE_BURST_OF_LIGHT = ra(0x800871F0u); // (a small effect, how it looks, -> its place, its size, 0)
-const u32 ROUTINE_SHOW = ra(0x80084868u);            // (which of the ready-made effects, -> a place, 0)
-const u32 ROUTINE_BEGIN_UNIT = ra(0x80066F90u);      // (that place, 1: it is in the battle) -> the same, now a ghost
-const u32 ROUTINE_JOIN_TEAM = ra(0x80078D34u);       // (a team, a unit): among its members
-const u32 ROUTINE_MARK_DEATH = ra(0x800A7BA4u);      // (the colour of a team, -> a place): what comes down where one of it died
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 const u32 POSE_FILES = ra(0x800BFFECu);              // -> each pose file in memory
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
@@ -35,14 +33,14 @@ void drop_flag(u32 buddy, u32 flag) { unit::state_flags.set(buddy, unit::state_f
 Space place_of(u32 one) { return {unit::x(one), unit::y(one), unit::z(one)}; }
 
 // ---------------------------------------------------------------- it bursts
-void light_up(CPU* c, u32 buddy, u32 look, u32 size) { show_burst_of_light(c, buddy + unit::BODY + body::POSITION, look, size); }
+void light_up(u32 buddy, u32 look, u32 size) { show_burst_of_light(buddy + unit::BODY + body::POSITION, look, size); }
 
 void burst(CPU* c, u32 buddy) {
     unit_burst(c, buddy);
     switch (ending_of(buddy)) {
-    case unit::BURNT: light_up(c, buddy, 4, 2000); break;
+    case unit::BURNT: light_up(buddy, 4, 2000); break;
     case unit::UNSEEN: break;
-    default: light_up(c, buddy, 3, 256); break;
+    default: light_up(buddy, 3, 256); break;
     }
     unit::swollen.set(buddy, HAS_BURST);
     drop_flag(buddy, unit::HEAD_SHOWN);
@@ -75,7 +73,7 @@ bool take_ghost(u32 its_team) {
 void send_ghost(CPU* c, u32 buddy) {
     const u32 its_team = unit::team(buddy);
     team::lost.set(its_team, 1);
-    const u32 ghost = call_game(c, ROUTINE_BEGIN_UNIT, unit_places::take_for_buddy(), 1);
+    const u32 ghost = species::ghost_begin(c, unit_places::take_for_buddy(), true);
     const u32 type = mem_read32(UNIT_TYPES + 4 * GHOST);
     unit::type.set(ghost, type);
     unit::life.set(ghost, (s16)unit_type::life(type));
@@ -86,9 +84,15 @@ void send_ghost(CPU* c, u32 buddy) {
     unit_set_control(c, ghost, unit::BY_COMPUTER);
     call_own(c, ghost, own_routine::NEW_PICTURE);
     unit_equip(c, ghost);
-    call_game(c, ROUTINE_JOIN_TEAM, its_team, ghost);
+    teams::add_member(its_team, ghost);
     position::first_half.set(ghost + unit::POSITION, position::first_half(buddy + unit::POSITION));
     position::second_half.set(ghost + unit::POSITION, position::second_half(buddy + unit::POSITION));
+}
+
+void drop_gravestone(CPU* c, u32 buddy) {
+    constexpr s32 NO_TEAMS = -1;
+    const s32 colour = (s32)team::colour(unit::team(buddy));
+    terrain::drop_gravestone(c, colour == NO_TEAMS ? 0 : colour, shots::vector_at(buddy + unit::POSITION));
 }
 
 void leave_battle(CPU* c, u32 buddy) {
@@ -98,7 +102,7 @@ void leave_battle(CPU* c, u32 buddy) {
         return;
     }
     if (unit_type::number(unit::type(buddy)) != GHOST)
-        call_game(c, ROUTINE_MARK_DEATH, team::colour(unit::team(buddy)), buddy + unit::POSITION);
+        drop_gravestone(c, buddy);
 }
 
 // Its player goes on with the next Buddy, sooner when there was something to see
@@ -122,7 +126,7 @@ void smoke(CPU* c, u32 buddy, u32 steps) {
         position::x.set(place, (s16)(unit::x(buddy) + side * (facing.z >> 6)));
         position::z.set(place, (s16)(unit::z(buddy) + side * (facing.x >> 6)));
         if (steps != LAST_STEP && maths::random_number() % 8 != 0) continue;
-        call_game(c, ROUTINE_SHOW, steps == LAST_STEP ? SHOW_SMOKE : SHOW_PUFF, place);
+        effects::show_at(c, steps == LAST_STEP ? SHOW_SMOKE : SHOW_PUFF, place, 0);
     }
 }
 
@@ -167,9 +171,8 @@ void move_hands(u32 buddy) {
 
 }  // namespace
 
-void show_burst_of_light(CPU* c, u32 place, u32 look, u32 size) {
-    const u32 effect = call_game(c, ROUTINE_NEW_SPARK);
-    call_game(c, ROUTINE_MAKE_BURST_OF_LIGHT, {effect, look, place, size, 0});
+void show_burst_of_light(u32 place, u32 look, u32 size) {
+    effects::make_burst_at(effects::take_small_effect(), (u16)look, place, (u16)size, 0);
 }
 
 // One step of a unit that is dying. After LAST_STEP of them its place in the list is free

@@ -3,13 +3,13 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/camera/view_camera.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/map/ground.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_UNIT_IN_VIEW = ra(0x80079E54u);    // (a team) -> its unit that a view follows, 0 none
-const u32 ROUTINE_HEIGHT_UNDER = ra(0x800AB6B0u);    // (-> a place) -> the ground's height there
 const u32 BATTLE_CLOCK = ra(0x800C048Cu);            // in steps
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 
@@ -64,10 +64,10 @@ void show_arrival(CPU* c, u32 buddy, u32 watched) {
 }
 
 // ---------------------------------------------------------------- one step after the other
-void hop_down(CPU* c, u32 buddy) {
+void hop_down(u32 buddy) {
     constexpr s32 ABOVE_GROUND = 256;
     unit::speed_y.set(buddy, (s16)(unit_type::jump(unit::type(buddy)) << 4));
-    unit::y.set(buddy, (s16)(call_game(c, ROUTINE_HEIGHT_UNDER, unit::x.at(buddy)) - ABOVE_GROUND));
+    unit::y.set(buddy, (s16)(terrain::ground_under(buddy) - ABOVE_GROUND));
     if (const s16 facing = team::facing_at_first(unit::team(buddy)); facing >= 0) {
         unit::facing.set(buddy, facing);
         unit::facing_wanted.set(buddy, facing);
@@ -79,8 +79,8 @@ void hop_down(CPU* c, u32 buddy) {
     drop_flags(unit::body_flags, buddy, unit::ON_FOOT);
 }
 
-bool is_on_ground(CPU* c, u32 buddy) {
-    return unit::speed_y(buddy) >= 0 && unit::y(buddy) >= (s32)call_game(c, ROUTINE_HEIGHT_UNDER, unit::x.at(buddy));
+bool is_on_ground(u32 buddy) {
+    return unit::speed_y(buddy) >= 0 && unit::y(buddy) >= terrain::ground_under(buddy);
 }
 
 void set_dance_time(u32 buddy) { mind::dances_until.set(buddy + unit::MIND, mem_read32(BATTLE_CLOCK) + DANCE_STEPS); }
@@ -126,14 +126,14 @@ void arrive_without_dance(CPU* c, u32 buddy, u32 watched) {
 
 // -> true: it is in the battle
 bool greet(CPU* c, u32 buddy) {
-    const u32 watched = call_game(c, ROUTINE_UNIT_IN_VIEW, unit::team(buddy));
+    const u32 watched = teams::member_in_view(unit::team(buddy));
     if (watched) show_arrival(c, buddy, watched);
     add_flags(unit::body_flags, buddy, unit::SPUN);
     if (!(unit::state_flags(buddy) & unit::HELPLESS)) {
-        hop_down(c, buddy);
+        hop_down(buddy);
         return false;
     }
-    if (!is_on_ground(c, buddy)) return false;
+    if (!is_on_ground(buddy)) return false;
     add_flags(unit::body_flags, buddy, unit::ON_FOOT);
     if (const u32 its_dance = find_clip(unit_type::moves(unit::type(buddy)), 0, moveset::CELEBRATE)) return dance(c, buddy, watched, its_dance);
     arrive_without_dance(c, buddy, watched);
@@ -144,7 +144,7 @@ void arrive_at_once(CPU* c, u32 buddy) {
     drop_flags(unit::state_flags, buddy, unit::JUST_BORN | unit::HELPLESS);
     drop_flags(unit::body_flags, buddy, unit::SPUN);
     bodies::end_launch(c, buddy);
-    if (const u32 watched = call_game(c, ROUTINE_UNIT_IN_VIEW, unit::team(buddy))) give_view_back(c, watched);
+    if (const u32 watched = teams::member_in_view(unit::team(buddy))) give_view_back(c, watched);
     say(c, buddy, GREETING_VOICE);
 }
 

@@ -4,6 +4,8 @@
 // Where the units are kept and what is in the lists: unit_places.h.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/unit_places.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/match/battle.h"
 #include "units.h"
 
 namespace {
@@ -12,9 +14,6 @@ namespace {
 constexpr u32 FREE_ITS_PLACE = 3;                    // own_routine::END's second argument: end it and free its place
 const u32 BATTLE_CLOCK = ra(0x800BDF98u);
 const u32 NO_CHATTER = ra(0x8004D934u);              // not 0: the units say nothing by themselves
-const u32 ROUTINE_CHATTER = ra(0x800406ACu);         // () now and then a unit says something
-const u32 ROUTINE_COUNT_KILL = ra(0x8007A8C4u);      // (the dead, the team that hit it last)
-const u32 ROUTINE_REPLACE_STEERED = ra(0x800A0454u); // () a player whose Buddy is gone gets another one to steer
 
 // The round of one unit: its turn, then its death once it has no life left, then the end of its place
 void round_of(CPU* c, u32 one, u32 dying) {
@@ -25,7 +24,7 @@ void round_of(CPU* c, u32 one, u32 dying) {
     if (!(state & dying)) {
         call_own(c, one, own_routine::DIE);
     } else if (state & unit::REMOVED) {
-        call_game(c, ROUTINE_COUNT_KILL, one, unit::struck_by(one));
+        teams::count_death(c, one, unit::struck_by(one));
         call_own(c, one, own_routine::END, FREE_ITS_PLACE);
     }
 }
@@ -55,9 +54,9 @@ void bring_back_the_dead(CPU* c) {
 
 // GAME 800E399C (): the round of all units, once a step
 void units_round(CPU* c) {
-    if (!mem_read32(NO_CHATTER)) call_game(c, ROUTINE_CHATTER);
+    if (!mem_read32(NO_CHATTER)) battle::chatter(c);
     round_of_list(c, buddy_places(), unit::GONE);
-    call_game(c, ROUTINE_REPLACE_STEERED);
+    teams::step_views(c);
     round_of_list(c, placed_unit_places(), unit::DYING);
     round_of_list(c, animal_unit_places(), unit::DYING);
     bring_back_the_dead(c);

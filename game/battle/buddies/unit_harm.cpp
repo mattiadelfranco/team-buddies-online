@@ -2,14 +2,13 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/effects/marks.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_NEW_MARK = ra(0x80084314u);        // () -> a free place for a mark on the screen, 0 none
-const u32 ROUTINE_SHOW_STAR = ra(0x8008DAC0u);       // (a mark, a unit, at what angle round its head)
-const u32 ROUTINE_SHOW_PAIN = ra(0x8008D1DCu);       // (a mark, a unit, which of the four round its head, how much of it)
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the battle is decided
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 
@@ -22,7 +21,7 @@ constexpr u32 LET_FALL_SPEED = 80;
 constexpr s32 LITTLE_LIFE = 50;                      // with less than this left it shows its pain,
 constexpr u32 PAIN_EVERY = 17;                       // so many steps apart
 constexpr u32 PAIN_MARKS = 4;
-constexpr s32 PAIN_MOST = 31;                        // of ROUTINE_SHOW_PAIN
+constexpr s32 PAIN_MOST = 31;                        // of marks::begin_puff
 constexpr u32 PAIN_VOICE = 47;
 
 // Some types get better by themselves -> life in a step, in 64ths
@@ -65,16 +64,14 @@ void stay_stunned(CPU* c, u32 buddy) {
     else unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::SPUN);
     if (unit::stunned_steps(buddy) % STARS_EVERY) return;
     for (u32 angle = 0; angle <= (u32)ANGLE_MASK; angle += STARS_APART) {
-        const u32 mark = call_game(c, ROUTINE_NEW_MARK);
-        call_game(c, ROUTINE_SHOW_STAR, mark, buddy, angle);
+        marks::begin_star_round_head(effects::take_effect(), buddy, (s16)angle);
     }
 }
 
-void show_pain(CPU* c, u32 buddy, s32 life_left) {
+void show_pain(u32 buddy, s32 life_left) {
     const u16 how_much = (u16)(PAIN_MOST - (life_left >> 1));
     for (u32 which = 0; which < PAIN_MARKS; which++) {
-        const u32 mark = call_game(c, ROUTINE_NEW_MARK);
-        call_game(c, ROUTINE_SHOW_PAIN, mark, buddy, which, how_much);
+        marks::begin_puff(effects::take_effect(), buddy, which, how_much);
     }
 }
 
@@ -126,7 +123,7 @@ void unit_pain_step(CPU* c, u32 buddy) {
     }
     unit::pain_steps.set(buddy, (u16)(unit::pain_steps(buddy) + 1));
     if (unit::pain_steps(buddy) < PAIN_EVERY) return;
-    show_pain(c, buddy, life_left);
+    show_pain(buddy, life_left);
     unit::pain_steps.set(buddy, 0);
     say(c, buddy, PAIN_VOICE);
 }

@@ -10,6 +10,7 @@
 #include "game/battle/maths/calculations.h"
 #include "game/recompiled/region.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/map/ground.h"
 #include "units.h"
 
 namespace {
@@ -33,7 +34,6 @@ constexpr u32 FISHY_MOST_GRIP = 350;   // and on any other it slips
 constexpr s16 TOY_SPEED = 64, TOY_JET_PACK = 69, TOY_ROCKET_BOOTS = 70, TOY_PHREAK = 79, TOY_FISHY = 80, TOY_HEAVY_BOOTS = 81;
 
 // ---------------------------------------------------------------- the game's routines and tables used here
-const u32 ROUTINE_GROUND_AT = ra(0x800AC6C4u); // (-> a place) -> the kind of ground there, with flags above it
 
 s32 steered_angle(u32 buddy) {
     const u32 angle = maths::angle_of(unit::walk_x(buddy), unit::walk_z(buddy));
@@ -56,8 +56,8 @@ void set_push(u32 buddy) {
 }
 
 // Notes the kind of ground under a unit; one the game has no numbers for counts as plain ground
-u32 note_ground(CPU* c, u32 buddy) {
-    u32 kind = call_game(c, ROUTINE_GROUND_AT, unit::x.at(buddy)) & GROUND_KIND_MASK;
+u32 note_ground(u32 buddy) {
+    u32 kind = terrain::kind_at(shots::vector_at(unit::x.at(buddy))) & GROUND_KIND_MASK;
     if (kind >= GROUND_KINDS) kind = 0;
     unit::ground.set(buddy, kind);
     return kind;
@@ -93,8 +93,8 @@ u32 top_speed_of(u32 buddy) {
     return powerup_speed(buddy, speed);
 }
 
-void find_footing_on_ground(CPU* c, u32 buddy) {
-    const u32 kind = note_ground(c, buddy);
+void find_footing_on_ground(u32 buddy) {
+    const u32 kind = note_ground(buddy);
     const bool rocket_boots = (s16)powerup_slot(buddy, TOY_ROCKET_BOOTS) == TOY_ROCKET_BOOTS;
     take_footing(buddy, rocket_boots ? (u32)FOOTING_ROCKET_BOOTS : FOOTING_GROUND + kind);
 
@@ -113,8 +113,8 @@ void find_footing_on_ground(CPU* c, u32 buddy) {
     }
 }
 
-void find_footing_in_air(CPU* c, u32 buddy) {
-    note_ground(c, buddy);
+void find_footing_in_air(u32 buddy) {
+    note_ground(buddy);
     const s16 toy = (s16)powerup_slot(buddy, TOY_ROCKET_BOOTS, TOY_JET_PACK);
     const FootingRow row = toy == TOY_ROCKET_BOOTS ? FOOTING_ROCKET_BOOTS : toy == TOY_JET_PACK ? FOOTING_JET_PACK : FOOTING_AIR;
     take_footing(buddy, row);
@@ -184,6 +184,6 @@ u32 unit_type_push(CPU* c) { return unit_type_push(c->r[4]); }   // ENG 8005B088
 void unit_steer(CPU* c) { unit_steer(c->r[4]); }   // ENG 8005AD74
 void unit_sidestep(CPU* c) { unit_sidestep(c->r[4]); }   // ENG 8005AEC0
 u32 unit_top_speed(CPU* c) { return top_speed_of(c->r[4]); }   // ENG 80054704
-void unit_footing_on_ground(CPU* c) { find_footing_on_ground(c, c->r[4]); }   // ENG 800574C4
-void unit_footing_in_air(CPU* c) { find_footing_in_air(c, c->r[4]); }   // ENG 800575D8
+void unit_footing_on_ground(CPU* c) { find_footing_on_ground(c->r[4]); }   // ENG 800574C4
+void unit_footing_in_air(CPU* c) { find_footing_in_air(c->r[4]); }   // ENG 800575D8
 u32 unit_hop(CPU* c) { return unit_jump(c); }   // ENG 80064658, the same of a unit of the teams

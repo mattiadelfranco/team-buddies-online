@@ -2,14 +2,13 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
-#include "game/battle/memory/stack_room.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/physics/physics.h"
 #include "units.h"
 #include <algorithm>
 
 namespace {
 
-const u32 ROUTINE_HEIGHT_UNDER = ra(0x800A91BCu);    // (-> a place) -> the ground's height there
-const u32 ROUTINE_BODY_SIZE = ra(0x8007EBD0u);       // (a body, its three sides): of a box
 
 constexpr u32 WHOLE = 4096;                          // of unit::swollen: as much again
 constexpr u32 AIR_LOST_IN_A_STEP = 25;
@@ -29,13 +28,9 @@ void swell_pillar(u32 body, u32 type, u32 swollen) {
     body::pillar_height.set(body, (u16)(swollen > WHOLE ? larger(height, swollen / 2 - WHOLE / 2) : height));
 }
 
-void swell_box(CPU* c, u32 body, u32 type, u32 swollen) {
-    const StackRoom room(c, position::SIZE);
-    const u32 sides = room.address();
-    position::x.set(sides, (s16)larger(unit_type::body_size(type, 0), swollen));
-    position::y.set(sides, (s16)larger(unit_type::body_size(type, 1), swollen));
-    position::z.set(sides, (s16)body::radius(body));   // of a box that is how deep it is, and it stays so
-    call_game(c, ROUTINE_BODY_SIZE, body, sides);
+void swell_box(u32 body, u32 type, u32 swollen) {
+    const u16 depth = (u16)body::radius(body);         // of a box that is how deep it is, and it stays so
+    physics::set_box(body, (u16)larger(unit_type::body_size(type, 0), swollen), (u16)larger(unit_type::body_size(type, 1), swollen), depth);
 }
 
 void push_it(u32 buddy, Flat push) {
@@ -64,8 +59,8 @@ void drift(u32 buddy) {
 }
 
 // It has no ground under its feet, and is drawn to a certain height over it
-void hover(CPU* c, u32 buddy) {
-    const s32 ground = (s32)call_game(c, ROUTINE_HEIGHT_UNDER, buddy + unit::POSITION);
+void hover(u32 buddy) {
+    const s32 ground = terrain::ground_under(buddy);
     unit::body_flags.set(buddy, (unit::body_flags(buddy) & ~unit::ON_THING) | unit::IN_AIR | unit::JUMPED | unit::KNOCKED_OFF);
     const s32 too_low = (s16)(unit::y(buddy) - ground + HOVERS_AT);
     unit::thrown_y.set(buddy, (u16)(unit::thrown_y(buddy) - (too_low * 15 >> 4)));
@@ -74,10 +69,10 @@ void hover(CPU* c, u32 buddy) {
 }  // namespace
 
 // One step of a unit that is swollen. Whom another unit holds loses no air
-void unit_swollen_step(CPU* c, u32 buddy) {
+void unit_swollen_step(u32 buddy) {
     const u32 body = buddy + unit::BODY, type = unit::type(buddy), swollen = unit::swollen(buddy);
     if (body::shape(body) == body::PILLAR) swell_pillar(body, type, swollen);
-    if (body::shape(body) == body::BOX) swell_box(c, body, type, swollen);
+    if (body::shape(body) == body::BOX) swell_box(body, type, swollen);
     if (unit::state_flags(buddy) & unit::CAUGHT) return;
     const u32 left = swollen > AIR_LOST_IN_A_STEP ? swollen - AIR_LOST_IN_A_STEP : 0;
     unit::swollen.set(buddy, (u16)left);
@@ -86,9 +81,9 @@ void unit_swollen_step(CPU* c, u32 buddy) {
         return;
     }
     unit::push.set(buddy, 0);
-    hover(c, buddy);
+    hover(buddy);
     drift(buddy);
 }
 
 // ---------------------------------------------------------------- still called by their addresses
-void unit_swollen_step(CPU* c) { unit_swollen_step(c, c->r[4]); }   // ENG 800552BC
+void unit_swollen_step(CPU* c) { unit_swollen_step(c->r[4]); }   // ENG 800552BC

@@ -5,12 +5,10 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/ai/minds.h"
 #include "game/battle/vehicles/vehicles.h"
+#include "game/battle/physics/physics.h"
 #include "units.h"
 
 namespace {
-
-// ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_TURN_BODY = ra(0x80081318u);       // (a body, three angles)
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 NO_AMMUNITION_SOUND = 12;
@@ -42,7 +40,7 @@ void throw_carried(CPU* c, u32 buddy) {
 u16 put_down_carried(CPU* c, u32 buddy) {
     clear_vector(unit::carries(buddy) + unit::ANGLES);
     const u32 carried = unit::carries(buddy);
-    call_game(c, ROUTINE_TURN_BODY, carried + thing::BODY, carried + unit::ANGLES);
+    physics::turn_to(carried + thing::BODY, shots::vector_at(carried + unit::ANGLES));
     return (u16)call_own(c, buddy, own_routine::PUT_DOWN);
 }
 

@@ -11,15 +11,12 @@
 #include "game/battle/memory/unit_places.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/physics/physics.h"
+#include "game/battle/teams/teams.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_END_MIND = ra(0x800CCF9Cu);        // (a mind, flags)
-const u32 KEEPS_ITS_MEMORY = 2;                      // of those flags: a mind is a part of its unit
-const u32 ROUTINE_LEAVE_TEAM = ra(0x80078D8Cu);      // (a team, a unit): out of its members
-const u32 ROUTINE_LEAVE_VIEWS = ra(0x800A0130u);     // (a unit): no view follows it any more
 
 const u32 WALKER_ROUTINES = ra(0x80051C94u);         // own_routine of anything that walks and thinks,
 const u32 BUDDY_ROUTINES = ra(0x80051E34u);          // of a unit of the teams,
@@ -74,7 +71,7 @@ void end_as_buddy(CPU* c, u32 buddy) {
     end_picture(buddy);
     lists::take_out_of_battle(c, buddy);
     stop_sound(unit::shield_sound(buddy));
-    call_game(c, ROUTINE_LEAVE_VIEWS, buddy);
+    teams::views_leave(c, buddy);
     unit_end_as_walker(c, buddy, false);
 }
 
@@ -101,9 +98,9 @@ u32 unit_make_bare(u32 buddy) {
 // The end of what it has as something that walks and thinks
 void unit_end_as_walker(CPU* c, u32 buddy, bool free_place) {
     unit::routines.set(buddy, WALKER_ROUTINES);
-    if (unit::team(buddy)) call_game(c, ROUTINE_LEAVE_TEAM, unit::team(buddy), buddy);
+    if (unit::team(buddy)) teams::remove_member(unit::team(buddy), buddy);
     stop_sound(unit::long_sound(buddy));
-    call_game(c, ROUTINE_END_MIND, buddy + unit::MIND, KEEPS_ITS_MEMORY);
+    ai::mind_end(c, buddy + unit::MIND, false);
     bodies::end_armed_thing(c, buddy, free_place);
 }
 

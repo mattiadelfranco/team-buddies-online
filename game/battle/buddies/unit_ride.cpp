@@ -8,14 +8,13 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/vehicles/vehicles.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/effects/marks.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_TIE = ra(0x800725A4u);             // (who points, at what)
-const u32 ROUTINE_NEW_MARK = ra(0x80084314u);        // () -> a free place for a mark on the screen, 0 none
-const u32 ROUTINE_MARK_SEAT = ra(0x8008DF68u);       // (the mark, vehicle, unit, seat): shows the player where they can get in
 
 const u32 VEHICLES = ra(0x8011736Cu);           // the list of those in the battle (game_list)
 const u32 VEHICLES_AT = ra(0x80117EF4u);             // -> the record of the first place
@@ -95,12 +94,11 @@ Seat nearest_seat(CPU* c, u32 buddy) {
 }
 
 // Shows the player the seat their Buddy could take, once for each seat
-void mark_for_player(CPU* c, u32 buddy, const Seat& seat) {
+void mark_for_player(u32 buddy, const Seat& seat) {
     if (mem_read32(mem_read32(PLAYER)) != buddy) return;
     const bool marked_for_it = mem_read32(MARKED_UNIT) == buddy;
     if (marked_for_it && unit::near_vehicle(buddy) == seat.vehicle && unit::near_seat(buddy) == seat.number) return;
-    const u32 mark = call_game(c, ROUTINE_NEW_MARK);
-    call_game(c, ROUTINE_MARK_SEAT, mark, seat.vehicle, buddy, (u32)seat.number);
+    marks::begin_seat_mark(effects::take_effect(), seat.vehicle, buddy, (s16)seat.number);
     if (!marked_for_it) mem_write32(MARKED_UNIT, buddy);
 }
 
@@ -137,7 +135,7 @@ void unit_get_in(CPU* c, u32 buddy, u32 the_vehicle, u32 seat) {
 
     body::shape.set(buddy + unit::BODY, body::NONE);
     unit::vehicle.set(buddy, the_vehicle);
-    call_game(c, ROUTINE_TIE, buddy, the_vehicle);
+    lists::start_to_watch(buddy, the_vehicle);
 }
 
 namespace {
@@ -214,7 +212,7 @@ void give_own_vehicle(CPU* c, u32 buddy) {
 // Notes the vehicle and the seat it could get into from here, and shows the player theirs
 void unit_look_for_seat(CPU* c, u32 buddy) {
     const Seat seat = nearest_seat(c, buddy);
-    if (seat.vehicle) mark_for_player(c, buddy, seat);
+    if (seat.vehicle) mark_for_player(buddy, seat);
     unit::near_vehicle.set(buddy, seat.vehicle);
     unit::near_seat.set(buddy, (s8)seat.number);
     if (seat.vehicle) take_seat_wanted(buddy, seat.vehicle);

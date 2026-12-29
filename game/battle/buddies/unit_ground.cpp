@@ -3,16 +3,12 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/effects/effects.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_SHOW = ra(0x80084868u);            // (which of the ready-made effects, -> a place, -> a direction or 0)
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
-const u32 ROUTINE_SHOW_CLOUD = ra(0x80086228u);      // (an effect, -> where, -> its speed or 0, which look, size, 3, colour, colour at its end)
-const u32 ROUTINE_WARM = ra(0x80076714u);            // (a thing, degrees, 0): halfway from its warmth to that;
-                                                     // (a thing, 64ths of a degree, 1): so much is added
 const u32 FEET_DOWN = ra(0x8005196Cu);               // in which frames of a walk each foot comes down, three rows (foot_row)
 const u32 LAVA_TEMPERATURE = ra(0x800B57F0u);        // in degrees
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
@@ -42,11 +38,11 @@ bool burns(u32 buddy) { return unit::warmth(buddy) > BURNS; }
 u32 random_below(u32 power_of_two) { return maths::random_number() & (power_of_two - 1); }
 
 void show_at_feet(CPU* c, u32 buddy, u32 effect) {
-    call_game(c, ROUTINE_SHOW, effect, unit::x.at(buddy));
+    effects::show_at(c, effect, unit::x.at(buddy), 0);
 }
 
-void cool(CPU* c, u32 buddy, s32 by) {
-    call_game(c, ROUTINE_WARM, buddy, (u32)by, 1);
+void cool(u32 buddy, s32 by) {
+    bodies::add_warmth(buddy, by);
 }
 
 // Each foot has its sound, in the frame it comes down in
@@ -79,7 +75,7 @@ void in_water(CPU* c, u32 buddy) {
     if (is_off_ground(buddy)) return;
     if (is_really_water() && burns(buddy)) {
         if (random_below(4) == 0) show_at_feet(c, buddy, SHOW_STEAM);
-        cool(c, buddy, WATER_COOLS);
+        cool(buddy, WATER_COOLS);
     }
     if (!moves(buddy)) return;
     unit::y.set(buddy, (s16)(unit::y(buddy) - WAVES_ABOVE));   // the place is handed over by where it is kept
@@ -97,7 +93,7 @@ void in_mud(CPU* c, u32 buddy) {
     if (moves(buddy)) show_at_feet(c, buddy, SHOW_DROPS);
     if (burns(buddy)) {
         if (random_below(2)) show_at_feet(c, buddy, SHOW_STEAM);
-        cool(c, buddy, MUD_COOLS);
+        cool(buddy, MUD_COOLS);
     }
     bodies::come_in_sight(c, buddy);
 }
@@ -113,9 +109,9 @@ bool walks_through_lava(u32 buddy) {
     return number == 31 || number == 38 || number == 52;
 }
 
-void burn_feet(CPU* c, u32 buddy) {
+void burn_feet(u32 buddy) {
     unit::struck_by.set(buddy, 0);
-    call_game(c, ROUTINE_WARM, buddy, mem_read32(LAVA_TEMPERATURE));
+    bodies::go_halfway_to(buddy, (s32)mem_read32(LAVA_TEMPERATURE));
     if (unit::state_flags(buddy) & unit::IN_LAVA) return;
     sounds::play(LAVA_SOUND, unit::x.at(buddy), LAVA_LOUDNESS);
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::IN_LAVA);
@@ -125,41 +121,41 @@ constexpr u32 PUFF = 6;                              // a look of a cloud
 u32 cloud_size() { return 70 + random_below(64); }
 
 // Red with more or less green, a quarter as bright at its end
-void show_flame(CPU* c, u32 buddy) {
+void show_flame(u32 buddy) {
     constexpr u32 RED = 0xC0, DARK = 0x3F30;
     const u32 colour = RED + (random_below(128) << 8);
-    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-    show_cloud(c, effect, unit::x.at(buddy), 0, {PUFF, cloud_size(), colour, colour >> 2 & DARK});
+    const u32 effect = effects::take_effect();
+    show_cloud(effect, unit::x.at(buddy), 0, {PUFF, cloud_size(), colour, colour >> 2 & DARK});
 }
 
-void show_poison(CPU* c, u32 buddy) {
+void show_poison(u32 buddy) {
     constexpr u32 PURPLE = 0x306030, DARK_PURPLE = 0x0C180C;
     constexpr Field<u8> look{19};                    // of an effect
-    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-    const u32 shown = show_cloud(c, effect, unit::x.at(buddy), 0, {PUFF, cloud_size(), PURPLE, DARK_PURPLE});
+    const u32 effect = effects::take_effect();
+    const u32 shown = show_cloud(effect, unit::x.at(buddy), 0, {PUFF, cloud_size(), PURPLE, DARK_PURPLE});
     if (shown) look.set(shown, 2);
 }
 
 // Poison burns as lava does. In lava it cries out once; the game forgets at every step that it did in poison, and so it does
 // there at every step
-void in_lava(CPU* c, u32 buddy, bool is_poison) {
+void in_lava(u32 buddy, bool is_poison) {
     if (is_off_ground(buddy)) return;
-    if (!walks_through_lava(buddy)) burn_feet(c, buddy);
-    if (is_poison) show_poison(c, buddy);
-    else show_flame(c, buddy);
+    if (!walks_through_lava(buddy)) burn_feet(buddy);
+    if (is_poison) show_poison(buddy);
+    else show_flame(buddy);
 }
 
 }  // namespace
 
-u32 show_cloud(CPU* c, u32 effect, u32 place, u32 speed, const Cloud& cloud) {
-    return call_game(c, ROUTINE_SHOW_CLOUD, {effect, place, speed, cloud.look, cloud.size, cloud.picture, cloud.colour, cloud.last_colour});
+u32 show_cloud(u32 effect, u32 place, u32 speed, const Cloud& cloud) {
+    return effects::make_cloud_at(effect, place, speed, {cloud.look, (s16)cloud.size, (u8)cloud.picture, cloud.colour, cloud.last_colour});
 }
 
 // To the game a sign is a cloud with an icon for its picture
 void show_sign(CPU* c, u32 place, u32 icon, u32 movement, u32 last_colour) {
     constexpr u32 SIGN_SIZE = 256, WHITE = 0xFFFFFF;
-    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-    show_cloud(c, effect, place, 0, {movement, SIGN_SIZE, WHITE, last_colour, icon});
+    const u32 effect = effects::take_effect();
+    show_cloud(effect, place, 0, {movement, SIGN_SIZE, WHITE, last_colour, icon});
 }
 
 // One step on the ground it is on; not all kinds are felt or seen
@@ -168,8 +164,8 @@ void unit_feel_ground(CPU* c, u32 buddy) {
     case LAWN: on_lawn(c, buddy); break;
     case WATER: in_water(c, buddy); break;
     case MUD: in_mud(c, buddy); break;
-    case LAVA: in_lava(c, buddy, false); break;
-    case POISON: in_lava(c, buddy, true); break;
+    case LAVA: in_lava(buddy, false); break;
+    case POISON: in_lava(buddy, true); break;
     case SAND: case OTHER_SAND: on_sand(c, buddy); break;
     }
 }

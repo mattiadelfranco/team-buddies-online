@@ -7,6 +7,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/models/figures.h"
 #include "game/battle/weapons/weapons.h"
+#include "game/battle/map/ground.h"
 #include "units.h"
 #include <initializer_list>
 
@@ -24,7 +25,6 @@ u32 find_clip(u32 moves, u32 place, u32 category) {
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu);   // (-> a place) -> the ground's height there
 const u32 POSE_FILES = ra(0x800BFFECu);              // -> each pose file in memory
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 
@@ -205,10 +205,10 @@ void do_nothing(const Part& p) {
 }
 
 // ---------------------------------------------------------------- walking
-bool flies(CPU* c, u32 buddy) {
+bool flies(u32 buddy) {
     const u32 type = unit_type::number(unit::type(buddy));
     if (type != SUPERBUDDY && type != OTHER_SUPERBUDDY) return false;
-    return unit::y(buddy) < (s32)call_game(c, ROUTINE_GROUND_HEIGHT, unit::x.at(buddy));   // up is negative
+    return unit::y(buddy) < terrain::ground_under(buddy);   // up is negative
 }
 
 // Its back moves with its hands, or with its legs in one way of running
@@ -231,7 +231,7 @@ void run(const Part& p) {
     }
     share_out_back(p.buddy);
     u32 number = unit::gait_number(p.buddy);
-    if (flies(p.c, p.buddy)) number = has_arms_full(p.buddy) ? GAIT_FLYING_LADEN : GAIT_FLYING;
+    if (flies(p.buddy)) number = has_arms_full(p.buddy) ? GAIT_FLYING_LADEN : GAIT_FLYING;
     const u32 its_gait = find_gait(p.moves, number, 0);
     if (now == its_gait && unit::busy(p.buddy, p.part) == activity::RUN) walk_another_round(p, its_gait);
     else begin_walk(p, its_gait);
@@ -262,7 +262,7 @@ void walk_backwards(const Part& p) {
 
 void run_laden(const Part& p) {
     unit::clip.set(p.buddy, p.part, 0);
-    const u32 number = flies(p.c, p.buddy) ? GAIT_FLYING_LADEN : GAIT_LADEN;
+    const u32 number = flies(p.buddy) ? GAIT_FLYING_LADEN : GAIT_LADEN;
     walk_with(p, find_gait(p.moves, number, 0), activity::RUN_LADEN);
 }
 

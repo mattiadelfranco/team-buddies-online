@@ -3,6 +3,7 @@
 // and moves it. Its height is not touched here: the unit's round does that after the step.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/calculations.h"
+#include "game/battle/effects/effects.h"
 #include "units.h"
 #include <algorithm>
 
@@ -17,8 +18,6 @@ constexpr s32 KEPT_SLIDING = 125, KEPT_OVER_GROUND = 625; // those two speeds as
 constexpr s32 WHOLE = 4096;                          // a share: all of it
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_NEW_EDGE_GLOW = ra(0x800843E4u);   // () -> a free place for the glow, 0 none
-const u32 ROUTINE_SHOW_EDGE_GLOW = ra(0x80087264u);  // (the place, x, y, z, its size)
 constexpr u32 EDGE_GLOW_SIZE = 1024;
 
 // ---------------------------------------------------------------- small helpers
@@ -66,10 +65,10 @@ void throw_up(u32 buddy) {
     if (unit::speed_y(buddy) < 0) take_off(buddy);
 }
 
-void find_footing(CPU* c, u32 buddy) {
+void find_footing(u32 buddy) {
     const bool on_thing = unit::body_flags(buddy) & unit::ON_THING;
-    if (leaves_ground(buddy) && !on_thing) find_footing_in_air(c, buddy);
-    else find_footing_on_ground(c, buddy);
+    if (leaves_ground(buddy) && !on_thing) find_footing_in_air(buddy);
+    else find_footing_on_ground(buddy);
 }
 
 // How much speed a unit loses in a step when its legs do not push that way
@@ -189,29 +188,28 @@ void turn_back(u32 buddy, const Field<s16>& place, const Field<s16>& speed, s32 
     }
 }
 
-void stay_on_map(CPU* c, u32 buddy) {
+void stay_on_map(u32 buddy) {
     const s32 least_x = position::x(MAP_LEAST), least_z = position::z(MAP_LEAST), most_x = position::x(MAP_MOST), most_z = position::z(MAP_MOST);
     const s32 x = unit::x(buddy), z = unit::z(buddy);
     if (x > least_x && x < most_x && z > least_z && z < most_z) return;
-    show_edge_glow(c, x, unit::y(buddy), z);
+    show_edge_glow(x, unit::y(buddy), z);
     turn_back(buddy, unit::x, unit::speed_x, least_x, most_x);
     turn_back(buddy, unit::z, unit::speed_z, least_z, most_z);
 }
 
 }  // namespace
 
-void show_edge_glow(CPU* c, s32 x, s32 y, s32 z) {
-    const u32 glow = call_game(c, ROUTINE_NEW_EDGE_GLOW);
-    call_game(c, ROUTINE_SHOW_EDGE_GLOW, {glow, (u32)x, (u32)y, (u32)z, EDGE_GLOW_SIZE});
+void show_edge_glow(s32 x, s32 y, s32 z) {
+    effects::make_edge_glow_at(effects::take_small_effect(), {(s16)x, (s16)y, (s16)z}, EDGE_GLOW_SIZE);
 }
 
 // One step of a unit on foot
-void unit_step(CPU* c, u32 buddy) {
+void unit_step(u32 buddy) {
     if (unit::state_flags(buddy) & (unit::CAUGHT | unit::STEPLESS)) return;
     turn(buddy);
     weaken_throw(buddy);
     throw_up(buddy);
-    find_footing(c, buddy);
+    find_footing(buddy);
 
     const Flat way = direction_at(unit::walk_angle(buddy));
     if (!(unit::body_flags(buddy) & unit::LAUNCHED)) walk(buddy, way);
@@ -219,8 +217,8 @@ void unit_step(CPU* c, u32 buddy) {
     if (unit::state_flags(buddy) & unit::SLIDING) slide(buddy);
     const Flat direction = limit_speed(buddy);
     move(buddy, way, direction);
-    stay_on_map(c, buddy);
+    stay_on_map(buddy);
 }
 
 // ---------------------------------------------------------------- still called by their addresses
-void unit_step(CPU* c) { unit_step(c, c->r[4]); }   // ENG 80056AB4
+void unit_step(CPU* c) { unit_step(c->r[4]); }   // ENG 80056AB4

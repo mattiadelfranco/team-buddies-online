@@ -7,12 +7,12 @@
 #include "game/battle/crates/crates.h"
 #include "game/battle/rules/rules.h"
 #include "game/battle/vehicles/vehicles.h"
+#include "game/battle/items/items.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_TOY_COMES_OUT = ra(0x800704B4u);   // (toy, for which unit, -> where): the thing it made, 0 when there was no room
 const u32 USUAL_TEMPERATURE = ra(0x800B57C8u);       // in degrees
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 
@@ -55,7 +55,7 @@ void come_back(u32 buddy) {
 
 void throw_out_ammo_box(CPU* c, u32 buddy) {
     const u32 toy = crates::toy_of_pile(AMMO_BOX, true);
-    const u32 box = call_game(c, ROUTINE_TOY_COMES_OUT, toy, 0, unit::x.at(buddy));
+    const u32 box = items::put(c, toy, 0, unit::x.at(buddy));
     if (!box) return;
     unit::walk_angle.set(box, (u16)(maths::random_number() & ANGLE_MASK));   // it flies as anything that moves does
     unit::pace.set(box, BOX_PACE);

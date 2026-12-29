@@ -6,8 +6,6 @@
 
 namespace {
 
-const u32 ROUTINE_MAKE_BLOW = ra(0x8010D284u);       // (that place, 1) -> the blow, a kind of shot
-const u32 ROUTINE_MAKE_STUNNING_BLOW = ra(0x8010DD74u); // the same: one for whoever cannot defend himself any more
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 const u32 LIST_OF_SHOTS = ra(0x801198F8u);           // (game_list)
 
@@ -16,9 +14,9 @@ constexpr u32 STRIKING_VOICE = 59;
 constexpr u32 SWISH = 25, SWISH_LOUDNESS = 2048;     // a sound
 
 // A free place of the list and a blow in it, 0 when there is none
-u32 new_blow(CPU* c, u32 routine) {
+u32 new_blow(CPU* c, shots::BlowSort sort) {
     if (game_list::used(LIST_OF_SHOTS) >= shots_most()) return 0;
-    return call_game(c, routine, shots::take_place(), 1);
+    return shots::make_blow(c, shots::take_place(), true, sort);
 }
 
 // It moves with this bone of its body for as long as the move of that part lasts
@@ -62,7 +60,7 @@ void hide_weapon(u32 one) {
 void note_time_of_blow(u32 one) { unit::held_since.set(one, mem_read32(STEPS_NOW)); }
 
 void throw_blow(CPU* c, u32 one, u32 bone, u32 its_part) {
-    if (const u32 blow = new_blow(c, ROUTINE_MAKE_BLOW)) launch_blow(c, blow, one, bone, its_part);
+    if (const u32 blow = new_blow(c, shots::BlowSort::FIRST)) launch_blow(c, blow, one, bone, its_part);
 }
 
 // -> which move it strikes with (activity), its two hands in turn
@@ -86,8 +84,9 @@ u32 unit_strike_in_turn(CPU* c, u32 buddy) {
     hide_weapon(buddy);
     unit::not_hit_steps.set(buddy, (u16)(unit::not_hit_steps(buddy) + 1));
 
-    const u32 routine = unit::state_flags(buddy) & unit::TARGET_STUNNED ? ROUTINE_MAKE_STUNNING_BLOW : ROUTINE_MAKE_BLOW;
-    const u32 first = new_blow(c, routine), second = new_blow(c, routine);
+    // another one for whoever cannot defend himself any more
+    const shots::BlowSort sort = unit::state_flags(buddy) & unit::TARGET_STUNNED ? shots::BlowSort::THIRD : shots::BlowSort::FIRST;
+    const u32 first = new_blow(c, sort), second = new_blow(c, sort);
     if (first) launch_blow(c, first, buddy, unit::striking_bones(buddy, now.first_bone), now.part);
     if (first && second) launch_blow(c, second, buddy, unit::striking_bones(buddy, now.first_bone + 1), now.part);
     if (powerup_slot(buddy, toy::GUN_FRENZY) == toy::GUN_FRENZY) {

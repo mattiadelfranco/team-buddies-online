@@ -95,8 +95,8 @@ inline s32 turn_towards(s32 angle, s32 wanted, s32 most) {
 
 // ---------------------------------------------------------------- a unit's hands and feet (units.cpp)
 u32 top_speed_of(u32 buddy);                   // how fast it may run, before the ground has its say
-void find_footing_on_ground(CPU* c, u32 buddy); // notes how the ground takes a unit that stands on it, and what its power-up makes of that
-void find_footing_in_air(CPU* c, u32 buddy);   // the same for a unit in the air
+void find_footing_on_ground(u32 buddy); // notes how the ground takes a unit that stands on it, and what its power-up makes of that
+void find_footing_in_air(u32 buddy);   // the same for a unit in the air
 
 // ---------------------------------------------------------------- a unit's target (unit_target.cpp)
 constexpr s32 ARMS_LENGTH = 640;               // nearer than this is near enough for any weapon, and for none
@@ -121,19 +121,19 @@ void play_whole_body(u32 buddy, u32 the_clip); // it makes this move from now on
 // ---------------------------------------------------------------- what is seen of a unit
 struct Cloud { u32 look, size, colour, last_colour, picture = 3; };   // from the first of these colours it goes to the last as it fades
 // -> what is drawn of it, 0 nothing. `speed`: -> where it drifts, 0 nowhere (unit_ground.cpp)
-u32 show_cloud(CPU* c, u32 effect, u32 place, u32 speed, const Cloud& cloud);
+u32 show_cloud(u32 effect, u32 place, u32 speed, const Cloud& cloud);
 // A sign with this icon (toy::icon) over a place, for whoever sees it. `movement`: one of the ways the game lets a sign
 // drift; `last_colour`: from white it fades to that (unit_ground.cpp)
 void show_sign(CPU* c, u32 place, u32 icon, u32 movement, u32 last_colour);
 void follow_in_view(CPU* c, u32 view, u32 one); // a view follows this unit from now on, 0 no one, with all its panels (team_views.cpp)
-void show_burst_of_light(CPU* c, u32 place, u32 look, u32 size);   // (unit_dying.cpp)
+void show_burst_of_light(u32 place, u32 look, u32 size);   // (unit_dying.cpp)
 void free_picture(u32 picture);                 // what a unit is drawn from (figure) is no more (unit_end.cpp)
 void give_view_back(CPU* c, u32 followed);     // the view of its team follows this unit again, with all its panels (unit_hit.cpp)
 
 // ---------------------------------------------------------------- what units of other species do as well (species.h)
 void begin_any_unit(CPU* c, u32 one, u32 in_battle);   // all that Buddies and animals have, as in a new one (unit_birth.cpp)
 void give_body_size(u32 one);                  // a pillar, as thick and as high as a Buddy,
-void give_body(CPU* c, u32 one);               // with its middle that much over its feet (both the same file)
+void give_body(u32 one);               // with its middle that much over its feet (both the same file)
 bool is_late_for_next_blow(u32 one);           // its last one was so long ago that it begins with the first again (unit_strike.cpp)
 void note_time_of_blow(u32 one);
 void hide_weapon(u32 one);                     // what it has in its hands is not seen while it strikes
@@ -154,7 +154,7 @@ constexpr s32 GAP = 2;                         // left between two bodies when o
 // ---------------------------------------------------------------- parts of a unit's turn
 bool bump_into_things(CPU* c, u32 buddy);      // what its body is in after its step; true: it burst (unit_bump.cpp)
 void hold_load_over_pad(CPU* c, u32 buddy);    // the same file
-void show_edge_glow(CPU* c, s32 x, s32 y, s32 z);   // the edge of the battlefield glows at this place (unit_step.cpp)
+void show_edge_glow(s32 x, s32 y, s32 z);   // the edge of the battlefield glows at this place (unit_step.cpp)
 void pick_up_things(CPU* c, u32 buddy);        // the thing that lies where it stands (unit_pick_up.cpp)
 
 // ---------------------------------------------------------------- what happens to a unit, from its beginning to its end
@@ -175,7 +175,7 @@ void unit_end_as_walker(CPU* c, u32 buddy, bool free_place);   // and of the par
 bool unit_arrive(CPU* c, u32 buddy);                   // a step -> it is in the battle
 void unit_set_control(CPU* c, u32 buddy, u32 by);      // unit::BY_PLAYER, unit::BY_COMPUTER or 0
 void unit_press_fire(CPU* c, u32 buddy, u32 moves);    // moves: -> what it is to do in this step, activity in 16 bits
-void unit_aim(CPU* c, u32 buddy, bool holds_on);       // holds_on: its player keeps it on the target
+void unit_aim(u32 buddy, bool holds_on);       // holds_on: its player keeps it on the target
 void unit_feel_ground(CPU* c, u32 buddy);              // (unit_ground.cpp)
 
 // what it carries (unit_crates.cpp, unit_carry.cpp)
@@ -183,7 +183,7 @@ bool unit_lift_crate(CPU* c, u32 buddy);               // the one in front of it
 u32 unit_put_down(CPU* c, u32 buddy);                  // -> how high that came to be
 bool unit_open_crate(CPU* c, u32 buddy);               // the one in front of it -> it is open
 void unit_place_load(CPU* c, u32 buddy);
-void unit_place_to_put_down(CPU* c, u32 buddy, u32 answer);    // answer: -> a position, which is written
+void unit_place_to_put_down(u32 buddy, u32 answer);    // answer: -> a position, which is written
 bool unit_is_at_square(CPU* c, u32 buddy, u32 square); // put down now its load would come down there, on its team's pad
 
 // another unit that it holds up, or that holds it (unit_hold.cpp, unit_carry.cpp); grab is above
@@ -212,8 +212,8 @@ void unit_show_outcome(CPU* c, u32 buddy);             // the battle is over: it
 // where it looks and walks (unit_look.cpp, unit_step.cpp, unit_swollen.cpp, units.cpp, unit_route.cpp)
 void unit_look_about(u32 buddy, u32 its_camera, u32 pressed, u32 held);    // pressed, held: buttons
 void unit_look_while_waiting(CPU* c, u32 buddy);       // the battle waits
-void unit_step(CPU* c, u32 buddy);
-void unit_swollen_step(CPU* c, u32 buddy);             // pumped up, it floats
+void unit_step(u32 buddy);
+void unit_swollen_step(u32 buddy);             // pumped up, it floats
 void unit_steer(u32 buddy);
 void unit_sidestep(u32 buddy);                         // steered while it aims
 void unit_no_push(u32 buddy);
@@ -223,7 +223,7 @@ u32 unit_warmth_kept(u32 buddy);                       // and unit_type::warmth_
 void unit_nearest_stop(CPU* c, u32 buddy, u32 where_to_write);     // of its route, a place is written: to begin with,
 void unit_next_stop(CPU* c, u32 buddy, u32 where_to_write);        // to go to now,
 void unit_any_stop(u32 buddy, u32 where_to_write);                 // or any one
-u32 unit_tunnel_ahead(CPU* c, u32 buddy, s32 how_far);             // -> the open tunnel on its way, 0 none
+u32 unit_tunnel_ahead(u32 buddy, s32 how_far);             // -> the open tunnel on its way, 0 none
 
 // its moves (unit_moves.cpp); part: unit::UPPER or unit::LEGS
 void unit_ask_moves(u32 buddy, u16 all);               // all: activity, what it is to do from this step on
@@ -234,6 +234,17 @@ void unit_idle_move(u32 buddy);
 void unit_hands_overhead(CPU* c, u32 buddy);
 
 // its target and its blows (unit_target.cpp, unit_strike.cpp)
+// What is looked for as a target, and where
+constexpr u32 BASES_ONLY = 0x400;                    // of the scenery only the bases; with KIND_SCENERY's own bit it says nothing
+struct TargetSearch {
+    u32 seeker;
+    u32 most, near;                                  // how far it looks; and so near, the direction does not matter
+    s32 half_angle;                                  // how far to each side of its facing
+    u32 kinds;                                       // a bit for each kind of thing, and BASES_ONLY
+    u32 own_pad;                                     // given one: no crate that stands on it, no one of the own team, no other pad
+    u32 spared_team;                                 // its units and its base are no targets
+};
+u32 unit_best_target(CPU* c, const TargetSearch& search);   // -> 0 none (unit_target.cpp)
 u32 unit_pick_target(CPU* c, u32 buddy);               // for a player's -> take_target's verdict
 bool unit_face_target(u32 buddy);                      // -> it has one
 u32 unit_strike(CPU* c, u32 buddy);                    // -> which move it strikes with, activity

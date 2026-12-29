@@ -8,14 +8,14 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/vehicles/vehicles.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/map/ground.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_COUNT_FOR_TEAM = ra(0x8007AA5Cu);  // (a team, what, how many): for the numbers at the battle's end
-const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
-const u32 ROUTINE_HEIGHT_UNDER = ra(0x800AB6B0u);    // (-> a place) -> the ground's height there
 
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
@@ -38,18 +38,18 @@ bool on_foot(u32 buddy) { return !unit::vehicle(buddy); }
 void drop_flag(u32 buddy, u32 flags) { unit::state_flags.set(buddy, unit::state_flags(buddy) & ~flags); }
 u32 type_number(u32 buddy) { return unit_type::number(unit::type(buddy)); }
 
-void count_for_team(CPU* c, u32 buddy, u32 what, u32 how_many) {
-    call_game(c, ROUTINE_COUNT_FOR_TEAM, unit::team(buddy), what, how_many);
+void count_for_team(u32 buddy, u32 what, u32 how_many) {
+    teams::count_up(unit::team(buddy), what, how_many);
 }
 
 // ---------------------------------------------------------------- what goes by itself
-void count_time(CPU* c, u32 buddy) {
+void count_time(u32 buddy) {
     if (mem_read32(STEPS_NOW) % STEPS_A_COUNT) return;
     unit::alive_steps.set(buddy, unit::alive_steps(buddy) + 1);
-    count_for_team(c, buddy, team_count::LONGEST_LIFE, unit::alive_steps(buddy));
+    count_for_team(buddy, team_count::LONGEST_LIFE, unit::alive_steps(buddy));
     if (on_foot(buddy)) return;
     const bool flies = FLYING_SPECIES >> (vehicle::species(unit::vehicle(buddy)) & 31) & 1;
-    count_for_team(c, buddy, flies ? team_count::TIMES_IN_THE_AIR : team_count::TIMES_IN_VEHICLE, 1);
+    count_for_team(buddy, flies ? team_count::TIMES_IN_THE_AIR : team_count::TIMES_IN_VEHICLE, 1);
 }
 
 void chatter(CPU* c, u32 buddy) {
@@ -118,11 +118,11 @@ void wear_powerup_off(u32 buddy) {
 }
 
 // A small fire that turns into smoke
-void show_exhaust(CPU* c, u32 place, u32 speed, u32 least_size, u32 more_size) {
+void show_exhaust(u32 place, u32 speed, u32 least_size, u32 more_size) {
     constexpr u32 PUFF_OF_FIRE = 7, ORANGE = 0x004080, DARK_ORANGE = 0x000F1F;
-    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
+    const u32 effect = effects::take_effect();
     const u32 size = least_size + (maths::random_number() & (more_size - 1));
-    show_cloud(c, effect, place, speed, {PUFF_OF_FIRE, size, ORANGE, DARK_ORANGE});
+    show_cloud(effect, place, speed, {PUFF_OF_FIRE, size, ORANGE, DARK_ORANGE});
 }
 
 // All of it, with the two bytes that follow
@@ -146,10 +146,10 @@ void fire_from_boots(CPU* c, u32 buddy) {
     position::x.set(place, (s16)(unit::x(buddy) + (-ahead.x >> 5) + (ahead.z >> 6)));
     position::y.set(place, (s16)(unit::y(buddy) - ABOVE_GROUND));
     position::z.set(place, (s16)(unit::z(buddy) + (-ahead.z >> 5) - (ahead.x >> 6)));
-    show_exhaust(c, place, speed, 100, 64);
+    show_exhaust(place, speed, 100, 64);
     position::x.set(place, (s16)(unit::x(buddy) - (ahead.x >> 5) - (ahead.z >> 6)));
     position::z.set(place, (s16)(unit::z(buddy) - (ahead.z >> 5) + (ahead.x >> 6)));
-    show_exhaust(c, place, speed, 100, 64);
+    show_exhaust(place, speed, 100, 64);
 }
 
 void fire_from_back(CPU* c, u32 buddy) {
@@ -161,11 +161,11 @@ void fire_from_back(CPU* c, u32 buddy) {
     position::x.set(place, (s16)(unit::x(buddy) - (ahead.x >> 5) - (ahead.x >> 6)));
     position::y.set(place, (s16)(unit::y(buddy) - HEIGHT_OF_BACK));
     position::z.set(place, (s16)(unit::z(buddy) - (ahead.z >> 5) - (ahead.z >> 6)));
-    show_exhaust(c, place, 0, 120, 128);
+    show_exhaust(place, 0, 120, 128);
 }
 
 // The nearer the ground, the harder it is pushed up
-void hover(CPU* c, u32 buddy) {
+void hover(u32 buddy) {
     constexpr s32 LOW = 600, HIGH = 850, HARD_PUSH = 1280, SOFT_PUSH = 960, RISES_ENOUGH = -3199;
     if (!(unit::body_flags(buddy) & (unit::IN_AIR | unit::JUMPED))) {
         clear_vector(unit::speed_x.at(buddy));
@@ -173,7 +173,7 @@ void hover(CPU* c, u32 buddy) {
         unit::body_flags.set(buddy, (unit::body_flags(buddy) | unit::IN_AIR | unit::JUMPED) & ~unit::ON_THING);
     }
     // under the ground, it is as if it were very high
-    const u32 height = call_game(c, ROUTINE_HEIGHT_UNDER, unit::x.at(buddy)) - (u32)(s32)unit::y(buddy);
+    const u32 height = (u32)(terrain::ground_under(buddy) - unit::y(buddy));
     if (height < (u32)LOW) unit::speed_y.set(buddy, (s16)(unit::speed_y(buddy) - HARD_PUSH));
     else if (height < (u32)HIGH && unit::speed_y(buddy) >= RISES_ENOUGH) unit::speed_y.set(buddy, (s16)(unit::speed_y(buddy) - SOFT_PUSH));
 }
@@ -183,7 +183,7 @@ void fly_with_powerup(CPU* c, u32 buddy) {
     if (wears == (s16)toy::ROCKET_BOOTS && on_foot(buddy)) fire_from_boots(c, buddy);
     if (wears != (s16)toy::JET_PACK) return;
     if (on_foot(buddy)) fire_from_back(c, buddy);
-    hover(c, buddy);
+    hover(buddy);
 }
 
 void go_out_of_sight(u32 buddy) {
@@ -196,7 +196,7 @@ void go_out_of_sight(u32 buddy) {
 
 // Its turn in a step of the rules
 void unit_turn(CPU* c, u32 buddy) {
-    count_time(c, buddy);
+    count_time(buddy);
     chatter(c, buddy);
     carry_shield_sound(buddy);
     grow_older(buddy);

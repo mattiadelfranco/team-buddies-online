@@ -11,7 +11,6 @@
 namespace {
 
 // ---------------------------------------------------------------- the game's routines used here
-const u32 ROUTINE_FIRST_AHEAD = ra(0x8005A480u);     // (a unit, how far, how near, to each side, kinds, one that does not count, 0): the thing, or 0
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr s32 AS_HIGH_AS_IT = 512;                   // a crate no further up or down than this can be lifted,
@@ -19,7 +18,7 @@ constexpr s32 AS_HIGH_AS_IT_FOR_STAYING = 256;       // and one that joins no pi
 
 u32 crate_ahead(CPU* c, u32 buddy) {
     constexpr u32 HOW_FAR = 640, TO_EACH_SIDE = 900, CRATES = 1u << KIND_CRATE;
-    return call_game(c, ROUTINE_FIRST_AHEAD, {buddy, HOW_FAR, 0, TO_EACH_SIDE, CRATES, 0, 0});
+    return unit_best_target(c, {buddy, HOW_FAR, 0, TO_EACH_SIDE, CRATES, 0, 0});
 }
 
 // Between the middles of their bodies
@@ -87,7 +86,7 @@ bool unit_lift_crate(CPU* c, u32 buddy) {
 // It puts down what it carries -> how high that came to be, for the move its arms make
 u32 unit_put_down(CPU* c, u32 buddy) {
     StackRoom place(c, position::SIZE);
-    unit_place_to_put_down(c, buddy, place.address());
+    unit_place_to_put_down(buddy, place.address());
     const u32 load = unit::carries(buddy);
     position::y.set(place.address(), crate::y(load));
     unit::body_flags.set(load, unit::body_flags(load) | unit::SHOWN);

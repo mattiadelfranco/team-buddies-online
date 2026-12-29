@@ -4,12 +4,11 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/map/level_parts.h"
 #include "game/battle/maths/random_numbers.h"
+#include "game/battle/map/level.h"
 #include "units.h"
 
 namespace {
 
-const u32 ROUTINE_TUNNEL_BETWEEN = ra(0x80082C28u);  // (x and z of a half square, x and z of another) -> an open tunnel in the box
-                                                     // between them, 0 none
 
 constexpr s32 ONE_SQUARE = 512;                      // map units
 constexpr s32 HALF_SQUARE = ONE_SQUARE / 2;
@@ -84,16 +83,16 @@ void unit_any_stop(u32 buddy, u32 where_to_write) {
 }
 
 // -> the open tunnel on the way it walks, no further than how_far, 0 none
-u32 unit_tunnel_ahead(CPU* c, u32 buddy, s32 how_far) {
+u32 unit_tunnel_ahead(u32 buddy, s32 how_far) {
     const s32 x = unit::x(buddy), z = unit::z(buddy);
     const Flat way = direction_at(unit::walk_angle(buddy));
     const s32 to_x = x + (product(way.x, how_far) >> 12), to_z = z + (product(way.z, how_far) >> 12);
-    return call_game(c, ROUTINE_TUNNEL_BETWEEN, half_square(x, (s32)MAP_HX), half_square(z, (s32)MAP_HZ),
-                     half_square(to_x, (s32)MAP_HX), half_square(to_z, (s32)MAP_HZ));
+    return level::tunnel_between(half_square(x, (s32)MAP_HX), half_square(z, (s32)MAP_HZ),
+                                 half_square(to_x, (s32)MAP_HX), half_square(to_z, (s32)MAP_HZ));
 }
 
 // ---------------------------------------------------------------- still called by their addresses
 void unit_nearest_stop(CPU* c) { unit_nearest_stop(c, c->r[4], c->r[5]); }   // ENG 8005DE30
 void unit_next_stop(CPU* c) { unit_next_stop(c, c->r[4], c->r[5]); }   // ENG 8005DF68
 void unit_any_stop(CPU* c) { unit_any_stop(c->r[4], c->r[5]); }   // ENG 8005E098
-u32 unit_tunnel_ahead(CPU* c) { return unit_tunnel_ahead(c, c->r[4], (s32)c->r[5]); }   // ENG 8005D96C
+u32 unit_tunnel_ahead(CPU* c) { return unit_tunnel_ahead(c->r[4], (s32)c->r[5]); }   // ENG 8005D96C

@@ -16,6 +16,9 @@
 #include "game/battle/physics/bodies.h"
 #include "game/battle/vehicles/vehicles.h"
 #include "game/battle/weapons/weapons.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/effects/marks.h"
+#include "game/battle/rules/rules.h"
 #include "units.h"
 #include <algorithm>
 #include <cstdlib>
@@ -24,13 +27,6 @@
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_LIFE_STEP = ra(0x8005DA30u), ROUTINE_DIZZY_STEP = ra(0x8005D1ECu), ROUTINE_THROWN_STEP = ra(0x8005E2FCu); // (unit)
-const u32 ROUTINE_GROUND_NORMAL = ra(0x800A9794u);   // (x, z, -> where to)
-const u32 ROUTINE_NEW_MARK = ra(0x80084314u);        // () -> a free place for something small that is drawn, 0 none
-const u32 ROUTINE_COLD = ra(0x8008D4ACu);            // (that place, a unit): cold comes off it
-const u32 ROUTINE_HEIGHT_UNDER = ra(0x800AB6B0u);    // (-> a place) -> the ground's height there
-const u32 ROUTINE_ZONES_AT = ra(0x800EC824u);        // (-> a place, -> where to list them) -> how many of the rules' zones it is in
-const u32 ROUTINE_COUNT_IN_ZONE = ra(0x800EC964u);   // (a zone's sensor, unit)
 
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
@@ -107,8 +103,8 @@ bool stands_too_steep(u32 buddy) {
 }
 
 // A slow unit whose player does not steer it stands, on each axis by itself; not one on a slope too steep
-void slide_or_stand(CPU* c, u32 buddy) {
-    call_game(c, ROUTINE_GROUND_NORMAL, unit::x(buddy), unit::z(buddy), unit::slope_x.at(buddy));
+void slide_or_stand(u32 buddy) {
+    shots::write_vector(unit::slope_x.at(buddy), terrain::direction_at(unit::x(buddy), unit::z(buddy)));
     if (stands_too_steep(buddy)) {
         const bool spared = setup::cheats(SETUP) & setup::NO_SLIDING && unit::control(buddy) == unit::BY_PLAYER;
         if (spared) drop_flag(buddy, unit::SLIDING);
@@ -129,7 +125,7 @@ void suffer_a_step(CPU* c, u32 buddy) {
     if (!(unit::body_flags(buddy) & unit::IN_ICE)) return;
     unit::ice_steps.set(buddy, unit::ice_steps(buddy) + 1);
     if (unit::ice_steps(buddy) < STEPS_TO_COLD) return;
-    for (u32 i = 0; i < COLD_PUFFS; i++) call_game(c, ROUTINE_COLD, call_game(c, ROUTINE_NEW_MARK), buddy);
+    for (u32 i = 0; i < COLD_PUFFS; i++) marks::begin_star(effects::take_effect(), buddy);
     unit::ice_steps.set(buddy, 0);
 }
 
@@ -329,9 +325,9 @@ void step(CPU* c, u32 buddy, bool fires) {
     mem_write32(buddy + unit::LAST_PLACE, mem_read32(buddy + unit::POSITION));
     mem_write32(buddy + unit::LAST_PLACE + 4, mem_read32(buddy + unit::POSITION + 4));
     blink(buddy);
-    if (unit::swollen(buddy)) unit_swollen_step(c, buddy);
+    if (unit::swollen(buddy)) unit_swollen_step(buddy);
     if (on_foot(buddy) && !(unit::state_flags(buddy) & unit::CAUGHT) && !(unit::body_flags(buddy) & unit::PLANTED))
-        unit_step(c, buddy);
+        unit_step(buddy);
     if (unit_type::sneaks(unit::type(buddy)) && !fires) bodies::fade_away(buddy);
     bodies::step_unit_or_vehicle(c, buddy);
     if (!on_foot(buddy)) return;
@@ -377,11 +373,11 @@ void ride(u32 buddy) {
 }
 
 // One that comes back into the battle grows out of the ground, a little in each step, and hops up at the end
-void come_back(CPU* c, u32 buddy) {
+void come_back(u32 buddy) {
     unit::lean.set(buddy, unit::LEAN_UP, unit::lean(buddy, unit::LEAN_UP) + 1);
     if (unit::lean(buddy, unit::LEAN_UP) < FULL_SIZE_AT) return;
     unit::body_flags.set(buddy, unit::body_flags(buddy) & ~unit::PLANTED);
-    unit::y.set(buddy, (s16)(call_game(c, ROUTINE_HEIGHT_UNDER, buddy + unit::POSITION) - COMES_BACK_ABOVE));
+    unit::y.set(buddy, (s16)(terrain::ground_under(buddy) - COMES_BACK_ABOVE));
     unit::speed_y.set(buddy, 0);
     unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::JUMPED);
 }
@@ -411,20 +407,17 @@ void lean_with_step(u32 buddy, s32 sign) {
     unit::lean.set(buddy, unit::LEAN_Z, (s16)(unit::lean(buddy, unit::LEAN_Z) + sign * way_z * STRENGTH));
 }
 
-void shape_picture(CPU* c, u32 buddy) {
-    if (unit::body_flags(buddy) & unit::PLANTED) return come_back(c, buddy);
+void shape_picture(u32 buddy) {
+    if (unit::body_flags(buddy) & unit::PLANTED) return come_back(buddy);
     lean_with_step(buddy, -1);
     for (const u32 axis : {unit::LEAN_X, unit::LEAN_Z, unit::LEAN_UP}) swing_back(buddy, axis);
     lean_with_step(buddy, 1);
 }
 
-// The zones of the match's rules it is in, the last first. The game has room to list two; from the third on they are
-// listed in the port's own place
+// The zones of the match's rules it is in, the last first
 void count_in_zones(CPU* c, u32 buddy) {
-    const StackRoom room(c, 2 * 4);
-    const u32 zones = room.address();
-    for (u32 left = call_game(c, ROUTINE_ZONES_AT, buddy + unit::POSITION, zones) & 0xFFFF; left; left--)
-        call_game(c, ROUTINE_COUNT_IN_ZONE, mem_read32(zone_here_place(zones, (left - 1) * 4)), buddy);
+    const std::vector<u32> zones = rules::zones_at(buddy + unit::POSITION);
+    for (auto zone = zones.rbegin(); zone != zones.rend(); ++zone) rules::count_unit(c, *zone, buddy);
 }
 
 // ---------------------------------------------------------------- the whole of it
@@ -447,13 +440,15 @@ void one_round(CPU* c, u32 buddy) {
     if (!(body & (unit::JUMPED | unit::ON_FOOT)) && !(unit::state_flags(buddy) & unit::CAUGHT))
         unit::body_flags.set(buddy, body | unit::JUMPED | unit::ON_FOOT);
     die_a_step(c, buddy);
-    for (const u32 routine : {ROUTINE_LIFE_STEP, ROUTINE_DIZZY_STEP, ROUTINE_THROWN_STEP}) call_game(c, routine, buddy);
+    unit_life_step(c, buddy);
+    unit_dizzy_step(c, buddy);
+    unit_thrown_step(c, buddy);
     if (mem_read32(BATTLE_WAITS)) {
         unit_look_while_waiting(c, buddy);
         return;
     }
     if (unit::effect_flags(buddy) & unit::TELEPORTS) return teleport_a_step(c, buddy);
-    slide_or_stand(c, buddy);
+    slide_or_stand(buddy);
     suffer_a_step(c, buddy);
 
     Buttons buttons = take_orders(c, buddy);
@@ -467,7 +462,7 @@ void one_round(CPU* c, u32 buddy) {
     step(c, buddy, buttons.held & unit::FIRE_BUTTON);
     move_body(c, buddy, moves, buttons.held);
     ride(buddy);
-    shape_picture(c, buddy);
+    shape_picture(buddy);
     count_in_zones(c, buddy);
 }
 

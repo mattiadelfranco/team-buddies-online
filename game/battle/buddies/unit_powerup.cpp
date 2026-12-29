@@ -5,20 +5,17 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/items/powerup_set.h"
 #include "game/battle/maths/random_numbers.h"
-#include "game/battle/memory/stack_room.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/ai/minds.h"
 #include "game/battle/items/toys.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/rules/rules.h"
 #include "units.h"
 #include <algorithm>
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_FIRST_SENSOR = ra(0x800EBC84u), ROUTINE_NEXT_SENSOR = ra(0x800EBCE8u);   // (-> where it keeps count, sensor::Mode) -> it, 0 none
-const u32 ROUTINE_COUNT_ITEM = ra(0x800ECCACu);      // (a sensor, an item): that has been taken
-const u32 ROUTINE_WARM = ra(0x80076714u);            // (a thing, degrees, 0): halfway from its warmth to that; a cold one becomes a block of ice
 const u32 ROUTINE_IS_IN_VIEW = ra(0x8008E7E8u);      // (-> a place) -> whether a player sees it
 const u32 POWERUP_COUNT = ra(0x800BFEF0u), POWERUPS = ra(0x800BFEF4u);   // the disc's table: -> its rows (powerup_row)
 const u32 SURPRISES = ra(0x800B29F8u);               // eight toys, a byte each: what a question mark can turn out to be
@@ -135,12 +132,10 @@ void heal_base(CPU* c, u32 buddy, u32 points) {
     say(c, buddy, GLAD_VOICE);
 }
 
-void freeze(CPU* c, u32 buddy) {
+void freeze(u32 buddy) {
     unit::speed_x.set(buddy, 0);
     unit::speed_z.set(buddy, 0);
-    for (u32 i = 0; i < 2; i++) {
-        call_game(c, ROUTINE_WARM, buddy, (u32)COLD);
-    }
+    for (u32 i = 0; i < 2; i++) bodies::go_halfway_to(buddy, COLD);
 }
 
 void drop_load(CPU* c, u32 buddy) {
@@ -219,7 +214,7 @@ bool take(CPU* c, u32 buddy, u32 its_toy, u32 strength) {
         break;
     case FROZEN:
         begin_powerup(buddy, its_toy, STEPS_OF_SIGN);
-        freeze(c, buddy);
+        freeze(buddy);
         say(c, buddy, SURPRISED_VOICE);
         break;
     case toy::GUN_FRENZY: case OTHER_FRENZY: case THIRD_FRENZY:
@@ -249,11 +244,8 @@ bool take(CPU* c, u32 buddy, u32 its_toy, u32 strength) {
 
 // ---------------------------------------------------------------- taking one
 // The rules of the level that count what players fetch
-void count_for_rules(CPU* c, u32 lying) {
-    StackRoom place(c, 8);                           // where the search keeps its count
-    for (u32 one = call_game(c, ROUTINE_FIRST_SENSOR, place.address(), sensor::ITEMS); one;
-         one = call_game(c, ROUTINE_NEXT_SENSOR, place.address(), sensor::ITEMS))
-        call_game(c, ROUTINE_COUNT_ITEM, one, lying);
+void count_for_rules(u32 lying) {
+    rules::each_sensor_of(sensor::ITEMS, [&](u32 one) { rules::count_item(one, lying); });
 }
 
 u32 toy_of_surprise() {
@@ -270,7 +262,7 @@ u32 strength_of(u32 number) {
 
 // lying: an item that is a power-up -> it has taken it
 bool unit_take_powerup(CPU* c, u32 buddy, u32 lying) {
-    if (is_players(buddy)) count_for_rules(c, lying);
+    if (is_players(buddy)) count_for_rules(lying);
     u32 taken = item::type(lying), its_toy = toy::row(taken);
     if (its_toy == QUESTION_MARK) {
         its_toy = toy_of_surprise();
