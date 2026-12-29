@@ -4,9 +4,12 @@
 // A function with a CPU* still calls a routine of the game by its address. It loses it with the last of those.
 #pragma once
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/things.h"
 #include "item_routines.h"
 
 namespace items {
+
+extern const Thing& ITEM;                               // the type of all of them (things.h)
 
 // ---- all of them (prepare, lay_down_the_levels and step_all are in item_routines.h: they take nothing)
 void begin_battle();                                    // as a battle is made ready: none lies there

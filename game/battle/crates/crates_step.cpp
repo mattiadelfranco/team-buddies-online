@@ -31,11 +31,9 @@ const u32 BLACK_CRATE = ra(0x80119C20u);          // -> the one in the battle, 0
 // Routines of the game that are called from here.
 const u32 GAME_SPECIAL_CRATES_STEP = ra(0x800EAA9Cu);   // (): the step of the crates that carry a mission's thing
 
-const u32 FREED_WITH_THE_REST = 3;                // for METHOD_END, as the game always asks it
-
 u32 crate_at(u32 place) { return crates_at() + place * crate::SIZE; }
 
-void give(CPU* c, u32 crate) { call_own(c, crate, METHOD_END, FREED_WITH_THE_REST); }
+void give(CPU* c, u32 crate) { end(c, crate, true); }
 
 // Takes the crate out of the battle when it is over. Gives whether it was.
 bool end_when_over(CPU* c, u32 crate) {
@@ -146,10 +144,10 @@ bool is_order_of_blue_pile(u32 order) {
 // Who carried the crate is gone: it flies out of the hands in some direction.
 void fly_from_lost_holder(CPU* c, u32 crate) {
     const u32 full_turn = 4096;
-    const u32 speed = 30;
-    const u32 speed_down = (u32)-60;
+    const s16 speed = 30;
+    const s16 speed_down = -60;
     crate::holder.set(crate, 0);
-    call_own(c, crate, METHOD_THROW, random_number() % full_turn, speed, speed_down);
+    fly_off(c, crate, (u16)(random_number() % full_turn), speed, speed_down);
 }
 } // namespace
 
