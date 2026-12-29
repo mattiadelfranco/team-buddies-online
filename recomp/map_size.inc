@@ -155,13 +155,6 @@
     {"ENG", 0x80096934u, "& 0x3Fu", "% (MAP_W)"},
     {"ENG", 0x80096944u, ">> 6", "/ (MAP_W)"},
     {"ENG", 0x80096954u, ">> 6", "/ (MAP_W)"},
-    // the blocks of all the views: added to, emptied, given back. The game's own two words, at 800C0444 and in the
-    // scratchpad, stay 0: nothing fills them any more, and what a menu left there must not come into a battle's memory
-    {"ENG", 0x800A5A48u, "mem_read32((c->r[7] + 124u))", "0u"},
-    {"ENG", 0x800A5A50u, "mem_read32((c->r[7] + 128u))", "0u"},
-    {"ENG", 0x800A5A5Cu, nullptr, "view_blocks::add_to_all_views();"},
-    {"ENG", 0x800A2F24u, nullptr, "view_blocks::forget_all_views();"},
-    {"ENG", 0x800A33C4u, nullptr, "view_blocks::give_all_views();"},
     // the choice of a level: its hill is in view wherever it is
     // the camera's place, kept off the one number the game cannot negate (ENG 800A2098)
     {"ENG", 0x800A21FCu, nullptr, "map_eye(c->r[2]);"},

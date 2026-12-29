@@ -640,7 +640,6 @@ extern bool g_gpu_flat2d;        // polygons being sent are the port's own 2D dr
 void view_match_step();          // rt_call: the match loop is about to run its next step
 void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
 void picture_for_rules(CPU* c);  // view_blocks.cpp: in place of the picture of a step, only what the rules need of it
-void view_blocks_only(CPU* c);   // view_blocks.cpp: in place of a view's scene, only which blocks of the map it sees
 bool bench_is_beside_effect(u32 where);   // two bytes of RAM (an offset) that the game fills by chance and nothing reads
 bool bench_leaves_out(u32 where);   // TB_BENCH_SKIP names this place of RAM (an offset): it holds when something happened, not what came of it
 void ours_report();              // ours_check.cpp: the game quits, what TB_OURS_CHECK found goes to the log
@@ -651,10 +650,14 @@ bool ours_start();               // ours.cpp: logs the families that run as the 
 void pad_tape();                 // pad_tape.cpp: TB_REC keeps every change of a pad in a file, TB_PLAY plays one (test harness)
 void pad_tape_step();            //   the match is about to run its next step: a change is told by the step it came at
 void pad_tape_args(int argc, char** argv); // the battle the command line asks for, for the file's head
-void view_build_begin(u32 view); // rt_call: around the two functions that build a view's primitives
-void view_build_end();
+// While a view is drawn: the packets written meanwhile are its own, and are left out where it is another player's
+struct OfOnlineView {
+    explicit OfOnlineView(u32 its_view);
+    ~OfOnlineView();
+    const u32 view, from;
+};
 bool view_list_begin();          // gpu_draw_list: true = ask view_packet() for each packet
-bool view_packet(u32 addr, u32* words, u32 n); // true = another player's view, do not draw; may move shared ones
+bool view_packet(u32 addr);      // true = another player's view, do not draw
 void view_list_end();
 void platform_set_title(const char* text);
 bool platform_pump_messages(); // window messages only; false once the user closed the window
