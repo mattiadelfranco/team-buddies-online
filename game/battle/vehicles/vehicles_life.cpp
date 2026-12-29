@@ -225,7 +225,7 @@ u32 create(CPU* c, u32 number, u32 place) {
 // What every vehicle begins with, of whatever species.
 u32 make(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     const u32 short_number = number & 0xFFFF;
-    lists::begin_thing(c, the_vehicle, true);
+    lists::begin_thing(the_vehicle, true);
     begin_as_a_unit(the_vehicle);
     vehicle::routines.set(the_vehicle, ANY_VEHICLE.mark);
 

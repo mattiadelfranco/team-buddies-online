@@ -44,6 +44,7 @@
 #include "game/recompiled/region.h"
 #include "game/console/psx.h"
 #include "game/platform/platform_common.h"
+#include "game/battle/items/items.h"
 #include "game/battle/map/ground_load.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/battle/memory/team_table.h"
@@ -385,9 +386,8 @@ void battle_pick(int teams, int most, bool more) {
     if (more && !g_battle_more) plog("six: the next battle has the extended limits\n");
     g_battle_more = more;
 }
-// GAME 800E4230: the battle's lists of units are about to be made (1), or unmade (0) where they were made
-void team_max_battle(u32 begins) {
-    if (!begins) return;
+// The battle's lists of units are about to be made
+void team_max_battle() {
     const int own = pack_team_max();
     g_team_max = s_team_max ? s_team_max : own ? own : tbmap::FEWEST_MEMBERS;
     if (g_team_max != tbmap::FEWEST_MEMBERS) plog("six: at most %d buddies a team in this battle\n", (int)g_team_max);
@@ -1127,8 +1127,7 @@ static void buddies(CPU* c) {
     u32 k = 0;
     while (k < items && mem_read32(item + k * 24 + 4) != 3) k++;
     if (!who || !team::alive(a_team) || k == items) return;
-    const u32 OPEN_ITEM = ra(0x800704B4u);   // (an item, a unit, -> where it stands)
-    call_game(c, OPEN_ITEM, item + k * 24, who | 0x80000000u, (who | 0x80000000u) + 8);
+    items::put(c, item + k * toy::SIZE, who | 0x80000000u, (who | 0x80000000u) + thing::POSITION);
     char s[96];
     int n = 0;
     for (int i = 0; i < teams() && n < 80; i++) n += snprintf(s + n, sizeof s - n, " %u%s", team::alive(team_at(i)), team::lost(team_at(i)) ? "g" : "");
@@ -1191,12 +1190,6 @@ void six_house(CPU* c) {                                                 // the 
     const BaseThings things = six_house(c->r[19], {c->r[20], c->r[22]});
     c->r[20] = things.house;
     c->r[22] = things.sign;
-}
-void six_crates(CPU* c) {                                                // ENG 8007057C (recomp/region_pal.inc)
-    const CrateRows rows = six_crate_rows({c->r[4], c->r[5], c->r[6]});
-    c->r[4] = rows.count;
-    c->r[5] = rows.first;
-    c->r[6] = rows.table;
 }
 void six_spawn(CPU* c) {                                                 // ENG 800707A0 (the same)
     c->r[17] = six_first_units(c->r[17], c->r[16]);

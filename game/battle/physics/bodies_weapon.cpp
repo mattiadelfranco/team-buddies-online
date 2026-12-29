@@ -5,12 +5,11 @@
 #include "game/battle/ai/minds.h"
 #include "game/battle/crates/crates.h"
 #include "game/battle/items/items.h"
-#include "game/recompiled/game_call.h"
+#include "game/battle/buddies/units.h"
 
 namespace bodies {
 namespace {
 
-const u32 ROUTINE_CHOOSE_MOVE = ra(0x8005B5FCu);     // (a unit, unit::UPPER or LEGS): the move that part of its body makes now
 constexpr u8 PICKS_NOTHING_UP = 15;                  // steps, from when it let one go
 
 // The unit still points to it: its next move looks at that
@@ -32,21 +31,17 @@ void drop_moves(CPU* c, u32 buddy) {
         unit::frame.set(buddy, part, -1);
         unit::walk.set(buddy, part, 0);
         unit::clip.set(buddy, part, 0);
-        call_game(c, ROUTINE_CHOOSE_MOVE, buddy, part);
+        unit_choose_move(c, buddy, part);
     }
 }
 
 // out: false when the weapon cannot be had
 bool take_new(CPU* c, u32 one, u32 number, bool is_used) {
-    const u32 ROUTINE_NEW_WEAPON = ra(0x80105BE0u);  // (the size of its record): a place for one
-    const u32 ROUTINE_MAKE_WEAPON = ra(0x8010474Cu); // (a record, whether the battle is to know of it): the weapon
-    const u32 ROUTINE_GIVE_WEAPON = ra(0x80105C20u); // (a weapon, who has it from now on)
-    const u32 ROUTINE_WEAPON_BECOMES = ra(0x80104A7Cu); // (a weapon, its type, whether it is a used one): 0 it could not
     const u32 WEAPON_TYPES = ra(0x8011A528u);        // for each number -> the weapon's type
-    const u32 the_weapon = call_game(c, ROUTINE_MAKE_WEAPON, call_game(c, ROUTINE_NEW_WEAPON, weapon::SIZE), 1);
+    const u32 the_weapon = weapons::make(c, weapons::take_place(), true);
     unit::in_hand.set(one, the_weapon);
-    call_game(c, ROUTINE_GIVE_WEAPON, the_weapon, one);
-    return call_game(c, ROUTINE_WEAPON_BECOMES, the_weapon, mem_read32(WEAPON_TYPES + number * 4), is_used);
+    weapons::give_to(the_weapon, one);
+    return weapons::become(c, the_weapon, mem_read32(WEAPON_TYPES + number * 4), is_used);
 }
 
 // Beside the unit, and flying on that way. `for_everyone`: whoever comes by may take it at once
@@ -95,7 +90,7 @@ u32 drop_weapon(CPU* c, u32 buddy, bool throws) {
     if (kind_of_thing(c, buddy) == KIND_UNIT)
         for (u32 part = 0; part < unit::PARTS; part++) {
             unit::busy_next.set(buddy, part, 0);
-            call_game(c, ROUTINE_CHOOSE_MOVE, buddy, part);
+            unit_choose_move(c, buddy, part);
         }
     end_weapon(c, buddy);
     unit::in_hand.set(buddy, 0);
@@ -128,10 +123,9 @@ void take_weapon(CPU* c, u32 one, u32 number, bool is_used, bool drops_old) {
 }
 
 void fire(CPU* c, u32 one) {
-    const u32 ROUTINE_MAY_FIRE = ra(0x80105A04u);    // (a weapon): whether it can shoot now
     const u32 the_weapon = unit::in_hand(one);
     if (!the_weapon) return;
-    if (call_game(c, ROUTINE_MAY_FIRE, the_weapon)) weapon::fires.set(the_weapon, 1);
+    if (weapons::may_fire(c, the_weapon)) weapon::fires.set(the_weapon, 1);
     come_in_sight(c, one);
 }
 
