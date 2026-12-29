@@ -1,0 +1,1080 @@
+# Which poses the moves of each type of unit go through (README.md)
+
+unit 0 AGENT19 buddy   # commando
+walk 0 4 15 19 buddy 1
+walk 20 24 35 41 buddy 1
+walk 90 94 105 109 buddy 1
+walk 45 49 60 64 own 1
+walk 225 231 248 254 buddy 1
+walk 0 4 15 19 buddy 1
+brake 42 49 buddy 1
+laden 70 79 buddy 0
+laden 110 114 buddy 0
+laden 115 119 buddy 0
+laden 120 123 buddy 0
+laden 124 129 buddy 0
+laden 130 133 buddy 0
+laden 134 139 buddy 0
+idle 0 29 own 0
+jump 50 59 buddy 0
+jump 60 69 buddy 0
+kick 140 144 buddy 0
+laden 80 89 buddy 0
+lookout 190 199 buddy 2048
+lookout 200 204 buddy 0
+order 165 184 buddy 0
+victory 65 106 own 0
+victory 107 156 own 0
+victory 157 196 own 0
+celebrate 157 196 own 0
+defeat 197 204 own 0
+defeat 205 214 own 2048
+defeat 215 235 own 0
+idle 236 244 own 0
+idle 245 259 own 2048
+idle 260 269 own 0
+lookout 190 194 own 0
+
+unit 1 AGENT0 buddy   # Buddy
+walk 0 4 15 19 own 1
+walk 20 24 35 41 own 1
+walk 90 94 105 109 own 1
+walk 205 209 220 224 own 1
+walk 225 231 248 254 own 1
+walk 0 4 15 19 own 1
+brake 42 49 own 1
+laden 70 79 own 0
+laden 110 114 own 0
+laden 115 119 own 0
+laden 120 123 own 0
+laden 124 129 own 0
+laden 130 133 own 0
+laden 134 139 own 0
+idle 145 164 own 0
+jump 50 59 own 0
+jump 60 69 own 0
+kick 140 144 own 0
+laden 80 89 own 2048
+lookout 190 199 own 2048
+lookout 200 204 own 0
+order 165 184 own 0
+victory 255 296 own 0
+victory 297 346 own 0
+victory 417 441 own 0
+celebrate 347 386 own 0
+defeat 387 397 own 0
+defeat 398 406 own 2048
+defeat 407 416 own 0
+idle 442 447 own 0
+idle 448 454 own 2048
+idle 455 459 own 0
+lookout 199 204 own 0
+
+unit 2 AGENT2 buddy
+walk 0 4 15 19 own 1
+walk 20 24 35 41 buddy 1
+walk 95 99 110 114 own 1
+walk 280 284 295 299 buddy 1
+walk 300 306 323 329 buddy 1
+walk 330 336 361 367 buddy 1
+brake 145 152 own 1
+laden 75 84 own 0
+laden 115 119 own 0
+laden 120 124 own 0
+laden 125 128 own 0
+laden 129 134 own 0
+laden 135 138 own 0
+laden 139 144 own 0
+idle 175 194 buddy 0
+jump 20 29 own 0
+jump 30 39 own 0
+kick 40 54 own 0
+kick 55 64 own 0
+kick 65 74 own 0
+laden 85 94 own 2048
+lookout 240 249 buddy 2048
+lookout 250 254 buddy 0
+sort_10 195 199 buddy 0
+jump 200 209 buddy 2048
+sort_10 210 214 buddy 0
+order 215 234 buddy 0
+order 265 279 buddy 0
+victory 368 409 buddy 0
+victory 410 459 buddy 0
+victory 530 554 buddy 0
+death 555 565 buddy 0
+death 566 575 buddy 0
+celebrate 153 175 own 0
+defeat 500 510 buddy 0
+defeat 511 519 buddy 2048
+defeat 520 529 buddy 0
+idle 580 584 buddy 0
+idle 585 592 buddy 2048
+idle 593 597 buddy 0
+
+unit 3 AGENT3 buddy   # medic
+walk 0 4 15 19 own 1
+walk 20 24 35 41 buddy 1
+walk 90 94 105 109 buddy 1
+walk 205 209 220 224 buddy 1
+walk 225 231 248 254 buddy 1
+walk 0 4 14 19 buddy 1
+brake 42 49 buddy 1
+laden 70 79 buddy 0
+laden 110 114 buddy 0
+laden 115 119 buddy 0
+laden 120 123 buddy 0
+laden 124 129 buddy 0
+laden 130 133 buddy 0
+laden 134 139 buddy 0
+idle 145 164 buddy 0
+jump 20 29 own 0
+jump 30 39 own 0
+kick 40 54 own 0
+kick 55 64 own 0
+laden 80 89 buddy 0
+lookout 190 199 buddy 0
+lookout 200 204 buddy 0
+order 165 184 buddy 0
+victory 255 296 buddy 0
+victory 297 346 buddy 0
+victory 417 441 buddy 0
+celebrate 347 386 buddy 0
+defeat 387 397 buddy 0
+defeat 398 406 buddy 0
+defeat 407 416 buddy 0
+idle 442 447 buddy 0
+idle 448 454 buddy 2048
+idle 455 459 buddy 0
+lookout 200 204 buddy 0
+
+unit 4 AGENT23 buddy   # stealth Buddy
+walk 0 4 15 19 buddy 1
+walk 20 24 35 41 buddy 1
+walk 90 94 105 109 buddy 1
+walk 205 209 220 224 buddy 1
+walk 225 231 248 254 buddy 1
+walk 0 4 15 19 buddy 1
+brake 42 49 buddy 1
+laden 70 79 buddy 0
+laden 110 114 buddy 0
+laden 115 119 buddy 0
+laden 120 123 buddy 0
+laden 124 129 buddy 0
+laden 130 133 buddy 0
+laden 134 139 buddy 0
+idle 145 164 buddy 0
+jump 50 59 buddy 0
+jump 60 69 buddy 0
+kick 140 144 buddy 0
+laden 80 89 buddy 0
+lookout 190 199 buddy 2048
+lookout 200 204 buddy 0
+order 165 184 buddy 0
+victory 255 296 buddy 0
+victory 297 346 buddy 0
+victory 417 441 buddy 0
+celebrate 0 38 own 0
+defeat 387 397 buddy 0
+defeat 398 406 buddy 2048
+defeat 407 416 buddy 0
+idle 442 447 buddy 0
+idle 448 454 buddy 2048
+idle 455 459 buddy 0
+lookout 190 199 buddy 0
+
+unit 5 AGENT24 buddy   # super Buddy
+walk 21 26 39 43 own 1
+walk 20 24 35 41 buddy 1
+walk 90 94 105 109 buddy 1
+walk 205 209 220 224 buddy 1
+walk 225 231 248 254 buddy 1
+walk 0 4 15 19 buddy 1
+walk 44 54 65 91 own 1
+walk 142 156 167 193 own 1
+brake 42 49 buddy 1
+laden 70 79 buddy 0
+laden 110 114 buddy 0
+laden 115 119 buddy 0
+laden 120 123 buddy 0
+laden 124 129 buddy 0
+laden 130 133 buddy 0
+laden 134 139 buddy 0
+jump 50 59 buddy 0
+jump 60 69 buddy 0
+kick 55 64 own 0
+kick 43 44 own 0
+kick 126 141 own 0
+idle 92 197 own 0
+idle 98 101 own 2048
+idle 102 107 own 0
+idle 108 114 own 0
+idle 115 120 own 2048
+idle 121 125 own 0
+laden 197 207 own 2048
+lookout 190 199 buddy 2048
+lookout 200 204 buddy 0
+order 165 184 buddy 0
+victory 417 441 buddy 0
+defeat 387 397 buddy 0
+defeat 398 406 buddy 2048
+defeat 407 416 buddy 0
+lookout 190 194 buddy 0
+
+unit 6 like 1
+
+unit 7 like 1
+
+unit 8 like 1
+
+unit 9 like 1
+
+unit 10 like 1
+
+unit 11 like 1
+
+unit 12 like 1
+
+unit 13 AGENT9 animal   # penguin
+walk 0 5 16 20 own 1
+walk 0 5 16 20 own 1
+brake 0 5 own 1
+jump 21 30 own 0
+jump 31 38 own 0
+kick 39 53 own 0
+kick 0 0 own 0
+kick 39 53 own 0
+idle 53 80 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+death 81 131 own 0
+sort_10 21 38 own 0
+
+unit 14 AGENT8 other   # polar bear
+walk 0 10 35 44 own 1
+walk 45 54 71 80 own 1
+brake 0 10 own 1
+jump 81 90 own 0
+jump 91 104 own 0
+kick 105 144 own 0
+kick 321 350 own 0
+kick 105 144 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 145 152 own 0
+idle 153 167 own 2048
+idle 168 209 own 0
+idle 210 238 own 0
+idle 0 1 own 0
+idle 0 1 own 0
+idle 239 247 own 0
+idle 248 308 own 2048
+idle 309 320 own 0
+death 351 409 own 0
+sort_10 81 104 own 0
+idle 145 152 own 0
+idle 153 167 own 2048
+idle 168 209 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+
+unit 15 AGENT10 animal   # lion
+walk 0 10 31 40 own 1
+walk 0 0 0 0 own 1
+brake 0 0 own 1
+jump 41 45 own 0
+jump 46 51 own 0
+kick 52 61 own 0
+kick 62 80 own 0
+laden 126 165 own 0
+idle 81 96 own 0
+idle 97 116 own 2048
+idle 117 125 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 166 173 own 0
+idle 174 190 own 2048
+idle 191 215 own 0
+idle 0 1 own 0
+idle 0 1 own 2048
+idle 0 1 own 0
+idle 0 1 own 0
+idle 0 1 own 2048
+idle 0 1 own 0
+death 216 237 own 0
+sort_10 41 51 own 0
+
+unit 16 like 1
+
+unit 17 AGENT11 animal   # ram
+walk 0 5 26 30 own 1
+walk 31 35 46 52 own 1
+brake 0 5 own 1
+jump 53 58 own 0
+jump 59 64 own 0
+kick 76 85 own 0
+kick 86 95 own 0
+kick 136 146 own 0
+idle 96 101 own 0
+idle 102 121 own 2048
+idle 122 135 own 0
+idle 147 153 own 0
+idle 154 157 own 2048
+idle 158 160 own 0
+idle 161 164 own 0
+idle 165 168 own 2048
+idle 169 176 own 0
+idle 65 75 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+death 177 215 own 0
+sort_10 65 75 own 0
+
+unit 18 AGENT12 other   # monkey
+walk 0 10 27 36 own 1
+walk 0 10 27 36 own 1
+walk 245 246 267 275 own 1
+brake 0 0 own 1
+jump 37 55 own 0
+jump 56 72 own 0
+kick 0 0 own 0
+kick 261 295 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 73 84 own 0
+idle 85 96 own 2048
+idle 97 123 own 0
+idle 124 143 own 0
+idle 144 163 own 2048
+idle 164 179 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+death 296 341 own 0
+sort_10 37 72 own 0
+laden 180 200 own 0
+laden 110 114 buddy 0
+laden 115 119 buddy 0
+laden 120 123 buddy 0
+laden 124 129 buddy 0
+laden 130 133 buddy 0
+laden 134 139 buddy 0
+laden 206 206 own 0
+
+unit 19 AGENT6 animal   # camel
+walk 0 10 31 37 own 1
+walk 0 10 31 37 own 1
+brake 0 0 own 1
+jump 37 43 own 0
+jump 44 49 own 0
+kick 0 0 own 0
+kick 145 173 own 0
+kick 0 0 own 0
+idle 50 58 own 0
+idle 59 78 own 2048
+idle 79 88 own 0
+idle 89 103 own 0
+idle 104 110 own 2048
+idle 111 119 own 0
+idle 120 130 own 0
+idle 131 134 own 2048
+idle 135 144 own 0
+idle 174 188 own 0
+idle 189 204 own 2048
+idle 205 209 own 0
+idle 0 1 own 0
+idle 0 1 own 2048
+idle 0 1 own 0
+idle 0 1 own 0
+idle 0 1 own 2048
+idle 0 1 own 0
+death 210 243 own 0
+sort_10 37 49 own 0
+
+unit 20 AGENT13 animal   # bull
+walk 0 14 41 50 own 1
+walk 0 14 41 50 own 1
+brake 0 0 own 1
+jump 52 70 own 0
+jump 71 79 own 0
+kick 80 93 own 0
+kick 94 111 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 112 117 own 0
+idle 118 137 own 2048
+idle 138 147 own 0
+idle 148 169 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+death 170 196 own 0
+sort_10 53 79 own 0
+
+unit 21 AGENT17 animal   # horse
+walk 0 5 26 30 own 1
+walk 49 52 62 65 own 1
+brake 0 0 own 1
+jump 66 70 own 0
+jump 71 76 own 0
+kick 77 90 own 0
+kick 91 99 own 0
+kick 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+death 201 242 own 0
+sort_10 66 76 own 0
+
+unit 22 AGENT5 animal   # pig
+walk 0 8 33 40 own 1
+walk 0 8 33 40 own 1
+brake 0 0 own 1
+jump 41 51 own 0
+jump 52 62 own 0
+kick 0 0 own 0
+kick 0 0 own 0
+kick 0 0 own 0
+idle 63 70 own 0
+idle 71 90 own 2048
+idle 91 100 own 0
+idle 101 104 own 0
+idle 105 112 own 2048
+idle 113 117 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 1 own 0
+idle 0 0 own 0
+idle 118 135 own 0
+idle 136 160 own 2048
+idle 161 182 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+death 183 209 own 0
+sort_10 41 62 own 0
+
+unit 23 AGENT16 animal   # lizard
+walk 0 6 19 24 own 1
+walk 0 6 19 24 own 1
+brake 0 0 own 1
+jump 24 30 own 0
+jump 31 34 own 0
+kick 0 0 own 0
+kick 0 0 own 0
+kick 0 0 own 0
+idle 45 52 own 0
+idle 53 72 own 2048
+idle 73 80 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 35 44 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+death 81 115 own 0
+sort_10 24 34 own 0
+
+unit 24 AGENT18 animal   # seal
+brake 0 0 own 1
+
+unit 25 AGENT28 other   # grizzly
+walk 0 10 35 44 own 1
+walk 45 54 71 80 own 1
+brake 0 10 own 1
+jump 81 90 own 0
+jump 91 104 own 0
+kick 105 144 own 0
+kick 239 268 own 0
+kick 105 144 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 145 152 own 0
+idle 153 167 own 2048
+idle 168 209 own 0
+idle 210 238 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+death 330 387 own 0
+sort_10 81 104 own 0
+idle 269 303 own 0
+idle 304 313 own 2048
+idle 314 329 own 0
+
+unit 26 AGENT4 animal   # dog
+walk 0 5 18 22 own 1
+walk 0 5 18 22 own 1
+brake 0 5 own 1
+jump 23 25 own 0
+jump 26 32 own 0
+kick 33 48 own 0
+kick 0 0 own 0
+kick 0 0 own 0
+idle 61 72 own 0
+idle 73 92 own 2048
+idle 93 105 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 106 113 own 0
+idle 114 117 own 2048
+idle 118 125 own 0
+idle 49 52 own 0
+idle 53 56 own 2048
+idle 57 60 own 0
+idle 126 187 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+death 188 226 own 0
+sort_10 23 32 own 0
+
+unit 27 AGENT7 animal   # cat
+walk 0 6 19 23 own 1
+walk 0 6 19 23 own 1
+brake 0 6 own 1
+jump 24 40 own 0
+jump 41 45 own 0
+kick 81 93 own 0
+kick 94 104 own 2048
+kick 105 118 own 0
+idle 189 214 own 0
+idle 215 234 own 2048
+idle 235 250 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 1 own 2048
+idle 0 1 own 0
+idle 46 60 own 0
+idle 61 70 own 2048
+idle 71 80 own 0
+idle 119 188 own 0
+idle 0 0 own 2048
+idle 141 210 own 0
+idle 251 256 own 0
+idle 257 268 own 2048
+idle 269 273 own 0
+death 274 312 own 0
+sort_10 31 45 own 0
+
+unit 28 AGENT15 animal   # bird
+brake 0 0 own 1
+
+unit 29 AGENT14 animal   # elephant
+brake 0 0 own 1
+
+unit 30 like 1
+
+unit 31 AGENT1 buddy   # cyborg
+walk 0 4 21 26 own 1
+walk 27 31 42 48 own 1
+walk 97 101 112 116 own 1
+walk 205 209 220 224 buddy 1
+walk 225 231 248 254 buddy 1
+walk 0 4 15 19 buddy 1
+brake 49 57 own 1
+laden 77 86 own 0
+laden 117 122 own 0
+laden 123 126 own 0
+laden 127 131 own 0
+laden 132 136 own 0
+laden 137 141 own 0
+laden 142 146 own 0
+idle 177 197 own 0
+jump 57 66 own 0
+jump 67 76 own 0
+kick 147 156 own 0
+laden 87 96 own 0
+lookout 190 199 buddy 2048
+lookout 200 204 buddy 0
+order 165 184 buddy 0
+victory 255 296 buddy 0
+victory 297 346 buddy 0
+victory 417 441 buddy 0
+celebrate 218 249 own 0
+defeat 177 197 own 0
+defeat 177 197 own 0
+defeat 177 197 own 0
+idle 198 199 own 0
+idle 199 216 own 2048
+idle 216 217 buddy 0
+lookout 190 199 buddy 0
+
+unit 32 AGENT20 animal   # sheep
+walk 0 5 26 30 own 1
+walk 0 5 26 30 own 1
+brake 0 0 own 1
+jump 31 36 own 0
+jump 37 42 own 0
+kick 0 0 own 0
+kick 0 0 own 0
+kick 0 0 own 0
+idle 54 59 own 0
+idle 60 79 own 2048
+idle 80 93 own 0
+idle 94 100 own 0
+idle 101 115 own 2048
+idle 116 118 own 0
+idle 0 0 own 0
+idle 0 0 own 2048
+idle 0 0 own 0
+idle 43 53 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+death 119 155 own 0
+sort_10 31 42 own 0
+
+unit 33 AGENT22 buddy   # ninja
+walk 0 3 16 19 own 1
+walk 20 24 35 41 buddy 1
+walk 90 94 105 109 buddy 1
+walk 205 209 220 224 buddy 1
+walk 225 231 248 254 buddy 1
+walk 0 4 15 19 buddy 1
+brake 42 49 buddy 1
+laden 70 79 buddy 0
+laden 110 114 buddy 0
+laden 115 119 buddy 0
+laden 120 123 buddy 0
+laden 124 129 buddy 0
+laden 130 133 buddy 0
+laden 134 139 buddy 0
+idle 145 164 buddy 0
+jump 20 29 own 0
+jump 30 39 own 0
+kick 40 49 own 0
+kick 50 59 own 0
+kick 60 74 own 0
+laden 80 89 buddy 0
+lookout 190 199 buddy 0
+lookout 200 204 buddy 0
+order 165 184 buddy 0
+victory 255 296 buddy 0
+victory 297 346 buddy 0
+victory 417 441 buddy 0
+celebrate 83 119 own 0
+defeat 387 397 buddy 0
+defeat 398 406 buddy 0
+defeat 407 416 buddy 0
+idle 442 447 buddy 0
+idle 448 454 buddy 2048
+idle 455 459 buddy 0
+lookout 190 199 buddy 0
+
+unit 34 AGENT21 buddy   # ghost
+walk 30 39 100 109 own 1
+walk 110 119 180 189 own 1
+brake 0 0 own 1
+idle 251 270 own 0
+jump 50 59 buddy 0
+jump 60 69 buddy 0
+kick 271 276 own 0
+kick 277 286 own 2048
+kick 287 290 own 0
+lookout 296 305 own 2048
+lookout 306 311 own 0
+sort_10 50 69 buddy 0
+death 442 459 buddy 0
+celebrate 191 250 own 0
+defeat 387 397 buddy 0
+defeat 398 406 buddy 0
+defeat 407 416 buddy 0
+
+unit 35 like 1
+
+unit 36 AGENT0 animal   # Buddy
+
+unit 37 AGENT0 animal   # Buddy
+
+unit 38 AGENT0 animal   # Buddy
+
+unit 39 AGENT0 animal   # Buddy
+
+unit 40 AGENT0 animal   # Buddy
+
+unit 41 AGENT0 animal   # Buddy
+
+unit 42 AGENT0 animal   # Buddy
+
+unit 43 AGENT0 animal   # Buddy
+brake 0 0 own 1
+
+unit 44 like 1
+
+unit 45 AGENT6 animal   # camel
+walk 0 10 31 37 own 1
+walk 0 10 31 37 own 1
+brake 0 0 own 1
+jump 37 43 own 0
+jump 44 49 own 0
+kick 0 0 own 0
+kick 145 173 own 0
+kick 0 0 own 0
+idle 50 58 own 0
+idle 59 78 own 2048
+idle 79 88 own 0
+idle 89 103 own 0
+idle 104 110 own 2048
+idle 111 119 own 0
+idle 120 130 own 0
+idle 131 134 own 2048
+idle 135 144 own 0
+idle 174 188 own 0
+idle 189 204 own 2048
+idle 205 209 own 0
+idle 0 1 own 0
+idle 0 1 own 0
+idle 0 1 own 0
+idle 0 1 own 0
+idle 0 1 own 0
+idle 0 1 own 0
+death 210 243 own 0
+sort_10 37 49 own 0
+
+unit 46 like 1
+
+unit 47 AGENT27 buddy   # boss of the Mad Mechs
+walk 0 4 15 19 buddy 1
+walk 20 24 35 41 buddy 1
+walk 90 94 105 109 buddy 1
+walk 280 284 295 299 buddy 1
+walk 300 306 323 329 buddy 1
+walk 330 336 361 367 buddy 1
+brake 0 0 own 1
+death 0 39 own 0
+
+unit 48 like 1
+
+unit 49 AGENT25 animal   # dog with a bomb
+walk 0 5 18 22 own 1
+walk 0 5 18 22 own 1
+brake 0 0 own 1
+brake 0 0 own 1
+brake 0 0 own 1
+brake 0 0 own 1
+jump 23 25 own 0
+jump 26 32 own 0
+kick 33 48 own 0
+kick 0 0 own 0
+kick 0 0 own 0
+idle 61 72 own 0
+idle 73 92 own 2048
+idle 93 105 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 106 113 own 0
+idle 114 117 own 2048
+idle 118 125 own 0
+idle 49 52 own 0
+idle 53 56 own 2048
+idle 57 60 own 0
+idle 126 187 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+death 188 225 own 0
+sort_10 23 32 own 0
+
+unit 50 AGENT4 animal   # dog
+walk 0 5 18 22 own 1
+walk 0 5 18 22 own 1
+brake 0 0 own 1
+jump 23 25 own 0
+jump 26 32 own 0
+kick 33 48 own 0
+kick 0 0 own 0
+kick 0 0 own 0
+idle 61 72 own 0
+idle 73 92 own 2048
+idle 93 105 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 106 113 own 0
+idle 114 117 own 2048
+idle 118 125 own 0
+idle 49 52 own 0
+idle 53 56 own 2048
+idle 57 60 own 0
+idle 126 187 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+death 188 226 own 0
+sort_10 23 32 own 0
+
+unit 51 like 1
+
+unit 52 like 1
+
+unit 53 like 1
+
+unit 54 AGENT26 animal   # Hooley
+walk 0 10 31 37 own 1
+walk 38 42 55 58 own 1
+brake 0 0 own 1
+jump 59 65 own 0
+jump 66 70 own 0
+idle 71 79 own 0
+idle 80 99 own 2048
+idle 100 109 own 0
+idle 110 117 own 0
+idle 118 126 own 2048
+idle 127 129 own 0
+death 130 160 own 0
+sort_10 59 70 own 0
+
+unit 55 AGENT10 animal   # lion
+walk 0 10 31 40 own 1
+walk 0 0 0 0 own 1
+brake 0 0 own 1
+brake 0 0 own 1
+brake 0 0 own 1
+brake 0 0 own 1
+brake 0 0 own 1
+brake 0 0 own 1
+brake 0 0 own 1
+brake 0 0 own 1
+jump 41 45 own 0
+jump 46 51 own 0
+kick 52 61 own 0
+kick 62 80 own 0
+laden 126 165 own 0
+idle 81 96 own 0
+idle 97 116 own 2048
+idle 117 125 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 166 173 own 0
+idle 174 190 own 2048
+idle 191 215 own 0
+jump 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+death 216 237 own 0
+sort_10 41 51 own 0
+
+unit 56 like 1
+
+unit 57 like 1
+
+unit 58 AGENT5 animal   # pig
+walk 0 8 33 40 own 1
+walk 0 8 33 40 own 1
+brake 0 0 own 1
+brake 0 0 own 1
+jump 41 51 own 0
+jump 52 62 own 0
+kick 0 0 own 0
+kick 0 0 own 0
+kick 0 0 own 0
+idle 63 70 own 0
+idle 71 90 own 2048
+idle 91 100 own 0
+idle 101 104 own 0
+idle 105 112 own 2048
+idle 113 117 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 118 135 own 0
+idle 136 160 own 2048
+idle 161 182 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+death 183 209 own 0
+sort_10 41 62 own 0
+
+unit 59 AGENT9 animal   # penguin
+walk 0 5 16 20 own 1
+walk 0 5 16 20 own 1
+brake 0 0 own 1
+jump 21 30 own 0
+jump 31 38 own 0
+kick 39 53 own 0
+kick 0 0 own 0
+kick 39 53 own 0
+idle 53 80 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+death 81 131 own 0
+sort_10 21 38 own 0
+
+unit 60 AGENT20 animal   # sheep
+walk 0 5 26 30 own 1
+walk 0 5 26 30 own 1
+brake 0 0 own 1
+jump 31 36 own 0
+jump 37 42 own 0
+kick 0 0 own 0
+kick 0 0 own 0
+kick 0 0 own 0
+idle 54 59 own 0
+idle 60 79 own 0
+idle 80 93 own 0
+idle 94 100 own 0
+idle 101 115 own 0
+idle 116 118 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+death 119 155 own 0
+sort_10 31 42 own 0
+
+unit 61 AGENT4 animal   # dog
+walk 0 5 18 22 own 1
+walk 0 5 18 22 own 1
+brake 0 0 own 1
+jump 23 25 own 0
+jump 26 32 own 0
+kick 33 48 own 0
+kick 0 0 own 0
+kick 0 0 own 0
+idle 61 72 own 0
+idle 73 92 own 2048
+idle 93 105 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 106 113 own 0
+idle 114 117 own 2048
+idle 118 125 own 0
+idle 49 52 own 0
+idle 53 56 own 2048
+idle 57 60 own 0
+idle 126 187 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+idle 0 0 own 0
+death 188 226 own 0
+sort_10 23 32 own 0

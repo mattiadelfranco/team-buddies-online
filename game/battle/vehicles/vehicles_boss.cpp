@@ -20,6 +20,7 @@
 #include "game/battle/maths/matrices.h"
 #include "game/battle/memory/unit_places.h"
 #include "game/battle/map/ground.h"
+#include "game/data/animations.h"
 #include "game/data/vehicle_numbers.h"
 #include "vehicles.h"
 #include <algorithm>
@@ -36,7 +37,6 @@ using shots::write_vector;
 
 namespace {
 
-const u32 POSES_AT = ra(0x8011A51Cu);             // -> the file of its poses
 const u32 UNIT_TYPES = ra(0x80119B00u);           // -> the numbers of each type of unit (unit_type)
 const u32 CLOCK = ra(0x800BDF9Cu);                // milliseconds
 const u32 SCENERY_LIST = ra(0x800BB40Cu), SCENERY_COUNT = ra(0x800BE000u);   // -> the first of the level's scenery; s16
@@ -551,7 +551,8 @@ void step_legs_of_boss(CPU* c, u32 the_boss) {
         const u32 move = LEGS_OF_BOSS.moves(the_boss, part);
         LEGS_OF_BOSS.step(the_boss, part);
         if (part == walker::KICKING_LEG && move == walker::STANDS) continue;     // that leg does as the other move has it
-        figures::pose_bones(mem_read32(POSES_AT), LEGS_OF_BOSS.frame(the_boss, part), poses_of(the_boss), vehicle_numbers().boss_parts[move]);
+        static const u32 ANIMATION = animations::number_of("BADDIE_BOSS");
+        figures::pose_bones(ANIMATION, LEGS_OF_BOSS.frame(the_boss, part), poses_of(the_boss), vehicle_numbers().boss_parts[move]);
     }
     const u32 driver = vehicle::driver(the_boss);
     if (driver && unit::goal_unit(driver)) turn_to_goal(the_boss);

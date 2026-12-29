@@ -18,8 +18,8 @@ using maths::random_number, maths::Vector;
 const u32 UNIT_TYPE_COUNT = ra(0x80119AF4u), UNIT_TYPES = ra(0x80119B00u);   // u32; -> each kind of unit (unit_type), 0 none
 inline u32 unit_type_of(u32 number) { return mem_read32(UNIT_TYPES + number * 4); }
 
-// The numbers of the pose files in memory at which these begin
-const u32 FIRST_UNIT_POSES = ra(0x800BCB1Cu);      // those of the moves file
+// The places among the animations of the battle at which these begin
+const u32 FIRST_UNIT_POSES = ra(0x800BCB1Cu);      // those of the units
 const u32 FIRST_WEAPON_POSES = ra(0x800BCB24u);
 
 inline void copy_words(u32 to, u32 from, u32 bytes) {
@@ -35,14 +35,14 @@ void put_picture(u32 part, thing_pictures::Number picture);   // on a part of a 
 // ---- the lists of all clips and gaits (models_clips.cpp)
 void forget_lists();                               // the game's code comes into memory: they have no rows yet
 void lay_out_lists();                              // a battle begins: all are free,
-void make_room();                                  // and there is memory for them. No pose file is there yet
+void make_room();                                  // and there is memory for them. No animation is there yet
 u32 take_clip();                                   // -> one that was free, with nothing after it
 u32 take_gait();
 void free_gait(u32 one);
 
 // ---- the moves of the kinds of unit (models_moves.cpp)
-void read_moves(u32 file);                         // moves_file
-void finish_moves();                               // once the pose files and the types of weapons are there
+void read_moves();                                 // animations::moves_of
+void finish_moves();                               // once the animations and the types of weapons are there
 void show_order(u32 order, u32 one);               // the unit shows that it takes the order with that number
 
 } // namespace models
