@@ -36,6 +36,9 @@ u32 people_of_colour(u32 colour);
 // What who fires a type of shot says of a hit (shot_type::voice)
 u32 voice_of_shot(u32 type);
 
+void load(CPU* c);                                   // those this battle needs. None is being played yet
+void unload();                                       // a battle is left, and its sounds are not needed any more
+
 // A sound by its number in the list of all that the battle loaded (loaded_sound), with the loudness it has in the end
 u32 play_loaded(s32 number, u32 position, s16 loudness);
 
