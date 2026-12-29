@@ -1,8 +1,9 @@
 // hd_words.cpp - what a battle writes over the picture - READY, GO, YOU WIN and YOU LOSE, the
 // rows of kills, points and awards, PRESS X TO CONTINUE - in the port's letters.
 //
-// A view's big word (big_word.cpp), the table of the results (hud_results.cpp) and the numbers over things of the world
-// (scene_numbers.h) are read from the records as the view begins, and drawn with the view. The rest, PRESS X (ENG 800A2EF0) and the like, is written by the game's routines, which are hooked
+// A view's big word (big_word.cpp), the table of the results (hud_results.cpp), the text at the foot of the screen and the numbers
+// over things of the world (scene_numbers.h) are read from the records as the view begins, and drawn with the view. The rest, PRESS X
+// (ENG 800A2EF0) and the like, is written by the game's routines, which are hooked
 // (recomp/region_pal.inc): a text with SYS 80042490, a number with ENG 80094480. What they are asked for is kept with the span
 // of RAM their packets went to; the packets are left out of the list that holds them, and the same words are drawn over its
 // picture. Everything here only reads the game's memory.
@@ -37,6 +38,10 @@ const float SX = 1440 / 640.f, SY = 1080 / 256.f; // units (1080: the picture's 
 u32 prim_pos() { return mem_read32(mem_read32(DRAW_BUF)) & RAM_MASK; }
 
 const u32 LINE_FONT = ra(0x800C0450u);                // -> the letters its lines are written in
+
+const u32 MESSAGE = ra(0x800C0498u);                  // -> the text at the foot of the screen, 0 none
+const u32 MESSAGE_BOX = ra(0x800C0454u);              // screen_box: where it stands
+const u32 BUTTONS_CHOSEN = ra(0x800C04B4u);           // the player's choice of buttons, for the texts that name one
 
 const float PROMPT_FOOT = 228; // online, the middle of the results' button line
 
@@ -79,7 +84,7 @@ void place(Word& w, u32 view) {
     if (w.at[2] <= 0 || w.at[3] <= 0) w.at[0] = w.at[1] = 0, w.at[2] = w.at[3] = 1;
 }
 
-bool writing() { return s_at != HD_AT_NONE && !hud_src_open(); }
+bool writing() { return s_at != HD_AT_NONE; }
 float fade(u32 rgb) { return std::min(1.f, (float)std::max({rgb & 255, rgb >> 8 & 255, rgb >> 16 & 255}) / 0x7F); }
 
 // the lines of one of the game's texts
@@ -156,6 +161,15 @@ void add_results(std::vector<Word>& to, u32 a_view, u32 its_picture) {
     for (const ResultsNumber& n : table.numbers) to.push_back(number_word(n.value, n.x, n.y, n.colour, its_picture));
 }
 
+void add_message(std::vector<Word>& to, u32 its_picture) {
+    constexpr int FROM_LEFT = 16, FROM_TOP = 8, LOWEST = 300;
+    constexpr u32 ITS_OWN_COLOUR = 0x808080;
+    const u32 text = mem_read32(MESSAGE);
+    if (!text) return;
+    const int x = screen_box::left(MESSAGE_BOX) + FROM_LEFT, y = screen_box::top(MESSAGE_BOX) + FROM_TOP;
+    add_text(to, {mem_read32(LINE_FONT), x, y, text, 0, LOWEST, ITS_OWN_COLOUR}, mem_read32(BUTTONS_CHOSEN), false, its_picture);
+}
+
 } // namespace
 
 void hd_word_place(int at, u32 view) {
@@ -217,6 +231,7 @@ void hd_words_view_begins(int number, u32 a_view, u32 its_picture) {
     OfView of{number, {}};
     add_big_word(of.words, a_view, its_picture);
     if (results_are_shown(a_view)) add_results(of.words, a_view, its_picture);
+    add_message(of.words, its_picture);
     for (const NumberOver& n : s_over_things) {
         of.words.push_back(number_word(n.value, (int)n.x, (int)n.y, n.colour, its_picture));
         of.words.back().world = true;

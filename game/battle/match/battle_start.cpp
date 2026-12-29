@@ -77,7 +77,6 @@ void write_next_battle(const BattleSetup& battle, int players, const std::vector
 
 void battle::wait_for_next(CPU* c) {
     platform_restart_shown();
-    platform_loading_reset();                        // the wait goes at normal pace: no picture tells that the reading is over
     if (netplay_active()) session_battle_start(c);
     else offline_battle_start(c);
 }

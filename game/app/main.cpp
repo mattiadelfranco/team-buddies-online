@@ -12,6 +12,7 @@
 #include "game/platform/platform_common.h"
 #include "game/console/psx.h"
 #include "game/data/disc_files.h"
+#include "game/battle/sounds/heard.h"
 #include "game/battle/weapons/weapon_set.h"
 #include "game/hd/buddies/buddy_pack.h"
 #include "game/renderer/texpack.h"
@@ -118,6 +119,8 @@ static void machine_reset(const std::vector<u8>& exe) {
     gte_init();
     gpu_power_on();
     spu_init();
+    sounds_silence();
+    music::stop();
     mdec_init();
     cd_init();
     bios_init();
@@ -130,6 +133,15 @@ static void machine_reset(const std::vector<u8>& exe) {
     plog("soft reset: game restarted\n");
 }
 
+// --check-graphics: can battles be drawn on this PC? The launcher asks before the player starts one, and the code that would
+// draw it answers: a window nobody sees, the graphics card and the renderer. No disc is needed
+[[noreturn]] static void check_graphics(int argc, char** argv) {
+    gpu_init();
+    launcher_link_start(argc, argv);
+    if (!platform_init() || !renderer_create_hardware(gpu_vram())) graphics_end(EXIT_NO_GRAPHICS, "no hardware renderer starts");
+    plat_exit(0);
+}
+
 int main(int argc, char** argv) {
 #ifndef _WIN32
     signal(SIGPIPE, SIG_IGN); // before any thread sends (sends use MSG_NOSIGNAL on Linux; macOS has no such flag)
@@ -139,14 +151,19 @@ int main(int argc, char** argv) {
 #ifdef TB_ENGINE
     module_load();
 #endif
-    // the launcher's map pictures may be made while a game runs: not in its log, and the settings are only read
-    bool pictures = false;
-    for (int i = 1; i < argc; i++)
+    // what the launcher asks may come while a game runs: not in its log, and the settings are only read
+    bool pictures = false, graphics = false;
+    for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--map-pictures")) pictures = true;
+        if (!strcmp(argv[i], "--check-graphics")) graphics = true;
+    }
     if (pictures) g_log_path = g_base_dir + "mappics.log";
+    if (graphics) g_log_path = g_base_dir + "graphics.log";
     g_ini_path = getenv("TB_INI") ? std::string(getenv("TB_INI")) : g_base_dir + "teambuddies.ini";
     const std::string& ini = g_ini_path;
     settings_load(ini);
+    if (const char* r = getenv("TB_RENDERER"); r && !strcmp(r, "software")) g_settings.renderer = 0; // tests on a machine without a graphics card
+    if (graphics) check_graphics(argc, argv);
     if (g_settings.ai_disk_cache_clear && !pictures) { // once: the switch saved back as false
         ai_up::clear_disk();
         g_settings.ai_disk_cache_clear = false;
@@ -231,7 +248,7 @@ int main(int argc, char** argv) {
     g_renderer = renderer_create_hardware(gpu_vram());
     if (!g_renderer) {
         if (g_settings.renderer == 1) graphics_end(EXIT_NO_GRAPHICS, "no hardware renderer starts");
-        g_renderer = renderer_create_software(gpu_vram()); // renderer = software: the test runs of machines without a card
+        g_renderer = renderer_create_software(gpu_vram()); // TB_RENDERER=software: the test runs of machines without a card
     } else if (settings_hd(g_settings)) hd_buddy_ahead();
     netplay_start(argc, argv, exe); // --host / --join ...: the waiting room opens while the game boots
     discord_start(argc, argv);

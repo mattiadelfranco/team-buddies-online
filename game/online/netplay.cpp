@@ -93,6 +93,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include "game/platform/platform_common.h"
 #include "shared/files.h"
 #include "match_pieces.h"
+#include "game/battle/match/loading_progress.h"
 #include "game/battle/match/match_turn.h"
 #include "online_battle.h"
 #include "pack_bytes.h"
@@ -293,7 +294,12 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 128: the teams from the ninth on have colours of their own (shared/team_colours.h), and what their palettes need of the memory;
 //     the frame round a pad's next crate has its team's own colour
 // 129: the port's routines call the game's in one way (game_call.h), which leaves other bytes under the stack pointer
-const u16 PROTO = 129; // 4: the frames of a load take no input (netplay_sync);
+// 130: a battle's sounds and music are files of ours, played by the port (game/audio/): the sound chip and the CD are asked for
+//     nothing, the list of loaded sounds says which file each is and how long it lasts, and an engine's pitch is kept with its sound;
+//     which frames are a load's is said by the load itself (loading_progress.h), no more by how long ago a file was read; the HUD's
+//     panels in a view's record no longer move, and the game's packets for the HUD are not built; battles are always in the HD look:
+//     Ready and Lobby no longer say who has it off, nor that the battle has custom weapons
+const u16 PROTO = 130; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -352,8 +358,7 @@ struct Need { Hdr h; u8 bits[CHUNKS / 8]; };
 // pack: the host's custom level (Lobby) that this client has, 0 none
 // wset: the host's weapon set (Lobby) that this client has, 0 none
 // moves: the host's animations that count in the rules (Lobby) that this client has, 0 none
-// no_hd: the room's battle has custom weapons (Lobby.custom) and this client's HD graphics are off
-struct Ready { Hdr h; u8 delay, direct; u16 rtt_host; u16 rtt[MAX_PLAYERS]; u16 rev; u64 pack; u64 wset; u8 no_hd;
+struct Ready { Hdr h; u8 delay, direct; u16 rtt_host; u16 rtt[MAX_PLAYERS]; u16 rev; u64 pack; u64 wset;
              u64 look; u32 look_bytes; u64 looks; u64 moves; }; // look: this player's Buddy pack (buddy_share.h), 0 none; looks: looks_hash() of the Lobby's that it is done with
 struct LobbyEntry { u32 id; NetAddr pub, lan; };
 // p[0] is the host; name[k]: player k's nickname, as in its HELLO
@@ -364,7 +369,6 @@ constexpr size_t STARS_IN_BYTES = 8;
 using BattleBytes = std::array<u8, STARS_IN_BYTES + tbmap::MOST_TEAMS>;
 struct Lobby { Hdr h; u8 you, count; LobbyEntry p[MAX_PLAYERS]; u16 rev; char name[MAX_PLAYERS][NAME_BYTES]; u64 pack; u32 pack_bytes;
              BattleBytes battle; u8 slots; u64 wset; u32 wset_bytes;      // wset: the host's weapon set (its numbers' hash, weapon_set.cpp), 0 none
-             u8 custom, no_hd;      // custom: the battle has custom weapons, the host's set or the level's own; no_hd: bit k, player k has the HD graphics off
              u64 look[MAX_PLAYERS]; u32 look_bytes[MAX_PLAYERS];     // the players' Buddy packs that the host has by now: hash (0 none) and size
              u64 moves; u32 moves_bytes; };                          // the host's animations that count in the rules (buddy_rules_file), 0 none
 // a client asks for the chunks of the host's custom level, or of its weapon set, it lacks: first, and bit i = chunk first + i
@@ -1656,8 +1660,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
         }
         const u32 now = now_ms();
         int count = 1, ready = 1;
-        bool can_start = false, custom = false;
-        u8 no_hd = 0;
+        bool can_start = false;
         if (const u64 want = s_battle_pick.on ? cd_pack_hash(s_battle_pick.map) : 0; want != pack) {
             pack = want;
             if (pack && !cd_pack_file(pack, pack_file)) {
@@ -1671,11 +1674,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
             count = 1;
             ready = 1;
             for (int k = 1; k < MAX_PLAYERS; k++) if (cl[k].used) { count++; ready += cl[k].ready; }
-            // custom weapons are played with the HD graphics alone: no START while a player, or this machine, has them off
-            custom = (wset && set.custom) || (pack && cd_pack_weapons(pack));
-            no_hd = custom && !settings_hd(g_settings) ? 1 : 0;
-            if (custom) for (int k = 1; k < MAX_PLAYERS; k++) if (cl[k].used && cl[k].ready && cl[k].r.no_hd) no_hd |= (u8)(1 << k);
-            can_start = count >= 2 && ready == count && !no_hd;
+            can_start = count >= 2 && ready == count;
             if (can_start && count > 4) { // the game's own maps have four bases at most: a custom level with enough, or no start
                 const BattleSetup b = netplay_battle_pick();
                 can_start = b.on && launcher_battle_fits(b, count);
@@ -1693,9 +1692,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
             L.count = count;
             L.me = 0;
             L.can_start = can_start;
-            L.custom = custom;
             for (int k = 0; k < MAX_PLAYERS; k++) {
-                L.no_hd[k] = (no_hd >> k) & 1;
                 L.slot[k] = k == 0 ? LOBBY_SLOT_READY : k >= count ? LOBBY_SLOT_EMPTY : cl[k].ready ? LOBBY_SLOT_READY : LOBBY_SLOT_JOINING;
                 L.ping[k] = k > 0 && k < count && cl[k].ready && cl[k].r.rtt_host != NO_RTT ? cl[k].r.rtt_host : -1;
             }
@@ -1862,8 +1859,6 @@ bool host_session(int port, int forced_delay, u64 disc) {
             lb.pack_bytes = (u32)pack_file.size();
             lb.wset = wset;
             lb.wset_bytes = (u32)wset_file.size();
-            lb.custom = custom;
-            lb.no_hd = no_hd;
             memcpy(lb.look, look, sizeof look);
             memcpy(lb.look_bytes, look_bytes, sizeof look_bytes);
             lb.moves = moves;
@@ -2108,8 +2103,6 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     s_rx_pack.clear();
     // the host's weapon set (Lobby.wset), in chunks the same way
     u64 wset = 0, wset_have = 0;
-    bool custom = false;     // the room's battle has custom weapons (Lobby.custom)
-    u8 others_no_hd = 0;     // and those players have the HD graphics off (Lobby.no_hd)
     std::vector<u8> wset_buf;
     std::vector<bool> wset_got;
     size_t wset_missing = 0;
@@ -2154,9 +2147,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
             L.me = phase == 0 ? -1 : me;
             L.percent = getting ? (int)((pack_got.size() - pack_missing) * 100 / pack_got.size()) : (CHUNKS - missing) * 100 / CHUNKS;
             L.can_start = false;
-            L.custom = custom;
             for (int k = 0; k < MAX_PLAYERS; k++) {
-                L.no_hd[k] = custom && (k == me ? !settings_hd(g_settings) : (others_no_hd >> k) & 1);
                 L.slot[k] = k >= L.count ? LOBBY_SLOT_EMPTY : k == 0 ? LOBBY_SLOT_READY : k != me ? LOBBY_SLOT_IN
                           : phase == 2 ? LOBBY_SLOT_READY : LOBBY_SLOT_JOINING;
                 L.ping[k] = k == me && L.count && best < NO_RTT ? (int)best : -1;
@@ -2223,7 +2214,6 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
             r.pack = pack_have;
             r.wset = wset_have;
             r.moves = s_session_moves.empty() ? 0 : moves;
-            r.no_hd = custom && !settings_hd(g_settings);
             r.look = buddy_pack_hash();
             r.look_bytes = (u32)buddy_pack_file().size();
             bool all_settled = true;
@@ -2418,8 +2408,6 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                         plog("netplay: the host's battle is on a custom level this machine lacks: getting it (%u bytes)\n", lb.pack_bytes);
                     }
                 }
-                custom = lb.custom != 0;
-                others_no_hd = lb.no_hd;
                 if (lb.wset != wset) { // the host's weapon set: to get
                     wset = lb.wset;
                     wset_have = 0;
@@ -3680,7 +3668,6 @@ static void activate() {
     memset(s_arr, 0, sizeof s_arr);
     s_stat_t0_us = 0;
     s_sent_at = 0;
-    platform_loading_reset(); // the machine was just reset on every player's side: the same from here on
     // the first `delay` frames have no input from anyone yet: neutral pads
     NetInput neutral = {0, 0x80, 0x80, 0x80, 0x80};
     for (u32 f = 0; f < (u32)s_delay; f++)
@@ -4586,7 +4573,7 @@ static void ref_sync() {
     s_sync.lost_at = 0;
     sync_give();
     frame_hash();
-    if (platform_loading_frame()) { // no decided frame: neutral pads, as fast as this machine loads
+    if (loading::is_under_way()) { // no decided frame: neutral pads, as fast as this machine loads
         receive();
         if (!s_active) return;
         check_hashes();
@@ -4930,13 +4917,13 @@ void netplay_sync() {
     // 2. the RAM fingerprint
     frame_hash();
     s_deaf = s_slot ? deaf_mask(now_ms()) : 0;
-    // A frame of a load takes nobody's buttons: every pad is neutral. Which frames those are follows from the game's
-    // own state (platform_loading_frame), so every machine says the same of every frame. Such a frame waits for
+    // A frame of a load takes nobody's buttons: every pad is neutral. Which frames those are the
+    // load itself says (loading_progress.h), so every machine says the same of every frame. Such a frame waits for
     // nobody's input, and a machine goes through the load as fast as it can. Its own pad is still scheduled: the
     // first frames after the load use it. It may not get further ahead of another player than a packet's inputs
     // reach back: whatever that player still lacks of this one is then in every packet (and a dropped player's last
     // inputs fit in the one the host passes on).
-    const bool load = platform_loading_frame();
+    const bool load = loading::is_under_way();
     const u32 ahead_max = (u32)std::max<int>(1, IN_MAX - 2 - s_delay);
     const auto waits_for = [&](int j) {
         return load ? !dropped(j) && s_local_upto > s_rx_upto[j] + ahead_max : !have_input(j, s_frame);

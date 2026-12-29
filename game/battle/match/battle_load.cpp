@@ -13,6 +13,8 @@
 #include "game/data/disc_files.h"
 #include "game/hud/big_word.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/sounds/heard.h"
+#include "game/battle/sounds/sound_routines.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/map/team_palettes.h"
 #include "game/battle/buddies/units.h"
@@ -208,7 +210,7 @@ void read_minds(CPU* c) {
 }
 
 // ---------------------------------------------------------------- models and effects
-const u32 READ_SOUNDS = ra(0x8003DA74u), GIVE_TOYS_ICONS = ra(0x800740BCu), READ_MODELS = ra(0x800A401Cu);
+const u32 GIVE_TOYS_ICONS = ra(0x800740BCu), READ_MODELS = ra(0x800A401Cu);
 const u32 READ_CLIPS = ra(0x800962ACu);              // the units' moves
 const u32 FINISH_WEAPON_TYPES = ra(0x8010341Cu), READ_WEAPON_MODELS = ra(0x801031C4u);
 const u32 FINISH_VEHICLE_TYPES = ra(0x800F5D78u), FIND_PROPELLERS = ra(0x800F6870u), READ_POWERUP_MODELS = ra(0x8008364Cu);
@@ -228,7 +230,8 @@ void battle::read_words(CPU* c) {
 namespace {
 
 void read_models(CPU* c) {
-    call_each(c, {READ_SOUNDS, GIVE_TOYS_ICONS});
+    sounds_load(c);
+    call_game(c, GIVE_TOYS_ICONS);
     loading::go_on(10);
     call_game(c, READ_MODELS);
     loading::go_on(10);
@@ -266,27 +269,23 @@ void battle::bring_people(CPU* c) {
 
 namespace {
 
-const u32 ROUTINE_LOAD_MUSIC = ra(0x8003E7C0u);      // (its file's name, which of the disc's music)
-const u32 ROUTINE_PLAY_MUSIC = ra(0x8003E838u);      // (which song of the file, 1: again and again)
 const u32 SONG_OF_LEVEL = ra(0x800BE808u);           // u8
-const u32 MISSION_MUSIC = ra(0x80053FE0u), GAME_MUSIC = ra(0x80053FF0u), OTHER_MUSIC = ra(0x80054000u);   // names of files
 
-struct Music { u32 file, folder, song; };
+struct Song { const char* file; u32 number; };
 
-Music music_of_battle() {
+Song song_of_battle() {
     constexpr u32 FINALE = 32, FINALE_SONG = 5, BOSS_MAPS[] = {4, 14, 30}, BOSS_SONG = 7;
     const u32 map = setup::map(MATCH_SETUP);
-    if (map == FINALE) return {MISSION_MUSIC, 0, FINALE_SONG};
+    if (map == FINALE) return {"TEAMBUDM", FINALE_SONG};
     for (const u32 boss_map : BOSS_MAPS)
-        if (map == boss_map) return {MISSION_MUSIC, 0, BOSS_SONG};
-    if (!options::other_music(OPTIONS)) return {GAME_MUSIC, 0, mem_read8(SONG_OF_LEVEL)};
-    return {OTHER_MUSIC, 2, mem_read8(SONG_OF_LEVEL)};
+        if (map == boss_map) return {"TEAMBUDM", BOSS_SONG};
+    return {"TEAMBUDG", mem_read8(SONG_OF_LEVEL)};
 }
 
 void play_music(CPU* c) {
-    const Music music = music_of_battle();
-    call_game(c, ROUTINE_LOAD_MUSIC, music.file, music.folder);
-    call_game(c, ROUTINE_PLAY_MUSIC, music.song, 1);
+    if (options::other_music(OPTIONS)) return;       // a second file of songs, which this disc does not have
+    const Song song = song_of_battle();
+    music::play(song.file, song.number, music::AGAIN_AND_AGAIN);
 }
 
 void start_the_clock(CPU* c) {
@@ -336,7 +335,7 @@ u32 name_of_counted_picture() {
 void battle::load(CPU* c) {
     if (g_six) six_humans(c);                        // a battle of more than four: how many play
     const InsideTheStep step(c, ra(0x800A4594u));
-    loading::begin(setup::map(MATCH_SETUP));
+    const loading::Load load(setup::map(MATCH_SETUP));
     leave_the_menus(c);
     begin_counting(c);
     loading::go_on(20);
@@ -365,7 +364,6 @@ void battle::load(CPU* c) {
     read_models(c);
     battle_storage::back_to_mark(battle_storage::ABOVE);     // all that was taken there since the loading began
     count_teams();
-    loading::end();
     call_game(c, ROUTINE_SET_SCREEN, BATTLE_SCREEN);
     call_each(c, {CLEAR_PARTS_OF_SCREEN, SET_CAMERAS_BACK, BEGIN_FIRST_VIEW});
     bring_people(c);
