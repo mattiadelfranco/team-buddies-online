@@ -153,6 +153,18 @@ static void make_data(const fs::path& maker, const fs::path& cue, const fs::path
     }
 }
 
+// The header the recompiler has just written says which of its kit's own files, in src/, the code includes: each game has its own.
+static void need_included(const fs::path& header, const fs::path& src, const fs::path& release) {
+    const std::string begins = "#include \"";
+    std::ifstream f(header);
+    std::error_code e;
+    for (std::string line; std::getline(f, line);) {
+        if (line.rfind(begins, 0) != 0) continue;
+        const fs::path file = src / line.substr(begins.size(), line.find('"', begins.size()) - begins.size());
+        if (!fs::exists(file, e)) fail("TOOLS", "missing " + file.lexically_relative(release).generic_string());
+    }
+}
+
 // One game's code library, <dest>/<GAME>.code. tools: the release's maker/, with the compiler; kit: the folder with the
 // game's own recompiler, sources and id.txt; work: where the pieces are made.
 static void make_code(const fs::path& tools, const fs::path& kit, const fs::path& cue, const fs::path& dest, const fs::path& work) {
@@ -169,7 +181,7 @@ static void make_code(const fs::path& tools, const fs::path& kit, const fs::path
 #endif
     const fs::path clang = tools / "bin" / ("clang" + exe), lld = tools / "bin" / linker, recomp = kit / ("recomp" + exe);
     std::error_code e;
-    for (const fs::path& p : {clang, lld, recomp, src / "routines.h", kit / "id.txt"})
+    for (const fs::path& p : {clang, lld, recomp, src / "module.cpp", src / "extra_seeds_pal.txt", kit / "id.txt"})
         if (!fs::exists(p, e)) fail("TOOLS", "missing " + p.lexically_relative(tools.parent_path()).generic_string());
     const std::string id = read_all(kit / "id.txt");
 
@@ -193,6 +205,7 @@ static void make_code(const fs::path& tools, const fs::path& kit, const fs::path
     int rc = run({recomp, cue, "code", src / "extra_seeds_pal.txt"}, work, work / "recomp.log");
     if (rc != 0 || !fs::exists(gen / "rec_table.cpp", e))
         fail(rc < 0 ? "TOOLS" : "DISC", rc < 0 ? "the recompiler didn't start" : "the disc image can't be read, or was changed");
+    need_included(gen / "rec_funcs.h", src, tools.parent_path());
 
     struct Job { fs::path src, obj; uint64_t size; };
     std::vector<Job> jobs;
