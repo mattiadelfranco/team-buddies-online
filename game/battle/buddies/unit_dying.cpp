@@ -2,6 +2,8 @@
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/physics/bodies.h"
 #include "units.h"
 
 namespace {
@@ -9,17 +11,11 @@ namespace {
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_FLASH_STEP = ra(0x800768A0u);      // (thing): one step of its flash after a hit
 const u32 ROUTINE_FLASH = ra(0x80076790u);           // (a thing, which, 0): SOOT makes it black for good
-const u32 ROUTINE_WARM_STEP = ra(0x80076214u);       // (a thing): its warmth goes on towards that of the place it is in
-const u32 ROUTINE_BURST = ra(0x80064678u);           // (a unit): it bursts, in debris or splinters of ice
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);       // (): the record of a small effect, 0 when there are too many
 const u32 ROUTINE_MAKE_BURST_OF_LIGHT = ra(0x800871F0u); // (a small effect, how it looks, -> its place, its size, 0)
 const u32 ROUTINE_SHOW = ra(0x80084868u);            // (which of the ready-made effects, -> a place, 0)
-const u32 ROUTINE_POSE = ra(0x800ADD90u);            // (a pose file, a frame, -> the first bone's matrix, which bones)
-const u32 ROUTINE_FOLLOW_GROUND = ra(0x80075AC8u);   // (a thing): it goes on the way it was going, and stands on the ground there
 const u32 ROUTINE_NEW_UNIT = ra(0x800E3650u);        // (): a free place in the list of units
 const u32 ROUTINE_BEGIN_UNIT = ra(0x80066F90u);      // (that place, 1: it is in the battle) -> the same, now a ghost
-const u32 ROUTINE_SET_TEAM = ra(0x8005469Cu);        // (a unit, a team): it is that team's, and stands on its pad
-const u32 ROUTINE_SET_CONTROL = ra(0x80057FB4u);     // (a unit, unit::BY_PLAYER or BY_COMPUTER, 0)
 const u32 ROUTINE_EQUIP = ra(0x8005B490u);           // (a unit): what its type comes with
 const u32 ROUTINE_JOIN_TEAM = ra(0x80078D34u);       // (a team, a unit): among its members
 const u32 ROUTINE_MARK_DEATH = ra(0x800A7BA4u);      // (the colour of a team, -> a place): what comes down where one of it died
@@ -44,7 +40,7 @@ Space place_of(u32 one) { return {unit::x(one), unit::y(one), unit::z(one)}; }
 void light_up(CPU* c, u32 buddy, u32 look, u32 size) { show_burst_of_light(c, buddy + unit::BODY + body::POSITION, look, size); }
 
 void burst(CPU* c, u32 buddy) {
-    call_game(c, ROUTINE_BURST, buddy);
+    unit_burst(c, buddy);
     switch (ending_of(buddy)) {
     case unit::BURNT: light_up(c, buddy, 4, 2000); break;
     case unit::UNSEEN: break;
@@ -85,11 +81,11 @@ void send_ghost(CPU* c, u32 buddy) {
     const u32 type = mem_read32(UNIT_TYPES + 4 * GHOST);
     unit::type.set(ghost, type);
     unit::life.set(ghost, (s16)unit_type::life(type));
-    call_game(c, ROUTINE_SET_TEAM, ghost, its_team);
+    unit_set_team(c, ghost, its_team);
     const u16 colour = (u16)team::colour(its_team);
     unit::colour.set(ghost, colour);
     unit::own_colour.set(ghost, colour);
-    call_game(c, ROUTINE_SET_CONTROL, ghost, unit::BY_COMPUTER);
+    unit_set_control(c, ghost, unit::BY_COMPUTER);
     call_own(c, ghost, own_routine::NEW_PICTURE);
     call_game(c, ROUTINE_EQUIP, ghost);
     call_game(c, ROUTINE_JOIN_TEAM, its_team, ghost);
@@ -141,7 +137,7 @@ void show_next_frame(CPU* c, u32 buddy) {
     if ((frame >= FIRST_STUCK && frame < LAST_FRAME) || frame >= NOT_REACHED) frame = LAST_FRAME;
     unit::frame.set(buddy, unit::UPPER, (s16)frame);
     const u32 pose_number = moveset::poses(unit_type::moves(unit::type(buddy)));
-    call_game(c, ROUTINE_POSE, mem_read32(POSE_FILES + 4 * pose_number), (u16)frame, figure::bones(unit::skeleton(buddy)), ALL_BUT_FIRST);
+    figures::pose_bones(c, mem_read32(POSE_FILES + 4 * pose_number), (u16)frame, figure::bones(unit::skeleton(buddy)), ALL_BUT_FIRST);
 }
 
 // Where a hand that flies is from the unit, in the unit's own axes; one that has come down is nowhere, and none is drawn
@@ -179,13 +175,11 @@ void show_burst_of_light(CPU* c, u32 place, u32 look, u32 size) {
     call_game(c, ROUTINE_MAKE_BURST_OF_LIGHT, {effect, look, place, size, 0});
 }
 
-// ---------------------------------------------------------------- the routine
-// ENG 80062AE4 (a unit that is dying): one step of it. After LAST_STEP of them its place in the list is free
-void unit_dying_step(CPU* c) {
-    const u32 buddy = c->r[4];
+// One step of a unit that is dying. After LAST_STEP of them its place in the list is free
+void unit_dying_step(CPU* c, u32 buddy) {
     call_game(c, ROUTINE_FLASH_STEP, buddy);
     if (ending_of(buddy) == unit::BURNT) call_game(c, ROUTINE_FLASH, buddy, SOOT);
-    if (unit::warmth(buddy) <= COLD) call_game(c, ROUTINE_WARM_STEP, buddy);
+    if (unit::warmth(buddy) <= COLD) bodies::step_warmth(c, buddy);
     swell_until_it_bursts(c, buddy);
     if (unit::blink_steps(buddy) > LAST_STEP) leave_battle(c, buddy);
     const u32 steps = unit::blink_steps(buddy);
@@ -194,5 +188,8 @@ void unit_dying_step(CPU* c) {
     unit::blink_steps.set(buddy, (u16)(steps + 1));
     show_next_frame(c, buddy);
     move_hands(buddy);
-    call_game(c, ROUTINE_FOLLOW_GROUND, buddy);
+    bodies::step_body(c, buddy);
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void unit_dying_step(CPU* c) { unit_dying_step(c, c->r[4]); }   // ENG 80062AE4

@@ -34,7 +34,7 @@ void go_on(CPU* c, u32 part_of_screen, u32 its_camera, u32 view, Picture picture
     make_ready(c, part_of_screen);
 }
 
-// ENG 800A5898 (a part of the screen, its camera, its view)
-void step_view(CPU* c) { go_on(c, c->r[4], c->r[5], c->r[6], IS_DRAWN); }
+// ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
+void step_view(CPU* c) { go_on(c, c->r[4], c->r[5], c->r[6], IS_DRAWN); }      // ENG 800A5898
 
 } // namespace view_ours

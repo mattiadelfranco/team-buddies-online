@@ -12,7 +12,6 @@ namespace {
 
 namespace routine {
 // the game's routines these call: what each takes, and what it answers
-constexpr u32 ROUTE_PLACE = ra(0x800CE910u);        // route, which of its points, where to write it; 0: it has no such point
 constexpr u32 DROP_BLACK_CRATE = ra(0x800EA9A8u);   // place, steps until it goes: only when the last was a while ago
 }
 
@@ -72,8 +71,7 @@ void write_place_away_from(const Job& job, u32 to, u32 from) {
 
 // Near the end of the round its enemy makes; false when that makes none
 bool write_place_of_round(const Job& job, u32 to) {
-    const u32 LAST_BUT_ONE = 0xFFFF;
-    return call_game(job.c, routine::ROUTE_PLACE, unit::route(job.enemy), LAST_BUT_ONE, to) != 0;
+    return place_of_point(unit::route(job.enemy), LAST_BUT_ONE, to);
 }
 
 // GAME 800E1E78, what each does before its first bit. False: it can't be done
@@ -169,7 +167,7 @@ void drop_over(const Job& job, u32 target) {
     position::z.set(place, position::z(target));
     if (!enemy_is_the_boss(job)) return drop_at(job, place, height, OVER_OTHERS);
     const u32 its_round = unit::route(job.enemy);
-    call_game(job.c, routine::ROUTE_PLACE, its_round, (u16)(route::count(its_round) - FROM_THE_END), on_round);
+    place_of_point(its_round, (u16)(route::count(its_round) - FROM_THE_END), on_round);
     drop_at(job, on_round, height, ON_ITS_ROUND);
     mem_write32(WAIT_FOR_CRATE, 0);
     drop_at(job, place, height, OVER_THE_BOSS);
@@ -240,14 +238,11 @@ bool flies_straight_at(const Job& job, u32 what) {
     const s32 ALMOST = 3700;                        // of WHOLE
     const s32 up = (s16)map_sub16((u32)thing::y(what), (u32)thing::y(job.buddy));
     const Flat way = way_between(flat_at(place_of(job.buddy)), flat_at(place_of(what)));
-    return shares_of(job.c, its_plane(job), way, up).ahead > ALMOST;
+    return shares_of(its_plane(job), way, up).ahead > ALMOST;
 }
 
 bool has_passed(const Job& job, u32 what) {
-    const StackRoom way(job.c, position::SIZE);
-    const Flat to = way_between(flat_at(place_of(its_plane(job))), flat_at(place_of(what)));
-    write_place(way.address(), to.x, 0, to.z);
-    return share_ahead(its_plane(job), way.address()) < 0;
+    return share_ahead(its_plane(job), way_between(flat_at(place_of(its_plane(job))), flat_at(place_of(what)))) < 0;
 }
 
 bool has_passed_or_is_near(const Job& job) {
@@ -299,24 +294,18 @@ s16 time_for(u32 order) {
 }
 
 } // namespace
+
+// GAME 800E1D18
+void plane_begin(CPU*, u32 made, u32 order, u32 of_mind) { goal_begin_with_time(made, order, of_mind, time_for); }
+
 } // namespace ai
 
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 // Such a goal is behind two pointers (Layout in ai_goal_make.cpp), as those of ai_vehicle.cpp.
 using namespace ai;
 
-void ai_plane_begin(CPU* c) {                       // GAME 800E1D18
-    const u32 of_goal = goal_behind(c->r[4]), order = c->r[5], of_mind = c->r[6];
-    goal_begin(of_goal, order, of_mind);
-    goal::time.set(of_goal, time_for(Job{c, of_goal}.order()));
-}
-
-u32 ai_plane_begin_to_act(CPU* c) { return begin({c, goal_behind(c->r[4])}); }
-
-u32 ai_plane_act(CPU* c) {
-    act({c, goal_behind(c->r[4])});
-    return true;
-}
-
-u32 ai_plane_is_done(CPU* c) { return is_done({c, goal_behind(c->r[4])}); }
-u32 ai_plane_is_possible(CPU* c) { return is_possible({c, goal_behind(c->r[4])}); }
+void ai_plane_begin(CPU* c) { plane_begin(c, goal_behind(c->r[4]), c->r[5], c->r[6]); }  // GAME 800E1D18
+u32 ai_plane_begin_to_act(CPU* c) { return begin({c, goal_behind(c->r[4])}); }           // GAME 800E1E78
+u32 ai_plane_act(CPU* c) { return always_done(Job{c, goal_behind(c->r[4])}, act); }      // GAME 800E221C
+u32 ai_plane_is_done(CPU* c) { return is_done({c, goal_behind(c->r[4])}); }              // GAME 800E27A0
+u32 ai_plane_is_possible(CPU* c) { return is_possible({c, goal_behind(c->r[4])}); }      // GAME 800E26D4

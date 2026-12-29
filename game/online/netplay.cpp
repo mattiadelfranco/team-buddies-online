@@ -301,8 +301,12 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     Ready and Lobby no longer say who has it off, nor that the battle has custom weapons
 // 131: a battle that a rule of the level ends on points is left after a draw too; the computer's Buddies call the lists directly:
 //     what is left under the stack differs
-// 132: the game's own drawing of a view does not run (view_drawing.cpp): its packets, and what only they need, are not in the memory
-const u16 PROTO = 132; // 4: the frames of a load take no input (netplay_sync);
+// 132: the crates' and items' routines are functions, and the computer's Buddies walk and drive without the game's stack: some words
+//     under the stack pointer, which the memory's hash covers, are others
+// 133: the units', the shots', the weapons' and the vehicles' routines call one another directly, which leaves other bytes under the
+//     stack pointer, and a battle no longer sets words of the console's sound and CD libraries as it loads
+// 134: the game's own drawing of a view does not run (view_drawing.cpp): its packets, and what only they need, are not in the memory
+const u16 PROTO = 134; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)

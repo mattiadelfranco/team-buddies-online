@@ -12,7 +12,7 @@ constexpr u32 LINE_MEETS_BODY = ra(0x80080DE0u);    // body, from, to, where to 
 constexpr u32 PLACE_IN_BODY = ra(0x800808ACu);      // body, place, 1: a bit for each axis along which it is within
 }
 
-constexpr u32 NONE = 0xFFFF;                        // where the game keeps the number of a point: no point
+constexpr u32 NONE = 0xFFFF;                        // where join_round keeps the number of a point: no point
 
 u32 point_at(u32 of_route, u32 number) { return route::points(of_route) + route_point::SIZE * number; }
 
@@ -156,14 +156,11 @@ u32 join_along(CPU* c, u32 of_route, u32 from, u32 along, u32 near, u32 away) {
     return point_at(of_route, first);
 }
 
-namespace {
-
 // ------------------------------------------------------------------ the rounds of the level's units
-// GAME 800CE910: writes where a point is; false when there is no such point. For NONE it is the one before the last, or
-// the first of a route with only one.
+// GAME 800CE910. A route with only one point has it for its last but one too.
 bool place_of_point(u32 of_route, u32 number, u32 to) {
     const u32 count = route::count(of_route);
-    if (number == NONE) number = count < 2 ? 0 : count - 2;
+    if (number == LAST_BUT_ONE) number = count < 2 ? 0 : count - 2;
     else if (number >= count) return false;
     const u32 point = point_at(of_route, number);
     if (!point) return false;
@@ -172,6 +169,8 @@ bool place_of_point(u32 of_route, u32 number, u32 to) {
     position::z.set(to, (s16)route_point::z(point));
     return true;
 }
+
+namespace {
 
 // Any point but the one it is at; `by` on from that one
 s16 random_point(u32 of_route, u32 number_at, s16 by) {
@@ -211,59 +210,19 @@ u32 next_of_round(u32 of_route, u32 number_at, u32 by_at) {
 } // namespace
 } // namespace ai
 
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-u32 ai_route_step_round(CPU* c) {
-    const u32 of_route = c->r[4];
-    const u32 number_at = c->r[5];
-    const u32 by_at = c->r[6];
-    return step_round(of_route, number_at, by_at);
-}
+u32 ai_route_step_round(CPU* c) { return step_round(c->r[4], c->r[5], c->r[6]); }                       // GAME 800CE64C
+u32 ai_route_shorter_way(CPU* c) { return next_the_shorter_way(c->r[4], (u16)c->r[5], (u16)c->r[6]); }  // GAME 800CE7A0
+u32 ai_route_follow(CPU* c) { return follow(c, c->r[4], c->r[5]); }                                     // GAME 800CE68C
+u32 ai_route_place_of_point(CPU* c) { return place_of_point(c->r[4], (u16)c->r[5], c->r[6]); }          // GAME 800CE910
+u32 ai_route_next_of_round(CPU* c) { return next_of_round(c->r[4], c->r[5], c->r[6]); }                 // GAME 800CE9B0
 
-u32 ai_route_shorter_way(CPU* c) {
-    const u32 of_route = c->r[4];
-    const u32 from = c->r[5] & 0xFFFF;
-    const u32 to = c->r[6] & 0xFFFF;
-    return next_the_shorter_way(of_route, from, to);
-}
-
-u32 ai_route_follow(CPU* c) {
-    const u32 of_route = c->r[4];
-    const u32 along = c->r[5];
-    return follow(c, of_route, along);
-}
-
+// GAME 800CE1AC
 u32 ai_route_join_round(CPU* c) {
-    const u32 of_route = c->r[4];
-    const u32 from = c->r[5];
-    const u32 to = c->r[6];
-    const u32 what = c->r[7];
-    const u32 near = argument_on_stack(c, 4);
-    const u32 away = argument_on_stack(c, 5);
-    return join_round(c, of_route, from, to, what, near, away);
+    return join_round(c, c->r[4], c->r[5], c->r[6], c->r[7], argument_on_stack(c, 4), argument_on_stack(c, 5));
 }
 
-// (the third argument, where it wants to go, is not looked at)
-u32 ai_route_join_along(CPU* c) {
-    const u32 of_route = c->r[4];
-    const u32 from = c->r[5];
-    const u32 along = c->r[7];
-    const u32 near = argument_on_stack(c, 4);
-    const u32 away = argument_on_stack(c, 5);
-    return join_along(c, of_route, from, along, near, away);
-}
-
-u32 ai_route_place_of_point(CPU* c) {
-    const u32 of_route = c->r[4];
-    const u32 number = c->r[5] & 0xFFFF;
-    const u32 to = c->r[6];
-    return place_of_point(of_route, number, to);
-}
-
-u32 ai_route_next_of_round(CPU* c) {
-    const u32 of_route = c->r[4];
-    const u32 number_at = c->r[5];
-    const u32 by_at = c->r[6];
-    return next_of_round(of_route, number_at, by_at);
-}
+// GAME 800CE450: the third argument, where it wants to go, is not looked at
+u32 ai_route_join_along(CPU* c) { return join_along(c, c->r[4], c->r[5], c->r[7], argument_on_stack(c, 4), argument_on_stack(c, 5)); }

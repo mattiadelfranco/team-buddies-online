@@ -5,7 +5,9 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
+#include "battle.h"
 #include "battle_routines.h"
+#include "game/battle/rules/rules.h"
 #include <utility>
 
 namespace {
@@ -19,7 +21,6 @@ const u32 MAKE_SKY_READY = ra(0x800E44C4u);          // what falls from it: crat
 const u32 MAKE_WEAPONS_READY = ra(0x80102FFCu);
 const u32 MAKE_SHOTS_READY = ra(0x80106DACu);
 const u32 MAKE_PADS_READY = ra(0x800E53F0u);
-const u32 MAKE_VEHICLES_READY = ra(0x800F2324u);
 const u32 MAKE_GOALS_READY = ra(0x800CECBCu);        // of the computer's Buddies
 const u32 READ_AREAS = ra(0x80082AB4u);              // of the ground that the level names
 const u32 BELLS_HIDDEN = ra(0x800BE818u);            // how many bells the map hides (toy::BELL)
@@ -31,9 +32,6 @@ const u32 BATTLE_WAITS = ra(0x800C0460u);            // not 0: while its only pl
 const u32 BATTLE_CLOCK = ra(0x800C048Cu);            // in steps
 const u32 MILLISECONDS = ra(0x800C0490u);            // how long the battle has lasted
 constexpr u32 MILLISECONDS_A_STEP = 40, STEPS_A_SECOND = 25;
-const u32 STEP_ENDINGS = ra(0x800F0038u);            // has someone won or lost?
-const u32 STEP_RULES = ra(0x800ED5D8u);
-const u32 STEP_SENSORS = ra(0x800EBEB0u);
 const u32 STEP_UNITS = ra(0x800E399Cu);
 const u32 STEP_CRATES = ra(0x800E47D8u);
 const u32 STEP_ITEMS = ra(0x80072AC4u);              // what lies on the ground
@@ -63,22 +61,6 @@ const u32 PHRASE_ORDER = ra(0x800489B4u);            // u8 each: the order in wh
 const u32 PHRASE_PLACE = ra(0x8004A660u);            // s16: where in that order they have come to
 constexpr u32 PHRASE_COUNT = 7;
 
-// The numbers below `count` in an order drawn at random, one byte each; the first is not the one that was last before
-void shuffle(u32 row, u32 count) {
-    constexpr u32 MOST = 24;                         // the game's own room for them
-    const u8 last_before = mem_read8(row + count - 1);
-    u8 left[MOST];
-    for (u32 i = 0; i < count; i++) left[i] = (u8)i;
-    for (u32 i = 0; i < count; i++) {
-        const u32 still = count - i, drawn = (maths::random_number() & 0xFF) * still >> 8;
-        mem_write8(row + i, left[drawn]);
-        for (u32 k = drawn; k + 1 < still; k++) left[k] = left[k + 1];
-    }
-    if (mem_read8(row) != last_before) return;
-    mem_write8(row, mem_read8(row + count - 1));
-    mem_write8(row + count - 1, last_before);
-}
-
 u16 type_number_of(u32 one) { return (u16)unit_type::number(unit::type(one)); }
 
 // The first of a team that is not of the type that spoke last; when all are, simply the first. 0: no one
@@ -94,7 +76,7 @@ u32 next_phrase() {
     u32 place = mem_read16(PHRASE_PLACE) + 1u;
     if ((s16)place >= (s16)PHRASE_COUNT) {
         place = 0;
-        shuffle(PHRASE_ORDER, PHRASE_COUNT);
+        battle::shuffle(PHRASE_ORDER, PHRASE_COUNT);
     }
     mem_write16(PHRASE_PLACE, (u16)place);
     return mem_read16(PHRASES + 2 * mem_read8(PHRASE_ORDER + (s16)place));
@@ -106,10 +88,8 @@ const u32 MEETING_PLACE = ra(0x800B5804u);           // s16: where among the wor
 const u32 APART = ra(0x80053470u);                   // a position: how far each of the two stands from there
 constexpr s16 NEARER = 1280;                         // and both so much towards the lower edge of the map
 constexpr s16 FACES_LEFT = 3072, FACES_RIGHT = 1024;
-constexpr u32 EVERY_PLAYER = ~0u;
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
 const u32 ROUTINE_SET_CAMERA_MODE = ra(0x800A1F9Cu); // (a camera, camera::mode)
-const u32 ROUTINE_CAMERA_OPTION = ra(0x80043A94u);   // (camera::mode, a player or -1 for all): as if chosen in the options
 
 void stand_beside(CPU* c, u32 one, u32 middle, s32 side) {
     const u32 place = one + thing::POSITION;
@@ -123,19 +103,20 @@ void look_at_place(CPU* c, u32 a_camera, u32 place) {
     for (u32 i = 0; i < camera::angles_by_words.count; i++) camera::angles_by_words.set(a_camera, i, 0);
     camera::turn.set(a_camera, 0);
     camera::turn_wanted.set(a_camera, 0);
-    call_game(c, ROUTINE_CAMERA_OPTION, camera::LOOKS_AT_PLACE, EVERY_PLAYER);
+    battle::look_with_every_camera(camera::LOOKS_AT_PLACE);
     camera::place.set(a_camera, place);
 }
-
-}  // namespace
 
 // ---------------------------------------------------------------- the text in the middle of the screen
 const u32 MESSAGE_SHOWN = ra(0x800C0498u), NEXT_MESSAGE = ra(0x800C049Cu);   // -> the texts, 0 none
 const u32 MESSAGE_SINCE = ra(0x800C045Cu);           // the battle's clock when the first was put there
 const u32 MESSAGE_BOX = ra(0x800C0454u), SCREEN = ra(0x8004905Cu);           // screen_box: where it is, and the whole screen
 
-// ENG 800A71DC (): where it is on the screen, and that there is none
-void message_begin(CPU*) {
+}  // namespace
+
+namespace battle {
+
+void begin_messages() {
     constexpr s32 FROM_SIDE = 48, FROM_TOP = 192, NARROWER = 112, HIGH = 32;
     mem_write32(MESSAGE_SHOWN, 0);
     mem_write32(NEXT_MESSAGE, 0);
@@ -145,8 +126,7 @@ void message_begin(CPU*) {
     screen_box::high.set(MESSAGE_BOX, HIGH);
 }
 
-// ENG 800B0E0C (): one stays for three seconds, then the next one comes or none
-void message_step(CPU*) {
+void step_message() {
     constexpr u32 STAYS = 3 * STEPS_A_SECOND;
     const u32 clock = mem_read32(BATTLE_CLOCK), next = mem_read32(NEXT_MESSAGE);
     const bool changes = mem_read32(MESSAGE_SHOWN) ? clock - mem_read32(MESSAGE_SINCE) > STAYS : next != 0;
@@ -156,20 +136,21 @@ void message_step(CPU*) {
     mem_write32(MESSAGE_SINCE, clock);
 }
 
-// ENG 800A69D0 (): the teams take the colours chosen in the menus, and all that a battle holds is made ready for it
-void battle_make_ready(CPU* c) {
+void make_ready(CPU* c) {
     for (u32 i = 0; i < TEAMS_WITH_CHOSEN_COLOUR; i++) team::colour.set(team_at(i), setup::colours(MATCH_SETUP, i));
     for (const u32 routine : {MAKE_EFFECTS_READY, MAKE_UNIT_COLOURS, MAKE_SKY_READY, MAKE_WEAPONS_READY, MAKE_SHOTS_READY,
-                              MAKE_PADS_READY, MAKE_VEHICLES_READY, MAKE_GOALS_READY, READ_AREAS})
+                              MAKE_PADS_READY})
         call_game(c, routine);
+    rules::make_vehicles();
+    call_game(c, MAKE_GOALS_READY);
+    call_game(c, READ_AREAS);
     mem_write32(BELLS_HIDDEN, 0);                    // ENG 80072ED8 hides them in the first of the story's missions only,
     setup::bells.set(MATCH_SETUP, 0);                // which the story's own game plays
     call_game(c, EMPTY_PICTURE_TABLES);
-    message_begin(c);
+    begin_messages();
 }
 
-// ENG 800A6A8C (): a step of the battle. While it waits only the units and the effects go on
-void battle_step(CPU* c) {
+void step(CPU* c) {
     if (mem_read32(BATTLE_WAITS)) {
         call_game(c, STEP_UNITS);
         call_game(c, STEP_EFFECTS);
@@ -177,20 +158,32 @@ void battle_step(CPU* c) {
     }
     mem_write32(BATTLE_CLOCK, mem_read32(BATTLE_CLOCK) + 1);
     mem_write32(MILLISECONDS, mem_read32(MILLISECONDS) + MILLISECONDS_A_STEP);
-    for (const u32 routine : {STEP_ENDINGS, STEP_RULES, STEP_SENSORS, STEP_UNITS, STEP_CRATES, STEP_ITEMS, STEP_WEAPONS,
+    rules::step_endings(c);
+    rules::step_rules(c);
+    rules::step_sensors(c);
+    for (const u32 routine : {STEP_UNITS, STEP_CRATES, STEP_ITEMS, STEP_WEAPONS,
                               STEP_SHOTS, STEP_VEHICLES, STEP_EFFECTS, STEP_SCENERY, STEP_SOURCES})
         call_game(c, routine);
     if (plays_on_without_members() && mem_read32(BATTLE_CLOCK) % STEPS_A_SECOND == 0) fill_empty_teams(c);
-    message_step(c);
+    step_message();
 }
 
-// SYS 8004054C (a row of bytes, how many)
-void battle_shuffle(CPU* c) {
-    shuffle(c->r[4], c->r[5]);
+void shuffle(u32 row, u32 count) {
+    constexpr u32 MOST = 24;                         // the game's own room for them
+    const u8 last_before = mem_read8(row + count - 1);
+    u8 left[MOST];
+    for (u32 i = 0; i < count; i++) left[i] = (u8)i;
+    for (u32 i = 0; i < count; i++) {
+        const u32 still = count - i, drawn = (maths::random_number() & 0xFF) * still >> 8;
+        mem_write8(row + i, left[drawn]);
+        for (u32 k = drawn; k + 1 < still; k++) left[k] = left[k + 1];
+    }
+    if (mem_read8(row) != last_before) return;
+    mem_write8(row, mem_read8(row + count - 1));
+    mem_write8(row + count - 1, last_before);
 }
 
-// SYS 800406AC (): when all have been silent for a while, one of player 1's team says something
-void battle_chatter(CPU* c) {
+void chatter(CPU* c) {
     if (mem_read32(RULES_ARE_DONE)) return;
     if ((u16)(mem_read16(BATTLE_SECONDS) - mem_read16(SPOKEN_AT)) <= mem_read16(SILENCE)) return;
     const u32 speaker = who_speaks(team_at(0));
@@ -199,10 +192,8 @@ void battle_chatter(CPU* c) {
     say(c, speaker, next_phrase());
 }
 
-// ENG 800722A4 (a unit): it is over for the one a mission was about. It and the first of player 1's team stand face to
-// face at a place the level names, the camera looks there, and the unit dies
-void battle_last_meeting(CPU* c) {
-    const u32 met = c->r[4], hero = MEMBERS.row(team_at(0), 0);
+void last_meeting(CPU* c, u32 met) {
+    const u32 hero = MEMBERS.row(team_at(0), 0);
     const u32 place = call_game(c, ROUTINE_LEVEL_PART, LEVEL_PLACES) + 4 * (s16)mem_read16(MEETING_PLACE);
     stand_beside(c, met, place, 1);
     stand_beside(c, hero, place, -1);
@@ -214,3 +205,14 @@ void battle_last_meeting(CPU* c) {
     unit::facing.set(hero, FACES_RIGHT);
     unit::facing_wanted.set(met, FACES_RIGHT);       // the game's own mistake: it was meant for the other one
 }
+
+}  // namespace battle
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
+void message_begin(CPU*) { battle::begin_messages(); }                                        // ENG 800A71DC
+void message_step(CPU*) { battle::step_message(); }                                           // ENG 800B0E0C
+void battle_make_ready(CPU* c) { battle::make_ready(c); }                                     // ENG 800A69D0
+void battle_step(CPU* c) { battle::step(c); }                                                 // ENG 800A6A8C
+void battle_shuffle(CPU* c) { battle::shuffle(c->r[4], c->r[5]); }                            // SYS 8004054C
+void battle_chatter(CPU* c) { battle::chatter(c); }                                           // SYS 800406AC
+void battle_last_meeting(CPU* c) { battle::last_meeting(c, c->r[4]); }                        // ENG 800722A4

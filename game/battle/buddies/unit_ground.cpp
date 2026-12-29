@@ -2,6 +2,7 @@
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
+#include "game/battle/physics/bodies.h"
 #include "units.h"
 
 namespace {
@@ -12,7 +13,6 @@ const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a ne
 const u32 ROUTINE_SHOW_CLOUD = ra(0x80086228u);      // (an effect, -> where, -> its speed or 0, which look, size, 3, colour, colour at its end)
 const u32 ROUTINE_WARM = ra(0x80076714u);            // (a thing, degrees, 0): halfway from its warmth to that;
                                                      // (a thing, 64ths of a degree, 1): so much is added
-const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);      // (a thing): it was invisible and comes in sight in a ring of puffs
 const u32 FEET_DOWN = ra(0x8005196Cu);               // in which frames of a walk each foot comes down, three rows (foot_row)
 const u32 LAVA_TEMPERATURE = ra(0x800B57F0u);        // in degrees
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
@@ -99,7 +99,7 @@ void in_mud(CPU* c, u32 buddy) {
         if (random_below(2)) show_at_feet(c, buddy, SHOW_STEAM);
         cool(c, buddy, MUD_COOLS);
     }
-    call_game(c, ROUTINE_SHOW_AGAIN, buddy);
+    bodies::come_in_sight(c, buddy);
 }
 
 void on_sand(CPU* c, u32 buddy) {
@@ -162,15 +162,8 @@ void show_sign(CPU* c, u32 place, u32 icon, u32 movement, u32 last_colour) {
     show_cloud(c, effect, place, 0, {movement, SIGN_SIZE, WHITE, last_colour, icon});
 }
 
-// ---------------------------------------------------------------- the routines
-// ENG 800549FC (unit, the sound of one foot, of the other): its steps are heard
-void unit_sound_steps(CPU* c) {
-    sound_steps(c->r[4], (s16)c->r[5], (s16)c->r[6]);
-}
-
-// ENG 80054AEC (unit): one step on the ground it is on; not all of them are felt or seen
-void unit_feel_ground(CPU* c) {
-    const u32 buddy = c->r[4];
+// One step on the ground it is on; not all kinds are felt or seen
+void unit_feel_ground(CPU* c, u32 buddy) {
     switch (unit::ground(buddy)) {
     case LAWN: on_lawn(c, buddy); break;
     case WATER: in_water(c, buddy); break;
@@ -180,3 +173,7 @@ void unit_feel_ground(CPU* c) {
     case SAND: case OTHER_SAND: on_sand(c, buddy); break;
     }
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void unit_feel_ground(CPU* c) { unit_feel_ground(c, c->r[4]); }   // ENG 80054AEC
+void unit_sound_steps(CPU* c) { sound_steps(c->r[4], (s16)c->r[5], (s16)c->r[6]); }   // ENG 800549FC

@@ -6,6 +6,8 @@
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
+#include "figures.h"
+#include "models.h"
 #include <string>
 
 namespace battle_files {
@@ -39,9 +41,10 @@ inline u16 add_picture(CPU* c, const FilePart& part) {
 }
 
 // A model as the disc has it becomes one of the battle's -> its number among them
-inline u32 add_model(CPU* c, const FilePart& part) {
-    const u32 ROUTINE_MAKE_MODEL = ra(0x8009EA9Cu), ROUTINE_ADD_MODEL = ra(0x800AD75Cu);   // models_meshes.cpp, lists_models.cpp
-    return call_game(c, ROUTINE_ADD_MODEL, call_game(c, ROUTINE_MAKE_MODEL, part.at));
-}
+inline s16 add_model(CPU* c, const FilePart& part) { return figures::add_model(models::read_model(c, part.at)); }
+
+// ---- as a battle is loaded
+void read_pictures(CPU* c, u32 file);            // what every battle has on its screen, from that one of the disc's files (battle_pictures.cpp)
+void read_models(CPU* c);                        // what its things look like (battle_models.cpp)
 
 } // namespace battle_files

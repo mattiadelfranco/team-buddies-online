@@ -251,10 +251,8 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80079370u, "if (ours_run(c, OURS_AI, 0x80079370u, ai_choose_square)) return;"},
     {"ENG", 0x8007057Cu, "if (g_six) six_crates(c);"},
     {"ENG", 0x8007075Cu, "if (g_six) six_before_spawn(c);"},
-    {"ENG", 0x800A4568u, "if (g_six) six_humans(c);"},
     // the battle's code is in memory: the lists of units are made (a0 1) or unmade (0), here and nowhere else
     {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
-    {"GAME", 0x800F09E0u, "if (g_six && six_not_over(c)) return;"}, // a Death Match ends with one team left
     // a battle's words (hd_words.cpp): a text; who writes them, in a view or on the whole screen
     {"SYS", 0x80042490u, "hd_word_text(c, mem_read32(0x800C04B4u));"},
     {"SYS", 0x800422A4u, "hd_word_line(c);"},

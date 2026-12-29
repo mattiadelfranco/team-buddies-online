@@ -15,7 +15,6 @@ const u32 NO_CHATTER = ra(0x8004D934u);              // not 0: the units say not
 const u32 ROUTINE_CHATTER = ra(0x800406ACu);         // () now and then a unit says something
 const u32 ROUTINE_COUNT_KILL = ra(0x8007A8C4u);      // (the dead, the team that hit it last)
 const u32 ROUTINE_REPLACE_STEERED = ra(0x800A0454u); // () a player whose Buddy is gone gets another one to steer
-const u32 ROUTINE_BRING_BACK = ra(0x8005EDA0u);      // (a place in the list of returns)
 
 // The round of one unit: its turn, then its death once it has no life left, then the end of its place
 void round_of(CPU* c, u32 one, u32 dying) {
@@ -48,7 +47,7 @@ void bring_back_the_dead(CPU* c) {
     while (place != game_list::END) {
         const u32 waiting = places.at(place);
         place = places.next(place);
-        if ((u32)(s32)unit_return::when(waiting) < now) call_game(c, ROUTINE_BRING_BACK, waiting);
+        if ((u32)(s32)unit_return::when(waiting) < now) unit_come_back(c, waiting);
     }
 }
 

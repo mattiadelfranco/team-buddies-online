@@ -107,7 +107,7 @@ inline bool keeps_reach(u32 buddy) {
 }
 void set_in_reach(u32 buddy, bool in_reach);
 s32 reach_of(u32 weapon);                      // how near its target must be for a unit with this weapon to use it
-void let_target_go(CPU* c, u32 buddy);         // from its next aim on it turns back to look ahead
+void let_target_go(u32 buddy);                 // from its next aim on it turns back to look ahead
 
 // ---------------------------------------------------------------- holding another unit (unit_hold.cpp)
 void grab(CPU* c, u32 buddy, u32 other);       // it catches the other, 0 none, and lets go the one it had
@@ -127,7 +127,7 @@ u32 show_cloud(CPU* c, u32 effect, u32 place, u32 speed, const Cloud& cloud);
 void show_sign(CPU* c, u32 place, u32 icon, u32 movement, u32 last_colour);
 void follow_in_view(CPU* c, u32 view, u32 one); // a view follows this unit from now on, 0 no one, with all its panels (team_views.cpp)
 void show_burst_of_light(CPU* c, u32 place, u32 look, u32 size);   // (unit_dying.cpp)
-void free_picture(CPU* c, u32 picture);         // what a unit is drawn from (figure) is no more (unit_end.cpp)
+void free_picture(u32 picture);                 // what a unit is drawn from (figure) is no more (unit_end.cpp)
 void give_view_back(CPU* c, u32 followed);     // the view of its team follows this unit again, with all its panels (unit_hit.cpp)
 
 // ---------------------------------------------------------------- what units of other species do as well (species.h)
@@ -145,7 +145,7 @@ void hide_load_while_looking(u32 buddy);       // while its player looks about, 
 s16 top_of(u32 of_body);                       // the height of its highest point (unit_bump.cpp)
 bool is_on_map(s16 x, s16 z);                  // the same file, and so are these
 void stand_on(CPU* c, u32 one, u32 thing);     // it has come down on it
-void stand_on_nothing(CPU* c, u32 one);
+void stand_on_nothing(u32 one);
 constexpr u32 PUMPED_FULL = 3072;              // of unit::swollen: it does not feel scenery, but bursts on what pricks
 constexpr s16 BOUNCE_UPWARDS = -8960;          // how it leaves the head of another it came down on,
 constexpr s32 BOUNCE_SPEED = 35;               // and how fast ahead, in 64ths of a direction's 4096
@@ -156,3 +156,49 @@ bool bump_into_things(CPU* c, u32 buddy);      // what its body is in after its 
 void hold_load_over_pad(CPU* c, u32 buddy);    // the same file
 void show_edge_glow(CPU* c, s32 x, s32 y, s32 z);   // the edge of the battlefield glows at this place (unit_step.cpp)
 void pick_up_things(CPU* c, u32 buddy);        // the thing that lies where it stands (unit_pick_up.cpp)
+
+// ---------------------------------------------------------------- what happens to a unit, from its beginning to its end
+// Each does what its comment in the .cpp says. The old forms with nothing but a CPU* are in unit_routines.h
+// its record, its team, its picture (unit_birth.cpp, unit_end.cpp)
+u32 unit_make_bare(CPU* c, u32 buddy);                 // a place in the list of units, nothing in it yet -> the same
+u32 unit_begin(CPU* c, u32 buddy, bool is_in_battle);  // a Buddy without type or team -> the same
+void unit_find_bones(u32 buddy);
+void unit_new_picture(CPU* c, u32 buddy);
+void unit_set_team(CPU* c, u32 buddy, u32 its_team);   // and it stands on that team's pad
+void unit_come_back(CPU* c, u32 waiting);              // a unit the level placed; waiting: its unit_return
+void unit_forget(CPU* c, u32 buddy, u32 gone);         // it points no more at a thing that is no more
+void unit_end(CPU* c, u32 buddy, bool free_place);     // free_place: its place in the list can be taken again
+void unit_end_common(CPU* c, u32 buddy, bool free_place);      // of a species that has nothing of its own,
+void unit_end_as_walker(CPU* c, u32 buddy, bool free_place);   // and of the part of a unit that walks and thinks
+
+// its way into the battle, who steers it, its weapon (unit_arrive.cpp, unit_command.cpp, unit_aim.cpp)
+bool unit_arrive(CPU* c, u32 buddy);                   // a step -> it is in the battle
+void unit_set_control(CPU* c, u32 buddy, u32 by);      // unit::BY_PLAYER, unit::BY_COMPUTER or 0
+void unit_press_fire(CPU* c, u32 buddy, u32 moves);    // moves: -> what it is to do in this step, activity in 16 bits
+void unit_aim(CPU* c, u32 buddy, bool holds_on);       // holds_on: its player keeps it on the target
+void unit_feel_ground(CPU* c, u32 buddy);              // (unit_ground.cpp)
+
+// what it carries (unit_crates.cpp, unit_carry.cpp)
+bool unit_lift_crate(CPU* c, u32 buddy);               // the one in front of it -> it has it in its arms
+u32 unit_put_down(CPU* c, u32 buddy);                  // -> how high that came to be
+bool unit_open_crate(CPU* c, u32 buddy);               // the one in front of it -> it is open
+void unit_place_load(CPU* c, u32 buddy);
+void unit_place_to_put_down(CPU* c, u32 buddy, u32 answer);    // answer: -> a position, which is written
+bool unit_is_at_square(CPU* c, u32 buddy, u32 square); // put down now its load would come down there, on its team's pad
+
+// another unit that it holds up, or that holds it (unit_hold.cpp, unit_carry.cpp); grab is above
+void unit_hold_up(CPU* c, u32 buddy);
+void unit_hold_step(CPU* c, u32 buddy, u32 pressed);   // pressed: buttons
+void unit_throw(CPU* c, u32 thrower, u32 thrown);
+void unit_thrown_step(CPU* c, u32 buddy);
+void unit_pull(u32 buddy, u32 to, u32 strength);       // to: -> a position
+
+// how it is hurt and dies (unit_hit.cpp, unit_harm.cpp, unit_death.cpp, unit_dying.cpp, unit_burst.cpp)
+void unit_hit(CPU* c, u32 buddy, u32 what);
+bool unit_take_harm(CPU* c, u32 buddy, u32 taken);     // -> that was more life than it had left
+void unit_dizzy_step(CPU* c, u32 buddy);
+void unit_life_step(CPU* c, u32 buddy);
+void unit_pain_step(CPU* c, u32 buddy);
+void unit_die(CPU* c, u32 buddy);
+void unit_dying_step(CPU* c, u32 buddy);
+void unit_burst(CPU* c, u32 buddy);

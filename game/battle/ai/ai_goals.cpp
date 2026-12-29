@@ -260,6 +260,12 @@ void goal_begin(u32 made, u32 order, u32 of_mind) {
     goal::place.set(made, mem_read16(PLACE_AT_HAND));
 }
 
+void goal_begin_with_time(u32 made, u32 order, u32 of_mind, s16 (*time_for)(u32 order)) {
+    goal_begin(made, order, of_mind);
+    const s16 time = time_for(order_row::number(goal::order_row(made)));
+    if (time) goal::time.set(made, time);
+}
+
 // Beside `waiting`, as the newest. By a fault of the game's the parent keeps `waiting` for its newest child: who goes down the
 // tree from there never comes to the new one, so it is not carried out, nor is its memory given back with the others'.
 void goal_put_before(u32 waiting, u32 made) {

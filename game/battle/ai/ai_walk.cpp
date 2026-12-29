@@ -322,15 +322,15 @@ s32 no_more_than_one(s32 share) {
 } // namespace
 
 // GAME 800D1A2C: how much of a way is to the side of where it goes, below 0 on the one and above on the other, 4096 = 1
-s32 share_aside(u32 its_vehicle, u32 way) {
+s32 share_aside(u32 its_vehicle, Flat way) {
     const Flat ahead = direction_at(heading_of(its_vehicle));
     const Flat aside = {ahead.z, (s16)-ahead.x};
-    return no_more_than_one(dot(flat_at(way), aside) >> 12);
+    return no_more_than_one(dot(way, aside) >> 12);
 }
 
 // GAME 800D1B08: how much of it is ahead
-s32 share_ahead(u32 its_vehicle, u32 way) {
-    return no_more_than_one(dot(flat_at(way), direction_at(heading_of(its_vehicle))) >> 12);
+s32 share_ahead(u32 its_vehicle, Flat way) {
+    return no_more_than_one(dot(way, direction_at(heading_of(its_vehicle))) >> 12);
 }
 
 // GAME 800D1BE0: whether a body would touch another if it were at this place
@@ -374,152 +374,64 @@ void walk_aside(u32 buddy, s32 quarter_turn) {
     unit::walk_z.set(buddy, pushes_z ? FULL : -FULL);
 }
 
-} // namespace ai
+namespace {
 
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
-// The game gives all of them the goal in a0, also those that have no use for it.
-using namespace ai;
-
-void ai_walk_ahead(CPU* c) { walk_ahead(c->r[5]); }
-
-u32 ai_faces_thing(CPU* c) {
-    const u32 who = c->r[5];
-    const u32 other = c->r[6];
-    const bool away = c->r[7] != 0;
-    return faces_thing(who, other, away);
-}
-
-u32 ai_faces_place(CPU* c) {
-    const u32 who = c->r[5];
-    const u32 place = c->r[6];
-    return faces_place(who, place);
-}
-
-void ai_walk_to(CPU* c) {
-    const u32 buddy = c->r[5];
-    const u32 to = c->r[6];
-    const bool away = c->r[7] != 0;
-    walk_to(buddy, to, away);
-}
-
-void ai_walk_to_pad_square(CPU* c) {
-    const u32 of_goal = c->r[4];
-    const u32 buddy = c->r[5];
-    walk_to_pad_square(c, of_goal, buddy);
-}
-
-void ai_walk_along(CPU* c) {
-    const u32 of_goal = c->r[4];
-    const u32 way = c->r[5];
-    walk_along(mind::unit(goal::mind(of_goal)), flat_at(way));
-}
-
+// ------------------------------------------------------------------ as only the game asks for them
 // GAME 800D0EDC: where a unit looks, as a direction of length 4096
-void ai_facing_of(CPU* c) {
-    const u32 to = c->r[4];
-    const u32 who = c->r[5];
+void write_facing_of(u32 to, u32 who) {
     const Flat facing = facing_of(who);
-    position::x.set(to, (s16)facing.x);
-    position::y.set(to, 0);
-    position::z.set(to, (s16)facing.z);
-}
-
-u32 ai_stand_beside(CPU* c) {
-    const u32 of_goal = c->r[4];
-    const u32 to = c->r[5];
-    const Beside wanted = {c->r[6], c->r[7], (s32)argument_on_stack(c, 4), argument_on_stack(c, 5), argument_on_stack(c, 6)};
-    return stand_beside(c, of_goal, to, wanted);
-}
-
-u32 ai_nearest_thing(CPU* c) {
-    const u32 buddy = c->r[5];
-    const u32 kinds = c->r[6];
-    const u32 first = c->r[7];
-    const u32 second = argument_on_stack(c, 4);
-    const u32 NO_DISTANCE_YET = 0;
-    return nearest_thing(c, buddy, kinds, first, second, NO_DISTANCE_YET);
-}
-
-u32 ai_first_in_line(CPU* c) {
-    const u32 of_goal = c->r[4];
-    const u32 from = c->r[5];
-    const u32 to = c->r[6];
-    const u32 kinds = c->r[7];
-    const u32 height = argument_on_stack(c, 4);
-    const u32 ignored = argument_on_stack(c, 5);
-    return first_in_line(c, of_goal, from, to, kinds, height, ignored);
-}
-
-u32 ai_thing_at(CPU* c) {
-    const u32 buddy = c->r[5];
-    const u32 place = c->r[6];
-    const u32 kinds = c->r[7];
-    const u32 ignored = argument_on_stack(c, 4);
-    return thing_at(c, buddy, place, kinds, ignored);
-}
-
-void ai_pad_square_middle(CPU* c) {
-    const u32 to = c->r[5];
-    const u32 buddy = c->r[6];
-    const u32 square = c->r[7];
-    pad_square_middle(c, to, buddy, square);
-}
-
-u32 ai_places_within(CPU* c) {
-    const u32 radius_squared = c->r[5];
-    const u32 a = c->r[6];
-    const u32 b = c->r[7];
-    return within(radius_squared, a, b);
+    write_place(to, facing.x, 0, facing.z);
 }
 
 // GAME 800D17E0
-u32 ai_unit_within(CPU* c) {
-    const u32 who = c->r[5];
-    const u32 radius_squared = c->r[6];
-    const u32 place = c->r[7];
-    return within(radius_squared, place, place_of(who));
-}
+bool unit_within(u32 who, u32 radius_squared, u32 place) { return within(radius_squared, place, place_of(who)); }
 
-u32 ai_next_step_within(CPU* c) {
-    const u32 of_mind = goal::mind(c->r[4]);
-    const u32 radius_squared = c->r[6];
-    return next_step_within(of_mind, radius_squared);
-}
-
-void ai_step_away_from(CPU* c) {
-    const u32 of_goal = c->r[4];
-    const u32 other = c->r[5];
-    step_away_from(of_goal, other);
-}
-
-// GAME 800D19B4: the time to walk from where its unit is
-u32 ai_time_to_place(CPU* c) {
-    const u32 of_mind = goal::mind(c->r[4]);
-    const u32 place = c->r[5];
-    return (u32)time_to_walk(place_of(mind::unit(of_mind)), place);
-}
+// GAME 800D19B4: the time to walk from where a goal's unit is
+s16 time_to_place(u32 of_goal, u32 place) { return time_to_walk(place_of(mind::unit(goal::mind(of_goal))), place); }
 
 // GAME 800D19E0: ... to the next place of its path
-u32 ai_time_to_next_step(CPU* c) {
-    const u32 of_mind = goal::mind(c->r[4]);
-    return (u32)time_to_walk(place_of(mind::unit(of_mind)), path_next(of_mind));
+s16 time_to_next_step(u32 of_goal) { return time_to_place(of_goal, path_next(goal::mind(of_goal))); }
+
+void walk_goals_unit_along(u32 of_goal, Flat way) { walk_along(mind::unit(goal::mind(of_goal)), way); }
+
+} // namespace
+} // namespace ai
+
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+// The game gives all of them the goal in a0, also those that have no use for it.
+using namespace ai;
+
+void ai_walk_ahead(CPU* c) { walk_ahead(c->r[5]); }                                         // GAME 800D08D8
+u32 ai_faces_thing(CPU* c) { return faces_thing(c->r[5], c->r[6], c->r[7] != 0); }          // GAME 800D0950
+u32 ai_faces_place(CPU* c) { return faces_place(c->r[5], c->r[6]); }                        // GAME 800D0AFC
+void ai_walk_to(CPU* c) { walk_to(c->r[5], c->r[6], c->r[7] != 0); }                        // GAME 800D0B50
+void ai_walk_to_pad_square(CPU* c) { walk_to_pad_square(c, c->r[4], c->r[5]); }             // GAME 800D0C3C
+void ai_walk_along(CPU* c) { walk_goals_unit_along(c->r[4], flat_at(c->r[5])); }            // GAME 800D0D88
+void ai_facing_of(CPU* c) { write_facing_of(c->r[4], c->r[5]); }                            // GAME 800D0EDC
+void ai_pad_square_middle(CPU* c) { pad_square_middle(c, c->r[5], c->r[6], c->r[7]); }      // GAME 800D1758
+u32 ai_places_within(CPU* c) { return within(c->r[5], c->r[6], c->r[7]); }                  // GAME 800D1784
+u32 ai_unit_within(CPU* c) { return unit_within(c->r[5], c->r[6], c->r[7]); }               // GAME 800D17E0
+u32 ai_next_step_within(CPU* c) { return next_step_within(goal::mind(c->r[4]), c->r[6]); }  // GAME 800D180C
+void ai_step_away_from(CPU* c) { step_away_from(c->r[4], c->r[5]); }                        // GAME 800D188C
+u32 ai_time_to_place(CPU* c) { return (u32)time_to_place(c->r[4], c->r[5]); }               // GAME 800D19B4
+u32 ai_time_to_next_step(CPU* c) { return (u32)time_to_next_step(c->r[4]); }                // GAME 800D19E0
+u32 ai_share_aside(CPU* c) { return (u32)share_aside(c->r[5], flat_at(c->r[6])); }          // GAME 800D1A2C
+u32 ai_share_ahead(CPU* c) { return (u32)share_ahead(c->r[5], flat_at(c->r[6])); }          // GAME 800D1B08
+u32 ai_would_touch_body(CPU* c) { return would_touch_body(c, c->r[5], c->r[6], c->r[7]); }  // GAME 800D1BE0
+
+// GAME 800D0F20
+u32 ai_stand_beside(CPU* c) {
+    return stand_beside(c, c->r[4], c->r[5],
+                        {c->r[6], c->r[7], (s32)argument_on_stack(c, 4), argument_on_stack(c, 5), argument_on_stack(c, 6)});
 }
 
-u32 ai_share_aside(CPU* c) {
-    const u32 its_vehicle = c->r[5];
-    const u32 way = c->r[6];
-    return (u32)share_aside(its_vehicle, way);
+// GAME 800D1434: before it looks for anything there is no distance
+u32 ai_nearest_thing(CPU* c) { return nearest_thing(c, c->r[5], c->r[6], c->r[7], argument_on_stack(c, 4), 0); }
+
+// GAME 800D1558
+u32 ai_first_in_line(CPU* c) {
+    return first_in_line(c, c->r[4], c->r[5], c->r[6], c->r[7], argument_on_stack(c, 4), argument_on_stack(c, 5));
 }
 
-u32 ai_share_ahead(CPU* c) {
-    const u32 its_vehicle = c->r[5];
-    const u32 way = c->r[6];
-    return (u32)share_ahead(its_vehicle, way);
-}
-
-u32 ai_would_touch_body(CPU* c) {
-    const u32 moved = c->r[5];
-    const u32 other = c->r[6];
-    const u32 place = c->r[7];
-    return would_touch_body(c, moved, other, place);
-}
+// GAME 800D15D8
+u32 ai_thing_at(CPU* c) { return thing_at(c, c->r[5], c->r[6], c->r[7], argument_on_stack(c, 4)); }

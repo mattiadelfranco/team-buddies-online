@@ -5,6 +5,8 @@
 // for the legs and one over it for the leg that kicks (vehicles_legs.cpp). What the kick hits is a ball that goes where that foot is.
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+#include "game/battle/memory/lists.h"
+#include "game/battle/models/figures.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "vehicles.h"
 
@@ -22,16 +24,11 @@ const u32 POSES_AT = ra(0x8011A518u);             // -> the file of its poses
 const u32 WHICH_KICK = ra(0x8011989Cu);           // each kick turns all its bits over; it begins as 1, so it is never 0
 
 // ---- the game's routines used here, with what they take
-const u32 ROUTINE_MAKE_HOVER = ra(0x800FDAB8u);   // (a record, a number, a place): `make_hover`
-const u32 ROUTINE_END_HOVER = ra(0x800FDB08u);    // (a vehicle, 0): `end_hover`
-const u32 ROUTINE_LEAVE_BATTLE = ra(0x800F31A8u); // (a vehicle): `leave_battle`
-const u32 ROUTINE_STEP_MOVES = ra(0x800FE85Cu), ROUTINE_STEP_KICK = ra(0x800FEA10u); // (a vehicle): `step_moves`, `step_kick`
 const u32 ROUTINE_BODY_BEGIN = ra(0x8007CBACu);   // (a body)
 const u32 ROUTINE_BODY_END = ra(0x8007CBDCu);     // (a body, what to do besides)
 const u32 ROUTINE_BODY_MIDDLE = ra(0x8007E978u);  // (a body, the way from its thing's place to its middle)
 const u32 ROUTINE_BODY_MOVE = ra(0x80080EF4u);    // (a body, a place): its middle is there now
 const u32 ROUTINE_FIND_TOUCHED = ra(0x8006CA58u); // (kinds of thing, a body, where to list them): how many it touches
-const u32 ROUTINE_POSE = ra(0x800ADD90u);         // (a file of poses, a frame, where the parts are, which of them)
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu); // (a place): the ground's height there
 const u32 ROUTINE_CRATER = ra(0x800AC1F0u);       // (a place, its radius, its depth, how much it hurts)
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);    // (): the record of a small effect, 0 when there are too many
@@ -153,13 +150,12 @@ void sound_of_hit(CPU* c, u32 the_vehicle) {
 }  // namespace
 
 // ------------------------------------------------------------------ how it begins and ends
-// GAME 800FDFEC. in: the record, its number, a place. out: the record
-u32 make_walker(CPU* c) {
+u32 make_walker(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     constexpr u32 A_WALKER = 26, ANOTHER = 83;   // the numbers of those whose weapon is on their body
     constexpr u16 RADIUS = 356, HEIGHT = 1024;
     constexpr s16 HOLDS = shots::ONE;
-    const u32 the_vehicle = c->r[4], its_body = the_vehicle + vehicle::BODY;
-    call_game(c, ROUTINE_MAKE_HOVER, the_vehicle, c->r[5], c->r[6]);
+    const u32 its_body = the_vehicle + vehicle::BODY;
+    make_hover(c, the_vehicle, number, place);
     vehicle::routines.set(the_vehicle, WALKER_ROUTINES);
     make_foot(c, the_vehicle);
     make_round(its_body, body::PILLAR, RADIUS);
@@ -174,42 +170,32 @@ u32 make_walker(CPU* c) {
     walker::faced_at_brake.set(the_vehicle, 0);
     LEGS_OF_WALKER.begin(the_vehicle, walker::LEGS, walker::CROUCHES, GOES_ON, FORWARDS);
     set_grip(the_vehicle, {HOLDS, HOLDS, NEVER_SLIDES, NEVER_SLIDES});
-    const u16 number = (u16)vehicle::number(the_vehicle);
     if (number == A_WALKER || number == ANOTHER) set_muzzle(the_vehicle);
     return the_vehicle;
 }
 
-// GAME 800FE1AC (END). in: the vehicle, shots::FREE_ITS_PLACE or 0
-void end_walker(CPU* c) {
+// END
+void end_walker(CPU* c, u32 the_vehicle, bool free_its_place) {
     constexpr u32 KEEPS_ITS_PLACE = 2;           // the foot is a part of the vehicle's own record
-    const u32 the_vehicle = c->r[4];
     vehicle::routines.set(the_vehicle, WALKER_ROUTINES);
-    call_game(c, ROUTINE_LEAVE_BATTLE, the_vehicle);
+    lists::take_out_of_battle(c, the_vehicle);
     call_game(c, ROUTINE_BODY_END, the_vehicle + walker::FOOT, KEEPS_ITS_PLACE);
-    end_as(c, WALKER_ROUTINES, ROUTINE_END_HOVER);
+    end_as(c, the_vehicle, WALKER_ROUTINES, end_hover, free_its_place);
 }
 
 // ------------------------------------------------------------------ its legs
-// GAME 800FE7C8. in: the vehicle, the move (walker::Move), which part does it (walker::Part), whether it goes on at its end;
-// on the stack, whether it goes forwards
-void begin_move(CPU* c) {
-    LEGS_OF_WALKER.begin(c->r[4], (walker::Part)(c->r[6] & 0xFFFF), c->r[5], (AtTheEnd)c->r[7], (Direction)mem_read32(c->r[29] + 16));
-}
-
-// GAME 800FE85C: a frame on, and its legs as they are in it. in: the vehicle
-void step_moves(CPU* c) {
-    const u32 the_vehicle = c->r[4];
+// A frame on, and its legs as they are in it.
+void step_moves(CPU* c, u32 the_vehicle) {
     for (const walker::Part part : {walker::LEGS, walker::KICKING_LEG}) {
         const u32 move = walker::moves(the_vehicle, part);
         LEGS_OF_WALKER.step(the_vehicle, part);
         if (part == walker::KICKING_LEG && move == walker::STANDS) continue;     // that leg does as the other move has it
-        call_game(c, ROUTINE_POSE, mem_read32(POSES_AT), walker::frame(the_vehicle, part), poses_of(the_vehicle), mem_read16(PARTS_THAT_MOVE + 2 * move));
+        figures::pose_bones(c, mem_read32(POSES_AT), walker::frame(the_vehicle, part), poses_of(the_vehicle), mem_read16(PARTS_THAT_MOVE + 2 * move));
     }
 }
 
-// GAME 800FE49C (PLACE_PARTS): what its legs do, by themselves or as its driver wants. in: the vehicle
-void move_legs(CPU* c) {
-    const u32 the_vehicle = c->r[4];
+// PLACE_PARTS: what its legs do, by themselves or as its driver wants.
+void move_legs(CPU* c, u32 the_vehicle) {
     sound_of_legs(the_vehicle);
     remember_pose(the_vehicle);
     if (vehicle::driver(the_vehicle)) {
@@ -218,14 +204,13 @@ void move_legs(CPU* c) {
     } else {
         LEGS_OF_WALKER.crouch(the_vehicle);
     }
-    call_game(c, ROUTINE_STEP_MOVES, the_vehicle);
-    call_game(c, ROUTINE_STEP_KICK, the_vehicle);
+    step_moves(c, the_vehicle);
+    step_kick(c, the_vehicle);
 }
 
-// GAME 800FEA10: while the foot of a kick is out it hits what it touches, once in each kick. in: the vehicle
-void step_kick(CPU* c) {
+// While the foot of a kick is out it hits what it touches, once in each kick.
+void step_kick(CPU* c, u32 the_vehicle) {
     constexpr u16 STAMPS = 63;                   // the frame of KICK in which it does
-    const u32 the_vehicle = c->r[4];
     count_steps_up(the_vehicle);
     const Kick* const kick = kick_of(the_vehicle);
     const u16 frame = walker::frame(the_vehicle, walker::KICKING_LEG);
@@ -236,5 +221,15 @@ void step_kick(CPU* c) {
     if (kick->move == walker::KICK && frame == STAMPS) stamp(c, the_vehicle, place_of_foot(the_vehicle, *kick));
     if (walker::has_hit(the_vehicle)) sound_of_hit(c, the_vehicle);
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+u32 make_walker(CPU* c) { return make_walker(c, c->r[4], c->r[5], c->r[6]); }                               // GAME 800FDFEC
+void end_walker(CPU* c) { end_walker(c, c->r[4], shots::frees_place(c->r[5])); }                            // GAME 800FE1AC
+void move_legs(CPU* c) { move_legs(c, c->r[4]); }                                                           // GAME 800FE49C
+void begin_move(CPU* c) {   // GAME 800FE7C8
+    LEGS_OF_WALKER.begin(c->r[4], (walker::Part)(c->r[6] & 0xFFFF), c->r[5], (AtTheEnd)c->r[7], (Direction)mem_read32(c->r[29] + 16));
+}
+void step_moves(CPU* c) { step_moves(c, c->r[4]); }                                                         // GAME 800FE85C
+void step_kick(CPU* c) { step_kick(c, c->r[4]); }                                                           // GAME 800FEA10
 
 }  // namespace vehicles_ours

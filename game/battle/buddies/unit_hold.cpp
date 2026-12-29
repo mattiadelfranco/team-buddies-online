@@ -5,18 +5,18 @@
 #include "game/battle/memory/stack_room.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/physics/physics.h"
 #include "units.h"
 #include <cstdlib>
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_TIE = ra(0x800725A4u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
+const u32 ROUTINE_TIE = ra(0x800725A4u);             // (who points, at what)
 const u32 ROUTINE_IS_ALLY = ra(0x800799C0u);         // (a team, a unit) -> not 0: the unit is of a team on its side
-const u32 ROUTINE_BACK_IN_PLACE = ra(0x80076970u);   // (a unit): if it was launched it is not any more
-const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);      // (a thing): it was invisible and comes in sight in a ring of puffs
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu);   // (-> a place) -> the ground's height there
-const u32 ROUTINE_BODY_SIZE = ra(0x80081428u);       // (a body) -> how big it is across
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);       // () -> a free place for a spark, 0 none
 const u32 ROUTINE_SHOW_SPARK = ra(0x80087574u);      // (a spark, -> from where, -> to where, how bright, how long, 0)
 const u32 ROUTINE_CLEAR_MIND = ra(0x800CCED8u);      // (a mind, 1: its paths too)
@@ -58,7 +58,7 @@ void set_flags(const Field<u32>& flags, u32 buddy, u32 on, u32 off = 0) { flags.
 // ---------------------------------------------------------------- caught and let go
 void let_crate_fall(CPU* c, u32 buddy) {
     fling_carried(c, buddy, LET_FALL_SPEED, LET_FALL_UPWARDS);
-    call_game(c, ROUTINE_UNTIE, buddy, unit::carries(buddy));
+    lists::watch_once_less(buddy, unit::carries(buddy));
     unit::carries.set(buddy, 0);
     unit::holds_up.set(buddy, 0);
 }
@@ -107,7 +107,7 @@ void set_holder(CPU* c, u32 buddy, u32 holder) {
     if (holder && unit::carries(buddy)) let_crate_fall(c, buddy);
     const u32 old_holder = unit::held_by(buddy);
     stop(buddy);
-    if (old_holder) call_game(c, ROUTINE_UNTIE, buddy, old_holder);
+    if (old_holder) lists::watch_once_less(buddy, old_holder);
     if (holder) {
         set_flags(unit::state_flags, buddy, unit::CAUGHT | unit::HELPLESS);
         call_game(c, ROUTINE_TIE, buddy, holder);
@@ -118,7 +118,7 @@ void set_holder(CPU* c, u32 buddy, u32 holder) {
     unit::held_by.set(buddy, holder);
     if (const u32 its_own = unit::grabbed(buddy)) {
         set_holder(c, its_own, 0);
-        call_game(c, ROUTINE_UNTIE, buddy, unit::grabbed(buddy));
+        lists::watch_once_less(buddy, unit::grabbed(buddy));
         unit::grabbed.set(buddy, 0);
     }
     unit::held_since.set(buddy, mem_read32(STEPS_NOW));
@@ -140,7 +140,7 @@ void grab(CPU* c, u32 buddy, u32 other) {
     if (other && (other == unit::held_by(buddy) || unit::state_flags(other) & unit::CAUGHT)) return;
     if (before) {
         set_holder(c, before, 0);
-        call_game(c, ROUTINE_UNTIE, buddy, unit::grabbed(buddy));
+        lists::watch_once_less(buddy, unit::grabbed(buddy));
     }
     if (other && !(unit::state_flags(other) & unit::GONE)) {
         call_game(c, ROUTINE_TIE, buddy, other);
@@ -196,9 +196,10 @@ void struggle_of_player(CPU* c, u32 buddy, bool presses) {
 // ---------------------------------------------------------------- thrown
 u32 harm_of_throw(u32 buddy) { return unit_type::blow_damage(mem_read32(UNIT_TYPES + 4 * unit::thrown_by_type(buddy))); }
 
+// how: one of unit::THROWN_...; by_type: the number of the type of who threw it
 void mark_thrown(CPU* c, u32 buddy, u32 how, u32 by_type) {
     set_flags(unit::body_flags, buddy, 0, unit::SPUN);
-    call_game(c, ROUTINE_BACK_IN_PLACE, buddy);
+    bodies::end_launch(c, buddy);
     unit::thrown_how.set(buddy, how);
     unit::thrown_by_type.set(buddy, by_type);
     unit::thrown_since.set(buddy, mem_read32(STEPS_NOW));
@@ -212,29 +213,6 @@ void push_away(u32 thrower, u32 thrown) {
     const s32 strength = unit_type::blow_damage(unit::type(thrower));
     unit::thrown_x.set(thrown, (u16)(unit::thrown_x(thrown) + (product(strength, away.x) >> 6)));
     unit::thrown_z.set(thrown, (u16)(unit::thrown_z(thrown) + (product(strength, away.z) >> 6)));
-}
-
-// Friends are thrown without harm, and so is one with a shield
-void throw_unit(CPU* c, u32 thrower, u32 thrown) {
-    const u32 its_team = unit::team(thrown);
-    if (its_team == unit::team(thrower) || call_game(c, ROUTINE_IS_ALLY, its_team, thrower)) return;
-    if ((s16)powerup_slot(thrown, SHIELD) == SHIELD) return;
-    u32 how = 0;
-    switch (type_number(thrower)) {
-    case COMMANDO: case OTHER_COMMANDO:              // he slams it down
-        how = unit::THROWN_DOWN;
-        set_holder(c, thrown, thrower);
-        set_holder(c, thrown, 0);
-        break;
-    case CYBORG: case OTHER_CYBORG:
-        how = unit::THROWN_IN_SPARKS;
-        break;
-    case SUPERBUDDY: case OTHER_SUPERBUDDY:
-        push_away(thrower, thrown);
-        how = unit::THROWN_SPINNING;
-        break;
-    }
-    mark_thrown(c, thrown, how, type_number(thrower));
 }
 
 // ---------------------------------------------------------------- what being thrown does to it, step by step
@@ -260,7 +238,7 @@ void write_spark_end(u32 place, u32 buddy, s32 radius, u32 angle, s32 height_sha
 void show_spark(CPU* c, u32 buddy) {
     constexpr u32 BRIGHT = 75, LASTS = 2, NARROW = 0x2FF;
     constexpr s32 AROUND = 64, FROM_HEIGHT = 128, TO_HEIGHT = 8;
-    const s32 radius = (s16)(call_game(c, ROUTINE_BODY_SIZE, buddy + unit::BODY) + AROUND);
+    const s32 radius = (s16)(physics::radius_of(buddy + unit::BODY) + AROUND);
     const StackRoom room(c, 2 * position::SIZE);
     const u32 from = room.address(), to = room.at(position::SIZE);
     const u32 angle = maths::random_number() & ANGLE_MASK;
@@ -288,7 +266,7 @@ void spin(CPU* c, u32 buddy) {
     if (is_over(buddy)) {
         unit::thrown_how.set(buddy, 0);
         set_flags(unit::body_flags, buddy, 0, unit::SPUN);
-        call_game(c, ROUTINE_BACK_IN_PLACE, buddy);
+        bodies::end_launch(c, buddy);
         call_own(c, buddy, own_routine::NO_PUSH);
         return;
     }
@@ -298,9 +276,57 @@ void spin(CPU* c, u32 buddy) {
     set_flags(unit::body_flags, buddy, unit::SPUN);
 }
 
-// ---------------------------------------------------------------- pulled from afar
+}  // namespace
+
+// One step of holding up another, or of being held up. pressed: the buttons its player has just pressed
+void unit_hold_step(CPU* c, u32 buddy, u32 pressed) {
+    const u32 held = unit::grabbed(buddy);
+    if (held && unit::state_flags(held) & unit::DYING) {
+        grab(c, buddy, 0);
+    } else if (unit::state_flags(buddy) & unit::CAUGHT) {
+        bodies::come_in_sight(c, buddy);
+        const u32 control = unit::control(buddy);
+        if (control == unit::BY_COMPUTER) struggle_of_computer(c, buddy);
+        else if (control == unit::BY_PLAYER) struggle_of_player(c, buddy, pressed != 0);
+    } else if (held && pressed & ~JUMP_BUTTON) {
+        unit::held_since.set(buddy, mem_read32(STEPS_NOW));
+    }
+}
+
+// What a throw does to the one that is thrown, which depends on who throws. Friends are thrown without harm, and so is one with a shield
+void unit_throw(CPU* c, u32 thrower, u32 thrown) {
+    const u32 its_team = unit::team(thrown);
+    if (its_team == unit::team(thrower) || call_game(c, ROUTINE_IS_ALLY, its_team, thrower)) return;
+    if ((s16)powerup_slot(thrown, SHIELD) == SHIELD) return;
+    u32 how = 0;
+    switch (type_number(thrower)) {
+    case COMMANDO: case OTHER_COMMANDO:              // he slams it down
+        how = unit::THROWN_DOWN;
+        set_holder(c, thrown, thrower);
+        set_holder(c, thrown, 0);
+        break;
+    case CYBORG: case OTHER_CYBORG:
+        how = unit::THROWN_IN_SPARKS;
+        break;
+    case SUPERBUDDY: case OTHER_SUPERBUDDY:
+        push_away(thrower, thrown);
+        how = unit::THROWN_SPINNING;
+        break;
+    }
+    mark_thrown(c, thrown, how, type_number(thrower));
+}
+
+// One step of what being thrown does to it
+void unit_thrown_step(CPU* c, u32 buddy) {
+    switch (unit::thrown_how(buddy)) {
+    case unit::THROWN_DOWN: hit_ground(c, buddy); break;
+    case unit::THROWN_IN_SPARKS: suffer_sparks(c, buddy); break;
+    case unit::THROWN_SPINNING: spin(c, buddy); break;
+    }
+}
+
 // Its picture leans the way it is pulled, and a hard pull moves the unit too
-void pull(u32 buddy, u32 to, u32 strength) {
+void unit_pull(u32 buddy, u32 to, u32 strength) {
     constexpr u32 MOVES_IT = 3801;
     const auto apart = [](s32 from, s32 place) { return (s32)(s16)map_sub16((u32)from, (u32)place); };   // on a big map it could overflow
     const s32 x = apart(unit::x(buddy), position::x(to)), y = apart(unit::y(buddy), position::y(to)), z = apart(unit::z(buddy), position::z(to));
@@ -314,55 +340,11 @@ void pull(u32 buddy, u32 to, u32 strength) {
     unit::thrown_z.set(buddy, (u16)(unit::thrown_z(buddy) - lean_z));
 }
 
-}  // namespace
-
-// ---------------------------------------------------------------- the routines
-// ENG 8005B09C (unit, another): that one holds it up from now on, 0: it is let go and flies from the hands of the one that did
-void unit_set_holder(CPU* c) {
-    set_holder(c, c->r[4], c->r[5]);
-}
-
-// ENG 8005B35C (unit, another): it catches that one and holds it up, 0: it lets go the one it has
-void unit_grab(CPU* c) {
-    grab(c, c->r[4], c->r[5]);
-}
-
-// ENG 8005D3F0 (unit, the buttons its player has just pressed): one step of holding up another, or of being held up
-void unit_hold_step(CPU* c) {
-    const u32 buddy = c->r[4], pressed = c->r[5], held = unit::grabbed(buddy);
-    if (held && unit::state_flags(held) & unit::DYING) {
-        grab(c, buddy, 0);
-    } else if (unit::state_flags(buddy) & unit::CAUGHT) {
-        call_game(c, ROUTINE_SHOW_AGAIN, buddy);
-        const u32 control = unit::control(buddy);
-        if (control == unit::BY_COMPUTER) struggle_of_computer(c, buddy);
-        else if (control == unit::BY_PLAYER) struggle_of_player(c, buddy, pressed != 0);
-    } else if (held && pressed & ~JUMP_BUTTON) {
-        unit::held_since.set(buddy, mem_read32(STEPS_NOW));
-    }
-}
-
-// ENG 8005E174 (unit, the one it throws): what the throw does to that one, which depends on who throws
-void unit_throw(CPU* c) {
-    throw_unit(c, c->r[4], c->r[5]);
-}
-
-// ENG 8005E71C (unit, one of unit::THROWN_..., the type of who threw it)
-void unit_mark_thrown(CPU* c) {
-    mark_thrown(c, c->r[4], c->r[5], c->r[6]);
-}
-
-// ENG 8005E2FC (unit): one step of what being thrown does to it
-void unit_thrown_step(CPU* c) {
-    const u32 buddy = c->r[4];
-    switch (unit::thrown_how(buddy)) {
-    case unit::THROWN_DOWN: hit_ground(c, buddy); break;
-    case unit::THROWN_IN_SPARKS: suffer_sparks(c, buddy); break;
-    case unit::THROWN_SPINNING: spin(c, buddy); break;
-    }
-}
-
-// ENG 8005E780 (unit, -> to where, how hard): something pulls it
-void unit_pull(CPU* c) {
-    pull(c->r[4], c->r[5], c->r[6]);
-}
+// ---------------------------------------------------------------- still called by their addresses
+void unit_hold_step(CPU* c) { unit_hold_step(c, c->r[4], c->r[5]); }   // ENG 8005D3F0
+void unit_thrown_step(CPU* c) { unit_thrown_step(c, c->r[4]); }   // ENG 8005E2FC
+void unit_set_holder(CPU* c) { set_holder(c, c->r[4], c->r[5]); }   // ENG 8005B09C
+void unit_grab(CPU* c) { grab(c, c->r[4], c->r[5]); }   // ENG 8005B35C
+void unit_throw(CPU* c) { unit_throw(c, c->r[4], c->r[5]); }   // ENG 8005E174
+void unit_mark_thrown(CPU* c) { mark_thrown(c, c->r[4], c->r[5], c->r[6]); }   // ENG 8005E71C
+void unit_pull(CPU* c) { unit_pull(c->r[4], c->r[5], c->r[6]); }   // ENG 8005E780

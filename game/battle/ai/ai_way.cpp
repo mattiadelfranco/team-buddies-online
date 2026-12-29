@@ -380,42 +380,21 @@ bool find_way(CPU* c, u32 of_goal, u32 buddy, u32 from, u32 to) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 // The game's take the goal as an address where its address is.
 using namespace ai;
 
-u32 ai_way_find(CPU* c) {
-    const u32 of_goal = mem_read32(c->r[4]);
-    const u32 buddy = c->r[5];
-    const u32 from = c->r[6];
-    const u32 to = c->r[7];
-    return find_way(c, of_goal, buddy, from, to);
-}
+u32 ai_way_find(CPU* c) { return find_way(c, goal_at(c->r[4]), c->r[5], c->r[6], c->r[7]); }      // GAME 800D3624
+u32 ai_way_order_beside(CPU* c) { return order_beside(goal::order(goal_at(c->r[4]))); }           // GAME 800D3484
+u32 ai_way_order_along(CPU* c) { return order_along(goal::order(goal_at(c->r[4]))); }             // GAME 800D354C
+u32 ai_way_go_straight(CPU* c) { return go_straight(c, goal_at(c->r[4]), c->r[6], c->r[7]), 1; }  // GAME 800D3B24
 
-u32 ai_way_order_beside(CPU* c) { return order_beside(goal::order(mem_read32(c->r[4]))); }
-u32 ai_way_order_along(CPU* c) { return order_along(goal::order(mem_read32(c->r[4]))); }
-
-u32 ai_way_go_straight(CPU* c) {
-    const u32 of_goal = mem_read32(c->r[4]);
-    const u32 from = c->r[6];
-    const u32 to = c->r[7];
-    go_straight(c, of_goal, from, to);
-    return 1;
-}
-
+// GAME 800D4018
 u32 ai_way_free_side(CPU* c) {
-    const u32 of_goal = mem_read32(c->r[4]);
-    const u32 buddy = c->r[5];
-    const u32 from = c->r[6];
-    const Sides sides = {c->r[7], argument_on_stack(c, 4)};
-    const u32 to = argument_on_stack(c, 5);
-    return free_side(c, of_goal, buddy, from, sides, to);
+    return free_side(c, goal_at(c->r[4]), c->r[5], c->r[6], {c->r[7], argument_on_stack(c, 4)}, argument_on_stack(c, 5));
 }
 
+// GAME 800D427C
 u32 ai_way_two_sides(CPU* c) {
-    const u32 what = c->r[5];
-    const Sides sides = {c->r[6], c->r[7]};
-    const u32 from = argument_on_stack(c, 4);
-    const u32 direction = argument_on_stack(c, 5);
-    return two_sides(c, what, sides, from, flat_at(direction));
+    return two_sides(c, c->r[5], {c->r[6], c->r[7]}, argument_on_stack(c, 4), flat_at(argument_on_stack(c, 5)));
 }

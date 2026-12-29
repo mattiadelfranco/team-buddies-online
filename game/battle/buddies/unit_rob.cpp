@@ -3,6 +3,8 @@
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/calculations.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/weapons/weapons.h"
 #include "units.h"
 #include <algorithm>
 #include <cstdlib>
@@ -10,8 +12,6 @@
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_TIE = ra(0x80074B30u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
-const u32 ROUTINE_WEAPON_NUMBER = ra(0x80105BA4u);   // (a weapon) -> which weapon of the game it is
 const u32 ROUTINE_GIVE_WEAPON = ra(0x80077C00u);     // (a unit, the weapon's number, not 0: a used one, 1: the one it has just goes)
 const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it dies) -> the item that lies there now, 0 none
 const u32 ROUTINE_ADD_AMMUNITION = ra(0x80077BD4u);  // (a unit, how much)
@@ -52,7 +52,7 @@ bool takes_weapon(u32 robbed, u32 thief) {
 
 void take_weapon(CPU* c, u32 robbed, u32 thief) {
     constexpr u32 OWN_JUST_GOES = 1;
-    const u32 number = (u8)call_game(c, ROUTINE_WEAPON_NUMBER, unit::in_hand(robbed));
+    const u32 number = (u8)weapons::number_of(unit::in_hand(robbed));
     call_game(c, ROUTINE_GIVE_WEAPON, thief, number, 0, OWN_JUST_GOES);
     if (const u32 lying = call_game(c, ROUTINE_LET_WEAPON_GO, robbed, 0)) item::flags.set(lying, item::flags(lying) | item::TAKEN);
     say(c, thief, WEAPON_VOICE);
@@ -91,8 +91,8 @@ bool can_reach(u32 thief, u32 robbed) {
 void unit_begin_robbery(CPU* c) {
     const u32 robbed = c->r[4], thief = c->r[5], before = unit::robbed_by(robbed);
     if (is_of_type(robbed, BULKY, BULKY_PLACED) || !is_of_type(thief, THIEF, THIEF_PLACED) || thief == before) return;
-    if (before) call_game(c, ROUTINE_UNTIE, robbed, before);
-    call_game(c, ROUTINE_TIE, robbed, thief);
+    if (before) lists::watch_once_less(robbed, before);
+    lists::start_to_watch(robbed, thief);
     unit::robbed_by.set(robbed, thief);
     unit::robbed_since.set(robbed, mem_read32(STEPS_NOW));
 }
@@ -108,6 +108,6 @@ void unit_robbery_step(CPU* c) {
     const u32 robbed = c->r[4], thief = unit::robbed_by(robbed);
     if (mem_read32(STEPS_NOW) - unit::robbed_since(robbed) < STEPS_TO_ROB) return;
     if (can_reach(thief, robbed)) rob(c, robbed, thief);
-    call_game(c, ROUTINE_UNTIE, robbed, thief);
+    lists::watch_once_less(robbed, thief);
     unit::robbed_by.set(robbed, 0);
 }

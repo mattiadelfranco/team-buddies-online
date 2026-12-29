@@ -125,24 +125,21 @@ void show_ground_in_way(CPU* c, const Vector& ground) {
     show(height_under(ground), WHITE);
 }
 
-// ---------------------------------------------------------------- the game's routines
-// ENG 800AB6B0 (-> a place)
-u32 ground_height(CPU* c) { return (u32)height_under(shots::vector_at(c->r[4])); }
+bool is_on_map(const Vector& place) { return abs(place.x) < (s32)MAP_HX && abs(place.z) < (s32)MAP_HZ; }
 
-// ENG 800ABCBC (-> a place): whether it is on the map, whose very edge does not count
-u32 is_on_map(CPU* c) {
-    const Vector place = shots::vector_at(c->r[4]);
-    return abs(place.x) < (s32)MAP_HX && abs(place.z) < (s32)MAP_HZ;
-}
+// ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
+u32 ground_height(CPU* c) { return (u32)height_under(shots::vector_at(c->r[4])); }     // ENG 800AB6B0
+u32 is_on_map(CPU* c) { return is_on_map(shots::vector_at(c->r[4])); }                 // ENG 800ABCBC
 
-// ENG 800AC7B8 (-> a place, -> another): whether the ground is in the way
+// The next two are called by nothing any more, and stay to be held beside the original
+// ENG 800AC7B8 (-> a place, -> another)
 u32 is_ground_between(CPU* c) {
     const std::optional<Vector> ground = ground_between(shots::vector_at(c->r[4]), shots::vector_at(c->r[5]));
     if (ground) show_ground_in_way(c, *ground);
     return ground.has_value();
 }
 
-// ENG 800ACABC (-> a place on such a line, Crossing): whether it is in the ground; it is then put on it
+// ENG 800ACABC (-> a place on such a line, Crossing): it is put on the ground when it is in it
 u32 is_in_ground(CPU* c) {
     const u32 at = c->r[4];
     const std::optional<Vector> ground = ground_at((Crossing)c->r[5], shots::vector_at(at));

@@ -78,7 +78,7 @@ void turn_plane(u32 buddy, u32 its_vehicle, Shares way) {
 void fly_plane(const Job& job, u32 its_vehicle, Flat way, u32 place) {
     take_off(job.buddy, its_vehicle);
     if (has_to_climb(its_vehicle, job.enemy)) push_back(job.buddy);
-    const Shares shares = shares_of(job.c, its_vehicle, way);
+    const Shares shares = shares_of(its_vehicle, way);
     const bool to_the_right = shares.aside > 0;
     if (is_in_its_circle(its_vehicle, to_the_right, place)) lean(job.buddy, !to_the_right);
     else turn_plane(job.buddy, its_vehicle, shares);
@@ -143,7 +143,7 @@ void fly_round(const Job& job, u32 what) {
     if (what) {
         const Flat way = way_between(flat_at(place_of(its_vehicle)), flat_at(place_of(what)));
         const s32 up = (s16)map_sub16((u32)thing::y(what), (u32)thing::y(its_vehicle));
-        to_the_right = shares_of(job.c, its_vehicle, way, up).aside >= 0;
+        to_the_right = shares_of(its_vehicle, way, up).aside >= 0;
     }
     lean(job.buddy, to_the_right);
     push_back(job.buddy);
