@@ -40,8 +40,18 @@ void sdl_overlays(int ww, int wh, const FpsOverlay** ov) {
     const FpsOverlay* rest[] = {fps_overlay(ww, wh), notice_overlay(ww, wh), ping_overlay(ww, wh), online_pause_overlay(ww, wh), build_hud_overlay(ww, wh)};
     std::copy(rest, rest + 5, ov + 6 + HUD_OVERLAYS);
 }
-static bool s_lost;
-bool sdl_lost() { return s_lost; }
+// something each frame asks of the graphics card. One refusal passes (a window being resized, a driver that is busy); as many
+// in a row as two seconds of frames mean that nothing is drawn any more, and the game must not go on behind a black window
+struct FrameRequest {
+    const char* what;
+    int refused = 0; // in a row
+    void answer(bool ok) {
+        if (ok) { refused = 0; return; }
+        log_once(what, "gpu: %s refused (%s)\n", what, SDL_GetError());
+        if (++refused >= 120) graphics_end(EXIT_GRAPHICS_LOST, "%s refused %d times in a row (%s)", what, refused, SDL_GetError());
+    }
+};
+static FrameRequest s_submit{"submit"}, s_acquire{"swapchain texture"};
 static bool s_d3d12;                   // the device is Direct3D 12's, not Vulkan's (MoltenVK on a Mac)
 const char* sdl_backend() { return s_d3d12 ? "DX12" : "VULKAN"; }
 // movies with fmv_filter = sharp (present.hlsl ps_fmv_*): s_image deblocked at its own size (0), scaled to its size
@@ -68,7 +78,7 @@ SDL_GPUDevice* sdl_gpu() { return s_gpu; }
 SDL_GPUCommandBuffer* sdl_cmd() {
     if (!s_cmd && s_gpu) {
         s_cmd = SDL_AcquireGPUCommandBuffer(s_gpu);
-        if (!s_cmd) fatal("The graphics device stopped working (%s).\nPlease restart the game.", SDL_GetError());
+        if (!s_cmd) graphics_end(EXIT_GRAPHICS_LOST, "no command buffer (%s)", SDL_GetError());
     }
     return s_cmd;
 }
@@ -77,16 +87,12 @@ void sdl_submit(bool wait) {
     if (!s_cmd) return;
     SDL_GPUCommandBuffer* cmd = s_cmd;
     s_cmd = nullptr;
+    SDL_ClearError(); // so that a refusal is not explained with an error of long ago
     SDL_GPUFence* f = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
-    if (!f) {
-        // Direct3D 12 only refuses one when the device is gone (driver reset or update): nothing would be drawn any more
-        if (s_d3d12) {
-            s_lost = true;
-            fatal("The graphics device was lost (%s).\nPlease restart the game.", SDL_GetError());
-        }
-        log_once("gpu submit", "gpu: submit failed (%s)\n", SDL_GetError());
-        return;
-    }
+    // Direct3D 12 only refuses one when the device is gone (driver reset or update)
+    if (!f && s_d3d12) graphics_end(EXIT_GRAPHICS_LOST, "the graphics device was lost (%s)", SDL_GetError());
+    s_submit.answer(f != nullptr);
+    if (!f) return;
     if (wait) {
         SDL_WaitForGPUFences(s_gpu, true, &f, 1);
         SDL_ReleaseGPUFence(s_gpu, f);
@@ -253,7 +259,7 @@ static bool claim_window() {
 
 void sdl_present_window() {
     if (!s_gpu || s_claimed || !sdl_window()) return;
-    if (!claim_window()) fatal("The graphics card can't draw in the game's window (%s).", SDL_GetError());
+    if (!claim_window()) graphics_end(EXIT_NO_GRAPHICS, "the graphics card can't draw in the window (%s)", SDL_GetError());
 }
 
 void sdl_present_init(bool d3d12) {
@@ -482,8 +488,8 @@ bool sdl_show(SDL_GPUTexture* tex, int tex_w, int tex_h, float u0, float v0, flo
         }
         const long long t0 = plat_ticks();
         // waits while the frame before is still queued (vsync), as DXGI's Present does
-        if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, sdl_window(), &swap, &sw, &sh))
-            log_once("gpu acquire", "gpu: no swapchain texture (%s)\n", SDL_GetError());
+        SDL_ClearError();
+        s_acquire.answer(SDL_WaitAndAcquireGPUSwapchainTexture(cmd, sdl_window(), &swap, &sw, &sh));
         g_present_wait = plat_ticks() - t0;
         g_present_waited += g_present_wait;
         if (swap) {

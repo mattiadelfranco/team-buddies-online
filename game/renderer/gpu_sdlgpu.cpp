@@ -469,7 +469,7 @@ struct SdlGpuRenderer : HwRenderer {
             release(dev, rt);
             if (MS > 1) MS /= 2;
             else if (S > 1) S--;
-            else fatal("cannot create the VRAM render target");
+            else graphics_end(EXIT_NO_GRAPHICS, "no video memory for even the smallest picture (%s)", SDL_GetError());
         }
         clear(rt);
         char asked[40] = "";
