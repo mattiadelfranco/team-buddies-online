@@ -167,7 +167,7 @@ void show_triangle(const SquareDrawn& drawn, const std::array<int, 3>& of) {
     const bool is_behind = corners[0].w <= 0 && corners[1].w <= 0 && corners[2].w <= 0;
     if (is_behind) return;
     if (drawn.as == SquareDrawn::GROUND) g_renderer->hd_square(corners, drawn.state);
-    if (drawn.as == SquareDrawn::OWN_PICTURE) g_renderer->interp_tri(corners, PF_TEXTURED | PF_GOURAUD, drawn.state);
+    if (drawn.as == SquareDrawn::OWN_PICTURE) g_renderer->hd_own_picture(corners, drawn.state);
     if (drawn.as != SquareDrawn::GAME_PICTURE) return;
     HdVertex seen[3];
     for (int i = 0; i < 3; i++) seen[i] = {corners[i].x, corners[i].y, corners[i].w, corners[i].r, corners[i].g, corners[i].b};

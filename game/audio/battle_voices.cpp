@@ -113,7 +113,7 @@ s32 value_between(const Voice& voice, bool smooth) {
 }
 
 void go_on(Voice& voice) {
-    voice.part += voice.pitch;
+    voice.part += voice.pitch * voice.sound->values_for_one;
     voice.at += voice.part / played_sound::USUAL_PITCH;
     voice.part %= played_sound::USUAL_PITCH;
     if (voice.at >= voice.sound->values.size() && !voice.sound->repeats()) voice.sound.reset();

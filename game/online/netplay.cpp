@@ -83,6 +83,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include "game/data/custom_levels.h"
 #include "game/data/made_maps.h"
 #include "game/console/psx.h"
+#include "game/battle/camera/wide_picture.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/data/disc_files.h"
 #include "shared/tbmap.h"
@@ -102,7 +103,6 @@ const SOCKET INVALID_SOCKET = -1;
 #include "game/menus/waiting_screen.h"
 #include "server/tbmatch_proto.h"
 
-extern bool g_gpu_widescreen_hack; // gte.cpp
 extern u64 g_dbg_frames;           // next_frame.cpp
 void np_message(const char* text, bool warning); // a message box (any thread)
 std::string port_forward(int port, bool add, const std::string& local_ip, int* renew_s, int owner,
@@ -363,7 +363,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     back; the splinters of what breaks have colours of the port's
 // 162: the battles' two programs are no longer recompiled: every routine of theirs is a function of the port's
 //     the numbers of weapons, vehicles and units come from values/, and count in the data's fingerprint
-const u16 PROTO = 162; // 4: the frames of a load take no input (netplay_sync);
+// 163: the effects are our own sounds (sounds/), of which some last longer or shorter; they count in the data's fingerprint
+// 164: the fingerprint of a battle is over all of its memory, with no place of the console's left out, and a snapshot has no register of its processor
+//     where a place is seen is worked out with a plain division, and a snapshot holds no register of the geometry unit
+const u16 PROTO = 164; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -1565,7 +1568,7 @@ SessionSettings settings_in_use() {
 }
 void use_settings(const SessionSettings& settings) {
     g_settings.widescreen = settings.widescreen;
-    g_gpu_widescreen_hack = settings.widescreen;
+    wide_picture::is_on = settings.widescreen;
     g_settings.multitap = settings.multitap; // 2 players: one per port; 3-4: all in a multitap in port 1
     g_settings.analog_stick = settings.analog; // every machine emulates the same pad (digital or analog)
     g_settings.battle = settings.battle;

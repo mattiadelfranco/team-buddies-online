@@ -1,4 +1,4 @@
-// disc_songs.h - the music of the disc, as the converter made it: a WAV file each (game_data/music). A song is some 20 MB, so
+// disc_songs.h - what the disc's Buddies sing, as the converter made it: a WAV file each (game_data/music). Songs can be long, so
 // it is read while it is played, a piece at a time.
 #pragma once
 #include "game/recompiled/rec.h"

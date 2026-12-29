@@ -11,11 +11,10 @@ void sdl_present_init(bool d3d12 = false); // else Vulkan; sdl_gpu() is nullptr 
 void sdl_present_window();  // the window shows for the first time (--background): from here on it is drawn to
 const char* sdl_backend();  // "VULKAN", "DX12"
 double sdl_vram_budget();   // the video memory this process may use, in bytes; 0: not known (each platform layer)
-Renderer* renderer_create_sdlgpu(u16* vram);
+Renderer* renderer_create_sdlgpu();
 void sdl_present_shutdown();
-// a CPU-made picture to the window (24-bit movies); false without a GPU device. movie: a
-// hardware renderer movie frame, filtered first with fmv_filter = sharp
-bool sdl_present_image(const u32* rgba, int w, int h, int stride, bool enabled, bool movie = false);
+// a picture that the processor made to the window; false without a GPU device
+bool sdl_present_image(const u32* rgba, int w, int h, int stride, bool enabled);
 // draw a region of a texture to the window with the configured aspect ratio and filtering, take a screenshot
 // if one is due and present; false when minimized. sdl_present_texture also waits for the next vblank (frame
 // pacing, input).

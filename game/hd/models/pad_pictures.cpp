@@ -1,9 +1,11 @@
 // pad_pictures.cpp - the port's pictures of the pads that crates are put on, for a square of the ground each (hd_canvas.h)
 #include "hd_canvas.h"
 #include "game/hd/ground/hd_tiles.h"
+#include "shared/ground/pad_tiles.h"
 #include "shared/team_colours.h"
 
 using namespace painting;
+using ground::PadPart;
 
 namespace {
 
@@ -19,8 +21,8 @@ void paint_pad(Canvas g, Rgb border, Rgb square, float lamp, float round) { // a
     if (lamp > 0) { const float r = std::min(lamp, 4.f); g.disc(47.5f, 47.5f, r, {24, 96, 6}); g.disc(47.5f, 47.5f, r * 0.72f, {122, 214, 100}); }
     g.arrow(48, 17, 3.1415927f, border); g.arrow(17, 48, 1.5707963f, border); g.arrow(19, 19, 2.3561945f, border);
 }
-// A ninth of a pad of 3 x 3 crates: `part` as hd_pad_part() tells it, the others are these turned over
-void paint_wide_pad(Canvas g, int part, Rgb border, Rgb square, float lamp, float round) {
+// A ninth of a pad of 3 x 3 crates: the others are these turned over
+void paint_wide_pad(Canvas g, PadPart part, Rgb border, Rgb square, float lamp, float round) {
     const Rgb deep = mix(by(square, 0.16f), INK, 0.3f), line = Canvas::line_of(square);
     const float side = 98 / 3.f;
     g.iced(0.5f, 0.5f, 191, 191, round, border, 1);
@@ -35,7 +37,7 @@ void paint_wide_pad(Canvas g, int part, Rgb border, Rgb square, float lamp, floa
     }
     for (int i = 0; i < 3; i++) { const float x = 47 + side * ((float)i + 0.5f); g.arrow(x, 27, 3.1415927f, border); g.arrow(27, x, 1.5707963f, border); }
     g.arrow(28, 28, 2.3561945f, border);
-    const float dx = part ? 64.f : 0.f, dy = part == 2 ? 64.f : 0.f;
+    const float dx = part != PadPart::CORNER ? 64.f : 0.f, dy = part == PadPart::MIDDLE ? 64.f : 0.f;
     for (auto& figure : g.to.all) for (Dot& d : figure) { d.p.x -= dx; d.p.y -= dy; }
 }
 void paint_bomb_pad(Canvas g) { // each of its squares the same: a grey ball with its knob on yellow and black stripes
@@ -119,9 +121,8 @@ std::array<int, 9> name_of(Kind kind, int which, float lx, float ly, Rgb square,
 int hd_pad_picture_of(const HdTile& tile, float lx, float ly) {
     constexpr size_t BORDER_OF_WIDE = 4;               // which of its colours that is: the middle of one shows none of it
     constexpr float ROUND = 22, ROUND_ON_VIRTUAL = 3, LAMP_OF_WIDE = 4;
-    bool is_lit = false;
-    const int part = hd_pad_part(tile, is_lit);        // of 3 x 3 crates
-    const bool is_wide = part >= 0;
+    const ground::PadTile wide = ground::pad_tile(ground::hash_of(tile.dots));   // of 3 x 3 crates
+    const bool is_wide = wide.part != PadPart::NONE;
     const Rgb edge = is_wide ? rgb_of(tile.colours[BORDER_OF_WIDE]) : shown(tile, 1, 1);
     if (!is_wide && makes_bombs(edge, shown(tile, 32, 16))) {
         const Numbered its = drawing_named(name_of(OF_BOMB_PAD, 0, lx, ly, {}, {}));
@@ -139,8 +140,8 @@ int hd_pad_picture_of(const HdTile& tile, float lx, float ly) {
     lx /= length;
     ly /= length;
     if (is_wide) {
-        const Numbered its = drawing_named(name_of(OF_WIDE_PAD, part * 2 + is_lit, lx, ly, square, border));
-        if (its.is_new) paint_wide_pad({drawing(its.number), lx, ly}, part, border, square, is_lit ? LAMP_OF_WIDE : 0, round);
+        const Numbered its = drawing_named(name_of(OF_WIDE_PAD, (int)wide.part * 2 + wide.lit, lx, ly, square, border));
+        if (its.is_new) paint_wide_pad({drawing(its.number), lx, ly}, wide.part, border, square, wide.lit ? LAMP_OF_WIDE : 0, round);
         return its.number;
     }
     const int lamp = lamp_of(tile);

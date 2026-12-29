@@ -1,10 +1,9 @@
-// texpack.h - texture replacement (hardware renderer): pictures that are drawn in place of the game's own texels.
+// texpack.h - pictures that are drawn in place of the game's own.
 //
-// The renderer finds the texels a primitive draws (its texture page, CLUT and box; gpu_hw.h, texture pictures) by a
-// hash of their colours, the same wherever they sit in VRAM: the 64 x 64 texel square of the page that holds the
-// box, or the box itself when it crosses one, with PAD texels of its edge around. A PNG
-// named after that hash (16 hex digits, "0123456789abcdef.png") is drawn instead, at any size: it covers the same
-// square, scaled to the internal resolution.
+// Whoever draws one of the game's pictures (game/hd/models/picture_part.cpp) asks here by a hash of its colours: those of the
+// 64 x 64 texel square of the sheet that holds the part it shows, or of the part itself when it crosses one, with PAD
+// texels of its edge around. A PNG named after that hash (16 hex digits, "0123456789abcdef.png") is drawn instead, at any
+// size: it covers the same square.
 // Pictures come from the textures/ folder next to the game (TB_TEXTURES: another folder) and, while a custom level
 // is picked, from the textures/ folder in its .tbmap (custom_levels.cpp); the level's win. TB_TEXTURE_DUMP=<folder> writes
 // every square the renderer meets as such a PNG (once per hash): the pictures to redraw.

@@ -405,6 +405,23 @@ class Seats(Battles):
         self.level(g)
         self.assertEqual([y[0] for y in b.syncs], [THE_START, THE_MATCH])
 
+    def scene_the_only_one_with_the_match_is_slower_than_the_clock(self):
+        a, b = g = self.battle()
+        a.quiet = True
+        self.run_for(g, 2)
+        a.quiet, a.speed = False, 1                                      # at most as fast as the clock: it stays behind
+        self.run_for(g, 1)
+        self.assertEqual(b.seats, [CATCHING, HERE])
+        b.closed_long_ago()
+        self.assertEqual(b.rejoin(5), JOINED)
+        b.say(BIND)
+        time.sleep(0.05)
+        self.run_for(g, 8, lambda: b.world == 1)
+        self.assertEqual([y[0] for y in b.syncs], [THE_START, THE_MATCH])
+        self.assertEqual((b.world, a.out, b.out), (1, None, None))
+        a.speed = 5
+        self.level(g)
+
     def scene_the_sender_can_t_or_drops_out(self):
         a, b, c, d = g = self.battle(4)
         a.cannot = b.mute = True

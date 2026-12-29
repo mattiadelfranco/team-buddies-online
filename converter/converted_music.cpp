@@ -1,10 +1,9 @@
-// converted_music.cpp - the battle's music: each song of the disc that a battle can play becomes a WAV file.
+// converted_music.cpp - what the winners of a battle sing: each of those songs of the disc becomes a WAV file. The other music is ours (sounds/).
 #include "game_data.h"
 #include "music_tracks.h"
 #include "parts.h"
 #include "wav.h"
 #include <algorithm>
-#include <initializer_list>
 #include <memory>
 
 namespace converter {
@@ -13,18 +12,10 @@ namespace {
 // The songs of one file are its channels, a sector of each in turn
 constexpr uint32_t CHANNELS = 32, SECTORS_AT_ONCE = 256;
 
-constexpr uint32_t only(std::initializer_list<uint32_t> channels) {
-    uint32_t bits = 0;
-    for (const uint32_t channel : channels) bits |= 1u << channel;
-    return bits;
-}
-
 struct FileOfSongs { const char* name; uint32_t wanted; };   // a bit for each channel
-constexpr uint32_t ALL = ~0u, SUNG = ALL >> 1;
+constexpr uint32_t SUNG = ~0u >> 1;
 constexpr FileOfSongs FILES_OF_SONGS[] = {
-    {"TEAMBUDG", ALL},                               // of the battles
-    {"TEAMBUDM", only({1, 2, 3, 5, 7})},             // of a battle's end, and of some maps; the others are the menus' and the story's
-    // What the winners sing, in three languages. Nothing asks for the last channel
+    // In three languages. Nothing asks for the last channel
     {"MPW", SUNG}, {"MPW_L1", SUNG}, {"MPW_L2", SUNG},
 };
 

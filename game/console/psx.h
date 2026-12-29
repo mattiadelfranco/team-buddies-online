@@ -83,54 +83,37 @@ void gte_init();
 // ------------------------------------------------------------------ gpu
 void gpu_init();
 void gpu_vblank();                     // a frame of the game is over: the picture that is on the screen goes to the window
-u16* gpu_vram();                       // the renderer's copy of the picture memory
-struct DisplayInfo {
-    int x, y, w, h;      // in VRAM pixels (w is in 24-bit pixels when depth24)
-    bool depth24;
+struct DisplayInfo {       // the part of what the renderer draws in that is on the screen, in the game's dots
+    int x, y, w, h;
     bool enabled;
-    bool interlaced;
 };
 DisplayInfo gpu_display();
-extern bool g_gpu_widescreen_hack;
-extern int g_gpu_widescreen_q16;
-void widen_view_planes();             // gte.cpp: a wide picture shows more to the left and to the right, so the view's side planes lean out
-// PGXP (rec.h, gte.cpp): what a number that the GTE worked with lost when it was made whole. Nothing emulated reads it
-double pgxp_word(u32 addr); // the whole number kept at addr with what it lost on the way there, when that is known
 int render_scale(); // the hardware renderer's multiple: resolution_scale, or what "screen" picks for the window
 
 // ------------------------------------------------------------------ renderer backend
-struct Vertex {
-    s32 x, y;
-    u8 r, g, b;
-    u8 u, v;
-    float px = 0, py = 0, pw = 1; // sub-pixel offset of x and y, perspective w (1 = none)
-};
 // How a thing of the HD look minds the distance (the depth buffer, gpu_sdlgpu.cpp): not at all, drawn over what is there; seen
 // only where nothing nearer is; and hiding what is farther away as well
 enum HdDeep : u8 { DEEP_OFF, DEEP_SEEN, DEEP_SOLID };
 // GpuDrawState::hd_thing of the ground, of what lies on it (pads, shades, marks) and may be behind a hill, of buddies: + its number
 const int DEEP_GROUND = 1, DEEP_ON_GROUND = 3, DEEP_BUDDY = 0x20000;
 
+// How what is half seen through is mixed with what is there: half of both; all of it added; taken away
+enum HdMix : u8 { MIX_HALVES, MIX_ADD, MIX_TAKE_AWAY, MIX_COUNT };
+
 struct GpuDrawState {
-    u16 texpage;           // GP0(E1) style bits 0-11
-    u16 clut;              // x/16 | y<<6
-    u8 tex_mask_x, tex_mask_y, tex_off_x, tex_off_y;
-    s16 clip_x1, clip_y1, clip_x2, clip_y2;
-    bool set_mask, check_mask;
-    s8 icon = -1;          // >= 0: a cell of the backdrop's picture instead of VRAM (HwRenderer::hd_back)
-    u8 icon_u = 0, icon_v = 0, icon_w = 0, icon_h = 0; // the texels it stands for
-    s16 hd_under = -1;     // ... the square of the ground under a pad's picture, the vertices' r = their corners of it
-    s16 hd_tile = -1;      // the HD trial (hd_world.h): a square of the ground, its vertices' u = their corners of it
+    s16 clip_x1, clip_y1, clip_x2, clip_y2; // nothing beside it is drawn; the last ones are in it
+    HdMix mix = MIX_HALVES;
+    s16 hd_tile = -1;      // of Renderer::hd_square(): a square of the ground, its vertices' u = their corners of it; of hd_own_picture(): HD_PICTURE + its number
+    s16 hd_under = -1;     // ... and the square of the ground under it, the vertices' r = their corners of it
     HdDeep hd_deep = DEEP_OFF;
     int hd_thing = 0;      // what is part of one thing, drawn one after the other, lies as it was drawn, whatever the distances: its number
     float hd_net = 0;      // how far the moving light on the ground's liquids is (hd_net.cpp)
 };
-enum PrimFlags { PF_TEXTURED = 1, PF_SEMI = 2, PF_RAW = 4, PF_GOURAUD = 8 };
-struct VertexF {             // sub-pixel position, for in-between frames
+struct VertexF {           // of a square of the ground, on the screen
     float x, y;
     u8 r, g, b;
     u8 u, v;
-    float w = 1.f;           // perspective (PGXP), 1 = none
+    float w = 1.f;         // how far it is
 };
 struct HdVertex { float x, y, w; u8 r, g, b; };  // the HD trial's own shapes: triangles of plain colours
 struct HdBackVertex { float x, y, w, u, v; u8 rgb[3]; s8 cell; }; // the HD trial's backdrop: triangles, cell of its picture (-1 plain colours)
@@ -139,13 +122,8 @@ struct HdShown; // hd_kept.h
 struct HdPictured; // hd_textured.h
 struct Renderer {
     virtual ~Renderer() {}
-    virtual void triangle(const Vertex* v, int flags, const GpuDrawState& st) = 0;
-    virtual void rect(s32 x, s32 y, s32 w, s32 h, u8 r, u8 g, u8 b, u8 u, u8 v, int flags, const GpuDrawState& st, bool flipx, bool flipy) = 0;
-    virtual void line(const Vertex& a, const Vertex& b, int flags, const GpuDrawState& st) = 0;
-    virtual void fill(int x, int y, int w, int h, u32 color) = 0;
-    virtual void vram_write(int x, int y, int w, int h, const u16* data, const GpuDrawState& st) = 0;
-    virtual void vram_copy(int sx, int sy, int dx, int dy, int w, int h, const GpuDrawState& st) = 0;
-    virtual void vram_read(int x, int y, int w, int h) = 0;   // make CPU copy (gpu_vram) current
+    virtual void make_black(int x, int y, int w, int h) = 0;
+    virtual void darken(int x, int y, int w, int h, u8 by, const GpuDrawState& st) = 0; // what is there loses that much of its red, green and blue
     virtual void present(const DisplayInfo& d) = 0;
     virtual void flush() {}
     virtual void next_frame() {} // once per shown vblank, before present() or an in-between frame
@@ -167,33 +145,26 @@ struct Renderer {
     virtual void hd_back_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_veil(bool begin, const GpuDrawState& st) {} // what is drawn between the two calls is seen through, as one: half of it, half of what was there
     // frame interpolation (interp.cpp): redraw a recorded frame into a separate target and show that.
-    // VRAM coordinates as usual; nothing here touches emulated VRAM.
+    // The places are the same as in the frame itself, which stays as it is.
     virtual bool interp_supported() const { return false; }
     virtual bool interp_ready(const DisplayInfo& d) { return false; } // target available for this display
     virtual bool interp_begin(const DisplayInfo& d) { return false; } // starts from the displayed buffer's pixels
     virtual void hd_square(const VertexF* v, const GpuDrawState& st) {} // a triangle of the HD ground's square st.hd_tile, v[].u: the square's corners (hd_squares.cpp)
-    virtual void interp_tri(const VertexF* v, int flags, const GpuDrawState& st) {}
-    virtual void interp_rect(float x, float y, s32 w, s32 h, u8 r, u8 g, u8 b, u8 u, u8 v, int flags, const GpuDrawState& st, bool flipx, bool flipy) {}
-    virtual void interp_line(const VertexF& a, const VertexF& b, int flags, const GpuDrawState& st) {}
-    virtual void interp_fill(int x, int y, int w, int h, u32 color) {}
+    virtual void hd_own_picture(const VertexF* v, const GpuDrawState& st) {} // the same of one of the port's pictures that lie on a square: a pad
     virtual void interp_present(const DisplayInfo& d, bool pace) {} // pace: then wait for the vblank as present() does
 };
 
 // ------------------------------------------------------------------ frame interpolation (interp.cpp)
-extern bool g_interp_on;     // recording primitives (frame_rate above the game's own)
-void interp_rec_poly(const Vertex* v, int n, int flags, const GpuDrawState& st);
-void interp_rec_rect(s32 x, s32 y, s32 w, s32 h, u32 color, u8 u, u8 v, int flags, const GpuDrawState& st, bool flipx, bool flipy);
-void interp_rec_line(const Vertex& a, const Vertex& b, int flags, const GpuDrawState& st);
-void interp_rec_fill(int x, int y, int w, int h, u32 color);
-// the HD trial's own, drawn anew in every picture
-void interp_rec_buddy(const HdBuddy& b, int offx, int offy, const GpuDrawState& st);
+extern bool g_interp_on;     // what a frame draws is noted (frame_rate above the game's own)
+void interp_rec_black(int x, int y, int w, int h);
+void interp_rec_dark(int x, int y, int w, int h, u8 by, const GpuDrawState& st);
+void interp_rec_buddy(const HdBuddy& b, float ox, float oy, const GpuDrawState& st);
 void interp_rec_veil(bool begin, const GpuDrawState& st);
-void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st); // hd_model's, moved by ox, oy
 void interp_flip(const DisplayInfo& d);    // the game showed a new frame (display start changed)
 bool interp_present(const DisplayInfo& d);  // at vblank: true if an in-between frame was shown
-Renderer* renderer_create_undrawn(u16* vram); // tests without a graphics card (undrawn.cpp)
-Renderer* renderer_create_sdlgpu(u16* vram);  // SDL3 GPU (gpu_sdlgpu.cpp)
-Renderer* renderer_create_hardware(u16* vram); // the platform's GPU renderer; nullptr: this PC has none
+Renderer* renderer_create_undrawn(); // tests without a graphics card (undrawn.cpp)
+Renderer* renderer_create_sdlgpu();  // SDL3 GPU (gpu_sdlgpu.cpp)
+Renderer* renderer_create_hardware(); // the platform's GPU renderer; nullptr: this PC has none
 
 // ------------------------------------------------------------------ pads
 enum PadButton {
@@ -261,10 +232,7 @@ int platform_audio_queued();         // frames waiting to be played
 void* platform_hwnd();
 void platform_get_window_size(int& w, int& h);
 void platform_toggle_fullscreen();
-void platform_present_image(const u32* rgba, int w, int h, int stride, bool enabled); // a CPU-made picture (24-bit movies)
-// a 24-bit movie frame from the hardware renderer: platform_present_image, or with fmv_filter = sharp deblocked,
-// scaled and sharpened on the GPU to its size in the window (present.hlsl)
-void platform_present_movie(const u32* rgba, int w, int h, int stride, bool enabled);
+void platform_present_image(const u32* rgba, int w, int h, int stride, bool enabled); // a picture that the processor made
 void platform_hold_frame();           // a frame that is not shown: the window keeps its picture
 void platform_show_window();          // a window created hidden (--background) comes up, in front
 void platform_hide_window();          // and goes away again (between battles: the launcher shows)
