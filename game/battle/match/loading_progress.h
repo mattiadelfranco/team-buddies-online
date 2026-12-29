@@ -4,11 +4,9 @@
 
 namespace loading {
 
-constexpr int NO_MAP = -1;     // it is not known yet which battle comes
-
 struct Progress {
     unsigned number = 0;       // of loads begun so far, this one included
-    int map = NO_MAP;
+    int map = 0;
     float part = 0;            // that is done, 0 to 1
     bool done = false;
 };
@@ -19,6 +17,6 @@ void begin(int map);
 void go_on(int points);        // that much more is done, of the WHOLE
 void end();
 
-constexpr int WHOLE = 224;     // points: more than any battle's load has
+constexpr int WHOLE = 205;     // points: about what a load comes to. It has more when more kinds of units and toys are read; its end is the whole
 
 }  // namespace loading

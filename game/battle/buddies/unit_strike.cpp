@@ -1,4 +1,5 @@
 // unit_strike.cpp - the rewrite's units family: a blow with bare hands, as it begins.
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "units.h"
 
@@ -7,7 +8,6 @@ namespace {
 const u32 ROUTINE_TAKE_PLACE = ra(0x80106E34u);      // () -> a free place of the list of shots
 const u32 ROUTINE_MAKE_BLOW = ra(0x8010D284u);       // (that place, 1) -> the blow, a kind of shot
 const u32 ROUTINE_MAKE_STUNNING_BLOW = ra(0x8010DD74u); // the same: one for whoever cannot defend himself any more
-const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud)
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 const u32 LIST_OF_SHOTS = ra(0x801198F8u);           // (game_list)
 
@@ -86,8 +86,7 @@ u32 unit_strike_in_turn(CPU* c) {
     const u32 buddy = c->r[4];
     if (begins_again(buddy)) unit::next_blow.set(buddy, 0);
     const Blow now = blow_of(unit::next_blow(buddy));
-    c->r[6] = SWISH_LOUDNESS;
-    call_game(c, ROUTINE_SOUND, SWISH, unit::x.at(buddy));
+    sounds::play(SWISH, unit::x.at(buddy), SWISH_LOUDNESS);
     hide_weapon(buddy);
     unit::not_hit_steps.set(buddy, (u16)(unit::not_hit_steps(buddy) + 1));
 

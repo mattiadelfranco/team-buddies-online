@@ -34,7 +34,7 @@ typedef int64_t s64;
 const int FORMAT = 2;                       // the newest manifest format this build reads (docs/TBMAP_FORMAT.md)
 const u32 MAX_LEVEL_BYTES = 8u << 20;       // a level's BIND, at most (main RAM is 16 MB, rec.h)
 const u32 MAX_PACKAGE_BYTES = 32u << 20;    // a .tbmap file, at most
-const u32 MOST_TEAMS = 12;                  // in a battle, each with a base
+inline constexpr int MOST_TEAMS = 12;              // in a battle, each with a base
 const u32 MOST_GROUPS = 8;                  // of the units a level places; each is a team to the game (team_table.h)
 // A PNG is small on disk and big once read (4 bytes a pixel): a picture is at most PNG_MAX_SIDE on each side, and the
 // pictures of one level (its textures/ and loading.png) at most MAX_LEVEL_PIXELS together (4 such pictures, 64 MB
@@ -47,9 +47,27 @@ const u64 MAX_LEVEL_PIXELS = 4ull * PNG_MAX_SIDE * PNG_MAX_SIDE;
 const size_t MAX_HD_FILES = 256;
 const u32 MAX_HD_BYTES = 8u << 20;
 
+// The strength stars of a battle's teams, 0 to 5 each, by the team's number. What hits a team's buddies does 1 / (stars + 1) of
+// its damage, a point at least (ENG 8005B54C). As text, between the game and its launcher: a digit a team
+inline constexpr int MOST_STARS = 5;
+using TeamStars = std::array<u8, MOST_TEAMS>;
+inline std::string stars_as_text(const TeamStars& stars) {
+    std::string text;
+    for (const u8 of_team : stars) text += (char)('0' + of_team);
+    return text;
+}
+inline bool stars_from_text(const std::string& text, TeamStars& stars) {   // the teams that are not said have none
+    if (text.size() > stars.size() || text.find_first_not_of("012345") != std::string::npos) return false;
+    stars = {};
+    for (size_t i = 0; i < text.size(); i++) stars[i] = (u8)(text[i] - '0');
+    return true;
+}
+
 // How many Buddies a team of a battle can have at most, once for the game, the rooms, the levels and the launcher: the battle
 // or its level picks a number from the first, which is the game's own, to the second (six.cpp, g_team_max)
 inline constexpr int FEWEST_MEMBERS = 4, MOST_MEMBERS = 12;
+// More buddies in all than six teams of six build, carry and watch more than the original limits have room for
+constexpr bool needs_extended_limits(int teams, int members) { return teams * members > 6 * 6; }
 inline constexpr bool members_allowed(int most) { return most >= FEWEST_MEMBERS && most <= MOST_MEMBERS; }
 
 enum Mode : u32 { DEATHMATCH = 1, BOMBBALL = 2, DOMINATION = 4, CAPTURE = 8 };

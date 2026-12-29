@@ -8,7 +8,7 @@
 namespace {
 
 const u32 ROUTINE_FIND_TOY = ra(0x80074584u);        // (toy::kind, which of that kind) -> the toy (toy), 0 none
-const u32 ROUTINE_TAKE_PALETTES = ra(0x80040A98u);   // (how many) -> the number of the first of so many free colour tables
+const u32 ROUTINE_TAKE_PALETTES = ra(0x80040A98u);   // (how many) -> the first of so many free colour tables one over the other
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 COLOUR_TABLES = ra(0x8004815Cu);           // where each is (colour_table)
@@ -105,8 +105,14 @@ void prepare_boss(u32 type) {
 }
 
 // ---------------------------------------------------------------- a table of colours for each unit
-// The numbers of the tables go up from table to table, and their places in picture memory with them: a row each, 256 rows
-// to a column, from the picture memory's right edge on
+// A unit that is colder than the place is drawn with colours of its own, which the cold has changed. The tables for them
+// share two columns of 256 rows, at the picture memory's right edge, with the colours of all the battle's pictures: on the
+// fullest of the disc's maps those need 393. When none is free the game hands out rows that are taken: a table too many
+// here, and what is loaded afterwards comes over the colours of a base. So more Buddies than four teams of twelve share
+// the tables: the lowest places are taken first, and it is seen only when two of the same table are cold at a time
+constexpr u32 BUDDY_TABLES = 48;
+
+// The numbers of the tables go up from row to row, 256 rows to a column
 void place_colour_table(u32 number) {
     constexpr u32 FIRST_COLUMN = 992, FIRST_ROW = 256, ROWS = 256, COLOURS = 16;
     const u32 table = COLOUR_TABLES + number * colour_table::SIZE;
@@ -119,13 +125,14 @@ void place_colour_table(u32 number) {
     colour_table::number.set(table, (u16)number);
 }
 
-// The last unit of a list gets the first of the tables -> the number that comes after its own
-u32 give_colour_tables(const UnitPlaces& units, u32 number) {
-    for (u32 place = units.count; place-- > 0; number = (u16)(number + 1)) {
+// Each table is asked for by itself: so many one over the other seldom find a column with room for them all
+void give_colour_tables(CPU* c, const UnitPlaces& units, u32 tables) {
+    for (u32 place = 0; place < units.count; place++) {
+        const bool has_its_own = place < tables;
+        const u32 number = has_its_own ? (u16)call_game(c, ROUTINE_TAKE_PALETTES, 1) : unit::palette(units.at(place - tables));
+        if (has_its_own) place_colour_table(number);
         unit::palette.set(units.at(place), (u16)number);
-        place_colour_table(number);
     }
-    return number;
 }
 
 }  // namespace
@@ -148,13 +155,12 @@ void unit_type_from_disc(CPU* c) {
     if (number == unit_type::BOSS && setup::map(SETUP) == BOSS_MAP) prepare_boss(type);
 }
 
-// GAME 800E3458 -> 1: gives every place for a unit a table of colours of its own, for the teams' units, the map's animals
-// and those the level placed
+// GAME 800E3458 -> 1: gives the places for units their tables of colours: the teams' units, the map's animals and those the
+// level placed
 u32 units_colour_tables(CPU* c) {
-    const UnitPlaces all[] = {buddy_places(), animal_unit_places(), placed_unit_places()};
-    u32 count = 0;
-    for (const UnitPlaces& units : all) count += units.count;
-    u32 number = (u16)call_game(c, ROUTINE_TAKE_PALETTES, count);
-    for (const UnitPlaces& units : all) number = give_colour_tables(units, number);
+    const UnitPlaces animals = animal_unit_places(), placed = placed_unit_places();
+    give_colour_tables(c, buddy_places(), BUDDY_TABLES);
+    give_colour_tables(c, animals, animals.count);
+    give_colour_tables(c, placed, placed.count);
     return 1;
 }

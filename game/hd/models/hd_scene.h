@@ -11,7 +11,8 @@ void hd_scene_level(const std::vector<std::pair<std::string, std::vector<u8>>>& 
 // If the level has a model for the object of that name, and it can be drawn: where it stands.
 // object: the game's record, which says where and how it is turned
 bool hd_scene_instead(const char* name, u32 object, HdStanding& standing);
-// All models of one view: those in place of its objects, which the view knows, and the decorations
+const HdSolid& hd_scene_solid(const HdStanding& standing);
+// The decorations of one view
 void hd_scene_draw(const HdView& view, float ox, float oy, const GpuDrawState& st);
 // The decorations that shade the ground, as the trees do: found(x, z, size), in squares; size: 1 as a tree's
 void hd_scene_shades(const std::function<void(float x, float z, float size)>& found);

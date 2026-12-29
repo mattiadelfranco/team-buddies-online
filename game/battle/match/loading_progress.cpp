@@ -20,6 +20,9 @@ void go_on(int points) {
     s_progress.part = (float)s_points / (float)WHOLE;
 }
 
-void end() { s_progress.done = true; }
+void end() {
+    s_progress.part = 1;
+    s_progress.done = true;
+}
 
 }  // namespace loading

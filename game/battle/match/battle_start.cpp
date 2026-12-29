@@ -1,5 +1,6 @@
 // battle_start.cpp - a battle begins without the game's menus: what the launcher, the command line or the host of a session
 // asked for is written where the menus leave it (battle_setup.cpp), and the game goes on as if they had been left.
+#include "game/battle/memory/battle_storage.h"
 #include "battle_start.h"
 #include "battle_list.h"
 #include "game/battle/memory/game_records.h"
@@ -12,7 +13,8 @@
 #include <cstring>
 
 QuickBattle g_quick;
-u8 g_more_stars[2];
+static_assert(TEAMS_WITH_STARS == TEAMS_IN_RECORD && TEAMS_WITH_STARS + TEAMS_BESIDE_THOSE == TEAMS_AT_MOST);
+u8 g_more_stars[TEAMS_BESIDE_THOSE];
 int g_pad_first = 0;
 
 namespace {
@@ -23,8 +25,6 @@ const u32 TABLE_OF_MAPS = ra(0x800CDBB4u);           // -> the maps to choose fr
 const u32 NEXT_VBLANK = ra(0x800205ACu);             // (0): waits for it
 const u32 READ_MAPS = ra(0x800CE5B4u);               // (): the table of the maps to choose from, off the disc
 const u32 READ_TEXTS = ra(0x80043860u);              // (): the game's words
-const u32 HEAP_MARK = ra(0x8003D754u);               // (0 from below, 1 from above): what is taken from here on...
-const u32 HEAP_BACK = ra(0x8003D7B4u);               // ... is given back all together
 
 const u32 HOME_FN = ra(0x800C38B4u), HOME_SIG0 = 0x27BDFFB0, HOME_SIG1 = 0xAFBF004C;   // the menus are loaded
 const u32 MENUS_RUN = ra(0x800CF3BCu);               // 1: they do (0 before, 2 as they are left)
@@ -91,7 +91,7 @@ void quick_resolve() {
     q.battle.toys = (u8)std::clamp(g_quick.toys, 0, TOYS_SET);
     q.battle.cpus = (u8)computers;
     q.battle.buddies = (u8)g_quick.buddies;
-    q.battle.stars = (u16)g_quick.stars;
+    q.battle.stars = g_quick.stars;
     q.battle.more = g_quick.more != 0;
     // more teams than the record has (six.cpp, g_six): set at a machine reset, unseen as no picture was drawn yet
     q.teams_beyond = players + computers > TEAMS_IN_RECORD ? players + computers : 0;
@@ -111,7 +111,7 @@ void quick_start(CPU* c) {
         if (q.resolved && six_mixed_teams() == q.teams_beyond) break;
         call_game(c, NEXT_VBLANK);
     }
-    write_next_battle(q.battle, teams_of(g_quick.players, q.battle.cpus, q.battle.stars));
+    write_next_battle(q.battle, g_quick.players, teams_of(g_quick.players, q.battle.cpus, q.battle.stars));
     q.done = true;
     plog("quick battle: started by the port\n");
 }
@@ -151,19 +151,19 @@ BattleSetup battle_that_fits(int players) {
     return battle;
 }
 
-std::vector<BattleTeam> teams_of(int players, int computers, u32 stars) {
+std::vector<BattleTeam> teams_of(int players, int computers, const tbmap::TeamStars& stars) {
     std::vector<BattleTeam> teams;
     u32 taken = 0;
     for (int i = 0; i < std::min(players + computers, TEAMS_IN_RECORD); i++) {
         const bool player = i < players;
         const int colour = six_colour(taken, player ? options::team_colours(OPTIONS, i) : i, 1);
         taken |= 1u << colour;
-        teams.push_back({player ? BattleTeam::PLAYER : BattleTeam::COMPUTER, (u16)colour, (u16)team_star(stars, i)});
+        teams.push_back({player ? BattleTeam::PLAYER : BattleTeam::COMPUTER, (u16)colour, stars[(size_t)i]});
     }
     return teams;
 }
 
-void write_next_battle(const BattleSetup& battle, const std::vector<BattleTeam>& teams) {
+void write_next_battle(const BattleSetup& battle, int players, const std::vector<BattleTeam>& record) {
     BattleRequest request;
     request.map = map_pick(battle.map);
     request.row = battle.map;
@@ -171,10 +171,10 @@ void write_next_battle(const BattleSetup& battle, const std::vector<BattleTeam>&
     request.mission = mission_of(battle.map, battle.type);
     request.length = battle.limit;
     request.toys = map_toys(battle.map, battle.toys);
-    request.teams = teams;
+    request.teams = record;
     battle_setup_write(request);
-    for (int i = 0; i < TEAMS_AT_MOST - TEAMS_IN_RECORD; i++) g_more_stars[i] = (u8)team_star(battle.stars, TEAMS_IN_RECORD + i);
-    battle_pick(battle.map, battle.buddies, battle.more != 0);
+    for (u32 i = 0; i < TEAMS_BESIDE_THOSE; i++) g_more_stars[i] = battle.stars[TEAMS_WITH_STARS + i];
+    battle_pick(battle.map, players + battle.cpus, battle.buddies, battle.more != 0);
 }
 
 // SYS 8003A7E4 () -> what comes after the menus: a battle that was asked for begins without them
@@ -182,14 +182,16 @@ bool battle_start(CPU* c) {
     constexpr u32 A_BATTLE_FOLLOWS = 1;
     const bool in_session = netplay_active(), on_this_pc = (g_quick.on || launcher_solo()) && quick_waits();
     if (!in_session && !on_this_pc) return false;
-    for (u32 end : {0u, 1u}) call_game(c, HEAP_MARK, end);
+    battle_storage::mark(battle_storage::BELOW);
+    battle_storage::mark(battle_storage::ABOVE);
     for (u32 read : {READ_TEXTS, READ_MAPS}) call_game(c, read);   // the launcher shows some of both while it waits
     platform_restart_shown();                        // nothing to hide: no menu is drawn
     platform_loading_reset();                        // the wait goes at normal pace: no picture tells that the reading is over
     if (in_session) session_battle_start(c);
     else quick_start(c);
     maths::random_number();                          // the menus take one: the battle's begin after it
-    for (u32 end : {1u, 0u}) call_game(c, HEAP_BACK, end);
+    battle_storage::back_to_mark(battle_storage::ABOVE);
+    battle_storage::back_to_mark(battle_storage::BELOW);
     c->r[2] = A_BATTLE_FOLLOWS;
     return true;
 }
@@ -203,7 +205,7 @@ void menus_frame() {
     if (screen == BATTLE_SELECT) battle_menu((s16)mem_read16(MENU_MAP));
 }
 
-// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24|map] [buddies=4-12|map] [stars=N, psx.h team_star] [more=0-1] [give=weapon] [ride=vehicle]:
+// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-11] [limit=0-4] [toys=0-24|map] [buddies=4-12|map] [stars=a digit a team] [more=0-1] [give=weapon] [ride=vehicle]:
 // map N is BATTLE SELECT's (0-47), anything else a custom level's id
 bool quick_battle_args(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
@@ -221,7 +223,7 @@ bool quick_battle_args(int argc, char** argv) {
             else if (key == "toys") g_quick.toys = num ? atoi(v.c_str()) : TOYS_MAP;
             else if (key == "give") g_quick.give = num ? std::clamp(atoi(v.c_str()), 0, 92) : -1;   // 89 to 92: a weapon set's new ones
             else if (key == "ride") g_quick.ride = num ? atoi(v.c_str()) : -1;
-            else if (key == "stars") g_quick.stars = num ? std::clamp(atoi(v.c_str()), 0, STARS_END - 1) : 0;
+            else if (key == "stars") tbmap::stars_from_text(v, g_quick.stars);
             else if (key == "more") g_quick.more = v == "1";
             else if (key == "buddies") g_quick.buddies = num ? std::clamp(atoi(v.c_str()), tbmap::FEWEST_MEMBERS, tbmap::MOST_MEMBERS) : 0;
         }

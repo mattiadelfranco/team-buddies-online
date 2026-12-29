@@ -8,9 +8,11 @@
 // The port's changes to the game's own routines that are part of these: maps larger than the game's (map_size.inc), the
 // extended limits' crates (battle_lists.inc), turrets that are packed in a crate or need free ground (turret_kit.cpp),
 // and the long piles of a custom level's big pads (big_pad.cpp).
+#include "game/battle/sounds/battle_sounds.h"
 #include "crates.h"
 #include "game/battle/maths/calculations.h"
 #include "game/console/psx.h"
+#include "game/battle/vehicles/vehicles.h"
 #include <algorithm>
 
 using namespace crates;
@@ -35,8 +37,6 @@ const u32 ENG_HIDDEN_TOYS_OUT = ra(0x800731E8u);  // (for which unit, place, how
 const u32 ENG_COUNT_FOR_TEAM = ra(0x8007AA5Cu);   // (team, what: team_count::Counted, how many)
 const u32 ENG_SHOT_ENDS_ON = ra(0x8008591Cu);     // (kind of thing, shot): the sparks of a shot that hit one of that kind
 const u32 GAME_MISSION_ORDER = ra(0x800E4FA8u);   // (): the shape of the pile whose toy a mission's black crate gives
-const u32 SYS_SOUND = ra(0x800402E0u);            // (sound, place, loudness)
-const u32 FULL_LOUDNESS = 4095;
 const u32 SOUND_PUT_DOWN = 5;
 const u32 SOUND_OPENED = 6;
 
@@ -48,7 +48,7 @@ enum Effect : u32 {                               // for ENG_EFFECT_AT
     EFFECT_BLUE_LOOSE = 14
 };
 
-void sound_at(CPU* c, u32 sound, u32 crate) { call_game(c, SYS_SOUND, sound, crate + crate::POSITION, FULL_LOUDNESS); }
+void sound_at(u32 sound, u32 crate) { sounds::play(sound, crate + crate::POSITION); }
 
 void copy_position(u32 to, u32 from) {
     mem_write32(to, mem_read32(from));
@@ -143,7 +143,7 @@ void open_pile(CPU* c, const Opening& opening, u32 kind, Effect effect) {
 
 void open_red(CPU* c, const Opening& opening) {
     const bool loose = crate::on_pad(opening.crate) == crate::NO_PAD;
-    sound_at(c, SOUND_OPENED, opening.crate);
+    sound_at(SOUND_OPENED, opening.crate);
     if (loose) open_loose(c, opening, EFFECT_RED_LOOSE, 1);
     else open_pile(c, opening, kind_of_red_pile(opening.crate), EFFECT_RED_PILE);
 }
@@ -151,7 +151,7 @@ void open_red(CPU* c, const Opening& opening) {
 void open_blue(CPU* c, const Opening& opening) {
     const u32 toys_when_loose = 4;
     const bool loose = crate::on_pad(opening.crate) == crate::NO_PAD;
-    sound_at(c, SOUND_OPENED, opening.crate);
+    sound_at(SOUND_OPENED, opening.crate);
     if (loose) {
         open_loose(c, opening, EFFECT_BLUE_LOOSE, toys_when_loose);
         return;
@@ -177,7 +177,7 @@ void open_black(CPU* c, const Opening& opening) {
     position::x.set(opening.box, side);
     position::y.set(opening.box, side);
     position::z.set(opening.box, side);
-    sound_at(c, SOUND_OPENED, opening.crate);
+    sound_at(SOUND_OPENED, opening.crate);
     const u32 kind = turret_kit_item(opening.crate, kind_in_black(c, opening.crate));
     const u32 toy = toy_of_pile(kind, false);
     call_game(c, ENG_EFFECT_AT, EFFECT_BLACK, opening.place, opening.box);
@@ -201,23 +201,15 @@ bool lets_nothing_out(CPU* c, u32 shot) {
     return owner && kind_of(c, owner) == KIND_UNIT && unit_type::number(unit::type(owner)) == type_of_unit;
 }
 
-// How hard a crate was hit. For a crate that is not one of STAYS, and a vehicle that is not ramming, the
-// game forgot to say: it goes on with the number that whoever called had in the register s2.
-u32 force_of(CPU* c, u32 hitter, u32 left_in_s2) {
+// How hard a crate was hit. The only crate that hits others is the ball of a Bomb Ball battle, as it bursts.
+u32 force_of(CPU* c, u32 hitter) {
     const u32 most = 20;
-    const u32 force_of_hard_ram = 40;
     const u32 kind = kind_of(c, hitter);
-    u32 force = left_in_s2;
-    if (kind == KIND_VEHICLE) {
-        const u32 ramming = vehicle::ramming(hitter);
-        if (ramming == vehicle::RAMS) force = vehicle_type::ram_force(vehicle::type(hitter));
-        else if (ramming == vehicle::RAMS_HARD) force = force_of_hard_ram;
-    } else if (kind == KIND_CRATE) {
-        if (crate::flags(hitter) & crate::STAYS) force = most;
-    } else {
-        force = call_method(c, hitter, METHOD_FORCE);
+    if (kind == KIND_CRATE) {
+        rely_on(crate::flags(hitter) & crate::BALL, "of the crates only the ball hits others");
+        return most;
     }
-    return std::min(force, most);
+    return std::min(kind == KIND_VEHICLE ? vehicles_ours::harm_of_ramming(hitter) : call_method(c, hitter, METHOD_FORCE), most);
 }
 
 // It rocks where it stands. The game adds the part along z to its height's number, not to z's: so does this.
@@ -235,9 +227,9 @@ void throw_by(CPU* c, u32 crate, u32 direction, u32 force) {
     crate::flags.set(crate, crate::flags(crate) & ~crate::PUT_ON_PAD);
 }
 
-void push_away(CPU* c, u32 crate, u32 hitter, u32 left_in_s2) {
+void push_away(CPU* c, u32 crate, u32 hitter) {
     const u32 hard = 11;
-    const u32 force = force_of(c, hitter, left_in_s2);
+    const u32 force = force_of(c, hitter);
     const u32 along_x = (u32)(crate::x(crate) - thing::x(hitter));
     const u32 along_z = (u32)(crate::z(crate) - thing::z(hitter));
     const u32 direction = maths::angle_of(along_x, along_z) % FULL_TURN;
@@ -319,7 +311,7 @@ void crate_put_down(CPU* c) {
     u32 layer = 0;
     if (put_on_pad(c, crate, layer)) {
         mem_write16(LAYER_PUT_AT, (u16)layer);
-        sound_at(c, SOUND_PUT_DOWN, crate);
+        sound_at(SOUND_PUT_DOWN, crate);
         crate::state.set(crate, crate::state(crate) & ~crate::CARRIED);
         c->r[2] = heights[std::min(layer, 2u)];
         return;
@@ -377,7 +369,6 @@ void crate_throw(CPU* c) {
 void crate_hit(CPU* c) {
     const u32 crate = c->r[4];
     const u32 hitter = c->r[5];
-    const u32 left_in_s2 = c->r[18];
     if (crate::sides(crate) != crate::SINGLE && !breaks_piles(c, hitter)) return;
     crate::flags.set(crate, crate::flags(crate) & ~crate::MEETS_ONLY_CRATES);
     if (crate::state(crate) & crate::CARRIED) return;
@@ -388,7 +379,7 @@ void crate_hit(CPU* c) {
         break_up(c, crate);
         return;
     }
-    push_away(c, crate, hitter, left_in_s2);
+    push_away(c, crate, hitter);
     if (by_shot) call_game(c, ENG_SHOT_ENDS_ON, kind_of(c, crate), hitter);
 }
 

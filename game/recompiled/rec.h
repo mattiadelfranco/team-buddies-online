@@ -102,7 +102,7 @@ enum : u32 {
     OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
     OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18,
     OURS_BODIES = 1 << 19, OURS_MODELS = 1 << 20,
-    OURS_SPECIES = 1 << 21
+    OURS_SPECIES = 1 << 21, OURS_SOUNDS = 1 << 22
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
@@ -111,7 +111,7 @@ enum : u32 {
 constexpr u32 OURS_FOR_ALL =
     OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
     OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES | OURS_TYPES |
-    OURS_TURN | OURS_SCENERY | OURS_BODIES | OURS_MODELS | OURS_SPECIES | OURS_GROUND | OURS_START;
+    OURS_TURN | OURS_SCENERY | OURS_BODIES | OURS_MODELS | OURS_SPECIES | OURS_GROUND | OURS_START | OURS_SOUNDS;
 // The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
 // the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
 // compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
@@ -1902,9 +1902,12 @@ inline bool team_has_room(u32 members) { return members < (u32)g_team_max; }
 // finishes stays ordered; at 4 it ends. So with a larger limit a team of 3 or more hears 1, the size that builds most, until it
 // is full. With 4 it is the game's own number
 // ENG 8005B54C: the strength stars of the team whose buddy is hit. The game keeps those of four teams, with other things
-// after them (own: what it read there); teams 5 and 6 have theirs here (battle_start.cpp)
-REC_API extern u8 g_more_stars[2];
-inline u32 team_stars(u32 team, u32 own) { return team < 4 ? own : team < 6 ? g_more_stars[team - 4] : 0; }
+// after them (own: what it read there); the others have theirs here (battle_start.cpp)
+const u32 TEAMS_WITH_STARS = 4, TEAMS_BESIDE_THOSE = 8;   // in the battle's record, and after them (tbmap.h, MOST_TEAMS)
+REC_API extern u8 g_more_stars[TEAMS_BESIDE_THOSE];
+inline u32 team_stars(u32 team, u32 own) {
+    return team < TEAMS_WITH_STARS ? own : team < TEAMS_WITH_STARS + TEAMS_BESIDE_THOSE ? g_more_stars[team - TEAMS_WITH_STARS] : 0;
+}
 inline u32 team_known(u32 n) { return g_team_max == 4 || n < 3 ? n : n < (u32)g_team_max ? 1 : 4; }
 // the battle has the extended limits (BattleSetup.more): the lists below are the long ones on any map. Set in the menus on every
 // machine in the same frame, and by nothing until the next menus: never in the story
@@ -1916,14 +1919,23 @@ REC_API extern s32 g_battle_more;
 const u32 PLAYED_SOUNDS = PORT_RAM + 0x7F100;        // the list of them (game_records.h, played_sound): 24 of 24 bytes
 REC_API void sounds_clear(CPU* c);                   // the game's routines; what each is for is in sound_steps.cpp
 REC_API void sounds_prepare(CPU* c);
-REC_API void sound_start(CPU* c);
-REC_API void sound_move(CPU* c);
-REC_API void sound_stop(CPU* c);
 REC_API void sounds_step(CPU* c);
 REC_API void sounds_mute(CPU* c);
 REC_API void sounds_unmute(CPU* c);
 void sounds_count();                                 // the two halves of the step: what the rules see of it ...
 void sounds_play(CPU* c);                            // ... and what the sound chip and the CD are told
+// OURS_SOUNDS: which sound is meant by what is asked for (battle_sounds.h). The port's own code calls it as C++; these are for
+// the game's own routines that still ask
+REC_API void sound_start(CPU* c);
+REC_API void sound_move(CPU* c);
+REC_API void sound_stop(CPU* c);
+REC_API u32 sound_of_battle(CPU* c);
+REC_API u32 sound_of_vehicle(CPU* c);
+REC_API u32 sound_of_weapon(CPU* c);
+REC_API u32 sound_of_voice(CPU* c);
+REC_API u32 sound_of_menu(CPU* c);
+REC_API u32 sound_people(CPU* c);
+REC_API u32 sound_voice_of_shot(CPU* c);
 // What is to be heard after the end of the battle (game_records.h, end_music; end_music.cpp): 8 bytes
 const u32 END_MUSIC = PORT_RAM + 0x7F340;
 // the lists that then, or on a custom level, have more places (battle_lists.cpp). A figure for every unit there can be (156, 24 and 32)
@@ -2043,7 +2055,6 @@ REC_API void hd_page_prompt(CPU* c);
 REC_API void hd_page_turn(CPU* c, int part);
 REC_API void hd_page_medal(CPU* c);
 REC_API void hd_page_medal_end();
-REC_API void loading_screen_begins(); // loading_screen.cpp: the menus show LOADING
 REC_API void hud_src_bar(CPU* c); // a mission's health bar
 // hd_source.cpp (trial, TB_HD): a view's drawing, a square of the ground written, the object whose parts come next, a part
 REC_API void hd_src_view(u32 part_of_screen, u32 view);
@@ -2081,7 +2092,6 @@ REC_API void hd_fx_effect(u32 effect);   // the game draws one of its effects (e
 REC_API void hd_fx_small_effect(u32 effect);
 REC_API void hd_fx_effect_end(CPU* c);
 REC_API void hd_fx_dart(CPU* c); // a needle, a flag's cloth
-REC_API void hd_fx_banner(CPU* c);
 REC_API void hd_fx_piece_end(CPU* c);
 REC_API void hd_fx_next_crate(CPU* c);   // a crate missing on a pad, a shot drawn as a line
 REC_API void hd_fx_next_crate_end();
@@ -2199,7 +2209,6 @@ u32 weapon_set_launch_effect_of(u32 number);    // for show_launch (effects_show
 REC_API void weapon_set_end_effect(CPU* c);     // GAME 8010C83C
 REC_API void weapon_set_toys(CPU* c);        // ENG 80073FE4
 REC_API void weapon_set_names_end(CPU* c);   // the end of ENG 800742E8
-REC_API void weapon_set_sound(CPU* c);    // SYS 8004033C
 REC_API void weapon_set_sound_load(CPU* c);   // SYS 8003F8A0
 // the animations of a Buddy pack that count in the rules (buddy_rules.cpp): their frames, then copies of the records of the moves
 const u32 BUDDY_RULES_STATE = PORT_RAM + 0xDA000, BUDDY_RULES_STATE_BYTES = 0x10000;
@@ -2233,6 +2242,16 @@ inline u32 powerup_speed(u32 unit, u32 speed) { return g_powerups ? powerup_spee
 // the wait before its weapon shoots again; no wait stays none
 inline u16 powerup_reload(u32 unit, u32 ticks) { return (u16)(g_powerups && ticks ? powerup_reload_of(unit, ticks) : ticks); }
 inline u32 powerup_damage(u32 unit, u32 damage) { return g_powerups && damage ? powerup_damage_of(unit, damage) : damage; }
+// The memory for what is loaded (battle_storage.cpp, recomp/battle_storage.inc): what is known of its blocks and marks; and the
+// port's answers to the game's own routines that take some
+const u32 STORAGE_LISTS = PORT_RAM + 0x75400, STORAGE_LISTS_BYTES = 0x1600;
+REC_API void storage_begin(CPU* c);
+REC_API void storage_take(CPU* c);
+REC_API void storage_give_back(CPU* c);
+REC_API void storage_keep_of_last(CPU* c);
+REC_API void storage_begin_last_at(CPU* c);
+REC_API void storage_mark(CPU* c);
+REC_API void storage_back_to_mark(CPU* c);
 // vehicles beside the disc's 84 (vehicle_set.cpp): their types' addresses in the battle, and the row one is made from
 const u32 VEHICLES_DISC = 84, VEHICLES_NEW = 64;
 const u32 VEHICLE_TYPES = PORT_RAM + 0x72000, VEHICLE_ROW = VEHICLE_TYPES + 4 * VEHICLES_NEW;   // 64 words, then 44
@@ -2240,7 +2259,6 @@ const u32 VEHICLE_TYPES = PORT_RAM + 0x72000, VEHICLE_ROW = VEHICLE_TYPES + 4 * 
 // 13 of them the pads' (BIG_PAD_TOYS); the count and the toys after those; and where the lists made from them are then
 const u32 BATTLE_TOYS = 64, BATTLE_VEHICLES = 32, BATTLE_WEAPONS = 32;
 const u32 MORE_TOYS = PORT_RAM + 0x75000, BATTLE_LIST = PORT_RAM + 0x75200;   // 47 words; 256 numbers of 16 bits
-const u32 MORE_BLOCKS = PORT_RAM + 0x75400, MEMORY_BLOCKS = 512;   // the blocks of the game's memory past its list of 150, 16 bytes each
 REC_API u32 battle_toys_more();        // how many places the list has after the game's 18
 REC_API u32 battle_toy(u32 address);        // where a place of the list is, from its address after the game's own ones
 u32 toy_built_by(u32 item);            // the record of the toy that a pile of the kind `item` (from 1) builds in this battle, 0 none
@@ -2252,7 +2270,6 @@ bool battle_toys_add(u32 toy);         // one more place; false: there are 64
 void battle_toys_drop();               // ... and the last one added goes
 u32 battle_toys_of(u32 toy_class);          // how many toys of a class the game's loaders count, for vehicles the placed ones too
 REC_API u32 battle_picture(u32 found, u32 tim, u32 flags);   // SYS 80040BE4, a model's picture (tim), 0 not found loaded: another's record when there is no room
-REC_API u32 memory_block(u32 address);      // SYS 8003D4BC: where what is known of a block is, from its address after the game's own
 REC_API u32 battle_list(u32 frame);       // the frame a routine's list of kinds is in: its own, or for a long one the port's RAM
 REC_API u32 vehicle_count();                         // 84 and the new ones
 REC_API u32 vehicle_like(u32 number);                // the disc's vehicle it is made from; itself for the disc's

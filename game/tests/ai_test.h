@@ -9,7 +9,7 @@ namespace ai_test {
 
 inline constexpr u32 VEHICLES_IN_USE = ra(0x8011736Cu), VEHICLES = ra(0x80117EF4u);   // a list; -> the vehicles
 
-// What s3 holds while a mind carries out an order: an address, any one (TooNear, ai.h)
+// What s3 holds but for a vote that its first way out leads: anything but 0 (TooNear, ai.h)
 inline constexpr u32 NOT_IN_A_VOTE = 0x80000000u;
 
 template <class T> void set(RoutineCase& test, const Field<T>& field, u32 record, u32 value) {

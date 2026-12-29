@@ -8,10 +8,6 @@
 // full: the kinds of vehicles (GAME 800F6B44, 8 places), of weapons (80103DF0, 40) and of shots (80107214, 40). In a
 // battle with more than they are made for they are in the port's RAM; in any other one they stay where the game has them.
 //
-// Memory. Each model is a block of the game's memory, and what its allocator (SYS 8003D44C) knows of the blocks from the
-// bottom up is a list of 150, most of them taken before the first vehicle: past those it gave no more memory, and the
-// battle stayed a black screen. The ones after are in the port's RAM.
-//
 // Pictures. What is left of the console's limits is the room for the models' pictures: 152 in the game's table (SYS
 // 80040BE4), whose count comes right after it in memory, and the pages of the video memory before the ones that hold the
 // battle's words ("GO!"). A model whose picture finds no room gets one that is there already.
@@ -33,9 +29,6 @@ const u32 PLACED_BYTES = 8, PLACED_KIND = 6;
 
 const u32 STACK_VEHICLES = 8, STACK_WEAPONS = 12;        // toys that the lists on the game's stack are sure to hold
 const u32 LIST_IN_FRAME = 16;                            // where each of the three lists is in its routine's stack frame
-
-const u32 BLOCKS = ra(0x80046F70u) + 8, BLOCK_BYTES = 16, GAME_BLOCKS = 150;   // the allocator's list from the bottom up
-const u32 BLOCKS_END = BLOCKS + GAME_BLOCKS * BLOCK_BYTES;
 
 const u32 PICTURES = ra(0x80049964u), PICTURE_BYTES = 24, GAME_PICTURES = 152;   // the table of the pictures loaded
 const u32 PICTURE_WIDTH = 12, PICTURE_HEIGHT = 14;       // in a picture's record; the width in words of 4 pixels
@@ -111,10 +104,6 @@ u32 battle_toys_of(u32 toy_class) {
 u32 battle_list(u32 frame) {
     const bool long_one = battle_toys_of(toy::VEHICLE) > STACK_VEHICLES || battle_toys_of(toy::WEAPON) > STACK_WEAPONS;
     return long_one ? BATTLE_LIST - LIST_IN_FRAME : frame;
-}
-
-u32 memory_block(u32 address) {
-    return address < BLOCKS_END ? address : MORE_BLOCKS + (address - BLOCKS_END);
 }
 
 u32 battle_picture(u32 found, u32 tim, u32 flags) {

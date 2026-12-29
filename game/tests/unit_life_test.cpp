@@ -120,6 +120,7 @@ void unit_on_round(RoutineCase& test) {
     set(test, route::points, ROUNDS, SPARE_MEMORY);
     set(test, route::kind, ROUNDS, test.random(3));
     const bool all_near = test.chance(30);
+    test.left_by_caller(RoutineCase::S7, 0);         // the first point, where it is near to all of them
     for (u32 i = 0; i < points; i++) {
         const u32 point = SPARE_MEMORY + i * route_point::SIZE;
         const bool is_near = all_near || test.chance(50);

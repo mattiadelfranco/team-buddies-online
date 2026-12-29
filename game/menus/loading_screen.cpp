@@ -1,26 +1,24 @@
 // loading_screen.cpp - the picture shown while a battle loads: LOADING, the map's name, Buddies at a pile of crates and how
 // far the load is (loading_progress.h). A custom level's own picture, its loading.png, is shown in the place of all but the bar.
-//
-// All but the bar is painted once, by a thread of its own as it takes longer than a frame may; the screen is black until then.
+// All but the bar is painted once.
 #include "loading_screen.h"
 #include "hd_front.h"
 #include "hd_sheet.h"
 #include "game/battle/match/loading_progress.h"
+#include "game/hd/ground/hd_world.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
 #include "shared/tbmap.h"
 #include <algorithm>
-#include <condition_variable>
 #include <memory>
-#include <mutex>
-#include <thread>
 
 extern u64 g_dbg_frames;
 
 namespace {
 
 // ---------------------------------------------------------------- what is loading
-// Once all is read the screen stays until the first frame of the battle is shown: its list goes out, then it is seen
+// Once all is read the screen stays until the battle's world is seen: a list with it goes out, then its frame is shown. The first
+// few lists of a battle have only what is read over it, on black
 enum Stage { OFF, READING, READ, FRAME_ON_ITS_WAY };
 Stage s_stage = OFF;
 u64 s_since;                   // the frame it began at
@@ -79,48 +77,17 @@ void draw_bar(VecPic& p, float part) {
     box(X + 8, Y + 6, std::max(0.f, WIDE * part - 16), 6, 3, 0xFFEC8A);   // the light on it
 }
 
-// ---------------------------------------------------------------- the painter
-struct Painter {
-    std::mutex mx;
-    std::condition_variable asked;
-    bool started = false;
-    Shown wanted, painted;
-    std::shared_ptr<const VecPic> picture;   // of `painted`
-};
-Painter& painter() {
-    static Painter* const p = new Painter; // never freed: its thread runs until the program ends
-    return *p;
-}
-
-void paint() {
-    Painter& t = painter();
-    std::unique_lock<std::mutex> lock(t.mx);
-    for (;;) {
-        t.asked.wait(lock, [&] { return !(t.wanted == t.painted); });
-        const Shown shown = t.wanted;
-        lock.unlock();
+// All but the bar, for what loads now. Painted when that is another battle or the window has another size
+const VecPic& picture_now() {
+    static VecPic picture;
+    static Shown painted;
+    if (!(painted == s_shown)) {
         const long long t0 = plat_ticks();
-        auto picture = std::make_shared<VecPic>();
-        draw_all_but_bar(*picture, shown);
+        draw_all_but_bar(picture, s_shown);
         timing_add(TIME_MENU, plat_ticks() - t0);
-        lock.lock();
-        t.picture = picture;
-        t.painted = shown;
+        painted = s_shown;
     }
-}
-
-// The picture for what loads now, asked for if there is none; nullptr: not painted yet
-std::shared_ptr<const VecPic> picture_now() {
-    if (!s_shown.w || !s_shown.h) return nullptr;
-    Painter& t = painter();
-    std::lock_guard<std::mutex> g(t.mx);
-    if (t.painted == s_shown) return t.picture;
-    if (!(t.wanted == s_shown)) {
-        t.wanted = s_shown;
-        if (!t.started) { t.started = true; std::thread(paint).detach(); }
-        t.asked.notify_one();
-    }
-    return nullptr;
+    return picture;
 }
 
 }  // namespace
@@ -133,13 +100,9 @@ void begin(int map) {
     const int language = hd_language();
     constexpr int LOADING = 1100, FIRST_CARD = 15;   // hd_menu_words.inc
     s_shown.title = hd_menu_word(LOADING, language);
-    s_shown.map.clear();
-    s_shown.authors = nullptr;
-    if (map != loading::NO_MAP) {
-        s_shown.authors = cd_map_loading_picture();
-        const int cover = cd_map_cover((u32)map, s_shown.map);
-        if (const char* name = cover < 0 ? nullptr : hd_menu_word(FIRST_CARD + cover, language)) s_shown.map = name;
-    }
+    const int cover = cd_map_cover((u32)map, s_shown.map);
+    if (const char* name = cover < 0 ? nullptr : hd_menu_word(FIRST_CARD + cover, language)) s_shown.map = name;
+    s_shown.authors = cd_map_loading_picture();
     s_stage = READING;
     s_since = g_dbg_frames;
 }
@@ -153,13 +116,10 @@ void follow_the_load() {
 
 }  // namespace
 
-// SYS 8003A6CC: the menus show LOADING
-void loading_screen_begins() { loading::begin(loading::NO_MAP); }
-
 // ---------------------------------------------------------------- the frames
 void loading_screen_list() {
     follow_the_load();
-    if (s_stage == READ) s_stage = FRAME_ON_ITS_WAY;
+    if (s_stage == READ && hd_src_shows_battle()) s_stage = FRAME_ON_ITS_WAY;
 }
 
 void loading_screen_frame() {
@@ -169,30 +129,23 @@ void loading_screen_frame() {
 void loading_screen_reset() { s_stage = OFF; }
 
 const FpsOverlay* loading_screen_overlay(int ww, int wh) {
-    static VecPic shown;
+    static VecPic on_screen;
     static FpsOverlay overlay{nullptr, 0, 0, 0, 0, OUR_VERSIONS};
-    static std::shared_ptr<const VecPic> under;      // what the bar was drawn over
-    static float part = -1;
+    static float part = -1;                          // how long the bar on it is; below 0: it is to be drawn anew
     follow_the_load();
     if (s_stage != OFF && g_dbg_frames - s_since > LONGEST) s_stage = OFF;
-    s_shown.w = ww;                                  // known before the next load begins
+    if (s_stage == OFF) { part = -1; return nullptr; }
+    s_shown.w = ww;
     s_shown.h = wh;
-    if (s_stage == OFF) { part = -1; under.reset(); return nullptr; }
-    const std::shared_ptr<const VecPic> picture = picture_now();
     const float done = loading::progress().part;
-    if (part != done || under != picture || shown.w != ww || shown.h != wh) {
-        if (picture) shown = *picture;
-        else {
-            shown.size(ww, wh);
-            vec_rect(shown, 0, 0, (float)ww, (float)wh, 0, 0x000000);
-        }
-        draw_bar(shown, done);
-        under = picture;
+    if (part != done || on_screen.w != ww || on_screen.h != wh) {
+        on_screen = picture_now();
+        draw_bar(on_screen, done);
         part = done;
         overlay.version++;
     }
-    overlay.rgba = shown.px.data();
-    overlay.w = shown.w;
-    overlay.h = shown.h;
+    overlay.rgba = on_screen.px.data();
+    overlay.w = on_screen.w;
+    overlay.h = on_screen.h;
     return &overlay;
 }
