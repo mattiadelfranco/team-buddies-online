@@ -114,20 +114,9 @@ static void pad_param(const DualShock& d, u8 cmd, int i, u8 v, u8* data) {
     }
 }
 
-// the packet is over: mode changes, rumble
-static void pad_end(DualShock& d, int pl, u8 cmd, const u8* param) {
+// the packet is over: mode changes. The motors are the battle's own to run (battle_pads.cpp)
+static void pad_end(DualShock& d, u8 cmd, const u8* param) {
     switch (cmd) {
-    case 0x42:
-        if (!d.config) {
-            u8 small = 0, big = 0;
-            for (int i = 0; i < 6; i++) {
-                if (d.map[i] == 0x00) small = param[i] ? 0xFF : 0;
-                if (d.map[i] == 0x01) big = param[i];
-            }
-            g_pads[pl].motor_small = small;
-            g_pads[pl].motor_big = big;
-        }
-        break;
     case 0x43: d.config = param[0] == 0x01; break;
     case 0x44:
         if (d.config) { d.analog = param[0] == 0x01; d.locked = param[1] == 0x03; }
@@ -158,7 +147,7 @@ static u8 tap_all_byte(int i, u8 tx) {
         s_blk_param[j - 2] = tx;
         pad_param(d, s_blk_cmd, j - 2, tx, s_blk_data);
         rx = j - 2 < s_blk_len ? s_blk_data[j - 2] : 0xFF; // a digital pad's 2 bytes, then FFh
-        if (j == 7) pad_end(d, k, s_blk_cmd, s_blk_param);
+        if (j == 7) pad_end(d, s_blk_cmd, s_blk_param);
     }
     buf[i] = rx;
     return out;
@@ -181,7 +170,7 @@ static void param_received(int i, u8 v) {
 
 static void end_packet() {
     if (s_tap_all) return; // long access: each slot's packet ended with its 8th byte
-    pad_end(s_ds[port()][s_tap_slot], player(), s_cmd, s_param);
+    pad_end(s_ds[port()][s_tap_slot], s_cmd, s_param);
 }
 
 static void ev_sio(int) {

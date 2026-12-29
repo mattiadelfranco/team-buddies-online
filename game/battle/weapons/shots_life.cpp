@@ -169,7 +169,7 @@ void end(CPU* c, u32 the_shot, bool free_its_place) {
     shot::routines.set(the_shot, SHOT.mark);
     stop_drawing(c, the_shot);
     lists::take_out_of_battle(c, the_shot);
-    lists::end_thing(c, the_shot, false);
+    lists::end_thing(c, the_shot);
     if (free_its_place) give_back_place(the_shot);
 }
 

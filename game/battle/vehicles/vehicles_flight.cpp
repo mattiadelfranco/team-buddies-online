@@ -6,6 +6,8 @@
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "game/battle/maths/calculations.h"
+#include "game/battle/physics/physics.h"
+#include "game/data/vehicle_numbers.h"
 #include "vehicles.h"
 #include <algorithm>
 #include <cstdlib>
@@ -24,10 +26,8 @@ using shots::write_vector;
 namespace {
 
 const u32 GRAVITY = ra(0x800BE800u);              // s16, what it adds to a velocity in a step
-const u32 MIDDLE_OF_AEROPLANE = ra(0x800C6EC4u);  // the way from its place to the middle of its body, a position
 
 // ---- the game's routines used here, with what they take
-const u32 ROUTINE_BODY_MIDDLE = ra(0x8007E978u);  // (a body, the way from its thing's place to its middle)
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu); // (a place): the ground's height there
 
 s32 gravity() { return (s16)mem_read16(GRAVITY); }
@@ -268,7 +268,7 @@ u32 wish_to_turn_back(u32 the_vehicle) {
 // ------------------------------------------------------------------ an aeroplane
 u32 make_aeroplane(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     make_flying(c, the_vehicle, number, place, AEROPLANE);
-    call_game(c, ROUTINE_BODY_MIDDLE, the_vehicle + vehicle::BODY, MIDDLE_OF_AEROPLANE);
+    physics::set_offset(the_vehicle + vehicle::BODY, vector_of(vehicle_numbers().middle_of_aeroplane));
     return the_vehicle;
 }
 
@@ -331,7 +331,7 @@ void come_back(u32 the_vehicle) {
 // ------------------------------------------------------------------ a helicopter
 u32 make_helicopter(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     make_flying(c, the_vehicle, number, place, HELICOPTER);
-    call_game(c, ROUTINE_BODY_MIDDLE, the_vehicle + vehicle::BODY, vehicle::type(the_vehicle) + vehicle_type::BOX_MIDDLE);
+    physics::set_offset(the_vehicle + vehicle::BODY, vehicle::type(the_vehicle) + vehicle_type::BOX_MIDDLE);
     return the_vehicle;
 }
 

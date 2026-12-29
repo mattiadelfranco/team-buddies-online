@@ -110,14 +110,14 @@ void drop_bell(CPU* c, u32 one) {
     item::speed_y.set(bell, UPWARDS);
 }
 
-void end_armed_thing(CPU* c, u32 one, u32 flags) {
+void end_armed_thing(CPU* c, u32 one) {
     const u32 ROUTINES = ra(0x80053668u);   // the table of one that is no more than that
     thing::routines.set(one, ROUTINES);
     if (const u32 its_weapon = unit::in_hand(one)) {
         call_method(c, weapon::routines(its_weapon), shots::END, its_weapon, shots::END_FOR_GOOD);
         unit::in_hand.set(one, 0);
     }
-    lists::end_thing(c, one, lists::frees_memory(flags));
+    lists::end_thing(c, one);
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/bodies.inc)
@@ -136,5 +136,5 @@ void note_ending(CPU* c) { set_ending(c->r[4], c->r[5]); }                      
 void forget_touched(CPU* c) { forget_touched(c->r[4], c->r[5]); }                       // ENG 80076954
 u32 always(CPU*) { return 1; }                                                          // ENG 8007620C: what a kind of thing answers that is always so
 void drop_bell(CPU* c) { drop_bell(c, c->r[4]); }                                       // ENG 80076188
-void end_armed_thing(CPU* c) { end_armed_thing(c, c->r[4], c->r[5]); }                  // ENG 800769EC
+void end_armed_thing(CPU* c) { end_armed_thing(c, c->r[4]); }                            // ENG 800769EC
 }  // namespace bodies

@@ -7,7 +7,9 @@
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
 #include "game/battle/memory/lists.h"
 #include "game/battle/models/figures.h"
+#include "game/battle/physics/physics.h"
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/data/vehicle_numbers.h"
 #include "vehicles.h"
 
 namespace vehicles_ours {
@@ -17,15 +19,12 @@ using shots::vector_at;
 
 namespace {
 
-const u32 MIDDLE_OF_BODY = ra(0x800C717Cu);       // the way from its place to there, a position
-const u32 PARTS_THAT_MOVE = ra(0x80119884u);      // which parts of the legs each move is of, a bit each, u16
 const u32 POSES_AT = ra(0x8011A518u);             // -> the file of its poses
 const u32 WHICH_KICK = ra(0x8011989Cu);           // each kick turns all its bits over; it begins as 1, so it is never 0
 
 // ---- the game's routines used here, with what they take
 const u32 ROUTINE_BODY_BEGIN = ra(0x8007CBACu);   // (a body)
 const u32 ROUTINE_BODY_END = ra(0x8007CBDCu);     // (a body, what to do besides)
-const u32 ROUTINE_BODY_MIDDLE = ra(0x8007E978u);  // (a body, the way from its thing's place to its middle)
 const u32 ROUTINE_BODY_MOVE = ra(0x80080EF4u);    // (a body, a place): its middle is there now
 const u32 ROUTINE_FIND_TOUCHED = ra(0x8006CA58u); // (kinds of thing, a body, where to list them): how many it touches
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu); // (a place): the ground's height there
@@ -159,7 +158,7 @@ u32 make_walker(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     make_foot(c, the_vehicle);
     make_round(its_body, body::PILLAR, RADIUS);
     body::pillar_height.set(its_body, HEIGHT);
-    call_game(c, ROUTINE_BODY_MIDDLE, its_body, MIDDLE_OF_BODY);
+    physics::set_offset(its_body, vector_of(vehicle_numbers().middle_of_walker));
     walker::moves.set(the_vehicle, walker::KICKING_LEG, walker::STANDS);
     walker::getting_up.set(the_vehicle, -1);
     walker::driven_steps.set(the_vehicle, 0);
@@ -187,7 +186,7 @@ void step_moves(CPU* c, u32 the_vehicle) {
         const u32 move = walker::moves(the_vehicle, part);
         LEGS_OF_WALKER.step(the_vehicle, part);
         if (part == walker::KICKING_LEG && move == walker::STANDS) continue;     // that leg does as the other move has it
-        figures::pose_bones(c, mem_read32(POSES_AT), walker::frame(the_vehicle, part), poses_of(the_vehicle), mem_read16(PARTS_THAT_MOVE + 2 * move));
+        figures::pose_bones(c, mem_read32(POSES_AT), walker::frame(the_vehicle, part), poses_of(the_vehicle), vehicle_numbers().walker_parts[move]);
     }
 }
 

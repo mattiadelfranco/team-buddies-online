@@ -8,7 +8,7 @@
 #include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 
-void Thing::end(CPU* c, u32 one, bool free_memory) const { lists::end_thing(c, one, free_memory); }
+void Thing::end(CPU* c, u32 one, bool) const { lists::end_thing(c, one); }
 void Thing::forget(CPU*, u32 one, u32 gone) const { bodies::forget_touched(one, gone); }
 bool Thing::stands_alone(CPU*, u32) const { return true; }
 void Thing::leave_battle(CPU* c, u32 one) const { lists::take_out_of_battle(c, one); }
