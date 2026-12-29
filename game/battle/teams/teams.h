@@ -74,8 +74,8 @@ void begin_battle(CPU* c, u32 row_number);            // the teams and their uni
 void add_first_unit(CPU* c, u32 row, u32 number, u32 which);   // a first_unit, the team's number, which of its units: made, it stands at its pad
 void take_pads(CPU* c);                               // every team gets its pad, with the house and the sign beside it in its colour
 void all_against_all();                               // a team the level gave neither enemies nor allies is against all the others
-void carry_out_order(CPU* c, u32 script);             // -> where the level's script is read, before a team_order: enemies and allies, and for a
-                                                      // team that plays its camera, what it builds first and the crates over its pad
+u32 carry_out_order(CPU* c, u32 order);               // a team_order of the level's script: enemies and allies, and for a team that plays its
+                                                      // camera, what it builds first and the crates over its pad -> what comes after it there
 void give_unit(CPU* c, u32 one, u32 number);          // to a team or group: it is one of them, and gets what its type has: a round, a weapon, a mind
 void fill(CPU* c, u32 a_team, u32 wanted, bool to_steer, bool to_show);   // units come until it has so many; its player steers the first of
                                                       // them, a view follows it
@@ -99,9 +99,6 @@ void end_battle(CPU* c, u32 some_ending);             // an ending whose conditi
 void show_lost(CPU* c, u32 some_ending, u32 number);  // the number of a team that has lost
 void play_end_music(u32 named);                       // a bit for each team the ending names: one song if a player is among them, another if not
 void see_the_winner(CPU* c, u32 losers);              // a bit for each: the views of players whose team is gone get something to look at
-void keep_progress(CPU* c, u32 some_ending);          // of a mission: if the player has won, that is kept with what it opens
-void open(CPU* c, u32 some_ending, u32 its_progress);   // its texts for the results, and what it opens once the missions it asks for are won
-void keep_result(CPU* c);                             // what the mission's result is made of, kept if it is the best so far
 bool no_player_left();                                // none of the teams that players steer has a member left in the battle
 
 }  // namespace teams

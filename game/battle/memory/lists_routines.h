@@ -42,8 +42,6 @@ REC_API void toys_read(CPU* c);
 REC_API u32 toy_numbered(CPU* c);
 REC_API void toys_choose_icons(CPU* c);
 REC_API void toys_share_icons(CPU* c);
-REC_API void toys_read_names(CPU* c);
-REC_API void toy_tell_name(CPU* c);
 REC_API u32 toy_find(CPU* c);
 REC_API u32 models_read(CPU* c);
 REC_API u32 model_copy(CPU* c);
