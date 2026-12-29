@@ -326,12 +326,7 @@ CARAMEL_LIGHT = paint(240, 232, 102, 0.68)
 CHERRY = paint(218, 30, 10, 0.55)
 CHERRY_LIGHT = paint(250, 178, 180, 0.8)
 HANGAR_BLUE = paint(70, 132, 220, 0.6)
-BOOT_SKY = paint(10, 110, 226, 0.6)       # the frozen scientist's boots
-HAIR = paint(52, 52, 54, 0.7)
 MITTEN = paint(212, 14, 10, 0.6)
-COAT_WHITE = paint(238, 238, 240, 0.62)
-COAT_SHADE = paint(176, 176, 182, 0.64)
-RED_SHADE = paint(164, 10, 8)
 
 # the square of the story, where the worlds' doors are
 TEMPLE = paint(214, 206, 180, 0.66)
