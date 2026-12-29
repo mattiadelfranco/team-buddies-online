@@ -18,8 +18,8 @@ START
      launcher shows how far it is. Settings: the launcher, teambuddies.ini in the same folder (written at the first
      start) and the hotkeys (PLAYING.md).
   Needs x86-64 Linux with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later) on X11 or
-  Wayland. The hardware renderer draws with Vulkan (Mesa, NVIDIA or AMD drivers); without Vulkan the game
-  uses its original 1x software renderer.
+  Wayland. The game draws with Vulkan (Mesa, NVIDIA or AMD drivers); without it only Story Mode runs, in its
+  original look.
 
 FILES
   TeamBuddiesLauncher  disc, settings, patch notes, updates

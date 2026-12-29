@@ -1,5 +1,6 @@
-// loading_progress.h - how far the load of a battle is. The load says it (battle_load.cpp, battle_models.cpp); what is on the
-// screen meanwhile follows it (game/menus/loading_screen.cpp). Nothing of a battle depends on it.
+// loading_progress.h - whether a battle is loading, and how far that is. The load says it (battle_load.cpp, battle_models.cpp).
+// What is on the screen meanwhile follows it (game/menus/loading_screen.cpp), a load's frames run as fast as they go
+// (game/platform/platform_common.cpp), and in a session they take no one's buttons (game/online/netplay.cpp).
 #pragma once
 
 namespace loading {
@@ -13,9 +14,18 @@ struct Progress {
 
 const Progress& progress();    // of the last load begun
 
-void begin(int map);
+// A battle loads for as long as this lives, also when the load is broken off by a restart of the console (SoftReset). No
+// snapshot is taken or put back meanwhile (view_match_step), so it is in none
+class Load {
+public:
+    explicit Load(int map);
+    ~Load();
+    Load(const Load&) = delete;
+    Load& operator=(const Load&) = delete;
+};
+
+bool is_under_way();
 void go_on(int points);        // that much more is done, of the WHOLE
-void end();
 
 constexpr int WHOLE = 205;     // points: about what a load comes to. It has more when more kinds of units and toys are read; its end is the whole
 

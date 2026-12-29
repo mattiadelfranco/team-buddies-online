@@ -15,9 +15,7 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x8009B0F0u, "hd_src_part_end"},
     {"ENG", 0x8009B988u, "hd_src_part_end"},
     {"ENG", 0x800AAE94u, "hd_src_ground_end"},
-    {"ENG", 0x800AA5D0u, "hd_src_far_end"},
-    {"ENG", 0x80097458u, "hd_src_far_end"},
-    {"ENG", 0x8009725Cu, "hd_src_far_end"},
+    {"ENG", 0x80097458u, "hd_src_sky_end"},
     {"ENG", 0x800891CCu, "hd_fx_effect_end"},
     {"ENG", 0x8008CC70u, "hd_fx_effect_end"},
     {"ENG", 0x8008E858u, "hd_fx_effect_end"},
@@ -45,6 +43,9 @@ static const RetHook k_return_hooks[] = {
 static Patch k_patches[] = {
     // the HD trial: a square of the ground written, the loops over each kind of object (hd_source.cpp)
     {"ENG", 0x800B1F30u, nullptr, "hd_src_square(c->r[6]);"},
+    // the ends of the marks over a unit (hud_source.cpp), which begin with hud_src_mark_begins
+    {"ENG", 0x8009FD64u, nullptr, "hud_src_mark_ends();"},
+    {"ENG", 0x800A0A94u, nullptr, "hud_src_mark_ends();"},
     {"ENG", 0x800991B8u, nullptr, "hd_src_object(c->r[17]);"},
     {"ENG", 0x800997D0u, nullptr, "hd_src_object(c->r[17]);"},
     {"ENG", 0x80099B74u, nullptr, "hd_src_object(c->r[16]);"},
@@ -204,28 +205,6 @@ static Patch k_patches[] = {
     // a battle's words (hd_words.cpp): a text and a number end
     {"SYS", 0x80042BF8u, nullptr, "hd_word_text_end(c->r[9]);"},
     {"ENG", 0x800944DCu, nullptr, "hd_word_number_end();"},
-    // the battle HUD's routines just before they return, and the text a number was formatted into
-    // (hud_source.cpp; their entries are in k_entry_hooks)
-    {"ENG", 0x8007BF9Cu, nullptr, "hud_src_leave(HUD_SRC_ICON);"},
-    {"ENG", 0x8007C5CCu, nullptr, "hud_src_leave(HUD_SRC_PODS);"},
-    {"ENG", 0x8008C1E4u, nullptr, "hud_src_leave(HUD_SRC_RADAR);"},
-    {"ENG", 0x8008C71Cu, nullptr, "hud_src_leave(HUD_SRC_MAP);"},
-    {"ENG", 0x80094DE0u, nullptr, "hud_src_leave(HUD_SRC_SCORES);"},
-    {"ENG", 0x800A6E54u, nullptr, "hud_src_leave(HUD_SRC_ZONES);"},
-    {"ENG", 0x800A7010u, nullptr, "hud_src_leave(HUD_SRC_ZONES);"},
-    {"ENG", 0x800A6780u, nullptr, "hud_src_leave(HUD_SRC_WORD);"},   // the shade behind the results comes after it
-    {"ENG", 0x800A683Cu, nullptr, "hud_src_leave(HUD_SRC_WORD);"},
-    {"ENG", 0x80095528u, nullptr, "hud_src_leave(HUD_SRC_BARS);"},
-    {"ENG", 0x80095734u, nullptr, "hud_src_leave(HUD_SRC_BARS);"},
-    {"ENG", 0x80095420u, nullptr, "hud_src_leave(HUD_SRC_BARS);"},
-    {"ENG", 0x8009583Cu, nullptr, "hud_src_leave(HUD_SRC_BARS);"},
-    {"ENG", 0x80094170u, nullptr, "hud_src_leave(HUD_SRC_STATS);"},
-    {"ENG", 0x80094BECu, nullptr, "hud_src_leave(HUD_SRC_STATS_ICON);"},
-    {"ENG", 0x8009459Cu, nullptr, "hud_src_leave(HUD_SRC_TIMER);"},
-    {"ENG", 0x8009FD64u, nullptr, "hud_src_leave(HUD_SRC_MARK);"},
-    {"ENG", 0x800A0A94u, nullptr, "hud_src_leave(HUD_SRC_MARK);"},
-    {"ENG", 0x8009456Cu, nullptr, "hud_src_text(c->r[29] + 24u);"},
-    {"ENG", 0x80094444u, nullptr, "hud_src_text(c->r[16] + 40u);"},
     // Placed units (PLD block 6): the pool of buddies, humans and mechs a level places (types 7, 8, 10, 13, 18, 35,
     // 46-48, 51-53, 56, 57; GAME 800E0F5C: 9 places of 904 bytes at 8010E090) has NPC_PLACES at NPC_UNITS (places_routines.h), in
     // every build, for custom levels with many: its base in the 10 functions that find a unit from its place, the cap
@@ -296,7 +275,7 @@ static Hook k_entry_hooks[] = {
 #include "view.inc"
 #include "ai.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp) and the words of a battle (hd_words.cpp)
-    {"ENG", 0x800A59B8u, "hd_src_view(c->r[4], c->r[6]); hud_src_view(c->r[4], c->r[5], c->r[6]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
+    {"ENG", 0x800A59B8u, "hd_src_view(c->r[4], c->r[6]); hud_src_view(c->r[4], c->r[5], c->r[6]); hd_word_place(HD_AT_VIEW, c->r[4]); if (ours(OURS_DRAWN) && draw_view(c)) return;"},
     {"ENG", 0x80096D90u, "hd_src_part();"},
     {"ENG", 0x8009B0F0u, "hd_src_part();"},
     {"ENG", 0x8009B988u, "hd_src_part();"},
@@ -304,9 +283,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800B24A8u, "hd_src_mesh(c);"},
     {"ENG", 0x800AAE94u, "hd_src_ground();"},
     {"ENG", 0x800AD054u, "hd_src_view_opens();"},
-    {"ENG", 0x800AA5D0u, "hd_src_far();"},
     {"ENG", 0x80097458u, "hd_src_sky();"},
-    {"ENG", 0x8009725Cu, "hd_src_far();"},
     {"ENG", 0x800891CCu, "hd_fx_effect(c->r[4]);"},
     // called at 8009AE48 it is the ring of light that rises from a piece of scenery: the port's is in scene_scenery_effects.cpp
     {"ENG", 0x80088398u, "if (c->r[31] == 0x8009AE50u) hd_fx_leave_out_thing();"},
@@ -316,6 +293,9 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8009CE94u, "hd_fx_mark();"},
     {"ENG", 0x80097690u, "hd_fx_mark();"},
     {"ENG", 0x80097720u, "hd_fx_mark();"},
+    // marks at a unit's place, drawn as the world's (hud_source.cpp): the target ring, the health bar beside a unit
+    {"ENG", 0x8009F798u, "hud_src_mark_begins();"},
+    {"ENG", 0x800A069Cu, "hud_src_mark_begins();"},
     {"ENG", 0x800889C4u, "hd_fx_effect(c->r[4]);"},
     {"ENG", 0x8008E858u, "hd_fx_effect(c->r[4]);"},
     {"ENG", 0x8008CC70u, "hd_fx_effect(c->r[4]);"},
@@ -342,30 +322,26 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800A2EF0u, "hd_word_place(HD_AT_SCREEN, 0);"},
     {"ENG", 0x800B04D0u, "{ const u32 q = c->r[4]; hd_word_box((s16)mem_read16(q) - 16, (s16)mem_read16(q + 2) - 8, (s16)mem_read16(q + 4) + 32, (s16)mem_read16(q + 6) + 16); }"},
     {"ENG", 0x80094480u, "hd_word_number(c);"},
-    // the battle HUD: the build icon and the pods, a counter (health or ammo) and its icon, a number or the timer
-    // (hud_source.cpp: their primitives are found by these, the port draws its own)
-    {"ENG", 0x8007BAA4u, "if (ours(OURS_BATTLE)) return; hud_src_enter(HUD_SRC_ICON, c->r[4]);"}, // the port's own box: hud_team.cpp
-    {"ENG", 0x8007BFA8u, "hud_src_enter(HUD_SRC_PODS, c->r[4]);"},
-    // of every view (hud_views.cpp): the round radar, the map of 3 or 4 views, the teams' scores
-    {"ENG", 0x8008B7E0u, "if (hud_radar(c)) return; hud_src_enter(HUD_SRC_RADAR, c->r[4]);"},
-    {"ENG", 0x8008C1F0u, "if (hud_map(c)) return; hud_src_enter(HUD_SRC_MAP, 0);"},
-    {"ENG", 0x80094C28u, "if (hud_scores(c)) return; hud_src_enter(HUD_SRC_SCORES, c->r[4]);"},
-    // Domination's markers at the left: one view, split screen; one marker
-    {"ENG", 0x800A6CB4u, "if (hud_zones(c)) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
-    {"ENG", 0x800A6E60u, "if (hud_zones_of_view(c)) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
-    // the upright health bars of missions 4, 14, 22 and 30, in the pods' place, and the routine that draws one
-    {"ENG", 0x800A5EA4u, "if (ours_run(c, OURS_BATTLE, 0x800A5EA4u, view_big_word)) return; hud_src_enter(HUD_SRC_WORD, 0);"},
-    {"ENG", 0x8009542Cu, "hud_src_enter(HUD_SRC_BARS, 0);"},
-    {"ENG", 0x80095534u, "hud_src_enter(HUD_SRC_BARS, 0);"},
-    {"ENG", 0x80095288u, "hud_src_enter(HUD_SRC_BARS, 0);"},
-    {"ENG", 0x80095740u, "hud_src_enter(HUD_SRC_BARS, 0);"},
-    {"ENG", 0x80094E9Cu, "hud_src_bar(c);"},
-    {"ENG", 0x800940D8u, "hud_src_enter(HUD_SRC_STATS, c->r[4]);"},
-    {"ENG", 0x800945A8u, "hud_src_enter(HUD_SRC_STATS_ICON, c->r[4]);"},
-    {"ENG", 0x800944F4u, "hud_src_enter(HUD_SRC_TIMER, c->r[4]);"},
-    // markers over units, drawn as the world's: the target ring, the health bar beside a unit
-    {"ENG", 0x8009F798u, "hud_src_enter(HUD_SRC_MARK, c->r[4]);"},
-    {"ENG", 0x800A069Cu, "hud_src_enter(HUD_SRC_MARK, c->r[4]);"},
+    // The battle HUD, which the port draws from the battle's records: none of the game's own routines for it runs.
+    // Read as the game comes to them (hud_views.cpp): the round radar, the map of 3 or 4 views, the teams' scores, the signs of
+    // Domination's zones with one view and with more, the match timer
+    {"ENG", 0x8008B7E0u, "hud_radar(c->r[4], (s32)c->r[5]); return;"},
+    {"ENG", 0x8008C1F0u, "hud_map(c); return;"},
+    {"ENG", 0x80094C28u, "hud_scores(c->r[4]); return;"},
+    {"ENG", 0x800A6CB4u, "hud_zones(); return;"},
+    {"ENG", 0x800A6E60u, "hud_zones_of_view(c->r[5]); return;"},
+    {"ENG", 0x800944F4u, "hud_timer(c); return;"},
+    // Read as the view begins: what a team builds and its pods (hud_team.cpp), a counter and the big enemies of missions 4, 14, 22
+    // and 30 (hud_counters.cpp), the text at the foot of the screen (hd_words.cpp), the big word (big_word.cpp)
+    {"ENG", 0x8007BAA4u, "return;"},
+    {"ENG", 0x8007BFA8u, "return;"},
+    {"ENG", 0x800940D8u, "return;"},
+    {"ENG", 0x80095288u, "return;"},
+    {"ENG", 0x8009542Cu, "return;"},
+    {"ENG", 0x80095534u, "return;"},
+    {"ENG", 0x80095740u, "return;"},
+    {"ENG", 0x800B0D94u, "return;"},
+    {"ENG", 0x800A5EA4u, "if (ours_run(c, OURS_BATTLE, 0x800A5EA4u, view_big_word)) return;"},
     // the boot's question about the language: the game asks (LNG) only when it has none yet, 5; a save made before has one,
     // and without a pad it takes English. With a language set (rt_language) it has that one, and does not ask
     {"SYS", 0x8003AD9Cu, "if (rt_language() >= 0) mem_write32(0x8004CEF8u, (u32)rt_language());"},
