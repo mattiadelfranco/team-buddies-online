@@ -127,7 +127,7 @@ const int BUILD_ROWS = 7;
 struct BuildIcon {
     int w = 0, h = 0;
     std::vector<u32> px;
-    int toy = -1;       // the toy it stands for, the name of its sprite and the CRC-32 of the sprite's words in VRAM (hd_item)
+    int toy = -1;       // the toy it stands for, the name of its sprite and the CRC-32 of its dots (hd_item)
     char name[9] = {};
     u32 crc = 0;
 };

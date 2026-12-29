@@ -30,6 +30,7 @@
 #include "game/menus/loading_screen.h"
 #include "game/platform/platform_common.h"
 #include "game/battle/memory/team_table.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include "shared/tbmap.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
@@ -40,7 +41,7 @@
 namespace {
 
 const u32 BATTLE_STATE = ra(0x800BDF8Cu);
-const u32 SPRITES = ra(0x80049964u), CLUTS = ra(0x8004815Cu);
+const u32 SPRITES = ra(0x80049964u);             // the game's table of pictures (named_picture)
 const int ITEMS[BUILD_ROWS] = {0, 1, 2, 3, 6, 7, 11}; // the chain's order from NONE
 const int SPRITE_GLOBE = 41, SPRITE_CRATE = 58;
 // a command in a pad's bits: all four directions, the command in the shape buttons
@@ -94,18 +95,12 @@ int row_of(int item) {
 }
 
 // ---------------------------------------------------------------- the game's pictures
-struct Sprite { int x = 0, y = 0, w = 0, h = 0; u16 clut = 0; }; // VRAM words; w, h in texels (4-bit)
-
-// sprite i of the game's table, if it is a 4-bit picture with a CLUT inside VRAM
-bool sprite(int i, Sprite& s) {
-    if (i < 0 || i > 1023) return false;
-    const u32 e = SPRITES + 24u * (u32)i;
-    const int x = mem_read16(e + 8), y = mem_read16(e + 10), w = mem_read16(e + 12), h = mem_read16(e + 14);
-    if ((mem_read32(e + 20) & 3) != 0 || w <= 0 || w > 16 || h <= 0 || h > 64 || x + w > 1024 || y + h > 512) return false;
-    const int ci = (s16)mem_read16(e + 18);
-    if (ci < 0 || ci > 1023) return false;
-    s = {x, y, w * 4, h, mem_read16(CLUTS + 12u * (u32)ci + 8)};
-    return true;
+// Picture i of the game's table, if it is a small one with colours of its own; else nullptr
+const thing_pictures::Picture* sprite(int i) {
+    constexpr u32 LARGEST = 64;
+    if (i < 0) return nullptr;
+    const thing_pictures::Picture& its = thing_pictures::picture(thing_pictures::number_of(SPRITES + named_picture::SIZE * (u32)i));
+    return its.colours_in_row == thing_pictures::IN_ROW && its.width <= LARGEST && its.height <= LARGEST ? &its : nullptr;
 }
 
 // 1 to 11, and 19 to 31 on pads of 3 x 3 squares: what the piles only they hold make (big_pad.cpp)
@@ -118,15 +113,6 @@ int item_sprite(int item) {
     return its_toy ? toy::icon(its_toy) : -1;
 }
 
-bool sprite_name_is(int i, const char* name) {
-    for (int c = 0; c < 8; c++) {
-        const char ch = (char)mem_read8(SPRITES + 24u * (u32)i + (u32)c);
-        if (ch != name[c]) return false;
-        if (!ch) return true;
-    }
-    return true;
-}
-
 // which toy an item's picture is of, -1 if none
 int item_toy(int item) {
     if (!item_known(item)) return -1;
@@ -134,36 +120,27 @@ int item_toy(int item) {
     return its_toy ? (int)toy::row(its_toy) : -1;
 }
 
-// which picture it is: its sprite's name and the CRC-32 of its words in VRAM, row by row
-void identify(int i, const Sprite& s, int toy, BuildIcon& out) {
+// which picture it is: its name and the CRC-32 of its dots, two to a byte, the first one in the lower half
+void identify(const thing_pictures::Picture& its, int toy, BuildIcon& out) {
     out.toy = toy;
-    for (int c = 0; c < 8; c++) out.name[c] = (char)mem_read8(SPRITES + 24u * (u32)i + (u32)c);
-    const u16* vram = gpu_vram();
-    std::vector<u8> b;
-    for (int j = 0; j < s.h; j++)
-        for (int x = 0; x < s.w / 4; x++) {
-            const u16 w = vram[(s.y + j) * 1024 + s.x + x];
-            b.push_back((u8)w);
-            b.push_back((u8)(w >> 8));
-        }
-    out.crc = tbmap::crc32(b.data(), b.size());
+    std::fill(std::begin(out.name), std::end(out.name), '\0');
+    std::copy(its.name.begin(), its.name.end(), out.name);
+    std::vector<u8> pairs;
+    for (size_t dot = 0; dot + 1 < its.dots.size(); dot += 2) pairs.push_back((u8)(its.dots[dot] | its.dots[dot + 1] << 4));
+    out.crc = tbmap::crc32(pairs.data(), pairs.size());
 }
 
-// a sprite's texels as premultiplied RGBA, its own size
-void decode(const Sprite& s, BuildIcon& out) {
-    const u16* vram = gpu_vram();
-    const int cx = (s.clut & 0x3F) * 16, cy = (s.clut >> 6) & 0x1FF;
-    out.w = s.w;
-    out.h = s.h;
-    out.px.assign((size_t)s.w * s.h, 0);
-    for (int j = 0; j < s.h; j++)
-        for (int i = 0; i < s.w; i++) {
-            const int k = (vram[(s.y + j) * 1024 + s.x + i / 4] >> ((i & 3) * 4)) & 0xF;
-            const u16 c = vram[cy * 1024 + ((cx + k) & 1023)];
-            if (!c) continue;
-            const u32 r = (c & 31) * 255 / 31, g = ((c >> 5) & 31) * 255 / 31, b = ((c >> 10) & 31) * 255 / 31;
-            out.px[(size_t)j * s.w + i] = r | g << 8 | b << 16 | 0xFF000000u;
-        }
+// its dots as premultiplied RGBA, its own size
+void decode(const thing_pictures::Picture& its, BuildIcon& out) {
+    const thing_pictures::Row& colours = thing_pictures::row(its.first_row);
+    out.w = (int)its.width;
+    out.h = (int)its.height;
+    out.px.clear();
+    for (const u8 dot : its.dots) {
+        const u16 c = colours[dot];
+        const u32 r = (c & 31) * 255 / 31, g = ((c >> 5) & 31) * 255 / 31, b = ((c >> 10) & 31) * 255 / 31;
+        out.px.push_back(c ? r | g << 8 | b << 16 | 0xFF000000u : 0);
+    }
 }
 
 // the game thread's state
@@ -189,16 +166,14 @@ void publish(bool shown, const BuildBoxView& v) {
 
 // the pictures, read again now and then (the game may load them late); published when they change
 void read_icons() {
-    Sprite s;
     if (--s_refresh > 0) return;
     s_refresh = 30;
     BuildIcons ic;
     for (int i = 0; i < BUILD_ICONS; i++) {
-        const int sp = i == 0 ? (sprite_name_is(SPRITE_CRATE, "UNICRATE") ? SPRITE_CRATE : -1)
-                       : i < BUILD_ROWS ? item_sprite(ITEMS[i]) : SPRITE_GLOBE;
-        if (sp < 0 || !sprite(sp, s)) continue;
-        decode(s, ic.icon[i]);
-        if (i > 0 && i < BUILD_ROWS) identify(sp, s, item_toy(ITEMS[i]), ic.icon[i]);
+        const thing_pictures::Picture* const its = sprite(i == 0 ? SPRITE_CRATE : i < BUILD_ROWS ? item_sprite(ITEMS[i]) : SPRITE_GLOBE);
+        if (!its || (i == 0 && its->name != "UNICRATE")) continue;
+        decode(*its, ic.icon[i]);
+        if (i > 0 && i < BUILD_ROWS) identify(*its, item_toy(ITEMS[i]), ic.icon[i]);
     }
     std::lock_guard<std::mutex> g(s_mx);
     bool same = true;
@@ -225,10 +200,10 @@ bool build_icon_crop(BuildIcon& b) {
 }
 
 static bool sprite_picture(int i, int toy, BuildIcon& out) {
-    Sprite s;
-    if (!sprite(i, s)) return false;
-    decode(s, out);
-    identify(i, s, toy, out);
+    const thing_pictures::Picture* const its = sprite(i);
+    if (!its) return false;
+    decode(*its, out);
+    identify(*its, toy, out);
     return build_icon_crop(out);
 }
 

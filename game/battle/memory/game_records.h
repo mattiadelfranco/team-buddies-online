@@ -575,6 +575,7 @@ inline constexpr u32 AT_REST = 16;                // and the same with its middl
 inline constexpr Fields<s16> middle{8, 4};        // in the bone's own axes
 inline constexpr Field<u16> half_50{50};          // 0 for a part that never stands for a shape of the body, nor changes its colours
 inline constexpr Fields<s16> low_corner{52, 3};   // as of the whole mesh, turned as it is at rest
+inline constexpr Field<u16> picture{58};          // the number of its picture (thing_pictures.h), 0 it has none
 inline constexpr Fields<s16> high_corner{60, 3};
 inline constexpr Field<u16> picture_begins{68};   // where in its page its picture begins, x and y a byte each. Drawing moves it on
                                                   // for a vehicle's tracks, which run
