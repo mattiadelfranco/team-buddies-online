@@ -103,7 +103,7 @@ const SOCKET INVALID_SOCKET = -1;
 #include "server/tbmatch_proto.h"
 
 extern bool g_gpu_widescreen_hack; // gte.cpp
-extern u64 g_dbg_frames;           // sched.cpp
+extern u64 g_dbg_frames;           // next_frame.cpp
 void np_message(const char* text, bool warning); // a message box (any thread)
 std::string port_forward(int port, bool add, const std::string& local_ip, int* renew_s, int owner,
                          const std::function<bool()>& wanted); // port_forward.cpp
@@ -354,7 +354,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     the WELCOME no longer says the speed of the console's processor, and the computer's teams are no longer kept at four by it
 // 158: how the game's maps are laid out comes from our texts, and the data's fingerprint has them in it
 //     the snapshot no longer has the sound chip, the CD drive and the film decoder, which the battles did not use
-const u16 PROTO = 158; // 4: the frames of a load take no input (netplay_sync);
+// 159: the endings of a battle have a place for each of the twelve teams
+//     the texts and their row of addresses are no longer in the battle's memory, so what is loaded after them stands elsewhere
+//     a frame is the port's own: a session's snapshot no longer has the console's clock, pads' driver and kernel
+const u16 PROTO = 159; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -372,7 +375,7 @@ const u16 PROTO = 158; // 4: the frames of a load take no input (netplay_sync);
                       //     P_PACKNEED, P_PACK), the session sees that one alone (cd_session_pack)
                       // 23: the game's loads read 8 times as fast (cdrom.cpp: FAST_READ): their frames are fewer
 const int DEFAULT_PORT = 7845;
-const int MAX_PLAYERS = 6;   // 5 and 6: g_six, a second multitap in port 2 (six.cpp, sio.cpp)
+const int MAX_PLAYERS = 6;   // 5 and 6: g_six, a second multitap in port 2 (six.cpp, battle_pads.cpp)
 const int CHUNK = 1024;       // bytes of a file (a level, a weapon set, a Buddy pack) that go in one packet
 const int RING = 1024;          // input history per player (frames)
 const int HASH_EVERY = 120;     // frames between RAM fingerprints

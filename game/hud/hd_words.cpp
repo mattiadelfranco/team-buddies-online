@@ -6,7 +6,9 @@
 // written over all views, and goes with the list of the last. Everything here only reads the game's memory.
 #include "hd_words.h"
 #include "big_word.h"
+#include "battle_words.h"
 #include "game_text.h"
+#include "game/battle/match/messages.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"
 #include "game/hd/ground/hd_world.h"
@@ -24,7 +26,7 @@
 #include <mutex>
 #include <thread>
 
-extern u64 g_dbg_frames; // sched.cpp: vblanks
+extern u64 g_dbg_frames; // next_frame.cpp: vblanks
 
 namespace {
 
@@ -32,11 +34,7 @@ const u32 SCREEN_W = ra(0x80046B2Cu), SCREEN_H = ra(0x80046B2Eu);
 const float SX = 1440 / 640.f, SY = 1080 / 256.f; // units (1080: the picture's height) a pixel of the game's
 
 const u32 LINE_FONT = ra(0x800C0450u);                // -> the letters its lines are written in
-const u32 TEXTS = ra(0x80046B14u);                    // -> the level's texts, the address of each
-
-const u32 MESSAGE = ra(0x800C0498u);                  // -> the text at the foot of the screen, 0 none
-const u32 MESSAGE_BOX = ra(0x800C0454u);              // screen_box: where it stands
-const u32 BUTTONS_CHOSEN = ra(0x800C04B4u);           // the player's choice of buttons, for the texts that name one
+const u32 MESSAGE_BOX = ra(0x800C0454u);              // screen_box: where the text at the foot of the screen stands
 
 const float PROMPT_FOOT = 228; // online, the middle of the results' button line
 
@@ -67,16 +65,10 @@ void place(Word& w, u32 view) {
 
 float fade(u32 rgb) { return std::min(1.f, (float)std::max({rgb & 255, rgb >> 8 & 255, rgb >> 16 & 255}) / 0x7F); }
 
-// the lines of one of the game's texts
-void add_text(std::vector<Word>& to, const HdTextAsked& asked, u32 pad, u32 view) {
+void add_text(std::vector<Word>& to, const HdTextAsked& asked, u32 view) {
     std::vector<HdTextPart> texts;
     std::vector<HdTextButton> buttons;
-    hd_text_read(asked, texts, buttons, pad);
-    for (HdTextPart& t : texts) { // online: the player's own language
-        std::string k;
-        for (char q : t.s) if (q != ' ') k += q;
-        if (const std::string* own = hd_text_translate(k)) t.s = *own;
-    }
+    hd_text_read(asked, texts, buttons);
     const float alpha = fade(asked.rgb);
     std::vector<float> rows;
     for (const HdTextPart& t : texts) if (std::find(rows.begin(), rows.end(), t.y) == rows.end()) rows.push_back(t.y);
@@ -113,8 +105,7 @@ Word number_word(int value, int x, int y, u32 rgb, u32 view) {
 }
 
 void add_big_word(std::vector<Word>& to, u32 a_view, u32 its_picture) {
-    static const char* const WORDS[8][3] = {{}, {}, {"READY...", "PRONTI...", "LISTO..."}, {"GO!!", "VIA!!", "\241YA!"}, {"YOU WIN", "HAI VINTO", "HAS GANADO"},
-                                            {"YOU LOSE", "HAI PERSO", "HAS PERDIDO"}, {}, {"DRAW", "DRAW", "DRAW"}};
+    static const char* const WORDS[8] = {"", "", "READY...", "GO!!", "YOU WIN", "YOU LOSE", "", "DRAW"};
     constexpr float LETTERS = 22;
     const u32 word = view::word(a_view);
     if (word < big_word::READY || word > big_word::DRAW) return;
@@ -122,7 +113,7 @@ void add_big_word(std::vector<Word>& to, u32 a_view, u32 its_picture) {
     const bool clock = word == big_word::TIME_IS_UP; // a crossed clock, no word
     Word w;
     w.big = (int)word;
-    if (!clock) w.s = WORDS[word][hd_language()];
+    if (!clock) w.s = in_players_language(WORDS[word]);
     place(w, its_picture);
     w.x = w.at[2] * (float)mem_read16(SCREEN_W) / 2;
     w.y = (float)stands.middle;
@@ -133,17 +124,18 @@ void add_big_word(std::vector<Word>& to, u32 a_view, u32 its_picture) {
 void add_results(std::vector<Word>& to, u32 a_view, u32 its_picture) {
     const ResultsTable table = results_table_of(a_view, its_picture);
     const u32 grey = table.brightness * 0x010101;
-    for (const ResultsText& t : table.texts) add_text(to, {mem_read32(LINE_FONT), t.x, t.y, t.text, 0, table.high, grey}, 0, its_picture);
+    for (const ResultsText& t : table.texts) add_text(to, {mem_read32(LINE_FONT), t.text, t.x, t.y, false, 0, table.high, grey}, its_picture);
     for (const ResultsNumber& n : table.numbers) to.push_back(number_word(n.value, n.x, n.y, n.colour, its_picture));
 }
 
 void add_message(std::vector<Word>& to, u32 its_picture) {
     constexpr int FROM_LEFT = 16, FROM_TOP = 8, LOWEST = 300;
     constexpr u32 ITS_OWN_COLOUR = 0x808080;
-    const u32 text = mem_read32(MESSAGE);
-    if (!text) return;
+    const u32 message = messages::shown();
+    if (message == messages::NONE) return;
+    const bool centred = message != messages::LAST_OF_LEVELS;    // a sentence longer than the screen is wide
     const int x = screen_box::left(MESSAGE_BOX) + FROM_LEFT, y = screen_box::top(MESSAGE_BOX) + FROM_TOP;
-    add_text(to, {mem_read32(LINE_FONT), x, y, text, 0, LOWEST, ITS_OWN_COLOUR}, mem_read32(BUTTONS_CHOSEN), its_picture);
+    add_text(to, {mem_read32(LINE_FONT), words_of_message(message), x, y, centred, 0, LOWEST, ITS_OWN_COLOUR}, its_picture);
 }
 
 } // namespace
@@ -151,12 +143,11 @@ void add_message(std::vector<Word>& to, u32 its_picture) {
 // In the middle at the foot of the picture, or between the views. Online each machine shows one view whole, and between two of them it
 // would lie on that view's words
 void hd_words_way_on() {
-    constexpr int MIDDLE = 270, AT_FOOT = 241, BETWEEN_VIEWS = 122, LOWEST = 256;
-    constexpr u32 PRESS_TO_GO_ON = 9, ITS_OWN_COLOUR = 0x808080;
-    const u32 text = mem_read32(mem_read32(TEXTS) + 4 * PRESS_TO_GO_ON);
+    constexpr int AT_FOOT = 241, BETWEEN_VIEWS = 122, LOWEST = 256;
+    constexpr u32 ITS_OWN_COLOUR = 0x808080;
     const int y = setup::views(MATCH_SETUP) < 2 ? AT_FOOT : BETWEEN_VIEWS;
     s_way_on.clear();
-    add_text(s_way_on, {mem_read32(LINE_FONT), MIDDLE, y, text, 0, LOWEST, ITS_OWN_COLOUR}, mem_read32(BUTTONS_CHOSEN), 0);
+    add_text(s_way_on, {mem_read32(LINE_FONT), in_players_language("PRESS _x TO CONTINUE"), 0, y, true, 0, LOWEST, ITS_OWN_COLOUR}, 0);
     if (online_split_whole())
         for (Word& line : s_way_on) line.y = PROMPT_FOOT;
 }
@@ -186,7 +177,7 @@ void hd_words_view_reaches_screen(int number) {
     s_of_views.erase(of);
 }
 
-// ---------------------------------------------------------------- the lists (sched.cpp)
+// ---------------------------------------------------------------- the lists (gpu.cpp)
 void hd_words_list_end() {
     for (Word& word : s_way_on) if (s_next.size() < HD_WORDS) s_next.push_back(std::move(word));
     s_way_on.clear();

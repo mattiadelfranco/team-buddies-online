@@ -22,7 +22,7 @@
 #include <unordered_map>
 #include <vector>
 
-extern u64 g_dbg_frames;                          // sched.cpp: vblanks
+extern u64 g_dbg_frames;                          // next_frame.cpp: vblanks
 
 using namespace crates;
 
