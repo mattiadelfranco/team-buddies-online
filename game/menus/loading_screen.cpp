@@ -17,10 +17,14 @@ extern u64 g_dbg_frames;
 namespace {
 
 // ---------------------------------------------------------------- what is loading
-// Once all is read the screen stays until the battle's world is seen: a list with it goes out, then its frame is shown. The first
-// few lists of a battle have only what is read over it, on black
-enum Stage { OFF, READING, READ, FRAME_ON_ITS_WAY };
+// Once all is read the screen stays until the battle's world is seen: the first few lists of a battle have only what is read over
+// it, on black. The window can show a picture between those of the last two lists (interp.cpp), so both must have the world
+enum Stage { OFF, READING, READ };
 Stage s_stage = OFF;
+bool s_world_in_list;          // in the one that goes out
+int s_worlds;                  // frames with it, since all is read
+constexpr int WORLDS_TO_SEE = 2;
+Stage s_seen;                  // the last stage that the window showed
 u64 s_since;                   // the frame it began at
 
 constexpr u64 LONGEST = 3000;  // frames: a load that never ends does not keep the screen
@@ -104,6 +108,9 @@ void begin(int map) {
     if (const char* name = cover < 0 ? nullptr : hd_menu_word(FIRST_CARD + cover, language)) s_shown.map = name;
     s_shown.authors = cd_map_loading_picture();
     s_stage = READING;
+    s_seen = OFF;
+    s_world_in_list = false;
+    s_worlds = 0;
     s_since = g_dbg_frames;
 }
 
@@ -119,14 +126,22 @@ void follow_the_load() {
 // ---------------------------------------------------------------- the frames
 void loading_screen_list() {
     follow_the_load();
-    if (s_stage == READ && hd_src_shows_battle()) s_stage = FRAME_ON_ITS_WAY;
+    if (s_stage == READ && hd_src_shows_battle()) s_world_in_list = true;
 }
 
 void loading_screen_frame() {
-    if (s_stage == FRAME_ON_ITS_WAY) s_stage = OFF;
+    if (s_world_in_list && ++s_worlds == WORLDS_TO_SEE) s_stage = OFF;
+    s_world_in_list = false;
 }
 
 void loading_screen_reset() { s_stage = OFF; }
+
+bool loading_screen_is_on() { return s_stage != OFF; }
+
+bool loading_screen_due() {
+    follow_the_load();
+    return s_stage > s_seen;
+}
 
 const FpsOverlay* loading_screen_overlay(int ww, int wh) {
     static VecPic on_screen;
@@ -135,6 +150,7 @@ const FpsOverlay* loading_screen_overlay(int ww, int wh) {
     follow_the_load();
     if (s_stage != OFF && g_dbg_frames - s_since > LONGEST) s_stage = OFF;
     if (s_stage == OFF) { part = -1; return nullptr; }
+    s_seen = s_stage;
     s_shown.w = ww;
     s_shown.h = wh;
     const float done = loading::progress().part;
