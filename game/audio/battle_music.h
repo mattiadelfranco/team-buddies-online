@@ -2,5 +2,5 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-// What the music gives next is added to `both`, a value for the left ear and one for the right in turn (spu.cpp)
+// What the music gives next is added to `both`, a value for the left ear and one for the right in turn (battle_sound.cpp)
 void battle_music_add(s32* both, int count);
