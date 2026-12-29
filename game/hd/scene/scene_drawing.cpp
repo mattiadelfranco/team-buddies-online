@@ -265,6 +265,7 @@ void Drawing::show_port_models(float ox, float oy, const GpuDrawState& state) co
                                 {{cloth[0], cloth[1], cloth[2]}, {band[0], band[1], band[2]}}, one.tint.is_cold};
         shown.clear();
         if (!hd_arm_draw(one.number, view, shown) || shown.empty()) continue;
+        if (one.tint.is_white) hd_flash_in(shown, one.tint.flash);
         shown.who = number_of(one.who);
         g_renderer->hd_shown(shown, ox, oy, state);
         if (g_interp_on) interp_rec_shown(shown, ox, oy, state);

@@ -725,6 +725,7 @@ const HdShown& hd_model_draw(int which, float line_w, int view, HdPacket::Turn t
         HdShown* kept = turret && !hood ? &s_turrets[which] : nullptr; // the shades around it draw it again
         if (kept && !kept->empty()) return *kept;
         draw_arm(s, line_w, hood ? HdPacket::WHOLE : turn, out, nullptr, turret ? &s_sent[(size_t)which + 1] : nullptr, turret && which > 0 && hd_model_arm(which - 1) == HdArm::AMID ? &s_sent[(size_t)which - 1] : nullptr);
+        if (all_white(s.clut)) hd_flash_in(out, hd_flash_of(s.col));
         if (hood) { // cut: worked out here
             HdArmView v{s.m, s.at, s.ox, s.oy, s.h, s.wide, {}, {}, 0, false, HdPacket::WHOLE, {}};
             std::vector<HdVertex> all;
@@ -751,8 +752,7 @@ const HdBuddy* hd_model_shown(int which, float line_w, int view) {
     b.line = line_w;
     b.light[0] = s_light.x; b.light[1] = s_light.y; b.light[2] = s_light.z;
     b.white = b.part == HdBuddy::BODY && all_white(s.clut);
-    // the light says which: white for a hit, red to attack, green to defend, yellow to build (800BCB74); 0x80 of it is a colour in full
-    if (b.white) for (int i = 0; i < 3; i++) b.flash[i] = (u8)std::min((s.col >> 8 * i & 255) * 255 / 128, 255u);
+    if (b.white) b.flash = hd_flash_of(s.col);
     b.colour = s.col == 0xB2B2B2 ? 0xFFFFFF : s.col == 0x191919 ? 0x2A2626 : s.col;
     return &b;
 }

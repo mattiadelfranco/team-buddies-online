@@ -77,6 +77,11 @@ inline s32 life_left(u32 one) { return (s16)(thing::life(one) - thing::hurt(one)
 inline u32 mesh_of(u32 one) { return model::mesh(figure::model(thing::skeleton(one))); }
 // -> the team whose base it is, 0 none
 inline u32 team_of_base(u32 one) { return scenery::base(one) ? pad::team(scenery::base(one)) : 0; }
+// Only the teams that people play have sirens, and those have the first numbers: the game has room for eight, and what lies
+// behind them is the chain of what moves
+constexpr u32 SIRENS = 8;
+static_assert(MOST_PLAYERS <= SIRENS);
+inline bool can_have_siren(u32 its_team) { return its_team && team::number(its_team) < SIRENS; }
 inline u32 siren_sound_at(u32 team_number) { return SIREN_SOUND + 4 * team_number; }
 inline u32 siren_steps_at(u32 team_number) { return SIREN_STEPS + 2 * team_number; }
 inline s32 middle_height(u32 body) { return (physics::top_of(body) + physics::bottom_of(body)) / 2; }

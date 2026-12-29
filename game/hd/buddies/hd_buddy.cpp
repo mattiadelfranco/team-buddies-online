@@ -991,7 +991,7 @@ bool hd_buddy_draw(const HdBuddy& b, HdShown& out, HdBody* body) {
     if (b.part == HdBuddy::BODY && b.frozen) things.push_back(&worn(ICE, b.rim));
     for (const Things* t : things) if (!t->all.empty() && !hd_solid_ahead(t->solid, out.seen[0])) return false;
     if (b.part != HdBuddy::BODY) { put_things(v, things, 0, out); return false; }
-    const bool lit = !model && b.white && std::min({b.flash[0], b.flash[1], b.flash[2]}) < 255; // in a colour: on the processor, the card has only white
+    const bool lit = !model && b.white && !b.flash.is_white(); // its body too is worked out here then, for hd_flash_in()
     const bool card = body && !model && !lit && b.rim <= 0 && body_seen(v, b, *body);
     put_things(v, things, -1, out);
     if (model) hd_textured_show(*model, HdBodySeen(out.seen[0]), out);
@@ -1003,15 +1003,7 @@ bool hd_buddy_draw(const HdBuddy& b, HdShown& out, HdBody* body) {
     }
     if (!model) put_paint(b, out);
     put_things(v, things, 1, out);
-    if (lit) {
-        std::vector<HdVertex> all;
-        hd_solid_all(out, all);
-        for (HdVertex& q : all) { q.r = (u8)(q.r * b.flash[0] / 255); q.g = (u8)(q.g * b.flash[1] / 255); q.b = (u8)(q.b * b.flash[2] / 255); }
-        out.clear();
-        out.begin(nullptr, 0);
-        out.v = std::move(all);
-        out.end();
-    }
+    if (lit) hd_flash_in(out, b.flash);
     out.begin(nullptr, 0);
     if (b.asleep) for (int i = 0; i < 2; i++) { // one after the other, up and away
         const float t = std::fmod(b.clock / 2.4f + (float)i * .5f, 1.f), size = std::min(1.f, std::min(t, 1 - t) * 6);

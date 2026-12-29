@@ -13,7 +13,7 @@ struct HdBuddy {
     u8 look = 0, mood = 0, team = 0;       // hd_buddy_shapes.inc
     u8 pack = 0;                           // whose animations and looks it has: buddy_pack()'s
     bool white = false, frozen = false, holds = false, asleep = false;
-    u8 flash[3] = {255, 255, 255};         // white: the light on it, which is a colour when it gives an order
+    HdFlash flash;                         // white: in which colour, one of its own when an order is about it
     float rim = 0;                         // in a vehicle: how high on the body its opening is, what is below is not drawn; 0: all of it is
     u32 unit = 0;
     int group = 0;                         // of the parts drawn together
