@@ -24,7 +24,6 @@ REC_API void six_spawn(CPU* c);
 REC_API void six_perm(CPU* c);
 REC_API void six_humans(CPU* c);
 REC_API void six_pad_index(CPU* c);
-REC_API void six_pads();
 REC_API u32 six_options(u32 player);
 REC_API void six_options_init();
 REC_API void six_camera_all(u32 mode);

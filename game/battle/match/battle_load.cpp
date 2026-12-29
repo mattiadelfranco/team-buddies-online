@@ -2,6 +2,7 @@
 // out, and everything that counts, moves or is drawn is set back to its start. It says how far it is (loading_progress.h).
 #include "battle.h"
 #include "battle_routines.h"
+#include "game/battle/input/battle_pads.h"
 #include "loading_progress.h"
 #include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/battle_storage.h"
@@ -71,8 +72,6 @@ constexpr u32 MODELS_MOST = 290, MODEL_GROUP_COUNT = 9;
 const u32 ROUTINE_FILL_WORDS = ra(0x8003D8E8u);      // (from where, with what, how many)
 const u32 BASE_SOUNDS = ra(0x800BFF64u);             // for each team: the sound its damaged base makes, 0 none
 constexpr u32 BASE_SOUND_COUNT = 8;
-const u32 PAD_ROWS = ra(0x8004CE38u);                // a row for each pad
-constexpr u32 PAD_ROW_BYTES = 16, PAD_SMALL_MOTOR = 12, PAD_BIG_MOTOR = 13;   // u8 each
 
 void clear_words(CPU* c, u32 from, u32 count) {
     call_game(c, ROUTINE_FILL_WORDS, from, 0, count);
@@ -101,19 +100,6 @@ void begin_counting(CPU* c) {
     clear_words(c, MODELS, MODELS_MOST);
     clear_words(c, MODEL_GROUPS, MODEL_GROUP_COUNT);
 }
-
-}  // namespace
-
-void motors_off() {
-    constexpr u32 PADS_BY_GAME = 4;
-    for (u32 pad = 0; pad < PADS_BY_GAME; pad++) {
-        mem_write8(PAD_ROWS + pad * PAD_ROW_BYTES + PAD_SMALL_MOTOR, 0);
-        mem_write8(PAD_ROWS + pad * PAD_ROW_BYTES + PAD_BIG_MOTOR, 0);
-    }
-    if (g_six) six_motors_off();
-}
-
-namespace {
 
 // ---------------------------------------------------------------- room for all a battle holds
 const u32 FORGET_UNIT_TYPES = ra(0x800C8444u);       // (): no type of unit is in this battle yet
