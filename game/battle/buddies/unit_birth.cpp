@@ -19,7 +19,6 @@ namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
-const u32 ROUTINES_OF_A_BUDDY = ra(0x80051E34u);     // the table of routines (own_routine) of a unit of the teams
 
 constexpr s16 WHOLE = 4096;                          // 1, in a matrix and for a sine
 constexpr u16 NONE_YET = 0xFFFF;
@@ -260,7 +259,7 @@ u32 unit_begin(CPU* c, u32 buddy, bool is_in_battle) {
     begin_any_unit(c, buddy, is_in_battle);
     begin_what_buddies_have(buddy);
     powerup_drop(buddy);                             // the port's own power-ups
-    unit::routines.set(buddy, ROUTINES_OF_A_BUDDY);
+    unit::routines.set(buddy, species::BUDDY.mark);
     unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::ON_FOOT);
     unit_set_control(c, buddy, unit::BY_PLAYER);
     give_picture(buddy);
@@ -286,14 +285,14 @@ void unit_find_bones(u32 buddy) {
 }
 
 // Its picture is made anew, as its type now has it, with nothing it is in the middle of
-void unit_new_picture(CPU* c, u32 buddy) {
+void unit_new_picture(u32 buddy) {
     const u32 type = unit::type(buddy);
     if (unit::skeleton(buddy)) free_picture(unit::skeleton(buddy));
-    const u32 picture = figures::take_figure(), kind = kind_of(c, buddy);
+    const u32 picture = figures::take_figure();
     figure::model.set(picture, 0);
     figure::bones.set(picture, 0);
     const bool has_own_number = unit_type::model(type) == unit_type::NOTHING;
-    figures::draw_as(picture, kind, has_own_number ? (u16)unit_type::number(type) : (u16)unit_type::model(type));
+    figures::draw_as(picture, KIND_UNIT, has_own_number ? (u16)unit_type::number(type) : (u16)unit_type::model(type));
     unit::skeleton.set(buddy, picture);
     figure::bones.set(picture, figures::take_bones());
     for (u32 part = 0; part < unit::PARTS; part++) {
@@ -301,7 +300,7 @@ void unit_new_picture(CPU* c, u32 buddy) {
         unit::busy_next.set(buddy, part, 0);
         unit::frame.set(buddy, part, -1);
     }
-    call_own(c, buddy, own_routine::FIND_BONES);
+    type_of_unit(buddy).find_bones(buddy);
     unit_type_measure(type, buddy);
 }
 
@@ -335,6 +334,6 @@ void unit_come_back(CPU* c, u32 waiting) {
 // ---------------------------------------------------------------- still called by their addresses
 u32 unit_begin(CPU* c) { return unit_begin(c, c->r[4], c->r[5] != 0); }   // ENG 8005EFA8
 void unit_find_bones(CPU* c) { unit_find_bones(c->r[4]); }   // ENG 8005D5F4
-void unit_new_picture(CPU* c) { unit_new_picture(c, c->r[4]); }   // ENG 8005AC4C
+void unit_new_picture(CPU* c) { unit_new_picture(c->r[4]); }   // ENG 8005AC4C
 void unit_set_team(CPU* c) { unit_set_team(c->r[4], c->r[5]); }   // ENG 8005469C
 void unit_come_back(CPU* c) { unit_come_back(c, c->r[4]); }   // ENG 8005EDA0

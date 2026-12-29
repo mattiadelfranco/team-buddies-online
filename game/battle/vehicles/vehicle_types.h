@@ -7,14 +7,16 @@
 namespace vehicles_ours {
 
 // What all have in common, the turrets too. A record is of this very type while it is being made, and as it ends.
-struct Vehicle : Thing {
-    using Thing::Thing;
+struct Vehicle : ArmedThing {
+    using ArmedThing::ArmedThing;
     void end(CPU* c, u32 one, bool free_its_place) const override;
     void forget(CPU* c, u32 one, u32 gone) const override;
     ThingKind kind(CPU*, u32) const override { return KIND_VEHICLE; }
     u32 sort(CPU*, u32) const override { return thing::VEHICLE; }
     void be_hit(CPU* c, u32 one, u32 by) const override;
     u32 warmth_kept(CPU* c, u32 one) const override;
+    void use_ammunition(u32, u32) const override {}                     // it never runs out
+    bool hidden_from(u32 one, u32 who, bool even_laden) const override;
 
     virtual void before_steps(u32) const {}                             // before any of them takes its step
     virtual bool step(CPU* c, u32 one) const;                           // -> false: it is no more
@@ -55,6 +57,6 @@ extern const MovingVehicle& ON_LEGS;
 extern const MovingVehicle& THE_BOSS;
 extern const Vehicle& A_TURRET;
 
-const std::vector<const Thing*>& types();
+const std::vector<const Vehicle*>& types();
 
 } // namespace vehicles_ours

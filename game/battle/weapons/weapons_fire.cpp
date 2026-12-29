@@ -26,7 +26,6 @@ constexpr u32 SPECIES_NOT_PUSHED = 11;            // the only vehicles that a sh
 constexpr u32 AMMUNITION_USED = 0;                // what
 
 // ---- places in the table of routines of a unit or a vehicle, beside those of shots.h
-constexpr u32 USES_AMMO = 11;                     // (how much)
 
 bool has_type_flag(u32 the_weapon, u32 flag) { return weapon_type::flags(weapon::type(the_weapon)) & flag; }
 
@@ -71,7 +70,7 @@ void pay_for_shot(CPU* c, u32 the_weapon, u32 the_shot) {
             return;
         }
     }
-    call_own(c, owner, USES_AMMO, cost);
+    type_of_armed(owner).use_ammunition(owner, cost);
 }
 
 // The Armageddon barrel goes off where its owner is, and no one lives through that

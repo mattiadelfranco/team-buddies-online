@@ -942,7 +942,7 @@ void place_for_unit(RoutineCase& test) {
     for (u32 offset = thing::BODY; offset < unit::SIZE; offset += 4)
         if (offset < 288 || offset >= 560) test.set32(buddy + offset, test.random(65536) << 16 | test.random(65536));
     test.set16(unit::powerup.at(buddy), test.chance(50) ? NO_POWERUP : FIRST_POWERUP + test.random(POWERUPS));
-    test.argument(1, test.chance(80));
+    test.argument(1, true);                          // the game never makes one that is not in the battle: it would have no mind
 }
 
 void swollen_unit(RoutineCase& test) {

@@ -71,7 +71,6 @@ enum Method : u32 {
     KIND = 3,                              // what it is: a unit, a crate ... (ThingKind, units.h)
     PERSON = 4,                            // of a unit: 1 for all that walk
     IS_HIT = 7,                            // (what hits it)
-    LAUNCH = 14,
     IS_BLOW = 16,                          // 1: a blow, and not a shot
 };
 inline u32 kind_of_thing(CPU* c, u32 one) { return type_of_thing(one).kind(c, one); }

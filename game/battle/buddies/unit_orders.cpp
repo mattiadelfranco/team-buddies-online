@@ -25,9 +25,9 @@ bool same_team(u32 buddy, u32 other) { return unit::team(buddy) == unit::team(ot
 
 // It gives another this order -> that one takes it. One of another team never does
 bool unit_give_order(CPU* c, u32 buddy, u32 other, u32 order, u32 vote) {
-    if (!same_team(buddy, other)) return 0;
+    if (!same_team(buddy, other)) return false;
     models::show_order(order, other);
-    return call_own(c, other, own_routine::TAKE_ORDER, buddy, order, vote);
+    return type_of_unit(other).take_order(c, other, buddy, order, vote);
 }
 
 // It is given an order -> its mind has it. Not if its player steers it, or if it hears no one
@@ -54,4 +54,4 @@ u32 unit_take_order(CPU* c) { return unit_take_order(c, c->r[4], c->r[5], c->r[6
 u32 unit_hidden_from(CPU* c) { return unit_hidden_from(c->r[4], c->r[5], c->r[6] != 0); }   // ENG 8005CCFC
 u32 unit_is_on_foot(CPU* c) { return !unit::vehicle(c->r[4]); }   // ENG 80057CB4
 u32 unit_kind(CPU* c) { return KIND_UNIT; }   // ENG 8005F420
-u32 unit_sort(CPU* c) { return SORT_BUDDY; }   // ENG 8005F428
+u32 unit_sort(CPU* c) { return thing::UNIT; }   // ENG 8005F428

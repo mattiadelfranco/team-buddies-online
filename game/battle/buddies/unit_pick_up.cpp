@@ -20,7 +20,6 @@ constexpr u32 TAKEN_SOUND = 9;
 constexpr u16 GONE_IN = 12;                          // steps
 constexpr s16 HOPS_UP = -8960;
 constexpr s32 ABOVE_UNIT = 350;
-constexpr u32 ENDS_TAKEN = 3;                        // how an item goes
 
 bool take_powerup(CPU* c, u32 buddy, u32 lying) {
     if (setup::map(SETUP) == MAP_WITHOUT_POWERUPS && team::number(unit::team(buddy)) != 0) return false;
@@ -84,5 +83,5 @@ void pick_up_things(CPU* c, u32 buddy) {
     if (unit::takes_nothing(buddy) || unit::vehicle(buddy)) return;
     const u32 lying = physics::item_at(unit::x.at(buddy));
     if (!lying || item::state(lying) & item::IN_AIR || item::flags(lying) & item::TAKEN) return;
-    if (take(c, buddy, lying)) call_own(c, lying, own_routine::END, ENDS_TAKEN);
+    if (take(c, buddy, lying)) type_of_thing(lying).end(c, lying, true);
 }
