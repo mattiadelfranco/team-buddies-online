@@ -8,6 +8,7 @@
 // The port's changes to the game's own routines that are part of these: maps larger than the game's (map_size.inc), and
 // on a custom level's pads of 3 x 3 squares, piles three squares wide, which a crate can come down on (big_pad.cpp).
 #include "game/battle/sounds/battle_sounds.h"
+#include "big_pad_routines.h"
 #include "crates.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/physics/physics.h"
@@ -61,7 +62,7 @@ Vector read_vector(u32 at) { return {position::x(at), position::y(at), position:
 
 void sound_at(u32 sound, u32 crate) { sounds::play(sound, crate + crate::POSITION); }
 
-u32 kind_of(CPU* c, u32 thing) { return call_method(c, thing, METHOD_KIND); }
+u32 kind_of(CPU* c, u32 thing) { return call_own(c, thing, METHOD_KIND); }
 
 // The console keeps the low 32 bits of a product.
 s32 product(s32 a, s32 b) { return (s32)((u32)a * (u32)b); }
@@ -388,10 +389,9 @@ void fly(CPU* c, u32 crate) {
 // It goes to the middle of its square. A crate that would stand in a house or a vehicle there is lost.
 void settle(CPU* c, u32 crate) {
     const u32 how = 3;
-    const StackRoom stack(c, 296);
+    const StackRoom room(c, 272);                    // where the routine works, in two parts
     to_middle_of_square(crate);
-    mem_write32(stack.at(16), how);
-    if (!call_game(c, ENG_BODY_MEETS, IN_A_LANDED_CRATES_WAY, crate + crate::BODY, stack.at(152), stack.at(24))) return;
+    if (!call_game(c, ENG_BODY_MEETS, {IN_A_LANDED_CRATES_WAY, crate + crate::BODY, room.at(128), room.at(0), how})) return;
     set_flags(crate, crate::OVER, 0);
     call_game(c, ENG_EFFECT_AT, EFFECT_LOOSE_CRATE_OPENS, crate + crate::POSITION, 0);
 }

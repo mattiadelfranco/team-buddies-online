@@ -13,7 +13,6 @@ namespace physics {
 namespace {
 
 using shots::StackRoom;
-using shots::call_game;
 using shots::vector_at;
 
 // ---------------------------------------------------------------- the game's numbers

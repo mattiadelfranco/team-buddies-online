@@ -13,6 +13,7 @@ struct Strip { float left, right, top, bottom; u8 r, g, b; };
 using Strips = std::vector<Strip>;
 
 constexpr int POINTS = 256;                        // a mark's height
+constexpr float A_ROW = .533f;                     // of a dot's width, 1 over its height: on the picture a mark's width counts in dots
 
 // The drawing of that name. `draw` is asked for it the first time: round a place, POINTS high and `wide` across
 using Draw = std::function<void(VecPic& picture, float x, float y)>;

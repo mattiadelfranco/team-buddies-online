@@ -1,6 +1,8 @@
 // unit_hold.cpp - the rewrite's units family: a unit that catches another and holds it up, how that one gets free, and what
 // becomes of it when it is thrown.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/stack_room.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
 #include "units.h"
@@ -89,8 +91,7 @@ void fly_from_hands(u32 holder, u32 held) {
 
 void think_anew(CPU* c, u32 buddy) {
     call_game(c, ROUTINE_CLEAR_MIND, buddy + unit::MIND, 1);
-    c->r[6] = STARTLED_STEPS;
-    call_game(c, ROUTINE_SET_ATTITUDE, buddy + unit::MIND, STARTLED_ATTITUDE);
+    call_game(c, ROUTINE_SET_ATTITUDE, buddy + unit::MIND, STARTLED_ATTITUDE, STARTLED_STEPS);
 }
 
 void set_free(CPU* c, u32 buddy, u32 old_holder) {
@@ -257,23 +258,17 @@ void write_spark_end(u32 place, u32 buddy, s32 radius, u32 angle, s32 height_sha
 }
 
 void show_spark(CPU* c, u32 buddy) {
-    constexpr u32 FIFTH = 16, SIXTH = 20;            // where a routine finds what does not fit in the registers
     constexpr u32 BRIGHT = 75, LASTS = 2, NARROW = 0x2FF;
     constexpr s32 AROUND = 64, FROM_HEIGHT = 128, TO_HEIGHT = 8;
     const s32 radius = (s16)(call_game(c, ROUTINE_BODY_SIZE, buddy + unit::BODY) + AROUND);
-    c->r[29] -= 2 * position::SIZE;
-    const u32 from = c->r[29], to = from + position::SIZE;
+    const StackRoom room(c, 2 * position::SIZE);
+    const u32 from = room.address(), to = room.at(position::SIZE);
     const u32 angle = maths::random_number() & ANGLE_MASK;
     const u32 other_angle = angle + (maths::random_number() & NARROW);
     const u32 spark = call_game(c, ROUTINE_NEW_SPARK);
     write_spark_end(to, buddy, radius, angle, TO_HEIGHT);
     write_spark_end(from, buddy, radius, other_angle, FROM_HEIGHT);
-    mem_write32(c->r[29] - STACK_FOR_CALL + FIFTH, LASTS);
-    mem_write32(c->r[29] - STACK_FOR_CALL + SIXTH, 0);
-    c->r[6] = to;
-    c->r[7] = BRIGHT;
-    call_game(c, ROUTINE_SHOW_SPARK, spark, from);
-    c->r[29] += 2 * position::SIZE;
+    call_game(c, ROUTINE_SHOW_SPARK, {spark, from, to, BRIGHT, LASTS, 0});
 }
 
 bool is_over(u32 buddy) { return mem_read32(STEPS_NOW) - unit::thrown_since(buddy) >= THROWN_STEPS; }

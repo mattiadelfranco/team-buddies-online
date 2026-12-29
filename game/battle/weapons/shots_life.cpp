@@ -170,8 +170,8 @@ u32 make_and_launch(CPU* c) {
     const u32 the_shot = place_for_new(c);
     if (!the_shot) return 0;
     make_shot(c, the_shot, 1);
-    const bool launched = call_method(c, shot::routines(the_shot), LAUNCH, the_shot, type, shooter);
-    if (!launched) call_method(c, shot::routines(the_shot), END, the_shot, END_FOR_GOOD);
+    const bool launched = call_own(c, the_shot, LAUNCH, type, shooter);
+    if (!launched) call_own(c, the_shot, END, END_FOR_GOOD);
     return the_shot;
 }
 
@@ -182,8 +182,8 @@ void step_all(CPU* c) {
     while (number != game_list::END) {
         const u32 the_shot = record_of(number);
         number = game_list::next(LIST, number);   // before the step, which may free the place
-        const bool goes_on = call_method(c, shot::routines(the_shot), STEP, the_shot);
-        if (!goes_on) call_method(c, shot::routines(the_shot), END, the_shot, END_FOR_GOOD);
+        const bool goes_on = call_own(c, the_shot, STEP);
+        if (!goes_on) call_own(c, the_shot, END, END_FOR_GOOD);
     }
 }
 

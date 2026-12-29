@@ -5,6 +5,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/stack_room.h"
 #include "units.h"
+#include "shared/team_colours.h"
 
 namespace {
 
@@ -18,7 +19,6 @@ const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a ne
 const u32 ROUTINE_MAKE_SPARK = ra(0x80086F1Cu);      // (an effect, -> where, -> how it moves, its size) -> the same, 0 none
 const u32 LIST_OF_SHOTS = ra(0x801198F8u);           // (game_list)
 const u32 TYPE_OF_FLYING_HAND = ra(0x80119918u);     // a shot_type that no file has
-const u32 TEAM_COLOURS = ra(0x800BCAA8u);            // a word for each colour of a team
 const u32 COLOURS_OF_TYPES = ra(0x800B28F0u);        // and for each type of unit
 
 // ---------------------------------------------------------------- the game's numbers
@@ -50,9 +50,7 @@ u32 throw_piece(CPU* c, Space from, Space speed) {
     write_place(way, speed);
     const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
     const s32 size = SMALLEST + random_below(64);
-    c->r[6] = way;
-    c->r[7] = (u32)size;
-    return call_game(c, ROUTINE_MAKE_SPARK, effect, place);
+    return call_game(c, ROUTINE_MAKE_SPARK, effect, place, way, (u32)size);
 }
 
 // Splinters fly every way. The game wants them to begin anywhere within the body, but that has no size any more: two of the
@@ -125,12 +123,10 @@ void let_hand_fly(CPU* c, u32 buddy, u32 hand, Space direction) {
     const u32 flying = has_room ? call_game(c, ROUTINE_MAKE_SHOT, call_game(c, ROUTINE_TAKE_PLACE), 1) : 0;
     unit::lost_hands.set(buddy, hand, flying);
     if (!flying) return;
-    c->r[6] = buddy;
-    call_own(c, flying, own_routine::FIRE, TYPE_OF_FLYING_HAND);
+    call_own(c, flying, own_routine::FIRE, TYPE_OF_FLYING_HAND, buddy);
     const StackRoom way(c, position::SIZE);
     write_place(way.address(), direction);
-    c->r[6] = HAND_SPEED;
-    call_game(c, ROUTINE_SEND_OFF, flying, way.address());
+    call_game(c, ROUTINE_SEND_OFF, flying, way.address(), HAND_SPEED);
     shot::body_flags.set(flying, shot::body_flags(flying) & ~shot::SHOWN);
     call_game(c, ROUTINE_TIE, buddy, flying);
     write_place(flying + unit::POSITION, place_of_hand(buddy, hand));
@@ -174,7 +170,7 @@ void burst(CPU* c, u32 buddy) {
     case unit::UNSEEN: return;
     case unit::IN_PIECES: return throw_splinters(c, middle);
     }
-    throw_debris(c, middle, colour_of_debris(buddy, mem_read32(TEAM_COLOURS + 4 * team::colour(unit::team(buddy)))));
+    throw_debris(c, middle, colour_of_debris(buddy, team_colours::as_in_game(team_colours::of((int)team::colour(unit::team(buddy))).plain)));
 }
 
 // ---------------------------------------------------------------- what else walks

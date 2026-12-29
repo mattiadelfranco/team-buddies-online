@@ -9,6 +9,7 @@
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/rec.h"
 #include "game/platform/platform_common.h"
+#include "hud_counters.h"
 #include "hud_hd.h"
 #include "hud_views.h"
 #include "hd_words.h"
@@ -29,11 +30,11 @@ static std::string s_time, s_time_next;
 
 bool hud_battle() { return s_battle; }
 
-// a counter's text or the timer's, as the game formatted it (hud_source.cpp): with a counter the battle HUD is there
-// (hud_battle: hud_scale and the margins apply)
-void hud_modern_text(bool timer, const char* text) {
-    if (!timer) s_battle_next = true;
-    else { s_timer_next = true; s_time_next = text; }
+// a view has counters: the battle HUD is there (hud_battle: hud_scale and the margins apply)
+void hud_modern_counters() { s_battle_next = true; }
+void hud_modern_timer(const std::string& text) {
+    s_timer_next = true;
+    s_time_next = text;
 }
 
 void hud_modern_frame() {
@@ -77,8 +78,7 @@ static void show(FpsOverlay& o, const VecPic& p) { // an overlay of hud_hd.cpp's
 // machine's own in yellow), a heart with the health of the buddy it steers and a pod with how many of its team's buddies are
 // in the battle (for the other players only when the host's rules say so: netplay_rules().stats), and its ping (green, yellow,
 // red as it grows; orange while this machine waits for its input; "OUT" once it left). Every machine runs the whole
-// match, so the teams and the units are in its own RAM: the view's player (links, +8) has the health the HUD shows as
-// u16 +0x68 and steers a unit (+0) whose team is +792 (the unit's own +176 stays at its full health); a team has its colour at +0 and its buddies in the battle at +84. It takes
+// match, so the teams and the units are in its own RAM: the view's player (links, +8) steers a unit (+0) whose team is +792; a team has its colour at +0 and its buddies in the battle at +84. It takes
 // the place of the ping chip (fps_counter.cpp). TB_HUD_PLAYERS (tests, offline): "Mattia*:34,Luca:118:8:60:3,
 // Ada!:0:2:0:0" (name, * this machine, ! out; ping under 0 not known; team colour, health, buddies, else the match's
 // player in that place) stands in.
@@ -126,9 +126,9 @@ static void read_team(int k, Row& r) {
     else team = last_team[k]; // between two buddies: the team it had
     if (!in_ram(team)) return;
     r.known = true;
-    r.colour = (int)(team::colour(team) & 15);
+    r.colour = (int)team::colour(team);
     r.buddies = (int)team::alive(team);
-    r.health = in_ram(pl) ? std::max(0, (int)(s16)mem_read16(pl + 0x68)) : 0; // the HUD's own number
+    r.health = in_ram(pl) ? life_shown(pl) : 0;
 }
 
 static std::vector<Row> rows_now() {

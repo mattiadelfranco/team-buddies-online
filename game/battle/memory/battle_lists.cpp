@@ -3,8 +3,9 @@
 // with more than 44 units (buddies, animals, humans and mechs together) the game closed. On a custom level, and in a battle
 // with the extended limits (g_battle_more), these lists are longer, those at a fixed address in the port's own RAM; so are
 // the figures' when the buddies are more than the game's 16. In any other battle they stay as the game has them. The rest of
-// the port's lists: model_places.cpp, NPC_UNITS (rec.h).
+// the port's lists: model_places.cpp, NPC_UNITS (places_routines.h).
 #include "game_records.h"
+#include "game/console/custom_level_routines.h"
 #include "game/recompiled/region.h"
 #include "game/battle/buddies/species.h"
 

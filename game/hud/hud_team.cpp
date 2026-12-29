@@ -4,6 +4,7 @@
 // which the port does not show. What stands here is what that routine and ENG 8007C79C decide: when there is a box, who is in
 // it and what is said of each. Everything here only reads.
 #include "hud_team.h"
+#include "hud_counters.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/items/powerup_set.h"
 #include "game/recompiled/rec.h"
@@ -18,14 +19,8 @@ constexpr int MOST_PODS = 32;                        // more than a team has: a 
 
 // ---------------------------------------------------------------- is there a box
 
-// Four missions have the health of a big enemy there instead
-bool shows_enemies_instead() {
-    const u32 map = setup::map(MATCH_SETUP);
-    return map == 4 || map == 14 || map == 22 || map == 30;
-}
-
 bool has_box(u32 a_view, u32 its_camera) {
-    if (!a_view || mem_read32(BOXES_OFF) || shows_enemies_instead()) return false;
+    if (!a_view || mem_read32(BOXES_OFF) || is_mission_of_big_enemies()) return false;
     const u32 mode = camera::mode(its_camera), followed = view::unit(a_view);
     if (mode == camera::LOOKS_AT_PLACE || mode == camera::LOOKS_AT_FACE || !followed) return false;
     return unit_type::number(unit::type(followed)) != unit_type::BUDDY_GHOST;

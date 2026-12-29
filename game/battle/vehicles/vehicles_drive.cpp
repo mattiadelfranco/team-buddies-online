@@ -227,7 +227,7 @@ void sound_of_tracks(CPU* c) {
     const auto how_fast = [the_vehicle](u32 side) { const s32 speed = tracked::speed(the_vehicle, side); return speed < 0 ? -speed : speed; };
     const s32 speed = (s16)((how_fast(0) + how_fast(1)) / 2);
     const s32 effort = (s16)((speed << 6) / vehicle_type::speed(vehicle::type(the_vehicle)));
-    play_engine(c, the_vehicle, effort > ONE ? ONE : effort);
+    play_engine(the_vehicle, effort > ONE ? ONE : effort);
 }
 
 }  // namespace vehicles_ours

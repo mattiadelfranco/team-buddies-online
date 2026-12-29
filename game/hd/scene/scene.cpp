@@ -181,6 +181,7 @@ SceneCamera camera_of(u32 part_of_screen) {
 Scene of_view(u32 part_of_screen, u32 view) {
     Scene scene;
     scene.camera = camera_of(part_of_screen);
+    scene.view = view;
     scene.unit = view::unit(view);
     const Blocks blocks = view_ours::blocks_seen(view_ours::AS_ITS_GROUND);
     const PictureEdges edges(scene.camera, part_of_screen);

@@ -1,11 +1,13 @@
 // map_size.cpp - maps of other sizes than the game's 64 x 64 tiles. The game's level loader reads the size from the
 // terrain's file and lays its grids out by it, but the rest of its code has 64 (and 65 corners, 128 half-tiles, 16384
 // units from the middle to the edge) written in. The recompiler's patches (recomp/map_size.inc) put the names of
-// rec.h in the place of those numbers; here is where they get their values, at each level's load.
+// map_size_routines.h in the place of those numbers; here is where they get their values, at each level's load.
 // A map is W x H tiles, each a multiple of 8 from 16 to 120, centred on the world's 0. 120 is the most: a place is
 // 16 bits, 512 units a tile. Everything here comes from the level's own file: the same on every machine.
+#include "game/battle/camera/view_routines.h"
 #include "game/recompiled/rec.h"
 #include "game/console/psx.h"
+#include "map_size_routines.h"
 
 u32 g_map_w = 64, g_map_h = 64;
 static const u32 SECT_BYTES = 108;

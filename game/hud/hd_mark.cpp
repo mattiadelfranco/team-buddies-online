@@ -1,6 +1,7 @@
 // hd_mark.cpp - the marks that float over things in the battle: the button that does something
 // there, as a pad's, a key or a mouse with that button lit, and the arrow that says which thing it is.
 #include "hud_hd.h"
+#include "shared/team_colours.h"
 #include <algorithm>
 
 namespace {
@@ -104,7 +105,7 @@ void hd_unit_bar(VecPic& p, float x, float y, float h, float full, int team) {
     vec_rect(p, l + 1.8f * b, t + 1.8f * b, w - 3.6f * b, h - 3.6f * b, w / 2 - 1.8f * b, 0x2A2E33);
     const float iw = w - 3.6f * b, ih = (h - 3.6f * b) * full;
     if (ih < 1) return;
-    vec_rect(p, l + 1.8f * b, t + h - 1.8f * b - ih, iw, ih, std::min(iw, ih) / 2, team < 9 ? hd_team_colour(team) : 0xDCE1E6); // 9: nobody's, a vehicle that is empty
+    vec_rect(p, l + 1.8f * b, t + h - 1.8f * b - ih, iw, ih, std::min(iw, ih) / 2, team_colours::is_a_teams(team) ? hd_team_colour(team) : 0xDCE1E6); // nobody's: a vehicle that is empty
     if (ih > iw) vec_rect(p, l + 1.8f * b + iw * 0.2f, t + h - 1.8f * b - ih + iw * 0.4f, iw * 0.18f, ih - iw * 0.8f, iw * 0.09f, WHITE, 0.45f);
 }
 

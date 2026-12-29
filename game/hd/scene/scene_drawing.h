@@ -46,6 +46,12 @@ struct Pictured {
     bool is_half_seen = false;                 // where a colour of the palette says so what is there shows, mixed as the page says
 };
 
+// ---- triangles on the picture itself, over all that is in the world
+struct PictureCorner {
+    float x, y;                                // in the dots of the view's part of the screen, as its camera counts them; down is more
+    u8 rgb[3];
+};
+
 // One of the port's own models
 struct PlacedPortModel { Who who; Place place; int number; Tint tint; double gone = 0; };
 
@@ -89,6 +95,11 @@ public:
     // The same with a picture; one that is not half seen hides what is behind it
     void pictured(const Who& who, const float (&middle)[3], Pictured pictured);
 
+    // Three corners each, over all that is solid and over what was laid there before them. What is seen through comes over them, as the
+    // marks do that say which button to press. The frames in between find them again in the picture before by how many there are: a
+    // mark that moves keeps its number, and its order
+    void on_picture(std::vector<PictureCorner> triangles) { on_picture_.push_back(std::move(triangles)); }
+
     // ox, oy: the view's place in video memory. First what is under the pads, once the ground is drawn; what lies on it, once they
     // are; then all the rest
     // before: this view's camera a frame before, null: not known. By it what lies on the ground moves with it in the frames in between
@@ -111,6 +122,7 @@ private:
     void show_power_ups(float ox, float oy, const GpuDrawState& state) const;
     void show_buddies(float ox, float oy, const GpuDrawState& state) const;
     void show_whole(const Drawing& whole, float ox, float oy, const GpuDrawState& state) const;
+    void show_on_picture(float ox, float oy, const GpuDrawState& state) const;
     void show_loose(const Loose& one, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const;
     void show_flat(const std::vector<Loose>& all, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const;
     void show_triangles(const Triangles& triangles, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const;
@@ -123,6 +135,7 @@ private:
     std::vector<PowerUp> power_ups_;
     std::vector<Loose> under_pads_, on_ground_, see_through_;
     std::vector<Pictured> solid_pictured_;
+    std::vector<std::vector<PictureCorner>> on_picture_;
 };
 
 }

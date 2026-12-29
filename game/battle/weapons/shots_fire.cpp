@@ -6,6 +6,7 @@
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
 #include "game/battle/sounds/battle_sounds.h"
 #include "shots.h"
+#include "weapon_routines.h"
 #include "game/battle/maths/calculations.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
@@ -187,7 +188,7 @@ u32 new_child(CPU* c, u32 child_type) {
 void send_child(CPU* c, u32 parent, u32 child_type, const Vector& ahead, u32 angle, u32 between, u32 speed) {
     const u32 child = new_child(c, child_type);
     if (!child) return;
-    call_method(c, shot::routines(child), LAUNCH, child, child_type, shot::owner(parent));
+    call_own(c, child, LAUNCH, child_type, shot::owner(parent));
     give_model(c, child);
     const u32 by_chance = between * (random_number() & (ONE - 1)) >> 12;
     set(shot::heading, child, turned_around(ahead, (s32)(angle - between / 2 + by_chance)));

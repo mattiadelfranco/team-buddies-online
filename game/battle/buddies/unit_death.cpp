@@ -38,8 +38,7 @@ void let_attacker_boast(CPU* c, u32 buddy) {
         unit::attack_age.set(buddy, LONG_AGO);
         const u32 team = unit::team(buddy);
         if (unit::team(attacker) != team && setup::versus(SETUP)) {
-            c->r[6] = team::number(team);
-            call_game(c, ROUTINE_BOAST_OF_DEATH, attacker, unit::attack_voice(buddy));
+            call_game(c, ROUTINE_BOAST_OF_DEATH, attacker, unit::attack_voice(buddy), team::number(team));
         }
     }
     call_game(c, ROUTINE_UNTIE, buddy, unit::last_attacker(buddy));
@@ -59,8 +58,7 @@ void come_back(u32 buddy) {
 
 void throw_out_ammo_box(CPU* c, u32 buddy) {
     const u32 toy = call_game(c, ROUTINE_TOY_FOR, (u32)AMMO_BOX, 1);
-    c->r[6] = unit::x.at(buddy);
-    const u32 box = call_game(c, ROUTINE_TOY_COMES_OUT, toy, 0);
+    const u32 box = call_game(c, ROUTINE_TOY_COMES_OUT, toy, 0, unit::x.at(buddy));
     if (!box) return;
     unit::walk_angle.set(box, (u16)(maths::random_number() & ANGLE_MASK));   // it flies as anything that moves does
     unit::pace.set(box, BOX_PACE);

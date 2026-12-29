@@ -40,7 +40,8 @@ if [ "$LINKER" = ld64.lld ]; then # Homebrew's names are absolute paths or @rpat
         codesign --force --sign - "$f" 2> /dev/null
     done
 fi
-cp "$ROOT/game/recompiled/rec.h" "$ROOT/recomp/module/module.cpp" "$ROOT/extra_seeds_pal.txt" "$DEST/src/"
+python3 "$ROOT/tools/one_header.py" game/recompiled/routines.h > "$DEST/src/routines.h"
+cp "$ROOT/recomp/module/module.cpp" "$ROOT/extra_seeds_pal.txt" "$DEST/src/"
 cp "$ROOT/recomp/module/include/"* "$DEST/src/include/"
 cp "$ROOT/recomp/module/libSystem.tbd" "$DEST/src/"
 [ -z "$EXE" ] || cp "$BUILD/"TeamBuddies*.lib "$DEST/src/"
@@ -48,6 +49,6 @@ cp "$ROOT/recomp/module/libSystem.tbd" "$DEST/src/"
 case $STORY in *".${ARCHIVE#*.}") cp "$STORY" "$DEST/$ARCHIVE" ;; *) echo "$STORY is not a .${ARCHIVE#*.}: another system's?"; exit 1 ;; esac
 git hash-object --no-filters "$DEST/$ARCHIVE" > "$DEST/story.id" # another archive: the launcher makes the story's game again
 # what the library depends on: the launcher makes the game again when it changes
-(cd "$ROOT" && cat recomp/recomp.cpp recomp/make_game.cpp recomp/*.inc game/recompiled/rec.h recomp/module/module.cpp \
+(cd "$ROOT" && cat recomp/recomp.cpp recomp/make_game.cpp recomp/*.inc "$DEST/src/routines.h" recomp/module/module.cpp \
     extra_seeds_pal.txt && git hash-object --no-filters "$DEST/bin/clang$EXE") | git hash-object --stdin > "$DEST/id.txt"
 echo "$DEST  $(du -sh "$DEST" | cut -f1)  id $(cat "$DEST/id.txt")"

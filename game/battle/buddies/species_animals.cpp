@@ -17,7 +17,7 @@ const u32 ROUTINE_SHOW_SPARK = ra(0x80087574u);       // (a small effect, -> fro
 
 constexpr s32 TO_THE_SIDE = 512;                      // an eighth of a turn
 
-void place_ahead(CPU* c, u32 one, u32 place, s32 aside) { ask(c, ROUTINE_PLACE_AHEAD, one, place, (u32)aside); }
+void place_ahead(CPU* c, u32 one, u32 place, s32 aside) { call_game(c, ROUTINE_PLACE_AHEAD, one, place, (u32)aside); }
 
 }  // namespace
 
@@ -25,7 +25,7 @@ void place_ahead(CPU* c, u32 one, u32 place, s32 aside) { ask(c, ROUTINE_PLACE_A
 u32 crate_ahead(CPU* c, u32 one, s32 aside) {
     const StackRoom place(c, position::SIZE);
     place_ahead(c, one, place.address(), aside);
-    return ask(c, ROUTINE_CRATE_AT, place.address());
+    return call_game(c, ROUTINE_CRATE_AT, place.address());
 }
 
 bool first_crate_ahead(CPU* c, u32 one, bool (*is_wanted)(u32 crate), u32& found) {
@@ -37,15 +37,15 @@ bool first_crate_ahead(CPU* c, u32 one, bool (*is_wanted)(u32 crate), u32& found
 }
 
 void put_load_away(CPU* c, u32 one) {
-    ask(c, ROUTINE_UNTIE, one, unit::carries(one));
+    call_game(c, ROUTINE_UNTIE, one, unit::carries(one));
     unit::carries.set(one, 0);
 }
 
 u32 pose_file_of(u32 one) { return mem_read32(POSE_FILES + 4 * moveset::poses(unit_type::moves(unit::type(one)))); }
 
 void show_spark(CPU* c, u32 from, u32 to, u32 size, u32 steps) {
-    const u32 spark = ask(c, ROUTINE_NEW_SPARK);
-    shots::call_game(c, ROUTINE_SHOW_SPARK, {spark, from, to, size, steps, 0});
+    const u32 spark = call_game(c, ROUTINE_NEW_SPARK);
+    call_game(c, ROUTINE_SHOW_SPARK, {spark, from, to, size, steps, 0});
 }
 
 // ---------------------------------------------------------------- blows
@@ -84,12 +84,14 @@ Find find_crate_to_take(CPU* c, u32 one) {
 }
 
 void take(CPU* c, u32 one, u32 a_crate) {
-    ask(c, ROUTINE_TAKE_CRATE, a_crate, one);
-    ask(c, ROUTINE_TIE, one, a_crate);
+    call_game(c, ROUTINE_TAKE_CRATE, a_crate, one);
+    call_game(c, ROUTINE_TIE, one, a_crate);
     unit::carries.set(one, a_crate);
 }
 
-u32 clip_of(CPU* c, u32 one, u32 which, u32 category) { return ask(c, ROUTINE_FIND_CLIP, unit_type::moves(unit::type(one)), which, category); }
+u32 clip_of(CPU* c, u32 one, u32 which, u32 category) {
+    return call_game(c, ROUTINE_FIND_CLIP, unit_type::moves(unit::type(one)), which, category);
+}
 
 // It carries the crate as a small ball, and is helpless while it eats it
 void take_on_back(CPU* c, u32 one, u32 a_crate) {
@@ -101,7 +103,7 @@ void take_on_back(CPU* c, u32 one, u32 a_crate) {
 
 void throw_ahead(CPU* c, u32 one, u32 a_crate) {
     const u32 speed = unit_type::top_speed_carrying(unit::type(one));
-    ask_own(c, a_crate, own_routine::THROW, (u16)unit::facing(one), speed, (u32)-(s32)(s16)speed);
+    call_own(c, a_crate, own_routine::THROW, (u16)unit::facing(one), speed, (u32)-(s32)(s16)speed);
 }
 
 }  // namespace
@@ -133,8 +135,8 @@ u32 four_put_down(CPU* c) {
     const StackRoom room(c, position::SIZE);
     place_ahead(c, one, room.address(), 0);
     position::y.set(room.address(), unit::y(load));
-    ask(c, ROUTINE_UNTIE, one, load);
-    ask(c, ROUTINE_PUT_CRATE, load, room.address());
+    call_game(c, ROUTINE_UNTIE, one, load);
+    call_game(c, ROUTINE_PUT_CRATE, load, room.address());
     unit::carries.set(one, 0);
     return 0;
 }
@@ -143,10 +145,10 @@ u32 four_put_down(CPU* c) {
 u32 two_put_down(CPU* c) {
     const u32 one = c->r[4], load = unit::carries(one);
     const StackRoom room(c, position::SIZE);
-    ask(c, ROUTINE_PUT_DOWN_AT, one, room.address());
+    call_game(c, ROUTINE_PUT_DOWN_AT, one, room.address());
     position::y.set(room.address(), unit::y(load));
-    ask(c, ROUTINE_UNTIE, one, load);
-    const u32 answer = ask(c, ROUTINE_PUT_CRATE, load, room.address());
+    call_game(c, ROUTINE_UNTIE, one, load);
+    const u32 answer = call_game(c, ROUTINE_PUT_CRATE, load, room.address());
     unit::carries.set(one, 0);
     unit::holds_up.set(one, 0);
     return answer;
@@ -191,9 +193,9 @@ u32 four_use_crate(CPU* c) {
 u32 two_use_crate(CPU* c) {
     const u32 one = c->r[4];
     switch (biped::action(one)) {
-    case biped::OPENS: return ask_own(c, one, own_routine::OPEN_AS_ANIMAL);
-    case biped::TOSSES: return ask_own(c, one, own_routine::TOSS_AS_ANIMAL);
-    case biped::SMASHES: return ask_own(c, one, own_routine::SMASH_AS_ANIMAL);
+    case biped::OPENS: return call_own(c, one, own_routine::OPEN_AS_ANIMAL);
+    case biped::TOSSES: return call_own(c, one, own_routine::TOSS_AS_ANIMAL);
+    case biped::SMASHES: return call_own(c, one, own_routine::SMASH_AS_ANIMAL);
     }
     return 0;
 }
@@ -203,7 +205,7 @@ u32 two_open_crate(CPU* c) {
     const u32 one = c->r[4];
     u32 found = 0;
     if (!first_crate_ahead(c, one, [](u32 a_crate) { return !crate::holder(a_crate) && lies_still(a_crate); }, found)) return 0;
-    ask(c, ROUTINE_OPEN_CRATE, found, one);
+    call_game(c, ROUTINE_OPEN_CRATE, found, one);
     end_for_good(c, found);
     return 1;
 }
@@ -250,7 +252,7 @@ void play_death(u32 one, u32 its_clip) {
 // What both kinds do; -> the move it dies with, 0 it has none
 u32 begin_to_die(CPU* c, u32 one) {
     say(c, one, ANIMAL_DIES);
-    ask_own(c, one, own_routine::NO_PUSH);
+    call_own(c, one, own_routine::NO_PUSH);
     clear_vector(unit::thrown_x.at(one));
     drop_load(c, one);
     return clip_of(c, one, 0, moveset::DEATH);

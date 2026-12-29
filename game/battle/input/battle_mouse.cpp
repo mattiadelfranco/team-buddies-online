@@ -30,6 +30,7 @@
 #include "game/battle/memory/pad_table.h"
 #include "game/recompiled/region.h"
 #include "shared/settings.h"
+#include "input_routines.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>

@@ -28,7 +28,6 @@
 namespace {
 
 struct Rgb8 { u8 r, g, b; };
-enum { HILL_BED, HILL_SIDE, HILL_TOP, HILL_LAID, HILL_MOUND, HILL_MOUNDS = 4 };
 enum Paint : u8 { NOT_PAINTED, PAINT_HULL, PAINT_HULL_DARKER, PAINT_PANEL }; // which colour of a vehicle it is, for one in colours of its own (vehicle_set.h)
 struct Look { u8 r, g, b, low, ink, team; Paint paint; }; // low: how light it is where it is turned away, of 255; team: 1 its cloth, 2 the darker one
 struct Corner { float p[3], n[3], out[3]; }; // out: its way for the ink around the thing
@@ -53,15 +52,7 @@ struct Arm {
     bool world = false;                     // a base of one world: a team's look has how much of its colour in `r`, the others take the surroundings' tone
     HdArm when = HdArm::AMID;
     std::vector<Look> looks; std::vector<Corner> corners; std::vector<Face> faces; std::vector<Node> nodes; std::vector<u16> index;
-    size_t laid = 0;                        // of a round one: from here on they lie on its top
-    size_t collar = 0;                      // of a round one: the faces from here on go around what stands on it, the near half after that
     bool loose = false;                     // its faces are in no order, all in one node, and go around as their normals say
-    bool round = false;                     // nothing of it is in front of another part of it: no tree, its faces lie in `order` as they are drawn
-    std::vector<u8> part;                   // of a hill (hd_hill.h): each face's
-    std::vector<int> mounds;
-    std::vector<u8> foot;                   // 1 + the mound that this face lies around
-    struct Mound { int which, n; std::array<std::array<float, 3>, 4> at; }; // a face of the game's that belongs to one of its mounds
-    std::vector<Mound> mound;
     std::vector<HdArmDot> dots;
     Row row;                                // of a loose one
     std::map<std::pair<u32, size_t>, HdSolid> of_teams; // of a loose one: the same in the colour of each team that was drawn, by 0xRRGGBB, and in each step of its row
@@ -123,101 +114,6 @@ bool read(Reader& r, Arm& a) {
     return r.ok && (!(flags & 64) || read_row(r, a));
 }
 
-// An island of the story map, a ring of 16 sides in the game (ROT_DISK1): round, its edge too, iced in the world's colour, which runs
-// down a caramel side. Its axis is the mesh's x, 256 thick and 1536 across from the middle.
-const u32 ISLAND = 0xC26660ABu, ISLAND_FAR = 0xA3EFBD24u;
-Arm island() {
-    Arm a;
-    a.hash = ISLAND; a.when = HdArm::FIRST; a.round = true;
-    enum { TOP, PALE, DARK, SIDE, LOW, LINE, WALL, DEEP };
-    a.looks = {{218, 218, 218, 150, 1, 1}, {255, 255, 255, 190, 1, 1}, {176, 176, 176, 150, 1, 1}, {214, 142, 62, 120, 1, 0}, {164, 94, 38, 120, 1, 0}, {92, 48, 22, 200, 1, 0}, {190, 122, 50, 150, 0, 0}, {128, 70, 28, 150, 0, 0}};
-    const float TURN = 6.2831853f, HIGH = 256, WIDE = 1536;
-    const int LOBES = 36, STEPS = 6, N = LOBES * STEPS;
-    float turn[N + 1], drip[N + 1];
-    for (int i = 0; i <= N; i++) {
-        static const float LONG[6] = {118, 62, 92, 128, 70, 100};
-        const float d = -std::cos(3.1415927f * (float)(i % STEPS) / STEPS); // closer together where it is steep
-        turn[i] = TURN * ((float)(i / STEPS) + (d + 1) / 2) / LOBES;
-        drip[i] = 158 - LONG[i / STEPS % 6] * std::sqrt(std::max(0.f, 1 - d * d));
-    }
-    // the side from below: height, distance from the middle; the way it faces is square to it
-    const auto wide_at = [&](float h) { return h > 176 ? WIDE - 80 + 80 * std::sqrt(std::max(0.f, 1 - (h - 176) * (h - 176) / 6400)) : WIDE - 60 * (1 - h / 176) * (1 - h / 176); };
-    const auto put = [&](float h, float r, float t, float up, float out) {
-        const float c = std::cos(t), s = std::sin(t);
-        a.corners.push_back({{h, r * c, r * s}, {up, out * c, out * s}, {h > 128 ? 0.9f : -0.9f, h > 250 && r < 1400 ? 0 : c, h > 250 && r < 1400 ? 0 : s}});
-        return (u16)(a.corners.size() - 1);
-    };
-    const auto on_side = [&](float h, float t) {
-        const float e = 1, w = wide_at(std::min(h + e, HIGH)) - wide_at(std::max(h - e, 0.f)), l = std::hypot(2 * e, w);
-        return put(h, wide_at(h), t, h >= HIGH ? 1.f : -w / l, h >= HIGH ? 0.f : 2 * e / l);
-    };
-    const auto face = [&](int look, std::initializer_list<u16> c) {
-        a.faces.push_back({(u8)look, false, (u16)c.size(), (u32)a.index.size()});
-        a.index.insert(a.index.end(), c);
-    };
-    const auto band = [&](int look, const std::function<float(int)>& from, const std::function<float(int)>& to) {
-        for (int i = 0; i < N; i++) if (to(i) > from(i) || to(i + 1) > from(i + 1)) face(look, {on_side(from(i), turn[i]), on_side(from(i + 1), turn[i + 1]), on_side(to(i + 1), turn[i + 1]), on_side(to(i), turn[i])});
-    };
-    const auto level = [](float h) { return [h](int) { return h; }; };
-    const auto below = [&](float d) { return [&, d](int i) { return std::max(0.f, drip[i] - d); }; };
-    // the hole the hill comes down into, its wall seen from within
-    const float HOLE = 750;
-    const auto wall = [&](int look, const std::function<float(int)>& from, const std::function<float(int)>& to) {
-        const auto at = [&](float h, int i) { return put(h, HOLE, turn[i], 0, -1); };
-        for (int i = 0; i < N; i++) face(look, {at(from(i), i), at(from(i + 1), i + 1), at(to(i + 1), i + 1), at(to(i), i)});
-    };
-    const auto icing = [&](int i) { return 120 + drip[i] * 0.5f; };
-    wall(DEEP, level(0), level(40));
-    wall(WALL, level(40), [&](int i) { return icing(i) - 14; });
-    wall(LINE, [&](int i) { return icing(i) - 14; }, icing);
-    wall(DARK, icing, level(HIGH));
-    band(LOW, level(0), [&](int i) { return std::min(34.f, std::max(0.f, drip[i] - 14)); });
-    band(SIDE, [&](int i) { return std::min(34.f, std::max(0.f, drip[i] - 14)); }, below(14));
-    band(LINE, below(14), below(0));
-    band(TOP, below(0), level(176));
-    for (float h : {176.f, 204.f, 226.f, 242.f, 251.f}) band(h > 200 && h < 245 ? PALE : TOP, level(h), level(h < 200 ? 204.f : h < 210 ? 226.f : h < 230 ? 242.f : h < 245 ? 251.f : HIGH));
-    // the top: rings from the edge to the middle, what lies on it drawn over it
-    const auto ring = [&](int look, float r0, float r1) {
-        for (int i = 0; i < N; i++) face(look, {put(HIGH, r0, turn[i], 1, 0), put(HIGH, r0, turn[i + 1], 1, 0), put(HIGH, r1, turn[i + 1], 1, 0), put(HIGH, r1, turn[i], 1, 0)});
-    };
-    ring(TOP, WIDE - 80, HOLE);
-    a.laid = a.faces.size();
-    // darker patches with round ends, the light on their edge
-    const auto patch = [&](int look, float at, float half, float r, float w) {
-        const int M = 12;
-        std::vector<u16> in, out;
-        for (int i = 0; i <= M; i++) { const float t = at + half * (2.f * (float)i / M - 1); out.push_back(put(HIGH, r + w, t, 1, 0)); in.push_back(put(HIGH, r - w, t, 1, 0)); }
-        for (int i = 0; i < M; i++) face(look, {in[i], out[i], out[i + 1], in[i + 1]});
-        for (float side : {-1.f, 1.f}) {
-            const float t = at + side * half, cy = r * std::cos(t), cz = r * std::sin(t);
-            a.faces.push_back({(u8)look, false, 13, (u32)a.index.size()});
-            for (int k = 0; k <= 12; k++) {
-                const float e = t + side * 3.1415927f * (float)k / 12, y = cy + w * std::cos(e), z = cz + w * std::sin(e);
-                a.index.push_back(put(HIGH, std::hypot(y, z), std::atan2(z, y), 1, 0));
-            }
-        }
-    };
-    static const float PATCHES[][4] = {{0.35f, 0.30f, 1190, 120}, {1.55f, 0.16f, 1130, 90}, {2.45f, 0.34f, 1210, 110}, {3.75f, 0.20f, 1140, 100}, {4.75f, 0.30f, 1200, 118}, {5.72f, 0.10f, 1150, 80}};
-    for (const auto& q : PATCHES) { patch(PALE, q[0], q[1], q[2], q[3] + 13); patch(DARK, q[0], q[1], q[2], q[3]); }
-    // the collar: an edge of icing around the hill in its middle, whose foot has 16 sides, 768 from the middle
-    a.collar = a.faces.size();
-    static const float EDGE[][2] = {{0, 836}, {14, 834}, {30, 822}, {42, 802}, {46, 780}, {44, 760}, {34, 742}, {0, 734}}; // over the top, from the middle
-    for (size_t k = 0; k + 1 < std::size(EDGE); k++) for (int i = 0; i < N; i++) {
-        const auto at = [&](size_t e, int j) {
-            const float *p = EDGE[e ? e - 1 : 0], *q = EDGE[std::min(e + 1, std::size(EDGE) - 1)], u = p[1] - q[1], o = q[0] - p[0], l = std::hypot(u, o);
-            const u16 c = put(HIGH + EDGE[e][0], EDGE[e][1], turn[j], u / l, o / l);
-            Corner& n = a.corners[c];
-            n.out[0] = u / l; n.out[1] = o / l * std::cos(turn[j]); n.out[2] = o / l * std::sin(turn[j]);
-            return c;
-        };
-        face(k == 2 || k == 3 ? PALE : TOP, {at(k, i), at(k, i + 1), at(k + 1, i + 1), at(k + 1, i)});
-    }
-    for (Corner& c : a.corners) for (float& v : c.out) v = std::clamp(v, -1.98f, 1.98f);
-    return a;
-}
-
-#include "game/hd/ground/hd_hill.h"
-
 // The drawings of one file, after those that are there; none of them when the file is not whole
 void load_file(const std::string& path) {
     std::vector<u8> d;
@@ -245,8 +141,6 @@ void load() {
     for (Arm& a : s_arms) if (a.world) for (Look& l : a.looks) if (!l.team) hd_env_tone(l.r, l.g, l.b, 0.5f); // the scenery's share
     for (size_t i = 0; i < s_arms.size(); i++) if (!one_base || !s_arms[i].world) s_by_hash.insert({s_arms[i].hash, (int)i});
     plog("hd arms: %d drawings\n", (int)s_arms.size());
-    for (u32 h : {ISLAND, ISLAND_FAR}) s_by_hash.insert({h, (int)s_arms.size()});
-    s_arms.push_back(island());
 }
 
 // Its corners in every look they are drawn in, once each, and its faces' triangles out of them
@@ -258,7 +152,7 @@ void make_solid(Arm& a) {
             const Corner& q = a.corners[c];
             const Look& l = a.looks[look];
             const u8 own[3] = {l.r, l.g, l.b}, share[3] = {l.r, l.r, l.r}, all[3] = {255, 255, 255}, black[3] = {14, 13, 13}, white[3] = {250, 250, 250};
-            a.solid.points.push_back(solid_point(q.p, q.n, q.out, kind == SOLID_INK ? black : kind == SOLID_HALO ? white : kind == SOLID_OWN ? own : a.world || a.round ? share : all, l.low / 255.f, kind));
+            a.solid.points.push_back(solid_point(q.p, q.n, q.out, kind == SOLID_INK ? black : kind == SOLID_HALO ? white : kind == SOLID_OWN ? own : a.world ? share : all, l.low / 255.f, kind));
         }
         return at->second;
     };
@@ -375,7 +269,6 @@ bool is_of_name(u32 mesh, const Arm& a) {
 int hd_arm_of(u32 hash, u32 mesh) {
     static const bool once = (load(), true);
     (void)once;
-    if (const HillLook* h = hill_look(hash); h && !s_by_hash.count(hash)) { s_by_hash.insert({hash, (int)s_arms.size()}); s_arms.push_back(hill(*h, mesh)); }
     const auto r = s_by_hash.equal_range(hash);
     int first = -1, plain = -1;
     for (auto i = r.first; i != r.second; ++i) {
@@ -448,7 +341,7 @@ int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by) {
     const int held = hd_buddy_weapon(object);
     const WeaponLook* look = held < 0 && fired_by >= 0 ? weapon_set_look_of(fired_by) : weapon_set_look(mesh, held);
     if (!look) return which;
-    // A mesh the port has no drawing for is a shot in flight, which the effects draw (hd_effect.cpp): only a drawing of
+    // A mesh the port has no drawing for is a shot in flight, which the scene draws (scene_shots.cpp): only a drawing of
     // the set's own for that mesh takes its place, there is nothing to colour.
     Arm none;
     none.hash = hash;
@@ -492,12 +385,6 @@ int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by) {
     return painted;
 }
 
-bool hd_hill_own(int which, int u0, int v0, int u1, int v1) { const HillLook* h = hill_look(s_arms[(size_t)which].hash); return h && hill_own(*h, u0, v0, u1, v1); }
-bool hd_hill_low(int which) { return hill_look(s_arms[(size_t)which].hash)->hash == 0x68626BB2u; }
-int hd_hill_mounds(int which, const std::function<bool(int, const std::array<std::array<float, 3>, 4>&)>& is, int only) {
-    for (const Arm::Mound& m : s_arms[(size_t)which].mound) if ((only < 0 || m.which == only) && is(m.n, m.at)) return m.which;
-    return -1;
-}
 bool hd_arm_loose(int which) { return s_arms[(size_t)which].loose; }
 bool hd_arm_world(int which) { return s_arms[(size_t)which].world; }
 HdArm hd_arm_when(int which) { return s_arms[(size_t)which].when; }
@@ -562,32 +449,6 @@ bool hd_arm_draw(int which, const HdArmView& v, HdShown& out) {
         return (near_ < 0) != (v.turn == HdPacket::FAR_SIDE);
     };
     auto before = [&](const Node& n) { return n.n[0] * v.eye[0] + n.n[1] * v.eye[1] + n.n[2] * v.eye[2] > n.d; }; // the camera is on the side the plane looks to
-    if (!a.part.empty()) {
-        hill_draw(a, v, [&](const Face& f, bool ink) { put(f, ink ? f.ink : f.seen); });
-        out.end();
-        return true;
-    }
-    if (a.round) {
-        const double out_ = std::hypot(v.eye[1], v.eye[2]);
-        for (int part = 0; part < 2; part++) for (int pass = 0; pass < 2; pass++) for (size_t i = part ? a.collar : 0; i < (part ? a.faces.size() : a.collar); i++) {
-            const Face& f = a.faces[i];
-            if (part && v.turn == HdPacket::NEAR_OPEN && (i - a.collar) * 7 >= (a.faces.size() - a.collar) * 4) continue; // inside the hill's wall
-            if (!part && (v.turn == HdPacket::NEAR_SIDE || v.turn == HdPacket::COLLAR)) continue; // COLLAR: all of it, over the hill's edge
-            const float *p = a.corners[a.index[f.first]].p, *q = a.corners[a.index[f.first + 1]].p, *r = a.corners[a.index[f.first + 2]].p;
-            // drawn again over the hill: the near half, and what lies across its end
-            if ((v.turn == HdPacket::NEAR_SIDE || v.turn == HdPacket::NEAR_OPEN) && p[1] * v.eye[1] + p[2] * v.eye[2] < (!part && i >= a.laid ? -150 * out_ : v.turn == HdPacket::NEAR_OPEN ? 768.0 * 768 : 0)) continue; // near: before the hill's outline
-            const double u[3] = {q[0] - p[0], q[1] - p[1], q[2] - p[2]}, w[3] = {r[0] - p[0], r[1] - p[1], r[2] - p[2]};
-            const double n[3] = {u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]};
-            const float* m = a.corners[a.index[f.first]].n;
-            double toward = 0, way = 0;
-            for (int k = 0; k < 3; k++) toward += n[k] * (v.eye[k] - p[k]), way += n[k] * m[k];
-            const bool seen_ = (toward > 0) == (way > 0);
-            if (seen_ != (pass == 1)) continue;
-            if (seen_) put(f, f.seen); else if (v.ink > 0 && a.looks[f.look].ink) put(f, f.ink);
-        }
-        out.end();
-        return true;
-    }
     if (halo) for (const Node& n : a.nodes) {
         const bool front = before(n);
         for (u32 k = 0; k < n.faces; k++) { const Face& f = a.faces[n.first + k]; if (a.looks[f.look].ink && front == f.turned && !left_out(f)) put(f, f.halo); }

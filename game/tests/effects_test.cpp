@@ -1,6 +1,7 @@
 // effects_test.cpp - test harness: the cases on which the routines of effects_*.cpp are compared with the game's own
 // (routine_test.h). The records are made up in memory nothing uses, or are those of the battle where a list is changed.
 #include "routine_test.h"
+#include "game/battle/camera/view_routines.h"
 #include "game/battle/effects/effects.h"
 
 using namespace effects;

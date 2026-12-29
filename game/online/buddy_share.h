@@ -23,7 +23,7 @@ struct BuddyAsk {
 
 class BuddyShare {
 public:
-    // read: this machine shows the packs too; without the HD graphics it only passes them on
+    // read: this machine shows the packs too; one without them only passes them on
     explicit BuddyShare(bool read) : read_(read) {}
     // The packs of the players in the room now, by their files' hashes (0: none) and sizes. Begins on those that are new
     // and forgets those that nobody has any more.

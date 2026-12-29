@@ -2,7 +2,9 @@
 //
 // First the records themselves, when the game's program is loaded. Then what the level says of them: its drop zones, the
 // squares a mission's black crate falls on, its teams' stacking pads, and the toys the piles give in this battle.
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/battle_storage.h"
+#include "big_pad_routines.h"
 #include "crates.h"
 #include "game/battle/memory/pad_table.h"
 #include "game/console/psx.h"
@@ -78,7 +80,7 @@ void make_crate_record(CPU* c, u32 crate) {
 // Each record from the last to the first is asked to end, by the routine of its own kind.
 void records_end(CPU* c, u32 first, u32 count, u32 size) {
     const u32 not_its_memory = 0;
-    for (u32 i = count; i-- > 0;) call_method(c, first + i * size, METHOD_END, not_its_memory);
+    for (u32 i = count; i-- > 0;) call_own(c, first + i * size, METHOD_END, not_its_memory);
 }
 
 void crates_prepare(CPU* c) {

@@ -8,9 +8,12 @@
 // The lines at which high ground ends are left out: the ground's own height already says what is too steep, and with them
 // as walls buddies got stuck no less often.
 // Only integers and the game's memory: every peer of an online match finds the same way.
+#include "game/battle/camera/view_routines.h"
+#include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
+#include "ai_routines.h"
 #include <algorithm>
 #include <cstdlib>
 #include <functional>

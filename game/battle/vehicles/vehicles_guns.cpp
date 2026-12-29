@@ -135,7 +135,7 @@ void begin_to_shoot(CPU* c) {
     vehicle::second_waits.set(the_vehicle, STEPS_OF_FIRST);
     vehicle::flags.set(the_vehicle, vehicle::flags(the_vehicle) | vehicle::SHOOTS);
     if (first) vehicle::weapon_manned.set(the_vehicle, first);
-    call_method(c, the_vehicle, TURN_GUN);
+    call_own(c, the_vehicle, TURN_GUN);
 }
 
 // GAME 800F4DDC: and stops. in: the vehicle, who asks for it
@@ -175,7 +175,7 @@ void step_weapons(CPU* c) {
 void step_sounds(CPU* c) {
     constexpr s32 FADES_BY = 300;
     const u32 the_vehicle = c->r[4];
-    call_method(c, the_vehicle, SOUND_OF_ENGINE);
+    call_own(c, the_vehicle, SOUND_OF_ENGINE);
     const u32 sound = vehicle::turning_sound(the_vehicle);
     if (!sound) return;
     const s32 loud = (s16)(played_sound::loudness(sound) - FADES_BY);
