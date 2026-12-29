@@ -280,7 +280,8 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     the names and flags that nothing read
 // 124: in Bomb Ball a base from the fifth team on has its team's colour, and a group of units of a level goes to its own goal: both
 //     were read past the four teams of the game (scenery_load.cpp, ai_place.cpp)
-const u16 PROTO = 124; // 4: the frames of a load take no input (netplay_sync);
+// 125: the zones of a level's rules are looked for on the whole of a map larger than 64x64, and know all the types they list
+const u16 PROTO = 125; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
