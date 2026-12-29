@@ -148,25 +148,6 @@ void gpu_power_on() {
     }
 }
 
-// The hardware renderer in the software one's place as the game runs (launcher_link.cpp "hd": the HD graphics need it), on
-// the game's thread between two frames: it starts from the VRAM the software one drew into. false: this machine has none
-bool gpu_go_hardware() {
-    if (g_settings.renderer == 1) return true;
-    if (g_settings.no_hardware) return false;
-    g_settings.renderer = 1;
-    Renderer* r = renderer_create_hardware(s_vram);
-    if (!r) {
-        g_settings.renderer = 0;
-        g_settings.no_hardware = true;
-        return false;
-    }
-    delete g_renderer;
-    g_renderer = r;
-    interp_reset();
-    plog("gpu: from the software renderer to the hardware one\n");
-    return true;
-}
-
 void gpu_reset() {
     st = GpuDrawState{}; // not memset: icon must stay -1, or untextured primitives get drawn as glyphs
     st.clip_x2 = 1023; st.clip_y2 = 511;
