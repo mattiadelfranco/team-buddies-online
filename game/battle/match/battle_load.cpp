@@ -58,24 +58,33 @@ const u32 TURNS = ra(0x800C0464u);                   // how many there have been
 const u32 TURNS_PAUSED = ra(0x800C04ACu);
 const u32 MATCH_STATE = ra(0x800C0480u);
 constexpr u32 PLAYING = 1;
+const u32 OPTIONS = ra(0x8004A9C4u);                 // namespace options
 const u32 BATTLE_END = ra(0x800C0468u);              // namespace battle_end
-const u32 ROUTINE_CAMERA_OPTION = ra(0x80043A94u);   // (camera::mode, a player): as if chosen in the options
-const u32 ROUTINE_TEXTS_READY = ra(0x800409E0u);     // (): how texts are written
-const u32 ROUTINE_SOUND_CHIP_READY = ra(0x8003D940u);
+const u32 ROUTINE_PICTURES_READY = ra(0x800409E0u);  // (): the pictures of things find their places in the picture memory anew
 const u32 NEXT_SMALL_PICTURE = ra(0x80048F64u);      // u8: which of 32 places for small pictures is given next
 const u32 SAME_IN_BOTH_EARS = ra(0x8004A638u);       // not 0: more than one player looks on, each from elsewhere
+const u32 NEXT_SOUND = ra(0x8004A678u);              // u16: which number the next one gets that is played (sound_steps.cpp)
+const u32 SECONDS_FOR_VOICES = ra(0x8004A65Cu);      // u16: how long the battle has lasted (battle_sounds.cpp)
 const u32 MODEL_COUNT = ra(0x800C05D4u);             // u16
 const u32 MODELS = ra(0x800BE0E4u);                  // -> the models of the battle,
 const u32 MODEL_GROUPS = ra(0x800BE56Cu);            // and for each group of them -> their numbers
 constexpr u32 MODELS_MOST = 290, MODEL_GROUP_COUNT = 9;
-const u32 ROUTINE_FILL_WORDS = ra(0x8003D8E8u);      // (from where, with what, how many)
 const u32 BASE_SOUNDS = ra(0x800BFF64u);             // for each team: the sound its damaged base makes, 0 none
 constexpr u32 BASE_SOUND_COUNT = 8;
 const u32 PAD_ROWS = ra(0x8004CE38u);                // a row for each pad
 constexpr u32 PAD_ROW_BYTES = 16, PAD_SMALL_MOTOR = 12, PAD_BIG_MOTOR = 13;   // u8 each
 
-void clear_words(CPU* c, u32 from, u32 count) {
-    call_game(c, ROUTINE_FILL_WORDS, from, 0, count);
+void clear_words(u32 from, u32 count) {
+    for (u32 i = 0; i < count; i++) mem_write32(from + 4 * i, 0);
+}
+
+// Nothing is heard and no song is played, as the battle's own are still to be loaded
+void begin_sounds(CPU* c) {
+    music::stop();
+    sounds_clear(c);
+    mem_write16(NEXT_SOUND, 0);
+    mem_write16(SECONDS_FOR_VOICES, 0);
+    mem_write32(SAME_IN_BOTH_EARS, setup::views(MATCH_SETUP) > 1);
 }
 
 void nobody_has_won() {
@@ -86,23 +95,25 @@ void nobody_has_won() {
 }
 
 void begin_counting(CPU* c) {
-    constexpr u32 PLAYERS_BY_GAME = 4;
     mem_write32(BATTLE_CLOCK, 0);
     mem_write32(MILLISECONDS, 0);
     mem_write32(BATTLE_WAITS, 0);
     nobody_has_won();
-    for (u32 player = 0; player < (g_six ? MOST_PLAYERS : PLAYERS_BY_GAME); player++)
-        call_game(c, ROUTINE_CAMERA_OPTION, camera::FROM_AFAR, player);
-    call_game(c, ROUTINE_TEXTS_READY);
+    battle::look_with_every_camera(camera::FROM_AFAR);
+    call_game(c, ROUTINE_PICTURES_READY);
     mem_write8(NEXT_SMALL_PICTURE, 0);
-    call_game(c, ROUTINE_SOUND_CHIP_READY);
-    if (setup::views(MATCH_SETUP) > 1) mem_write32(SAME_IN_BOTH_EARS, 1);
+    begin_sounds(c);
     mem_write16(MODEL_COUNT, 0);
-    clear_words(c, MODELS, MODELS_MOST);
-    clear_words(c, MODEL_GROUPS, MODEL_GROUP_COUNT);
+    clear_words(MODELS, MODELS_MOST);
+    clear_words(MODEL_GROUPS, MODEL_GROUP_COUNT);
 }
 
 }  // namespace
+
+void battle::look_with_every_camera(u32 mode) {
+    for (u32 player = 0; player < options::camera_mode.count; player++) options::camera_mode.set(OPTIONS, player, (u8)mode);
+    if (g_six) six_camera_all(mode);                 // the port's fifth and sixth player
+}
 
 void motors_off() {
     constexpr u32 PADS_BY_GAME = 4;
@@ -146,7 +157,6 @@ void make_lists(CPU* c) {
 }
 
 // ---------------------------------------------------------------- the pictures every battle has
-const u32 OPTIONS = ra(0x8004A9C4u);                 // namespace options
 const u32 ROUTINE_READ_PICTURES = ra(0x800A35ECu);   // (options::language): the pictures of the screen, those with words in it
 const u32 FIND_DIGITS = ra(0x80094DECu), FIND_BUBBLES = ra(0x8007BA00u), FIND_TARGETS = ra(0x8009F6B4u);   // among those pictures
 const u32 FIND_RADAR = ra(0x8008C728u), FIND_DEMO_SIGN = ra(0x8008F7E0u);
@@ -214,20 +224,8 @@ const u32 GIVE_TOYS_ICONS = ra(0x800740BCu), READ_MODELS = ra(0x800A401Cu);
 const u32 READ_CLIPS = ra(0x800962ACu);              // the units' moves
 const u32 FINISH_WEAPON_TYPES = ra(0x8010341Cu), READ_WEAPON_MODELS = ra(0x801031C4u);
 const u32 FINISH_VEHICLE_TYPES = ra(0x800F5D78u), FIND_PROPELLERS = ra(0x800F6870u), READ_POWERUP_MODELS = ra(0x8008364Cu);
-const u32 ROUTINE_READ_WORDS = ra(0x80043860u);      // (): the game's words, in the player's language
-const u32 PAUSE_PAGE = ra(0x800BC2A4u), PAUSE_ROW = ra(0x800BC2A0u);   // where the pause menu is: u32, and u16
 const u32 ROUTINE_FIND_CRATE_PICTURES = ra(0x8009AFB0u); // (how much further on their colours are)
 constexpr u32 FIRST_MAP_OF_OTHER_CRATES = 29, LAST_MAP_OF_OTHER_CRATES = 31, OTHER_CRATE_COLOURS = 3;
-
-} // namespace
-
-void battle::read_words(CPU* c) {
-    mem_write32(PAUSE_PAGE, 0);
-    mem_write16(PAUSE_ROW, 0);
-    call_game(c, ROUTINE_READ_WORDS);
-}
-
-namespace {
 
 void read_models(CPU* c) {
     sounds_load(c);
@@ -238,7 +236,7 @@ void read_models(CPU* c) {
     call_each(c, {READ_CLIPS, FINISH_WEAPON_TYPES, READ_WEAPON_MODELS, FINISH_VEHICLE_TYPES, FIND_PROPELLERS,
                   READ_POWERUP_MODELS});
     loading::go_on(10);
-    battle::read_words(c);
+    battle::read_words();
     const u32 map = setup::map(MATCH_SETUP);
     const bool others = map >= FIRST_MAP_OF_OTHER_CRATES && map <= LAST_MAP_OF_OTHER_CRATES;
     call_game(c, ROUTINE_FIND_CRATE_PICTURES, others ? OTHER_CRATE_COLOURS : 0);
@@ -312,7 +310,6 @@ const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu);    // (its name, 1: it may be 
 const u32 COUNTED_PICTURE = ra(0x800C04A4u);         // -> beside the counter of a mission
 const u32 SONG_IS_CHOSEN = ra(0x800C04A8u);
 const u32 PICTURE_OF_RUBBISH = ra(0x80054010u), PICTURE_OF_LANTERN = ra(0x80054018u), PICTURE_OF_ANKH = ra(0x80054024u);
-const u32 FINISH_LOADING = ra(0x80041BE4u);
 
 void set_up_scenery(CPU* c) {
     constexpr u32 MAPS_IN_RUINS[] = {4, 14, 22, 29, 30};
@@ -322,6 +319,27 @@ void set_up_scenery(CPU* c) {
     team_palettes::make_for_scenery(c);
 }
 
+// ---------------------------------------------------------------- the pads
+const u32 ROUTINE_READ_PADS = ra(0x80041614u);       // ()
+const u32 PADS_THERE = ra(0x8004A98Cu);              // u8 for each pad:
+constexpr u32 PADS = 8, IS_THERE = 1, IS_PLAYED_WITH = 4, IS_MISSED = 8;
+const u32 PORTS_WITH_FOUR = ra(0x8004CED0u);         // u8: a bit for each of the console's two ports that has room for four pads;
+constexpr u32 PORTS = 0x0F, AS_IT_BEGAN = 4;         // and so many bits further up, how it was when the battle began
+
+// Which pads the battle is played with. One that goes away from now on stops it (match_turn.cpp)
+void note_pads(CPU* c) {
+    call_game(c, ROUTINE_READ_PADS);
+    for (u32 pad = 0; pad < PADS; pad++) mem_write8(PADS_THERE + pad, mem_read8(PADS_THERE + pad) & IS_THERE);
+    const u32 players = setup::players(MATCH_SETUP);
+    for (u32 i = 0; i < players; i++) {
+        const u32 pad = view::pad(view_link::view(view_link_at(i))), what = mem_read8(PADS_THERE + pad);
+        mem_write8(PADS_THERE + pad, (u8)(what | (what & IS_THERE || pad < players ? IS_PLAYED_WITH : IS_MISSED)));
+    }
+    const u32 ports = mem_read8(PORTS_WITH_FOUR);
+    mem_write8(PORTS_WITH_FOUR, (u8)(ports << AS_IT_BEGAN | (ports & PORTS)));
+}
+
+// ---------------------------------------------------------------- what a mission counts
 u32 name_of_counted_picture() {
     switch (setup::map(MATCH_SETUP)) {
     case 1: case 45: return PICTURE_OF_RUBBISH;
@@ -375,10 +393,10 @@ void battle::load(CPU* c) {
     set_up_scenery(c);
     mem_write32(COUNTED_PICTURE, call_game(c, ROUTINE_FIND_PICTURE, name_of_counted_picture(), 1));
     mem_write32(SONG_IS_CHOSEN, 0);
-    call_game(c, FINISH_LOADING);
+    note_pads(c);
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
 u32 battle_load(CPU* c) { battle::load(c); return 0; }                                        // ENG 800A4568
 void battle_people(CPU* c) { battle::bring_people(c); }                                       // ENG 800A4CEC
-void words_make_ready(CPU* c) { battle::read_words(c); }                                      // ENG 800AE10C
+void words_make_ready(CPU*) { battle::read_words(); }                                         // ENG 800AE10C

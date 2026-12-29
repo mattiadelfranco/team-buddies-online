@@ -2,10 +2,10 @@
 // goes in, the bend of its path, how it throws what it hits.
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory, the game's mistakes
 // included: online play and the recorded results depend on every number.
-#include "game/battle/sounds/battle_sounds.h"
-#include "shots.h"
 #include "game/battle/maths/calculations.h"
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/recompiled/region.h"
+#include "shots.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -125,32 +125,26 @@ void play_sound(u32 which, u32 the_shot) {
     sounds::play_of_weapon(which, shot::place.at(the_shot, 0), shot::weapon(the_shot));
 }
 
-// GAME 80108500: the damage a shot does. An upgraded weapon's does half as much again.
-// in: the shot. out: the damage, 0 to 255
-u32 damage(CPU* c) {
-    const u32 the_shot = c->r[4];
+// The damage a shot does. An upgraded weapon's does half as much again.
+u32 damage(u32 the_shot) {
     const u32 usual = shot_type::damage(shot::type(the_shot));
     if (!(shot::state(the_shot) & shot::UPGRADED)) return usual;
     return (usual + usual / 2) & 0xFF;
 }
 
-// GAME 80108BE8: a step of a burning fuse. When it is over the shot takes the size of its explosion, and its own step
+// A step of a burning fuse. When it is over the shot takes the size of its explosion, and its own step
 // (80107B3C) ends it there.
-// in: the shot. out: 1 while the fuse burns, 0 when it is over
-u32 burn_fuse(CPU* c) {
-    const u32 the_shot = c->r[4];
+bool burn_fuse(u32 the_shot) {
     shot::fuse_left.set(the_shot, (s16)(shot::fuse_left(the_shot) - 1));
-    if (shot::fuse_left(the_shot) > 0) return 1;
+    if (shot::fuse_left(the_shot) > 0) return true;
     set_reach(the_shot, blast_reach(shot::type(the_shot)));
     shot::fuse_left.set(the_shot, 0);
-    return 0;
+    return false;
 }
 
-// GAME 8010A050: the speed a shot gains in a step, up to its type's top speed. One at the end of its range gains no more, nor
+// The speed a shot gains in a step, up to its type's top speed. One at the end of its range gains no more, nor
 // does one that falls, unless it is of a kind that pushes itself.
-// in: the shot
-void gain_speed(CPU* c) {
-    const u32 the_shot = c->r[4];
+void gain_speed(u32 the_shot) {
     const u32 type = shot::type(the_shot);
     const u32 kind = shot_type::kind(type);
     const bool range_is_over = (shot::state(the_shot) & shot::HAS_RANGE) && shot::range_left(the_shot) <= 0;
@@ -164,34 +158,20 @@ void gain_speed(CPU* c) {
     set_speed(the_shot, std::min(speed + shot_type::speed_gain(type), top_speed));
 }
 
-// GAME 8010A140: the speed a shot loses in a step, for the kind that slows down by itself. One that falls is left alone.
-// in: the shot
-void lose_speed(CPU* c) {
-    const u32 the_shot = c->r[4];
+// The speed a shot loses in a step, for the kind that slows down by itself. One that falls is left alone.
+void lose_speed(u32 the_shot) {
     if (shot::body_flags(the_shot) & shot::FALLS) return;
     const s32 speed = shot::speed(the_shot) - shot_type::speed_loss(shot::type(the_shot));
     set_speed(the_shot, std::max(speed, SLOWEST));
 }
 
-// GAME 80109938: the direction of a vector.
-// in: (unused), the vector in two registers, where to write its direction: left as it is for a vector of zero
-void direction(CPU* c) {
-    const Vector v = from_registers(c->r[5], c->r[6]);
-    const u32 to = c->r[7];
-    write_direction(v, to);
-}
-
-// GAME 8010A1D4: a shot's heading becomes the direction it moves in.
-// in: the shot
-void follow_velocity(CPU* c) {
-    const u32 the_shot = c->r[4];
+// A shot's heading becomes the direction it moves in.
+void follow_velocity(u32 the_shot) {
     write_direction(get(shot::velocity, the_shot), shot::heading.at(the_shot, 0));
 }
 
-// GAME 80109CC0: a step of the air's drag on a shot. One that the air has stopped no longer pushes itself: it falls.
-// in: the shot
-void slow_by_drag(CPU* c) {
-    const u32 the_shot = c->r[4];
+// A step of the air's drag on a shot. One that the air has stopped no longer pushes itself: it falls.
+void slow_by_drag(u32 the_shot) {
     const u32 type = shot::type(the_shot);
     const s32 drag = shot::drag(the_shot);
     const bool engine_on = in_range(the_shot) && shot_type::speed_gain(type);
@@ -217,21 +197,15 @@ void slow_by_drag(CPU* c) {
     if (hardly_moves_on) set_flag(shot::body_flags, the_shot, shot::FALLS);
 }
 
-// GAME 8010A6D8: a shot stops where it is, and from there it falls.
+// A shot stops where it is, and from there it falls.
 // (The game's routine then looks how high the ground is, only to set the same flag again.)
-// in: the shot
-void stop(CPU* c) {
-    const u32 the_shot = c->r[4];
+void stop(u32 the_shot) {
     set(shot::velocity, the_shot, {0, 0, 0});
     set_flag(shot::body_flags, the_shot, shot::FALLS);
 }
 
-// GAME 8010A73C: the two angles a model is turned by to look along a vector.
-// in: (unused), the vector in two registers, where to write the angles: s16 tilt, then s16 around. The s16 after them is
-// cleared, but only for a vector without a side on the ground
-void angles_to_look_along(CPU* c) {
-    const Vector v = from_registers(c->r[5], c->r[6]);
-    const u32 to = c->r[7];
+// The s16 after the angles is cleared, but only for a vector without a side on the ground.
+void write_angles_to_look_along(const Vector& v, u32 to) {
     if (!v.x && !v.z) {
         write_vector(to, {0, v.y < 0 ? HALF_TURN : 0, 0});
         return;
@@ -253,36 +227,18 @@ void angles_to_look_along(CPU* c) {
     mem_write16(to + 2, (u16)around);
 }
 
-// GAME 8010A8CC: a step of a path that bends by itself, by the angle of the shot's type.
+// A step of a path that bends by itself, by the angle of the shot's type.
 // (For a shot without any heading the game uses what an earlier routine left on the stack; here it stays without one.
 // None was ever seen: a shot is always sent off in a direction.)
-// in: the shot
-void bend_path(CPU* c) {
-    const u32 the_shot = c->r[4];
+void bend_path(u32 the_shot) {
     const s32 angle = shot_type::bend(shot::type(the_shot));
     const Vector heading = bent(get(shot::heading, the_shot), sine(angle), cosine(angle));
     set(shot::heading, the_shot, heading);
     set(shot::velocity, the_shot, scaled(heading, shot::speed(the_shot)));
 }
 
-// GAME 8010AB3C: the vector square to two directions, for a shot that seeks: it turns around it. The more the two
-// differ the longer it is.
-// in: (unused), a direction, another, where to write the vector. out: its length, 0 for two directions alike
-u32 square_to_both(CPU* c) {
-    const Vector a = vector_at(c->r[5]);
-    const Vector b = vector_at(c->r[6]);
-    const u32 to = c->r[7];
-    const Vector result = square(a, b);
-    write_vector(to, result);
-    return (u32)along(result, direction_of(result));
-}
-
-// GAME 8010C12C: a shot is sent off.
-// in: the shot, where its direction is, its speed
-void send_off(CPU* c) {
-    const u32 the_shot = c->r[4];
-    const u32 direction_at = c->r[5];
-    const s32 speed = (u16)c->r[6];
+// A shot is sent off.
+void send_off(u32 the_shot, u32 direction_at, s32 speed) {
     // two words, so the two bytes after the direction are copied with it
     const u32 heading_at = shot::heading.at(the_shot, 0);
     mem_write32(heading_at, mem_read32(direction_at));
@@ -291,13 +247,9 @@ void send_off(CPU* c) {
     set(shot::velocity, the_shot, scaled(get(shot::heading, the_shot), speed));
 }
 
-// GAME 8010C194: adds what a shot gives to the push on something it hits: along its path, or away from the shot when
+// Adds what a shot gives to the push on something it hits: along its path, or away from the shot when
 // it is an explosion.
-// in: the shot, where the place of what is hit is, where the push to add to is
-void add_push(CPU* c) {
-    const u32 the_shot = c->r[4];
-    const u32 hit_place = c->r[5];
-    const u32 push_at = c->r[6];
+void add_push(u32 the_shot, u32 hit_place, u32 push_at) {
     const u32 type = shot::type(the_shot);
     Vector way = get(shot::heading, the_shot);
     if (shot_type::reach(type) > WIDE_REACH) {
@@ -310,5 +262,27 @@ void add_push(CPU* c) {
     const Vector before = vector_at(push_at);
     write_vector(push_at, {before.x + push.x, before.y + push.y, before.z + push.z});
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/shots.inc)
+namespace {
+u32 write_square(const Vector& a, const Vector& b, u32 to) {
+    const Vector result = square(a, b);
+    write_vector(to, result);
+    return (u32)along(result, direction_of(result));
+}
+}
+u32 damage(CPU* c) { return damage(c->r[4]); }                                                              // GAME 80108500
+u32 burn_fuse(CPU* c) { return burn_fuse(c->r[4]); }                                                        // GAME 80108BE8
+void direction(CPU* c) { write_direction(from_registers(c->r[5], c->r[6]), c->r[7]); }                      // GAME 80109938
+void slow_by_drag(CPU* c) { slow_by_drag(c->r[4]); }                                                        // GAME 80109CC0
+void gain_speed(CPU* c) { gain_speed(c->r[4]); }                                                            // GAME 8010A050
+void lose_speed(CPU* c) { lose_speed(c->r[4]); }                                                            // GAME 8010A140
+void follow_velocity(CPU* c) { follow_velocity(c->r[4]); }                                                  // GAME 8010A1D4
+void stop(CPU* c) { stop(c->r[4]); }                                                                        // GAME 8010A6D8
+void angles_to_look_along(CPU* c) { write_angles_to_look_along(from_registers(c->r[5], c->r[6]), c->r[7]); }   // GAME 8010A73C
+void bend_path(CPU* c) { bend_path(c->r[4]); }                                                              // GAME 8010A8CC
+u32 square_to_both(CPU* c) { return write_square(vector_at(c->r[5]), vector_at(c->r[6]), c->r[7]); }        // GAME 8010AB3C
+void send_off(CPU* c) { send_off(c->r[4], c->r[5], (u16)c->r[6]); }                                         // GAME 8010C12C
+void add_push(CPU* c) { add_push(c->r[4], c->r[5], c->r[6]); }                                              // GAME 8010C194
 
 }

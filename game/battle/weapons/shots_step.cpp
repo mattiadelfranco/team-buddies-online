@@ -4,17 +4,16 @@
 // and one of a weapon set by the row it is taken for (known_as).
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
+#include "game/battle/memory/lists.h"
 #include "game/battle/sounds/battle_sounds.h"
-#include "shots.h"
 #include "game/recompiled/region.h"
+#include "shots.h"
 #include <algorithm>
 
 namespace shots {
 namespace {
 
 // ---- the game's routines used here, with what they take
-const u32 ROUTINE_RAY = ra(0x8010AC74u);           // (a ray): not 0 while it goes on
-const u32 ROUTINE_BURST = ra(0x8010CBE8u);         // (a shot): the shots and the puddle it leaves at its end
 const u32 ROUTINE_SHOW_TRAIL = ra(0x80085BF4u);    // (a shot): the smoke behind it, for a type that has some
 const u32 ROUTINE_SHOW_END = ra(0x80085A38u);      // (a shot): the flash of its end
 const u32 ROUTINE_ENTER_SECTOR = ra(0x80075994u);  // (a thing, 0): it is in the list of the sector it is over now
@@ -22,19 +21,7 @@ const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);     // (): the record of a small 
 const u32 ROUTINE_MAKE_BURST_OF_LIGHT = ra(0x800871F0u); // (a small effect, how it looks, -> its place, its size, 0)
 const u32 ROUTINE_MAKE_CRATER = ra(0x800AC1F0u);   // (-> a place, how wide, how deep, how much it hurts)
 const u32 ROUTINE_MOVE_BODY = ra(0x80080EF4u);     // (a body, where its middle comes)
-const u32 ROUTINE_POINTS_AT = ra(0x800725A4u);     // (a record, a thing): the record is to hear when the thing ends
 // ours, each of them a routine of the game's too
-const u32 ROUTINE_TAKE_PLACE = ra(0x80106E34u);
-const u32 ROUTINE_MAKE_BLAST = ra(0x8010DF64u);    // (where, whether the battle is to know of it)
-const u32 ROUTINE_FOLLOW_VELOCITY = ra(0x8010A1D4u);
-const u32 ROUTINE_BURN_FUSE = ra(0x80108BE8u);     // (a shot): 0 when the fuse is over
-const u32 ROUTINE_STOP = ra(0x8010A6D8u);
-const u32 ROUTINE_GAIN_SPEED = ra(0x8010A050u);
-const u32 ROUTINE_MEET_GROUND = ra(0x80108C54u);
-const u32 ROUTINE_SEEK = ra(0x801091C0u);
-const u32 ROUTINE_STAY_ON_MAP = ra(0x80109E78u);   // (a shot): 0 when it was stopped at the edge
-const u32 ROUTINE_PLACE_BODY = ra(0x8010B7E0u);
-const u32 ROUTINE_LEAVE_FIRE = ra(0x8010C2E4u);
 
 const u32 SHOTS_LIST = ra(0x801198F8u);
 const u32 STEP_NOW = ra(0x800BDF98u);              // the battle's steps so far
@@ -101,19 +88,19 @@ bool run_down(u32 the_shot) {
 // its speed and its direction for this step
 void steer(CPU* c, u32 the_shot, u32 kind) {
     if (range_is_over(the_shot)) set_flag(shot::body_flags, the_shot, shot::FALLS);
-    if (kind != shot_type::SEEKER) call_game(c, ROUTINE_GAIN_SPEED, the_shot);
-    call_game(c, ROUTINE_MEET_GROUND, the_shot);
-    if (kind == shot_type::SEEKER) call_game(c, ROUTINE_SEEK, the_shot);
+    if (kind != shot_type::SEEKER) gain_speed(the_shot);
+    meet_ground(c, the_shot);
+    if (kind == shot_type::SEEKER) seek(c, the_shot);
 }
 
 // one that touched something and is not over: it is thrown back, or falls where it is
-void rebound(CPU* c, u32 the_shot) {
+void rebound(u32 the_shot) {
     const s32 bounce = shot_type::bounce(shot::type(the_shot));
     if (bounce) {
         shot::velocity.set(the_shot, 0, (s16)-(bounce * shot::velocity(the_shot, 0) >> 12));
         shot::velocity.set(the_shot, 2, (s16)-(bounce * shot::velocity(the_shot, 2) >> 12));
     } else {
-        call_game(c, ROUTINE_STOP, the_shot);
+        stop(the_shot);
     }
     set_flag(shot::body_flags, the_shot, shot::FALLS);
 }
@@ -170,7 +157,7 @@ void make_crater(CPU* c, u32 the_shot, u32 reach) {
 // a shot of its own (make_blast), which hits all that is within reach in its only step
 void make_explosion(CPU* c, u32 the_shot, u32 reach) {
     if (game_list::used(SHOTS_LIST) >= shots_most()) return;
-    const u32 blast = call_game(c, ROUTINE_MAKE_BLAST, call_game(c, ROUTINE_TAKE_PLACE), 1);
+    const u32 blast = make_blast(c, take_place(), true);
     if (!blast) return;
     call_own(c, blast, LAUNCH, shot::type(the_shot), shot::owner(the_shot));
     call_game(c, ROUTINE_MOVE_BODY, blast + thing::BODY, shot::place.at(the_shot, 0));
@@ -181,12 +168,12 @@ void make_explosion(CPU* c, u32 the_shot, u32 reach) {
         for (u32 word = 0; word < 8; word += 4) mem_write32(field.at(blast, 0) + word, mem_read32(field.at(the_shot, 0) + word));
     if (const u32 locked = shot::spares(the_shot)) {
         shot::spares.set(blast, locked);
-        call_game(c, ROUTINE_POINTS_AT, blast, locked);
+        lists::start_to_watch(blast, locked);
     }
 }
 
 void end_with_all(CPU* c, u32 the_shot) {
-    call_game(c, ROUTINE_BURST, the_shot);
+    burst(c, the_shot);
     tell_shooter(c, the_shot);
     show_end(c, the_shot);
     const u32 reach = shot_type::reach(shot::type(the_shot));
@@ -203,40 +190,38 @@ void end_with_all(CPU* c, u32 the_shot) {
 
 }
 
-// GAME 80107B3C: a step of a shot.
-// in: the shot. out: not 0 while it goes on
-u32 step(CPU* c) {
+// A step of a shot.
+bool step(CPU* c, u32 the_shot) {
     constexpr u32 SPENT = 10;                      // so little thrust is none
-    const u32 the_shot = c->r[4];
     const u32 type = shot::type(the_shot);
     const u32 kind = shot_type::kind(type), trail = known_as(type, ShotAspect::TRAIL);
     shot::age.set(the_shot, (u16)(shot::age(the_shot) + 1));
-    if (shot_type::beam(type)) return 0;           // it struck as it was fired
+    if (shot_type::beam(type)) return false;           // it struck as it was fired
 
-    if (is_fire(trail)) call_game(c, ROUTINE_LEAVE_FIRE, the_shot);
+    if (is_fire(trail)) leave_fire(c, the_shot);
     else if (trail == ORB_19 || trail == ORB_42) show_orb(c, the_shot);
     if (kind == shot_type::RAY) {
         clear_flag(shot::body_flags, the_shot, shot::SHOWN);
-        return call_game(c, ROUTINE_RAY, the_shot);
+        return step_ray(c, the_shot);
     }
 
     bool over = kind == shot_type::CLUSTER && falls(the_shot) && shot::velocity(the_shot, 1) > 0;
     if (use_up_range(the_shot)) over = true;
-    call_game(c, ROUTINE_FOLLOW_VELOCITY, the_shot);
+    follow_velocity(the_shot);
     constexpr u32 FUSE_AT_WORK = shot::HAS_FUSE | shot::FUSE_BURNS;
     const bool fuse_works = (shot::state(the_shot) & FUSE_AT_WORK) == FUSE_AT_WORK;
-    const bool fuse_is_over = fuse_works && !call_game(c, ROUTINE_BURN_FUSE, the_shot);
+    const bool fuse_is_over = fuse_works && !burn_fuse(the_shot);
     if (!goes_on(the_shot)) {
-        call_game(c, ROUTINE_STOP, the_shot);
+        stop(the_shot);
         over = true;
     }
     // one that ran down with a fuse goes on, whatever was found so far
     if (shot::thrust(the_shot) <= SPENT && has_type_flag(the_shot, shot_type::ENDS_WITH_RANGE)) over = run_down(the_shot);
     else steer(c, the_shot, kind);
 
-    const bool on_map = call_game(c, ROUTINE_STAY_ON_MAP, the_shot);
+    const bool on_map = stay_on_map(c, the_shot);
     if (on_map) call_own(c, the_shot, MOVE);
-    else call_game(c, ROUTINE_PLACE_BODY, the_shot);
+    else place_body(c, the_shot);
     const bool has_hit = call_own(c, the_shot, TOUCHES);
     if (fuse_is_over || !goes_on(the_shot)) over = true;
     if (has_hit ? has_type_flag(the_shot, shot_type::ENDS_ON_TOUCH) : !on_map) over = true;
@@ -246,10 +231,13 @@ u32 step(CPU* c) {
     call_game(c, ROUTINE_ENTER_SECTOR, the_shot, 0);
     if (over) {
         end_with_all(c, the_shot);
-        return 0;
+        return false;
     }
-    if (has_hit) rebound(c, the_shot);
-    return 1;
+    if (has_hit) rebound(the_shot);
+    return true;
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/shots.inc)
+u32 step(CPU* c) { return step(c, c->r[4]); }  // GAME 80107B3C
 
 }

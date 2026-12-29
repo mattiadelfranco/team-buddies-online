@@ -7,6 +7,8 @@
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/calculations.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/physics.h"
 #include "unit_sight.h"
 #include "units.h"
 #include <algorithm>
@@ -15,9 +17,8 @@ namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_SECTORS_AROUND = ra(0x8006E5E8u);  // (-> a place, how far, -> a list, its room) -> how many sectors it put there
-const u32 ROUTINE_BODY_RADIUS = ra(0x80081428u);     // (a body) -> how far it reaches from its middle
 const u32 ROUTINE_PAD_UNDER = ra(0x800E91B0u);       // (a crate) -> the pad it stands on, 0 none
-const u32 ROUTINE_TIE = ra(0x800725A4u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
+const u32 ROUTINE_TIE = ra(0x800725A4u);             // (who points, at what)
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 
 // ---------------------------------------------------------------- the game's numbers
@@ -48,7 +49,7 @@ struct Search {
     u32 spared_team;                                 // its units and its base are no targets
 };
 
-u32 body_radius(CPU* c, u32 one) { return call_game(c, ROUTINE_BODY_RADIUS, one + thing::BODY); }
+u32 body_radius(u32 one) { return physics::radius_of(one + thing::BODY); }
 
 // ---------------------------------------------------------------- what may be a target
 bool unit_is_target(CPU* c, u32 one, const Search& search) {
@@ -104,7 +105,7 @@ u32 best_target(CPU* c, Search search) {
     const u32 sectors = c->r[29];
     const s32 sector_count = (s16)call_game(c, ROUTINE_SECTORS_AROUND, thing::x.at(search.seeker), search.most, sectors, MOST_SECTORS);
 
-    const s32 seekers_radius = kind_of(c, search.seeker) == KIND_UNIT ? (s32)body_radius(c, search.seeker) : 0;
+    const s32 seekers_radius = kind_of(c, search.seeker) == KIND_UNIT ? (s32)body_radius(search.seeker) : 0;
     const unit_sight::Sight sight = unit_sight::sight_of(search.seeker, seekers_radius, search.most, search.near, search.half_angle);
     u32 best = 0;
     s32 best_distance = unit_sight::OUT_OF_SIGHT;
@@ -156,9 +157,9 @@ Search own_search(u32 buddy) {
 // ---------------------------------------------------------------- taking a target
 // From just before the unit, where its hands are, to a place. An original defect: the game adds the way to the hands
 // where it should take it off, so it measures from as far behind the unit.
-Space from_hands_to(CPU* c, u32 buddy, Space to_target) {
+Space from_hands_to(u32 buddy, Space to_target) {
     const Flat way = direction_at(unit::facing(buddy));
-    const s32 radius = (s32)body_radius(c, buddy);
+    const s32 radius = (s32)body_radius(buddy);
     return {to_target.x + (product(radius, way.x) >> 12), to_target.y, to_target.z + (product(radius, way.z) >> 12)};
 }
 
@@ -168,10 +169,10 @@ Space middle_of_body(u32 one) {
     return {body::x(its_body), body::y(its_body), body::z(its_body)};
 }
 
-Verdict judge_for_weapon(CPU* c, u32 buddy, u32 weapon, u32 target) {
+Verdict judge_for_weapon(u32 buddy, u32 weapon, u32 target) {
     if (!keeps_reach(buddy)) set_in_reach(buddy, false);
     const Space to_target = {thing::x(target) - unit::x(buddy), thing::y(target) - unit::y(buddy), thing::z(target) - unit::z(buddy)};
-    const u32 distance_squared = length_squared(from_hands_to(c, buddy, to_target));
+    const u32 distance_squared = length_squared(from_hands_to(buddy, to_target));
     const u32 most = weapon_type::lock_most(weapon::type(weapon)), reach = (u32)reach_of(weapon);
     if (distance_squared > most * most) return BEYOND_WEAPON;
     if (distance_squared < reach * reach) set_in_reach(buddy, true);
@@ -199,7 +200,7 @@ bool is_stunned_unit(CPU* c, u32 one) {
 void set_target(CPU* c, u32 buddy, u32 target) {
     const u32 before = unit::target(buddy);
     if (target == before || target == unit::vehicle(buddy)) return;
-    if (before) call_game(c, ROUTINE_UNTIE, buddy, before);
+    if (before) lists::watch_once_less(buddy, before);
     unit::target.set(buddy, target);
     call_game(c, ROUTINE_TIE, buddy, target);
     if (unit::state_flags(buddy) & unit::TARGET_IN_REACH && is_stunned_unit(c, target))
@@ -214,13 +215,13 @@ u32 take_target(CPU* c, u32 buddy, u32 target) {
         verdict = judge_for_fists(c, buddy, target);
     } else if (target) {
         if (kind_of(c, target) == KIND_UNIT && unit::vehicle(target)) target = unit::vehicle(target);   // the weapon must break that first
-        verdict = judge_for_weapon(c, buddy, weapon, target);
+        verdict = judge_for_weapon(buddy, weapon, target);
     }
     unit::state_flags.set(buddy, unit::state_flags(buddy) & ~unit::TARGET_STUNNED);
     if (target) {
         set_target(c, buddy, target);
     } else {
-        if (unit::target(buddy)) let_target_go(c, buddy);
+        if (unit::target(buddy)) let_target_go(buddy);
         if (!keeps_reach(buddy)) set_in_reach(buddy, false);
     }
     return verdict;
@@ -233,13 +234,13 @@ void face(u32 buddy, s32 angle) {
 }
 
 // Turns a unit to its target at once and notes whether it is in reach
-void face_target(CPU* c, u32 buddy, u32 target) {
+void face_target(u32 buddy, u32 target) {
     const s32 from_target_x = (s16)map_sub16((u16)unit::x(buddy), (u16)thing::x(target));
     const s32 from_target_z = (s16)map_sub16((u16)unit::z(buddy), (u16)thing::z(target));
     const u32 angle_back = maths::angle_of(from_target_x, from_target_z);
     face(buddy, (s32)(angle_back + HALF_TURN) & ANGLE_MASK);
 
-    const u32 distance_squared = length_squared(from_hands_to(c, buddy, {-from_target_x, 0, -from_target_z}));
+    const u32 distance_squared = length_squared(from_hands_to(buddy, {-from_target_x, 0, -from_target_z}));
     const u32 weapon = unit::in_hand(buddy), reach = weapon ? (u32)reach_of(weapon) : (u32)ARMS_LENGTH;
     if (distance_squared < reach * reach) set_in_reach(buddy, true);
     else if (!keeps_reach(buddy)) set_in_reach(buddy, false);
@@ -303,8 +304,8 @@ s32 reach_of(u32 weapon) {
     return (s32)std::max<u32>(weapon_type::lock_least(weapon::type(weapon)), ARMS_LENGTH);
 }
 
-void let_target_go(CPU* c, u32 buddy) {
-    call_game(c, ROUTINE_UNTIE, buddy, unit::target(buddy));
+void let_target_go(u32 buddy) {
+    lists::watch_once_less(buddy, unit::target(buddy));
     unit::target.set(buddy, 0);
     unit::aim_returns.set(buddy, 1);
 }
@@ -334,7 +335,7 @@ u32 unit_take_target(CPU* c) {
 // ENG 8005AA00 (unit) -> 1 if it has a target: turns it to that, or to where it walks
 u32 unit_face_target(CPU* c) {
     const u32 buddy = c->r[4], target = unit::target(buddy);
-    if (target) face_target(c, buddy, target);
+    if (target) face_target(buddy, target);
     else face_ahead(buddy);
     return target != 0;
 }

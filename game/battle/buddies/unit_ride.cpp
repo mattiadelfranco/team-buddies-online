@@ -5,19 +5,20 @@
 // shape to bump into, does not move, and the vehicle's code carries it along.
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/bodies.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_TIE = ra(0x800725A4u), ROUTINE_UNTIE = ra(0x80074B50u); // (who points, at what)
+const u32 ROUTINE_TIE = ra(0x800725A4u);             // (who points, at what)
 const u32 ROUTINE_NEW_MARK = ra(0x80084314u);        // () -> a free place for a mark on the screen, 0 none
 const u32 ROUTINE_MARK_SEAT = ra(0x8008DF68u);       // (the mark, vehicle, unit, seat): shows the player where they can get in
 const u32 ROUTINE_SEAT_TAKEN = ra(0x800F3914u);      // (vehicle, unit, seat): the vehicle's part of getting in
 const u32 ROUTINE_SEAT_LEFT = ra(0x800F3AF4u);       // (vehicle, unit): and of getting out
 const u32 ROUTINE_DROP_CRATES = ra(0x800F5808u);     // (vehicle): it lets go of the crates it has picked up
 const u32 ROUTINE_NEW_VEHICLE = ra(0x800F23F4u);     // (its number, -> a place) -> a vehicle that stands there
-const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);      // (a thing): it was invisible and comes in sight in a ring of puffs
 const u32 ROUTINE_GIVE_WEAPON = ra(0x80077C00u);     // (unit, the weapon's number, 0, 1: the one it has just goes)
 
 const u32 VEHICLES = ra(0x8011736Cu);           // the list of those in the battle (game_list)
@@ -185,14 +186,14 @@ void get_out(CPU* c, u32 buddy) {
         return;
     }
     unit::y.set(buddy, (s16)(top_of(the_vehicle) - ABOVE_VEHICLE));
-    call_game(c, ROUTINE_UNTIE, buddy, the_vehicle);
+    lists::watch_once_less(buddy, the_vehicle);
     call_game(c, ROUTINE_SEAT_LEFT, unit::vehicle(buddy), buddy);
     unit::vehicle.set(buddy, 0);
     stand_up(buddy);
     call_own(c, buddy, own_routine::HOP);
     keep_on_map(buddy);
     const bool only_vehicle_hid_it = unit::effect_flags(buddy) & unit::OUT_OF_SIGHT && !unit_type::sneaks(unit::type(buddy));
-    if (only_vehicle_hid_it) call_game(c, ROUTINE_SHOW_AGAIN, buddy);
+    if (only_vehicle_hid_it) bodies::come_in_sight(c, buddy);
     unit::near_vehicle.set(buddy, 0);
 }
 

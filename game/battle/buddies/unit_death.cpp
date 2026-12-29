@@ -2,20 +2,19 @@
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/bodies.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_UNTIE = ra(0x80074B50u);           // (who points, at what)
 const u32 ROUTINE_BOAST_OF_DEATH = ra(0x80061B20u);  // (a unit, with which voice, the number of the team of whom it killed)
 const u32 ROUTINE_IS_GOING_ON = ra(0x800F29ECu);     // (a number of the mission's) -> 0: no
-const u32 ROUTINE_SHOW_AGAIN = ra(0x800779A8u);      // (a thing): it was invisible and comes in sight in a ring of puffs
 const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it dies)
 const u32 ROUTINE_TOY_FOR = ra(0x800EA494u);         // (which one, 1) -> the toy
 const u32 ROUTINE_TOY_COMES_OUT = ra(0x800704B4u);   // (toy, for which unit, -> where): the thing it made, 0 when there was no room
 const u32 ROUTINE_TEAM_BEATEN = ra(0x800EDA7Cu);     // (the number of a team, of the team that beat it)
-const u32 ROUTINE_SET_OFF_DEATH = ra(0x80064678u);   // (a unit): how its end is seen
 const u32 USUAL_TEMPERATURE = ra(0x800B57C8u);       // in degrees
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 
@@ -41,7 +40,7 @@ void let_attacker_boast(CPU* c, u32 buddy) {
             call_game(c, ROUTINE_BOAST_OF_DEATH, attacker, unit::attack_voice(buddy), team::number(team));
         }
     }
-    call_game(c, ROUTINE_UNTIE, buddy, unit::last_attacker(buddy));
+    lists::watch_once_less(buddy, unit::last_attacker(buddy));
     unit::last_attacker.set(buddy, 0);
 }
 
@@ -87,10 +86,8 @@ void count_beaten_team(CPU* c, u32 buddy) {
 
 }  // namespace
 
-// ---------------------------------------------------------------- the routine
-// ENG 80061440 (unit): it has no life left. What it held falls, those who did it are told, and its end begins
-void unit_die(CPU* c) {
-    const u32 buddy = c->r[4];
+// It has no life left. What it held falls, those who did it are told, and its end begins
+void unit_die(CPU* c, u32 buddy) {
     if (unit::state_flags(buddy) & unit::DYING) return;
     if (unit::grabbed(buddy)) grab(c, buddy, 0);
     if (unit::last_attacker(buddy)) let_attacker_boast(c, buddy);
@@ -99,7 +96,7 @@ void unit_die(CPU* c) {
         return;
     }
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::DYING);
-    call_game(c, ROUTINE_SHOW_AGAIN, buddy);
+    bodies::come_in_sight(c, buddy);
     unit::speed_x.set(buddy, 0);
     unit::speed_y.set(buddy, 0);
     unit::speed_z.set(buddy, 0);
@@ -107,5 +104,8 @@ void unit_die(CPU* c) {
     sounds::play(DEATH_SOUND, unit::x.at(buddy));
     say(c, buddy, DEATH_VOICE);
     count_beaten_team(c, buddy);
-    call_game(c, ROUTINE_SET_OFF_DEATH, buddy);
+    unit_burst(c, buddy);
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void unit_die(CPU* c) { unit_die(c, c->r[4]); }   // ENG 80061440
