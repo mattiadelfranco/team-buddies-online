@@ -88,6 +88,28 @@ MONKEY_BELLY = paint(206, 204, 34)
 MONKEY_SEAT = paint(30, 140, 204)
 HOOF = paint(44, 43, 46, 0.62)
 HOOF_LIGHT = paint(222, 220, 214, 0.8)
+PENGUIN = paint(10, 58, 84, 0.62)
+BEAK = paint(238, 178, 20, 0.66)
+BREAST = paint(250, 214, 16), paint(246, 136, 12), paint(232, 52, 14)  # the penguin's, from the top down
+PUFFIN = paint(62, 61, 66, 0.62)
+STRIPES = paint(48, 176, 84, 0.7), paint(40, 132, 206, 0.7), paint(244, 214, 40, 0.7), paint(236, 124, 28, 0.7)  # its beak's, from the head out
+SEAL = paint(146, 168, 184, 0.64)
+SEAL_LINE = paint(70, 84, 96)
+
+# ---- characters
+HOOD = paint(30, 116, 226, 0.62)._replace(team=True)  # the baddie's, in its team's colour
+COAT = paint(74, 74, 78, 0.62)
+BOOT = paint(66, 66, 72, 0.62)
+SHEET_WHITE = paint(206, 226, 234, 0.68)
+GLOVE = paint(240, 240, 238, 0.68)
+BUCKLE = paint(238, 200, 22, 0.66)         # the characters' brass
+HOOLEY = paint(86, 34, 196, 0.62)
+HOOLEY_FOOT = paint(214, 70, 200, 0.62)
+GENERAL = paint(62, 62, 66, 0.62)
+HELMET = paint(24, 24, 27)
+MECH = paint(166, 176, 34, 0.62)
+MECH_LOW = paint(104, 110, 30, 0.62)
+MECH_GLASS = paint(80, 104, 64)
 
 # ---- the scenery
 LINE = paint(20, 20, 22, 1, ink=False)     # a line drawn on something
