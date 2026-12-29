@@ -410,6 +410,7 @@ void platform_restart_shown();        // ...up to HOME (online_menu.cpp), then t
 bool platform_restart_hidden();       // this frame is on that way (gpu.cpp: the window keeps its last picture)
 u64 gpu_flips();                      // frames the game has shown so far (its display start moved)
 bool gpu_frame_flat();                // widescreen 2D: the frame shown has no 3D (shown at 4:3)
+void gpu_frame_has_world();           // this frame has a view that the port draws by itself: it is 3D, whatever the game projected
 // hud_source.cpp: which of the battle HUD's pieces the packet going to the GPU is (HUD_SRC_*, rec.h),
 // set by sched.cpp around each packet of a list; gpu.cpp leaves such a primitive out
 extern int g_hud_src, g_hud_src_kind; // g_hud_src_kind: a counter's, 0 health, 1 ammo, 3 a mission's

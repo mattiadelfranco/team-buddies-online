@@ -225,8 +225,8 @@ bool game_draws_nothing() { return ours(OURS_BATTLE); }
 }  // namespace
 
 // ENG 8008B7E0 (a view, the angle its camera looks at)
-bool hud_radar(CPU* c) {
-    read_radar(c->r[4], (s32)c->r[5]);
+bool hud_radar(u32 a_view, s32 heading) {
+    read_radar(a_view, heading);
     return game_draws_nothing();
 }
 // ENG 8008C1F0 ()
@@ -235,18 +235,18 @@ bool hud_map(CPU*) {
     return game_draws_nothing();
 }
 // ENG 80094C28 (the team of the view's player)
-bool hud_scores(CPU* c) {
-    read_scores(c->r[4]);
+bool hud_scores(u32 own_team) {
+    read_scores(own_team);
     return game_draws_nothing();
 }
 // ENG 800A6CB4 (), with one view on the screen
-bool hud_zones(CPU*) {
+bool hud_zones() {
     read_zones();
     return game_draws_nothing();
 }
 // ENG 800A6E60 (a part of the screen, its view), with more
-bool hud_zones_of_view(CPU* c) {
-    if (view::unit(c->r[5])) read_zones();
+bool hud_zones_of_view(u32 a_view) {
+    if (view::unit(a_view)) read_zones();
     return game_draws_nothing();
 }
 

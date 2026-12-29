@@ -359,7 +359,7 @@ static Hook k_entry_hooks[] = {
 #include "ai.inc"
     // the HD look (hd_source.cpp, hd_effect.cpp), the HUD (hud_views.cpp), the words of a battle (hd_words.cpp) and the marks
     // on the picture (hd_over.cpp)
-    {"ENG", 0x800A59B8u, "hd_src_view(c->r[4], c->r[6]); hud_src_view(c->r[4], c->r[5], c->r[6]); hd_word_place(HD_AT_VIEW, c->r[4]);"},
+    {"ENG", 0x800A59B8u, "hd_src_view(c->r[4], c->r[6]); hud_src_view(c->r[4], c->r[5], c->r[6]); hd_word_place(HD_AT_VIEW, c->r[4]); if (ours(OURS_DRAWN) && draw_view(c)) return;"},
     {"ENG", 0x80096D90u, "hd_src_part();"},
     {"ENG", 0x8009B0F0u, "hd_src_part();"},
     {"ENG", 0x8009B988u, "hd_src_part();"},
@@ -426,12 +426,12 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8007BAA4u, "if (ours(OURS_BATTLE)) return; hud_src_enter(HUD_SRC_ICON, c->r[4]);"}, // the port's own box: hud_team.cpp
     {"ENG", 0x8007BFA8u, "hud_src_enter(HUD_SRC_PODS, c->r[4]);"},
     // of every view (hud_views.cpp): the round radar, the map of 3 or 4 views, the teams' scores
-    {"ENG", 0x8008B7E0u, "if (hud_radar(c)) return; hud_src_enter(HUD_SRC_RADAR, c->r[4]);"},
+    {"ENG", 0x8008B7E0u, "if (hud_radar(c->r[4], (s32)c->r[5])) return; hud_src_enter(HUD_SRC_RADAR, c->r[4]);"},
     {"ENG", 0x8008C1F0u, "if (hud_map(c)) return; hud_src_enter(HUD_SRC_MAP, 0);"},
-    {"ENG", 0x80094C28u, "if (hud_scores(c)) return; hud_src_enter(HUD_SRC_SCORES, c->r[4]);"},
+    {"ENG", 0x80094C28u, "if (hud_scores(c->r[4])) return; hud_src_enter(HUD_SRC_SCORES, c->r[4]);"},
     // Domination's markers at the left: one view, split screen; one marker
-    {"ENG", 0x800A6CB4u, "if (hud_zones(c)) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
-    {"ENG", 0x800A6E60u, "if (hud_zones_of_view(c)) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
+    {"ENG", 0x800A6CB4u, "if (hud_zones()) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
+    {"ENG", 0x800A6E60u, "if (hud_zones_of_view(c->r[5])) return; hud_src_enter(HUD_SRC_ZONES, 0);"},
     // the upright health bars of missions 4, 14, 22 and 30, in the pods' place, and the routine that draws one
     {"ENG", 0x800A5EA4u, "if (ours_run(c, OURS_BATTLE, 0x800A5EA4u, view_big_word)) return; hud_src_enter(HUD_SRC_WORD, 0);"},
     {"ENG", 0x8009542Cu, "hud_src_enter(HUD_SRC_BARS, 0);"},

@@ -9,7 +9,7 @@ const struct { const char* name; u32 bit; } FAMILY_NAMES[] = {
     {"physics", OURS_PHYSICS}, {"battle", OURS_BATTLE}, {"view", OURS_VIEW}, {"tutorial", OURS_TUTORIAL},
     {"lists", OURS_LISTS}, {"effects", OURS_EFFECTS}, {"start", OURS_START}, {"types", OURS_TYPES},
     {"turn", OURS_TURN}, {"ground", OURS_GROUND}, {"scenery", OURS_SCENERY}, {"bodies", OURS_BODIES},
-    {"models", OURS_MODELS}, {"species", OURS_SPECIES}, {"sounds", OURS_SOUNDS}, {"all", EVERY_FAMILY}};
+    {"models", OURS_MODELS}, {"species", OURS_SPECIES}, {"sounds", OURS_SOUNDS}, {"drawn", OURS_DRAWN}, {"all", EVERY_FAMILY}};
 
 // The families a word names, as bits; 0 when it names none
 u32 families_named(const char* word, size_t length) {

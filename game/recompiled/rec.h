@@ -102,7 +102,7 @@ enum : u32 {
     OURS_BATTLE = 1 << 10, OURS_TUTORIAL = 1 << 11, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
     OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18,
     OURS_BODIES = 1 << 19, OURS_MODELS = 1 << 20,
-    OURS_SPECIES = 1 << 21, OURS_SOUNDS = 1 << 22
+    OURS_SPECIES = 1 << 21, OURS_SOUNDS = 1 << 22, OURS_DRAWN = 1 << 23
 };
 // The families that run as the port's own code for everyone. A family comes here when all its routines are written and
 // whole battles and a snapshot carried on leave the same memory with it on as with it off (tools/same_run.py). OURS_TURN
@@ -2040,11 +2040,11 @@ REC_API void hud_src_text(u32 str);
 REC_API void hud_src_view(u32 picture, u32 camera, u32 view);
 // the same file: the game comes to its radar, its map of three or four views, its scores and its signs of Domination's
 // zones, and the port reads from the records what is to be seen there. True: the game has nothing to draw
-REC_API bool hud_radar(CPU* c);
+REC_API bool hud_radar(u32 a_view, s32 heading);   // the angle its camera looks at
 REC_API bool hud_map(CPU* c);
-REC_API bool hud_scores(CPU* c);
-REC_API bool hud_zones(CPU* c);
-REC_API bool hud_zones_of_view(CPU* c);
+REC_API bool hud_scores(u32 own_team);
+REC_API bool hud_zones();
+REC_API bool hud_zones_of_view(u32 a_view);
 // hd_words.cpp: a routine that writes in a battle begins (HD_AT_*), HD_AT_VIEW with the view; its texts and numbers
 enum { HD_AT_NONE, HD_AT_VIEW, HD_AT_SCREEN };
 REC_API void hd_word_place(int at, u32 view);
@@ -2089,6 +2089,7 @@ REC_API void hud_src_bar(CPU* c); // a mission's health bar
 // hd_source.cpp (trial, TB_HD): a view's drawing, a square of the ground written, the object whose parts come next, a part
 REC_API void hd_src_view(u32 part_of_screen, u32 view);
 REC_API void hd_src_view_end(CPU* c);
+REC_API bool draw_view(CPU* c);       // view_drawing.cpp, OURS_DRAWN: the port draws the view and the game does not
 REC_API void hd_src_park();
 REC_API void hd_src_park_end();
 REC_API void hd_src_prop();

@@ -285,15 +285,23 @@ static std::vector<W2Group> s_w2g;         // their groups
 static int s_w2_flat_run, s_w2_vbl;        // frames in a row without 3D; vblanks since the last frame
 static bool s_w2_flat;                     // the frame shown has no 3D
 
-static bool w2_frame3d() { return g_gte_mark_n[0] + g_gte_mark_n[1] >= 64; } // 3D for this frame or the last one
+static bool s_w2_world, s_w2_world_before; // the port drew the world by itself in this frame, in the last one
+
+void gpu_frame_has_world() { s_w2_world = true; }
+static bool w2_frame3d() { // 3D for this frame or the last one
+    return s_w2_world || s_w2_world_before || g_gte_mark_n[0] + g_gte_mark_n[1] >= 64;
+}
 
 // a frame shown (or 4 vblanks without one: screens drawn in place): whether it had 3D, and the older marks make room
 static void w2_flip() {
     s_w2_vbl = 0;
     g_gte_frame++; // PGXP: what RTPS / RTPT left before the last frame is stale
     hud_modern_frame();
+    const bool is_3d = w2_frame3d();
+    s_w2_world_before = s_w2_world;
+    s_w2_world = false;
     if (!g_wide2d) return;
-    s_w2_flat_run = w2_frame3d() ? 0 : s_w2_flat_run + 1;
+    s_w2_flat_run = is_3d ? 0 : s_w2_flat_run + 1;
     s_w2_flat = s_w2_flat_run >= 2; // two in a row: one odd frame does not switch
     g_gte_mark_cur ^= 1;
     g_gte_mark_n[g_gte_mark_cur] = 0;
