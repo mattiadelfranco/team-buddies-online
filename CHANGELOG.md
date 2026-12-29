@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.0-beta1 - 2026-12-30
 
 ### Added
 - **It lives beside 0.19**: this version has a folder of its own, so the one you had stays as it was and both can be opened. The first
@@ -98,6 +98,8 @@
   lasts, for a list of the most played maps. It hears nothing else of the battle, and the game plays the same without it.
 
 ### Fixed
+- A battle whose end came while a pad was throwing a **Superbuddy** no longer stops the game for ever. Online: every player needs this
+  version.
 - **A room without a time limit** (*Infinite*) got battles of five minutes, which also left out the host's own set of weapons.
 - **Trees, rocks and flying shots of large custom levels** are drawn in HD like those of the game's own maps: they had kept the game's
   look, and the trees no shadow.
