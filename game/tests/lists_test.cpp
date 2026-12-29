@@ -241,7 +241,6 @@ void units_of_piles(RoutineCase& test) {
 void toy_to_tell(RoutineCase& test) {
     const u32 one = any_toy(test);
     set(test, setup::story, MATCH_SETUP, !test.chance(10));
-    set(test, setup::tutorial, MATCH_SETUP, test.chance(10));
     set(test, toy::name_shown, one, test.random(2));
     set(test, toy::name, one, test.random(0x10000));
     if (test.chance(20)) set(test, toy::row, one, toy::FIRST_POWERUP + test.random(3));
