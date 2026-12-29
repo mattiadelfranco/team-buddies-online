@@ -3,7 +3,7 @@
 // (launcher_link_input), so every machine takes it at the same frame and writes the same battle.
 // Player n + 1 has team n and pad n. The first four teams are in the battle's record, the others six.cpp's.
 #include "game/battle/match/battle_start.h"
-#include "game/battle/match/pictures.h"
+#include "game/battle/match/next_frame.h"
 #include "game/recompiled/region.h"
 #include "snapshot.h"
 #include "shared/tbmap.h"
@@ -49,9 +49,9 @@ bool can_be_played(const BattleSetup& battle, int players) {
 }
 
 // The host's next battle, a frame of its pad; the two frames before said the stars, if a team has any
-BattleSetup wait_for_host(CPU* c, int players) {
+BattleSetup wait_for_host(int players) {
     tbmap::TeamStars stars = {};
-    for (;; pictures::wait_for_vblank(c)) {
+    for (;; next_frame()) {
         waiting_screen_frame(THE_HOSTS_NEXT_BATTLE);
         const PadState& pad = g_pads[0];
         if (!next_battle_pad(pad)) continue;
@@ -91,14 +91,14 @@ bool is_computer(int team) { return s_now.computers >> team & 1; }
 
 }  // namespace
 
-void session_battle_start(CPU* c) {
+void session_battle_start() {
     const bool first = s_now.stage == ARRIVING;
     s_now.stage = WAITING;
     six_online_teams(0);
     online_series_menus();
-    pictures::wait_for_vblank(c);                    // from here on the frames are the session's own, with everyone's pads
+    next_frame();                    // from here on the frames are the session's own, with everyone's pads
     const int players = players_of_session();
-    const BattleSetup battle = first ? netplay_battle() : wait_for_host(c, players);
+    const BattleSetup battle = first ? netplay_battle() : wait_for_host(players);
     waiting_screen_gone();
 
     s_now.players = players;

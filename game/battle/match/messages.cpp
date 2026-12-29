@@ -9,17 +9,17 @@ namespace {
 const u32 SHOWN = ra(0x800C0498u), NEXT = ra(0x800C049Cu);   // the number of each and one more, 0 none
 const u32 SINCE = ra(0x800C045Cu);                   // the battle's clock when the first was put there
 const u32 BATTLE_CLOCK = ra(0x800C048Cu);            // in steps
-const u32 BOX = ra(0x800C0454u), SCREEN = ra(0x8004905Cu);   // screen_box: where it is, and the whole screen
+const u32 BOX = ra(0x800C0454u);                     // screen_box: where it is
 
 }  // namespace
 
 void messages::begin() {
-    constexpr s32 FROM_SIDE = 48, FROM_TOP = 192, WIDE = 528, HIGH = 32;
+    constexpr s32 LEFT = 64, TOP = 212, WIDE = 528, HIGH = 32;
     mem_write32(SHOWN, 0);
     mem_write32(NEXT, 0);
-    screen_box::left.set(BOX, (s16)(screen_box::left(SCREEN) + FROM_SIDE));
-    screen_box::top.set(BOX, (s16)(screen_box::top(SCREEN) + FROM_TOP));
-    screen_box::wide.set(BOX, WIDE);                 // not from the screen's own width, which is set later in the loading
+    screen_box::left.set(BOX, LEFT);
+    screen_box::top.set(BOX, TOP);
+    screen_box::wide.set(BOX, WIDE);
     screen_box::high.set(BOX, HIGH);
 }
 

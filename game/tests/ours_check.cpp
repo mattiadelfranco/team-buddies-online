@@ -121,15 +121,7 @@ void compare(CPU* c, u32 family, u32 routine, const std::function<void()>& run_o
 void check(CPU* c, u32 family, u32 routine, const std::function<void()>& run_ours, bool has_result) {
     s_counts[routine].calls++;
     s_checking = true;
-    const u64 next_event = g_next_event;
-    const u64 cycles = g_cycles;
-    g_next_event = ~0ull; // no interrupt comes in between
-    const auto ours_takes_no_time = [&] {
-        run_ours();
-        g_cycles = cycles;
-    };
-    compare(c, family, routine, ours_takes_no_time, has_result);
-    g_next_event = next_event;
+    compare(c, family, routine, run_ours, has_result);
     s_checking = false;
 }
 
