@@ -19,6 +19,8 @@ void read_words();                   // words.cpp: of the battle; the pause menu
 
 // ---- playing
 void take_turn(CPU* c);
+void make_picture(CPU* c);           // battle_picture.cpp: of this step, seen by every view; it waits for its time on the screen
+bool is_decided_by_rules();          // the rules of the level have nothing more to decide
 void step(CPU* c);                   // of all that it holds. While the battle waits only the units and the effects go on
 void look_with_every_camera(u32 mode);   // camera::Mode, as if every player had chosen it in the options
 void begin_messages();               // the text in the middle of the screen: where it is, and that there is none

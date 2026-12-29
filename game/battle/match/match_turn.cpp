@@ -32,11 +32,6 @@ const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the level's rules
 // ---- the pads (battle_pads.h)
 constexpr u16 CROSS_BUTTON = 0x4000;
 
-// ---- the routines a turn is made of
-const u32 ROUTINE_PICTURE = ra(0x800A2EF0u);         // (): draws every view and waits for the screen
-
-bool has_ended() { return mem_read32(RULES_ARE_DONE) != 0; }
-
 void go_to(State state) { mem_write32(MATCH_STATE, state); }
 
 void read_pads() {
@@ -111,13 +106,15 @@ void count_turn() { mem_write32(TURNS, mem_read32(TURNS) + 1); }
 
 }  // namespace
 
+bool battle::is_decided_by_rules() { return mem_read32(RULES_ARE_DONE) != 0; }
+
 void battle::take_turn(CPU* c) {
     const InsideTheStep step(c, INSIDE_THE_TURN);
     count_turn();
     end_music_play();
     read_pads();
     run_rules(c);
-    call_game(c, ROUTINE_PICTURE);
+    make_picture(c);
     end_music_step();
     sounds::step();
     leave_when_over();
@@ -173,14 +170,14 @@ void put_pads_of_turn(const GamePads& pads) { memcpy(g_ram + (PAD_ROWS & RAM_MAS
 u32 turns_played() { return mem_read32(TURNS); }
 bool match_is_played() { return mem_read32(MATCH_STATE) == PLAYING; }
 bool match_is_left() { return mem_read32(MATCH_STATE) == LEAVING; }
-bool match_is_decided() { return has_ended() || is_over(); }
+bool match_is_decided() { return battle::is_decided_by_rules() || is_over(); }
 
 void match_turn_rules(CPU* c) {
     const InsideTheStep step(c, INSIDE_THE_TURN);
     count_turn();
     run_rules(c);
     picture_for_rules(c);
-    if (has_ended()) sounds::mute();                 // as the picture does (ENG 800A33A4)
+    if (battle::is_decided_by_rules()) sounds::mute();   // as the picture does (battle_picture.cpp)
     end_music_step();
     sounds_count();
     leave_when_over();
