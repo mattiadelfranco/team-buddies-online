@@ -149,5 +149,5 @@ void motors_off() {
     run_motors_of_pads();
 }
 
-// ---------------------------------------------------------------- still called by its address (recomp/battle_start.inc)
+// ---------------------------------------------------------------- still called by its address (recomp/mode_rules.inc)
 void battle_pads_begin(CPU*) { begin_battle_pads(); }                                         // SYS 80041BE4
