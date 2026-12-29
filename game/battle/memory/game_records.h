@@ -2296,7 +2296,7 @@ namespace end_music {
 inline constexpr Field<u16> what{0};
 enum What : u32 { JINGLE_FOR_PLAYER = 1, JINGLE_FOR_NO_PLAYER, SONG, NO_SONG, SILENCE };   // NO_SONG: the jingle goes on
 inline constexpr Field<u16> turns{2};             // of the match, since it was ordered
-inline constexpr Field<u16> file{4}, song{6};     // which song of which file (SONG)
+inline constexpr Field<u16> song{4};              // which one (SONG)
 }
 
 // A sound that was loaded for the battle, in the list of them.
@@ -2432,8 +2432,7 @@ enum BattleType : s16 { STORY, DEATH_MATCH, CAPTURE, DOMINATION, BOMB_BALL };
 inline constexpr u32 MAP_EMPTY_TEAM_STAYS = 7;      // on this map a team without members stays an enemy to the others
 inline bool has(u32 setup, u32 trait) { return battle_type_has((u32)battle_type(setup), trait); } // battle_trait (rule_routines.h)
 inline constexpr Field<u32> tutorial{20};         // 0 in every battle; the lessons are in the story's own game
-inline constexpr Field<u32> story{28};            // not 0: the story is played: what is won is kept (progress), and on four of
-                                                   // the maps the enemies of player 1 begin as units of another type
+inline constexpr Field<u32> story{28};            // 0 in every battle, as the tutorial
 inline constexpr Field<s16> steps_left{32};       // until time is up; below 0: it never is
 inline constexpr Field<s16> time_limit{34};       // how many there are of them in a match without a points_limit
 inline constexpr Field<u32> all_points{36};       // not 0: points count too that no rule of the level gave
@@ -2452,7 +2451,7 @@ inline constexpr Field<u16> chosen_type{100};      // what the players chose, ea
 inline constexpr Field<u16> chosen_map{102};       // the map, a custom level's too,
 inline constexpr Field<u16> chosen_toys{104};      // what the crates make,
 inline constexpr Field<u16> chosen_length{106};    // and how long it goes on
-inline constexpr Field<u32> versus{108};          // not 0: teams that players set up; 0: a mission of the story
+inline constexpr Field<u32> versus{108};          // not 0 in every battle: teams that players set up
 inline constexpr Fields<u8> played_by{112, 4};     // whose each of the first four teams is: 0 no one's, 1 the computer's, 2 a player's
 inline constexpr Fields<u8> pads{120, 4};          // the place of each player's pad, NO_PAD: there is none
 inline constexpr u8 NO_PAD = 40;

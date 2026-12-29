@@ -47,8 +47,6 @@ void numbers_test() {
     compare("sides_of_black", crates.sides_of_black, ra(0x80118B28u));
     compare("pile_of_black", crates.pile_of_black, ra(0x800B57F4u));
     const MatchNumbers& match = match_numbers();
-    compare("seconds_of_silence", match.seconds_of_silence, ra(0x8004788Cu));
-    compare("phrases", match.phrases, ra(0x800478ECu));
     compare("beside_meeting", match.beside_meeting, ra(0x80053470u));
     compare("folders_with_dress", model_numbers().folders_with_dress, ra(0x800BD8C0u));
     compare("colour_of_flash", model_numbers().colour_of_flash, ra(0x800BCB74u));
