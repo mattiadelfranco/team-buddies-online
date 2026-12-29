@@ -5,6 +5,7 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
 #include "teams.h"
+#include "game/battle/map/team_palettes.h"
 #include "game/battle/buddies/units.h"
 
 namespace {
@@ -368,6 +369,7 @@ void team_take_pads(CPU* c) {
 void team_begin_battle(CPU* c) {
     u32 row_number = c->r[4] & BY_THE_CONSOLE;
     if (g_six) six_before_spawn(c);
+    team_palettes::forget_all();
     const battle_storage::ForAWhile memory;
     u32 file = load_disc_file(FILE_FIRST_UNITS, battle_storage::ABOVE);
     if (g_six || six_hill()) {                               // it puts rows of its own in the place of the file's

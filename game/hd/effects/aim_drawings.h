@@ -20,7 +20,6 @@ void add_pointer(Shapes& shapes, V3 top, const Ring& ring);
 
 // ---- marks on the picture
 const mark_drawings::Strips& corners(Side side);
-constexpr int NO_TEAM = 9;
-const mark_drawings::Strips& life_bar(float full, int colour);   // full: 0 to 1; colour: of a team, or NO_TEAM
+const mark_drawings::Strips& life_bar(float full, int colour);   // full: 0 to 1; colour: of a team, or team_colours::NOBODY
 
 } // namespace aim_drawings

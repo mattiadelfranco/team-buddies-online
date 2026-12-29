@@ -8,6 +8,7 @@
 #include "game/hd/effects/aim_drawings.h"
 #include "game/hd/effects/effect_drawings.h"
 #include "game/recompiled/region.h"
+#include "shared/team_colours.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -232,7 +233,7 @@ u32 ahead_of_healer(u32 healer, ThingKind kind) {
 int colour_of_life(const InSight& whose) {
     const u32 its_unit = whose.kind == KIND_VEHICLE ? vehicle::driver(whose.thing) : whose.thing;
     const u32 its_team = its_unit ? unit::team(its_unit) : 0;
-    return its_team && team::number(its_team) < FIRST_GROUP ? (int)team::colour(its_team) : aim_drawings::NO_TEAM;
+    return its_team && team::number(its_team) < FIRST_GROUP ? (int)team::colour(its_team) : team_colours::NOBODY;
 }
 
 void add_life(const Scene& scene, const InSight& whose, Drawing& drawing) {

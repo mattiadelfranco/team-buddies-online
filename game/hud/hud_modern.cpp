@@ -126,7 +126,7 @@ static void read_team(int k, Row& r) {
     else team = last_team[k]; // between two buddies: the team it had
     if (!in_ram(team)) return;
     r.known = true;
-    r.colour = (int)(team::colour(team) & 15);
+    r.colour = (int)team::colour(team);
     r.buddies = (int)team::alive(team);
     r.health = in_ram(pl) ? std::max(0, (int)(s16)mem_read16(pl + 0x68)) : 0; // the HUD's own number
 }

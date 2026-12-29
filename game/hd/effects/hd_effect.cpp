@@ -1,5 +1,5 @@
-// hd_effect.cpp - trial of the HD look (TB_HD): the frame round a chosen crate and the shadows of figures drawn as
-// shapes of the port's own, in the place, size and time the game gives them.
+// hd_effect.cpp - trial of the HD look (TB_HD): the shadows of figures drawn as shapes of the port's own, in the place
+// and size the game gives them, and what of the game's drawing is left out because the port draws it.
 //
 // As hd_source.cpp does for the models: the game's routines that draw them are hooked (recomp/region_pal.inc), what they
 // draw and where they write it is noted, nothing is written into the game's memory. When the list goes out the game's
@@ -80,23 +80,16 @@ View view_now() {
 V3 at_pos(u32 a) { return {(float)(s16)mem_read16(a), (float)-(s16)mem_read16(a + 2), (float)(s16)mem_read16(a + 4)}; }
 float ground(float x, float z) { return -hd_ground_height(x, z); } // up is more
 
-enum Kind { CHOSEN, SHADE, LEFT_OUT, LEFT_OUT_THING };
+enum Kind { SHADE, LEFT_OUT, LEFT_OUT_THING };
 struct Fx {
     Kind kind;
     View view;
     int views;               // the view's number
     V3 at;
     float size = 0;
-    int what = 0;            // which power-up; smoke: 1 dark
-    float high = 0;
-    V3 to{};                 // where it flies; a beam: its end
-    V3 over{};               // a flag: across it
-    int step = 0;            // a shard: how long it has flown
-    int seed = 0;            // smoke: its own shape, the same as long as it lives
+    V3 to{};                 // how far it has come since the frame before
     u32 lo = 0, hi = 0;
-    float reach = 0;         // how far from its place it goes: it is drawn flat, but nothing within that is before it
     int age = 0;             // 100: in the list going out
-    u32 last = 0;            // its last packet there
 };
 std::vector<Fx> s_built, s_sent; // noted; in the list going out
 bool s_view, s_open;
@@ -388,42 +381,6 @@ void draw_mark(const View& v, V3 p, const Mark& m) {
 }
 
 // ---------------------------------------------------------------- the effects
-void draw_chosen(const Fx& f) { // round the story map's chosen crate, on the picture itself: four round corners
-    const float px = (float)gpu_display().w / 1440 * f.view.wide, py = (float)gpu_display().h / 1080; // drawn as 1440 x 1080
-    const float w = (f.to.x - f.at.x) / px, h = (f.to.y - f.at.y) / py, r = std::min({34.f, w * .25f, h * .25f}), arm = std::max(r, std::min({92.f, w * .3f, h * .3f}));
-    part(0);
-    auto line = [&](float width, Rgb c, float off) {
-        for (int k = 0; k < 4; k++) {
-            const float sx = k & 1 ? -1.f : 1.f, sy = k & 2 ? -1.f : 1.f;
-            // its middle from one end to the other, and which way is out there, both turned to the top left corner
-            struct Step { float x, y, nx, ny; };
-            std::vector<Step> way = {{0, arm, -1, 0}};
-            for (int i = 0; i <= 12; i++) { const float a = PI / 2 * (float)i / 12, u = std::cos(a), v = std::sin(a); way.push_back({r - r * u, r - r * v, -u, -v}); }
-            way.push_back({arm, 0, 0, -1});
-            auto at = [&](float x, float y) {
-                HdVertex o{};
-                o.x = (sx > 0 ? f.at.x : f.to.x) + (sx * x + off) * px; o.y = (sy > 0 ? f.at.y : f.to.y) + (sy * y + off) * py; o.w = f.high;
-                paint(o, c);
-                return o;
-            };
-            const float q = width / 2;
-            for (size_t i = 0; i + 1 < way.size(); i++) {
-                const Step &a = way[i], &b = way[i + 1];
-                const HdVertex a0 = at(a.x + a.nx * q, a.y + a.ny * q), a1 = at(a.x - a.nx * q, a.y - a.ny * q), b0 = at(b.x + b.nx * q, b.y + b.ny * q), b1 = at(b.x - b.nx * q, b.y - b.ny * q);
-                tri(a0, a1, b0); tri(a1, b1, b0);
-            }
-            for (int end = 0; end < 2; end++) for (int i = 0; i < 12; i++) {
-                auto round = [&](int n) { const float a = PI * (float)n / 12, u = q * std::cos(a), v = q * std::sin(a); return end ? at(arm + v, u) : at(u, arm + v); };
-                tri(end ? at(arm, 0) : at(0, arm), round(i), round(i + 1));
-            }
-        }
-    };
-    line(34, hex(0x0d0d0e), 0);
-    line(22, hex(0xe58a0a), 0);
-    line(17, hex(0xffd84a), -1.5f);
-    line(4, hex(0xfff3b0), -5);
-}
-std::unordered_map<u32, std::vector<int>> s_after; // which effects are drawn after a packet
 std::map<std::pair<int, int>, std::vector<Flat>> s_on_squares; // what lies on the ground, by the view and the number of the square
 
 // The shade under a unit, a crate or a shot, a little away from the light. It covers what the game's does, which lies flat on
@@ -483,7 +440,7 @@ void hd_fx_view(bool on) {
 
 // The shade under the thing at a0, a1 wide: on the ground, so it is drawn with the squares and before all that stands on them
 void hd_fx_shade(CPU* c) {
-    if (!s_view || s_open || hd_src_park_now()) return;
+    if (!s_view || s_open) return;
     const u32 thing = c->r[4];
     const V3 over = at_pos(thing), at = {over.x, ground(over.x, over.z), over.z};
     open(SHADE, at);
@@ -497,9 +454,8 @@ void hd_fx_shade(CPU* c) {
 void hd_fx_shade_end(CPU*) { if (s_open && s_now.kind == SHADE) close(); }
 
 
-// The game draws one of its effects: the port draws those from the battle's memory (scene_effects.h), so the packets are left out.
-// The story map, which is no battle's view, keeps the game's
-static void leave_out() { if (s_view && !s_open && hd_src_in_battle_view()) open(LEFT_OUT, {0, 0, 0}); }
+// The game draws one of its effects: the port draws those from the battle's memory (scene_effects.h), so the packets are left out
+static void leave_out() { if (s_view && !s_open) open(LEFT_OUT, {0, 0, 0}); }
 void hd_fx_effect(u32 effect) {
     scene_check_effect(effect);
     leave_out();
@@ -517,22 +473,6 @@ void hd_fx_effect_end(CPU*) {
 void hd_fx_mark() { leave_out(); }
 void hd_fx_mark_end(CPU*) { if (s_open && s_now.kind == LEFT_OUT) close(); }
 
-void hd_fx_chosen(u32 corners) { // ROT 800C6964, the frame round the chosen crate: the eight corners of the crate, in the world
-    if (!s_view || s_open) return;
-    const View v = view_now();
-    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f, w = 0;
-    for (u32 k = 0; k < 8; k++) {
-        HdVertex o{};
-        if (!v.place(at_pos(corners + k * 8), o)) return;
-        x0 = std::min(x0, o.x); x1 = std::max(x1, o.x); y0 = std::min(y0, o.y); y1 = std::max(y1, o.y);
-        w = o.w;
-    }
-    open(CHOSEN, {x0 - 14 * v.wide, y0 - 6, 0}); // the middle of the line; the game's own frame is 24 and 12 away
-    s_now.to = {x1 + 14 * v.wide, y1 + 6, 0};
-    s_now.high = w;
-}
-void hd_fx_chosen_end(CPU*) { if (s_open && s_now.kind == CHOSEN) close(); }
-
 // A thing that the port draws from the battle's memory (hd_src_object), whatever the game draws of it: until the next one
 void hd_fx_leave_out_thing() {
     if (s_open) close();
@@ -541,12 +481,13 @@ void hd_fx_leave_out_thing() {
 void hd_fx_thing_ends() { if (s_open && s_now.kind == LEFT_OUT_THING) close(); }
 bool hd_fx_leaves_out() { return s_open && (s_now.kind == LEFT_OUT || s_now.kind == LEFT_OUT_THING); }
 void hd_fx_next_crates_end(CPU*) { hd_fx_thing_ends(); }
+
 // ---------------------------------------------------------------- the list goes out
 void hd_fx_forget(u32 lo, u32 hi) { // the packets there are written over
     s_built.erase(std::remove_if(s_built.begin(), s_built.end(), [&](const Fx& f) { return f.lo >= lo && f.lo < hi; }), s_built.end());
 }
 void hd_fx_list() {
-    s_sent.clear(); s_after.clear(); s_on_squares.clear();
+    s_sent.clear(); s_on_squares.clear();
     s_sent.swap(s_built);
     std::sort(s_sent.begin(), s_sent.end(), [](const Fx& a, const Fx& b) { return a.lo < b.lo; });
 }
@@ -554,23 +495,12 @@ int hd_fx_packet(u32 addr) { // one of an effect's: the port draws it
     auto f = std::upper_bound(s_sent.begin(), s_sent.end(), addr, [](u32 a, const Fx& b) { return a < b.lo; });
     if (f == s_sent.begin() || addr >= (--f)->hi) return 0;
     f->age = 100;
-    f->last = addr;
     return f->views;
 }
 
-// How much nearer than its place it counts: one that is drawn flat, facing the camera, stands for something round
-float reach_of(const Fx& f) {
-    constexpr float ASLANT = 2;                // the ground it stands on is seen aslant: more of it is before the drawing than half its height
-    return ASLANT * f.size;
-}
-
 void hd_fx_sent() { // all packets are known
-    for (int i = 0; i < (int)s_sent.size(); i++) {
-        Fx& f = s_sent[(size_t)i];
-        if (f.kind == LEFT_OUT || f.kind == LEFT_OUT_THING) continue;
-        f.reach = reach_of(f);
-        if (f.age != 100) continue;
-        if (f.kind == CHOSEN) { s_after[f.last].push_back(i); continue; }
+    for (const Fx& f : s_sent) {
+        if (f.kind != SHADE || f.age != 100) continue;
         s_flat.clear();
         s_lay = true;
         draw_shade(f);
@@ -585,8 +515,6 @@ void hd_fx_sent() { // all packets are known
     }
     for (Fx& f : s_sent) if (f.age != 100 && ++f.age <= 2) s_built.push_back(f); // of the next list, built meanwhile, or never sent
 }
-
-bool hd_fx_due(u32 addr) { return !s_after.empty() && s_after.count(addr); }
 
 const HdShown& hd_fx_solid(int which) { return s_solids[(size_t)which]; }
 
@@ -631,20 +559,5 @@ bool hd_fx_lies_on(int view, int square) { return !s_on_squares.empty() && s_on_
 const std::vector<HdEffectPart>& hd_fx_on_square(int view, int square, const HdVertex*& v, const HdVertex*& was) {
     parts_begin();
     if (const auto pieces = s_on_squares.find({view, square}); pieces != s_on_squares.end()) draw_pieces(pieces->second);
-    return parts_made(v, was);
-}
-
-const std::vector<HdEffectPart>& hd_fx_draw(u32 addr, const HdVertex*& v, const HdVertex*& was) {
-    parts_begin();
-    if (const auto due = s_after.find(addr); due != s_after.end())
-        for (int which : due->second) {
-            const Fx& f = s_sent[(size_t)which];
-            const size_t drawn = s_out.size();
-            switch (f.kind) {
-            case CHOSEN: draw_chosen(f); break;
-            case SHADE: case LEFT_OUT: case LEFT_OUT_THING: break;
-            }
-            for (size_t i = drawn; i < s_out.size(); i++) s_out[i].w = std::max(s_out[i].w - f.reach / 4096, s_out[i].w / 4);
-        }
     return parts_made(v, was);
 }

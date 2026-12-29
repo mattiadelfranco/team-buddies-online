@@ -913,14 +913,13 @@ void draw(const Frame& A, const Frame& B, float t) {
     const float iy = hd_ink() * dd.h / 240.f;
     const float ix = iy * dd.w * 3 / (dd.h * 4.f) * (g_gpu_widescreen_hack ? g_gpu_widescreen_q16 / 65536.f : 1.f);
     auto ink = [&](const Prim& b, const GpuDrawState& st) {
-        if (!b.st.hd_line) return;
         VertexF v[4];
         for (int k = 0; k < b.n; k++) {
             float mx, my;
             move(b.dx[k], b.dy[k], mx, my);
             v[k] = VertexF{b.v[k].x + b.v[k].px + mx + dx, b.v[k].y + b.v[k].py + my + dy, 0, 0, 0, 0, 0, b.v[k].pw};
         }
-        if (!too_big(b.v[0], b.v[1], b.v[2])) g_renderer->hd_ink(v, b.n, ix, iy, st, b.st.hd_line);
+        if (!too_big(b.v[0], b.v[1], b.v[2])) g_renderer->hd_ink(v, b.n, ix, iy, st);
     };
     size_t extra = 0;
     for (const Prim& b : B.prims) {
