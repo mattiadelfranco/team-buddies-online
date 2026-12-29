@@ -17,12 +17,11 @@
     PHYSICS(0x80081BE0u, body_make_single),
     PHYSICS(0x80081BE8u, bodies_follow),
     PHYSICS(0x80081CDCu, bodies_follow_turned),
-    // the bodies of the level's houses, made from their meshes (physics_level.cpp). ENG 80081568 and 8007CC04 are parts of these
+    // the bodies of the level's houses, made from their meshes (physics_level.cpp). ENG 80081568, 80081598 and 8007CC04 are parts of these
     PHYSICS(0x80081480u, level_bodies_begin),
     PHYSICS(0x8008152Cu, level_bodies_shrink),
     PHYSICS(0x80081508u, body_of_level),
     PHYSICS(0x8007CBDCu, body_end),
-    PHYSICS(0x80081598u, name_within),
     PHYSICS(0x800815E8u, body_of_mesh),
     // whether two bodies touch, by their shapes (physics_touch.cpp, physics_touch_boxes.cpp, physics_touch_line.cpp)
     PHYSICS(0x8007CC2Cu, ball_and_ball),
