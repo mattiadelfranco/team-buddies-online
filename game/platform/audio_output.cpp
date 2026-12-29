@@ -3,6 +3,7 @@
 // The device can go and come back, a headset for one: SDL goes on with the system's own choice by itself, and when there is
 // none at all this looks for one again every two seconds.
 #include "platform_common.h"
+#include "game/battle/sounds/heard.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cstdlib>
@@ -21,7 +22,7 @@ bool open_stream() {
     // the device's own buffer: 512 frames (12 ms) instead of SDL's 1024 at 44.1 kHz (the environment's
     // SDL_AUDIO_DEVICE_SAMPLE_FRAMES still wins)
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");
-    const SDL_AudioSpec spec = {SDL_AUDIO_S16, EARS, SPU_RATE};
+    const SDL_AudioSpec spec = {SDL_AUDIO_S16, EARS, SOUND_RATE};
     s_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
     if (!s_stream) return false;
     s_speed = 1.0;
