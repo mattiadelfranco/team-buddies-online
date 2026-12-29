@@ -97,6 +97,7 @@ struct Settings {
     int launcher_width = 0, launcher_height = 0; // the launcher's window as it was left, 0: its own size
     bool launcher_maximized = false;
     bool launcher_music = true; // the launcher plays its song (its title bar's button)
+    int launcher_music_volume = 50; // percent, 0-100: how loud, whatever the game's volume (its title bar's slider)
     std::string weapon_set;    // the weapon sets that are on (.tbweapons files, separated by ;: weapon_set.h); empty: the game's own
     std::string buddy_pack;    // a Buddy pack's file (.tbbuddy, buddy_pack.h): animations for the HD look; empty: the port's own Buddies
     std::string update_skip;   // a release's tag the launcher's update pop-up was told to skip ("v0.3.0")

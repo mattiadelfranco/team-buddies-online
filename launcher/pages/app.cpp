@@ -461,8 +461,7 @@ static bool s_music_ready; // the window is up: opening the sound device must no
 static void music_follow() {
     if (!s_music_ready) return;
     const bool game = s_game && (!s_room || s_rv.playing);
-    music_want(g_settings.launcher_music && !game,
-               0.5f * std::min(g_settings.volume, 100) / 100); // the game's own level is for a game
+    music_want(g_settings.launcher_music && !game, g_settings.launcher_music_volume / 100.0f);
 }
 
 // The Discord status (shared/discord_ipc.h) while the launcher shows; while a game does, it is the game's own (game/app/discord.cpp),
@@ -572,11 +571,13 @@ static void game_exited(int code) {
     const bool story_hd = g_settings.story_hd;
     const int story_renderer = g_settings.story_renderer;
     const bool music = g_settings.launcher_music;
+    const int music_volume = g_settings.launcher_music_volume;
     const int language = g_settings.language;
     settings_load(s_ini); // the game saves hotkey changes (F2-F11) on exit
-    if (g_settings.launcher_music != music || g_settings.language != language || g_settings.story_hd != story_hd ||
-        g_settings.story_renderer != story_renderer) { // switched while the game was open: it wrote them as they were
+    if (g_settings.launcher_music != music || g_settings.launcher_music_volume != music_volume || g_settings.language != language ||
+        g_settings.story_hd != story_hd || g_settings.story_renderer != story_renderer) { // switched while the game was open: it wrote them as they were
         g_settings.launcher_music = music;
+        g_settings.launcher_music_volume = music_volume;
         g_settings.language = language;
         g_settings.story_hd = story_hd;
         g_settings.story_renderer = story_renderer;
@@ -794,7 +795,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_DLG = 900, ID_DLG_SKIP, ID_DLG_LATER, ID_DLG_UPDATE, ID_DLG_NOTES, // the update pop-up
     // 920 to 923: graphics_notice.cpp; 930 and 931: disc_question.cpp
     ID_BACK_ASK = 924, ID_BACK_ASK_YES, ID_BACK_ASK_NO, // the pop-up that asks whether to go back to the match
-    ID_HD = 910, ID_ROOM_TAB = 912, ID_MAX = 916, ID_MUSIC,                                                          // the footer's HD switch, the story's
+    ID_HD = 910, ID_ROOM_TAB = 912, ID_MAX = 916, ID_MUSIC, ID_MUSIC_VOLUME,                                                          // the footer's HD switch, the story's
 };
 
 static float content_w() { return std::min(ui::W - kNavW - 80, 980.0f); } // on a large window: a column in the middle
@@ -970,22 +971,35 @@ static void nav() {
     update_panel();
 }
 
+// The launcher's song: a switch, and beside it how loud. At 0% it is off as well: the switch brings the usual volume back
+static void music_controls(Rc r) {
+    using namespace ui;
+    Settings& s = g_settings;
+    const bool on = s.launcher_music && s.launcher_music_volume > 0;
+    const Rc sw = {r.x, r.y, 36, r.h}, track = {sw.r() + 12, r.y, 84, r.h};
+    fill(r, 0x99000820, r.h / 2); // dark enough for white on every ground
+    state_layer(sw, ID_MUSIC, 0xFFFFFFFF, r.h / 2);
+    icon(on ? ic::sound : ic::sound_off, {sw.x + 7, sw.y, 24, sw.h}, 0xFFFFFFFF);
+    if (clicked(ID_MUSIC, sw)) {
+        s.launcher_music = !on;
+        if (s.launcher_music_volume == 0) s.launcher_music_volume = Settings{}.launcher_music_volume;
+        save();
+        request_frame();
+    }
+    static bool moved; // since the last save: one write per drag
+    if (slider(ID_MUSIC_VOLUME, track, s.launcher_music_volume, 0, 100)) {
+        s.launcher_music = moved = true; // who moves it wants to hear it
+        request_frame();
+    }
+    if (moved && !held(ID_MUSIC_VOLUME)) { moved = false; save(); }
+    text(std::to_wstring(s.launcher_music_volume) + L"%", {track.r() + 12, r.y, r.r() - track.r() - 22, r.h}, F_LABEL,
+         on ? 0xFFFFFFFF : 0xB3FFFFFF, A_RIGHT);
+}
+
 static void title_bar() {
     using namespace ui;
     look::use_ground();
-    if (music_can()) { // the song's switch; none on a PC without sound
-        const bool on = g_settings.launcher_music;
-        const Rc r = {W - winsize::kTitleButtons + 4, 6, 112, 30};
-        fill(r, 0x99000820, 15); // dark enough for white on every ground
-        state_layer(r, ID_MUSIC, 0xFFFFFFFF, 15);
-        icon(on ? ic::sound : ic::sound_off, {r.x + 8, r.y, 24, r.h}, 0xFFFFFFFF);
-        text(on ? T(L"Music on") : T(L"Music off"), {r.x + 36, r.y, r.w - 38, r.h}, F_LABEL, 0xFFFFFFFF);
-        if (clicked(ID_MUSIC, r)) {
-            g_settings.launcher_music = !on;
-            save();
-            request_frame();
-        }
-    }
+    if (music_can()) music_controls({W - winsize::kTitleButtons + 4, 6, 196, 30}); // none on a PC without sound
     if (icon_button(ID_MIN, {W - 144, 0, 48, 40}, ic::minimize, kInk)) plat::minimize();
     if (icon_button(ID_MAX, {W - 96, 0, 48, 40}, plat::maximized() ? ic::restore : ic::maximize, kInk)) plat::maximize();
     if (icon_button(ID_CLOSE, {W - 48, 0, 48, 40}, ic::close, 0xFFC42B1C)) plat::close();
@@ -3732,7 +3746,7 @@ static void page_room() {
     // what the room is; online, what everyone in here runs too: a friend who can't come in compares it with theirs
     look::use_ground();
     const std::wstring kind = v.solo ? T(L"On this PC, no internet needed") : (v.quick ? T(L"Quick Match") : v.host ? T(L"Your room") : T(L"Waiting room")) + (L"  \u00B7  " + about_line(my_about()));
-    text(kind, {cx, 22, cw - 140, 20}, F_LABEL, col::on_surface_variant);
+    text(kind, {cx, 22, W - winsize::kTitleButtons - cx, 20}, F_LABEL, col::on_surface_variant);
     const std::wstring title = v.solo ? T(L"Offline Battle") : room_goes_back(v) ? T(L"Back to the match") : v.quick ? T(L"Quick Match") : !code.empty() ? T(L"Room ") + code : room_no_server(v) ? T(L"Room without a code") : T(L"No code yet");
     text(title, {cx, 42, cw - 120 - (picks ? 180 : 0), 44}, F_HEADLINE, col::on_surface);
     text_fit(room_status(v), {cx, 82, cw - 12 - 112 - (picks ? 180 : 0), 24}, F_BODY, bad ? col::error : col::on_surface_variant);
