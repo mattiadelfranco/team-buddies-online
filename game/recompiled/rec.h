@@ -185,38 +185,6 @@ REC_API u32 gte_read_ctrl(u32 reg);
 REC_API void gte_write_ctrl(u32 reg, u32 v);
 REC_API void gte_command(u32 op);
 
-// ------------------------------------------------------------------ what the whole numbers lose (PGXP)
-// The GTE rounds what it works out (a model's place before the camera) to whole units; gte.cpp also works out what was lost. That
-// travels with the rounded word: every 32-bit word of RAM and the scratchpad may have a note (PgxpFine), and a register
-// remembers the address its value was loaded from. A store copies the note when the value is still the one noted, and
-// drops the note otherwise. The notes are never read by the game: nothing emulated changes.
-// value: the word noted; gen: 0 = no note; dx: what the number lost, dy: the same of its upper half
-struct PgxpFine { u32 value, gen; float dx, dy; };
-// FINE_GTE + 4n: the GTE's data register n, as an address; FINE_GTE + 128 + 4n: its control register n
-constexpr u32 FINE_WORDS = (RAM_BYTES >> 2) + 1024, FINE_GTE = 0x1F800800;
-REC_API extern PgxpFine* g_fine_page[FINE_WORDS >> 10];
-REC_API extern u32 g_fine_src[32];
-REC_API void fine_put(u32 slot, const PgxpFine& f);
-static inline u32 fine_slot(u32 a) {
-    const u32 p = a & 0x1FFFFFFF;
-    if (p < RAM_BYTES) return p >> 2;
-    if ((p & 0xFFFFF000) == 0x1F800000) return (RAM_BYTES >> 2) + ((p & 0xFFF) >> 2);
-    return FINE_WORDS;
-}
-static inline const PgxpFine* fine_at(u32 a, u32 v) {
-    const u32 s = fine_slot(a);
-    if (s >= FINE_WORDS) return nullptr;
-    const PgxpFine* pg = g_fine_page[s >> 10];
-    return pg && pg[s & 1023].gen && pg[s & 1023].value == v ? pg + (s & 1023) : nullptr;
-}
-// the value v, which came from the address src, was stored at a
-static inline void fine_copy(u32 a, u32 src, u32 v) {
-    const u32 d = fine_slot(a);
-    if (d >= FINE_WORDS) return;
-    if (const PgxpFine* f = fine_at(src, v)) { fine_put(d, *f); return; }
-    if (PgxpFine* pg = g_fine_page[d >> 10]) pg[d & 1023].gen = 0;
-}
-
 int rt_language();   // the one the game runs in: 0 English, 1 Italian, 2 Spanish (platform_common.cpp)
 
 // ------------------------------------------------------------------ control flow
@@ -258,9 +226,9 @@ extern const int g_rec_image_count;
 #endif
 // what the library gives the program (recomp/module/module.cpp). abi: MODULE_ABI, raised when this header changes in a
 // way that code recompiled before cannot follow; region: MODULE_REGION, which both must share
-// 2: the code carries the notes on fine screen positions (fine_copy, g_fine_src); without them nothing is the 3D world's
 // 3: only the console's libraries are in it, and nothing in it asks which routines are ours
-const u32 MODULE_ABI = 3;
+// 4: it notes nothing any more of what the 3D world's numbers lost
+const u32 MODULE_ABI = 4;
 #define MODULE_REGION "region_pal.inc"
 struct RecModule {
     u32 abi;

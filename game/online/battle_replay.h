@@ -31,7 +31,7 @@ public:
 
 private:
     static const u32 PLACES = ROLLBACK_MOST_STEPS + 1;
-    struct Kept { bool used = false; u32 step = 0; std::vector<u8> bytes, coprocessor; };
+    struct Kept { bool used = false; u32 step = 0; std::vector<u8> bytes; };
     Kept kept_[PLACES];                         // by step % PLACES
     HeardSounds heard_ = {};
 };
