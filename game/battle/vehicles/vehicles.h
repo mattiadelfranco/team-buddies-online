@@ -83,7 +83,7 @@ void end_as(CPU* c, u32 its_routines, u32 routine);
 // How much life a vehicle takes from what it runs into, while it says that it rams (vehicle::ramming): when it blows up, and
 // where a walker sets its foot down. It never hits anything else (vehicles_step.cpp)
 u32 harm_of_ramming(u32 the_vehicle);
-void play_engine(CPU* c, u32 the_vehicle, s32 effort);   // its engine is heard working so hard, of 4096 (vehicles_step.cpp)
+void play_engine(u32 the_vehicle, s32 effort);   // its engine is heard working so hard, of 4096 (vehicles_step.cpp)
 
 // ---- what the engine or the brake does to the wheels, from what the driver asks for and how fast it goes (vehicles_drive.cpp)
 constexpr u32 SPEED_SHIFT = 6;                   // a speed is in 64ths of what the types say
