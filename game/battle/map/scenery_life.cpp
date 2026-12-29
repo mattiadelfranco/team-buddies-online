@@ -60,7 +60,7 @@ void end(CPU* c, u32 one) {
     clear_flag(thing::body_flags, one, thing::IN_BATTLE);
     thing::routines.set(one, ROUTINES_OF_SCENERY);
     leave_battle(c, one);
-    lists::end_thing(c, one, false);
+    lists::end_thing(c, one);
 }
 
 u32 sort_of(u32 one) {

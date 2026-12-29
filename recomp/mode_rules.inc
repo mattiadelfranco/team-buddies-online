@@ -20,6 +20,8 @@
     {"GAME", 0x800F09E0u, "if (rules_are_ours()) { mode_ending(c); return; }"},
     // a turn of the match, which the rules are a part of (game/battle/match/match_turn.cpp)
     {"ENG", 0x800A512Cu, "if (ours(OURS_TURN)) { c->r[2] = match_turn(c); return; }"},
+    // the pads the battle goes on with after a pause (game/battle/input/battle_pads.cpp)
+    {"SYS", 0x80041BE4u, "if (ours(OURS_TURN)) { battle_pads_begin(c); return; }"},
     // what a level says of the ways on its map (game/battle/map/level_ways.cpp). ENG 800821A4 and 80082D08 are parts of these that nothing
     // else calls.
 #define RULES(module, address, mine) {module, address, "if (ours_run(c, OURS_RULES, " #address ", " #mine ")) return;"}

@@ -81,7 +81,7 @@ void end(CPU* c, u32 the_weapon, bool free_its_place) {
     stop_drawing(the_weapon);
     weapon::owner.set(the_weapon, 0);
     lists::take_out_of_battle(c, the_weapon);
-    lists::end_thing(c, the_weapon, false);
+    lists::end_thing(c, the_weapon);
     if (free_its_place) give_back_place(the_weapon);
 }
 

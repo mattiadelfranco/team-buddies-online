@@ -19,7 +19,7 @@ void senses_ready(CPU* c);                      // the level's tables are read: 
 // ---- its beginning and its end
 u32 mind_make(u32 of_mind);                     // of no unit yet, without orders. -> the same
 void mind_start(u32 of_mind, u32 buddy);        // that unit's mind begins, with nothing to do
-void mind_end(CPU* c, u32 of_mind, bool free_memory);   // its unit is gone
+void mind_end(CPU* c, u32 of_mind);   // its unit is gone
 
 // ---- what it does
 void think(CPU* c, u32 of_mind);                // one thought: it may choose another order, and carries on with the one it has

@@ -35,11 +35,11 @@ static Patch k_patches[] = {
     {"ENG", 0x80073FE4u, nullptr, "weapon_set_toys(c);"},   // TOYS.BIN (a0) with a weapon set's toys
     // the teams' first units: a copy with a row for every team, which has a base for each (also on Battle Hill
     // online with 3 or 4 teams: six_hill, set at the level's objects by six_hill_level)
-    {"ENG", 0x8007113Cu, nullptr, "if (g_six) six_perm(c);"},
+    {"ENG", 0x8007113Cu, nullptr, "if (g_six) c->r[21] = 0;"},
     // online, every battle: the order in which the teams get the bases (six.cpp: bases_online); 8006EC18 is on the way
     // of every battle type, 8006ED48 after the loop over the teams
-    {"ENG", 0x80071144u, nullptr, "if (netplay_active() || pack_fixed_starts()) bases_online(c);"},
-    {"ENG", 0x80071274u, nullptr, "if (netplay_active()) bases_online_end(c);"},
+    {"ENG", 0x80071144u, nullptr, "if (netplay_active() || pack_fixed_starts()) c->r[21] = bases_online(c->r[21]);"},
+    {"ENG", 0x80071274u, nullptr, "if (netplay_active()) bases_online_end();"},
     // the count of player teams at a battle's start
     {"ENG", 0x800A49B8u, "0x2u", "(g_six ? 0x6u : 0x2u)"},
     {"ENG", 0x800A49D0u, "mem_write32(", "if (!g_six) mem_write32("},
@@ -50,7 +50,6 @@ static Patch k_patches[] = {
     {"ENG", 0x8007A8F4u, "< 4)", "< (g_six ? 6 : 4))"},
     {"ENG", 0x8007A970u, "< 4)", "< (g_six ? 6 : 4))"},
     // pads
-    {"SYS", 0x800417A4u, "c->r[2] =", "if (g_six) six_pads(); c->r[2] ="},
     // the options of a player (button layout, vibration, cameras): players 5 and 6 have their own copy
     {"SYS", 0x80043708u, "c->r[2] + 12u", "c->r[2] + 12u + (g_six ? six_options(c->r[4]) : 0u)"},
     {"SYS", 0x80043568u, nullptr, "if (g_six) six_options_init();"},
@@ -250,7 +249,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80079260u, "if (ours_run(c, OURS_AI, 0x80079260u, ai_empty_square)) return;"},
     {"ENG", 0x80079370u, "if (ours_run(c, OURS_AI, 0x80079370u, ai_choose_square)) return;"},
     {"ENG", 0x8007057Cu, "if (g_six) six_crates(c);"},
-    {"ENG", 0x8007075Cu, "if (g_six) six_before_spawn(c);"},
+    {"ENG", 0x8007075Cu, "if (g_six) six_before_spawn();"},
     // the battle's code is in memory: the lists of units are made (a0 1) or unmade (0), here and nowhere else
     {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
     // a battle's words (hd_words.cpp): a text; who writes them, in a view or on the whole screen
