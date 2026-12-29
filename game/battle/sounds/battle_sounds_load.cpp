@@ -27,6 +27,9 @@
 namespace {
 
 using maths::random_number;
+using sounds::LOADED_COUNT;
+using sounds::LOADED_MOST;
+using sounds::loaded_count;
 
 // ---------------------------------------------------------------- what is marked, and the sounds that are loaded
 
@@ -47,11 +50,6 @@ public:
 private:
     std::vector<bool> marked_;
 };
-
-const u32 LOADED_COUNT = ra(0x8004A630u);            // u16: how many sounds have been loaded, the number of the next one
-constexpr u32 LOADED_MOST = 100;
-
-u32 loaded_count() { return mem_read16(LOADED_COUNT); }
 
 void forget_loaded_sounds() {
     sounds_silence();
