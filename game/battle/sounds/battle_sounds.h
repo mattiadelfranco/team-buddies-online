@@ -1,7 +1,7 @@
 // battle_sounds.h - what the rules of a battle ask to be heard: sounds, voices, the sounds of weapons.
 //
 // A sound that is asked for gets one of the 24 places of the list (game_records.h, played_sound) and begins with the next
-// step of the battle (sound_steps.cpp). Its address is the answer, 0 when it is not heard: the battle did not load it, no
+// step of the battle (sound_steps.cpp). Its address is the answer, 0 when it is not heard: there is no such sound, no
 // place is free, or the battle is decided. Nothing here asks the machine anything, so every machine of an online battle has
 // the same list.
 //
@@ -36,10 +36,6 @@ u32 people_of_colour(u32 colour);
 // What who fires a type of shot says of a hit (shot_type::voice)
 u32 voice_of_shot(u32 type);
 
-void load();                                         // those this battle needs. None is being played yet
-void unload();                                       // a battle is left, and its sounds are not needed any more
-
-// A sound by its number in the list of all that the battle loaded (loaded_sound), with the loudness it has in the end
-u32 play_loaded(s32 number, u32 position, s16 loudness);
+void begin_battle();                                 // nothing is being played, and no one has said anything
 
 }

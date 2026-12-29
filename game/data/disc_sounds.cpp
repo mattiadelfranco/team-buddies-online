@@ -1,7 +1,6 @@
 // disc_sounds.cpp - see disc_sounds.h. Of a WAV file only what converter/wav.cpp writes is read.
 #include "disc_sounds.h"
 #include "disc_files.h"
-#include "own_sounds.h"
 #include "converter/game_data.h"
 #include "game/console/psx.h"
 #include <map>
@@ -37,19 +36,19 @@ DiscSound read_sound(const std::vector<u8>& bytes) {
 
 namespace {
 
-// The list has a line for each sound: its file, its place there, its bytes
-std::map<u32, std::vector<u32>> read_list() {
+// The list has a line for each sound: its file, its place there, its bytes on the console -> how many each file has
+std::map<u32, u32> read_list() {
+    std::map<u32, u32> count;
+    if (path_of_converted(game_data::SOUND_LIST).empty()) return count;
     const std::vector<u8> bytes = converted_file(game_data::SOUND_LIST);
     std::istringstream lines(std::string(bytes.begin(), bytes.end()));
-    std::map<u32, std::vector<u32>> list;
-    for (u32 file, place, size; lines >> file >> place >> size;) list[file].push_back(size);   // in the order of their places
-    return list;
+    for (u32 file, place, size; lines >> file >> place >> size;) count[file]++;
+    return count;
 }
 
 }  // namespace
 
 std::shared_ptr<const DiscSound> disc_sound(u32 file, u32 place) {
-    if (std::shared_ptr<const DiscSound> own = own_sounds::in_place_of(file, place)) return own;
     std::shared_ptr<const DiscSound>& kept = s_kept[{file, place}];
     if (!kept) kept = std::make_shared<const DiscSound>(read_sound(converted_file(game_data::sound_name(file, place))));
     return kept;
@@ -57,7 +56,8 @@ std::shared_ptr<const DiscSound> disc_sound(u32 file, u32 place) {
 
 void forget_disc_sounds() { s_kept.clear(); }
 
-const std::vector<u32>& console_bytes_of_sounds(u32 file) {
-    static std::map<u32, std::vector<u32>> list = read_list();
-    return list[file];
+u32 disc_sounds_in(u32 file) {
+    static const std::map<u32, u32> count = read_list();
+    const auto found = count.find(file);
+    return found == count.end() ? 0 : found->second;
 }
