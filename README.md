@@ -46,7 +46,7 @@ teams' doors.
 ## Play in three steps
 
 1. **Download** the one file for your system and open it. There is nothing to install.
-2. **Choose your disc's `.cue`.** The launcher makes the game from it, once; it takes a few minutes at most.
+2. **Choose your disc's `.cue`.** The launcher makes the game from it, once; it takes less than a minute on most computers.
 3. **Pick a battle**: Online, Offline Battle, or the original story.
 
 | | What you need |

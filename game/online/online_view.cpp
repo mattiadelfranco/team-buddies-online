@@ -144,7 +144,6 @@ void view_match_step() {
     bench_step();
     pad_tape_step();
     routine_test_step();
-    calculations_test_step();
     if (step_log()) log_step();
     if (netplay_active()) series_step();
     // six players without a session (six.cpp's test harness): one view on screen as online

@@ -17,6 +17,8 @@ struct Pile {
     u32 marks;                                    // marked_end
 };
 constexpr u32 MOST_BLOCKS_BELOW = 512, MOST_BLOCKS_ABOVE = 64, MOST_MARKS = 16;
+// What is known of its blocks and marks is in the port's part of the memory
+constexpr u32 STORAGE_LISTS = PORT_RAM + 0x75400, STORAGE_LISTS_BYTES = 0x1600;
 constexpr u32 BLOCKS_BELOW = STORAGE_LISTS, BLOCKS_ABOVE = BLOCKS_BELOW + MOST_BLOCKS_BELOW * storage_block::SIZE;
 constexpr u32 MARKS_BELOW = BLOCKS_ABOVE + MOST_BLOCKS_ABOVE * storage_block::SIZE, MARKS_ABOVE = MARKS_BELOW + MOST_MARKS * marked_end::SIZE;
 static_assert(MARKS_ABOVE + MOST_MARKS * marked_end::SIZE <= STORAGE_LISTS + STORAGE_LISTS_BYTES, "the lists have no room");
@@ -127,44 +129,3 @@ void back_to_mark(End end) {
 }
 
 } // namespace battle_storage
-
-// ---------------------------------------------------------------- for the game's own routines
-// Those that still read files, pictures and sounds, and the menus, come here in place of the game's
-namespace {
-
-using battle_storage::End;
-
-constexpr u32 ONE_END = 0xFF;                     // they look at so much of the argument that says which end,
-constexpr u32 FROM_THE_TOP = 1;                   // where this bit is the end,
-constexpr u32 WHOLE_ADDRESS = 2;                  // and this one asks for an address with its highest bit
-
-// Which end, when a routine takes no other number than 0 or 1
-template <class Do> void at_end(u32 which, Do&& act) {
-    if ((which & ONE_END) <= FROM_THE_TOP) act((End)(which & ONE_END));
-}
-
-} // namespace
-
-// SYS 8003D3B4 ()
-void storage_begin(CPU*) { battle_storage::begin(); }
-
-// SYS 8003D44C (bytes, which end, a name that no one reads) -> the memory, 0 none
-void storage_take(CPU* c) {
-    const u32 which = c->r[5], address = battle_storage::take(c->r[4], (End)(which & FROM_THE_TOP));
-    c->r[2] = address && which & WHOLE_ADDRESS ? address | 0x80000000u : address;
-}
-
-// SYS 8003D5C4 (memory, which end)
-void storage_give_back(CPU* c) {
-    at_end(c->r[5], [&](End end) { battle_storage::give_back(c->r[4], end); });
-}
-
-// SYS 8003D68C (the last memory from below, bytes)
-void storage_keep_of_last(CPU* c) { battle_storage::keep_of_last(c->r[5]); }
-
-// SYS 8003D6FC (the last memory from above, where it begins now)
-void storage_begin_last_at(CPU* c) { battle_storage::begin_last_at(c->r[5]); }
-
-// SYS 8003D754 and 8003D7B4 (which end)
-void storage_mark(CPU* c) { at_end(c->r[4], battle_storage::mark); }
-void storage_back_to_mark(CPU* c) { at_end(c->r[4], battle_storage::back_to_mark); }
