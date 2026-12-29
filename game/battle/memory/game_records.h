@@ -1590,7 +1590,7 @@ inline constexpr Fields<s16> pictures{200, 4};
 }
 // The same in the level's file
 namespace ground_animation_row {
-inline constexpr Field<u32> left{0}, near{4};     // its first column and row of the map, counted from the other end of z,
+inline constexpr Field<u32> left{0}, bottom{4};     // its first column and row of the map, counted from the other end of z,
 inline constexpr Field<u32> wide{8}, deep{12};    // and how many squares it is
 inline constexpr Fields<u32> pictures{16, 4};
 }

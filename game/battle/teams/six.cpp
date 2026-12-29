@@ -19,7 +19,7 @@
 // levels with that many, and no base is added; adding them (homes, the map variants) is left to the test harness below.
 // g_six must not change while a match runs: it is set at the machine reset that starts or ends an online session
 // (six_session), on with 5 or 6 players, or a battle on this PC with 5 to 12 teams, 1 to 4 players and computer teams
-// (six_offline, battle_start.cpp quick_resolve): there the players, their views and pads stay the game's own (s_mixed).
+// (six_offline, offline_battle.cpp quick_resolve): there the players, their views and pads stay the game's own (s_mixed).
 // Online with 2 to 4 players and computer teams, 5 to 12 teams in all, it is the same battle, but no reset lies before
 // the match: every machine turns g_six on as it begins, and off when it is over (six_online_teams).
 // With 5 or 6 players online: their pads are in a second multitap in port 2 (sio.cpp), pad slots 4 and 5.
@@ -73,7 +73,7 @@ const u32 MATCH_STEP = ra(0x800BDF98u);   // how many steps of the battle there 
 const u32 OBJECTS = ra(0x800BB40Cu), OBJECT_COUNT = ra(0x800BE000u), OBJECT_SIZE = 244, SECTIONS = ra(0x800BE004u), RECORDS = 0x8000C000u;
 const u32 HEIGHTS = ra(0x800BB3E4u);   // the ground's vertices: 65 x 65, 8 bytes each, s16 +0 height
 const u32 UNITS = ra(0x8010C230u);   // the list of units (buddies and ghosts): u32 +4 in use
-int s_team_max = 0, s_team_max_map = -1;   // battle_pick: 0 none
+int s_team_max = 0;   // battle_pick: 0 none
 const u32 GHOSTS = ra(0x8004AA6Cu);  // the battle's GHOSTS (a Death Match's lives, 0 = OFF), as BATTLE SELECT's START set it
 const u32 ZONES = 0x8000C400u, ZONES_SIZE = 0x800, CRATES = 0x8000CC00u, CRATES_ROW = 40, MAX_ZONES = 16;
 const int PAD_OF[6] = {0, 4, 1, 2, 3, 5};   // test harness: player -> pad slot (players 1 and 2 keep the real pads)
@@ -363,7 +363,7 @@ void six_session(int players) {
     if (s_session) plog("six: a session of %d players\n", s_session);
 }
 
-// battle_start.cpp, a battle on this PC with more teams than the game has (0: it is over), before the machine
+// offline_battle.cpp, a battle on this PC with more teams than the game has (0: it is over), before the machine
 // reset that comes with it
 void six_offline(int teams) {
     s_mixed_next = more_than_the_game_has(teams) ? teams : 0;
@@ -372,20 +372,13 @@ void six_offline(int teams) {
 
 int six_mixed_teams() { return s_mixed; }
 
-// The next battle, on BATTLE SELECT's map `map`, has `teams` teams of at most `most` buddies (0: the map's own), and the
-// extended limits or not: a battle of many buddies has them anyway (tbmap.h).
-// Both count while that map is picked. Online every machine does this on the same frame.
-void battle_pick(int map, int teams, int most, bool more) {
+// battle_start.cpp: the battle that begins has `teams` teams of at most `most` buddies (0: the map's own), and the extended
+// limits or not: a battle of many buddies has them anyway (tbmap.h). Online every machine does it on the same frame.
+void battle_pick(int teams, int most, bool more) {
     s_team_max = tbmap::members_allowed(most) ? most : 0;
-    s_team_max_map = map;
     more |= tbmap::needs_extended_limits(teams, std::max(s_team_max, tbmap::FEWEST_MEMBERS));
     if (more && !g_battle_more) plog("six: the next battle has the extended limits\n");
     g_battle_more = more;
-}
-void battle_menu(int map) {
-    if (map == s_team_max_map) return;
-    s_team_max = 0;
-    g_battle_more = 0;
 }
 // GAME 800E4230: the battle's lists of units are about to be made (1), or unmade (0) where they were made
 void team_max_battle(u32 begins) {

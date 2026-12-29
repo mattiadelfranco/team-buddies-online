@@ -1126,6 +1126,7 @@ int cd_map_pictures(const std::string& dir) {
     return n;
 }
 
+int cd_made_from(u32 file) { return is_extra(file) ? (int)EXTRA_AS : -1; }
 const tbmap::Map* cd_custom_level(u32 file) { const Pack* p = pack_of(file); return p ? &p->map : nullptr; }
 std::string cd_pack_id(u32 file) { const Pack* p = pack_of(file); return p ? p->map.id : ""; }
 // a file of the disc copied as it is to path (streamed: BUDDIES.DAT is ~190 MB); false if it is not there or cannot be

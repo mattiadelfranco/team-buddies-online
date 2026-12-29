@@ -23,6 +23,7 @@ void hd_counters(VecPic& p, float u, const HdCounter* c, int n);
 void hd_timer(VecPic& p, float u, const std::string& text);
 void hd_menu_button(VecPic& p, float u, bool hot);
 void hd_name(VecPic& p, float u, const std::string& name, u32 colour);
+std::string latin1(const char* utf8); // hud_modern.cpp: a nickname as the letters of the port's font
 
 struct HdRow { std::string name, ping; u32 name_rgb, ping_rgb; int team, health, buddies; bool out; }; // health < 0: not shown
 void hd_players(VecPic& p, float u, const std::vector<HdRow>& rows);
