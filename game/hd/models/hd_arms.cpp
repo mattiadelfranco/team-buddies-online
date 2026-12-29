@@ -39,7 +39,6 @@ struct Arm {
     bool halo = false;                      // a white line around the black one
     bool world = false;                     // a base of one world: a team's look has how much of its colour in `r`, the others take the surroundings' tone
     HdArm when = HdArm::AMID;
-    float under[4] = {}, hood[4] = {};      // LAST: the plane of its underside, looking down; that between the seat and what is in front of it
     std::vector<Look> looks; std::vector<Corner> corners; std::vector<Face> faces; std::vector<Node> nodes; std::vector<u16> index;
     size_t laid = 0;                        // of a round one: from here on they lie on its top
     size_t collar = 0;                      // of a round one: the faces from here on go around what stands on it, the near half after that
@@ -66,9 +65,8 @@ bool read(Reader& r, Arm& a) {
     a.hash = r.get<u32>(); a.at = r.get<u16>();
     for (char& c : a.tag) c = r.get<char>();
     const u16 flags = r.get<u16>();
-    a.halo = flags & 1; a.world = flags & 16; a.loose = flags & 32; a.when = flags & 2 ? HdArm::BELT : flags & 4 ? HdArm::LAST : flags & 8 ? HdArm::STUCK : HdArm::AMID;
+    a.halo = flags & 1; a.world = flags & 16; a.loose = flags & 32; a.when = flags & 2 ? HdArm::BELT : HdArm::AMID;
     const int looks = r.get<u16>(), corners = r.get<u16>(), nodes = r.get<u16>();
-    if (flags & 4) for (float (*p)[4] : {&a.under, &a.hood}) for (float& v : *p) v = r.get<float>();
     for (int i = 0; i < looks; i++) { Look l; l.r = r.get<u8>(); l.g = r.get<u8>(); l.b = r.get<u8>(); l.low = r.get<u8>(); l.ink = r.get<u8>(); l.team = l.ink >> 1 & 3; l.paint = (Paint)(l.ink >> 3 & 3); l.ink &= 1; a.looks.push_back(l); }
     for (int i = 0; i < corners; i++) {
         Corner c;
@@ -299,72 +297,6 @@ const HdSolid& loose_solid_of_team(Arm& a, const float (&team)[3]) {
     return made->second;
 }
 
-// Convex pieces of another drawing, in this one's own axes: a tree's planes cut them.
-struct Bits {
-    struct Dot { double p[3]; HdVertex v; };
-    struct Bit { u32 first, n; };
-    const HdArmView& v;
-    double back[3][3]; // from the camera's axes to the mesh's
-    bool ok;
-    std::vector<Dot> dots;
-    explicit Bits(const HdArmView& view) : v(view) {
-        const double (&m)[3][3] = v.m;
-        const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-        ok = std::fabs(det) > 1e-9;
-        for (int r = 0; r < 3 && ok; r++) for (int c = 0; c < 3; c++) {
-            const int a = (c + 1) % 3, b = (c + 2) % 3, d = (r + 1) % 3, e = (r + 2) % 3;
-            back[r][c] = (m[a][d] * m[b][e] - m[a][e] * m[b][d]) / det;
-        }
-    }
-    std::vector<Bit> take(const std::vector<HdVertex>& tris) {
-        std::vector<Bit> o;
-        for (size_t i = 0; i < tris.size(); i++) {
-            const HdVertex& q = tris[i];
-            const double z = q.w * 4096.0, c[3] = {(q.x - v.ox) * z / (v.h * v.wide) - v.at[0], (q.y - v.oy) * z / v.h - v.at[1], z - v.at[2]};
-            Dot d{{}, q};
-            for (int r = 0; r < 3; r++) d.p[r] = back[r][0] * c[0] + back[r][1] * c[1] + back[r][2] * c[2];
-            if (i % 3 == 0) o.push_back({(u32)dots.size(), 3});
-            dots.push_back(d);
-        }
-        return o;
-    }
-    void cut(const float (&n)[3], float d, const std::vector<Bit>& all, bool even, std::vector<Bit>& front, std::vector<Bit>& back_) { // even: one in the plane is in front
-        for (const Bit& b : all) {
-            double s[24], lo = 0, hi = 0;
-            if (b.n > 24) continue;
-            for (u32 i = 0; i < b.n; i++) { const double (&p)[3] = dots[b.first + i].p; s[i] = n[0] * p[0] + n[1] * p[1] + n[2] * p[2] - d; lo = std::min(lo, s[i]); hi = std::max(hi, s[i]); }
-            const double E = 0.25;
-            if (lo >= -E && hi <= E) { (even ? front : back_).push_back(b); continue; }
-            if (lo >= -E) { front.push_back(b); continue; }
-            if (hi <= E) { back_.push_back(b); continue; }
-            for (int side = 0; side < 2; side++) {
-                const u32 first = (u32)dots.size();
-                for (u32 i = 0; i < b.n; i++) {
-                    const u32 j = (i + 1) % b.n;
-                    const Dot p = dots[b.first + i], q = dots[b.first + j];
-                    if (side ? s[i] <= 0 : s[i] >= 0) dots.push_back(p);
-                    if ((s[i] < 0 && s[j] > 0) || (s[i] > 0 && s[j] < 0)) {
-                        const double t = s[i] / (s[i] - s[j]);
-                        Dot o = p;
-                        double c[3];
-                        for (int k = 0; k < 3; k++) o.p[k] += (q.p[k] - p.p[k]) * t;
-                        for (int k = 0; k < 3; k++) c[k] = v.m[k][0] * o.p[0] + v.m[k][1] * o.p[1] + v.m[k][2] * o.p[2] + v.at[k];
-                        o.v.x = (float)(v.ox + c[0] * v.h / c[2] * v.wide); o.v.y = (float)(v.oy + c[1] * v.h / c[2]); o.v.w = (float)(c[2] / 4096);
-                        auto mix = [&](u8 x, u8 y) { return (u8)(x + (y - x) * t + 0.5); };
-                        o.v.r = mix(p.v.r, q.v.r); o.v.g = mix(p.v.g, q.v.g); o.v.b = mix(p.v.b, q.v.b);
-                        dots.push_back(o);
-                    }
-                }
-                const u32 k = (u32)dots.size() - first;
-                if (k > 2) (side ? back_ : front).push_back({first, k});
-            }
-        }
-    }
-    void give(const std::vector<Bit>& bits, std::vector<HdVertex>& out) const {
-        for (const Bit& b : bits) for (u32 k = 2; k < b.n; k++) for (u32 j : {0u, k - 1, k}) out.push_back(dots[b.first + j].v);
-    }
-};
-
 // Whether the model this mesh is of has the drawing's four letters in its name. They stand `at` - 2 bytes before the mesh
 // in the model the game loaded; in the disc's file, which the level editor reads, some words nearer.
 bool is_of_name(u32 mesh, const Arm& a) {
@@ -459,9 +391,7 @@ int hd_arm_painted(int which, u32 mesh, u32 object, u32 hash, int fired_by) {
     none.hash = hash;
     const Arm& ports = which >= 0 ? s_arms[(size_t)which] : none;
     const auto own = look->models.find(ports.hash);
-    // a turret's body and barrel go through one another: they are cut there on the processor, which cannot draw a picture
-    const bool alone = ports.when == HdArm::AMID || ports.when == HdArm::BELT;
-    const auto textured = alone && g_renderer->hd_textured() ? look->textured.find(ports.hash) : look->textured.end();
+    const auto textured = g_renderer->hd_textured() ? look->textured.find(ports.hash) : look->textured.end();
     u64 key = which >= 0 ? 14695981039346656037ull ^ (u64)which : (14695981039346656037ull ^ hash) * 1099511628211ull ^ 0x8000000000000000ull;
     if (textured != look->textured.end()) key = (key ^ textured->second.key) * 1099511628211ull;
     for (const auto& [from, to] : look->colors) key = ((key ^ from) * 1099511628211ull ^ to) * 1099511628211ull;
@@ -507,26 +437,6 @@ int hd_hill_mounds(int which, const std::function<bool(int, const std::array<std
 bool hd_arm_world(int which) { return s_arms[(size_t)which].world; }
 HdArm hd_arm_when(int which) { return s_arms[(size_t)which].when; }
 
-void hd_arm_under(int which, const HdArmView& v, std::vector<HdVertex>& tris, std::vector<HdVertex>& under) {
-    const float (&u)[4] = s_arms[(size_t)which].under;
-    Bits bits(v);
-    if (!bits.ok) return;
-    std::vector<Bits::Bit> below, above;
-    bits.cut({u[0], u[1], u[2]}, u[3], bits.take(tris), false, below, above);
-    tris.clear();
-    bits.give(below, under); bits.give(above, tris);
-}
-
-bool hd_arm_hood(int which, const HdArmView& v, std::vector<HdVertex>& tris) {
-    const float (&u)[4] = s_arms[(size_t)which].hood;
-    Bits bits(v);
-    std::vector<Bits::Bit> ahead, behind;
-    if (bits.ok && u[0] * v.eye[0] + u[1] * v.eye[1] + u[2] * v.eye[2] > u[3]) bits.cut({u[0], u[1], u[2]}, u[3], bits.take(tris), false, ahead, behind);
-    tris.clear();
-    bits.give(ahead, tris);
-    return !tris.empty();
-}
-
 const std::vector<HdArmDot>& hd_arm_dots(int which) {
     Arm& a = s_arms[(size_t)which];
     if (!a.dots.empty()) return a.dots;
@@ -549,9 +459,8 @@ const std::vector<HdArmDot>& hd_arm_dots(int which) {
     }
     return a.dots;
 }
-double hd_arm_up(int which, const double (&at)[3]) { const float (&u)[4] = s_arms[(size_t)which].under; return -(u[0] * at[0] + u[1] * at[1] + u[2] * at[2]); }
 
-bool hd_arm_draw(int which, const HdArmView& v, HdShown& out, const std::vector<HdVertex>* stuck) {
+bool hd_arm_draw(int which, const HdArmView& v, HdShown& out) {
     Arm& a = s_arms[(size_t)which];
     HdBodySeen seen = {};
     for (int r = 0; r < 3; r++) {
@@ -618,32 +527,19 @@ bool hd_arm_draw(int which, const HdArmView& v, HdShown& out, const std::vector<
         const bool front = before(n);
         for (u32 k = 0; k < n.faces; k++) { const Face& f = a.faces[n.first + k]; if (a.looks[f.look].ink && front == f.turned && !left_out(f)) put(f, f.halo); }
     }
-    struct Step { int node; bool own; std::vector<Bits::Bit> bits; }; // own: its far side is done; bits: what is stuck in there
-    static std::vector<Step> todo;
-    Bits bits(v);
-    if (stuck) bits.dots.reserve(stuck->size() * 2);
-    todo.clear();
-    todo.push_back({0, false, stuck && bits.ok ? bits.take(*stuck) : std::vector<Bits::Bit>()});
+    struct Step { int node; bool own; };   // own: its far side is done
+    static std::vector<Step> todo;         // kept for its memory only
+    todo.assign(1, {0, false});
     while (!todo.empty()) {
-        const Step step = std::move(todo.back());
-        const int i = step.node;
-        const bool own = step.own;
+        const auto [number, own] = todo.back();
         todo.pop_back();
-        if (i < 0) {
-            out.begin(nullptr, 0);
-            bits.give(step.bits, out.v);
-            out.begin(&a.solid, how);
-            continue;
-        }
-        const Node& n = a.nodes[(size_t)i];
+        const Node& n = a.nodes[(size_t)number];
         const bool front = before(n);
         if (!own) {
             const int near_ = front ? n.front : n.back, far_ = front ? n.back : n.front;
-            std::vector<Bits::Bit> ahead, behind;
-            if (!step.bits.empty()) bits.cut(n.n, n.d, step.bits, front, front ? ahead : behind, front ? behind : ahead);
-            if (near_ >= 0 || !ahead.empty()) todo.push_back({near_, false, std::move(ahead)});
-            todo.push_back({i, true, {}});
-            if (far_ >= 0 || !behind.empty()) todo.push_back({far_, false, std::move(behind)});
+            if (near_ >= 0) todo.push_back({near_, false});
+            todo.push_back({number, true});
+            if (far_ >= 0) todo.push_back({far_, false});
             continue;
         }
         for (int pass = 0; pass < 2; pass++) for (u32 k = 0; k < n.faces; k++) { // turned away: the line around it, by its far side grown
