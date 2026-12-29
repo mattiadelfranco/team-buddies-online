@@ -138,7 +138,7 @@ void show_next_frame(CPU* c, u32 buddy) {
     if ((frame >= FIRST_STUCK && frame < LAST_FRAME) || frame >= NOT_REACHED) frame = LAST_FRAME;
     unit::frame.set(buddy, unit::UPPER, (s16)frame);
     const u32 pose_number = moveset::poses(unit_type::moves(unit::type(buddy)));
-    figures::pose_bones(c, mem_read32(POSE_FILES + 4 * pose_number), (u16)frame, figure::bones(unit::skeleton(buddy)), ALL_BUT_FIRST);
+    figures::pose_bones(mem_read32(POSE_FILES + 4 * pose_number), (u16)frame, figure::bones(unit::skeleton(buddy)), ALL_BUT_FIRST);
 }
 
 // Where a hand that flies is from the unit, in the unit's own axes; one that has come down is nowhere, and none is drawn

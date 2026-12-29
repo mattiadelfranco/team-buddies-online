@@ -3,6 +3,7 @@
 // Each routine here stands for one of the game's (recomp/view.inc) and leaves the same memory: the rules ask what is in
 // view, so online play depends on every number.
 #include "view_frame.h"
+#include "game/battle/maths/matrices.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
 #include <algorithm>
@@ -17,8 +18,6 @@ constexpr s32 PICTURE_WIDE = 640, PICTURE_HIGH = 480;     // the dots of a scree
 constexpr u32 SIZE_PLUS_ONE = 0x1F8003F4u;                // of the view on the screen, two u16: what is drawn is cut there
 constexpr u32 ONE_IN_EACH_HALF = 0x00010001u;
 constexpr s32 QUARTER_TURN = 1024;
-
-const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u);     // (-> three angles, -> the 3 x 3 matrix to make of them)
 
 // ---------------------------------------------------------------- the console's geometry unit
 // What is drawn next finds the camera in its registers. It also works out the matrices' last part: it notes what each
@@ -71,15 +70,9 @@ s32 within_16_bits(s32 number) { return std::clamp(number, -32768, 32767); }
 
 } // namespace
 
-void find_matrices(CPU* c, u32 the_camera) {
-    {
-        const shots::StackRoom room(c, position::SIZE);
-        const u32 turned_back = room.address();
-        position::x.set(turned_back, (s16)-camera::angles(the_camera, 0));
-        position::y.set(turned_back, (s16)-camera::angles(the_camera, 1));
-        position::z.set(turned_back, (s16)-camera::angles(the_camera, 2));
-        call_game(c, ROUTINE_MATRIX_OF_ANGLES, turned_back, WORLD_TO_CAMERA);
-    }
+void find_matrices(u32 the_camera) {
+    const auto turned_back = [the_camera](u32 axis) { return -camera::angles(the_camera, axis); };
+    maths::write_matrix(WORLD_TO_CAMERA, maths::turning({turned_back(0), turned_back(1), turned_back(2)}));
     const s32 squeezed[AXES] = {(s16)mem_read16(SCREEN_WIDE) * ONE / PICTURE_WIDE, (s16)mem_read16(SCREEN_HIGH) * ONE / PICTURE_HIGH, ONE};
     for (u32 i = 0; i < matrix::turn.count; i++) {
         const s32 row = (s16)squeezed[i / AXES];
@@ -205,7 +198,7 @@ u32 sides_outside(const Vector& middle, s32 radius) {
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
-void set_matrices(CPU* c) { find_matrices(c, c->r[4]); }                                         // ENG 800A1CDC
+void set_matrices(CPU* c) { find_matrices(c->r[4]); }                                            // ENG 800A1CDC
 void share_out_screen(CPU* c) { share_out_screen(c->r[4], c->r[5] != 0, (u8)c->r[6]); }          // ENG 800AD180
 void set_picture(CPU* c) { make_ready(c, c->r[4]); }                                             // ENG 800ACE5C
 void cut_to_screen(CPU* c) { cut_part(c->r[4]); }                                                // ENG 800ACD2C

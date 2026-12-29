@@ -25,7 +25,7 @@ Space place_at(u32 record) { return {position::x(record), position::y(record), p
 Space hand_in_pose(CPU* c, u32 buddy, u32 hand, u32 file_number, u32 frame) {
     constexpr u32 PLACE = 8, ANSWER = 16;            // of what ROUTINE_POSE_OF_BONE writes
     const StackRoom answer(c, ANSWER);
-    figures::write_pose_of_bone(c, mem_read32(POSE_FILES + 4 * file_number), frame, unit::striking_bones(buddy, hand), answer.address());
+    figures::write_pose_of_bone(mem_read32(POSE_FILES + 4 * file_number), frame, unit::striking_bones(buddy, hand), answer.address());
     return place_at(answer.at(PLACE));
 }
 

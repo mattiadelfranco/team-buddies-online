@@ -161,8 +161,8 @@ bool ninja_arrive(CPU* c, u32 ninja) {
     const u32 before = room.address(), now = room.at(ANSWER);
     const u32 poses = pose_file_of(ninja);
     for (u32 hand = 0; hand < unit::hands.count; hand++) {
-        figures::write_pose_of_bone(c, poses, (u16)(frame - 1), unit::striking_bones(ninja, hand), before);
-        figures::write_pose_of_bone(c, poses, (u16)frame, unit::striking_bones(ninja, hand), now);
+        figures::write_pose_of_bone(poses, (u16)(frame - 1), unit::striking_bones(ninja, hand), before);
+        figures::write_pose_of_bone(poses, (u16)frame, unit::striking_bones(ninja, hand), now);
         for (const u32 place : {before + PLACE, now + PLACE})
             shots::write_vector(place, shots::turned(unit::turned, ninja, shots::vector_at(place), shots::vector_at(ninja + unit::POSITION)));
         show_spark(c, before + PLACE, now + PLACE, SIZE, LASTS);

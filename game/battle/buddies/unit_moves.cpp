@@ -463,7 +463,7 @@ void take_pose(CPU* c, u32 buddy, u32 part) {
     const u32 its_clip = unit::clip(buddy, part), its_gait = unit::walk(buddy, part);
     if (!unit::bones(buddy, part) || (!its_clip && !its_gait)) return;
     const u32 file = its_clip ? clip::poses(its_clip) : gait::poses(its_gait);
-    figures::pose_bones(c, mem_read32(POSE_FILES + 4 * file), (u16)unit::frame(buddy, part), figure::bones(unit::skeleton(buddy)), unit::bones(buddy, part));
+    figures::pose_bones(mem_read32(POSE_FILES + 4 * file), (u16)unit::frame(buddy, part), figure::bones(unit::skeleton(buddy)), unit::bones(buddy, part));
     unit::last_busy.set(buddy, mem_read32(STEPS_NOW));
 }
 
@@ -591,7 +591,7 @@ void unit_hands_overhead(CPU* c, u32 buddy) {
     unit::frame.set(buddy, unit::UPPER, last);
     unit::frame_first.set(buddy, unit::UPPER, last);
     unit::frame_last.set(buddy, unit::UPPER, last);
-    figures::pose_bones(c, mem_read32(POSE_FILES + 4 * clip::poses(the_clip)), (u16)last, figure::bones(unit::skeleton(buddy)), unit::bones(buddy, unit::UPPER));
+    figures::pose_bones(mem_read32(POSE_FILES + 4 * clip::poses(the_clip)), (u16)last, figure::bones(unit::skeleton(buddy)), unit::bones(buddy, unit::UPPER));
 }
 
 // ---------------------------------------------------------------- still called by their addresses

@@ -30,7 +30,13 @@ bool lose_life(u32 one, s32 lost) {
 }
 
 namespace {
-s32 life_left(u32 one, s32 whole) { return (thing::life(one) - thing::hurt(one)) * whole / thing::life(one); }
+// A thing without a life of its own, or no thing at all (a crate that a vehicle opened has no one who did): what the console's
+// division answers
+s32 life_left(u32 one, s32 whole) {
+    const s32 life = thing::life(one), left = life - thing::hurt(one);
+    if (!life) return left < 0 ? 1 : -1;
+    return left * whole / life;
+}
 }
 
 s32 share_of_life(u32 one) { return life_left(one, 4096); }

@@ -1,6 +1,7 @@
 // models_meshes.cpp - the rewrite, family OURS_MODELS: a model from its file (mesh_file). A file has a mesh for each
 // distance it is seen from, the finest first, and the game keeps only one of them; the scenery keeps two, whole and wrecked.
 #include "game/battle/memory/battle_storage.h"
+#include "figures.h"
 #include "models.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/buddies/units.h"
@@ -12,8 +13,6 @@ namespace {
 const u32 WITH_EVERY_MESH = ra(0x800BD970u);       // not 0: what is read now are the models of the scenery (ground_level.cpp)
 const u32 MATCH_SETUP = ra(0x8004B394u);           // namespace setup
 
-const u32 ROUTINE_UNPACK_PLACE = ra(0x800B1778u);  // (two packed numbers, -> its angles, -> its middle)
-const u32 ROUTINE_BONE_OF_ANGLES = ra(0x800B0E84u);   // (-> three angles, -> the 3 x 3 matrix to make of them)
 const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu);  // (its name, 1: it may be lacking) -> it, 0 none
 const u32 ROUTINE_PALETTE = ra(0x800413A4u);       // (a picture) -> its colours
 
@@ -81,22 +80,18 @@ void set_picture(CPU* c, u32 part) {
     put_picture(part, palette ? picture : 0, palette);
 }
 
-void set_place_at_rest(CPU* c, u32 part, u32 data) {
+void set_place_at_rest(u32 part, u32 data) {
     using mesh_part_file::packed_place;
-    const u32 at_rest = part + mesh_part::AT_REST;
-    call_game(c, ROUTINE_UNPACK_PLACE, packed_place(data, 0), packed_place(data, 1), mesh_part::angles.at(part, 0),
-              mesh_part::middle.at(part, 0));
-    constexpr s32 FULL_TURN = 4096;
-    for (u32 i = 0; i < 3; i++)                    // the file has them the other way round
-        mesh_part::angles.set(part, i, (s16)(-mesh_part::angles(part, i) & (FULL_TURN - 1)));
+    const maths::BoneRest rest = figures::pose_of_file(packed_place(data, 0), packed_place(data, 1));
+    shots::write_vector(mesh_part::angles.at(part, 0), rest.angles);
+    shots::write_vector(mesh_part::middle.at(part, 0), rest.place);
     mesh_part::angles.set(part, 3, 0);
     mesh_part::middle.set(part, 3, 0);
-    call_game(c, ROUTINE_BONE_OF_ANGLES, mesh_part::angles.at(part, 0), at_rest);
-    for (u32 i = 0; i < 3; i++) bone::place.set(at_rest, i, mesh_part::middle(part, i));
+    figures::lay_bone(part + mesh_part::AT_REST, rest);
 }
 
 void read_part(CPU* c, u32 part, u32 data) {
-    set_place_at_rest(c, part, data);
+    set_place_at_rest(part, data);
     mesh_part::plain_colour.set(part, mesh_part_file::plain_colour(data));
     const Box box = as_at_rest(part, shots::get(mesh_part_file::low_corner, data), shots::get(mesh_part_file::high_corner, data));
     keep(box, mesh_part::low_corner.at(part, 0), mesh_part::high_corner.at(part, 0));
