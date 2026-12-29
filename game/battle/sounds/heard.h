@@ -3,7 +3,7 @@
 #pragma once
 #include "game/recompiled/rec.h"
 
-void sounds_play(CPU* c);                            // the machine's half of the step of the sounds (sound_steps.cpp)
+void sounds_play();                                  // the machine's half of the step of the sounds (sound_steps.cpp)
 void sounds_silence();                               // every sound that is heard stops at once
 
 namespace music {

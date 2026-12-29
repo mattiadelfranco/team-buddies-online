@@ -1,4 +1,5 @@
 // unit_voice.cpp - the rewrite's units family: what a unit says, one thing at a time, and what it calls out to the others: a taunt, a boast.
+#include "game/battle/match/battle.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"

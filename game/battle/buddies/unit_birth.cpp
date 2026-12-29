@@ -12,6 +12,7 @@
 #include "game/battle/physics/physics.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/map/level.h"
+#include "game/data/buddy_numbers.h"
 #include "units.h"
 
 namespace {
@@ -19,7 +20,6 @@ namespace {
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 ROUTINES_OF_A_BUDDY = ra(0x80051E34u);     // the table of routines (own_routine) of a unit of the teams
-const u32 WAY_TO_MIDDLE = ra(0x80051DB4u);           // a position: half the height of a new unit's body, upwards
 
 constexpr s16 WHOLE = 4096;                          // 1, in a matrix and for a sine
 constexpr u16 NONE_YET = 0xFFFF;
@@ -252,7 +252,7 @@ void give_body_size(u32 one) {
 
 void give_body(u32 one) {
     give_body_size(one);
-    physics::set_offset(one + unit::BODY, WAY_TO_MIDDLE);
+    physics::set_offset(one + unit::BODY, shots::vector_of(buddy_numbers().middle_of_body));
 }
 
 // A record of a unit becomes a Buddy without type or team -> the same

@@ -9,6 +9,7 @@
 
 namespace vehicles_ours {
 using shots::copy_place;
+using shots::vector_of;
 
 const u32 LIST = ra(0x8011736Cu);                // the vehicles of the battle (game_list)
 const u32 RECORDS_AT = ra(0x80117EF4u);          // -> the record of the first place
@@ -51,9 +52,6 @@ inline void clear_position(u32 at) {
     mem_write32(at, 0);
     mem_write32(at + 4, 0);
 }
-
-// Three of the numbers of vehicle_numbers.h: a way or a speed
-inline shots::Vector vector_of(const s16 (&numbers)[3]) { return {numbers[0], numbers[1], numbers[2]}; }
 
 inline u32 record_of(u32 place) { return mem_read32(RECORDS_AT) + place * vehicle_size(); }
 

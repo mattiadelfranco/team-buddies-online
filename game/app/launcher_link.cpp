@@ -43,6 +43,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include "game/battle/match/battle_program.h"
 #include "game/battle/match/battle_list.h"
 #include "game/battle/match/match_turn.h"
 #include "game/console/psx.h"
@@ -315,7 +316,7 @@ void launcher_link_tick() {
     }
     // solo: the window when the battle has loaded
     if (s_solo && s_solo_state) {
-        const bool battle = rec_loaded_overlays().find("GAME") != std::string::npos;
+        const bool battle = battle_is_loaded();
         if (s_solo_state == 1 && battle) {
             s_solo_state = 2;
             s_background = false;

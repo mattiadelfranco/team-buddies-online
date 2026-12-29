@@ -7,6 +7,7 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/effects/effects.h"
+#include "game/data/buddy_numbers.h"
 #include "units.h"
 #include "shared/team_colours.h"
 
@@ -15,7 +16,6 @@ namespace {
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 LIST_OF_SHOTS = ra(0x801198F8u);           // (game_list)
 const u32 TYPE_OF_FLYING_HAND = ra(0x80119918u);     // a shot_type that no file has
-const u32 COLOURS_OF_TYPES = ra(0x800B28F0u);        // and for each type of unit
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 HANDS = 2, HAND_SPEED = 128;
@@ -169,7 +169,7 @@ void fall_and_vanish(CPU* c, u32 buddy) {
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::REMOVED);
     sounds::play(SOUND_OF_END, buddy + unit::POSITION);
     show_burst_of_light(buddy + unit::BODY + body::POSITION, LIGHT, SIZE_OF_LIGHT);
-    const u32 its_colour = mem_read32(COLOURS_OF_TYPES + 4 * unit_type::number(unit::type(buddy)));
+    const u32 its_colour = buddy_numbers().colour_of_debris[unit_type::number(unit::type(buddy))];
     throw_debris(c, lower_end_of(buddy + unit::BODY), colour_of_debris(buddy, its_colour));
 }
 

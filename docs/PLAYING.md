@@ -72,7 +72,7 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `vibration` | controller rumble |
 | `analog_stick` | `true` / `false`: the controller works as a DualShock in analog mode, so the left stick walks in any direction (default `true`); `false`: 8 directions, the stick works like the d-pad. Online the host's setting counts for every player |
 | `skip_intro` | `true` / `false`: Story Mode opens at the main menu, the logos and intro movies are neither shown nor heard (default `true`; the launcher's Story Mode page has the switch, battles never show them; the European disc still asks for the language) |
-| `language` | the European disc's language: `english`, `italian` or `spanish` (the game starts in it, its language screen is not shown; default `english`), or `ask` (the screen asks at every start). Online every player's game runs in English and shows its text in this language |
+| `language` | the European disc's language: `english`, `italian` or `spanish` (default `english`). Online every player's game runs in English and shows its text in this language |
 | `fast_loading` | `true` / `false`: loading screens run as fast as the PC allows, online too (default `true`) |
 | `check_updates` | `true` / `false`: the launcher asks GitHub for a newer release when it opens; "Update now" installs a signed one and keeps settings and saves |
 | `discord_presence` | `true` / `false`: your Discord status says *Team Buddies Online* and what you are doing, from when the launcher opens (an online room and how many are in it, Offline Battle, Story Mode, the menus), with links to the website and the Discord server; needs the Discord app running on the same PC. Discord does not show you your own buttons, only your friends see them |

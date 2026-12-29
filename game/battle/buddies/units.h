@@ -133,7 +133,7 @@ void give_view_back(CPU* c, u32 followed);     // the view of its team follows t
 // ---------------------------------------------------------------- what units of other species do as well (species.h)
 void begin_any_unit(CPU* c, u32 one, u32 in_battle);   // all that Buddies and animals have, as in a new one (unit_birth.cpp)
 void give_body_size(u32 one);                  // a pillar, as thick and as high as a Buddy,
-void give_body(u32 one);               // with its middle that much over its feet (both the same file)
+void give_body(u32 one);                       // with its middle that much over its feet (both the same file)
 bool is_late_for_next_blow(u32 one);           // its last one was so long ago that it begins with the first again (unit_strike.cpp)
 void note_time_of_blow(u32 one);
 void hide_weapon(u32 one);                     // what it has in its hands is not seen while it strikes

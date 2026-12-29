@@ -2,12 +2,12 @@
 #include "scene_model.h"
 #include "game/battle/map/team_palettes.h"
 #include "game/battle/memory/game_records.h"
+#include "game/data/model_numbers.h"
 #include "game/recompiled/region.h"
 
 namespace scene {
 PlacedPart placed_part(const Who& who, u32 part, const Place& place, const Dress& dress) {
     const u32 PALETTE_OF_FLASHES = ra(0x8004A698u);        // u16: where the palette of one colour is
-    const u32 COLOURS_OF_FLASHES = ra(0x800BCB74u);        // a colour for each thing::flash, as mesh_part::plain_colour
     constexpr s32 PALETTE_APART = 64;                      // from one palette to the one below it in the video memory
     constexpr u32 SEE_THROUGH = 0x02000000, ITS_COLOURS = 0xFFFFFF;   // of a plain colour
 
@@ -24,7 +24,7 @@ PlacedPart placed_part(const Who& who, u32 part, const Place& place, const Dress
     }
     if (dress.flash) {
         look.picture_palette = mem_read16(PALETTE_OF_FLASHES);
-        colour = mem_read32(COLOURS_OF_FLASHES + (dress.flash - 1) * 4);
+        colour = model_numbers().colour_of_flash[dress.flash - 1];
     }
     look.plain_colour = colour & ITS_COLOURS;
     look.is_see_through = (colour & SEE_THROUGH) != 0;

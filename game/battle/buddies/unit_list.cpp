@@ -2,10 +2,10 @@
 // rules, and the way through the list of the Buddies.
 //
 // Where the units are kept and what is in the lists: unit_places.h.
+#include "game/battle/match/battle.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/unit_places.h"
 #include "game/battle/teams/teams.h"
-#include "game/battle/match/battle.h"
 #include "units.h"
 
 namespace {
