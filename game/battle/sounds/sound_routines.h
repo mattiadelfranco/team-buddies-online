@@ -12,7 +12,6 @@ REC_API void sounds_end(CPU* c);
 REC_API void sounds_step(CPU* c);
 REC_API void sounds_mute(CPU* c);
 REC_API void sounds_unmute(CPU* c);
-REC_API void music_goes_on(CPU* c);                  // (game/audio/battle_music.cpp)
 REC_API void music_stops(CPU* c);
 // OURS_SOUNDS: which sound is meant by what is asked for (battle_sounds.h). The port's own code calls it as C++; these are for
 // the game's own routines that still ask
