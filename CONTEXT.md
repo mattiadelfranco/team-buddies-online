@@ -68,7 +68,7 @@ How the build works: `docs/BUILDING.md`.
 - A thing the HD look draws in a battle: placed in the world, not on the screen, and added to `scene::Drawing` (`game/hd/scene/scene_drawing.h`);
   which things a view shows: `game/hd/scene/scene.h`.
 - A 3D shape of ours in place of the disc's (a vehicle, an animal, a tree...): a model in `tools/shapes/models/`, put in `hd/shapes_*.dat` by
-  `tools/hd_shapes.py`. Seats, muzzles and sizes stay the game's: the rules read them from the disc.
+  `tools/hd_shapes.py`; one that wears a flat picture of ours: `tools/shapes/pictured.py`, then `tools/pictured_shapes.py`. Seats, muzzles and sizes stay the game's: the rules read them from the disc.
 - A setting: `shared/settings.h` / `settings.cpp`, which the game and the launcher share.
 - Words the launcher shows: `T(L"...")` or `TF` in the code, their Italian and Spanish in `launcher/ui/words.inc` (`words.h`).
 - A notice over the game's picture (`notice_show`): English in the code, Italian and Spanish in `game/hud/notice_words.inc`.

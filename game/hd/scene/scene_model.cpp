@@ -40,7 +40,7 @@ std::vector<PlacedPart> parts_at_rest(u32 thing, u32 its_mesh, const Place& plac
 
 std::vector<PlacedMesh> with_meshes(const std::vector<PlacedPart>& parts) {
     std::vector<PlacedMesh> meshes;
-    for (const PlacedPart& part : parts) meshes.push_back({part.who, part.place, mesh_of_level(part.shape), part.look});
+    for (const PlacedPart& part : parts) meshes.push_back({part.who, part.place, mesh_of(part.shape), part.look});
     return meshes;
 }
 
