@@ -2,6 +2,7 @@
 #include "pad_look.h"
 #include "known_tiles.h"
 #include "shared/team_colours.h"
+#include "tile_drawing.h"
 #include "tile_look.h"
 #include <algorithm>
 #include <cmath>
@@ -86,10 +87,14 @@ PadLook pad_look_of(const KnownTile& tile) {
 PadLook pad_look_of(const Tile& tile) {
     const std::array<Rgb, 16> colours = palette_of(tile);
     const auto at = [&](size_t across, size_t down) { return colours[tile.dots[down][across]]; };
-    if (const KnownPad* const pad = known_pad(hash_of(tile.dots))) {
-        constexpr size_t BORDER = 4;           // of the wide ones, which of its colours that is: the middle of a pad shows none of it
-        return {pad->part, pad->lamp, pad->makes_bombs, team_of_border(pad->part == PadPart::NONE ? at(1, 1) : colours[BORDER])};
+    constexpr size_t BORDER = 4;               // which of its colours that is, of the wide ones and of our drawings: the middle of a pad shows none of it
+    if (const KnownTile* const drawn = drawn_tile(tile); drawn && is_pad(drawn->picture)) {
+        PadLook look = pad_look_of(*drawn);
+        look.team = team_of_border(colours[BORDER]);       // it can be shown in another team's row
+        return look;
     }
+    if (const KnownPad* const pad = known_pad(hash_of(tile.dots)))
+        return {pad->part, pad->lamp, pad->makes_bombs, team_of_border(pad->part == PadPart::NONE ? at(1, 1) : colours[BORDER])};
     // a grey ball on a border that is as good as black
     const Rgb border = at(1, 1), ball = at(32, 16);
     const bool makes_bombs = std::max({border.r, border.g, border.b}) < 16 && ball.r > 100 && ball.r == ball.g && ball.g == ball.b;

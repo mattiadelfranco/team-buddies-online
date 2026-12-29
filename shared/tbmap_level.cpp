@@ -22,6 +22,8 @@ bool grid_side(int v) { return v >= GRID_MIN && v <= GRID_MAX && v % 8 == 0; }
 const u32 UNIT_TYPES = 62, STATICS = 188, TOYS = 180;
 const u32 VEHICLES = 84 + 64;   // the game's, then the most new ones of the level's weapon set (vehicle_set.h)
 const int MAX_TEAMS = 6;
+// The marks of a model and of a picture that are their measures alone, and the words of such a picture (game/data/measures.h)
+const u32 MODEL_OF_DISC = 0x8000, MEASURED_MODEL = 0x8001, MEASURED_PICTURE = 0x53414D50, PICTURE_WORDS = 8, ROWS_OF_COLOURS = 6;
 
 // a part of a file: reads outside it give 0 and set bad, so a walk can check once at its end
 struct Span {
@@ -158,8 +160,16 @@ struct Check {
         return true;
     }
 
-    // a PlayStation picture: its palette and its pixels, each as long as its rectangle says and inside video memory
+    // a PlayStation picture: its palette and its pixels, each as long as its rectangle says and inside video memory; or what it measures
+    // alone (game/data/measures.h), as a level made without a disc has it
     bool tim(const Span& s, const std::string& what, u32& cluts, u32& width) {
+        if (s.r32(0) == MEASURED_PICTURE) {
+            const u32 rows = s.r32(4 * ROWS_OF_COLOURS);
+            if (s.n != 4 * PICTURE_WORDS || rows > 512) return no(what + ": the damaged measures of a picture");
+            cluts = rows;
+            width = 0;
+            return true;
+        }
         const u32 flags = s.r32(4);
         if (s.r32(0) != 0x10 || flags & ~0xFu || (flags & 7) > 3) return no(what + " is not a TIM");
         size_t at = 8;
@@ -175,20 +185,23 @@ struct Check {
         return true;
     }
 
-    // a 3D model: its parts, and the stream that draws each (vertices loaded into 64 places, polygons on those)
+    // a 3D model: its parts, and the stream that draws each (vertices loaded into 64 places, polygons on those), or its measures. The
+    // lowest bit of a length is a mark
     bool lod(const Span& s, const std::string& what, std::string& nm) {
         if (!name_of(s, 0, 32, nm)) return no(what + ": no name");
         const u32 head = s.r32(0x20), lods = head & 0xFFFF;
-        if (s.bad || head >> 16 != 0x8000 || !lods || lods > 8) return no(what + ": bad levels of detail");
+        const bool is_measured = head >> 16 == MEASURED_MODEL;
+        if (s.bad || (head >> 16 != MODEL_OF_DISC && !is_measured) || !lods || lods > 8) return no(what + ": bad levels of detail");
         size_t at = 0x24;
         for (u32 l = 0; l < lods; l++) {
             while (s.has(at, 4) && !s.r32(at)) at += 4;
             const u32 parts = s.r16(at + 6);
-            if (s.r32(at) != 0x28 || s.bad || !parts || parts > 64) return no(what + ": a damaged model");
+            if ((s.r32(at) & ~1u) != 0x28 || s.bad || !parts || parts > 64) return no(what + ": a damaged model");
             at += 40;
             for (u32 k = 0; k < parts; k++) {
-                const u32 size = s.r32(at + 4 + 68);
-                if (s.r32(at) != 0x48 || s.bad || size & 3 || !s.has(at + 76, size)) return no(what + ": a damaged part");
+                const u32 size = is_measured ? 0 : s.r32(at + 4 + 68);      // the measures have the shape's number there, and no shape
+                if ((s.r32(at) & ~1u) != 0x48 || s.bad || size & 3 || !s.has(at + 76, size)) return no(what + ": a damaged part");
+                if (is_measured) { at += 76; continue; }
                 const Span g = s.sub(at + 76, size);
                 bool set[64] = {}, end = false;
                 for (size_t o = 0; !end;) {
