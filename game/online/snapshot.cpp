@@ -1,6 +1,7 @@
 // snapshot.cpp - taking a battle's snapshot and putting it back (snapshot.h).
 #include "snapshot.h"
 #include "pack_bytes.h"
+#include "game/battle/map/team_palettes.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -113,7 +114,8 @@ bool snapshot_load(std::vector<u8>& bytes) {
     Snap snap(bytes, true);
     snap.next = sizeof HEAD;
     all_modules(snap);
-    if (!snap.ok) plog("snapshot: the bytes ended early or are another program's, the battle is no longer whole\n");
+    if (snap.ok) team_palettes::make_again();
+    else plog("snapshot: the bytes ended early or are another program's, the battle is no longer whole\n");
     return snap.ok && snap.next == bytes.size();
 }
 
