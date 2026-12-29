@@ -8,12 +8,12 @@
 namespace special_crates {
 
 // ---- the list of them
-void begin_battle(CPU* c);                              // as a battle begins: how many it may have, and none is there
+void begin_battle();                                    // as a battle begins: how many it may have, and none is there
 void wait_for_next();                                   // five seconds
 u32 first();                                            // of those in the battle, 0 none
 u32 steps_left();                                       // of the first's fuse, 0 when there is none
 u32 take_place(CPU* c);                                 // -> the one that will be there; nothing looks whether there is a free place
-void give_back_place(CPU* c, u32 ball);
+void give_back_place(u32 ball);
 
 // ---- one of them
 void record_begin(CPU* c, u32 ball);                    // before any battle
