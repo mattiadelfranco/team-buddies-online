@@ -4,14 +4,12 @@
 #include "rules.h"
 #include "game/battle/camera/view_camera.h"
 #include "game/battle/crates/special_crates.h"
+#include "game/battle/effects/effects.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/buddies/units.h"
 
 namespace {
-
-const u32 ROUTINE_EFFECT_AT = ra(0x80084868u);       // (which, -> a place, -> a box or 0)
-const u32 ROUTINE_ADD_POINTS = ra(0x80078B84u);      // (a team, points, 1: a rule of the level gives them)
 
 const u32 BALLS = ra(0x80119590u);                   // the special crates
 const u32 BALL_LIST = ra(0x80119574u);               // those in the battle
@@ -53,13 +51,10 @@ void place_ball(u32 ball) {
 }
 
 u32 new_ball(CPU* c) {
-    constexpr u32 RED_CRATE_OPENS = 13, BLUE_CRATE_OPENS = 14;   // two of the ready-made effects
     const u32 ball = special_crates::take_place(c);
     special_crates::begin(c, ball, true);
     place_ball(ball);
-    for (const u32 effect : {RED_CRATE_OPENS, BLUE_CRATE_OPENS}) {
-        call_game(c, ROUTINE_EFFECT_AT, effect, ball + crate::POSITION);
-    }
+    for (const u32 effect : {effects::RED_CRATE, effects::BLUE_CRATE}) effects::show_at(c, effect, ball + crate::POSITION, 0);
     crate::flags.set(ball, crate::flags(ball) & ~crate::PARACHUTE);
     crate::state.set(ball, crate::state(ball) | crate::LOOSE);
     return ball;
@@ -105,7 +100,7 @@ void ball_in_goal(CPU* c, u32 goal, u32 ball) {
     // the game looks at the fuse of the first ball in the list, whichever came in
     const u32 first = game_list::first(BALL_LIST);
     const bool burning = first != game_list::END && (s32)special_crate::steps_left(ball_at(first)) > 0;
-    call_game(c, ROUTINE_ADD_POINTS, a_team, burning ? POINTS : POINTS_AS_IT_BURSTS, 1);
+    teams::add_points(a_team, burning ? POINTS : POINTS_AS_IT_BURSTS, true);
 }
 
 }  // namespace rules

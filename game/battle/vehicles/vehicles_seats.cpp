@@ -29,7 +29,6 @@ const u32 PICTURES_AT = ra(0x8011A3A0u);          // and where in the world
 constexpr u32 WALKER = 4;                         // its species
 
 // ---- the game's routines used here, with what they take
-const u32 ROUTINE_TELL_NAME = ra(0x800744E8u);    // (a toy, whether as a hint): shows a player its name, the first time only
 const u32 ROUTINE_CRATE_INTO = ra(0x800E6B64u);   // (a crate, a vehicle)
 const u32 ROUTINE_CRATE_OUT = ra(0x800E6C58u);    // (a crate)
 
@@ -37,23 +36,16 @@ constexpr s32 ROUND = 4096;                       // a full turn
 constexpr u32 ANGLE_MASK = ROUND - 1;
 
 // ---- the parts of seat_taken()
-// A player is told the name of what they got into. In two missions the first of a certain vehicle says what it is for
-void tell_name(CPU* c, u32 the_vehicle) {
-    constexpr u32 AS_HINT = 1;
-    struct Mission { u16 map; u32 number, text; };
-    constexpr Mission HINT_BELOW = {24, 78, 920}, MESSAGE_ABOVE = {20, 14, 964};
-    const u32 toy = vehicle_type::toy(vehicle::type(the_vehicle)), map = setup::map(SETUP), number = vehicle::number(the_vehicle);
-    const auto is_first = [&](const Mission& one) { return map == one.map && number == one.number && !toy::name_shown(toy); };
-    if (is_first(HINT_BELOW)) {
+// On two maps a certain vehicle says what it is for
+void tell_what_it_is_for(u32 the_vehicle) {
+    struct Told { u16 map; u32 number, text; };
+    constexpr Told HINT_BELOW = {24, 78, 920}, MESSAGE_ABOVE = {20, 14, 964};
+    const auto is_told = [the_vehicle](const Told& one) { return setup::map(SETUP) == one.map && vehicle::number(the_vehicle) == one.number; };
+    if (is_told(HINT_BELOW)) {
         mem_write32(HINT_SINCE, mem_read32(BATTLE_CLOCK));
         mem_write32(HINT, text_of_level(HINT_BELOW.text));
     }
-    if (is_first(MESSAGE_ABOVE)) {
-        call_game(c, ROUTINE_TELL_NAME, toy, AS_HINT);
-        mem_write32(MESSAGE, text_of_level(MESSAGE_ABOVE.text));
-        return;
-    }
-    call_game(c, ROUTINE_TELL_NAME, toy, 0);
+    if (is_told(MESSAGE_ABOVE)) mem_write32(MESSAGE, text_of_level(MESSAGE_ABOVE.text));
 }
 
 // ---- the parts of place_seats()
@@ -215,7 +207,7 @@ void seat_taken(CPU* c, u32 the_vehicle, u32 rider, u32 seat) {
     lists::start_to_watch(the_vehicle, rider);
     vehicle::seats.set(the_vehicle, seat, rider);
     vehicle::riders.set(the_vehicle, vehicle::riders(the_vehicle) + 1);
-    if (setup::players(SETUP) == 1 && unit::control(rider) == unit::BY_PLAYER) tell_name(c, the_vehicle);
+    if (setup::players(SETUP) == 1 && unit::control(rider) == unit::BY_PLAYER) tell_what_it_is_for(the_vehicle);
 
     if (seat == DRIVERS_SEAT) {
         vehicle::driver.set(the_vehicle, rider);

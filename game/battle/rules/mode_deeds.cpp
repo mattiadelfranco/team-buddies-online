@@ -24,7 +24,6 @@ const u32 TOYS_OF_PILES = ra(0x8011A328u);           // -> the toy each pile giv
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 BATTLE_CLOCK = ra(0x800C048Cu);            // in steps
 
-const u32 ROUTINE_JOIN_GROUP = ra(0x800E31FCu);      // (it, a group's number): it is one of them, and gets what its type has
 
 constexpr u32 MAP_OUT_OF_A_VEHICLE = 4;              // what the rules send there comes out of an enemy's vehicle
 constexpr u32 MAP_ONE_ROUND = 23;                    // and there it all goes the same round
@@ -44,7 +43,7 @@ u32 new_unit(CPU* c, u32 type) {
     const u32 one = species::new_placed_unit(c, type);
     unit::type.set(one, numbers);
     unit::life.set(one, (s16)unit_type::life(numbers));
-    call_game(c, ROUTINE_JOIN_GROUP, one, sent_unit_group(numbers, index));
+    teams::give_unit(c, one, sent_unit_group(numbers, index));
     return one;
 }
 

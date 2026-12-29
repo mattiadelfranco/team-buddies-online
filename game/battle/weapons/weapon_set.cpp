@@ -819,24 +819,6 @@ std::map<int, PowerupToy> weapon_set_powerups() {
     return out;
 }
 
-// After the game has given the toys of the battle their names in the game's language, 32 bytes each
-// (+16 of a toy's 24 bytes in the table at ENG 800BE820): the set's names over them.
-void weapon_set_name_toys() {
-    const Toys* toys = toys_now();
-    if (!toys) return;
-    const u32 table = mem_read32(ra(0x800BC32Cu)), count = mem_read32(ra(0x800BC328u)), setting = mem_read32(ra(0x8004A9C4u));
-    const int lang = setting == 2 || setting == 4 ? 2 : setting == 1 || setting == 3 ? 1 : 0;   // as the routine picks its text
-    if (!table) return;
-    for (const auto& [id, toy] : *toys) {
-        const u32 name = (u32)id < count ? mem_read32(table + 24 * (u32)id + 16) : 0;
-        const std::string& own = toy.name[lang].empty() && toy.fresh ? toy.name[0] : toy.name[lang];   // a new toy: never the place's name
-        if (!name || own.empty()) continue;
-        const std::string text = "_C" + own + "\n";   // as the game's own: its mark for a centred line first
-        for (size_t i = 0; i <= text.size(); i++) mem_write8(name + (u32)i, (u8)text.c_str()[i]);
-    }
-}
-void weapon_set_names_end(CPU*) { weapon_set_name_toys(); }   // the end of ENG 800742E8
-
 // A weapon's model in hand, its Buddy's poses and its toy's files are a folder of BUDDIES.DAT, entry FOLDER_ENTRY + the
 // first number of the weapon's record. The game has more folders than weapons that use them. For a weapon the set gives
 // another folder, the game gets the other one's file for its own (disc_files.h), until the next battle's toys are read

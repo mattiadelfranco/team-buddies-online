@@ -7,6 +7,7 @@
 #include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/crates/crates.h"
 #include "game/battle/crates/special_crates.h"
+#include "game/battle/effects/effects.h"
 #include "game/battle/items/items.h"
 #include "game/battle/items/toys.h"
 #include "game/battle/map/ground_load.h"
@@ -141,9 +142,6 @@ void motors_off() {
 namespace {
 
 // ---------------------------------------------------------------- room for all a battle holds
-const u32 LIST_EFFECTS = ra(0x800841DCu);
-const u32 ROUTINE_BEGIN_TEAM = ra(0x80078A7Cu);      // (its record, its number)
-const u32 BEGIN_COUNTS = ra(0x8007B2A0u);            // (): what each player's team has done
 
 // Each kind of thing gets its list, all empty; the teams and the groups of the level too. The order counts: it is that of
 // their rows in the memory
@@ -162,11 +160,11 @@ void make_lists(CPU* c) {
     types::lay_out_shots();
     ai::goals_make_list();
     rules::list_vehicles();
-    call_game(c, LIST_EFFECTS);
+    effects::lay_out_lists();
     special_crates::begin_battle();
-    for (u32 number = 0; number < TEAM_PLACES; number++) call_game(c, ROUTINE_BEGIN_TEAM, team_at(number), number);
+    for (u32 number = 0; number < TEAM_PLACES; number++) teams::begin(team_at(number), number);
     items::begin_battle();
-    call_game(c, BEGIN_COUNTS);
+    teams::begin_counts();
     lists::trim_store();
     physics::begin_sectors();
     scenery_ours::begin_level();
@@ -257,16 +255,13 @@ void count_teams() {
     mem_write32(TEAM_COUNT, g_six ? MOST_TEAMS : views < LEAST ? LEAST : views);
 }
 
-const u32 ROUTINE_BEGIN_TEAMS = ra(0x8007075Cu);     // (the map): each team, with its pad, its base and its first units
-const u32 PLACE_UNITS = ra(0x8006F5E4u);             // (): the level's own
-
 } // namespace
 
 void battle::bring_people(CPU* c) {
     if (g_six) six_pad_index(c);                     // the port's: which pad each of six players has
     view_ours::give_views(c);
-    call_game(c, ROUTINE_BEGIN_TEAMS, setup::map(MATCH_SETUP));
-    call_game(c, PLACE_UNITS);
+    teams::begin_battle(c, setup::map(MATCH_SETUP));
+    teams::place_level_units(c);
     items::lay_down_the_levels(c);
     battle_place_vehicles(c);
     rules::load_script(c);                           // what the level asks for
@@ -380,7 +375,6 @@ void battle::load(CPU* c) {
     read_level(c);
     {
         const battle_storage::ForAWhile memory;
-        toys::read_names(c);
         read_minds();
     }
     loading::go_on(10);
