@@ -1,5 +1,6 @@
 // mode_objects.cpp - the engine of a match's rules (mode_rules.cpp): the objects of the scenery that a rule switches on or
 // off, or paints in the colour of the team that has taken a zone. Some lie on their other side while they are off.
+#include "rules.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/teams.h"
@@ -31,16 +32,11 @@ void turn_over(CPU* c, u32 object) {
     thing::y.set(object, (s16)(thing::y(object) + (tilt ? -height : height)));
 }
 
-void turn_all_over(CPU* c, u32 some_rule) {
-    for (u32 i = 0; i < rule::object_count(some_rule); i++)
-        if (const u32 object = rule::objects(some_rule, i)) turn_over(c, object);
-}
-
 // The sound of the change, at an object that is not yet as it is to be. The game turns all of the rule's over for each that
 // is tilted, not that one alone
 void announce(CPU* c, u32 some_rule, u32 object, s16 sound) {
     play_at(sound, object);
-    if (scenery::tilt(object)) turn_all_over(c, some_rule);
+    if (scenery::tilt(object)) rules::turn_objects(c, some_rule);
 }
 
 void switch_on(CPU* c, u32 some_rule) {
@@ -92,8 +88,9 @@ void paint(u32 some_rule) {
 
 }  // namespace
 
-void mode_switch_objects(CPU* c) {         // GAME 800EF4F8: a0 a rule
-    const u32 some_rule = c->r[4];
+namespace rules {
+
+void switch_objects(CPU* c, u32 some_rule) {
     switch (rule::mode(some_rule)) {
     case rule::OBJECTS_ON: return switch_on(c, some_rule);
     case rule::OBJECTS_OFF: return switch_off(c, some_rule);
@@ -102,6 +99,13 @@ void mode_switch_objects(CPU* c) {         // GAME 800EF4F8: a0 a rule
     }
 }
 
-void mode_turn_objects(CPU* c) {           // GAME 800EF848: a0 a rule
-    turn_all_over(c, c->r[4]);
+void turn_objects(CPU* c, u32 some_rule) {
+    for (u32 i = 0; i < rule::object_count(some_rule); i++)
+        if (const u32 object = rule::objects(some_rule, i)) turn_over(c, object);
 }
+
+}  // namespace rules
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+void mode_switch_objects(CPU* c) { rules::switch_objects(c, c->r[4]); }                       // GAME 800EF4F8
+void mode_turn_objects(CPU* c) { rules::turn_objects(c, c->r[4]); }                           // GAME 800EF848

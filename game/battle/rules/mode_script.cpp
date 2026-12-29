@@ -1,15 +1,17 @@
 // mode_script.cpp - the rewrite's rules family: a level's mission script is read into the records of its sensors, rules and
 // endings (game_records.h; where they are: mode_lists.cpp, what they do: mode_rules.cpp). The script itself, record by record,
 // is described in the level editor's docs/FORMATS.md, "Mission script": here, what of it goes where.
+#include "rules.h"
 #include "game/battle/map/level_parts.h"
 #include "game/battle/map/map_size_routines.h"
+#include "game/battle/memory/lists.h"
 #include "game/battle/teams/teams.h"
 
 namespace {
 
 const u32 CONDITIONS = ra(0x8011A378u), SENSORS = ra(0x8011A37Cu);   // -> the first record
 const u32 LIMIT_CONDITION = ra(0x801197FCu);         // -> the condition that holds when time or points are up
-const u32 HALF_7F6 = ra(0x801197F6u);
+const u32 ENDINGS_BY_POINTS = ra(0x801197F6u);      // u16: how many the script has; nothing reads it
 const u32 GROUND_ANIMATIONS = ra(0x800BCB44u);       // -> the first animation of the ground
 constexpr u32 GROUND_ANIMATION_BYTES = 208;
 const u32 TEAMS_THAT_SCORE = ra(0x800C04B0u);        // how many teams the battle has
@@ -18,22 +20,9 @@ const u32 SENSOR_ROUTINES = ra(0x800C6558u);         // the tables of the routin
 const u32 ZONE_SENSOR_ROUTINES = ra(0x800C6538u);    // of one with zones,
 const u32 RULE_ROUTINES = ra(0x800C6598u);           // and of a rule (rule::routines)
 
-const u32 ROUTINE_TAKE_SENSOR = ra(0x800EBBC0u), ROUTINE_TAKE_ENDING = ra(0x800EFE20u);   // () -> it
-const u32 ROUTINE_CLEAR_ENDING = ra(0x800F0698u);    // (it)
-const u32 ROUTINE_NEW_CONDITION = ra(0x800728F8u);   // (an operation, a value) -> it, about a new counter ...
-const u32 ROUTINE_NEW_CLOCK = ra(0x80072954u);       // ... or about a new clock
-const u32 ROUTINE_CONDITION_HOLDS = ra(0x80072528u); // (it)
-const u32 ROUTINE_COUNT_VEHICLES = ra(0x800EC4F4u), ROUTINE_COUNT_ITEMS = ra(0x800EC59Cu);   // (a sensor)
-
-const u32 ROUTINE_BEGIN_WATCHER = ra(0x80074AB0u);   // (a record): it can be told when a thing it points at ends
-const u32 ROUTINE_JOIN_WATCHERS = ra(0x80074B0Cu);   // (it): from now on it is
-const u32 ROUTINE_POINTS_AT = ra(0x80074B30u);       // (it, a thing)
 const u32 ROUTINE_NEAREST_SCENERY = ra(0x800ABD20u); // (where it goes, -> a place, 0, how far at most)
 const u32 ROUTINE_NEAREST_VEHICLE = ra(0x800F27D0u); // (-> a place, 0) -> it
-const u32 ROUTINE_NEAREST_CRATE_ZONE = ra(0x800EE510u);   // (a rule, x, z) -> the nearest that is not the rule's yet
 const u32 ROUTINE_BODY_RADIUS = ra(0x80081428u);     // (a body)
-const u32 ROUTINE_PAINT_FOR_NOBODY = ra(0x800EF93Cu); // (a rule): its objects have no team's colour
-const u32 ROUTINE_TURN_OBJECTS = ra(0x800EF848u);    // (a rule): its objects lie down
 const u32 ROUTINE_PROGRESS = ra(0x800431E4u);        // () -> what the story's player has done so far (progress)
 
 // The script's lists, one after the other: each reads its numbers and goes on
@@ -84,7 +73,7 @@ void read_teams(u32 some_sensor, Reader& script) {
     if ((s32)kept != listed) sensor::teams_listed.set(some_sensor, (s16)kept);
 }
 
-void read_what_it_looks_for(CPU* c, u32 some_sensor, u32 file) {
+void read_what_it_looks_for(u32 some_sensor, u32 file) {
     Reader script(file + sensor_in_file::LISTS);
     for (u32 i = 0; i < sensor::types_listed(some_sensor); i++, script.go_on(WORDS_OF_A_LISTED))
         sensor::types.set(some_sensor, i, script.half(0));
@@ -93,14 +82,14 @@ void read_what_it_looks_for(CPU* c, u32 some_sensor, u32 file) {
         sensor::vehicles.set(some_sensor, (u32)i, script.half(0));
     for (s32 i = 0; i < sensor::items_listed(some_sensor); i++, script.go_on(1))
         sensor::items.set(some_sensor, (u32)i, script.half(0));
-    if (sensor::items_listed(some_sensor)) call_game(c, ROUTINE_COUNT_ITEMS, some_sensor);
+    if (sensor::items_listed(some_sensor)) rules::count_items(some_sensor);
     const bool on_map = !sensor::zone_count(some_sensor) && sensor::on(some_sensor);
-    if (sensor::vehicles_listed(some_sensor) > 0 && on_map) call_game(c, ROUTINE_COUNT_VEHICLES, some_sensor);
+    if (sensor::vehicles_listed(some_sensor) > 0 && on_map) rules::count_vehicles(some_sensor);
     else sensor::vehicles_in.set(some_sensor, 0);
 }
 
-// Its head
-void read_sensor(u32 some_sensor, u32 file) {
+// Its head, of one with zones or without
+void read_head(u32 some_sensor, u32 file) {
     constexpr u16 NOT_COUNTED_YET = 666;
     sensor::routines.set(some_sensor, SENSOR_ROUTINES);
     sensor::zone_count.set(some_sensor, (u16)sensor_in_file::zone_count(file));
@@ -165,7 +154,7 @@ void read_objects(CPU* c, u32 some_rule, Reader& script) {
         call_game(c, ROUTINE_NEAREST_SCENERY, place + FOUND_AT, place, 0, ANY_DISTANCE);
         const u32 object = mem_read32(place + FOUND_AT);
         rule::objects.set(some_rule, i, object);
-        call_game(c, ROUTINE_POINTS_AT, some_rule, object);
+        lists::start_to_watch(some_rule, object);
     }
     if (!count) return;
     rule::shown_x.set(some_rule, (s16)(rule::shown_x(some_rule) / (s32)count));
@@ -197,15 +186,15 @@ void read_vehicles(CPU* c, u32 some_rule, Reader& script) {
         put_on_ground(c, place, across(script.word(0)), row_from_near_end(script.word(1)));
         const u32 the_vehicle = call_game(c, ROUTINE_NEAREST_VEHICLE, place, 0);
         rule::vehicles.set(some_rule, i, the_vehicle);
-        call_game(c, ROUTINE_POINTS_AT, some_rule, the_vehicle);
+        lists::start_to_watch(some_rule, the_vehicle);
     }
 }
 
-void read_crate_zones(CPU* c, u32 some_rule, Reader& script) {
+void read_crate_zones(u32 some_rule, Reader& script) {
     const u32 count = rule::crate_zone_count(some_rule);
     for (u32 i = 0; i < count; i++) rule::crate_zones.set(some_rule, i, 0);
     for (u32 i = 0; i < count; i++, script.go_on(2)) {
-        const u32 the_zone = call_game(c, ROUTINE_NEAREST_CRATE_ZONE, some_rule, script.word(0), script.word(1));
+        const u32 the_zone = rules::nearest_crate_zone(some_rule, script.word(0), script.word(1));
         rule::crate_zones.set(some_rule, i, the_zone);
         if (rule::mode(some_rule) == rule::START_CRATE_ZONE) zone::closed.set(the_zone, 1);   // until then
     }
@@ -243,10 +232,10 @@ void begin_objects(CPU* c, u32 some_rule) {
     constexpr u32 MAP_THEY_LIE_DOWN = 45, MAP_THEY_WAIT = 29;
     const u32 mode = rule::mode(some_rule), map = setup::map(MATCH_SETUP);
     if (mode == rule::PAINT_OBJECTS) {
-        call_game(c, ROUTINE_PAINT_FOR_NOBODY, some_rule);
+        rules::paint_for_nobody(some_rule);
     } else if (mode == rule::OBJECTS_ON) {
         if (setup::has(MATCH_SETUP, battle_trait::HELD_ZONES)) {
-            if (map == MAP_THEY_LIE_DOWN) call_game(c, ROUTINE_TURN_OBJECTS, some_rule);
+            if (map == MAP_THEY_LIE_DOWN) rules::turn_objects(c, some_rule);
         } else if (map != MAP_THEY_WAIT) {
             rule::state.set(some_rule, rule::DONE);
         }
@@ -270,9 +259,9 @@ bool is_last_mission(CPU* c) {
 }
 
 // An ending that every team loses when a condition holds. -> it
-u32 new_lost_by_all(CPU* c) {
-    const u32 one = call_game(c, ROUTINE_TAKE_ENDING);
-    call_game(c, ROUTINE_CLEAR_ENDING, one);
+u32 new_lost_by_all() {
+    const u32 one = rules::take_ending();
+    rules::clear_ending(one);
     const u32 players = setup::players(MATCH_SETUP);
     ending::type.set(one, ending::LOSE);
     ending::team_count.set(one, (s16)players);
@@ -283,25 +272,16 @@ u32 new_lost_by_all(CPU* c) {
 
 }  // namespace
 
+namespace rules {
+
 // ---------------------------------------------------------------- the sensors
-// GAME 800EC1C4 (it, its record in the script) -> it
-void mode_sensor_read(CPU* c) {
-    const u32 some_sensor = c->r[4], file = c->r[5];
-    read_sensor(some_sensor, file);
-    c->r[2] = some_sensor;
-}
+void read_sensor(u32 one, u32 file) { read_head(one, file); }
 
-// GAME 800EC638 (it, its record in the script): what it looks for
-void mode_sensor_read_lists(CPU* c) {
-    const u32 some_sensor = c->r[4], file = c->r[5];
-    read_what_it_looks_for(c, some_sensor, file);
-}
+void read_sensor_lists(u32 one, u32 file) { read_what_it_looks_for(one, file); }
 
-// GAME 800ED098 (one with zones, its record in the script) -> it
-void mode_zone_sensor_read(CPU* c) {
+void read_zone_sensor(u32 some_sensor, u32 file) {
     constexpr s32 IN_64THS = 64, STEPS_IN_A_SECOND = 25;
-    const u32 some_sensor = c->r[4], file = c->r[5];
-    read_sensor(some_sensor, file);
+    read_head(some_sensor, file);
     sensor::routines.set(some_sensor, ZONE_SENSOR_ROUTINES);
     const u32 mode = sensor::mode(some_sensor);
     const s32 strength = (s32)sensor_in_file::strength(file);
@@ -309,14 +289,11 @@ void mode_zone_sensor_read(CPU* c) {
     else if (mode == sensor::TEMPERATURE_ZONE) sensor::strength.set(some_sensor, (u32)strength);
     sensor::teams_in.set(some_sensor, 0);
     sensor::count.set(some_sensor, 0);
-    c->r[2] = some_sensor;
 }
 
-// GAME 800ED204 (one with zones, its record in the script): what it looks for, and where
-void mode_zone_sensor_read_lists(CPU* c) {
+void read_zone_sensor_lists(u32 some_sensor, u32 file) {
     constexpr s16 NO_TEAM = 0x7FFF;
-    const u32 some_sensor = c->r[4], file = c->r[5];
-    read_what_it_looks_for(c, some_sensor, file);
+    read_what_it_looks_for(some_sensor, file);
     Reader script(file + sensor_in_file::LISTS);
     script.go_on(sensor::types_listed(some_sensor) * WORDS_OF_A_LISTED);
     // as many as it kept: with a team left out the game reads the zones from the wrong place
@@ -331,9 +308,8 @@ void mode_zone_sensor_read_lists(CPU* c) {
     sensor::zone_count.set(some_sensor, 0);
 }
 
-// GAME 800ECEA0 () -> a new one that counts the units of all the players' teams
-void mode_counter_new(CPU* c) {
-    const u32 one = call_game(c, ROUTINE_TAKE_SENSOR);
+u32 new_counter() {
+    const u32 one = take_sensor();
     sensor::routines.set(one, SENSOR_ROUTINES);
     sensor::on.set(one, sensor::ALWAYS_ON);
     for (const auto& number : {sensor::zone_count, sensor::count, sensor::units_in, sensor::types_listed, sensor::vehicles_in})
@@ -346,12 +322,11 @@ void mode_counter_new(CPU* c) {
     const u16 players = setup::players(MATCH_SETUP);
     sensor::teams_listed.set(one, (s16)players);
     for (u32 i = 0; i < players; i++) sensor::teams.set(one, i, (u16)i);
-    c->r[2] = one;
+    return one;
 }
 
-// GAME 800ECF50 () -> a new clock, which runs
-void mode_clock_new(CPU* c) {
-    const u32 one = call_game(c, ROUTINE_TAKE_SENSOR);
+u32 new_clock() {
+    const u32 one = take_sensor();
     sensor::routines.set(one, SENSOR_ROUTINES);
     sensor::on.set(one, sensor::ALWAYS_ON);
     for (const auto& number : {sensor::zone_count, sensor::units_in, sensor::types_listed, sensor::teams_in, sensor::vehicles_in,
@@ -360,15 +335,12 @@ void mode_clock_new(CPU* c) {
     for (const auto& listed : {sensor::teams_listed, sensor::vehicles_listed, sensor::items_listed}) listed.set(one, 0);
     sensor::mode.set(one, sensor::CLOCK);
     sensor::flags.set(one, sensor::CLOCK_RUNS);
-    c->r[2] = one;
+    return one;
 }
 
 // ---------------------------------------------------------------- the rules
-// GAME 800EDD6C (it, its record in the script) -> it: its head, how many of each it has
-void mode_rule_read(CPU* c) {
-    const u32 one = c->r[4], file = c->r[5];
-    call_game(c, ROUTINE_BEGIN_WATCHER, one);
-    rule::routines.set(one, RULE_ROUTINES);
+void read_rule(u32 one, u32 file) {
+    begin_rule(one);
     rule::mode.set(one, rule_in_file::mode(file));
     rule::crate_zone_count.set(one, rule_in_file::crate_zone_count(file));
     rule::place_unit_count.set(one, rule_in_file::place_unit_count(file));
@@ -387,17 +359,14 @@ void mode_rule_read(CPU* c) {
     rule::objects_off.set(one, 0);
     rule::points_owner.set(one, rule::NO_OWNER);
     rule::points_zone.set(one, 0);
-    call_game(c, ROUTINE_JOIN_WATCHERS, one);
-    c->r[2] = one;
+    lists::join_anew(one);                           // from now on it is told when a thing it points at is no more
 }
 
-// GAME 800EDE64 (it, its record in the script): its lists, which follow each other in this order
-void mode_rule_read_lists(CPU* c) {
-    const u32 one = c->r[4], file = c->r[5];
+void read_rule_lists(CPU* c, u32 one, u32 file) {
     Reader script(file + rule_in_file::LISTS);
     rule::shown_x.set(one, 0);
     rule::shown_z.set(one, 0);
-    read_crate_zones(c, one, script);
+    read_crate_zones(one, script);
     for (u32 i = 0; i < rule::unit_count(one); i++, script.go_on(2)) {
         rule::unit_types.set(one, i, script.half(0));
         rule::unit_counts.set(one, i, script.half(1));
@@ -418,11 +387,9 @@ void mode_rule_read_lists(CPU* c) {
 }
 
 // ---------------------------------------------------------------- the endings
-// GAME 800F06F0 (it, its record in the script) -> it
-void mode_ending_read(CPU* c) {
+void read_ending(CPU* c, u32 one, u32 file) {
     constexpr u32 LAST_MAP = 30;
     constexpr u8 TEXT_LAST_MAP_IS_LAST = 55, TEXT_ALL_IS_WON = 56;
-    const u32 one = c->r[4], file = c->r[5];
     ending::type.set(one, ending_in_file::type(file));
     ending::condition_count.set(one, (u16)(s16)ending_in_file::condition_count(file));
     ending::team_count.set(one, ending_in_file::team_count(file));
@@ -445,31 +412,27 @@ void mode_ending_read(CPU* c) {
         const bool on_last_map = setup::map(MATCH_SETUP) == LAST_MAP;
         ending::unlock_options.set(one, ending::TEXT_WHEN_WON, on_last_map ? TEXT_LAST_MAP_IS_LAST : TEXT_ALL_IS_WON);
     }
-    c->r[2] = one;
 }
 
-// GAME 800F1838 (): one is lost by whoever has no units left, though the script says nothing of it
-void mode_ending_no_units(CPU* c) {
+void add_loss_without_units() {
     constexpr u8 TEXT_NO_UNITS = 52;
-    const u32 one = new_lost_by_all(c);
-    ending::conditions.set(one, 0, call_game(c, ROUTINE_NEW_CONDITION, condition::EQUALS, 0));
+    const u32 one = new_lost_by_all();
+    ending::conditions.set(one, 0, condition_on_counter(condition::EQUALS, 0));
     if (setup::has(MATCH_SETUP, battle_trait::IS_MISSION)) ending::unlock_options.set(one, ending::TEXT_WHEN_LOST, TEXT_NO_UNITS);
 }
 
-// GAME 800F18F4 (the script's head, 0 or what goes to HALF_7F6): the time is up some day. In the story the script says when, else
-// the players do, unless they chose no limit
-void mode_ending_time(CPU* c) {
+// In the story the script says when, else the players do, unless they chose no limit
+void add_end_of_time(u32 head, u32 by_points) {
     constexpr u32 MILLISECONDS_IN_A_STEP = 40;
-    const u32 script = c->r[4], other = c->r[5];
     const bool story = setup::story(MATCH_SETUP) != 0;
     u32 milliseconds;
     if (story || setup::time_limit(MATCH_SETUP) < 0) {
-        milliseconds = script_head::milliseconds(script);
+        milliseconds = script_head::milliseconds(head);
         if (story) setup::time_limit.set(MATCH_SETUP, (s16)(milliseconds / MILLISECONDS_IN_A_STEP));
     } else {
         milliseconds = (u32)setup::time_limit(MATCH_SETUP) * MILLISECONDS_IN_A_STEP;
     }
-    const u32 is_up = call_game(c, ROUTINE_NEW_CLOCK, condition::ABOVE, milliseconds);
+    const u32 is_up = condition_on_clock(condition::ABOVE, milliseconds);
     mem_write32(LIMIT_CONDITION, is_up);
     if (setup::points_limit(MATCH_SETUP) < 0) {
         setup::steps_left.set(MATCH_SETUP, setup::time_limit(MATCH_SETUP));
@@ -477,18 +440,32 @@ void mode_ending_time(CPU* c) {
         const u32 clock = condition::sensor_a(is_up);
         sensor::flags.set(clock, sensor::flags(clock) & ~sensor::CLOCK_RUNS);
     }
-    if (other) mem_write16(HALF_7F6, (u16)other);
-    else ending::conditions.set(new_lost_by_all(c), 0, is_up);
+    if (by_points) mem_write16(ENDINGS_BY_POINTS, (u16)by_points);
+    else ending::conditions.set(new_lost_by_all(), 0, is_up);
 }
 
-// GAME 800F02C0 () -> 1: the time or the points are up
-void mode_limit_reached(CPU* c) {
+bool limit_reached() {
     const u32 limit = mem_read32(LIMIT_CONDITION);
-    c->r[2] = limit && call_game(c, ROUTINE_CONDITION_HOLDS, limit);
+    return limit && condition_holds(limit);
 }
 
-// GAME 800F1A44 (it): a bonus goal that was reached
-void mode_ending_spent(CPU* c) {
-    const u32 one = c->r[4];
-    ending::type.set(one, ending::SPENT);
+void spend(u32 some_ending) {
+    ending::type.set(some_ending, ending::SPENT);
 }
+
+}  // namespace rules
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/mode_rules.inc)
+u32 mode_sensor_read(CPU* c) { rules::read_sensor(c->r[4], c->r[5]); return c->r[4]; }        // GAME 800EC1C4
+void mode_sensor_read_lists(CPU* c) { rules::read_sensor_lists(c->r[4], c->r[5]); }           // GAME 800EC638
+u32 mode_zone_sensor_read(CPU* c) { rules::read_zone_sensor(c->r[4], c->r[5]); return c->r[4]; }   // GAME 800ED098
+void mode_zone_sensor_read_lists(CPU* c) { rules::read_zone_sensor_lists(c->r[4], c->r[5]); } // GAME 800ED204
+u32 mode_counter_new(CPU*) { return rules::new_counter(); }                                   // GAME 800ECEA0
+u32 mode_clock_new(CPU*) { return rules::new_clock(); }                                       // GAME 800ECF50
+u32 mode_rule_read(CPU* c) { rules::read_rule(c->r[4], c->r[5]); return c->r[4]; }            // GAME 800EDD6C
+void mode_rule_read_lists(CPU* c) { rules::read_rule_lists(c, c->r[4], c->r[5]); }            // GAME 800EDE64
+u32 mode_ending_read(CPU* c) { rules::read_ending(c, c->r[4], c->r[5]); return c->r[4]; }     // GAME 800F06F0
+void mode_ending_no_units(CPU*) { rules::add_loss_without_units(); }                          // GAME 800F1838
+void mode_ending_time(CPU* c) { rules::add_end_of_time(c->r[4], c->r[5]); }                   // GAME 800F18F4
+u32 mode_limit_reached(CPU*) { return rules::limit_reached(); }                               // GAME 800F02C0
+void mode_ending_spent(CPU* c) { rules::spend(c->r[4]); }                                     // GAME 800F1A44

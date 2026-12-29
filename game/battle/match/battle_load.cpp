@@ -1,9 +1,13 @@
 // battle_load.cpp - the rewrite's battle family: a battle is loaded. All it needs is read from the disc, the level is laid
 // out, and everything that counts, moves or is drawn is set back to its start. It says how far it is (loading_progress.h).
+#include "battle.h"
 #include "battle_routines.h"
 #include "loading_progress.h"
 #include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/battle_storage.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/models/figures.h"
+#include "game/battle/rules/rules.h"
 #include "pictures.h"
 #include "game/battle/weapons/weapon_routines.h"
 #include "game/data/disc_files.h"
@@ -114,12 +118,9 @@ namespace {
 // ---------------------------------------------------------------- room for all a battle holds
 const u32 FORGET_UNIT_TYPES = ra(0x800C8444u);       // (): no type of unit is in this battle yet
 const u32 ROUTINE_READ_LEVEL = ra(0x80083304u);      // (the map): what the level's file says of the whole battle
-const u32 ROUTINE_BEGIN_STORE = ra(0x80074870u);     // (bytes): the store the rows of every list come from,
-const u32 TRIM_STORE = ra(0x800748D4u);              // (): and what is left of it goes back
-const u32 LIST_PICTURES = ra(0x800ADF6Cu), LIST_MODELS = ra(0x800ADA40u), LIST_WATCHERS = ra(0x80074BC4u);
 const u32 LIST_UNITS = ra(0x800E3400u), LIST_CRATES = ra(0x800E449Cu), LIST_CLIPS = ra(0x800960B4u);
 const u32 LIST_WEAPONS = ra(0x80102FD4u), LIST_SHOTS = ra(0x80106D84u), LIST_GOALS = ra(0x800CEC94u);
-const u32 LIST_VEHICLES = ra(0x800F22FCu), LIST_EFFECTS = ra(0x800841DCu), LIST_SPECIAL_CRATES = ra(0x800EA830u);
+const u32 LIST_EFFECTS = ra(0x800841DCu), LIST_SPECIAL_CRATES = ra(0x800EA830u);
 const u32 LIST_TOYS_OUT = ra(0x800729B0u);
 const u32 ROUTINE_BEGIN_TEAM = ra(0x80078A7Cu);      // (its record, its number)
 const u32 BEGIN_COUNTS = ra(0x8007B2A0u);            // (): what each player's team has done
@@ -128,15 +129,20 @@ const u32 BEGIN_SECTORS = ra(0x8006C32Cu), BEGIN_SCENERY = ra(0x800907FCu);
 // Each kind of thing gets its list, all empty; the teams and the groups of the level too. The order counts: it is that of
 // their rows in the memory
 void make_lists(CPU* c) {
-    constexpr u32 STORE_BYTES = 12000;
+    constexpr u32 STORE_PLACES = 12000;
     call_game(c, FORGET_UNIT_TYPES);
     call_game(c, ROUTINE_READ_LEVEL, setup::map(MATCH_SETUP));
-    call_game(c, ROUTINE_BEGIN_STORE, STORE_BYTES);
-    call_each(c, {LIST_PICTURES, LIST_MODELS, LIST_WATCHERS, LIST_UNITS, LIST_CRATES, LIST_CLIPS, LIST_WEAPONS, LIST_SHOTS, LIST_GOALS,
-                  LIST_VEHICLES, LIST_EFFECTS, LIST_SPECIAL_CRATES});
+    lists::begin_store(STORE_PLACES);
+    figures::begin_battle_of_bones();
+    figures::begin_battle_of_figures();
+    lists::begin_battle_of_watchers();
+    call_each(c, {LIST_UNITS, LIST_CRATES, LIST_CLIPS, LIST_WEAPONS, LIST_SHOTS, LIST_GOALS});
+    rules::list_vehicles();
+    call_each(c, {LIST_EFFECTS, LIST_SPECIAL_CRATES});
     for (u32 number = 0; number < TEAM_PLACES; number++) call_game(c, ROUTINE_BEGIN_TEAM, team_at(number), number);
     call_each(c, {LIST_TOYS_OUT, BEGIN_COUNTS});
-    call_each(c, {TRIM_STORE, BEGIN_SECTORS, BEGIN_SCENERY});
+    lists::trim_store();
+    call_each(c, {BEGIN_SECTORS, BEGIN_SCENERY});
 }
 
 // ---------------------------------------------------------------- the pictures every battle has
@@ -145,7 +151,6 @@ const u32 ROUTINE_READ_PICTURES = ra(0x800A35ECu);   // (options::language): the
 const u32 FIND_DIGITS = ra(0x80094DECu), FIND_BUBBLES = ra(0x8007BA00u), FIND_TARGETS = ra(0x8009F6B4u);   // among those pictures
 const u32 FIND_RADAR = ra(0x8008C728u), FIND_DEMO_SIGN = ra(0x8008F7E0u);
 const u32 ROUTINE_READ_GROUND = ra(0x800A7CECu);     // (a file): the map's ground and what stands on it
-const u32 MAKE_BATTLE_READY = ra(0x800A69D0u);       // battle_steps.cpp
 constexpr u32 VIEWS_WITH_RADAR = 2;                  // at most
 constexpr u32 FIRST_GROUND_FILE = 513;
 
@@ -216,8 +221,7 @@ constexpr u32 FIRST_MAP_OF_OTHER_CRATES = 29, LAST_MAP_OF_OTHER_CRATES = 31, OTH
 
 } // namespace
 
-// ENG 800AE10C (): the words of the battle are read, and the pause menu will open at its beginning
-void words_make_ready(CPU* c) {
+void battle::read_words(CPU* c) {
     mem_write32(PAUSE_PAGE, 0);
     mem_write16(PAUSE_ROW, 0);
     call_game(c, ROUTINE_READ_WORDS);
@@ -234,7 +238,7 @@ void read_models(CPU* c) {
     call_each(c, {READ_CLIPS, FINISH_WEAPON_TYPES, READ_WEAPON_MODELS, FINISH_VEHICLE_TYPES, FIND_PROPELLERS,
                   READ_POWERUP_MODELS});
     loading::go_on(10);
-    words_make_ready(c);
+    battle::read_words(c);
     const u32 map = setup::map(MATCH_SETUP);
     const bool others = map >= FIRST_MAP_OF_OTHER_CRATES && map <= LAST_MAP_OF_OTHER_CRATES;
     call_game(c, ROUTINE_FIND_CRATE_PICTURES, others ? OTHER_CRATE_COLOURS : 0);
@@ -252,16 +256,15 @@ void count_teams() {
 
 const u32 ROUTINE_BEGIN_TEAMS = ra(0x8007075Cu);     // (the map): each team, with its pad, its base and its first units
 const u32 PLACE_UNITS = ra(0x8006F5E4u), LAY_TOYS_DOWN = ra(0x80071650u), PLACE_VEHICLES = ra(0x800A8780u);   // (): the level's own
-const u32 LOAD_SCRIPT = ra(0x8006FDA8u);             // (): what the level asks for
 
 } // namespace
 
-// ENG 800A4CEC (): the players get their views, and all that is there from the start comes
-void battle_people(CPU* c) {
+void battle::bring_people(CPU* c) {
     if (g_six) six_pad_index(c);                     // the port's: which pad each of six players has
     view_ours::give_views(c);
     call_game(c, ROUTINE_BEGIN_TEAMS, setup::map(MATCH_SETUP));
-    call_each(c, {PLACE_UNITS, LAY_TOYS_DOWN, PLACE_VEHICLES, LOAD_SCRIPT});
+    call_each(c, {PLACE_UNITS, LAY_TOYS_DOWN, PLACE_VEHICLES});
+    rules::load_script(c);                           // what the level asks for
 }
 
 namespace {
@@ -329,8 +332,8 @@ u32 name_of_counted_picture() {
 
 }  // namespace
 
-// ENG 800A4568 () -> 0: a battle is loaded
-u32 battle_load(CPU* c) {
+void battle::load(CPU* c) {
+    if (g_six) six_humans(c);                        // a battle of more than four: how many play
     const InsideTheStep step(c, ra(0x800A4594u));
     const loading::Load load(setup::map(MATCH_SETUP));
     leave_the_menus(c);
@@ -348,7 +351,7 @@ u32 battle_load(CPU* c) {
     loading::go_on(20);
     {
         const battle_storage::ForAWhile memory;
-        call_game(c, MAKE_BATTLE_READY);
+        make_ready(c);
     }
     loading::go_on(5);
     read_level(c);
@@ -363,7 +366,7 @@ u32 battle_load(CPU* c) {
     count_teams();
     call_game(c, ROUTINE_SET_SCREEN, BATTLE_SCREEN);
     call_each(c, {CLEAR_PARTS_OF_SCREEN, SET_CAMERAS_BACK, BEGIN_FIRST_VIEW});
-    battle_people(c);
+    bring_people(c);
     play_music(c);
     start_the_clock(c);
     say_ready(c);
@@ -373,5 +376,9 @@ u32 battle_load(CPU* c) {
     mem_write32(COUNTED_PICTURE, call_game(c, ROUTINE_FIND_PICTURE, name_of_counted_picture(), 1));
     mem_write32(SONG_IS_CHOSEN, 0);
     call_game(c, FINISH_LOADING);
-    return 0;
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
+u32 battle_load(CPU* c) { battle::load(c); return 0; }                                        // ENG 800A4568
+void battle_people(CPU* c) { battle::bring_people(c); }                                       // ENG 800A4CEC
+void words_make_ready(CPU* c) { battle::read_words(c); }                                      // ENG 800AE10C
