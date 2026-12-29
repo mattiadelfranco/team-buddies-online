@@ -4,13 +4,21 @@ from shapes.palette import DARK, HULL, IRON, PALE, RUBBER, STEEL, TYRE, flat
 from shapes.solid import along, around, block, rounded, slab, turned_on
 
 
-def wheel(at, r, half):
-    """A wheel on an axle along x: a fat round tyre, and on both sides a black ring and a pale hub"""
-    tyre = turned_on(TYRE, "x", at, [(-half, r * 0.76), (-half * 0.72, r), (half * 0.72, r), (half, r * 0.76)], r * 0.2, 28)
+def wheel(at, r, half, hub=0.47, ring=0.66, rubber=TYRE):
+    """A wheel on an axle along x: a fat round tyre, and on both sides a black ring and a pale hub (how wide, of its radius). The hub
+    has five sides, as the originals', and the tyre broad marks across it: on a round thing of one colour it would not show that it turns."""
+    def plate(look, wide, inner, outer, edge):
+        corners = [(wide * r * math.sin(math.tau * k / 5), wide * r * math.cos(math.tau * k / 5)) for k in range(5)]
+        return slab(flat(look), "x", corners, inner, outer, edge, wide * r * 0.4).moved(*at)
+    tyre = turned_on(rubber, "x", at, [(-half, r * 0.76), (-half * 0.72, r), (half * 0.72, r), (half, r * 0.76)], r * 0.2, 28)
+    profile, mark = [(-half - 1, 0), (-half - 1, r * 0.76), (-half * 0.72, r + 1.5), (half * 0.72, r + 1.5), (half + 1, r * 0.76), (half + 1, 0)], DARK if rubber is TYRE else TYRE
     sides = []
+    for k in range(6):                                           # each a slice of a tyre a little larger
+        turns = [math.radians(60 * k + by) for by in (-8, 0, 8)]
+        slice_ = [((0, 0), (0, 0)), *(((0, 0), (math.sin(t), math.cos(t))) for t in turns)]
+        sides.append(around(flat(mark), "x", slice_, rounded(profile, r * 0.2, 3, ends=True)).moved(*at))
     for s in (-1, 1):
-        sides += [turned_on(flat(DARK), "x", at, [(s * half * 0.8, r * 0.66), (s * (half + 1.5), r * 0.66)], 0, 28),
-                  turned_on(flat(PALE), "x", at, [(s * half * 0.8, r * 0.47), (s * (half + 7), r * 0.47)], 5, 24)]
+        sides += [plate(DARK, ring * 1.12, s * half * 0.8, s * (half + 1.5), 0), plate(PALE, hub * 1.12, s * half * 0.8, s * (half + 7), 5)]
     return [tyre, *sides]
 
 
