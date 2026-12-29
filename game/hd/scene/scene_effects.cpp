@@ -8,6 +8,7 @@
 #include "game/battle/effects/effects.h"
 #include "game/hd/ground/hd_paint.h"
 #include "game/battle/effects/marks.h"
+#include "game/battle/memory/things.h"
 #include "scene_marks.h"
 #include "scene_named_picture.h"
 #include <algorithm>
@@ -34,8 +35,8 @@ int seed_of(u32 record) { return (int)(record >> 2 & 255) + 3; }   // a drawing'
 // The pictures of the effects, by their numbers in the game (seen_effect::look)
 enum Look : u8 {
     SMOKE_1 = 0, SMOKE_2 = 1, SOFT_LIGHT = 3, SPARK = 4, FIVE_POINTS = 5, POP = 6, TEAR = 9, SPRAY = 10,
-    FIREBALL_FIRST = 24, FIREBALL_LAST = 31, LEAF = 32, FLAME_FIRST = 33, FLAME_LAST = 40, EARTH = 41, BONES = 42,
-    RISES_FIRST = 71, BULLET_PICTURE = 73, RISES_LAST = 84, HEART_PICTURE = 85, BUDDY_BIT = 87, GROUND_BURST = 88, SHEEP_WOOL = 89, MEAT = 90
+    FLAME_OF_SUPER_VISION = 16, FIREBALL_FIRST = 24, FIREBALL_LAST = 31, LEAF = 32, FLAME_FIRST = 33, FLAME_LAST = 40, EARTH = 41, BONES = 42,
+    RISES_FIRST = 71, BULLET_PICTURE = 73, SPIKED_BALL = 80, RISES_LAST = 84, HEART_PICTURE = 85, BUDDY_BIT = 87, GROUND_BURST = 88, SHEEP_WOOL = 89, MEAT = 90
 };
 
 // ---------------------------------------------------------------- one view's effects
@@ -111,10 +112,12 @@ Sprite sprite_of(u32 effect, const Watcher& watcher) {
     return sprite;
 }
 
-// What the pictures of things that rise from a pad or from who takes them show, from RISES_FIRST on; POWERS: not a thing of these
+// What the pictures of things that rise from a pad or from who takes them show, from RISES_FIRST on; POWERS: not a thing of these.
+// The disc has no picture for super vision: its toy has the number of a flame's
 hd::Power risen(u8 look) {
+    if (look == FLAME_OF_SUPER_VISION) return hd::SUPER_VISION;
     static const hd::Power WHAT[] = {hd::AMMO_CACHE, hd::BASE_REPAIR, hd::POWERS, hd::JET_PACK, hd::ROUND, hd::PUMPED_UP, hd::RANDOM, hd::ROCKET_BOOTS,
-                                     hd::SHIELD, hd::POWERS, hd::TELEPORTER, hd::SUPER_VISION, hd::GUN_FRENZY, hd::AMMO};
+                                     hd::SHIELD, hd::SPEED_UP, hd::TELEPORTER, hd::SUPER_VISION, hd::GUN_FRENZY, hd::AMMO};
     return look >= RISES_FIRST && look <= RISES_LAST ? WHAT[look - RISES_FIRST] : hd::POWERS;
 }
 
@@ -135,12 +138,15 @@ void Effects::add_effect(u32 effect) {
     if (look == SMOKE_1 || look == SMOKE_2) { add_smoke_of(effect); return; }
     if (look == SPARK && kind == effect_types::FLASH.mark) { add_flash(effect); return; }
 
-    const bool is_on_shot = goes_with_thing && kinds_.count(glow::whom(effect)) && kinds_[glow::whom(effect)] == KIND_SHOT;
+    // Asked of the thing itself: a shot that is only a light has no model, and is not among those of the view
+    const bool is_on_shot = goes_with_thing && kind_of(&g_cpu, glow::whom(effect)) == KIND_SHOT;
     const V3 way = is_on_shot ? way_of(glow::whom(effect)) : V3{0, -1, 0};
     const float size = (float)(s16)seen_effect::size(effect);
-    if (look == BULLET_PICTURE) {
+    const bool is_ball = look == SPIKED_BALL && is_on_shot;   // of a better weapon; as a sign it is that of who runs faster
+    if (look == BULLET_PICTURE || is_ball) {
+        constexpr float OF_BULLET = .8f, OF_BALL = .57f;   // of its picture
         add(effect, place, [&](Shapes& shapes) {
-            effect_shapes::add_solid_along(shapes, hd::BULLET, place, size * .8f, way);
+            effect_shapes::add_solid_along(shapes, is_ball ? hd::SPIKED_BULLET : hd::BULLET, place, size * (is_ball ? OF_BALL : OF_BULLET), way);
         });
         return;
     }
