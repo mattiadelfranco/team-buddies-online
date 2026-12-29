@@ -111,7 +111,7 @@ MakerWords maker_words(const std::wstring& error) {
     if (error == L"DISC")
         return {T(L"This copy of the disc can't be used"), T(L"The game's files on it are damaged or were changed. Make a new copy of your disc, or choose another one."), true};
     if (error == L"SPACE")
-        return {T(L"Not enough room on the disk"), T(L"Making the game needs about 300 MB, most of it only for a few minutes. Free some space, then try again."), false};
+        return {T(L"Not enough room on the disk"), T(L"Making the game needs about 1 GB. Free some space, then try again."), false};
     if (error == L"WRITE")
         return {T(L"This folder can't be written to"), T(L"Move the whole Team Buddies folder somewhere of yours, like Documents or the desktop, and open the launcher there."), false};
     if (error == L"TOOLS")

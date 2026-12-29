@@ -1,6 +1,5 @@
 // battle_pictures.cpp - the file of what every battle has on its screen, one for each language:
 // pictures (.TIM), the letters texts are written with (.FNT) and models (.LOD).
-#include "game/recompiled/game_call.h"
 #include "battle_parts.h"
 #include <iterator>
 

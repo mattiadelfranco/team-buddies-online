@@ -1,4 +1,4 @@
-"""recomp/make_game.cpp: the battles' game and the story's, each with a kit of its own, whose code includes a file of another name."""
+"""converter/make_game/make_game.cpp: the battles' game needs its data files, the story's its code too, made with a kit of its own."""
 import os
 import shutil
 import subprocess
@@ -11,7 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..")
 CXX = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
 
-# Stand-ins for the tools of a kit: the recompiler writes a game of one line, the compiler and the linker any file at all.
+# Stand-ins for the tools: the story's recompiler writes a game of one line, the compiler and the linker any file at all.
 RECOMP = """#!/bin/sh
 echo '#include "%s"' > "$2/rec_funcs.h"
 echo 'int table;' > "$2/rec_table.cpp"
@@ -20,7 +20,8 @@ WRITES_ITS_OUTPUT = """#!/bin/sh
 while [ "$1" != -o ]; do shift; done
 echo made > "$2"
 """
-CONVERTER = "#!/bin/sh\nexit 0\n"
+CONVERTER = "#!/bin/sh\necho PROGRESS 50\nexit %d\n"
+DISC_FAILED = 3
 
 
 @unittest.skipUnless(CXX and sys.platform.startswith("linux"), "the stand-ins are named as Linux's tools")
@@ -29,7 +30,7 @@ class TwoGames(unittest.TestCase):
     def setUpClass(cls):
         cls.built = tempfile.TemporaryDirectory()
         cls.program = os.path.join(cls.built.name, "make_game")
-        subprocess.run([CXX, "-std=c++17", os.path.join(ROOT, "recomp", "make_game.cpp"), "-o", cls.program, "-pthread"], check=True)
+        subprocess.run([CXX, "-std=c++17", os.path.join(ROOT, "converter", "make_game", "make_game.cpp"), "-o", cls.program, "-pthread"], check=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -57,12 +58,11 @@ class TwoGames(unittest.TestCase):
         if whole:
             self.write(folder + "/src/" + header, "")
 
-    def write_release(self, battle_whole=True, story_whole=True):
-        """A release: the battles' kit with the tools, and the story's in its archive."""
-        self.write_kit("maker", "routines.h", battle_whole)
+    def write_release(self, converter_ends=0, story_whole=True):
+        """A release: the converter and the tools, and the story's kit in its archive."""
         for tool in ("clang", "ld.lld"):
             self.write("maker/bin/" + tool, WRITES_ITS_OUTPUT, program=True)
-        self.write("maker/bin/convert_disc", CONVERTER, program=True)
+        self.write("maker/bin/convert_disc", CONVERTER % converter_ends, program=True)
         self.write_kit("packed/maker", "rec.h", story_whole)
         with tarfile.open(os.path.join(self.maker, "story.tar.xz"), "w:xz") as archive:
             archive.add(os.path.join(self.folder, "packed"), ".")
@@ -74,16 +74,30 @@ class TwoGames(unittest.TestCase):
                               capture_output=True, text=True)
         return done.stdout.splitlines()[-1]
 
-    def test_both_are_made_each_from_its_own_kit(self):
+    def exists(self, name):
+        return os.path.exists(os.path.join(self.folder, name))
+
+    def test_both_are_made(self):
         self.write_release()
         self.assertEqual(self.make("TeamBuddiesEU"), "PROGRESS 100 Ready")
         self.assertEqual(self.make("story"), "PROGRESS 100 Ready")
-        for code in ("TeamBuddiesEU.code", "story/TeamBuddiesEU.code", "story/pack.id"):
-            self.assertTrue(os.path.exists(os.path.join(self.folder, code)), code)
+        self.assertTrue(self.exists("story/TeamBuddiesEU.code") and self.exists("story/pack.id"))
+
+    def test_the_code_of_an_older_version_goes(self):
+        self.write_release()
+        self.write("TeamBuddiesEU.code", "")
+        self.write("TeamBuddiesEU.code.id", "")
+        self.make("TeamBuddiesEU")
+        self.assertFalse(self.exists("TeamBuddiesEU.code") or self.exists("TeamBuddiesEU.code.id"))
+
+    def test_a_disc_that_can_not_be_read(self):
+        self.write_release(converter_ends=DISC_FAILED)
+        self.assertEqual(self.make("TeamBuddiesEU"), "ERROR DISC the disc image can't be read, or was changed")
 
     def test_a_file_that_is_missing_is_named(self):
-        self.write_release(battle_whole=False, story_whole=False)
-        self.assertEqual(self.make("TeamBuddiesEU"), "ERROR TOOLS missing maker/src/routines.h")
+        self.write_release(story_whole=False)
+        os.remove(os.path.join(self.maker, "bin", "convert_disc"))
+        self.assertEqual(self.make("TeamBuddiesEU"), "ERROR TOOLS missing maker/bin/convert_disc")
         self.assertEqual(self.make("story"), "ERROR TOOLS missing story/maker/src/rec.h")
 
 

@@ -5,6 +5,7 @@
 // The save is a file with the console's own name for it. After its title and icon it has the game's data three times over:
 // options first, the story's progress behind them. The third counts when the first two are not the same, as for the game.
 #include "story_options.h"
+#include "game/data/the_disc.h"
 #include "game/recompiled/rec.h"
 #include "shared/files.h"
 #include <algorithm>
@@ -44,7 +45,7 @@ u8 percent(const u8* number) {
 }  // namespace
 
 bool story_options(const std::string& saves, BattleOptions& options) {
-    const std::vector<u8> save = read_whole(saves + PATH_SEP + game_code() + PATH_SEP + SAVE);
+    const std::vector<u8> save = read_whole(saves + PATH_SEP + the_disc::CODE + PATH_SEP + SAVE);
     const u8* const data = sound_copy(save);
     if (!data) return false;
     for (int i = 0; i < saved::PLAYERS; i++) {

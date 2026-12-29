@@ -185,7 +185,7 @@ void battle_mouse_apply(AllPads& pads) {
     s_aimed = s_faked = 0;
 }
 
-// ---------------------------------------------------------------- the game's code calls these (recomp/region_*.inc)
+// ---------------------------------------------------------------- the rules call these
 // the camera of a player's view is set
 void mouse_aim_view(u32 the_view) {
     if (!in_battle() || the_view != mem_read32(view_link_of_player(local_player()) + 8)) return;

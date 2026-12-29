@@ -40,7 +40,7 @@ const u32 VEHICLE_LIST = ra(0x8011736Cu), VEHICLE_RECORDS = ra(0x80117EF4u), VEH
 const u32 ITEM_LIST = ra(0x800B5874u);             // the items themselves: items_at()
 
 const u32 PLAYER = ra(0x800BD878u);                // the player whose view is worked on ...
-const u32 PLAYER_OF_SIX = 0x8000B008u;             // ... which a match of 5 or 6 keeps here (recomp/region_pal.inc, k_move_imm)
+const u32 PLAYER_OF_SIX = 0x8000B008u;             // ... which a match of 5 or 6 keeps here
 const Field<u16> player_number{206};               // what SET_PLAYER_NUMBER writes
 
 const u32 TYPE_NEVER_COUNTED = 0x22, TYPE_THAT_STOPS = 0x35;     // two types of unit that sensors treat apart
