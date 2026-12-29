@@ -1,7 +1,7 @@
 """The tanks a hangar mixes from two: a tank's hull and tracks with the turret of another. Only the parts that no plain tank has."""
 from shapes.palette import BLUE, DARK_BLUE, HULL, PANEL, STEALTH, STEEL, YELLOW
 from shapes.solid import MIDDLE, block, both, part, rod, slab
-from shapes.tank_parts import (MIDDLE_SIZE, MIDDLE_STEALTH, SMALL_AHEAD, SMALL_STEALTH, arrow, arrows_ahead, flame_gun, machine_gun, moved,
+from shapes.tank_parts import (MIDDLE_SIZE, MIDDLE_STEALTH, SMALL_AHEAD, SMALL_STEALTH, TILTED, arrow, arrows_ahead, flame_gun, machine_gun, moved,
                                post_of_gun, rockets, second_gun, shielded_turret, skis, super_hull, super_turret, tracks)
 from shapes.vehicle_parts import cannon, mouth, opening
 
@@ -9,8 +9,6 @@ from shapes.vehicle_parts import cannon, mouth, opening
 SMALL_STEALTH_FROST = [(-128, 0), (44, 0), (152, 108), (76, 204), (-236, 351), (-312, 252)]
 MIDDLE_STEALTH_FROST = [(-256, 0), (-44, 0), (114, 154), (16, 280), (-420, 496), (-517, 366)]
 MIDDLE_FROST = [(-260, 0), (20, 0), (128, 214), (52, 312), (-292, 431), (-368, 336)]
-
-TILTED = ((0.025, 1, 0), (0, 0, 1), (-1, 0.025, 0))               # how a few meshes lie: turned by a hair around the way ahead
 
 
 def turrets():

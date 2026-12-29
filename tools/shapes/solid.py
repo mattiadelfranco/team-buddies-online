@@ -125,17 +125,19 @@ def convex_parts(outline):
 
 
 # ---------------------------------------------------------------- pieces
-def around(look, axis, outline, section, loop=False):
+def around(look, axis, outline, section, loop=False, grow=False):
     """The one way pieces are made: a section, led around an outline that lies across the axis. Both as `rounded` gives them; the
     section's points are (how far along the axis, how far out from the outline). loop: the section closes on itself, as a ring's;
-    else the two openings that are left get a flat face."""
+    else the two openings that are left get a flat face. grow: the section's points are (how far along, how many times the outline's
+    size), which keeps the corners of a small end like those of a large one."""
     k, i, j = AXES[axis]
 
     def put(h, q):
         p = [0, 0, 0]
         p[k], p[i], p[j] = h, *q
         return tuple(p)
-    rows = [[(put(h, (p[0] + w[0] * r, p[1] + w[1] * r)), put(t[0], (w[0] * t[1], w[1] * t[1]))) for p, w in outline] for (h, r), t in section]
+    lie = (lambda p, w, r: (p[0] * r, p[1] * r)) if grow else (lambda p, w, r: (p[0] + w[0] * r, p[1] + w[1] * r))
+    rows = [[(put(h, lie(p, w, r)), put(t[0], (w[0] * t[1], w[1] * t[1]))) for p, w in outline] for (h, r), t in section]
     faces, n = [], len(outline)
 
     def face(corners):
@@ -154,6 +156,45 @@ def around(look, axis, outline, section, loop=False):
             if max(math.dist(corners[0], c) for c in corners) > 1e-4:
                 sign = up if section[-1][0][0] > section[0][0][0] else -up
                 faces.extend(([row[c][0] for c in part], [put(sign, (0, 0))] * len(part)) for part in convex_parts(corners))
+    return Piece(look, faces)
+
+
+def lofted(look, axis, stations, r, end=8):
+    """What changes its shape along the axis, as a fuselage or a wing: stations [(how far along, outline)...], all with as many corners.
+    r: how round the edges along it are; end: those of its two ends"""
+    k, i, j = AXES[axis]
+    lines = [(h, rounded(outline, r, 3)) for h, outline in sorted(stations)]
+    n = len(lines[0][1])
+    assert all(len(line) == n for _, line in lines), "a corner is lost on the way"
+
+    def smaller(line, by):
+        middle = [sum(p[c] for p, _ in line) / n for c in (0, 1)]
+        size = max(0.1, 1 - by / max(math.dist(p, middle) for p, _ in line))
+        return [(tuple(m + (q - m) * size for q, m in zip(p, middle)), w) for p, w in line]
+    (low, first), (high, last) = lines[0], lines[-1]             # at each end the edge: how far along, the line, how much it looks that way
+    rows = [(low, smaller(first, end), -1), (low + end * 0.3, smaller(first, end * 0.3), -0.7), (low + end, first, 0), *((h, line, 0) for h, line in lines[1:-1]),
+            (high - end, last, 0), (high - end * 0.3, smaller(last, end * 0.3), 0.7), (high, smaller(last, end), 1)]
+
+    def put(h, q):
+        p = [0, 0, 0]
+        p[k], p[i], p[j] = h, *q
+        return tuple(p)
+
+    def way_out(at, c):
+        (_, line, ahead), before, after = rows[at], rows[max(at - 1, 0)], rows[min(at + 1, len(rows) - 1)]
+        w = line[c][1]
+        if not ahead:                                            # it leans as the sides grow or shrink there
+            ahead = -dot(sub(after[1][c][0], before[1][c][0]), w) / (after[0] - before[0])
+            return norm(put(ahead, w))
+        return norm(put(ahead, [v * (1 - abs(ahead)) for v in w]))
+    corner = lambda at, c: (put(rows[at][0], rows[at][1][c % n][0]), way_out(at, c % n))
+    faces = []
+    for at in range(len(rows) - 1):
+        for c in range(n):
+            a, b, d, e = corner(at, c), corner(at, c + 1), corner(at + 1, c + 1), corner(at + 1, c)
+            faces += [([p for p, _ in three], [w for _, w in three]) for three in ((a, b, d), (a, d, e)) if min(math.dist(three[m][0], three[m - 1][0]) for m in range(3)) > 1e-3]
+    for (h, line, _), up in ((rows[0], -1), (rows[-1], 1)):
+        faces.extend(([put(h, line[c][0]) for c in some], [put(up, (0, 0))] * len(some)) for some in convex_parts([p for p, _ in line]))
     return Piece(look, faces)
 
 
@@ -185,6 +226,15 @@ def turned_on(look, axis, at, profile, r=0, sides=24, loop=False, steps=3):
     circle = [((0, 0), (math.cos(math.tau * (k + 0.5) / sides), math.sin(math.tau * (k + 0.5) / sides))) for k in range(sides)]
     line = rounded(profile, r, steps, ends=not loop) if r else hard(profile, loop)
     return around(look, axis, circle, line, loop).moved(*at)
+
+
+def many_sided(look, axis, sides, profile, r, corner=0.3, first=0, loop=False):
+    """As turned_on, around the axis through the model's middle, with so many flat sides. The profile gives how far a corner is from the
+    axis; corner: how round they are, of that; first: where the first lies, in degrees from the outline's second axis"""
+    turns = [math.radians(first) + math.tau * k / sides for k in range(sides)]
+    if not loop:
+        profile = [*profile, (profile[-1][0], profile[-1][1] - r * 1.2)]
+    return around(look, axis, rounded([(math.sin(t), math.cos(t)) for t in turns], corner), rounded(profile, r, 3, ends=not loop), loop, True)
 
 
 def hard(profile, loop):

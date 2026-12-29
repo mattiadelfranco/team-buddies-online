@@ -4,7 +4,8 @@
 
 ### Added
 - **New 3D models of our own** for the HD look, as simple as the originals but with round edges: all the tanks, the motorbike, the jeep,
-  the bicycle, the laser bike, the snowmobile, the golf cart, the moon buggy, the bulldozer and the bus. They are as large as before and drive the same.
+  the bicycle, the laser bike, the snowmobile, the golf cart, the moon buggy, the bulldozer, the bus,
+  the hovers, the saucers, the walkers, the big boss, the planes, the microlite, the jump jets and the helicopter. They are as large as before and drive the same.
   The animals on four legs are ours too, in flat comic tones like the Buddies.
 - **Story Mode is a game of its own**: it opens the game as it was in 0.19, with its menus, its look and your saves, while Online and
   Offline Battle run in the new one. The first time, battles are ready first and the story gets ready in the background: its page
