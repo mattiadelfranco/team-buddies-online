@@ -4,6 +4,7 @@
 //
 // Each is over with its first bit, found or not: a link of the mind is 0 when there was nothing.
 #include "ai.h"
+#include "game/battle/buddies/species_types.h"
 
 namespace ai {
 namespace {
@@ -39,7 +40,7 @@ bool has_a_base(const Job& job) { return is_a_buddy(job.c, job.buddy) && team::p
 enum class Whose { ANYONES, OWN, OTHERS };
 
 bool can_be_seen(const Job& job, u32 other) {
-    if (method(job.c, other, unit::routines.offset, thing::HIDDEN_FROM, job.buddy)) return false;
+    if (type_of_unit(other).hidden_from(other, job.buddy, false)) return false;
     return (unit::state_flags(other) & unit::GONE) == 0;
 }
 

@@ -5,8 +5,8 @@
 #include "game/battle/map/ground_look.h"
 #include "hd_tiles.h"
 #include "hd_world.h"
+#include "game/hd/models/picture_part.h"
 #include "game/hd/scene/scene.h"
-#include "game/renderer/texpack.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -67,14 +67,12 @@ HdSquare made_from(const scene::Square& square, const Eye& eye) {
 struct SquareDrawn {
     VertexF corners[CORNERS];
     GpuDrawState state;
-    enum { GROUND, PICTURE } as;
+    enum { GROUND, OWN_PICTURE, GAME_PICTURE } as;
+    std::shared_ptr<const HdPicture> game_picture;   // of the last of these, and where on it the corners are
+    std::array<HdPictured::Place, CORNERS> on_it;
 };
 
 constexpr u8 PAINTED_LIGHT = 240;              // a picture of the port's own as it was painted: Renderer::interp_tri() takes it for that
-
-// The console's own numbers for where a picture and its colours are
-u32 page_number(const terrain::SquarePicture& picture) { return picture.page_x / 64 | picture.page_y / 256 << 4; }
-u32 palette_number(const terrain::SquarePicture& picture) { return picture.palette_x / 16 | picture.palette_y << 6; }
 
 // Which way the light comes from, along the picture and down it: the square's sides from its first corner tell how it is turned
 struct Towards { float across, down; };
@@ -92,29 +90,26 @@ Towards light_in(const terrain::SquarePicture& picture) {
     return light;
 }
 
-HdTexels texels_of(const terrain::SquarePicture& picture) {
-    const auto across = std::minmax_element(picture.across.begin(), picture.across.end());
-    const auto down = std::minmax_element(picture.down.begin(), picture.down.end());
-    return {(u16)page_number(picture), (u16)palette_number(picture), {*across.first, *down.first, *across.second, *down.second}};
+// What a square shows of the picture with all that lies on the ground
+PicturePart part_of(const terrain::SquarePicture& picture) {
+    const auto [left, right] = std::minmax_element(picture.across.begin(), picture.across.end());
+    const auto [top, bottom] = std::minmax_element(picture.down.begin(), picture.down.end());
+    const HdTileNumber piece = hd_tile_of(picture);
+    const int first_across = piece.across * HD_TILE + *left % HD_TILE, first_down = (int)piece.down * HD_TILE + *top % HD_TILE;
+    return {thing_pictures::find("TILES"), piece.colours, first_across, first_down, first_across + *right - *left, first_down + *bottom - *top};
 }
 
 // The number of the port's drawing for it, below 0: there is none
-int own_picture_of(const HdSquare& square, const HdTexels& texels) {
-    const bool is_whole = texels.box[2] - texels.box[0] == HD_TILE - 1 && texels.box[3] - texels.box[1] == HD_TILE - 1;
+int own_picture_of(const HdSquare& square, const PicturePart& part) {
+    const bool is_whole = part.right - part.left == HD_TILE - 1 && part.bottom - part.top == HD_TILE - 1;
     if (!is_whole) return -1;
     const Towards light = light_in(square.picture);
     return hd_pad_picture_of(hd_tile(hd_tile_of(square.picture)), light.across, light.down);
 }
 
-// The player's folder textures/, or the level's, has a picture for what the game shows there: it wins over the port's drawing
-bool is_replaced(const HdSquare& square) {
-    if (!texpack::active()) return false;
-    const HdTexels texels = texels_of(square.picture);
-    return g_renderer->has_texture_picture(texels.page, texels.palette, texels.box);
-}
-
 // The port's own drawing of a pad, with the ground under it
 void show_own_picture(const HdSquare& square, int own, SquareDrawn& drawn) {
+    drawn.as = SquareDrawn::OWN_PICTURE;
     constexpr u8 IN_PICTURE = 63;
     drawn.state.hd_tile = (s16)(HD_PICTURE + own);
     drawn.state.hd_under = square.number;
@@ -127,12 +122,16 @@ void show_own_picture(const HdSquare& square, int own, SquareDrawn& drawn) {
     }
 }
 
-// The game's picture in the game's light: there is no drawing of the port's for it, or the renderer has another to show in its place
-void show_game_picture(const HdSquare& square, SquareDrawn& drawn) {
+// The game's picture in the game's light, or the one that the player or the level has in its place
+void show_game_picture(const HdSquare& square, const PicturePart& part, SquareDrawn& drawn) {
+    drawn.as = SquareDrawn::GAME_PICTURE;
+    drawn.game_picture = kept_cut_out(part);
+    const u8 left = *std::min_element(square.picture.across.begin(), square.picture.across.end());
+    const u8 top = *std::min_element(square.picture.down.begin(), square.picture.down.end());
+    const float wide = (float)(part.right - part.left + 1), high = (float)(part.bottom - part.top + 1);
     for (int corner = 0; corner <= LAST_CORNER; corner++) {
+        drawn.on_it[corner] = {(float)(square.picture.across[corner] - left) / wide, (float)(square.picture.down[corner] - top) / high};
         VertexF& at = drawn.corners[corner];
-        at.u = square.picture.across[corner];
-        at.v = square.picture.down[corner];
         at.r = square.light[corner][0];
         at.g = square.light[corner][1];
         at.b = square.light[corner][2];
@@ -140,7 +139,7 @@ void show_game_picture(const HdSquare& square, SquareDrawn& drawn) {
 }
 
 SquareDrawn square_drawn(const HdSquare& square, const HdSeenAt& seen_at, float ox, float oy, const GpuDrawState& state) {
-    SquareDrawn drawn = {{}, state, SquareDrawn::GROUND};
+    SquareDrawn drawn = {{}, state, SquareDrawn::GROUND, nullptr, {}};
     for (int corner = 0; corner <= LAST_CORNER; corner++) {
         const HdSeen seen = seen_at(corner_of(square, corner));
         VertexF& at = drawn.corners[corner];
@@ -149,19 +148,30 @@ SquareDrawn square_drawn(const HdSquare& square, const HdSeenAt& seen_at, float 
         at.w = (float)seen.w;
         at.u = (u8)corner;                     // Renderer::hd_square() knows them by it
     }
-    const bool replaced = is_replaced(square);
-    if (!replaced && hd_ground_has(square.number)) {
+    // The player's folder textures/, or the level's, has a picture for what the game shows there: it wins over the port's drawing
+    const PicturePart part = part_of(square.picture);
+    const bool is_replaced = has_picture_instead(part);
+    if (!is_replaced && hd_ground_has(square.number)) {
         drawn.state.hd_tile = square.number;
         return drawn;
     }
-    drawn.as = SquareDrawn::PICTURE;
-    const HdTexels texels = texels_of(square.picture);
-    drawn.state.texpage = texels.page;
-    drawn.state.clut = texels.palette;
-    const int own = replaced ? -1 : own_picture_of(square, texels);
+    const int own = is_replaced ? -1 : own_picture_of(square, part);
     if (own >= 0) show_own_picture(square, own, drawn);
-    else show_game_picture(square, drawn);
+    else show_game_picture(square, part, drawn);
     return drawn;
+}
+
+// Three of its corners
+void show_triangle(const SquareDrawn& drawn, const std::array<int, 3>& of) {
+    const VertexF corners[3] = {drawn.corners[of[0]], drawn.corners[of[1]], drawn.corners[of[2]]};
+    const bool is_behind = corners[0].w <= 0 && corners[1].w <= 0 && corners[2].w <= 0;
+    if (is_behind) return;
+    if (drawn.as == SquareDrawn::GROUND) g_renderer->hd_square(corners, drawn.state);
+    if (drawn.as == SquareDrawn::OWN_PICTURE) g_renderer->interp_tri(corners, PF_TEXTURED | PF_GOURAUD, drawn.state);
+    if (drawn.as != SquareDrawn::GAME_PICTURE) return;
+    HdVertex seen[3];
+    for (int i = 0; i < 3; i++) seen[i] = {corners[i].x, corners[i].y, corners[i].w, corners[i].r, corners[i].g, corners[i].b};
+    g_renderer->hd_pictured(seen, {drawn.game_picture, {drawn.on_it[of[0]], drawn.on_it[of[1]], drawn.on_it[of[2]]}}, 0, 0, drawn.state);
 }
 
 } // namespace
@@ -208,14 +218,9 @@ void hd_squares_draw(const HdSquares& squares, HdStretch stretch, const HdSeenAt
     for (size_t i = stretch.from; i < stretch.until; i++) {
         const HdSquare& square = squares.all[i];
         const SquareDrawn drawn = square_drawn(square, seen_at, ox, oy, state);
-        const VertexF (&corners)[CORNERS] = drawn.corners;
         for (const int own : {(int)square.far_corner, LAST_CORNER - square.far_corner}) {
             const int shared = own == 0 || own == LAST_CORNER ? 1 : 0;
-            const VertexF triangle[3] = {corners[shared], corners[LAST_CORNER - shared], corners[own]};
-            const bool is_behind = triangle[0].w <= 0 && triangle[1].w <= 0 && triangle[2].w <= 0;
-            if (is_behind) continue;
-            if (drawn.as == SquareDrawn::GROUND) g_renderer->hd_square(triangle, drawn.state);
-            else g_renderer->interp_tri(triangle, PF_TEXTURED | PF_GOURAUD, drawn.state);
+            show_triangle(drawn, {shared, LAST_CORNER - shared, own});
         }
     }
 }

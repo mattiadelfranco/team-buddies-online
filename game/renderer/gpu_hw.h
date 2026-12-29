@@ -4,6 +4,7 @@
 #pragma once
 #include "game/console/psx.h"
 #include "game/hd/models/hd_card.h"
+#include "game/hd/models/hd_textured.h"
 #include "game/hd/ground/hd_world.h"
 #include "texpack.h"
 #include <algorithm>
@@ -113,8 +114,10 @@ struct HwRenderer : Renderer {
                                          // < 0: what is there times its colour, for an opacity of each corner's own (mode BLEND_TIMES)
     HdDeep batch_deep = DEEP_OFF;       // GpuDrawState's
     int batch_thing = 0;
+    using Picture = std::shared_ptr<const HdPicture>;
+    Picture batch_picture;              // of hd_pictured(); null: the batch has none of the HD look's
     int things = 0;                     // the last number given to a thing here (hd_as_one)
-    struct Run { size_t from; int kind, mode; float over; HwRect scissor; HdDeep deep; int thing; }; // a renderer that draws several in one pass (joins()): the
+    struct Run { size_t from; int kind, mode; float over; HwRect scissor; HdDeep deep; int thing; Picture picture; }; // a renderer that draws several in one pass (joins()): the
     std::vector<Run> runs; // batch's parts before the current one, which starts at run_from
     size_t run_from = 0;
     virtual bool joins() const { return false; }
@@ -408,12 +411,6 @@ struct HwRenderer : Renderer {
         return has;
     }
 
-    // The HD look draws a square of the ground with its picture if it has one, and with shapes of its own if not
-    bool has_texture_picture(u16 page, u16 palette, const int (&box)[4]) override {
-        if (!pictures_ready()) return false;
-        return has_picture({(u32)(page & 0x19F) | (u32)palette << 16, (u32)(box[0] | box[1] << 8 | box[2] << 16) | (u32)box[3] << 24}, writes);
-    }
-
     bool cell_room(int w, int h, int& x, int& y) {
         for (Shelf& s : cell_shelves)
             if (s.h == h && s.x + w <= CELLS_SIDE) { x = s.x; y = s.y; s.x += w; return true; }
@@ -531,7 +528,7 @@ struct HwRenderer : Renderer {
     }
 
     // ------------------------------------------------------------ batching
-    void prepare(int flags, const GpuDrawState& st, int kind, int x0, int y0, int x1, int y1) {
+    void prepare(int flags, const GpuDrawState& st, int kind, int x0, int y0, int x1, int y1, const Picture& picture = nullptr) {
         if (targets_stale() && !redirect) rescale();
         // textures read from areas we rendered to need a fresh copy
         if (flags & PF_TEXTURED) {
@@ -548,15 +545,16 @@ struct HwRenderer : Renderer {
         int mode = next_over > 0 ? 1 : next_over < 0 ? BLEND_TIMES : (st.texpage >> 5) & 3;
         HwRect sc = {st.clip_x1 * S - tox, st.clip_y1 * S - toy, (st.clip_x2 + 1) * S - tox, (st.clip_y2 + 1) * S - toy};
         if (kind != batch_kind || (kind != 0 && (mode != batch_mode || next_over != batch_over)) || memcmp(&sc, &batch_scissor, sizeof sc) != 0 ||
-            st.hd_deep != batch_deep || st.hd_thing != batch_thing || batch.size() > 600000) {
+            st.hd_deep != batch_deep || st.hd_thing != batch_thing || picture != batch_picture || batch.size() > 600000) {
             if (!joins() || batch.size() > 600000) flush();
-            else if (batch.size() > run_from) { runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor, batch_deep, batch_thing}); run_from = batch.size(); }
+            else if (batch.size() > run_from) { runs.push_back({run_from, batch_kind, batch_mode, batch_over, batch_scissor, batch_deep, batch_thing, batch_picture}); run_from = batch.size(); }
             batch_kind = kind;
             batch_mode = mode;
             batch_over = next_over;
             batch_scissor = sc;
             batch_deep = st.hd_deep;
             batch_thing = st.hd_thing;
+            batch_picture = picture;
         }
         writes_before = writes;
         if (!redirect) { // in-between frames never change VRAM
@@ -897,6 +895,29 @@ struct HwRenderer : Renderer {
             HwVertex& o = batch[from + (size_t)k];
             o.x = v[k].x + dx; o.y = v[k].y + dy; o.w = v[k].w;
             o.color = v[k].r | (v[k].g << 8) | (v[k].b << 16) | 0xFF000000u;
+        }
+    }
+
+    virtual void card_picture(const Picture& picture) {} // it is there, put there now if need be
+
+    void hd_pictured(const HdVertex* v, const HdPictured& shown, float dx, float dy, const GpuDrawState& st, bool semi) override {
+        const size_t n = shown.corners.size();
+        if (!n) return;
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        bool is_ahead = true; // else a corner is behind the camera, and its x and y are no place on the screen
+        for (size_t k = 0; k < n; k++) {
+            x0 = std::min(x0, v[k].x + dx); x1 = std::max(x1, v[k].x + dx); y0 = std::min(y0, v[k].y + dy); y1 = std::max(y1, v[k].y + dy);
+            is_ahead = is_ahead && v[k].w > 0;
+        }
+        if (!is_ahead) { x0 = st.clip_x1; y0 = st.clip_y1; x1 = st.clip_x2; y1 = st.clip_y2; }
+        if (x1 < (float)st.clip_x1 || y1 < (float)st.clip_y1 || x0 > (float)st.clip_x2 + 1 || y0 > (float)st.clip_y2 + 1) return; // out of this view
+        card_picture(shown.picture);
+        x0 = std::max(x0, (float)st.clip_x1); y0 = std::max(y0, (float)st.clip_y1); x1 = std::min(x1, (float)st.clip_x2 + 1); y1 = std::min(y1, (float)st.clip_y2 + 1);
+        prepare(semi ? PF_SEMI : 0, st, semi ? 1 : 0, (int)std::floor(x0), (int)std::floor(y0), (int)std::ceil(x1), (int)std::ceil(y1), shown.picture);
+        for (size_t k = 0; k < n; k++) {
+            HwVertex corner = hv(v[k].x + dx, v[k].y + dy, v[k].r, v[k].g, v[k].b, shown.corners[k].across, shown.corners[k].down, 0, st);
+            corner.w = v[k].w;
+            batch.push_back(corner);
         }
     }
 

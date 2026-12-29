@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the Team Buddies native port on Linux (GCC or Clang, SDL3 3.4).
+# Builds the Team Buddies native port on Linux (GCC or Clang, SDL3 3.4.4 or newer).
 #   ./build.sh            recompile the game from the disc image and build everything
 #   ./build.sh misses     the same, and also turn the code logged in $OUT/misses.txt into native code (development
 #                         only: such a build may differ from the other platforms' and then cannot play online with them)
@@ -30,7 +30,7 @@ elif pkg-config --exists sdl3 2>/dev/null; then
     SDL_CFLAGS=$(pkg-config --cflags sdl3)
     SDL_LIBS=$(pkg-config --libs sdl3)
 else
-    echo "SDL3 not found: install SDL 3.4 or newer, or set SDL3_DIR to where it is installed"
+    echo "SDL3 not found: install SDL 3.4.4 or newer, or set SDL3_DIR to where it is installed"
     exit 1
 fi
 

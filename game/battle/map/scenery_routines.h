@@ -44,6 +44,4 @@ REC_API u32 first_met(CPU* c);
 REC_API void push_off(CPU* c);
 }
 
-const u32 SPLINTER_COLOURS = 16;       // scenery_colours.cpp: what the splinters of a broken thing of the scenery are coloured with
-void splinter_colours(u32 thing, u16* colours);
-REC_API void splinter_colours_at(u32 thing, u32 at);
+REC_API void splinter_colours_at(u32 thing, u32 at);   // scenery_colours.cpp

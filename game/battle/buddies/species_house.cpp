@@ -1,6 +1,8 @@
 // species_house.cpp - the rewrite, family OURS_SPECIES: the animals that live in a house of the level. When the computer
 // tells one to go home it jumps in and is not seen until it is told to come out; the house shakes each time.
 #include "species.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/effects/effects.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/map/scenery.h"
 #include "game/battle/physics/physics.h"
@@ -9,9 +11,6 @@
 namespace species {
 namespace {
 
-// ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_GO_IN = ra(0x80091FC4u);            // (a piece of scenery, a unit): the unit is in it
-const u32 ROUTINE_COME_OUT = ra(0x80091FECu);         // (a piece of scenery, a unit): the unit is not in it any more
 
 bool goes_home(u32 one) { return unit::state_flags(one) & unit::GOES_HOME; }
 bool is_at_house(u32 one) { return biped::flags(one) & biped::AT_HOUSE; }
@@ -64,8 +63,8 @@ void shake_house(CPU* c, u32 one, u32 house) {
     shots::write_vector(side, {thing::x(house) + (product(back.x, across) >> 12), scenery_ours::middle_height(its_body),
                                thing::z(house) + (product(back.z, across) >> 12)});
     for (u32 left = HOW_MANY; left > 0; left--) {
-        call_game(c, ROUTINE_EFFECT_AT, SPLINTERS, side, way);
-        call_game(c, ROUTINE_EFFECT_AT, SPLINTERS, body::x.at(one + unit::BODY), way);
+        effects::show_at(c, SPLINTERS, side, way);
+        effects::show_at(c, SPLINTERS, body::x.at(one + unit::BODY), way);
     }
     scenery_ours::start_moving(house);
     set_flag(scenery::flags, house, scenery::SLOPING);
@@ -82,17 +81,17 @@ void set_off(u32 one, u32 house) {
 
 void go_in(CPU* c, u32 one, u32 house) {
     shake_house(c, one, house);
-    call_own(c, one, own_routine::NO_PUSH);
+    type_of_unit(one).no_push(one);
     clear_flag(unit::body_flags, one, unit::IN_AIR | unit::JUMPED);
     show_with_load(one, false);
-    call_game(c, ROUTINE_GO_IN, house, one);
+    scenery_ours::let_in(house, one);
 }
 
 }  // namespace
 
 // It jumps out the way it came in and turns round to where it goes
 void house_animal_comes_out(CPU* c, u32 one) {
-    const s32 ground = (s32)call_game(c, ROUTINE_GROUND_HEIGHT, unit::x.at(one));
+    const s32 ground = view_ours::height_under(shots::vector_at(unit::x.at(one)));
     const u32 house = house_of(one), looked_at = (u32)unit::facing(one);
     set_flag(unit::body_flags, one, unit::IN_AIR | unit::JUMPED);
     unit::facing.set(one, (s16)((looked_at + HALF_TURN) & ANGLE_MASK));
@@ -100,7 +99,7 @@ void house_animal_comes_out(CPU* c, u32 one) {
     if (house) {
         shake_house(c, one, house);
         unit::y.set(one, (s16)((ground + top_of(house + thing::BODY)) >> 1));
-        call_game(c, ROUTINE_COME_OUT, house, one);
+        scenery_ours::let_out(house, one);
     } else {
         unit::y.set(one, (s16)ground);
     }

@@ -175,7 +175,7 @@ void Effects::add_effect(u32 effect) {
     else add_with_its_picture(effect, sprite);
 }
 
-// One the port has no drawing for keeps the picture it has in video memory, as the game lays it on (ENG 8008E858)
+// One the port has no drawing for keeps the picture it has (thing_pictures.h), as the game lays it on (ENG 8008E858)
 void Effects::add_with_its_picture(u32 effect, const Sprite& sprite) {
     const bool is_half_seen = seen_effect::primitive(effect) & seen_effect::SEE_THROUGH;
     const PictureOnCard picture = {seen_effect::look(effect), sprite.at, sprite.size, seen_effect::colour(effect), is_half_seen, seen_effect::blend(effect)};

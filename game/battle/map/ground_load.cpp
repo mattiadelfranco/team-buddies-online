@@ -7,6 +7,7 @@
 #include "game/console/custom_level_routines.h"
 #include "game/battle/maths/matrices.h"
 #include "game/battle/models/figures.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include "game/battle/physics/physics.h"
 #include "game/battle/models/models.h"
 #include <algorithm>
@@ -32,20 +33,17 @@ s32 along_z(s32 in_file) { return (s32)MAP_HZ - in_file * 64; }
 u32 angle_kept(u32 angle) { return angle & 0xFFF; }
 
 // What draws a model, by the model's name
-u32 figure_of(CPU* c, u32 name) {
-    const u32 ROUTINE_FIND_MODEL = ra(0x800AD874u);    // (-> its name) -> a model
+u32 figure_of(const std::string& name) {
     const u32 the_figure = figures::take_figure();
-    figure::model.set(the_figure, 0);
     figure::bones.set(the_figure, 0);
-    figure::model.set(the_figure, call_game(c, ROUTINE_FIND_MODEL, name));
+    figure::model.set(the_figure, figures::model_numbered(figures::find_model(name)));
     return the_figure;
 }
 
 // The picture "Sediment", if the level has one
 void find_sediment(CPU* c) {
-    const u32 ROUTINE_FIND_PICTURE = ra(0x8004126Cu);  // (its name, 1: it may be lacking) -> it, 0 none
-    const u32 NAME = ra(0x80054280u), SEDIMENT = ra(0x800C04C8u);
-    const u32 its_picture = call_game(c, ROUTINE_FIND_PICTURE, NAME, 0);
+    const u32 SEDIMENT = ra(0x800C04C8u);
+    const u32 its_picture = thing_pictures::record_of("SEDIMENT");
     if (its_picture) models::set_picture_place(SEDIMENT, its_picture, palette_of(c, its_picture));
 }
 
@@ -71,7 +69,7 @@ void place_scenery(CPU* c, u32 one, u32 in_file, u32 names) {
     // its matrix is of the angle the other way round, as the drawing wants it
     maths::write_matrix(scenery::turned.at(one, 0), maths::turning({0, (s16)turn, 0}));
 
-    thing::skeleton.set(one, figure_of(c, names + piece::model(in_file) * piece::NAME_BYTES));
+    thing::skeleton.set(one, figure_of(figures::name_at(names + piece::model(in_file) * piece::NAME_BYTES)));
     scenery_ours::set_type(one, piece::type(in_file));
 }
 
@@ -148,9 +146,7 @@ void read_heights(Reader& file, u32 count) {
     }
 }
 
-void read_squares(CPU* c, Reader& file, const Tiles& tiles) {
-    const u32 ROUTINE_SET_LIGHTS = ra(0x800B1AB4u);    // (): the console's geometry unit gets the level's lights (light_corners)
-    call_game(c, ROUTINE_SET_LIGHTS);
+void read_squares(Reader& file, const Tiles& tiles) {
     const u32 squares = mem_read32(SQUARES);
     for (u32 i = 0; i < MAP_W * MAP_H; i++) {
         const u32 one = squares + i * ground_square::SIZE, in_file = file.pass(square_in_file::SIZE);
@@ -197,7 +193,7 @@ void read_net(CPU* c, Reader& file, u32 tiles_number) {
     for (u32 i = 0; i < squares * ground_square::SIZE; i += 4) mem_write32(mem_read32(SQUARES) + i, 0);
     mem_write32(CORNER_DIRECTIONS, battle_storage::take(corners * CORNER_DIRECTION_BYTES, battle_storage::ABOVE));
     const Tiles tiles = tiles_of(c, tiles_number);
-    read_squares(c, file, tiles);
+    read_squares(file, tiles);
     fold_squares();
     direct_squares();
     file.pass(squares * 4);                            // four bytes for each square that nothing reads
@@ -245,8 +241,7 @@ void load_terrain(CPU* c, u32 terrain_file, u32 tiles_number) {
     const u32 LEVEL = ra(0x800BE004u), MODEL_COUNT = ra(0x800C04D0u), WIDE = ra(0x800C0508u), DEEP = ra(0x800C050Cu);
     Reader file = {terrain_file};
     map_size_level(file.at);
-    const u32 NAME_OF_GRAVESTONE = ra(0x8005420Cu);
-    mem_write32(GRAVESTONE_MODEL, figure_of(c, NAME_OF_GRAVESTONE));
+    mem_write32(GRAVESTONE_MODEL, figure_of("GRAVE1"));
     find_sediment(c);
     use_part(0, 0, MAP_BW, MAP_BH);
 

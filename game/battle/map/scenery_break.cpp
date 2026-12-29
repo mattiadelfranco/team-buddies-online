@@ -42,10 +42,9 @@ void burst(CPU* c, u32 one) {
     const u32 size = scenery_type::blast(scenery::type(one));
     effects::make_mark_at(effects::take_small_effect(c), one + thing::POSITION, size, (s32)size / 2);
 
-    u16 colours[SPLINTER_COLOURS];
-    splinter_colours(one, colours);
+    const thing_pictures::Row colours = splinter_colours(one);
     for (u32 i = 0; i < size / SIZE_OF_A_SPLINTER; i++) {
-        const u32 colour = colour_of(colours[random_number() % SPLINTER_COLOURS]);
+        const u32 colour = colour_of(colours[random_number() % thing_pictures::IN_ROW]);
         const u32 splinter = effects::take_small_effect(c);
         call_game(c, ROUTINE_FLYING_SPARK, splinter, one + thing::BODY + body::POSITION, colour);
     }

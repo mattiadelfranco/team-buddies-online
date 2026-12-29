@@ -53,12 +53,14 @@ REC_API u32 mode_vehicles_list(CPU* c);
 REC_API u32 mode_vehicles_memory(CPU* c);
 REC_API u32 mode_sensor_read(CPU* c);        // mode_script.cpp, and the rest of these
 REC_API void mode_sensor_read_lists(CPU* c);
-REC_API void mode_script_load(CPU* c);       // mode_load.cpp, and the next ten
+REC_API void mode_script_load(CPU* c);       // mode_load.cpp, and the next twelve
 REC_API void mode_load_rule(CPU* c);
 REC_API void mode_load_type_change(CPU* c);
 REC_API void mode_load_sensor(CPU* c);
 REC_API void mode_load_condition(CPU* c);
 REC_API void mode_load_ending(CPU* c);
+REC_API void mode_load_burnt_places(CPU* c);
+REC_API void mode_load_vehicle_turned(CPU* c);
 REC_API void mode_load_ground_animation(CPU* c);
 REC_API void mode_load_scenery_change(CPU* c);
 REC_API void mode_load_steam(CPU* c);

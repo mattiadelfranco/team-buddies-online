@@ -7,6 +7,7 @@
 #include "game/console/psx.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/hd/models/hd_scene.h"
+#include "game/hd/models/hd_textured.h"
 #include "game/hd/ground/hd_world.h"
 #include <algorithm>
 #include <chrono>
@@ -59,6 +60,7 @@ struct Extra {
     s8 veil = 0;              // Renderer::hd_veil() instead: 1 begins, -1 ends
     HdStretch squares = {};   // of the ground of a view, which is extras[view]; none: something else
     size_t view = 0;
+    HdPictured pictured = {}; // v has this picture; none: only its colours
 };
 
 struct Frame {
@@ -792,7 +794,7 @@ void match_extras(const Frame& A, Frame& B) {
         b.match = -1;
         for (int i = 0; i < (int)A.extras.size() && b.was.empty() && !b.squares.until; i++) {
             const Extra& a = A.extras[i];
-            if (a.veil || b.veil || taken[i] || !a.was.empty() || a.back || a.squares.until || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.shown.empty() != b.shown.empty() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
+            if (a.veil || b.veil || taken[i] || !a.was.empty() || a.back || a.squares.until || a.semi != b.semi || a.over != b.over || a.v.size() != b.v.size() || a.pictured.picture != b.pictured.picture || a.shown.empty() != b.shown.empty() || a.ox - A.ox != b.ox - B.ox || a.oy - A.oy != b.oy - B.oy) continue;
             float most = 0;
             if (!b.shown.empty()) {
                 if (a.shown.who != b.shown.who || (!b.shown.who && a.shown.runs[0].solid != b.shown.runs[0].solid) || a.shown.seen.size() != b.shown.seen.size()) continue;
@@ -884,7 +886,8 @@ void draw_extra(const Frame& A, const Frame& B, const Extra& b, float t, int dx,
         for (u8 HdVertex::* c : {&HdVertex::r, &HdVertex::g, &HdVertex::b}) v[k].*c = (u8)((float)(p.*c) + (float)(v[k].*c - p.*c) * std::min(t, 1.f) + .5f); // it fades too
         v[k].x = p.x + (v[k].x - p.x) * t; v[k].y = p.y + (v[k].y - p.y) * t; v[k].w = p.w + (v[k].w - p.w) * std::min(t, 1.f);
     }
-    g_renderer->hd_model(v.data(), (int)v.size(), b.ox + dx, b.oy + dy, st, b.semi, b.over);
+    if (b.pictured.picture) g_renderer->hd_pictured(v.data(), b.pictured, b.ox + dx, b.oy + dy, st, b.semi);
+    else g_renderer->hd_model(v.data(), (int)v.size(), b.ox + dx, b.oy + dy, st, b.semi, b.over);
 }
 
 bool too_big(const Vertex& a, const Vertex& b, const Vertex& c) { // the GPU drops these (gpu.cpp does the same)
@@ -1029,6 +1032,11 @@ void interp_rec_squares(const HdStretch& stretch, float ox, float oy, const GpuD
 
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over, const HdVertex* was) {
     if (s_rec.extras.size() < MAX_EXTRAS) s_rec.extras.push_back({s_rec.prims.size(), false, semi, ox, oy, st, {}, v, -1, over, was ? std::vector<HdVertex>(was, was + v.size()) : std::vector<HdVertex>(), {}});
+}
+void interp_rec_pictured(const std::vector<HdVertex>& v, const HdPictured& shown, float ox, float oy, const GpuDrawState& st, bool semi) {
+    if (s_rec.extras.size() >= MAX_EXTRAS) return;
+    interp_rec_model(v, ox, oy, st, semi);
+    s_rec.extras.back().pictured = shown;
 }
 void interp_rec_veil(bool begin, const GpuDrawState& st) {
     s_rec.extras.push_back({s_rec.prims.size(), false, false, 0, 0, st, {}, {}, -1, 0, {}, {}, (s8)(begin ? 1 : -1)}); // the end of one that began, however many there are

@@ -1,7 +1,7 @@
 // lists_watch.cpp - the rewrite, family OURS_LISTS: who watches whom. Things of a battle keep each other's address: a shot its
 // owner, a unit its target, a mind what it goes for. Before a thing's record is used for something else all of those must
 // forget it. So whoever keeps an address says that it watches that thing, and when a thing leaves the battle it tells
-// those that watch it (their routine FORGET).
+// those that watch it (Observer::forget).
 //
 // Whoever watches or is watched has a number (watcher::number), a place of the list NUMBERS. For each number there are two chains
 // of links: who it watches and who watches it. When A watches B there is a link for B in A's first chain and one for A in
@@ -11,6 +11,7 @@
 //
 // Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory, the game's mistakes included.
 #include "lists.h"
+#include "things.h"
 #include "game/battle/ai/ai_routines.h"
 #include "game/recompiled/region.h"
 
@@ -29,7 +30,6 @@ const u32 WHO_WATCHES_IT = ra(0x800BF734u);        // -> the chain of those that
 
 const u32 BARE_ROUTINES = ra(0x800535B8u);         // the table of routines (watcher::routines) of one that is nothing more yet
 const u32 LINK_ROUTINES = ra(0x800535D8u);         // watch_link::routines
-constexpr u32 FORGET = 2; // (a thing): it is no more
 
 // Where a table has its word for a number. NO_NUMBER gives the word before the table: the game does not look
 u32 row_of(u32 table, u32 number) { return watched_table(table) + number * 4; }
@@ -154,7 +154,7 @@ void tell_all(CPU* c, u32 what) {
     if (!ends) return;
     for (u32 link = list_ends::first(ends); link; link = watch_link::next(link)) {
         const u32 who = watch_link::other(link);
-        call_method(c, watcher::routines(who), FORGET, who, what);
+        type_of_observer(who).forget(c, who, what);
     }
 }
 

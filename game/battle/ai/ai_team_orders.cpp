@@ -4,6 +4,8 @@
 // The Buddy a player steers has a mind too: that is how the player's orders reach the others.
 #include "game/data/mind_numbers.h"
 #include "ai.h"
+#include "game/battle/buddies/species_types.h"
+#include "game/battle/buddies/units.h"
 #include <iterator>
 
 namespace ai {
@@ -70,7 +72,7 @@ void drop_attitude(const Job& job) { mind::attitude_given.set(job.of_mind, 0); }
 void say(const Job& job) {
     const auto& sounds = mind_numbers().sounds_to_say;
     const u32 which = (u16)number_with_it(job), sound = which < std::size(sounds) ? sounds[which] : 0;
-    method(job.c, job.buddy, unit::routines.offset, unit::SAY, sound, LOUDEST, 0);
+    type_of_unit(job.buddy).say(job.c, job.buddy, sound, LOUDEST);
 }
 
 // ------------------------------------------------------------------ to whom it goes with
@@ -124,7 +126,7 @@ void show_order(const Job& job, u32 order) {
 }
 
 void tell(const Job& job, u32 whom, u32 order) {
-    method(job.c, job.buddy, unit::routines.offset, unit::TAKE_ORDER, whom, order, (u32)VOTE_OF_AN_ORDER);
+    unit_give_order(job.c, job.buddy, whom, order, (u32)VOTE_OF_AN_ORDER);
 }
 
 // GAME 800D9B30 (with 800D997C): to its friend, and to all who sit in a vehicle with that one

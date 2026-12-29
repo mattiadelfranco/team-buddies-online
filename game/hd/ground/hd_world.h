@@ -76,6 +76,7 @@ void hd_back_draw(const HdView& cam, float ox, float oy, const GpuDrawState& st)
 void interp_rec_back(const HdView& cam, float ox, float oy, const GpuDrawState& st);
 void interp_rec_squares(const HdStretch& stretch, float ox, float oy, const GpuDrawState& st); // of the ground of the last view that began
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st, bool semi, float over = 0, const HdVertex* was = nullptr); // was: where the same places were in the frame before
+void interp_rec_pictured(const std::vector<HdVertex>& v, const HdPictured& shown, float ox, float oy, const GpuDrawState& st, bool semi);
 void interp_rec_shown(const HdShown& s, float ox, float oy, const GpuDrawState& st);
 
 // hd_ground.cpp: the shapes of one triangle of a square, by its corners as above; positions within the square, 0..1

@@ -158,17 +158,7 @@ REC_API void battle_place_vehicles(CPU* c);  // placed_tank.cpp
 const u32 PLACED_TOYS = 1, PLACED_TOYS_MARK = 0x4000, PLACED_VEHICLE = 0x100, VEHICLES = 84;
 REC_API void placed_vehicle(u32 field, u32 at, u32 vehicle);
 REC_API void placed_tanks();
-// a turret built from crates is carried and placed by hand (turret_kit.cpp); called from the recompiler's patches
-REC_API bool turret_kit(u32 crate);
-REC_API u32 turret_kit_open(u32 crate, u32 flags);
-REC_API u32 turret_kit_item(u32 crate, u32 item);
-REC_API bool turret_kit_pack(CPU* c, u32 crate, u32 toy, u32 who);
-REC_API bool turret_place(CPU* c, u32 crate, u32 toy, u32 who, u32& place);
-REC_API bool turret_kit_draw(CPU* c);
-REC_API void turret_team(CPU* c);
-void turret_joins(u32 turret, u32 who);   // the same for the port's own code: what came out, who opened the crate, 0 either
-REC_API bool turret_toy(u32 toy);     // a toy that is a turret; a computer's team may build one more (big_pad_ai.cpp)
-REC_API bool turret_room(u32 team);
+REC_API void turret_team(CPU* c);     // turret_kit.cpp
 
 // the base a custom level's placed turret or vehicle names (the field before that one, 1 for the first; 0 none), and the
 // team that starts there, or `nearest` (recomp/region_*.inc: ENG 800A5E90, 800A640C)

@@ -1,5 +1,6 @@
 // things.cpp - from a thing to its type (things.h).
 #include "game/battle/memory/things.h"
+#include "game/battle/buddies/species_types.h"
 #include "game/battle/crates/crate_types.h"
 #include "game/battle/effects/effects.h"
 #include "game/battle/items/items.h"
@@ -27,7 +28,17 @@ void Thing::be_hit(CPU* c, u32 one, u32 by) const {
     effects::show_hit(c, by);
 }
 
+void ArmedThing::use_ammunition(u32 one, u32 used) const { bodies::use_ammunition(one, used); }
+bool ArmedThing::hidden_from(u32 one, u32 who, bool) const { return bodies::is_invisible_to(one, who); }
+
 namespace {
+
+template <class Base> struct Unmade final : Base {
+    using Base::Base;
+    ThingKind kind(CPU*, u32) const override { return KIND_UNIT; }
+    u32 sort(CPU*, u32) const override { return 0; }
+    u32 warmth_kept(CPU*, u32) const override { return 0; }
+};
 
 // Stands for the types of the families that have none of ours yet: asks the game's table, whose address is the record's mark, as
 // call_own does. Only what all things are asked is here. A family leaves it whole, with all its types at once; when the last one
@@ -56,13 +67,21 @@ struct ByTable final : Thing {
 };
 const ByTable BY_TABLE{0};
 
+std::vector<const ArmedThing*> armed_types() {
+    std::vector<const ArmedThing*> all(species::types().begin(), species::types().end());
+    all.insert(all.end(), vehicles_ours::types().begin(), vehicles_ours::types().end());
+    all.push_back(&ANY_ARMED);
+    return all;
+}
+
 // The types of the families that have theirs
 std::vector<const Thing*> all_types() {
     std::vector<const Thing*> all = crates::types();
     all.insert(all.end(), shots::types().begin(), shots::types().end());
     all.push_back(&items::ITEM);
     all.push_back(&weapons::WEAPON);
-    all.insert(all.end(), vehicles_ours::types().begin(), vehicles_ours::types().end());
+    all.push_back(&ANY_THING);
+    for (const ArmedThing* type : armed_types()) all.push_back(type);
     return all;
 }
 
@@ -80,9 +99,17 @@ const Observer* watcher_with(u32 mark) {
 
 } // namespace
 
+const Thing& ANY_THING = Unmade<Thing>{ra(0x800535F0u)};
+const ArmedThing& ANY_ARMED = Unmade<ArmedThing>{ra(0x80053668u)};
+
 const Thing& type_of_thing(u32 one) { return type_with(thing::routines(one)); }
 const Observer& type_of_observer(u32 one) {
     const u32 mark = watcher::routines(one);
     const Observer* its = watcher_with(mark);
     return its ? *its : type_with(mark);
+}
+
+const ArmedThing& type_of_armed(u32 one) {
+    static const Behaviours<ArmedThing> k_types("armed thing", armed_types(), ANY_ARMED);
+    return k_types.marked(thing::routines(one));
 }

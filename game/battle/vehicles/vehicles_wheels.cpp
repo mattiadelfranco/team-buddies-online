@@ -320,6 +320,17 @@ u32 make_moving(CPU* c, u32 the_vehicle, u32 number, u32 place) {
     return the_vehicle;
 }
 
+void face(u32 the_vehicle, u16 angle) {
+    const u32 type = vehicle::type(the_vehicle);
+    thing::facing.set(the_vehicle, angle);
+    if (vehicle_type::species(type) == vehicle::TURRET) return;
+    const Vector place = vector_at(the_vehicle + vehicle::POSITION);
+    for (u32 wheel = 0; wheel < vehicle_type::wheels(type); wheel++) {
+        const Vector in_model = shots::turned_around(vector_at(vehicle_type::wheel_at(type, wheel)), angle);
+        write_vector(vehicle::wheel_place(the_vehicle, wheel), plus(place, in_model));
+    }
+}
+
 // ------------------------------------------------------------------ its step
 bool step_moving(CPU* c, u32 the_vehicle) {
     if (!step(c, the_vehicle)) return false;

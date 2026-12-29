@@ -46,10 +46,6 @@ const u32 SCENERY_LEFT = ra(0x801198CCu);         // s16: how much of the scener
 const u32 HAS_GREETED = ra(0x801198D0u);          // 1: the first words were said
 const u32 QUIET_STEPS = ra(0x801198D4u);          // so many steps from now nothing is said of the crew getting in
 
-// ---- the game's routines used here, with what they take
-const u32 ROUTINE_GET_IN = ra(0x80057CC0u), ROUTINE_GET_OUT = ra(0x80057D94u);      // (a unit, a vehicle, a seat); (a unit)
-const u32 ROUTINE_UNIT_STEP = ra(0x80056AB4u);    // (a unit)
-
 constexpr u32 CREW = 52;                          // the type of unit its crew is of
 constexpr u16 CREW_WAITS = 250;                   // steps until it calls its crew again
 // It swells as it begins to draw its crew in, and gets smaller until they jump in from wherever they are: milliseconds
@@ -413,7 +409,7 @@ bool crew_gets_in(CPU* c, u32 the_boss) {
         const Vector to = vector_at(place), from = vector_at(one + unit::POSITION);
         const s32 x = apart(to.x, from.x), y = apart(to.y, from.y), z = apart(to.z, from.z);
         if ((u32)(x * x + y * y + z * z) < (u32)(NEAR * NEAR) || since > ALL_JUMP_IN_AFTER) {
-            call_game(c, ROUTINE_GET_IN, one, the_boss, its_seat);
+            unit_get_in(one, the_boss, its_seat);
             shots::clear_flag(unit::body_flags, one, unit::SHOWN);
             think_again(c, one);
         }
@@ -447,11 +443,11 @@ void throw_crew_out(CPU* c, u32 the_boss) {
         bodies::add_ammunition(one, AMMUNITION);
         if (is_last) {
             unit::warmth.set(one, ON_FIRE);
-            call_own(c, one, USES_AMMO, unit::ammo(one));
+            type_of_unit(one).use_ammunition(one, unit::ammo(one));
         }
         shots::set_flag(unit::body_flags, one, unit::SHOWN);
         think_again(c, one);
-        call_game(c, ROUTINE_GET_OUT, one);
+        unit_get_out(c, one);
         set_shape(one, body::NONE);              // nothing stops it on its way
         fling(one, seat, SPEED);
     }
@@ -530,7 +526,7 @@ void throw_caught(CPU* c, u32 the_boss) {
     shots::clear_flag(unit::body_flags, caught, unit::IN_AIR);
     bodies::run_over(c, the_boss, caught);
     write_vector(unit::thrown_x.at(caught), in_world(vector_of(vehicle_numbers().thrown_by), {0, 0, 0}));
-    call_game(c, ROUTINE_UNIT_STEP, caught);
+    unit_step(caught);
     lists::watch_once_less(the_boss, caught);
     boss::caught.set(the_boss, 0);
 }
@@ -585,8 +581,8 @@ void tell_of_boss(CPU* c, s32 words) {
     constexpr u32 LOUDEST = 4095, FROM_THERE = 4096;
     const u32 teller = who_tells(c), from = mem_read32(HEARD_FROM);
     if (!teller) return;
-    if (from) call_own(c, teller, SAY, (u32)words, FROM_THERE, from + thing::POSITION);
-    else call_own(c, teller, SAY, (u32)words, LOUDEST, 0);
+    if (from) type_of_unit(teller).say(c, teller, (u32)words, FROM_THERE, from + thing::POSITION);
+    else type_of_unit(teller).say(c, teller, (u32)words, LOUDEST);
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)

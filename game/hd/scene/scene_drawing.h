@@ -4,6 +4,7 @@
 #pragma once
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/hd/models/hd_kept.h"
+#include "game/hd/models/hd_textured.h"
 #include "scene_camera.h"
 #include "scene_place.h"
 #include <memory>
@@ -34,16 +35,17 @@ struct Triangles {
     float share = 1;                           // of COVERS
 };
 
-// ---- triangles with a picture out of video memory, for what the port has no drawing of: a level may bring its own
+// ---- triangles with a picture of the battle's (thing_pictures.h), for what the port has no drawing of: a level may bring its own
 struct PicturedCorner {
     float at[3];                               // in the game's units, down is more
     u8 rgb[3];                                 // times the picture: 128 leaves it as it is
-    u8 u, v;                                   // texels from the page's corner
+    HdPictured::Place on;
 };
 struct Pictured {
     std::vector<PicturedCorner> corners;
-    u16 page = 0, palette = 0;                 // where in video memory, as the game's packets say it (GpuDrawState::texpage, clut)
-    bool is_half_seen = false;                 // where a colour of the palette says so what is there shows, mixed as the page says
+    std::shared_ptr<const HdPicture> picture;  // null: all of it is half seen
+    std::shared_ptr<const HdPicture> half_seen;  // over the same corners: its dots are mixed with what is there. null: nothing is half seen
+    u32 how_mixed = 0;                         // in which of the console's four ways: 0 half and half, 1 added, 2 taken away, 3 a quarter of it added
 };
 
 // ---- triangles on the picture itself, over all that is in the world

@@ -1,8 +1,8 @@
 // unit_end.cpp - the rewrite's units family: how a unit's record is made and unmade, one part of it after the other, and
 // what it forgets when something else is gone.
 //
-// The game builds a unit on what all things have, then on what all that walks has. A record that is made or unmade has the
-// table of routines of the part it has just then, so that nobody asks it for what is not there.
+// A unit is what all things are, then what all that walks is. A record that is unmade is of the type of the part it still has
+// just then, so that nobody asks it for what is not there.
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/lists.h"
@@ -16,12 +16,6 @@
 
 namespace {
 
-// ---------------------------------------------------------------- the game's routines and places used here
-
-const u32 WALKER_ROUTINES = ra(0x80051C94u);         // own_routine of anything that walks and thinks,
-const u32 BUDDY_ROUTINES = ra(0x80051E34u);          // of a unit of the teams,
-const u32 COMMON_ROUTINES = ra(0x80051F5Cu);         // and of a species that has nothing of its own
-
 constexpr u8 LONG_AGO = 255;                         // of unit::attack_age
 
 void stop_sound(u32 sound) {
@@ -29,7 +23,10 @@ void stop_sound(u32 sound) {
 }
 
 // ---------------------------------------------------------------- forgetting
-void forget_as_walker(CPU* c, u32 buddy, u32 gone) {
+}  // namespace
+
+// Something is no more: it does not point at that any more
+void unit_forget_as_walker(CPU* c, u32 buddy, u32 gone) {
     if (unit::target(buddy) == gone) {
         unit::target.set(buddy, 0);
         unit::aim_returns.set(buddy, 1);
@@ -48,6 +45,8 @@ void forget_as_walker(CPU* c, u32 buddy, u32 gone) {
     bodies::forget_touched(buddy, gone);
 }
 
+namespace {
+
 void forget_as_buddy(u32 buddy, u32 gone) {
     if (unit::carries(buddy) == gone) clear_vector(buddy + unit::CARRIED_AT);
     for (u32 hand = 0; hand < unit::lost_hands.count; hand++)
@@ -60,15 +59,9 @@ void forget_as_buddy(u32 buddy, u32 gone) {
 }
 
 // ---------------------------------------------------------------- unmaking
-void end_picture(u32 buddy) {
-    if (!unit::skeleton(buddy)) return;
-    free_picture(unit::skeleton(buddy));
-    unit::skeleton.set(buddy, 0);
-}
-
 void end_as_buddy(CPU* c, u32 buddy) {
-    unit::routines.set(buddy, BUDDY_ROUTINES);
-    end_picture(buddy);
+    unit::routines.set(buddy, species::BUDDY.mark);
+    unit_end_picture(buddy);
     lists::take_out_of_battle(c, buddy);
     stop_sound(unit::shield_sound(buddy));
     teams::views_leave(c, buddy);
@@ -86,18 +79,24 @@ void free_picture(u32 picture) {
     figures::give_back_figure(picture);
 }
 
+void unit_end_picture(u32 buddy) {
+    if (!unit::skeleton(buddy)) return;
+    free_picture(unit::skeleton(buddy));
+    unit::skeleton.set(buddy, 0);
+}
+
 // A unit with nothing in it yet, a place in one of the lists of units -> the same
 u32 unit_make_bare(u32 buddy) {
     lists::make_bare(buddy);
     physics::make_new(buddy + unit::BODY);
     ai::mind_make(buddy + unit::MIND);
-    unit::routines.set(buddy, BUDDY_ROUTINES);
+    unit::routines.set(buddy, species::BUDDY.mark);
     return buddy;
 }
 
 // The end of what it has as something that walks and thinks
 void unit_end_as_walker(CPU* c, u32 buddy) {
-    unit::routines.set(buddy, WALKER_ROUTINES);
+    unit::routines.set(buddy, species::ANY_UNIT.mark);
     if (unit::team(buddy)) teams::remove_member(unit::team(buddy), buddy);
     stop_sound(unit::long_sound(buddy));
     ai::mind_end(c, buddy + unit::MIND);
@@ -110,19 +109,10 @@ void unit_end(CPU* c, u32 buddy, bool free_place) {
     if (free_place) unit_places::buddy_is_gone(buddy);
 }
 
-// The same for the common species. The thing has left before the second time: that does nothing
-void unit_end_common(CPU* c, u32 buddy, bool free_place) {
-    unit::routines.set(buddy, COMMON_ROUTINES);
-    end_picture(buddy);
-    lists::take_out_of_battle(c, buddy);
-    end_as_buddy(c, buddy);
-    if (free_place) unit_places::buddy_is_gone(buddy);
-}
-
 // Something is no more: with nothing that a unit of the teams can point with does it still point at it
 void unit_forget(CPU* c, u32 buddy, u32 gone) {
     forget_as_buddy(buddy, gone);
-    forget_as_walker(c, buddy, gone);
+    unit_forget_as_walker(c, buddy, gone);
 }
 
 // ---------------------------------------------------------------- still called by their addresses
@@ -130,8 +120,8 @@ void unit_forget(CPU* c, u32 buddy, u32 gone) {
 static bool frees_place(u32 flags) { return (flags & 1) != 0; }
 u32 unit_make_bare(CPU* c) { return unit_make_bare(c->r[4]); }   // ENG 8005EF4C
 void unit_end(CPU* c) { unit_end(c, c->r[4], frees_place(c->r[5])); }   // ENG 8005F368
-void unit_end_common(CPU* c) { unit_end_common(c, c->r[4], frees_place(c->r[5])); }   // ENG 800651B0
+void unit_end_common(CPU* c) { species::COMMANDO.end(c, c->r[4], frees_place(c->r[5])); }   // ENG 800651B0
 void unit_forget(CPU* c) { unit_forget(c, c->r[4], c->r[5]); }   // ENG 8005F450
 void unit_end_as_walker(CPU* c) { unit_end_as_walker(c, c->r[4]); }   // ENG 80054834
 void unit_leave(CPU* c) { lists::take_out_of_battle(c, c->r[4]); }   // ENG 8005F430: it leaves the battlefield as any thing does
-void unit_forget_as_walker(CPU* c) { forget_as_walker(c, c->r[4], c->r[5]); }   // ENG 80059818
+void unit_forget_as_walker(CPU* c) { unit_forget_as_walker(c, c->r[4], c->r[5]); }   // ENG 80059818

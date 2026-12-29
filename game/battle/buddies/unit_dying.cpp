@@ -82,7 +82,7 @@ void send_ghost(CPU* c, u32 buddy) {
     unit::colour.set(ghost, colour);
     unit::own_colour.set(ghost, colour);
     unit_set_control(c, ghost, unit::BY_COMPUTER);
-    call_own(c, ghost, own_routine::NEW_PICTURE);
+    type_of_unit(ghost).new_picture(ghost);
     unit_equip(c, ghost);
     teams::add_member(its_team, ghost);
     position::first_half.set(ghost + unit::POSITION, position::first_half(buddy + unit::POSITION));

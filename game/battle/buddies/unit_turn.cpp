@@ -98,7 +98,7 @@ void stop_looking_about(u32 buddy) {
 
 void arrive(CPU* c, u32 buddy) {
     if (!(unit::state_flags(buddy) & unit::JUST_BORN)) return;
-    const bool has_arrived = call_own(c, buddy, own_routine::ARRIVE) != 0;
+    const bool has_arrived = type_of_unit(buddy).arrive(c, buddy);
     if (!has_arrived || team::number(unit::team(buddy)) >= setup::players(SETUP)) return;
     const u32 type = unit::type(buddy);
     unit_type::flags_68.set(type, unit_type::flags_68(type) & ~unit_type::GREETS);
@@ -210,7 +210,7 @@ void unit_turn(CPU* c, u32 buddy) {
     }
     if (unit::state_flags(buddy) & unit::DYING) {
         stop_looking_about(buddy);
-        call_own(c, buddy, own_routine::DYING_STEP);
+        type_of_unit(buddy).dying_step(c, buddy);
         return;
     }
     arrive(c, buddy);

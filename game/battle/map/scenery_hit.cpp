@@ -4,19 +4,18 @@
 #include "scenery.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/weapons/shot_types.h"
 
 namespace scenery_ours {
 namespace {
 
 const u32 ROUTINE_SPARKS_OF_SHOT = ra(0x8008591Cu);   // (a kind of thing, a shot): what is seen of a shot on one of that kind
 
-// Places in the table of a thing's routines that shots::Method does not have
-constexpr u32 SORT = thing::SORT;
+// A place in the table of a thing's routines
 constexpr u32 LOSES_LIFE = 9;                              // (how much)
-constexpr u32 HARM_OF_SHOT = 13;                           // a shot's: how much life it takes
 
 void hurt(CPU* c, u32 one, s32 harm) { call_own(c, one, LOSES_LIFE, (u32)harm); }
-s32 harm_of(CPU* c, u32 the_shot) { return (s32)call_own(c, the_shot, HARM_OF_SHOT); }
+s32 harm_of(u32 the_shot) { return (s32)shots::type_of_shot(the_shot).harm(the_shot); }
 bool is_unharmed(u32 one) { return is_of_type_with(one, scenery_type::UNHARMED); }
 
 // The team sees in its corner of the screen that something happened to its base
@@ -49,7 +48,7 @@ bool is_hurt_by(u32 one, s32 shot_temperature) {
 void start_siren(CPU* c, u32 the_base, u32 owner) {
     constexpr u32 SIREN = 0;
     constexpr s32 QUIETLY = 20;
-    const u32 sort = call_own(c, owner, SORT);
+    const u32 sort = type_of_thing(owner).sort(c, owner);
     const u32 attacker = sort == thing::UNIT ? unit::team(owner) : sort == thing::VEHICLE ? team_of_gunner(owner) : 0;
     const u32 its_team = team_of_base(the_base);
     if (!attacker || !its_team || attacker == its_team || !team::steered(its_team)) return;
@@ -61,7 +60,7 @@ void start_siren(CPU* c, u32 the_base, u32 owner) {
 
 // -> how hard it was hit
 s32 harm_by_shot(CPU* c, u32 one, u32 the_shot) {
-    s32 harm = harm_of(c, the_shot);
+    s32 harm = harm_of(the_shot);
     const s32 shot_temperature = shot_type::temperature(shot::type(the_shot));
     if (is_hurt_by(one, shot_temperature)) hurt(c, one, harm);
     if (shot_temperature != (s32)mem_read32(TEMPERATURE)) {
@@ -87,9 +86,8 @@ s32 hit_by_shot(CPU* c, u32 one, u32 the_shot) {
     }
     if (owner && shots::kind_of_thing(c, owner) == KIND_UNIT) {
         const u32 number = unit_type::number(unit::type(owner));
-        const bool is_buddy = call_own(c, owner, SORT) == thing::UNIT;
-        if (is_buddy && unit::goal_unit(owner) == one) unit::not_hit_steps.set(owner, 0);
-        else if (number == SHAKES_ALL || number == SHAKES_ALL_TOO) harm = harm_of(c, the_shot);
+        if (is_teams_buddy(c, owner) && unit::goal_unit(owner) == one) unit::not_hit_steps.set(owner, 0);
+        else if (number == SHAKES_ALL || number == SHAKES_ALL_TOO) harm = harm_of(the_shot);
     }
     call_game(c, ROUTINE_SPARKS_OF_SHOT, shots::kind_of_thing(c, one), the_shot);
     return harm;

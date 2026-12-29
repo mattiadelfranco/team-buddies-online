@@ -1,32 +1,28 @@
 // species_animals.cpp - the rewrite, family OURS_SPECIES: what animals on four legs and on two do alike. The game has most of
 // it twice, once for each: here it is once, with what differs. And what more than one of the species_*.cpp needs.
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/map/ground.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/physics/physics.h"
 #include "species.h"
 
 namespace species {
 namespace {
 
-// ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_PLACE_AHEAD = ra(0x800AB83Cu);      // (a unit, -> a place to write, an angle): so far in front of it that a crate fits
-const u32 ROUTINE_CRATE_AT = ra(0x8006C4C8u);         // (-> a place) -> the crate there, 0 none
-const u32 ROUTINE_PUT_DOWN_AT = ra(0x800ABA10u);      // (a unit, -> the place its load would come down at)
-const u32 ROUTINE_TAKE_CRATE = ra(0x800E6904u);       // (a crate, a unit)
-const u32 ROUTINE_PUT_CRATE = ra(0x800E69D0u);        // (a crate, -> where) -> how it went
-const u32 ROUTINE_OPEN_CRATE = ra(0x800E6CB4u);       // (a crate, who opened it)
-const u32 ROUTINE_SHOW_SPARK = ra(0x80087574u);       // (a small effect, -> from where, -> to where, size, steps, 0)
-
 constexpr s32 TO_THE_SIDE = 512;                      // an eighth of a turn
 
-void place_ahead(CPU* c, u32 one, u32 place, s32 aside) { call_game(c, ROUTINE_PLACE_AHEAD, one, place, (u32)aside); }
+// Writes the place so far in front of it that a crate fits
+void place_ahead(u32 one, u32 place, s32 aside) { shots::write_vector(place, terrain::place_beside(one, aside)); }
 
 }  // namespace
 
 // ---------------------------------------------------------------- what several of them ask
 u32 crate_ahead(CPU* c, u32 one, s32 aside) {
     const StackRoom place(c, position::SIZE);
-    place_ahead(c, one, place.address(), aside);
-    return call_game(c, ROUTINE_CRATE_AT, place.address());
+    place_ahead(one, place.address(), aside);
+    return physics::crate_at(place.address());
 }
 
 bool first_crate_ahead(CPU* c, u32 one, bool (*is_wanted)(u32 crate), u32& found) {
@@ -44,9 +40,8 @@ void put_load_away(u32 one) {
 
 u32 pose_file_of(u32 one) { return mem_read32(POSE_FILES + 4 * moveset::poses(unit_type::moves(unit::type(one)))); }
 
-void show_spark(CPU* c, u32 from, u32 to, u32 size, u32 steps) {
-    const u32 spark = call_game(c, ROUTINE_NEW_SPARK);
-    call_game(c, ROUTINE_SHOW_SPARK, {spark, from, to, size, steps, 0});
+void show_spark(u32 from, u32 to, u16 width, u32 look) {
+    effects::make_bolt_at(effects::take_small_effect(), from, to, width, look, false);
 }
 
 // ---------------------------------------------------------------- blows
@@ -85,8 +80,8 @@ Find find_crate_to_take(CPU* c, u32 one) {
 }
 
 void take(CPU* c, u32 one, u32 a_crate) {
-    call_game(c, ROUTINE_TAKE_CRATE, a_crate, one);
-    call_game(c, ROUTINE_TIE, one, a_crate);
+    crates::picked_up(c, a_crate, one);
+    lists::start_to_watch(one, a_crate);
     unit::carries.set(one, a_crate);
 }
 
@@ -132,10 +127,10 @@ u32 two_lift(CPU* c, u32 one) {
 void four_put_down(CPU* c, u32 one) {
     const u32 load = unit::carries(one);
     const StackRoom room(c, position::SIZE);
-    place_ahead(c, one, room.address(), 0);
+    place_ahead(one, room.address(), 0);
     position::y.set(room.address(), unit::y(load));
     lists::watch_once_less(one, load);
-    call_game(c, ROUTINE_PUT_CRATE, load, room.address());
+    crates::put_down(c, load, room.address());
     unit::carries.set(one, 0);
 }
 
@@ -143,10 +138,10 @@ void four_put_down(CPU* c, u32 one) {
 u32 two_put_down(CPU* c, u32 one) {
     const u32 load = unit::carries(one);
     const StackRoom room(c, position::SIZE);
-    call_game(c, ROUTINE_PUT_DOWN_AT, one, room.address());
+    unit_place_to_put_down(one, room.address());
     position::y.set(room.address(), unit::y(load));
     lists::watch_once_less(one, load);
-    const u32 answer = call_game(c, ROUTINE_PUT_CRATE, load, room.address());
+    const u32 answer = crates::put_down(c, load, room.address());
     unit::carries.set(one, 0);
     unit::holds_up.set(one, 0);
     return answer;
@@ -187,21 +182,21 @@ bool four_use_crate(CPU* c, u32 one) {
     return false;
 }
 
-// The same on two legs, by its own table of routines -> what that answers
-u32 two_use_crate(CPU* c, u32 one) {
+// The same on two legs
+bool two_use_crate(CPU* c, u32 one) {
     switch (biped::action(one)) {
-    case biped::OPENS: return call_own(c, one, own_routine::OPEN_AS_ANIMAL);
-    case biped::TOSSES: return call_own(c, one, own_routine::TOSS_AS_ANIMAL);
-    case biped::SMASHES: return call_own(c, one, own_routine::SMASH_AS_ANIMAL);
+    case biped::OPENS: return two_open_crate(c, one);
+    case biped::TOSSES: return toss_crate(c, one);
+    case biped::SMASHES: return smash_crate(c, one);
     }
-    return 0;
+    return false;
 }
 
 // On two legs: whether it has opened the crate, or the pile, in front of it
 bool two_open_crate(CPU* c, u32 one) {
     u32 found = 0;
     if (!first_crate_ahead(c, one, [](u32 a_crate) { return !crate::holder(a_crate) && lies_still(a_crate); }, found)) return false;
-    call_game(c, ROUTINE_OPEN_CRATE, found, one);
+    crates::open(c, found, one);
     end_for_good(c, found);
     return true;
 }
@@ -243,7 +238,7 @@ void play_death(u32 one, u32 its_clip) {
 // What both kinds do; -> the move it dies with, 0 it has none
 u32 begin_to_die(CPU* c, u32 one) {
     say(c, one, ANIMAL_DIES);
-    call_own(c, one, own_routine::NO_PUSH);
+    type_of_unit(one).no_push(one);
     clear_vector(unit::thrown_x.at(one));
     drop_load(c, one);
     return clip_of(one, 0, moveset::DEATH);

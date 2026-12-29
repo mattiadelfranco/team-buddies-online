@@ -112,31 +112,16 @@ std::optional<Vector> ground_between(const Vector& from, const Vector& to) {
     return std::nullopt;
 }
 
-// Two pictures the game puts where the ground is in the way: a dark red one on the line, a white one on the ground there
-void show_ground_in_way(CPU* c, const Vector& ground) {
-    const u32 ROUTINE_SHOW_PICTURE = ra(0x8008F188u);   // (-> a place, how big, which picture, its colours or OWN_COLOURS, a tint)
-    const u32 SIZE = 128, PICTURE = 5, OWN_COLOURS = ~0u, RED = 0x0000FF, WHITE = 0xFFFFFF;
-    const shots::StackRoom room(c, position::SIZE);
-    const auto show = [&](s32 height, u32 tint) {
-        shots::write_vector(room.address(), {ground.x, height, ground.z});
-        call_game(c, ROUTINE_SHOW_PICTURE, {room.address(), SIZE, PICTURE, OWN_COLOURS, tint});
-    };
-    show(ground.y, RED);
-    show(height_under(ground), WHITE);
-}
-
 bool is_on_map(const Vector& place) { return abs(place.x) < (s32)MAP_HX && abs(place.z) < (s32)MAP_HZ; }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/view.inc)
 u32 ground_height(CPU* c) { return (u32)height_under(shots::vector_at(c->r[4])); }     // ENG 800AB6B0
 u32 is_on_map(CPU* c) { return is_on_map(shots::vector_at(c->r[4])); }                 // ENG 800ABCBC
 
-// The next two are called by nothing any more, and stay to be held beside the original
+// The next two are called by nothing any more, and stay to be held beside the original, which also drew a mark there
 // ENG 800AC7B8 (-> a place, -> another)
 u32 is_ground_between(CPU* c) {
-    const std::optional<Vector> ground = ground_between(shots::vector_at(c->r[4]), shots::vector_at(c->r[5]));
-    if (ground) show_ground_in_way(c, *ground);
-    return ground.has_value();
+    return ground_between(shots::vector_at(c->r[4]), shots::vector_at(c->r[5])).has_value();
 }
 
 // ENG 800ACABC (-> a place on such a line, Crossing): it is put on the ground when it is in it
@@ -144,7 +129,6 @@ u32 is_in_ground(CPU* c) {
     const u32 at = c->r[4];
     const std::optional<Vector> ground = ground_at((Crossing)c->r[5], shots::vector_at(at));
     if (!ground) return 0;
-    show_ground_in_way(c, *ground);
     position::y.set(at, (s16)height_under(*ground));
     return 1;
 }

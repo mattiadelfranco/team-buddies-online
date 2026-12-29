@@ -16,6 +16,13 @@ struct HdPicture {
     bool repeats = false;    // it goes on beyond its edges; else its edge does
 };
 
+// What triangles that are worked out on the processor (HdVertex) show of a picture, for Renderer::hd_pictured
+struct HdPictured {
+    struct Place { float across, down; };    // in the picture: 0 to 1 from its left and from its top
+    std::shared_ptr<const HdPicture> picture;
+    std::vector<Place> corners;              // one for each of theirs
+};
+
 // Makes `solid` of a record: its outline first (HdSolid::outline), then its faces. false: it is not one, `why` says what is wrong
 bool hd_textured_read(const std::vector<u8>& record, HdSolid& solid, std::string& why);
 // Puts a line around a solid that has no faces yet: its far side, grown. corners: three for each of its triangles, which go

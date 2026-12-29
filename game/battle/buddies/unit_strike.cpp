@@ -21,7 +21,7 @@ u32 new_blow(CPU* c, shots::BlowSort sort) {
 
 // It moves with this bone of its body for as long as the move of that part lasts
 void launch_blow(CPU* c, u32 blow, u32 one, u32 bone, u32 part) {
-    call_own(c, blow, own_routine::LAUNCH, one, bone, part);
+    shots::strike(c, blow, one, bone, (s16)part);
 }
 
 // ---------------------------------------------------------------- a Buddy's blows

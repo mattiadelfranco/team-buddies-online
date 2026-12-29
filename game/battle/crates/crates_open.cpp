@@ -14,6 +14,7 @@
 #include "game/battle/items/items.h"
 #include "game/battle/maths/calculations.h"
 #include "game/console/psx.h"
+#include "game/battle/vehicles/turret_kit.h"
 #include "game/battle/vehicles/vehicles.h"
 #include "game/battle/weapons/shot_types.h"
 #include "game/battle/effects/effects.h"
@@ -96,15 +97,25 @@ void open_loose(CPU* c, const Opening& opening, effects::Show effect, u32 toys) 
     items::hidden_toys_out(c, opening.who, opening.place, toys);
 }
 
-// The toy comes out. A turret is packed again for its player to carry, or looks for free ground; the computer's that finds
-// none is lost, and hidden toys come instead.
-void let_out(CPU* c, Opening opening, u32 toy) {
-    if (turret_kit_pack(c, opening.crate, toy, opening.who)) return;
-    if (!turret_place(c, opening.crate, toy, opening.who, opening.place)) {
+// A turret is packed for its player to carry, or looks for free ground; the computer's that finds none is lost, and hidden
+// toys come instead.
+void let_out_turret(CPU* c, const Opening& opening, u32 pile_kind) {
+    if (turret_kits::pack(c, opening.crate, pile_kind, opening.who)) return;
+    const std::optional<shots::Vector> place = turret_kits::free_place(opening.crate, opening.who);
+    if (!place) {
         open_loose(c, opening, effects::RED_CRATE, 1);
         return;
     }
-    items::put(c, toy, opening.who, opening.place);
+    const StackRoom stack(c, effects::PLACE_BYTES);
+    effects::put_place(stack.address(), *place);
+    items::put(c, toy_of_pile(pile_kind, false), opening.who, stack.address());
+}
+
+// The toy of a kind of pile comes out.
+void let_out(CPU* c, const Opening& opening, u32 pile_kind) {
+    const u32 toy = toy_of_pile(pile_kind, false);
+    if (turret_kits::is_turret(toy)) let_out_turret(c, opening, pile_kind);
+    else items::put(c, toy, opening.who, opening.place);
 }
 
 u32 kind_of_red_pile(u32 pile) {
@@ -125,10 +136,9 @@ void open_pile(CPU* c, const Opening& opening, u32 kind, effects::Show effect) {
     const u32 team = unit::team(opening.who);
     team::captain.set(team, 0);
     team::build_item.set(team, 0);
-    const u32 toy = toy_of_pile(kind, false);
     pad_scatter_above(c, pad_record(crate::on_pad(pile)), pile);
     effects::show_at(c, effect, opening.place, opening.box);
-    let_out(c, opening, toy);
+    let_out(c, opening, kind);
 }
 
 void open_red(CPU* c, const Opening& opening) {
@@ -168,10 +178,9 @@ void open_black(CPU* c, const Opening& opening) {
     position::y.set(opening.box, side);
     position::z.set(opening.box, side);
     sound_at(SOUND_OPENED, opening.crate);
-    const u32 kind = turret_kit_item(opening.crate, kind_in_black(opening.crate));
-    const u32 toy = toy_of_pile(kind, false);
+    const u32 kind = turret_kits::is_kit(opening.crate) ? turret_kits::pile_of(opening.crate) : kind_in_black(opening.crate);
     effects::show_at(c, effects::OTHER_PILE, opening.place, opening.box);
-    let_out(c, opening, toy);
+    let_out(c, opening, kind);
 }
 
 // ------------------------------------------------------------------ hit
@@ -314,7 +323,8 @@ void open(CPU* c, u32 crate, u32 who) {
     position::y.set(opening.box, (s16)box.high);
     position::z.set(opening.box, (s16)box.deep);
     count_for_team(c, opening);
-    const u32 colour = turret_kit_open(crate, crate::flags(crate)) & crate::COLOURS;
+    if (turret_kits::is_kit(crate)) turret_kits::open_as_black(crate);
+    const u32 colour = crate::flags(crate) & crate::COLOURS;
     if (colour == crate::BLUE) open_blue(c, opening);
     else if (colour) open_black(c, opening);
     else open_red(c, opening);

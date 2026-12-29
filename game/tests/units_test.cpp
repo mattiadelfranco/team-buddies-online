@@ -2,9 +2,11 @@
 // (routine_test.h). Each takes a unit of the battle and draws at random what the routine reads.
 #include "game/battle/maths/calculations.h"
 #include "game/recompiled/region.h"
+#include "ai_test.h"
 #include "routine_test.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/buddies/units.h"
+#include "game/battle/crates/crate_types.h"
 #include <algorithm>
 #include <cstring>
 
@@ -65,9 +67,10 @@ void any_unit(RoutineCase& test) {
     set_bits(test, unit::effect_flags, buddy, {unit::KEEP_PUSH});
     set(test, unit::powerup, buddy, test.chance(30) ? NO_POWERUP : FIRST_POWERUP + test.random(POWERUPS));
 
-    const u32 any_crate = crates_at() + test.random(crates_most()) * crate::SIZE;
-    set(test, unit::carries, buddy, test.chance(40) ? any_crate : 0);
-    set_bits(test, crate::flags, any_crate, {crate::BLUE});
+    const std::vector<u32> crates = ai_test::crates_in_battle();
+    const u32 load = crates.empty() || !test.chance(40) ? 0 : test.pick(crates);
+    set(test, unit::carries, buddy, load);
+    if (load) set_bits(test, crate::flags, load, {crate::BLUE});
     set(test, unit::grabbed, buddy, test.chance(30) ? test.pick(units) : 0);
 
     set_any(test, unit_type::top_speed, type, 400);
@@ -340,9 +343,7 @@ void unit_that_fires(RoutineCase& test) {
     else armed_unit(test);
     if (test.skipped()) return;
     const u32 buddy = g_cpu.r[4], moves = g_cpu.r[29] + 16;
-    std::vector<u32> crates;                         // only one that is there has routines to be called
-    for (u32 i = 0; i < crates_most(); i++)
-        if (crate::sides(crates_at() + i * crate::SIZE) != crate::NO_CRATE) crates.push_back(crates_at() + i * crate::SIZE);
+    const std::vector<u32> crates = ai_test::crates_in_battle();   // only one that is there has routines to be called
     const u32 carried = crates.empty() || test.chance(60) ? 0 : test.pick(crates), other = test.pick(units_in_battle());
     set(test, unit::carries, buddy, carried);
     set(test, unit::grabbed, buddy, test.chance(60) || other == buddy ? 0 : other);
@@ -625,13 +626,11 @@ void unit_and_what_hits_it(RoutineCase& test) {
         what = test.pick(vehicles);
         set(test, vehicle::ramming, what, test.pick({vehicle::RAMS, vehicle::RAMS_HARD}));
         set(test, vehicle_type::ram_force, vehicle::type(what), test.random(60));
-    } else if (kind == 2) {
-        for (u32 i = 0; i < crates_most() && !what; i++)
-            if (routine_in(thing::routines(crates_at() + i * crate::SIZE), own_routine::KIND)) what = crates_at() + i * crate::SIZE;
-        if (what) {
-            set_bits(test, crate::flags, what, {crate::BALL});
-            test.set32(special_crate::team.at(what), test.chance(30) ? 0 : unit::team(another_unit(test, buddy)));
-        }
+    } else if (kind == 2) {                          // a ball, in a place that only a Bomb Ball battle uses
+        what = ra(0x80119590u);
+        test.set32(thing::routines.at(what), crates::SPECIAL_CRATE.mark);
+        test.set32(crate::flags.at(what), test.chance(50) ? crate::BALL : 0);
+        test.set32(special_crate::team.at(what), test.chance(30) ? 0 : unit::team(another_unit(test, buddy)));
     }
     test.argument(1, what ? what : shot_or_blow(test, buddy));
 }
@@ -705,7 +704,9 @@ void unit_with_load(RoutineCase& test) {
     moving_unit(test);
     if (test.skipped()) return;
     const u32 buddy = g_cpu.r[4];
-    set(test, unit::carries, buddy, crates_at() + test.random(crates_most()) * crate::SIZE);
+    const std::vector<u32> crates = ai_test::crates_in_battle();
+    if (crates.empty()) return test.skip();
+    set(test, unit::carries, buddy, test.pick(crates));
     set(test, unit::facing, buddy, test.random(4096));
     set_bits(test, unit::state_flags, buddy, {unit::LOOKS_ABOUT});
     const bool known = test.chance(60);
@@ -770,9 +771,7 @@ void unit_at_its_round(RoutineCase& test) {
             test.set16(unit::lean_speed.at(buddy, axis), (u32)(calm ? test.random_between(-40, 40) : test.random_between(-600, 600)));
         }
     if (test.chance(30)) {
-        std::vector<u32> crates;
-        for (u32 i = 0; i < crates_most(); i++)
-            if (crate::sides(crates_at() + i * crate::SIZE) != crate::NO_CRATE) crates.push_back(crates_at() + i * crate::SIZE);
+        const std::vector<u32> crates = ai_test::crates_in_battle();
         if (!crates.empty()) set(test, unit::carries, buddy, test.pick(crates));
     }
     if (test.chance(10) && other != buddy) set(test, unit::grabbed, buddy, other);
@@ -801,8 +800,8 @@ void give_weapon(RoutineCase& test, u32 buddy) {
 // The things of the battle a unit can bump into, and what lies there to be taken
 std::vector<u32> things_to_meet() {
     std::vector<u32> things = units_in_battle();
-    for (u32 i = 0; i < crates_most(); i++)
-        if (crate::sides(crates_at() + i * crate::SIZE) != crate::NO_CRATE) things.push_back(crates_at() + i * crate::SIZE);
+    const std::vector<u32> crates = ai_test::crates_in_battle();
+    things.insert(things.end(), crates.begin(), crates.end());
     for (const u32 one : units_in_battle())
         for (const u32 near : {unit::near_vehicle(one), unit::goal_crate(one), unit::target(one), unit::touched(one)})
             if (near) things.push_back(near);
@@ -942,7 +941,7 @@ void place_for_unit(RoutineCase& test) {
     for (u32 offset = thing::BODY; offset < unit::SIZE; offset += 4)
         if (offset < 288 || offset >= 560) test.set32(buddy + offset, test.random(65536) << 16 | test.random(65536));
     test.set16(unit::powerup.at(buddy), test.chance(50) ? NO_POWERUP : FIRST_POWERUP + test.random(POWERUPS));
-    test.argument(1, test.chance(80));
+    test.argument(1, true);                          // the game never makes one that is not in the battle: it would have no mind
 }
 
 void swollen_unit(RoutineCase& test) {

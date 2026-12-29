@@ -50,7 +50,7 @@ const u32 TYPE_NEVER_COUNTED = 0x22, TYPE_THAT_STOPS = 0x35;     // two types of
 
 // the game's own routines called from here
 
-const u32 SENSOR_STEP = 2, IS_WHAT = 4;            // places in the tables of routines of sensors and units
+const u32 SENSOR_STEP = 2;                         // its place in a sensor's table of routines
 
 void add(const Field<u16>& field, u32 record, u32 more) { field.set(record, (u16)(field(record) + more)); }
 void add(const Field<s16>& field, u32 record, u32 more) { field.set(record, (s16)(field(record) + more)); }
@@ -241,9 +241,8 @@ bool count_by_type(u32 some_sensor, u32 some_unit) {
 
 // any team will do: is the unit one of those the sensor is about, the teams' Buddies or the animals?
 bool is_wanted(CPU* c, u32 some_sensor, u32 some_unit) {
-    const u32 A_BUDDY = 1;
     const u32 who = sensor::who(some_sensor);
-    const bool buddy = call_own(c, some_unit, IS_WHAT) == A_BUDDY;
+    const bool buddy = is_teams_buddy(c, some_unit);
     return who == sensor::EVERYBODY || who == (buddy ? sensor::TEAMS : sensor::ANIMALS);
 }
 

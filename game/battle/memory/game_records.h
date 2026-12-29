@@ -59,9 +59,8 @@ inline constexpr u32 SIZE = 184;                 // of what all of them have; mo
 inline constexpr Field<u32> link{0};              // its place in the game's list of who watches what, NOT_LINKED once it has ended
 inline constexpr u32 NOT_LINKED = ~0u;
 inline constexpr Field<u32> routines{4};          // -> the table of the game's routines for its type
-// some of their numbers in it: KIND answers with a ThingKind, SORT with the Sort the computer goes by
-enum Routine : u32 { KIND = 3, SORT = 4, POINTED_OUT = 8, HIDDEN_FROM = 12 };   // POINTED_OUT: an order is about it, it blinks
-// STRUCTURE is some of the scenery
+enum Routine : u32 { KIND = 3 };                  // the number of one of them: it answers with a ThingKind
+// What the computer takes it for. STRUCTURE is some of the scenery
 enum Sort : u32 { UNIT = 1, CRATE = 2, VEHICLE = 3, SHOT = 4, ITEM = 5, STRUCTURE = 6, GHOST = 7, ANIMAL = 8, BUILT = 10, PAD = 11 };
 inline constexpr Field<s16> x{8};               // where it stands, 512 to a square of ground
 inline constexpr Field<s16> y{10};              // up is negative
@@ -219,7 +218,6 @@ inline constexpr u32 PLANTED = 0x20000;           // kept on its spot
 inline constexpr u32 LAUNCHED = 0x40000;          // on its way back from a place it cannot be in; its legs do nothing
 inline constexpr Field<u32> skeleton{100};        // -> what its picture is drawn from (figure::bones)
 inline constexpr u32 BODY = 104;                  // where its body begins: its shape for collisions
-enum Routine : u32 { SAY = 20, TAKE_ORDER = 23 };  // of its table, beyond those of any thing: (sound, how loud, 0); (to whom, order, vote)
 inline constexpr Field<s32> warmth{168};          // below 0 the cold slows it down, above it burns
 inline constexpr Field<s16> life{176};            // how much it has when unhurt
 inline constexpr Field<s16> hurt{178};            // how much of that it has lost
@@ -1129,6 +1127,8 @@ inline constexpr u32 GIVES_NOTHING = 0x200;       // no toys come out for the cr
 inline constexpr u32 MEETS_ONLY_CRATES = 0x400;   // a mission's, falling: nothing else stops it, until something hits it
 inline constexpr u32 BLACK_GIVES = 0x3FF000;      // of a mission's black crate: a bit for each toy that may be inside, from
 inline constexpr u32 BLACK_GIVES_SHIFT = 12;      // this one on
+inline constexpr u32 HAS_TURRET = 0x400000;       // the port's own: a turret packed to be carried (turret_kit.h), and
+                                                  // BLACK_GIVES has 1 plus the kind of pile it is the toy of
 inline constexpr u32 COLOURS = BLUE | BLACK;      // its carrier more; no one can carry a BLACK one, a mission's
 inline constexpr u32 BALL = STAYS;                // so is the ball of a Bomb Ball battle
 inline constexpr u32 LIT = 0x800;                 // and its fuse burns
@@ -2723,6 +2723,21 @@ namespace scenery_change_in_file {                // of what stands at a place: 
 inline constexpr u32 SIZE = 16;
 inline constexpr Field<s32> colour{0}, life{4};
 inline constexpr Field<u32> x{8}, z{12};
+}
+namespace burnt_places_in_file {                  // where the ground is burnt from the beginning
+inline constexpr Field<s32> count{0};
+inline constexpr u32 PLACES = 4;                  // then so many of these, one after the other:
+}
+namespace burnt_place_in_file {
+inline constexpr u32 SIZE = 16;
+inline constexpr Field<u32> x{0}, z{4};
+inline constexpr Field<u32> reach{8};             // in half tiles too
+inline constexpr Field<s32> dark{12};             // from 64 on it is no darker
+}
+namespace vehicle_turned_in_file {
+inline constexpr u32 SIZE = 12;
+inline constexpr Field<u16> facing{0};
+inline constexpr Field<u32> x{4}, z{8};           // the vehicle nearest to this place
 }
 namespace steam_in_file {
 inline constexpr Field<u16> pairs{2};             // so many pairs of words more than in

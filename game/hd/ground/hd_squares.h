@@ -35,4 +35,3 @@ using HdSeenAt = std::function<HdSeen(const HdWorldPlace&)>;
 struct HdStretch { size_t from, until; };      // squares that follow one another
 void hd_squares_draw(const HdSquares& squares, HdStretch stretch, const HdSeenAt& seen_at, float ox, float oy, const GpuDrawState& state);
 
-struct HdTexels { u16 page, palette; int box[4]; }; // a part of a page, by the console's numbers: left, top, right, bottom, the last ones in it too

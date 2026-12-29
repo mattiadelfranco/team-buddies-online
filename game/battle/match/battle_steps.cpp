@@ -158,7 +158,7 @@ void last_meeting(CPU* c, u32 met) {
     stand_beside(hero, place, -1);
     unit::body_flags.set(hero, unit::body_flags(hero) | unit::SPUN);
     look_at_place(view_link::camera(view_link_at(0)), place);
-    call_own(c, met, own_routine::DIE);
+    type_of_unit(met).die(c, met);
     unit::body_flags.set(hero, unit::body_flags(hero) | unit::SPUN);
     unit::facing.set(met, FACES_LEFT);
     unit::facing.set(hero, FACES_RIGHT);

@@ -5,7 +5,7 @@ executables from it, and `converter/` makes `game_data/` of its data, beside the
 (`runtime` makes it again too, when the disc image is there). Nothing from the game is in this repository.
 
 Stack: C++17, MSVC (Visual Studio 2022 Build Tools, C++ workload + Windows SDK), Direct2D/DirectWrite
-(launcher), SDL3 3.4 for controllers, sound and the renderer (`third_party/SDL3`, zlib
+(launcher), SDL3 3.4.4 or newer for controllers, sound and the renderer (`third_party/SDL3`, zlib
 licence; `SDL3.dll` is copied next to the exe).
 
 ```
@@ -45,7 +45,7 @@ tools/build_clangcl.sh launcher   # rebuild only the launcher
 `CXX` (the host compiler for the recompiler) can be set. It adds `-fwrapv` and `-ffp-contract=off` to build.bat's
 switches, so the game runs the same as the MSVC build and plays online with it.
 
-**Linux:** GCC or Clang (C++17) and SDL 3.4 (`pkg-config sdl3`, or `SDL3_DIR` = its install prefix, whose
+**Linux:** GCC or Clang (C++17) and SDL 3.4.4 or newer (`pkg-config sdl3`, or `SDL3_DIR` = its install prefix, whose
 `libSDL3.so.0` is then copied next to the game). The window, sound, controllers and the Vulkan renderer (SDL
 GPU) come from SDL3. The launcher (`TeamBuddiesLauncher`) draws with SDL3 too; it opens the system's libcurl
 and libcrypto only when it updates.

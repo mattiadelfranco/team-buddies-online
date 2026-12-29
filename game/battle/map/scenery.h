@@ -14,6 +14,7 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/physics.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/recompiled/region.h"
 #include "game/battle/weapons/shots.h"
@@ -114,6 +115,7 @@ bool spring_up(u32 one);                         // pressed flat it is as much w
 void take_blow(CPU* c, u32 one, u32 what);       // from a shot, a vehicle that rams it, the ball of a Bomb Ball battle
 void break_down(CPU* c, u32 one);
 void let_crates_out(CPU* c, u32 one);            // those hidden in it
+thing_pictures::Row splinter_colours(u32 one);   // each of its splinters has one of these sixteen (scenery_colours.cpp)
 // A charger is a base that several teams share
 void charger_is_gone(CPU* c, u32 one);           // the computer's teams have another from now on, or lose their pads with the last
 void warn_other_chargers(u32 one);               // the teams of the others are told of a blow
