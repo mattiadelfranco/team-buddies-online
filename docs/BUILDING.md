@@ -1,8 +1,9 @@
 # Building
 
-The programs build without a disc image: all their code is in this repository. To play, the game needs `game_data/` beside
-it, which `converter/` makes of your own disc image of *Team Buddies* (Europe, SCES-02986); the builds do it when they find
-the image. Nothing from the game is in this repository but how its maps are laid out and their rules (`levels/README.md`).
+The programs build without a disc image, and the battles are played without one: their code and all that they read is in this repository.
+Of your own disc image of *Team Buddies* (Europe, SCES-02986) the battles only take the Buddies' voices, which `converter/` puts in
+`game_data/` beside the game; the builds do it when they find the image. Story Mode needs the disc. What there is here of the disc's
+numbers is in `AGENTS.md`, "Rules for every change".
 
 Stack: C++17, MSVC (Visual Studio 2022 Build Tools, C++ workload + Windows SDK), XAudio2, Direct2D/DirectWrite
 (launcher), SDL3 3.4.4 or newer for controllers and the renderer (`third_party/SDL3`, zlib
@@ -86,8 +87,8 @@ Windows builds stop when the Direct3D 12 ones were not made from the HLSL at han
 
 | Folder | What it is |
 |---|---|
-| `converter/` | `convert_disc`: makes the game's data files (`game_data/`) from the disc, once, on the player's PC; `make_game/`: what the launcher runs to have that done, and Story Mode's game made |
-| `levels/` | How the game's maps are laid out and their rules, texts which the game reads beside `game_data/` (`levels/README.md`) |
+| `converter/` | `convert_disc`: makes files of ours of the voices on the disc (`game_data/`), once, on the player's PC; `make_game/`: what the launcher runs to have that done, and Story Mode's game made |
+| `levels/`, `values/`, `animations/`, `models/`, `sounds/` | What battles are made of, texts and sounds of ours: the maps and their rules, the numbers, how things move, what they measure, what is heard (a `README.md` in each) |
 | `game/battle/` | The rules of a battle, a folder for each subject (`ai`, `buddies`, `crates`, `weapons`, `vehicles`, `teams`, `rules`, `map`...) |
 | `game/hd/`, `game/hud/`, `game/menus/` | How a battle looks, what is read over it, and the game's menus drawn again |
 | `game/renderer/` | From triangles to the window (SDL GPU), with the HLSL in `shaders/` and what `tools/build_shaders.py` makes of it |
@@ -103,9 +104,9 @@ Windows builds stop when the Direct3D 12 ones were not made from the HLSL at han
 
 ## How it works
 
-1. At the first start `convert_disc` reads the disc once and writes `game_data/`: levels, pictures, sounds, music and the tables of
-   numbers of the game's programs. None of the programs' code is taken.
-2. The game reads `game_data/` and `levels/`. Every routine of a battle is a C++ function in `game/battle/`, written to do the same as
+1. The game reads our texts and sounds, and makes of them the files that a battle is loaded from (`game/data/disc_files.h`).
+   With a disc, `convert_disc` reads it once and writes the voices to `game_data/`. They are only heard: no rule asks for them.
+2. Every routine of a battle is a C++ function in `game/battle/`, written to do the same as
    the one the disc has: a comment beside it says which (`ENG 800A5EA4`, `GAME 800E939C`: the program and the address).
 3. A battle comes out the same on every PC of a match: its rules use whole numbers and the shared memory image, and none of what is
    drawn, heard or set on this PC (the boundary `battle` of `tools/arch_policy.json`).
@@ -150,14 +151,14 @@ connection a bad one. Never package a build made with `BOT=1`: in a player's han
 ## Release package
 
 No package holds anything from the game. It has the game's program (`engine` mode of the build scripts) and `maker/`: the converter of
-the disc's data, with which the launcher makes `game_data/` from the player's own disc at the first start
-(`converter/make_game/make_game.cpp`, `launcher/pages/first_start.cpp`), and again after an update that changes it (`VERSION` in
+the disc's voices, with which the launcher makes `game_data/` in the background once the player has chosen a disc
+(`converter/make_game/make_game.cpp`, `launcher/services/buddy_voices.cpp`), and again after an update that changes it (`VERSION` in
 `converter/game_data.h`); and LLVM's clang and lld, for Story Mode alone. Players download and install nothing else.
 
 **There are two games.** Online and Offline Battle run this branch's program. Story Mode runs the 0.19 game as it was, from the branch
 `stable-0.19`, which only gets corrections and still translates the code of the disc on the player's PC; `tools/package_story.sh` there makes its archive, one for each system. The package scripts
 take it in `STORY=<archive>` and put it whole in `maker/`, with its hash in `maker/story.id`. On the player's PC the launcher has
-`make_game` unpack it into `story/` and make its code in the background, once the battles' game is there (`launcher/services/story_game.cpp`), and
+`make_game` unpack it into `story/` and make its code in the background, after `game_data/` (`launcher/services/story_game.cpp`), and
 starts it as `story/TeamBuddiesEU --story <the launcher's folder>`: the settings and the saves stay where they always were. The story's
 game alone writes the saves; the battles' game reads the player's options from them once, the first time (`game/app/story_options.cpp`).
 From then on they are the `battle_*` lines of `teambuddies.ini`.

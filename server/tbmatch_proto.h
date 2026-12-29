@@ -774,7 +774,7 @@ inline std::string about_disc(const About& a) { // "USA disc (SLUS-00869)", "" =
 // Why `mine` can't join a room whose host runs `host`, and what to do about it; same: SameFlags
 inline std::string about_mismatch(const About& mine, const About& host, uint8_t same) {
     if (!host.proto) { // a game from before About: 0.15.0 or older
-        if (same & SAME_BUILD) return "The host's game data is not the same as yours: you both need the same disc, and the same numbers in the folders values, animations and models.";
+        if (same & SAME_BUILD) return "The host's game data is not the same as yours: you both need the same numbers in the folders values, animations and models.";
         return same & SAME_DISC ? "The host has an older version of the game: they need to update."
                                 : "The host has an older version of the game, and maybe another disc: they need to update.";
     }
@@ -796,7 +796,7 @@ inline std::string about_mismatch(const About& mine, const About& host, uint8_t 
             s += newer ? "The host has a newer build of the game: update to play together."
                        : "The host has an older build of the game: they need to update.";
     } else if (s.empty()) {
-        s = same & SAME_BUILD ? "The host's game data is not the same as yours: you both need the same disc, and the same numbers in the folders values, animations and models."
+        s = same & SAME_BUILD ? "The host's game data is not the same as yours: you both need the same numbers in the folders values, animations and models."
                               : "The host has another build of the same version: you both need the released one.";
     }
     return s;

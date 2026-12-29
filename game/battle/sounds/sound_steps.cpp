@@ -4,7 +4,7 @@
 // does not speak while it is still speaking, and a sound that finds no place free is not played. In the game a sound is
 // over when the sound chip says that its voice is silent. That is the sound chip's time and not the battle's: it is
 // another step on a slower machine, and another one when online play goes back and plays some steps again. Here the
-// number of steps a sound lasts is worked out when it starts, from its sample, and counted. It is a field of the sound's
+// number of steps a sound lasts is known when it starts, an effect's from its file and a voice's from our text, and counted. It is a field of the sound's
 // own record, in the game's memory, where a snapshot of the battle (snapshot.h) finds it.
 //
 // The step of the sounds has two halves. sounds_count is the rules' half: it asks the machine nothing. sounds_play is the
@@ -14,6 +14,7 @@
 #include "battle_sounds.h"
 #include "heard.h"
 #include "game/console/psx.h"
+#include "game/data/own_sounds.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
 
@@ -65,12 +66,14 @@ void take_order(u32 sound) {
 
 }  // namespace
 
-// Its pitch stays the same while it is played, but for an engine's (tune), which repeats: so many of its values go by, in 4096ths, for each that is heard
+// An effect's pitch stays the same while it is played, but for an engine's (tune), which repeats: so many of its values go by, in 4096ths, for each that is heard
 u16 sounds::steps_of(u32 sound) {
-    const u32 length = loaded_sound::length(loaded((u32)played_sound::number(sound)));
+    const s16 number = played_sound::number(sound);
+    if (is_voice(number)) return sound_texts::voice(voice_numbered(number).which).steps;
+    const DiscSound& effect = *own_sounds::effect((u32)number);
     const u32 pitch = std::min<u32>((u16)played_sound::pitch(sound), played_sound::HIGHEST_PITCH);
-    if (length == loaded_sound::ENDLESS || !pitch) return played_sound::NEVER_ENDS;
-    const u64 heard = ((u64)length * played_sound::USUAL_PITCH + pitch - 1) / pitch;
+    if (effect.repeats() || !pitch) return played_sound::NEVER_ENDS;
+    const u64 heard = ((u64)(effect.values.size() / effect.values_for_one) * played_sound::USUAL_PITCH + pitch - 1) / pitch;
     return (u16)std::min<u64>((heard + SAMPLES_A_STEP - 1) / SAMPLES_A_STEP, played_sound::NEVER_ENDS - 1);
 }
 
@@ -126,21 +129,24 @@ void set_position(u32 sound, u32 position) {
     for (u32 at = 0; at < THREE_NUMBERS; at += sizeof(u16))
         mem_write16(sound + played_sound::POSITION + at, mem_read16(position + at));
 }
+
+// A voice is heard as it was recorded, whatever its recording is like
+s16 pitch_of(s16 number) {
+    if (sounds::is_voice(number)) return played_sound::USUAL_PITCH;
+    const DiscSound& effect = *own_sounds::effect((u32)number);
+    return (s16)(effect.rate / effect.values_for_one * played_sound::USUAL_PITCH / SOUND_RATE);
+}
 }  // namespace
 
-// The next step starts it. One that found no room is not heard. Port change: the game knew that by its empty place in the
-// list; past the end of a full list it took what stands there in its memory for a sound
-u32 sounds::play_loaded(s32 number, u32 position, s16 loudness) {
-    if (number < 0 || (u32)number >= loaded_count()) return 0;
+u32 sounds::start(s16 number, u32 position, s16 loudness) {
     const u32 sound = free_place();
     if (!sound) return 0;
-    const u32 loaded = sounds::loaded((u32)number);
     const u16 serial = mem_read16(NEXT_SERIAL);
     mem_write16(NEXT_SERIAL, serial + 1);
     set_position(sound, position);
-    played_sound::pitch.set(sound, loaded_sound::pitch(loaded));
+    played_sound::pitch.set(sound, pitch_of(number));
     played_sound::loudness.set(sound, loudness);
-    played_sound::to_start.set(sound, (s16)number);
+    played_sound::to_start.set(sound, number);
     played_sound::serial.set(sound, (s16)serial);
     return sound;
 }
@@ -156,10 +162,3 @@ void sounds::stop(u32 sound) {
     played_sound::pitch.set(sound, played_sound::OVER);
     played_sound::to_start.set(sound, played_sound::TO_STOP);
 }
-
-// ---- as the game called them, with their arguments in the registers (game/tests)
-void sounds_step(CPU*) { sounds::step(); }           // SYS 8003DEC4
-void sounds_clear(CPU*) { sounds::clear(); }         // SYS 8003E204
-void sounds_end(CPU*) { sounds::end(); }             // SYS 8003E454
-void sounds_mute(CPU*) { sounds::mute(); }           // SYS 8003F35C
-void sounds_unmute(CPU*) { sounds::unmute(); }       // SYS 8003F3B4

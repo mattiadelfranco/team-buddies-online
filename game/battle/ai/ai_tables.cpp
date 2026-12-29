@@ -17,22 +17,16 @@ constexpr u32 SENSE_COUNT = ra(0x8010E660u);
 constexpr u32 ORDERS = ra(0x80119ADCu);                 // -> the orders
 constexpr u32 ORDER_COUNT = ra(0x80119AE0u);
 constexpr u32 MATCH_SETUP = ra(0x8004B394u);
-constexpr u32 QUESTIONS = ra(0x800C427Cu);              // for each question 8 bytes: what a sense keeps in `adjust` and `routine`
-constexpr u32 QUESTION_SIZE = 8;
-
-// texts
-constexpr u32 DEBUG_FILE = ra(0x800C424Cu);             // how the files begin that the developers' tools left unfinished
 
 constexpr u32 HALF_BYTES = 2, WORD_BYTES = 4;
 
-bool same_text(u32 one, u32 other) {
-    while (mem_read8(one) == mem_read8(other)) {
-        if (mem_read8(one) == 0) return true;
-        one++, other++;
-    }
-    return false;
+// The developers' tools left some files unfinished, which begin with that word
+bool is_debug_file(u32 file) {
+    constexpr char WORD[] = "DEBUG";
+    for (u32 i = 0; i < sizeof WORD; i++)
+        if (mem_read8(file + i) != (u8)WORD[i]) return false;
+    return true;
 }
-bool is_debug_file(u32 file) { return same_text(file, DEBUG_FILE); }
 
 // ------------------------------------------------------------------ the states
 constexpr u32 TYPES_OF_MIND = 62;
@@ -143,29 +137,6 @@ void fill_points(u32 of_sense, u32 count, ListCopy& lists, u32 times = 1, u32 di
     lists.to = points + WORD_BYTES * count;
 }
 
-// The table of the questions is in the order the developers wrote them in, and the disc's numbers are another. A number
-// that is none of these asks the first question.
-u32 place_of_question(u32 number) {
-    struct Run {
-        u32 first, last, place; // from number `first` on they are in the table from `place` on
-    };
-    static const Run k_runs[] = {
-        {0, 19, 0},    {20, 28, 21}, {29, 29, 20},   {30, 63, 30},     {64, 64, 66},
-        {65, 65, 64},  {66, 66, 65}, {67, 106, 67},  {1001, 1005, 107},
-        {2001, 2002, 113}, {2003, 2003, 112},
-    };
-    for (const Run& run : k_runs)
-        if (number >= run.first && number <= run.last) return run.place + number - run.first;
-    return 0;
-}
-
-// GAME 800C8CC8
-void set_question(u32 of_sense, u32 number) {
-    const u32 entry = QUESTIONS + QUESTION_SIZE * place_of_question(number);
-    mem_write32(sense::adjust.at(of_sense), mem_read32(entry));
-    sense::routine.set(of_sense, mem_read32(entry + WORD_BYTES));
-}
-
 } // namespace
 
 // GAME 800C868C
@@ -191,7 +162,8 @@ void load_senses(u32 file) {
         } else {
             fill_points(one, its_count, lists);
         }
-        set_question(one, percept_file::row::question(row));
+        sense::adjust.set(one, 0);
+        sense::question.set(one, percept_file::row::question(row));
         row += percept_file::row::SIZE;
     }
 }
@@ -295,5 +267,4 @@ void ai_forget_states(CPU*) { forget_states(); }                                
 void ai_load_states(CPU* c) { load_states(c->r[4], c->r[5]); }                           // GAME 800C84D8
 void ai_load_senses(CPU* c) { load_senses(c->r[4]); }                                    // GAME 800C868C
 u32 ai_load_senses_of_time(CPU* c) { return load_senses_of_time(c->r[4], c->r[5]), 0; }  // GAME 800C88FC
-void ai_set_question(CPU* c) { set_question(c->r[4], c->r[5]); }                         // GAME 800C8CC8
 void ai_load_orders(CPU* c) { load_orders(c->r[4]); }                                    // GAME 800CEB14

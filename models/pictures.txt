@@ -1,3 +1,5 @@
+# No picture: it keeps a place on the screen's list, for the game counts the pictures there
+EMPTY  0 0  0 0  16 0  00000000
 SMOKE_1  32 32  0 0  16 1  CBFE85FF
 SMOKE_2  32 32  0 0  16 1  A1691864
 XPLO_2  64 64  0 0  16 1  A3D894CD

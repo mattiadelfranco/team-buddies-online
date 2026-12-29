@@ -9,7 +9,6 @@
 #include <vector>
 
 extern u64 g_dbg_frames;
-void numbers_test();   // numbers_test.cpp
 
 namespace {
 const u32 BLOCK = 0x10000, BLOCKS = RAM_BYTES / BLOCK, DEAD_STACK = 0x10000;
@@ -60,7 +59,6 @@ void bench_step() {
     static u32 step = 0;
     static const std::vector<Skip> skip = skips();
     if (!file) {
-        numbers_test();
         file = fopen(path, "wb");
         if (!file) { plog("bench: can't write %s\n", path); return; }
         const u32 head[2] = {BLOCK, BLOCKS};

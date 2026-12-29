@@ -2,6 +2,7 @@
 // them heard (game/audio/battle_voices.h).
 #pragma once
 #include "game/battle/memory/game_records.h"
+#include "game/data/sound_texts.h"
 #include "game/recompiled/region.h"
 #include "sound_routines.h"
 
@@ -16,13 +17,21 @@ void mute();                                         // nothing is heard any mor
 void unmute();                                       // the pause is over, and the next step lets them be heard
 
 inline u32 played(u32 place) { return PLAYED_SOUNDS + place * played_sound::SIZE; }              // -> played_sound
-inline u32 loaded(u32 number) { return ra(0x80049E60u) + number * loaded_sound::SIZE; }          // -> loaded_sound
 
-// The sounds that found room as the battle was loaded have the numbers from 0 to one below this. One that found none has a
-// number as well, for whoever asks for it (battle_sounds_load.cpp): this one or a higher, where the list may be at its end
-const u32 LOADED_COUNT = ra(0x8004A630u);            // u16
-constexpr u32 LOADED_MOST = 100;
-inline u32 loaded_count() { return mem_read16(LOADED_COUNT); }
+// Which sound is played there (played_sound::number): an effect of ours by its number (own_sounds.h), or, from FIRST_VOICE on, what one
+// of a people says
+constexpr s16 FIRST_VOICE = 1000;
+constexpr u32 PEOPLES = 8;
+struct SpokenVoice { u32 people, which; };
+constexpr bool is_voice(s16 number) { return number >= FIRST_VOICE; }
+constexpr s16 number_of_voice(u32 people, u32 which) { return (s16)(FIRST_VOICE + people * sound_texts::VOICES + which); }
+constexpr SpokenVoice voice_numbered(s16 number) {
+    const u32 place = (u32)(number - FIRST_VOICE);
+    return {place / sound_texts::VOICES, place % sound_texts::VOICES};
+}
+
+// The next step starts it, as loud as that -> played_sound, 0: no place is free
+u32 start(s16 number, u32 position, s16 loudness);
 
 inline bool is_over(u32 sound) { return played_sound::pitch(sound) == played_sound::OVER; }
 

@@ -5,11 +5,10 @@
 
 namespace messages {
 
-// The rules of a level name a message by these numbers, up to LAST_OF_LEVELS. Here have a name those that the battle tells by itself
+// The rules of a level name a message by these numbers, up to 57. Here have a name those that the battle tells by itself
 enum Number : u32 {
     SHEEP_SUCKED = 5, TELEPORT_NODE_DESTROYED = 6, PROTOTYPE_FOUND = 7, GENERATOR_DESTROYED = 10, BADDIES_REFORMING = 12,
     GRAB_THE_SCIENTIST = 18, BASE_OF_FIRST_COLOUR = 21, HOME_BASE_DESTROYED = 30, STACKING_PAD_DEACTIVATED = 31,
-    LAST_OF_LEVELS = 57,
     BASE_OF_FIRST_PORT_COLOUR = 58,                  // the colours that the disc does not have (team_colours::is_of_port)
 };
 constexpr u32 NONE = 0xFFFFFFFF;

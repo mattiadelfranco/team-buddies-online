@@ -1,5 +1,5 @@
-// numbers.h - the game's numbers that the disc has inside its programs: how much, how far, how often. The converter made a file
-// for each subject of them (game_data/numbers/), read here once into a structure. Nothing changes them while the game runs.
+// numbers.h - numbers of the battles that are no record's: how much, how far, how often. A text of ours for each subject of them
+// (values/numbers_*.txt), read here into a structure. Nothing changes them while the game runs.
 #pragma once
 #include "game/recompiled/rec.h"
 #include <map>
@@ -9,8 +9,10 @@
 
 namespace numbers {
 
+void open();                                          // reads all the texts; one that is missing or wrong ends the program
+
 // A subject's file while it is read. A table that is not there, or not as long as its place in the structure, ends the game:
-// the converter's program_tables.cpp and the structure don't agree.
+// the text and the structure don't agree.
 class SubjectFile {
 public:
     explicit SubjectFile(const std::string& subject);
@@ -26,7 +28,7 @@ private:
     [[noreturn]] void not_as_expected(const char* table) const;
 
     template <typename Number> Number as(const char* table, s64 value) const {
-        static_assert(std::is_integral<Number>::value, "the disc has whole numbers only");
+        static_assert(std::is_integral<Number>::value, "the texts have whole numbers only");
         if ((s64)(Number)value != value) not_as_expected(table);
         return (Number)value;
     }

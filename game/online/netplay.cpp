@@ -586,7 +586,7 @@ std::deque<std::string> s_chat_req;  // typed chat this machine's player asked f
 std::deque<std::string> s_chat_feed; // what was said, for the launcher: "PLAYER KIND HEX" (s_chat_mtx; netplay_chat_take)
 bool s_worker_ok = false;      // written by the lobby thread before s_worker_done
 thread_local bool t_lobby = false; // this is the lobby thread
-u64 s_disc = 0;                // the disc's executable, fingerprinted
+u64 s_disc = 0;                // what battles are made from, fingerprinted (data_id)
 bool s_listed = false;         // --listed: the room is one the server's room list shows (FIND mode PUBLIC)
 // The settings that are the same on every machine of a session: the host's
 struct SessionSettings { bool widescreen = false, multitap = false, analog = true; BattleOptions battle; };
@@ -3748,23 +3748,21 @@ static void start_lobby(const Plan& p) {
     s_worker = std::thread(lobby_thread, p.mode, p.target, p.server, p.port, p.delay);
 }
 
-// the disc's fingerprint: its executable, the port's own maps (made_maps.h), and the files made from it
-// (disc_files.h: an edited disc image has others): only machines with the same levels play together
-static u64 disc_id(const std::vector<u8>& exe) {
-    u64 d = fnv(exe.data(), exe.size());
-    if (const u64 h = made_maps::hash()) d = fnv(&h, sizeof h, d);
-    const u64 dat = disc_files_hash();
-    return fnv(&dat, sizeof dat, d);
+// the fingerprint of what battles are made from: the port's own maps (made_maps.h) and the game's files and texts
+// (disc_files.h). Only machines with the same play together; a disc makes no difference
+static u64 data_id() {
+    const u64 of_maps = made_maps::hash(), of_files = disc_files_hash();
+    return fnv(&of_files, sizeof of_files, fnv(&of_maps, sizeof of_maps));
 }
 
-void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc, int& proto) {
+void netplay_ids(u64& build, u64& data, int& proto) {
     proto = PROTO;
     build = build_id();
-    disc = disc_id(exe);
+    data = data_id();
 }
 
-bool netplay_start(int argc, char** argv, const std::vector<u8>& exe) {
-    s_disc = disc_id(exe);
+bool netplay_start(int argc, char** argv) {
+    s_disc = data_id();
     // players can only meet with the same build id: compare this line across platforms
     plog("netplay: PROTO %d, game build %016llx\n", (int)PROTO, (unsigned long long)build_id());
     const Plan p = parse_args(argc, argv);

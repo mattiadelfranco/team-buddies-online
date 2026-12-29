@@ -1,6 +1,6 @@
 @echo off
 rem Builds the Team Buddies native port.
-rem   build.bat            build everything, and the game's data files from the disc image when it is there
+rem   build.bat            build everything, and the voices' files from the disc image when it is there
 rem   build.bat launcher   build only the launcher
 rem   build.bat sdl        test build: the SDL3 platform layer and SDL GPU (Vulkan) renderer that Linux runs,
 rem                        as build\TeamBuddiesSDL.exe (not shipped)
@@ -96,7 +96,7 @@ xcopy /d /y /q "%ROOT%models\*.txt" "%ROOT%build\models\" >nul || exit /b 1
 echo === done: %ROOT%build\TeamBuddiesSDL.exe
 exit /b 0
 
-rem the game's data files from the disc (converter\), build\game_data\, as the launcher has them made for a player
+rem the voices' files from the disc (converter\), build\game_data\, as the launcher has them made for a player
 :data
 if not exist "%DISC%" (echo note: no disc image "%DISC%": build\game_data is left as it is & exit /b 0)
 echo === making the game's data files from "%DISC%"

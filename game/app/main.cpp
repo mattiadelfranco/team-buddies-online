@@ -1,22 +1,18 @@
 // main.cpp - Team Buddies native port entry point.
 #include "shared/files.h"
-#ifdef _WIN32
-#include <commdlg.h>
-#else
+#ifndef _WIN32
 #include <signal.h>
 #include <sys/resource.h>
 #include "shared/platform_compat.h"
 #endif
 #include "launcher_files.h"
-#include "game/data/the_disc.h"
 #include "game/hd/buddies/hd_buddy.h"
 #include "game/platform/platform_common.h"
 #include "game/console/psx.h"
 #include "game/data/animations.h"
 #include "game/data/battle_maps.h"
-#include "game/data/battle_values.h"
 #include "game/data/disc_files.h"
-#include "game/data/disc_image.h"
+#include "game/data/disc_voices.h"
 #include "game/battle/match/battle_program.h"
 #include "game/battle/match/next_frame.h"
 #include "game/app/story_options.h"
@@ -31,38 +27,6 @@
 #include <cstring>
 
 #ifdef _WIN32
-#pragma comment(lib, "comdlg32.lib")
-#pragma comment(lib, "ole32.lib")
-#endif
-
-// ---------------------------------------------------------------- disc discovery
-static std::string find_cue(std::string dir) {
-    for (int up = 0; up < 3; up++) {
-        std::vector<std::string> cues = list_files(dir.size() > 1 ? dir.substr(0, dir.size() - 1) : dir, ".cue");
-        if (!cues.empty()) return dir + cues.front();
-        if (dir.size() < 4) break;
-        size_t s = dir.find_last_of("\\/", dir.size() - 2);
-        if (s == std::string::npos) break;
-        dir = dir.substr(0, s + 1);
-    }
-    return "";
-}
-
-#ifdef _WIN32
-static std::string ask_cue() {
-    char buf[MAX_PATH] = "";
-    OPENFILENAMEA ofn = {sizeof ofn};
-    ofn.lpstrFilter = "PlayStation disc image (*.cue)\0*.cue\0All files\0*.*\0";
-    ofn.lpstrFile = buf;
-    ofn.nMaxFile = MAX_PATH;
-    static char title[96];
-    snprintf(title, sizeof title, "Select your Team Buddies (Europe, %s) disc image", the_disc::CODE);
-    ofn.lpstrTitle = title;
-    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
-    if (GetOpenFileNameA(&ofn)) return buf;
-    return "";
-}
-
 static std::string exe_dir() {
     char exe_path[MAX_PATH];
     GetModuleFileNameA(nullptr, exe_path, MAX_PATH);
@@ -76,9 +40,6 @@ __declspec(dllexport) DWORD NvOptimusEnablement = 1;
 __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 }
 #else
-std::string platform_ask_disc(); // the desktop's file chooser (platform_sdl.cpp)
-static std::string ask_cue() { return getenv("TB_HIDDEN") ? "" : platform_ask_disc(); }
-
 static std::string exe_dir() {
     char buf[4096];
     long n = tb_exe_path(buf, sizeof buf - 1);
@@ -106,7 +67,7 @@ static void take_over_story_options() {
     g_settings.battle_chosen = true;
 }
 
-// The game starts again (an online session starting or ending): everything as at its start, in the same order, with the disc,
+// The game starts again (an online session starting or ending): everything as at its start, in the same order, with the game's data,
 // the window and the renderer kept
 static void machine_reset() {
     mem_reset();
@@ -154,11 +115,6 @@ int main(int argc, char** argv) {
     // release builds have no console; log_level >= 2 opens one for the live log
     if (g_settings.log_level >= 2 && !getenv("TB_HIDDEN") && AllocConsole()) { FILE* f; freopen_s(&f, "CONOUT$", "w", stdout); }
 #endif
-    if (argc > 1 && strncmp(argv[1], "--", 2) != 0) g_settings.disc = argv[1];
-    if (g_settings.disc.empty() || !file_exists(g_settings.disc)) g_settings.disc = find_cue(g_base_dir);
-    if (g_settings.disc.empty() || !file_exists(g_settings.disc)) g_settings.disc = ask_cue();
-    if (g_settings.disc.empty()) return 0;
-
     mem_init();
     cpu_reset();
     gpu_init();
@@ -167,33 +123,21 @@ int main(int argc, char** argv) {
     weapon_set_init();           // the weapon set of the settings, if any
     buddy_pack_init();           // and its Buddy pack
 
-    if (!disc_files_open()) fatal("The game's files are not ready: open the launcher and choose your disc.\n(%s%s)", g_base_dir.c_str(), "game_data");
-    if (!disc_image::open(g_settings.disc)) fatal("Cannot open the disc image:\n%s", g_settings.disc.c_str());
+    disc_files_open();
+    disc_voices::open();
     battle_maps::open();
     animations::open();
-    battle_values::open();
-    if (const char* folder = getenv("TB_WRITE_VALUES")) {   // the numbers of the battles as text, and no game (battle_values.h)
-        if (!battle_values::write(folder)) fatal("The game's numbers cannot be written to %s.", folder);
-        return 0;
-    }
-    // the disc must have the game on it (SYSTEM.CNF: BOOT=cdrom:\SCES_029.86;1)
-    std::vector<u8> cnf = disc_image::read_file("SYSTEM.CNF");
-    std::string cs(cnf.begin(), cnf.end());
-    if (cs.find(the_disc::PROGRAM) == std::string::npos)
-        fatal("This disc is not Team Buddies (Europe, %s).\nPlease select the correct disc image.", the_disc::CODE);
-    if (!pictures) settings_save(ini); // the disc path is remembered only once it is known to be the game
-    std::vector<u8> exe = disc_image::read_file(the_disc::PROGRAM);
-    if (exe.size() < 0x800) fatal("Cannot read %s from the disc", the_disc::PROGRAM);
-    // --online-ids FILE: the launcher's ONLINE page asks the server for the rooms of this game build and disc; their
-    // fingerprints go to FILE ("build disc", 16 hex digits each, then the online protocol's number) and the game ends
+    if (!pictures) settings_save(ini);
+    // --online-ids FILE: the launcher's ONLINE page asks the server for the rooms of this game build and data; their
+    // fingerprints go to FILE ("build data", 16 hex digits each, then the online protocol's number) and the game ends
     for (int i = 1; i + 1 < argc; i++)
         if (!strcmp(argv[i], "--online-ids")) {
-            u64 build, disc;
+            u64 build, data;
             int proto;
-            netplay_ids(exe, build, disc, proto);
+            netplay_ids(build, data, proto);
             FILE* f = fopen(argv[i + 1], "w");
             if (!f) return 1;
-            fprintf(f, "%016llx %016llx %d\n", (unsigned long long)build, (unsigned long long)disc, proto);
+            fprintf(f, "%016llx %016llx %d\n", (unsigned long long)build, (unsigned long long)data, proto);
             fclose(f);
             return 0;
         }
@@ -213,7 +157,7 @@ int main(int argc, char** argv) {
         if (!g_renderer) graphics_end(EXIT_NO_GRAPHICS, "no hardware renderer starts");
         hd_buddy_ahead();
     }
-    netplay_start(argc, argv, exe); // --host / --join ...: the waiting room opens while the game boots
+    netplay_start(argc, argv); // --host / --join ...: the waiting room opens while the game boots
     discord_start(argc, argv);
 
     pad_tape_args(argc, argv);
@@ -222,7 +166,7 @@ int main(int argc, char** argv) {
     plog("starting game\n");
     for (;;) {
         try {
-            battle_program(&g_cpu, exe);
+            battle_program(&g_cpu);
         } catch (SoftReset&) {
             platform_restart_hide();
             machine_reset();

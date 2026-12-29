@@ -1,7 +1,6 @@
 // platform_sdl.cpp - SDL3 platform layer (Linux; it builds on Windows too, for testing): window, keyboard
 // (controllers: gamepad.cpp), audio, presentation through the SDL GPU API (sdl_present.cpp), crash and hang
 // reports. What it shares with the Win32 layer is in platform_common.cpp.
-#include "game/data/the_disc.h"
 #include "game/platform/platform_common.h"
 #include "game/battle/camera/wide_picture.h"
 #include "game/recompiled/rec.h"
@@ -385,33 +384,6 @@ void platform_start_watchdog() {
     for (int sig : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT}) signal(sig, on_crash);
 #endif
     std::thread(watchdog).detach();
-}
-
-// ---------------------------------------------------------------- disc choice (no disc next to the game)
-std::string platform_ask_disc() {
-    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) return "";
-    struct Pick { std::atomic<bool> done{false}; std::string path; } pick;
-    static const SDL_DialogFileFilter filters[] = {{"PlayStation disc image (*.cue)", "cue"}, {"All files", "*"}};
-    SDL_ShowOpenFileDialog(
-        [](void* ud, const char* const* list, int) {
-            Pick* p = (Pick*)ud;
-            if (list && list[0]) p->path = list[0];
-            else if (!list) plog("disc: no file chooser (%s)\n", SDL_GetError());
-            p->done = true;
-        },
-        &pick, nullptr, filters, 2, nullptr, false);
-    while (!pick.done) {
-        SDL_Event e;
-        while (SDL_PollEvent(&e)) {}
-        SDL_Delay(10);
-    }
-    if (pick.path.empty()) {
-        char msg[256];
-        snprintf(msg, sizeof msg, "No disc image was chosen.\nStart the game with the path of your Team Buddies (Europe, %s) "
-                 ".cue file, or put the disc image next to the game.", the_disc::CODE);
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Team Buddies", msg, nullptr);
-    }
-    return pick.path;
 }
 
 // ---------------------------------------------------------------- init

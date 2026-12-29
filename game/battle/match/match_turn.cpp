@@ -131,7 +131,6 @@ void clear_up() {
     next_frame();
     sounds::end();
     music::stop();
-    sounds::unload();
     setup::cheats.set(MATCH_SETUP, 0);
     battle_storage::back_to_mark(battle_storage::ABOVE);
     battle_storage::back_to_mark(battle_storage::BELOW);

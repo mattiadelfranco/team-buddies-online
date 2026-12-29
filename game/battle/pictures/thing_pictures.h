@@ -26,7 +26,8 @@ enum class SeeThrough { AS_IN_FILE, EVERY_COLOUR, ALL_BUT_BLACK };
 
 // Where a picture is in the game's memory while a file is read: itself, how long it is, and its name
 struct InFile {
-    u32 at, bytes, name_at;
+    u32 at, bytes;
+    std::string name;
 };
 
 void forget_all();
@@ -42,6 +43,7 @@ u32 battle();                                        // another number for each 
 constexpr u32 IN_ROW = 16, NO_ROW = 0, WHITE_ROW = 1;   // white: for what has just been hit
 using Row = std::array<u16, IN_ROW>;
 const Row& row(u32 number);                          // all 0: there is none
+u32 add_rows(const std::vector<Row>& added);         // of no picture in particular -> the number of the first
 
 Number find(const std::string& name);                // NONE: there is none
 const Picture& picture(Number number);               // NONE: an empty one

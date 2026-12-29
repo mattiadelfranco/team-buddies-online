@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the Team Buddies native port on Linux (GCC or Clang, SDL3 3.4.4 or newer).
-#   ./build.sh            build everything, and the game's data files from the disc image when it is there
+#   ./build.sh            build everything, and the voices' files from the disc image when it is there
 #   ./build.sh engine     build only the game's program as the players have it: without the checks that stop the game
 #                         where the rules rely on something that does not hold (rely_on, game/console/psx.h); and maker/'s programs
 #   ./build.sh launcher   build only the launcher

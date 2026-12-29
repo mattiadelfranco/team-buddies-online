@@ -1,5 +1,5 @@
-// converted_sounds.cpp - the battle's voices: each sample of the disc becomes a WAV file, in whose own terms it says how fast it is
-// played and from where it repeats. The effects are ours (sounds/): of the disc's only their bytes are written, in the list.
+// converted_sounds.cpp - the Buddies' voices: each sample of the disc becomes a WAV file, in whose own terms it says how fast it is
+// played and from where it repeats.
 //
 // A bank is an entry of BUDDIES.DAT: u32 how many samples, a row of 20 bytes for each, then their blocks.
 #include "game_data.h"
@@ -31,20 +31,18 @@ void convert_bank(uint32_t entry, const std::vector<uint8_t>& bank, GameFiles& f
     for (uint32_t number = 0; number < count; number++) {
         const SampleRow row = row_at(bank, number);
         if ((uint64_t)row.first_byte + row.bytes > bank.size() || !row.rate) throw DiscError("a sound of the disc is damaged");
-        if (entry < game_data::FIRST_EFFECTS) {
-            const SoundSample sample = read_sound_sample(&bank[0] + row.first_byte, row.bytes);
-            files.add(game_data::sound_name(entry, number), wav_file(sample.values, {1, row.rate}, sample.repeats_from));
-        }
+        const SoundSample sample = read_sound_sample(&bank[0] + row.first_byte, row.bytes);
+        files.add(game_data::sound_name(entry, number), wav_file(sample.values, {1, row.rate}, sample.repeats_from));
         list += std::to_string(entry) + " " + std::to_string(number) + " " + std::to_string(row.bytes) + "\n";
     }
 }
 
 }  // namespace
 
-void convert_sounds(BuddiesDat& archive, GameFiles& files) {
+void convert_voices(BuddiesDat& archive, GameFiles& files) {
     std::string list;
-    for (uint32_t entry = game_data::FIRST_VOICES; entry <= game_data::LAST_EFFECTS; entry++)
-        convert_bank(entry, archive.entry(entry), files, list);
+    for (const uint32_t entry : game_data::VOICES_OF_LANGUAGES) files.add(game_data::entry_name(entry), archive.entry(entry));
+    for (uint32_t entry = game_data::FIRST_VOICES; entry <= game_data::LAST_VOICES; entry++) convert_bank(entry, archive.entry(entry), files, list);
     files.add(game_data::SOUND_LIST, std::vector<uint8_t>(list.begin(), list.end()));
 }
 

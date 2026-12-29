@@ -1,4 +1,4 @@
-// ground_level.cpp - a level is read from the disc (ground.h): its pictures, its models, what it says of
+// ground_level.cpp - a level is read (ground.h): its pictures, its models, what it says of
 // the battle, its ground. The level editor's docs/FORMATS.md describes the files.
 #include "game/battle/memory/battle_storage.h"
 #include "game/data/disc_files.h"
@@ -20,7 +20,7 @@ enum Part : u32 { TILES, PICTURES, MODELS, LEVEL, TERRAIN, OUTLINES, KINDS_OF_GR
 // That of a row of a file of several parts (parted_file)
 thing_pictures::InFile picture_in(u32 file, u32 number) {
     const u32 row = parted_file::row(file, number);
-    return {parted_file::part(file, number), parted_file::bytes(row), row};
+    return {parted_file::part(file, number), parted_file::bytes(row), thing_pictures::name_at(row)};
 }
 
 void add_pictures(u32 file) {
@@ -33,10 +33,9 @@ ground_pictures::Known s_known;                        // that the ground shows;
 // What the squares of the ground take their pictures from (ground_pictures.h). It has a name and a place of its own
 void add_tiles(u32 file) {
     constexpr disc_pictures::Place BELOW_THE_OTHERS = {2560, 256};
-    const u32 NAME = ra(0x80054204u);
     thing_pictures::InFile tiles = picture_in(file, TILES);
     s_known = ground_pictures::read(g_ram + (tiles.at & RAM_MASK), std::min(tiles.bytes, RAM_BYTES - (tiles.at & RAM_MASK)));
-    tiles.name_at = NAME;
+    tiles.name = "TILES";
     thing_pictures::add(tiles, thing_pictures::SeeThrough::EVERY_COLOUR, BELOW_THE_OTHERS);
 }
 
@@ -62,6 +61,7 @@ void read_level(CPU* c, s32 file_number) {
     const u32 LEVEL_FILE = ra(0x800BE004u);
     const u32 file = load_disc_file((u32)file_number, battle_storage::ABOVE);
     add_tiles(file);
+    make_pad_colours();
     add_pictures(parted_file::part(file, PICTURES));
     add_models(parted_file::part(file, MODELS));
     mem_write32(LEVEL_FILE, copy_to_stay(file, parted_file::row(file, LEVEL)));

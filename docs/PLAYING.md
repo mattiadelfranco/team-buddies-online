@@ -3,16 +3,15 @@
 ## Starting
 
 Run `TeamBuddiesLauncher.exe` (Linux and macOS: `./TeamBuddiesLauncher`) to change settings, choose the disc image
-and play; it hides while the game runs. The game takes
+and play; it hides while the game runs. The story takes
 the European disc SCES-02986. The USA disc (SLUS-00869) and the other European one (SCES-01923) worked up to version 0.17.0
 and are no longer supported: their saves stay in `savedata\`, in a folder with the disc's code.
 
-The first time, the launcher asks for your disc (its `.cue`, or drop it on the window) and makes the game from it. That
-takes less than a minute on most computers, once for each disc; nothing is downloaded or installed, and you can close it
-and go on later. After some updates it does it again by itself.
+Online, Offline Battle, the maps and the weapons need no disc. **Story Mode** does: choose its `.cue` on that page, or drop it on the
+window. With it the Buddies speak in battles too; without, a battle is the same but for their voices, and the two can play together.
 
-There are two games. **Online** and **Offline Battle** run in one, `TeamBuddiesEU`, which is ready first. **Story Mode** runs in another,
-in the folder `story\`: the game as it was in version 0.19. The launcher makes it in the background after the first, while no game is open; its
+There are two games. **Online** and **Offline Battle** run in one, `TeamBuddiesEU`, which is ready at once. **Story Mode** runs in another,
+in the folder `story\`: the game as it was in version 0.19. The launcher makes it from your disc in the background, while no game is open; its
 page shows how far it is. They share the settings; only the story writes the saves. Battles are always drawn in the new HD look, on a
 graphics card with Direct3D 12 or Vulkan: the launcher says so when this PC can't. The story has a look of its own to pick, original or HD.
 

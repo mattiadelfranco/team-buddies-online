@@ -177,6 +177,13 @@ void remove_pictures_of_levels(const std::string& folder) {
         if (name.rfind("custom_", 0) == 0 || name.rfind("cover_custom_", 0) == 0) file_delete(folder + name);
 }
 
+// The disc has to be there, with the game on it (SYSTEM.CNF: BOOT=cdrom:\SCES_029.86;1)
+bool open_disc() {
+    if (!disc_image::open(g_settings.disc)) return false;
+    const std::vector<u8> start = disc_image::read_file("SYSTEM.CNF");
+    return std::string(start.begin(), start.end()).find(the_disc::PROGRAM) != std::string::npos;
+}
+
 }  // namespace
 
 int launcher_map_pictures(const std::string& where) {
@@ -191,6 +198,7 @@ int launcher_map_pictures(const std::string& where) {
 }
 
 int launcher_editor_data(const std::string& where) {
+    if (!open_disc()) { plog("editor data: %s is not the disc of the game\n", g_settings.disc.c_str()); return 0; }
     const std::string folder = where + PATH_SEP + "estratto";     // the names are the editor's
     make_dirs(folder);
     if (!disc_image::copy_file("BUDDIES.DAT", folder + PATH_SEP + "BUDDIES.DAT.orig")) { plog("editor data: no BUDDIES.DAT\n"); return 0; }

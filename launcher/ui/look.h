@@ -12,9 +12,8 @@ void use_ground();           // col:: for what is written on the page's ground
 void use_night();            // for the menu and the disc's bar, dark blue
 void use_board();            // for a board
 
-// the menu and the ground beside it, joined at the menu's chosen item (tab); full: no menu (the first start)
+// the menu and the ground beside it, joined at the menu's chosen item (tab)
 void land(Rc tab, float menu_w, float bar_h);
-void land_full(float low);   // the ground in the lower part, from y = low down
 
 void board(Rc r, float radius = 14);            // a cream board; its colours are in use from here on
 void plate(Rc r, u32 face, u32 side, float radius, float down = 0, float depth = 4); // a raised plate (buttons); down: pressed, 0-1

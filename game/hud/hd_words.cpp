@@ -131,9 +131,8 @@ void add_message(std::vector<Word>& to, u32 its_picture) {
     constexpr u32 ITS_OWN_COLOUR = 0x808080;
     const u32 message = messages::shown();
     if (message == messages::NONE) return;
-    const bool centred = message != messages::LAST_OF_LEVELS;    // a sentence longer than the screen is wide
     const int x = screen_box::left(MESSAGE_BOX) + FROM_LEFT, y = screen_box::top(MESSAGE_BOX) + FROM_TOP;
-    add_text(to, {words_of_message(message), x, y, centred, 0, LOWEST, ITS_OWN_COLOUR}, its_picture);
+    add_text(to, {words_of_message(message), x, y, true, 0, LOWEST, ITS_OWN_COLOUR}, its_picture);
 }
 
 } // namespace

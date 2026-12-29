@@ -8,13 +8,13 @@
 #include "launcher/ui/ui.h"
 #include "shared/settings.h"
 #include "shared/files.h"
+#include "launcher/services/buddy_voices.h"
 #include "launcher/services/update.h"
 #include "launcher/services/update_impl.h" // release_notes: the snapshots feed it a release as GitHub sends it
 #include "launcher/services/online.h"
 #include "launcher/services/community.h"
 #include "community_page.h"
 #include "account_page.h"
-#include "first_start.h"
 #include "graphics_notice.h"
 #include "launcher/services/graphics_check.h"
 #include "launcher/services/story_game.h"
@@ -330,20 +330,6 @@ static void refresh_all() {
 
 static bool s_room;              // the ONLINE page's game in the background (page_room)
 static std::wstring game_name();
-static std::wstring game_base() { // the game's name without .exe
-    const std::wstring n = game_name();
-    return n.size() > 4 && n.substr(n.size() - 4) == L".exe" ? n.substr(0, n.size() - 4) : n;
-}
-// what the guided first start shows of the disc (first_start.h); chosen: the player picked it just now
-static void tell_first_start(bool chosen) {
-    FirstStartDisc d;
-    d.state = s_disc.state;
-    d.title = s_disc.title;
-    d.detail = s_disc.detail;
-    d.game = game_base();
-    d.cue = plat::from_ini_path(g_settings.disc);
-    first_start_disc(d, chosen);
-}
 static void choose_disc() { plat::choose_disc(); }
 
 // the .cue that lists this track file, in its folder ("" if none): a .bin was picked instead of its .cue
@@ -393,9 +379,9 @@ static std::wstring make_cue(const std::wstring& bin) {
     return fclose(f) == 0 ? cue : L"";
 }
 
-// a file that can't be the disc: said on the first start's page, or in passing
+// a file that can't be the disc
 static void disc_problem(const std::wstring& title, const std::wstring& what) {
-    if (!first_start_problem(title, what)) snack(title + L". " + what);
+    snack(title + L". " + what);
     plat::redraw();
 }
 
@@ -430,7 +416,6 @@ void app_disc_chosen(const std::wstring& picked) {
             check_disc();
         } else {
             save();
-            tell_first_start(true);
         }
         if (bad.old) disc_problem(bad.title, bad.detail + L".");
         else disc_problem(bad.state == 2 ? T(L"That isn't a Team Buddies disc this version knows") : bad.title,
@@ -438,7 +423,6 @@ void app_disc_chosen(const std::wstring& picked) {
         return;
     }
     save();
-    tell_first_start(true);
     plat::redraw();
 }
 
@@ -492,8 +476,7 @@ static void discord_status(std::string& what, std::string& more) {
     } else if (level_editor_open()) { what = "In the level editor"; more = "Making a map"; }
     else {
         what = "In the launcher";
-        if (first_start_on()) more = "Getting the game ready";
-        else if (s_page == 3) more = "Looking at the online rooms";
+        if (s_page == 3) more = "Looking at the online rooms";
         else if (s_page == 4 || s_page == 6) more = "Browsing the maps";
         else if (s_page == 8) more = "Looking at the weapons";
     }
@@ -507,26 +490,25 @@ static void discord_follow() {
     discord_ipc_log(); // the launcher keeps no log of it
 }
 
-// Story Mode's game is made in the background, never while a game shows or this version's files are being replaced
-static void story_follow() {
-    const bool game = s_game && (!s_room || s_rv.playing);
-    story_game_follow(plat::from_ini_path(g_settings.disc),
-                      s_disc.state == 1 && first_start_over() && !game && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING);
+// What the disc gives is made in the background, never while a game shows or this version's files are being replaced: the
+// voices first, which take less than a minute and which the game may be reading, then Story Mode's game
+static void disc_follow() {
+    const std::wstring cue = plat::from_ini_path(g_settings.disc);
+    const bool may_work = s_disc.state == 1 && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING;
+    buddy_voices_follow(cue, may_work && !s_game);
+    story_game_follow(cue, may_work && buddy_voices_over() && !(s_game && (!s_room || s_rv.playing)));
 }
 
-// whether battles can be drawn here is asked as soon as their game is made, while no game shows
+// whether battles can be drawn here is asked while no game shows
 static void graphics_follow() {
-    graphics_check_follow(s_dir + game_name(), s_dir, first_start_over() && !s_game && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING);
+    graphics_check_follow(s_dir + game_name(), s_dir, !s_game && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING);
 }
 
-// what either game needs before it can start; says so, or asks for the disc, when something is missing
-static bool may_start() {
-    if (s_game) return false;
-    if (s_update == UPD_INSTALLING || s_update == UPD_RESTARTING) return false; // the game's files may be mid-swap
-    if (s_disc.state == 3 || s_disc.state == 0) { choose_disc(); return false; }
-    if (s_disc.old) { snack(s_disc.title + L". " + s_disc.detail + L"."); return false; }
-    return true;
-}
+// no game is open, and the games' files are not being swapped
+static bool may_start() { return !s_game && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING; }
+
+// what Story Mode needs of the disc: one like Team Buddies, though the check may have missed it
+static bool story_has_disc() { return s_disc.state == 1 || (s_disc.state == 2 && !s_disc.old && story_game_state() == STORY_READY); }
 
 static bool s_story_runs; // the game running is Story Mode's
 static void run_game(const std::wstring& exe, const std::vector<std::string>& args, bool hide) {
@@ -544,7 +526,7 @@ static void run_game(const std::wstring& exe, const std::vector<std::string>& ar
     s_game = true;
     music_follow();
     discord_follow();
-    story_follow();
+    disc_follow();
     ui::close_popup();
 }
 
@@ -563,7 +545,7 @@ static void start(const std::vector<std::string>& args, bool hide) {
 
 // Story Mode's game, told where the settings and the saves are: the launcher's folder, as the battles' game
 static void play_story() {
-    if (!may_start() || story_game_state() != STORY_READY) return;
+    if (!may_start() || !story_has_disc() || story_game_state() != STORY_READY) return;
     std::string dir;
     if (!plat::to_ini_path(s_dir, dir)) {
         snack(T(L"The story can't open this folder: its name has unusual characters. Move Team Buddies to a folder with a plain name."));
@@ -729,8 +711,7 @@ static void update_checked(int result) {
         // the check at start asks once (the side bar's check does not), unless this version was skipped: the card
         // still offers it
         if (s_update_quiet && !s_update_auto) {
-            if (first_start_on()) update_log(L"popup: not over the first start"); // the card offers it after
-            else if (plat::to_utf8(s_update_raw_tag) != g_settings.update_skip) update_dialog_open();
+            if (plat::to_utf8(s_update_raw_tag) != g_settings.update_skip) update_dialog_open();
             else update_log(L"popup: %ls was skipped, not shown", s_update_raw_tag.c_str());
         }
     }
@@ -987,8 +968,7 @@ static void nav() {
 
 static void title_bar() {
     using namespace ui;
-    if (first_start_on()) look::use_night();
-    else look::use_ground();
+    look::use_ground();
     if (music_can()) { // the song's switch; none on a PC without sound
         const bool on = g_settings.launcher_music;
         const Rc r = {W - winsize::kTitleButtons + 4, 6, 112, 30};
@@ -1031,26 +1011,33 @@ static void story_hd_switch(Rc r) {
     story_look_changed();
 }
 
-// the disc, on every page, and on Story Mode's its look; what plays the disc is on the pages
+// the disc: on Story Mode's page how it is, and the story's look; on the others, which do without, only what it is for
 static void footer() {
     using namespace ui;
     Rc f = {0, H - kFooterH, W, kFooterH};
     look::use_night();
-    u32 dot = s_disc.state == 1 ? col::success : s_disc.state == 0 ? col::primary : col::error;
+    const bool story = s_page == 0, have = s_disc.state == 1; // chosen: changing it is no longer the thing to do
+    std::wstring t = s_disc.title, d = s_disc.detail;
+    u32 dot = have ? col::success : col::error;
+    if (!have && !story) {
+        t = T(L"No disc needed here");
+        d = T(L"Only Story Mode needs yours. With it, the Buddies speak in battles too.");
+        dot = col::success;
+    } else if (s_disc.state == 0) {
+        t = T(L"No disc yet");
+        d = T(L"Pick your Team Buddies .cue and you're good to go");
+        dot = col::primary;
+    }
     circle(36, f.y + f.h / 2, 5, dot);
-    std::wstring t = s_disc.state == 0 ? T(L"No disc yet") : s_disc.title;
-    std::wstring d = s_disc.state == 0 ? T(L"Pick your Team Buddies .cue and you're good to go") : s_disc.detail;
-    const bool have = s_disc.state == 1; // chosen: changing it is no longer the thing to do
     const std::wstring label = have ? T(L"Change disc") : T(L"Choose disc");
     const float cw = text_width(label, F_LABEL) + 18 + 8 + 48;
     const Rc b = {W - 28 - cw, f.y + 18, cw, 44};
-    const bool story = s_page == 0;
     const Rc hd = {W - 28 - 170 - 312, f.y + 13, 312, 52}; // in one place, whatever the button says
     const float room = (story ? hd.x : b.x) - 52 - 20;
     text(t, {52, f.y + 20, room, 22}, F_TITLE, col::on_surface);
     text(d, {52, f.y + 42, room, 20}, F_BODY_SMALL, col::on_surface_variant);
     if (story) story_hd_switch(hd);
-    if (have ? button_outlined(ID_CHOOSE, b, label, ic::disc) : button_filled(ID_CHOOSE, b, label, ic::disc)) choose_disc();
+    if ((have || !story) && button_outlined(ID_CHOOSE, b, label, ic::disc)) choose_disc(); // without, the story's board has it
 }
 
 static void snackbar() {
@@ -1266,23 +1253,35 @@ static void story_failed(const Rc& pc) {
         copied = m.error;
 }
 
+// The same board without the disc, which only the story needs: what to choose, or what is wrong with the one chosen
+static void story_asks_disc(const Rc& pc) {
+    using namespace ui;
+    const bool none = s_disc.state == 0;
+    const float x = pc.x + (none ? 20 : 50), art = pc.r() - 190;
+    if (!none) icon(ic::warning, {pc.x + 18, pc.y + 10, 24, 24}, col::error);
+    text(none ? T(L"The story needs your disc") : s_disc.title, {x, pc.y + 9, art - x, 26}, F_HEAD, none ? col::on_surface : col::error);
+    text(none ? T(L"Choose the .cue of your copy, or drop it on this window. It sits next to a big .bin file: keep the two together.")
+              : s_disc.detail, {pc.x + 20, pc.y + 34, art - pc.x - 30, 38}, F_BODY_SMALL, col::on_surface, A_LEFT, true);
+    if (button_hero(ID_PLAY, {pc.x + 20, pc.y + 76, 230, 42}, T(L"Choose the disc"), ic::disc, may_start())) choose_disc();
+    if (!s_disc.old) // else the line above says it
+        text(T(L"The European one in English, Italian and Spanish (SCES-02986)"), {pc.x + 264, pc.y + 76, art - pc.x - 274, 38}, F_BODY_SMALL,
+             col::on_surface_variant, A_LEFT, true);
+    look::art("story", {art + 30, pc.y + 10, 110, 100});
+}
+
 static void page_story() {
     using namespace ui;
     const float cx = content_x(), cw = content_w();
     std::wstring sub = T(L"The original game's story, for one player. Play opens its menu.");
     if (s_room) sub = T(L"A room is open. Leave it first to play here.");
     else if (s_game) sub = T(L"Team Buddies is up and running. Have fun!");
-    else if (s_disc.state == 0) sub = T(L"Choose your Team Buddies disc first, down in the corner.");
-    else if (s_disc.old) sub = T(L"This disc no longer works. You need the European one, SCES-02986: choose it down in the corner.");
-    else if (s_disc.state == 2) sub = T(L"That doesn't look like Team Buddies. Pick another disc, or hit Play to try it anyway."); // the check may miss
-    else if (s_disc.state != 1) sub = T(L"The disc image isn't where it used to be. Choose it again, down in the corner.");
     page_header(T(L"Story Mode"), sub.c_str());
-    const bool can_play = !s_game && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING; // the game's files may be mid-swap
 
     const Rc pc = {cx, 112, cw, 126};
     look::board(pc);
-    if (story_game_state() == STORY_FAILED) story_failed(pc);
-    else story_play(pc, can_play && !s_disc.old && (s_disc.state == 1 || s_disc.state == 2));
+    if (!story_has_disc()) story_asks_disc(pc);
+    else if (story_game_state() == STORY_FAILED) story_failed(pc);
+    else story_play(pc, may_start());
 
     // saves: the strip opens the savedata folder
     const Rc sc = {cx, 248, cw, 48};
@@ -1305,7 +1304,7 @@ static void page_story() {
 
 // A battle on this PC, friends and computer teams. No game runs while it is being chosen: the page is the waiting room's,
 // of a room that is the launcher's own (solo_view), and Start battle opens the game on it (solo_start)
-static bool can_solo() { return !s_game && s_disc.state == 1 && s_update != UPD_INSTALLING && s_update != UPD_RESTARTING; }
+static bool can_solo() { return may_start(); }
 static bool solo_here() { return s_page == 5 && !s_room && can_solo(); }
 static bool room_shows() { return s_room || solo_here(); }
 static void weapons_scan();
@@ -1325,7 +1324,6 @@ static void page_solo() {
     std::wstring sub = T(L"Friends on this PC, computer teams, or both. No internet needed.");
     if (s_room) sub = T(L"An online room is open. Leave it first to play here.");
     else if (s_game) sub = T(L"Team Buddies is up and running. Have fun!");
-    else if (s_disc.state != 1) sub = T(L"Choose your Team Buddies disc first, down in the corner.");
     page_header(T(L"Offline Battle"), sub.c_str());
     const Rc c = {content_x(), 122, content_w(), 176};
     look::board(c);
@@ -1841,7 +1839,7 @@ static void page_settings() {
     }
     case 2: {
         Rc dr = row(0, T(L"Disc image"),
-                    g_settings.disc.empty() ? T(L"Not picked yet") : plat::from_ini_path(g_settings.disc), 128);
+                    g_settings.disc.empty() ? T(L"Not picked yet: only Story Mode needs it") : plat::from_ini_path(g_settings.disc), 128);
         if (button_tonal(ID_DISC_ROW, {dr.x, dr.y + 4, dr.w, 40}, T(L"Choose"), ic::folder)) choose_disc();
         { // the launcher's too
             static const std::vector<std::wstring> langs = {L"English", L"Italiano", L"Espa\u00F1ol"};
@@ -1957,11 +1955,11 @@ static bool s_list_on;          // the room list runs (online_list_start)
 
 static void online_changed() { plat::post(MSG_ONLINE, 0); }
 
-// the game's fingerprints for the disc at hand: known, being asked for (false meanwhile), or failed
+// the game's fingerprints: known, being asked for (false meanwhile), or failed
 static bool online_ids(uint64_t& build, uint64_t& disc) {
     const std::wstring exe = s_dir + game_name();
     const plat::FileInfo fe = plat::file_info(exe);
-    const std::wstring key = exe + L"|" + plat::from_ini_path(g_settings.disc) + L"|" + std::to_wstring(fe.mtime);
+    const std::wstring key = exe + L"|" + std::to_wstring(fe.mtime);
     std::lock_guard<std::mutex> g(s_ids_mutex);
     if (s_ids.key == key) {
         build = s_ids.build;
@@ -2017,8 +2015,8 @@ static std::wstring about_line(const tbm::About& a) {
 static void online_tick() {
     const RoomView& v = s_rv;
     const bool quick_wait = s_room && v.quick && !v.between && !v.playing && (v.stage == 1 || v.stage == 4);
-    const bool page = s_page == 3 && !first_start_on(); // the game may not be made yet
-    const bool want = page && s_disc.state == 1 && (s_room ? quick_wait : !s_game);
+    const bool page = s_page == 3;
+    const bool want = page && (s_room ? quick_wait : !s_game);
     if (!s_room || s_rv.solo) plat::text_input(s_set_open || (page && !s_game) || (s_page == 6 && community_typing()) || (s_page == 7 && account_typing()));
     uint64_t build = 0, disc = 0;
     if (want && !s_list_on && online_ids(build, disc)) {
@@ -2120,7 +2118,7 @@ static void room_tick() {
     else if (s_rv.between) plat::show_window(); // a battle is over: the next one is picked here
     music_follow();
     discord_follow();
-    story_follow();
+    disc_follow();
     plat::redraw();
 }
 
@@ -2319,7 +2317,7 @@ static void pics_tick(const std::vector<std::string>& want) {
         ui::request_frame();
         return;
     }
-    if (s_disc.state != 1 || s_shooting) return;
+    if (s_shooting) return;
     static bool s_read;
     static std::wstring s_for;   // the disc they are of: another disc, its own pictures
     if (s_for != pics_dir()) {
@@ -3295,7 +3293,7 @@ static void battle_section(Rc r, const RoomView& v) {
         return;
     }
     if (!c.have) { // online its game tells them; offline the run that reads the disc for the maps' pictures
-        if (v.solo && s_pics_state == 0) { wait(T(L"The battles on your disc couldn't be read. Send us teambuddies.log on Discord.")); return; }
+        if (v.solo && s_pics_state == 0) { wait(T(L"The battles couldn't be read. Install the game again.")); return; }
         const bool late = !v.solo && plat::ticks_ms() - s_room_at > 40000;
         wait(late ? T(L"Still the same? Send us teambuddies.log on Discord.") : T(L"Reading the game's battles..."));
         return;
@@ -3626,7 +3624,7 @@ static void back_ask_look() {
     s_back_ask = file.exists && plat::now_seconds() - file.mtime < BACK_ASK_SECONDS;
     if (s_back_ask) ui::close_popup();
 }
-static bool back_ask_shows() { return s_back_ask && !s_dlg && !s_game && !s_room && s_disc.state == 1; }
+static bool back_ask_shows() { return s_back_ask && !s_dlg && !s_game && !s_room; }
 static void back_ask_draw() {
     using namespace ui;
     const bool shows = back_ask_shows();
@@ -3863,7 +3861,7 @@ static void page_online() {
     online_tick();
     const float cx = content_x(), cw = content_w();
     const bool server = !g_settings.match_server.empty();
-    const bool ready = s_disc.state == 1 && !s_game;
+    const bool ready = !s_game;
     const AccountKind who = account_kind();
     if (who != ACC_GUEST && who != ACC_PLAYER) { account_ask(account_app()); return; }
     if (who == ACC_PLAYER) community::pass(); // here by the time a room opens
@@ -3884,8 +3882,7 @@ static void page_online() {
     }
     if (!server) status = T(L"No matchmaking server: set match_server in teambuddies.ini.");
     else if (s_game) status = T(L"The game is running.");
-    else if (s_disc.state != 1) status = T(L"Choose your Team Buddies disc first, down in the corner.");
-    else if (!exists(s_dir + game_name())) status = TF(L"This folder has no game for this disc ({0}).", {game_name()});
+    else if (!exists(s_dir + game_name())) status = game_missing();
     else if (ids_state == 3) status = T(L"The game couldn't be asked which rooms fit it.");
     else if (L.state == ONL_OFF || L.state == ONL_ASKING) status = T(L"Asking the server...");
     else if (L.state == ONL_NO_SERVER) status = T(L"The matchmaking server wasn't found. Are you online?");
@@ -4724,7 +4721,7 @@ static void page_maps() {
     if (s_ed_new >= 0) { const int m = s_ed_new; s_ed_new = -1; ed_new_map(m); } // picked in the map picker
     const bool busy = s_ed == ED_INSTALLING || s_ed == ED_PREPARING || s_ed == ED_STARTING;
     const bool can_edit = ed_disc_ok() && !s_game && !busy;
-    const bool can_play = s_disc.state == 1 && !s_game;
+    const bool can_play = !s_game;
     // the ways to make one, all in the level editor
     const Rc make = {x, 122, w, 142};
     look::board(make);
@@ -4741,7 +4738,7 @@ static void page_maps() {
     if (map_card(ID_ED_AI, {x + 16 + 2 * (tw + 10), 168, tw, 76}, T(L"With AI"), T(L"Say what you want, an AI makes it."), "ai", can_edit)) ed_new_ai();
     float y = 276; // under the board
     if (!ed_disc_ok()) { // why the cards are off
-        const std::wstring why = T(L"Choose your disc, down in the corner, to make and play maps.");
+        const std::wstring why = T(L"The level editor still needs your disc: choose it on the Story Mode page. Playing maps doesn't.");
         const Rc r = {x, y, w, 44};
         look::board(r, 12);
         icon(ic::info, {r.x + 16, r.y, 20, r.h - 5}, col::tertiary);
@@ -4972,7 +4969,7 @@ static void page_weapons() {
         const Rc r = {x, y, w, 44};
         look::board(r, 12);
         icon(ic::info, {r.x + 16, r.y, 20, r.h - 5}, col::tertiary);
-        text(T(L"Choose your disc, down in the corner, to make and play weapons."), {r.x + 48, r.y, r.w - 60, r.h - 5}, F_BODY_SMALL, col::on_surface);
+        text(T(L"The workshop still needs your disc: choose it on the Story Mode page. Playing with weapons doesn't."), {r.x + 48, r.y, r.w - 60, r.h - 5}, F_BODY_SMALL, col::on_surface);
         y += 56;
     }
     if (editor_strip({x, y, w, 56})) y += 66;
@@ -5001,7 +4998,7 @@ static void page_weapons() {
     y += 46;
     look::use_ground();
     const std::wstring say = s_weapons_tab == 0 ? T(L"Always here for you. To play with one, put it in a set, or in the crates of a level of yours in the level editor.")
-                           : room_battles().toy_names.empty() ? T(L"One moment: the launcher is reading from your disc what the crates can build.")
+                           : room_battles().toy_names.empty() ? T(L"One moment: the launcher is reading what the crates can build.")
                                                               : T(L"Pick one in Offline Battle or in a room you host, under Toys. Everyone in the room plays with it.");
     text(say, {x, y, w, 40}, F_BODY_SMALL, col::on_surface_variant, A_LEFT, true);
     y += text_height(say, F_BODY_SMALL, w) + 10;
@@ -5092,7 +5089,6 @@ static void dlg_test() {
 
 
 bool app_key_nav(int key) {
-    if (first_start_on()) return false;
     if (!s_dlg) return false;
     s_dlg_keys = true;
     if (key == NK_NEXT) s_dlg_focus = (s_dlg_focus + 1) % 3; // the focus stays in the pop-up
@@ -5192,7 +5188,7 @@ static CommunityApp community_app() {
     for (const MapRow& m : s_maps)
         if (m.ok) a.maps.push_back({plat::to_utf8(m.id), m.file, m.name, m.modes + T(L"  \u00B7  based on ") + m.made_from, m.base_map, m.host});
     a.can_make = s_disc.state == 1;
-    a.can_play = s_disc.state == 1 && !s_game;
+    a.can_play = !s_game;
     a.map_name = map_name;
     a.base_type = base_type;
     a.header = page_header;
@@ -5222,31 +5218,11 @@ static void community_news() {
     if (!n.empty()) snack(n);
 }
 
-// the guided first start instead of the pages, until the disc's game is there; the launcher's own questions wait for it
-static bool draw_first_start() {
-    if (!first_start_on()) return false;
-    ui::set_modal(false);
-    online_tick(); // the ONLINE page's list and typing stop
-    const int language = g_settings.language;
-    const FirstStartAsk ask = first_start_draw(g_settings.language);
-    if (g_settings.language != language) { save(); use_language(); }
-    title_bar();
-    snackbar();
-    ui::end_frame();
-    if (ask == FS_ONLINE || ask == FS_STORY) {
-        s_page = ask == FS_ONLINE ? 3 : 0;
-        plat::redraw();
-    } else if (ask == FS_CHOOSE_DISC) choose_disc();
-    else if (ask == FS_HELP) plat::open_url(kDiscordUrl);
-    return true;
-}
-
 static void draw() {
     music_follow();
     discord_follow();
-    if (!s_shooting) { story_follow(); graphics_follow(); }
+    if (!s_shooting) { disc_follow(); graphics_follow(); }
     if (!ui::begin_frame()) return;
-    if (draw_first_start()) return;
     pics_tick({});   // the maps' pictures, made once a launcher run
     const bool asks = s_page == 6 && community_modal();
     if (!s_room) s_rv = solo_here() ? solo_view() : RoomView();
@@ -5993,13 +5969,23 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     }, 4);
     ui::close_popup();
     s_bind_dev = 0;
-    first_start_shots(dir, draw);
 }
 
 // ---------------------------------------------------------------- the platform layer's calls
 static std::wstring folder(std::wstring d) {
     while (d.size() > 1 && (d.back() == L'/' || d.back() == L'\\')) d.pop_back();
     return d + plat::kSep;
+}
+
+// the one of the player's computer, of those the game has: Settings::language
+static int system_language() {
+    int language = 0, count = 0;
+    if (SDL_Locale** locales = SDL_GetPreferredLocales(&count)) {
+        const std::string first = count ? locales[0]->language : "";
+        language = first == "it" ? 1 : first == "es" ? 2 : 0;
+        SDL_free(locales);
+    }
+    return language;
 }
 
 void app_init(const AppStart& st) {
@@ -6009,7 +5995,9 @@ void app_init(const AppStart& st) {
     s_saves = s_saves_root + kDiscCode + plat::kSep;
     s_legacy = st.card_dir.empty() ? s_dir + L"memcards" + plat::kSep : folder(st.card_dir);
     s_cleanup_tries = st.updated ? 8 : 0;
+    const bool first = !exists(plat::from_ini_path(s_ini));
     settings_load(s_ini);
+    if (first) g_settings.language = system_language();
     if (!g_settings.aa_chosen) { // once: the HD look's shapes are all edges
         if (g_settings.anti_aliasing == AA_OFF) g_settings.anti_aliasing = recommended_aa();
         g_settings.aa_chosen = true;
@@ -6031,7 +6019,7 @@ void app_init(const AppStart& st) {
     }
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_InitSubSystem(SDL_INIT_GAMEPAD);
-    first_start_init(s_dir);
+    buddy_voices_init(s_dir);
     story_game_init(s_dir);
     graphics_check_init(online_changed);
     use_language();
@@ -6039,7 +6027,6 @@ void app_init(const AppStart& st) {
 }
 
 void app_start() {
-    tell_first_start(false);
     back_ask_look();
     if (getenv("TB_DISCORD_PIPE") || !(getenv("TB_INI") || getenv("TB_HIDDEN"))) { // as the game: test runs leave the real one alone
         s_since = plat::now_seconds();
@@ -6090,8 +6077,8 @@ void app_timer(int id) {
     if (id == TIMER_PICS) { plat::redraw(); return; } // the map pictures are being made: read them when they are
     if (id == TIMER_EDITOR) { ed_tick(); return; }     // the level editor's next step
     if (id == TIMER_COMMUNITY) { community_timer(); return; } // the search box: the typing stopped
-    if (id == TIMER_FIRST) { first_start_tick(); return; } // the game being made from the disc
-    if (id == TIMER_STORY) { story_game_tick(); return; }  // and Story Mode's
+    if (id == TIMER_VOICES) { buddy_voices_tick(); return; }
+    if (id == TIMER_STORY) { story_game_tick(); return; }
     plat::redraw();
 }
 
@@ -6104,7 +6091,6 @@ void app_message(int msg, int arg) {
 
 void app_activated() {
     check_disc();
-    if (!s_room && !s_game) tell_first_start(false);
     community::files(community_files());
     if (s_page == 4 || s_page == 6) maps_scan(); // back from the level editor: its saves are there
     if (s_page == 8 || s_page == 5 || (s_room && !s_rv.playing)) weapons_scan();   // and those of the workshop
@@ -6113,7 +6099,6 @@ void app_activated() {
 }
 
 void app_key_enter() {
-    if (first_start_on()) { first_start_enter(); return; }
     if (s_set_open) return;
     if (s_dlg) { app_key_nav(NK_CHOOSE); return; } // the pop-up's focused button
     if (s_page == 3 && s_room && !s_rv.solo) { // the room: Enter says the chat line
@@ -6123,12 +6108,12 @@ void app_key_enter() {
     }
     if (s_page == 3) { // the ONLINE page: Enter joins the room whose code is typed
         if (account_kind() != ACC_GUEST && account_kind() != ACC_PLAYER) { account_enter(account_app()); return; }
-        if (!s_room && s_code.size() == 5 && s_disc.state == 1 && !g_settings.match_server.empty()) online_go({"--code", s_code});
+        if (!s_room && s_code.size() == 5 && !g_settings.match_server.empty()) online_go({"--code", s_code});
         return;
     }
     if (s_page == 6) { community_enter(); return; }
     if (s_page == 7) { account_enter(account_app()); return; }
-    if (s_page == 0 && !ui::popup_open() && (s_disc.state == 1 || s_disc.state == 2)) play_story(); // refuses during an update
+    if (s_page == 0 && !ui::popup_open()) { if (story_has_disc()) play_story(); else if (may_start()) choose_disc(); }
 }
 
 // not while files are being swapped (a second or so). Closing claims the gate, so an install that reaches the
@@ -6142,7 +6127,7 @@ void app_shutdown() {
     if (s_room && !s_rv.playing) room_leave(); // a room's game waits unseen: without the launcher nobody could end it
     ed_stop(); // the editor's server goes with the launcher
     music_stop();
-    first_start_stop(); // and the games being made: the next start goes on with them
+    buddy_voices_stop(); // and what is being made of the disc: the next start goes on with it
     story_game_stop();
     SDL_Quit();
 }

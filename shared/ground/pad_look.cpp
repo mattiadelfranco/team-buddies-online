@@ -86,9 +86,9 @@ PadLook pad_look_of(const KnownTile& tile) {
 PadLook pad_look_of(const Tile& tile) {
     const std::array<Rgb, 16> colours = palette_of(tile);
     const auto at = [&](size_t across, size_t down) { return colours[tile.dots[down][across]]; };
-    if (const KnownPad* const pad = known_pad(hash_of(tile.dots)); pad && pad->part != PadPart::NONE) {
-        constexpr size_t BORDER = 4;           // which of its colours that is: the middle of a pad shows none of it
-        return {pad->part, pad->lamp, false, team_of_border(colours[BORDER])};
+    if (const KnownPad* const pad = known_pad(hash_of(tile.dots))) {
+        constexpr size_t BORDER = 4;           // of the wide ones, which of its colours that is: the middle of a pad shows none of it
+        return {pad->part, pad->lamp, pad->makes_bombs, team_of_border(pad->part == PadPart::NONE ? at(1, 1) : colours[BORDER])};
     }
     // a grey ball on a border that is as good as black
     const Rgb border = at(1, 1), ball = at(32, 16);

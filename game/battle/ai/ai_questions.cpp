@@ -15,6 +15,7 @@
 #include "game/battle/rules/rules.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/vehicles/vehicles.h"
+#include <iterator>
 #include <vector>
 
 namespace ai {
@@ -744,130 +745,124 @@ Answer marked_scenery_left(const Asker& me) {
 // GAME 800CBA38 (EXE 800209DC): one of the game's random numbers, 0 to 255
 Answer luck(const Asker&) { return maths::random_number() & 0xFF; }
 
-// ------------------------------------------------------------------ which of the game's routines asks what
+// ------------------------------------------------------------------ which number asks what
 struct Question {
-    u32 routine;
+    u32 number; // as values/senses.txt has it
     Answer (*ask)(const Asker& me);
 };
 constexpr Question k_questions[] = {
-    {ra(0x800C9AE8u), friend_weapon_number},
-    {ra(0x800C9CFCu), ammo},
-    {ra(0x800C9D28u), health},
-    {ra(0x800C9D64u), damage_a_second},
-    {ra(0x800C9E60u), enemy_distance},
-    {ra(0x800C9EE0u), base_distance},
-    {ra(0x800C9F54u), nearest_enemy_distance},
-    {ra(0x800C9FF0u), has_ammo_for_a_shot},
-    {ra(0x800CA054u), crates_near},
-    {ra(0x800CA090u), crates_around},
-    {ra(0x800CA124u), time_since_hurt},
-    {ra(0x800CA15Cu), word_564},
-    {ra(0x800CA188u), attacker_distance},
-    {ra(0x800CA1C4u), enemy_there},
-    {ra(0x800CA2ACu), enemy_is_a_turret_564},
-    {ra(0x800CA33Cu), point_near},
-    {ra(0x800CA3B0u), crates_carried},
-    {ra(0x800CA400u), drives},
-    {ra(0x800CA44Cu), team_building},
-    {ra(0x800CA480u), team_members},
-    {ra(0x800CA4B4u), team_lacks_crates},
-    {ra(0x800CA508u), crate_distance},
-    {ra(0x800CA55Cu), time_since_28},
-    {ra(0x800CA5A4u), time_since_32},
-    {ra(0x800CA5ECu), time_since_36},
-    {ra(0x800CA634u), pain_lately},
-    {ra(0x800CA668u), weapon_number},
-    {ra(0x800CA6A4u), is_captain},
-    {ra(0x800CA6FCu), enemy_health_percent},
-    {ra(0x800CA748u), base_health_percent},
-    {ra(0x800CA7D0u), battle_seconds},
-    {ra(0x800CA808u), time_since_crate_on_base},
-    {ra(0x800CA860u), base_half_304},
-    {ra(0x800CA89Cu), friend_health_percent},
-    {ra(0x800CA8E8u), friend_weapon_number},
-    {ra(0x800CA92Cu), item_distance},
-    {ra(0x800CA970u), friend_distance},
-    {ra(0x800CA9D8u), presses_button_5},
-    {ra(0x800CAA0Cu), presses_button_6},
-    {ra(0x800CAA40u), enemy_sort},
-    {ra(0x800CAAA0u), enemy_of_an_enemy_team},
-    {ra(0x800CAB98u), enemy_of_an_allied_team},
-    {ra(0x800CAC90u), enemy_of_own_team},
-    {ra(0x800CAD88u), enemy_is_a_player},
-    {ra(0x800CAE14u), wanted_vehicle_distance},
-    {ra(0x800CAE58u), wanted_vehicle_undriven},
-    {ra(0x800CAEACu), wanted_vehicle_empty_seats},
-    {ra(0x800CAEF8u), enemy_stunned_unseen},
-    {ra(0x800CB010u), stunned_unseen},
-    {ra(0x800CB0B8u), enemy_frozen},
-    {ra(0x800CB148u), frozen},
-    {ra(0x800CB1D0u), team_members_of_its_attitude},
-    {ra(0x800CB264u), time_since_base_event},
-    {ra(0x800CB2C4u), team_players},
-    {ra(0x800CB354u), its_attitude},
-    {ra(0x800CB378u), enemy_can_be_hit},
-    {ra(0x800CB3D0u), mission_number},
-    {ra(0x800CB3F8u), team_builds_freely},
-    {ra(0x800CB42Cu), crate_situation},
-    {ra(0x800CB550u), enemy_pad_crates},
-    {ra(0x800CB62Cu), free_crates},
-    {ra(0x800CB65Cu), crate_there},
-    {ra(0x800CB680u), friend_there},
-    {ra(0x800CB6A4u), thing_248_there},
-    {ra(0x800CB6C8u), wanted_vehicle_there},
-    {ra(0x800CB6ECu), word_80119C10},
-    {ra(0x800CB714u), base_pad_has_a_special_crate},
-    {ra(0x800CB758u), crate_colour},
-    {ra(0x800CB7B4u), thing_244_there},
-    {ra(0x800CB7D8u), thing_248_distance},
-    {ra(0x800CB820u), point_distance},
-    {ra(0x800CB848u), item_there},
-    {ra(0x800CB86Cu), wanted_vehicle_speed},
-    {ra(0x800CB8C0u), sits_at_the_gun},
-    {ra(0x800CB950u), weapon_value},
-    {ra(0x800CB9C4u), weapon_best_distance},
-    {ra(0x800CBA38u), luck},
-    {ra(0x800CBA68u), room_for_crates},
-    {ra(0x800CBAD8u), vehicle_species},
-    {ra(0x800CBB1Cu), half_848},
-    {ra(0x800CBB48u), point_there},
-    {ra(0x800CBB7Cu), warmth},
-    {ra(0x800CBBFCu), ground_kind},
-    {ra(0x800CBC28u), enemy_warmth},
-    {ra(0x800CBCB4u), scenery_around},
-    {ra(0x800CBCF0u), vehicle_company},
-    {ra(0x800CBD84u), in_area_for_its_type},
-    {ra(0x800CBE58u), vehicle_time_left},
-    {ra(0x800CBEA8u), area_is_its_teams},
-    {ra(0x800CBF04u), crates_in_nearest_zone},
-    {ra(0x800CBF54u), boss_about},
-    {ra(0x800CBFE4u), special_crate_time_left},
-    {ra(0x800CC04Cu), marked_scenery_left},
-    {ra(0x800CC080u), vehicle_health_percent},
-    {ra(0x800CC0D0u), friend_held_by},
-    {ra(0x800CC150u), treasured_unit_home},
-    {ra(0x800CC204u), treasured_unit_held_by},
-    {ra(0x800CC280u), vehicle_armed},
-    {ra(0x800CC2C4u), vehicle_carries},
-    {ra(0x800CC320u), wanted_vehicle_species},
-    {ra(0x800CC35Cu), wanted_vehicle_stands_still},
+    {1, ammo},
+    {2, health},
+    {3, damage_a_second},
+    {4, enemy_distance},
+    {9, base_distance},
+    {10, nearest_enemy_distance},
+    {11, has_ammo_for_a_shot},
+    {13, crates_near},
+    {14, crates_around},
+    {15, time_since_hurt},
+    {16, word_564},
+    {17, attacker_distance},
+    {18, enemy_there},
+    {19, enemy_is_a_turret_564},
+    {20, crates_carried},
+    {21, drives},
+    {22, team_building},
+    {23, team_lacks_crates},
+    {24, team_members},
+    {25, time_since_28},
+    {26, time_since_32},
+    {27, pain_lately},
+    {28, time_since_36},
+    {29, point_near},
+    {30, crate_distance},
+    {31, is_captain},
+    {32, weapon_number},
+    {33, enemy_health_percent},
+    {34, base_health_percent},
+    {35, battle_seconds},
+    {36, time_since_crate_on_base},
+    {37, base_half_304},
+    {38, friend_health_percent},
+    {39, friend_weapon_number},
+    {40, friend_weapon_number},
+    {41, item_distance},
+    {42, presses_button_5},
+    {43, presses_button_6},
+    {44, enemy_sort},
+    {45, enemy_of_an_enemy_team},
+    {46, enemy_of_an_allied_team},
+    {47, enemy_of_own_team},
+    {48, enemy_is_a_player},
+    {49, friend_distance},
+    {50, wanted_vehicle_undriven},
+    {51, wanted_vehicle_empty_seats},
+    {52, wanted_vehicle_distance},
+    {53, stunned_unseen},
+    {54, enemy_stunned_unseen},
+    {55, frozen},
+    {56, enemy_frozen},
+    {57, team_members_of_its_attitude},
+    {58, time_since_base_event},
+    {59, team_players},
+    {60, its_attitude},
+    {61, enemy_can_be_hit},
+    {62, mission_number},
+    {63, team_builds_freely},
+    {64, free_crates},
+    {65, crate_situation},
+    {66, enemy_pad_crates},
+    {67, crate_there},
+    {68, friend_there},
+    {69, thing_248_there},
+    {70, wanted_vehicle_there},
+    {71, word_80119C10},
+    {72, base_pad_has_a_special_crate},
+    {73, weapon_value},
+    {74, weapon_best_distance},
+    {75, luck},
+    {76, crate_colour},
+    {77, thing_244_there},
+    {78, thing_248_distance},
+    {79, point_distance},
+    {80, item_there},
+    {81, wanted_vehicle_speed},
+    {82, sits_at_the_gun},
+    {83, room_for_crates},
+    {84, vehicle_species},
+    {85, half_848},
+    {86, point_there},
+    {87, warmth},
+    {88, ground_kind},
+    {89, enemy_warmth},
+    {90, scenery_around},
+    {91, vehicle_company},
+    {92, in_area_for_its_type},
+    {93, vehicle_time_left},
+    {94, area_is_its_teams},
+    {95, crates_in_nearest_zone},
+    {96, boss_about},
+    {97, special_crate_time_left},
+    {98, marked_scenery_left},
+    {99, vehicle_health_percent},
+    {100, friend_held_by},
+    {101, treasured_unit_home},
+    {102, treasured_unit_held_by},
+    {103, vehicle_armed},
+    {104, vehicle_carries},
+    {105, wanted_vehicle_species},
+    {106, wanted_vehicle_stands_still},
 };
 
-// Finds a question by the game's routine. All of them stand in one stretch of the game's code, so a table with a place
-// for each of its instructions gives the answer at once: this is asked thousands of times a second.
-constexpr u32 CODE_START = ra(0x800C9AD8u);
-constexpr u32 CODE_END = ra(0x800CCA4Cu);
+// A place for each number: this is asked thousands of times a second
 class QuestionFinder {
 public:
-    QuestionFinder() : by_instruction((CODE_END - CODE_START) / 4) {
-        for (const Question& question : k_questions) by_instruction[(question.routine - CODE_START) / 4] = &question;
+    QuestionFinder() {
+        for (const Question& question : k_questions) by_number[question.number] = &question;
     }
-    const Question* find(u32 routine) const {
-        const bool inside = routine >= CODE_START && routine < CODE_END;
-        return inside ? by_instruction[(routine - CODE_START) / 4] : nullptr;
-    }
+    const Question* find(u32 number) const { return number < std::size(by_number) ? by_number[number] : nullptr; }
 private:
-    std::vector<const Question*> by_instruction;
+    const Question* by_number[107] = {};
 };
 const QuestionFinder g_questions;
 
@@ -891,8 +886,8 @@ u32 frozen_percent(u32 buddy) {
     return (u32)((s32)((u32)past * (a_degree * PERCENT)) >> 12);
 }
 
-bool question_ask(CPU* c, u32 routine, u32 of_sense, u32 of_mind, TooNear too_near, u32& points) {
-    const Question* question = g_questions.find(routine);
+bool question_ask(CPU* c, u32 number, u32 of_sense, u32 of_mind, TooNear too_near, u32& points) {
+    const Question* question = g_questions.find(number);
     if (!question) return false;
     const Answer answer = question->ask(Asker{c, of_mind, too_near});
     points = answer.given ? points_for(of_sense, answer.number) : 0;

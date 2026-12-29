@@ -1,12 +1,9 @@
 // battle_values.cpp - see battle_values.h.
 #include "battle_values.h"
 #include "battle_value_tables.h"
-#include "disc_files.h"
-#include "game/battle/memory/game_records.h"
-#include "game/console/psx.h"
+#include "values_folder.h"
+#include <algorithm>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
 #include <map>
 #include <sstream>
 
@@ -18,23 +15,8 @@ struct Values {
     const Table* table;
     std::vector<Record> records;
 };
-std::vector<Values> s_values;                     // of the tables that have a file
+std::vector<Values> s_values;
 u64 s_hash;
-
-std::string path_of(const std::string& folder, const Table& table) { return folder + "/" + table.name + ".txt"; }
-
-// From values/ or, in a release, from maker/, as the HD look's files (hd_look.cpp): older launchers install no package with other folders
-bool read_text(const Table& table, std::string& text) {
-    for (const std::string& path : {path_of(g_base_dir + "values", table), g_base_dir + "maker/values_" + table.name + ".txt"}) {
-        std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
-        if (!in) continue;
-        std::ostringstream all;
-        all << in.rdbuf();
-        text = all.str();
-        return true;
-    }
-    return false;
-}
 
 // The numbers count and not how the text is written: two files that say the same are the same
 void add_to_hash(const Values& values) {
@@ -52,64 +34,6 @@ const Column* column_named(const Table& table, const std::string& name) {
             if (name == one.name) return &one;
     return nullptr;
 }
-
-// ---------------------------------------------------------------- a file of the disc
-struct Span { size_t at, bytes; };
-
-u32 word_at(const std::vector<u8>& file, size_t at) {
-    if (at + 4 > file.size()) fatal("A file of the game with the numbers of its battles ends too soon.");
-    u32 word;
-    memcpy(&word, file.data() + at, 4);
-    return word;
-}
-
-u32 parts_of(const std::vector<u8>& file) { return word_at(file, parted_file::count.offset); }
-
-Span part_numbered(const std::vector<u8>& file, u32 number) {
-    const size_t row = parted_file::ROWS + (size_t)number * parted_file::ROW_BYTES;
-    return {word_at(file, row + parted_file::begins.offset), word_at(file, row + parted_file::bytes.offset)};
-}
-
-u32 number_of(const std::vector<u8>& file, const Part& part) {
-    if (!part.name) return part.number;
-    for (u32 number = 0; number < parts_of(file); number++) {
-        const size_t row = parted_file::ROWS + (size_t)number * parted_file::ROW_BYTES;
-        if (row + parted_file::NAME_BYTES <= file.size() && !strncmp((const char*)&file[row], part.name, parted_file::NAME_BYTES)) return number;
-    }
-    fatal("A file of the game has no part %s.", part.name);
-}
-
-// Where the numbers of a table are in the disc's file of them
-class Places {
-public:
-    Places(const Table& table, const std::vector<u8>& file) : table_(table), file_(file), part_(number_of(file, table.part)) {
-        first_ = part_numbered(file, part_).at;
-        count_ = table.shape == Table::ROWS ? word_at(file, first_) : parts_of(file) - part_;
-    }
-
-    u32 count() const { return count_; }
-
-    // look(column, where it is), for every number of a record
-    template <class Look> void each(u32 record, Look look) const {
-        const size_t begins = table_.shape == Table::ROWS ? rows() + (size_t)record * table_.record_bytes : part_numbered(file_, part_ + record).at;
-        for (const Column& one : table_.columns) look(one, inside(begins + one.offset, one));
-        const size_t behind = rows() + (size_t)count_ * table_.record_bytes;
-        for (const Column& one : table_.after) look(one, inside(behind + (size_t)count_ * one.offset + (size_t)record * one.bytes, one));
-    }
-
-private:
-    size_t rows() const { return first_ + 4; }    // after how many there are
-
-    size_t inside(size_t at, const Column& column) const {
-        if (at + column.bytes > file_.size()) fatal("The game's file of its %s ends too soon.", table_.name);
-        return at;
-    }
-
-    const Table& table_;
-    const std::vector<u8>& file_;
-    u32 part_, count_;
-    size_t first_;
-};
 
 // ---------------------------------------------------------------- a file of values/
 class Reader {
@@ -167,18 +91,13 @@ private:
     int line_ = 0;
 };
 
-// ---------------------------------------------------------------- writing one
-void write_remarks(std::ostream& out, const Table& table) {
-    out << "# " << table.about << "\n#\n";
-    for (const auto* columns : {&table.columns, &table.after})
-        for (const Column& one : *columns)
-            if (one.about) out << "# " << one.name << ": " << one.about << "\n";
+const Values& values_of(const std::string& table) {
+    return *std::find_if(s_values.begin(), s_values.end(), [&](const Values& values) { return values.table->name == table; });
 }
 
-s32 number_at(const std::vector<u8>& file, size_t at, u32 bytes) {
-    u32 number = 0;
-    memcpy(&number, file.data() + at, bytes);
-    return bytes == 2 ? (s16)number : (s32)number;
+void put(std::vector<u8>& bytes, size_t at, const Column& column, const Record& record) {
+    const u32 value = (u32)record.at(column.name);
+    memcpy(&bytes[at], &value, column.bytes);
 }
 
 } // namespace
@@ -187,44 +106,34 @@ void open() {
     s_values.clear();
     s_hash = 0;
     for (const Table& table : tables()) {
-        std::string text;
-        if (!read_text(table, text)) continue;
-        s_values.push_back({&table, Reader(table, text).records});
+        s_values.push_back({&table, Reader(table, values_folder::text_of(std::string(table.name) + ".txt")).records});
         add_to_hash(s_values.back());
-        plog("values: %zu %s of ours\n", s_values.back().records.size(), table.name);
     }
 }
 
 u64 hash() { return s_hash; }
+size_t count(const std::string& table) { return values_of(table).records.size(); }
 
-void put_in(u32 file_number, std::vector<u8>& file) {
-    for (const Values& values : s_values) {
-        if (values.table->file != file_number) continue;
-        const Places places(*values.table, file);
-        if (places.count() != values.records.size())
-            fatal("values/%s.txt has %zu records, and the game has %u.", values.table->name, values.records.size(), places.count());
-        for (u32 number = 0; number < places.count(); number++)
-            places.each(number, [&](const Column& column, size_t at) {
-                const u32 value = (u32)values.records[number].at(column.name);
-                memcpy(&file[at], &value, column.bytes);
-            });
-    }
+std::vector<u8> record(const std::string& table, size_t number) {
+    const Values& values = values_of(table);
+    std::vector<u8> bytes(values.table->record_bytes);
+    for (const Column& one : values.table->columns) put(bytes, one.offset, one, values.records[number]);
+    return bytes;
 }
 
-bool write(const std::string& folder) {
-    for (const Table& table : tables()) {
-        std::vector<u8> file;
-        if (!disc_file(table.file, file)) return false;
-        std::ofstream out(std::filesystem::u8path(path_of(folder, table)), std::ios::binary);
-        write_remarks(out, table);
-        const Places places(table, file);
-        for (u32 number = 0; number < places.count(); number++) {
-            out << "\n[" << number << "]\n";
-            places.each(number, [&](const Column& column, size_t at) { out << column.name << " " << number_at(file, at, column.bytes) << "\n"; });
-        }
-        if (!out.flush()) return false;
+std::vector<u8> records(const std::string& table) {
+    const Values& values = values_of(table);
+    std::vector<u8> bytes;
+    for (size_t number = 0; number < values.records.size(); number++) {
+        const std::vector<u8> one = record(table, number);
+        bytes.insert(bytes.end(), one.begin(), one.end());
     }
-    return true;
+    for (const Column& one : values.table->after)
+        for (const Record& record : values.records) {
+            bytes.resize(bytes.size() + one.bytes);
+            put(bytes, bytes.size() - one.bytes, one, record);
+        }
+    return bytes;
 }
 
 } // namespace battle_values

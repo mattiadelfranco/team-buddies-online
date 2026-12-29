@@ -1,5 +1,5 @@
-// disc_image.h - the player's disc, a CUE file and the BINs it names. What the battles use of the disc is in game_data/, made
-// from it once (disc_files.h); from the disc itself come only the game's programs, and what the level editor takes.
+// disc_image.h - the player's disc, a CUE file and the BINs it names. Battles never open it: what they use of the disc is in
+// game_data/, made from it once (disc_files.h). Only what the level editor takes comes from the disc itself.
 #pragma once
 #include "game/recompiled/rec.h"
 #include <string>

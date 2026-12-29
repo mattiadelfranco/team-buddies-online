@@ -1,4 +1,4 @@
-// convert_disc.cpp - makes the game's data files (game_data.h) from the player's own disc. converter/make_game/make_game.cpp runs it as the game
+// convert_disc.cpp - makes files of ours (game_data.h) of the voices on the player's own disc. converter/make_game/make_game.cpp runs it as the game
 // is prepared, the first time and after an update that changes VERSION. What it writes is the game's: it stays on the player's PC.
 // usage: convert_disc <disc .cue> <the folder that game_data goes into>
 #include "game_data.h"
@@ -34,13 +34,10 @@ int convert(const std::filesystem::path& cue, const std::filesystem::path& folde
         check_disc(disc);
         BuddiesDat archive(disc);
         GameFiles files(folder / game_data::FOLDER);
-        constexpr int ENTRIES_DONE = 14, SOUNDS_DONE = 33, MUSIC_DONE = 98;   // as long as each took, measured
-        copy_entries(archive, files);
-        progress(ENTRIES_DONE);
-        convert_sounds(archive, files);
-        progress(SOUNDS_DONE);
-        convert_music(disc, files, [&](double so_far) { progress(SOUNDS_DONE + int(so_far * (MUSIC_DONE - SOUNDS_DONE))); });
-        convert_program_tables(disc, files);
+        constexpr int VOICES_DONE = 20, MUSIC_DONE = 98;   // about as long as each takes
+        convert_voices(archive, files);
+        progress(VOICES_DONE);
+        convert_music(disc, files, [&](double so_far) { progress(VOICES_DONE + int(so_far * (MUSIC_DONE - VOICES_DONE))); });
         files.put_in_place();
         return DONE;
     } catch (const DiscError& error) {

@@ -187,7 +187,6 @@ void ai_forget_states(CPU* c);
 void ai_load_states(CPU* c);
 void ai_load_senses(CPU* c);
 u32 ai_load_senses_of_time(CPU* c);
-void ai_set_question(CPU* c);
 void ai_load_orders(CPU* c);
 u32 ai_nearest_of_all(CPU* c);
 u32 ai_nearest_of_teams(CPU* c);

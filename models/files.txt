@@ -58,7 +58,7 @@ picture HEAVY
 picture ROC_BOOT
 picture FISHBOOT
 picture UNICRATE
-converted \PADCLUTS.TIM
+picture EMPTY
 picture DRAWX
 picture EXCLAIMX
 picture GOX
@@ -169,7 +169,7 @@ picture HEAVY
 picture ROC_BOOT
 picture FISHBOOT
 picture UNICRATE
-converted \PADCLUTS.TIM
+picture EMPTY
 picture DRAWX
 picture EXCLAIMX
 picture GOX~2
@@ -280,7 +280,7 @@ picture HEAVY
 picture ROC_BOOT
 picture FISHBOOT
 picture UNICRATE
-converted \PADCLUTS.TIM
+picture EMPTY
 picture DRAWX
 picture EXCLAIMX
 picture GOX~3
