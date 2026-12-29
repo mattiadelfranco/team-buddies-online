@@ -147,7 +147,7 @@ void hurt_by_shot(CPU* c, u32 buddy, const Shot& shot, u32 owner_team, Outcome& 
     const u32 type = shot::type(shot.record), its_mind = buddy + unit::MIND;
     shake_its_view(buddy, shot);
     s32 harm = shot.harm;
-    if (type && (u16)shot_type::number(type) == ANTI_BULK_SHOT && is_bulky(buddy)) harm = (s16)(harm * ANTI_BULK_TIMES);
+    if (type && shots::known_as(type, ShotAspect::BEHAVIOUR) == ANTI_BULK_SHOT && is_bulky(buddy)) harm = (s16)(harm * ANTI_BULK_TIMES);
     take_felt_harm(c, buddy, harm, outcome);
     if (!harm) {
         outcome.in_pieces = false;

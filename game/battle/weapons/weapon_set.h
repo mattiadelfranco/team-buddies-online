@@ -72,3 +72,17 @@ u32 weapon_set_weapon_row(u32 number, u32 row);
 u16 weapon_set_marks(u32 number, u16 marks);
 struct ShotRow { u32 row, kind; };                // the addresses of its record and of the word with its class
 ShotRow weapon_set_shot_row(u32 number, const ShotRow& of_disc);
+
+// Much of what a shot does and how it looks is not in its record: the game picks it by the shot's number. A shot that a
+// set makes or changes has a number of its own there, so whoever picks by the number asks here which of the game's shots
+// it is to be taken for.
+enum class ShotAspect {
+    BEHAVIOUR,       // what it does: whom it spares, how it leaves its weapon, how it leaps
+    DRAWN_AS,        // its model, or the line of light it is
+    TRAIL,           // the light that flies with it, the smoke and the flames behind it
+    LAUNCH_EFFECT,   // what shows where it leaves its weapon
+    END_EFFECT,      // what shows where it ends
+};
+u32 weapon_set_shot_known_as(u32 number, ShotAspect aspect);   // the number itself: the set says nothing of it
+// The place of its model among the loaded ones, for a shot with the model of another: before it is drawn
+void weapon_set_place_shot_model(u32 number);

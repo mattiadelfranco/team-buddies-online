@@ -1,6 +1,7 @@
 // shots_step.cpp - the rewrite, family OURS_SHOTS: the step of a shot that a weapon fired, from its weapon to its end, and
 // that end: the explosion, the crater, the sound.
-// Some of the game's shots have something of their own here; they are known by their row in the disc's PROJECTILES.BIN.
+// Some of the game's shots have something of their own here; they are known by their row in the disc's PROJECTILES.BIN,
+// and one of a weapon set by the row it is taken for (known_as).
 //
 // Each routine here stands for one of the game's (recomp/shots.inc) and leaves the same memory.
 #include "game/battle/sounds/battle_sounds.h"
@@ -144,7 +145,8 @@ void show_ball_of_fire(CPU* c, u32 place_at, u32 number) {
     }
 }
 
-void show_end(CPU* c, u32 the_shot, u32 number) {
+void show_end(CPU* c, u32 the_shot) {
+    const u32 number = known_as(shot::type(the_shot), ShotAspect::END_EFFECT);
     const u32 place_at = shot::place.at(the_shot, 0);
     if (is_fire(number)) {
         show_ball_of_fire(c, place_at, number);
@@ -183,10 +185,10 @@ void make_explosion(CPU* c, u32 the_shot, u32 reach) {
     }
 }
 
-void end_with_all(CPU* c, u32 the_shot, u32 number) {
+void end_with_all(CPU* c, u32 the_shot) {
     call_game(c, ROUTINE_BURST, the_shot);
     tell_shooter(c, the_shot);
-    show_end(c, the_shot, number);
+    show_end(c, the_shot);
     const u32 reach = shot_type::reach(shot::type(the_shot));
     if (reach <= SMALLEST_REACH) {
         play_sound(sounds::HIT, the_shot);
@@ -207,12 +209,12 @@ u32 step(CPU* c) {
     constexpr u32 SPENT = 10;                      // so little thrust is none
     const u32 the_shot = c->r[4];
     const u32 type = shot::type(the_shot);
-    const u32 kind = shot_type::kind(type), number = shot_type::number(type) & 0xFFFF;
+    const u32 kind = shot_type::kind(type), trail = known_as(type, ShotAspect::TRAIL);
     shot::age.set(the_shot, (u16)(shot::age(the_shot) + 1));
     if (shot_type::beam(type)) return 0;           // it struck as it was fired
 
-    if (is_fire(number)) call_game(c, ROUTINE_LEAVE_FIRE, the_shot);
-    else if (number == ORB_19 || number == ORB_42) show_orb(c, the_shot);
+    if (is_fire(trail)) call_game(c, ROUTINE_LEAVE_FIRE, the_shot);
+    else if (trail == ORB_19 || trail == ORB_42) show_orb(c, the_shot);
     if (kind == shot_type::RAY) {
         clear_flag(shot::body_flags, the_shot, shot::SHOWN);
         return call_game(c, ROUTINE_RAY, the_shot);
@@ -239,11 +241,11 @@ u32 step(CPU* c) {
     if (fuse_is_over || !goes_on(the_shot)) over = true;
     if (has_hit ? has_type_flag(the_shot, shot_type::ENDS_ON_TOUCH) : !on_map) over = true;
 
-    if (smokes_to_the_end(number) || !falls(the_shot)) call_game(c, ROUTINE_SHOW_TRAIL, the_shot);
-    if (number == ARMAGEDDON) over = true;
+    if (smokes_to_the_end(trail) || !falls(the_shot)) call_game(c, ROUTINE_SHOW_TRAIL, the_shot);
+    if (known_as(type, ShotAspect::BEHAVIOUR) == ARMAGEDDON) over = true;
     call_game(c, ROUTINE_ENTER_SECTOR, the_shot, 0);
     if (over) {
-        end_with_all(c, the_shot, number);
+        end_with_all(c, the_shot);
         return 0;
     }
     if (has_hit) rebound(c, the_shot);
