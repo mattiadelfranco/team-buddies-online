@@ -71,7 +71,7 @@ const u32 FIRST_UNITS = PORT_RAM + 0xEA000, FIRST_UNITS_BYTES = 0x4000;   // lai
 const u32 LAST_CRATE_STEP = FIRST_UNITS + FIRST_UNITS_BYTES, LAST_KILL_STEP = LAST_CRATE_STEP + 4;
 const u32 OPTIONS = ra(0x8004A9C4u), OPTIONS6 = 0x8000B340u;   // a player: u32 +12 button layout, +28 vibration, u8 +80 +84 camera
 const u32 GROUND = ra(0x800BB3F4u), FRAMES = ra(0x800BB3FCu), ANIMS = ra(0x800BB400u), ANIM_COUNT = ra(0x800BB404u), PAD_FRAMES = 0x8000B400u;
-const u32 PADS = ra(0x8004A904u), PAD_STATUS = ra(0x8004A994u), PAD_FLAGS = ra(0x8004A98Cu);   // 16 bytes a pad; a byte a pad
+const u32 PADS = ra(0x8004A904u);   // 16 bytes a pad
 const u32 MATCH_STEP = ra(0x800BDF98u);   // how many steps of the battle there have been
 const u32 OBJECTS = ra(0x800BB40Cu), OBJECT_COUNT = ra(0x800BE000u), OBJECT_SIZE = 244, SECTIONS = ra(0x800BE004u), RECORDS = 0x8000C000u;
 const u32 HEIGHTS = ra(0x800BB3E4u);   // the ground's vertices: 65 x 65, 8 bytes each, s16 +0 height
@@ -304,8 +304,6 @@ int ground(int x, int z, const s16* hs = nullptr) {   // hs: heights of our own 
     const int p = h(i, j) * (512 - fx) + h(i + 1, j) * fx, q = h(i, j + 1) * (512 - fx) + h(i + 1, j + 1) * fx;
     return (p * (512 - fz) + q * fz) >> 18;
 }
-
-u64 s_match_at;   // the vblank after the last step of a match: the menus must not see the test pads
 
 u32 unit_of(int i) { return mem_read32(HUMANS + i * HUMAN_SIZE); }
 int ux(u32 u) { return (s16)mem_read16(u + 8); }
@@ -1055,17 +1053,15 @@ void six_pad_index() {
         mem_write32(HUMANS + i * HUMAN_SIZE + 12, (mem_read32(HUMANS + i * HUMAN_SIZE + 12) & 0xFFFFu) | (u32)(s_session ? i : PAD_OF[i]) << 16);
 }
 
-// SYS 80040A04, after the game read the pads: the pads of players 3 to 6. Without TB_SIX_AUTO they hold nothing;
-// with it each walks its own way and presses its own buttons, the same in every run.
-void six_pads() {
+// The pads of players 3 to 6 of the test harness (battle_pads.cpp). Without TB_SIX_AUTO nothing is held on them; with it each
+// player walks its own way and presses its own buttons, the same in every run.
+void six_test_pads(AllPads& rows) {
     static const char* e = getenv("TB_SIX_AUTO");
     static const bool log = getenv("TB_SIX_LOG") != nullptr;
-    static u32 was[6];
-    if (s_session || s_mixed || !s_match_at || g_dbg_frames > s_match_at + 10) return;   // a session has real pads
+    if (s_session || s_mixed) return;                // they have real pads
     const bool autop = e && (*e == '1' || *e == '2');
     const u32 n = mem_read32(MATCH_STEP);
     for (int i = e && *e == '2' ? 0 : 2; i < humans(); i++) {
-        const u32 a = PADS + PAD_OF[i] * 16;
         u32 b = 0;
         if (autop) {
             static const u32 dir[8] = {0x10, 0x10 | 0x20, 0x20, 0x20 | 0x40, 0x40, 0x40 | 0x80, 0x80, 0x80 | 0x10};
@@ -1079,12 +1075,7 @@ void six_pads() {
         }
         if (log && g_dbg_frames % 30 < 2)
             if (const u32 u = unit_of(i)) plog("six: player %d at %d,%d held %02X\n", i, ux(u), uy(u), b & 0xFF);
-        mem_write32(a, b | (b & ~was[i]) << 16);   // held, and new presses
-        was[i] = b;
-        mem_write8(a + 14, b & 0x80 ? 0 : b & 0x20 ? 255 : 128);   // the stick follows the direction buttons
-        mem_write8(a + 15, b & 0x10 ? 0 : b & 0x40 ? 255 : 128);
-        mem_write8(PAD_STATUS + PAD_OF[i], 0x74);
-        mem_write8(PAD_FLAGS + PAD_OF[i], mem_read8(PAD_FLAGS) & ~0xCu);
+        rows[PAD_OF[i]] = PadState{true, (u16)b, 0x80, 0x80, 0x80, 0x80, 0, 0};
     }
 }
 
@@ -1186,7 +1177,6 @@ bool six_not_over(CPU* c, u32 objective) {
 
 // online_view.cpp, at every step of a match. true: a match of several players without a session (test harness)
 bool six_match_step() {
-    s_match_at = g_dbg_frames + 1;
     return !s_session && !s_mixed && mem_read16(CFG) >= 2;
 }
 u32 six_view() {
