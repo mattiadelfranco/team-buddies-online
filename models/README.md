@@ -42,7 +42,7 @@ the number of its shape, 8 hex digits, 0 for none. The parts have to stay in the
 ### `files.txt`, which of these a thing has
 
 ```
-file 1005                    the number of the file of the disc's archive that had them
+file 1005                    the number that the file had in the disc's archive
 picture BARREL
 icon BARREL                  what is shown of it on the screen
 model BARREL

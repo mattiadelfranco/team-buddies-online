@@ -1,32 +1,31 @@
 # Team Buddies native port — architecture context
 
-A battle is code of ours, which works on the game's tables and records where the PlayStation had them in its memory. The disc only
-gives its data, which the player's PC turns into files of ours once; none of its code runs.
+A battle is code of ours, which works on the game's tables and records where the PlayStation had them in its memory. What it
+reads is ours too, texts and sounds of this repository. The disc is for Story Mode, and gives battles the Buddies' voices if it is there.
 How the build works: `docs/BUILDING.md`.
 
 ## Parts and what each owns
-- `converter/` — `convert_disc`, run by `make_game`: the disc's data as files of ours, once. It alone is to know the
+- `converter/` — `convert_disc`, run by `make_game`: the disc's voices as files of ours, once. It alone is to know the
   disc's formats; a new kind of file is a part of its own (`parts.h`). A change to what it writes raises `VERSION` in `game_data.h`.
-  Of the models and pictures of a battle's things it writes nothing: their measures are texts of ours, and the port draws its own.
-  `converter/make_game/` is what the launcher starts to have a game made: the battles' data, or Story Mode's game, which has a recompiler of its own
+  `converter/make_game/` is what the launcher starts to have a game made: the Buddies' voices, or Story Mode's game, which has a recompiler of its own
   and the compiler that comes in the packages.
 - **Two games**: this branch's is the battles' (Online, Offline Battle). Story Mode starts the 0.19 game (branch `stable-0.19`), packed
   whole in the release and made in the background by `launcher/services/story_game.cpp`. A fix to the story goes to that branch.
 - `game/` — the program that plays the battles:
   - `game/battle/` — the rules, the same on every PC of a match. A folder for each subject: `ai`, `buddies`, `crates`, `items` (toys,
     power-ups, what lies on the ground), `weapons` (and their shots), `vehicles` (and turrets), `teams`, `rules` (types of battle, mission
-    scripts), `map` (ground, scenery, a level's file), `physics`, `effects`, `camera`, `sounds` (which are heard), `models` (what is read from the disc of how things look
-    and move), `pictures` (what those things have on them), `match` (a battle is loaded, played and ended), `input` (mouse), `maths` (angles, directions, chance), `memory`
+    scripts), `map` (ground, scenery, a level's file), `physics`, `effects`, `camera`, `sounds` (which are heard), `models` (what things measure
+    and how they move), `pictures` (what those things have on them), `match` (a battle is loaded, played and ended), `input` (mouse), `maths` (angles, directions, chance), `memory`
     (the records of all of them: `game_records.h`, the lists, the places).
   - `game/hd/` — how a battle looks: `scene` (what a view shows), `ground`, `models`, `buddies`, `effects`. `game/hud/` — what is read over it.
     `game/menus/` — the game's menus drawn again. `game/audio/` — sounds and music as they are heard.
   - `game/renderer/` — from triangles to the window; `game/renderer/shaders/` the HLSL and the `.inc` files made from it.
-  - `game/data/` — the disc's data as the game gets it: the converter's files, or a custom level's (`custom_levels.h`) or weapon set's in
+  - `game/data/` — what a battle is loaded from, by the numbers the disc had for it (`disc_files.h`): our texts, or a custom level's files (`custom_levels.h`) or weapon set's in
     their place; the maps there are to choose from (`battle_maps.h`); how the game's maps are laid out, and their rules, come from our
     texts, `levels/` (`level_texts.h`); the effects and songs of battles are our own, `sounds/` (`own_sounds.h`).
     The numbers and tables of the battles are texts of ours, in `values/*.txt` (`battle_values.h`, `table_texts.h`, `numbers.h`), of which
     `table_files.h` makes the archive's files. A change there changes the battles: `PROTO` stays, the game compares the texts by itself.
-    What is only heard of the disc, the voices, may not be there (`disc_voices.h`): no rule asks.
+    Of the disc there are only the voices (`disc_voices.h`), which may not be there: no rule may ask for them, nor for anything else of the disc.
     How units, weapons and walking vehicles move is in `animations/*.txt` (`animations.h`), and what the models and pictures measure in
     `models/*.txt` (`model_texts.h`, `measures.h`), under the same rule.
   - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.

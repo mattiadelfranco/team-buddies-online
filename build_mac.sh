@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the Team Buddies native port on macOS (Apple Silicon or Intel, Apple clang, SDL3 3.4.4 or newer).
-#   ./build_mac.sh            build everything, and the game's data files from the disc image when it is there
+#   ./build_mac.sh            build everything, and the voices' files from the disc image when it is there
 #   ./build_mac.sh engine     build only the game's program as the players have it: without the checks that stop the game
 #                             where the rules rely on something that does not hold (rely_on, game/console/psx.h); and maker/'s programs
 #   ./build_mac.sh launcher   build only the launcher (needs the bundled libSDL3.0.dylib of an earlier build)

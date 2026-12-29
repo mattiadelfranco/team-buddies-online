@@ -122,9 +122,9 @@ Make one from a folder with `python tools/tbmap_pack.py <folder> <file.tbmap>`; 
 
 ## How the game loads it
 
-The game asks for its files by number, and gets them from `game_data/`, made from the disc once (`game/data/disc_files.cpp`). While a
+The game asks for its files by number, and gets them made of our texts (`game/data/disc_files.cpp`). While a
 package is picked, its files take the place of the base map's (`replace_disc_file`, `game/data/custom_levels.cpp`).
-Nothing is written to the disc image or to `game_data/`.
+Nothing is written to the disc image.
 
 The emulated console has 16 MB of RAM (`game/recompiled/rec.h`): the game is told so at start and its heap takes the room
 above the console's 2 MB, so a level can be many MB (a package at most 32 MB, its level 8 MB). 16 MB is the most the

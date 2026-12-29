@@ -313,7 +313,7 @@ of the game changes. Online every player has the same package (its hash), so the
 2. **BATTLE SELECT** lists them after the game's maps: the first package is file 48, the next 49 and so on. The
    name shows when the game's map-label letters have it (A D E F G H I L M N O P R S T U), else the base map's name.
 3. **When one is picked**, the game gets the package's BIND for the base map's level file (`replace_disc_file`,
-   `game/data/disc_files.h`). Its pictures go to the renderer. Nothing is written to the disc image or to `game_data/`.
+   `game/data/disc_files.h`). Its pictures go to the renderer. Nothing is written to the disc image.
 4. **The launcher** (Maps page) lists the same folder: name, version, author, base map, battle types, level size,
    pictures; Add from file copies a package in as `<id>.tbmap` (replacing one with the same id), Remove deletes it,
    Play opens it against the computer, Edit opens it in the level editor.

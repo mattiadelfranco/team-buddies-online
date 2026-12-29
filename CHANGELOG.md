@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- **Online and Offline Battle need no disc**: install the game and play. The maps, the rules, the look, the effects and the songs are ours.
+  With your European disc the Buddies speak too: choose it on the *Story Mode* page, which is the only part that still needs it, and the
+  launcher takes their voices from it in the background. Who has the disc and who has not play online together, in the same battle.
 - **New 3D models of our own** for the HD look, as simple as the originals but with round edges: all the tanks, the motorbike, the jeep,
   the bicycle, the laser bike, the snowmobile, the golf cart, the moon buggy, the bulldozer, the bus,
   the hovers, the saucers, the walkers, the big boss, the planes, the microlite, the jump jets, the helicopter and both stealth bombers,
@@ -69,11 +72,10 @@
   while two or more others play on. In a room made through the match server, with a battle picked in the launcher.
 
 ### Changed
-- **Online and Offline Battle are ready in seconds** the first time and after an update: the launcher only takes the pictures, sounds and
-  levels from your disc, and no longer has to make a program of the disc's code. Story Mode still does, in the background. Online: every player needs this version.
-- **The sounds, voices and music of battles** are ordinary sound files now, which the launcher makes from your disc together with the game,
-  in every language. They take about 670 MB more on the disk. The songs of some maps no longer run on into a piece of another one at
-  their end, and a custom level's own music goes round without a gap.
+- **Online and Offline Battle start at once**, the first time and after an update: the game no longer has to be made on your PC. Story Mode's
+  still is, in the background. Online: every player needs this version.
+- **The Buddies' voices** are ordinary sound files now, which the launcher makes from your disc, in every language; they take about 150 MB.
+  The songs of some maps no longer run on into a piece of another one at their end, and a custom level's own music goes round without a gap.
 - **Online and Offline Battle are always in HD**, on a graphics card with Direct3D 12 or Vulkan. Where neither starts, the launcher says so
   before you play and what to do about it; if the graphics card stops during a battle, the game closes and the launcher tells you
   why. **Story Mode** keeps its choice between the original look and HD: the switch is on its page, and the renderer, the texture
