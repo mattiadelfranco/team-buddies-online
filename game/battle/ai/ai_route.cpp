@@ -19,10 +19,6 @@ u32 point_at(u32 of_route, u32 number) { return route::points(of_route) + route_
 // The number after the last is 0 again
 u32 or_first(u32 of_route, u32 number) { return number < route::count(of_route) ? number : 0; }
 
-u32 shorter_way(CPU* c, u32 of_route, u32 from, u32 to) {
-    return method(c, of_route, route::routines.offset, route::SHORTER_WAY, from, to);
-}
-
 struct Spot { u16 x, z; };
 
 // Where a point is for one that keeps `away` from the line, in 4096ths of the farthest the line is made for
@@ -54,7 +50,7 @@ u32 length_from_to(u32 of_route, u32 from, u32 to) {
 }
 
 // GAME 800CE7A0: from one point to another the shorter way round: the next point that way; the route keeps the direction
-u32 next_the_shorter_way(u32 of_route, u32 from, u32 to) {
+u32 shorter_way(u32 of_route, u32 from, u32 to) {
     const u32 count = route::count(of_route);
     if (from >= count) return 0;
     if (to >= count) return or_first(of_route, from + 1);
@@ -64,13 +60,15 @@ u32 next_the_shorter_way(u32 of_route, u32 from, u32 to) {
     return from == 0 ? count - 1 : from - 1;
 }
 
+} // namespace
+
 // GAME 800CE68C: the next point for one that follows the route along where the ground ends; one that has no direction
 // yet gets the shorter way to its goal's point.
-u32 follow(CPU* c, u32 of_route, u32 along) {
+u32 follow(u32 of_route, u32 along) {
     const u32 at = ground_end::point(along);
     switch (ground_end::direction(along)) {
     case 0:
-        ground_end::point.set(along, (u8)shorter_way(c, of_route, at, ground_end::goal_point(along)));
+        ground_end::point.set(along, (u8)shorter_way(of_route, at, ground_end::goal_point(along)));
         ground_end::direction.set(along, (s8)route::direction(of_route));
         break;
     case 1:
@@ -87,7 +85,6 @@ u32 follow(CPU* c, u32 of_route, u32 along) {
 }
 
 // ------------------------------------------------------------------ where to join it
-} // namespace
 
 // GAME 800CE1AC: the point to go to first to get from one place to another round `what`, whose outline the route is: the
 // nearest that can be seen from there, or, when that is nearer than `near` (squared), the next from it on the shorter
@@ -124,7 +121,7 @@ u32 join_round(CPU* c, u32 of_route, u32 from, u32 to, u32 what, u32 near, u32 a
     if (first == NONE) return 0;
     if (to_first < near) {
         if (last == NONE) last = or_first(of_route, first + 1);
-        first = shorter_way(c, of_route, first, last);
+        first = shorter_way(of_route, first, last);
     }
     route::at.set(of_route, (u8)first);
     route::goal_at.set(of_route, (u8)last);
@@ -147,7 +144,7 @@ u32 join_along(CPU* c, u32 of_route, u32 from, u32 along, u32 near, u32 away) {
     const u32 here = number_of_corner(ground_end::from(along), ground_end::from_side(along));
     const u32 there = number_of_corner(ground_end::to(along), ground_end::to_side(along));
     const bool is_there = distance_squared_to(from, spot_of(point_at(of_route, here), away)) < near;
-    const u32 first = is_there ? shorter_way(c, of_route, here, there) : here;
+    const u32 first = is_there ? shorter_way(of_route, here, there) : here;
     ground_end::direction.set(along, is_there ? (s8)route::direction(of_route) : 0);
     ground_end::point.set(along, (u8)first);
     ground_end::goal_point.set(along, (u8)there);
@@ -213,11 +210,11 @@ u32 next_of_round(u32 of_route, u32 number_at, u32 by_at) {
 // ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-u32 ai_route_step_round(CPU* c) { return step_round(c->r[4], c->r[5], c->r[6]); }                       // GAME 800CE64C
-u32 ai_route_shorter_way(CPU* c) { return next_the_shorter_way(c->r[4], (u16)c->r[5], (u16)c->r[6]); }  // GAME 800CE7A0
-u32 ai_route_follow(CPU* c) { return follow(c, c->r[4], c->r[5]); }                                     // GAME 800CE68C
-u32 ai_route_place_of_point(CPU* c) { return place_of_point(c->r[4], (u16)c->r[5], c->r[6]); }          // GAME 800CE910
-u32 ai_route_next_of_round(CPU* c) { return next_of_round(c->r[4], c->r[5], c->r[6]); }                 // GAME 800CE9B0
+u32 ai_route_step_round(CPU* c) { return step_round(c->r[4], c->r[5], c->r[6]); }               // GAME 800CE64C
+u32 ai_route_shorter_way(CPU* c) { return shorter_way(c->r[4], (u16)c->r[5], (u16)c->r[6]); }   // GAME 800CE7A0
+u32 ai_route_follow(CPU* c) { return follow(c->r[4], c->r[5]); }                                // GAME 800CE68C
+u32 ai_route_place_of_point(CPU* c) { return place_of_point(c->r[4], (u16)c->r[5], c->r[6]); }  // GAME 800CE910
+u32 ai_route_next_of_round(CPU* c) { return next_of_round(c->r[4], c->r[5], c->r[6]); }         // GAME 800CE9B0
 
 // GAME 800CE1AC
 u32 ai_route_join_round(CPU* c) {

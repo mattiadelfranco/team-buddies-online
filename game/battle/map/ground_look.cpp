@@ -4,8 +4,7 @@
 namespace terrain {
 
 // The console's own numbers for a page and for colours say where they are in the video memory, in steps of so many words
-SquarePicture picture_of(Cell of) {
-    const u32 one = square(of);
+SquarePicture picture_in(u32 one) {
     constexpr u32 PAGE_WIDE = 64, PAGE_HIGH = 256, PALETTE_STEP = 16;
     const u32 page = ground_square::page(one), palette = ground_square::palette(one);
     SquarePicture picture = {(page & 0xF) * PAGE_WIDE, (page >> 4 & 1) * PAGE_HIGH, (palette & 0x3F) * PALETTE_STEP, palette >> 6 & 0x1FF, {}, {}};
@@ -17,6 +16,8 @@ SquarePicture picture_of(Cell of) {
     }
     return picture;
 }
+
+SquarePicture picture_of(Cell of) { return picture_in(square(of)); }
 
 SquareLight light_of(Cell of) {
     SquareLight light = {};

@@ -174,9 +174,6 @@ bool take_place(const Job& job) {
     }
 }
 
-// GAME 800E01D4
-u32 act(const Job& job) { return goal_method(job.c, job.of_goal, goal::FINISH, take_place(job)); }
-
 bool there_is_a_place(const Job& job) {
     switch (job.order()) {
     case ANOTHERS_ZONE: return call_game(job.c, routine::ZONES_NOT_OF, sensor::ZONE_TO_TAKE, number_of_its_team(job)) != 0;
@@ -188,8 +185,14 @@ bool there_is_a_place(const Job& job) {
     }
 }
 
+struct FindPlace final : Goal {
+    using Goal::Goal;
+    bool is_possible(const Job& job) const override;
+    bool act(const Job& job) const override { return goal_over(job.c, job.of_goal, take_place(job)); }    // GAME 800E01D4
+};
+
 // GAME 800E0028. When there is nowhere to go, it forgets where it was going too, but for the zone of the team in the lead
-bool is_possible(const Job& job) {
+bool FindPlace::is_possible(const Job& job) const {
     if (job.order() == LEADERS_ZONE) return call_game(job.c, routine::TEAM_IN_THE_LEAD) != unit::team(job.buddy);
     if (there_is_a_place(job)) return true;
     forget_point(job.of_mind);
@@ -197,10 +200,13 @@ bool is_possible(const Job& job) {
 }
 
 } // namespace
+
+const Goal& FIND_PLACE = FindPlace{ra(0x800C5E3Cu)};
+
 } // namespace ai
 
 // ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-u32 ai_place_act(CPU* c) { return act({c, c->r[4]}); }                  // GAME 800E01D4
-u32 ai_place_is_possible(CPU* c) { return is_possible({c, c->r[4]}); }  // GAME 800E0028
+u32 ai_place_act(CPU* c) { return FIND_PLACE.act({c, c->r[4]}); }                  // GAME 800E01D4
+u32 ai_place_is_possible(CPU* c) { return FIND_PLACE.is_possible({c, c->r[4]}); }  // GAME 800E0028

@@ -325,7 +325,14 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 142: weapons, shots and vehicles call the other parts directly: other leftovers stay in the dead part of the stack; every vehicle's
 //     record has room for the boss's, so what the memory has after the vehicles lies further on
 // 143: the rules of a battle call the other parts, the teams and the effects directly, which leaves other bytes under the stack
-const u16 PROTO = 143; // 4: the frames of a load take no input (netplay_sync);
+// 144: the units' routines take their room on the stack in one way and call one another directly, which leaves other bytes under
+//     the stack pointer
+// 145: the views no longer keep the console's panels, and the unit and the sensor they show count in the fingerprint; a battle no
+//     longer asks whether it is a mission of the story, and the files made from the disc are fewer (game data 6); the AI's goals, the
+//     shots, the weapons and the vehicles find what they do through types of ours; the two pictures of a battle are laid out by the
+//     port, and the loading is 3 or 4 vblanks shorter
+// 146: the game's own pause and what it kept in the memory are gone
+const u16 PROTO = 146; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -3022,31 +3029,13 @@ void send_bye(const char* reason, u8 kind = BYE_LEFT) {
         if (j != s_slot && s_has_to[j] && !((skip >> j) & 1)) send_bye_to(j, reason, kind, 3);
 }
 
-// where the game keeps player i of a battle (+12 its number, +14 its pad); g_six: the moved table (six.cpp)
-const u32 PLAYER_SIZE = 316;
-u32 player_at(u32 i) { return (g_six ? 0x8000A400u : ra(0x800BA764u)) + PLAYER_SIZE * i; }
-
-// The pause menu listens to the player who paused and to nobody else. When that player is out (the bits), nobody could
-// end the pause any more: the menu goes to player `next`, from its first page.
-void pass_pause(u32 out, u32 next) {
-    const u32 STATE = ra(0x800BDF8Cu), WHO = ra(0x800BDFA0u), PAGE = ra(0x800BC2A4u), ROW = ra(0x800BC2A0u);
-    if (mem_read32(STATE) != 2) return;            // 2: paused
-    const u32 off = mem_read32(WHO) - player_at(0); // nobody (0): CONTROLLER REMOVED, which listens to everyone
-    if (off % PLAYER_SIZE || off / PLAYER_SIZE >= (u32)MAX_PLAYERS || !((out >> (off / PLAYER_SIZE)) & 1)) return;
-    plog("netplay: player %u paused and is out: player %u has the pause menu\n", off / PLAYER_SIZE + 1, next + 1);
-    mem_write32(WHO, player_at(next));
-    mem_write32(PAGE, 0);
-    mem_write16(ROW, 0);
-}
-
 // After a session ended by itself the game goes on offline. In a match the other players' pads stay plugged in with
-// nothing pressed: a pad that goes away stops the match (CONTROLLER REMOVED) until it is back, which it never is. This
+// nothing pressed: a match waits for a pad that goes away (online_pause.cpp), and these would never come back. This
 // machine's pad stays that of its own team. Once that match is over the machine starts again (offline_battle.cpp), with the
 // others unplugged and this machine as player 1.
 void keep_ghosts() {
     if (!s_ghosts) return;
     for (int p = 1; p < s_ghosts; p++) g_pads[p].connected = true;
-    if (s_slot >= 0 && s_slot < s_ghosts) pass_pause(~(1u << s_slot), (u32)s_slot);
     if (s_slot <= 0 || s_slot >= s_ghosts) return;
     PadState &mine = g_pads[s_slot], &first = g_pads[0];
     mine.buttons = first.buttons;
@@ -3971,7 +3960,6 @@ static void frame_step() {
     s_gone_now = 0;
     if (s_active) {
         for (int k = 1; k < s_players; k++) if (gone(k) && s_frame >= s_from[k]) s_gone_now |= (u8)(1 << k);
-        if (s_gone_now) pass_pause(s_gone_now, 0);
         for (int p = 0; p < MAX_PLAYERS; p++) {
             g_pads[p].buttons = 0;
             g_pads[p].connected = p < s_players;

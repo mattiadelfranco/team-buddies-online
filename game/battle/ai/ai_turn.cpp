@@ -32,6 +32,16 @@ constexpr bool AWAY = true;
 // It turns by pushing the stick, but what moves it otherwise goes on
 void keep_push(u32 buddy) { unit::effect_flags.set(buddy, unit::effect_flags(buddy) | unit::KEEP_PUSH); }
 
+struct Turning final : Goal {
+    using Goal::Goal;
+    void begin(CPU* c, u32 made, u32 order, u32 of_mind) const override;
+    bool is_possible(const Job& job) const override;
+    bool is_done(const Job& job) const override;
+    bool act(const Job& job) const override;
+    bool is_stuck(const Job& job) const override;
+    bool get_free(const Job& job) const override;
+};
+
 // GAME 800D7B04
 void turn(const Job& job) {
     const u32 whose_friend = mind::friend_unit(job.of_mind);
@@ -54,9 +64,11 @@ void turn(const Job& job) {
     }
 }
 
+bool Turning::act(const Job& job) const { return always_done(job, turn); }
+
 // GAME 800D7CC4: whether it has turned there. Any of the two squares it has in mind will do: where it goes, and where
 // its crate is to go from there.
-bool has_turned(const Job& job) {
+bool Turning::is_done(const Job& job) const {
     const u32 whose_friend = mind::friend_unit(job.of_mind);
     const u32 square = mind::pad_square(job.of_mind);
     switch (job.sort()) {
@@ -74,7 +86,7 @@ bool has_turned(const Job& job) {
 }
 
 // GAME 800D7E1C: whether there is what it is to turn to
-bool can_turn(const Job& job) {
+bool Turning::is_possible(const Job& job) const {
     switch (job.sort()) {
     case TO_FRIEND: case FROM_FRIEND: return mind::friend_unit(job.of_mind) != 0;
     case TO_ENEMY: case FROM_ENEMY: return job.enemy != 0;
@@ -84,18 +96,19 @@ bool can_turn(const Job& job) {
 }
 
 // GAME 800D7EC0: in front of its pad it counts as stuck from the first thought, so that it soon steps back
-bool turn_is_stuck(const Job& job) {
+bool Turning::is_stuck(const Job& job) const {
     const bool at_pad = job.sort() == TO_PAD_SQUARE;
     mind::stuck.set(job.of_mind, at_pad ? mind::stuck(job.of_mind) + 1 : 0);
     return at_pad;
 }
 
 // GAME 800D7F20: a step back, along z, looking where it looks
-void step_back(const Job& job) {
-    if (job.sort() != TO_PAD_SQUARE) return;
+bool Turning::get_free(const Job& job) const {
+    if (job.sort() != TO_PAD_SQUARE) return true;
     press(job.buddy, unit::KEEP_FACING);
     unit::walk_x.set(job.buddy, 0);
     unit::walk_z.set(job.buddy, -FULL);
+    return true;
 }
 
 // ------------------------------------------------------------------ it takes over what a friend has in mind
@@ -118,9 +131,6 @@ void take_over(const Job& job) {
     case WHERE_IT_GOES: return set_point(job.of_mind, whose_friend + unit::BOUND_FOR);
     }
 }
-
-// GAME 800D8018
-bool has_friend(const Job& job) { return mind::friend_unit(job.of_mind) != 0; }
 
 // ------------------------------------------------------------------ what only some of them can
 enum Skill : u32 {
@@ -159,10 +169,20 @@ void fight_its_own_way(const Job& job) {
     }
 }
 
+struct UseSkill final : Goal {
+    using Goal::Goal;
+    void begin(CPU* c, u32 made, u32 order, u32 of_mind) const override;
+    bool is_possible(const Job& job) const override;
+    bool is_done(const Job& job) const override;
+    bool begin_to_act(const Job& job) const override;
+    bool act(const Job& job) const override;
+};
+
 // GAME 800D8220
-void begin_skill(const Job& job) {
+bool UseSkill::begin_to_act(const Job& job) const {
     if (job.order() == OWN_WAY_TO_FIGHT) fight_its_own_way(job);
     else goal_started(job.of_goal);
+    return true;
 }
 
 // Asked about no one in particular: whether nobody sees it
@@ -188,7 +208,7 @@ bool hides_elsewhere(const Job& job) {
 }
 
 // GAME 800D8314
-bool can_use_skill(const Job& job) {
+bool UseSkill::is_possible(const Job& job) const {
     switch (job.order()) {
     case OWN_WAY_TO_FIGHT: case STRIKE: case FLY_TO_POINT: return true;
     case PUMP_UP: case LET_GO: return unit::grabbed(job.buddy) != 0;
@@ -206,8 +226,8 @@ bool has_flown(u32 its_vehicle) {
     return true;
 }
 
-// GAME 800D8504. The game does not look whether the pumped up unit is still in its hands: can_use_skill comes first.
-bool has_used_skill(const Job& job) {
+// GAME 800D8504. The game does not look whether the pumped up unit is still in its hands: is_possible comes first.
+bool UseSkill::is_done(const Job& job) const {
     const u16 PUMPED_UP = 3896;
     switch (job.order()) {
     case LET_GO: return unit::grabbed(job.buddy) == 0;
@@ -220,7 +240,7 @@ bool has_used_skill(const Job& job) {
 }
 
 // GAME 800D8678: false for an order that is none of these
-bool use_skill(const Job& job) {
+bool UseSkill::act(const Job& job) const {
     const bool every_other_thought = goal::time(job.of_goal) & 1;
     switch (job.order()) {
     case LET_GO: case STRIKE:
@@ -245,14 +265,21 @@ bool use_skill(const Job& job) {
     }
 }
 
-} // namespace
-
 // GAME 800D7AC4
-void turn_begin(CPU*, u32 made, u32 order, u32 of_mind) {
+void Turning::begin(CPU*, u32 made, u32 order, u32 of_mind) const {
     const u32 TIME_AT_PAD = 15;
     goal_begin(made, order, of_mind);
     if (order_row::sort(goal::order_row(made)) == TO_PAD_SQUARE) goal::time.set(made, TIME_AT_PAD);
 }
+
+// GAME 800D8198
+void UseSkill::begin(CPU*, u32 made, u32 order, u32 of_mind) const { goal_begin_with_time(made, order, of_mind, time_for); }
+
+} // namespace
+
+const Goal& TURN = Turning{ra(0x800C511Cu)};
+const Goal& TAKE_OVER = OneDeedWhenPossible<take_over, has_friend>{ra(0x800C50BCu)};
+const Goal& USE_SKILL = UseSkill{ra(0x800C517Cu)};
 
 // GAME 800D7FDC: `about` is a friend
 void take_over_begin(u32 made, u32 order, u32 of_mind, u32 about) {
@@ -260,25 +287,22 @@ void take_over_begin(u32 made, u32 order, u32 of_mind, u32 about) {
     watch(of_mind, mind::friend_unit, about);
 }
 
-// GAME 800D8198
-void skill_begin(CPU*, u32 made, u32 order, u32 of_mind) { goal_begin_with_time(made, order, of_mind, time_for); }
-
 } // namespace ai
 
 // ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-void ai_turn_begin(CPU* c) { turn_begin(c, c->r[4], c->r[5], c->r[6]); }                  // GAME 800D7AC4
-u32 ai_turn_act(CPU* c) { return always_done(Job{c, c->r[4]}, turn); }                    // GAME 800D7B04
-u32 ai_turn_get_free(CPU* c) { return always_done(Job{c, c->r[4]}, step_back); }          // GAME 800D7F20
-u32 ai_turn_is_done(CPU* c) { return has_turned({c, c->r[4]}); }                          // GAME 800D7CC4
-u32 ai_turn_is_possible(CPU* c) { return can_turn({c, c->r[4]}); }                        // GAME 800D7E1C
-u32 ai_turn_is_stuck(CPU* c) { return turn_is_stuck({c, c->r[4]}); }                      // GAME 800D7EC0
+void ai_turn_begin(CPU* c) { TURN.begin(c, c->r[4], c->r[5], c->r[6]); }                  // GAME 800D7AC4
+u32 ai_turn_act(CPU* c) { return TURN.act({c, c->r[4]}); }                                // GAME 800D7B04
+u32 ai_turn_get_free(CPU* c) { return TURN.get_free({c, c->r[4]}); }                      // GAME 800D7F20
+u32 ai_turn_is_done(CPU* c) { return TURN.is_done({c, c->r[4]}); }                        // GAME 800D7CC4
+u32 ai_turn_is_possible(CPU* c) { return TURN.is_possible({c, c->r[4]}); }                // GAME 800D7E1C
+u32 ai_turn_is_stuck(CPU* c) { return TURN.is_stuck({c, c->r[4]}); }                      // GAME 800D7EC0
 void ai_take_over_begin(CPU* c) { take_over_begin(c->r[4], c->r[5], c->r[6], c->r[7]); }  // GAME 800D7FDC
-u32 ai_take_over_act(CPU* c) { return over_at_once({c, c->r[4]}, take_over); }            // GAME 800D802C
-u32 ai_take_over_is_possible(CPU* c) { return has_friend({c, c->r[4]}); }                 // GAME 800D8018 and 800DEA60
-void ai_skill_begin(CPU* c) { skill_begin(c, c->r[4], c->r[5], c->r[6]); }                // GAME 800D8198
-u32 ai_skill_begin_to_act(CPU* c) { return always_done(Job{c, c->r[4]}, begin_skill); }   // GAME 800D8220
-u32 ai_skill_act(CPU* c) { return use_skill({c, c->r[4]}); }                              // GAME 800D8678
-u32 ai_skill_is_done(CPU* c) { return has_used_skill({c, c->r[4]}); }                     // GAME 800D8504
-u32 ai_skill_is_possible(CPU* c) { return can_use_skill({c, c->r[4]}); }                  // GAME 800D8314
+u32 ai_take_over_act(CPU* c) { return TAKE_OVER.act({c, c->r[4]}); }                      // GAME 800D802C
+u32 ai_take_over_is_possible(CPU* c) { return TAKE_OVER.is_possible({c, c->r[4]}); }      // GAME 800D8018 and 800DEA60
+void ai_skill_begin(CPU* c) { USE_SKILL.begin(c, c->r[4], c->r[5], c->r[6]); }            // GAME 800D8198
+u32 ai_skill_begin_to_act(CPU* c) { return USE_SKILL.begin_to_act({c, c->r[4]}); }        // GAME 800D8220
+u32 ai_skill_act(CPU* c) { return USE_SKILL.act({c, c->r[4]}); }                          // GAME 800D8678
+u32 ai_skill_is_done(CPU* c) { return USE_SKILL.is_done({c, c->r[4]}); }                  // GAME 800D8504
+u32 ai_skill_is_possible(CPU* c) { return USE_SKILL.is_possible({c, c->r[4]}); }          // GAME 800D8314

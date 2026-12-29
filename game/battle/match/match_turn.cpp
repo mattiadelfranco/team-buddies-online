@@ -1,6 +1,6 @@
 // match_turn.cpp - a turn of the match: what the game does again and again from the moment a battle is loaded until it is
-// left. ENG 800A512C, hooked in recomp/mode_rules.inc. The loop around it is at the end of this file: it loads the battle, takes a
-// turn or waits (MATCH_STATE) until it is left, and clears up.
+// left. ENG 800A512C, hooked in recomp/mode_rules.inc. The loop around it is at the end of this file: it loads the battle, takes
+// turns (MATCH_STATE) until it is left, and clears up.
 //
 // In a turn the pads are read, the rules of the battle run one step, the picture is drawn, the sounds get their step, and
 // it is seen whether the battle is over.
@@ -25,50 +25,26 @@ namespace {
 // ---- what the turn keeps
 const u32 TURNS = ra(0x800C0464u);                   // how many there have been in this battle
 const u32 MATCH_STATE = ra(0x800C0480u);             // what the match loop does next (State)
-enum State : u32 { LOADING, PLAYING, PAUSED, LEAVING };
-const u32 PAUSED_BY_PLAYER = ra(0x800C047Cu);        // 0: a pad is missing
-const u32 PAUSING_VIEW = ra(0x800C0494u);            // -> the view of who paused, 0 no one
-const u32 TURNS_PAUSED = ra(0x800C04ACu);            // the pause counts its own (wait_while_paused)
+enum State : u32 { LOADING, PLAYING, LEAVING = 3 };
 const u32 BATTLE_END = ra(0x800C0468u);              // namespace battle_end
 const u32 RULES_ARE_DONE = ra(0x801197F8u);          // not 0: the level's rules decide nothing any more
 
 // ---- the pads (battle_pads.h)
-constexpr u16 START_BUTTON = 0x0008, CROSS_BUTTON = 0x4000;
+constexpr u16 CROSS_BUTTON = 0x4000;
 
 // ---- the routines a turn is made of
 const u32 ROUTINE_PICTURE = ra(0x800A2EF0u);         // (): draws every view and waits for the screen
 
 bool has_ended() { return mem_read32(RULES_ARE_DONE) != 0; }
 
-void go_to(State state) {
-    mem_write32(MATCH_STATE, state);
-    mem_write32(TURNS_PAUSED, 0);
-}
-
-// ---------------------------------------------------------------- pausing
-
-// a_view: of the player who asked for it, 0: a pad is missing
-void pause(u32 a_view) {
-    go_to(PAUSED);
-    mem_write32(PAUSED_BY_PLAYER, a_view != 0);
-    mem_write32(PAUSING_VIEW, a_view);
-    music::pause();                                  // the pause's menu lets it go on (music_goes_on)
-    sounds::mute();
-}
+void go_to(State state) { mem_write32(MATCH_STATE, state); }
 
 void read_pads() {
     if (netplay_plays_by_steps()) return;            // they were put there at the fixed point (match_pads.cpp)
-    if (read_battle_pads()) pause(0);
+    read_battle_pads();
 }
 
 u16 pressed_on(u32 a_pad) { return controller::pressed(PAD_ROWS + a_pad * controller::SIZE); }
-
-void pause_if_asked() {
-    for (u32 i = 0; i < setup::views(MATCH_SETUP); i++) {
-        const u32 a_view = view_at(i);
-        if (view::unit(a_view) && pressed_on(view::pad(a_view)) & START_BUTTON && !has_ended()) pause(a_view);
-    }
-}
 
 // ---------------------------------------------------------------- the rules
 
@@ -81,7 +57,7 @@ bool is_map_with_lava() {
 void run_rules(CPU* c) {
     terrain::step_moving_squares();
     if (is_map_with_lava()) terrain::step_lava(c);
-    if (mem_read32(MATCH_STATE) != PAUSED) battle::step(c);
+    battle::step(c);
 }
 
 // ---------------------------------------------------------------- the time limit
@@ -109,8 +85,9 @@ void set_end(u32 flags) { battle_end::state.set(BATTLE_END, battle_end::state(BA
 bool is_over() { return (battle_end::state(BATTLE_END) & battle_end::OVER) != 0; }
 
 bool a_player_goes_on() {
-    for (u32 i = 0; i < PAD_COUNT; i++)
-        if (pad_is_played(i) && pressed_on(i) & CROSS_BUTTON) return true;
+    const u32 players = setup::players(MATCH_SETUP);
+    for (u32 player = 0; player < players; player++)
+        if (pressed_on(pad_of_player(player)) & CROSS_BUTTON) return true;
     return false;
 }
 
@@ -141,7 +118,6 @@ void battle::take_turn(CPU* c) {
     read_pads();
     run_rules(c);
     call_game(c, ROUTINE_PICTURE);
-    pause_if_asked();
     end_music_step();
     sounds::step();
     leave_when_over();
@@ -152,20 +128,10 @@ void battle::take_turn(CPU* c) {
 
 namespace {
 
-// ENG 800A5800 (): one picture of a battle that is paused, with the game's menu or its word that a pad is missing
-void wait_while_paused(CPU* c) {
-    constexpr u32 COUNT_FROM = 512, COUNT_TO = 1024;
-    if (read_battle_pads()) mem_write32(PAUSING_VIEW, 0);
-    call_game(c, ROUTINE_PICTURE);
-    sounds::step();
-    const u32 turns = mem_read32(TURNS_PAUSED) + 1;
-    mem_write32(TURNS_PAUSED, turns == COUNT_TO ? COUNT_FROM : turns);
-}
-
 // ENG 800A4F88 (): the battle's sounds, music and memory go. What that routine kept for the story, a battle has not
 void clear_up(CPU* c) {
     motors_off();
-    pictures::wait_until_drawn(c);
+    pictures::wait_for_picture_memory(c);
     pictures::wait_for_vblank(c);
     pictures::count_from_here();
     sounds::end();
@@ -186,7 +152,6 @@ void battle::play(CPU* c) {
         switch (mem_read32(MATCH_STATE)) {
         case LOADING: load(c); break;
         case PLAYING: take_turn(c); break;
-        case PAUSED: wait_while_paused(c); break;
         default:
             launcher_solo_over();
             clear_up(c);
@@ -207,7 +172,6 @@ void put_pads_of_turn(const GamePads& pads) { memcpy(g_ram + (PAD_ROWS & RAM_MAS
 
 u32 turns_played() { return mem_read32(TURNS); }
 bool match_is_played() { return mem_read32(MATCH_STATE) == PLAYING; }
-bool match_is_on() { return match_is_played() || mem_read32(MATCH_STATE) == PAUSED; }
 bool match_is_left() { return mem_read32(MATCH_STATE) == LEAVING; }
 bool match_is_decided() { return has_ended() || is_over(); }
 

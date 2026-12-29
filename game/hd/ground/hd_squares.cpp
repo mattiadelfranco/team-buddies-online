@@ -3,6 +3,7 @@
 #include "hd_squares.h"
 #include "game/battle/map/ground.h"
 #include "game/battle/map/ground_look.h"
+#include "hd_tiles.h"
 #include "hd_world.h"
 #include "game/hd/scene/scene.h"
 #include "game/renderer/texpack.h"
@@ -99,9 +100,10 @@ HdTexels texels_of(const terrain::SquarePicture& picture) {
 
 // The number of the port's drawing for it, below 0: there is none
 int own_picture_of(const HdSquare& square, const HdTexels& texels) {
+    const bool is_whole = texels.box[2] - texels.box[0] == HD_TILE - 1 && texels.box[3] - texels.box[1] == HD_TILE - 1;
+    if (!is_whole) return -1;
     const Towards light = light_in(square.picture);
-    const int (&box)[4] = texels.box;
-    return hd_picture_of(texels.page, texels.palette, box[0], box[1], box[2], box[3], true, light.across, light.down);
+    return hd_pad_picture_of(hd_tile(hd_tile_of(square.picture)), light.across, light.down);
 }
 
 // The player's folder textures/, or the level's, has a picture for what the game shows there: it wins over the port's drawing

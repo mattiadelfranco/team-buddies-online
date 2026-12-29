@@ -1,4 +1,4 @@
-// words.cpp - the words of a battle, in the player's language: what a level says, the pause menu, the names of things.
+// words.cpp - the words of a battle, in the player's language: what a level says, the names of things.
 //
 // The disc has a file of them for each language, a text on each line, known by how many come before it. A line that begins with
 // # says something to who wrote the file and is not counted, and \n in a text begins a new line on the screen. The game finds a
@@ -16,7 +16,6 @@ namespace {
 
 const u32 OPTIONS = ra(0x8004A9C4u);                 // namespace options
 const u32 WORDS = ra(0x80046B14u);                   // -> the row of addresses
-const u32 PAUSE_PAGE = ra(0x800BC2A4u), PAUSE_ROW = ra(0x800BC2A0u);   // where the pause menu is: u32, and u16
 constexpr u32 FIRST_FILE_OF_WORDS = 13;
 constexpr char REMARK = '#', ESCAPE = '\\', NEW_LINE = '\n', END = '\0';
 
@@ -55,8 +54,6 @@ void write_row(const std::string& words, u32 place, u32 row, u32 count) {
 }  // namespace
 
 void battle::read_words() {
-    mem_write32(PAUSE_PAGE, 0);
-    mem_write16(PAUSE_ROW, 0);
     const u32 file = FIRST_FILE_OF_WORDS + options::language(OPTIONS);
     const u32 place = load_disc_file(file, battle_storage::BELOW);
     const std::vector<u8> bytes = game_file(file);

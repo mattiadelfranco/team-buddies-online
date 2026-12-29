@@ -431,19 +431,13 @@ inline constexpr Field<u16> pad{14};              // which of the 8 pads its pla
 inline constexpr Field<u32> wants_next{16};       // 1: it is to follow the next unit of the team: its player asks, or its own is dying
 inline constexpr Field<u32> wait_steps{20};        // for how many steps it does not go on to another unit again
 inline constexpr Field<u32> buttons{24};           // -> which button of the pad stands for which of the game's own, a u16 each
-inline constexpr Field<u16> panel_y{26};          // of one of its panels: how high it is on the screen
-inline constexpr u32 PANELS = 28, PANEL_BYTES = 64, PANEL_COUNT = 4;   // life and the like, one after the other,
-inline constexpr u32 TEAM_PANEL = 284;            // and one of another kind
+inline constexpr Field<u32> shown_unit{92};       // -> whose life and ammunition it shows, 0 no one's: the last unit it followed
+inline constexpr Field<s16> shown_goal{170};      // out of how many the sensor counts, below 0 it does not say
+inline constexpr Field<u32> shown_sensor{172};    // -> the sensor whose count it shows, a mission's, 0 none
 inline constexpr Field<u32> word_picture{304};    // -> the game's own picture of the big word, 0 none; the second is never there
 inline constexpr Field<u32> second_word_picture{308};
 inline constexpr Field<u8> word{312};             // the big word over it: READY 2, GO 3, won 4, lost 5, time is up 6, a draw 7
 inline constexpr Field<s8> word_steps{313};       // for how many pictures it has been there
-}
-namespace view_panel {                             // one of its panels
-inline constexpr Field<u32> unit{0};              // -> whose life or ammunition it shows, 0 no one's
-inline constexpr Field<s16> wanted{14};           // of a counter: out of how many, below 0 it does not say
-inline constexpr Field<u32> sensor{16};           // -> the sensor whose count it shows, 0 none
-inline constexpr Field<u16> picture{50};          // of what is counted, by its number among the game's pictures of counters
 }
 // What a unit is told to do, by its player's pad or by its mind: a part of the unit (unit::buttons_held and the like), which
 // the game's routines take by itself
@@ -476,10 +470,12 @@ namespace picture {
 inline constexpr u32 SIZE = 124;
 inline constexpr Field<u32> next_command{0};      // where the next command goes that draws something in it,
 inline constexpr Field<u32> commands_used{4};     // and set to 0 with it
-inline constexpr Field<u32> shown{8};             // from here: which part of the picture memory is on the screen
-inline constexpr Field<u16> screen_x{16}, screen_y{18};   // meanwhile, and where on the television
+inline constexpr Field<s16> shown_x{8}, shown_y{10};      // which part of the picture memory is on the screen meanwhile:
+inline constexpr Field<s16> shown_wide{12}, shown_high{14};   // the other picture's
 inline constexpr Field<s16> drawn_x{28}, drawn_y{30};     // where in the picture memory it is drawn
-inline constexpr Field<u32> own_command{56};      // from here: the command that says where in the picture memory it is drawn
+inline constexpr Field<s16> drawn_wide{32}, drawn_high{34};
+inline constexpr Field<u32> own_command{56};      // from here: the command that says where in the picture memory it is drawn,
+inline constexpr Fields<u32> own_words{60, 9};    // word by word
 inline constexpr Field<u32> list{120};            // -> its list of commands
 }
 // The part of the screen that a view has
@@ -1496,7 +1492,7 @@ inline constexpr Field<u8> at{8};                 // the point someone who joine
 inline constexpr Field<u8> goal_at{9};            // and the one that takes it off again
 inline constexpr Field<s16> direction{10};        // 1 or -1: which way round is the shorter, as last asked
 inline constexpr Field<u32> routines{12};         // -> the table of its routines
-enum Routine : u32 { STEP_ROUND = 1, SHORTER_WAY = 2, FOLLOW = 3 };
+enum Routine : u32 { STEP_ROUND = 1 };
 inline constexpr Field<u32> kind{16};
 inline constexpr u32 LOOP = 0, TO_AND_FRO = 1, AT_RANDOM = 2;
 }
@@ -1812,16 +1808,6 @@ inline constexpr u32 DONE = 2;
 inline constexpr u32 ACTS = 4;                    // it does something by itself, instead of making smaller goals
 inline constexpr Field<s16> time{32};             // how many more times it may try; below 0 it is over
 inline constexpr Field<u32> mind{36};             // -> whose goal it is
-inline constexpr u32 ROUTINES = 16;               // its table of the game's routines, and their numbers there
-enum Routine : u32 {
-    DESTROY = 1,
-    ACT = 2,                                      // does a bit of it; 0: it can't be done
-    BEGIN_TO_ACT = 3,                             // what it does before the first bit
-    IS_DONE = 4, IS_POSSIBLE = 5, IS_STUCK = 6,
-    GET_FREE = 7,                                 // tries to, when it is stuck; 0: it gives up
-    START = 8, STEP = 9,                          // what the mind calls: ai_goals.cpp
-    FINISH = 10                                   // the goal is over: done or not
-};
 }
 
 namespace order_row { // an order: a row of the disc's ACTION table

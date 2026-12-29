@@ -238,7 +238,7 @@ void unit_hands_overhead(u32 buddy);
 constexpr u32 BASES_ONLY = 0x400;                    // of the scenery only the bases; with KIND_SCENERY's own bit it says nothing
 struct TargetSearch {
     u32 seeker;
-    u32 most, near;                                  // how far it looks; and so near, the direction does not matter
+    u32 most, nearby;                                 // how far it looks; and so near, the direction does not matter
     s32 half_angle;                                  // how far to each side of its facing
     u32 kinds;                                       // a bit for each kind of thing, and BASES_ONLY
     u32 own_pad;                                     // given one: no crate that stands on it, no one of the own team, no other pad

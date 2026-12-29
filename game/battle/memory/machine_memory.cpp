@@ -41,9 +41,6 @@ Range by_the_game() {
 constexpr u32 STACK_BYTES = 0x10000;
 constexpr Range STACK_AND_PORT = {PORT_RAM - STACK_BYTES, 0x80000000u + RAM_BYTES};
 
-// The panels of a view count up to the numbers they show, and the picture does it
-Range counted_by_picture(u32 a_view) { return {a_view + view::PANELS, view::word_picture.at(a_view)}; }
-
 // The drawing commands of both pictures, one after the other, in the space the game took for them when the battle was loaded
 Range drawing_commands() {
     const u32 FIRST = ra(0x80043D00u), BYTES_OF_ONE = ra(0x80049084u), PICTURES = 2;
@@ -73,7 +70,6 @@ void add_notes_in_models(std::vector<Range>& ranges) {
 std::vector<Range> machine_ranges() {
     std::vector<Range> ranges(std::begin(MACHINE), std::end(MACHINE));
     ranges.push_back(drawing_commands());
-    for (u32 i = 0; i < setup::views(MATCH_SETUP); i++) ranges.push_back(counted_by_picture(view_at(i)));
     for (u32 i = 0; i < crates_most(); i++) ranges.push_back(place_of(crate::parachute_y, crates_at() + i * crate::SIZE));
     add_notes_in_models(ranges);
     std::sort(ranges.begin(), ranges.end(), [](const Range& a, const Range& b) { return a.from < b.from; });

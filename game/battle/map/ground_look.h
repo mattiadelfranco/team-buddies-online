@@ -27,5 +27,6 @@ inline bool operator==(const SquareLook& a, const SquareLook& b) {
 SquareLook look_of(Cell of);
 SquarePicture picture_of(Cell of);                     // these two alone
 SquareLight light_of(Cell of);
+SquarePicture picture_in(u32 square);                  // of a ground_square
 
 } // namespace terrain

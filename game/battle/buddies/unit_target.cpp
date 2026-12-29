@@ -91,7 +91,7 @@ u32 best_target(CPU* c, TargetSearch search) {
     const std::vector<u32> sectors = physics::sectors_within(shots::vector_at(thing::x.at(search.seeker)), (s32)search.most, MOST_SECTORS);
 
     const s32 seekers_radius = kind_of(c, search.seeker) == KIND_UNIT ? (s32)body_radius(search.seeker) : 0;
-    const unit_sight::Sight sight = unit_sight::sight_of(search.seeker, seekers_radius, search.most, search.near, search.half_angle);
+    const unit_sight::Sight sight = unit_sight::sight_of(search.seeker, seekers_radius, search.most, search.nearby, search.half_angle);
     u32 best = 0;
     s32 best_distance = unit_sight::OUT_OF_SIGHT;
     for (u32 list = 0; search.kinds >> list; list++) {

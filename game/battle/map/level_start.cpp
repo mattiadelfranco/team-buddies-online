@@ -75,7 +75,7 @@ void read_common(CPU* c, u32 map) {
         if (const u32 part = part_named(file, "POWERUP.BIN")) read_powerups(part);
         read_part(c, file, "PERCEPT.BIN", READ_SENSES);
         if (const u32 part = part_named(file, "ATTITUDE.BIN"))
-            ai::load_senses_of_time(c, part, setup::players(MATCH_SETUP) ? map : ATTITUDES_WITHOUT_PLAYERS);
+            ai::load_senses_of_time(part, setup::players(MATCH_SETUP) ? map : ATTITUDES_WITHOUT_PLAYERS);
         call_game(c, SENSES_ARE_READ);
         read_part(c, file, "ACTION.BIN", READ_ORDERS);
         if (const u32 part = part_named(file, "STATICS.BIN")) scenery_ours::read_types(part);

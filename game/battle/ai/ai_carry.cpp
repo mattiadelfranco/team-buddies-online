@@ -52,6 +52,17 @@ struct Task {
 bool in_air(u32 buddy) { return (unit::body_flags(buddy) & unit::IN_AIR) != 0; }
 bool is_carried(u32 what) { return (crate::state(what) & crate::CARRIED) != 0; }
 
+struct Carry final : Goal {
+    using Goal::Goal;
+    void begin(CPU* c, u32 made, u32 order, u32 of_mind) const override;
+    bool is_possible(const Job& job) const override;
+    bool is_done(const Job& job) const override;
+    bool begin_to_act(const Job& job) const override;
+    bool act(const Job& job) const override;
+    bool is_stuck(const Job& job) const override;
+    bool get_free(const Job& job) const override;
+};
+
 // ------------------------------------------------------------------ into smaller goals
 // It stands on the crate it wants, or so near that it has no room to turn to it
 bool is_on_crate(const Task& task) {
@@ -99,7 +110,8 @@ void go_for_crate(const Task& task) {
 }
 
 // GAME 800D4AFC: what it does before the first bit
-void begin_to_act(const Task& task) {
+bool Carry::begin_to_act(const Job& job) const {
+    const Task task{job.c, job.of_goal};
     switch (task.order()) {
     case GO_FOR_CRATE: go_for_crate(task); break;
     case STEP_OFF_PAD: go_beside_pad(task.c, task.of_goal, task.buddy); break;
@@ -114,6 +126,7 @@ void begin_to_act(const Task& task) {
         break;
     default: goal_started(task.of_goal);
     }
+    return true;
 }
 
 // ------------------------------------------------------------------ a bit of it
@@ -141,7 +154,7 @@ void jump_and_throw(const Task& task, bool towards_its_point) {
 }
 
 // GAME 800D4E5C. The orders that are done with one press, or need none, are over right away.
-void act(const Task& task) {
+void do_a_bit(const Task& task) {
     const u32 USE_OR_UNLOAD = unit::vehicle(task.buddy) ? UNLOAD_BUTTON : (u32)unit::USE_BUTTON;
     switch (task.order()) {
     case CHOOSE_SQUARE:
@@ -167,6 +180,8 @@ void act(const Task& task) {
     goal_finish_well(task.c, task.of_goal);
 }
 
+bool Carry::act(const Job& job) const { return always_done(Task{job.c, job.of_goal}, do_a_bit); }
+
 // ------------------------------------------------------------------ whether it is done, and can be
 bool has_empty_hands(u32 buddy) {
     const u32 its_vehicle = unit::vehicle(buddy);
@@ -188,7 +203,8 @@ bool has_taken_crate(const Task& task) {
 }
 
 // GAME 800D5134: the other orders end by themselves
-u32 is_done(const Task& task) {
+bool Carry::is_done(const Job& job) const {
+    const Task task{job.c, job.of_goal};
     switch (task.order()) {
     case PUT_DOWN: return has_put_down(task);
     case TAKE_CRATE: return has_taken_crate(task);
@@ -206,7 +222,8 @@ bool can_take_crate(const Task& task) {
 }
 
 // GAME 800D5408
-u32 is_possible(const Task& task) {
+bool Carry::is_possible(const Job& job) const {
+    const Task task{job.c, job.of_goal};
     const u32 square = mind::pad_square(task.of_mind);
     const u32 its_vehicle = unit::vehicle(task.buddy);
     switch (task.order()) {
@@ -214,7 +231,7 @@ u32 is_possible(const Task& task) {
     case PUT_DOWN: return square != NO_SQUARE && stands_at_square(task.c, task.buddy, square);
     case TAKE_CRATE: return can_take_crate(task);
     case THROW_AT_CRATE: return !unit::carries(task.buddy);
-    case EMPTY_ITS_HANDS: return its_vehicle ? vehicle::crates(its_vehicle) : true;
+    case EMPTY_ITS_HANDS: return !its_vehicle || vehicle::crates(its_vehicle) != 0;
     case GO_TO_SQUARE: return square != NO_SQUARE;
     default: return true;
     }
@@ -223,7 +240,8 @@ u32 is_possible(const Task& task) {
 // ------------------------------------------------------------------ when it gets nowhere
 // GAME 800D5304: whether it gets nowhere. Each thought takes 1 off the goal's time (ai_goals.cpp): while it is stuck that is
 // given back, while it gets on another goes.
-bool is_stuck(const Task& task) {
+bool Carry::is_stuck(const Job& job) const {
+    const Task task{job.c, job.of_goal};
     mind::stuck.set(task.of_mind, mind::stuck(task.of_mind) + 1);
     const s16 left = goal::time(task.of_goal);
     switch (task.order()) {
@@ -245,7 +263,8 @@ void walk_away_from(u32 buddy, u32 place) {
 }
 
 // GAME 800D556C: 0 when it gives up. In front of the pad it takes a step back, looking at it.
-u32 get_free(const Task& task) {
+bool Carry::get_free(const Job& job) const {
+    const Task task{job.c, job.of_goal};
     const s32 STEPS_BACK_FROM = 4, GIVES_UP_AT = 13;
     const s32 stuck = (s32)mind::stuck(task.of_mind);
     if (task.order() == WALK_UP_TO_CRATE && touches(task.c, task.buddy, task.its_crate)) {
@@ -272,20 +291,22 @@ s16 time_for(u32 order) {
     }
 }
 
+// GAME 800D4A68
+void Carry::begin(CPU*, u32 made, u32 order, u32 of_mind) const { goal_begin_with_time(made, order, of_mind, time_for); }
+
 } // namespace
 
-// GAME 800D4A68
-void carry_begin(CPU*, u32 made, u32 order, u32 of_mind) { goal_begin_with_time(made, order, of_mind, time_for); }
+const Goal& CARRY = Carry{ra(0x800C4F9Cu)};
 
 } // namespace ai
 
 // ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-void ai_carry_begin(CPU* c) { carry_begin(c, c->r[4], c->r[5], c->r[6]); }                 // GAME 800D4A68
-u32 ai_carry_begin_to_act(CPU* c) { return always_done(Task{c, c->r[4]}, begin_to_act); }  // GAME 800D4AFC
-u32 ai_carry_act(CPU* c) { return always_done(Task{c, c->r[4]}, act); }                    // GAME 800D4E5C
-u32 ai_carry_is_done(CPU* c) { return is_done({c, c->r[4]}); }                             // GAME 800D5134
-u32 ai_carry_is_possible(CPU* c) { return is_possible({c, c->r[4]}); }                     // GAME 800D5408
-u32 ai_carry_is_stuck(CPU* c) { return is_stuck({c, c->r[4]}); }                           // GAME 800D5304
-u32 ai_carry_get_free(CPU* c) { return get_free({c, c->r[4]}); }                           // GAME 800D556C
+void ai_carry_begin(CPU* c) { CARRY.begin(c, c->r[4], c->r[5], c->r[6]); }      // GAME 800D4A68
+u32 ai_carry_begin_to_act(CPU* c) { return CARRY.begin_to_act({c, c->r[4]}); }  // GAME 800D4AFC
+u32 ai_carry_act(CPU* c) { return CARRY.act({c, c->r[4]}); }                    // GAME 800D4E5C
+u32 ai_carry_is_done(CPU* c) { return CARRY.is_done({c, c->r[4]}); }            // GAME 800D5134
+u32 ai_carry_is_possible(CPU* c) { return CARRY.is_possible({c, c->r[4]}); }    // GAME 800D5408
+u32 ai_carry_is_stuck(CPU* c) { return CARRY.is_stuck({c, c->r[4]}); }          // GAME 800D5304
+u32 ai_carry_get_free(CPU* c) { return CARRY.get_free({c, c->r[4]}); }          // GAME 800D556C

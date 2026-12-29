@@ -78,6 +78,7 @@ const FpsOverlay* notice_overlay(int window_w, int window_h); // nullptr while t
 // Online and in the launcher's battle against the computer it is this player's alone and the battle goes on; in the
 // other battles the game waits while it is open.
 void online_pause_input();                                       // every frame, before netplay_sync: the local pad
+void online_pause_pads();                                        // every frame, after it: the menu opens when a player's pad is missing
 const FpsOverlay* online_pause_overlay(int window_w, int window_h); // the menu, or the menu button; nullptr: neither
 bool online_pause_open();                                        // the menu is open
 bool battle_over();                                              // the battle has ended, its last screen is up

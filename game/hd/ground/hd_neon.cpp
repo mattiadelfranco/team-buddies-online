@@ -3,6 +3,7 @@
 // they are made: one smooth ground with fine lines of light over it, borders in several colours with round corners. The colours are the game's
 // own, read from its pictures; the borders are lines across the whole map, so that a glow goes round its corners.
 #include "hd_paint.h"
+#include "hd_tiles.h"
 #include <cstring>
 #include <map>
 
@@ -87,32 +88,20 @@ void to_line(V2 q, const Seg& s, Near& o) {
 
 // the pictures, their colours, and the glows found in those with a border along one side
 bool read(u32 tiles) {
-    static const u32 AT[4] = {8, 12, 0, 4};
-    struct Raw { u8 t[64][64]; Rgb pal[16]; char kind; };
-    std::map<std::pair<u32, u32>, Raw> raws;
-    const u16* vr = gpu_vram();
-    static std::pair<u32, u32> key[MAXN][MAXN];
+    struct Raw { HdTile tile; Rgb pal[16]; char kind; };
+    std::map<HdTileNumber, Raw> raws;
+    static HdTileNumber key[MAXN][MAXN];
     int known = 0, pads = 0, empty = 0;
     for (int i = 0; i < N * N; i++) {
-        const u32 at = tiles + (u32)i * 16;
-        const u16 clut = mem_read16(at + 2), page = mem_read16(at + 6);
-        int u0 = 255, v0 = 255;
-        for (int c = 0; c < 4; c++) {
-            const u16 uv = mem_read16(at + AT[c]);
-            u0 = std::min(u0, uv & 255); v0 = std::min(v0, uv >> 8);
-            s_turn[i / N][i % N][c] = (u8)(((uv & 63) > 31) + 2 * ((uv >> 8 & 63) > 31));
-        }
-        const int px = (page & 15) * 64 + (u0 >> 6) * 16, py = (page >> 4 & 1) * 256 + (v0 & 192);
-        key[i / N][i % N] = {(u32)py << 16 | (u32)px, clut};
-        auto [it, fresh] = raws.try_emplace(key[i / N][i % N]);
+        const HdTileShown shown = hd_tile_shown(tiles, (u32)i);
+        std::copy(shown.turn.begin(), shown.turn.end(), s_turn[i / N][i % N]);
+        key[i / N][i % N] = shown.number;
+        auto [it, fresh] = raws.try_emplace(shown.number);
         Raw& r = it->second;
         if (fresh) {
-            u64 h = 0xCBF29CE484222325ull;
-            for (int v = 0; v < 64; v++) for (int u = 0; u < 64; u++) {
-                r.t[v][u] = vr[((py + v) & 511) * 1024 + ((px + u / 4) & 1023)] >> ((u & 3) * 4) & 15;
-                h = (h ^ r.t[v][u]) * 0x100000001B3ull;
-            }
-            for (int k = 0; k < 16; k++) { const u16 c = vr[(clut >> 6 & 511) * 1024 + (((clut & 63) * 16 + k) & 1023)]; r.pal[k] = {(c & 31) * 8.f, (c >> 5 & 31) * 8.f, (c >> 10 & 31) * 8.f}; }
+            r.tile = hd_tile(shown.number);
+            const u64 h = hd_tile_hash(r.tile);
+            for (int k = 0; k < 16; k++) { const u16 c = r.tile.colours[(size_t)k]; r.pal[k] = {(c & 31) * 8.f, (c >> 5 & 31) * 8.f, (c >> 10 & 31) * 8.f}; }
             r.kind = 0;
             for (const Kind& k : k_kinds) if (k.hash == h) r.kind = k.shape;
         }
@@ -122,7 +111,7 @@ bool read(u32 tiles) {
 
     auto mean = [](const Raw& r, int u0, int u1, int v0, int v1) {
         Rgb c = {};
-        for (int v = v0; v < v1; v++) for (int u = u0; u < u1; u++) { const Rgb& k = r.pal[r.t[v][u]]; c.r += k.r; c.g += k.g; c.b += k.b; }
+        for (int v = v0; v < v1; v++) for (int u = u0; u < u1; u++) { const Rgb& k = r.pal[r.tile.dots[(size_t)v][(size_t)u]]; c.r += k.r; c.g += k.g; c.b += k.b; }
         return mul(c, 1.f / ((u1 - u0) * (v1 - v0)));
     };
     s_glows.clear();
@@ -145,7 +134,7 @@ bool read(u32 tiles) {
         s.kind = r.kind;
         auto most = [&](auto in) { // the colour there is most of: that between the lines
             int n[16] = {};
-            for (int v = 0; v < 64; v++) for (int u = 0; u < 64; u++) if (in(u, v)) n[r.t[v][u]]++;
+            for (int v = 0; v < 64; v++) for (int u = 0; u < 64; u++) if (in(u, v)) n[r.tile.dots[(size_t)v][(size_t)u]]++;
             return r.pal[std::max_element(n, n + 16) - n];
         };
         s.side[0] = s.side[1] = r.kind == '1' ? most([](int u, int v) { return u - v > 30; }) : r.kind == '2' ? most([](int, int v) { return v < 14; })
@@ -154,7 +143,7 @@ bool read(u32 tiles) {
         if (r.kind && !std::strchr("NFG", r.kind)) for (int k = 0; k < 2; k++) s.glow[k] = glow_of(s.side[k]);
         if (r.kind == 'N' || r.kind == 'H') {
             bool in[16] = {};
-            for (int v = 0; v < 64; v++) for (int u = 0; u < 64; u++) if (r.kind == 'N' || u + v > 70) in[r.t[v][u]] = true;
+            for (int v = 0; v < 64; v++) for (int u = 0; u < 64; u++) if (r.kind == 'N' || u + v > 70) in[r.tile.dots[(size_t)v][(size_t)u]] = true;
             for (int k = 0; k < 16; k++) if (in[k]) s.water.push_back(r.pal[k]);
             std::sort(s.water.begin(), s.water.end(), [](Rgb a, Rgb b) { return a.r + a.g + a.b < b.r + b.g + b.b; });
         }

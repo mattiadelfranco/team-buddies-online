@@ -1,8 +1,6 @@
 // ai_goals.cpp - a goal's life: its memory, its place in the tree, its start, each step of it and its end (ai.h).
 //
-// The game has some forty sorts of goals. Each has a table of routines of its own, with the same ten in it
-// (goal::Routine); those that a sort has no need to do in its own way are here. The routines of a goal are always called
-// through that table, as the game does, because the goal may be of any sort.
+// There are some fifty types of goals (goals.h). What a type has no need to do in its own way is here.
 #include "game/battle/memory/battle_storage.h"
 #include "ai.h"
 
@@ -17,8 +15,6 @@ constexpr u32 PLACE_AT_HAND = ra(0x80119AE4u);      // u16: the place taken or l
 constexpr Field<u32> LIST_TABLES[] = {Field<u32>{12}, Field<u32>{16}, Field<u32>{20}};   // what lay_out_list lays out
 
 constexpr u32 ORDERS = ra(0x80119ADCu);             // -> the rows of the ACTION table
-constexpr u32 PLAIN_GOAL_METHODS = ra(0x800C4C5Cu); // the tables of a goal of no sort, and of what the game derives it from
-constexpr u32 NODE_METHODS = ra(0x80051954u);
 
 // GAME 800CEDC0: the program begins, and the list has no tables yet
 void clear_list() {
@@ -45,7 +41,7 @@ bool goals_take_memory() {
 // GAME 800CEEB4, and GAME 800D1DA4 and 800D1EA4, the same for two sorts: a goal is no more
 void goal_destroy(u32 gone, bool free_memory) {
     mem_write16(PLACE_AT_HAND, goal::place(gone));
-    goal::routines.set(gone, NODE_METHODS);
+    goal::routines.set(gone, NO_GOAL.mark);
     goal::older.set(gone, goal::LET_GO);
     goal::newer.set(gone, goal::LET_GO);
     goal::child.set(gone, goal::LET_GO);
@@ -81,38 +77,40 @@ bool give_up(u32 of_mind) {
     return false;
 }
 
+} // namespace
+
 // GAME 800D0260: the goal is to be started; false when it can't be. It may turn out to be done already.
-bool start(CPU* c, u32 one) {
-    if (!goal_method(c, one, goal::IS_POSSIBLE)) return give_up(goal::mind(one));
-    if (goal_method(c, one, goal::IS_DONE)) {
+bool goal_start(CPU* c, u32 one) {
+    const Goal& type = type_of(one);
+    if (!type.is_possible({c, one})) return give_up(goal::mind(one));
+    if (type.is_done({c, one})) {
         release_pad(goal::mind(one));
-        return goal_finish_well(c, one);
+        return type.finish({c, one}, true);
     }
-    if (goal::flags(one) & goal::ACTS) return goal_method(c, one, goal::BEGIN_TO_ACT) != 0;
+    if (goal::flags(one) & goal::ACTS) return type.begin_to_act({c, one});
     return make_parts(c, one);
 }
 
 // GAME 800D034C: one thought's worth of a goal that acts; false when it is given up: it is no longer possible, it has taken
 // too long, or its unit has pushed against something for a while and can't get free
-bool step(CPU* c, u32 one) {
+bool goal_step(CPU* c, u32 one) {
     const s32 STUCK_AFTER = 5; // thoughts
     const u32 of_mind = goal::mind(one);
     release_pad(of_mind);
     goal::time.set(one, (s16)(goal::time(one) - 1));
-    if (!goal_method(c, one, goal::IS_POSSIBLE)) return give_up(goal::mind(one));
-    if (goal_method(c, one, goal::IS_DONE)) {
+    const Goal& type = type_of(one);
+    if (!type.is_possible({c, one})) return give_up(goal::mind(one));
+    if (type.is_done({c, one})) {
         release_pad(goal::mind(one));
-        return goal_finish_well(c, one);
+        return type.finish({c, one}, true);
     }
     if (goal::time(one) < 0) return give_up(goal::mind(one));
-    if (goal_method(c, one, goal::IS_STUCK) && (s32)mind::stuck(goal::mind(one)) >= STUCK_AFTER) {
-        if (goal_method(c, one, goal::GET_FREE)) return true;
+    if (type.is_stuck({c, one}) && (s32)mind::stuck(goal::mind(one)) >= STUCK_AFTER) {
+        if (type.get_free({c, one})) return true;
         return give_up(goal::mind(one));
     }
-    return goal_method(c, one, goal::ACT) != 0;
+    return type.act({c, one});
 }
-
-} // namespace
 
 // GAME 800D12D0: a goal is over, `well` or not, and what hangs together with it may be over too. The last of its
 // brothers takes the parent along. With older ones still waiting, the parent is asked whether that was enough for it;
@@ -123,16 +121,16 @@ bool goal_finish(CPU* c, u32 one, bool well) {
     const u32 parent = parent_of(one);
     const u32 waiting = goal::older(one);
     if (!parent) return true;
-    if (!waiting) return goal_method(c, parent, goal::FINISH, well) != 0;
+    if (!waiting) return goal_over(c, parent, well);
     if (goal::flags(parent) & goal::DONE) {
         goal_finish_well(c, waiting);
         return true;
     }
-    if (!goal_method(c, parent, goal::IS_POSSIBLE)) return false;
-    if (goal_method(c, parent, goal::IS_DONE)) {
+    if (!type_of(parent).is_possible({c, parent})) return false;
+    if (type_of(parent).is_done({c, parent})) {
         mark_done(parent);
-        goal_method(c, waiting, goal::FINISH, well);
-        goal_method(c, parent, goal::FINISH, well);
+        goal_over(c, waiting, well);
+        goal_over(c, parent, well);
     }
     return true;
 }
@@ -195,36 +193,11 @@ bool goal_get_free(CPU* c, u32 one) {
 
 namespace {
 
-// ------------------------------------------------------------------ two sorts of goals with nothing else to them
-// GAME 800D1DF4: writes down when the order was carried out: a sense asks how long ago that was (ai_questions.cpp)
-u32 note_the_time(CPU* c, u32 one) {
-    const u32 FIRST_ORDER = 6, SECOND_ORDER = 7, THIRD_ORDER = 8;
-    const u32 of_mind = goal::mind(one);
-    switch (order_row::number(goal::order_row(one))) {
-    case FIRST_ORDER: mind::time_28.set(of_mind, now()); break;
-    case SECOND_ORDER: mind::time_32.set(of_mind, now()); break;
-    case THIRD_ORDER: mind::time_36.set(of_mind, now()); break;
-    }
-    return goal_finish_well(c, one);
-}
-
 // GAME 800CEF1C
 u32 construct_and_begin(u32 made, u32 order, u32 of_mind) {
     goal_construct(made);
     goal_begin(made, order, of_mind);
     return made;
-}
-
-// GAME 800CEF90: from now on it acts
-bool begin_to_act(u32 one) {
-    goal_started(one);
-    return true;
-}
-
-// GAME 800D1EFC: the root goal never does: it always waits, so that a mind goes on through it
-bool root_begins_to_act(u32 root) {
-    goal_to_start_again(root);
-    return false;
 }
 
 } // namespace
@@ -242,12 +215,12 @@ u32 goal_construct(u32 made) {
     goal::newer.set(made, 0);
     goal::child.set(made, 0);
     goal::parent.set(made, 0);
-    goal::routines.set(made, PLAIN_GOAL_METHODS);
+    goal::routines.set(made, PLAIN.mark);
     goal::place.set(made, mem_read16(PLACE_AT_HAND));
     return made;
 }
 
-// GAME 800CEE08: tells it its order and whose it is
+// GAME 800CEE08
 void goal_begin(u32 made, u32 order, u32 of_mind) {
     const s16 USUAL_TIME = 6;
     const u32 row = mem_read32(ORDERS) + order_row::SIZE * order;
@@ -327,8 +300,7 @@ s32 goals_depth(u32 from) {
 }
 
 // ENG 800544B0: destroys all below a goal, each after those that hang from it and those older than it
-void goals_let_go(CPU* c, u32 below) {
-    const u32 AND_FREE_IT = 3;
+void goals_let_go(u32 below) {
     u32 one = goal::child(below);
     if (!one) return;
     while (one != below) {
@@ -340,35 +312,85 @@ void goals_let_go(CPU* c, u32 below) {
             next = goal::parent(one);
             goal::child.set(next, 0);
         }
-        goal_method(c, one, goal::DESTROY, AND_FREE_IT);
+        goal_destroy(one, true);
         one = next;
     }
 }
+
+// ------------------------------------------------------------------ the types with nothing else to them
+void Goal::begin(CPU*, u32 made, u32 order, u32 of_mind) const { goal_begin(made, order, of_mind); }
+
+// GAME 800CEF90: from now on it acts
+bool Goal::begin_to_act(const Job& job) const {
+    goal_started(job.of_goal);
+    return true;
+}
+
+bool Goal::get_free(const Job& job) const { return goal_get_free(job.c, job.of_goal); }
+bool Goal::finish(const Job& job, bool well) const { return goal_finish(job.c, job.of_goal, well); }
+
+namespace {
+
+// GAME 800D1EFC: the root goal never does anything: it always waits, so that a mind goes on through it
+struct Root final : Goal {
+    using Goal::Goal;
+    bool act(const Job&) const override { return false; }
+    bool begin_to_act(const Job& job) const override {
+        goal_to_start_again(job.of_goal);
+        return false;
+    }
+};
+
+// GAME 800D1DF4: writes down when the order was carried out: a sense asks how long ago that was (ai_questions.cpp)
+void note_the_time(const Job& job) {
+    const u32 FIRST_ORDER = 6, SECOND_ORDER = 7, THIRD_ORDER = 8;
+    switch (job.order()) {
+    case FIRST_ORDER: return mind::time_28.set(job.of_mind, now());
+    case SECOND_ORDER: return mind::time_32.set(job.of_mind, now());
+    case THIRD_ORDER: return mind::time_36.set(job.of_mind, now());
+    }
+}
+
+struct NoGoal final : Goal {
+    using Goal::Goal;
+    bool is_possible(const Job&) const override { return false; }
+    bool begin_to_act(const Job&) const override { return false; }
+    bool act(const Job&) const override { return false; }
+    bool get_free(const Job&) const override { return false; }
+    bool finish(const Job&, bool) const override { return false; }
+};
+
+} // namespace
+
+const Goal& PLAIN = Goal{ra(0x800C4C5Cu)};
+const Goal& ROOT = Root{ra(0x800C4B9Cu)};
+const Goal& NOTE_THE_TIME = OneDeed<note_the_time>{ra(0x800C4BFCu)};
+const Goal& NO_GOAL = NoGoal{ra(0x80051954u)};
 
 } // namespace ai
 
 // ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-u32 ai_goals_make_list(CPU*) { return goals_make_list(); }                                           // GAME 800CEC94
-u32 ai_goals_take_battle_memory(CPU*) { return goals_take_memory(); }                                // GAME 800CECBC
-void ai_goals_clear_list(CPU*) { clear_list(); }                                                     // GAME 800CEDC0
-u32 ai_goal_take_memory(CPU*) { return goal_take_memory(); }                                         // GAME 800CED34
-void ai_goal_begin(CPU* c) { goal_begin(c->r[4], c->r[5], c->r[6]); }                                // GAME 800CEE08
-u32 ai_goal_construct(CPU* c) { return goal_construct(c->r[4]); }                                    // GAME 800CEE74
-void ai_goal_destroy(CPU* c) { goal_destroy(c->r[4], lists::frees_memory(c->r[5])); }                // GAME 800CEEB4, ... (every sort)
-u32 ai_goal_construct_and_begin(CPU* c) { return construct_and_begin(c->r[4], c->r[5], c->r[6]); }   // GAME 800CEF1C
-u32 ai_goal_begin_to_act(CPU* c) { return begin_to_act(c->r[4]); }                                   // GAME 800CEF90
-u32 ai_goal_start(CPU* c) { return start(c, c->r[4]); }                                              // GAME 800D0260
-u32 ai_goal_step(CPU* c) { return step(c, c->r[4]); }                                                // GAME 800D034C
-u32 ai_goal_make_parts(CPU* c) { return make_parts(c, c->r[4]); }                                    // GAME 800D04AC
-u32 ai_goal_get_free(CPU* c) { return goal_get_free(c, c->r[4]); }                                   // GAME 800D0528
-u32 ai_goal_to_start(CPU* c) { return goal_to_start(c->r[4]); }                                      // GAME 800D06EC
-u32 ai_goal_acting(CPU* c) { return goal_acting(c->r[4]); }                                          // GAME 800D0774
-u32 ai_goal_finish(CPU* c) { return goal_finish(c, c->r[4], c->r[5] != 0); }                         // GAME 800D12D0
-u32 ai_goal_note_the_time(CPU* c) { return note_the_time(c, c->r[4]); }                              // GAME 800D1DF4
-u32 ai_goal_root_begin_to_act(CPU* c) { return root_begins_to_act(c->r[4]); }                        // GAME 800D1EFC
-u32 ai_goal_act_nothing(CPU* c) { return goal_finish_well(c, c->r[4]); }                             // GAME 800D9748
+u32 ai_goals_make_list(CPU*) { return goals_make_list(); }                                          // GAME 800CEC94
+u32 ai_goals_take_battle_memory(CPU*) { return goals_take_memory(); }                               // GAME 800CECBC
+void ai_goals_clear_list(CPU*) { clear_list(); }                                                    // GAME 800CEDC0
+u32 ai_goal_take_memory(CPU*) { return goal_take_memory(); }                                        // GAME 800CED34
+void ai_goal_begin(CPU* c) { goal_begin(c->r[4], c->r[5], c->r[6]); }                               // GAME 800CEE08
+u32 ai_goal_construct(CPU* c) { return goal_construct(c->r[4]); }                                   // GAME 800CEE74
+void ai_goal_destroy(CPU* c) { goal_destroy(c->r[4], lists::frees_memory(c->r[5])); }               // GAME 800CEEB4, ... (every sort)
+u32 ai_goal_construct_and_begin(CPU* c) { return construct_and_begin(c->r[4], c->r[5], c->r[6]); }  // GAME 800CEF1C
+u32 ai_goal_begin_to_act(CPU* c) { return PLAIN.begin_to_act({c, c->r[4]}); }                       // GAME 800CEF90
+u32 ai_goal_start(CPU* c) { return goal_start(c, c->r[4]); }                                        // GAME 800D0260
+u32 ai_goal_step(CPU* c) { return goal_step(c, c->r[4]); }                                          // GAME 800D034C
+u32 ai_goal_make_parts(CPU* c) { return make_parts(c, c->r[4]); }                                   // GAME 800D04AC
+u32 ai_goal_get_free(CPU* c) { return goal_get_free(c, c->r[4]); }                                  // GAME 800D0528
+u32 ai_goal_to_start(CPU* c) { return goal_to_start(c->r[4]); }                                     // GAME 800D06EC
+u32 ai_goal_acting(CPU* c) { return goal_acting(c->r[4]); }                                         // GAME 800D0774
+u32 ai_goal_finish(CPU* c) { return goal_finish(c, c->r[4], c->r[5] != 0); }                        // GAME 800D12D0
+u32 ai_goal_note_the_time(CPU* c) { return NOTE_THE_TIME.act({c, c->r[4]}); }                       // GAME 800D1DF4
+u32 ai_goal_root_begin_to_act(CPU* c) { return ROOT.begin_to_act({c, c->r[4]}); }                   // GAME 800D1EFC
+u32 ai_goal_act_nothing(CPU* c) { return goal_finish_well(c, c->r[4]); }                            // GAME 800D9748
 
 // What a goal of no sort in particular answers: that it is never stuck (GAME 800CEF78), never done before it is told so (800CEF88),
 // and that the root goal has nothing to do (800D1EF4); that it is always possible (800CEF80) and did its bit (800CEFA8)

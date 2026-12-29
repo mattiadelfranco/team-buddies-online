@@ -6,6 +6,7 @@
 #include "team_palettes.h"
 #include "ground.h"
 #include "scenery.h"
+#include "game/battle/pictures/thing_pictures.h"
 #include "shared/team_colours.h"
 #include <array>
 #include <vector>
@@ -19,7 +20,7 @@ using scenery_ours::has;
 // For each picture the number of its first palette and that of the first of the port's
 const u32 MADE = PORT_RAM + 0x61400;
 constexpr u32 MOST_MADE = 16, OF_PORT = team_colours::COLOURS - team_colours::FIRST_OF_PORT;
-constexpr u32 NEXT_PALETTE = 64;                       // from one to the one below it, in their numbers
+constexpr u32 NEXT_PALETTE = thing_pictures::NEXT_ROW; // from one to the one below it, in their numbers
 
 inline u32 made_count() { return mem_read32(MADE); }
 inline u32 made_at(u32 place) { return MADE + 4 + 4 * place; }
@@ -33,8 +34,8 @@ u32 made_for(u32 first) {
 }
 
 // ---------------------------------------------------------------- how one is made
-constexpr u32 IN_PALETTE = 16;
-using Palette = std::array<u16, IN_PALETTE>;           // 5 bits each of red, green and blue, red lowest, and one that says how it is mixed
+constexpr u32 IN_PALETTE = thing_pictures::IN_ROW;
+using Palette = thing_pictures::Row;                   // 5 bits each of red, green and blue, red lowest, and one that says how it is mixed
 constexpr u16 MIXED = 0x8000;
 
 struct Shade { int part[3]; };                         // red, green and blue, 0 to 255
@@ -44,14 +45,6 @@ Shade shade_of(u16 colour) {
     return {{whole(colour), whole(colour >> 5), whole(colour >> 10)}};
 }
 Shade shade_of(u32 plain) { return {{team_colours::red(plain), team_colours::green(plain), team_colours::blue(plain)}}; }
-
-Palette palette_at(u32 number) {
-    constexpr u32 LINE = 1024, X_UNIT = 16;
-    const u16* from = gpu_vram_shared() + (number / NEXT_PALETTE) * LINE + number % NEXT_PALETTE * X_UNIT;
-    Palette palette;
-    std::copy_n(from, IN_PALETTE, palette.begin());
-    return palette;
-}
 
 // The team's colour as dark as the blue one is in `blue`, or as pale
 u16 as_in_blue(u16 blue, const Shade& team) {
@@ -69,10 +62,10 @@ u16 as_in_blue(u16 blue, const Shade& team) {
 }
 
 Palette in_port_colour(u32 first, const team_colours::TeamColour& its) {
-    const Palette blue = palette_at(first);
+    const Palette blue = thing_pictures::row(first);
     std::array<bool, IN_PALETTE> is_teams = {};
     for (u32 colour = 1; colour < team_colours::DISC_COLOURS; colour++) {
-        const Palette other = palette_at(first + colour * NEXT_PALETTE);
+        const Palette other = thing_pictures::row(first + colour * NEXT_PALETTE);
         for (u32 i = 0; i < IN_PALETTE; i++) is_teams[i] |= other[i] != blue[i];
     }
     Palette made = blue;
@@ -112,6 +105,7 @@ void make_for(CPU* c, u32 first) {
     for (u32 i = 0; i < OF_PORT; i++) {
         const Palette palette = in_port_colour(first, team_colours::of(team_colours::FIRST_OF_PORT + (int)i));
         const u32 number = ours + i * NEXT_PALETTE;
+        thing_pictures::add_row(number, palette);
         gpu_vram_write((int)(number % NEXT_PALETTE * IN_PALETTE), (int)(number / NEXT_PALETTE), IN_PALETTE, 1, palette.data());
     }
     const u32 made = made_at(made_count());

@@ -287,7 +287,7 @@ u32 join_ledge(CPU* c, u32 buddy, u32 from, u32 near, u32 away) {
     const u32 of_route = ground_shape::route(mem_read32(SHAPE_AT_LEDGE));
     const u32 followed = buddy + unit::FOLLOWS;
     if (ground_end::shape(LEDGE) == ground_end::shape(followed))
-        return method(c, of_route, route::routines.offset, route::FOLLOW, followed);
+        return follow(of_route, followed);
     for (u32 i = 0; i < ground_end::SIZE; i += 4) mem_write32(followed + i, mem_read32(LEDGE + i));
     return join_along(c, of_route, from, followed, near, away);
 }

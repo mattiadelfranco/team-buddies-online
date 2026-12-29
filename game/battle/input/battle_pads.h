@@ -8,15 +8,17 @@
 const u32 PAD_ROWS = ra(0x8004A904u);
 constexpr u32 PAD_COUNT = 8;
 
-// As the battle has been loaded and as a pause ends: these pads it is played with, and from now on it stops when one of them goes
-void begin_battle_pads();
-
-// Once a turn, and while the battle is paused: the rows are what the players hold now, and the pads shake as the battle left
-// them. -> whether a player's pad is missing, or one that was waited for has come: the battle has to stop
-bool read_battle_pads();
+// Once a turn: the rows are what the players hold now, and the pads shake as the battle left them
+void read_battle_pads();
 
 // The same with other pads than this machine's own, those of the first `players`. The other rows stay as they are
 void put_battle_pads(const AllPads& pads, int players);
 
-bool pad_is_played(u32 number);                      // it is there, and a player's
+u32 pad_of_player(u32 player);                       // the number of its row, once the battle is loaded
+
+// The first of the battle's players whose pad is not connected at this moment, or NO_PLAYER. The battle must not go on without it
+// (game/online/online_pause.cpp)
+constexpr int NO_PLAYER = -1;
+int player_without_pad();
+
 void motors_off();                                   // of every pad

@@ -48,6 +48,7 @@ IntoGround directions_into(const Heights& heights, u32 shape);
 const u32 MOVING_SQUARES = ra(0x800BB400u), MOVING_COUNT = ra(0x800BB404u);   // -> the first (moving_square); how many there are
 const u32 FRAMES_OF_ALL = ra(0x800BB3FCu);                                    // -> the first (ground_square)
 inline u32 frame_numbered(u32 number) { return mem_read32(FRAMES_OF_ALL) + number * ground_square::SIZE; }
+const u32 PLACE_OF_TILES = ra(0x800541FCu);    // two s16: where in the video memory the picture is that all squares show parts of (TILES)
 const u32 FIRST_PALETTE = ra(0x800C04BCu);     // the number of the colours of a pad that is team 0's
 const u32 GRAVESTONE_MODEL = ra(0x800C04C0u);  // -> what all the gravestones are drawn from (figure)
 
