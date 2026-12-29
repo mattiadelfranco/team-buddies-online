@@ -4,8 +4,8 @@
 // does, by the vehicle's number.
 //
 // Each routine here stands for one of the game's (recomp/types.inc) and leaves the same memory.
+#include "game/recompiled/game_call.h"
 #include "types.h"
-#include "game/battle/pictures/thing_pictures.h"
 #include "models.h"
 #include <algorithm>
 #include <cstring>
@@ -18,9 +18,6 @@ namespace {
 
 const u32 MODEL_PLACES_AT = ra(0x800C0A6Cu);       // -> for each number of a vehicle its place in MODELS, s16
 const u32 MODELS = ra(0x800BE0E4u);                // -> the models of the battle
-const u32 PROPELLER_PICTURE = ra(0x8011A3B8u), FLAT_PROPELLER_PICTURE = ra(0x8011A3B0u);
-
-const u32 ROUTINE_PALETTE = ra(0x800413A4u);       // (a picture) -> its colours
 
 // ---------------------------------------------------------------- the parts
 // How far something goes to each side
@@ -83,7 +80,6 @@ void look_at_part(u32 type, u32 number, u32 part, u32 place, Found& found) {
     } else if (begins(name, "track")) {
         const u32 track = place_in_name(name);
         vehicle_type::track_parts.set(type, track, (s16)place);
-        vehicle_type::track_pictures.set(type, track, mesh_part::picture_begins(part));
         found.body.take_in(part);
     } else if (begins(name, "wheel")) {
         vehicle_type::wheel_parts.set(type, place_in_name(name), (s16)place);
@@ -195,10 +191,6 @@ void learn_from_model(u32 type, u32 number, u32 its_mesh) {
     set_wheels(type, vehicle_type::number(type));
 }
 
-void load_propeller(CPU* c, const char* name, u32 to) {
-    if (const u32 picture = thing_pictures::record_of(name)) models::set_picture_place(to, picture, call_game(c, ROUTINE_PALETTE, picture));
-}
-
 } // namespace
 
 void finish_vehicles() {
@@ -209,12 +201,6 @@ void finish_vehicles() {
         const u32 its_model = mem_read32(MODELS + 4 * (u32)place);
         if (its_model && mesh::part_count(model::mesh(its_model))) learn_from_model(type, number, model::mesh(its_model));
     }
-}
-
-// GAME 800F6870 (): the pictures of a propeller that turns, from ahead and from above
-void find_propellers(CPU* c) {
-    load_propeller(c, "PROP1", PROPELLER_PICTURE);
-    load_propeller(c, "PROP2", FLAT_PROPELLER_PICTURE);
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/types.inc)

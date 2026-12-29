@@ -122,7 +122,7 @@ void end_armed_thing(CPU* c, u32 one) {
         type_of_thing(its_weapon).end(c, its_weapon, true);
         unit::in_hand.set(one, 0);
     }
-    lists::end_thing(c, one);
+    lists::end_thing(one);
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/bodies.inc)

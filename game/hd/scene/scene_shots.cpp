@@ -139,7 +139,7 @@ std::vector<PlacedPart> parts_of_shot(u32 the_shot) {
     const Place place = place_turned(shot::turned.at(the_shot, 0), vector_at(shot::place.at(the_shot, 0)));
     const u32 its_type = shot::type(the_shot);
     Dress dress;
-    dress.palettes_on = its_type ? shot_type::palettes_on(its_type) : 0;
+    dress.rows_on = its_type ? shot_type::palettes_on(its_type) : 0;
     return parts_at_rest(the_shot, mesh_of(the_shot), place, dress);
 }
 

@@ -76,12 +76,12 @@ const u32 MESSAGE_BOX = ra(0x800C0454u), SCREEN = ra(0x8004905Cu);           // 
 namespace battle {
 
 void begin_messages() {
-    constexpr s32 FROM_SIDE = 48, FROM_TOP = 192, NARROWER = 112, HIGH = 32;
+    constexpr s32 FROM_SIDE = 48, FROM_TOP = 192, WIDE = 528, HIGH = 32;
     mem_write32(MESSAGE_SHOWN, 0);
     mem_write32(NEXT_MESSAGE, 0);
     screen_box::left.set(MESSAGE_BOX, (s16)(screen_box::left(SCREEN) + FROM_SIDE));
     screen_box::top.set(MESSAGE_BOX, (s16)(screen_box::top(SCREEN) + FROM_TOP));
-    screen_box::wide.set(MESSAGE_BOX, (s16)(screen_box::wide(SCREEN) - NARROWER));
+    screen_box::wide.set(MESSAGE_BOX, WIDE);         // not from the screen's own width, which is set later in the loading
     screen_box::high.set(MESSAGE_BOX, HIGH);
 }
 
@@ -98,7 +98,6 @@ void step_message() {
 void make_ready(CPU* c) {
     for (u32 i = 0; i < TEAMS_WITH_CHOSEN_COLOUR; i++) team::colour.set(team_at(i), setup::colours(MATCH_SETUP, i));
     effects::take_memory();
-    units_colour_tables(c);
     crates::sky_begin(c);
     types::make_weapons(c);
     types::make_shots(c);

@@ -7,44 +7,18 @@
 // What a field means was read from who writes it. Where that is not clear its name says only where it is ("half_304").
 #include "ai.h"
 #include "game/battle/maths/random_numbers.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/crates/special_crates.h"
+#include "game/battle/memory/unit_places.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/physics/physics.h"
+#include "game/battle/rules/rules.h"
+#include "game/battle/teams/teams.h"
+#include "game/battle/vehicles/vehicles.h"
 #include <vector>
 
 namespace ai {
 namespace {
-
-namespace routine {
-// the game's routines the questions call: what each takes, and what it answers
-constexpr u32 HEALTH_PERCENT = ra(0x80076914u);     // thing: its health, in hundredths of all it can have
-constexpr u32 BASE_UNDER_CRATE = ra(0x800E91B0u);   // crate: the base whose pad it lies on, 0 none
-constexpr u32 AREAS_AT = ra(0x800EC824u);           // place, where to list them: how many areas it lies in
-constexpr u32 TREASURED_UNIT = ra(0x8007A74Cu);     // team: the unit it has to bring home or to guard, 0 none
-constexpr u32 THINGS_IN_SECTOR = ra(0x8006EC58u);   // sector, kind: how many things of that kind are in it
-constexpr u32 SECTORS_AROUND = ra(0x8006C948u);     // sector, where to list them: how many, it and those next to it
-constexpr u32 SCENERY_AROUND = ra(0x8006E73Cu);     // sector: how much of the scenery in it and next to it counts
-constexpr u32 AREA_LETS_IN = ra(0x800ECE48u);       // area, type of unit: 1 if that type may be in it
-constexpr u32 SEAT_OF = ra(0x800F3170u);            // vehicle, unit: the seat it is in, -1 none
-constexpr u32 EMPTY_SEATS = ra(0x800F5B70u);        // vehicle: how many
-constexpr u32 PAD_CRATES = ra(0x800E9CA0u);         // base: how many crates lie on its pad
-constexpr u32 FIRST_UNIT = ra(0x800E3960u);         // the first unit of the battle, 0 none
-constexpr u32 NEXT_UNIT = ra(0x800E3E54u);          // unit: the one after it, the first again after the last
-constexpr u32 FREE_CRATES = ra(0x800E4F14u);        // how many crates lie on no pad and in no hands
-constexpr u32 NEAREST_CRATE_ZONE = ra(0x800E4DC8u); // where to write its place, place: the nearest with crates in it
-constexpr u32 SPECIAL_CRATE = ra(0x800EA8A8u);      // the battle's special crate, 0 none
-constexpr u32 MISSING_CRATE = ra(0x80079260u);      // team: where on the pad the next crate goes, -1 no such place
-constexpr u32 BASE_PLACE = ra(0x800E939Cu);         // base, where to write it, which part of it
-constexpr u32 PAD_SPECIAL_CRATE = ra(0x800E9C14u);  // base: 1 if a special crate lies on its pad
-// team, thing: 1 if the thing is of one of the teams against it; for a vehicle its driver counts, for what was built its
-// builder
-constexpr u32 UNIT_OF_ENEMIES = ra(0x80079874u);
-constexpr u32 VEHICLE_OF_ENEMIES = ra(0x8007990Cu);
-constexpr u32 BUILT_OF_ENEMIES = ra(0x8007993Cu);
-constexpr u32 UNIT_OF_ALLIES = ra(0x800799C0u);     // the same for its allies
-constexpr u32 VEHICLE_OF_ALLIES = ra(0x80079A58u);
-constexpr u32 BUILT_OF_ALLIES = ra(0x80079A88u);
-constexpr u32 UNIT_OF_TEAM = ra(0x80079B0Cu);       // ... and for the team itself
-constexpr u32 VEHICLE_OF_TEAM = ra(0x80079B6Cu);
-constexpr u32 BUILT_OF_TEAM = ra(0x80079B9Cu);
-}
 
 // the game's data they look at
 constexpr u32 COLD_LIMIT = ra(0x800B57C8u);         // below this warmth, in 64ths, the cold slows a unit down
@@ -83,7 +57,7 @@ const u32 PERCENT = 100;
 // ------------------------------------------------------------------ what several questions need
 u32 time_since(u32 when) { return now() - when; }
 u32 sort_of(const Asker& me, u32 what) { return ai::sort_of(me.c, what); }
-u32 kind_of(const Asker& me, u32 what) { return ai::kind_of(me.c, what); }
+u32 kind_of(const Asker& me, u32 what) { return ::kind_of(me.c, what); }
 
 // whether a unit or a vehicle can be seen by a unit; by 0, by anyone at all
 bool can_be_seen(u32 what, u32 by) {
@@ -91,10 +65,10 @@ bool can_be_seen(u32 what, u32 by) {
 }
 
 // ENG 80076914: the health of a thing, in hundredths of all it can have
-u32 health_percent(const Asker& me, u32 of_thing) { return call_game(me.c, routine::HEALTH_PERCENT, of_thing); }
+u32 health_percent(u32 of_thing) { return (u32)bodies::percent_of_life(of_thing); }
 
 // GAME 800E91B0: the base whose building pad a crate lies on, 0 none
-u32 base_under(const Asker& me, u32 crate) { return call_game(me.c, routine::BASE_UNDER_CRATE, crate); }
+u32 base_under(u32 crate) { return crates::pad_of(crate); }
 
 // how near a unit that sneaks is to being invisible, in hundredths of the 120 steps that takes
 u32 hidden_percent(u32 buddy) {
@@ -123,12 +97,11 @@ u32 weapon_at_hand(u32 buddy) {
     return unit::in_hand(buddy);
 }
 
-// The areas a place lies in (GAME 800EC824), the last one first, for as long as visit(area) says true. After the
-// second they are listed elsewhere (zone_here_place).
-template <class Visit> void each_area_at(const Asker& me, u32 at, Visit visit) {
-    const StackRoom areas(me.c, 64);
-    for (u32 left = call_game(me.c, routine::AREAS_AT, at, areas.address()); left != 0; left--)
-        if (!visit(mem_read32(zone_here_place(areas.address(), (left - 1) * 4)))) return;
+// The areas a place lies in (GAME 800EC824), the last one first, for as long as visit(area) says true
+template <class Visit> void each_area_at(u32 at, Visit visit) {
+    const std::vector<u32> areas = rules::zones_at(at);
+    for (size_t left = areas.size(); left != 0; left--)
+        if (!visit(areas[left - 1])) return;
 }
 
 template <class Counts> u32 count_members(u32 of_team, Counts counts) {
@@ -141,7 +114,7 @@ template <class Counts> u32 count_members(u32 of_team, Counts counts) {
 }
 
 // ENG 8007A74C: the unit a team has to bring home or to guard, in the battles that have one; 0 none
-u32 treasured_unit(const Asker& me) { return call_game(me.c, routine::TREASURED_UNIT, me.team()); }
+u32 treasured_unit(const Asker& me) { return teams::first_of_its_group(me.team()); }
 
 // ------------------------------------------------------------------ about itself
 // GAME 800C9CFC
@@ -187,22 +160,21 @@ Answer ground_kind(const Asker& me) { return unit::ground(me.unit()) & 31; }
 // GAME 800CBB1C
 Answer half_848(const Asker& me) { return unit::gait_number(me.unit()); }
 
-u32 crates_in(const Asker& me, u32 the_sector) { return call_game(me.c, routine::THINGS_IN_SECTOR, the_sector, KIND_CRATE); }
+u32 crates_in(u32 the_sector) { return sector::count(the_sector, KIND_CRATE); }
 
 // GAME 800CA054: how many crates are in its sector of the map
-Answer crates_near(const Asker& me) { return crates_in(me, thing::sector(me.unit())); }
+Answer crates_near(const Asker& me) { return crates_in(thing::sector(me.unit())); }
 
 // GAME 800CA090: the same, with the sectors next to it
 Answer crates_around(const Asker& me) {
-    const StackRoom sectors(me.c, 64);
-    const u32 count = call_game(me.c, routine::SECTORS_AROUND, thing::sector(me.unit()), sectors.address());
+    const physics::Sectors around = physics::sectors_around(thing::sector(me.unit()));
     u32 sum = 0;
-    for (u32 i = 0; i < count; i++) sum += crates_in(me, word_at(sectors.address(), i));
+    for (u32 i = 0; i < around.count; i++) sum += crates_in(around.at[i]);
     return sum;
 }
 
 // GAME 800CBCB4: how much scenery is around it, of that which counts
-Answer scenery_around(const Asker& me) { return call_game(me.c, routine::SCENERY_AROUND, thing::sector(me.unit())); }
+Answer scenery_around(const Asker& me) { return physics::counted_scenery_around(thing::sector(me.unit())); }
 
 // GAME 800CA6A4: whether it is its team's captain. In a team without one, the first that asks becomes it.
 Answer is_captain(const Asker& me) {
@@ -214,8 +186,8 @@ Answer is_captain(const Asker& me) {
 Answer in_area_for_its_type(const Asker& me) {
     const u32 type = unit_type::number(unit::type(me.unit()));
     bool found = false;
-    each_area_at(me, me.place(), [&](u32 around) {
-        found = call_game(me.c, routine::AREA_LETS_IN, around, type) != 0;
+    each_area_at(me.place(), [&](u32 around) {
+        found = rules::looks_for_type(around, (u16)type) != 0;
         return !found;
     });
     return found ? PERCENT : 0;
@@ -284,7 +256,7 @@ Answer sits_at_the_gun(const Asker& me) {
     if (!its_vehicle) return 0;
     const u32 kind = vehicle::type(its_vehicle);
     if (vehicle_type::gun_part(kind) < 0) return 2;
-    const s32 seat = (s32)call_game(me.c, routine::SEAT_OF, its_vehicle, me.unit());
+    const s32 seat = (s32)vehicles_ours::seat_of(its_vehicle, me.unit());
     return seat == vehicle_type::gunner_seat(kind) ? 1 : 2;
 }
 
@@ -329,7 +301,7 @@ Answer vehicle_time_left(const Asker& me) {
 // GAME 800CC080
 Answer vehicle_health_percent(const Asker& me) {
     const u32 its_vehicle = me.vehicle();
-    return its_vehicle ? health_percent(me, its_vehicle) : 0;
+    return its_vehicle ? health_percent(its_vehicle) : 0;
 }
 
 // GAME 800CC280
@@ -364,7 +336,7 @@ Answer wanted_vehicle_undriven(const Asker& me) {
 // GAME 800CAEAC (GAME 800F5B70 counts)
 Answer wanted_vehicle_empty_seats(const Asker& me) {
     const u32 wanted = mind::vehicle(me.mind);
-    return wanted ? call_game(me.c, routine::EMPTY_SEATS, wanted) : 0;
+    return wanted ? vehicles_ours::empty_seats(wanted) : 0;
 }
 
 // GAME 800CB86C: how fast it goes, in tiles a second
@@ -420,7 +392,7 @@ Answer enemy_sort(const Asker& me) {
 // GAME 800CA6FC
 Answer enemy_health_percent(const Asker& me) {
     const u32 enemy = mind::enemy(me.mind);
-    return enemy ? health_percent(me, enemy) : 0;
+    return enemy ? health_percent(enemy) : 0;
 }
 
 // GAME 800CAD88
@@ -439,7 +411,7 @@ Answer enemy_is_a_turret_564(const Asker& me) {
 // GAME 800CB378 (GAME 800CDF60): whether it could hit its enemy from where it is
 Answer enemy_can_be_hit(const Asker& me) {
     const u32 ALL_OF_ITS_REACH = 0;
-    return mind::enemy(me.mind) ? can_hit(me.c, me.mind, ALL_OF_ITS_REACH, me.too_near) : 0;
+    return mind::enemy(me.mind) ? can_hit(me.mind, ALL_OF_ITS_REACH, me.too_near) : 0;
 }
 
 // GAME 800CAEF8: how stunned its enemy is, once it is out of sight. A ghost does not care.
@@ -470,33 +442,33 @@ Answer enemy_pad_crates(const Asker& me) {
     u32 its_base = 0;
     if (kind == thing::UNIT) its_base = team::pad(unit::team(enemy));
     if (kind == thing::PAD) its_base = enemy;
-    return its_base ? call_game(me.c, routine::PAD_CRATES, its_base) : 0;
+    return its_base ? crates::squares_taken(its_base) : 0;
 }
 
-// The game's routines that say whether its enemy belongs to some teams: one for units, one for vehicles (their driver
+// What says whether its enemy belongs to some teams: one for units, one for vehicles (their driver
 // counts), one for what a unit has built.
-struct Belongs { u32 of_unit, of_vehicle, of_built; };
+struct Belongs { bool (*of_unit)(u32 a_team, u32 unit), (*of_vehicle)(u32 a_team, u32 a_vehicle), (*of_built)(u32 a_team, u32 thing); };
 Answer enemy_belongs(const Asker& me, const Belongs& to) {
     const u32 enemy = mind::enemy(me.mind);
     switch (enemy ? sort_of(me, enemy) : 0) {
     case thing::UNIT:
     case thing::GHOST:
-    case thing::ANIMAL: return call_game(me.c, to.of_unit, me.team(), enemy);
-    case thing::VEHICLE: return call_game(me.c, to.of_vehicle, me.team(), enemy);
-    case thing::BUILT: return call_game(me.c, to.of_built, me.team(), enemy);
+    case thing::ANIMAL: return to.of_unit(me.team(), enemy);
+    case thing::VEHICLE: return to.of_vehicle(me.team(), enemy);
+    case thing::BUILT: return to.of_built(me.team(), enemy);
     default: return 0;
     }
 }
 
 // GAME 800CAAA0, 800CAB98, 800CAC90
 Answer enemy_of_an_enemy_team(const Asker& me) {
-    return enemy_belongs(me, {routine::UNIT_OF_ENEMIES, routine::VEHICLE_OF_ENEMIES, routine::BUILT_OF_ENEMIES});
+    return enemy_belongs(me, {teams::unit_is_enemy, teams::vehicle_is_enemy, teams::base_is_enemy});
 }
 Answer enemy_of_an_allied_team(const Asker& me) {
-    return enemy_belongs(me, {routine::UNIT_OF_ALLIES, routine::VEHICLE_OF_ALLIES, routine::BUILT_OF_ALLIES});
+    return enemy_belongs(me, {teams::unit_is_ally, teams::vehicle_is_ally, teams::base_is_ally});
 }
 Answer enemy_of_own_team(const Asker& me) {
-    return enemy_belongs(me, {routine::UNIT_OF_TEAM, routine::VEHICLE_OF_TEAM, routine::BUILT_OF_TEAM});
+    return enemy_belongs(me, {teams::has_unit, teams::has_vehicle, teams::has_base});
 }
 
 // GAME 800C9F54 (ENG 8007A490): the nearest unit of the teams against its own
@@ -516,12 +488,12 @@ Answer attacker_distance(const Asker& me) {
 
 // GAME 800CBF54: whether the story's big enemy is in the battle (GAME 800E3960 the first unit, 800E3E54 the next, round)
 Answer boss_about(const Asker& me) {
-    const u32 first = call_game(me.c, routine::FIRST_UNIT);
+    const u32 first = first_of(placed_unit_places());
     if (!first) return 0;
     u32 buddy = first;
     do {
         if (unit_type::number(unit::type(buddy)) == unit_type::BOSS) return 1;
-        buddy = call_game(me.c, routine::NEXT_UNIT, buddy);
+        buddy = next_of(placed_unit_places(), buddy);
     } while (buddy != first);
     return 0;
 }
@@ -539,7 +511,7 @@ Answer friend_distance(const Asker& me) {
 // GAME 800CA89C
 Answer friend_health_percent(const Asker& me) {
     const u32 its_friend = mind::friend_unit(me.mind);
-    return its_friend ? health_percent(me, its_friend) : 0;
+    return its_friend ? health_percent(its_friend) : 0;
 }
 
 // GAME 800C9AE8 and, the same again, 800CA8E8
@@ -576,7 +548,7 @@ Answer crate_situation(const Asker& me) {
     if (crate::vehicle(its_crate) || crate::holder(its_crate)) return 3;
     if (crate::flags(its_crate) & crate::PARACHUTE) return 2;
     if (crate::state(its_crate) & crate::LOOSE) return 2;
-    const u32 on_base = base_under(me, its_crate);
+    const u32 on_base = base_under(its_crate);
     const bool single = crate::sides(its_crate) == crate::SINGLE;
     if (on_base && on_base != me.base()) return single ? 5 : 6;
     return single ? 1 : 4;
@@ -591,19 +563,19 @@ Answer crate_colour(const Asker& me) {
 }
 
 // GAME 800CB62C (GAME 800E4F14 counts): the crates that lie about, on no pad and in no hands
-Answer free_crates(const Asker& me) { return call_game(me.c, routine::FREE_CRATES); }
+Answer free_crates(const Asker& me) { return crates::count_loose(); }
 
 // GAME 800CBF04 (GAME 800E4DC8): the crates of the nearest zone where some have fallen
 Answer crates_in_nearest_zone(const Asker& me) {
     const StackRoom found_at(me.c, 16);
-    const u32 nearest = call_game(me.c, routine::NEAREST_CRATE_ZONE, found_at.address(), me.place());
+    const u32 nearest = crates::nearest_zone(found_at.address(), me.place());
     return nearest ? zone::waiting(nearest, 0) + zone::waiting(nearest, 1) : 0;
 }
 
 // GAME 800CBFE4 (GAME 800EA8A8 finds it): the time until the battle's special crate goes, in thousandths of a second
 Answer special_crate_time_left(const Asker& me) {
     const u32 A_STEP = 40;
-    const u32 special = call_game(me.c, routine::SPECIAL_CRATE);
+    const u32 special = special_crates::first();
     const bool timed = special && (special_crate::flags(special) & special_crate::TIMED);
     return timed ? special_crate::steps_left(special) * A_STEP : LONG_AGO;
 }
@@ -628,7 +600,7 @@ Answer team_members(const Asker& me) { return team_known(game_list::used(team::m
 Answer team_lacks_crates(const Asker& me) {
     const u32 NOT_FOUND = ~0u;
     const u32 its_team = me.team();
-    return team::build_item(its_team) != 0 && call_game(me.c, routine::MISSING_CRATE, its_team) == NOT_FOUND;
+    return team::build_item(its_team) != 0 && missing_square(its_team) == NOT_FOUND;
 }
 
 // GAME 800CB3F8
@@ -651,7 +623,7 @@ Answer treasured_unit_home(const Asker& me) {
     if (!treasured) return 1;
     const u32 its_team = team::number(me.team());
     bool home = false;
-    each_area_at(me, treasured + unit::POSITION, [&](u32 around) {
+    each_area_at(treasured + unit::POSITION, [&](u32 around) {
         home = area::kind(around) == area::TEAM_HOME && (u32)(s32)area::team(around) == its_team;
         return !home;
     });
@@ -675,7 +647,7 @@ Answer base_distance(const Asker& me) {
     position::first_half.set(at, 0);
     position::second_half.set(at, 0);
     const u32 its_base = me.base();
-    if (its_base) call_game(me.c, routine::BASE_PLACE, its_base, at, THE_DOOR);
+    if (its_base) crates::square_middle(its_base, at, THE_DOOR);
     return distance_squared(me.place(), at);
 }
 
@@ -684,7 +656,7 @@ Answer base_health_percent(const Asker& me) {
     if (mem_read32(BASES_ARE_SAFE)) return PERCENT;
     const u32 its_base = me.base();
     const u32 house = its_base ? pad::base_thing(its_base) : 0;
-    return house ? health_percent(me, house) : 0;
+    return house ? health_percent(house) : 0;
 }
 
 // GAME 800CA808
@@ -704,7 +676,7 @@ Answer time_since_base_event(const Asker& me) {
 }
 
 // GAME 800CB714 (GAME 800E9C14): whether a special crate lies on its base's pad
-Answer base_pad_has_a_special_crate(const Asker& me) { return call_game(me.c, routine::PAD_SPECIAL_CRATE, me.base()); }
+Answer base_pad_has_a_special_crate(const Asker& me) { return crates::blue_on_pad(me.base()); }
 
 // ------------------------------------------------------------------ about the places and things it has in mind
 // GAME 800CB820
@@ -766,7 +738,7 @@ Answer word_80119C10(const Asker&) { return mem_read32(WORD_80119C10); }
 // GAME 800CC04C (ENG 80093158): how many things of the scenery with this mark still stand
 Answer marked_scenery_left(const Asker& me) {
     const u32 MARK = 0x2000;
-    return scenery_left(me.c, MARK);
+    return scenery_ours::count_with(MARK);
 }
 
 // GAME 800CBA38 (EXE 800209DC): one of the game's random numbers, 0 to 255

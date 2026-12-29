@@ -9,9 +9,8 @@
 // it takes the game's own menu's place, which no longer opens. It is drawn by the presenters over the picture like
 // the notices, and works with the keys, the pad and the mouse (the row under the pointer is the chosen one; a click
 // picks it, turns its setting to the next value, or sets a slider where it lands; LEFT and RIGHT change a setting).
-// Offline it holds everything the game's menu had, on the game's own options (ra(0x8004A9C4): per player u32 +12
-// control type, u32 +28 vibration, u8 +80 camera switching, u8 +84 camera; u16 +92 music, +94 effects, +96 speech,
-// 0 to 2048), for the player whose pad opened it:
+// Offline it holds everything the game's menu had, for the player whose pad opened it. What is chosen there is kept with the
+// settings (BattleOptions), but for the camera, which every battle begins as NORMAL:
 //   CONTINUE   closes it (so do START, CIRCLE and TRIANGLE)
 //   CAMERA     NORMAL or OVERHEAD         AUTOSWITCH  ON or OFF
 //   EFFECTS, MUSIC, SPEECH                the game's sound levels
@@ -37,6 +36,7 @@
 #include "game/menus/loading_screen.h"
 #include "game/platform/platform_common.h"
 #include "game/battle/input/battle_pads.h"
+#include "game/battle/match/battle_options.h"
 #include "game/battle/match/battle_program.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
@@ -56,7 +56,7 @@ const u32 OPTIONS = ra(0x8004A9C4u);      // the game's options (six.cpp): see t
 // 80117364, 1 once the level's rules decided it (GAME 800EE79C). Both are cleared when the next battle starts.
 const u32 END_FLAGS = ra(0x800BDF7Cu), END_FRAMES = ra(0x800BDF86u), RULES_DONE = ra(0x80117364u);
 const int END_PROMPT = 176;               // END_FRAMES (u16, since the end) from which CROSS goes on (USA: 211)
-const int LEVEL_MAX = 2048, CAMERA_OVERHEAD = 4, CONTROL_TYPES = 3, PLAYERS_WITH_OPTIONS = 4;
+const int CAMERA_OVERHEAD = 4, CONTROL_TYPES = BattleOptions::CONTROL_TYPES, PLAYERS_WITH_MENU = 4;
 
 enum Mode { M_NONE = -1, M_ONLINE, M_SOLO, M_WAIT }; // M_WAIT: the game waits while the menu is open
 enum Row { R_CONTINUE, R_CAMERA, R_AUTOSWITCH, R_EFFECTS, R_MUSIC, R_SPEECH, R_CONTROLS, R_VIBRATION, R_AIM, R_ASSIST, R_AIM_MOVE,
@@ -191,13 +191,12 @@ int get_value(int r, int mode) {
     const u32 p = (u32)s_player;
     switch (r) {
     case R_CAMERA: return mem_read8(OPTIONS + 84 + p) != 0;
-    case R_AUTOSWITCH: return mem_read8(OPTIONS + 80 + p) != 0;
-    case R_CONTROLS: return (int)mem_read32(OPTIONS + 12 + 4 * p);
-    case R_VIBRATION: return mem_read32(OPTIONS + 28 + 4 * p) != 0;
-    case R_EFFECTS: case R_MUSIC: case R_SPEECH: {
-        const int at = r == R_MUSIC ? 92 : r == R_EFFECTS ? 94 : 96;
-        return (int)std::lround(std::clamp<int>((s16)mem_read16(OPTIONS + at), 0, LEVEL_MAX) * 100.0 / LEVEL_MAX);
-    }
+    case R_AUTOSWITCH: return g_settings.battle.player[p].autoswitch;
+    case R_CONTROLS: return g_settings.battle.player[p].controls;
+    case R_VIBRATION: return g_settings.battle.player[p].vibration;
+    case R_EFFECTS: return g_settings.battle.effects;
+    case R_MUSIC: return g_settings.battle.music;
+    case R_SPEECH: return g_settings.battle.speech;
     default: return 0;
     }
 }
@@ -210,19 +209,20 @@ void set_value(int r, int v) {
         if (r == R_MUSIC) g_settings.music_volume = std::clamp(v, 0, 100);
         return;
     }
-    const u32 p = (u32)s_player;
+    if (r == R_CAMERA) mem_write8(OPTIONS + 84 + (u32)s_player, (u8)(v ? CAMERA_OVERHEAD : 0));   // for this battle alone
+    BattleOptions& options = g_settings.battle;
+    BattleOptions::Player& player = options.player[s_player];
+    const u8 level = (u8)std::clamp(v, 0, 100);
     switch (r) {
-    case R_CAMERA: mem_write8(OPTIONS + 84 + p, (u8)(v ? CAMERA_OVERHEAD : 0)); break;
-    case R_AUTOSWITCH: mem_write8(OPTIONS + 80 + p, (u8)(v ? 1 : 0)); break;
-    case R_CONTROLS: mem_write32(OPTIONS + 12 + 4 * p, (u32)((v % CONTROL_TYPES + CONTROL_TYPES) % CONTROL_TYPES)); break;
-    case R_VIBRATION: mem_write32(OPTIONS + 28 + 4 * p, v ? 1 : 0); break;
-    case R_EFFECTS: case R_MUSIC: case R_SPEECH: {
-        const int at = r == R_MUSIC ? 92 : r == R_EFFECTS ? 94 : 96;
-        mem_write16(OPTIONS + at, (u16)(std::clamp(v, 0, 100) * LEVEL_MAX / 100));
-        break;
+    case R_AUTOSWITCH: player.autoswitch = v != 0; break;
+    case R_CONTROLS: player.controls = (u8)((v + CONTROL_TYPES) % CONTROL_TYPES); break;
+    case R_VIBRATION: player.vibration = v != 0; break;
+    case R_EFFECTS: options.effects = level; break;
+    case R_MUSIC: options.music = level; break;
+    case R_SPEECH: options.speech = level; break;
+    default: return;
     }
-    default: break;
-    }
+    put_options_in_memory(options);
 }
 // a choice row one step on (dir +1 or -1)
 void step_choice(int r, int dir) {
@@ -600,8 +600,8 @@ void online_pause_input() {
     else if (in.click && s_hot) open_menu(0); // the keyboard and the mouse are player 1's
     else if (in.edge & PAD_START) {
         const auto pressed = [](const PadState& pad) { return (pad.buttons & PAD_START) != 0; };
-        const auto first = std::find_if(g_pads, g_pads + PLAYERS_WITH_OPTIONS, pressed);
-        open_menu(first < g_pads + PLAYERS_WITH_OPTIONS ? (int)(first - g_pads) : 0);
+        const auto first = std::find_if(g_pads, g_pads + PLAYERS_WITH_MENU, pressed);
+        open_menu(first < g_pads + PLAYERS_WITH_MENU ? (int)(first - g_pads) : 0);
     }
     publish();
     if (s_open && s_mode == M_WAIT) hold_until_closed();

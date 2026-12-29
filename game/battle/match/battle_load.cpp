@@ -33,7 +33,6 @@
 #include "game/battle/sounds/heard.h"
 #include "game/battle/sounds/sound_steps.h"
 #include "game/battle/teams/teams.h"
-#include "game/battle/map/team_palettes.h"
 #include "game/battle/buddies/unit_routines.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/camera/view_camera.h"
@@ -70,7 +69,6 @@ const u32 MATCH_STATE = ra(0x800C0480u);
 constexpr u32 PLAYING = 1;
 const u32 OPTIONS = ra(0x8004A9C4u);                 // namespace options
 const u32 BATTLE_END = ra(0x800C0468u);              // namespace battle_end
-const u32 NEXT_SMALL_PICTURE = ra(0x80048F64u);      // u8: which of 32 places for small pictures is given next
 const u32 SAME_IN_BOTH_EARS = ra(0x8004A638u);       // not 0: more than one player looks on, each from elsewhere
 const u32 NEXT_SOUND = ra(0x8004A678u);              // u16: which number the next one gets that is played (sound_steps.cpp)
 const u32 SECONDS_FOR_VOICES = ra(0x8004A65Cu);      // u16: how long the battle has lasted (battle_sounds.cpp)
@@ -101,14 +99,13 @@ void nobody_has_won() {
     battle_end::turns.set(BATTLE_END, 0);
 }
 
-void begin_counting(CPU* c) {
+void begin_counting() {
     mem_write32(BATTLE_CLOCK, 0);
     mem_write32(MILLISECONDS, 0);
     mem_write32(BATTLE_WAITS, 0);
     nobody_has_won();
     battle::look_with_every_camera(camera::FROM_AFAR);
-    thing_pictures::forget_all(c);
-    mem_write8(NEXT_SMALL_PICTURE, 0);
+    thing_pictures::forget_all();
     begin_sounds();
     mem_write16(MODEL_COUNT, 0);
     clear_words(MODELS, MODELS_MOST);
@@ -154,8 +151,8 @@ void make_lists(CPU* c) {
 }
 
 // ---------------------------------------------------------------- the pictures every battle has
-void read_pictures(CPU* c) {
-    battle_files::read_pictures(c, options::language(OPTIONS));   // some have words in them
+void read_pictures() {
+    battle_files::read_pictures(options::language(OPTIONS));   // some have words in them
 }
 
 // Until the battle is made ready, which gives them those chosen in the menus
@@ -197,11 +194,6 @@ void read_minds() {
 }
 
 // ---------------------------------------------------------------- models and effects
-bool has_other_crates(u32 map) {
-    constexpr u32 FIRST = 29, LAST = 31;
-    return map >= FIRST && map <= LAST;
-}
-
 void read_models(CPU* c) {
     sounds::load();
     toys::choose_icons();
@@ -212,11 +204,9 @@ void read_models(CPU* c) {
     types::set_weapon_moves();
     types::set_weapon_colours();
     types::finish_vehicles();
-    types::find_propellers(c);
     level::make_worn_models();
     loading::go_on(10);
     battle::read_words();
-    crates::find_looks(c, has_other_crates(setup::map(MATCH_SETUP)));
 }
 
 // ---------------------------------------------------------------- the teams, the views and the music
@@ -270,31 +260,19 @@ void start_the_clock(CPU* c) {
     setup::steps_left.set(MATCH_SETUP, for_points ? NO_TIME_LIMIT : setup::time_limit(MATCH_SETUP));
 }
 
-void say_ready(CPU* c) {
-    big_word::find_pictures();
+void say_ready() {
     buddy_rules_battle();                            // the battle has been laid out: a Buddy pack's animations that count
     for (u32 i = 0; i < setup::players(MATCH_SETUP); i++) big_word::say(big_word::READY, view_link::view(view_link_at(i)));
 }
 
-// ---------------------------------------------------------------- the scenery, and the picture of what a mission counts
-const u32 COUNTED_PICTURE = ra(0x800C04A4u);         // -> beside the counter of a mission
+// ---------------------------------------------------------------- the scenery
 const u32 SONG_IS_CHOSEN = ra(0x800C04A8u);
 
-void set_up_scenery(CPU* c) {
+void set_up_scenery() {
     constexpr u32 MAPS_IN_RUINS[] = {4, 14, 22, 29, 30};
     for (const u32 map : MAPS_IN_RUINS)
         if (setup::map(MATCH_SETUP) == map) scenery_ours::ruin_bases();
     if (setup::has(MATCH_SETUP, battle_trait::BALL)) scenery_ours::set_up_goals();
-    team_palettes::make_for_scenery(c);
-}
-
-// ---------------------------------------------------------------- what a mission counts
-const char* name_of_counted_picture() {
-    switch (setup::map(MATCH_SETUP)) {
-    case 1: case 45: return "RUBBISH";
-    case 19: case 37: return "LANT_ICO";
-    default: return "ANKH";
-    }
 }
 
 }  // namespace
@@ -304,9 +282,9 @@ void battle::load(CPU* c) {
     const InsideTheStep step(c, ra(0x800A4594u));
     const loading::Load load(setup::map(MATCH_SETUP));
     leave_the_menus(c);
-    begin_counting(c);
+    begin_counting();
     loading::go_on(20);
-    read_pictures(c);
+    read_pictures();
     {
         const battle_storage::ForAWhile memory;
         loading::go_on(20);
@@ -337,11 +315,10 @@ void battle::load(CPU* c) {
     bring_people(c);
     play_music(c);
     start_the_clock(c);
-    say_ready(c);
+    say_ready();
     motors_off();
     for (u32 i = 0; i < BASE_SOUND_COUNT; i++) mem_write32(BASE_SOUNDS + 4 * i, 0);
-    set_up_scenery(c);
-    mem_write32(COUNTED_PICTURE, thing_pictures::record_of(name_of_counted_picture()));
+    set_up_scenery();
     mem_write32(SONG_IS_CHOSEN, 0);
     read_battle_pads();
 }

@@ -9,6 +9,7 @@
 #include "game/battle/memory/pad_table.h"
 #include "game/data/crate_numbers.h"
 #include "game/console/psx.h"
+#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include "game/battle/physics/physics.h"
 #include <iterator>

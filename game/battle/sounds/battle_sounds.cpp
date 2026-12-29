@@ -5,7 +5,10 @@
 #include "battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "game/data/sound_numbers.h"
+#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
+#include "game/battle/effects/effects.h"
+#include "game/battle/effects/marks.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/weapons/weapon_set.h"
@@ -97,11 +100,9 @@ s32 pause_of(u32 which, u32 speaker) {
 void show_sign(CPU* c, u32 which, u32 speaker) {
     const s32 sign = voice_habit::sign(VOICE_HABITS + which * voice_habit::SIZE);
     if (sign >= 0) return;
-    const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);  // () -> its record, 0 when there are too many
-    const u32 ROUTINE_MAKE_MARK = ra(0x8008C87Cu);   // (a record, a team or 0, a place, 1, a thing, how high over it, the sign)
-    constexpr u32 NO_TEAM = 0, UNKNOWN_1 = 1, HEIGHT = 256;
-    const u32 effect = call_game(c, ROUTINE_NEW_EFFECT);
-    call_game(c, ROUTINE_MAKE_MARK, {effect, NO_TEAM, speaker + unit::POSITION, UNKNOWN_1, speaker, HEIGHT, (u32)sign});
+    constexpr s32 BLEND = 1;
+    constexpr s16 HEIGHT = 256;
+    marks::begin_over_head(c, effects::take_effect(), {0, speaker + unit::POSITION, BLEND, speaker, HEIGHT, sign});
 }
 
 }  // namespace

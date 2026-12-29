@@ -17,7 +17,6 @@
     MODELS(0x80096638u, show_order),
     // the models (models_meshes.cpp). ENG 8009EE88 and 8009EC78 are parts of the first
     MODELS(0x8009EA9Cu, read_model),
-    MODELS(0x8009F4ECu, set_picture_place),
     // the animations of the ground (ground_animations.cpp)
     MODELS_IN(terrain, 0x80096D00u, forget_animations),
     MODELS_IN(terrain, 0x80096C94u, lay_out_animations),

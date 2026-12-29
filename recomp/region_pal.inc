@@ -49,7 +49,6 @@ static Patch k_patches[] = {
     // pads
     // the options of a player (button layout, vibration, cameras): players 5 and 6 have their own copy
     {"SYS", 0x80043708u, "c->r[2] + 12u", "c->r[2] + 12u + (g_six ? six_options(c->r[4]) : 0u)"},
-    {"SYS", 0x80043568u, nullptr, "if (g_six) six_options_init();"},
     {"SYS", 0x80043AA0u, "< 0x4u", "< (g_six ? 6u : 4u)"},
     {"SYS", 0x80043AB4u, "c->r[2] + c->r[5]", "c->r[2] + c->r[5] + (g_six ? six_options(c->r[5]) : 0u)"},
     {"SYS", 0x80043AC0u, nullptr, "if (g_six) six_camera_all(c->r[4]);"},
@@ -227,16 +226,10 @@ static Hook k_entry_hooks[] = {
 #include "view.inc"
 #include "ai.inc"
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
-    // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
-    {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},
-    {"ENG", 0x80079370u, "if (big_pad_put(c)) return;"},
-    // ... and the same on the game's own pads (game/battle/ai/ai_pad.cpp)
+    // the computer's teams: is an order's pile complete, where to put a crate (game/battle/ai/ai_pad.cpp)
     {"ENG", 0x80079260u, "if (ours_run(c, OURS_AI, 0x80079260u, ai_empty_square)) return;"},
     {"ENG", 0x80079370u, "if (ours_run(c, OURS_AI, 0x80079370u, ai_choose_square)) return;"},
-    {"ENG", 0x8007057Cu, "if (g_six) six_crates(c);"},
     {"ENG", 0x8007075Cu, "if (g_six) six_before_spawn();"},
-    // the battle's code is in memory: the lists of units are made (a0 1) or unmade (0), here and nowhere else
-    {"GAME", 0x800E4230u, "team_max_battle(c->r[4]);"},
     {"ENG", 0x800A5EA4u, "if (ours_run(c, OURS_BATTLE, 0x800A5EA4u, view_big_word)) return;"},
 #include "crates.inc"
 #include "units.inc"
