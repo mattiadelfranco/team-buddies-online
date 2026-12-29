@@ -92,7 +92,6 @@
       "game/battle/input/buddy_pick.cpp: game/platform/platform_common.h",
       "game/battle/input/buddy_pick.cpp: game/online/snapshot.h",
       "game/battle/match/battle_load.cpp: game/hud/big_word.h",
-      "game/battle/match/match_turn.cpp: game/online/match_pads.h",
       "game/battle/teams/six.cpp: game/platform/platform_common.h",
       "game/battle/teams/team_end.cpp: game/hud/big_word.h"
     ],

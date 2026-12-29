@@ -44,10 +44,9 @@ REC_API void rt_events(CPU* c);
 
 // ------------------------------------------------------------------ memory
 // Main RAM: 16 MB, eight times the PlayStation's 2 MB, for custom levels (maps/*.tbmap) bigger than the game's own.
-// The game finds its size at start (bios.cpp: the SN startup's RAM size word) and gives what is above its 2 MB to its
-// heap. 16 MB is the most the console's DMA can reach: its addresses, and the GPU's linked lists, are 24 bits.
+// What is above the game's 2 MB goes to the storage of a battle (battle_program.cpp). 16 MB is the most the console's DMA can reach: its addresses, and the GPU's linked lists, are 24 bits.
 constexpr u32 RAM_BYTES = 0x01000000, RAM_MASK = RAM_BYTES - 1;
-// The top 2 MB are the port's: the game is told its RAM ends below them (bios.cpp), so its heap and stack never reach them.
+// The top 2 MB are the port's: the game's stack begins below them (battle_program.cpp), so neither it nor the storage reaches them.
 constexpr u32 PORT_RAM = 0x80000000u + RAM_BYTES - 0x200000;
 // ------------------------------------------------------------------ the rewrite
 // Families of the game's routines the port has code of its own for (game/recompiled/ours.cpp). A routine of ours stands behind
@@ -68,7 +67,7 @@ constexpr u32 PORT_RAM = 0x80000000u + RAM_BYTES - 0x200000;
 enum : u32 {
     OURS_RULES = 1 << 0, OURS_CRATES = 1 << 1, OURS_SHOTS = 1 << 2, OURS_WEAPONS = 1 << 3, OURS_VEHICLES = 1 << 4,
     OURS_UNITS = 1 << 5, OURS_TEAMS = 1 << 6, OURS_AI = 1 << 7, OURS_PHYSICS = 1 << 8, OURS_VIEW = 1 << 9,
-    OURS_BATTLE = 1 << 10, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13, OURS_START = 1 << 14,
+    OURS_BATTLE = 1 << 10, OURS_LISTS = 1 << 12, OURS_EFFECTS = 1 << 13,
     OURS_TYPES = 1 << 15, OURS_TURN = 1 << 16, OURS_GROUND = 1 << 17, OURS_SCENERY = 1 << 18,
     OURS_BODIES = 1 << 19, OURS_MODELS = 1 << 20,
     OURS_SPECIES = 1 << 21, OURS_SOUNDS = 1 << 22
@@ -80,7 +79,7 @@ enum : u32 {
 constexpr u32 OURS_FOR_ALL =
     OURS_SHOTS | OURS_UNITS | OURS_WEAPONS | OURS_CRATES | OURS_TEAMS | OURS_LISTS | OURS_BATTLE | OURS_AI |
     OURS_VIEW | OURS_RULES | OURS_EFFECTS | OURS_PHYSICS | OURS_VEHICLES | OURS_TYPES |
-    OURS_TURN | OURS_SCENERY | OURS_BODIES | OURS_MODELS | OURS_SPECIES | OURS_GROUND | OURS_START | OURS_SOUNDS;
+    OURS_TURN | OURS_SCENERY | OURS_BODIES | OURS_MODELS | OURS_SPECIES | OURS_GROUND | OURS_SOUNDS;
 // The players' game (its program, TB_ENGINE, and its library of the game's code, TB_MODULE) has those families on from
 // the moment it is compiled: of "if (ours(OURS_SHOTS)) { mine(c); return; }" and the game's own routine after it the
 // compiler keeps the call of ours alone, so the routines of the game's that a family replaces are not in that game.
@@ -295,9 +294,7 @@ static inline void fine_copy(u32 a, u32 src, u32 v) {
 }
 REC_API void rt_hook_frustum_planes(CPU* c); // after ENG 800AAA14 (the recompiler's return hooks): widescreen side planes
 
-// the language set for the European disc, from the recompiler's hooks (recomp/region_pal.inc: SYS): 0 English, 1 Italian, 2 Spanish,
-// whatever a story's save says; -1: the save's, or else the game's language screen (platform_common.cpp)
-REC_API int rt_language();
+int rt_language();   // the one the game runs in: 0 English, 1 Italian, 2 Spanish (platform_common.cpp)
 
 // ------------------------------------------------------------------ control flow
 REC_API void rt_call(CPU* c, u32 addr);                 // indirect / cross-overlay call
