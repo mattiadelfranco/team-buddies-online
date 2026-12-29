@@ -184,7 +184,7 @@ u32 sense_ask(CPU* c, u32 of_sense, u32 of_mind, TooNear too_near) {
     if (question_ask(c, routine, of_sense, of_mind, too_near, points)) return points;
     for (const Combination& combination : k_combinations)
         if (combination.routine == routine) return combination.ask(c, of_sense, of_mind, too_near);
-    return call(c, routine, of_sense + (u32)(s32)sense::adjust(of_sense), of_mind);
+    return call_game(c, routine, of_sense + (u32)(s32)sense::adjust(of_sense), of_mind);
 }
 
 // GAME 800C8C50: a sense's points for a mind, in a vote where another way out already has `to_beat`. If the most it
@@ -222,7 +222,7 @@ u32 sense_most(CPU* c, u32 of_sense) {
     return most;
 }
 
-// GAME 800C9A7C: finds that for every sense, when a level's tables have been read. (The game does the first one even if
+// GAME 800C9A7C: finds that for every sense. (The game does the first one even if
 // there were none; there always are.)
 void senses_ready(CPU* c) {
     const u32 first = sense_row(0);
@@ -235,19 +235,10 @@ void senses_ready(CPU* c) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
-u32 ai_sense_vote(CPU* c) {
-    const u32 sense_number = c->r[4];
-    const u32 of_mind = c->r[5];
-    const u32 to_beat = c->r[6];
-    return ai::sense_vote(c, sense_number, of_mind, to_beat, ai::TooNear::IGNORED);  // no way out has won yet
-}
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
+using namespace ai;
 
-u32 ai_sense_most(CPU* c) {
-    const u32 of_sense = c->r[4];
-    return ai::sense_most(c, of_sense);
-}
-
-void ai_senses_ready(CPU* c) {
-    ai::senses_ready(c);
-}
+// 800C8C50: in a vote where no way out has won yet
+u32 ai_sense_vote(CPU* c) { return sense_vote(c, c->r[4], c->r[5], c->r[6], TooNear::IGNORED); }
+u32 ai_sense_most(CPU* c) { return sense_most(c, c->r[4]); }   // GAME 800C9950
+void ai_senses_ready(CPU* c) { senses_ready(c); }              // GAME 800C9A7C

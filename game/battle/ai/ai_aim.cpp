@@ -157,7 +157,7 @@ bool own_base_between(CPU* c, u32 buddy, u32 enemy) {
     const u32 base_thing = its_pad ? pad::base_thing(its_pad) : 0;
     if (!base_thing) return false;
     const u32 NO_PLACE_WANTED = 0;
-    return call(c, routine::LINE_MEETS_BODY, base_thing + thing::BODY, buddy + unit::POSITION, enemy + thing::POSITION, NO_PLACE_WANTED) != 0;
+    return call_game(c, routine::LINE_MEETS_BODY, base_thing + thing::BODY, buddy + unit::POSITION, enemy + thing::POSITION, NO_PLACE_WANTED) != 0;
 }
 
 } // namespace
@@ -184,7 +184,7 @@ u32 can_hit(CPU* c, u32 of_mind, u32 sixteenths, TooNear too_near) {
     const u32 held = unit::in_hand(buddy);
     if (held && too_near == TooNear::ASKED) {
         const u32 A_LITTLE_MORE = 64 * 64;
-        const u32 least = call(c, routine::LEAST_DISTANCE, held);
+        const u32 least = call_game(c, routine::LEAST_DISTANCE, held);
         if (distance < least * least + A_LITTLE_MORE) return TOO_NEAR;
     }
     return own_base_between(c, buddy, enemy) ? NO : YES;
@@ -192,20 +192,10 @@ u32 can_hit(CPU* c, u32 of_mind, u32 sixteenths, TooNear too_near) {
 
 } // namespace ai
 
-// ------------------------------------------------------------------ in the game's place (recomp/ai.inc)
+// ------------------------------------------------------------------ still called by their addresses (recomp/ai.inc)
 using namespace ai;
 
-void ai_choose_firing(CPU* c) { choose_firing(c, c->r[4]); }
-void ai_press_to_fire(CPU* c) { press_to_fire(c, c->r[4]); }
-
-u32 ai_hits_from(CPU* c) {
-    const u32 buddy = c->r[5];
-    const u32 what = c->r[6];
-    return hits_from(buddy, what);
-}
-
-u32 ai_can_hit(CPU* c) {
-    const u32 of_mind = c->r[4];
-    const u32 sixteenths = c->r[5];
-    return can_hit(c, of_mind, sixteenths, TooNear::IGNORED);                        // no vote asks here
-}
+void ai_choose_firing(CPU* c) { choose_firing(c, c->r[4]); }      // GAME 800CDBE8
+void ai_press_to_fire(CPU* c) { press_to_fire(c, c->r[4]); }      // GAME 800CDD3C
+u32 ai_hits_from(CPU* c) { return hits_from(c->r[5], c->r[6]); }  // GAME 800CDF00
+u32 ai_can_hit(CPU* c) { return can_hit(c, c->r[4], c->r[5]); }   // GAME 800CDF60: no vote asks here
