@@ -206,6 +206,5 @@ u32 ai_hits_from(CPU* c) {
 u32 ai_can_hit(CPU* c) {
     const u32 of_mind = c->r[4];
     const u32 sixteenths = c->r[5];
-    const u32 s3 = c->r[19];
-    return can_hit(c, of_mind, sixteenths, s3 == 0 ? TooNear::ASKED : TooNear::IGNORED);
+    return can_hit(c, of_mind, sixteenths, TooNear::IGNORED);                        // no vote asks here
 }

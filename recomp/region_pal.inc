@@ -39,7 +39,6 @@ static const RetHook k_return_hooks[] = {
     {"ENG", 0x8009A620u, "hd_fx_shots_end"},
     {"ENG", 0x8008A570u, "hd_fx_effect_end"},
     {"ENG", 0x8009A238u, "hd_fx_piece_end"},
-    {"ENG", 0x8009A820u, "hd_fx_piece_end"},
     {"ENG", 0x8009C2B4u, "hd_fx_tracer_end"},
     {"ENG", 0x8009C3B8u, "hd_fx_propeller_end"},
 };
@@ -74,7 +73,6 @@ static Patch k_patches[] = {
     {"GAME", 0x8010BE04u, nullptr, "weapon_set_trail(c);"},
     {"GAME", 0x8010C83Cu, nullptr, "weapon_set_end_effect(c);"},
     {"ENG", 0x80073FE4u, nullptr, "weapon_set_toys(c);"},   // TOYS.BIN (a0) with a weapon set's toys
-    {"SYS", 0x8004033Cu, nullptr, "weapon_set_sound(c);"},   // the weapon (a3) whose sounds are played
     {"SYS", 0x8003F8A0u, "c->r[2] =", "weapon_set_sound_load(c); c->r[2] ="},   // and loaded for the battle (v1)
     // the teams' first units: a copy with a row for every team, which has a base for each (also on Battle Hill
     // online with 3 or 4 teams: six_hill, set at the level's objects by six_hill_level)
@@ -338,7 +336,6 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8008A570u, "hd_fx_small_effect(c->r[4]);"},
     {"ENG", 0x8009A238u, "hd_fx_dart(c);"},
     {"ENG", 0x8009C2B4u, "hd_fx_tracer(c);"},
-    {"ENG", 0x8009A820u, "hd_fx_banner(c);"},
     {"ENG", 0x8008E7E8u, "c->r[2] = view_blocks::holds(c->r[4]); return;"},
     // the computer's teams on pads of 3 x 3 squares (big_pad_ai.cpp): is an order's pile complete, where to put a crate
     {"ENG", 0x80079260u, "if (big_pad_done(c)) return;"},
@@ -398,6 +395,7 @@ static Hook k_entry_hooks[] = {
 #include "teams.inc"
 #include "battle_steps.inc"
 #include "battle_start.inc"
+#include "battle_storage.inc"
 #include "mode_rules.inc"
 #include "sound_steps.inc"
 #include "disc_files.inc"

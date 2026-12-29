@@ -5,6 +5,7 @@
 // gunner has gone on shooting for a while. BOMBER and BOSS have one more, which belongs to the battle.
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+#include "game/battle/sounds/battle_sounds.h"
 #include "vehicles.h"
 
 namespace vehicles_ours {
@@ -19,7 +20,6 @@ const u32 WEAPON_ROUTINE_TAKE_HOLD = ra(0x80106690u); // (the boss's weapon, a u
 // ---- the game's routines used here, with what they take
 const u32 ROUTINE_SHOOT = ra(0x80077E74u);        // (a thing): with the weapon it has manned, if that can
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (a place): the ground's height there
-const u32 ROUTINE_MOVE_SOUND = ra(0x8003E494u);   // (a sound, a place): it is heard from there
 const u32 ROUTINE_STOP_SHOOTING = ra(0x800F4DDCu); // (a vehicle, its gunner): `stop_shooting`
 
 constexpr s32 ROUND = 4096, HALF_ROUND = ROUND / 2;
@@ -180,21 +180,22 @@ void step_sounds(CPU* c) {
     if (!sound) return;
     const s32 loud = (s16)(played_sound::loudness(sound) - FADES_BY);
     if (loud < 0) {
-        call_game(c, ROUTINE_STOP_SOUND, sound);
+        sounds::stop(sound);
         vehicle::turning_sound.set(the_vehicle, 0);
         return;
     }
     played_sound::loudness.set(sound, (s16)loud);
-    call_game(c, ROUTINE_MOVE_SOUND, sound, the_vehicle + vehicle::POSITION);
+    sounds::move(sound, the_vehicle + vehicle::POSITION);
 }
 
 // GAME 800F59E4: something turns the gun. Its sound begins at half the volume, and has all of it from the next step on.
 // in: the vehicle
 void sound_of_turning(CPU* c) {
-    constexpr u32 TURNING = 10, HALF = 2048;
+    constexpr u32 TURNING = 10;
+    constexpr s32 HALF = 2048;
     const u32 the_vehicle = c->r[4], sound = vehicle::turning_sound(the_vehicle);
     if (sound) played_sound::loudness.set(sound, (s16)mem_read16(EFFECTS_VOLUME));
-    else vehicle::turning_sound.set(the_vehicle, call_game(c, ROUTINE_START_SOUND, TURNING, the_vehicle + vehicle::POSITION, HALF));
+    else vehicle::turning_sound.set(the_vehicle, sounds::play_of_vehicle(TURNING, the_vehicle + vehicle::POSITION, HALF));
 }
 
 }

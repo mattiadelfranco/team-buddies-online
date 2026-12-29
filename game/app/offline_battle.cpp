@@ -66,7 +66,7 @@ void quick_resolve() {
     q.battle.toys = (u8)std::clamp(g_quick.toys, 0, TOYS_SET);
     q.battle.cpus = (u8)computers;
     q.battle.buddies = (u8)g_quick.buddies;
-    q.battle.stars = (u16)g_quick.stars;
+    q.battle.stars = g_quick.stars;
     q.battle.more = g_quick.more != 0;
     // more teams than the record has (six.cpp, g_six): set at a machine reset, unseen as no picture was drawn yet
     q.teams_beyond = players + computers > TEAMS_IN_RECORD ? players + computers : 0;
@@ -89,7 +89,7 @@ void end_last_battle() {
     if (netplay_ghosts()) netplay_leave();
 }
 
-// Until a battle on this PC is asked for, and has come through the reset that five or six teams need. A session that
+// Until a battle on this PC is asked for, and has come through the reset that more than four teams need. A session that
 // begins meanwhile starts the console again
 void wait_for_battle(CPU* c) {
     for (;; next_frame(c)) {
@@ -105,12 +105,12 @@ void offline_battle_start(CPU* c) {
     end_last_battle();
     wait_for_battle(c);
     waiting_screen_gone();
-    write_next_battle(q.battle, teams_of(g_quick.players, q.battle.cpus, q.battle.stars));
+    write_next_battle(q.battle, g_quick.players, teams_of(g_quick.players, q.battle.cpus, q.battle.stars));
     q.begun = true;
     plog("quick battle: started by the port\n");
 }
 
-// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-3] [limit=0-4] [toys=0-24|map] [buddies=4-12|map] [stars=N, psx.h team_star] [more=0-1] [give=weapon] [ride=vehicle]:
+// --battle-now [players=1-4] [map=N|id] [type=0-3] [cpus=0-11] [limit=0-4] [toys=0-24|map] [buddies=4-12|map] [stars=a digit a team] [more=0-1] [give=weapon] [ride=vehicle]:
 // map N is BATTLE SELECT's (0-47), anything else a custom level's id
 bool quick_battle_args(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
@@ -128,7 +128,7 @@ bool quick_battle_args(int argc, char** argv) {
             else if (key == "toys") g_quick.toys = num ? atoi(v.c_str()) : TOYS_MAP;
             else if (key == "give") g_quick.give = num ? std::clamp(atoi(v.c_str()), 0, 92) : -1;   // 89 to 92: a weapon set's new ones
             else if (key == "ride") g_quick.ride = num ? atoi(v.c_str()) : -1;
-            else if (key == "stars") g_quick.stars = num ? std::clamp(atoi(v.c_str()), 0, STARS_END - 1) : 0;
+            else if (key == "stars") tbmap::stars_from_text(v, g_quick.stars);
             else if (key == "more") g_quick.more = v == "1";
             else if (key == "buddies") g_quick.buddies = num ? std::clamp(atoi(v.c_str()), tbmap::FEWEST_MEMBERS, tbmap::MOST_MEMBERS) : 0;
         }

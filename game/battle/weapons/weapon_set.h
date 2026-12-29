@@ -63,6 +63,9 @@ const std::vector<struct NewVehicle>* weapon_set_vehicles();
 // colours times the alpha, r in the low byte; null: none, the port's drawing or the game's picture.
 const u32* weapon_set_toy_picture(int toy, int& side);
 
+// The weapon whose sounds a weapon has: another one when the set says so (battle_sounds.cpp)
+u32 weapon_set_sounds_of(u32 weapon);
+
 // The type of a weapon or of a shot is made from its record by the rewrite (types_rows.cpp) or by the game (rec.h, the
 // hooks): the record to make it from, and a weapon's marks (weapon_type::flags), as the battle's set has them.
 u32 weapon_set_weapon_row(u32 number, u32 row);

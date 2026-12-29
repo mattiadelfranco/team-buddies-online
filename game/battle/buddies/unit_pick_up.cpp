@@ -1,5 +1,6 @@
 // unit_pick_up.cpp - the rewrite's units family: a unit takes what lies on the ground where it stands, a weapon or a
 // power-up. A weapon that is no better than its own only leaves it some ammunition.
+#include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
 #include "units.h"
 
@@ -11,7 +12,6 @@ const u32 ROUTINE_TAKE_POWERUP = ra(0x80060760u);    // (a unit, an item) -> 1 i
 const u32 ROUTINE_PLACE_AMONG_BUILT = ra(0x800EA4DCu); // (a kind of toy, its number) -> which pile gives it, -1 none does
 const u32 ROUTINE_GIVE_WEAPON = ra(0x80077C00u);     // (a unit, the weapon's number, not 0: a used one, 1: the one it has just goes)
 const u32 ROUTINE_ADD_AMMUNITION = ra(0x80077BD4u);  // (a unit, how much)
-const u32 ROUTINE_SOUND = ra(0x800402E0u);           // (which, -> where, how loud)
 const u32 ROUTINE_EXPLAIN_TOY = ra(0x800744E8u);     // (a toy, 0): a mission tells its player what that is, the first time
 const u32 WEAPON_TYPES = ra(0x8011A528u);            // -> the type (weapon_type) of each weapon, by its number
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
@@ -49,8 +49,7 @@ void arm_with(CPU* c, u32 buddy, u32 lying) {
     c->r[6] = item::flags(lying) & item::USED;
     c->r[7] = OWN_JUST_GOES;
     call_game(c, ROUTINE_GIVE_WEAPON, buddy, (u8)toy::number(item::type(lying)));
-    c->r[6] = LOUDEST;
-    call_game(c, ROUTINE_SOUND, TAKEN_SOUND, unit::x.at(buddy));
+    sounds::play(TAKEN_SOUND, unit::x.at(buddy));
 }
 
 // The weapon hops up over its head and is gone soon after

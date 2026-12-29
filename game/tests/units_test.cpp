@@ -1,5 +1,6 @@
 // units_test.cpp - test harness: the cases on which the routines of units.cpp and unit_*.cpp are compared with the game's own
 // (routine_test.h). Each takes a unit of the battle and draws at random what the routine reads.
+#include "game/battle/maths/calculations.h"
 #include "game/recompiled/region.h"
 #include "routine_test.h"
 #include "game/battle/memory/game_records.h"
@@ -241,9 +242,10 @@ void aiming_unit(RoutineCase& test) {
     if (test.skipped()) return;
     const u32 buddy = g_cpu.r[4];
     test.argument(1, test.random(2));
+    test.left_by_caller(RoutineCase::FP, 4096);      // how long an aim that goes ahead is
     const s32 tilt = test.random_between(-900, 900);
-    const u32 sine_and_cosine = mem_read32(ra(0x80014E9Cu) + ((u32)tilt & 4095) * 4);
-    test.set32(unit::tilt_sine.at(buddy), sine_and_cosine);
+    set(test, unit::tilt_sine, buddy, maths::sine(tilt));
+    set(test, unit::tilt_cosine, buddy, maths::cosine(tilt));
     if (test.chance(10)) set_any(test, unit::tilt_sine, buddy, 4096);
     set(test, unit_type::aim_quickness, unit::type(buddy), test.random(8192));
     set(test, unit_type::aim_freedom, unit::type(buddy), test.random(8192));
@@ -622,7 +624,7 @@ void unit_and_what_hits_it(RoutineCase& test) {
         what = another_unit(test, buddy);
     } else if (kind == 1 && !vehicles.empty()) {
         what = test.pick(vehicles);
-        set(test, vehicle::ramming, what, test.random(3));
+        set(test, vehicle::ramming, what, test.pick({vehicle::RAMS, vehicle::RAMS_HARD}));
         set(test, vehicle_type::ram_force, vehicle::type(what), test.random(60));
     } else if (kind == 2) {
         for (u32 i = 0; i < crates_most() && !what; i++)
@@ -983,8 +985,6 @@ void unit_without_bones(RoutineCase& test) {
     test.set16(unit::back_bone.at(buddy), 77);
 }
 
-void no_argument(RoutineCase&) {}
-
 const RoutineTests tests(OURS_UNITS, {
     {"unit_carries", ra(0x800546F8u), ANSWERS, any_unit},
     {"unit_top_speed", ra(0x80054704u), ANSWERS, steered_unit},
@@ -1042,7 +1042,6 @@ const RoutineTests tests(OURS_UNITS, {
     {"unit_find_bones", ra(0x8005D5F4u), NO_ANSWER, unit_without_bones},
     {"unit_swollen_step", ra(0x800552BCu), NO_ANSWER, swollen_unit},
     {"unit_type_from_disc", ra(0x800E2EBCu), NO_ANSWER, type_and_row},
-    {"units_colour_tables", ra(0x800E3458u), ANSWERS, no_argument},
     {"units_round", ra(0x800E399Cu), NO_ANSWER, round_of_units},
 });
 

@@ -11,6 +11,9 @@ constexpr s32 AT_HAND = 150, NEAR = 700, A_FEW_SQUARES = 3000;
 const std::vector<u32> k_carry = {45, 46, 47, 48, 49, 50, 51, 55, 56, 58, 60, 78, 627, 636, 57, 700};
 const std::vector<u32> k_build = {71, 72, 73, 74, 82, 83, 89, 396, 397, 398, 414, 414, 414, 90};
 const std::vector<u32> k_crate = {55, 55, 56, 77, 79, 170, 401, 401, 455, 631, 90, 40};
+// ... without the two that leave a crate a friend is after: the game's own looks for the friends where they were before the port
+// moved the teams' records (team_table.h), and chooses another crate than ours does
+const std::vector<u32> k_crate_for_anyone = {56, 77, 79, 170, 455, 631, 90, 40};
 const std::vector<u32> k_step = {41, 41, 49, 50, 51, 53, 71, 72, 199, 200, 201, 202, 203, 204, 205, 216, 220, 220, 52, 230};
 
 s16 random_direction(RoutineCase& test) { return (s16)test.random_between(-4096, 4096); }
@@ -107,7 +110,7 @@ void prepare_to_choose(RoutineCase& test, bool at_work) {
     if (test.chance(85)) set(test, unit::carries, mind::unit(of_mind), 0);
     for (const u32 buddy : units_in_battle())
         if (test.chance(50)) set(test, unit::goal_crate, buddy, one_or_none(test, crates_in_battle()));
-    set_number(test, one, k_crate);
+    set_number(test, one, at_work ? k_crate_for_anyone : k_crate);
 }
 
 void goal_to_choose_a_crate(RoutineCase& test) { prepare_to_choose(test, false); }
@@ -185,7 +188,7 @@ void prepare_to_walk(RoutineCase& test, bool at_work) {
         test.set32(its_point + 4, position::second_half(point));
     }
     if (unit::in_hand(buddy)) any_distances_of_weapon(test, unit::in_hand(buddy));
-    test.left_in_s3(NOT_IN_A_VOTE);
+    test.left_by_caller(RoutineCase::S3, NOT_IN_A_VOTE);
 }
 
 void goal_to_walk(RoutineCase& test) { prepare_to_walk(test, false); }
