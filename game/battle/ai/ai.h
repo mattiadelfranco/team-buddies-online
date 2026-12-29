@@ -87,6 +87,8 @@ bool enemy_in_sight(CPU* c, u32 of_mind);               // it has one; one that 
 void watch_crate(u32 of_mind, u32 what);                // the crate it is after, 0 none
 void watch_item(u32 of_mind, u32 what);
 void set_point(u32 of_mind, u32 at);                    // the place it has in mind
+void forget_point(u32 of_mind);
+bool has_point(u32 of_mind);
 void walk_past(u32 of_mind, u32 what);                  // a thing that is not in its way: it is going there
 void release_pad(u32 of_mind);
 void path_clear(u32 of_mind);                   // the places to walk through:

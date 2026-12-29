@@ -6,6 +6,7 @@
 // over a pad, crate by crate.
 #include "crates.h"
 #include "game/battle/map/map_size_routines.h"
+#include "game/data/crate_numbers.h"
 #include "game/console/psx.h"
 #include <algorithm>
 
@@ -22,7 +23,6 @@ const u32 BLACK_WAIT = ra(0x80119C0Cu);           // u16: the steps left before 
 const u32 BLACK_SQUARE_COUNT = ra(0x80119C18u);   // u16: how many squares it may fall on, 0 in a battle without one
 const u32 BLACK_SQUARES = ra(0x80119C1Cu);        // the address of those squares, u16 each
 const u32 BLACK_CRATE = ra(0x80119C20u);          // -> the one in the battle, 0 none
-const u32 BLACK_SHAPES = ra(0x80118B28u);         // two shapes (crate::sides): an opened one gives that pile's toy
 
 // Routines of the game that are called from here.
 const u32 ENG_LIST_TAKE = ra(0x800749C4u);        // (list): the number of a free place, which is in use from now on
@@ -216,7 +216,7 @@ u32 black_opened() {
     mem_write16(BLACK_WAIT, steps_to_the_next);
     mem_write32(BLACK_CRATE, 0);
     const u32 which = random_number() & 1;
-    return mem_read32(BLACK_SHAPES + 4 * which);
+    return crate_numbers().sides_of_black[which];
 }
 
 // Over the squares that are still free, from the top layer down and from the far corner to the near one.

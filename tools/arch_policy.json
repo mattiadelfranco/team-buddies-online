@@ -96,14 +96,6 @@
       "game/battle/teams/team_end.cpp: game/hud/big_word.h"
     ],
     "tests-last": [
-      "game/console/gpu.cpp: game/tests/hd_left.h",
-      "game/hd/effects/hd_effect.cpp: game/tests/scene_check.h",
-      "game/hd/scene/hd_source.cpp: game/tests/hd_left.h",
-      "game/hd/scene/hd_source.cpp: game/tests/scene_check.h",
-      "game/platform/platform_common.cpp: game/tests/hd_left.h",
-      "game/platform/platform_common.cpp: game/tests/scene_check.h",
-      "game/platform/sdl/platform_sdl.cpp: game/tests/hd_left.h",
-      "game/platform/windows/platform.cpp: game/tests/hd_left.h"
     ],
     "game-addresses": [
       "game/console/sched.cpp: 0x8001020C",

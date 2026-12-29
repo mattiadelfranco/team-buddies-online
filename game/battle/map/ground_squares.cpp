@@ -1,8 +1,11 @@
 // ground_squares.cpp - the rewrite, family OURS_GROUND: what is asked of the ground (ground.h): which way it leans, whether it is
 // too steep to stand on, of what kind it is, and what stands nearest.
 #include "ground.h"
+#include "level_parts.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/buddies/units.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/memory/unit_places.h"
 #include <algorithm>
 
 namespace terrain {
@@ -76,17 +79,14 @@ constexpr s32 TOO_STEEP = 880;
 
 } // namespace
 
-// ---------------------------------------------------------------- the game's routines
-// ENG 800A9794 (x, z, -> where to): the direction square to the ground there
-void direction_at(CPU* c) {
-    const s32 x = (s32)c->r[4], z = (s32)c->r[5];
+s32 height_at(s32 x, s32 z) { return view_ours::height_under({(s16)x, 0, (s16)z}); }
+
+Vector direction_at(s32 x, s32 z) {
     const u32 the_square = square(square_with(x, z));
-    write_vector(c->r[6], square_to(the_square, triangle_under(the_square, x, z)));
+    return square_to(the_square, triangle_under(the_square, x, z));
 }
 
-// ENG 800A9858 (x, z): whether no one can stand there
-u32 is_too_steep(CPU* c) {
-    const s32 x = (s32)c->r[4], z = (s32)c->r[5];
+bool is_too_steep(s32 x, s32 z) {
     constexpr s32 SQUARE_BITS = 9;
     const Cell at = {from_edge_x(x) >> SQUARE_BITS, from_edge_z(z) >> SQUARE_BITS};
     const u32 the_square = square(at), shape = ground_square::shape(the_square);
@@ -106,20 +106,12 @@ u32 is_too_steep(CPU* c) {
     return highest < lowest - TOO_STEEP;
 }
 
-// ENG 800AC6C4 (-> a place)
-u32 kind_of_ground(CPU* c) { return kind_at(vector_at(c->r[4])); }
-
-// ENG 800ABE48 (-> a place): it is brought back to half a square from the map's edge
-void keep_on_map(CPU* c) {
-    const Vector place = vector_at(c->r[4]);
+Vector kept_on_map(const Vector& place) {
     const s32 most_x = (s32)MAP_HX - HALF_SQUARE, most_z = (s32)MAP_HZ - HALF_SQUARE;
-    write_vector(c->r[4], {std::clamp(place.x, -most_x, most_x), place.y, std::clamp(place.z, -most_z, most_z)});
+    return {std::clamp(place.x, -most_x, most_x), place.y, std::clamp(place.z, -most_z, most_z)};
 }
 
-// ENG 800AB26C (column, row, end column, end row)
-void set_part_in_use(CPU* c) { use_part(c, (s16)c->r[4], (s16)c->r[5], (s16)c->r[6], (s16)c->r[7]); }
-
-void use_part(CPU* c, s32 column, s32 row, s32 end_column, s32 end_row) {
+void use_part(s32 column, s32 row, s32 end_column, s32 end_row) {
     constexpr s32 BLOCK = 8 * SQUARE;
     const s32 least_x = column * BLOCK - (s32)MAP_HX, least_z = row * BLOCK - (s32)MAP_HZ;
     const s32 end_x = end_column * BLOCK - (s32)MAP_HX, end_z = end_row * BLOCK - (s32)MAP_HZ;
@@ -128,65 +120,60 @@ void use_part(CPU* c, s32 column, s32 row, s32 end_column, s32 end_row) {
     mem_write16(END_X, (u16)end_x);
     mem_write16(END_Z, (u16)end_z);
     // units stay half a square within it
-    const u32 ROUTINE_KEEP_UNITS_WITHIN = ra(0x800E3EC0u);   // (least x, least z, most x, most z)
     const auto within = [](s32 place) { return (u32)(s32)(s16)place; };
-    call_game(c, ROUTINE_KEEP_UNITS_WITHIN, within(least_x + HALF_SQUARE), within(least_z + HALF_SQUARE), within(end_x - HALF_SQUARE),
-                     within(end_z - HALF_SQUARE));
+    unit_places::set_edges(within(least_x + HALF_SQUARE), within(least_z + HALF_SQUARE), within(end_x - HALF_SQUARE), within(end_z - HALF_SQUARE));
 }
 
-// ENG 800AB83C (a thing, -> where to, an angle): the place beside it that way, a quarter of a square off its body. Its height is
-// not known: it is 0
-void place_beside(CPU* c) {
-    const u32 one = c->r[4], to = c->r[5], the_body = one + thing::BODY;
-    const s32 angle = thing::facing(one) + (s16)c->r[6];
+Vector place_beside(u32 one, s32 aside) {
+    const u32 the_body = one + thing::BODY;
+    const s32 angle = thing::facing(one) + aside;
     constexpr s32 AWAY = 128;
     Vector from = vector_at(one + thing::POSITION);
     s32 distance = AWAY;
     if (body::shape(the_body) == body::BOX) from = vector_at(body::front_x.at(the_body));
-    else {
-        const u32 ROUTINE_BODY_EDGE = ra(0x80080F24u);   // (a body, an angle): how far its outline is from its middle
-        distance = (s16)(call_game(c, ROUTINE_BODY_EDGE, the_body, 0) + AWAY);
-    }
+    else distance = (s16)(physics::reach_at(the_body, 0) + AWAY);
     const s32 x = (s16)(from.x + (shots::sine(angle) * distance >> 12)), z = (s16)(from.z + (shots::cosine(angle) * distance >> 12));
-    write_vector(to, {kept_between(x, LEAST_X, END_X), 0, kept_between(z, LEAST_Z, END_Z)});
+    return {kept_between(x, LEAST_X, END_X), 0, kept_between(z, LEAST_Z, END_Z)};
 }
 
-// ENG 800ABD04 (a part of the level's file): -> what it says there
-u32 part_of_level_at(CPU* c) {
-    const u32 LEVEL = ra(0x800BE004u);                 // -> the file, which begins with how far each part is into it
-    const u32 file = mem_read32(LEVEL);
-    return file + mem_read32(file + c->r[4]);
-}
-
-// ENG 800ABD20 (-> where to, -> a place, a square of a distance, another): the scenery nearest to the place that can be aimed at, not
-// nearer than the first and nearer than the second, unless that is 0. -> the square of its distance; nothing is written without one
-u32 nearest_scenery(CPU* c) {
+physics::Nearest nearest_target(const Vector& place, u32 least_squared, u32 end_squared) {
     const u32 FIRST_SCENERY = ra(0x800BB40Cu), SCENERY_COUNT = ra(0x800BE000u);
-    const u32 to = c->r[4], least = c->r[6], end = c->r[7];
-    const Vector place = vector_at(c->r[5]);
-    u32 nearest = ~0u;
+    physics::Nearest nearest;
     u32 one = mem_read32(FIRST_SCENERY);
     for (u32 left = mem_read16(SCENERY_COUNT); left > 0; left--, one += scenery::SIZE) {
         if (scenery::flags(one) & scenery::NO_TARGET || watcher::number(one) == watcher::NO_NUMBER) continue;
         const Vector stands = vector_at(one + thing::POSITION);
         const s32 x = shots::apart(stands.x, place.x), y = shots::apart(stands.y, place.y), z = shots::apart(stands.z, place.z);
         const u32 distance = (u32)(x * x) + (u32)(y * y) + (u32)(z * z);
-        if (distance >= nearest || distance < least || (end && distance >= end)) continue;
-        mem_write32(to, one);
-        nearest = distance;
+        if (distance >= nearest.distance_squared || distance < least_squared || (end_squared && distance >= end_squared)) continue;
+        nearest = {one, distance};
     }
     return nearest;
 }
 
-// ENG 800A79F4 (x, z, whether): the corners of the square there keep their colour and their height, or do not
-void keep_square(CPU* c) {
+void keep_square(s32 x, s32 z, bool keeps) {
     constexpr u32 KEEPS = ground_corner_point::KEEPS_COLOUR | ground_corner_point::KEEPS_HEIGHT;
-    const Cell at = square_with((s16)c->r[4], (s16)c->r[5]);
+    const Cell at = square_with(x, z);
     for (s32 row = at.row; row <= at.row + 1; row++)
         for (s32 column = at.column; column <= at.column + 1; column++) {
             const u32 one = corner({column, row}), others = ground_corner_point::flags(one) & ~KEEPS;
-            ground_corner_point::flags.set(one, (u16)(others | (c->r[6] ? KEEPS : 0)));
+            ground_corner_point::flags.set(one, (u16)(others | (keeps ? KEEPS : 0)));
         }
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/ground.inc)
+void direction_at(CPU* c) { write_vector(c->r[6], direction_at((s32)c->r[4], (s32)c->r[5])); }               // ENG 800A9794
+u32 is_too_steep(CPU* c) { return is_too_steep((s32)c->r[4], (s32)c->r[5]); }                               // ENG 800A9858
+u32 kind_of_ground(CPU* c) { return kind_at(vector_at(c->r[4])); }                                          // ENG 800AC6C4
+void keep_on_map(CPU* c) { write_vector(c->r[4], kept_on_map(vector_at(c->r[4]))); }                        // ENG 800ABE48
+void set_part_in_use(CPU* c) { use_part((s16)c->r[4], (s16)c->r[5], (s16)c->r[6], (s16)c->r[7]); }       // ENG 800AB26C
+void place_beside(CPU* c) { write_vector(c->r[5], place_beside(c->r[4], (s16)c->r[6])); }                   // ENG 800AB83C
+u32 part_of_level_at(CPU* c) { return part_of_level(c->r[4]); }                                             // ENG 800ABD04
+u32 nearest_scenery(CPU* c) {                                                                               // ENG 800ABD20
+    const physics::Nearest nearest = nearest_target(vector_at(c->r[5]), c->r[6], c->r[7]);
+    if (nearest.thing) mem_write32(c->r[4], nearest.thing);
+    return nearest.distance_squared;
+}
+void keep_square(CPU* c) { keep_square((s16)c->r[4], (s16)c->r[5], c->r[6] != 0); }                         // ENG 800A79F4
 
 } // namespace terrain

@@ -14,7 +14,6 @@ int g_gpu_widescreen_q16 = 49152; // horizontal squeeze of projected X: 3/4 = 16
 bool g_wide2d = false;
 u32 g_gte_mark_n[2];
 int g_gte_mark_cur;
-bool g_pgxp = false;
 u32 g_gte_frame = 2;
 // PGXP by address (rec.h): the notes, a page of 1024 words at a time, made when first needed. SXY0-2's are the last
 // page's words at FINE_GTE.

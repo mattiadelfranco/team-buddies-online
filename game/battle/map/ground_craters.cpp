@@ -72,11 +72,7 @@ void scorch_corner(u32 one, Cell at, s32 strength) {
 
 } // namespace
 
-// ENG 800AC1F0 (-> a place, how far it reaches, how dark, how deep): an explosion there changes the ground. Below 0, how deep is by
-// chance, up to that much
-void make_crater(CPU* c) {
-    const Vector place = vector_at(c->r[4]);
-    const s32 reach = (s32)c->r[5], dark = (s32)c->r[6], deep = (s32)c->r[7];
+void make_crater(const Vector& place, s32 reach, s32 dark, s32 deep) {
     if (reach <= 0) return;
 
     const s32 x = from_edge_x(place.x), z = from_edge_z(place.z);
@@ -101,5 +97,8 @@ void make_crater(CPU* c) {
         }
     if (deep) lean_squares({std::max(from.column - 1, 0), std::max(from.row - 1, 0)}, std::min(end.row, (s32)MAP_H - 1));
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/ground.inc)
+void make_crater(CPU* c) { make_crater(vector_at(c->r[4]), (s32)c->r[5], (s32)c->r[6], (s32)c->r[7]); }     // ENG 800AC1F0
 
 } // namespace terrain

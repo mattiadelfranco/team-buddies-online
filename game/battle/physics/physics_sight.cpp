@@ -2,6 +2,9 @@
 // among those near a place. The lessons of the tutorial ask for it, and so does the drawing of what binoculars show.
 #include "physics.h"
 #include "game/recompiled/region.h"
+#include "game/battle/camera/view_frame.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/rules/rules.h"
 #include <optional>
 
 namespace physics {
@@ -9,9 +12,6 @@ namespace {
 
 using shots::vector_at;
 
-const u32 ROUTINE_SET_CAMERA = ra(0x800A1CDCu);                  // (camera): works out the matrices of its picture
-const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);               // (-> a place)
-const u32 ROUTINE_NEAREST_ZONE = ra(0x800EBF5Cu);                // (-> a place, sensor::Mode, -1: any team's, -1): -> sensor, 0 none
 
 const u32 PLACE_IN_SIGHT = ra(0x800C0238u);                      // position: of a zone it found, with HIGH_UP as its fourth number
 constexpr u32 WORLD_TO_PICTURE = 0x1F800384u;                    // in the console's fast memory, for its geometry unit
@@ -66,20 +66,18 @@ template <class Distance> Seen nearest_to_middle(u32 kinds, const Vector& near_p
     return seen;
 }
 
-// With no thing in sight, the nearest zone that a team can take: whether it is nearer to the middle than `seen`
-bool sees_zone(CPU* c, u32 near_place, const Seen& seen) {
+// With no thing in sight: notes the place of the nearest zone that a team can take, if it is in the middle of the picture
+void note_zone_in_sight(CPU* c, u32 near_place, const Seen& seen) {
     constexpr u32 ANY = ~0u;
-    const u32 zone = call_game(c, ROUTINE_NEAREST_ZONE, near_place, sensor::ZONE_TO_TAKE, ANY, ANY);
-    if (!zone) return false;
+    const u32 zone = rules::nearest_zone_of(near_place, sensor::ZONE_TO_TAKE, ANY, ANY);
+    if (!zone) return;
     const shots::StackRoom place(c, position::SIZE);
-    position::x.set(place.address(), sensor::middle_x(zone));
-    position::z.set(place.address(), sensor::middle_z(zone));
-    position::y.set(place.address(), (s16)call_game(c, ROUTINE_GROUND_HEIGHT, place.address()));
+    const s32 x = sensor::middle_x(zone), z = sensor::middle_z(zone);
+    shots::write_vector(place.address(), {x, terrain::height_at(x, z), z});
     const u32 distance = distance_from_middle(place.address());
-    if (distance >= seen.distance || distance >= IN_THE_MIDDLE) return false;
+    if (distance >= seen.distance || distance >= IN_THE_MIDDLE) return;
     shots::copy_place(PLACE_IN_SIGHT, place.address());
     position::half_6.set(PLACE_IN_SIGHT, (u16)HIGH_UP);
-    return true;
 }
 
 }  // namespace
@@ -94,16 +92,16 @@ InSight thing_in_middle(u32 kinds, const Vector& near_place, const SeenAt& seen_
 
 bool a_zone_was_in_sight() { return (s16)position::half_6(PLACE_IN_SIGHT) == HIGH_UP; }
 
-// ENG 8006DBBC (view, kinds, -> a place): -> the thing of these kinds nearest to the middle of the picture, of those near the
-// place, 0 none there. When there is none at all but the place of a zone is in the middle, that is noted
-u32 thing_in_sight(CPU* c) {
-    const u32 the_view = c->r[4], kinds = c->r[5], near_place = c->r[6];
+u32 thing_looked_at(CPU* c, u32 the_view, u32 kinds, u32 near_place) {
     if (!the_view) return 0;
-    call_game(c, ROUTINE_SET_CAMERA, view::camera(the_view));
+    view_ours::find_matrices(c, view::camera(the_view));
     load_matrix();
     const Seen seen = nearest_to_middle(kinds, vector_at(near_place), distance_from_middle);
-    if (!seen.what.thing) return sees_zone(c, near_place, seen), 0;
+    if (!seen.what.thing) note_zone_in_sight(c, near_place, seen);
     return seen.distance < IN_THE_MIDDLE ? seen.what.thing : 0;
 }
+
+// ---------------------------------------------------------------- still called by its address (recomp/physics.inc)
+u32 thing_in_sight(CPU* c) { return thing_looked_at(c, c->r[4], c->r[5], c->r[6]); }   // ENG 8006DBBC
 
 }  // namespace physics

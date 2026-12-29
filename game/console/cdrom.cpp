@@ -588,33 +588,32 @@ static bool levels_with_powerups(std::vector<u8>& lv, int m, const std::vector<t
     return true;
 }
 
-// USA ENG 8006DDC8 / European 800702F4 sets up a battle's crate zones and timed power-ups from LEVELS.BIN (a1) for the
-// map's record (a0): while a custom level with its own "zones" or "powerups" is picked, a1 becomes a copy with them (LEVELS_COPY), when the game's own
+// USA ENG 8006DDC8 / European 800702F4 sets up a battle's crate zones and timed power-ups from LEVELS.BIN for the
+// map's record: while a custom level with its own "zones" or "powerups" is picked, it reads a copy with them (LEVELS_COPY), when the game's own
 // copy is the one on the disc (the same bytes for the part the package's was made from)
-void zones_levels(CPU* c) {
+u32 zones_levels(u32 record, u32 at) {
     zones_own(false);
     const u32 k = s_pack_pick.load(std::memory_order_relaxed);
-    if (!k || k > s_packs.size()) return;
+    if (!k || k > s_packs.size()) return at;
     const Pack& p = s_packs[k - 1];
-    if (p.levels.empty()) return;
-    const u32 m = c->r[4] & 0xFFFFu, at = c->r[5];
-    if (m != (u32)p.map.base) { plog("cd: %s: crate zones asked for record %u, not its map %d: the game's\n", p.map.name.c_str(), m, p.map.base); return; }
+    if (p.levels.empty()) return at;
+    if (record != (u32)p.map.base) { plog("cd: %s: crate zones asked for record %u, not its map %d: the game's\n", p.map.name.c_str(), record, p.map.base); return at; }
     u16 nrec;
     memcpy(&nrec, p.levels.data(), 2);
     const size_t head = 4 + (size_t)nrec * 0x80;
-    if (head > p.levels.size() || p.levels.size() > LEVELS_COPY_BYTES) return;   // levels_with_zones made it fit
-    const size_t rec = 4 + (size_t)m * 0x80;
+    if (head > p.levels.size() || p.levels.size() > LEVELS_COPY_BYTES) return at;   // levels_with_zones made it fit
+    const size_t rec = 4 + (size_t)record * 0x80;
     for (size_t i = 0; i < head; i += 4)   // the game's copy: the records as on the disc, but this map's two words of each
         if (!(i >= rec + 0x74 && i < rec + 0x7C) && !(i >= rec + 0x64 && i < rec + 0x6C) &&
             mem_read32(at + (u32)i) != *(const u32*)&p.levels[i]) {
             plog("cd: %s: the game's LEVELS.BIN is not the disc's: its crate zones and power-ups left as they are\n", p.map.name.c_str());
-            return;
+            return at;
         }
     for (size_t i = 0; i < p.levels.size(); i++) mem_write8(LEVELS_COPY + (u32)i, p.levels[i]);
-    c->r[5] = LEVELS_COPY;
     zones_own(p.map.has_zones);
     if (p.map.has_zones) plog("cd: %s: its own crate zone settings (%zu zones)\n", p.map.name.c_str(), p.map.zones.size());
     if (p.map.has_powerups) plog("cd: %s: its own timed power-ups (%zu)\n", p.map.name.c_str(), p.map.powerups.size());
+    return LEVELS_COPY;
 }
 
 static void pack_build(Pack& p) {

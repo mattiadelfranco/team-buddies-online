@@ -1,8 +1,8 @@
 // texpack.h - texture replacement (hardware renderer): pictures that are drawn in place of the game's own texels.
 //
-// The renderer finds the texels a primitive draws (its texture page, CLUT and box; gpu_hw.h, the xBR cache) by a
+// The renderer finds the texels a primitive draws (its texture page, CLUT and box; gpu_hw.h, texture pictures) by a
 // hash of their colours, the same wherever they sit in VRAM: the 64 x 64 texel square of the page that holds the
-// box, or the box itself when it crosses one, with ai_up::PAD texels of its edge around (ai_upscale.h: hash). A PNG
+// box, or the box itself when it crosses one, with PAD texels of its edge around. A PNG
 // named after that hash (16 hex digits, "0123456789abcdef.png") is drawn instead, at any size: it covers the same
 // square, scaled to the internal resolution.
 // Pictures come from the textures/ folder next to the game (TB_TEXTURES: another folder) and, while a custom level
@@ -31,6 +31,11 @@ inline u32 rgba_of_texel(u16 texel) {
     const auto to_8_bits = [&](int shift) { return ((texel >> shift & 31u) * 255 + 15) / 31; };
     return to_8_bits(0) | to_8_bits(5) << 8 | to_8_bits(10) << 16 | 0xFF000000u;
 }
+
+// Texels on each side of a square that its hash covers too: the square's edge, repeated
+inline constexpr int PAD = 6;
+// The hash of w x h such colours (PAD included): a picture's name, so it can never change
+u64 hash(const u32* rgba, int w, int h);
 
 using Image = tbmap::Image;   // straight RGBA8, alpha 0 = transparent
 using tbmap::png_read;

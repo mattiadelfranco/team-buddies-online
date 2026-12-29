@@ -3,7 +3,9 @@
 // A team builds one item at a time, and the item says how wide, high and deep its pile is. A Buddy with a crate asks which
 // square to fill and from where. The pads here are the game's, of 2 x 2 squares; those of 3 x 3 are the port's own
 // (big_pad_ai.cpp), which answers before these do.
+#include "game/data/mind_numbers.h"
 #include "ai.h"
+#include <iterator>
 
 namespace ai {
 namespace {
@@ -16,7 +18,6 @@ constexpr u32 NEW_EFFECT = ra(0x80084314u);         // (): the record of a new e
 constexpr u32 SHOW_ICON = ra(0x80086228u);          // effect, place, 0, how it moves; size, icon, colour, 0
 }
 
-constexpr u32 ITEM_AFTER = ra(0x800B9B60u);         // s8, for each item the one to build after it, 0 none
 constexpr u32 TOYS_OF_PILES = ra(0x8011A328u);      // -> the toy each item gives, from item 1 on
 constexpr s32 SQUARE = 256, HALF_SQUARE = SQUARE / 2;
 constexpr u32 NO_SQUARE = ~0u;
@@ -235,12 +236,18 @@ void show_item(CPU* c, u32 of_team) {
     call_game(c, routine::SHOW_ICON, {effect, place, 0, RISING, SIZE, (u32)toy::icon(toy_of_item), GREY, 0u});
 }
 
+// 0: none, as after the port's own items, the piles of a pad of 3 x 3
+s8 item_after(u32 item) {
+    const auto& after = mind_numbers().item_after;
+    return item < std::size(after) ? after[item] : 0;
+}
+
 } // namespace
 
 // ENG 80079BB8
 void build_next_item(CPU* c, u32 of_team, u32 buddy) {
     const u32 STEPS_UNTIL_IT_SAYS = 50;
-    const s8 next = (s8)mem_read8(ITEM_AFTER + team::build_item(of_team));
+    const s8 next = item_after(team::build_item(of_team));
     team::build_item.set(of_team, (u32)(s32)next);
     team::captain.set(of_team, next ? buddy : 0);
     if (!next || pad::off(team::pad(of_team))) return;

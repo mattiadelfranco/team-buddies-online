@@ -1,10 +1,10 @@
 // physics_body.cpp - the rewrite, family OURS_PHYSICS: the body of a thing, its shape for collisions. A body is a ball, an
 // upright pillar, a box, a line (only while something is looked for along it) or nothing at all. Here it is made, moved and
 // turned along with its thing, and asked about its size and what it holds.
-// Each routine here stands for one of the game's (recomp/physics.inc) and leaves the same memory, the game's mistakes
+// All of it leaves the same memory as the game's own routines did, the game's mistakes
 // included: online play and the recorded results depend on every number.
 #include "physics.h"
-#include "game/battle/maths/calculations.h"
+#include "game/battle/maths/matrices.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
 #include <cstdlib>
@@ -12,15 +12,11 @@
 namespace physics {
 namespace {
 
-using shots::StackRoom;
 using shots::vector_at;
 
 // ---------------------------------------------------------------- the game's numbers
 constexpr u32 FULL_TURN_MASK = 4095, HALF_TURN_MASK = 2047, QUARTER_TURN_MASK = 1023;   // an angle less whole, half or quarter turns
 constexpr s32 HALF_TURN = 2048, QUARTER_TURN = 1024, THREE_QUARTERS = 3072;
-
-// ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_MATRIX_OF_ANGLES = ra(0x800B1000u);            // (-> three angles, -> the 3 x 3 matrix to make of them)
 
 // ---------------------------------------------------------------- small helpers
 bool less_than_apart(s32 place, s32 middle, s32 distance) { return abs(place - middle) < distance; }
@@ -29,10 +25,6 @@ bool less_than_apart(s32 place, s32 middle, s32 distance) { return abs(place - m
 void copy_position(u32 to, u32 from) {
     position::first_half.set(to, position::first_half(from));
     position::second_half.set(to, position::second_half(from));
-}
-
-Vector turned_and_moved(u32 matrix, const Vector& v, const Vector& moved) {
-    return shots::turned(Fields<s16>(0, 9), matrix, v, moved);
 }
 
 // The angles as a shape looks: whole turns taken off
@@ -140,19 +132,6 @@ void simplify_pillar(u32 pillar) {
     if (angle >= HALF_TURN) body::angles.set(pillar, 2, (s16)(angle - HALF_TURN));
 }
 
-void turn_part(u32 part, u32 angles) {
-    const u32 shape = body::shape(part);
-    if (shape == body::BALL) return;
-    const Vector wanted = less_whole_turns(vector_at(angles));
-    const u32 own_angles = body::angles.at(part, 0);
-    const Vector now = vector_at(own_angles);
-    if (wanted.x == now.x && wanted.y == now.y && wanted.z == now.z) return;
-    shots::write_vector(own_angles, wanted);
-    body::half_34.set(part, 0);
-    if (shape == body::PILLAR) simplify_pillar(part);
-    if (shape == body::BOX) simplify_box(part);
-}
-
 // ENG 8008100C: the point of its outline straight ahead of its middle. It is worked out before the body moves.
 void find_front(u32 the_body) {
     const u32 shape = body::shape(the_body);
@@ -164,13 +143,13 @@ void find_front(u32 the_body) {
 }
 
 // Every part of a thing's body goes where the thing is now, turned as it is
-void follow(u32 one, u32 angles, u32 matrix) {
+void follow(u32 one, const Vector& angles, const maths::Matrix& matrix) {
     const u32 its_body = one + thing::BODY;
     const Vector place = vector_at(one + thing::POSITION);
     find_front(its_body);
     for (u32 part = its_body; part; part = body::next(part)) {
-        const Vector middle = turned_and_moved(matrix, vector_at(part + body::OFFSET), place);
-        turn_part(part, angles);
+        const Vector middle = maths::turned(matrix, vector_at(part + body::OFFSET), place);
+        turn_to(part, angles);
         shots::write_vector(part + body::POSITION, middle);
         mem_write16(part + body::POSITION + position::half_6.offset, 0);   // the game copies two bytes there that it never filled
     }
@@ -184,6 +163,18 @@ void set_box(u32 box, u32 width, u32 height, u32 depth) {
     body::box_height.set(box, (u16)height);
     body::box_depth.set(box, (u16)depth);
     body::box_corner.set(box, (u16)maths::angle_of(width, depth));
+}
+
+void turn_to(u32 the_body, const Vector& angles) {
+    const u32 shape = body::shape(the_body);
+    if (shape == body::BALL) return;
+    const Vector wanted = less_whole_turns(angles);
+    const Vector now = angles_of(the_body);
+    if (wanted.x == now.x && wanted.y == now.y && wanted.z == now.z) return;
+    shots::write_vector(body::angles.at(the_body, 0), wanted);
+    body::half_34.set(the_body, 0);
+    if (shape == body::PILLAR) simplify_pillar(the_body);
+    if (shape == body::BOX) simplify_box(the_body);
 }
 
 s32 radius_of(u32 the_body) {
@@ -241,7 +232,7 @@ Line line_of(u32 the_body) {
             body::length(the_body)};
 }
 
-void make_new(u32 the_body) {
+u32 make_new(u32 the_body) {
     body::shape.set(the_body, body::BALL);
     body::radius.set(the_body, 0);
     body::radius_squared.set(the_body, 0);
@@ -250,35 +241,14 @@ void make_new(u32 the_body) {
     body::next.set(the_body, 0);
     position::first_half.set(the_body + body::OFFSET, 0);
     position::second_half.set(the_body + body::OFFSET, 0);
+    return the_body;
 }
 
-// ENG 8007CBAC (body): it begins as make_new says. -> the body
-u32 body_begin(CPU* c) {
-    make_new(c->r[4]);
-    return c->r[4];
-}
+void put_middle_at(u32 the_body, u32 place) { copy_position(the_body + body::POSITION, place); }
 
-// ENG 8007CDA4 (a body it does not look at, -> a vector, where to): writes the vector's direction, 4096 long; of none, 0
-void direction(CPU* c) {
-    shots::write_vector(c->r[6], shots::direction_of(vector_at(c->r[5])));
-}
+void set_offset(u32 the_body, u32 way) { copy_position(the_body + body::OFFSET, way); }
 
-// ENG 800808AC (body, -> a place, whether to look at its parts): -> what_holds
-u32 body_holds(CPU* c) {
-    const u32 left_in_register = c->r[7];         // which is what the game answers for a line
-    return what_holds(c->r[4], c->r[5], c->r[6], left_in_register);
-}
-
-// ENG 80080EF4 (body, -> a place): its middle is there now
-void body_move(CPU* c) { copy_position(c->r[4] + body::POSITION, c->r[5]); }
-
-// ENG 80080F0C (body, -> a vector): how far its middle is from its thing's place
-void body_set_offset(CPU* c) { copy_position(c->r[4] + body::OFFSET, c->r[5]); }
-
-// ENG 80080F24 (body, angle): -> how far its outline is from its middle at this angle, seen from above; 0 without a shape
-u32 body_edge_at(CPU* c) {
-    const u32 the_body = c->r[4];
-    const s32 angle = (s16)c->r[5];
+u32 reach_at(u32 the_body, s32 angle) {
     const u32 shape = body::shape(the_body);
     if (shape == body::BALL || shape == body::PILLAR) return body::radius(the_body);
     if (shape != body::BOX) return 0;
@@ -294,62 +264,45 @@ u32 body_edge_at(CPU* c) {
     return share ? (u16)(twice_the_way * (shots::ONE / 2) / share) : divided_by_zero;
 }
 
-// ENG 80081124 (body, shape): -> 1 if a part of it has this shape. A mistake of the game's, kept: the first part counts only
-// when it is the only one
-u32 body_has_shape(CPU* c) {
-    const u32 whole = c->r[4];
-    const u32 shape = c->r[5];
+// A mistake of the game's, kept: the first part counts only when it is the only one
+bool has_shape(u32 whole, u32 shape) {
     if (!body::next(whole)) return body::shape(whole) == shape;
     for (u32 part = body::next(whole); part; part = body::next(part))
-        if (body::shape(part) == shape) return 1;
-    return 0;
+        if (body::shape(part) == shape) return true;
+    return false;
 }
 
-// ENG 80081164 (box, -> its width, height and depth)
-void body_set_box(CPU* c) {
-    const u32 box = c->r[4];
-    const u32 sides = c->r[5];
-    set_box(box, mem_read16(sides), mem_read16(sides + 2), mem_read16(sides + 4));
-}
-
-// ENG 800811F4 (body, -> where it begins, -> where it ends): makes the body a line
-void body_set_line(CPU* c) {
-    const u32 line = c->r[4];
-    const u32 from = c->r[5];
-    const u32 to = c->r[6];
-    copy_position(line + body::LINE_FROM, from);
-    copy_position(line + body::LINE_TO, to);
+void make_line(u32 the_body, u32 from, u32 to) {
+    copy_position(the_body + body::LINE_FROM, from);
+    copy_position(the_body + body::LINE_TO, to);
     const Line made = line_between(vector_at(from), vector_at(to));
     const auto middle = [](s32 first, s32 last) { return (first + last) >> 1; };
-    shots::write_vector(line + body::POSITION, {middle(made.from.x, made.to.x), middle(made.from.y, made.to.y),
-                                                middle(made.from.z, made.to.z)});
-    shots::write_vector(line + body::LINE_DIRECTION, made.direction);
-    body::length.set(line, (u16)made.length);
+    shots::write_vector(the_body + body::POSITION, {middle(made.from.x, made.to.x), middle(made.from.y, made.to.y),
+                                                    middle(made.from.z, made.to.z)});
+    shots::write_vector(the_body + body::LINE_DIRECTION, made.direction);
+    body::length.set(the_body, (u16)made.length);
 }
 
-// ENG 80081318 (body, -> three angles): turns it that way
-void body_turn(CPU* c) { turn_part(c->r[4], c->r[5]); }
+void make_single(u32 one) { body::next.set(one + thing::BODY, 0); }
 
-// ENG 80081428 (body): -> how far it reaches from its middle along the ground, 1 without a shape
-u32 body_radius(CPU* c) { return (u32)radius_of(c->r[4]); }
+void body_follows(u32 one) { follow(one, vector_at(one + thing::ANGLES), maths::matrix_at(thing::turned.at(one, 0))); }
 
-// ENG 80081BE0 (thing): its body has no parts beyond the first
-void body_make_single(CPU* c) { body::next.set(c->r[4] + thing::BODY, 0); }
+void body_follows_turned(u32 one, const Vector& angles) { follow(one, angles, maths::turning(angles)); }
 
-// ENG 80081BE8 (thing): its body goes along with it
-void bodies_follow(CPU* c) {
-    const u32 one = c->r[4];
-    follow(one, one + thing::ANGLES, thing::turned.at(one, 0));
-}
-
-// ENG 80081CDC (thing, -> three angles): the same for a thing that is turned by other angles than its own
-void bodies_follow_turned(CPU* c) {
-    const u32 one = c->r[4];
-    const u32 angles = c->r[5];
-    constexpr u32 MATRIX_BYTES = 24;
-    const StackRoom matrix(c, MATRIX_BYTES);
-    call_game(c, ROUTINE_MATRIX_OF_ANGLES, angles, matrix.address());
-    follow(one, angles, matrix.address());
-}
+// ---------------------------------------------------------------- still called by their addresses (recomp/physics.inc)
+u32 body_begin(CPU* c) { return make_new(c->r[4]); }                                                        // ENG 8007CBAC
+void direction(CPU* c) { shots::write_vector(c->r[6], shots::direction_of(vector_at(c->r[5]))); }           // ENG 8007CDA4
+u32 body_holds(CPU* c) { return what_holds(c->r[4], c->r[5], c->r[6] != 0, c->r[7]); }                      // ENG 800808AC
+void body_move(CPU* c) { put_middle_at(c->r[4], c->r[5]); }                                                 // ENG 80080EF4
+void body_set_offset(CPU* c) { set_offset(c->r[4], c->r[5]); }                                              // ENG 80080F0C
+u32 body_edge_at(CPU* c) { return reach_at(c->r[4], (s16)c->r[5]); }                                        // ENG 80080F24
+u32 body_has_shape(CPU* c) { return has_shape(c->r[4], c->r[5]); }                                          // ENG 80081124
+void body_set_box(CPU* c) { set_box(c->r[4], mem_read16(c->r[5]), mem_read16(c->r[5] + 2), mem_read16(c->r[5] + 4)); }   // ENG 80081164
+void body_set_line(CPU* c) { make_line(c->r[4], c->r[5], c->r[6]); }                                        // ENG 800811F4
+void body_turn(CPU* c) { turn_to(c->r[4], vector_at(c->r[5])); }                                            // ENG 80081318
+u32 body_radius(CPU* c) { return (u32)radius_of(c->r[4]); }                                                 // ENG 80081428
+void body_make_single(CPU* c) { make_single(c->r[4]); }                                                     // ENG 80081BE0
+void bodies_follow(CPU* c) { body_follows(c->r[4]); }                                                       // ENG 80081BE8
+void bodies_follow_turned(CPU* c) { body_follows_turned(c->r[4], vector_at(c->r[5])); }                     // ENG 80081CDC
 
 }  // namespace physics
