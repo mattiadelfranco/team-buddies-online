@@ -14,5 +14,5 @@ struct ResultsTable {
 };
 int with_free_line(int size);                               // of view_picture::wide or high
 bool results_are_shown(u32 a_view);                          // the word of an ending has made room for them
-void darken_behind_results(u32 a_view);                       // the scene of the view that is being drawn
+u8 darkness_behind_results(u32 a_view);                      // how much of its light the world loses behind them, 0 none
 ResultsTable results_table_of(u32 a_view, u32 its_picture); // records view and view_picture. Only reads

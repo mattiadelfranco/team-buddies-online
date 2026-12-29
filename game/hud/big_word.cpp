@@ -90,8 +90,5 @@ void view_big_word(CPU* c) {
     using namespace big_word;
     const u32 word = c->r[4], a_view = c->r[5];
     if (word) say((Word)word, a_view);
-    else {
-        darken_behind_results(a_view);
-        go_on(a_view);
-    }
+    else go_on(a_view);
 }

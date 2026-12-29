@@ -186,8 +186,7 @@ void hd_words_view_reaches_screen(int number) {
     s_of_views.erase(of);
 }
 
-// ---------------------------------------------------------------- the lists (gpu.cpp)
-void hd_words_list_end() {
+void hd_words_way_on_reaches_screen() {
     for (Word& word : s_way_on) if (s_next.size() < HD_WORDS) s_next.push_back(std::move(word));
     s_way_on.clear();
 }

@@ -1,6 +1,7 @@
 // battle_load.cpp - the rewrite's battle family: a battle is loaded. All it needs is read from the disc, the level is laid
 // out, and everything that counts, moves or is drawn is set back to its start. It says how far it is (loading_progress.h).
 #include "battle.h"
+#include "battle_picture.h"
 #include "battle_routines.h"
 #include "game/battle/input/battle_pads.h"
 #include "loading_progress.h"
@@ -25,7 +26,6 @@
 #include "game/battle/pictures/thing_pictures.h"
 #include "game/battle/rules/rules.h"
 #include "next_frame.h"
-#include "pictures.h"
 #include "game/battle/weapons/weapon_routines.h"
 #include "game/data/disc_files.h"
 #include "game/hud/big_word.h"
@@ -44,15 +44,21 @@ namespace {
 
 // ---------------------------------------------------------------- the screen
 const u32 MENUS_BAR_IS_SHOWN = ra(0x80043C60u);      // drawn over every picture by the game
-constexpr u32 BATTLE_PICTURE_BYTES = 0x238C0;
+const u32 SCREEN = ra(0x8004905Cu);                  // namespace screen_box
 
-// What the menus showed is over, and there is room for the battle's pictures
+// What the menus showed is over, and the battle begins to take its memory
 void leave_the_menus() {
     mem_write32(MENUS_BAR_IS_SHOWN, 0);
     battle_storage::mark(battle_storage::BELOW);
     battle_storage::mark(battle_storage::ABOVE);
-    pictures::make_room_for_commands(picture_bytes(BATTLE_PICTURE_BYTES));
     next_frame();
+}
+
+void begin_screen() {
+    constexpr s16 WIDE = 640, HIGH = 256;            // in the units that the views have their parts of it in
+    screen_box::wide.set(SCREEN, WIDE);
+    screen_box::high.set(SCREEN, HIGH);
+    begin_with_dark_screen();
 }
 
 // ---------------------------------------------------------------- what starts anew with every battle
@@ -302,7 +308,7 @@ void battle::load(CPU* c) {
     read_models(c);
     battle_storage::back_to_mark(battle_storage::ABOVE);     // all that was taken there since the loading began
     count_teams();
-    pictures::set_screen();
+    begin_screen();
     view_ours::clear_parts_of_screen();
     view_ours::set_cameras_back();
     view_ours::begin_first_view();

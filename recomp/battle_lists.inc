@@ -90,5 +90,3 @@
     {"GAME", 0x8010CA88u, "0x46u", "shots_most()"},
     {"GAME", 0x8010CE14u, "0x46u", "shots_most()"},
     {"GAME", 0x8010CE44u, "0x46u", "shots_most()"},
-    // --- the memory for the drawing commands of a picture
-    {"ENG", 0x800A45C4u, "c->r[4] | 0x38C0u", "picture_bytes(c->r[4] | 0x38C0u)"},

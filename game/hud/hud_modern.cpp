@@ -29,9 +29,8 @@ static bool s_battle, s_battle_next; // the battle HUD (health or ammo) was seen
 static bool s_timer, s_timer_next;   // and the match timer, its text
 static std::string s_time, s_time_next;
 
-bool hud_battle() { return s_battle; }
 
-// a view has counters: the battle HUD is there (hud_battle: hud_scale and the margins apply)
+// a view has counters: the battle HUD is there
 void hud_modern_counters() { s_battle_next = true; }
 void hud_modern_timer(const std::string& text) {
     s_timer_next = true;
@@ -58,14 +57,7 @@ static FpsOverlay s_list_ov;
 
 // the margin every HUD piece keeps from the picture's edges, in window pixels, as of the last overlay drawn
 static int s_margin = 0;
-static double s_vw = 0, s_vh = 0;
-
-bool hud_modern_margin(int area_w, int area_h, float& mx, float& my) {
-    if (s_margin <= 0 || s_vw <= 0 || s_vh <= 0) return false;
-    mx = (float)(s_margin * area_w / s_vw); // VRAM pixels, as the picture shows the drawing area
-    my = (float)(s_margin * area_h / s_vh);
-    return true;
-}
+static double s_vh = 0;                             // how high the picture was then
 
 static void show(FpsOverlay& o, const VecPic& p) { // an overlay of hud_hd.cpp's
     o.rgba = p.px.data();
@@ -210,7 +202,6 @@ int hud_modern_overlays(int ww, int wh, const FpsOverlay** out) {
     const bool views = hud_views_shown();
     if (!s_battle && !s_timer && !views) return 0;
     s_margin = (int)std::lround(34 * hud_hd_unit(vh));
-    s_vw = vw;
     s_vh = vh;
     if (views) hud_view_overlays(px0, py0, vw, vh, s_timer ? s_time.c_str() : nullptr, out + 1);
     if (!s_battle || !build_panel(rows_now())) return 0;

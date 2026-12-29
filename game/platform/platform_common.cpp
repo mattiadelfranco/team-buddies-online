@@ -226,8 +226,6 @@ void shot_save(const u8* rgba, int w, int h, int pitch) {
 // size of the picture inside a ww x wh window for the aspect setting; native_h = the game's own line count
 void picture_size(int ww, int wh, int native_h, double& vw, double& vh) {
     fit_picture(g_settings, ww, wh, native_h, netplay_active(), vw, vh);
-    // widescreen 2D: a frame without 3D (menus, loading screens, movies) at 4:3 in the middle
-    if (gpu_frame_flat() && g_settings.aspect != ASPECT_STRETCH) vw *= g_gpu_widescreen_q16 / 65536.0;
 }
 
 // widescreen hack strength: 3/4 for 16:9; "wide" follows the window's shape (offline only, it changes the 3D maths)
@@ -693,6 +691,8 @@ void player_commands_apply(AllPads& pads, int frames) {
     buddy_pick_apply(pads, frames);     // before the build boxes', which have their mark in common
     build_hud_apply(pads);
 }
+
+InputDevice g_input_device = DEV_PLAYSTATION;
 
 void poll_input() {
     for (int p = 0; p < 8; p++) { g_pads[p].buttons = 0; g_pads[p].connected = false; g_pads[p].lx = g_pads[p].ly = g_pads[p].rx = g_pads[p].ry = 0x80; }
