@@ -78,7 +78,9 @@ def settings(zeros_for=()):
 SETTINGS = (955, 956)
 for number in SETTINGS:
     ENTRIES[number] = files_together([settings(), b"units"])
-ENTRIES[424] = bank([(11025, BLOCK_THAT_ENDS), (8000, BLOCK_THAT_REPEATS)])
+VOICES, EFFECTS = 23, 424
+for number in (VOICES, EFFECTS):
+    ENTRIES[number] = bank([(11025, BLOCK_THAT_ENDS), (8000, BLOCK_THAT_REPEATS)])
 
 
 def songs(channels, coding):
@@ -249,10 +251,10 @@ class ConvertDisc(unittest.TestCase):
     def test_every_entry_as_it_is_and_the_list(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
         for number, entry in enumerate(ENTRIES):
-            if number not in (*LEVELS, LOBBY, *RULES, *SETTINGS, *OF_MENUS, *THINGS, *SCREEN):
+            if number not in (*LEVELS, LOBBY, *RULES, *SETTINGS, *OF_MENUS, *THINGS, *SCREEN, VOICES, EFFECTS):
                 self.assertEqual(self.read("entries/%04d.bin" % number), entry)
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 15")
+        self.assertEqual(lines[0], "TBDATA 16")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])
@@ -290,11 +292,14 @@ class ConvertDisc(unittest.TestCase):
 
     def test_sounds(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
-        self.assertEqual(self.read("sounds/0424/000.wav"), wav(VALUES, 1, 11025))
+        self.assertEqual(self.read("sounds/0023/000.wav"), wav(VALUES, 1, 11025))
         # the second round is the first that has a round before it, and all go on from there
         loop = b"smpl" + struct.pack("<I9I6I", 60, 0, 0, 125000, 60, 0, 0, 0, 1, 0, 0, 0, 28, 55, 0, 0)
-        self.assertEqual(self.read("sounds/0424/001.wav"), wav(VALUES * 2, 1, 8000, loop))
-        self.assertEqual(self.read("sounds/list.txt"), b"424 0 16\n424 1 16\n")
+        self.assertEqual(self.read("sounds/0023/001.wav"), wav(VALUES * 2, 1, 8000, loop))
+        self.assertEqual(self.read("sounds/list.txt"), b"23 0 16\n23 1 16\n424 0 16\n424 1 16\n")
+        self.assertEqual(sorted(os.listdir(os.path.join(self.data, "sounds"))), ["0023", "list.txt"])   # the effects are ours
+        for number in (VOICES, EFFECTS):
+            self.assertEqual(self.read("entries/%04d.bin" % number), b"")
 
     def test_music(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)

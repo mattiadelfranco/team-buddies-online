@@ -1,6 +1,7 @@
 // copied_entries.cpp - the files of BUDDIES.DAT that the battles still read in the disc's own shape (moves, tables, words), each as it
 // is. What our texts have is left out: how a level's map is laid out and what its ground shows, the rules, when crates fall
-// (levels/), the measures of the models and the pictures (models/). So is what only the story and the disc's menus show.
+// (levels/), the measures of the models and the pictures (models/). So is what only the story and the disc's menus show, and
+// the banks of sounds: converted_sounds.cpp.
 #include "game_data.h"
 #include "kept_parts.h"
 #include "level_settings.h"
@@ -34,7 +35,7 @@ bool is_kept_of_screen(const std::string& name) {
 // What the battles have of one
 std::vector<uint8_t> kept_of(uint32_t number, std::vector<uint8_t> entry) {
     const bool is_ours = game_data::is_level(number) || game_data::is_rules(number) || is_one_of(OF_THINGS, number);
-    if (is_ours || is_one_of(OF_MENUS, number)) return {};
+    if (is_ours || game_data::is_bank_of_sounds(number) || is_one_of(OF_MENUS, number)) return {};
     if (is_one_of(OF_SCREEN, number)) return with_parts(entry, is_kept_of_screen);
     if (game_data::has_settings_of_maps(number)) return settings_without_times(std::move(entry));
     return entry;
