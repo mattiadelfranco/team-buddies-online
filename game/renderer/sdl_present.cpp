@@ -87,6 +87,7 @@ void sdl_submit(bool wait) {
     if (!s_cmd) return;
     SDL_GPUCommandBuffer* cmd = s_cmd;
     s_cmd = nullptr;
+    SDL_ClearError(); // so that a refusal is not explained with an error of long ago
     SDL_GPUFence* f = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
     // Direct3D 12 only refuses one when the device is gone (driver reset or update)
     if (!f && s_d3d12) graphics_end(EXIT_GRAPHICS_LOST, "the graphics device was lost (%s)", SDL_GetError());
@@ -487,6 +488,7 @@ bool sdl_show(SDL_GPUTexture* tex, int tex_w, int tex_h, float u0, float v0, flo
         }
         const long long t0 = plat_ticks();
         // waits while the frame before is still queued (vsync), as DXGI's Present does
+        SDL_ClearError();
         s_acquire.answer(SDL_WaitAndAcquireGPUSwapchainTexture(cmd, sdl_window(), &swap, &sw, &sh));
         g_present_wait = plat_ticks() - t0;
         g_present_waited += g_present_wait;
