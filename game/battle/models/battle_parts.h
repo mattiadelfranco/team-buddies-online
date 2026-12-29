@@ -28,10 +28,12 @@ inline FilePart part_of_file(u32 file, u32 number) {
     return part;
 }
 
-// Reads one of the disc's files, gives each of its parts to `look`, one after the other, and forgets the file
+// Reads one of the disc's files, gives each of its parts to `look`, one after the other, and forgets the file. One that is not
+// made of parts has none: where the pistol's look would be (weapon 0) the disc has just the words "NoToyAtAll"
 template <class Look> void each_part_on_disc(u32 file_number, Look look) {
     const u32 file = load_disc_file(file_number, battle_storage::ABOVE);
-    for (u32 number = 0; number < parted_file::count(file); number++) look(part_of_file(file, number));
+    const u32 count = parted_file::mark(file) == parted_file::MARK ? parted_file::count(file) : 0;
+    for (u32 number = 0; number < count; number++) look(part_of_file(file, number));
     battle_storage::give_back(file, battle_storage::ABOVE);
 }
 
