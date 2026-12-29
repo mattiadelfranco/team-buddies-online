@@ -119,7 +119,6 @@ struct Served {           // a file of the game's that a package has its own of,
 struct Pack {
     tbmap::Map map;
     std::vector<Served> served;   // the base map's level first, then what format 2 replaces (pack_build)
-    std::vector<u8> loading;      // its loading picture, as the game's own are; empty none
     std::vector<u8> levels;       // format 2 "zones", "powerups": the game's LEVELS.BIN with them (zones_levels), empty none
 };
 static std::vector<Pack> s_packs;
@@ -178,21 +177,13 @@ static const u32 UNITS_ENTRY = 959;    // the unit stats of map 0 (a BIND of ST*
 
 static bool pack_serves(const Served& e) { return e.entry && (s_pack_toys || e.entry != CONFIG_ENTRY); }
 
-static u32 s_loading_entry;                      // the loading picture the package has its own in the place of, 0 none
 static bool s_song_restart;                      // the level was read again (a battle starts): its own song from the start (song_for)
-static bool s_loading_due;                       // START was pressed: the next picture is the loading screen
-static void loading_restore() {
-    if (!s_loading_entry) return;
-    restore_disc_file(s_loading_entry);
-    s_loading_entry = 0;
-}
 // a package picked (1 + its index) or none (0): the game gets the package's files, or its own again
 static void pack_pick(u32 k) {
     const u32 was = s_pack_pick.exchange(k);
     if (was == k) return;
     if (was) {
         Pack& p = s_packs[was - 1];
-        loading_restore();
         for (const Served& e : p.served) if (pack_serves(e)) restore_disc_file(e.entry);
         plog("cd: %s not picked\n", p.map.name.c_str());
         texpack::set_level({});
@@ -266,7 +257,6 @@ u32 map_pick(u32 f, u32 mode, u32 mission) {
         pack_pick(pack);
         give_rules(s_packs[pack - 1], mode, mission);
     }
-    s_loading_due = p != nullptr;
     return extra_file(f);
 }
 
@@ -666,27 +656,14 @@ static void pack_build(Pack& p) {
         e.mode = r.first;
         p.served.push_back(e);
     }
-    p.loading.clear();
-    if (!p.map.loading.empty()) p.loading = tbmap::make_tim(p.map.loading, p.map.loading_w, p.map.loading_h, 640, 512);   // the disc's size
 }
 
-// The game asks for a file (disc_files.cpp), before it gets it: the first loading picture after BATTLE SELECT's START
-// (640 x 512: 655380 bytes, a few more with padding; the battle's loading screen) is the picked custom level's
-// loading.png, and with a file of the level's a battle on it starts, its own music from the beginning
+// The game asks for a file (disc_files.cpp), before it gets it: with a file of the picked custom level's a battle on it
+// starts, its own music from the beginning
 void cd_file_asked(u32 number) {
     const u32 k = s_pack_pick.load(std::memory_order_relaxed);
     if (!k) return;
     const Pack& p = s_packs[k - 1];
-    const u32 size = disc_file_size(number);
-    if (s_loading_due && (size == 655380 || size == 655384)) {   // 640 x 512, 15-bit
-        s_loading_due = false;
-        if (!p.loading.empty() && number != s_loading_entry) {
-            loading_restore();
-            s_loading_entry = number;
-            replace_disc_file(number, p.loading);
-            plog("cd: %s: its loading picture in place of file %u\n", p.map.name.c_str(), number);
-        }
-    }
     for (const Served& e : p.served) if (e.entry == number && pack_serves(e)) s_song_restart = true;
 }
 
@@ -792,12 +769,13 @@ static const int kCoverOf[][2] = {{0, 0}, {6, 1}, {11, 2}, {8, 3}, {17, 4}, {21,
                                   {43, 10}, {44, 11}, {38, 12}, {39, 13}, {40, 14}, {41, 15}, {35, 16}, {45, 17}, {36, 18}, {37, 19}};
 bool cd_added_map_picked(std::string& name) {
     name.clear();
-    if (const u32 k = s_pack_pick.load(std::memory_order_relaxed)) { // its author's picture, if there is one, is the one to show
-        if (s_packs[k - 1].map.loading.empty()) name = shown_name(s_packs[k - 1].map.name);
-        return true;
-    }
+    if (const u32 k = s_pack_pick.load(std::memory_order_relaxed)) { name = shown_name(s_packs[k - 1].map.name); return true; }
     if (const u32 k = s_extra_pick.load(std::memory_order_relaxed)) { name = shown_name(extra_name(k - 1)); return true; }
     return false;
+}
+std::shared_ptr<const tbmap::Image> cd_map_loading_picture() {
+    const u32 k = s_pack_pick.load(std::memory_order_relaxed);
+    return k ? s_packs[k - 1].map.loading : nullptr;
 }
 static const u32 COVER_BASE = 664;
 // RGBA8 w x h (r low) averaged down to ow x oh, as a PNG at path
@@ -935,8 +913,8 @@ int cd_map_pictures(const std::string& dir) {
         else plog("map pictures: cover_%d: entry %u is not a loading picture\n", c[0], COVER_BASE + (u32)c[1]);
     }
     for (const Pack& p : s_packs)
-        if (!p.map.loading.empty())
-            n += write_scaled(dir + PATH_SEP + "cover_custom_" + p.map.id + ".png", p.map.loading, p.map.loading_w, p.map.loading_h, cw, ch);
+        if (const tbmap::Image* own = p.map.loading.get())
+            n += write_scaled(dir + PATH_SEP + "cover_custom_" + p.map.id + ".png", own->rgba, own->w, own->h, cw, ch);
     plog("map pictures: %d written to %s\n", n, dir.c_str());
     return n;
 }

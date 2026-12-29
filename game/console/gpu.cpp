@@ -7,6 +7,7 @@
 #include "game/tests/hd_left.h"
 #include "game/hd/models/hd_scene.h"
 #include "game/hd/ground/hd_world.h"
+#include "game/menus/loading_screen.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -236,8 +237,9 @@ void gpu_vblank() {
         // an online session starting: the game runs ahead, the window keeps its picture (so does the restart after
         // a session, up to the wait for a battle; a fast load: most frames)
         // a frame run to catch up with the input referee: not shown either (a PC too slow to draw every
-        // frame shows fewer pictures and stays with the others)
-        if (netplay_warping() || netplay_rushing() || platform_restart_hidden() || platform_loading_hold() || launcher_background()) {
+        // frame shows fewer pictures and stays with the others). The loading screen is seen all the same, twice at least
+        const bool unseen = netplay_warping() || netplay_rushing() || platform_restart_hidden() || platform_loading_hold();
+        if (launcher_background() || (unseen && !loading_screen_due())) {
             g_renderer->flush();
             platform_hold_frame();
             held = true;

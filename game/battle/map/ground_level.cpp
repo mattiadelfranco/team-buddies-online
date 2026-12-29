@@ -1,6 +1,7 @@
 // ground_level.cpp - the rewrite, family OURS_GROUND: a level is read from the disc (ground.h): its pictures, its models, what it says of
 // the battle, its ground. The level editor's docs/FORMATS.md describes the files.
 #include "game/battle/memory/battle_storage.h"
+#include "game/data/disc_files.h"
 #include "ground_load.h"
 
 namespace terrain {
@@ -12,18 +13,6 @@ enum Part : u32 { TILES, PICTURES, MODELS, LEVEL, TERRAIN, OUTLINES, KINDS_OF_GR
 const u32 ROUTINE_ADD_PICTURE = ra(0x80040BE4u);       // (-> its file, its name, how, -> where it must be in the video memory, 1: whole) -> its number
 u32 add_picture(CPU* c, u32 file, u32 name, u32 how, u32 where, u32 whole) {
     return shots::call_game(c, ROUTINE_ADD_PICTURE, {file, name, how, where, whole});
-}
-
-// Read again until it is right: the disc can fail
-u32 read_level_file(CPU* c, u32 number) {
-    const u32 ROUTINE_READ_FILE = ra(0x8003D0CCu);     // (which of the disc's files, at which end of the memory) -> where it is
-    const u32 ROUTINE_END_LOADING = ra(0x8003D084u);   // (): waits until it is there
-    for (;;) {
-        const u32 file = shots::call_game(c, ROUTINE_READ_FILE, number, battle_storage::ABOVE);
-        shots::call_game(c, ROUTINE_END_LOADING);
-        if (parted_file::mark(parted_file::part(file, PICTURES)) == parted_file::MARK && parted_file::mark(parted_file::part(file, MODELS)) == parted_file::MARK) return file;
-        battle_storage::give_back(file, battle_storage::ABOVE);
-    }
 }
 
 void add_pictures(CPU* c, u32 pictures) {
@@ -58,7 +47,7 @@ void read_level(CPU* c) {
     const u32 number = (u32)(s32)(s16)c->r[4];
     mem_write32(FIRST_PALETTE, palette::number(palette_of(c, shots::call_game(c, ROUTINE_FIND_PICTURE, NAME_OF_PAD_COLOURS, 0))));
 
-    const u32 file = read_level_file(c, number);
+    const u32 file = load_disc_file(number, battle_storage::ABOVE);
     const u32 tiles = add_picture(c, parted_file::part(file, TILES), NAME_OF_TILES, 0, WHERE_TILES_GO, 1);
     add_pictures(c, parted_file::part(file, PICTURES));
     add_models(c, parted_file::part(file, MODELS));
