@@ -34,6 +34,7 @@
 #include "game/battle/sounds/sound_steps.h"
 #include "game/battle/teams/teams.h"
 #include "game/battle/map/team_palettes.h"
+#include "game/battle/buddies/unit_routines.h"
 #include "game/battle/buddies/units.h"
 #include "game/battle/camera/view_camera.h"
 #include "game/battle/vehicles/vehicle_routines.h"
@@ -188,8 +189,6 @@ void read_ground(CPU* c) {
 }
 
 // ---------------------------------------------------------------- the level
-const u32 LIST_UNIT_TYPES = ra(0x800E2BB8u);         // (their rows): the types the battle needs
-const u32 MARK_UNIT_TYPES = ra(0x800E3EE4u);         // (): those that need their model and their mind
 constexpr u32 FILE_LEVELS = 956, FILE_BALL_MINDS = 958, FIRST_MINDS_FILE = 959;
 
 void read_level(CPU* c) {
@@ -197,7 +196,7 @@ void read_level(CPU* c) {
     const battle_storage::ForAWhile memory;
     const u32 file = load_disc_file(FILE_LEVELS, battle_storage::ABOVE);
     level::lay_out(c, setup::map(MATCH_SETUP), parted_file::part(file, LEVELS));
-    call_game(c, LIST_UNIT_TYPES, parted_file::part(file, UNITS));
+    unit_types_make(c, parted_file::part(file, UNITS));
     weapon_set_crates();                             // the toys are known, the vehicles' models not loaded yet
     placed_tanks();
     hidden_toys();
@@ -206,7 +205,7 @@ void read_level(CPU* c) {
     types::list_vehicles(parted_file::part(file, VEHICLES));
     types::list_weapons(parted_file::part(file, WEAPONS));
     types::list_shots(parted_file::part(file, SHOTS));
-    call_game(c, MARK_UNIT_TYPES);
+    unit_types_choose_models(c);
     models::read_moves(parted_file::part(file, MOVES));
 }
 

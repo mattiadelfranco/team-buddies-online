@@ -34,9 +34,7 @@ void let_attacker_boast(CPU* c, u32 buddy) {
     if (unit::attack_age(buddy) < BOAST_WITHIN) {
         unit::attack_age.set(buddy, LONG_AGO);
         const u32 team = unit::team(buddy);
-        if (unit::team(attacker) != team && setup::versus(SETUP)) {
-            unit_boast_of_death(c, attacker, (u8)unit::attack_voice(buddy));
-        }
+        if (unit::team(attacker) != team) unit_boast_of_death(c, attacker, (u8)unit::attack_voice(buddy));
     }
     lists::watch_once_less(buddy, unit::last_attacker(buddy));
     unit::last_attacker.set(buddy, 0);
