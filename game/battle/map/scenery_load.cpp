@@ -2,18 +2,16 @@
 // file, what each thing is by the name of its model, its body, and whose a base is.
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/names.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/items/toys.h"
+#include "game/battle/rules/rules.h"
 #include "scenery.h"
 
 namespace scenery_ours {
 namespace {
 
-const u32 ROUTINE_BODY_BOX = ra(0x8007EBD0u);    // (a body, -> its three sides)
-const u32 ROUTINE_BODY_OF_MESH = ra(0x800815E8u); // (a thing, WHOLE or RUIN): the body that says it has -> 0: it says none
 constexpr u32 WHOLE = 0, RUIN = 1;               // the two shapes a model has, each with the bodies it says
-const u32 ROUTINE_JOIN_SECTOR = ra(0x80075AC8u); // (a thing): its step by its own speed; at rest, it comes into its sector
-const u32 ROUTINE_NEAREST_ZONE = ra(0x800EBF5Cu);   // (-> a place, sensor::Mode, -1: any team's, -1): the nearest of those
-const u32 ROUTINE_PLACE_OF_TOY = ra(0x800EA4DCu); // (toy::kind, toy::number): which pile of the battle gives it, -1 none does
-const u32 ROUTINE_ANY_TOY = ra(0x800EA584u);     // (toy::kind): one of those the battle's piles give
 
 // The names of models that say what a thing is
 constexpr std::string_view BASE = "BSE_", GOAL = "FOOTBALL_", SIGN = "BASE_FLAG", HANGAR = "HANGAR";
@@ -24,26 +22,27 @@ const u32 SIDES_OF_BODY_OF_PARTS = ra(0x80053E24u);  // a position: they hardly 
 u32 name_of_model(u32 one) { return figure::model(thing::skeleton(one)) + model::NAME; }
 bool is_called(u32 one, std::string_view beginning) { return name_begins(name_of_model(one), beginning); }
 
-void attach_body(CPU* c, u32 one, u32 shape) {
+void attach_body(u32 one, u32 shape) {
     const u32 its_body = one + thing::BODY;
     body::shape.set(its_body, shape);
-    call_game(c, ROUTINE_BODY_OFFSET, its_body, mesh_of(one) + mesh::MIDDLE);
+    physics::set_offset(its_body, mesh_of(one) + mesh::MIDDLE);
     body::thing.set(its_body, one);
 }
 
-void make_untouchable(CPU* c, u32 one) {
-    attach_body(c, one, body::NONE);
+void make_untouchable(u32 one) {
+    attach_body(one, body::NONE);
     body::next.set(one + thing::BODY, 0);
     scenery::type.set(one, 0);
 }
 
 // Its parts are each a body of its own; they are taken a little higher than they are drawn
-void make_body_of_parts(CPU* c, u32 one) {
+void make_body_of_parts(u32 one) {
     constexpr s16 HIGHER = 128;
     const u32 its_body = one + thing::BODY, its_mesh = mesh_of(one);
-    attach_body(c, one, body::BOX);
-    call_game(c, ROUTINE_BODY_BOX, its_body, SIDES_OF_BODY_OF_PARTS);
-    call_game(c, ROUTINE_TURN_BODY, its_body, one + thing::ANGLES);
+    attach_body(one, body::BOX);
+    const Vector sides = shots::vector_at(SIDES_OF_BODY_OF_PARTS);
+    physics::set_box(its_body, (u32)sides.x, (u32)sides.y, (u32)sides.z);
+    physics::turn_to(its_body, shots::vector_at(one + thing::ANGLES));
     for (u32 i = 0; i < (u16)mesh::part_count(its_mesh); i++) {
         const u32 part = mesh::parts(its_mesh) + i * mesh_part::SIZE;
         mesh_part::middle.set(part, 1, (s16)(mesh_part::middle(part, 1) - HIGHER));
@@ -51,20 +50,20 @@ void make_body_of_parts(CPU* c, u32 one) {
 }
 
 // As high as its model, and as wide as that is where it is narrower
-void make_pillar(CPU* c, u32 one) {
+void make_pillar(u32 one) {
     const u32 its_body = one + thing::BODY, its_mesh = mesh_of(one);
     const u32 radius = (u32)std::min(abs(mesh::low_corner(its_mesh, 0)), abs(mesh::low_corner(its_mesh, 2))) & 0xFFFF;
     body::radius.set(its_body, (u16)radius);
     body::radius_squared.set(its_body, radius * radius);
     body::pillar_height.set(its_body, (u16)abs(mesh::high_corner(its_mesh, 1) - mesh::low_corner(its_mesh, 1)));
-    attach_body(c, one, body::PILLAR);
+    attach_body(one, body::PILLAR);
 }
 
-void read_gifts(CPU* c, u32 type, u32 row, u32 gifts) {
+void read_gifts(u32 type, u32 row, u32 gifts) {
     for (u32 i = 0; i < scenery_file::gift_count(row); i++) {
         const u32 in_file = gifts + (scenery_file::first_gift(row) + i) * scenery_file::GIFT_BYTES;
         const u32 gift = scenery_type::gift(type, i);
-        scenery_gift::toy.set(gift, call_game(c, ROUTINE_TOY_OF_ROW, scenery_file::toy_row(in_file)));
+        scenery_gift::toy.set(gift, toys::numbered((u16)scenery_file::toy_row(in_file)));
         scenery_gift::how_many.set(gift, scenery_file::how_many(in_file));
     }
 }
@@ -75,9 +74,9 @@ void show_colour(u32 one, u16 colour) {
 }
 
 // A goal has the colour of the team whose zone is nearest
-void give_goal_its_team(CPU* c, u32 goal) {
-    constexpr u32 ANY = ~0u;
-    const u32 zone = call_game(c, ROUTINE_NEAREST_ZONE, {goal + thing::POSITION, sensor::GOAL, ANY, ANY});
+void give_goal_its_team(u32 goal) {
+    constexpr s32 ANY = -1;                          // team
+    const u32 zone = rules::nearest_zone_of(goal + thing::POSITION, sensor::GOAL, ANY, ANY);
     const u32 number = (u32)sensor::owner(zone);
     show_colour(goal, (u16)colour_of_team(number));
     set_flag(scenery::flags, goal, scenery::SHOWS_COLOUR);
@@ -90,7 +89,7 @@ void make_unharmed(u32 one) {
 
 // With two teams, what stands around a goal is of its team. Bases are not what this battle is about: nothing hurts them
 void give_to_nearest_goal(u32 one) {
-    const u32 place = one + thing::POSITION;
+    const Vector place = place_of(one);
     u32 goal = find(place, scenery::ON_SHARED_MAP, 0, Which::NEAREST);
     if (goal && !team_of_base(goal)) goal = find(place, scenery::ON_SHARED_MAP, goal, Which::NEAREST);
     if (!goal) return;
@@ -104,35 +103,33 @@ void give_to_nearest_goal(u32 one) {
 void give_base_a_colour(u32 the_base, u32 number) {
     show_colour(the_base, (u16)colour_of_team(number));
     make_unharmed(the_base);
-    if (const u32 sign = find(the_base + thing::POSITION, scenery::BASE_SIGN, 0, Which::NEAREST))
+    if (const u32 sign = find(place_of(the_base), scenery::BASE_SIGN, 0, Which::NEAREST))
         show_colour(sign, (u16)scenery::own_colour(the_base));
 }
 
 // What the battle gives instead of a gift its piles do not have
-u32 gift_for_this_battle(CPU* c, u32 toy) {
+u32 gift_for_this_battle(u32 toy) {
     if (const u32 kind = toy::kind(toy)) {
-        const bool given = call_game(c, ROUTINE_PLACE_OF_TOY, kind, toy::number(toy)) != ~0u;
-        return given ? toy : call_game(c, ROUTINE_ANY_TOY, kind);
+        const bool given = crates::toy_place(kind, toy::number(toy)) != ~0u;
+        return given ? toy : crates::any_toy(kind);
     }
     // A power-up. Where players do not see which they get, any but the first two are one that is chosen by chance
     constexpr u32 FIRST_BY_CHANCE = 2, BY_CHANCE = 83;
     if (!setup::has(MATCH_SETUP, battle_trait::HIDDEN_POWERUPS) || toy::number(toy) < FIRST_BY_CHANCE) return toy;
-    return call_game(c, ROUTINE_TOY_OF_ROW, BY_CHANCE);
+    return toys::numbered(BY_CHANCE);
 }
 
 } // namespace
 
-// ENG 800907FC (): a level is about to be loaded
-void begin_level(CPU*) {
+void begin_level() {
     mem_write32(HANGAR_AT, 0);
     mem_write32(FIRST_MOVING, 0);
     mem_write32(SPECIAL_COUNT, 0);
     mem_write32(LOOKED_AT, 0);
 }
 
-// ENG 80093A44 (-> the level's STATICS.BIN)
-void read_types(CPU* c) {
-    const u32 file = c->r[4], types = scenery_file::count(file);
+void read_types(u32 file) {
+    const u32 types = scenery_file::count(file);
     mem_write32(TYPE_COUNT, types);
     const u32 first = battle_storage::take(types * scenery_type::SIZE);
     mem_write32(TYPES, first);
@@ -147,13 +144,12 @@ void read_types(CPU* c) {
         scenery_type::gives_chance.set(type, scenery_file::gives_chance(row));
         scenery_type::word_68.set(type, scenery_file::word_68(row));
         scenery_type::blast.set(type, scenery_file::blast(row));
-        read_gifts(c, type, row, gifts);
+        read_gifts(type, row, gifts);
     }
 }
 
-// ENG 8008FA7C (it, which type): it has its model by now
-void set_type(CPU* c) {
-    const u32 one = c->r[4], type = mem_read32(TYPES) + c->r[5] * scenery_type::SIZE;
+void set_type(u32 one, s32 number) {
+    const u32 type = mem_read32(TYPES) + (u32)number * scenery_type::SIZE;
     scenery::type.set(one, type);
     if (is_called(one, BASE) || is_called(one, GOAL)) set_flag(scenery::flags, one, scenery::BASE);
     if (name_is(name_of_model(one), SIGN)) set_flag(scenery::flags, one, scenery::BASE_SIGN);
@@ -169,24 +165,18 @@ void set_type(CPU* c) {
 }
 
 void measure_body(CPU* c, u32 one) {
-    if (has(one, scenery::GRAVESTONE)) make_untouchable(c, one);
-    else if (has(one, scenery::BODY_OF_PARTS)) make_body_of_parts(c, one);
-    else if (!call_game(c, ROUTINE_BODY_OF_MESH, one, has(one, scenery::WRECKED) ? RUIN : WHOLE)) make_pillar(c, one);
+    if (has(one, scenery::GRAVESTONE)) make_untouchable(one);
+    else if (has(one, scenery::BODY_OF_PARTS)) make_body_of_parts(one);
+    else if (!physics::make_body_of_mesh(one, has(one, scenery::WRECKED) ? RUIN : WHOLE)) make_pillar(one);
 
     thing::warmth.set(one, (s16)(mem_read32(TEMPERATURE) * A_DEGREE));
-    call_game(c, ROUTINE_JOIN_SECTOR, one);
+    bodies::step_body(c, one);
     const u32 its_body = one + thing::BODY;
-    if (body::shape(its_body) == body::PILLAR) {
-        const StackRoom upright(c, position::SIZE);
-        call_game(c, ROUTINE_TURN_BODY, its_body, upright.address());
-    }
+    if (body::shape(its_body) == body::PILLAR) physics::turn_to(its_body, {0, 0, 0});   // upright
 }
 
-// ENG 8008FC98 (it)
-void measure(CPU* c) { measure_body(c, c->r[4]); }
-
-// ENG 80092CB4 (): on some maps the bases are in ruins from the start. A base without a team gets the second pad
-void ruin_bases(CPU*) {
+// A base without a team gets the second pad
+void ruin_bases() {
     for_each([](u32 one) {
         if (has(one, scenery::NO_TEAM_COLOUR)) {
             if (!scenery::base(one)) scenery::base.set(one, pad_at(1));
@@ -197,10 +187,9 @@ void ruin_bases(CPU*) {
     });
 }
 
-// ENG 80092D58 (): in a battle with goals each gets a team, and so does what stands around it
-void set_up_goals(CPU* c) {
-    for_each([c](u32 one) {
-        if (has(one, scenery::ON_SHARED_MAP)) give_goal_its_team(c, one);
+void set_up_goals() {
+    for_each([](u32 one) {
+        if (has(one, scenery::ON_SHARED_MAP)) give_goal_its_team(one);
     });
     const bool two_teams = setup::teams(MATCH_SETUP) == 2;
     u32 bases = 0;
@@ -214,16 +203,24 @@ void set_up_goals(CPU* c) {
     });
 }
 
-// ENG 800935D0 (): what broken scenery leaves behind is something the piles of this battle give too
-void choose_gifts(CPU* c) {
-    for_each([c](u32 one) {
+void choose_gifts() {
+    for_each([](u32 one) {
         const u32 type = scenery::type(one);
         if (!type) return;
         for (u32 i = 0; i < scenery_type::gift_count(type); i++) {
             const u32 gift = scenery_type::gift(type, i);
-            scenery_gift::toy.set(gift, gift_for_this_battle(c, scenery_gift::toy(gift)));
+            scenery_gift::toy.set(gift, gift_for_this_battle(scenery_gift::toy(gift)));
         }
     });
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/scenery.inc)
+void begin_level(CPU*) { begin_level(); }                                                                   // ENG 800907FC
+void read_types(CPU* c) { read_types(c->r[4]); }                                                            // ENG 80093A44
+void set_type(CPU* c) { set_type(c->r[4], (s32)c->r[5]); }                                                  // ENG 8008FA7C
+void measure(CPU* c) { measure_body(c, c->r[4]); }                                                          // ENG 8008FC98
+void set_up_goals(CPU*) { set_up_goals(); }                                                                 // ENG 80092D58
+void choose_gifts(CPU*) { choose_gifts(); }                                                                 // ENG 800935D0
+void ruin_bases(CPU*) { ruin_bases(); }                                                                     // ENG 80092CB4
 
 } // namespace scenery_ours
