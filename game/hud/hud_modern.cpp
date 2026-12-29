@@ -399,7 +399,7 @@ int nametag_overlays(int ww, int wh, const FpsOverlay** out) {
     if (!cam.ok) return 0;
     double vw, vh;
     picture_size(ww, wh, 240, vw, vh);
-    const double px0 = (ww - vw) / 2, py0 = (wh - vh) / 2, lines = d.interlaced ? d.h / 2.0 : d.h;
+    const double px0 = (ww - vw) / 2, py0 = (wh - vh) / 2, lines = d.h;
     const float hu = hud_hd_unit(vh);
     int n = 0;
     for (int i = 0; i < (int)names.size(); i++) {
