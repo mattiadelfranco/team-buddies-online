@@ -2,7 +2,8 @@
 import math
 
 from shapes.animal_parts import Barrel, Body, Box, FOOT, Upright, across, oval, part, smooth, tube
-from shapes.palette import (BOOT, BUCKLE, COAT, DARK, GENERAL, GLOVE, HELMET, HOOD, HOOLEY, HOOLEY_FOOT, MECH, MECH_GLASS, MECH_LOW, PALE, SHEET_WHITE, STEEL, WHITE)
+from shapes.palette import (BOOT, BUCKLE, COAT, DARK, GENERAL, GLOVE, HELMET, HOOD, HOOLEY, HOOLEY_FOOT, MECH, MECH_GLASS, MECH_LOW, MITTEN, PALE,
+                            SHEET_WHITE, STEEL, WHITE)
 from shapes.solid import MIDDLE, block, both, slab, turned_on
 
 AHEAD = ((0, 0, 1), (0, 1, 0), (1, 0, 0))      # a mesh whose first axis is ahead
@@ -32,6 +33,18 @@ def buddy_fingers(name, right, left):
 def boot(mesh, outline, half, round_):
     """outline: what is seen of it from its side, as (how far ahead, how high)"""
     return part(mesh, MIDDLE, [slab(BOOT, "x", outline, -half, half, round_)], turn=FOOT)
+
+
+def mitten(mesh, side):
+    """What a Buddy that throws snow has over its hand: larger than this, its thumb apart"""
+    palm = tube(MITTEN, [(4, 2, 2, 30, 25), (18, 8, 34, 50, 37), (22, 2, 88, 50, 40), (16, -20, 128, 38, 28)])
+    thumb = tube(MITTEN, [(-10, -16, 34, 20, 18), (-20, -46, 54, 19, 17), (-20, -62, 72, 14, 12)])
+    pieces = [palm, thumb]
+    return part(mesh, MIDDLE, pieces if side > 0 else [p.mirrored() for p in pieces], turn=AHEAD)
+
+
+def mittens():
+    return {"right": mitten(0x78520BC8, 1), "left": mitten(0xA6F4B40F, -1)}
 
 
 # ---------------------------------------------------------------- ghost
@@ -171,4 +184,5 @@ def laser_machine():
     return {"body": machine_body(0x86E900E5, base, cabin, window(DARK, 62, 44, 4), window(MECH_GLASS._replace(ink=False), 50, 33, 8), *gun)}
 
 
-MODELS = {"ghost": ghost, "baddie": baddie, "Hooley": hooley, "general": general, "cannon machine": cannon_machine, "laser machine": laser_machine}
+MODELS = {"ghost": ghost, "baddie": baddie, "Hooley": hooley, "general": general, "cannon machine": cannon_machine, "laser machine": laser_machine,
+          "mittens": mittens}
