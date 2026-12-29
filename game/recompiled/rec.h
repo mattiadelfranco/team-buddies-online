@@ -825,64 +825,64 @@ REC_API void tell_of_boss(CPU* c);
 
 // OURS_TEAMS: a team's members, score and what the screen says of them
 // its routines (team_*.cpp, recomp/teams.inc):
-REC_API bool team_place_level_units(CPU* c);
-REC_API bool team_begin_battle(CPU* c);
-REC_API bool team_add_first_unit(CPU* c);
-REC_API bool team_take_pads(CPU* c);
-REC_API bool team_all_against_all(CPU* c);
-REC_API bool team_carry_out_order(CPU* c);
-REC_API bool team_begin(CPU* c);
-REC_API bool team_take_pad(CPU* c);
-REC_API bool team_set_pad(CPU* c);
-REC_API bool team_add_points(CPU* c);
+REC_API void team_place_level_units(CPU* c);
+REC_API void team_begin_battle(CPU* c);
+REC_API void team_add_first_unit(CPU* c);
+REC_API void team_take_pads(CPU* c);
+REC_API void team_all_against_all(CPU* c);
+REC_API void team_carry_out_order(CPU* c);
+REC_API void team_begin(CPU* c);
+REC_API void team_take_pad(CPU* c);
+REC_API void team_set_pad(CPU* c);
+REC_API void team_add_points(CPU* c);
 REC_API u32 team_first();                             // -> the record of the first team (team_table.h)
-REC_API bool team_make(CPU* c);
-REC_API bool team_make_all(CPU* c);
-REC_API bool team_give_unit(CPU* c);
-REC_API bool team_add_member(CPU* c);
-REC_API bool team_remove_member(CPU* c);
-REC_API bool team_add_enemy(CPU* c);
-REC_API bool team_remove_enemy(CPU* c);
-REC_API bool team_add_ally(CPU* c);
-REC_API bool team_first_member(CPU* c);
-REC_API bool team_next_member(CPU* c);
-REC_API bool team_member_place(CPU* c);
-REC_API bool team_unit_is_enemy(CPU* c);
-REC_API bool team_vehicle_is_enemy(CPU* c);
-REC_API bool team_base_is_enemy(CPU* c);
-REC_API bool team_unit_is_ally(CPU* c);
-REC_API bool team_vehicle_is_ally(CPU* c);
-REC_API bool team_base_is_ally(CPU* c);
-REC_API bool team_has_unit(CPU* c);
-REC_API bool team_has_vehicle(CPU* c);
-REC_API bool team_has_base(CPU* c);
-REC_API bool team_set_free_build(CPU* c);
-REC_API bool team_member_of_computer(CPU* c);
-REC_API bool team_member_of_player(CPU* c);
-REC_API bool team_member_in_view(CPU* c);
-REC_API bool team_member_bound_for(CPU* c);
-REC_API bool team_fill(CPU* c);
-REC_API bool team_first_of_its_group(CPU* c);
-REC_API bool team_count_death(CPU* c);
-REC_API bool team_count_wreck(CPU* c);
-REC_API bool team_count_up(CPU* c);
-REC_API bool team_count_order(CPU* c);
-REC_API bool team_give_awards(CPU* c);
-REC_API bool team_counts_begin(CPU* c);
-REC_API bool team_views_leave(CPU* c);
-REC_API bool team_views_step(CPU* c);
-REC_API bool team_in_the_lead(CPU* c);
-REC_API bool team_look_at_bonus_goals(CPU* c);
-REC_API bool team_gather_units(CPU* c);
-REC_API bool team_end_battle(CPU* c);
-REC_API bool team_show_winners(CPU* c);
-REC_API bool team_show_lost(CPU* c);
-REC_API bool team_play_end_music(CPU* c);
-REC_API bool team_see_the_winner(CPU* c);
-REC_API bool team_keep_progress(CPU* c);
-REC_API bool team_open(CPU* c);
-REC_API bool team_keep_result(CPU* c);
-REC_API bool team_no_player_left(CPU* c);
+REC_API u32 team_make(CPU* c);
+REC_API void team_make_all(CPU* c);
+REC_API void team_give_unit(CPU* c);
+REC_API u32 team_add_member(CPU* c);
+REC_API u32 team_remove_member(CPU* c);
+REC_API u32 team_add_enemy(CPU* c);
+REC_API u32 team_remove_enemy(CPU* c);
+REC_API u32 team_add_ally(CPU* c);
+REC_API u32 team_first_member(CPU* c);
+REC_API u32 team_next_member(CPU* c);
+REC_API u32 team_member_place(CPU* c);
+REC_API u32 team_unit_is_enemy(CPU* c);
+REC_API u32 team_vehicle_is_enemy(CPU* c);
+REC_API u32 team_base_is_enemy(CPU* c);
+REC_API u32 team_unit_is_ally(CPU* c);
+REC_API u32 team_vehicle_is_ally(CPU* c);
+REC_API u32 team_base_is_ally(CPU* c);
+REC_API u32 team_has_unit(CPU* c);
+REC_API u32 team_has_vehicle(CPU* c);
+REC_API u32 team_has_base(CPU* c);
+REC_API void team_set_free_build(CPU* c);
+REC_API u32 team_member_of_computer(CPU* c);
+REC_API u32 team_member_of_player(CPU* c);
+REC_API u32 team_member_in_view(CPU* c);
+REC_API u32 team_member_bound_for(CPU* c);
+REC_API void team_fill(CPU* c);
+REC_API u32 team_first_of_its_group(CPU* c);
+REC_API void team_count_death(CPU* c);
+REC_API void team_count_wreck(CPU* c);
+REC_API void team_count_up(CPU* c);
+REC_API void team_count_order(CPU* c);
+REC_API void team_give_awards(CPU* c);
+REC_API void team_counts_begin(CPU* c);
+REC_API void team_views_leave(CPU* c);
+REC_API void team_views_step(CPU* c);
+REC_API u32 team_in_the_lead(CPU* c);
+REC_API void team_look_at_bonus_goals(CPU* c);
+REC_API void team_gather_units(CPU* c);
+REC_API void team_end_battle(CPU* c);
+REC_API void team_show_winners(CPU* c);
+REC_API void team_show_lost(CPU* c);
+REC_API void team_play_end_music(CPU* c);
+REC_API void team_see_the_winner(CPU* c);
+REC_API void team_keep_progress(CPU* c);
+REC_API void team_open(CPU* c);
+REC_API void team_keep_result(CPU* c);
+REC_API u32 team_no_player_left(CPU* c);
 
 // OURS_START: how a battle begins, without the game's menus (battle_start.cpp), and the loop that plays it until it is left
 // (match_turn.cpp); recomp/battle_start.inc
@@ -891,14 +891,14 @@ REC_API bool match_play(CPU* c);
 
 // OURS_BATTLE: what a battle holds is made ready, and the round of it all once a step
 // its routines (battle_steps.cpp, recomp/battle_steps.inc):
-REC_API bool battle_make_ready(CPU* c);
-REC_API bool battle_step(CPU* c);
-REC_API bool battle_shuffle(CPU* c);
-REC_API bool battle_chatter(CPU* c);
-REC_API bool battle_last_meeting(CPU* c);
-REC_API bool battle_toy_out(CPU* c);         // battle_toy_out.cpp, and the next
+REC_API void battle_make_ready(CPU* c);
+REC_API void battle_step(CPU* c);
+REC_API void battle_shuffle(CPU* c);
+REC_API void battle_chatter(CPU* c);
+REC_API void battle_last_meeting(CPU* c);
+REC_API u32 battle_toy_out(CPU* c);         // battle_toy_out.cpp, and the next
 REC_API void battle_hidden_toys_out(CPU* c);
-REC_API bool battle_load(CPU* c);            // battle_load.cpp, and the next
+REC_API u32 battle_load(CPU* c);            // battle_load.cpp, and the next
 REC_API void battle_people(CPU* c);
 namespace battle_files {
 REC_API void read_pictures(CPU* c);          // battle_pictures.cpp
@@ -906,10 +906,10 @@ REC_API void read_models(CPU* c);            // battle_models.cpp
 }
 REC_API void message_begin(CPU* c);          // battle_steps.cpp, and the next
 REC_API void message_step(CPU* c);
-REC_API bool battle_place_vehicles(CPU* c);  // placed_tank.cpp
-REC_API bool view_big_word(CPU* c);          // big_word.cpp
-REC_API bool battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
-REC_API bool battle_ball_in_goal(CPU* c);
+REC_API void battle_place_vehicles(CPU* c);  // placed_tank.cpp
+REC_API void view_big_word(CPU* c);          // big_word.cpp
+REC_API void battle_ball_step(CPU* c);       // battle_ball.cpp, and the next
+REC_API void battle_ball_in_goal(CPU* c);
 
 REC_API void words_make_ready(CPU* c);       // battle_load.cpp
 REC_API void level_lay_out(CPU* c);          // level_layout.cpp, and the next four
