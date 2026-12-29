@@ -11,7 +11,9 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/memory/team_table.h"
+#include "game/battle/physics/physics.h"
 #include "game/console/custom_level_routines.h"
+#include "game/data/vehicle_numbers.h"
 #include "vehicles.h"
 
 namespace vehicles_ours {
@@ -24,8 +26,6 @@ using shots::write_vector;
 namespace {
 
 const u32 TURRET_ROUTINES = ra(0x800C7274u);      // the table of its species
-const u32 UNSHIELDED_BOX = ra(0x800C7264u);       // GOAL_OF_MISSION without its shield: its three sides,
-const u32 UNSHIELDED_MIDDLE = ra(0x800C726Cu);      // and the way from its place to its middle
 const u32 MATCH_IS_OVER = ra(0x80117364u);        // not 0: no turret looks for anyone any more
 const u32 GUARDED = ra(0x800BCAD0u);              // -> what the four turrets of number 79 stand around, 0 none
 
@@ -37,8 +37,6 @@ const u32 ROUTINE_IS_ENEMY = ra(0x80079874u);     // (a team, a unit): whether i
 const u32 ROUTINE_LINE_MEETS_BODY = ra(0x80080DE0u); // (a body, from, to, 0): whether that line goes through it
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u); // (a place): the ground's height there
 const u32 ROUTINE_SCENERY_LEFT = ra(0x80093158u); // (a mark): how many things of the scenery with it still stand
-const u32 ROUTINE_BODY_MIDDLE = ra(0x8007E978u);  // (a body, the way from its thing's place to its middle)
-const u32 ROUTINE_BODY_SIDES = ra(0x8007EBD0u);   // (a body, how wide, high and long: three s16)
 const u32 ROUTINE_BODY_FOLLOWS = ra(0x80081BE8u); // (a thing): its body goes where it is
 const u32 ROUTINE_BODY_TURNS = ra(0x80081CDCu);   // (a thing, three angles): the same, turned by those and not by its own
 const u32 ROUTINE_MATRIX = ra(0x800B1190u);       // (three angles, where the matrix goes)
@@ -94,19 +92,18 @@ void shape_with_shield(CPU* c, u32 the_turret) {
     constexpr u32 POWERS_SHIELD = 0x8000;                  // the mark of that scenery
     constexpr u32 RADIUS = 750, HEIGHT = 5000, RING = 700, KIND_OF_RING = 2;
     const u32 its_body = the_turret + vehicle::BODY;
-    const StackRoom room(c, 8);
     if (!call_game(c, ROUTINE_SCENERY_LEFT, POWERS_SHIELD)) {
         body::shape.set(its_body, body::BOX);
-        call_game(c, ROUTINE_BODY_SIDES, its_body, UNSHIELDED_BOX);
-        call_game(c, ROUTINE_BODY_MIDDLE, its_body, UNSHIELDED_MIDDLE);
+        const auto& sides = vehicle_numbers().unshielded_sides;
+        physics::set_box(its_body, sides[0], sides[1], sides[2]);
+        physics::set_offset(its_body, vector_of(vehicle_numbers().unshielded_middle));
         return;
     }
     body::shape.set(its_body, body::PILLAR);
     body::radius.set(its_body, RADIUS);
     body::radius_squared.set(its_body, RADIUS * RADIUS);
     body::pillar_height.set(its_body, HEIGHT);
-    clear_position(room.address());
-    call_game(c, ROUTINE_BODY_MIDDLE, its_body, room.address());
+    physics::set_offset(its_body, Vector{0, 0, 0});
 
     // a ring of light rises in it, from the ground up again and again
     const s16 on_ground = thing::y(the_turret);

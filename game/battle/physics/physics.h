@@ -45,6 +45,7 @@ void set_box(u32 box, u32 width, u32 height, u32 depth);
 void make_line(u32 the_body, u32 from, u32 to);   // of a body of shape LINE: from one place to another
 void put_middle_at(u32 the_body, u32 place);
 void set_offset(u32 the_body, u32 way);    // how far from its thing its middle is, before the thing turns
+void set_offset(u32 the_body, const Vector& way);
 void turn_to(u32 the_body, const Vector& angles);
 void make_single(u32 one);                 // of a thing: its body has no parts
 void body_follows(u32 one);                // of a thing: its body and the parts go where it is, turned as it is
