@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CONVERTER = os.path.join(HERE, "..", "..", "converter")
 CXX = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
 SECTOR = 2048
-ENTRIES = [b"", b"first", bytes(range(256)) * 20, b"", b"x" * SECTOR] + [b""] * 1255
+ENTRIES = [b"", b"first", bytes(range(256)) * 20, b"", b"x" * SECTOR] + [b""] * 1264
 BLOCK_THAT_ENDS, BLOCK_THAT_REPEATS = b"\x0c\x01" + b"\x21" * 14, b"\x0c\x07" + b"\x21" * 14
 VALUES = struct.pack("<28h", *[1, 2] * 14)          # of either block
 SOUND, SONG_SECTORS = 0x64, 3
@@ -123,9 +123,14 @@ DOTS = bytes(range(32))                              # 16 x 4, two dots to a byt
 PICTURE = struct.pack("<2I", 0x10, 8) + struct.pack("<I4H", 12 + 64, 0, 480, 16, 2) + bytes(64) + struct.pack("<I4H", 12 + 32, 320, 256, 4, 4) + DOTS
 MEASURES_OF_PICTURE = b"PMAS" + struct.pack("<7I", 16, 4, 1280, 256, 16, 2, zlib.crc32(DOTS))
 MODEL, MEASURES_OF_MODEL = model(0x8000, struct.pack("<I", len(SHAPE) | 1) + SHAPE, NO_FACES), model(0x8001, number_of(SHAPE), bytes(4))
-ALONE = (3, 1256)                                    # files that are nothing but a model
-for number in ALONE:
-    ENTRIES[number] = MODEL
+BALL = 3                                             # a file that is nothing but a model
+ENTRIES[BALL] = MODEL
+OF_MENUS = (10, 12, *range(613, 664), *range(684, 954), *range(1254, 1269))
+for number in OF_MENUS:
+    ENTRIES[number] = b"" if number in (803, 1259) else PICTURE   # those two have the menus' sounds
+COVERS = range(664, 684)                             # the pictures of the maps' loading that the launcher shows
+for number in COVERS:
+    ENTRIES[number] = PICTURE
 THINGS = {"HOUSE.LOD": MODEL, "house.tim": PICTURE, "ICON.ICO": PICTURE, "PADCLUTS.TIM": PICTURE, "RULES.BIN": b"as it is"}
 MEASURED = {**THINGS, "HOUSE.LOD": MEASURES_OF_MODEL, "house.tim": MEASURES_OF_PICTURE, "ICON.ICO": MEASURES_OF_PICTURE}
 SUNG = ["MPW", "MPW_L1", "MPW_L2"]
@@ -262,10 +267,10 @@ class ConvertDisc(unittest.TestCase):
     def test_every_entry_as_it_is_and_the_list(self):
         self.assertEqual(self.convert(self.disc()), 0, self.said)
         for number, entry in enumerate(ENTRIES):
-            if number not in (*LEVELS, *RULES, *SETTINGS, *ALONE):
+            if number not in (*LEVELS, *RULES, *SETTINGS, *OF_MENUS, BALL):
                 self.assertEqual(self.read("entries/%04d.bin" % number), entry)
         lines = self.read("files.txt").decode().splitlines()
-        self.assertEqual(lines[0], "TBDATA 11")
+        self.assertEqual(lines[0], "TBDATA 12")
         there = sorted(os.path.relpath(os.path.join(at, name), self.data).replace(os.sep, "/")
                        for at, _, names in os.walk(self.data) for name in names if name != "files.txt")
         self.assertEqual(lines[1:], ["%s %d %s" % (fnv(self.read(name)), len(self.read(name)), name) for name in there])
@@ -274,8 +279,7 @@ class ConvertDisc(unittest.TestCase):
         entries = list(ENTRIES)
         entries[4], entries[5] = bind(THINGS), bind({"GROUND.TIM": PICTURE, "THINGS.BND": bind(THINGS)})
         self.assertEqual(self.convert(self.disc(dat=archive(entries))), 0, self.said)
-        for number in ALONE:
-            self.assertEqual(self.read("entries/%04d.bin" % number), MEASURES_OF_MODEL)
+        self.assertEqual(self.read("entries/%04d.bin" % BALL), MEASURES_OF_MODEL)
         self.assertEqual(self.read("entries/0004.bin"), bind(MEASURED))
         self.assertEqual(self.read("entries/0005.bin"), bind({"GROUND.TIM": PICTURE, "THINGS.BND": bind(MEASURED)}))   # a level's ground is drawn from
 
@@ -296,6 +300,11 @@ class ConvertDisc(unittest.TestCase):
         without = files_together([settings(zeros_for=[number for number in range(46) if number != 33]), b"units"])
         for number in SETTINGS:
             self.assertEqual(self.read("entries/%04d.bin" % number), without)
+
+    def test_what_the_menus_have_is_left_out(self):
+        self.assertEqual(self.convert(self.disc()), 0, self.said)
+        for number in OF_MENUS:
+            self.assertEqual(self.read("entries/%04d.bin" % number), b"")
 
     def test_damaged_settings(self):
         for damaged in (b"", b"BIND", files_together([settings()])[:400], files_together([settings()[:9000]]), files_together([b"\x30"])):
