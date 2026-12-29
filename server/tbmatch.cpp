@@ -433,7 +433,7 @@ void hist_close(const RoomS& r, uint8_t end, uint64_t t) {
     if (!h) return;
     for (int i = 0; i < ROOM_SLOTS; i++)
         if (r.m[i].used) hist_gone(r, i, end == END_SILENT ? GONE_SILENT : GONE_CLOSED, t);
-    h->r.end = r.by_address ? END_ADDRESS : end;
+    h->r.end = r.by_address ? (uint8_t)END_ADDRESS : end;
     h->r.ended = wall(t - std::min(t, r.active));
     hist_changed(*h);
 }
@@ -1032,7 +1032,7 @@ const size_t REF_MAX = 256;
 #define TBM_REF_ALONE_MS 60000
 #endif
 const uint32_t REF_RING = 600;       // decided frames kept (10 s): a game further behind is out
-const uint32_t REF_RING_KEEP = TBM_REF_KEEP_FRAMES; // the same with REF_KEEP (2 minutes, 274 KB a room)
+const uint32_t REF_RING_KEEP = TBM_REF_KEEP_FRAMES; // the same with REF_KEEP (2 minutes with REF_TICK_US, 274 KB a room)
 const int REF_QUEUE = 8;
 const uint32_t REF_BEHIND = 180;     // frames behind (3 s) ...
 const uint64_t REF_BEHIND_US = 10 * 1000000ull; // ... for this long: out
@@ -1156,6 +1156,7 @@ struct Ref {
     bool running = false;
     bool keep = false;    // REF_KEEP
     bool timed = false;   // REF_TIMED_INPUTS
+    uint32_t tick_us = REF_TICK_US;
     uint64_t seats_at = 0, alone = 0; // REF_KEEP: when REF_SEATS last went out; since when nobody can go on (0: somebody can)
     uint32_t frame = 0;   // next frame to decide
     uint32_t voted = 0;   // newest fingerprint frame the vote looked at
@@ -1348,7 +1349,7 @@ void ref_back(const RoomS& r, Ref& f, int k) {
     }
     if (!p.catching || p.lost || p.fresh || p.loading) return;
     const uint64_t rtt_ms = p.rtt == 0xFFFF ? REF_GOBACK_NO_RTT_MS : p.rtt;
-    if ((uint64_t)(f.frame - p.need) * REF_TICK_US > rtt_ms * 1000 + REF_LEVEL_US) return;
+    if ((uint64_t)(f.frame - p.need) * f.tick_us > rtt_ms * 1000 + REF_LEVEL_US) return;
     p.catching = false;
     log_line("referee room %08x: player %d plays again from frame %u", r.id, k + 1, f.frame);
 }
@@ -1651,9 +1652,13 @@ void on_ref(RoomS& r, int slot, uint32_t pkt, const uint8_t* b, size_t n) {
     const uint64_t now = now_us();
     auto it = g_refs.find(r.id);
     if (b[0] == REF_OPEN) {
-        RefOpenEx o = {}; // the short one has no flags
-        if ((n != sizeof(RefOpen) && n != sizeof o) || slot != 0) return void(g_st.malformed++);
-        memcpy(&o, b, n);
+        RefOpenTick asked = {{}, REF_TICK_US}; // the shorter ones have no tick, the shortest no flags
+        const RefOpenEx& o = asked.open;
+        if ((n != sizeof(RefOpen) && n != sizeof o && n != sizeof asked) || slot != 0) return void(g_st.malformed++);
+        memcpy(&asked, b, n);
+        const bool says_tick = (o.flags & REF_OWN_TICK) != 0;
+        if (says_tick != (n == sizeof asked) || asked.tick_us < REF_TICK_LEAST_US || asked.tick_us > REF_TICK_MOST_US)
+            return void(g_st.malformed++);
         if (o.players < 2 || o.players > REF_PLAYERS || o.players > r.count()) return void(g_st.malformed++);
         if (it == g_refs.end()) {
             if (g_refs.size() >= REF_MAX) return; // full: no answer, the game plays without a referee
@@ -1662,20 +1667,23 @@ void on_ref(RoomS& r, int slot, uint32_t pkt, const uint8_t* b, size_t n) {
             it->second.opened = now;
             it->second.keep = (o.flags & REF_KEEP) != 0;
             it->second.timed = (o.flags & REF_TIMED_INPUTS) != 0;
+            it->second.tick_us = asked.tick_us;
             if (it->second.keep) it->second.ring.resize(REF_RING_KEEP);
             g_st.ref_rooms++;
             if (Hist* h = hist_of(r)) {
                 h->r.referee = o.players;
                 hist_changed(*h);
             }
-            log_line("referee room %08x: opened for %d players%s%s%s", r.id, o.players, it->second.keep ? ", seats kept" : "",
+            log_line("referee room %08x: opened for %d players, %.2f frames a second%s%s%s", r.id, o.players,
+                     1e6 / asked.tick_us, it->second.keep ? ", seats kept" : "",
                      it->second.timed ? ", inputs with their frames" : "", g_ref_free ? " (free clock)" : "");
         }
         RefOkEx ok;
         ok.type = REF_OK;
         ok.players = (uint8_t)it->second.players;
-        ok.tick_us = REF_TICK_US;
-        ok.flags = (uint8_t)((it->second.keep ? REF_KEEP : 0) | (it->second.timed ? REF_TIMED_INPUTS : 0));
+        ok.tick_us = it->second.tick_us;
+        ok.flags = (uint8_t)((it->second.keep ? REF_KEEP : 0) | (it->second.timed ? REF_TIMED_INPUTS : 0) |
+                             (says_tick ? REF_OWN_TICK : 0));
         static_assert(offsetof(RefOkEx, flags) == sizeof(RefOk), "RefOkEx is RefOk and the flags");
         return ref_send(r, 0, ++it->second.tx[0], &ok, n == sizeof(RefOpen) ? sizeof(RefOk) : sizeof ok);
     }
@@ -1825,8 +1833,8 @@ uint64_t ref_service() {
                 soonest = now; // look again at once: more inputs may be queued
             }
         } else {
-            if (now > f.next + 5 * (uint64_t)REF_TICK_US) f.next = now; // the server stalled: no burst
-            for (; now >= f.next && ticks < 5; ticks++, f.next += REF_TICK_US) ref_tick(f);
+            if (now > f.next + 5 * (uint64_t)f.tick_us) f.next = now; // the server stalled: no burst
+            for (; now >= f.next && ticks < 5; ticks++, f.next += f.tick_us) ref_tick(f);
             if (!soonest || f.next < soonest) soonest = f.next;
         }
         if (ticks)
