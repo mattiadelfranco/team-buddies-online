@@ -4,6 +4,7 @@
 #include "rules.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/map/level_parts.h"
+#include "game/battle/crates/crates.h"
 #include "game/battle/effects/puffs.h"
 #include "game/battle/weapons/shots.h"
 #include "game/battle/teams/teams.h"
@@ -13,7 +14,6 @@ namespace {
 const u32 CRATE_ZONES = ra(0x80119C28u);             // -> the zones where crates fall (zone),
 const u32 CRATE_ZONE_COUNT = ra(0x80119C24u);        // u16
 const u32 CRATE_LIST = ra(0x8011603Cu);              // the crates in the battle (game_list)
-const u32 BLACK_KINDS = ra(0x800B57F4u);             // u8 for each toy a rule may drop: the pile that gives it
 const u32 TOYS_OF_PILES = ra(0x8011A328u);           // -> the toy each pile gives, 0 when this battle does not have its model
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 BATTLE_CLOCK = ra(0x800C048Cu);            // in steps
@@ -104,7 +104,7 @@ void send_to_place(CPU* c, u32 sent) {
 // ---------------------------------------------------------------- the black crates it drops
 // The toy a rule asks for, as a crate has it: a bit for it. None when this battle does not have it
 u32 flag_of_toy(s16 pick) {
-    const u32 pile = mem_read8(BLACK_KINDS + (s32)pick);
+    const u32 pile = crates::pile_of_black((u32)(s32)pick);
     return mem_read32(TOYS_OF_PILES + pile * 4) ? 1u << ((pick + crate::BLACK_GIVES_SHIFT) & 31) : 0;
 }
 

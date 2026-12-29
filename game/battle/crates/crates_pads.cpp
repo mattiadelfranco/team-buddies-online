@@ -12,6 +12,7 @@
 #include "big_pad_routines.h"
 #include "crates.h"
 #include "game/battle/memory/pad_table.h"
+#include "game/data/crate_numbers.h"
 #include "game/console/psx.h"
 
 using namespace crates;
@@ -21,7 +22,6 @@ const u32 CLOCK = ra(0x800BDF9Cu);                // the battle's, for when some
 const u32 PLAYER_TEAMS = ra(0x800BDFBCu);         // so many teams, the first ones, have a person playing
 const u32 RULES = ra(0x8004D904u);                // of this battle, a bit each
 const u32 ALL_CRATES_BLUE = 0x08000000;           // on a pad every crate counts as a blue one
-const u32 PILE_KINDS = ra(0x80118A84u);           // s16: the kind of pile for each crate::sides, from SINGLE on; -1 none
 const u32 JOINS = ra(0x80119C2Cu);                // a byte for each two shapes: the sides (Side) on which they join
 const u32 JOINS_ROW = 42;                         // shapes in a row of it, from SINGLE on
 
@@ -287,7 +287,7 @@ void blow_up(CPU* c, u32 pad) {
 } // namespace
 
 namespace crates {
-u32 pile_kind(u32 sides) { return (u32)(s32)(s16)mem_read16(PILE_KINDS + 2 * (sides - crate::SINGLE)); }
+u32 pile_kind(u32 sides) { return (u32)(s32)crate_numbers().pile_of_sides[sides - crate::SINGLE]; }
 
 bool put_on_pad(CPU* c, u32 crate, u32& layer) {
     const s32 x = crate::x(crate);

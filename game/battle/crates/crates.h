@@ -103,6 +103,7 @@ bool join_neighbours(CPU* c, u32 crate);
 // The crates of a pile that is ordered fall over the pad. only_one: only the first there is a free square for. -> that one, else 0
 u32 drop_pile(CPU* c, u32 pad, u32 order, bool only_one);
 u32 pile_kind(u32 sides);                          // which toy a red pile of these sides gives, for toy_of_pile
+u32 pile_of_black(u32 toy);                         // which one the toy of a mission's black crate is of, from 0 on; the level's lying toys too
 void toys_begin(u32 toy_set);                      // which toy each kind of pile gives in this battle
 u32 toy_of_pile(u32 pile_kind, bool blue);         // the record of the toy it gives
 // (toy::kind, toy::number) -> 0 or 1 for the two hidden toys, 1 plus the kind of pile for the others
