@@ -1,4 +1,4 @@
-// hd_buddy.h - trial of the HD look (TB_HD_BUDDIES=0 leaves the game's own): the buddies, drawn by hd_buddy.cpp
+// hd_buddy.h - trial of the HD look: the buddies, drawn by hd_buddy.cpp
 #pragma once
 #include "buddy_skin.h"
 #include "game/hd/models/hd_kept.h"
@@ -14,7 +14,6 @@ struct HdBuddy {
     u8 pack = 0;                           // whose animations and looks it has: buddy_pack()'s
     bool white = false, frozen = false, holds = false, asleep = false;
     HdFlash flash;                         // white: in which colour, one of its own when an order is about it
-    float rim = 0;                         // in a vehicle: how high on the body its opening is, what is below is not drawn; 0: all of it is
     u32 unit = 0;
     int group = 0;                         // of the parts drawn together
     float lean[3] = {0, 0, 1};             // forwards, to its right, stretch: radians, radians, times
@@ -26,17 +25,12 @@ struct HdBuddy {
     float light[3] = {0, -1, 0};           // towards it, in the view
 };
 
-bool hd_buddies();                               // they are asked for
-void hd_buddy_unit(u32 object);                  // the parts that follow are of this unit; 0 or no unit: none
 const u8 (&hd_buddy_team(int colour))[2][3];     // a team's cloth and the darker one: 0 blue, brown, green, grey, orange, pink, purple, red, 8 yellow
-u32 hd_buddy_ridden();                           // the vehicle being drawn when somebody is in it, or that of the unit being drawn; 0: none
 int hd_buddy_weapon(u32 object);                 // the number of the weapon that unit holds, -1: not a unit, or none
 bool hd_buddy_in_battle(u32 object);              // it is one of the battle's units, not a character of a map or a mission
 u32 hd_buddy_look(const std::string& name);      // a kind of Buddy by its name in docs/TBBUDDY_FORMAT.md: a bit for each HdBuddy::look it has, 0: none
 int hd_buddy_look_of(u32 kind);                   // the HdBuddy::look of a kind of unit by its number, -1: it is no Buddy
 int hd_buddy_mood(const std::string& name);       // an expression by its name there: HdBuddy::mood, -1: none
-int hd_buddy_group();                            // HdBuddy::group of the unit being drawn, 0: none, or it is in a vehicle, whose sides are among its parts
-HdBuddy hd_buddy_part(u32 hash);                 // what a model is in it; NONE: the game draws it
 HdBuddy::Part hd_buddy_part_of(u32 hash);        // which part of a Buddy a mesh is (hd_mesh_hash), NONE: of no Buddy
 // How a unit looks now, all but where its parts are; HdBuddy::unit is 0 when it is no Buddy. Its face and its lean change little by
 // little, so what they were is remembered from one vblank to the next: it may be asked as often as one likes, for a picture only
