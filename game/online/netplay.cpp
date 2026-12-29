@@ -375,7 +375,12 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 168: the measures of the models and pictures, which bodies, hands and muzzles go by, come from models/ (game data 16)
 //     the disc's letters are no longer in the battle's memory, so what is loaded after them stands elsewhere (game data 17)
 // 169: the third weapon of a vehicle is in its record, which is four bytes longer, and a full battle refuses other vehicles than before
-const u16 PROTO = 169; // 4: the frames of a load take no input (netplay_sync);
+// 170: nothing that the rules read comes from the disc any more (game data 18): the fingerprint is of our texts and sounds alone, whatever disc
+//     the player has. How the computer decides, who begins where, the maps' settings and the memory a battle begins with are of values/
+//     what the Buddies say no longer depends on the disc: how long and how often is a number of ours (values/voices.txt), any of them may
+//     be said in every battle, and which recording is heard, if any, is each machine's own; no sound is left out for want of room
+//     a crate pad has rows of colours of our own
+const u16 PROTO = 170; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
