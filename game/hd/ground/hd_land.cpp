@@ -7,6 +7,7 @@
 // that rise are the walls, each with a border at its foot and one at its top. All borders are straight, cut at 45
 // degrees, or turn on a circle's arc.
 #include "hd_paint.h"
+#include <cstdio>
 #include "hd_props.h"
 #include "hd_drawn.h"
 #include "hd_emblem.h"
@@ -295,6 +296,14 @@ const Look& read_look(const HdTileNumber& number) {
     for (int v = 0; v < 63; v++) for (int u = 0; u < 63; u++) { across += apart(pal[t[v][u]], pal[t[v][u + 1]]); down += apart(pal[t[v][u]], pal[t[v + 1][u]]); }
     l.along = across < down;
     if (l.kind == '?' && l.plain[0] && l.plain[1] && l.plain[2] && l.plain[3] && count < 64) l.kind = 'P';
+    const auto say = [](const char* name, Rgb c) { std::fprintf(stderr, " %s=%d,%d,%d", name, (int)c.r, (int)c.g, (int)c.b); };
+    std::fprintf(stderr, "GROUND %016llX %016llX kind=%c thing=%c shape=%c emblem=%d,%d drawn=%d", (unsigned long long)h, (unsigned long long)hc, l.kind, l.thing,
+        l.shape, l.emblem ? (int)l.emblem->what : -1, l.emblem ? l.emblem->frame : 0, l.drawn);
+    for (int c = 0; c < 4; c++) if (l.plain[c]) say("corner", l.corner[c]);
+    say("mean", l.mean); say("whole", l.whole);
+    if (l.banded) say("band", l.band);
+    for (const Rgb& c : l.colours) say("own", c);
+    std::fprintf(stderr, " marks=%d wide=%.2f\n", (int)l.marks.size(), l.wide);
     return l;
 }
 
