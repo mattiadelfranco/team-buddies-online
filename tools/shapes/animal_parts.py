@@ -9,7 +9,7 @@ import math
 from hd_arms import cross, dot, norm, sub
 from shapes.palette import DARK, WHITE, flat
 from shapes import solid
-from shapes.solid import MIDDLE, Piece, convex_parts, rod, slab
+from shapes.solid import MIDDLE, Piece, block, convex_parts, rod, slab
 
 SHEET = 1.6  # how far one painted sheet lies over the one below it
 
@@ -225,9 +225,37 @@ class Body:
     def lines(self, look, *lines, width=2, layer=2, on=None):
         return self.painted(look, *(q for line in lines for q in quads(smooth(line, steps=4), width)), layer=layer, on=on)
 
+    def band(self, look, start, end, layer=1, axis="z"):
+        """A strap all around the body, from where to where along the axis"""
+        along = "xyz".index(axis)
+        faces = []
+        for corners, ways in self.triangles:
+            shape = [(*c, *w) for c, w in zip(corners, ways)]
+            for sign, edge in ((1, start), (-1, -end)):       # what of it is after the strap's start, then before its end
+                kept = []
+                for p, q in zip(shape, shape[1:] + shape[:1]):
+                    s, t = sign * p[along] - edge, sign * q[along] - edge
+                    if s >= 0:
+                        kept.append(p)
+                    if s * t < 0:
+                        kept.append(tuple(a + (b - a) * s / (s - t) for a, b in zip(p, q)))
+                shape = kept
+            if len(shape) > 2:
+                faces.append(([tuple(a + w * SHEET * layer for a, w in zip(p[:3], p[3:])) for p in shape], [norm(p[3:]) for p in shape]))
+        return Piece(flat(look), faces)
+
     def edged(self, look, outline, width, layer=1):
         """An outline in a colour with a black line around"""
         return [self.painted(look, outline, layer=layer), self.painted(DARK, *quads(outline + outline[:2], width), layer=layer + 1)]
+
+    def eyes(self, x, y, rx, ry):
+        """Two black eyes, flat on top, whose wedges of light lie on the same side"""
+        out = []
+        for middle in (-x, x):
+            eye = [(px, min(py, y + ry * 0.72)) for px, py in oval(middle, y, rx, ry, 24)]
+            wedge = [(middle - rx * 0.05, y), (middle - rx * 0.96, y - ry * 0.04), (middle - rx * 0.9, y + ry * 0.45)]
+            out += [self.painted(DARK, eye, layer=3), self.painted(WHITE, wedge, layer=4)]
+        return out
 
 
 class Upright(Body):
@@ -249,14 +277,17 @@ class Upright(Body):
     def on_rear(self, p, way):
         return (p[0], p[1]) if way[2] < -0.05 else None
 
-    def eyes(self, x, y, rx, ry):
-        """Two black eyes, flat on top, whose wedges of light lie on the same side"""
-        out = []
-        for middle in (-x, x):
-            eye = [(px, min(py, y + ry * 0.72)) for px, py in oval(middle, y, rx, ry, 24)]
-            wedge = [(middle - rx * 0.05, y), (middle - rx * 0.96, y - ry * 0.04), (middle - rx * 0.9, y + ry * 0.45)]
-            out += [self.painted(DARK, eye, layer=3), self.painted(WHITE, wedge, layer=4)]
-        return out
+
+class Box(Body):
+    """A body with corners, a little round. Its paper is what is seen of it from the front"""
+    WRAPS = math.inf
+
+    def __init__(self, look, x, y, z, r):
+        self.look = look
+        self.triangles = [((c[0], c[k - 1], c[k]), (m[0], m[k - 1], m[k])) for c, m in block(look, x, y, z, r).faces for k in range(2, len(c))]
+
+    def on_paper(self, p, way):
+        return (p[0], p[1]) if way[2] > 0.5 else None
 
 
 class Barrel(Body):
@@ -285,24 +316,6 @@ class Barrel(Body):
 
     def on_paper(self, p, way):
         return math.atan2(p[0], p[2] - self.axis) * 50, (p[1] - self.low) / self.unit
-
-    def band(self, look, back, front, layer=1):
-        """A strap all around the barrel"""
-        faces = []
-        for corners, ways in self.triangles:
-            shape = [(*c, *w) for c, w in zip(corners, ways)]
-            for sign, end in ((1, back), (-1, -front)):       # what of it is before the strap's back, then behind its front
-                kept = []
-                for p, q in zip(shape, shape[1:] + shape[:1]):
-                    s, t = sign * p[2] - end, sign * q[2] - end
-                    if s >= 0:
-                        kept.append(p)
-                    if s * t < 0:
-                        kept.append(tuple(a + (b - a) * s / (s - t) for a, b in zip(p, q)))
-                shape = kept
-            if len(shape) > 2:
-                faces.append(([tuple(a + w * SHEET * layer for a, w in zip(p[:3], p[3:])) for p in shape], [norm(p[3:]) for p in shape]))
-        return Piece(flat(look), faces)
 
     # ------------------------------------------------------------ what many faces have
     def eyes(self, x, y, rx=7.5, ry=14, light=WHITE, layer=3, lean=0):
