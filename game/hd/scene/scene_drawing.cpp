@@ -43,7 +43,7 @@ Place before(const Eye& eye, const Place& place) {
     return seen;
 }
 
-float line_around() { return hd_ink() * (float)gpu_display().h / 240; } // as gpu.cpp gives it to the port's drawings
+float line_around() { return hd_ink() * (float)gpu_display().h / 240; }
 
 HdBodySeen seen_by(const Eye& eye, const SceneCamera& camera, const Place& place) {
     HdBodySeen seen = {};
@@ -352,7 +352,7 @@ private:
     std::vector<hd_order::Thing> in_order_;
 };
 
-// GpuDrawState::hd_thing of a Buddy: the numbers after those that gpu.cpp gives. Another one in each view, as each is drawn at once
+// GpuDrawState::hd_thing of a Buddy: the numbers after those that battle_views.cpp gives. Another one in each view, as each is drawn at once
 int next_buddy() {
     constexpr int FIRST = DEEP_BUDDY + 0x1000000, MOST = 0x1000000;
     static int number = 0;

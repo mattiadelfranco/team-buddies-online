@@ -21,15 +21,13 @@
     BATTLE(0x80073498u, items::prepare),
     BATTLE(0x800735E4u, items::end),
     BATTLE(0x80073BDCu, items::hit),
-    // the text in the middle of the screen (game/battle/match/battle_steps.cpp)
+    // the text at the foot of the screen (game/battle/match/messages.cpp)
     BATTLE(0x800A71DCu, message_begin),
     BATTLE(0x800B0E0Cu, message_step),
     // the pictures and models of a battle (battle_pictures.cpp, battle_models.cpp), and its players and first units (battle_load.cpp)
     BATTLE(0x800A35ECu, battle_files::read_pictures),
     BATTLE(0x800A401Cu, battle_files::read_models),
     BATTLE(0x800A4CECu, battle_people),
-    // the words and the pause menu (game/battle/match/battle_load.cpp)
-    BATTLE(0x800AE10Cu, words_make_ready),
     // what the levels' settings say of the map (game/battle/map/level_layout.cpp)
     BATTLE(0x800702F4u, level_lay_out),
     BATTLE(0x8007057Cu, crate_zone_rows_read),

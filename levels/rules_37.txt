@@ -1,0 +1,90 @@
+TBRULES 1
+
+# Done as the battle begins
+[start]
+start 0
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 clock
+1 counter
+2 alive types 52
+3 health by 100 switch 9 types 52 zone 66 60 8 8
+4 alive teams 0
+5 riding vehicles 81
+6 counter
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0
+  when 0 is 100
+  do message 20
+  black crate 2 at 23 15
+
+rule 1
+  do add 1 to 1
+  object 77 57
+
+rule 2
+  do add 1 to 1
+  object 77 71
+
+rule 3
+  do add 1 to 1
+  object 63 57
+
+rule 4
+  do add 1 to 1
+  object 63 71
+
+rule 5
+  when 6 is 2
+  do message 20
+  black crate 7 at 73 125
+
+rule 6
+  when 1 is 1
+  do message 20
+  black crate 5 at 99 37
+
+rule 7
+  when 1 is 4
+  do message 20
+  do lower 3 by 9
+  black crate 8 at 23 15
+
+rule 8
+  when 1 is 2
+  do message 20
+  black crate 6 at 73 26
+
+rule 9
+  when 1 is 3
+  do message 20
+  black crate 4 at 101 9
+
+rule 10
+  when 5 above 0
+  ready 11
+
+rule 11
+  when 5 is 0
+  do add 1 to 6
+  ready 10
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+won
+  when 2 is 0
+  teams 0
+
+won
+  when 4 is 0
+  teams 1 2 3
+  text of the prize 38
+
+# Of a team, or from 4 on of a team's animals: whose enemies and allies they are from the beginning
+[teams]
+1 enemies 0 allies 2 3
+2 enemies 0 allies 1 3
+3 enemies 0 allies 2 1

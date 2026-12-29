@@ -39,6 +39,10 @@ MAGIC = b"TBBENCH1"
 # to draw) and a few words of SYS: all that differed, over 3000 steps of a battle, between a console's CPU at half, at its
 # own and at twice its speed, while every other byte of the 16 MB stayed the same. 80049190 is how many vblanks the picture
 # before took, which only four views on a map of 120 x 120 showed.
+# 80000000-80000A00, 80001F34 and 8004CCD8-8004CF98 are what the console's start and its driver of the pads left, up to version 153
+# of the online protocol: the names PLAYER 1 to 4 and the buttons of a layout of one's own too, and 8004D944, a word of the battle's
+# setup, none of which anyone reads any more. Among them are the pads' rows, which said on a battle's first step only that the
+# sticks are at rest: what the players hold is compared by what the battle does with it.
 # 8000001C is what the game writes, without a place for it, when an effect is shown while the list of the effects is full: nothing
 # reads it, and the port's own code (game/battle/effects/effects_kinds.cpp) does not write it.
 # The seed of the random numbers lies among the libraries' words and is the rules': it is compared.
@@ -51,7 +55,10 @@ MAGIC = b"TBBENCH1"
 RANDOM_SEED = 0x80013EE0
 SKIP = [(0x8000D000, RANDOM_SEED), (RANDOM_SEED + 4, 0x80038F80), (0x80043D04, 0x80043D08), (0x80043D0C, 0x80043D10),
         (0x80048A4C, 0x80048A54), (0x80048A80, 0x80048A84), (0x80049050, 0x80049084), (0x80049190, 0x80049194),
-        (0x8004D950, 0x8004D954), (0x800BD8D4, 0x800BD8D8), (0x8000001C, 0x80000020), (0x80F75200, 0x80F75400)]
+        (0x8004D950, 0x8004D954), (0x800BD8D4, 0x800BD8D8), (0x80F75200, 0x80F75400),
+        (0x80000000, 0x80000A00), (0x80001F34, 0x80001F40), (0x8004CCD8, 0x8004CD2C), (0x8004CE44, 0x8004CED8),
+        (0x8004CEFC, 0x8004CF00), (0x8004CF24, 0x8004CF44), (0x8004CF64, 0x8004CF98),
+        (0x8004D944, 0x8004D946)]
 # --no-drawing: the lists of what to draw and the packets in them (the second place is theirs with the extended limits),
 # where the next packet goes, and in the record of each view the game's own panels, but for the three values the port keeps
 # there (view::shown_unit, shown_goal and shown_sensor, game/battle/memory/game_records.h): the game's four views, and the

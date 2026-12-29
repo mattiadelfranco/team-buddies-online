@@ -1,6 +1,7 @@
 // battle_load.cpp - the rewrite's battle family: a battle is loaded. All it needs is read from the disc, the level is laid
 // out, and everything that counts, moves or is drawn is set back to its start. It says how far it is (loading_progress.h).
 #include "battle.h"
+#include "battle_picture.h"
 #include "battle_routines.h"
 #include "game/battle/input/battle_pads.h"
 #include "loading_progress.h"
@@ -24,7 +25,7 @@
 #include "game/battle/physics/physics.h"
 #include "game/battle/pictures/thing_pictures.h"
 #include "game/battle/rules/rules.h"
-#include "pictures.h"
+#include "next_frame.h"
 #include "game/battle/weapons/weapon_routines.h"
 #include "game/data/disc_files.h"
 #include "game/hud/big_word.h"
@@ -43,21 +44,21 @@ namespace {
 
 // ---------------------------------------------------------------- the screen
 const u32 MENUS_BAR_IS_SHOWN = ra(0x80043C60u);      // drawn over every picture by the game
-constexpr u32 BATTLE_PICTURE_BYTES = 0x238C0;
+const u32 SCREEN = ra(0x8004905Cu);                  // namespace screen_box
 
-void wait_for_screen(CPU* c) {
-    pictures::wait_for_picture_memory(c);
-    pictures::wait_for_vblank(c);
-}
-
-// What the menus showed is over, and there is room for the battle's pictures
-void leave_the_menus(CPU* c) {
+// What the menus showed is over, and the battle begins to take its memory
+void leave_the_menus() {
     mem_write32(MENUS_BAR_IS_SHOWN, 0);
     battle_storage::mark(battle_storage::BELOW);
     battle_storage::mark(battle_storage::ABOVE);
-    pictures::make_room_for_commands(picture_bytes(BATTLE_PICTURE_BYTES));
-    wait_for_screen(c);
-    pictures::count_from_here();
+    next_frame();
+}
+
+void begin_screen() {
+    constexpr s16 WIDE = 640, HIGH = 256;            // in the units that the views have their parts of it in
+    screen_box::wide.set(SCREEN, WIDE);
+    screen_box::high.set(SCREEN, HIGH);
+    begin_with_dark_screen();
 }
 
 // ---------------------------------------------------------------- what starts anew with every battle
@@ -206,7 +207,6 @@ void read_models(CPU* c) {
     types::finish_vehicles();
     level::make_worn_models();
     loading::go_on(10);
-    battle::read_words();
 }
 
 // ---------------------------------------------------------------- the teams, the views and the music
@@ -250,9 +250,8 @@ void play_music(CPU* c) {
     music::play(song.file, song.number, music::AGAIN_AND_AGAIN);
 }
 
-void start_the_clock(CPU* c) {
-    wait_for_screen(c);
-    pictures::begin_rhythm();
+void start_the_clock() {
+    next_frame();
     mem_write32(MATCH_STATE, PLAYING);
     mem_write32(TURNS, 0);
     constexpr s16 NO_TIME_LIMIT = -1;
@@ -281,7 +280,7 @@ void battle::load(CPU* c) {
     if (g_six) six_humans();                         // a battle of more than four: how many play
     const InsideTheStep step(c, ra(0x800A4594u));
     const loading::Load load(setup::map(MATCH_SETUP));
-    leave_the_menus(c);
+    leave_the_menus();
     begin_counting();
     loading::go_on(20);
     read_pictures();
@@ -308,13 +307,13 @@ void battle::load(CPU* c) {
     read_models(c);
     battle_storage::back_to_mark(battle_storage::ABOVE);     // all that was taken there since the loading began
     count_teams();
-    pictures::set_screen(c);
+    begin_screen();
     view_ours::clear_parts_of_screen();
     view_ours::set_cameras_back();
     view_ours::begin_first_view();
     bring_people(c);
     play_music(c);
-    start_the_clock(c);
+    start_the_clock();
     say_ready();
     motors_off();
     for (u32 i = 0; i < BASE_SOUND_COUNT; i++) mem_write32(BASE_SOUNDS + 4 * i, 0);
@@ -326,4 +325,3 @@ void battle::load(CPU* c) {
 // ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
 u32 battle_load(CPU* c) { battle::load(c); return 0; }                                        // ENG 800A4568
 void battle_people(CPU* c) { battle::bring_people(c); }                                       // ENG 800A4CEC
-void words_make_ready(CPU*) { battle::read_words(); }                                         // ENG 800AE10C

@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import level_texts  # noqa: E402
 
 CXX = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
-LEVELS = sorted(glob.glob(os.path.join(ROOT, "levels", "*.txt")))
+LEVELS = sorted(glob.glob(os.path.join(ROOT, "levels", "map_*.txt")))
 PICTURES_AND_MODELS = 3                             # the files of a level that come before the text's four
 
 
@@ -25,14 +25,14 @@ class LevelText(unittest.TestCase):
         cls.work = tempfile.TemporaryDirectory()
         cls.program = os.path.join(cls.work.name, "level_text_check")
         subprocess.run([CXX, "-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror", os.path.join(HERE, "level_text_check.cpp"),
-                        os.path.join(ROOT, "game", "data", "level_text.cpp"), "-o", cls.program], check=True)
+                        *(os.path.join(ROOT, "game", "data", name) for name in ("level_text.cpp", "level_times.cpp", "text_file.cpp")), "-o", cls.program], check=True)
 
     @classmethod
     def tearDownClass(cls):
         cls.work.cleanup()
 
     def files_of(self, text):
-        """-> whether it was taken, and its files by name or what is wrong"""
+        """-> whether it was taken, and its files by name (the last: the settings of one map, its own) or what is wrong"""
         path = os.path.join(self.work.name, "level.txt")
         with open(path, "w", encoding="ascii", newline="\n") as f:
             f.write(text)
@@ -62,15 +62,16 @@ class LevelText(unittest.TestCase):
                 text = f.read()
             taken, files = self.files_of(text)
             self.assertTrue(taken, (path, files))
+            settings = files.pop()[1]
             rows, body = b"", b""
             for name, data in [("", b"")] * PICTURES_AND_MODELS + files:
                 rows += struct.pack("<32sII", name.encode(), 8 + 40 * 7 + len(body), len(data))
                 body += data
-            self.assertEqual(level_texts.level_text(b"BIND" + struct.pack("<I", 7) + rows + body), text, path)
+            self.assertEqual(level_texts.level_text(b"BIND" + struct.pack("<I", 7) + rows + body, settings, 0), text, path)
 
     def test_wrong_texts_are_refused_with_their_line(self):
         for old, new, said in (("TBLEVEL 1", "TBLEVEL 2", 'line 1: "2" is not a whole number from 1 to 1'),
-                               ("TBLEVEL 1", "LEVEL", "line 1: is not the beginning of a level, TBLEVEL"),
+                               ("TBLEVEL 1", "LEVEL", "line 1: does not begin with TBLEVEL"),
                                ("[bases]", "[pads]", "there is no section [pads]"),
                                ("[bases]", "[heights]", "the section [heights] is there twice"),
                                ("[bases]\n", "[bases]\n1 2 3\n", "has 3 words, not 2"),
@@ -83,6 +84,9 @@ class LevelText(unittest.TestCase):
                                ("[things]\n", "[things]\nnone 0 0 0 0 0 0\n", '"none" is not among the models'),
                                ("[crate zones]\n", "[crate zones]\n5:9-3\n", '"3" is not a whole number from 9 to 127'),
                                ("[outlines]\n", "[outlines]\n1 2 3 4\n", 'the points come after a line "closed" or "open"'),
+                               ("[crate times]\n", "[crate times]\nnormal 1 0 5 0 1 mega 0 0 0 0 0\n", "crates that fall have to come every 1 or more"),
+                               ("[crate times]\n", "[crate times]\nbig 1 0 5 1 1 mega 0 0 0 0 0\n", 'has to say "normal"'),
+                               ("[crate times]\n", "[powerup times]\nalways 1 0 5 1\n\n[crate times]\n", "is not once or again"),
                                ("\nsector ", "\nsector 1 200\nsector ", '"200" is not a whole number from 0 to')):
             taken, answer = self.changed(old, new)
             self.assertFalse(taken, new)

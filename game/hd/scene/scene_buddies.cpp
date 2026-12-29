@@ -23,6 +23,9 @@ void add(Pieces& pieces, BuddyPiece::Of of, u32 its_mesh, u32 number, const Plac
     if (mem_read32(mesh_part::polygons(part))) pieces.push_back({of, number, part, place});
 }
 
+// These have no model of their own: what the game keeps as theirs is the whole model of who has them
+bool comes_out_of_body(u32 the_weapon) { return weapons::is_part_of_body(weapons::number_of(the_weapon)); }
+
 bool is_barrel(u32 the_weapon) { return weapon::number(weapon::type(the_weapon)) == weapons::ARMAGEDDON_BARREL; }
 
 // ---------------------------------------------------------------- what it holds
@@ -60,7 +63,7 @@ Held held_by(u32 buddy) {
         held.is_in_hand = true;
     }
     const u32 the_weapon = unit::in_hand(buddy);
-    if (!the_weapon) return held;
+    if (!the_weapon || comes_out_of_body(the_weapon)) return held;
     held.is_on_body = is_barrel(the_weapon);
     if (held.is_in_hand || !(weapon::flags(the_weapon) & weapon::SHOWN || held.is_on_body)) return held;
     const bool hands_are_full = unit::carries(buddy) || unit::grabbed(buddy);

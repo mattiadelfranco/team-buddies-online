@@ -7,8 +7,8 @@ import math
 
 from shapes.nature_parts import (at_height, bough, bows, broad_leaf, button, drape, flower, hat, length, on_the_way, round_thing, side, sized, spot_on, tile,
                                  wrapped)
-from shapes.palette import (APPLE, BLOSSOM, BLOSSOM_DEEP, CACTUS, CHARRED, CUT_WOOD, FIR, FLOWER_HEART, INK, LEAVES, LEAVES_PALE, LEMON, LOG, PALM_EDGE, PALM_LEAF, PALM_WOOD,
-                            PETAL, SNOW, WILLOW, WILLOW_DEEP, TRUNK, flat)
+from shapes.palette import (APPLE, BLOSSOM, BLOSSOM_DEEP, CACTUS, CHARRED, CUT_WOOD, FIR, FLOWER_HEART, INK, LEAVES, LEAVES_PALE, LEMON, LOG, PALM_EDGE,
+                            PALM_LEAF, PALM_WOOD, PETAL, SNOW, WILLOW, WILLOW_DEEP, TRUNK, TRUNK_DARK, flat)
 from shapes.solid import MIDDLE, part, rounded, slab, turned_on
 
 UPRIGHT = ((0, 1, 0.025), (-1, 0, 0), (0, 0.025, -1))  # how the meshes of what grows lie: they lean a little
@@ -211,6 +211,13 @@ def cactus_with_three_arms():
     return {"cactus": grown(0x78B8843A, 0, [pillar((8, 4), 70, 92, 584), *(bough(CACTUS, [(a, 40), (b, 46)], 12, 0.7) for a, b in arms)])}
 
 
+def square_cactus():
+    """The one by the story's square: an arm that bends up on one side, one that is short and high on the other"""
+    low = bough(CACTUS, [((-40, 330, 0), 60), ((-170, 340, 0), 66), ((-236, 430, 0), 72), ((-236, 690, 0), 74)], 14, 0.8)
+    high = bough(CACTUS, [((40, 520, 0), 56), ((150, 530, 0), 62), ((206, 590, 0), 68), ((206, 770, 0), 68)], 14, 0.8)
+    return {"cactus": grown(0x385EF296, 0, [pillar((0, 0), 108, 108, 798), low.mirrored(), high.mirrored()])}
+
+
 # ---------------------------------------------------------------- what is left
 def stump(size, height, foot, top):
     """Burnt: dark from above, in points"""
@@ -231,6 +238,21 @@ def palm_stump():
     return {"stump": grown(0x59EEA92C, 0, [bough(PALM_WOOD, way, 12, 0), bough(flat(CHARRED), [(p, r + 4) for p, r in burnt], 12, 0)])}
 
 
+def cut_trunks():
+    """What is left of the trees by the story's square, each once more for those who are far away. Its rings are seen from above"""
+    def cut(mesh, r, high):
+        bark = turned_on(LOG, "y", MIDDLE, [(0, r * 1.06), (high * 0.16, r), (high, r * 0.98)], 10, 18)
+        rings = [turned_on(flat(look), "y", MIDDLE, [(high - 6, r * share), (high + 3 + 2 * k, r * share)], 0, 24)
+                 for k, (look, share) in enumerate([(CUT_WOOD, 0.88), (LOG, 0.7), (CUT_WOOD, 0.56), (LOG, 0.38), (CUT_WOOD, 0.24)])]
+        ridges = [turned_on(flat(TRUNK_DARK), "y", (r * 0.93 * math.cos(a), 0, r * 0.93 * math.sin(a)), [(high * low, r * 0.1), (high * top, r * 0.1)], 4, 8)
+                  for a, low, top in ((0.4, 0.2, 0.8), (1.3, 0.35, 0.94), (2.2, 0.12, 0.6), (3.2, 0.3, 0.9), (4.1, 0.1, 0.7), (5.2, 0.4, 0.92))]
+        return part(mesh, MIDDLE, [bark, *rings, *ridges], turn=((0, 1, 0), (0, 0, -1), (1, 0, 0)))
+    return {"%s %s" % (name, far): cut(mesh, r, high)
+            for name, far, mesh, r, high in (("thin", "near", 0x2B532EEA, 95, 358), ("thin", "far", 0xC535EC4E, 36, 168),
+                                             ("middle", "far", 0x323D43AE, 88, 372), ("broad", "near", 0x8BF88FED, 170, 406),
+                                             ("broad", "far", 0x5168733A, 156, 410))}
+
+
 def log():
     bark = turned_on(LOG, "y", (0, 0, 4), [(0, 136), (490, 136)], 14, 18)
     rings = [turned_on(flat(look), "y", (0, 0, 4), [(480, r), (494 + 2 * k, r)], 0, 24) for k, (look, r) in enumerate([(CUT_WOOD, 122), (LOG, 100), (CUT_WOOD, 82), (LOG, 58), (CUT_WOOD, 40), (LOG, 18)])]
@@ -238,6 +260,8 @@ def log():
 
 
 MODELS = {
+    "cactus of the square": square_cactus,
+    "cut trunks": cut_trunks,
     "long tree, large": lambda: long_tree(1, 0xFAC4F48B, 0x0404DA23),
     "long tree, medium": lambda: long_tree(0.854, 0x9DBBDB0E, 0xD7C864F6),
     "long tree, small": lambda: long_tree(0.691, 0xFD83C0C7, 0x18971585),

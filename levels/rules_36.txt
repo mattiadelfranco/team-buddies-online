@@ -1,0 +1,146 @@
+TBRULES 1
+time 480000
+shown 8 of 5
+
+# Done as the battle begins
+[start]
+start 1
+mark 6
+
+# What the rules look at, numbered from 0. A zone: x, z, wide, deep, two places to a square, z from the near side
+[sensors]
+0 alive teams 0
+1 clock
+2 inside of players teams 0 zone 11 113 3 3
+3 inside of players teams 0 zone 114 113 3 3
+4 inside of players teams 0 zone 114 10 3 3
+5 inside of players teams 0 zone 11 10 3 3
+6 counter
+7 inside of animals switch 0 types 53 zone 81 44 2 2
+8 counter
+9 counter
+10 counter
+11 counter
+12 alive switch 5 types 53
+
+# A rule is done once, when all that is said after "when" holds and its objects are destroyed
+[rules]
+rule 0 switch off
+  when 2 is 1
+  when 11 is 0
+  do add 1 to 6
+  object 12 115
+
+rule 1 switch off
+  when 3 is 1
+  when 11 is 0
+  do add 1 to 6
+  object 116 115
+
+rule 2 switch off
+  when 4 is 1
+  when 11 is 0
+  do add 1 to 6
+  object 116 11
+
+rule 3 switch off
+  when 5 is 1
+  when 11 is 0
+  do add 1 to 6
+  object 12 11
+
+rule 4
+  when 6 is 4
+  do raise 7 by 1
+  do message 53
+  animation 0
+
+rule 5 take units
+  do message 11
+  when 7 is 1
+  do add 1 to 8
+  do take 4 from 6
+  do lower 12 by 1
+  units 1 of 53
+
+rule 6
+  when 8 above sensor 9
+  when 10 is 0
+  do add 1 to 10
+  do add 1 to 11
+  ready 0
+  ready 1
+  ready 2
+  ready 3
+
+rule 7
+  when 8 above sensor 9
+  do lower 7 by 1
+  do add 1 to 11
+  animation 0
+  ready 4
+  ready 5
+
+rule 8 switch on
+  when 10 is 1
+  do add 1 to 11
+  object 12 115
+  object 116 115
+
+rule 9 switch on
+  when 10 is 1
+  do add 1 to 11
+  object 116 11
+  object 12 11
+
+rule 10
+  when 11 is 4
+  do add 1 to 9
+  do take 1 from 10
+  do add 1 to 11
+  ready 6
+  ready 7
+  ready 8
+  ready 9
+
+rule 11
+  when 11 is 5
+  do take 5 from 11
+  ready 10
+  ready 11
+
+rule 12
+  when 8 is 4
+  do message 20
+  black crate 0 at 32 96
+
+# How it ends: the teams that win or lose, all when none is named. Texts are numbers: their words stay on the disc
+[endings]
+lost
+  when 12 below switch 12
+  teams 0
+
+lost
+  when 0 is 0
+  teams 0
+
+lost
+  when 8 below 5
+  when 1 is 599999
+  teams 0
+
+won
+  when 8 is 5
+  teams 0
+  opens 22
+
+# Of a team, or from 4 on of a team's animals: whose enemies and allies they are from the beginning
+[teams]
+0 enemies 1 2 allies 4
+2 enemies 1 allies 1
+1 enemies 0 allies 2
+4 enemies 1 2 allies 0
+
+# Ground that a rule changes, numbered from 0: x, z, wide, deep in squares, then the first and last picture before and after
+[animations]
+39 21 4 4 1 1 0 0

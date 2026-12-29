@@ -33,18 +33,9 @@ struct CPU {
 
 REC_API extern CPU g_cpu;
 
-// ------------------------------------------------------------------ timing
-// g_cycles counts executed guest instructions; the scheduler converts to CPU cycles.
-REC_API extern u64 g_cycles;
-REC_API extern u64 g_next_event;
-REC_API void rt_events(CPU* c);
-
-#define CYCLES(n) (g_cycles += (n))
-#define SAFEPOINT() do { if (g_cycles >= g_next_event) rt_events(c); } while (0)
-
 // ------------------------------------------------------------------ memory
 // Main RAM: 16 MB, eight times the PlayStation's 2 MB, for custom levels (maps/*.tbmap) bigger than the game's own.
-// What is above the game's 2 MB goes to the storage of a battle (battle_program.cpp). 16 MB is the most the console's DMA can reach: its addresses, and the GPU's linked lists, are 24 bits.
+// What is above the game's 2 MB goes to the storage of a battle (battle_program.cpp). 16 MB is the most a list of drawing commands can reach: its addresses are 24 bits.
 constexpr u32 RAM_BYTES = 0x01000000, RAM_MASK = RAM_BYTES - 1;
 // The top 2 MB are the port's: the game's stack begins below them (battle_program.cpp), so neither it nor the storage reaches them.
 constexpr u32 PORT_RAM = 0x80000000u + RAM_BYTES - 0x200000;
@@ -250,15 +241,13 @@ REC_API u32 gte_read_ctrl(u32 reg);
 REC_API void gte_write_ctrl(u32 reg, u32 v);
 REC_API void gte_command(u32 op);
 
-// ------------------------------------------------------------------ fine screen positions (PGXP)
-// RTPS / RTPT round a vertex's place on the screen to whole pixels; gte.cpp also works out where it really is. That
-// travels with the rounded word: every 32-bit word of RAM and the scratchpad may have a note (PgxpFine) saying where
-// the screen position kept there really is, and a register remembers the address its value was loaded from. A store
-// copies the note when the value is still the one noted, and drops the note otherwise. The notes are never read by
-// the game: nothing emulated changes.
-// value: the word noted; gen: the frame, 0 = none. A screen position: dx, dy what x and y lost, w the depth. Any other
-// number the GTE made or takes (a model's place before the camera): dx what it lost, dy the same of its upper half
-struct PgxpFine { u32 value, gen; float dx, dy, w; };
+// ------------------------------------------------------------------ what the whole numbers lose (PGXP)
+// The GTE rounds what it works out (a model's place before the camera) to whole units; gte.cpp also works out what was lost. That
+// travels with the rounded word: every 32-bit word of RAM and the scratchpad may have a note (PgxpFine), and a register
+// remembers the address its value was loaded from. A store copies the note when the value is still the one noted, and
+// drops the note otherwise. The notes are never read by the game: nothing emulated changes.
+// value: the word noted; gen: 0 = no note; dx: what the number lost, dy: the same of its upper half
+struct PgxpFine { u32 value, gen; float dx, dy; };
 // FINE_GTE + 4n: the GTE's data register n, as an address; FINE_GTE + 128 + 4n: its control register n
 constexpr u32 FINE_WORDS = (RAM_BYTES >> 2) + 1024, FINE_GTE = 0x1F800800;
 REC_API extern PgxpFine* g_fine_page[FINE_WORDS >> 10];
@@ -276,20 +265,11 @@ static inline const PgxpFine* fine_at(u32 a, u32 v) {
     const PgxpFine* pg = g_fine_page[s >> 10];
     return pg && pg[s & 1023].gen && pg[s & 1023].value == v ? pg + (s & 1023) : nullptr;
 }
-// The note of a screen position, whatever is in the bits of its word that the console's GPU does not read: the routine that draws
-// a crate (ENG 8009B988) keeps there which sides of the picture a corner is beyond
-constexpr u32 FINE_SCREEN_BITS = 0x07FF07FF; // y, x
-static inline const PgxpFine* fine_screen_at(u32 a, u32 v) {
-    const u32 s = fine_slot(a);
-    if (s >= FINE_WORDS) return nullptr;
-    const PgxpFine* pg = g_fine_page[s >> 10];
-    return pg && pg[s & 1023].gen && !((pg[s & 1023].value ^ v) & FINE_SCREEN_BITS) ? pg + (s & 1023) : nullptr;
-}
 // the value v, which came from the address src, was stored at a
 static inline void fine_copy(u32 a, u32 src, u32 v) {
     const u32 d = fine_slot(a);
     if (d >= FINE_WORDS) return;
-    if (const PgxpFine* f = fine_screen_at(src, v)) { fine_put(d, *f); return; }
+    if (const PgxpFine* f = fine_at(src, v)) { fine_put(d, *f); return; }
     if (PgxpFine* pg = g_fine_page[d >> 10]) pg[d & 1023].gen = 0;
 }
 REC_API void rt_hook_frustum_planes(CPU* c); // after ENG 800AAA14 (the recompiler's return hooks): widescreen side planes
@@ -299,7 +279,7 @@ int rt_language();   // the one the game runs in: 0 English, 1 Italian, 2 Spanis
 // ------------------------------------------------------------------ control flow
 REC_API void rt_call(CPU* c, u32 addr);                 // indirect / cross-overlay call
 REC_API void rt_jump(CPU* c, u32 target, u32 ra_entry); // indirect jump that left the function
-REC_API void rt_bios(CPU* c, u32 vector);               // A0/B0/C0 kernel call (function number in t1)
+REC_API void rt_bios(CPU* c, u32 vector);               // a call into the console's own part of the memory
 REC_API void rt_syscall(CPU* c, u32 pc);
 REC_API void rt_break(CPU* c, u32 pc);
 REC_API void rt_invalid(CPU* c, u32 pc);

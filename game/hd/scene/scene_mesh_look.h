@@ -22,7 +22,6 @@ struct MeshStyle {
     std::array<float, 3> up = {0, -1, 0};      // of a tree: the way it grows, along one of the part's own axes
     u32 wood = 0;                              // with LOOK_TRUNK and LOOK_STUMP: its colour, 0xRRGGBB
     bool is_of_the_map = false;                // its colours are as strong as those of the ground around it (hd_env_tone)
-    HdPaint paint = {};                        // of a vehicle in colours of its own
 };
 
 // Adds the part to what is drawn

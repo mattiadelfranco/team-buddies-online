@@ -21,6 +21,7 @@
 #include "game/battle/vehicles/vehicle_routines.h"
 #include "game/recompiled/rec.h"
 #include "places_routines.h"
+#include "shared/tbmap.h"
 #include <type_traits>
 
 // one value of a record: T is how the game keeps it (u8, s8, u16, s16, u32, s32)
@@ -459,19 +460,6 @@ inline constexpr Field<u32> picture{0}, camera{4}, view{8};   // -> its part of 
 // A box on the screen, in pixels
 namespace screen_box {
 inline constexpr Field<s16> left{0}, top{2}, wide{4}, high{6};
-}
-// One of the two pictures a battle is drawn in by turns
-namespace picture {
-inline constexpr u32 SIZE = 124;
-inline constexpr Field<u32> next_command{0};      // where the next command goes that draws something in it,
-inline constexpr Field<u32> commands_used{4};     // and set to 0 with it
-inline constexpr Field<s16> shown_x{8}, shown_y{10};      // which part of the picture memory is on the screen meanwhile:
-inline constexpr Field<s16> shown_wide{12}, shown_high{14};   // the other picture's
-inline constexpr Field<s16> drawn_x{28}, drawn_y{30};     // where in the picture memory it is drawn
-inline constexpr Field<s16> drawn_wide{32}, drawn_high{34};
-inline constexpr Field<u32> own_command{56};      // from here: the command that says where in the picture memory it is drawn,
-inline constexpr Fields<u32> own_words{60, 9};    // word by word
-inline constexpr Field<u32> list{120};            // -> its list of commands
 }
 // The part of the screen that a view has
 namespace view_picture {
@@ -2435,14 +2423,6 @@ inline constexpr s16 NO_TEAM = -1;
 inline constexpr Field<u16> turns{18};            // for how many turns of the match the end has been shown
 }
 
-// ------------------------------------------------------------------ the picture that is being put together
-namespace picture {
-inline constexpr Field<u32> next_packet{0};       // -> where the next thing to draw is written
-inline constexpr Field<u32> packets{4};           // how many there are
-inline constexpr Field<u32> front{120};           // -> the list of those that are drawn over everything else
-}
-
-
 // ------------------------------------------------------------------ a level's files
 // The terrain's file: a piece of scenery, or a vehicle that the level wants
 namespace scenery_in_file {
@@ -2610,7 +2590,7 @@ inline constexpr Field<s16> pick{6};              // what is in it
 
 // An ending: when all its conditions hold the match is over, for the teams it lists.
 namespace ending {
-inline constexpr u32 SIZE = 84;
+inline constexpr u32 SIZE = 100;                 // the game's has 84: room for four teams
 inline constexpr Field<s16> place{0};             // its place in the list of endings
 inline constexpr Field<u32> type{4};
 enum Type : u32 {
@@ -2624,14 +2604,15 @@ inline constexpr Field<u16> condition_count{8};
 inline constexpr Field<s16> team_count{10};
 inline constexpr s16 EVERY_TEAM = -1;
 inline constexpr Fields<u32> conditions{12, 10};  // -> its conditions
-inline constexpr Fields<u16> teams{52, 4};
-inline constexpr Fields<u16> unlocks{60, 4};      // what winning opens
-inline constexpr Field<u16> unlock_count{68};
-inline constexpr Fields<u8> unlock_options{70, 3};     // three numbers that go with them, NO_OPTION none
+inline constexpr Fields<u16> teams{52, tbmap::MOST_TEAMS}; // the numbers of those it is about
+inline constexpr Fields<u16> unlocks{76, 4};      // what winning opens
+inline constexpr Field<u16> unlock_count{84};
+inline constexpr Fields<u8> unlock_options{86, 3};     // three numbers that go with them, NO_OPTION none
 inline constexpr u8 NO_OPTION = 0xFF;
 enum Option : u32 { TEXT_WHEN_WON = 0, TEXT_OF_PRIZE = 1, TEXT_WHEN_LOST = 2 };   // each the number of a text
-inline constexpr Fields<u8> missions{73, 7};      // the missions that winning opens
-inline constexpr Field<u32> mission_count{80};
+inline constexpr Fields<u8> missions{89, 7};      // the missions that winning opens
+inline constexpr Field<u32> mission_count{96};
+static_assert(teams.at(0, tbmap::MOST_TEAMS) == unlocks.at(0, 0) && mission_count.at(0) + sizeof(u32) == SIZE);
 }
 
 // The script itself, as the file has it: its head, and those of its records. A record's lists stand behind its head, one after

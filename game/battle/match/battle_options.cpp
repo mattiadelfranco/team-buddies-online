@@ -3,6 +3,7 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/teams/six_routines.h"
 #include "game/recompiled/region.h"
+#include <iterator>
 
 namespace {
 
@@ -15,6 +16,12 @@ u16 loudness(u8 percent) {
 }
 
 }  // namespace
+
+void put_usual_options_in_memory() {
+    constexpr u16 COLOURS[] = {0, 7, 2, 8};          // of the first teams, until the players choose others
+    static_assert(std::size(COLOURS) == options::team_colours.count);
+    for (u32 i = 0; i < std::size(COLOURS); i++) options::team_colours.set(OPTIONS, i, COLOURS[i]);
+}
 
 void put_options_in_memory(const BattleOptions& chosen) {
     const u32 players = g_six ? (u32)BattleOptions::PLAYERS : PLAYERS_OF_GAME;

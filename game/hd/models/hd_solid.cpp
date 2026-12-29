@@ -385,6 +385,14 @@ Solid make(int which) {
         add(s, lathe({{0, .6f}, {.2f, .6f}, {.2f, .86f}, {0, .86f}}, 8), ST, .5f);
         break;
     case BULLET: add(s, lathe({{0, -.6f}, {.24f, -.6f}, {.24f, .1f}, {.16f, .42f}, {0, .6f}}, 10), Y, .5f); break;
+    case SPIKED_BULLET: {
+        std::vector<P2> ball;
+        for (int i = 0; i <= 8; i++) { const float a = -PI / 2 + PI * (float)i / 8; ball.push_back({i % 8 ? .56f * std::cos(a) : 0, .56f * std::sin(a)}); }
+        add(s, lathe(ball, 14, true), ST, .5f);
+        for (const V3 turned : {V3{0, 0, 0}, V3{PI, 0, 0}, V3{PI / 2, 0, 0}, V3{-PI / 2, 0, 0}, V3{0, 0, PI / 2}, V3{0, 0, -PI / 2}})
+            add(s, lathe({{0, .42f}, {.22f, .42f}, {0, 1}}, 8), ST, .5f, {0, 0, 0}, turned);
+        break;
+    }
     default: break;
     }
     std::vector<int> all;

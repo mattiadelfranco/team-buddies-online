@@ -75,8 +75,8 @@ const std::vector<ScriptList> SENSOR_LISTS = {
 const u32 ENDING_HEAD = 0x10;
 const std::vector<ScriptList> ENDING_LISTS = {
     {4, 1, 4, 10, 10, LONG},       // conditions
-    {5, 1, 4, 8, 8, 8},            // teams
-    {6, 1, 4, 4, 4, 4},            // what it unlocks, over the places of the last four teams
+    {5, 1, 4, 8, 8, 8},            // teams: a script numbers them from 0 to 7
+    {6, 1, 4, 4, 4, 4},            // what it unlocks
     {12, 4, 4, 7, 7, 7},           // missions
 };
 
@@ -399,7 +399,6 @@ struct Check {
                     const bool teams = t != 1 && &l == &(*lists_of(t))[1];
                     list(teams && any_team ? 0 : list_length(r, l), l.item_bytes, l.most);
                 }
-                if (is_ending(t) && (int8_t)r.r8(6) > 0 && (int8_t)r.r8(5) > 4) n = (u64)1 << 40;   // both in the same places
                 break;
             }
             case 2: case 9: n = 0x10; break;

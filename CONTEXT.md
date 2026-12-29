@@ -22,8 +22,8 @@ How the build works: `docs/BUILDING.md`.
     `game/menus/` — the game's menus drawn again. `game/audio/` — sounds and music as they are heard.
   - `game/renderer/` — from triangles to the window; `game/renderer/shaders/` the HLSL and the `.inc` files made from it.
   - `game/data/` — the disc's data as the game gets it: the converter's files, or a custom level's (`custom_levels.h`) or weapon set's in
-    their place; the maps there are to choose from (`battle_maps.h`); how the game's maps are laid out comes from our texts, `levels/`
-    (`level_text.h`).
+    their place; the maps there are to choose from (`battle_maps.h`); how the game's maps are laid out, and their rules, come from our
+    texts, `levels/` (`level_texts.h`).
   - `game/online/` — rooms, the match over the network, rollback. `game/app/` — `main.cpp`, the link to the launcher.
   - `game/platform/` — window, sound, pads: `game/platform/windows/`, and `game/platform/sdl/` for Linux and macOS.
   - `game/console/` — the PlayStation in native code. `game/recompiled/` — the bridge to the game's own code (`rec.h`, `routines.h`, `ra()`, and `call_game`, the one way to call it).
@@ -70,7 +70,8 @@ How the build works: `docs/BUILDING.md`.
   `tools/hd_shapes.py`. Seats, muzzles and sizes stay the game's: the rules read them from the disc.
 - A setting: `shared/settings.h` / `settings.cpp`, which the game and the launcher share.
 - Words the launcher shows: `T(L"...")` or `TF` in the code, their Italian and Spanish in `launcher/ui/words.inc` (`words.h`).
-- A notice over the game's picture (`notice_show`): English in the code, Italian and Spanish in `game/hud/notice_words.inc`.
+- A notice over the game's picture (`notice_show`) and the words of a battle (`game/hud/battle_words.cpp`, `game/menus/map_names.cpp`): English in
+  the code, Italian and Spanish in `game/hud/notice_words.inc`. A message of a battle: its number in `game/battle/match/messages.h`.
 
 ## Reference files
 - Game RAM addresses as named constants: the top of `game/battle/teams/six.cpp` and `game/online/online_view.cpp`.
