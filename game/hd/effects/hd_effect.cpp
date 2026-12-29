@@ -397,9 +397,6 @@ void draw_mark(const View& v, V3 p, const Mark& m) {
 const float ITEM_K = 122; // the game's icon is 256 high
 float turning() { return (float)(g_dbg_frames % 400) * TAU / 400; }
 
-// round what can be picked up, in place of the game's hard white ring: one that lies on the ground, with a soft light inside; it swells and sinks
-
-
 // the sight: four pieces and four arrows on the ground round the target, a pointer over a locked one
 const Rgb (&sight_colours(int what))[4] {
     static const Rgb C[3][4] = {{hex(0x8c1206), hex(0xe62c16), hex(0xff5c34), hex(0xffc2a4)}, {hex(0x0a4a94), hex(0x1f97e6), hex(0x62c6f6), hex(0xd8f6ff)},
