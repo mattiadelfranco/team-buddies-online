@@ -1,6 +1,28 @@
 // things.cpp - from a thing to its type (things.h).
 #include "game/battle/memory/things.h"
+#include "game/battle/memory/lists.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/weapons/shot_types.h"
+#include "game/battle/weapons/weapons.h"
 #include "game/recompiled/game_call.h"
+#include "game/recompiled/region.h"
+
+void Thing::end(CPU* c, u32 one, bool free_memory) const { lists::end_thing(c, one, free_memory); }
+void Thing::forget(CPU*, u32 one, u32 gone) const { bodies::forget_touched(one, gone); }
+bool Thing::stands_alone(CPU*, u32) const { return true; }
+void Thing::leave_battle(CPU* c, u32 one) const { lists::take_out_of_battle(c, one); }
+void Thing::point_out(CPU*, u32 one, u32 order, u32 steps) const { bodies::point_out(one, order, steps); }
+bool Thing::lose_life(CPU*, u32 one, u32 how_much) const { return bodies::lose_life(one, (s32)how_much); }
+
+// ENG 80075F1C: it hops, and sparks fly
+void Thing::be_hit(CPU* c, u32 one, u32 by) const {
+    const u32 ROUTINE_SPARKS_OF_SHOT = ra(0x8008591Cu);     // (a kind of thing, a shot)
+    const s16 HOP = 5, UPWARDS = -3200;
+    thing::speed.set(one, 1, UPWARDS);
+    thing::y.set(one, (s16)(thing::y(one) - HOP));
+    thing::body_flags.set(one, (thing::body_flags(one) & ~unit::ON_THING) | unit::JUMPED);
+    call_game(c, ROUTINE_SPARKS_OF_SHOT, kind(c, one), by);
+}
 
 namespace {
 
@@ -31,8 +53,20 @@ struct ByTable final : Thing {
 };
 const ByTable BY_TABLE{0};
 
+// The types of the families that have theirs
+std::vector<const Thing*> all_types() {
+    std::vector<const Thing*> all = shots::types();
+    all.push_back(&weapons::WEAPON);
+    return all;
+}
+
+const Thing& type_with(u32 mark) {
+    static const Behaviours<Thing> k_types("thing", all_types(), BY_TABLE);
+    const Thing* its = k_types.find(mark);
+    return its ? *its : BY_TABLE;
+}
+
 } // namespace
 
-// No family has types of its own yet. The first one that does puts them here: its marks are looked for before BY_TABLE answers.
-const Thing& type_of_thing(u32) { return BY_TABLE; }
-const Watcher& type_of_watcher(u32) { return BY_TABLE; }
+const Thing& type_of_thing(u32 one) { return type_with(thing::routines(one)); }
+const Watcher& type_of_watcher(u32 one) { return type_with(watcher::routines(one)); }

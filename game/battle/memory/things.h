@@ -12,15 +12,18 @@ struct Watcher : Behaviour {
     virtual void forget(CPU* c, u32 one, u32 gone) const = 0;
 };
 
+// Most types do most of this in the same way (things.cpp); each says what it is and what warmth it keeps
 struct Thing : Watcher {
     using Watcher::Watcher;
+    void end(CPU* c, u32 one, bool free_memory) const override;
+    void forget(CPU* c, u32 one, u32 gone) const override;
     virtual ThingKind kind(CPU* c, u32 one) const = 0;
     virtual u32 sort(CPU* c, u32 one) const = 0;                        // a thing::Sort, 0 for one the computer has no use for
-    virtual bool stands_alone(CPU* c, u32 one) const = 0;               // false: something carries it, and turns it
-    virtual void leave_battle(CPU* c, u32 one) const = 0;               // no one sees it or watches it any more
-    virtual void be_hit(CPU* c, u32 one, u32 by) const = 0;             // by a shot, or by what ran into it
-    virtual void point_out(CPU* c, u32 one, u32 order, u32 steps) const = 0;    // an order is about it: it flashes that much longer
-    virtual bool lose_life(CPU* c, u32 one, u32 how_much) const = 0;    // -> that was all it had left
+    virtual bool stands_alone(CPU* c, u32 one) const;                   // false: something carries it, and turns it
+    virtual void leave_battle(CPU* c, u32 one) const;                   // no one sees it or watches it any more
+    virtual void be_hit(CPU* c, u32 one, u32 by) const;                 // by a shot, or by what ran into it
+    virtual void point_out(CPU* c, u32 one, u32 order, u32 steps) const;  // an order is about it: it flashes that much longer
+    virtual bool lose_life(CPU* c, u32 one, u32 how_much) const;        // -> that was all it had left
     virtual u32 warmth_kept(CPU* c, u32 one) const = 0;                 // how much of its warmth it keeps in a step
 };
 

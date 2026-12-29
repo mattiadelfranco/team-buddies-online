@@ -12,7 +12,16 @@
 namespace weapons {
 namespace {
 
-const u32 WEAPON_ROUTINES = ra(0x800C7A6Cu);
+// The one type of them (things.h). What sets one weapon apart from another is in its row of the disc's table, weapon::type
+struct Weapon final : Thing {
+    using Thing::Thing;
+    void end(CPU* c, u32 one, bool free_memory) const override { weapons::end(c, one, free_memory); }
+    void forget(CPU* c, u32 one, u32 gone) const override { weapons::forget(c, one, gone); }
+    ThingKind kind(CPU*, u32) const override { return KIND_WEAPON; }
+    u32 sort(CPU*, u32) const override { return thing::ITEM; }
+    bool stands_alone(CPU*, u32) const override { return false; }
+    u32 warmth_kept(CPU*, u32) const override { return 0; }
+};
 
 // ---- the game's routines used here, with what they take
 const u32 ROUTINE_MAKE_SPHERE = ra(0x8007CBACu);  // (the body of a record)
@@ -27,6 +36,8 @@ void clear_weapon(u32 the_weapon) {
 }
 
 }
+
+const Thing& WEAPON = Weapon{ra(0x800C7A6Cu)};
 
 void stop_drawing(u32 the_weapon) {
     const u32 model = weapon::model(the_weapon);
@@ -54,7 +65,7 @@ void give_back_place(u32 the_weapon) { lists::give_back(LIST, (u32)(s32)weapon::
 u32 make_unused(CPU* c, u32 the_weapon) {
     lists::make_bare(the_weapon);
     call_game(c, ROUTINE_MAKE_SPHERE, the_weapon + thing::BODY);
-    weapon::routines.set(the_weapon, WEAPON_ROUTINES);
+    weapon::routines.set(the_weapon, WEAPON.mark);
     clear_weapon(the_weapon);
     return the_weapon;
 }
@@ -62,7 +73,7 @@ u32 make_unused(CPU* c, u32 the_weapon) {
 // A new weapon, of no type yet, with no owner and not seen.
 u32 make(CPU* c, u32 the_weapon, bool battle_knows) {
     lists::begin_thing(c, the_weapon, battle_knows);
-    weapon::routines.set(the_weapon, WEAPON_ROUTINES);
+    weapon::routines.set(the_weapon, WEAPON.mark);
     clear_weapon(the_weapon);
     weapon::model.set(the_weapon, 0);
     weapon::pause.set(the_weapon, 0);
@@ -76,7 +87,7 @@ u32 make(CPU* c, u32 the_weapon, bool battle_knows) {
 
 // The end of a weapon: it is silent, nothing is drawn for it and the battle no longer knows of it.
 void end(CPU* c, u32 the_weapon, bool free_its_place) {
-    weapon::routines.set(the_weapon, WEAPON_ROUTINES);
+    weapon::routines.set(the_weapon, WEAPON.mark);
     stop_sound(the_weapon);
     stop_drawing(the_weapon);
     weapon::owner.set(the_weapon, 0);

@@ -29,7 +29,6 @@ enum Method : u32 {
     THROW = 12,                                  // a crate's, in the same place: (an angle, how fast, how fast upwards)
     HIDDEN_FROM = 12,                            // (a unit, whether only its own looks count)
     STEP = 13,                                   // -> 0: it is no more
-    HARM_OF_SHOT = 13,                           // a shot's, in the same place: how much life it takes
     STEERS = 14,                                 // its controls: the pad's or the computer's
     SOUND_OF_ENGINE = 15,
     KICKS_BACK = 16,                             // its own shot pushes it

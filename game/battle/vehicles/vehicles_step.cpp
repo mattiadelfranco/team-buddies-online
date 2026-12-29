@@ -10,6 +10,7 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/weapons/shot_types.h"
 #include "game/battle/weapons/weapons.h"
 #include "vehicles.h"
 
@@ -221,7 +222,7 @@ void struck_by_shot(CPU* c, u32 the_vehicle, u32 the_shot) {
     constexpr u32 THROWS_CREW_OUT = 50;
     const u32 who_fired = shot::owner(the_shot), type = shot::type(the_shot);
     if (who_fired == the_vehicle) return;
-    const u32 harm = call_own(c, the_shot, HARM_OF_SHOT);
+    const u32 harm = shots::type_of_shot(the_shot).harm(the_shot);
     if (can_be_hurt(the_vehicle)) call_own(c, the_vehicle, LOSES_LIFE, harm);
     call_game(c, ROUTINE_SPARKS_OF_SHOT, call_own(c, the_vehicle, KIND), the_shot);
     const u32 number = shots::known_as(type, ShotAspect::BEHAVIOUR);

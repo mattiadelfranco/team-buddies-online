@@ -163,16 +163,20 @@ u32 angle_between(s32 count) {
     return count <= 0 ? 0 : (u32)std::min(WIDEST, HALF_TURN / count);
 }
 
-u32 new_child(CPU* c, u32 child_type) {
+u32 new_child(CPU* c, u32 child_type, u32 shooter) {
     if (game_list::used(SHOTS_LIST) >= shots_most()) return 0;
-    return shot_type::kind(child_type) == shot_type::PUDDLE ? make_puddle(c, take_place(), true) : make(c, take_place(), true);
+    const bool is_puddle = shot_type::kind(child_type) == shot_type::PUDDLE;
+    const u32 child = is_puddle ? make_puddle(c, take_place(), true) : make(c, take_place(), true);
+    if (!child) return 0;
+    if (is_puddle) launch_puddle(c, child, child_type, shooter);
+    else launch(child, child_type, shooter);
+    return child;
 }
 
 // one of the shots that another bursts into
 void send_child(CPU* c, u32 parent, u32 child_type, const Vector& ahead, u32 angle, u32 between, u32 speed) {
-    const u32 child = new_child(c, child_type);
+    const u32 child = new_child(c, child_type, shot::owner(parent));
     if (!child) return;
-    call_own(c, child, LAUNCH, child_type, shot::owner(parent));
     give_model(c, child);
     const u32 by_chance = between * (random_number() & (ONE - 1)) >> 12;
     set(shot::heading, child, turned_around(ahead, (s32)(angle - between / 2 + by_chance)));

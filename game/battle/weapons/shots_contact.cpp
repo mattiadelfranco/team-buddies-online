@@ -9,6 +9,7 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/physics.h"
 #include "game/recompiled/region.h"
+#include "shot_types.h"
 #include "shots.h"
 #include <algorithm>
 #include <cstdlib>
@@ -51,9 +52,7 @@ private:
     u32 stack_, list_ = 0, count_ = 0;
 };
 
-void hit(CPU* c, u32 one, u32 the_shot) { call_own(c, one, IS_HIT, the_shot); }
-bool touch(CPU* c, u32 the_shot) { return call_own(c, the_shot, TOUCH, HIT_THEM); }
-void go_on(CPU* c, u32 the_shot) { call_own(c, the_shot, MOVE); }
+void hit(CPU* c, u32 one, u32 the_shot) { type_of_thing(one).be_hit(c, one, the_shot); }
 bool stunned(u32 one) { return unit::state_flags(one) & unit::STUNNED; }
 
 // Two words, as the game copies a place: the two bytes after its three numbers go with it
@@ -133,7 +132,7 @@ void fall(CPU* c, u32 puddle) {
     set_flag(shot::body_flags, puddle, shot::FALLS);
     if (stay_on_map(c, puddle)) {
         shot::speed.set(puddle, std::max<s16>(shot::speed(puddle), 1));
-        go_on(c, puddle);
+        move(c, puddle);
         return;
     }
     const Vector velocity = get(shot::velocity, puddle);
@@ -178,7 +177,7 @@ void burn(CPU* c, u32 puddle) {
     shot::reach.set(puddle, (u16)reach);
     shot::reach_squared.set(puddle, reach * reach);
     shot::age.set(puddle, (u16)(shot::age(puddle) + 1));
-    touch(c, puddle);
+    blast_touches(c, puddle, true);
 
     const u32 flame_at = place_for_flame(c, puddle, middle);
     show_puddle_flame(c, puddle, flame_at);
@@ -249,7 +248,7 @@ void strike(CPU* c, u32 blow, u32 striker, u32 bone_number, s16 which_move) {
     shot::owner.set(blow, striker);
     shot::striking_bone.set(blow, bone_number & 0xFFFF);
     shot::striking_move.set(blow, which_move);
-    call_own(c, blow, FIRST_PLACE);
+    first_place(c, blow);
     set_flag(shot::state, blow, shot::GOING);
     lists::start_to_watch(blow, shot::owner(blow));
 }
@@ -296,15 +295,15 @@ void move_blow(CPU* c, u32 blow) {
 // A step of a blow. It ends when it has hit, or with the move of who strikes.
 bool step_blow(CPU* c, u32 blow) {
     if (!shot::owner(blow)) return false;
-    const bool has_hit = touch(c, blow);
+    const bool has_hit = type_of_shot(blow).hit_what_it_touches(c, blow);
     const u32 striker = shot::owner(blow);
     const u32 its_move = (u32)(s32)shot::striking_move(blow);
     if (has_hit || unit::frame(striker, its_move) == unit::frame_last(striker, its_move)) {
         clear_flag(shot::state, blow, shot::GOING);
-        const bool person = call_own(c, striker, PERSON) == 1;
+        const bool person = type_of_thing(striker).sort(c, striker) == thing::UNIT;
         if (person && !unit::grabbed(striker)) grab_in_front(c, striker);
     } else if (shot::state(blow) & shot::GOING) {
-        go_on(c, blow);
+        move_blow(c, blow);
     }
     return (shot::state(blow) & shot::GOING) != 0;
 }
@@ -364,7 +363,7 @@ bool third_blow_touches(CPU* c, u32 blow, bool hit_them) {
 }
 
 // The only step of an explosion: it hits all it touches.
-void step_blast(CPU* c, u32 blast) { touch(c, blast); }
+void step_blast(CPU* c, u32 blast) { blast_touches(c, blast, true); }
 
 // An explosion or a puddle hits all it touches, whoever it is, but for the one thing in `locked`.
 void blast_touches(CPU* c, u32 blast, bool hit_them) {

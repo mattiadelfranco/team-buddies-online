@@ -27,7 +27,6 @@ constexpr u32 AMMUNITION_USED = 0;                // what
 const u32 ROUTINE_END_POWERUP = ra(0x80061020u);  // (a unit)
 
 // ---- places in the table of routines of a unit or a vehicle, beside those of shots.h
-constexpr u32 LOSES_LIFE = 9;                     // (how much)
 constexpr u32 USES_AMMO = 11;                     // (how much)
 constexpr u32 IS_PUSHED_BACK = 16;                // of a vehicle: (the sine and the cosine of the angle it shot at)
 
@@ -84,7 +83,7 @@ void die_of_armageddon(CPU* c, u32 owner, u32 the_shot) {
     powerup_drop(owner);                             // the port's own power-ups
     call_game(c, ROUTINE_END_POWERUP, owner);
     bodies::set_ending(owner, ENDING);
-    call_own(c, owner, LOSES_LIFE, ALL_LIFE);
+    type_of_thing(owner).lose_life(c, owner, ALL_LIFE);
 }
 
 // The speed at which a shot thrown at this tilt comes down at the target: what the way there and its height ask for, and

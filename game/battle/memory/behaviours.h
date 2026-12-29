@@ -28,11 +28,14 @@ public:
         std::sort(types_.begin(), types_.end(), [](const Type* a, const Type* b) { return a->mark < b->mark; });
     }
     const Type& marked(u32 mark) const {
-        const auto is_before = [](const Type* type, u32 wanted) { return type->mark < wanted; };
-        const auto found = std::lower_bound(types_.begin(), types_.end(), mark, is_before);
-        if (found != types_.end() && (*found)->mark == mark) return **found;
+        if (const Type* its = find(mark)) return *its;
         mark_is_unknown(family_, mark);
         return none_;
+    }
+    const Type* find(u32 mark) const {                                  // null: no type has it
+        const auto is_before = [](const Type* type, u32 wanted) { return type->mark < wanted; };
+        const auto found = std::lower_bound(types_.begin(), types_.end(), mark, is_before);
+        return found != types_.end() && (*found)->mark == mark ? *found : nullptr;
     }
 
 private:
