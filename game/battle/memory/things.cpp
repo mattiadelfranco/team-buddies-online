@@ -69,4 +69,4 @@ const Thing& type_with(u32 mark) {
 } // namespace
 
 const Thing& type_of_thing(u32 one) { return type_with(thing::routines(one)); }
-const Watcher& type_of_watcher(u32 one) { return type_with(watcher::routines(one)); }
+const Observer& type_of_observer(u32 one) { return type_with(watcher::routines(one)); }
