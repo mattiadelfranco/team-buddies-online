@@ -5,10 +5,13 @@
 // gets TIMED: it smokes and shakes for three seconds more, and then blows up. BOSS alone says itself when it goes.
 //
 // Each routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
-#include "game/battle/sounds/battle_sounds.h"
-#include "vehicles.h"
+#include "game/battle/effects/effects.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/maths/random_numbers.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/sounds/battle_sounds.h"
+#include "game/battle/weapons/weapons.h"
+#include "vehicles.h"
 
 namespace vehicles_ours {
 using maths::random_number;
@@ -23,12 +26,6 @@ const u32 MILLISECONDS = ra(0x800C0490u);         // how long the battle has las
 const u32 MARKED_BY_WRECKS = ra(0x800BCAD0u);     // -> what stands in the way of a mission until four of vehicle 79 blew up
 
 // ---- the game's routines used here, with what they take
-const u32 ROUTINE_BLOW_UP = ra(0x800F3440u);      // (a vehicle): `blow_up`
-const u32 ROUTINE_SMOKE = ra(0x800F50ECu);        // (a vehicle): `smoke`
-const u32 ROUTINE_STEP_WEAPONS = ra(0x800F4E28u); // (a vehicle): `step_weapons`
-const u32 ROUTINE_DROP_CRATES = ra(0x800F5808u);  // (a vehicle): `drop_crates`
-const u32 ROUTINE_CREW_THROWN_OUT = ra(0x80101328u); // (the boss): a hard hit throws its crew out
-const u32 ROUTINE_LET_GO_AND_TAKE = ra(0x80106690u); // (the bomber's weapon, a unit or 0): lets go of what it held, holds that
 const u32 ROUTINE_ZONES_AT = ra(0x800EC824u);     // (a place, where to list them): how many of the rules' zones it is in
 const u32 ROUTINE_COUNT_IN_ZONE = ra(0x800ECC2Cu); // (a zone's sensor, a vehicle)
 const u32 ROUTINE_GET_OUT = ra(0x80057D94u);      // (a unit)
@@ -52,7 +49,6 @@ const u32 ROUTINE_BLAME = ra(0x800CDAA8u);        // (a mind, whom)
 const u32 ROUTINE_SHOW = ra(0x80084868u);         // (which of the ready-made effects, a place, 0)
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);    // (): the record of a small effect, 0 when there are too many
 const u32 ROUTINE_BURST_OF_LIGHT = ra(0x800871F0u); // (a small effect, how it looks, a place, its size, 0)
-const u32 ROUTINE_BLAST_MARK = ra(0x80087178u);   // (a small effect, a place, its size, how much higher)
 const u32 ROUTINE_FLYING_SPARK = ra(0x800874C0u); // (a small effect, a place, its colour): it flies off upwards, anywhere
 const u32 ROUTINE_CRATER = ra(0x800AC1F0u);       // (a place, how wide, how deep, how much it hurts)
 const u32 ROUTINE_SPARKS_OF_SHOT = ra(0x8008591Cu); // (a kind of thing, a shot): what is seen of a shot on one of that kind
@@ -103,13 +99,14 @@ void count_in_zones(CPU* c, u32 the_vehicle) {
 void hide_or_show(CPU* c, u32 the_vehicle, u32 driver) {
     constexpr u16 INVISIBLE_FROM = 120;                  // steps
     if (!vehicle_type::sneaks(vehicle::type(the_vehicle))) {
-        if (unit_type::sneaks(unit::type(driver))) call_game(c, ROUTINE_SHOW_AGAIN, driver);
+        if (unit_type::sneaks(unit::type(driver))) bodies::come_in_sight(c, driver);
         return;
     }
-    call_game(c, vehicle::flags(the_vehicle) & vehicle::SHOOTS ? ROUTINE_SHOW_AGAIN : ROUTINE_SNEAK_STEP, the_vehicle);
+    if (vehicle::flags(the_vehicle) & vehicle::SHOOTS) bodies::come_in_sight(c, the_vehicle);
+    else call_game(c, ROUTINE_SNEAK_STEP, the_vehicle);
     if (vehicle::unseen_steps(the_vehicle) >= INVISIBLE_FROM) hide(the_vehicle);
     if (hides(the_vehicle)) hide(driver);
-    else call_game(c, ROUTINE_SHOW_AGAIN, driver);
+    else bodies::come_in_sight(c, driver);
     unit::unseen_steps.set(driver, vehicle::unseen_steps(the_vehicle));
 }
 
@@ -151,7 +148,7 @@ void show_and_sound_blast(CPU* c, u32 the_vehicle) {
         sounds::play(SOUND_OF_BOSS, place);
         return;
     }
-    call_game(c, ROUTINE_BLAST_MARK, light, middle, radius, 0);
+    effects::make_mark_at(light, middle, (u16)radius, 0);
     const u32 sound = sounds::play(EXPLOSION, place, LOUDNESS);   // 0 with too many: the game does not ask
     played_sound::pitch.set(sound, (s16)(played_sound::pitch(sound) * HIGHER >> 8));
 }
@@ -234,43 +231,40 @@ void struck_by_shot(CPU* c, u32 the_vehicle, u32 the_shot) {
         call_game(c, ROUTINE_WARM, the_vehicle, (u32)degrees, 0);
     riders_feel(c, the_vehicle, harm, who_fired);
     if (vehicle::number(the_vehicle) == BOSS && boss::has_crew(the_vehicle) && harm >= THROWS_CREW_OUT)
-        call_game(c, ROUTINE_CREW_THROWN_OUT, the_vehicle);
+        throw_crew_out(c, the_vehicle);
 }
 
 }
 
-// GAME 800F31C8: what every species does first in its step: its warmth, its guns, its smoke, the zones it is in, and whether
-// it is seen.
-// in: the vehicle. out: 0 when it has blown up
-u32 step(CPU* c) {
-    const u32 the_vehicle = c->r[4];
+// What every species does first in its step: its warmth, its guns, its smoke, the zones it is in, and whether it is
+// seen.
+bool step(CPU* c, u32 the_vehicle) {
     keep_burning(the_vehicle);
     if (vehicle::effect_flags(the_vehicle) & unit::TELEPORTS) {
-        call_game(c, ROUTINE_DROP_CRATES, the_vehicle);
+        drop_crates(c, the_vehicle);
         call_game(c, ROUTINE_EFFECT_STEP, the_vehicle);
-        return 1;
+        return true;
     }
-    for (const u32 routine : {ROUTINE_TELEPORT_UNDER, ROUTINE_WARM_STEP, ROUTINE_FLASH_STEP, ROUTINE_STEP_WEAPONS})
-        call_game(c, routine, the_vehicle);
+    for (const u32 routine : {ROUTINE_TELEPORT_UNDER, ROUTINE_WARM_STEP, ROUTINE_FLASH_STEP}) call_game(c, routine, the_vehicle);
+    step_weapons(c, the_vehicle);
     clear_position(vehicle::shaken.at(the_vehicle, 0));
-    call_game(c, ROUTINE_SMOKE, the_vehicle);
+    smoke(c, the_vehicle);
     if (!lives_on(the_vehicle)) {
-        call_game(c, ROUTINE_BLOW_UP, the_vehicle);
-        return 0;
+        blow_up(c, the_vehicle);
+        return false;
     }
     count_in_zones(c, the_vehicle);
     if (const u32 driver = vehicle::driver(the_vehicle)) hide_or_show(c, the_vehicle, driver);
-    return 1;
+    return true;
 }
 
-// GAME 800F3440: its end by force: who is in it gets out, and the blast hits all that is near, unless it is off the map.
-// in: the vehicle
-void blow_up(CPU* c) {
+// Its end by force: who is in it gets out, and the blast hits all that is near, unless it is off the map.
+void blow_up(CPU* c, u32 the_vehicle) {
     constexpr u32 DEEPER_A_LIFE = 64, DEPTH = 1000;      // of its crater
-    const u32 the_vehicle = c->r[4], its_body = the_vehicle + vehicle::BODY, type = vehicle::type(the_vehicle);
+    const u32 its_body = the_vehicle + vehicle::BODY, type = vehicle::type(the_vehicle);
     stop(the_vehicle);
     vehicle::flags.set(the_vehicle, vehicle::flags(the_vehicle) | vehicle::WRECKED);
-    call_game(c, ROUTINE_DROP_CRATES, the_vehicle);
+    drop_crates(c, the_vehicle);
     throw_riders_out(c, the_vehicle);
     tell_mission(c, the_vehicle);
     show_and_sound_blast(c, the_vehicle);
@@ -287,26 +281,11 @@ void blow_up(CPU* c) {
     vehicle::ramming.set(the_vehicle, 0);
 }
 
-// GAME 800F3854: makes a direction, three s32 one after the other, 4096 long. The game measures it with only the lower half
-// of each number.
-// in: anything, where the direction is
-void set_length_to_one(CPU* c) {
-    const u32 at = c->r[5];
-    u32 squared = 0;
-    for (u32 i = 0; i < 3; i++) {
-        const s32 part = (s16)mem_read32(at + 4 * i);
-        squared += (u32)(part * part);
-    }
-    const maths::InverseRoot root = maths::inverse_root(squared);
-    for (u32 i = 0; i < 3; i++) mem_write32(at + 4 * i, (u32)root.of((s32)mem_read32(at + 4 * i)));
-}
-
-// GAME 800F50EC: the less life it has left the more it smokes, somewhere within its box. Without any it also shakes.
-// in: the vehicle
-void smoke(CPU* c) {
+// The less life it has left the more it smokes, somewhere within its box. Without any it also shakes.
+void smoke(CPU* c, u32 the_vehicle) {
     constexpr s32 SMOKES_BELOW = 2500, MORE_BELOW = 1000, ALWAYS_BELOW = 500;   // of 4096
     constexpr u32 SMOKE = 20, SHAKES_BY = 15;
-    const u32 the_vehicle = c->r[4], type = vehicle::type(the_vehicle);
+    const u32 type = vehicle::type(the_vehicle);
     const s32 left = (s32)call_game(c, ROUTINE_LIFE_LEFT, the_vehicle);
     if (left >= SMOKES_BELOW) return;
     if (left <= 0) {
@@ -330,17 +309,15 @@ void smoke(CPU* c) {
     call_game(c, ROUTINE_SHOW, SMOKE, place, 0);
 }
 
-// GAME 800F5288: something hits it: a shot, another vehicle, the ball of Bomb Ball.
-// in: the vehicle, what hits it
-void is_hit(CPU* c) {
+// Something hits it: a shot, another vehicle, the ball of Bomb Ball.
+void is_hit(CPU* c, u32 the_vehicle, u32 what) {
     constexpr u32 MISSION_MAP = 4;                       // where vehicle 8 cannot be hurt, nor 74 by the ball
-    const u32 the_vehicle = c->r[4], what = c->r[5];
     const u32 number = vehicle::number(the_vehicle), map = setup::map(SETUP);
-    if (number == BOMBER) call_game(c, ROUTINE_LET_GO_AND_TAKE, mem_read32(BOSS_WEAPON_AT), 0);
+    if (number == BOMBER) weapons::take_hold(c, mem_read32(BOSS_WEAPON_AT), 0);
     else if (map == MISSION_MAP && number == SHIELDED_IN_MISSION) return;
     if (hides(the_vehicle)) {
-        call_game(c, ROUTINE_SHOW_AGAIN, the_vehicle);
-        if (const u32 driver = vehicle::driver(the_vehicle)) call_game(c, ROUTINE_SHOW_AGAIN, driver);
+        bodies::come_in_sight(c, the_vehicle);
+        if (const u32 driver = vehicle::driver(the_vehicle)) bodies::come_in_sight(c, driver);
     }
     switch (shots::kind_of_thing(c, what)) {
     case KIND_VEHICLE: rammed(c, the_vehicle, what); break;
@@ -368,11 +345,16 @@ void play_engine(u32 the_vehicle, s32 effort) {
     sounds::tune(sound, (s16)pitch);
 }
 
-// GAME 800F5908: the faster it goes, the higher and the louder its engine is.
-// in: the vehicle
-void sound_of_engine(CPU* c) {
-    const u32 the_vehicle = c->r[4];
+// The faster it goes, the higher and the louder its engine is.
+void sound_of_engine(u32 the_vehicle) {
     if (vehicle::engine_sound(the_vehicle)) play_engine(the_vehicle, vehicle::engine_effort(the_vehicle));
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+u32 step(CPU* c) { return step(c, c->r[4]); }                  // GAME 800F31C8
+void blow_up(CPU* c) { blow_up(c, c->r[4]); }                  // GAME 800F3440
+void smoke(CPU* c) { smoke(c, c->r[4]); }                      // GAME 800F50EC
+void is_hit(CPU* c) { is_hit(c, c->r[4], c->r[5]); }           // GAME 800F5288
+void sound_of_engine(CPU* c) { sound_of_engine(c->r[4]); }     // GAME 800F5908
 
 }

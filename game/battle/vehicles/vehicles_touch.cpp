@@ -2,9 +2,11 @@
 // does to it. It rolls units over, throws crates aside, and is pushed out of all that is heavier.
 //
 // The routine here stands for one of the game's (recomp/vehicles_ours.inc) and leaves the same memory.
+#include "game/battle/map/scenery.h"
+#include "game/battle/maths/calculations.h"
+#include "game/battle/memory/lists.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "vehicles.h"
-#include "game/battle/maths/calculations.h"
 
 namespace vehicles_ours {
 using shots::cosine;
@@ -20,13 +22,10 @@ const u32 BASES_ARE_SAFE = ra(0x8004D8DCu);       // not 0 in the battles where 
 
 // ---- the game's routines used here, with what they take
 const u32 ROUTINE_BODY_TURNS = ra(0x80081CDCu);   // (a thing, three angles): its body goes where it is, turned by those
-const u32 ROUTINE_SET_TOUCHED = ra(0x80075788u);  // (a thing, another or 0): what it touches now
 const u32 ROUTINE_TOUCHES = ra(0x8006D21Cu);      // (kinds of thing, a body, where to list its parts, where the others', which): how many
-const u32 ROUTINE_PICK_UP = ra(0x800F56C0u);      // (a vehicle, a crate): `pick_up`, 1 it has it now
 const u32 ROUTINE_OPEN_CRATE = ra(0x800E6CB4u);   // (a crate, who opened it)
 const u32 ROUTINE_EFFECT_AT = ra(0x80084868u);    // (which, a place, 0): dust and the like
 const u32 ROUTINE_ROLL_OVER = ra(0x800787D4u);    // (what rolls, a unit)
-const u32 ROUTINE_SCENERY_MOVES = ra(0x80091A50u); // (scenery): from now on it takes steps, until it is at rest
 const u32 ROUTINE_EDGE_AT = ra(0x80080F24u);      // (a body, an angle): how far its edge is from its middle that way
 
 constexpr u32 LIGHT = 1u << KIND_UNIT | 1u << KIND_CRATE | 1u << KIND_SEVEN | 1u << KIND_EIGHT;   // what gives way
@@ -86,7 +85,7 @@ void add_to_force(u32 the_vehicle, s32 x, s32 z) {
 // ---------------------------------------------------------------- what gives way
 // Nobody has it, the vehicle does not take it either, and it stands on no pad
 bool is_loose(CPU* c, u32 the_vehicle, u32 the_crate) {
-    return !crate::holder(the_crate) && !call_game(c, ROUTINE_PICK_UP, the_vehicle, the_crate) && crate::on_pad(the_crate) == crate::NO_PAD;
+    return !crate::holder(the_crate) && !pick_up(c, the_vehicle, the_crate) && crate::on_pad(the_crate) == crate::NO_PAD;
 }
 
 void throw_aside(CPU* c, u32 the_vehicle, const Touch& touch) {
@@ -140,7 +139,7 @@ void meet_the_light(CPU* c, u32 the_vehicle) {
 }
 
 // ---------------------------------------------------------------- what does not
-void squash(CPU* c, u32 thing) {
+void squash(u32 thing) {
     constexpr s16 FLAT = -3840;
     constexpr u32 SQUASHED_SOUND = 3;
     constexpr s32 LOUDNESS = 3000;
@@ -150,16 +149,16 @@ void squash(CPU* c, u32 thing) {
         sounds::play(SQUASHED_SOUND, thing + thing::POSITION, LOUDNESS);
     }
     scenery::lean.set(thing, scenery::STRETCHED, 0);
-    call_game(c, ROUTINE_SCENERY_MOVES, thing);
+    scenery_ours::start_moving(thing);
 }
 
 // A house or a tree rocks when it is run into fast enough; where the bases can't be lost, always
-void rock(CPU* c, const Touch& touch) {
+void rock(const Touch& touch) {
     constexpr s32 WEAKEST = 3, WITH_SAFE_BASES = 5, FASTEST = 2048;
     const s32 speed = touch.apart >> 9;
     const s32 strength = mem_read32(BASES_ARE_SAFE) ? WITH_SAFE_BASES : (speed < 0 ? -speed : speed);
     if (strength < WEAKEST) return;
-    call_game(c, ROUTINE_SCENERY_MOVES, touch.thing);
+    scenery_ours::start_moving(touch.thing);
     scenery::flags.set(touch.thing, scenery::flags(touch.thing) | scenery::SLOPING);
     const auto faster = [&](u32 side, s32 direction) {
         const s32 now = (s16)(scenery::lean(touch.thing, side) + direction * strength / 64);
@@ -194,9 +193,9 @@ bool move_out_of(CPU* c, u32 the_vehicle, const Touch& touch) {
 }
 
 // Both are pushed the way they part, as hard as they came together. Only a vehicle that moves takes such a push
-void bounce_apart(CPU* c, u32 the_vehicle, const Touch& touch, u32 kind) {
+void bounce_apart(u32 the_vehicle, const Touch& touch, u32 kind) {
     constexpr s32 AT_LEAST = 64, SHARE = 125;    // of 256
-    const Vector way = to_length_one(c, the_vehicle, {body::x(touch.own_part) - body::x(touch.its_part), 0,
+    const Vector way = to_length_one({body::x(touch.own_part) - body::x(touch.its_part), 0,
                                                        body::z(touch.own_part) - body::z(touch.its_part)});
     const Vector ours = vector_at(the_vehicle + vehicle::VELOCITY), its = vector_at(touch.thing + vehicle::VELOCITY);
     const u32 along = (u32)((s16)(ours.x - its.x) * way.x) + (u32)((s16)(ours.z - its.z) * way.z);
@@ -234,7 +233,7 @@ void stop_between(CPU* c, u32 the_vehicle, const Touch& first) {
 void meet_the_heavy(CPU* c, u32 the_vehicle) {
     const Touched touched(c, the_vehicle, HEAVY);
     if (vehicle::number(the_vehicle) == BOSS) {
-        for (u32 i = 0; i < touched.count(); i++) squash(c, touched[i].thing);
+        for (u32 i = 0; i < touched.count(); i++) squash(touched[i].thing);
         return;
     }
     Touch touch{};
@@ -246,10 +245,10 @@ void meet_the_heavy(CPU* c, u32 the_vehicle) {
         if (top_of(touch.its_part) >= vehicle::lowest(the_vehicle)) return bounce_up(the_vehicle);
         if (kind == KIND_VEHICLE && top_of(touch.own_part) >= vehicle::lowest(touch.thing)) return;   // that one bounces, off this one
         if (!move_out_of(c, the_vehicle, touch)) return;
-        bounce_apart(c, the_vehicle, touch, kind);
-        if (kind == KIND_SCENERY) rock(c, touch);
+        bounce_apart(the_vehicle, touch, kind);
+        if (kind == KIND_SCENERY) rock(touch);
     }
-    call_game(c, ROUTINE_SET_TOUCHED, the_vehicle, touch.thing);
+    lists::touch(the_vehicle, touch.thing);
     stop_between(c, the_vehicle, touch);
     vehicle::moves.set(the_vehicle, vehicle::JUST_WOKEN);
     call_own(c, the_vehicle, FIND_TURN);
@@ -257,15 +256,18 @@ void meet_the_heavy(CPU* c, u32 the_vehicle) {
 
 }  // namespace
 
-// GAME 800F9F00 (STAY_OFF_THINGS): a vehicle against all it has run into in this step. in: the vehicle
-void stay_off_things(CPU* c) {
-    const u32 the_vehicle = c->r[4], angles = the_vehicle + vehicle::ANGLES;
+// STAY_OFF_THINGS: a vehicle against all it has run into in this step.
+void stay_off_things(CPU* c, u32 the_vehicle) {
+    const u32 angles = the_vehicle + vehicle::ANGLES;
     const s32 looks_at = (s16)maths::angle_of(vehicle::turn(the_vehicle, 6), vehicle::turn(the_vehicle, 8));
     write_vector(angles, {0, -looks_at, 0});     // its body stands upright, however it leans
     call_game(c, ROUTINE_BODY_TURNS, the_vehicle, angles);
-    call_game(c, ROUTINE_SET_TOUCHED, the_vehicle, 0);
+    lists::touch(the_vehicle, 0);
     meet_the_light(c, the_vehicle);
     meet_the_heavy(c, the_vehicle);
 }
+
+// ---------------------------------------------------------------- still called by their addresses (recomp/vehicles_ours.inc)
+void stay_off_things(CPU* c) { stay_off_things(c, c->r[4]); }  // GAME 800F9F00
 
 }  // namespace vehicles_ours
