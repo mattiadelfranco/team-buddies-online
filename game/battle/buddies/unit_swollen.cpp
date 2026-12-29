@@ -73,10 +73,9 @@ void hover(CPU* c, u32 buddy) {
 
 }  // namespace
 
-// ---------------------------------------------------------------- the routine
-// ENG 800552BC (a unit that is swollen): one step of it. Whom another unit holds loses no air
-void unit_swollen_step(CPU* c) {
-    const u32 buddy = c->r[4], body = buddy + unit::BODY, type = unit::type(buddy), swollen = unit::swollen(buddy);
+// One step of a unit that is swollen. Whom another unit holds loses no air
+void unit_swollen_step(CPU* c, u32 buddy) {
+    const u32 body = buddy + unit::BODY, type = unit::type(buddy), swollen = unit::swollen(buddy);
     if (body::shape(body) == body::PILLAR) swell_pillar(body, type, swollen);
     if (body::shape(body) == body::BOX) swell_box(c, body, type, swollen);
     if (unit::state_flags(buddy) & unit::CAUGHT) return;
@@ -90,3 +89,6 @@ void unit_swollen_step(CPU* c) {
     hover(c, buddy);
     drift(buddy);
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void unit_swollen_step(CPU* c) { unit_swollen_step(c, c->r[4]); }   // ENG 800552BC

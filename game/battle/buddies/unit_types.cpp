@@ -2,12 +2,12 @@
 // type of them and a table of colours for each one.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/unit_places.h"
+#include "game/battle/items/toys.h"
 #include "units.h"
 #include <algorithm>
 
 namespace {
 
-const u32 ROUTINE_FIND_TOY = ra(0x80074584u);        // (toy::kind, which of that kind) -> the toy (toy), 0 none
 const u32 ROUTINE_TAKE_PALETTES = ra(0x80040A98u);   // (how many) -> the first of so many free colour tables one over the other
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
@@ -137,13 +137,12 @@ void give_colour_tables(CPU* c, const UnitPlaces& units, u32 tables) {
 
 }  // namespace
 
-// ---------------------------------------------------------------- the routines
-// GAME 800E2EBC (the number of a type, -> its row of BUDDIES.BIN): makes the numbers its units have in this battle
-void unit_type_from_disc(CPU* c) {
+// row: -> the type's row of BUDDIES.BIN. Makes the numbers its units have in this battle
+void unit_type_from_disc(u32 number, u32 row) {
     constexpr u32 BOSS_MAP = 4;
-    const u32 number = c->r[4], row = c->r[5], type = mem_read32(UNIT_TYPES + 4 * number);
+    const u32 type = mem_read32(UNIT_TYPES + 4 * number);
     unit_type::number.set(type, number);
-    unit_type::toy.set(type, call_game(c, ROUTINE_FIND_TOY, TOY_BUDDY, number));
+    unit_type::toy.set(type, toys::find(TOY_BUDDY, number));
     set_speeds(type, row);
     set_fighting(type, row);
     const u32 limit = unit_row::stun_limit(row);
@@ -164,3 +163,6 @@ u32 units_colour_tables(CPU* c) {
     give_colour_tables(c, placed, placed.count);
     return 1;
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void unit_type_from_disc(CPU* c) { unit_type_from_disc(c->r[4], c->r[5]); }   // GAME 800E2EBC

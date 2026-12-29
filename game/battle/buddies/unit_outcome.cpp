@@ -7,20 +7,16 @@
 #include "game/battle/teams/teams.h"
 #include "game/battle/camera/view_camera.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/map/level_parts.h"
+#include "game/battle/vehicles/vehicles.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_DROP_CRATES = ra(0x800F5808u);     // (a vehicle): it lets go of the crates it has picked up
-const u32 ROUTINE_GET_OUT = ra(0x80057D94u);         // (a unit): of its vehicle
-const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it dies)
-const u32 ROUTINE_CLEAR_MIND = ra(0x800CCED8u);      // (a mind, 1: its paths too)
-const u32 ROUTINE_SET_ATTITUDE = ra(0x800CCD58u);    // (a mind, an attitude, for how many steps)
 const u32 ROUTINE_MEMBER_OF_PLAYER = ra(0x80079DECu); // (a team) -> its unit that its player steers, 0 none
-const u32 ROUTINE_ROUND = ra(0x80055600u);           // (a unit): unit_round
 const u32 ROUTINE_IS_IN_VIEW = ra(0x8008E7E8u);      // (-> a place) -> whether a player sees it
-const u32 ROUTINE_LEVEL_PART = ra(0x800ABD04u);      // (part) -> what the level says there
 const u32 ROUTINE_CAMERA_OPTION = ra(0x80043A94u);   // (camera::mode, a player or -1 for all): as if chosen in the options
 const u32 ROUTINE_FIRST_IN_LINE = ra(0x8006E238u);   // (kinds, from, to, a thing to ignore; how high) -> the first thing between
 const u32 ROUTINE_NEW_MARK = ra(0x80084314u);        // () -> a free place for a mark on the screen, 0 none
@@ -46,7 +42,7 @@ void set_camera_mode(CPU* c, u32 its_camera, u32 mode) {
 void empty_its_hands(CPU* c, u32 buddy) {
     constexpr u32 PACE = 256;
     constexpr s32 UPWARDS = -256;
-    if (unit::in_hand(buddy)) call_game(c, ROUTINE_LET_WEAPON_GO, buddy, 0);
+    if (unit::in_hand(buddy)) bodies::drop_weapon(c, buddy, false);
     grab(c, buddy, 0);
     if (!unit::carries(buddy)) return;
     fling_carried(c, buddy, PACE, UPWARDS);
@@ -60,15 +56,15 @@ void stop_sneaking(CPU* c, u32 buddy) {
     unit_type::sneaks.set(unit::type(buddy), 0);
 }
 
-u32 place_of_the_end(CPU* c) {
-    const u32 places = call_game(c, ROUTINE_LEVEL_PART, LEVEL_PLACES);
+u32 place_of_the_end() {
+    const u32 places = part_of_level(LEVEL_PLACES);
     return mem_read32(places) ? places + 4 + (u32)(s16)mem_read16(LAST_PLACE) * position::SIZE : 0;
 }
 
 void look_at_the_end(CPU* c, u32 its_camera) {
     if (camera::mode(its_camera) == camera::LOOKS_AT_PLACE) return;
     set_camera_mode(c, its_camera, camera::LOOKS_AT_PLACE);
-    camera::place.set(its_camera, place_of_the_end(c));
+    camera::place.set(its_camera, place_of_the_end());
 }
 
 void let_player_only_watch(CPU* c, u32 a_team) {
@@ -82,21 +78,21 @@ void let_player_only_watch(CPU* c, u32 a_team) {
 // Its face is not for its player to see: whatever the camera was sent to, it goes back to the level's place for the end.
 // Not on a map of the story: a battle there counts as a mission
 void keep_loser_watching(CPU* c, u32 a_team) {
-    if (setup::has(MATCH_SETUP, battle_trait::IS_MISSION) || !team::steered(a_team) || !place_of_the_end(c)) return;
+    if (setup::has(MATCH_SETUP, battle_trait::IS_MISSION) || !team::steered(a_team) || !place_of_the_end()) return;
     if (const u32 its_camera = view_link::camera(view_link_at(mem_read32(team::number.at(a_team))))) look_at_the_end(c, its_camera);
 }
 
 void stop_fighting(CPU* c, u32 buddy) {
     unit::body_flags.set(buddy, unit::body_flags(buddy) | unit::SHOWN);
     if (const u32 its_vehicle = unit::vehicle(buddy)) {
-        call_game(c, ROUTINE_DROP_CRATES, its_vehicle);
-        call_game(c, ROUTINE_GET_OUT, buddy);
+        vehicles_ours::drop_crates(c, its_vehicle);
+        unit_get_out(c, buddy);
     }
     empty_its_hands(c, buddy);
     stop_sneaking(c, buddy);
     const u32 its_mind = buddy + unit::MIND;
-    call_game(c, ROUTINE_CLEAR_MIND, its_mind, 1);
-    call_game(c, ROUTINE_SET_ATTITUDE, its_mind, GOES_INTO_SIGHT, ATTITUDE_STEPS);
+    ai::drop_order(c, its_mind, true);
+    ai::enter_state(its_mind, GOES_INTO_SIGHT, ATTITUDE_STEPS);
     mind::attitude_given.set(its_mind, GOES_INTO_SIGHT);
     let_player_only_watch(c, unit::team(buddy));
 }
@@ -112,7 +108,7 @@ void skip_to_where_it_is_seen(CPU* c, u32 buddy) {
         if (is_in_view(c, next)) break;
         position::first_half.set(buddy + unit::POSITION, position::first_half(next));
         position::second_half.set(buddy + unit::POSITION, position::second_half(next));
-        call_game(c, ROUTINE_ROUND, buddy);          // on the way it takes that place off its path
+        unit_round(c, buddy);                        // on the way it takes that place off its path
     }
     mind::attitude_given.set(its_mind, IS_IN_SIGHT);
 }
@@ -164,7 +160,7 @@ void show_feelings(CPU* c, u32 buddy, const Outcome& outcome) {
     play_whole_body(buddy, its_move);
     if (unit::state_flags(buddy) & unit::HELPLESS) return;
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::HELPLESS);
-    call_game(c, ROUTINE_CLEAR_MIND, buddy + unit::MIND, 1);
+    ai::drop_order(c, buddy + unit::MIND, true);
     if (is_the_star(buddy)) show_face(c, buddy);
 }
 
@@ -187,9 +183,9 @@ bool shows_nothing(u32 buddy) {
 
 }  // namespace
 
-// ENG 80063E3C (unit), once a step after the battle's end
-void unit_show_outcome(CPU* c) {
-    const u32 buddy = c->r[4], attitude = mind::attitude_given(buddy + unit::MIND);
+// Once a step after the battle's end
+void unit_show_outcome(CPU* c, u32 buddy) {
+    const u32 attitude = mind::attitude_given(buddy + unit::MIND);
     const bool is_glad = has_won(unit::team(buddy));
     if (!is_glad) keep_loser_watching(c, unit::team(buddy));
     if (attitude != GOES_INTO_SIGHT && attitude != IS_IN_SIGHT) {
@@ -201,3 +197,6 @@ void unit_show_outcome(CPU* c) {
     else skip_to_where_it_is_seen(c, buddy);
     clear_line_of_sight(c, buddy);
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void unit_show_outcome(CPU* c) { unit_show_outcome(c, c->r[4]); }   // ENG 80063E3C

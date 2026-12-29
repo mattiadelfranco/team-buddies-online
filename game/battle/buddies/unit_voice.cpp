@@ -3,6 +3,7 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/teams/teams.h"
+#include "game/battle/match/battle.h"
 #include "units.h"
 #include <iterator>
 
@@ -11,7 +12,6 @@ namespace {
 const u32 CLOCK = ra(0x800BDF9Cu);                   // the battle's, for when something happened
 const u32 LAST_CHEER = ra(0x800B29E8u);              // for each team, what that clock said when one of it last cheered
 
-const u32 ROUTINE_SHUFFLE = ra(0x8004054Cu);         // (-> a row of bytes, how many)
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 const u32 CALLS_DRAWN = ra(0x8004A634u);             // for each team, how many of its bag of calls it has drawn, a byte
@@ -58,13 +58,13 @@ void note_call(u32 said) {
 
 // Every kind comes once before any comes again. Port change: there are bags for four teams, and what the game took for those
 // of the others is the battle's clock and what the sound keeps, which it shuffled. A team without a bag has the first kind
-u32 draw_call(CPU* c, u32 number) {
+u32 draw_call(u32 number) {
     if (number >= TEAMS_BY_GAME) return 0;
     const u32 bag = CALL_BAGS + number * CALLS;
     u32 next = (mem_read8(CALLS_DRAWN + number) + 1) & 0xFF;
     if (next >= CALLS) {
         next = 0;
-        call_game(c, ROUTINE_SHUFFLE, bag, CALLS);
+        battle::shuffle(bag, CALLS);
     }
     const u32 kind = mem_read8(bag + next);
     mem_write8(CALLS_DRAWN + number, (u8)next);
@@ -96,11 +96,11 @@ u32 colour_of_some_enemy(u32 own_number) {
 
 }  // namespace
 
-// ENG 8005EAC8 (unit): a taunt for all to hear
-void unit_taunt(CPU* c) {
-    const u32 buddy = c->r[4], number = team::number(unit::team(buddy));
+// A taunt for all to hear
+void unit_taunt(CPU* c, u32 buddy) {
+    const u32 number = team::number(unit::team(buddy));
     if (someone_calls()) return;
-    u32 kind = draw_call(c, number), said = 0;
+    u32 kind = draw_call(number), said = 0;
     if (kind == NAMES_AN_ENEMY) {
         said = say_name(c, buddy, colour_of_some_enemy(number));
         if (!said) kind = random_of(NAMES_AN_ENEMY);
@@ -109,16 +109,15 @@ void unit_taunt(CPU* c) {
     if (said) note_call(said);
 }
 
-// ENG 8006173C (unit, which voice its blow has: not used, the colour of whom it hit): it boasts of that, but not too often
-void unit_boast(CPU* c) {
+// It boasts of a hit; colour: of whom it hit, but not too often
+void unit_boast(CPU* c, u32 buddy, u32 colour) {
     constexpr u32 STEPS_SHIFT = 5, LEAST_PAUSE = 11, MORE_AT_MOST = 7;   // the pause counts 32 steps for one
-    const u32 buddy = c->r[4], colour = (u16)c->r[6];
     if (someone_calls()) return;
     const u32 its_team = unit::team(buddy), now = (u16)(mem_read32(STEPS_NOW) >> STEPS_SHIFT);
     const u32 pause = (u16)(now - (u16)team::last_boast(its_team));
     if ((maths::random_number() & MORE_AT_MOST) + LEAST_PAUSE >= pause) return;
     team::last_boast.set(its_team, (s16)now);
-    u32 kind = draw_call(c, team::number(its_team)), said = 0;
+    u32 kind = draw_call(team::number(its_team)), said = 0;
     if (kind == NAMES_AN_ENEMY) {
         said = say_name(c, buddy, colour);
         if (!said) kind = random_of(NAMES_AN_ENEMY);
@@ -126,17 +125,15 @@ void unit_boast(CPU* c) {
     note_call(said ? said : call_without_name(c, buddy, kind));
 }
 
-// ENG 80061B20 (unit, what it killed another with: shot_type::voice): what it has to say about that
-void unit_boast_of_death(CPU* c) {
+// What it has to say of a kill; with: what it killed with, shot_type::voice
+void unit_boast_of_death(CPU* c, u32 buddy, u32 with) {
     constexpr u32 VOICES[] = {14, 16, 17, 18, 19, 15}, ANY_WEAPON = 0;
-    const u32 buddy = c->r[4], with = (u8)c->r[5];
     if (with < std::size(VOICES) && say(c, buddy, VOICES[with])) return;
     say(c, buddy, ANY_WEAPON);
 }
 
-// ENG 8005D884 (unit, which sound, how loud, -> where, 0: where it stands) -> its sound, 0: it says nothing, or is still speaking
-u32 unit_say(CPU* c) {
-    const u32 buddy = c->r[4], sound = c->r[5], loudness = c->r[6], place = c->r[7];
+// place: -> where that is heard from, 0: where it stands -> its sound, 0: it says nothing, or is still speaking
+u32 unit_say(CPU* c, u32 buddy, u32 sound, u32 loudness, u32 place) {
     if (sound == CHEER && !may_cheer(buddy)) return 0;
     if (is_speaking(buddy)) return 0;
     const u32 said = sounds::play_voice(c, sound, place ? place : unit::x.at(buddy), (s16)loudness, buddy);
@@ -144,3 +141,9 @@ u32 unit_say(CPU* c) {
     unit::said_which.set(buddy, (u16)played_sound::serial(said));
     return said;
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void unit_taunt(CPU* c) { unit_taunt(c, c->r[4]); }   // ENG 8005EAC8
+u32 unit_say(CPU* c) { return unit_say(c, c->r[4], c->r[5], c->r[6], c->r[7]); }   // ENG 8005D884
+void unit_boast_of_death(CPU* c) { unit_boast_of_death(c, c->r[4], (u8)c->r[5]); }   // ENG 80061B20
+void unit_boast(CPU* c) { unit_boast(c, c->r[4], (u16)c->r[6]); }   // ENG 8006173C: r5 is a voice that is not used

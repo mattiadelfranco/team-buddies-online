@@ -12,9 +12,6 @@
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_TAKE_PLACE = ra(0x80106E34u);      // () -> a free place of the list of shots
-const u32 ROUTINE_MAKE_SHOT = ra(0x8010779Cu);       // (that place, 1: the battle is to know of it) -> the shot
-const u32 ROUTINE_SEND_OFF = ra(0x8010C12Cu);        // (a shot, -> its direction, how fast)
 const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
 const u32 ROUTINE_MAKE_SPARK = ra(0x80086F1Cu);      // (an effect, -> where, -> how it moves, its size) -> the same, 0 none
 const u32 LIST_OF_SHOTS = ra(0x801198F8u);           // (game_list)
@@ -120,13 +117,13 @@ Space place_of_hand(u32 buddy, u32 hand) {
 // It flies as a shot does that no one sees: what is drawn is the unit's own hand, which goes where that is
 void let_hand_fly(CPU* c, u32 buddy, u32 hand, Space direction) {
     const bool has_room = game_list::used(LIST_OF_SHOTS) < shots_most();
-    const u32 flying = has_room ? call_game(c, ROUTINE_MAKE_SHOT, call_game(c, ROUTINE_TAKE_PLACE), 1) : 0;
+    const u32 flying = has_room ? shots::make(c, shots::take_place(), true) : 0;
     unit::lost_hands.set(buddy, hand, flying);
     if (!flying) return;
     call_own(c, flying, own_routine::FIRE, TYPE_OF_FLYING_HAND, buddy);
     const StackRoom way(c, position::SIZE);
     write_place(way.address(), direction);
-    call_game(c, ROUTINE_SEND_OFF, flying, way.address(), HAND_SPEED);
+    shots::send_off(flying, way.address(), HAND_SPEED);
     shot::body_flags.set(flying, shot::body_flags(flying) & ~shot::SHOWN);
     lists::start_to_watch(buddy, flying);
     write_place(flying + unit::POSITION, place_of_hand(buddy, hand));

@@ -7,6 +7,7 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/vehicles/vehicles.h"
 #include "units.h"
 
 namespace {
@@ -15,11 +16,6 @@ namespace {
 const u32 ROUTINE_TIE = ra(0x800725A4u);             // (who points, at what)
 const u32 ROUTINE_NEW_MARK = ra(0x80084314u);        // () -> a free place for a mark on the screen, 0 none
 const u32 ROUTINE_MARK_SEAT = ra(0x8008DF68u);       // (the mark, vehicle, unit, seat): shows the player where they can get in
-const u32 ROUTINE_SEAT_TAKEN = ra(0x800F3914u);      // (vehicle, unit, seat): the vehicle's part of getting in
-const u32 ROUTINE_SEAT_LEFT = ra(0x800F3AF4u);       // (vehicle, unit): and of getting out
-const u32 ROUTINE_DROP_CRATES = ra(0x800F5808u);     // (vehicle): it lets go of the crates it has picked up
-const u32 ROUTINE_NEW_VEHICLE = ra(0x800F23F4u);     // (its number, -> a place) -> a vehicle that stands there
-const u32 ROUTINE_GIVE_WEAPON = ra(0x80077C00u);     // (unit, the weapon's number, 0, 1: the one it has just goes)
 
 const u32 VEHICLES = ra(0x8011736Cu);           // the list of those in the battle (game_list)
 const u32 VEHICLES_AT = ra(0x80117EF4u);             // -> the record of the first place
@@ -123,13 +119,15 @@ void take_seat_wanted(u32 buddy, u32 the_vehicle) {
 }
 
 // ---------------------------------------------------------------- getting in
-void get_into(CPU* c, u32 buddy, u32 the_vehicle, u32 seat) {
+}  // namespace
+
+void unit_get_in(CPU* c, u32 buddy, u32 the_vehicle, u32 seat) {
     const u32 type = unit_type::number(unit::type(buddy)) & 0xFFFF;
     if (type == SUPERBUDDY || type == OTHER_SUPERBUDDY) return;
 
     clear_vector(unit::speed_x.at(buddy));
     clear_vector(unit::thrown_x.at(buddy));
-    call_game(c, ROUTINE_SEAT_TAKEN, the_vehicle, buddy, seat);
+    vehicles_ours::seat_taken(c, the_vehicle, buddy, seat);
     unit::body_flags.set(buddy, unit::body_flags(buddy) & ~(unit::ON_FOOT | unit::IN_AIR));
 
     u32 hidden = 0;
@@ -142,19 +140,9 @@ void get_into(CPU* c, u32 buddy, u32 the_vehicle, u32 seat) {
     call_game(c, ROUTINE_TIE, buddy, the_vehicle);
 }
 
-// ---------------------------------------------------------------- getting out
-// An original defect: for a vehicle without a shape there is no height to start from, and the unit ends up near 0,
-// wherever the ground is.
-s32 top_of(u32 the_vehicle) {
-    const u32 its_body = the_vehicle + thing::BODY;
-    switch (body::shape(its_body)) {
-    case body::BALL:   return body::y(its_body) - body::radius(its_body);
-    case body::PILLAR: return body::y(its_body) - body::pillar_height(its_body) / 2;
-    case body::BOX:    return body::y(its_body) - body::box_height(its_body) / 2;
-    default:           return 0;
-    }
-}
+namespace {
 
+// ---------------------------------------------------------------- getting out
 void stand_up(u32 buddy) {
     const u32 its_body = buddy + unit::BODY;
     body::shape.set(its_body, body::PILLAR);
@@ -178,16 +166,20 @@ void keep_on_map(u32 buddy) {
     unit::z.set(buddy, kept_between(unit::z(buddy), position::z(MAP_LEAST), position::z(MAP_MOST)));
 }
 
-// The driver of a vehicle that has crates only drops those; getting out takes another press
-void get_out(CPU* c, u32 buddy) {
+}  // namespace
+
+// The driver of a vehicle that has crates only drops those; getting out takes another press.
+// An original defect: for a vehicle without a shape there is no height to start from, and the unit ends up near 0,
+// wherever the ground is.
+void unit_get_out(CPU* c, u32 buddy) {
     const u32 the_vehicle = unit::vehicle(buddy);
     if (vehicle::driver(the_vehicle) == buddy && vehicle::crates(the_vehicle)) {
-        call_game(c, ROUTINE_DROP_CRATES, the_vehicle);
+        vehicles_ours::drop_crates(c, the_vehicle);
         return;
     }
-    unit::y.set(buddy, (s16)(top_of(the_vehicle) - ABOVE_VEHICLE));
+    unit::y.set(buddy, (s16)(top_of(the_vehicle + thing::BODY) - ABOVE_VEHICLE));
     lists::watch_once_less(buddy, the_vehicle);
-    call_game(c, ROUTINE_SEAT_LEFT, unit::vehicle(buddy), buddy);
+    vehicles_ours::seat_left(c, unit::vehicle(buddy), buddy);
     unit::vehicle.set(buddy, 0);
     stand_up(buddy);
     call_own(c, buddy, own_routine::HOP);
@@ -198,29 +190,29 @@ void get_out(CPU* c, u32 buddy) {
 }
 
 // ---------------------------------------------------------------- what a unit comes with
+namespace {
+
 void give_own_weapon(CPU* c, u32 buddy) {
     const s32 number = unit_type::own_weapon(unit::type(buddy));
     if (number == unit_type::NOTHING) return;
-    call_game(c, ROUTINE_GIVE_WEAPON, buddy, (u8)number, 0, 1);
+    bodies::take_weapon(c, buddy, (u8)number, false, true);
 }
 
 void give_own_vehicle(CPU* c, u32 buddy) {
     if (unit_type::own_vehicle(unit::type(buddy)) == unit_type::NOTHING) return;
     if (const u32 before = unit::vehicle(buddy)) {
         constexpr u32 AT_ONCE = 3;
-        get_out(c, buddy);
+        unit_get_out(c, buddy);
         call_own(c, before, own_routine::END, AT_ONCE);
     }
     const s32 number = unit_type::own_vehicle(unit::type(buddy));
-    get_into(c, buddy, call_game(c, ROUTINE_NEW_VEHICLE, (u32)number, place_of(buddy)), 0);
+    unit_get_in(c, buddy, vehicles_ours::create(c, (u32)number, place_of(buddy)), 0);
 }
 
 }  // namespace
 
-// ---------------------------------------------------------------- the routines
-// ENG 80057690 (unit): notes the vehicle and the seat it could get into from here, and shows the player theirs
-void unit_look_for_seat(CPU* c) {
-    const u32 buddy = c->r[4];
+// Notes the vehicle and the seat it could get into from here, and shows the player theirs
+void unit_look_for_seat(CPU* c, u32 buddy) {
     const Seat seat = nearest_seat(c, buddy);
     if (seat.vehicle) mark_for_player(c, buddy, seat);
     unit::near_vehicle.set(buddy, seat.vehicle);
@@ -228,19 +220,14 @@ void unit_look_for_seat(CPU* c) {
     if (seat.vehicle) take_seat_wanted(buddy, seat.vehicle);
 }
 
-// ENG 80057CC0 (unit, vehicle, seat)
-void unit_get_in(CPU* c) {
-    get_into(c, c->r[4], c->r[5], c->r[6]);
-}
-
-// ENG 80057D94 (unit)
-void unit_get_out(CPU* c) {
-    get_out(c, c->r[4]);
-}
-
-// ENG 8005B490 (unit): gives a new unit the weapon and the vehicle its type comes with
-void unit_equip(CPU* c) {
-    const u32 buddy = c->r[4];
+// Gives a new unit the weapon and the vehicle its type comes with
+void unit_equip(CPU* c, u32 buddy) {
     give_own_weapon(c, buddy);
     give_own_vehicle(c, buddy);
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void unit_look_for_seat(CPU* c) { unit_look_for_seat(c, c->r[4]); }   // ENG 80057690
+void unit_equip(CPU* c) { unit_equip(c, c->r[4]); }   // ENG 8005B490
+void unit_get_in(CPU* c) { unit_get_in(c, c->r[4], c->r[5], c->r[6]); }   // ENG 80057CC0
+void unit_get_out(CPU* c) { unit_get_out(c, c->r[4]); }   // ENG 80057D94

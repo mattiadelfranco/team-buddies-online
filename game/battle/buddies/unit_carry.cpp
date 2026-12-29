@@ -7,13 +7,12 @@
 #include "game/battle/memory/stack_room.h"
 #include "game/battle/models/figures.h"
 #include "game/battle/physics/physics.h"
+#include "game/battle/crates/crates.h"
 #include "units.h"
 #include <algorithm>
 
 namespace {
 
-const u32 ROUTINE_SQUARE_PLACE = ra(0x800E939Cu);    // (a stacking pad, -> the middle of one of its squares, which)
-const u32 ROUTINE_HANDS_OVERHEAD = ra(0x80059784u);  // (a unit): with its load up over its head, its hands are there at once
 const u32 POSE_FILES = ra(0x800BFFECu);              // -> each pose file in memory
 
 constexpr s32 AHEAD = 170;                           // how far in front of it, besides where its hands are
@@ -123,7 +122,6 @@ bool keep_inside(u32 holder, u32 held, const Field<s16>& place, const Field<s16>
 }
 
 // ---------------------------------------------------------------- where its load would come down
-const u32 ROUTINE_EDGE_AT = ra(0x80080F24u);         // (a body, an angle) -> how far its edge is from its middle that way
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800AB6B0u);   // (-> a place)
 const u32 WEST = ra(0x800C04FCu), NORTH = ra(0x800C0504u), EAST = ra(0x800C0510u), SOUTH = ra(0x800C0518u);   // the edges of the map
 constexpr s32 SQUARE = 256, HALF_SQUARE = SQUARE / 2, BY_PAD = SQUARE / 4, NEARER_ON_PAD = SQUARE / 4;
@@ -165,7 +163,7 @@ void hide_load_while_looking(u32 buddy) {
 
 void hold_load(CPU* c, u32 buddy, LoadGrip grip) {
     const u32 load = unit::carries(buddy);
-    call_game(c, ROUTINE_HANDS_OVERHEAD, buddy);
+    unit_hands_overhead(c, buddy);
     const Flat facing = direction_at((u32)unit::facing(buddy));
     const Space hands = turned(grip == IN_BOTH_HANDS ? between_hands(c, buddy) : in_one_hand(c, buddy), facing);
 
@@ -188,7 +186,7 @@ void unit_place_load(CPU* c, u32 buddy) {
 // answer: -> where to write the place where what it carries would come down if it put it down now. That is the middle of a
 // square of 256, in front of it or, by its team's pad, the pad's one that is nearest to there
 void unit_place_to_put_down(CPU* c, u32 buddy, u32 answer) {
-    const s32 ahead = (s16)(call_game(c, ROUTINE_EDGE_AT, buddy + thing::BODY, 0) + SQUARE);
+    const s32 ahead = (s16)(physics::reach_at(buddy + thing::BODY, 0) + SQUARE);
     put_at(answer, in_front_of(buddy, ahead));
     if (!big_pad_put_down(buddy, ahead, answer))     // the port's: a pad of 3 x 3 squares
         if (const u32 its_pad = team::pad(unit::team(buddy)); its_pad && is_by_pad(place_on_ground(answer), its_pad))
@@ -211,7 +209,7 @@ bool unit_is_at_square(CPU* c, u32 buddy, u32 square) {
     const StackRoom room(c, 2 * position::SIZE);
     const u32 down_at = room.address(), middle = room.at(position::SIZE);
     unit_place_to_put_down(c, buddy, down_at);
-    call_game(c, ROUTINE_SQUARE_PLACE, team::pad(unit::team(buddy)), middle, square);
+    crates::square_middle(team::pad(unit::team(buddy)), middle, square);
     return position::x(down_at) == position::x(middle) && position::z(down_at) == position::z(middle);
 }
 

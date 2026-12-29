@@ -160,11 +160,11 @@ void pick_up_things(CPU* c, u32 buddy);        // the thing that lies where it s
 // ---------------------------------------------------------------- what happens to a unit, from its beginning to its end
 // Each does what its comment in the .cpp says. The old forms with nothing but a CPU* are in unit_routines.h
 // its record, its team, its picture (unit_birth.cpp, unit_end.cpp)
-u32 unit_make_bare(CPU* c, u32 buddy);                 // a place in the list of units, nothing in it yet -> the same
+u32 unit_make_bare(u32 buddy);                 // a place in the list of units, nothing in it yet -> the same
 u32 unit_begin(CPU* c, u32 buddy, bool is_in_battle);  // a Buddy without type or team -> the same
 void unit_find_bones(u32 buddy);
 void unit_new_picture(CPU* c, u32 buddy);
-void unit_set_team(CPU* c, u32 buddy, u32 its_team);   // and it stands on that team's pad
+void unit_set_team(u32 buddy, u32 its_team);   // and it stands on that team's pad
 void unit_come_back(CPU* c, u32 waiting);              // a unit the level placed; waiting: its unit_return
 void unit_forget(CPU* c, u32 buddy, u32 gone);         // it points no more at a thing that is no more
 void unit_end(CPU* c, u32 buddy, bool free_place);     // free_place: its place in the list can be taken again
@@ -202,3 +202,66 @@ void unit_pain_step(CPU* c, u32 buddy);
 void unit_die(CPU* c, u32 buddy);
 void unit_dying_step(CPU* c, u32 buddy);
 void unit_burst(CPU* c, u32 buddy);
+
+// ---------------------------------------------------------------- what a unit does in its turn, and what others ask of it
+// its turn in a step of the rules: all it does, and what it bumps into (unit_turn.cpp); the first without the second (unit_round.cpp)
+void unit_turn(CPU* c, u32 buddy);
+void unit_round(CPU* c, u32 buddy);
+void unit_show_outcome(CPU* c, u32 buddy);             // the battle is over: it is glad or sad about it (unit_outcome.cpp)
+
+// where it looks and walks (unit_look.cpp, unit_step.cpp, unit_swollen.cpp, units.cpp, unit_route.cpp)
+void unit_look_about(u32 buddy, u32 its_camera, u32 pressed, u32 held);    // pressed, held: buttons
+void unit_look_while_waiting(CPU* c, u32 buddy);       // the battle waits
+void unit_step(CPU* c, u32 buddy);
+void unit_swollen_step(CPU* c, u32 buddy);             // pumped up, it floats
+void unit_steer(u32 buddy);
+void unit_sidestep(u32 buddy);                         // steered while it aims
+void unit_no_push(u32 buddy);
+u32 unit_jump(u32 buddy);                              // -> 0x8000
+u32 unit_type_push(u32 buddy);                         // its type's: unit_type::push,
+u32 unit_warmth_kept(u32 buddy);                       // and unit_type::warmth_kept
+void unit_nearest_stop(CPU* c, u32 buddy, u32 where_to_write);     // of its route, a place is written: to begin with,
+void unit_next_stop(CPU* c, u32 buddy, u32 where_to_write);        // to go to now,
+void unit_any_stop(u32 buddy, u32 where_to_write);                 // or any one
+u32 unit_tunnel_ahead(CPU* c, u32 buddy, s32 how_far);             // -> the open tunnel on its way, 0 none
+
+// its moves (unit_moves.cpp); part: unit::UPPER or unit::LEGS
+void unit_ask_moves(u32 buddy, u16 all);               // all: activity, what it is to do from this step on
+void unit_choose_move(CPU* c, u32 buddy, u32 part);
+void unit_animate(CPU* c, u32 buddy);
+void unit_stand_idle(u32 buddy);
+void unit_idle_move(u32 buddy);
+void unit_hands_overhead(CPU* c, u32 buddy);
+
+// its target and its blows (unit_target.cpp, unit_strike.cpp)
+u32 unit_pick_target(CPU* c, u32 buddy);               // for a player's -> take_target's verdict
+bool unit_face_target(u32 buddy);                      // -> it has one
+u32 unit_strike(CPU* c, u32 buddy);                    // -> which move it strikes with, activity
+u32 unit_strike_in_turn(CPU* c, u32 buddy);            // the same for a unit of the teams
+
+// orders, and who sees it (unit_orders.cpp)
+bool unit_give_order(CPU* c, u32 buddy, u32 other, u32 order, u32 vote);    // -> the other takes it
+bool unit_take_order(CPU* c, u32 buddy, u32 giver, u32 order, u32 vote);    // -> its mind has it
+bool unit_hidden_from(u32 buddy, u32 who_looks, bool even_laden);
+bool unit_carries(u32 buddy);                          // a crate (units.cpp)
+
+// vehicles and what it comes with, power-ups, thieves (unit_ride.cpp, unit_powerup.cpp, unit_rob.cpp)
+void unit_look_for_seat(CPU* c, u32 buddy);
+void unit_get_in(CPU* c, u32 buddy, u32 the_vehicle, u32 seat);
+void unit_get_out(CPU* c, u32 buddy);
+void unit_equip(CPU* c, u32 buddy);
+bool unit_take_powerup(CPU* c, u32 buddy, u32 lying);  // -> it has taken it
+void unit_end_powerup(u32 buddy);
+void unit_begin_robbery(u32 robbed, u32 thief);
+void unit_robbery_step(CPU* c, u32 robbed);
+
+// what it says (unit_voice.cpp)
+void unit_taunt(CPU* c, u32 buddy);
+void unit_boast(CPU* c, u32 buddy, u32 colour);        // colour: of whom it hit
+void unit_boast_of_death(CPU* c, u32 buddy, u32 with); // with: shot_type::voice
+u32 unit_say(CPU* c, u32 buddy, u32 sound, u32 loudness, u32 place);   // -> its sound, 0: it says nothing
+
+// the numbers of its type (unit_types.cpp, unit_types_ready.cpp)
+void unit_types_make(CPU* c, u32 file);                // file: -> BUDDIES.BIN
+void unit_type_from_disc(u32 number, u32 row); // row: -> the type's row of that
+void unit_type_measure(u32 type, u32 one);             // the first unit of a type tells how big its body is

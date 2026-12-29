@@ -3,22 +3,20 @@
 #include "game/battle/maths/random_numbers.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/models/figures.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/buddies/species.h"
+#include "game/battle/crates/crates.h"
+#include "game/battle/memory/unit_places.h"
+#include "game/battle/physics/bodies.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_MAKE_MIND = ra(0x800CCA4Cu);       // (a mind): without orders
-const u32 ROUTINE_START_MIND = ra(0x800CCA78u);      // (a mind, its unit): it begins to think
 const u32 ROUTINE_BODY_OFFSET = ra(0x8007E978u);     // (a body, -> the way from the thing's position to its middle)
-const u32 ROUTINE_MEASURE_BODY = ra(0x800E32D8u);    // (a unit_type, a unit of it): notes how big its body is, if no other has told
-const u32 ROUTINE_SQUARE_PLACE = ra(0x800E939Cu);    // (a stacking pad, -> the middle of one of its squares, which)
-const u32 ROUTINE_NEW_PLACED_UNIT = ra(0x80071440u); // (a type) -> a new unit of the level's own
 const u32 ROUTINE_JOIN_AS_PLACED = ra(0x800E31FCu);  // (a unit, the number of a team): it gets all that a placed unit of that team has
 const u32 ROUTINE_NEAREST_ROUTE = ra(0x80082088u);   // (-> a place) -> the round that begins nearest to it
-const u32 ROUTINE_FREE_RETURN = ra(0x800E38C0u);     // (a unit_return): its place in the list can be taken again
 const u32 ROUTINE_NEW_EFFECT = ra(0x80084314u);      // () -> the record of a new effect, 0 when there are too many
-const u32 ROUTINE_FLASH = ra(0x80076790u);           // (a thing, 0 it does not, 0)
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 ROUTINES_OF_A_BUDDY = ra(0x80051E34u);     // the table of routines (own_routine) of a unit of the teams
 const u32 WAY_TO_MIDDLE = ra(0x80051DB4u);           // a position: half the height of a new unit's body, upwards
@@ -228,7 +226,7 @@ void come_back_at_place(u32 buddy, u32 place) {
 void begin_any_unit(CPU* c, u32 one, u32 in_battle) {
     const u32 mind = one + unit::MIND;
     lists::begin_thing(c, one, in_battle != 0);
-    call_game(c, ROUTINE_MAKE_MIND, mind);
+    ai::mind_make(mind);
     begin_in_battle(one);
     begin_with_empty_hands(one);
     begin_looking_ahead(one);
@@ -239,7 +237,7 @@ void begin_any_unit(CPU* c, u32 one, u32 in_battle) {
     clear_the_rest(one);
     begin_on_no_ground(c, one);
     if (!in_battle) return;
-    call_game(c, ROUTINE_START_MIND, mind, one);
+    ai::mind_start(mind, one);
     unit::type.set(one, mem_read32(UNIT_TYPES + 4 * FIRST_TYPE));
 }
 
@@ -267,7 +265,7 @@ u32 unit_begin(CPU* c, u32 buddy, bool is_in_battle) {
     unit_set_control(c, buddy, unit::BY_PLAYER);
     give_picture(buddy);
     give_body(c, buddy);
-    call_game(c, ROUTINE_FLASH, buddy);
+    bodies::begin_flash(buddy, 0, 0);
     unit::state_flags.set(buddy, unit::state_flags(buddy) | unit::JUST_BORN);
     return buddy;
 }
@@ -304,16 +302,16 @@ void unit_new_picture(CPU* c, u32 buddy) {
         unit::frame.set(buddy, part, -1);
     }
     call_own(c, buddy, own_routine::FIND_BONES);
-    call_game(c, ROUTINE_MEASURE_BODY, type, buddy);
+    unit_type_measure(type, buddy);
 }
 
 // It is of that team, and stands on its pad; without a pad in the middle of the map
-void unit_set_team(CPU* c, u32 buddy, u32 its_team) {
+void unit_set_team(u32 buddy, u32 its_team) {
     constexpr u32 MIDDLE_SQUARE = 4;                 // of the pad's three by three
     const u32 its_pad = team::pad(its_team);
     unit::team.set(buddy, its_team);
     clear_vector(buddy + unit::POSITION);
-    if (its_pad) call_game(c, ROUTINE_SQUARE_PLACE, its_pad, buddy + unit::POSITION, MIDDLE_SQUARE);
+    if (its_pad) crates::square_middle(its_pad, buddy + unit::POSITION, MIDDLE_SQUARE);
 }
 
 // A unit the level placed (waiting: its unit_return) is back where it was, on the round that begins nearest to there. If
@@ -321,7 +319,7 @@ void unit_set_team(CPU* c, u32 buddy, u32 its_team) {
 void unit_come_back(CPU* c, u32 waiting) {
     constexpr u32 PUFFS = 8;
     const u32 number = unit_return::type(waiting);
-    if (const u32 buddy = call_game(c, ROUTINE_NEW_PLACED_UNIT, number)) {
+    if (const u32 buddy = species::new_placed_unit(c, number & 0xFFFF)) {
         const u32 type = mem_read32(UNIT_TYPES + 4 * number);
         unit::type.set(buddy, type);
         unit::life.set(buddy, (s16)unit_type::life(type));
@@ -331,12 +329,12 @@ void unit_come_back(CPU* c, u32 waiting) {
         unit::route_place.set(buddy, 0);
         for (u32 i = 0; i < PUFFS; i++) show_puff_of_return(c, buddy);
     }
-    call_game(c, ROUTINE_FREE_RETURN, waiting);
+    unit_places::return_is_over(waiting);
 }
 
 // ---------------------------------------------------------------- still called by their addresses
 u32 unit_begin(CPU* c) { return unit_begin(c, c->r[4], c->r[5] != 0); }   // ENG 8005EFA8
 void unit_find_bones(CPU* c) { unit_find_bones(c->r[4]); }   // ENG 8005D5F4
 void unit_new_picture(CPU* c) { unit_new_picture(c, c->r[4]); }   // ENG 8005AC4C
-void unit_set_team(CPU* c) { unit_set_team(c, c->r[4], c->r[5]); }   // ENG 8005469C
+void unit_set_team(CPU* c) { unit_set_team(c->r[4], c->r[5]); }   // ENG 8005469C
 void unit_come_back(CPU* c) { unit_come_back(c, c->r[4]); }   // ENG 8005EDA0

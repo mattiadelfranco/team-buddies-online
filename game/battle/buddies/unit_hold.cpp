@@ -8,6 +8,7 @@
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
 #include "game/battle/physics/physics.h"
+#include "game/battle/ai/minds.h"
 #include "units.h"
 #include <cstdlib>
 
@@ -19,8 +20,6 @@ const u32 ROUTINE_IS_ALLY = ra(0x800799C0u);         // (a team, a unit) -> not 
 const u32 ROUTINE_GROUND_HEIGHT = ra(0x800A91BCu);   // (-> a place) -> the ground's height there
 const u32 ROUTINE_NEW_SPARK = ra(0x800843E4u);       // () -> a free place for a spark, 0 none
 const u32 ROUTINE_SHOW_SPARK = ra(0x80087574u);      // (a spark, -> from where, -> to where, how bright, how long, 0)
-const u32 ROUTINE_CLEAR_MIND = ra(0x800CCED8u);      // (a mind, 1: its paths too)
-const u32 ROUTINE_SET_ATTITUDE = ra(0x800CCD58u);    // (a mind, an attitude, for how many steps)
 const u32 UNIT_TYPES = ra(0x80119B00u);              // -> the numbers of each type (unit_type)
 const u32 STEPS_NOW = ra(0x800BDF98u);               // the steps of the rules since the battle began
 
@@ -90,8 +89,8 @@ void fly_from_hands(u32 holder, u32 held) {
 }
 
 void think_anew(CPU* c, u32 buddy) {
-    call_game(c, ROUTINE_CLEAR_MIND, buddy + unit::MIND, 1);
-    call_game(c, ROUTINE_SET_ATTITUDE, buddy + unit::MIND, STARTLED_ATTITUDE, STARTLED_STEPS);
+    ai::drop_order(c, buddy + unit::MIND, true);
+    ai::enter_state(buddy + unit::MIND, STARTLED_ATTITUDE, STARTLED_STEPS);
 }
 
 void set_free(CPU* c, u32 buddy, u32 old_holder) {

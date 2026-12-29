@@ -7,21 +7,19 @@
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/models/figures.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/memory/unit_places.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/physics/physics.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_BODY_BEGIN = ra(0x8007CBACu);      // (a body)
-const u32 ROUTINE_MAKE_MIND = ra(0x800CCA4Cu);       // (a mind): without orders
 const u32 ROUTINE_END_MIND = ra(0x800CCF9Cu);        // (a mind, flags)
 const u32 KEEPS_ITS_MEMORY = 2;                      // of those flags: a mind is a part of its unit
-const u32 ROUTINE_END_THING = ra(0x800769ECu);       // (a thing, flags): with the weapon in its hands
-const u32 ROUTINE_THING_FORGETS = ra(0x80076954u);   // (a thing, another that is no more)
 const u32 ROUTINE_LEAVE_TEAM = ra(0x80078D8Cu);      // (a team, a unit): out of its members
 const u32 ROUTINE_LEAVE_VIEWS = ra(0x800A0130u);     // (a unit): no view follows it any more
-const u32 ROUTINE_FREE_PLACE = ra(0x800E3770u);      // (a unit): its place in the list of units
-const u32 ROUTINE_GET_OUT = ra(0x80057D94u);         // (a unit): of its vehicle
 
 const u32 WALKER_ROUTINES = ra(0x80051C94u);         // own_routine of anything that walks and thinks,
 const u32 BUDDY_ROUTINES = ra(0x80051E34u);          // of a unit of the teams,
@@ -41,7 +39,7 @@ void forget_as_walker(CPU* c, u32 buddy, u32 gone) {
     }
     if (unit::carries(buddy) == gone) unit::carries.set(buddy, 0);
     if (unit::stands_on(buddy) == gone) unit::stands_on.set(buddy, 0);
-    if (unit::vehicle(buddy) == gone) call_game(c, ROUTINE_GET_OUT, buddy);
+    if (unit::vehicle(buddy) == gone) unit_get_out(c, buddy);
     if (unit::grabbed(buddy) == gone) {
         unit::grabbed.set(buddy, 0);
         unit::gait_number.set(buddy, 0);
@@ -50,7 +48,7 @@ void forget_as_walker(CPU* c, u32 buddy, u32 gone) {
         unit::held_by.set(buddy, 0);
         unit::state_flags.set(buddy, unit::state_flags(buddy) & ~unit::CAUGHT);
     }
-    call_game(c, ROUTINE_THING_FORGETS, buddy, gone);
+    bodies::forget_touched(buddy, gone);
 }
 
 void forget_as_buddy(u32 buddy, u32 gone) {
@@ -92,10 +90,10 @@ void free_picture(u32 picture) {
 }
 
 // A unit with nothing in it yet, a place in one of the lists of units -> the same
-u32 unit_make_bare(CPU* c, u32 buddy) {
+u32 unit_make_bare(u32 buddy) {
     lists::make_bare(buddy);
-    call_game(c, ROUTINE_BODY_BEGIN, buddy + unit::BODY);
-    call_game(c, ROUTINE_MAKE_MIND, buddy + unit::MIND);
+    physics::make_new(buddy + unit::BODY);
+    ai::mind_make(buddy + unit::MIND);
     unit::routines.set(buddy, BUDDY_ROUTINES);
     return buddy;
 }
@@ -106,13 +104,13 @@ void unit_end_as_walker(CPU* c, u32 buddy, bool free_place) {
     if (unit::team(buddy)) call_game(c, ROUTINE_LEAVE_TEAM, unit::team(buddy), buddy);
     stop_sound(unit::long_sound(buddy));
     call_game(c, ROUTINE_END_MIND, buddy + unit::MIND, KEEPS_ITS_MEMORY);
-    call_game(c, ROUTINE_END_THING, buddy, free_place);
+    bodies::end_armed_thing(c, buddy, free_place);
 }
 
 // The end of a unit of the teams. free_place: its place in the list can be taken again
 void unit_end(CPU* c, u32 buddy, bool free_place) {
     end_as_buddy(c, buddy);
-    if (free_place) call_game(c, ROUTINE_FREE_PLACE, buddy);
+    if (free_place) unit_places::buddy_is_gone(buddy);
 }
 
 // The same for the common species. The thing has left before the second time: that does nothing
@@ -121,7 +119,7 @@ void unit_end_common(CPU* c, u32 buddy, bool free_place) {
     end_picture(buddy);
     lists::take_out_of_battle(c, buddy);
     end_as_buddy(c, buddy);
-    if (free_place) call_game(c, ROUTINE_FREE_PLACE, buddy);
+    if (free_place) unit_places::buddy_is_gone(buddy);
 }
 
 // Something is no more: with nothing that a unit of the teams can point with does it still point at it
@@ -133,7 +131,7 @@ void unit_forget(CPU* c, u32 buddy, u32 gone) {
 // ---------------------------------------------------------------- still called by their addresses
 // 1 of the flags the old form of an end is given: the record's place can be taken again
 static bool frees_place(u32 flags) { return (flags & 1) != 0; }
-u32 unit_make_bare(CPU* c) { return unit_make_bare(c, c->r[4]); }   // ENG 8005EF4C
+u32 unit_make_bare(CPU* c) { return unit_make_bare(c->r[4]); }   // ENG 8005EF4C
 void unit_end(CPU* c) { unit_end(c, c->r[4], frees_place(c->r[5])); }   // ENG 8005F368
 void unit_end_common(CPU* c) { unit_end_common(c, c->r[4], frees_place(c->r[5])); }   // ENG 800651B0
 void unit_forget(CPU* c) { unit_forget(c, c->r[4], c->r[5]); }   // ENG 8005F450

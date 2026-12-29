@@ -205,9 +205,8 @@ void show_edge_glow(CPU* c, s32 x, s32 y, s32 z) {
     call_game(c, ROUTINE_SHOW_EDGE_GLOW, {glow, (u32)x, (u32)y, (u32)z, EDGE_GLOW_SIZE});
 }
 
-// ENG 80056AB4 (unit): one step of a unit on foot
-void unit_step(CPU* c) {
-    const u32 buddy = c->r[4];
+// One step of a unit on foot
+void unit_step(CPU* c, u32 buddy) {
     if (unit::state_flags(buddy) & (unit::CAUGHT | unit::STEPLESS)) return;
     turn(buddy);
     weaken_throw(buddy);
@@ -222,3 +221,6 @@ void unit_step(CPU* c) {
     move(buddy, way, direction);
     stay_on_map(c, buddy);
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void unit_step(CPU* c) { unit_step(c, c->r[4]); }   // ENG 80056AB4

@@ -46,12 +46,11 @@ u32 half_square(s32 place, s32 half_of_map) { return (u16)((place + half_of_map)
 
 }  // namespace
 
-// ---------------------------------------------------------------- the routines
-// ENG 8005DE30 (unit, -> where to write the place): the point of its route it begins with, the nearest that it is not at
+// where_to_write: -> a place. The point of its route it begins with, the nearest that it is not at
 // already. When it is near to all of them there is none: the place is 0, and its round begins with the first point. There
 // the game forgot to set a number, and noted whatever its caller was counting with.
-void unit_nearest_stop(CPU* c) {
-    const u32 buddy = c->r[4], where_to_write = c->r[5], its_route = unit::route(buddy);
+void unit_nearest_stop(CPU* c, u32 buddy, u32 where_to_write) {
+    const u32 its_route = unit::route(buddy);
     u32 chosen = 0, least = NOTHING_NEARER;
     clear_vector(where_to_write);
     for (u32 number = 0; number < route::count(its_route); number++) {
@@ -66,18 +65,17 @@ void unit_nearest_stop(CPU* c) {
     unit::route_place.set(buddy, (u16)chosen);
 }
 
-// ENG 8005DF68 (unit, -> where to write the place): where its route takes it now: on to the next point once it is near
-void unit_next_stop(CPU* c) {
-    const u32 buddy = c->r[4], where_to_write = c->r[5];
+// The same: where its route takes it now: on to the next point once it is near
+void unit_next_stop(CPU* c, u32 buddy, u32 where_to_write) {
     u32 point = place_of_route(unit::route(buddy), unit::route_place(buddy));
     if (is_near(buddy, point)) point = go_on_to_next(c, buddy);
     put_on_point(c, point, where_to_write);
 }
 
-// ENG 8005E098 (unit, -> where to write the place): any point of its route. A mistake of the game's, kept: it writes the
+// The same: any point of its route. A mistake of the game's, kept: it writes the
 // point's x as its z too, and no height
-void unit_any_stop(CPU* c) {
-    const u32 buddy = c->r[4], where_to_write = c->r[5], its_route = unit::route(buddy);
+void unit_any_stop(u32 buddy, u32 where_to_write) {
+    const u32 its_route = unit::route(buddy);
     const u32 chosen = maths::random_number() % route::count(its_route);
     const u16 x = route_point::x(place_of_route(its_route, chosen));
     position::x.set(where_to_write, (s16)x);
@@ -85,12 +83,17 @@ void unit_any_stop(CPU* c) {
     unit::route_place.set(buddy, (u16)chosen);
 }
 
-// ENG 8005D96C (unit, how far) -> the open tunnel on the way it walks, no further than that, 0 none
-u32 unit_tunnel_ahead(CPU* c) {
-    const u32 buddy = c->r[4];
-    const s32 how_far = (s32)c->r[5], x = unit::x(buddy), z = unit::z(buddy);
+// -> the open tunnel on the way it walks, no further than how_far, 0 none
+u32 unit_tunnel_ahead(CPU* c, u32 buddy, s32 how_far) {
+    const s32 x = unit::x(buddy), z = unit::z(buddy);
     const Flat way = direction_at(unit::walk_angle(buddy));
     const s32 to_x = x + (product(way.x, how_far) >> 12), to_z = z + (product(way.z, how_far) >> 12);
     return call_game(c, ROUTINE_TUNNEL_BETWEEN, half_square(x, (s32)MAP_HX), half_square(z, (s32)MAP_HZ),
                      half_square(to_x, (s32)MAP_HX), half_square(to_z, (s32)MAP_HZ));
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void unit_nearest_stop(CPU* c) { unit_nearest_stop(c, c->r[4], c->r[5]); }   // ENG 8005DE30
+void unit_next_stop(CPU* c) { unit_next_stop(c, c->r[4], c->r[5]); }   // ENG 8005DF68
+void unit_any_stop(CPU* c) { unit_any_stop(c->r[4], c->r[5]); }   // ENG 8005E098
+u32 unit_tunnel_ahead(CPU* c) { return unit_tunnel_ahead(c, c->r[4], (s32)c->r[5]); }   // ENG 8005D96C

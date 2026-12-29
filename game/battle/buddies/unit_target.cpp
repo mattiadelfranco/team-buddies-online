@@ -6,9 +6,11 @@
 #include "game/battle/input/input_routines.h"
 #include "game/battle/map/map_size_routines.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/stack_room.h"
 #include "game/battle/maths/calculations.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/physics.h"
+#include "game/battle/crates/crates.h"
 #include "unit_sight.h"
 #include "units.h"
 #include <algorithm>
@@ -17,7 +19,6 @@ namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_SECTORS_AROUND = ra(0x8006E5E8u);  // (-> a place, how far, -> a list, its room) -> how many sectors it put there
-const u32 ROUTINE_PAD_UNDER = ra(0x800E91B0u);       // (a crate) -> the pad it stands on, 0 none
 const u32 ROUTINE_TIE = ra(0x800725A4u);             // (who points, at what)
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
 
@@ -78,15 +79,15 @@ bool scenery_is_target(u32 one, bool bases_only, u32 spared_team) {
     return !bases_only && !(scenery::flags(one) & scenery::NO_TARGET);
 }
 
-bool crate_is_target(CPU* c, u32 one, u32 own_pad) {
-    if (crate::on_pad(one) != crate::NO_PAD && call_game(c, ROUTINE_PAD_UNDER, one) == own_pad) return false;
+bool crate_is_target(u32 one, u32 own_pad) {
+    if (crate::on_pad(one) != crate::NO_PAD && crates::pad_of(one) == own_pad) return false;
     return !crate::holder(one) && !(crate::state(one) & crate::IN_VEHICLE);
 }
 
 bool is_target(CPU* c, u32 one, ThingKind kind, bool bases_only, const Search& search) {
     switch (kind) {
     case KIND_UNIT:    return unit_is_target(c, one, search);
-    case KIND_CRATE:   return crate_is_target(c, one, search.own_pad);
+    case KIND_CRATE:   return crate_is_target(one, search.own_pad);
     case KIND_VEHICLE: return vehicle_is_target(c, one, search.seeker);
     case KIND_SCENERY: return scenery_is_target(one, bases_only, search.spared_team);
     case KIND_PAD:     return one == search.own_pad;
@@ -100,9 +101,8 @@ u32 best_target(CPU* c, Search search) {
     const bool bases_only = (search.kinds & (BASES_ONLY | kind_bit(KIND_SCENERY))) == BASES_ONLY;
     if (bases_only) search.kinds = (search.kinds & ~BASES_ONLY) | kind_bit(KIND_SCENERY);
 
-    constexpr u32 ROOM = MOST_SECTORS * 4 + 4;       // on the stack, for the list of sectors
-    c->r[29] -= ROOM;
-    const u32 sectors = c->r[29];
+    const StackRoom room(c, MOST_SECTORS * 4 + 4);
+    const u32 sectors = room.address();              // the list of sectors
     const s32 sector_count = (s16)call_game(c, ROUTINE_SECTORS_AROUND, thing::x.at(search.seeker), search.most, sectors, MOST_SECTORS);
 
     const s32 seekers_radius = kind_of(c, search.seeker) == KIND_UNIT ? (s32)body_radius(search.seeker) : 0;
@@ -126,7 +126,6 @@ u32 best_target(CPU* c, Search search) {
             }
         }
     }
-    c->r[29] += ROOM;
     return best;
 }
 
@@ -310,10 +309,8 @@ void let_target_go(u32 buddy) {
     unit::aim_returns.set(buddy, 1);
 }
 
-// ---------------------------------------------------------------- the routines
-// ENG 8005A390 (unit) -> take_target's verdict: a player's Buddy takes the best target in front of it
-u32 unit_pick_target(CPU* c) {
-    const u32 buddy = c->r[4];
+// -> take_target's verdict: a player's Buddy takes the best target in front of it
+u32 unit_pick_target(CPU* c, u32 buddy) {
     const u32 found = mouse_aim_target(buddy, best_target(c, own_search(buddy)));   // the mouse may have it otherwise (battle_mouse.cpp)
     return take_target(c, buddy, found);
 }
@@ -326,16 +323,15 @@ u32 unit_best_target(CPU* c) {
     return best_target(c, search);
 }
 
-// ENG 800592EC (unit, target or 0) -> the verdict
-u32 unit_take_target(CPU* c) {
-    const u32 buddy = c->r[4], target = c->r[5];
-    return take_target(c, buddy, target);
-}
-
-// ENG 8005AA00 (unit) -> 1 if it has a target: turns it to that, or to where it walks
-u32 unit_face_target(CPU* c) {
-    const u32 buddy = c->r[4], target = unit::target(buddy);
+// It turns to its target, or to where it walks without one -> it has one
+bool unit_face_target(u32 buddy) {
+    const u32 target = unit::target(buddy);
     if (target) face_target(buddy, target);
     else face_ahead(buddy);
     return target != 0;
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+u32 unit_pick_target(CPU* c) { return unit_pick_target(c, c->r[4]); }   // ENG 8005A390
+u32 unit_face_target(CPU* c) { return unit_face_target(c->r[4]); }   // ENG 8005AA00
+u32 unit_take_target(CPU* c) { return take_target(c, c->r[4], c->r[5]); }   // ENG 800592EC

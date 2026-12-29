@@ -2,13 +2,13 @@
 // player's team may greet (unit_type::GREETS): it hops down onto the ground and dances, and its player steers it only then.
 #include "game/battle/memory/game_records.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/camera/view_camera.h"
 #include "units.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
 const u32 ROUTINE_UNIT_IN_VIEW = ra(0x80079E54u);    // (a team) -> its unit that a view follows, 0 none
-const u32 ROUTINE_SET_CAMERA = ra(0x800A0AA0u);      // (a view): its camera's distance, on foot or in a vehicle
 const u32 ROUTINE_HEIGHT_UNDER = ra(0x800AB6B0u);    // (-> a place) -> the ground's height there
 const u32 BATTLE_CLOCK = ra(0x800C048Cu);            // in steps
 const u32 SETUP = ra(0x8004B394u);                   // how the match was set up (setup)
@@ -40,7 +40,7 @@ void look_as_in_battle(CPU* c, u32 watched) {
     constexpr s32 DISTANCE = 4480;
     constexpr u32 ANGLE_SHIFT = 9;                   // from one of camera::VIEWS to an angle
     const u32 its_view = unit::view(watched), its_camera = view::camera(its_view);
-    call_game(c, ROUTINE_SET_CAMERA, its_view);
+    view_ours::set_mode_of_player(its_view);
     position::first_half.set(its_camera + camera::FOCUS, position::first_half(watched + unit::POSITION));
     position::second_half.set(its_camera + camera::FOCUS, position::second_half(watched + unit::POSITION));
     camera::back.set(its_camera, DISTANCE);

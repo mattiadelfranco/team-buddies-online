@@ -7,26 +7,20 @@
 #include "game/battle/vehicles/vehicles.h"
 #include "game/battle/memory/lists.h"
 #include "game/battle/physics/bodies.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/camera/view_camera.h"
 
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_FLASH = ra(0x80076790u);           // (a thing, 1, 0)
 const u32 ROUTINE_WARM = ra(0x80076714u);            // (a thing, degrees, 0): halfway from its warmth to that; a cold one becomes a block of ice
 const u32 ROUTINE_COUNT_FOR_TEAM = ra(0x8007AA5Cu);  // (a team, what, how many): for the numbers at the battle's end
 const u32 ROUTINE_SHOT_ENDS_ON = ra(0x8008591Cu);    // (a kind of thing, a shot): the sparks of a shot on one of that kind
-const u32 ROUTINE_PUSH_OF_SHOT = ra(0x8010C194u);    // (a shot, -> the body it hit, -> the speed to throw that at)
-const u32 ROUTINE_FEEL_PAIN = ra(0x800CD96Cu);       // (a mind, how much)
 const u32 ROUTINE_BLAME = ra(0x800CDAA8u);           // (a mind, whom)
 const u32 ROUTINE_FEAR = ra(0x800CD8BCu);            // (a mind, whom)
-const u32 ROUTINE_SET_ATTITUDE = ra(0x800CCD58u);    // (a mind, an attitude, for how many steps)
 const u32 ROUTINE_TIE = ra(0x800725A4u);             // (who points, at what)
-const u32 ROUTINE_LET_WEAPON_GO = ra(0x80077EC8u);   // (a unit, 1: it dies)
-const u32 ROUTINE_STEAL_WEAPON = ra(0x80064DE8u);    // (a unit, who struck it): one of the thieves takes what it has in its hands
-const u32 ROUTINE_BOAST = ra(0x8006173Cu);           // (a unit, with which voice, the colour of whom it hit)
 const u32 ROUTINE_CRY_OUT = ra(0x800619ECu);         // (a unit, the voice of what hit it)
 const u32 ROUTINE_UNIT_IN_VIEW = ra(0x80079E54u);    // (a team) -> its unit that a view follows, 0 none
-const u32 ROUTINE_CLEAR_VIEW = ra(0x800A0AA0u);      // (a view)
 const u32 USUAL_TEMPERATURE = ra(0x800B57C8u);       // in degrees
 const u32 MIND_CLOCK = ra(0x800BDF9Cu);              // the clock minds go by
 const u32 TEAMS_THAT_SCORE = ra(0x800BE814u);        // how many; the others are not played by anyone
@@ -153,7 +147,7 @@ void hurt_by_shot(CPU* c, u32 buddy, const Shot& shot, u32 owner_team, Outcome& 
         call_game(c, ROUTINE_COUNT_FOR_TEAM, owner_team, team_count::HARM_TO_OWN_SIDE, 1);
     }
     if (type && shot_type::temperature(type) != usual_temperature()) feel_temperature(c, buddy, shot_type::temperature(type));
-    call_game(c, ROUTINE_FEEL_PAIN, its_mind, (u32)shot.harm);
+    ai::feel_pain(its_mind, (u32)shot.harm);
     forget_old_pain(its_mind);
     call_game(c, ROUTINE_BLAME, its_mind, shot.owner);
 
@@ -161,7 +155,7 @@ void hurt_by_shot(CPU* c, u32 buddy, const Shot& shot, u32 owner_team, Outcome& 
     unit::dizzy.set(buddy, (u16)(unit::dizzy(buddy) + (u32)shot.harm * DIZZY_A_LIFE));
     if (!setup::has(SETUP, battle_trait::NO_STUNS) && shot.is_blow && shot.owner && is_medic(shot.owner)) stun_at_once(c, buddy);
     if (!(unit::state_flags(buddy) & unit::DYING) && !shot.is_blow) {
-        call_game(c, ROUTINE_PUSH_OF_SHOT, shot.record, body::x.at(buddy + unit::BODY), unit::thrown_x.at(buddy));
+        shots::add_push(shot.record, body::x.at(buddy + unit::BODY), unit::thrown_x.at(buddy));
     }
 }
 
@@ -185,7 +179,7 @@ void struck_by_unit(CPU* c, u32 buddy, u32 other, Outcome& outcome) {
     outcome.in_pieces = false;
     forget_old_pain(its_mind);
     call_game(c, ROUTINE_BLAME, its_mind, other);
-    call_game(c, ROUTINE_FEEL_PAIN, its_mind, 1);
+    ai::feel_pain(its_mind, 1);
 }
 
 // It is thrown up and out of the way even where nothing hurts it.
@@ -221,7 +215,7 @@ void shake_its_pad(u32 buddy, u32 felt) {
 // What anything that hits a unit does to its life, its speed and its mind
 void struck(CPU* c, u32 buddy, u32 what) {
     if (!(unit::state_flags(buddy) & unit::DYING) && unit::warmth(buddy) >= usual_warmth()) {
-        call_game(c, ROUTINE_FLASH, buddy, 1);
+        bodies::begin_flash(buddy, 1, 0);
     }
     bodies::come_in_sight(c, buddy);
     Outcome outcome{unit::warmth(buddy) < BRITTLE, 0};
@@ -250,7 +244,7 @@ void remember_attacker(CPU* c, u32 buddy, u32 attacker, u32 shot) {
 }
 
 void boast(CPU* c, u32 attacker, u32 buddy) {
-    call_game(c, ROUTINE_BOAST, attacker, unit::attack_voice(buddy), colour_of_team(team::number(unit::team(buddy))));
+    unit_boast(c, attacker, (u16)(colour_of_team(team::number(unit::team(buddy)))));
 }
 
 void cry_out(CPU* c, u32 buddy) { call_game(c, ROUTINE_CRY_OUT, buddy, unit::attack_voice(buddy)); }
@@ -289,14 +283,14 @@ void hit_by_someone(CPU* c, u32 buddy, u32 owner, u32 shot) {
 // the game forgets those here, where in other places it does not.
 void frighten(CPU* c, u32 buddy, u32 owner) {
     const u32 its_mind = buddy + unit::MIND;
-    call_game(c, ROUTINE_SET_ATTITUDE, its_mind, SCARED_ATTITUDE, SCARED_ATTITUDE_STEPS);
+    ai::enter_state(its_mind, SCARED_ATTITUDE, SCARED_ATTITUDE_STEPS);
     call_game(c, ROUTINE_FEAR, its_mind, owner);
     unit::scared_steps.set(buddy, SCARED_STEPS);
     if (unit::carries(buddy)) {
         fling_carried(c, buddy, LET_FLY_SPEED, LET_FLY_UPWARDS);
         unit::carries.set(buddy, 0);
     }
-    if (unit::in_hand(buddy)) call_game(c, ROUTINE_LET_WEAPON_GO, buddy, 0);
+    if (unit::in_hand(buddy)) bodies::drop_weapon(c, buddy, false);
 }
 
 // Hit on its way into the battle, it is in it at once
@@ -313,7 +307,7 @@ void hit_by_shot(CPU* c, u32 buddy, u32 shot) {
     if (owner) hit_by_someone(c, buddy, owner, shot);
     const bool is_blow = call_own(c, shot, own_routine::IS_BLOW) != 0;
     if (!is_blow && shot_type::flags(shot::type(shot)) & shot_type::FRIGHTENS) frighten(c, buddy, owner);
-    else if (is_blow && owner && call_own(c, owner, own_routine::SORT) == SORT_BUDDY) call_game(c, ROUTINE_STEAL_WEAPON, buddy, owner);
+    else if (is_blow && owner && call_own(c, owner, own_routine::SORT) == SORT_BUDDY) unit_begin_robbery(buddy, owner);
     if (unit::state_flags(buddy) & unit::JUST_BORN) end_arrival(c, buddy);
 }
 
@@ -337,7 +331,7 @@ void let_go_when_dizzy(CPU* c, u32 buddy) {
 // The view of its team goes back to the unit it followed, with all its panels
 void give_view_back(CPU* c, u32 followed) {
     const u32 its_view = unit::view(followed);
-    call_game(c, ROUTINE_CLEAR_VIEW, its_view);
+    view_ours::set_mode_of_player(its_view);
     follow_in_view(c, its_view, followed);
 }
 

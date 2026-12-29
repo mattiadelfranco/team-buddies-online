@@ -7,7 +7,6 @@
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_HEAL = ra(0x80075FD0u);            // (a thing, how much life it gets back)
 const u32 ROUTINE_NEW_MARK = ra(0x80084314u);        // () -> a free place for a mark on the screen, 0 none
 const u32 ROUTINE_SHOW_STAR = ra(0x8008DAC0u);       // (a mark, a unit, at what angle round its head)
 const u32 ROUTINE_SHOW_PAIN = ra(0x8008D1DCu);       // (a mark, a unit, which of the four round its head, how much of it)
@@ -109,7 +108,7 @@ void unit_life_step(CPU* c, u32 buddy) {
     const s32 recovery = own_recovery(unit_type::number(unit::type(buddy)));
     unit::life_to_come.set(buddy, (s16)(unit::life_to_come(buddy) + recovery));
     while (unit::life_to_come(buddy) > LIFE_UNIT) {
-        call_game(c, ROUTINE_HEAL, buddy, 1);
+        bodies::heal(buddy, 1);
         unit::life_to_come.set(buddy, (s16)(unit::life_to_come(buddy) - LIFE_UNIT));
     }
     while (unit::life_to_come(buddy) < -LIFE_UNIT) {

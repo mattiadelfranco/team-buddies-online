@@ -35,7 +35,6 @@ constexpr s16 TOY_SPEED = 64, TOY_JET_PACK = 69, TOY_ROCKET_BOOTS = 70, TOY_PHRE
 // ---------------------------------------------------------------- the game's routines and tables used here
 const u32 ROUTINE_GROUND_AT = ra(0x800AC6C4u); // (-> a place) -> the kind of ground there, with flags above it
 
-
 s32 steered_angle(u32 buddy) {
     const u32 angle = maths::angle_of(unit::walk_x(buddy), unit::walk_z(buddy));
     return (s32)angle & ANGLE_MASK;
@@ -121,40 +120,18 @@ void find_footing_in_air(CPU* c, u32 buddy) {
     take_footing(buddy, row);
 }
 
-// ---------------------------------------------------------------- the routines
-// ENG 800546F8 (unit) -> 1 if it carries a crate
-u32 unit_carries(CPU* c) {
-    const u32 buddy = c->r[4];
+// It carries a crate
+bool unit_carries(u32 buddy) {
     return unit::carries(buddy) != 0;
 }
 
-// ENG 80054704 (unit) -> top_speed_of
-u32 unit_top_speed(CPU* c) {
-    const u32 buddy = c->r[4];
-    return top_speed_of(buddy);
-}
-
-// ENG 800574C4 (unit)
-void unit_footing_on_ground(CPU* c) {
-    const u32 buddy = c->r[4];
-    find_footing_on_ground(c, buddy);
-}
-
-// ENG 800575D8 (unit)
-void unit_footing_in_air(CPU* c) {
-    const u32 buddy = c->r[4];
-    find_footing_in_air(c, buddy);
-}
-
-// ENG 8005AFAC (unit): nobody steers it, so nothing pushes it
-void unit_no_push(CPU* c) {
-    const u32 buddy = c->r[4];
+// Nobody steers it, so nothing pushes it
+void unit_no_push(u32 buddy) {
     unit::push.set(buddy, 0);
 }
 
-// ENG 8005AFB4 (unit) -> 0x8000: it jumps, straight up from level ground, away from a slope it is sliding down
-u32 unit_jump(CPU* c) {
-    const u32 buddy = c->r[4];
+// It jumps -> 0x8000, straight up from level ground, away from a slope it is sliding down
+u32 unit_jump(u32 buddy) {
     const s32 jump = unit_type::jump(unit::type(buddy));
     if (unit::state_flags(buddy) & unit::SLIDING) {   // up is negative, a jump too: hence the minus
         unit::thrown_x.set(buddy, unit::thrown_x(buddy) - (u32)(product(unit::slope_x(buddy), jump) >> 6));
@@ -168,26 +145,16 @@ u32 unit_jump(CPU* c) {
     return 0x8000;
 }
 
-// ENG 80064658 (a unit of the teams) -> the same: it jumps as any unit does
-u32 unit_hop(CPU* c) {
-    return unit_jump(c);
-}
-
-// ENG 8005B074 (unit) -> its type's warmth_kept
-u32 unit_warmth_kept(CPU* c) {
-    const u32 buddy = c->r[4];
+u32 unit_warmth_kept(u32 buddy) {
     return unit_type::warmth_kept(unit::type(buddy));
 }
 
-// ENG 8005B088 (unit) -> its type's push
-u32 unit_type_push(CPU* c) {
-    const u32 buddy = c->r[4];
+u32 unit_type_push(u32 buddy) {
     return unit_type::push(unit::type(buddy));
 }
 
-// ENG 8005AD74 (unit): steered, it walks the way it is steered and turns to look there
-void unit_steer(CPU* c) {
-    const u32 buddy = c->r[4];
+// Steered, it walks the way it is steered and turns to look there
+void unit_steer(u32 buddy) {
     const s32 wanted = steered_angle(buddy);
     const s32 most = unit_type::turn(unit::type(buddy));
     unit::walk_angle.set(buddy, (u32)wanted);
@@ -199,12 +166,24 @@ void unit_steer(CPU* c) {
     else set_push(buddy);
 }
 
-// ENG 8005AEC0 (unit): steered while it aims, it walks that way and goes on looking where it did. The computer steers
+// Steered while it aims, it walks that way and goes on looking where it did. The computer steers
 // its units by where they look, a pad by the map.
-void unit_sidestep(CPU* c) {
-    const u32 buddy = c->r[4];
+void unit_sidestep(u32 buddy) {
     s32 angle = steered_angle(buddy);
     if (unit::control(buddy) == unit::BY_COMPUTER) angle = (unit::facing(buddy) + angle) & ANGLE_MASK;
     unit::walk_angle.set(buddy, (u32)angle);
     set_push(buddy);
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+u32 unit_carries(CPU* c) { return unit_carries(c->r[4]); }   // ENG 800546F8
+void unit_no_push(CPU* c) { unit_no_push(c->r[4]); }   // ENG 8005AFAC
+u32 unit_jump(CPU* c) { return unit_jump(c->r[4]); }   // ENG 8005AFB4
+u32 unit_warmth_kept(CPU* c) { return unit_warmth_kept(c->r[4]); }   // ENG 8005B074
+u32 unit_type_push(CPU* c) { return unit_type_push(c->r[4]); }   // ENG 8005B088
+void unit_steer(CPU* c) { unit_steer(c->r[4]); }   // ENG 8005AD74
+void unit_sidestep(CPU* c) { unit_sidestep(c->r[4]); }   // ENG 8005AEC0
+u32 unit_top_speed(CPU* c) { return top_speed_of(c->r[4]); }   // ENG 80054704
+void unit_footing_on_ground(CPU* c) { find_footing_on_ground(c, c->r[4]); }   // ENG 800574C4
+void unit_footing_in_air(CPU* c) { find_footing_in_air(c, c->r[4]); }   // ENG 800575D8
+u32 unit_hop(CPU* c) { return unit_jump(c); }   // ENG 80064658, the same of a unit of the teams

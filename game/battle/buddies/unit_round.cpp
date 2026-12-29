@@ -8,7 +8,14 @@
 #include "game/battle/input/input_routines.h"
 #include "game/battle/sounds/battle_sounds.h"
 #include "game/battle/memory/game_records.h"
+#include "game/battle/memory/stack_room.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/ai/minds.h"
+#include "game/battle/camera/view_camera.h"
+#include "game/battle/map/ground.h"
+#include "game/battle/physics/bodies.h"
+#include "game/battle/vehicles/vehicles.h"
+#include "game/battle/weapons/weapons.h"
 #include "units.h"
 #include <algorithm>
 #include <cstdlib>
@@ -17,35 +24,10 @@
 namespace {
 
 // ---------------------------------------------------------------- the game's routines and places used here
-const u32 ROUTINE_CARRIES = ra(0x800546F8u);        // (unit) -> 1 if it carries a crate
-const u32 ROUTINE_SET_CAMERA = ra(0x800A0AA0u);      // (a view): its camera's distance, on foot or in a vehicle
-const u32 ROUTINE_DROP_PRIZE = ra(0x80076188u);      // (a unit that is gone): what it leaves behind, if it is one that does
 const u32 ROUTINE_LIFE_STEP = ra(0x8005DA30u), ROUTINE_DIZZY_STEP = ra(0x8005D1ECu), ROUTINE_THROWN_STEP = ra(0x8005E2FCu); // (unit)
-const u32 ROUTINE_LOOK_WHILE_WAITING = ra(0x800548ACu);   // (unit)
-const u32 ROUTINE_EFFECT_STEP = ra(0x80077B48u);     // (thing): one step of its teleport, or of its becoming invisible
 const u32 ROUTINE_GROUND_NORMAL = ra(0x800A9794u);   // (x, z, -> where to)
-const u32 ROUTINE_TOO_STEEP = ra(0x800A9858u);       // (x, z) -> 1 if no one can stand there
-const u32 ROUTINE_FLASH_STEP = ra(0x800768A0u);      // (thing): one step of its flash after a hit
 const u32 ROUTINE_NEW_MARK = ra(0x80084314u);        // () -> a free place for something small that is drawn, 0 none
 const u32 ROUTINE_COLD = ra(0x8008D4ACu);            // (that place, a unit): cold comes off it
-const u32 ROUTINE_THINK = ra(0x800CCACCu);           // (a mind, -> what its unit is told to do)
-const u32 ROUTINE_ADD_AMMUNITION = ra(0x80077BD4u);  // (thing, how much)
-const u32 ROUTINE_HEAL = ra(0x80075FD0u);            // (thing, how much)
-const u32 ROUTINE_READ_PAD = ra(0x8009FDC8u);        // (a view, -> where to): the pad of its player, as what its unit is told to do
-const u32 ROUTINE_PICK_TARGET = ra(0x8005A390u), ROUTINE_LOOK_FOR_SEAT = ra(0x80057690u);   // (unit)
-const u32 ROUTINE_LOOK_ABOUT = ra(0x80054F40u);      // (unit, its camera, buttons just pressed, buttons held)
-const u32 ROUTINE_WEAPON_READY = ra(0x80105A04u);    // (what is in a hand) -> not 0: it could shoot now
-const u32 ROUTINE_SHOOT = ra(0x80077E74u);           // (unit): what it has in its hands is to fire, and it is no more invisible
-const u32 ROUTINE_RELEASE_VEHICLE = ra(0x800F4DDCu); // (vehicle, unit): if it is the unit at its gun, that stops shooting
-const u32 ROUTINE_GET_IN = ra(0x80057CC0u);          // (unit, vehicle, seat)
-const u32 ROUTINE_GET_OUT = ra(0x80057D94u);         // (unit)
-const u32 ROUTINE_TAUNT = ra(0x8005EAC8u);           // (unit): it says something to the others
-const u32 ROUTINE_FACE_TARGET = ra(0x8005AA00u);     // (unit)
-const u32 ROUTINE_SWOLLEN_STEP = ra(0x800552BCu);    // (unit): one step of being pumped up
-const u32 ROUTINE_STEP = ra(0x80056AB4u);            // (unit)
-const u32 ROUTINE_SNEAK_STEP = ra(0x80077AACu);      // (unit): one that can make itself invisible does, after a while
-const u32 ROUTINE_ASK_MOVES = ra(0x8005DB3Cu);       // (unit, moves)
-const u32 ROUTINE_ANIMATE = ra(0x8005C614u);         // (unit)
 const u32 ROUTINE_HEIGHT_UNDER = ra(0x800AB6B0u);    // (-> a place) -> the ground's height there
 const u32 ROUTINE_ZONES_AT = ra(0x800EC824u);        // (-> a place, -> where to list them) -> how many of the rules' zones it is in
 const u32 ROUTINE_COUNT_IN_ZONE = ra(0x800EC964u);   // (a zone's sensor, unit)
@@ -73,7 +55,6 @@ constexpr s16 WHOLE = 4096;
 constexpr u32 ORDERS = 576;                          // where in a unit what it is told to do begins
 
 bool on_foot(u32 buddy) { return !unit::vehicle(buddy); }
-bool carries_something(CPU* c, u32 buddy) { return call_game(c, ROUTINE_CARRIES, buddy) != 0; }
 
 void add_state(u32 buddy, u16 flag) { unit::state.set(buddy, unit::state(buddy) | flag); }
 void drop_state(u32 buddy, u16 flag) { unit::state.set(buddy, unit::state(buddy) & (u16)~flag); }
@@ -100,35 +81,35 @@ void tell_toy(CPU* c, u32 buddy) {
     }
 }
 
-void take_along_sound_and_camera(CPU* c, u32 buddy) {
+void take_along_sound_and_camera(u32 buddy) {
     if (const u32 sound = unit::long_sound(buddy)) sounds::move(sound, buddy + unit::POSITION);
     const u32 its_view = unit::view(buddy);
-    if (its_view && camera::mode(view::camera(its_view)) != camera::LOOKS_AT_FACE) call_game(c, ROUTINE_SET_CAMERA, its_view);
+    if (its_view && camera::mode(view::camera(its_view)) != camera::LOOKS_AT_FACE) view_ours::set_mode_of_player(its_view);
 }
 
 void die_a_step(CPU* c, u32 buddy) {
     if (!(unit::state_flags(buddy) & unit::DYING) || unit::effect_flags(buddy) & unit::TELEPORTS) return;
     call_own(c, buddy, own_routine::DYING_STEP);
     unit::colour.set(buddy, (u16)team::colour(unit::team(buddy)));
-    if (unit::state_flags(buddy) & unit::REMOVED) call_game(c, ROUTINE_DROP_PRIZE, buddy);
+    if (unit::state_flags(buddy) & unit::REMOVED) bodies::drop_bell(c, buddy);
 }
 
 // All that a unit does while it is on its way by the teleport
 void teleport_a_step(CPU* c, u32 buddy) {
     unit::body_flags.set(buddy, unit::body_flags(buddy) & ~(unit::MOVED | unit::TURNED | unit::ON_THING));
-    call_game(c, ROUTINE_EFFECT_STEP, buddy);
-    if (carries_something(c, buddy)) call_own(c, buddy, own_routine::HOLD_LOAD);
+    bodies::step_unit_or_vehicle(c, buddy);
+    if (unit_carries(buddy)) call_own(c, buddy, own_routine::HOLD_LOAD);
 }
 
-bool stands_too_steep(CPU* c, u32 buddy) {
-    return call_game(c, ROUTINE_TOO_STEEP, (u32)(s32)unit::x(buddy), (u32)(s32)unit::z(buddy)) && !unit::stands_on(buddy) &&
+bool stands_too_steep(u32 buddy) {
+    return terrain::is_too_steep(unit::x(buddy), unit::z(buddy)) && !unit::stands_on(buddy) &&
            !(unit::body_flags(buddy) & (unit::IN_AIR | unit::JUMPED)) && unit_type::number(unit::type(buddy)) != WALKER;
 }
 
 // A slow unit whose player does not steer it stands, on each axis by itself; not one on a slope too steep
 void slide_or_stand(CPU* c, u32 buddy) {
-    call_game(c, ROUTINE_GROUND_NORMAL, (u32)(s32)unit::x(buddy), (u32)(s32)unit::z(buddy), unit::slope_x.at(buddy));
-    if (stands_too_steep(c, buddy)) {
+    call_game(c, ROUTINE_GROUND_NORMAL, unit::x(buddy), unit::z(buddy), unit::slope_x.at(buddy));
+    if (stands_too_steep(buddy)) {
         const bool spared = setup::cheats(SETUP) & setup::NO_SLIDING && unit::control(buddy) == unit::BY_PLAYER;
         if (spared) drop_flag(buddy, unit::SLIDING);
         else add_flag(buddy, unit::SLIDING);
@@ -144,7 +125,7 @@ void suffer_a_step(CPU* c, u32 buddy) {
         unit::hurt_shown.set(buddy, steps - 1);
         call_own(c, buddy, own_routine::HURT_STEP);
     }
-    call_game(c, ROUTINE_FLASH_STEP, buddy);
+    bodies::step_flash(buddy);
     if (!(unit::body_flags(buddy) & unit::IN_ICE)) return;
     unit::ice_steps.set(buddy, unit::ice_steps(buddy) + 1);
     if (unit::ice_steps(buddy) < STEPS_TO_COLD) return;
@@ -153,12 +134,12 @@ void suffer_a_step(CPU* c, u32 buddy) {
 }
 
 // ---------------------------------------------------------------- what it is told to do
-void use_cheats(CPU* c, u32 buddy) {
-    if (setup::cheats(SETUP) & setup::FULL_AMMUNITION) call_game(c, ROUTINE_ADD_AMMUNITION, buddy, PLENTY);
-    if (setup::cheats(SETUP) & setup::ALWAYS_HEALTHY) call_game(c, ROUTINE_HEAL, buddy, PLENTY);
+void use_cheats(u32 buddy) {
+    if (setup::cheats(SETUP) & setup::FULL_AMMUNITION) bodies::add_ammunition(buddy, PLENTY);
+    if (setup::cheats(SETUP) & setup::ALWAYS_HEALTHY) bodies::heal(buddy, PLENTY);
     if (!(setup::cheats(SETUP) & setup::BASE_UNHURT) || !unit::team(buddy)) return;
     const u32 its_pad = team::pad(unit::team(buddy)), base = its_pad ? pad::base_thing(its_pad) : 0;
-    if (base) call_game(c, ROUTINE_HEAL, base, PLENTY);
+    if (base) bodies::heal(base, PLENTY);
 }
 
 struct Buttons { u16 held, pressed; };
@@ -166,10 +147,10 @@ struct Buttons { u16 held, pressed; };
 // Its mind first, then its player's pad, which has the last word
 Buttons take_orders(CPU* c, u32 buddy) {
     unit::buttons_pressed.set(buddy, (u16)~unit::buttons_held(buddy));   // those not held before, and below held now
-    if (!(unit::state_flags(buddy) & unit::HELPLESS)) call_game(c, ROUTINE_THINK, buddy + unit::MIND, buddy + ORDERS);
+    if (!(unit::state_flags(buddy) & unit::HELPLESS)) ai::think(c, buddy + unit::MIND);
     if (unit::control(buddy) == unit::BY_PLAYER && unit::view(buddy) && !(unit::state_flags(buddy) & unit::GONE)) {
-        use_cheats(c, buddy);
-        call_game(c, ROUTINE_READ_PAD, unit::view(buddy), buddy + ORDERS);
+        use_cheats(buddy);
+        view_ours::read_controller(c, unit::view(buddy), buddy + ORDERS);
         buddy_pick_unit(buddy);                      // the port's click on a Buddy's bar (buddy_pick.cpp)
         mouse_aim_unit(buddy);                       // and its aiming with the mouse (battle_mouse.cpp)
     }
@@ -187,12 +168,12 @@ void end_look_ahead(u32 buddy, Buttons& buttons) {
 
 void look_around(CPU* c, u32 buddy, const Buttons& buttons) {
     const bool holds_on = buttons.held & unit::KEEP_FACING && unit::target(buddy) && !(unit::state(buddy) & unit::FACES_FREELY);
-    if (!holds_on && unit::control(buddy) == unit::BY_PLAYER) call_game(c, ROUTINE_PICK_TARGET, buddy);
+    if (!holds_on && unit::control(buddy) == unit::BY_PLAYER) unit_pick_target(c, buddy);
     if (buttons.pressed & unit::NEXT_BUDDY) view::wants_next.set(unit::view(buddy), 1);
-    if (on_foot(buddy) && unit_type::number(unit::type(buddy)) != WALKER) call_game(c, ROUTINE_LOOK_FOR_SEAT, buddy);
+    if (on_foot(buddy) && unit_type::number(unit::type(buddy)) != WALKER) unit_look_for_seat(c, buddy);
     const u32 its_view = unit::view(buddy), its_camera = its_view ? view::camera(its_view) : 0;
     if (!its_camera) return;
-    call_game(c, ROUTINE_LOOK_ABOUT, buddy, its_camera, buttons.pressed, buttons.held);
+    unit_look_about(buddy, its_camera, buttons.pressed, buttons.held);
 }
 
 // ---------------------------------------------------------------- its buttons
@@ -210,14 +191,10 @@ u16 press_fire(CPU* c, u32 buddy, const Buttons& buttons, u16 moves) {
         unit::not_hit_steps.set(buddy, 0);
         return moves;
     }
-    constexpr u32 ROOM = 8;
-    c->r[29] -= ROOM;
-    const u32 place = c->r[29];
-    mem_write16(place, moves);
-    unit_press_fire(c, buddy, place);
-    moves = mem_read16(place);
-    c->r[29] += ROOM;
-    return moves;
+    const StackRoom place(c, 8);
+    mem_write16(place.address(), moves);
+    unit_press_fire(c, buddy, place.address());
+    return mem_read16(place.address());
 }
 
 // A weapon whose shot waits for its move is not fired again before that is over
@@ -233,9 +210,9 @@ bool is_to_shoot(u32 buddy) {
 }
 
 u16 shoot(CPU* c, u32 buddy) {
-    if (unit::state_flags(buddy) & unit::LOOKS_ABOUT || !call_game(c, ROUTINE_WEAPON_READY, unit::in_hand(buddy)) ||
+    if (unit::state_flags(buddy) & unit::LOOKS_ABOUT || !weapons::may_fire(c, unit::in_hand(buddy)) ||
         unit::held_by(buddy)) return 0;
-    call_game(c, ROUTINE_SHOOT, buddy);
+    bodies::fire(c, buddy);
     return activity::SHOOT;
 }
 
@@ -258,9 +235,9 @@ u16 hold_fire(CPU* c, u32 buddy) {
     return is_to_shoot(buddy) ? shoot(c, buddy) : strike(c, buddy);
 }
 
-void let_go_of_fire(CPU* c, u32 buddy) {
+void let_go_of_fire(u32 buddy) {
     if (const u32 the_vehicle = unit::vehicle(buddy)) {
-        call_game(c, ROUTINE_RELEASE_VEHICLE, the_vehicle, buddy);
+        vehicles_ours::stop_shooting(the_vehicle, buddy);
         return;
     }
     drop_state(buddy, unit::PRESS_USED);
@@ -275,9 +252,9 @@ u16 act_with_free_hands(CPU* c, u32 buddy) {
     }
     const u32 near = unit::near_vehicle(buddy);
     if (near && !(unit::body_flags(buddy) & OUT_OF_CONTROL)) {
-        call_game(c, ROUTINE_GET_IN, buddy, near, (u32)(s32)unit::near_seat(buddy));
+        unit_get_in(c, buddy, near, (u32)(s32)unit::near_seat(buddy));
     } else if (setup::versus(SETUP)) {
-        call_game(c, ROUTINE_TAUNT, buddy);
+        unit_taunt(c, buddy);
     }
     return 0;
 }
@@ -286,10 +263,10 @@ u16 act_with_free_hands(CPU* c, u32 buddy) {
 u16 act(CPU* c, u32 buddy, const Buttons& buttons) {
     if (!(buttons.pressed & unit::ACT_BUTTONS) || unit::body_flags(buddy) & unit::PLANTED) return 0;
     if (!on_foot(buddy)) {
-        call_game(c, ROUTINE_GET_OUT, buddy);
+        unit_get_out(c, buddy);
         return 0;
     }
-    const bool carries = carries_something(c, buddy);
+    const bool carries = unit_carries(buddy);
     if (unit::grabbed(buddy)) return (u16)call_own(c, buddy, own_routine::BLOW);
     if (!carries) return act_with_free_hands(c, buddy);
     const u32 carried = unit::carries(buddy);
@@ -312,7 +289,7 @@ u16 walk_aside(CPU* c, u32 buddy) {
     const u32 to_left = ((u32)unit::facing(buddy) - unit::walk_angle(buddy)) & ANGLE_MASK;
     if (to_left >= ASIDE && to_left < ASIDE_ENDS) return activity::TO_LEFT;
     if (to_left >= HALF_TURN + ASIDE && to_left < HALF_TURN + ASIDE_ENDS) return activity::TO_RIGHT;
-    if (carries_something(c, buddy)) return activity::RUN_LADEN;
+    if (unit_carries(buddy)) return activity::RUN_LADEN;
     // An original defect: a hair to its left this is nearly a whole turn, and it is shown walking backwards. The mouse's
     // aim, which often is there, puts that right for itself
     const u32 to_right = mouse_aim_step(buddy, ((u32)unit::walk_angle(buddy) - unit::facing(buddy)) & ANGLE_MASK);
@@ -321,7 +298,7 @@ u16 walk_aside(CPU* c, u32 buddy) {
 
 u16 walk_ahead(CPU* c, u32 buddy) {
     u16 move = 0;
-    if (!(unit::effect_flags(buddy) & unit::KEEP_PUSH)) move = carries_something(c, buddy) ? activity::RUN_LADEN : activity::RUN;
+    if (!(unit::effect_flags(buddy) & unit::KEEP_PUSH)) move = unit_carries(buddy) ? activity::RUN_LADEN : activity::RUN;
     call_own(c, buddy, own_routine::STEER);
     return move;
 }
@@ -330,11 +307,11 @@ u16 walk(CPU* c, u32 buddy, const Buttons& buttons, u16 moves) {
     if (unit::body_flags(buddy) & OUT_OF_CONTROL || !on_foot(buddy) || unit::state_flags(buddy) & unit::CAUGHT ||
         unit::swollen(buddy)) return 0;
     const bool keeps_facing = buttons.held & unit::KEEP_FACING;
-    if (keeps_facing && !(unit::state(buddy) & unit::FACES_FREELY)) call_game(c, ROUTINE_FACE_TARGET, buddy);
+    if (keeps_facing && !(unit::state(buddy) & unit::FACES_FREELY)) unit_face_target(buddy);
     if (is_steered(buddy)) return keeps_facing ? walk_aside(c, buddy) : walk_ahead(c, buddy);
     call_own(c, buddy, own_routine::NO_PUSH);
     const bool shows_load = !moves || (keeps_facing && unit::grabbed(buddy));
-    return carries_something(c, buddy) && shows_load ? activity::STAND_LADEN : 0;
+    return unit_carries(buddy) && shows_load ? activity::STAND_LADEN : 0;
 }
 
 // ---------------------------------------------------------------- its step
@@ -352,11 +329,11 @@ void step(CPU* c, u32 buddy, bool fires) {
     mem_write32(buddy + unit::LAST_PLACE, mem_read32(buddy + unit::POSITION));
     mem_write32(buddy + unit::LAST_PLACE + 4, mem_read32(buddy + unit::POSITION + 4));
     blink(buddy);
-    if (unit::swollen(buddy)) call_game(c, ROUTINE_SWOLLEN_STEP, buddy);
+    if (unit::swollen(buddy)) unit_swollen_step(c, buddy);
     if (on_foot(buddy) && !(unit::state_flags(buddy) & unit::CAUGHT) && !(unit::body_flags(buddy) & unit::PLANTED))
-        call_game(c, ROUTINE_STEP, buddy);
-    if (unit_type::sneaks(unit::type(buddy)) && !fires) call_game(c, ROUTINE_SNEAK_STEP, buddy);
-    call_game(c, ROUTINE_EFFECT_STEP, buddy);
+        unit_step(c, buddy);
+    if (unit_type::sneaks(unit::type(buddy)) && !fires) bodies::fade_away(buddy);
+    bodies::step_unit_or_vehicle(c, buddy);
     if (!on_foot(buddy)) return;
     if (unit::ground(buddy) != LAVA) drop_flag(buddy, unit::IN_LAVA);
     if (!unit::stands_on(buddy) && unit::ground(buddy)) unit_feel_ground(c, buddy);
@@ -366,10 +343,10 @@ void step(CPU* c, u32 buddy, bool fires) {
 void move_body(CPU* c, u32 buddy, u16 moves, u16 held) {
     if (unit::body_flags(buddy) & unit::PLANTED) return;
     if (unit::state_flags(buddy) & unit::HELPLESS) moves = 0;
-    call_game(c, ROUTINE_ASK_MOVES, buddy, moves);
-    call_game(c, ROUTINE_ANIMATE, buddy);
+    unit_ask_moves(buddy, moves);
+    unit_animate(c, buddy);
     held &= (u16)mouse_aim_pose(buddy);
-    if (carries_something(c, buddy)) {
+    if (unit_carries(buddy)) {
         call_own(c, buddy, own_routine::HOLD_LOAD);
         if (const u32 target = unit::target(buddy)) {
             lists::watch_once_less(buddy, target);
@@ -444,12 +421,10 @@ void shape_picture(CPU* c, u32 buddy) {
 // The zones of the match's rules it is in, the last first. The game has room to list two; from the third on they are
 // listed in the port's own place
 void count_in_zones(CPU* c, u32 buddy) {
-    constexpr u32 ROOM = 2 * 4;
-    c->r[29] -= ROOM;
-    const u32 zones = c->r[29];
+    const StackRoom room(c, 2 * 4);
+    const u32 zones = room.address();
     for (u32 left = call_game(c, ROUTINE_ZONES_AT, buddy + unit::POSITION, zones) & 0xFFFF; left; left--)
         call_game(c, ROUTINE_COUNT_IN_ZONE, mem_read32(zone_here_place(zones, (left - 1) * 4)), buddy);
-    c->r[29] += ROOM;
 }
 
 // ---------------------------------------------------------------- the whole of it
@@ -457,7 +432,7 @@ u16 use_buttons(CPU* c, u32 buddy, const Buttons& buttons) {
     u16 moves = jump(c, buddy, buttons);
     moves = press_fire(c, buddy, buttons, moves);
     if (buttons.held & unit::FIRE_BUTTON && !(unit::body_flags(buddy) & unit::PLANTED)) moves |= hold_fire(c, buddy);
-    else let_go_of_fire(c, buddy);
+    else let_go_of_fire(buddy);
     moves |= act(c, buddy, buttons);
     note_free_facing(buddy, buttons);
     return moves;
@@ -465,7 +440,7 @@ u16 use_buttons(CPU* c, u32 buddy, const Buttons& buttons) {
 
 void one_round(CPU* c, u32 buddy) {
     tell_toy(c, buddy);
-    take_along_sound_and_camera(c, buddy);
+    take_along_sound_and_camera(buddy);
     if (!on_foot(buddy) && vehicle::off_map(unit::vehicle(buddy))) return sit_straight(buddy);
 
     const u32 body = unit::body_flags(buddy);
@@ -474,7 +449,7 @@ void one_round(CPU* c, u32 buddy) {
     die_a_step(c, buddy);
     for (const u32 routine : {ROUTINE_LIFE_STEP, ROUTINE_DIZZY_STEP, ROUTINE_THROWN_STEP}) call_game(c, routine, buddy);
     if (mem_read32(BATTLE_WAITS)) {
-        call_game(c, ROUTINE_LOOK_WHILE_WAITING, buddy);
+        unit_look_while_waiting(c, buddy);
         return;
     }
     if (unit::effect_flags(buddy) & unit::TELEPORTS) return teleport_a_step(c, buddy);
@@ -498,9 +473,11 @@ void one_round(CPU* c, u32 buddy) {
 
 }  // namespace
 
-// ---------------------------------------------------------------- the routine
-// ENG 80055600 (unit): all it does in one step of the rules, except for what it bumps into (ENG 8005F4E8, which calls this)
-void unit_round(CPU* c) {
-    one_round(c, c->r[4]);
+// All it does in one step of the rules, except for what it bumps into (unit_turn, which calls this)
+void unit_round(CPU* c, u32 buddy) {
+    one_round(c, buddy);
     mouse_aim_unit_end(c);                           // a routine of ours has to do itself what the port hooks to its end
 }
+
+// ---------------------------------------------------------------- still called by their addresses
+void unit_round(CPU* c) { unit_round(c, c->r[4]); }   // ENG 80055600
