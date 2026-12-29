@@ -4,6 +4,7 @@
 //
 // Each routine here stands for one of the game's (recomp/lists.inc) and leaves the same memory.
 #include "game/battle/memory/battle_storage.h"
+#include "game/data/disc_files.h"
 #include "game/battle/memory/lists.h"
 #include "game/recompiled/region.h"
 
@@ -20,9 +21,6 @@ const u32 OPTIONS = ra(0x8004A9C4u);               // namespace options
 u32 toy_at(u32 number) { return mem_read32(TOYS) + number * toy::SIZE; }
 
 // ---------------------------------------------------------------- the names
-const u32 ROUTINE_LOAD_FILE = ra(0x8003D234u);     // (which of the disc's files, at which end of the memory) -> where it will be
-const u32 ROUTINE_END_LOADING = ra(0x8003D084u);   // (): waits until it is there
-const u32 ROUTINE_FILE_SIZE = ra(0x8003CFC0u);     // (which of the disc's files) -> its bytes
 const u32 ROUTINE_VEHICLE_TYPE = ra(0x800F5D58u);  // (a vehicle's number) -> its type, 0: no vehicle of the battle is one
 const u32 ROUTINE_PLACE_IN_BATTLE = ra(0x800EA4DCu);   // (toy::kind, toy::number) -> which of the battle's toys it is, or NOT_IN_BATTLE
 constexpr u32 NOT_IN_BATTLE = ~0u;
@@ -77,9 +75,8 @@ void read_names(CPU* c) {
     u32 name = battle_storage::take(name_room);
     const battle_storage::ForAWhile memory;
     const u32 file = names_file();
-    u32 text = call_game(c, ROUTINE_LOAD_FILE, file, battle_storage::ABOVE);
-    call_game(c, ROUTINE_END_LOADING);
-    split_lines(text, call_game(c, ROUTINE_FILE_SIZE, file));
+    u32 text = load_disc_file(file, battle_storage::ABOVE);
+    split_lines(text, disc_file_size(file));
     for (u32 number = 0; number < mem_read32(TOY_COUNT); number++) {
         text = after_text(text);
         const u32 the_toy = toy_at(number);

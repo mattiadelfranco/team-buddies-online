@@ -9,6 +9,7 @@
 // Things do not say a model but what they are, as its kind (model_kind) and which one of that kind. A row for each kind
 // has the numbers of the models, and each model that is read is put there (lists_models.cpp).
 #include "battle_parts.h"
+#include "game/battle/match/loading_progress.h"
 #include "models.h"
 #include "types.h"
 
@@ -16,8 +17,6 @@ namespace battle_files {
 namespace {
 
 using types::shot_type_of, types::weapon_type_of;
-
-const u32 ROUTINE_GO_ON_WITH_BAR = ra(0x8003B19Cu);  // (how much further)
 
 // ---------------------------------------------------------------- the rows of the models
 const u32 MODELS = ra(0x800BE0E4u);                  // -> each model, by its number
@@ -122,9 +121,9 @@ u32 folder_of_unit(u32 type) {
 }
 
 template <class File> void read_file(CPU* c, u32 folder, File file) {
-    constexpr u32 PART_OF_BAR = 5;
-    each_part_on_disc(c, folder, [c, &file](const FilePart& part) { file.read(c, part); });
-    call_game(c, ROUTINE_GO_ON_WITH_BAR, PART_OF_BAR);
+    constexpr int POINTS = 5;
+    each_part_on_disc(folder, [c, &file](const FilePart& part) { file.read(c, part); });
+    loading::go_on(POINTS);
 }
 
 // ---------------------------------------------------------------- the toys

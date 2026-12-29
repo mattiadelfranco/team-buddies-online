@@ -32,6 +32,7 @@
 // no menu and no MENU button. The game goes on from there by itself or with CROSS, once it shows that prompt; a click
 // is that CROSS then. START still does nothing.
 #include "game/hud/hud_hd.h"
+#include "game/menus/loading_screen.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/region.h"
 #include <algorithm>
@@ -559,7 +560,7 @@ const FpsOverlay* online_pause_overlay(int window_w, int window_h) {
     s_win_w = window_w;
     s_win_h = window_h;
     const View v = view_now();
-    if (v.mode == M_NONE) return nullptr;
+    if (v.mode == M_NONE || (!v.open && loading_screen_is_on())) return nullptr;
     if (v == s_drawn && window_w == s_drawn_w && window_h == s_drawn_h) return &s_overlay;
     s_drawn = v;
     s_drawn_w = window_w;
