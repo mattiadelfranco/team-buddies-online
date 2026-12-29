@@ -56,11 +56,6 @@ void audio_output_open() {
     else plog("audio: unavailable (%s), running without sound\n", SDL_GetError());
 }
 
-void audio_output_close() {
-    if (s_stream) SDL_DestroyAudioStream(s_stream);
-    s_stream = nullptr;
-}
-
 int platform_audio_queued() { return s_stream ? SDL_GetAudioStreamQueued(s_stream) / FRAME_BYTES : 0; }
 
 void platform_audio_push(const s16* stereo, int frames) {

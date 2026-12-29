@@ -10,6 +10,7 @@
 // the pads in a battle), and the buddy's place in the team's list
 // in the four shape buttons. After netplay_sync every machine takes it off that player's pad and
 // carries it out at the same frame. It waits up to a second for the game to allow the change (thrown about, the 6 ticks).
+#include "game/battle/match/battle_program.h"
 #include "game/battle/memory/game_records.h"
 #include "game/platform/platform_common.h"
 #include "game/recompiled/rec.h"
@@ -48,7 +49,7 @@ BuddyPods s_pods;
 int s_hot = -1;
 
 bool in_battle() {
-    return mem_read32(BATTLE_STATE) == 1 && rec_loaded_overlays().find("GAME") != std::string::npos;
+    return mem_read32(BATTLE_STATE) == 1 && battle_is_loaded();
 }
 
 int pod_at(int x, int y) { // s_mx held; its index, -1 none

@@ -76,7 +76,7 @@ u32 step_flash(u32 one);                              // how many steps are left
 void forget_touched(u32 one, u32 other);              // other is no more: one may have bumped into it
 void drop_bell(CPU* c, u32 one);                      // in a battle for bells, one that is gone leaves the one it had, which flies off anywhere
 // The end of what a unit and a vehicle have in common: the weapon goes with them, and the thing they are (shots::FREE_ITS_PLACE)
-void end_armed_thing(CPU* c, u32 one, u32 flags);
+void end_armed_thing(CPU* c, u32 one);
 // It was thrown back from a place it cannot be in, and is on the ground again
 void end_launch(CPU* c, u32 one);
 // how it would go if it died now (unit::ENDING); one that is to go UNSEEN stays so

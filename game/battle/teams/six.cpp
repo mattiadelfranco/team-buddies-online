@@ -39,6 +39,7 @@
 // chase each other, TB_SIX_VIEW=0..5 or "cycle": the view shown, TB_SIX_LOG=1: where the players are,
 // TB_SIX_BUDDIES=n: a crate with a buddy for a team every n steps, TB_SIX_KILL=n: a unit of teams 1 to 3 dies every n steps.
 #include "game/console/custom_level_routines.h"
+#include "game/recompiled/game_call.h"
 #include "game/recompiled/rec.h"
 #include "game/recompiled/region.h"
 #include "game/console/psx.h"
@@ -70,7 +71,7 @@ const u32 FIRST_UNITS = PORT_RAM + 0xEA000, FIRST_UNITS_BYTES = 0x4000;   // lai
 const u32 LAST_CRATE_STEP = FIRST_UNITS + FIRST_UNITS_BYTES, LAST_KILL_STEP = LAST_CRATE_STEP + 4;
 const u32 OPTIONS = ra(0x8004A9C4u), OPTIONS6 = 0x8000B340u;   // a player: u32 +12 button layout, +28 vibration, u8 +80 +84 camera
 const u32 GROUND = ra(0x800BB3F4u), FRAMES = ra(0x800BB3FCu), ANIMS = ra(0x800BB400u), ANIM_COUNT = ra(0x800BB404u), PAD_FRAMES = 0x8000B400u;
-const u32 PADS = ra(0x8004A904u), PAD_STATUS = ra(0x8004A994u), PAD_FLAGS = ra(0x8004A98Cu);   // 16 bytes a pad; a byte a pad
+const u32 PADS = ra(0x8004A904u);   // 16 bytes a pad
 const u32 MATCH_STEP = ra(0x800BDF98u);   // how many steps of the battle there have been
 const u32 OBJECTS = ra(0x800BB40Cu), OBJECT_COUNT = ra(0x800BE000u), OBJECT_SIZE = 244, SECTIONS = ra(0x800BE004u), RECORDS = 0x8000C000u;
 const u32 HEIGHTS = ra(0x800BB3E4u);   // the ground's vertices: 65 x 65, 8 bytes each, s16 +0 height
@@ -303,8 +304,6 @@ int ground(int x, int z, const s16* hs = nullptr) {   // hs: heights of our own 
     const int p = h(i, j) * (512 - fx) + h(i + 1, j) * fx, q = h(i, j + 1) * (512 - fx) + h(i + 1, j + 1) * fx;
     return (p * (512 - fz) + q * fz) >> 18;
 }
-
-u64 s_match_at;   // the vblank after the last step of a match: the menus must not see the test pads
 
 u32 unit_of(int i) { return mem_read32(HUMANS + i * HUMAN_SIZE); }
 int ux(u32 u) { return (s16)mem_read16(u + 8); }
@@ -641,34 +640,19 @@ bool variant_ground() {
 }
 } // namespace
 
-// the level loader's own steps, run again on the new grids (generated code, looked up by address: a build of another
-// region has no function of these names, and never gets here since its recompiled code carries no hooks)
+// the level loader's own steps, run again on the new grids
 const u32 ENG_HEIGHT_BOUNDS = ra(0x800A7FBCu);   // the heights' bounds: a0, a1 = the 8 x 8 blocks' lowest and highest, a2 = the heights
 const u32 ENG_CELL_LIGHT = ra(0x800A74C0u);      // the light of the cells, from the heights and the tiles
 
 // ENG 800A5A88, loading a level: after the zone map (800A65BC). The heights, their bounds, the tiles, the animated cells
-// and the light (800A5AC8) are in already: change the grids, then work out the bounds and the light again. The CPU's
-// registers are as they were after, so the loader goes on as if nothing had happened.
+// and the light (800A5AC8) are in already: change the grids, then work out the bounds and the light again.
 void six_more_land(CPU* c) {
     const bool more = more_land_on() && make_more_land();
     if (more) ground_tiles();
     const bool var = variant_ground();   // after more land: the variant was laid out on the map with it
     if (!more && !var) return;
-    u32 r[32];
-    memcpy(r, c->r, sizeof r);
-    const u32 hi = c->hi, lo = c->lo;
-    c->r[4] = mem_read32(ra(0x800BB3ECu));
-    c->r[5] = mem_read32(ra(0x800BB3E8u));
-    c->r[6] = mem_read32(HEIGHTS);
-    const RecFn bounds = rec_lookup(ENG_HEIGHT_BOUNDS), light = rec_lookup(ENG_CELL_LIGHT);
-    if (!bounds || !light) { plog("six: the level loader's steps are not in this build\n"); memcpy(c->r, r, sizeof r); return; }
-    c->r[31] = ra(0x800A5A90u);
-    bounds(c);
-    c->r[31] = ra(0x800A5A90u);
-    light(c);
-    memcpy(c->r, r, sizeof r);
-    c->hi = hi;
-    c->lo = lo;
+    call_game(c, ENG_HEIGHT_BOUNDS, mem_read32(ra(0x800BB3ECu)), mem_read32(ra(0x800BB3E8u)), mem_read32(HEIGHTS));
+    call_game(c, ENG_CELL_LIGHT);
 }
 
 // ENG 800A5BC0, the level's objects: their count has been stored; the names of the models (32 bytes each) and the
@@ -781,23 +765,23 @@ void six_ground() {
     }
     plog("six: map variant: %d objects to the new ground\n", lifted);
 }
-// GAME 800E3214: the house (s4) and the flag pole (s6) the game found for base s3
-void six_house(CPU* c) {
-    const int k = c->r[19] < PAD_PLACES ? s_home_of[c->r[19]] : -1;
-    if (k >= 0) { c->r[20] = object(s_own_objects + k * 2); c->r[22] = object(s_own_objects + k * 2 + 1); }
-    else if (const MapVariant* v = variant(); v && c->r[19] < v->own && c->r[19] < 4) {   // the ones laid out for it
-        const s16* p = v->idx[c->r[19]];
-        if (p[0] >= 0 && p[0] < s_own_objects && p[1] >= 0 && p[1] < s_own_objects) { c->r[20] = object(p[0]); c->r[22] = object(p[1]); }
+// GAME 800E3214: the game has found a house and a flag pole for that base
+BaseThings six_house(u32 base, BaseThings found) {
+    const int k = base < PAD_PLACES ? s_home_of[base] : -1;
+    if (k >= 0) return {object(s_own_objects + k * 2), object(s_own_objects + k * 2 + 1)};
+    if (const MapVariant* v = variant(); v && base < v->own && base < 4) {   // the ones laid out for it
+        const s16* p = v->idx[base];
+        if (p[0] >= 0 && p[0] < s_own_objects && p[1] >= 0 && p[1] < s_own_objects) return {object(p[0]), object(p[1])};
     }
+    return found;
 }
 
-// GAME 800E2F58: the map's base list (s5) is replaced by a copy with a base for every team
-void six_bases(CPU* c) {
-    const u32 a = c->r[21];
-    const u32 n = mem_read32(a);
+// GAME 800E2F58
+u32 six_bases(u32 map_list) {
+    const u32 n = mem_read32(map_list);
     s16 p[PAD_PLACES][4] = {};
     for (u32 i = 0; i < n && i < PAD_PLACES; i++)
-        for (int k = 0; k < 4; k++) p[i][k] = (s16)mem_read16(a + 4 + i * 8 + k * 2);
+        for (int k = 0; k < 4; k++) p[i][k] = (s16)mem_read16(map_list + 4 + i * 8 + k * 2);
     Home h[HOMES];
     int houses = 0;
     const int known = homes(p[0][0], p[0][1], h, &houses);
@@ -847,8 +831,8 @@ void six_bases(CPU* c) {
         plog("six: base %u at %d,%d%s\n", i, p[i][0], p[i][1], i < n ? "" : " (added)");
         if (i >= n) { base_flat(p[i]); base_pad(i - n, p[0], p[i]); }
     }
-    c->r[21] = BASES;
     colours();
+    return BASES;
 }
 
 // GAME 800E2034: the level's crate drop zones (u16 count, then for each u32 n and n ground cells, u16, in pairs). On a
@@ -914,27 +898,24 @@ u32 six_zones(u32 list) {
     s_zones = (int)add; s_own_zones = (int)own; s_like = like;
     return ZONES;
 }
-// ENG 8006E050: the battle type's crate settings (a0 rows from row a1 of the table a2, a row for each of the level's
-// drop zones): the added zones get those of zone s_like
-void six_crates(CPU* c) {
-    if (!s_zones) return;
-    const u32 own = (u32)s_own_zones, from = c->r[6] + c->r[5] * CRATES_ROW;
-    if (c->r[4] != own) { plog("six: %u crate rows for %u drop zones\n", c->r[4], own); return; }
+// ENG 8006E050: the added zones get the rows of zone s_like
+CrateRows six_crate_rows(CrateRows of_map) {
+    if (!s_zones) return of_map;
+    const u32 own = (u32)s_own_zones, from = of_map.table + of_map.first * CRATES_ROW;
+    if (of_map.count != own) { plog("six: %u crate rows for %u drop zones\n", of_map.count, own); return of_map; }
     for (u32 k = 0; k < own + (u32)s_zones; k++)
         for (u32 b = 0; b < CRATES_ROW; b += 4)
             mem_write32(CRATES + k * CRATES_ROW + b, mem_read32(from + (k < own ? k : (u32)s_like) * CRATES_ROW + b));
-    c->r[4] = own + (u32)s_zones; c->r[5] = 0; c->r[6] = CRATES;
+    return {own + (u32)s_zones, 0, CRATES};
 }
 
 // ENG 8006E230: the teams' first units
-void six_before_spawn(CPU*) { mem_write16(CFG + 4, (u16)teams()); colours(); }
+void six_before_spawn() { mem_write16(CFG + 4, (u16)teams()); colours(); }
 
-// after the call at ENG 8006E274: the level's table of first units (s1; row s0 = one team count) is replaced by one
-// row with a slot for every team; teams the level has no slot for take the slots of the others in turn
-void six_spawn(CPU* c) {
-    const u32 a = c->r[17], row = c->r[16];
-    const u32 rows = mem_read32(a), n2 = mem_read32(a + 4);
-    const u32 re = a + 8 + row * 8, sl = a + 8 + rows * 8, rec = sl + n2 * 8;
+// after the call at ENG 8006E274. Teams the level has no slot for take the slots of the others in turn
+u32 six_first_units(u32 of_level, u32 row) {
+    const u32 rows = mem_read32(of_level), n2 = mem_read32(of_level + 4);
+    const u32 re = of_level + 8 + row * 8, sl = of_level + 8 + rows * 8, rec = sl + n2 * 8;
     const u32 have = mem_read32(re), idx = mem_read32(re + 4);
     const u32 t = teams();
     mem_write32(FIRST_UNITS, 1); mem_write32(FIRST_UNITS + 4, t);
@@ -948,14 +929,11 @@ void six_spawn(CPU* c) {
             for (u32 b = 0; b < 16; b += 4) mem_write32(nrec + (first + k) * 16 + b, mem_read32(rec + (f + k) * 16 + b));
         first += cnt;
     }
-    c->r[17] = FIRST_UNITS; c->r[16] = 0;
+    return FIRST_UNITS;
 }
 
-// ENG 8006EC10: the teams keep their order (the game's shuffle table knows four)
-void six_perm(CPU* c) { c->r[21] = 0; }
-
 // Online, every battle (2 to 6 players, every battle type): the teams get the bases in an order drawn for that battle.
-// ENG 8006EB4C gives team i base s5[i] (a byte each) when s5 is set and base i when not; the game itself sets s5 only
+// ENG 8006EB4C gives team i base order[i] (a byte each) when there is an order and base i when not; the game itself has one only
 // for a Death Match and battle type 3, from a table of 2 or 24 orders. The loop gives each base its team (team +216,
 // base +324), the colour of the base's pad (800A55BC), house and flag pole (base +312, +316); the first units, the
 // cameras and the crate drop zones go by the team's base from there on. Any of the bases can be drawn: in a battle of
@@ -965,12 +943,12 @@ void six_perm(CPU* c) { c->r[21] = 0; }
 // Windows, Linux and the Mac). Offline nothing here runs: the recompiled code calls it only while netplay_active().
 // A custom level with "starts": "fixed" (docs/TBMAP_FORMAT.md) has no draw, online or off: team n gets base n, so the
 // base its maker gave player 1 is player 1's and allies start where they were put. Offline that is the game's own order
-// (s5 = 0), in place of the one it drew.
+// (0), in place of the one it drew.
 // Test harness, hidden runs only (TB_HIDDEN): TB_BASES=<number> draws with that seed instead, TB_BASES=2,0,1 gives
 // team 1 base 2, team 2 base 0, team 3 base 1 (a different base for every team, else it is drawn as usual).
 namespace {
 const u32 TEAM_COUNT = ra(0x800BDFBCu);
-const u32 ORDER = 0x8000A1F0u;     // a byte for each of PAD_PLACES: team -> base, s5 of the loop
+const u32 ORDER = 0x8000A1F0u;     // a byte for each of PAD_PLACES: team -> base
 const u32 NO_HOUSE = 0x8000A100u;  // what the loop colours for a base without a house or a flag pole (+70, +72)
 u32 s_no_house;                    // the bases that got NO_HOUSE (bit a base), for bases_online_end
 
@@ -1005,19 +983,18 @@ bool forced(u32 bases, u32 teams, u8* order, u32* seed) {
 }
 } // namespace
 
-// ENG 8006EC18, before the loop over the teams (v1 = their count)
-void bases_online(CPU* c) {
+// ENG 8006EC18, before the loop over the teams
+u32 bases_online(u32 of_game) {
     const u32 bases = pads_in_battle(), teams = mem_read32(TEAM_COUNT);
     s_no_house = 0;
     const bool level_order = pack_fixed_starts();
     if (!netplay_active()) {   // only for level_order
-        c->r[21] = 0;
         plog("bases: %u teams, %u bases: the level's order\n", teams, bases);
-        return;
+        return 0;
     }
     if (bases < 2 || bases > PAD_PLACES || teams < 1 || teams > bases) {
         plog("bases: %u teams, %u bases: the game's own order\n", teams, bases);
-        return;
+        return of_game;
     }
     u8 order[PAD_PLACES];
     for (u32 i = 0; i < PAD_PLACES; i++) order[i] = (u8)i;
@@ -1032,7 +1009,6 @@ void bases_online(CPU* c) {
         }
     }
     for (u32 i = 0; i < PAD_PLACES; i++) mem_write8(ORDER + i, order[i]);
-    c->r[21] = ORDER;
     char s[320];
     int n = 0;
     for (u32 i = 0; i < teams && n < 280; i++) {
@@ -1043,10 +1019,11 @@ void bases_online(CPU* c) {
     }
     plog("bases: frame %u, %s %08X, %u of %u bases, team:base@x,z%s%s\n", netplay_frame(), level_order ? "the level's order" : fixed ? "TB_BASES" : "seed", seed,
          teams, bases, s, s_no_house ? " (some without a house)" : "");
+    return ORDER;
 }
 
 // ENG 8006ED48, after the loop: a base without a house or a flag pole has none again
-void bases_online_end(CPU*) {
+void bases_online_end() {
     for (u32 i = 0; i < PAD_PLACES; i++)
         if ((s_no_house >> i) & 1)
             for (const Field<u32>& thing : {pad::base_thing, pad::base_sign})
@@ -1055,7 +1032,7 @@ void bases_online_end(CPU*) {
 }
 
 // ENG 800A1FD4: the match's setup, before anything is built for it
-void six_humans(CPU*) {
+void six_humans() {
     if (one_player()) return;
     if (s_mixed) {   // the players, their views and the split screen as the menus set them
         mem_write16(CFG + 4, (u16)teams());
@@ -1070,23 +1047,21 @@ void six_humans(CPU*) {
 }
 
 // ENG 800A2758: which pad a player reads
-void six_pad_index(CPU*) {
+void six_pad_index() {
     if (mem_read16(CFG + 2) < 2 || s_mixed) return;
     for (int i = s_session ? 0 : 2; i < humans(); i++)   // a session: player n has pad slot n (both multitaps)
         mem_write32(HUMANS + i * HUMAN_SIZE + 12, (mem_read32(HUMANS + i * HUMAN_SIZE + 12) & 0xFFFFu) | (u32)(s_session ? i : PAD_OF[i]) << 16);
 }
 
-// SYS 80040A04, after the game read the pads: the pads of players 3 to 6. Without TB_SIX_AUTO they hold nothing;
-// with it each walks its own way and presses its own buttons, the same in every run.
-void six_pads() {
+// The pads of players 3 to 6 of the test harness (battle_pads.cpp). Without TB_SIX_AUTO nothing is held on them; with it each
+// player walks its own way and presses its own buttons, the same in every run.
+void six_test_pads(AllPads& rows) {
     static const char* e = getenv("TB_SIX_AUTO");
     static const bool log = getenv("TB_SIX_LOG") != nullptr;
-    static u32 was[6];
-    if (s_session || s_mixed || !s_match_at || g_dbg_frames > s_match_at + 10) return;   // a session has real pads
+    if (s_session || s_mixed) return;                // they have real pads
     const bool autop = e && (*e == '1' || *e == '2');
     const u32 n = mem_read32(MATCH_STEP);
     for (int i = e && *e == '2' ? 0 : 2; i < humans(); i++) {
-        const u32 a = PADS + PAD_OF[i] * 16;
         u32 b = 0;
         if (autop) {
             static const u32 dir[8] = {0x10, 0x10 | 0x20, 0x20, 0x20 | 0x40, 0x40, 0x40 | 0x80, 0x80, 0x80 | 0x10};
@@ -1100,12 +1075,7 @@ void six_pads() {
         }
         if (log && g_dbg_frames % 30 < 2)
             if (const u32 u = unit_of(i)) plog("six: player %d at %d,%d held %02X\n", i, ux(u), uy(u), b & 0xFF);
-        mem_write32(a, b | (b & ~was[i]) << 16);   // held, and new presses
-        was[i] = b;
-        mem_write8(a + 14, b & 0x80 ? 0 : b & 0x20 ? 255 : 128);   // the stick follows the direction buttons
-        mem_write8(a + 15, b & 0x10 ? 0 : b & 0x40 ? 255 : 128);
-        mem_write8(PAD_STATUS + PAD_OF[i], 0x74);
-        mem_write8(PAD_FLAGS + PAD_OF[i], mem_read8(PAD_FLAGS) & ~0xCu);
+        rows[PAD_OF[i]] = PadState{true, (u16)b, 0x80, 0x80, 0x80, 0x80, 0, 0};
     }
 }
 
@@ -1158,13 +1128,9 @@ static void buddies(CPU* c) {
     const u32 who = team::steered(a_team) ? team::steered(a_team) : first == game_list::END ? 0 : team::units(a_team, first);
     u32 k = 0;
     while (k < items && mem_read32(item + k * 24 + 4) != 3) k++;
-    RecFn open = rec_lookup(ra(0x800704B4u));
-    if (!who || !team::alive(a_team) || k == items || !open) return;
-    const CPU keep = *c;
-    c->r[4] = item + k * 24; c->r[5] = who | 0x80000000u; c->r[6] = (who | 0x80000000u) + 8;
-    c->r[29] -= 64;
-    open(c);
-    *c = keep;
+    if (!who || !team::alive(a_team) || k == items) return;
+    const u32 OPEN_ITEM = ra(0x800704B4u);   // (an item, a unit, -> where it stands)
+    call_game(c, OPEN_ITEM, item + k * 24, who | 0x80000000u, (who | 0x80000000u) + 8);
     char s[96];
     int n = 0;
     for (int i = 0; i < teams() && n < 80; i++) n += snprintf(s + n, sizeof s - n, " %u%s", team::alive(team_at(i)), team::lost(team_at(i)) ? "g" : "");
@@ -1185,13 +1151,12 @@ static void kill() {
     plog("six: a unit of team %u dies: units %u, its team %u, ghosts left %d\n", t, mem_read32(UNITS + 4), n, team::ghosts_left(a_team));
 }
 
-// GAME 800EE51C, the check of an objective (a0). A Death Match's counter only counts the level's own teams, so its end
+// GAME 800EE51C, the check of an objective. A Death Match's counter only counts the level's own teams, so its end
 // is decided here: not before one team is left; then the level's conditions are made to pass (sticky flag +20).
-bool six_not_over(CPU* c) {
-    const u32 a = c->r[4];
+bool six_not_over(CPU* c, u32 objective) {
     if (s_buddies) buddies(c);
     if (s_kill) kill();
-    if (one_player() || mem_read32(a + 4) != 5 || (s16)mem_read16(a + 10) != -1) return false;
+    if (one_player() || mem_read32(objective + 4) != 5 || (s16)mem_read16(objective + 10) != -1) return false;
     constexpr u32 LOST = 16;   // the lower half: who is in the battle, the upper: who has lost
     int left = 0;
     u32 state = 0;
@@ -1206,13 +1171,12 @@ bool six_not_over(CPU* c) {
         plog("six: teams in the battle %02X, lost %02X: %d left (frame %u)\n", state & 0xFFFF, state >> LOST, left, (unsigned)g_dbg_frames);
     }
     if (left > 1) return true;
-    for (u32 i = 0; i < mem_read16(a + 8) && i < 8; i++) mem_write32((mem_read32(a + 12 + i * 4) | 0x80000000u) + 20, 1);
+    for (u32 i = 0; i < mem_read16(objective + 8) && i < 8; i++) mem_write32((mem_read32(objective + 12 + i * 4) | 0x80000000u) + 20, 1);
     return false;
 }
 
 // online_view.cpp, at every step of a match. true: a match of several players without a session (test harness)
 bool six_match_step() {
-    s_match_at = g_dbg_frames + 1;
     return !s_session && !s_mixed && mem_read16(CFG) >= 2;
 }
 u32 six_view() {
@@ -1220,4 +1184,23 @@ u32 six_view() {
     if (!e || !*e) return 0;
     if (*e == 'c') return (u32)(g_dbg_frames / 60) % (u32)humans();
     return (u32)atoi(e);
+}
+
+// ---------------------------------------------------------------- the old forms: who calls them has the values in registers yet
+void six_pad_index(CPU*) { six_pad_index(); }                            // battle_load.cpp
+void six_bases(CPU* c) { c->r[21] = six_bases(c->r[21]); }               // crates_setup.cpp
+void six_house(CPU* c) {                                                 // the same
+    const BaseThings things = six_house(c->r[19], {c->r[20], c->r[22]});
+    c->r[20] = things.house;
+    c->r[22] = things.sign;
+}
+void six_crates(CPU* c) {                                                // ENG 8007057C (recomp/region_pal.inc)
+    const CrateRows rows = six_crate_rows({c->r[4], c->r[5], c->r[6]});
+    c->r[4] = rows.count;
+    c->r[5] = rows.first;
+    c->r[6] = rows.table;
+}
+void six_spawn(CPU* c) {                                                 // ENG 800707A0 (the same)
+    c->r[17] = six_first_units(c->r[17], c->r[16]);
+    c->r[16] = 0;
 }

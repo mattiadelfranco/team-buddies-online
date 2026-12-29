@@ -41,7 +41,6 @@ const int AUDIO_CHUNK = 256, AUDIO_TARGET = 7 * AUDIO_CHUNK, AUDIO_MOST = 3 * AU
 struct AudioStep { bool take; int silence; double ratio; }; // queue the block? silence first (frames); speed
 AudioStep platform_audio_step(int queued); // once per block; queued = frames waiting at the device
 void audio_output_open();                 // a hidden run has none
-void audio_output_close();
 bool shot_due();                      // a screenshot of the frame being presented is wanted (F12, TB_SHOT_*)
 void shot_save(const u8* rgba, int w, int h, int pitch); // RGBA rows, to screenshots/ (or TB_SHOT_DIR)
 void picture_size(int ww, int wh, int native_h, double& vw, double& vh); // size inside the window (aspect)

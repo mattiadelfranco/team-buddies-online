@@ -2,6 +2,7 @@
 // out, and everything that counts, moves or is drawn is set back to its start. It says how far it is (loading_progress.h).
 #include "battle.h"
 #include "battle_routines.h"
+#include "game/battle/input/battle_pads.h"
 #include "loading_progress.h"
 #include "game/battle/crates/big_pad_routines.h"
 #include "game/battle/memory/battle_storage.h"
@@ -71,8 +72,6 @@ const u32 MODEL_GROUPS = ra(0x800BE56Cu);            // and for each group of th
 constexpr u32 MODELS_MOST = 290, MODEL_GROUP_COUNT = 9;
 const u32 BASE_SOUNDS = ra(0x800BFF64u);             // for each team: the sound its damaged base makes, 0 none
 constexpr u32 BASE_SOUND_COUNT = 8;
-const u32 PAD_ROWS = ra(0x8004CE38u);                // a row for each pad
-constexpr u32 PAD_ROW_BYTES = 16, PAD_SMALL_MOTOR = 12, PAD_BIG_MOTOR = 13;   // u8 each
 
 void clear_words(u32 from, u32 count) {
     for (u32 i = 0; i < count; i++) mem_write32(from + 4 * i, 0);
@@ -113,15 +112,6 @@ void begin_counting(CPU* c) {
 void battle::look_with_every_camera(u32 mode) {
     for (u32 player = 0; player < options::camera_mode.count; player++) options::camera_mode.set(OPTIONS, player, (u8)mode);
     if (g_six) six_camera_all(mode);                 // the port's fifth and sixth player
-}
-
-void motors_off() {
-    constexpr u32 PADS_BY_GAME = 4;
-    for (u32 pad = 0; pad < PADS_BY_GAME; pad++) {
-        mem_write8(PAD_ROWS + pad * PAD_ROW_BYTES + PAD_SMALL_MOTOR, 0);
-        mem_write8(PAD_ROWS + pad * PAD_ROW_BYTES + PAD_BIG_MOTOR, 0);
-    }
-    if (g_six) six_motors_off();
 }
 
 namespace {
@@ -319,26 +309,6 @@ void set_up_scenery(CPU* c) {
     team_palettes::make_for_scenery(c);
 }
 
-// ---------------------------------------------------------------- the pads
-const u32 ROUTINE_READ_PADS = ra(0x80041614u);       // ()
-const u32 PADS_THERE = ra(0x8004A98Cu);              // u8 for each pad:
-constexpr u32 PADS = 8, IS_THERE = 1, IS_PLAYED_WITH = 4, IS_MISSED = 8;
-const u32 PORTS_WITH_FOUR = ra(0x8004CED0u);         // u8: a bit for each of the console's two ports that has room for four pads;
-constexpr u32 PORTS = 0x0F, AS_IT_BEGAN = 4;         // and so many bits further up, how it was when the battle began
-
-// Which pads the battle is played with. One that goes away from now on stops it (match_turn.cpp)
-void note_pads(CPU* c) {
-    call_game(c, ROUTINE_READ_PADS);
-    for (u32 pad = 0; pad < PADS; pad++) mem_write8(PADS_THERE + pad, mem_read8(PADS_THERE + pad) & IS_THERE);
-    const u32 players = setup::players(MATCH_SETUP);
-    for (u32 i = 0; i < players; i++) {
-        const u32 pad = view::pad(view_link::view(view_link_at(i))), what = mem_read8(PADS_THERE + pad);
-        mem_write8(PADS_THERE + pad, (u8)(what | (what & IS_THERE || pad < players ? IS_PLAYED_WITH : IS_MISSED)));
-    }
-    const u32 ports = mem_read8(PORTS_WITH_FOUR);
-    mem_write8(PORTS_WITH_FOUR, (u8)(ports << AS_IT_BEGAN | (ports & PORTS)));
-}
-
 // ---------------------------------------------------------------- what a mission counts
 u32 name_of_counted_picture() {
     switch (setup::map(MATCH_SETUP)) {
@@ -351,7 +321,7 @@ u32 name_of_counted_picture() {
 }  // namespace
 
 void battle::load(CPU* c) {
-    if (g_six) six_humans(c);                        // a battle of more than four: how many play
+    if (g_six) six_humans();                         // a battle of more than four: how many play
     const InsideTheStep step(c, ra(0x800A4594u));
     const loading::Load load(setup::map(MATCH_SETUP));
     leave_the_menus(c);
@@ -393,7 +363,7 @@ void battle::load(CPU* c) {
     set_up_scenery(c);
     mem_write32(COUNTED_PICTURE, call_game(c, ROUTINE_FIND_PICTURE, name_of_counted_picture(), 1));
     mem_write32(SONG_IS_CHOSEN, 0);
-    note_pads(c);
+    begin_battle_pads();
 }
 
 // ---------------------------------------------------------------- still called by their addresses (recomp/battle_steps.inc)
