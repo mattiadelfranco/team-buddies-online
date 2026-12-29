@@ -5,9 +5,7 @@
 #include <utility>
 #include <vector>
 
-using Bundle = std::vector<std::pair<std::string, std::vector<u8>>>;   // tbmap::make_bind makes the file again
-
-bool read_bundle(const std::vector<u8>& bytes, Bundle& files);         // false: it is not one, or it is cut short
+using Bundle = std::vector<std::pair<std::string, std::vector<u8>>>;   // tbmap::read_bind reads one, tbmap::make_bind makes the file again
 
 // The disc's bundle with this number in the archive, whose first file is `first`. False, with a line in the log: it is not
 // as expected

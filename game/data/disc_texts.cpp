@@ -4,6 +4,7 @@
 #include "bundles.h"
 #include "disc_files.h"
 #include "game/console/psx.h"
+#include "shared/tbmap.h"
 #include <algorithm>
 
 namespace {
@@ -54,7 +55,7 @@ std::vector<std::string> disc_texts::level_names(int language) {
     std::vector<std::string> names;
     std::vector<u8> bytes;
     Bundle files;
-    if (language < 0 || !disc_file(archive::LEVEL_NAMES, bytes) || !read_bundle(bytes, files) || (size_t)language >= files.size()) return names;
+    if (language < 0 || !disc_file(archive::LEVEL_NAMES, bytes) || !tbmap::read_bind(bytes, files) || (size_t)language >= files.size()) return names;
     const std::string text(files[(size_t)language].second.begin(), files[(size_t)language].second.end());
     for (size_t at = 0, end; (at = text.find('=', at)) != std::string::npos && (end = text.find('#', at)) != std::string::npos; at = end)
         names.push_back(level_name(text.substr(at + 1, end - at - 1)));

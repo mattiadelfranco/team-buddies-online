@@ -2,7 +2,8 @@
 
 Building needs your own disc image of *Team Buddies* (Europe, SCES-02986): the recompiler reads the game's
 executables from it, and `converter/` makes `game_data/` of its data, beside the program, which reads only that
-(`runtime` makes it again too, when the disc image is there). Nothing from the game is in this repository.
+(`runtime` makes it again too, when the disc image is there). Nothing from the game is in this repository but how its
+maps are laid out (`levels/README.md`).
 
 Stack: C++17, MSVC (Visual Studio 2022 Build Tools, C++ workload + Windows SDK), XAudio2, Direct2D/DirectWrite
 (launcher), SDL3 3.4.4 or newer for controllers and the renderer (`third_party/SDL3`, zlib
@@ -101,6 +102,7 @@ Windows builds stop when the Direct3D 12 ones were not made from the HLSL at han
 |---|---|
 | `recomp/` | The recompiler: reads the executables from the disc image and writes C++ to `generated/` |
 | `converter/` | `convert_disc`: makes the game's data files (`game_data/`) from the disc, once, on the player's PC |
+| `levels/` | How the game's maps are laid out, a text each, which the game reads beside `game_data/` (`levels/README.md`) |
 | `game/battle/` | The rules of a battle, a folder for each subject (`ai`, `buddies`, `crates`, `weapons`, `vehicles`, `teams`, `rules`, `map`...) |
 | `game/hd/`, `game/hud/`, `game/menus/` | How a battle looks, what is read over it, and the game's menus drawn again |
 | `game/renderer/` | From triangles to the window (SDL GPU), with the HLSL in `shaders/` and what `tools/build_shaders.py` makes of it |

@@ -195,6 +195,8 @@ std::vector<std::string> list(const std::string& dir);
 // after the table, each next one 4-byte aligned after a 4-byte gap, the same
 // gap at the end.
 std::vector<u8> make_bind(const std::vector<std::pair<std::string, std::vector<u8>>>& files);
+// The files of one, by name, as they are there. False when it is not one.
+bool read_bind(const std::vector<u8>& bind, std::vector<std::pair<std::string, std::vector<u8>>>& files);
 
 // A JSON text (a manifest, what the maps server answers). False when it is not one.
 struct Json {

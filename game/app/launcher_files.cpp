@@ -63,7 +63,7 @@ Image scaled(const Image& from, int w, int h) {
 // The lobby of the menus is among the disc's levels, and has no ground to walk on
 bool is_battle_map(const std::vector<u8>& level) {
     Bundle files;
-    if (!read_bundle(level, files)) return false;
+    if (!tbmap::read_bind(level, files)) return false;
     return std::any_of(files.begin(), files.end(), [](const auto& file) {
         const std::string& name = file.first;
         return name.size() >= 4 && name.compare(name.size() - 4, 4, ".CL2") == 0;
