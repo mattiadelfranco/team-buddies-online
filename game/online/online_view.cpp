@@ -188,7 +188,6 @@ void view_match_step() {
     if (netplay_active()) netplay_fixed_point(!s_series.battle);
     battle_replay_test_step();
     bench_step();
-    draw_probe_step();
     pad_tape_step();
     sched_battle_step();
     routine_test_step();

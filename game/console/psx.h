@@ -170,7 +170,6 @@ extern u32 g_gte_mark_n[2];            // how many: this frame's [g_gte_mark_cur
 extern int g_gte_mark_cur;
 // PGXP (rec.h, gte.cpp, gpu.cpp): the sub-pixel part of the screen positions RTPS / RTPT produced, kept by the RAM
 // address their words are carried to, with the camera depth. Nothing emulated reads it.
-extern bool g_pgxp;     // the setting: the fine places are drawn
 extern u32 g_gte_frame; // frames shown (gpu.cpp): a note from this frame or the last one is current
 double pgxp_word(u32 addr); // the whole number kept at addr with what it lost on the way there, when that is known
 double gte_fine_tr(int k); // the GTE's translation (k: 0 x, 1 y, 2 z) with what its whole number lost, when that is known
@@ -198,7 +197,6 @@ struct GpuDrawState {
     u8 tex_mask_x, tex_mask_y, tex_off_x, tex_off_y;
     s16 clip_x1, clip_y1, clip_x2, clip_y2;
     bool set_mask, check_mask;
-    bool dither;
     s8 icon = -1;          // >= 0: draw from the button-glyph atlas slot instead of VRAM (icons.cpp)
     u8 icon_u = 0, icon_v = 0, icon_w = 0, icon_h = 0; // texel rectangle the glyph replaces
     s16 glyph = -1;        // >= 0: a letter of the game's fonts, drawn from its HD reconstruction (hd_text.cpp)
@@ -206,11 +204,9 @@ struct GpuDrawState {
     float w2ky = 1.f, w2cy = 0.f; // and its y at w2cy + (y - w2cy) * w2ky (hud_scale: smaller, towards its corner)
     s16 hd_under = -1;     // ... the square of the ground under a pad's picture, the vertices' r = their corners of it
     s16 hd_tile = -1;      // the HD trial (hd_world.h): a square of the ground, its vertices' u = their corners of it
-    s16 hd_obj = 0;        // the model it is part of, 0 none
     HdDeep hd_deep = DEEP_OFF;
     int hd_thing = 0;      // what is part of one thing, drawn one after the other, lies as it was drawn, whatever the distances: its number
     float hd_net = 0;      // how far the moving light on the ground's liquids is (hd_net.cpp)
-    bool w2m = false;      // w2c is the middle of a marker over a unit and moves with it (in-between frames)
 };
 enum PrimFlags { PF_TEXTURED = 1, PF_SEMI = 2, PF_RAW = 4, PF_GOURAUD = 8 };
 struct VertexF {             // sub-pixel position, for in-between frames
@@ -235,7 +231,7 @@ struct Renderer {
     virtual void present(const DisplayInfo& d) = 0;
     virtual void flush() {}
     virtual void next_frame() {} // once per shown vblank, before present() or an in-between frame
-    virtual bool hd() const { return false; }     // draws GpuDrawState::hd_tile and hd_ink (the HD trial)
+    virtual bool hd() const { return false; }     // draws GpuDrawState::hd_tile and the HD look
     virtual bool hd_view() { return false; }      // a view of the HD look begins: nothing of it is near yet. false: no depth buffer, everything is DEEP_OFF
     virtual void hd_wait() {}                     // until no ground piece is still being read for what was drawn so far
     // ink behind a model: a face of it (n 3 or 4) grown by ix, iy, black
@@ -250,7 +246,6 @@ struct Renderer {
     virtual void hd_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_back_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_veil(bool begin, const GpuDrawState& st) {} // what is drawn between the two calls is seen through, as one: half of it, half of what was there
-    virtual void hd_ink(const VertexF* v, int n, float ix, float iy, const GpuDrawState& st) {}
     virtual bool wide2d() const { return false; } // draws GpuDrawState::w2k (widescreen 2D)
     // frame interpolation (interp.cpp): redraw a recorded frame into a separate target and show that.
     // VRAM coordinates as usual; nothing here touches emulated VRAM.
@@ -279,9 +274,9 @@ void interp_rec_veil(bool begin, const GpuDrawState& st);
 void interp_rec_model(const std::vector<HdVertex>& v, float ox, float oy, const GpuDrawState& st); // hd_model's, moved by ox, oy
 void interp_flip(const DisplayInfo& d);    // the game showed a new frame (display start changed)
 bool interp_present(const DisplayInfo& d);  // at vblank: true if an in-between frame was shown
-Renderer* renderer_create_software(u16* vram);
+Renderer* renderer_create_undrawn(u16* vram); // tests without a graphics card (undrawn.cpp)
 Renderer* renderer_create_sdlgpu(u16* vram);  // SDL3 GPU (gpu_sdlgpu.cpp)
-Renderer* renderer_create_hardware(u16* vram); // the platform's GPU renderer when renderer = hardware, else nullptr
+Renderer* renderer_create_hardware(u16* vram); // the platform's GPU renderer; nullptr: this PC has none
 
 // ------------------------------------------------------------------ cdrom
 bool cd_open(const std::string& cue);
@@ -384,7 +379,7 @@ int platform_audio_queued();         // frames waiting to be played
 void* platform_hwnd();
 void platform_get_window_size(int& w, int& h);
 void platform_toggle_fullscreen();
-void platform_present_image(const u32* rgba, int w, int h, int stride, bool enabled); // a CPU-made picture (software renderer, 24-bit movies)
+void platform_present_image(const u32* rgba, int w, int h, int stride, bool enabled); // a CPU-made picture (24-bit movies)
 // a 24-bit movie frame from the hardware renderer: platform_present_image, or with fmv_filter = sharp deblocked,
 // scaled and sharpened on the GPU to its size in the window (present.hlsl)
 void platform_present_movie(const u32* rgba, int w, int h, int stride, bool enabled);
@@ -411,15 +406,6 @@ void platform_restart_shown();        // ...up to the wait for a battle (battle_
 bool platform_restart_hidden();       // this frame is on that way (gpu.cpp: the window keeps its last picture)
 bool gpu_frame_flat();                // widescreen 2D: the frame shown has no 3D (shown at 4:3)
 void gpu_frame_has_world();           // this frame has a view that the port draws by itself: it is 3D, whatever the game projected
-// hud_source.cpp: the port draws something of its own in the place of the packet going to the GPU, set by sched.cpp around each
-// packet of a list; gpu.cpp leaves such a primitive out
-extern bool g_hud_src;
-extern int g_hud_mark; // the packet is part of a marker over a unit (the target ring): which one, 0 none. Drawn, as the world's
-void hud_src_view_opens(); // a view begins, the world and the HUD: its packets go from here
-void hud_src_view_end();   // to here
-bool hud_src_packet(u32 addr);
-int hud_src_mark(u32 addr); // the packet's g_hud_mark
-void hud_src_list_end();
 bool online_shows_radar();
 bool online_hides_on_radar(u32 unit); // the unit of another player, whose place the host's rules keep to that player
 bool online_split_whole();       // online: a match of several views, each machine showing its own whole
@@ -455,7 +441,6 @@ void icons_vram_changed();
 void icon_atlas_build();
 const u32* icon_atlas_pixels(int& w, int& h); // premultiplied BGRA, nullptr if unavailable
 int icon_slot(InputDevice dev, IconId id);    // atlas slot, -1 = keep the game's own icon
-u16 icon_sample_555(int slot, int u, int v, int w, int h);
 void icons_apply(GpuDrawState& ds, int u0, int v0, int w, int h); // sets ds.icon when the texels are a prompt
 // ------------------------------------------------------------------ HD text (hd_text.cpp)
 const int HD_TEXT_K = 12;   // reconstruction pixels per texel
@@ -647,8 +632,6 @@ extern bool g_gpu_flat2d;        // polygons being sent are the port's own 2D dr
                                  // still on in-between frames
 void view_match_step();          // rt_call: the match loop is about to run its next step
 void bench_step();               // bench.cpp: TB_BENCH writes what RAM holds at this step (test harness)
-void draw_probe_step();          // draw_probe.cpp: the same moment (test harness: what the drawing of a view writes, a view left out)
-void draw_probe_call(CPU* c, u32 address, void (*routine)(CPU*));   // cpu.cpp: runs it, unless the harness leaves it out
 void picture_for_rules(CPU* c);  // view_blocks.cpp: in place of the picture of a step, only what the rules need of it
 void view_blocks_only(CPU* c);   // view_blocks.cpp: in place of a view's scene, only which blocks of the map it sees
 bool bench_is_beside_effect(u32 where);   // two bytes of RAM (an offset) that the game fills by chance and nothing reads

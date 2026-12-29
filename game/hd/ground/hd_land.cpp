@@ -2549,7 +2549,7 @@ std::vector<s16> s_old;
 std::vector<u32> s_shown, s_last;
 std::vector<u64> s_pictures; // with the place in the page
 int s_clock = -1; // the first square of a liquid the game gives its next picture: others go at another pace
-// The loaded map's side (hd_on() lets only square maps through): another one than last time is another map
+// The loaded map's side (every map is square): another one than last time is another map
 void size_now() {
     const int n = std::min((int)MAP_W, MAXN);
     if (n == N) return;
