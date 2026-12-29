@@ -146,9 +146,7 @@ void read_heights(Reader& file, u32 count) {
     }
 }
 
-void read_squares(CPU* c, Reader& file, const Tiles& tiles) {
-    const u32 ROUTINE_SET_LIGHTS = ra(0x800B1AB4u);    // (): the console's geometry unit gets the level's lights (light_corners)
-    call_game(c, ROUTINE_SET_LIGHTS);
+void read_squares(Reader& file, const Tiles& tiles) {
     const u32 squares = mem_read32(SQUARES);
     for (u32 i = 0; i < MAP_W * MAP_H; i++) {
         const u32 one = squares + i * ground_square::SIZE, in_file = file.pass(square_in_file::SIZE);
@@ -195,7 +193,7 @@ void read_net(CPU* c, Reader& file, u32 tiles_number) {
     for (u32 i = 0; i < squares * ground_square::SIZE; i += 4) mem_write32(mem_read32(SQUARES) + i, 0);
     mem_write32(CORNER_DIRECTIONS, battle_storage::take(corners * CORNER_DIRECTION_BYTES, battle_storage::ABOVE));
     const Tiles tiles = tiles_of(c, tiles_number);
-    read_squares(c, file, tiles);
+    read_squares(file, tiles);
     fold_squares();
     direct_squares();
     file.pass(squares * 4);                            // four bytes for each square that nothing reads

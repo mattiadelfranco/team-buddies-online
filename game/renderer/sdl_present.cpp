@@ -13,6 +13,9 @@
 #include <cstdlib>
 #include <cstring>
 
+// SDL before 3.4.4 can lose a picture that is copied while it tidies up the card's memory: an older one then stays on the screen
+static_assert(SDL_VERSION_ATLEAST(3, 4, 4), "SDL 3.4.4 or newer is needed");
+
 static SDL_GPUDevice* s_gpu;
 static bool s_claimed;                 // the window's swapchain belongs to the device
 static SDL_GPUCommandBuffer* s_cmd;    // the frame being built

@@ -26,7 +26,7 @@ void battle::make_picture(CPU* c) {
         const bool is_last = number + 1 == views;
         const u32 what = pictures::SCREEN_ON | pictures::DRAW | (is_wiped(number) ? pictures::WIPE : 0);
         if (is_last) show_over_views();
-        view_ours::go_on(c, part, camera, view, view_ours::IS_DRAWN);
+        view_ours::go_on(c, part, camera, view);
         show_view(c, number, part, camera, view);
         if (is_last) pictures::go_to_next(c, what);
         else pictures::go_to_next_view(what);
