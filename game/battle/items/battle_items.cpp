@@ -33,7 +33,7 @@ u32 take_item() {
 }
 
 void begin_item(CPU* c, u32 one) {
-    lists::begin_thing(c, one, true);
+    lists::begin_thing(one, true);
     thing::routines.set(one, ITEM.mark);
     item::flags.set(one, 0);
     thing::body_flags.set(one, thing::body_flags(one) | thing::IN_BATTLE);
@@ -221,7 +221,7 @@ u32 put(CPU* c, u32 a_toy, u32 who, u32 place) {
 void end(CPU* c, u32 one, bool place_too) {
     thing::routines.set(one, ITEM.mark);
     lists::take_out_of_battle(c, one);
-    lists::end_thing(c, one);
+    lists::end_thing(one);
     if (place_too) lists::give_back(LIST, (u32)(s32)item::list_place(one));
 }
 

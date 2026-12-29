@@ -360,7 +360,7 @@ void records(CPU* c, bool begin_them, u32 who_asks) {
 }
 
 void pad_record_begin(CPU* c, u32 pad) {
-    lists::begin_thing(c, pad, false);
+    lists::begin_thing(pad, false);
     thing::routines.set(pad, PAD.mark);
     lay_out_pad(c, pad, 0, 0);
 }
@@ -376,7 +376,7 @@ void pad_records(CPU* c, bool begin_them, u32 who_asks) {
 
 void pad_end(CPU* c, u32 pad) {
     thing::routines.set(pad, PAD.mark);
-    lists::end_thing(c, pad);
+    lists::end_thing(pad);
 }
 
 void zone_end(u32 zone) {

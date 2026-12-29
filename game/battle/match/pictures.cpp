@@ -8,6 +8,7 @@
 #include "game/battle/memory/battle_storage.h"
 #include "game/battle/memory/game_records.h"
 #include "game/console/psx.h"
+#include "game/recompiled/game_call.h"
 #include "game/recompiled/region.h"
 #include <iterator>
 

@@ -34,8 +34,8 @@ void begin_program_of_watchers();          // as the game's program starts
 void begin_battle_of_watchers();           // no one watches anyone
 
 // ---- what all things have (thing; lists_things.cpp)
-u32 begin_thing(CPU* c, u32 one, bool in_battle);     // at the middle of the map, unhurt and at rest. in_battle: others may watch it. -> the same
-void end_thing(CPU* c, u32 one);
+u32 begin_thing(u32 one, bool in_battle);     // at the middle of the map, unhurt and at rest. in_battle: others may watch it. -> the same
+void end_thing(u32 one);
 void take_out_of_battle(CPU* c, u32 one);  // all that watch it forget it, and it is in no sector of the map
 void touch(u32 one, u32 other);            // what it bumps into, and so watches, instead of what it did before; 0 nothing
 

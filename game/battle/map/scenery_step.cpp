@@ -35,7 +35,7 @@ void blink(u32 one) {
 }
 
 // ---------------------------------------------------------------- smoke
-void show_smoke(CPU* c, u32 place) { call_game(c, ROUTINE_SHOW, SMOKE, place, 0); }
+void show_smoke(CPU* c, u32 place) { effects::show_at(c, SMOKE, place, 0); }
 
 // A wreck smokes, first much and with a glow, then less, then no more. -> whether it still does
 bool smoke_on(CPU* c, u32 one) {

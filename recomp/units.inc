@@ -58,6 +58,7 @@
     {"ENG", 0x8005DE30u, "if (ours_run(c, OURS_UNITS, 0x8005DE30u, unit_nearest_stop)) return;"},
     {"ENG", 0x8005DF68u, "if (ours_run(c, OURS_UNITS, 0x8005DF68u, unit_next_stop)) return;"},
     {"ENG", 0x8005E098u, "if (ours_run(c, OURS_UNITS, 0x8005E098u, unit_any_stop)) return;"},
+    {"ENG", 0x8005E128u, "if (ours_run(c, OURS_UNITS, 0x8005E128u, unit_first_stop)) return;"},
     {"ENG", 0x8005E174u, "if (ours_run(c, OURS_UNITS, 0x8005E174u, unit_throw)) return;"},
     {"ENG", 0x8005E2FCu, "if (ours_run(c, OURS_UNITS, 0x8005E2FCu, unit_thrown_step)) return;"},
     {"ENG", 0x8005E71Cu, "if (ours_run(c, OURS_UNITS, 0x8005E71Cu, unit_mark_thrown)) return;"},

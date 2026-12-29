@@ -13,6 +13,7 @@
 #include "game/battle/effects/effects.h"
 #include "game/battle/memory/game_records.h"
 #include "game/battle/memory/lists.h"
+#include "game/battle/memory/things.h"
 #include "game/battle/physics/physics.h"
 #include "game/battle/pictures/thing_pictures.h"
 #include "game/battle/maths/random_numbers.h"
@@ -52,9 +53,6 @@ const u32 BATTLE_TIME = ra(0x800C0490u);         // in ms
 const u32 TEMPERATURE = ra(0x800B57C8u);         // of the place, in degrees
 constexpr s32 A_DEGREE = 64;                     // of thing::warmth
 
-// ---- routines of other families that more than one file calls, by their addresses
-const u32 ROUTINE_SHOW = ra(0x80084868u);            // (which of the ready-made effects, -> a place, -> its speed or 0)
-const u32 ROUTINE_NEW_VEHICLE = ra(0x800F23F4u);     // (its number, -> a place): a vehicle that stands there
 constexpr u32 LEAVES = 21, SMOKE = 20;               // two of the ready-made effects
 
 inline Vector place_of(u32 one) { return shots::vector_at(one + thing::POSITION); }
@@ -83,14 +81,9 @@ inline u32 siren_sound_at(u32 team_number) { return SIREN_SOUND + 4 * team_numbe
 inline u32 siren_steps_at(u32 team_number) { return SIREN_STEPS + 2 * team_number; }
 inline s32 middle_height(u32 body) { return (physics::top_of(body) + physics::bottom_of(body)) / 2; }
 
-// ---- how it begins and ends, and what it answers (scenery_life.cpp)
+// ---- how it begins and ends, and what it does in the way of its type (scenery_life.cpp)
+extern const Thing& SCENERY;                     // the type of all of it: what one is beyond that goes by its flags
 void make(CPU* c, u32 one, bool in_battle);      // a record without a model yet. in_battle: others may watch it
-void end(CPU* c, u32 one);
-void leave_battle(CPU* c, u32 one);              // nothing meets it any more and it takes no more steps
-u32 sort_of(u32 one);                            // what the computer takes it for (thing::Sort)
-u32 points_of(u32 one);                          // what it is worth
-void forget(u32 one, u32 gone);                  // something it may point at is no more
-void point_out(u32 one, u32 order, u32 steps);   // a player's order is about it, and it flashes to show that
 void let_in(u32 one, u32 who);                   // that unit is inside from now on, 0 none
 void let_out(u32 one, u32 who);                  // and no longer, if it was
 

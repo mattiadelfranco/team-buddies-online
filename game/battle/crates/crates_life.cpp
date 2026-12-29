@@ -86,7 +86,7 @@ u32 begin(CPU* c, u32 place, bool in_battle) {
     const u32 crate = place;
     const u16 swing_at_first = 128;
     const s16 one = 4096;
-    lists::begin_thing(c, crate, in_battle != 0);
+    lists::begin_thing(crate, in_battle != 0);
     thing::routines.set(crate, CRATE.mark);
     thing::skeleton.set(crate, 0);
     body::shape.set(crate + crate::BODY, body::NONE);
@@ -150,7 +150,7 @@ void end(CPU* c, u32 crate, bool place_too) {
     thing::routines.set(crate, CRATE.mark);
     end_figure(crate);
     leave_all(c, crate);
-    lists::end_thing(c, crate);
+    lists::end_thing(crate);
     if (place_too) give_back_place(crate);
 }
 
