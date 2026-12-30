@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The **weapon workshop has a page of its own**, apart from the level editor: *Weapons* opens it, and a map you have open stays open.
+  In the level editor, *Crates* still puts your weapons in the crates, and *Make a new weapon* opens the workshop beside the map.
+  The launcher gets level editor 0.6.0 by itself.
+
 ## 0.20.0-beta1 - 2026-12-30
 
 ### Added
