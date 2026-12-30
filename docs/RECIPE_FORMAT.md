@@ -76,13 +76,24 @@ The disc's files (SCES-02986) go by number: file `f` (0 to 6: TIM, TIM.BND, MDL.
 `m` (0 to 45) is `7 m + f`; the script of mission `n` (0 to 53) is `322 + n`. A disc whose file has another SHA-256 cannot make
 the level, and the launcher says so.
 
-**Made anew**: who approves levels opens the `.tbreview` of one with the disc, and the launcher writes its recipe of the second version beside
+**Made anew**: a level of the first version is made of the second by its author, with **Update for 0.20** on the Community page (`update_make` in
+`launcher/services/community.cpp`). From the author's `.tbmap` the launcher works out the package that 0.19 published (`package_with_disc`): when its
+SHA-256 is the published one, the file is that very level, and its recipe is made from it, without the disc. Without that file the level is put
+together from the published recipe, with the disc. The server marks the new version as the same as the old one (`renews`) when texts, pictures and music
+are; it cannot compare the level, so a person approves it. Or who approves levels opens the `.tbreview` of one with the disc, and the launcher writes its recipe of the second version beside
 it (`.tbrecipe`), for the server to add.
 
 ## Which one a launcher gets
 
-A launcher asks the server with `recipe=2`, the newest version it reads, and gets with each level its `recipe_version`. Without it the server shows
-only levels of the first version: launchers up to 0.19 see what they can play.
+| What the launcher says | Which | What it gets |
+| --- | --- | --- |
+| nothing | up to 0.19 | the levels of the first version |
+| `recipe=2` | 0.20.0-beta1 | both, but for those that need a newer game |
+| `recipe=2&launcher=<its version>` | from 0.20.0-beta2 on | all of them, each with what it needs: those it cannot get are shown, with why |
+
+Each level comes with its `recipe_version` and with `needs`, the oldest version of the game it plays on. The author's launcher works that out from what the
+level uses (`launcher/services/map_needs.h`) and sends it with the recipe (`?needs=`). An update never takes a level from who has an
+older game: of each level the server offers the newest version that the launcher can play.
 
 ## Checking one
 
@@ -91,4 +102,4 @@ only levels of the first version: launchers up to 0.19 see what they can play.
 - **Who approves a level**: `is_clean` makes the level and its recipe again. When the two are the same, there is nothing of the disc's in it. It
   says nothing of the pictures and the music: whose they are is for a person to judge.
 - `tools/tests/recipe_check.cpp` runs all of it on `.tbmap` files, with damaged recipes too, and `tools/tests/level_of_ours_check.cpp`
-  looks for the disc's data in the levels made anew.
+  looks for the disc's data in the levels made anew. With `--published <recipe>` it checks a level against the recipe that 0.19 made of it.

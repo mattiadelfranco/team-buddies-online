@@ -55,8 +55,14 @@ maps and changes them.
 
 The **Community** page (`launcher/pages/community_page.cpp`, `launcher/services/community.cpp`) shows the maps players shared, takes them
 and shares yours. Its server (`https://maps.tbonline.it`, a repository of its own) holds nothing of the game's disc: a
-level's recipe (`docs/RECIPE_FORMAT.md`) and the pictures and music its author added. None of what follows needs the disc, but for the maps
-shared from launchers up to 0.19, which say so until they are made anew.
+level's recipe (`docs/RECIPE_FORMAT.md`) and the pictures and music its author added. None of what follows needs the disc.
+
+- **Which version a map is for**: every map says the oldest version of the game it plays on (`launcher/services/map_needs.h`). One that needs
+  a newer game is shown with **Update to play it**. One shared from 0.19 is shown too, and can be taken only once its author has updated it, by
+  who has the disc as well. Who has 0.19 keeps the one before.
+- **Update for 0.20**: on **Share yours**, for the author of such a map. The launcher finds the map among those of this version or of 0.19, or makes
+  it from the disc, and sends it (`docs/RECIPE_FORMAT.md`, "Made anew"). If there is only a file changed since, it says so
+  before sending it; if there is none, it says where to put it. A number beside **Community** says how many wait.
 
 - **Get maps**: no account needed. Get asks for the recipe and its files, checks each one's SHA-256, puts the level together,
   checks that the package is the one that was approved and writes `maps/<id>.tbmap`. A level of your
