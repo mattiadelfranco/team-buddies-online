@@ -8,7 +8,9 @@
 // State line: "TBROOM 1 stage=N host=0|1 quick=0|1 code=ABCDE count=N me=N slots=N percent=N start=0|1
 // playing=0|1 slot=a,b,c,d,e,f ping=a,b,c,d,e,f names=a,b,c,d,e,f regs=a,b,c,d,e,f kick=a,b,c,d,e,f error=text" (error last: the rest of the line;
 // names: each player's nickname in hex, empty when it chose none; regs: 1 a registered player; kick: the ids of those
-// that this host can put out, 0 the others).
+// that this host can put out, 0 the others). What the host has picked so far
+// (RoomChoice): "pick=ON,TYPE,MAP,LIMIT,TOYS,COMPUTERS,BUDDIES stars=... bases=N rules=RADAR,STATS,REFEREE level=" and, in hex, the
+// name of the custom level the battle is on; MAP -1: this machine does not have it.
 // The battles (every 2 s; battle_list.cpp): "TBMAPS 1 map:type/most,type/most;map:..." (BATTLE SELECT's maps:
 // each record's battle type as the records hold it and the most players) and "TBTEXT 1 limits=a|b|.. toys=a|b|.."
 // (the rows' words in the game's text, in English; seconds=: what the limits stand for, points=: the score that POINTS
@@ -96,25 +98,20 @@ bool launcher_has_ended() { return s_launcher && getppid() != s_launcher; }
 
 } // namespace
 
-// netplay.cpp, at the host's START: does the battle from the launcher fit the room's players as they are now (someone
-// may have come in after the launcher last sent it) and its computer teams (players: all of them)? The rule of the
-// launcher's map list (app.cpp map_fits): a record of the battle type for at least that many (exactly that many for the
-// Bomb Ball maps). A record's most players are the map's bases. A map whose battles are not known goes as picked.
-bool launcher_battle_fits(const BattleSetup& b, int players) {
-    if (!b.on || b.type >= tbmap::BATTLE_TYPE_COUNT) return true;
-    const std::vector<BattleOffered> battles = battles_offered(b.map);
-    const bool exact = b.map == 34 || b.map == 42 || b.map == 43 || b.map == 44;
-    const auto fits = [&](const BattleOffered& battle) {
-        const int most = (int)battle.most_teams;
-        return battle.record == tbmap::BATTLE_TYPES[b.type].record && (exact ? most == players : most >= players);
-    };
-    return battles.empty() || std::any_of(battles.begin(), battles.end(), fits);
-}
-
 namespace {
 long long now_ms() {
     using namespace std::chrono;
     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+std::string in_hex(const std::string& words) {
+    std::string hex;
+    for (unsigned char letter : words) {
+        char two[3];
+        snprintf(two, sizeof two, "%02x", letter);
+        hex += two;
+    }
+    return hex;
 }
 
 std::string state_line() {
@@ -136,22 +133,19 @@ std::string state_line() {
              L.percent, L.can_start ? 1 : 0, playing ? 1 : 0, in_battle ? 1 : 0, s_between ? 1 : 0,
              netplay_active() ? netplay_pings().players : L.count);
     std::string s = head;
-    // the battle so far: this machine's choice when it hosts, else what the host's Lobby said
-    const BattleSetup b = L.host || (netplay_active() && netplay_local_slot() == 0) ? netplay_battle_pick() : netplay_room_battle();
-    char pick[112];
-    snprintf(pick, sizeof pick, " pick=%d,%d,%d,%d,%d,%d,%d stars=%s", b.on, b.type, b.map, b.limit, b.toys, b.cpus, b.buddies, tbmap::stars_as_text(b.stars).c_str());
-    s += pick;
+    const RoomChoice choice = netplay_room_choice();
+    const BattleSetup& b = choice.battle;
+    char pick[144];
+    snprintf(pick, sizeof pick, " pick=%d,%d,%d,%d,%d,%d,%d stars=%s bases=%d rules=%d,%d,%d level=", b.on, b.type, choice.map, b.limit, b.toys, b.cpus, b.buddies,
+             tbmap::stars_as_text(b.stars).c_str(), choice.bases, choice.rules.radar, choice.rules.stats, choice.rules.referee);
+    s += pick + in_hex(choice.level);
     s += " slot=";
     for (int k = 0; k < 6; k++) s += std::to_string(L.slot[k]) + (k < 5 ? "," : "");
     s += " ping=";
     for (int k = 0; k < 6; k++) s += std::to_string(L.ping[k]) + (k < 5 ? "," : "");
     s += " names=";
     for (int k = 0; k < 6; k++) {
-        for (unsigned char ch : L.name[k]) {
-            char hx[3];
-            snprintf(hx, sizeof hx, "%02x", ch);
-            s += hx;
-        }
+        s += in_hex(L.name[k]);
         if (k < 5) s += ",";
     }
     s += " regs=";
@@ -346,7 +340,7 @@ void launcher_link_tick() {
         command(buf);
     }
     const long long t = now_ms();
-    if (!netplay_active() && t - s_maps_ms >= 2000) { // the battles, for the launcher's choice
+    if ((!netplay_active() || s_between) && t - s_maps_ms >= 2000) { // the battles, for the launcher's choice: in a session those that it can play
         s_maps_ms = t;
         const std::string ml = battle_list_lines() + "\n" + launcher_toys();
         for (size_t at = 0; at < ml.size();) { // one datagram a line: TBMAPS, TBTEXT, TBPACKS, TBBUDDIES, TBARMED, TBTOYS, TBNAMES

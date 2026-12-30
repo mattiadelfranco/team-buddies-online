@@ -9,6 +9,19 @@
 ### Changed
 - A battle begins sooner: its ground is worked out in about half the time. The picture takes over a third less video memory, which
   helps PCs without a graphics card of their own most, above all with MSAA.
+- **The seats of a room say what is going on**: one for each base of the map, with who has it: a player, a computer team, or nobody yet.
+  A line under them counts them. The open rooms say the same, once the match server is updated.
+- **Computer teams are never more than the bases left**: the choice stops at what the map has room for and says why, online and in
+  Offline Battle. When someone comes in, or the map changes, the teams too many go by themselves and the launcher says so.
+- **A match no longer starts when you are more than the map's bases**, and the map is no longer changed behind your back: everyone in the room reads why
+  nothing starts. The map picker says how many bases each map has and which ones are too small for you.
+- Quick Match looks for a room whose map has a base for you.
+- The others in a room see the match's rules too, and what the host changes has a mark for a few seconds.
+
+### Fixed
+- **After a battle, the others in the room see what the host picks for the next one**: map, type, limit, everything. It stayed at the battle before.
+- A map that you do not have shows with its own name while the host picks it, not with another map's. After a battle on a custom map, the host is offered only
+  the maps that everyone in the match can play.
 
 ## 0.20.0-beta2 - 2026-12-30
 

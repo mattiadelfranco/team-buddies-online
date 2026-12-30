@@ -51,6 +51,12 @@ const tbmap::Map* battle_maps::custom_level(u32 row) {
     return which == custom_levels::NONE ? nullptr : &custom_levels::level((u32)which);
 }
 
+int battle_maps::row_of_level_file(u64 hash) {
+    for (u32 i = 0; i < s_offered.size(); i++)
+        if (custom_levels::level(s_offered[i]).hash == hash) return (int)(first_custom_row() + i);
+    return NONE;
+}
+
 int battle_maps::row_of_level(const std::string& id) {
     for (u32 i = 0; i < s_offered.size(); i++)
         if (custom_levels::level(s_offered[i]).id == id) return (int)(first_custom_row() + i);

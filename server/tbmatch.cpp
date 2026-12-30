@@ -198,6 +198,7 @@ struct RoomS {
     bool by_address = false; // it started with its host alone: the others joined the host by address
     uint16_t rev = 0;
     uint64_t build = 0, disc = 0;
+    Seats seats = {}; // as its host said (SEATS)
     About about = {}; // what its host runs, as it said (ABOUT); proto 0: it did not
     uint8_t nonce[16] = {};
     uint64_t created = 0, active = 0;
@@ -211,6 +212,9 @@ struct RoomS {
         for (const Member& x : m) n += x.used;
         return n;
     }
+    int most() const { return seats.players ? std::min<int>(seats.players, ROOM_SLOTS) : ROOM_SLOTS; }
+    bool full() const { return count() >= most(); }
+    bool has_base_for_one_more() const { return !seats.bases || count() < seats.bases; }   // computer teams make room
 };
 
 struct Stats {
@@ -743,7 +747,7 @@ void on_find(const uint8_t* buf, const Endpoint& from, uint64_t t) {
             if (!c.is_public || c.state != ROOM_LOBBY || c.build != f.build || c.disc != f.disc) continue;
             if (c.is_out(&PutOut::ip, from.ip)) continue;
             int n = c.count();
-            if (n >= QUICK_SLOTS) continue;
+            if (c.full() || !c.has_base_for_one_more()) continue;
             bool self = false; // a stale membership of this same socket (new ticket) must not pair with itself
             for (const Member& m : c.m) self |= m.used && m.pub == from;
             if (self) continue;
@@ -784,7 +788,7 @@ void on_find(const uint8_t* buf, const Endpoint& from, uint64_t t) {
                 if (again == g_rooms.end()) return send_error(f.ticket, ERR_ROOM_CLOSED, from);
                 r = &again->second;
             }
-        if (r->count() >= (r->is_public ? QUICK_SLOTS : ROOM_SLOTS)) return send_error(f.ticket, ERR_ROOM_FULL, from);
+        if (r->full()) return send_error(f.ticket, ERR_ROOM_FULL, from);
     }
 
     int s = add_member(*r, f.ticket, from, f.lan, t);
@@ -815,7 +819,7 @@ void on_list(const uint8_t* buf, const Endpoint& from, uint64_t t) {
     for (const auto& kv : g_rooms) {
         const RoomS& c = kv.second;
         const int n = c.count();
-        if (!c.is_public || c.state != ROOM_LOBBY || n < 1 || n >= QUICK_SLOTS) continue;
+        if (!c.is_public || c.state != ROOM_LOBBY || n < 1 || c.full()) continue;
         const bool same_build = c.build == l.build, same_disc = c.disc == l.disc;
         if (!same_build || !same_disc) {
             (same_disc ? other_build : same_build ? other_disc : other_both) += (unsigned)n;
@@ -852,7 +856,7 @@ void on_list(const uint8_t* buf, const Endpoint& from, uint64_t t) {
 
 // LIST_ALL: every open public room, the ones this game can join first, then the fullest (then the oldest), at most
 // LIST_ROOMS of them, each with what its host runs. The same limits as LIST.
-// LIST_HOSTS: the names of the same rooms' hosts.
+// LIST_HOSTS: the names of the same rooms' hosts. LIST_SEATS: who has the bases of their maps.
 void on_list_all(const uint8_t* buf, const Endpoint& from, uint64_t t) {
     ListAll l;
     memcpy(&l, buf, sizeof l);
@@ -866,7 +870,7 @@ void on_list_all(const uint8_t* buf, const Endpoint& from, uint64_t t) {
     for (const auto& kv : g_rooms) {
         const RoomS& c = kv.second;
         const int n = c.count();
-        if (!c.is_public || c.state != ROOM_LOBBY || n < 1 || n >= QUICK_SLOTS) continue;
+        if (!c.is_public || c.state != ROOM_LOBBY || n < 1 || c.full()) continue;
         open.push_back({&c, n, same_flags(c, l.build, l.disc)});
         (open.back().same == all ? total : others)++;
     }
@@ -887,6 +891,17 @@ void on_list_all(const uint8_t* buf, const Endpoint& from, uint64_t t) {
             memcpy(h.r[i].name, w.name, sizeof w.name);
         }
         return send_pkt(h, from);
+    }
+    if (l.h.type == T_LIST_SEATS) {
+        RoomsSeats s;
+        init(s, T_ROOMS_SEATS);
+        s.ticket = l.ticket;
+        s.count = (uint8_t)count;
+        for (size_t i = 0; i < count; i++) {
+            memcpy(s.r[i].code, open[i].r->code, CODE_LEN);
+            s.r[i].seats = open[i].r->seats;
+        }
+        return send_pkt(s, from);
     }
     RoomsAll out;
     init(out, T_ROOMS_ALL);
@@ -947,6 +962,14 @@ void on_heartbeat(uint8_t* buf, const Endpoint& from, uint64_t t) {
     m.lan = lan;
     if (changed) room_changed(*r, t);
     else send_room_to(*r, s, t);
+}
+
+void on_seats(uint8_t* buf, const Endpoint& from, uint64_t t) {
+    SeatsReq q;
+    memcpy(&q, buf, sizeof q);
+    int s;
+    RoomS* r = auth_member(buf, sizeof q, offsetof(SeatsReq, mac), q.ticket, q.cookie, q.room, q.slot, from, t, &s);
+    if (r && s == 0) r->seats = q.seats; // the host's alone, as ABOUT
 }
 
 void on_about(uint8_t* buf, const Endpoint& from, uint64_t t) {
@@ -2017,10 +2040,14 @@ void handle_packet(uint8_t* buf, size_t n, const Endpoint& from, uint64_t t) {
         break;
     case T_LIST_ALL:
     case T_LIST_HOSTS:
+    case T_LIST_SEATS:
         if (n == sizeof(ListAll)) return on_list_all(buf, from, t);
         break;
     case T_ABOUT:
         if (n == sizeof(AboutReq)) return on_about(buf, from, t);
+        break;
+    case T_SEATS:
+        if (n == sizeof(SeatsReq)) return on_seats(buf, from, t);
         break;
     case T_HISTORY:
         if (n == sizeof(HistoryReq)) return on_history(buf, from, t);

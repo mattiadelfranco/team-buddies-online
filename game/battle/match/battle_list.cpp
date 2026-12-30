@@ -113,5 +113,6 @@ std::string battle_list_lines() {
         if (level->team_max) most_buddies += number + ":" + std::to_string(level->team_max) + ";";
         if (!level->weapons.empty()) armed.push_back(number);
     }
-    return "TBMAPS 1 " + maps + "\n" + words_line() + "\nTBPACKS 1 " + names + "\nTBBUDDIES 1 " + most_buddies + "\nTBARMED 1 " + joined(armed, ",");
+    // the custom levels first: a map that has another number now is found by their names
+    return "TBPACKS 1 " + names + "\nTBMAPS 1 " + maps + "\n" + words_line() + "\nTBBUDDIES 1 " + most_buddies + "\nTBARMED 1 " + joined(armed, ",");
 }

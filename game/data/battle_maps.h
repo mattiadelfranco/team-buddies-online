@@ -14,6 +14,7 @@ constexpr int NONE = -1;
 const tbmap::Map* custom_level(u32 row);             // nullptr: that row has another kind of map, or none
 int made_from(u32 row);                              // the disc's map that one of the port's own is made from, NONE: it is none of them
 int row_of_level(const std::string& id);             // the custom level with this id, NONE: there is none
+int row_of_level_file(u64 hash);                     // the one whose file has this hash (tbmap::Map)
 int most_teams();                                    // the most that any map here has bases for: 4 to 12
 
 // The next battle is on the map of this row, of the type with this mode, by this mission's rules -> its number on the disc, or
