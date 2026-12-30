@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Buddies that have lost their base go on the attack**: a computer's team without its base used to stand about and wave. Now they all go for
+  the nearest enemies and their bases. Whoever has no weapon takes one from the ground if there is one near, and fights with bare hands
+  if not. Your own team does the same while it builds by itself (*AUTO*).
+
 ## 0.20.0-beta1 - 2026-12-30
 
 ### Added
