@@ -9,6 +9,11 @@ update to join. From this version on it is so for every release.
 - **Weapons do all their damage online too**, as in Offline Battle since 0.19.1: every team was given the game's five strength stars,
   which divide by six what hits its buddies. It had stayed so online only to play with 0.19.0.
 
+### Fixed
+- **The Death Ray turret goes quiet when it stops shooting**, in the story too. Every shot left behind a hum that never ended, and after a
+  dozen of them other sounds went missing. The same goes for every turret, vehicle and weapon that sounds for as long as it shoots.
+- The effects and speech volumes count at once for the sounds that are playing too, not only for the next ones: at zero they are silent.
+
 ## 0.19.1 - 2026-12-30
 
 This version plays online with 0.19.0, in the same rooms.
