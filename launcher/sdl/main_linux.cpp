@@ -530,9 +530,8 @@ static void handle(const SDL_Event& e) {
         }
         s_dirty = true;
         break;
-    case SDL_EVENT_TEXT_INPUT: // UTF-8: the room code takes plain letters and digits only
-        for (const char* p = e.text.text; p && *p; p++)
-            if ((unsigned char)*p < 128) app_char((wchar_t)*p);
+    case SDL_EVENT_TEXT_INPUT: // each field takes the letters it wants
+        for (const char* p = e.text.text; p && *p;) app_char((wchar_t)SDL_StepUTF8(&p, nullptr));
         s_dirty = true;
         break;
     default:

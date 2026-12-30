@@ -133,6 +133,14 @@ double platform_refresh_exact() {
 }
 
 // ---------------------------------------------------------------- events
+void plat_text_input(bool is_on) {
+    if (!s_window) return;
+    if (is_on) SDL_StartTextInput(s_window);
+    else SDL_StopTextInput(s_window);
+}
+static void tell_letters(const char* utf8) {
+    while (const Uint32 letter = SDL_StepUTF8(&utf8, nullptr)) chat_letter(letter);
+}
 static void handle_event(const SDL_Event& e) {
     switch (e.type) {
     case SDL_EVENT_QUIT:
@@ -154,8 +162,9 @@ static void handle_event(const SDL_Event& e) {
         platform_mouse_wheel(n);
         break;
     }
+    case SDL_EVENT_TEXT_INPUT: tell_letters(e.text.text); break;
     case SDL_EVENT_KEY_DOWN:
-        if (e.key.repeat) break;
+        if (chat_key_down(key_by_sdl(e.key.key), e.key.repeat) || e.key.repeat) break;
         if (e.key.key == SDLK_RETURN && (e.key.mod & SDL_KMOD_ALT)) { platform_toggle_fullscreen(); break; }
         if (e.key.key >= SDLK_F1 && e.key.key <= SDLK_F12) hotkey((int)(e.key.key - SDLK_F1) + 1, (e.key.mod & SDL_KMOD_SHIFT) != 0);
         break;

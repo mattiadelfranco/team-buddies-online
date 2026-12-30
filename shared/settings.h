@@ -60,6 +60,7 @@ struct Settings {
     bool vsync = true;
     bool show_fps = false;     // FPS counter in the window's top-left corner (Shift+F10)
     bool timing_log = false;   // a line a second in timing.txt: where the time goes (timing_log.cpp)
+    bool online_chat = true;   // online: what the players write shows in a battle too, and can be written there (chat_box.cpp)
     bool show_ping = true;     // online: the other players' ping in the window's top-right corner
     int frame_rate = 0;        // 0 = the game's own (30 in gameplay); 60..500 = in-between frames drawn up to that rate;
                                // FRAME_RATE_MONITOR = the monitor's refresh rate (hardware renderer)
