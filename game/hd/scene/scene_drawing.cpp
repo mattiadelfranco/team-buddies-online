@@ -419,13 +419,10 @@ void Drawing::show_all_solid(float ox, float oy, const GpuDrawState& state) cons
 }
 
 void Drawing::show_whole(const Drawing& whole, float ox, float oy, const GpuDrawState& state) const {
-    const auto veil = [&](bool begins) {
-        g_renderer->hd_veil(begins, state);
-        if (g_interp_on) interp_rec_veil(begins, state);
-    };
-    veil(true);
-    whole.show_all_solid(ox, oy, state);
-    veil(false);
+    static int number = 0;                       // two that are drawn one after the other have not the same
+    GpuDrawState half = state;
+    half.hd_half = number = number % 0xFFFF + 1;
+    whole.show_all_solid(ox, oy, half);
 }
 
 void Drawing::show_triangles(const Triangles& triangles, const SceneCamera* before, float ox, float oy, const GpuDrawState& state) const {

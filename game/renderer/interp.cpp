@@ -22,7 +22,6 @@ enum Kind : u8 {
     SHAPE,     // triangles worked out for this frame, in plain colours or with a picture
     THING,     // one that keeps its shape
     BUDDY,     // a part of one
-    VEIL_BEGINS, VEIL_ENDS, // Renderer::hd_veil()
     BLACK, DARK             // Renderer::make_black(), darken()
 };
 
@@ -320,7 +319,6 @@ void draw(const Frame& A, const Frame& B, float t) {
             g_renderer->hd_buddy(then ? hd_buddy_between(*then, now.buddy, t) : now.buddy, ox, oy, st);
             break;
         }
-        case VEIL_BEGINS: case VEIL_ENDS: g_renderer->hd_veil(now.kind == VEIL_BEGINS, st); break;
         case BLACK: g_renderer->make_black((int)ox, (int)oy, now.wide, now.high); break;
         case DARK: g_renderer->darken((int)ox, (int)oy, now.wide, now.high, now.by, st); break;
         }
@@ -380,8 +378,6 @@ void interp_rec_shown(const HdShown& s, float ox, float oy, const GpuDrawState& 
 void interp_rec_buddy(const HdBuddy& b, float ox, float oy, const GpuDrawState& st) {
     if (Drawn* const part = note(BUDDY, ox, oy, st)) part->buddy = b;
 }
-
-void interp_rec_veil(bool begin, const GpuDrawState& st) { note(begin ? VEIL_BEGINS : VEIL_ENDS, 0, 0, st); }
 
 void interp_rec_black(int x, int y, int w, int h) {
     GpuDrawState only_there = {};

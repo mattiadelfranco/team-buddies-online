@@ -99,6 +99,7 @@ struct GpuDrawState {
     s16 hd_under = -1;     // ... and the square of the ground under it, the vertices' r = their corners of it
     HdDeep hd_deep = DEEP_OFF;
     int hd_thing = 0;      // what is part of one thing, drawn one after the other, lies as it was drawn, whatever the distances: its number
+    int hd_half = 0;       // what is half seen through, as one: nothing within it shows. Its number, the same for all of it; 0: it is not
     float hd_net = 0;      // how far the moving light on the ground's liquids is (hd_net.cpp)
 };
 struct VertexF {           // of a square of the ground, on the screen
@@ -135,7 +136,6 @@ struct Renderer {
     virtual bool hd_painted() { return false; }   // draws a picture over the thing it is painted on (HdSolid::painted), with a depth buffer and without
     virtual void hd_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
     virtual void hd_back_shown(const HdShown& s, float dx, float dy, const GpuDrawState& st) {}
-    virtual void hd_veil(bool begin, const GpuDrawState& st) {} // what is drawn between the two calls is seen through, as one: half of it, half of what was there
     // frame interpolation (interp.cpp): redraw a recorded frame into a separate target and show that.
     // The places are the same as in the frame itself, which stays as it is.
     virtual bool interp_supported() const { return false; }
@@ -151,7 +151,6 @@ extern bool g_interp_on;     // what a frame draws is noted (frame_rate above th
 void interp_rec_black(int x, int y, int w, int h);
 void interp_rec_dark(int x, int y, int w, int h, u8 by, const GpuDrawState& st);
 void interp_rec_buddy(const HdBuddy& b, float ox, float oy, const GpuDrawState& st);
-void interp_rec_veil(bool begin, const GpuDrawState& st);
 void interp_flip(const DisplayInfo& d);    // the game showed a new frame (display start changed)
 bool interp_present(const DisplayInfo& d);  // at vblank: true if an in-between frame was shown
 Renderer* renderer_create_undrawn(); // tests without a graphics card (undrawn.cpp)
