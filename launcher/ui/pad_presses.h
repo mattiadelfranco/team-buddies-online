@@ -15,7 +15,11 @@ enum PadPress {
 };
 enum PadLook { PAD_LOOK_XBOX, PAD_LOOK_PLAYSTATION }; // whose signs to show for the buttons
 
-// What went down since the last call. Call it some thirty times a second; not while the game runs (it has the
-// controllers then: the launcher lets them go, and what is still held when they come back is no press).
+// The launcher has the controllers, or lets them go to the game that runs. Nothing else starts or stops SDL's
+// controllers: the ones open here are closed with them, and opened again when they come back.
+void pads_have(bool here);
+bool pads_here();
+// What went down since the last call. Call it some thirty times a second. Nothing while the game has the controllers;
+// what is still held when they come back is no press.
 void pad_presses(std::vector<PadPress>& out);
 PadLook pad_look(); // of the controller pressed last

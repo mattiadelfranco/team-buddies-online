@@ -272,7 +272,7 @@ static bool s_pad_last;   // the selection was last moved by a controller, not b
 
 static void check_pads() {
     std::vector<std::wstring> v;
-    if (SDL_WasInit(SDL_INIT_GAMEPAD)) {
+    if (pads_here()) {
         SDL_UpdateGamepads();
         int n = 0;
         if (SDL_JoystickID* ids = SDL_GetGamepads(&n)) {
@@ -531,13 +531,13 @@ static bool s_story_runs; // the game running is Story Mode's
 static void run_game(const std::wstring& exe, const std::vector<std::string>& args, bool hide) {
     save();
     // let the game own the controllers while it runs
-    if (SDL_WasInit(SDL_INIT_GAMEPAD)) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+    pads_have(false);
     std::wstring err;
     online_list_stop(); // the game asks the server itself
     plat::text_input(false);
     if (!plat::start_game(exe, s_dir, args, err, hide)) {
         snack(TF(L"Couldn't start the game ({0}).", {err}));
-        SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+        pads_have(true);
         return;
     }
     s_game = true;
@@ -600,7 +600,7 @@ static void game_exited(int code) {
         save();
     }
     problem_reports::game_ended(s_story_runs, code, stopped);
-    SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    pads_have(true);
     refresh_all();
     plat::game_ended();
     if (code == 0 && !bye.empty()) {
@@ -5830,10 +5830,11 @@ static void draw() {
     ui::end_frame();
     text_input(ui::typing());
     // one sound for what the selection did, whatever page it was on
+    const float kSoundsLoudest = 0.75f; // of the files as they are: under the song, also at 100%
     static const bool pictures = getenv("TB_LAUNCHER_SHOTS") != nullptr; // a run of snapshots is silent
     const ui::Heard heard = ui::heard();
     if (heard != ui::HEARD_NOTHING && !pictures)
-        sound_play(heard == ui::HEARD_MOVE ? SOUND_MOVE : heard == ui::HEARD_BACK ? SOUND_BACK : SOUND_CHOOSE, g_settings.launcher_sounds / 100.0f);
+        sound_play(heard == ui::HEARD_MOVE ? SOUND_MOVE : heard == ui::HEARD_BACK ? SOUND_BACK : SOUND_CHOOSE, g_settings.launcher_sounds / 100.0f * kSoundsLoudest);
 }
 
 // ---------------------------------------------------------------- test harness snapshots
@@ -6772,8 +6773,7 @@ void app_init(const AppStart& st) {
         if (port > 0 && port <= 65535 && which >= 0) s_dlg_test = which;
         else update_log(L"popup: TB_UPDATE_POPUP ignored (update, later or skip, with TB_UPDATE_SERVER)");
     }
-    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
-    SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    pads_have(true);
     buddy_voices_init(s_dir);
     story_game_init(s_dir);
     graphics_check_init(online_changed);
@@ -6847,9 +6847,8 @@ static void pad_tick() {
     static std::vector<PadPress> presses;
     presses.clear();
     // the game has the controllers while it shows; a room's game that waits unseen behind the launcher shares them
-    const bool here = !s_game || (s_room && !s_rv.playing);
-    if (here != (SDL_WasInit(SDL_INIT_GAMEPAD) != 0)) { if (here) SDL_InitSubSystem(SDL_INIT_GAMEPAD); else SDL_QuitSubSystem(SDL_INIT_GAMEPAD); }
-    if (here) pad_presses(presses);
+    pads_have(!s_game || (s_room && !s_rv.playing));
+    pad_presses(presses);
     if (presses.empty()) return;
     const bool over = s_dlg || question_shows() || ui::popup_open() || ui::keyboard_open(); // something is over the page: the sections wait
     for (const PadPress p : presses) {
