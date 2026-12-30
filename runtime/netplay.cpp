@@ -138,7 +138,10 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 //     a click on a buddy's pod steers him: its command in a player's input, which every machine carries out (buddy_pick.cpp)
 // 37: the computer's buddies find their way round what they are stuck at (ai_detour.cpp, recomp/region_pal.inc): other walks
 // 37: with up to 5 or 6 buddies a team the computers go on building past the fourth (rec.h: team_known): other decisions
-const u16 PROTO = 37; // 4: the frames of a load take no input (netplay_sync);
+// 38: only games of the same version play together: the version is in the fingerprint of the game that the server and the host compare,
+//     so that no release has to raise this number for it. Teams have no strength stars online either, so weapons do all their damage
+// 38: a sound that repeats ends when its weapon no longer shoots, and a sound's loudness is before the options' volume (long_sounds.cpp)
+const u16 PROTO = 38; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -418,8 +421,11 @@ u64 fnv(const void* p, size_t n, u64 h = 1469598103934665603ull) {
     for (size_t i = 0; i < n; i++) h = (h ^ b[i]) * 1099511628211ull;
     return h;
 }
+std::string s_version; // --version: the launcher's ("" = started without it)
+// Two games play together when they are the same build of the same version: this number, which the server and the host compare, says so
 u64 build_id() {
     u64 h = fnv(&PROTO, sizeof PROTO);
+    h = fnv(s_version.data(), s_version.size(), h);
     for (int i = 0; i < g_rec_func_count; i += 7) h = fnv(&g_rec_funcs[i].addr, 4, h);
     return fnv(&g_rec_func_count, sizeof g_rec_func_count, h);
 }
@@ -584,7 +590,7 @@ Match s_mm;
 std::mutex s_pass_mtx;
 u8 s_pass[tbm::PASS_BYTES];  // the registered player's, from the launcher (netplay_pass); all 0: a guest
 std::atomic<int> s_pass_n{1}; // changes with it
-std::string s_version; // --version: the launcher's ("" = started without it)
+static_assert(PROTO < 1 << tbm::PROTO_BITS, "the room's About has no more room for it");
 tbm::About my_about() { return tbm::about_make(s_version.c_str(), PROTO, game_code()); }
 std::string s_host_note; // --room without the server: why there is no code
 
@@ -3021,7 +3027,6 @@ static Plan parse_args(int argc, char** argv) {
         else if (a == "--server" && i + 1 < argc) server = argv[++i];
         else if (a == "--delay" && i + 1 < argc) delay = std::max<int>(0, std::min<int>(atoi(argv[++i]), MAX_DELAY));
         else if (a == "--exit-after-session") s_exit_after = true;
-        else if (a == "--version" && i + 1 < argc) s_version = argv[++i];
     }
     if (port <= 0 || port > 65535) port = DEFAULT_PORT;
     return pl;
@@ -3075,6 +3080,8 @@ static u64 disc_id(const std::vector<u8>& exe) {
     const u64 dat = cd_dat_hash();
     return fnv(&dat, sizeof dat, d);
 }
+
+void netplay_version(const std::string& version) { s_version = version; }
 
 void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc, int& proto) {
     proto = PROTO;

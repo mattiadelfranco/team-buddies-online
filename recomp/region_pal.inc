@@ -224,6 +224,30 @@ static Patch k_patches[] = {
     // the gun still. No step, no sound
     {"GAME", 0x800F4B8Cu, nullptr, "if (!c->r[5]) goto L_800F4BC0;"},
     {"GAME", 0x800F4BB4u, nullptr, "if (!c->r[5]) goto L_800F4BC0;"},
+    // the sounds that repeat until they are stopped, and their volume (long_sounds.cpp). A weapon keeps the one it makes even when the
+    // game does not know that it repeats, ends it whenever it no longer shoots, forgets it once stopped, and stops it
+    // before the next. It fades by 300 a step, not 150: a sound's loudness is now that of the full volume, twice the options' most
+    {"GAME", 0x8010539Cu, nullptr, "c->r[2] |= weapon_sound_repeats(mem_read16(c->r[3] + 6u));"},
+    {"GAME", 0x80105698u, nullptr, "c->r[2] |= weapon_at_rest(c->r[16]);"},
+    {"GAME", 0x80105634u, "- 150u", "- 300u"},
+    {"GAME", 0x80106668u, nullptr, "mem_write32(c->r[16] + 244u, 0u);"},
+    {"GAME", 0x80106714u, nullptr, "if ((c->r[4] = mem_read32(c->r[17] + 244u))) f_SYS_8003E4B4(c); c->r[4] = 0u; mem_write32(c->r[17] + 256u, 0u);"},
+    // every sound starts, and changes, as if the options' volume was full (of a battle, a menu, a vehicle, a weapon, a voice; the
+    // engines, a turning gun, the shield), and is multiplied by it when the sound chip is told
+    {"SYS", 0x8003E38Cu, nullptr, "sound_begins(c->r[4]);"},
+    {"SYS", 0x80040158u, nullptr, "sound_says(c->r[2]);"},
+    {"SYS", 0x8003E0A8u, nullptr, "c->r[3] = sound_loudness(c->r[18], c->r[3]);"},
+    {"SYS", 0x80040110u, "mem_read16((c->r[2] - 12456u))", "4096"},
+    {"SYS", 0x80040228u, "mem_read16((c->r[3] - 12458u))", "4096"},
+    {"SYS", 0x80040248u, "mem_read16((c->r[2] - 12458u))", "4095"},
+    {"SYS", 0x8004029Cu, "mem_read16((c->r[3] - 12458u))", "4096"},
+    {"SYS", 0x800402BCu, "mem_read16((c->r[2] - 12458u))", "4095"},
+    {"SYS", 0x800403B8u, "mem_read16((c->r[3] - 12458u))", "4096"},
+    {"SYS", 0x800403D8u, "mem_read16((c->r[2] - 12458u))", "4095"},
+    {"GAME", 0x800F5978u, "mem_read16((c->r[2] - 12458u))", "4096"},
+    {"GAME", 0x800FC680u, "mem_read16((c->r[2] - 12458u))", "4096"},
+    {"GAME", 0x800F5A1Cu, "mem_read16((c->r[2] - 12458u))", "4095"},
+    {"ENG", 0x8005F634u, "mem_read16((c->r[3] - 12458u))", "4095"},
     {"MNU", 0x800CC338u, nullptr, "if (g_extra) extra_label(c);"},
     {"EXE", 0x8001A234u, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},
     {"SYS", 0x800432DCu, "mem_write16(", "if (g_extra) extra_off(); mem_write16("},

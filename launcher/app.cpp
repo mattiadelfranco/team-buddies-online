@@ -1851,10 +1851,10 @@ static bool online_ids(uint64_t& build, uint64_t& disc) {
     s_ids.state = 1;
     s_ids.key = key;
     const std::wstring dir = s_dir, file = s_dir + L"online_ids.tmp";
-    std::thread([exe, dir, file, key] {
+    std::thread([exe, dir, file, key, version = plat::to_utf8(s_version)] {
         std::string path;
         plat::to_ini_path(file, path);
-        const int code = plat::run_wait(exe, dir, {"--online-ids", path});
+        const int code = plat::run_wait(exe, dir, {"--online-ids", path, "--version", version});
         unsigned long long b = 0, d = 0;
         int proto = 0;
         bool ok = false;
@@ -3014,7 +3014,10 @@ static void rooms_list(const OnlineList& L, Rc view, bool ready) {
         if (r.can_join) {
             if (button_tonal(ID_ONL_ROOM + (int)k, {row.r() - 88, row.y + 6, 78, 36}, L"Join", 0, ready)) online_go({"--code", r.code});
         } else {
-            text(L"Can't join", {row.r() - 94, row.y, 80, line}, F_LABEL, col::error, A_RIGHT);
+            // the host has a newer version, and there is one to install: from here
+            if (s_update == UPD_AVAILABLE && tbm::about_newer(r.about, mine)) {
+                if (button_tonal(ID_ONL_ROOM + (int)k, {row.r() - 106, row.y + 3, 96, 32}, L"Update", 0, ready)) install_update();
+            } else text(L"Can't join", {row.r() - 94, row.y, 80, line}, F_LABEL, col::error, A_RIGHT);
             icon(ic::info, {row.x + 14, row.y + 35, 18, 20}, col::error);
             text(why[k], {row.x + 38, row.y + 35, view.w - 52, h[k] - 40}, F_BODY_SMALL, col::error, A_LEFT, true);
         }
@@ -4520,6 +4523,26 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
             s_rooms_scroll = 1000;
             ui::snapshot(dir + L"launcher_online_rooms_all_end.png", draw, 2);
             s_rooms_scroll = 0;
+            { // hosts of the version after this one, which is out, and of the one before
+                const OnlineList all = l;
+                const std::wstring tag = s_update_tag;
+                s_version = L"0.19.2";
+                s_ids.proto = 38;
+                s_update = UPD_AVAILABLE;
+                s_update_tag = L"0.19.3";
+                l = OnlineList();
+                l.state = ONL_OK;
+                room("KQ7RM", 3, build | disc, "0.19.2", 38, here.c_str());
+                room("H8TWC", 2, disc, "0.19.3", 38, here.c_str());
+                room("R9ESA", 1, disc, "0.19.1", 37, here.c_str());
+                online_list_feed(l);
+                ui::snapshot(dir + L"launcher_online_rooms_update.png", draw, 2);
+                l = all;
+                s_update = UPD_IDLE;
+                s_update_tag = tag;
+                s_version = L"0.16.0";
+                s_ids.proto = 32;
+            }
             l.rooms.erase(l.rooms.begin(), l.rooms.begin() + 3);
             l.total = 0;
             l.others = 2;
