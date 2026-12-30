@@ -37,7 +37,7 @@ PlayStation file name and holding its raw 8 KB blocks. The game sees an ordinary
 files; the previous version of a save it overwrites or deletes goes to `backup\`. Old `memcards\cardN.mcd`
 images are split into files on the first start and kept as `cardN.mcd.migrated`.
 
-The story alone uses them. What the pause menu of a battle sets (controls, vibration, camera, sound levels) is in
+The story alone uses them. What the pause menu of a battle sets (vibration, camera, sound levels) is in
 `teambuddies.ini`, in the `battle_` lines; the first time, it is taken from the story's save.
 
 ## Settings (`teambuddies.ini`)
@@ -249,7 +249,7 @@ seconds.
 - Over the buddy each player steers, everyone sees that player's nickname (your own in yellow; `[GUEST]` before it without an account).
 - START (or the MENU button above health and ammo) in a battle does not pause the game: it opens the menu only on
   your screen (CONTINUE, EFFECTS and MUSIC for your PC's sound, LEAVE MATCH) and the battle goes on for everyone,
-  your buddies standing still until you close it. The game's own options (camera, controls, its sound levels) are
+  your buddies standing still until you close it. The game's own options (camera, its sound levels) are
   the match's, so they are set offline. Leaving lets the others play on;
   the host's leaving ends the match for everyone. The battle against the computer started from the launcher has the
   same menu (LEAVE BATTLE goes back to the launcher).

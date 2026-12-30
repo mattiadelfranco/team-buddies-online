@@ -5,6 +5,11 @@
 ### Changed
 - A battle begins sooner: its ground is worked out in about half the time. The picture takes over a third less video memory, which
   helps PCs without a graphics card of their own most, above all with MSAA.
+- The battle's menu no longer has *Controls: Type A, B or C*, which swapped jump, fire and break crate whatever the keys chosen in the launcher.
+  What each key and button does is chosen in *Settings*, *Buttons* alone. Online: every player needs this version.
+
+### Fixed
+- In the battle's menu a volume that is dragged with the mouse no longer changes the ones above and below it.
 
 ## 0.20.0-beta2 - 2026-12-30
 
