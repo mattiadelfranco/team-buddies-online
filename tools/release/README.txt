@@ -36,7 +36,7 @@ FILES
 LEGAL
   This is a fan project. It is not made, endorsed or supported by the game's developer or
   publishers, or anyone who holds rights to the game. It contains no disc image, no
-  files from the disc, no graphics, sound, music or movies. What
+  files from the disc and none of its graphics, sounds, music or movies. What
   Story Mode and the voices need of them is made on your computer from your own disc image: the folder
   game_data and story\TeamBuddiesEU.code. Don't share those files. The project sells nothing.
 
