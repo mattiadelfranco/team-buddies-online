@@ -1741,7 +1741,7 @@ static void page_settings() {
     fill({t.x + 2, t.y + 2, t.w - 4, 58}, col::surface, 10);
     text(tabs[s_tab], t, F_BUTTON, col::on_surface, A_CENTER);
 
-    s_rows = s_tab == 1 ? 8 : 6; // Display has 8 rows
+    s_rows = s_tab == 1 ? 8 : s_tab == 2 ? 7 : 6; // Display has 8 rows, Game 7
     switch (s_tab) {
     case 0: {
         // first "screen": the multiple that fills what the picture is shown on
