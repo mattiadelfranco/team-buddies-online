@@ -31,13 +31,15 @@ struct MateLayout { int w = 0, h = 0; Box rows[MATE_ROWS]; };
 MateLayout mate_layout(float u, bool by_pad);
 
 // The panel under the pods: the tick that has new orders wait for their turn, then a row for each order that someone of the team
-// is at, with their numbers. A Buddy that has more to do after it has a row of his own, with the signs of that under the word
+// is at, with their numbers. A Buddy that has more to do after it has a row of his own, with the signs of that under the word;
+// so has one who fetches crates with a vehicle, with a square after the word for each crate it holds, gold for those it has
 struct PanelRow {
     int word = W_NONE;
     std::vector<int> places;               // who, by their places in the team's list
     bool everyone = false;                 // all who can be sent: the row says ALL in the place of their numbers
     bool paused = false;                   // the player steers him: what he has to do waits, and there is no word
     std::vector<int> then;                 // the words of what he does after it, in its order
+    int crates = 0, holds = 0;             // he fetches crates with a vehicle: those it has, and how many it holds. holds 0: no
 };
 const int MOST_CHIPS = 5;                  // numbers in a row; of more than that the last says how many others
 struct PanelRowLayout { Box row, back; std::vector<Box> chips, then; };   // back: the cross that calls them back

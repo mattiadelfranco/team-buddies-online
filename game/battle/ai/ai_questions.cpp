@@ -277,6 +277,17 @@ Answer room_for_crates(const Asker& me) {
     return vehicle::driver(its_vehicle) == me.unit() ? left : left + FOR_PASSENGERS;
 }
 
+// Ours: a driver has what it was to fetch, 1: the crate it is after is in its vehicle or is no more, or the vehicle has no room
+// for another. 0 with no crate in it, and for who does not drive. The game took any crate in the vehicle for that, so that a
+// driver went home with the first one it ran into, and never with two that it was told one after the other
+Answer has_loaded_its_crate(const Asker& me) {
+    const u32 its_vehicle = me.vehicle();
+    if (!its_vehicle || vehicle::driver(its_vehicle) != me.unit() || !vehicle::crates(its_vehicle)) return 0;
+    const u32 after = mind::crate(me.mind);
+    if (!after || crate::vehicle(after) == its_vehicle) return 1;
+    return vehicle::crates(its_vehicle) >= vehicle_type::most_crates(vehicle::type(its_vehicle));
+}
+
 // GAME 800CBAD8
 Answer vehicle_species(const Asker& me) {
     const u32 its_vehicle = me.vehicle();
@@ -883,6 +894,7 @@ constexpr Question k_questions[] = {
     {108, team_unarmed_percent},
     {109, team_builders_percent},
     {110, pointer_order_waits},
+    {111, has_loaded_its_crate},
 };
 
 // A place for each number: this is asked thousands of times a second
@@ -893,7 +905,7 @@ public:
     }
     const Question* find(u32 number) const { return number < std::size(by_number) ? by_number[number] : nullptr; }
 private:
-    const Question* by_number[111] = {};
+    const Question* by_number[112] = {};
 };
 const QuestionFinder g_questions;
 

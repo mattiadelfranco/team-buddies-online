@@ -57,6 +57,7 @@ struct Doing {
     u32 going = 0;       // the number of the order that carries it, until that has reached the battle
     int frames = 0;      // since it did
     int away = 0;        // frames in a row that he has not been at it
+    bool no_room = false; // of a crate: the vehicle he drives was full of others, which he took to the pad in its place
 };
 
 struct Queue {
@@ -135,24 +136,51 @@ void reached(u32 number) {
         if (q.now && q.now->going == number) q.now->going = 0;
 }
 
+// ---------------------------------------------------------------- crates in a vehicle
+// A vehicle holds more crates than one (values/vehicles.txt), and its driver takes them to the pad when he has the one he was
+// told, or no room for it. So that he loads the next one he was told on the same way, he is told it as soon as the first is in:
+// the pad comes after the last, or when the vehicle is full
+bool loads_the_next(const Queue& q) {
+    if (!q.now || q.now->going || q.now->order.word != W_FETCH || q.jobs.empty() || q.jobs.front().word != W_FETCH) return false;
+    const Load its = load_of(q.who.unit);
+    return its.crates < its.holds && crate::vehicle(q.now->order.thing) == unit::vehicle(q.who.unit);
+}
+
+// The vehicle he drives is full, and of other crates than this one
+bool has_no_room_for(u32 unit, u32 its_crate) {
+    const Load its = load_of(unit);
+    return its.holds && its.crates >= its.holds && crate::vehicle(its_crate) != unit::vehicle(unit);
+}
+
+// A crate lies where anyone can take it
+bool lies_free(const Target& t) {
+    return still_there(t) && !crate::holder(t.thing) && !crate::vehicle(t.thing) && crate::on_pad(t.thing) == crate::NO_PAD;
+}
+
 // ---------------------------------------------------------------- each Buddy, every frame
 // He is no longer at what he was told. At another job, which he took up by himself or was told with the game's own button: that
 // one is waited for. At a standing order: it comes after the jobs he has left, and with none left it is what he does now
 void left_it(Queue& q) {
     const Word busy = job_of(q.who.unit);
+    // the crate his full vehicle had no room for is still his to fetch, before the rest
+    const bool again = q.now->no_room && lies_free(q.now->order);
+    const Target crate = q.now->order;
     q.now.reset();
     if (is_job(busy)) q.now = Doing{{}, busy};
-    else if (never_ends(busy)) q.standing = q.jobs.empty() ? std::nullopt : standing_of(q.who, busy);
+    else if (never_ends(busy)) q.standing = q.jobs.empty() && !again ? std::nullopt : standing_of(q.who, busy);
+    if (again) q.jobs.insert(q.jobs.begin(), crate);
 }
 
 void follow(Queue& q) {
     // what was about a thing that is gone is not to be done
     q.jobs.erase(std::remove_if(q.jobs.begin(), q.jobs.end(), [](const Target& t) { return !still_there(t); }), q.jobs.end());
     if (q.standing && !still_there(*q.standing)) q.standing.reset();
+    if (loads_the_next(q)) q.now.reset();
     if (q.now && !q.now->going) {
         Doing& now = *q.now;
         now.frames++;
         now.away = job_of(q.who.unit) == now.seen ? 0 : now.away + 1;
+        if (now.order.word == W_FETCH && !now.away && has_no_room_for(q.who.unit, now.order.thing)) now.no_room = true;
         if (now.frames >= FRAMES_TO_BEGIN && now.away >= FRAMES_AWAY) left_it(q);
     }
     if (q.now) return;
@@ -228,6 +256,12 @@ void send(PadState& pad) {
 Word at(const Member& m) {
     const Queue* q = queue_of(m.unit);
     return q && q->now ? q->now->seen : job_of(m.unit);
+}
+
+Load load_of(u32 unit) {
+    const u32 its_vehicle = unit::vehicle(unit);
+    if (!its_vehicle || !(unit::state_flags(unit) & unit::DRIVES)) return {};
+    return {(int)vehicle::crates(its_vehicle), (int)vehicle_type::most_crates(vehicle::type(its_vehicle))};
 }
 
 bool is_free(const Member& m) { return !queue_of(m.unit) && !mind::attitude_given(m.unit + unit::MIND); }

@@ -174,6 +174,13 @@ base, stay there). His row shows the signs of what comes next; the pointer on a 
 in the battle, and a click takes it out. While you steer a buddy yourself his orders wait, and he takes them up again
 when you go on to another.
 
+A buddy who drives a vehicle fetches crates with it: tanks and bikes hold two, planes, saucers and the rocket three. He
+goes to the crate you pointed at and takes it to the pad, with whatever else he ran over on the way. With QUEUE ticked,
+crates told one after the other are loaded on the same trip while the vehicle has room, and the pad comes after the last
+or when it is full; a crate the full vehicle had no room for is fetched on the next trip. His row has a square for each
+crate the vehicle holds, gold for those it has. (In the game as it was a driver could not be sent to a crate: he gave up
+at once, and went to the pad as soon as he had run over any.)
+
 With a controller, or with the keys alone, the binoculars point: while they are up (R2, V) the middle of the picture is
 the pointer. Tap the orders button (L1) and the nearest buddy goes; hold it and the menu comes, the directions go through
 it and letting the button go answers. ○ takes the order back and □ turns QUEUE. The right stick's button (R3) puts the

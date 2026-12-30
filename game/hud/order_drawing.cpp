@@ -356,7 +356,7 @@ const FpsOverlay* panel_piece(const Shown& s, const Window& win) {
     std::string key = number(s.panel_open) + "|" + number(s.panel_hot.part) + "|" + number(s.panel_hot.row) + "|" + number(s.panel_hot.chip) + "|" + number(m.w) +
                       "|" + number(g_settings.language) + "|" + number(s.queued) + "|" + number(s.panel_by_pad) + "|" + number(g_input_device);
     for (const PanelRow& r : s.panel_rows) {
-        key += ";" + number(r.word) + (r.everyone ? "*" : "") + (r.paused ? "p" : "");
+        key += ";" + number(r.word) + (r.everyone ? "*" : "") + (r.paused ? "p" : "") + "/" + number(r.crates) + "/" + number(r.holds);
         for (int place : r.places) key += "," + number(place);
         for (int word : r.then) key += ">" + number(word);
     }
@@ -413,9 +413,16 @@ const FpsOverlay* panel_piece(const Shown& s, const Window& win) {
             if (r.paused) pause_sign(p, x + sign_wide / 2, middle, sign_high);
             else sign(p, r.word, x + sign_wide / 2, middle, sign_high);
             x += sign_wide + 8 * u;
-            const float room = at.back.x - x - (never_ends(r.word) ? 44 * u : 8 * u);
+            const float square = 17 * u, squares = r.holds * (square + 3 * u);
+            const float room = at.back.x - x - (never_ends(r.word) ? 44 * u : 8 * u) - (r.holds ? squares + 8 * u : 0);
             const float wide = room < least_room ? 0 : hd_line(p, words(r.paused ? "PAUSED" : WORD[r.word]), x, middle, high, room, -1, WHITE);
             if (never_ends(r.word)) no_end(p, x + wide + (wide > 0 ? 1.3f : 0.9f) * high, middle, high, GOLD);
+            // the crates of his vehicle: a square for each it holds, gold when it has one there
+            for (int c = 0; c < r.holds; c++) {
+                const float left = x + wide + 10 * u + c * (square + 3 * u), top = middle - square / 2;
+                vec_rect(p, left, top, square, square, 3 * u, c < r.crates ? INK : GREY);
+                vec_rect(p, left + 2.5f * u, top + 2.5f * u, square - 5 * u, square - 5 * u, 1.5f * u, c < r.crates ? GOLD : ROW);
+            }
             const bool back = hot.part == PanelHot::BACK && hot.row == i;
             if (back) vec_circle(p, at.back.x + at.back.w / 2.f, middle, 17 * u, 0x5C1210);
             cross(p, at.back.x + at.back.w / 2.f, middle, 8 * u, 4 * u, back ? RED : GREY);

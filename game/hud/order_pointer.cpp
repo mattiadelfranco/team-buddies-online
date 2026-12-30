@@ -227,8 +227,8 @@ int who_would_go(const std::vector<Member>& members, const Target& t) {
     return found;
 }
 
-// The panel's rows: an order's word and who is at it. Who has more to do after it has a row of his own, and so has the Buddy
-// the player steers when what he had waits for him
+// The panel's rows: an order's word and who is at it. Who has more to do after it has a row of his own, and so have the driver
+// whose vehicle takes the crates he fetches, and the Buddy the player steers when what he had waits for him
 std::vector<PanelRow> rows_of(u32 me, const std::vector<Member>& members) {
     const auto words_then = [](u32 unit) {
         std::vector<int> words;
@@ -242,14 +242,15 @@ std::vector<PanelRow> rows_of(u32 me, const std::vector<Member>& members) {
         for (const Member& m : members) {
             if (order_queue::at(m) != word) continue;
             const std::vector<int> then = words_then(m.unit);
-            if (then.empty()) row.places.push_back(m.place);
-            else of_one.push_back({word, {m.place}, false, false, then});
+            const order_queue::Load its = word == W_FETCH ? order_queue::load_of(m.unit) : order_queue::Load{};
+            if (then.empty() && !its.holds) row.places.push_back(m.place);
+            else of_one.push_back({word, {m.place}, false, false, then, its.crates, its.holds});
         }
         row.everyone = row.places.size() > 1 && row.places.size() == members.size();
         if (!row.places.empty()) rows.push_back(row);
     }
     rows.insert(rows.end(), of_one.begin(), of_one.end());
-    if (order_queue::waits(me)) rows.push_back({W_NONE, {place_in_team(me)}, false, true, words_then(me)});
+    if (order_queue::waits(me)) rows.push_back({W_NONE, {place_in_team(me)}, false, true, words_then(me), 0, 0});
     return rows;
 }
 

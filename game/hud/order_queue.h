@@ -46,6 +46,10 @@ void send(PadState& pad);                                          // an order g
 
 Word at(const Member& m);                                          // what he is at: what he was told last, or took up by himself
 bool is_free(const Member& m);                                     // at nothing, and told nothing
+// The crates in the vehicle he drives, and how many it holds: with room left he goes from one crate he was told to fetch to
+// the next, and to the pad after the last or when it is full. holds 0: he drives nothing that takes crates
+struct Load { int crates = 0, holds = 0; };
+Load load_of(u32 unit);
 std::vector<Target> then(u32 unit);                                // what he does after that, in its order: jobs, then the standing order
 bool waits(u32 unit);                                              // the player steers him and he has something to take up again
 bool has_room(const Member& m, const Target& t, bool queued);      // he can be told that
