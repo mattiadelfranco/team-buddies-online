@@ -3,7 +3,9 @@
 // What the view shows, the world and the HUD, is read first and drawn later (battle_views.h).
 // It does the same whatever draws the picture, or nothing does (TB_RENDERER=software): online the memory is one.
 #include "battle_views.h"
+#include "drawn_distance.h"
 #include "game/battle/camera/view_camera.h"
+#include "game/battle/camera/view_distance.h"
 #include "game/battle/input/input_routines.h"
 #include "game/battle/match/battle_picture.h"
 #include "game/battle/memory/game_records.h"
@@ -12,6 +14,7 @@
 #include "game/hd/ground/hd_world.h"
 #include "game/hud/big_word.h"
 #include "game/hud/hud_views.h"
+#include <cmath>
 
 namespace {
 
@@ -54,9 +57,13 @@ void look_at_new_ground() {
 }
 
 void keep_view(CPU* c, u32 part_of_screen, u32 its_camera, u32 view) {
-    keep_battle_view(part_of_screen, its_camera, view);
+    drawn_distance::go_on(its_camera);
+    {
+        const view_ours::SeenFromBehind as_drawn((s32)std::lround(drawn_distance::behind(its_camera)));
+        keep_battle_view(part_of_screen, its_camera, view);
+        mouse_aim_view(view);              // the mouse points at what is drawn
+    }
     view_ours::find_what_is_seen(view);
-    mouse_aim_view(view);
     big_word::go_on(view);
     read_panels(c, its_camera, view);
 }

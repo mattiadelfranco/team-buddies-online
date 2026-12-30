@@ -776,7 +776,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES, ID_HUDSCALE,
     ID_INTRO = 60, ID_CPU, ID_VOLUME, ID_DISCORD, ID_SMOOTH, ID_LANGUAGE,
     ID_STORY_BAR = 66, ID_STORY_RETRY, ID_STORY_COPY, ID_SSAA,
-    ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM, ID_ONLINE_CHAT,
+    ID_ICONS = 70, ID_VIBRATION, ID_ANALOG, ID_MOUSE_AIM, ID_AIM_ASSIST, ID_MOVE_TO_AIM, ID_ONLINE_CHAT, ID_VIEW_DISTANCE, ID_VIEW_DISTANCE_LARGE,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
     ID_DISCORD_LINK = 86, ID_FACEBOOK_LINK,
     ID_BIND_DEV = 90, ID_BIND_MODERN, ID_BIND_CLASSIC, ID_BIND = 100, // ID_BIND + action * 8 + 0/1: key slots, 2/3: their clear buttons, 4: controller
@@ -1418,7 +1418,8 @@ static void reset_tab() {
         s.volume = d.volume;
         s.check_updates = d.check_updates; s.discord = d.discord; s.online_chat = d.online_chat; break;
     case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.analog_stick = d.analog_stick;
-            s.mouse_aim = d.mouse_aim; s.aim_assist = d.aim_assist; s.move_to_aim = d.move_to_aim; break;
+            s.mouse_aim = d.mouse_aim; s.aim_assist = d.aim_assist; s.move_to_aim = d.move_to_aim;
+            s.view_distance = d.view_distance; s.view_distance_large = d.view_distance_large; break;
     case 4: s.bind = d.bind; break;
     case TAB_STORY: s.story_hd = d.story_hd; s.story_renderer = d.story_renderer; s.true_color = d.true_color; s.texture_filter = d.texture_filter; s.anti_aliasing = settings_aa(s); break;
     }
@@ -1741,7 +1742,7 @@ static void page_settings() {
     fill({t.x + 2, t.y + 2, t.w - 4, 58}, col::surface, 10);
     text(tabs[s_tab], t, F_BUTTON, col::on_surface, A_CENTER);
 
-    s_rows = s_tab == 1 ? 8 : s_tab == 2 ? 7 : 6; // Display has 8 rows, Game 7
+    s_rows = s_tab == 1 || s_tab == 3 ? 8 : s_tab == 2 ? 7 : 6; // Display and Controls have 8 rows, Game 7
     switch (s_tab) {
     case 0: {
         // first "screen": the multiple that fills what the picture is shown on
@@ -1942,6 +1943,16 @@ static void page_settings() {
         if (toggle(ID_MOVE_TO_AIM,
                    row(5, T(L"Move towards aim"), T(L"With mouse aim: up walks to the pointer, left and right sidestep"), 52), s.move_to_aim))
             save();
+        std::vector<std::wstring> distances;
+        for (int percent = VIEW_NEAREST; percent <= VIEW_FARTHEST; percent += VIEW_STEP) distances.push_back(std::to_wstring(percent) + L"%");
+        const auto distance_row = [&](int id, int n, const wchar_t* name, const wchar_t* about, int& percent) {
+            int v = (percent - VIEW_NEAREST) / VIEW_STEP;
+            if (!segmented(id, row(n, name, about, segmented_width(distances)), distances, v)) return;
+            percent = VIEW_NEAREST + v * VIEW_STEP;
+            save();
+        };
+        distance_row(ID_VIEW_DISTANCE, 6, T(L"View distance"), T(L"More of the battlefield, smaller. In a battle: Ctrl + wheel"), s.view_distance);
+        distance_row(ID_VIEW_DISTANCE_LARGE, 7, T(L"On large maps"), T(L"The view distance on maps larger than 64 x 64"), s.view_distance_large);
         break;
     }
     case 4: tab_buttons(); break;
