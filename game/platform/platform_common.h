@@ -116,15 +116,19 @@ void buddy_pick_apply(AllPads& pads, int frames);                // the players'
 void buddy_pick_pods(const BuddyPods& pods);                     // from hud_views.cpp
 bool buddy_pick_under(int x, int y);                             // a pod is under window pixel x, y
 int buddy_pick_hot();                                            // the place of the one under the pointer, -1 none
+void buddy_pick_ask(int place);                                  // as a click on that one's pod (order_pointer.cpp)
 
 // --- order_pointer.cpp: orders with the mouse (mouse_orders): the orders button is about what the pointer is on ---
 void order_pointer_input();                                      // every frame, before the pause's: the local pad
 void order_pointer_send();                                       // after the picks: an order goes out as this machine's pad input
 bool order_pointer_takes_mouse();                                // an order is being given: the mouse's buttons are its own
-bool order_pointer_on_menu();                                    // the pointer is on its menu: the Buddy does not turn to it
-struct OrderPods { bool numbered = false; int chosen = -1; bool all = false; }; // the pods wear numbers; whose is on gold (a place)
+bool order_pointer_took_click();                                 // this frame's click was an order's: it picks no pod
+bool order_pointer_under(int x, int y);                          // its panel or its open menu is under window pixel x, y
+bool order_pointer_on_menu();                                    // the pointer is on one of them: the Buddy does not turn to it
+struct OrderPods { bool numbered = false; u32 gold = 0; };       // the pods wear numbers; whose are on gold, a bit for each place
 OrderPods order_pointer_pods();                                  // for hud_views.cpp
-const int ORDER_OVERLAYS = 15;                                   // corners, 12 numbers over the Buddies, the word, the menu
+bool hud_view_orders_place(int& right, int& top);                // hud_views.cpp: the panel's top right corner, under the pods
+const int ORDER_OVERLAYS = 17;                                   // the panel, corners, 12 numbers over the Buddies, the word, two menus
 int order_pointer_overlays(int ww, int wh, const FpsOverlay** out); // ORDER_OVERLAYS places, some of them nullptr
 
 // --- build_hud.cpp: the build boxes at the top right of the battle's HUD (the L2 build instructions, by mouse) ---

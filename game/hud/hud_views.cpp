@@ -21,6 +21,7 @@
 #include "game_text.h"
 #include "game/platform/platform_common.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <map>
 #include <string>
@@ -233,6 +234,14 @@ static float scores_from(const View& v, float u) { return 34 * u + hd_pods_high(
 const float MAP_HALF = 122, MAP_RIM = 22;             // of the map that three or four views share, and what its picture has around it
 
 int hud_view_rows() { return s_rows; }
+
+// Where the first view has room under its pods and scores, for the panel of orders (order_pointer.cpp): a window pixel, -1 none
+static std::atomic<int> s_orders_right{-1}, s_orders_top{0};
+bool hud_view_orders_place(int& right, int& top) {
+    right = s_orders_right;
+    top = s_orders_top;
+    return right >= 0;
+}
 float hud_view_boxes_unit(double vh) { return unit_of(hud_hd_unit(vh), s_shown.empty() ? 0 : s_layout, 0.5f); }
 
 ListPlace hud_view_list_place(int px0, int py0, double vw, double vh, int rows) {
@@ -279,6 +288,7 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
     auto unit = [&](float view_h) { return unit_of(u0, layout, view_h); };
     const View* map = nullptr;
     int views = 0;
+    if (s_shown.empty()) s_orders_right = -1;
     for (const View& v : s_shown) {
         if (v.map) { map = &v; continue; }
         if (views++ == 4) break;
@@ -302,7 +312,7 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
             const float pod_unit = hd_pods_unit(u, count);
             const OrderPods orders = boxes ? order_pointer_pods() : OrderPods{}; // the first player's (order_pointer.cpp)
             Key k;
-            k << u << hot << orders.numbered << orders.chosen << orders.all;
+            k << u << hot << orders.numbered << orders.gold;
             for (const TeamPod& q : v.team.pods) {
                 const HdPod& p = q.picture;
                 k << q.place << p.team << p.full << p.steered << p.hit << p.puff << p.badge << q.toy;
@@ -313,7 +323,7 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
                     pods.push_back(q.picture);
                     pods.back().hot = q.place >= 0 && q.place == hot && !q.picture.steered;
                     pods.back().number = orders.numbered && q.place >= 0 ? q.place + 1 : 0;
-                    pods.back().chosen = q.place >= 0 && !q.picture.steered && (orders.all || q.place == orders.chosen);
+                    pods.back().chosen = q.place >= 0 && !q.picture.steered && (orders.gold >> q.place & 1);
                     if (q.toy >= 0) pods.back().toy = build_hud_toy_picture(q.toy);
                 }
                 hd_pods(s.p, pod_unit, pods);
@@ -392,6 +402,11 @@ void hud_view_overlays(int px0, int py0, double vw, double vh, const char* timer
             for (const HdScore& r : v.scores) k << r.team << r.score << r.mine;
             if (changed(s, k)) { hd_scores(s.p, u, v.scores); s.o.version++; }
             put(slot + 4, left ? X0 + 34 * u : X1 - 34 * u - s.p.w, Y0 + scores_from(v, u));
+        }
+        if (views == 1) {
+            const bool at_right = !v.team.pods.empty() && !left;
+            s_orders_top = (int)std::lround(Y0 + scores_from(v, u) + (out[slot + 4] ? out[slot + 4]->h + 14 * u : 0));
+            s_orders_right = at_right ? (int)std::lround(X1 - 34 * u) : -1;
         }
         if (!v.zones.empty()) { // below the radar; in two views, too low for that, beside it; without one, below the scores
             Slot& s = s_slot[slot + 5];

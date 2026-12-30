@@ -119,6 +119,8 @@ void apply(AllPads& pads, int frames, u32 (*unit_of_player)(int player)) {
     }
 }
 
+bool is_waiting(u32 player) { return pointer_order::whom(order_of_player(player)) != pointer_order::NO_ONE; }
+
 Whom waits_for(u32 buddy) {
     const u32 order = order_of(buddy);
     if (!order || pointer_order::seen(order)) return pointer_order::NO_ONE;
@@ -152,10 +154,14 @@ u32 thing_at(ThingKind kind, const maths::Vector& place) {
 std::optional<Pointed> look(u32 buddy) {
     const u32 order = order_of(buddy);
     if (!order || pointer_order::seen(order)) return std::nullopt;
-    pointer_order::seen.set(order, 1);
-    pointer_order::frames_left.set(order, (u16)FRAMES_TO_CHOOSE);
     const maths::Vector place = {pointer_order::x(order), 0, pointer_order::z(order)};
     const u32 about = pointer_order::about(order);
+    // one for all is over with this: no one is chosen
+    if (pointer_order::whom(order) == pointer_order::ALL) give_up(order);
+    else {
+        pointer_order::seen.set(order, 1);
+        pointer_order::frames_left.set(order, (u16)FRAMES_TO_CHOOSE);
+    }
     return Pointed{about != 0, about ? thing_at((ThingKind)(about - 1), place) : 0, place};
 }
 
@@ -164,7 +170,6 @@ std::optional<Chosen> choose(u32 buddy) {
     if (!order || !pointer_order::seen(order)) return std::nullopt;
     const Chosen chosen = {(Whom)pointer_order::whom(order), pointer_order::member(order), pointer_order::about(order)};
     give_up(order);
-    if (chosen.whom == pointer_order::ALL) return std::nullopt;
     return chosen;
 }
 

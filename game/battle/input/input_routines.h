@@ -33,6 +33,8 @@ void put_in_frame(PadState& pad, const Order& order);
 // On every machine, each frame: a frame with an order is taken off its player's pad and the order waits for that player's Buddy
 // (`unit_of_player`: the unit each player steers, 0 none)
 void apply(AllPads& pads, int frames, u32 (*unit_of_player)(int player));
+// A player's order still waits for that player's Buddy to give it on: another one would take its place
+bool is_waiting(u32 player);
 // Whether one waits for this Buddy to look at what it is about: NO_ONE, or NEAREST for one that goes to one member, or ALL
 pointer_order::Whom waits_for(u32 buddy);
 // The Buddy looks: what its order is about. A thing that is no longer there is 0, and the order is about nothing then

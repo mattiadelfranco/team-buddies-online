@@ -84,6 +84,8 @@ int buddy_pick_hot() {
     return s_hot;
 }
 
+void buddy_pick_ask(int place) { s_place = place; }
+
 void buddy_pick_input() {
     const bool battle = in_battle() && !netplay_warping() && !battle_over() && !online_pause_open();
     int mx = -1, my = -1, hot = -1;
@@ -96,7 +98,7 @@ void buddy_pick_input() {
         s_hot = hot = i >= 0 ? s_pods.place[i] : -1;
     }
     if (!battle) { s_place = -1; return; }
-    if (click && hot >= 0) s_place = hot;
+    if (click && hot >= 0 && !order_pointer_took_click()) s_place = hot;
     PadState& pad = g_pads[0];
     if (s_place < 0 || (pad.buttons & DPAD) == DPAD) return; // a pick in the build boxes goes first
     if (buddy_in(netplay_active() ? netplay_local_slot() : 0, s_place))

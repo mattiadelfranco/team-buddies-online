@@ -1,0 +1,79 @@
+// order_shown.h - what orders with the mouse show: order_pointer.cpp makes it of the battle and of what the player does, and
+// order_drawing.cpp paints it for the presenter. The places of what can be clicked are worked out once here, for both.
+#pragma once
+#include "game/platform/platform_common.h"
+#include <string>
+#include <vector>
+
+namespace order_hud {
+
+// An order's word: what the button would give about a thing, and what a Buddy is at
+enum Word { W_NONE, W_ATTACK, W_ATTACK_BASE, W_DEFEND_BASE, W_DESTROY, W_FETCH, W_GET_IN, W_FOLLOW, W_GO, W_STAY, WORDS };
+extern const char* const WORD[WORDS];      // in English (notice_words.inc has the others)
+bool never_ends(int word);                 // he keeps at it until he is told something else
+
+// The picture's place in the window, and the unit of what is drawn
+struct Window { int w = 0, h = 0, left = 0, top = 0, wide = 0, high = 0; float u = 0; };
+Window window_of(int ww, int wh);
+
+struct Box {
+    int x = 0, y = 0, w = 0, h = 0;
+    bool has(int px, int py) const { return px >= x && py >= y && px < x + w && py < y + h; }
+};
+
+// The menu of a thing: the order's word and what it asks over rows of numbers, six in a row, and ALL after the last number
+struct MenuLayout { int w = 0, h = 0; std::vector<Box> chips; };   // from its top left corner; the last chip is ALL
+MenuLayout menu_layout(float u, int members);
+
+// The menu of a teammate: his number and what he is at, then a row for each thing he can be told, which a click gives at once
+enum MateRow { ROW_FOLLOW, ROW_DEFEND, ROW_STAY, ROW_SWITCH, MATE_ROWS };
+struct MateLayout { int w = 0, h = 0; Box rows[MATE_ROWS]; };
+MateLayout mate_layout(float u);
+
+// The panel under the pods: a row for each order that someone of the team is at, with their numbers
+struct PanelRow {
+    int word = W_NONE;
+    std::vector<int> places;               // who, by their places in the team's list
+    bool everyone = false;                 // all who can be sent: the row says ALL in the place of their numbers
+};
+const int MOST_CHIPS = 5;                  // numbers in a row; of more than that the last says how many others
+struct PanelRowLayout { Box row, back; std::vector<Box> chips; };   // back: the cross that calls them back
+struct PanelLayout { int w = 0, h = 0; Box head; std::vector<PanelRowLayout> rows; Box all; };   // all: the button that calls everyone
+PanelLayout panel_layout(float u, const std::vector<PanelRow>& rows, bool open);
+
+// What the pointer is on, of the panel
+struct PanelHot {
+    enum Part { NOTHING, HEAD, ROW, BACK, CHIP, ALL } part = NOTHING;
+    int row = -1, chip = -1;
+    bool operator==(const PanelHot& o) const { return part == o.part && row == o.row && chip == o.chip; }
+};
+
+struct Tag { int x, y, number; bool gold; };
+const int FILLED = 8;                      // steps of the bar that fills while the button is held
+struct Shown {
+    bool giving = false;                   // the button is down: the word at the pointer
+    int word = W_NONE, number = 0;         // number: of who would go, 0 no one
+    bool all = false;
+    bool unarmed = false;                  // there is someone to send, but this order takes a weapon and no one has one
+    bool to_mate = false;                  // it is about a teammate: a click opens his menu
+    int filled = 0;                        // of FILLED: how much of the half second has gone by
+    int x = 0, y = 0;                      // the pointer
+    bool mark = false, mark_on_ground = false;   // the corners round what it is about, or an arrow over the place
+    int mark_x = 0, mark_y = 0, mark_w = 0, mark_h = 0;
+    std::vector<Tag> tags;                 // the numbers over the Buddies
+    bool menu = false;
+    int menu_x = 0, menu_y = 0, menu_word = W_NONE, hot = -1, nearest = -1;   // chips: the one under the pointer, the nearest's
+    std::vector<int> numbers;              // of the menu's chips; ALL comes after them
+    bool mate = false;                     // a teammate's menu
+    int mate_x = 0, mate_y = 0, mate_number = 0, mate_job = W_NONE, mate_hot = -1;
+    bool mate_has_base = false;            // or else the row of the base is dim
+    bool panel = false;
+    int panel_right = 0, panel_top = 0;    // its top right corner
+    bool panel_open = true;
+    std::vector<PanelRow> panel_rows;
+    PanelHot panel_hot;
+    OrderPods pods;
+};
+Shown shown_now();                         // order_pointer.cpp: as it last was
+
+}  // namespace order_hud

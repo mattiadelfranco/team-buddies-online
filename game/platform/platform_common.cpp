@@ -640,7 +640,7 @@ static bool s_mouse_on_hud[6], s_mouse_held_prev[6]; // mouse button 1-5 went do
 static void mouse_hud_tick() {
     int x = -1, y = -1;
     bool left = false;
-    const bool over = hud_mouse(x, y, left) && (menu_button_under(x, y) || build_hud_under(x, y) || buddy_pick_under(x, y));
+    const bool over = hud_mouse(x, y, left) && (menu_button_under(x, y) || build_hud_under(x, y) || buddy_pick_under(x, y) || order_pointer_under(x, y));
     // while an order is given with the mouse its buttons choose and take back; all but one that is the orders button itself
     const bool ordering = order_pointer_takes_mouse();
     const auto& orders_keys = g_settings.bind.key[BA_L1];
