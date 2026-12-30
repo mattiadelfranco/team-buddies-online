@@ -2066,13 +2066,13 @@ static std::wstring others_note(const OnlineList& L) {
     }
     if (L.other_disc > 0)
         return who(L.other_disc) +
-               T(L" using another disc image: you need the same one to play together.");
+               T(L" with other game data: it has to be the same to play together.");
     if (L.other_both > 0 && s_update == UPD_AVAILABLE)
         return who(L.other_both) +
-               T(L" on another version or another disc. A newer version is out: update first.");
+               T(L" on another version, or with other game data. A newer version is out: update first.");
     if (L.other_both > 0)
         return who(L.other_both) +
-               T(L" using another disc or another version: you can't play together.");
+               T(L" with other game data or another version: you can't play together.");
     return L"";
 }
 static void others_banner(const std::wstring& note, Rc r) {

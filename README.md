@@ -30,8 +30,12 @@
 </p>
 
 > [!IMPORTANT]
-> **You bring the disc.** The game's code, pictures, models and sounds are not included: you need an image (`.cue` and `.bin`) of your own copy of the
-> European disc **SCES-02986**, the one in English, Spanish and Italian. No other disc works.
+> **From version 0.20 ([now in beta](https://github.com/mattiadelfranco/team-buddies-online/releases/tag/v0.20.0-beta1)), multiplayer needs no disc.** Battles, online and offline, play without the original game. The disc is only for
+> **Story Mode** and for the **Buddies' voices**.
+>
+> **Version 0.19, the one the buttons above download, still needs the disc for everything**: an image (`.cue` and `.bin`) of your own copy of the
+> European disc **SCES-02986**, the one in English, Spanish and Italian. No other disc works, in either version.
+> The beta installs beside 0.19 and leaves it as it is.
 
 ## See it move
 
@@ -47,6 +51,7 @@ teams' doors.
 
 1. **Download** the one file for your system and open it. There is nothing to install.
 2. **Choose your disc's `.cue`.** The launcher makes the game from it, once; it takes less than a minute on most computers.
+   From 0.20 you can skip this and play battles at once: the disc adds Story Mode and the Buddies' voices.
 3. **Pick a battle**: Online, Offline Battle, or the original story.
 
 | | What you need |
@@ -120,7 +125,7 @@ downloads it with everything it needs. Start from one of the game's maps, from f
 - Maps up to **120×120** tiles (the game's own are 64×64), for up to 12 teams.
 - You decide the crates, what they build, the rules, the turrets, the ground that burns or freezes, and the **music**.
 - The **Community** page has the maps other players shared, each one checked before it shows. Yours can be there too. Only the
-  changes travel: every launcher puts the map together from its owner's disc.
+  changes travel: every launcher puts the map together, up to 0.19 from its owner's disc, from 0.20 without it.
 
 A map is one `.tbmap` file and nothing in it runs as code. See [how to use custom levels](docs/CUSTOM_LEVELS.md) and
 [the format](docs/TBMAP_FORMAT.md).
@@ -168,8 +173,8 @@ weapon sets with your own numbers. Everything is in the [change log](CHANGELOG.m
 <summary><b>Is it an emulator?</b></summary>
 <br>
 
-No. The game's own program is translated to C++ and compiled for your computer, from your disc, and native code does the work
-of the PlayStation's hardware. There is no BIOS file to find.
+No. From 0.20 battles run on an engine of this project's own. Story Mode, and everything in 0.19, is the game's own program translated to C++
+and compiled for your computer, from your disc, while native code does the work of the PlayStation's hardware. There is no BIOS file to find.
 </details>
 
 <details>
@@ -213,7 +218,7 @@ Something else? Ask on [Discord](https://discord.gg/WtsFn2d9ad), or open an
 | Linux | `./build.sh` | GCC or Clang, SDL 3.4.4 or newer |
 | macOS | `./build_mac.sh` | Apple clang, SDL 3.4.4 or newer, MoltenVK |
 
-You need the disc here too. Every step is in [docs/BUILDING.md](docs/BUILDING.md), and [CONTEXT.md](CONTEXT.md) explains what
+The battles build and play without the disc. Every step is in [docs/BUILDING.md](docs/BUILDING.md), and [CONTEXT.md](CONTEXT.md) explains what
 each folder is for.
 
 ## Use of AI
@@ -241,5 +246,6 @@ The code is under [GPL-3.0-or-later](LICENSE), like the project it comes from; c
 `licenses/`.
 
 This is an unofficial fan project, not made, endorsed or supported by the game's developer, publishers or rights holders, and it
-sells nothing. The repository holds no game data: no disc image and no files, graphics, sound, music or movies from the disc. The
-original game, its data, names and trademarks belong to their owners and are not covered by this licence.
+sells nothing. The repository contains no original files from the game. The battle engine has been rewritten, and the graphics, sounds and
+music have been made from scratch. Only Story Mode and the original voices need your own disc: they are prepared on your computer, from
+your disc, and are never included. The original game, its data, names and trademarks belong to their owners and are not covered by this licence.

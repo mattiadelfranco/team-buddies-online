@@ -2,9 +2,10 @@ Team Buddies - native PC port {VERSION} for Linux
 =================================================
 
 A native 64-bit Linux port of Team Buddies (PlayStation, 2000).
-Online and Offline Battle need no disc. Story Mode, and the Buddies' voices in battles, need your own
-copy of the European disc SCES-02986 (En/Es/It). Other discs are not supported.
-This package holds no files from the disc.
+
+NO DISC NEEDED: from version 0.20, multiplayer battles, online and offline, play without the original game's
+disc. The disc is only for Story Mode and for the Buddies' voices: your own copy of the European one,
+SCES-02986 (En/Es/It). Other discs are not supported.
 
 EXPERIMENTAL: this Linux version has had little testing. If something goes wrong, please report it with
 teambuddies.log.
@@ -40,10 +41,11 @@ FILES
 
 LEGAL
   This is a fan project. It is not made, endorsed or supported by the game's developer or
-  publishers, or anyone who holds rights to the game. It contains no disc image, no
-  files from the disc and none of its graphics, sounds, music or movies. What
-  Story Mode and the voices need of them is made on your computer from your own disc image: the folder game_data
-  and story/TeamBuddiesEU.code. Don't share those files. The project sells nothing.
+  publishers, or anyone who holds rights to the game. The project sells nothing.
+  This package contains no original files from the game. The battle engine has been rewritten, and the
+  graphics, sounds and music have been made from scratch. Only Story Mode and the original voices need your
+  own disc: they are prepared on your computer, from your disc, and are never included here.
+  Don't share what is made from it: the folder game_data and story/TeamBuddiesEU.code.
 
   This port is free software under the GNU General Public License, version 3 or later (LICENSE).
   Source code: {SOURCE}
