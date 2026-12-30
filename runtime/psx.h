@@ -470,6 +470,7 @@ void card_replace(int slot, const u8* data128k);
 bool card_borrowed(); // this run plays on the host's cards (an online client): what it saves is not kept
 
 // ------------------------------------------------------------------ online play (netplay.cpp)
+void netplay_version(const std::string& version); // this game's, from the launcher; before the two below, which compare it
 bool netplay_start(int argc, char** argv, const std::vector<u8>& exe); // --host / --join ...: opens the waiting room (true)
 void netplay_ids(const std::vector<u8>& exe, u64& build, u64& disc, int& proto); // what the server's room list matches (--online-ids)
 // the battle a session starts with (the launcher's ONLINE page: the host picks it before START, every game gets it

@@ -489,8 +489,7 @@ const u32 OPEN_FN = ra(0x800CC3A0u);       // makes the lists of the battles, to
 // its words at +0, +0x18, +0xA0 (the last two add offsets of the build's data: addiu a0, s7, x and addiu v1, v0, y)
 const u32 OPEN_SIG0 = 0x27BDFFC0, OPEN_SIG1 = 0x26E4F86C, OPEN_SIG2 = 0x2443D8C8;
 const u32 PROFILES = ra(0x8004AA70u), PROFILE_SIZE = 780; // the 3 players' progress, each starting with 8 bytes of flags
-const int SESSION_STARS = 5;          // online, every team's strength: the same as in 0.19.0, whose players are in the same rooms
-const int NO_STARS = 0;               // in a quick battle: weapons do all their damage (ENG 8005B54C)
+const int NO_STARS = 0;               // every team's, online and in a quick battle: weapons do all their damage (ENG 8005B54C)
 const int OVERRIDE_FRAMES = 4;        // the game's pad reads keep the flow's buttons this long without a menu frame
 const int QUIET_FRAMES = 20;          // after a session ended in these screens the game sees no button for this long
 
@@ -500,7 +499,7 @@ const int FLOW_TAG_DX = 129, FLOW_TAG_DY = -13; // HOST / READY / LEFT, from a t
                                                 // are drawn after the frame's list, over anything put on them)
 // 5 or 6 players: the screen's four panels make way (online_ts_hide) for six of the port's, three to a row (a row of
 // two between them), each the screen's panel at three quarters: name, picture, the arrows while the colour can still
-// change, HOST / READY / LEFT under it. No stars online (online_no_stars): everybody plays at full strength.
+// change, HOST / READY / LEFT under it. No stars online (online_no_stars): every team has none.
 const u32 TS_NAMES = ra(0x8004AA32u);      // the names of the screen's teams, 13 bytes each
 const int SPR_PICTURE = 47;           // + the colour: a team's picture on the screen, 112 x 72
 const int SPR_LEFT = 254, SPR_RIGHT = 255;
@@ -928,7 +927,7 @@ void flow_pre(CPU* c) {
                 continue;
             }
             if (i == 0 && r16(t + 14) != 2) w16(t + 14, 2);
-            w16(t + 18, SESSION_STARS);
+            w16(t + 18, NO_STARS);
         }
         for (int i = 0; i < TS_TEAMS; i++) { // a computer team keeps its colour while nobody else has it, else the next
             if (!(cpu >> i & 1)) continue;

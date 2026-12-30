@@ -154,8 +154,8 @@ straight in it, the screen split between the players, and the page comes back wh
 ## Online play (2-6 players)
 
 Online play is still experimental: if a match stops with a connection problem or "the games diverged", please
-report it with every player's `teambuddies.log`. Everyone needs the same version of the game and the same disc
-image; an older version cannot join a newer one.
+report it with every player's `teambuddies.log`. Everyone needs exactly the same version of the game, to the
+last number, and the same disc image: with another one you can't join, and the launcher says which version the host has.
 
 ### Getting into a game
 
@@ -201,8 +201,8 @@ seconds.
 - *Battle Select* opens by itself. Player 1 picks the battle type, map, limit and toys while the others watch,
   then presses *NEXT*. Every map, battle type, toy and option is open online, whatever your story progress (your
   save is not changed).
-- *Team Select*: everyone picks a colour (left/right) and presses *READY*. There are no strength stars: every team
-  plays at full strength. When everyone is ready, player 1 presses *START*; *BACK* returns to Battle Select.
+- *Team Select*: everyone picks a colour (left/right) and presses *READY*. There are no strength stars: weapons do
+  all their damage to every team. When everyone is ready, player 1 presses *START*; *BACK* returns to Battle Select.
   *Computer teams* in the room says how many join the players, as many as the map has bases for. When the battle is
   picked in the game, player 1's Square on the team screen adds them one by one (after the last one: none again).
   A player who leaves turns into a computer team from the next battle.

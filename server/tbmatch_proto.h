@@ -172,7 +172,7 @@ struct Find {
     uint64_t cookie;
     uint8_t mode;
     char code[CODE_LEN]; // MODE_JOIN only
-    uint64_t build;      // game build fingerprint (must match the room's)
+    uint64_t build;      // fingerprint of the game's version and build (must match the room's)
     uint64_t disc;       // disc fingerprint (must match the room's)
     Addr4 lan;           // the game's LAN address; only private ranges are passed on
 };
@@ -267,9 +267,12 @@ struct Others {        // players waiting in open public rooms (as ROOMS counts 
     uint8_t both;      // build and disc differ: the other region's disc (USA / Europe), or another version
 };
 
+const int BETA_BITS = 5, PROTO_BITS = 16 - BETA_BITS;
 struct About {         // what a game runs, for people: the fingerprints alone decide who can play together
     uint8_t version[3]; // the launcher's version (0.15.0); 0.0.0 = not known (a game started without the launcher)
-    uint16_t proto;    // the game's online protocol (PROTO, runtime/netplay.cpp); 0 = nothing is known (an older game)
+    uint16_t proto : PROTO_BITS; // the game's online protocol (PROTO, runtime/netplay.cpp); 0 = nothing is known (an older game)
+    uint16_t beta : BETA_BITS;   // the 3 of 0.20.0-beta3; 0 = no beta. Games before it read both as one number: a beta's is a larger one,
+                                 // so they say that the host is newer; theirs says 0 for a beta too
     char disc[10];     // the disc's code ("SLUS-00869"), zero-filled
 };
 struct AboutReq {      // ABOUT: a MemberReq that carries it
@@ -518,13 +521,15 @@ inline void name_clean(char (&name)[NAME_LEN]) {
 
 // ---------------------------------------------------------------- what a game runs, in words
 // The launcher's room list and the game's refusals (a code, an address) say the same thing, from here.
-inline About about_make(const char* version, uint16_t proto, const char* disc) { // version: "0.15.0" ("" = not known)
+inline About about_make(const char* version, uint16_t proto, const char* disc) { // version: "0.15.0", "0.20.0-beta3" ("" = not known)
     About a;
     memset(&a, 0, sizeof a);
-    unsigned v[3] = {};
-    if (sscanf(version, "%u.%u.%u", &v[0], &v[1], &v[2]) == 3 && v[0] < 256 && v[1] < 256 && v[2] < 256)
+    unsigned v[3] = {}, beta = 0;
+    if (sscanf(version, "%u.%u.%u-beta%u", &v[0], &v[1], &v[2], &beta) >= 3 && v[0] < 256 && v[1] < 256 && v[2] < 256) {
         for (int i = 0; i < 3; i++) a.version[i] = (uint8_t)v[i];
-    a.proto = proto;
+        a.beta = beta < 1u << BETA_BITS ? beta : (1u << BETA_BITS) - 1;
+    }
+    a.proto = proto & ((1u << PROTO_BITS) - 1);
     for (size_t i = 0; i < sizeof a.disc && disc[i]; i++) a.disc[i] = disc[i];
     return a;
 }
@@ -536,9 +541,18 @@ inline About about_clean(About a) { // from the wire: a disc code is capital let
     }
     return a;
 }
-inline std::string about_version(const About& a) { // "0.15.0", "" = not known
+inline std::string about_version(const About& a) { // "0.15.0", "0.20.0-beta3", "" = not known
     if (!a.version[0] && !a.version[1] && !a.version[2]) return "";
-    return std::to_string(a.version[0]) + "." + std::to_string(a.version[1]) + "." + std::to_string(a.version[2]);
+    return std::to_string(a.version[0]) + "." + std::to_string(a.version[1]) + "." + std::to_string(a.version[2]) +
+           (a.beta ? "-beta" + std::to_string(a.beta) : "");
+}
+inline int about_order(const About& a, const About& b) { // above 0: a's version came after b's
+    const int c = memcmp(a.version, b.version, sizeof a.version);
+    const int definitive = 1 << BETA_BITS; // it comes after all of its betas
+    return c ? c : (a.beta ? a.beta : definitive) - (b.beta ? b.beta : definitive);
+}
+inline bool about_newer(const About& a, const About& b) { // a's game came after b's, as far as the two say
+    return a.proto != b.proto ? a.proto > b.proto : about_order(a, b) > 0;
 }
 inline std::string about_disc(const About& a) { // "USA disc (SLUS-00869)", "" = not known
     const std::string code(a.disc, strnlen(a.disc, sizeof a.disc));
@@ -559,10 +573,10 @@ inline std::string about_mismatch(const About& mine, const About& host, uint8_t 
     if (other_disc) // the code of this one only where the region does not tell them apart
         s = "This room needs the " + hd + ": you have the " +
             (hd.substr(0, hd.find('(')) != md.substr(0, md.find('(')) ? md.substr(0, md.find(" (")) : md) + ".";
-    const int c = memcmp(host.version, mine.version, 3);
+    const int c = about_order(host, mine);
     const bool versions = !hv.empty() && !mv.empty() && c != 0;
     if (host.proto != mine.proto || (versions && !other_disc && !(same & SAME_BUILD))) {
-        const bool newer = host.proto != mine.proto ? host.proto > mine.proto : c > 0;
+        const bool newer = about_newer(host, mine);
         if (!s.empty()) s += " ";
         if (versions && newer == (c > 0))
             s += newer ? "The host has version " + hv + ", you have " + mv + ": update to play together."

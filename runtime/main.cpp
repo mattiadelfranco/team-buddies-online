@@ -205,6 +205,8 @@ int main(int argc, char** argv) {
         if (bad) fatal("This disc image does not match the recompiled game (%d/%d functions differ).", bad, checked);
     }
 
+    for (int i = 1; i + 1 < argc; i++) // --version 0.19.2: the launcher says which release this is
+        if (!strcmp(argv[i], "--version")) netplay_version(argv[i + 1]);
     // --online-ids FILE: the launcher's ONLINE page asks the server for the rooms of this game build and disc; their
     // fingerprints go to FILE ("build disc", 16 hex digits each, then the online protocol's number) and the game ends
     for (int i = 1; i + 1 < argc; i++)

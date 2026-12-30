@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.19.2 - 2026-12-30
+
+**Online, everyone in a room now needs exactly the same version.** 0.19.2 plays with 0.19.2 only: whoever still has 0.19.0 or 0.19.1 has to
+update to join. From this version on it is so for every release.
+
+- A room you can't join says which version its host has. When yours is the older one and an update is out, *Update* is beside the room.
+- **Weapons do all their damage online too**, as in Offline Battle since 0.19.1: every team was given the game's five strength stars,
+  which divide by six what hits its buddies. It had stayed so online only to play with 0.19.0.
+
 ## 0.19.1 - 2026-12-30
 
 This version plays online with 0.19.0, in the same rooms.
