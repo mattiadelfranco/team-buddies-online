@@ -168,8 +168,9 @@ for the scores above it, the points are a column of the list.
 ## Online play (2-6 players)
 
 Online play is still experimental: if a match stops with a connection problem or "the games diverged", please
-report it with every player's `teambuddies.log`. Everyone needs the same version of the game; an older version
-cannot join a newer one. Nobody needs the disc, and who has it plays with who has not.
+report it with every player's `teambuddies.log`. Everyone needs exactly the same version of the game, to the
+last number and the same beta: with another one you can't join, and the launcher says which version the host has.
+Nobody needs the disc, and who has it plays with who has not.
 
 ### Getting into a game
 
@@ -197,6 +198,9 @@ others' health and buddies) and *Start match*. Every player's game then opens in
 the battle. After the battle (and its results) the game window goes away and the launcher
 shows the room again: the host picks the next battle and presses *Next battle*, and every game opens straight in
 it; *Leave* ends the session.
+
+Until the match starts the host can kick a player out with the X beside them. That player can't come back to the room by its code, the
+list or Quick Match, and neither can anyone on the same internet connection. A match server that is too old for this shows no X.
 
 ### Waiting room
 

@@ -279,6 +279,7 @@ int gamepad_count();               // the controllers plugged in
 void gamepad_close_ranks();        // the players of the controllers from the first on, none left out for one unplugged
 
 // ------------------------------------------------------------------ online play (netplay.cpp)
+void netplay_version(const std::string& version); // this game's, from the launcher; before the two below, which compare it
 bool netplay_start(int argc, char** argv); // --host / --join ...: opens the waiting room (true)
 void netplay_ids(u64& build, u64& data, int& proto); // what the server's room list matches (--online-ids)
 // the battle a session starts with (the launcher's ONLINE page: the host picks it before START, every game gets it
@@ -308,10 +309,17 @@ BattleSetup netplay_battle();                  // the session's
 struct MatchRules { u8 radar = 1, stats = 0, referee = 0; };
 void netplay_set_rules(const MatchRules& r); // this machine's choice for a room it hosts (before START)
 MatchRules netplay_rules();                  // the session's (offline: the defaults)
-bool launcher_battle_fits(const BattleSetup& b, int players); // launcher_link.cpp: at START, for the room as it is
 BattleSetup netplay_battle_pick();             // this machine's choice (the solo room's battle, the host's next one)
 std::string netplay_room_set();                // the recipes of the room's or the session's set (weapon_set_words); empty: none
-BattleSetup netplay_room_battle();             // a client in a waiting room: the host's choice so far
+// What the host has picked so far, in the waiting room and between the battles of a session: on every machine
+struct RoomChoice {
+    BattleSetup battle;
+    MatchRules rules;
+    int map = 0;          // the battle's, by this machine's list of maps; -1: a custom level that is not here
+    int bases = 0;        // of the map, 0: none picked yet
+    std::string level;    // the custom level's name, empty: a map of the game
+};
+RoomChoice netplay_room_choice();
 bool netplay_active();
 // the ping chip (display only): this machine's round trip to each other player of the session, in ms (-1 not
 // known: no answer yet, or an older build), renewed about once a second. via: 0 direct, 1 through the host,
@@ -369,9 +377,12 @@ struct LobbyInfo {
     std::string name[6];                // nicknames ("" = none chosen, or not known yet)
     bool reg[6] = {};                   // registered (NetPlayer.reg)
     bool can_start = false;             // the host may press START
+    bool can_kick = false;              // the host may put players out of the room (netplay_kick): the match server can do it
+    u32 id[6] = {};                     // the host: its players' own ids, 0 none
 };
 LobbyInfo netplay_lobby();     // a copy, any time
 void netplay_lobby_start();    // the host: START
+void netplay_kick(u32 id);     // the host: that player (LobbyInfo.id) out of the waiting room, for good
 bool netplay_emote(int what);  // quick chat 1..4 (GG, WAIT, GO, THANKS); false: not in a room or a session
 bool netplay_chat(const char* text); // typed chat (printable ASCII, up to 80); false: not in a room or a session
 // what was said in the room or the session (typed and quick chat, this machine's too), oldest first, for the launcher:

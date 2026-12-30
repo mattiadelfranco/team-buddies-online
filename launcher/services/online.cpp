@@ -91,6 +91,12 @@ void ask(Job& job, SOCKET sk, const sockaddr_in& to, uint64_t build, uint64_t di
             for (const tbm::NamedHost& w : hosts)
                 if (!r.code.compare(0, std::string::npos, w.code, tbm::CODE_LEN)) { r.host = w.name; r.reg = (w.flags & tbm::NAME_REGISTERED) != 0; }
     };
+    std::vector<tbm::SeatsOfRoom> seats; // LIST_SEATS, the same way
+    const auto seat_rooms = [&](OnlineList& l) {
+        for (OnlineRoom& r : l.rooms)
+            for (const tbm::SeatsOfRoom& w : seats)
+                if (!r.code.compare(0, std::string::npos, w.code, tbm::CODE_LEN)) r.seats = w.seats;
+    };
     unsigned char buf[512];
     while (!job.stop) {
         const uint32_t now = now_ms();
@@ -149,10 +155,13 @@ void ask(Job& job, SOCKET sk, const sockaddr_in& to, uint64_t build, uint64_t di
                 l.rooms.push_back(room);
             }
             name_hosts(l);
+            seat_rooms(l);
             set(job, ONL_OK, &l);
-            qa.h.type = tbm::T_LIST_HOSTS;
             qa.cookie = q.cookie;
-            sendto(sk, (const char*)&qa, sizeof qa, 0, (const sockaddr*)&to, sizeof to);
+            for (const uint8_t more : {tbm::T_LIST_HOSTS, tbm::T_LIST_SEATS}) {
+                qa.h.type = more;
+                sendto(sk, (const char*)&qa, sizeof qa, 0, (const sockaddr*)&to, sizeof to);
+            }
             qa.h.type = tbm::T_LIST_ALL;
         } else if (h.type == tbm::T_HOSTS && n == (int)sizeof(tbm::Hosts)) {
             tbm::Hosts w;
@@ -162,6 +171,14 @@ void ask(Job& job, SOCKET sk, const sockaddr_in& to, uint64_t build, uint64_t di
             OnlineList l;
             { std::lock_guard<std::mutex> lk(job.m); l = job.info; }
             name_hosts(l);
+            set(job, ONL_OK, &l);
+        } else if (h.type == tbm::T_ROOMS_SEATS && n == (int)sizeof(tbm::RoomsSeats)) {
+            tbm::RoomsSeats w;
+            memcpy(&w, buf, sizeof w);
+            seats.assign(w.r, w.r + (std::min)((int)w.count, tbm::LIST_ROOMS));
+            OnlineList l;
+            { std::lock_guard<std::mutex> lk(job.m); l = job.info; }
+            seat_rooms(l);
             set(job, ONL_OK, &l);
         } else if (h.type == tbm::T_ROOMS && n == (int)sizeof(tbm::Rooms) && !heard_all) {
             tbm::Rooms r;
@@ -406,9 +423,9 @@ bool s_game_known = false;
 bool s_link_wsa = false;
 #endif
 
-void parse_list(const std::string& v, int* out) {
+void parse_list(const std::string& v, int* out, int most = 6) {
     size_t p = 0;
-    for (int k = 0; k < 6 && p <= v.size(); k++) {
+    for (int k = 0; k < most && p <= v.size(); k++) {
         out[k] = atoi(v.c_str() + p);
         const size_t c = v.find(',', p);
         if (c == std::string::npos) break;
@@ -533,6 +550,9 @@ bool room_link_poll(RoomView& v) {
         else if (k == "battle") r.battle = i != 0;
         else if (k == "between") r.between = i != 0;
         else if (k == "players") r.players = i;
+        else if (k == "bases") r.bases = i;
+        else if (k == "rules") parse_list(val, r.rules, 3);
+        else if (k == "level") r.level = from_hex(val);
         else if (k == "pick") {
             const std::vector<std::string> p = split(val, ',');
             for (size_t j = 0; j < p.size() && j < std::size(r.pick); j++) r.pick[j] = atoi(p[j].c_str());
@@ -540,6 +560,10 @@ bool room_link_poll(RoomView& v) {
         else if (k == "stars") tbmap::stars_from_text(val, r.stars);
         else if (k == "slot") parse_list(val, r.slot);
         else if (k == "ping") parse_list(val, r.ping);
+        else if (k == "kick") {
+            const std::vector<std::string> ids = split(val, ',');
+            for (size_t j = 0; j < ids.size() && j < std::size(r.kick); j++) r.kick[j] = (uint32_t)strtoul(ids[j].c_str(), nullptr, 10);
+        }
         else if (k == "regs") { // an older game does not say: guests
             int reg[6] = {};
             parse_list(val, reg);
